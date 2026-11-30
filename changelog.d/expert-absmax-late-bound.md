@@ -2,9 +2,12 @@
 
 - **The fix.** `ExpertsNbit._project` (the reference expert loop: `ExpertsLoRA`, a bare base, the gpt-oss and DeepSeek-V4 stacks) built
   its recompute-in-backward closure over the absmax buffer TENSOR the forward read. The packed weight was already the `Parameter`,
-  which follows a re-stage; a buffer is replaced, so the closure kept the forward's. It now keeps the buffer's name and reads the
-  module's absmax when the backward calls it. Values are unchanged: gradients are bitwise the ones before, resident and offloaded,
-  under both checkpoints.
+  which follows a re-stage; a buffer is replaced, so the closure kept the forward's. On a base under expert offload (the handle marks
+  it) the closure now keeps the buffer's name and reads the module's absmax when the backward calls it.
+- **What does not change.** A module no offload handle has marked builds the closure it always built, over its forward's tensors.
+  That is what `torch.func.functional_call` with another module's tensors relies on (the swap covers the forward only), and it is
+  why assigning to an absmax buffer between a forward and its backward does not move the gradient. Offloaded gradients are bitwise
+  the ones before as well, under both checkpoints: the absmax a re-stage binds holds the same bytes the forward read.
 - **What it changes.** Under the non-reentrant checkpoint with expert offload, every layer's staged absmax stayed referenced from its
   forward to its backward (one copy per projection per layer; an absmax is one eighth of its packed weight's bytes). Eviction now
   frees it with the packed weight. And the backward no longer depends on a staged buffer never being reused: against a runtime that

@@ -463,13 +463,13 @@ class ExpertsNbit(nn.Module):
         Works identically for every storage scheme — the recompute closure is just
         :meth:`_dequantize_expert` — and never produces a gradient for the frozen storage.
 
-        The closure reads BOTH storage tensors as bound when it is called. ``packed`` is the
-        ``Parameter``, whose ``.data`` a re-stage rebinds. A module's own absmax buffer is kept by
-        NAME (:meth:`_dequantize_expert_bound_now`): a buffer is replaced, not rebound, so the
-        tensor itself would be the forward's — held alive until backward, and read stale by a
-        runtime that reuses the buffer. Anything else passed as ``absmax`` is kept as given.
+        On a module whose storage a residency engine re-stages (``_restaged_storage``, set by the
+        engine), the closure reads BOTH tensors as bound when it is called: ``packed`` is the
+        ``Parameter``, whose ``.data`` a re-stage rebinds, and the module's own absmax buffer is kept
+        by NAME (:meth:`_dequantize_expert_bound_now`), because a buffer is replaced, not rebound.
+        Every other module keeps the tensors of its forward (``torch.func.functional_call`` needs it).
         """
-        names = ("gate_up_absmax", "down_absmax")
+        names = ("gate_up_absmax", "down_absmax") if getattr(self, "_restaged_storage", False) else ()
         own = next((n for n in names if absmax is not None and self._buffers.get(n) is absmax), None)
         dequant_fn = functools.partial(
             self._dequantize_expert_bound_now, packed, absmax if own is None else own, shape, expert_idx, compute_dtype

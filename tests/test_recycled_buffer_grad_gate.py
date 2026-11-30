@@ -14,7 +14,8 @@ This package has two backward paths that read frozen NF4 storage, and both are h
   ``_FrozenLinearRecomputeBackward`` keeps holds the packed ``Parameter`` (staging rebinds its ``.data``) and the
   absmax buffer's NAME, read from the module when the backward calls it. It used to hold the absmax TENSOR the
   forward read: staging replaces a buffer, so that tensor was the forward's, read stale against the ring and kept
-  alive from every layer's forward to its backward.
+  alive from every layer's forward to its backward. Only a base an offload handle has marked binds by name; any
+  other module keeps its forward's tensors, as ``torch.func.functional_call`` requires (tested below).
 
 Neither engine hands a staged buffer to another layer today. Dense offload copies into a new tensor at every stage.
 Expert offload binds ``home.to(device)``: a new tensor on a card, and on the home's own device with pinning off (this
@@ -487,6 +488,93 @@ class _TrackedExpert(_ExpertOffload):
                     store[n] = torch.from_numpy(arr)
 
 
+def _tensors_the_backward_closures_hold(root) -> tuple[int, list]:
+    """``(closures found, the tensors they keep)`` over the autograd graph under ``root``.
+
+    A closure is the ``dequant_fn`` on a recompute-in-backward node. What it keeps is read structurally: a partial's
+    arguments and keywords, and a nested function's cells. A ``Parameter`` is the module's handle (staging rebinds its
+    data) and a single element is the expert index; any other tensor is storage the closure itself keeps alive from
+    the forward to the backward, whether a staged buffer or a private copy of one."""
+    nodes, stack, closures, held = [], [root], 0, []
+    while stack:
+        node = stack.pop()
+        if node is None or any(node is n for n in nodes):
+            continue
+        nodes.append(node)
+        stack.extend(fn for fn, _ in node.next_functions)
+        fn = getattr(node, "dequant_fn", None)
+        if fn is None:
+            continue
+        closures += 1
+        kept = [*getattr(fn, "args", ()), *(getattr(fn, "keywords", None) or {}).values(),
+                *(cell.cell_contents for cell in (getattr(fn, "__closure__", None) or ()))]
+        held += [t for t in kept if isinstance(t, torch.Tensor) and not isinstance(t, nn.Parameter) and t.numel() > 1]
+    return closures, held
+
+
+# ---------------------------------------------------------- a module nobody re-stages keeps its forward's tensors --
+def _experts_and_inputs(seed: int, idx: int, wrap: str):
+    torch.manual_seed(seed)
+    block = _ExpertBlock(idx, wrap)
+    x = torch.randn(N_TOK, H, generator=torch.Generator().manual_seed(17))
+    weights = torch.softmax(x[:, :TOP_K], dim=-1)
+    index = torch.randint(0, N_EXP, (N_TOK, TOP_K), generator=torch.Generator().manual_seed(19))
+    return block.experts, x, index, weights
+
+
+def _named_tensors(mod) -> dict:
+    return {**dict(mod.named_parameters()), **dict(mod.named_buffers())}
+
+
+@pytest.mark.parametrize("wrap", ["lora", "bare"])
+def test_functional_call_with_another_modules_tensors_gives_that_modules_gradient(wrap):
+    """``torch.func.functional_call(a, b's tensors, ...)`` swaps the tensors in for the FORWARD and restores a's before
+    the backward. The backward closure must therefore keep what its forward read: bound by name it would decode b's
+    packed weight with a's absmax (an earlier head of this change did, off by up to 0.18 relative). So the closure
+    binds by name only on a module an offload handle has marked, and an unmarked module is exactly as it always was."""
+    require_quantize(DEVICE, "nf4")
+    a, x, index, weights = _experts_and_inputs(1, 0, wrap)
+    b, _x, _index, _weights = _experts_and_inputs(2, 3, wrap)
+    assert not getattr(getattr(a, "base", a), "_restaged_storage", False), "an un-offloaded module is not marked"
+
+    def grads(run, wrt):
+        xg = x.clone().requires_grad_(True)
+        out = run(xg)
+        return [out.detach(), *torch.autograd.grad(out.pow(2).sum(), [xg, *wrt])]
+
+    b_trainable = [p for p in b.parameters() if p.requires_grad]
+    want = grads(lambda xg: b(xg, index, weights), b_trainable)
+    got = grads(lambda xg: torch.func.functional_call(a, _named_tensors(b), (xg, index, weights)), b_trainable)
+    own = grads(lambda xg: a(xg, index, weights), [])
+    assert _same(want, got), "the gradient is not the one b's tensors give"
+    assert not torch.equal(want[1], own[1]), "a and b must differ, or the comparison shows nothing"
+
+
+@pytest.mark.parametrize("wrap", ["lora", "bare"])
+def test_rebinding_an_unstaged_modules_absmax_after_the_forward_does_not_move_its_gradient(wrap):
+    """The same contract from the other side: on a module nobody re-stages, the backward decodes with the absmax its
+    forward read, whatever is assigned to the buffer in between."""
+    require_quantize(DEVICE, "nf4")
+    m, x, index, weights = _experts_and_inputs(1, 0, wrap)
+    ref, _x, _index, _weights = _experts_and_inputs(1, 0, wrap)
+    base = getattr(m, "base", m)
+    xr, xm = x.clone().requires_grad_(True), x.clone().requires_grad_(True)
+    ref(xr, index, weights).pow(2).sum().backward()
+    loss = m(xm, index, weights).pow(2).sum()
+    base.gate_up_absmax = base.gate_up_absmax * 2.0
+    base.down_absmax = base.down_absmax * 0.5
+    loss.backward()
+    assert xr.grad.abs().max() > 0 and torch.equal(xr.grad, xm.grad)
+
+
+def test_an_offload_handle_marks_the_base_it_restages():
+    require_quantize(DEVICE, "nf4")
+    for wrap in ("lora", "bare"):
+        experts, _x, _index, _weights = _experts_and_inputs(1, 0, wrap)
+        enable_expert_offload(experts, DEVICE, pin=False)
+        assert getattr(experts, "base", experts)._restaged_storage is True
+
+
 @pytest.mark.parametrize("wrap", ["lora", "bare"])
 @pytest.mark.parametrize("ckpt", ["nonreentrant", "reentrant"])
 def test_no_backward_closure_keeps_a_staged_expert_tensor_alive(ckpt, wrap):
@@ -506,6 +594,12 @@ def test_no_backward_closure_keeps_a_staged_expert_tensor_alive(ckpt, wrap):
     staged = len(_TrackedExpert.live)
     assert staged == 4 * LAYERS, "the forward stages two packed weights and two absmax buffers per layer"
     assert (_TrackedExpert.alive("packed"), _TrackedExpert.alive("stats")) == (0, 0), "held after the forward"
+    # The weak references follow the STAGED arrays only; a closure that kept a private copy of an absmax would pass
+    # them. So the closures themselves are read off the graph: under the non-reentrant checkpoint every layer's are
+    # there after the forward, and none may hold a tensor of its own.
+    closures, held = _tensors_the_backward_closures_hold(loss.grad_fn)
+    assert (closures >= 2 * LAYERS) is (ckpt == "nonreentrant"), closures
+    assert held == [], f"{len(held)} tensors held by backward closures, e.g. {tuple(held[0].shape)} {held[0].dtype}"
     loss.backward()
     assert len(_TrackedExpert.live) == 2 * staged, "the backward re-stages every layer once"
     assert max(_TrackedExpert.at_stage) == 0, f"staged while another layer's tensors lived: {_TrackedExpert.at_stage}"
