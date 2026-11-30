@@ -35,7 +35,9 @@ RETRIES = (1, 2, 3)        # three retry ids in all across the boxes: pgx-4090-r
 # The lanes that read this plan: PGX (PREREG-pgx.md, ended at two strikes) and its successor PGX2 (PREREG-pgx2.md), which
 # runs the same boxes under its own ids, pgx2-4090-1-<K>-<i> and pgx2-4090-r<n>-<K>-<i>, with its own strike count.
 LANES = ("pgx", "pgx2")
-_RID_RE = r"(pgx2?)-4090-(?:1|r([1-3]))(?:-([23])-([1-3]))?"
+# PGX2 Amendment 3: one further retry id, r4, for PGX2's box 2 of K = 2 alone (pgx2-4090-r4-2-2)
+EXTRA_RETRIES = {("pgx2", 2, 2): (4,)}
+_RID_RE = r"(pgx2?)-4090-(?:1|r([1-4]))(?:-([23])-([1-3]))?"
 
 # ---- the box cap (PREREG "Run ids, order and the stop": worst <= USD 15, guard <= 18 h under the per-run override)
 POLICY_MAX_WALLCLOCK_H = 6
@@ -207,8 +209,9 @@ def box_ids(k, lane="pgx"):
 
 
 def retry_id(n, k, i, lane="pgx"):
-    """The n-th retry id of the lane (n = 1..3, across every box), replacing box i of K."""
-    if n not in RETRIES or k not in SPLITS or not 1 <= i <= k or lane not in LANES:
+    """The n-th retry id of the lane (n = 1..3, across every box), replacing box i of K; PGX2's box 2 of 2 also has
+    n = 4 (EXTRA_RETRIES)."""
+    if (n not in RETRIES + EXTRA_RETRIES.get((lane, k, i), ())) or k not in SPLITS or not 1 <= i <= k or lane not in LANES:
         raise ValueError((n, k, i, lane))
     return f"{lane}-4090-r{n}" if k == 1 else f"{lane}-4090-r{n}-{k}-{i}"
 
@@ -228,6 +231,8 @@ def parse_run_id(rid):
     k, i = (int(m.group(3)), int(m.group(4))) if m.group(3) else (1, 1)
     if i > k:
         raise ValueError(f"box {i} of {k}: {rid}")
+    if n is not None and n not in RETRIES + EXTRA_RETRIES.get((m.group(1), k, i), ()):
+        raise ValueError(f"not a registered reading id: {rid}")
     return k, i, n
 
 
