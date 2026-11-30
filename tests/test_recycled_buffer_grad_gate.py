@@ -116,10 +116,7 @@ class _Ring:
         bufs = self._bufs.setdefault(role, [])
         prev = self._last.get((role, owner))
         earlier = self._in_step.get((role, owner))        # this layer's staging earlier in this step: its forward's
-        if self.overwritten:
-            count = self.overwritten[-1].setdefault(role, set())
-            if earlier is not None and earlier[1] is not owner:
-                count.add(owner)     # a reference the forward kept to that buffer reads another layer's bytes now
+        foreign = earlier is not None and earlier[1] is not owner     # read BEFORE this staging takes a buffer
         self.staged += 1
         if len(bufs) < self.slots:
             entry = [torch.empty_like(src), owner, owner._ring_gen]
@@ -138,6 +135,13 @@ class _Ring:
             self.recycled += 1
             entry[1], entry[2] = owner, owner._ring_gen
         entry[0].copy_(src)
+        if self.overwritten:
+            count = self.overwritten[-1].setdefault(role, set())
+            if foreign and entry is not earlier:
+                # A reference the forward kept reads another layer's bytes at this backward: its buffer was taken by
+                # another layer AND this re-stage went elsewhere. A re-stage that lands back in the forward's own
+                # buffer refills it with this layer's bytes, and a stale reader is right again by coincidence.
+                count.add(owner)
         self._last[(role, owner)] = self._in_step[(role, owner)] = entry
         return entry[0]
 
