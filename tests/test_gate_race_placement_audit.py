@@ -247,7 +247,12 @@ def test_a_sigmoid_normalised_router_is_never_fused_as_a_softmax():
     for spec_v3 in _DEEPSEEK_V3:
         router = _randomised(_upstream_router(spec_v3))
         assert type(router).__name__ not in cr._ROUTER_KINDS
-        for kind, spec in rep._structural(router) or []:
+        cands = rep._structural(router)
+        # The refusal under test is the PROBE's. Were the structural match to stop offering this module at all, the
+        # loop below would pass over nothing; that would be a different (and also safe) refusal, and this says so.
+        assert cands, "the structural match no longer offers the sigmoid router: the probe is not being exercised"
+        assert {kind for kind, _ in cands} == {"softmax_topk", "topk_softmax"}, cands
+        for kind, spec in cands:
             assert not rep._probe_matches(router, kind, dict(spec)), f"a sigmoid-normalised gate was licensed as {kind}"
         for name in ROW_IDS:
             w, _ = _forced(router, EXTREME_ROWS[name], torch.float32)
@@ -348,9 +353,27 @@ def test_an_experts_forward_never_writes_its_input_or_returns_its_storage(which,
 
 
 # ----------------------------------------------- C: placement, on the CPU --
+TIER_DTYPES = [torch.bfloat16, torch.float32]
+
+
+def _tier_module():
+    """test_hybrid's geometry, quantised from fp32 weights: the per-block absmax is then NOT exactly representable
+    in bf16, so an engine that narrows it on one tier changes that tier's arithmetic (with test_hybrid's own
+    bf16-cast weights every absmax is bf16-exact and a narrowing is invisible)."""
+    import test_hybrid as th
+
+    from experts4bit_qlora import Experts4bit
+    g = torch.Generator().manual_seed(20261130)
+    require_quantize("cpu")
+    return Experts4bit.from_float(torch.randn(th.E, 2 * th.INTER, th.H, generator=g) * 0.05,
+                                  torch.randn(th.E, th.H, th.INTER, generator=g) * 0.05, has_gate=True,
+                                  activation=torch.nn.functional.silu, quant_type="nf4",
+                                  compute_dtype=torch.bfloat16)
+
+
 @pytest.fixture
 def cpu_tier(tmp_path, monkeypatch):
-    """The real hybrid tier on the CPU: test_hybrid's one-layer, eight-expert NF4 arena, the cold tier's landing
+    """The real hybrid tier on the CPU: one layer of eight NF4 experts baked to an arena, the cold tier's landing
     buffer unpinned (pinned host memory needs a driver), and the GPU kernel replaced by a refusal, since no row
     here may take it. Returns ``serve(vram, dram, nvme, hot_rows) -> model``."""
     pytest.importorskip("bitsandbytes", reason="Experts4bit quantization needs bnb")
@@ -364,7 +387,7 @@ def cpu_tier(tmp_path, monkeypatch):
     from experts4bit_qlora.engines import hybrid as hy
     from experts4bit_qlora.engines.nvme_experts import NF4_SEGMENTS
 
-    mod = th._module()
+    mod = _tier_module()
     n1, k1 = mod._gate_up_shape
     n2, k2 = mod._down_shape
     payload = {"nf4.gate_up_blocks": mod.gate_up_proj.view(th.E, n1, k1 // 2),
@@ -396,7 +419,7 @@ def cpu_tier(tmp_path, monkeypatch):
     served = []
 
     def serve(vram, dram, nvme, hot_rows, adapter=False):
-        mod = th._module()
+        mod = _tier_module()
         if adapter:
             from experts4bit_qlora import ExpertsLoRA
             mod = ExpertsLoRA(mod, r=2, alpha=4)
@@ -433,70 +456,105 @@ PLACEMENTS = {
 }
 
 
-def _sweep_inputs():
+def _sweep_inputs(dtype):
+    """A FRESH copy of the sweep's inputs on every call. Each forward below is handed its own copy and never one
+    that has been through an engine, and what a forward left behind is compared with a copy no forward has seen:
+    a reference cloned from a tensor an engine already wrote would carry an idempotent in-place write with it.
+    An fp32 hidden state keeps the output in fp32, where no final rounding to bf16 can hide a difference."""
     import test_hybrid as th
-    assert (th.E, th.K) == (8, 2), "the placements below are written for test_hybrid's 8 experts, top-2"
+    assert (th.E, th.K) == (8, 2), "the placements below are written for 8 experts, top-2"
     g = torch.Generator().manual_seed(2611)
     idx = torch.tensor([[0, 1], [2, 3], [4, 5], [6, 7], [7, 0], [3, 4]])     # every expert is routed
-    hidden = (torch.randn(idx.shape[0], th.H, generator=g) * 0.3).to(torch.bfloat16)
-    wts = torch.rand(idx.shape[0], th.K, generator=g).to(torch.bfloat16)
+    hidden = (torch.randn(idx.shape[0], th.H, generator=g) * 0.3).to(dtype)
+    wts = torch.rand(idx.shape[0], th.K, generator=g).to(dtype)
     return hidden, idx, wts
 
 
-def test_the_all_dram_placement_is_the_stock_forward_within_bf16(cpu_tier):
+def _assert_untouched(used, pristine, what):
+    for name, a, b in zip(("hidden state", "routing indices", "routing weights"), used, pristine):
+        assert torch.equal(a, b), f"{what}: the forward wrote the {name} it was handed"
+
+
+def test_the_arenas_absmax_is_not_exactly_representable_in_bf16():
+    """Calibrates the fixture: without this an absmax narrowed to bf16 on one tier would compare equal."""
+    pytest.importorskip("bitsandbytes")
+    mod = _tier_module()
+    for a in (mod.gate_up_absmax.float(), mod.down_absmax.float()):
+        assert bool((a.to(torch.bfloat16).float() != a).any())
+
+
+@pytest.mark.parametrize("dtype", TIER_DTYPES)
+def test_the_all_dram_placement_is_the_stock_forward_within_bf16(cpu_tier, dtype):
     """Anchors the sweep: bitwise agreement among placements means nothing if they agree on the wrong numbers."""
     import test_hybrid as th
-    hidden, idx, wts = _sweep_inputs()
-    ref = _run(th._Wrap(th._module()), hidden, idx, wts).float()
-    got = _run(cpu_tier([], *PLACEMENTS["all_dram"], hot_rows=8), hidden, idx, wts).float()
+    ref = _run(th._Wrap(_tier_module()), *_sweep_inputs(dtype)).float()
+    got = _run(cpu_tier([], *PLACEMENTS["all_dram"], hot_rows=8), *_sweep_inputs(dtype)).float()
     assert float(ref.abs().max()) > 0
     assert float((got - ref).abs().max() / ref.abs().max()) < 2e-2
 
 
 @pytest.mark.parametrize("placement", sorted(set(PLACEMENTS) - {"all_dram"}))
-def test_a_cpu_placement_is_bitwise_the_all_dram_placement(cpu_tier, placement):
+@pytest.mark.parametrize("dtype", TIER_DTYPES)
+def test_a_cpu_placement_is_bitwise_the_all_dram_placement(cpu_tier, placement, dtype):
     """Same token rows, same routing, same row count: only where each expert lives changes."""
-    hidden, idx, wts = _sweep_inputs()
-    base = _run(cpu_tier([], *PLACEMENTS["all_dram"], hot_rows=8), hidden, idx, wts)
+    pristine = _sweep_inputs(dtype)
+    base_in, got_in = _sweep_inputs(dtype), _sweep_inputs(dtype)
+    base = _run(cpu_tier([], *PLACEMENTS["all_dram"], hot_rows=8), *base_in)
     dram, nvme = PLACEMENTS[placement]
     model = cpu_tier([], dram, nvme, hot_rows=8)
-    got = _run(model, hidden, idx, wts)
+    got = _run(model, *got_in)
     st = _cold_stats(model)
-    cold_rows = int(torch.isin(idx, torch.tensor(nvme)).sum())
+    cold_rows = int(torch.isin(pristine[1], torch.tensor(nvme)).sum())
     assert cold_rows > 0 and st["cold_rows_cpu"] == cold_rows, "the NVMe-placed rows did run from the cold tier"
     assert st["cold_rows_gpu"] == 0
+    assert got.dtype == dtype
     assert torch.equal(got, base), f"{placement}: an expert's output depends on which CPU tier holds it"
-    _assert_inputs_survive(model.experts, hidden, idx, wts, f"hybrid tier {placement}")
+    _assert_untouched(base_in, pristine, "hybrid tier all_dram")
+    _assert_untouched(got_in, pristine, f"hybrid tier {placement}")
+    # and with a reader holding the buffer across two calls, on inputs no engine has seen
+    _assert_inputs_survive(model.experts, *_sweep_inputs(dtype), f"hybrid tier {placement}")
 
 
 def test_a_fresh_adapter_over_the_tier_is_the_tier_and_keeps_its_input(cpu_tier):
     """An untrained adapter under no-grad eval hands the call to the engine attached to its base: the same bytes
-    as the bare tier at the same placement, and the caller's buffer untouched on that branch too."""
-    hidden, idx, wts = _sweep_inputs()
+    as the bare tier at the same placement, and the caller's buffer untouched on that branch too. Stated at the
+    module's compute dtype only: the adapter hands its base a compute-dtype copy of the hidden state, so with a
+    wider hidden state the delegated output is rounded through the compute dtype and the bare tier's is not."""
+    dtype = torch.bfloat16
+    pristine = _sweep_inputs(dtype)
     dram, nvme = PLACEMENTS["interleaved"]
-    base = _run(cpu_tier([], dram, nvme, hot_rows=8), hidden, idx, wts)
+    base = _run(cpu_tier([], dram, nvme, hot_rows=8), *_sweep_inputs(dtype))
     model = cpu_tier([], dram, nvme, hot_rows=8, adapter=True)
     with torch.no_grad():
         assert model.experts._delegate_to_base(), "a fresh adapter over an attached engine delegates"
-    assert torch.equal(_run(model, hidden, idx, wts), base)
-    _assert_inputs_survive(model.experts, hidden, idx, wts, "fresh adapter over the hybrid tier")
+    got_in = _sweep_inputs(dtype)
+    assert torch.equal(_run(model, *got_in), base)
+    _assert_untouched(got_in, pristine, "fresh adapter over the hybrid tier")
+    _assert_inputs_survive(model.experts, *_sweep_inputs(dtype), "fresh adapter over the hybrid tier")
 
 
-def test_eviction_under_a_small_hot_rows_never_changes_the_output(cpu_tier):
-    """Every expert on NVMe and a tier of four rows: three steps whose routings share no expert force the tier to
-    evict and re-read, and each step is bitwise the same step served with every expert resident in DRAM."""
+def _eviction_steps(dtype):
     import test_hybrid as th
     g = torch.Generator().manual_seed(70636)
-    steps = [torch.tensor([[0, 1], [2, 3]]), torch.tensor([[4, 5], [6, 7]]), torch.tensor([[0, 1], [2, 3]]),
-             torch.tensor([[5, 2], [7, 0]])]
-    hidden = [(torch.randn(2, th.H, generator=g) * 0.3).to(torch.bfloat16) for _ in steps]
-    wts = [torch.rand(2, th.K, generator=g).to(torch.bfloat16) for _ in steps]
+    routings = [[[0, 1], [2, 3]], [[4, 5], [6, 7]], [[0, 1], [2, 3]], [[5, 2], [7, 0]]]
+    return [((torch.randn(2, th.H, generator=g) * 0.3).to(dtype), torch.tensor(ids),
+             torch.rand(2, th.K, generator=g).to(dtype)) for ids in routings]
+
+
+@pytest.mark.parametrize("dtype", TIER_DTYPES)
+def test_eviction_under_a_small_hot_rows_never_changes_the_output(cpu_tier, dtype):
+    """Every expert on NVMe and a tier of four rows: steps whose routings share no expert force the tier to evict
+    and re-read, and each step is bitwise the same step served with every expert resident in DRAM."""
+    pristine = _eviction_steps(dtype)
+    want_in, got_in = _eviction_steps(dtype), _eviction_steps(dtype)
     resident = cpu_tier([], *PLACEMENTS["all_dram"], hot_rows=8)
-    want = [_run(resident, h, i, w) for h, i, w in zip(hidden, steps, wts)]
+    want = [_run(resident, *s) for s in want_in]
     paged = cpu_tier([], *PLACEMENTS["all_nvme"], hot_rows=4)
-    got = [_run(paged, h, i, w) for h, i, w in zip(hidden, steps, wts)]
+    got = [_run(paged, *s) for s in got_in]
     st = _cold_stats(paged)
     assert st["cold_rows_cpu"] == 16 and st["evictions"] >= 8, st
     for n, (a, b) in enumerate(zip(got, want)):
         assert torch.equal(a, b), f"step {n}: a re-read expert computed something else"
+        _assert_untouched(want_in[n], pristine[n], f"resident step {n}")
+        _assert_untouched(got_in[n], pristine[n], f"paged step {n}")
     assert not torch.equal(got[0], got[1]), "the steps are different functions, so equality above is not vacuous"
