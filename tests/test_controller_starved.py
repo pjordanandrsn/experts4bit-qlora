@@ -247,6 +247,10 @@ BREAKS = {
                                               "notes are not the launcher's"),
     "the notes are without an abort": (lambda d: _edit_json(d, "receipt.json", lambda v: v.update(notes="instance torn down before the launcher's own teardown: heartbeat-loss")),
                                       "notes are not the launcher's"),
+    "the notes are a guard teardown with no abort in them": (
+        lambda d: _edit_json(d, "receipt.json", lambda v: v.update(
+            notes="instance torn down before the launcher's own teardown: heartbeat-loss (command exited 19)")),
+        "notes are not the launcher's"),
     "the notes are missing": (lambda d: _edit_json(d, "receipt.json", lambda v: v.pop("notes")), "notes are not the launcher's"),
     # 5. closed by an abort that fetched nothing
     "the abort asked for a fetch": (lambda d: _abort(d, lambda v: (v.pop("no_fetch"), v.update(fetch={"dir": "pgx"}))[0] and None),
