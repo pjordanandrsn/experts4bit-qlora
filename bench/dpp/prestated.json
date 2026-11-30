@@ -1,0 +1,24 @@
+{
+ "schema": "dpp-prestated/1",
+ "what": "Explore probe, never a reading and never public: at an 8 GB expert budget on one RTX 4090, how much of the static hybrid's eager decode step is the CPU tier, and does sending the DRAM rows to the GPU at decode remove it. Arms and rules from the private design packet demand-paged-vram-tier-20261130.md, section 5, written here before any box is created.",
+ "model": "Qwen/Qwen3-30B-A3B@ad44e777bcd18fa416d9da3bd8f70d33ebb85d39",
+ "workload": "bench/pgx/prompts/warm_c1.json (8 prompts x 1024 tokens), 256 greedy tokens each, concurrency 1 (B = 1), after a 2-prompt x 32-token warm pass on the same server",
+ "arms": {
+  "A0": {"E4B_PAGED_PLACEMENT": "all-vram", "E4B_PAGED_GRAPHS": "0", "means": "the eager GPU-only step g"},
+  "A1": {"E4B_PAGED_PLACEMENT": "solver", "E4B_PAGED_VRAM_GB": "7.451", "E4B_PAGED_DRAM_GB": "16", "profile": "bench/pgx/fit_profile.jsonl", "means": "the static hybrid at 8 GB, as PGX's E-hyb"},
+  "A2": {"as": "A1", "DPP_FORCE_GPU_DECODE": "1", "means": "A1 with every DRAM row sent to the GPU at decode too (the runner's prefill route held on): a transient page-in per unique DRAM expert per layer call, from the unpinned DRAM stacks"},
+  "A3": {"as": "A2", "E4B_PAGED_VRAM_GB": "3.725", "means": "A2 at 4 GB, a second point for the per-row transfer cost"}
+ },
+ "measure": "TPOT p50 and p99 of the measured pass (pgx_drive.py); the step trace; DRAM rows per decode token by route (bench/dpp/hook); text sha per request",
+ "control": {"rule": "A1's TPOT p50 within 15 % of 190.7 ms (pgx-shake-r1's E-hyb at 8 GB on an RTX 4090), else the box is VOID (a different host class)", "low_ms": 162.1, "high_ms": 219.3},
+ "go": "A2's TPOT p50 <= 0.5 x A1's AND A0's TPOT p50 <= 0.5 x A1's",
+ "no_go": "A0's TPOT p50 > 0.8 x A1's (the eager dispatch, not the CPU tier, is the cost), OR A2's TPOT p50 >= A1's (the transfer path as built costs more than the CPU tier)",
+ "otherwise": "NEITHER (between the two bars): the pager stays deferred behind a fix to whichever term the arms point at",
+ "void": "the control fails, or any of A0, A1, A2 has no TPOT p50 from a fault-free measured pass. A3 missing or faulted does not void: its prediction is then unread",
+ "predictions": {
+  "P1": {"text": "A2 - A0 between 8 and 40 ms", "lo_ms": 8.0, "hi_ms": 40.0},
+  "P2": {"text": "A3 - A0 about 2.2 x (A2 - A0); the band, set here before the box, is 1.6x to 2.8x (the packet said 'about' and gave no band)", "lo_ratio": 1.6, "hi_ratio": 2.8},
+  "P3": {"text": "A1 - A0 above 69 ms", "lo_ms": 69.0}
+ },
+ "not_ruled": "token identity between A0 and A2 (both compute every expert on the GPU, through different call shapes): reported only"
+}
