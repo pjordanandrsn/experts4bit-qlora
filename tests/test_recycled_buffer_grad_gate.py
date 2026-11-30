@@ -10,12 +10,17 @@ This package has two backward paths that read frozen NF4 storage, and both are h
 
 * dense offload (``engines/dense_offload.py``): ``_LateBoundMatMul4Bit`` keeps the MODULE and the module's
   ``QuantState`` object. Backward reads ``mod.weight`` as bound then, and the statistics through that object.
-* expert offload (``engines/offload.py`` with ``_vendor/experts.py``): ``_FrozenLinearRecomputeBackward`` keeps a
-  closure over the packed ``Parameter`` (late-bound: staging rebinds its ``.data``) and over the absmax buffer
-  TENSOR the forward read (early-bound: staging replaces the buffer, the closure keeps the old one).
+* expert offload (``engines/offload.py`` with the ``Experts4bit`` the package exports): the closure
+  ``_FrozenLinearRecomputeBackward`` keeps holds the packed ``Parameter`` (staging rebinds its ``.data``) and the
+  absmax buffer's NAME, read from the module when the backward calls it. It used to hold the absmax TENSOR the
+  forward read: staging replaces a buffer, so that tensor was the forward's, read stale against the ring and kept
+  alive from every layer's forward to its backward. Only a base an offload handle has marked binds by name; any
+  other module keeps its forward's tensors, as ``torch.func.functional_call`` requires (tested below).
 
-Neither engine recycles a device buffer today: every stage copies into a fresh tensor, and a tensor an autograd node
-still references is never handed out again. So the ring is this file's: ``_RingDense`` and ``_RingExpert`` call the
+Neither engine hands a staged buffer to another layer today. Dense offload copies into a new tensor at every stage.
+Expert offload binds ``home.to(device)``: a new tensor on a card, and on the home's own device with pinning off (this
+file's case) the home tensor itself, which no other layer's stage writes. So the ring is this file's: ``_RingDense``
+and ``_RingExpert`` call the
 engine's own staging and then move what it staged into one of ``SLOTS`` buffers per tensor, fewer than ``LAYERS``,
 overwritten in place. Everything that produces the gradient is the engine's: the hooks, the residency policy, the
 bind and evict, the autograd Functions, and the checkpoint (PyTorch's non-reentrant one, the reentrant one
@@ -36,13 +41,15 @@ Equality is BITWISE (``torch.equal``), not a tolerance. The ring changes where b
 operations or their order, and both runs are on the CPU in one process; a stale read of a neighbouring layer's
 ``offset`` can be small, and a tolerance wide enough for comfort is wide enough to pass it.
 
-A passing arm also asserts its premise (``_assert_the_ring_was_hostile``): buffers were reused, and layers were
-re-staged after their previous buffer had taken another layer's bytes. The reentrant arms are exact by structure
+A passing arm also asserts its premise (``_assert_the_ring_was_hostile``): buffers were reused and, per step and per
+recycled tensor, layers were re-staged for their backward after the buffer their forward of that step had filled took
+another layer's bytes. The reentrant arms are exact by structure
 (the graph a backward runs is built by the recompute, inside that layer's own staging), so they check the offload,
 not the binding.
 
-Two arms are a recorded exposure, not a pass: with the expert absmax in the ring under the non-reentrant checkpoint,
-the reference expert loop returns a wrong gradient (``xfail(strict=True)``, see ``_EXPERT_ABSMAX_EXPOSURE``).
+The expert arms build their bases from ``experts4bit_qlora.Experts4bit``, the class ``__init__`` selects (the vendored
+copy today, bitsandbytes' own once a release satisfies the contract), wrapped in ``ExpertsLoRA`` and bare. A selected
+class whose closure keeps the forward's absmax fails the "stats" arms and the residency test at the end of this file.
 """
 from __future__ import annotations
 
@@ -86,9 +93,19 @@ class _Ring:
         self._bufs: dict = {}        # role -> [[buffer, owner, owner's staging generation], ...]
         self._turn: dict = {}
         self._last: dict = {}        # (role, owner) -> the entry that owner's previous staging filled
+        self._in_step: dict = {}     # (role, owner) -> the same, for stagings of the CURRENT step only
         self.staged = 0              # tensors that went through the ring
         self.recycled = 0            # of those, into a buffer an earlier staging had filled
-        self.clobbered = 0           # re-stagings whose PREVIOUS buffer held another layer's bytes by then
+        self.overwritten: list = []  # per step: role -> layers re-staged after their forward's buffer was overwritten
+
+    def begin_step(self) -> None:
+        """A training step starts. No autograd graph spans two steps, so a buffer overwritten across the boundary
+        proves nothing; the count below is of a step's own forward-time buffers only. A layer still staged from the
+        step before (the train-prefetch schedule ends a backward with two) uses that buffer in this step's forward
+        without a new staging, so its buffer carries over; every other layer's is whatever this step stages."""
+        self._in_step = {key: e for key, e in self._last.items()
+                         if e[1] is key[1] and e[1].staged and e[1]._ring_gen == e[2]}
+        self.overwritten.append({})
 
     def put(self, role: str, src, owner):
         """A ring buffer holding ``src``'s bytes, owned by ``owner``'s current staging.
@@ -98,8 +115,8 @@ class _Ring:
         schedule do exactly that), and a stale reference then reads the right bytes by coincidence."""
         bufs = self._bufs.setdefault(role, [])
         prev = self._last.get((role, owner))
-        if prev is not None and prev[1] is not owner:
-            self.clobbered += 1      # a reference kept from that staging would read another layer's bytes now
+        earlier = self._in_step.get((role, owner))        # this layer's staging earlier in this step: its forward's
+        foreign = earlier is not None and earlier[1] is not owner     # read BEFORE this staging takes a buffer
         self.staged += 1
         if len(bufs) < self.slots:
             entry = [torch.empty_like(src), owner, owner._ring_gen]
@@ -118,7 +135,14 @@ class _Ring:
             self.recycled += 1
             entry[1], entry[2] = owner, owner._ring_gen
         entry[0].copy_(src)
-        self._last[(role, owner)] = entry
+        if self.overwritten:
+            count = self.overwritten[-1].setdefault(role, set())
+            if foreign and entry is not earlier:
+                # A reference the forward kept reads another layer's bytes at this backward: its buffer was taken by
+                # another layer AND this re-stage went elsewhere. A re-stage that lands back in the forward's own
+                # buffer refills it with this layer's bytes, and a stale reader is right again by coincidence.
+                count.add(owner)
+        self._last[(role, owner)] = self._in_step[(role, owner)] = entry
         return entry[0]
 
     def buffers(self) -> int:
@@ -202,15 +226,20 @@ def _same(ref, got) -> bool:
     return all(torch.equal(a, b) for a, b in zip(ref, got, strict=True))
 
 
-def _assert_the_ring_was_hostile(ring: _Ring, recycle: frozenset) -> None:
-    """The premise of a passing arm: buffers were reused, and layers were re-staged AFTER the buffer their previous
-    staging filled had taken another layer's bytes. Without that a stale reader would pass too."""
+def _assert_the_ring_was_hostile(ring: _Ring, recycle: frozenset, steps: int) -> None:
+    """The premise of a passing arm, without which a stale reader would pass too. In EVERY step and for EVERY recycled
+    tensor, at least ``LAYERS - SLOTS`` layers were re-staged for their backward after the buffer their forward of
+    that same step had filled took another layer's bytes: a reference kept from that forward reads foreign bytes."""
     if not recycle:
         assert ring.staged == 0
         return
     assert ring.buffers() == SLOTS < LAYERS, (ring.buffers(), SLOTS, LAYERS)
     assert ring.recycled > 0, "the ring never reused a buffer"
-    assert ring.clobbered >= LAYERS, f"only {ring.clobbered} re-stagings found their previous buffer overwritten"
+    assert len(ring.overwritten) == steps, "begin_step was not called once per step"
+    for step, per_role in enumerate(ring.overwritten):
+        assert set(per_role) == set(ring._bufs), "a recycled tensor was not staged in this step"
+        for role, layers in per_role.items():
+            assert len(layers) >= LAYERS - SLOTS, f"step {step}, {role}: {len(layers)} forward buffers overwritten"
 
 
 # ------------------------------------------------------------------------------------------- dense offload --
@@ -275,10 +304,33 @@ def _offload_dense(m, recycle: frozenset, train_prefetch: bool, monkeypatch) -> 
     return ring
 
 
-def _require_the_late_bound_route() -> None:
+#: Names the ONE bitsandbytes version whose missing late-bound route is accepted (see the tripwire test below).
+ACCEPT_ENV = "E4B_GRAD_GATE_ACCEPT_BNB"
+DENSE_RING_ARMS = 3 * 2 * 3 * 2      # the dense arms with something in the ring: they need the route
+
+
+def test_the_dense_late_bound_route_is_installed_or_its_absence_is_accepted_by_name():
+    """The tripwire for this file's quiet failure mode. ``enable_dense_offload`` installs the late-bound backward only
+    while four bitsandbytes sources match their sha256 pins; CI installs bitsandbytes unpinned, so the day a release
+    changes one of them the route is off and the dense ring arms have nothing to hold. They skip, and without this
+    test the file would stay green with most of it not running.
+
+    So a missing route FAILS here, unless ``E4B_GRAD_GATE_ACCEPT_BNB`` names the installed bitsandbytes version
+    exactly: then this test skips, counted and with the reason, as the ring arms do. The pins are not relaxed by
+    either path. What still runs without the route: the "fresh" dense arms (stock bitsandbytes through the package's
+    own staging must be exact whatever it keeps), the fresh half of the control, and every expert test."""
+    import os
+
     why = do.late_bound_4bit_refusal()
-    if why is not None:
-        pytest.skip(f"the late-bound 4-bit backward is not installed here: {why}")
+    if why is None:
+        return
+    accepted, have = os.environ.get(ACCEPT_ENV, ""), bnb.__version__
+    if accepted != have:
+        pytest.fail(f"the late-bound 4-bit backward is not installed, so {DENSE_RING_ARMS} dense ring arms of this "
+                    f"gate do not run: {why}. Re-pin dense_offload._BNB_MIRRORED_SOURCES against the new sources, "
+                    f"or accept this version by name with {ACCEPT_ENV}={have} (it is set to {accepted!r}).")
+    pytest.skip(f"accepted by {ACCEPT_ENV}={accepted}: no late-bound route ({why}); "
+                f"{DENSE_RING_ARMS} dense ring arms skip")
 
 
 @pytest.mark.parametrize("train_prefetch", [False, True], ids=["sync", "train_prefetch"])
@@ -287,26 +339,35 @@ def _require_the_late_bound_route() -> None:
 @pytest.mark.parametrize("recycle", list(RECYCLE), ids=list(RECYCLE))
 def test_dense_offload_gradient_is_bitwise_the_resident_one_through_a_recycled_ring(
         recycle, nested, ckpt, train_prefetch, monkeypatch):
-    _require_the_late_bound_route()
+    routed = do.late_bound_4bit_refusal() is None
+    if not routed and RECYCLE[recycle]:
+        pytest.skip("no late-bound route here (the tripwire test in this file fails or names the acceptance): what "
+                    "stock bitsandbytes keeps for its backward is not known, so a ring arm cannot be judged")
     ref = _dense_step(_dense_model(nested, ckpt))
     assert ref[1].abs().max() > 0 and all(g.abs().max() > 0 for g in ref[2:])
     m = _dense_model(nested, ckpt)
     ring = _offload_dense(m, RECYCLE[recycle], train_prefetch, monkeypatch)
-    assert all(lay.up._dense_offload_late_bound and lay.down._dense_offload_late_bound for lay in m.layers), "no route"
-    for _ in range(2):                                # twice: the second step starts from a ring that is already full
-        assert _same(ref, _dense_step(m))
-    _assert_the_ring_was_hostile(ring, RECYCLE[recycle])
+    late = [bool(getattr(p, "_dense_offload_late_bound", False)) for lay in m.layers for p in (lay.up, lay.down)]
+    assert late == [routed] * (2 * LAYERS), "the route is on some projections and off others"
+    for step in range(2):                             # twice: the second step starts from a ring that is already full
+        ring.begin_step()
+        assert _same(ref, _dense_step(m)), step
+    _assert_the_ring_was_hostile(ring, RECYCLE[recycle], steps=2)
 
 
 def test_the_ring_gives_a_backward_that_kept_the_forwards_weight_a_wrong_gradient(monkeypatch):
     """The control that shows the ring bites. With the late-bound route off, bitsandbytes' own ``MatMul4Bit`` (the
     0.50.2 sources ``_BNB_MIRRORED_SOURCES`` pins) keeps the forward's packed weight on ``ctx``: against the ring that
-    is #2034, a healthy loss and a wrong gradient. Through this package's fresh-tensor staging the same stock path is
-    exact (it only frees nothing), which is why the route exists for memory and the ring is what exposes the read."""
-    if do._bnb_mirror_mismatches():
-        pytest.skip("stock bitsandbytes here is not the pinned 0.50.2 source; what its ctx keeps is not known")
+    is #2034, a healthy loss and a wrong gradient. Through this package's own staging the same stock path is exact (it
+    only frees nothing), which is why the route exists for memory and the ring is what exposes the read.
+
+    The exact half runs on any bitsandbytes. The wrong-gradient half is a statement about the pinned sources, so it
+    runs only while they match (otherwise what stock keeps is not known; the tripwire test above reports that)."""
+    pinned = not do._bnb_mirror_mismatches()
     ref = _dense_step(_dense_model(True, "nonreentrant"))
     for recycle, exact in (("fresh", True), ("packed", False)):
+        if not exact and not pinned:
+            continue
         _RingDense._staged_now.clear()
         _RingDense._resident.clear()
         m = _dense_model(True, "nonreentrant")
@@ -321,15 +382,21 @@ def test_the_ring_gives_a_backward_that_kept_the_forwards_weight_a_wrong_gradien
 
 # ------------------------------------------------------------------------------------------ expert offload --
 class _ExpertBlock(nn.Module):
-    def __init__(self, idx: int):
+    """``wrap="lora"``: the base under an ``ExpertsLoRA`` (the reference training loop). ``wrap="bare"``: the base's
+    own forward, which is also how the gpt-oss and DeepSeek-V4 stacks reach ``_project``."""
+
+    def __init__(self, idx: int, wrap: str):
         super().__init__()
         scale = 1.0 + 0.5 * idx
         base = Experts4bit.from_float(torch.randn(N_EXP, 2 * INTER, H) * scale / H ** 0.5,
                                       torch.randn(N_EXP, H, INTER) * scale / INTER ** 0.5,
                                       quant_type="nf4", compute_dtype=torch.float32)
-        self.experts = ExpertsLoRA(base, r=4, alpha=8, dtype=torch.float32)
-        nn.init.normal_(self.experts.gate_up_lora_B, std=0.02)    # a zero adapter would hand the forward to the base
-        nn.init.normal_(self.experts.down_lora_B, std=0.02)
+        if wrap == "lora":
+            self.experts = ExpertsLoRA(base, r=4, alpha=8, dtype=torch.float32)
+            nn.init.normal_(self.experts.gate_up_lora_B, std=0.02)   # a zero adapter hands the forward to the base
+            nn.init.normal_(self.experts.down_lora_B, std=0.02)
+        else:
+            self.experts = base
         self.register_buffer("top_k_index", torch.randint(0, N_EXP, (N_TOK, TOP_K)))
         self.mix = nn.Parameter(torch.ones(TOP_K) + 0.1 * idx)
 
@@ -339,9 +406,9 @@ class _ExpertBlock(nn.Module):
 
 
 class _ExpertToy(nn.Module):
-    def __init__(self, ckpt: str):
+    def __init__(self, ckpt: str, wrap: str):
         super().__init__()
-        self.layers = nn.ModuleList(_ExpertBlock(i) for i in range(LAYERS))
+        self.layers = nn.ModuleList(_ExpertBlock(i, wrap) for i in range(LAYERS))
         self.ckpt = ckpt
 
     def forward(self, x):
@@ -350,10 +417,10 @@ class _ExpertToy(nn.Module):
         return x
 
 
-def _expert_model(ckpt: str):
+def _expert_model(ckpt: str, wrap: str = "lora"):
     require_quantize(DEVICE, "nf4")
     torch.manual_seed(5)
-    m = _ExpertToy(ckpt).to(DEVICE)
+    m = _ExpertToy(ckpt, wrap).to(DEVICE)
     m.train()
     return m
 
@@ -371,44 +438,177 @@ def _expert_step(m):
     return out
 
 
-def _offload_experts(m, recycle: frozenset) -> _Ring:
+def _offload_experts(m, recycle: frozenset, handle_cls=_RingExpert) -> _Ring:
     ring = _RingExpert.ring = _Ring()
     _RingExpert.recycle = recycle
     for lay in m.layers:
-        h = enable_expert_offload(lay.experts, DEVICE, pin=False, handle_cls=_RingExpert)
-        assert type(h) is _RingExpert and h._buffer_names == ("gate_up_absmax", "down_absmax")
+        h = enable_expert_offload(lay.experts, DEVICE, pin=False, handle_cls=handle_cls)
+        assert type(h) is handle_cls and h._buffer_names == ("gate_up_absmax", "down_absmax")
     return ring
 
 
-# The reference expert loop builds its backward closure over the absmax buffer TENSOR the forward read
-# (``ExpertsLoRA.forward`` -> ``ExpertsNbit._project``: ``functools.partial(self._dequantize_expert, packed, absmax,
-# ...)``), while the packed weight is the ``Parameter``, which follows a re-stage. Under the non-reentrant checkpoint
-# the backward runs that closure from the FIRST forward, so a recycled absmax buffer is read as another layer's.
-# Not reachable through this package's own staging (a fresh tensor per stage, and the closure keeps the old one
-# alive), so no shipped configuration returns this gradient; the fused training forward (``engines/fast.py``) re-reads
-# both through ``weights_fn``. strict: binding the absmax at backward time turns these arms green and this mark red.
-_EXPERT_ABSMAX_EXPOSURE = pytest.mark.xfail(
-    strict=True, raises=AssertionError,
-    reason="_FrozenLinearRecomputeBackward's closure keeps the forward's absmax buffer: a recycled one is read stale")
-
-
-def _expert_arms():
-    for recycle in RECYCLE:
-        for ckpt in ("nonreentrant", "reentrant"):
-            exposed = "stats" in RECYCLE[recycle] and ckpt == "nonreentrant"
-            marks = [_EXPERT_ABSMAX_EXPOSURE] if exposed else []
-            yield pytest.param(recycle, ckpt, id=f"{recycle}-{ckpt}", marks=marks)
-
-
-@pytest.mark.parametrize(("recycle", "ckpt"), list(_expert_arms()))
-def test_expert_offload_gradient_is_bitwise_the_resident_one_through_a_recycled_ring(recycle, ckpt):
-    ref = _expert_step(_expert_model(ckpt))
+@pytest.mark.parametrize("wrap", ["lora", "bare"])
+@pytest.mark.parametrize("ckpt", ["nonreentrant", "reentrant"])
+@pytest.mark.parametrize("recycle", list(RECYCLE), ids=list(RECYCLE))
+def test_expert_offload_gradient_is_bitwise_the_resident_one_through_a_recycled_ring(recycle, ckpt, wrap):
+    ref = _expert_step(_expert_model(ckpt, wrap))
     assert all(g.abs().max() > 0 for g in ref[1:])
-    m = _expert_model(ckpt)
+    m = _expert_model(ckpt, wrap)
     ring = _offload_experts(m, RECYCLE[recycle])
-    for _ in range(2):
+    for step in range(2):
+        ring.begin_step()
         got = _expert_step(m)
-        if not torch.equal(ref[0], got[0]):           # not an assert: the exposure arms may fail on the gradient only
-            pytest.fail("the forward must stay exact under every arm")
-        assert _same(ref, got)
-    _assert_the_ring_was_hostile(ring, RECYCLE[recycle])
+        assert torch.equal(ref[0], got[0]), "the forward must stay exact under every arm"
+        assert _same(ref, got), step
+    _assert_the_ring_was_hostile(ring, RECYCLE[recycle], steps=2)
+
+
+class _TrackedExpert(_ExpertOffload):
+    """Stages like a device does: every stage binds NEW storage (on the CPU the parent's ``.to`` returns the home
+    itself). Each storage is a numpy array a weak reference follows, so the array dies exactly when nothing, an
+    autograd closure included, holds the staged tensor any more."""
+
+    live: list = []                  # (kind, weakref to the array behind one staged tensor)
+    at_stage: list = []              # staged tensors still alive each time a layer is about to be staged
+
+    @classmethod
+    def alive(cls, kind=None) -> int:
+        return sum(ref() is not None for k, ref in cls.live if kind in (None, k))
+
+    def _copy_home_to_device(self, policy: str = "sync") -> None:
+        import weakref
+
+        type(self).at_stage.append(type(self).alive())
+        super()._copy_home_to_device(policy)
+        b = self.base
+        stores = (("packed", self._param_names, b._parameters), ("stats", self._buffer_names, b._buffers))
+        for kind, names, store in stores:
+            for n in names:
+                arr = (store[n].data if kind == "packed" else store[n]).numpy().copy()
+                type(self).live.append((kind, weakref.ref(arr)))
+                if kind == "packed":
+                    store[n].data = torch.from_numpy(arr)
+                else:
+                    store[n] = torch.from_numpy(arr)
+
+
+def _tensors_the_backward_closures_hold(root) -> tuple[int, list]:
+    """``(closures found, the tensors they keep)`` over the autograd graph under ``root``.
+
+    A closure is the ``dequant_fn`` on a recompute-in-backward node. What it keeps is read structurally: a partial's
+    arguments and keywords, and a nested function's cells. A ``Parameter`` is the module's handle (staging rebinds its
+    data) and a single element is the expert index; any other tensor is storage the closure itself keeps alive from
+    the forward to the backward, whether a staged buffer or a private copy of one."""
+    nodes, stack, closures, held = [], [root], 0, []
+    while stack:
+        node = stack.pop()
+        if node is None or any(node is n for n in nodes):
+            continue
+        nodes.append(node)
+        stack.extend(fn for fn, _ in node.next_functions)
+        fn = getattr(node, "dequant_fn", None)
+        if fn is None:
+            continue
+        closures += 1
+        kept = [*getattr(fn, "args", ()), *(getattr(fn, "keywords", None) or {}).values(),
+                *(cell.cell_contents for cell in (getattr(fn, "__closure__", None) or ()))]
+        held += [t for t in kept if isinstance(t, torch.Tensor) and not isinstance(t, nn.Parameter) and t.numel() > 1]
+    return closures, held
+
+
+# ---------------------------------------------------------- a module nobody re-stages keeps its forward's tensors --
+def _experts_and_inputs(seed: int, idx: int, wrap: str):
+    torch.manual_seed(seed)
+    block = _ExpertBlock(idx, wrap)
+    x = torch.randn(N_TOK, H, generator=torch.Generator().manual_seed(17))
+    weights = torch.softmax(x[:, :TOP_K], dim=-1)
+    index = torch.randint(0, N_EXP, (N_TOK, TOP_K), generator=torch.Generator().manual_seed(19))
+    return block.experts, x, index, weights
+
+
+def _named_tensors(mod) -> dict:
+    return {**dict(mod.named_parameters()), **dict(mod.named_buffers())}
+
+
+@pytest.mark.parametrize("wrap", ["lora", "bare"])
+def test_functional_call_with_another_modules_tensors_gives_that_modules_gradient(wrap):
+    """``torch.func.functional_call(a, b's tensors, ...)`` swaps the tensors in for the FORWARD and restores a's before
+    the backward. The backward closure must therefore keep what its forward read: bound by name it would decode b's
+    packed weight with a's absmax (an earlier head of this change did, off by up to 0.18 relative). So the closure
+    binds by name only on a module an offload handle has marked, and an unmarked module is exactly as it always was."""
+    require_quantize(DEVICE, "nf4")
+    a, x, index, weights = _experts_and_inputs(1, 0, wrap)
+    b, _x, _index, _weights = _experts_and_inputs(2, 3, wrap)
+    assert not getattr(getattr(a, "base", a), "_restaged_storage", False), "an un-offloaded module is not marked"
+
+    def grads(run, wrt):
+        xg = x.clone().requires_grad_(True)
+        out = run(xg)
+        return [out.detach(), *torch.autograd.grad(out.pow(2).sum(), [xg, *wrt])]
+
+    b_trainable = [p for p in b.parameters() if p.requires_grad]
+    want = grads(lambda xg: b(xg, index, weights), b_trainable)
+    got = grads(lambda xg: torch.func.functional_call(a, _named_tensors(b), (xg, index, weights)), b_trainable)
+    own = grads(lambda xg: a(xg, index, weights), [])
+    assert _same(want, got), "the gradient is not the one b's tensors give"
+    assert not torch.equal(want[1], own[1]), "a and b must differ, or the comparison shows nothing"
+
+
+@pytest.mark.parametrize("wrap", ["lora", "bare"])
+def test_rebinding_an_unstaged_modules_absmax_after_the_forward_does_not_move_its_gradient(wrap):
+    """The same contract from the other side: on a module nobody re-stages, the backward decodes with the absmax its
+    forward read, whatever is assigned to the buffer in between."""
+    require_quantize(DEVICE, "nf4")
+    m, x, index, weights = _experts_and_inputs(1, 0, wrap)
+    ref, _x, _index, _weights = _experts_and_inputs(1, 0, wrap)
+    base = getattr(m, "base", m)
+    xr, xm = x.clone().requires_grad_(True), x.clone().requires_grad_(True)
+    ref(xr, index, weights).pow(2).sum().backward()
+    loss = m(xm, index, weights).pow(2).sum()
+    base.gate_up_absmax = base.gate_up_absmax * 2.0
+    base.down_absmax = base.down_absmax * 0.5
+    loss.backward()
+    assert xr.grad.abs().max() > 0 and torch.equal(xr.grad, xm.grad)
+
+
+def test_an_offload_handle_marks_the_base_it_restages():
+    require_quantize(DEVICE, "nf4")
+    for wrap in ("lora", "bare"):
+        experts, _x, _index, _weights = _experts_and_inputs(1, 0, wrap)
+        enable_expert_offload(experts, DEVICE, pin=False)
+        assert getattr(experts, "base", experts)._restaged_storage is True
+
+
+@pytest.mark.parametrize("wrap", ["lora", "bare"])
+@pytest.mark.parametrize("ckpt", ["nonreentrant", "reentrant"])
+def test_no_backward_closure_keeps_a_staged_expert_tensor_alive(ckpt, wrap):
+    """What eviction frees. A closure that kept the forward's absmax held one staged copy per projection per layer
+    from the forward to the backward under the non-reentrant checkpoint (the packed weight never was: the closure has
+    the ``Parameter``). With the graph still alive after the forward, nothing staged may be; each time a layer is
+    staged, in the forward and in the backward, the layer before it must already be gone."""
+    pytest.importorskip("numpy")
+    import gc
+
+    _TrackedExpert.live, _TrackedExpert.at_stage = [], []
+    m = _expert_model(ckpt, wrap)
+    _offload_experts(m, frozenset(), handle_cls=_TrackedExpert)
+    x = torch.randn(N_TOK, H, generator=torch.Generator().manual_seed(13)).requires_grad_(True)
+    loss = m(x).pow(2).mean()
+    gc.collect()
+    staged = len(_TrackedExpert.live)
+    assert staged == 4 * LAYERS, "the forward stages two packed weights and two absmax buffers per layer"
+    assert (_TrackedExpert.alive("packed"), _TrackedExpert.alive("stats")) == (0, 0), "held after the forward"
+    # The weak references follow the STAGED arrays only; a closure that kept a private copy of an absmax would pass
+    # them. So the closures themselves are read off the graph: under the non-reentrant checkpoint every layer's are
+    # there after the forward, and none may hold a tensor of its own.
+    closures, held = _tensors_the_backward_closures_hold(loss.grad_fn)
+    assert (closures >= 2 * LAYERS) is (ckpt == "nonreentrant"), closures
+    assert held == [], f"{len(held)} tensors held by backward closures, e.g. {tuple(held[0].shape)} {held[0].dtype}"
+    loss.backward()
+    assert len(_TrackedExpert.live) == 2 * staged, "the backward re-stages every layer once"
+    assert max(_TrackedExpert.at_stage) == 0, f"staged while another layer's tensors lived: {_TrackedExpert.at_stage}"
+    assert _TrackedExpert.alive() == 4, "the instrument: the layer the backward ended on is staged, its four are alive"
+    _ExpertOffload._resident.evict()
+    del loss
+    gc.collect()
+    assert _TrackedExpert.alive() == 0

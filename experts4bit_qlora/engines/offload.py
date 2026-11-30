@@ -466,6 +466,12 @@ class _ExpertOffload:
         if self._slab is None:
             self.home, self._arena_cpu, self._arena_layout = self._build_homes(base, names, pin, _arena_enabled())
         self._staged_dev = None  # arena mode: the device-side arena tensors kept alive while staged
+        # From here this base's storage is re-staged: a stage REPLACES its absmax buffers and rebinds its packed
+        # parameters' data. ExpertsNbit._project reads the mark and builds its backward closure over the absmax buffer's
+        # NAME, so backward reads the absmax staged then, as it already does the packed weight, and no staged absmax is
+        # kept alive from a layer's forward to its backward. A base nobody re-stages is not marked and keeps its forward's
+        # tensors, which is what torch.func.functional_call (a swap for the forward only) depends on.
+        base._restaged_storage = True
         # True iff every home landed in pinned memory (so staging's non_blocking H2D is real); False
         # when pin=False or pin_memory fell back to pageable. Surfaced by the loader's summary log.
         self.pinned = all(_is_pinned(t) for t in self.home.values())
