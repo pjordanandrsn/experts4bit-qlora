@@ -442,6 +442,39 @@ def test_the_page_states_the_spend_and_the_lane_worst():
         assert f"`{rid}` USD {usd:.3f}" in am, rid
     total = round(sum(spent.values()), 2)
     assert f"USD {total:.2f} in all" in am
-    worst = total + 9.32 + 5.00 + 2 * 0.25
+    worst = total + 9.32 + 5.00 + 1 * 0.25
     assert f"= **USD {worst:.2f}**, under the USD 35 per-run cap" in am and worst < 35
-    assert f"{total:.2f} + 9.32 (box 2) + 5.00 (host faults) + 0.50 (two retry ids refused before STARTED)" in am
+    assert f"{total:.2f} + 9.32 (box 2) + 5.00 (host faults) + 0.25 (the one retry id, if it is refused before STARTED)" in am
+
+
+def test_the_page_registers_one_retry_id_and_the_staged_hashes_before_and_after():
+    am = _amendment()
+    assert "**`pgx2-4090-r4-2-2`**" in am and "there is no id after it" in am and "is not given back" in am
+    assert "r5" not in am.replace("refuse r5", "")                       # no fifth id anywhere but the tests' refusal of it
+    before = {"pgx_run.sh": "eeeb39aebab941bf4f2d9d653b8003466383225a3909636cae35f5d1d292c8fc",
+              "pgx_schedule.py": "f9e7cf57f6611fd4855106e4ec7790d2b4a04265d2d0154d8455f27093da0794"}
+    pgx = ROOT / "bench" / "pgx"
+    staged = dict(reversed(ln.split(None, 1)) for ln in (pgx / "staged-pgx.sha256").read_text(encoding="utf-8").splitlines())
+    for name, old in before.items():
+        now = hashlib.sha256((pgx / name).read_bytes()).hexdigest()
+        assert staged[name] == now != old, name
+        assert f"| `{name}` | `{old}` | `{now}` |" in am, name
+    moved = sorted(n for n in staged if n in before)
+    assert moved == sorted(before)
+    # nothing else staged moved: every other row is main's at the amendment's base (the two above are the only edits)
+    assert sum(1 for n in staged if n not in before) == len(staged) - 2
+
+
+def test_the_page_registers_the_next_boxs_conditions():
+    am = _amendment()
+    for term in ("The pin walk never pins a machine that refused rc 19 under an earlier id of the same box",
+                 "each must be below the controller's logical CPU count", "it must be below 2 GiB",
+                 "twice, 60 s apart, and both readings must pass", "taken immediately before the create, not only when the loop starts",
+                 "A figure that cannot be read counts as unhealthy", "`controller-health.json`",
+                 "registered as proposals", "proven on a real capture of the controller's own",
+                 "Until then the next box does not launch",
+                 "The next box does not launch until one of these two holds, and the kit checks which",
+                 "the launcher's heartbeat change is deployed", "the pin loop refuses to create under any other launcher commit",
+                 "`guard-armed.json` must read `heartbeat_timeout_s` 120.0", "**An accepted limit.**",
+                 "does not cover a controller that becomes starved hours into an eight-hour box"):
+        assert term in am, term

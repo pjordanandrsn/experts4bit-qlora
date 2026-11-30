@@ -271,7 +271,7 @@ still a strike. Code mutants of the comparison were each killed. They are listed
 
 Written 2026-11-30 after `pgx2-4090-1-2-2`'s and `pgx2-4090-r3-2-2`'s receipts, before any further PGX2 box. The host-fault
 rule, Amendments 1 and 2, the strikes, the per-box worsts and the launch rule all stand. This amendment adds one class of
-record, two retry ids for box 2, one pin rule and one launch precondition.
+record, one retry id for box 2, one pin rule and the conditions the next box launches under.
 
 **The records.**
 - `pgx2-4090-1-2-2` (box 2) was refused rc 19 before STARTED: its hub download measured 37.3 MB/s, under the 40 MB/s floor.
@@ -350,14 +350,21 @@ A controller starvation:
 **This record.** `pgx2-4090-r3-2-2` is a controller starvation under the rule (`tests/test_controller_starved.py` reads its
 redacted record). It is the lane's one.
 
-**The retry ids.** The registration gave three retry ids across the lane, and all three are used: r1 by Amendment 1's
-controller fault, r2 by box 1's reading, r3 by this record. Two of the three went to records that say nothing about a box.
-This amendment registers two further ids for box 2 alone: **`pgx2-4090-r4-2-2`** and **`pgx2-4090-r5-2-2`**. Box 1 has ended
-and takes no further id. Box 2's next id is `pgx2-4090-r4-2-2`. There is no id after r5.
+**The retry id.** The registration gave three retry ids across the lane, and all three are used: r1 by Amendment 1's
+controller fault, r2 by box 1's reading, r3 by this record. This amendment registers one further id, for box 2 alone:
+**`pgx2-4090-r4-2-2`**. It replaces the id this record used. The id Amendment 1's controller fault used is not given back:
+Amendment 1 counted it as consumed, and that stands. Box 1 has ended and takes no further id. Box 2's next id is
+`pgx2-4090-r4-2-2`, and there is no id after it.
 
-`pgx_run.sh`, `pgx_drive.sh` and `pgx_schedule.py` accept exactly those two more ids, and `staged-pgx.sha256` moves for
-`pgx_run.sh` and `pgx_schedule.py`. Amendment 2 said box 2 runs box 1's box-side bytes. After this amendment it runs them
-with one more `case` line in the runner and a wider id pattern in the schedule; no other box-side byte changes.
+`pgx_run.sh`, `pgx_drive.sh` and `pgx_schedule.py` accept exactly that one more id. Amendment 2 said box 2 runs box 1's
+box-side bytes. After this amendment it runs them with one more `case` line in the runner and one more digit in the
+schedule's id pattern, the least that an id the box accepts needs; no other box-side byte changes. `staged-pgx.sha256` moves
+for those two files:
+
+| staged file | before (box 1's bytes) | after |
+|---|---|---|
+| `pgx_run.sh` | `eeeb39aebab941bf4f2d9d653b8003466383225a3909636cae35f5d1d292c8fc` | `1be7a4eedadaca148202862c96f6b585c2ff33b122ef243737814a1e2e7ea487` |
+| `pgx_schedule.py` | `f9e7cf57f6611fd4855106e4ec7790d2b4a04265d2d0154d8455f27093da0794` | `ae4aaba7a89987122266a630f518b8b8d1d562b395217a7943230d773f387135` |
 
 **The pin rule.** The pin walk never pins a machine that refused rc 19 under an earlier id of the same box.
 `pgx2-4090-r3-2-2` was pinned to the machine that had refused `pgx2-4090-1-2-2` four minutes before. It passed the download
@@ -375,26 +382,43 @@ controller:
 - the swap in use (`sysctl -n vm.swapusage` on macOS; `SwapTotal` minus `SwapFree` in `/proc/meminfo` on Linux): it must be
   below 2 GiB.
 
-It reads them twice, 60 s apart, and both readings must pass. A figure that cannot be read counts as unhealthy. The two
-readings are written into the run's receipt directory as `controller-health.json` before the create, so the next record
-shows them. The figures reported for 2026-11-30 fail both tests.
+It reads them twice, 60 s apart, and both readings must pass. The second reading is taken immediately before the create,
+not only when the loop starts: a loop that waits on the market for an hour reads again before it creates anything. A figure
+that cannot be read counts as unhealthy. The two readings are written into the run's receipt directory as
+`controller-health.json` before the create, so the next record shows them. The figures reported for 2026-11-30 fail both
+tests.
 
-A check at the create does not cover a controller that becomes starved hours into an eight-hour box. So the next box's guard
-is also armed with a heartbeat timeout of 120 s, not 30 s. `guard-armed.json` records the timeout, and the classifier reads
-it from there. A dead controller is then noticed 90 s later, which at USD 0.85 an hour is about USD 0.02.
+These thresholds are registered as proposals: no capture of this controller's own readout is committed yet. The kit's
+reader is not trusted until it is proven on a real capture of the controller's own `os.getloadavg()` and swap readout,
+committed with the kit and read by the kit's tests. Until then the next box does not launch.
 
-Both are enforced in the kit, on the controller, and the kit's review checks them.
+**The heartbeat condition for the next box.** The next box does not launch until one of these two holds, and the kit checks
+which:
+- **(a) the launcher's heartbeat change is deployed.** That change is made in the launcher's own repository and is not part
+  of this page. The kit checks it by the launcher commit named in the Approved: the pin loop refuses to create under any
+  other launcher commit.
+- **(b) the guard's heartbeat timeout is 120 s, not 30 s.** The kit's launch manifest sets it, and the kit checks the
+  evidence after arming: `guard-armed.json` must read `heartbeat_timeout_s` 120.0, or the driver stops before it starts the
+  box's run. The classifier reads the timeout from that same record. A dead controller is then noticed 90 s later, which at
+  USD 0.85 an hour is about USD 0.02.
+
+**An accepted limit.** A check at the create does not cover a controller that becomes starved hours into an eight-hour box.
+The wider heartbeat window covers that only in part. This amendment accepts that exposure and states it; a second starved
+box is not excused (above).
+
+All of this is enforced in the kit, on the controller, and the kit's review checks it.
 
 **Spend.** So far: `pgx2-4090-1-2-1` USD 0.019, `pgx2-4090-r1-2-1` USD 3.388, `pgx2-4090-r2-2-1` USD 4.618,
 `pgx2-4090-1-2-2` USD 0.030 and `pgx2-4090-r3-2-2` USD 0.188, USD 8.24 in all. The lane's worst becomes 8.24 + 9.32 (box 2) +
-5.00 (host faults) + 0.50 (two retry ids refused before STARTED) = **USD 23.06**, under the USD 35 per-run cap, and the launch
-rule still holds the cap on the ledger's actual spend.
+5.00 (host faults) + 0.25 (the one retry id, if it is refused before STARTED) = **USD 22.81**, under the USD 35 per-run cap,
+and the launch rule still holds the cap on the ledger's actual spend. The allowances are counted in full, as in the
+registration; in fact the one id is shared, so a box 2 that takes it for a host fault has no id left for a refusal.
 
 **The kit.** The stop reads `controller_starved.py` from the launch commit (sha-pinned) and applies it after the Amendment 1
 classifier and before its "no readable exit code" check. The kit is cut from this amendment's merge and approved afresh.
 
 **The $0 tests** are in `tests/test_controller_starved.py`. They start from the real record, sha-pinned: it is a controller
 starvation and not a controller fault, and Amendment 1's record is the reverse. Then each of the six conditions is broken once
-on a copy of the real record, and so is every file: missing, malformed, unreadable. `tests/test_pgx2.py` holds the two new
-ids: the runner, the driver and the schedule accept them for PGX2's box 2 and for nothing else. Code mutants of the
+on a copy of the real record, and so is every file: missing, malformed, unreadable. `tests/test_pgx2.py` holds the new id:
+the runner, the driver and the schedule accept it for PGX2's box 2 and for nothing else, and they refuse r5. Code mutants of the
 classifier were each killed. They are listed in the PR.
