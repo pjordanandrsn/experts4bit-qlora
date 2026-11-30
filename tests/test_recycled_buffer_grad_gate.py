@@ -16,8 +16,10 @@ This package has two backward paths that read frozen NF4 storage, and both are h
   forward read: staging replaces a buffer, so that tensor was the forward's, read stale against the ring and kept
   alive from every layer's forward to its backward.
 
-Neither engine recycles a device buffer today: every stage copies into a fresh tensor, and a tensor an autograd node
-still references is never handed out again. So the ring is this file's: ``_RingDense`` and ``_RingExpert`` call the
+Neither engine hands a staged buffer to another layer today. Dense offload copies into a new tensor at every stage.
+Expert offload binds ``home.to(device)``: a new tensor on a card, and on the home's own device with pinning off (this
+file's case) the home tensor itself, which no other layer's stage writes. So the ring is this file's: ``_RingDense``
+and ``_RingExpert`` call the
 engine's own staging and then move what it staged into one of ``SLOTS`` buffers per tensor, fewer than ``LAYERS``,
 overwritten in place. Everything that produces the gradient is the engine's: the hooks, the residency policy, the
 bind and evict, the autograd Functions, and the checkpoint (PyTorch's non-reentrant one, the reentrant one
@@ -38,8 +40,9 @@ Equality is BITWISE (``torch.equal``), not a tolerance. The ring changes where b
 operations or their order, and both runs are on the CPU in one process; a stale read of a neighbouring layer's
 ``offset`` can be small, and a tolerance wide enough for comfort is wide enough to pass it.
 
-A passing arm also asserts its premise (``_assert_the_ring_was_hostile``): buffers were reused, and layers were
-re-staged after their previous buffer had taken another layer's bytes. The reentrant arms are exact by structure
+A passing arm also asserts its premise (``_assert_the_ring_was_hostile``): buffers were reused and, per step and per
+recycled tensor, layers were re-staged for their backward after the buffer their forward of that step had filled took
+another layer's bytes. The reentrant arms are exact by structure
 (the graph a backward runs is built by the recompute, inside that layer's own staging), so they check the offload,
 not the binding.
 
@@ -89,9 +92,19 @@ class _Ring:
         self._bufs: dict = {}        # role -> [[buffer, owner, owner's staging generation], ...]
         self._turn: dict = {}
         self._last: dict = {}        # (role, owner) -> the entry that owner's previous staging filled
+        self._in_step: dict = {}     # (role, owner) -> the same, for stagings of the CURRENT step only
         self.staged = 0              # tensors that went through the ring
         self.recycled = 0            # of those, into a buffer an earlier staging had filled
-        self.clobbered = 0           # re-stagings whose PREVIOUS buffer held another layer's bytes by then
+        self.overwritten: list = []  # per step: role -> layers re-staged after their buffer of THIS step was overwritten
+
+    def begin_step(self) -> None:
+        """A training step starts. No autograd graph spans two steps, so a buffer overwritten across the boundary
+        proves nothing; the count below is of a step's own forward-time buffers only. A layer still staged from the
+        step before (the train-prefetch schedule ends a backward with two) uses that buffer in this step's forward
+        without a new staging, so its buffer carries over; every other layer's is whatever this step stages."""
+        self._in_step = {key: e for key, e in self._last.items()
+                         if e[1] is key[1] and e[1].staged and e[1]._ring_gen == e[2]}
+        self.overwritten.append({})
 
     def put(self, role: str, src, owner):
         """A ring buffer holding ``src``'s bytes, owned by ``owner``'s current staging.
@@ -101,8 +114,11 @@ class _Ring:
         schedule do exactly that), and a stale reference then reads the right bytes by coincidence."""
         bufs = self._bufs.setdefault(role, [])
         prev = self._last.get((role, owner))
-        if prev is not None and prev[1] is not owner:
-            self.clobbered += 1      # a reference kept from that staging would read another layer's bytes now
+        earlier = self._in_step.get((role, owner))        # this layer's staging earlier in this step: its forward's
+        if self.overwritten:
+            count = self.overwritten[-1].setdefault(role, set())
+            if earlier is not None and earlier[1] is not owner:
+                count.add(owner)     # a reference the forward kept to that buffer reads another layer's bytes now
         self.staged += 1
         if len(bufs) < self.slots:
             entry = [torch.empty_like(src), owner, owner._ring_gen]
@@ -121,7 +137,7 @@ class _Ring:
             self.recycled += 1
             entry[1], entry[2] = owner, owner._ring_gen
         entry[0].copy_(src)
-        self._last[(role, owner)] = entry
+        self._last[(role, owner)] = self._in_step[(role, owner)] = entry
         return entry[0]
 
     def buffers(self) -> int:
@@ -205,15 +221,20 @@ def _same(ref, got) -> bool:
     return all(torch.equal(a, b) for a, b in zip(ref, got, strict=True))
 
 
-def _assert_the_ring_was_hostile(ring: _Ring, recycle: frozenset) -> None:
-    """The premise of a passing arm: buffers were reused, and layers were re-staged AFTER the buffer their previous
-    staging filled had taken another layer's bytes. Without that a stale reader would pass too."""
+def _assert_the_ring_was_hostile(ring: _Ring, recycle: frozenset, steps: int) -> None:
+    """The premise of a passing arm, without which a stale reader would pass too. In EVERY step and for EVERY recycled
+    tensor, at least ``LAYERS - SLOTS`` layers were re-staged for their backward after the buffer their forward of
+    that same step had filled took another layer's bytes: a reference kept from that forward reads foreign bytes."""
     if not recycle:
         assert ring.staged == 0
         return
     assert ring.buffers() == SLOTS < LAYERS, (ring.buffers(), SLOTS, LAYERS)
     assert ring.recycled > 0, "the ring never reused a buffer"
-    assert ring.clobbered >= LAYERS, f"only {ring.clobbered} re-stagings found their previous buffer overwritten"
+    assert len(ring.overwritten) == steps, "begin_step was not called once per step"
+    for step, per_role in enumerate(ring.overwritten):
+        assert set(per_role) == set(ring._bufs), "a recycled tensor was not staged in this step"
+        for role, layers in per_role.items():
+            assert len(layers) >= LAYERS - SLOTS, f"step {step}, {role}: only {len(layers)} forward buffers overwritten"
 
 
 # ------------------------------------------------------------------------------------------- dense offload --
@@ -296,16 +317,17 @@ def test_dense_offload_gradient_is_bitwise_the_resident_one_through_a_recycled_r
     m = _dense_model(nested, ckpt)
     ring = _offload_dense(m, RECYCLE[recycle], train_prefetch, monkeypatch)
     assert all(lay.up._dense_offload_late_bound and lay.down._dense_offload_late_bound for lay in m.layers), "no route"
-    for _ in range(2):                                # twice: the second step starts from a ring that is already full
-        assert _same(ref, _dense_step(m))
-    _assert_the_ring_was_hostile(ring, RECYCLE[recycle])
+    for step in range(2):                             # twice: the second step starts from a ring that is already full
+        ring.begin_step()
+        assert _same(ref, _dense_step(m)), step
+    _assert_the_ring_was_hostile(ring, RECYCLE[recycle], steps=2)
 
 
 def test_the_ring_gives_a_backward_that_kept_the_forwards_weight_a_wrong_gradient(monkeypatch):
     """The control that shows the ring bites. With the late-bound route off, bitsandbytes' own ``MatMul4Bit`` (the
     0.50.2 sources ``_BNB_MIRRORED_SOURCES`` pins) keeps the forward's packed weight on ``ctx``: against the ring that
-    is #2034, a healthy loss and a wrong gradient. Through this package's fresh-tensor staging the same stock path is
-    exact (it only frees nothing), which is why the route exists for memory and the ring is what exposes the read."""
+    is #2034, a healthy loss and a wrong gradient. Through this package's own staging the same stock path is exact (it
+    only frees nothing), which is why the route exists for memory and the ring is what exposes the read."""
     if do._bnb_mirror_mismatches():
         pytest.skip("stock bitsandbytes here is not the pinned 0.50.2 source; what its ctx keeps is not known")
     ref = _dense_step(_dense_model(True, "nonreentrant"))
@@ -397,11 +419,12 @@ def test_expert_offload_gradient_is_bitwise_the_resident_one_through_a_recycled_
     assert all(g.abs().max() > 0 for g in ref[1:])
     m = _expert_model(ckpt, wrap)
     ring = _offload_experts(m, RECYCLE[recycle])
-    for _ in range(2):
+    for step in range(2):
+        ring.begin_step()
         got = _expert_step(m)
         assert torch.equal(ref[0], got[0]), "the forward must stay exact under every arm"
-        assert _same(ref, got)
-    _assert_the_ring_was_hostile(ring, RECYCLE[recycle])
+        assert _same(ref, got), step
+    _assert_the_ring_was_hostile(ring, RECYCLE[recycle], steps=2)
 
 
 class _TrackedExpert(_ExpertOffload):
