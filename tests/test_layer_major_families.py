@@ -72,6 +72,37 @@ def _batches(widths, seed=3):
     return out
 
 
+def _upstream_kv_shared_slice_crashes() -> bool:
+    """transformers 5.24's Gemma-4 forward slices ``per_layer_inputs`` at the first KV-shared layer
+    (``Gemma4TextModel._maybe_slice_kv_shared_inputs``) even when the model has none (``hidden_size_per_layer_input=0``),
+    so the STOCK forward of a KV-shared model without per-layer inputs raises ``TypeError`` before any e4b code runs.
+    No released Gemma-4 MoE checkpoint has that combination (gemma-4-26b-a4b-it: ``num_kv_shared_layers`` 0), and
+    ``layer_major_step`` refuses per-layer inputs, so only this file's KV-sharing model reaches it. True exactly when
+    the installed transformers raises there; the marks below are strict, so they fail again once upstream is fixed."""
+    torch.manual_seed(0)
+    try:
+        m = FAMILIES["gemma4"]().to(torch.float32).eval()
+    except ImportError:         # a transformers without Gemma-4: its own tests report that, not this probe
+        return False
+    try:
+        with torch.no_grad():
+            m(input_ids=torch.randint(1, VOCAB, (1, 6)), use_cache=False)
+    except TypeError as e:
+        tb = e.__traceback__
+        while tb is not None:
+            if tb.tb_frame.f_code.co_name == "_maybe_slice_kv_shared_inputs":
+                return True
+            tb = tb.tb_next
+        raise
+    return False
+
+
+_KV_SHARED_UPSTREAM = pytest.mark.xfail(
+    _upstream_kv_shared_slice_crashes(), raises=TypeError, strict=True,
+    reason="transformers' Gemma-4 stock forward slices per_layer_inputs=None at the first KV-shared layer "
+           "(_maybe_slice_kv_shared_inputs, transformers 5.24); the stock forward this check compares against cannot run")
+
+
 # Gemma-4's KV-shared layers read the keys an earlier layer stored for the same forward: equal widths, so a mutant that
 # mixes micro-batches fails on values (a loss mismatch), not on a shape error.
 WIDTHS = {"mixtral": (9, 14, 6), "olmoe": (9, 14, 6), "gemma4": (12, 12, 12)}
@@ -91,7 +122,8 @@ def _grads(model):
 
 
 @pytest.mark.parametrize("reentrant", [False, True], ids=["nonreentrant", "reentrant"])
-@pytest.mark.parametrize("family", sorted(FAMILIES))
+@pytest.mark.parametrize("family", [pytest.param(f, marks=_KV_SHARED_UPSTREAM) if f == "gemma4" else f
+                                    for f in sorted(FAMILIES)])
 def test_losses_equal_the_stock_forward_and_grads_are_the_same_sum(family, reentrant):
     model = _tiny(family, reentrant)
     ref_losses = _stock(model, _batches(WIDTHS[family]))
@@ -116,6 +148,7 @@ def test_the_gemma4_tiny_model_really_shares_kv_and_mixes_masks():
     assert model.config.sliding_window < min(WIDTHS["gemma4"])
 
 
+@_KV_SHARED_UPSTREAM
 def test_one_shared_kv_dict_across_micro_batches_fails_the_equality_check(monkeypatch):
     """The mutant: every micro-batch's layers read and write ONE dict, so a KV-shared layer reads another micro-batch's
     keys. The drift guard must catch it before any backward."""

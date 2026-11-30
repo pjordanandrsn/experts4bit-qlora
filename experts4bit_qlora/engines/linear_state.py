@@ -27,6 +27,7 @@ graph holds.
 from __future__ import annotations
 
 import functools
+import inspect
 
 import torch
 
@@ -255,18 +256,26 @@ def install(model, n_slots: int) -> LinearStatePool | None:
         if classes and isinstance(mod, classes):
             orig = mod.forward
             layer = int(mod.layer_idx)
+            # transformers 5.24 renamed the Gated DeltaNet forward's ``cache_params`` to ``cache`` (behind
+            # ``deprecate_kwarg``) and its decoder layer passes ``cache=``: take either name from the caller and hand
+            # the cache on under the name the wrapped forward declares, so the per-slot cache below is the one it reads
+            ckw = "cache" if "cache" in inspect.signature(inspect.unwrap(orig)).parameters else "cache_params"
 
             @functools.wraps(orig)
-            def fwd(hidden_states, cache_params=None, attention_mask=None, _orig=orig, _layer=layer, **kw):
+            def fwd(hidden_states, cache_params=None, attention_mask=None, _orig=orig, _layer=layer, _ckw=ckw, **kw):
+                cache = kw.pop("cache", None)
+                if cache is not None and cache_params is not None:
+                    raise TypeError("linear-attention forward got both cache= and cache_params=")
+                cache = cache_params if cache is None else cache
                 ctx = current_context()
                 if ctx is None or not ctx.slots:
-                    return _orig(hidden_states, cache_params=cache_params, attention_mask=attention_mask, **kw)
+                    return _orig(hidden_states, attention_mask=attention_mask, **{_ckw: cache}, **kw)
                 sel = _bucket_selector(ctx)
                 # ``sel`` travels only on a bucketed graph step, so a caller that wraps view / store with their
                 # original signatures (bench/p97's engagement counters) keeps working on every other path
                 extra = {} if sel is None else {"sel": sel}
                 lal = pool.view(_layer, ctx.slots, **extra)
-                out = _orig(hidden_states, cache_params=_OneLayerCache(_layer, lal), attention_mask=attention_mask, **kw)
+                out = _orig(hidden_states, attention_mask=attention_mask, **{_ckw: _OneLayerCache(_layer, lal)}, **kw)
                 pool.store(_layer, ctx.slots, lal, **extra)
                 return out
 
