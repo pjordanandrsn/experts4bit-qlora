@@ -8,7 +8,7 @@ status:  source facts + measurement precedence, filed BEFORE any routed-stream
 
 ## Combine order (source fact)
 
-The resident MoE combine (`_vendor/experts.py:486–513`, mirrored in
+The resident MoE combine (`_vendor/experts.py:502–529`, mirrored in
 `lora.py::ExpertsLoRA.forward`) is a Python loop over `expert_hit` (ascending expert
 id) with `final_hidden_states.index_add_(0, token_idx, …)` in fp32 — contribution
 order follows expert-hit order; `index_add_` is *nominally* non-deterministic on GPU.

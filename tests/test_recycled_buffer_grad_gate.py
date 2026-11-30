@@ -10,9 +10,11 @@ This package has two backward paths that read frozen NF4 storage, and both are h
 
 * dense offload (``engines/dense_offload.py``): ``_LateBoundMatMul4Bit`` keeps the MODULE and the module's
   ``QuantState`` object. Backward reads ``mod.weight`` as bound then, and the statistics through that object.
-* expert offload (``engines/offload.py`` with ``_vendor/experts.py``): ``_FrozenLinearRecomputeBackward`` keeps a
-  closure over the packed ``Parameter`` (late-bound: staging rebinds its ``.data``) and over the absmax buffer
-  TENSOR the forward read (early-bound: staging replaces the buffer, the closure keeps the old one).
+* expert offload (``engines/offload.py`` with the ``Experts4bit`` the package exports): the closure
+  ``_FrozenLinearRecomputeBackward`` keeps holds the packed ``Parameter`` (staging rebinds its ``.data``) and the
+  absmax buffer's NAME, read from the module when the backward calls it. It used to hold the absmax TENSOR the
+  forward read: staging replaces a buffer, so that tensor was the forward's, read stale against the ring and kept
+  alive from every layer's forward to its backward.
 
 Neither engine recycles a device buffer today: every stage copies into a fresh tensor, and a tensor an autograd node
 still references is never handed out again. So the ring is this file's: ``_RingDense`` and ``_RingExpert`` call the
@@ -41,8 +43,9 @@ re-staged after their previous buffer had taken another layer's bytes. The reent
 (the graph a backward runs is built by the recompute, inside that layer's own staging), so they check the offload,
 not the binding.
 
-Two arms are a recorded exposure, not a pass: with the expert absmax in the ring under the non-reentrant checkpoint,
-the reference expert loop returns a wrong gradient (``xfail(strict=True)``, see ``_EXPERT_ABSMAX_EXPOSURE``).
+The expert arms build their bases from ``experts4bit_qlora.Experts4bit``, the class ``__init__`` selects (the vendored
+copy today, bitsandbytes' own once a release satisfies the contract), wrapped in ``ExpertsLoRA`` and bare. A selected
+class whose closure keeps the forward's absmax fails the "stats" arms and the residency test at the end of this file.
 """
 from __future__ import annotations
 
@@ -321,15 +324,21 @@ def test_the_ring_gives_a_backward_that_kept_the_forwards_weight_a_wrong_gradien
 
 # ------------------------------------------------------------------------------------------ expert offload --
 class _ExpertBlock(nn.Module):
-    def __init__(self, idx: int):
+    """``wrap="lora"``: the base under an ``ExpertsLoRA`` (the reference training loop). ``wrap="bare"``: the base's
+    own forward, which is also how the gpt-oss and DeepSeek-V4 stacks reach ``_project``."""
+
+    def __init__(self, idx: int, wrap: str):
         super().__init__()
         scale = 1.0 + 0.5 * idx
         base = Experts4bit.from_float(torch.randn(N_EXP, 2 * INTER, H) * scale / H ** 0.5,
                                       torch.randn(N_EXP, H, INTER) * scale / INTER ** 0.5,
                                       quant_type="nf4", compute_dtype=torch.float32)
-        self.experts = ExpertsLoRA(base, r=4, alpha=8, dtype=torch.float32)
-        nn.init.normal_(self.experts.gate_up_lora_B, std=0.02)    # a zero adapter would hand the forward to the base
-        nn.init.normal_(self.experts.down_lora_B, std=0.02)
+        if wrap == "lora":
+            self.experts = ExpertsLoRA(base, r=4, alpha=8, dtype=torch.float32)
+            nn.init.normal_(self.experts.gate_up_lora_B, std=0.02)   # a zero adapter hands the forward to the base
+            nn.init.normal_(self.experts.down_lora_B, std=0.02)
+        else:
+            self.experts = base
         self.register_buffer("top_k_index", torch.randint(0, N_EXP, (N_TOK, TOP_K)))
         self.mix = nn.Parameter(torch.ones(TOP_K) + 0.1 * idx)
 
@@ -339,9 +348,9 @@ class _ExpertBlock(nn.Module):
 
 
 class _ExpertToy(nn.Module):
-    def __init__(self, ckpt: str):
+    def __init__(self, ckpt: str, wrap: str):
         super().__init__()
-        self.layers = nn.ModuleList(_ExpertBlock(i) for i in range(LAYERS))
+        self.layers = nn.ModuleList(_ExpertBlock(i, wrap) for i in range(LAYERS))
         self.ckpt = ckpt
 
     def forward(self, x):
@@ -350,10 +359,10 @@ class _ExpertToy(nn.Module):
         return x
 
 
-def _expert_model(ckpt: str):
+def _expert_model(ckpt: str, wrap: str = "lora"):
     require_quantize(DEVICE, "nf4")
     torch.manual_seed(5)
-    m = _ExpertToy(ckpt).to(DEVICE)
+    m = _ExpertToy(ckpt, wrap).to(DEVICE)
     m.train()
     return m
 
@@ -371,44 +380,83 @@ def _expert_step(m):
     return out
 
 
-def _offload_experts(m, recycle: frozenset) -> _Ring:
+def _offload_experts(m, recycle: frozenset, handle_cls=_RingExpert) -> _Ring:
     ring = _RingExpert.ring = _Ring()
     _RingExpert.recycle = recycle
     for lay in m.layers:
-        h = enable_expert_offload(lay.experts, DEVICE, pin=False, handle_cls=_RingExpert)
-        assert type(h) is _RingExpert and h._buffer_names == ("gate_up_absmax", "down_absmax")
+        h = enable_expert_offload(lay.experts, DEVICE, pin=False, handle_cls=handle_cls)
+        assert type(h) is handle_cls and h._buffer_names == ("gate_up_absmax", "down_absmax")
     return ring
 
 
-# The reference expert loop builds its backward closure over the absmax buffer TENSOR the forward read
-# (``ExpertsLoRA.forward`` -> ``ExpertsNbit._project``: ``functools.partial(self._dequantize_expert, packed, absmax,
-# ...)``), while the packed weight is the ``Parameter``, which follows a re-stage. Under the non-reentrant checkpoint
-# the backward runs that closure from the FIRST forward, so a recycled absmax buffer is read as another layer's.
-# Not reachable through this package's own staging (a fresh tensor per stage, and the closure keeps the old one
-# alive), so no shipped configuration returns this gradient; the fused training forward (``engines/fast.py``) re-reads
-# both through ``weights_fn``. strict: binding the absmax at backward time turns these arms green and this mark red.
-_EXPERT_ABSMAX_EXPOSURE = pytest.mark.xfail(
-    strict=True, raises=AssertionError,
-    reason="_FrozenLinearRecomputeBackward's closure keeps the forward's absmax buffer: a recycled one is read stale")
-
-
-def _expert_arms():
-    for recycle in RECYCLE:
-        for ckpt in ("nonreentrant", "reentrant"):
-            exposed = "stats" in RECYCLE[recycle] and ckpt == "nonreentrant"
-            marks = [_EXPERT_ABSMAX_EXPOSURE] if exposed else []
-            yield pytest.param(recycle, ckpt, id=f"{recycle}-{ckpt}", marks=marks)
-
-
-@pytest.mark.parametrize(("recycle", "ckpt"), list(_expert_arms()))
-def test_expert_offload_gradient_is_bitwise_the_resident_one_through_a_recycled_ring(recycle, ckpt):
-    ref = _expert_step(_expert_model(ckpt))
+@pytest.mark.parametrize("wrap", ["lora", "bare"])
+@pytest.mark.parametrize("ckpt", ["nonreentrant", "reentrant"])
+@pytest.mark.parametrize("recycle", list(RECYCLE), ids=list(RECYCLE))
+def test_expert_offload_gradient_is_bitwise_the_resident_one_through_a_recycled_ring(recycle, ckpt, wrap):
+    ref = _expert_step(_expert_model(ckpt, wrap))
     assert all(g.abs().max() > 0 for g in ref[1:])
-    m = _expert_model(ckpt)
+    m = _expert_model(ckpt, wrap)
     ring = _offload_experts(m, RECYCLE[recycle])
     for _ in range(2):
         got = _expert_step(m)
-        if not torch.equal(ref[0], got[0]):           # not an assert: the exposure arms may fail on the gradient only
-            pytest.fail("the forward must stay exact under every arm")
+        assert torch.equal(ref[0], got[0]), "the forward must stay exact under every arm"
         assert _same(ref, got)
     _assert_the_ring_was_hostile(ring, RECYCLE[recycle])
+
+
+class _TrackedExpert(_ExpertOffload):
+    """Stages like a device does: every stage binds NEW storage (on the CPU the parent's ``.to`` returns the home
+    itself). Each storage is a numpy array a weak reference follows, so the array dies exactly when nothing, an
+    autograd closure included, holds the staged tensor any more."""
+
+    live: list = []                  # (kind, weakref to the array behind one staged tensor)
+    at_stage: list = []              # staged tensors still alive each time a layer is about to be staged
+
+    @classmethod
+    def alive(cls, kind=None) -> int:
+        return sum(ref() is not None for k, ref in cls.live if kind in (None, k))
+
+    def _copy_home_to_device(self, policy: str = "sync") -> None:
+        import weakref
+
+        type(self).at_stage.append(type(self).alive())
+        super()._copy_home_to_device(policy)
+        b = self.base
+        stores = (("packed", self._param_names, b._parameters), ("stats", self._buffer_names, b._buffers))
+        for kind, names, store in stores:
+            for n in names:
+                arr = (store[n].data if kind == "packed" else store[n]).numpy().copy()
+                type(self).live.append((kind, weakref.ref(arr)))
+                if kind == "packed":
+                    store[n].data = torch.from_numpy(arr)
+                else:
+                    store[n] = torch.from_numpy(arr)
+
+
+@pytest.mark.parametrize("wrap", ["lora", "bare"])
+@pytest.mark.parametrize("ckpt", ["nonreentrant", "reentrant"])
+def test_no_backward_closure_keeps_a_staged_expert_tensor_alive(ckpt, wrap):
+    """What eviction frees. A closure that kept the forward's absmax held one staged copy per projection per layer
+    from the forward to the backward under the non-reentrant checkpoint (the packed weight never was: the closure has
+    the ``Parameter``). With the graph still alive after the forward, nothing staged may be; each time a layer is
+    staged, in the forward and in the backward, the layer before it must already be gone."""
+    pytest.importorskip("numpy")
+    import gc
+
+    _TrackedExpert.live, _TrackedExpert.at_stage = [], []
+    m = _expert_model(ckpt, wrap)
+    _offload_experts(m, frozenset(), handle_cls=_TrackedExpert)
+    x = torch.randn(N_TOK, H, generator=torch.Generator().manual_seed(13)).requires_grad_(True)
+    loss = m(x).pow(2).mean()
+    gc.collect()
+    staged = len(_TrackedExpert.live)
+    assert staged == 4 * LAYERS, "the forward stages two packed weights and two absmax buffers per layer"
+    assert (_TrackedExpert.alive("packed"), _TrackedExpert.alive("stats")) == (0, 0), "held after the forward"
+    loss.backward()
+    assert len(_TrackedExpert.live) == 2 * staged, "the backward re-stages every layer once"
+    assert max(_TrackedExpert.at_stage) == 0, f"staged while another layer's tensors lived: {_TrackedExpert.at_stage}"
+    assert _TrackedExpert.alive() == 4, "the instrument: the layer the backward ended on is staged, its four are alive"
+    _ExpertOffload._resident.evict()
+    del loss
+    gc.collect()
+    assert _TrackedExpert.alive() == 0
