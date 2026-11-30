@@ -217,14 +217,16 @@ def test_an_rc_11_without_started_never_started(tmp_path):
 
 
 # ---------------------------------------------------------------- the ids
-_CANDIDATES = [f"{lane}-4090-{a}{s}" for lane in ("pgx", "pgx2", "pgx3", "pgx22") for a in ("1", "2", "r1", "r3", "r4")
+_CANDIDATES = [f"{lane}-4090-{a}{s}" for lane in ("pgx", "pgx2", "pgx3", "pgx22") for a in ("1", "2", "r1", "r3", "r4", "r5", "r6")
                for s in ("", "-2-1", "-2-2", "-2-3", "-3-1")] + ["pgx2-shake-1", "pgx2-4090-1-2-1x", "xpgx2-4090-1-2-1"]
 
 
 def _case_accepts(text: str, rid: str) -> bool:
     pats = re.findall(r"\n\s*((?:pgx2?-4090-1-2-\[12\])\|(?:pgx2?-4090-r\[1-3\]-2-\[12\]))\)", text)
     assert len(pats) == 2, pats                                   # PGX's line and PGX2's
-    r = subprocess.run(["bash", "-c", f'case "$1" in {pats[0]}|{pats[1]}) exit 0;; *) exit 1;; esac', "_", rid])
+    extra = re.findall(r"\n\s*(pgx2-4090-r\[45\]-2-2)\)", text)   # Amendment 3: box 2's two further retry ids
+    assert extra == ["pgx2-4090-r[45]-2-2"], extra
+    r = subprocess.run(["bash", "-c", f'case "$1" in {pats[0]}|{pats[1]}|{extra[0]}) exit 0;; *) exit 1;; esac', "_", rid])
     return r.returncode == 0
 
 
@@ -239,6 +241,9 @@ def test_the_runner_and_driver_accept_exactly_both_lanes_plan_ids():
         assert _case_accepts(RUN, rid) == registered(rid) == _case_accepts(DRIVE, rid), rid
     assert "  pgx2-4090-1-2-[12]|pgx2-4090-r[1-3]-2-[12]) WANT_BOX=read; BOX_I=${PGX_RUN_ID##*-}; BOX_SPEC=2-$BOX_I;;" in RUN
     assert "  pgx2-4090-1-2-[12]|pgx2-4090-r[1-3]-2-[12]) BOX=read;;" in DRIVE
+    assert "  pgx2-4090-r[45]-2-2) WANT_BOX=read; BOX_I=${PGX_RUN_ID##*-}; BOX_SPEC=2-$BOX_I;;" in RUN       # Amendment 3
+    assert "  pgx2-4090-r[45]-2-2) BOX=read;;" in DRIVE
+    assert RUN.count("pgx2-4090-r") == 2 == DRIVE.count("pgx2-4090-r")                # no third way in
 
 
 def test_the_schedule_names_the_lane():
@@ -247,7 +252,18 @@ def test_the_schedule_names_the_lane():
     assert sch.retry_id(3, 2, 1, "pgx2") == "pgx2-4090-r3-2-1" and sch.retry_id(2, 2, 2) == "pgx-4090-r2-2-2"
     assert sch.run_lane("pgx2-4090-r2-2-2") == "pgx2" and sch.run_lane("pgx-4090-1-2-1") == "pgx"
     assert sch.parse_run_id("pgx2-4090-r2-2-2") == sch.parse_run_id("pgx-4090-r2-2-2") == (2, 2, 2)
-    for bad in ("pgx3-4090-1-2-1", "pgx2-4090-r4-2-1", "pgx2-4090-1-2-3"):
+    # Amendment 3: r4 and r5 exist for PGX2's box 2 of 2 alone
+    assert sch.retry_id(4, 2, 2, "pgx2") == "pgx2-4090-r4-2-2" and sch.retry_id(5, 2, 2, "pgx2") == "pgx2-4090-r5-2-2"
+    assert sch.parse_run_id("pgx2-4090-r4-2-2") == (2, 2, 4) and sch.parse_run_id("pgx2-4090-r5-2-2") == (2, 2, 5)
+    assert sch.run_lane("pgx2-4090-r5-2-2") == "pgx2" and sch.EXTRA_RETRIES == {("pgx2", 2, 2): (4, 5)}
+    assert sch.RETRIES == (1, 2, 3)
+    for n, k, i, lane in ((4, 2, 1, "pgx2"), (5, 2, 1, "pgx2"), (4, 2, 2, "pgx"), (6, 2, 2, "pgx2"), (4, 3, 2, "pgx2"),
+                          (4, 1, 1, "pgx2"), (0, 2, 2, "pgx2")):
+        with pytest.raises(ValueError):
+            sch.retry_id(n, k, i, lane)
+    for bad in ("pgx3-4090-1-2-1", "pgx2-4090-r4-2-1", "pgx2-4090-1-2-3", "pgx2-4090-r5-2-1", "pgx-4090-r4-2-2",
+                "pgx-4090-r5-2-2", "pgx2-4090-r6-2-2", "pgx2-4090-r4", "pgx2-4090-r4-3-2", "pgx2-4090-r4-3-3",
+                "pgx2-4090-r0-2-2", "pgx2-4090-r4-2-2\n"):
         with pytest.raises(ValueError):
             sch.run_lane(bad)
     with pytest.raises(ValueError):

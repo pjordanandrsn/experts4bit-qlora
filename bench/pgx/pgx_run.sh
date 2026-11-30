@@ -38,6 +38,8 @@ case "$PGX_RUN_ID" in
   pgx-4090-1-2-[12]|pgx-4090-r[1-3]-2-[12]) WANT_BOX=read; BOX_I=${PGX_RUN_ID##*-}; BOX_SPEC=2-$BOX_I;;
   # PGX2 (PREREG-pgx2.md): the successor lane runs the same boxes under its own ids
   pgx2-4090-1-2-[12]|pgx2-4090-r[1-3]-2-[12]) WANT_BOX=read; BOX_I=${PGX_RUN_ID##*-}; BOX_SPEC=2-$BOX_I;;
+  # PGX2 Amendment 3: box 2's two further retry ids (box 1 has ended; no other lane or box takes them)
+  pgx2-4090-r[45]-2-2) WANT_BOX=read; BOX_I=${PGX_RUN_ID##*-}; BOX_SPEC=2-$BOX_I;;
   *) say "unregistered run ID: $PGX_RUN_ID"; finish 78;;
 esac
 [ "$PGX_BOX" = "$WANT_BOX" ] || { say "refusing: box $PGX_BOX is not $WANT_BOX for $PGX_RUN_ID"; finish 78; }

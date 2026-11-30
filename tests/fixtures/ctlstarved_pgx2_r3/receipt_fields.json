@@ -1,0 +1,19 @@
+{
+ "environment": {
+  "abort_fetch": "{\"reason\": \"--no-fetch\", \"status\": \"skipped\"}",
+  "abort_request": "{\"at\": \"2026-11-30T16:14:55Z\", \"by\": \"OPERATOR\", \"no_fetch\": true, \"reason\": \"the controller guard destroyed the instance at 16:05:15Z on heartbeat-loss (the controller machine was overloaded: load average 26, 18 GB swap); the instance is verified gone and the driver was polling a box that no longer exists\", \"run_id\": \"pgx2-4090-r3-2-2\"}",
+  "guard_exited_early": "0"
+ },
+ "experiment_id": "pgx2-4090-r3-2-2",
+ "finished_at": "2026-11-30T16:15:00Z",
+ "notes": "instance torn down before the launcher's own teardown: heartbeat-loss (aborted on request by OPERATOR: the controller guard destroyed the instance at 16:05:15Z on heartbeat-loss (the controller machine was overloaded: load average 26, 18 GB swap); the instance is verified gone and the driver was polling a box that no longer exists; command stopped (rc -15); lane records: skipped (--no-fetch); guard exited 0 during command)",
+ "status": "ALARM",
+ "teardown_proof": {
+  "at": "2026-11-30T16:05:16Z",
+  "complete": true,
+  "evidence": "{\"destroy\": {\"at\": \"2026-11-30T16:05:16Z\", \"http\": 200, \"instance_id\": \"INSTANCE\", \"method\": \"vast-destroy\"}, \"instance_absent\": true, \"list_after\": [], \"reason\": \"heartbeat-loss\"}",
+  "instance_id": "INSTANCE",
+  "method": "vast-destroy",
+  "reason": "heartbeat-loss"
+ }
+}
