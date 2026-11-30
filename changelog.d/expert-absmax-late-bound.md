@@ -13,7 +13,9 @@
 - **The gate.** `tests/test_recycled_buffer_grad_gate.py`, on the CPU: the engines' own staging, moved into a ring of 3 buffers per
   tensor for 5 layers, with the packed weight and the quantization statistics recycled separately and together, with and without
   nested statistics. Dense offload's late-bound 4-bit backward and the expert path are compared bitwise with a resident run, and a
-  residency test asserts that no backward closure keeps a staged expert tensor alive.
+  residency test asserts that no backward closure keeps a staged expert tensor alive. The dense arms need the late-bound route,
+  which is installed only while bitsandbytes matches its source pins: a mismatch fails one test by name instead of skipping the
+  arms quietly, unless `E4B_GRAD_GATE_ACCEPT_BNB` names the installed bitsandbytes version.
 - **Upstream.** The vendored `_vendor/experts.py` comes from the Experts4bit proposal to bitsandbytes, whose branch carries the same
   early-bound line and needs the same change. The gate builds its bases from the classes this package exports, so it holds whichever
   implementation is selected.

@@ -95,7 +95,7 @@ class _Ring:
         self._in_step: dict = {}     # (role, owner) -> the same, for stagings of the CURRENT step only
         self.staged = 0              # tensors that went through the ring
         self.recycled = 0            # of those, into a buffer an earlier staging had filled
-        self.overwritten: list = []  # per step: role -> layers re-staged after their buffer of THIS step was overwritten
+        self.overwritten: list = []  # per step: role -> layers re-staged after their forward's buffer was overwritten
 
     def begin_step(self) -> None:
         """A training step starts. No autograd graph spans two steps, so a buffer overwritten across the boundary
@@ -234,7 +234,7 @@ def _assert_the_ring_was_hostile(ring: _Ring, recycle: frozenset, steps: int) ->
     for step, per_role in enumerate(ring.overwritten):
         assert set(per_role) == set(ring._bufs), "a recycled tensor was not staged in this step"
         for role, layers in per_role.items():
-            assert len(layers) >= LAYERS - SLOTS, f"step {step}, {role}: only {len(layers)} forward buffers overwritten"
+            assert len(layers) >= LAYERS - SLOTS, f"step {step}, {role}: {len(layers)} forward buffers overwritten"
 
 
 # ------------------------------------------------------------------------------------------- dense offload --
@@ -299,10 +299,33 @@ def _offload_dense(m, recycle: frozenset, train_prefetch: bool, monkeypatch) -> 
     return ring
 
 
-def _require_the_late_bound_route() -> None:
+#: Names the ONE bitsandbytes version whose missing late-bound route is accepted (see the tripwire test below).
+ACCEPT_ENV = "E4B_GRAD_GATE_ACCEPT_BNB"
+DENSE_RING_ARMS = 3 * 2 * 3 * 2      # the dense arms with something in the ring: they need the route
+
+
+def test_the_dense_late_bound_route_is_installed_or_its_absence_is_accepted_by_name():
+    """The tripwire for this file's quiet failure mode. ``enable_dense_offload`` installs the late-bound backward only
+    while four bitsandbytes sources match their sha256 pins; CI installs bitsandbytes unpinned, so the day a release
+    changes one of them the route is off and the dense ring arms have nothing to hold. They skip, and without this
+    test the file would stay green with most of it not running.
+
+    So a missing route FAILS here, unless ``E4B_GRAD_GATE_ACCEPT_BNB`` names the installed bitsandbytes version
+    exactly: then this test skips, counted and with the reason, as the ring arms do. The pins are not relaxed by
+    either path. What still runs without the route: the "fresh" dense arms (stock bitsandbytes through the package's
+    own staging must be exact whatever it keeps), the fresh half of the control, and every expert test."""
+    import os
+
     why = do.late_bound_4bit_refusal()
-    if why is not None:
-        pytest.skip(f"the late-bound 4-bit backward is not installed here: {why}")
+    if why is None:
+        return
+    accepted, have = os.environ.get(ACCEPT_ENV, ""), bnb.__version__
+    if accepted != have:
+        pytest.fail(f"the late-bound 4-bit backward is not installed, so {DENSE_RING_ARMS} dense ring arms of this "
+                    f"gate do not run: {why}. Re-pin dense_offload._BNB_MIRRORED_SOURCES against the new sources, "
+                    f"or accept this version by name with {ACCEPT_ENV}={have} (it is set to {accepted!r}).")
+    pytest.skip(f"accepted by {ACCEPT_ENV}={accepted}: no late-bound route ({why}); "
+                f"{DENSE_RING_ARMS} dense ring arms skip")
 
 
 @pytest.mark.parametrize("train_prefetch", [False, True], ids=["sync", "train_prefetch"])
@@ -311,12 +334,16 @@ def _require_the_late_bound_route() -> None:
 @pytest.mark.parametrize("recycle", list(RECYCLE), ids=list(RECYCLE))
 def test_dense_offload_gradient_is_bitwise_the_resident_one_through_a_recycled_ring(
         recycle, nested, ckpt, train_prefetch, monkeypatch):
-    _require_the_late_bound_route()
+    routed = do.late_bound_4bit_refusal() is None
+    if not routed and RECYCLE[recycle]:
+        pytest.skip("no late-bound route here (the tripwire test in this file fails or names the acceptance): what "
+                    "stock bitsandbytes keeps for its backward is not known, so a ring arm cannot be judged")
     ref = _dense_step(_dense_model(nested, ckpt))
     assert ref[1].abs().max() > 0 and all(g.abs().max() > 0 for g in ref[2:])
     m = _dense_model(nested, ckpt)
     ring = _offload_dense(m, RECYCLE[recycle], train_prefetch, monkeypatch)
-    assert all(lay.up._dense_offload_late_bound and lay.down._dense_offload_late_bound for lay in m.layers), "no route"
+    late = [bool(getattr(p, "_dense_offload_late_bound", False)) for lay in m.layers for p in (lay.up, lay.down)]
+    assert late == [routed] * (2 * LAYERS), "the route is on some projections and off others"
     for step in range(2):                             # twice: the second step starts from a ring that is already full
         ring.begin_step()
         assert _same(ref, _dense_step(m)), step
@@ -327,11 +354,15 @@ def test_the_ring_gives_a_backward_that_kept_the_forwards_weight_a_wrong_gradien
     """The control that shows the ring bites. With the late-bound route off, bitsandbytes' own ``MatMul4Bit`` (the
     0.50.2 sources ``_BNB_MIRRORED_SOURCES`` pins) keeps the forward's packed weight on ``ctx``: against the ring that
     is #2034, a healthy loss and a wrong gradient. Through this package's own staging the same stock path is exact (it
-    only frees nothing), which is why the route exists for memory and the ring is what exposes the read."""
-    if do._bnb_mirror_mismatches():
-        pytest.skip("stock bitsandbytes here is not the pinned 0.50.2 source; what its ctx keeps is not known")
+    only frees nothing), which is why the route exists for memory and the ring is what exposes the read.
+
+    The exact half runs on any bitsandbytes. The wrong-gradient half is a statement about the pinned sources, so it
+    runs only while they match (otherwise what stock keeps is not known; the tripwire test above reports that)."""
+    pinned = not do._bnb_mirror_mismatches()
     ref = _dense_step(_dense_model(True, "nonreentrant"))
     for recycle, exact in (("fresh", True), ("packed", False)):
+        if not exact and not pinned:
+            continue
         _RingDense._staged_now.clear()
         _RingDense._resident.clear()
         m = _dense_model(True, "nonreentrant")
