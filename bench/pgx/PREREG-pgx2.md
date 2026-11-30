@@ -303,6 +303,15 @@ controller fault, and the lane stops for a person". Both happened. `controller_f
 launcher is shown alive, before any other box runs. A crashed launcher, or one whose heartbeat does not outlive the firing,
 is still not excused.
 
+**The owner's decision.** The lane stopped as Amendment 1 registered, and the record was put to the owner with this
+amendment's draft. The owner's decision of 2026-11-30 is that PGX2 continues under the class this amendment registers,
+once. The stop is not struck from the record: it fired, and this amendment is what follows it. Two things this amendment
+does after the fact are stated here as facts, not left open:
+- it defines a class out of the case Amendment 1 said stops the lane for a person, after seeing a record of that case;
+- by the classifier's letter `pgx2-4090-r3-2-2` is not a controller fault, so Amendment 1's "a second controller fault
+  ends the lane" does not fire. Its reason does apply: this is the second healthy box this controller destroyed. That is
+  why the class is allowed once, and why the conditions below stand in front of the next box.
+
 **The rule.** `bench/common/controller_starved.py` classes a box as a **controller starvation** only when all six hold:
 1. `guard-armed.json` and `guard-firing.json` are one guard's: the same `pid` and `instance_id`; the firing's `reason` is
    exactly `heartbeat-loss`; the armed record's `heartbeat_timeout_s` is a positive number; the firing is not before the
