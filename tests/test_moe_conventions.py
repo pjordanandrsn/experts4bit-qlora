@@ -340,6 +340,37 @@ _KNOWN_UNCLAIMED = {
     # qwen3_omni_moe_text is no evidence either: the text tower of a
     # multimodal composite, not checked against e4b's qwen3_moe layout.
     "flint", "qwen3_omni_moe_text",
+    # Appeared in transformers 5.24.0 (2026-11-21). Adjudicated 2026-11-30 from
+    # the converter source at 5.24.0 and the public config.json of
+    # sarvamai/sarvam-30b @ 2784c524 (sha256 db5a70c7...; model_type sarvam_moe,
+    # 64 heads on 4 KV heads, use_qk_norm, moe_router_enable_expert_bias).
+    # NOT qwen2_moe's convention, and not an "unverified": upstream loads it
+    # into Glm4MoeForCausalLM, but only after its converter, on top of
+    # qwen2_moe's expert fusion, SPLITS a fused `query_key_value` into
+    # q/k/v and renames word_embeddings, attention, dense, the two layernorms
+    # and the router's expert_bias. QWEN2_MOE has no renames, and no e4b
+    # convention can express a split, so the alias would resolve and then fail
+    # at load on every attention key. It needs its own convention.
+    # test_sarvam_moe_is_unclaimed_for_the_split_its_converter_needs holds the
+    # reason to the installed transformers.
+    "sarvam_moe",
+    # Appeared in transformers 5.24.0 as a plain alias of the qwen2_moe
+    # converter, loaded into DeepseekV3ForCausalLM (a type e4b does alias).
+    # UNVERIFIED, not aliased: the public config.json of sarvamai/sarvam-105b
+    # @ abe264bd (sha256 f5f015b8...; model_type sarvam_mla, MLA ranks, 128
+    # experts, top-8) also sets use_qk_norm and moe_router_enable_expert_bias,
+    # the two fields whose tensors sarvam_moe's converter has to rename, and
+    # the plain alias renames nothing. Whether the checkpoint's keys are
+    # DeepSeek-V3's is a fact about its weight index, which a config cannot
+    # show. Adjudicate against the released index and the instantiated tree.
+    "sarvam_mla",
+    # Checked with the 5.27 converter and released indexes. Kolibri-1.1@bedf8f69
+    # has post_attn_norm and post_ffn_norm; Kolibri's converter renames both.
+    # MiniCPM5-15B-A2.5B@7fb38b9e stores q_proj; its target is q_gate_proj.
+    # Param2 (gated checkpoint, model_type param2moe) inherits Sarvam's QKV split.
+    # Qwen4-35B-A3B@e45bb952 has linear_attn and attn_hyper_connection under
+    # model.language_model. Its text converter shares expert fusion only.
+    "kolibri1_1", "minicpm5_moe", "param2moe", "qwen4_moe_text",
 }
 
 
@@ -379,6 +410,30 @@ def test_alias_set_matches_transformers_converter_table(conv_name, root):
         f"{conv_name}: transformers maps {sorted(uncovered)} to this converter "
         f"and no e4b convention covers them — adjudicate against a real "
         f"checkpoint and either alias or add to _KNOWN_UNCLAIMED with a reason")
+
+
+def test_sarvam_moe_is_unclaimed_for_the_split_its_converter_needs():
+    """sarvam_moe shares qwen2_moe's EXPERT converter, which is all `_converter_signature` compares. Its converter
+    also splits a fused q/k/v and renames attention keys, which QWEN2_MOE (no renames) cannot follow. That is why it
+    is in _KNOWN_UNCLAIMED and not aliased. Held to the installed transformers: if upstream drops the split, or e4b
+    aliases the type, this fails and the entry's reason is read again."""
+    gc = pytest.importorskip("transformers.conversion_mapping").get_checkpoint_conversion_mapping
+    from transformers.models.auto.configuration_auto import CONFIG_MAPPING_NAMES
+    if "sarvam_moe" not in CONFIG_MAPPING_NAMES:
+        pytest.skip("this transformers predates sarvam_moe (added in 5.24.0)")
+    assert "sarvam_moe" in _KNOWN_UNCLAIMED and not _covered_by_any_convention("sarvam_moe")
+    assert _converter_signature("sarvam_moe") == _converter_signature("qwen2_moe")       # the expert part is shared
+    extra = [w for w in gc("sarvam_moe") if "expert" not in str(getattr(w, "target_patterns", None))]
+    ops = {type(o).__name__ for w in extra for o in (getattr(w, "operations", None) or [])}
+    assert "Split" in ops, ops                                                             # the fused q/k/v
+    targets = " ".join(str(getattr(w, "target_patterns", None)) for w in extra)
+    for name in ("q_proj", "k_proj", "v_proj", "o_proj", "embed_tokens", "e_score_correction_bias"):
+        assert name in targets, name
+    from experts4bit_qlora.arch.moe_conventions import QWEN2_MOE
+    assert QWEN2_MOE.renames == ()                                                         # nothing here follows them
+    # sarvam_mla is the other half: a plain alias upstream (no extra rule at all), named and left unverified
+    assert "sarvam_mla" in _KNOWN_UNCLAIMED and not _covered_by_any_convention("sarvam_mla")
+    assert len(gc("sarvam_mla")) == len(gc("qwen2_moe"))
 
 
 def test_prefused_transpose_family_has_its_own_convention_not_qwen2_moe():

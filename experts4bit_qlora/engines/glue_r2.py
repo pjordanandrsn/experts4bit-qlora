@@ -58,8 +58,16 @@ _MAX_DECODE_ROWS = 64
 def _module_rotary(mod):
     """The rotary the module's own forward applies: ``apply_rotary_pos_emb`` in the namespace its class's ``forward``
     was defined in, which is how every transformers attention calls it (an instance-level forward patch does not
-    change it). ``None`` when there is none to read."""
-    fn = getattr(getattr(type(mod), "forward", None), "__globals__", {}).get("apply_rotary_pos_emb")
+    change it). ``None`` when there is none to read.
+
+    The class's ``forward`` is unwrapped first (``inspect.unwrap``): transformers 5.24 decorates attention forwards with
+    ``deprecate_kwarg``, whose wrapper's globals are ``transformers.utils.deprecation``'s, not the modeling file's."""
+    fwd = getattr(type(mod), "forward", None)
+    try:
+        fwd = inspect.unwrap(fwd) if fwd is not None else None
+    except ValueError:      # a __wrapped__ cycle: nothing to read
+        return None
+    fn = getattr(fwd, "__globals__", {}).get("apply_rotary_pos_emb")
     return fn if callable(fn) else None
 
 

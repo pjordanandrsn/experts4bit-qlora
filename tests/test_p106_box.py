@@ -39,14 +39,17 @@ def _modules():
 
 
 @pytest.fixture
-def cells_restored():
+def cells_restored(monkeypatch):
     """Every test that writes a closure cell gets the original contents back, so no other test sees a stand-in."""
+    from hybrid_reference import fallback_function
     m_dense, m_moe = _modules()
     toggle = _load("gdn_toggle")
     saved = []
     for mod in (m_dense, m_moe):
         for name in toggle.GDN_FUNCS:
-            fn = getattr(mod, name)
+            # The sealed P106 instrument runs on the bare transformers fallback closures.
+            fn = fallback_function(getattr(mod, name))
+            monkeypatch.setattr(mod, name, fn)
             cells = dict(zip(fn.__code__.co_freevars, fn.__closure__))
             saved += [(c, c.cell_contents) for c in cells.values()]
     yield

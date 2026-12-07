@@ -53,6 +53,14 @@ import torch
 import transformers as tr
 from hybrid_reference import bound_kernels, reference_modeling
 
+# Our stand-ins raise on CPU so the test observes any accidental call. Transformers
+# 5.27 otherwise dispatches CPU tensors to torch even with a stand-in bound.
+from transformers.integrations import hub_kernels
+supported_devices = getattr(hub_kernels, "_PACKAGE_SUPPORTED_DEVICES", None)
+if supported_devices is not None:
+    for pkg in ("causal_conv1d", "mamba_ssm"):
+        supported_devices[pkg] = (*supported_devices[pkg], "cpu")
+
 def forward(model, n=8):
     try:
         with torch.no_grad():
