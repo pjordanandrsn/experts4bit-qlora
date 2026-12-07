@@ -72,6 +72,24 @@ def _batches(widths, seed=3):
     return out
 
 
+@pytest.fixture(scope="module")
+def gemma4_stock_forward():
+    """Run the stock KV-sharing forward once. Transformers 5.24 can slice absent per-layer inputs."""
+    with torch.random.fork_rng(devices=[]), torch.no_grad():
+        model = _gemma4().eval()
+        try:
+            model(input_ids=torch.ones((1, 6), dtype=torch.long), use_cache=False)
+        except TypeError as exc:
+            tb = exc.__traceback__
+            while tb.tb_next is not None:
+                tb = tb.tb_next
+            if (tb.tb_frame.f_code.co_name == "_maybe_slice_kv_shared_inputs"
+                    and tb.tb_frame.f_locals.get("per_layer_inputs", False) is None
+                    and str(exc) == "'NoneType' object is not subscriptable"):
+                pytest.xfail("transformers' stock Gemma-4 KV-sharing forward slices absent per-layer inputs")
+            raise
+
+
 # Gemma-4's KV-shared layers read the keys an earlier layer stored for the same forward: equal widths, so a mutant that
 # mixes micro-batches fails on values (a loss mismatch), not on a shape error.
 WIDTHS = {"mixtral": (9, 14, 6), "olmoe": (9, 14, 6), "gemma4": (12, 12, 12)}
@@ -92,7 +110,9 @@ def _grads(model):
 
 @pytest.mark.parametrize("reentrant", [False, True], ids=["nonreentrant", "reentrant"])
 @pytest.mark.parametrize("family", sorted(FAMILIES))
-def test_losses_equal_the_stock_forward_and_grads_are_the_same_sum(family, reentrant):
+def test_losses_equal_the_stock_forward_and_grads_are_the_same_sum(family, reentrant, request):
+    if family == "gemma4":
+        request.getfixturevalue("gemma4_stock_forward")
     model = _tiny(family, reentrant)
     ref_losses = _stock(model, _batches(WIDTHS[family]))
     ref = _grads(model)
@@ -116,7 +136,7 @@ def test_the_gemma4_tiny_model_really_shares_kv_and_mixes_masks():
     assert model.config.sliding_window < min(WIDTHS["gemma4"])
 
 
-def test_one_shared_kv_dict_across_micro_batches_fails_the_equality_check(monkeypatch):
+def test_one_shared_kv_dict_across_micro_batches_fails_the_equality_check(monkeypatch, gemma4_stock_forward):
     """The mutant: every micro-batch's layers read and write ONE dict, so a KV-shared layer reads another micro-batch's
     keys. The drift guard must catch it before any backward."""
     model = _tiny("gemma4", reentrant=False)
