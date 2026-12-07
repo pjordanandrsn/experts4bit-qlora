@@ -195,6 +195,14 @@ class _OneLayerCache:
     def is_recording_past(self, layer_idx):
         return getattr(self._lal, "record_past", False)
 
+    def get_recurrent_states_to_keep(self, layer_idx=None):
+        if self.is_recording_past(layer_idx):
+            return getattr(self._lal, "recurrent_states_to_keep", 0)
+        return 0
+
+    def increase_count(self, layer_idx, state_idx):
+        self._lal.increase_count(state_idx)
+
     def update_conv_state(self, conv_states, layer_idx, state_idx=0, **kw):
         return self._lal.update_conv_state(conv_states, 0, **kw)
 

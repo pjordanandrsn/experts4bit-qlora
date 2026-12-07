@@ -364,6 +364,13 @@ _KNOWN_UNCLAIMED = {
     # DeepSeek-V3's is a fact about its weight index, which a config cannot
     # show. Adjudicate against the released index and the instantiated tree.
     "sarvam_mla",
+    # Checked with the 5.27 converter and released indexes. Kolibri-1.1@bedf8f69
+    # has post_attn_norm and post_ffn_norm; Kolibri's converter renames both.
+    # MiniCPM5-15B-A2.5B@7fb38b9e stores q_proj; its target is q_gate_proj.
+    # Param2 (gated checkpoint, model_type param2moe) inherits Sarvam's QKV split.
+    # Qwen4-35B-A3B@e45bb952 has linear_attn and attn_hyper_connection under
+    # model.language_model. Its text converter shares expert fusion only.
+    "kolibri1_1", "minicpm5_moe", "param2moe", "qwen4_moe_text",
 }
 
 

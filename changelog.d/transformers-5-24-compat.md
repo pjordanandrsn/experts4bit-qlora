@@ -16,5 +16,9 @@ pull request (42 failures, none from the pull requests themselves):
 Gemma-4: transformers 5.24's stock forward slices `per_layer_inputs` at the first KV-shared layer even when the model has
 none, so a KV-shared model without per-layer inputs cannot run its stock forward. No released Gemma-4 MoE checkpoint has
 that combination (gemma-4-26b-a4b-it shares no KV layers), and `layer_major_step` refuses per-layer inputs, so only the
-tiny KV-sharing model in `tests/test_layer_major_families.py` reaches it. Its three tests are a strict expected failure
-gated on a probe of that exact upstream crash, so they fail again once transformers fixes it.
+tiny KV-sharing model in `tests/test_layer_major_families.py` reaches it. Three tests report an expected failure only when their stock-forward fixture encounters that exact upstream error.
+On transformers 5.27 the stock forward succeeds and all three comparisons run.
+
+The per-slot cache also implements the recurrent-history query and in-place convolution count update used by
+transformers 5.27. The converter coverage check records the Sarvam, Kolibri 1.1, MiniCPM5, Param2, and Qwen4 text
+families as unclaimed. Their shared expert converter alone does not establish checkpoint compatibility.
