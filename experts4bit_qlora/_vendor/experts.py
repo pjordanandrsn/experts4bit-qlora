@@ -462,9 +462,25 @@ class ExpertsNbit(nn.Module):
 
         Works identically for every storage scheme — the recompute closure is just
         :meth:`_dequantize_expert` — and never produces a gradient for the frozen storage.
+
+        On a module whose storage a residency engine re-stages (``_restaged_storage``, set by the
+        engine), the closure reads BOTH tensors as bound when it is called: ``packed`` is the
+        ``Parameter``, whose ``.data`` a re-stage rebinds, and the module's own absmax buffer is kept
+        by NAME (:meth:`_dequantize_expert_bound_now`), because a buffer is replaced, not rebound.
+        Every other module keeps the tensors of its forward (``torch.func.functional_call`` needs it).
         """
-        dequant_fn = functools.partial(self._dequantize_expert, packed, absmax, shape, expert_idx, compute_dtype)
+        names = ("gate_up_absmax", "down_absmax") if getattr(self, "_restaged_storage", False) else ()
+        own = next((n for n in names if absmax is not None and self._buffers.get(n) is absmax), None)
+        dequant_fn = functools.partial(
+            self._dequantize_expert_bound_now, packed, absmax if own is None else own, shape, expert_idx, compute_dtype
+        )
         return _FrozenLinearRecomputeBackward.apply(x, dequant_fn)
+
+    def _dequantize_expert_bound_now(self, packed, absmax, shape, expert_idx, dtype):
+        """:meth:`_dequantize_expert`, with ``absmax`` given as a buffer name read from the module now."""
+        if isinstance(absmax, str):
+            absmax = self._buffers[absmax]
+        return self._dequantize_expert(packed, absmax, shape, expert_idx, dtype)
 
     def forward(
         self,

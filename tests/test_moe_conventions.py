@@ -886,7 +886,7 @@ def _swap_fixture(dtype=torch.float64):
 def _consumer_forward(gate_up_e, down_e, x):
     """The arithmetic every consumer of a fused stack applies, verbatim.
 
-    Mirrors ``_vendor/experts.py`` lines 499-501 — ``proj.chunk(2, dim=-1)``
+    Mirrors ``_vendor/experts.py`` lines 515-517 — ``proj.chunk(2, dim=-1)``
     then ``act_fn(gate) * up`` — and ``arch/deepseek_v4.py``'s dense path,
     which chunks the same way. The projection is ``x @ W.T`` for
     ``W = [2*inter, hidden]``, so output features [0:inter] are the rows
