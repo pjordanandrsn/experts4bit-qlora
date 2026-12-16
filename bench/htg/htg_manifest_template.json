@@ -33,6 +33,7 @@
   ],
   "lane_record": {
     "status": "TEMPLATE_NO_PAID_GO",
+    "min_disk_gb": 120,
     "filled_at_launch": ["run_id", "heads", "the launcher's own guards"],
     "worst_usd": 4.1,
     "worst_basis": "2.5 h x 1.00 USD/h (GPU + 220 GB storage) + 80 GB x 0.02 USD/GB download",

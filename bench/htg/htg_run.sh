@@ -19,6 +19,11 @@ ARENA=/root/htg-arena/qwen3.nf4; mkdir -p /root/htg-arena
 export E4B_SHA=${E4B_SHA:?} GNF4_SHA=${GNF4_SHA:?}
 QWEN=Qwen/Qwen3-30B-A3B; QWEN_REV=ad44e777bcd18fa416d9da3bd8f70d33ebb85d39     # SV1's pin
 THREADS=$(nproc); [ "$THREADS" -gt 16 ] && THREADS=16
+# The free-disk floor: the model (57 GB), the arena (16 GB), the install and headroom. A box under it is refused before
+# anything is installed (13, the launcher's host code for a disk fault).
+MIN_DISK_GB=120
+free_gb=$(df -BG --output=avail /root | tail -1 | tr -dc 0-9)
+[ "${free_gb:-0}" -ge "$MIN_DISK_GB" ] || { echo "BOX REFUSED: ${free_gb:-?} GB free on /root < $MIN_DISK_GB GB" | tee -a summary.txt; finish 13; }
 
 command -v git >/dev/null 2>&1 || perl -e 'alarm 600; exec @ARGV' sh -c 'apt-get update -qq && apt-get install -y -qq git' > logs/apt_git.log 2>&1 \
   || { tail -3 logs/apt_git.log; echo "GIT INSTALL FAIL" | tee -a summary.txt; finish 9; }

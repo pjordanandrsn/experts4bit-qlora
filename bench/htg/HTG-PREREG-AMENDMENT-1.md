@@ -43,7 +43,7 @@ VOIDs a placement B process whose manifest hash is not this one, and the box's t
   registration's own P2 row can also be read as needing only one HELD cell per layer and placement; the stricter reading governs.
 - **Three more equalities bind,** each VOIDing its placement: the two arms' hash of the measured layer's `A` tensors, the `B`
   scale each arm records, and the versions block. An M4 draw without eight losses VOIDs P5.
-- **Box exit codes.** 9 is the tripwire (a registered code). The model fetch (10), an incomplete run (11), the bake (31) and a
+- **Box exit codes.** A box with less than 120 GB free is refused before the install (13, the host code for disk). 9 is the tripwire (a registered code). The model fetch (10), an incomplete run (11), the bake (31) and a
   failed first capture (32) are not registered with the driver, so the launcher sees 26 and acts on none of them.
 - **The arena is baked outside the driver's working directory** (`/root/htg-arena`), so the driver's copies never carry it.
 
