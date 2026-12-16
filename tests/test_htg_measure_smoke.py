@@ -12,8 +12,8 @@ the code that calls it on the box and gradient checkpointing is Hugging Face's. 
 the ones bash expanded from the script's ``proc`` lines, and the tests read the receipts those processes wrote.
 
 Short rehearsals after it walk the script's other exits: placement B's capture dying (the finished rehearsal's
-receipts replayed for the processes that live), placement A's capture dying, the bake failing, a box under the disk
-floor, and a grouped-nf4-gemm commit that is not the pin.
+receipts replayed for the processes that live), placement A's capture dying, the bake or the fetch failing, a box
+under the disk floor, and a grouped-nf4-gemm commit that is not the pin.
 
 Stood in for, because a Mac has none of them (each stand-in checks its caller against the real signature it replaces):
 
@@ -398,6 +398,8 @@ def _box_python(argv):
 
         def snapshot_download(*a, **k):
             inspect.signature(real).bind(*a, **k)
+            if os.environ.get("HTG_SMOKE_FAIL") == "fetch":
+                raise RuntimeError("the smoke test's injected failure")
             assert k.get("revision") and k.get("allow_patterns"), "the fetch is pinned and filtered"
             snap = Path(os.environ["HTG_SMOKE_SNAP"]) / a[0].replace("/", "--") / "snapshots" / k["revision"]
             snap.mkdir(parents=True)
@@ -726,6 +728,7 @@ def test_a_grouped_nf4_gemm_commit_other_than_the_pin_is_refused_before_anything
     bad = _rehearse(tmp_path, GNF4_SHA=drive_default)
     summary = _exit_files(bad, 9)
     assert f"PIN REFUSED: GNF4_SHA={drive_default}" in summary and bad.calls == [], summary
+    assert not _large_files(bad.root)
 
 
 def test_a_box_under_the_disk_floor_is_refused_before_anything_is_installed(tmp_path):
@@ -735,6 +738,14 @@ def test_a_box_under_the_disk_floor_is_refused_before_anything_is_installed(tmp_
     bad = _rehearse(tmp_path, HTG_SMOKE_FREE_GB=str(floor - 1))
     summary = _exit_files(bad, 13)
     assert f"BOX REFUSED: {floor - 1} GB free" in summary and bad.calls == [], summary
+    assert not _large_files(bad.root)
+
+
+def test_a_failed_fetch_leaves_nothing_behind(tmp_path):
+    bad = _rehearse(tmp_path, HTG_SMOKE_FAIL="fetch")
+    summary = _exit_files(bad, 10)
+    assert "qwen3: FETCH FAILED" in summary and _measured(bad) == [], summary
+    assert not _large_files(bad.root), "finish removes the arena's directory on every exit"
 
 
 # --------------------------------------------------------------------------- #
