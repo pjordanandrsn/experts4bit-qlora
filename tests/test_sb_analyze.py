@@ -520,6 +520,229 @@ def check_end_to_end(sb, tmp):
     return 0.05 < motion < 0.2
 
 
+# ---- Amendment 2: the Qwen box's read ----
+QE, QR, QH, QI, QLAYERS = 20, 4, 96, 48, 48     # experts, rank, hidden, intermediate, layers (Qwen's 48)
+
+
+def _qwen_pair(sb, tmp, tag, delta_layers=(), dn_out_layers=(), seed=5):
+    """A step-0 snapshot (A normal(0, 1/r), every B zero) and a trained one, fp32 as the box writes them. A shared ΔA is
+    planted in gate_up's A on `delta_layers`, a shared B in down's columns on `dn_out_layers`."""
+    g = _gen(seed)
+    init, trained = {}, {}
+    for li in range(QLAYERS):
+        p = f"model.layers.{li}.mlp.experts."
+        gu0 = torch.randn(QE, QR, QH, generator=g) / QR
+        dn0 = torch.randn(QE, QR, QI, generator=g) / QR
+        init.update({p + "gate_up_lora_A": gu0, p + "gate_up_lora_B": torch.zeros(QE, 2 * QI, QR),
+                     p + "down_lora_A": dn0, p + "down_lora_B": torch.zeros(QE, QH, QR)})
+        motion = 0.05 * gu0.norm() / math.sqrt(QE)
+        d_gu = (_planted_factor(seed + li, e=QE, r=QR, n=QH, shared=0.8) if li in delta_layers
+                else torch.randn(QE, QR, QH, generator=g, dtype=torch.float64))
+        b_dn = (_planted_factor(seed + 100 + li, e=QE, r=QR, n=QH).transpose(1, 2) if li in dn_out_layers
+                else torch.randn(QE, QH, QR, generator=g, dtype=torch.float64))
+        trained.update({
+            p + "gate_up_lora_A": (gu0.double() + motion * _unit(d_gu)).float(),
+            p + "gate_up_lora_B": 0.01 * torch.randn(QE, 2 * QI, QR, generator=g),
+            p + "down_lora_A": (dn0.double() + 0.05 * dn0.norm() / math.sqrt(QE)
+                                * _unit(torch.randn(QE, QR, QI, generator=g, dtype=torch.float64))).float(),
+            p + "down_lora_B": (0.01 * b_dn).float().contiguous(),
+        })
+    pi, pt = Path(tmp) / f"{tag}_s0000.safetensors", Path(tmp) / f"{tag}_s1000.safetensors"
+    _write_safetensors(pi, init)
+    _write_safetensors(pt, trained)
+    return pi, pt, init, trained
+
+
+def check_lazy_reader(sb, tmp):
+    """Amendment 2: reading only some tensors gives exactly those tensors; read_state's layer filter keeps only them."""
+    _pi, pt, _init, trained = _qwen_pair(sb, tmp, "lazy")
+    full = sb.read_safetensors(pt)
+    part = sb.read_safetensors(pt, keep=lambda k: k.startswith("model.layers.3."))
+    if sorted(part) != sorted(k for k in full if k.startswith("model.layers.3.")) or len(part) != 4:
+        return False
+    if not all(torch.equal(part[k], full[k]) and torch.equal(full[k], trained[k]) for k in part):
+        return False
+    st = sb.read_state(pt, layers=[0, 45])
+    if sorted({sb.layer_of(k) for k in st}) != [0, 45]:
+        return False
+    torch.save({k: v for k, v in trained.items() if ".layers.3." in k or ".layers.6." in k}, Path(tmp) / "lazy.pt")
+    return sorted({sb.layer_of(k) for k in sb.read_state(Path(tmp) / "lazy.pt", layers=[6])}) == [6]
+
+
+def check_init_from_file(sb, tmp):
+    """Amendment 2: the step-0 snapshot is the init only if it holds the layers read, in the trained shapes, every B
+    zero and every A finite."""
+    pi, pt, init, _trained = _qwen_pair(sb, tmp, "init")
+    layers = sb.expert_layers(sb.read_state(pt, layers=[0, 3]))
+    ok = sb.init_from_file(layers, pi)
+    if ok["accepted"] != "file" or len(ok["init"]) != 2:
+        return False
+    if not torch.equal(ok["init"][1][0], init["model.layers.3.mlp.experts.gate_up_lora_A"]):
+        return False
+    bad = dict(init)
+    bad["model.layers.3.mlp.experts.down_lora_B"] = bad["model.layers.3.mlp.experts.down_lora_B"] + 1e-3
+    _write_safetensors(Path(tmp) / "bad_b.safetensors", bad)
+    if sb.init_from_file(layers, Path(tmp) / "bad_b.safetensors")["accepted"] is not None:
+        return False
+    short = {k: v for k, v in init.items() if ".layers.3." not in k}
+    _write_safetensors(Path(tmp) / "short.safetensors", short)
+    if sb.init_from_file(layers, Path(tmp) / "short.safetensors")["accepted"] is not None:
+        return False
+    odd = dict(init)
+    odd["model.layers.0.mlp.experts.gate_up_lora_A"] = torch.zeros(QE, QR + 1, QH)
+    _write_safetensors(Path(tmp) / "odd.safetensors", odd)
+    return sb.init_from_file(layers, Path(tmp) / "odd.safetensors")["accepted"] is None
+
+
+def _qrun(sb, name, pt, pi, out, layers, step=1000, expect=None, expect_init=None, sides=None):
+    argv = ["run", "--lane", "qwen", "--fixture", f"{name}={pt}", "--expect", f"{name}={expect or sb.sha256_file(pt)}",
+            "--init-from", f"{name}={pi}", "--expect-init", f"{name}={expect_init or sb.sha256_file(pi)}",
+            "--step", f"{name}={step}", "--layers", ",".join(map(str, layers)), "--out", str(out),
+            "--draws", str(DRAWS)]
+    return sb.main(argv + (["--sides", ",".join(sides)] if sides else []))
+
+
+def check_qwen_end_to_end(sb, tmp):
+    """Amendment 2: two chunk processes, merged, find the init in the step-0 file and label DETECTED exactly the planted
+    cells; a wrong snapshot sha VOIDs its fragment; merge refuses overlap, disagreement and a VOID fragment."""
+    tmp = Path(tmp)
+    pi, pt, _i, _t = _qwen_pair(sb, tmp, "Q1", delta_layers=(3,), dn_out_layers=(6,))
+    if _qrun(sb, "Q1", pt, pi, tmp / "f0", [0, 3]) or _qrun(sb, "Q1", pt, pi, tmp / "f1", [6]):
+        return False
+    f0, f1 = json.loads((tmp / "f0" / "Q1.json").read_text()), json.loads((tmp / "f1" / "Q1.json").read_text())
+    if sb.main(["merge", "--out", str(tmp / "m"), str(tmp / "f0" / "Q1.json"), str(tmp / "f1" / "Q1.json")]):
+        return False
+    m = json.loads((tmp / "m" / "Q1.json").read_text())
+    if sorted(int(x) for x in m["layers"]) != [0, 3, 6] or m["init"]["accepted"] != "file" or m["step"] != 1000:
+        return False
+    if m["sha256"] != m["expected_sha256"] or m["lane"] != "qwen" or m["registered"] is not True:
+        return False
+    for li, c in m["layers"].items():
+        for s in sb.SIDES + sb.DELTA_SIDES:
+            planted = (li, s) in {("3", "gu_in_delta"), ("6", "dn_out")}
+            if (c[s]["label"] == sb.DETECTED) != planted:
+                return False
+    if not 0.03 < m["layers"]["0"]["gu_in_delta"]["rel_motion"] < 0.08:
+        return False
+    # the refusals
+    for frags in ([f0, f0], [f0, {**f1, "sha256": "0" * 64}]):
+        try:
+            sb.merge_fragments(frags)
+            return False
+        except ValueError:
+            pass
+    if _qrun(sb, "Q1", pt, pi, tmp / "f2", [9], expect="0" * 64):
+        return False
+    f2 = json.loads((tmp / "f2" / "Q1.json").read_text())
+    if "void" not in f2 or "layers" in f2:
+        return False
+    try:
+        sb.merge_fragments([f0, f2])
+        return False
+    except ValueError:
+        pass
+    a = {**f0, "init": {"accepted": None, "file_sha256": "x", "why": "layer 0: the init's B is not zero"}}
+    b = {**f1, "init": {"accepted": None, "file_sha256": "x", "why": "layer 6: the init's B is not zero"}}
+    if "layer 0" not in sb.merge_fragments([a, b])["init"]["why"]:    # an init refusal names a layer: still one reading
+        return False
+    refused = [_qrun(sb, "Q9", pt, pi, tmp / "r1", [0]), _qrun(sb, "Q1", pt, pi, tmp / "r2", [1]),
+               _qrun(sb, "Q1_early", pt, pi, tmp / "r3", [0], sides=["gu_in"])]
+    refused.append(sb.main(["run", "--lane", "qwen", "--fixture", f"Q1={pt}", "--out", str(tmp / "r4")]))
+    return refused == [2, 2, 2, 2]
+
+
+OWN = "a" * 64
+
+
+def _qfx(sb, name, dn_out, gu_in, other, delta, usable=True, accepted="file", step=1000):
+    layers = {}
+    for li in sb.QWEN_LAYERS:
+        c = {}
+        for s in sb.QWEN_SIDES[name]:
+            lab = {"dn_out": dn_out, "gu_in": gu_in, "gu_in_delta": delta}.get(s, other)
+            c[s] = {"label": lab, "usable": usable}
+        layers[str(li)] = c
+    init_sha = ("1" if name.startswith("Q1") else "2") * 64       # Q1's readings share Q1's init; Q2 has its own
+    return {"layers": layers, "init": {"accepted": accepted, "file_sha256": init_sha}, "registered": True, "lane": "qwen",
+            "draws": sb.N_NULL,
+            "pair_draws": sb.N_NULL_PAIR, "power_draws": sb.N_POWER, "sha256": "b" * 64, "expected_sha256": "b" * 64,
+            "step": step, "environment": {"torch": "2.8.0", "cpu_capability": "AVX2", "module_sha256": OWN}}
+
+
+def _qall(sb, q1, q2, **over):
+    d = {"Q1_early": _qfx(sb, "Q1_early", sb.DETECTED, None, None, sb.DETECTED, step=100),
+         "Q1_mid": _qfx(sb, "Q1_mid", sb.DETECTED, None, None, sb.DETECTED, step=300), "Q1": q1, "Q2": q2}
+    d.update(over)
+    return {k: v for k, v in d.items() if v is not None}
+
+
+def check_qwen_reducer(sb):
+    """Amendment 2: P1 to P6 on Q1 and Q2, the reading's conditions, and the outcome rules with Qwen's roles."""
+    D, Nd, U = sb.DETECTED, sb.NOT_DETECTED, sb.UNTESTED
+    good = _qfx(sb, "Q1", D, Nd, Nd, D)
+    out = sb.reduce_qwen(_qall(sb, good, _qfx(sb, "Q2", D, Nd, Nd, D)), OWN)
+    if {k: v["verdict"] for k, v in out["predictions"].items()} != {p: sb.HELD for p in ("P1", "P2", "P3", "P4",
+                                                                                          "P5", "P6")}:
+        return False
+    if not out["reading"] or {k: v["outcome"] for k, v in out["outcomes"].items()} != {"dn_out": sb.PILOT,
+                                                                                         "gu_in_delta": sb.PILOT}:
+        return False
+    if sorted(out["trajectory"]) != ["Q1", "Q1_early", "Q1_mid"] or out["trajectory"]["Q1_early"]["step"] != 100:
+        return False
+    # the reading's conditions
+    for bad in ({"Q1": {**good, "sha256": "c" * 64}},
+                {"Q1": {**good, "environment": {**good["environment"], "module_sha256": "d" * 64}}},
+                {"Q1": {**good, "layers": {k: v for k, v in good["layers"].items() if k != "45"}}},
+                {"Q1_mid": {**_qfx(sb, "Q1_mid", D, None, None, D), "layers": {
+                    k: {s: c for s, c in v.items() if s != "dn_in_delta"} for k, v in good["layers"].items()}}},
+                {"Q1": {**good, "init": {"accepted": "C1"}}}, {"Q1": {**good, "step": 6}},
+                {"Q1_mid": {**_qfx(sb, "Q1_mid", D, None, None, D, step=300), "init": {"accepted": "file",
+                                                                                     "file_sha256": "3" * 64}}},
+                {"Q2": {**_qfx(sb, "Q2", D, Nd, Nd, D), "init": {"accepted": "file", "file_sha256": "1" * 64}}}):
+        fx = _qall(sb, good, _qfx(sb, "Q2", D, Nd, Nd, D))
+        fx.update(bad)
+        if sb.reduce_qwen(fx, OWN)["reading"]:
+            return False
+    # Q2 does not detect: Q1 alone is no pilot
+    out = sb.reduce_qwen(_qall(sb, good, _qfx(sb, "Q2", Nd, Nd, Nd, D)), OWN)
+    if out["predictions"]["P6"]["verdict"] != sb.FALSIFIED or out["outcomes"]["dn_out"]["outcome"] == sb.PILOT:
+        return False
+    # nothing anywhere: the null result needs BOTH runs
+    none = _qfx(sb, "Q1", Nd, Nd, Nd, Nd)
+    out = sb.reduce_qwen(_qall(sb, none, _qfx(sb, "Q2", Nd, Nd, Nd, Nd)), OWN)
+    if {k: v["outcome"] for k, v in out["outcomes"].items()} != {"dn_out": sb.NULL_RESULT,
+                                                                 "gu_in_delta": sb.NULL_RESULT}:
+        return False
+    mixed1, mixed2 = _qfx(sb, "Q1", Nd, Nd, Nd, Nd), _qfx(sb, "Q2", Nd, Nd, Nd, Nd)
+    for fx in (mixed1, mixed2):                # 6 of 16 DETECTED on both runs: neither held nor null, and they agree
+        for li in sb.QWEN_LAYERS[:6]:
+            fx["layers"][str(li)]["dn_out"] = {"label": D, "usable": False}
+    out = sb.reduce_qwen(_qall(sb, mixed1, mixed2), OWN)
+    if out["predictions"]["P5"]["verdict"] != sb.HELD or out["outcomes"]["dn_out"]["outcome"] != sb.NONE:
+        return False
+    # Q1 finds nothing but Q2's dn_out is untested: no null result on one run
+    out = sb.reduce_qwen(_qall(sb, none, _qfx(sb, "Q2", U, Nd, Nd, Nd)), OWN)
+    if out["predictions"]["P5"]["verdict"] != sb.HELD or out["outcomes"]["dn_out"]["outcome"] != sb.NONE:
+        return False
+    # Q2's dn_out untested: Q1's usable layers alone are no pilot
+    q2u = _qfx(sb, "Q2", U, Nd, Nd, D)
+    out = sb.reduce_qwen(_qall(sb, good, q2u), OWN)
+    if out["predictions"]["P5"]["verdict"] != sb.HELD or out["outcomes"]["dn_out"]["outcome"] != sb.SHARED_ONLY:
+        return False
+    # Q2 missing: P5 and P6 VOID, so no pilot; Q1's init not reconstructed: P3 UNTESTED
+    out = sb.reduce_qwen(_qall(sb, good, None), OWN)
+    if out["predictions"]["P5"]["verdict"] != sb.VOID or out["outcomes"]["dn_out"]["outcome"] == sb.PILOT:
+        return False
+    out = sb.reduce_qwen(_qall(sb, _qfx(sb, "Q1", D, Nd, Nd, D, accepted=None), _qfx(sb, "Q2", D, Nd, Nd, D)), OWN)
+    if out["predictions"]["P3"]["verdict"] != U:
+        return False
+    # the runs disagree: P5 FALSIFIED withholds both sides
+    flip = _qfx(sb, "Q2", Nd, Nd, D, Nd)
+    out = sb.reduce_qwen(_qall(sb, good, flip), OWN)
+    return out["predictions"]["P5"]["verdict"] == sb.FALSIFIED and all(
+        v["outcome"] == sb.WITHHELD for v in out["outcomes"].values())
+
+
 # ---- the tests on the shipped code ----
 def test_planted_detected(sb):
     assert check_planted_detected(sb)
@@ -623,6 +846,30 @@ def test_reading(sb):
 
 def test_nonfinite_layer(sb, tmp_path):
     assert check_nonfinite_layer(sb, tmp_path)
+
+
+def test_lazy_reader(sb, tmp_path):
+    assert check_lazy_reader(sb, tmp_path)
+
+
+def test_init_from_file(sb, tmp_path):
+    assert check_init_from_file(sb, tmp_path)
+
+
+def test_qwen_end_to_end(sb, tmp_path):
+    assert check_qwen_end_to_end(sb, tmp_path)
+
+
+def test_qwen_reducer(sb):
+    assert check_qwen_reducer(sb)
+
+
+def test_qwen_constants_are_amendment_2s(sb):
+    assert sb.QWEN_NAMES == ("Q1_early", "Q1_mid", "Q1", "Q2") and sb.QWEN_LAYERS == tuple(range(0, 48, 3))
+    assert sb.QWEN_PRIMARY == ("Q1",) and sb.QWEN_INDEPENDENT == "Q2" and len(sb.QWEN_LAYERS) == 16
+    assert sb.QWEN_TRAJECTORY_SIDES == ("dn_out", "gu_in_delta", "dn_in_delta")
+    assert sb.QWEN_SIDES["Q1"] == sb.QWEN_SIDES["Q2"] == sb.SIDES + sb.DELTA_SIDES
+    assert sb.QWEN_STEPS == {"Q1_early": 100, "Q1_mid": 300, "Q1": 1000, "Q2": 1000}
 
 
 def test_constants_are_the_registered_ones(sb):
@@ -835,11 +1082,42 @@ MUTANTS = {
         [check_pilot_needs_controls]),
     "the reading ignores the run module": (
         _src(" and env.get(\"module_sha256\") in RUN_MODULES)", ")"), [check_reading]),
-    "the reading allows mixed environments": (_src("    return len(envs) == 1", "    return True"), [check_reading]),
+    "the reading allows mixed environments": (
+        _src('in RUN_MODULES):\n            return False\n        envs.add((env.get("torch"), env.get("cpu_capability"), '
+             'env.get("module_sha256")))\n    return len(envs) == 1',
+             'in RUN_MODULES):\n            return False\n    return True'), [check_reading]),
+    # Amendment 2
+    "the lazy reader ignores its filter": (
+        _src('if name == "__metadata__" or (keep is not None and not keep(name)):', 'if name == "__metadata__":'),
+        [check_lazy_reader]),
+    "an init file with a non-zero B is accepted": (
+        _src('elif bool((i["gate_up_B"] != 0).any()) or bool((i["down_B"] != 0).any()):', "elif False:"),
+        [check_init_from_file]),
+    "merge lets two fragments hold one layer": (
+        _src("        if overlap:\n            raise ValueError", "        if False:\n            raise ValueError"),
+        [check_qwen_end_to_end]),
+    "a fragment is not checked against its snapshot's sha256": (
+        _src("res = analyze_fixture(name, path, None, draws=a.draws, expect_sha=expect[name],",
+             "res = analyze_fixture(name, path, None, draws=a.draws, expect_sha=None,"), [check_qwen_end_to_end]),
+    "the Qwen reading ignores the snapshot's sha256": (
+        _src(' and fx.get("sha256") == fx.get("expected_sha256")', ""), [check_qwen_reducer]),
+    "the Qwen null result reads Q1 alone": (_src("absent_in=(q1, q2)", "absent_in=(q1,)"), [check_qwen_reducer]),
+    "the Qwen reading does not check which run a reading came from": (
+        _src("    return len(envs) == 1 and one_run", "    return len(envs) == 1"), [check_qwen_reducer]),
+    "merge compares an init refusal's message": (
+        _src('return {x: y for x, y in v.items() if x != "why"} if k == "init" and isinstance(v, dict) else v',
+             "return v"), [check_qwen_end_to_end]),
+    "the Qwen pilot reads Q1 as its independent run": (
+        _src("primary=QWEN_PRIMARY, independent=q2,", "primary=QWEN_PRIMARY, independent=q1,"),
+        [check_qwen_reducer]),
     "a non-finite layer keeps its ΔA sides": (
-        _src("        sides = SIDES + (DELTA_SIDES if init[\"init\"] is not None else ())\n        if not finite:",
-             "        sides = SIDES\n        if not finite:"), [check_nonfinite_layer]),
+        _src("        sides = SIDES + (DELTA_SIDES if init[\"init\"] is not None else ())\n        sides = tuple(",
+             "        sides = SIDES\n        sides = tuple("), [check_nonfinite_layer]),
 }
+
+
+_TMP_CHECKS = (check_reader, check_end_to_end, check_nonfinite_layer, check_lazy_reader, check_init_from_file,
+               check_qwen_end_to_end)
 
 
 @pytest.mark.parametrize("name", sorted(MUTANTS))
@@ -852,7 +1130,7 @@ def test_mutant_is_caught(name, tmp_path):
     red = []
     for chk in checks:
         try:
-            ok = chk(mod, tmp_path) if chk in (check_reader, check_end_to_end, check_nonfinite_layer) else chk(mod)
+            ok = chk(mod, tmp_path) if chk in _TMP_CHECKS else chk(mod)
         except Exception:  # noqa: BLE001 -- a raise counts as red
             ok = False
         red.append(not ok)
