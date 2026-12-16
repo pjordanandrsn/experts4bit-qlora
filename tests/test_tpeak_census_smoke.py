@@ -159,13 +159,14 @@ def _kernel_modules():
         return _grouped(grad_out, B, absmax, sizes, expert_ids, True).to(grad_out.dtype)
 
     nf4.gemm_4bit_grouped, nf4.dgrad_4bit_grouped = gemm_4bit_grouped, dgrad_4bit_grouped
-    nf4.dgrad_eligible = lambda grad_out, packed, absmax: None
-    nf4.dequant_ref = lambda pe, ae, N, K: _dequant(pe, ae, N, K, torch.bfloat16)
-    nf4.to_device_i32 = lambda lists, dev: tuple(torch.tensor([int(v) for v in x], dtype=torch.int32, device=dev) for x in lists)
+    nf4.dgrad_eligible = lambda grad_out, B, absmax: None
+    nf4.dequant_ref = lambda packed_row_major, absmax, N, K: _dequant(packed_row_major, absmax, N, K, torch.bfloat16)
+    nf4.to_device_i32 = lambda seqs, device: tuple(torch.tensor([int(v) for v in x], dtype=torch.int32, device=device)
+                                                   for x in seqs)
     nf4._host_reuse_enabled = lambda: True
     nf4._stream_key = lambda dev: 0
     nf4.HOST_REUSE_STATS = {"plan_hits": 0, "plan_misses": 0}
-    route.train_gemm_route = lambda device, n_groups=None: "fused"
+    route.train_gemm_route = lambda dev=None, n_groups=None: "fused"
     return nf4, route
 
 
