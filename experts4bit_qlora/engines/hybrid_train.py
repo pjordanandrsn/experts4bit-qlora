@@ -45,11 +45,51 @@ atomics nondeterminism on CUDA (the open defect filed with G3 formal).
 """
 from __future__ import annotations
 
+import os
+
 import torch
 
 from .hot_residency import target_modules
 
 _MARKER = "_e4b_hybrid_train"
+_STATS = "_e4b_hybrid_train_stats"
+
+#: How the gate_up projection and its LoRA delta read the layer input (lane HTG, #2191; bench/htg/HTG-PREREG.md).
+#: ``rows`` (the default, and unset): the input is first copied to one fp32 row per (token, expert) assignment.
+#: ``tokens``: each bus gathers straight from the token rows through a composed index, and the copy is never built.
+#: Read once, by ``enable_hybrid_train``. The forward output is the same bytes; the gradient to the layer input is
+#: not (its fold to token rows associates differently). Opt-in.
+_GATHER_ENV = "E4B_HYBRID_TRAIN_GATHER"
+_GATHER_MODES = ("rows", "tokens")
+_TOKEN_DTYPES = (torch.bfloat16, torch.float16, torch.float32)
+
+
+def _gather_mode() -> str:
+    """``E4B_HYBRID_TRAIN_GATHER`` as ``rows`` or ``tokens``; unset or empty is ``rows``; anything else raises."""
+    v = os.environ.get(_GATHER_ENV, "").strip() or "rows"
+    if v not in _GATHER_MODES:
+        raise ValueError(f"{_GATHER_ENV}={v!r}: use 'rows' (the default) or 'tokens'.")
+    return v
+
+
+def _token_index(rr, order, k):
+    """The token row of each of one bus's rows, in the bus's kernel order.
+
+    ``rr`` holds the bus's flat (token, slot) positions and ``order`` sorts them by expert. Rows are token-major and
+    slot-minor, so ``rr // k`` is the token of each position."""
+    return (rr // k).index_select(0, order)
+
+
+def _fold_rows(g, t, k):
+    """``[t * k, K]`` per-assignment gradient -> ``[t, K]``: a token's k rows summed along a fixed axis."""
+    return g.view(t, k, g.shape[-1]).sum(dim=1)
+
+
+def _refuse_token_dtype(dtype, where: str) -> None:
+    if dtype not in _TOKEN_DTYPES:
+        raise TypeError(f"{_GATHER_ENV}=tokens {where}: compute dtype {dtype} is not bf16, fp16 or fp32 "
+                        "(the token gather skips the fp32 copy, which is value-neutral for those three only). "
+                        f"Unset {_GATHER_ENV} to train this model.")
 
 
 # --------------------------------------------------------------------------- #
@@ -192,6 +232,48 @@ class _HybridProjFn(torch.autograd.Function):
         return gx, None, None
 
 
+class _HybridProjTokFn(torch.autograd.Function):
+    """The gate_up projection of ``_HybridProjFn`` reading the TOKEN rows (``E4B_HYBRID_TRAIN_GATHER=tokens``).
+
+    Forward: each bus gathers ``x[_token_index(rr, order, k)]``, the same rows in the same order as
+    ``x_rows[rr][order]``, and applies the same per-bus cast, so ``y`` is the same bytes. Backward: the same per-bus
+    fp32 ``[t * k, K]`` gradient, folded to ``[t, K]`` in fp32 along a fixed axis and cast once to ``x``'s dtype."""
+
+    @staticmethod
+    def forward(ctx, x, plan, k):
+        st = plan.st
+        dev = x.device
+        y = torch.zeros(plan.n_rows, st.shapes[0], dtype=torch.float32,
+                        device=dev)
+        for b in plan.buses:
+            xb = x.index_select(0, _token_index(b["rr"], b["order"], k))
+            packed, absmax = _stacks(st, b, "gu", dev)
+            if b["bus"] == "dram":
+                import cpu_grouped
+                ys = cpu_grouped.gemv_nf4_grouped_cpu(
+                    xb.to("cpu", torch.float32).contiguous(), packed, absmax,
+                    b["sizes"], b["eids"], threads=st._threads).to(dev)
+            else:
+                from nf4_grouped import gemm_4bit_grouped
+                ys = gemm_4bit_grouped(
+                    xb.to(torch.bfloat16).contiguous(), packed, absmax,
+                    b["sizes"], b["eids"]).to(torch.float32)
+            yb = torch.empty_like(ys)
+            yb.index_copy_(0, b["order"], ys)
+            y.index_copy_(0, b["rr"], yb)
+        ctx.plan = plan                # indices only; inputs are the caller's
+        ctx.which = "gu"
+        ctx.k = k
+        ctx.tokens = x.shape[0]
+        ctx.x_dtype = x.dtype
+        return y
+
+    @staticmethod
+    def backward(ctx, grad_y):
+        gx, _, _ = _HybridProjFn.backward(ctx, grad_y)     # the per-assignment gradient, exactly as `rows` builds it
+        return _fold_rows(gx, ctx.tokens, ctx.k).to(ctx.x_dtype), None, None
+
+
 # --------------------------------------------------------------------------- #
 # the training forward (module seam)
 # --------------------------------------------------------------------------- #
@@ -206,16 +288,23 @@ def _glu(st, gu):
     return st.act_fn(gu)
 
 
-def _lora_delta(x_rows, flat, lora_A, lora_B, scaling):
+def _lora_delta(x_rows, flat, lora_A, lora_B, scaling, token_k: int = 0):
     """Per-assignment low-rank delta, grouped-padded like the fast lane
-    (per-row adapter gathers at hidden width would cost [R, r, in])."""
+    (per-row adapter gathers at hidden width would cost [R, r, in]).
+
+    ``token_k`` > 0: ``x_rows`` is the ``[t, K]`` TOKEN rows and each sorted row is gathered from its token
+    (``_GatherTokenRows``, the gather with the fixed-axis backward) -- the same rows as the default."""
     from .batched import _lora_delta_padded
     order = torch.argsort(flat)
     sf = flat.index_select(0, order)
     uniq, counts = torch.unique_consecutive(sf, return_counts=True)
     maxn = int(counts.max())
     g = uniq.numel()
-    xs = x_rows.index_select(0, order)
+    if token_k:
+        from .batched import _GatherTokenRows
+        xs = _GatherTokenRows.apply(x_rows, order, token_k)
+    else:
+        xs = x_rows.index_select(0, order)
     x_pad = x_rows.new_zeros(g, maxn, x_rows.shape[-1])
     starts = torch.cumsum(torch.tensor([0] + counts.tolist()[:-1]), 0)
     pos = torch.arange(sf.numel(), device=x_rows.device)
@@ -230,7 +319,10 @@ def _lora_delta(x_rows, flat, lora_A, lora_B, scaling):
     return d
 
 
-def _train_forward(st, lora, hidden, top_k_index, top_k_weights):
+def _train_forward(st, lora, hidden, top_k_index, top_k_weights,
+                   gather: str = "rows", stats=None):
+    if stats is not None:
+        stats["train_forward_calls"] += 1
     dev = st.device
     cd = (st.mod.compute_dtype if st.mod.compute_dtype is not None
           else hidden.dtype)
@@ -238,15 +330,26 @@ def _train_forward(st, lora, hidden, top_k_index, top_k_weights):
     x = hidden.to(device=dev, dtype=cd)
     wts = top_k_weights.to(dev)
     flat = top_k_index.reshape(-1).to(dev)
-    row_token = torch.arange(t * k, device=dev) // k
     plan = _make_plan(st, flat)
 
-    x_rows = x.index_select(0, row_token).to(torch.float32)
-    y_gu = _HybridProjFn.apply(x_rows, plan, "gu")
-    if lora is not None:
-        y_gu = y_gu + _lora_delta(x_rows.to(cd), flat, lora.gate_up_lora_A,
-                                  lora.gate_up_lora_B, lora.scaling
-                                  ).to(torch.float32)
+    if gather == "tokens":
+        # E4B_HYBRID_TRAIN_GATHER=tokens: no [t * k, K] copy of the input is built
+        _refuse_token_dtype(x.dtype, "at the first training call")
+        if stats is not None:
+            stats["token_gather_calls"] += 1
+        y_gu = _HybridProjTokFn.apply(x, plan, k)
+        if lora is not None:
+            y_gu = y_gu + _lora_delta(x, flat, lora.gate_up_lora_A,
+                                      lora.gate_up_lora_B, lora.scaling,
+                                      token_k=k).to(torch.float32)
+    else:
+        row_token = torch.arange(t * k, device=dev) // k
+        x_rows = x.index_select(0, row_token).to(torch.float32)
+        y_gu = _HybridProjFn.apply(x_rows, plan, "gu")
+        if lora is not None:
+            y_gu = y_gu + _lora_delta(x_rows.to(cd), flat, lora.gate_up_lora_A,
+                                      lora.gate_up_lora_B, lora.scaling
+                                      ).to(torch.float32)
     h = _glu(st, y_gu)
     y_dn = _HybridProjFn.apply(h, plan, "dn")
     if lora is not None:
@@ -272,7 +375,14 @@ def enable_hybrid_train(model, arena_path: str, manifest, **kw) -> int:
     ``ExpertsLoRA`` get the seam on the WRAPPER (its inline forward is the
     only place the gate_up delta can land before the GLU); bare base
     modules get it with zero deltas. Inference calls (no grad, or nothing
-    requiring grad) pass through untouched. Returns the tier patch count."""
+    requiring grad) pass through untouched. Returns the tier patch count.
+
+    ``E4B_HYBRID_TRAIN_GATHER`` is read here, once: ``rows`` (the default) or ``tokens`` (opt-in; the gate_up input
+    is gathered from the token rows and its ``[t * k, K]`` fp32 copy is never built; same forward bytes, a
+    different fold of the input gradient). Any other value raises before anything is patched; ``tokens`` refuses a
+    compute dtype other than bf16, fp16 or fp32. ``hybrid_train_stats(model)`` reads the mode and the call counters
+    back."""
+    gather = _gather_mode()
     # Reads the fp32 expert absmax: a double-quantized one (E4B_ABSMAX_DQ=1) is refused by name.
     from ..absmax_dq import refuse_compressed_absmax
     refuse_compressed_absmax(model, "enable_hybrid_train")
@@ -299,20 +409,29 @@ def enable_hybrid_train(model, arena_path: str, manifest, **kw) -> int:
             raise EpilogueContractError(
                 f"module {i}: hybrid train does not ship this epilogue -- refusing "
                 f"rather than running it unexercised: {exc}") from exc
+        if gather == "tokens" and mod.compute_dtype is not None:
+            try:
+                _refuse_token_dtype(mod.compute_dtype, f"at enable time (module {i})")
+            except TypeError:
+                from .hybrid import disable_hybrid_tier
+                disable_hybrid_tier(model)
+                raise
         lora = lora_of.get(id(mod))
         host = lora if lora is not None else mod
         serve = host.forward
         base_serve = mod.forward       # the tier-installed serve wrapper
+        stats = {"gather": gather, "train_forward_calls": 0, "token_gather_calls": 0}
 
         def _fwd(hidden, top_k_index, top_k_weights,
-                 _st=st, _lora=lora, _serve=serve, _base_serve=base_serve):
+                 _st=st, _lora=lora, _serve=serve, _base_serve=base_serve,
+                 _gather=gather, _stats=stats):
             if torch.is_grad_enabled() and (
                     hidden.requires_grad or top_k_weights.requires_grad
                     or (_lora is not None and any(
                         p.requires_grad for p in _lora.parameters()
                         if p is not None))):
                 return _train_forward(_st, _lora, hidden, top_k_index,
-                                      top_k_weights)
+                                      top_k_weights, _gather, _stats)
             # No-grad routing must not pass through ExpertsLoRA.forward:
             # its delegation predicate refuses under model.training, and
             # the inline fallback reads base storage the streaming loader
@@ -337,12 +456,19 @@ def enable_hybrid_train(model, arena_path: str, manifest, **kw) -> int:
                 # forward's math grad-free (buses + deltas, no base-storage
                 # reads); slower than fused serve, correct at any scale
                 return _train_forward(_st, _lora, hidden, top_k_index,
-                                      top_k_weights)
+                                      top_k_weights, _gather, _stats)
             return _serve(hidden, top_k_index, top_k_weights)
 
         host.forward = _fwd
         setattr(host, _MARKER, serve)
+        setattr(host, _STATS, stats)
     return n
+
+
+def hybrid_train_stats(model) -> list:
+    """Per patched module, in module order: ``{"gather", "train_forward_calls", "token_gather_calls"}``. Both
+    counters are incremented at entry, so under ``tokens`` they are equal and under ``rows`` the second is zero."""
+    return [dict(getattr(m, _STATS)) for _, m in model.named_modules() if hasattr(m, _STATS)]
 
 
 def disable_hybrid_train(model) -> int:
@@ -354,4 +480,6 @@ def disable_hybrid_train(model) -> int:
         if hasattr(m, _MARKER):
             m.forward = getattr(m, _MARKER)
             delattr(m, _MARKER)
+            if hasattr(m, _STATS):
+                delattr(m, _STATS)
     return disable_hybrid_tier(model)
