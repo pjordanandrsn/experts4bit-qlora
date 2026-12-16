@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Merge before citation: a run launched from a pushed registration is cited only once it merged unchanged.
+"""Merge before citation: a run is cited only once its registration and the package it installed were on main.
 
 A lane may run from a registration commit that is pushed but not yet merged
 (AGENTS.md section 10). The launcher writes ``registration.json`` into the
@@ -15,21 +15,29 @@ run's receipt directory::
      "checked_at": "<UTC ISO time>"}
 
 This check finds every file named ``registration.json`` in the repository
-(tracked, or new and not ignored). For each one with ``"state": "pushed"`` it
-requires both of:
+(tracked, or new and not ignored). For each one, ``pushed`` or ``merged``, it
+requires both of these on the branch's first-parent history, which on ``main``
+is ``main``'s own history and on a pull request starts at the merge commit, the
+tree ``main`` would get:
 
-* **registration**: the file at ``path`` exists in the checked-out tree and its
-  sha256 equals ``blob_sha256``. The registration merged, unchanged; an
-  amendment is a sibling file, so the original never changes.
-* **package**: one of the last 2,000 commits on this branch's first-parent
-  history has an ``experts4bit_qlora/`` tree id equal to ``package_tree``. The
-  package the box installed is one that was on ``main``. On a pull request the
-  first of those commits is the merge commit, the tree ``main`` would get.
+* **registration**: some commit has the file at ``path`` with a sha256 equal to
+  ``blob_sha256``. The registration as the box read it merged. A registration
+  amended in place afterwards still passes: the commit that held the box's
+  bytes is still in the history.
+* **package**: some commit has an ``experts4bit_qlora/`` tree id equal to
+  ``package_tree``. The package tree the box installed was on ``main``. This
+  does not prove that tree held the lane's change; the lane's own binding
+  checks do that.
 
-It fails otherwise, naming the receipt and which of the two did not hold.
-``"state": "merged"`` passes. A ``registration.json`` that is not JSON, is not
-this schema, lacks a field or holds a value of the wrong shape fails. No such
-files at all passes.
+The whole history is read, with no cap on its length: a receipt is never
+edited, so a check that passed once must pass for good. A shallow checkout
+cannot answer and fails, saying so.
+
+It fails otherwise, naming the receipt and which of the two did not hold. A
+``merged`` record is checked the same way as a ``pushed`` one, not taken on its
+word. A ``registration.json`` that is not JSON, is not this schema, lacks a
+field, holds a value of the wrong shape or names another repository fails. No
+such files at all passes.
 
 Usage::
 
@@ -51,7 +59,6 @@ SCHEMA = "registration-state/1"
 NAME = "registration.json"
 REPO = "experts4bit-qlora"
 PACKAGE_DIR = "experts4bit_qlora"
-HISTORY = 2000
 FIELDS = ("schema", "repo", "path", "commit", "blob_sha256", "state", "ref", "package_tree", "checked_at")
 MAIN_REF = "refs/heads/main"
 PUSHED_REF = re.compile(r"refs/heads/registration/[A-Za-z0-9][A-Za-z0-9._-]*")
@@ -109,25 +116,47 @@ def malformed(record: object) -> str | None:
     return None
 
 
-def package_trees(root: Path) -> set[str]:
-    """The ``experts4bit_qlora/`` tree id at each of the last ``HISTORY`` first-parent commits of HEAD."""
-    commits = git(root, "rev-list", "--first-parent", "-n", str(HISTORY), "HEAD").split()
-    if not commits:
-        return set()
-    asked = b"".join(c + b":" + PACKAGE_DIR.encode() + b"\n" for c in commits)
-    trees = set()
-    for line in git(root, "cat-file", "--batch-check", stdin=asked).decode().splitlines():
-        fields = line.split()
-        if len(fields) == 3 and fields[1] == "tree":      # "<id> tree <size>"; a commit without the package says "missing"
-            trees.add(fields[0])
-    return trees
+class History:
+    """This branch's first-parent history, read once: which package trees and which registration bytes it has held."""
+
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        self.shallow = git(root, "rev-parse", "--is-shallow-repository").strip() == b"true"
+        self.commits = git(root, "rev-list", "--first-parent", "HEAD").split()
+        self._trees: set[str] | None = None
+        self._blobs: dict[str, set[str]] = {}
+
+    def _objects(self, path: str, kind: str) -> set[str]:
+        """The distinct ids of ``<commit>:<path>`` over every commit, for objects of one kind (tree or blob)."""
+        if not self.commits:
+            return set()
+        asked = b"".join(c + b":" + path.encode("utf-8") + b"\n" for c in self.commits)
+        found = set()
+        for line in git(self.root, "cat-file", "--batch-check", stdin=asked).decode("utf-8", "replace").splitlines():
+            fields = line.split()
+            # "<id> <type> <size>"; a commit without the path answers "<what was asked> missing"
+            if len(fields) == 3 and fields[1] == kind and _TREE.fullmatch(fields[0]) and fields[2].isdigit():
+                found.add(fields[0])
+        return found
+
+    def package_trees(self) -> set[str]:
+        if self._trees is None:
+            self._trees = self._objects(PACKAGE_DIR, "tree")
+        return self._trees
+
+    def registration_sha256s(self, path: str) -> set[str]:
+        """The sha256 of every version of ``path`` the history has held."""
+        if path not in self._blobs:
+            self._blobs[path] = {hashlib.sha256(git(self.root, "cat-file", "blob", blob)).hexdigest()
+                                 for blob in self._objects(path, "blob")}
+        return self._blobs[path]
 
 
 def check(root: Path) -> tuple[list[str], list[str]]:
     """``(notes, failures)`` for every ``registration.json`` under ``root``."""
     notes: list[str] = []
     failures: list[str] = []
-    trees: set[str] | None = None
+    history: History | None = None
     for rel in find_receipts(root):
         try:
             record = json.loads((root / rel).read_bytes().decode("utf-8"))
@@ -138,33 +167,32 @@ def check(root: Path) -> tuple[list[str], list[str]]:
         if why:
             failures.append(f"{rel}: malformed: {why}")
             continue
-        if record["state"] == "merged":
-            notes.append(f"{rel}: merged ({record['path']})")
-            continue
+        state = record["state"]
         if record["repo"] != REPO:
-            failures.append(f"{rel}: pushed, and it names repository {record['repo']!r}: only a registration of "
+            failures.append(f"{rel}: {state}, and it names repository {record['repo']!r}: only a registration of "
                             f"{REPO} can be checked here")
             continue
+        if history is None:
+            history = History(root)
+        if history.shallow:
+            failures.append(f"{rel}: {state}, and this checkout is shallow: the registration and the package cannot be "
+                            "looked up in a history that is not here. Fetch the full history and run again")
+            continue
         broken = []
-        target = root / record["path"]
-        if target.is_symlink() or not target.is_file():
-            broken.append(f"registration: {record['path']} is not in this tree (the registration has not merged)")
-        else:
-            got = hashlib.sha256(target.read_bytes()).hexdigest()
-            if got != record["blob_sha256"]:
-                broken.append(f"registration: {record['path']} is sha256 {got[:12]}..., the run registered "
-                              f"{record['blob_sha256'][:12]}... (it changed after the run; an amendment is a sibling file)")
-        if trees is None:
-            trees = package_trees(root)
-        if record["package_tree"] not in trees:
-            shallow = git(root, "rev-parse", "--is-shallow-repository").strip() == b"true"
-            broken.append(f"package: no commit among the last {HISTORY} on this branch has {PACKAGE_DIR}/ at tree "
-                          f"{record['package_tree'][:12]}... (the package the box installed was never on main; the run is void)"
-                          + (" -- this checkout is shallow: fetch the full history and run again" if shallow else ""))
+        if record["blob_sha256"] not in history.registration_sha256s(record["path"]):
+            versions = len(history.registration_sha256s(record["path"]))
+            broken.append(f"registration: no commit on this branch's first-parent history has {record['path']} with "
+                          f"sha256 {record['blob_sha256'][:12]}... ({versions} version(s) of the file were on it): the "
+                          "registration the box read never merged")
+        if record["package_tree"] not in history.package_trees():
+            broken.append(f"package: no commit on this branch's first-parent history has {PACKAGE_DIR}/ at tree "
+                          f"{record['package_tree'][:12]}...: the package the box installed was never on main, so the "
+                          "run is void")
         if broken:
-            failures.extend(f"{rel}: pushed, {b}" for b in broken)
+            failures.extend(f"{rel}: {state}, {b}" for b in broken)
         else:
-            notes.append(f"{rel}: pushed, merged unchanged ({record['path']}), package tree on this branch")
+            notes.append(f"{rel}: {state}; the registration the box read ({record['path']}) and the package tree it "
+                         f"installed were both on this branch's first-parent history ({len(history.commits)} commits)")
     return notes, failures
 
 
@@ -183,7 +211,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"FAIL: {failure}", file=sys.stderr)
     if failures:
         return 1
-    print(f"OK: {len(notes)} {NAME} file(s) checked; a pushed registration is cited only after it merged unchanged")
+    print(f"OK: {len(notes)} {NAME} file(s) checked; a run is cited only once its registration and its package were on main")
     return 0
 
 

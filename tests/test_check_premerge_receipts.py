@@ -1,5 +1,5 @@
-"""scripts/check_premerge_receipts.py: a run launched from a pushed registration is cited only once the registration
-merged unchanged and the package the box installed was on main. Each case builds a small git repository."""
+"""scripts/check_premerge_receipts.py: a run is cited only once the registration its box read and the package it
+installed were on main. Each case builds a small git repository."""
 from __future__ import annotations
 
 import hashlib
@@ -88,20 +88,34 @@ def test_pushed_and_merged_unchanged_passes(lane):
     _write(repo, RECEIPT, json.dumps(record))
     out = _run(repo)                                   # the receipt is new and untracked: checked before it is committed
     assert out.returncode == 0, out.stdout + out.stderr
-    assert f"ok: {RECEIPT}: pushed, merged unchanged" in out.stdout
+    assert f"ok: {RECEIPT}: pushed; the registration the box read" in out.stdout
     _commit(repo, "LANE: receipts")
     assert _run(repo).returncode == 0
 
 
-def test_a_registration_edited_after_the_run_fails(lane):
+def test_a_registration_amended_in_place_after_it_merged_still_passes(lane):
+    """This repository amends registrations in place. The commit that held the box's bytes is still in the history."""
     repo, record = lane
     _merge_registration(repo)
-    _write(repo, PREREG, "# LANE registration\n\nThe gate is 2.0.\n")
+    _write(repo, PREREG, "# LANE registration\n\nThe gate is 1.0.\n\n## Amendment 1\n\nA retry id.\n")
+    _commit(repo, "LANE: Amendment 1, in place")
     _write(repo, RECEIPT, json.dumps(record))
-    _commit(repo, "LANE: receipts, and a quiet edit to the gate")
+    _commit(repo, "LANE: receipts")
+    out = _run(repo)
+    assert out.returncode == 0, out.stdout + out.stderr
+
+
+def test_a_registration_that_merged_with_other_bytes_fails(lane):
+    """Review changed the registration before it merged: the bytes the box read were never on main."""
+    repo, record = lane
+    _write(repo, PREREG, "# LANE registration\n\nThe gate is 2.0.\n")
+    _commit(repo, "LANE: registration (squashed, with the gate moved in review)")
+    _write(repo, RECEIPT, json.dumps(record))
+    _commit(repo, "LANE: receipts")
     out = _run(repo)
     assert out.returncode == 1
-    assert f"FAIL: {RECEIPT}: pushed, registration: {PREREG} is sha256" in out.stderr
+    assert f"FAIL: {RECEIPT}: pushed, registration: no commit on this branch's first-parent history has {PREREG}" in out.stderr
+    assert "(1 version(s) of the file were on it)" in out.stderr
     assert "package:" not in out.stderr                # only the half that did not hold is named
 
 
@@ -110,7 +124,8 @@ def test_a_registration_that_never_merged_fails(lane):
     _write(repo, RECEIPT, json.dumps(record))
     _commit(repo, "LANE: receipts without the registration")
     out = _run(repo)
-    assert out.returncode == 1 and f"registration: {PREREG} is not in this tree" in out.stderr
+    assert out.returncode == 1 and "registration: no commit on this branch's first-parent history" in out.stderr
+    assert "(0 version(s) of the file were on it)" in out.stderr
 
 
 def test_a_package_tree_never_on_the_branch_fails(lane):
@@ -125,7 +140,7 @@ def test_a_package_tree_never_on_the_branch_fails(lane):
     _commit(repo, "LANE: receipts for a package main never held")
     out = _run(repo)
     assert out.returncode == 1
-    assert f"FAIL: {RECEIPT}: pushed, package: no commit among the last 2000" in out.stderr
+    assert f"FAIL: {RECEIPT}: pushed, package: no commit on this branch's first-parent history" in out.stderr
     assert "registration:" not in out.stderr
 
 
@@ -137,6 +152,26 @@ def test_the_package_may_have_moved_on_since_the_run(lane):
     _write(repo, RECEIPT, json.dumps(record))
     _commit(repo, "a later package change, and the receipts")
     assert _run(repo).returncode == 0
+
+
+def test_a_receipt_stays_green_however_far_main_moves_on(lane):
+    """No cap on the history: a receipt is never edited, so it cannot be allowed to turn red 2,000 commits later."""
+    repo, record = lane
+    _merge_registration(repo)
+    _write(repo, RECEIPT, json.dumps(record))
+    tip = _commit(repo, "LANE: receipts")
+    stream = []
+    for i in range(1, 2101):                           # 2,100 later commits, each changing the package and the registration
+        stream.append(f"commit refs/heads/main\nmark :{i}\ncommitter t <t@t> {1700000000 + i} +0000\ndata 2\nc\n"
+                      f"from {tip if i == 1 else f':{i - 1}'}\n"
+                      f"M 100644 inline experts4bit_qlora/__init__.py\ndata <<EOT\nVERSION = {100 + i}\nEOT\n"
+                      f"M 100644 inline {PREREG}\ndata <<EOT\n# LANE registration, edit {i}\nEOT\n\n")
+    subprocess.run(["git", "-C", str(repo), "fast-import", "--quiet"], input="".join(stream), env=ENV, text=True,
+                   capture_output=True, check=True)
+    _git(repo, "reset", "-q", "--hard", "main")
+    assert int(_git(repo, "rev-list", "--count", "--first-parent", "HEAD")) > 2100
+    out = _run(repo)
+    assert out.returncode == 0, out.stdout + out.stderr
 
 
 def test_a_side_branch_of_a_merge_does_not_count_as_main(lane):
@@ -155,15 +190,49 @@ def test_a_side_branch_of_a_merge_does_not_count_as_main(lane):
                                        "package_tree": _git(repo, "rev-parse", f"{box}:experts4bit_qlora")}))
     _commit(repo, "LANE: receipts")
     out = _run(repo)
-    assert out.returncode == 1 and "package: no commit among the last 2000" in out.stderr
+    assert out.returncode == 1 and "package: no commit on this branch's first-parent history" in out.stderr
 
 
-def test_state_merged_passes(lane):
+def test_a_shallow_checkout_fails_and_says_so(lane, tmp_path):
     repo, record = lane
-    _write(repo, RECEIPT, json.dumps({**record, "state": "merged", "ref": "refs/heads/main"}))
+    _merge_registration(repo)
+    _write(repo, "experts4bit_qlora/__init__.py", "VERSION = 3\n")
+    _write(repo, RECEIPT, json.dumps(record))
+    _commit(repo, "a later package change, and the receipts")
+    assert _run(repo).returncode == 0
+    shallow = tmp_path / "shallow"
+    subprocess.run(["git", "clone", "-q", "--depth", "1", repo.as_uri(), str(shallow)], env=ENV, capture_output=True, check=True)
+    out = _run(shallow)
+    assert out.returncode == 1 and "this checkout is shallow" in out.stderr, out.stdout + out.stderr
+    (shallow / RECEIPT).unlink()                       # with no record to check, a shallow checkout has nothing to answer
+    assert _run(shallow).returncode == 0
+
+
+def _merged(record: dict) -> dict:
+    return {**record, "state": "merged", "ref": "refs/heads/main"}
+
+
+def test_state_merged_passes_when_the_history_agrees(lane):
+    repo, record = lane
+    _merge_registration(repo)
+    _write(repo, RECEIPT, json.dumps(_merged(record)))
     _commit(repo, "LANE: receipts of a run launched from main")
     out = _run(repo)
-    assert out.returncode == 0 and f"ok: {RECEIPT}: merged" in out.stdout, out.stdout + out.stderr
+    assert out.returncode == 0 and f"ok: {RECEIPT}: merged; the registration the box read" in out.stdout, out.stdout + out.stderr
+
+
+def test_state_merged_is_not_taken_on_its_word(lane):
+    repo, record = lane
+    _write(repo, RECEIPT, json.dumps(_merged(record)))                 # it says merged; the registration never did
+    _commit(repo, "LANE: receipts")
+    out = _run(repo)
+    assert out.returncode == 1 and f"FAIL: {RECEIPT}: merged, registration:" in out.stderr and "package:" not in out.stderr
+    _merge_registration(repo)
+    assert _run(repo).returncode == 0
+    _write(repo, RECEIPT, json.dumps(_merged({**record, "package_tree": "0" * 40})))
+    _commit(repo, "LANE: a package main never held")
+    out = _run(repo)
+    assert out.returncode == 1 and f"FAIL: {RECEIPT}: merged, package:" in out.stderr and "registration:" not in out.stderr
 
 
 @pytest.mark.parametrize("text,why", [
@@ -204,13 +273,15 @@ def test_a_malformed_record_fails(lane, change, why):
     assert out.returncode == 1 and f"FAIL: {RECEIPT}: malformed: " in out.stderr and why in out.stderr, out.stderr
 
 
-def test_a_pushed_record_for_another_repository_fails(lane):
+@pytest.mark.parametrize("state", ["pushed", "merged"])
+def test_a_record_for_another_repository_fails(lane, state):
     repo, record = lane
     _merge_registration(repo)
-    _write(repo, RECEIPT, json.dumps({**record, "repo": "some-other-repository"}))
+    record = {**(record if state == "pushed" else _merged(record)), "repo": "some-other-repository"}
+    _write(repo, RECEIPT, json.dumps(record))
     _commit(repo, "LANE: another repository's record")
     out = _run(repo)
-    assert out.returncode == 1 and "names repository 'some-other-repository'" in out.stderr
+    assert out.returncode == 1 and f"{state}, and it names repository 'some-other-repository'" in out.stderr
 
 
 def test_every_record_is_judged_and_each_failure_names_its_receipt(lane):
@@ -223,6 +294,7 @@ def test_every_record_is_judged_and_each_failure_names_its_receipt(lane):
     out = _run(repo)
     assert out.returncode == 1 and f"ok: {RECEIPT}" in out.stdout
     assert f"FAIL: {other}: pushed, registration:" in out.stderr and f"FAIL: {other}: pushed, package:" in out.stderr
+    assert "(1 version(s) of the file were on it)" in out.stderr
 
 
 def test_this_repository_passes():
