@@ -108,6 +108,12 @@ jobs:
         # if the pin above regresses to a pre-int4 build — or a raised floor
         # lets a pre-int4 wheel clobber it — this step fails loudly instead.
         run: python -c "import int4_b32, int4_pack_ref, nf4_grouped, gptq_pack"
+      - name: grouped-nf4-gemm's native CPU kernels built (tripwire)
+        # The real-kernel sections of the hybrid training tests (tests/test_hybrid_cpu_group_cap.py, #2203) skip
+        # where gnf4_native/cpu_kernels.c did not build, and this job's pytest prints no skip reasons, so a lost
+        # build would pass as skips. cpu_kernels_available() compiles the kernels at first use: called unguarded
+        # here, a build that fails fails this step, and the later steps reuse what it built.
+        run: python -c "import cpu_grouped; assert cpu_grouped.cpu_kernels_available(), 'grouped-nf4-gemm CPU kernels did not build'"
       - name: qwen3_moe's default K25 plan resolves to c1 under K39's prmt (tripwire)
         # The CPU resolution tests (test_k25_plan*.py, test_k25_lut_default.py) must exercise the default the package
         # ships, not its refusal and off branches: qwen3_moe's unset knobs resolve to K39's prmt decode and plan c1

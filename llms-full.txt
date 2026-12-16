@@ -2329,9 +2329,25 @@ host reuse) each stepped the field recipe at 0.847–0.968 of the code before, h
   The registration lets `tokens` be proposed as the default; no pull request has done so.
   `e4b.train.htg.token-gather.qwen3.5090.2026-12-16` ([results](../bench/htg/RESULTS-htg.md))
 
+**A shared basis across expert adapters is not worth building on Qwen3-30B-A3B at r 8** (lane SB, one RTX 5090, two
+1,000-step runs that saved their init). The learned update to gate_up's input factor is shared across experts beyond
+chance in every layer read, but the best 16-direction shared basis holds only a median 0.124 of a typical expert's
+update, against 0.50 for a usable one. Down's output factor does not clear the registered margin (median excess 0.017
+against 0.05). Nothing is licensed and no default moves.
+`e4b.train.sb.shared-input-update.qwen3.5090.2026-12-16`, `e4b.train.sb.output-basis.qwen3.5090.2026-12-16`
+([results](../bench/shared-basis/RESULTS-sb-qwen.md))
+
 **Energy: on a card that already fits the model, 4-bit costs energy.** `bnb.matmul_4bit` costs 1.748× native bf16's
 J/op at decode, 1.601× at prefill and 1.965× in training. The fused 4-bit MoE forward's J/token at batch 4096 is 0.063
 of batch 64's. `e4b.train.energy-honest.5090.2026-10-05` ([results](../bench/p114/RESULTS-p114.md)).
+
+**Hybrid training's token gather reads the same on three GPU architectures.** Lane HTG's reading of
+`E4B_HYBRID_TRAIN_GATHER=tokens` against `rows` was repeated on a second RTX 5090 on another machine, on an H100 NVL
+and on an L40S, each box alone against the same bars. On the three, one layer's forward allocates 63.03 to 65.59 MiB
+less, the layer's output and adapter gradients are the same bytes, and the gradient to the layer input moves by at most
+4.72e-3 (Qwen3-30B-A3B at bf16, a fixture of 1,024 tokens).
+`e4b.train.htg.token-gather.qwen3.5090.2026-12-16.second-host`, `e4b.train.htg.token-gather.qwen3.h100nvl.2026-12-16`,
+`e4b.train.htg.token-gather.qwen3.l40s.2026-12-16` ([results](../bench/htg/RESULTS-htg.md)).
 
 ### Serving
 
@@ -3706,6 +3722,11 @@ Active claims (projection of docs/claims.json, each quoted up to 320 characters;
 - e4b.serve.h2h.vllm-0.32.0.p235.qwen3.b1.5090.2026-10-24 [measured]: Lane P235 (P58's same-box head-to-head at the 0.58.0 release pins, one RTX 5090): vLLM 0.32.0 on Qwen's GPTQ-Int4 checkpoint decodes one request 1.038x as fast as e4b 0.58.0's int4 stack on Qwen3-30B-A3B (287.9 vs 277.4 tok/s, graph_r1 against int4_r1; vLLM 0.30.0 on the same box 1.031), identical prompt ids. …
 - e4b.serve.h2h.vllm-0.32.0.p235.qwen3.b16.5090.2026-10-24 [measured]: Lane P235 (P58's same-box head-to-head at the 0.58.0 release pins, one RTX 5090): at 16 requests vLLM 0.32.0 on Qwen's GPTQ-Int4 checkpoint decodes 1.203x as fast as e4b 0.58.0's int4 stack on Qwen3-30B-A3B (2026.9 vs 1684.9 aggregate tok/s, graph_r1 against int4_r1; vLLM 0.30.0 on the same box 1.187 …
 - e4b.train.htg.token-gather.qwen3.5090.2026-12-16 [measured]: Lane HTG, one RTX 5090, Qwen3-30B-A3B at bf16 on a fixture of 1,024 random token ids: with E4B_HYBRID_TRAIN_GATHER=tokens (opt-in …
+- e4b.train.htg.token-gather.qwen3.5090.2026-12-16.second-host [measured]: Lane HTG's replication box (Amendment 3), a second RTX 5090 on another machine, Qwen3-30B-A3B at bf16 on a fixture of 1,024 random token ids: with E4B_HYBRID_TRAIN_GATHER=tokens against rows, one hybrid-training layer-0 forward on the all-VRAM placement allocates 63.80 MiB less (1,443.30 against 1,507.10 MiB, medians …
+- e4b.train.htg.token-gather.qwen3.h100nvl.2026-12-16 [measured]: Lane HTG on one H100 NVL (Hopper; Amendment 4), Qwen3-30B-A3B at bf16 on a fixture of 1,024 random token ids: with E4B_HYBRID_TRAIN_GATHER=tokens against rows, one hybrid-training layer-0 forward on the all-VRAM placement allocates 65.59 MiB less (1,442.35 against 1,507.94 MiB, medians of 20 calls …
+- e4b.train.htg.token-gather.qwen3.l40s.2026-12-16 [measured]: Lane HTG on one L40S (Ada; Amendment 4), Qwen3-30B-A3B at bf16 on a fixture of 1,024 random token ids: with E4B_HYBRID_TRAIN_GATHER=tokens against rows, one hybrid-training layer-0 forward on the all-VRAM placement allocates 63.03 MiB less (1,446.96 against 1,509.99 MiB, medians of 20 calls …
+- e4b.train.sb.shared-input-update.qwen3.5090.2026-12-16 [measured]: Lane SB, one RTX 5090, Qwen3-30B-A3B expert LoRA at r 8 trained 1,000 steps on Alpaca text in two runs that saved their init: the learned update to each expert's gate_up input factor (A minus its init) shares a subspace across experts beyond independent random subspaces in all 16 read layers of both runs (median F(2r) …
+- e4b.train.sb.output-basis.qwen3.5090.2026-12-16 [measured]: Lane SB, one RTX 5090, Qwen3-30B-A3B expert LoRA at r 8 trained 1,000 steps on Alpaca text in two runs: the experts' down B columns (their outputs in the hidden space) do not share a subspace by the registered margin, DETECTED in 1 of 16 read layers on each run (the energy in the top 16 directions exceeds its null's …
 
 Open items (no evidence either way):
 
@@ -3713,4 +3734,4 @@ Open items (no evidence either way):
 - e4b.open.tr2-repro-gap [open]: OPEN: no shipped tool bakes the arena. TRAIN_ARENA takes a path to a pre-baked arena, is undocumented in train.py --help, and nvme_arena.bake_expert_tensors only RELOCATES pre-quantised tensors, so reproducing the TR2 training receipt from published artifacts requires writing a quantise-and-emit step yourself (~60 …
 - e4b.open.int8-offload-confounded [open]: OPEN/DOWNGRADED: 'int8-offload posts the best training eval' is confounded. The audit found an evaluator offset (0.0026-0.0054) the same order as the placement gaps being claimed (0.0015-0.0108), and the bundle's consolidated CSV mislabels host for 6 of 12 repeat jobs.
 
-(474 active claims listed, 3 open, 0 projected; retired and superseded claims are omitted on purpose.)
+(479 active claims listed, 3 open, 0 projected; retired and superseded claims are omitted on purpose.)

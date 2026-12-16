@@ -222,9 +222,25 @@ host reuse) each stepped the field recipe at 0.847–0.968 of the code before, h
   The registration lets `tokens` be proposed as the default; no pull request has done so.
   `e4b.train.htg.token-gather.qwen3.5090.2026-12-16` ([results](../bench/htg/RESULTS-htg.md))
 
+**A shared basis across expert adapters is not worth building on Qwen3-30B-A3B at r 8** (lane SB, one RTX 5090, two
+1,000-step runs that saved their init). The learned update to gate_up's input factor is shared across experts beyond
+chance in every layer read, but the best 16-direction shared basis holds only a median 0.124 of a typical expert's
+update, against 0.50 for a usable one. Down's output factor does not clear the registered margin (median excess 0.017
+against 0.05). Nothing is licensed and no default moves.
+`e4b.train.sb.shared-input-update.qwen3.5090.2026-12-16`, `e4b.train.sb.output-basis.qwen3.5090.2026-12-16`
+([results](../bench/shared-basis/RESULTS-sb-qwen.md))
+
 **Energy: on a card that already fits the model, 4-bit costs energy.** `bnb.matmul_4bit` costs 1.748× native bf16's
 J/op at decode, 1.601× at prefill and 1.965× in training. The fused 4-bit MoE forward's J/token at batch 4096 is 0.063
 of batch 64's. `e4b.train.energy-honest.5090.2026-10-05` ([results](../bench/p114/RESULTS-p114.md)).
+
+**Hybrid training's token gather reads the same on three GPU architectures.** Lane HTG's reading of
+`E4B_HYBRID_TRAIN_GATHER=tokens` against `rows` was repeated on a second RTX 5090 on another machine, on an H100 NVL
+and on an L40S, each box alone against the same bars. On the three, one layer's forward allocates 63.03 to 65.59 MiB
+less, the layer's output and adapter gradients are the same bytes, and the gradient to the layer input moves by at most
+4.72e-3 (Qwen3-30B-A3B at bf16, a fixture of 1,024 tokens).
+`e4b.train.htg.token-gather.qwen3.5090.2026-12-16.second-host`, `e4b.train.htg.token-gather.qwen3.h100nvl.2026-12-16`,
+`e4b.train.htg.token-gather.qwen3.l40s.2026-12-16` ([results](../bench/htg/RESULTS-htg.md)).
 
 ### Serving
 

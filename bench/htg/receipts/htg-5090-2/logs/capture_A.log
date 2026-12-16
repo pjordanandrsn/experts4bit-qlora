@@ -1,0 +1,8 @@
+[13:41:50]   host CPUs: 96 visible, quota 23.04, torch threads 48, OMP_NUM_THREADS=None
+[13:41:50]   checkpoint: local directory /root/.cache/huggingface/hub/models--Qwen--Qwen3-30B-A3B/snapshots/ad44e777bcd18fa416d9da3bd8f70d33ebb85d39
+[13:41:50]   fusing + quantizing experts (up to 48x128) to nf4 (streaming)...
+[13:41:54]   quantized experts on 48/48 MoE layers (128 experts each)
+[13:41:54]   loading non-expert weights (attention/embeddings/router/norms/dense-mlp)...
+[13:41:56]   experts deferred to the arena: 48 module(s), 240 unmaterialized buffer(s) — call nvme_experts.enable_nvme_residency() before running this model
+[13:42:26]   hybrid tier active on 48 module(s): vram/dram/nvme masses 1.00/0.00/0.00
+HTG_RECEIPT {"stage": "capture", "arm": "R", "placement": "A", "enable_count": 48}

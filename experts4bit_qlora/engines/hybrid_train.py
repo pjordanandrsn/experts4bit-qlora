@@ -63,6 +63,13 @@ _GATHER_ENV = "E4B_HYBRID_TRAIN_GATHER"
 _GATHER_MODES = ("rows", "tokens")
 _TOKEN_DTYPES = (torch.bfloat16, torch.float16, torch.float32)
 
+#: The most groups one native CPU grouped-kernel call accepts. grouped-nf4-gemm's ``gnf4_native/cpu_kernels.c`` keeps
+#: each call's row offsets in a stack array of 512 and returns -1 when ``G > 512`` at every grouped entry point
+#: (``gnf4_gemv_nf4_grouped``, ``gnf4_dgrad_nf4_grouped``, their mxfp4 twins, the fused FFN), which ``cpu_grouped``
+#: raises as "rejected the call (rc=-1)". The DRAM bus splits its groups to at most 8 rows, so a bus of R rows has at
+#: least R / 8 groups: 4,096 tokens x top-8 with a quarter of the experts on DRAM is over 1,000 (#2203).
+_CPU_MAX_GROUPS = 512
+
 
 def _gather_mode() -> str:
     """``E4B_HYBRID_TRAIN_GATHER`` as ``rows`` or ``tokens``; unset or empty is ``rows``; anything else raises."""
@@ -83,6 +90,23 @@ def _token_index(rr, order, k):
 def _fold_rows(g, t, k):
     """``[t * k, K]`` per-assignment gradient -> ``[t, K]``: a token's k rows summed along a fixed axis."""
     return g.view(t, k, g.shape[-1]).sum(dim=1)
+
+
+def _cpu_grouped(fn, rows, packed, absmax, sizes, eids, threads):
+    """``fn`` (a ``cpu_grouped`` kernel) over one bus's ``rows``, at most ``_CPU_MAX_GROUPS`` groups per native call.
+
+    The rows are cut into consecutive slices at group boundaries and the outputs concatenated in order. Each output
+    row of these kernels is computed from its own input row, its group's expert and its group's size alone (one work
+    item is one group and one column or K tile; the dgrad zeroes its output per call and accumulates within a group),
+    and a cut at a group boundary keeps every group whole, so the result is byte-identical to one call whenever one
+    call is allowed. With at most ``_CPU_MAX_GROUPS`` groups this IS the one call, with the same arguments."""
+    outs, r0 = [], 0
+    for g0 in range(0, len(sizes), _CPU_MAX_GROUPS):
+        sz = sizes[g0:g0 + _CPU_MAX_GROUPS]
+        n = sum(sz)
+        outs.append(fn(rows[r0:r0 + n], packed, absmax, sz, eids[g0:g0 + _CPU_MAX_GROUPS], threads=threads))
+        r0 += n
+    return outs[0] if len(outs) == 1 else torch.cat(outs)
 
 
 def _refuse_token_dtype(dtype, where: str) -> None:
@@ -144,8 +168,10 @@ def _make_plan(st, flat):
             local = st.g2d_cpu.index_select(0, glob)
             order, _sl, uniq, counts = _grouped(local)
             # the CPU FORWARD gemv carries the decode contract (sizes 1..8),
-            # so oversize groups split; the dgrad kernel has no cap and the
-            # split is chain-identical for it (rows are independent)
+            # so oversize groups split; the dgrad kernel has no SIZE cap and
+            # the split is chain-identical for it (rows are independent).
+            # Both kernels cap the group COUNT per call: `_cpu_grouped` cuts
+            # the bus into calls of at most _CPU_MAX_GROUPS groups
             sizes, eids = _split_oversize_groups(counts.tolist(),
                                                  uniq.tolist())
             buses.append({"bus": "dram", "rr": dr, "order": order.to(dr.device),
@@ -190,9 +216,10 @@ class _HybridProjFn(torch.autograd.Function):
             packed, absmax = _stacks(st, b, which, dev)
             if b["bus"] == "dram":
                 import cpu_grouped
-                ys = cpu_grouped.gemv_nf4_grouped_cpu(
+                ys = _cpu_grouped(
+                    cpu_grouped.gemv_nf4_grouped_cpu,
                     xb.to("cpu", torch.float32).contiguous(), packed, absmax,
-                    b["sizes"], b["eids"], threads=st._threads).to(dev)
+                    b["sizes"], b["eids"], st._threads).to(dev)
             else:
                 from nf4_grouped import gemm_4bit_grouped
                 ys = gemm_4bit_grouped(
@@ -218,9 +245,10 @@ class _HybridProjFn(torch.autograd.Function):
             packed, absmax = _stacks(st, b, which, dev)
             if b["bus"] == "dram":
                 import cpu_grouped
-                gs = cpu_grouped.dgrad_nf4_grouped_cpu(
+                gs = _cpu_grouped(
+                    cpu_grouped.dgrad_nf4_grouped_cpu,
                     gb.to("cpu", torch.float32).contiguous(), packed, absmax,
-                    b["sizes"], b["eids"], threads=st._threads).to(dev)
+                    b["sizes"], b["eids"], st._threads).to(dev)
             else:
                 from nf4_grouped import dgrad_4bit_grouped
                 gs = dgrad_4bit_grouped(
@@ -250,9 +278,10 @@ class _HybridProjTokFn(torch.autograd.Function):
             packed, absmax = _stacks(st, b, "gu", dev)
             if b["bus"] == "dram":
                 import cpu_grouped
-                ys = cpu_grouped.gemv_nf4_grouped_cpu(
+                ys = _cpu_grouped(
+                    cpu_grouped.gemv_nf4_grouped_cpu,
                     xb.to("cpu", torch.float32).contiguous(), packed, absmax,
-                    b["sizes"], b["eids"], threads=st._threads).to(dev)
+                    b["sizes"], b["eids"], st._threads).to(dev)
             else:
                 from nf4_grouped import gemm_4bit_grouped
                 ys = gemm_4bit_grouped(

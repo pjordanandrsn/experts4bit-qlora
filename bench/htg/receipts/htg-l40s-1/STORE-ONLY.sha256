@@ -1,0 +1,38 @@
+# htg-l40s-1: kept only in the private receipt store, byte-exact; receipts are never rewritten.
+# sha256, then the file's path within this run's receipt.
+
+# the installed-package list (pip freeze): its lines for the image's conda packages carry build paths under a home
+# directory, which the public tree's path rule refuses on an added line
+bbdbaad811976b3122bd205feabd0717897b610cbea42c221612ddb5349bccbe  versions.txt
+
+# carries carriage returns from progress output
+696d29a0299caf80383639f562a0e8f2ecf144d9c83818b2f5fd69aeea41f357  logs/fetch_qwen3.log
+
+# the run's markers
+9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa  TC1_EXIT_CODE.78d60d0142da46cedefa0ebc3cca91981bde0b66a1375ee2911817ec37e0e0a8
+2bf430291ead6cab2d0f5c280a06de9259ef7e9e50ebd73028e737e5d0de8100  TC1_RUN_NONCE
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  TC1_SUCCESS.78d60d0142da46cedefa0ebc3cca91981bde0b66a1375ee2911817ec37e0e0a8
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  TP_DONE.78d60d0142da46cedefa0ebc3cca91981bde0b66a1375ee2911817ec37e0e0a8
+
+# the shared driver's dataset manifest: this lane reads no dataset
+38b3508f2d0bb51c7217cfd6768a4866a5b300a158631a7803016c1f9883a9e3  ds_manifest.json
+
+# staged copies of committed code: each is the named file at the launch commit
+# same bytes: bench/htg/htg_measure.py at c8a5ca108dd6
+7cb04a2913f741fb82cebeffe72afa2f747913079876231924d1e1436efdfdfd  htg_measure.py
+# same bytes: bench/htg/htg_reduce.py at c8a5ca108dd6
+8e6831c8229daf2cab9e57929e73628ec90c0c373034ac1b8927a2e9140b769a  htg_reduce.py
+# same bytes: bench/htg/htg_run.sh at c8a5ca108dd6
+a213073741558f0783d23c1e07994b8d71a0025fd977a19baf1e279674a1d768  htg_run.sh
+# same bytes: bench/h2h-20260906/tp2/n9_datasets.py at c8a5ca108dd6
+7c6653bf6dd94c307112567638f2dcc0905b71cbde5667cf3ca859f5f6793544  n9_datasets.py
+# same bytes: bench/htg/placement_b.json at c8a5ca108dd6
+c2209d1377ac4b9054910e8e7377bd93c2a7eeb5e087a636eb288487f2fcdc9c  placement_b.json
+# same bytes: bench/tc1/tc1_arm.py at c8a5ca108dd6
+434c77c17720944e5564706f4615742f9fdc675e1a9ac57b51c3e2efbffe17c0  tc1_arm.py
+# same bytes: bench/tc1/tc1_reduce.py at c8a5ca108dd6
+81d4f25c117016a8f205f52718bc34fd249559b95c7724bd6ebc216d517259ea  tc1_reduce.py
+# same bytes: bench/tc1/tc1_run.sh at c8a5ca108dd6
+7f00c93dbc74953fa7ae105945705947efaa77ba782943d9f4f3c486f4de86ba  tc1_run.sh
+# same bytes: bench/tp4/tp4_alpaca.py at c8a5ca108dd6
+34761911c2a6986bffbcb72d3ebb5ce56d54834bb2285fec8a6f0b996562535d  tp4_alpaca.py

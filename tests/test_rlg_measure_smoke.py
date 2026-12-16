@@ -1,0 +1,894 @@
+# Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
+"""Lane RLG's box kit, rehearsed on a CPU before its one paid run (bench/rlg/, RLG-PREREG.md, #2211).
+
+The rehearsal runs ``bench/rlg/rlg_run.sh`` ITSELF in a sandbox: the files the manifest template stages plus the driver's own
+``tp4_alpaca.py``, copied flat as ``tc1_drive.sh`` copies them, started with the environment ``tc1_drive.sh`` passes and nothing
+else. The script's ``python rlg_measure.py ...`` processes are real separate processes running the real ``main()``: its parser,
+``build_fixture``, ``_environment`` (which turns on ``E4B_TRAIN_DETERMINISTIC=1`` as the box does), ``_load``, ``prepare``, the
+``Instrument`` (the lock on every ``mlp.gate``, the binding counters), the training step, the local replay, the swaps and the
+receipts; then the real ``rlg_reduce.py``, twice, as the script calls it. Under them run the SHIPPED ``ExpertsLoRA.forward``,
+the vendored ``Experts4bit``, ``enable_fast_train`` and fast.py's ``fused_experts_train_forward``, gradient checkpointing (Hugging
+Face's, and e4b's reentrant one under the fused path), inside transformers' own ``Qwen3MoeForCausalLM`` (a tiny configuration
+with the real model's layer, expert and top-k counts: 48, 128, 8), so the router, the MoE block and the decoder stack are the
+code the hooks are written against.
+
+One full rehearsal of the correct kit: the gate holds and no swap runs. A failing rehearsal replays its receipts with arm F's
+two draws beyond the bar at one layer: the reducer sends the box to the swaps, whose receipts are made from the finished
+rehearsal's (96 real swap steps of the 48-layer model take over ten minutes on a CPU), and the localisation names that layer.
+``stage_swaps`` itself runs for real in this process on a four-layer model, correct and with the LoRA scaling applied twice at
+one layer of the fused path, which only that site's own statistics flag. Short rehearsals walk the script's other exits: a box
+under the disk floor, a grouped-nf4-gemm pin that is not the registered one, a tripwire refusal, the fetch, the dataset (its
+builder failing, and its hash not the registered one), R0 failing, R1 failing, and a later process failing (the finished
+rehearsal's receipts replayed for the processes that live).
+
+Stood in for, because a CPU has none of them (each stand-in checks its caller against the real signature it replaces):
+
+- ``load_moe_4bit_streaming``: builds that tiny model and puts each layer's experts in an ``Experts4bit.from_float`` NF4 base
+  under an ``ExpertsLoRA`` with adapters in the load dtype, as ``loader.py`` lines 1878-1882 do on a resident load. Its routers
+  score every fifth expert (the others' rows are zero), as tests/test_htg_measure_smoke.py's do, so a layer routes to about 26
+  experts and the per-expert reference loop runs in seconds; the unrouted experts exercise the zero-gradient check.
+- grouped-nf4-gemm's ``nf4_qlora.fused_grouped_lora``: tests/test_rlg_stage0.py's stand-in (bitsandbytes' NF4 dequantize to fp32,
+  an fp32 GEMM, grouped-nf4-gemm's own ``_lora_delta_grouped_loop``).
+- ``AutoTokenizer.from_pretrained``: a word-hashing tokenizer with an eos id.
+- ``tp4_alpaca.py``'s download: a stand-in ``ds_alpaca.json`` of Alpaca-shaped rows. The registered sha256 of the real file is
+  replaced by the stand-in's in the staged copies of the box script and the reducer (one occurrence each, asserted), and
+  nowhere else.
+- ``.to("cuda")``, ``torch.cuda.*``; on the box's side of the script: ``pip``, the model fetch, ``nvidia-smi``, ``lscpu``, GNU
+  ``df``. The tripwire's own Python runs, with CUDA, the installed commits and the box's pinned versions answered for.
+
+Not reached from here: the real loader, checkpoint and kernel, CUDA and its run-to-run behaviour (a CPU repeats itself, so P2
+holds here by construction), the 40-minute bound on a process, ``tc1_drive.sh`` itself. The rehearsal needs bitsandbytes 0.50.2
+and a transformers whose Qwen3-MoE router and block hold the lines the tripwire reads (the box pins 5.18.0).
+
+This file is also the sandbox's ``python``: ``python test_rlg_measure_smoke.py --box-python <arguments>``.
+"""
+import hashlib
+import importlib.metadata
+import importlib.util
+import inspect
+import json
+import os
+import re
+import runpy
+import shlex
+import shutil
+import subprocess
+import sys
+import types
+from pathlib import Path
+
+import pytest
+
+if __name__ == "__main__":
+    torch = None                               # the sandbox's python imports it for the calls that need it
+else:
+    torch = pytest.importorskip("torch")
+
+REPO = Path(__file__).resolve().parents[1]
+RLG = REPO / "bench" / "rlg"
+if __name__ == "__main__":                     # the sandbox's python starts in the run directory, not in the checkout
+    sys.path.insert(0, str(REPO))
+
+LAYERS, EXPERTS, TOP_K = 48, 128, 8            # Qwen3-30B-A3B's counts, which the reducer requires
+HIDDEN, INTER, HEADS, KV_HEADS, VOCAB = 64, 64, 2, 1, 512   # tiny; NF4's blocksize of 64 divides both widths
+ROUTED_EVERY = 5                               # the snapshot's routers score every fifth expert
+SNAPSHOT_SEED = 20261216
+MUTANT_LAYER = 7                               # the failing rehearsal's layer
+BOX_PINS = {"transformers": "5.18.0", "bitsandbytes": "0.50.2"}
+E4B_SHA, RUN_NONCE = "e4b0" * 10, "5m0ke" * 8
+REGISTERED_DS = "5324987afa4042556953026289e8dbdbe8a936b32832ed9e603b9192b706a2fb"
+QWEN_REV = "ad44e777bcd18fa416d9da3bd8f70d33ebb85d39"
+GNF4_PIN = "30adb1bfa76f95f9ce4a4c29734b8f36de907eca"
+BASH = shutil.which("bash") or "/bin/bash"
+MAIN_TAGS = ["capture_R0", "step_R_A_1", "step_C_A_1", "step_F_A_1", "step_R_A_2", "step_C_A_2", "step_F_A_2", "step_R_B_1",
+             "step_C_B_1", "step_F_B_1", "step_FS_A_1"]
+
+
+# --------------------------------------------------------------------------- #
+# the stand-in dataset and tokenizer
+# --------------------------------------------------------------------------- #
+
+def _stand_in_ds() -> bytes:
+    """Alpaca-shaped rows, deterministic: what the smoke test's tp4_alpaca.py writes in place of the real build."""
+    words = ("route", "expert", "token", "lock", "layer", "gate", "sum", "grad", "set", "score", "the", "a", "of")
+    rows = []
+    for i in range(120):
+        pick = [words[(i * 7 + j * 3) % len(words)] for j in range(12 + i % 9)]
+        rows.append({"instruction": f"Explain item {i}: " + " ".join(pick[:6]),
+                     "input": "" if i % 3 else " ".join(pick[3:9]), "output": " ".join(pick) + f" ({i})"})
+    ds = {"source": {"repo_id": "a stand-in"}, "seed": 3407, "n_train": len(rows), "n_eval": 0, "train": rows, "eval": []}
+    return json.dumps(ds, sort_keys=True, separators=(",", ":")).encode()
+
+
+STAND_IN_DS_SHA = hashlib.sha256(_stand_in_ds()).hexdigest()
+
+
+class _Tokenizer:
+    """``AutoTokenizer``'s call as build_fixture uses it: ``tok(text, add_special_tokens=False).input_ids``, ``eos_token_id``."""
+    eos_token_id = 2
+
+    def __init__(self, path):
+        self.name_or_path = str(path)
+
+    def __call__(self, text, add_special_tokens=True):
+        assert add_special_tokens is False, "the fixture tokenizes with no special tokens added"
+        ids = [3 + int(hashlib.sha256(w.encode()).hexdigest()[:6], 16) % (VOCAB - 3) for w in text.split()]
+        return types.SimpleNamespace(input_ids=ids)
+
+
+# --------------------------------------------------------------------------- #
+# the loader and the kernel
+# --------------------------------------------------------------------------- #
+
+_REAL = {}
+
+
+def _real(module_name, attr):
+    """The shipped object a stand-in replaces, read before anything is patched."""
+    return getattr(importlib.import_module(module_name), attr)
+
+
+def _stage0():
+    spec = importlib.util.spec_from_file_location("rlg_stage0_for_smoke", REPO / "tests" / "test_rlg_stage0.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _fake_load_moe_4bit_streaming(*args, **kwargs):
+    from transformers import Qwen3MoeConfig, Qwen3MoeForCausalLM
+
+    from experts4bit_qlora import Experts4bit
+    from experts4bit_qlora.lora import ExpertsLoRA
+    bound = inspect.signature(_REAL["load_moe_4bit_streaming"]).bind(*args, **kwargs)
+    bound.apply_defaults()
+    a = bound.arguments
+    assert Path(a["model_id"]).is_dir(), f"no snapshot at {a['model_id']!r}"
+    assert a["device"] == "cuda" and a["quant_type"] == "nf4" and a["dtype"] == torch.bfloat16
+    assert (a["r"], a["alpha"]) == (8, 16)
+    assert not a["offload"] and a["arena"] is None and not a["arena_train"], "RLG's load is the resident one"
+    rng = torch.get_rng_state()                # the snapshot's bytes are not a draw from the caller's generator
+    torch.manual_seed(SNAPSHOT_SEED)
+    cfg = Qwen3MoeConfig(vocab_size=VOCAB, hidden_size=HIDDEN, intermediate_size=INTER, moe_intermediate_size=INTER,
+                         num_hidden_layers=LAYERS, num_attention_heads=HEADS, num_key_value_heads=KV_HEADS,
+                         max_position_embeddings=512, num_experts=EXPERTS, num_experts_per_tok=TOP_K,
+                         decoder_sparse_step=1, mlp_only_layers=[], norm_topk_prob=True, output_router_logits=False)
+    model = Qwen3MoeForCausalLM(cfg).to(a["dtype"])
+    torch.set_rng_state(rng)
+    quiet = torch.ones(EXPERTS, dtype=torch.bool)
+    quiet[::ROUTED_EVERY] = False
+    for la, layer in enumerate(model.model.layers):
+        with torch.no_grad():
+            layer.mlp.gate.weight[quiet] = 0
+        dense = layer.mlp.experts
+        base = Experts4bit.from_float(dense.gate_up_proj.detach(), dense.down_proj.detach(), has_gate=True,
+                                      activation=torch.nn.functional.silu, quant_type=a["quant_type"],
+                                      compute_dtype=a["dtype"], blocksize=a["blocksize"])          # loader.py 1878-1881
+        layer.mlp.experts = ExpertsLoRA(base, r=a["r"], alpha=a["alpha"], dtype=a["dtype"])          # loader.py 1882
+        layer.mlp.experts._rlg_smoke_layer = la
+    return model, cfg
+
+
+def _cpu_for_cuda(x):
+    return "cpu" if isinstance(x, str) and x.startswith("cuda") else x
+
+
+def install_fakes(mp, *, tripwire=False, mutant=False):
+    """Everything this file stands in for, installed through one ``pytest.MonkeyPatch``."""
+    import nf4_qlora
+    import transformers
+
+    import experts4bit_qlora
+    from experts4bit_qlora.engines import fast
+    if not _REAL:
+        _REAL.update(load_moe_4bit_streaming=_real("experts4bit_qlora.loader", "load_moe_4bit_streaming"),
+                     version=importlib.metadata.version, distribution=importlib.metadata.distribution, to=torch.Tensor.to,
+                     fwd=fast.fused_experts_train_forward)
+    mp.setattr(experts4bit_qlora, "load_moe_4bit_streaming", _fake_load_moe_4bit_streaming, raising=False)
+    mp.setattr(transformers.AutoTokenizer, "from_pretrained", lambda path, *a, **k: _Tokenizer(path))
+    mp.setattr(torch.cuda, "synchronize", lambda *a: None)
+    mp.setattr(torch.cuda, "get_device_name", lambda *a: "a CPU standing in for cuda:0")
+    mp.setattr(nf4_qlora, "fused_grouped_lora", _stage0().stand_in_fused_grouped_lora)
+
+    def to(self, *args, **kwargs):
+        if "device" in kwargs:
+            kwargs["device"] = _cpu_for_cuda(kwargs["device"])
+        return _REAL["to"](self, *[_cpu_for_cuda(x) for x in args], **kwargs)
+
+    mp.setattr(torch.Tensor, "to", to)
+    if mutant:                                 # the failing rehearsal: the LoRA scaling applied twice at one fused layer
+        def fwd(module, hs, idx, w):
+            if getattr(module, "_rlg_smoke_layer", None) != globals()["MUTANT_LAYER"]:
+                return _REAL["fwd"](module, hs, idx, w)
+            s = module.scaling
+            module.scaling = s * s
+            try:
+                return _REAL["fwd"](module, hs, idx, w)
+            finally:
+                module.scaling = s
+        mp.setattr(fast, "fused_experts_train_forward", fwd)
+    if tripwire:                               # what only the box can answer: CUDA, the installed commits, the pinned versions
+        mp.setattr(torch.cuda, "is_available", lambda: True)
+        mp.setattr(torch.cuda, "get_device_capability", lambda *a: (12, 0))
+        installed = {"experts4bit-qlora": os.environ.get("RLG_SMOKE_INSTALLED_E4B", os.environ["E4B_SHA"]),
+                     "grouped-nf4-gemm": os.environ["GNF4_SHA"]}
+
+        def distribution(name):
+            if name not in installed:
+                return _REAL["distribution"](name)
+            return types.SimpleNamespace(version="0+not.installed.here", read_text=lambda fn: json.dumps(
+                {"vcs_info": {"commit_id": installed[name]}}) if fn == "direct_url.json" else None)
+
+        def version(name):
+            if name in installed:
+                return "0+not.installed.here"
+            return BOX_PINS.get(name) or _REAL["version"](name)
+
+        mp.setattr(importlib.metadata, "distribution", distribution)
+        mp.setattr(importlib.metadata, "version", version)
+
+
+# --------------------------------------------------------------------------- #
+# the failing rehearsal's receipts
+# --------------------------------------------------------------------------- #
+
+def _doctored(box_dir, stem):
+    """The failing rehearsal's receipts, made from the finished rehearsal's: arm F's two draws with every statistic of
+    MUTANT_LAYER ten times its distance (clauses a and b), and the swaps a box would then run, one site per layer, each site's
+    evidence the reference's (R1's) with the swapped layer's from C1 or F1, each site's statistics C1's or F1's, F's at
+    MUTANT_LAYER ten times. The real ``stage_swaps`` is run by test_the_swaps_stage_runs_and_names_the_mutated_layer."""
+    def read(tag):
+        return json.loads((box_dir / "receipts" / f"{tag}.json").read_text())
+
+    def scaled(row):
+        for k in ("d_R", "d_C"):
+            if isinstance(row.get(k), (int, float)):
+                row[k] *= 10
+        return row
+
+    if stem.startswith("step_F"):
+        rec = read(stem)
+        for s in rec["stats"]["layers"][MUTANT_LAYER].values():
+            scaled(s)
+        for s in rec["replay"]["stats"][MUTANT_LAYER].values():
+            scaled(s)
+        return rec
+    arm = stem[-1]
+    r1, x1 = read("step_R_A_1"), read(f"step_{arm}_A_1")
+    rec = {k: v for k, v in r1.items() if k not in ("stats", "replay", "saved", "hashes", "evidence", "loss")}
+    rec.update(stage="swaps", arm=arm, variant="A", draw=None, knob_off=None, env=(x1 if arm == "F" else r1)["env"],
+               additivity={"loss": {"residual": 0.5}, "emb_grad": {"residual": 2.0}}, sites=[])
+    for la in range(LAYERS):
+        ev = json.loads(json.dumps(r1["evidence"]))
+        ev["layers"][la] = x1["evidence"]["layers"][la]
+        stats = json.loads(json.dumps(x1["stats"]))
+        if arm == "F" and la == MUTANT_LAYER:
+            for s in stats["layers"][la].values():
+                scaled(s)
+        rec["sites"].append({"layer": la, "switched_on": 1, "switched_off": 1, "evidence": ev, "stats": stats, "loss": 0.0})
+    return rec
+
+
+# --------------------------------------------------------------------------- #
+# the sandbox's ``python``
+# --------------------------------------------------------------------------- #
+
+def _box_python(argv):
+    """One ``python ...`` call of rlg_run.sh. Every call is logged; a call this file has not seen exits 97."""
+    env_seen = {k: os.environ.get(k, "<unset>") for k in ("E4B_TRAIN_DETERMINISTIC", "CUBLAS_WORKSPACE_CONFIG", "E4B_ABSMAX_DQ",
+                                                         "E4B_FUSED_ROPE", "E4B_FUSED_RMSNORM", "E4B_TRAIN_FUSE_QKV",
+                                                         "E4B_CHUNKED_LM_LOSS", "E4B_REFERENCE_EXPERT_ORDER")}
+    with open(os.environ["RLG_SMOKE_LOG"], "a") as f:
+        f.write(json.dumps({"argv": argv, "cwd": os.getcwd(), "seen_e4b_sha": os.environ.get("E4B_SHA"), "env": env_seen})
+                + "\n")
+    mp = pytest.MonkeyPatch()
+    if argv[:3] == ["-m", "pip", "install"]:
+        return 0
+    fail = os.environ.get("RLG_SMOKE_FAIL")
+    if argv[0] == "rlg_measure.py" and os.environ.get("RLG_SMOKE_REPLAY"):
+        # a failure rehearsal: a finished rehearsal's receipts stand for the processes, but for the one that dies
+        out = argv[argv.index("--out") + 1]
+        if Path(out).stem == fail:
+            print("RuntimeError: the smoke test's injected failure", file=sys.stderr)
+            return 1
+        src = Path(os.environ["RLG_SMOKE_REPLAY"]) / out
+        if os.environ.get("RLG_SMOKE_DOCTOR") and Path(out).stem in ("step_F_A_1", "step_F_A_2", "swaps_C", "swaps_F"):
+            Path(out).write_text(json.dumps(_doctored(Path(os.environ["RLG_SMOKE_REPLAY"]), Path(out).stem)))
+            print("RLG_RECEIPT doctored " + out)
+            return 0
+        if not src.exists():
+            print(f"RuntimeError: nothing to replay for {out}", file=sys.stderr)
+            return 1
+        shutil.copy(src, out)
+        print("RLG_RECEIPT replayed " + out)
+        return 0
+    if argv == ["-"] or argv[0] in ("rlg_measure.py", "rlg_reduce.py"):
+        globals()["torch"] = importlib.import_module("torch")
+    if argv == ["-"]:                          # the tripwire, from the script's here-document
+        install_fakes(mp, tripwire=True)
+        exec(compile(sys.stdin.read(), "<rlg_run.sh tripwire>", "exec"), {"__name__": "__main__"})
+        return 0
+    if argv[0] == "-c" and "snapshot_download" in argv[1]:
+        real = _real("huggingface_hub", "snapshot_download")
+
+        def snapshot_download(*a, **k):
+            inspect.signature(real).bind(*a, **k)
+            if fail == "fetch":
+                raise RuntimeError("the smoke test's injected failure")
+            assert k.get("revision") == QWEN_REV and k.get("allow_patterns"), "the fetch is pinned and filtered"
+            snap = Path(os.environ["RLG_SMOKE_SNAP"]) / a[0].replace("/", "--") / "snapshots" / k["revision"]
+            snap.mkdir(parents=True)
+            return str(snap)
+
+        mp.setattr(sys.modules["huggingface_hub"], "snapshot_download", snapshot_download)
+        exec(compile(argv[1], "<rlg_run.sh fetch>", "exec"), {"__name__": "__main__"})
+        return 0
+    if Path(argv[0]).name == "tp4_alpaca.py":
+        assert argv[1:2] == ["--out"] and len(argv) == 3, argv
+        assert Path(argv[0]).is_file(), "the driver stages tp4_alpaca.py beside the runner"
+        if fail == "dataset":
+            print("SOURCE MISMATCH: the smoke test's injected failure")
+            return 13
+        body = _stand_in_ds() + (b" " if fail == "dataset-sha" else b"")
+        Path(argv[2]).write_bytes(body)
+        print(f"DS alpaca (stand-in) sha256={hashlib.sha256(body).hexdigest()} -> {argv[2]}")
+        return 0
+    if argv[0] in ("rlg_measure.py", "rlg_reduce.py"):
+        if argv[0] == "rlg_measure.py":
+            arm_f = "--arm" in argv and argv[argv.index("--arm") + 1] == "F"
+            install_fakes(mp, mutant=bool(os.environ.get("RLG_SMOKE_MUTANT")) and arm_f)
+        sys.argv = list(argv)
+        try:
+            runpy.run_path(argv[0], run_name="__main__")           # as `python rlg_measure.py ...` runs it
+        except SystemExit as exc:
+            if exc.code not in (None, 0):
+                raise
+        return 0
+    print(f"smoke: rlg_run.sh called python in a way this test has not seen: {argv!r}", file=sys.stderr)
+    return 97
+
+
+# --------------------------------------------------------------------------- #
+# the sandbox: what tc1_drive.sh stages, where it stages it, started as it starts it
+# --------------------------------------------------------------------------- #
+
+def _template():
+    return json.loads((RLG / "rlg_manifest_template.json").read_text())
+
+
+def _template_command():
+    """The launch command of bench/rlg/rlg_manifest_template.json as {NAME: value} plus the driver it runs."""
+    words = shlex.split(_template()["command"])
+    env = dict(w.split("=", 1) for w in words if re.match(r"^[A-Z0-9_]+=", w))
+    return env, [w for w in words if not re.match(r"^[A-Z0-9_]+=", w)]
+
+
+def _driver_stage():
+    """The pieces tc1_drive.sh stages for every lane, before TC1_EXTRA_STAGE (its STAGE= line)."""
+    line = re.search(r'^STAGE="(\$HERE/tc1_run\.sh [^"]+)"$', (REPO / "bench" / "tc1" / "tc1_drive.sh").read_text(), re.M)
+    return [w.replace("$HERE", "bench/tc1").replace("$REPO/", "") for w in line.group(1).split()]
+
+
+def _stage(root, **more_env):
+    """<root>/tc1 as tc1_drive.sh leaves /root/tc1 before it starts the runner, and the shims on the sandbox's PATH."""
+    env, driver = _template_command()
+    assert driver == ["bash", "bench/tc1/tc1_drive.sh"], driver
+    w = root / "tc1"
+    for d in (w / "logs", w / "data", root / "bin", root / "hub"):         # tc1_drive: mkdir -p $W/logs $W/data
+        d.mkdir(parents=True)
+    staged = env["TC1_EXTRA_STAGE"].split()
+    assert f"bench/rlg/{env['TC1_RUNNER']}" in staged, "tc1_drive refuses a runner that is not a staged file"
+    for rel in staged + ["bench/tp4/tp4_alpaca.py"]:
+        shutil.copy(REPO / rel, w / Path(rel).name)                        # scp $STAGE root@box:$W/ is flat
+    runner, reducer = w / env["TC1_RUNNER"], w / "rlg_reduce.py"
+    text = runner.read_text()
+    assert text.count("W=/root/tc1;") == 1, "the script works in tc1_drive's /root/tc1"
+    assert " " not in str(root)
+    for f in (runner, reducer):                # the stand-in dataset's hash where the registered one stands, once in each
+        assert f.read_text().count(REGISTERED_DS) == 1, f.name
+        f.write_text(f.read_text().replace(REGISTERED_DS, STAND_IN_DS_SHA))
+    runner.write_text(runner.read_text().replace("/root/", f"{root}/"))  # the box's /root is the sandbox
+    me = shlex.quote(str(Path(__file__).resolve()))
+    shims = {"python": f'exec {shlex.quote(sys.executable)} {me} --box-python "$@"',
+             "pip": "exit 0", "git": "exit 0", "lscpu": "echo 'Model name: a CPU'",
+             "df": 'case "$*" in *--output=avail*) echo Avail; echo "${RLG_SMOKE_FREE_GB:-500}G";; '
+                   '*) echo "sandbox 500G 100G 400G 20% /root";; esac',
+             "nvidia-smi": "echo 'a CPU standing in for cuda:0, 0 MiB, 0, 0, 0'",
+             "sha256sum": 'for x in /usr/bin/sha256sum /bin/sha256sum /sbin/sha256sum; do [ -x "$x" ] && exec "$x" "$@"; done; '
+                          'exec shasum -a 256 "$@"'}
+    for name, body in shims.items():
+        (root / "bin" / name).write_text(f"#!/bin/sh\n{body}\n")
+        (root / "bin" / name).chmod(0o755)
+    box_env = {"PATH": f"{root / 'bin'}:/usr/bin:/bin", "HOME": str(root),
+               "TC1_BOX": env["TC1_BOX"], "TC1_RUN_ID": "rlg-smoke", "TC1_RUN_NONCE": RUN_NONCE,
+               "TC1_DEADLINE_EPOCH": "0", "TC1_INSTANCE_ID": "0",
+               "E4B_SHA": E4B_SHA, "GNF4_SHA": env["GNF4_SHA"],                   # tc1_drive's $PASS, and no more
+               "RLG_SMOKE_LOG": str(root / "python_calls.jsonl"), "RLG_SMOKE_SNAP": str(root / "hub"), **more_env}
+    return w, runner, box_env
+
+
+def _large_files(root):
+    return [str(p.relative_to(root)) for p in root.rglob("*") if p.suffix == ".pt" or p.name == "rlg-work"]
+
+
+def _calls(root):
+    log = root / "python_calls.jsonl"
+    return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+
+
+def _measured(run):
+    """The tags of the rlg_measure.py processes a rehearsal started, in order."""
+    return [Path(c["argv"][c["argv"].index("--out") + 1]).stem for c in run.calls if c["argv"][0] == "rlg_measure.py"]
+
+
+def _evidence(w):
+    logs = "".join(f"\n--- logs/{p.name} (tail)\n" + "\n".join(p.read_text(errors="replace").splitlines()[-15:])
+                   for p in sorted((w / "logs").glob("*.log")))
+    summary = (w / "summary.txt").read_text() if (w / "summary.txt").exists() else "(no summary.txt)"
+    outer = (w / "outer.log").read_text()[-3000:] if (w / "outer.log").exists() else ""
+    return f"\n--- summary.txt\n{summary}\n--- outer.log (tail)\n{outer}{logs}"
+
+
+def _exit_files(run, code):
+    w = run.w
+    assert run.rc == code, f"rlg_run.sh exited {run.rc}, not {code}{_evidence(w)}"
+    assert (w / f"TC1_EXIT_CODE.{RUN_NONCE}").read_text().strip() == str(code)
+    assert (w / f"TC1_SUCCESS.{RUN_NONCE}").exists() == (code == 0) and (w / f"TP_DONE.{RUN_NONCE}").exists()
+    assert (w / "TC1_RUN_NONCE").read_text().strip() == RUN_NONCE
+    return (w / "summary.txt").read_text()
+
+
+def _rehearse(root, **more_env):
+    w, runner, env = _stage(root, **more_env)
+    with open(w / "outer.log", "w") as outer:                              # nohup env $PASS bash $RUNNER > outer.log
+        done = subprocess.run([BASH, runner.name], cwd=w, env=env, stdin=subprocess.DEVNULL, stdout=outer,
+                              stderr=subprocess.STDOUT, timeout=3000)
+    return types.SimpleNamespace(root=root, w=w, rc=done.returncode, calls=_calls(root), env=env)
+
+
+def _need_box_versions():
+    """bitsandbytes at the box's pin, and a transformers whose Qwen3-MoE router and block hold the lines the tripwire reads."""
+    tr = pytest.importorskip("transformers")
+    bnb = pytest.importorskip("bitsandbytes")
+    pytest.importorskip("nf4_qlora")
+    if bnb.__version__ != BOX_PINS["bitsandbytes"]:
+        pytest.skip(f"the box installs bitsandbytes {BOX_PINS['bitsandbytes']}; this is {bnb.__version__}")
+    from transformers.models.qwen3_moe import modeling_qwen3_moe as q
+    script = (RLG / "rlg_run.sh").read_text()
+    router, block = inspect.getsource(q.Qwen3MoeTopKRouter.forward), inspect.getsource(q.Qwen3MoeSparseMoeBlock.forward)
+    for line in re.findall(r'"((?:router_|self\.gate|self\.experts)[^"]*)"', script):
+        if line not in router and line not in block:
+            pytest.skip(f"transformers {tr.__version__}'s Qwen3-MoE lacks {line!r}, which the box's 5.18.0 holds")
+
+
+@pytest.fixture(scope="module")
+def box(tmp_path_factory):
+    """One rehearsal of the whole box side with the correct kit, shared by the tests that read what it left."""
+    _need_box_versions()
+    return _rehearse(tmp_path_factory.mktemp("rlg_box"))
+
+
+@pytest.fixture(scope="module")
+def failed_box(box, tmp_path_factory):
+    """The finished rehearsal's receipts replayed, arm F's two draws beyond the bar at MUTANT_LAYER: the gate fails, the
+    script runs the swaps (their receipts made from the finished rehearsal's, see ``_doctored``), the reducer reads them."""
+    assert box.rc == 0, "needs the finished rehearsal's receipts"
+    return _rehearse(tmp_path_factory.mktemp("rlg_failed_box"), RLG_SMOKE_REPLAY=str(box.w), RLG_SMOKE_DOCTOR="1")
+
+
+def _module(name, where=RLG):
+    spec = importlib.util.spec_from_file_location(name, where / f"{name}.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _staged_reducer(run):
+    """The reducer as the box ran it: the staged copy, whose registered dataset hash is the stand-in's."""
+    hr = _module("rlg_reduce", run.w)
+    assert hr.DS_SHA256 == STAND_IN_DS_SHA and _module("rlg_reduce").DS_SHA256 == REGISTERED_DS
+    return hr
+
+
+def _receipt(run, tag):
+    path = run.w / "receipts" / f"{tag}.json"
+    assert path.exists(), f"no {path.name}{_evidence(run.w)}"
+    return json.loads(path.read_text())
+
+
+# --------------------------------------------------------------------------- #
+# the script
+# --------------------------------------------------------------------------- #
+
+def test_the_box_script_is_valid_bash():
+    done = subprocess.run([BASH, "-n", str(RLG / "rlg_run.sh")], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+
+
+def test_the_rehearsal_finishes_as_a_finished_box_does(box):
+    w = box.w
+    summary = _exit_files(box, 0)
+    assert "rlg tripwire OK" in summary and "RLG done: 11 of 11 receipts" in summary, summary
+    assert f"dataset alpaca sha256={STAND_IN_DS_SHA}" in summary and "next: RLG_NEXT swaps=0" in summary, summary
+    for line in summary.splitlines():
+        if re.match(r"^(capture|step|swaps)_\S+ rc=", line) or line.startswith("reduce rc="):
+            assert " rc=0 " in line + " ", line
+    assert not _large_files(box.root), f"left for tc1_drive's final copy, or on the box: {_large_files(box.root)}"
+    for log in sorted((w / "logs").glob("*.log")):
+        assert "Traceback" not in log.read_text(errors="replace"), f"{log.name}{_evidence(w)}"
+    assert _measured(box)[:11] == MAIN_TAGS and not [t for t in _measured(box) if t.startswith("swaps")]
+    unseen = [c["argv"] for c in box.calls
+              if c["argv"][0] not in ("-m", "-", "-c", "rlg_measure.py", "rlg_reduce.py")
+              and Path(c["argv"][0]).name != "tp4_alpaca.py"]
+    assert not unseen, unseen
+
+
+def test_every_measure_call_parses_and_runs_in_its_arm_s_environment(box):
+    """Each `proc ...` line of rlg_run.sh, as bash expanded it, through rlg_measure's own argument parser."""
+    hm = _module("rlg_measure")
+    for c in [c for c in box.calls if c["argv"][0] == "rlg_measure.py"]:
+        args = hm._parser().parse_args(c["argv"][1:])                      # argparse exits on what it cannot read
+        env = c["env"]
+        assert (env["E4B_TRAIN_DETERMINISTIC"], env["CUBLAS_WORKSPACE_CONFIG"], env["E4B_ABSMAX_DQ"]) == ("1", ":4096:8", "0")
+        assert env["E4B_REFERENCE_EXPERT_ORDER"] == "<unset>"
+        knobs = [env[k] for k in hm.KNOBS.values()]
+        if args.arm == "F":
+            assert knobs == ["0"] * 4, (c["argv"], env)
+        elif args.arm == "FS" and args.knob_off:
+            assert knobs == ["0" if s == args.knob_off else "<unset>" for s in hm.KNOBS], (c["argv"], env)
+        else:
+            assert knobs == ["<unset>"] * 4, (c["argv"], env)
+        assert Path(c["cwd"]).resolve() == box.w.resolve() and Path(args.snap).name == QWEN_REV
+        assert args.ds == "data/ds_alpaca.json" and args.r0 == "receipts/capture_R0.json"
+        work = Path(args.work).resolve()
+        assert box.w.resolve() not in work.parents and work != box.w.resolve(), "the work files sit inside the driver's copy"
+    pip = next(c["argv"] for c in box.calls if c["argv"][:3] == ["-m", "pip", "install"])
+    assert f"git+https://github.com/pjordanandrsn/experts4bit-qlora.git@{E4B_SHA}" in pip
+    assert f"git+https://github.com/pjordanandrsn/grouped-nf4-gemm.git@{GNF4_PIN}" in pip
+    assert "transformers==5.18.0" in pip and "bitsandbytes==0.50.2" in pip
+
+
+# --------------------------------------------------------------------------- #
+# the receipts and the reducer
+# --------------------------------------------------------------------------- #
+
+def test_every_receipt_binds_and_says_what_ran(box):
+    hr = _staged_reducer(box)
+    r0 = _receipt(box, "capture_R0")
+    assert hr.binding(r0, r0) == [], hr.binding(r0, r0)
+    for tag in MAIN_TAGS[1:]:
+        rec = _receipt(box, tag)
+        assert hr.binding(rec, r0) == [], (tag, hr.binding(rec, r0))
+        assert rec["prep"]["adapters_sha256"] == r0["prep"]["adapters_sha256"] and rec["versions"]["e4b_sha"] == E4B_SHA
+        assert rec["env"]["E4B_TRAIN_DET_GATHER_after"] == "1" and rec["fixture"]["ds_sha256"] == STAND_IN_DS_SHA
+        ev = rec["evidence"]["layers"]
+        assert sum(e["unrouted"] for e in ev) > 0, "the snapshot's routers leave experts unrouted: the zero check reads"
+        if rec["arm"] in ("F", "FS"):
+            assert rec["prep"]["fast_train_stats"]["patched"] == LAYERS and rec["ckpt_offload"]["layers"] == LAYERS
+            assert all(e["kernel_calls"] == 2 * e["experts_done"] for e in ev)
+    for tag in ("step_R_A_1", "step_C_A_1", "step_F_A_1", "step_R_A_2", "step_C_A_2", "step_F_A_2"):
+        assert len(_receipt(box, tag)["replay"]["evidence"]) == LAYERS
+    assert _receipt(box, "step_R_A_1")["replay"]["equals_step"] == []
+
+
+def test_the_reducer_reads_the_receipts_and_the_gate_holds_on_correct_code(box):
+    hr = _staged_reducer(box)
+    procs = hr.load_run(box.w)
+    doc = hr.reduce_run(procs)
+    assert json.loads((box.w / "rlg_verdict.json").read_text()) == json.loads(json.dumps(doc)), "the box's reducer call"
+    assert doc["run_void"] == [], doc["run_void"]
+    assert doc["verdicts"]["P1"] == "HELD" and doc["verdicts"]["P2"] == "HELD", doc["numbers"].get("P1")
+    assert doc["verdicts"]["P3"] == doc["verdicts"]["P4"] == doc["verdicts"]["P6"] == "REPORTED"
+    assert doc["verdicts"]["P5"] == "UNTESTED", "no swap runs after a gate that holds"
+    p1 = doc["numbers"]["P1"]
+    for d in p1["draws"].values():
+        assert d["n_a"] == 1 + 7 * LAYERS and d["n_b"] == 7 * LAYERS and d["replay_read"] and not d["a_void"]
+    assert p1["localisation"]["replay_layers"] == [] and p1["refused"] == []
+    print("\nrlg smoke (tiny model):", json.dumps({"verdicts": doc["verdicts"],
+                                                    "worst": {k: (v["worst_a"], v["worst_b"]) for k, v in p1["draws"].items()}}))
+
+
+def test_a_gate_failure_sends_the_box_to_the_swaps_and_they_name_the_layer(failed_box):
+    summary = _exit_files(failed_box, 0)
+    assert "next: RLG_NEXT swaps=1" in summary and "RLG done: 11 of 11 receipts" in summary, summary
+    assert _measured(failed_box)[:11] == MAIN_TAGS and _measured(failed_box)[11:13] == ["swaps_C", "swaps_F"]
+    assert not _large_files(failed_box.root)
+    doc = json.loads((failed_box.w / "rlg_verdict.json").read_text())
+    assert doc["verdicts"]["P1"] == "FALSIFIED" and doc["verdicts"]["P2"] == "HELD" and doc["verdicts"]["P5"] == "REPORTED"
+    loc = doc["numbers"]["P1"]["localisation"]
+    assert loc["replay_layers"] == [MUTANT_LAYER] and loc["swap_sites"] == [MUTANT_LAYER], loc
+    assert loc["refused_layers"] == [] and loc["unrouted_layers"] == [] and MUTANT_LAYER in loc["e2e_layers"]
+    hr = _staged_reducer(failed_box)
+    r0 = _receipt(failed_box, "capture_R0")
+    for arm in ("C", "F"):
+        assert hr.binding(_receipt(failed_box, f"swaps_{arm}"), r0) == []
+    assert any(x.startswith("the fused path is further from the reference") for x in doc["licence"])
+    assert doc["numbers"]["P5"]["F"]["emb_grad"]["residual"] == 2.0
+
+
+def test_a_failed_c2_does_not_stop_the_box_and_voids_the_gate(box, tmp_path):
+    assert box.rc == 0, "needs the finished rehearsal's receipts"
+    bad = _rehearse(tmp_path, RLG_SMOKE_REPLAY=str(box.w), RLG_SMOKE_FAIL="step_C_A_2")
+    summary = _exit_files(bad, 11)
+    assert "step_C_A_2 rc=1 " in summary and "RLG done: 10 of 11 receipts" in summary, summary
+    assert _measured(bad) == MAIN_TAGS
+    doc = json.loads((bad.w / "rlg_verdict.json").read_text())
+    assert doc["verdicts"]["P1"] == "VOID" and doc["verdicts"]["P2"] == "HELD" and doc["verdicts"]["P3"] == "REPORTED"
+    assert "step_C_A_2: the receipt is missing" in doc["run_void"]
+    assert not _large_files(bad.root)
+
+
+@pytest.mark.parametrize("dies", ["capture_R0", "step_R_A_1"])
+def test_a_failed_r0_or_r1_stops_the_box(box, tmp_path, dies):
+    assert box.rc == 0, "needs the finished rehearsal's receipts"
+    bad = _rehearse(tmp_path, RLG_SMOKE_REPLAY=str(box.w), RLG_SMOKE_FAIL=dies)
+    summary = _exit_files(bad, 32)
+    assert f"{dies} rc=1 " in summary and ("R0 FAILED" if dies == "capture_R0" else "R1 FAILED") in summary, summary
+    assert _measured(bad) == MAIN_TAGS[:MAIN_TAGS.index(dies) + 1] and not (bad.w / "rlg_verdict.json").exists()
+    assert not any(c["argv"][0] == "rlg_reduce.py" for c in bad.calls) and not _large_files(bad.root)
+
+
+@pytest.mark.parametrize("fail", ["dataset", "dataset-sha"])
+def test_a_dataset_that_fails_or_is_not_the_registered_text_is_30(tmp_path, fail):
+    """30: not a host code, and not TC1's registered 29."""
+    _need_box_versions()
+    bad = _rehearse(tmp_path, RLG_SMOKE_FAIL=fail)
+    summary = _exit_files(bad, 30)
+    assert ("DATASET FAIL" if fail == "dataset" else "DATASET MISMATCH") in summary, summary
+    assert _measured(bad) == [] and not _large_files(bad.root)
+
+
+def test_a_failed_fetch_is_10_and_leaves_nothing_behind(tmp_path):
+    _need_box_versions()
+    bad = _rehearse(tmp_path, RLG_SMOKE_FAIL="fetch")
+    summary = _exit_files(bad, 10)
+    assert "qwen3: FETCH FAILED" in summary and _measured(bad) == [] and not _large_files(bad.root), summary
+
+
+def test_an_e4b_commit_other_than_the_launch_commit_is_refused_by_the_tripwire(tmp_path):
+    _need_box_versions()
+    bad = _rehearse(tmp_path, RLG_SMOKE_INSTALLED_E4B="f" * 40)
+    summary = _exit_files(bad, 9)
+    assert "TRIPWIRE FAIL" in summary and _measured(bad) == [], summary
+    assert "installed " + "f" * 40 in (bad.w / "logs" / "tripwire.log").read_text()
+    assert not any("snapshot_download" in " ".join(c["argv"]) for c in bad.calls), "refused before the model is fetched"
+
+
+def test_a_grouped_nf4_gemm_commit_other_than_the_pin_is_refused_before_the_install(tmp_path):
+    bad = _rehearse(tmp_path, GNF4_SHA="846b512b905468c08f5748943d08769b572affa2")
+    summary = _exit_files(bad, 9)
+    assert f"PIN REFUSED: GNF4_SHA=846b512b905468c08f5748943d08769b572affa2 is not the registered {GNF4_PIN}" in summary
+    assert bad.calls == [] and not _large_files(bad.root)
+
+
+def test_a_box_under_the_disk_floor_is_refused_before_anything_is_installed(tmp_path):
+    floor = int(re.search(r"^MIN_DISK_GB=(\d+)$", (RLG / "rlg_run.sh").read_text(), re.M).group(1))
+    assert _template()["lane_record"]["min_disk_gb"] == floor
+    bad = _rehearse(tmp_path, RLG_SMOKE_FREE_GB=str(floor - 1))
+    summary = _exit_files(bad, 13)
+    assert f"BOX REFUSED: {floor - 1} GB free" in summary and bad.calls == [], summary
+    assert not _large_files(bad.root)
+
+
+def test_the_box_codes_are_the_registered_ones_and_borrow_no_host_code():
+    """13 only for the disk floor; 9 for refusals (TC1's tripwire code); 10, 11, 30, 32 pass to the launcher as 26."""
+    script = (RLG / "rlg_run.sh").read_text()
+    codes = sorted({int(c) for c in re.findall(r"finish (\d+)", script)})
+    assert codes == [0, 9, 10, 11, 13, 30, 32], codes
+    assert script.count("finish 13") == 1 and "BOX REFUSED" in script.split("finish 13")[0].splitlines()[-1]
+    tc1_codes = re.search(r'drive_finish "\$RUN_DIR/tc1" "\$NONCE" TC1 "([0-9 ]+)"',
+                          (REPO / "bench" / "tc1" / "tc1_drive.sh").read_text()).group(1).split()
+    assert not {"10", "11", "30", "32"} & set(tc1_codes) and "9" in tc1_codes
+    assert not {"14", "17", "18"} & {str(c) for c in codes}
+
+
+# --------------------------------------------------------------------------- #
+# the swaps stage, for real, in this process
+# --------------------------------------------------------------------------- #
+
+def test_the_swaps_stage_runs_and_names_the_mutated_layer(monkeypatch, tmp_path):
+    """``stage_swaps`` through ``main()``, on the stand-in loader at four layers: R0, R1, C1 and F1, then the swaps of arms C
+    and F; correct, then with the LoRA scaling applied twice at layer 2 of the fused path. Each site is judged as the reducer
+    judges it (its own layer's seven statistics against arm C's site), and only the mutated site fails."""
+    _need_box_versions()
+    import torch.utils.deterministic as tud
+
+    from experts4bit_qlora.engines import train_determinism as td
+    me = sys.modules[__name__]
+    monkeypatch.setattr(me, "LAYERS", 4)
+    monkeypatch.setattr(me, "MUTANT_LAYER", 2)
+    monkeypatch.setitem(td.STATE, "enabled", td.STATE["enabled"])
+    monkeypatch.setattr(tud, "fill_uninitialized_memory", tud.fill_uninitialized_memory)
+    monkeypatch.chdir(tmp_path)
+    for d in ("snap", "work", "receipts"):
+        (tmp_path / d).mkdir()
+    (tmp_path / "ds.json").write_bytes(_stand_in_ds())
+    hm, hr = _module("rlg_measure"), _module("rlg_reduce")
+    monkeypatch.setattr(hm, "N_LAYERS", 4)                 # the harness refuses a model that is not 48 layers deep
+
+    def run(tag, *argv, mutant=False):
+        mp = pytest.MonkeyPatch()
+        try:
+            install_fakes(mp, mutant=mutant)
+            arm = argv[argv.index("--arm") + 1] if "--arm" in argv else "R"
+            for k in list(hm.KNOBS.values()) + list(hr.UNSET_ENV):
+                mp.delenv(k, raising=False)
+            env = dict(hm.FIXED_ENV, CUBLAS_WORKSPACE_CONFIG=":4096:8", E4B_TRAIN_DET_GATHER="1")
+            env.update({k: "0" for k in hm.KNOBS.values()} if arm == "F" else {})
+            for k, v in env.items():
+                mp.setenv(k, v)
+            mp.setattr(sys, "argv", ["rlg_measure.py", *argv, "--snap", "snap", "--ds", "ds.json", "--work", "work",
+                                     "--r0", "receipts/capture_R0.json", "--out", f"receipts/{tag}.json"])
+            hm.main()
+        finally:
+            mp.undo()
+        return json.loads((tmp_path / "receipts" / f"{tag}.json").read_text())
+
+    run("capture_R0", "capture")
+    for arm in "RCF":
+        run(f"step_{arm}_A_1", "step", "--arm", arm)
+    sc = run("swaps_C", "swaps", "--arm", "C")
+    for mutant, want in ((False, []), (True, [2])):
+        sf = run("swaps_F", "swaps", "--arm", "F", mutant=mutant)
+        failing = []
+        for a, b in zip(sc["sites"], sf["sites"]):
+            la = a["layer"]
+            assert (a["switched_on"], a["switched_off"], b["switched_on"], b["switched_off"]) == (1, 1, 1, 1)
+            assert hr.evidence_problems(a["evidence"], "C", n_layers=4, site=la) == ([], []), la
+            assert hr.evidence_problems(b["evidence"], "F", n_layers=4, site=la) == ([], []), la
+            if hr._fails(hr.gate_site(b["stats"], a["stats"], la)):
+                failing.append(la)
+        assert [s["layer"] for s in sf["sites"]] == [0, 1, 2, 3] and failing == want, (mutant, failing)
+        for x in (sc, sf):
+            assert all(isinstance(x["additivity"][k]["residual"], float) for k in ("loss", "emb_grad")), x["additivity"]
+        print(f"\nswaps, mutant={mutant}: additivity C {sc['additivity']}, F {sf['additivity']}")
+
+
+# --------------------------------------------------------------------------- #
+# refusals, in this process
+# --------------------------------------------------------------------------- #
+
+@pytest.fixture
+def here(monkeypatch, tmp_path):
+    _need_box_versions()
+    install_fakes(monkeypatch)
+    monkeypatch.chdir(tmp_path)
+    for d in ("snap", "work", "receipts"):
+        (tmp_path / d).mkdir()
+    (tmp_path / "ds.json").write_bytes(_stand_in_ds())
+    hm = _module("rlg_measure")
+
+    def run(env, *argv):
+        for k in ("E4B_TRAIN_DETERMINISTIC", "CUBLAS_WORKSPACE_CONFIG", "E4B_ABSMAX_DQ", *hm.KNOBS.values()):
+            monkeypatch.delenv(k, raising=False)
+        for k, v in env.items():
+            monkeypatch.setenv(k, v)
+        monkeypatch.setattr(sys, "argv", ["rlg_measure.py", *argv, "--snap", "snap", "--ds", "ds.json", "--work", "work",
+                                          "--r0", "receipts/capture_R0.json", "--out", "out.json"])
+        hm.main()
+
+    return run
+
+
+FIXED = {"E4B_TRAIN_DETERMINISTIC": "1", "CUBLAS_WORKSPACE_CONFIG": ":4096:8", "E4B_ABSMAX_DQ": "0"}
+
+
+@pytest.mark.parametrize("env,argv,match", [
+    ({}, ("capture",), "E4B_TRAIN_DETERMINISTIC=1"),
+    (dict(FIXED, E4B_ABSMAX_DQ="1"), ("capture",), "E4B_ABSMAX_DQ=0"),
+    (dict(FIXED, CUBLAS_WORKSPACE_CONFIG=":0:0"), ("capture",), "CUBLAS_WORKSPACE_CONFIG"),
+    (FIXED, ("step", "--arm", "F"), "E4B_FUSED_ROPE=0"),
+    (dict(FIXED, E4B_FUSED_ROPE="0"), ("step", "--arm", "FS"), "E4B_FUSED_ROPE=<unset>"),
+    (dict(FIXED, E4B_REFERENCE_EXPERT_ORDER="descending"), ("capture",), "E4B_REFERENCE_EXPERT_ORDER unset")])
+def test_an_environment_that_is_not_the_registration_s_refuses_before_the_model_loads(here, env, argv, match):
+    with pytest.raises(SystemExit, match=match):
+        here(env, *argv)
+    assert not Path("out.json").exists()
+
+
+def test_a_process_refuses_a_lock_that_is_not_the_one_r0_recorded(here):
+    Path("receipts/capture_R0.json").write_text(json.dumps({"lock_file": {"lock_R0.pt": "0" * 64}}))
+    torch.save({"idx": [], "w": [], "h_in": []}, "work/lock_R0.pt")
+    with pytest.raises(SystemExit, match="R0's lock file hashes to"):
+        here(FIXED, "step", "--arm", "C")
+    assert not Path("out.json").exists()
+
+
+def test_the_parser_refuses_what_the_script_must_not_pass():
+    hm = _module("rlg_measure")
+    parser = hm._parser()
+    need = ["--snap", "s", "--ds", "d", "--work", "w", "--r0", "r", "--out", "o"]
+    assert parser.parse_args(["step", "--arm", "FS", "--knob-off", "QKV", *need]).knob_off == "QKV"
+    for argv in (["step", "--arm", "T", *need], ["step", "--variant", "C", *need], ["step", "--draw", "3", *need],
+                 ["step", "--knob-off", "ATTN", *need], ["route", *need], ["step", "--arm", "R"]):
+        with pytest.raises(SystemExit):
+            parser.parse_args(argv)
+    for argv, match in ((["capture", "--arm", "C", *need], "capture is arm R's"), (["swaps", "--arm", "R", *need], "swaps run"),
+                        (["step", "--arm", "F", "--knob-off", "QKV", *need], "--knob-off is arm FS's only"),
+                        (["step", "--arm", "FS", "--variant", "B", *need], "arm FS runs under Variant A only")):
+        old = sys.argv
+        sys.argv = ["rlg_measure.py", *argv]
+        try:
+            with pytest.raises(SystemExit, match=match):
+                hm.main()
+        finally:
+            sys.argv = old
+
+
+def test_the_fixture_is_the_first_512_ids_of_rfm_s_rendered_rows(tmp_path):
+    hm, rfm = _module("rlg_measure"), _module("rfm_measure", REPO / "bench" / "rfm")
+    assert hm.ALPACA_PROMPT == rfm.ALPACA_PROMPT and (hm.BATCH * hm.SEQ, hm.SEQ) == (512, rfm.SEQ)
+    tok = _Tokenizer("x")
+    long = json.loads(_stand_in_ds())
+    long["train"] = long["train"] * 8                      # enough rows for RFM's 2,048
+    ds = tmp_path / "ds.json"
+    ds.write_text(json.dumps(long))
+    ids, rec = hm.build_fixture(tok, ds)
+    r_ids, _r = rfm.build_fixture(tok, ds)
+    assert ids == r_ids[:512] and (rec["batch"], rec["seq"]) == (2, 256)
+    assert rec["token_ids_sha256"] == hashlib.sha256(b"".join(i.to_bytes(8, "little", signed=True) for i in ids)).hexdigest()
+
+
+# --------------------------------------------------------------------------- #
+# the stand-ins and the hooks against the source they stand in for
+# --------------------------------------------------------------------------- #
+
+def test_the_loader_stand_in_builds_the_experts_as_the_resident_load_does():
+    loader = (REPO / "experts4bit_qlora" / "loader.py").read_text().splitlines()
+    assert "base = base_cls.from_float(" in loader[1877] and "compute_dtype=dtype, blocksize=layer_blocksize," in loader[1879]
+    assert "experts = ExpertsLoRA(base, r=r, alpha=alpha, dtype=dtype).to(device)" in loader[1881]
+
+
+def test_the_fused_path_and_the_reference_are_the_lines_the_registration_cites():
+    """fast.py at the pinned commit: the forward groups from the indices it is handed and weights with the weights it is
+    handed; enable_fast_train rebinds the experts' forward only; lora.py's B starts at zero."""
+    fast = (REPO / "experts4bit_qlora" / "engines" / "fast.py").read_text().splitlines()
+    assert fast[725].startswith("def fused_experts_train_forward(lora_mod, hidden_states, top_k_index, top_k_weights):")
+    assert "flat = top_k_index.reshape(-1)" in fast[759] and "sizes, expert_ids = _group_by_expert(flat, E)" in fast[762]
+    assert "w = _PermGather.apply(top_k_weights, order).to(torch.float32)" in fast[833]
+    assert "return _ScatterCombine.apply(down, w, order, tokens, k, input_dtype)" in fast[835]
+    assert "mod.forward = types.MethodType(" in fast[958] and fast[154].startswith("FAST_TRAIN_STATS = ")
+    assert "Needs a CUDA device with Triton on sm_80+" in fast[869]
+    lora = (REPO / "experts4bit_qlora" / "lora.py").read_text().splitlines()
+    assert "self.gate_up_lora_B = nn.Parameter(torch.zeros(" in lora[514] and "self.down_lora_B = nn.Parameter(torch.zeros(" in lora[516]
+    prereg = (RLG / "RLG-PREREG.md").read_text()
+    for cite in ("726", "760-763", "834-836", "957-961", "155-156", "515", "517", "1878-1882"):
+        assert cite in prereg, cite
+
+
+def test_the_tripwire_reads_the_lines_the_harness_needs():
+    script = (RLG / "rlg_run.sh").read_text()
+    for line in ("router_top_value /= router_top_value.sum(dim=-1, keepdim=True)", "self.gate(hidden_states_reshaped)",
+                 "w = _PermGather.apply(top_k_weights, order).to(torch.float32)",
+                 "compute_dtype = base.compute_dtype if base.compute_dtype is not None"):
+        assert line in script, line
+
+
+def test_the_driver_stages_the_dataset_builder_the_script_runs():
+    assert "bench/tp4/tp4_alpaca.py" in _driver_stage()
+    assert '"$W/tp4_alpaca.py"' in (RLG / "rlg_run.sh").read_text()
+
+
+def test_the_manifest_template_launches_the_kit_and_its_guards_hold_on_this_tree():
+    """The launcher refuses a tree in which a guard's pattern is missing. The command carries no E4B_SHA: the driver derives
+    it from the launch tree. It carries the grouped-nf4-gemm pin the script refuses without."""
+    t = _template()
+    env, driver = _template_command()
+    assert driver == ["bash", "bench/tc1/tc1_drive.sh"] and "E4B_SHA" not in env and env["TC1_BOX"] == "A"
+    assert env["GNF4_SHA"] == GNF4_PIN and f"GNF4_PIN={GNF4_PIN}" in (RLG / "rlg_run.sh").read_text()
+    assert env["TC1_EXTRA_STAGE"].split() == ["bench/rlg/rlg_run.sh", "bench/rlg/rlg_measure.py", "bench/rlg/rlg_reduce.py"]
+    assert t["work_id"] == "experts4bit-qlora#2211" and t["gpu"] == "RTX 5090" and t["lane_record"]["worst_usd"] == 3.6
+    assert t["lane_record"]["worst_usd"] == pytest.approx(t["wallclock_h"] * t["usd_per_hour"]
+                                                         + t["download_gb"] * t["max_download_usd_per_gb"])
+    assert t["lane_record"]["status"] == "TEMPLATE_NO_PAID_GO"
+    assert t["lane_record"]["owner_line"] == ("experts4bit-qlora#2211: none recorded yet; a run needs an owner line there naming "
+                                             "the box class and a spend ceiling")
+    assert {g["path"] for g in t["guards"]} >= {"bench/rlg/rlg_run.sh", "bench/rlg/rlg_reduce.py", "bench/tc1/tc1_drive.sh"}
+    for g in t["guards"]:
+        assert g["pattern"] in (REPO / g["path"]).read_text(), f"{g['path']} no longer holds {g['pattern']!r}"
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] != ["--box-python"]:
+        sys.exit("this file is a pytest module; `--box-python ...` is the sandbox's interpreter")
+    sys.exit(_box_python(sys.argv[2:]))
