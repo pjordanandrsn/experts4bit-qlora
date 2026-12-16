@@ -350,7 +350,7 @@ def stage_step(args):
                          "gradient_checkpointing": "gradient_checkpointing_enable() with no arguments"})
 
 
-def main():
+def _parser():
     ap = argparse.ArgumentParser()
     ap.add_argument("stage", choices=("capture", "standalone", "step"))
     ap.add_argument("--arm", choices=("R", "T"), default="R")
@@ -361,7 +361,11 @@ def main():
     ap.add_argument("--captures", required=True, help="directory shared by the processes of one run")
     ap.add_argument("--out", required=True)
     ap.add_argument("--threads", type=int, default=8)
-    args = ap.parse_args()
+    return ap
+
+
+def main():
+    args = _parser().parse_args()
     if args.stage == "capture" and args.arm != "R":
         raise SystemExit("capture runs in arm R")
     if args.stage == "step" and args.placement != "A":
