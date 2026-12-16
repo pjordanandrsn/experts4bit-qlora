@@ -14014,6 +14014,35 @@
         "the private receipt store, run tpeak-l40s-1 (the launcher's receipt and its teardown proof)"
       ],
       "notes": "Registered by Amendment 1 (work item #2213) before the box started; read on its own, as on tpeak-5090-1 (e4b.train.tpeak.gnf4-594.qwen3.5090.2026-12-16). The 96th MoE backward ran both of its layer's projections on the per-expert loop, which #594 does not change. Each drop is 0.732 to 0.735 of its bound. On the allocated basis, reported and not gated, the 96 MoE brackets differ by 3,615,744 to 149,464,064 B, and over the whole window pre32's peak is 121,992,192 B above fd32's. USD 0.444, shared with e4b.train.tpeak.estimate-vs-peak.qwen3.l40s.2026-12-16."
+    },
+    {
+      "id": "e4b.parity.rlg.fused-train-grad-locked.qwen3.5090.2026-12-16",
+      "package": "experts4bit-qlora",
+      "area": "parity",
+      "model": "Qwen/Qwen3-30B-A3B @ ad44e777bcd1",
+      "claim": "Lane RLG, one RTX 5090, Qwen3-30B-A3B with every layer's routing locked to the reference's own top-8 choice and weights: one step-0 training step of e4b's fused path (enable_fast_train, the MoE fusion alone) is within twice the fp32-expert envelope of the per-expert reference on all 337 gated statistics end to end and all 336 in each layer's local replay, in both draws (at most 1.597 and 1.283 times the envelope, bar 2), and under E4B_TRAIN_DETERMINISTIC=1 the reference repeats its own step byte for byte (434 of 434 tensors), so RLG's P1 and P2 read HELD.",
+      "value": 1.597,
+      "unit": "largest d(F, R1) / d(C1, R1) over the 337 gated end-to-end statistics, both draws (layer 12's dL/d(gate_up_lora_B); d = ||X - R1|| / ||R1|| in fp64; bar 2; the local replay's largest is 1.283)",
+      "hardware": "RTX 5090 (sm_120, 32607 MiB, driver 615.71.09), one rented host (AMD EPYC 7713, 128 logical CPUs visible, 504 GiB RAM)",
+      "conditions": "e4b @ad9b44b5 (0.58.1; the registration/rlg-a1 head holding RLG-PREREG.md and Amendment 1, which #2222 squash-merged as 0ed5aec8 with the same bench/rlg/; its package tree is main's before #2220) + grouped-nf4-gemm @30adb1bf (0.51.0); torch 2.8.0+cu128, transformers 5.18.0, bitsandbytes 0.50.2; Qwen/Qwen3-30B-A3B @ad44e777 by load_moe_4bit_streaming (cuda, bf16, r=8, alpha=16, nf4): NF4 experts resident at blocksize 64, bf16 elsewhere, bf16 expert adapters (A from seed 2211 at std 1/r, B from seed 77 at std 1e-2, the same bytes in every process), only the expert adapters trainable; E4B_TRAIN_DETERMINISTIC=1 with CUBLAS_WORKSPACE_CONFIG=:4096:8, enabled before bitsandbytes was imported (Amendment 1), E4B_ABSMAX_DQ=0, TF32 off, fp32 matmul precision highest, Hugging Face gradient checkpointing, output_router_logits false; one forward and backward at step 0 on the first 512 token ids of ds_alpaca.json (sha256 5324987a, bench/tp4/tp4_alpaca.py) as 2 x 256; the lock: R0's per-layer top-8 indices and bf16 weights, returned by a forward hook on every layer's router, the weights a fresh leaf per layer (Variant A); arm R the per-expert reference in bf16, arm C the same with fp32 expert compute on all 48 bases (the envelope), arm F enable_fast_train with E4B_FUSED_ROPE, E4B_FUSED_RMSNORM, E4B_TRAIN_FUSE_QKV and E4B_CHUNKED_LM_LOSS at 0; gated statistics: dL/d(embeddings) and, per layer, the MoE block's output, dL/d(MoE input), dL/d(routing weights) and the four expert-adapter gradients pooled over 128 experts; rule d(F, R1) <= 2 d(C1, R1) per statistic; the local replay runs each layer's experts alone on R0's input, indices and weights with R1's upstream gradient; eleven processes (R0; R1 C1 F1 R2 C2 F2; RB CB FB; FS), binding clean; verdict by bench/rlg/rlg_reduce.py",
+      "measured_on": "2026-12-16",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/rlg/RESULTS-rlg.md",
+        "bench/rlg/RLG-PREREG.md",
+        "bench/rlg/RLG-PREREG-AMENDMENT-1.md",
+        "bench/rlg/rlg_reduce.py",
+        "bench/rlg/receipts/rlg-5090-2/rlg_verdict.json",
+        "bench/rlg/receipts/rlg-5090-2/receipts/step_F_A_1.json",
+        "bench/rlg/receipts/rlg-5090-2/receipts/step_C_A_1.json",
+        "bench/rlg/receipts/rlg-5090-2/receipts/step_R_A_2.json",
+        "bench/rlg/receipts/rlg-5090-2/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run rlg-5090-2 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Pre-registered in #2217 (RLG-PREREG.md) with Amendment 1 in #2222, each pushed before the box it governs started; work item #2211. The box ran from the pushed registration/rlg-a1 head, which #2222 merged during the run with the same bench/rlg/; the receipt's registration.json is checked against main by scripts/check_premerge_receipts.py. An earlier box, rlg-5090-1, stopped in its first process on a kit fault (the deterministic mode enabled after bitsandbytes had initialised CUDA) that Amendment 1 names and fixes; it measured nothing. e4b against itself under a forced routing, at step 0: not training quality over steps, not the live routing (the arms' own routers would have chosen otherwise on 6.83% (C1) and 6.86% (F1) of the decisions, P4), not other fixtures, models or families, and not a defect smaller than Stage 0's floors (end to end a one-layer LoRA-scaling error of 1% is not resolved; in the local replay 1% is and 0.5% is not). The median statistic reads 1.000 times its envelope end to end and 0.997 in the replay, and rho (d(F, C1) / d(C1, R1)) is above 1 on 277 of the 337, at most 1.573: inside the bar a rho above 1 passes, as registered. The loss is reported beside the gate, never gated: 0.395 times its envelope, rho 0.605. Arm C repeats itself byte for byte too, so the envelope is one function; F2 repeated F1 byte for byte (not registered). The shipped defaults (arm FS, P6) are reported, not gated: 0 of 337 beyond the same envelope, at most 1.444. By the registration, a later pull request may cite this row as the fused path matching the reference's step-0 gradients on Qwen3-30B-A3B at this fixture, to the reference's own precision, and the reference's repeat as a valid control on this box; this row moves no gate."
     }
   ]
 }
