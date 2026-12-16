@@ -1,0 +1,81 @@
+{
+  "run_id": "__RFM_RUN_ID__",
+  "work_id": "experts4bit-qlora#2199",
+  "role": "CTO",
+  "agent_env": "POD_LAUNCH_AGENT",
+  "preregistration": "experts4bit-qlora bench/rfm/RFM-PREREG.md with bench/rfm/RFM-PREREG-AMENDMENT-1.md, at the launch commit",
+  "hypothesis": "Registered rule (RFM-PREREG.md): on Qwen3-30B-A3B, the bf16 per-expert reference loop (arm R) against the same load with the experts' compute_dtype set to fp32 (arm C), on 2,048 Alpaca tokens: P1 local flips are at most 0.5 x accumulated ones pooled over layers 2-47 and below them at >= 42 of 46 layers; P2 >= 0.50 of local flips lie in their layer's bottom margin decile and >= 0.90 within 4 bf16 ulps, at a flip rate there at least 5 times the rate beyond (Amendment 1); P3 arm R repeats itself exactly, or the lane is VOID; P4 a table.",
+  "expected_result": "receipts .../__RFM_RUN_ID__/tc1/: the rfm tripwire line, receipts/route_{R,C}_{1,2}.json, rfm_verdict.json, summary.txt, versions.txt, forensics.txt, logs/.",
+  "success_criteria": "the tripwire passes, the four processes run, the reducer writes rfm_verdict.json; the receipts are fetched and the box is torn down.",
+  "failure_criteria": "an e4b commit other than the launch commit, another transformers or bitsandbytes, or a router other than the cited lines (box rc 9); less than 100 GB free (13); the model fetch (10), the dataset (30), a failed R1 (32) or fewer than four receipts (11), which the driver reports as 26; dud box; the deadline.",
+  "provider": "vast:verified-secure",
+  "gpu": "RTX 5090",
+  "image": "pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel",
+  "usd_per_hour": 1.0,
+  "wallclock_h": 2.0,
+  "est_usd": 1.0,
+  "role_daily_ceiling": 100,
+  "storage": 160,
+  "vast_disk_gb": 160,
+  "ram": 98,
+  "download_gb": 80,
+  "max_download_usd_per_gb": 0.02,
+  "ssh_ready_s": 420,
+  "command": "TC1_BOX=A TC1_RUNNER=rfm_run.sh TC1_EXTRA_STAGE=\"bench/rfm/rfm_run.sh bench/rfm/rfm_measure.py bench/rfm/rfm_reduce.py\" bash bench/tc1/tc1_drive.sh",
+  "command_cwd": "e4b",
+  "guards": [
+    {
+      "repo": "e4b",
+      "path": "bench/tc1/tc1_drive.sh",
+      "pattern": "lane TC1, CONTROLLER side"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/tp4/tp4_alpaca.py",
+      "pattern": "FILE_SHA256 = \"bd844b8247a0f543804b6ce0882b0aaec4bbf5e8d66167df6213a0f1e4fe878b\""
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/rfm/rfm_run.sh",
+      "pattern": "lane RFM, BOX side"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/rfm/rfm_reduce.py",
+      "pattern": "P2_ULP_BAR = Fraction(9, 10)"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/rfm/rfm_reduce.py",
+      "pattern": "P2_RATE_RATIO = 5"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/rfm/RFM-PREREG.md",
+      "pattern": "**`5324987afa4042556953026289e8dbdbe8a936b32832ed9e603b9192b706a2fb`**"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/rfm/RFM-PREREG-AMENDMENT-1.md",
+      "pattern": "at least **5 times** the rate among those beyond them"
+    },
+    {
+      "repo": "e4b",
+      "path": "experts4bit_qlora/lora.py",
+      "pattern": "compute_dtype = base.compute_dtype if base.compute_dtype is not None else hidden_states.dtype"
+    }
+  ],
+  "lane_record": {
+    "status": "TEMPLATE_NO_PAID_GO",
+    "min_disk_gb": 100,
+    "filled_at_launch": [
+      "run_id",
+      "heads",
+      "the launcher's own guards",
+      "the owner line"
+    ],
+    "worst_usd": 3.6,
+    "worst_basis": "2.0 h x 1.00 USD/h (GPU + 160 GB storage) + 80 GB x 0.02 USD/GB download",
+    "owner_line": "experts4bit-qlora#2199: none recorded yet; a run needs an owner line there naming the box class and a spend ceiling"
+  }
+}
