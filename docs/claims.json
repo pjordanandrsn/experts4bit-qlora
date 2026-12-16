@@ -635,7 +635,7 @@
       "evidence": [
         "bench/dgrad-gate/RESULTS-dgrad-gate.md"
       ],
-      "notes": "dgrad adds no composed gradient error over the lane it extends (4.97e-2 -> 4.99e-2); every lane including the reference sits on the composed bf16 noise floor. NOTE at the tp1 bundle (2026-09-05): the 'no speedup at real width (1.05x)' clause is a Qwen3-30B-width reading; on tp1 (the shipped code, one RTX 5090, real weights, 60 steps on the clinical text) enable_batched_train is 3.93x over the per-expert loop on Granite-3.1-3B-A800M with a PASS verdict (e4b.train.parity.tp1.granite.batched.2026-09-05) and 1.58x on OLMoE-1B-7B with a VOID verdict -- the batched kernel was not reached on every layer because engines/batched.py falls back per call above _PAD_WASTE_LIMIT with no counter (e4b.train.parity.tp1.olmoe.batched.2026-09-05); enable_fast_train(dgrad=True) reads 3.22x on OLMoE, PASS (e4b.train.parity.tp1.olmoe.fused.2026-09-05). Width-dependent, box-dependent; no cross-card ratio. This entry's value and status are unchanged. MEASURED_ON (added 2026-09-05): the receipt's own date -- bench/dgrad-gate/RESULTS-dgrad-gate.md.",
+      "notes": "dgrad adds no composed gradient error over the lane it extends (4.97e-2 -> 4.99e-2); every lane including the reference sits on the composed bf16 noise floor. NOTE at the tp1 bundle (2026-09-05): the 'no speedup at real width (1.05x)' clause is a Qwen3-30B-width reading; on tp1 (the shipped code, one RTX 5090, real weights, 60 steps on the clinical text) enable_batched_train is 3.93x over the per-expert loop on Granite-3.1-3B-A800M with a PASS verdict (e4b.train.parity.tp1.granite.batched.2026-09-05) and 1.58x on OLMoE-1B-7B with a VOID verdict -- the batched kernel was not reached on every layer because engines/batched.py falls back per call above _PAD_WASTE_LIMIT with no counter (e4b.train.parity.tp1.olmoe.batched.2026-09-05); enable_fast_train(dgrad=True) reads 3.22x on OLMoE, PASS (e4b.train.parity.tp1.olmoe.fused.2026-09-05). Width-dependent, box-dependent; no cross-card ratio. This entry's value and status are unchanged. MEASURED_ON (added 2026-09-05): the receipt's own date -- bench/dgrad-gate/RESULTS-dgrad-gate.md. NOTE (2026-12-16): the two gradient figures above are means over all 192 expert LoRA tensors at step 0, before any optimizer step; LoRA B starts at zero, so every lora_A gradient is exactly zero in every arm and enters the mean as agreement. Each figure is half its LoRA-B-only mean (9.95e-2 -> 9.97e-2); the comparison between the lanes is unchanged. bench/dgrad-gate/CORRECTION-2026-12-16-step0-lora-A.md. This entry's value and status are unchanged.",
       "measured_on": "2026-08-06"
     },
     {
@@ -13611,6 +13611,93 @@
         "the private receipt store, run htg-5090-1 (the launcher's receipt and its teardown proof)"
       ],
       "notes": "Pre-registered in #2192, with Amendment 1 in #2194, before any run; work item #2191. e4b against itself on one box: a reading of one layer's forward allocation, not a speed claim and not a claim about the step's peak. The step's training-phase peak (22.681 against 22.748 GiB) and median step time (1.065 against 1.085 s) were recorded over two draws per arm with no bar. The default path does not reproduce its own input gradient or its own losses; the tokens path reproduced both exactly. fp16 and fp32 rest on the CPU tests (tests/test_hybrid_token_gather.py). By the registration, tokens may be proposed as the default in a separate pull request that cites the receipt; E4B_HYBRID_TRAIN_GATHER stays opt-in at rows."
+    },
+    {
+      "id": "e4b.train.htg.token-gather.qwen3.5090.2026-12-16.second-host",
+      "package": "experts4bit-qlora",
+      "area": "train",
+      "model": "Qwen/Qwen3-30B-A3B @ ad44e777bcd1",
+      "claim": "Lane HTG's replication box (Amendment 3), a second RTX 5090 on another machine, Qwen3-30B-A3B at bf16 on a fixture of 1,024 random token ids: with E4B_HYBRID_TRAIN_GATHER=tokens against rows, one hybrid-training layer-0 forward on the all-VRAM placement allocates 63.80 MiB less (1,443.30 against 1,507.10 MiB, medians of 20 calls; bar 56 MiB), the layer's output and its four adapter gradients are byte-equal on layers 0 and 47 under an all-VRAM and a three-bus placement, the gradient to the layer input differs by a relative L2 norm of at most 4.64e-3 (bar 1e-2; rows differs from itself by up to 4.46e-3), and eight training steps' losses stay within 0.0050 of rows' (bar 0.01; rows' own two draws differ by up to 0.0079). HTG's P1 to P5 all read HELD on this box.",
+      "value": 63.8,
+      "unit": "MiB, fall in the median allocated bytes of one layer-0 forward (grad enabled, all-VRAM placement), E4B_HYBRID_TRAIN_GATHER=rows minus tokens (20 calls after 4 discarded, every call the same value; 66,904,064 B)",
+      "hardware": "RTX 5090 (sm_120, 32607 MiB, driver 595.91.07), one rented Vast.ai verified/secure host (machine 152440, AMD EPYC 7K62, 96 logical CPUs visible, 504 GiB RAM); the first box ran on machine 34018 (AMD Ryzen 7 5700X3D), which this launch excluded",
+      "conditions": "Amendment 3's box htg-5090-2, box 1's kit and pins on another machine; e4b @c8a5ca10 (0.58.1; main at #2197's merge, its package and bench/htg kit byte-identical to box 1's 575fa66b) + grouped-nf4-gemm @30adb1bf (0.51.0, the commit e4b's CI pins); torch 2.8.0+cu128, transformers 5.18.0; Qwen/Qwen3-30B-A3B @ad44e777, bf16 compute, NF4 arena baked on the box; the G5 gate runner's batch (8 x 128 random token ids, seed 1689: 1,024 tokens, 8,192 (token, expert) rows per layer); placement A all-VRAM, placement B Amendment 1's three-bus manifest (rows on layer 0: 3,807 hot / 1,448 cold / 2,937 DRAM; on layer 47: 3,733 / 1,765 / 2,694, as on box 1); per placement one capture, then arm R (rows) and arm T (tokens) standalone calls of _train_forward on the captured inputs: M1 forward bytes with and without gradients (arm R twice), M2 gradients for one fixed upstream gradient at B scale 0.01 (arm R three evaluations, arm T two), M3 the allocation of one layer forward; M4 on placement A: two draws per arm as four processes R T R T, eight steps each under gradient checkpointing; byte comparisons by SHA-256; binding clean (the flag as read at enable time, enable count 48, per-module call counters, manifests, versions); verdict by bench/htg/htg_reduce.py",
+      "measured_on": "2026-12-16",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/htg/RESULTS-htg.md",
+        "bench/htg/HTG-PREREG.md",
+        "bench/htg/HTG-PREREG-AMENDMENT-1.md",
+        "bench/htg/HTG-PREREG-AMENDMENT-3.md",
+        "bench/htg/htg_reduce.py",
+        "bench/htg/receipts/htg-5090-2/htg_verdict.json",
+        "bench/htg/receipts/htg-5090-2/receipts/standalone_A_R.json",
+        "bench/htg/receipts/htg-5090-2/receipts/standalone_A_T.json",
+        "bench/htg/receipts/htg-5090-2/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run htg-5090-2 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Registered by Amendment 3 (work item #2191), which was pushed on a protected branch before the box started and merged with these receipts. A replication of e4b.train.htg.token-gather.qwen3.5090.2026-12-16 on another machine. e4b against itself on one box: a reading of one layer's forward allocation, not a speed claim and not a claim about the step's peak. The step's training-phase peak (22.675 against 22.743 and 22.756 GiB) and median step time (1.1476 and 1.1465 against 1.1701 and 1.1684 s) were recorded over two draws per arm with no bar. rows does not reproduce its own input gradient or its own losses; tokens reproduced both exactly. fp16 and fp32 rest on the CPU tests (tests/test_hybrid_token_gather.py). By Amendment 3, a pull request proposing tokens as the default may cite both RTX 5090 boxes."
+    },
+    {
+      "id": "e4b.train.htg.token-gather.qwen3.h100nvl.2026-12-16",
+      "package": "experts4bit-qlora",
+      "area": "train",
+      "model": "Qwen/Qwen3-30B-A3B @ ad44e777bcd1",
+      "claim": "Lane HTG on one H100 NVL (Hopper; Amendment 4), Qwen3-30B-A3B at bf16 on a fixture of 1,024 random token ids: with E4B_HYBRID_TRAIN_GATHER=tokens against rows, one hybrid-training layer-0 forward on the all-VRAM placement allocates 65.59 MiB less (1,442.35 against 1,507.94 MiB, medians of 20 calls; bar 56 MiB), the layer's output and its four adapter gradients are byte-equal on layers 0 and 47 under an all-VRAM and a three-bus placement, the gradient to the layer input differs by a relative L2 norm of at most 4.72e-3 (bar 1e-2; rows differs from itself by up to 4.57e-3), and eight training steps' losses stay within 0.0044 of rows' (bar 0.01; rows' own two draws differ by up to 0.0051). HTG's P1 to P5 all read HELD on this box.",
+      "value": 65.59,
+      "unit": "MiB, fall in the median allocated bytes of one layer-0 forward (grad enabled, all-VRAM placement), E4B_HYBRID_TRAIN_GATHER=rows minus tokens (20 calls after 4 discarded, every call the same value; 68,771,840 B)",
+      "hardware": "H100 NVL (sm_90, 95830 MiB, driver 620.70.06), one rented Vast.ai verified/secure host (AMD EPYC 9V84, 40 logical CPUs visible, 315 GiB RAM)",
+      "conditions": "Amendment 4's box htg-h100nvl-1, box 1's kit and pins on another GPU architecture; e4b @c8a5ca10 (0.58.1; main at #2197's merge, its package and bench/htg kit byte-identical to box 1's 575fa66b) + grouped-nf4-gemm @30adb1bf (0.51.0, the commit e4b's CI pins); torch 2.8.0+cu128, transformers 5.18.0; Qwen/Qwen3-30B-A3B @ad44e777, bf16 compute, NF4 arena baked on the box; the G5 gate runner's batch (8 x 128 random token ids, seed 1689: 1,024 tokens, 8,192 (token, expert) rows per layer); placement A all-VRAM, placement B Amendment 1's three-bus manifest (rows on layer 0: 3,807 hot / 1,448 cold / 2,937 DRAM; on layer 47: 3,745 / 1,758 / 2,689); per placement one capture, then arm R (rows) and arm T (tokens) standalone calls of _train_forward on the captured inputs: M1 forward bytes with and without gradients (arm R twice), M2 gradients for one fixed upstream gradient at B scale 0.01 (arm R three evaluations, arm T two), M3 the allocation of one layer forward; M4 on placement A: two draws per arm as four processes R T R T, eight steps each under gradient checkpointing; byte comparisons by SHA-256; binding clean (the flag as read at enable time, enable count 48, per-module call counters, manifests, versions); verdict by bench/htg/htg_reduce.py",
+      "measured_on": "2026-12-16",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/htg/RESULTS-htg.md",
+        "bench/htg/HTG-PREREG.md",
+        "bench/htg/HTG-PREREG-AMENDMENT-1.md",
+        "bench/htg/HTG-PREREG-AMENDMENT-4.md",
+        "bench/htg/htg_reduce.py",
+        "bench/htg/receipts/htg-h100nvl-1/htg_verdict.json",
+        "bench/htg/receipts/htg-h100nvl-1/receipts/standalone_A_R.json",
+        "bench/htg/receipts/htg-h100nvl-1/receipts/standalone_A_T.json",
+        "bench/htg/receipts/htg-h100nvl-1/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run htg-h100nvl-1 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Registered by Amendment 4 (work item #2191), which was pushed on a protected branch before the box started and merged with these receipts. The same reading as e4b.train.htg.token-gather.qwen3.5090.2026-12-16, on Hopper. e4b against itself on one box: a reading of one layer's forward allocation, not a speed claim and not a claim about the step's peak. The step's training-phase peak (22.730 against 22.792 and 22.790 GiB) and median step time (1.1643 and 1.1653 against 1.1810 and 1.1883 s) were recorded over two draws per arm with no bar. rows does not reproduce its own input gradient or its own losses; tokens reproduced both exactly. fp16 and fp32 rest on the CPU tests (tests/test_hybrid_token_gather.py). By Amendment 4, with this box and the L40S box both HELD, a pull request proposing tokens as the default may say the reading holds on Blackwell, Hopper and Ada. The box cost USD 1.452 against a worst case of USD 10.35: an owner line on #2191 raised Amendment 4's USD 8.10 for this box before it started."
+    },
+    {
+      "id": "e4b.train.htg.token-gather.qwen3.l40s.2026-12-16",
+      "package": "experts4bit-qlora",
+      "area": "train",
+      "model": "Qwen/Qwen3-30B-A3B @ ad44e777bcd1",
+      "claim": "Lane HTG on one L40S (Ada; Amendment 4), Qwen3-30B-A3B at bf16 on a fixture of 1,024 random token ids: with E4B_HYBRID_TRAIN_GATHER=tokens against rows, one hybrid-training layer-0 forward on the all-VRAM placement allocates 63.03 MiB less (1,446.96 against 1,509.99 MiB, medians of 20 calls; bar 56 MiB), the layer's output and its four adapter gradients are byte-equal on layers 0 and 47 under an all-VRAM and a three-bus placement, the gradient to the layer input differs by a relative L2 norm of at most 4.57e-3 (bar 1e-2; rows differs from itself by up to 4.56e-3), and eight training steps' losses stay within 0.0060 of rows' (bar 0.01; rows' own two draws differ by up to 0.0040). HTG's P1 to P5 all read HELD on this box.",
+      "value": 63.03,
+      "unit": "MiB, fall in the median allocated bytes of one layer-0 forward (grad enabled, all-VRAM placement), E4B_HYBRID_TRAIN_GATHER=rows minus tokens (20 calls after 4 discarded, every call the same value; 66,093,056 B)",
+      "hardware": "L40S (sm_89, 46068 MiB, driver 595.99.02), one rented Vast.ai verified/secure host (Intel Xeon w9-3595X, 120 logical CPUs visible, 503 GiB RAM)",
+      "conditions": "Amendment 4's box htg-l40s-1, box 1's kit and pins on another GPU architecture; e4b @c8a5ca10 (0.58.1; main at #2197's merge, its package and bench/htg kit byte-identical to box 1's 575fa66b) + grouped-nf4-gemm @30adb1bf (0.51.0, the commit e4b's CI pins); torch 2.8.0+cu128, transformers 5.18.0; Qwen/Qwen3-30B-A3B @ad44e777, bf16 compute, NF4 arena baked on the box; the G5 gate runner's batch (8 x 128 random token ids, seed 1689: 1,024 tokens, 8,192 (token, expert) rows per layer); placement A all-VRAM, placement B Amendment 1's three-bus manifest (rows on layer 0: 3,796 hot / 1,451 cold / 2,945 DRAM; on layer 47: 3,746 / 1,768 / 2,678); per placement one capture, then arm R (rows) and arm T (tokens) standalone calls of _train_forward on the captured inputs: M1 forward bytes with and without gradients (arm R twice), M2 gradients for one fixed upstream gradient at B scale 0.01 (arm R three evaluations, arm T two), M3 the allocation of one layer forward; M4 on placement A: two draws per arm as four processes R T R T, eight steps each under gradient checkpointing; byte comparisons by SHA-256; binding clean (the flag as read at enable time, enable count 48, per-module call counters, manifests, versions); verdict by bench/htg/htg_reduce.py",
+      "measured_on": "2026-12-16",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/htg/RESULTS-htg.md",
+        "bench/htg/HTG-PREREG.md",
+        "bench/htg/HTG-PREREG-AMENDMENT-1.md",
+        "bench/htg/HTG-PREREG-AMENDMENT-4.md",
+        "bench/htg/htg_reduce.py",
+        "bench/htg/receipts/htg-l40s-1/htg_verdict.json",
+        "bench/htg/receipts/htg-l40s-1/receipts/standalone_A_R.json",
+        "bench/htg/receipts/htg-l40s-1/receipts/standalone_A_T.json",
+        "bench/htg/receipts/htg-l40s-1/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run htg-l40s-1 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Registered by Amendment 4 (work item #2191), which was pushed on a protected branch before the box started and merged with these receipts. The same reading as e4b.train.htg.token-gather.qwen3.5090.2026-12-16, on Ada. e4b against itself on one box: a reading of one layer's forward allocation, not a speed claim and not a claim about the step's peak. The step's training-phase peak (22.679 against 22.747 and 22.744 GiB) and median step time (1.7327 and 1.7329 against 1.8105 and 1.8121 s) were recorded over two draws per arm with no bar. rows does not reproduce its own input gradient or its own losses; tokens reproduced both exactly. fp16 and fp32 rest on the CPU tests (tests/test_hybrid_token_gather.py). On this box the arms' losses differ by more than rows' own two draws do, inside the bar. By Amendment 4, with this box and the H100 NVL box both HELD, a pull request proposing tokens as the default may say the reading holds on Blackwell, Hopper and Ada."
     }
   ]
 }
