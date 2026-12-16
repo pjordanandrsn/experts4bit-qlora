@@ -29,6 +29,7 @@ import argparse
 import hashlib
 import json
 import os
+import sys
 import time
 from pathlib import Path
 
@@ -655,8 +656,10 @@ def _environment(arm, knob_off):
         if env[k] != want:
             raise SystemExit(f"arm {arm}{' --knob-off ' + knob_off if knob_off else ''} runs with "
                              f"{k}={want if want is not None else '<unset>'}; the environment says {env[k]!r}")
-    from experts4bit_qlora.engines.train_determinism import enable_training_determinism
-    enable_training_determinism()                         # refuses when CUDA is up already or CUBLAS is not set
+    td = _determinism_module()
+    env["bitsandbytes_imported_at_enable"] = "bitsandbytes" in sys.modules
+    env["cuda_initialized_at_enable"] = bool(torch.cuda.is_initialized())
+    td.enable_training_determinism()                      # refuses when CUDA is up already or CUBLAS is not set
     torch.backends.cuda.matmul.allow_tf32 = False         # arm C's GEMMs in full fp32
     torch.backends.cudnn.allow_tf32 = False
     torch.set_float32_matmul_precision("highest")
@@ -666,16 +669,54 @@ def _environment(arm, knob_off):
     return env
 
 
+TD_MODULE = "experts4bit_qlora.engines.train_determinism"
+
+
+def _determinism_module():
+    """``experts4bit_qlora.engines.train_determinism``, loaded WITHOUT importing the package first (RLG-PREREG-AMENDMENT-1.md).
+
+    On a CUDA host, importing bitsandbytes initialises CUDA: ``bitsandbytes.functional`` imports ``cextension``, whose
+    module-level ``get_native_library()`` reads every device's capability (``torch.cuda.get_device_capability``, which runs
+    ``torch.cuda._lazy_init``). Every import of experts4bit_qlora imports bitsandbytes (the vendored ``Experts4bit``,
+    ``_vendor/experts.py`` line 14), and importing a submodule runs its package's ``__init__`` first, so
+    ``enable_training_determinism()`` reached through the package always found CUDA initialised and refused: box rlg-5090-1
+    stopped there. The module imports only contextlib, os and torch, so it is loaded from its own file under its own name and
+    placed in ``sys.modules`` before anything imports the package; the package's later imports of it reuse this one object,
+    its ``STATE`` included. If it is already loaded (the package was imported first), that object is returned, and its
+    ``enable_training_determinism()`` refuses on a CUDA host exactly as before."""
+    import importlib.util
+    mod = sys.modules.get(TD_MODULE)
+    if mod is not None:
+        return mod
+    pkg = importlib.util.find_spec("experts4bit_qlora")           # a top-level spec: the package is not imported
+    if pkg is None or not pkg.submodule_search_locations:
+        raise SystemExit("experts4bit_qlora is not installed as a package")
+    path = Path(list(pkg.submodule_search_locations)[0]) / "engines" / "train_determinism.py"
+    spec = importlib.util.spec_from_file_location(TD_MODULE, path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[TD_MODULE] = mod
+    try:
+        spec.loader.exec_module(mod)
+    except BaseException:
+        del sys.modules[TD_MODULE]
+        raise
+    return mod
+
+
 def _load(args, arm, env_arm=None):
     """The model with ``arm`` prepared; the environment checked as ``env_arm``'s (the swaps prepare arm R and run arm F's
-    knobs when they swap arm F in)."""
+    knobs when they swap arm F in). The environment and the deterministic mode come FIRST, before anything here imports
+    transformers or experts4bit_qlora (and with it bitsandbytes, which initialises CUDA): RLG-PREREG-AMENDMENT-1.md."""
+    env = _environment(env_arm or arm, getattr(args, "knob_off", None))
     import torch
     from transformers import AutoTokenizer
 
     from experts4bit_qlora import load_moe_4bit_streaming
+    from experts4bit_qlora.engines import train_determinism
     from experts4bit_qlora.lora import ExpertsLoRA
 
-    env = _environment(env_arm or arm, getattr(args, "knob_off", None))
+    if train_determinism is not sys.modules[TD_MODULE] or not train_determinism.STATE["enabled"]:
+        raise SystemExit("the package's train_determinism is not the module enabled before the import")
     tok = AutoTokenizer.from_pretrained(args.snap)
     ids, fixture = build_fixture(tok, args.ds)
     t0 = time.perf_counter()
