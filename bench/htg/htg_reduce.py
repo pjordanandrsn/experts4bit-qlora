@@ -1,0 +1,163 @@
+# Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
+"""Lane HTG's reducer (bench/htg/HTG-PREREG.md, #2191): htg-proc/1 receipts -> P1 .. P5 and what they license.
+
+Pure JSON in, JSON out: no torch, so it runs anywhere and is tested on synthetic receipts (tests/test_htg_reduce.py)
+before a real one exists. Verdict words: HELD, FALSIFIED, UNTESTED, VOID. A prediction with several cells takes the
+worst of them: any FALSIFIED, else any VOID, else any UNTESTED, else HELD.
+
+    python bench/htg/htg_reduce.py <run dir>     # expects captures/ and receipts/ as bench/htg/htg_run.sh writes them
+"""
+import json
+import sys
+from pathlib import Path
+
+N_MODULES = 48
+P3_BAR = 1e-2                    # also the self-pair above which the reference cannot resolve the bar
+P4_BAR_BYTES = 58_720_256        # 56 MiB
+P5_BAR = 0.01
+PLACEMENT_B_SHA256 = "c2209d1377ac4b9054910e8e7377bd93c2a7eeb5e087a636eb288487f2fcdc9c"   # HTG-PREREG-AMENDMENT-1
+ARM_FLAG = {"R": "rows", "T": "tokens"}
+ADAPTERS = ("gate_up_lora_A", "gate_up_lora_B", "down_lora_A", "down_lora_B")
+ORDER = ("FALSIFIED", "VOID", "UNTESTED", "HELD")
+
+
+def worst(verdicts):
+    verdicts = list(verdicts)
+    for v in ORDER:
+        if v in verdicts:
+            return v
+    return "VOID"                # no cell at all is a missing measurement
+
+
+def binding(rec, measured_all=False):
+    """Reasons this process's receipt VOIDs the run; empty when it binds."""
+    why = []
+    arm = rec.get("arm")
+    if rec.get("flag_at_enable") != ARM_FLAG.get(arm) or rec.get("stats_gather") != [ARM_FLAG.get(arm)]:
+        why.append(f"flag {rec.get('flag_at_enable')!r} is not arm {arm}'s")
+    if rec.get("enable_count") != N_MODULES or rec.get("n_layers") != N_MODULES:
+        why.append(f"enable count {rec.get('enable_count')} is not {N_MODULES}")
+    counters = rec.get("counters") or []
+    if len(counters) != N_MODULES:
+        why.append(f"{len(counters)} counter rows, not {N_MODULES}")
+    for i, (calls, tok) in enumerate(counters):
+        if arm == "T" and calls != tok:
+            why.append(f"module {i}: {tok} composed-index calls of {calls}")
+            break
+        if arm == "R" and tok != 0:
+            why.append(f"module {i}: arm R took the composed index {tok} times")
+            break
+    called = range(len(counters)) if measured_all else rec.get("measured_layers", [])
+    for i in called:
+        if i >= len(counters) or counters[i][0] == 0:
+            why.append(f"module {i} was never called")
+            break
+    if rec.get("stage") == "standalone" and rec.get("captures_ok") is not True:
+        why.append("a captured file's hash did not match")
+    if rec.get("placement") == "B" and rec.get("manifest_sha256") != PLACEMENT_B_SHA256:
+        why.append("placement B is not the amended manifest")
+    return why
+
+
+def reduce_run(standalone, steps):
+    """standalone: {(placement, arm): receipt}; steps: {(arm, draw): receipt}. Returns the verdict document."""
+    void = []
+    for (pl, arm), rec in sorted(standalone.items()):
+        void += [f"standalone {pl} {arm}: {w}" for w in binding(rec)]
+    for (arm, draw), rec in sorted(steps.items()):
+        void += [f"step {arm} {draw}: {w}" for w in binding(rec, measured_all=True)]
+    cells = {"P1": {}, "P2": {}, "P3": {}, "P4": {}, "P5": {}}
+
+    for pl in ("A", "B"):
+        r, t = standalone.get((pl, "R")), standalone.get((pl, "T"))
+        if r is None or t is None:
+            void.append(f"standalone {pl}: a receipt is missing")
+            continue
+        if r["manifest_sha256"] != t["manifest_sha256"]:
+            void.append(f"standalone {pl}: the arms ran different manifests")
+        for la in sorted(r["cells"]):
+            cr, ct = r["cells"][la], t["cells"].get(la)
+            if ct is None:
+                void.append(f"standalone {pl} L{la}: arm T has no cell")
+                continue
+            if cr["bus_rows"] != ct["bus_rows"] or cr["b_base_sha256"] != ct["b_base_sha256"]:
+                void.append(f"standalone {pl} L{la}: the arms saw different bus rows or adapters")
+            if pl == "B" and not all(cr["bus_rows"].get(b, 0) > 0 for b in ("hot", "cold", "dram")):
+                void.append(f"standalone B L{la}: a bus has no rows")
+            # P1: forward bytes, per grad mode
+            for mode in ("grad", "no_grad"):
+                if cr["m1"][0][mode] != cr["m1"][1][mode]:
+                    v = "VOID"
+                else:
+                    v = "HELD" if ct["m1"][0][mode] == cr["m1"][0][mode] else "FALSIFIED"
+                cells["P1"][f"{pl}/L{la}/{mode}"] = v
+            # P2: adapter-gradient bytes, per adapter tensor
+            for i, name in enumerate(ADAPTERS):
+                ref = [e[i] for e in cr["m2_adapter_sha256"]]
+                if len(set(ref)) != 1:
+                    v = "UNTESTED"
+                else:
+                    v = "HELD" if ct["m2_adapter_sha256"][0][i] == ref[0] else "FALSIFIED"
+                cells["P2"][f"{pl}/L{la}/{name}"] = v
+            # P3: the input-gradient ratio
+            if not r["scale"]["reached"]:
+                v = "VOID"
+            elif cr["m2_self_pair"] > P3_BAR:
+                v = "UNTESTED"
+            else:
+                v = "HELD" if ct["m2_ratio"] <= P3_BAR else "FALSIFIED"
+            cells["P3"][f"{pl}/L{la}"] = v
+        # P4: placement A, layer 0
+        if pl == "A" and "0" in r["cells"] and "0" in t["cells"]:
+            fall = r["cells"]["0"]["m3_grad_bytes"]["median"] - t["cells"]["0"]["m3_grad_bytes"]["median"]
+            cells["P4"]["A/L0"] = "HELD" if fall >= P4_BAR_BYTES else "FALSIFIED"
+
+    # P5: the loss of M4
+    draws = {arm: [steps[k]["losses"] for k in sorted(steps) if k[0] == arm] for arm in ("R", "T")}
+    if len(draws["R"]) == 2 and len(draws["T"]) == 2 and len({len(x) for x in draws["R"] + draws["T"]}) == 1:
+        n = len(draws["R"][0])
+        if any(abs(draws["R"][0][s] - draws["R"][1][s]) > P5_BAR for s in range(n)):
+            cells["P5"]["A"] = "UNTESTED"
+        else:
+            ok = all(abs(tl[s] - rl[s]) <= P5_BAR for tl in draws["T"] for rl in draws["R"] for s in range(n))
+            cells["P5"]["A"] = "HELD" if ok else "FALSIFIED"
+    else:
+        void.append("M4: not two draws per arm of equal length")
+
+    verdicts = {p: ("VOID" if void else worst(c.values())) for p, c in cells.items()}
+    vs = list(verdicts.values())
+    if verdicts["P1"] == "FALSIFIED":
+        licence = "the change is withdrawn"
+    elif "FALSIFIED" in vs:
+        licence = "the flag stays opt-in at rows; the result is published at full volume"
+    elif all(v == "HELD" for v in vs):
+        licence = "tokens may be proposed as the default in a separate pull request that cites the receipt"
+    else:
+        licence = "nothing is licensed; the flag stays opt-in at rows; one re-ask may be registered by amendment"
+    return {"schema": "htg-verdict/1", "run_void": void, "verdicts": verdicts, "cells": cells, "licence": licence}
+
+
+def load_run(run_dir):
+    run_dir = Path(run_dir)
+    standalone, steps = {}, {}
+    for path in sorted((run_dir / "receipts").glob("*.json")):
+        rec = json.loads(path.read_text())
+        if rec.get("stage") == "standalone":
+            standalone[(rec["placement"], rec["arm"])] = rec
+        elif rec.get("stage") == "step":
+            steps[(rec["arm"], rec["draw"])] = rec
+    return standalone, steps
+
+
+def main(argv):
+    if len(argv) != 2:
+        print(__doc__)
+        return 2
+    doc = reduce_run(*load_run(argv[1]))
+    (Path(argv[1]) / "htg_verdict.json").write_text(json.dumps(doc, indent=1) + "\n")
+    print("HTG_VERDICT " + json.dumps({"verdicts": doc["verdicts"], "licence": doc["licence"], "void": doc["run_void"]}))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
