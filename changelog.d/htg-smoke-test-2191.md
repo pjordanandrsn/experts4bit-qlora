@@ -9,4 +9,7 @@
   P4 is not measured.
 - Short rehearsals walk the script's other exits: placement B's capture failing (11, and only placement B's cells VOID), the
   first capture failing (32), the bake failing (31) and a box under the disk floor (13).
+- `bench/htg/htg_run.sh` refuses (9, before anything is installed) a `GNF4_SHA` that is not Amendment 1's pin:
+  `bench/tc1/tc1_drive.sh` fills an unset one with its own default, and the tripwire only compares the installed commit with
+  the variable. `bench/htg/HTG-PREREG-AMENDMENT-2.md` records it, and that it did not apply to the box already launched.
 - It takes about two minutes: ten interpreter starts and the 36 training steps the registration asks of M4.

@@ -1,5 +1,5 @@
 #!/bin/bash
-# bench/htg/htg_run.sh -- lane HTG, BOX side (bench/htg/HTG-PREREG.md and its Amendment 1; #2191). Started by
+# bench/htg/htg_run.sh -- lane HTG, BOX side (bench/htg/HTG-PREREG.md and its Amendments 1 and 2; #2191). Started by
 # bench/tc1/tc1_drive.sh as its TC1_RUNNER (TC1_EXTRA_STAGE carries this file, htg_measure.py, htg_reduce.py and
 # placement_b.json), so it speaks tc1_drive's contract: the nonce handshake (TC1_RUN_NONCE within 30 s), summary.txt one
 # line per finished process, TC1_EXIT_CODE.<nonce> / TC1_SUCCESS.<nonce> / TP_DONE.<nonce> at the end -- a refusal writes
@@ -17,6 +17,11 @@ finish(){ local rc=$1; printf '%s\n' "$rc" > "TC1_EXIT_CODE.$NONCE"; [ "$rc" = 0
 # HARNESS_ERROR copying a 16 GB arena (bench/sv1/RESULTS-sv1.md).
 ARENA=/root/htg-arena/qwen3.nf4; mkdir -p /root/htg-arena
 export E4B_SHA=${E4B_SHA:?} GNF4_SHA=${GNF4_SHA:?}
+# Amendment 2: grouped-nf4-gemm is Amendment 1's commit. The tripwire below only compares what pip installed with GNF4_SHA,
+# and tc1_drive.sh fills an unset GNF4_SHA with its own default, so a launch that drops the variable would measure another
+# kernel build and say nothing. Refused before anything is installed (9, as the tripwire's pin refusals).
+GNF4_PIN=30adb1bfa76f95f9ce4a4c29734b8f36de907eca
+[ "$GNF4_SHA" = "$GNF4_PIN" ] || { echo "PIN REFUSED: GNF4_SHA=$GNF4_SHA is not the registered $GNF4_PIN" | tee -a summary.txt; finish 9; }
 QWEN=Qwen/Qwen3-30B-A3B; QWEN_REV=ad44e777bcd18fa416d9da3bd8f70d33ebb85d39     # SV1's pin
 THREADS=$(nproc); [ "$THREADS" -gt 16 ] && THREADS=16
 # The free-disk floor: the model (57 GB), the arena (16 GB), the install and headroom. A box under it is refused before

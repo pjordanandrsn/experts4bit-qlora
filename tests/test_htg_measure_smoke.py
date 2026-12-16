@@ -12,8 +12,8 @@ the code that calls it on the box and gradient checkpointing is Hugging Face's. 
 the ones bash expanded from the script's ``proc`` lines, and the tests read the receipts those processes wrote.
 
 Short rehearsals after it walk the script's other exits: placement B's capture dying (the finished rehearsal's
-receipts replayed for the processes that live), placement A's capture dying, the bake failing, and a box under the
-disk floor.
+receipts replayed for the processes that live), placement A's capture dying, the bake failing, a box under the disk
+floor, and a grouped-nf4-gemm commit that is not the pin.
 
 Stood in for, because a Mac has none of them (each stand-in checks its caller against the real signature it replaces):
 
@@ -735,6 +735,21 @@ def test_a_failed_bake_is_not_a_host_code(tmp_path):
     summary = _exit_files(bad, 31)
     assert "bake rc=1 " in summary and _measured(bad) == [], summary
     assert not _large_files(bad.root)
+
+
+def test_a_grouped_nf4_gemm_commit_other_than_the_pin_is_refused_before_anything_is_installed(tmp_path):
+    """Amendment 2. tc1_drive.sh fills an unset GNF4_SHA with its own default; the tripwire alone would let it by."""
+    script = (HTG / "htg_run.sh").read_text()
+    pin = re.search(r"^GNF4_PIN=([0-9a-f]{40})$", script, re.M).group(1)
+    assert _template_command()[0]["GNF4_SHA"] == pin
+    for amendment in ("HTG-PREREG-AMENDMENT-1.md", "HTG-PREREG-AMENDMENT-2.md"):
+        assert pin in (HTG / amendment).read_text(), amendment
+    drive_default = re.search(r"^GNF4_SHA=\$\{GNF4_SHA:-([0-9a-f]{40})\}$",
+                              (REPO / "bench" / "tc1" / "tc1_drive.sh").read_text(), re.M).group(1)
+    assert drive_default != pin
+    bad = _rehearse(tmp_path, GNF4_SHA=drive_default)
+    summary = _exit_files(bad, 9)
+    assert f"PIN REFUSED: GNF4_SHA={drive_default}" in summary and bad.calls == [], summary
 
 
 def test_a_box_under_the_disk_floor_is_refused_before_anything_is_installed(tmp_path):
