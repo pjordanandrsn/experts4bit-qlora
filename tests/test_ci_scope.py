@@ -164,6 +164,22 @@ TREE = {
     "tests/test_unrelated.py": "assert True\n",
     "tests/test_alphabet.py": 'WORD = "alphabet", "alpha_box", "alpha-2"\n',      # longer words are not the lane
     "tests/test_dq11_science.py": 'LANE = "alpha"\n',
+    # tests that load each other by a path built from the name (tests/test_ra_server_handoff.py does this)
+    "tests/test_ra_capacity.py": "def server_wrapper():\n    return 1\n",
+    "tests/test_ra_server_handoff.py": 'def fixture(name):\n    return load(ROOT / "tests" / (name + ".py"))\n\n\n'
+                                       'c = fixture("test_ra_capacity")\n',
+    "tests/test_ra_second.py": 'm = load(ROOT / "tests/test_ra_server_handoff.py")\n',
+    "tests/test_ra_capacity_more.py": "assert True\n",                      # a longer name is not a mention
+    # lane tau stages test_ra_server_handoff.py and pins its bytes
+    "bench/tau/staged.sha256": "0000  test_ra_server_handoff.py\n",
+    "tests/test_tau.py": 'PIN = ROOT / "bench" / "tau" / "staged.sha256"\n',
+    # lane nu pins a data file of lane mu by base name alone, as bench/dq9/instrument.sha256 pins dq7's configs
+    "bench/mu/configs/model_a.json": "{}\n",
+    "bench/nu/instrument.sha256": "0000  model_a.json\n0000  nu_arm.py\n",
+    "tests/test_nu_stage.py": 'PIN = ROOT / "bench/nu/instrument.sha256"\n',
+    # a receipt's STORE-ONLY list names files that are not in the tree: it is not a pin on anything here
+    "bench/sigma/receipts/r1/STORE-ONLY.sha256": "0000  model_a.json\n0000  alpha_box.py\n0000  kit.json\n",
+    "tests/test_sigma.py": 'RECEIPT = ROOT / "bench" / "sigma" / "receipts" / "r1"\n',
 }
 
 
@@ -215,10 +231,42 @@ def test_a_new_lane_selects_only_its_own_tests(repo):
     assert _selected(repo, entries) == {"tests/test_omega.py"}
 
 
-def test_a_changed_test_selects_itself_what_imports_it_and_what_pins_it(repo):
+def test_a_changed_test_selects_itself_what_loads_it_and_what_pins_it(repo):
     _write(repo, "bench/eps/staged.sha256", "0000  alpha_box.py\n1111  test_unrelated.py\n")
     assert _selected(repo, [("M", ("tests/test_alpha.py",))]) == {"tests/test_alpha.py", "tests/test_eta.py"}
     assert _selected(repo, [("M", ("tests/test_unrelated.py",))]) == {"tests/test_unrelated.py", "tests/test_eps.py"}
+
+
+def test_a_test_that_loads_another_by_a_built_path_is_selected(repo):
+    """The reviewed miss: tests/test_ra_server_handoff.py loads tests/test_ra_capacity.py through
+    fixture("test_ra_capacity"), so it holds neither the file name nor an import. Renaming a function in the one
+    failed nine tests of the other, and the fast path had not selected it."""
+    got = _selected(repo, [("M", ("tests/test_ra_capacity.py",))])
+    assert got == {
+        "tests/test_ra_capacity.py",
+        "tests/test_ra_server_handoff.py",     # names it by its bare name, as a whole word
+        "tests/test_ra_second.py",             # loads a test that was only reached, by file name
+    }
+    # the other direction is not a mention: what a test loads does not depend on it
+    assert _selected(repo, [("M", ("tests/test_ra_second.py",))]) == {"tests/test_ra_second.py"}
+    # A pin is on bytes. Lane tau pins test_ra_server_handoff.py: its test is selected when that file CHANGES, and
+    # not above, where the file was only reached and has the bytes it had.
+    assert _selected(repo, [("M", ("tests/test_ra_server_handoff.py",))]) == {
+        "tests/test_ra_server_handoff.py", "tests/test_ra_second.py", "tests/test_tau.py"}
+
+
+def test_a_pin_file_selects_its_lane_when_it_pins_another_lanes_data_file(repo):
+    """The reviewed miss: bench/dq9/instrument.sha256 pins bench/dq7/configs/llama31_8b.json and never names dq7."""
+    assert _selected(repo, [("M", ("bench/mu/configs/model_a.json",))]) == {"tests/test_nu_stage.py"}
+    # a script is not a pin file: one that names kit.json without naming the lane still does not count (iota's own kit)
+    assert "tests/test_iota.py" not in _selected(repo, [("M", ("bench/alpha/kit.json",))])
+
+
+def test_a_store_only_list_is_not_a_pin(repo):
+    for path in ("bench/mu/configs/model_a.json", "bench/alpha/alpha_box.py", "bench/alpha/kit.json"):
+        assert "tests/test_sigma.py" not in _selected(repo, [("M", (path,))]), path
+    # the list itself is a file of its lane like any other
+    assert _selected(repo, [("M", ("bench/sigma/receipts/r1/STORE-ONLY.sha256",))]) == {"tests/test_sigma.py"}
 
 
 def test_a_deleted_file_still_selects_what_mentioned_it(repo):
@@ -240,6 +288,9 @@ def _cli(repo: Path, *args: str) -> subprocess.CompletedProcess:
     return subprocess.run([sys.executable, str(SCRIPT), "--root", str(repo), *args], env=ENV, capture_output=True, text=True)
 
 
+MAIN = ("--base", "main", "--base-ref", "main")        # a pull request into main, as the workflow passes it
+
+
 def test_the_command_reads_the_diff_from_the_merge_base(repo, tmp_path):
     _write(repo, "bench/alpha/alpha_box.py", "print('alpha 2')\n")
     _write(repo, "changelog.d/alpha.md", "### alpha\n")
@@ -249,7 +300,7 @@ def test_the_command_reads_the_diff_from_the_merge_base(repo, tmp_path):
     _commit(repo, "main: a package change")
     _git(repo, "checkout", "-q", "work")
     tests_out, lint_out = tmp_path / "tests.txt", tmp_path / "lint.txt"
-    out = _cli(repo, "--base", "main", "--tests-out", str(tests_out), "--lint-out", str(lint_out))
+    out = _cli(repo, *MAIN, "--tests-out", str(tests_out), "--lint-out", str(lint_out))
     assert out.returncode == 0 and out.stdout == "fast\n", out.stdout + out.stderr
     assert out.stderr.startswith("ci-scope: lint-and-test takes the fast path: all 2 changed path(s)")
     assert out.stderr.count("\n") == 1                                  # one line says which path and why
@@ -258,46 +309,69 @@ def test_the_command_reads_the_diff_from_the_merge_base(repo, tmp_path):
     _git(repo, "mv", "bench/alpha/alpha_box.py", "experts4bit_qlora/alpha_box.py")
     _commit(repo, "alpha: move the box into the package")
     tests_out.unlink()
-    out = _cli(repo, "--base", "main", "--tests-out", str(tests_out))
+    out = _cli(repo, *MAIN, "--tests-out", str(tests_out))
     assert out.stdout == "full\n" and "experts4bit_qlora/alpha_box.py is outside bench/" in out.stderr
     assert not tests_out.exists()                                       # the lists are written on the fast path only
 
 
 @pytest.mark.parametrize("args,why", [
-    (("--base", "work"), "the diff is empty"),
-    (("--base", ""), "no usable base"),
-    (("--base", "0000000000000000000000000000000000000000"), "no usable base"),
-    (("--base", "no-such-ref"), "git diff failed"),
-    (("--base=--output=x",), "no usable base"),
-    (("--base", "main", "--event", "push"), "a push always runs the full suite"),
-    (("--base", "main", "--event", "workflow_dispatch"), "a workflow_dispatch always runs the full suite"),
-    (("--base", "main", "--event", ""), "always runs the full suite"),
-    (("--base", "main", "--no-such-flag"), "could not classify the change"),
-    (("--base", "main", "--job", "wheel-smoke"), "this job has no fast path"),
-    (("--base", "main", "--job", "discoverability"), "this job has no fast path"),
+    (("--base", "work", "--base-ref", "main"), "the diff is empty"),
+    (("--base", "", "--base-ref", "main"), "no usable base"),
+    (("--base", "0000000000000000000000000000000000000000", "--base-ref", "main"), "no usable base"),
+    (("--base", "no-such-ref", "--base-ref", "main"), "git diff failed"),
+    (("--base=--output=x", "--base-ref", "main"), "no usable base"),
+    (MAIN + ("--event", "push"), "a push always runs the full suite"),
+    (MAIN + ("--event", "workflow_dispatch"), "a workflow_dispatch always runs the full suite"),
+    (MAIN + ("--event", ""), "always runs the full suite"),
+    (MAIN + ("--no-such-flag",), "could not classify the change"),
+    (MAIN + ("--job", "wheel-smoke"), "this job has no fast path"),
+    (MAIN + ("--job", "discoverability"), "this job has no fast path"),
+    # the base branch: a diff against anything but main says nothing about main
+    (("--base", "main"), "the base branch was not given: only a pull request into main can be fast"),
+    (("--base", "main", "--base-ref", ""), "the base branch was not given"),
+    (("--base", "main", "--base-ref", "work"), "the base branch is 'work': only a pull request into main can be fast"),
+    (("--base", "main", "--base-ref", "release/1.0"), "the base branch is 'release/1.0'"),
+    (("--base", "main", "--base-ref", "refs/heads/main"), "the base branch is 'refs/heads/main'"),
+    (("--base", "main", "--base-ref", "Main"), "the base branch is 'Main'"),
 ])
 def test_it_fails_closed(repo, args, why):
     _write(repo, "bench/alpha/alpha_box.py", "print('alpha 2')\n")
     _commit(repo, "alpha: bench only")
-    assert _cli(repo, "--base", "main").stdout == "fast\n"              # the same change is fast when asked properly
+    assert _cli(repo, *MAIN).stdout == "fast\n"                         # the same change is fast when asked properly
     out = _cli(repo, *args)
     assert out.returncode == 0 and out.stdout == "full\n" and why in out.stderr, out.stdout + out.stderr
 
 
+def test_a_package_change_cannot_ride_in_on_another_base(repo):
+    """The reviewed hole: a branch that already holds a package change is the base, the pull request adds only bench
+    files to it, and its diff against THAT base is bench-only. The green check would stay on the head commit when the
+    pull request is pointed at main, where no label event re-runs CI. So only a base of main can be fast."""
+    _git(repo, "checkout", "-q", "-b", "stack", "main")
+    _write(repo, "experts4bit_qlora/__init__.py", "VERSION = 2  # untested\n")
+    _commit(repo, "stack: a package change")
+    _git(repo, "checkout", "-q", "-b", "on-stack")
+    _write(repo, "bench/alpha/alpha_box.py", "print('alpha 2')\n")
+    _commit(repo, "on-stack: bench only")
+    out = _cli(repo, "--base", "stack", "--base-ref", "stack")
+    assert out.stdout == "full\n" and "the base branch is 'stack'" in out.stderr
+    out = _cli(repo, *MAIN)                             # against main the same head shows its package change
+    assert out.stdout == "full\n" and "experts4bit_qlora/__init__.py is outside bench/" in out.stderr
+
+
 def test_outside_a_repository_is_full(tmp_path):
-    out = _cli(tmp_path, "--base", "main")
+    out = _cli(tmp_path, *MAIN)
     assert out.stdout == "full\n" and "git diff failed" in out.stderr
 
 
 def test_any_exception_is_full(repo, monkeypatch):
     _write(repo, "bench/alpha/alpha_box.py", "print('alpha 2')\n")
     _commit(repo, "alpha: bench only")
-    assert cs.decide(repo, "main", "pull_request")[0] == "fast"
+    assert cs.decide(repo, "main", "pull_request", "main")[0] == "fast"
 
     def boom(*_a, **_k):
         raise RuntimeError("anything at all")
     monkeypatch.setattr(cs, "select_tests", boom)
-    assert cs.decide(repo, "main", "pull_request") == ("full", "could not classify the change (RuntimeError: anything at all)")
+    assert cs.decide(repo, "main", "pull_request", "main") == ("full", "could not classify the change (RuntimeError: anything at all)")
 
 
 # ---- this repository: the workflow and the lists the classifier leans on -------------------------------------------
@@ -340,7 +414,11 @@ def test_exactly_one_suite_step_runs_and_the_default_is_the_full_one():
     steps = _steps("lint-and-test")
     scope = next(st for st in steps if st.get("id") == "scope")
     assert "if" not in scope and '[ "$SCOPE" = fast ] || SCOPE=full' in scope["run"] and "|| SCOPE=full" in scope["run"]
-    assert scope["env"] == {"BASE": "${{ github.event.pull_request.base.sha }}", "EVENT": "${{ github.event_name }}"}
+    assert scope["env"] == {"BASE": "${{ github.event.pull_request.base.sha }}", "EVENT": "${{ github.event_name }}",
+                            "BASE_REF": "${{ github.event.pull_request.base.ref }}"}
+    # the base branch decides fast or full, and it reaches the script through the environment, never as script text
+    assert '--base-ref "$BASE_REF"' in scope["run"] and '--base "$BASE"' in scope["run"] and "${{" not in scope["run"]
+    assert _load("ci.yml")[True]["push"] == {"branches": [cs.DEFAULT_BRANCH]}      # PyYAML reads the key `on` as True
     full = next(st for st in steps if st.get("name") == "Test")
     fast = next(st for st in steps if st.get("name", "").startswith("Test (fast path"))
     # An empty or missing output is not 'fast', so anything but an explicit fast runs the whole suite.

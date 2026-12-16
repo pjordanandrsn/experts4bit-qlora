@@ -9,7 +9,7 @@ name: CI
 # count as passing (2026-10-20). A label event on a PR that already carries
 # ready-to-merge re-runs CI on its head.
 #
-# The fast path (2026-12-16). A pull request whose every changed path is under bench/ or changelog.d/, or is a
+# The fast path (2026-12-16). A pull request into main whose every changed path is under bench/ or changelog.d/, or is a
 # tests/test_*.py file, cannot change the package, so lint-and-test runs the tests that change can move instead of the
 # whole suite (about 40 minutes). scripts/ci_scope.py decides, fails closed to the full path, and says how the tests
 # are chosen. Everything else in lint-and-test still runs, wheel-smoke and discoverability run whole on every change,
@@ -63,15 +63,19 @@ jobs:
         # scripts/ci_scope.py prints one word and, on stderr, the one line that says why (the first path outside the
         # fast set when the answer is full). It fails closed, and so does this step: a crash or any word but "fast" is
         # full. On the fast path it also writes the tests to run and the changed Python files.
+        # Only a pull request whose base branch is main can be fast. A diff against another base says nothing about
+        # main: that base may already hold a package change, the check stays on the head commit, and pointing the pull
+        # request at main afterwards fires no label event. The branch name reaches the script through the environment.
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
           EVENT: ${{ github.event_name }}
         run: |
-          SCOPE=$(python scripts/ci_scope.py --job lint-and-test --event "$EVENT" --base "$BASE" \
+          SCOPE=$(python scripts/ci_scope.py --job lint-and-test --event "$EVENT" --base "$BASE" --base-ref "$BASE_REF" \
                     --tests-out "$RUNNER_TEMP/ci-scope-tests.txt" --lint-out "$RUNNER_TEMP/ci-scope-lint.txt") || SCOPE=full
           [ "$SCOPE" = fast ] || SCOPE=full
           echo "scope=$SCOPE" >> "$GITHUB_OUTPUT"
-      - name: merge before citation (a run launched from a pushed registration is cited only once the registration merged unchanged and the package it installed was on main)
+      - name: merge before citation (a run is cited only once the registration its box read and the package it installed were on main)
         # Both paths. It reads every registration.json the launcher left in a receipt directory; none is a pass.
         run: python scripts/check_premerge_receipts.py
       - name: Install (CPU torch — GPU loader tests auto-skip on a CPU runner)

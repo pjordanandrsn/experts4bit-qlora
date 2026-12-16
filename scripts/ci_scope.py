@@ -17,7 +17,11 @@ Anything else is ``full``: the package, ``scripts/``, ``tools/``, ``.github/``,
 ``docs/``, ``pyproject.toml``, the root documents, ``tests/conftest.py``, test
 fixtures and helpers. It fails closed: an empty diff, a diff that cannot be read,
 a git error, an unknown change type or any exception prints ``full``. A push to
-``main`` and a manual run are always ``full``; only a pull request can be fast.
+``main`` and a manual run are always ``full``; only a pull request can be fast,
+and only one whose base branch is ``main``. A diff against another base says
+nothing about ``main``: that base may already hold a package change, and a
+check earned against it stays on the head commit when the pull request is
+pointed at ``main`` afterwards.
 
 Only ``lint-and-test`` has a fast path. ``wheel-smoke`` and ``discoverability``
 run whole on every change (``FULL_ONLY_JOBS`` says why), and so does every step
@@ -33,18 +37,22 @@ runs the files ``select_tests`` names instead of ``pytest tests/``:
 Rule 2 is a plain text search, not an import graph. A test mentions a changed
 bench file when it holds the file's lane directory as a whole word (``p149``
 for ``bench/p149/...``), the file's name (``p149k_reduce.py``) or an import of
-its module (``import p149k_reduce``). A bench script, pin file or JSON manifest
-mentions it by file name or import, comment lines aside; a data file counts
-only when the lane is named too. Whatever mentions a changed file is treated
-as changed in turn, until nothing new is reached, so a hub lane selects many
-tests and a new lane almost none. A test that builds a path from pieces no
-search can see is missed; ``main`` always runs the full suite, so such a miss
-shows there. ``tests/test_ci_scope.py`` keeps rule 3's list honest.
+its module (``import p149k_reduce``). It mentions another test by that test's
+file name, by an import, or by its bare name as a whole word (``test_x``):
+tests here load each other by a path built from the name. A bench script, pin
+file or JSON manifest mentions a file by name or import, comment lines aside.
+A data file counts there only when the lane is named too, except in a pin file
+(``*.sha256``), which lists what it pins by base name alone. Whatever mentions
+a changed file is treated as changed in turn, until nothing new is reached, so
+a hub lane selects many tests and a new lane almost none. A test that builds a
+path from pieces no search can see is missed; ``main`` always runs the full
+suite, so such a miss shows there. ``tests/test_ci_scope.py`` keeps rule 3's
+list honest.
 
 Usage::
 
-    python scripts/ci_scope.py --base origin/main            # prints fast or full
-    python scripts/ci_scope.py --base origin/main --tests-out /tmp/t.txt --lint-out /tmp/l.txt
+    python scripts/ci_scope.py --base origin/main --base-ref main      # prints fast or full
+    python scripts/ci_scope.py --base origin/main --base-ref main --tests-out /tmp/t.txt --lint-out /tmp/l.txt
 """
 from __future__ import annotations
 
@@ -57,6 +65,9 @@ from pathlib import Path, PurePosixPath
 
 FAST = "fast"
 FULL = "full"
+
+#: The only base branch a fast pull request may have (the workflow's push trigger names the same branch).
+DEFAULT_BRANCH = "main"
 
 #: Paths under ``bench/`` that are never fast. A prefix ends with ``/``.
 #: * ``bench/common/``: shared lane tooling. Many lanes stage these files and pin
@@ -81,7 +92,7 @@ ALWAYS: tuple[str, ...] = (
     "tests/test_hybrid_reference.py",          # every tests/*.py
     "tests/test_lane_guard_fit.py",            # every bench/*/*_run.sh
     "tests/test_lane_liveness.py",             # every bench/*/*_drive.sh
-    "tests/test_p147.py",                      # every bench/*/staged*.sha256
+    "tests/test_p147.py",                      # the other lanes' staged*.sha256, for the pieces p147 reuses
     "tests/test_public_rederivation.py",       # every Re-derive line under bench/
     "tests/test_receipt_sums.py",              # every SHA256SUMS and STORE-ONLY.sha256
     "tests/test_receipts_redaction.py",        # every tracked file
@@ -107,6 +118,10 @@ FULL_ONLY_JOBS: dict[str, str] = {
 #: scripts that import, source, run or stage it, and pin files and JSON
 #: manifests that list it.
 _CORPUS_SUFFIXES = (".py", ".sh", ".sha256", ".json")
+_PIN_SUFFIX = ".sha256"
+#: Not a pin file: a receipt's STORE-ONLY.sha256 lists files that are NOT in the tree, and its "same bytes" lines name
+#: a file at a past commit. Nothing it names depends on a file as it is now. The tests that read it always run.
+_NOT_A_PIN = "STORE-ONLY.sha256"
 _COMMENT_LINE = re.compile(rb"^[ \t]*#.*$", re.M)
 _CODE_SUFFIXES = (".py", ".sh")
 _WORD = re.compile(rb"[A-Za-z0-9_-]+")
@@ -211,20 +226,25 @@ class _Facts:
 class _Needles:
     """The ways a changed file can be mentioned (see the module docstring).
 
-    ``lanes`` are matched in tests only: a test reaches a lane's files through
-    the lane directory, whatever their names. ``names`` and ``imports`` are
-    matched everywhere. ``in_lane`` holds (lane, file name) for a data file: a
-    bench script mentions it only when it also names the lane or lives in it.
+    ``names`` and ``imports`` are matched everywhere. ``lanes``, ``test_words`` and ``test_names`` are matched in tests
+    only: a test reaches a lane's files through the lane directory, whatever their names, and loads another test by
+    its file name or by a path built from its bare name. ``in_lane`` holds (lane, file name) for a data file: a bench
+    script mentions it only when it also names the lane or lives in it. ``pinned`` holds a changed data file's name
+    alone, for pin files.
     """
 
     def __init__(self) -> None:
         self.lanes: set[bytes] = set()
         self.names: set[bytes] = set()
         self.imports: set[bytes] = set()
+        self.test_words: set[bytes] = set()
+        self.test_names: set[bytes] = set()
         self.in_lane: set[tuple[bytes, bytes]] = set()
+        self.pinned: set[bytes] = set()
 
     def size(self) -> int:
-        return len(self.lanes) + len(self.names) + len(self.imports) + len(self.in_lane)
+        return (len(self.lanes) + len(self.names) + len(self.imports) + len(self.test_words) + len(self.test_names)
+                + len(self.in_lane) + len(self.pinned))
 
     def add(self, path: str, changed: bool) -> None:
         parts = PurePosixPath(path).parts
@@ -232,11 +252,14 @@ class _Needles:
         stem = name.split(".")[0]
         python = name.endswith(".py")
         if parts[0] == "tests":
-            # A changed test can be pinned by name (a lane stages it); one that is only reached has
-            # the same bytes as before, so only what imports it can behave differently.
-            if changed:
-                self.names.add(name.encode())
+            # Whatever loads a reached test may now behave differently, and tests load each other by file name
+            # (spec_from_file_location) and by a path built from the bare name, as well as by import. Only a CHANGED
+            # test's file name is searched for in bench files too: lanes stage tests and pin their bytes, and a test
+            # that was only reached has the bytes it had. (Searching bench for reached tests as well was measured:
+            # most lanes stage some test, so it selects about 500 of 737 files for one change in four.)
+            (self.names if changed else self.test_names).add(name.encode())
             self.imports.add(stem.encode())
+            self.test_words.add(stem.encode())
             return
         if len(parts) == 2:                            # a file directly in bench/
             self.names.add(name.encode())
@@ -253,12 +276,16 @@ class _Needles:
                 self.imports.add(stem.encode())
         elif changed:                                  # a data or pin file: its bytes matter only when they changed
             self.in_lane.add((lane.encode(), name.encode()))
+            self.pinned.add(name.encode())
 
     def mentioned_by(self, rel: str, facts: _Facts) -> bool:
         if not facts.names.isdisjoint(self.names) or not facts.imports.isdisjoint(self.imports):
             return True
         if _is_test_file(rel):
-            return not facts.words.isdisjoint(self.lanes)
+            return (not facts.words.isdisjoint(self.lanes) or not facts.words.isdisjoint(self.test_words)
+                    or not facts.names.isdisjoint(self.test_names))
+        if rel.endswith(_PIN_SUFFIX) and not facts.names.isdisjoint(self.pinned):
+            return True                                # a pin file lists a file of another lane without naming the lane
         own = PurePosixPath(rel).parts[1].encode()
         return any(name in facts.names and (lane == own or lane in facts.words) for lane, name in self.in_lane)
 
@@ -269,7 +296,7 @@ def _corpus(root: Path) -> dict[str, _Facts]:
     for base, dirs, names in os.walk(root / "bench"):
         dirs.sort()
         rel = Path(base).relative_to(root).as_posix()
-        files.extend(f"{rel}/{n}" for n in sorted(names) if n.endswith(_CORPUS_SUFFIXES))
+        files.extend(f"{rel}/{n}" for n in sorted(names) if n.endswith(_CORPUS_SUFFIXES) and n != _NOT_A_PIN)
     out = {}
     for rel in files:
         p = root / rel
@@ -328,12 +355,15 @@ def read_diff(root: Path, base: str) -> list[tuple[str, tuple[str, ...]]]:
     return parse_name_status(raw)
 
 
-def decide(root: Path, base: str, event: str, tests_out: Path | None = None,
+def decide(root: Path, base: str, event: str, base_ref: str, tests_out: Path | None = None,
            lint_out: Path | None = None) -> tuple[str, str]:
     """``(scope, reason)``; writes the two lists only when the answer is ``fast``."""
     try:
         if event != "pull_request":
             return FULL, f"a {event or 'run with no event name'} always runs the full suite; only a pull request can be fast"
+        if base_ref != DEFAULT_BRANCH:
+            named = f"is {base_ref!r}" if base_ref else "was not given"
+            return FULL, f"the base branch {named}: only a pull request into {DEFAULT_BRANCH} can be fast"
         entries = read_diff(root, base)
         scope, reason = classify(entries)
         if scope != FAST:
@@ -357,6 +387,7 @@ def decide(root: Path, base: str, event: str, tests_out: Path | None = None,
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--base", default="", help="the pull request's base commit (or origin/main)")
+    parser.add_argument("--base-ref", default="", help="the pull request's base branch; anything but main is full")
     parser.add_argument("--event", default="pull_request", help="the workflow event name; anything but pull_request is full")
     parser.add_argument("--job", default="lint-and-test", help="the CI job asking; a job with no fast path is always full")
     parser.add_argument("--root", type=Path, default=Path.cwd())
@@ -369,7 +400,7 @@ def main(argv: list[str] | None = None) -> int:
         if job in FULL_ONLY_JOBS:
             scope, reason = FULL, f"this job has no fast path: {FULL_ONLY_JOBS[job]}"
         else:
-            scope, reason = decide(args.root, args.base, args.event, args.tests_out, args.lint_out)
+            scope, reason = decide(args.root, args.base, args.event, args.base_ref, args.tests_out, args.lint_out)
     except BaseException as error:   # noqa: BLE001 -- a bad argument exits argparse; still say full
         scope, reason = FULL, f"could not classify the change ({type(error).__name__})"
     print(f"ci-scope: {job} takes the {scope} path: {reason}", file=sys.stderr)
