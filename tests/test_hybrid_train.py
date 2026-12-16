@@ -182,6 +182,76 @@ def test_hybrid_grads_match_full_precision_reference(one_layer, placement):
         ht.disable_hybrid_train(model)
 
 
+def _reference_grads_by_expert(mod, hidden, idx, wts, grad_out):
+    """``_reference_grads`` without LoRA, one matmul per expert instead of
+    one per (token, slot): the same math, at a batch the per-row loop would
+    take minutes over."""
+    n1, k1 = mod._gate_up_shape
+    n2, k2 = mod._down_shape
+    wgu = _dequant_stack(mod.gate_up_proj.view(E, n1, k1 // 2),
+                         mod.gate_up_absmax.view(E, n1, k1 // 64).float(),
+                         n1, k1)
+    wdn = _dequant_stack(mod.down_proj.view(E, n2, k2 // 2),
+                         mod.down_absmax.view(E, n2, k2 // 64).float(),
+                         n2, k2)
+    h = hidden.detach().to(torch.float32).requires_grad_()
+    w = wts.detach().to(torch.float32).requires_grad_()
+    t, k = idx.shape
+    flat = idx.reshape(-1)
+    x = h.index_select(0, torch.arange(t * k, device="cuda") // k)
+    y = torch.zeros(t * k, H, dtype=torch.float32, device="cuda")
+    for e in range(E):
+        sel = (flat == e).nonzero().view(-1)
+        gate, up = (x.index_select(0, sel) @ wgu[e].t()).chunk(2, dim=-1)
+        y = y.index_put((sel,), (torch.nn.functional.silu(gate) * up)
+                        @ wdn[e].t())
+    out = (y * w.reshape(-1)[:, None]).view(t, k, H).sum(dim=1)
+    return torch.autograd.grad(out, [h, w],
+                               grad_outputs=grad_out.to(torch.float32))
+
+
+@needs_stack
+@pytest.mark.parametrize("gather", ["rows", "tokens"])
+def test_dram_bus_over_512_groups_trains_and_matches_reference(
+        one_layer, monkeypatch, gather):
+    """#2203: the native CPU kernels refuse more than 512 groups per call,
+    and the DRAM bus's 8-row split gives at least rows / 8 groups, so a
+    4,200-row all-DRAM batch is over 512 and must be cut into calls
+    (``hybrid_train._cpu_grouped``). Box htg4k-h100nvl-1 failed here."""
+    monkeypatch.setenv("E4B_HYBRID_TRAIN_GATHER", gather)
+    model, arena = one_layer
+    mod = model[0]
+    n = ht.enable_hybrid_train(
+        model, arena, _manifest({"vram": [], "dram": list(range(E)),
+                                 "nvme": []}), hot_rows=E, threads=2)
+    assert n == 1
+    try:
+        torch.manual_seed(7)
+        t = 2100                               # 4,200 rows: >= 525 groups
+        hidden = (torch.randn(t, H, device="cuda", dtype=torch.bfloat16)
+                  .requires_grad_())
+        idx = torch.randint(0, E, (t, K), device="cuda")
+        wts = (torch.rand(t, K, device="cuda", dtype=torch.bfloat16)
+               .requires_grad_())
+        grad_out = torch.randn(t, H, device="cuda", dtype=torch.bfloat16)
+        plan = ht._make_plan(mod._hot_residency, idx.reshape(-1))
+        assert [b["bus"] for b in plan.buses] == ["dram"]
+        assert len(plan.buses[0]["sizes"]) > ht._CPU_MAX_GROUPS == 512
+
+        out = mod(hidden, idx, wts)
+        assert out.requires_grad, "training seam did not engage"
+        out.backward(grad_out)
+
+        ref_gh, ref_gw = _reference_grads_by_expert(mod, hidden, idx, wts,
+                                                    grad_out)
+        torch.testing.assert_close(hidden.grad.float(), ref_gh,
+                                   rtol=3e-2, atol=3e-2)
+        torch.testing.assert_close(wts.grad.float(), ref_gw,
+                                   rtol=3e-2, atol=3e-2)
+    finally:
+        ht.disable_hybrid_train(model)
+
+
 @needs_stack
 def test_qlora_adapter_grads_match_reference_across_tiers(one_layer):
     """The directive's parity requirement: hybrid QLoRA grads vs the
