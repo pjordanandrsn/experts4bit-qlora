@@ -14,7 +14,11 @@ This knob turns on, together:
    and its loss run with it off, because the CUDA NLL loss raises under it; the checkpoint recompute runs inside the
    backward, so it is covered;
 3. ``CUBLAS_WORKSPACE_CONFIG`` (``:4096:8`` or ``:16:8``), which cuBLAS reads when it creates its handle, so it must be in
-   the environment before the process touches CUDA. :func:`enable_training_determinism` refuses by name when it is not;
+   the environment before the process creates one. :func:`enable_training_determinism` refuses by name when it is not,
+   and when CUDA is already initialized unless the variable was in the environment the process STARTED with, at the
+   same value (Linux's ``/proc/self/environ``; elsewhere an initialized CUDA is refused): initializing CUDA creates no
+   cuBLAS handle, and no handle can predate the starting environment. On a CUDA host importing this package initializes
+   CUDA (bitsandbytes reads each device's capability at import), so set the variable before the process starts;
 4. ``torch.utils.deterministic.fill_uninitialized_memory = False``, so the mode does not pay a fill on every ``empty``.
 
 THE DETERMINISTIC MODE IS THIS KNOB PLUS A SELF-IDENTITY CHECK IN THE GATE'S OWN RUN, NEVER THE FLAG ALONE. A gate that
@@ -35,6 +39,9 @@ import torch
 CUBLAS_DETERMINISTIC = (":4096:8", ":16:8")
 #: Set by :func:`enable_training_determinism`; :func:`deterministic_backward` refuses to run the mode without it.
 STATE = {"enabled": False}
+#: What :func:`initial_environ_value` returns when the process's starting environment cannot be read (not Linux).
+INITIAL_ENV_UNKNOWN = object()
+_PROC_ENVIRON = "/proc/self/environ"
 
 
 def deterministic_requested() -> bool:
@@ -42,17 +49,49 @@ def deterministic_requested() -> bool:
     return os.environ.get("E4B_TRAIN_DETERMINISTIC", "0").strip() == "1"
 
 
-def enable_training_determinism() -> None:
-    """Turn on pieces 1, 3 (checked) and 4 for this process. Call once at trainer start, before any CUDA work.
+def initial_environ_value(name: str):
+    """``name``'s value in the environment this process STARTED with, read from ``/proc/self/environ`` (Linux; changes
+    to ``os.environ`` do not show there): the value, ``None`` when it was not there (an entry that does not decode
+    counts as not there), or :data:`INITIAL_ENV_UNKNOWN` when that file cannot be read."""
+    try:
+        with open(_PROC_ENVIRON, "rb") as f:
+            raw = f.read()
+    except OSError:
+        return INITIAL_ENV_UNKNOWN
+    key = name.encode() + b"="
+    for entry in raw.split(b"\0"):
+        if entry.startswith(key):
+            try:
+                return entry[len(key):].decode()
+            except UnicodeDecodeError:
+                return None
+    return None
 
-    Refuses (``RuntimeError``) when CUDA is already initialized (checked, not a calling convention: a cuBLAS handle made
-    before this call never read the setting); when ``CUBLAS_WORKSPACE_CONFIG`` is not one of
-    :data:`CUBLAS_DETERMINISTIC`, since setting it here would be too late for a cuBLAS handle that may already exist; and
-    when ``E4B_TRAIN_DET_GATHER`` is set to
-    anything but ``1`` (the two knobs would disagree). It never runs silently non-deterministic."""
+
+def enable_training_determinism() -> None:
+    """Turn on pieces 1, 3 (checked) and 4 for this process. Call once at trainer start, before any cuBLAS work.
+
+    Refuses (``RuntimeError``) when CUDA is already initialized, unless ``CUBLAS_WORKSPACE_CONFIG`` was one of
+    :data:`CUBLAS_DETERMINISTIC` in the environment the process started with (:func:`initial_environ_value`) and
+    ``os.environ`` still holds that value; where the starting environment cannot be read, an initialized CUDA is refused
+    (checked, not a calling convention: a cuBLAS handle made before the variable was set never read it; initializing
+    CUDA makes no handle, and none can predate the starting environment). Refuses when ``CUBLAS_WORKSPACE_CONFIG`` is
+    not one of :data:`CUBLAS_DETERMINISTIC`, since setting it here would be too late for a cuBLAS handle that may
+    already exist; and when ``E4B_TRAIN_DET_GATHER`` is set to anything but ``1`` (the two knobs would disagree). It
+    never runs silently non-deterministic."""
     if torch.cuda.is_initialized():
-        raise RuntimeError("E4B_TRAIN_DETERMINISTIC=1 must be enabled before any CUDA work: CUDA is already initialized, so a "
-                           "cuBLAS handle may exist that never read CUBLAS_WORKSPACE_CONFIG. Enable it at trainer start.")
+        start = initial_environ_value("CUBLAS_WORKSPACE_CONFIG")
+        if (start is INITIAL_ENV_UNKNOWN or start is None or start.strip() not in CUBLAS_DETERMINISTIC
+                or start != os.environ.get("CUBLAS_WORKSPACE_CONFIG")):
+            seen = ("unknown (no /proc/self/environ)" if start is INITIAL_ENV_UNKNOWN
+                    else repr(start) if start is not None else "unset")
+            raise RuntimeError(
+                "E4B_TRAIN_DETERMINISTIC=1 refused: CUDA is already initialized, so a cuBLAS handle may exist that "
+                "never read CUBLAS_WORKSPACE_CONFIG. It passes when CUBLAS_WORKSPACE_CONFIG=:4096:8 (or :16:8) is in "
+                "the environment before the process starts (read back from /proc/self/environ, Linux only), or when "
+                "the mode is enabled before any CUDA work (on a CUDA host, importing experts4bit_qlora initializes "
+                f"CUDA). In the starting environment it is {seen}; now it is "
+                f"{os.environ.get('CUBLAS_WORKSPACE_CONFIG', 'unset')!r}.")
     cw = os.environ.get("CUBLAS_WORKSPACE_CONFIG", "").strip()
     if cw not in CUBLAS_DETERMINISTIC:
         raise RuntimeError(
