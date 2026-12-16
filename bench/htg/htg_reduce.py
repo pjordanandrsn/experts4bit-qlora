@@ -60,6 +60,18 @@ def binding(rec, measured_all=False):
     return why
 
 
+def fixture_tokens(standalone, steps):
+    """The one fixture every receipt records, as tokens per batch; None when they disagree or one is missing."""
+    seen = {json.dumps(r.get("fixture"), sort_keys=True) for r in list(standalone.values()) + list(steps.values())}
+    if len(seen) != 1:
+        return None
+    fx = json.loads(seen.pop()) or {}
+    try:
+        return int(fx["batch"]) * int(fx["seq"])
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
 def reduce_run(standalone, steps):
     """standalone: {(placement, arm): receipt}; steps: {(arm, draw): receipt}. Returns the verdict document.
 
@@ -71,6 +83,10 @@ def reduce_run(standalone, steps):
     for (arm, draw), rec in sorted(steps.items()):
         void["M4"] += [f"step {arm} {draw}: {w}" for w in binding(rec, measured_all=True)]
     cells = {"P1": {}, "P2": {}, "P3": {}, "P4": {}, "P5": {}}
+    tokens = fixture_tokens(standalone, steps)
+    if tokens is None:
+        for key in void:
+            void[key].append("the receipts do not record one fixture")
 
     for pl in ("A", "B"):
         r, t = standalone.get((pl, "R")), standalone.get((pl, "T"))
@@ -120,7 +136,9 @@ def reduce_run(standalone, steps):
         # P4: placement A, layer 0
         if pl == "A" and "0" in r["cells"] and "0" in t["cells"]:
             fall = r["cells"]["0"]["m3_grad_bytes"]["median"] - t["cells"]["0"]["m3_grad_bytes"]["median"]
-            cells["P4"]["A/L0"] = "HELD" if fall >= P4_BAR_BYTES else "FALSIFIED"
+            # the bar scales with the copy it measures (Amendment 5): 56 MiB at 1,024 tokens
+            bar = P4_BAR_BYTES * (tokens or 1024) // 1024
+            cells["P4"]["A/L0"] = "HELD" if fall >= bar else "FALSIFIED"
         if void[pl]:                       # this placement's processes did not bind: its cells are VOID
             for p in cells:
                 for key in cells[p]:

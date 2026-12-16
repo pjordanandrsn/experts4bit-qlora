@@ -14,6 +14,7 @@ hr = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(hr)
 
 MIB = 1 << 20
+FIX = {"batch": 8, "seq": 128, "seed": 1689}
 
 
 def _standalone(placement, arm):
@@ -27,7 +28,7 @@ def _standalone(placement, arm):
             "m3_grad_bytes": {"median": (300 if arm == "R" else 236) * MIB}}
     if arm == "T":
         cell["m2_ratio"] = 4e-3
-    return {"stage": "standalone", "arm": arm, "placement": placement, "flag_at_enable": hr.ARM_FLAG[arm],
+    return {"stage": "standalone", "arm": arm, "placement": placement, "flag_at_enable": hr.ARM_FLAG[arm], "fixture": dict(FIX),
             "stats_gather": [hr.ARM_FLAG[arm]], "enable_count": 48, "n_layers": 48,
             "counters": [[c, c if arm == "T" else 0] for c in calls], "measured_layers": [0, 47], "captures_ok": True,
             "manifest_sha256": hr.PLACEMENT_B_SHA256 if placement == "B" else "m" * 64, "versions": {"torch": "x"},
@@ -35,7 +36,7 @@ def _standalone(placement, arm):
 
 
 def _step(arm, draw, losses):
-    return {"stage": "step", "arm": arm, "placement": "A", "draw": draw, "flag_at_enable": hr.ARM_FLAG[arm],
+    return {"stage": "step", "arm": arm, "placement": "A", "draw": draw, "flag_at_enable": hr.ARM_FLAG[arm], "fixture": dict(FIX),
             "stats_gather": [hr.ARM_FLAG[arm]], "enable_count": 48, "n_layers": 48,
             "counters": [[18, 18 if arm == "T" else 0]] * 48, "manifest_sha256": "m" * 64, "versions": {"torch": "x"},
             "losses": list(losses)}
@@ -222,3 +223,30 @@ def test_load_run_reads_a_run_directory(tmp_path):
         (tmp_path / "receipts" / f"step_{arm}_{draw}.json").write_text(json.dumps(rec))
     assert hr.main(["htg_reduce.py", str(tmp_path)]) == 0
     assert json.loads((tmp_path / "htg_verdict.json").read_text())["verdicts"]["P4"] == "HELD"
+
+
+def test_amendment_5_scales_p4s_bar_with_the_fixture():
+    """At 4,096 tokens the copy is 256 MiB and the bar 224 MiB: 223 MiB falls short, 224 MiB holds."""
+    def at_4k(fall_mib):
+        def m(sa, st):
+            for rec in list(sa.values()) + list(st.values()):
+                rec["fixture"] = {"batch": 32, "seq": 128, "seed": 1689}
+            sa[("A", "R")]["cells"]["0"]["m3_grad_bytes"]["median"] = 900 * MIB
+            sa[("A", "T")]["cells"]["0"]["m3_grad_bytes"]["median"] = (900 - fall_mib) * MIB
+        return m
+    assert _verdicts(at_4k(223))["verdicts"]["P4"] == "FALSIFIED"
+    assert _verdicts(at_4k(224))["verdicts"]["P4"] == "HELD"
+    assert _verdicts(at_4k(224))["run_void"] == []
+
+
+def test_receipts_that_disagree_on_the_fixture_void_everything():
+    def m(sa, st):
+        st[("T", 2)]["fixture"] = {"batch": 32, "seq": 128, "seed": 1689}
+    doc = _verdicts(m)
+    assert set(doc["verdicts"].values()) == {"VOID"} and any("fixture" in w for w in doc["run_void"])
+
+
+def test_a_receipt_without_a_fixture_voids_everything():
+    def m(sa, st):
+        del sa[("B", "T")]["fixture"]
+    assert set(_verdicts(m)["verdicts"].values()) == {"VOID"}
