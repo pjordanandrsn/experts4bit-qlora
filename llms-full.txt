@@ -2640,6 +2640,13 @@ controls. `e4b.parity.granite.paged-vs-own-attention`, `e4b.parity.gptoss.paged-
 `e4b.serve.p68.qwen3.t-gt-1-vs-t1.within-bar.5090.2026-09-24`, `e4b.serve.p64.qwen3.b1.expert-int8-step.5090.2026-09-24`,
 `e4b.serve.p70.qwen3.b1.router-weight-cast.5090.2026-09-25`.
 
+**Route flips between two valid forward paths are mostly carried from below.** On Qwen3-30B-A3B (lane RFM, one RTX 5090,
+2,048 tokens of Alpaca text), computing the experts in fp32 instead of bf16 flips 0.160 times as many top-8 sets within
+one layer as end to end. Every flip within one layer sat within 4 bf16 ulps of a tie between the 8th and 9th router
+logits, but so did more than half of all decisions. The bf16 reference repeated itself exactly.
+`e4b.parity.rfm.route-flips-accumulate.qwen3.5090.2026-12-16`, `e4b.parity.rfm.local-flip-margin.qwen3.5090.2026-12-16`
+([results](../bench/rfm/RESULTS-rfm.md))
+
 ---
 
 ## Defaults and the reads behind them
@@ -3706,6 +3713,8 @@ Active claims (projection of docs/claims.json, each quoted up to 320 characters;
 - e4b.serve.h2h.vllm-0.32.0.p235.qwen3.b1.5090.2026-10-24 [measured]: Lane P235 (P58's same-box head-to-head at the 0.58.0 release pins, one RTX 5090): vLLM 0.32.0 on Qwen's GPTQ-Int4 checkpoint decodes one request 1.038x as fast as e4b 0.58.0's int4 stack on Qwen3-30B-A3B (287.9 vs 277.4 tok/s, graph_r1 against int4_r1; vLLM 0.30.0 on the same box 1.031), identical prompt ids. …
 - e4b.serve.h2h.vllm-0.32.0.p235.qwen3.b16.5090.2026-10-24 [measured]: Lane P235 (P58's same-box head-to-head at the 0.58.0 release pins, one RTX 5090): at 16 requests vLLM 0.32.0 on Qwen's GPTQ-Int4 checkpoint decodes 1.203x as fast as e4b 0.58.0's int4 stack on Qwen3-30B-A3B (2026.9 vs 1684.9 aggregate tok/s, graph_r1 against int4_r1; vLLM 0.30.0 on the same box 1.187 …
 - e4b.train.htg.token-gather.qwen3.5090.2026-12-16 [measured]: Lane HTG, one RTX 5090, Qwen3-30B-A3B at bf16 on a fixture of 1,024 random token ids: with E4B_HYBRID_TRAIN_GATHER=tokens (opt-in …
+- e4b.parity.rfm.route-flips-accumulate.qwen3.5090.2026-12-16 [measured]: Lane RFM, one RTX 5090, Qwen3-30B-A3B (NF4 experts on e4b's per-expert reference loop) on 2,048 tokens of Alpaca text: computing the experts in fp32 instead of bf16 from the same NF4 bytes flips the router's top-8 set at 2,077 of 94,208 decisions over layers 2 to 47 when each layer reads the bf16 path's own input …
+- e4b.parity.rfm.local-flip-margin.qwen3.5090.2026-12-16 [measured]: Lane RFM, the same run: all 2,157 top-8 sets that flip over layers 1 to 47 (of 96,256 decisions) when each layer reads the bf16 path's own input sit within 2 bf16 ulps of a tie between the router's 8th and 9th logits (bar: 0.90 within 4 ulps), 0.591 of them in their layer's bottom decile of the margin (bar 0.50), and …
 
 Open items (no evidence either way):
 
@@ -3713,4 +3722,4 @@ Open items (no evidence either way):
 - e4b.open.tr2-repro-gap [open]: OPEN: no shipped tool bakes the arena. TRAIN_ARENA takes a path to a pre-baked arena, is undocumented in train.py --help, and nvme_arena.bake_expert_tensors only RELOCATES pre-quantised tensors, so reproducing the TR2 training receipt from published artifacts requires writing a quantise-and-emit step yourself (~60 …
 - e4b.open.int8-offload-confounded [open]: OPEN/DOWNGRADED: 'int8-offload posts the best training eval' is confounded. The audit found an evaluator offset (0.0026-0.0054) the same order as the placement gaps being claimed (0.0015-0.0108), and the bundle's consolidated CSV mislabels host for 6 of 12 repeat jobs.
 
-(474 active claims listed, 3 open, 0 projected; retired and superseded claims are omitted on purpose.)
+(476 active claims listed, 3 open, 0 projected; retired and superseded claims are omitted on purpose.)
