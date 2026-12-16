@@ -43,17 +43,26 @@ assert "bitsandbytes" not in sys.modules and "experts4bit_qlora" not in sys.modu
 """
 
 
-def _run(body):
+def _run(body, cublas_at_start=True):
+    """A fresh interpreter with the box's environment. ``cublas_at_start=False`` leaves CUBLAS_WORKSPACE_CONFIG out of the
+    environment the process starts with (the body sets it through os.environ): the case the package refuses on every
+    version, #2218's fix included, since a setting made after start may postdate a cuBLAS handle."""
     env = {k: v for k, v in os.environ.items()
            if not k.startswith(("E4B_", "CUBLAS_")) and k not in ("PYTHONPATH",)}
-    env.update(E4B_TRAIN_DETERMINISTIC="1", CUBLAS_WORKSPACE_CONFIG=":4096:8", E4B_ABSMAX_DQ="0", PYTHONPATH=str(REPO))
+    env.update(E4B_TRAIN_DETERMINISTIC="1", E4B_ABSMAX_DQ="0", PYTHONPATH=str(REPO))
+    if cublas_at_start:
+        env["CUBLAS_WORKSPACE_CONFIG"] = ":4096:8"
     return subprocess.run([sys.executable, "-c", PRELUDE + body], cwd=REPO, env=env, capture_output=True, text=True,
                           timeout=600)
 
 
-def test_the_simulated_host_reproduces_the_box_s_refusal():
-    """The box's order of events (the package imported, then the mode enabled) refuses here as it did on rlg-5090-1."""
+def test_the_simulated_host_reproduces_the_package_s_refusal():
+    """The package imported, then the mode enabled: CUDA is initialised by then, and the package refuses, as it did on
+    rlg-5090-1. The setting is made inside the process here, so the refusal holds on every package version (#2218's fix
+    lets a process that STARTED with the setting through, which rlg-5090-1's would have been)."""
     done = _run("""
+import os
+os.environ["CUBLAS_WORKSPACE_CONFIG"] = ":4096:8"
 import experts4bit_qlora
 assert STATE["cuda"], "importing the package imported bitsandbytes"
 try:
@@ -61,7 +70,7 @@ try:
 except RuntimeError as e:
     assert "CUDA is already initialized" in str(e), e
     print("REFUSED")
-""")
+""", cublas_at_start=False)
     assert done.returncode == 0 and "REFUSED" in done.stdout, done.stdout + done.stderr
 
 
