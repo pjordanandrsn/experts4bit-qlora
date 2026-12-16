@@ -32,6 +32,11 @@ reducer's 48-layer rules are tested on their own in tests/test_tpeak_reduce.py.
 Not reached from here: the real loader, kernels and allocator; Qwen3's 48 layers and its vocabulary (the 32 x 128 loss stays under the chunked
 loss's gate on this model, and the reducer reads the gate from the receipt's vocabulary); the 40-minute alarm; tc1_drive.sh.
 
+The rehearsal needs this environment's transformers and bitsandbytes to be the box's pins (``tpeak_run.sh``'s pip line), as the RFM,
+HTG and RLG rehearsals do, and skips otherwise: the brackets it asserts are how transformers' Qwen3-MoE decoder layers run under
+train.py's checkpointing, read at the versions the box installs. Under CI's transformers 5.27.1 (torch 2.16.0) the rehearsal's arms
+recorded no layer recompute at all (#2219's CI run on e98ec88f), which is not the box's configuration.
+
 This file is also the sandbox's ``python``: ``python test_tpeak_census_smoke.py --box-python <arguments>``.
 """
 import collections
@@ -40,6 +45,7 @@ import hashlib
 import importlib
 import importlib.abc
 import importlib.machinery
+import importlib.metadata
 import importlib.util
 import inspect
 import json
@@ -671,11 +677,30 @@ def _arms(run):
     return [c["argv"][c["argv"].index("--arm") + 1] for c in run.calls if c["argv"][:2] == ["tpeak_census.py", "arm"]]
 
 
+def box_pins():
+    """{package: version} that tpeak_run.sh installs on the box, read from its pip line."""
+    run = (TPEAK / "tpeak_run.sh").read_text()
+    return {name: re.search(rf'"{name}==([0-9][0-9.]*)"', run).group(1) for name in ("transformers", "bitsandbytes")}
+
+
+def _need_box_versions():
+    pins = box_pins()
+    got = {}
+    for name in pins:
+        try:
+            got[name] = importlib.metadata.version(name)
+        except importlib.metadata.PackageNotFoundError:
+            got[name] = None
+    if got != pins:
+        pytest.skip(f"the box installs {pins}; this environment has {got}, and the rehearsal runs the box's configuration")
+
+
 @pytest.fixture(scope="module")
 def box(tmp_path_factory):
     """One rehearsal of the whole box side, shared by the tests that read what it left."""
     pytest.importorskip("transformers")
     pytest.importorskip("bitsandbytes")
+    _need_box_versions()
     return _rehearse(tmp_path_factory.mktemp("tpeak_box"))
 
 
@@ -911,6 +936,7 @@ def test_the_pins_agree_across_the_kit():
     assert re.search(r"^GNF4_PIN=([0-9a-f]{40})$", run, re.M).group(1) == tc.GNF4["post"][0]
     assert re.search(r"^GNF4_PRE=([0-9a-f]{40})$", run, re.M).group(1) == tc.GNF4["pre"][0]
     assert f"QWEN_REV={QWEN_REV}" in run
+    assert box_pins() == {"transformers": "5.18.0", "bitsandbytes": "0.50.2"}
 
 
 def test_the_manifest_templates_guards_hold_on_this_tree():
