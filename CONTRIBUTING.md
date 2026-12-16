@@ -33,7 +33,9 @@ pytest tests/ -q              # GPU-only tests skip with a reason; do not filter
 
 The full gate list (lint, packaging, claims, capabilities, manifest, links,
 discovery, llms bundle) is AGENTS.md §6; how CI is triggered on a pull request
-(the `ready-to-merge` label) is AGENTS.md §10.
+(the `ready-to-merge` label), its fast path for a bench-only pull request, and
+the rules for a lane (one pull request; it may run before that merges, and is
+cited only after) are AGENTS.md §10.
 
 ## Changelog entries
 

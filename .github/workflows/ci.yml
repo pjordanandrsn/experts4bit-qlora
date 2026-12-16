@@ -8,6 +8,13 @@ name: CI
 # FAILS ("not labelled ready-to-merge"), because a skipped required check would
 # count as passing (2026-10-20). A label event on a PR that already carries
 # ready-to-merge re-runs CI on its head.
+#
+# The fast path (2026-12-16). A pull request into main whose every changed path is under bench/ or changelog.d/, or is a
+# tests/test_*.py file, cannot change the package, so lint-and-test runs the tests that change can move instead of the
+# whole suite (about 40 minutes). scripts/ci_scope.py decides, fails closed to the full path, and says how the tests
+# are chosen. Everything else in lint-and-test still runs, wheel-smoke and discoverability run whole on every change,
+# and a push to main always runs the full suite. No job is skipped or renamed: each prints one "ci-scope:" line that
+# says which path it took and why.
 on:
   push:
     branches: [main]
@@ -51,6 +58,26 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
         run: python scripts/check_crlf.py --base "$BASE"
+      - name: which path this run takes (fast for a bench-only pull request, full for everything else)
+        id: scope
+        # scripts/ci_scope.py prints one word and, on stderr, the one line that says why (the first path outside the
+        # fast set when the answer is full). It fails closed, and so does this step: a crash or any word but "fast" is
+        # full. On the fast path it also writes the tests to run and the changed Python files.
+        # Only a pull request whose base branch is main can be fast. A diff against another base says nothing about
+        # main: that base may already hold a package change, the check stays on the head commit, and pointing the pull
+        # request at main afterwards fires no label event. The branch name reaches the script through the environment.
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          SCOPE=$(python scripts/ci_scope.py --job lint-and-test --event "$EVENT" --base "$BASE" --base-ref "$BASE_REF" \
+                    --tests-out "$RUNNER_TEMP/ci-scope-tests.txt" --lint-out "$RUNNER_TEMP/ci-scope-lint.txt") || SCOPE=full
+          [ "$SCOPE" = fast ] || SCOPE=full
+          echo "scope=$SCOPE" >> "$GITHUB_OUTPUT"
+      - name: merge before citation (a run is cited only once the registration its box read and the package it installed were on main)
+        # Both paths. It reads every registration.json the launcher left in a receipt directory; none is a pass.
+        run: python scripts/check_premerge_receipts.py
       - name: Install (CPU torch — GPU loader tests auto-skip on a CPU runner)
         run: |
           # ruff is PINNED: 0.16.0 (2026-07-22..26 window) introduced TRY004 /
@@ -106,6 +133,25 @@ jobs:
         run: python -c "import compressed_tensors.compressors.nvfp4.base, compressed_tensors.compressors.pack_quantized.helpers"
       - name: Lint
         run: ruff check experts4bit_qlora tests scripts tools
+      - name: Lint the changed Python files (fast path)
+        # The step above does not reach bench/. On the fast path every changed Python file is checked, with one
+        # exception: a bench file that already had findings at the base is left as it was (many older harnesses do,
+        # and some are pinned by sha256), so this never fails a change the full path would pass for old findings.
+        if: steps.scope.outputs.scope == 'fast'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          FILES=()
+          while IFS= read -r f; do
+            if git cat-file -e "$BASE:$f" 2>/dev/null && ! git show "$BASE:$f" | ruff check --quiet --stdin-filename "$f" - > /dev/null 2>&1; then
+              echo "not linted (it had findings at the base): $f"
+              continue
+            fi
+            FILES+=("$f")
+          done < "$RUNNER_TEMP/ci-scope-lint.txt"
+          if [ "${#FILES[@]}" -eq 0 ]; then echo "no changed Python file to lint"; exit 0; fi
+          ruff check "${FILES[@]}"
       - name: DQ11 draft box dry run (mandatory CPU, no science or optional skips)
         run: pytest tests/test_dq11_draft.py -q
       - name: DQ11 science instrument contract (mandatory CPU fixtures, no optional skips)
@@ -167,7 +213,20 @@ jobs:
           python bench/smt-fuse/smt_fuse_box.py --self-test
       - name: Test
         # The two DQ11 science files ran above in their registered torch; here they would run outside it.
+        # Exactly one of this step and the next runs: this one unless the scope step said "fast".
+        if: steps.scope.outputs.scope != 'fast'
         run: pytest tests/ -q --ignore=tests/test_dq11_science.py --ignore=tests/test_dq11_a2000_initial_quality.py
+      - name: Test (fast path -- the changed tests, the tests that mention a changed file, and the tests that scan the tree)
+        # The list is scripts/ci_scope.py's (select_tests); it leaves out the two DQ11 science files for the reason
+        # above. -rs prints every skip with its reason: a selected test that skipped did not test the change.
+        if: steps.scope.outputs.scope == 'fast'
+        run: |
+          set -euo pipefail
+          mapfile -t TESTS < "$RUNNER_TEMP/ci-scope-tests.txt"
+          [ "${#TESTS[@]}" -ge 1 ] || { echo "the fast path selected no test"; exit 1; }
+          echo "fast path: ${#TESTS[@]} test file(s)"
+          printf '  %s\n' "${TESTS[@]}"
+          pytest "${TESTS[@]}" -q -rs
       - name: fixed attention split, the kernel itself (Triton's CPU interpreter; must RUN, never skip)
         # tests/test_attn_split_fixed.py's interpreter row check is the only machine-checked evidence that a fixed
         # split count (E4B_ATTN_SPLIT_FIXED) keeps one sequence's attention bitwise the same in a batch of 2 and of 16.
@@ -217,6 +276,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - name: which path this run takes (this job has no fast path)
+        run: python scripts/ci_scope.py --job wheel-smoke > /dev/null
       - name: build
         run: |
           python -m pip install --quiet --upgrade pip build
@@ -270,6 +331,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - name: which path this run takes (this job has no fast path)
+        run: python scripts/ci_scope.py --job discoverability > /dev/null
       - name: capability contract (schema, pyproject, source symbols, claims, install routes)
         run: python scripts/check_capabilities.py
       - name: claims register against its one schema (docs/claims-schema.md, the same file in both repositories -- locations are tracked files with GitHub anchors, evidence forms, ISO dates, direct named-back successors, no placeholder on an active row, licence labels)
