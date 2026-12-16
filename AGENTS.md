@@ -107,8 +107,8 @@ python scripts/check_discovery_contract.py --bm25 --bm25-min-top1 30   # queries
 python scripts/check_docs_examples.py --root .   # doc code blocks parse; local links resolve
 python scripts/build_llms_bundle.py --check      # llms-full.txt is current
 python scripts/check_shared_tooling.py --sibling ../grouped-nf4-gemm   # the shared scripts are byte-identical to the kernel repository's
-python scripts/check_premerge_receipts.py       # merge before citation: a receipt of a run launched from a pushed registration needs the registration merged unchanged and its package on main
-python scripts/ci_scope.py --base origin/main    # which CI path this change takes: fast (bench-only) or full, and why
+python scripts/check_premerge_receipts.py       # merge before citation: each receipt's registration.json names a registration and a package tree that were both on main
+python scripts/ci_scope.py --base origin/main --base-ref main   # which CI path this change takes: fast (bench-only, into main) or full, and why
 python bench/support/census_cross_check.py --census ../grouped-nf4-gemm/census/shape_census.json --check   # no claimed family lost the kernel census's coverage (CI: the installed kernel commit's census)
 ```
 
@@ -183,17 +183,22 @@ host-bound: absolutes do not travel between hosts, ratios do.
   re-runs CI on its head. A head with no `CI` run is not green, and re-running a
   failed job replays the old event, so re-apply the label to test a head,
   including after a new push.
-- CI has a fast path for a pull request that cannot change the package: every
-  changed path is under `bench/` or `changelog.d/`, or is a `tests/test_*.py`
-  file. A rename counts on both sides and a deletion counts. For such a pull
-  request `lint-and-test` still runs every check it runs today, and lints the
-  changed Python files, but in place of the whole suite it runs the changed
-  tests, the tests that mention a changed file, and the tests that scan the
-  tree. `bench/common/`, `bench/support/` and `bench/routing/` are not fast:
-  the suite or the sdist depends on them. Anything else gets the full suite, and
-  so does every push to `main`. `wheel-smoke` and `discoverability` run whole on
-  every change. `scripts/ci_scope.py` decides, and when it cannot tell it says
-  full; each job's log says in one line which path it took and why.
+- CI has a fast path for a pull request into `main` that cannot change the
+  package: every changed path is under `bench/` or `changelog.d/`, or is a
+  `tests/test_*.py` file. A rename counts on both sides and a deletion counts.
+  For such a pull request `lint-and-test` still runs every check it runs today,
+  but in place of the whole suite it runs the changed tests, the tests that
+  mention a changed file, and the tests that scan the tree. `bench/common/`,
+  `bench/support/` and `bench/routing/` are not fast: the suite or the sdist
+  depends on them. Anything else gets the full suite. So does a pull request
+  into any other branch, and every push to `main`. `wheel-smoke` and
+  `discoverability` run whole on every change. `scripts/ci_scope.py` decides,
+  and when it cannot tell it says full; each job's log says in one line which
+  path it took and why.
+- The fast path also lints the changed Python files. That is stricter than the
+  full path, which does not lint `bench/`: a new bench file must pass ruff. One
+  exception: a bench file that already had findings at the base is left as it
+  was.
 - Public text never names the private control plane, its repositories or its
   store. Say what the tool does instead: "the launcher", "the launcher's host
   probe", "the receipt store", "the message bus". `.github/private-markers.txt`
@@ -206,20 +211,26 @@ host-bound: absolutes do not travel between hosts, ratios do.
   raise, measured means a receipt in the repository, `llms-full.txt` regenerated
   when a bundled document changed.
 - One lane, one pull request. A lane's pre-registration, its change and its
-  harness go in one pull request, as ordered commits. The registration comes
-  first and alone in its commit, so its commit time precedes the code. Receipts
-  still ship in a separate pull request, after the run. A pull request too large
-  to review in one read is a finding, not a pass.
+  harness go in one pull request, as ordered commits on a `registration/<lane>`
+  branch. The registration comes first and alone in its commit. That order is
+  for review and for precedence on the branch: it shows the registration came
+  before the code. A squash-merge keeps no order, so `main` does not show it. Receipts still ship in a separate pull request, after the run. A
+  pull request too large to review in one read is a finding, not a pass.
 - A lane may run before its pull request merges. What the run needs is the
-  registration's commit pushed, on a `registration/<lane>` branch, before any
-  data exists; the launcher starts the lane from that commit. Its result is not
-  cited until the registration and the change it ran are on `main` with green
-  CI: no claim row, no RESULTS file, no README number. If the change fails CI or
-  review after its run, or merges with different package code than the box
-  installed, the run is void and is re-run. The launcher writes what the box
-  installed into the run's `registration.json`, and
-  `scripts/check_premerge_receipts.py` fails a receipt whose registration did
-  not merge unchanged or whose package was never on `main`.
+  registration's commit pushed on the `registration/<lane>` branch before any
+  data exists. The box installs the lane head: the commit that holds the
+  registration, the change and the harness. Its result is not cited until the
+  registration and the change it ran are on `main` with green CI: no claim row,
+  no RESULTS file, no README number. If the change fails CI or review after its
+  run, or merges with different package code than the box installed, the run is
+  void and is re-run.
+- The launcher writes what the box installed into the run's
+  `registration.json`. `scripts/check_premerge_receipts.py` requires two things
+  of `main`'s first-parent history for it: a commit that had the registration
+  file with the bytes the box read, and a commit that had the package tree the
+  box installed. A registration amended in place later still passes. The check
+  shows that package tree was on `main`. It does not show the tree held the
+  lane's change; the lane's own binding checks do that.
 - Docs favour brevity and readability over exhaustive exactness. Say what a
   reader needs in plain sentences; give a number once, with its claim id, and
   leave conditions and caveats to the register and the bench README. A
