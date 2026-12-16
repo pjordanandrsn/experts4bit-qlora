@@ -257,9 +257,24 @@ def test_a_32_by_128_call_whose_single_block_passes_2_gib_takes_the_loop_not_buc
     assert {k: mod.LORA_PATH_STATS[k] - p0[k] for k in p0} == {"loop": 1, "padded": 0, "grouped_mm": 0, "padded_bucketed": 0}
 
 
+#: P0's bars as registered (TPEAK-PREREG.md, "Predictions"): frozen, whatever the estimate prices later.
+REGISTERED_BARS = {"fd8": 22_991_601_024, "fd32": 22_820_420_992, "f32a8": 26_184_514_944}
+#: What the estimate prices since b765fe43, per barred arm, each spelled as its terms (#2213's fix, after the read named them): the
+#: cuBLAS workspaces' bound on every arm (2 x (32 + 1) MiB), and where the MoE-backward branch binds -- fd32 (bucketed, 65,536 rows
+#: bound) and f32a8 (the single block at fp32, 131,072 rows) -- the padded block at its own columns instead of H + first_out + I
+#: = 4,352, and on f32a8 the fp32 copies of the 8,192 routed rows (H + I). fd8's loss branch binds before and after.
+ADDED_SINCE_THE_BARS = {
+    "fd8": 2 * (32 + 1) * 2 ** 20,
+    "fd32": 2 * (32 + 1) * 2 ** 20 + 65_536 * (5_632 - 4_352) * 2,
+    "f32a8": 2 * (32 + 1) * 2 ** 20 + 131_072 * (4_864 - 4_352) * 4 + 8_192 * (2_048 + 768) * 4,
+}
+
+
 def test_the_reducers_estimate_bars_are_the_recipes_own(monkeypatch):
-    """P0's bars are recipe.estimate_qlora_footprint for each barred arm's setup on Qwen3-30B-A3B's config, as the shipped code
-    prices it today (the enable_fast_train absmax default on: the suite's conftest pins it off for other tests)."""
+    """P0's bars are recipe.estimate_qlora_footprint for each barred arm's setup on Qwen3-30B-A3B's config, as the code priced it
+    at b765fe43 (the enable_fast_train absmax default on: the suite's conftest pins it off for other tests). The bars stay frozen
+    in the reducer; the estimate has since priced what TPEAK's read named, so the shipped estimate is each bar plus exactly
+    ADDED_SINCE_THE_BARS and neither number moves unseen. The verdict on the committed receipts reads the frozen bars."""
     import transformers
     from experts4bit_qlora import QLoRASetup, describe_moe, estimate_qlora_footprint
     from experts4bit_qlora.engines import fast
@@ -269,7 +284,9 @@ def test_the_reducers_estimate_bars_are_the_recipes_own(monkeypatch):
     spec = importlib.util.spec_from_file_location("tpeak_reduce", TPEAK / "tpeak_reduce.py")
     tr = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(tr)
+    assert tr.ESTIMATE == REGISTERED_BARS
     cfg = transformers.AutoConfig.from_pretrained(REPO / "tests" / "fixtures" / "topology_controls" / "qwen3-30b-a3b")
     topo = describe_moe(cfg)
     for arm, setup, T in (("fd8", QLoRASetup(), 1024), ("fd32", QLoRASetup(), 4096), ("f32a8", QLoRASetup(adapter_dtype="fp32"), 1024)):
-        assert estimate_qlora_footprint(topo, setup, tokens_per_microbatch=T, optimizer="adamw").device_bytes == tr.ESTIMATE[arm], arm
+        fp = estimate_qlora_footprint(topo, setup, tokens_per_microbatch=T, optimizer="adamw")
+        assert fp.device_bytes == tr.ESTIMATE[arm] + ADDED_SINCE_THE_BARS[arm], arm

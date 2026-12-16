@@ -104,7 +104,7 @@ def test_the_estimate_prices_the_latent_modules_the_load_builds(monkeypatch):
     lora = sum(p.numel() for k, p in ExpertsLoRA(base, r=8, alpha=16, dtype=torch.bfloat16).named_parameters() if "lora" in k)
     assert items["frozen expert stacks"].bytes == n * one
     assert items["expert LoRA adapters"].bytes == n * lora * 2
-    assert "128 + 256 + 256" in items["activations"].detail        # H + first_out + I of the grouped-NF4 backward
+    assert "H = 128, first_out = 256, I = 256" in items["activations"].detail   # the grouped-NF4 backward's widths
     monkeypatch.setattr(topology, "_stack_widths", _legacy_widths)
     legacy = {i.name: i for i in estimate_qlora_footprint(describe_moe(_tiny_latent()), QLoRASetup(),
                                                           tokens_per_microbatch=256).items}

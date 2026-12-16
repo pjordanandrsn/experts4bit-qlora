@@ -90,3 +90,130 @@ def test_held_logits_only_on_the_stock_loss():
              for T in (1024, 4096)}
     assert "logits held by the caller" in names[1024]          # T x V x 4 under the 1 GiB gate: stock loss
     assert "logits held by the caller" not in names[4096]      # chunked: no logits are returned
+
+
+# --- the padded block's columns and the routed copies, measured on the installed kernel (#2213) -----------------------------
+# One MoE layer's two delta calls as fused_experts_train_forward makes them (gate_up on the routed rows, the epilogue, down on its
+# output; grad on, as the checkpoint's recompute runs) and their backward, through the installed nf4_qlora on CPU. Every storage
+# the ops allocate is followed by a StorageWeakRef, so a block an autograd node saves, or a view pins, stays counted until it is
+# freed. Padded blocks are told apart by size: no other tensor here has P x (a width) elements, which each case asserts.
+
+def _layer_pair(q, *, H, inter, gated, adapter_dtype, sizes):
+    import torch
+    import torch.nn.functional as F
+    from torch.multiprocessing.reductions import StorageWeakRef
+    from torch.utils._python_dispatch import TorchDispatchMode
+    from torch.utils._pytree import tree_leaves
+
+    dt = {"bf16": torch.bfloat16, "fp32": torch.float32}[adapter_dtype]
+    ab, fo, r, Tk = recipe._ADAPTER_BYTES[adapter_dtype], (2 * inter if gated else inter), 4, sum(sizes)
+    rows = [s for s in sizes if s]
+    if Tk >= q._PAD_BUCKETS_AUTO_MIN_ROWS:
+        P = sum(g * w for g, w in q._pad_buckets(rows)[1])
+    elif adapter_dtype == "fp32":
+        P = q._ladder_up(len(rows)) * q._ladder_up(max(rows))
+    else:
+        P = len(rows) * max(rows)
+    widths = {H, inter, fo}
+    assert not {P * w for w in widths} & {Tk * w for w in widths | {r, 1}}, "a padded size collides with a routed one"
+
+    class Live(TorchDispatchMode):
+        def __init__(self):
+            super().__init__()
+            self.refs, self.hw = {"padded": {}, "cast": {}}, 0
+
+        def live(self, kind):
+            return sum(n for ref, n in self.refs[kind].values() if not ref.expired())
+
+        def __torch_dispatch__(self, func, types, args=(), kwargs=None):
+            out = func(*args, **(kwargs or {}))
+            held = {t.untyped_storage().data_ptr() for t in tree_leaves((args, kwargs)) if isinstance(t, torch.Tensor)}
+            for t in tree_leaves(out):
+                if not isinstance(t, torch.Tensor) or not t.untyped_storage().nbytes() or t.untyped_storage().data_ptr() in held:
+                    continue
+                if t.dtype == dt and t.numel() in {P * w for w in widths}:
+                    kind = "padded"
+                elif (func is torch.ops.aten._to_copy.default and dt != torch.bfloat16 and t.dtype == dt
+                      and args[0].dtype == torch.bfloat16 and tuple(t.shape) in {(Tk, H), (Tk, inter)}):
+                    kind = "cast"                          # a routed bf16 activation copied into the adapters' dtype
+                else:
+                    continue
+                s = t.untyped_storage()
+                self.refs[kind][s.data_ptr()] = (StorageWeakRef(s), s.nbytes())
+            self.hw = max(self.hw, self.live("padded"))
+            return out
+
+    g = torch.Generator().manual_seed(2213)
+    a = torch.randn(Tk, H, generator=g).to(torch.bfloat16).requires_grad_(True)
+    A1, B1, A2, B2 = ((torch.randn(len(sizes), *shape, generator=g) * 0.02).to(dt).requires_grad_(True)
+                      for shape in ((r, H), (fo, r), (r, inter), (H, r)))
+    ids = list(range(len(sizes)))
+    p0 = dict(q.LORA_PATH_STATS)
+    census = Live()
+    with census:
+        proj = q.lora_delta_grouped(a, A1, B1, sizes, ids, 2.0).to(torch.bfloat16)   # out + delta.to(out.dtype)
+        h = F.silu(proj[:, :inter]) * proj[:, inter:] if gated else F.relu(proj)
+        down = q.lora_delta_grouped(h.contiguous(), A2, B2, sizes, ids, 2.0).to(torch.bfloat16)
+        held_casts = census.live("cast")                   # what the forward leaves for the backward
+        down.sum().backward()
+    paths = {k for k in p0 if q.LORA_PATH_STATS[k] != p0[k]}
+    if paths == {"padded_bucketed"}:
+        assert q.LORA_PAD_WASTE["last_rows_bucketed"] == P
+    return paths, P, ab, census.hw, held_casts
+
+
+def _routing(tokens, top_k, hot):
+    """64 groups: one at ``hot`` rows, 62 alternating x and 1.5 x (one bucket), and the remainder: the bucketed node's plan pads
+    them as three buckets, the single block as 64 x ``hot``."""
+    small = (tokens * top_k - hot) // 80
+    sizes = [hot] + [small if i % 2 else small * 3 // 2 for i in range(62)]
+    sizes.append(tokens * top_k - sum(sizes))
+    assert min(sizes) > 0 and max(sizes) == hot
+    return sizes
+
+
+PAIRS = [(64, 24, True), (32, 48, True), (32, 48, False)]   # 2H + I binds; H + first_out binds; the backward's H + 2I binds
+
+
+@pytest.mark.parametrize("H,inter,gated", PAIRS)
+@pytest.mark.parametrize("adapter_dtype", ["bf16", "fp32"])
+@pytest.mark.parametrize("route", ["single", "bucketed"])
+def test_padded_columns_and_routed_copies_are_what_the_installed_kernel_holds(monkeypatch, H, inter, gated, adapter_dtype, route):
+    """The estimate's padded columns (grouped_nf4_padded_width) are the high-water of the padded blocks the installed kernel keeps
+    live over a layer's two calls and their backward, byte for byte at its own P, on both routes; and its routed copies
+    (grouped_nf4_routed_cast_bytes) are what the forward leaves live for the backward: fp32 adapters on the single block only."""
+    q = pytest.importorskip("nf4_qlora")
+    for name in [n for n in os.environ if n.startswith("NF4_QLORA_")]:
+        monkeypatch.delenv(name)                           # the kernel's defaults, which the estimate prices
+    tokens, top_k = (96, 2) if route == "single" else (8192, 2)
+    sizes = _routing(tokens, top_k, hot=tokens)
+    paths, P, ab, hw, held_casts = _layer_pair(q, H=H, inter=inter, gated=gated, adapter_dtype=adapter_dtype, sizes=sizes)
+    assert paths == {"padded" if route == "single" else "padded_bucketed"}
+    assert recipe.grouped_nf4_bucketed(top_k=top_k, tokens=tokens) == (route == "bucketed")
+    fo = 2 * inter if gated else inter
+    width, _ = recipe.grouped_nf4_padded_width(hidden=H, first_out=fo, intermediate=inter, bucketed=route == "bucketed")
+    assert hw == P * width * ab, (hw / (P * ab), width)
+    assert held_casts == recipe.grouped_nf4_routed_cast_bytes(top_k=top_k, tokens=tokens, hidden=H, intermediate=inter,
+                                                              adapter_dtype=adapter_dtype)
+    assert (held_casts > 0) == (adapter_dtype == "fp32" and route == "single")
+
+
+def test_the_branch_prices_the_columns_and_the_copies():
+    """The MoE-backward branch is rows x columns x itemsize + the routed copies + the fused workspaces + one layer's recompute,
+    with the rows bound and both terms from their own functions (Qwen3-30B-A3B's widths, the TPEAK shapes)."""
+    topo = describe_moe(os.path.join(HERE, "qwen3-30b-a3b"))
+    st, k = topo.expert_stacks[0], topo.top_k
+    H, inter, fo = st.hidden, st.intermediate, recipe._first_out(st)
+    for adapter_dtype, T in (("bf16", 1024), ("fp32", 1024), ("bf16", 4096), ("fp32", 4096)):
+        s = QLoRASetup(adapter_dtype=adapter_dtype)
+        rows, _ = recipe.grouped_nf4_padded_rows_bound(n_experts=st.n_experts, top_k=k, tokens=T, hidden=H, first_out=fo,
+                                                       intermediate=inter, adapter_dtype=adapter_dtype)
+        bucketed = T * k >= recipe.GNF4_PAD_BUCKETS_MIN_ROWS
+        width, _ = recipe.grouped_nf4_padded_width(hidden=H, first_out=fo, intermediate=inter, bucketed=bucketed)
+        assert width == ((fo + 2 * H) if bucketed else (2 * H + inter))                    # 5,632 and 4,864 at these widths
+        cast = recipe.grouped_nf4_routed_cast_bytes(top_k=k, tokens=T, hidden=H, intermediate=inter, adapter_dtype=adapter_dtype)
+        assert cast == (T * k * (H + inter) * 4 if (adapter_dtype, bucketed) == ("fp32", False) else 0)
+        ab = recipe._ADAPTER_BYTES[adapter_dtype]
+        b, how = recipe._grouped_nf4_backward(topo, s, T, layer=1)
+        assert b == rows * width * ab + cast + recipe.GNF4_FUSED_WORKSPACES * T * k * fo * 2 + 1, (adapter_dtype, T)
+        assert f"{rows} rows x {width} columns x {ab} B" in how and ("copies" in how) == bool(cast)
