@@ -1,5 +1,5 @@
 #!/bin/bash
-# bench/htg/htg_run.sh -- lane HTG, BOX side (bench/htg/HTG-PREREG.md and its Amendment 1; #2191). Started by
+# bench/htg/htg_run.sh -- lane HTG, BOX side (bench/htg/HTG-PREREG.md and its Amendments 1 and 2; #2191). Started by
 # bench/tc1/tc1_drive.sh as its TC1_RUNNER (TC1_EXTRA_STAGE carries this file, htg_measure.py, htg_reduce.py and
 # placement_b.json), so it speaks tc1_drive's contract: the nonce handshake (TC1_RUN_NONCE within 30 s), summary.txt one
 # line per finished process, TC1_EXIT_CODE.<nonce> / TC1_SUCCESS.<nonce> / TP_DONE.<nonce> at the end -- a refusal writes
@@ -11,12 +11,17 @@ W=/root/tc1; cd "$W" || exit 9
 NONCE=${TC1_RUN_NONCE:?}; printf '%s\n' "$NONCE" > TC1_RUN_NONCE
 export HF_HUB_DISABLE_XET=1 TOKENIZERS_PARALLELISM=false
 say(){ echo "[$(date -u +%FT%TZ)] htg: $*"; }
-finish(){ local rc=$1; printf '%s\n' "$rc" > "TC1_EXIT_CODE.$NONCE"; [ "$rc" = 0 ] && : > "TC1_SUCCESS.$NONCE"; : > "TP_DONE.$NONCE"; exit "$rc"; }
-: > summary.txt; mkdir -p logs receipts captures
 # The arena lives OUTSIDE $W: tc1_drive copies $W to the controller each time the summary changes, and SV1's only box ended
-# HARNESS_ERROR copying a 16 GB arena (bench/sv1/RESULTS-sv1.md).
-ARENA=/root/htg-arena/qwen3.nf4; mkdir -p /root/htg-arena
+# HARNESS_ERROR copying a 16 GB arena (bench/sv1/RESULTS-sv1.md). finish removes its directory, so every exit does.
+ARENA=/root/htg-arena/qwen3.nf4
+finish(){ local rc=$1; rm -rf /root/htg-arena; printf '%s\n' "$rc" > "TC1_EXIT_CODE.$NONCE"; [ "$rc" = 0 ] && : > "TC1_SUCCESS.$NONCE"; : > "TP_DONE.$NONCE"; exit "$rc"; }
+: > summary.txt; mkdir -p logs receipts captures /root/htg-arena
 export E4B_SHA=${E4B_SHA:?} GNF4_SHA=${GNF4_SHA:?}
+# Amendment 2: grouped-nf4-gemm is Amendment 1's commit. The tripwire below only compares what pip installed with GNF4_SHA,
+# and tc1_drive.sh fills an unset GNF4_SHA with its own default, so a launch that drops the variable would measure another
+# kernel build and say nothing. Refused before anything is installed (9, as the tripwire's pin refusals).
+GNF4_PIN=30adb1bfa76f95f9ce4a4c29734b8f36de907eca
+[ "$GNF4_SHA" = "$GNF4_PIN" ] || { echo "PIN REFUSED: GNF4_SHA=$GNF4_SHA is not the registered $GNF4_PIN" | tee -a summary.txt; finish 9; }
 QWEN=Qwen/Qwen3-30B-A3B; QWEN_REV=ad44e777bcd18fa416d9da3bd8f70d33ebb85d39     # SV1's pin
 THREADS=$(nproc); [ "$THREADS" -gt 16 ] && THREADS=16
 # The free-disk floor: the model (57 GB), the arena (16 GB), the install and headroom. A box under it is refused before
@@ -67,7 +72,7 @@ echo "qwen3: fetched $(du -shL "$snap" | cut -f1)" | tee -a summary.txt
 say "bake -> $ARENA"
 perl -e 'alarm 3600; exec @ARGV' python -c "from nvme_bake_nf4 import bake_nf4; bake_nf4('$snap', '$ARENA')" > logs/bake.log 2>&1
 rc=$?; echo "bake rc=$rc $(du -sh /root/htg-arena 2>/dev/null | cut -f1) $(tail -1 logs/bake.log | cut -c1-160)" | tee -a summary.txt
-[ "$rc" = 0 ] || { tail -5 logs/bake.log; rm -rf /root/htg-arena; finish 31; }   # 31: not a host code (13 would name a disk fault)
+[ "$rc" = 0 ] || { tail -5 logs/bake.log; finish 31; }   # 31: not a host code (13 would name a disk fault)
 
 # proc <tag> <arm R|T> <out json> <htg_measure.py arguments...>: one process, its own flag, one summary line
 proc(){ local tag=$1 arm=$2 out=$3; shift 3
@@ -85,7 +90,7 @@ for PL in A B; do
   else
     tail -20 "logs/capture_$PL.log"
     # The first process is the first real load of the model and the tier: if it fails, nothing after it can run.
-    [ "$PL" = A ] && { echo "CAPTURE A FAILED: stopping" | tee -a summary.txt; rm -rf /root/htg-arena; finish 32; }
+    [ "$PL" = A ] && { echo "CAPTURE A FAILED: stopping" | tee -a summary.txt; finish 32; }
   fi
 done
 for DRAW in 1 2; do
@@ -96,7 +101,7 @@ done
 python htg_reduce.py . > logs/reduce.log 2>&1; rc=$?
 echo "reduce rc=$rc $(tail -1 logs/reduce.log | cut -c1-400)" | tee -a summary.txt
 # tc1_drive's final rsync copies $W back whole: the captured tensors stay on the box (their hashes are in the receipts).
-rm -rf /root/htg-arena captures/*.pt
+rm -rf captures/*.pt
 n=$(ls receipts/standalone_*.json receipts/step_*.json 2>/dev/null | wc -l | tr -d ' ')
 echo "HTG done: $n of 8 measurement receipts" | tee -a summary.txt
 [ "$n" = 8 ] && [ -s htg_verdict.json ] && finish 0 || finish 11
