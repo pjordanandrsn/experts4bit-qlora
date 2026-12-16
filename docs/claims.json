@@ -13583,6 +13583,34 @@
         "the private receipt store, run p235-5090-1 (receipt.json, teardown-proof.json, the vLLM arm receipts)"
       ],
       "notes": "Pre-registered in e4b#2119 (P58's harness by named edits; the release-provenance rule: PyPI wheels, provenance, release proofs as fast-check and binding; the pre-install guard fit), before any reading. Not measured: TTFT and prefill, other batch sizes or contexts, memory footprint, other checkpoints, GNF4_GEMV_FUSED_REDUCE=1, fp8-KV. The e4b window is not the shipped server's scheduler, and vLLM's slope includes its scheduler and detokenisation, so the engine advantage is understated, not inflated. It licenses nothing and moves no default. STOP-1 (informational): e4b's B=16 step 9.496 ms is outside +-8 % of P54's 11.42 ms on its box."
+    },
+    {
+      "id": "e4b.train.htg.token-gather.qwen3.5090.2026-12-16",
+      "package": "experts4bit-qlora",
+      "area": "train",
+      "model": "Qwen/Qwen3-30B-A3B @ ad44e777bcd1",
+      "claim": "Lane HTG, one RTX 5090, Qwen3-30B-A3B at bf16 on a fixture of 1,024 random token ids: with E4B_HYBRID_TRAIN_GATHER=tokens (opt-in; each bus gathers its rows from the token rows through a composed index, so the fp32 copy of the layer input with one row per (token, expert) is never built), one hybrid-training layer-0 forward on the all-VRAM placement allocates 64.43 MiB less than the default (1,443.30 against 1,507.73 MiB, medians of 20 calls; bar 56 MiB), while the layer's output and its four adapter gradients are byte-equal on layers 0 and 47 under an all-VRAM and a three-bus placement, the gradient to the layer input differs by a relative L2 norm of at most 4.62e-3 (bar 1e-2; the default differs from itself by up to 4.52e-3), and eight training steps' losses stay within 0.0049 of the default's (bar 0.01; the default's own two draws differ by up to 0.0063). HTG's P1 to P5 all read HELD. The default is unchanged.",
+      "value": 64.43,
+      "unit": "MiB, fall in the median allocated bytes of one layer-0 forward (grad enabled, all-VRAM placement), E4B_HYBRID_TRAIN_GATHER=rows minus tokens (20 calls after 4 discarded, every call the same value; 67,563,008 B)",
+      "hardware": "RTX 5090 (sm_120, 32607 MiB, driver 615.71.09), one rented host (AMD Ryzen 7 5700X3D, 16 logical CPUs visible, 126 GiB RAM)",
+      "conditions": "e4b @575fa66b (0.58.1; HTG's harness and Amendment 1, #2194's merge) + grouped-nf4-gemm @30adb1bf (0.51.0, the commit e4b's CI pins); torch 2.8.0+cu128, transformers 5.18.0; Qwen/Qwen3-30B-A3B @ad44e777, bf16 compute, NF4 arena baked on the box; the G5 gate runner's batch (8 x 128 random token ids, seed 1689: 1,024 tokens, 8,192 (token, expert) rows per layer); placement A all-VRAM, placement B Amendment 1's three-bus manifest (rows on layer 0: 3,807 hot / 1,448 cold / 2,937 DRAM; on layer 47: 3,733 / 1,765 / 2,694); per placement one capture, then arm R (rows) and arm T (tokens) standalone calls of _train_forward on the captured inputs: M1 forward bytes with and without gradients (arm R twice), M2 gradients for one fixed upstream gradient at B scale 0.01 (arm R three evaluations, arm T two), M3 the allocation of one layer forward; M4 on placement A: two draws per arm as four processes R T R T, eight steps each under gradient checkpointing; byte comparisons by SHA-256; binding clean (the flag as read at enable time, enable count 48, per-module call counters, manifests, versions); verdict by bench/htg/htg_reduce.py",
+      "measured_on": "2026-12-16",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/htg/RESULTS-htg.md",
+        "bench/htg/HTG-PREREG.md",
+        "bench/htg/HTG-PREREG-AMENDMENT-1.md",
+        "bench/htg/htg_reduce.py",
+        "bench/htg/receipts/htg-5090-1/htg_verdict.json",
+        "bench/htg/receipts/htg-5090-1/receipts/standalone_A_R.json",
+        "bench/htg/receipts/htg-5090-1/receipts/standalone_A_T.json",
+        "bench/htg/receipts/htg-5090-1/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run htg-5090-1 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Pre-registered in #2192, with Amendment 1 in #2194, before any run; work item #2191. e4b against itself on one box: a reading of one layer's forward allocation, not a speed claim and not a claim about the step's peak. The step's training-phase peak (22.681 against 22.748 GiB) and median step time (1.065 against 1.085 s) were recorded over two draws per arm with no bar. The default path does not reproduce its own input gradient or its own losses; the tokens path reproduced both exactly. fp16 and fp32 rest on the CPU tests (tests/test_hybrid_token_gather.py). By the registration, tokens may be proposed as the default in a separate pull request that cites the receipt; E4B_HYBRID_TRAIN_GATHER stays opt-in at rows."
     }
   ]
 }

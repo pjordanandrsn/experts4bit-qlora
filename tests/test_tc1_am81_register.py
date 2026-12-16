@@ -22,6 +22,7 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[1]
 AM81_BASE = "f372d65f629d29020eb2ad94683032e09ba752ed"        # main before amendment 81 (the machine-id pass's merge, #2143)
+AM81_MERGE = "1f43d3648ad3be5ca6ed6a27086ef7b1d97048d9"       # amendment 81's own merge (#2144)
 AM = "bench/tc1/am81-rederive/"
 T = "e4b.train."
 
@@ -63,14 +64,18 @@ DOC_KEEPS = {      # path -> (why, a regex the matched line must satisfy, so a r
 }
 
 
-def _base_register():
-    r = subprocess.run(["git", "-C", str(REPO), "show", f"{AM81_BASE}:docs/claims.json"], capture_output=True, text=True,
+def _register_at(commit):
+    r = subprocess.run(["git", "-C", str(REPO), "show", f"{commit}:docs/claims.json"], capture_output=True, text=True,
                        encoding="utf-8")
     if r.returncode != 0:
         if os.environ.get("CI") == "true":
-            pytest.fail(f"the base commit {AM81_BASE[:8]} is not in this clone (fetch-depth): {r.stderr[:200]}")
-        pytest.skip(f"no {AM81_BASE[:8]} in this clone")
+            pytest.fail(f"the commit {commit[:8]} is not in this clone (fetch-depth): {r.stderr[:200]}")
+        pytest.skip(f"no {commit[:8]} in this clone")
     return {c["id"]: c for c in json.loads(r.stdout)["claims"]}
+
+
+def _base_register():
+    return _register_at(AM81_BASE)
 
 
 @pytest.fixture(scope="module")
@@ -124,7 +129,10 @@ def test_notes_only_rows_change_only_their_notes(registers):
 
 
 def test_no_other_row_changes(registers):
-    base, head = registers
+    """Read at amendment 81's own merge, not at today's head: the amendment changed no other row, and a later lane's new row
+    (HTG's, 2026-12-16, the first since) or a later supersession is not the amendment's change."""
+    base, _ = registers
+    head = _register_at(AM81_MERGE)
     touched = {T + s for s in SUCCESSORS} | {T + s for s in NOTES_ONLY}
     added = {T + s + ".am81" for s in SUCCESSORS}
     assert set(head) == set(base) | added

@@ -216,6 +216,11 @@ host reuse) each stepped the field recipe at 0.847–0.968 of the code before, h
   With fp32 adapters it stepped 0.797 of the time on a host-bound box and 1.031 on a GPU-bound one (medians of two
   draws; registered bound 1.05). With bf16 adapters, the shipped arm, it does not engage (1.002).
   `e4b.train.single-ladder.field.5090.2026-10-08.am81`, `e4b.train.single-ladder-auto.gpu-bound.5090.2026-10-08.am81`
+- `E4B_HYBRID_TRAIN_GATHER=tokens` (hybrid training): one layer's forward allocates 64.43 MiB less, with the same
+  output bytes and the same adapter gradients, on Qwen3-30B-A3B at bf16 (lane HTG, one RTX 5090, a fixture of 1,024
+  tokens). The gradient to the layer input moves by at most 4.62e-3, about what the default moves against itself.
+  The registration lets `tokens` be proposed as the default; no pull request has done so.
+  `e4b.train.htg.token-gather.qwen3.5090.2026-12-16` ([results](../bench/htg/RESULTS-htg.md))
 
 **Energy: on a card that already fits the model, 4-bit costs energy.** `bnb.matmul_4bit` costs 1.748× native bf16's
 J/op at decode, 1.601× at prefill and 1.965× in training. The fused 4-bit MoE forward's J/token at batch 4096 is 0.063
