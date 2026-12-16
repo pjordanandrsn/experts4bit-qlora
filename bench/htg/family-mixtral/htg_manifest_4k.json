@@ -1,0 +1,106 @@
+{
+  "run_id": "__HTG_RUN_ID__",
+  "work_id": "experts4bit-qlora#2191",
+  "role": "CTO",
+  "agent_env": "POD_LAUNCH_AGENT",
+  "preregistration": "experts4bit-qlora bench/htg/HTG-PREREG.md with Amendments 1, 5 and 7 (bench/htg/HTG-PREREG-AMENDMENT-7.md: family mixtral, box htg4k-mixtral-h100nvl-1), at the launch commit",
+  "hypothesis": "Registered rule (HTG-PREREG.md, Amendment 7): with E4B_HYBRID_TRAIN_GATHER=tokens against rows on mistralai/Mixtral-8x7B-Instruct-v0.1 at 4,096 tokens, P1 the layer's forward output is byte-equal, P2 the same-layer adapter gradients are byte-equal, P3 the input-gradient ratio is at most 1e-2, P4 one layer forward allocates at least 117,440,512 B (112 MiB) less on the all-VRAM placement, P5 the eight-step loss agrees within 0.01.",
+  "expected_result": "receipts .../__HTG_RUN_ID__/tc1/: the htg tripwire line, capture_{A,B}.json, standalone_{A,B}_{R,T}.json, step_{R,T}_{1,2}.json, htg_verdict.json, summary.txt, versions.txt, forensics.txt, logs/.",
+  "success_criteria": "the tripwire passes, the ten processes run, the reducer writes htg_verdict.json; the receipts are fetched and the box is torn down.",
+  "failure_criteria": "a staged family or fixture file the kit refuses, a pin other than the launch commit or a missing CPU kernel (box rc 9); less free disk than the family's floor (13); the model fetch (box rc 10), the bake (31), a failed first capture (32) or fewer than eight measurement receipts (11), which the driver reports as 26; dud box; the deadline.",
+  "provider": "vast:verified-secure",
+  "gpu": "H100 NVL",
+  "image": "pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel",
+  "usd_per_hour": 3.5,
+  "wallclock_h": 2.5,
+  "est_usd": 3.0,
+  "role_daily_ceiling": 100,
+  "storage": 220,
+  "vast_disk_gb": 220,
+  "ram": 98,
+  "download_gb": 100,
+  "max_download_usd_per_gb": 0.02,
+  "ssh_ready_s": 420,
+  "command": "GNF4_SHA=30adb1bfa76f95f9ce4a4c29734b8f36de907eca TC1_BOX=A TC1_RUNNER=htg_run.sh TC1_EXTRA_STAGE=\"bench/htg/htg_run.sh bench/htg/htg_measure.py bench/htg/htg_reduce.py bench/htg/htg_family.py bench/htg/family-mixtral/placement_b.json bench/htg/family-mixtral/htg_family.env bench/htg/fixture-4k/htg_fixture.env\" bash bench/tc1/tc1_drive.sh",
+  "command_cwd": "e4b",
+  "guards": [
+    {
+      "repo": "e4b",
+      "path": "bench/tc1/tc1_drive.sh",
+      "pattern": "lane TC1, CONTROLLER side"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/htg/htg_run.sh",
+      "pattern": "lane HTG, BOX side"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/htg/htg_reduce.py",
+      "pattern": "P4_BAR_BYTES = 58_720_256"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/htg/HTG-PREREG.md",
+      "pattern": "**58,720,256 B (56 MiB)**"
+    },
+    {
+      "repo": "e4b",
+      "path": "experts4bit_qlora/engines/hybrid_train.py",
+      "pattern": "_GATHER_ENV = \"E4B_HYBRID_TRAIN_GATHER\""
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/htg/HTG-PREREG-AMENDMENT-1.md",
+      "pattern": "c2209d1377ac4b9054910e8e7377bd93c2a7eeb5e087a636eb288487f2fcdc9c"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/htg/HTG-PREREG-AMENDMENT-7.md",
+      "pattern": "`htg4k-mixtral-h100nvl-1`"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/htg/HTG-PREREG-AMENDMENT-7.md",
+      "pattern": "`577f1e4608b7324f71fc0fe37934693789114815b9675e161fcf1981d4964440`"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/htg/HTG-PREREG-AMENDMENT-7.md",
+      "pattern": "**117,440,512 B (112 MiB)**"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/htg/htg_family.py",
+      "pattern": "\"placement_b_sha256\": \"577f1e4608b7324f71fc0fe37934693789114815b9675e161fcf1981d4964440\""
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/htg/family-mixtral/htg_family.env",
+      "pattern": "HTG_FAMILY=mixtral"
+    },
+    {
+      "repo": "e4b",
+      "path": "experts4bit_qlora/engines/hybrid_train.py",
+      "pattern": "_CPU_MAX_GROUPS = 512"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/htg/fixture-4k/htg_fixture.env",
+      "pattern": "HTG_BATCH=32"
+    }
+  ],
+  "lane_record": {
+    "status": "TEMPLATE_NO_PAID_GO",
+    "min_disk_gb": 160,
+    "filled_at_launch": [
+      "run_id",
+      "heads",
+      "the launcher's own guards",
+      "owner_line"
+    ],
+    "worst_usd": 10.75,
+    "worst_basis": "2.5 h x 3.50 USD/h (GPU + 220 GB storage) + 100 GB x 0.02 USD/GB download",
+    "owner_line": "UNKNOWN until the owner line for Amendment 7's boxes is posted on experts4bit-qlora#2191"
+  }
+}
