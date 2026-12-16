@@ -2648,6 +2648,18 @@ controls. `e4b.parity.granite.paged-vs-own-attention`, `e4b.parity.gptoss.paged-
 `e4b.serve.p68.qwen3.t-gt-1-vs-t1.within-bar.5090.2026-09-24`, `e4b.serve.p64.qwen3.b1.expert-int8-step.5090.2026-09-24`,
 `e4b.serve.p70.qwen3.b1.router-weight-cast.5090.2026-09-25`.
 
+**Route flips between two valid forward paths are mostly carried from below, on three GPU architectures.** Lane RFM
+(Qwen3-30B-A3B, 2,048 tokens of Alpaca text) computes the experts in fp32 instead of bf16 and reads where the top-8
+sets differ. On an H100 NVL, an L40S and a second RTX 5090 machine, each box alone against the same bars, 0.152 to
+0.178 times as many sets flip within one layer as end to end. Every flip within one layer sat within 4 bf16 ulps of a
+tie between the 8th and 9th router logits, but so did 0.565 to 0.566 of all decisions, and the bf16 reference repeated
+itself exactly on each box. The second RTX 5090 wrote the first's receipts byte for byte (the first box: #2208).
+`e4b.parity.rfm.route-flips-accumulate.qwen3.h100nvl.2026-12-16`,
+`e4b.parity.rfm.route-flips-accumulate.qwen3.l40s.2026-12-16`,
+`e4b.parity.rfm.route-flips-accumulate.qwen3.5090.2026-12-16.second-host`,
+`e4b.parity.rfm.local-flip-margin.qwen3.h100nvl.2026-12-16`, `e4b.parity.rfm.local-flip-margin.qwen3.l40s.2026-12-16`,
+`e4b.parity.rfm.local-flip-margin.qwen3.5090.2026-12-16.second-host` ([results](../bench/rfm/RESULTS-rfm-boxes-2-4.md))
+
 ---
 
 ## Defaults and the reads behind them
@@ -3717,6 +3729,12 @@ Active claims (projection of docs/claims.json, each quoted up to 320 characters;
 - e4b.train.htg.token-gather.qwen3.5090.2026-12-16.second-host [measured]: Lane HTG's replication box (Amendment 3), a second RTX 5090 on another machine, Qwen3-30B-A3B at bf16 on a fixture of 1,024 random token ids: with E4B_HYBRID_TRAIN_GATHER=tokens against rows, one hybrid-training layer-0 forward on the all-VRAM placement allocates 63.80 MiB less (1,443.30 against 1,507.10 MiB, medians …
 - e4b.train.htg.token-gather.qwen3.h100nvl.2026-12-16 [measured]: Lane HTG on one H100 NVL (Hopper; Amendment 4), Qwen3-30B-A3B at bf16 on a fixture of 1,024 random token ids: with E4B_HYBRID_TRAIN_GATHER=tokens against rows, one hybrid-training layer-0 forward on the all-VRAM placement allocates 65.59 MiB less (1,442.35 against 1,507.94 MiB, medians of 20 calls …
 - e4b.train.htg.token-gather.qwen3.l40s.2026-12-16 [measured]: Lane HTG on one L40S (Ada; Amendment 4), Qwen3-30B-A3B at bf16 on a fixture of 1,024 random token ids: with E4B_HYBRID_TRAIN_GATHER=tokens against rows, one hybrid-training layer-0 forward on the all-VRAM placement allocates 63.03 MiB less (1,446.96 against 1,509.99 MiB, medians of 20 calls …
+- e4b.parity.rfm.route-flips-accumulate.qwen3.h100nvl.2026-12-16 [measured]: Lane RFM's Hopper box (Amendment 2), one H100 NVL, Qwen3-30B-A3B (NF4 experts on e4b's per-expert reference loop) on 2,048 tokens of Alpaca text: computing the experts in fp32 instead of bf16 from the same NF4 bytes flips the router's top-8 set at 1,965 of 94,208 decisions over layers 2 to 47 when each layer reads the …
+- e4b.parity.rfm.local-flip-margin.qwen3.h100nvl.2026-12-16 [measured]: Lane RFM's Hopper box (Amendment 2), the same run: all 2,034 top-8 sets that flip over layers 1 to 47 (of 96,256 decisions) when each layer reads the bf16 path's own input sit within 2 bf16 ulps of a tie between the router's 8th and 9th logits (bar: 0.90 within 4 ulps), 0.573 of them in their layer's bottom decile of …
+- e4b.parity.rfm.route-flips-accumulate.qwen3.l40s.2026-12-16 [measured]: Lane RFM's Ada box (Amendment 2), one L40S, Qwen3-30B-A3B (NF4 experts on e4b's per-expert reference loop) on 2,048 tokens of Alpaca text: computing the experts in fp32 instead of bf16 from the same NF4 bytes flips the router's top-8 set at 2,508 of 94,208 decisions over layers 2 to 47 when each layer reads the bf16 …
+- e4b.parity.rfm.local-flip-margin.qwen3.l40s.2026-12-16 [measured]: Lane RFM's Ada box (Amendment 2), the same run: all 2,590 top-8 sets that flip over layers 1 to 47 (of 96,256 decisions) when each layer reads the bf16 path's own input sit within 2 bf16 ulps of a tie between the router's 8th and 9th logits (bar: 0.90 within 4 ulps), 0.564 of them in their layer's bottom decile of the …
+- e4b.parity.rfm.route-flips-accumulate.qwen3.5090.2026-12-16.second-host [measured]: Lane RFM's replication box (Amendment 3), an RTX 5090 on a second machine, Qwen3-30B-A3B (NF4 experts on e4b's per-expert reference loop) on 2,048 tokens of Alpaca text: computing the experts in fp32 instead of bf16 from the same NF4 bytes flips the router's top-8 set at 2,077 of 94,208 decisions over layers 2 to 47 …
+- e4b.parity.rfm.local-flip-margin.qwen3.5090.2026-12-16.second-host [measured]: Lane RFM's replication box (Amendment 3), the same run: all 2,157 top-8 sets that flip over layers 1 to 47 (of 96,256 decisions) when each layer reads the bf16 path's own input sit within 2 bf16 ulps of a tie between the router's 8th and 9th logits (bar: 0.90 within 4 ulps), 0.591 of them in their layer's bottom decile …
 
 Open items (no evidence either way):
 
@@ -3724,4 +3742,4 @@ Open items (no evidence either way):
 - e4b.open.tr2-repro-gap [open]: OPEN: no shipped tool bakes the arena. TRAIN_ARENA takes a path to a pre-baked arena, is undocumented in train.py --help, and nvme_arena.bake_expert_tensors only RELOCATES pre-quantised tensors, so reproducing the TR2 training receipt from published artifacts requires writing a quantise-and-emit step yourself (~60 …
 - e4b.open.int8-offload-confounded [open]: OPEN/DOWNGRADED: 'int8-offload posts the best training eval' is confounded. The audit found an evaluator offset (0.0026-0.0054) the same order as the placement gaps being claimed (0.0015-0.0108), and the bundle's consolidated CSV mislabels host for 6 of 12 repeat jobs.
 
-(477 active claims listed, 3 open, 0 projected; retired and superseded claims are omitted on purpose.)
+(483 active claims listed, 3 open, 0 projected; retired and superseded claims are omitted on purpose.)

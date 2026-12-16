@@ -541,6 +541,18 @@ controls. `e4b.parity.granite.paged-vs-own-attention`, `e4b.parity.gptoss.paged-
 `e4b.serve.p68.qwen3.t-gt-1-vs-t1.within-bar.5090.2026-09-24`, `e4b.serve.p64.qwen3.b1.expert-int8-step.5090.2026-09-24`,
 `e4b.serve.p70.qwen3.b1.router-weight-cast.5090.2026-09-25`.
 
+**Route flips between two valid forward paths are mostly carried from below, on three GPU architectures.** Lane RFM
+(Qwen3-30B-A3B, 2,048 tokens of Alpaca text) computes the experts in fp32 instead of bf16 and reads where the top-8
+sets differ. On an H100 NVL, an L40S and a second RTX 5090 machine, each box alone against the same bars, 0.152 to
+0.178 times as many sets flip within one layer as end to end. Every flip within one layer sat within 4 bf16 ulps of a
+tie between the 8th and 9th router logits, but so did 0.565 to 0.566 of all decisions, and the bf16 reference repeated
+itself exactly on each box. The second RTX 5090 wrote the first's receipts byte for byte (the first box: #2208).
+`e4b.parity.rfm.route-flips-accumulate.qwen3.h100nvl.2026-12-16`,
+`e4b.parity.rfm.route-flips-accumulate.qwen3.l40s.2026-12-16`,
+`e4b.parity.rfm.route-flips-accumulate.qwen3.5090.2026-12-16.second-host`,
+`e4b.parity.rfm.local-flip-margin.qwen3.h100nvl.2026-12-16`, `e4b.parity.rfm.local-flip-margin.qwen3.l40s.2026-12-16`,
+`e4b.parity.rfm.local-flip-margin.qwen3.5090.2026-12-16.second-host` ([results](../bench/rfm/RESULTS-rfm-boxes-2-4.md))
+
 ---
 
 ## Defaults and the reads behind them
