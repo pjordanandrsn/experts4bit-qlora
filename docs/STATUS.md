@@ -216,11 +216,6 @@ host reuse) each stepped the field recipe at 0.847–0.968 of the code before, h
   With fp32 adapters it stepped 0.797 of the time on a host-bound box and 1.031 on a GPU-bound one (medians of two
   draws; registered bound 1.05). With bf16 adapters, the shipped arm, it does not engage (1.002).
   `e4b.train.single-ladder.field.5090.2026-10-08.am81`, `e4b.train.single-ladder-auto.gpu-bound.5090.2026-10-08.am81`
-- `E4B_HYBRID_TRAIN_GATHER=tokens` (hybrid training): one layer's forward allocates 64.43 MiB less, with the same
-  output bytes and the same adapter gradients, on Qwen3-30B-A3B at bf16 (lane HTG, one RTX 5090, a fixture of 1,024
-  tokens). The gradient to the layer input moves by at most 4.62e-3, about what the default moves against itself.
-  The registration lets `tokens` be proposed as the default; no pull request has done so.
-  `e4b.train.htg.token-gather.qwen3.5090.2026-12-16` ([results](../bench/htg/RESULTS-htg.md))
 
 **Energy: on a card that already fits the model, 4-bit costs energy.** `bnb.matmul_4bit` costs 1.748× native bf16's
 J/op at decode, 1.601× at prefill and 1.965× in training. The fused 4-bit MoE forward's J/token at batch 4096 is 0.063
@@ -545,6 +540,7 @@ controls. `e4b.parity.granite.paged-vs-own-attention`, `e4b.parity.gptoss.paged-
 | PyTorch's reentrant checkpoint | `enable_fast_train` (a `Trainer` with `gradient_checkpointing=True` re-enables Hugging Face's) | `E4B_CKPT_OFFLOAD=0` | `e4b.train.ckpt-flavour.default.5090.2026-10-07.am81` |
 | chunked held-out loss | `enable_fast_train` | `E4B_CHUNKED_EVAL_LOSS=0` | `e4b.train.chunked-eval-loss.packed-4k.5090.2026-10-07` |
 | expert combine over row chunks | `enable_fast_train` | `E4B_COMBINE_CHUNK=0` | `e4b.train.combine-row-chunks.packed-4k.5090.2026-10-07` |
+| hybrid training's gate_up input gathered from the token rows, so the fp32 copy with one row per (token, expert) is never built (one layer's forward allocates 64.43 MiB less, with the same output bytes and adapter gradients; the gradient to the layer input moves by at most 4.62e-3, about what `rows` moves against itself; read on Qwen3-30B-A3B at bf16 on a fixture; a compute dtype other than bf16, fp16 or fp32 keeps `rows`, recorded in `hybrid_train_stats`) | `enable_hybrid_train` | `E4B_HYBRID_TRAIN_GATHER=rows` | `e4b.train.htg.token-gather.qwen3.5090.2026-12-16` |
 | fused q/k/v training projection (Qwen3-MoE, NF4 attention with adapters; 0.868–0.906 of the step on two RTX 5090 hosts (medians of two draws), 13.9–14.6 % fewer launches, about 24 MB; `disable_fast_train` restores the three projections) | `enable_fast_train` | `E4B_TRAIN_FUSE_QKV=0` | `e4b.train.p129.fused-qkv.qwen3.5090.2026-10-10.am81`, `e4b.train.p129.fused-qkv.second-host.5090.2026-10-10.am81` |
 | bucketed LoRA-delta padding, compact | grouped-nf4-gemm | `NF4_QLORA_PAD_BUCKETS=0`, `NF4_QLORA_COMPACT_BUCKETS=0` | `e4b.train.pad-buckets.auto.default-decision.5090.2026-10-06`, `e4b.train.compact-buckets.packed-4k.5090.2026-10-07` |
 | bucketed CUDA-graph decode (sm_89+) | `serve_paged` | `E4B_PAGED_GRAPHS=0` | `e4b.serve.p109.decode-graphs-vs-eager-default.qwen3.5090.2026-10-03`, `e4b.serve.p110.graph-arithmetic-quality.qwen3.5090.2026-10-03` |
