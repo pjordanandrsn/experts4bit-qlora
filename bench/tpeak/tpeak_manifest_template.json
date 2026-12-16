@@ -1,0 +1,41 @@
+{
+  "run_id": "__TPEAK_RUN_ID__",
+  "work_id": "experts4bit-qlora#2213",
+  "role": "CTO",
+  "agent_env": "POD_LAUNCH_AGENT",
+  "preregistration": "experts4bit-qlora bench/tpeak/TPEAK-PREREG.md, at the launch commit",
+  "hypothesis": "Registered rule (TPEAK-PREREG.md): on Qwen3-30B-A3B at e4b's defaults, P0 recipe.estimate_qlora_footprint covers the training peak of fd8, fd32 and f32a8; P1 at 8 x 128 the LM-loss backward holds it; P2 at 32 x 128 a backward bracket holds it; P3 with fp32 adapters a layer's recompute or MoE backward holds it; P4 the two grouped-nf4-gemm builds give the same requested bytes bracket for bracket in step 2 at 8 x 128; P5 at 32 x 128 #594 lowers each step-2 MoE-backward bracket by at most its padded grads and changes no other; P6 it lowers step 2's peak only if a MoE backward holds it.",
+  "expected_result": "receipts .../__TPEAK_RUN_ID__/tc1/: the two tripwire lines, tokens.json, receipts/{fd8,pre8,fd32,pre32,cd8,cl8,f32a8,keep8,ref8}.json, tpeak_verdict.json, summary.txt, versions.txt, forensics.txt, logs/.",
+  "success_criteria": "both tripwires pass, the nine arms run, the reducer writes tpeak_verdict.json; the receipts are fetched and the box is torn down.",
+  "failure_criteria": "a pin other than the registered one or a failed tripwire (box rc 9); the model fetch (10), the dataset (30), the packing (31), a first arm that leaves no receipt (32) or fewer than nine arm receipts (11), which the driver reports as 26; a box under the disk floor (13); dud box; the deadline.",
+  "provider": "vast:verified-secure",
+  "gpu": "RTX 5090",
+  "image": "pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel",
+  "usd_per_hour": 1.0,
+  "wallclock_h": 2.0,
+  "est_usd": 2.9,
+  "role_daily_ceiling": 100,
+  "storage": 160,
+  "vast_disk_gb": 160,
+  "ram": 98,
+  "download_gb": 80,
+  "max_download_usd_per_gb": 0.02,
+  "ssh_ready_s": 420,
+  "command": "GNF4_SHA=b4c44dbf2a4847ab64850830263bc6c26242347c TC1_BOX=A TC1_RUNNER=tpeak_run.sh TC1_EXTRA_STAGE=\"bench/tpeak/tpeak_run.sh bench/tpeak/tpeak_census.py bench/tpeak/tpeak_reduce.py\" bash bench/tc1/tc1_drive.sh",
+  "command_cwd": "e4b",
+  "guards": [
+    { "repo": "e4b", "path": "bench/tc1/tc1_drive.sh", "pattern": "lane TC1, CONTROLLER side" },
+    { "repo": "e4b", "path": "bench/tpeak/tpeak_run.sh", "pattern": "lane TPEAK, BOX side" },
+    { "repo": "e4b", "path": "bench/tpeak/tpeak_reduce.py", "pattern": "BAR_BYTES = 250_000_000" },
+    { "repo": "e4b", "path": "bench/tpeak/TPEAK-PREREG.md", "pattern": "**0.25 GB (250,000,000 B)**" },
+    { "repo": "e4b", "path": "experts4bit_qlora/train.py", "pattern": "_clock = _census.PhaseClock() if _census.enabled() else None" }
+  ],
+  "lane_record": {
+    "status": "TEMPLATE_NO_PAID_GO",
+    "min_disk_gb": 100,
+    "filled_at_launch": ["run_id", "heads", "the launcher's own guards", "owner_line"],
+    "worst_usd": 3.6,
+    "worst_basis": "2.0 h x 1.00 USD/h (GPU + 160 GB storage) + 80 GB x 0.02 USD/GB download",
+    "owner_line": "UNKNOWN: experts4bit-qlora#2213 carries no owner line yet; the run needs one naming the box class and a spend ceiling"
+  }
+}
