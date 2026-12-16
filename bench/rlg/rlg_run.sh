@@ -83,14 +83,44 @@ PYT
 cat logs/tripwire.log | tee -a summary.txt
 nvidia-smi --query-gpu=name,memory.total,driver_version,pcie.link.gen.max,pcie.link.width.max --format=csv,noheader | tee forensics.txt
 lscpu | grep "Model name" | tee -a forensics.txt; grep -E "MemTotal|MemAvailable" /proc/meminfo | tee -a forensics.txt; df -h /root | tail -1 | tee -a forensics.txt
+# ---- the model download (RLG Amendment 1, #2211): the only lines of this script Amendment 1 changes, up to the end marker ----
+# HTG Amendment 13's download (#2191), with RLG's names. huggingface_hub 2.x downloads through httpx2, which offers
+# `Accept-Encoding: br` whenever a brotli module imports and decodes br with Decompressor.process(data, output_buffer_limit=...)
+# (httpx2 2.18.1, _decoders.py:192). Only brotli 1.2.0 and later take that argument (httpx2's own brotli extra asks for
+# >=1.2.0). The image's conda Brotli is older and the CDN sends some of a repository's JSON files br-encoded, so two of HTG's
+# boxes died in the same fetch code with "process() takes no keyword arguments". brotli>=1.2.0 goes in here, before pip freeze, and
+# a br body is decoded through httpx2 before the fetch; the line that check prints (the versions) goes to summary.txt. A failed
+# install or check ends the box with 10, the fetch's code. brotli only decodes HTTP responses: the processes read disk.
+perl -e 'alarm 600; exec @ARGV' python -m pip install -q --no-input --prefer-binary "brotli>=1.2.0" > logs/fetch_deps.log 2>&1 \
+  && python -c "
+import importlib.metadata as md, brotli, httpx2
+body = bytes(range(256)) * 8192
+got = httpx2.Response(200, headers={'Content-Encoding': 'br'}, content=brotli.compress(body)).read()
+assert got == body, 'httpx2 decoded a br body to other bytes'
+print('fetch decoder OK: brotli', md.version('brotli'), 'httpx2', md.version('httpx2'), 'huggingface_hub', md.version('huggingface_hub'))" >> logs/fetch_deps.log 2>&1 \
+  || { tail -5 logs/fetch_deps.log; echo "qwen3: FETCH DEPS FAILED" | tee -a summary.txt; finish 10; }
+grep '^fetch decoder OK: ' logs/fetch_deps.log | tee -a summary.txt
 pip freeze > versions.txt 2>/dev/null
 
 say "fetch $QWEN @$QWEN_REV"
+# Up to 3 attempts in one process under the one 3,600 s alarm, 30 s apart; an attempt does not fetch again the files an earlier
+# one finished. Each failed attempt is a line in the fetch log, and the summary says which attempt fetched.
 snap=$(perl -e 'alarm 3600; exec @ARGV' python -c "
+import sys, time
 from huggingface_hub import snapshot_download
-print(snapshot_download('$QWEN', revision='$QWEN_REV', allow_patterns=['*.json','*.safetensors','tokenizer*','*.model','*.txt','*.jinja']))" 2> logs/fetch_qwen3.log | tail -1)
+for attempt in (1, 2, 3):
+    try:
+        print(snapshot_download('$QWEN', revision='$QWEN_REV', allow_patterns=['*.json','*.safetensors','tokenizer*','*.model','*.txt','*.jinja']))
+        break
+    except Exception as exc:
+        print(f'rlg fetch: attempt {attempt} of 3 failed: {type(exc).__name__}: {exc}', file=sys.stderr, flush=True)
+        if attempt == 3:
+            raise
+        time.sleep(30)" 2> logs/fetch_qwen3.log | tail -1)
 [ -d "$snap" ] || { tail -5 logs/fetch_qwen3.log; echo "qwen3: FETCH FAILED" | tee -a summary.txt; finish 10; }
-echo "qwen3: fetched $(du -shL "$snap" | cut -f1)" | tee -a summary.txt
+tries=$(grep -c '^rlg fetch: attempt ' logs/fetch_qwen3.log)
+echo "qwen3: fetched $(du -shL "$snap" | cut -f1) on attempt $((tries + 1)) of 3" | tee -a summary.txt
+# ---- end of the model download ----
 
 say "dataset alpaca (tp4_alpaca.py: unsloth/alpaca-cleaned @ pinned revision)"
 (cd "$W/data" && perl -e 'alarm 900; exec @ARGV' python "$W/tp4_alpaca.py" --out "$W/data/ds_alpaca.json") > logs/dataset_alpaca.log 2>&1 \
