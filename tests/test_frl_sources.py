@@ -137,7 +137,7 @@ def test_the_download_is_rlg_amendment_1s_block_with_frls_names(runner):
 def test_the_runners_are_executable_and_lf_only(runner):
     data = (FRL / runner).read_bytes()
     assert b"\r" not in data and data.startswith(b"#!/bin/bash\n")
-    done = subprocess.run(["git", "-C", str(REPO), "ls-files", "-s", f"bench/frl/{runner}"], capture_output=True,
+    done = subprocess.run(["git", "-C", str(REPO), "ls-tree", "HEAD", f"bench/frl/{runner}"], capture_output=True,
                           text=True)
     if done.returncode != 0 or not done.stdout:
         pytest.skip("not a git checkout of this tree")
