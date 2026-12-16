@@ -6,4 +6,7 @@
   predictions and what each outcome licenses.
 - `bench/shared-basis/sb_analyze.py` is that read (CPU, torch only); `tests/test_sb_analyze.py` is its Level 1: planted
   structure detected, random factors not, the init reconstruction checked against the shipped `ExpertsLoRA`, and 20 mutants.
+- `SHARED-BASIS-PREREG-AMENDMENT-1.md`, written before any output of the read was looked at: a pilot also needs the
+  reproducibility control and P4 HELD, the run module that may produce a reading is pinned by sha256, and per-adapter runs
+  are merged by one `reduce`. No bar moves.
 - A shared-basis pilot or a training run is not authorized here; the issue number is not yet assigned.

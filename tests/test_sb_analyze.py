@@ -10,6 +10,7 @@ import importlib.util
 import json
 import math
 import struct
+import types
 from pathlib import Path
 
 import pytest
@@ -336,6 +337,91 @@ def check_agreement(sb):
     return sb.p5_pair(a, b)["verdict"] == sb.HELD
 
 
+def check_pilot_needs_controls(sb):
+    """Amendment 1: a pilot needs P5 and P4 HELD; without the reproducibility control (S4x absent: P5 VOID) or with
+    P4 UNTESTED, no side is PILOT. A missing primary makes P3 VOID."""
+    D, Nd, U = sb.DETECTED, sb.NOT_DETECTED, sb.UNTESTED
+    good = _fx(sb, D, Nd, Nd, delta=D)
+    out = sb.reduce({"S3N": good, "S3D": good, "QA": good})
+    if out["predictions"]["P5"]["verdict"] != sb.VOID:
+        return False
+    if any(v["outcome"] == sb.PILOT for v in out["outcomes"].values()):
+        return False
+    shaky = _fx(sb, D, Nd, Nd, delta=D)
+    for i in range(6):
+        shaky["layers"][str(i)]["gu_out"] = {"label": U}
+        shaky["layers"][str(i)]["dn_in"] = {"label": U}
+    out = sb.reduce(_all(good, S3N=shaky, S3D=shaky))
+    if out["predictions"]["P4"]["verdict"] != U or out["outcomes"]["dn_out"]["outcome"] == sb.PILOT:
+        return False
+    out = sb.reduce(_all(good, S3D=None))
+    return out["predictions"]["P3"]["cells"]["S3D"] == sb.VOID
+
+
+def check_both_primaries(sb):
+    """Amendment 1: PILOT needs BOTH primaries USABLE, and NULL_RESULT needs BOTH primaries NOT_DETECTED."""
+    D, Nd = sb.DETECTED, sb.NOT_DETECTED
+    good = _fx(sb, D, Nd, Nd, delta=D)
+    weak = _fx(sb, D, Nd, Nd, delta=D, usable=False)
+    out = sb.reduce(_all(good, S3D=weak))
+    if out["outcomes"]["dn_out"]["outcome"] != sb.SHARED_ONLY:
+        return False
+    none = _fx(sb, Nd, Nd, Nd, delta=Nd)
+    mixed = _fx(sb, Nd, Nd, Nd, delta=Nd)
+    for i in range(8):
+        mixed["layers"][str(i)]["dn_out"] = {"label": D, "usable": False}
+    out = sb.reduce(_all(none, S3D=mixed, S4D=mixed))
+    return out["outcomes"]["dn_out"]["outcome"] == sb.NONE
+
+
+def check_usable_needs_capture(sb):
+    """S5 fix: a few heavy experts sharing a subspace beside many light random ones pool most of the energy into 2r
+    directions (DETECTED, F(2r) >= 0.5) while the typical expert keeps little there: not USABLE."""
+    x = _random_factor(61, spread=0.0)
+    x[:4] = _planted_factor(62, e=4, shared=1.0) * 300.0
+    c = _cell(sb, x)
+    return (c["label"] == sb.DETECTED and c["F"]["2"] >= 0.5 and c["capture_2r"]["median"] < 0.5
+            and not c["usable"])
+
+
+def check_reading(sb):
+    """Amendment 1: a reading is the five registered adapters, each from a registered run module at the registered
+    draws, under one torch and one CPU capability."""
+    env = {"torch": "2.14.1", "cpu_capability": "DEFAULT", "module_sha256": next(iter(sb.RUN_MODULES))}
+
+    def fx(**over):
+        d = {"registered": True, "draws": sb.N_NULL, "pair_draws": sb.N_NULL_PAIR, "power_draws": sb.N_POWER,
+             "environment": dict(env)}
+        d.update(over)
+        return d
+
+    five = {n: fx() for n in sb.REGISTERED}
+    if not sb.is_reading(five):
+        return False
+    bad = [
+        {**five, "QA": fx(environment={**env, "module_sha256": "0" * 64})},
+        {n: fx(environment={**env, "module_sha256": "0" * 64}) for n in sb.REGISTERED},
+        {**five, "QA": fx(environment={**env, "torch": "2.13.0"})},
+        {**five, "QA": fx(draws=60)},
+        {n: v for n, v in five.items() if n != "S4D"},
+    ]
+    return not any(sb.is_reading(b) for b in bad)
+
+
+def check_nonfinite_layer(sb, tmp):
+    """A non-finite B in one layer VOIDs every side of that layer, the ΔA sides included, and no other layer."""
+    path = Path(tmp) / "nan.safetensors"
+    _synthetic_adapter(sb, path)
+    state = sb.read_safetensors(path)
+    state["model.layers.0.mlp.experts.down_lora_B"][0, 0, 0] = float("nan")
+    _write_safetensors(path, state)
+    fx = sb.analyze_fixture("S3N", path, 7, draws=DRAWS, pair_draws=5, power_draws=PDRAWS, log=lambda *_: None)
+    if fx["init"]["accepted"] != "C1":
+        return False
+    l0 = {s: fx["layers"]["0"].get(s, {}).get("label") for s in sb.SIDES + sb.DELTA_SIDES}
+    return set(l0.values()) == {sb.VOID} and fx["layers"]["2"]["dn_out"]["label"] == sb.DETECTED
+
+
 def _write_safetensors(path, tensors):
     header, blobs, off = {}, [], 0
     for k, t in tensors.items():
@@ -512,6 +598,31 @@ def test_run_refuses_unregistered(sb, tmp_path):
     (tmp_path / "o2").mkdir()
     (tmp_path / "o2" / "stale.json").write_text("{}")
     assert sb.main(["run", "--synthetic", "--fixture", f"S3N={path}", "--out", str(tmp_path / "o2")]) == 2
+    # Amendment 1: a duplicate name, an --init for no fixture, and reduce over a missing directory are refused
+    o3 = str(tmp_path / "o3")
+    assert sb.main(["run", "--synthetic", "--fixture", f"S3N={path}", "--fixture", f"S3N={path}", "--out", o3]) == 2
+    assert sb.main(["run", "--synthetic", "--fixture", f"S3N={path}", "--init", "S3X=42", "--out", o3]) == 2
+    assert sb.main(["reduce", "--out", str(tmp_path / "missing")]) == 2
+
+
+def test_pilot_needs_controls(sb):
+    assert check_pilot_needs_controls(sb)
+
+
+def test_both_primaries(sb):
+    assert check_both_primaries(sb)
+
+
+def test_usable_needs_capture(sb):
+    assert check_usable_needs_capture(sb)
+
+
+def test_reading(sb):
+    assert check_reading(sb)
+
+
+def test_nonfinite_layer(sb, tmp_path):
+    assert check_nonfinite_layer(sb, tmp_path)
 
 
 def test_constants_are_the_registered_ones(sb):
@@ -523,6 +634,7 @@ def test_constants_are_the_registered_ones(sb):
     assert (sb.INIT_ACCEPT, sb.INIT_MODES, sb.RANK_TOL, sb.P5_SIDES) == (0.5, ("C1", "C2"), 1e-6, ("gu_out", "dn_out"))
     assert sb.SIDES + sb.DELTA_SIDES == ("gu_in", "gu_out", "dn_in", "dn_out", "gu_in_delta", "dn_in_delta")
     assert list(sb.SIDE_INDEX.values()) == [0, 1, 2, 3, 4, 5]
+    assert sb.RUN_MODULES == {"db4ab753478e3b2dd20c38db04c84e581723c845bcbce02b60cfffa27f4f9ece"}
     assert sb.REGISTERED == {
         "S3N": "af236d7f908bb31883e3b49199083d25e12bda1837ecbb1a803b07d39f65fe8a",
         "S3D": "89851c3c44401a47942fdbbcd35faf76072a4b1e08cc98c858d199339e99876b",
@@ -635,13 +747,21 @@ def _m_delta_next_layer(sb):
     sb.init_for_layer = lambda init, i: init[(i + 1) % len(init)]
 
 
-def _m_licence_ignores_independent(sb):
-    orig = sb.side_verdict
+def _load_mutated(old, new):
+    """A fresh module whose source has `old` (which must occur exactly once) replaced by `new`."""
+    src = SB_PATH.read_text()
+    assert src.count(old) == 1, f"mutant anchor not unique: {old!r}"
+    mod = types.ModuleType("sb_analyze_mutant")
+    mod.__file__ = str(SB_PATH)
+    exec(compile(src.replace(old, new), str(SB_PATH), "exec"), mod.__dict__)  # noqa: S102 -- the shipped source
+    return mod
 
-    def f(labels, want):
-        return sb.HELD if want == sb.DETECTED and labels and labels[0] == sb.NOT_DETECTED else orig(labels, want)
 
-    sb.side_verdict = f
+def _src(old, new):
+    return lambda sb: _load_mutated(old, new)
+
+
+_PILOT_LINE = "elif all(v == HELD for v in prim.values()) and indep == HELD and all(v == HELD for v in controls.values()):"
 
 
 def _m_p2_withholds_nothing(sb):
@@ -694,11 +814,31 @@ MUTANTS = {
     "init accepted on its best tensor": (_m_init_best_tensor, [check_init]),
     "ΔA adds the init": (_m_delta_adds, [check_end_to_end]),
     "ΔA uses the next layer's init": (_m_delta_next_layer, [check_end_to_end]),
-    "the outcome ignores the independent run": (_m_licence_ignores_independent, [check_withholding]),
+    "the outcome ignores the independent run": (
+        _src(_PILOT_LINE, _PILOT_LINE.replace(" and indep == HELD", "")), [check_withholding]),
     "P2 withholds nothing": (_m_p2_withholds_nothing, [check_withholding]),
     "agreement counts one-sided cells": (_m_agreement_one_sided, [check_agreement]),
     "P5 without its 24-cell floor": (_m_no_agree_floor, [check_agreement]),
     "P5 scored on the raw A sides": (_m_p5_raw_sides, [check_agreement]),
+    # Amendment 1
+    "USABLE without the median capture": (
+        _src("and f_obs[DECISION_M] >= USABLE_FLOOR and float(cap.median()) >= USABLE_FLOOR)",
+             "and f_obs[DECISION_M] >= USABLE_FLOOR)"), [check_usable_needs_capture]),
+    "PILOT on any primary": (
+        _src(_PILOT_LINE, _PILOT_LINE.replace("all(v == HELD for v in prim", "any(v == HELD for v in prim")),
+        [check_both_primaries]),
+    "NULL_RESULT on any primary": (
+        _src("elif all(v == HELD for v in absent.values()):", "elif any(v == HELD for v in absent.values()):"),
+        [check_both_primaries]),
+    "PILOT without its controls": (
+        _src(_PILOT_LINE, _PILOT_LINE.replace(" and all(v == HELD for v in controls.values())", "")),
+        [check_pilot_needs_controls]),
+    "the reading ignores the run module": (
+        _src(" and env.get(\"module_sha256\") in RUN_MODULES)", ")"), [check_reading]),
+    "the reading allows mixed environments": (_src("    return len(envs) == 1", "    return True"), [check_reading]),
+    "a non-finite layer keeps its ΔA sides": (
+        _src("        sides = SIDES + (DELTA_SIDES if init[\"init\"] is not None else ())\n        if not finite:",
+             "        sides = SIDES\n        if not finite:"), [check_nonfinite_layer]),
 }
 
 
@@ -706,11 +846,13 @@ MUTANTS = {
 def test_mutant_is_caught(name, tmp_path):
     apply, checks = MUTANTS[name]
     mod = _load()
-    apply(mod)
+    mutated = apply(mod)
+    if mutated is not None:
+        mod = mutated
     red = []
     for chk in checks:
         try:
-            ok = chk(mod, tmp_path) if chk in (check_reader, check_end_to_end) else chk(mod)
+            ok = chk(mod, tmp_path) if chk in (check_reader, check_end_to_end, check_nonfinite_layer) else chk(mod)
         except Exception:  # noqa: BLE001 -- a raise counts as red
             ok = False
         red.append(not ok)

@@ -58,6 +58,10 @@ DETECTED, NOT_DETECTED, UNTESTED, VOID = "DETECTED", "NOT_DETECTED", "UNTESTED",
 HELD, FALSIFIED = "HELD", "FALSIFIED"
 PILOT, SHARED_ONLY, NULL_RESULT, WITHHELD, NONE = "PILOT", "SHARED_NOT_LICENSED", "NULL_RESULT", "WITHHELD", "NONE"
 
+# Amendment 1: the sha256 of the sb_analyze.py that may produce a reading's per-adapter outputs (530edd47's file). A
+# later change to the evaluation code adds its hash here only by amendment, with its own Level 1 pass.
+RUN_MODULES = frozenset({"db4ab753478e3b2dd20c38db04c84e581723c845bcbce02b60cfffa27f4f9ece"})
+
 PRIMARY = ("S3N", "S3D")
 REPLICATION = (("S3N", "S4N"), ("S3D", "S4D"))
 INDEPENDENT = "QA"
@@ -581,11 +585,12 @@ def outcome(side: str, per: dict, fixtures: dict) -> dict:
     absent = {n: side_verdict(side_labels(g(n), side), NOT_DETECTED) for n in PRIMARY}
     if side == "gu_in_delta":
         absent = {n: (v if init_ok(g(n)) else UNTESTED) for n, v in absent.items()}
+    controls = {p: per[p][0] for p in ("P4", "P5")}
     info = {"primary_usable": prim, "independent_detected": indep, "primary_not_detected": absent,
-            "withheld_by": withhold}
+            "withheld_by": withhold, "controls": controls}
     if withhold:
         row = WITHHELD
-    elif all(v == HELD for v in prim.values()) and indep == HELD:
+    elif all(v == HELD for v in prim.values()) and indep == HELD and all(v == HELD for v in controls.values()):
         row = PILOT
     elif per[pred][0] == HELD:
         row = SHARED_ONLY
@@ -594,6 +599,23 @@ def outcome(side: str, per: dict, fixtures: dict) -> dict:
     else:
         row = NONE
     return {"outcome": row, "licence_granted": row == PILOT, **info}
+
+
+def is_reading(fixtures: dict) -> bool:
+    """Amendment 1: the five registered adapters, each run by a registered run module at the registered draws, all
+    under one torch version and one CPU capability."""
+    if set(fixtures) != set(REGISTERED):
+        return False
+    envs = set()
+    for fx in fixtures.values():
+        if not fx:
+            return False
+        env = fx.get("environment") or {}
+        if not (fx.get("registered") is True and fx.get("draws") == N_NULL and fx.get("pair_draws") == N_NULL_PAIR
+                and fx.get("power_draws") == N_POWER and env.get("module_sha256") in RUN_MODULES):
+            return False
+        envs.add((env.get("torch"), env.get("cpu_capability"), env.get("module_sha256")))
+    return len(envs) == 1
 
 
 def reduce(fixtures: dict) -> dict:
@@ -622,13 +644,8 @@ def reduce(fixtures: dict) -> dict:
     p5 = {f"{a}~{b}": p5_pair(g(a), g(b)) for a, b in REPLICATION}
     per["P5"] = (worst(v["verdict"] for v in p5.values()), p5)
     per["P6"] = pv("dn_out", DETECTED, (INDEPENDENT,))
-    reading = all(
-        (fx.get("registered") is True and fx.get("draws") == N_NULL and fx.get("pair_draws") == N_NULL_PAIR
-         and fx.get("power_draws") == N_POWER)
-        for fx in fixtures.values()
-    ) and set(fixtures) == set(REGISTERED)
     return {
-        "reading": reading,
+        "reading": is_reading(fixtures),
         "predictions": {k: {"verdict": v[0], "cells": v[1]} for k, v in per.items()},
         "outcomes": {side: outcome(side, per, fixtures) for side in ("dn_out", "gu_in_delta")},
     }
@@ -656,8 +673,19 @@ def main(argv=None) -> int:
     red.add_argument("--out", required=True)
     a = ap.parse_args(argv)
     out = Path(a.out)
+    if a.cmd == "reduce" and not out.is_dir():
+        print(f"refused: {out} is not a directory of run outputs", file=sys.stderr)
+        return 2
     if a.cmd == "run":
         fixtures = _pairs(a.fixture)
+        names = [it.partition("=")[0] for it in a.fixture]
+        if len(names) != len(set(names)):
+            print(f"refused: a fixture name is given twice ({names})", file=sys.stderr)
+            return 2
+        if not set(_pairs(a.init)) <= set(fixtures):
+            print(f"refused: --init names {sorted(set(_pairs(a.init)) - set(fixtures))} are not fixtures",
+                  file=sys.stderr)
+            return 2
         unknown = sorted(set(fixtures) - set(REGISTERED))
         if unknown and not a.synthetic:
             print(f"refused: fixture names {unknown} are not registered ({sorted(REGISTERED)})", file=sys.stderr)
