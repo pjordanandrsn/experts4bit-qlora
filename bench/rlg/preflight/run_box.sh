@@ -98,7 +98,9 @@ for FAM in $FAMILIES; do
   (cd "$D" && python rlg_reduce.py . --next > logs/reduce_next.log 2>&1); say "$FAM next (reported only): $(tail -1 "$D/logs/reduce_next.log")"
   proc swaps_C swaps --arm C; proc swaps_F swaps --arm F
   proc step_FS_A_1_offROPE step --arm FS --variant A --draw 1 --knob-off ROPE
-  (cd "$D" && python rlg_reduce.py . > logs/reduce.log 2>&1); say "$FAM reduce: $(tail -1 "$D/logs/reduce.log" | cut -c1-400)"
+  # the box's own reducer reads every receipt VOID on the stand-in's hidden width (its family block records the 128 it loaded),
+  # by design; check_family.py reads the same receipts with that one width in place of the table's
+  (cd "$D" && python rlg_reduce.py . > logs/reduce.log 2>&1); say "$FAM reduce (the box's own, width VOID by design): $(tail -1 "$D/logs/reduce.log" | cut -c1-300)"
   line=$(python "$K/preflight/check_family.py" "$D" "$FAM" "$snap" 2>&1 | tail -1); echo "$line" | tee -a out/box.log
   case "$line" in "PREFLIGHT $FAM OK "*) ;; *) FAILED="$FAILED $FAM";; esac
   keep
