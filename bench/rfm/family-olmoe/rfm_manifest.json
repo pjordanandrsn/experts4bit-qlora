@@ -1,0 +1,115 @@
+{
+  "run_id": "rfm-olmoe-5090-1",
+  "work_id": "experts4bit-qlora#2199",
+  "role": "CTO",
+  "agent_env": "POD_LAUNCH_AGENT",
+  "preregistration": "experts4bit-qlora bench/rfm/RFM-PREREG.md with Amendments 1 and 4 (bench/rfm/RFM-PREREG-AMENDMENT-4.md: family olmoe, box rfm-olmoe-5090-1), at the launch commit",
+  "hypothesis": "Registered rule (RFM-PREREG.md, Amendments 1 and 4): on allenai/OLMoE-1B-7B-0924-Instruct, the bf16 per-expert reference loop (arm R) against the same load with the experts' compute_dtype set to fp32 (arm C), on 2,048 Alpaca tokens: P1 local flips are at most 0.5 x accumulated ones pooled over layers 2-15 and below them at >= 10 of 14 layers; P2 >= 0.50 of local flips (layers 1-15) lie in their layer's bottom margin decile and >= 0.90 within 4 bf16 ulps, at a flip rate there at least 5 times the rate beyond (Amendment 1); P3 arm R repeats itself exactly, or the run is VOID; P4 a table.",
+  "expected_result": "receipts .../rfm-olmoe-5090-1/tc1/: the rfm tripwire and family lines, the fetch decoder line, receipts/route_{R,C}_{1,2}.json each with its family block, rfm_family.env, rfm_verdict.json, summary.txt, versions.txt, forensics.txt, logs/.",
+  "success_criteria": "the tripwire passes, the four processes run, the reducer writes rfm_verdict.json; the receipts are fetched and the box is torn down.",
+  "failure_criteria": "a staged family file the kit refuses, an e4b commit other than the launch commit, another transformers or bitsandbytes, or a router other than the family table's lines (box rc 9); less than 100 GB free (13); the br decoder check, or the model fetch after 3 attempts (10), the dataset (30), a failed R1 (32) or fewer than four receipts (11), which the driver reports as 26; dud box; the deadline.",
+  "provider": "vast:verified-secure",
+  "gpu": "RTX 5090",
+  "image": "pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel",
+  "usd_per_hour": 1.0,
+  "wallclock_h": 2.0,
+  "est_usd": 1.0,
+  "role_daily_ceiling": 100,
+  "storage": 160,
+  "vast_disk_gb": 160,
+  "ram": 98,
+  "download_gb": 80,
+  "max_download_usd_per_gb": 0.02,
+  "ssh_ready_s": 420,
+  "command": "TC1_BOX=A TC1_RUNNER=rfm_run.sh TC1_EXTRA_STAGE=\"bench/rfm/rfm_run.sh bench/rfm/rfm_measure.py bench/rfm/rfm_reduce.py bench/rfm/rfm_family.py bench/rfm/family-olmoe/rfm_family.env\" bash bench/tc1/tc1_drive.sh",
+  "command_cwd": "e4b",
+  "guards": [
+    {
+      "repo": "e4b",
+      "path": "bench/tc1/tc1_drive.sh",
+      "pattern": "lane TC1, CONTROLLER side"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/tp4/tp4_alpaca.py",
+      "pattern": "FILE_SHA256 = \"bd844b8247a0f543804b6ce0882b0aaec4bbf5e8d66167df6213a0f1e4fe878b\""
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/rfm/rfm_run.sh",
+      "pattern": "lane RFM, BOX side"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/rfm/rfm_reduce.py",
+      "pattern": "P2_ULP_BAR = Fraction(9, 10)"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/rfm/rfm_reduce.py",
+      "pattern": "P2_RATE_RATIO = 5"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/rfm/RFM-PREREG.md",
+      "pattern": "**`5324987afa4042556953026289e8dbdbe8a936b32832ed9e603b9192b706a2fb`**"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/rfm/RFM-PREREG-AMENDMENT-1.md",
+      "pattern": "at least **5 times** the rate among those beyond them"
+    },
+    {
+      "repo": "e4b",
+      "path": "experts4bit_qlora/lora.py",
+      "pattern": "compute_dtype = base.compute_dtype if base.compute_dtype is not None else hidden_states.dtype"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/rfm/RFM-PREREG-AMENDMENT-4.md",
+      "pattern": "`rfm-olmoe-5090-1`"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/rfm/RFM-PREREG-AMENDMENT-4.md",
+      "pattern": "2-15, **10 of 14**"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/rfm/rfm_family.py",
+      "pattern": "\"model\": \"allenai/OLMoE-1B-7B-0924-Instruct\", \"revision\": \"7f1c97f440f06ce36705e4f2b843edb5925f4498\""
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/rfm/rfm_family.py",
+      "pattern": "P1_SLACK = 4"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/rfm/family-olmoe/rfm_family.env",
+      "pattern": "RFM_FAMILY=olmoe"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/rfm/rfm_run.sh",
+      "pattern": "\"brotli>=1.2.0\""
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/rfm/rfm_run.sh",
+      "pattern": "for attempt in (1, 2, 3):"
+    }
+  ],
+  "lane_record": {
+    "status": "TEMPLATE_NO_PAID_GO",
+    "min_disk_gb": 100,
+    "filled_at_launch": [
+      "heads",
+      "the launcher's own guards",
+      "the owner line"
+    ],
+    "worst_usd": 3.6,
+    "worst_basis": "2.0 h x 1.00 USD/h (GPU + 160 GB storage) + 80 GB x 0.02 USD/GB download",
+    "owner_line": "UNKNOWN until the owner line for Amendment 4's boxes is posted on experts4bit-qlora#2199"
+  }
+}
