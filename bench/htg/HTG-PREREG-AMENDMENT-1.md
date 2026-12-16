@@ -33,11 +33,23 @@ VOIDs a placement B process whose manifest hash is not this one, and the box's t
 - **M3's entry level** is `torch.cuda.memory_allocated()` read after `reset_peak_memory_stats()`, with the input leaf already
   allocated. The median is over the 20 kept calls.
 - **Each process is bounded at 40 minutes.** A process that does not finish leaves no receipt, and the reducer VOIDs the run.
-- **A failed placement does not stop the other.** If placement B's capture or a standalone process fails, placement A and M4 still
-  run; the missing receipts VOID the run in the reducer, and the summary says which process failed.
+- **A failed placement B does not stop placement A or M4.** A failed capture on placement A stops the box at once (exit 32): it
+  is the first real load of the model and the tier, and nothing after it could run.
+- **A binding failure VOIDs what its own process measured.** The registration says each binding check "VOIDs the run it fails".
+  The reducer reads "run" as the process: a standalone process that does not bind VOIDs its placement's cells, an M4 process
+  that does not bind VOIDs P5, and a missing receipt VOIDs what it would have measured. A cell whose own processes bind keeps
+  its verdict, so a FALSIFIED forward is never hidden by a failure elsewhere.
+- **P2 takes the worst cell**, as the general rule says: one adapter tensor that arm R does not reproduce makes P2 UNTESTED. The
+  registration's own P2 row can also be read as needing only one HELD cell per layer and placement; the stricter reading governs.
+- **Three more equalities bind,** each VOIDing its placement: the two arms' hash of the measured layer's `A` tensors, the `B`
+  scale each arm records, and the versions block. An M4 draw without eight losses VOIDs P5.
+- **Box exit codes.** 9 is the tripwire (a registered code). The model fetch (10), an incomplete run (11), the bake (31) and a
+  failed first capture (32) are not registered with the driver, so the launcher sees 26 and acts on none of them.
+- **The arena is baked outside the driver's working directory** (`/root/htg-arena`), so the driver's copies never carry it.
 
 ## Cost
 
 Screen: one RTX 5090 at no more than 1.00 USD/h with storage, download at no more than 0.02 USD/GB. Worst case 2.5 h x 1.00 +
-80 GB x 0.02 = 4.10 USD, under the 5 USD of the owner line on #2191. One started box; a box that refuses before the model fetch is
-not re-bought without a new line on the issue.
+80 GB x 0.02 = 4.10 USD, under the 5 USD of the owner line on #2191. At most two started boxes, and only while what has been spent
+plus the next box's worst case stays within the 5 USD. A second box is started only after a harness failure that left no
+measurement receipt, with its fix on the launch commit; it never re-runs a box that produced receipts.

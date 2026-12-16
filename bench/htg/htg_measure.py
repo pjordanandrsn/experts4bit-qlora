@@ -115,7 +115,7 @@ def _receipt(args, ctx, extra):
                         "experts4bit-qlora": md.version("experts4bit-qlora"),
                         "grouped-nf4-gemm": md.version("grouped-nf4-gemm"),
                         "e4b_sha": os.environ.get("E4B_SHA", "UNKNOWN"), "gnf4_sha": os.environ.get("GNF4_SHA", "UNKNOWN")},
-           "gpu": torch.cuda.get_device_name(), "gradient_checkpointing": "gradient_checkpointing_enable() with no arguments",
+           "gpu": torch.cuda.get_device_name(),
            "fixture": {"batch": BATCH, "seq": SEQ, "seed": SEED_A}}
     rec.update(extra)
     Path(args.out).write_text(json.dumps(rec, indent=1) + "\n")
@@ -258,7 +258,9 @@ def stage_standalone(args):
     for la in layers:
         cap, up = caps[la], ups[la]
         b_sha = _set_b(ctx, la, scale)
-        cell = {"bus_rows": _bus_rows(ctx, la, cap["top_k_index"]), "b_base_sha256": b_sha}
+        host = ctx["hosts"][la]
+        cell = {"bus_rows": _bus_rows(ctx, la, cap["top_k_index"]), "b_base_sha256": b_sha,
+                "a_sha256": _sha_bytes((_sha_tensor(host.gate_up_lora_A) + _sha_tensor(host.down_lora_A)).encode())}
 
         # M1: forward bytes, under grad and no_grad (arm R twice, for its self-pair)
         m1 = []
@@ -341,9 +343,11 @@ def stage_step(args):
     torch.cuda.synchronize()
     torch.cuda.reset_peak_memory_stats()
     times, losses = _train_loop(ctx, STEPS)                # a fresh optimizer inside
+    ts = sorted(times)
     _receipt(args, ctx, {"draw": args.draw, "losses": losses, "step_s": times,
                          "peak_allocated_bytes": torch.cuda.max_memory_allocated(),
-                         "median_step_s": sorted(times)[len(times) // 2]})
+                         "median_step_s": (ts[len(ts) // 2 - 1] + ts[len(ts) // 2]) / 2,
+                         "gradient_checkpointing": "gradient_checkpointing_enable() with no arguments"})
 
 
 def main():

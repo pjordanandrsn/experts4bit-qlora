@@ -15,6 +15,7 @@ N_MODULES = 48
 P3_BAR = 1e-2                    # also the self-pair above which the reference cannot resolve the bar
 P4_BAR_BYTES = 58_720_256        # 56 MiB
 P5_BAR = 0.01
+N_STEPS = 8
 PLACEMENT_B_SHA256 = "c2209d1377ac4b9054910e8e7377bd93c2a7eeb5e087a636eb288487f2fcdc9c"   # HTG-PREREG-AMENDMENT-1
 ARM_FLAG = {"R": "rows", "T": "tokens"}
 ADAPTERS = ("gate_up_lora_A", "gate_up_lora_B", "down_lora_A", "down_lora_B")
@@ -60,30 +61,39 @@ def binding(rec, measured_all=False):
 
 
 def reduce_run(standalone, steps):
-    """standalone: {(placement, arm): receipt}; steps: {(arm, draw): receipt}. Returns the verdict document."""
-    void = []
+    """standalone: {(placement, arm): receipt}; steps: {(arm, draw): receipt}. Returns the verdict document.
+
+    A binding failure VOIDs the measurements of the process it is in (Amendment 1): a standalone process's failure VOIDs
+    its placement's cells, an M4 process's failure VOIDs P5. A cell whose own processes bind keeps its verdict."""
+    void = {"A": [], "B": [], "M4": []}
     for (pl, arm), rec in sorted(standalone.items()):
-        void += [f"standalone {pl} {arm}: {w}" for w in binding(rec)]
+        void[pl] += [f"standalone {pl} {arm}: {w}" for w in binding(rec)]
     for (arm, draw), rec in sorted(steps.items()):
-        void += [f"step {arm} {draw}: {w}" for w in binding(rec, measured_all=True)]
+        void["M4"] += [f"step {arm} {draw}: {w}" for w in binding(rec, measured_all=True)]
     cells = {"P1": {}, "P2": {}, "P3": {}, "P4": {}, "P5": {}}
 
     for pl in ("A", "B"):
         r, t = standalone.get((pl, "R")), standalone.get((pl, "T"))
         if r is None or t is None:
-            void.append(f"standalone {pl}: a receipt is missing")
+            void[pl].append(f"standalone {pl}: a receipt is missing")
+            for p in ("P1", "P2", "P3") + (("P4",) if pl == "A" else ()):
+                cells[p][f"{pl}/missing"] = "VOID"
             continue
         if r["manifest_sha256"] != t["manifest_sha256"]:
-            void.append(f"standalone {pl}: the arms ran different manifests")
+            void[pl].append(f"standalone {pl}: the arms ran different manifests")
+        if r["scale"].get("scale") != t["scale"].get("scale"):
+            void[pl].append(f"standalone {pl}: the arms used different B scales")
+        if r.get("versions") != t.get("versions"):
+            void[pl].append(f"standalone {pl}: the arms ran different versions")
         for la in sorted(r["cells"]):
             cr, ct = r["cells"][la], t["cells"].get(la)
             if ct is None:
-                void.append(f"standalone {pl} L{la}: arm T has no cell")
+                void[pl].append(f"standalone {pl} L{la}: arm T has no cell")
                 continue
-            if cr["bus_rows"] != ct["bus_rows"] or cr["b_base_sha256"] != ct["b_base_sha256"]:
-                void.append(f"standalone {pl} L{la}: the arms saw different bus rows or adapters")
+            if any(cr[k] != ct[k] for k in ("bus_rows", "b_base_sha256", "a_sha256")):
+                void[pl].append(f"standalone {pl} L{la}: the arms saw different bus rows or adapters")
             if pl == "B" and not all(cr["bus_rows"].get(b, 0) > 0 for b in ("hot", "cold", "dram")):
-                void.append(f"standalone B L{la}: a bus has no rows")
+                void[pl].append(f"standalone B L{la}: a bus has no rows")
             # P1: forward bytes, per grad mode
             for mode in ("grad", "no_grad"):
                 if cr["m1"][0][mode] != cr["m1"][1][mode]:
@@ -111,20 +121,27 @@ def reduce_run(standalone, steps):
         if pl == "A" and "0" in r["cells"] and "0" in t["cells"]:
             fall = r["cells"]["0"]["m3_grad_bytes"]["median"] - t["cells"]["0"]["m3_grad_bytes"]["median"]
             cells["P4"]["A/L0"] = "HELD" if fall >= P4_BAR_BYTES else "FALSIFIED"
+        if void[pl]:                       # this placement's processes did not bind: its cells are VOID
+            for p in cells:
+                for key in cells[p]:
+                    if key.startswith(pl + "/"):
+                        cells[p][key] = "VOID"
 
     # P5: the loss of M4
     draws = {arm: [steps[k]["losses"] for k in sorted(steps) if k[0] == arm] for arm in ("R", "T")}
-    if len(draws["R"]) == 2 and len(draws["T"]) == 2 and len({len(x) for x in draws["R"] + draws["T"]}) == 1:
-        n = len(draws["R"][0])
-        if any(abs(draws["R"][0][s] - draws["R"][1][s]) > P5_BAR for s in range(n)):
-            cells["P5"]["A"] = "UNTESTED"
-        else:
-            ok = all(abs(tl[s] - rl[s]) <= P5_BAR for tl in draws["T"] for rl in draws["R"] for s in range(n))
-            cells["P5"]["A"] = "HELD" if ok else "FALSIFIED"
+    if not (len(draws["R"]) == 2 and len(draws["T"]) == 2 and all(len(x) == N_STEPS for x in draws["R"] + draws["T"])):
+        void["M4"].append(f"M4: not two draws per arm of {N_STEPS} losses each")
+    if len({json.dumps(steps[k].get("versions"), sort_keys=True) for k in steps}) > 1:
+        void["M4"].append("M4: the draws ran different versions")
+    if void["M4"]:
+        cells["P5"]["A"] = "VOID"
+    elif any(abs(draws["R"][0][s] - draws["R"][1][s]) > P5_BAR for s in range(N_STEPS)):
+        cells["P5"]["A"] = "UNTESTED"
     else:
-        void.append("M4: not two draws per arm of equal length")
+        ok = all(abs(tl[s] - rl[s]) <= P5_BAR for tl in draws["T"] for rl in draws["R"] for s in range(N_STEPS))
+        cells["P5"]["A"] = "HELD" if ok else "FALSIFIED"
 
-    verdicts = {p: ("VOID" if void else worst(c.values())) for p, c in cells.items()}
+    verdicts = {p: worst(c.values()) for p, c in cells.items()}
     vs = list(verdicts.values())
     if verdicts["P1"] == "FALSIFIED":
         licence = "the change is withdrawn"
@@ -134,7 +151,8 @@ def reduce_run(standalone, steps):
         licence = "tokens may be proposed as the default in a separate pull request that cites the receipt"
     else:
         licence = "nothing is licensed; the flag stays opt-in at rows; one re-ask may be registered by amendment"
-    return {"schema": "htg-verdict/1", "run_void": void, "verdicts": verdicts, "cells": cells, "licence": licence}
+    return {"schema": "htg-verdict/1", "run_void": void["A"] + void["B"] + void["M4"], "verdicts": verdicts,
+            "cells": cells, "licence": licence}
 
 
 def load_run(run_dir):

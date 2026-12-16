@@ -20,7 +20,7 @@ def _standalone(placement, arm):
     calls = [0] * 48
     calls[0] = calls[47] = 60
     cell = {"bus_rows": {"hot": 4096, "cold": 2048, "dram": 2048} if placement == "B" else {"hot": 8192},
-            "b_base_sha256": "b" * 64,
+            "b_base_sha256": "b" * 64, "a_sha256": "a" * 64,
             "m1": [{"grad": "o" * 64, "no_grad": "n" * 64}] * (2 if arm == "R" else 1),
             "m2_adapter_sha256": [["a1", "a2", "a3", "a4"]] * (3 if arm == "R" else 2),
             "m2_self_pair": 2e-3 if arm == "R" else 0.0,
@@ -30,14 +30,15 @@ def _standalone(placement, arm):
     return {"stage": "standalone", "arm": arm, "placement": placement, "flag_at_enable": hr.ARM_FLAG[arm],
             "stats_gather": [hr.ARM_FLAG[arm]], "enable_count": 48, "n_layers": 48,
             "counters": [[c, c if arm == "T" else 0] for c in calls], "measured_layers": [0, 47], "captures_ok": True,
-            "manifest_sha256": hr.PLACEMENT_B_SHA256 if placement == "B" else "m" * 64,
+            "manifest_sha256": hr.PLACEMENT_B_SHA256 if placement == "B" else "m" * 64, "versions": {"torch": "x"},
             "scale": {"scale": 0.04, "reached": True}, "cells": {"0": copy.deepcopy(cell), "47": copy.deepcopy(cell)}}
 
 
 def _step(arm, draw, losses):
     return {"stage": "step", "arm": arm, "placement": "A", "draw": draw, "flag_at_enable": hr.ARM_FLAG[arm],
             "stats_gather": [hr.ARM_FLAG[arm]], "enable_count": 48, "n_layers": 48,
-            "counters": [[18, 18 if arm == "T" else 0]] * 48, "manifest_sha256": "m" * 64, "losses": list(losses)}
+            "counters": [[18, 18 if arm == "T" else 0]] * 48, "manifest_sha256": "m" * 64, "versions": {"torch": "x"},
+            "losses": list(losses)}
 
 
 def _run():
@@ -63,18 +64,39 @@ def test_a_clean_run_holds_everything_and_licenses_the_proposal():
     assert len(doc["cells"]["P1"]) == 8 and len(doc["cells"]["P2"]) == 16 and len(doc["cells"]["P3"]) == 4
 
 
-def test_arm_t_counter_at_zero_voids_the_run():
+def test_arm_t_counter_at_zero_voids_its_placement():
     def m(sa, st):
         sa[("A", "T")]["counters"][0][1] = 0
     doc = _verdicts(m)
-    assert doc["run_void"] and set(doc["verdicts"].values()) == {"VOID"}
+    assert doc["run_void"]
+    assert doc["verdicts"] == {"P1": "VOID", "P2": "VOID", "P3": "VOID", "P4": "VOID", "P5": "HELD"}
+    assert doc["cells"]["P1"]["B/L0/grad"] == "HELD"            # placement B's own processes bound
     assert doc["licence"].startswith("nothing is licensed")
 
 
-def test_an_enable_count_of_47_voids_the_run():
+def test_an_enable_count_of_47_voids_its_placement():
     def m(sa, st):
         sa[("B", "R")]["enable_count"] = 47
-    assert set(_verdicts(m)["verdicts"].values()) == {"VOID"}
+    doc = _verdicts(m)
+    assert doc["verdicts"]["P1"] == "VOID" and doc["verdicts"]["P4"] == "HELD" and doc["cells"]["P3"]["B/L47"] == "VOID"
+
+
+def test_a_void_elsewhere_does_not_hide_a_falsified_forward():
+    """A differing M1 byte on placement A stays FALSIFIED when an M4 process or placement B did not bind."""
+    def m(sa, st):
+        sa[("A", "T")]["cells"]["0"]["m1"][0]["grad"] = "x" * 64
+        del st[("T", 2)]
+        sa[("B", "R")]["enable_count"] = 47
+    doc = _verdicts(m)
+    assert doc["verdicts"]["P1"] == "FALSIFIED" and doc["verdicts"]["P5"] == "VOID"
+    assert doc["licence"] == "the change is withdrawn"
+
+
+def test_a_missing_placement_voids_what_it_would_have_measured():
+    def m(sa, st):
+        del sa[("B", "T")]
+    doc = _verdicts(m)
+    assert doc["verdicts"]["P1"] == "VOID" and doc["verdicts"]["P4"] == "HELD" and doc["verdicts"]["P5"] == "HELD"
 
 
 def test_one_differing_byte_in_m1_falsifies_p1_and_withdraws_the_change():
@@ -157,17 +179,31 @@ def test_an_adapter_gradient_byte_falsifies_p2_and_an_unstable_reference_is_unte
     assert _verdicts(untested)["verdicts"]["P2"] == "UNTESTED"
 
 
-@pytest.mark.parametrize("why", ("bus", "manifest", "capture"))
-def test_other_binding_failures_void_the_run(why):
+@pytest.mark.parametrize("why", ("bus", "manifest", "capture", "adapters", "scale", "versions"))
+def test_other_binding_failures_void_placement_b(why):
     def m(sa, st):
         if why == "bus":
             sa[("B", "R")]["cells"]["0"]["bus_rows"]["dram"] = 0
             sa[("B", "T")]["cells"]["0"]["bus_rows"]["dram"] = 0
         elif why == "manifest":
             sa[("B", "T")]["manifest_sha256"] = "0" * 64
+        elif why == "capture":
+            sa[("B", "T")]["captures_ok"] = False
+        elif why == "adapters":
+            sa[("B", "T")]["cells"]["47"]["a_sha256"] = "z" * 64
+        elif why == "scale":
+            sa[("B", "T")]["scale"] = {"scale": 0.08, "reached": True}
         else:
-            sa[("A", "T")]["captures_ok"] = False
-    assert set(_verdicts(m)["verdicts"].values()) == {"VOID"}
+            sa[("B", "T")]["versions"] = {"torch": "y"}
+    doc = _verdicts(m)
+    assert doc["verdicts"]["P1"] == "VOID" and doc["verdicts"]["P3"] == "VOID"
+    assert doc["cells"]["P1"]["A/L0/grad"] == "HELD" and doc["verdicts"]["P4"] == "HELD"
+
+
+def test_a_draw_without_eight_losses_voids_p5():
+    def m(sa, st):
+        st[("T", 2)]["losses"] = st[("T", 2)]["losses"][:7]
+    assert _verdicts(m)["verdicts"]["P5"] == "VOID"
 
 
 def test_placement_b_hash_matches_the_committed_manifest():

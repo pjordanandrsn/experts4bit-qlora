@@ -12,7 +12,10 @@ NONCE=${TC1_RUN_NONCE:?}; printf '%s\n' "$NONCE" > TC1_RUN_NONCE
 export HF_HUB_DISABLE_XET=1 TOKENIZERS_PARALLELISM=false
 say(){ echo "[$(date -u +%FT%TZ)] htg: $*"; }
 finish(){ local rc=$1; printf '%s\n' "$rc" > "TC1_EXIT_CODE.$NONCE"; [ "$rc" = 0 ] && : > "TC1_SUCCESS.$NONCE"; : > "TP_DONE.$NONCE"; exit "$rc"; }
-: > summary.txt; mkdir -p logs receipts captures arenas
+: > summary.txt; mkdir -p logs receipts captures
+# The arena lives OUTSIDE $W: tc1_drive copies $W to the controller each time the summary changes, and SV1's only box ended
+# HARNESS_ERROR copying a 16 GB arena (bench/sv1/RESULTS-sv1.md).
+ARENA=/root/htg-arena/qwen3.nf4; mkdir -p /root/htg-arena
 export E4B_SHA=${E4B_SHA:?} GNF4_SHA=${GNF4_SHA:?}
 QWEN=Qwen/Qwen3-30B-A3B; QWEN_REV=ad44e777bcd18fa416d9da3bd8f70d33ebb85d39     # SV1's pin
 THREADS=$(nproc); [ "$THREADS" -gt 16 ] && THREADS=16
@@ -56,17 +59,17 @@ from huggingface_hub import snapshot_download
 print(snapshot_download('$QWEN', revision='$QWEN_REV', allow_patterns=['*.json','*.safetensors','tokenizer*','*.model','*.txt','*.jinja']))" 2> logs/fetch_qwen3.log | tail -1)
 [ -d "$snap" ] || { tail -5 logs/fetch_qwen3.log; echo "qwen3: FETCH FAILED" | tee -a summary.txt; finish 10; }
 echo "qwen3: fetched $(du -shL "$snap" | cut -f1)" | tee -a summary.txt
-say "bake -> arenas/qwen3.nf4"
-perl -e 'alarm 3600; exec @ARGV' python -c "from nvme_bake_nf4 import bake_nf4; bake_nf4('$snap', 'arenas/qwen3.nf4')" > logs/bake.log 2>&1
-rc=$?; echo "bake rc=$rc $(du -sh arenas 2>/dev/null | cut -f1) $(tail -1 logs/bake.log | cut -c1-160)" | tee -a summary.txt
-[ "$rc" = 0 ] || { rm -rf arenas; finish 13; }
+say "bake -> $ARENA"
+perl -e 'alarm 3600; exec @ARGV' python -c "from nvme_bake_nf4 import bake_nf4; bake_nf4('$snap', '$ARENA')" > logs/bake.log 2>&1
+rc=$?; echo "bake rc=$rc $(du -sh /root/htg-arena 2>/dev/null | cut -f1) $(tail -1 logs/bake.log | cut -c1-160)" | tee -a summary.txt
+[ "$rc" = 0 ] || { tail -5 logs/bake.log; rm -rf /root/htg-arena; finish 31; }   # 31: not a host code (13 would name a disk fault)
 
 # proc <tag> <arm R|T> <out json> <htg_measure.py arguments...>: one process, its own flag, one summary line
 proc(){ local tag=$1 arm=$2 out=$3; shift 3
   local flag=rows; [ "$arm" = T ] && flag=tokens
   say "process $tag (arm $arm, E4B_HYBRID_TRAIN_GATHER=$flag)"
   E4B_HYBRID_TRAIN_GATHER=$flag perl -e 'alarm 2400; exec @ARGV' python htg_measure.py "$@" --arm "$arm" \
-      --snap "$snap" --arena arenas/qwen3.nf4 --captures captures --threads "$THREADS" --out "$out" > "logs/$tag.log" 2>&1
+      --snap "$snap" --arena "$ARENA" --captures captures --threads "$THREADS" --out "$out" > "logs/$tag.log" 2>&1
   local rc=$?; echo "$tag rc=$rc $(tail -1 "logs/$tag.log" | cut -c1-240)" | tee -a summary.txt; return $rc; }
 
 for PL in A B; do
@@ -76,6 +79,8 @@ for PL in A B; do
       && proc "standalone_${PL}_T" T "receipts/standalone_${PL}_T.json" standalone --placement "$PL"
   else
     tail -20 "logs/capture_$PL.log"
+    # The first process is the first real load of the model and the tier: if it fails, nothing after it can run.
+    [ "$PL" = A ] && { echo "CAPTURE A FAILED: stopping" | tee -a summary.txt; rm -rf /root/htg-arena; finish 32; }
   fi
 done
 for DRAW in 1 2; do
@@ -85,9 +90,8 @@ done
 
 python htg_reduce.py . > logs/reduce.log 2>&1; rc=$?
 echo "reduce rc=$rc $(tail -1 logs/reduce.log | cut -c1-400)" | tee -a summary.txt
-# tc1_drive's final rsync copies $W back whole: the arena and the captured tensors stay on the box (their hashes are in
-# the receipts). Nothing after this line needs them.
-rm -rf arenas captures/*.pt
+# tc1_drive's final rsync copies $W back whole: the captured tensors stay on the box (their hashes are in the receipts).
+rm -rf /root/htg-arena captures/*.pt
 n=$(ls receipts/standalone_*.json receipts/step_*.json 2>/dev/null | wc -l | tr -d ' ')
 echo "HTG done: $n of 8 measurement receipts" | tee -a summary.txt
 [ "$n" = 8 ] && [ -s htg_verdict.json ] && finish 0 || finish 11
