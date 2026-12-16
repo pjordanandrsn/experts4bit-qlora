@@ -196,9 +196,9 @@ host-bound: absolutes do not travel between hosts, ratios do.
   and when it cannot tell it says full; each job's log says in one line which
   path it took and why.
 - The fast path also lints the changed Python files. That is stricter than the
-  full path, which does not lint `bench/`: a new bench file must pass ruff. One
-  exception: a bench file that already had findings at the base is left as it
-  was.
+  full path, which lints only the bench files its own steps name: a new bench
+  file must pass ruff. One exception: a bench file that already had findings at
+  the base is left as it was.
 - Public text never names the private control plane, its repositories or its
   store. Say what the tool does instead: "the launcher", "the launcher's host
   probe", "the receipt store", "the message bus". `.github/private-markers.txt`
@@ -214,8 +214,9 @@ host-bound: absolutes do not travel between hosts, ratios do.
   harness go in one pull request, as ordered commits on a `registration/<lane>`
   branch. The registration comes first and alone in its commit. That order is
   for review and for precedence on the branch: it shows the registration came
-  before the code. A squash-merge keeps no order, so `main` does not show it. Receipts still ship in a separate pull request, after the run. A
-  pull request too large to review in one read is a finding, not a pass.
+  before the code. A squash-merge keeps no order, so `main` does not show it.
+  Receipts still ship in a separate pull request, after the run. A pull
+  request too large to review in one read is a finding, not a pass.
 - A lane may run before its pull request merges. What the run needs is the
   registration's commit pushed on the `registration/<lane>` branch before any
   data exists. The box installs the lane head: the commit that holds the
@@ -228,9 +229,11 @@ host-bound: absolutes do not travel between hosts, ratios do.
   `registration.json`. `scripts/check_premerge_receipts.py` requires two things
   of `main`'s first-parent history for it: a commit that had the registration
   file with the bytes the box read, and a commit that had the package tree the
-  box installed. A registration amended in place later still passes. The check
-  shows that package tree was on `main`. It does not show the tree held the
-  lane's change; the lane's own binding checks do that.
+  box installed. A registration amended in place after it merged still passes.
+  Before the lane's pull request merges, an amendment is a sibling file: a
+  squash keeps only the final bytes, so an in-place edit voids every earlier
+  run. The check shows that package tree was on `main`. It does not show the
+  tree held the lane's change; where a lane has binding checks, they do that.
 - Docs favour brevity and readability over exhaustive exactness. Say what a
   reader needs in plain sentences; give a number once, with its claim id, and
   leave conditions and caveats to the register and the bench README. A
