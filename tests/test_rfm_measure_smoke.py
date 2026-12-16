@@ -1326,3 +1326,17 @@ if __name__ == "__main__":
     if sys.argv[1:2] != ["--box-python"]:
         sys.exit("this file is a pytest module; `--box-python ...` is the sandbox's interpreter")
     sys.exit(_box_python(sys.argv[2:]))
+
+
+def test_the_4096_token_fixture_box_rehearses_end_to_end(tmp_path):
+    """RFM Amendment 5: the box from bench/rfm/fixture-4k/rfm_manifest.json stages Mixtral's family file and the fixture
+    file; every process reads the first 4,096 ids and records their 2,048-id prefix's hash; the reducer binds to 16 x 256."""
+    _need_box_versions()
+    run = _rehearse(tmp_path / "rfm_fixture_4k", template=RFM / "fixture-4k" / "rfm_manifest.json")
+    summary = _exit_files(run, 0)
+    assert "fixture: 16 x 256 (Amendment 5)" in summary and "RFM done: 4 of 4" in summary, summary
+    for f in sorted((run.w / "receipts").glob("route_*.json")):
+        fx = json.loads(f.read_text())["fixture"]
+        assert (fx["batch"], fx["seq"]) == (16, 256) and len(fx["token_ids_sha256_prefix_2048"]) == 64, f.name
+    doc = json.loads((run.w / "rfm_verdict.json").read_text())
+    assert doc["fixture"] == {"batch": 16, "seq": 256, "tokens": 4096} and doc["family"] == "mixtral", doc.get("run_void")
