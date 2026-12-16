@@ -530,30 +530,6 @@ def _measure_module(name="htg_measure"):
     return mod
 
 
-def _parser(hm, argv):
-    """htg_measure's own parser, lifted out of main(): main() builds it inline, so main() is run up to parse_args."""
-    seen = {}
-
-    class Stop(Exception):
-        pass
-
-    def parse_args(self, args=None, namespace=None):
-        seen["args"] = real_parse(self, argv)
-        raise Stop
-
-    import argparse
-    real_parse = argparse.ArgumentParser.parse_args
-    mp = pytest.MonkeyPatch()
-    mp.setattr(argparse.ArgumentParser, "parse_args", parse_args)
-    try:
-        hm.main()
-    except Stop:
-        pass
-    finally:
-        mp.undo()
-    return seen["args"]
-
-
 # --------------------------------------------------------------------------- #
 # the script
 # --------------------------------------------------------------------------- #
@@ -587,7 +563,7 @@ def test_every_measure_call_parses_and_they_come_in_the_registered_order(box):
     calls = [c for c in box.calls if c["argv"][0] == "htg_measure.py"]
     got = []
     for c in calls:
-        args = _parser(hm, c["argv"][1:])                                  # argparse exits on anything it cannot read
+        args = hm._parser().parse_args(c["argv"][1:])                      # argparse exits on what it cannot read
         assert c["gather"] == hm.ARM_FLAG[args.arm], f"the process's flag {c['gather']!r} is not arm {args.arm}'s"
         assert c["cwd"] == str(box.w.resolve()) or Path(c["cwd"]).resolve() == box.w.resolve()
         assert args.captures == "captures" and args.threads == 16 and Path(args.snap).name == QWEN_REV
@@ -600,7 +576,7 @@ def test_every_measure_call_parses_and_they_come_in_the_registered_order(box):
                    ("capture", "B", "R", 0), ("standalone", "B", "R", 0), ("standalone", "B", "T", 0),
                    ("step", "A", "R", 1), ("step", "A", "T", 1), ("step", "A", "R", 2), ("step", "A", "T", 2)]
     for c in calls:            # tc1_drive copies /root/tc1 back at every new summary line, not only at the end
-        arena = (Path(c["cwd"]) / _parser(hm, c["argv"][1:]).arena).resolve()
+        arena = (Path(c["cwd"]) / hm._parser().parse_args(c["argv"][1:]).arena).resolve()
         assert box.w.resolve() not in arena.parents, f"the arena {arena} is inside the directory the driver copies"
     pip = next(c["argv"] for c in box.calls if c["argv"][:3] == ["-m", "pip", "install"])
     assert f"git+https://github.com/pjordanandrsn/experts4bit-qlora.git@{E4B_SHA}" in pip
@@ -793,6 +769,15 @@ def test_a_flag_that_is_not_the_arms_refuses_before_the_model_loads(here, flag, 
     with pytest.raises(SystemExit, match="E4B_HYBRID_TRAIN_GATHER"):
         here(flag, *stage, "--arm", arm)
     assert not Path("out.json").exists() and not _ARENAS.get(str(Path("arenas/x.nf4").resolve()))
+
+
+def test_the_parser_refuses_what_the_script_must_not_pass():
+    parser = _measure_module()._parser()
+    need = ["--snap", "s", "--arena", "a", "--captures", "c", "--out", "o"]
+    assert parser.parse_args(["step", *need, "--draw", "2"]).draw == 2
+    for argv in (["step"], ["warm", *need], ["step", *need, "--arm", "tokens"], ["step", *need, "--arena"]):
+        with pytest.raises(SystemExit):
+            parser.parse_args(argv)
 
 
 def test_main_refuses_a_capture_in_arm_t_and_a_step_on_placement_b(here):

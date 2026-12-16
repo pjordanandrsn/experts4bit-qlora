@@ -12,4 +12,6 @@
 - `bench/htg/htg_run.sh` refuses (9, before anything is installed) a `GNF4_SHA` that is not Amendment 1's pin:
   `bench/tc1/tc1_drive.sh` fills an unset one with its own default, and the tripwire only compares the installed commit with
   the variable. `bench/htg/HTG-PREREG-AMENDMENT-2.md` records it, and that it did not apply to the box already launched.
+- `bench/htg/htg_measure.py` builds its argument parser in `_parser()`, so the test reads each `proc` line of the script through
+  it. No behaviour changes.
 - It takes about two minutes: ten interpreter starts and the 36 training steps the registration asks of M4.
