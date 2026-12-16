@@ -1,0 +1,91 @@
+{
+  "run_id": "__RLG_RUN_ID__",
+  "work_id": "experts4bit-qlora#2211",
+  "role": "CTO",
+  "agent_env": "POD_LAUNCH_AGENT",
+  "preregistration": "experts4bit-qlora bench/rlg/RLG-PREREG.md, at the launch commit",
+  "hypothesis": "Registered rule (RLG-PREREG.md): on Qwen3-30B-A3B with every layer's routes locked to the reference's own (Variant A: R0's indices and weight values, the weights a leaf), P1 the fused training path (enable_fast_train, the non-MoE fusions off) is within 2 x the fp32-expert envelope d(C, R) on the loss, dL/d(embeddings) and every layer's MoE output, dL/d(MoE input), dL/d(weights) and four adapter-gradient groups, end to end (a) and in each layer's local replay (b), in both of its draws; P2 the reference repeats itself byte for byte, or the lane is VOID; P3 Variant B, P4 the would-be log, P5 the swaps' additivity and P6 the shipped defaults are reported.",
+  "expected_result": "receipts .../__RLG_RUN_ID__/tc1/: the rlg tripwire line, receipts/capture_R0.json, receipts/step_{R,C,F}_A_{1,2}.json, step_{R,C,F}_B_1.json, step_FS_A_1.json (and swaps_{C,F}.json after a gate failure, step_FS_A_1_off*.json when the shipped defaults are beyond the envelope), rlg_verdict.json, summary.txt, versions.txt, forensics.txt, logs/.",
+  "success_criteria": "the tripwire passes, the eleven registered processes run, the reducer writes rlg_verdict.json; the receipts are fetched and the box is torn down.",
+  "failure_criteria": "a GNF4_SHA other than the pin, an e4b or grouped-nf4-gemm commit other than the launch's, another transformers or bitsandbytes, or a router, MoE block or fused forward other than the cited lines (box rc 9); less than 100 GB free (13); the model fetch (10), the dataset (30), a failed R0 or R1 (32) or fewer than eleven receipts (11), which the driver reports as 26; dud box; the deadline.",
+  "provider": "vast:verified-secure",
+  "gpu": "RTX 5090",
+  "image": "pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel",
+  "usd_per_hour": 1.0,
+  "wallclock_h": 2.0,
+  "est_usd": 1.0,
+  "role_daily_ceiling": 100,
+  "storage": 160,
+  "vast_disk_gb": 160,
+  "ram": 98,
+  "download_gb": 80,
+  "max_download_usd_per_gb": 0.02,
+  "ssh_ready_s": 420,
+  "command": "GNF4_SHA=30adb1bfa76f95f9ce4a4c29734b8f36de907eca TC1_BOX=A TC1_RUNNER=rlg_run.sh TC1_EXTRA_STAGE=\"bench/rlg/rlg_run.sh bench/rlg/rlg_measure.py bench/rlg/rlg_reduce.py\" bash bench/tc1/tc1_drive.sh",
+  "command_cwd": "e4b",
+  "guards": [
+    {
+      "repo": "e4b",
+      "path": "bench/tc1/tc1_drive.sh",
+      "pattern": "lane TC1, CONTROLLER side"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/tp4/tp4_alpaca.py",
+      "pattern": "FILE_SHA256 = \"bd844b8247a0f543804b6ce0882b0aaec4bbf5e8d66167df6213a0f1e4fe878b\""
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/rlg/rlg_run.sh",
+      "pattern": "lane RLG, BOX side"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/rlg/rlg_run.sh",
+      "pattern": "GNF4_PIN=30adb1bfa76f95f9ce4a4c29734b8f36de907eca"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/rlg/rlg_reduce.py",
+      "pattern": "ENVELOPE_K = 2"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/rlg/rlg_measure.py",
+      "pattern": "SEED_A, SEED_B, B_STD = 2211, 77, 1e-2"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/rlg/RLG-PREREG.md",
+      "pattern": "**`5324987afa4042556953026289e8dbdbe8a936b32832ed9e603b9192b706a2fb`**"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/rlg/RLG-PREREG.md",
+      "pattern": "d(F, R1) <= **2** x d(C1, R1)"
+    },
+    {
+      "repo": "e4b",
+      "path": "experts4bit_qlora/engines/fast.py",
+      "pattern": "w = _PermGather.apply(top_k_weights, order).to(torch.float32)"
+    },
+    {
+      "repo": "e4b",
+      "path": "experts4bit_qlora/lora.py",
+      "pattern": "compute_dtype = base.compute_dtype if base.compute_dtype is not None else hidden_states.dtype"
+    }
+  ],
+  "lane_record": {
+    "status": "TEMPLATE_NO_PAID_GO",
+    "min_disk_gb": 100,
+    "filled_at_launch": [
+      "run_id",
+      "heads",
+      "the launcher's own guards",
+      "the owner line"
+    ],
+    "worst_usd": 3.6,
+    "worst_basis": "2.0 h x 1.00 USD/h (GPU + 160 GB storage) + 80 GB x 0.02 USD/GB download",
+    "owner_line": "experts4bit-qlora#2211: none recorded yet; a run needs an owner line there naming the box class and a spend ceiling"
+  }
+}
