@@ -1,0 +1,12 @@
+### HTG's box script rehearsed on a CPU (tests and bench only; #2191)
+
+- `tests/test_htg_measure_smoke.py` runs `bench/htg/htg_run.sh` itself in a sandbox, staged and started as `bench/tc1/tc1_drive.sh`
+  stages and starts it. Its ten `htg_measure.py` processes are separate processes running the real `main()` over the shipped
+  `enable_hybrid_train` and `_train_forward`, on a tiny `Qwen3MoeForCausalLM` with the real 48 layers, 128 experts and top-8;
+  the script's own call of `htg_reduce.py` reads the receipts they wrote.
+- Stood in for: the streaming loader, the tier, the kernels (dense matrices behind their signatures), the tokenizer and CUDA,
+  and on the script's side `pip`, the fetch and the bake. The memory figures come from a table, so P4's path is exercised and
+  P4 is not measured.
+- Short rehearsals walk the script's other exits: placement B's capture failing (11, and only placement B's cells VOID), the
+  first capture failing (32), the bake failing (31) and a box under the disk floor (13).
+- It takes about two minutes: ten interpreter starts and the 36 training steps the registration asks of M4.
