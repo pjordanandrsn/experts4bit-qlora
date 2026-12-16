@@ -1,6 +1,6 @@
 {
   "run_id": "__SB_RUN_ID__",
-  "work_id": "experts4bit-qlora#__SB_ISSUE__",
+  "work_id": "experts4bit-qlora#2200",
   "role": "CTO",
   "agent_env": "POD_LAUNCH_AGENT",
   "preregistration": "experts4bit-qlora bench/shared-basis/SHARED-BASIS-PREREG.md with its Amendments 1 and 2, at the launch commit",
@@ -38,6 +38,6 @@
     "filled_at_launch": ["run_id", "work_id", "heads", "the launcher's own guards"],
     "worst_usd": 4.6,
     "worst_basis": "3.0 h x 1.00 USD/h (GPU + 220 GB storage) + 80 GB x 0.02 USD/GB download",
-    "owner_line": "experts4bit-qlora#__SB_ISSUE__: none recorded yet; a run needs one naming the box class and a spend ceiling"
+    "owner_line": "experts4bit-qlora#2200: none recorded yet; a run needs one naming the box class and a spend ceiling"
   }
 }
