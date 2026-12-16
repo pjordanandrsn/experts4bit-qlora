@@ -1,0 +1,56 @@
+{
+ "schema": "htg-verdict/1",
+ "run_void": [
+  "M4: not two draws per arm of 8 losses each"
+ ],
+ "verdicts": {
+  "P1": "HELD",
+  "P2": "HELD",
+  "P3": "HELD",
+  "P4": "HELD",
+  "P5": "VOID"
+ },
+ "cells": {
+  "P1": {
+   "A/L0/grad": "HELD",
+   "A/L0/no_grad": "HELD",
+   "A/L47/grad": "HELD",
+   "A/L47/no_grad": "HELD",
+   "B/L0/grad": "HELD",
+   "B/L0/no_grad": "HELD",
+   "B/L47/grad": "HELD",
+   "B/L47/no_grad": "HELD"
+  },
+  "P2": {
+   "A/L0/gate_up_lora_A": "HELD",
+   "A/L0/gate_up_lora_B": "HELD",
+   "A/L0/down_lora_A": "HELD",
+   "A/L0/down_lora_B": "HELD",
+   "A/L47/gate_up_lora_A": "HELD",
+   "A/L47/gate_up_lora_B": "HELD",
+   "A/L47/down_lora_A": "HELD",
+   "A/L47/down_lora_B": "HELD",
+   "B/L0/gate_up_lora_A": "HELD",
+   "B/L0/gate_up_lora_B": "HELD",
+   "B/L0/down_lora_A": "HELD",
+   "B/L0/down_lora_B": "HELD",
+   "B/L47/gate_up_lora_A": "HELD",
+   "B/L47/gate_up_lora_B": "HELD",
+   "B/L47/down_lora_A": "HELD",
+   "B/L47/down_lora_B": "HELD"
+  },
+  "P3": {
+   "A/L0": "HELD",
+   "A/L47": "HELD",
+   "B/L0": "HELD",
+   "B/L47": "HELD"
+  },
+  "P4": {
+   "A/L0": "HELD"
+  },
+  "P5": {
+   "A": "VOID"
+  }
+ },
+ "licence": "nothing is licensed; the flag stays opt-in at rows; one re-ask may be registered by amendment"
+}
