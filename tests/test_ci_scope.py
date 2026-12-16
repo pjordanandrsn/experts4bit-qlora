@@ -1,0 +1,408 @@
+"""scripts/ci_scope.py: which CI path a change takes, and which tests the fast path runs.
+
+The classifier is pure: most cases hand it a parsed diff. A few build a small git repository to read a real diff, and
+the last group holds the workflow and the always-run list to what the classifier assumes about them.
+"""
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+import yaml  # a hard import: a skipped module would pass every workflow assertion below by never running it
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "scripts" / "ci_scope.py"
+WF = ROOT / ".github" / "workflows"
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import ci_scope as cs  # noqa: E402
+
+# The six checks branch protection requires, by the workflow file that reports each.
+REQUIRED = {"ci.yml": ("lint-and-test", "wheel-smoke", "discoverability"), "maintainer-hold.yml": ("maintainer-hold",),
+            "private-marker-guard.yml": ("private-marker-guard",), "conflict-marker-guard.yml": ("conflict-marker-guard",)}
+ENV = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t",
+       "GIT_COMMITTER_EMAIL": "t@t", "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+
+
+def A(*paths):
+    return [("A", (p,)) for p in paths]
+
+
+# ---- the classifier --------------------------------------------------------------------------------------------------
+
+def test_bench_only_is_fast():
+    scope, reason = cs.classify(A("bench/p999/P999-PREREG.md", "bench/p999/p999_box.py", "bench/p999/receipts/r1/out.json",
+                                  "bench/K9-PREREG.md", "changelog.d/p999.md"))
+    assert scope == "fast" and "all 5 changed path(s)" in reason
+
+
+def test_bench_plus_one_package_file_is_full():
+    scope, reason = cs.classify(A("bench/p999/p999_box.py", "experts4bit_qlora/loader.py", "bench/p999/p999_run.sh"))
+    assert scope == "full" and "experts4bit_qlora/loader.py" in reason      # the first offending path is named
+
+
+def test_a_rename_out_of_bench_is_full():
+    scope, reason = cs.classify([("R100", ("bench/p999/tool.py", "scripts/tool.py"))])
+    assert scope == "full" and "scripts/tool.py" in reason
+
+
+def test_a_rename_into_bench_is_full():
+    scope, reason = cs.classify([("R087", ("tools/tool.py", "bench/p999/tool.py"))])
+    assert scope == "full" and "tools/tool.py" in reason                    # both sides of a rename are judged
+
+
+def test_a_rename_inside_bench_is_fast():
+    assert cs.classify([("R100", ("bench/p999/a.py", "bench/p999/b.py"))])[0] == "fast"
+
+
+def test_a_deletion_in_the_package_is_full():
+    scope, reason = cs.classify([("M", ("bench/p999/p999_box.py",)), ("D", ("experts4bit_qlora/engines/old.py",))])
+    assert scope == "full" and "experts4bit_qlora/engines/old.py" in reason
+
+
+def test_a_deletion_in_bench_is_fast():
+    assert cs.classify([("D", ("bench/p999/p999_box.py",))])[0] == "fast"
+
+
+def test_a_changed_github_file_is_full():
+    scope, reason = cs.classify(A("bench/p999/p999_box.py", ".github/workflows/ci.yml"))
+    assert scope == "full" and ".github/workflows/ci.yml" in reason
+
+
+def test_an_empty_diff_is_full():
+    assert cs.classify([]) == ("full", "the diff is empty")
+
+
+@pytest.mark.parametrize("path", ["bench/common/phases.sh", "bench/support/census_cross_check.py",
+                                  "bench/support/rows/x.json", "bench/routing/distinct_experts.py"])
+def test_a_bench_path_the_full_suite_depends_on_is_full(path):
+    scope, reason = cs.classify(A("bench/p999/p999_box.py", path))
+    assert scope == "full" and path in reason and "which the full suite depends on" in reason
+
+
+def test_a_new_test_file_alone_is_fast():
+    assert cs.classify(A("tests/test_x.py"))[0] == "fast"
+
+
+@pytest.mark.parametrize("path", [
+    "scripts/ci_scope.py", "tools/family_matrix.py", "docs/STATUS.md", "pyproject.toml", "README.md", "AGENTS.md",
+    "CONTRIBUTING.md", "llms.txt", "llms-full.txt", "CHANGELOG.md", "MANIFEST.in", "LICENSE", "new-root-file",
+    "tests/conftest.py", "tests/quant_guard.py", "tests/fixtures/a/b.json", "tests/sub/test_x.py", "tests/test_x.txt",
+    "tests/test_x.py/inner", "bench", "changelog.d", "benchmarks/x.py", "bench2/x.py", "audits/a.md", "runs/r.json",
+    "experts4bit_qlora/__init__.py", ".gitignore",
+    "bench/../experts4bit_qlora/x.py", "/bench/x.py", "./bench/x.py", "bench//x.py", "bench\\x.py", "bench/a\nb.py",
+    " bench/x.py", "",
+])
+def test_everything_else_is_full(path):
+    assert cs.classify(A("bench/p999/p999_box.py", path))[0] == "full", path
+
+
+@pytest.mark.parametrize("status", ["T", "U", "X", "B", "", "A100x", "a"])
+def test_a_change_type_it_does_not_know_is_full(status):
+    assert cs.classify([(status, ("bench/p999/p999_box.py",))])[0] == "full"
+
+
+def test_parse_name_status_reads_renames_and_refuses_what_it_cannot_read():
+    raw = b"A\0bench/a.py\0R100\0bench/old.py\0scripts/new.py\0D\0tests/test_gone.py\0"
+    assert cs.parse_name_status(raw) == [("A", ("bench/a.py",)), ("R100", ("bench/old.py", "scripts/new.py")),
+                                         ("D", ("tests/test_gone.py",))]
+    assert cs.parse_name_status(b"") == []
+    for bad in (b"R100\0bench/old.py\0", b"A\0", b"T\0bench/a.py\0", b"A\0bench/\xff.py\0", b"garbage"):
+        with pytest.raises(cs.ScopeError):
+            cs.parse_name_status(bad)
+
+
+# ---- reading a real diff, and failing closed -----------------------------------------------------------------------
+
+def _git(repo: Path, *args: str) -> str:
+    return subprocess.run(["git", "-C", str(repo), *args], env=ENV, capture_output=True, text=True, check=True).stdout.strip()
+
+
+def _write(repo: Path, rel: str, text: str = "x\n") -> None:
+    path = repo / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def _commit(repo: Path, message: str) -> str:
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", message)
+    return _git(repo, "rev-parse", "HEAD")
+
+
+TREE = {
+    "experts4bit_qlora/__init__.py": "VERSION = 1\n",
+    "bench/alpha/alpha_box.py": "print('alpha')\n",
+    "bench/alpha/kit.json": "{}\n",
+    "bench/alpha/ALPHA-PREREG.md": "# alpha\n",
+    # delta runs alpha's box; eps pins it; zeta only names it in a comment
+    "bench/delta/delta_run.sh": 'python "$W/alpha_box.py" --self-test\n',
+    "bench/eps/staged.sha256": "# Names as the box sees them.\n0000  alpha_box.py\n",
+    "bench/zeta/zeta_run.sh": "# the same shape as alpha_box.py\necho zeta\n",
+    # theta reads alpha's kit; iota reads a kit of its own with the same name
+    "bench/theta/theta_run.sh": 'cat "$BENCH/alpha/kit.json"\n',
+    "bench/iota/iota_run.sh": 'cat "$HERE/kit.json"\n',
+    "bench/iota/kit.json": "{}\n",
+    # kappa imports delta's module, two steps from alpha
+    "bench/delta/delta_lib.py": "import alpha_box\n",
+    "bench/kappa/kappa_box.py": "from delta_lib import thing\n",
+    "tests/test_alpha.py": 'LANE = ROOT / "bench" / "alpha"\n',
+    "tests/test_beta.py": 'SOURCES = {"alpha_box.py": HERE}\n',
+    "tests/test_gamma.py": "import os, alpha_box\n",
+    "tests/test_delta.py": 'RUN = "bench/delta/delta_run.sh"\n',
+    "tests/test_eps.py": 'PIN = ROOT / "bench" / "eps" / "staged.sha256"\n',
+    "tests/test_zeta.py": 'RUN = "bench/zeta/zeta_run.sh"\n',
+    "tests/test_eta.py": "from test_alpha import LANE\n",
+    "tests/test_theta.py": 'RUN = "bench/theta/theta_run.sh"\n',
+    "tests/test_iota.py": 'RUN = "bench/iota/iota_run.sh"\n',
+    "tests/test_kappa.py": 'BOX = ROOT / "bench" / "kappa" / "kappa_box.py"\n',
+    "tests/test_unrelated.py": "assert True\n",
+    "tests/test_alphabet.py": 'WORD = "alphabet", "alpha_box", "alpha-2"\n',      # longer words are not the lane
+    "tests/test_dq11_science.py": 'LANE = "alpha"\n',
+}
+
+
+@pytest.fixture
+def repo(tmp_path):
+    """A small repository with the layout the classifier reads, the always-run tests as stubs, and one commit."""
+    if shutil.which("git") is None:
+        pytest.skip("needs git")
+    root = tmp_path / "repo"
+    root.mkdir()
+    _git(root, "init", "-q", "-b", "main")
+    for rel, text in TREE.items():
+        _write(root, rel, text)
+    for rel in cs.ALWAYS:
+        _write(root, rel, "assert True\n")
+    _commit(root, "base")
+    _git(root, "checkout", "-q", "-b", "work")
+    return root
+
+
+def _selected(root: Path, entries) -> set[str]:
+    return set(cs.select_tests(root, entries)) - set(cs.ALWAYS)
+
+
+def test_a_changed_bench_script_selects_what_mentions_it(repo):
+    got = _selected(repo, [("M", ("bench/alpha/alpha_box.py",))])
+    assert got == {
+        "tests/test_alpha.py",     # names the lane directory
+        "tests/test_beta.py",      # names the file
+        "tests/test_gamma.py",     # imports the module
+        "tests/test_delta.py",     # its lane's script runs the file
+        "tests/test_eps.py",       # its lane's pin file lists the file
+        "tests/test_eta.py",       # imports a selected test
+        "tests/test_kappa.py",     # its lane imports a module that imports the file
+    }
+    # not test_zeta (a comment), not test_alphabet (a longer word), not test_dq11_science (it runs in its own step)
+
+
+def test_a_changed_data_file_selects_its_lane_and_the_scripts_that_read_it(repo):
+    got = _selected(repo, [("M", ("bench/alpha/kit.json",))])
+    assert got == {"tests/test_alpha.py", "tests/test_eta.py", "tests/test_theta.py"}     # not iota: its kit.json is its own
+
+
+def test_a_new_lane_selects_only_its_own_tests(repo):
+    _write(repo, "bench/omega/OMEGA-PREREG.md")
+    _write(repo, "bench/omega/omega_box.py", "import alpha_box\n")       # what the new lane uses is not what uses it
+    _write(repo, "tests/test_omega.py", 'LANE = "bench/omega"\n')
+    entries = A("bench/omega/OMEGA-PREREG.md", "bench/omega/omega_box.py", "tests/test_omega.py")
+    assert _selected(repo, entries) == {"tests/test_omega.py"}
+
+
+def test_a_changed_test_selects_itself_what_imports_it_and_what_pins_it(repo):
+    _write(repo, "bench/eps/staged.sha256", "0000  alpha_box.py\n1111  test_unrelated.py\n")
+    assert _selected(repo, [("M", ("tests/test_alpha.py",))]) == {"tests/test_alpha.py", "tests/test_eta.py"}
+    assert _selected(repo, [("M", ("tests/test_unrelated.py",))]) == {"tests/test_unrelated.py", "tests/test_eps.py"}
+
+
+def test_a_deleted_file_still_selects_what_mentioned_it(repo):
+    (repo / "bench/alpha/alpha_box.py").unlink()
+    (repo / "tests/test_alpha.py").unlink()
+    got = _selected(repo, [("D", ("bench/alpha/alpha_box.py",)), ("D", ("tests/test_alpha.py",))])
+    assert "tests/test_gamma.py" in got and "tests/test_eta.py" in got and "tests/test_alpha.py" not in got
+
+
+def test_the_selection_always_holds_the_tree_scanning_tests_and_never_the_dq11_pair(repo):
+    chosen = cs.select_tests(repo, [("M", ("bench/alpha/alpha_box.py",))])
+    assert set(cs.ALWAYS) <= set(chosen) and not set(cs.RUN_ELSEWHERE) & set(chosen)
+    (repo / cs.ALWAYS[0]).unlink()
+    with pytest.raises(cs.ScopeError):                     # a missing always-run test is not quietly dropped
+        cs.select_tests(repo, [("M", ("bench/alpha/alpha_box.py",))])
+
+
+def _cli(repo: Path, *args: str) -> subprocess.CompletedProcess:
+    return subprocess.run([sys.executable, str(SCRIPT), "--root", str(repo), *args], env=ENV, capture_output=True, text=True)
+
+
+def test_the_command_reads_the_diff_from_the_merge_base(repo, tmp_path):
+    _write(repo, "bench/alpha/alpha_box.py", "print('alpha 2')\n")
+    _write(repo, "changelog.d/alpha.md", "### alpha\n")
+    _commit(repo, "alpha: bench only")
+    _git(repo, "checkout", "-q", "main")
+    _write(repo, "experts4bit_qlora/__init__.py", "VERSION = 2\n")      # main moves on; the branch did not touch the package
+    _commit(repo, "main: a package change")
+    _git(repo, "checkout", "-q", "work")
+    tests_out, lint_out = tmp_path / "tests.txt", tmp_path / "lint.txt"
+    out = _cli(repo, "--base", "main", "--tests-out", str(tests_out), "--lint-out", str(lint_out))
+    assert out.returncode == 0 and out.stdout == "fast\n", out.stdout + out.stderr
+    assert out.stderr.startswith("ci-scope: lint-and-test takes the fast path: all 2 changed path(s)")
+    assert out.stderr.count("\n") == 1                                  # one line says which path and why
+    assert "tests/test_alpha.py" in tests_out.read_text().splitlines() and lint_out.read_text() == "bench/alpha/alpha_box.py\n"
+
+    _git(repo, "mv", "bench/alpha/alpha_box.py", "experts4bit_qlora/alpha_box.py")
+    _commit(repo, "alpha: move the box into the package")
+    tests_out.unlink()
+    out = _cli(repo, "--base", "main", "--tests-out", str(tests_out))
+    assert out.stdout == "full\n" and "experts4bit_qlora/alpha_box.py is outside bench/" in out.stderr
+    assert not tests_out.exists()                                       # the lists are written on the fast path only
+
+
+@pytest.mark.parametrize("args,why", [
+    (("--base", "work"), "the diff is empty"),
+    (("--base", ""), "no usable base"),
+    (("--base", "0000000000000000000000000000000000000000"), "no usable base"),
+    (("--base", "no-such-ref"), "git diff failed"),
+    (("--base=--output=x",), "no usable base"),
+    (("--base", "main", "--event", "push"), "a push always runs the full suite"),
+    (("--base", "main", "--event", "workflow_dispatch"), "a workflow_dispatch always runs the full suite"),
+    (("--base", "main", "--event", ""), "always runs the full suite"),
+    (("--base", "main", "--no-such-flag"), "could not classify the change"),
+    (("--base", "main", "--job", "wheel-smoke"), "this job has no fast path"),
+    (("--base", "main", "--job", "discoverability"), "this job has no fast path"),
+])
+def test_it_fails_closed(repo, args, why):
+    _write(repo, "bench/alpha/alpha_box.py", "print('alpha 2')\n")
+    _commit(repo, "alpha: bench only")
+    assert _cli(repo, "--base", "main").stdout == "fast\n"              # the same change is fast when asked properly
+    out = _cli(repo, *args)
+    assert out.returncode == 0 and out.stdout == "full\n" and why in out.stderr, out.stdout + out.stderr
+
+
+def test_outside_a_repository_is_full(tmp_path):
+    out = _cli(tmp_path, "--base", "main")
+    assert out.stdout == "full\n" and "git diff failed" in out.stderr
+
+
+def test_any_exception_is_full(repo, monkeypatch):
+    _write(repo, "bench/alpha/alpha_box.py", "print('alpha 2')\n")
+    _commit(repo, "alpha: bench only")
+    assert cs.decide(repo, "main", "pull_request")[0] == "fast"
+
+    def boom(*_a, **_k):
+        raise RuntimeError("anything at all")
+    monkeypatch.setattr(cs, "select_tests", boom)
+    assert cs.decide(repo, "main", "pull_request") == ("full", "could not classify the change (RuntimeError: anything at all)")
+
+
+# ---- this repository: the workflow and the lists the classifier leans on -------------------------------------------
+
+def _load(name: str) -> dict:
+    return yaml.safe_load((WF / name).read_text(encoding="utf-8"))
+
+
+def _steps(job: str) -> list[dict]:
+    return _load("ci.yml")["jobs"][job]["steps"]
+
+
+@pytest.mark.parametrize("workflow,jobs", sorted(REQUIRED.items()))
+def test_the_required_job_names_are_still_present(workflow, jobs):
+    """Branch protection requires these six names; the fast path must not rename or drop one."""
+    have = _load(workflow)["jobs"]
+    for job in jobs:
+        assert job in have, f"{workflow} no longer has the job {job}"
+        name = have[job].get("name", job)
+        assert job in name, f"{workflow}: {job} reports under another name ({name})"
+    if workflow == "ci.yml":
+        assert set(have) == set(jobs), "a job was added to or removed from ci.yml: review which checks are required"
+
+
+@pytest.mark.parametrize("job", REQUIRED["ci.yml"])
+def test_every_ci_job_says_which_path_it_took(job):
+    runs = [st["run"] for st in _steps(job) if "scripts/ci_scope.py" in st.get("run", "")]
+    assert len(runs) == 1 and f"--job {job}" in runs[0]
+    assert job == "lint-and-test" or job in cs.FULL_ONLY_JOBS
+
+
+def test_only_lint_and_test_has_a_fast_path():
+    """wheel-smoke and discoverability run whole on every change: no step of theirs reads the scope."""
+    for job in ("wheel-smoke", "discoverability"):
+        assert "steps.scope" not in yaml.safe_dump(_load("ci.yml")["jobs"][job])
+        assert not any(st.get("id") == "scope" for st in _steps(job))
+
+
+def test_exactly_one_suite_step_runs_and_the_default_is_the_full_one():
+    steps = _steps("lint-and-test")
+    scope = next(st for st in steps if st.get("id") == "scope")
+    assert "if" not in scope and '[ "$SCOPE" = fast ] || SCOPE=full' in scope["run"] and "|| SCOPE=full" in scope["run"]
+    assert scope["env"] == {"BASE": "${{ github.event.pull_request.base.sha }}", "EVENT": "${{ github.event_name }}"}
+    full = next(st for st in steps if st.get("name") == "Test")
+    fast = next(st for st in steps if st.get("name", "").startswith("Test (fast path"))
+    # An empty or missing output is not 'fast', so anything but an explicit fast runs the whole suite.
+    assert full["if"] == "steps.scope.outputs.scope != 'fast'" and fast["if"] == "steps.scope.outputs.scope == 'fast'"
+    assert full["run"].startswith("pytest tests/ -q") and "ci-scope-tests.txt" in fast["run"]
+    assert steps.index(scope) < steps.index(full) < steps.index(fast)
+    conditional = [st.get("name") for st in steps[1:] if "if" in st]
+    assert conditional == ["Lint the changed Python files (fast path)", full["name"], fast["name"]], \
+        "another step became conditional: on the fast path only the suite is narrowed"
+
+
+def test_the_full_suite_ignores_exactly_the_tests_the_selection_leaves_out():
+    full = next(st for st in _steps("lint-and-test") if st.get("name") == "Test")
+    assert sorted(re.findall(r"--ignore=(\S+)", full["run"])) == sorted(cs.RUN_ELSEWHERE)
+    own_step = "\n".join(st.get("run", "") for st in _steps("lint-and-test") if "if" not in st)
+    for path in cs.RUN_ELSEWHERE:
+        assert path in own_step, f"{path} is left out of both suite steps and no unconditional step runs it"
+
+
+def test_the_always_run_tests_exist():
+    assert len(set(cs.ALWAYS)) == len(cs.ALWAYS)
+    for path in cs.ALWAYS + cs.RUN_ELSEWHERE:
+        assert cs._is_test_file(path) and (ROOT / path).is_file(), path
+
+
+# A test that walks the tree (every script under bench/, every tracked file) reads files it never names, so the text
+# search cannot select it: it has to be in ALWAYS. These are the ways the suite's tree-walking tests do it today.
+_ALIAS = re.compile(r'^(\w+)\s*=\s*(?:ROOT|REPO)\s*/\s*"(?:bench|tests)"\s*$', re.M)
+# reviewed: runs `git ls-files` in a repository it builds under tmp_path, not in this one
+NOT_THIS_TREE = {"tests/test_ra_source_binding.py"}
+
+
+def _walks_the_tree(text: str) -> bool:
+    receivers = "|".join(sorted({"ROOT", "REPO", "TESTS"} | set(_ALIAS.findall(text))))
+    return bool(re.search(r'(?:\b(?:%s)|\(\s*(?:ROOT|REPO)\s*/\s*"(?:bench|tests)"\s*\))\.r?glob\(|"ls-files"|'
+                          r'os\.walk\(\s*(?:str\()?(?:ROOT|REPO)' % receivers, text))
+
+
+def test_every_test_that_walks_the_tree_is_always_run():
+    walkers = {f"tests/{p.name}" for p in (ROOT / "tests").glob("test_*.py")
+               if _walks_the_tree(p.read_text(encoding="utf-8", errors="replace"))}
+    assert len(walkers) >= 10, "the detector found too little: did the idiom change?"
+    unlisted = sorted(walkers - set(cs.ALWAYS) - NOT_THIS_TREE)
+    assert not unlisted, (f"{unlisted} walk the tree, so the fast path cannot tell when a change moves them: add them to "
+                          "ALWAYS in scripts/ci_scope.py (or to NOT_THIS_TREE here, with the reason)")
+
+
+def test_what_the_sdist_ships_from_bench_is_never_fast():
+    shipped = re.findall(r"^(?:recursive-include|include|graft)\s+(bench\S*)", (ROOT / "MANIFEST.in").read_text(), re.M)
+    assert shipped, "MANIFEST.in no longer ships anything from bench/: review FULL_BENCH"
+    for path in shipped:
+        probe = path.rstrip("/") + "/x.py"
+        assert cs.classify(A(probe))[0] == "full", f"MANIFEST.in ships {path}, so a change there reaches the sdist"
+
+
+def test_the_bench_exceptions_exist_and_are_directories():
+    for prefix in cs.FULL_BENCH:
+        assert prefix.startswith("bench/") and prefix.endswith("/") and (ROOT / prefix).is_dir(), prefix
+
+
+def test_a_new_lane_in_this_repository_runs_only_the_always_run_tests():
+    """Against the real tree: nothing mentions a lane that does not exist yet, so its pull request stays small."""
+    entries = A("bench/zz-not-a-lane/ZZ-PREREG.md", "bench/zz-not-a-lane/zz_not_a_lane_box.py", "changelog.d/zz.md")
+    assert cs.classify(entries)[0] == "fast"
+    assert cs.select_tests(ROOT, entries) == sorted(cs.ALWAYS)
