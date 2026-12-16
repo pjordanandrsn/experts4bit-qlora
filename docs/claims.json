@@ -13698,6 +13698,58 @@
         "the private receipt store, run htg-l40s-1 (the launcher's receipt and its teardown proof)"
       ],
       "notes": "Registered by Amendment 4 (work item #2191), which was pushed on a protected branch before the box started and merged with these receipts. The same reading as e4b.train.htg.token-gather.qwen3.5090.2026-12-16, on Ada. e4b against itself on one box: a reading of one layer's forward allocation, not a speed claim and not a claim about the step's peak. The step's training-phase peak (22.679 against 22.747 and 22.744 GiB) and median step time (1.7327 and 1.7329 against 1.8105 and 1.8121 s) were recorded over two draws per arm with no bar. rows does not reproduce its own input gradient or its own losses; tokens reproduced both exactly. fp16 and fp32 rest on the CPU tests (tests/test_hybrid_token_gather.py). On this box the arms' losses differ by more than rows' own two draws do, inside the bar. By Amendment 4, with this box and the H100 NVL box both HELD, a pull request proposing tokens as the default may say the reading holds on Blackwell, Hopper and Ada."
+    },
+    {
+      "id": "e4b.train.sb.shared-input-update.qwen3.5090.2026-12-16",
+      "package": "experts4bit-qlora",
+      "area": "train",
+      "model": "Qwen/Qwen3-30B-A3B @ ad44e777bcd1",
+      "claim": "Lane SB, one RTX 5090, Qwen3-30B-A3B expert LoRA at r 8 trained 1,000 steps on Alpaca text in two runs that saved their init: the learned update to each expert's gate_up input factor (A minus its init) shares a subspace across experts beyond independent random subspaces in all 16 read layers of both runs (median F(2r) 0.179 and 0.183 against a null 0.99 quantile of 0.093; DETECTED on both statistics everywhere), but the best 16-direction shared basis holds only a median 0.124 (run Q1) and 0.134 (run Q2) of a typical expert's update against the registered 0.50 for a usable basis, so no layer is USABLE and the registration grants no shared-basis pilot.",
+      "value": 0.124,
+      "unit": "median over the 16 read layers of the median per-expert share of gate_up's A update energy in the best 16-direction (2r) shared basis, run Q1 at step 1,000 (run Q2: 0.134; registered USABLE floor 0.50)",
+      "hardware": "RTX 5090 (sm_120, 32607 MiB, driver 615.71.09), one rented host (AMD EPYC 7713, 128 logical CPUs visible, 504 GiB RAM)",
+      "conditions": "e4b @3179de20 (0.58.1; SB's registration with Amendments 1 to 3, merged by #2201 as 8c797515 with the same bench/shared-basis/ and package tree) + grouped-nf4-gemm @30adb1bf (0.51.0); torch 2.8.0+cu128, transformers 5.18.0; Qwen/Qwen3-30B-A3B @ad44e777, bf16 compute, NF4 arena baked on the box; e4b's hybrid training path with every expert on the GPU (enable_hybrid_train, placement_manifest(48, 128, 1.0), E4B_HYBRID_TRAIN_GATHER=rows); expert LoRA r 8, alpha 16, fp32 adapters over bf16 compute, experts only (314,572,800 trainable numbers); two runs, Q1 seed 42 and Q2 seed 43, 1,000 AdamW steps each (lr 2e-4, 30-step warmup, cosine to 2e-5, weight decay 0.001, clip 1.0) on disjoint Alpaca text from bench/tp4/tp4_alpaca.py's pinned source (8 x 128 tokens per step, 1,024,000 tokens per run); each run saved every expert LoRA tensor at step 0 and after its registered steps; bench/shared-basis/sb_analyze.py (sha256 63d49047) read the snapshots on the box over 16 of the 48 MoE layers (0, 3, ..., 45): per layer and side, the weighted and unweighted stacked spectra's energy in the top 2r = 16 directions against 200 seeded null draws that keep each expert's singular values and draw its subspace afresh (DETECTED: at least 0.05 above the null's 0.99 quantile, with a power check; USABLE: also F(2r) >= 0.50 and the median expert's capture >= 0.50); verdicts by the registered rules (HELD in at least 75 % of at least 12 testable layers)",
+      "measured_on": "2026-12-16",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/shared-basis/RESULTS-sb-qwen.md",
+        "bench/shared-basis/SHARED-BASIS-PREREG-AMENDMENT-2.md",
+        "bench/shared-basis/receipts/sb-qwen-5090-1/reading/verdicts.json",
+        "bench/shared-basis/receipts/sb-qwen-5090-1/reading/Q1.json",
+        "bench/shared-basis/receipts/sb-qwen-5090-1/reading/Q2.json",
+        "bench/shared-basis/receipts/sb-qwen-5090-1/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run sb-qwen-5090-1 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Pre-registered in SHARED-BASIS-PREREG.md with Amendments 1 to 3 (#2201), before the box started; work item #2200. P3 HELD (gu_in_delta DETECTED in 16 of 16 layers on Q1), P5 HELD (Q1 and Q2 agree in 64 of 64 cells), outcome SHARED_NOT_LICENSED. Pairs of experts overlap a median 3.4 times what random subspaces give; the update is small (|A - A0| / |A0| a median 0.043 at step 1,000). Descriptive, no bar: the shared part is largest early (median excess over the null 0.110 at step 100, 0.087 at step 300, 0.088 at step 1,000). Raw A, gate_up's output side and down's input side read at their nulls. Beating an isotropic null is necessary, not sufficient: experts drawn from one anisotropic distribution would also beat it. Not asked: whether training with a shared or frozen basis matches per-expert A in quality. The snapshots never left the box; their sha256 are in the training receipts. USD 1.888."
+    },
+    {
+      "id": "e4b.train.sb.output-basis.qwen3.5090.2026-12-16",
+      "package": "experts4bit-qlora",
+      "area": "train",
+      "model": "Qwen/Qwen3-30B-A3B @ ad44e777bcd1",
+      "claim": "Lane SB, one RTX 5090, Qwen3-30B-A3B expert LoRA at r 8 trained 1,000 steps on Alpaca text in two runs: the experts' down B columns (their outputs in the hidden space) do not share a subspace by the registered margin, DETECTED in 1 of 16 read layers on each run (the energy in the top 16 directions exceeds its null's 0.99 quantile by a median 0.017 and 0.018 against the 0.05 margin), so P1 and P6 read FALSIFIED and the side's outcome is NULL_RESULT; the small overlap still beats the isotropic null in every layer (p = 1/201).",
+      "value": 0.017,
+      "unit": "median over the 16 read layers of F(2r) minus its null's 0.99 quantile (weighted statistic) for down's B columns, run Q1 at step 1,000 (run Q2: 0.018; registered margin 0.05)",
+      "hardware": "RTX 5090 (sm_120, 32607 MiB, driver 615.71.09), one rented host (AMD EPYC 7713, 128 logical CPUs visible, 504 GiB RAM)",
+      "conditions": "e4b @3179de20 (0.58.1; SB's registration with Amendments 1 to 3, merged by #2201 as 8c797515 with the same bench/shared-basis/ and package tree) + grouped-nf4-gemm @30adb1bf (0.51.0); torch 2.8.0+cu128, transformers 5.18.0; Qwen/Qwen3-30B-A3B @ad44e777, bf16 compute, NF4 arena baked on the box; e4b's hybrid training path with every expert on the GPU (enable_hybrid_train, placement_manifest(48, 128, 1.0), E4B_HYBRID_TRAIN_GATHER=rows); expert LoRA r 8, alpha 16, fp32 adapters over bf16 compute, experts only (314,572,800 trainable numbers); two runs, Q1 seed 42 and Q2 seed 43, 1,000 AdamW steps each (lr 2e-4, 30-step warmup, cosine to 2e-5, weight decay 0.001, clip 1.0) on disjoint Alpaca text from bench/tp4/tp4_alpaca.py's pinned source (8 x 128 tokens per step, 1,024,000 tokens per run); each run saved every expert LoRA tensor at step 0 and after its registered steps; bench/shared-basis/sb_analyze.py (sha256 63d49047) read the snapshots on the box over 16 of the 48 MoE layers (0, 3, ..., 45): per layer and side, the weighted and unweighted stacked spectra's energy in the top 2r = 16 directions against 200 seeded null draws that keep each expert's singular values and draw its subspace afresh (DETECTED: at least 0.05 above the null's 0.99 quantile, with a power check; USABLE: also F(2r) >= 0.50 and the median expert's capture >= 0.50); verdicts by the registered rules (HELD in at least 75 % of at least 12 testable layers)",
+      "measured_on": "2026-12-16",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/shared-basis/RESULTS-sb-qwen.md",
+        "bench/shared-basis/SHARED-BASIS-PREREG-AMENDMENT-2.md",
+        "bench/shared-basis/receipts/sb-qwen-5090-1/reading/verdicts.json",
+        "bench/shared-basis/receipts/sb-qwen-5090-1/reading/Q1.json",
+        "bench/shared-basis/receipts/sb-qwen-5090-1/reading/Q2.json",
+        "bench/shared-basis/receipts/sb-qwen-5090-1/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run sb-qwen-5090-1 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Pre-registered in SHARED-BASIS-PREREG.md with Amendments 1 to 3 (#2201), before the box started; work item #2200. The one DETECTED layer is layer 0 on both runs (excess 0.061 and 0.068); elsewhere the excess is 0.015 to 0.030, and every cell passed the power check. P4 and P5 HELD. The best 16-direction basis holds a median 0.057 of a typical expert's B energy. Descriptive, no bar: the excess falls from 0.032 at step 100 to 0.017 at step 1,000. The registered NULL_RESULT means no overlap clearing the margin on two runs, not no overlap: pairs of experts overlap a median 1.29 times what random subspaces give. The OLMoE read of bf16 OLMoE-1B-7B adapters (#2206) had a larger excess, 0.033 to 0.079 on its primaries. USD 1.888 for the box, shared with e4b.train.sb.shared-input-update.qwen3.5090.2026-12-16."
     }
   ]
 }

@@ -1,0 +1,48 @@
+[2026-12-16T14:36:27Z] sb: install: gnf4 @30adb1bfa76f95f9ce4a4c29734b8f36de907eca + e4b @3179de20986c8b867b0f6a8ff61e824fbb3e6102, transformers 5.18.0
+sb tripwire OK 0.58.1 0.51.0 2.8.0+cu128 5.18.0 NVIDIA GeForce RTX 5090 (12, 0)
+NVIDIA GeForce RTX 5090, 32607 MiB, 615.71.09, 4, 16
+Model name:                              AMD EPYC 7713 64-Core Processor
+nproc 128 usable 128
+MemTotal:       527971880 kB
+MemAvailable:   438635864 kB
+overlay         220G  404M  220G   1% /
+[2026-12-16T14:37:05Z] sb: dataset: tp4_alpaca.py (unsloth/alpaca-cleaned at its pinned revision and sha256)
+dataset OK 5324987afa4042556953026289e8dbdbe8a936b32832ed9e603b9192b706a2fb
+[2026-12-16T14:37:06Z] sb: fetch Qwen/Qwen3-30B-A3B @ad44e777bcd18fa416d9da3bd8f70d33ebb85d39
+qwen3: fetched 57G
+[2026-12-16T14:43:11Z] sb: bake -> /root/sb-big/qwen3.nf4
+bake rc=0 16G nf4 bake complete: 6144 rows (16.3 GB) in 118s
+[2026-12-16T14:45:15Z] sb: train Q1 (1000 steps; snapshots after 0 100 300 1000)
+train_Q1 rc=0 SB_TRAIN {"run": "Q1", "steps": 1000, "snapshots": 4, "first_loss": 2.0029046535491943, "last_loss": 1.1046708822250366, "median_step_s": 1.7226153904994135}
+[2026-12-16T15:15:48Z] sb: train Q2 (1000 steps; snapshots after 0 1000)
+an_Q1_early_12_15_18_21 rc=0 SB_FRAGMENT Q1_early layers=[12, 15, 18, 21] void=None init=file
+an_Q1_mid_12_15_18_21 rc=0 SB_FRAGMENT Q1_mid layers=[12, 15, 18, 21] void=None init=file
+an_Q1_mid_0_3_6_9 rc=0 SB_FRAGMENT Q1_mid layers=[0, 3, 6, 9] void=None init=file
+an_Q1_mid_24_27_30_33 rc=0 SB_FRAGMENT Q1_mid layers=[24, 27, 30, 33] void=None init=file
+an_Q1_36_39 rc=0 SB_FRAGMENT Q1 layers=[36, 39] void=None init=file
+an_Q1_24_27 rc=0 SB_FRAGMENT Q1 layers=[24, 27] void=None init=file
+an_Q1_30_33 rc=0 SB_FRAGMENT Q1 layers=[30, 33] void=None init=file
+an_Q1_18_21 rc=0 SB_FRAGMENT Q1 layers=[18, 21] void=None init=file
+an_Q1_12_15 rc=0 SB_FRAGMENT Q1 layers=[12, 15] void=None init=file
+an_Q1_6_9 rc=0 SB_FRAGMENT Q1 layers=[6, 9] void=None init=file
+an_Q1_0_3 rc=0 SB_FRAGMENT Q1 layers=[0, 3] void=None init=file
+an_Q1_early_24_27_30_33 rc=0 SB_FRAGMENT Q1_early layers=[24, 27, 30, 33] void=None init=file
+an_Q1_42_45 rc=0 SB_FRAGMENT Q1 layers=[42, 45] void=None init=file
+an_Q1_mid_36_39_42_45 rc=0 SB_FRAGMENT Q1_mid layers=[36, 39, 42, 45] void=None init=file
+an_Q1_early_0_3_6_9 rc=0 SB_FRAGMENT Q1_early layers=[0, 3, 6, 9] void=None init=file
+an_Q1_early_36_39_42_45 rc=0 SB_FRAGMENT Q1_early layers=[36, 39, 42, 45] void=None init=file
+train_Q2 rc=0 SB_TRAIN {"run": "Q2", "steps": 1000, "snapshots": 2, "first_loss": 2.491736650466919, "last_loss": 1.333743929862976, "median_step_s": 1.7606449740051175}
+an_Q2_36_39 rc=0 SB_FRAGMENT Q2 layers=[36, 39] void=None init=file
+an_Q2_12_15 rc=0 SB_FRAGMENT Q2 layers=[12, 15] void=None init=file
+an_Q2_0_3 rc=0 SB_FRAGMENT Q2 layers=[0, 3] void=None init=file
+an_Q2_24_27 rc=0 SB_FRAGMENT Q2 layers=[24, 27] void=None init=file
+an_Q2_30_33 rc=0 SB_FRAGMENT Q2 layers=[30, 33] void=None init=file
+an_Q2_6_9 rc=0 SB_FRAGMENT Q2 layers=[6, 9] void=None init=file
+an_Q2_18_21 rc=0 SB_FRAGMENT Q2 layers=[18, 21] void=None init=file
+an_Q2_42_45 rc=0 SB_FRAGMENT Q2 layers=[42, 45] void=None init=file
+merge_Q1_early rc=0 SB_MERGED Q1_early layers=[0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45]
+merge_Q1_mid rc=0 SB_MERGED Q1_mid layers=[0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45]
+merge_Q1 rc=0 SB_MERGED Q1 layers=[0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45]
+merge_Q2 rc=0 SB_MERGED Q2 layers=[0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45]
+reduce rc=0 SB_VERDICT {"reading": true, "predictions": {"P1": "FALSIFIED", "P2": "HELD", "P3": "HELD", "P4": "HELD", "P5": "HELD", "P6": "FALSIFIED"}, "outcomes": {"dn_out": "NULL_RESULT", "gu_in_delta": "SHARED_NOT_LICENSED"}}
+SB done: 4 of 4 readings, 0 failed processes

@@ -222,6 +222,14 @@ host reuse) each stepped the field recipe at 0.847–0.968 of the code before, h
   The registration lets `tokens` be proposed as the default; no pull request has done so.
   `e4b.train.htg.token-gather.qwen3.5090.2026-12-16` ([results](../bench/htg/RESULTS-htg.md))
 
+**A shared basis across expert adapters is not worth building on Qwen3-30B-A3B at r 8** (lane SB, one RTX 5090, two
+1,000-step runs that saved their init). The learned update to gate_up's input factor is shared across experts beyond
+chance in every layer read, but the best 16-direction shared basis holds only a median 0.124 of a typical expert's
+update, against 0.50 for a usable one. Down's output factor does not clear the registered margin (median excess 0.017
+against 0.05). Nothing is licensed and no default moves.
+`e4b.train.sb.shared-input-update.qwen3.5090.2026-12-16`, `e4b.train.sb.output-basis.qwen3.5090.2026-12-16`
+([results](../bench/shared-basis/RESULTS-sb-qwen.md))
+
 **Energy: on a card that already fits the model, 4-bit costs energy.** `bnb.matmul_4bit` costs 1.748× native bf16's
 J/op at decode, 1.601× at prefill and 1.965× in training. The fused 4-bit MoE forward's J/token at batch 4096 is 0.063
 of batch 64's. `e4b.train.energy-honest.5090.2026-10-05` ([results](../bench/p114/RESULTS-p114.md)).
