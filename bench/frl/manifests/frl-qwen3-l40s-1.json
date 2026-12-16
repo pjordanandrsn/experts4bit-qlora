@@ -3,7 +3,7 @@
   "work_id": "experts4bit-qlora#2224",
   "role": "CTO",
   "agent_env": "POD_LAUNCH_AGENT",
-  "preregistration": "experts4bit-qlora bench/frl/FRL-PREREG.md (part (a), box frl-qwen3-l40s-1), at the launch commit",
+  "preregistration": "experts4bit-qlora bench/frl/FRL-PREREG.md with bench/frl/FRL-PREREG-AMENDMENT-1.md (part (a), box frl-qwen3-l40s-1), at the launch commit",
   "hypothesis": "Registered rule (FRL-PREREG.md, P1): on Qwen/Qwen3-30B-A3B at 2,048 Alpaca tokens, lane RFM's route stage under FRL_ROUTER=bf16 (R1b C1b R2b C2b) and FRL_ROUTER=fp32 (R1f C1f R2f C2f), each variant against its own R1: the fp32 router's local flips n_f are at most 0.5 of the bf16 router's n_b, read on the exact 95% (Clopper-Pearson) interval of p = n_f / (n_f + n_b) as r = p / (1 - p): HELD if r's upper bound is below 0.5, FALSIFIED if its lower bound is above 0.5, UNTESTED otherwise or below 200 bf16 local flips; P2 and P3 reported, and P4 across the two Qwen3-30B-A3B cards.",
   "expected_result": "receipts .../frl-qwen3-l40s-1/tc1/: the frl tripwire line, the fetch decoder line, receipts/route_{R,C}_{1,2}_{b,f}.json, frl_verdict.json, summary.txt, versions.txt, forensics.txt, logs/.",
   "success_criteria": "the tripwire passes, the eight processes run, the reducer writes frl_verdict.json; the receipts are fetched and the box is torn down.",

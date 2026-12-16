@@ -475,7 +475,8 @@ def test_the_manifest_is_the_preflight_box_and_its_worst_case_follows_the_formul
     m = _manifest()
     env, driver = _command()
     assert m["run_id"] == "frl-preflight-5090-1" and m["work_id"] == "experts4bit-qlora#2224"
-    assert m["preregistration"] == "a pre-flight shake under FRL-PREREG.md, Stage 0: not a reading"
+    assert m["preregistration"] == ("experts4bit-qlora bench/frl/FRL-PREREG.md with bench/frl/FRL-PREREG-AMENDMENT-1.md, "
+                                    "at the launch commit: a GPU pre-flight shake under its Stage 0, not a reading")
     assert (m["gpu"], m["usd_per_hour"], m["download_gb"], m["lane_record"]["min_disk_gb"]) == ("RTX 5090", 1.0, 15, 60)
     assert m["image"] == "pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel" and m["lane_record"]["status"] == "TEMPLATE_NO_PAID_GO"
     assert m["lane_record"]["worst_usd"] == round(m["wallclock_h"] * m["usd_per_hour"]

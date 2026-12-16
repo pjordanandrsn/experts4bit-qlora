@@ -3,7 +3,7 @@
   "work_id": "experts4bit-qlora#2224",
   "role": "CTO",
   "agent_env": "POD_LAUNCH_AGENT",
-  "preregistration": "a pre-flight shake under FRL-PREREG.md, Stage 0: not a reading",
+  "preregistration": "experts4bit-qlora bench/frl/FRL-PREREG.md with bench/frl/FRL-PREREG-AMENDMENT-1.md, at the launch commit: a GPU pre-flight shake under its Stage 0, not a reading",
   "hypothesis": "Not a reading. On tiny stand-ins (the pinned configs with small widths, the real checkpoints' tensor names and tokenizers, random weights) every process of FRL's kit runs on CUDA with the registration's pins: part (a)'s eight route processes (R1b C1b R2b C2b, R1f C1f R2f C2f) for Qwen3-30B-A3B, OLMoE, Qwen3.6 and Mixtral (4,096 tokens), and part (b)'s sixteen step processes on tiny Mixtral through the arena bake and the hybrid path with grouped-nf4-gemm 30adb1bf; then each box's reducer and the lane reducer. Required: every process exits 0 and every receipt binds; P1, P5, P6 and P7 on stand-ins are reported, never required.",
   "expected_result": "receipts .../frl-preflight-5090-1/tc1/: the frl preflight tripwire line, the fetch decoder line, pf/routes-{qwen3,olmoe,qwen36,mixtral}/receipts/route_{R,C}_{1,2}_{b,f}.json, pf/steps-mixtral/receipts/step_*.json, each directory's frl_verdict.json and frl_verdict_standin.json, pf/preflight.json, summary.txt (each process's rc and seconds, the PREFLIGHT lines, the box's peak GPU memory), versions.txt, forensics.txt, logs/.",
   "success_criteria": "the tripwire passes, every process of the four route families and the step stage exits 0, every receipt binds (PREFLIGHT ALL OK); the receipts are fetched and the box is torn down.",
