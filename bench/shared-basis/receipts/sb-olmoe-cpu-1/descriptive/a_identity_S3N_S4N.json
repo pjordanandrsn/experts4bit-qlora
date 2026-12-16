@@ -1,0 +1,18 @@
+{
+ "gate_up_A": {
+  "bit_identical_fraction": 0.7067325115203857,
+  "rel_diff": 0.0031477907842057938
+ },
+ "down_A": {
+  "bit_identical_fraction": 0.7105401754379272,
+  "rel_diff": 0.0030788701497348825
+ },
+ "gate_up_B": {
+  "bit_identical_fraction": 0.009643852710723877,
+  "rel_diff": 0.24939447664104422
+ },
+ "down_B": {
+  "bit_identical_fraction": 0.01009821891784668,
+  "rel_diff": 0.23377486068263556
+ }
+}
