@@ -13,7 +13,8 @@ the ones bash expanded from the script's ``proc`` lines, and the tests read the 
 
 Short rehearsals after it walk the script's other exits: placement B's capture dying (the finished rehearsal's
 receipts replayed for the processes that live), placement A's capture dying, the bake or the fetch failing, a box
-under the disk floor, and a grouped-nf4-gemm commit that is not the pin.
+under the disk floor, and a grouped-nf4-gemm commit that is not the pin. Amendment 13's download is walked too: the
+decoder check failing, a fetch that fails once and is retried, and the default box unchanged outside the download.
 
 Stood in for, because a Mac has none of them (each stand-in checks its caller against the real signature it replaces):
 
@@ -32,7 +33,12 @@ Stood in for, because a Mac has none of them (each stand-in checks its caller ag
   grad mode of the last ``_train_forward`` call, so P4's path through the reducer is exercised and P4's verdict here
   says nothing about memory.
 - on the box's side of the script: ``pip``, the model fetch, the bake, ``nproc``, ``nvidia-smi`` and GNU ``df``. The
-  tripwire's own Python runs, with CUDA, the installed commits and the native kernels answered for.
+  tripwire's own Python runs, with CUDA, the installed commits and the native kernels answered for. The fetch's own
+  retry loop runs, around the ``snapshot_download`` stand-in, with ``time.sleep`` recorded instead of slept.
+- for Amendment 13's decoder check: ``brotli`` and ``httpx2``. The ``httpx2`` stand-in decodes ``br`` with the call
+  httpx2 2.18.1's ``BrotliDecoder.decode`` makes (``process(data, output_buffer_limit=...)``); the ``brotli`` stand-in
+  takes that argument as brotli 1.2 does, or refuses it as the image's older Brotli does (``HTG_SMOKE_FAIL=brotli``).
+  Against the real libraries the check is proven outside this file (#2191: the image's versions on a Mac).
 
 Not reached from here: the real loader, tier, arena and kernels; CUDA's allocator and its run-to-run differences (the
 self-pairs are exactly zero on a CPU); the 40-minute bound on a process; ``tc1_drive.sh`` itself.
@@ -52,7 +58,9 @@ import shlex
 import shutil
 import subprocess
 import sys
+import time
 import types
+import zlib
 from pathlib import Path
 
 import pytest
@@ -403,6 +411,77 @@ def install_fakes(mp, *, tripwire=False):
 
 
 # --------------------------------------------------------------------------- #
+# Amendment 13: ``brotli`` and ``httpx2`` for the download's decoder check
+# --------------------------------------------------------------------------- #
+
+BROTLI_NEW, BROTLI_OLD = "1.2.1", "1.1.0"      # what brotli>=1.2.0 installs today; the image's build is older than 1.2
+HTTPX2_VERSION = "2.18.1"                      # the image's
+DECODE_CHUNK = 2**20                           # httpx2 2.18.1's MAX_DECODE_CHUNK_SIZE (_decoders.py:53)
+
+
+def _decoder_modules(old):
+    """A ``brotli`` (1.2's ``process`` signature, or the older one that takes no keyword arguments) and an ``httpx2``
+    whose ``Response.read()`` decodes ``br`` as httpx2 2.18.1's ``BrotliDecoder.decode`` does (_decoders.py:185-197).
+    The compressed form is zlib behind a marker: what these stand for is the call, not the codec."""
+    brotli = types.ModuleType("brotli")
+    brotli.error = type("error", (Exception,), {})
+    brotli.compress = lambda data, **kw: b"BR\0" + zlib.compress(bytes(data))
+
+    class Decompressor:
+        def __init__(self):
+            self._z, self._out, self._seen = zlib.decompressobj(), b"", False
+
+        def _feed(self, data):
+            if data:
+                if not self._seen:
+                    if not data.startswith(b"BR\0"):
+                        raise brotli.error("not a br stream")
+                    data, self._seen = data[3:], True
+                self._out += self._z.decompress(data)
+
+        def process(self, *args, **kwargs):
+            if old:                                # Brotli before 1.2: positional only, as its C method is
+                if kwargs:
+                    raise TypeError("process() takes no keyword arguments")
+                self._feed(*args)
+                out, self._out = self._out, b""
+                return out
+            (data,) = args                         # 1.2: process(data, output_buffer_limit=...)
+            limit = kwargs.pop("output_buffer_limit", None)
+            assert not kwargs, kwargs
+            self._feed(data)
+            n = len(self._out) if limit is None else limit
+            out, self._out = self._out[:n], self._out[n:]
+            return out
+
+    brotli.Decompressor = Decompressor
+    httpx2 = types.ModuleType("httpx2")
+
+    class Response:
+        def __init__(self, status_code, *, headers=None, content=b""):
+            self.status_code, self.headers, self._raw = status_code, dict(headers or {}), bytes(content)
+
+        def read(self):
+            if self.headers.get("Content-Encoding") != "br":
+                return self._raw
+            d, limit, pieces = brotli.Decompressor(), DECODE_CHUNK // 2, []
+            piece = d.process(self._raw, output_buffer_limit=limit)            # _decoders.py:192
+            while piece:
+                pieces.append(piece)
+                piece = d.process(b"", output_buffer_limit=limit)              # _decoders.py:195
+            return b"".join(pieces)
+
+    httpx2.Response = Response
+    return brotli, httpx2
+
+
+def _fetch_events(run):
+    """What the fetch's own Python did, in order: each ``snapshot_download`` attempt and each ``time.sleep``."""
+    path = run.root / "fetch_events.jsonl"
+    return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+
+
+# --------------------------------------------------------------------------- #
 # the sandbox's ``python``
 # --------------------------------------------------------------------------- #
 
@@ -429,12 +508,39 @@ def _box_python(argv):
         install_fakes(mp, tripwire=True)
         exec(compile(sys.stdin.read(), "<htg_run.sh tripwire>", "exec"), {"__name__": "__main__"})
         return 0
+    if argv[0] == "-c" and "httpx2" in argv[1]:   # Amendment 13's decoder check, between the tripwire and the fetch
+        old = os.environ.get("HTG_SMOKE_FAIL") == "brotli"
+        brotli, httpx2 = _decoder_modules(old)
+        mp.setitem(sys.modules, "brotli", brotli)
+        mp.setitem(sys.modules, "httpx2", httpx2)
+        stand = {"brotli": BROTLI_OLD if old else BROTLI_NEW, "httpx2": HTTPX2_VERSION}
+        real_version = importlib.metadata.version
+
+        def version(name):
+            if name.lower() in stand:
+                return stand[name.lower()]
+            try:
+                return real_version(name)
+            except importlib.metadata.PackageNotFoundError:
+                return "0+not.installed.here"
+
+        mp.setattr(importlib.metadata, "version", version)
+        exec(compile(argv[1], "<htg_run.sh decoder check>", "exec"), {"__name__": "__main__"})
+        return 0
     if argv[0] == "-c" and "snapshot_download" in argv[1]:
         real = _real("huggingface_hub", "snapshot_download")
+        attempts = []
+
+        def note(**event):                     # the fetch's own retry loop runs: its attempts and pauses are recorded
+            with open(Path(os.environ["HTG_SMOKE_LOG"]).with_name("fetch_events.jsonl"), "a") as f:
+                f.write(json.dumps({"pid": os.getpid(), **event}) + "\n")
 
         def snapshot_download(*a, **k):
             inspect.signature(real).bind(*a, **k)
-            if os.environ.get("HTG_SMOKE_FAIL") == "fetch":
+            attempts.append(len(attempts) + 1)
+            note(attempt=attempts[-1])
+            fails = int(os.environ.get("HTG_SMOKE_FETCH_FAILS", 0))          # the first `fails` attempts fail
+            if os.environ.get("HTG_SMOKE_FAIL") == "fetch" or attempts[-1] <= fails:
                 raise RuntimeError("the smoke test's injected failure")
             assert k.get("revision") and k.get("allow_patterns"), "the fetch is pinned and filtered"
             snap = Path(os.environ["HTG_SMOKE_SNAP"]) / a[0].replace("/", "--") / "snapshots" / k["revision"]
@@ -446,6 +552,7 @@ def _box_python(argv):
             return str(snap)
 
         mp.setattr(sys.modules["huggingface_hub"], "snapshot_download", snapshot_download)
+        mp.setattr(time, "sleep", lambda seconds: note(sleep=seconds))
         exec(compile(argv[1], "<htg_run.sh fetch>", "exec"), {"__name__": "__main__"})
         return 0
     if argv[0] == "-c" and "bake_nf4" in argv[1]:
@@ -797,6 +904,123 @@ def test_a_failed_fetch_leaves_nothing_behind(tmp_path):
 
 
 # --------------------------------------------------------------------------- #
+# Amendment 13: the download's decoder, its check, and the fetch's retry
+# --------------------------------------------------------------------------- #
+
+DOWNLOAD_START = "# ---- the model download (Amendment 13, #2191)"
+DOWNLOAD_END = "# ---- end of the model download ----\n"
+# sha256 of Amendment 7's htg_run.sh (d7e68dce, unchanged through f45dace4) without its lines 93-100, the download
+A7_OUTSIDE_THE_DOWNLOAD = "e8478cca2dc82297240ef4da5ffd355484d185576095f83cea76920179dfa328"
+BROTLI_INSTALL = ["-m", "pip", "install", "-q", "--no-input", "--prefer-binary", "brotli>=1.2.0"]
+
+
+def _kind(argv):
+    """A name for each ``python ...`` call of htg_run.sh."""
+    if argv[:3] == ["-m", "pip", "install"]:
+        return "brotli install" if argv == BROTLI_INSTALL else "install"
+    if argv == ["-"]:
+        return "tripwire"
+    if argv[0] == "-c":
+        for token, kind in (("httpx2", "decoder check"), ("snapshot_download", "fetch"), ("bake_nf4", "bake")):
+            if token in argv[1]:
+                return kind
+    return {"htg_measure.py": "measure", "htg_reduce.py": "reduce", "htg_family.py": "family"}.get(argv[0], repr(argv))
+
+
+def test_amendment_13_changes_the_script_only_between_its_markers():
+    """Outside the marked download, htg_run.sh is Amendment 7's kit byte for byte; inside, nothing is measured."""
+    text = (HTG / "htg_run.sh").read_text()
+    assert text.count(DOWNLOAD_START) == 1 and text.count(DOWNLOAD_END) == 1
+    head, rest = text.split(DOWNLOAD_START, 1)
+    region, tail = rest.split(DOWNLOAD_END, 1)
+    assert hashlib.sha256((head + tail).encode()).hexdigest() == A7_OUTSIDE_THE_DOWNLOAD
+    assert " ".join(f'"{a}"' if ">" in a else a for a in BROTLI_INSTALL) in region
+    assert "for attempt in (1, 2, 3):" in region and "time.sleep(30)" in region and "alarm 3600" in region
+    for word in ("htg_measure", "htg_reduce", "bake_nf4", "E4B_HYBRID_TRAIN_GATHER", "HTG_BATCH", "placement"):
+        assert word not in region, word
+
+
+def test_the_default_box_makes_the_same_calls_with_the_fix_installed_and_checked_before_the_fetch(box):
+    """Qwen3-30B-A3B, no family file: Amendment 7's install line and calls, plus the brotli install and the decoder
+    check after the tripwire and before the fetch; the fetch is one attempt; the summary names the versions."""
+    argv = [c["argv"] for c in box.calls]
+    kinds = [_kind(a) for a in argv]
+    assert kinds[:6] == ["install", "tripwire", "brotli install", "decoder check", "fetch", "bake"], kinds
+    assert [k for k in kinds if k not in ("brotli install", "decoder check", "fetch")] == \
+        ["install", "tripwire", "bake"] + ["measure"] * 10 + ["reduce"], "outside the download, Amendment 7's calls"
+    assert argv[0] == ["-m", "pip", "install", "-q", "--no-input", "--prefer-binary",
+                       f"git+https://github.com/pjordanandrsn/grouped-nf4-gemm.git@{box.env['GNF4_SHA']}",
+                       f"git+https://github.com/pjordanandrsn/experts4bit-qlora.git@{E4B_SHA}",
+                       "transformers==5.18.0", "bitsandbytes==0.50.2", "accelerate", "safetensors",
+                       "huggingface_hub>=0.23", "sentencepiece"], "Amendment 7's install line, unchanged"
+    assert argv[2] == BROTLI_INSTALL
+    assert "snapshot_download('Qwen/Qwen3-30B-A3B', revision='ad44e777bcd18fa416d9da3bd8f70d33ebb85d39'" in argv[4][1]
+    lines = (box.w / "summary.txt").read_text().splitlines()
+    check = [i for i, line in enumerate(lines) if line.startswith("fetch decoder OK: ")]
+    fetched = [i for i, line in enumerate(lines) if re.fullmatch(r"qwen3: fetched .+ on attempt 1 of 3", line)]
+    assert len(check) == 1 and len(fetched) == 1 and check[0] < fetched[0], lines
+    assert lines[check[0]].startswith(f"fetch decoder OK: brotli {BROTLI_NEW} httpx2 {HTTPX2_VERSION} huggingface_hub ")
+    assert [e.get("attempt") for e in _fetch_events(box)] == [1], "one attempt, no pause"
+    assert "htg fetch: attempt" not in (box.w / "logs" / "fetch_qwen3.log").read_text()
+
+
+def test_a_fetch_that_fails_once_is_retried_in_the_same_process_and_the_box_goes_on(tmp_path):
+    """The first attempt fails; the second, 30 s later in the same process under the same alarm, fetches, and the
+    bake runs on its snapshot (made to fail here, 31, so the rehearsal stops before the ten processes)."""
+    run = _rehearse(tmp_path, HTG_SMOKE_FETCH_FAILS="1", HTG_SMOKE_FAIL="bake")
+    summary = _exit_files(run, 31)
+    assert re.search(r"^qwen3: fetched .+ on attempt 2 of 3$", summary, re.M) and "bake rc=1 " in summary, summary
+    log = (run.w / "logs" / "fetch_qwen3.log").read_text()
+    assert log.count("htg fetch: attempt 1 of 3 failed: RuntimeError: the smoke test's injected failure\n") == 1
+    assert "attempt 2 of 3 failed" not in log and "Traceback" not in log, log
+    events = _fetch_events(run)
+    assert [e.get("attempt", ("sleep", e.get("sleep"))) for e in events] == [1, ("sleep", 30), 2]
+    assert len({e["pid"] for e in events}) == 1, "one process, so one 3,600 s alarm"
+    assert [_kind(c["argv"]) for c in run.calls] == ["install", "tripwire", "brotli install", "decoder check", "fetch",
+                                                     "bake"]
+    assert _measured(run) == [] and not _large_files(run.root)
+
+
+def test_a_fetch_that_fails_three_times_stops_the_box_with_10(tmp_path):
+    bad = _rehearse(tmp_path, HTG_SMOKE_FAIL="fetch")
+    summary = _exit_files(bad, 10)
+    assert "qwen3: FETCH FAILED" in summary and "qwen3: fetched" not in summary, summary
+    events = _fetch_events(bad)
+    assert [e.get("attempt", ("sleep", e.get("sleep"))) for e in events] == [1, ("sleep", 30), 2, ("sleep", 30), 3]
+    assert len({e["pid"] for e in events}) == 1
+    log = (bad.w / "logs" / "fetch_qwen3.log").read_text()
+    assert [n for n in (1, 2, 3) if f"htg fetch: attempt {n} of 3 failed: RuntimeError" in log] == [1, 2, 3]
+    assert log.rstrip().endswith("RuntimeError: the smoke test's injected failure"), "the last attempt's error"
+    assert "bake" not in [_kind(c["argv"]) for c in bad.calls] and _measured(bad) == []
+
+
+def test_the_images_old_brotli_stops_the_box_at_the_decoder_check_before_the_fetch(tmp_path):
+    """A decoder that refuses ``output_buffer_limit`` (what the image's Brotli did on the two Mixtral boxes) fails
+    the check: the box ends 10 with FETCH DEPS FAILED, before anything is fetched, baked or measured."""
+    bad = _rehearse(tmp_path, HTG_SMOKE_FAIL="brotli")
+    summary = _exit_files(bad, 10)
+    assert "qwen3: FETCH DEPS FAILED" in summary and "fetch decoder OK" not in summary, summary
+    assert "TypeError: process() takes no keyword arguments" in (bad.w / "logs" / "fetch_deps.log").read_text()
+    assert [_kind(c["argv"]) for c in bad.calls] == ["install", "tripwire", "brotli install", "decoder check"]
+    assert _fetch_events(bad) == [] and _measured(bad) == [] and not _large_files(bad.root)
+
+
+def test_the_decoder_stand_ins_take_and_refuse_the_argument_as_the_libraries_do():
+    body = bytes(range(256)) * 8192                                     # the check's body: 2 MiB
+    brotli, httpx2 = _decoder_modules(old=False)
+    d = brotli.Decompressor()
+    pieces = [d.process(brotli.compress(body), output_buffer_limit=DECODE_CHUNK // 2)]
+    while pieces[-1]:
+        pieces.append(d.process(b"", output_buffer_limit=DECODE_CHUNK // 2))
+    assert b"".join(pieces) == body and len(pieces) == 5 and max(map(len, pieces)) == DECODE_CHUNK // 2
+    assert httpx2.Response(200, headers={"Content-Encoding": "br"}, content=brotli.compress(body)).read() == body
+    old_brotli, old_httpx2 = _decoder_modules(old=True)
+    assert old_brotli.Decompressor().process(old_brotli.compress(body)) == body      # positional: both versions
+    with pytest.raises(TypeError, match=r"^process\(\) takes no keyword arguments$"):
+        old_httpx2.Response(200, headers={"Content-Encoding": "br"}, content=old_brotli.compress(body)).read()
+
+
+# --------------------------------------------------------------------------- #
 # refusals, in this process
 # --------------------------------------------------------------------------- #
 
@@ -980,6 +1204,9 @@ def test_a_family_box_finishes_and_every_receipt_binds_to_the_table(family_box):
            f"{row['min_disk_gb']} GB" in summary, summary
     assert "htg tripwire OK" in summary and "HTG done: 8 of 8 measurement receipts" in summary, summary
     assert f"{name}: fetched" in summary and (w / "logs" / f"fetch_{name}.log").exists()
+    assert summary.index("fetch decoder OK: brotli ") < summary.index(f"{name}: fetched "), "Amendment 13's check first"
+    assert [_kind(c["argv"]) for c in family_box.calls][:7] == ["family", "install", "tripwire", "brotli install",
+                                                                "decoder check", "fetch", "bake"]
     for log in sorted((w / "logs").glob("*.log")):
         assert "Traceback" not in log.read_text(errors="replace"), f"{log.name}{_evidence(w)}"
     assert not _large_files(family_box.root)

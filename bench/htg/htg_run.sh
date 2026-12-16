@@ -90,14 +90,43 @@ PYT
 cat logs/tripwire.log | tee -a summary.txt
 nvidia-smi --query-gpu=name,memory.total,driver_version,pcie.link.gen.max,pcie.link.width.max --format=csv,noheader | tee forensics.txt
 lscpu | grep "Model name" | tee -a forensics.txt; grep -E "MemTotal|MemAvailable" /proc/meminfo | tee -a forensics.txt; df -h /root | tail -1 | tee -a forensics.txt
+# ---- the model download (Amendment 13, #2191): the only lines Amendment 13 changes, up to the end marker ----
+# huggingface_hub 2.x downloads through httpx2, which offers `Accept-Encoding: br` whenever a brotli module imports and
+# decodes br with Decompressor.process(data, output_buffer_limit=...) (httpx2 2.18.1, _decoders.py:192). Only brotli
+# 1.2.0 and later take that argument (httpx2's own brotli extra asks for >=1.2.0). The image's conda Brotli is older and
+# the CDN sends some of a repository's JSON files br-encoded, so two Mixtral boxes died with "process() takes no keyword
+# arguments". brotli>=1.2.0 goes in here, and a br body is decoded through httpx2 before the fetch; the line that check
+# prints (the versions) goes to summary.txt. brotli only decodes HTTP responses: the bake and the processes read disk.
+perl -e 'alarm 600; exec @ARGV' python -m pip install -q --no-input --prefer-binary "brotli>=1.2.0" > logs/fetch_deps.log 2>&1 \
+  && python -c "
+import importlib.metadata as md, brotli, httpx2
+body = bytes(range(256)) * 8192
+got = httpx2.Response(200, headers={'Content-Encoding': 'br'}, content=brotli.compress(body)).read()
+assert got == body, 'httpx2 decoded a br body to other bytes'
+print('fetch decoder OK: brotli', md.version('brotli'), 'httpx2', md.version('httpx2'), 'huggingface_hub', md.version('huggingface_hub'))" >> logs/fetch_deps.log 2>&1 \
+  || { tail -5 logs/fetch_deps.log; echo "$TAG: FETCH DEPS FAILED" | tee -a summary.txt; finish 10; }
+grep '^fetch decoder OK: ' logs/fetch_deps.log | tee -a summary.txt
 pip freeze > versions.txt 2>/dev/null
 
 say "fetch $QWEN @$QWEN_REV"
+# Up to 3 attempts in one process under the one 3,600 s alarm, 30 s apart; an attempt does not fetch again the files an
+# earlier one finished. Each failed attempt is a line in the fetch log, and the summary says which attempt fetched.
 snap=$(perl -e 'alarm 3600; exec @ARGV' python -c "
+import sys, time
 from huggingface_hub import snapshot_download
-print(snapshot_download('$QWEN', revision='$QWEN_REV', allow_patterns=['*.json','*.safetensors','tokenizer*','*.model','*.txt','*.jinja']))" 2> "logs/fetch_$TAG.log" | tail -1)
+for attempt in (1, 2, 3):
+    try:
+        print(snapshot_download('$QWEN', revision='$QWEN_REV', allow_patterns=['*.json','*.safetensors','tokenizer*','*.model','*.txt','*.jinja']))
+        break
+    except Exception as exc:
+        print(f'htg fetch: attempt {attempt} of 3 failed: {type(exc).__name__}: {exc}', file=sys.stderr, flush=True)
+        if attempt == 3:
+            raise
+        time.sleep(30)" 2> "logs/fetch_$TAG.log" | tail -1)
 [ -d "$snap" ] || { tail -5 "logs/fetch_$TAG.log"; echo "$TAG: FETCH FAILED" | tee -a summary.txt; finish 10; }
-echo "$TAG: fetched $(du -shL "$snap" | cut -f1)" | tee -a summary.txt
+tries=$(grep -c '^htg fetch: attempt ' "logs/fetch_$TAG.log")
+echo "$TAG: fetched $(du -shL "$snap" | cut -f1) on attempt $((tries + 1)) of 3" | tee -a summary.txt
+# ---- end of the model download ----
 say "bake -> $ARENA"
 perl -e 'alarm 3600; exec @ARGV' python -c "from nvme_bake_nf4 import bake_nf4; bake_nf4('$snap', '$ARENA'$BAKE_KW)" > logs/bake.log 2>&1
 rc=$?; echo "bake rc=$rc $(du -sh /root/htg-arena 2>/dev/null | cut -f1) $(tail -1 logs/bake.log | cut -c1-160)" | tee -a summary.txt
