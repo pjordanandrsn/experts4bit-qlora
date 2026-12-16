@@ -160,8 +160,9 @@ under Variant B; arm C is C1 or CB.
 | dL/d(routing weights) (the leaf under A) | per layer | bf16 |
 | dL/d(gate_up_lora_A), dL/d(gate_up_lora_B), dL/d(down_lora_A), dL/d(down_lora_B), pooled over the layer's 128 experts | per layer | bf16 |
 
-So 2 + 7 x 48 = **338 statistics end to end**, and 7 x 48 = **336 in the local replay** (its output, dL/d(input), dL/d(weights)
-and the four adapter groups). Reported beside each, without a bar: max |X - R| / max |R|; the worst row (token) of the
+The loss is recorded and **reported beside the gate, never gated** ("The loss", below). So 1 + 7 x 48 = **337 gated statistics
+end to end** (dL/d(embeddings) and the per-layer seven), and 7 x 48 = **336 in the local replay** (its output, dL/d(input),
+dL/d(weights) and the four adapter groups). Reported beside each, without a bar: max |X - R| / max |R|; the worst row (token) of the
 per-token tensors; the worst expert slice of the adapter gradients; rho. Every process also records the sha256 of every tensor
 its step produced, the would-be log, the evidence below, and, for arms F and FS, the kernel package's and the fusions' own
 counters.
@@ -196,12 +197,12 @@ k = 2 is the triangle inequality's: a path no further from C than R is satisfies
 
 | id | prediction | verdict rule |
 |---|---|---|
-| **P1** | Under Variant A, the fused path F is inside the envelope: **(a)** end to end, on all 338 statistics; **(b)** in each layer's local replay, on all 336, with arm C's replay as that statistic's envelope; and no adapter slice of an unrouted expert has a gradient. Both draws, F1 and F2. | HELD if (a) and (b) hold for both draws. **FALSIFIED** if any statistic that can be read exceeds its bar in either draw, or an unrouted slice has a gradient. VOID otherwise: a draw refused by a binding check or missing, a statistic that cannot be read, R1's replay not equal to its step. |
+| **P1** | Under Variant A, the fused path F is inside the envelope: **(a)** end to end, on all 337 gated statistics; **(b)** in each layer's local replay, on all 336, with arm C's replay as that statistic's envelope; and no adapter slice of an unrouted expert has a gradient. Both draws, F1 and F2. | HELD if (a) and (b) hold for both draws. **FALSIFIED** if any statistic that can be read exceeds its bar in either draw, or an unrouted slice has a gradient. VOID otherwise: a draw refused by a binding check or missing, a statistic that cannot be read, R1's replay not equal to its step. |
 | **P2** | The reference repeats itself: R2's every recorded tensor (the loss, dL/d(embeddings), and per layer the MoE input and output, dL/d(MoE input), dL/d(MoE output), dL/d(weights) and the four adapter gradients) has R1's bytes. | HELD or FALSIFIED. VOID if R2 is missing or does not bind. |
-| **P3** | Variant B, reported: d(FB, RB) against `2 x d(CB, RB)` on the same 338 statistics, and the ones beyond it. | REPORTED; VOID if RB, CB or FB does not bind (RB must reproduce R0's forward). |
+| **P3** | Variant B, reported: d(FB, RB) against `2 x d(CB, RB)` on the same 337 statistics, and the ones beyond it; the loss beside them. | REPORTED; VOID if RB, CB or FB does not bind (RB must reproduce R0's forward). |
 | **P4** | The would-be log, reported: per layer and router call, the tokens whose own top-8 differs from the forced one, for R1 (zero by construction), C1 and F1. | REPORTED; VOID if one of them does not bind. |
 | **P5** | The swaps' additivity, reported: per arm X in {C, F}, `||sum_L (X_L - R1) - (X_all - R1)|| / ||X_all - R1||` for the loss and for dL/d(embeddings), with the per-site table: F at layer L alone against C at layer L alone, the same rule on layer L's own seven statistics (the other layers' statistics carry the site's perturbation only as propagated rounding, whose envelope can sit near zero, and are reported, not judged). | REPORTED when the swaps ran; UNTESTED when they did not (no FAIL); VOID if a swaps receipt does not bind. |
-| **P6** | The shipped defaults, reported: d(FS, R1) against the same envelope on the 338 statistics, and, when FS is beyond it somewhere, each knob toggle's count beyond it. | REPORTED; VOID if FS or C1 does not bind. |
+| **P6** | The shipped defaults, reported: d(FS, R1) against the same envelope on the 337 statistics (the loss beside them), and, when FS is beyond it somewhere, each knob toggle's count beyond it. | REPORTED; VOID if FS or C1 does not bind. |
 
 **The lane is VOID unless P2 is HELD:** P1 is then VOID too, since the reference does not define one step. **Arm C must repeat
 itself the same way** (C2's tensors equal C1's), or P1 is VOID: the envelope is not one function.
@@ -227,6 +228,19 @@ scaling at one layer: on the Stage 0 model it reads 1.75 to 1.93 times the envel
 times it in that layer's local replay, over it. The local replay removes the drift every layer below carries, so its envelope is
 smaller (Stage 0: about 5e-3 against 9e-3 for the adapter gradients). Both clauses use the same rule, and the replay runs in every
 step process (it costs one expert forward and backward per layer).
+
+### The loss: reported, not gated
+
+The loss is one number. For a tensor, a path as precise as the reference whose rounding is independent of it reads about
+sqrt(2) times the envelope, because the norm averages over the elements: under the bar. For one number the same ratio does not
+concentrate. With independent rounding errors of equal size it is |X - 1| for a standard Cauchy X, which exceeds 2 with
+probability 0.35 per draw. Stage 0 measured this before this text was frozen: the correct code reads 0.86 times the envelope on
+the loss with the registered adapters, and 1.24, 1.50, 2.93 and 30.0 times it under four other draws (seeds 3/4, 1/2, 5/6 and
+11/13), while its worst tensor statistic stays between 1.07 and 1.09 end to end and between 0.97 and 0.98 in the replay under
+all five.
+`tests/test_rlg_stage0.py` runs the gate under two of those draws. The loss is therefore reported with d / e and rho in P1, P3
+and P6, and still read where its bytes are what matters: R1 against R0, P2's repeat, and P5's additivity. The forward is gated
+through every layer's MoE output, and the backward through dL/d(embeddings), which carries every layer's.
 
 ### Where the numbers come from
 
@@ -272,8 +286,8 @@ times the envelope); in the local replay, 1% is resolved and 0.5% is not (about 
 the replay (on R0's input the router's own choice is the forced one) and is refused by the count check, which needs the candidate's
 own top-8 to differ from the forced one at that layer (asserted). Stage 0 also measured the swaps' additivity for arm C on
 dL/d(embeddings) at a residual of about 2.3: rounding perturbations do not add the way a smooth one does, which is why P5 has no bar.
-The box rehearsal (`tests/test_rlg_measure_smoke.py`, 48 layers) showed why a site is judged on its own layer only: judged on all
-338 statistics, about a third of the correct sites failed on statistics far from the site, where a single site's envelope is a few
+The box rehearsal (`tests/test_rlg_measure_smoke.py`, 48 layers) showed why a site is judged on its own layer only: judged on every
+statistic of the model, about a third of the correct sites failed on statistics far from the site, where a single site's envelope is a few
 propagated roundings.
 
 **Stage 1** is the same test with the real kernel on any sm_80+ CI GPU; it is not this registration's.

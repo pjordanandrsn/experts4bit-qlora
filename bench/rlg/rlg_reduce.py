@@ -36,7 +36,8 @@ CUBLAS = (":4096:8", ":16:8")
 UNSET_ENV = ("E4B_REFERENCE_EXPERT_ORDER", "E4B_CKPT_OFFLOAD", "E4B_MOE_KEEP_LAYERS", "E4B_GROUPING", "E4B_COMBINE_CHUNK")
 LORA_NAMES = ("gate_up_lora_A", "gate_up_lora_B", "down_lora_A", "down_lora_B")
 LAYER_STATS = ("moe_out", "moe_in_grad", "w_grad") + LORA_NAMES
-GLOBAL_STATS = ("loss", "emb_grad")
+GLOBAL_STATS = ("loss", "emb_grad")                  # recorded; the loss is reported beside the gate, not gated:
+GATED_GLOBAL = ("emb_grad",)                         # a ratio of two scalars has no concentration (RLG-PREREG.md, "the loss")
 REPLAY_STATS = ("out", "h_grad", "w_grad") + LORA_NAMES
 LOCK_FILE = "lock_R0.pt"
 SAVES = {("R", "A", 1): ["rec_R1.pt"], ("C", "A", 1): ["rec_C1.pt", "small_C1.pt", "rep_C1.pt"],
@@ -95,14 +96,24 @@ def judge(f, c):
 
 
 def gate_e2e(f_stats, c_stats):
-    """Clause (a): the loss, dL/d(embeddings), and per layer the MoE output, dL/d(MoE input), dL/d(weights) and the four
-    adapter-gradient groups. Rows {"where", "stat", ...judge}."""
-    rows = [dict(judge(f_stats.get(s), c_stats.get(s)), where="model", stat=s) for s in GLOBAL_STATS]
+    """Clause (a): dL/d(embeddings), and per layer the MoE output, dL/d(MoE input), dL/d(weights) and the four
+    adapter-gradient groups. Rows {"where", "stat", ...judge}. The loss is not among them (``loss_reported``)."""
+    rows = [dict(judge(f_stats.get(s), c_stats.get(s)), where="model", stat=s) for s in GATED_GLOBAL]
     f_layers = f_stats.get("layers") or []
     for la, cl in enumerate(c_stats.get("layers") or []):
         fl = f_layers[la] if la < len(f_layers) else {}
         rows += [dict(judge(fl.get(s), cl.get(s)), where=la, stat=s) for s in LAYER_STATS]
     return rows
+
+
+def loss_reported(f_stats, c_stats):
+    """The loss against the same rule, REPORTED and never gated: d, e, d / e and rho, the verdict word ``reported``. The loss
+    is one number, and the ratio of two scalar rounding errors does not concentrate the way a tensor's norm does: Stage 0's
+    correct code reads 0.86 to 30 times the envelope on it across adapter draws (RLG-PREREG.md, "the loss")."""
+    row = dict(judge(f_stats.get("loss"), c_stats.get("loss")), where="model", stat="loss")
+    row["ratio"] = (row["d"] / row["e"]) if row["verdict"] in ("pass", "fail") else None
+    row["verdict"] = "reported" if row["verdict"] in ("pass", "fail") else row["verdict"]
+    return row
 
 
 def gate_site(f_stats, c_stats, layer):
@@ -490,8 +501,9 @@ def reduce_run(procs):
             draws[tag(fk)] = d
             any_fail = any_fail or bool(_fails(d["a"]) or _fails(d["b"]) or d["unrouted"])
             any_void = any_void or bool(_voids(d["a"]) or _voids(d["b"])) or not rb or (
-                len(d["a"]) != len(GLOBAL_STATS) + len(LAYER_STATS) * N_LAYERS or len(d["b"]) != len(REPLAY_STATS) * N_LAYERS)
+                len(d["a"]) != len(GATED_GLOBAL) + len(LAYER_STATS) * N_LAYERS or len(d["b"]) != len(REPLAY_STATS) * N_LAYERS)
             p1["draws"][tag(fk)] = {"a_failing": _brief(_fails(d["a"])), "b_failing": _brief(_fails(d["b"])),
+                                    "loss_reported": loss_reported(fx.get("stats") or {}, c1.get("stats") or {}),
                                     "a_void": _brief(_voids(d["a"])), "b_void": _brief(_voids(d["b"])),
                                     "unrouted_layers": d["unrouted"], "replay_read": rb,
                                     "n_a": len(d["a"]), "n_b": len(d["b"]),
@@ -515,7 +527,8 @@ def reduce_run(procs):
     if all(ok(k) for k in (rb, cb, fb)):
         rows = gate_e2e(procs[fb].get("stats") or {}, procs[cb].get("stats") or {})
         numbers["P3"] = {"beyond": _brief(_fails(rows), 24), "n_beyond": len(_fails(rows)), "n": len(rows),
-                         "worst": _worst(rows)}
+                         "worst": _worst(rows),
+                         "loss_reported": loss_reported(procs[fb].get("stats") or {}, procs[cb].get("stats") or {})}
         verdicts["P3"] = "REPORTED"
     else:
         verdicts["P3"] = "VOID"
@@ -542,6 +555,7 @@ def reduce_run(procs):
     if ok(fs) and ok(c1k):
         rows = gate_e2e(procs[fs].get("stats") or {}, procs[c1k].get("stats") or {})
         numbers["P6"] = {"beyond": _brief(_fails(rows), 24), "n_beyond": len(_fails(rows)), "worst": _worst(rows),
+                         "loss_reported": loss_reported(procs[fs].get("stats") or {}, procs[c1k].get("stats") or {}),
                          "knobs": {}}
         for short in KNOBS:
             kk = ("step", "FS", "A", 1, short)

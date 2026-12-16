@@ -178,7 +178,7 @@ def test_a_clean_run_holds_the_gate_and_the_reference_repeats():
     p1 = doc["numbers"]["P1"]
     assert set(p1["draws"]) == {"step_F_A_1", "step_F_A_2"}
     for d in p1["draws"].values():
-        assert d["n_a"] == 2 + 7 * L and d["n_b"] == 7 * L and d["replay_read"] and not (d["a_failing"] or d["b_failing"])
+        assert d["n_a"] == 1 + 7 * L and d["n_b"] == 7 * L and d["replay_read"] and not (d["a_failing"] or d["b_failing"])
         assert d["worst_a"][2] == pytest.approx(0.9) and d["worst_a"][3] == pytest.approx(0.9)
     assert p1["localisation"] == {"replay_layers": [], "unrouted_layers": [], "refused_layers": [], "e2e_layers": []}
     assert doc["licence"][0].startswith("the reference repeats itself") and doc["licence"][1].startswith("under the lock")
@@ -231,8 +231,23 @@ def test_an_empty_envelope_is_void_and_a_failure_elsewhere_still_falsifies():
 
     def both(p):
         _set(p[C1], "w_grad", 8, d_R=0.0)
-        _set(p[F1], "loss", "model", d_R=3 * E0, d_C=2.5 * E0)
+        _set(p[F1], "emb_grad", "model", d_R=3 * E0, d_C=2.5 * E0)
     assert _reduce(both)["verdicts"]["P1"] == "FALSIFIED"
+
+
+def test_the_loss_is_reported_beside_the_gate_and_never_gated():
+    """RLG-PREREG.md, "the loss": one number, whose ratio to its envelope does not concentrate (Stage 0's correct code reads
+    0.86 to 30 times it across adapter draws). It is reported with d / e and rho; it neither fails nor voids the gate."""
+    doc = _reduce(lambda p: _set(p[F1], "loss", "model", d_R=30 * E0, d_C=29 * E0))
+    assert doc["verdicts"]["P1"] == "HELD", doc["numbers"]["P1"]["draws"]["step_F_A_1"]
+    row = doc["numbers"]["P1"]["draws"]["step_F_A_1"]["loss_reported"]
+    assert row["verdict"] == "reported" and row["ratio"] == pytest.approx(30) and row["rho"] == pytest.approx(29)
+    assert all(r["stat"] != "loss" for r in rr.gate_e2e(_clean()[F1]["stats"], _clean()[C1]["stats"]))
+    doc = _reduce(lambda p: _set(p[F1], "loss", "model", ref_norm=0.0))
+    assert doc["verdicts"]["P1"] == "HELD" and doc["numbers"]["P1"]["draws"]["step_F_A_1"]["loss_reported"]["verdict"] == "void"
+    doc = _reduce(lambda p: _set(p[FS], "loss", "model", d_R=6 * E0, d_C=5 * E0))
+    assert doc["numbers"]["P6"]["n_beyond"] == 0 and doc["numbers"]["P6"]["loss_reported"]["ratio"] == pytest.approx(6)
+    assert rr.next_steps(doc) == {"swaps": 0, "knobs": 0}
 
 
 def test_clause_b_alone_falsifies_and_names_the_layer():
@@ -270,9 +285,9 @@ def test_a_candidate_that_does_not_consume_the_forced_routes_is_refused_and_name
 
 
 def test_an_envelope_with_fewer_layers_than_the_model_cannot_hold_the_gate():
-    """338 and 336 statistics are registered: a table that reads fewer is VOID, never a smaller HELD."""
+    """337 and 336 gated statistics are registered: a table that reads fewer is VOID, never a smaller HELD."""
     doc = _reduce(lambda p: p[C1]["stats"].update(layers=p[C1]["stats"]["layers"][:47]))
-    assert doc["verdicts"]["P1"] == "VOID" and doc["numbers"]["P1"]["draws"]["step_F_A_1"]["n_a"] == 2 + 7 * 47
+    assert doc["verdicts"]["P1"] == "VOID" and doc["numbers"]["P1"]["draws"]["step_F_A_1"]["n_a"] == 1 + 7 * 47
     doc = _reduce(lambda p: p[C1]["replay"].update(stats=p[C1]["replay"]["stats"][:10]))
     assert doc["verdicts"]["P1"] == "VOID"
 
@@ -282,6 +297,16 @@ def test_a_missing_candidate_draw_voids_the_gate():
         del p[F2]
     doc = _reduce(m)
     assert doc["verdicts"]["P1"] == "VOID" and "step_F_A_2: the receipt is missing" in doc["run_void"]
+
+
+def test_the_swaps_run_after_a_failure_and_never_after_a_void():
+    """RLG-PREREG.md, processes: "the swaps, only after a gate FAIL (P1 FALSIFIED)". A VOID gate is not a failure: 96 more
+    steps would localise nothing."""
+    def void(p):
+        del p[F2]
+    assert _reduce(void)["verdicts"]["P1"] == "VOID" and rr.next_steps(_reduce(void))["swaps"] == 0
+    failed = _reduce(lambda p: _set(p[F1], "moe_out", 9, d_R=3 * E0, d_C=2.5 * E0))
+    assert failed["verdicts"]["P1"] == "FALSIFIED" and rr.next_steps(failed)["swaps"] == 1
 
 
 # --------------------------------------------------------------------------- #
@@ -300,6 +325,16 @@ def test_r2_missing_voids_p2_and_the_gate():
     def m(p):
         del p[R2]
     assert _reduce(m)["verdicts"]["P1"] == _reduce(m)["verdicts"]["P2"] == "VOID"
+
+
+def test_a_tensor_missing_from_both_reference_draws_is_not_a_repeat():
+    """Two absent hashes are not two equal tensors: P2 reads only what both draws recorded."""
+    def m(p):
+        p[R1]["hashes"]["layers"][7]["w_grad"] = None
+        p[R2]["hashes"]["layers"][7]["w_grad"] = None
+    doc = _reduce(m)
+    assert doc["verdicts"]["P2"] != "HELD" and doc["verdicts"]["P1"] == "VOID"
+    assert "L7.w_grad" in doc["numbers"]["P2_differing"]
 
 
 @pytest.mark.parametrize("who", ["R0", "R1"])
@@ -380,6 +415,10 @@ def _breaks(rec, why):
         rec["fixture"]["ds_sha256"] = "0" * 64
     elif why == "order switch":
         rec["reference_order_calls"] = 2
+    elif why == "the router's recompute differs":
+        ev[11]["router_recompute_equal"] = False
+    elif why == "the MoE output's recompute differs":
+        ev[11]["out_recompute_equal"] = False
     else:
         raise AssertionError(why)
 
@@ -399,11 +438,22 @@ def test_a_binding_failure_in_a_candidate_draw_refuses_it_and_voids_the_gate(why
 
 
 @pytest.mark.parametrize("why", ("tf32", "other adapters", "another lock", "a leaf accumulated twice", "fp32 router",
-                                 "aux loss on", "no checkpointing"))
+                                 "aux loss on", "no checkpointing", "the router's recompute differs",
+                                 "the MoE output's recompute differs"))
 def test_a_binding_failure_in_c1_voids_the_gate(why):
     doc = _reduce(lambda p: _breaks(p[C1], why))
     assert doc["verdicts"]["P1"] == "VOID", (why, doc["run_void"])
     assert any(n.startswith("step_C_A_1:") for n in doc["run_void"])
+
+
+@pytest.mark.parametrize("why", ("the router's recompute differs", "the MoE output's recompute differs"))
+def test_a_reference_whose_checkpoint_recompute_differs_from_its_forward_does_not_bind(why):
+    """RLG-PREREG.md, binding checks: "The reference's recompute equals its forward (its own top-8 sets and its MoE
+    outputs), for arms R and C". In R1 it voids everything; the fused arms are not held to it (e4b's reentrant checkpoint)."""
+    doc = _reduce(lambda p: _breaks(p[R1], why))
+    assert set(doc["verdicts"].values()) == {"VOID"}, (why, doc["verdicts"])
+    assert any("recompute differs from the forward" in n for n in doc["run_void"])
+    assert _reduce(lambda p: _breaks(p[F1], why))["verdicts"]["P1"] == "HELD"
 
 
 def test_arm_c_with_a_base_left_at_bf16_or_a_bf16_projection_does_not_bind():
@@ -463,12 +513,12 @@ def test_a_swap_site_that_runs_the_wrong_arm_does_not_bind():
 
 
 def test_the_shipped_defaults_beyond_the_envelope_send_the_box_to_the_knobs():
-    doc = _reduce(lambda p: _set(p[FS], "loss", "model", d_R=6 * E0, d_C=5 * E0))
+    doc = _reduce(lambda p: _set(p[FS], "emb_grad", "model", d_R=6 * E0, d_C=5 * E0))
     assert doc["verdicts"]["P6"] == "REPORTED" and doc["verdicts"]["P1"] == "HELD"
     assert rr.next_steps(doc) == {"swaps": 0, "knobs": 1}
 
     def knobs(p):
-        _set(p[FS], "loss", "model", d_R=6 * E0, d_C=5 * E0)
+        _set(p[FS], "emb_grad", "model", d_R=6 * E0, d_C=5 * E0)
         for short in rr.KNOBS:
             p[("step", "FS", "A", 1, short)] = _receipt("step", "FS", "A", 1, short)
     doc = _reduce(knobs)
@@ -557,9 +607,11 @@ def test_the_reducer_the_measure_script_and_the_registration_agree():
     assert (mc["SEED_A"], mc["SEED_B"], mc["B_STD"], mc["LORA_R"], mc["LORA_ALPHA"]) == (2211, 77, 1e-2, 8, 16)
     prereg = (RLG / "RLG-PREREG.md").read_text()
     for text in ("d(F, R1) <= **2** x d(C1, R1)", f"**`{rr.DS_SHA256}`**", rr.QWEN_REV, "std **1e-2**",
-                 "**FALSIFIED**, whatever rho is", "**3.60 USD**", "experts4bit-qlora#2211"):
+                 "**FALSIFIED**, whatever rho is", "**3.60 USD**", "experts4bit-qlora#2211",
+                 "**reported beside the gate, never gated**", f"**{len(rr.GATED_GLOBAL) + 7 * L} gated statistics",
+                 f"**{len(rr.REPLAY_STATS) * L} in the local replay**"):
         assert text in prereg, text
-    assert rr.ENVELOPE_K == 2
+    assert rr.ENVELOPE_K == 2 and rr.GATED_GLOBAL == ("emb_grad",) and "loss" in rr.GLOBAL_STATS
     script = (RLG / "rlg_run.sh").read_text()
     assert f"DS_ALPACA_SHA={rr.DS_SHA256}" in script and f"QWEN_REV={rr.QWEN_REV}" in script
     tc1 = (REPO / "bench" / "tc1" / "tc1_run.sh").read_text()

@@ -582,7 +582,7 @@ def test_the_reducer_reads_the_receipts_and_the_gate_holds_on_correct_code(box):
     assert doc["verdicts"]["P5"] == "UNTESTED", "no swap runs after a gate that holds"
     p1 = doc["numbers"]["P1"]
     for d in p1["draws"].values():
-        assert d["n_a"] == 2 + 7 * LAYERS and d["n_b"] == 7 * LAYERS and d["replay_read"] and not d["a_void"]
+        assert d["n_a"] == 1 + 7 * LAYERS and d["n_b"] == 7 * LAYERS and d["replay_read"] and not d["a_void"]
     assert p1["localisation"]["replay_layers"] == [] and p1["refused"] == []
     print("\nrlg smoke (tiny model):", json.dumps({"verdicts": doc["verdicts"],
                                                     "worst": {k: (v["worst_a"], v["worst_b"]) for k, v in p1["draws"].items()}}))

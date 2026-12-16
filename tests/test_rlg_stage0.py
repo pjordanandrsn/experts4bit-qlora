@@ -337,8 +337,38 @@ def test_the_correct_fused_path_passes_the_gate(base):
     v = judge(base, base["clean"])
     print(f"\nclean: worst (a) {v['worst_a']}, worst (b) {v['worst_b']}")
     assert v["passed"], {k: x for k, x in v.items() if x and k not in ("worst_a", "worst_b", "passed")}
-    assert len(rr.gate_e2e(base["clean"]["stats"], base["c_stats"])) == 2 + 7 * LAYERS
+    assert len(rr.gate_e2e(base["clean"]["stats"], base["c_stats"])) == 1 + 7 * LAYERS
     assert len(rr.gate_replay(base["clean"]["rep_stats"], base["c_rep_stats"])) == 7 * LAYERS
+
+
+@pytest.mark.parametrize("seeds", [(5, 6), (11, 13)])
+def test_the_gate_holds_under_other_adapter_draws_and_the_scalar_loss_would_not(base, seeds):
+    """The gate is a property of the code, not of one adapter draw: under two other seeds for A and B the correct fused path
+    passes clauses (a) and (b). The scalar loss, under the same rule, reads 2.9 and 30 times its envelope on these draws: the
+    ratio of two scalar rounding errors does not concentrate, which is why the loss is reported and not gated
+    (RLG-PREREG.md, "the loss")."""
+    mp = pytest.MonkeyPatch()
+    real = rm.seed_adapters
+    mp.setattr(rm, "seed_adapters", lambda model: real(model, seed_a=seeds[0], seed_b=seeds[1]))
+    try:
+        m0, i0, _p = armed("R")
+        lock = rm.run_step(m0, base["ids"], i0, "capture")["lock"]
+        rec, rep = {}, {}
+        for arm in ("R", "C", "F"):
+            model, inst, _p = armed(arm)
+            rec[arm] = rm.run_step(model, base["ids"], inst, "locked", lock=lock, variant="A")
+            if arm != "R":
+                rep[arm] = rm.local_replay(model, inst, lock, [row["moe_out_grad"] for row in rec["R"]["layers"]])
+    finally:
+        mp.undo()
+    c_stats, f_stats = rm.step_stats(rec["C"], rec["R"]), rm.step_stats(rec["F"], rec["R"], rec["C"])
+    a = rr.gate_e2e(f_stats, c_stats)
+    b = rr.gate_replay(rm.replay_stats(rep["F"], rec["R"], rep["C"]), rm.replay_stats(rep["C"], rec["R"]))
+    loss = rr.loss_reported(f_stats, c_stats)
+    print(f"\nseeds {seeds}: worst (a) {rr._worst(a)}, worst (b) {rr._worst(b)}, loss {loss['ratio']:.2f} x e (rho {loss['rho']:.2f})")
+    assert not (rr._fails(a) or rr._fails(b) or rr._voids(a) or rr._voids(b)), (rr._brief(rr._fails(a) + rr._fails(b)))
+    assert len(a) == 1 + 7 * LAYERS and len(b) == 7 * LAYERS
+    assert loss["verdict"] == "reported", loss         # its ratio is printed, never asserted: it is the unstable number
 
 
 def test_the_lock_reproduces_r0_and_every_arm_binds(base):

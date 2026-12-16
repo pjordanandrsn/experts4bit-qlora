@@ -5,7 +5,8 @@
   a leaf that takes gradients; Variant B, diagnostic: its indices, the weights recomputed from the step's own logits), and the
   router's own choice is logged, never used.
 - The fused path passes when its distance to the reference is at most twice the distance of the same load with fp32 expert
-  compute, on the loss, dL/d(embeddings) and every layer's MoE output, input gradient, weight gradient and four adapter-gradient
-  groups, end to end and in each layer's local replay. A failure is FALSIFIED whatever rho is, stated in advance. LoRA B is
+  compute, on dL/d(embeddings) and every layer's MoE output, input gradient, weight gradient and four adapter-gradient groups,
+  end to end and in each layer's local replay. The loss, one number whose ratio to its envelope does not concentrate, is
+  reported beside them and not gated. A failure is FALSIFIED whatever rho is, stated in advance. LoRA B is
   seeded non-zero, so no adapter-A gradient is a comparison of zeros, and a comparison of zeros is VOID.
 - No package code changes and no default moves. A run waits for an owner line on #2211.
