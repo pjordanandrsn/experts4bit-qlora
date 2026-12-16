@@ -2324,13 +2324,17 @@ floor (0.121 final / 0.1275 median). `e4b.train.p67.gemma4.attn4-reorder-floor.5
 form is `training_support` in [`capabilities.json`](capabilities.json), whose `model_families` is exactly the families
 whose `fast_train` is supported.
 
-**With the routing locked, the fused path's step-0 gradients match the reference's.** Lane RLG (one RTX 5090,
-Qwen3-30B-A3B, 512 tokens of Alpaca text) hands every layer's experts the reference's own top-8 choice and weights,
-then compares one training step. `enable_fast_train`'s MoE fusion is within twice the fp32-expert envelope of the
-per-expert reference on all 337 gated statistics end to end and all 336 in each layer's local replay, in both draws (at
-most 1.597 and 1.283 times the envelope; bar 2). Under `E4B_TRAIN_DETERMINISTIC=1` the reference repeats its own step
-byte for byte. Step 0 only, at one fixture; the shipped defaults were read against the same envelope and reported, not
-gated. `e4b.parity.rlg.fused-train-grad-locked.qwen3.5090.2026-12-16` ([results](../bench/rlg/RESULTS-rlg.md))
+**With the routing locked, the fused path's step-0 gradients match the reference's, on Blackwell, Hopper and Ada.**
+Lane RLG (Qwen3-30B-A3B, 512 tokens of Alpaca text) hands every layer's experts the reference's own top-8 choice and
+weights, then compares one training step. On an RTX 5090, an H100 NVL and an L40S, each read alone against its own
+reference, `enable_fast_train`'s MoE fusion is within twice the fp32-expert envelope of the per-expert reference on all
+337 gated statistics end to end and all 336 in each layer's local replay, in both draws (at most 1.597, 1.555 and 1.103
+times the envelope end to end, and 1.283, 0.774 and 1.197 in the replay; bar 2). Under `E4B_TRAIN_DETERMINISTIC=1` the
+reference repeats its own step byte for byte on each card. Step 0 only, at one fixture, one card per architecture; the
+shipped defaults were read against the same envelope and reported, not gated.
+`e4b.parity.rlg.fused-train-grad-locked.qwen3.5090.2026-12-16`,
+`e4b.parity.rlg.fused-train-grad-locked.qwen3.h100nvl.2026-12-16`,
+`e4b.parity.rlg.fused-train-grad-locked.qwen3.l40s.2026-12-16` ([results](../bench/rlg/RESULTS-rlg.md))
 
 ### Training defaults and opt-ins
 
@@ -3772,6 +3776,8 @@ Active claims (projection of docs/claims.json, each quoted up to 320 characters;
 - e4b.train.tpeak.peak-bracket.qwen3.l40s.2026-12-16 [measured]: Lane TPEAK's Ada box (Amendment 1), one L40S, Qwen3-30B-A3B trained by train.py's own loop at e4b's defaults on packed Alpaca rows: the training peak is the LM loss backward at 8 x 128 tokens per micro-batch (23,144,223,232 B allocated, 589,118,976 B above the highest layer recompute), layer 47's recompute at 32 x 128 …
 - e4b.train.tpeak.gnf4-594.qwen3.l40s.2026-12-16 [measured]: Lane TPEAK's Ada box (Amendment 1), one L40S, Qwen3-30B-A3B trained by train.py's own loop at e4b's defaults: grouped-nf4-gemm#594 (b4c44dbf against its parent f0f78573) lowers 95 of the 96 MoE-backward brackets of a 32 x 128 step by 123,904,000 to 143,558,656 B (requested), each within its bound of the padded grads it …
 - e4b.parity.rlg.fused-train-grad-locked.qwen3.5090.2026-12-16 [measured]: Lane RLG, one RTX 5090, Qwen3-30B-A3B with every layer's routing locked to the reference's own top-8 choice and weights: one step-0 training step of e4b's fused path (enable_fast_train, the MoE fusion alone) is within twice the fp32-expert envelope of the per-expert reference on all 337 gated statistics end to end and …
+- e4b.parity.rlg.fused-train-grad-locked.qwen3.h100nvl.2026-12-16 [measured]: Lane RLG, one H100 NVL (Hopper; Amendment 2), Qwen3-30B-A3B with every layer's routing locked to the reference's own top-8 choice and weights: one step-0 training step of e4b's fused path (enable_fast_train, the MoE fusion alone) is within twice the fp32-expert envelope of the per-expert reference on all 337 gated …
+- e4b.parity.rlg.fused-train-grad-locked.qwen3.l40s.2026-12-16 [measured]: Lane RLG, one L40S (Ada; Amendment 2's box, re-rented under Amendment 3), Qwen3-30B-A3B with every layer's routing locked to the reference's own top-8 choice and weights: one step-0 training step of e4b's fused path (enable_fast_train, the MoE fusion alone) is within twice the fp32-expert envelope of the per-expert …
 
 Open items (no evidence either way):
 
@@ -3779,4 +3785,4 @@ Open items (no evidence either way):
 - e4b.open.tr2-repro-gap [open]: OPEN: no shipped tool bakes the arena. TRAIN_ARENA takes a path to a pre-baked arena, is undocumented in train.py --help, and nvme_arena.bake_expert_tensors only RELOCATES pre-quantised tensors, so reproducing the TR2 training receipt from published artifacts requires writing a quantise-and-emit step yourself (~60 …
 - e4b.open.int8-offload-confounded [open]: OPEN/DOWNGRADED: 'int8-offload posts the best training eval' is confounded. The audit found an evaluator offset (0.0026-0.0054) the same order as the placement gaps being claimed (0.0015-0.0108), and the bundle's consolidated CSV mislabels host for 6 of 12 repeat jobs.
 
-(489 active claims listed, 3 open, 0 projected; retired and superseded claims are omitted on purpose.)
+(491 active claims listed, 3 open, 0 projected; retired and superseded claims are omitted on purpose.)

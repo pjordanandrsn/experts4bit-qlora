@@ -217,13 +217,17 @@ floor (0.121 final / 0.1275 median). `e4b.train.p67.gemma4.attn4-reorder-floor.5
 form is `training_support` in [`capabilities.json`](capabilities.json), whose `model_families` is exactly the families
 whose `fast_train` is supported.
 
-**With the routing locked, the fused path's step-0 gradients match the reference's.** Lane RLG (one RTX 5090,
-Qwen3-30B-A3B, 512 tokens of Alpaca text) hands every layer's experts the reference's own top-8 choice and weights,
-then compares one training step. `enable_fast_train`'s MoE fusion is within twice the fp32-expert envelope of the
-per-expert reference on all 337 gated statistics end to end and all 336 in each layer's local replay, in both draws (at
-most 1.597 and 1.283 times the envelope; bar 2). Under `E4B_TRAIN_DETERMINISTIC=1` the reference repeats its own step
-byte for byte. Step 0 only, at one fixture; the shipped defaults were read against the same envelope and reported, not
-gated. `e4b.parity.rlg.fused-train-grad-locked.qwen3.5090.2026-12-16` ([results](../bench/rlg/RESULTS-rlg.md))
+**With the routing locked, the fused path's step-0 gradients match the reference's, on Blackwell, Hopper and Ada.**
+Lane RLG (Qwen3-30B-A3B, 512 tokens of Alpaca text) hands every layer's experts the reference's own top-8 choice and
+weights, then compares one training step. On an RTX 5090, an H100 NVL and an L40S, each read alone against its own
+reference, `enable_fast_train`'s MoE fusion is within twice the fp32-expert envelope of the per-expert reference on all
+337 gated statistics end to end and all 336 in each layer's local replay, in both draws (at most 1.597, 1.555 and 1.103
+times the envelope end to end, and 1.283, 0.774 and 1.197 in the replay; bar 2). Under `E4B_TRAIN_DETERMINISTIC=1` the
+reference repeats its own step byte for byte on each card. Step 0 only, at one fixture, one card per architecture; the
+shipped defaults were read against the same envelope and reported, not gated.
+`e4b.parity.rlg.fused-train-grad-locked.qwen3.5090.2026-12-16`,
+`e4b.parity.rlg.fused-train-grad-locked.qwen3.h100nvl.2026-12-16`,
+`e4b.parity.rlg.fused-train-grad-locked.qwen3.l40s.2026-12-16` ([results](../bench/rlg/RESULTS-rlg.md))
 
 ### Training defaults and opt-ins
 
