@@ -226,6 +226,14 @@ host reuse) each stepped the field recipe at 0.847–0.968 of the code before, h
 J/op at decode, 1.601× at prefill and 1.965× in training. The fused 4-bit MoE forward's J/token at batch 4096 is 0.063
 of batch 64's. `e4b.train.energy-honest.5090.2026-10-05` ([results](../bench/p114/RESULTS-p114.md)).
 
+**Hybrid training's token gather reads the same on three GPU architectures.** Lane HTG's reading of
+`E4B_HYBRID_TRAIN_GATHER=tokens` against `rows` was repeated on a second RTX 5090 on another machine, on an H100 NVL
+and on an L40S, each box alone against the same bars. On the three, one layer's forward allocates 63.03 to 65.59 MiB
+less, the layer's output and adapter gradients are the same bytes, and the gradient to the layer input moves by at most
+4.72e-3 (Qwen3-30B-A3B at bf16, a fixture of 1,024 tokens).
+`e4b.train.htg.token-gather.qwen3.5090.2026-12-16.second-host`, `e4b.train.htg.token-gather.qwen3.h100nvl.2026-12-16`,
+`e4b.train.htg.token-gather.qwen3.l40s.2026-12-16` ([results](../bench/htg/RESULTS-htg.md)).
+
 ### Serving
 
 **`serve_paged` decodes under bucketed CUDA graphs by default:** 5.597× the eager server with 16 requests (the smaller
