@@ -1,0 +1,6 @@
+NVIDIA GeForce RTX 5090, 32607 MiB, 615.71.09, 4, 16
+Model name:                              AMD EPYC 7713 64-Core Processor
+nproc 128 usable 128
+MemTotal:       527971880 kB
+MemAvailable:   438635864 kB
+overlay         220G  404M  220G   1% /
