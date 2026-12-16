@@ -725,6 +725,7 @@ def test_the_switch_goes_after_the_load_and_before_the_gate_hook_and_gradient_ch
         assert word not in hook, f"the gate hook would synchronise: {word}"
 
 
+@pytest.mark.filterwarnings("ignore:Converting a tensor with requires_grad=True to a scalar")
 def test_the_steps_sets_are_copied_after_each_steps_synchronize(monkeypatch, tmp_path):
     """The order inside the loop, recorded: each step's synchronize at its start and at its end, and only then its
     top-2 sets copied to the CPU."""
