@@ -95,6 +95,9 @@ def malformed(record: object) -> str | None:
     for field in FIELDS:
         if not isinstance(record.get(field), str) or not record[field]:
             return f"field {field!r} is missing or is not a non-empty string"
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in record["path"]):
+        # a line break would split git's batch question and name any object in the store (review of #2195)
+        return f"path {record['path']!r} holds a control character"
     path = PurePosixPath(record["path"])
     if (record["path"].startswith("/") or "\\" in record["path"] or ".." in path.parts or "." in path.parts
             or path.as_posix() != record["path"] or len(path.parts) < 2 or path.parts[0] != "bench"):

@@ -259,6 +259,8 @@ def test_a_file_that_is_not_a_registration_record_fails(lane, text, why):
     ({"ref": "refs/heads/main"}, "state is 'pushed' but ref is 'refs/heads/main'"),
     ({"path": "../outside/PREREG.md"}, "is not a repository-relative path under bench/"),
     ({"path": "docs/PREREG.md"}, "is not a repository-relative path under bench/"),
+    ({"path": "bench/nope/NOPE.md\n" + "0" * 40}, "holds a control character"),     # review of #2195: a line break
+    ({"path": "bench/lane/PRE\x7fREG.md"}, "holds a control character"),             # names any object to git's batch
     ({"checked_at": "yesterday"}, "is not a UTC ISO time"),
     ({"checked_at": "2026-01-02T03:04:05+02:00"}, "is not a UTC ISO time"),
     ({"checked_at": 5}, "field 'checked_at' is missing"),
