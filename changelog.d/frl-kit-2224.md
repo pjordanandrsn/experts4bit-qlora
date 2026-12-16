@@ -14,3 +14,9 @@
   is decided in integers.
 - `tests/test_frl_router.py`, `tests/test_frl_reduce.py`, `tests/test_frl_routes_smoke.py`,
   `tests/test_frl_steps_smoke.py` and `tests/test_frl_sources.py` are Stage 0 on a CPU.
+- `bench/frl/preflight/` is the GPU pre-flight, a shake and never a reading, launched through `tc1_drive.sh` as box
+  `frl-preflight-5090-1`. `build_tiny.py` builds a tiny stand-in per family from the pinned config, the real
+  checkpoint's tensor names (pinned in `frl_checkpoint_keys.json`) and its tokenizer. `frl_run_preflight.sh` then runs
+  every part (a) process for the four families and every part (b) step process through the arena bake and the hybrid
+  path, and `check_preflight.py` binds each receipt at the stand-in's width. `tests/test_frl_preflight.py` builds and
+  loads each stand-in with the real loader and rehearses the box script dry.

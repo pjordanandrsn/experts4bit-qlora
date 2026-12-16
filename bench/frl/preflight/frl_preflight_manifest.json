@@ -1,0 +1,95 @@
+{
+  "run_id": "frl-preflight-5090-1",
+  "work_id": "experts4bit-qlora#2224",
+  "role": "CTO",
+  "agent_env": "POD_LAUNCH_AGENT",
+  "preregistration": "a pre-flight shake under FRL-PREREG.md, Stage 0: not a reading",
+  "hypothesis": "Not a reading. On tiny stand-ins (the pinned configs with small widths, the real checkpoints' tensor names and tokenizers, random weights) every process of FRL's kit runs on CUDA with the registration's pins: part (a)'s eight route processes (R1b C1b R2b C2b, R1f C1f R2f C2f) for Qwen3-30B-A3B, OLMoE, Qwen3.6 and Mixtral (4,096 tokens), and part (b)'s sixteen step processes on tiny Mixtral through the arena bake and the hybrid path with grouped-nf4-gemm 30adb1bf; then each box's reducer and the lane reducer. Required: every process exits 0 and every receipt binds; P1, P5, P6 and P7 on stand-ins are reported, never required.",
+  "expected_result": "receipts .../frl-preflight-5090-1/tc1/: the frl preflight tripwire line, the fetch decoder line, pf/routes-{qwen3,olmoe,qwen36,mixtral}/receipts/route_{R,C}_{1,2}_{b,f}.json, pf/steps-mixtral/receipts/step_*.json, each directory's frl_verdict.json and frl_verdict_standin.json, pf/preflight.json, summary.txt (each process's rc and seconds, the PREFLIGHT lines, the box's peak GPU memory), versions.txt, forensics.txt, logs/.",
+  "success_criteria": "the tripwire passes, every process of the four route families and the step stage exits 0, every receipt binds (PREFLIGHT ALL OK); the receipts are fetched and the box is torn down.",
+  "failure_criteria": "a grouped-nf4-gemm commit other than the pin, an e4b commit other than the launch commit, another transformers or bitsandbytes, a router other than the cited lines, the kernels package importable, a missing CPU kernel or no CUDA (box rc 9); less than 60 GB free (13); the br decoder check (10); the dataset (30); any process, stand-in build or bake that fails, or a receipt that does not bind (11), which the driver reports as 26; dud box; the deadline.",
+  "provider": "vast:verified-secure",
+  "gpu": "RTX 5090",
+  "image": "pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel",
+  "usd_per_hour": 1.0,
+  "wallclock_h": 2.0,
+  "est_usd": 2.0,
+  "role_daily_ceiling": 100,
+  "storage": 80,
+  "vast_disk_gb": 80,
+  "ram": 98,
+  "download_gb": 15,
+  "max_download_usd_per_gb": 0.02,
+  "ssh_ready_s": 420,
+  "command": "GNF4_SHA=30adb1bfa76f95f9ce4a4c29734b8f36de907eca TC1_BOX=A TC1_RUNNER=frl_run_preflight.sh TC1_EXTRA_STAGE=\"bench/frl/preflight/frl_run_preflight.sh bench/frl/preflight/build_tiny.py bench/frl/preflight/check_preflight.py bench/frl/preflight/frl_checkpoint_keys.json bench/frl/frl_measure_routes.py bench/frl/frl_measure_steps.py bench/frl/frl_router.py bench/frl/frl_reduce.py bench/frl/routes/rfm_measure.py bench/frl/routes/rfm_family.py bench/frl/steps/htg_measure.py bench/frl/steps/htg_family.py\" bash bench/tc1/tc1_drive.sh",
+  "command_cwd": "e4b",
+  "guards": [
+    {
+      "repo": "e4b",
+      "path": "bench/tc1/tc1_drive.sh",
+      "pattern": "lane TC1, CONTROLLER side"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frl/FRL-PREREG.md",
+      "pattern": "A GPU pre-flight of the start-up runs before the first paid box."
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frl/preflight/frl_run_preflight.sh",
+      "pattern": "lane FRL's GPU PRE-FLIGHT, BOX side"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frl/preflight/frl_run_preflight.sh",
+      "pattern": "GNF4_PIN=30adb1bfa76f95f9ce4a4c29734b8f36de907eca"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frl/preflight/frl_run_preflight.sh",
+      "pattern": "MIN_DISK_GB=60"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frl/preflight/build_tiny.py",
+      "pattern": "HIDDEN, EXPERT_I, DENSE_I, HEADS, KV_HEADS, HEAD_DIM = 128, 128, 256, 2, 1, 64"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frl/preflight/check_preflight.py",
+      "pattern": "def standin_reducer():"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frl/preflight/frl_checkpoint_keys.json",
+      "pattern": "\"sha256\": \"2dc20e7e2721e2db383851257df6af98df3705c28db667bd2222f7310a7b97a8\""
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frl/preflight/frl_checkpoint_keys.json",
+      "pattern": "\"sha256\": \"f3921ddf01c93245bc823716a4f5b03139e272f4b7a128b8f895944e57a1c07a\""
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frl/frl_router.py",
+      "pattern": "def enable_fp32_router(model, stock=None):"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frl/frl_reduce.py",
+      "pattern": "EXACT_BF16_BAR = Fraction(1, 100)"
+    }
+  ],
+  "lane_record": {
+    "status": "TEMPLATE_NO_PAID_GO",
+    "min_disk_gb": 60,
+    "filled_at_launch": [
+      "heads",
+      "the launcher's own guards",
+      "the owner line"
+    ],
+    "worst_usd": 2.3,
+    "worst_basis": "2.0 h x 1.00 USD/h (GPU + 80 GB storage) + 15 GB x 0.02 USD/GB download",
+    "owner_line": "UNKNOWN until an owner line for FRL's GPU pre-flight is posted on experts4bit-qlora#2224"
+  }
+}
