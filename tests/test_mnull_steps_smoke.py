@@ -135,7 +135,9 @@ def _stage(root, **more_env):
     for name, body in shims.items():
         (root / "bin" / name).write_text(f"#!/bin/sh\n{body}\n")
         (root / "bin" / name).chmod(0o755)
-    pkg = reg.package_copy(root / "pkg")
+    # The box installs its package outside /root, so the copy sits beside the sandbox, not in it (the rehearsal
+    # checks the box leaves no arena file behind, and the package has a merged_arena.py).
+    pkg = reg.package_copy(root.parent / f"{root.name}.pkg")
     box_env = {"PATH": f"{root / 'bin'}:/usr/bin:/bin", "HOME": str(root), "PYTHONPATH": f"{pkg}:{REPO}",
                "MNULL_SMOKE_PKG": str(pkg),
                "TC1_BOX": env["TC1_BOX"], "TC1_RUN_ID": "mnull-smoke", "TC1_RUN_NONCE": fs.RUN_NONCE,
