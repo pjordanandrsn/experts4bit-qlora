@@ -1,0 +1,105 @@
+{
+  "run_id": "frl-olmoe-5090-1",
+  "work_id": "experts4bit-qlora#2224",
+  "role": "CTO",
+  "agent_env": "POD_LAUNCH_AGENT",
+  "preregistration": "experts4bit-qlora bench/frl/FRL-PREREG.md with bench/frl/FRL-PREREG-AMENDMENT-1.md (part (a), box frl-olmoe-5090-1), at the launch commit",
+  "hypothesis": "Registered rule (FRL-PREREG.md, P1): on allenai/OLMoE-1B-7B-0924-Instruct at 2,048 Alpaca tokens, lane RFM's route stage under FRL_ROUTER=bf16 (R1b C1b R2b C2b) and FRL_ROUTER=fp32 (R1f C1f R2f C2f), each variant against its own R1: the fp32 router's local flips n_f are at most 0.5 of the bf16 router's n_b, read on the exact 95% (Clopper-Pearson) interval of p = n_f / (n_f + n_b) as r = p / (1 - p): HELD if r's upper bound is below 0.5, FALSIFIED if its lower bound is above 0.5, UNTESTED otherwise or below 200 bf16 local flips; P2 and P3 reported.",
+  "expected_result": "receipts .../frl-olmoe-5090-1/tc1/: the frl tripwire line, the fetch decoder line, receipts/route_{R,C}_{1,2}_{b,f}.json, rfm_family.env, frl_verdict.json, summary.txt, versions.txt, forensics.txt, logs/.",
+  "success_criteria": "the tripwire passes, the eight processes run, the reducer writes frl_verdict.json; the receipts are fetched and the box is torn down.",
+  "failure_criteria": "a staged family file the kit refuses, an e4b commit other than the launch commit, another transformers or bitsandbytes, a router other than the cited lines, or the kernels package importable (box rc 9); less than 100 GB free (13); the br decoder check, or the model fetch after 3 attempts (10), the dataset (30), a failed R1b or R1f (32) or fewer than eight receipts (11), which the driver reports as 26; dud box; the deadline.",
+  "provider": "vast:verified-secure",
+  "gpu": "RTX 5090",
+  "image": "pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel",
+  "usd_per_hour": 1.0,
+  "wallclock_h": 2.0,
+  "est_usd": 2.0,
+  "role_daily_ceiling": 100,
+  "storage": 160,
+  "vast_disk_gb": 160,
+  "ram": 98,
+  "download_gb": 80,
+  "max_download_usd_per_gb": 0.02,
+  "ssh_ready_s": 420,
+  "command": "TC1_BOX=A TC1_RUNNER=frl_run_routes.sh TC1_EXTRA_STAGE=\"bench/frl/frl_run_routes.sh bench/frl/frl_measure_routes.py bench/frl/frl_router.py bench/frl/frl_reduce.py bench/frl/routes/rfm_measure.py bench/frl/routes/rfm_family.py bench/frl/routes/family-olmoe/rfm_family.env\" bash bench/tc1/tc1_drive.sh",
+  "command_cwd": "e4b",
+  "guards": [
+    {
+      "repo": "e4b",
+      "path": "bench/tc1/tc1_drive.sh",
+      "pattern": "lane TC1, CONTROLLER side"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frl/FRL-PREREG.md",
+      "pattern": "| frl-olmoe-5090-1 |"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frl/frl_router.py",
+      "pattern": "def enable_fp32_router(model, stock=None):"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frl/frl_reduce.py",
+      "pattern": "EXACT_BF16_BAR = Fraction(1, 100)"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/tp4/tp4_alpaca.py",
+      "pattern": "FILE_SHA256 = \"bd844b8247a0f543804b6ce0882b0aaec4bbf5e8d66167df6213a0f1e4fe878b\""
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frl/frl_run_routes.sh",
+      "pattern": "lane FRL, part (a), BOX side"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frl/frl_run_routes.sh",
+      "pattern": "\"brotli>=1.2.0\""
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frl/frl_run_routes.sh",
+      "pattern": "for attempt in (1, 2, 3):"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frl/frl_reduce.py",
+      "pattern": "P1_FLOOR = 200"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frl/routes/rfm_measure.py",
+      "pattern": "FRL_BATCH = {\"mixtral\": 16}"
+    },
+    {
+      "repo": "e4b",
+      "path": "experts4bit_qlora/lora.py",
+      "pattern": "compute_dtype = base.compute_dtype if base.compute_dtype is not None else hidden_states.dtype"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frl/routes/rfm_family.py",
+      "pattern": "\"model\": \"allenai/OLMoE-1B-7B-0924-Instruct\", \"revision\": \"7f1c97f440f06ce36705e4f2b843edb5925f4498\""
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frl/routes/family-olmoe/rfm_family.env",
+      "pattern": "RFM_FAMILY=olmoe"
+    }
+  ],
+  "lane_record": {
+    "status": "TEMPLATE_NO_PAID_GO",
+    "min_disk_gb": 100,
+    "filled_at_launch": [
+      "heads",
+      "the launcher's own guards",
+      "the owner line"
+    ],
+    "worst_usd": 3.6,
+    "worst_basis": "2.0 h x 1.00 USD/h (GPU + 160 GB storage) + 80 GB x 0.02 USD/GB download",
+    "owner_line": "UNKNOWN until the owner line for FRL's boxes is posted on experts4bit-qlora#2224"
+  }
+}

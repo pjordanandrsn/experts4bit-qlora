@@ -1,0 +1,5 @@
+[Q1_mid] layer 0: dn_out=DETECTED gu_in_delta=DETECTED dn_in_delta=NOT_DETECTED
+[Q1_mid] layer 3: dn_out=NOT_DETECTED gu_in_delta=DETECTED dn_in_delta=NOT_DETECTED
+[Q1_mid] layer 6: dn_out=NOT_DETECTED gu_in_delta=DETECTED dn_in_delta=NOT_DETECTED
+[Q1_mid] layer 9: dn_out=NOT_DETECTED gu_in_delta=DETECTED dn_in_delta=NOT_DETECTED
+SB_FRAGMENT Q1_mid layers=[0, 3, 6, 9] void=None init=file

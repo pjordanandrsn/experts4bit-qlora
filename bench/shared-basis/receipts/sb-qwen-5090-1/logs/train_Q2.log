@@ -1,0 +1,13 @@
+[15:15:55]   host CPUs: 128 visible, quota 24.58, torch threads 64, OMP_NUM_THREADS=None
+[15:15:55]   checkpoint: local directory /root/.cache/huggingface/hub/models--Qwen--Qwen3-30B-A3B/snapshots/ad44e777bcd18fa416d9da3bd8f70d33ebb85d39
+[15:15:55]   fusing + quantizing experts (up to 48x128) to nf4 (streaming)...
+[15:15:59]   quantized experts on 48/48 MoE layers (128 experts each)
+[15:15:59]   loading non-expert weights (attention/embeddings/router/norms/dense-mlp)...
+[15:16:01]   experts deferred to the arena: 48 module(s), 240 unmaterialized buffer(s) — call nvme_experts.enable_nvme_residency() before running this model
+[15:16:35]   hybrid tier active on 48 module(s): vram/dram/nvme masses 1.00/0.00/0.00
+[transformers] `use_cache=True` is incompatible with gradient checkpointing. Setting `use_cache=False`.
+/root/tc1/sb_train.py:195: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+Consider using tensor.detach() first. (Triggered internally at /pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:835.)
+  losses.append(float(out.loss))
+SB_SNAPSHOT Q2 step 1000 loss 1.3337
+SB_TRAIN {"run": "Q2", "steps": 1000, "snapshots": 2, "first_loss": 2.491736650466919, "last_loss": 1.333743929862976, "median_step_s": 1.7606449740051175}
