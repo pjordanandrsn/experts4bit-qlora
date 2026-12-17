@@ -14014,6 +14014,246 @@
         "the private receipt store, run tpeak-l40s-1 (the launcher's receipt and its teardown proof)"
       ],
       "notes": "Registered by Amendment 1 (work item #2213) before the box started; read on its own, as on tpeak-5090-1 (e4b.train.tpeak.gnf4-594.qwen3.5090.2026-12-16). The 96th MoE backward ran both of its layer's projections on the per-expert loop, which #594 does not change. Each drop is 0.732 to 0.735 of its bound. On the allocated basis, reported and not gated, the 96 MoE brackets differ by 3,615,744 to 149,464,064 B, and over the whole window pre32's peak is 121,992,192 B above fd32's. USD 0.444, shared with e4b.train.tpeak.estimate-vs-peak.qwen3.l40s.2026-12-16."
+    },
+    {
+      "id": "e4b.parity.frl.fp32-router-local-flips.qwen3.5090.2026-12-16",
+      "package": "experts4bit-qlora",
+      "area": "parity",
+      "model": "Qwen/Qwen3-30B-A3B @ ad44e777bcd1",
+      "claim": "Lane FRL, one RTX 5090, Qwen3-30B-A3B on 2,048 tokens of Alpaca text: with the router's logits computed in fp32 (a frozen fp32 copy of each router) instead of bf16, the local top-8 route flips that one layer of fp32 expert compute produces over layers 1 to 47 fall from 2,157 to 1,213, a ratio of 0.562 whose exact 95% interval (0.524 to 0.604) lies wholly above the registered 0.5, so FRL's P1 reads FALSIFIED: fp32 router logits do not remove most local flips on this family and card.",
+      "value": 0.5624,
+      "unit": "ratio, fp32-router to bf16-router local top-8 set flips over layers 1 to 47 (1,213 / 2,157; 95% interval 0.524 to 0.604; bar 0.5)",
+      "hardware": "RTX 5090 (sm_120, 32607 MiB, driver 615.71.09), one rented host (AMD Ryzen Threadripper 3960X, 48 logical CPUs visible, 252 GiB RAM)",
+      "conditions": "FRL-PREREG.md with Amendment 1 (#2228), each pushed alone on registration/frl before any kit or box; the box ran from that branch's head b2f64d22, which #2228 squash-merged during the runs as e769f814 with the same bench/frl/; e4b @b2f64d22 (0.58.1; its package tree is main's from #2220 to before #2225); grouped-nf4-gemm not installed; torch 2.8.0+cu128, transformers 5.18.0, bitsandbytes 0.50.2; Qwen/Qwen3-30B-A3B @ad44e777 by load_moe_4bit_streaming as lane RFM loads it (NF4 experts resident at blocksize 64 on e4b's per-expert reference loop, every other weight bf16), sdpa attention, TF32 off and fp32 matmul precision highest at start and at every receipt, eval mode, no_grad; lane RFM's arms (R: every expert base computes in bf16; C: in fp32 on all 48), passes (a full pass and two local passes, the even then the odd decoder layers fed R1's saved inputs) and definitions; the fixture is ds_alpaca.json (sha256 5324987a, bench/tp4/tp4_alpaca.py), its train rows in stored order in the Alpaca prompt with eos, tokenized with the family's own tokenizer, the first 2,048 ids as 8 x 256 (token-id sha256 0b89647526ed); FRL_ROUTER=fp32 replaces each router's forward with a frozen fp32 copy of the router (the family's own class, the weight upcast from bf16 bit for bit, held outside the module tree): the hidden state is upcast, the copy computes fp32 logits, softmax and top-k, and the routing weights are cast to the stock router's dtype; FRL_ROUTER=bf16 is the stock router; eight processes R1b C1b R2b C2b R1f C1f R2f C2f, each router variant compared with its own R1; a local flip is a top-k set of C1's local pass that differs, as a set, from R1's full pass, counted over layers 1 to 47; P1: r = n_f / n_b with the exact (Clopper-Pearson) 95% interval of p = n_f / (n_f + n_b), HELD if r's upper bound is below 0.5, FALSIFIED if its lower bound is above 0.5, with n_b at least 200; binding clean (under fp32 every router call served by its copy, fp32 logits with at most 0.0034% of a layer's logits exactly bf16 against a 1% bar, the routing weights in the stock dtype; under bf16 no router rebound; R2 repeating R1 and C2 repeating C1 in sets and logit bytes under each router; the same token ids, versions and copied-file hashes in all eight processes); verdict by bench/frl/frl_reduce.py",
+      "measured_on": "2026-12-16",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/frl/RESULTS-frl.md",
+        "bench/frl/FRL-PREREG.md",
+        "bench/frl/FRL-PREREG-AMENDMENT-1.md",
+        "bench/frl/frl_reduce.py",
+        "bench/frl/receipts/frl-qwen3-5090-1/frl_verdict.json",
+        "bench/frl/receipts/frl-qwen3-5090-1/receipts/route_R_1_b.json",
+        "bench/frl/receipts/frl-qwen3-5090-1/receipts/route_C_1_b.json",
+        "bench/frl/receipts/frl-qwen3-5090-1/receipts/route_R_1_f.json",
+        "bench/frl/receipts/frl-qwen3-5090-1/receipts/route_C_1_f.json",
+        "bench/frl/receipts/frl-qwen3-5090-1/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run frl-qwen3-5090-1 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Pre-registered in FRL-PREREG.md and Amendment 1 (#2228) before any box started; work item #2224. The box ran from the pushed registration/frl head, which #2228 merged during the runs with the same bench/frl/; the receipt's registration.json is checked against main by scripts/check_premerge_receipts.py. e4b against itself: two router variants, each compared within itself, neither taken as the true routing; forward routing only, no gradient, loss or training step; the fp32 router is bench code in the kit and no default moves. P2 and P3, reported: accumulated flips 13,084 under the bf16 router and 11,768 under the fp32 router; on the bf16 processes' own hidden states 185 local decisions flip under both the bf16 decision and the fp32 shadow's, 1,972 under bf16 only and 1,035 under fp32 only; 9.29% of the bf16 router's decisions are exact ties and none of the fp32 router's; every local flip of either router sits within 2 bf16 ulps of R1's margin, 1,138 of the bf16 router's at an exact tie. The family's answer is FALSIFIED by the registration's rule (FALSIFIED on either card), although the L40S box reads HELD (e4b.parity.frl.fp32-router-local-flips.qwen3.l40s.2026-12-16). Not registered: the bf16 arm's R1 and C1 are lane RFM's rfm-5090-1 receipts' sets and logit bytes exactly, on another host. By the registration a FALSIFIED says that fp32 router logits do not remove most local flips here, and nothing about which rounding drives them. This row moves no gate. USD 0.421."
+    },
+    {
+      "id": "e4b.parity.frl.fp32-router-local-flips.qwen3.l40s.2026-12-16",
+      "package": "experts4bit-qlora",
+      "area": "parity",
+      "model": "Qwen/Qwen3-30B-A3B @ ad44e777bcd1",
+      "claim": "Lane FRL, one L40S, Qwen3-30B-A3B on 2,048 tokens of Alpaca text: with the router's logits computed in fp32 (a frozen fp32 copy of each router) instead of bf16, the local top-8 route flips that one layer of fp32 expert compute produces over layers 1 to 47 fall from 2,590 to 1,209, a ratio of 0.467 whose exact 95% interval (0.436 to 0.49997) lies below the registered 0.5, so FRL's P1 reads HELD on this card: fp32 router logits remove at least half of the local route flips that bf16 logits produce here.",
+      "value": 0.4668,
+      "unit": "ratio, fp32-router to bf16-router local top-8 set flips over layers 1 to 47 (1,209 / 2,590; 95% interval 0.436 to 0.49997; bar 0.5)",
+      "hardware": "L40S (sm_89, 46068 MiB, driver 595.99.02), one rented host (Intel Xeon w9-3595X, 120 logical CPUs visible, 503 GiB RAM)",
+      "conditions": "FRL-PREREG.md with Amendment 1 (#2228), each pushed alone on registration/frl before any kit or box; the box ran from that branch's head b2f64d22, which #2228 squash-merged during the runs as e769f814 with the same bench/frl/; e4b @b2f64d22 (0.58.1; its package tree is main's from #2220 to before #2225); grouped-nf4-gemm not installed; torch 2.8.0+cu128, transformers 5.18.0, bitsandbytes 0.50.2; Qwen/Qwen3-30B-A3B @ad44e777 by load_moe_4bit_streaming as lane RFM loads it (NF4 experts resident at blocksize 64 on e4b's per-expert reference loop, every other weight bf16), sdpa attention, TF32 off and fp32 matmul precision highest at start and at every receipt, eval mode, no_grad; lane RFM's arms (R: every expert base computes in bf16; C: in fp32 on all 48), passes (a full pass and two local passes, the even then the odd decoder layers fed R1's saved inputs) and definitions; the fixture is ds_alpaca.json (sha256 5324987a, bench/tp4/tp4_alpaca.py), its train rows in stored order in the Alpaca prompt with eos, tokenized with the family's own tokenizer, the first 2,048 ids as 8 x 256 (token-id sha256 0b89647526ed); FRL_ROUTER=fp32 replaces each router's forward with a frozen fp32 copy of the router (the family's own class, the weight upcast from bf16 bit for bit, held outside the module tree): the hidden state is upcast, the copy computes fp32 logits, softmax and top-k, and the routing weights are cast to the stock router's dtype; FRL_ROUTER=bf16 is the stock router; eight processes R1b C1b R2b C2b R1f C1f R2f C2f, each router variant compared with its own R1; a local flip is a top-k set of C1's local pass that differs, as a set, from R1's full pass, counted over layers 1 to 47; P1: r = n_f / n_b with the exact (Clopper-Pearson) 95% interval of p = n_f / (n_f + n_b), HELD if r's upper bound is below 0.5, FALSIFIED if its lower bound is above 0.5, with n_b at least 200; binding clean (under fp32 every router call served by its copy, fp32 logits with at most 0.0034% of a layer's logits exactly bf16 against a 1% bar, the routing weights in the stock dtype; under bf16 no router rebound; R2 repeating R1 and C2 repeating C1 in sets and logit bytes under each router; the same token ids, versions and copied-file hashes in all eight processes); verdict by bench/frl/frl_reduce.py",
+      "measured_on": "2026-12-16",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/frl/RESULTS-frl.md",
+        "bench/frl/FRL-PREREG.md",
+        "bench/frl/FRL-PREREG-AMENDMENT-1.md",
+        "bench/frl/frl_reduce.py",
+        "bench/frl/receipts/frl-qwen3-l40s-1/frl_verdict.json",
+        "bench/frl/receipts/frl-qwen3-l40s-1/receipts/route_R_1_b.json",
+        "bench/frl/receipts/frl-qwen3-l40s-1/receipts/route_C_1_b.json",
+        "bench/frl/receipts/frl-qwen3-l40s-1/receipts/route_R_1_f.json",
+        "bench/frl/receipts/frl-qwen3-l40s-1/receipts/route_C_1_f.json",
+        "bench/frl/receipts/frl-qwen3-l40s-1/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run frl-qwen3-l40s-1 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Pre-registered in FRL-PREREG.md and Amendment 1 (#2228) before any box started; work item #2224. The box ran from the pushed registration/frl head, which #2228 merged during the runs with the same bench/frl/; the receipt's registration.json is checked against main by scripts/check_premerge_receipts.py. e4b against itself: two router variants, each compared within itself, neither taken as the true routing; forward routing only, no gradient, loss or training step; the fp32 router is bench code in the kit and no default moves. The interval's upper end is 0.00003 under the bar; the verdict is decided exactly (the binomial tail at the bar is 0.0249, under 0.025). The family's answer is FALSIFIED by the registration's rule, because the RTX 5090 box reads FALSIFIED (e4b.parity.frl.fp32-router-local-flips.qwen3.5090.2026-12-16): the two cards differ in the bf16 router's count (2,590 against 2,157), not the fp32 router's (1,209 against 1,213). P2 and P3, reported: accumulated flips 14,185 (bf16) and 11,828 (fp32); paired, 212 both, 2,378 bf16 only, 939 fp32 only; 9.40% of the bf16 router's decisions are exact ties. Not registered: the bf16 arm's R1 and C1 are lane RFM's rfm-l40s-1 receipts' sets and logit bytes exactly. By the registration a later pull request may cite this row when proposing an fp32 router, for this family and card at this fixture: not for a default change, other families, fixtures or cards, training quality or a claim about why. This row moves no gate. USD 0.568."
+    },
+    {
+      "id": "e4b.parity.frl.fp32-router-local-flips.olmoe.5090.2026-12-16",
+      "package": "experts4bit-qlora",
+      "area": "parity",
+      "model": "allenai/OLMoE-1B-7B-0924-Instruct @ 7f1c97f440f0",
+      "claim": "Lane FRL, one RTX 5090, OLMoE-1B-7B-0924-Instruct on 2,048 tokens of Alpaca text: with the router's logits computed in fp32 (a frozen fp32 copy of each router) instead of bf16, the local top-8 route flips that one layer of fp32 expert compute produces over layers 1 to 15 go from 383 to 378, a ratio of 0.987 whose exact 95% interval (0.854 to 1.141) lies wholly above the registered 0.5, so FRL's P1 reads FALSIFIED: fp32 router logits do not remove most local flips on this family and card.",
+      "value": 0.9869,
+      "unit": "ratio, fp32-router to bf16-router local top-8 set flips over layers 1 to 15 (378 / 383; 95% interval 0.854 to 1.141; bar 0.5)",
+      "hardware": "RTX 5090 (sm_120, 32607 MiB, driver 595.91.07), one rented host (AMD EPYC 7763, 256 logical CPUs visible, 1,008 GiB RAM)",
+      "conditions": "FRL-PREREG.md with Amendment 1 (#2228), each pushed alone on registration/frl before any kit or box; the box ran from that branch's head b2f64d22, which #2228 squash-merged during the runs as e769f814 with the same bench/frl/; e4b @b2f64d22 (0.58.1; its package tree is main's from #2220 to before #2225); grouped-nf4-gemm not installed; torch 2.8.0+cu128, transformers 5.18.0, bitsandbytes 0.50.2; allenai/OLMoE-1B-7B-0924-Instruct @7f1c97f4 (16 layers of 64 experts, top-8; RFM Amendment 4's pin, named by the staged rfm_family.env) by load_moe_4bit_streaming as lane RFM loads it (NF4 experts resident on e4b's per-expert reference loop, every other weight bf16), sdpa attention, TF32 off and fp32 matmul precision highest at start and at every receipt, eval mode, no_grad; lane RFM's arms (R: every expert base computes in bf16; C: in fp32 on all 16), passes (a full pass and two local passes, the even then the odd decoder layers fed R1's saved inputs) and definitions; the fixture is ds_alpaca.json (sha256 5324987a, bench/tp4/tp4_alpaca.py), its train rows in stored order in the Alpaca prompt with eos, tokenized with the family's own tokenizer, the first 2,048 ids as 8 x 256 (token-id sha256 a10588b83e49); FRL_ROUTER=fp32 replaces each router's forward with a frozen fp32 copy of the router (the family's own class, the weight upcast from bf16 bit for bit, held outside the module tree): the hidden state is upcast, the copy computes fp32 logits, softmax and top-k, and the routing weights are cast to the stock router's dtype; FRL_ROUTER=bf16 is the stock router; eight processes R1b C1b R2b C2b R1f C1f R2f C2f, each router variant compared with its own R1; a local flip is a top-k set of C1's local pass that differs, as a set, from R1's full pass, counted over layers 1 to 15; P1: r = n_f / n_b with the exact (Clopper-Pearson) 95% interval of p = n_f / (n_f + n_b), HELD if r's upper bound is below 0.5, FALSIFIED if its lower bound is above 0.5, with n_b at least 200; binding clean (under fp32 every router call served by its copy, fp32 logits with at most 0.0046% of a layer's logits exactly bf16 against a 1% bar, the routing weights in the stock dtype; under bf16 no router rebound; R2 repeating R1 and C2 repeating C1 in sets and logit bytes under each router; the same token ids, versions and copied-file hashes in all eight processes); verdict by bench/frl/frl_reduce.py",
+      "measured_on": "2026-12-16",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/frl/RESULTS-frl.md",
+        "bench/frl/FRL-PREREG.md",
+        "bench/frl/FRL-PREREG-AMENDMENT-1.md",
+        "bench/frl/frl_reduce.py",
+        "bench/frl/receipts/frl-olmoe-5090-1/frl_verdict.json",
+        "bench/frl/receipts/frl-olmoe-5090-1/receipts/route_R_1_b.json",
+        "bench/frl/receipts/frl-olmoe-5090-1/receipts/route_C_1_b.json",
+        "bench/frl/receipts/frl-olmoe-5090-1/receipts/route_R_1_f.json",
+        "bench/frl/receipts/frl-olmoe-5090-1/receipts/route_C_1_f.json",
+        "bench/frl/receipts/frl-olmoe-5090-1/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run frl-olmoe-5090-1 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Pre-registered in FRL-PREREG.md and Amendment 1 (#2228) before any box started; work item #2224. The box ran from the pushed registration/frl head, which #2228 merged during the runs with the same bench/frl/; the receipt's registration.json is checked against main by scripts/check_premerge_receipts.py. e4b against itself: two router variants, each compared within itself, neither taken as the true routing; forward routing only, no gradient, loss or training step; the fp32 router is bench code in the kit and no default moves. P2 and P3, reported: accumulated flips 1,627 (bf16) and 1,603 (fp32); on the bf16 processes' own hidden states 192 local decisions flip under both the bf16 decision and the fp32 shadow's, 191 under bf16 only and 147 under fp32 only; 100 of the bf16 router's 383 local flips sit more than one bf16 ulp from R1's tie and 23 beyond 4 ulps (fp32: 137 and 34); 1.55% of the bf16 router's decisions are exact ties. The family's answer is P1 on this box. By the registration a FALSIFIED says that fp32 router logits do not remove most local flips here, and nothing about which rounding drives them. This row moves no gate. USD 0.328."
+    },
+    {
+      "id": "e4b.parity.frl.fp32-router-local-flips.qwen36.5090.2026-12-17",
+      "package": "experts4bit-qlora",
+      "area": "parity",
+      "model": "Qwen/Qwen3.6-35B-A3B @ 995ad96eacd9",
+      "claim": "Lane FRL, one RTX 5090, Qwen3.6-35B-A3B on 2,048 tokens of Alpaca text: with the router's logits computed in fp32 (a frozen fp32 copy of each router) instead of bf16, the local top-8 route flips that one layer of fp32 expert compute produces over layers 1 to 39 fall from 2,882 to 1,327, a ratio of 0.460 whose exact 95% interval (0.431 to 0.492) lies below the registered 0.5, so FRL's P1 reads HELD: fp32 router logits remove at least half of the local route flips that bf16 logits produce on this family and card.",
+      "value": 0.4604,
+      "unit": "ratio, fp32-router to bf16-router local top-8 set flips over layers 1 to 39 (1,327 / 2,882; 95% interval 0.431 to 0.492; bar 0.5)",
+      "hardware": "RTX 5090 (sm_120, 32607 MiB, driver 615.71.09), one rented host (AMD EPYC 7713, 128 logical CPUs visible, 504 GiB RAM)",
+      "conditions": "FRL-PREREG.md with Amendment 1 (#2228), each pushed alone on registration/frl before any kit or box; the box ran from that branch's head b2f64d22, which #2228 squash-merged during the runs as e769f814 with the same bench/frl/; e4b @b2f64d22 (0.58.1; its package tree is main's from #2220 to before #2225); grouped-nf4-gemm not installed; torch 2.8.0+cu128, transformers 5.18.0, bitsandbytes 0.50.2; Qwen/Qwen3.6-35B-A3B @995ad96e (40 layers of 256 experts, top-8; RFM Amendment 4's pin, named by the staged rfm_family.env) by load_moe_4bit_streaming as lane RFM loads it (NF4 experts resident on e4b's per-expert reference loop, every other weight bf16), sdpa attention, TF32 off and fp32 matmul precision highest at start and at every receipt, eval mode, no_grad; lane RFM's arms (R: every expert base computes in bf16; C: in fp32 on all 40), passes (a full pass and two local passes, the even then the odd decoder layers fed R1's saved inputs) and definitions; the fixture is ds_alpaca.json (sha256 5324987a, bench/tp4/tp4_alpaca.py), its train rows in stored order in the Alpaca prompt with eos, tokenized with the family's own tokenizer, the first 2,048 ids as 8 x 256 (token-id sha256 cbc543f30d33); FRL_ROUTER=fp32 replaces each router's forward with a frozen fp32 copy of the router (the family's own class, the weight upcast from bf16 bit for bit, held outside the module tree): the hidden state is upcast, the copy computes fp32 logits, softmax and top-k, and the routing weights are cast to the stock router's dtype; FRL_ROUTER=bf16 is the stock router; eight processes R1b C1b R2b C2b R1f C1f R2f C2f, each router variant compared with its own R1; a local flip is a top-k set of C1's local pass that differs, as a set, from R1's full pass, counted over layers 1 to 39; P1: r = n_f / n_b with the exact (Clopper-Pearson) 95% interval of p = n_f / (n_f + n_b), HELD if r's upper bound is below 0.5, FALSIFIED if its lower bound is above 0.5, with n_b at least 200; binding clean (under fp32 every router call served by its copy, fp32 logits with at most 0.0029% of a layer's logits exactly bf16 against a 1% bar, the routing weights in the stock dtype; under bf16 no router rebound; R2 repeating R1 and C2 repeating C1 in sets and logit bytes under each router; the same token ids, versions and copied-file hashes in all eight processes); verdict by bench/frl/frl_reduce.py",
+      "measured_on": "2026-12-17",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/frl/RESULTS-frl.md",
+        "bench/frl/FRL-PREREG.md",
+        "bench/frl/FRL-PREREG-AMENDMENT-1.md",
+        "bench/frl/frl_reduce.py",
+        "bench/frl/receipts/frl-qwen36-5090-1/frl_verdict.json",
+        "bench/frl/receipts/frl-qwen36-5090-1/receipts/route_R_1_b.json",
+        "bench/frl/receipts/frl-qwen36-5090-1/receipts/route_C_1_b.json",
+        "bench/frl/receipts/frl-qwen36-5090-1/receipts/route_R_1_f.json",
+        "bench/frl/receipts/frl-qwen36-5090-1/receipts/route_C_1_f.json",
+        "bench/frl/receipts/frl-qwen36-5090-1/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run frl-qwen36-5090-1 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Pre-registered in FRL-PREREG.md and Amendment 1 (#2228) before any box started; work item #2224. The box ran from the pushed registration/frl head, which #2228 merged during the runs with the same bench/frl/; the receipt's registration.json is checked against main by scripts/check_premerge_receipts.py. e4b against itself: two router variants, each compared within itself, neither taken as the true routing; forward routing only, no gradient, loss or training step; the fp32 router is bench code in the kit and no default moves. P2 and P3, reported: accumulated flips 16,898 (bf16) and 13,922 (fp32); paired, 135 local decisions flip under both the bf16 decision and the fp32 shadow's, 2,747 under bf16 only and 1,178 under fp32 only; 19.92% of the bf16 router's decisions are exact ties (1,656 of its local flips), against one decision under the fp32 router; every local flip of either router but one sits within 2 bf16 ulps of R1's margin. The family's answer is P1 on this box. By the registration a later pull request may cite this row when proposing an fp32 router, for this family and card at this fixture: not for a default change, other families, fixtures or cards, training quality or a claim about why. This row moves no gate. USD 1.166."
+    },
+    {
+      "id": "e4b.parity.frl.fp32-router-local-flips.mixtral.l40s.2026-12-17",
+      "package": "experts4bit-qlora",
+      "area": "parity",
+      "model": "mistralai/Mixtral-8x7B-Instruct-v0.1 @ eba92302a286",
+      "claim": "Lane FRL, one L40S, Mixtral-8x7B-Instruct-v0.1 on 4,096 tokens of Alpaca text: with the router's logits computed in fp32 (a frozen fp32 copy of each router) instead of bf16, the local top-2 route flips that one layer of fp32 expert compute produces over layers 1 to 31 go from 286 to 273, a ratio of 0.955 whose exact 95% interval (0.806 to 1.131) lies wholly above the registered 0.5, so FRL's P1 reads FALSIFIED: fp32 router logits do not remove most local flips on this family and card.",
+      "value": 0.9545,
+      "unit": "ratio, fp32-router to bf16-router local top-2 set flips over layers 1 to 31 (273 / 286; 95% interval 0.806 to 1.131; bar 0.5)",
+      "hardware": "L40S (sm_89, 46068 MiB, driver 615.71.09), one rented host (AMD EPYC 9474F, 96 logical CPUs visible, 1,008 GiB RAM)",
+      "conditions": "FRL-PREREG.md with Amendment 1 (#2228), each pushed alone on registration/frl before any kit or box; the box ran from that branch's head b2f64d22, which #2228 squash-merged during the runs as e769f814 with the same bench/frl/; e4b @b2f64d22 (0.58.1; its package tree is main's from #2220 to before #2225); grouped-nf4-gemm not installed; torch 2.8.0+cu128, transformers 5.18.0, bitsandbytes 0.50.2; mistralai/Mixtral-8x7B-Instruct-v0.1 @eba92302 (32 layers of 8 experts, top-2; RFM Amendment 4's pin, named by the staged rfm_family.env) by load_moe_4bit_streaming as lane RFM loads it (NF4 experts resident on e4b's per-expert reference loop, every other weight bf16; the stock router hands the experts fp32 weights, and so does the copy), sdpa attention, TF32 off and fp32 matmul precision highest at start and at every receipt, eval mode, no_grad; lane RFM's arms (R: every expert base computes in bf16; C: in fp32 on all 32), passes (a full pass and two local passes, the even then the odd decoder layers fed R1's saved inputs) and definitions; the fixture is ds_alpaca.json (sha256 5324987a, bench/tp4/tp4_alpaca.py), its train rows in stored order in the Alpaca prompt with eos, tokenized with the family's own tokenizer, the first 4,096 ids as 16 x 256 (token-id sha256 e8ac1e5c8463); FRL_ROUTER=fp32 replaces each router's forward with a frozen fp32 copy of the router (the family's own class, the weight upcast from bf16 bit for bit, held outside the module tree): the hidden state is upcast, the copy computes fp32 logits, softmax and top-k, and the routing weights are cast to the stock router's dtype; FRL_ROUTER=bf16 is the stock router; eight processes R1b C1b R2b C2b R1f C1f R2f C2f, each router variant compared with its own R1; a local flip is a top-k set of C1's local pass that differs, as a set, from R1's full pass, counted over layers 1 to 31; P1: r = n_f / n_b with the exact (Clopper-Pearson) 95% interval of p = n_f / (n_f + n_b), HELD if r's upper bound is below 0.5, FALSIFIED if its lower bound is above 0.5, with n_b at least 200; binding clean (under fp32 every router call served by its copy, fp32 logits with at most 0.0244% of a layer's logits exactly bf16 against a 1% bar, the routing weights in the stock dtype; under bf16 no router rebound; R2 repeating R1 and C2 repeating C1 in sets and logit bytes under each router; the same token ids, versions and copied-file hashes in all eight processes); verdict by bench/frl/frl_reduce.py",
+      "measured_on": "2026-12-17",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/frl/RESULTS-frl.md",
+        "bench/frl/FRL-PREREG.md",
+        "bench/frl/FRL-PREREG-AMENDMENT-1.md",
+        "bench/frl/frl_reduce.py",
+        "bench/frl/receipts/frl-mixtral-l40s-1/frl_verdict.json",
+        "bench/frl/receipts/frl-mixtral-l40s-1/receipts/route_R_1_b.json",
+        "bench/frl/receipts/frl-mixtral-l40s-1/receipts/route_C_1_b.json",
+        "bench/frl/receipts/frl-mixtral-l40s-1/receipts/route_R_1_f.json",
+        "bench/frl/receipts/frl-mixtral-l40s-1/receipts/route_C_1_f.json",
+        "bench/frl/receipts/frl-mixtral-l40s-1/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run frl-mixtral-l40s-1 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Pre-registered in FRL-PREREG.md and Amendment 1 (#2228) before any box started; work item #2224. The box ran from the pushed registration/frl head, which #2228 merged during the runs with the same bench/frl/; the receipt's registration.json is checked against main by scripts/check_premerge_receipts.py. e4b against itself: two router variants, each compared within itself, neither taken as the true routing; forward routing only, no gradient, loss or training step; the fp32 router is bench code in the kit and no default moves. P2 and P3, reported: accumulated flips 1,804 (bf16) and 1,774 (fp32); paired, 158 local decisions flip under both the bf16 decision and the fp32 shadow's, 128 under bf16 only and 101 under fp32 only; 83 of the bf16 router's 286 local flips sit more than one bf16 ulp from R1's tie and 17 beyond 4 ulps (fp32: 80 and 18); 0.23% of the bf16 router's decisions are exact ties. Local flips are 0.23% of the 126,976 local decisions per pass. The family's answer is P1 on this box. By the registration a FALSIFIED says that fp32 router logits do not remove most local flips here, and nothing about which rounding drives them. This row moves no gate. USD 0.642."
+    },
+    {
+      "id": "e4b.train.frl.fp32-router-gather-divergence.mixtral.l40s.2026-12-16",
+      "package": "experts4bit-qlora",
+      "area": "train",
+      "model": "mistralai/Mixtral-8x7B-Instruct-v0.1 @ eba92302a286",
+      "claim": "Lane FRL, one L40S, Mixtral-8x7B-Instruct-v0.1 on e4b's hybrid training path with every expert in VRAM, eight AdamW steps on 1,024 random token ids per seed: with fp32 router logits (a frozen fp32 copy of each router) the largest loss gap over the 8 steps between the two token-gather orders (E4B_HYBRID_TRAIN_GATHER=tokens against rows) has a median of 0.108 over seeds 1689, 2711 and 3733, against 0.082 with the stock bf16 router (at least the 0.03 that tests it), so FRL's P5 reads FALSIFIED (bar 0.01) and, with it, the lane's part (b): fp32 router logits do not bring that divergence under the bars.",
+      "value": 0.1084,
+      "unit": "G_f: median over three seeds of the largest |loss_T - loss_R| over 8 steps, fp32 router logits (per seed 0.194, 0.029, 0.108); G_b with the bf16 router 0.0819 (0.036, 0.101, 0.082); bar 0.01, tested when G_b >= 0.03",
+      "hardware": "L40S (sm_89, 46068 MiB, driver 595.91.07), one rented host (Intel Xeon Platinum 8558, 192 logical CPUs visible, 2,016 GiB RAM)",
+      "conditions": "FRL-PREREG.md with Amendment 1 (#2228), each pushed alone on registration/frl before any kit or box; the box ran from that branch's head b2f64d22, which #2228 squash-merged during the runs as e769f814 with the same bench/frl/; e4b @b2f64d22 (0.58.1; its package tree is main's from #2220 to before #2225) + grouped-nf4-gemm @30adb1bf (0.51.0); torch 2.8.0+cu128, transformers 5.18.0, bitsandbytes 0.50.2; mistralai/Mixtral-8x7B-Instruct-v0.1 @eba92302 baked into the NF4 arena on the box (256 rows, 25.4 GB), every expert in VRAM (placement A), e4b's hybrid training path, bf16 compute, the step stage of lane #2191's kit copied as the registration lists; per seed s in 1689, 2711 and 3733: the global seed, 1,024 random token ids (8 x 128) and the adapters re-initialised on a CPU torch.Generator(s), the sha256 of all 128 adapter tensors equal in every process of the seed on both step boxes; one warm step, then eight AdamW steps at lr 1e-4 under gradient checkpointing; no deterministic mode, CUBLAS_WORKSPACE_CONFIG unset; arms R (E4B_HYBRID_TRAIN_GATHER=rows) and T (tokens) under FRL_ROUTER=fp32 replaces each router's forward with a frozen fp32 copy of the router (the family's own class, the weight upcast from bf16 bit for bit, held outside the module tree): the hidden state is upcast, the copy computes fp32 logits, softmax and top-k, and the routing weights are cast to the stock router's dtype; FRL_ROUTER=bf16 is the stock router (Mixtral's stock router hands the experts fp32 weights, and so does the copy); sixteen processes: Rb Tb Rf Tf per seed, then seed 1689's four again; TF32 off at start and at every receipt; binding clean (the gather flag and every module's counters, the family block, the fixture and seed, finite losses and step times, the switch's evidence at every layer, the gate hook's calls and logits dtype, the copied files' registered sha256, one versions block); verdict by bench/frl/frl_reduce.py",
+      "measured_on": "2026-12-16",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/frl/RESULTS-frl.md",
+        "bench/frl/FRL-PREREG.md",
+        "bench/frl/FRL-PREREG-AMENDMENT-1.md",
+        "bench/frl/frl_reduce.py",
+        "bench/frl/receipts/frl-step-mixtral-l40s-1/frl_verdict.json",
+        "bench/frl/receipts/frl-step-mixtral-l40s-1/receipts/step_R_b_1689_1.json",
+        "bench/frl/receipts/frl-step-mixtral-l40s-1/receipts/step_T_b_1689_1.json",
+        "bench/frl/receipts/frl-step-mixtral-l40s-1/receipts/step_R_f_1689_1.json",
+        "bench/frl/receipts/frl-step-mixtral-l40s-1/receipts/step_T_f_1689_1.json",
+        "bench/frl/receipts/frl-step-mixtral-l40s-1/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run frl-step-mixtral-l40s-1 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Pre-registered in FRL-PREREG.md and Amendment 1 (#2228) before any box started; work item #2224. The box ran from the pushed registration/frl head, which #2228 merged during the runs with the same bench/frl/; the receipt's registration.json is checked against main by scripts/check_premerge_receipts.py. Eight steps on random token ids, one placement, three seeds; the fp32 router is bench code in the kit and no default moves. Every arm's repeat (seed 1689's second draw) has its first draw's eight losses exactly, on this box and on frl-step-mixtral-h100nvl-1. On the H100 NVL P5 reads UNTESTED (G_b 0.0270, under the 0.03 gate; G_f 0.0418). P6, across the two cards, reads UNTESTED: all three seeds' adapter hashes match across the boxes and every arm repeats, but neither arm's bf16 median reaches the 0.15 gate (R 0.1272, T 0.1087; with fp32 logits 0.1064 and 0.1775). The lane's part (b) reads FALSIFIED on this box's P5 alone. P8, reported: within a card the two orders have the same losses and top-2 sets at steps 1 and 2 and part from step 3; at step 8, 1,695 to 1,977 of 32,768 decisions differ between them under either router. By the registration this names no mechanism, P8's route counts are descriptions, and it supports no defect claim and no claim that routing is or is not the amplifier. This row moves no gate. USD 1.726, shared with e4b.train.frl.fp32-router-cost.mixtral.l40s.2026-12-16."
+    },
+    {
+      "id": "e4b.train.frl.fp32-router-cost.mixtral.l40s.2026-12-16",
+      "package": "experts4bit-qlora",
+      "area": "train",
+      "model": "mistralai/Mixtral-8x7B-Instruct-v0.1 @ eba92302a286",
+      "claim": "Lane FRL, one L40S, Mixtral-8x7B-Instruct-v0.1 on e4b's hybrid training path with every expert in VRAM: computing the router's logits in fp32 (a frozen fp32 copy of each router) costs a median step time 1.011 times the bf16 router's in arm R (2.955 s against 2.924 s) and 0.997 times in arm T, and at most 7,372,800 B more training-phase peak allocated (arm T; arm R 5,210,112 B), against bars of 1.10 and 256 MiB, so FRL's P7 reads HELD on both arms.",
+      "value": 1.0107,
+      "unit": "median fp32-router step time over median bf16-router step time, arm R, 32 steps each over three seeds and the repeat (arm T 0.9969; bar 1.10)",
+      "hardware": "L40S (sm_89, 46068 MiB, driver 595.91.07), one rented host (Intel Xeon Platinum 8558, 192 logical CPUs visible, 2,016 GiB RAM)",
+      "conditions": "FRL-PREREG.md with Amendment 1 (#2228), each pushed alone on registration/frl before any kit or box; the box ran from that branch's head b2f64d22, which #2228 squash-merged during the runs as e769f814 with the same bench/frl/; e4b @b2f64d22 (0.58.1; its package tree is main's from #2220 to before #2225) + grouped-nf4-gemm @30adb1bf (0.51.0); torch 2.8.0+cu128, transformers 5.18.0, bitsandbytes 0.50.2; mistralai/Mixtral-8x7B-Instruct-v0.1 @eba92302 baked into the NF4 arena on the box (256 rows, 25.4 GB), every expert in VRAM (placement A), e4b's hybrid training path, bf16 compute, the step stage of lane #2191's kit copied as the registration lists; per seed s in 1689, 2711 and 3733: the global seed, 1,024 random token ids (8 x 128) and the adapters re-initialised on a CPU torch.Generator(s), the sha256 of all 128 adapter tensors equal in every process of the seed on both step boxes; one warm step, then eight AdamW steps at lr 1e-4 under gradient checkpointing; no deterministic mode, CUBLAS_WORKSPACE_CONFIG unset; arms R (E4B_HYBRID_TRAIN_GATHER=rows) and T (tokens) under FRL_ROUTER=fp32 replaces each router's forward with a frozen fp32 copy of the router (the family's own class, the weight upcast from bf16 bit for bit, held outside the module tree): the hidden state is upcast, the copy computes fp32 logits, softmax and top-k, and the routing weights are cast to the stock router's dtype; FRL_ROUTER=bf16 is the stock router (Mixtral's stock router hands the experts fp32 weights, and so does the copy); sixteen processes: Rb Tb Rf Tf per seed, then seed 1689's four again; TF32 off at start and at every receipt; binding clean (the gather flag and every module's counters, the family block, the fixture and seed, finite losses and step times, the switch's evidence at every layer, the gate hook's calls and logits dtype, the copied files' registered sha256, one versions block); verdict by bench/frl/frl_reduce.py; P7 per arm: the median of every fp32 step time against the median of every bf16 step time (32 each), and the largest fp32 training-phase peak allocated against the largest bf16 one",
+      "measured_on": "2026-12-16",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/frl/RESULTS-frl.md",
+        "bench/frl/FRL-PREREG.md",
+        "bench/frl/FRL-PREREG-AMENDMENT-1.md",
+        "bench/frl/frl_reduce.py",
+        "bench/frl/receipts/frl-step-mixtral-l40s-1/frl_verdict.json",
+        "bench/frl/receipts/frl-step-mixtral-l40s-1/receipts/step_R_b_1689_1.json",
+        "bench/frl/receipts/frl-step-mixtral-l40s-1/receipts/step_R_f_1689_1.json",
+        "bench/frl/receipts/frl-step-mixtral-l40s-1/receipts/step_T_b_1689_1.json",
+        "bench/frl/receipts/frl-step-mixtral-l40s-1/receipts/step_T_f_1689_1.json",
+        "bench/frl/receipts/frl-step-mixtral-l40s-1/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run frl-step-mixtral-l40s-1 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Pre-registered in FRL-PREREG.md and Amendment 1 (#2228) before any box started; work item #2224. The box ran from the pushed registration/frl head, which #2228 merged during the runs with the same bench/frl/; the receipt's registration.json is checked against main by scripts/check_premerge_receipts.py. Eight steps on random token ids, one placement, three seeds; the fp32 router is bench code in the kit and no default moves. The step times are of the timed step, which carries no extra synchronisation for the gate hook. Peaks: arm R 30,965,797,888 B (bf16) and 30,971,008,000 B (fp32); arm T 30,915,122,176 B and 30,922,494,976 B. By the registration this is the measured cost of the switch on this card and arm, and nothing about any other path, placement or size. This row moves no gate. USD 1.726, shared with e4b.train.frl.fp32-router-gather-divergence.mixtral.l40s.2026-12-16."
+    },
+    {
+      "id": "e4b.train.frl.fp32-router-cost.mixtral.h100nvl.2026-12-16",
+      "package": "experts4bit-qlora",
+      "area": "train",
+      "model": "mistralai/Mixtral-8x7B-Instruct-v0.1 @ eba92302a286",
+      "claim": "Lane FRL, one H100 NVL, Mixtral-8x7B-Instruct-v0.1 on e4b's hybrid training path with every expert in VRAM: computing the router's logits in fp32 (a frozen fp32 copy of each router) costs a median step time 1.005 times the bf16 router's in arm R (2.721 s against 2.708 s) and 1.003 times in arm T, and at most 7,438,848 B more training-phase peak allocated (arm T; arm R 3,244,544 B), against bars of 1.10 and 256 MiB, so FRL's P7 reads HELD on both arms.",
+      "value": 1.0051,
+      "unit": "median fp32-router step time over median bf16-router step time, arm R, 32 steps each over three seeds and the repeat (arm T 1.0026; bar 1.10)",
+      "hardware": "H100 NVL (sm_90, 95830 MiB, driver 595.91.07), one rented host (Intel Xeon Gold 6548Y+, 128 logical CPUs visible, 503 GiB RAM)",
+      "conditions": "FRL-PREREG.md with Amendment 1 (#2228), each pushed alone on registration/frl before any kit or box; the box ran from that branch's head b2f64d22, which #2228 squash-merged during the runs as e769f814 with the same bench/frl/; e4b @b2f64d22 (0.58.1; its package tree is main's from #2220 to before #2225) + grouped-nf4-gemm @30adb1bf (0.51.0); torch 2.8.0+cu128, transformers 5.18.0, bitsandbytes 0.50.2; mistralai/Mixtral-8x7B-Instruct-v0.1 @eba92302 baked into the NF4 arena on the box (256 rows, 25.4 GB), every expert in VRAM (placement A), e4b's hybrid training path, bf16 compute, the step stage of lane #2191's kit copied as the registration lists; per seed s in 1689, 2711 and 3733: the global seed, 1,024 random token ids (8 x 128) and the adapters re-initialised on a CPU torch.Generator(s), the sha256 of all 128 adapter tensors equal in every process of the seed on both step boxes; one warm step, then eight AdamW steps at lr 1e-4 under gradient checkpointing; no deterministic mode, CUBLAS_WORKSPACE_CONFIG unset; arms R (E4B_HYBRID_TRAIN_GATHER=rows) and T (tokens) under FRL_ROUTER=fp32 replaces each router's forward with a frozen fp32 copy of the router (the family's own class, the weight upcast from bf16 bit for bit, held outside the module tree): the hidden state is upcast, the copy computes fp32 logits, softmax and top-k, and the routing weights are cast to the stock router's dtype; FRL_ROUTER=bf16 is the stock router (Mixtral's stock router hands the experts fp32 weights, and so does the copy); sixteen processes: Rb Tb Rf Tf per seed, then seed 1689's four again; TF32 off at start and at every receipt; binding clean (the gather flag and every module's counters, the family block, the fixture and seed, finite losses and step times, the switch's evidence at every layer, the gate hook's calls and logits dtype, the copied files' registered sha256, one versions block); verdict by bench/frl/frl_reduce.py; P7 per arm: the median of every fp32 step time against the median of every bf16 step time (32 each), and the largest fp32 training-phase peak allocated against the largest bf16 one",
+      "measured_on": "2026-12-16",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/frl/RESULTS-frl.md",
+        "bench/frl/FRL-PREREG.md",
+        "bench/frl/FRL-PREREG-AMENDMENT-1.md",
+        "bench/frl/frl_reduce.py",
+        "bench/frl/receipts/frl-step-mixtral-h100nvl-1/frl_verdict.json",
+        "bench/frl/receipts/frl-step-mixtral-h100nvl-1/receipts/step_R_b_1689_1.json",
+        "bench/frl/receipts/frl-step-mixtral-h100nvl-1/receipts/step_R_f_1689_1.json",
+        "bench/frl/receipts/frl-step-mixtral-h100nvl-1/receipts/step_T_b_1689_1.json",
+        "bench/frl/receipts/frl-step-mixtral-h100nvl-1/receipts/step_T_f_1689_1.json",
+        "bench/frl/receipts/frl-step-mixtral-h100nvl-1/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run frl-step-mixtral-h100nvl-1 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Pre-registered in FRL-PREREG.md and Amendment 1 (#2228) before any box started; work item #2224. The box ran from the pushed registration/frl head, which #2228 merged during the runs with the same bench/frl/; the receipt's registration.json is checked against main by scripts/check_premerge_receipts.py. Eight steps on random token ids, one placement, three seeds; the fp32 router is bench code in the kit and no default moves. On this box P5 reads UNTESTED: the bf16 router's median gap between the two gather orders, 0.0270, is under the 0.03 that tests it (the fp32 router's is 0.0418), and by the registration an UNTESTED supports nothing. Every arm's repeat has its first draw's losses exactly. The step times are of the timed step, which carries no extra synchronisation for the gate hook. Peaks: arm R 31,018,685,440 B (bf16) and 31,021,929,984 B (fp32); arm T 30,964,864,000 B and 30,972,302,848 B. By the registration this is the measured cost of the switch on this card and arm, and nothing about any other path, placement or size. This row moves no gate. USD 1.791."
     }
   ]
 }

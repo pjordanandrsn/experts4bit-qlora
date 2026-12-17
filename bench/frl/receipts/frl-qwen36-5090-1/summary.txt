@@ -1,0 +1,15 @@
+family: qwen36 (Qwen/Qwen3.6-35B-A3B @995ad96eacd98c81ed38be0c5b274b04031597b0, 40 layers), disk floor 110 GB
+frl tripwire OK 0.58.1 2.8.0+cu128 5.18.0 0.50.2 NVIDIA GeForce RTX 5090 (12, 0)
+fetch decoder OK: brotli 1.2.1 httpx2 2.18.1 huggingface_hub 2.7.0
+qwen36: fetched 67G on attempt 1 of 3
+dataset alpaca sha256=5324987afa4042556953026289e8dbdbe8a936b32832ed9e603b9192b706a2fb
+route_R_1_b rc=0 RFM_RECEIPT {"arm": "R", "draw": 1, "switched": 0, "tokens": "cbc543f30d33"}
+route_C_1_b rc=0 RFM_RECEIPT {"arm": "C", "draw": 1, "switched": 40, "tokens": "cbc543f30d33"}
+route_R_2_b rc=0 RFM_RECEIPT {"arm": "R", "draw": 2, "switched": 0, "tokens": "cbc543f30d33"}
+route_C_2_b rc=0 RFM_RECEIPT {"arm": "C", "draw": 2, "switched": 40, "tokens": "cbc543f30d33"}
+route_R_1_f rc=0 RFM_RECEIPT {"arm": "R", "draw": 1, "switched": 0, "tokens": "cbc543f30d33"}
+route_C_1_f rc=0 RFM_RECEIPT {"arm": "C", "draw": 1, "switched": 40, "tokens": "cbc543f30d33"}
+route_R_2_f rc=0 RFM_RECEIPT {"arm": "R", "draw": 2, "switched": 0, "tokens": "cbc543f30d33"}
+route_C_2_f rc=0 RFM_RECEIPT {"arm": "C", "draw": 2, "switched": 40, "tokens": "cbc543f30d33"}
+reduce rc=0 FRL_VERDICT {"part": "a", "verdicts": {"P1": "HELD", "P2": "REPORTED", "P3": "REPORTED"}, "void": []}
+FRL routes done: 8 of 8 receipts
