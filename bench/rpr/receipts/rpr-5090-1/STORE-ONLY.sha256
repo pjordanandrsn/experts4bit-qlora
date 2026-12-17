@@ -1,0 +1,36 @@
+# rpr-5090-1: kept only in the private receipt store, byte-exact; receipts are never rewritten.
+# sha256, then the file's path within this run's receipt.
+
+# the launcher's record of what this box installed. Its package tree, 2a2dc6fa (main's at 31031150 with the
+# change), was never on main's first-parent history (main took #2205 before #2248 merged), so
+# scripts/check_premerge_receipts.py refuses it, as it should: this run is void for citation (AGENTS.md section 10).
+# RESULTS-rpr.md reports its numbers beside the spares' and cites none of them.
+7c93f6c7e8efbd75ee4ab99222464efe13bc32890214d9cad0deffa38d5261ec  registration.json
+
+# the provider's id for the rental
+fb0a792cef36481e9674e375863e56297becd9957c2b35975f3c8242e7943303  INSTANCE_ID
+
+# the GPU's UUID: forensics.txt's nvidia-smi line, which outer.log repeats
+92fdecb520ad02c45430e8db517ae27221661f00c6b0ab9d7ff0a8a6f10b5ee8  forensics.txt
+76fefda7c38fb78de0f7588a12b7abdc251bc7ef1c8c4d6c17eee52d6671faed  outer.log
+
+# carries carriage returns from the download's progress output
+d3e6e5e8920a0e91ab487ebd6390c93b83682fb181d287dd1551706e07664153  logs/fetch.log
+
+# the run's markers
+9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa  RPR_EXIT_CODE.48db343d60a6de6693123ac2f7fabc720914449528a43ae037ca862f7da82670
+d3e06103a65b4220f646aa62a8908d4da08a26e700cea99b8aae7e6e09d38584  RPR_RUN_NONCE
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  RPR_SUCCESS.48db343d60a6de6693123ac2f7fabc720914449528a43ae037ca862f7da82670
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  TP_DONE.48db343d60a6de6693123ac2f7fabc720914449528a43ae037ca862f7da82670
+
+# the staged data slice, alpaca train[:400]: its sha256 is the registration's DATA_SHA, and the box checked it
+# before the fetch (summary.txt's RPR_DATA line)
+68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5  data.json
+
+# staged copies of this lane's kit: each is the file of that name in bench/rpr/ of this tree, byte for byte, as at
+# the launch commit ead28488 (registration/rpr); tests/test_rpr_results.py checks them against the tree
+44b8322f4266b93f7d050ef61c5c8ac725b27a3a3d2d7a7ab3656fa1d4272551  rpr_box.py
+a34a285c348810c1413ed6a37757479b2464d2d6e218e23160520014a4a45fe3  rpr_reduce.py
+7ccd9511a951670416624989dd3687fe25f44c97e9c0c93e28caf8962db74da1  rpr_run.sh
+d6f0ac8d8ebf2b79fa7dbe4c3bd354448798a23e79a80f17d07b43de2ebff954  rpr_tiny.py
+fc3148b12faf7678b8f22c5919c0d2318c7a8f4b6922eed26d4ac823b6314785  staged.sha256
