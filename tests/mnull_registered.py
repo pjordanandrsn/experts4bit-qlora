@@ -49,7 +49,7 @@ def install(monkeypatch, mod):
     """For one test, ``from experts4bit_qlora.engines import hybrid_train`` gives ``mod`` (as arm N's installer does)."""
     import experts4bit_qlora.engines as engines
     monkeypatch.setitem(sys.modules, NAME, mod)
-    monkeypatch.setattr(engines, "hybrid_train", mod)
+    monkeypatch.setattr(engines, "hybrid_train", mod, raising=False)    # absent until the shipped one is imported
 
 
 def package_copy(root: Path) -> Path:
