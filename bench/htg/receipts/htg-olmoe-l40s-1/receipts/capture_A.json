@@ -1,0 +1,119 @@
+{
+ "schema": "htg-proc/1",
+ "stage": "capture",
+ "arm": "R",
+ "placement": "A",
+ "flag_at_enable": "rows",
+ "enable_count": 16,
+ "n_layers": 16,
+ "manifest_sha256": "49717070840721e9d797ba22aa41abddbc3491edd88a710a4d05971bfd2a20d5",
+ "counters": [
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ]
+ ],
+ "stats_gather": [
+  "rows"
+ ],
+ "versions": {
+  "torch": "2.8.0+cu128",
+  "transformers": "5.18.0",
+  "experts4bit-qlora": "0.58.1",
+  "grouped-nf4-gemm": "0.51.0",
+  "e4b_sha": "75845a8972ac50484352f069de90d1757925e6cb",
+  "gnf4_sha": "30adb1bfa76f95f9ce4a4c29734b8f36de907eca"
+ },
+ "gpu": "NVIDIA L40S",
+ "fixture": {
+  "batch": 8,
+  "seq": 128,
+  "seed": 1689
+ },
+ "family": {
+  "name": "olmoe",
+  "model": "allenai/OLMoE-1B-7B-0924-Instruct",
+  "revision": "7f1c97f440f06ce36705e4f2b843edb5925f4498",
+  "experts": 64,
+  "top_k": 8,
+  "hidden": 2048
+ },
+ "captures": {
+  "0": {
+   "file": "capture_A_L0.pt",
+   "sha256": "6a4b248e84e8a1ec2210c73eb3e1ed09c28035eab79caa76de979cf2755ad2d8",
+   "tokens": 1024,
+   "k": 8,
+   "hidden": 2048,
+   "dtype": "torch.bfloat16"
+  },
+  "15": {
+   "file": "capture_A_L15.pt",
+   "sha256": "9115cd6a0bd114beb51bd66ce350dd355b3fcb4ee2df03c7c1561adfa8129135",
+   "tokens": 1024,
+   "k": 8,
+   "hidden": 2048,
+   "dtype": "torch.bfloat16"
+  }
+ }
+}

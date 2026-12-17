@@ -14104,6 +14104,232 @@
         "the private receipt store, run rlg-l40s-2 (the launcher's receipt and its teardown proof)"
       ],
       "notes": "Pre-registered in #2217 (RLG-PREREG.md) with Amendment 1 (#2222), Amendment 2 and Amendment 3, the last two pushed on protected registration branches before their boxes started and reaching main with these receipts; work item #2211. The box ran from registration/rlg-a3's head; its registration.json is checked against main by scripts/check_premerge_receipts.py. Amendment 2's first L40S box, rlg-l40s-1, was refused at the launcher's pre-flight (the host's model-hub download at 5.4 MB/s against a 20 MB/s gate) before anything was installed and measured nothing; Amendment 3 named this box as its two-strikes re-rental, and it finished with its eleven receipts. Each box is read alone, against its own reference and its own lock, so this row does not compare the cards. e4b against itself under a forced routing, at step 0: not training quality over steps, not the live routing (the arms' own routers would have chosen otherwise on 6.80% (C1) and 6.86% (F1) of the decisions, P4), not other fixtures, models or families, and not a defect smaller than Stage 0's floors. The median statistic reads 0.782 times its envelope end to end and 0.991 in the replay; rho is above 1 on 83 of the 337, at most 1.184. The loss is reported beside the gate, never gated: 0.727 times its envelope, rho 0.273. Arm C repeats itself byte for byte too; F2 repeated F1 byte for byte (not registered). The shipped defaults (arm FS, P6) are reported, not gated: 0 of 337 beyond the same envelope, at most 1.284. By Amendment 2 (which Amendment 3 applies to this box), P1 HELD adds Ada to the licence that the fused path matches the reference's gradients to the reference's own precision at this fixture, step 0; this row moves no gate. USD 0.31."
+    },
+    {
+      "id": "e4b.train.htg.token-gather.olmoe.5090.4k.2026-12-16",
+      "package": "experts4bit-qlora",
+      "area": "train",
+      "model": "allenai/OLMoE-1B-7B-0924-Instruct @ 7f1c97f440f0",
+      "claim": "Lane HTG at 4,096 tokens on one RTX 5090 (Blackwell; Amendment 7), OLMoE-1B-7B-0924-Instruct at bf16 on a fixture of 4,096 random token ids: with E4B_HYBRID_TRAIN_GATHER=tokens against rows, one hybrid-training layer-0 forward on the all-VRAM placement allocates 256.25 MiB less (4,404.00 against 4,660.25 MiB, medians of 20 calls; bar 224 MiB), the layer's output and its four adapter gradients are byte-equal on layers 0 and 15 under an all-VRAM and a three-tier placement, the gradient to the layer input differs by a relative L2 norm of at most 4.66e-3 (bar 1e-2; rows differs from itself by up to 4.63e-3), and eight training steps' losses stay within 0.0029 of rows' (bar 0.01; rows' own two draws differ by up to 0.0017). HTG's P1 to P5 all read HELD on this box.",
+      "value": 256.25,
+      "unit": "MiB, fall in the median allocated bytes of one layer-0 forward (grad enabled, all-VRAM placement), E4B_HYBRID_TRAIN_GATHER=rows minus tokens (20 calls after 4 discarded, every call the same value; 268,697,600 B)",
+      "hardware": "RTX 5090 (sm_120, 32607 MiB, driver 615.71.09), one rented host (AMD Ryzen Threadripper 3960X, 48 logical CPUs visible, 252 GiB RAM)",
+      "conditions": "Amendment 7's box htg4k-olmoe-5090-1; e4b @d7e68dce (0.58.1; Amendment 7's kit on registration/htg-a7, with main merged in at 3c0fd24c; its package tree main's from #2207's merge (5e3ed7eb) until #2220) + grouped-nf4-gemm @30adb1bf (0.51.0, the commit e4b's CI pins); torch 2.8.0+cu128, transformers 5.18.0, bitsandbytes 0.50.2; allenai/OLMoE-1B-7B-0924-Instruct @7f1c97f4 (16 layers of 64 experts, top-8, hidden 2,048; Amendment 7's family, named by the staged htg_family.env), bf16 compute, NF4 arena baked on the box; Amendment 5's fixture, 32 x 128 random token ids, seed 1689 (4,096 tokens, 32,768 (token, expert) rows per layer; the copy arm T does not build is 256 MiB, and Amendment 7's P4 bar is 224 MiB); placement A all-VRAM, placement B Amendment 7's olmoe manifest (sha256 ae58a767; experts split by index, half in VRAM, a quarter in DRAM, a quarter on NVMe; rows on layer 0: 13,697 hot / 12,251 cold / 6,820 DRAM; on layer 15: 18,035 / 6,538 / 8,195); per placement one capture, then arm R (rows) and arm T (tokens) standalone calls of _train_forward on the captured inputs: M1 forward bytes with and without gradients (arm R twice), M2 gradients for one fixed upstream gradient at B scale 0.01 (arm R three evaluations, arm T two), M3 the allocation of one layer forward; M4 on placement A: two draws per arm as four processes R T R T, eight AdamW steps each under gradient checkpointing; byte comparisons by SHA-256; binding clean (the flag as read at enable time, enable count 16, per-module call counters, manifests, versions, fixture, family block); verdict by bench/htg/htg_reduce.py with bench/htg/htg_family.py",
+      "measured_on": "2026-12-16",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/htg/RESULTS-htg-families.md",
+        "bench/htg/HTG-PREREG.md",
+        "bench/htg/HTG-PREREG-AMENDMENT-1.md",
+        "bench/htg/HTG-PREREG-AMENDMENT-5.md",
+        "bench/htg/HTG-PREREG-AMENDMENT-7.md",
+        "bench/htg/htg_reduce.py",
+        "bench/htg/htg_family.py",
+        "bench/htg/receipts/htg4k-olmoe-5090-1/htg_verdict.json",
+        "bench/htg/receipts/htg4k-olmoe-5090-1/htg_family.env",
+        "bench/htg/receipts/htg4k-olmoe-5090-1/receipts/standalone_A_R.json",
+        "bench/htg/receipts/htg4k-olmoe-5090-1/receipts/standalone_A_T.json",
+        "bench/htg/receipts/htg4k-olmoe-5090-1/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run htg4k-olmoe-5090-1 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Registered by Amendment 7 (work item #2191), pushed alone on the protected branch registration/htg-a7 before its kit and before any family box started; its kit was pushed on the same branch before the box started, and both reach main with these receipts. e4b against itself on one box: a reading of one layer's forward allocation, not a speed claim and not a claim about the step's peak. rows does not reproduce its own input gradient or its own losses; tokens reproduced both exactly. fp16 and fp32 rest on the CPU tests (tests/test_hybrid_token_gather.py). By Amendment 7, the default flip (#2205) may say the reading holds on OLMoE at 4,096 tokens; with e4b.train.htg.token-gather.olmoe.l40s.4k.2026-12-16, on Blackwell and Ada. At 1,024 tokens OLMoE read P5 UNTESTED on this card (htg-olmoe-5090-1, no row). Not comparable across card models: HTG's kit draws the adapters' starting values with a CUDA random fill, whose values depend on the card's multiprocessor count, so boxes on different card models trained from different adapters (the receipts' a_sha256 and b_base_sha256 differ between card models and agree within one); a difference between this row and another card's is CONFOUNDED by adapter initialisation and is not read. The step's training-phase peak (10.181 against 10.431 and 10.432 GiB) and median step time (1.2076 and 1.2087 against 1.2748 and 1.2742 s) were recorded over two draws per arm with no bar. USD 0.266 against a worst case of USD 4.10."
+    },
+    {
+      "id": "e4b.train.htg.token-gather.olmoe.l40s.4k.2026-12-16",
+      "package": "experts4bit-qlora",
+      "area": "train",
+      "model": "allenai/OLMoE-1B-7B-0924-Instruct @ 7f1c97f440f0",
+      "claim": "Lane HTG at 4,096 tokens on one L40S (Ada; Amendment 15), OLMoE-1B-7B-0924-Instruct at bf16 on a fixture of 4,096 random token ids: with E4B_HYBRID_TRAIN_GATHER=tokens against rows, one hybrid-training layer-0 forward on the all-VRAM placement allocates 256.25 MiB less (4,404.00 against 4,660.25 MiB, medians of 20 calls; bar 224 MiB), the layer's output and its four adapter gradients are byte-equal on layers 0 and 15 under an all-VRAM and a three-tier placement, the gradient to the layer input differs by a relative L2 norm of at most 4.60e-3 (bar 1e-2; rows differs from itself by up to 4.59e-3), and eight training steps' losses stay within 0.0016 of rows' (bar 0.01; rows' own two draws differ by up to 0.0022). HTG's P1 to P5 all read HELD on this box.",
+      "value": 256.25,
+      "unit": "MiB, fall in the median allocated bytes of one layer-0 forward (grad enabled, all-VRAM placement), E4B_HYBRID_TRAIN_GATHER=rows minus tokens (20 calls after 4 discarded, every call the same value; 268,697,600 B)",
+      "hardware": "L40S (sm_89, 46068 MiB, driver 595.91.07), one rented host (Intel Xeon Platinum 8558, 192 logical CPUs visible, 2,016 GiB RAM)",
+      "conditions": "Amendment 15's box htg4k-olmoe-l40s-1; e4b @75845a89 (0.58.1; Amendment 15 on Amendment 13's kit, registration/htg-a15; its package tree main's from #2207's merge (5e3ed7eb) until #2220) + grouped-nf4-gemm @30adb1bf (0.51.0, the commit e4b's CI pins); torch 2.8.0+cu128, transformers 5.18.0, bitsandbytes 0.50.2; allenai/OLMoE-1B-7B-0924-Instruct @7f1c97f4 (16 layers of 64 experts, top-8, hidden 2,048; Amendment 7's family, named by the staged htg_family.env), bf16 compute, NF4 arena baked on the box; Amendment 5's fixture, 32 x 128 random token ids, seed 1689 (4,096 tokens, 32,768 (token, expert) rows per layer; the copy arm T does not build is 256 MiB, and Amendment 7's P4 bar is 224 MiB); placement A all-VRAM, placement B Amendment 7's olmoe manifest (sha256 ae58a767; experts split by index, half in VRAM, a quarter in DRAM, a quarter on NVMe; rows on layer 0: 13,698 hot / 12,249 cold / 6,821 DRAM; on layer 15: 18,030 / 6,549 / 8,189); per placement one capture, then arm R (rows) and arm T (tokens) standalone calls of _train_forward on the captured inputs: M1 forward bytes with and without gradients (arm R twice), M2 gradients for one fixed upstream gradient at B scale 0.01 (arm R three evaluations, arm T two), M3 the allocation of one layer forward; M4 on placement A: two draws per arm as four processes R T R T, eight AdamW steps each under gradient checkpointing; byte comparisons by SHA-256; binding clean (the flag as read at enable time, enable count 16, per-module call counters, manifests, versions, fixture, family block); verdict by bench/htg/htg_reduce.py with bench/htg/htg_family.py",
+      "measured_on": "2026-12-16",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/htg/RESULTS-htg-families.md",
+        "bench/htg/HTG-PREREG.md",
+        "bench/htg/HTG-PREREG-AMENDMENT-1.md",
+        "bench/htg/HTG-PREREG-AMENDMENT-5.md",
+        "bench/htg/HTG-PREREG-AMENDMENT-7.md",
+        "bench/htg/HTG-PREREG-AMENDMENT-15.md",
+        "bench/htg/htg_reduce.py",
+        "bench/htg/htg_family.py",
+        "bench/htg/receipts/htg4k-olmoe-l40s-1/htg_verdict.json",
+        "bench/htg/receipts/htg4k-olmoe-l40s-1/htg_family.env",
+        "bench/htg/receipts/htg4k-olmoe-l40s-1/receipts/standalone_A_R.json",
+        "bench/htg/receipts/htg4k-olmoe-l40s-1/receipts/standalone_A_T.json",
+        "bench/htg/receipts/htg4k-olmoe-l40s-1/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run htg4k-olmoe-l40s-1 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Registered by Amendment 15 (work item #2191), pushed on the protected branch registration/htg-a15 before the box started and merged with these receipts. e4b against itself on one box: a reading of one layer's forward allocation, not a speed claim and not a claim about the step's peak. rows does not reproduce its own input gradient or its own losses; tokens reproduced both exactly. fp16 and fp32 rest on the CPU tests (tests/test_hybrid_token_gather.py). By Amendment 15 (as Amendment 7), this adds Ada to OLMoE's 4,096-token reading beside e4b.train.htg.token-gather.olmoe.5090.4k.2026-12-16. At 1,024 tokens OLMoE read P5 UNTESTED on this card (htg-olmoe-l40s-1, no row). Not comparable across card models: HTG's kit draws the adapters' starting values with a CUDA random fill, whose values depend on the card's multiprocessor count, so boxes on different card models trained from different adapters (the receipts' a_sha256 and b_base_sha256 differ between card models and agree within one); a difference between this row and another card's is CONFOUNDED by adapter initialisation and is not read. The step's training-phase peak (10.184 against 10.435 and 10.430 GiB) and median step time (2.1641 and 2.1620 against 2.3297 and 2.3332 s) were recorded over two draws per arm with no bar. USD 0.358 against a worst case of USD 4.10."
+    },
+    {
+      "id": "e4b.train.htg.token-gather.qwen36.h100nvl.4k.2026-12-16",
+      "package": "experts4bit-qlora",
+      "area": "train",
+      "model": "Qwen/Qwen3.6-35B-A3B @ 995ad96eacd9",
+      "claim": "Lane HTG at 4,096 tokens on one H100 NVL (Hopper; Amendment 14), Qwen3.6-35B-A3B at bf16 on a fixture of 4,096 random token ids: with E4B_HYBRID_TRAIN_GATHER=tokens against rows, one hybrid-training layer-0 forward on the all-VRAM placement allocates 255.71 MiB less (4,646.81 against 4,902.52 MiB, medians of 20 calls; bar 224 MiB), the layer's output and its four adapter gradients are byte-equal on layers 0 and 39 under an all-VRAM and a three-tier placement, the gradient to the layer input differs by a relative L2 norm of at most 4.85e-3 (bar 1e-2; rows differs from itself by up to 4.70e-3), and eight training steps' losses stay within 0.0043 of rows' (bar 0.01; rows' own two draws differ by up to 0.0052). HTG's P1 to P5 all read HELD on this box.",
+      "value": 255.71,
+      "unit": "MiB, fall in the median allocated bytes of one layer-0 forward (grad enabled, all-VRAM placement), E4B_HYBRID_TRAIN_GATHER=rows minus tokens (20 calls after 4 discarded, every call the same value; 268,127,232 B)",
+      "hardware": "H100 NVL (sm_90, 95830 MiB, driver 595.91.07), one rented host (AMD EPYC 9534, 224 logical CPUs visible, 1,512 GiB RAM)",
+      "conditions": "Amendment 14's box htg4k-qwen36-h100nvl-1; e4b @d30f16bd (0.58.1; Amendment 14 on Amendment 13's kit, registration/htg-a14; its package tree main's from #2207's merge (5e3ed7eb) until #2220) + grouped-nf4-gemm @30adb1bf (0.51.0, the commit e4b's CI pins); torch 2.8.0+cu128, transformers 5.18.0, bitsandbytes 0.50.2; Qwen/Qwen3.6-35B-A3B @995ad96e (40 layers of 256 experts, top-8, hidden 2,048; Amendment 7's family, named by the staged htg_family.env), bf16 compute, NF4 arena baked on the box; Amendment 5's fixture, 32 x 128 random token ids, seed 1689 (4,096 tokens, 32,768 (token, expert) rows per layer; the copy arm T does not build is 256 MiB, and Amendment 7's P4 bar is 224 MiB); placement A all-VRAM, placement B Amendment 7's qwen36 manifest (sha256 9ff3edf8; experts split by index, half in VRAM, a quarter in DRAM, a quarter on NVMe; rows on layer 0: 16,317 hot / 8,210 cold / 8,241 DRAM; on layer 39: 17,526 / 4,954 / 10,288); per placement one capture, then arm R (rows) and arm T (tokens) standalone calls of _train_forward on the captured inputs: M1 forward bytes with and without gradients (arm R twice), M2 gradients for one fixed upstream gradient at B scale 0.01 (arm R three evaluations, arm T two), M3 the allocation of one layer forward; M4 on placement A: two draws per arm as four processes R T R T, eight AdamW steps each under gradient checkpointing; byte comparisons by SHA-256; binding clean (the flag as read at enable time, enable count 40, per-module call counters, manifests, versions, fixture, family block); verdict by bench/htg/htg_reduce.py with bench/htg/htg_family.py",
+      "measured_on": "2026-12-16",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/htg/RESULTS-htg-families.md",
+        "bench/htg/HTG-PREREG.md",
+        "bench/htg/HTG-PREREG-AMENDMENT-1.md",
+        "bench/htg/HTG-PREREG-AMENDMENT-5.md",
+        "bench/htg/HTG-PREREG-AMENDMENT-7.md",
+        "bench/htg/HTG-PREREG-AMENDMENT-14.md",
+        "bench/htg/htg_reduce.py",
+        "bench/htg/htg_family.py",
+        "bench/htg/receipts/htg4k-qwen36-h100nvl-1/htg_verdict.json",
+        "bench/htg/receipts/htg4k-qwen36-h100nvl-1/htg_family.env",
+        "bench/htg/receipts/htg4k-qwen36-h100nvl-1/receipts/standalone_A_R.json",
+        "bench/htg/receipts/htg4k-qwen36-h100nvl-1/receipts/standalone_A_T.json",
+        "bench/htg/receipts/htg4k-qwen36-h100nvl-1/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run htg4k-qwen36-h100nvl-1 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Registered by Amendment 14 (work item #2191), pushed on the protected branch registration/htg-a14 before the box started and merged with these receipts. The one re-ask of htg4k-qwen36-l40s-2 (Amendment 10, L40S), whose P1 to P4 read HELD and P5 VOID because no training step at this fixture fit in the L40S's memory; that box licenses nothing and has no row of its own (bench/htg/RESULTS-htg-families.md). e4b against itself on one box: a reading of one layer's forward allocation, not a speed claim and not a claim about the step's peak. rows does not reproduce its own input gradient or its own losses; tokens reproduced both exactly; the arms' losses differ by less than rows' own two draws do. fp16 and fp32 rest on the CPU tests (tests/test_hybrid_token_gather.py). By Amendment 7, the default flip (#2205) may say the reading holds on Qwen3.6 at 4,096 tokens, on Hopper. At 1,024 tokens Qwen3.6 read P5 UNTESTED on an RTX 5090 (htg-qwen36-5090-1, no row). Not comparable across card models: HTG's kit draws the adapters' starting values with a CUDA random fill, whose values depend on the card's multiprocessor count, so boxes on different card models trained from different adapters (the receipts' a_sha256 and b_base_sha256 differ between card models and agree within one); a difference between this row and another card's is CONFOUNDED by adapter initialisation and is not read. The step's training-phase peak (41.566 against 41.824 and 41.863 GiB) and median step time (3.4710 and 3.4864 against 3.5719 and 3.5720 s) were recorded over two draws per arm with no bar. USD 1.472 against a worst case of USD 10.35."
+    },
+    {
+      "id": "e4b.train.htg.token-gather.mixtral.l40s.2026-12-16",
+      "package": "experts4bit-qlora",
+      "area": "train",
+      "model": "mistralai/Mixtral-8x7B-Instruct-v0.1 @ eba92302a286",
+      "claim": "Lane HTG on one L40S (Ada; Amendment 7), Mixtral-8x7B-Instruct-v0.1 at bf16 on a fixture of 1,024 random token ids: with E4B_HYBRID_TRAIN_GATHER=tokens against rows, the layer's output and its four adapter gradients are byte-equal on layers 0 and 31 under an all-VRAM and a three-tier placement, the gradient to the layer input differs by a relative L2 norm of at most 3.37e-3 (bar 1e-2; rows reproduces its own input gradient exactly), and one hybrid-training layer-0 forward on the all-VRAM placement allocates 31.52 MiB less (985.02 against 1,016.54 MiB, medians of 20 calls; bar 28 MiB), but over eight training steps the two arms' losses part by up to 0.0430 at step 8 (5.8310 against 5.7880; bar 0.01) while each arm repeats its own eight losses exactly, so HTG's P5 reads FALSIFIED on this box (P1 to P4 HELD): on Mixtral at this fixture the token gather does not keep the eight-step loss within the registered bar.",
+      "value": 0.043,
+      "unit": "largest absolute gap between an arm T (tokens) and an arm R (rows) loss at the same step over eight AdamW steps, two draws per arm (at step 8; each arm's two draws give the same eight losses; bar 0.01)",
+      "hardware": "L40S (sm_89, 46068 MiB, driver 610.57.04), one rented host (Intel Xeon Gold 6430, 128 logical CPUs visible, 503 GiB RAM)",
+      "conditions": "Amendment 7's box htg-mixtral-l40s-1; e4b @d7e68dce (0.58.1; Amendment 7's kit on registration/htg-a7, with main merged in at 3c0fd24c; its package tree main's from #2207's merge (5e3ed7eb) until #2220) + grouped-nf4-gemm @30adb1bf (0.51.0, the commit e4b's CI pins); torch 2.8.0+cu128, transformers 5.18.0, bitsandbytes 0.50.2; mistralai/Mixtral-8x7B-Instruct-v0.1 @eba92302 (32 layers of 8 experts, top-2, hidden 4,096; Amendment 7's family, named by the staged htg_family.env), bf16 compute, NF4 arena baked on the box; the registration's fixture, 8 x 128 random token ids, seed 1689 (1,024 tokens, 2,048 (token, expert) rows per layer; the copy arm T does not build is 32 MiB, and Amendment 7's P4 bar is 28 MiB); placement A all-VRAM, placement B Amendment 7's mixtral manifest (sha256 577f1e46; experts split by index, half in VRAM, a quarter in DRAM, a quarter on NVMe; rows on layer 0: 1,252 hot / 219 cold / 577 DRAM; on layer 31: 924 / 442 / 682); per placement one capture, then arm R (rows) and arm T (tokens) standalone calls of _train_forward on the captured inputs: M1 forward bytes with and without gradients (arm R twice), M2 gradients for one fixed upstream gradient at B scale 0.01 (arm R three evaluations, arm T two), M3 the allocation of one layer forward; M4 on placement A: two draws per arm as four processes R T R T, eight AdamW steps each under gradient checkpointing; byte comparisons by SHA-256; binding clean (the flag as read at enable time, enable count 32, per-module call counters, manifests, versions, fixture, family block); verdict by bench/htg/htg_reduce.py with bench/htg/htg_family.py",
+      "measured_on": "2026-12-16",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/htg/RESULTS-htg-families.md",
+        "bench/htg/HTG-PREREG.md",
+        "bench/htg/HTG-PREREG-AMENDMENT-1.md",
+        "bench/htg/HTG-PREREG-AMENDMENT-7.md",
+        "bench/htg/htg_reduce.py",
+        "bench/htg/htg_family.py",
+        "bench/htg/receipts/htg-mixtral-l40s-1/htg_verdict.json",
+        "bench/htg/receipts/htg-mixtral-l40s-1/htg_family.env",
+        "bench/htg/receipts/htg-mixtral-l40s-1/receipts/step_R_1.json",
+        "bench/htg/receipts/htg-mixtral-l40s-1/receipts/step_T_1.json",
+        "bench/htg/receipts/htg-mixtral-l40s-1/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run htg-mixtral-l40s-1 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Registered by Amendment 7 (work item #2191), pushed alone on the protected branch registration/htg-a7 before its kit and before any family box started; its kit was pushed on the same branch before the box started, and both reach main with these receipts. Published at full volume, as Amendment 7 requires of a FALSIFIED prediction: the default flip's scope (#2205) must name Mixtral-8x7B-Instruct-v0.1 and P5. P1 is not falsified, so the change is not withdrawn, and Qwen3-30B-A3B's readings stand. The arms agree on steps 1 and 2 and part from step 3; the gap is above the bar at steps 5, 6 and 8. Both arms are deterministic here (rows' input gradient and losses reproduce exactly), so the gap is the arms' difference, not noise; the receipts do not say why, or which arm is nearer a true value. Amendment 15's second L40S box, on another machine, reproduced every field of the ten receipts other than the versions block and the step times (e4b.train.htg.token-gather.mixtral.l40s.2026-12-16.second-host). Not comparable across card models: HTG's kit draws the adapters' starting values with a CUDA random fill, whose values depend on the card's multiprocessor count, so boxes on different card models trained from different adapters (the receipts' a_sha256 and b_base_sha256 differ between card models and agree within one); a difference between this row and another card's is CONFOUNDED by adapter initialisation and is not read. The step's training-phase peak (28.791 against 28.839 GiB) and median step time (2.8716 and 2.8736 against 2.8965 and 2.8920 s) were recorded over two draws per arm with no bar. USD 0.463 against a worst case of USD 4.50."
+    },
+    {
+      "id": "e4b.train.htg.token-gather.mixtral.l40s.2026-12-16.second-host",
+      "package": "experts4bit-qlora",
+      "area": "train",
+      "model": "mistralai/Mixtral-8x7B-Instruct-v0.1 @ eba92302a286",
+      "claim": "Lane HTG on one L40S (Ada; Amendment 15), Mixtral-8x7B-Instruct-v0.1 at bf16 on a fixture of 1,024 random token ids: with E4B_HYBRID_TRAIN_GATHER=tokens against rows, the layer's output and its four adapter gradients are byte-equal on layers 0 and 31 under an all-VRAM and a three-tier placement, the gradient to the layer input differs by a relative L2 norm of at most 3.37e-3 (bar 1e-2; rows reproduces its own input gradient exactly), and one hybrid-training layer-0 forward on the all-VRAM placement allocates 31.52 MiB less (985.02 against 1,016.54 MiB, medians of 20 calls; bar 28 MiB), but over eight training steps the two arms' losses part by up to 0.0430 at step 8 (5.8310 against 5.7880; bar 0.01) while each arm repeats its own eight losses exactly, so HTG's P5 reads FALSIFIED on this box (P1 to P4 HELD): on Mixtral at this fixture the token gather does not keep the eight-step loss within the registered bar.",
+      "value": 0.043,
+      "unit": "largest absolute gap between an arm T (tokens) and an arm R (rows) loss at the same step over eight AdamW steps, two draws per arm (at step 8; each arm's two draws give the same eight losses; bar 0.01)",
+      "hardware": "L40S (sm_89, 46068 MiB, driver 595.112.07), one rented host (Intel Xeon w9-3495X, 112 logical CPUs visible, 503 GiB RAM)",
+      "conditions": "Amendment 15's box htg-mixtral-l40s-2; e4b @75845a89 (0.58.1; Amendment 15 on Amendment 13's kit, registration/htg-a15; its package tree main's from #2207's merge (5e3ed7eb) until #2220) + grouped-nf4-gemm @30adb1bf (0.51.0, the commit e4b's CI pins); torch 2.8.0+cu128, transformers 5.18.0, bitsandbytes 0.50.2; mistralai/Mixtral-8x7B-Instruct-v0.1 @eba92302 (32 layers of 8 experts, top-2, hidden 4,096; Amendment 7's family, named by the staged htg_family.env), bf16 compute, NF4 arena baked on the box; the registration's fixture, 8 x 128 random token ids, seed 1689 (1,024 tokens, 2,048 (token, expert) rows per layer; the copy arm T does not build is 32 MiB, and Amendment 7's P4 bar is 28 MiB); placement A all-VRAM, placement B Amendment 7's mixtral manifest (sha256 577f1e46; experts split by index, half in VRAM, a quarter in DRAM, a quarter on NVMe; rows on layer 0: 1,252 hot / 219 cold / 577 DRAM; on layer 31: 924 / 442 / 682); per placement one capture, then arm R (rows) and arm T (tokens) standalone calls of _train_forward on the captured inputs: M1 forward bytes with and without gradients (arm R twice), M2 gradients for one fixed upstream gradient at B scale 0.01 (arm R three evaluations, arm T two), M3 the allocation of one layer forward; M4 on placement A: two draws per arm as four processes R T R T, eight AdamW steps each under gradient checkpointing; byte comparisons by SHA-256; binding clean (the flag as read at enable time, enable count 32, per-module call counters, manifests, versions, fixture, family block); verdict by bench/htg/htg_reduce.py with bench/htg/htg_family.py",
+      "measured_on": "2026-12-16",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/htg/RESULTS-htg-families.md",
+        "bench/htg/HTG-PREREG.md",
+        "bench/htg/HTG-PREREG-AMENDMENT-1.md",
+        "bench/htg/HTG-PREREG-AMENDMENT-7.md",
+        "bench/htg/HTG-PREREG-AMENDMENT-15.md",
+        "bench/htg/htg_reduce.py",
+        "bench/htg/htg_family.py",
+        "bench/htg/receipts/htg-mixtral-l40s-2/htg_verdict.json",
+        "bench/htg/receipts/htg-mixtral-l40s-2/htg_family.env",
+        "bench/htg/receipts/htg-mixtral-l40s-2/receipts/step_R_1.json",
+        "bench/htg/receipts/htg-mixtral-l40s-2/receipts/step_T_1.json",
+        "bench/htg/receipts/htg-mixtral-l40s-2/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run htg-mixtral-l40s-2 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Registered by Amendment 15 (work item #2191), pushed on the protected branch registration/htg-a15 before the box started and merged with these receipts. Published at full volume (Amendments 7 and 15): a second P5 FALSIFIED adds this host to the scope the default flip (#2205) must name; it cannot overturn htg-mixtral-l40s-1's verdict. On a machine other than htg-mixtral-l40s-1's (the launcher's receipts), with another driver and CPU, every field of the ten receipts other than the versions block and the step times is the same as on htg-mixtral-l40s-1 (e4b.train.htg.token-gather.mixtral.l40s.2026-12-16): the same hashes, allocations and losses. Both arms reproduce their own losses exactly. Not comparable across card models: HTG's kit draws the adapters' starting values with a CUDA random fill, whose values depend on the card's multiprocessor count, so boxes on different card models trained from different adapters (the receipts' a_sha256 and b_base_sha256 differ between card models and agree within one); a difference between this row and another card's is CONFOUNDED by adapter initialisation and is not read. The step's training-phase peak (28.791 against 28.839 GiB) and median step time (2.8280 and 2.8299 against 2.8505 and 2.8517 s) were recorded over two draws per arm with no bar. USD 1.031 against a worst case of USD 4.50."
+    },
+    {
+      "id": "e4b.train.htg.token-gather.mixtral.h100nvl.2026-12-16",
+      "package": "experts4bit-qlora",
+      "area": "train",
+      "model": "mistralai/Mixtral-8x7B-Instruct-v0.1 @ eba92302a286",
+      "claim": "Lane HTG on one H100 NVL (Hopper; Amendment 15), Mixtral-8x7B-Instruct-v0.1 at bf16 on a fixture of 1,024 random token ids: with E4B_HYBRID_TRAIN_GATHER=tokens against rows, the layer's output and its four adapter gradients are byte-equal on layers 0 and 31 under an all-VRAM and a three-tier placement, the gradient to the layer input differs by a relative L2 norm of at most 3.37e-3 (bar 1e-2; rows reproduces its own input gradient exactly), and one hybrid-training layer-0 forward on the all-VRAM placement allocates 31.52 MiB less (985.02 against 1,016.54 MiB, medians of 20 calls; bar 28 MiB), but over eight training steps the two arms' losses part by up to 0.3844 at step 8 (5.9843 against 5.6000; bar 0.01) while each arm repeats its own eight losses exactly, so HTG's P5 reads FALSIFIED on this box (P1 to P4 HELD): on Mixtral at this fixture the token gather does not keep the eight-step loss within the registered bar.",
+      "value": 0.3844,
+      "unit": "largest absolute gap between an arm T (tokens) and an arm R (rows) loss at the same step over eight AdamW steps, two draws per arm (at step 8; each arm's two draws give the same eight losses; bar 0.01)",
+      "hardware": "H100 NVL (sm_90, 95830 MiB, driver 595.91.07), one rented host (AMD EPYC 9534, 224 logical CPUs visible, 1,512 GiB RAM)",
+      "conditions": "Amendment 15's box htg-mixtral-h100nvl-1; e4b @75845a89 (0.58.1; Amendment 15 on Amendment 13's kit, registration/htg-a15; its package tree main's from #2207's merge (5e3ed7eb) until #2220) + grouped-nf4-gemm @30adb1bf (0.51.0, the commit e4b's CI pins); torch 2.8.0+cu128, transformers 5.18.0, bitsandbytes 0.50.2; mistralai/Mixtral-8x7B-Instruct-v0.1 @eba92302 (32 layers of 8 experts, top-2, hidden 4,096; Amendment 7's family, named by the staged htg_family.env), bf16 compute, NF4 arena baked on the box; the registration's fixture, 8 x 128 random token ids, seed 1689 (1,024 tokens, 2,048 (token, expert) rows per layer; the copy arm T does not build is 32 MiB, and Amendment 7's P4 bar is 28 MiB); placement A all-VRAM, placement B Amendment 7's mixtral manifest (sha256 577f1e46; experts split by index, half in VRAM, a quarter in DRAM, a quarter on NVMe; rows on layer 0: 1,252 hot / 219 cold / 577 DRAM; on layer 31: 923 / 459 / 666); per placement one capture, then arm R (rows) and arm T (tokens) standalone calls of _train_forward on the captured inputs: M1 forward bytes with and without gradients (arm R twice), M2 gradients for one fixed upstream gradient at B scale 0.01 (arm R three evaluations, arm T two), M3 the allocation of one layer forward; M4 on placement A: two draws per arm as four processes R T R T, eight AdamW steps each under gradient checkpointing; byte comparisons by SHA-256; binding clean (the flag as read at enable time, enable count 32, per-module call counters, manifests, versions, fixture, family block); verdict by bench/htg/htg_reduce.py with bench/htg/htg_family.py",
+      "measured_on": "2026-12-16",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/htg/RESULTS-htg-families.md",
+        "bench/htg/HTG-PREREG.md",
+        "bench/htg/HTG-PREREG-AMENDMENT-1.md",
+        "bench/htg/HTG-PREREG-AMENDMENT-7.md",
+        "bench/htg/HTG-PREREG-AMENDMENT-15.md",
+        "bench/htg/htg_reduce.py",
+        "bench/htg/htg_family.py",
+        "bench/htg/receipts/htg-mixtral-h100nvl-1/htg_verdict.json",
+        "bench/htg/receipts/htg-mixtral-h100nvl-1/htg_family.env",
+        "bench/htg/receipts/htg-mixtral-h100nvl-1/receipts/step_R_1.json",
+        "bench/htg/receipts/htg-mixtral-h100nvl-1/receipts/step_T_1.json",
+        "bench/htg/receipts/htg-mixtral-h100nvl-1/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run htg-mixtral-h100nvl-1 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Registered by Amendment 15 (work item #2191), pushed on the protected branch registration/htg-a15 before the box started and merged with these receipts. Published at full volume (Amendments 7 and 15): a second P5 FALSIFIED adds Hopper to the scope the default flip (#2205) must name, beside the L40S boxes; it cannot overturn their verdict. The arms agree on steps 1 and 2 and part from step 3; the gap is above the bar at steps 5 to 8. Both arms reproduce their own losses exactly. The gap here is larger than on the L40S boxes, but the cards trained from different adapters, so that difference is not read as an effect of the card. Not comparable across card models: HTG's kit draws the adapters' starting values with a CUDA random fill, whose values depend on the card's multiprocessor count, so boxes on different card models trained from different adapters (the receipts' a_sha256 and b_base_sha256 differ between card models and agree within one); a difference between this row and another card's is CONFOUNDED by adapter initialisation and is not read. The step's training-phase peak (28.838 against 28.887 GiB) and median step time (2.8614 and 2.8807 against 2.8128 and 2.7943 s) were recorded over two draws per arm with no bar. USD 1.569 against a worst case of USD 10.75."
+    },
+    {
+      "id": "e4b.train.htg.token-gather.mixtral.h100nvl.4k.2026-12-16",
+      "package": "experts4bit-qlora",
+      "area": "train",
+      "model": "mistralai/Mixtral-8x7B-Instruct-v0.1 @ eba92302a286",
+      "claim": "Lane HTG at 4,096 tokens on one H100 NVL (Hopper; Amendment 13), Mixtral-8x7B-Instruct-v0.1 at bf16 on a fixture of 4,096 random token ids: with E4B_HYBRID_TRAIN_GATHER=tokens against rows, the layer's output and its four adapter gradients are byte-equal on layers 0 and 31 under an all-VRAM and a three-tier placement, the gradient to the layer input differs by a relative L2 norm of at most 3.35e-3 (bar 1e-2; rows reproduces its own input gradient exactly), and one hybrid-training layer-0 forward on the all-VRAM placement allocates 127.56 MiB less (3,922.82 against 4,050.38 MiB, medians of 20 calls; bar 112 MiB), but over eight training steps the two arms' losses part by up to 0.0137 at step 8 (9.2612 against 9.2475; bar 0.01) while each arm repeats its own eight losses exactly, so HTG's P5 reads FALSIFIED on this box (P1 to P4 HELD): on Mixtral at this fixture the token gather does not keep the eight-step loss within the registered bar.",
+      "value": 0.0137,
+      "unit": "largest absolute gap between an arm T (tokens) and an arm R (rows) loss at the same step over eight AdamW steps, two draws per arm (at step 8; each arm's two draws give the same eight losses; bar 0.01)",
+      "hardware": "H100 NVL (sm_90, 95830 MiB, driver 595.112.07), one rented host (Intel Xeon Gold 6438M, 128 logical CPUs visible, 377 GiB RAM)",
+      "conditions": "Amendment 13's box htg4k-mixtral-h100nvl-5; e4b @ac6ad7b2 (0.58.1; Amendment 13's kit, the download fix, on registration/htg-a13; its package tree main's from #2207's merge (5e3ed7eb) until #2220) + grouped-nf4-gemm @30adb1bf (0.51.0, the commit e4b's CI pins); torch 2.8.0+cu128, transformers 5.18.0, bitsandbytes 0.50.2; mistralai/Mixtral-8x7B-Instruct-v0.1 @eba92302 (32 layers of 8 experts, top-2, hidden 4,096; Amendment 7's family, named by the staged htg_family.env), bf16 compute, NF4 arena baked on the box; Amendment 5's fixture, 32 x 128 random token ids, seed 1689 (4,096 tokens, 8,192 (token, expert) rows per layer; the copy arm T does not build is 128 MiB, and Amendment 7's P4 bar is 112 MiB); placement A all-VRAM, placement B Amendment 7's mixtral manifest (sha256 577f1e46; experts split by index, half in VRAM, a quarter in DRAM, a quarter on NVMe; rows on layer 0: 5,039 hot / 861 cold / 2,292 DRAM; on layer 31: 4,036 / 1,919 / 2,237); per placement one capture, then arm R (rows) and arm T (tokens) standalone calls of _train_forward on the captured inputs: M1 forward bytes with and without gradients (arm R twice), M2 gradients for one fixed upstream gradient at B scale 0.01 (arm R three evaluations, arm T two), M3 the allocation of one layer forward; M4 on placement A: two draws per arm as four processes R T R T, eight AdamW steps each under gradient checkpointing; byte comparisons by SHA-256; binding clean (the flag as read at enable time, enable count 32, per-module call counters, manifests, versions, fixture, family block); verdict by bench/htg/htg_reduce.py with bench/htg/htg_family.py",
+      "measured_on": "2026-12-16",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/htg/RESULTS-htg-families.md",
+        "bench/htg/HTG-PREREG.md",
+        "bench/htg/HTG-PREREG-AMENDMENT-1.md",
+        "bench/htg/HTG-PREREG-AMENDMENT-5.md",
+        "bench/htg/HTG-PREREG-AMENDMENT-7.md",
+        "bench/htg/HTG-PREREG-AMENDMENT-13.md",
+        "bench/htg/htg_reduce.py",
+        "bench/htg/htg_family.py",
+        "bench/htg/receipts/htg4k-mixtral-h100nvl-5/htg_verdict.json",
+        "bench/htg/receipts/htg4k-mixtral-h100nvl-5/htg_family.env",
+        "bench/htg/receipts/htg4k-mixtral-h100nvl-5/receipts/step_R_1.json",
+        "bench/htg/receipts/htg4k-mixtral-h100nvl-5/receipts/step_T_1.json",
+        "bench/htg/receipts/htg4k-mixtral-h100nvl-5/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run htg4k-mixtral-h100nvl-5 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Registered by Amendment 13 (work item #2191), pushed alone on the protected branch registration/htg-a13 before its download fix and before the box started; it takes Amendment 7's htg4k-mixtral-h100nvl-1 reading, whose first three boxes read nothing (two stopped in the model download on the kit before the fix, one was refused at pre-flight). Both reach main with these receipts. Published at full volume, as Amendment 7 requires of a FALSIFIED prediction: the default flip's scope (#2205) must name Mixtral-8x7B-Instruct-v0.1 and P5 at 4,096 tokens. The arms agree on steps 1 and 2 and part from step 3; only step 8 is above the bar. Both arms reproduce their own losses exactly. The box ran Amendment 13's kit: brotli 1.2.1 installed and checked before the fetch, the model fetched on the first attempt. Not comparable across card models: HTG's kit draws the adapters' starting values with a CUDA random fill, whose values depend on the card's multiprocessor count, so boxes on different card models trained from different adapters (the receipts' a_sha256 and b_base_sha256 differ between card models and agree within one); a difference between this row and another card's is CONFOUNDED by adapter initialisation and is not read. The step's training-phase peak (33.194 against 33.385 GiB) and median step time (9.4110 and 9.4118 against 9.4606 and 9.4637 s) were recorded over two draws per arm with no bar. USD 2.955 against a worst case of USD 10.75."
     }
   ]
 }

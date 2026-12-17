@@ -1,0 +1,6 @@
+nf4 bake: L=16 E=64 (baking 64/layer) I=1024 H=2048 row=3538944 stride=3538944 total=3.6 GB
+  baked layer 3 (4/16, 0.9 GB, 11s)
+  baked layer 7 (8/16, 1.8 GB, 21s)
+  baked layer 11 (12/16, 2.7 GB, 32s)
+  baked layer 15 (16/16, 3.6 GB, 42s)
+nf4 bake complete: 1024 rows (3.6 GB) in 43s

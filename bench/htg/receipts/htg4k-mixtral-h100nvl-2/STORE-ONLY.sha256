@@ -1,0 +1,13 @@
+# htg4k-mixtral-h100nvl-2: kept only in the private receipt store, byte-exact; receipts are never rewritten.
+# sha256, then the file's path within this run's receipt.
+
+# the launcher's own files: its receipt, its guard's record and log, the heartbeat, the instance record,
+# the known-hosts entry and the teardown proof. They name the provider's instance, offer, machine and ssh
+# endpoint.
+cfb39f65ae36186375a33a0644b2bc73b7634e5e8001412eb8aa663dcc476cd0  guard-armed.json
+95006cc1812f75dcea3e39002d6a33350602839e57f54c6dc3ef823d464c0105  guard.log
+44e17654dca81ffc8678d878cb4138cfea809c5deee37dacd21bbfc88485d8de  heartbeat
+7e4507011167f2a611a67c975f0c6a978d75b5483c6cff1ff1e526952f17d859  instance.json
+fb4cdf4c5eb87370c60ebd8ce360f3629b838a078bfe341c5593ab18687e3623  known_hosts
+d9e770b1e268765d70de93f33c745166f2d86c053294a9c950d2341ccf495526  receipt.json
+3b706bd34b4413a6fdfc552bf4b124921eecdce7b395b8ad04bbf8e812abe604  teardown-proof.json

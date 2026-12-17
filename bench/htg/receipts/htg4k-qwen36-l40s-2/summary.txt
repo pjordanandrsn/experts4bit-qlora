@@ -1,0 +1,17 @@
+fixture: batch 32 x 128
+family: qwen36 (Qwen/Qwen3.6-35B-A3B @995ad96eacd98c81ed38be0c5b274b04031597b0, 40 x 256 experts), disk floor 140 GB
+htg tripwire OK 0.58.1 0.51.0 2.8.0+cu128 5.18.0 NVIDIA L40S (8, 9)
+qwen36: fetched 67G
+bake rc=0 17G nf4 bake complete: 10240 rows (18.1 GB) in 110s
+capture_A rc=0 HTG_RECEIPT {"stage": "capture", "arm": "R", "placement": "A", "enable_count": 40}
+standalone_A_R rc=0 HTG_RECEIPT {"stage": "standalone", "arm": "R", "placement": "A", "enable_count": 40}
+standalone_A_T rc=0 HTG_RECEIPT {"stage": "standalone", "arm": "T", "placement": "A", "enable_count": 40}
+capture_B rc=0 HTG_RECEIPT {"stage": "capture", "arm": "R", "placement": "B", "enable_count": 40}
+standalone_B_R rc=0 HTG_RECEIPT {"stage": "standalone", "arm": "R", "placement": "B", "enable_count": 40}
+standalone_B_T rc=0 HTG_RECEIPT {"stage": "standalone", "arm": "T", "placement": "B", "enable_count": 40}
+step_R_1 rc=1 torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 3.84 GiB. GPU 0 has a total capacity of 44.39 GiB of which 3.60 GiB is free. Process 85532 has 40.78 GiB memory in use. Of the allocated memory 36.10 GiB is allocated by PyTorch,
+step_T_1 rc=1 torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 3.58 GiB. GPU 0 has a total capacity of 44.39 GiB of which 2.05 GiB is free. Process 87230 has 42.33 GiB memory in use. Of the allocated memory 36.82 GiB is allocated by PyTorch,
+step_R_2 rc=1 torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 3.84 GiB. GPU 0 has a total capacity of 44.39 GiB of which 3.60 GiB is free. Process 90475 has 40.78 GiB memory in use. Of the allocated memory 36.10 GiB is allocated by PyTorch,
+step_T_2 rc=1 torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 3.56 GiB. GPU 0 has a total capacity of 44.39 GiB of which 2.09 GiB is free. Process 92196 has 42.29 GiB memory in use. Of the allocated memory 36.77 GiB is allocated by PyTorch,
+reduce rc=0 HTG_VERDICT {"verdicts": {"P1": "HELD", "P2": "HELD", "P3": "HELD", "P4": "HELD", "P5": "VOID"}, "licence": "nothing is licensed for Qwen/Qwen3.6-35B-A3B at 4096 tokens; one re-ask may be registered by amendment", "void": ["M4: not two draws per arm of 8 losses each"]}
+HTG done: 4 of 8 measurement receipts

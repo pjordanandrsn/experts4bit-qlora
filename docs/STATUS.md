@@ -268,6 +268,20 @@ against 0.05). Nothing is licensed and no default moves.
 J/op at decode, 1.601× at prefill and 1.965× in training. The fused 4-bit MoE forward's J/token at batch 4096 is 0.063
 of batch 64's. `e4b.train.energy-honest.5090.2026-10-05` ([results](../bench/p114/RESULTS-p114.md)).
 
+**On three more families the token gather keeps the forward and the adapter gradients byte-equal; on Mixtral the
+eight-step loss parts from the default's.** Lane HTG read `E4B_HYBRID_TRAIN_GATHER=tokens` against `rows` on
+OLMoE-1B-7B-0924-Instruct, Mixtral-8x7B-Instruct-v0.1 and Qwen3.6-35B-A3B at bf16, each box alone against the same bars.
+On every box the layer's output and adapter gradients are the same bytes, and one layer's forward allocates more than
+7/8 of the copy less. At 4,096 tokens all five predictions held for OLMoE on an RTX 5090 and an L40S, and for Qwen3.6 on
+an H100 NVL. On Mixtral the loss prediction read FALSIFIED on all four boxes: each arm repeats its own losses exactly,
+and over eight steps they part by 0.0430 on an L40S (two hosts) and 0.3844 on an H100 NVL at 1,024 tokens, and by
+0.0137 on an H100 NVL at 4,096, against a 0.01 bar. A default flip must name Mixtral. The kit's adapter initialisation
+differs between card models, so no number is compared across cards.
+`e4b.train.htg.token-gather.olmoe.5090.4k.2026-12-16`, `e4b.train.htg.token-gather.olmoe.l40s.4k.2026-12-16`,
+`e4b.train.htg.token-gather.qwen36.h100nvl.4k.2026-12-16`, `e4b.train.htg.token-gather.mixtral.l40s.2026-12-16`,
+`e4b.train.htg.token-gather.mixtral.l40s.2026-12-16.second-host`, `e4b.train.htg.token-gather.mixtral.h100nvl.2026-12-16`,
+`e4b.train.htg.token-gather.mixtral.h100nvl.4k.2026-12-16` ([results](../bench/htg/RESULTS-htg-families.md)).
+
 **Hybrid training's token gather reads the same on three GPU architectures.** Lane HTG's reading of
 `E4B_HYBRID_TRAIN_GATHER=tokens` against `rows` was repeated on a second RTX 5090 on another machine, on an H100 NVL
 and on an L40S, each box alone against the same bars. On the three, one layer's forward allocates 63.03 to 65.59 MiB

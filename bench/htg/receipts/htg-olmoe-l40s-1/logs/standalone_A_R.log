@@ -1,0 +1,9 @@
+[19:49:21]   host CPUs: 192 visible, quota 23.04, torch threads 96, OMP_NUM_THREADS=None
+[19:49:22]   checkpoint: local directory /root/.cache/huggingface/hub/models--allenai--OLMoE-1B-7B-0924-Instruct/snapshots/7f1c97f440f06ce36705e4f2b843edb5925f4498
+[19:49:22]   fusing + quantizing experts (up to 16x64) to nf4 (streaming)...
+[19:49:23]   quantized experts on 16/16 MoE layers (64 experts each)
+[19:49:23]   loading non-expert weights (attention/embeddings/router/norms/dense-mlp)...
+[19:49:23]   experts deferred to the arena: 16 module(s), 80 unmaterialized buffer(s) — call nvme_experts.enable_nvme_residency() before running this model
+[19:49:24]   hybrid: 4 NUMA nodes — run under `numactl --interleave=all` until node-local allocation lands (see the Phase-2 metal receipt)
+[19:49:30]   hybrid tier active on 16 module(s): vram/dram/nvme masses 1.00/0.00/0.00
+HTG_RECEIPT {"stage": "standalone", "arm": "R", "placement": "A", "enable_count": 16}

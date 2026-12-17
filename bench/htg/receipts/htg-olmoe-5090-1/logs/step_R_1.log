@@ -1,0 +1,12 @@
+[17:17:12]   host CPUs: 128 visible, quota 24.58, torch threads 64, OMP_NUM_THREADS=None
+[17:17:12]   checkpoint: local directory /root/.cache/huggingface/hub/models--allenai--OLMoE-1B-7B-0924-Instruct/snapshots/7f1c97f440f06ce36705e4f2b843edb5925f4498
+[17:17:12]   fusing + quantizing experts (up to 16x64) to nf4 (streaming)...
+[17:17:13]   quantized experts on 16/16 MoE layers (64 experts each)
+[17:17:13]   loading non-expert weights (attention/embeddings/router/norms/dense-mlp)...
+[17:17:13]   experts deferred to the arena: 16 module(s), 80 unmaterialized buffer(s) — call nvme_experts.enable_nvme_residency() before running this model
+[17:17:17]   hybrid tier active on 16 module(s): vram/dram/nvme masses 1.00/0.00/0.00
+[transformers] `use_cache=True` is incompatible with gradient checkpointing. Setting `use_cache=False`.
+/root/tc1/htg_measure.py:361: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+Consider using tensor.detach() first. (Triggered internally at /pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:835.)
+  losses.append(float(out.loss))
+HTG_RECEIPT {"stage": "step", "arm": "R", "placement": "A", "enable_count": 16}

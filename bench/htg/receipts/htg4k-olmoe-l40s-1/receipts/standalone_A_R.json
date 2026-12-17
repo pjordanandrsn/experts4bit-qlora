@@ -1,0 +1,223 @@
+{
+ "schema": "htg-proc/1",
+ "stage": "standalone",
+ "arm": "R",
+ "placement": "A",
+ "flag_at_enable": "rows",
+ "enable_count": 16,
+ "n_layers": 16,
+ "manifest_sha256": "49717070840721e9d797ba22aa41abddbc3491edd88a710a4d05971bfd2a20d5",
+ "counters": [
+  [
+   57,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   57,
+   0
+  ]
+ ],
+ "stats_gather": [
+  "rows"
+ ],
+ "versions": {
+  "torch": "2.8.0+cu128",
+  "transformers": "5.18.0",
+  "experts4bit-qlora": "0.58.1",
+  "grouped-nf4-gemm": "0.51.0",
+  "e4b_sha": "75845a8972ac50484352f069de90d1757925e6cb",
+  "gnf4_sha": "30adb1bfa76f95f9ce4a4c29734b8f36de907eca"
+ },
+ "gpu": "NVIDIA L40S",
+ "fixture": {
+  "batch": 32,
+  "seq": 128,
+  "seed": 1689
+ },
+ "family": {
+  "name": "olmoe",
+  "model": "allenai/OLMoE-1B-7B-0924-Instruct",
+  "revision": "7f1c97f440f06ce36705e4f2b843edb5925f4498",
+  "experts": 64,
+  "top_k": 8,
+  "hidden": 2048
+ },
+ "cells": {
+  "0": {
+   "bus_rows": {
+    "hot": 32768
+   },
+   "b_base_sha256": "1884a9a074b498567c1d8f31ee08629b543098d7416ce361adabfdc7fbc43bc3",
+   "a_sha256": "821d1cbb12df205cb544c237d740499ee28b8f6c102a020cef153cabe5b6788c",
+   "m1": [
+    {
+     "grad": "f1108d4a6add50e5bfe6c93cbd20154b17fe1fb2101e2a6c950f61dac5b44e48",
+     "no_grad": "f1108d4a6add50e5bfe6c93cbd20154b17fe1fb2101e2a6c950f61dac5b44e48"
+    },
+    {
+     "grad": "f1108d4a6add50e5bfe6c93cbd20154b17fe1fb2101e2a6c950f61dac5b44e48",
+     "no_grad": "f1108d4a6add50e5bfe6c93cbd20154b17fe1fb2101e2a6c950f61dac5b44e48"
+    }
+   ],
+   "m2_adapter_sha256": [
+    [
+     "ce50c908f532f3b50ef588eab02c948f10cae9daf3ed16a9e3e5cf3df7ae4d72",
+     "e335e6b367afb8eed8f1a9537e9fbc3e32a03e51635cfe4009d839b721f087c4",
+     "b0dfd237f6fddb0f8a9dbaa2e718673a8f6f731b3d677ef493877734e7c324b9",
+     "559b11c4e9de3a984ed01b8ed09fd3a6e2155e3711436e84dc6c2f39fd3a8b49"
+    ],
+    [
+     "ce50c908f532f3b50ef588eab02c948f10cae9daf3ed16a9e3e5cf3df7ae4d72",
+     "e335e6b367afb8eed8f1a9537e9fbc3e32a03e51635cfe4009d839b721f087c4",
+     "b0dfd237f6fddb0f8a9dbaa2e718673a8f6f731b3d677ef493877734e7c324b9",
+     "559b11c4e9de3a984ed01b8ed09fd3a6e2155e3711436e84dc6c2f39fd3a8b49"
+    ],
+    [
+     "ce50c908f532f3b50ef588eab02c948f10cae9daf3ed16a9e3e5cf3df7ae4d72",
+     "e335e6b367afb8eed8f1a9537e9fbc3e32a03e51635cfe4009d839b721f087c4",
+     "b0dfd237f6fddb0f8a9dbaa2e718673a8f6f731b3d677ef493877734e7c324b9",
+     "559b11c4e9de3a984ed01b8ed09fd3a6e2155e3711436e84dc6c2f39fd3a8b49"
+    ]
+   ],
+   "m2_self_pair": 0.004566627708849829,
+   "m2_input_grad_norm": 40.781773539673146,
+   "m3_grad_bytes": {
+    "median": 4886626816,
+    "min": 4886626816,
+    "max": 4886626816,
+    "calls": 20
+   },
+   "m3_no_grad_bytes": {
+    "median": 3833594368,
+    "min": 3833594368,
+    "max": 3833594368,
+    "calls": 20
+   }
+  },
+  "15": {
+   "bus_rows": {
+    "hot": 32768
+   },
+   "b_base_sha256": "1884a9a074b498567c1d8f31ee08629b543098d7416ce361adabfdc7fbc43bc3",
+   "a_sha256": "fb1a3f24d86c7173a00cb37317e6d40bdd586ec4d47dd48f70742fda1f47376f",
+   "m1": [
+    {
+     "grad": "2ea93d0b4079064b6adafa20a885c53460b3f02e633ccb4388433dda6be26bd6",
+     "no_grad": "2ea93d0b4079064b6adafa20a885c53460b3f02e633ccb4388433dda6be26bd6"
+    },
+    {
+     "grad": "2ea93d0b4079064b6adafa20a885c53460b3f02e633ccb4388433dda6be26bd6",
+     "no_grad": "2ea93d0b4079064b6adafa20a885c53460b3f02e633ccb4388433dda6be26bd6"
+    }
+   ],
+   "m2_adapter_sha256": [
+    [
+     "c5fdff002bc56c089ac85fb8a1f4ce6d08fcf3d1587867d75733fdb005bd82eb",
+     "6760d2828f02838c9cf2089dc13a0bb2785c3a851af6b881e167abbc8bc9417e",
+     "61d17635db1e124f05d2dae3bad2e14963217f3311ad98d47f59ddc00d29d047",
+     "8c0c71267362a1a0a190189e6c2a7991b7920e184bc03a47d9567f7dd29f9db6"
+    ],
+    [
+     "c5fdff002bc56c089ac85fb8a1f4ce6d08fcf3d1587867d75733fdb005bd82eb",
+     "6760d2828f02838c9cf2089dc13a0bb2785c3a851af6b881e167abbc8bc9417e",
+     "61d17635db1e124f05d2dae3bad2e14963217f3311ad98d47f59ddc00d29d047",
+     "8c0c71267362a1a0a190189e6c2a7991b7920e184bc03a47d9567f7dd29f9db6"
+    ],
+    [
+     "c5fdff002bc56c089ac85fb8a1f4ce6d08fcf3d1587867d75733fdb005bd82eb",
+     "6760d2828f02838c9cf2089dc13a0bb2785c3a851af6b881e167abbc8bc9417e",
+     "61d17635db1e124f05d2dae3bad2e14963217f3311ad98d47f59ddc00d29d047",
+     "8c0c71267362a1a0a190189e6c2a7991b7920e184bc03a47d9567f7dd29f9db6"
+    ]
+   ],
+   "m2_self_pair": 0.004568360718852197,
+   "m2_input_grad_norm": 293.1680228663011,
+   "m3_grad_bytes": {
+    "median": 4173692416,
+    "min": 4173692416,
+    "max": 4173692416,
+    "calls": 20
+   },
+   "m3_no_grad_bytes": {
+    "median": 3224355328,
+    "min": 3224355328,
+    "max": 3224355328,
+    "calls": 20
+   }
+  }
+ },
+ "scale": {
+  "scale": 0.01,
+  "reached": true,
+  "tried": [
+   {
+    "scale": 0.01,
+    "shares": {
+     "0": 0.4772935105777218,
+     "15": 0.42392814506980203
+    }
+   }
+  ]
+ },
+ "captures_ok": true,
+ "measured_layers": [
+  0,
+  15
+ ]
+}
