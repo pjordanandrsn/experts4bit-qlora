@@ -38,10 +38,36 @@ bench/layer-major-families/DESIGN.md). Anything else is refused by name, as is a
 auxiliary loss would need the layers' router outputs, which the head-only call cannot see), Mixtral's training-time
 ``router_jitter_noise`` (a random draw the stock loop takes in another order) and Gemma-4's per-layer embeddings (built
 from the input ids, which the head-only call does not have).
+
+Cross-micro-batch expert execution (``moe_group``, "XMB"; opt-in, default 1 = off). With ``moe_group = g > 1``, each layer
+that holds an MoE block runs every group of g consecutive micro-batches as one unit:
+- the layer's own forward runs once per micro-batch with its MoE block deferred: a stand-in records the block's input and
+  returns negative zeros, so the layer's ``residual + block(...)`` returns the residual bit for bit (``x + -0.0`` is ``x``);
+- the block (router and experts) then runs ONCE over the group's tokens, concatenated in micro-batch order (micro-batches
+  of different widths are fine: the block flattens its tokens), and its output is split back and added to each residual.
+- The checkpoint unit is the group: the layer's own checkpoint function wraps it, so the saved inputs are the same g tensors
+  as before, and the backward recomputes the group's g attention passes and one block dispatch. The working set of that
+  recompute and backward is about g micro-batches' worth, where it was one.
+- Residency is unchanged: the block's experts are staged once per group, inside the same hold, so a step still stages
+  2n - 1 layers in steady state.
+- Numerics. The split adds no arithmetic: run one micro-batch per group, it is ``torch.equal`` to the stock forward, and the
+  first ``g > 1`` step of a model checks exactly that (:class:`LayerMajorDriftError` otherwise). The grouped dispatch is NOT
+  promised the same bytes. The router's linear and the adapter delta's batched products run at the group's row count, and
+  the kernels choose their algorithm by shape (cuBLAS; grouped-nf4-gemm's bucketed delta from 16,384 routed rows); a
+  last-bit change in a router score near a top-k tie changes that token's experts. At ``g > 1`` the losses are therefore
+  the model's own to rounding, not the stock forward's bytes, and the first-step guard records their difference in
+  :data:`XMB_STATS` rather than refusing on it (it warns past :data:`XMB_WARN_REL`, a gross check).
+- Supported for the classes in :data:`XMB_SUPPORTED` (their decoder layers end ``residual + block(norm(residual))``); a layer
+  with no expert block (a dense layer) runs per micro-batch as before. Refused: another class; dense offload (its per-layer
+  hooks would close before the deferred block runs); a model with no expert block to defer; forward hooks on a decoder
+  layer or its MoE block (a layer hook would see the output without the block's, a block hook one call per group).
 """
 from __future__ import annotations
 
 import contextlib
+import functools
+import operator
+import warnings
 
 import torch
 
@@ -52,8 +78,25 @@ from .offload import hold_forward_residency, offload_handles
 #: Causal-LM classes whose decoder forward this module reproduces (read in transformers' source, test-pinned).
 SUPPORTED = ("Qwen3MoeForCausalLM", "MixtralForCausalLM", "OlmoeForCausalLM", "Gemma4ForCausalLM")
 
+#: The classes ``moe_group > 1`` supports: decoder layers that end ``residual + block(norm(residual))`` (transformers 5.18
+#: and 5.27 source). Not Gemma-4: its layer normalises the block's output and runs a dense MLP beside it.
+XMB_SUPPORTED = ("Qwen3MoeForCausalLM", "MixtralForCausalLM", "OlmoeForCausalLM")
+
 #: Models whose first layer-major step matched the stock forward (the drift guard); weak, so a freed model drops out.
 _VERIFIED: "weakref.WeakSet" = weakref.WeakSet()
+
+#: Models whose first ``moe_group > 1`` step matched the stock forward with one micro-batch per group (the split's guard).
+_XMB_VERIFIED: "weakref.WeakSet" = weakref.WeakSet()
+
+#: ``moe_group > 1`` counters. ``guard``: what the last split guard read, ``{"moe_group", "equal", "max_abs_diff",
+#: "grouped", "stock"}`` -- the grouped losses against the stock forward's, recorded, not required equal. ``dispatches``:
+#: every call of a deferred block, a checkpoint recompute's included; ``micro_batches``: the micro-batches those calls carried.
+XMB_STATS = {"guard": None, "dispatches": 0, "micro_batches": 0}
+
+#: The first ``moe_group > 1`` step warns (does not refuse) when a grouped loss is further than this, relative, from the stock
+#: forward's: a gross check for a split or a block that is wrong, not a bound on rounding. Rounding in the router is not
+#: measured against it.
+XMB_WARN_REL = 1e-2
 
 
 class LayerMajorDriftError(RuntimeError):
@@ -146,34 +189,179 @@ def _preamble(model, inner, cfg, b):
     return emb, call
 
 
-def layer_major_step(model, batches, weights, handles=None):
+def _moe_group(moe_group, n):
+    """``moe_group`` checked: an integer (not a bool) from 1 to the number of micro-batches; 1 is accepted as it is."""
+    if isinstance(moe_group, bool):
+        raise TypeError("layer_major_step: moe_group must be an int, got bool")
+    try:
+        g = operator.index(moe_group)
+    except TypeError:
+        raise TypeError(f"layer_major_step: moe_group must be an int, got {type(moe_group).__name__}") from None
+    if g != 1 and not 1 <= g <= n:
+        raise ValueError(f"layer_major_step: moe_group={g}, but it must be from 1 to the {n} micro-batches")
+    return g
+
+
+def _hooked(module) -> bool:
+    return bool(module._forward_hooks or module._forward_pre_hooks)
+
+
+def _refuse_xmb(model, layers) -> None:
+    name = type(model).__name__
+    if name not in XMB_SUPPORTED:
+        raise NotImplementedError(
+            f"layer_major_step: moe_group > 1 does not support {name} (supported: {', '.join(XMB_SUPPORTED)}); use moe_group=1"
+        )
+    if any(getattr(m, "_dense_offload", None) is not None for m in model.modules()):
+        raise NotImplementedError(
+            "layer_major_step: moe_group > 1 with dense offload: its per-layer hooks would close before the deferred MoE "
+            "block runs; use moe_group=1"
+        )
+    blocks = [(i, layer, _moe_child(layer)) for i, layer in enumerate(layers)]
+    blocks = [(i, layer, child) for i, layer, child in blocks if child is not None]
+    if not blocks:
+        raise NotImplementedError(
+            "layer_major_step: moe_group > 1, but no decoder layer holds an expert block it can defer (an ExpertsLoRA or a "
+            "fused expert stack); use moe_group=1"
+        )
+    hooked = [i for i, layer, child in blocks if _hooked(layer) or _hooked(layer._modules[child])]
+    if hooked:
+        raise NotImplementedError(
+            f"layer_major_step: moe_group > 1 with forward hooks on decoder layer(s) {hooked} or their MoE block: under the "
+            "split a layer hook sees the layer's output without the block's, and a block hook sees one call per group; "
+            "use moe_group=1"
+        )
+
+
+def _moe_child(layer):
+    """The name of the layer's direct child that holds its experts (matched on structure, as ``moe_keep`` does), or ``None``
+    for a layer without one. More than one is refused: the split defers exactly one block."""
+    from .moe_keep import _holds_experts
+    names = [n for n, c in layer.named_children() if _holds_experts(c)]
+    if len(names) > 1:
+        raise NotImplementedError(f"layer_major_step: moe_group > 1 found {len(names)} expert blocks in one layer ({names})")
+    return names[0] if names else None
+
+
+class _DeferredBlock(torch.nn.Module):
+    """Stands in for a layer's MoE block while the layer runs one micro-batch: records the block's input and returns negative
+    zeros, so the layer's ``residual + block(...)`` returns the residual bit for bit."""
+
+    def __init__(self):
+        super().__init__()
+        self.inputs = []
+
+    def forward(self, x, *args, **kwargs):
+        if args or kwargs:
+            raise NotImplementedError("layer_major_step: moe_group > 1: the MoE block was called with more than its input")
+        self.inputs.append(x)
+        return torch.full_like(x, -0.0)
+
+
+def _xmb_unit(layer, i, calls, child, *hs):
+    """Layer ``i`` over one group of micro-batches (the checkpoint unit): each micro-batch's layer forward with the block
+    deferred, then the block once over the group's tokens, its output split back onto each residual."""
+    stub, block = _DeferredBlock(), layer._modules[child]
+    had = "gradient_checkpointing" in layer.__dict__
+    saved = layer.__dict__.get("gradient_checkpointing")
+    layer._modules[child] = stub
+    layer.gradient_checkpointing = False          # this function is the checkpoint unit: the layer must not nest its own
+    try:
+        mids = [call(layer, i, h) for call, h in zip(calls, hs)]
+    finally:
+        layer._modules[child] = block
+        if had:
+            layer.gradient_checkpointing = saved
+        else:
+            del layer.gradient_checkpointing
+    xs = stub.inputs
+    if len(xs) != len(hs):
+        raise LayerMajorDriftError(
+            f"layer_major_step: moe_group > 1: layer {i}'s forward called its MoE block {len(xs)} time(s) for {len(hs)} "
+            "micro-batch(es), not once each; this transformers version's decoder layer is not the one the split reads"
+        )
+    width = xs[0].shape[-1]
+    flat = xs[0].reshape(-1, width) if len(xs) == 1 else torch.cat([x.reshape(-1, width) for x in xs])
+    XMB_STATS["dispatches"] += 1                  # counted before the call: a non-reentrant recompute may stop inside it
+    XMB_STATS["micro_batches"] += len(hs)
+    out = block(flat.unsqueeze(0)).reshape(-1, width)
+    res, at = [], 0
+    for mid, x in zip(mids, xs):
+        n = x.numel() // width
+        res.append(mid + out[at:at + n].view(x.shape))   # the layer's own `residual + block(...)`, the residual first
+        at += n
+    return tuple(res)
+
+
+def _grouped(layer, i, group, child):
+    """One group through layer ``i``: the unit under the layer's own checkpoint function when the layer checkpoints (the
+    condition transformers' layers use), else as is. Returns the group's outputs."""
+    fn = functools.partial(_xmb_unit, layer, i, [s[1] for s in group], child)
+    hs = [s[0] for s in group]
+    if getattr(layer, "gradient_checkpointing", False) and layer.training and torch.is_grad_enabled():
+        outs = layer._gradient_checkpointing_func(fn, *hs)
+    else:
+        outs = fn(*hs)
+    return (outs,) if torch.is_tensor(outs) else tuple(outs)
+
+
+def _layers(inner, cfg, states, group, split):
+    """Every micro-batch through every decoder layer, layer by layer. ``split`` False: each micro-batch's layer call, as the
+    model's forward makes it. ``split`` True: a layer with an expert block runs groups of ``group`` micro-batches."""
+    for i, layer in enumerate(inner.layers[: cfg.num_hidden_layers]):
+        child = _moe_child(layer) if split else None
+        if child is None:
+            for s in states:
+                s[0] = s[1](layer, i, s[0])
+            continue
+        for j in range(0, len(states), group):
+            grp = states[j:j + group]
+            for s, out in zip(grp, _grouped(layer, i, grp, child)):
+                s[0] = out
+
+
+def _forward(model, inner, cfg, batches, handles, group, split):
+    """The layer-major forward: preambles, the layers under the residency hold, then the head-only call. Returns the
+    micro-batch losses, with their graphs."""
+    states = [list(_preamble(model, inner, cfg, b)) for b in batches]      # [hidden, call] per micro-batch
+    with hold_forward_residency(handles):
+        _layers(inner, cfg, states, group, split)
+    losses = []
+    with _without_layers(inner):
+        for s, b in zip(states, batches):
+            out = model(inputs_embeds=s[0], attention_mask=b.get("attention_mask"), labels=b["labels"], use_cache=False)
+            losses.append(out.loss)
+    return losses
+
+
+def layer_major_step(model, batches, weights, handles=None, moe_group=1):
     """One accumulation step, layer-major. Returns the micro-batch losses (detached), after the backward.
 
     ``batches``: one dict per micro-batch with ``input_ids``, ``labels`` and optionally ``attention_mask`` (as the stock
     loop passes them to ``model(...)``). ``weights``: each micro-batch's weight in the step's loss (the stock loop's
     ``1 / GRAD_ACCUM``, or a token share). The backward is ``sum(w_k * loss_k)``. ``handles``: the offload handles to hold
     (default: :func:`offload_handles`); an empty list runs the same schedule with nothing held.
+
+    ``moe_group``: micro-batches per MoE dispatch (cross-micro-batch expert execution; module docstring). ``1``, the
+    default, is the path above, call for call. ``g > 1`` runs each layer's MoE block once per group of ``g`` consecutive
+    micro-batches (the last group may be smaller); its losses are not promised the stock forward's bytes. The first
+    ``g > 1`` step of a model also runs its guard: the stock forward of every micro-batch plus one repeat (as at ``g = 1``)
+    and the split with each micro-batch alone, ``2M + 1`` extra forwards, once. Refused: not an integer from 1 to
+    ``len(batches)``, a class outside :data:`XMB_SUPPORTED`, dense offload, no layer with an expert block to defer, and
+    forward hooks on a decoder layer or its MoE block.
     """
     _refuse(model)
     if len(batches) != len(weights):
         raise ValueError(f"layer_major_step: {len(batches)} micro-batches but {len(weights)} weights")
+    g = _moe_group(moe_group, len(batches))
     inner = model.model
     cfg = inner.config
+    if g > 1:
+        _refuse_xmb(model, inner.layers[: cfg.num_hidden_layers])
     handles = offload_handles(model) if handles is None else list(handles)
 
-    states = [list(_preamble(model, inner, cfg, b)) for b in batches]      # [hidden, call] per micro-batch
-
-    with hold_forward_residency(handles):
-        for i, layer in enumerate(inner.layers[: cfg.num_hidden_layers]):
-            for s in states:
-                s[0] = s[1](layer, i, s[0])
-
-    losses = []
-    with _without_layers(inner):
-        for s, b in zip(states, batches):
-            out = model(inputs_embeds=s[0], attention_mask=b.get("attention_mask"), labels=b["labels"], use_cache=False)
-            losses.append(out.loss)
-    if model not in _VERIFIED:
+    losses = _forward(model, inner, cfg, batches, handles, g, g > 1)
+    if model not in _VERIFIED or (g > 1 and model not in _XMB_VERIFIED):
         with torch.enable_grad():
             stock = [model(**b, use_cache=False).loss.detach() for b in batches]
             again = model(**batches[0], use_cache=False).loss.detach()
@@ -183,13 +371,38 @@ def layer_major_step(model, batches, weights, handles=None):
                 f"{float(again)!r} for one micro-batch), so the drift check cannot run. No backward ran. Use the stock "
                 "accumulation loop, or make the forward deterministic"
             )
-        bad = [k for k, (got, want) in enumerate(zip(losses, stock)) if not torch.equal(got.detach(), want)]
+        if g > 1:
+            # The split's own check: one micro-batch per group adds no arithmetic, so it must equal the stock forward. One
+            # micro-batch per call, each graph dropped before the next, so the check holds one micro-batch's state at a time
+            # beside the step's own. The grouped losses above are compared too, and recorded, not required equal (module
+            # docstring, "Numerics").
+            with torch.enable_grad():
+                ref = [_forward(model, inner, cfg, [b], handles, 1, True)[0].detach() for b in batches]
+            what = ("the split (each micro-batch alone through moe_group's deferred MoE block) has drifted from this "
+                    "transformers version's decoder layer, or its preamble has")
+        else:
+            ref = [loss.detach() for loss in losses]
+            what = "the reproduced decoder preamble has drifted from this transformers version"
+        bad = [k for k, (got, want) in enumerate(zip(ref, stock)) if not torch.equal(got, want)]
         if bad:
             raise LayerMajorDriftError(
                 f"layer_major_step: micro-batch(es) {bad} lose torch.equal against the stock forward "
-                f"(e.g. {float(losses[bad[0]])!r} vs {float(stock[bad[0]])!r}); the reproduced decoder preamble has drifted "
-                "from this transformers version. No backward ran. Use the stock accumulation loop"
+                f"(e.g. {float(ref[bad[0]])!r} vs {float(stock[bad[0]])!r}); {what}. No backward ran. Use the stock "
+                "accumulation loop"
             )
+        if g > 1:
+            grouped = [loss.detach() for loss in losses]
+            rel = max(float((a.double() - b.double()).abs() / b.double().abs().clamp_min(1e-12)) for a, b in zip(grouped, stock))
+            XMB_STATS["guard"] = {
+                "moe_group": g, "equal": all(torch.equal(a, b) for a, b in zip(grouped, stock)),
+                "max_abs_diff": max(float((a.double() - b.double()).abs()) for a, b in zip(grouped, stock)),
+                "max_rel_diff": rel, "grouped": [float(x) for x in grouped], "stock": [float(x) for x in stock]}
+            if rel > XMB_WARN_REL:
+                warnings.warn(
+                    f"layer_major_step: at moe_group={g} the first step's losses are {rel:.3g} (relative) from the stock "
+                    f"forward's, past the {XMB_WARN_REL:g} at which this warns; rounding in the router moves them far less "
+                    "than that on a healthy run. XMB_STATS['guard'] has both", RuntimeWarning, stacklevel=2)
+            _XMB_VERIFIED.add(model)
         _VERIFIED.add(model)
     from .train_determinism import deterministic_backward
     with deterministic_backward():                          # E4B_TRAIN_DETERMINISTIC=1: strict mode for the backward only
