@@ -3305,27 +3305,35 @@ host-bound: absolutes do not travel between hosts, ratios do.
 - Sections 2–9 bind every contributor equally: structure not names, counts or
   raise, measured means a receipt in the repository, `llms-full.txt` regenerated
   when a bundled document changed.
-- One lane, one pull request. A lane's pre-registration, its change and its
-  harness go in one pull request, as ordered commits on a `registration/<lane>`
-  branch. The registration comes first and alone in its commit. That order is
-  for review and for precedence on the branch: it shows the registration came
-  before the code. A squash-merge keeps no order, so `main` does not show it.
-  Receipts still ship in a separate pull request, after the run. A pull
-  request too large to review in one read is a finding, not a pass.
-- A lane may run before its pull request merges. What the run needs is the
-  registration's commit pushed on the `registration/<lane>` branch before any
-  data exists. The box installs the lane head: the commit that holds the
-  registration, the change and the harness. Its result is not cited until the
-  registration and the change it ran are on `main` with green CI: no claim row,
-  no RESULTS file, no README number. If the change fails CI or review after its
-  run, or merges with different package code than the box installed, the run is
-  void and is re-run.
+- One feature, one pull request. A new feature's change and every lane that
+  measures it ship together: the change, then each lane's pre-registration,
+  amendments and harness as ordered commits, then each lane's receipts, RESULTS
+  file and any claim rows the registration grants. The pull request opens as a
+  draft when the change is written and merges once, when the lanes planned for
+  the feature have reported. A lane on code already on `main` (or with no code
+  change) is its own feature: one pull request, opened after its run, carrying
+  its registration, harness, receipts and results. There is no separate lane
+  pull request and no separate results pull request. A pull request too large
+  to review in one read is a finding, not a pass.
+- Precedence comes from the branch, not the pull request. Before any data
+  exists, a lane's registration is pushed alone in its commit on a protected
+  `registration/<lane>` branch, and each amendment is pushed alone after it.
+  The box installs the lane head on that branch: the registration, the change
+  and the harness, with current `main` merged in. A squash-merge keeps no
+  order, so `main` does not show precedence; the branch does.
+- A result is cited only once it is on `main` with green CI, which in one pull
+  request is the moment the change and its results land together. If the
+  change fails CI or review after its run, or merges with different package
+  code than the box installed, the run is void and is re-run. So a feature pull
+  request whose boxes have run merges before any other change to the package
+  lands on `main`; when one has landed first, merge `main` into the lane head
+  and run the lane's spare.
 - The launcher writes what the box installed into the run's
   `registration.json`. `scripts/check_premerge_receipts.py` requires two things
   of `main`'s first-parent history for it: a commit that had the registration
   file with the bytes the box read, and a commit that had the package tree the
   box installed. A registration amended in place after it merged still passes.
-  Before the lane's pull request merges, an amendment is a sibling file: a
+  Before the feature's pull request merges, an amendment is a sibling file: a
   squash keeps only the final bytes, so an in-place edit voids every earlier
   run. The check shows that package tree was on `main`. It does not show the
   tree held the lane's change; where a lane has binding checks, they do that.
