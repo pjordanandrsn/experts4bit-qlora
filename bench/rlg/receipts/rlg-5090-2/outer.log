@@ -1,0 +1,37 @@
+[2026-12-16T19:58:48Z] rlg: install: gnf4 @30adb1bfa76f95f9ce4a4c29734b8f36de907eca + e4b @ad9b44b58bf212e0bcf424900b14a0c84efa6524, transformers 5.18.0, bitsandbytes 0.50.2
+rlg tripwire OK 0.58.1 0.51.0 2.8.0+cu128 5.18.0 0.50.2 NVIDIA GeForce RTX 5090 (12, 0)
+NVIDIA GeForce RTX 5090, 32607 MiB, 615.71.09, 4, 16
+Model name:                              AMD EPYC 7713 64-Core Processor
+MemTotal:       527971880 kB
+MemAvailable:   397641580 kB
+overlay         160G  412M  160G   1% /
+fetch decoder OK: brotli 1.2.1 httpx2 2.18.1 huggingface_hub 2.7.0
+[2026-12-16T19:59:28Z] rlg: fetch Qwen/Qwen3-30B-A3B @ad44e777bcd18fa416d9da3bd8f70d33ebb85d39
+qwen3: fetched 57G on attempt 1 of 3
+[2026-12-16T20:04:45Z] rlg: dataset alpaca (tp4_alpaca.py: unsloth/alpaca-cleaned @ pinned revision)
+dataset alpaca sha256=5324987afa4042556953026289e8dbdbe8a936b32832ed9e603b9192b706a2fb
+[2026-12-16T20:04:45Z] rlg: process capture_R0 
+capture_R0 rc=0 RLG_RECEIPT {"stage": "capture", "loss": 1.8813567161560059}
+[2026-12-16T20:05:57Z] rlg: process step_R_A_1 
+step_R_A_1 rc=0 RLG_RECEIPT {"stage": "step", "arm": "R", "variant": "A", "draw": 1, "knob_off": null, "loss": 1.8813567161560059}
+[2026-12-16T20:07:24Z] rlg: process step_C_A_1 
+step_C_A_1 rc=0 RLG_RECEIPT {"stage": "step", "arm": "C", "variant": "A", "draw": 1, "knob_off": null, "loss": 1.8830204010009766}
+[2026-12-16T20:09:11Z] rlg: process step_F_A_1 E4B_FUSED_ROPE=0 E4B_FUSED_RMSNORM=0 E4B_TRAIN_FUSE_QKV=0 E4B_CHUNKED_LM_LOSS=0
+step_F_A_1 rc=0 RLG_RECEIPT {"stage": "step", "arm": "F", "variant": "A", "draw": 1, "knob_off": null, "loss": 1.8820146322250366}
+[2026-12-16T20:10:31Z] rlg: process step_R_A_2 
+step_R_A_2 rc=0 RLG_RECEIPT {"stage": "step", "arm": "R", "variant": "A", "draw": 2, "knob_off": null, "loss": 1.8813567161560059}
+[2026-12-16T20:12:01Z] rlg: process step_C_A_2 
+step_C_A_2 rc=0 RLG_RECEIPT {"stage": "step", "arm": "C", "variant": "A", "draw": 2, "knob_off": null, "loss": 1.8830204010009766}
+[2026-12-16T20:13:27Z] rlg: process step_F_A_2 E4B_FUSED_ROPE=0 E4B_FUSED_RMSNORM=0 E4B_TRAIN_FUSE_QKV=0 E4B_CHUNKED_LM_LOSS=0
+step_F_A_2 rc=0 RLG_RECEIPT {"stage": "step", "arm": "F", "variant": "A", "draw": 2, "knob_off": null, "loss": 1.8820146322250366}
+[2026-12-16T20:14:32Z] rlg: process step_R_B_1 
+step_R_B_1 rc=0 RLG_RECEIPT {"stage": "step", "arm": "R", "variant": "B", "draw": 1, "knob_off": null, "loss": 1.8813567161560059}
+[2026-12-16T20:15:29Z] rlg: process step_C_B_1 
+step_C_B_1 rc=0 RLG_RECEIPT {"stage": "step", "arm": "C", "variant": "B", "draw": 1, "knob_off": null, "loss": 1.8797284364700317}
+[2026-12-16T20:16:37Z] rlg: process step_F_B_1 E4B_FUSED_ROPE=0 E4B_FUSED_RMSNORM=0 E4B_TRAIN_FUSE_QKV=0 E4B_CHUNKED_LM_LOSS=0
+step_F_B_1 rc=0 RLG_RECEIPT {"stage": "step", "arm": "F", "variant": "B", "draw": 1, "knob_off": null, "loss": 1.8827370405197144}
+[2026-12-16T20:17:27Z] rlg: process step_FS_A_1 
+step_FS_A_1 rc=0 RLG_RECEIPT {"stage": "step", "arm": "FS", "variant": "A", "draw": 1, "knob_off": null, "loss": 1.8812865018844604}
+next: RLG_NEXT swaps=0 knobs=0 P1=HELD
+reduce rc=0 RLG_VERDICT {"verdicts": {"P1": "HELD", "P2": "HELD", "P3": "REPORTED", "P4": "REPORTED", "P5": "UNTESTED", "P6": "REPORTED"}, "localisation": {"replay_layers": [], "unrouted_layers": [], "refused_layers": [], "e2e_layers": []}, "void": []}
+RLG done: 11 of 11 receipts
