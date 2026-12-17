@@ -5,8 +5,9 @@ The rehearsal runs ``bench/mnull/mnull_run_steps.sh`` ITSELF in a sandbox: the f
 ``tc1_drive.sh`` copies them, started with the environment ``tc1_drive.sh`` passes and nothing else. Its twelve
 ``python mnull_measure_steps.py step ...`` processes are real separate processes running the real entry point, arm N's
 real installer, FRL's copied step stage and the real reducer at the end, in transformers' own ``MixtralForCausalLM`` (a
-tiny configuration with the real layer, expert and top-k counts: 32, 8, 2) under the shipped ``enable_hybrid_train`` and
-``_train_forward``.
+tiny configuration with the real layer, expert and top-k counts: 32, 8, 2) under ``enable_hybrid_train`` and
+``_train_forward`` as registered: the sandbox's package is the shipped one with ``engines/hybrid_train.py`` at the
+registration's bytes, as the box installed its launch commit (the shipped file moved after; see mnull_registered.py).
 
 Stood in for, exactly as FRL's rehearsal stands in for them (tests/test_frl_steps_smoke.py, whose stand-ins this file
 imports and does not copy): the arena load, the tier, the kernels (dense matrices behind ``nf4_grouped`` /
@@ -28,6 +29,7 @@ import sys
 import types
 from pathlib import Path
 
+import mnull_registered as reg
 import pytest
 
 REPO = Path(__file__).resolve().parents[1]
@@ -35,6 +37,8 @@ MNULL = REPO / "bench" / "mnull"
 TEMPLATE = MNULL / "mnull_manifest_template.json"
 if __name__ == "__main__":
     sys.path.insert(0, str(REPO))
+    if os.environ.get("MNULL_SMOKE_PKG"):        # the box's package, with the registered gather code, ahead of the repo
+        sys.path.insert(0, os.environ["MNULL_SMOKE_PKG"])
 BASH = shutil.which("bash") or "/bin/bash"
 SEEDS = (1689, 2711, 3733)
 ORDER = [(arm, s, 1) for s in SEEDS for arm in "ABN"] + [(arm, 1689, 2) for arm in "ABN"]
@@ -131,7 +135,9 @@ def _stage(root, **more_env):
     for name, body in shims.items():
         (root / "bin" / name).write_text(f"#!/bin/sh\n{body}\n")
         (root / "bin" / name).chmod(0o755)
-    box_env = {"PATH": f"{root / 'bin'}:/usr/bin:/bin", "HOME": str(root), "PYTHONPATH": str(REPO),
+    pkg = reg.package_copy(root / "pkg")
+    box_env = {"PATH": f"{root / 'bin'}:/usr/bin:/bin", "HOME": str(root), "PYTHONPATH": f"{pkg}:{REPO}",
+               "MNULL_SMOKE_PKG": str(pkg),
                "TC1_BOX": env["TC1_BOX"], "TC1_RUN_ID": "mnull-smoke", "TC1_RUN_NONCE": fs.RUN_NONCE,
                "TC1_DEADLINE_EPOCH": "0", "TC1_INSTANCE_ID": "0", "E4B_SHA": fs.E4B_SHA, "GNF4_SHA": env["GNF4_SHA"],
                "FRL_SMOKE_LOG": str(root / "python_calls.jsonl"), "FRL_SMOKE_SNAP": str(root / "hub"),
