@@ -1,5 +1,6 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
-"""Lane LIN's reducer (bench/lin/LIN-PREREG.md, "The rule", as Amendment 1 amends it): the boxes' receipts -> the verdict.
+"""Lane LIN's reducer (bench/lin/LIN-PREREG.md, "The rule", as Amendments 1 and 2 amend it): the boxes' receipts -> the
+verdict.
 
     python lin_reduce.py --lane-head <sha> --lane-tree <tree id> --out lin_verdict.json <box dir> [<box dir> ...]
     python lin_reduce.py --self-test
@@ -7,8 +8,8 @@
 Each box directory holds its ``launch.json`` (written by lin_run.sh's tripwire: the lane head, its package tree, the
 installed files' sha256, whether the lane head held current ``main`` at launch, the seed and the ranks the box ran) and
 ``receipts/lin_s<seed>_r<rank>_<draw>.json`` (lin_measure.py). A box runs this over its own directory, so its verdict is
-one box's; the reading is this run over every box's directory (three boxes, or six when each seed splits into ranks
-{2, 4} and {8, 16}). The pre-flight's receipt (``lin_pre_...``, ``lin-preflight/1``) is never read for a prediction: its
+one box's; the reading is this run over every box's directory (three boxes, six when each seed splits into ranks
+{2, 4} and {8, 16}, or twelve with one rank per box; Amendment 2, section 2). The pre-flight's receipt (``lin_pre_...``, ``lin-preflight/1``) is never read for a prediction: its
 name is not a run's, and under a run's name it is VOID. Standard library only. The verdict is JSON with sorted keys and
 floats in Python's shortest round-trip form (non-finite ones as strings), written byte for byte the same from the same
 receipts.
@@ -37,17 +38,19 @@ Predictions (d_in is 2,048 for gate/up and 512 for down, alpha / r is 2), graded
 * P5 (STRICT): per rank and fan-in draw, Delta = mean over seeds of the held-out loss at step 200 (the trainer's in-loop
   evaluation) under the fan-in draw minus under ``normal``; DIFFERENT iff |Delta| > max(0.01, 3 SE), SE = sqrt(s_f^2 / 3
   + s_n^2 / 3) (sample SDs over the three seeds), else NO DIFFERENCE DETECTED. First half: at r = 2 both fan-in draws read
-  DIFFERENT with Delta > 0. Second half: for each fan-in draw, |Delta| at r = 16 < |Delta| at r = 2. FALSIFIED if either
-  half fails, else UNTESTED if either half is, else HELD. A half is UNTESTED when a comparison it reads is. Every
-  comparison is UNTESTED unless all three seeds' data digests are equal (Amendment 1, section 2).
+  DIFFERENT with Delta > 0. Second half: for each fan-in draw, |Delta| at r = 16 < |Delta| at r = 2 (tested when both
+  cells are). Each half is a conjunction (Amendment 2, section 3): FALSIFIED if any of its tested comparisons fails,
+  UNTESTED if none fails and at least one is untested, HELD if every one is tested and passes. P5 is FALSIFIED if either
+  half is, else UNTESTED if either half is, else HELD. Every comparison is UNTESTED unless all three seeds' data digests
+  are equal (Amendment 1, section 2).
 * P6 (STRICT): on each box and rank, the three draws' peak allocated memory within 0.5 % and their median step time
   within 3 % (the largest over the smallest).
 * P7 (REPORTING): ``||A_T - A_0|| / ||A_0||``, each fan-in draw over ``normal``, per rank (gate/up and down).
 
 A prediction is UNTESTED where a void leaves an arm it reads with fewer than three seeds. A DIVERGED arm (Amendment 1,
-section 4): its P4, P5 and P7 entries read DIVERGED; any P5 comparison that includes it is UNTESTED (so a divergence at
-r = 2 leaves P5's first half UNTESTED); P4, a single comparison at r = 2, reads DIVERGED; its finite P1 to P3 values
-stay graded (a non-finite one reads DIVERGED); P6 is unaffected. REPORTING rows read REPORTED, with whether the bar is
+section 4, and Amendment 2, section 4): its P4 entry reads DIVERGED, and so does P4, a single comparison at r = 2; its
+P5 entries read DIVERGED and any P5 comparison that includes it is UNTESTED; its P7 entries stay in the REPORTED table,
+marked DIVERGED; its finite P1 to P3 values stay graded (a non-finite one reads DIVERGED); P6 is unaffected. REPORTING rows read REPORTED, with whether the bar is
 met.
 """
 import argparse
@@ -441,22 +444,29 @@ def p5_cell(receipts, status, rank, draw, steps, data_equal):
     return out
 
 
+def conjunction(results):
+    """A half of P5 (Amendment 2, section 3) from its comparisons, each True (tested, passes), False (tested, fails) or
+    "UNTESTED": False if any tested one fails, "UNTESTED" if none fails and one is untested, True if all pass."""
+    if any(r is False for r in results):
+        return False
+    if any(r == "UNTESTED" for r in results):
+        return "UNTESTED"
+    return True
+
+
 def p5(receipts, status, steps):
     ok = [k for k, v in status.items() if v[0] != "VOID"]
     data_equal = len({digest(receipts[k]) for k in ok}) <= 1
     cells = {f"r{r} {d}": p5_cell(receipts, status, r, d, steps, data_equal) for r in RANKS for d in FANIN}
-    low = [cells[f"r{P5_LOW_RANK} {d}"] for d in FANIN]
-    high = {d: (cells[f"r{P5_LOW_RANK} {d}"], cells[f"r{P5_HIGH_RANK} {d}"]) for d in FANIN}
-    if any(c["reading"] == "UNTESTED" for c in low):
-        first = "UNTESTED"
-    else:
-        first = all(c["reading"] == "DIFFERENT" and c["delta"] > 0 for c in low)
-    if any(c["reading"] == "UNTESTED" for pair in high.values() for c in pair):
-        second = "UNTESTED"
-    else:
-        second = all(abs(hi["delta"]) < abs(lo["delta"]) for lo, hi in high.values())
+    low = {d: cells[f"r{P5_LOW_RANK} {d}"] for d in FANIN}
+    high = {d: cells[f"r{P5_HIGH_RANK} {d}"] for d in FANIN}
+    tested = lambda *cs: all(c["reading"] != "UNTESTED" for c in cs)  # noqa: E731
+    firsts = {d: (c["reading"] == "DIFFERENT" and c["delta"] > 0) if tested(c) else "UNTESTED" for d, c in low.items()}
+    seconds = {d: (abs(high[d]["delta"]) < abs(low[d]["delta"])) if tested(low[d], high[d]) else "UNTESTED"
+               for d in FANIN}
+    first, second = conjunction(list(firsts.values())), conjunction(list(seconds.values()))
     numbers = {"cells": cells, "floor": P5_FLOOR, "se_mult": P5_SE_MULT, "eval_step": steps, "data_equal": data_equal,
-               "first_half": first, "second_half": second}
+               "first_half": first, "second_half": second, "comparisons": {"first": firsts, "second": seconds}}
     if first is False or second is False:
         return "FALSIFIED", numbers
     if "UNTESTED" in (first, second):
@@ -596,7 +606,7 @@ def reduce(receipts, launches, lane_head, lane_tree, *, rehearsal=False, notes=(
         "schema": "lin-verdict/2",
         "lane_head": lane_head, "lane_tree": lane_tree, "rehearsal": bool(rehearsal),
         "registration": {"revision": REVISION, "env": REGISTERED_ENV, "d_in": d_in, "ranks": list(RANKS),
-                         "draws": list(DRAWS), "seeds": list(SEEDS), "amendment": 1, "k_tol": K_TOL},
+                         "draws": list(DRAWS), "seeds": list(SEEDS), "amendments": [1, 2], "k_tol": K_TOL},
         "runs": {tag(*k): {"status": v[0], "why": v[1]} for k, v in sorted(status.items())},
         "notes": list(notes),
         "verdicts": verdicts, "kinds": dict(KINDS), "numbers": numbers,

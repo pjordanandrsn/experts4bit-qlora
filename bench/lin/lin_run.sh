@@ -1,13 +1,14 @@
 #!/bin/bash
-# bench/lin/lin_run.sh -- lane LIN, BOX side (bench/lin/LIN-PREREG.md and LIN-PREREG-AMENDMENT-1.md; #2242). Started by
+# bench/lin/lin_run.sh -- lane LIN, BOX side (bench/lin/LIN-PREREG.md, Amendments 1 and 2; #2242). Started by
 # bench/tc1/tc1_drive.sh as its TC1_RUNNER (TC1_EXTRA_STAGE carries this file, lin_measure.py and lin_reduce.py, and on
 # the pre-flight lin_plan.py), so it speaks tc1_drive's contract: the nonce handshake (TC1_RUN_NONCE within 30 s),
 # summary.txt one line per finished phase, TC1_EXIT_CODE.<nonce> / TC1_SUCCESS.<nonce> / TP_DONE.<nonce> at the end -- a
 # refusal writes them too. The run id says what the box runs (tc1_drive forwards TC1_RUN_ID; no LIN_* variable reaches a
-# rented box), by Amendment 1's box plan (section 5, lin_plan.py):
+# rented box), by the box plan (Amendment 2, section 2; lin_plan.py):
 #   lin-s<seed>-<card>-<n>        seed 0, 1 or 2, ranks 2, 4, 8 and 16 (the three-box plan);
-#   lin-s<seed>-r24-<card>-<n>    that seed's ranks 2 and 4, and lin-s<seed>-r816-<card>-<n> its 8 and 16 (six boxes;
-#                                 all three draws of a rank on one box);
+#   lin-s<seed>-r24-<card>-<n>    that seed's ranks 2 and 4, and lin-s<seed>-r816-<card>-<n> its 8 and 16 (six boxes);
+#   lin-s<seed>-r2-<card>-<n>     that seed's rank 2 only, and -r4-, -r8-, -r16- likewise (twelve boxes); in every plan
+#                                 all three draws of a rank are on one box;
 #   lin-pre-<n>                   the pre-flight: one process, r = 16, normal, SEED 0, STEPS 20, EVAL_EVERY 10, then
 #                                 lin_plan.py's plan from its receipt; read for no prediction.
 # In order: the pins and the refusals that cost nothing; the guard fit; the install (the lane head's
@@ -64,9 +65,11 @@ case "$RUN_ID" in
   lin-pre-[0-9]*) PREFLIGHT=1; SEED=0; RANKS=16;;
   lin-s[012]-r24-*) SEED=${RUN_ID#lin-s}; SEED=${SEED%%-*}; RANKS="2 4";;
   lin-s[012]-r816-*) SEED=${RUN_ID#lin-s}; SEED=${SEED%%-*}; RANKS="8 16";;
-  lin-s[012]-r[0-9]*) echo "RUN ID REFUSED: $RUN_ID names a rank set other than r24 or r816" | tee -a summary.txt; finish 78;;
+  lin-s[012]-r2-*|lin-s[012]-r4-*|lin-s[012]-r8-*|lin-s[012]-r16-*)
+    SEED=${RUN_ID#lin-s}; SEED=${SEED%%-*}; RANKS=${RUN_ID#lin-s?-r}; RANKS=${RANKS%%-*};;
+  lin-s[012]-r[0-9]*) echo "RUN ID REFUSED: $RUN_ID names a rank set other than r24, r816, r2, r4, r8 or r16" | tee -a summary.txt; finish 78;;
   lin-s[012]-*) SEED=${RUN_ID#lin-s}; SEED=${SEED%%-*};;
-  *) echo "RUN ID REFUSED: $RUN_ID names no box (lin-s<0|1|2>[-r24|-r816]-<card>-<n> or lin-pre-<n>)" | tee -a summary.txt; finish 78;;
+  *) echo "RUN ID REFUSED: $RUN_ID names no box (lin-s<0|1|2>[-r24|-r816|-r2|-r4|-r8|-r16]-<card>-<n> or lin-pre-<n>)" | tee -a summary.txt; finish 78;;
 esac
 NPROC=$(( $(echo $RANKS | wc -w) * 3 )); [ "$PREFLIGHT" = 1 ] && NPROC=1
 # ---- every lever at its default: no e4b, kernel or trainer variable but the launcher's two pins
@@ -299,7 +302,7 @@ if [ "$PREFLIGHT" = 1 ]; then
   # the pre-flight's receipt feeds the box plan (Amendment 1, section 5) and nothing else: no reducer reads it
   python lin_plan.py "receipts/lin_pre_s0_r16_normal.json" --out lin_plan.json $RF > logs/plan.log 2>&1; rc=$?
   echo "plan rc=$rc $(grep -a '^LIN_PLAN {' logs/plan.log | tail -1 | cut -c1-600)" | tee -a summary.txt
-  grep -a -E '^LIN_PLAN (RAIL|FIT):' logs/plan.log | tee -a summary.txt
+  grep -a -E '^LIN_PLAN (TOTAL|RAIL|FIT):' logs/plan.log | tee -a summary.txt
   [ "$rc" = 0 ] && [ -s lin_plan.json ] || { tail -5 logs/plan.log; echo "PLAN FAILED" | tee -a summary.txt; finish 22; }
   echo "LIN pre-flight done: its receipt and lin_plan.json" | tee -a summary.txt
   finish 0

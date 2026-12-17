@@ -1,22 +1,27 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
-"""Lane LIN's box plan (bench/lin/LIN-PREREG-AMENDMENT-1.md, section 5), from the pre-flight's receipt.
+"""Lane LIN's box plan (bench/lin/LIN-PREREG-AMENDMENT-1.md, section 5, as Amendment 2, section 2, replaces it), from
+the pre-flight's receipt.
 
     python lin_plan.py receipts/lin_pre_s0_r16_normal.json [--out lin_plan.json] [--usd-per-hour 3.5] [--download-gb 80]
 
-The pre-flight (``lin-pre-1``: one process at r = 16, ``normal``, ``SEED`` 0, ``STEPS`` 20, ``EVAL_EVERY`` 10) measures a
-process's load time, step time and evaluation time (lin_measure.py's ``timing``: ``load_s`` is all of the process that
-is neither an optimizer step nor an evaluation; the step and evaluation times are the means over the pre-flight's own).
-The projection is T = load + 200 x step + 5 x eval per process, and the plan, fixed by the amendment:
+The pre-flight (``lin-pre-1``: one process at r = 16, ``normal``, ``SEED`` 0, ``STEPS`` 20, ``EVAL_EVERY`` 10) measures,
+in lin_measure.py's ``timing``: ``load_s``, the process's time that is neither a training step nor an evaluation; the
+mean step and evaluation times; and ``box_setup_s``, the box's time before its first process (install, tripwire,
+download). Amendment 2's terms:
 
-* 12 T <= 5 h: THREE boxes, one per seed (run ids ``lin-s<seed>-h100nvl-<n>``);
-* else 6 T <= 5 h: SIX boxes, each seed split by rank into {2, 4} and {8, 16} (``lin-s<seed>-r24-...``,
-  ``lin-s<seed>-r816-...``), all three draws of a rank on one box;
-* else STOP: a further amendment before any box.
+* T = load + 200 x step + 6 x eval per process (the trainer evaluates at steps 0, 50, 100, 150 and 200 and once at the
+  end);
+* a box running n processes has projected time setup + n T;
+* a box's deadline is the smallest of 1.3 x its projected time, 6 h, and the time the launcher's 15 USD rail allows
+  after the download; C is that cap divided by 1.3.
 
-Each box's deadline is 1.3 x its projected time, at most 6 h. A box's projected time is its processes' (12 T or 6 T)
-and the pre-flight box's own time before its process (``box_setup_s``: the install, the checkout, both fetches), which
-every box repeats. Two checks are printed beside the plan, and change nothing in it: the box's worst case at the given
-rate and download (the launcher's rail is 15 USD), and whether the deadline leaves lin_run.sh's pre-install guard fit
+The plan: THREE boxes (one per seed, n = 12; run ids ``lin-s<seed>-h100nvl-<n>``) if setup + 12 T <= C; else SIX (each
+seed split into ranks {2, 4} and {8, 16}, n = 6; ``lin-s<seed>-r24-...``, ``lin-s<seed>-r816-...``) if setup + 6 T <= C;
+else TWELVE (one rank per box, n = 3; ``lin-s<seed>-r2-...`` to ``-r16-...``) if setup + 3 T <= C; else STOP, a further
+amendment before any box. All three draws of a rank stay on one box in every tier. The lane's total worst case (the sum
+of its boxes') is printed with the plan. The test ``setup + n T <= C`` is evaluated as 1.3 (setup + n T) <= min(6 h,
+the rail's time), the same inequality without dividing by 1.3. Two checks are printed beside the plan and change nothing
+in it: each box's worst case against the 15 USD rail, and whether its deadline leaves lin_run.sh's pre-install guard fit
 room (a box with less refuses with 41). Standard library only; nothing here reads a prediction's number.
 """
 import argparse
@@ -27,13 +32,18 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-STEPS, EVALS = 200, 5                     # T = load + 200 x step + 5 x eval (Amendment 1, section 5)
-LIMIT_S = 5 * 3600                        # 12 T (or 6 T) at most 5 h
-FACTOR, CAP_S = 1.3, 6 * 3600             # a box's deadline: 1.3 x its projected time, at most 6 h
+STEPS, EVALS = 200, 6                     # T = load + 200 x step + 6 x eval (Amendment 2, section 2)
+FACTOR, CAP_S = 1.3, 6 * 3600             # a box's deadline: 1.3 x projected, at most 6 h, at most the rail's time
 RAIL_USD = 15.0
 USD_PER_HOUR, DOWNLOAD_GB, USD_PER_GB = 3.5, 80, 0.02   # the house H100 NVL rate and the checkpoint's download
 CARD = "h100nvl"
 SEEDS = (0, 1, 2)
+#: the tiers, in order: (outcome, processes per box, the run id's rank-set token and the box's ranks)
+TIERS = (
+    ("THREE", 12, (("", (2, 4, 8, 16)),)),
+    ("SIX", 6, (("-r24", (2, 4)), ("-r816", (8, 16)))),
+    ("TWELVE", 3, (("-r2", (2,)), ("-r4", (4,)), ("-r8", (8,)), ("-r16", (16,)))),
+)
 PREFLIGHT = {"schema": "lin-preflight/1", "rank": 16, "draw": "normal", "seed": 0, "STEPS": "20", "EVAL_EVERY": "10"}
 
 
@@ -75,30 +85,41 @@ def projection(timing):
     return timing["load_s"] + STEPS * timing["step_mean_s"] + EVALS * timing["eval_mean_s"]
 
 
+def rail_s(usd_per_hour, download_gb):
+    """The time the 15 USD rail allows a box after its download, in seconds (0 when the download alone reaches it)."""
+    return max(0.0, (RAIL_USD - download_gb * USD_PER_GB) / usd_per_hour * 3600)
+
+
+def worst_usd(deadline_s, usd_per_hour, download_gb):
+    return round(deadline_s / 3600 * usd_per_hour + download_gb * USD_PER_GB, 2)
+
+
 def plan(rec, *, usd_per_hour=USD_PER_HOUR, download_gb=DOWNLOAD_GB, fit_s=None):
-    """The amendment's plan from a pre-flight receipt (already checked)."""
+    """Amendment 2's plan from a pre-flight receipt (already checked)."""
     t = rec["timing"]
     T = projection(t)
     setup = t.get("box_setup_s")
     setup = float(setup) if isinstance(setup, (int, float)) and math.isfinite(setup) and setup >= 0 else 0.0
-    out = {"T_s": T, "load_s": t["load_s"], "step_s": t["step_mean_s"], "eval_s": t["eval_mean_s"], "setup_s": setup,
-           "twelve_T_h": 12 * T / 3600, "six_T_h": 6 * T / 3600, "boxes": []}
-    if 12 * T <= LIMIT_S:
-        out["outcome"], n, splits = "THREE", 12, [("", [2, 4, 8, 16])]
-    elif 6 * T <= LIMIT_S:
-        out["outcome"], n, splits = "SIX", 6, [("-r24", [2, 4]), ("-r816", [8, 16])]
+    limit = min(CAP_S, rail_s(usd_per_hour, download_gb))
+    out = {"T_s": T, "load_s": t["load_s"], "step_s": t["step_mean_s"], "eval_s": t["eval_mean_s"], "evals": EVALS,
+           "setup_s": setup, "C_s": limit / FACTOR, "rail_s": rail_s(usd_per_hour, download_gb), "boxes": [],
+           "tiers": {name: setup + n * T for name, n, _ in TIERS}}
+    for name, n, splits in TIERS:
+        projected = setup + n * T
+        if FACTOR * projected <= limit:                    # setup + n T <= C, without dividing by 1.3
+            break
     else:
-        out["outcome"] = "STOP"
-        out["why"] = "6 T > 5 h: a further amendment before any box (Amendment 1, section 5)"
+        out.update(outcome="STOP", lane_worst_usd=0.0,
+                   why="setup + 3 T > C: a further amendment before any box (Amendment 2, section 2)")
         return out
-    projected = setup + n * T
-    deadline = min(FACTOR * projected, CAP_S)
-    worst = round(deadline / 3600 * usd_per_hour + download_gb * USD_PER_GB, 2)
+    deadline = min(FACTOR * projected, CAP_S, rail_s(usd_per_hour, download_gb))
+    worst = worst_usd(deadline, usd_per_hour, download_gb)
     for seed in SEEDS:
-        for suffix, ranks in splits:
-            out["boxes"].append({"run_id": f"lin-s{seed}{suffix}-{CARD}-1", "seed": seed, "ranks": ranks, "processes": n,
-                                 "projected_s": projected, "deadline_s": deadline, "wallclock_h": deadline / 3600,
-                                 "worst_usd": worst})
+        for token, ranks in splits:
+            out["boxes"].append({"run_id": f"lin-s{seed}{token}-{CARD}-1", "seed": seed, "ranks": list(ranks),
+                                 "processes": n, "projected_s": projected, "deadline_s": deadline,
+                                 "wallclock_h": deadline / 3600, "worst_usd": worst})
+    out.update(outcome=name, lane_worst_usd=round(worst * len(out["boxes"]), 2))
     out["rail"] = {"usd_per_hour": usd_per_hour, "download_gb": download_gb, "worst_usd": worst, "rail_usd": RAIL_USD,
                    "ok": worst <= RAIL_USD}
     out["guard_fit"] = {"fit_need_s": fit_s, "ok": None if fit_s is None else deadline >= fit_s}
@@ -123,17 +144,19 @@ def main(argv=None):
     text = json.dumps(doc, indent=1, sort_keys=True, allow_nan=False) + "\n"
     if args.out:
         Path(args.out).write_text(text)
-    print("LIN_PLAN " + json.dumps({k: doc[k] for k in ("outcome", "T_s", "twelve_T_h", "six_T_h")}
-                                   | {"wallclock_h": doc["boxes"][0]["wallclock_h"] if doc["boxes"] else None,
-                                      "rail_ok": doc.get("rail", {}).get("ok"),
-                                      "fit_ok": doc.get("guard_fit", {}).get("ok")}, sort_keys=True), flush=True)
-    for line in ([] if doc["outcome"] == "STOP" or doc["rail"]["ok"] else
-                 [f"LIN_PLAN RAIL: a box's worst case {doc['rail']['worst_usd']} USD at {args.usd_per_hour} USD/h is "
-                  f"above {RAIL_USD} USD: needs an amendment"]) + \
-            ([] if doc["outcome"] == "STOP" or doc["guard_fit"]["ok"] in (True, None) else
-             [f"LIN_PLAN FIT: the deadline {doc['boxes'][0]['deadline_s']:.0f} s is below lin_run.sh's guard fit "
-              f"{doc['guard_fit']['fit_need_s']} s: the box would refuse (41)"]):
-        print(line, flush=True)
+    box = doc["boxes"][0] if doc["boxes"] else {}
+    print("LIN_PLAN " + json.dumps({"outcome": doc["outcome"], "T_s": doc["T_s"], "C_s": doc["C_s"],
+                                    "boxes": len(doc["boxes"]), "wallclock_h": box.get("wallclock_h"),
+                                    "lane_worst_usd": doc["lane_worst_usd"], "rail_ok": doc.get("rail", {}).get("ok"),
+                                    "fit_ok": doc.get("guard_fit", {}).get("ok")}, sort_keys=True), flush=True)
+    print(f"LIN_PLAN TOTAL: the lane's worst case is {doc['lane_worst_usd']} USD over {len(doc['boxes'])} boxes "
+          f"at {args.usd_per_hour} USD/h", flush=True)
+    if doc["outcome"] != "STOP" and not doc["rail"]["ok"]:
+        print(f"LIN_PLAN RAIL: a box's worst case {doc['rail']['worst_usd']} USD at {args.usd_per_hour} USD/h is above "
+              f"{RAIL_USD} USD: needs an amendment", flush=True)
+    if doc["outcome"] != "STOP" and doc["guard_fit"]["ok"] is False:
+        print(f"LIN_PLAN FIT: the deadline {box['deadline_s']:.0f} s is below lin_run.sh's guard fit "
+              f"{doc['guard_fit']['fit_need_s']} s: the box would refuse (41)", flush=True)
     return 0
 
 
