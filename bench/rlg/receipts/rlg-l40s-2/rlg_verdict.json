@@ -1,0 +1,2020 @@
+{
+ "schema": "rlg-verdict/1",
+ "verdicts": {
+  "P1": "HELD",
+  "P2": "HELD",
+  "P3": "REPORTED",
+  "P4": "REPORTED",
+  "P5": "UNTESTED",
+  "P6": "REPORTED"
+ },
+ "numbers": {
+  "P2_differing": [],
+  "C_differing": [],
+  "P1": {
+   "draws": {
+    "step_F_A_1": {
+     "a_failing": [],
+     "b_failing": [],
+     "loss_reported": {
+      "d": 0.00180765425595829,
+      "e": 0.0024865217356621434,
+      "rho": 0.273018920352641,
+      "verdict": "reported",
+      "why": null,
+      "where": "model",
+      "stat": "loss",
+      "ratio": 0.726981079647359
+     },
+     "a_void": [],
+     "b_void": [],
+     "unrouted_layers": [],
+     "replay_read": true,
+     "n_a": 337,
+     "n_b": 336,
+     "worst_a": [
+      6,
+      "moe_out",
+      1.1026955187464274,
+      0.9713708551171146
+     ],
+     "worst_b": [
+      6,
+      "gate_up_lora_B",
+      1.1968611624952872,
+      1.2295455355809362
+     ]
+    },
+    "step_F_A_2": {
+     "a_failing": [],
+     "b_failing": [],
+     "loss_reported": {
+      "d": 0.00180765425595829,
+      "e": 0.0024865217356621434,
+      "rho": 0.273018920352641,
+      "verdict": "reported",
+      "why": null,
+      "where": "model",
+      "stat": "loss",
+      "ratio": 0.726981079647359
+     },
+     "a_void": [],
+     "b_void": [],
+     "unrouted_layers": [],
+     "replay_read": true,
+     "n_a": 337,
+     "n_b": 336,
+     "worst_a": [
+      6,
+      "moe_out",
+      1.1026955187464274,
+      0.9713708551171146
+     ],
+     "worst_b": [
+      6,
+      "gate_up_lora_B",
+      1.1968611624952872,
+      1.2295455355809362
+     ]
+    }
+   },
+   "refused": [],
+   "localisation": {
+    "replay_layers": [],
+    "unrouted_layers": [],
+    "refused_layers": [],
+    "e2e_layers": []
+   }
+  },
+  "P3": {
+   "beyond": [],
+   "n_beyond": 0,
+   "n": 337,
+   "worst": [
+    12,
+    "gate_up_lora_A",
+    1.6483936226359281,
+    1.1484771528556121
+   ],
+   "loss_reported": {
+    "d": 0.0057022230209062665,
+    "e": 0.0030716115370538347,
+    "rho": 0.8564271399942742,
+    "verdict": "reported",
+    "why": null,
+    "where": "model",
+    "stat": "loss",
+    "ratio": 1.856427139994274
+   }
+  },
+  "P4": {
+   "step_R_A_1": [
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    }
+   ],
+   "step_C_A_1": [
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      17,
+      17
+     ],
+     "outside": [
+      17,
+      17
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      23,
+      23
+     ],
+     "outside": [
+      23,
+      23
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      25,
+      25
+     ],
+     "outside": [
+      25,
+      25
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      21,
+      21
+     ],
+     "outside": [
+      21,
+      21
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      32,
+      32
+     ],
+     "outside": [
+      32,
+      32
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      26,
+      26
+     ],
+     "outside": [
+      26,
+      26
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      34,
+      34
+     ],
+     "outside": [
+      34,
+      34
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      17,
+      17
+     ],
+     "outside": [
+      17,
+      17
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      23,
+      23
+     ],
+     "outside": [
+      23,
+      23
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      33,
+      33
+     ],
+     "outside": [
+      33,
+      33
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      31,
+      31
+     ],
+     "outside": [
+      31,
+      31
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      35,
+      35
+     ],
+     "outside": [
+      35,
+      35
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      39,
+      39
+     ],
+     "outside": [
+      39,
+      39
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      29,
+      29
+     ],
+     "outside": [
+      29,
+      29
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      43,
+      43
+     ],
+     "outside": [
+      44,
+      44
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      25,
+      25
+     ],
+     "outside": [
+      25,
+      25
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      36,
+      36
+     ],
+     "outside": [
+      36,
+      36
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      23,
+      23
+     ],
+     "outside": [
+      23,
+      23
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      45,
+      45
+     ],
+     "outside": [
+      45,
+      45
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      23,
+      23
+     ],
+     "outside": [
+      23,
+      23
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      28,
+      28
+     ],
+     "outside": [
+      28,
+      28
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      27,
+      27
+     ],
+     "outside": [
+      27,
+      27
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      40,
+      40
+     ],
+     "outside": [
+      40,
+      40
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      45,
+      45
+     ],
+     "outside": [
+      46,
+      46
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      35,
+      35
+     ],
+     "outside": [
+      35,
+      35
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      45,
+      45
+     ],
+     "outside": [
+      45,
+      45
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      43,
+      43
+     ],
+     "outside": [
+      43,
+      43
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      35,
+      35
+     ],
+     "outside": [
+      36,
+      36
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      35,
+      35
+     ],
+     "outside": [
+      36,
+      36
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      38,
+      38
+     ],
+     "outside": [
+      38,
+      38
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      40,
+      40
+     ],
+     "outside": [
+      41,
+      41
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      38,
+      38
+     ],
+     "outside": [
+      38,
+      38
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      33,
+      33
+     ],
+     "outside": [
+      33,
+      33
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      32,
+      32
+     ],
+     "outside": [
+      32,
+      32
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      57,
+      57
+     ],
+     "outside": [
+      60,
+      60
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      58,
+      58
+     ],
+     "outside": [
+      60,
+      60
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      40,
+      40
+     ],
+     "outside": [
+      40,
+      40
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      34,
+      34
+     ],
+     "outside": [
+      34,
+      34
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      52,
+      52
+     ],
+     "outside": [
+      52,
+      52
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      44,
+      44
+     ],
+     "outside": [
+      44,
+      44
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      47,
+      47
+     ],
+     "outside": [
+      47,
+      47
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      33,
+      33
+     ],
+     "outside": [
+      34,
+      34
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      44,
+      44
+     ],
+     "outside": [
+      44,
+      44
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      49,
+      49
+     ],
+     "outside": [
+      52,
+      52
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      45,
+      45
+     ],
+     "outside": [
+      47,
+      47
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      39,
+      39
+     ],
+     "outside": [
+      39,
+      39
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      34,
+      34
+     ],
+     "outside": [
+      34,
+      34
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    }
+   ],
+   "step_F_A_1": [
+    {
+     "calls": 2,
+     "flipped": [
+      0,
+      0
+     ],
+     "outside": [
+      0,
+      0
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      26,
+      26
+     ],
+     "outside": [
+      26,
+      26
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      23,
+      23
+     ],
+     "outside": [
+      23,
+      23
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      28,
+      28
+     ],
+     "outside": [
+      28,
+      28
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      28,
+      28
+     ],
+     "outside": [
+      28,
+      28
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      27,
+      27
+     ],
+     "outside": [
+      27,
+      27
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      26,
+      26
+     ],
+     "outside": [
+      26,
+      26
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      46,
+      46
+     ],
+     "outside": [
+      47,
+      47
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      17,
+      17
+     ],
+     "outside": [
+      17,
+      17
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      22,
+      22
+     ],
+     "outside": [
+      22,
+      22
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      25,
+      25
+     ],
+     "outside": [
+      25,
+      25
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      25,
+      25
+     ],
+     "outside": [
+      25,
+      25
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      41,
+      41
+     ],
+     "outside": [
+      41,
+      41
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      45,
+      45
+     ],
+     "outside": [
+      45,
+      45
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      30,
+      30
+     ],
+     "outside": [
+      31,
+      31
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      41,
+      41
+     ],
+     "outside": [
+      41,
+      41
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      27,
+      27
+     ],
+     "outside": [
+      27,
+      27
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      36,
+      36
+     ],
+     "outside": [
+      36,
+      36
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      36,
+      36
+     ],
+     "outside": [
+      36,
+      36
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      44,
+      44
+     ],
+     "outside": [
+      44,
+      44
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      31,
+      31
+     ],
+     "outside": [
+      31,
+      31
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      36,
+      36
+     ],
+     "outside": [
+      36,
+      36
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      37,
+      37
+     ],
+     "outside": [
+      37,
+      37
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      35,
+      35
+     ],
+     "outside": [
+      35,
+      35
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      42,
+      42
+     ],
+     "outside": [
+      42,
+      42
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      33,
+      33
+     ],
+     "outside": [
+      33,
+      33
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      43,
+      43
+     ],
+     "outside": [
+      43,
+      43
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      38,
+      38
+     ],
+     "outside": [
+      38,
+      38
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      39,
+      39
+     ],
+     "outside": [
+      39,
+      39
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      37,
+      37
+     ],
+     "outside": [
+      39,
+      39
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      38,
+      38
+     ],
+     "outside": [
+      38,
+      38
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      42,
+      42
+     ],
+     "outside": [
+      42,
+      42
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      45,
+      45
+     ],
+     "outside": [
+      46,
+      46
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      33,
+      33
+     ],
+     "outside": [
+      33,
+      33
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      38,
+      38
+     ],
+     "outside": [
+      38,
+      38
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      48,
+      48
+     ],
+     "outside": [
+      49,
+      49
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      47,
+      47
+     ],
+     "outside": [
+      48,
+      48
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      45,
+      45
+     ],
+     "outside": [
+      46,
+      46
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      37,
+      37
+     ],
+     "outside": [
+      38,
+      38
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      36,
+      36
+     ],
+     "outside": [
+      36,
+      36
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      33,
+      33
+     ],
+     "outside": [
+      33,
+      33
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      37,
+      37
+     ],
+     "outside": [
+      38,
+      38
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      38,
+      38
+     ],
+     "outside": [
+      38,
+      38
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      45,
+      45
+     ],
+     "outside": [
+      46,
+      46
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      39,
+      39
+     ],
+     "outside": [
+      39,
+      39
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      49,
+      49
+     ],
+     "outside": [
+      51,
+      51
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      44,
+      44
+     ],
+     "outside": [
+      44,
+      44
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    },
+    {
+     "calls": 2,
+     "flipped": [
+      29,
+      29
+     ],
+     "outside": [
+      29,
+      29
+     ],
+     "tokens": 512,
+     "recompute_same": true
+    }
+   ]
+  },
+  "P6": {
+   "beyond": [],
+   "n_beyond": 0,
+   "worst": [
+    40,
+    "down_lora_A",
+    1.2839911591676272,
+    1.010128000696117
+   ],
+   "loss_reported": {
+    "d": 0.0021351537969627214,
+    "e": 0.0024865217356621434,
+    "rho": 0.14130901558592468,
+    "verdict": "reported",
+    "why": null,
+    "where": "model",
+    "stat": "loss",
+    "ratio": 0.8586909844140754
+   },
+   "knobs": {}
+  }
+ },
+ "run_void": [],
+ "licence": [
+  "the reference repeats itself byte for byte on this box under E4B_TRAIN_DETERMINISTIC=1, gradients included: a repeat of it is a valid control",
+  "under the lock, the fused training path (enable_fast_train, the MoE fusion alone) is within twice the fp32-expert envelope of the reference on every registered statistic, end to end and layer by layer: it may be cited as matching the reference's gradients on Qwen3-30B-A3B to the reference's own precision at this fixture, at step 0",
+  "no licence: Variant B's distances describe router numerics and upstream drift, with no bar",
+  "no licence: the would-be log describes how often each arm's own router would have chosen otherwise under drift alone",
+  "no licence: the shipped defaults are described against the same envelope, not gated"
+ ]
+}

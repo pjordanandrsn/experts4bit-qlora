@@ -27,6 +27,16 @@ THREADS=$(nproc); [ "$THREADS" -gt 16 ] && THREADS=16
 # The free-disk floor: the model (57 GB), the arena (16 GB), the install and headroom. A box under it is refused before
 # anything is installed (13, the launcher's host code for a disk fault).
 MIN_DISK_GB=120
+# The fixture (Amendment 5): a staged htg_fixture.env may hold exactly one line, HTG_BATCH=8 or HTG_BATCH=32. Without
+# the file the registration's fixture runs (batch 8). Anything else is refused before the install.
+HTG_BATCH=8
+if [ -f htg_fixture.env ]; then
+  line=$(grep -E -v '^[[:space:]]*(#.*)?$' htg_fixture.env)
+  case "$line" in HTG_BATCH=8|HTG_BATCH=32) HTG_BATCH=${line#HTG_BATCH=} ;;
+    *) echo "FIXTURE REFUSED: htg_fixture.env holds '$line', not HTG_BATCH=8 or HTG_BATCH=32" | tee -a summary.txt; finish 9 ;; esac
+fi
+export HTG_BATCH
+echo "fixture: batch $HTG_BATCH x 128" | tee -a summary.txt
 free_gb=$(df -BG --output=avail /root | tail -1 | tr -dc 0-9)
 [ "${free_gb:-0}" -ge "$MIN_DISK_GB" ] || { echo "BOX REFUSED: ${free_gb:-?} GB free on /root < $MIN_DISK_GB GB" | tee -a summary.txt; finish 13; }
 

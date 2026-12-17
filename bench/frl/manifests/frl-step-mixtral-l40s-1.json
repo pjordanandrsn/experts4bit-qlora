@@ -1,0 +1,110 @@
+{
+  "run_id": "frl-step-mixtral-l40s-1",
+  "work_id": "experts4bit-qlora#2224",
+  "role": "CTO",
+  "agent_env": "POD_LAUNCH_AGENT",
+  "preregistration": "experts4bit-qlora bench/frl/FRL-PREREG.md with bench/frl/FRL-PREREG-AMENDMENT-1.md (part (b), box frl-step-mixtral-l40s-1), at the launch commit",
+  "hypothesis": "Registered rule (FRL-PREREG.md, P5 to P8): mistralai/Mixtral-8x7B-Instruct-v0.1 in the NF4 arena with e4b's hybrid training path, all experts in VRAM, eight AdamW steps at lr 1e-4 on 1,024 random token ids under gradient checkpointing; for seeds 1689, 2711 and 3733 the arms Rb Tb Rf Tf (gather order rows/tokens, FRL_ROUTER bf16/fp32), then seed 1689's four again. P5: tested if G_b >= 0.03, HELD if G_f <= 0.01 (G the median over the seeds of the largest T-R loss gap over the 8 steps), UNTESTED if an arm does not repeat; P6 across the two cards (an arm is tested if C_b >= 0.15 and it repeats; HELD if every tested arm's C_f <= 0.05); P7 per arm, the fp32 median step time at most 1.10 x the bf16 one and the fp32 peak at most 256 MiB above the bf16 one; P8 reported.",
+  "expected_result": "receipts .../frl-step-mixtral-l40s-1/tc1/: the frl tripwire line, the fetch decoder line, receipts/step_{R,T}_{b,f}_{1689,2711,3733}_1.json and step_{R,T}_{b,f}_1689_2.json, htg_family.env, frl_verdict.json, summary.txt, versions.txt, forensics.txt, logs/.",
+  "success_criteria": "the tripwire passes, the sixteen processes run, the reducer writes frl_verdict.json; the receipts are fetched and the box is torn down.",
+  "failure_criteria": "a staged family file other than mixtral's, a grouped-nf4-gemm commit other than the pin, an e4b commit other than the launch commit, another transformers or bitsandbytes, a router other than the cited lines, the kernels package importable, or a missing CPU kernel (box rc 9); less than 160 GB free (13); the br decoder check, or the model fetch after 3 attempts (10), the bake (31), a failed first step (32) or fewer than sixteen receipts (11), which the driver reports as 26; dud box; the deadline.",
+  "provider": "vast:verified-secure",
+  "gpu": "L40S",
+  "image": "pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel",
+  "usd_per_hour": 1.0,
+  "wallclock_h": 3.5,
+  "est_usd": 3.5,
+  "role_daily_ceiling": 100,
+  "storage": 220,
+  "vast_disk_gb": 220,
+  "ram": 98,
+  "download_gb": 100,
+  "max_download_usd_per_gb": 0.02,
+  "ssh_ready_s": 420,
+  "command": "GNF4_SHA=30adb1bfa76f95f9ce4a4c29734b8f36de907eca TC1_BOX=A TC1_RUNNER=frl_run_steps.sh TC1_EXTRA_STAGE=\"bench/frl/frl_run_steps.sh bench/frl/frl_measure_steps.py bench/frl/frl_router.py bench/frl/frl_reduce.py bench/frl/steps/htg_measure.py bench/frl/steps/htg_family.py bench/frl/steps/family-mixtral/htg_family.env\" bash bench/tc1/tc1_drive.sh",
+  "command_cwd": "e4b",
+  "guards": [
+    {
+      "repo": "e4b",
+      "path": "bench/tc1/tc1_drive.sh",
+      "pattern": "lane TC1, CONTROLLER side"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frl/FRL-PREREG.md",
+      "pattern": "| frl-step-mixtral-l40s-1 |"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frl/frl_router.py",
+      "pattern": "def enable_fp32_router(model, stock=None):"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frl/frl_reduce.py",
+      "pattern": "EXACT_BF16_BAR = Fraction(1, 100)"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frl/frl_run_steps.sh",
+      "pattern": "lane FRL, part (b), BOX side"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frl/frl_run_steps.sh",
+      "pattern": "GNF4_PIN=30adb1bfa76f95f9ce4a4c29734b8f36de907eca"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frl/frl_run_steps.sh",
+      "pattern": "\"brotli>=1.2.0\""
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frl/frl_run_steps.sh",
+      "pattern": "for attempt in (1, 2, 3):"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frl/frl_reduce.py",
+      "pattern": "P5_BAR, P5_GATE = 0.01, 0.03"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frl/frl_reduce.py",
+      "pattern": "P6_BAR, P6_GATE, P6_MIN_SEEDS = 0.05, 0.15, 2"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frl/steps/htg_measure.py",
+      "pattern": "ap.add_argument(\"--seed\", type=int, default=SEED_A)"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frl/steps/htg_family.py",
+      "pattern": "\"model\": \"mistralai/Mixtral-8x7B-Instruct-v0.1\", \"revision\": \"eba92302a2861cdc0098cc54bc9f17cb2c47eb61\""
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frl/steps/family-mixtral/htg_family.env",
+      "pattern": "HTG_FAMILY=mixtral"
+    },
+    {
+      "repo": "e4b",
+      "path": "experts4bit_qlora/engines/hybrid_train.py",
+      "pattern": "_GATHER_ENV = \"E4B_HYBRID_TRAIN_GATHER\""
+    }
+  ],
+  "lane_record": {
+    "status": "TEMPLATE_NO_PAID_GO",
+    "min_disk_gb": 160,
+    "filled_at_launch": [
+      "heads",
+      "the launcher's own guards",
+      "the owner line"
+    ],
+    "worst_usd": 5.5,
+    "worst_basis": "3.5 h x 1.00 USD/h (GPU + 220 GB storage) + 100 GB x 0.02 USD/GB download",
+    "owner_line": "UNKNOWN until the owner line for FRL's boxes is posted on experts4bit-qlora#2224"
+  }
+}

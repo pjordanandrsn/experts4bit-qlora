@@ -1,0 +1,1356 @@
+{
+ "P4": {
+  "allocated_differ": 0,
+  "brackets": 407,
+  "first": [],
+  "requested_differ": 0,
+  "why": ""
+ },
+ "P5": {
+  "brackets": 407,
+  "moe_at_node_identity": 0,
+  "moe_brackets": 96,
+  "moe_drop_max": 141966336,
+  "moe_lowered": 95,
+  "outside": [],
+  "why": ""
+ },
+ "P6": {
+  "bound": 182786624,
+  "drop_requested": 123226688,
+  "post_binding": [
+   2,
+   "rc",
+   47
+  ],
+  "pre_binding": [
+   2,
+   "moe",
+   47
+  ],
+  "why": ""
+ },
+ "R1": {
+  "arms": {
+   "fd32": {
+    "margin": 1180672,
+    "min": 0,
+    "pn_bytes": 0,
+    "rule": "KEEP",
+    "why": "no [P, N] delta tensors live at the peak"
+   },
+   "fd8": {
+    "rule": "KEEP",
+    "why": "the peak is in loss_bwd, not a recompute or MoE backward"
+   }
+  },
+  "rule": "KEEP"
+ },
+ "R2": {
+  "drop": 24036864,
+  "rule": "NO CHANGE",
+  "why": "the single-block delta does not bind: the peak is in loss_bwd"
+ },
+ "R3": {
+  "fd32": {
+   "binding": [
+    2,
+    2,
+    "rc",
+    47
+   ],
+   "lever": "the compact bucket backward: _CompactPaddedDelta's order (gAt before gx, free x), then the engine-held g",
+   "peak_alloc": 22555937280,
+   "transient": 1948011136
+  },
+  "fd8": {
+   "binding": [
+    3,
+    2,
+    "loss_bwd",
+    null
+   ],
+   "lever": "the loss: a training gate below 1 GiB, or drop the held output before backward()",
+   "peak_alloc": 23145473024,
+   "transient": 2537546880
+  }
+ },
+ "arms_void": {},
+ "cells": {
+  "P0": {
+   "f32a8": "FALSIFIED",
+   "fd32": "HELD",
+   "fd8": "FALSIFIED"
+  },
+  "P1": {
+   "fd8": "HELD"
+  },
+  "P2": {
+   "fd32": "HELD"
+  },
+  "P3": {
+   "f32a8": "HELD"
+  }
+ },
+ "deltas": {
+  "cd8-fd8": -24036864,
+  "cl8-fd8": -907151872,
+  "f32a8-fd8": 3666408960,
+  "keep8-fd8": 6157409280,
+  "pre32-fd32": 129080320,
+  "pre8-fd8": -236544,
+  "ref8-fd8": -20519424
+ },
+ "licence": [
+  "P0 fd8: the estimate under-prices this arm's peak; a fix to estimate_qlora_footprint may be proposed, naming the missing item from the live set",
+  "P0 f32a8: the estimate under-prices this arm's peak; a fix to estimate_qlora_footprint may be proposed, naming the missing item from the live set",
+  "R1: the NO-GO on tile-local LoRA B accumulation stands, on the ground that the delta does not bind",
+  "R2: NF4_QLORA_COMPACT_DELTA stays opt-in"
+ ],
+ "report": {
+  "cd8": {
+   "P_max": 110208,
+   "P_median": 44635,
+   "binding": [
+    3,
+    2,
+    "loss_bwd",
+    null
+   ],
+   "binding_delta": {
+    "PK": 0,
+    "PN": 0,
+    "Pr": 0
+   },
+   "binding_top": [
+    {
+     "bytes": 14495514624,
+     "count": 96,
+     "group": "static:frozen_expert_weights | alloc:static"
+    },
+    {
+     "bytes": 3082186752,
+     "count": 435,
+     "group": "static:other_frozen.bf16 | alloc:static"
+    },
+    {
+     "bytes": 1285029888,
+     "count": 1152,
+     "group": "static:optimizer_state | alloc:static"
+    },
+    {
+     "bytes": 1253179392,
+     "count": 3,
+     "group": "unattributed:no Python frame | alloc:loss_bwd"
+    },
+    {
+     "bytes": 642514944,
+     "count": 576,
+     "group": "static:adapter_grads | alloc:static"
+    },
+    {
+     "bytes": 642514944,
+     "count": 576,
+     "group": "static:trainable_adapters | alloc:static"
+    },
+    {
+     "bytes": 622329860,
+     "count": 2,
+     "group": "site:experts4bit_qlora/engines/chunked_lm_loss.py:388 _chunked_forward | alloc:loss_fwd"
+    },
+    {
+     "bytes": 460161408,
+     "count": 384,
+     "group": "static:expert_absmax | alloc:static"
+    },
+    {
+     "bytes": 311164928,
+     "count": 1,
+     "group": "site:experts4bit_qlora/engines/chunked_lm_loss.py:507 _head_forward | alloc:loss_fwd"
+    },
+    {
+     "bytes": 201326592,
+     "count": 48,
+     "group": "site:experts4bit_qlora/engines/ckpt_offload.py:98 reentrant_checkpoint | alloc:fwd"
+    },
+    {
+     "bytes": 8519680,
+     "count": 1,
+     "group": "site:experts4bit_qlora/engines/chunked_lm_loss.py:444 _eval_forward | alloc:before-window"
+    },
+    {
+     "bytes": 4260864,
+     "count": 4,
+     "group": "site:experts4bit_qlora/engines/chunked_lm_loss.py:388 _chunked_forward | alloc:fwd"
+    },
+    {
+     "bytes": 65536,
+     "count": 1,
+     "group": "site:nf4_qlora.py:591 lora_delta_grouped | alloc:fwd"
+    },
+    {
+     "bytes": 24576,
+     "count": 3,
+     "group": "site:experts4bit_qlora/train.py:163 <lambda> | alloc:data"
+    },
+    {
+     "bytes": 7868,
+     "count": 8,
+     "group": "site:nf4_grouped.py:543 stage | alloc:fwd"
+    },
+    {
+     "bytes": 4096,
+     "count": 1,
+     "group": "site:experts4bit_qlora/engines/rmsnorm_train.py:109 forward | alloc:fwd"
+    },
+    {
+     "bytes": 3584,
+     "count": 50,
+     "group": "static:other_buffers | alloc:static"
+    },
+    {
+     "bytes": 1024,
+     "count": 1,
+     "group": "site:bitsandbytes/functional.py:655 quantize_blockwise | alloc:before-window"
+    },
+    {
+     "bytes": 792,
+     "count": 1,
+     "group": "site:nf4_qlora.py:562 lora_delta_grouped | alloc:fwd"
+    },
+    {
+     "bytes": 64,
+     "count": 1,
+     "group": "site:nf4_grouped.py:1721 _lut | alloc:before-window"
+    }
+   ],
+   "estimate": 22991601024,
+   "kind_max": {
+    "attn": 21346659328,
+    "data": 21055767040,
+    "fwd": 21830849536,
+    "gap": 21875736064,
+    "gl": 21413689344,
+    "loss_bwd": 23121436160,
+    "loss_fwd": 22822413312,
+    "loss_sync": 21055742976,
+    "moe": 21869777920,
+    "optimizer": 21705302016,
+    "rc": 21875354624,
+    "zero_grad": 21055742464
+   },
+   "losses": [
+    1.751419723033905,
+    1.750073254108429,
+    1.6611055731773376,
+    1.5120437145233154,
+    1.595827579498291,
+    1.472358763217926,
+    1.4023687839508057,
+    1.5900421142578125
+   ],
+   "paths": {
+    "padded": 3072
+   },
+   "peak_alloc": 23121436160,
+   "peak_req": 23008813576,
+   "peak_res": 23616028672,
+   "static_after_train": 20607926144
+  },
+  "cl8": {
+   "P_max": 109113,
+   "P_median": 44620,
+   "binding": [
+    6,
+    2,
+    "rc",
+    38
+   ],
+   "binding_delta": {
+    "PK": 614524416,
+    "PN": 446926848,
+    "Pr": 3491616
+   },
+   "binding_top": [
+    {
+     "bytes": 14495514624,
+     "count": 96,
+     "group": "static:frozen_expert_weights | alloc:static"
+    },
+    {
+     "bytes": 3082186752,
+     "count": 435,
+     "group": "static:other_frozen.bf16 | alloc:static"
+    },
+    {
+     "bytes": 1285029888,
+     "count": 1152,
+     "group": "static:optimizer_state | alloc:static"
+    },
+    {
+     "bytes": 642514944,
+     "count": 576,
+     "group": "static:adapter_grads | alloc:static"
+    },
+    {
+     "bytes": 642514944,
+     "count": 576,
+     "group": "static:trainable_adapters | alloc:static"
+    },
+    {
+     "bytes": 614524416,
+     "count": 2,
+     "group": "delta:PK | alloc:rc"
+    },
+    {
+     "bytes": 460161408,
+     "count": 384,
+     "group": "static:expert_absmax | alloc:static"
+    },
+    {
+     "bytes": 446926848,
+     "count": 1,
+     "group": "delta:PN | alloc:rc"
+    },
+    {
+     "bytes": 159383552,
+     "count": 38,
+     "group": "site:experts4bit_qlora/engines/ckpt_offload.py:98 reentrant_checkpoint | alloc:fwd"
+    },
+    {
+     "bytes": 44920832,
+     "count": 5,
+     "group": "site:nf4_qlora.py:418 forward | alloc:rc"
+    },
+    {
+     "bytes": 33554432,
+     "count": 1,
+     "group": "site:experts4bit_qlora/engines/fast.py:773 fused_experts_train_forward | alloc:rc"
+    },
+    {
+     "bytes": 33554432,
+     "count": 1,
+     "group": "site:nf4_grouped.py:1944 gemm_4bit_grouped | alloc:rc"
+    },
+    {
+     "bytes": 33554432,
+     "count": 1,
+     "group": "site:nf4_qlora.py:436 _scaled | alloc:rc"
+    },
+    {
+     "bytes": 25165824,
+     "count": 2,
+     "group": "site:experts4bit_qlora/lora.py:200 _epilogue | alloc:rc"
+    },
+    {
+     "bytes": 25165824,
+     "count": 1,
+     "group": "site:nf4_qlora.py:1052 fused_grouped_lora | alloc:rc"
+    },
+    {
+     "bytes": 12582912,
+     "count": 1,
+     "group": "site:bitsandbytes/backends/cuda/ops.py:337 _ | alloc:rc"
+    },
+    {
+     "bytes": 10485760,
+     "count": 3,
+     "group": "site:experts4bit_qlora/lora.py:859 forward | alloc:rc"
+    },
+    {
+     "bytes": 9437184,
+     "count": 2,
+     "group": "site:experts4bit_qlora/engines/rope_train.py:89 _launch | alloc:rc"
+    },
+    {
+     "bytes": 8519704,
+     "count": 4,
+     "group": "site:transformers/integrations/sdpa_attention.py:158 sdpa_attention_forward | alloc:rc"
+    },
+    {
+     "bytes": 8519680,
+     "count": 1,
+     "group": "site:experts4bit_qlora/engines/chunked_lm_loss.py:444 _eval_forward | alloc:before-window"
+    }
+   ],
+   "estimate": 22162439552,
+   "kind_max": {
+    "attn": 21060427776,
+    "data": 20769406976,
+    "fwd": 21857234432,
+    "gap": 20970293248,
+    "gl": 21711457280,
+    "loss_bwd": 21907884032,
+    "loss_fwd": 21605283328,
+    "loss_sync": 20769383424,
+    "moe": 22191856128,
+    "optimizer": 21417254400,
+    "rc": 22238321152,
+    "zero_grad": 20769383424
+   },
+   "losses": [
+    1.7514197826385498,
+    1.750073254108429,
+    1.6629239916801453,
+    1.5152783393859863,
+    1.5993393063545227,
+    1.4736843705177307,
+    1.4052669405937195,
+    1.5926677584648132
+   ],
+   "paths": {
+    "padded": 3072
+   },
+   "peak_alloc": 22238321152,
+   "peak_req": 22108635912,
+   "peak_res": 23630708736,
+   "static_after_train": 20607926144
+  },
+  "f32a8": {
+   "P_max": 131072,
+   "P_median": 50176,
+   "binding": [
+    4,
+    2,
+    "rc",
+    38
+   ],
+   "binding_delta": {
+    "PK": 1476395008,
+    "PN": 1073741824,
+    "Pr": 331350016,
+    "cast": 92274688
+   },
+   "binding_top": [
+    {
+     "bytes": 14495514624,
+     "count": 96,
+     "group": "static:frozen_expert_weights | alloc:static"
+    },
+    {
+     "bytes": 3082186752,
+     "count": 435,
+     "group": "static:other_frozen.bf16 | alloc:static"
+    },
+    {
+     "bytes": 2570059776,
+     "count": 1152,
+     "group": "static:optimizer_state | alloc:static"
+    },
+    {
+     "bytes": 1476395008,
+     "count": 2,
+     "group": "delta:PK | alloc:rc"
+    },
+    {
+     "bytes": 1285029888,
+     "count": 576,
+     "group": "static:adapter_grads | alloc:static"
+    },
+    {
+     "bytes": 1285029888,
+     "count": 576,
+     "group": "static:trainable_adapters | alloc:static"
+    },
+    {
+     "bytes": 1073741824,
+     "count": 1,
+     "group": "delta:PN | alloc:rc"
+    },
+    {
+     "bytes": 460161408,
+     "count": 384,
+     "group": "static:expert_absmax | alloc:static"
+    },
+    {
+     "bytes": 311164928,
+     "count": 1,
+     "group": "site:experts4bit_qlora/engines/chunked_lm_loss.py:507 _head_forward | alloc:loss_fwd"
+    },
+    {
+     "bytes": 163577856,
+     "count": 39,
+     "group": "delta:Pr | alloc:fwd"
+    },
+    {
+     "bytes": 92274688,
+     "count": 2,
+     "group": "delta:cast | alloc:rc"
+    },
+    {
+     "bytes": 67108864,
+     "count": 1,
+     "group": "site:nf4_qlora.py:418 forward | alloc:rc"
+    },
+    {
+     "bytes": 67108864,
+     "count": 1,
+     "group": "site:nf4_qlora.py:436 _scaled | alloc:rc"
+    },
+    {
+     "bytes": 42074112,
+     "count": 8,
+     "group": "site:experts4bit_qlora/lora.py:858 forward | alloc:rc"
+    },
+    {
+     "bytes": 33554432,
+     "count": 1,
+     "group": "site:experts4bit_qlora/engines/fast.py:773 fused_experts_train_forward | alloc:rc"
+    },
+    {
+     "bytes": 33554432,
+     "count": 1,
+     "group": "site:nf4_grouped.py:1944 gemm_4bit_grouped | alloc:rc"
+    },
+    {
+     "bytes": 26214400,
+     "count": 4,
+     "group": "site:nf4_qlora.py:651 _lora_delta_padded_ladder | alloc:rc"
+    },
+    {
+     "bytes": 25165824,
+     "count": 2,
+     "group": "site:experts4bit_qlora/lora.py:200 _epilogue | alloc:rc"
+    },
+    {
+     "bytes": 25165824,
+     "count": 1,
+     "group": "site:nf4_qlora.py:1052 fused_grouped_lora | alloc:rc"
+    },
+    {
+     "bytes": 16777216,
+     "count": 4,
+     "group": "delta:Pr | alloc:rc"
+    }
+   ],
+   "estimate": 26184514944,
+   "kind_max": {
+    "attn": 23943081984,
+    "data": 23628382720,
+    "fwd": 25881991168,
+    "gap": 24450614272,
+    "gl": 25544956928,
+    "loss_bwd": 25695790080,
+    "loss_fwd": 25397291520,
+    "loss_sync": 23628358656,
+    "moe": 26685725184,
+    "optimizer": 24925512704,
+    "rc": 26811881984,
+    "zero_grad": 23628358144
+   },
+   "losses": [
+    1.751419723033905,
+    1.750073254108429,
+    1.6659388542175293,
+    1.512171447277069,
+    1.5980656743049622,
+    1.471789836883545,
+    1.40448659658432,
+    1.5901323556900024
+   ],
+   "paths": {
+    "padded": 3072
+   },
+   "peak_alloc": 26811881984,
+   "peak_req": 26695488604,
+   "peak_res": 29567746048,
+   "static_after_train": 23177985920
+  },
+  "fd32": {
+   "P_max": 47963,
+   "P_median": 44112,
+   "binding": [
+    2,
+    2,
+    "rc",
+    47
+   ],
+   "binding_delta": {
+    "PK": 0,
+    "PN": 0,
+    "Pr": 1422464
+   },
+   "binding_top": [
+    {
+     "bytes": 14495514624,
+     "count": 96,
+     "group": "static:frozen_expert_weights | alloc:static"
+    },
+    {
+     "bytes": 3082186752,
+     "count": 435,
+     "group": "static:other_frozen.bf16 | alloc:static"
+    },
+    {
+     "bytes": 1285029888,
+     "count": 1152,
+     "group": "static:optimizer_state | alloc:static"
+    },
+    {
+     "bytes": 788529152,
+     "count": 47,
+     "group": "site:experts4bit_qlora/engines/ckpt_offload.py:98 reentrant_checkpoint | alloc:fwd"
+    },
+    {
+     "bytes": 642514944,
+     "count": 576,
+     "group": "static:adapter_grads | alloc:static"
+    },
+    {
+     "bytes": 642514944,
+     "count": 576,
+     "group": "static:trainable_adapters | alloc:static"
+    },
+    {
+     "bytes": 460161408,
+     "count": 384,
+     "group": "static:expert_absmax | alloc:static"
+    },
+    {
+     "bytes": 268435456,
+     "count": 1,
+     "group": "site:experts4bit_qlora/engines/fast.py:475 forward | alloc:rc"
+    },
+    {
+     "bytes": 234881024,
+     "count": 2,
+     "group": "site:nf4_qlora.py:1052 fused_grouped_lora | alloc:rc"
+    },
+    {
+     "bytes": 134217728,
+     "count": 1,
+     "group": "site:experts4bit_qlora/engines/fast.py:773 fused_experts_train_forward | alloc:rc"
+    },
+    {
+     "bytes": 100663296,
+     "count": 2,
+     "group": "site:experts4bit_qlora/lora.py:200 _epilogue | alloc:rc"
+    },
+    {
+     "bytes": 67108864,
+     "count": 2,
+     "group": "site:experts4bit_qlora/engines/fast.py:438 _scatter_fill | alloc:rc"
+    },
+    {
+     "bytes": 41943040,
+     "count": 3,
+     "group": "site:experts4bit_qlora/lora.py:859 forward | alloc:rc"
+    },
+    {
+     "bytes": 37748736,
+     "count": 2,
+     "group": "site:experts4bit_qlora/engines/rope_train.py:89 _launch | alloc:rc"
+    },
+    {
+     "bytes": 34078744,
+     "count": 4,
+     "group": "site:transformers/integrations/sdpa_attention.py:158 sdpa_attention_forward | alloc:rc"
+    },
+    {
+     "bytes": 33554432,
+     "count": 2,
+     "group": "site:experts4bit_qlora/engines/rmsnorm_train.py:108 forward | alloc:rc"
+    },
+    {
+     "bytes": 16843776,
+     "count": 4,
+     "group": "site:experts4bit_qlora/engines/chunked_lm_loss.py:398 _chunked_forward | alloc:fwd"
+    },
+    {
+     "bytes": 16777216,
+     "count": 1,
+     "group": "site:experts4bit_qlora/engines/rmsnorm_train.py:124 backward | alloc:loss_bwd"
+    },
+    {
+     "bytes": 16777216,
+     "count": 1,
+     "group": "site:transformers/models/qwen3_moe/modeling_qwen3_moe.py:341 forward | alloc:rc"
+    },
+    {
+     "bytes": 8519680,
+     "count": 1,
+     "group": "site:experts4bit_qlora/engines/chunked_lm_loss.py:444 _eval_forward | alloc:before-window"
+    }
+   ],
+   "estimate": 22820420992,
+   "kind_max": {
+    "attn": 21955098112,
+    "data": 20790287360,
+    "fwd": 22386298880,
+    "gap": 21593283072,
+    "gl": 22219279360,
+    "loss_bwd": 22541242368,
+    "loss_fwd": 22266050560,
+    "loss_sync": 20790189568,
+    "moe": 22545524224,
+    "optimizer": 21441289216,
+    "rc": 22555937280,
+    "zero_grad": 20790189568
+   },
+   "losses": [
+    1.7437691688537598,
+    1.802160382270813,
+    1.483428955078125,
+    1.4018203616142273,
+    1.4378064274787903,
+    1.3764870762825012,
+    1.559744417667389,
+    1.3746089935302734
+   ],
+   "paths": {
+    "compact_bucketed": 2936,
+    "loop": 136
+   },
+   "peak_alloc": 22555937280,
+   "peak_req": 22423501948,
+   "peak_res": 24102567936,
+   "static_after_train": 20607926144
+  },
+  "fd8": {
+   "P_max": 110096,
+   "P_median": 44626,
+   "binding": [
+    3,
+    2,
+    "loss_bwd",
+    null
+   ],
+   "binding_delta": {
+    "PK": 0,
+    "PN": 0,
+    "Pr": 0
+   },
+   "binding_top": [
+    {
+     "bytes": 14495514624,
+     "count": 96,
+     "group": "static:frozen_expert_weights | alloc:static"
+    },
+    {
+     "bytes": 3082186752,
+     "count": 435,
+     "group": "static:other_frozen.bf16 | alloc:static"
+    },
+    {
+     "bytes": 1285029888,
+     "count": 1152,
+     "group": "static:optimizer_state | alloc:static"
+    },
+    {
+     "bytes": 1253179392,
+     "count": 3,
+     "group": "unattributed:no Python frame | alloc:loss_bwd"
+    },
+    {
+     "bytes": 642514944,
+     "count": 576,
+     "group": "static:adapter_grads | alloc:static"
+    },
+    {
+     "bytes": 642514944,
+     "count": 576,
+     "group": "static:trainable_adapters | alloc:static"
+    },
+    {
+     "bytes": 622329860,
+     "count": 2,
+     "group": "site:experts4bit_qlora/engines/chunked_lm_loss.py:388 _chunked_forward | alloc:loss_fwd"
+    },
+    {
+     "bytes": 460161408,
+     "count": 384,
+     "group": "static:expert_absmax | alloc:static"
+    },
+    {
+     "bytes": 311164928,
+     "count": 1,
+     "group": "site:experts4bit_qlora/engines/chunked_lm_loss.py:507 _head_forward | alloc:loss_fwd"
+    },
+    {
+     "bytes": 201326592,
+     "count": 48,
+     "group": "site:experts4bit_qlora/engines/ckpt_offload.py:98 reentrant_checkpoint | alloc:fwd"
+    },
+    {
+     "bytes": 8519680,
+     "count": 1,
+     "group": "site:experts4bit_qlora/engines/chunked_lm_loss.py:444 _eval_forward | alloc:before-window"
+    },
+    {
+     "bytes": 4260864,
+     "count": 4,
+     "group": "site:experts4bit_qlora/engines/chunked_lm_loss.py:388 _chunked_forward | alloc:fwd"
+    },
+    {
+     "bytes": 65536,
+     "count": 1,
+     "group": "site:nf4_qlora.py:591 lora_delta_grouped | alloc:fwd"
+    },
+    {
+     "bytes": 24576,
+     "count": 3,
+     "group": "site:experts4bit_qlora/train.py:163 <lambda> | alloc:data"
+    },
+    {
+     "bytes": 7836,
+     "count": 8,
+     "group": "site:nf4_grouped.py:543 stage | alloc:fwd"
+    },
+    {
+     "bytes": 4096,
+     "count": 1,
+     "group": "site:experts4bit_qlora/engines/rmsnorm_train.py:109 forward | alloc:fwd"
+    },
+    {
+     "bytes": 3584,
+     "count": 50,
+     "group": "static:other_buffers | alloc:static"
+    },
+    {
+     "bytes": 1024,
+     "count": 1,
+     "group": "site:bitsandbytes/functional.py:655 quantize_blockwise | alloc:before-window"
+    },
+    {
+     "bytes": 792,
+     "count": 1,
+     "group": "site:nf4_qlora.py:562 lora_delta_grouped | alloc:fwd"
+    },
+    {
+     "bytes": 64,
+     "count": 1,
+     "group": "site:nf4_grouped.py:1721 _lut | alloc:before-window"
+    }
+   ],
+   "estimate": 22991601024,
+   "kind_max": {
+    "attn": 21370696192,
+    "data": 21080328192,
+    "fwd": 22169016320,
+    "gap": 21899772928,
+    "gl": 22021599232,
+    "loss_bwd": 23145473024,
+    "loss_fwd": 22846974464,
+    "loss_sync": 21080304128,
+    "moe": 22506024448,
+    "optimizer": 21729506816,
+    "rc": 22552489472,
+    "zero_grad": 21079779328
+   },
+   "losses": [
+    1.751419723033905,
+    1.750073254108429,
+    1.6647915840148926,
+    1.5121002197265625,
+    1.5961741209030151,
+    1.4730525612831116,
+    1.4019643664360046,
+    1.5887746810913086
+   ],
+   "paths": {
+    "padded": 3072
+   },
+   "peak_alloc": 23145473024,
+   "peak_req": 23008813616,
+   "peak_res": 24123539456,
+   "static_after_train": 20607926144
+  },
+  "keep8": {
+   "P_max": 110768,
+   "P_median": 44520,
+   "binding": [
+    7,
+    2,
+    "loss_bwd",
+    null
+   ],
+   "binding_delta": {
+    "PK": 0,
+    "PN": 0,
+    "Pr": 87558048
+   },
+   "binding_top": [
+    {
+     "bytes": 14495514624,
+     "count": 96,
+     "group": "static:frozen_expert_weights | alloc:static"
+    },
+    {
+     "bytes": 3082186752,
+     "count": 435,
+     "group": "static:other_frozen.bf16 | alloc:static"
+    },
+    {
+     "bytes": 2818572288,
+     "count": 96,
+     "group": "site:nf4_qlora.py:1052 fused_grouped_lora | alloc:fwd"
+    },
+    {
+     "bytes": 1610612736,
+     "count": 48,
+     "group": "site:experts4bit_qlora/engines/fast.py:773 fused_experts_train_forward | alloc:fwd"
+    },
+    {
+     "bytes": 1285029888,
+     "count": 1152,
+     "group": "static:optimizer_state | alloc:static"
+    },
+    {
+     "bytes": 1253179392,
+     "count": 3,
+     "group": "unattributed:no Python frame | alloc:loss_bwd"
+    },
+    {
+     "bytes": 1207959552,
+     "count": 96,
+     "group": "site:experts4bit_qlora/lora.py:200 _epilogue | alloc:fwd"
+    },
+    {
+     "bytes": 642514944,
+     "count": 576,
+     "group": "static:adapter_grads | alloc:static"
+    },
+    {
+     "bytes": 642514944,
+     "count": 576,
+     "group": "static:trainable_adapters | alloc:static"
+    },
+    {
+     "bytes": 622329860,
+     "count": 2,
+     "group": "site:experts4bit_qlora/engines/chunked_lm_loss.py:388 _chunked_forward | alloc:loss_fwd"
+    },
+    {
+     "bytes": 460161408,
+     "count": 384,
+     "group": "static:expert_absmax | alloc:static"
+    },
+    {
+     "bytes": 436995072,
+     "count": 292,
+     "group": "site:experts4bit_qlora/engines/chunked_lm_loss.py:388 _chunked_forward | alloc:fwd"
+    },
+    {
+     "bytes": 311164928,
+     "count": 1,
+     "group": "site:experts4bit_qlora/engines/chunked_lm_loss.py:507 _head_forward | alloc:loss_fwd"
+    },
+    {
+     "bytes": 201326592,
+     "count": 48,
+     "group": "site:experts4bit_qlora/engines/rmsnorm_train.py:108 forward | alloc:fwd"
+    },
+    {
+     "bytes": 87558048,
+     "count": 96,
+     "group": "delta:Pr | alloc:fwd"
+    },
+    {
+     "bytes": 8519680,
+     "count": 1,
+     "group": "site:experts4bit_qlora/engines/chunked_lm_loss.py:444 _eval_forward | alloc:before-window"
+    },
+    {
+     "bytes": 3145728,
+     "count": 48,
+     "group": "site:experts4bit_qlora/engines/fast.py:761 fused_experts_train_forward | alloc:fwd"
+    },
+    {
+     "bytes": 3145728,
+     "count": 48,
+     "group": "site:experts4bit_qlora/engines/fast.py:762 fused_experts_train_forward | alloc:fwd"
+    },
+    {
+     "bytes": 3145728,
+     "count": 48,
+     "group": "site:nf4_qlora.py:591 lora_delta_grouped | alloc:fwd"
+    },
+    {
+     "bytes": 1572864,
+     "count": 48,
+     "group": "site:experts4bit_qlora/engines/fast.py:834 fused_experts_train_forward | alloc:fwd"
+    }
+   ],
+   "estimate": 26414153088,
+   "kind_max": {
+    "attn": 27391738368,
+    "data": 21069001728,
+    "fwd": 27661962240,
+    "gap": 28057182208,
+    "loss_bwd": 29302882304,
+    "loss_fwd": 29003792896,
+    "loss_sync": 21068977664,
+    "moe": 27645952512,
+    "optimizer": 21724796928,
+    "zero_grad": 21069058560
+   },
+   "losses": [
+    1.751419723033905,
+    1.750073254108429,
+    1.6618910431861877,
+    1.5123175382614136,
+    1.5965627431869507,
+    1.4724584817886353,
+    1.4034577012062073,
+    1.591652274131775
+   ],
+   "paths": {
+    "padded": 1536
+   },
+   "peak_alloc": 29302882304,
+   "peak_req": 29177624456,
+   "peak_res": 30186405888,
+   "static_after_train": 20607926144
+  },
+  "pre32": {
+   "P_max": 47988,
+   "P_median": 44212,
+   "binding": [
+    4,
+    2,
+    "moe",
+    47
+   ],
+   "binding_delta": {
+    "PK": 142267392,
+    "PN": 189689856,
+    "Pr": 2222928
+   },
+   "binding_top": [
+    {
+     "bytes": 14495514624,
+     "count": 96,
+     "group": "static:frozen_expert_weights | alloc:static"
+    },
+    {
+     "bytes": 3082186752,
+     "count": 435,
+     "group": "static:other_frozen.bf16 | alloc:static"
+    },
+    {
+     "bytes": 1285029888,
+     "count": 1152,
+     "group": "static:optimizer_state | alloc:static"
+    },
+    {
+     "bytes": 788529152,
+     "count": 47,
+     "group": "site:experts4bit_qlora/engines/ckpt_offload.py:98 reentrant_checkpoint | alloc:fwd"
+    },
+    {
+     "bytes": 642514944,
+     "count": 576,
+     "group": "static:adapter_grads | alloc:static"
+    },
+    {
+     "bytes": 642514944,
+     "count": 576,
+     "group": "static:trainable_adapters | alloc:static"
+    },
+    {
+     "bytes": 460161408,
+     "count": 384,
+     "group": "static:expert_absmax | alloc:static"
+    },
+    {
+     "bytes": 189689856,
+     "count": 1,
+     "group": "delta:PN | alloc:moe"
+    },
+    {
+     "bytes": 142267392,
+     "count": 2,
+     "group": "delta:PK | alloc:moe"
+    },
+    {
+     "bytes": 134217728,
+     "count": 1,
+     "group": "site:experts4bit_qlora/engines/fast.py:506 backward | alloc:moe"
+    },
+    {
+     "bytes": 134217728,
+     "count": 1,
+     "group": "site:experts4bit_qlora/engines/fast.py:773 fused_experts_train_forward | alloc:rc"
+    },
+    {
+     "bytes": 134217728,
+     "count": 1,
+     "group": "unattributed:python frames | alloc:moe"
+    },
+    {
+     "bytes": 100663296,
+     "count": 2,
+     "group": "site:experts4bit_qlora/lora.py:200 _epilogue | alloc:rc"
+    },
+    {
+     "bytes": 100663296,
+     "count": 1,
+     "group": "site:nf4_qlora.py:1050 fused_grouped_lora | alloc:rc"
+    },
+    {
+     "bytes": 41943040,
+     "count": 3,
+     "group": "site:experts4bit_qlora/lora.py:859 forward | alloc:rc"
+    },
+    {
+     "bytes": 37748736,
+     "count": 2,
+     "group": "site:experts4bit_qlora/engines/rope_train.py:89 _launch | alloc:rc"
+    },
+    {
+     "bytes": 34078744,
+     "count": 4,
+     "group": "site:transformers/integrations/sdpa_attention.py:158 sdpa_attention_forward | alloc:rc"
+    },
+    {
+     "bytes": 16843776,
+     "count": 4,
+     "group": "site:experts4bit_qlora/engines/chunked_lm_loss.py:398 _chunked_forward | alloc:fwd"
+    },
+    {
+     "bytes": 16777216,
+     "count": 1,
+     "group": "site:experts4bit_qlora/engines/rmsnorm_train.py:108 forward | alloc:rc"
+    },
+    {
+     "bytes": 16777216,
+     "count": 1,
+     "group": "site:experts4bit_qlora/engines/rmsnorm_train.py:124 backward | alloc:loss_bwd"
+    }
+   ],
+   "estimate": 22820420992,
+   "kind_max": {
+    "attn": 21959450624,
+    "data": 20795885056,
+    "fwd": 22391699968,
+    "gap": 21598684160,
+    "gl": 22224680448,
+    "loss_bwd": 22546494976,
+    "loss_fwd": 22271451648,
+    "loss_sync": 20795787264,
+    "moe": 22685017600,
+    "optimizer": 21444068864,
+    "rc": 22561338368,
+    "zero_grad": 20795787264
+   },
+   "losses": [
+    1.7437691688537598,
+    1.802160382270813,
+    1.484101116657257,
+    1.3998209834098816,
+    1.4370304346084595,
+    1.3788806200027466,
+    1.5613847374916077,
+    1.3781698942184448
+   ],
+   "paths": {
+    "compact_bucketed": 2934,
+    "loop": 138
+   },
+   "peak_alloc": 22685017600,
+   "peak_req": 22560242876,
+   "peak_res": 24102567936,
+   "static_after_train": 20607926144
+  },
+  "pre8": {
+   "P_max": 110432,
+   "P_median": 44577,
+   "binding": [
+    7,
+    2,
+    "loss_bwd",
+    null
+   ],
+   "binding_delta": {
+    "PK": 0,
+    "PN": 0,
+    "Pr": 0
+   },
+   "binding_top": [
+    {
+     "bytes": 14495514624,
+     "count": 96,
+     "group": "static:frozen_expert_weights | alloc:static"
+    },
+    {
+     "bytes": 3082186752,
+     "count": 435,
+     "group": "static:other_frozen.bf16 | alloc:static"
+    },
+    {
+     "bytes": 1285029888,
+     "count": 1152,
+     "group": "static:optimizer_state | alloc:static"
+    },
+    {
+     "bytes": 1253179392,
+     "count": 3,
+     "group": "unattributed:no Python frame | alloc:loss_bwd"
+    },
+    {
+     "bytes": 642514944,
+     "count": 576,
+     "group": "static:adapter_grads | alloc:static"
+    },
+    {
+     "bytes": 642514944,
+     "count": 576,
+     "group": "static:trainable_adapters | alloc:static"
+    },
+    {
+     "bytes": 622329860,
+     "count": 2,
+     "group": "site:experts4bit_qlora/engines/chunked_lm_loss.py:388 _chunked_forward | alloc:loss_fwd"
+    },
+    {
+     "bytes": 460161408,
+     "count": 384,
+     "group": "static:expert_absmax | alloc:static"
+    },
+    {
+     "bytes": 311164928,
+     "count": 1,
+     "group": "site:experts4bit_qlora/engines/chunked_lm_loss.py:507 _head_forward | alloc:loss_fwd"
+    },
+    {
+     "bytes": 201326592,
+     "count": 48,
+     "group": "site:experts4bit_qlora/engines/ckpt_offload.py:98 reentrant_checkpoint | alloc:fwd"
+    },
+    {
+     "bytes": 8519680,
+     "count": 1,
+     "group": "site:experts4bit_qlora/engines/chunked_lm_loss.py:444 _eval_forward | alloc:before-window"
+    },
+    {
+     "bytes": 4260864,
+     "count": 4,
+     "group": "site:experts4bit_qlora/engines/chunked_lm_loss.py:388 _chunked_forward | alloc:fwd"
+    },
+    {
+     "bytes": 65536,
+     "count": 1,
+     "group": "site:nf4_qlora.py:591 lora_delta_grouped | alloc:fwd"
+    },
+    {
+     "bytes": 24576,
+     "count": 3,
+     "group": "site:experts4bit_qlora/train.py:163 <lambda> | alloc:data"
+    },
+    {
+     "bytes": 7676,
+     "count": 8,
+     "group": "site:nf4_grouped.py:543 stage | alloc:fwd"
+    },
+    {
+     "bytes": 4096,
+     "count": 1,
+     "group": "site:experts4bit_qlora/engines/rmsnorm_train.py:109 forward | alloc:fwd"
+    },
+    {
+     "bytes": 3584,
+     "count": 50,
+     "group": "static:other_buffers | alloc:static"
+    },
+    {
+     "bytes": 1024,
+     "count": 1,
+     "group": "site:bitsandbytes/functional.py:655 quantize_blockwise | alloc:before-window"
+    },
+    {
+     "bytes": 744,
+     "count": 1,
+     "group": "site:nf4_qlora.py:562 lora_delta_grouped | alloc:fwd"
+    },
+    {
+     "bytes": 64,
+     "count": 1,
+     "group": "site:nf4_grouped.py:1721 _lut | alloc:before-window"
+    }
+   ],
+   "estimate": 22991601024,
+   "kind_max": {
+    "attn": 21370459648,
+    "data": 21079566848,
+    "fwd": 22172076544,
+    "gap": 21899536384,
+    "gl": 22023763456,
+    "loss_bwd": 23145236480,
+    "loss_fwd": 22846213632,
+    "loss_sync": 21079543808,
+    "moe": 22509564928,
+    "optimizer": 21725023744,
+    "rc": 22556029952,
+    "zero_grad": 21079543808
+   },
+   "losses": [
+    1.751419723033905,
+    1.750073254108429,
+    1.6643067002296448,
+    1.5137579441070557,
+    1.5970470309257507,
+    1.4714723825454712,
+    1.4042542576789856,
+    1.5883787274360657
+   ],
+   "paths": {
+    "padded": 3072
+   },
+   "peak_alloc": 23145236480,
+   "peak_req": 23008813564,
+   "peak_res": 24123539456,
+   "static_after_train": 20607926144
+  },
+  "ref8": {
+   "P_max": null,
+   "P_median": null,
+   "binding": [
+    3,
+    2,
+    "loss_bwd",
+    null
+   ],
+   "binding_delta": null,
+   "binding_top": null,
+   "estimate": 24343378944,
+   "kind_max": {
+    "attn": 21369653760,
+    "data": 21054458368,
+    "fwd": 21302833664,
+    "gap": 21879253504,
+    "loss_bwd": 23124953600,
+    "loss_fwd": 22825913344,
+    "loss_sync": 21054434304,
+    "moe": 21260581376,
+    "optimizer": 21708545536,
+    "rc": 21540753408,
+    "zero_grad": 21054860288
+   },
+   "losses": [
+    1.7540367245674133,
+    1.7558346390724182,
+    1.6686677932739258,
+    1.513903021812439,
+    1.5972216129302979,
+    1.4695147275924683,
+    1.4022478461265564,
+    1.5890676379203796
+   ],
+   "paths": {},
+   "peak_alloc": 23124953600,
+   "peak_req": 23012976068,
+   "peak_res": 23790092288,
+   "static_after_train": 20607926144
+  }
+ },
+ "schema": "tpeak-verdict/1",
+ "verdicts": {
+  "P0": "FALSIFIED",
+  "P1": "HELD",
+  "P2": "HELD",
+  "P3": "HELD",
+  "P4": "HELD",
+  "P5": "HELD",
+  "P6": "HELD"
+ }
+}

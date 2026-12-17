@@ -16,7 +16,11 @@ import os
 import time
 from pathlib import Path
 
-BATCH, SEQ, STEPS, LR = 8, 128, 8, 1e-4          # g5_run.py's fixture
+SEQ, STEPS, LR = 128, 8, 1e-4                    # g5_run.py's fixture
+FIXTURE_BATCHES = (8, 32)                        # 8: the registration's 1,024 tokens; 32: Amendment 5's 4,096
+BATCH = int(os.environ.get("HTG_BATCH", "8"))
+if BATCH not in FIXTURE_BATCHES:
+    raise SystemExit(f"HTG_BATCH={BATCH}: registered fixtures are batch {FIXTURE_BATCHES} x {SEQ}")
 SEED_A, SEED_B, SEED_UP = 1689, 1690, 1691       # HTG-PREREG: adapters' A, B, and the upstream gradient
 SCALES = (0.01, 0.02, 0.04, 0.08, 0.16, 0.32, 0.64)
 SHARE_MIN = 0.1

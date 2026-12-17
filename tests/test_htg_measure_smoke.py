@@ -867,3 +867,30 @@ if __name__ == "__main__":
     if sys.argv[1:2] != ["--box-python"]:
         sys.exit("this file is a pytest module; `--box-python ...` is the sandbox's interpreter")
     sys.exit(_box_python(sys.argv[2:]))
+
+
+def _rehearse_with_fixture(root, fixture_text, **more_env):
+    """As _rehearse, with a staged htg_fixture.env (Amendment 5: the manifest stages it beside the runner)."""
+    w, runner, env = _stage(root, **more_env)
+    (w / "htg_fixture.env").write_text(fixture_text)
+    with open(w / "outer.log", "w") as outer:
+        done = subprocess.run([BASH, runner.name], cwd=w, env=env, stdin=subprocess.DEVNULL, stdout=outer,
+                              stderr=subprocess.STDOUT, timeout=900)
+    return types.SimpleNamespace(root=root, w=w, rc=done.returncode, calls=_calls(root), env=env)
+
+
+@pytest.mark.parametrize("text", ["HTG_BATCH=16\n", "HTG_BATCH=32; rm -rf /\n", "HTG_BATCH=32\nHTG_BATCH=8\n", "SEQ=512\n"])
+def test_a_fixture_file_that_is_not_registered_is_refused_before_anything_is_installed(tmp_path, text):
+    bad = _rehearse_with_fixture(tmp_path, text)
+    summary = _exit_files(bad, 9)
+    assert "FIXTURE REFUSED" in summary and bad.calls == [], summary
+    assert not _large_files(bad.root)
+
+
+def test_amendment_5s_fixture_reaches_the_box_and_the_default_stays_the_registrations(tmp_path):
+    """The 4,096-token fixture is read from the staged file (comments allowed); without the file, batch 8."""
+    big = _rehearse_with_fixture(tmp_path / "big", "# Amendment 5\nHTG_BATCH=32\n", HTG_SMOKE_FAIL="fetch")
+    assert "fixture: batch 32 x 128" in (big.w / "summary.txt").read_text()
+    plain = _rehearse(tmp_path / "plain", HTG_SMOKE_FAIL="fetch")
+    assert "fixture: batch 8 x 128" in (plain.w / "summary.txt").read_text()
+    assert "HTG_BATCH" in (HTG / "htg_run.sh").read_text() and "export HTG_BATCH" in (HTG / "htg_run.sh").read_text()
