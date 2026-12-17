@@ -122,7 +122,7 @@ def test_the_manifest_templates(family):
     pre = (RPF / "RPF-PREREG.md").read_text()
     assert f"**{lr['worst_usd']:.2f} USD**" in pre
     amend = (RPF / "RPF-PREREG-AMENDMENT-1.md").read_text()
-    assert f"`rpf-{family}-5090-1` to `-3`" in amend or f"`rpf-olmoe-5090-1` to `-3` and `rpf-mixtral-5090-1` to `-3`" in amend
+    assert f"`rpf-{family}-5090-1` to `-3`" in amend and f"`rpf-{family}-5090-r1` to `-r8`" not in pre
 
 
 def test_the_two_readings_fit_the_lane_ceiling():
