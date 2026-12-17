@@ -1,0 +1,29 @@
+KNOBS run=rpf-olmoe-5090-2 family=olmoe n_layers=16 e4b=d46bf20c9ce402f7a6caefb00ca66e244ff840ab gnf4=30adb1bfa76f95f9ce4a4c29734b8f36de907eca model=allenai/OLMoE-1B-7B-0924-Instruct@7f1c97f440f06ce36705e4f2b843edb5925f4498 gpu_class=5090 min_disk_gb=60 min_ram_gb=64 dry=0 cublas=:4096:8
+CUDA_PROBE ok torch=2.8.0+cu128 cc=12.0 sms=170
+GUARD_FIT fit=4500s need=5625s left=7048s
+e4b 0.58.1 @d46bf20c9ce402f7a6caefb00ca66e244ff840ab
+gnf4 0.51.0
+torch 2.8.0+cu128
+transformers 5.18.0
+bitsandbytes 0.50.2
+huggingface_hub 1.33.0
+cc (12, 0)
+rpf_reduce self-test OK (64/64 cases)
+rpf_box self-test OK (7/7 cases)
+premise rc=0: 102 passed in 135.16s (0:02:15)
+premise ok (102 passed, none skipped)
+RPF_DATA staged, sha256 68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5 (registered)
+FETCH allenai/OLMoE-1B-7B-0924-Instruct@7f1c97f440f06ce36705e4f2b843edb5925f4498 /root/.cache/huggingface/hub/models--allenai--OLMoE-1B-7B-0924-Instruct/snapshots/7f1c97f440f06ce36705e4f2b843edb5925f4498
+run rc=0
+RPF_LOAD {"family": "olmoe", "seconds": 14.8, "n_fast": 16, "n_offloaded": 16}
+RPF_WARMUP {"stock_stagings_0": 32, "layer_major_stagings_0": 112, "stock_stagings_1": 32, "layer_major_stagings_1": 32}
+RPF_CENSUS {"L_off": {"flagged_syncs": 145, "rpr": {"built": 128, "recorded": 0, "reused": 0, "fresh": 0, "shape_fallback": 0, "checks": 0, "mismatches": 0}}, "L_on": {"flagged_syncs": 81, "rpr": {"built": 64, "recorded": 64, "reused": 64, "fresh": 0, "shape_fallback": 0, "checks": 1, "mismatches": 0}}}
+RPF_ARM {"tag": "L_off_a", "reuse": false, "oom": null, "mismatch": null, "error": null, "heldout": 1.0263241115026176, "adapter_sha_end": "e26f92d2c40e1b86fd01ef3a69bde627bb4d8313b9580a8c92af18e4eb23c3a4", "median_s": 1.0229785129995435, "peak_alloc": 2484619264}
+RPF_ARM {"tag": "L_on_a", "reuse": true, "oom": null, "mismatch": null, "error": null, "heldout": 1.0150266378186643, "adapter_sha_end": "8fa3810d7659b2aa70166f430e8468c226c30cc005ea3cea9148ab6f450682da", "median_s": 0.8733652994997101, "peak_alloc": 2484619264}
+RPF_ARM {"tag": "L_on_b", "reuse": true, "oom": null, "mismatch": null, "error": null, "heldout": 1.018389815930277, "adapter_sha_end": "e185e059bd233119a2e5391cd5f81bbe35096597a1b0eb9338703809d4a11c30", "median_s": 0.8587683509995259, "peak_alloc": 2488444416}
+RPF_ARM {"tag": "L_off_b", "reuse": false, "oom": null, "mismatch": null, "error": null, "heldout": 1.0283570722676814, "adapter_sha_end": "adaffd59e6e06e2873981c5eaf7140d0f5b3ee519994f46542cfe92c302c08b2", "median_s": 1.0252756914997008, "peak_alloc": 2493338112}
+RPF_ARM {"tag": "PL_off_1", "reuse": false, "oom": null, "mismatch": null, "error": null, "heldout": null, "adapter_sha_end": "1b0798081c417f30e18d4275974e6635ded030b54021521388d5fa3b02719495"}
+RPF_ARM {"tag": "PL_on_1", "reuse": true, "oom": null, "mismatch": null, "error": null, "heldout": null, "adapter_sha_end": "1b0798081c417f30e18d4275974e6635ded030b54021521388d5fa3b02719495"}
+RPF_ARM {"tag": "PL_off_2", "reuse": false, "oom": null, "mismatch": null, "error": null, "heldout": null, "adapter_sha_end": "1b0798081c417f30e18d4275974e6635ded030b54021521388d5fa3b02719495"}
+RPF_ARM {"tag": "PL_on_2", "reuse": true, "oom": null, "mismatch": null, "error": null, "heldout": null, "adapter_sha_end": "1b0798081c417f30e18d4275974e6635ded030b54021521388d5fa3b02719495"}
+RPF_VERDICT {"family": "olmoe", "verdict": "VALID", "P1": "HELD", "P2": "LICENSED", "P4": "HELD", "P5": "HELD", "S": 1.1713065696399163, "delta_ms": 149.61321349983336, "S_vs_band": "above"}

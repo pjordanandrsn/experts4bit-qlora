@@ -1,0 +1,127 @@
+{
+ "tag": "PA_on_1",
+ "loop": "stock",
+ "reuse": true,
+ "model": "/root/.cache/huggingface/hub/models--Qwen--Qwen3-30B-A3B/snapshots/ad44e777bcd18fa416d9da3bd8f70d33ebb85d39",
+ "adapter_sha_at_start": "c54aafeed2d8c4f60eeec8ad7fe30146b8bd6d3b8c78508e01d37a1def42f23b",
+ "adapter_sha_snapshot": "c54aafeed2d8c4f60eeec8ad7fe30146b8bd6d3b8c78508e01d37a1def42f23b",
+ "mem_at_start": 4407663616,
+ "mem_baseline": 4407655424,
+ "warmup": {
+  "stock_stagings_0": 96,
+  "layer_major_stagings_0": 336,
+  "stock_stagings_1": 96,
+  "layer_major_stagings_1": 96
+ },
+ "n_fast": 48,
+ "n_offloaded": 48,
+ "ckpt": {
+  "layers": 48,
+  "skipped": null,
+  "mode": "reentrant"
+ },
+ "dry": false,
+ "probe": true,
+ "det": true,
+ "process": "one process, one load",
+ "versions": {
+  "torch": "2.8.0+cu128",
+  "transformers": "5.18.0",
+  "bitsandbytes": "0.50.2",
+  "gnf4": "0.51.0",
+  "e4b_sha": "a791c4447bf2006ad5c8e6186a568932e714d80c",
+  "gpu": "NVIDIA GeForce RTX 5090",
+  "cublas_workspace_config": ":4096:8"
+ },
+ "recipe": {
+  "seq": 2048,
+  "mb_rows": 2,
+  "accum": 4,
+  "warm": 2,
+  "timed": 32,
+  "seed": 3407,
+  "lr": 0.0002,
+  "r": 16,
+  "alpha": 16
+ },
+ "steps": [
+  {
+   "step": 0,
+   "wall_s": 4.811666241963394,
+   "loss": 1.7779852449893951,
+   "losses": [
+    1.576081395149231,
+    1.6354700326919556,
+    1.8625160455703735,
+    2.0378735065460205
+   ],
+   "losses_hex": [
+    "0x1.937a120000000p+0",
+    "0x1.a2ae2a0000000p+0",
+    "0x1.dccdda0000000p+0",
+    "0x1.04d90a0000000p+1"
+   ],
+   "stagings": 381,
+   "peak_alloc": 7283697664,
+   "rpr": {
+    "built": 192,
+    "recorded": 192,
+    "reused": 192,
+    "fresh": 0,
+    "shape_fallback": 0,
+    "checks": 4,
+    "mismatches": 0
+   },
+   "tokens": 1116,
+   "grad_sha": "567213480560002b0758b75d2ff318d44020fd47b0ed9177634569b8713f0662"
+  },
+  {
+   "step": 1,
+   "wall_s": 5.087681367062032,
+   "loss": 1.9574972987174988,
+   "losses": [
+    3.3088619709014893,
+    1.2381818294525146,
+    1.391971230506897,
+    1.8909741640090942
+   ],
+   "losses_hex": [
+    "0x1.a788ca0000000p+1",
+    "0x1.3cf97c0000000p+0",
+    "0x1.64583a0000000p+0",
+    "0x1.e416e20000000p+0"
+   ],
+   "stagings": 380,
+   "peak_alloc": 7621367808,
+   "rpr": {
+    "built": 192,
+    "recorded": 192,
+    "reused": 192,
+    "fresh": 0,
+    "shape_fallback": 0,
+    "checks": 4,
+    "mismatches": 0
+   },
+   "tokens": 668,
+   "grad_sha": "2d8f62388db1ee243a6ee6cc19dce2b001ebe7934e2d16b2057e69c4a4113e7c"
+  }
+ ],
+ "ring": {
+  "before": {
+   "cuda:0": {
+    "staged": 363638,
+    "waits": 0,
+    "overflow": 0
+   }
+  },
+  "after": {
+   "cuda:0": {
+    "staged": 366036,
+    "waits": 0,
+    "overflow": 0
+   }
+  }
+ },
+ "rpr_disabled": null,
+ "adapter_sha_end": "fda97737809301a72d93e885602ba11877d5817ce323af2cb3c801ab33bf6bce"
+}

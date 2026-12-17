@@ -1,0 +1,48 @@
+fixture: batch 8 x 128
+family: mixtral (mistralai/Mixtral-8x7B-Instruct-v0.1 @eba92302a2861cdc0098cc54bc9f17cb2c47eb61, 32 x 8 experts), disk floor 160 GB
+[2026-12-16T23:59:41Z] frl: install: gnf4 @30adb1bfa76f95f9ce4a4c29734b8f36de907eca + e4b @b2f64d22b6c3e2761e8260ae657cd3217d579e30, transformers 5.18.0, bitsandbytes 0.50.2
+frl tripwire OK 0.58.1 0.51.0 2.8.0+cu128 5.18.0 0.50.2 NVIDIA L40S (8, 9)
+NVIDIA L40S, 46068 MiB, 595.91.07, 4, 16
+Model name:                              INTEL(R) XEON(R) PLATINUM 8558
+MemTotal:       2113417928 kB
+MemAvailable:   1909011124 kB
+overlay         220G  484M  220G   1% /
+fetch decoder OK: brotli 1.2.1 httpx2 2.18.1 huggingface_hub 2.7.0
+[2026-12-17T00:01:36Z] frl: fetch mistralai/Mixtral-8x7B-Instruct-v0.1 @eba92302a2861cdc0098cc54bc9f17cb2c47eb61
+mixtral: fetched 87G on attempt 1 of 3
+[2026-12-17T00:26:49Z] frl: bake -> /root/frl-arena/mixtral.nf4
+bake rc=0 24G nf4 bake complete: 256 rows (25.4 GB) in 343s
+[2026-12-17T00:32:38Z] frl: process step_R_b_1689_1 (E4B_HYBRID_TRAIN_GATHER=rows, FRL_ROUTER=bf16)
+step_R_b_1689_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "R", "placement": "A", "enable_count": 32}
+[2026-12-17T00:34:42Z] frl: process step_T_b_1689_1 (E4B_HYBRID_TRAIN_GATHER=tokens, FRL_ROUTER=bf16)
+step_T_b_1689_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "T", "placement": "A", "enable_count": 32}
+[2026-12-17T00:36:38Z] frl: process step_R_f_1689_1 (E4B_HYBRID_TRAIN_GATHER=rows, FRL_ROUTER=fp32)
+step_R_f_1689_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "R", "placement": "A", "enable_count": 32}
+[2026-12-17T00:38:35Z] frl: process step_T_f_1689_1 (E4B_HYBRID_TRAIN_GATHER=tokens, FRL_ROUTER=fp32)
+step_T_f_1689_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "T", "placement": "A", "enable_count": 32}
+[2026-12-17T00:40:30Z] frl: process step_R_b_2711_1 (E4B_HYBRID_TRAIN_GATHER=rows, FRL_ROUTER=bf16)
+step_R_b_2711_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "R", "placement": "A", "enable_count": 32}
+[2026-12-17T00:42:26Z] frl: process step_T_b_2711_1 (E4B_HYBRID_TRAIN_GATHER=tokens, FRL_ROUTER=bf16)
+step_T_b_2711_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "T", "placement": "A", "enable_count": 32}
+[2026-12-17T00:44:20Z] frl: process step_R_f_2711_1 (E4B_HYBRID_TRAIN_GATHER=rows, FRL_ROUTER=fp32)
+step_R_f_2711_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "R", "placement": "A", "enable_count": 32}
+[2026-12-17T00:46:19Z] frl: process step_T_f_2711_1 (E4B_HYBRID_TRAIN_GATHER=tokens, FRL_ROUTER=fp32)
+step_T_f_2711_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "T", "placement": "A", "enable_count": 32}
+[2026-12-17T00:48:16Z] frl: process step_R_b_3733_1 (E4B_HYBRID_TRAIN_GATHER=rows, FRL_ROUTER=bf16)
+step_R_b_3733_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "R", "placement": "A", "enable_count": 32}
+[2026-12-17T00:50:12Z] frl: process step_T_b_3733_1 (E4B_HYBRID_TRAIN_GATHER=tokens, FRL_ROUTER=bf16)
+step_T_b_3733_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "T", "placement": "A", "enable_count": 32}
+[2026-12-17T00:52:05Z] frl: process step_R_f_3733_1 (E4B_HYBRID_TRAIN_GATHER=rows, FRL_ROUTER=fp32)
+step_R_f_3733_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "R", "placement": "A", "enable_count": 32}
+[2026-12-17T00:54:00Z] frl: process step_T_f_3733_1 (E4B_HYBRID_TRAIN_GATHER=tokens, FRL_ROUTER=fp32)
+step_T_f_3733_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "T", "placement": "A", "enable_count": 32}
+[2026-12-17T00:55:54Z] frl: process step_R_b_1689_2 (E4B_HYBRID_TRAIN_GATHER=rows, FRL_ROUTER=bf16)
+step_R_b_1689_2 rc=0 HTG_RECEIPT {"stage": "step", "arm": "R", "placement": "A", "enable_count": 32}
+[2026-12-17T00:57:50Z] frl: process step_T_b_1689_2 (E4B_HYBRID_TRAIN_GATHER=tokens, FRL_ROUTER=bf16)
+step_T_b_1689_2 rc=0 HTG_RECEIPT {"stage": "step", "arm": "T", "placement": "A", "enable_count": 32}
+[2026-12-17T00:59:47Z] frl: process step_R_f_1689_2 (E4B_HYBRID_TRAIN_GATHER=rows, FRL_ROUTER=fp32)
+step_R_f_1689_2 rc=0 HTG_RECEIPT {"stage": "step", "arm": "R", "placement": "A", "enable_count": 32}
+[2026-12-17T01:01:43Z] frl: process step_T_f_1689_2 (E4B_HYBRID_TRAIN_GATHER=tokens, FRL_ROUTER=fp32)
+step_T_f_1689_2 rc=0 HTG_RECEIPT {"stage": "step", "arm": "T", "placement": "A", "enable_count": 32}
+reduce rc=0 FRL_VERDICT {"part": "b", "verdicts": {"P5": "FALSIFIED", "P7": "HELD", "P8": "REPORTED"}, "void": []}
+FRL steps done: 16 of 16 receipts

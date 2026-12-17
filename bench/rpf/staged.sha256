@@ -1,0 +1,6 @@
+# Names as the BOX sees them after staging ($RPF_HOME, /root/rpf on a rental). The box runs `sha256sum -c` on this
+# file; rpf_drive.sh and tests/test_rpf_kit.py resolve each name to bench/rpf and compare.
+1b2770968b01bb00b58cc24266b6bb2e3b92a64c798b514cc274b022c06cff23  rpf_run.sh
+060dfa7a817b3cce51a9e0ad0e4246bec37f1ee34758338807f5506b8c046f71  rpf_box.py
+7dc0576c95fcdfd298ed2246a99447a19d238ad65934c1214b8ebaf3a08a661c  rpf_reduce.py
+940de6b1f12940f6ee79d5b748ff278f68cb04eb621c10fbee59430342ea3487  rpf_tiny.py

@@ -1,0 +1,58 @@
+[15:34:49]   host CPUs: 192 visible, quota 23.04, torch threads 96, OMP_NUM_THREADS=None
+[15:34:50]   checkpoint: local directory /root/.cache/huggingface/hub/models--Qwen--Qwen3-30B-A3B/snapshots/ad44e777bcd18fa416d9da3bd8f70d33ebb85d39
+[15:34:50]   fusing + quantizing experts (up to 48x128) to nf4 (streaming)...
+[15:34:50]   host-side fuse: intra-op threads 96 -> 24 (the container's CPU quota / affinity)
+[15:35:50]   quantized experts on 48/48 MoE layers (128 experts each)
+[15:35:50]   offloaded 48 layers' 4-bit experts to pinned CPU RAM (streamed to GPU one layer at a time during train/eval)
+[15:35:50] offload env: PCIe NVIDIA GeForce RTX 5090, 4, 4, 16, 16
+[15:35:51] offload env: pinned H2D ceiling 20.05 GB/s (256 MB x 20)
+[15:35:51] offload env: pageable H2D ceiling 19.94 GB/s (256 MB x 20)
+[15:35:51]   loading non-expert weights (attention/embeddings/router/norms/dense-mlp)...
+RPX_LOAD {"seconds": 76.4, "n_fast": 48, "n_offloaded": 48}
+RPX_WARMUP {"arm": "1off", "wall_s": 12.221088327933103, "stagings": 336, "rpr": {"built": 624, "recorded": 0, "reused": 0, "fresh": 0, "shape_fallback": 0, "checks": 0, "mismatches": 0}, "xmb": {"dispatches": 0, "micro_batches": 0}, "error": null}
+RPX_WARMUP {"arm": "1on", "wall_s": 3.040315055055544, "stagings": 96, "rpr": {"built": 192, "recorded": 192, "reused": 192, "fresh": 0, "shape_fallback": 0, "checks": 1, "mismatches": 0}, "xmb": {"dispatches": 0, "micro_batches": 0}, "error": null}
+RPX_WARMUP {"arm": "4off", "wall_s": 18.270996698993258, "stagings": 528, "rpr": {"built": 528, "recorded": 0, "reused": 0, "fresh": 0, "shape_fallback": 0, "checks": 0, "mismatches": 0}, "xmb": {"dispatches": 288, "micro_batches": 576}, "error": null}
+RPX_WARMUP {"arm": "4on", "wall_s": 2.2333930539898574, "stagings": 96, "rpr": {"built": 48, "recorded": 48, "reused": 48, "fresh": 0, "shape_fallback": 0, "checks": 1, "mismatches": 0}, "xmb": {"dispatches": 96, "micro_batches": 384}, "error": null}
+RPX_CENSUS {"arms": {"1off": {"flagged_syncs": 409, "rpr": {"built": 384, "recorded": 0, "reused": 0, "fresh": 0, "shape_fallback": 0, "checks": 0, "mismatches": 0}, "xmb": {"dispatches": 0, "micro_batches": 0}}, "1on": {"flagged_syncs": 217, "rpr": {"built": 192, "recorded": 192, "reused": 192, "fresh": 0, "shape_fallback": 0, "checks": 1, "mismatches": 0}, "xmb": {"dispatches": 0, "micro_batches": 0}}, "4off": {"flagged_syncs": 120, "rpr": {"built": 96, "recorded": 0, "reused": 0, "fresh": 0, "shape_fallback": 0, "checks": 0, "mismatches": 0}, "xmb": {"dispatches": 96, "micro_batches": 384}}, "4on": {"flagged_syncs": 73, "rpr": {"built": 48, "recorded": 48, "reused": 48, "fresh": 0, "shape_fallback": 0, "checks": 1, "mismatches": 0}, "xmb": {"dispatches": 96, "micro_batches": 384}}}, "error": null}
+RPX_STEP {"step": 0, "walls": {"1off_a": 3.6222, "1on_a": 2.8767, "4on_a": 2.1979, "4off_a": 2.5106, "4off_b": 2.532, "4on_b": 2.2319, "1on_b": 3.2829, "1off_b": 4.1614}}
+RPX_STEP {"step": 1, "walls": {"1on_a": 6.0119, "4off_a": 3.0574, "1off_a": 4.5479, "4on_a": 2.0627, "4on_b": 2.1038, "1off_b": 3.7681, "4off_b": 2.653, "1on_b": 2.9916}}
+RPX_STEP {"step": 2, "walls": {"4off_a": 2.644, "4on_a": 2.5565, "1on_a": 3.1039, "1off_a": 3.7121, "1off_b": 3.7052, "1on_b": 2.9843, "4on_b": 2.4523, "4off_b": 2.5254}}
+RPX_STEP {"step": 3, "walls": {"4on_a": 2.2679, "1off_a": 3.6089, "4off_a": 2.5203, "1on_a": 2.8875, "1on_b": 2.9034, "4off_b": 2.5223, "1off_b": 3.5982, "4on_b": 2.2719}}
+RPX_STEP {"step": 4, "walls": {"1off_b": 4.3443, "1on_b": 2.863, "4on_b": 2.1333, "4off_b": 2.5108, "4off_a": 2.5049, "4on_a": 2.1256, "1on_a": 2.864, "1off_a": 3.5613}}
+RPX_STEP {"step": 5, "walls": {"1on_b": 2.8813, "4off_b": 2.5196, "1off_b": 3.5735, "4on_b": 2.1472, "4on_a": 2.1444, "1off_a": 3.5629, "4off_a": 2.5142, "1on_a": 2.8621}}
+RPX_STEP {"step": 6, "walls": {"4off_b": 2.5242, "4on_b": 2.0401, "1on_b": 2.8845, "1off_b": 3.5733, "1off_a": 3.6638, "1on_a": 2.9616, "4on_a": 2.0414, "4off_a": 2.5068}}
+RPX_STEP {"step": 7, "walls": {"4on_b": 1.9155, "1off_b": 3.568, "4off_b": 2.479, "1on_b": 2.8548, "1on_a": 2.8507, "4off_a": 2.5008, "1off_a": 3.5565, "4on_a": 1.9012}}
+RPX_STEP {"step": 8, "walls": {"1off_a": 3.6021, "1on_a": 2.8771, "4on_a": 2.049, "4off_a": 2.5023, "4off_b": 2.5105, "4on_b": 2.0533, "1on_b": 2.8751, "1off_b": 3.5629}}
+RPX_STEP {"step": 9, "walls": {"1on_a": 2.8878, "4off_a": 2.4892, "1off_a": 3.5274, "4on_a": 2.0836, "4on_b": 2.0804, "1off_b": 3.5596, "4off_b": 2.4793, "1on_b": 2.8394}}
+RPX_STEP {"step": 10, "walls": {"4off_a": 2.5393, "4on_a": 2.3401, "1on_a": 2.9291, "1off_a": 3.6152, "1off_b": 3.6159, "1on_b": 2.9081, "4on_b": 2.3379, "4off_b": 2.5327}}
+RPX_STEP {"step": 11, "walls": {"4on_a": 2.189, "1off_a": 3.5935, "4off_a": 2.5259, "1on_a": 2.8729, "1on_b": 2.8788, "4off_b": 2.5266, "1off_b": 3.8403, "4on_b": 2.1866}}
+RPX_STEP {"step": 12, "walls": {"1off_b": 3.5799, "1on_b": 2.8614, "4on_b": 1.9586, "4off_b": 2.5736, "4off_a": 2.5068, "4on_a": 2.0046, "1on_a": 2.8949, "1off_a": 3.9097}}
+RPX_STEP {"step": 13, "walls": {"1on_b": 3.3134, "4off_b": 2.7907, "1off_b": 4.1077, "4on_b": 2.081, "4on_a": 2.1058, "1off_a": 4.1989, "4off_a": 3.1235, "1on_a": 3.186}}
+RPX_STEP {"step": 14, "walls": {"4off_b": 2.7437, "4on_b": 2.043, "1on_b": 3.4063, "1off_b": 4.0586, "1off_a": 4.1434, "1on_a": 3.2801, "4on_a": 2.0792, "4off_a": 2.8717}}
+RPX_STEP {"step": 15, "walls": {"4on_b": 2.1778, "1off_b": 4.3666, "4off_b": 2.932, "1on_b": 3.6033, "1on_a": 3.4567, "4off_a": 2.8494, "1off_a": 4.2278, "4on_a": 2.1577}}
+RPX_STEP {"step": 16, "walls": {"1off_a": 4.2034, "1on_a": 3.4583, "4on_a": 2.2062, "4off_a": 2.7115, "4off_b": 2.5176, "4on_b": 1.9459, "1on_b": 2.963, "1off_b": 3.6303}}
+RPX_STEP {"step": 17, "walls": {"1on_a": 3.0915, "4off_a": 3.155, "1off_a": 4.6766, "4on_a": 2.3667, "4on_b": 2.3759, "1off_b": 4.6219, "4off_b": 3.1104, "1on_b": 3.4768}}
+RPX_STEP {"step": 18, "walls": {"4off_a": 2.6571, "4on_a": 1.9704, "1on_a": 2.9342, "1off_a": 4.8994, "1off_b": 4.5949, "1on_b": 3.8011, "4on_b": 2.3884, "4off_b": 3.1807}}
+RPX_STEP {"step": 19, "walls": {"4on_a": 2.4279, "1off_a": 4.6464, "4off_a": 3.1904, "1on_a": 3.825, "1on_b": 3.8274, "4off_b": 3.1692, "1off_b": 4.5899, "4on_b": 2.3998}}
+RPX_STEP {"step": 20, "walls": {"1off_b": 4.2883, "1on_b": 3.2127, "4on_b": 2.2213, "4off_b": 2.5089, "4off_a": 2.5146, "4on_a": 2.2202, "1on_a": 2.8779, "1off_a": 3.5929}}
+RPX_STEP {"step": 21, "walls": {"1on_b": 2.8783, "4off_b": 2.5111, "1off_b": 3.553, "4on_b": 2.0289, "4on_a": 2.0275, "1off_a": 3.5629, "4off_a": 2.511, "1on_a": 2.8549}}
+RPX_STEP {"step": 22, "walls": {"4off_b": 2.5131, "4on_b": 1.9779, "1on_b": 2.8615, "1off_b": 3.5441, "1off_a": 3.6626, "1on_a": 2.8555, "4on_a": 1.9807, "4off_a": 2.5109}}
+RPX_STEP {"step": 23, "walls": {"4on_b": 2.0081, "1off_b": 3.5752, "4off_b": 2.5082, "1on_b": 2.8656, "1on_a": 2.8608, "4off_a": 2.5081, "1off_a": 3.5601, "4on_a": 2.0155}}
+RPX_STEP {"step": 24, "walls": {"1off_a": 3.5753, "1on_a": 2.8598, "4on_a": 1.9874, "4off_a": 2.5018, "4off_b": 2.5055, "4on_b": 1.9847, "1on_b": 2.8567, "1off_b": 3.5426}}
+RPX_STEP {"step": 25, "walls": {"1on_a": 2.9032, "4off_a": 2.5145, "1off_a": 3.602, "4on_a": 2.2275, "4on_b": 2.2222, "1off_b": 3.5824, "4off_b": 2.529, "1on_b": 3.13}}
+RPX_STEP {"step": 26, "walls": {"4off_a": 2.5155, "4on_a": 2.0317, "1on_a": 2.8884, "1off_a": 3.6023, "1off_b": 3.5639, "1on_b": 2.8546, "4on_b": 2.0337, "4off_b": 2.5078}}
+RPX_STEP {"step": 27, "walls": {"4on_a": 2.0671, "1off_a": 3.5659, "4off_a": 2.5072, "1on_a": 2.8447, "1on_b": 2.8493, "4off_b": 2.5069, "1off_b": 3.574, "4on_b": 2.0691}}
+RPX_STEP {"step": 28, "walls": {"1off_b": 3.5571, "1on_b": 3.0177, "4on_b": 1.9403, "4off_b": 2.5012, "4off_a": 2.5376, "4on_a": 1.9171, "1on_a": 2.8537, "1off_a": 3.5395}}
+RPX_STEP {"step": 29, "walls": {"1on_b": 2.8686, "4off_b": 2.5181, "1off_b": 3.5437, "4on_b": 1.9857, "4on_a": 1.9854, "1off_a": 3.5512, "4off_a": 2.5123, "1on_a": 2.8577}}
+RPX_STEP {"step": 30, "walls": {"4off_b": 2.499, "4on_b": 1.9177, "1on_b": 2.8763, "1off_b": 3.5335, "1off_a": 3.5389, "1on_a": 2.8369, "4on_a": 1.922, "4off_a": 2.4899}}
+RPX_STEP {"step": 31, "walls": {"4on_b": 2.0108, "1off_b": 3.5643, "4off_b": 2.5036, "1on_b": 2.8709, "1on_a": 2.8613, "4off_a": 2.509, "1off_a": 3.5599, "4on_a": 2.013}}
+RPX_STEP {"step": 32, "walls": {"1off_a": 3.5741, "1on_a": 2.8514, "4on_a": 2.0947, "4off_a": 2.5051, "4off_b": 2.5035, "4on_b": 2.0919, "1on_b": 2.9037, "1off_b": 3.576}}
+RPX_STEP {"step": 33, "walls": {"1on_a": 2.8964, "4off_a": 2.5198, "1off_a": 3.5736, "4on_a": 2.2978, "4on_b": 2.295, "1off_b": 3.5828, "4off_b": 2.5136, "1on_b": 2.8724}}
+RPX_PROBE {"tag": "P4_off_1", "error": null, "adapter_sha_end": "ee8edd6e014a28d3203422787e59aafc861182f0828e843b8b9f282e9a4e67a1"}
+RPX_PROBE {"tag": "P4_on_1", "error": null, "adapter_sha_end": "ee8edd6e014a28d3203422787e59aafc861182f0828e843b8b9f282e9a4e67a1"}
+RPX_PROBE {"tag": "P4_off_2", "error": null, "adapter_sha_end": "ee8edd6e014a28d3203422787e59aafc861182f0828e843b8b9f282e9a4e67a1"}
+RPX_PROBE {"tag": "P4_on_2", "error": null, "adapter_sha_end": "ee8edd6e014a28d3203422787e59aafc861182f0828e843b8b9f282e9a4e67a1"}
+RPX_PROBE {"tag": "P1_off_1", "error": null, "adapter_sha_end": "8145a24d792f1cf3434c9c003c123d86dd599541f0ebbc9a68748b4cf6622fb9"}
+RPX_PROBE {"tag": "P1_on_1", "error": null, "adapter_sha_end": "8145a24d792f1cf3434c9c003c123d86dd599541f0ebbc9a68748b4cf6622fb9"}
+RPX_PROBE {"tag": "P1_off_2", "error": null, "adapter_sha_end": "8145a24d792f1cf3434c9c003c123d86dd599541f0ebbc9a68748b4cf6622fb9"}
+RPX_PROBE {"tag": "P1_on_2", "error": null, "adapter_sha_end": "8145a24d792f1cf3434c9c003c123d86dd599541f0ebbc9a68748b4cf6622fb9"}

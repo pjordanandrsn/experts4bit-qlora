@@ -1,0 +1,225 @@
+{
+ "P1": {
+  "verdict": "HELD"
+ },
+ "P1_g1_control": {
+  "verdict": "HELD"
+ },
+ "P2": {
+  "c4_over_c1": {
+   "a": 2.776864284968063,
+   "b": 2.8016627648932846
+  },
+  "rho": {
+   "a": 0.6833121538926646,
+   "b": 0.6894143976438972
+  },
+  "verdict": "FALSIFIED"
+ },
+ "P3": {
+  "I": {
+   "a": 0.9831799956856164,
+   "b": 0.999949074260338
+  },
+  "verdict": "MULTIPLICATIVE"
+ },
+ "P4": {
+  "bar_mib": 16.0,
+  "g1_delta_mib": {
+   "a": 0.0,
+   "b": 0.0
+  },
+  "g4_delta_mib": {
+   "a": 0.4345703125,
+   "b": 0.4345703125
+  },
+  "verdict": "HELD"
+ },
+ "P5": {
+  "verdict": "HELD",
+  "where": []
+ },
+ "P6": {
+  "1off-1on": 192,
+  "1off-4off": 289,
+  "4off-4on": 47,
+  "census": {
+   "1off": {
+    "flagged_syncs": 409,
+    "rpr": {
+     "built": 384,
+     "checks": 0,
+     "fresh": 0,
+     "mismatches": 0,
+     "recorded": 0,
+     "reused": 0,
+     "shape_fallback": 0
+    },
+    "xmb": {
+     "dispatches": 0,
+     "micro_batches": 0
+    }
+   },
+   "1on": {
+    "flagged_syncs": 217,
+    "rpr": {
+     "built": 192,
+     "checks": 1,
+     "fresh": 0,
+     "mismatches": 0,
+     "recorded": 192,
+     "reused": 192,
+     "shape_fallback": 0
+    },
+    "xmb": {
+     "dispatches": 0,
+     "micro_batches": 0
+    }
+   },
+   "4off": {
+    "flagged_syncs": 120,
+    "rpr": {
+     "built": 96,
+     "checks": 0,
+     "fresh": 0,
+     "mismatches": 0,
+     "recorded": 0,
+     "reused": 0,
+     "shape_fallback": 0
+    },
+    "xmb": {
+     "dispatches": 96,
+     "micro_batches": 384
+    }
+   },
+   "4on": {
+    "flagged_syncs": 73,
+    "rpr": {
+     "built": 48,
+     "checks": 1,
+     "fresh": 0,
+     "mismatches": 0,
+     "recorded": 48,
+     "reused": 48,
+     "shape_fallback": 0
+    },
+    "xmb": {
+     "dispatches": 96,
+     "micro_batches": 384
+    }
+   }
+  },
+  "registered": {
+   "1off-1on": 191,
+   "1off-4off": 288,
+   "4off-4on": 47
+  }
+ },
+ "gross": {
+  "G1": {
+   "held": true,
+   "max_rel_diff": 0.009420458309198486
+  },
+  "G2": {
+   "cosines": {
+    "1off_a": 1.0,
+    "1off_b": 0.9999237969787151,
+    "1on_a": 0.9999245790973325,
+    "1on_b": 0.9999316444533576,
+    "4off_a": 0.9824834079571108,
+    "4off_b": 0.9824617677240812,
+    "4on_a": 0.9825304648625198,
+    "4on_b": 0.9824904594303864
+   },
+   "held": true,
+   "min_cosine_g4": 0.9824617677240812
+  }
+ },
+ "reasons": [],
+ "reporting": {
+  "N1_step0_g4_equals_g1": false,
+  "same_g_losses_equal_every_step": true
+ },
+ "speed": {
+  "per_draw": {
+   "a": {
+    "I": 0.9831799956856164,
+    "S_R1": 1.247300298096674,
+    "S_R4": 1.2383266593948417,
+    "S_X4": 1.4252243735840708,
+    "S_both": 1.7707856314935826,
+    "d_1": 0.7145032035768963,
+    "d_4": 0.48822872299933806,
+    "medians": {
+     "1off": 3.597743375459686,
+     "1on": 2.8826855219667777,
+     "4off": 2.5143677280284464,
+     "4on": 2.081381290452555
+    },
+    "rho": 0.6833121538926646,
+    "rho_prod": 0.7016446889626003,
+    "slow_share_1off": 0.21875
+   },
+   "b": {
+    "I": 0.999949074260338,
+    "S_R1": 1.2399197566866427,
+    "S_R4": 1.2413962006009132,
+    "S_X4": 1.426101762647424,
+    "S_both": 1.782470698283952,
+    "d_1": 0.708596310520079,
+    "d_4": 0.4885164985898882,
+    "medians": {
+     "1off": 3.5779739759746008,
+     "1on": 2.8800372920231894,
+     "4off": 2.515586091496516,
+     "4on": 2.0747901370050386
+    },
+    "rho": 0.6894143976438972,
+    "rho_prod": 0.701212307660716,
+    "slow_share_1off": 0.25
+   }
+  },
+  "reporting": {
+   "S_R1": {
+    "band": [
+     1.0029,
+     1.012
+    ],
+    "inside": false,
+    "min": 1.2399197566866427
+   },
+   "S_R4": {
+    "band": [
+     1.0008,
+     1.0045
+    ],
+    "inside": false,
+    "min": 1.2383266593948417
+   },
+   "S_X4": {
+    "band": [
+     1.07,
+     1.55
+    ],
+    "inside": true,
+    "min": 1.4252243735840708
+   },
+   "S_both": {
+    "band": [
+     1.0708,
+     1.557
+    ],
+    "inside": false,
+    "min": 1.7707856314935826
+   },
+   "product_S_R1_x_S_X4": 1.7671638585182339
+  },
+  "self_pairs": {
+   "1off": 0.9980084846127372,
+   "1on": 1.0020895779072383,
+   "4off": 0.9999619662316965,
+   "4on": 0.9989676813406458
+  }
+ },
+ "verdict": "VALID"
+}

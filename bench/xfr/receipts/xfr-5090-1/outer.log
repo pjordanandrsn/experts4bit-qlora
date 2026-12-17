@@ -1,0 +1,40 @@
+KNOBS e4b=5d740b5c5f9adf3f6c6e5ebeda37c91758b02707 gnf4=30adb1bfa76f95f9ce4a4c29734b8f36de907eca model=Qwen/Qwen3-30B-A3B@ad44e777bcd18fa416d9da3bd8f70d33ebb85d39 min_disk_gb=120 min_ram_gb=64
+CUDA_PROBE ok torch=2.8.0+cu128 cc=12.0 name=NVIDIA_GeForce_RTX_5090
+XFR_DATA staged, sha256 68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5 (registered)
+NVIDIA GeForce RTX 5090, 32607 MiB, 615.71.09, 4, 16
+CPU(s):                                  48
+Model name:                              AMD Ryzen Threadripper 3960X 24-Core Processor
+MemTotal:       263786072 kB
+MemAvailable:   252427992 kB
+overlay         200G   80M  200G   1% /
+[2026-12-17T15:23:37Z] xfr: install: gnf4 @30adb1bfa76f95f9ce4a4c29734b8f36de907eca + e4b @5d740b5c5f9adf3f6c6e5ebeda37c91758b02707, transformers 5.18.0, bitsandbytes 0.50.2, huggingface_hub < 2
+xfr tripwire OK 0.58.1 0.51.0 2.8.0+cu128 5.18.0 NVIDIA GeForce RTX 5090 (12, 0)
+xfr_reduce self-test OK (13 cases)
+xfr_box self-test OK (6 cases)
+premise rc=0: 72 passed in 41.72s
+premise ok (72 passed, none skipped)
+[2026-12-17T15:25:34Z] xfr: fetch Qwen/Qwen3-30B-A3B @ad44e777bcd18fa416d9da3bd8f70d33ebb85d39
+FETCH Qwen/Qwen3-30B-A3B@ad44e777bcd18fa416d9da3bd8f70d33ebb85d39 57G
+[2026-12-17T15:59:20Z] xfr: the bf16 process
+box bf16 rc=0
+XFR_LOAD {"router": "bf16", "seconds": 67.4, "n_fast": 48, "n_offloaded": 48}
+XFR_WARMUP {"moe_group": 1, "losses_hex": ["0x1.937a120000000p+0", "0x1.a2ae2a0000000p+0", "0x1.dccdda0000000p+0", "0x1.04d90a0000000p+1"], "stagings": 336, "guard": null}
+XFR_WARMUP {"moe_group": 2, "losses_hex": ["0x1.96d4360000000p+0", "0x1.a3fcb20000000p+0", "0x1.db43180000000p+0", "0x1.074e1c0000000p+1"], "stagings": 528, "guard": {"moe_group": 2, "equal": false, "max_abs_diff": 0.019197702407836914, "max_rel_diff": 0.009420458309198486, "grouped": [1.5891755819320679, 1.64057457447052, 1.856492519378662, 2.0570712089538574], "stock": [1.576081395149231, 1.6354
+XFR_WARMUP {"moe_group": 4, "losses_hex": ["0x1.96c3820000000p+0", "0x1.a227940000000p+0", "0x1.db43180000000p+0", "0x1.074e1c0000000p+1"], "stagings": 528, "guard": {"moe_group": 4, "equal": false, "max_abs_diff": 0.019197702407836914, "max_rel_diff": 0.009420458309198486, "grouped": [1.5889207124710083, 1.6334164142608643, 1.856492519378662, 2.0570712089538574], "stock": [1.576081395149231, 1.63
+XFR_PASS {"pass": "G1a", "g": 1, "losses": [1.576081395149231, 1.6354700326919556, 1.8625160455703735, 2.0378735065460205], "xmb": {"dispatches": 0, "micro_batches": 0}}
+XFR_PASS {"pass": "G2", "g": 2, "losses": [1.5891755819320679, 1.64057457447052, 1.856492519378662, 2.0570712089538574], "xmb": {"dispatches": 192, "micro_batches": 384}}
+XFR_PASS {"pass": "G4", "g": 4, "losses": [1.5889207124710083, 1.6334164142608643, 1.856492519378662, 2.0570712089538574], "xmb": {"dispatches": 96, "micro_batches": 384}}
+XFR_PASS {"pass": "G1b", "g": 1, "losses": [1.576081395149231, 1.6354700326919556, 1.8625160455703735, 2.0378735065460205], "xmb": {"dispatches": 0, "micro_batches": 0}}
+XFR_DONE {"router": "bf16", "real_tokens": 766, "positions": [114, 184, 332, 486], "complete": true}
+[2026-12-17T16:01:38Z] xfr: the fp32 process
+box fp32 rc=0
+XFR_LOAD {"router": "fp32", "seconds": 67.2, "n_fast": 48, "n_offloaded": 48}
+XFR_WARMUP {"moe_group": 1, "losses_hex": ["0x1.90ac480000000p+0", "0x1.a0e3ee0000000p+0", "0x1.e202b40000000p+0", "0x1.0503080000000p+1"], "stagings": 336, "guard": null}
+XFR_WARMUP {"moe_group": 2, "losses_hex": ["0x1.90ac480000000p+0", "0x1.a0d1a60000000p+0", "0x1.e202b40000000p+0", "0x1.0531da0000000p+1"], "stagings": 528, "guard": {"moe_group": 2, "equal": false, "max_abs_diff": 0.001428842544555664, "max_rel_diff": 0.0007007032521142695, "grouped": [1.5651288032531738, 1.6281989812850952, 1.8828537464141846, 2.040583848953247], "stock": [1.5651288032531738, 1.
+XFR_WARMUP {"moe_group": 4, "losses_hex": ["0x1.90045e0000000p+0", "0x1.a0e3ee0000000p+0", "0x1.e14e660000000p+0", "0x1.0503080000000p+1"], "stagings": 528, "guard": {"moe_group": 4, "equal": false, "max_abs_diff": 0.0027512311935424805, "max_rel_diff": 0.0016370315688966897, "grouped": [1.5625666379928589, 1.628477931022644, 1.880102515220642, 2.0391550064086914], "stock": [1.5651288032531738, 1.
+XFR_PASS {"pass": "G1a", "g": 1, "losses": [1.5651288032531738, 1.628477931022644, 1.8828537464141846, 2.0391550064086914], "xmb": {"dispatches": 0, "micro_batches": 0}}
+XFR_PASS {"pass": "G2", "g": 2, "losses": [1.5651288032531738, 1.6281989812850952, 1.8828537464141846, 2.040583848953247], "xmb": {"dispatches": 192, "micro_batches": 384}}
+XFR_PASS {"pass": "G4", "g": 4, "losses": [1.5625666379928589, 1.628477931022644, 1.880102515220642, 2.0391550064086914], "xmb": {"dispatches": 96, "micro_batches": 384}}
+XFR_PASS {"pass": "G1b", "g": 1, "losses": [1.5651288032531738, 1.628477931022644, 1.8828537464141846, 2.0391550064086914], "xmb": {"dispatches": 0, "micro_batches": 0}}
+XFR_DONE {"router": "fp32", "real_tokens": 766, "positions": [114, 184, 332, 486], "complete": true}
+XFR_VERDICT {"verdicts": {"P0_bf16": "HELD", "P0_fp32": "HELD", "P1": "REPORTED", "P2": "HELD", "P3": "REPORTED", "P4": "HELD", "P5": "FALSIFIED"}, "answer": {"P2": "HELD", "P5": "FALSIFIED"}}

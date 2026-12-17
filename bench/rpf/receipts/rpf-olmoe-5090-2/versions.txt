@@ -1,0 +1,7 @@
+e4b 0.58.1 @d46bf20c9ce402f7a6caefb00ca66e244ff840ab
+gnf4 0.51.0
+torch 2.8.0+cu128
+transformers 5.18.0
+bitsandbytes 0.50.2
+huggingface_hub 1.33.0
+cc (12, 0)
