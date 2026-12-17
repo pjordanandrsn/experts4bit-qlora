@@ -59,7 +59,7 @@ From `docs/claims.json`. Each cell counts the current claims for that family and
 | family | `kernel` | `offload` | `parity` | `quality` | `serve` | `train` | newest |
 |---|---|---|---|---|---|---|---|
 | `olmoe` | 1 | - | - | 1 | 14 | 23 | 2026-10-24 |
-| `qwen3_moe` | 5 | - | 4 +1 private | - | 135 +2 private | 137 | 2026-12-16 |
+| `qwen3_moe` | 6 | - | 4 +1 private | - | 135 +2 private | 137 | 2026-12-17 |
 | `gemma4_text` | - | - | 2 +1 private | 0 +1 private | 9 | 13 | 2026-10-10 |
 | `granitemoe` | - | - | 0 +1 private | 1 | 19 | 20 | 2026-10-18 |
 | `gpt_oss` | - | - | 1 +1 private | - | 14 | 10 | 2026-10-09 |
@@ -68,7 +68,7 @@ From `docs/claims.json`. Each cell counts the current claims for that family and
 | `granitemoehybrid` | - | - | - | - | - | 3 | 2026-10-04 |
 | `ernie4_5_moe` | - | - | - | - | - | 3 | 2026-10-04 |
 | `nemotron_h` | - | - | - | - | - | 3 | 2026-10-04 |
-| `qwen3_5_moe` | - | - | - | - | 7 | 14 | 2026-10-09 |
+| `qwen3_5_moe` | 1 | - | - | - | 7 | 14 | 2026-12-17 |
 
 ## Claims not mapped to a family
 
@@ -76,7 +76,7 @@ Their `model` field names no repository in `tools/family_matrix.py`'s `REPO_FAMI
 
 | `model` | claims |
 |---|---|
-| (no `model`) | 19 |
+| (no `model`) | 21 |
 | five MoE families on two RTX 5090 boxes | 1 |
 | mistralai/Mistral-7B-v0.1 @ 27d67f1b5f57dc0953326b2601d68371d40ea8da | 1 |
 | moonshotai/Kimi-K3 | 6 |

@@ -1,0 +1,8 @@
+ESCALE_CELL uniform E=4096 B=1 T3=refused/None T1=19.519000000000005/True T2=29.999000000000024/True T4=None/True
+ESCALE_CELL uniform E=4096 B=2 T3=refused/None T1=39.90350000000001/True T2=184.39999999999998/True T4=None/True
+ESCALE_CELL uniform E=4096 B=4 T3=refused/None T1=180.20999999999992/True T2=695.0714999999996/True T4=None/True
+ESCALE_CELL uniform E=4096 B=8 T3=refused/None T1=skip/None T2=1376.9995000000017/True T4=None/True
+ESCALE_CELL uniform E=4096 B=16 T3=refused/None T1=skip/None T2=2738.6964999999996/True T4=None/True
+ESCALE_CELL uniform E=4096 B=32 T3=refused/None T1=skip/None T2=5509.070999999996/True T4=None/True
+ESCALE_CELL uniform E=4096 B=64 T3=refused/None T2=skip/None T4=None/True
+ESCALE_RECEIPT tables uniform E=4096 ok 55.0 s

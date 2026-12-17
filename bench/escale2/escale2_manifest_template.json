@@ -1,0 +1,76 @@
+{
+  "run_id": "__ESCALE2_RUN_ID__",
+  "work_id": "experts4bit-qlora#2232",
+  "role": "CTO",
+  "agent_env": "POD_LAUNCH_AGENT",
+  "preregistration": "experts4bit-qlora bench/escale2/ESCALE2-PREREG.md, at the launch commit (it runs ESCALE's kit: bench/escale/ESCALE-PREREG.md with ESCALE-PREREG-AMENDMENT-1.md)",
+  "hypothesis": "Registered rule (ESCALE2-PREREG.md), a declared replication on ESCALE's kit at 5d84c330 with only the gate's bars changed: G0 (the verdict's P0) T1's kernel time at E = 128 within +-20 % of ESCALE's two boxes' geometric mean, 5.82-8.75 us at 128 rows and 9.91-14.87 us at 256; R1 T1 at E = 256 within 13.66-20.51 us (128 rows) and 19.40-29.11 us (256 rows), T3 at E = 256 and 256 rows within 10.84-16.27 us; D1 unchanged (a fix lane if T1 at E = 256 and 128 rows is at least 17.595 us a launch, or a cliff), D2 unchanged (compaction 1.02 at E = 256 on Qwen3.6's shapes); ESCALE's P1-P4 graded with ESCALE's bars as replication checks.",
+  "expected_result": "receipts .../__ESCALE2_RUN_ID__/tc1/: the escale tripwire line, receipts/tables_{fixed,uniform}_{128,256,512,4096,16384}.json, receipts/gemm_{qwen36,qwen3}.json, escale_verdict.json, summary.txt, versions.txt, forensics.txt, logs/.",
+  "success_criteria": "the tripwire passes, the twelve processes leave complete receipts, the reducer writes escale_verdict.json; the receipts are fetched and the box is torn down.",
+  "failure_criteria": "a pin other than the registered one, a failed install or a failed tripwire (box rc 9); a first process that leaves no complete receipt (32) or fewer than twelve complete receipts (11), which the driver reports as 26; a box under the disk floor (13); dud box; the deadline.",
+  "provider": "vast:verified-secure",
+  "gpu": "RTX 5090",
+  "image": "pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel",
+  "usd_per_hour": 1.0,
+  "wallclock_h": 1.0,
+  "est_usd": 0.3,
+  "role_daily_ceiling": 100,
+  "storage": 60,
+  "vast_disk_gb": 60,
+  "ram": 64,
+  "download_gb": 4,
+  "max_download_usd_per_gb": 0.02,
+  "ssh_ready_s": 420,
+  "command": "GNF4_SHA=b4c44dbf2a4847ab64850830263bc6c26242347c TC1_BOX=A TC1_RUNNER=escale_run.sh TC1_EXTRA_STAGE=\"bench/escale2/escale_run.sh bench/escale2/escale_measure.py bench/escale2/escale_reduce.py\" bash bench/tc1/tc1_drive.sh",
+  "command_cwd": "e4b",
+  "guards": [
+    {
+      "repo": "e4b",
+      "path": "bench/tc1/tc1_drive.sh",
+      "pattern": "lane TC1, CONTROLLER side"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/escale2/escale_run.sh",
+      "pattern": "lane ESCALE, BOX side"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/escale2/escale_reduce.py",
+      "pattern": "P0_BARS = {128: (5.82, 8.75), 256: (9.91, 14.87)}"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/escale2/escale_reduce.py",
+      "pattern": "MIN_KERNEL_RECORDS = PROF_CALLS // 2"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/escale2/ESCALE2-PREREG.md",
+      "pattern": "**at least 17.595 µs a launch**"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/escale2/ESCALE2-PREREG.md",
+      "pattern": "**5.82-8.75 µs**"
+    },
+    {
+      "repo": "e4b",
+      "path": "experts4bit_qlora/engines/hot_residency.py",
+      "pattern": "local_ids, _n_exp, 16, lean=True, sorted_ids=True)"
+    }
+  ],
+  "lane_record": {
+    "status": "TEMPLATE_NO_PAID_GO",
+    "min_disk_gb": 20,
+    "filled_at_launch": [
+      "run_id",
+      "heads",
+      "the launcher's own guards",
+      "owner_line"
+    ],
+    "worst_usd": 1.08,
+    "worst_basis": "1.0 h x 1.00 USD/h (GPU + 60 GB storage) + 4 GB x 0.02 USD/GB download",
+    "owner_line": "UNKNOWN: experts4bit-qlora#2232 carries no owner line yet; the run needs one naming the box class and a spend ceiling"
+  }
+}

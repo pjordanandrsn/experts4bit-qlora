@@ -1,0 +1,8 @@
+ESCALE_CELL uniform E=16384 B=1 T3=refused/None T1=386.2519999999995/True T2=467.29150000000027/True T4=None/True
+ESCALE_CELL uniform E=16384 B=2 T3=refused/None T1=skip/None T2=skip/None T4=None/True
+ESCALE_CELL uniform E=16384 B=4 T3=refused/None T1=skip/None T2=skip/None T4=None/True
+ESCALE_CELL uniform E=16384 B=8 T3=refused/None T1=skip/None T2=skip/None T4=None/True
+ESCALE_CELL uniform E=16384 B=16 T1=refused/None T3=refused/None T2=skip/None T4=None/True
+ESCALE_CELL uniform E=16384 B=32 T1=refused/None T3=refused/None T2=skip/None T4=None/True
+ESCALE_CELL uniform E=16384 B=64 T3=refused/None T2=skip/None T4=None/True
+ESCALE_RECEIPT tables uniform E=16384 ok 14.4 s

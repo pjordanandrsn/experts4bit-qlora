@@ -1,0 +1,11 @@
+{
+ "blob_sha256": "4b2200621e8395877dee69d55be031e240fbdfbcc20ec2f737125f28e82c26f8",
+ "checked_at": "2026-12-17T01:45:01Z",
+ "commit": "fb248452ae4a728280d0886de898b68b567f73cc",
+ "package_tree": "03f28da5f1d5e8fb5791a44ab8517aee1498da43",
+ "path": "bench/escale2/ESCALE2-PREREG.md",
+ "ref": "refs/heads/registration/escale2",
+ "repo": "experts4bit-qlora",
+ "schema": "registration-state/1",
+ "state": "pushed"
+}

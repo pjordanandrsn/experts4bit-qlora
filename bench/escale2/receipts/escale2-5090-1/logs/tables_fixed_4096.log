@@ -1,0 +1,8 @@
+ESCALE_CELL fixed E=4096 B=1 T3=refused/None T1=19.167999999999665/True T2=29.232000000000028/True T4=None/True
+ESCALE_CELL fixed E=4096 B=2 T3=refused/None T1=39.072000000000116/True T2=175.58300000000008/True T4=None/True
+ESCALE_CELL fixed E=4096 B=4 T3=refused/None T1=171.34399999999982/True T2=667.8529999999996/True T4=None/True
+ESCALE_CELL fixed E=4096 B=8 T3=refused/None T1=skip/None T2=None/True T4=None/True
+ESCALE_CELL fixed E=4096 B=16 T3=refused/None T1=skip/None T2=None/True T4=None/True
+ESCALE_CELL fixed E=4096 B=32 T3=refused/None T1=skip/None T2=None/True T4=None/True
+ESCALE_CELL fixed E=4096 B=64 T3=refused/None T2=skip/None T4=None/True
+ESCALE_RECEIPT tables fixed E=4096 ok 353.5 s

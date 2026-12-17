@@ -1,0 +1,15 @@
+escale tripwire OK 0.58.1 0.51.0 2.8.0+cu128 3.4.0 NVIDIA GeForce RTX 5090 (12, 0)
+tables_fixed_128 rc=0 ESCALE_RECEIPT tables fixed E=128 ok 14.1 s
+tables_fixed_256 rc=0 ESCALE_RECEIPT tables fixed E=256 ok 19.2 s
+tables_fixed_512 rc=0 ESCALE_RECEIPT tables fixed E=512 ok 46.0 s
+gemm_qwen36 rc=0 ESCALE_RECEIPT gemm qwen36 ok 93.6 s
+gemm_qwen3 rc=0 ESCALE_RECEIPT gemm qwen3 ok 106.9 s
+tables_fixed_4096 rc=0 ESCALE_RECEIPT tables fixed E=4096 ok 237.4 s
+tables_fixed_16384 rc=0 ESCALE_RECEIPT tables fixed E=16384 ok 145.3 s
+tables_uniform_128 rc=0 ESCALE_RECEIPT tables uniform E=128 ok 5.6 s
+tables_uniform_256 rc=0 ESCALE_RECEIPT tables uniform E=256 ok 5.9 s
+tables_uniform_512 rc=0 ESCALE_RECEIPT tables uniform E=512 ok 18.4 s
+tables_uniform_4096 rc=0 ESCALE_RECEIPT tables uniform E=4096 ok 55.0 s
+tables_uniform_16384 rc=0 ESCALE_RECEIPT tables uniform E=16384 ok 11.0 s
+reduce rc=0 ESCALE_VERDICT {"P0": "FALSIFIED", "P1": "UNTESTED", "P2": "UNTESTED", "P3": "UNTESTED", "P4": "UNTESTED", "D1": "UNTESTED", "D2": "UNTESTED", "D3": "REPORT_GUARD", "missing": 0, "identity_failures": 0}
+ESCALE done: 12 of 12 receipts complete

@@ -1,0 +1,5 @@
+NVIDIA GeForce RTX 5090, 32607 MiB, 610.57.04, 400.00 W, 3090 MHz
+Model name:                         AMD EPYC 9655 96-Core Processor
+MemTotal:       113303352 kB
+MemAvailable:   108500300 kB
+overlay          60G  205M   60G   1% /

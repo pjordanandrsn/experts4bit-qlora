@@ -14104,6 +14104,87 @@
         "the private receipt store, run rlg-l40s-2 (the launcher's receipt and its teardown proof)"
       ],
       "notes": "Pre-registered in #2217 (RLG-PREREG.md) with Amendment 1 (#2222), Amendment 2 and Amendment 3, the last two pushed on protected registration branches before their boxes started and reaching main with these receipts; work item #2211. The box ran from registration/rlg-a3's head; its registration.json is checked against main by scripts/check_premerge_receipts.py. Amendment 2's first L40S box, rlg-l40s-1, was refused at the launcher's pre-flight (the host's model-hub download at 5.4 MB/s against a 20 MB/s gate) before anything was installed and measured nothing; Amendment 3 named this box as its two-strikes re-rental, and it finished with its eleven receipts. Each box is read alone, against its own reference and its own lock, so this row does not compare the cards. e4b against itself under a forced routing, at step 0: not training quality over steps, not the live routing (the arms' own routers would have chosen otherwise on 6.80% (C1) and 6.86% (F1) of the decisions, P4), not other fixtures, models or families, and not a defect smaller than Stage 0's floors. The median statistic reads 0.782 times its envelope end to end and 0.991 in the replay; rho is above 1 on 83 of the 337, at most 1.184. The loss is reported beside the gate, never gated: 0.727 times its envelope, rho 0.273. Arm C repeats itself byte for byte too; F2 repeated F1 byte for byte (not registered). The shipped defaults (arm FS, P6) are reported, not gated: 0 of 337 beyond the same envelope, at most 1.284. By Amendment 2 (which Amendment 3 applies to this box), P1 HELD adds Ada to the licence that the fused path matches the reference's gradients to the reference's own precision at this fixture, step 0; this row moves no gate. USD 0.31."
+    },
+    {
+      "id": "e4b.kernel.escale.tile-builder-p0.5090.2026-12-17",
+      "package": "experts4bit-qlora",
+      "area": "kernel",
+      "claim": "Lane ESCALE, one RTX 5090 (escale-5090-2, under Amendment 1): grouped-nf4-gemm's served decode tile builder (build_group_tiles_fused, lean, the one-launch _tile_table_r1 kernel) at 128 experts with the registration's fixed routing reads a kernel time of 6.688 µs a launch at 128 routed rows and 11.393 µs at 256, under P0's bars of 7.4-11.2 and 15.5-23.3 µs (P119's 9.3 and 19.4 µs, +-20 %), so P0 reads FALSIFIED: the served kernel today is faster than the October receipts the bars came from. By the registration's gate P1 to P4, D1 and D2 are UNTESTED on this box. The lane's first box (escale-5090-1) was VOID: torch.profiler delivered 19 of 20 kernel records per cell, and the read then required all 20.",
+      "value": 6.688,
+      "unit": "µs, T1's kernel time at E = 128 and 128 rows, fixed routing (the median of _tile_table_r1's durations over 20 profiled eager calls; 256 rows: 11.393)",
+      "hardware": "RTX 5090 (sm_120, 32607 MiB, driver 610.57.04, a 400 W power cap), one rented host (AMD EPYC 9655)",
+      "conditions": "ESCALE-PREREG.md and its Amendment 1 (#2226), each pushed alone on registration/escale before its kit and before the box started; e4b @5d84c330 (0.58.1) + grouped-nf4-gemm @b4c44dbf (0.51.0); torch 2.8.0+cu128, triton 3.4.0; T1 = build_group_tiles_fused(ids, E, 16, lean=True, sorted_ids=True), the call e4b's hot_residency serves at decode; fixed routing: 128 live experts at pool positions (i * E) // 128, 64 tokens each taking 8 distinct positions (seed 20261216), B tokens giving R = 8B rows; every arm's six tables equal to a host-built reference before it was timed; kernel time = the median of _tile_table_r1's durations over 20 eager calls under torch.profiler, read when at least 10 of the 20 records arrive (Amendment 1; 20 of 20 at both cells here); verdict by bench/escale/escale_reduce.py",
+      "measured_on": "2026-12-17",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/escale/RESULTS-escale.md",
+        "bench/escale/ESCALE-PREREG.md",
+        "bench/escale/ESCALE-PREREG-AMENDMENT-1.md",
+        "bench/escale/escale_reduce.py",
+        "bench/escale/receipts/escale-5090-2/escale_verdict.json",
+        "bench/escale/receipts/escale-5090-2/receipts/tables_fixed_128.json",
+        "bench/escale/receipts/escale-5090-2/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, runs escale-5090-2 and escale-5090-1 (the launcher's receipts and their teardown proofs)"
+      ],
+      "notes": "Pre-registered in ESCALE-PREREG.md (work item #2226) before the first box; Amendment 1 changed only the kernel-time read, before the second box. A FALSIFIED gate stops the read: the numbers are reported, and a re-run needs an amendment. The bars came from P119 (grouped-nf4-gemm 0.42.0 under e4b 0.50.0). The first box, a 575 W card, re-read under Amendment 1's rule, gives 7.936 µs (inside its bar) and 13.472 µs (under it); that re-reading is descriptive. ESCALE2 (#2232) re-asked the E = 256 questions as a declared replication on a third card (e4b.kernel.escale2.tile-builder-scaling.5090.2026-12-17). USD 0.182 for this box and 0.213 for the first."
+    },
+    {
+      "id": "e4b.kernel.escale2.tile-builder-scaling.5090.2026-12-17",
+      "package": "experts4bit-qlora",
+      "area": "kernel",
+      "claim": "Lane ESCALE2, a declared replication on a third RTX 5090 (escale2-5090-1): with the registration's fixed routing, grouped-nf4-gemm's served decode tile builder (T1, the one-launch _tile_table_r1 kernel) costs 2.353x as much at 256 experts as at 128 for 128 routed rows (15.665 against 6.656 µs a launch) and 1.955x for 256 rows (22.208 against 11.360 µs); Triton refuses T1 at E = 16,384 with 128 and 256 rows and the four-program table (T3) at E = 4,096 and 16,384, exactly the cells its element limit predicts, and T1 at E = 4,096 and 32 rows takes 171.3 µs; at E = 256 and 256 rows T3 runs in 0.562 of T1's graph time; and the chained builder (T4) at E = 16,384 costs 1.326x and 1.256x its E = 128 time at 128 and 256 rows. So ESCALE's P1 to P3 read HELD against ESCALE's own bars, and the E = 256 kernel times reproduce ESCALE's two boxes within their bars (R1 REPLICATED). D1 reads NO_ACTION: 15.665 µs a launch is under the 17.595 µs threshold (3 % of Qwen3.6's 16-row step), and no ratio passed 2.5.",
+      "value": 2.353,
+      "unit": "ratio, T1's kernel time at E = 256 over E = 128, 128 rows, fixed routing (256 rows: 1.955)",
+      "hardware": "RTX 5090 (sm_120, 32607 MiB, driver 615.71.09, a 480 W power cap), one rented host (AMD Ryzen Threadripper 3960X)",
+      "conditions": "ESCALE2-PREREG.md (#2232), pushed alone on registration/escale2 before its kit and before the box started; the kit is ESCALE's (bench/escale at 5d84c330, under ESCALE's Amendment 1) with only the gate's bars changed; e4b @fb248452 (0.58.1) + grouped-nf4-gemm @b4c44dbf (0.51.0); torch 2.8.0+cu128, triton 3.4.0; T1 = build_group_tiles_fused(ids, E, 16, lean=True, sorted_ids=True) (e4b's served decode call), T3 = T1 with rank='cumsum' and programs=4, T4 = build_group_tiles_device then index_select; fixed routing: 128 live experts at pool positions (i * E) // 128, 64 tokens each taking 8 distinct positions (seed 20261216), B tokens giving R = 8B rows; every arm's tables equal to a host-built reference before it was timed; kernel time = the median of _tile_table_r1's durations over 20 profiled eager calls (20 of 20 at every graded cell); graph time from CUDA graphs of 100 calls, 21 rotated reps with a self-pair within 3 %; G0 HELD (6.656 and 11.360 µs at E = 128 against 5.82-8.75 and 9.91-14.87); verdict by bench/escale2/escale_reduce.py",
+      "measured_on": "2026-12-17",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/escale2/RESULTS-escale2.md",
+        "bench/escale2/ESCALE2-PREREG.md",
+        "bench/escale2/escale_reduce.py",
+        "bench/escale2/receipts/escale2-5090-1/escale_verdict.json",
+        "bench/escale2/receipts/escale2-5090-1/receipts/tables_fixed_128.json",
+        "bench/escale2/receipts/escale2-5090-1/receipts/tables_fixed_256.json",
+        "bench/escale2/receipts/escale2-5090-1/receipts/tables_fixed_4096.json",
+        "bench/escale2/receipts/escale2-5090-1/receipts/tables_fixed_16384.json",
+        "bench/escale2/receipts/escale2-5090-1/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run escale2-5090-1 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Pre-registered in ESCALE2-PREREG.md (work item #2232) as a declared replication: the bars are ESCALE's, which both earlier boxes would have met, so these are checks on a third card, not blind predictions. R1 REPLICATED: T1 at E = 256 read 15.665 µs (128 rows, bar 13.66-20.51) and 22.208 µs (256 rows, bar 19.40-29.11); T3 at E = 256 and 256 rows read 12.352 µs (bar 10.84-16.27). D1 was declared card-sensitive in advance, and this box's card decided it: the three boxes read 18.46, 15.81 and 15.66 µs at E = 256 and 128 rows, the first over the threshold, and no correction for the card was made. On NO_ACTION no fix lane comes from this evidence. Reported, not graded: where Triton refuses T1, e4b's served call would raise (E > 8,192 at 128 rows, D3); no family e4b serves comes near. USD 0.252 for the box, shared with e4b.kernel.escale2.k25-empty-tiles.5090.2026-12-17."
+    },
+    {
+      "id": "e4b.kernel.escale2.k25-empty-tiles.5090.2026-12-17",
+      "package": "experts4bit-qlora",
+      "area": "kernel",
+      "model": "Qwen/Qwen3.6-35B-A3B; Qwen/Qwen3-30B-A3B (expert shapes only; random NF4 bytes, no checkpoint loaded)",
+      "claim": "Lane ESCALE2, a declared replication on a third RTX 5090 (escale2-5090-1): K25's full decode tile table (ceil(R/16) + E slots) against its live prefix, both projections of every layer in one CUDA graph at 16 tokens (128 routed rows) with fixed routing, costs 1.0023 and 1.0075 at E = 128 and 256 on Qwen3.6-35B-A3B's shapes and 1.0013 and 1.0052 on Qwen3-30B-A3B's; at E = 4,096 and 16,384 it costs 1.2572 and 3.3658 (Qwen3.6) and 1.3578 and 3.5404 (Qwen3-30B-A3B), each above the floor P155's 92.2 ps a dead program sets; and the capped budget min(R, ceil(R/16) + E) runs within 0.4 % of the live prefix at E = 16,384. So ESCALE's P4 reads HELD, and D2 reads NO_ACTION: 1.0075 at E = 256 on Qwen3.6 is under 1.02, and the tile budget stays ceil(R/16) + E.",
+      "value": 1.0075,
+      "unit": "ratio, F over K graph time (the full table over its live prefix), Qwen3.6-35B-A3B's shapes at E = 256, 128 routed rows, fixed routing (the median of 21 reps of 5 replays)",
+      "hardware": "RTX 5090 (sm_120, 32607 MiB, driver 615.71.09, a 480 W power cap), one rented host (AMD Ryzen Threadripper 3960X)",
+      "conditions": "ESCALE2-PREREG.md (#2232), pushed alone on registration/escale2 before its kit and before the box started; the kit is ESCALE's (bench/escale at 5d84c330, under ESCALE's Amendment 1) with only the gate's bars changed; e4b @fb248452 (0.58.1) + grouped-nf4-gemm @b4c44dbf (0.51.0); torch 2.8.0+cu128, triton 3.4.0; K25 called as e4b's served lean route does, at each family's served plan read from hot_residency at launch (Qwen3.6: today, tree; 40 layers, gate_up (1,024, 2,048), down (2,048, 512). Qwen3-30B-A3B: c1, prmt; 48 layers, (1,536, 2,048), (2,048, 768)); each layer's table built at E by the chained builder and checked against the host reference, its live tiles remapped onto a 128-expert store; arms F (the full table), F2 (F again, the self-pair, within 1 %), K (F's live prefix) and C (tiles_budget = min(R, ceil(R/16) + E)); 21 reps of 5 replays with the arm order rotated, every arm's outputs equal to F's bit for bit; per-layer fixed routing of 16 tokens' 8 pool positions (seed 20261216 + 1000 + layer); verdict by bench/escale2/escale_reduce.py",
+      "measured_on": "2026-12-17",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/escale2/RESULTS-escale2.md",
+        "bench/escale2/ESCALE2-PREREG.md",
+        "bench/escale2/escale_reduce.py",
+        "bench/escale2/receipts/escale2-5090-1/escale_verdict.json",
+        "bench/escale2/receipts/escale2-5090-1/receipts/gemm_qwen36.json",
+        "bench/escale2/receipts/escale2-5090-1/receipts/gemm_qwen3.json",
+        "bench/escale2/receipts/escale2-5090-1/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run escale2-5090-1 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Pre-registered in ESCALE2-PREREG.md (work item #2232) as a declared replication with ESCALE's bars: E = 128, 0.998-1.010; E = 256, 1.003-1.060 (Qwen3.6) and 1.001-1.030 (Qwen3-30B-A3B); E >= 4,096, at least the box's own dead-program floors, 1.1389 and 1.6443 (Qwen3.6, E = 4,096 and 16,384) and 1.0735 and 1.3407 (Qwen3-30B-A3B). ESCALE's two boxes read Qwen3.6's E = 256 compaction at 1.0105 and 1.0070. At E = 512 the ratios are reported only (1.0185 and 1.0161). The cap recovers 71 % of the E = 256 excess (F over C 1.0054). USD 0.252 for the box, shared with e4b.kernel.escale2.tile-builder-scaling.5090.2026-12-17."
     }
   ]
 }
