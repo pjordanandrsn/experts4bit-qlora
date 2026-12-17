@@ -1,0 +1,13 @@
+nf4 bake: FUSED layout, E=256 from gate_up_proj shape [256, 1024, 2048]
+nf4 bake: L=40 E=256 (baking 256/layer) I=512 H=2048 row=1769472 stride=1769472 total=18.1 GB
+  baked layer 3 (4/40, 1.8 GB, 11s)
+  baked layer 7 (8/40, 3.6 GB, 21s)
+  baked layer 11 (12/40, 5.4 GB, 31s)
+  baked layer 15 (16/40, 7.2 GB, 42s)
+  baked layer 19 (20/40, 9.1 GB, 52s)
+  baked layer 23 (24/40, 10.9 GB, 63s)
+  baked layer 27 (28/40, 12.7 GB, 73s)
+  baked layer 31 (32/40, 14.5 GB, 84s)
+  baked layer 35 (36/40, 16.3 GB, 94s)
+  baked layer 39 (40/40, 18.1 GB, 104s)
+nf4 bake complete: 10240 rows (18.1 GB) in 110s

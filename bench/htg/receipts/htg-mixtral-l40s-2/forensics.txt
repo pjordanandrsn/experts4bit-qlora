@@ -1,0 +1,5 @@
+NVIDIA L40S, 46068 MiB, 595.112.07, 4, 16
+Model name:                              Intel(R) Xeon(R) w9-3495X
+MemTotal:       527620328 kB
+MemAvailable:   348165372 kB
+overlay         220G  402M  220G   1% /

@@ -1,0 +1,269 @@
+{
+ "schema": "htg-proc/1",
+ "stage": "standalone",
+ "arm": "T",
+ "placement": "A",
+ "flag_at_enable": "tokens",
+ "enable_count": 32,
+ "n_layers": 32,
+ "manifest_sha256": "550fb276d31eb9c31a1a87257f3fa2dda77f9bff8a5c759edabbefb20f5f7e53",
+ "counters": [
+  [
+   52,
+   52
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   52,
+   52
+  ]
+ ],
+ "stats_gather": [
+  "tokens"
+ ],
+ "versions": {
+  "torch": "2.8.0+cu128",
+  "transformers": "5.18.0",
+  "experts4bit-qlora": "0.58.1",
+  "grouped-nf4-gemm": "0.51.0",
+  "e4b_sha": "ac6ad7b2a3a1bb66c74de1539e3097e4b7876c1e",
+  "gnf4_sha": "30adb1bfa76f95f9ce4a4c29734b8f36de907eca"
+ },
+ "gpu": "NVIDIA H100 NVL",
+ "fixture": {
+  "batch": 32,
+  "seq": 128,
+  "seed": 1689
+ },
+ "family": {
+  "name": "mixtral",
+  "model": "mistralai/Mixtral-8x7B-Instruct-v0.1",
+  "revision": "eba92302a2861cdc0098cc54bc9f17cb2c47eb61",
+  "experts": 8,
+  "top_k": 2,
+  "hidden": 4096
+ },
+ "cells": {
+  "0": {
+   "bus_rows": {
+    "hot": 8192
+   },
+   "b_base_sha256": "3abf7138549aba7ab79ce23aeae4da3586a610c773915e5e1ddd09211a205597",
+   "a_sha256": "ce8dc28a493c82723702cb57c7ad93a13b4804a7d1c04bd6cfff02f746d6b801",
+   "m1": [
+    {
+     "grad": "2688178d8aec382f0d401d54f0ef56c91b25fbb0f33e489fd513c9a3d80d34fe",
+     "no_grad": "2688178d8aec382f0d401d54f0ef56c91b25fbb0f33e489fd513c9a3d80d34fe"
+    }
+   ],
+   "m2_adapter_sha256": [
+    [
+     "e4f4d2f95d8cd768c6418a7c1de7c3a66a06cae49427eeef8eba0592a705dd58",
+     "f15f8c2e31d4836fc1662a861fb604702bc392ec2fa073e05ecec695b3ab4741",
+     "0e5d8c38b80e625b45ae09ad89e72c45a43d71d5ebd4d878368d9150db9cdd68",
+     "151201ce5f66d869649e18cf220304adbf2be23f3ed20a8da8bf98db72abb71c"
+    ],
+    [
+     "e4f4d2f95d8cd768c6418a7c1de7c3a66a06cae49427eeef8eba0592a705dd58",
+     "f15f8c2e31d4836fc1662a861fb604702bc392ec2fa073e05ecec695b3ab4741",
+     "0e5d8c38b80e625b45ae09ad89e72c45a43d71d5ebd4d878368d9150db9cdd68",
+     "151201ce5f66d869649e18cf220304adbf2be23f3ed20a8da8bf98db72abb71c"
+    ]
+   ],
+   "m2_self_pair": 0.0,
+   "m2_input_grad_norm": 613.2784993856391,
+   "m2_ratio": 0.003349231890723047,
+   "m3_grad_bytes": {
+    "median": 4113371648,
+    "min": 4113371648,
+    "max": 4113371648,
+    "calls": 20
+   },
+   "m3_no_grad_bytes": {
+    "median": 3669099008,
+    "min": 3669099008,
+    "max": 3669099008,
+    "calls": 20
+   }
+  },
+  "31": {
+   "bus_rows": {
+    "hot": 8192
+   },
+   "b_base_sha256": "3abf7138549aba7ab79ce23aeae4da3586a610c773915e5e1ddd09211a205597",
+   "a_sha256": "6b4529adc205a5717d14b7a0877f1453c50fd74f19bdb26138966dc35a4ffbb7",
+   "m1": [
+    {
+     "grad": "d502dc5648358c7846c55feb9ddb29459e56600f518bbc1ec058927730844c5d",
+     "no_grad": "d502dc5648358c7846c55feb9ddb29459e56600f518bbc1ec058927730844c5d"
+    }
+   ],
+   "m2_adapter_sha256": [
+    [
+     "a4b612275aa4e81f0b31d71c9ced776963482516d18c32f48bf0e7164dde7ec2",
+     "9c342bc7f5fd843a71c531dc6936d1bb24d486db00bae3fd4298bdf33e9f1563",
+     "62e50989aa5b63efb81d8845429f0013370d46a211969ba9941b2a04527823e0",
+     "8732e8ed6ec88c97f320063182e55a73a7f60af95af7a83ef1741715123e624d"
+    ],
+    [
+     "a4b612275aa4e81f0b31d71c9ced776963482516d18c32f48bf0e7164dde7ec2",
+     "9c342bc7f5fd843a71c531dc6936d1bb24d486db00bae3fd4298bdf33e9f1563",
+     "62e50989aa5b63efb81d8845429f0013370d46a211969ba9941b2a04527823e0",
+     "8732e8ed6ec88c97f320063182e55a73a7f60af95af7a83ef1741715123e624d"
+    ]
+   ],
+   "m2_self_pair": 0.0,
+   "m2_input_grad_norm": 8517.56235020369,
+   "m2_ratio": 0.0033196119237985876,
+   "m3_grad_bytes": {
+    "median": 3956844032,
+    "min": 3956844032,
+    "max": 3956844032,
+    "calls": 20
+   },
+   "m3_no_grad_bytes": {
+    "median": 3309306368,
+    "min": 3309306368,
+    "max": 3309306368,
+    "calls": 20
+   }
+  }
+ },
+ "scale": {
+  "scale": 0.01,
+  "reached": true,
+  "tried": [
+   {
+    "scale": 0.01,
+    "shares": {
+     "0": 0.5980775353153911,
+     "31": 0.71733466406864
+    }
+   }
+  ]
+ },
+ "captures_ok": true,
+ "measured_layers": [
+  0,
+  31
+ ]
+}
