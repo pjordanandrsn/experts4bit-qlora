@@ -163,3 +163,17 @@ def test_the_driver_passes_the_run_ids_family_to_the_box(tmp_path, family):
     if r.returncode == 78 and ("dirty" in r.stdout or "cannot read HEAD" in r.stdout):
         pytest.skip("no clean git checkout here: the driver refuses before it prints the plan (as designed)")
     assert r.returncode == 0 and f"RPF_FAMILY={family} " in r.stdout, (r.stdout, r.stderr)
+
+
+@pytest.mark.parametrize("family", FAMILIES)
+def test_the_guard_fits_with_the_boot_term(family):
+    """bench/common/README.md, Guard fit and rule 5: (boot + fit) x 1.25 <= the registered guard, and the guard keeps at
+    least 540 s (Vast's 420 s ssh wait plus 120 s of staging) beyond the fit's need."""
+    run = (RPF / "rpf_run.sh").read_text()
+    hit = re.search(rf"^\s*{family}\).*\n\s*NEED_FETCH=\d+;\s*NEED_RUN=(\d+);.*INSTALL_TO_GATE_S=(\d+);;", run, re.M)
+    need_run, install = int(hit.group(1)), int(hit.group(2))
+    assert "RESERVE=600\n" in run and "FIT_HEADROOM_PCT=125 " in run and "finish 41" in run
+    fit = install + need_run + 600
+    guard = json.loads((RPF / f"rpf_manifest_template_{family}.json").read_text())["wallclock_h"] * 3600
+    boot = 420 + 120
+    assert (boot + fit) * 125 / 100 <= guard and guard - fit * 125 // 100 >= boot, (family, fit, guard)
