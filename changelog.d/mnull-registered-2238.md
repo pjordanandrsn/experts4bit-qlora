@@ -5,6 +5,9 @@
   three arms on FRL part (b)'s kit: A (expert gather), B (token gather) and N. Arm N is the expert gather with the MoE
   input gradient's fold rounded once: the correctly rounded value of the sum that A and B each round in two steps.
 - The arms run on one L40S. The worst case is 5.00 USD.
+- `MNULL-PREREG-AMENDMENT-1.md`, written before any box, declares the regime: at 1,024 random tokens Mixtral's loss
+  falls several times further in 8 steps than the other families' does. It keeps every licence in that regime, and
+  adds to P3 the gaps divided by the loss descent, reported with no bar.
 - **The kit.**
   - `bench/mnull/mnull_null.py` installs arm N as a two-line text patch of the installed `_train_forward`, and refuses
     any other source. Its shadow counts how far the three roundings lie apart in every backward call.

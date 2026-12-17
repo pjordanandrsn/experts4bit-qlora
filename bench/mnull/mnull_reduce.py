@@ -371,6 +371,19 @@ def _gpu_of(procs):
     return names[0] if len(names) == 1 else None
 
 
+def descent(loss, g, g_nb):
+    """Amendment 1: D(s), arm A's first-draw loss at step 1 minus its loss at step 8, and each gap over it. No bar."""
+    d = {s: loss[("A", s, FIRST)][0] - loss[("A", s, FIRST)][-1] for s in SEEDS}
+    ratio = {"B": {s: g["B"][s] / d[s] for s in SEEDS}, "N": {s: g["N"][s] / d[s] for s in SEEDS},
+             "NB": {s: g_nb[s] / d[s] for s in SEEDS}} if all(d.values()) else None
+    out = {"D": {str(s): v for s, v in d.items()}, "median_D": median(d.values())}
+    if ratio is not None:
+        for x, r in ratio.items():
+            out[f"g_{x}_over_D"] = {str(s): v for s, v in r.items()}
+            out[f"median_g_{x}_over_D"] = median(r.values())
+    return out
+
+
 # --------------------------------------------------------------------------- #
 # the verdicts
 # --------------------------------------------------------------------------- #
@@ -435,6 +448,7 @@ def reduce(procs, family_txt, frl_r=None, frl_t=None):
           "gaps_per_step": {f"{x}-{y}_{s}": [abs(p - q) for p, q in zip(loss[(x, s, 1)], loss[(y, s, 1)])]
                             for s in SEEDS for x, y in (("B", "A"), ("N", "A"), ("N", "B"))},
           "kit_sha256": _kit(procs[PROCS[0]]),
+          "descent": descent(loss, g, g_nb),
           "g_NB": {str(s): v for s, v in g_nb.items()}, "G_NB": median(g_nb.values()),
           "route_diffs_vs_A": {f"{x}_{s}": [_set_diffs(procs[(x, s, 1)]["frl"]["top_k_sets"][i],
                                                        procs[("A", s, 1)]["frl"]["top_k_sets"][i])

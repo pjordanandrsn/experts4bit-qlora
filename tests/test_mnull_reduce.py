@@ -289,6 +289,15 @@ def test_p3_keeps_every_pairs_gaps():
     assert len(gaps) == 9 and doc["numbers"]["P3"]["g_NB"]["2711"] == 0.0625
 
 
+def test_p3_reports_the_gap_against_the_descent_amendment_1():
+    doc = reduce(box(g_b=(0.0625,) * 3, g_n=(0.125,) * 3))
+    d = doc["numbers"]["P3"]["descent"]
+    assert d["D"] == {"1689": 7.0, "2711": 7.0, "3733": 7.0} and d["median_D"] == 7.0
+    assert d["g_B_over_D"]["2711"] == 0.0625 / 7.0 and d["median_g_N_over_D"] == 0.125 / 7.0
+    assert d["median_g_NB_over_D"] == 0.0625 / 7.0
+    assert doc["verdicts"]["P1"] == "HELD", "the normalized gap carries no bar: P1 reads the raw gaps"
+
+
 def test_a_void_box_reports_nothing():
     procs = box()
     procs.pop(("B", 1689, 2))
