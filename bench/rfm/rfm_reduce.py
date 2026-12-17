@@ -502,6 +502,10 @@ def _reduce(procs, S):
         if any(c_diff.values()):
             p1 = p2 = "UNTESTED"
             notes.append("arm C does not repeat itself: P1 and P2 are UNTESTED")
+        if TOKENS != PREFIX_TOKENS and p1 in ("HELD", "FALSIFIED"):
+            # Amendment 5: at a staged fixture P1 is "reported, not a verdict" -- a second reading of a prediction the
+            # 2,048-token box already read would be a re-run. numbers.P1 keeps its numbers; the verdict is a description.
+            p1 = "REPORTED"
         verdicts.update(P1=p1, P2=p2, P4="REPORTED")
         tables = a
     if verdicts.get("P4") == "REPORTED" and tables is None:
@@ -524,7 +528,10 @@ def _family_scope(verdicts, model):
                 "registered by amendment, naming what made it so")
     by = {v: [p for p in ("P1", "P2") if verdicts[p] == v] for v in ("HELD", "FALSIFIED", "UNTESTED", "VOID")}
     parts = [f"P3{''.join(', ' + p for p in by['HELD'])} as above may say {'they hold' if by['HELD'] else 'it holds'} on "
-             f"{model}, for 2,048 tokens of the Alpaca text on this box's card"]
+             f"{model}, for {TOKENS:,} tokens of the Alpaca text on this box's card"]
+    if verdicts["P1"] == "REPORTED":    # Amendment 5: a staged fixture's P1 is a description
+        parts.append(f"P1 on {model} at {TOKENS:,} tokens is a description, not a verdict (RFM Amendment 5): it neither "
+                     f"confirms nor replaces the {PREFIX_TOKENS:,}-token reading")
     if by["FALSIFIED"]:
         both = len(by["FALSIFIED"]) > 1
         parts.append(f"{' and '.join(by['FALSIFIED'])} on {model} {'are' if both else 'is'} published at full volume and "

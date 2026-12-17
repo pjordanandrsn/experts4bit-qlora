@@ -1,0 +1,5 @@
+rlg tripwire OK 0.58.1 0.51.0 2.8.0+cu128 5.18.0 0.50.2 NVIDIA GeForce RTX 5090 (12, 0)
+qwen3: fetched 57G
+dataset alpaca sha256=5324987afa4042556953026289e8dbdbe8a936b32832ed9e603b9192b706a2fb
+capture_R0 rc=1 RuntimeError: E4B_TRAIN_DETERMINISTIC=1 must be enabled before any CUDA work: CUDA is already initialized, so a cuBLAS handle may exist that never read CUBLAS_WORKSPACE_CONFIG. Enable it at trainer start.
+R0 FAILED: stopping
