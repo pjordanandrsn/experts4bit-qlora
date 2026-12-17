@@ -1,6 +1,6 @@
 # Names as the BOX sees them after staging ($DSK_HOME, /root/dsk on a rental). The box runs `sha256sum -c` on this
 # file; dsk_drive.sh and tests/test_dsk_kit.py resolve each name to bench/dsk and compare.
-de8ea18aa16f4b4d757b48f51b1a0c33ee3deeed5883243698f04ebba07058d7  dsk_run.sh
+c1115b9f8b366f4edf673f7669696f1683153da529b8082f8c26048d424b2c18  dsk_run.sh
 d9db6be9a38473bcb806a94b857d02b9ed81839f7c0941e3a3c38a2910348116  dsk_box.py
 fb00c82ffff84579289ecd8e8871c749ac4eac86a15480dfcfda97c8c28781a2  dsk_reduce.py
 951e6795fcbfad68a23df06bb9212b89d33198240511f80bc60001cf2bcc85e2  dsk_tiny.py
