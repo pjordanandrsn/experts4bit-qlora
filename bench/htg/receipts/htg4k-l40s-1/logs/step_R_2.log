@@ -1,0 +1,13 @@
+[16:42:57]   host CPUs: 128 visible, quota 30.72, torch threads 64, OMP_NUM_THREADS=None
+[16:42:57]   checkpoint: local directory /root/.cache/huggingface/hub/models--Qwen--Qwen3-30B-A3B/snapshots/ad44e777bcd18fa416d9da3bd8f70d33ebb85d39
+[16:42:57]   fusing + quantizing experts (up to 48x128) to nf4 (streaming)...
+[16:43:01]   quantized experts on 48/48 MoE layers (128 experts each)
+[16:43:01]   loading non-expert weights (attention/embeddings/router/norms/dense-mlp)...
+[16:43:02]   experts deferred to the arena: 48 module(s), 240 unmaterialized buffer(s) — call nvme_experts.enable_nvme_residency() before running this model
+[16:43:03]   hybrid: 2 NUMA nodes — run under `numactl --interleave=all` until node-local allocation lands (see the Phase-2 metal receipt)
+[16:43:18]   hybrid tier active on 48 module(s): vram/dram/nvme masses 1.00/0.00/0.00
+[transformers] `use_cache=True` is incompatible with gradient checkpointing. Setting `use_cache=False`.
+/root/tc1/htg_measure.py:336: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+Consider using tensor.detach() first. (Triggered internally at /pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:835.)
+  losses.append(float(out.loss))
+HTG_RECEIPT {"stage": "step", "arm": "R", "placement": "A", "enable_count": 48}

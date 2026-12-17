@@ -1,0 +1,16 @@
+fixture: batch 32 x 128
+htg tripwire OK 0.58.1 0.51.0 2.8.0+cu128 5.18.0 NVIDIA GeForce RTX 5090 (12, 0)
+qwen3: fetched 57G
+bake rc=0 16G nf4 bake complete: 6144 rows (16.3 GB) in 145s
+capture_A rc=0 HTG_RECEIPT {"stage": "capture", "arm": "R", "placement": "A", "enable_count": 48}
+standalone_A_R rc=0 HTG_RECEIPT {"stage": "standalone", "arm": "R", "placement": "A", "enable_count": 48}
+standalone_A_T rc=0 HTG_RECEIPT {"stage": "standalone", "arm": "T", "placement": "A", "enable_count": 48}
+capture_B rc=0 HTG_RECEIPT {"stage": "capture", "arm": "R", "placement": "B", "enable_count": 48}
+standalone_B_R rc=0 HTG_RECEIPT {"stage": "standalone", "arm": "R", "placement": "B", "enable_count": 48}
+standalone_B_T rc=0 HTG_RECEIPT {"stage": "standalone", "arm": "T", "placement": "B", "enable_count": 48}
+step_R_1 rc=1 torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 1.86 GiB. GPU 0 has a total capacity of 31.36 GiB of which 1.18 GiB is free. Including non-PyTorch memory, this process has 30.17 GiB memory in use. Of the allocated memory 26.59
+step_T_1 rc=1 torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 2.32 GiB. GPU 0 has a total capacity of 31.36 GiB of which 1.17 GiB is free. Including non-PyTorch memory, this process has 30.18 GiB memory in use. Of the allocated memory 26.45
+step_R_2 rc=1 torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 1.86 GiB. GPU 0 has a total capacity of 31.36 GiB of which 1.18 GiB is free. Including non-PyTorch memory, this process has 30.17 GiB memory in use. Of the allocated memory 26.59
+step_T_2 rc=1 torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 2.32 GiB. GPU 0 has a total capacity of 31.36 GiB of which 1.17 GiB is free. Including non-PyTorch memory, this process has 30.18 GiB memory in use. Of the allocated memory 26.45
+reduce rc=0 HTG_VERDICT {"verdicts": {"P1": "HELD", "P2": "HELD", "P3": "HELD", "P4": "HELD", "P5": "VOID"}, "licence": "nothing is licensed; the flag stays opt-in at rows; one re-ask may be registered by amendment", "void": ["M4: not two draws per arm of 8 losses each"]}
+HTG done: 4 of 8 measurement receipts

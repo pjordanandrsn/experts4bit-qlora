@@ -1,0 +1,5 @@
+NVIDIA GeForce RTX 5090, 32607 MiB, 620.70.06, 4, 16
+Model name:                              AMD EPYC 7V12 64-Core Processor
+MemTotal:       2101176260 kB
+MemAvailable:   1617437168 kB
+overlay         220G  489M  220G   1% /

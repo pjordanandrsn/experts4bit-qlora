@@ -1,0 +1,21 @@
+[2026-12-16T16:06:07Z] rfm: install: e4b @acbd3ff5f8808079817f5868c14e7880e0a20ef9, transformers 5.18.0, bitsandbytes 0.50.2 (no grouped-nf4-gemm: nothing measured uses it)
+rfm tripwire OK 0.58.1 2.8.0+cu128 5.18.0 0.50.2 NVIDIA H100 NVL (9, 0)
+NVIDIA H100 NVL, 95830 MiB, 570.133.07, 5, 16
+Model name:                           AMD Ryzen 9 9900X 12-Core Processor
+MemTotal:       129430524 kB
+MemAvailable:   125409416 kB
+overlay         160G  482M  160G   1% /
+[2026-12-16T16:06:28Z] rfm: fetch Qwen/Qwen3-30B-A3B @ad44e777bcd18fa416d9da3bd8f70d33ebb85d39
+qwen3: fetched 57G
+[2026-12-16T16:16:03Z] rfm: dataset alpaca (tp4_alpaca.py: unsloth/alpaca-cleaned @ pinned revision)
+dataset alpaca sha256=5324987afa4042556953026289e8dbdbe8a936b32832ed9e603b9192b706a2fb
+[2026-12-16T16:16:04Z] rfm: process route_R_1
+route_R_1 rc=0 RFM_RECEIPT {"arm": "R", "draw": 1, "switched": 0, "tokens": "0b89647526ed"}
+[2026-12-16T16:16:23Z] rfm: process route_C_1
+route_C_1 rc=0 RFM_RECEIPT {"arm": "C", "draw": 1, "switched": 48, "tokens": "0b89647526ed"}
+[2026-12-16T16:16:44Z] rfm: process route_R_2
+route_R_2 rc=0 RFM_RECEIPT {"arm": "R", "draw": 2, "switched": 0, "tokens": "0b89647526ed"}
+[2026-12-16T16:17:04Z] rfm: process route_C_2
+route_C_2 rc=0 RFM_RECEIPT {"arm": "C", "draw": 2, "switched": 48, "tokens": "0b89647526ed"}
+reduce rc=0 RFM_VERDICT {"verdicts": {"P1": "HELD", "P2": "HELD", "P3": "HELD", "P4": "REPORTED"}, "P1": {"acc_flips_2_47": 12945, "local_flips_2_47": 1965, "layers_local_below_acc": 46, "ratio": 0.15179606025492468, "failed": []}, "P2": {"local_flips_1_47": 2034, "share_d10": 0.5732546705998034, "share_le4ulp": 1.0, "decisions_le4ulp_share": 0.5658660239361702, "rate_within": 0.03734302709847984, "rate_beyon
+RFM done: 4 of 4 receipts

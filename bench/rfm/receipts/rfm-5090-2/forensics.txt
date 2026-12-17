@@ -1,0 +1,5 @@
+NVIDIA GeForce RTX 5090, 32607 MiB, 615.71.09, 4, 16
+Model name:                              AMD Ryzen 7 5700X3D 8-Core Processor
+MemTotal:       131798136 kB
+MemAvailable:   127483116 kB
+overlay         160G  411M  160G   1% /
