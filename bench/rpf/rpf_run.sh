@@ -23,7 +23,7 @@
 #            tree (E4B_SHA's, from the driver) is installed non-editable, --no-deps, into $RPF_HOME/site and imported
 #            from there. Never a reading.
 # Refusals: CUDA unusable 18 (the host floor; a torch that will not import stays 10), torch not the pin 28, card class 15,
-# disk 13, host RAM 16. Only 13 and 18 name the machine for the launcher's next draw.
+# disk 13, host RAM 16, the guard fit 41 (before the install). Only 13 and 18 name the machine for the launcher's next draw.
 # Knobs (recorded; any value off its registered default marks the run a REHEARSAL, NOT a reading):
 # RPF_GPU_CLASS RPF_MIN_DISK_GB RPF_MIN_RAM_GB RPF_REHEARSAL.
 set -uo pipefail
@@ -43,16 +43,16 @@ FAMILY=$RPF_FAMILY
 # The family table (RPF-PREREG.md, "The pins" and "Runs, cost and the guards"): model, revision, MoE layers, floors.
 case "$FAMILY" in
   olmoe)   HF_MODEL=allenai/OLMoE-1B-7B-0924-Instruct; HF_REV=7f1c97f440f06ce36705e4f2b843edb5925f4498; N_LAYERS=16
-           NEED_FETCH=900;  NEED_RUN=2400; DISK_REG=60;  RAM_REG=64;;
+           NEED_FETCH=900;  NEED_RUN=2400; DISK_REG=60;  RAM_REG=64;  INSTALL_TO_GATE_S=1500;;
   mixtral) HF_MODEL=mistralai/Mixtral-8x7B-Instruct-v0.1; HF_REV=eba92302a2861cdc0098cc54bc9f17cb2c47eb61; N_LAYERS=32
-           NEED_FETCH=2700; NEED_RUN=4500; DISK_REG=150; RAM_REG=98;;
+           NEED_FETCH=2700; NEED_RUN=4500; DISK_REG=150; RAM_REG=98;  INSTALL_TO_GATE_S=2700;;
   *) say "refusing: RPF_FAMILY=$FAMILY is not a registered family (olmoe, mixtral)"; finish 78;;
 esac
 case "$RPF_RUN_ID" in rpf-$FAMILY-*) ;; *) say "refusing: run id $RPF_RUN_ID is not a $FAMILY run"; finish 78;; esac
 DRY=${RPF_DRY:-0}
 if [ "$DRY" = 1 ]; then
   MODEL=$W/rpf-tiny-$FAMILY; REV=""
-  NEED_FETCH=1200; NEED_RUN=3600; DISK_DEF=20; RAM_DEF=12
+  NEED_FETCH=1200; NEED_RUN=3600; DISK_DEF=20; RAM_DEF=12; INSTALL_TO_GATE_S=1800
 else
   MODEL=$HF_MODEL; REV=$HF_REV
   DISK_DEF=$DISK_REG; RAM_DEF=$RAM_REG
@@ -116,7 +116,15 @@ FREE_GB=$(df -BG --output=avail $W 2>/dev/null | tail -1 | tr -dc 0-9)
 [ "${FREE_GB:-0}" -ge "$MIN_DISK_GB" ] || { say "REFUSED: ${FREE_GB:-?} GB free < ${MIN_DISK_GB} GB (the $FAMILY checkpoint and the install)"; echo "refused: disk ${FREE_GB:-?} GB" > REFUSAL; finish 13; }
 RAM_GB=$(awk '/^MemTotal:/{print int($2/1048576)}' /proc/meminfo)
 [ "${RAM_GB:-0}" -ge "$MIN_RAM_GB" ] || { say "REFUSED: ${RAM_GB:-?} GiB host RAM < ${MIN_RAM_GB} GiB"; echo "refused: ram ${RAM_GB:-?} GiB" > REFUSAL; finish 16; }
-can_run(){ local need=$1 now; now=$(date +%s); [ $((now + need + 600)) -le "$RPF_DEADLINE_EPOCH" ] || { say "STOP-2: $2 needs ${need}s, only $((RPF_DEADLINE_EPOCH - now))s left -- skipped (host-limited)"; echo "SKIPPED $2 host-limited deadline" >> summary.txt; return 1; }; }
+# ---- the guard fit (bench/common/README.md, "Guard fit"), before the first install: the install, the self-tests, the
+# premise and the fetch (INSTALL_TO_GATE_S), the run's gate (NEED_RUN) and the 600 s reserve, with 25 % headroom.
+RESERVE=600
+FIT_HEADROOM_PCT=125   # the guard keeps 25 % headroom over the fit (cross-lane rule)
+FIT=$((INSTALL_TO_GATE_S + NEED_RUN + RESERVE)); FIT_NEED=$((FIT * FIT_HEADROOM_PCT / 100)); LEFT=$((RPF_DEADLINE_EPOCH - $(date +%s)))
+# rc 41: a refusal before the install, not a strike; two consecutive headroom refusals count as one strike
+[ "$LEFT" -ge "$FIT_NEED" ] || { say "REFUSED: needs ${FIT_NEED}s (fit ${FIT}s x ${FIT_HEADROOM_PCT}%), ${LEFT}s left"; echo "refused: fit ${FIT_NEED}s, ${LEFT}s left" > REFUSAL; finish 41; }
+echo "GUARD_FIT fit=${FIT}s need=${FIT_NEED}s left=${LEFT}s" | tee -a summary.txt
+can_run(){ local need=$1 now; now=$(date +%s); [ $((now + need + RESERVE)) -le "$RPF_DEADLINE_EPOCH" ] || { say "STOP-2: $2 needs ${need}s, only $((RPF_DEADLINE_EPOCH - now))s left -- skipped (host-limited)"; echo "SKIPPED $2 host-limited deadline" >> summary.txt; return 1; }; }
 step_alarm(){ local cap=$1 left=$(( RPF_DEADLINE_EPOCH - $(date +%s) - 600 )); [ "$left" -gt "$cap" ] && left=$cap; [ "$left" -lt 600 ] && left=600; echo "$left"; }
 export DEBIAN_FRONTEND=noninteractive
 if [ "$DRY" = 1 ]; then
