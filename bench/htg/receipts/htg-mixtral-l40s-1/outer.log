@@ -1,0 +1,35 @@
+fixture: batch 8 x 128
+family: mixtral (mistralai/Mixtral-8x7B-Instruct-v0.1 @eba92302a2861cdc0098cc54bc9f17cb2c47eb61, 32 x 8 experts), disk floor 160 GB
+[2026-12-16T17:09:22Z] htg: install: gnf4 @30adb1bfa76f95f9ce4a4c29734b8f36de907eca + e4b @d7e68dce81b4600b72bee37e7ea94f0d346f0564, transformers 5.18.0
+htg tripwire OK 0.58.1 0.51.0 2.8.0+cu128 5.18.0 NVIDIA L40S (8, 9)
+NVIDIA L40S, 46068 MiB, 610.57.04, 4, 16
+Model name:                              Intel(R) Xeon(R) Gold 6430
+MemTotal:       527938628 kB
+MemAvailable:   502415256 kB
+overlay         220G  406M  220G   1% /
+[2026-12-16T17:10:06Z] htg: fetch mistralai/Mixtral-8x7B-Instruct-v0.1 @eba92302a2861cdc0098cc54bc9f17cb2c47eb61
+mixtral: fetched 87G
+[2026-12-16T17:29:21Z] htg: bake -> /root/htg-arena/mixtral.nf4
+bake rc=0 24G nf4 bake complete: 256 rows (25.4 GB) in 259s
+[2026-12-16T17:33:45Z] htg: process capture_A (arm R, E4B_HYBRID_TRAIN_GATHER=rows)
+capture_A rc=0 HTG_RECEIPT {"stage": "capture", "arm": "R", "placement": "A", "enable_count": 32}
+[2026-12-16T17:34:53Z] htg: process standalone_A_R (arm R, E4B_HYBRID_TRAIN_GATHER=rows)
+standalone_A_R rc=0 HTG_RECEIPT {"stage": "standalone", "arm": "R", "placement": "A", "enable_count": 32}
+[2026-12-16T17:35:40Z] htg: process standalone_A_T (arm T, E4B_HYBRID_TRAIN_GATHER=tokens)
+standalone_A_T rc=0 HTG_RECEIPT {"stage": "standalone", "arm": "T", "placement": "A", "enable_count": 32}
+[2026-12-16T17:36:27Z] htg: process capture_B (arm R, E4B_HYBRID_TRAIN_GATHER=rows)
+capture_B rc=0 HTG_RECEIPT {"stage": "capture", "arm": "R", "placement": "B", "enable_count": 32}
+[2026-12-16T17:37:34Z] htg: process standalone_B_R (arm R, E4B_HYBRID_TRAIN_GATHER=rows)
+standalone_B_R rc=0 HTG_RECEIPT {"stage": "standalone", "arm": "R", "placement": "B", "enable_count": 32}
+[2026-12-16T17:39:15Z] htg: process standalone_B_T (arm T, E4B_HYBRID_TRAIN_GATHER=tokens)
+standalone_B_T rc=0 HTG_RECEIPT {"stage": "standalone", "arm": "T", "placement": "B", "enable_count": 32}
+[2026-12-16T17:40:45Z] htg: process step_R_1 (arm R, E4B_HYBRID_TRAIN_GATHER=rows)
+step_R_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "R", "placement": "A", "enable_count": 32}
+[2026-12-16T17:41:52Z] htg: process step_T_1 (arm T, E4B_HYBRID_TRAIN_GATHER=tokens)
+step_T_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "T", "placement": "A", "enable_count": 32}
+[2026-12-16T17:42:59Z] htg: process step_R_2 (arm R, E4B_HYBRID_TRAIN_GATHER=rows)
+step_R_2 rc=0 HTG_RECEIPT {"stage": "step", "arm": "R", "placement": "A", "enable_count": 32}
+[2026-12-16T17:44:07Z] htg: process step_T_2 (arm T, E4B_HYBRID_TRAIN_GATHER=tokens)
+step_T_2 rc=0 HTG_RECEIPT {"stage": "step", "arm": "T", "placement": "A", "enable_count": 32}
+reduce rc=0 HTG_VERDICT {"verdicts": {"P1": "HELD", "P2": "HELD", "P3": "HELD", "P4": "HELD", "P5": "FALSIFIED"}, "licence": "the result is published at full volume; the default flip's scope must name mistralai/Mixtral-8x7B-Instruct-v0.1 at 1024 tokens and the prediction", "void": []}
+HTG done: 8 of 8 measurement receipts

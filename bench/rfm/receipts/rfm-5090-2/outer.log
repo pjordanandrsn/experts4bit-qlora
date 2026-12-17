@@ -1,0 +1,21 @@
+[2026-12-16T16:23:31Z] rfm: install: e4b @09b0fb0ca40af349142205ed3b3ccc3a2de69667, transformers 5.18.0, bitsandbytes 0.50.2 (no grouped-nf4-gemm: nothing measured uses it)
+rfm tripwire OK 0.58.1 2.8.0+cu128 5.18.0 0.50.2 NVIDIA GeForce RTX 5090 (12, 0)
+NVIDIA GeForce RTX 5090, 32607 MiB, 615.71.09, 4, 16
+Model name:                              AMD Ryzen 7 5700X3D 8-Core Processor
+MemTotal:       131798136 kB
+MemAvailable:   127483116 kB
+overlay         160G  411M  160G   1% /
+[2026-12-16T16:24:07Z] rfm: fetch Qwen/Qwen3-30B-A3B @ad44e777bcd18fa416d9da3bd8f70d33ebb85d39
+qwen3: fetched 57G
+[2026-12-16T16:32:54Z] rfm: dataset alpaca (tp4_alpaca.py: unsloth/alpaca-cleaned @ pinned revision)
+dataset alpaca sha256=5324987afa4042556953026289e8dbdbe8a936b32832ed9e603b9192b706a2fb
+[2026-12-16T16:32:56Z] rfm: process route_R_1
+route_R_1 rc=0 RFM_RECEIPT {"arm": "R", "draw": 1, "switched": 0, "tokens": "0b89647526ed"}
+[2026-12-16T16:33:46Z] rfm: process route_C_1
+route_C_1 rc=0 RFM_RECEIPT {"arm": "C", "draw": 1, "switched": 48, "tokens": "0b89647526ed"}
+[2026-12-16T16:34:36Z] rfm: process route_R_2
+route_R_2 rc=0 RFM_RECEIPT {"arm": "R", "draw": 2, "switched": 0, "tokens": "0b89647526ed"}
+[2026-12-16T16:35:20Z] rfm: process route_C_2
+route_C_2 rc=0 RFM_RECEIPT {"arm": "C", "draw": 2, "switched": 48, "tokens": "0b89647526ed"}
+reduce rc=0 RFM_VERDICT {"verdicts": {"P1": "HELD", "P2": "HELD", "P3": "HELD", "P4": "REPORTED"}, "P1": {"acc_flips_2_47": 13004, "local_flips_2_47": 2077, "layers_local_below_acc": 46, "ratio": 0.15972008612734542, "failed": []}, "P2": {"local_flips_1_47": 2157, "share_d10": 0.5910987482614742, "share_le4ulp": 1.0, "decisions_le4ulp_share": 0.5645881815159575, "rate_within": 0.039690863924924095, "rate_beyo
+RFM done: 4 of 4 receipts

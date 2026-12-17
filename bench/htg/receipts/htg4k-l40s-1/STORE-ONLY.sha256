@@ -1,0 +1,40 @@
+# htg4k-l40s-1: kept only in the private receipt store, byte-exact; receipts are never rewritten.
+# sha256, then the file's path within this run's receipt.
+
+# the installed-package list (pip freeze): its lines for the image's conda packages carry build paths under a home
+# directory, which the public tree's path rule refuses on an added line
+7c5531178197837a52efa8a2e5cc2eef4ad65d52dc6be91b6a5f733095c8c3fe  versions.txt
+
+# carries carriage returns from progress output
+3ceff0c0a3ce7be6f62e7fc42b4f33d00e61a964e59127bdc731ec4fbcd49488  logs/fetch_qwen3.log
+
+# the run's markers
+9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa  TC1_EXIT_CODE.5caa2d513fe87c2c32979b9099b4a80f745b4a78fbb304f032a19b6cb09b2ed0
+dd543a8ed42919a529f1d38b88753077d903c2d42b6fa13169a3632e13a62338  TC1_RUN_NONCE
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  TC1_SUCCESS.5caa2d513fe87c2c32979b9099b4a80f745b4a78fbb304f032a19b6cb09b2ed0
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  TP_DONE.5caa2d513fe87c2c32979b9099b4a80f745b4a78fbb304f032a19b6cb09b2ed0
+
+# the shared driver's dataset manifest: this lane reads no dataset
+38b3508f2d0bb51c7217cfd6768a4866a5b300a158631a7803016c1f9883a9e3  ds_manifest.json
+
+# staged copies of committed code: each is the named file at the launch commit and at 225170bfc24f on main
+# same bytes: bench/htg/fixture-4k/htg_fixture.env at 225170bfc24f
+81b07e3be1dbcf2ecb18ef3db7692c12608704d2e5da17b26d1850d27c57ab8e  htg_fixture.env
+# same bytes: bench/htg/htg_measure.py at 225170bfc24f
+c5f5c16ebd7466775650b10e40a775bb9f84b26c2be91df6627c5f5a3794103b  htg_measure.py
+# same bytes: bench/htg/htg_reduce.py at 225170bfc24f
+b66734d2b511fca378b1a812d85712f947df958532aa4b77e63366e45a4bffed  htg_reduce.py
+# same bytes: bench/htg/htg_run.sh at 225170bfc24f
+e8168efc32ede20d8d626b6500a26ca90a145032cf4f802e0ed029746797ced4  htg_run.sh
+# same bytes: bench/h2h-20260906/tp2/n9_datasets.py at 225170bfc24f
+7c6653bf6dd94c307112567638f2dcc0905b71cbde5667cf3ca859f5f6793544  n9_datasets.py
+# same bytes: bench/htg/placement_b.json at 225170bfc24f
+c2209d1377ac4b9054910e8e7377bd93c2a7eeb5e087a636eb288487f2fcdc9c  placement_b.json
+# same bytes: bench/tc1/tc1_arm.py at 225170bfc24f
+434c77c17720944e5564706f4615742f9fdc675e1a9ac57b51c3e2efbffe17c0  tc1_arm.py
+# same bytes: bench/tc1/tc1_reduce.py at 225170bfc24f
+81d4f25c117016a8f205f52718bc34fd249559b95c7724bd6ebc216d517259ea  tc1_reduce.py
+# same bytes: bench/tc1/tc1_run.sh at 225170bfc24f
+7f00c93dbc74953fa7ae105945705947efaa77ba782943d9f4f3c486f4de86ba  tc1_run.sh
+# same bytes: bench/tp4/tp4_alpaca.py at 225170bfc24f
+34761911c2a6986bffbcb72d3ebb5ce56d54834bb2285fec8a6f0b996562535d  tp4_alpaca.py

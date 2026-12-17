@@ -1,0 +1,6 @@
+[16:36:04]   host CPUs: 120 visible, quota 57.6, torch threads 60, OMP_NUM_THREADS=None
+[16:36:04]   checkpoint: local directory /root/.cache/huggingface/hub/models--Qwen--Qwen3-30B-A3B/snapshots/ad44e777bcd18fa416d9da3bd8f70d33ebb85d39
+[16:36:04]   fusing + quantizing experts (up to 48x128) to nf4 (streaming)...
+[16:36:17]   quantized experts on 48/48 MoE layers (128 experts each)
+[16:36:17]   loading non-expert weights (attention/embeddings/router/norms/dense-mlp)...
+RFM_RECEIPT {"arm": "C", "draw": 1, "switched": 48, "tokens": "0b89647526ed"}

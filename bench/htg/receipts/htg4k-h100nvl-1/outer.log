@@ -1,0 +1,32 @@
+fixture: batch 32 x 128
+[2026-12-16T14:33:17Z] htg: install: gnf4 @30adb1bfa76f95f9ce4a4c29734b8f36de907eca + e4b @27056357c83d2e48efaaa0964462dfa12345adde, transformers 5.18.0
+htg tripwire OK 0.58.1 0.51.0 2.8.0+cu128 5.18.0 NVIDIA H100 NVL (9, 0)
+NVIDIA H100 NVL, 95830 MiB, 570.133.07, 5, 16
+Model name:                           AMD Ryzen 9 9900X 12-Core Processor
+MemTotal:       129430524 kB
+MemAvailable:   126121236 kB
+overlay         220G  484M  220G   1% /
+[2026-12-16T14:33:46Z] htg: fetch Qwen/Qwen3-30B-A3B @ad44e777bcd18fa416d9da3bd8f70d33ebb85d39
+qwen3: fetched 57G
+[2026-12-16T14:43:34Z] htg: bake -> /root/htg-arena/qwen3.nf4
+bake rc=0 16G nf4 bake complete: 6144 rows (16.3 GB) in 47s
+[2026-12-16T14:44:23Z] htg: process capture_A (arm R, E4B_HYBRID_TRAIN_GATHER=rows)
+capture_A rc=0 HTG_RECEIPT {"stage": "capture", "arm": "R", "placement": "A", "enable_count": 48}
+[2026-12-16T14:44:48Z] htg: process standalone_A_R (arm R, E4B_HYBRID_TRAIN_GATHER=rows)
+standalone_A_R rc=0 HTG_RECEIPT {"stage": "standalone", "arm": "R", "placement": "A", "enable_count": 48}
+[2026-12-16T14:45:13Z] htg: process standalone_A_T (arm T, E4B_HYBRID_TRAIN_GATHER=tokens)
+standalone_A_T rc=0 HTG_RECEIPT {"stage": "standalone", "arm": "T", "placement": "A", "enable_count": 48}
+[2026-12-16T14:45:37Z] htg: process capture_B (arm R, E4B_HYBRID_TRAIN_GATHER=rows)
+capture_B rc=0 HTG_RECEIPT {"stage": "capture", "arm": "R", "placement": "B", "enable_count": 48}
+[2026-12-16T14:46:19Z] htg: process standalone_B_R (arm R, E4B_HYBRID_TRAIN_GATHER=rows)
+standalone_B_R rc=1 ValueError: gnf4_gemv_nf4_grouped rejected the call (rc=-1) — shape or group-size contract violated
+[2026-12-16T14:46:31Z] htg: process step_R_1 (arm R, E4B_HYBRID_TRAIN_GATHER=rows)
+step_R_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "R", "placement": "A", "enable_count": 48}
+[2026-12-16T14:47:24Z] htg: process step_T_1 (arm T, E4B_HYBRID_TRAIN_GATHER=tokens)
+step_T_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "T", "placement": "A", "enable_count": 48}
+[2026-12-16T14:48:14Z] htg: process step_R_2 (arm R, E4B_HYBRID_TRAIN_GATHER=rows)
+step_R_2 rc=0 HTG_RECEIPT {"stage": "step", "arm": "R", "placement": "A", "enable_count": 48}
+[2026-12-16T14:49:06Z] htg: process step_T_2 (arm T, E4B_HYBRID_TRAIN_GATHER=tokens)
+step_T_2 rc=0 HTG_RECEIPT {"stage": "step", "arm": "T", "placement": "A", "enable_count": 48}
+reduce rc=0 HTG_VERDICT {"verdicts": {"P1": "VOID", "P2": "VOID", "P3": "VOID", "P4": "HELD", "P5": "HELD"}, "licence": "nothing is licensed; the flag stays opt-in at rows; one re-ask may be registered by amendment", "void": ["standalone B: a receipt is missing"]}
+HTG done: 6 of 8 measurement receipts

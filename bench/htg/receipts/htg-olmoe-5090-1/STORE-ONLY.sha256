@@ -1,0 +1,44 @@
+# htg-olmoe-5090-1: kept only in the private receipt store, byte-exact; receipts are never rewritten.
+# sha256, then the file's path within this run's receipt.
+
+# the installed-package list (pip freeze): its lines for the image's conda packages carry build paths under a
+# home directory, which the public tree's path rule refuses on an added line
+34925738cb04745ad5d660f7f661c9a434827e5f3a0bba3692c5f57e04d536d1  versions.txt
+
+# carries carriage returns from the download's progress output
+9b9c16fc2c9a804526e376b7492d5f0918afb67e27ef74111239421eab2510a6  logs/fetch_olmoe.log
+
+# the run's markers
+9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa  TC1_EXIT_CODE.db82585c7fe5b23ed1834a6271c7f01a4d86fabf9e7b7056ca4e2b86c5588dbe
+56d988d18bc1d6c1be9846be4d04eafda79d95bd44e1a4cdea4a06a5e3e579cf  TC1_RUN_NONCE
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  TC1_SUCCESS.db82585c7fe5b23ed1834a6271c7f01a4d86fabf9e7b7056ca4e2b86c5588dbe
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  TP_DONE.db82585c7fe5b23ed1834a6271c7f01a4d86fabf9e7b7056ca4e2b86c5588dbe
+
+# the shared driver's dataset manifest: this lane reads no dataset
+38b3508f2d0bb51c7217cfd6768a4866a5b300a158631a7803016c1f9883a9e3  ds_manifest.json
+
+# bytecode the box's Python compiled from the staged htg_family.py when the processes and the reducer loaded it
+# (binary; its source is the staged htg_family.py below)
+c18efffdf8249ecb5b308a984133dd378694ff5da3ad3e7f095a35d5489ea75a  __pycache__/htg_family.cpython-311.pyc
+
+# staged copies of committed code: each is the named file at the launch commit d7e68dce81b4
+# same bytes: bench/htg/htg_family.py at d7e68dce81b4
+6ca196afb6b884ecd070a25c71693fa565acc1969ec5310bd5e52880d134b003  htg_family.py
+# same bytes: bench/htg/htg_measure.py at d7e68dce81b4
+54cbbf8366f58d241ca3dd0c43d32f939fa0bace77605c380f1096625d28f2dd  htg_measure.py
+# same bytes: bench/htg/htg_reduce.py at d7e68dce81b4
+7556e22bcb48b3338503db58e683b9dd0b75171114298af4f13b5fe0c2eae96a  htg_reduce.py
+# same bytes: bench/htg/htg_run.sh at d7e68dce81b4
+edeb65fe6cacf3acf0eca31f759e5fcd66157f1f100d598aacec801e39114aca  htg_run.sh
+# same bytes: bench/h2h-20260906/tp2/n9_datasets.py at d7e68dce81b4
+7c6653bf6dd94c307112567638f2dcc0905b71cbde5667cf3ca859f5f6793544  n9_datasets.py
+# same bytes: bench/htg/family-olmoe/placement_b.json at d7e68dce81b4
+ae58a7679ff5a65418cdc37abf99164aef49896e6f938f0295bee11f6f8fa855  placement_b.json
+# same bytes: bench/tc1/tc1_arm.py at d7e68dce81b4
+434c77c17720944e5564706f4615742f9fdc675e1a9ac57b51c3e2efbffe17c0  tc1_arm.py
+# same bytes: bench/tc1/tc1_reduce.py at d7e68dce81b4
+81d4f25c117016a8f205f52718bc34fd249559b95c7724bd6ebc216d517259ea  tc1_reduce.py
+# same bytes: bench/tc1/tc1_run.sh at d7e68dce81b4
+7f00c93dbc74953fa7ae105945705947efaa77ba782943d9f4f3c486f4de86ba  tc1_run.sh
+# same bytes: bench/tp4/tp4_alpaca.py at d7e68dce81b4
+34761911c2a6986bffbcb72d3ebb5ce56d54834bb2285fec8a6f0b996562535d  tp4_alpaca.py
