@@ -1,0 +1,11 @@
+{
+ "blob_sha256": "eb48c493286faa9ba1de1ecadf77fcef26489f2049e44705e7d189b250725d4d",
+ "checked_at": "2026-12-16T22:04:30Z",
+ "commit": "4c37f4e5384439545c5087c6171350ccaa568fc2",
+ "package_tree": "f71b312b75bffef2b5fd40146f467df33006f7d0",
+ "path": "bench/tpeak/TPEAK-PREREG.md",
+ "ref": "refs/heads/main",
+ "repo": "experts4bit-qlora",
+ "schema": "registration-state/1",
+ "state": "merged"
+}

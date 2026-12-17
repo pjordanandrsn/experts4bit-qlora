@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
-"""Lane RFM (bench/rfm/RFM-PREREG.md and its Amendment 1, #2199): ONE process per call.
+"""Lane RFM (bench/rfm/RFM-PREREG.md and its Amendments 1 and 4, #2199): ONE process per call.
 
     route --arm R|C --draw 1|2     one arm's full pass and its two local passes; one rfm-proc/1 receipt
 
@@ -11,15 +11,23 @@ Passes, in this order, each ``model.model(input_ids=ids, use_cache=False)`` unde
     full     the plain forward
     local0   every even-index decoder layer reads R1's saved input: the routers of layers 1, 3, ..., 47 are local
     local1   every odd-index decoder layer reads R1's saved input: the routers of layers 2, 4, ..., 46 are local
+
+Family (Amendment 4): an rfm_family.env in the working directory, read with rfm_family.py beside this file, names the model
+and its layer count (the passes split its layers the same way); the receipt then carries a family block. Without the file,
+nothing about a family is read or written and the process is the registration's.
 """
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 import time
 from pathlib import Path
 
 BATCH, SEQ = 8, 256
+FIXTURE_FILE = "rfm_fixture.env"     # Amendment 5: a staged fixture file; without one, the 8 x 256 fixture, byte for byte
+FIXTURE_BATCHES = {"RFM_BATCH=16": 16}
+PREFIX_TOKENS = 2048                 # Amendment 5: the 4,096-token fixture's first 2,048 ids are Amendment 4's fixture
 N_LAYERS, N_EXPERTS, TOP_K = 48, 128, 8
 QWEN_REV = "ad44e777bcd18fa416d9da3bd8f70d33ebb85d39"
 # bench/tp4/tp4_arm.py lines 144-146 (and bench/tc1/tc1_arm.py), verbatim: the Unsloth notebooks' Alpaca prompt
@@ -57,9 +65,22 @@ def _f32_hex(t) -> str:
     return t.detach().float().contiguous().cpu().numpy().astype("<f4").tobytes().hex()
 
 
-def build_fixture(tok, ds_path):
+def _fixture_batch():
+    """Amendment 5: the batch a staged rfm_fixture.env sets (16: the first 4,096 ids), or BATCH (8) without one. The file
+    must hold exactly the line ``RFM_BATCH=16``; anything else stops the process before the model loads."""
+    path = Path(FIXTURE_FILE)
+    if not path.is_file():
+        return BATCH
+    text = path.read_bytes().decode("utf-8", "replace").strip()
+    if text not in FIXTURE_BATCHES:
+        raise SystemExit(f"{FIXTURE_FILE}: {text[:60]!r} is not RFM_BATCH=16 (Amendment 5)")
+    return FIXTURE_BATCHES[text]
+
+
+def build_fixture(tok, ds_path, batch=BATCH):
     """The registered fixture: ds_alpaca.json's train rows in stored order, each rendered with ALPACA_PROMPT, tokenized with
-    no special tokens and followed by eos; concatenated; the first BATCH * SEQ ids. Returns (ids as a list, the record)."""
+    no special tokens and followed by eos; concatenated; the first ``batch`` * SEQ ids. Returns (ids as a list, the record).
+    At Amendment 5's batch of 16 the record also carries the hash of the first 2,048 ids, Amendment 4's fixture."""
     raw = Path(ds_path).read_bytes()
     ds = json.loads(raw)
     eos = tok.eos_token_id
@@ -71,19 +92,36 @@ def build_fixture(tok, ds_path):
         ids.extend(int(i) for i in tok(text, add_special_tokens=False).input_ids)
         ids.append(int(eos))
         rows += 1
-        if len(ids) >= BATCH * SEQ:
+        if len(ids) >= batch * SEQ:
             break
-    if len(ids) < BATCH * SEQ:
-        raise SystemExit(f"the text gives {len(ids)} tokens, fewer than {BATCH * SEQ}")
-    ids = ids[:BATCH * SEQ]
+    if len(ids) < batch * SEQ:
+        raise SystemExit(f"the text gives {len(ids)} tokens, fewer than {batch * SEQ}")
+    ids = ids[:batch * SEQ]
     packed = b"".join(int(i).to_bytes(8, "little", signed=True) for i in ids)
-    return ids, {"ds_sha256": _sha_bytes(raw), "rows_used": rows, "eos_token_id": int(eos), "batch": BATCH, "seq": SEQ,
-                 "token_ids_sha256": _sha_bytes(packed), "tokenizer_class": type(tok).__name__}
+    record = {"ds_sha256": _sha_bytes(raw), "rows_used": rows, "eos_token_id": int(eos), "batch": batch, "seq": SEQ,
+              "token_ids_sha256": _sha_bytes(packed), "tokenizer_class": type(tok).__name__}
+    if batch != BATCH:
+        record["token_ids_sha256_prefix_2048"] = _sha_bytes(packed[:8 * PREFIX_TOKENS])
+    return ids, record
 
 
 # --------------------------------------------------------------------------- #
 # the load, the arm, the hooks
 # --------------------------------------------------------------------------- #
+
+def _family():
+    """Amendment 4: (name, rfm_family module) for the rfm_family.env in the working directory, as rfm_run.sh reads it, or
+    (None, None) without one. A file the table refuses stops the process before the model loads."""
+    if not Path("rfm_family.env").is_file():
+        return None, None
+    spec = importlib.util.spec_from_file_location("rfm_family", Path(__file__).resolve().parent / "rfm_family.py")
+    fam = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fam)
+    try:
+        return fam.staged("."), fam
+    except ValueError as exc:
+        raise SystemExit(f"rfm_family.env: {exc}") from None
+
 
 def _environment():
     """The registration's fixed environment, refused before the model loads if it is not in force."""
@@ -113,28 +151,38 @@ def _load(args):
     from experts4bit_qlora.lora import ExpertsLoRA
 
     env = _environment()
+    family, fam = _family()
+    batch = _fixture_batch()
+    n_layers = fam.FAMILIES[family]["layers"] if family else N_LAYERS
     tok = AutoTokenizer.from_pretrained(args.snap)
-    ids, fixture = build_fixture(tok, args.ds)
+    ids, fixture = build_fixture(tok, args.ds, batch)
     t0 = time.perf_counter()
-    model, _cfg = load_moe_4bit_streaming(args.snap, DEV, torch.bfloat16, r=8, alpha=16, quant_type="nf4")
+    model, cfg = load_moe_4bit_streaming(args.snap, DEV, torch.bfloat16, r=8, alpha=16, quant_type="nf4")
     load_s = time.perf_counter() - t0
     model.eval()
     layers = list(model.model.layers)
     experts = [layer.mlp.experts for layer in layers]
-    if len(layers) != N_LAYERS or not all(isinstance(e, ExpertsLoRA) for e in experts):
+    if len(layers) != n_layers or not all(isinstance(e, ExpertsLoRA) for e in experts):
         raise SystemExit(f"{len(layers)} layers; the experts are {sorted({type(e).__name__ for e in experts})}: "
-                         "RFM needs 48 ExpertsLoRA stacks")
+                         f"RFM needs {n_layers} ExpertsLoRA stacks")
     switched = 0
     if args.arm == "C":                                   # the arm: one documented attribute, set once
         for e in experts:
             e.base.compute_dtype = torch.float32
             switched += 1
-    ids_t = torch.tensor(ids, dtype=torch.long).view(BATCH, SEQ).to(DEV)
-    return {"torch": torch, "model": model, "layers": layers, "experts": experts, "ids": ids_t, "env": env,
-            "fixture": fixture, "load_s": load_s, "switched": switched,
-            "state": {"pass": None, "inject": None, "capture": None, "rows": {p: [None] * N_LAYERS for p in PASSES},
-                      "injected": {p: [] for p in PASSES}, "margins": None, "ref_logits": None, "logits_out": None},
-            "project_calls": {p: [dict() for _ in range(N_LAYERS)] for p in PASSES}}
+    ids_t = torch.tensor(ids, dtype=torch.long).view(batch, SEQ).to(DEV)
+    ctx = {"torch": torch, "model": model, "layers": layers, "experts": experts, "ids": ids_t, "env": env,
+           "fixture": fixture, "load_s": load_s, "switched": switched, "n_layers": n_layers,
+           "state": {"pass": None, "inject": None, "capture": None, "rows": {p: [None] * n_layers for p in PASSES},
+                     "injected": {p: [] for p in PASSES}, "margins": None, "ref_logits": None, "logits_out": None},
+           "project_calls": {p: [dict() for _ in range(n_layers)] for p in PASSES}}
+    if family is not None:             # what this process loaded, for the reducer to bind to the table (Amendment 4): the
+        gate0 = layers[0].mlp.gate     # snapshot's revision, the stack, the router, and the config the loader built from
+        text = getattr(cfg, "text_config", None) or cfg
+        ctx["family"] = fam.receipt_block(
+            family, revision=Path(args.snap).resolve().name, layers=len(layers), experts=gate0.num_experts,
+            top_k=gate0.top_k, hidden=text.hidden_size, router=f"{type(gate0).__module__}:{type(gate0).__qualname__}")
+    return ctx
 
 
 def _count_projects(ctx):
@@ -210,9 +258,10 @@ def _hook_layers(ctx):
 
 def _run_pass(ctx, name, inject=None, capture=False, margins=False, keep_logits=False):
     torch, st = ctx["torch"], ctx["state"]
+    n = ctx["n_layers"]
     st.update({"pass": name, "inject": inject, "capture": {} if capture else None,
-               "margins": [None] * N_LAYERS if margins else None,
-               "logits_out": [None] * N_LAYERS if keep_logits else None})
+               "margins": [None] * n if margins else None,
+               "logits_out": [None] * n if keep_logits else None})
     t0 = time.perf_counter()
     with torch.no_grad():
         ctx["model"].model(input_ids=ctx["ids"], use_cache=False)
@@ -233,11 +282,12 @@ def stage_route(args):
     _hook_layers(ctx)
     work = Path(args.work)
     is_r1 = (args.arm, args.draw) == ("R", 1)
+    n = ctx["n_layers"]
     timings = {"load_s": ctx["load_s"]}
     if is_r1:
         timings["full_s"] = _run_pass(ctx, "full", capture=True, margins=True, keep_logits=True)
-        inputs = torch.stack([st["capture"][la] for la in range(N_LAYERS)])
-        ref = torch.stack([st["logits_out"][la] for la in range(N_LAYERS)])
+        inputs = torch.stack([st["capture"][la] for la in range(n)])
+        ref = torch.stack([st["logits_out"][la] for la in range(n)])
         work.mkdir(parents=True, exist_ok=True)
         torch.save(inputs.cpu(), work / R1_FILES[0])
         torch.save(ref.cpu(), work / R1_FILES[1])
@@ -256,7 +306,7 @@ def stage_route(args):
     if not is_r1:
         timings["full_s"] = _run_pass(ctx, "full")
     for name in ("local0", "local1"):
-        inject = {la: inputs[la] for la in range(N_LAYERS) if la % 2 == PARITY[name]}
+        inject = {la: inputs[la] for la in range(n) if la % 2 == PARITY[name]}
         timings[f"{name}_s"] = _run_pass(ctx, name, inject=inject)
     _receipt(args, ctx, r1_files, margins, timings)
 
@@ -277,7 +327,8 @@ def _receipt(args, ctx, r1_files, margins, timings):
                float32_matmul_precision_at_receipt=torch.get_float32_matmul_precision())
     rec = {"schema": "rfm-proc/1", "stage": "route", "arm": args.arm, "draw": args.draw,
            "env": env, "reference_order_calls": reference_order_stats()["calls"],
-           "model": {"id": "Qwen/Qwen3-30B-A3B", "snapshot": Path(args.snap).resolve().name, "n_layers": len(ctx["layers"]),
+           "model": {"id": ctx["family"]["model"] if "family" in ctx else "Qwen/Qwen3-30B-A3B",
+                     "snapshot": Path(args.snap).resolve().name, "n_layers": len(ctx["layers"]),
                      "n_experts": int(gate0.num_experts), "top_k": int(gate0.top_k),
                      "router_weight_dtype": str(gate0.weight.dtype),
                      "attn_implementation": getattr(ctx["model"].config, "_attn_implementation", None)},
@@ -295,6 +346,10 @@ def _receipt(args, ctx, r1_files, margins, timings):
            "timings": timings}
     if margins is not None:
         rec["margins"] = margins
+    if "family" in ctx:                # Amendment 4; the peak is a description (no earlier box recorded one)
+        rec["family"] = ctx["family"]
+        rec["memory"] = {"max_allocated_bytes": int(torch.cuda.max_memory_allocated()),
+                         "max_reserved_bytes": int(torch.cuda.max_memory_reserved())}
     Path(args.out).write_text(json.dumps(rec, indent=1) + "\n")
     print("RFM_RECEIPT " + json.dumps({"arm": args.arm, "draw": args.draw, "switched": ctx["switched"],
                                        "tokens": ctx["fixture"]["token_ids_sha256"][:12]}), flush=True)

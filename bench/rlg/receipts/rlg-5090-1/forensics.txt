@@ -1,0 +1,5 @@
+NVIDIA GeForce RTX 5090, 32607 MiB, 595.91.07, 5, 16
+Model name:                              AMD Ryzen 9 9950X 16-Core Processor
+MemTotal:       129453540 kB
+MemAvailable:   125002356 kB
+overlay         160G  405M  160G   1% /

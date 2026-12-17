@@ -1,0 +1,16 @@
+tpeak tripwire OK (post) 0.58.1 0.51.0 /opt/conda/lib/python3.11/site-packages/nf4_qlora.py 2.8.0+cu128 5.18.0 NVIDIA H100 NVL (9, 0)
+tpeak tripwire OK (pre) 0.58.1 0.51.0 /root/tpeak-work/gnf4-pre/nf4_qlora.py 2.8.0+cu128 5.18.0 NVIDIA H100 NVL (9, 0)
+dataset alpaca sha256=5324987afa4042556953026289e8dbdbe8a936b32832ed9e603b9192b706a2fb
+qwen3: fetched 57G
+prepare rc=0 TPEAK_TOKENS {"sha256": "14a2c4d1c7d552e6d552d24e7cbf606503f3c237e8c57240237286304841dcd2", "ds_sha256": "5324987afa4042556953026289e8dbdbe8a936b32832ed9e603b9192b706a2fb", "train_examples": 1200, "eval_examples": 48, "train_rows_available"
+fd8 rc=0 TPEAK_RECEIPT {"arm": "fd8", "status": "ok", "brackets": 3257, "calls": 3072, "why": null}
+pre8 rc=0 TPEAK_RECEIPT {"arm": "pre8", "status": "ok", "brackets": 3257, "calls": 3072, "why": null}
+fd32 rc=0 TPEAK_RECEIPT {"arm": "fd32", "status": "ok", "brackets": 3257, "calls": 3072, "why": null}
+pre32 rc=0 TPEAK_RECEIPT {"arm": "pre32", "status": "ok", "brackets": 3257, "calls": 3072, "why": null}
+cd8 rc=0 TPEAK_RECEIPT {"arm": "cd8", "status": "ok", "brackets": 3257, "calls": 3072, "why": null}
+cl8 rc=0 TPEAK_RECEIPT {"arm": "cl8", "status": "ok", "brackets": 3257, "calls": 3072, "why": null}
+f32a8 rc=0 TPEAK_RECEIPT {"arm": "f32a8", "status": "ok", "brackets": 3257, "calls": 3072, "why": null}
+keep8 rc=0 TPEAK_RECEIPT {"arm": "keep8", "status": "ok", "brackets": 1721, "calls": 1536, "why": null}
+ref8 rc=0 TPEAK_RECEIPT {"arm": "ref8", "status": "ok", "brackets": 2489, "calls": 0, "why": null}
+reduce rc=0 TPEAK {"verdicts": {"P0": "FALSIFIED", "P1": "HELD", "P2": "HELD", "P3": "HELD", "P4": "HELD", "P5": "HELD", "P6": "HELD"}, "R1": "KEEP", "R2": "NO CHANGE", "void": []}
+TPEAK done: 9 of 9 arm receipts

@@ -18,6 +18,8 @@ The training LOOP stays the caller's: ``train.py`` keeps its own, benchmark harn
 """
 from __future__ import annotations
 
+import os
+import re
 from dataclasses import asdict, dataclass, field
 
 import torch
@@ -188,6 +190,56 @@ GNF4_PAD_BUCKET_RATIO = 2
 #: fused_grouped_lora, gemm_4bit_grouped, _scaled and nf4_qlora's forward; OLMoE on an RTX A2000)
 GNF4_FUSED_WORKSPACES = 5
 
+# --- the frozen projections' training GEMM route (GNF4_TRAIN_GEMM; priced only when the caller names the card) ------------
+# grouped-nf4-gemm's FusedGroupedNf4 (kernel/nf4_qlora.py 237-251 and 340-351 at b4c44dbf) picks a route per call from the device
+# and the call's present groups: kernel/nf4_route.py's ``route_for`` (56-116 at 30adb1bf, a pure function of the device's facts),
+# which the card-aware estimate calls when the kernel package is installed and mirrors below when it is not.
+#: ``ROUTES``: the values ``GNF4_TRAIN_GEMM`` takes (``auto`` by default)
+GNF4_TRAIN_ROUTES = ("auto", "fused", "grouped_mm", "dense", "decoded")
+#: ``GROUPED_MM_CAPABILITY``: the one compute capability ``torch._grouped_mm`` has a kernel for, where ``auto`` takes that route
+GNF4_GROUPED_MM_CAPABILITY = (9, 0)
+#: ``DENSE_AUTO_MAX_GROUPS``: off sm_90, ``auto`` takes the dense route for a call with 1 to this many present groups
+GNF4_DENSE_AUTO_MAX_GROUPS = 16
+#: ``MIN_CAPABILITY``: the fused NF4 kernels' documented floor; ``route_for`` answers no route below it
+GNF4_MIN_CAPABILITY = (8, 0)
+#: ``DECODED_MAX_BYTES_DEFAULT``: ``GNF4_DECODED_MAX_BYTES``'s default, the opt-in decoded route's decode transient per chunk
+GNF4_DECODED_MAX_BYTES_DEFAULT = 256 * 2 ** 20
+#: torch._grouped_mm ships from torch 2.8 (aten/src/ATen/native/native_functions.yaml: line 7117 at v2.8.0, absent at v2.7.0)
+TORCH_GROUPED_MM_SINCE = (2, 8)
+#: The bf16 output of ``torch._grouped_mm`` keeps its last dimension padded to 16 bytes (aten/src/ATen/native/cuda/Blas.cpp
+#: v2.8.0 1515-1525, ``create_grouped_gemm_output_tensor``)
+TORCH_GROUPED_MM_OUT_ALIGN = 8
+
+
+def grouped_nf4_bucketed(*, top_k: int, tokens: int) -> bool:
+    """Whether grouped-nf4-gemm pads one MoE layer pass of ``tokens`` by buckets (``NF4_QLORA_PAD_BUCKETS=auto``, the
+    default): at least ``GNF4_PAD_BUCKETS_MIN_ROWS`` routed rows. Below it every padded call takes the single block."""
+    return tokens * top_k >= GNF4_PAD_BUCKETS_MIN_ROWS
+
+
+def grouped_nf4_padded_width(*, hidden: int, first_out: int, intermediate: int, bucketed: bool) -> tuple:
+    """``(columns, how)``: the padded LoRA-delta columns live together at the widest moment of one MoE layer's gate_up and
+    down calls, recompute and backward, so that the bytes are ``P x columns x`` the adapters' itemsize at ``P`` padded rows.
+    Read from kernel/nf4_qlora.py at grouped-nf4-gemm 0.51.0 with every ``NF4_QLORA_*`` switch at its default
+    (gate_up: K = H, N = first_out; down: K = I, N = H):
+
+    * the single block (``_lora_delta_padded`` and its fp32 ladder, an autograd body): each call's first ``bmm`` saves its
+      zero-filled block ``[P, K]``, so gate_up's ``[P, H]`` is still held while the down call builds its ``[P, I]`` block
+      and its ``[P, H]`` output, and the backward adds the down block's gradient ``[P, I]`` beside both blocks:
+      ``H + max(first_out, H + I, 2 I)``. Lane TPEAK (#2213) read ``P x (H + I + H)`` live at its fp32 arm's peak and at
+      its chunked-loss bf16 arm's, Qwen3-30B-A3B's widths.
+    * the bucketed node (``_CompactBucketedDelta``, ``NF4_QLORA_COMPACT_BUCKETS`` on by default) holds nothing padded
+      between the calls; its backward rebuilds a call's block ``[P, K]`` and its gradient ``[P, K]`` while the padded
+      output gradient ``[P, N]`` is still pinned by a bucket view: ``max(first_out + 2 H, H + 2 I)``. TPEAK's 32 x 128 arm
+      on this kernel read ``P x (H + 2 I)`` live at a down call's backward. grouped-nf4-gemm#594, after 0.51.0, frees
+      that gradient first, which this bound covers.
+
+    tests/test_grouped_nf4_backward_estimate.py measures both against the installed package's live storages."""
+    hid, fo, inter = int(hidden), int(first_out), int(intermediate)
+    if bucketed:
+        return max(fo + 2 * hid, hid + 2 * inter), "the bucketed node's backward: a block, its gradient and the output gradient"
+    return hid + max(fo, hid + inter, 2 * inter), "the single block: gate_up's block held through the down call and its backward"
+
 
 def _ladder_up(n: int) -> int:
     """grouped-nf4-gemm's ``_ladder_up``: the smallest rung >= ``n``, every integer up to 4 and then four rungs per
@@ -214,7 +266,7 @@ def grouped_nf4_padded_rows_bound(*, n_experts: int, top_k: int, tokens: int, hi
       ``GNF4_PAD_BUCKET_RATIO x T x top_k`` rows.
     """
     routed = tokens * top_k
-    if routed >= GNF4_PAD_BUCKETS_MIN_ROWS:
+    if grouped_nf4_bucketed(top_k=top_k, tokens=tokens):
         return (GNF4_PAD_BUCKET_RATIO * routed,
                 f"bucketed (T x top_k = {routed} >= {GNF4_PAD_BUCKETS_MIN_ROWS}): at most {GNF4_PAD_BUCKET_RATIO} x T x top_k")
     g, w = min(n_experts, routed), tokens
@@ -227,29 +279,255 @@ def grouped_nf4_padded_rows_bound(*, n_experts: int, top_k: int, tokens: int, hi
     return single, how
 
 
+def grouped_nf4_routed_cast_bytes(*, top_k: int, tokens: int, hidden: int, intermediate: int, adapter_dtype: str) -> int:
+    """Bytes of the adapters'-dtype copies of one MoE layer's routed activations that the single block holds: each call's
+    ``x.index_copy_(0, flat, a_cat.to(A.dtype))`` and ``index_copy_``'s backward keeps its source, so with fp32 adapters
+    the fp32 copies of gate_up's ``[T x top_k, H]`` and down's ``[T x top_k, I]`` bf16 inputs stay live from the call to
+    its backward. bf16 adapters take the activations themselves (``.to`` returns its input), and the bucketed node casts
+    inside its own forward and backward and keeps nothing, so both are 0."""
+    if adapter_dtype == "bf16" or grouped_nf4_bucketed(top_k=top_k, tokens=tokens):
+        return 0
+    return tokens * top_k * (int(hidden) + int(intermediate)) * _ADAPTER_BYTES[adapter_dtype]
+
+
 def _grouped_nf4_backward(topology, setup, tokens: int, layer: int) -> tuple:
     """``(bytes, how)`` of the grouped kernel's MoE-backward branch above the saved layer inputs: the padded LoRA delta
-    (bound), the fused workspaces and one layer's recompute set, for the stack that makes it largest. ``(0, None)`` when
-    the setup does not train experts through the grouped kernel."""
+    (bound, at :func:`grouped_nf4_padded_width`'s columns), the routed activations' adapter-dtype copies
+    (:func:`grouped_nf4_routed_cast_bytes`), the fused workspaces and one layer's recompute set, for the stack that makes it
+    largest. ``(0, None)`` when the setup does not train experts through the grouped kernel."""
     k = topology.top_k or 0
     if setup.expert_kernel != "grouped_nf4" or not setup.train_experts or not k or not topology.expert_stacks:
         return 0, None
     ab = _ADAPTER_BYTES[setup.adapter_dtype]
+    bucketed = grouped_nf4_bucketed(top_k=k, tokens=tokens)
     best = None
     for st in topology.expert_stacks:
         first_out = _first_out(st)
         rows, how = grouped_nf4_padded_rows_bound(n_experts=st.n_experts, top_k=k, tokens=tokens, hidden=st.hidden,
                                                   first_out=first_out, intermediate=st.intermediate,
                                                   adapter_dtype=setup.adapter_dtype)
-        padded = rows * (st.hidden + first_out + st.intermediate) * ab
+        width, width_how = grouped_nf4_padded_width(hidden=st.hidden, first_out=first_out, intermediate=st.intermediate,
+                                                    bucketed=bucketed)
+        padded = rows * width * ab
+        cast = grouped_nf4_routed_cast_bytes(top_k=k, tokens=tokens, hidden=st.hidden, intermediate=st.intermediate,
+                                             adapter_dtype=setup.adapter_dtype)
         ws = GNF4_FUSED_WORKSPACES * tokens * k * first_out * 2
-        if best is None or padded + ws > best[0] + best[1]:
-            best = (padded, ws, rows, how, st, first_out)
-    padded, ws, rows, how, st, first_out = best
-    return padded + ws + layer, (f"the grouped_nf4 MoE backward = padded LoRA delta {padded / 1e9:.2f} GB ({rows} rows x "
-                                 f"(H + first_out + I = {st.hidden} + {first_out} + {st.intermediate}) x {ab} B; {how}) + "
-                                 f"fused workspaces {ws / 1e9:.2f} GB ({GNF4_FUSED_WORKSPACES} x T x top_k x first_out bf16) + "
-                                 f"one layer's recompute {layer / 1e9:.2f} GB")
+        if best is None or padded + cast + ws > sum(best[:3]):
+            best = (padded, cast, ws, rows, how, width, width_how, st, first_out)
+    padded, cast, ws, rows, how, width, width_how, st, first_out = best
+    cast_how = (f" + the routed activations' {setup.adapter_dtype} copies {cast / 1e9:.2f} GB (T x top_k x (H + I = "
+                f"{st.hidden} + {st.intermediate}) x {ab} B)") if cast else ""
+    return padded + cast + ws + layer, (
+        f"the grouped_nf4 MoE backward = padded LoRA delta {padded / 1e9:.2f} GB ({rows} rows x {width} columns x {ab} B; "
+        f"{how}; {width_how}, H = {st.hidden}, first_out = {first_out}, I = {st.intermediate})" + cast_how
+        + f" + fused workspaces {ws / 1e9:.2f} GB ({GNF4_FUSED_WORKSPACES} x T x top_k x first_out bf16) + "
+        f"one layer's recompute {layer / 1e9:.2f} GB")
+
+
+def _torch_release(version) -> tuple:
+    """``(major, minor)`` of a torch version string (``"2.8.0+cu128"`` -> ``(2, 8)``)."""
+    m = re.match(r"\s*(\d+)\.(\d+)", str(version))
+    if not m:
+        raise ValueError(f"torch_version must start with MAJOR.MINOR, got {version!r}")
+    return int(m.group(1)), int(m.group(2))
+
+
+def _route_for_mirror(capability, *, has_grouped_mm: bool, requested: str = "auto", n_groups=None, vendor: str = "nvidia"):
+    """grouped-nf4-gemm's ``nf4_route.route_for`` for an NVIDIA card, mirrored for when the kernel package is not installed:
+    ``(route, reason)``, ``route`` ``None`` where no route of the package trains. tests/test_estimate_train_route.py pins it
+    to the installed function over a table of cards, torch releases, requests and group counts."""
+    requested = str(requested).strip().lower()
+    if requested not in GNF4_TRAIN_ROUTES:
+        raise ValueError(f"requested must be one of {GNF4_TRAIN_ROUTES}, got {requested!r}")
+    if vendor != "nvidia":
+        raise ValueError(f"the mirror answers for NVIDIA cards only, got vendor {vendor!r}")
+    cap = (int(capability[0]), int(capability[1]))
+    if cap < GNF4_MIN_CAPABILITY:
+        return None, f"compute capability {cap[0]}.{cap[1]} is below the documented floor 8.0 of the fused NF4 kernels"
+    if requested in ("fused", "dense", "decoded"):
+        return requested, f"GNF4_TRAIN_GEMM={requested}"
+    grouped_ok = has_grouped_mm and cap == GNF4_GROUPED_MM_CAPABILITY
+    if requested == "grouped_mm":
+        if not has_grouped_mm:
+            return None, "GNF4_TRAIN_GEMM=grouped_mm needs torch._grouped_mm (torch >= 2.8); this torch has none"
+        if not grouped_ok:
+            return None, f"GNF4_TRAIN_GEMM=grouped_mm: torch._grouped_mm runs on compute capability 9.0 only; this is {cap[0]}.{cap[1]}"
+        return "grouped_mm", "GNF4_TRAIN_GEMM=grouped_mm"
+    if grouped_ok:
+        return "grouped_mm", "auto: compute capability 9.0 with torch._grouped_mm"
+    why = f"auto: compute capability {cap[0]}.{cap[1]} is not 9.0" if has_grouped_mm else "auto: this torch has no torch._grouped_mm"
+    if n_groups is not None and 0 < int(n_groups) <= GNF4_DENSE_AUTO_MAX_GROUPS:
+        return "dense", f"{why}; {int(n_groups)} present groups <= {GNF4_DENSE_AUTO_MAX_GROUPS} take the dense route"
+    return "fused", f"{why}; {n_groups} present groups stay fused"
+
+
+def _gnf4_route_for():
+    """``(route_for, whose)``: the installed grouped-nf4-gemm's own ``nf4_route.route_for`` (it answers from the card's facts,
+    without a device; asked for an NVIDIA card where it takes ``vendor``, which it does from 0.46.0), else
+    :func:`_route_for_mirror`."""
+    try:
+        from nf4_route import route_for
+    except ImportError:
+        return _route_for_mirror, "the mirror of grouped-nf4-gemm's nf4_route.route_for (the package is not installed)"
+    import inspect
+
+    if "vendor" in inspect.signature(route_for).parameters:
+        return (lambda cap, **kw: route_for(cap, vendor="nvidia", **kw)), "grouped-nf4-gemm's nf4_route.route_for"
+    return route_for, "grouped-nf4-gemm's nf4_route.route_for"
+
+
+def grouped_nf4_train_routes(compute_capability, *, torch_version, n_experts: int, top_k: int, routed_rows: int,
+                             requested=None) -> tuple:
+    """``(routes, how, refusal)``: every training-GEMM route grouped-nf4-gemm takes for one MoE layer's calls on a card of
+    ``compute_capability`` under torch ``torch_version``, each mapped to ``(present groups, reason)`` for one group count that
+    takes it; ``refusal`` is ``None``, or why the run refuses (no route trains there, or ``GNF4_TRAIN_GEMM`` is not a route).
+
+    The route is decided per call (``FusedGroupedNf4.forward``, kernel/nf4_qlora.py 247-248), and ``auto`` reads the call's
+    present groups off sm_90, so every count a call can have is asked: at least ``min(top_k, E)`` (a token's ``top_k`` experts
+    are distinct) and at most ``min(E, T x top_k)``. ``requested`` defaults to ``GNF4_TRAIN_GEMM`` in this process, read when
+    the estimate is made, as ``E4B_CHUNKED_LM_LOSS`` is. ``torch._grouped_mm`` exists from torch 2.8."""
+    requested = os.environ.get("GNF4_TRAIN_GEMM", "auto") if requested is None else requested
+    has_grouped_mm = _torch_release(torch_version) >= TORCH_GROUPED_MM_SINCE
+    ask, whose = _gnf4_route_for()
+    cap = (int(compute_capability[0]), int(compute_capability[1]))
+    lo, hi = max(1, min(int(top_k), int(n_experts))), max(1, min(int(n_experts), int(routed_rows)))
+    routes = {}
+    try:
+        for n in range(lo, hi + 1):
+            route, why = ask(cap, has_grouped_mm=has_grouped_mm, requested=requested, n_groups=n)
+            if route is None:
+                return {}, f"{whose}: {why}", why
+            routes.setdefault(route, (n, why))
+    except ValueError as e:
+        return {}, f"{whose}: {e}", f"GNF4_TRAIN_GEMM={requested!r}: {e}"
+    return routes, (f"{whose} on compute capability {cap[0]}.{cap[1]}, torch {torch_version}, GNF4_TRAIN_GEMM={requested}, "
+                    f"{lo} to {hi} present groups"), None
+
+
+def _decoded_max_bytes():
+    """grouped-nf4-gemm's ``decoded_max_bytes``: ``GNF4_DECODED_MAX_BYTES``, a positive integer, else the 256 MiB default."""
+    v = os.environ.get("GNF4_DECODED_MAX_BYTES", "").strip()
+    if not v:
+        return GNF4_DECODED_MAX_BYTES_DEFAULT
+    try:
+        n = int(v)
+    except ValueError:
+        n = 0
+    if n <= 0:
+        raise ValueError(f"GNF4_DECODED_MAX_BYTES must be a positive integer number of bytes, got {v!r}")
+    return n
+
+
+def grouped_nf4_route_weight_bytes(route: str, *, n_groups: int, out_features: int, in_features: int) -> int:
+    """Bytes of one projection's bf16 weights a route decodes and holds during one GEMM call (forward or dgrad) of
+    ``n_groups`` present groups, read from kernel/nf4_route.py at 30adb1bf:
+
+    * ``fused``: 0. The fused kernels decode NF4 inside their mainloop and allocate only their output
+      (kernel/nf4_grouped.py 1944 and 2348 at b4c44dbf).
+    * ``grouped_mm``: the whole present stack, ``dequant_groups``' ``[G, N, K]`` (211; ``grouped_mm_forward`` 248-257,
+      ``grouped_mm_dgrad`` 260-269), live until ``torch._grouped_mm`` returns.
+    * ``dense``: two experts, ``[N, K]`` each (286-331): ``W = dequant_groups(...)[0]`` allocates the next expert while the
+      previous one is still bound to ``W``.
+    * ``decoded``: one chunk of ``max(1, GNF4_DECODED_MAX_BYTES // (N x K x 2))`` groups (``_decoded`` 469-492 frees each
+      chunk with ``del W`` before the next)."""
+    one = int(out_features) * int(in_features) * 2
+    g = max(int(n_groups), 0)
+    if route == "grouped_mm":
+        return g * one
+    if route == "dense":
+        return min(2, g) * one
+    if route == "decoded":
+        return min(g, max(1, _decoded_max_bytes() // one)) * one
+    if route == "fused":
+        return 0
+    raise ValueError(f"route must be one of {GNF4_TRAIN_ROUTES[1:]}, got {route!r}")
+
+
+def _pad_to(n: int, align: int) -> int:
+    return -(-int(n) // align) * align
+
+
+def _grouped_nf4_route_moments(topology, setup, tokens: int, layer: int, routes: dict) -> tuple:
+    """``(bytes, how)``: the widest moment of one MoE layer's frozen-projection GEMMs above the saved layer inputs, on the
+    routes :func:`grouped_nf4_train_routes` found, for the stack, projection and route that make it largest. Priced only when
+    the caller names the card. Two moments per projection ``p`` (gate_up: K = H, N = first_out; down: K = I, N = H), at
+    ``R = T x top_k`` routed rows:
+
+    * the recompute's GEMM (``FusedGroupedNf4.forward``): 2 x one layer's recompute (the estimate's recompute branch) + the
+      route's decoded weights (:func:`grouped_nf4_route_weight_bytes`, at ``G = min(E, R)`` present groups, a bound) + the
+      absmax this call expands + what the gate_up delta still holds during the down call;
+    * the dgrad (``FusedGroupedNf4.backward``), which autograd runs after the same call's LoRA delta backward (the delta node
+      is created later, so it runs first): one layer's recompute + the decoded weights + the expanded absmax + the gate_up
+      delta's held state during the down call + the dgrad's operands in bf16: its incoming gradient ``[R, N]``, the LoRA delta's
+      gradient of the same input ``[R, K]`` waiting in autograd's input buffer, and the dgrad's own output ``[R, K]``.
+
+    The items, each derived from the code that allocates it:
+
+    * the expanded absmax: ``E x N x K / 64`` fp32 where the run stores it double-quantized (``absmax_dq.expert_absmax_fp32``,
+      called for the forward's argument and again by ``weights_fn`` in the backward); a view of the stored fp32 otherwise;
+    * the gate_up delta's state held through the down call: the single block's saved padded block and its ``[P, r]`` product,
+      ``P x (H + r)``, and with fp32 adapters its fp32 copy of the routed rows ``R x H``; the bucketed node saves only
+      ``[P, r]`` (``_CompactBucketedDelta.forward``, nf4_qlora.py 803-824); ``P`` is :func:`grouped_nf4_padded_rows_bound`'s;
+    * ``torch._grouped_mm``'s output pads its last dimension to a multiple of 8 (:data:`TORCH_GROUPED_MM_OUT_ALIGN`); its
+      argument buffer (``aligned(G, 2) x 24 + G x 36`` B, derived: aten/src/ATen/native/cuda/GroupMM.cu v2.8.0 177-194) and
+      CUTLASS's workspace (``Gemm::get_workspace_size``, 276-277, sized by the card's SM count: not derived here) are under
+      1 MiB each and sit in the small-allocations item. Measured: 91,644 B for the two at 119 groups on an H100 NVL.
+
+    Lane TPEAK's H100 NVL census (#2213; bench/tpeak/RESULTS-tpeak-a1.md, #2227) read the dgrad moment live at its 32 x 128
+    peak, with no padded delta buffer: gate_up's dequantized stack at the call's 119 groups, its incoming gradient, the delta's
+    input gradient, the dgrad's output and the expanded absmax, each at these bytes (tests/test_estimate_train_route.py)."""
+    k = topology.top_k or 0
+    if (setup.expert_kernel != "grouped_nf4" or not setup.train_experts or not k or not topology.expert_stacks
+            or not routes):
+        return 0, None
+    ab = _ADAPTER_BYTES[setup.adapter_dtype]
+    R = tokens * k
+    bucketed = grouped_nf4_bucketed(top_k=k, tokens=tokens)
+    dq = _absmax_dq_in_force(setup)
+    best = None
+    for st in topology.expert_stacks:
+        fo, hid, inter, E = _first_out(st), st.hidden, st.intermediate, st.n_experts
+        rows, _ = grouped_nf4_padded_rows_bound(n_experts=E, top_k=k, tokens=tokens, hidden=hid, first_out=fo,
+                                                intermediate=inter, adapter_dtype=setup.adapter_dtype)
+        if bucketed:
+            held_down = rows * setup.r * ab
+        else:
+            held_down = rows * (hid + setup.r) * ab + (R * hid * ab if setup.adapter_dtype != "bf16" else 0)
+        g = min(E, R)
+        for proj, K, N, held in (("gate_up", hid, fo, 0), ("down", inter, hid, held_down)):
+            absmax = E * N * (K // 64) * 4 if dq else 0
+            for route in routes:
+                w = grouped_nf4_route_weight_bytes(route, n_groups=g, out_features=N, in_features=K)
+                pad_f = R * (_pad_to(N, TORCH_GROUPED_MM_OUT_ALIGN) - N) * 2 if route == "grouped_mm" else 0
+                pad_d = R * (_pad_to(K, TORCH_GROUPED_MM_OUT_ALIGN) - K) * 2 if route == "grouped_mm" else 0
+                operands = R * (N + 2 * K) * 2
+                for moment, b in (("recompute GEMM", 2 * layer + w + absmax + held + pad_f),
+                                  ("dgrad", layer + w + absmax + held + operands + pad_d)):
+                    if best is None or b > best[0]:
+                        best = (b, moment, proj, route, w, absmax, held, operands if moment == "dgrad" else 0, g)
+    b, moment, proj, route, w, absmax, held, operands, g = best
+    return b, (f"the {route} route's {proj} {moment} = {b / 1e9:.2f} GB (decoded weights {w / 1e9:.2f} GB at "
+               f"{g} groups" + (f", expanded absmax {absmax / 1e9:.3f} GB" if absmax else "")
+               + (f", the gate_up delta's held state {held / 1e9:.2f} GB" if held else "")
+               + (f", the dgrad's bf16 operands {operands / 1e9:.2f} GB" if operands else "")
+               + (", + one layer's recompute" if moment == "dgrad" else ", + 2 x one layer's recompute") + ")")
+
+
+def _grouped_nf4_route_forward_bytes(topology, setup, tokens: int, routes: dict) -> int:
+    """The largest transient one frozen-projection GEMM adds to a no-grad forward (the held-out evaluation) on ``routes``: its
+    decoded weights, the absmax it expands and ``torch._grouped_mm``'s output padding (:func:`_grouped_nf4_route_moments`'
+    items; no delta state is saved without grad). 0 without routes."""
+    k = topology.top_k or 0
+    if setup.expert_kernel != "grouped_nf4" or not k or not topology.expert_stacks or not routes:
+        return 0
+    R, dq, best = tokens * k, _absmax_dq_in_force(setup), 0
+    for st in topology.expert_stacks:
+        for K, N in ((st.hidden, _first_out(st)), (st.intermediate, st.hidden)):
+            for route in routes:
+                w = grouped_nf4_route_weight_bytes(route, n_groups=min(st.n_experts, R), out_features=N, in_features=K)
+                pad = R * (_pad_to(N, TORCH_GROUPED_MM_OUT_ALIGN) - N) * 2 if route == "grouped_mm" else 0
+                best = max(best, w + pad + (st.n_experts * N * (K // 64) * 4 if dq else 0))
+    return best
 
 
 def _absmax_dq_in_force(setup: QLoRASetup) -> bool:
@@ -322,6 +600,76 @@ EVAL_CHUNK_BYTES_PER_LOGIT = 8
 #: which no item prices one by one. Measured: 0.38 MB (9 allocations) and 2.0 MB (11) at the two TC1 census peaks
 #: (tc1-5090-112, -114); the receipts round their peaks to 0.5 MB. Named so the estimate does not rest on rounding.
 SMALL_ALLOCATIONS_BYTES = 4 << 20
+#: The cuBLAS workspaces a training step holds, priced as a BOUND because their size depends on the card and the torch release
+#: and the estimate touches no device. PyTorch keeps one cuBLAS handle per thread (aten/src/ATen/cuda/CublasHandlePool.cpp) and
+#: draws each workspace from the caching allocator: through 2.12 one per (handle, stream), kept for the process's life; 2.15
+#: draws it per call unless ``TORCH_CUBLAS_WORKSPACE_CACHE=1``. Its size is ``CUBLAS_WORKSPACE_CONFIG``'s, else torch's default
+#: for the card: ``:4096:2:16:8`` (8,519,680 B) below sm_90, 32 MiB on sm_90 (and on sm_100 / sm_120 from 2.12). From 2.9
+#: cuBLASLt keeps ``CUBLASLT_WORKSPACE_SIZE`` (1 MiB by default) per handle and stream where it runs. A training step runs
+#: cuBLAS on two threads, the loop's (forward, held-out evaluation) and autograd's device thread (backward and the
+#: checkpoint's recompute): lane TPEAK (#2213) found two 8,519,680 B blocks live at its 8 x 128 peak (torch 2.8, RTX 5090),
+#: one allocated by the evaluation's forward and one in the loss backward. The bound is two handles at the larger default,
+#: which ``CUBLAS_WORKSPACE_CONFIG=:4096:8`` also sets, each with cuBLASLt's.
+CUBLAS_HANDLES = 2
+CUBLAS_WORKSPACE_BOUND_BYTES = 32 << 20
+CUBLASLT_WORKSPACE_BYTES = 1 << 20
+#: torch's default cuBLAS workspace off the cards below: ``:4096:2:16:8``, 4,096 KiB x 2 + 16 KiB x 8
+CUBLAS_DEFAULT_WORKSPACE_BYTES = 4096 * 1024 * 2 + 16 * 1024 * 8
+#: Where torch's default is 32 MiB instead, by release (aten/src/ATen/cuda/CublasHandlePool.cpp, ``parseChosenWorkspaceSize``,
+#: read at each tag): from v2.2.0 through v2.11.0 sm_90 only (``major == 9 && minor == 0``: v2.8.0 lines 130-133, v2.11.0
+#: 149-150); v2.12.0 and v2.13.0 every card of major 9, 10 or 12 (v2.12.0 174-175); v2.14.0 and v2.15.0 major 9, 10, 11 or 12
+#: (v2.14.0 181-184, v2.15.0 328-331). Each entry is ``(first release, rule)``.
+CUBLAS_32MIB_DEFAULT_RULES = (((2, 2), "sm_90"), ((2, 12), (9, 10, 12)), ((2, 14), (9, 10, 11, 12)))
+#: The releases whose CublasHandlePool.cpp was read for the table above. Outside them the card-aware item keeps the bound.
+CUBLAS_RULES_READ = ((2, 2), (2, 15))
+
+
+def cublas_workspace_bytes(compute_capability, torch_version, env=None) -> tuple:
+    """``(bytes, how)``: the cuBLAS workspace torch draws from the caching allocator for each (handle, stream) on a card of
+    ``compute_capability`` under torch ``torch_version`` (``parseChosenWorkspaceSize``, CublasHandlePool.cpp v2.8.0 116-158;
+    drawn by ``getNewWorkspace`` 165-167 and kept per (handle, stream), 211-215; v2.15.0 draws it per call unless
+    ``TORCH_CUBLAS_WORKSPACE_CACHE=1``, 359-366 and 875-893, so at most one per thread is live either way).
+
+    ``CUBLAS_WORKSPACE_CONFIG`` (read from ``env``, this process's environment by default) overrides the default as torch
+    parses it: the sum of ``SIZE x 1024 x COUNT`` over every ``:SIZE:COUNT`` pair; a value with no pair keeps the default.
+    The default is 32 MiB on the cards :data:`CUBLAS_32MIB_DEFAULT_RULES` names for that release and 8,519,680 B elsewhere;
+    for a release outside :data:`CUBLAS_RULES_READ` it is :data:`CUBLAS_WORKSPACE_BOUND_BYTES`, the larger, as a bound."""
+    env = os.environ if env is None else env
+    cap = (int(compute_capability[0]), int(compute_capability[1]))
+    rel = _torch_release(torch_version)
+    lo, hi = CUBLAS_RULES_READ
+    if not lo <= rel <= hi:
+        default = CUBLAS_WORKSPACE_BOUND_BYTES
+        how = (f"torch {rel[0]}.{rel[1]} is outside the releases read ({lo[0]}.{lo[1]} to {hi[0]}.{hi[1]}): "
+               f"the larger default, {default:,} B, as a bound")
+    else:
+        rule = [r for since, r in CUBLAS_32MIB_DEFAULT_RULES if rel >= since][-1]
+        big = cap == (9, 0) if rule == "sm_90" else cap[0] in rule
+        default = CUBLAS_WORKSPACE_BOUND_BYTES if big else CUBLAS_DEFAULT_WORKSPACE_BYTES
+        how = f"torch {rel[0]}.{rel[1]}'s default on compute capability {cap[0]}.{cap[1]}, {default:,} B"
+    val = env.get("CUBLAS_WORKSPACE_CONFIG")
+    if val is not None:
+        pairs = re.findall(r":([0-9]+):([0-9]+)", val)
+        if pairs:
+            total = sum(int(size) * 1024 * int(count) for size, count in pairs)
+            return total, f"CUBLAS_WORKSPACE_CONFIG={val}, {total:,} B"
+        how += f" (CUBLAS_WORKSPACE_CONFIG={val!r} has no :SIZE:COUNT pair, so torch keeps its default)"
+    return default, how
+
+
+def cublaslt_workspace_bytes(env=None) -> int:
+    """The cuBLASLt workspace per thread: ``CUBLASLT_WORKSPACE_SIZE`` KiB (``std::stoi`` of its leading integer), else 1,024 KiB
+    (CUDABlas.cpp v2.8.0 191-221). torch 2.8 allocates it for each cuBLASLt call (``CublasLtWorkspace``, 238-266, so at most one
+    per thread is live); from 2.9 it is kept per (handle, stream) where cuBLASLt runs (CublasHandlePool.cpp v2.9.0 169-195,
+    232-256). A bound either way: the two are 0 where no cuBLASLt call runs, or under ``TORCH_CUBLASLT_UNIFIED_WORKSPACE=1``."""
+    env = os.environ if env is None else env
+    kib = 1024
+    val = env.get("CUBLASLT_WORKSPACE_SIZE")
+    if val is not None:
+        m = re.match(r"\s*([+-]?\d+)", val)
+        if m and int(m.group(1)) >= 0:
+            kib = int(m.group(1))
+    return kib * 1024
 
 
 def _eval_loss_bytes(topology, setup: QLoRASetup, tokens: int, vocab: int, hidden: int) -> tuple:
@@ -356,7 +704,9 @@ def estimate_env() -> dict:
 
     When to use it: a planner that prices in one process and runs in another records this beside the plan and compares it
     before the run, since the run builds what its own process's switches say. The names and the interpretation come from
-    the modules that read them, so neither is kept twice."""
+    the modules that read them, so neither is kept twice. These are the switches every estimate reads; one made with the card
+    named also reads ``GNF4_TRAIN_GEMM``, ``GNF4_DECODED_MAX_BYTES``, ``CUBLAS_WORKSPACE_CONFIG`` and
+    ``CUBLASLT_WORKSPACE_SIZE``, which this does not report: the items' details state what bore on them."""
     from .engines.chunked_lm_loss import _ENV as chunked_loss_switch
     from .engines.chunked_lm_loss import _EVAL_ENV as chunked_eval_switch
     from .engines.chunked_lm_loss import chunked_eval_loss_requested, chunked_lm_loss_min_bytes, chunked_lm_loss_requested
@@ -419,17 +769,52 @@ def _loss_chunk(topology, setup: QLoRASetup, tokens: int, vocab: int):
     return chunk
 
 
+def _card(compute_capability, torch_version):
+    """``None`` (no card named), or ``((major, minor), torch version)``; refuses a malformed argument."""
+    if compute_capability is None:
+        if torch_version is not None:
+            raise ValueError("torch_version prices a card's defaults: pass compute_capability with it")
+        return None
+    try:
+        major, minor = compute_capability
+        cap = (int(major), int(minor))
+    except (TypeError, ValueError):
+        raise ValueError(f"compute_capability must be a (major, minor) pair such as (9, 0), got {compute_capability!r}") from None
+    version = torch.__version__ if torch_version is None else str(torch_version)
+    _torch_release(version)
+    return cap, version
+
+
 def estimate_qlora_footprint(topology, setup: QLoRASetup, *, tokens_per_microbatch: int,
-                             optimizer: str = "adamw") -> Footprint:
+                             optimizer: str = "adamw", compute_capability=None, torch_version=None) -> Footprint:
     """Price ``setup`` on ``topology`` for micro-batches of ``tokens_per_microbatch`` tokens (padding included),
     trained with ``optimizer`` (a key of :data:`OPTIMIZERS`).
 
-    Covers what the PyTorch allocator holds for this process at the larger of two peaks, by item, plus the host RAM the
-    setup pins: the training step's, and a held-out evaluation's -- a no-grad forward of one micro-batch with labels after an
+    **The card** (optional; the estimate touches no device, so the caller names it). ``compute_capability`` is the NVIDIA
+    card's ``(major, minor)``, e.g. ``torch.cuda.get_device_capability(device)``; ``torch_version`` is the torch release the
+    run uses, by default this process's ``torch.__version__``. Without them (the default) the estimate is card-independent:
+    the cuBLAS workspaces at their bound, and the frozen projections' GEMMs priced as the fused kernels run them. With them:
+
+    * the cuBLAS workspaces are torch's own for that card and release (:func:`cublas_workspace_bytes`, which reads
+      ``CUBLAS_WORKSPACE_CONFIG``; :func:`cublaslt_workspace_bytes`, ``CUBLASLT_WORKSPACE_SIZE``), two handles;
+    * with ``expert_kernel="grouped_nf4"``, the activation item adds the GEMM routes grouped-nf4-gemm takes there
+      (:func:`grouped_nf4_train_routes`, ``GNF4_TRAIN_GEMM`` read here): their recompute and dgrad moments
+      (:func:`_grouped_nf4_route_moments`), so on sm_90, where ``auto`` dequantizes the whole present stack for
+      ``torch._grouped_mm``, the dequantized stack is priced at the moment it is live;
+    * a card on which no route trains (below compute capability 8.0, ``GNF4_TRAIN_GEMM=grouped_mm`` off sm_90, an unknown
+      ``GNF4_TRAIN_GEMM``) is a refusal, as the run would refuse it.
+
+    Covers the bytes this process requests from the PyTorch allocator at the larger of two peaks, by item, plus the host RAM
+    the setup pins: the training step's, and a held-out evaluation's -- a no-grad forward of one micro-batch with labels after an
     optimizer step, priced as the item "held-out evaluation, above the training step" (zero when the step is larger). Under
     ``E4B_CHUNKED_EVAL_LOSS=0`` or ``E4B_CHUNKED_LM_LOSS=0`` that evaluation takes the stock loss, ``T x V x 10`` bytes,
-    which on long rows at a large vocabulary is the run's peak. It does not cover the CUDA context, the allocator's reserved-but-unallocated
-    blocks, or anything another process holds -- those belong to whoever compares the estimate with a device.
+    which on long rows at a large vocabulary is the run's peak. The cuBLAS workspaces are one item, priced at a bound
+    (:data:`CUBLAS_WORKSPACE_BOUND_BYTES`) unless the card is named. It does not cover the CUDA context, the allocator's reserved-but-unallocated
+    blocks, or anything another process holds -- those belong to whoever compares the estimate with a device. Nor does it
+    add the caching allocator's block rounding, by which the allocated peak (``torch.cuda.max_memory_allocated``) exceeds the
+    requested one: it follows the order of allocations and frees, not the setup, and no small bound holds (a reused block
+    may keep up to 1 MiB unsplit). Lane TPEAK (#2213) read 112 to 137 MB of it, 0.43 to 0.59 % of the allocated peak, at nine
+    binding peaks on Qwen3-30B-A3B; a caller that compares with the allocated peak adds it, as it adds the context.
 
     The loss branch of the activation item follows what the run will do. With ``expert_kernel="grouped_nf4"``,
     ``enable_fast_train`` routes a supported architecture's training forward through the chunked LM loss
@@ -443,9 +828,21 @@ def estimate_qlora_footprint(topology, setup: QLoRASetup, *, tokens_per_microbat
 
     ``E4B_CHUNKED_LM_LOSS`` is read here, at estimate time, so a plan prices the loss the run takes only if both see the
     same environment. In one process (a plan followed by its run) they do. A plan written in one process and run in
-    another prices the planning process's setting.
+    another prices the planning process's setting. The card-aware switches (``GNF4_TRAIN_GEMM``, ``GNF4_DECODED_MAX_BYTES``,
+    ``CUBLAS_WORKSPACE_CONFIG``, ``CUBLASLT_WORKSPACE_SIZE``) are read the same way, and only when a card is named.
     """
+    card = _card(compute_capability, torch_version)
     refusals = setup_refusals(topology, setup)
+    routes, routes_how = {}, None
+    if card and not refusals and setup.expert_kernel == "grouped_nf4" and setup.train_experts and topology.top_k:
+        k = int(topology.top_k)
+        for st in topology.expert_stacks:
+            got, routes_how, why = grouped_nf4_train_routes(card[0], torch_version=card[1], n_experts=st.n_experts, top_k=k,
+                                                            routed_rows=int(tokens_per_microbatch) * k)
+            if why:
+                refusals = (f"compute capability {card[0][0]}.{card[0][1]}: no grouped-nf4-gemm training route ({why})",)
+                break
+            routes.update(got)
     if refusals:
         return Footprint(items=(), refusals=refusals)
     T = int(tokens_per_microbatch)
@@ -533,6 +930,18 @@ def estimate_qlora_footprint(topology, setup: QLoRASetup, *, tokens_per_microbat
     items.append(FootprintItem("small allocations", "device", SMALL_ALLOCATIONS_BYTES, "heuristic",
                                "kernel scratch, lookup tables, index and staging buffers under 1 MiB each "
                                "(measured 0.4-2.0 MB at TC1's census peaks)"))
+    if card is None:
+        items.append(FootprintItem("cuBLAS workspaces", "device",
+                                   CUBLAS_HANDLES * (CUBLAS_WORKSPACE_BOUND_BYTES + CUBLASLT_WORKSPACE_BYTES), "heuristic",
+                                   f"a bound: {CUBLAS_HANDLES} cuBLAS handles (the training loop's thread and autograd's) x "
+                                   f"({CUBLAS_WORKSPACE_BOUND_BYTES >> 20} MiB, torch's largest default workspace, + "
+                                   f"{CUBLASLT_WORKSPACE_BYTES >> 20} MiB cuBLASLt); below sm_90 torch's default is 8,519,680 B"))
+    else:
+        ws, ws_how = cublas_workspace_bytes(card[0], card[1])
+        lt = cublaslt_workspace_bytes()
+        items.append(FootprintItem("cuBLAS workspaces", "device", CUBLAS_HANDLES * (ws + lt), "heuristic",
+                                   f"{CUBLAS_HANDLES} cuBLAS handles (the training loop's thread and autograd's) x ({ws_how}, "
+                                   f"+ {lt:,} B cuBLASLt, a bound: per call in torch 2.8, per handle and stream from 2.9)"))
 
     # --- activations (gradient checkpointing on; a stated formula, not a measurement) ---------------------
     n_layers = topology.n_layers
@@ -553,7 +962,10 @@ def estimate_qlora_footprint(topology, setup: QLoRASetup, *, tokens_per_microbat
                  + st0.n_experts * 4)
     backward, backward_how = _grouped_nf4_backward(topology, setup, T, layer)
     branches = f"{loss_how}, 2 x one layer's recompute = {2 * layer / 1e9:.2f} GB" + (f", {backward_how}" if backward else "")
-    items.append(FootprintItem("activations", "device", boundaries + max(logits, 2 * layer, backward), "heuristic",
+    route, route_how = _grouped_nf4_route_moments(topology, setup, T, layer, routes)
+    if route:
+        branches += f", {route_how} [{routes_how}]"
+    items.append(FootprintItem("activations", "device", boundaries + max(logits, 2 * layer, backward, route), "heuristic",
                                f"{n_layers} saved layer inputs (T x H bf16) + max({branches}) at T={T}"))
     if not chunk:
         # The stock loss hands its bf16 logits back on the model output, and a loop that keeps the output across the backward
@@ -575,11 +987,13 @@ def estimate_qlora_footprint(topology, setup: QLoRASetup, *, tokens_per_microbat
     held = sum(i.bytes for i in items if i.where == "device"
                and i.name not in ("adapter gradients", "activations", "kept MoE activations", "logits held by the caller"))
     eval_loss, eval_how = _eval_loss_bytes(topology, setup, T, V, H)
-    eval_total = held + max(eval_loss, layer)
+    route_fwd = _grouped_nf4_route_forward_bytes(topology, setup, T, routes)
+    eval_total = held + max(eval_loss, layer + route_fwd)
     items.append(FootprintItem("held-out evaluation, above the training step", "device", max(0, eval_total - train_total),
                                "heuristic",
                                f"a no-grad forward of one {T}-token micro-batch with labels: {held / 1e9:.2f} GB held "
-                               f"(no gradients) + max({eval_how}, one layer's working set = {layer / 1e9:.2f} GB) = "
+                               f"(no gradients) + max({eval_how}, one layer's working set = {layer / 1e9:.2f} GB"
+                               + (f" + its GEMM route's transient {route_fwd / 1e9:.2f} GB" if route_fwd else "") + ") = "
                                f"{eval_total / 1e9:.2f} GB against the training step's {train_total / 1e9:.2f} GB"))
     if attn is not None and attn.layers < n_layers:
         unmodelled.append(f"{n_layers - attn.layers} of {n_layers} layers mix tokens without q/k/v attention "
@@ -588,8 +1002,17 @@ def estimate_qlora_footprint(topology, setup: QLoRASetup, *, tokens_per_microbat
         unmodelled.append(f"the LM loss branch: the config names no architecture and its model_type {topology.model_type!r} "
                           "is not in chunked_lm_loss.SUPPORTED, so whether the run chunks its loss cannot be told; priced "
                           "the stock loss (the larger)")
-    unmodelled += ["CUDA context, cuBLAS/Triton workspaces and allocator fragmentation (the caller's to add)",
-                   "load-time transients (the streaming loader's per-tensor quantize; host page cache)"]
+    if card is None:
+        unmodelled += ["CUDA context, Triton's scratch, cuBLAS workspaces past CUBLAS_WORKSPACE_CONFIG=:4096:8 or on more "
+                       "threads or streams, and the caching allocator's block rounding and fragmentation (the caller's to add; "
+                       "lane TPEAK read 0.43-0.59 % of the allocated peak as rounding)"]
+    else:
+        unmodelled += ["CUDA context, Triton's scratch, cuBLAS workspaces on more threads or streams than the two priced, "
+                       + ("torch._grouped_mm's argument buffers and CUTLASS workspace past the small-allocations item, "
+                          if "grouped_mm" in routes else "")
+                       + "and the caching allocator's block rounding and fragmentation (the caller's to add; lane TPEAK read "
+                       "0.43-0.59 % of the allocated peak as rounding)"]
+    unmodelled += ["load-time transients (the streaming loader's per-tensor quantize; host page cache)"]
     return Footprint(items=tuple(items), unmodelled=tuple(unmodelled))
 
 

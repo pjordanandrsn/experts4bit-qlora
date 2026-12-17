@@ -1,0 +1,17 @@
+Traceback (most recent call last):
+  File "/root/tc1/rlg_measure.py", line 929, in <module>
+    main()
+  File "/root/tc1/rlg_measure.py", line 925, in main
+    {"capture": stage_capture, "step": stage_step, "swaps": stage_swaps}[args.stage](args)
+  File "/root/tc1/rlg_measure.py", line 767, in stage_capture
+    ctx = _load(args, "R")
+          ^^^^^^^^^^^^^^^^
+  File "/root/tc1/rlg_measure.py", line 678, in _load
+    env = _environment(env_arm or arm, getattr(args, "knob_off", None))
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/tc1/rlg_measure.py", line 659, in _environment
+    enable_training_determinism()                         # refuses when CUDA is up already or CUBLAS is not set
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/conda/lib/python3.11/site-packages/experts4bit_qlora/engines/train_determinism.py", line 54, in enable_training_determinism
+    raise RuntimeError("E4B_TRAIN_DETERMINISTIC=1 must be enabled before any CUDA work: CUDA is already initialized, so a "
+RuntimeError: E4B_TRAIN_DETERMINISTIC=1 must be enabled before any CUDA work: CUDA is already initialized, so a cuBLAS handle may exist that never read CUBLAS_WORKSPACE_CONFIG. Enable it at trainer start.
