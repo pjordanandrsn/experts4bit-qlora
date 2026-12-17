@@ -24,5 +24,8 @@ on and off between steps.
   (`moe_group` 1 and 3), with route-plan reuse off and on, and with arena homes; after one learning backward every layer
   but the backward's first arrives by prefetch and is used, and the number of copies is unchanged; at most two layers are
   staged inside a backward and one outside (a mutant that keeps the previous layer breaks it); a wrong link costs exactly
-  one unused copy and is relearned; a routed handle is never prefetched; flag off never reaches the new path.
+  one unused copy and is relearned; a routed handle is never prefetched; an issued copy is not bound before its layer is
+  staged; flag off never reaches the new path. On CUDA, with every prefetch destination poisoned, a side stream held
+  back (the compute stream's wait on the copy) and a compute stream held back (the side stream's wait before it copies)
+  leave the bytes unchanged.
 - No speed is claimed here. Lane BPF measures it on an RTX 5090 against P140's layer-major configuration.

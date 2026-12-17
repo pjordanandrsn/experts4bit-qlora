@@ -52,6 +52,9 @@ def _decode(packed_e, absmax_e, n, k):
     return F.dequantize_4bit(packed_e.reshape(-1, 1), quant_state=state)
 
 
+HOLD = {"compute_cycles": 0}         # a CUDA sleep in the stand-in's backward, set by the stream-order tests
+
+
 class _StandInProj(torch.autograd.Function):
     @staticmethod
     def forward(ctx, a_cat, packed, absmax, sizes, expert_ids, weights_fn):
@@ -66,6 +69,8 @@ class _StandInProj(torch.autograd.Function):
 
     @staticmethod
     def backward(ctx, g):
+        if HOLD["compute_cycles"] and g.is_cuda:
+            torch.cuda._sleep(HOLD["compute_cycles"])          # holds the compute stream back before it reads the weights
         packed, absmax = ctx.weights_fn() if ctx.weights_fn is not None else ctx.held
         assert packed.numel() > 0, "the backward read an evicted (placeholder) expert stack"
         n_exp, n, half = packed.shape
@@ -109,7 +114,9 @@ def _env(monkeypatch):
         monkeypatch.delenv(var, raising=False)
     route_plan.reset_route_plan_reuse()
     _reset_offload_state()
+    HOLD["compute_cycles"] = 0
     yield
+    HOLD["compute_cycles"] = 0
     route_plan.reset_route_plan_reuse()
     _reset_offload_state()
 
@@ -377,10 +384,42 @@ def test_a_mutant_that_keeps_the_previous_layer_breaks_the_bound(ckpt, monkeypat
 # links that do not hold, handles it must not prefetch
 # --------------------------------------------------------------------------- #
 
+SIDE_SLEEP = 100_000_000             # about 50 ms of GPU clock on the side stream, before a prefetch's copy
+
+
+def _slow_side(monkeypatch):
+    """Every prefetch's side stream first sleeps, so its copy is still running when the host stages the layer."""
+    real = _ExpertOffload._bpf_copy
+
+    def slow(self, stream):
+        if stream is not None:
+            with torch.cuda.stream(stream):
+                torch.cuda._sleep(SIDE_SLEEP)
+        return real(self, stream)
+
+    monkeypatch.setattr(_ExpertOffload, "_bpf_copy", slow)
+
+
+def _poisoned_destinations(monkeypatch):
+    """Every new CUDA tensor from ``torch.empty_like`` is filled with 0xFF bytes on the current stream, so a read of a
+    prefetch destination before its copy lands reads NaN-like garbage, never stale bytes that happen to be right."""
+    real = torch.empty_like
+
+    def poisoned(t, *a, **kw):
+        out = real(t, *a, **kw)
+        if out.is_cuda and out.numel():
+            out.view(-1).view(torch.uint8).fill_(0xFF)
+        return out
+
+    monkeypatch.setattr(torch, "empty_like", poisoned)
+
+
 @pytest.mark.parametrize("dev", DEVICES)
 @pytest.mark.parametrize("loop,group", CASES, ids=CASE_IDS)
 def test_a_link_that_does_not_hold_costs_one_unused_copy(ckpt, monkeypatch, copies, loop, group, dev):
-    """On CUDA the unused copy is evicted while it may still be in flight: marked for the side stream (``evict``)."""
+    """On CUDA the unused copy is evicted while it is still in flight (its side stream sleeps first): the block must be
+    marked for the side stream (``evict``), or the right layer's synchronous copy, reallocated into it on the compute
+    stream, is overwritten by the late wrong one."""
     model = _load(ckpt, device=dev)
     hs = offload_handles(model)
     monkeypatch.setenv(BPF_ENV, "1")
@@ -390,6 +429,8 @@ def test_a_link_that_does_not_hold_costs_one_unused_copy(ckpt, monkeypatch, copi
     off = _step(model, loop, group)
     monkeypatch.setenv(BPF_ENV, "1")
     hs[2]._bpf_next = hs[0]                                       # skips layer 1: wrong for every backward
+    if dev == "cuda":
+        _slow_side(monkeypatch)
     offload.reset_backward_prefetch_stats()
     copies.clear()
     on = _step(model, loop, group)
@@ -506,34 +547,37 @@ def test_an_issued_copy_is_not_bound_before_its_layer_is_staged(ckpt, monkeypatc
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA: the side stream is a CUDA construct")
+@pytest.mark.parametrize("held", ["side", "compute"])
 @pytest.mark.parametrize("loop,group", CASES, ids=CASE_IDS)
-def test_a_copy_held_back_on_the_side_stream_changes_nothing(ckpt, monkeypatch, loop, group):
-    """Each prefetch's side stream first sleeps for about 50 ms, so the copy is still running when the host stages its
-    layer: the compute stream's wait on the copy's event is all that keeps the layer's kernels off half-copied memory.
-    With ``E4B_OFFLOAD_STATS=1``, as the lane's box runs: the prefetch copies are timed and the waits recorded."""
+def test_the_stream_order_is_what_keeps_the_bytes(ckpt, monkeypatch, loop, group, held):
+    """The two waits the identity rests on, each made to matter, with ``E4B_OFFLOAD_STATS=1`` as the lane's box runs.
+    Every prefetch destination is poisoned (0xFF) on the compute stream when it is allocated.
+
+    - ``side``: each prefetch's side stream first sleeps about 50 ms, so its copy is still running when the host stages
+      the layer. Only the compute stream's wait on the copy's event keeps the layer's kernels off the poisoned bytes.
+    - ``compute``: the stand-in's backward sleeps on the compute stream before it reads the weights, so the previous
+      layer's backward is still reading its block when the host evicts it and issues the next prefetch into the freed
+      memory. Only the side stream's wait on the compute stream keeps that copy from overwriting a block still in use."""
     monkeypatch.setenv("E4B_OFFLOAD_STATS", "1")
-    real = _ExpertOffload._bpf_copy
-
-    def slow(self, stream):
-        if stream is not None:
-            with torch.cuda.stream(stream):
-                torch.cuda._sleep(100_000_000)
-        return real(self, stream)
-
     model = _load(ckpt, device="cuda")
     _step(model, loop, group)
     monkeypatch.setenv(BPF_ENV, "1")
     _step(model, loop, group)
     monkeypatch.setenv(BPF_ENV, "0")
     off = _step(model, loop, group)
-    monkeypatch.setattr(_ExpertOffload, "_bpf_copy", slow)
+    _poisoned_destinations(monkeypatch)
+    if held == "side":
+        _slow_side(monkeypatch)
+    else:
+        HOLD["compute_cycles"] = SIDE_SLEEP // 4
     monkeypatch.setenv(BPF_ENV, "1")
     offload.reset_backward_prefetch_stats()
     offload.reset_offload_stats()
     on = _step(model, loop, group)
     nb = _backwards(loop)
     assert BPF_STATS["consumed"] == nb * (N_LAYERS - 1) and BPF_STATS["unused"] == 0
-    assert BPF_STATS["in_flight"] > 0                             # the host did meet copies still running
     rep = offload.offload_stats_report()
-    assert rep["by_policy"]["prefetch"]["stages"] == nb * (N_LAYERS - 1) and rep["stall_ms"] > 0
+    assert rep["by_policy"]["prefetch"]["stages"] == nb * (N_LAYERS - 1)
+    if held == "side":
+        assert BPF_STATS["in_flight"] > 0 and rep["stall_ms"] > 0   # the host met copies still running; the device waited
     _assert_grads(on, off, "cuda")
