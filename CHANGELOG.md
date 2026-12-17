@@ -4,6 +4,1720 @@
 
 Changes merged since the last release are one file each in [`changelog.d/`](changelog.d/); the release moves them into its section here. To add an entry, add `changelog.d/<pr-or-slug>.md`; never edit this section by hand.
 
+## 0.59.0 — 2026-12-17 — hybrid training gathers the gate_up input from the token rows by default; three opt-in levers for the checkpointed MoE training step
+
+**0.59.0.** Hybrid QLoRA training (`enable_hybrid_train`, the trainer's `TRAIN_ARENA` path) now gathers each bus's
+gate_up input straight from the token rows by default, so it no longer builds an fp32 copy of the layer input with one
+row per (token, expert): one layer's forward allocates about 64 MiB less on Qwen3-30B-A3B at 1,024 tokens
+(`e4b.train.htg.token-gather.qwen3.5090.2026-12-16`). The layer's output and its adapter gradients are the same bytes;
+the gradient to the layer input is not, so a training run's losses are not bit-for-bit the old default's.
+`E4B_HYBRID_TRAIN_GATHER=rows` restores the previous path. Hybrid training with a DRAM tier no longer fails from roughly
+4,000 DRAM-tier rows in one layer (#2207), and `E4B_TRAIN_DETERMINISTIC=1` can now be enabled on a Linux CUDA host when
+`CUBLAS_WORKSPACE_CONFIG` was `:4096:8` or `:16:8` in the process's starting environment (#2220). Affects hybrid QLoRA
+training on every family; serving defaults and the fused `enable_fast_train` path's defaults are unchanged. Upgrade if
+you train hybrid, especially with a DRAM tier at large batches, or need deterministic training on CUDA. The
+grouped-nf4-gemm floor is unchanged (`>=0.43.0`; CI installs the 0.51.0 release), and no kernel release is needed.
+
+- **The default's scope on Mixtral-8x7B.** There the eight-step loss under the token gather departs from the old path's
+  beyond lane HTG's 0.01 bar on all four boxes (HTG's P5 FALSIFIED; the per-layer readings P1 to P4 held). Lane MNULL
+  then read that gap, on one L40S at 1,024 tokens, as no more than a valid re-rounding of the same gradient makes
+  (`e4b.train.mnull.gather-order-gap-against-a-rounding-null.mixtral.l40s.2026-12-17`), so in that regime it is no
+  evidence of a defect. The default moves on Mixtral by the owner's decision; `rows` keeps the old trajectory.
+- **Three opt-in levers for the checkpointed MoE training step**, each off by default, each read on one RTX 5090 at
+  P140's configuration (expert offload, `enable_fast_train(dgrad=True)`, P140's recipe; Qwen3-30B-A3B unless named):
+  - `layer_major_step(moe_group=g)` dispatches each layer's MoE block once per group of `g` micro-batches. At `g = 4`
+    the layer-major step ran 1.321x as fast (`e4b.train.xmb.moe-group-4.layer-major-offload.qwen3.5090.2026-12-17`),
+    with the held-out loss within XMB's 0.02 bar on its two draws an arm. `g = 2` failed that held-out bar
+    (NUMERICS_FALSIFIED). Grouped losses are the model's own to rounding, not `g = 1`'s bytes.
+  - `E4B_ROUTE_PLAN_REUSE=1` reuses each MoE layer's dispatch plan in the checkpoint recompute, checked by one device
+    flag read per backward. Under the deterministic mode every loss and gradient is the flag-off arms' bytes (lanes RPR
+    and RPF). Its speed is UNTESTED on Qwen3-30B-A3B (RPR: timing self-pairs outside the band), and LICENSED under
+    `layer_major_step` on OLMoE-1B-7B (1.1713x) and Mixtral-8x7B (1.0038x) (lane RPF; no claim rows, withheld because
+    the registration grants no STATUS clause for them). Lane RPX read the two levers stacked on one box, byte-identical
+    at `moe_group=4`; its ratios are a single host's wall, with no claim row and no recommendation to combine.
+  - `E4B_DOWN_SKIP=1` skips the down projection's forward in the checkpoint recompute. It keeps the bytes it should and
+    lowers the layer-major peak by 15.81 MiB, but gives no speed gain (lane DSK, P2 NO_GAIN).
+- **Also new:** `python -m experts4bit_qlora.adapter_peft` exports a verified adapter to the PEFT layout SGLang's MoE
+  LoRA loader reads (#2167; serving parity on SGLang not read); `E4B_PAGED_PROFILE` hands a measured routing profile to
+  `serve_paged`'s placement solver (#2169); LFM2.5-8B-A1B and LFM2.5-24B-A2B support rows (#2183); per-layer budgets in
+  the routing-trace replay (#2168); and fixes for transformers 5.21 and 5.24 to 5.27 (#2163, #2190).
+- **The training estimate** (`estimate_qlora_footprint`) prices the fused path's padded LoRA buffers, fp32 routed copies
+  and cuBLAS workspaces as lane TPEAK measured them, and takes an optional card (#2225, #2229). Without a card its
+  numbers are #2225's.
+- **Corrections and process:** the dgrad gate's step-0 comparison covered LoRA B only, and its claim row carries a dated
+  note (#2210); CI fails when grouped-nf4-gemm's CPU kernels did not build (#2209); a fast CI path for bench-only pull
+  requests, merge before citation, and one feature with its lanes in one pull request (#2195, #2198, #2268); public
+  receipts carry keyed tokens in place of rented-hardware identifiers (#2138).
+- **Results merged since 0.58.1, each with its receipts:** HTG, MNULL, XMB, RPR, RPF, RPX and DSK above; RFM (where
+  route flips between two valid forward paths fall, by router margin); RLG (with every layer's routing locked, the fused
+  path matches the reference's step-0 gradients on three architectures); FRL and XFR (what an fp32 router changes in
+  those flips); TPEAK (the training peak at today's defaults); SB (no usable shared basis across expert adapters). No
+  default moves on any of them beyond the one above.
+
+### RFM results, the families (#2199): route flips on OLMoE, Qwen3.6 and Mixtral on an RTX 5090, an H100 NVL and an L40S (receipts of ten boxes, three amendments and 17 claim rows; no code)
+
+Ten boxes of lane RFM on the three families Amendment 4 added, each registered by an amendment pushed on a protected
+branch before it started, each read alone with Amendment 4's constants: OLMoE-1B-7B and Qwen3.6-35B-A3B on an RTX 5090
+(Amendment 4), an H100 NVL and an L40S (Amendment 6); Mixtral-8x7B at 2,048 tokens on an L40S (Amendment 4) and an H100
+NVL (Amendment 7), and at 4,096 tokens on an L40S (Amendment 5) and an H100 NVL (Amendment 8), the one re-ask of each
+2,048-token box's P2. Qwen3-30B-A3B's boxes are #2208 and #2215.
+
+- P3 HELD on all ten: each bf16 reference repeats its own top-k sets and router logits exactly, and so does each fp32
+  arm. Nothing is VOID.
+- P1 HELD on all three families and all three architectures: computing the experts in fp32 instead of bf16 flips
+  0.147 to 0.237 times as many sets within one layer as end to end, fewer at every layer. At 4,096 tokens P1 is a
+  description and is published as REPORTED (Amendments 5 and 8), though the two boxes' verdict files, written before
+  #2234, say HELD.
+- P2 HELD on OLMoE-1B-7B on all three architectures (0.916 to 0.940 of the local flips within 4 bf16 ulps of a tie,
+  0.979 to 0.990 in the bottom margin decile) and on Mixtral-8x7B at 4,096 tokens on Ada (0.941, all 286 in the bottom
+  decile) and on Hopper (0.957, all 257).
+- P2 FALSIFIED on its part (a) on Qwen3.6-35B-A3B on all three architectures: 0.295 to 0.304 of the local flips in the
+  bottom decile against a bar of 0.50, though at least 0.9997 lie within 4 ulps. No margin threshold is proposed for
+  it.
+- P2 UNTESTED on Mixtral-8x7B at 2,048 tokens, on Ada (153 local flips) and on Hopper (143), under the 200-flip floor.
+  The 4,096-token re-asks answer both.
+- A 4-ulp window passes about 0.02 (Mixtral), 0.12 (OLMoE) and 0.84 (Qwen3.6) of all decisions unread, and end-to-end
+  flips reach beyond it on every box.
+- `bench/rfm/RFM-PREREG-AMENDMENT-6.md`, `-7.md` and `-8.md` reach `main` unchanged from their registration branches.
+  The reducer each box ran writes its committed `rfm_verdict.json` byte for byte from its receipts and staged files;
+  for the eight 2,048-token boxes that is `bench/rfm/rfm_reduce.py` on `main` too.
+- One perturbation (the expert compute dtype), one text, forward routing only. This changes no gate, no default and
+  no code.
+
+`bench/rfm/RESULTS-rfm-families.md`, the receipts in `bench/rfm/receipts/` (ten boxes), 17 claims-register rows and
+their `docs/STATUS.md` paragraph.
+
+### DSK results (#2241): the down-projection skip keeps the bytes it should (P1, P4 and P5 HELD), but does not speed up P140's step by the bar (P2 NO_GAIN)
+
+- **`bench/dsk/RESULTS-dsk.md` reads lane DSK's one RTX 5090 box, `dsk-5090-1`.** It ran P140's configuration
+  (Qwen3-30B-A3B under expert offload, `enable_fast_train(dgrad=True)`, P140's recipe) with `E4B_DOWN_SKIP` off and on,
+  under `layer_major_step` and the stock loop. It installed `main`'s package tree at #2261's merge, and its reading is
+  VALID.
+  - **P2 NO_GAIN:** S_L 0.9959 against the licence bar of 1.0204, with both self-pairs inside [0.99, 1.01] (0.9971 and
+    1.0008). The design study's expected ratio of about 0.94 did not appear: the `on` medians were 1.1 and 10.9 ms above
+    the `off` ones on a 2.67 s step. No mechanism is offered.
+  - **P1 HELD in both loops:** under e4b's deterministic mode every step-0 loss and the last decoder layer's four
+    expert-adapter gradients are the flag-off arms' bytes, and each mode reproduces itself. The other 188 adapter
+    gradients differ by up to 2.15 % normwise at step 0, as registered (reported, no bar).
+  - **P4 HELD:** the layer-major peak is 15.81 MiB lower with the skip on; the stock loop's is unchanged.
+  - **P5 HELD:** no probe or zero-weight check fired, and the skip engaged on all 192 recomputes of every flag-on step.
+  - **Reported:** S_A 0.9979 (stock); the census 0 and -4 flagged syncs against the registered -1 and -4; held-out
+    deltas 0.0109 (layer-major) and 0.0064 (stock).
+- **No claim row and no STATUS clause.** The registration grants them only to P2 LICENSED with P1 and P5 HELD; for P2
+  NO_GAIN it grants a note in `RESULTS-dsk.md`. `E4B_DOWN_SKIP` stays opt-in, default off.
+- **The box's directory, byte-identical to the receipt store** with no links, is under `bench/dsk/receipts/dsk-5090-1/`.
+  Its store-only files are listed in `STORE-ONLY.sha256`.
+- **`tests/test_dsk_results.py` re-derives the verdict** byte for byte from the committed receipts. It also checks the
+  licence quotes against the registration, and the staged kit copies against the tree and the receipt.
+- **This pull request also carries the lane's registration and kit**, byte-identical to `registration/dsk`, under
+  AGENTS.md §10's one pull request for a lane on code already on `main`.
+- **The kit's driver and runner take the cross-lane rules** that CI applies to a new kit, after the box ran, in the forms
+  lane RPR's copy of the kit took:
+  - `dsk_drive.sh` exits through `bench/common/drive_tail.sh`, decides a dead lane by launch identity
+    (`bench/common/lane_liveness.sh`), and fetches with `--no-links` and a link refusal;
+  - `dsk_run.sh` carries the pre-install guard fit (rc 41).
+
+  No arm, count, bar or reducer changes. The runner and the pin the box ran are committed in its receipt directory, and
+  the results test checks them there.
+
+### DSK registered (#2241): skipping the down projection's forward in the checkpoint recompute, on P140's step on one RTX 5090, with its kit (bench and tests only)
+
+Lane DSK asks whether `E4B_DOWN_SKIP=1` (the change, its own pull request) makes P140's step faster. The configuration is
+Qwen3-30B-A3B, experts offloaded, `enable_fast_train(dgrad=True)`, P140's recipe and data, on one RTX 5090. It also asks
+whether the bytes that should not move stay put. No run has happened; none is authorized until #2241 carries an owner
+line.
+- **The registration** (`bench/dsk/DSK-PREREG.md`, committed alone on `registration/dsk` before the change and the kit):
+  - the identity that holds and the one that cannot: under e4b's deterministic mode, the step's losses and the last
+    decoder layer's expert-adapter gradients are byte-equal, and each mode reproduces itself. The rebuilt routing-weight
+    gradient moves everything upstream of a router at bf16 level, and that is reported, not ruled;
+  - the bars, from #2241's arithmetic: licence S_L ≥ 1.0204, band [1.0256, 1.0870], self-pairs [0.99, 1.01];
+  - memory: on − off ≤ 16 MiB;
+  - the checks stay silent;
+  - vast machines 56838 and 34917 excluded, the second with RPR Amendment 1's evidence;
+  - a worst case of 3.78 USD;
+  - the launch commit is the maintainer's merge of `main` into the lane head after the change merges.
+- **The kit** (`bench/dsk/`) is lane RPR's by named substitutions:
+  - `dsk_run.sh`: pins, refusals, the tripwire (including the change's grouped-nf4-gemm contract), and the premise with
+    the real grouped kernels on the card;
+  - `dsk_box.py`: one process, with the warm-up that probes every module, the census, eight speed arms in ABBA order,
+    and the identity probe from a snapshot with B drawn;
+  - `dsk_reduce.py`: the rule, with its self-test;
+  - `dsk_drive.sh`, `dsk_tiny.py` and `dsk_manifest_template.json`.
+- **Tests.**
+  - `tests/test_dsk_kit.py` checks the self-tests, the bars and the premise count against the registration, the staged
+    hashes, the manifest and the driver's refusals.
+  - `tests/test_dsk_box_smoke.py` runs the real box script and reducer end to end on a CPU, with stand-in kernels.
+
+### HTG on three more families (#2191): the forward and adapter gradients byte-equal everywhere; Mixtral's eight-step loss FALSIFIED (receipts, Amendments 7 and 10 to 15 with their kit, and seven claim rows; no code)
+
+- `registration/htg-a15` merges whole: Amendments 7 and 10 to 15, Amendment 7's family kit (`bench/htg/htg_family.py`,
+  `bench/htg/family-*/`, the harness and its tests) and Amendment 13's model-download fix reach `main` byte-identical
+  to that branch's head, `75845a89`.
+- `bench/htg/RESULTS-htg-families.md` reads eleven boxes on OLMoE-1B-7B-0924-Instruct, Mixtral-8x7B-Instruct-v0.1 and
+  Qwen3.6-35B-A3B, each alone. On every box P1 to P4 read HELD: the layer's output and its adapter gradients are the
+  same bytes with `E4B_HYBRID_TRAIN_GATHER=tokens`, the input gradient moves by at most 4.85e-3, and one layer-0
+  forward allocates 31.52 to 256.44 MiB less, above each family's bar.
+- P5, the eight-step loss: HELD for OLMoE at 4,096 tokens on an RTX 5090 and an L40S and for Qwen3.6 at 4,096 on an
+  H100 NVL; FALSIFIED for Mixtral on all four boxes (0.0430 on an L40S, the same bytes on two hosts, and 0.3844 on an
+  H100 NVL at 1,024 tokens; 0.0137 on an H100 NVL at 4,096; bar 0.01), published at full volume, so the default flip
+  must name Mixtral; UNTESTED for OLMoE and Qwen3.6 at 1,024 tokens; VOID for Qwen3.6 at 4,096 on an L40S, where the
+  step does not fit.
+- The kit initialises adapters with a CUDA random fill whose values depend on the card's multiprocessor count, so
+  boxes on different card models start from different adapters: no number is compared across cards.
+- Four boxes read nothing (two pre-flight refusals, two download failures before Amendment 13's fix) and are recorded
+  with their receipts. Every box-written `htg_verdict.json` is reproduced byte for byte by the reducer from the
+  committed receipts and the staged `htg_family.env`. Seven claims-register rows and a `docs/STATUS.md` paragraph.
+
+### HTG Amendment 7 and its kit: the same reading on OLMoE, Mixtral and Qwen3.6 (bench only; #2191)
+
+- `bench/htg/HTG-PREREG-AMENDMENT-7.md` registers six boxes, a 1,024-token and a 4,096-token one for each of
+  OLMoE-1B-7B-0924-Instruct, Mixtral-8x7B-Instruct-v0.1 and Qwen3.6-35B-A3B, before any starts; gpt-oss is a refusal
+  row. P4's bar is 7/8 of each family's copy at each fixture; no other bar moves.
+- `bench/htg/htg_family.py` is the one family table and its parser. A staged `htg_family.env` (`HTG_FAMILY=<name>`,
+  nothing else; a bad file is refused before the install) makes `htg_run.sh`, `htg_measure.py` and `htg_reduce.py`
+  read the family's model, revision, bake arguments, disk floor, module count, placement-B hash and P4 bar from it, and
+  its receipts carry the family. Without the file the kit runs Qwen3-30B-A3B as before.
+- `bench/htg/family-{olmoe,mixtral,qwen36}/` hold each family's placement B, staged env file and manifest templates.
+
+### HTG Amendment 13 and its kit: the box's model download installs brotli>=1.2.0 and retries (bench only; #2191)
+
+Two Mixtral boxes at 4,096 tokens, `htg4k-mixtral-h100nvl-1` and `-3`, stopped in the model download with
+`TypeError: process() takes no keyword arguments` and measured nothing. huggingface_hub 2.x downloads through
+httpx2, which offers `br` whenever a brotli module imports and decodes it with
+`Decompressor.process(data, output_buffer_limit=...)`. Only brotli 1.2.0 and later take that argument; the image's
+conda Brotli is older, and the CDN sends some of a repository's JSON files br-encoded. The shared harness fixed this
+for TC1 in #835; HTG's own box script never had the line.
+
+- `bench/htg/HTG-PREREG-AMENDMENT-13.md`, committed alone first: the two boxes read nothing,
+  `htg4k-mixtral-h100nvl-5` takes Mixtral's 4,096-token reading on Amendment 7's terms, and `-4` is unused.
+- `bench/htg/htg_run.sh`, the download only: after the tripwire the box installs `brotli>=1.2.0`, decodes a 2 MiB br
+  body through httpx2 and writes the versions to `summary.txt`, then fetches with up to 3 attempts, 30 s apart, under
+  the existing 3,600 s alarm. A failed check or three failed attempts end the box with 10, as a failed fetch did.
+  Outside that marked block the script is byte-identical to Amendment 7's, so no process, bar or prediction moves.
+- `tests/test_htg_measure_smoke.py` rehearses the check, a retried fetch, three failed attempts, the image's old
+  Brotli stopping the box before the fetch, and the default box's calls outside the download.
+
+### One feature, one pull request (AGENTS.md section 10)
+
+A new feature's change and every lane that measures it now ship in one pull request: the change, each lane's
+registration, amendments and harness, then its receipts, RESULTS and any granted claim rows. A lane on code already on
+`main` is one pull request, opened after its run. There are no separate lane or results pull requests. Precedence still
+comes from the protected `registration/<lane>` branch, where each registration and amendment is pushed alone before any
+data. A feature pull request whose boxes have run merges before any other package change lands, or its lanes re-run on a
+spare.
+
+### RPF results (#2258): route-plan reuse speeds up the layer-major step on OLMoE and on Mixtral (P2 LICENSED for each), with the same bytes (P1, P4 and P5 HELD)
+
+- **`bench/rpf/RESULTS-rpf.md` reads lane RPF per family, under Amendment 2's rule.** Each box ran P140's configuration
+  (expert offload, `enable_fast_train(dgrad=True)`, `layer_major_step`, P140's recipe, one RTX 5090) with
+  `E4B_ROUTE_PLAN_REUSE` off and on.
+  - **OLMoE-1B-7B-Instruct: P2 LICENSED** (`rpf-olmoe-5090-2`): S 1.1713, 149.61 ms saved per step against a 2.50 ms
+    bar, clearing the box's own drift (d 0.0170). The first reading, `rpf-olmoe-5090-1`, read P2 UNTESTED (an `off`
+    self-pair of 1.0573, outside [0.97, 1.03]); its numbers stand beside the spare's.
+  - **Mixtral-8x7B-Instruct: P2 LICENSED** (`rpf-mixtral-5090-r1`): S 1.0038, 12.11 ms saved per step against a 5.06 ms
+    bar, clearing d 0.0028. The box first created as `rpf-mixtral-5090-1` ended NOT_RUN at the launcher's pre-flight
+    (Hugging Face bandwidth 12.5 MB/s) and counts toward no cap.
+  - **On every box P1, P4 and P5 held:** under e4b's deterministic mode the reuse arms' losses, gradients and final
+    adapters are the flag-off arms' bytes; the peak rises by 5.53 MiB at most, against 16 MiB; no recompute routed
+    differently.
+- **An observation, not attributed:** OLMoE's saving (about 150 ms on a step of about 1.0 s) is about 15 times the sync
+  arithmetic's high end, as RPR's Qwen3 readings were far above theirs; Mixtral's (12 ms on a step of about 3.2 s) is
+  inside its band.
+- **No claim row and no STATUS clause.** The registration allows one claim row per family for this reading and grants no
+  STATUS clause; the change-impact contract requires `docs/STATUS.md` to move with any new row, so both rows are
+  withheld, as lane RPX's was. The flag stays opt-in.
+- **The boxes' directories, byte-identical to the receipt store** with `rpf/` flattened and no links, are under
+  `bench/rpf/receipts/`. Their store-only files are listed in each `STORE-ONLY.sha256`. The NOT_RUN box and the
+  refused-at-create attempt wrote no box files and are reported in the RESULTS file only.
+- **`tests/test_rpf_results.py` re-derives all three verdicts** byte for byte from the committed receipts, checks the
+  licence quotes against the registration and its amendments, the kit and the staged copies against the tree, and the
+  lane's pins at its frozen commit.
+- **This pull request also carries the lane's registration, Amendments 1 and 2 and kit**, byte-identical to
+  `registration/rpf` at `d46bf20c`.
+
+### RPF registered (#2258): route-plan reuse on the layer-major step, measured on OLMoE and Mixtral (bench, prereg and tests)
+
+`bench/rpf/RPF-PREREG.md` registers lane RPF before any box: `E4B_ROUTE_PLAN_REUSE=1` against `0` on
+OLMoE-1B-7B-Instruct and Mixtral-8x7B-Instruct, each in P140's configuration (expert offload,
+`enable_fast_train(dgrad=True)`, `layer_major_step`, one RTX 5090). No package code changes.
+- **P1 (STRICT):** every loss and adapter gradient is the same bytes under e4b's deterministic mode.
+- **P2 (the licence):** the step saves at least the sync arithmetic's low end, 2.50 ms (OLMoE, 63 fewer host reads per
+  step) or 5.06 ms (Mixtral, 127). S is reported against the arithmetic's band, not predicted.
+- **P4 to P7:** peak memory within 16 MiB, no recompute that routes differently, the sync census and held-out loss.
+- **Amendments, before any data.** Amendment 1 states the cross-lane registration rules: ids, retry ids, the cap and
+  the strikes. Amendment 2 widens the self-pair band to [0.97, 1.03], from the day's RTX 5090 boxes, and asks a licensed
+  gain to clear the box's own self-pair drift.
+
+The kit (`bench/rpf/`) is lane RPR's by named substitutions: the family from the run id, the layer-major loop only, a
+dry fixture cut from each family's real configuration. `tests/test_rpf_families.py` binds the reuse on tiny OLMoE and
+Mixtral models through the real loader and checkpoint; `tests/test_rpf_kit.py` checks the reducer's self-test, the
+staged pin, the family table, the driver's refusals, the manifest templates and that the kit's bars equal the
+registration's. No run is authorized by this: a paid box needs an owner line on #2258.
+
+### Skip the down projection's forward in the checkpoint recompute (`E4B_DOWN_SKIP=1`, opt-in, default off)
+
+Under gradient checkpointing each MoE layer's fused training forward runs twice, and the recompute's output is never
+read: the backward needs the layer's saved tensors, not its value. With `E4B_DOWN_SKIP=1`, e4b's checkpoint
+(`engines/ckpt_offload.py`, the default under `enable_fast_train`) skips three things in the recompute: the down
+projection's frozen grouped GEMM, the `out + delta` add and the combine's forward. The recompute returns a NaN placeholder
+(`engines/down_skip.py`). Gate/up and the down adapter's delta still run, because their backwards read what they save.
+- **The backward:** the down gradient, the down adapter's gradient and the frozen projection's input gradient are the
+  full path's bytes. The input gradient comes from grouped-nf4-gemm's own `FusedGroupedNf4.backward`, given the context
+  its forward would have set. The routing-weight gradient is rebuilt as `g·delta + (dgrad·h) / w` in fp32. That equals
+  the full path's value in exact arithmetic, but not its bytes, and it flows through the router into every gradient
+  upstream. Byte-identical: every loss of the step, and, given the same incoming gradient, each layer's expert-adapter
+  gradients (in a step, the last layer's). A routing weight of exactly zero raises `DownSkipZeroWeightError` at the end of
+  the backward and turns the skip off.
+- **The probe:** each module's first recompute runs under hooks. A saved tensor holding the placeholder's NaN, a
+  non-floating tensor saved after the MoE block (a mask or indices), or NaN in the layer input's gradient that did not
+  arrive from above, is a reader of the MoE output (a norm after the block, say). The findings are read when the backward
+  ends: a reader raises `DownSkipProbeError` and those modules recompute in full from then on. Eligibility is never
+  decided by model name.
+- **Where it applies:** e4b's reentrant checkpoint, with or without its inputs in host memory, alone or with
+  `E4B_ROUTE_PLAN_REUSE=1` and `layer_major_step(moe_group=g)`. It needs a grouped-nf4-gemm whose `fused_grouped_lora`
+  composes as the module reproduces it (checked on the source; otherwise the full path runs, with the reason in
+  `down_skip.STATS`). Hugging Face's checkpoint, layers kept out of checkpointing and the first forward run as before.
+  With the flag off the checkpoint receives the function itself.
+- **Tests** (`tests/test_down_skip.py`, a stand-in grouped kernel on the CPU; the real kernels on CUDA where installed):
+  the identity above under both loops and XMB, offloaded and resident; one module byte-equal off the router path, for
+  each route and dgrad choice, with the routing-weight gradient inside a float64-oracle bar on both paths; the probe,
+  the zero weight, the refusals and the residency contract; mutants go red.
+
+### FRL results (#2224): fp32 router logits leave most local route flips in place on three of four families (P1 FALSIFIED on OLMoE, Mixtral and Qwen3-30B-A3B, HELD on Qwen3.6) and do not shrink Mixtral's loss divergence (part (b) FALSIFIED) (receipts and eight claim rows; no code)
+
+Seven readings of `bench/frl/FRL-PREREG.md` with Amendment 1, all launched from the `registration/frl` head that #2228
+merged with the same `bench/frl/`. The switch computes each MoE router's logits with a frozen fp32 copy of the router;
+it is bench code in the kit.
+
+- Part (a), the local top-k flips one layer of fp32 expert compute produces (lane RFM's count). The fp32 router's local
+  flips against the bf16 router's: 1,213 against 2,157 on Qwen3-30B-A3B on an RTX 5090 (ratio 0.562, FALSIFIED), 1,209
+  against 2,590 on an L40S (0.467, HELD, its interval 0.00003 under the bar), 378 against 383 on OLMoE (0.987,
+  FALSIFIED), 1,327 against 2,882 on Qwen3.6-35B-A3B (0.460, HELD) and 273 against 286 on Mixtral-8x7B (0.955,
+  FALSIFIED). Per family: OLMoE, Mixtral and Qwen3-30B-A3B FALSIFIED, Qwen3.6 HELD. Where P1 reads FALSIFIED, fp32
+  router logits do not remove most local flips; the registration licenses no claim about which rounding drives them.
+- Part (b), Mixtral-8x7B on the hybrid training path, eight steps, three seeds. On an L40S the median largest loss gap
+  between the two token-gather orders is 0.108 with fp32 router logits against 0.082 with bf16 ones (bar 0.01): P5
+  FALSIFIED, so part (b) reads FALSIFIED. On an H100 NVL the bf16 gap, 0.027, is under the 0.03 test gate (UNTESTED).
+  P6, across the two cards, is UNTESTED because neither arm's bf16 gap reaches the 0.15 gate; every seed's adapters
+  matched across the cards.
+- P7 HELD on both cards: the fp32 router's median step time is 0.997 to 1.011 times the bf16 router's, and its peak at
+  most 7.1 MiB higher.
+- P2, P3, P4 and P8 are reported. Nothing is VOID. A GPU pre-flight on tiny stand-ins ran first and read clean; it is not
+  a reading.
+- `bench/frl/frl_reduce.py` at `main` writes each box's verdict byte for byte from the committed receipts, and its lane
+  reduction reads the answers above. No code, gate or default changes.
+
+`bench/frl/RESULTS-frl.md`, the receipts in `bench/frl/receipts/` (`frl-qwen3-5090-1`, `frl-qwen3-l40s-1`,
+`frl-olmoe-5090-1`, `frl-qwen36-5090-1`, `frl-mixtral-l40s-1`, `frl-step-mixtral-l40s-1`,
+`frl-step-mixtral-h100nvl-1`), eight claims-register rows (`e4b.parity.frl.fp32-router-local-flips.*`,
+`e4b.train.frl.fp32-router-gather-divergence.mixtral.l40s.2026-12-16`, `e4b.train.frl.fp32-router-cost.*`) and their
+`docs/STATUS.md` paragraph.
+
+### XFR results (#2255): the fp32 router removes at least half of grouped MoE dispatch's route flips (P2 HELD), but not all of them (P5 FALSIFIED)
+
+- **`bench/xfr/RESULTS-xfr.md` reads lane XFR's one RTX 5090 box, `xfr-5090-1`.** It ran P140's configuration
+  (Qwen3-30B-A3B under expert offload, `enable_fast_train(dgrad=True)`) at step 0 under `layer_major_step` at
+  `moe_group` 1, 2 and 4, once with the stock bf16 router and once with lane FRL's fp32 router.
+  - **P2 HELD:** at `g = 4` the fp32 router has 168 accumulated route flips against the bf16 router's 3,387, of 36,768
+    decisions (r = 0.0496, exact 95% interval 0.0422 to 0.0579, bar 0.5). The registration expected FALSIFIED.
+  - **P5 FALSIFIED:** under fp32, grouping still flips 627 decisions at `g = 2` and 168 at `g = 4`, though none on the
+    replay's identical router inputs.
+  - **P4 HELD:** the fp32 loss gap at `g = 4` is 0.00164, against 7.5e-3. No claim that the router causes the gap.
+  - P0 held under both routers; the bf16 process reproduced XMB's warm-up losses byte for byte. P1 and P3 are reported.
+- **No claim row and no STATUS clause:** the registration adds none. A later pull request proposing an fp32 router for
+  `moe_group > 1` may cite the file.
+- **The box's directory, byte-identical to the receipt store**, is under `bench/xfr/receipts/`. Its store-only files are
+  listed in `STORE-ONLY.sha256`. The host is the one RPR's Amendment 1 excluded after it held no timing
+  self-pair band; XFR times nothing, so no verdict depends on its speed.
+- **`tests/test_xfr_results.py` re-derives the verdict** from the committed receipts: byte for byte on Linux, and off
+  Linux with only four reported interval ends free to move in their last digits. It also checks the licence quotes
+  against the registration and the kit and staged copies against the tree.
+- **This pull request also carries the lane's registration and kit**, byte-identical to `registration/xfr` at
+  `5d740b5c`.
+
+### XFR registered (#2255): grouped MoE dispatch's route flips under the bf16 and the fp32 router, with its kit (bench and tests only)
+
+Lane XFR asks whether lane FRL's fp32 router makes XMB's cross-micro-batch dispatch (`layer_major_step(moe_group=g)`)
+batch-invariant in its routing, on P140's configuration and step-0 fixture (Qwen3-30B-A3B, one RTX 5090; 766 real tokens,
+36,768 decisions a pass). No run has happened; none is authorized until #2255 carries an owner line. No package change.
+- **The registration** (`bench/xfr/XFR-PREREG.md`, committed alone before the kit on `registration/xfr`): the four channels a
+  grouped dispatch can change a decision through, two processes (bf16, then fp32), the bindings and repeats, and the
+  predictions: P0 identity per router, P1 and P3 reported, P2 (FRL's P1 rule moved to accumulated flips at `g = 4`; point
+  0.75), P4 (the fp32 `g = 4` loss gap at most 7.5e-3, tested only if XMB's bytes reproduce) and P5 (no flip at all).
+- **The kit** (`bench/xfr/`): `xfr_run.sh` (XMB's runner by named substitution: pins, refusals, install, tripwire, the 72-test
+  premise, the fetch, the two processes, the reducer), `xfr_box.py` (one process per router: FRL's switch by import, the
+  warm-up with the change's guards, the recorded passes G1a G2 G4 G1b, the replay R1 R2 R4), `xfr_reduce.py` (the rule; FRL's
+  P1 rule and margin bins by import; 12 self-test cases) and `xfr_manifest_template.json`.
+- **Tests** (`tests/test_xfr_kit.py`): the self-tests, the bars and fixture against the registration, the manifest template
+  against the runner, and a CPU rehearsal of the real box script under both routers and the real reducer, which must VOID it.
+
+### RPX results (#2252): route-plan reuse stays byte-identical at `moe_group=4` (P1 HELD), and its saving there shrinks far less than the reads it removes (P2 FALSIFIED)
+
+- **`bench/rpx/RESULTS-rpx.md` reads lane RPX's one RTX 5090 box, `rpx-5090-1`: VALID.** It ran P140's configuration
+  (Qwen3-30B-A3B under expert offload, `enable_fast_train(dgrad=True)`, P140's recipe) under `layer_major_step` with
+  `E4B_ROUTE_PLAN_REUSE` off and on at `moe_group` 1 and 4, every arm presented twice inside each training step.
+  - **P1 HELD:** under e4b's deterministic mode, route-plan reuse leaves `moe_group=4`'s losses and adapter gradients the
+    same bytes, and the `moe_group=1` control reproduces its own identity.
+  - **P2 FALSIFIED:** route-plan reuse saves 0.71 s a step at `moe_group=1` and 0.49 s at `moe_group=4`, a retention rho of
+    0.6833 and 0.6894 against a bar of 0.60, where its own per-read model predicted 0.246. Its saving shrinks far less
+    than the reads it removes (191 to 47 a step); no mechanism is claimed.
+  - **P3 MULTIPLICATIVE:** the interaction I = 0.9832 and 0.9999; on this box the two gains multiply. The speed ratios
+    behind it are in the RESULTS file, as measured on this box's wall, and are not a recommendation to combine.
+  - **P4 and P5 HELD:** 0.4346 MiB more peak at `moe_group=4`, against 16 MiB; no recompute routed differently.
+  - This box's flag-off step (3.6 s) is a slow host's; route-plan reuse's own lane found its gain host-dependent.
+- **No claim row, STATUS clause, README sentence or docstring.** The registration grants no STATUS clause, and
+  documents turning both levers on together only after both lanes' own verdicts allow each lever; route-plan reuse's
+  own lane read its speed P2 UNTESTED. The one claim row it allows is withheld with them, because the change-impact
+  contract requires `docs/STATUS.md` to move with any new row. No default moves.
+- **The box's directory, byte-identical to the receipt store** with `tc1/` flattened and no links, is under
+  `bench/rpx/receipts/rpx-5090-1/`. Its store-only files are listed in `STORE-ONLY.sha256`.
+- **`tests/test_rpx_results.py` re-derives the verdict** byte for byte from the committed receipts, checks the licence
+  quotes against the registration, and checks the kit and the staged copies against the tree.
+- **This pull request also carries the lane's registration, Amendment 1 and kit**, byte-identical to `registration/rpx`
+  at `6f2d3a66`.
+
+### RPX registered (#2252): do route-plan reuse and `moe_group=4` stack on P140's layer-major step? With its kit (bench and tests only)
+
+Lane RPX asks whether RPR (`E4B_ROUTE_PLAN_REUSE=1`, #2248) and XMB (`layer_major_step(moe_group=4)`, #2246) stack on
+P140's configuration (Qwen3-30B-A3B, experts offloaded, `enable_fast_train(dgrad=True)`, P140's recipe and data, one RTX
+5090), and whether RPR stays byte-identical at `moe_group=4`. No package code changes. No run has happened; none is
+authorized until #2252 carries an owner line.
+- **The registration** (`bench/rpx/RPX-PREREG.md`, committed alone before the kit on `registration/rpx`): the plan counts
+  per arm (RPR removes 191 host reads a step at `g = 1` and 47 at `g = 4`); the retention rho = d_4 / d_1 of RPR's
+  saving, which RPR's own model puts at 0.246 whatever a read costs and the product of the two gains at 0.645 to 0.935;
+  P2 (HELD at or below 0.45 on both draws, FALSIFIED at or above 0.60); P1 (RPR's bytes at `g = 4` under the deterministic
+  mode, with a `g = 1` control); XMB's gross checks; and a design that presents each arm twice inside every training
+  step (a Williams order, draws swapping halves) so that the host's slow and fast spells fall on every arm alike.
+- **The kit** (`bench/rpx/`): `rpx_run.sh` (XMB's runner under `bench/tc1/tc1_drive.sh` with RPR's environment and
+  tripwire terms, a 136-test premise on the card), `rpx_box.py` (one process: the warm-up with both guards, the census,
+  the interleaved speed run, the probe), `rpx_reduce.py` (the rule, with self-tests) and `rpx_manifest_template.json`.
+- **Tests** (`tests/test_rpx_kit.py`): the self-tests; the bars, counts and order against the registration and the
+  runner; the manifest template; and a CPU rehearsal that runs the real box script and the real reducer as processes on
+  a tiny Qwen3-MoE (the reducer VOIDs it, as it must).
+
+### RPR results (#2247): route-plan reuse leaves P140's step the same bytes (P1, P4 and P5 HELD); its speed is P2 UNTESTED
+
+- **`bench/rpr/RESULTS-rpr.md` reads lane RPR's three RTX 5090 boxes side by side**, as Amendment 1 requires. Each ran
+  P140's configuration (Qwen3-30B-A3B under expert offload, `enable_fast_train(dgrad=True)`, P140's recipe) with
+  `E4B_ROUTE_PLAN_REUSE` off and on, under `layer_major_step` and the stock loop.
+  - **`rpr-5090-1`** read P2 LICENSED (S_L 1.2590), but it is void for citation: its package tree was never on `main`
+    (AGENTS.md §10).
+  - **`rpr-5090-2` and `rpr-5090-3`** installed `main`'s tree at #2248's merge. Each read P2 UNTESTED: a layer-major
+    self-pair fell outside [0.997, 1.003] (0.9517 and 0.9419; 1.0030 and 1.0089).
+  - **On every box P1, P4 and P5 held:**
+    - under e4b's deterministic mode every loss, gradient and final adapter of the reuse arms is the flag-off arms' bytes;
+    - the peak rises by 8.45 MiB at most, against 16 MiB;
+    - no recompute routed differently.
+- **No speed is claimed.** The `on` arms saved about 0.58 s per step where the flag-off step took about 2.8 to 3.1 s,
+  and about 0.13 s where it took about 1.7 s (S_L 1.26, 1.23 and 1.08). That is reported as an observation, not
+  attributed.
+- **No claim row and no STATUS clause.** The registration grants them only to P2 LICENSED with P1 and P5 HELD. The flag
+  stays opt-in.
+- **The boxes' directories, byte-identical to the receipt store** with no links, are under `bench/rpr/receipts/`. Their
+  store-only files are listed in each `STORE-ONLY.sha256`. `rpr-5090-1`'s `registration.json` is among them, because the
+  merge-before-citation check refuses it for good.
+- **`tests/test_rpr_results.py` re-derives all three verdicts** byte for byte from the committed receipts. It also
+  checks the licence quotes against the registration and Amendment 1, and the staged kit copies against the tree.
+- **This pull request also carries the lane's registration, Amendment 1 and kit**, byte-identical to `registration/rpr`.
+- **The kit's driver and runner take the cross-lane rules** that CI applies to a new kit, after the boxes ran, as lane
+  RPF's copy of this kit did (728ec770):
+  - `rpr_drive.sh` exits through `bench/common/drive_tail.sh`, decides a dead lane by launch identity
+    (`bench/common/lane_liveness.sh`), and fetches with `--no-links` and a link refusal;
+  - `rpr_run.sh` carries the pre-install guard fit (rc 41).
+
+  No arm, count, bar or reducer changes. The runner and the pin the boxes ran are committed in each receipt directory,
+  and the results test checks them against the receipts.
+
+### RPR registered (#2247): route-plan reuse measured on P140's layer-major step, with its kit (bench, prereg and tests)
+
+`bench/rpr/RPR-PREREG.md` registers lane RPR before any box: `E4B_ROUTE_PLAN_REUSE=1` against `0` on P140's configuration
+(Qwen3-30B-A3B, expert offload, `enable_fast_train(dgrad=True)`, one RTX 5090), under `layer_major_step` and the stock loop.
+- **P1 (STRICT):** every loss and adapter gradient is the same bytes under e4b's deterministic mode. It is UNTESTED when the
+  control does not reproduce itself.
+- **P2 (the licence):** S_L >= 1.0029 for the layer-major step. The bar is the low end of the sync arithmetic: 191 fewer
+  host reads per step, priced from TC1 amendments 10 and 12. The self-pairs must be within [0.997, 1.003]; outside them
+  P2 is UNTESTED.
+- **P3 to P7:** the stock loop's S_A (REPORTING), peak memory within 16 MiB, no recompute that routes differently, the
+  sync census, and held-out loss.
+
+The kit (`bench/rpr/`) is P140's by named substitutions. One process and one load run the warm-up, a sync census, eight
+speed arms and the identity probe. Two USD 0 dry runs on the RTX A2000 read every count as registered, and P1 held.
+`tests/test_rpr_kit.py` checks the reducer's 48 self-test cases, the staged pin, the driver's refusals, the manifest
+template, and that the kit's bars equal the registration's. No run is authorized by this: a paid box needs an owner
+line on #2247.
+
+### XMB results (#2245): one MoE dispatch per four micro-batches makes P140's layer-major step 1.321 times as fast on one RTX 5090 (g = 4 LICENSED, g = 2 NUMERICS_FALSIFIED)
+
+- **`bench/xmb/RESULTS-xmb.md` reads lane XMB's spare RTX 5090 box, `xmb-5090-2`.** It ran P140's configuration
+  (Qwen3-30B-A3B under expert offload, `enable_fast_train(dgrad=True)`, P140's recipe) under `layer_major_step` at
+  `moe_group` 1, 2 and 4.
+  - **g = 4 LICENSED:** the step's median falls from 1.532 / 1.517 s to 1.146 / 1.148 s, S_4 = 1.3211 against a bar of
+    1.05, inside the predicted band [1.07, 1.55], with every self-pair inside [0.97, 1.03]. The held-out loss is within
+    0.0028 of `moe_group=1`'s (bar 0.02), the gross checks held, and the timed peak is 0.55 GiB higher.
+  - **g = 2 NUMERICS_FALSIFIED:** S_2 = 1.2075, but the held-out gap is 0.0216 against 0.02. #2253 asks why before any
+    further run; no cause is claimed.
+  - The first box, `xmb-5090-1`, read VOID (two self-pairs outside the band) and is void under AGENTS.md section 10 as
+    well. Its numbers are reported beside the spare's.
+- **Both boxes' directories, byte-identical to the receipt store** with no links, are under `bench/xmb/receipts/`. Their
+  store-only files, the void box's `registration.json` among them, are listed in `STORE-ONLY.sha256`.
+- **`tests/test_xmb_results.py` re-derives both verdicts** byte for byte from the committed receipts, checks the licence
+  quotes against the registration, and checks the kit and the staged copies against the tree.
+- **One claim row, one STATUS clause and one README sentence**, within the registration's licence: `moe_group=4` on
+  this configuration on the RTX 5090 class. `moe_group` stays opt-in, default 1; no default moves.
+- **This pull request also carries the lane's registration and kit**, byte-identical to `registration/xmb` at
+  `fe2f67f5`. The change itself reached `main` in #2246.
+
+### XMB registered (#2245): `layer_major_step(moe_group=g)` at g = 1, 2, 4 on one RTX 5090, with its kit (bench and tests only)
+
+Lane XMB asks whether one MoE dispatch per group of micro-batches (#2246) makes `layer_major_step` faster on P140's
+configuration (Qwen3-30B-A3B, experts offloaded, `enable_fast_train(dgrad=True)`, P140's recipe and data), inside the card's
+memory and without a gross change to the losses, the gradients or the held-out loss. No run has happened; none is authorized
+until #2245 carries an owner line.
+- **The registration** (`bench/xmb/XMB-PREREG.md`, committed alone before the change and the kit on `registration/xmb`): the
+  fixture census (a median of 183 positions a micro-batch, 737 a `g = 4` group; no dispatch reaches grouped-nf4-gemm's
+  bucket gate), the M-invariance finding (`g > 1` cannot keep layer-major's byte-equal losses: the router's GEMM and the
+  adapter delta's products run at the group's row count; the split alone stays exact, and the change checks it), the rule
+  (VOID, SPLIT_INEXACT, REFUSED_MEMORY, NUMERICS_FALSIFIED, NO_GAIN, LICENSED_SPEED_ONLY, LICENSED), the bars with their
+  basis (speed 1.05, memory 24 GiB, gross checks 1e-2 and cosine 0.9, held-out 0.02) and the predictions (`S_4` in
+  [1.07, 1.55]).
+- **The kit** (`bench/xmb/`): `xmb_run.sh` (the box side under `bench/tc1/tc1_drive.sh`: pins, lever and card refusals, the
+  install, the tripwire, a 72-test premise on the card, the fetch), `xmb_box.py` (one process: P140's fixture by import, the
+  warm-up at g = 1, 2, 4 with both guards, the arms G1a G2a G4a G4b G2b G1b, step-0 gradient comparisons), `xmb_reduce.py`
+  (the rule, 49 self-test cases), `xmb_census.py` (the fixture table and the speed model's tile ratios) and
+  `xmb_manifest_template.json`.
+- **Tests** (`tests/test_xmb_kit.py`): the three self-tests; the reducer's bars against the registration; the manifest
+  template against the runner and its guards; and a CPU rehearsal that runs the real box script and the real reducer as
+  processes on a tiny Qwen3-MoE (every arm, the counters' grouping, the step-0 comparisons; the reducer VOIDs it, as it
+  must).
+
+### HTG at 4,096 tokens (#2191): P1 to P5 HELD on an H100 NVL and an L40S; P5 VOID on an RTX 5090, where the step does not fit (receipts, two amendments and three claim rows; no code)
+
+Five boxes of lane HTG read `bench/htg/HTG-PREREG.md`'s predictions at Amendment 5's fixture, 4,096 random token ids,
+where P4's bar is 224 MiB. Each box was registered by an amendment pushed on a protected branch before it started, and
+each is read alone.
+
+- On the code with #2207's CPU fix: `htg4k-h100nvl-2` (Amendment 6) and `htg4k-l40s-1` (Amendment 8) read P1 to P5
+  all HELD. One layer-0 forward allocates 257.00 and 256.53 MiB less with `E4B_HYBRID_TRAIN_GATHER=tokens`, the output
+  and adapter gradients are the same bytes, the input gradient moves by at most 4.76e-3 (bar 1e-2) and the loss over
+  eight steps by at most 0.0023 (bar 0.01).
+- `htg4k-5090-2` (Amendment 9) read P1 to P4 HELD (255.01 MiB less) and P5 VOID: eight training steps at this fixture
+  run out of the RTX 5090's 32 GB in both arms, as the amendment allowed for.
+- On the code before #2207, Amendment 5's two boxes stopped placement B at the native CPU kernels' 512-group cap
+  (#2203). `htg4k-h100nvl-1` reads P4 and P5 HELD and P1 to P3 VOID; `htg4k-5090-1` ran out of its wallclock on a slow
+  host, and its receipts, reduced here, read P4 HELD and P1 to P3 and P5 VOID.
+- By the amendments, a pull request proposing `tokens` as the default may say the reading holds at 4,096 tokens on
+  Hopper and Ada. Blackwell is not added. This one changes no default and no code.
+- `bench/htg/HTG-PREREG-AMENDMENT-8.md` and `-9.md` reach `main` byte-identical to the commits their boxes installed.
+
+`bench/htg/RESULTS-htg-4k.md` reads the five boxes, with one table side by side. The receipts are in
+`bench/htg/receipts/htg4k-*/`, each with the launcher's `registration.json`; the reducer reproduces every box-written
+`htg_verdict.json` byte for byte. Three claims-register rows and the `docs/STATUS.md` paragraph.
+
+### layer_major_step(moe_group=g): one MoE dispatch per group of micro-batches (opt-in, default 1)
+
+Cross-micro-batch expert execution ("XMB") in `engines/layer_major.py`. With `moe_group=g > 1`, each decoder layer that
+holds an MoE block runs every group of `g` consecutive micro-batches as one unit: the layer's own forward runs once per
+micro-batch with its MoE block deferred, then the block (router and experts) runs once over the group's tokens, and its
+output is split back onto each micro-batch's residual. Attention and everything before the block stay per micro-batch.
+`moe_group=1`, the default, is the existing path, call for call; nothing changes for a caller who does not pass it. No
+speed is claimed: the measurement is its own lane.
+- **How the layer is split.** A stand-in takes the block's place while the layer runs one micro-batch: it records the
+  block's input and returns negative zeros, so the layer's `residual + block(...)` returns the residual bit for bit. No
+  decoder layer is re-implemented; the layer's own forward runs.
+- **Checkpointing and residency.** The group is the checkpoint unit, under the layer's own checkpoint function (reentrant,
+  non-reentrant or e4b's), with the layer's own checkpointing switched off inside it. The saved inputs are the same `g`
+  tensors as before. The backward recomputes the group's `g` attention passes and one block dispatch, so that recompute's
+  working set is about `g` micro-batches' worth. Under expert offload a step stages exactly what a `g = 1` step stages.
+- **Numerics.** The split alone adds no arithmetic: with one micro-batch per group it is `torch.equal` to the stock
+  forward, and the first `g > 1` step of each model checks that before its backward (`LayerMajorDriftError` otherwise).
+  The grouped dispatch is NOT promised the same bytes: the router's linear and the adapter delta's batched products run
+  at the group's row count, and their kernels choose an algorithm by shape, so a router score near a top-k tie can route
+  differently. At `g > 1` the losses are the model's own to rounding, and the first step records how far the grouped
+  losses are from the stock forward's in `XMB_STATS["guard"]` instead of refusing on it; it warns past a relative 1e-2
+  (`XMB_WARN_REL`), a gross check for a wrong split or block, not a bound on rounding. The split's check runs one
+  micro-batch at a time, once per model: `2M + 1` extra forwards on the first `g > 1` step. `moe_group=1` keeps the
+  drift guard exactly as it was.
+- **Supported:** Qwen3-MoE, Mixtral and OLMoE (`XMB_SUPPORTED`), whose decoder layers end `residual +
+  block(norm(residual))`; a layer without an expert block runs per micro-batch. **Refused:** Gemma-4; dense offload; a model
+  with no expert block to defer; forward hooks on a decoder layer or its MoE block (a layer hook would see the output
+  without the block's, a block hook one call per group); and a `moe_group` that is not an integer from 1 to the number of
+  micro-batches.
+- **Tests** (`tests/test_layer_major_xmb.py`, CPU, tiny random models):
+  - `g = 1` never enters the split and is byte-identical to the call without the argument;
+  - the split, one micro-batch per group, is `torch.equal` to the stock forward on Qwen3-MoE, OLMoE and Mixtral, and a
+    dense layer beside MoE layers runs per micro-batch;
+  - the stand-in's negative zeros leave the residual's bits unchanged, signed zeros and infinities included;
+  - a model verified at `g = 1` still runs the split's check on its first `g > 1` step;
+  - with a row-independent stand-in block, `g = 2` and `g = 3` are `torch.equal` to the stock forward, and their
+    gradients are the stock loop's sum, under the reentrant, non-reentrant and no checkpoint, with micro-batches of unequal
+    widths and a short last group;
+  - one dispatch per group per layer, on the group's rows in micro-batch order, and one checkpoint call per group;
+  - under NF4 expert offload, `g = 2` and `g = 3` stage 2n layers cold and 2n - 1 steady, as `g = 1` does, one layer at a
+    time;
+  - a block whose rows see each other warns on the first step; no checkpoint without a backward;
+  - a decoder layer that is not `residual + block(...)` is refused before any backward, and a failure inside the deferred
+    pass restores the block and the layer's checkpoint flag;
+  - the refusals.
+
+### Route-plan reuse across checkpoint recomputation (`E4B_ROUTE_PLAN_REUSE=1`, opt-in, default off)
+
+Under gradient checkpointing each MoE layer's fused training forward runs twice, and both runs build the same dispatch
+plan from the router's top-k: a stable argsort, the source token of each sorted row, and the host-side group sizes and
+expert ids that size the grouped kernels' launch. The last part is the one device-to-host read left in a fused MoE layer
+pass (TC1 amendment 10). With `E4B_ROUTE_PLAN_REUSE=1`, e4b's checkpoint (`engines/ckpt_offload.py`, the default under
+`enable_fast_train`) gives each checkpoint invocation its own scope: the checkpointed forward records each MoE call's plan
+and the recompute takes it back instead of building it again (`engines/route_plan.py`; `engines/fast.py`'s plan moved
+into `_dispatch_plan`, unchanged). The router still runs in the recompute, and every kernel reads the same values.
+- **The check:** each reuse ORs "the recomputed top-k differs from the recorded one" into a device flag, read once when
+  the backward finishes: one host read per backward in place of one per recomputed layer pass. A set flag raises
+  `RoutePlanMismatchError` out of `backward()`, turns reuse off for the process, and asks for the step to be re-run; the
+  retry builds every plan afresh. A recompute whose top-k has another shape never reuses.
+- **What is held:** the permutation, the token rows, the host sizes and ids, and a one-byte-per-slot copy of the forward's
+  top-k (at 128 experts), from the checkpointed forward until its recompute; never a staged expert weight. Nothing is held
+  after the backward.
+- **Where it applies:** e4b's reentrant checkpoint, with or without its inputs in host memory. Hugging Face's checkpoint
+  (`E4B_CKPT_OFFLOAD=0`) and layers kept out of checkpointing build their plans as before. With the flag off the checkpoint
+  receives the function itself and every plan is built as before.
+- **Tests** (`tests/test_route_plan_reuse.py`, with a stand-in for the grouped kernel; CPU, and CUDA where available):
+  - every recompute reuses its plan, and every loss and adapter gradient is the same bytes as with the flag off: under the
+    stock loop and `layer_major_step`, offloaded and resident, in both checkpoint modes;
+  - a recompute that routes differently raises from the backward, on the device's own backward thread too. That holds for
+    every slot of every layer, for one layer only (first or last recomputed), for two slots swapped within one token, and
+    for one slot. The retry matches the flag-off step;
+  - without the device check, the same case raises nothing (the check binds);
+  - nothing is retained after the backward;
+  - the offload stagings and the NVMe stage guard's calls are unchanged.
+- No speed is claimed here. Lane RPR (#2247) measures it on an RTX 5090 against P140's layer-major configuration.
+
+### MNULL's tests run its kit against the gather code it registered (tests only; #2238)
+
+Lane MNULL's kit refuses any `engines/hybrid_train.py` but the registration's bytes, and its box installed its launch
+commit. When #2205 made `tokens` the default gather it rewrote that file, so MNULL's own tests, which ran the kit
+against the shipped file, failed on `main` (29 tests in `tests/test_mnull_null.py`, `tests/test_mnull_sources.py` and
+`tests/test_mnull_steps_smoke.py`). Each PR had passed CI alone, because #2205's run started before MNULL merged.
+
+- `tests/fixtures/mnull/hybrid_train.py.ce918a13` keeps the registered file byte for byte: git blob
+  `ce918a13a4edd7d627d706fd3bfc0ba0d12753ea` (the one MNULL-PREREG.md names), sha256 `bbef01de…` (the kit's pin).
+- `tests/mnull_registered.py` loads it as `experts4bit_qlora.engines.hybrid_train` for one test at a time
+  (`monkeypatch`), and builds the box rehearsal's package: the shipped one with that file in `engines/`.
+- The three test files use it; `test_mnull_sources.py` also checks the kept file is the blob the registration names.
+
+The kit, the registration, the receipts and the shipped engine are unchanged, and no other test sees the registered
+module.
+
+### RFM results, boxes 2 to 4 (#2199): route flips read P1 to P3 HELD on an H100 NVL, an L40S and a second RTX 5090 (receipts, two amendments and six claim rows; no code)
+
+Three more boxes of lane RFM, each registered by an amendment pushed on a protected branch before its box started.
+Each read `bench/rfm/RFM-PREREG.md` and its Amendment 1 alone, with box 1's kit and pins: P1, P2 and P3 HELD, P4
+REPORTED, nothing VOID.
+
+- `bench/rfm/RFM-PREREG-AMENDMENT-2.md`: `rfm-h100nvl-1` (Hopper) and `rfm-l40s-1` (Ada).
+- `bench/rfm/RFM-PREREG-AMENDMENT-3.md`: `rfm-5090-2`, an RTX 5090 on another machine.
+- Computing Qwen3-30B-A3B's experts in fp32 instead of bf16 flips 0.152, 0.178 and 0.160 times as many top-8 sets
+  within one layer as end to end over layers 2 to 47, and fewer at all 46 layers, on the three boxes.
+- Every flip within one layer sits within 4 bf16 ulps of a tie between the router's 8th and 9th logits; 0.573, 0.564
+  and 0.591 of them are in their layer's bottom margin decile. 0.565 to 0.566 of all decisions are within 4 ulps too.
+- The bf16 reference repeats its own sets and router logits exactly on each box. The second RTX 5090 wrote box 1's
+  receipts byte for byte (box 1: #2208).
+- By the amendments, the registration's licences may now say they hold on Blackwell, Hopper and Ada, and the RTX 5090
+  reading repeats on a second machine. One model, one fixture and one perturbation; this changes no gate, no default
+  and no code.
+
+`bench/rfm/RESULTS-rfm-boxes-2-4.md` reads the three boxes with box 1's published numbers beside them. The receipts are
+in `bench/rfm/receipts/`, with two claims-register rows per box and the `docs/STATUS.md` paragraph.
+
+### Hybrid training gathers the gate_up input from the token rows by default (`E4B_HYBRID_TRAIN_GATHER`, #2191)
+
+`enable_hybrid_train` (the trainer's `TRAIN_ARENA` path) no longer builds the fp32 copy of each layer's input with one
+row per (token, expert). Each bus gathers its rows straight from the token rows. Lane HTG read this path against the
+old one on Qwen3-30B-A3B (`bench/htg/RESULTS-htg.md`), OLMoE-1B-7B, Qwen3.6-35B-A3B and Mixtral-8x7B. No prediction
+read FALSIFIED on the first three; on Mixtral-8x7B the loss over eight training steps did (the scope below).
+
+- **What changes by default.** One layer's forward allocates about 64 MiB less on Qwen3-30B-A3B at 1,024 tokens. The
+  layer's output and its adapter gradients are the same bytes. The gradient to the layer input is not the same bytes:
+  it moved by at most 4.72e-3 in relative L2 norm on Blackwell, Hopper and Ada, about what the old path moves against
+  itself, so a training run's losses are not bit-for-bit the losses of the old default.
+- **The way back.** `E4B_HYBRID_TRAIN_GATHER=rows` is the previous default, unchanged.
+- **Scope, Mixtral-8x7B.** There a training run's loss under `tokens` departs from `rows` beyond lane HTG's registered
+  P5 bar (0.01 on the largest gap between the two arms' losses at the same step, over eight steps). Each box is read
+  alone, since the adapters' starting values differ between card models: the gap was 0.0430 on an L40S at 1,024 tokens
+  (two hosts, the same losses on both), 0.3844 on an H100 NVL at 1,024 tokens and 0.0137 on an H100 NVL at 4,096. On
+  every box each arm repeated its own losses exactly and the arms parted from step 3, so the gap is the arms'
+  difference, not noise (`htg-mixtral-l40s-1`, `htg-mixtral-l40s-2`, `htg-mixtral-h100nvl-1`,
+  `htg4k-mixtral-h100nvl-5`; their rows are in #2236). The per-layer readings (P1 to P4) held on all four and still
+  hold. Lane MNULL (#2238) then read the gap against a valid rounding change, on one L40S, Mixtral-8x7B at 1,024
+  random token ids, 8 steps and three seeds (`mnull-step-mixtral-l40s-1`): there the 8-step losses under `tokens` part
+  from those under `rows` by no more than three times what a different valid rounding of the same gradient does (`G_B`
+  0.0819, `G_N` 0.1151, the medians over the seeds of each one's largest 8-step gap from `rows`; P1 HELD), and that
+  rounding alone parts them by more than HTG's 0.01 (P2 HELD). So in that regime the gap is no evidence of a
+  token-gather defect, and HTG's 0.01 bar is below Mixtral's own sensitivity to a valid rounding change of that kind.
+  MNULL's reading covers that regime only: not the 4,096-token fixture, other cards, text batches or longer training.
+  `rows` keeps the old trajectory. The default moves on Mixtral by the owner's decision; no mechanism is claimed.
+- **The default never refuses.** The token gather is value-neutral for bf16, fp16 and fp32 only. With the flag
+  unset, a module with any other compute dtype keeps `rows`, as before. An explicit `tokens` still refuses that
+  dtype by name.
+- `hybrid_train_stats(model)` now also says where each module's mode came from (`gather_source`: the flag or the
+  default), and `gather` is the mode the module ran.
+- **Not covered by the reading.** It was read at bf16 on fixtures of random token ids (1,024 and 4,096 tokens), not
+  text. fp16 and fp32 rest on the CPU tests. The step's peak memory and time were recorded and not predicted: no speed
+  or step-peak claim is made.
+
+Tests: `tests/test_hybrid_gather_default.py` (what an unset flag runs, through the shipped `enable_hybrid_train` on a
+stand-in tier); the Level 1 file's one assertion of the default; and the box rehearsal's refusal cases, where an
+unset flag is now arm T's.
+
+### MNULL results (#2238): Mixtral's gather-order loss gap is no more than a valid re-rounding of the same gradient makes (P1 and P2 HELD)
+
+- **`bench/mnull/RESULTS-mnull.md` reads lane MNULL's one L40S box, `mnull-step-mixtral-l40s-1`.** It ran on Mixtral-8x7B
+  over 8 steps on 1,024 random token ids, three seeds.
+  - The token gather moved the losses from the expert gather's by a median largest gap of 0.0819, FRL's number.
+  - The null moved them by 0.1151. The null is the expert gather with the MoE input gradient's fold rounded once.
+  - P1 (`G_N >= G_B / 3`) reads HELD, and P2 (`G_N > 0.01`) reads HELD. All four gates pass: arm A and arm B repeat
+    FRL's L40S arms exactly, every arm repeats itself, both changes are backward-only, and the null has the gather
+    order's size.
+- **The box's directory, byte-identical to the receipt store** with no links, is under `bench/mnull/receipts/`. Its
+  store-only files are listed in `STORE-ONLY.sha256`.
+- **`tests/test_mnull_results.py` re-derives the verdict.** It is byte for byte under Python 3.11. From Python 3.12, 15
+  descriptive floats move in their last digit, because `sum()` over floats is compensated there.
+- **Two claim rows and a STATUS paragraph**, within the registration's licences. No gate, default or code moves.
+- **This pull request also carries the lane's registration, Amendment 1 and kit**, byte-identical to `registration/mnull`.
+
+### MNULL registered (#2238): a null perturbation for Mixtral's gather-order loss gap, with its kit (bench and tests only)
+
+- `bench/mnull/MNULL-PREREG.md` registers lane MNULL, which tests whether Mixtral-8x7B's 8-step loss gap between the
+  token gather and the expert gather is more than a valid rounding change of the same kind and size makes. It runs
+  three arms on FRL part (b)'s kit: A (expert gather), B (token gather) and N. Arm N is the expert gather with the MoE
+  input gradient's fold rounded once: the correctly rounded value of the sum that A and B each round in two steps.
+- The arms run on one L40S. The worst case is 5.00 USD.
+- `MNULL-PREREG-AMENDMENT-1.md`, written before any box, declares the regime: at 1,024 random tokens Mixtral's loss
+  falls several times further in 8 steps than the other families' does. It keeps every licence in that regime, and
+  adds to P3 the gaps divided by the loss descent, reported with no bar.
+- **The kit.**
+  - `bench/mnull/mnull_null.py` installs arm N as a two-line text patch of the installed `_train_forward`, and refuses
+    any other source. Its shadow counts how far the three roundings lie apart in every backward call.
+  - `mnull_measure_steps.py` is FRL's entry point, plus arm N and a hash of every adapter after steps 1 and 2.
+  - `mnull_run_steps.sh` is FRL's box script with MNULL's arms.
+  - `mnull_reduce.py` reads the gates G1 to G4 and P1 to P3, reusing FRL's step binding.
+  - `mnull_manifest_template.json` is the box's manifest.
+- **The tests.**
+  - `tests/test_mnull_null.py` checks arm N against the shipped training forward in both gather modes, with its mutants.
+  - `tests/test_mnull_reduce.py` covers every verdict and the listed reducer mutants.
+  - `tests/test_mnull_sources.py` pins the hashes.
+  - `tests/test_mnull_steps_smoke.py` rehearses the box script on a CPU.
+- No package code changes and no default moves.
+
+### RFM results (#2199): route flips between bf16 and fp32 expert compute read P1 to P3 HELD on one RTX 5090 (receipts and two claim rows; no code)
+
+`rfm-5090-1`, the one box of `bench/rfm/RFM-PREREG.md` and its Amendment 1: Qwen3-30B-A3B with NF4 experts on the
+per-expert reference loop, 2,048 tokens of Alpaca text. P1, P2 and P3 read HELD, P4 is REPORTED, nothing is VOID.
+
+- Computing the experts in fp32 instead of bf16 flips 0.160 times as many top-8 sets within one layer as end to end,
+  over layers 2 to 47, and fewer at every one of those 46 layers.
+- Every flip within one layer sits within 4 bf16 ulps of a tie between the router's 8th and 9th logits; 0.591 of them
+  are in their layer's bottom margin decile.
+- The bf16 reference repeats its own sets and router logits exactly.
+- A local route check at 4 ulps would also pass 0.565 of all decisions without looking. End-to-end flips reach beyond
+  4 ulps, so the bound is for local flips only.
+- One box, one model, one perturbation, one text. The run went from the pushed registration branch before #2202
+  merged it; its `registration.json` is published, so `scripts/check_premerge_receipts.py` checks it against `main`.
+- This changes no gate, no default and no code.
+
+`bench/rfm/RESULTS-rfm.md`, the receipts in `bench/rfm/receipts/rfm-5090-1/`, two claims-register rows
+(`e4b.parity.rfm.route-flips-accumulate.qwen3.5090.2026-12-16`, `e4b.parity.rfm.local-flip-margin.qwen3.5090.2026-12-16`)
+and their `docs/STATUS.md` paragraph.
+
+### RFM's reducer: at Amendment 5's fixture, P1 is a description, as registered (bench and tests only; #2199)
+
+- `bench/rfm/rfm_reduce.py` now follows Amendment 5's rule that P1 at the 4,096-token fixture is "reported, not a
+  verdict". A P1 that the rule reads HELD or FALSIFIED there is written REPORTED. Its numbers stay in `numbers.P1`, and P1's
+  licence line is not added. The family's licence is scoped to the run's own token count, not a fixed 2,048, and it says
+  that P1 is a description which neither confirms nor replaces the 2,048-token reading. Without a staged fixture nothing
+  changes: twelve of the thirteen stored RFM boxes re-derive byte for byte. `rfm-mixtral-l40s-2`, the one box Amendment 5
+  governs, re-derives with P1 REPORTED and those licence lines. Its P2 and every number are unchanged.
+
+### RLG results (#2211): P1 and P2 HELD on Blackwell, Hopper and Ada; the fused path matches the reference's step-0 gradients under the lock (receipts, two amendments and three claim rows; no code)
+
+Three readings of `bench/rlg/RLG-PREREG.md`, one per GPU architecture, each read alone: `rlg-5090-2` (RTX 5090, under
+Amendment 1), `rlg-h100nvl-1` (H100 NVL, Amendment 2) and `rlg-l40s-2` (L40S, Amendment 2's box re-rented under
+Amendment 3). Qwen3-30B-A3B with NF4 experts, 512 tokens of Alpaca text, every layer's routing locked to the
+reference's own top-8 choice and weights, one training step at step 0. On all three, P1 and P2 read HELD, P3, P4 and P6
+are REPORTED, and P5 is UNTESTED, because the swaps run only after a gate failure. Nothing is VOID.
+
+- `enable_fast_train`'s MoE fusion is within twice the fp32-expert envelope of the per-expert reference on all 337
+  gated statistics end to end and all 336 in each layer's local replay, in both draws, on each card. The largest is
+  1.597, 1.555 and 1.103 times the envelope end to end and 1.283, 0.774 and 1.197 in the replay (bar 2). No unrouted
+  expert's adapter slice has a gradient.
+- Under `E4B_TRAIN_DETERMINISTIC=1` the reference repeats its own step byte for byte, all 434 recorded tensors, on each
+  card, and so does the fp32 arm.
+- The shipped defaults (all four non-MoE fusions at their defaults) are nowhere beyond the same envelope (at most 1.444,
+  1.323 and 1.284), reported and not gated. The arms' own routers would have chosen otherwise on about 7% of the
+  decisions on each card.
+- Two boxes read nothing, and their records are published beside the readings: `rlg-5090-1` stopped in its first
+  process on a kit fault (the deterministic mode was enabled after bitsandbytes had initialised CUDA) that Amendment 1
+  named before the reading ran, and `rlg-l40s-1` was refused at the launcher's pre-flight (a slow host download) before
+  anything was installed.
+- `bench/rlg/RLG-PREREG-AMENDMENT-2.md` and `-3.md` reach `main` unchanged from their registration branches.
+- One card per architecture, one model, one fixture, step 0 only. This changes no gate, no default and no code.
+
+`bench/rlg/RESULTS-rlg.md`, the receipts in `bench/rlg/receipts/` (`rlg-5090-2`, `rlg-h100nvl-1`, `rlg-l40s-2`,
+`rlg-5090-1`, `rlg-l40s-1`), three claims-register rows
+(`e4b.parity.rlg.fused-train-grad-locked.qwen3.5090.2026-12-16`,
+`e4b.parity.rlg.fused-train-grad-locked.qwen3.h100nvl.2026-12-16` and
+`e4b.parity.rlg.fused-train-grad-locked.qwen3.l40s.2026-12-16`) and their `docs/STATUS.md` paragraph.
+
+### RFM Amendment 5 (#2199): Mixtral's P2 re-asked once at a 4,096-token fixture (bench and tests only)
+
+- `bench/rfm/RFM-PREREG-AMENDMENT-5.md`, pushed alone before its box, re-asks Mixtral's P2. Amendment 4's box read it
+  UNTESTED, with 153 local flips under the 200 floor. The re-ask uses the first 4,096 ids of the same text (16 x 256), whose
+  first 2,048 are Amendment 4's fixture. No bar moves, D10 becomes 410, and the new box's P1 is reported only.
+- The kit reads a staged `bench/rfm/fixture-4k/rfm_fixture.env`, which must hold exactly `RFM_BATCH=16`. `rfm_measure.py`
+  then records the hash of the 2,048-id prefix, and `rfm_reduce.py` takes the run's token count from the file and binds every
+  receipt to it. Without the file the fixture and every receipt byte are Amendment 4's. The box's manifest is
+  `bench/rfm/fixture-4k/rfm_manifest.json` (`rfm-mixtral-l40s-2`, L40S, worst case 4.00 USD).
+
+### Training estimate: name the card, and the cuBLAS workspaces and the frozen experts' GEMM route are priced as that card runs them (#2213)
+
+`estimate_qlora_footprint` takes two optional keywords, `compute_capability` (an NVIDIA card's `(major, minor)`, for
+example `torch.cuda.get_device_capability(device)`) and `torch_version` (the run's torch, this process's by default). The
+estimate still touches no device: the caller names the card. **Without them nothing changes**: every item, detail and
+number is what #2225 returned (`tests/test_estimate_train_route.py` pins 22 configurations byte for byte against
+c4120a53).
+
+Lane TPEAK's census on three cards (RTX 5090 sm_120 in `bench/tpeak/RESULTS-tpeak.md`, #2221; H100 NVL sm_90 and L40S sm_89
+in `bench/tpeak/RESULTS-tpeak-a1.md`, #2227) found what the card-independent estimate cannot know. On sm_90 torch's cuBLAS
+workspace is 32 MiB, against 8,519,680 B elsewhere. On sm_90 grouped-nf4-gemm's `GNF4_TRAIN_GEMM=auto` also takes its
+grouped_mm route, which dequantizes the present experts to bf16 for each call: the H100 NVL's 32 x 128 peak is gate_up's
+dgrad, with a 748,683,264 B stack live and no padded delta buffer. With the card named:
+
+- **The cuBLAS workspaces** are torch's own: two handles (the loop's thread and autograd's), each with the workspace
+  `CublasHandlePool.cpp` gives that card and release, plus cuBLASLt's 1 MiB as a bound. The table was read at every tag
+  from v2.2.0 to v2.15.0. 32 MiB applies on sm_90 through 2.11, on majors 9, 10 and 12 in 2.12 and 2.13, and on majors 9,
+  10, 11 and 12 from 2.14; elsewhere the default is `:4096:2:16:8`. `CUBLAS_WORKSPACE_CONFIG` and `CUBLASLT_WORKSPACE_SIZE`
+  are parsed as torch parses them. A release outside that range keeps the 32 MiB bound.
+- **The frozen projections' GEMM route** is asked of the installed grouped-nf4-gemm's own `nf4_route.route_for`. It answers
+  from the card's facts, without a device, for every present-group count a call can have; a mirror answers when the
+  package is not installed. Each route adds a recompute moment and a dgrad moment to the activation item, item by item:
+  - the route's decoded weights: none on `fused`, two experts on `dense`, the whole present stack `[G, N, K]` on
+    `grouped_mm`, and one chunk on `decoded`;
+  - the absmax the call expands;
+  - the gate_up delta's state held through the down call;
+  - at the dgrad, its bf16 operands (the incoming gradient, the LoRA delta's input gradient and the dgrad's output).
+
+  A card on which no route trains (below compute capability 8.0, `GNF4_TRAIN_GEMM=grouped_mm` off sm_90, an unknown
+  value) is a refusal.
+- **Effect at TPEAK's setups.** Only the cuBLAS item moves: -50,069,504 B on the RTX 5090 and the L40S, 0 on the H100 NVL.
+  On the H100 NVL the grouped_mm dgrad moment is priced at 1,528,823,808 B (at 128 groups; 1,472,200,704 B at the census's
+  119, against 1,344,864,840 B live). It stays under the bucketed delta's backward, 1,570,766,848 B, which binds the
+  estimate on every card. Against each box's requested peak:
+
+  | arm | RTX 5090 | L40S | H100 NVL |
+  |---|---|---|---|
+  | `fd8` | +1,923,920 | +1,924,632 | +1,923,608 |
+  | `fd32` | +583,827,716 | +583,791,776 | +248,973,752 |
+  | `f32a8` | -131,127,004 | -131,126,928 | -131,122,732 |
+
+  `fd8` is covered inside the cuBLASLt bound's 2 MiB. torch 2.8 holds no cuBLASLt workspace at that peak, and the census's
+  sub-MiB blocks pass the 4 MiB small-allocations heuristic by about 172 KB there. `f32a8` stays under by the same 131 MB
+  on every card: the recompute's working set past the estimate's terms, the follow-up #2225 named. The allocator's block
+  rounding stays the caller's to add.
+- **TPEAK's bars do not move.** Its reducer's frozen bars and its P0 verdicts read the same; with a card the estimate is
+  each bar plus #2225's terms less exactly the cuBLAS difference.
+- **Not wired anywhere yet.** No caller in the package calls the estimate. The callers that know their device are lane
+  kits whose registrations are frozen (`bench/tpeak/tpeak_census.py`, `bench/fp1/fp1_measure.py`), so they are left as
+  registered.
+
+### TPEAK Amendment 1 results (#2213): the training-peak census on Hopper and Ada (P0 FALSIFIED on both, P1 to P6 HELD; bench and docs only)
+
+- `bench/tpeak/TPEAK-PREREG-AMENDMENT-1.md`, byte-identical to the file pushed on `registration/tpeak-a1` at `4c37f4e5`
+  before the boxes started, and `bench/tpeak/RESULTS-tpeak-a1.md` with `receipts/tpeak-h100nvl-1/` and
+  `receipts/tpeak-l40s-1/`: the same nine-arm census on one H100 NVL (USD 1.612) and one L40S (USD 0.444), each read on its
+  own, then beside the RTX 5090's (#2221).
+- The L40S reads as the RTX 5090: the same brackets bind, `estimate_qlora_footprint` under-prices 8 x 128 tokens per
+  micro-batch by 152,622,208 B and fp32 adapters by 621,911,168 B and covers 32 x 128, and #594 lowers the 32 x 128 step's
+  peak 121,782,704 B (requested), within its bound.
+- On the H100 NVL the estimate under-prices all three barred shapes (197,296,768, 116,096,128 and 678,006,400 B). sm_90's two
+  cuBLAS workspaces are 33,554,432 B each, against 8,519,680 B below it. At 32 x 128 the peak is layer 47's MoE backward,
+  where grouped-nf4-gemm's sm_90 grouped_mm route holds a 748,683,264 B dequantized expert stack and no padded delta buffer
+  is live, so #594 changes no bracket's requested peak there.
+- R1 KEEP and R2 NO CHANGE on both cards. Six measured rows in `docs/claims.json` with their `docs/STATUS.md` paragraph; each
+  box's committed receipts reduce to its `tpeak_verdict.json` byte for byte. No code, estimate or default changes.
+
+### FRL registered (#2224): do fp32 router logits remove rounding-driven route flips, and shrink Mixtral's loss divergence across gather order and cards? (bench and prereg only)
+
+- `bench/frl/FRL-PREREG.md` registers, before any kit or run, a lane that computes every MoE router's logits in fp32. A
+  frozen fp32 copy of each router runs the family's own code, and the routing weights handed to the experts keep the stock
+  dtype.
+- Part (a) uses lane RFM's measurement on Qwen3-30B-A3B (two cards), OLMoE, Qwen3.6 and Mixtral. It asks whether at least
+  half of the local route flips go away, read with a 95% interval.
+- Part (b) uses lane HTG's step stage on Mixtral-8x7B (an L40S and an H100 NVL), three seeds per router. It asks whether the
+  two gather orders then agree within HTG's 0.01 bar and the two cards within 0.05, each gap shrinking to at most a third.
+- It also bounds the switch's step time and memory. No package code changes and no default moves. A run waits for an owner
+  line on #2224.
+
+### FRL's box kits, reducer, switch and Stage 0 (bench and tests only; #2224)
+
+- `bench/frl/frl_router.py` is the switch `FRL_ROUTER=fp32`: every decoder layer's router runs a frozen fp32 copy of
+  itself (the same class, the weight upcast exactly), held outside the module tree, on the upcast hidden state, and
+  hands on routing weights in the stock router's dtype, read from a probe on a local generator. It refuses while the
+  `kernels` package imports, after gradient checkpointing or a hook, and records per layer the calls, the logits'
+  dtype, the share of exactly-bf16 logits, the weight's bit equality and the weights' dtype.
+- Part (a) copies RFM Amendment 4's route stage and family table into `bench/frl/routes/`, part (b) HTG Amendment
+  13's step stage and Mixtral's family row into `bench/frl/steps/`, each change marked `# FRL change:` and each copy's
+  source commit, blob and sha256 in `bench/frl/SOURCES.md`. `frl_measure_routes.py` and `frl_measure_steps.py` set TF32
+  off and hand the copies the switch; `frl_run_routes.sh` and `frl_run_steps.sh` are the box sides, in the
+  registration's process order, with RLG Amendment 1's model download; `bench/frl/manifests/` holds the seven boxes.
+- `bench/frl/frl_reduce.py` reads P1 to P8 and the lane's answers with the standard library only; P1's exact interval
+  is decided in integers.
+- `tests/test_frl_router.py`, `tests/test_frl_reduce.py`, `tests/test_frl_routes_smoke.py`,
+  `tests/test_frl_steps_smoke.py` and `tests/test_frl_sources.py` are Stage 0 on a CPU.
+- `bench/frl/preflight/` is the GPU pre-flight, a shake and never a reading, launched through `tc1_drive.sh` as box
+  `frl-preflight-5090-1`. `build_tiny.py` builds a tiny stand-in per family from the pinned config, the real
+  checkpoint's tensor names (pinned in `frl_checkpoint_keys.json`) and its tokenizer. `frl_run_preflight.sh` then runs
+  every part (a) process for the four families and every part (b) step process through the arena bake and the hybrid
+  path, and `check_preflight.py` binds each receipt at the stand-in's width. `tests/test_frl_preflight.py` builds and
+  loads each stand-in with the real loader and rehearses the box script dry.
+
+### Training estimate: the fused path's padded LoRA buffers and fp32 routed copies are priced as allocated, and the cuBLAS workspaces as a bound (#2213)
+
+Lane TPEAK's census of e4b's own training loop (Qwen3-30B-A3B, one RTX 5090) found `estimate_qlora_footprint` under the
+measured peak at 8 x 128 tokens and with fp32 adapters, and named what it missed. This change prices the items that the
+code determines and states the one it does not price. No default and nothing outside the estimate changes.
+
+- **The padded LoRA delta's columns, per route.** The single block (fewer than 16,384 routed rows) keeps gate_up's padded
+  block saved through the down call. The old term priced `P x (H + first_out + I)`, but at the peak the live set is
+  gate_up's block, down's block and down's output (then its gradient): `P x (H + max(first_out, H + I, 2I))`. At
+  Qwen3-30B-A3B's widths that is `P x (2H + I)`, 268,435,456 B more at TPEAK's fp32 peak (P = 131,072). The bucketed
+  node (16,384 rows or more) keeps nothing padded between the calls. Its backward rebuilds a block and its gradient while the
+  padded output gradient is still pinned (grouped-nf4-gemm 0.51.0): `P x max(first_out + 2H, H + 2I)`. Both are read from
+  `kernel/nf4_qlora.py` at the commit CI installs. Both are checked against the census:
+  - `P x (2H + I)` live in TPEAK's fp32 and chunked-loss arms;
+  - `P x (H + 2I)` at the bucketed node's down-call backward in the `pre32` arm.
+- **The routed activations' fp32 copies.** With fp32 adapters the single block copies each call's routed bf16 rows into
+  fp32, and `index_copy_`'s backward keeps that copy until the backward. The term is `T x top_k x (H + I) x 4`: 92,274,688 B
+  at TPEAK's fp32 peak. bf16 adapters and the bucketed node keep no copy.
+- **cuBLAS workspaces, a new item at a stated bound.** PyTorch keeps a cuBLAS handle per thread, and a training step
+  runs cuBLAS on two: the loop's and autograd's. TPEAK found two 8,519,680 B workspaces live at its 8 x 128 peak. The
+  size depends on the card and the torch release (32 MiB on sm_90, and on sm_100 / sm_120 from torch 2.12), and the
+  estimate touches no device, so the item is the bound `2 x (32 MiB + 1 MiB cuBLASLt)`, 69,206,016 B. A larger
+  `CUBLAS_WORKSPACE_CONFIG` than `:4096:8` is the caller's to add.
+- **Not priced: the caching allocator's block rounding** (the allocated peak over the requested one). It follows the
+  order of allocations and frees, not the setup. TPEAK read 112 to 137 MB of it, 0.43 to 0.59 % of the allocated peak, at nine binding
+  peaks. The callers that decide a fit already hold their own headroom outside the estimate, and the lanes that compare it
+  with a measured peak need the priced items alone. The docstring now says the estimate prices requested bytes and
+  names the rounding as the caller's to add.
+- **Effect at TPEAK's setups:**
+
+  | setup | estimate, B | change, B |
+  |---|---|---|
+  | `fd8` | 23,060,807,040 | +69,206,016 |
+  | `fd32` | 23,057,399,168 | +236,978,176 |
+  | `f32a8` | 26,614,431,104 | +429,916,160 |
+
+  `fd8` now covers its requested peak (`fd32` already did). `f32a8` stays 81 MB under its requested peak: the rest of
+  that recompute's working set, which the read found is not one item.
+- **The registered bars do not move.** TPEAK's P0 bars stay frozen in `bench/tpeak/tpeak_reduce.py`, and its verdict on the
+  committed receipts is unchanged. `tests/test_tpeak_node_census.py` now pins the shipped estimate as each bar plus exactly
+  the terms above.
+- **Tests:**
+  - `tests/test_grouped_nf4_backward_estimate.py` runs one layer's two delta calls and their backward through the
+    installed kernel on CPU, on both routes and both adapter dtypes. It follows every storage and checks the padded
+    high-water and the held copies against the estimate's terms byte for byte.
+  - `tests/test_estimate_tpeak_census.py` pins each term against TPEAK's live-set bytes.
+
+### RFM Amendment 4 and its kit: the same route-flip reading on OLMoE, Mixtral and Qwen3.6 (bench only; #2199)
+
+- `bench/rfm/RFM-PREREG-AMENDMENT-4.md` registers three boxes, `rfm-olmoe-5090-1`, `rfm-qwen36-5090-1` and
+  `rfm-mixtral-l40s-1`, before any starts. Each router picks its top-k from the fp32 softmax of its bf16 logits with no
+  bias or correction, so the registration's margin `l(k) - l(k+1)` applies and no family is refused. P1's and P2's layer
+  ranges and the two local passes are re-expressed for 16, 32 and 40 layers; P1(b) keeps its four layers of slack (10 of
+  14, 26 of 30, 34 of 38). No bar moves.
+- `bench/rfm/rfm_family.py` is the one family table and its parser. A staged `rfm_family.env` (`RFM_FAMILY=<name>`,
+  nothing else; a bad file is refused before the install) makes `rfm_run.sh`, `rfm_measure.py` and `rfm_reduce.py` read the
+  family's model, revision, layer count, router and disk floor from it, and its receipts carry the family and the process's
+  memory peak. Without the file the kit runs Qwen3-30B-A3B as before: its reducer rewrites each of the four earlier boxes'
+  verdicts byte for byte.
+- A family box's download installs `brotli>=1.2.0`, checks that httpx2 decodes a `br` body before the fetch, and fetches
+  in up to 3 attempts under the one 60-minute alarm: two of HTG's Mixtral downloads died in the image's older Brotli. The
+  registration's box fetches as before.
+- `bench/rfm/family-{olmoe,mixtral,qwen36}/` hold each family's staged env file and manifest template.
+- `tests/test_rfm_reduce.py` and `tests/test_rfm_measure_smoke.py` cover each family on synthetic receipts and in a CPU
+  rehearsal of the whole box script with transformers' own OLMoE, Mixtral and Qwen3.6 classes.
+
+### TPEAK results (#2213): e4b's training peak at its defaults, bracket by bracket (P0 FALSIFIED, P1 to P6 HELD; bench and docs only)
+
+- `bench/tpeak/RESULTS-tpeak.md` and `receipts/tpeak-5090-1/`: TPEAK's census, one RTX 5090, Qwen3-30B-A3B under train.py's
+  own loop on packed Alpaca rows, nine arms, USD 0.975. The training peak is the LM loss backward at 8 x 128 tokens per
+  micro-batch (23,145,473,024 B allocated), layer 47's recompute at 32 x 128 (22,555,937,280 B) with no padded delta buffer
+  live, and layer 38's recompute with fp32 adapters (26,811,881,984 B): P1 to P3 HELD.
+- P0 FALSIFIED: `estimate_qlora_footprint` under-prices the 8 x 128 peak by 153,872,000 B (the allocator's rounding and two
+  cuBLAS-workspace-sized blocks, which its docstring leaves to the caller) and the fp32-adapter peak by 627,367,040 B (down's
+  padded output priced at first_out instead of H, and the activations' fp32 copies), and covers 32 x 128. By the registration a
+  fix naming those items may be proposed; this changes no code.
+- grouped-nf4-gemm#594 lowers 95 of 96 MoE backwards of a 32 x 128 step within their bounds and the step's peak by 123,226,688 B
+  (requested), and changes nothing at 8 x 128 (P4 to P6 HELD). R1 KEEP: the NO-GO on tile-local LoRA B accumulation stands,
+  because the delta does not bind. R2 NO CHANGE: `NF4_QLORA_COMPACT_DELTA` stays opt-in (24,036,864 B lower at 8 x 128).
+- Three measured rows in `docs/claims.json` and their `docs/STATUS.md` paragraph. The committed receipts reduce to
+  `tpeak_verdict.json` byte for byte.
+
+### RLG Amendment 1 (#2211): the box enables the deterministic mode before anything imports bitsandbytes (bench and tests only)
+
+- On a CUDA host, importing experts4bit_qlora imports bitsandbytes, whose import reads each device's capability and so
+  initialises CUDA. `enable_training_determinism()` refuses an initialised CUDA, so RLG's first box (rlg-5090-1) stopped in its
+  first process. `bench/rlg/rlg_measure.py` now checks its environment and enables the mode before it imports transformers or
+  the package. It loads `train_determinism.py` from its own file under its own module name, and the package's later imports
+  reuse that enabled module. No package code changes; the package fix is #2218.
+- `tests/test_rlg_startup_order.py` runs the start-up in a fresh interpreter in which importing bitsandbytes initialises
+  CUDA, as a CUDA host does. It reproduces the box's refusal on the shipped order and passes on the new one.
+- `bench/rlg/rlg_run.sh` takes HTG Amendment 13's model download (#2191): the box installs `brotli>=1.2.0`, checks that httpx2
+  decodes a br body (the versions go to `summary.txt`), and fetches with up to 3 attempts, 30 s apart, under the existing
+  3,600 s alarm. A failed check or three failed attempts end the box with 10. Outside that marked block the script is the
+  registered kit's, byte for byte; `tests/test_rlg_measure_smoke.py` rehearses the check, an old Brotli and a retried fetch.
+
+### Deterministic training can be enabled on a CUDA host (#2218)
+
+`E4B_TRAIN_DETERMINISTIC=1` refused on every CUDA host: `enable_training_determinism()` refused any initialized CUDA,
+and on a CUDA host importing the package initializes CUDA (bitsandbytes reads each device's capability at import),
+so no caller could reach it first, `experts4bit_qlora/train.py` included. CPU runs were never affected.
+
+- The refusal guards cuBLAS: a handle created before `CUBLAS_WORKSPACE_CONFIG` was set never reads it. Initializing
+  CUDA creates no cuBLAS handle, and no handle can predate the environment the process started with.
+- With CUDA initialized, the mode now enables when `CUBLAS_WORKSPACE_CONFIG` was `:4096:8` or `:16:8` in the starting
+  environment (read from `/proc/self/environ`, Linux) and `os.environ` still holds that value. It still refuses when
+  the variable was set only after the process started, and refuses any initialized CUDA where the starting environment
+  cannot be read (not Linux). The refusal message says what makes it pass. Every other check is unchanged.
+- `tests/test_train_determinism.py` covers the rule, the `/proc/self/environ` reader, and the reproduction: fresh
+  interpreters whose import of bitsandbytes initializes CUDA, as on a CUDA host, enable the mode when started with the
+  setting and refuse when it was set only inside the process.
+
+### TPEAK registered with its box kit: where e4b's QLoRA training peak falls at today's defaults (bench and tests only; #2213)
+
+- `bench/tpeak/TPEAK-PREREG.md` registers a census, before any run: on Qwen3-30B-A3B at e4b's defaults (r 8, bf16 adapters,
+  the fused grouped-nf4-gemm path, checkpointing on, train.py's torch AdamW and loop), at 8 x 128 and 32 x 128 tokens per
+  micro-batch, which bracket of a training step holds the memory peak: the forward, the LM loss, each layer's recompute, its MoE
+  (LoRA delta) backward, its attention backward, or the optimizer. Nine arms on one RTX 5090, among them grouped-nf4-gemm just
+  before #594 beside the pin, `NF4_QLORA_COMPACT_DELTA=1`, `E4B_CHUNKED_LM_LOSS=1`, fp32 adapters and `FAST_TRAIN=0`. Bars on the
+  recipe's own estimate, the binding bracket at each shape, a null control between the two kernel builds and #594's bound; rules
+  for reopening tile-local LoRA B accumulation and for a `COMPACT_DELTA` default.
+- `bench/tpeak/tpeak_census.py` runs `experts4bit_qlora.train.main()` itself, with the memory brackets attached through
+  train.py's own `census.PhaseClock` hook, module and gradient hooks inside the backward, and the allocator's history split at
+  a sentinel per bracket; `bench/tpeak/tpeak_run.sh` is the box side, started by `bench/tc1/tc1_drive.sh`;
+  `bench/tpeak/tpeak_reduce.py` turns the receipts into the predictions and rules with the standard library only.
+- `tests/test_tpeak_node_census.py` (USD 0): grouped-nf4-gemm's own `nf4_qlora.py` at both commits on recorded Qwen3 routing:
+  #594 leaves the single block's memory alone and lowers the compact bucketed backward by exactly min(gd, x + gx + gAt - B);
+  `tests/test_tpeak_reduce.py` self-tests the reducer and the census's per-bracket reduction on synthetic receipts;
+  `tests/test_tpeak_census_smoke.py` rehearses the box script on a CPU with a tiny Qwen3-MoE, real NF4 experts, train.py's
+  own loop and every exit code. No package code changes and no default moves.
+
+### RLG registered (#2211): with every layer's routing locked to the reference's, does the fused MoE training path match the reference's gradients? (bench and prereg only)
+
+- `bench/rlg/RLG-PREREG.md` registers, before any run, a correctness gate for `enable_fast_train` on Qwen3-30B-A3B: a forward
+  hook on each layer's router hands the experts the reference's own routes (Variant A: its indices and weight values, the weights
+  a leaf that takes gradients; Variant B, diagnostic: its indices, the weights recomputed from the step's own logits), and the
+  router's own choice is logged, never used.
+- The fused path passes when its distance to the reference is at most twice the distance of the same load with fp32 expert
+  compute, on dL/d(embeddings) and every layer's MoE output, input gradient, weight gradient and four adapter-gradient groups,
+  end to end and in each layer's local replay. The loss, one number whose ratio to its envelope does not concentrate, is
+  reported beside them and not gated. A failure is FALSIFIED whatever rho is, stated in advance. LoRA B is
+  seeded non-zero, so no adapter-A gradient is a comparison of zeros, and a comparison of zeros is VOID.
+- No package code changes and no default moves. A run waits for an owner line on #2211.
+
+### RLG's box kit, reducer and Stage 0 gate (bench only; #2211)
+
+- `bench/rlg/rlg_measure.py` runs one registered process per call: R0's unlocked capture (the lock), a locked training step of
+  arm R, C, F or FS under Variant A or B with its local replay, or the single-site swaps; `bench/rlg/rlg_run.sh` is the box side,
+  started by `bench/tc1/tc1_drive.sh`, in the registration's order, with the swaps only after a gate failure and the shipped
+  defaults' knob toggles only when they are beyond the envelope; `bench/rlg/rlg_reduce.py` turns the receipts into P1 to P6 and
+  what they license, with the standard library only.
+- `tests/test_rlg_stage0.py` is the Stage 0 gate on a CPU: a tiny Qwen3-MoE through the kit's own lock and rule, the fused path
+  with only its kernel stood in for, passing on the correct code and failing, localised to the mutated layer, on nine mutants.
+- `tests/test_rlg_reduce.py` self-tests the reducer on synthetic receipts, every registered verdict case included;
+  `tests/test_rlg_measure_smoke.py` rehearses the box script on a CPU with a tiny Qwen3-MoE, real NF4 experts and every exit
+  code, with the gate holding and with a failing draw that sends the box to the swaps, and runs the swaps stage itself.
+
+### SB results (#2200): no usable shared basis across Qwen3-30B-A3B expert adapters (P3 HELD, P1 and P6 FALSIFIED; bench and docs only)
+
+- `bench/shared-basis/RESULTS-sb-qwen.md` and `receipts/sb-qwen-5090-1/`: SB's Qwen box (Amendment 2), one RTX 5090,
+  USD 1.888. Two 1,000-step runs of expert LoRA at r 8 saved their init; the read ran on the box over 16 of 48 layers.
+- The learned update to gate_up's input factor is shared across experts beyond chance in 16 of 16 layers on both runs
+  (P3 HELD), but the best 16-direction shared basis holds a median 0.124 and 0.134 of a typical expert's update, against
+  the registered 0.50: SHARED_NOT_LICENSED. Down's output factor misses the registered margin on both runs (P1, P6
+  FALSIFIED): NULL_RESULT. No licence; no default moves.
+- Two measured rows in `docs/claims.json` and their `docs/STATUS.md` line. The receipts reduce to `verdicts.json` byte
+  for byte.
+
+### HTG's harness runs Amendment 5's 4,096-token fixture from a staged file (bench only; #2191)
+
+- `bench/htg/htg_run.sh` reads a staged `htg_fixture.env` (`HTG_BATCH=8` or `32`, nothing else; a bad file is refused
+  before the install); without it the registration's 1,024-token fixture runs unchanged. `bench/htg/fixture-4k/` holds
+  the file Amendment 5's boxes stage.
+- `bench/htg/htg_reduce.py` scales P4's bar with the fixture the receipts record and voids a run whose receipts disagree
+  on it. No other bar moves.
+
+### HTG results, boxes 2 to 4 (#2191): P1 to P5 all HELD on a second RTX 5090, an H100 NVL and an L40S (receipts, two amendments and three claim rows; no code)
+
+Three more boxes of lane HTG, each registered by an amendment pushed on a protected branch before its box started.
+Each read `bench/htg/HTG-PREREG.md`'s five predictions alone, with box 1's kit and pins, and each read them all HELD
+with no VOID.
+
+- `bench/htg/HTG-PREREG-AMENDMENT-3.md`: one replication box, `htg-5090-2`, an RTX 5090 on another machine.
+- `bench/htg/HTG-PREREG-AMENDMENT-4.md`: `htg-h100nvl-1` (Hopper) and `htg-l40s-1` (Ada).
+- With `E4B_HYBRID_TRAIN_GATHER=tokens`, one layer-0 forward allocates 63.80, 65.59 and 63.03 MiB less on the three
+  boxes (bar 56 MiB; box 1 read 64.43). The layer's output and adapter gradients are the same bytes on every box.
+- The gradient to the layer input moves by at most 4.72e-3 (bar 1e-2), and the loss over eight steps by at most
+  0.0060 (bar 0.01).
+- By the amendments, a pull request proposing `tokens` as the default may now say the reading holds on Blackwell
+  (two machines), Hopper and Ada. This one changes no default and no code.
+- One model at bf16 and one fixture. The step's peak and time were recorded with no bar and are not a claim.
+
+`bench/htg/RESULTS-htg.md` now reads all four boxes, with one table side by side. The receipts are in
+`bench/htg/receipts/`, with one claims-register row per box and the `docs/STATUS.md` line.
+
+### Hybrid training no longer fails at large batches with a DRAM tier (#2203)
+
+QLoRA training through `enable_hybrid_train` with experts on the DRAM tier stopped with
+`ValueError: gnf4_gemv_nf4_grouped rejected the call (rc=-1)` once one layer's DRAM-tier rows needed more than 512 groups
+of up to 8 rows, which happens from roughly 4,000 rows (box run `htg4k-h100nvl-1`, lane HTG #2191: Qwen3-30B-A3B, 4,096 tokens, top-8, a quarter of each layer's experts
+on DRAM; the 1,024-token fixture ran). Anyone training hybrid with a DRAM tier at that batch size should upgrade.
+Results are unchanged wherever training ran before.
+
+- grouped-nf4-gemm's CPU grouped kernels take at most 512 groups per call, and the DRAM bus splits its groups to at
+  most 8 rows, so a bus of R rows asked for at least R / 8 groups in one call.
+- The DRAM bus's three kernel calls (the forward of `_HybridProjFn` and `_HybridProjTokFn`, the backward's dgrad) now
+  go through `hybrid_train._cpu_grouped`, which cuts the bus at group boundaries into calls of at most
+  `_CPU_MAX_GROUPS` = 512 groups and concatenates the outputs in order. Every output row of these kernels depends only
+  on its own row, its group's expert and its group's size, so the result is the same bytes as one call; at or under
+  512 groups it is the one call. The 8-row split is unchanged.
+- `tests/test_hybrid_cpu_group_cap.py` runs the shipped code over stand-in kernels that enforce the native contract,
+  in both `E4B_HYBRID_TRAIN_GATHER` arms, against the one-call path byte for byte, with four mutants that must fail;
+  its last section repeats the check on the real CPU kernels where they build. `tests/test_hybrid_train.py` adds a CUDA
+  case over 512 groups. Capability only, no performance claim.
+
+### RFM registered (#2199): are the top-k route flips between two valid forward paths the decisions with a small router margin? (bench and prereg only)
+
+- `bench/rfm/RFM-PREREG.md` registers, before any run, a forward-only measurement on Qwen3-30B-A3B: the per-expert reference loop
+  as loaded (bf16 expert compute) against the same load with the experts' documented `compute_dtype` set to fp32, on 2,048 tokens
+  of the TC1 Alpaca text.
+- For every (token, layer) decision it records the router's margin at the top-8 boundary under the reference and whether the
+  top-8 set flips, end to end and with the reference's input to the layer below fed to both arms. P1 to P3 carry numeric bars;
+  P4 is a table.
+- No package code changes and no default moves. A run waits for an owner line on #2199.
+
+### RFM's box kit, reducer and Amendment 1 (bench only; #2199)
+
+- `bench/rfm/rfm_measure.py` runs one registered process per call (`route --arm R|C --draw 1|2`): a full pass of Qwen3-30B-A3B's
+  decoder stack and two local passes that feed R1's saved layer inputs to every other layer, recording each router's top-8 sets,
+  logit hashes and, in R1, the margins. `bench/rfm/rfm_run.sh` is the box side, started by `bench/tc1/tc1_drive.sh`, in the
+  registration's order R1 C1 R2 C2; `bench/rfm/rfm_reduce.py` turns the receipts into P1 to P4 and what they license, with the
+  standard library only.
+- `tests/test_rfm_reduce.py` self-tests the reducer on synthetic receipts, every registered verdict case included;
+  `tests/test_rfm_measure_smoke.py` rehearses the box script on a CPU with a tiny Qwen3-MoE, real NF4 experts and every exit code.
+- `bench/rfm/RFM-PREREG-AMENDMENT-1.md`, before any run: an arm R difference is P3's (FALSIFIED), never a binding failure; P2's
+  4-ulp clause also needs the flip rate within 4 ulps to be at least 5 times the rate beyond them; P1's and P2's FALSIFIED
+  licences follow the clause that failed; the missing licence rows. No registered bar moves. No run has happened.
+
+### SB registered: do trained per-expert LoRA adapters share a low-dimensional subspace across experts? (bench and prereg only)
+
+- `bench/shared-basis/SHARED-BASIS-PREREG.md` registers, before any adapter value is read, a CPU read of five existing OLMoE
+  expert adapters (D0's fixture pair, its second run, and an independent run): whether the experts' `A` row spaces and `B`
+  column spaces overlap more than independent random subspaces, with the statistics, the seeded nulls, a power check, six
+  predictions and what each outcome licenses.
+- `bench/shared-basis/sb_analyze.py` is that read (CPU, torch only); `tests/test_sb_analyze.py` is its Level 1: planted
+  structure detected, random factors not, the init reconstruction checked against the shipped `ExpertsLoRA`, and its mutants.
+- `SHARED-BASIS-PREREG-AMENDMENT-1.md`, written before any output of the read was looked at: a pilot also needs the
+  reproducibility control and P4 HELD, the run module that may produce a reading is pinned by sha256, and per-adapter runs
+  are merged by one `reduce`. No bar moves.
+- `SHARED-BASIS-PREREG-AMENDMENT-2.md` registers a Qwen3-30B-A3B box before it starts: two 1,000-step runs of e4b's hybrid
+  training path with fp32 adapters, each saving its init so the learned change to `A` can be read; the read runs on the
+  box at pinned bytes. The kit is `sb_run.sh`, `sb_train.py`, `sb_manifest_template.json` and a CPU rehearsal of the
+  whole box (`tests/test_sb_box_smoke.py`) that walks every exit code.
+- No run is authorized here: a run needs an owner line on the lane's issue (not yet assigned) naming a box class and a
+  spend ceiling.
+
+### The pre-merge receipt check refuses a control character in a registration path; the lane rules say when an amendment voids a run
+
+- `scripts/check_premerge_receipts.py` refuses a `registration.json` whose `path` holds a control character. A line break
+  there split git's batch question and could name any object in the store (review of #2195).
+- AGENTS.md §10: before a lane's pull request merges, an amendment is a sibling file, because a squash keeps only the final
+  bytes and an in-place edit voids every earlier run. Three sentences on the fast lint and binding checks are made exact.
+
+### CI: a fast path for bench-only pull requests, one pull request per lane, and merge before citation
+
+`lint-and-test` took about 40 minutes for every pull request, almost all of it the whole test suite. A pull request
+that only adds a pre-registration or a bench harness cannot change the package, so it no longer waits for that.
+
+- **The fast path.** When a pull request into `main` changes only paths under `bench/` or `changelog.d/`, or
+  `tests/test_*.py` files (both sides of a rename, and deletions), `lint-and-test` runs every check it ran before and,
+  in place of the whole suite, the changed tests, the tests that mention a changed file, and the tests that scan the
+  tree. `bench/common/`, `bench/support/` and `bench/routing/` are not fast. Anything else, a pull request into
+  another branch, and every push to `main` get the full suite. `wheel-smoke` and `discoverability` run whole on every
+  change. No job was renamed and none skips; each job's log says in one line which path it took and why.
+  `scripts/ci_scope.py` decides and fails closed to the full path.
+- **The fast path lints the changed Python files**, which the full path does not do under `bench/`. A bench file that
+  already had ruff findings at the base is left as it was.
+- **One lane, one pull request.** A lane's pre-registration, its change and its harness go in one pull request as
+  ordered commits on a `registration/<lane>` branch, the registration first and alone in its commit. Receipts still
+  ship separately, after the run.
+- **A lane may run before its pull request merges**, once the registration's commit is pushed. The box installs the
+  lane head. Its result is not cited until the registration and the change it ran are on `main` with green CI, and
+  the run is void if the change fails CI or review, or merges with different package code than the box installed.
+- **`scripts/check_premerge_receipts.py`** enforces that. For each receipt's `registration.json`, `pushed` or
+  `merged`, some commit of `main`'s first-parent history must have had the registration file with the recorded
+  sha256, and some commit must have had the recorded `experts4bit_qlora/` tree. The whole history is read, so a
+  receipt that passed keeps passing, and a registration amended in place later still passes. It runs in
+  `lint-and-test` on both paths.
+
+The rules are AGENTS.md section 10. Nothing in the package changed.
+
+### HTG's box script rehearsed on a CPU (tests and bench only; #2191)
+
+- `tests/test_htg_measure_smoke.py` runs `bench/htg/htg_run.sh` itself in a sandbox, staged and started as `bench/tc1/tc1_drive.sh`
+  stages and starts it. Its ten `htg_measure.py` processes are separate processes running the real `main()` over the shipped
+  `enable_hybrid_train` and `_train_forward`, on a tiny `Qwen3MoeForCausalLM` with the real 48 layers, 128 experts and top-8;
+  the script's own call of `htg_reduce.py` reads the receipts they wrote.
+- Stood in for: the streaming loader, the tier, the kernels (dense matrices behind their signatures), the tokenizer and CUDA,
+  and on the script's side `pip`, the fetch and the bake. The memory figures come from a table, so P4's path is exercised and
+  P4 is not measured.
+- Short rehearsals walk the script's other exits: placement B's capture failing (11, and only placement B's cells VOID), the
+  first capture failing (32), the bake failing (31), the fetch failing (10), a box under the disk floor (13) and a
+  `GNF4_SHA` that is not the pin (9).
+- `bench/htg/htg_run.sh` refuses (9, before anything is installed) a `GNF4_SHA` that is not Amendment 1's pin:
+  `bench/tc1/tc1_drive.sh` fills an unset one with its own default, and the tripwire only compares the installed commit with
+  the variable. `bench/htg/HTG-PREREG-AMENDMENT-2.md` records it, and that it did not apply to the box already launched.
+- `bench/htg/htg_measure.py` builds its argument parser in `_parser()`, so the test reads each `proc` line of the script through
+  it. No behaviour changes.
+- `htg_run.sh`'s `finish` removes the arena's directory, so every exit does. Before, the three exits after the bake each removed
+  it themselves and the earlier ones left the empty directory.
+- It takes about two minutes: ten interpreter starts and the 36 training steps the registration asks of M4.
+
+### HTG results (#2191): `E4B_HYBRID_TRAIN_GATHER=tokens` reads P1 to P5 all HELD on one RTX 5090 (receipts and a claim row; no code)
+
+`htg-5090-1`, the one box of `bench/htg/HTG-PREREG.md` and its Amendment 1: Qwen3-30B-A3B at bf16, a fixture of 1,024
+random token ids. P1 to P5 all read HELD, with no VOID.
+
+- With `E4B_HYBRID_TRAIN_GATHER=tokens`, a layer's forward output and its four adapter gradients are the same bytes as
+  the default's, on layers 0 and 47 and on both placements.
+- The gradient to the layer input moves by at most 4.62e-3 (bar 1e-2). The default moves by up to 4.52e-3 against
+  itself; the `tokens` path reproduced its own exactly.
+- One layer-0 forward allocates 64.43 MiB less on the all-VRAM placement (bar 56 MiB).
+- Over eight training steps the two paths' losses stay within 0.0049 (bar 0.01).
+- By the registration, `tokens` may now be proposed as the default in a separate pull request. This one changes no
+  default and no code: the flag stays opt-in at `rows`.
+- One box, one model, one dtype. The step's peak and time were recorded with no bar and are not a claim.
+
+`bench/htg/RESULTS-htg.md`, the receipts in `bench/htg/receipts/htg-5090-1/`, one claims-register row
+(`e4b.train.htg.token-gather.qwen3.5090.2026-12-16`) and its `docs/STATUS.md` line.
+
+### HTG's Level 2 harness, reducer and Amendment 1 (bench only; #2191)
+
+- `bench/htg/htg_measure.py` runs one registered process per call (capture, standalone, step) and writes one receipt;
+  `bench/htg/htg_run.sh` is the box side, in the registration's order; `bench/htg/htg_reduce.py` turns the receipts into P1 to P5
+  and what they license.
+- `tests/test_htg_reduce.py` self-tests the reducer on synthetic receipts, the registration's named cases included, before any
+  real receipt exists.
+- `bench/htg/HTG-PREREG-AMENDMENT-1.md` fixes placement B (`placement_b.json`, hashed), the box's pins and the cost screen. No bar
+  moves. No run has happened.
+
+### Hybrid training can read the gate_up input from the token rows (`E4B_HYBRID_TRAIN_GATHER=tokens`, opt-in; #2191)
+
+- `enable_hybrid_train` reads `E4B_HYBRID_TRAIN_GATHER` once: `rows` (the default, today's path) or `tokens`. Any other value
+  raises before anything is patched.
+- Under `tokens` each bus gathers its rows straight from the token rows through a composed index, so the fp32 copy of the layer
+  input with one row per (token, expert) is never built. The forward output is the same bytes. The gradient to the layer input
+  is folded to token rows in a fixed order and is not the same bytes.
+- `tokens` refuses a compute dtype other than bf16, fp16 or fp32.
+- `hybrid_train_stats(model)` reads the mode and two per-module call counters back.
+- `tests/test_hybrid_token_gather.py` runs the shipped code in both arms on CPU over stand-in kernels, with seven mutants that
+  must each fail. It is Level 1 of `bench/htg/HTG-PREREG.md`. No number is claimed: the box run is Level 2.
+
+### HTG registered (#2191): hybrid training reads the gate_up input from the token rows (bench and prereg only)
+
+- `bench/htg/HTG-PREREG.md` registers, before the change is written, an opt-in path for `enable_hybrid_train` that gathers each
+  bus's rows straight from the token rows instead of first copying the layer input to one row per (token, expert).
+- It is a memory lane: the forward output is claimed byte-equal, the gradient to the layer input is not, and no default moves.
+- No package code changes here. The box run is capped by the owner line on #2191.
+
+### transformers 5.24: the rotary licence and the linear-attention state read through the new forwards
+
+transformers 5.24.1 (the unpinned CI install since 2026-11-30) changed two things e4b reads, and CI went red on every
+pull request (42 failures, none from the pull requests themselves):
+
+- **The rotary licence.** Attention forwards are now wrapped by `deprecate_kwarg`, so the class's `forward.__globals__`
+  are `transformers.utils.deprecation`'s and hold no `apply_rotary_pos_emb`. `glue_r2._module_rotary` found nothing,
+  every rotate-half licence refused, and `fuse_qkv` and the glue folds refused as "layout drifted". The lookup now
+  unwraps the forward (`inspect.unwrap`) before reading its module's rotary. The licence itself is unchanged: the
+  rotary is still probed against rotate-half, and ERNIE-4.5's interleaved rotary is still refused.
+- **The per-slot linear-attention state.** The Gated DeltaNet forward renamed `cache_params` to `cache`, and the decoder
+  layer passes `cache=`. The wrapper in `linear_state.install` took only `cache_params`, so the model's own cache rode
+  through and the pooled layer was never written; `LinearStatePool.store` refused (fail-closed). The wrapper now takes
+  either name and hands the per-slot cache on under the name the wrapped forward declares; both names at once are refused.
+
+Gemma-4: transformers 5.24's stock forward slices `per_layer_inputs` at the first KV-shared layer even when the model has
+none, so a KV-shared model without per-layer inputs cannot run its stock forward. No released Gemma-4 MoE checkpoint has
+that combination (gemma-4-26b-a4b-it shares no KV layers), and `layer_major_step` refuses per-layer inputs, so only the
+tiny KV-sharing model in `tests/test_layer_major_families.py` reaches it. Three tests report an expected failure only when their stock-forward fixture encounters that exact upstream error.
+On transformers 5.27 the stock forward succeeds and all three comparisons run.
+
+The per-slot cache also implements the recurrent-history query and in-place convolution count update used by
+transformers 5.27. The converter coverage check records the Sarvam, Kolibri 1.1, MiniCPM5, Param2, and Qwen4 text
+families as unclaimed. Their shared expert converter alone does not establish checkpoint compatibility.
+
+### LFM2.5 MoE checkpoints: support rows and topology controls for LFM2.5-8B-A1B and LFM2.5-24B-A2B
+
+- **Support rows, both `reference-ok`:** `bench/support/rows/lfm2_moe_lfm2.5_8b.json` (`LiquidAI/LFM2.5-8B-A1B`,
+  revision `dd83f5cb`) and `bench/support/rows/lfm2_moe_lfm2.5_24b.json` (`LiquidAI/LFM2.5-24B-A2B`, `3dc4cd09`).
+  `support_probe.py` ran on CPU at e4b `8a4be41d`, with transformers 5.22.2, bitsandbytes 0.50.2 and grouped-nf4-gemm
+  0.51.0. Each row loads, verifies NF4 on every MoE layer (22 and 38) and forwards. The rows' `total_params` (4.65 B and
+  12.67 B) is what the probe's model holds: packed NF4 expert storage, two weights per byte, plus the bf16 non-expert
+  parameters, plus the probe's rank-8 expert LoRA. It is not the checkpoints' 8.47 B and 23.97 B. The existing
+  LFM2-8B-A1B row's 4.52 B follows the same rule.
+- **Topology controls:** the released `config.json` of both checkpoints at the same revisions, with `SOURCES.json` digests
+  and their LFM Open License v1.0 entry in `NOTICE`. Both are `lfm2_moe` with the per-expert `w1`/`w2`/`w3` keys the
+  `LFM2_MOE` convention matches. The serve-state refusal test now covers them: `serve_paged` refuses their short-conv
+  layers before any weight is read.
+- `docs/ARCHITECTURE_SUPPORT.md`'s generated block is regenerated from the rows.
+
+### `serve_paged`: a measured routing profile for the placement solver (`E4B_PAGED_PROFILE`)
+
+- `E4B_PAGED_PROFILE=<path>` hands an `engines/expert_profile` JSONL to the placement solver. The solver already took
+  a measured routing mass, but `serve_paged` always passed none, so its VRAM and DRAM tiers were chosen under
+  uniform-assumed mass. Unset, nothing changes.
+- The profile is checked at startup, before any weight is read, and refused by name when:
+  - the file is missing;
+  - any of its (layer, expert) pairs is outside the served model's MoE layers x experts;
+  - any MoE layer holds no routed tokens. That would be a partial capture, and the solver would place that layer by
+    its tie-break, silently.
+- The startup log and `/health` (`levers.placement_profile`) record the path and the profile's kind and sha256.
+
+### Routing-trace replay: per-layer budgets under three shipped residency rules
+
+- `bench/train-routing-trace/replay.py --per-layer-k K[,K...]` replays a #1469 decode trace with K slots in each
+  layer, one tier per layer, under three rules, each re-stated from the code it cites:
+  - `lru_seeded`: SGLang v0.5.23 paged experts. Slots start as experts 0..K-1; the device rule decides a step that
+    fits K, and the host wave rule a larger one.
+  - `lru`: the vLLM expert pager's VRAM tier (e9264fda). It starts empty.
+  - `lfu_protect`: e4b's ColdTier (grouped-nf4-gemm `kernel/nvme_residency.py`): LFU with an LRU tie-break; rows the
+    request has already resolved are never evicted.
+- It reports hits, misses and page-ins per layer and in total, with per-token rates. Page-ins can exceed misses:
+  ColdTier's code protects only the rows a request has resolved so far, so a request can evict a row it has not yet
+  reached. Which rows that hits depends on entry order. The traces store each routed set sorted, so router order is
+  not recoverable, and lfu_protect's page-ins above misses are an ascending-order figure. Any quote of them must say
+  so.
+- `tests/test_replay_per_layer.py` has 22 CPU tests on hand-computed traces, including the wave case and the
+  protection case. A K below the router's top_k is refused. No hit rate is published here.
+
+### adapter_peft: export a trained adapter to the PEFT layout SGLang's MoE LoRA loader reads
+
+`python -m experts4bit_qlora.adapter_peft ADAPTER_DIR OUT_DIR` writes a verified adapter directory as PEFT LoRA files
+that SGLang v0.5.23's MoE LoRA loader reads, plus a provenance record. Nothing in e4b's own serving changes.
+- **Copied, not recomputed:** the expert stacks keep their `[E, ., .]` shapes under
+  `<stack>.{gate_up_proj,down_proj}.lora_{A,B}.weight`, which SGLang reads as per-expert factors. Attention keeps its
+  projections. `lora_alpha` and `r` are the setup's.
+- **Refused, naming the reason:**
+  - an unverified directory, or no base revision;
+  - unknown tensors, or an incomplete stack;
+  - a non-gated stack, or a one-expert stack (SGLang would read that as its shared-outer form);
+  - an attention layer without both q and v (SGLang stacks q, k and v);
+  - a recorded scale other than alpha/r;
+  - an output path that is not empty.
+- **Tested on the CPU against the trained forward:** the parity test recomputes `ExpertsLoRA`'s output from the exported
+  files in SGLang's documented layout. Gate/up swapped, experts permuted, alpha doubled and the down delta dropped each
+  fail it.
+- **Not read:** serving parity on SGLang itself. On a served base equal to training's dequantized NF4 experts, the
+  served function is the trained one up to serving-dtype rounding of the factors and kernel arithmetic. On any
+  other base it is bounded-loss. gpt-oss and DeepSeek-V4 exports do not load, because SGLang refuses their experts
+  (docs/ADAPTER_PORTABILITY.md §7).
+
+### HP3 (R) read: NOT_READ, host-limited (fewer than 3 seeds fit)
+
+HP3's registered (R) read, e4b against Unsloth 2026.9.14 on byte-identical bases (experts4bit-qlora#1932, Amendments 1-4), ran
+once, as `hp3r-5090-1` (USD 2.369). The instrument gate G1' passed. The seed plan then read n = 0: seed 3410's wall left too little
+of the 6.0 h guard for three seeds. That is the registered host-limited outcome, so every pair reads NOT_READ, with no strike.
+No parity number is read. The record and the box's files are in `bench/hp3/RESULTS-HP3.md` and `bench/hp3/receipts/hp3r-5090-1/`.
+
+### Host-facts probe: the drive exits through the shared tail (Amendment 2)
+
+- `bench/hostprobe/hostprobe_drive.sh` now records the box's exit code and a success marker beside its log, and exits
+  through `bench/common/drive_tail.sh`. It leaves the drive-tail allowlist.
+- Exits: 0 and 22 are as registered. The host codes 13, 14, 17 and 18 pass through. A facts line with a non-zero exit
+  is now 26, not 0, though the facts are still saved. No probe has run, so no receipt reads differently.
+
+### SC2f, SC2h and SC2i: parked on 2026-10-26
+
+- SC2f parked after three creates with no proof PROVED: `sc2f-prove-11` VOID rc 25 (the run judge's name lookup), `-12`
+  rc 13 (a disk ordered at exactly SC1's floor), `-13` rc 18 (persistent Reliability, a host fault). Lane spend $0.745.
+  SC2h and SC2i park with it, having launched nothing.
+- `bench/sc2/sc2f-park/screen_reads_after_am10.json` closes the screen's market record. SC2f-PREREG's record adds one
+  standing step: run a lane's full judge chain once at $0 on a real committed record before its first create.
+
+### SC2f amendment 11: the price ceiling is $1.25 an hour for SC2f, SC2h and SC2i
+
+- `bench/sc2/sc2_qualify.py`: `CEILING_USD_H` moves from 1.05 to 1.25, one ceiling for the three lanes. Pre-data; the power
+  class, the clock floor, the recorded-clock rule, the attempts and the deadline are unchanged.
+- Over the 228 committed screen reads, the new ceiling admits on 85 reads against 59
+  (`bench/sc2/sc2f-am11/ceiling_replay.json`).
+- Worst cases restated per lane: SC2f proof $1.38, reading $5.14, lane $14.42; SC2h $1.35 / $5.73 / $14.16; SC2i $1.35 /
+  $6.36 / $15.41. Every run stays under $15.
+- The launch orders 340 GB of disk and offers must list at least 340 GB: SC1's 320 GB free-space floor plus 20 GB. Ordering
+  exactly the floor refused `sc2f-prove-12` on a host that enforced its quota. `bench/sc2/sc2f_launch.json` holds the ordered
+  disk and price, and a test fails CI if either falls below SC1's floor plus 20 GB or drifts from `sc2_qualify.py`.
+
+### SC2f amendment 10: the power class is {575, 600} W; a recorded clock fail is never admitted
+
+- `bench/sc2/sc2_qualify.py admit`: machines listing 575 or 600 W form one class. Outside host continuity and the named
+  hosts, a machine whose latest receipt with a loaded clock record fails `card_clock.passes(..., 2700, mode="clock")` is
+  never admitted (`recorded_clocks()`). Recorded-pass machines are walked before unrecorded ones.
+- `power` passes an enforced limit of 575.0 or 600.0 W. `judge-proof` requires the proof's `forensics.txt` and
+  `host_facts.json` to equal the qualify step's reading (`--qualify-power`), which `sc2_qualify_drive.sh` now passes.
+- The floor (2,700 MHz) and the clock mode are unchanged. `bench/sc2/sc2f-am10/` holds the census behind it: over 228
+  screen reads, 600 W listings reached an admit point 61 times against 575 W's 7. Pre-data. SC2h and SC2i take it by
+  reference.
+- The run sampler runs `--format=csv,noheader,nounits` and `judge-run` reads it by position, with per-column sanity checks
+  (sc2f-prove-11 was void because driver 610.43.02 printed `clocks.sm` as `clocks.current.sm` in a header the judge looked
+  up by name). The qualify fetch excludes the burn's venv and caches. A harness fault voids the run; the create still uses
+  an attempt.
+
+### P237 amendment 1: the host floors as the market and a container see them
+
+- `bench/p237/p237_run.sh`: rc 16 reads the RAM the process can use, which is min(MemTotal, every cgroup memory limit on its path),
+  through `p237_host.py ram_gib`. A container's MemTotal is the whole host's, so the registered line would have passed a 64 GiB
+  slice of a 1 TB host. An unread value stops the box (9).
+- `bench/p237/p237_host.py`:
+  - `vast_cpu_class` maps a Vast offer's `cpu_name` (`Core™ i9-14900K`) onto the registered CPU class, which is unchanged;
+  - `SCREEN_MIN_LISTED_RAM_GIB` is the screen's listed-RAM floor;
+  - `wall_s` is the shake's launch wall: the fit plus 1,500 s of slack, 18,000 s (5.0 h), worst USD 5.35, with no override;
+  - the 4090 price cap rises from USD 0.60 to 0.85/h (`USD_PER_H`; `SCREEN_MAX_USD_PER_H` is bound to it). The cap turns
+    USD-bound at 16.35 h, the reading's worst is USD 13.85, and the lane total USD 19.70.
+- The reason is a $0 census of the RTX 4090 market (111 offers): none had both a fast CPU class and 128 GiB listed; a later
+  census found one (a Core Ultra 9 285K at 188 GiB) at USD 0.80/h, over the registered USD 0.60/h. The CPU class
+  stays as registered. The shake loop waits up to 48 h for a host that passes both floors, then the lane reports.
+
+### SC2f amendment 9: the card floor follows TC1 amendment 83; the in-run judge rules bits only
+
+- `bench/sc2/sc2_qualify_drive.sh`: the pre-install burn is `card_clock.py burn --floor 2700 --mode clock`, which is
+  amendment 83's clock rule named explicitly, and the only clock screen.
+- `bench/sc2/sc2_qualify.py judge-run`: the in-run sampler is judged by `card_clock.passes(..., mode="clock")` at
+  `SERVING_JUDGE_FLOOR_MHZ = 0`, card_clock's own code. A slowdown bit on any sample, or Reliability on at least 95 % of
+  the busy samples, refuses. SwPowerCap is recorded, and the clock is recorded but never ruled.
+- The reason: the private receipt store's 51 busy serving snapshots read a busy median of 2,415 MHz (under the 5090
+  floor) and Reliability on 4 of them. Pre-data: no SC2f proof has run. SC2h and SC2i take it by reference.
+
+### P237 registered: e4b's CPU expert offload with layer-major against Unsloth's offload_layers, one RTX 4090, two VRAM budgets
+
+- **The registration, `bench/p237/PREREG-p237.md`.** E (experts4bit-qlora 0.58.1, `--offload 1 --layer-major 1`) against Unsloth
+  2026.10.8's `offload_layers` (`auto` as UA, tuned as UT) on Qwen3-30B-A3B, TC1's field recipe, at a 12 GiB cap and at the full
+  card. The verdict is per budget: quality first (COMPARABLE at 0.05 nats), then the wall ratio U*/E. No data has been read.
+- **The observing hook, `bench/p237/p237_arm.py`** (`TC1_ARM_HOOK=p237_arm:make`, e4b#2146's seam). It counts per interval between
+  step edges and launches no device work:
+  - e4b's real stagings (`_OffloadStats.record_copy`) and its `layer_major_step` calls;
+  - Unsloth's real block fetches and evictions (`block_swap._Block.prefetch` / `evict`, counted only on a residency change), plus
+    a residency-versus-tensors check at every edge;
+  - the shared Unsloth counter (e4b#2132) and gnf4's route.
+- **The kit:** the runner (`p237_run.sh`), the driver (`p237_drive.sh`, on `bench/common/drive_tail.sh`), the schedule, the host
+  decisions (`p237_host.py`: CPU class, the full-card cap, N_auto, the probe outcomes, N_t), a download probe, the reducer
+  (`p237_reduce.py`, with a self-test that removes each piece of evidence in turn) and the staged pin. Tests:
+  `tests/test_p237.py` and `tests/test_p237_arm.py`.
+
+### TC1 amendment 83: the card floor's clock binds; SwPowerCap is recorded, Reliability refuses only when persistent
+
+`bench/common/card_clock.py`'s default `clock` mode now judges the burn and a training run's clock log on the clock: the busy SM median
+against the lane's floor, no slowdown bit on any sample, and Reliability refused only on >= 95 % of busy samples. SwPowerCap is recorded
+and never refuses. A $0 scan of the store's 737 per-second training clock logs (`bench/tc1/am83_scan.py`, counts in
+`bench/tc1/am83_scan.json`) showed SwPowerCap on more than 5 % of busy samples in 117 of 422 healthy-clock RTX 5090 logs, and the first
+healthy card ever burned (a stock 575 W card at 2,827 MHz) refused on it. Amendment 80's bars stay available as the named `pct_clean`
+mode, and the burn's JSON now records every sample. `passes()` takes `mode` keyword-only with no default (the CLI defaults
+to `clock`). TC1's pos80 kit re-pins `card_clock.py` here; P238 and P237 re-pin in their own
+changes. No reading changes: no pos80 box has run.
+
+### G3 GPU check: the closed kit's pin test reads its registered bytes, not the live tree
+
+- `tests/test_g3_gpu_check.py` now checks `bench/kv-pool-g/g3-gpu-check/staged.sha256` against each staged source's bytes
+  at the kit's merge (`47fac3ac`, the kit g3-gpu-check-4 ran), never against the live tree.
+- The lane is closed (g3-gpu-check-4 PASS), so a later change to a shared staged file, such as
+  `bench/common/card_clock.py` in TC1 amendment 83, no longer turns its test red.
+- A tampered pin still fails, and a relaunch would re-pin by its own PR.
+
+### TC1 amendment 82: a dataset refusal is lane code 29, never the launcher's disk code 13
+
+- `tc1_run.sh` used to finish 13 when the alpaca fetch failed or a dataset's sha256 missed its pin. The launcher reads 13 as disk and
+  excludes the machine, so an upstream mismatch would have excluded every host in turn. Those three sites now finish 29. The disk floor
+  stays 13, and `tc1_drive.sh` registers 29 for `drive_finish`. Not 21: the driver itself exits 21 on a start failure.
+- `tests/test_tc1_exit_codes.py` reads the scripts' own text and holds four rules, each with a mutant:
+  - every `finish N` is a host code with a host-floor reason, or a TC1 code;
+  - 13 appears only at the disk floor;
+  - the driver's lane list is exactly the script's codes;
+  - no lane code is one the driver exits on its own, except 0 and 78.
+
+### TC1 harness extension: an observe-only hook and three registered options, shared by P237 and P238
+
+- **`TC1_ARM_HOOK=module:factory`.** A generic hook that only observes. The module must match its `TC1_ARM_HOOK_SHA256`, the lane's staged
+  pin. Its phases:
+  - `post_import(args)`;
+  - `post_load(args, model)`, before the first forward;
+  - `step_edge(i)`, before each optimizer step and once after the last;
+  - `record()`, written into the receipt's `arm_hook`.
+  A wrong sha, an import or a factory failure exits 10 and never falls back. The selftest pins observe-only: a hook returns the same
+  losses as a baseline, and a mutant that scales the loss is caught.
+- **`--vram-cap-gib X`.** Sets the per-process memory fraction before the load and reads the getter back. A torch without the getter
+  refuses, because Unsloth's planner would silently read 1.0.
+- **`--unsloth-offload-layers N|auto`** (Unsloth only, needs the cap). Passes `from_pretrained(offload_layers, max_memory)` and records the
+  swapped layers. A loader that does not name `offload_layers` refuses.
+- **`--layer-major 1`** (e4b only). The step body is `experts4bit_qlora`'s `layer_major_step`. Its drift guard runs once, before the timed
+  window, with the guard's gradients discarded. The loop keeps the clock, the step edges and the profile window, and both paths build
+  their micro-batches in one place.
+- **`build_parser()`.** tc1_arm's command line as a function. A test pins every action against the parser at 1f43d364.
+- Unset, nothing changes: the selftest asserts that a default arm's receipt carries none of the new keys.
+- **`bench/tc1/tc1_drive.sh`** hands the box's exit code to the launcher through `bench/common/drive_tail.sh`. TC1's registered box codes
+  are 9 12 15 19 78 130. Its allowlist row is dropped.
+
+### Driver tails: the GPU-contract driver hands the launcher the box's code; 27 allowlisted lanes read as closed (tests and one driver's tail only)
+
+- `bench/gpu-contract/gc_drive.sh` ends with the shared `drive_finish` (`bench/common/drive_tail.sh`). The launcher's host codes 13,
+  14, 17 and 18 pass through, and so do the codes `gc_run.sh` exits with (9, 10, 15, 28, 30, 78, 130). A box rc 0 without this
+  nonce's `GC_SUCCESS` marker now exits 24 instead of 0. A missing or unreadable exit file exits 23, and any other code exits 26.
+  The driver refuses with 78 when the shared tail is missing.
+- The same driver now follows bench/common rule 8: its rsync fetch carries `--no-links`, and a link in the fetched artifacts
+  (the dry run's tar stream could carry one) refuses with 22. Its entries in `tests/fixtures/drive_tail_allowlist.json` and
+  `tests/fixtures/rule8_legacy_fetch.json` are removed.
+- `tests/test_gpu_contract.py` runs the whole driver as a `GC_DRY=1` dry run on a stub box, with a stand-in runner. That covers
+  staging, the nonce handshake, the poll, the fetch and the tail. It asserts rc 0 with the marker gives 0, rc 0 without it gives
+  24, each host code passes through, the contract's 30 passes through, an unregistered code gives 26, and a fetched link gives 22.
+- 27 rows of the driver-tail allowlist move from live to closed. Each row names its record: a grouped-nf4-gemm `kernel/RESULTS-*`
+  file for the 14 kernel lanes (B374, B393, K14 through K34), a closed work item, a merged read, a superseding registration, or a
+  precondition that cannot hold. Only status strings change, and every sha256 and fails list is unchanged.
+
+### TC1 amendment 81: device time is kernels-only, at the source and over the 26 profiled runs
+
+- **At the source.** `bench/tc1/tc1_arm.py`'s profile summary leaves torch's user-annotation rows out of `device_ms`, the memcpy figure
+  and the family fractions, since the `Optimizer.step#…` span covers kernels that are rows of their own (e4b#2129). It reports their time
+  as `user_annotation_ms`, and names its method: `device_ms_method` is `kernels_only_at_source`, `all_cuda` on a torch without the
+  flag, or `no_device_rows` when the profile has no CUDA row. `f15v2.kernels_only_device_ms` refuses anything but a legacy profile, so no figure is corrected twice. Amendments 78-80's tests
+  read the arm at their frozen commits.
+- **The re-derivation.** `bench/tc1/device_rederive.py` (new) reads each committed TC1 run twice with the run's own staged reducer:
+  - as recorded, which must reproduce the committed RESULTS (a proof step);
+  - kernels-only, with the five profile fields each recomputed from its formula and the families re-attributed exactly.
+  Committed receipts are never edited. The corrected cells live in `bench/tc1/am81-rederive/<run>/`, and `--check` re-derives them.
+  - 26 runs: 26 reproduced, 0 refused, **0 verdict flips**.
+  - Moved: TC1's field-recipe device ratio Unsloth / e4b 1.924 -> **1.953**, and packed 4,096-token rows 1.160 -> **1.161**.
+  - Every near-bar prediction still holds.
+- **Where the figures are quoted.** `device_rederive.py --quotes` lists every register row and document line quoting a moved figure,
+  by two methods (`bench/tc1/am81-rederive/QUOTES.md`). 13 register rows are superseded by `<id>.am81` successors, and 3 rows gain a
+  correction in their notes. README.md, docs/STATUS.md, docs/CHOOSING.md and docs/REPRODUCE.md quote the successors.
+
+### Claims register: `evidence_private` names a private receipt the way a public reader may see it
+
+`scripts/check_claims_register.py` (shared with grouped-nf4-gemm, byte-identical) now refuses an `evidence_private`
+string that carries an absolute path, a URI, a receipts path under a checkout directory, a 7+ digit id, a UUID or a
+public IPv4 address (`docs/claims-schema.md`, Private runs). The house forms pass: `receipts/<repo>/<date>/<run>/...`,
+an `INT4B16/` file, or prose, each with an annotation that may name paths relative to the receipt. All 579 values in
+this register already pass. `tests/test_check_claims_register.py` carries a passing case for each form and a refusal
+mutant for each shape.
+
+### Claims register: a rented host's machine id stays only where a reading depends on it
+
+`docs/claims.json` named the rented Vast machine in 115 places across 98 claims. Under the 2026-10-19 rule (keep a
+provider machine id only where the reading or a registered amendment depends on it), 55 decorative mentions in host
+descriptions were dropped from 54 claims. 60 stay:
+- second-host replications and comparisons across hosts;
+- a result attributed to its host (host-bound, GPU-bound, a host-link band);
+- every host a registration excludes or pins, or the host registry curates.
+
+Only `hardware`, `notes` and `claim` text changed, and each changed string is its old text with exactly those
+machine-id fragments removed. Every value, id, status, tier and evidence entry is unchanged. The census fixture's
+offer id stays as a test source, and the completeness test's allowance for it now says so.
+
+### SC2f Amendment 8 (pre-data): the qualify wrapper requires the lane driver's success marker
+
+- `bench/sc2/sc2_qualify_drive.sh` now treats a `sc1_drive.sh` exit 0 as clean only with this run's fetched
+  `SC1_SUCCESS.<nonce>` and `SC1_EXIT_CODE.<nonce>` reading 0; otherwise it exits 24 (a malformed record).
+- The held `sc1_drive.sh` exits the box's rc even when it is 0 without the marker. SC2h and SC2i take this with
+  Amendment 7.
+
+### Driver tails: the box's exit code reaches the launcher, and success needs the box's marker (a CPU test over every driver, and a shared tail)
+
+- `tests/test_drive_tail_codes.py` runs every `bench/**/*_drive.sh` fetch-and-exit tail on synthetic fetched directories. It
+  asserts three things:
+  - (a) the host codes 13, 14, 17 and 18 exit unchanged, since the launcher excludes a machine only on the driver's own exit code;
+  - (b) rc 0 without the success marker never exits 0;
+  - (c) a missing exit file never exits 0.
+  A control (rc 0 with the marker exits 0) proves the harness drives the tail. Tails run with only read-only tools on PATH.
+- `bench/common/drive_tail.sh`'s `drive_finish OUT NONCE PREFIX "<the lane's registered codes>"` is the shared tail:
+  - 13/14/17/18 always pass through, plus the lane's registered codes;
+  - 23 for a missing or unreadable exit file;
+  - 24 for rc 0 without this nonce's success marker;
+  - 26 for any other code.
+  A live lane fixes its tail by sourcing it.
+- Today's failing drivers are listed in `tests/fixtures/drive_tail_allowlist.json`, each with its sha256, the assertions it fails,
+  and its status (closed lane, or live: fixed in the lane's next PR). A new or changed driver is never allowlisted, and an entry
+  whose driver starts to pass must leave.
+- Wrappers that read no fetched exit file and delegate to another driver are listed by path. `bench/sc2/sc2_qualify_drive.sh`
+  delegates to `bench/sc1/sc1_drive.sh` and checks its marker (e4b#2139). No other script may run `sc1_drive.sh`.
+
+### bench/common/unsloth_moe_counter.py: one counter for the expert GEMMs Unsloth's MoE QLoRA dispatches
+
+A shared, CPU-tested module that counts Unsloth's expert GEMMs on both of its grouped paths in the release-proven
+unsloth_zoo 2026.10.8. Lanes that time Unsloth's MoE training import it, so they cannot count differently.
+- **What it counts:**
+  - the generic Triton grouped GEMM and its dW (`generic_grouped_mm`, `generic_grouped_wgrad`), wrapped as module attributes so
+    every caller is counted. The library's own self-check is counted separately;
+  - the NF4-fused grouped GEMM (unsloth-zoo#1935, `maybe_nf4_grouped_mm`), fused or declined;
+  - the library's own counters (`GENERIC_CALLS`, `NF4_FUSED_STATS`) as deltas.
+- **What binds:** a fused arm binds on `NF4_FUSED_STATS.launches` equal to `expected_launches`, exact: a forward launch per
+  fused call plus the dX launches BY STRUCTURE (each expert module backwarded once per micro-batch per step), which holds under
+  every checkpointer; the per-call "under grad" split is kept as information only (HF non-reentrant runs two passes under grad
+  and backwards one). That one
+  equality catches the silent declines (a shape mismatch, a `FAILED_SHAPES` entry) and the failed-launch fallback. An unfused
+  arm binds on zero launches and zero calls.
+- **The auto arm:** declining above the row cap is its design, so its expected count admits only the calls the library's own
+  `nf4_auto_fused` predicate admits, evaluated per call on that call's shapes (`fused_calls_expected`, `check_auto`).
+- **The per-call dispatch:** it records Triton-or-torch for every grouped expert GEMM, from the library's own predicate. The
+  predicate is wrapped in the package moe_utils at install and, by `patch_loaded(experts)` after the model load, in the module
+  object behind the forward each LOADED expert module runs: the zoo binds the forward at patch time, and the compile-cache copy
+  can appear during the load. Experts the library hands off by its own predicates (bnb 4-bit, then fp8) are served by the
+  package moe_utils, since those modules import it relatively. It records each serving object, each expert type's distinct
+  forwards and rule with their module counts (so a mixed model shows), the resolved per-class limits, and attributes every
+  decision to the expert-module forward it ran in. `check_dispatch` VOIDs when:
+  - a serving object decided no GEMM, a GEMM was decided through an object that serves no forward, or a loaded expert's forward
+    holds no predicate;
+  - a LoRA-class GEMM decided torch;
+  - a Triton-decided call fell back eager;
+  - the generic counts differ from the counts the decisions imply (`implied_generic`: the Triton forwards plus the structural
+    backward), or one module's training passes inside a step decided differently;
+  - optionally, for a lane whose sweep sits inside every limit, a base GEMM decided torch.
+- **The environment:** `check_env` refuses any `UNSLOTH_*` key set in the arm's environment that is not registered at its
+  value; registered names are held to a scan of every source file of the installed unsloth and unsloth_zoo packages, with the
+  count per module recorded (the router switch `UNSLOTH_MOE_FUSED_ROUTER` sits outside the three modules a list would name).
+  Wrapper counts bind only beside a counterpart that counts per call even when Python does not run.
+- **Tests** (`tests/test_unsloth_moe_counter.py`), on CPU stand-ins at the real module paths:
+  - a VOID for each silent decline and for a failed launch;
+  - the fused path's bypass of the generic counter;
+  - a local alias bound before install, missed and caught by the library cross-check;
+  - an exported (captured) block that undercounts the wrapper while the in-op counter counts, caught by `check_equal`;
+  - auto: a forced decline at an eligible shape VOIDs; a launch at an ineligible shape VOIDs; an ambient
+    `UNSLOTH_MOE_NF4_AUTO_MAX_ROWS` VOIDs by `check_env`; the count follows the library's own constant;
+  - a failed self-check leaves the generic counts at zero, so a lane's bar fails closed;
+  - dispatch: a cache-copy forward is counted, and one appearing after install is missed and VOIDs unless `patch_loaded` reads
+    it off the loaded experts; experts on a forward other than the fresh `get_forward_moe_backend()` answer are counted when
+    passed and VOID when not; a mixed model records each forward and VOIDs until every one decides; experts left on the original
+    forward VOID; a decorated forward unwraps; the wrapper returns the predicate's own answer and uninstall restores it; a LoRA
+    call deciding torch, an eager fallback, a backward off the Triton branch and (with the guard) a base GEMM deciding torch
+    each VOID;
+  - the structural count reads right under all four checkpoint shapes (none, HF non-reentrant, reentrant, Unsloth's), and the
+    under-grad rule fails under non-reentrant as a mutant; micro-batches multiply the backward; passes that disagree inside a
+    step, a step with no training pass, and a pass outside every step each VOID; an eval pass is not a training pass;
+  - bnb 4-bit experts on the copy's forward are served by the package (qwen3_5_moe and qwen3_moe stand-ins), and VOID without
+    the rule; a 16-bit stack still needs the copy's decisions; a mixed model needs both;
+  - the env scan reaches a module no list named; an ambient router switch, an ambient key no file reads and an unscanned
+    package each fail `check_env`;
+  - absent targets, an absent library and an unreadable auto predicate, which read unread, never pass.
+
+### Receipts: rented-hardware identifiers replaced by keyed tokens across the public tree
+
+Public receipts no longer carry the rented card's GPU UUID, the provider's instance id, or the box's ssh endpoint or
+public address (`docs/receipts-redaction.md`). 2220 files changed in place, forward only; 7 binaries left the tree for
+the private receipt store; one reproduction archive was re-packed. Git history is untouched, and the private receipt
+store keeps every original byte-exact.
+
+- **Tokens, not blanks:** each distinct value became one keyed token (`GPU-redacted-<8 hex>`,
+  `instance-redacted-<8 hex>`, `ssh-redacted-<8 hex>`, `ip-redacted-<8 hex>`), so `ra_reduce`'s run identity still
+  tells cards apart.
+- **Driven by values, checked three ways:** the transform replaces the store's recorded values. An oracle over the
+  store's records, a shape-and-context test in CI that never consults the map, and a byte guard on every change each say
+  nothing was missed. The CI test found 13 instance ids and an ssh endpoint that only the public tree had recorded.
+- **Checkable:** `docs/receipts-redaction.sha256` lists each file's original and redacted sha256 (`removed` for the
+  binaries). Receipts with a `SHA256SUMS` are re-pinned and name their store-held originals under `# same bytes` lines.
+  `scripts/redact_receipt_ids.py --verify` re-derives every file from `069a029b` given the token map.
+- **dq9-5090-2's archive** was re-packed deterministically (`scripts/repack_tar.py`). Its reproduction recipe still
+  passes and `dq9_reduce`'s output is byte-identical.
+- **The claims register:** 390 claims' host text changed by the substitution only. The test proves every other field
+  is equal and every changed text is its original with identifiers turned into tokens.
+- **Left as they were:** 44 files keep their identifiers. They are sealed or hash-pinned, read by P132's card check, or
+  tests that feed synthetic values. `tests/test_receipts_redaction.py` pins the list.
+- **Guard:**
+  - `.github/private-markers.txt` refuses the GPU-UUID shape across the whole tree.
+  - The new `scripts/check_public_ids.py` reads bytes, which `git grep -I` cannot: UUIDs in binaries and gzip members,
+    and in every added line any instance-id form, a GPU-UUID prefix, an ssh endpoint, a public IP (after
+    `public_ipaddr` or `@`, or in an environment dump), or a home directory.
+
+### SC2f Amendment 7, SC2h Amendment 5, SC2i Amendment 4 (pre-data): qualify-at-proof, the release pair moves to e4b 0.58.1 and grouped-nf4-gemm 0.51.0
+
+- **Qualify-at-proof replaces the receipt bar** for the three lanes. The bar's machines were never listed through four
+  screen windows. The new gate qualifies the card actually rented, and history only orders the list.
+  - `bench/sc2/sc2_qualify_drive.sh`, new: the launcher's command for every box N, O and P.
+    - Before any install: an enforced 575 W power limit, compared as a float, and a `bench/common/card_clock.py` burn
+      at the 2700 MHz floor.
+    - Over every run: a controller-side `nvidia-smi` sampler, judged by `card_clock.py`'s rule.
+    - After a clean proof: its own host records.
+
+    A record read and failed is a host fault (rc 17 or 18). A record missing or unreadable is a harness fault (rc
+    25) that never excludes the machine.
+  - `bench/sc2/sc2_qualify.py`, new: the pin admission as code.
+    - An open walk: continuity, then 52780 and 145701, then any machine listing 575 W by prior clean runs, then
+      listed-power-unknown machines.
+    - The exclusions, and an all-in offer in 3 consecutive reads.
+    - Every create counts as one of 3 attempts, and no host is revisited.
+  - A 72 h screen deadline from the amendment's merge or the G3 GPU check's PASS, whichever is later; at the deadline
+    the three lanes park. In the basis window, only 52780 ever passed the stability rule (6 of 40 reads).
+- **The release pair.** The stack under test is `v0.58.1` (`605d21e6`). `bench/sc1/sc1_run.sh` moves boxes N, O and P
+  to grouped-nf4-gemm `v0.51.0` (`30adb1bf`); box Q keeps SC2j's `v0.50.0`.
+  - `bench/sc2/sc2_kit_hold.py`: STACK names `605d21e6`, and HOLD exception 3 requires exactly the two gnf4 lines.
+  - `bench/sc2/sc2_defaults.py dump --set` records an arm's resolved paths. `bench/sc2/sc2f-am7/` holds both arms'
+    dumps at both stacks, and the basis window's reconstructed screen reads. P130's two knobs did not move, and the on/off contrast is identical in both trees.
+- `tests/test_sc2f_am7.py`, new.
+
+### G3 GPU check: e4b with its serve extra, a web-stack tripwire, and one exit code per cause (after g3-gpu-check-1)
+
+- g3-gpu-check-1 died at the server's start with `No module named 'uvicorn'`. The kit's install came from the
+  in-process g3-smoke kit, so it lacked the server's web stack. That run read nothing; it is HARNESS_ERROR, not a G3
+  verdict.
+- The box now installs `experts4bit-qlora[serve]` at the commit under test, with fastapi and uvicorn pinned at
+  `bench/sc2/sc2_box_e.sh`'s versions (inside the extra's ranges). A second tripwire imports the web stack by name, at
+  its pins, before the 61 GB fetch, and the main tripwire imports `create_app` and `main`.
+- Exit codes are one per cause: FAIL 1, UNREAD 31 (no server state, or never ready), the prompts failed 32. They are
+  listed in `CHECK.md`, and none is a launcher host-excluding code.
+- `tests/test_g3_gpu_check.py` covers the `[serve]` install and its pins, the web-stack tripwire failing without
+  uvicorn or off its pins, each exit code from the run script's own block, and a bench-wide guard: every bench script
+  that starts `serve_paged` installs uvicorn, or runs SC2's `install_sc2_client`.
+
+### G3 GPU check kit: the shared server's prefill graph at 64 slots on Qwen3 int4, read from the server's own state
+
+- `bench/kv-pool-g/g3-gpu-check/`, new: one RTX 5090 runs SC2j box Q's shared-arm server at a merged main sha that
+  carries e4b#2087. The verdict binds on the capture evidence:
+  - `prefill_graph.status == "on"` under `requested == "auto"`, which the runner sets only after the headroom gate;
+  - `T == 512` and `replays > 0` after six long prompts;
+  - the configuration from the live server (`model`, `max_tokens_per_seq` 4096, and the int4 expert and attention
+    census in `levers`);
+  - 64 slots, and a shared pool smaller than claim-all, whose 64-slot candidate held back
+    `prefill_graph_headroom_bytes > 0`.
+
+  A refused graph (sc2j-5090-1's record) reads FAIL, and any missing field reads FAIL.
+- The card is recorded with `card_clock.py`, but not gated on. The guard-fit check comes before any install. The fetch
+  is `rsync --no-links`. `tests/test_g3_gpu_check.py` builds `/health` from the runtime's own functions.
+
+### TC1 amendment 80 registered: the confirmation read of amendment 79, with a version-aware engagement check and a card floor (e4b#2129)
+
+- Amendment 80 reads amendment 79's box again at the 0.58.1 release. It closes the two defects e4b#2129 found:
+  - Unsloth 2026.10.8 runs its expert GEMMs on its own Triton kernels, which TC1's engagement check (F15 v1, `torch._grouped_mm` only)
+    cannot see;
+  - amendment 79's card held a flat 2400 MHz with NVML's Reliability clock reason set.
+- **Every distribution comes from PyPI.** The arms' experts4bit-qlora 0.58.1, grouped-nf4-gemm 0.51.0, unsloth and unsloth_zoo 2026.10.8 are
+  PyPI's wheels, each proven by its bytes with `release_proof.py`: a fail-fast copy after install, and a binding copy in the arms' import
+  environment before the first arm.
+- **`bench/tc1/f15v2.py`, new:** Unsloth's expert-GEMM engagement counted on the dispatch the pinned unsloth_zoo actually takes, with exact
+  bars tied to the arm's own expert-forward count:
+  - 9E grouped GEMM and 2E dW launches on the Triton path, derived from the release-proven source;
+  - 11E on the torch path, registered for zoo 2026.9.9 only.
+  A mixed dispatch, a bypass or a double dispatch VOIDs the draw. It also gives a profile's kernels-only device time, without the
+  `Optimizer.step` annotation span TC1's `device_ms` includes. F15 v1 is printed for this family, not binding.
+- **`bench/common/card_clock.py`, new, shared:** a loaded SM-clock host floor. A 20 s bf16 burn must read a busy median >= 2700 MHz on the
+  RTX 5090, with no hard slowdown or cap reason on any sample and SwPowerCap clear on >= 95 % of busy samples, else rc 18. The same check runs on each draw's clock log, which VOIDs a capped draw. The reason
+  names are NVML's, from nvidia-ml-py 13.615.71. The 2700 MHz floor is calibrated on TC1's 76 committed RTX 5090 runs: 59 clear it.
+- **The profile window moves to steps 21..23** (`--profile-warm 20`). Amendment 79's two Unsloth draws differed 16 % in its profiled
+  steps 4..6 because draw 1 compiled
+  Unsloth's Mega-cache bundle and draw 2 loaded it. Each draw's cache state is reported beside its row.
+- **Predictions:** TC1's P225 (F15 v2 reads ENGAGED on both Unsloth draws) and P226 (the device ratio Unsloth / e4b < 1.00).
+- **Budget:** $5.94 worst. `tc1_arm.py` is unchanged. `tests/test_card_clock.py` and `tests/test_tc1_pos80.py` read real committed
+  receipts: amendment 69's clean card and torch path, and amendment 79's capped card and Triton path.
+
 ## 0.58.1 — 2026-10-24 — Mixtral-8x7B's NF4 decode at 2 to 4 requests takes K33's per-row GEMV by default on the RTX 5090; the release-day head-to-heads, read at the released pins
 
 A patch release with one serving default, plus the release-day head-to-heads.
