@@ -36,8 +36,8 @@ committed here, and its lane reduction over the seven reads the answers above.
   on the L40S (0.467, interval 0.436 to 0.49997, just under it); the family's answer is FALSIFIED by the registration's
   rule for that family (FALSIFIED on either card). On Qwen3.6-35B-A3B they removed 54% (0.460, interval 0.431 to 0.492):
   HELD.
-- **On the boxes that read FALSIFIED, most local route flips do not go away with the router's own rounding: they come in
-  with the hidden state.** A local flip is, by RFM's definition, what a change in the router's input alone does: only
+- **On the boxes that read FALSIFIED, fp32 router logits do not remove most local route flips.** A local flip is, by
+  RFM's definition, what a change in the router's input alone does: only
   the layer below ran on the other path. With fp32 logits that input still flips 0.56 (Qwen3-30B-A3B, RTX 5090), 0.99
   (OLMoE) and 0.95 (Mixtral) times as many decisions as with bf16 logits. On the two Qwen families about half do go
   away, and the two routers flip mostly different decisions (P3). The registration's words for a FALSIFIED are "fp32

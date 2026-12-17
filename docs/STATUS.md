@@ -270,8 +270,8 @@ Part (a) counts the local top-k flips that one layer of fp32 expert compute prod
 of Alpaca text, 4,096 on Mixtral). On OLMoE (RTX 5090) and Mixtral-8x7B (L40S) the fp32 router flips nearly as many as
 the bf16 one (378 against 383, 273 against 286). On Qwen3-30B-A3B it removes 44% on an RTX 5090 and 53% on an L40S, and
 on Qwen3.6-35B-A3B 54%. Against the registered bar of half, P1 reads FALSIFIED for OLMoE, Mixtral and Qwen3-30B-A3B
-(FALSIFIED on the RTX 5090, HELD on the L40S) and HELD for Qwen3.6. Where it reads FALSIFIED, most local flips survive
-the removal of the router's own rounding: they come in with the hidden state, and which rounding moves that is not read.
+(FALSIFIED on the RTX 5090, HELD on the L40S) and HELD for Qwen3.6. Where it reads FALSIFIED, fp32 router logits do not
+remove most local flips, and the registration licenses no claim about which rounding drives them.
 Part (b), Mixtral-8x7B on the hybrid training path over 8 steps: on an L40S the gap between the two token-gather orders
 is no smaller with fp32 logits (median 0.108 against 0.082; bar 0.01), so part (b) reads FALSIFIED; the H100 NVL's gap
 and the cross-card gap were under their test gates (UNTESTED). The switch costs at most 1.011× the step time and 7.1 MiB
