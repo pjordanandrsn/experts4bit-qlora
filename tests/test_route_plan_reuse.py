@@ -110,8 +110,9 @@ def _env(monkeypatch):
     monkeypatch.setitem(sys.modules, "nf4_qlora", stub)
     for var in ("E4B_FUSED_ROPE", "E4B_FUSED_RMSNORM", "E4B_TRAIN_FUSE_QKV", "E4B_CHUNKED_LM_LOSS"):
         monkeypatch.setenv(var, "0")
+    # E4B_DOWN_SKIP too: ckpt_offload's checkpoints wrap the function in engines/down_skip.py's scope when it is on.
     for var in ("E4B_ROUTE_PLAN_REUSE", "E4B_CKPT_OFFLOAD", "E4B_MOE_KEEP_LAYERS", "E4B_GROUPING", "E4B_TRAIN_DET_GATHER",
-                "E4B_TRAIN_DETERMINISTIC", "E4B_ABSMAX_DQ"):
+                "E4B_TRAIN_DETERMINISTIC", "E4B_ABSMAX_DQ", "E4B_DOWN_SKIP"):
         monkeypatch.delenv(var, raising=False)
     route_plan.reset_route_plan_reuse()
     _ExpertOffload._resident = None

@@ -34,6 +34,7 @@ import pytest
 
 import ast
 import importlib.util
+import os
 from pathlib import Path
 
 #: Dependencies whose absence breaks collection rather than merely a test.
@@ -154,6 +155,24 @@ def pytest_report_collectionfinish(config, items):
     lines.append("  add `pytest.importorskip(...)` to these so they report as "
                  "SKIPPED rather than disappearing.")
     return lines
+
+
+@pytest.fixture(autouse=True)
+def _restore_environ():
+    """Every test ends with ``os.environ`` as it began (what monkeypatch set is put back by monkeypatch, before or after
+    this, to the same values).
+
+    monkeypatch restores only what it set itself, and ``monkeypatch.delenv`` of an absent variable records nothing. A box
+    run in-process (``tests/test_dsk_box_smoke.py``) writes ``os.environ`` directly, and its ``E4B_DOWN_SKIP=1`` reached
+    every later test: on main at 2dfb396a ``test_route_plan_reuse.py``'s flag-off checkpoint test failed only in the full
+    suite. Module-level writes (``TRITON_INTERPRET`` at import) happen at collection, before any test, and are kept."""
+    before = dict(os.environ)
+    yield
+    if os.environ != before:
+        for var in set(os.environ) - set(before):
+            del os.environ[var]
+        os.environ.update(before)
+
 
 # Tests never rent. A test once reached a live provider API and created an instance (#455). The launcher
 # and its provider adapters now live in the private control plane, so nothing in this repository can rent
