@@ -480,7 +480,7 @@ class ExpertsLoRA(nn.Module):
         base: "Experts4bit",
         r: int = 8,
         alpha: int = 16,
-        dtype: torch.dtype = torch.float32,
+        dtype: torch.dtype = torch.float32, init: str | None = None,
     ):
         super().__init__()
         # Before anything else: the wrapper is only faithful for the stock epilogue
@@ -502,7 +502,7 @@ class ExpertsLoRA(nn.Module):
                 "identically zero and `_delegate_to_base()` hands the whole forward to "
                 "the frozen base, and to any accelerator attached to it."
             )
-        self.r = r
+        self.r, self.lora_init = r, lora_init_name(init)    # the A draw: see LORA_INITS
         self.scaling = alpha / r
         # None = undecided; see _delegate_to_base(). Invalidated on train()/load.
         self._delegate_ok = None
@@ -517,8 +517,8 @@ class ExpertsLoRA(nn.Module):
         self.down_lora_B = nn.Parameter(torch.zeros(num_experts, hidden, r, dtype=dtype))
 
         # A ~ small random, B = 0  =>  the initial LoRA delta is exactly zero.
-        nn.init.normal_(self.gate_up_lora_A, std=1.0 / r)
-        nn.init.normal_(self.down_lora_A, std=1.0 / r)
+        init_lora_A_(self.gate_up_lora_A, r, self.lora_init)
+        init_lora_A_(self.down_lora_A, r, self.lora_init)
 
     def _delegate_to_base(self) -> bool:
         """Whether this forward can hand the whole expert computation to ``self.base``.
@@ -832,6 +832,39 @@ class ExpertsLoRA(nn.Module):
         return final_hidden_states.to(input_dtype)
 
 
+#: How a LoRA ``A`` is drawn (e4b#2242, item 1). ``B`` is always zero, so every choice starts at the base model's output.
+#: ``normal``: N(0, (1/r)^2), the long-standing draw and the default. ``fanin_uniform``: U(-1/sqrt(d_in), +1/sqrt(d_in)).
+#: ``fanin_normal``: N(0, 1/(3 d_in)), the variance of ``fanin_uniform`` as a normal. ``d_in`` is the matrix's input width
+#: (``hidden`` for gate/up, ``intermediate`` for down). Every element is drawn independently, so each expert's slice is its
+#: own draw. The std of ``normal`` over either fan-in choice is sqrt(3 d_in) / r (39.2 at r = 2, d_in = 2048).
+#: Defined here, below ExpertsLoRA, so the lines above keep the numbers registrations cite (RFM cites lora.py by line).
+LORA_INITS = ("normal", "fanin_uniform", "fanin_normal")
+_LORA_INIT_ENV = "E4B_LORA_INIT"
+
+
+def lora_init_name(init: str | None = None) -> str:
+    """``init``, or ``E4B_LORA_INIT`` when it is None (unset or empty is ``normal``); a name not in :data:`LORA_INITS`
+    raises."""
+    name = init if init is not None else (os.environ.get(_LORA_INIT_ENV, "").strip() or "normal")
+    if name not in LORA_INITS:
+        raise ValueError(f"LoRA init {name!r} is not one of {LORA_INITS} (the init= argument or {_LORA_INIT_ENV})")
+    return name
+
+
+def init_lora_A_(a: torch.Tensor, r: int, init: str) -> torch.Tensor:
+    """Draw a LoRA ``A`` (``[..., r, d_in]``) in place, as :data:`LORA_INITS` describes. ``normal`` makes exactly the call
+    it always made, so its random stream, and every adapter drawn by default, is unchanged."""
+    if init == "normal":
+        return nn.init.normal_(a, std=1.0 / r)
+    d_in = a.shape[-1]
+    if init == "fanin_uniform":
+        bound = d_in ** -0.5
+        return nn.init.uniform_(a, -bound, bound)
+    if init == "fanin_normal":
+        return nn.init.normal_(a, std=(3 * d_in) ** -0.5)
+    raise ValueError(f"LoRA init {init!r} is not one of {LORA_INITS}")
+
+
 class LoRALinear(nn.Module):
     """Frozen base ``nn.Linear`` + trainable low-rank adapter (for the attention projections)."""
 
@@ -841,16 +874,18 @@ class LoRALinear(nn.Module):
         r: int = 8,
         alpha: int = 16,
         dtype: torch.dtype = torch.bfloat16,
+        init: str | None = None,
     ):
         super().__init__()
         self.base = base
         for p in self.base.parameters():
             p.requires_grad_(False)
         self.scaling = alpha / r
+        self.lora_init = lora_init_name(init)
         dev = base.weight.device
         self.lora_A = nn.Parameter(torch.empty(r, base.in_features, dtype=dtype, device=dev))
         self.lora_B = nn.Parameter(torch.zeros(base.out_features, r, dtype=dtype, device=dev))
-        nn.init.normal_(self.lora_A, std=1.0 / r)
+        init_lora_A_(self.lora_A, r, self.lora_init)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         # Same dtype rule as ExpertsLoRA._lora: adapters may sit in a different precision than the
