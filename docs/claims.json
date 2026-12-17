@@ -14489,6 +14489,42 @@
         "the private receipt store, run htg4k-5090-2 (the launcher's receipt and its teardown proof)"
       ],
       "notes": "Registered by Amendment 9 (work item #2191), which was pushed on a protected branch before the box started and merged with these receipts. Amendment 9 said in advance that if M4 ran out of memory, P5 would be VOID and P1 to P4 read as usual; it adds Blackwell to the 4,096-token reading only with P1 to P5 HELD, so this box does not add it. The box's exit code 11 (fewer than eight measurement receipts) is not registered with the driver, which passed 26, so the launcher records the run as HARNESS_ERROR; the box's own reducer ran and wrote the verdict. Amendment 5's RTX 5090 box htg4k-5090-1, on the code before #2207, ran out of its 2.5 h wallclock on a slow host after placement B stopped at the CPU 512-group cap; reduced from its four receipts it reads P4 HELD (255.01 MiB, the same bytes) and P1 to P3 and P5 VOID, in bench/htg/RESULTS-htg-4k.md with no row of its own. e4b against itself on one box: a reading of one layer's forward allocation, not a speed claim. rows does not reproduce its own input gradient; tokens reproduced its own exactly. fp16 and fp32 rest on the CPU tests (tests/test_hybrid_token_gather.py)."
+    },
+    {
+      "id": "e4b.train.xmb.moe-group-4.layer-major-offload.qwen3.5090.2026-12-17",
+      "package": "experts4bit-qlora",
+      "area": "train",
+      "model": "Qwen/Qwen3-30B-A3B @ ad44e777bcd1",
+      "claim": "Lane XMB, one rented RTX 5090, P140's configuration and recipe (Qwen3-30B-A3B under expert offload, enable_fast_train(dgrad=True), layer-major accumulation with experts4bit_qlora.engines.layer_major.layer_major_step): with moe_group=4 (opt-in, default 1; each layer's MoE block is dispatched once for the step's four micro-batches together instead of once per micro-batch) the step runs at 1.3211x the speed it has at moe_group=1: medians G1a 1.5319 / G4a 1.1460 / G4b 1.1482 / G1b 1.5170 s/step over 32 timed steps each, pairs 1.3367 and 1.3211, self-pairs 0.9903 (g 1) and 1.0020 (g 4), against a registered bar of S_4 >= 1.05 and inside the band [1.07, 1.55] predicted a priori. The held-out loss after 34 steps is within 0.0028 of moe_group=1's (means of two draws, bar 0.02; N3 HELD), the gross checks held (the warm-up guard's grouped losses within a relative 0.00942 of the stock forward's, bar 0.01; step-0 adapter-gradient cosines 0.9827 against moe_group=1's, bar 0.9), and the timed peak is 8,503,014,400 B, 0.550 GiB above moe_group=1's. The losses and gradients are not byte-equal to moe_group=1's, as registered.",
+      "value": 1.321122912067803,
+      "unit": "S_4 = min(G1a/G4a, G1b/G4b), moe_group=1 over moe_group=4 median s/step of layer_major_step, one process, arms in the order G1a G2a G4a G4b G2b G1b, 32 timed steps per arm",
+      "hardware": "RTX 5090 (sm_120, 32607 MiB, driver 595.91.07, PCIe gen 5 x16, pinned H2D ceiling 43.67 GB/s), one rented host (AMD Ryzen 9 7950X, 32 logical CPUs visible under a 30.72-CPU quota, 125 GiB RAM)",
+      "conditions": "XMB-PREREG.md pushed alone on registration/xmb (970dffb9) before any box; the box (xmb-5090-2, the spare after xmb-5090-1 read VOID) ran from that branch's head fe2f67f5, whose bench/xmb/ and tests/test_xmb_kit.py this pull request carries byte for byte; e4b @fe2f67f5 (0.58.1; package tree 47e45d01, main's at 66ebfb29, the squash-merge of the change #2246) + grouped-nf4-gemm @30adb1bf (0.51.0); torch 2.8.0+cu128, transformers 5.18.0, bitsandbytes 0.50.2; every E4B_*/GNF4_* lever at its default; Qwen/Qwen3-30B-A3B @ad44e777 with its experts in NF4, offloaded to pinned host memory, 48/48 MoE layers fast-patched, offloaded and routed through e4b's reentrant checkpoint; P140's recipe: alpaca train[:400] (sha256 68e3d31c), seq 2048, micro-batch 2 x accum 4, r 16 / alpha 16 bf16 adapters, AdamW 8-bit, lr 2e-4, seed 3407, 2 warm + 32 timed steps, held-out loss on P140's 16 held rows; one load (48.4 s), a warm-up whose g = 2 and g = 4 calls passed the change's split check, then six arms from one hash-checked adapter snapshot; engagement clean (96 grouped dispatches over 384 micro-batch passes per g = 4 step, stagings 96 then 95); verdict LICENSED by bench/xmb/xmb_reduce.py",
+      "measured_on": "2026-12-17",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/xmb/RESULTS-xmb.md",
+        "bench/xmb/XMB-PREREG.md",
+        "bench/xmb/xmb_reduce.py",
+        "bench/xmb/xmb_box.py",
+        "bench/xmb/receipts/xmb-5090-2/verdict.json",
+        "bench/xmb/receipts/xmb-5090-2/summary.txt",
+        "bench/xmb/receipts/xmb-5090-2/warmup.json",
+        "bench/xmb/receipts/xmb-5090-2/arm_G1a.json",
+        "bench/xmb/receipts/xmb-5090-2/arm_G4a.json",
+        "bench/xmb/receipts/xmb-5090-2/arm_G4b.json",
+        "bench/xmb/receipts/xmb-5090-2/arm_G1b.json",
+        "bench/xmb/receipts/xmb-5090-2/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, runs xmb-5090-2 and xmb-5090-1 (the launchers' receipts and teardown proofs)"
+      ],
+      "quoted_in": [
+        "docs/STATUS.md#fit-and-memory",
+        "README.md"
+      ],
+      "notes": "Pre-registered in XMB-PREREG.md before any box; work item #2245; the change is #2246. The box ran from the pushed registration/xmb head; the receipt's registration.json is checked against main by scripts/check_premerge_receipts.py. e4b against itself, moe_group=1 against 4. The first box, xmb-5090-1, read VOID (self-pairs 1.0456 and 0.9065, outside [0.97, 1.03]) and is also void under AGENTS.md section 10 (it installed the change before #2205 and #2248 reached main); its numbers are reported in RESULTS-xmb.md as void. moe_group=2 read NUMERICS_FALSIFIED on the same box and is not licensed: S_2 = 1.2075, but the held-out gap was 0.0216 against 0.02 (N3), while G1's own draws were 0.0101 apart; #2253 asks why, and no cause is claimed. N3 is a check for a gross training difference over 34 steps with two draws per arm, not an equivalence test; G4's own draws were 0.0293 apart. Reported, no licence: the step-0 gradients' global cosine to G1a's is 0.9827 (the registration predicted at least 0.99) and their median per-tensor relative difference about 0.295; G4's prefill launches ran on taller tiles (64 and 128 rows) than G1's; G1's median is 0.590 of P140's L1 (2.597 s) on another stack and host, so no comparison is drawn. Covers P140's recipe, layer_major_step, Qwen3-30B-A3B under expert offload and e4b's reentrant checkpoint, the RTX 5090 class, moe_group=4: not other models, cards, recipes or g, the stock loop, or longer training. moe_group stays opt-in, default 1; no default changes. USD 0.42 (the spare) and 0.554 (the void box)."
     }
   ]
 }
