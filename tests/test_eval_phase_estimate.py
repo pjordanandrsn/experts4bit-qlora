@@ -51,9 +51,9 @@ def test_the_evaluation_term_closes_on_the_census_at_its_peak(config_048):
     held = sum(g["bytes"] for g in top if g["group"].startswith("static:"))
     loss = sum(g["bytes"] for g in top if g["group"].startswith("site:"))
     fp = estimate_qlora_footprint(config_048, _setup("fp32"), tokens_per_microbatch=4096, optimizer="adamw_8bit")
-    est_held = sum(i.bytes for i in fp.items if i.where == "device"
+    est_held = sum(i.bytes for i in fp.items if i.where == "device"   # the census's static classes are tensors: no scratch
                    and i.name not in ("adapter gradients", "activations", "held-out evaluation, above the training step",
-                                      "small allocations"))
+                                      "small allocations", "cuBLAS workspaces"))
     T, V, H = 4096, config_048.vocab_size, config_048.hidden_size
     assert abs(est_held - held) < MiB, (est_held, held)
     assert abs(T * V * recipe.EVAL_STOCK_BYTES_PER_LOGIT + T * H * recipe.EVAL_HIDDEN_BYTES - loss) < MiB

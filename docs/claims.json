@@ -13698,6 +13698,322 @@
         "the private receipt store, run htg-l40s-1 (the launcher's receipt and its teardown proof)"
       ],
       "notes": "Registered by Amendment 4 (work item #2191), which was pushed on a protected branch before the box started and merged with these receipts. The same reading as e4b.train.htg.token-gather.qwen3.5090.2026-12-16, on Ada. e4b against itself on one box: a reading of one layer's forward allocation, not a speed claim and not a claim about the step's peak. The step's training-phase peak (22.679 against 22.747 and 22.744 GiB) and median step time (1.7327 and 1.7329 against 1.8105 and 1.8121 s) were recorded over two draws per arm with no bar. rows does not reproduce its own input gradient or its own losses; tokens reproduced both exactly. fp16 and fp32 rest on the CPU tests (tests/test_hybrid_token_gather.py). On this box the arms' losses differ by more than rows' own two draws do, inside the bar. By Amendment 4, with this box and the H100 NVL box both HELD, a pull request proposing tokens as the default may say the reading holds on Blackwell, Hopper and Ada."
+    },
+    {
+      "id": "e4b.train.sb.shared-input-update.qwen3.5090.2026-12-16",
+      "package": "experts4bit-qlora",
+      "area": "train",
+      "model": "Qwen/Qwen3-30B-A3B @ ad44e777bcd1",
+      "claim": "Lane SB, one RTX 5090, Qwen3-30B-A3B expert LoRA at r 8 trained 1,000 steps on Alpaca text in two runs that saved their init: the learned update to each expert's gate_up input factor (A minus its init) shares a subspace across experts beyond independent random subspaces in all 16 read layers of both runs (median F(2r) 0.179 and 0.183 against a null 0.99 quantile of 0.093; DETECTED on both statistics everywhere), but the best 16-direction shared basis holds only a median 0.124 (run Q1) and 0.134 (run Q2) of a typical expert's update against the registered 0.50 for a usable basis, so no layer is USABLE and the registration grants no shared-basis pilot.",
+      "value": 0.124,
+      "unit": "median over the 16 read layers of the median per-expert share of gate_up's A update energy in the best 16-direction (2r) shared basis, run Q1 at step 1,000 (run Q2: 0.134; registered USABLE floor 0.50)",
+      "hardware": "RTX 5090 (sm_120, 32607 MiB, driver 615.71.09), one rented host (AMD EPYC 7713, 128 logical CPUs visible, 504 GiB RAM)",
+      "conditions": "e4b @3179de20 (0.58.1; SB's registration with Amendments 1 to 3, merged by #2201 as 8c797515 with the same bench/shared-basis/ and package tree) + grouped-nf4-gemm @30adb1bf (0.51.0); torch 2.8.0+cu128, transformers 5.18.0; Qwen/Qwen3-30B-A3B @ad44e777, bf16 compute, NF4 arena baked on the box; e4b's hybrid training path with every expert on the GPU (enable_hybrid_train, placement_manifest(48, 128, 1.0), E4B_HYBRID_TRAIN_GATHER=rows); expert LoRA r 8, alpha 16, fp32 adapters over bf16 compute, experts only (314,572,800 trainable numbers); two runs, Q1 seed 42 and Q2 seed 43, 1,000 AdamW steps each (lr 2e-4, 30-step warmup, cosine to 2e-5, weight decay 0.001, clip 1.0) on disjoint Alpaca text from bench/tp4/tp4_alpaca.py's pinned source (8 x 128 tokens per step, 1,024,000 tokens per run); each run saved every expert LoRA tensor at step 0 and after its registered steps; bench/shared-basis/sb_analyze.py (sha256 63d49047) read the snapshots on the box over 16 of the 48 MoE layers (0, 3, ..., 45): per layer and side, the weighted and unweighted stacked spectra's energy in the top 2r = 16 directions against 200 seeded null draws that keep each expert's singular values and draw its subspace afresh (DETECTED: at least 0.05 above the null's 0.99 quantile, with a power check; USABLE: also F(2r) >= 0.50 and the median expert's capture >= 0.50); verdicts by the registered rules (HELD in at least 75 % of at least 12 testable layers)",
+      "measured_on": "2026-12-16",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/shared-basis/RESULTS-sb-qwen.md",
+        "bench/shared-basis/SHARED-BASIS-PREREG-AMENDMENT-2.md",
+        "bench/shared-basis/receipts/sb-qwen-5090-1/reading/verdicts.json",
+        "bench/shared-basis/receipts/sb-qwen-5090-1/reading/Q1.json",
+        "bench/shared-basis/receipts/sb-qwen-5090-1/reading/Q2.json",
+        "bench/shared-basis/receipts/sb-qwen-5090-1/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run sb-qwen-5090-1 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Pre-registered in SHARED-BASIS-PREREG.md with Amendments 1 to 3 (#2201), before the box started; work item #2200. P3 HELD (gu_in_delta DETECTED in 16 of 16 layers on Q1), P5 HELD (Q1 and Q2 agree in 64 of 64 cells), outcome SHARED_NOT_LICENSED. Pairs of experts overlap a median 3.4 times what random subspaces give; the update is small (|A - A0| / |A0| a median 0.043 at step 1,000). Descriptive, no bar: the shared part is largest early (median excess over the null 0.110 at step 100, 0.087 at step 300, 0.088 at step 1,000). Raw A, gate_up's output side and down's input side read at their nulls. Beating an isotropic null is necessary, not sufficient: experts drawn from one anisotropic distribution would also beat it. Not asked: whether training with a shared or frozen basis matches per-expert A in quality. The snapshots never left the box; their sha256 are in the training receipts. USD 1.888."
+    },
+    {
+      "id": "e4b.train.sb.output-basis.qwen3.5090.2026-12-16",
+      "package": "experts4bit-qlora",
+      "area": "train",
+      "model": "Qwen/Qwen3-30B-A3B @ ad44e777bcd1",
+      "claim": "Lane SB, one RTX 5090, Qwen3-30B-A3B expert LoRA at r 8 trained 1,000 steps on Alpaca text in two runs: the experts' down B columns (their outputs in the hidden space) do not share a subspace by the registered margin, DETECTED in 1 of 16 read layers on each run (the energy in the top 16 directions exceeds its null's 0.99 quantile by a median 0.017 and 0.018 against the 0.05 margin), so P1 and P6 read FALSIFIED and the side's outcome is NULL_RESULT; the small overlap still beats the isotropic null in every layer (p = 1/201).",
+      "value": 0.017,
+      "unit": "median over the 16 read layers of F(2r) minus its null's 0.99 quantile (weighted statistic) for down's B columns, run Q1 at step 1,000 (run Q2: 0.018; registered margin 0.05)",
+      "hardware": "RTX 5090 (sm_120, 32607 MiB, driver 615.71.09), one rented host (AMD EPYC 7713, 128 logical CPUs visible, 504 GiB RAM)",
+      "conditions": "e4b @3179de20 (0.58.1; SB's registration with Amendments 1 to 3, merged by #2201 as 8c797515 with the same bench/shared-basis/ and package tree) + grouped-nf4-gemm @30adb1bf (0.51.0); torch 2.8.0+cu128, transformers 5.18.0; Qwen/Qwen3-30B-A3B @ad44e777, bf16 compute, NF4 arena baked on the box; e4b's hybrid training path with every expert on the GPU (enable_hybrid_train, placement_manifest(48, 128, 1.0), E4B_HYBRID_TRAIN_GATHER=rows); expert LoRA r 8, alpha 16, fp32 adapters over bf16 compute, experts only (314,572,800 trainable numbers); two runs, Q1 seed 42 and Q2 seed 43, 1,000 AdamW steps each (lr 2e-4, 30-step warmup, cosine to 2e-5, weight decay 0.001, clip 1.0) on disjoint Alpaca text from bench/tp4/tp4_alpaca.py's pinned source (8 x 128 tokens per step, 1,024,000 tokens per run); each run saved every expert LoRA tensor at step 0 and after its registered steps; bench/shared-basis/sb_analyze.py (sha256 63d49047) read the snapshots on the box over 16 of the 48 MoE layers (0, 3, ..., 45): per layer and side, the weighted and unweighted stacked spectra's energy in the top 2r = 16 directions against 200 seeded null draws that keep each expert's singular values and draw its subspace afresh (DETECTED: at least 0.05 above the null's 0.99 quantile, with a power check; USABLE: also F(2r) >= 0.50 and the median expert's capture >= 0.50); verdicts by the registered rules (HELD in at least 75 % of at least 12 testable layers)",
+      "measured_on": "2026-12-16",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/shared-basis/RESULTS-sb-qwen.md",
+        "bench/shared-basis/SHARED-BASIS-PREREG-AMENDMENT-2.md",
+        "bench/shared-basis/receipts/sb-qwen-5090-1/reading/verdicts.json",
+        "bench/shared-basis/receipts/sb-qwen-5090-1/reading/Q1.json",
+        "bench/shared-basis/receipts/sb-qwen-5090-1/reading/Q2.json",
+        "bench/shared-basis/receipts/sb-qwen-5090-1/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run sb-qwen-5090-1 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Pre-registered in SHARED-BASIS-PREREG.md with Amendments 1 to 3 (#2201), before the box started; work item #2200. The one DETECTED layer is layer 0 on both runs (excess 0.061 and 0.068); elsewhere the excess is 0.015 to 0.030, and every cell passed the power check. P4 and P5 HELD. The best 16-direction basis holds a median 0.057 of a typical expert's B energy. Descriptive, no bar: the excess falls from 0.032 at step 100 to 0.017 at step 1,000. The registered NULL_RESULT means no overlap clearing the margin on two runs, not no overlap: pairs of experts overlap a median 1.29 times what random subspaces give. The OLMoE read of bf16 OLMoE-1B-7B adapters (#2206) had a larger excess, 0.033 to 0.079 on its primaries. USD 1.888 for the box, shared with e4b.train.sb.shared-input-update.qwen3.5090.2026-12-16."
+    },
+    {
+      "id": "e4b.train.tpeak.estimate-vs-peak.qwen3.5090.2026-12-16",
+      "package": "experts4bit-qlora",
+      "area": "train",
+      "model": "Qwen/Qwen3-30B-A3B @ ad44e777bcd1",
+      "claim": "Lane TPEAK, one RTX 5090, Qwen3-30B-A3B trained by train.py's own loop at e4b's defaults on packed Alpaca rows: estimate_qlora_footprint does not cover the training peak at 8 x 128 tokens per micro-batch (23,145,473,024 B allocated against its 22,991,601,024 B, 153,872,000 B short) or with fp32 adapters (26,811,881,984 against 26,184,514,944 B, 627,367,040 B short), and covers it at 32 x 128 (22,555,937,280 against 22,820,420,992 B), so P0 reads FALSIFIED. At 8 x 128 every item the estimate names is live at the peak at its own size, and the shortfall is the allocator's block rounding (136,661,632 B) and two 8,519,680 B cuBLAS-workspace-sized blocks; with fp32 adapters down's padded output is live at H where the estimate prices first_out (268,435,456 B) and the fp32 copies of the routed activations (92,274,688 B) are not priced.",
+      "value": 153872000,
+      "unit": "B, fd8's allocated training peak (steps 2-8; the LM loss backward of step 3's second micro-batch) minus estimate_qlora_footprint's device_bytes for the same setup (f32a8: 627,367,040 B; fd32: -264,483,712 B)",
+      "hardware": "RTX 5090 (sm_120, 32607 MiB, driver 610.57.04, PCIe gen 5 x16), one rented host (AMD EPYC 9755, 48 logical CPUs visible, 108 GiB RAM)",
+      "conditions": "TPEAK-PREREG.md (#2213), pushed on registration/tpeak before the box started and merged by #2219; e4b @09f915c8 (0.58.1) + grouped-nf4-gemm @b4c44dbf (0.51.0); torch 2.8.0+cu128, transformers 5.18.0, bitsandbytes 0.50.2; Qwen/Qwen3-30B-A3B @ad44e777, NF4 experts resident with the double-quantized absmax, bf16 attention base; python -m experts4bit_qlora.train's own loop under FAST_TRAIN=1 (e4b's reentrant checkpoint, the fused grouped-nf4-gemm path with dgrad, torch AdamW, clip, cosine schedule), LoRA r 8 alpha 16 on experts and attention in bf16 (f32a8: fp32), lr 2e-4, seed 0, 8 steps x accumulation 2 of [8, 128] (fd32: [32, 128]) packed Alpaca rows (bench/tp4/tp4_alpaca.py's pinned file through train.py's encode_alpaca; tokens sha256 14a2c4d1); PYTORCH_CUDA_ALLOC_CONF unset; bracket peaks from torch.cuda.memory_stats, reset at every bracket edge (the forward, the loss forward and backward, each layer's recompute, glue, MoE backward and attention backward, the optimizer), live sets from the allocator's history; window steps 2-8; the bars are the shipped estimate for each arm's setup at e4b b765fe43, as each receipt recorded it; verdict by bench/tpeak/tpeak_reduce.py",
+      "measured_on": "2026-12-16",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/tpeak/RESULTS-tpeak.md",
+        "bench/tpeak/TPEAK-PREREG.md",
+        "bench/tpeak/tpeak_reduce.py",
+        "bench/tpeak/receipts/tpeak-5090-1/tpeak_verdict.json",
+        "bench/tpeak/receipts/tpeak-5090-1/receipts/fd8.json",
+        "bench/tpeak/receipts/tpeak-5090-1/receipts/fd32.json",
+        "bench/tpeak/receipts/tpeak-5090-1/receipts/f32a8.json",
+        "bench/tpeak/receipts/tpeak-5090-1/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run tpeak-5090-1 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Pre-registered in TPEAK-PREREG.md (work item #2213) before the box started. One draw per arm, eight steps, one card. P0 is gated on the allocated basis; on the requested basis fd8 is 17,210,368 B over the estimate, f32a8 510,973,660 B over and fd32 396,934,400 B under. The two 8,519,680 B blocks are identified by size (PyTorch's default cuBLAS workspace off sm_90) and by outliving their brackets, not by call; the estimate's docstring lists cuBLAS workspaces and allocator fragmentation as the caller's to add. With fp32 adapters a further 150,263,516 B of the requested excess is the recompute's working set beyond the estimate's 0.21 GB for workspaces and one layer's recompute, not one item. Descriptive arms with no bar: E4B_MOE_KEEP_LAYERS=all is 2,888,729,216 B over its estimate; the reference loop (FAST_TRAIN=0) is 1,218,425,344 B under it, because the estimate prices an fp32 absmax that train.py compresses. By the registration a fix to estimate_qlora_footprint may be proposed in a separate pull request, naming these items; nothing here changes the estimator. USD 0.975."
+    },
+    {
+      "id": "e4b.train.tpeak.peak-bracket.qwen3.5090.2026-12-16",
+      "package": "experts4bit-qlora",
+      "area": "train",
+      "model": "Qwen/Qwen3-30B-A3B @ ad44e777bcd1",
+      "claim": "Lane TPEAK, one RTX 5090, Qwen3-30B-A3B trained by train.py's own loop at e4b's defaults on packed Alpaca rows: the training peak is the LM loss backward at 8 x 128 tokens per micro-batch (23,145,473,024 B allocated, 592,983,552 B above the highest layer recompute), layer 47's recompute at 32 x 128 (22,555,937,280 B, within 14,694,912 B of the MoE and loss backwards) with no padded [P, N] delta buffer live, and layer 38's recompute with fp32 adapters (26,811,881,984 B), so P1 to P3 read HELD. The NO-GO on tile-local LoRA B accumulation stands on the ground that the delta does not bind (R1 KEEP), and NF4_QLORA_COMPACT_DELTA stays opt-in: it lowers the 8 x 128 peak by 24,036,864 B (R2 NO CHANGE).",
+      "value": 23145473024,
+      "unit": "B, allocated training peak (steps 2-8) at 8 x 128 tokens per micro-batch: the LM loss backward of step 3's second micro-batch",
+      "hardware": "RTX 5090 (sm_120, 32607 MiB, driver 610.57.04, PCIe gen 5 x16), one rented host (AMD EPYC 9755, 48 logical CPUs visible, 108 GiB RAM)",
+      "conditions": "TPEAK-PREREG.md (#2213), pushed on registration/tpeak before the box started and merged by #2219; e4b @09f915c8 (0.58.1) + grouped-nf4-gemm @b4c44dbf (0.51.0); torch 2.8.0+cu128, transformers 5.18.0, bitsandbytes 0.50.2; Qwen/Qwen3-30B-A3B @ad44e777, NF4 experts resident with the double-quantized absmax, bf16 attention base; python -m experts4bit_qlora.train's own loop under FAST_TRAIN=1 (e4b's reentrant checkpoint, the fused grouped-nf4-gemm path with dgrad, torch AdamW, clip, cosine schedule), LoRA r 8 alpha 16 on experts and attention in bf16 (f32a8: fp32), lr 2e-4, seed 0, 8 steps x accumulation 2 of [8, 128] (fd32: [32, 128]) packed Alpaca rows (bench/tp4/tp4_alpaca.py's pinned file through train.py's encode_alpaca; tokens sha256 14a2c4d1); PYTORCH_CUDA_ALLOC_CONF unset; bracket peaks from torch.cuda.memory_stats, reset at every bracket edge (the forward, the loss forward and backward, each layer's recompute, glue, MoE backward and attention backward, the optimizer), live sets from the allocator's history, the padded LoRA delta's buffers named by size and allocating statement; window steps 2-8; cd8 is fd8 with NF4_QLORA_COMPACT_DELTA=1; verdict by bench/tpeak/tpeak_reduce.py",
+      "measured_on": "2026-12-16",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/tpeak/RESULTS-tpeak.md",
+        "bench/tpeak/TPEAK-PREREG.md",
+        "bench/tpeak/tpeak_reduce.py",
+        "bench/tpeak/receipts/tpeak-5090-1/tpeak_verdict.json",
+        "bench/tpeak/receipts/tpeak-5090-1/receipts/fd8.json",
+        "bench/tpeak/receipts/tpeak-5090-1/receipts/fd32.json",
+        "bench/tpeak/receipts/tpeak-5090-1/receipts/f32a8.json",
+        "bench/tpeak/receipts/tpeak-5090-1/receipts/cd8.json",
+        "bench/tpeak/receipts/tpeak-5090-1/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run tpeak-5090-1 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Pre-registered in TPEAK-PREREG.md (work item #2213) before the box started. One draw per arm, eight steps, one card; every binding bracket is in a step's second micro-batch. TC1's earlier censuses read only whole backward() calls; this splits the backward per layer. At 32 x 128 the most [P, N] delta bytes live at any bracket's peak are 196,456,448 B, 768,723,456 B under the binding one; what is live at the binding recompute is its forward's routed working set and 47 saved layer inputs. R3's registered pointers, not verdicts: fd8, the loss (a training gate below 1 GiB, or dropping the held output before backward()); fd32, the compact bucket backward. Descriptive, no bar: with E4B_CHUNKED_LM_LOSS=1 at 8 x 128 the peak falls 907,151,872 B and moves to layer 38's recompute, where 446,926,848 B of [P, N] delta buffers are live; R1 reads only the default arms. The reference loop (FAST_TRAIN=0) peaks 20,519,424 B under the defaults, in the same bracket. USD 0.975, shared with e4b.train.tpeak.estimate-vs-peak.qwen3.5090.2026-12-16."
+    },
+    {
+      "id": "e4b.train.tpeak.gnf4-594.qwen3.5090.2026-12-16",
+      "package": "experts4bit-qlora",
+      "area": "train",
+      "model": "Qwen/Qwen3-30B-A3B @ ad44e777bcd1",
+      "claim": "Lane TPEAK, one RTX 5090, Qwen3-30B-A3B trained by train.py's own loop at e4b's defaults: grouped-nf4-gemm#594 (b4c44dbf against its parent f0f78573) lowers 95 of the 96 MoE-backward brackets of a 32 x 128 step by 124,341,248 to 141,966,336 B (requested), each within its bound of the padded grads it frees early (169,698,128 to 193,317,456 B), leaves every other bracket's requested peak unchanged, and lowers the step's peak by 123,226,688 B (bound 182,786,624 B) as the peak moves from layer 47's MoE backward to its recompute; at 8 x 128, where #594's code does not run, the two builds are the same bytes in all 407 brackets of the step, so P4 to P6 read HELD.",
+      "value": 123226688,
+      "unit": "B, step 2's requested peak at 32 x 128 tokens per micro-batch, grouped-nf4-gemm f0f78573 minus b4c44dbf (#594)",
+      "hardware": "RTX 5090 (sm_120, 32607 MiB, driver 610.57.04, PCIe gen 5 x16), one rented host (AMD EPYC 9755, 48 logical CPUs visible, 108 GiB RAM)",
+      "conditions": "TPEAK-PREREG.md (#2213), pushed on registration/tpeak before the box started and merged by #2219; e4b @09f915c8 (0.58.1); grouped-nf4-gemm 0.51.0 @b4c44dbf (fd8, fd32) and its parent @f0f78573 installed beside it and first on PYTHONPATH (pre8, pre32), each receipt recording the imported nf4_qlora.py's git blob; torch 2.8.0+cu128, transformers 5.18.0, bitsandbytes 0.50.2; Qwen/Qwen3-30B-A3B @ad44e777, NF4 experts resident; python -m experts4bit_qlora.train's own loop under FAST_TRAIN=1, bf16 LoRA r 8, lr 2e-4, seed 0, 8 steps x accumulation 2 of packed Alpaca rows; compared in step 2 only, whose parameters are the initial ones in both builds (step 1's learning rate is 0), with every delta call's routing record equal; requested-basis bracket peaks (the requested peak resets with the others in both processes); B per MoE backward is the largest P x (N + r) x 2 over that layer's compact bucketed recompute calls; verdict by bench/tpeak/tpeak_reduce.py",
+      "measured_on": "2026-12-16",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/tpeak/RESULTS-tpeak.md",
+        "bench/tpeak/TPEAK-PREREG.md",
+        "bench/tpeak/tpeak_reduce.py",
+        "bench/tpeak/receipts/tpeak-5090-1/tpeak_verdict.json",
+        "bench/tpeak/receipts/tpeak-5090-1/receipts/fd32.json",
+        "bench/tpeak/receipts/tpeak-5090-1/receipts/pre32.json",
+        "bench/tpeak/receipts/tpeak-5090-1/receipts/fd8.json",
+        "bench/tpeak/receipts/tpeak-5090-1/receipts/pre8.json",
+        "bench/tpeak/receipts/tpeak-5090-1/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run tpeak-5090-1 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Pre-registered in TPEAK-PREREG.md (work item #2213) before the box started. One draw per build. The 96th MoE backward ran both of its layer's projections on the per-expert loop (the 2 GiB rule), which #594 does not change. Each drop is 0.732 to 0.735 of its bound; no bracket reached the node identity bound. On the allocated basis, reported and not gated, the 96 MoE brackets differ by 5,401,088 to 146,679,296 B and the other 311 by -3,538,944 to +6,973,952 B, and over the whole window pre32's peak is 129,080,320 B above fd32's. From step 3 on the builds' routing diverges (the backward's float atomics), and no later step is compared. USD 0.975, shared with e4b.train.tpeak.estimate-vs-peak.qwen3.5090.2026-12-16."
+    },
+    {
+      "id": "e4b.train.tpeak.estimate-vs-peak.qwen3.h100nvl.2026-12-16",
+      "package": "experts4bit-qlora",
+      "area": "train",
+      "model": "Qwen/Qwen3-30B-A3B @ ad44e777bcd1",
+      "claim": "Lane TPEAK's Hopper box (Amendment 1), one H100 NVL, Qwen3-30B-A3B trained by train.py's own loop at e4b's defaults on packed Alpaca rows: estimate_qlora_footprint does not cover the training peak at 8 x 128 tokens per micro-batch (23,188,897,792 B allocated against its 22,991,601,024 B, 197,296,768 B short), at 32 x 128 (22,936,517,120 against 22,820,420,992 B, 116,096,128 B short) or with fp32 adapters (26,862,521,344 against 26,184,514,944 B, 678,006,400 B short), so P0 reads FALSIFIED in all three cells. The shortfalls are the allocator's block rounding (130,015,964, 128,091,704 and 116,967,508 B at the three peaks), sm_90's two 33,554,432 B cuBLAS workspaces, and with fp32 adapters down's padded output priced at first_out instead of H (268,435,456 B) and the unpriced fp32 copies of the routed activations (92,274,688 B); at 32 x 128 the requested peak is 11,995,576 B under the estimate.",
+      "value": 197296768,
+      "unit": "B, fd8's allocated training peak (steps 2-8; the LM loss backward of step 7's second micro-batch) minus estimate_qlora_footprint's device_bytes for the same setup (fd32: 116,096,128 B; f32a8: 678,006,400 B)",
+      "hardware": "H100 NVL (sm_90, 95830 MiB, driver 595.91.07, PCIe gen 5 x16), one rented host (AMD EPYC 9534, 224 logical CPUs visible, 1,512 GiB RAM)",
+      "conditions": "TPEAK-PREREG-AMENDMENT-1.md, pushed alone on registration/tpeak-a1 at 4c37f4e5 before the box started (the registration's launch commit 09f915c8 plus the amendment file), to TPEAK-PREREG.md (#2213), merged by #2219; e4b @4c37f4e5 (0.58.1) + grouped-nf4-gemm @b4c44dbf (0.51.0), and its parent @f0f78573 beside it for pre8 and pre32; torch 2.8.0+cu128, transformers 5.18.0, bitsandbytes 0.50.2; Qwen/Qwen3-30B-A3B @ad44e777, NF4 experts resident with the double-quantized absmax, bf16 attention base; python -m experts4bit_qlora.train's own loop under FAST_TRAIN=1 (e4b's reentrant checkpoint, grouped-nf4-gemm's training path as GNF4_TRAIN_GEMM=auto picks it on this card, torch AdamW, clip, cosine schedule), LoRA r 8 alpha 16 on experts and attention in bf16 (f32a8: fp32), lr 2e-4, seed 0, 8 steps x accumulation 2 of [8, 128] (fd32: [32, 128]) packed Alpaca rows, the same tokens as tpeak-5090-1 (tokens_sha256 14a2c4d1); PYTORCH_CUDA_ALLOC_CONF unset; bracket peaks from torch.cuda.memory_stats, reset at every bracket edge, live sets from the allocator's history; window steps 2-8; the bars are the registration's, unchanged on this card; verdict by bench/tpeak/tpeak_reduce.py",
+      "measured_on": "2026-12-16",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/tpeak/RESULTS-tpeak-a1.md",
+        "bench/tpeak/TPEAK-PREREG-AMENDMENT-1.md",
+        "bench/tpeak/TPEAK-PREREG.md",
+        "bench/tpeak/tpeak_reduce.py",
+        "bench/tpeak/receipts/tpeak-h100nvl-1/tpeak_verdict.json",
+        "bench/tpeak/receipts/tpeak-h100nvl-1/receipts/fd8.json",
+        "bench/tpeak/receipts/tpeak-h100nvl-1/receipts/fd32.json",
+        "bench/tpeak/receipts/tpeak-h100nvl-1/receipts/f32a8.json",
+        "bench/tpeak/receipts/tpeak-h100nvl-1/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run tpeak-h100nvl-1 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Registered by Amendment 1 (work item #2213) before the box started; read on its own, beside tpeak-5090-1 (e4b.train.tpeak.estimate-vs-peak.qwen3.5090.2026-12-16). One draw per arm, eight steps. On the requested basis fd8 is 67,280,804 B over the estimate (the RTX 5090: 17,210,368 B); the 50,069,504 B difference is the two cuBLAS workspaces' size on sm_90 (33,554,432 B each) against below it (8,519,680 B), identified by size, not by call. At 32 x 128 the peak is a MoE backward on grouped-nf4-gemm's sm_90 grouped_mm route, holding a 748,683,264 B dequantized expert stack the estimate does not name, though its MoE-backward branch total covers what is live. The estimator fix #2225 was checked against these peaks in comments on that pull request; nothing here reads it. USD 1.612."
+    },
+    {
+      "id": "e4b.train.tpeak.peak-bracket.qwen3.h100nvl.2026-12-16",
+      "package": "experts4bit-qlora",
+      "area": "train",
+      "model": "Qwen/Qwen3-30B-A3B @ ad44e777bcd1",
+      "claim": "Lane TPEAK's Hopper box (Amendment 1), one H100 NVL, Qwen3-30B-A3B trained by train.py's own loop at e4b's defaults on packed Alpaca rows: the training peak is the LM loss backward at 8 x 128 tokens per micro-batch (23,188,897,792 B allocated, 598,142,976 B above the highest layer recompute), layer 47's MoE backward at 32 x 128 (22,936,517,120 B, 132,907,008 B above its recompute), where grouped-nf4-gemm's sm_90 grouped_mm route holds a 748,683,264 B dequantized expert stack and no padded [P, N] delta buffer is live, and layer 38's recompute with fp32 adapters (26,862,521,344 B), so P1 to P3 read HELD. The NO-GO on tile-local LoRA B accumulation stands on the ground that the delta does not bind (R1 KEEP), and NF4_QLORA_COMPACT_DELTA stays opt-in: it lowers the 8 x 128 peak by 19,267,584 B (R2 NO CHANGE).",
+      "value": 23188897792,
+      "unit": "B, allocated training peak (steps 2-8) at 8 x 128 tokens per micro-batch: the LM loss backward of step 7's second micro-batch",
+      "hardware": "H100 NVL (sm_90, 95830 MiB, driver 595.91.07, PCIe gen 5 x16), one rented host (AMD EPYC 9534, 224 logical CPUs visible, 1,512 GiB RAM)",
+      "conditions": "TPEAK-PREREG-AMENDMENT-1.md, pushed alone on registration/tpeak-a1 at 4c37f4e5 before the box started (the registration's launch commit 09f915c8 plus the amendment file), to TPEAK-PREREG.md (#2213), merged by #2219; e4b @4c37f4e5 (0.58.1) + grouped-nf4-gemm @b4c44dbf (0.51.0), and its parent @f0f78573 beside it for pre8 and pre32; torch 2.8.0+cu128, transformers 5.18.0, bitsandbytes 0.50.2; Qwen/Qwen3-30B-A3B @ad44e777, NF4 experts resident with the double-quantized absmax, bf16 attention base; python -m experts4bit_qlora.train's own loop under FAST_TRAIN=1 (e4b's reentrant checkpoint, grouped-nf4-gemm's training path as GNF4_TRAIN_GEMM=auto picks it on this card, torch AdamW, clip, cosine schedule), LoRA r 8 alpha 16 on experts and attention in bf16 (f32a8: fp32), lr 2e-4, seed 0, 8 steps x accumulation 2 of [8, 128] (fd32: [32, 128]) packed Alpaca rows, the same tokens as tpeak-5090-1 (tokens_sha256 14a2c4d1); PYTORCH_CUDA_ALLOC_CONF unset; bracket peaks from torch.cuda.memory_stats, reset at every bracket edge, live sets from the allocator's history; window steps 2-8; the bars are the registration's, unchanged on this card; verdict by bench/tpeak/tpeak_reduce.py",
+      "measured_on": "2026-12-16",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/tpeak/RESULTS-tpeak-a1.md",
+        "bench/tpeak/TPEAK-PREREG-AMENDMENT-1.md",
+        "bench/tpeak/TPEAK-PREREG.md",
+        "bench/tpeak/tpeak_reduce.py",
+        "bench/tpeak/receipts/tpeak-h100nvl-1/tpeak_verdict.json",
+        "bench/tpeak/receipts/tpeak-h100nvl-1/receipts/fd8.json",
+        "bench/tpeak/receipts/tpeak-h100nvl-1/receipts/fd32.json",
+        "bench/tpeak/receipts/tpeak-h100nvl-1/receipts/f32a8.json",
+        "bench/tpeak/receipts/tpeak-h100nvl-1/receipts/cd8.json",
+        "bench/tpeak/receipts/tpeak-h100nvl-1/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run tpeak-h100nvl-1 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Registered by Amendment 1 (work item #2213) before the box started; read on its own. R1 and R2 read as on tpeak-5090-1 (e4b.train.tpeak.peak-bracket.qwen3.5090.2026-12-16). Where the RTX 5090 and the L40S bind fd32 in layer 47's recompute, this card binds it in the MoE backward, because GNF4_TRAIN_GEMM=auto takes grouped-nf4-gemm's dequantize-then-torch._grouped_mm route on sm_90 only. No fd32 window bracket's peak holds any [P, N] delta bytes. R3's registered pointers, not verdicts: fd8, the loss; fd32, the compact bucket backward, though the base dgrad's dequantized stack holds this peak. Descriptive, no bar: with E4B_CHUNKED_LM_LOSS=1 at 8 x 128 the peak falls 914,609,152 B and moves to layer 38's recompute, with 444,252,160 B of [P, N] live. USD 1.612, shared with e4b.train.tpeak.estimate-vs-peak.qwen3.h100nvl.2026-12-16."
+    },
+    {
+      "id": "e4b.train.tpeak.gnf4-594.qwen3.h100nvl.2026-12-16",
+      "package": "experts4bit-qlora",
+      "area": "train",
+      "model": "Qwen/Qwen3-30B-A3B @ ad44e777bcd1",
+      "claim": "Lane TPEAK's Hopper box (Amendment 1), one H100 NVL, Qwen3-30B-A3B trained by train.py's own loop at e4b's defaults: grouped-nf4-gemm#594 (b4c44dbf against its parent f0f78573) changes no bracket's requested peak in a 32 x 128 step. All 96 MoE backwards peak at the base weights' dgrad on the sm_90 grouped_mm route with no padded delta buffer live, so the padded grads #594 frees early never set a peak, and the step's peak (layer 47's MoE backward, 22,789,549,884 B requested in both builds) does not move. At 8 x 128 the two builds are the same bytes in all 407 brackets of the step, and P4 to P6 read HELD, P5 and P6 with every drop 0.",
+      "value": 0,
+      "unit": "B, step 2's requested peak at 32 x 128 tokens per micro-batch, grouped-nf4-gemm f0f78573 minus b4c44dbf (#594)",
+      "hardware": "H100 NVL (sm_90, 95830 MiB, driver 595.91.07, PCIe gen 5 x16), one rented host (AMD EPYC 9534, 224 logical CPUs visible, 1,512 GiB RAM)",
+      "conditions": "TPEAK-PREREG-AMENDMENT-1.md, pushed alone on registration/tpeak-a1 at 4c37f4e5 before the box started (the registration's launch commit 09f915c8 plus the amendment file), to TPEAK-PREREG.md (#2213), merged by #2219; e4b @4c37f4e5 (0.58.1) + grouped-nf4-gemm @b4c44dbf (0.51.0), and its parent @f0f78573 beside it for pre8 and pre32; torch 2.8.0+cu128, transformers 5.18.0, bitsandbytes 0.50.2; Qwen/Qwen3-30B-A3B @ad44e777, NF4 experts resident with the double-quantized absmax, bf16 attention base; python -m experts4bit_qlora.train's own loop under FAST_TRAIN=1 (e4b's reentrant checkpoint, grouped-nf4-gemm's training path as GNF4_TRAIN_GEMM=auto picks it on this card, torch AdamW, clip, cosine schedule), LoRA r 8 alpha 16 on experts and attention in bf16 (f32a8: fp32), lr 2e-4, seed 0, 8 steps x accumulation 2 of [8, 128] (fd32: [32, 128]) packed Alpaca rows, the same tokens as tpeak-5090-1 (tokens_sha256 14a2c4d1); PYTORCH_CUDA_ALLOC_CONF unset; bracket peaks from torch.cuda.memory_stats, reset at every bracket edge, live sets from the allocator's history; window steps 2-8; the bars are the registration's, unchanged on this card; compared in step 2 only, whose parameters are the initial ones in both builds; verdict by bench/tpeak/tpeak_reduce.py",
+      "measured_on": "2026-12-16",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/tpeak/RESULTS-tpeak-a1.md",
+        "bench/tpeak/TPEAK-PREREG-AMENDMENT-1.md",
+        "bench/tpeak/TPEAK-PREREG.md",
+        "bench/tpeak/tpeak_reduce.py",
+        "bench/tpeak/receipts/tpeak-h100nvl-1/tpeak_verdict.json",
+        "bench/tpeak/receipts/tpeak-h100nvl-1/receipts/fd32.json",
+        "bench/tpeak/receipts/tpeak-h100nvl-1/receipts/pre32.json",
+        "bench/tpeak/receipts/tpeak-h100nvl-1/receipts/fd8.json",
+        "bench/tpeak/receipts/tpeak-h100nvl-1/receipts/pre8.json",
+        "bench/tpeak/receipts/tpeak-h100nvl-1/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run tpeak-h100nvl-1 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Registered by Amendment 1 (work item #2213) before the box started; read on its own. On the RTX 5090 and the L40S #594 lowers 95 of 96 MoE backwards and the step's peak by about 0.12 GB (e4b.train.tpeak.gnf4-594.qwen3.5090.2026-12-16, e4b.train.tpeak.gnf4-594.qwen3.l40s.2026-12-16); this card's training route is not theirs. Step 2's routing records are equal in both builds (384), and each MoE backward's bound, the largest P x (N + r) x 2 over its compact bucketed recompute calls, is 168,304,160 to 192,717,104 B on the 95 bucketed layers. On the allocated basis, reported and not gated, the 96 MoE brackets differ by -8,486,912 to +4,724,224 B. Over the whole window both builds bind at step 3's layer 47 MoE backward, pre32 505,344 B above fd32, but step 3's routing differs between the builds. USD 1.612, shared with e4b.train.tpeak.estimate-vs-peak.qwen3.h100nvl.2026-12-16."
+    },
+    {
+      "id": "e4b.train.tpeak.estimate-vs-peak.qwen3.l40s.2026-12-16",
+      "package": "experts4bit-qlora",
+      "area": "train",
+      "model": "Qwen/Qwen3-30B-A3B @ ad44e777bcd1",
+      "claim": "Lane TPEAK's Ada box (Amendment 1), one L40S, Qwen3-30B-A3B trained by train.py's own loop at e4b's defaults on packed Alpaca rows: estimate_qlora_footprint does not cover the training peak at 8 x 128 tokens per micro-batch (23,144,223,232 B allocated against its 22,991,601,024 B, 152,622,208 B short) or with fp32 adapters (26,806,426,112 against 26,184,514,944 B, 621,911,168 B short), and covers it at 32 x 128 (22,556,372,480 against 22,820,420,992 B), so P0 reads FALSIFIED. The missing items are the RTX 5090's: the allocator's block rounding (135,410,328 and 110,937,584 B), two 8,519,680 B cuBLAS workspaces at 8 x 128, and with fp32 adapters down's padded output priced at first_out instead of H (268,435,456 B) and the unpriced fp32 copies of the routed activations (92,274,688 B).",
+      "value": 152622208,
+      "unit": "B, fd8's allocated training peak (steps 2-8; the LM loss backward of step 4's second micro-batch) minus estimate_qlora_footprint's device_bytes for the same setup (f32a8: 621,911,168 B; fd32: -264,048,512 B)",
+      "hardware": "L40S (sm_89, 46068 MiB, driver 610.57.04, PCIe gen 4 x16), one rented host (Intel Xeon Gold 6430, 128 logical CPUs visible, 503 GiB RAM)",
+      "conditions": "TPEAK-PREREG-AMENDMENT-1.md, pushed alone on registration/tpeak-a1 at 4c37f4e5 before the box started (the registration's launch commit 09f915c8 plus the amendment file), to TPEAK-PREREG.md (#2213), merged by #2219; e4b @4c37f4e5 (0.58.1) + grouped-nf4-gemm @b4c44dbf (0.51.0), and its parent @f0f78573 beside it for pre8 and pre32; torch 2.8.0+cu128, transformers 5.18.0, bitsandbytes 0.50.2; Qwen/Qwen3-30B-A3B @ad44e777, NF4 experts resident with the double-quantized absmax, bf16 attention base; python -m experts4bit_qlora.train's own loop under FAST_TRAIN=1 (e4b's reentrant checkpoint, grouped-nf4-gemm's training path as GNF4_TRAIN_GEMM=auto picks it on this card, torch AdamW, clip, cosine schedule), LoRA r 8 alpha 16 on experts and attention in bf16 (f32a8: fp32), lr 2e-4, seed 0, 8 steps x accumulation 2 of [8, 128] (fd32: [32, 128]) packed Alpaca rows, the same tokens as tpeak-5090-1 (tokens_sha256 14a2c4d1); PYTORCH_CUDA_ALLOC_CONF unset; bracket peaks from torch.cuda.memory_stats, reset at every bracket edge, live sets from the allocator's history; window steps 2-8; the bars are the registration's, unchanged on this card; verdict by bench/tpeak/tpeak_reduce.py",
+      "measured_on": "2026-12-16",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/tpeak/RESULTS-tpeak-a1.md",
+        "bench/tpeak/TPEAK-PREREG-AMENDMENT-1.md",
+        "bench/tpeak/TPEAK-PREREG.md",
+        "bench/tpeak/tpeak_reduce.py",
+        "bench/tpeak/receipts/tpeak-l40s-1/tpeak_verdict.json",
+        "bench/tpeak/receipts/tpeak-l40s-1/receipts/fd8.json",
+        "bench/tpeak/receipts/tpeak-l40s-1/receipts/fd32.json",
+        "bench/tpeak/receipts/tpeak-l40s-1/receipts/f32a8.json",
+        "bench/tpeak/receipts/tpeak-l40s-1/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run tpeak-l40s-1 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Registered by Amendment 1 (work item #2213) before the box started; read on its own, beside tpeak-5090-1 (e4b.train.tpeak.estimate-vs-peak.qwen3.5090.2026-12-16). One draw per arm, eight steps. On the requested basis fd8 and f32a8 are within 1,512 B of the RTX 5090's; the allocated peaks of the barred arms differ from it by -1,249,792 B (fd8), +435,200 B (fd32) and -5,455,872 B (f32a8). The workspace-sized blocks are identified by size, not by call. The estimator fix #2225 was checked against these peaks in comments on that pull request; nothing here reads it. USD 0.444."
+    },
+    {
+      "id": "e4b.train.tpeak.peak-bracket.qwen3.l40s.2026-12-16",
+      "package": "experts4bit-qlora",
+      "area": "train",
+      "model": "Qwen/Qwen3-30B-A3B @ ad44e777bcd1",
+      "claim": "Lane TPEAK's Ada box (Amendment 1), one L40S, Qwen3-30B-A3B trained by train.py's own loop at e4b's defaults on packed Alpaca rows: the training peak is the LM loss backward at 8 x 128 tokens per micro-batch (23,144,223,232 B allocated, 589,118,976 B above the highest layer recompute), layer 47's recompute at 32 x 128 (22,556,372,480 B, 4,691,456 B above its MoE backward) with no padded [P, N] delta buffer live, and layer 38's recompute with fp32 adapters (26,806,426,112 B), so P1 to P3 read HELD. The NO-GO on tile-local LoRA B accumulation stands on the ground that the delta does not bind (R1 KEEP), and NF4_QLORA_COMPACT_DELTA stays opt-in: it lowers the 8 x 128 peak by 25,403,904 B (R2 NO CHANGE).",
+      "value": 23144223232,
+      "unit": "B, allocated training peak (steps 2-8) at 8 x 128 tokens per micro-batch: the LM loss backward of step 4's second micro-batch",
+      "hardware": "L40S (sm_89, 46068 MiB, driver 610.57.04, PCIe gen 4 x16), one rented host (Intel Xeon Gold 6430, 128 logical CPUs visible, 503 GiB RAM)",
+      "conditions": "TPEAK-PREREG-AMENDMENT-1.md, pushed alone on registration/tpeak-a1 at 4c37f4e5 before the box started (the registration's launch commit 09f915c8 plus the amendment file), to TPEAK-PREREG.md (#2213), merged by #2219; e4b @4c37f4e5 (0.58.1) + grouped-nf4-gemm @b4c44dbf (0.51.0), and its parent @f0f78573 beside it for pre8 and pre32; torch 2.8.0+cu128, transformers 5.18.0, bitsandbytes 0.50.2; Qwen/Qwen3-30B-A3B @ad44e777, NF4 experts resident with the double-quantized absmax, bf16 attention base; python -m experts4bit_qlora.train's own loop under FAST_TRAIN=1 (e4b's reentrant checkpoint, grouped-nf4-gemm's training path as GNF4_TRAIN_GEMM=auto picks it on this card, torch AdamW, clip, cosine schedule), LoRA r 8 alpha 16 on experts and attention in bf16 (f32a8: fp32), lr 2e-4, seed 0, 8 steps x accumulation 2 of [8, 128] (fd32: [32, 128]) packed Alpaca rows, the same tokens as tpeak-5090-1 (tokens_sha256 14a2c4d1); PYTORCH_CUDA_ALLOC_CONF unset; bracket peaks from torch.cuda.memory_stats, reset at every bracket edge, live sets from the allocator's history; window steps 2-8; the bars are the registration's, unchanged on this card; verdict by bench/tpeak/tpeak_reduce.py",
+      "measured_on": "2026-12-16",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/tpeak/RESULTS-tpeak-a1.md",
+        "bench/tpeak/TPEAK-PREREG-AMENDMENT-1.md",
+        "bench/tpeak/TPEAK-PREREG.md",
+        "bench/tpeak/tpeak_reduce.py",
+        "bench/tpeak/receipts/tpeak-l40s-1/tpeak_verdict.json",
+        "bench/tpeak/receipts/tpeak-l40s-1/receipts/fd8.json",
+        "bench/tpeak/receipts/tpeak-l40s-1/receipts/fd32.json",
+        "bench/tpeak/receipts/tpeak-l40s-1/receipts/f32a8.json",
+        "bench/tpeak/receipts/tpeak-l40s-1/receipts/cd8.json",
+        "bench/tpeak/receipts/tpeak-l40s-1/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run tpeak-l40s-1 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Registered by Amendment 1 (work item #2213) before the box started; read on its own. The same brackets bind as on tpeak-5090-1 (e4b.train.tpeak.peak-bracket.qwen3.5090.2026-12-16), and R1 and R2 read the same. The most [P, N] bytes live at any fd32 window bracket's peak are 198,041,600 B, 768,806,400 B under the binding one. R3's registered pointers, not verdicts: fd8, the loss; fd32, the compact bucket backward. Descriptive, no bar: with E4B_CHUNKED_LM_LOSS=1 at 8 x 128 the peak falls 916,670,976 B and moves to layer 38's recompute. USD 0.444, shared with e4b.train.tpeak.estimate-vs-peak.qwen3.l40s.2026-12-16."
+    },
+    {
+      "id": "e4b.train.tpeak.gnf4-594.qwen3.l40s.2026-12-16",
+      "package": "experts4bit-qlora",
+      "area": "train",
+      "model": "Qwen/Qwen3-30B-A3B @ ad44e777bcd1",
+      "claim": "Lane TPEAK's Ada box (Amendment 1), one L40S, Qwen3-30B-A3B trained by train.py's own loop at e4b's defaults: grouped-nf4-gemm#594 (b4c44dbf against its parent f0f78573) lowers 95 of the 96 MoE-backward brackets of a 32 x 128 step by 123,904,000 to 143,558,656 B (requested), each within its bound of the padded grads it frees early (169,085,440 to 195,640,736 B), leaves every other bracket's requested peak unchanged, and lowers the step's peak by 121,782,704 B (bound 181,960,112 B) as the peak moves from layer 47's MoE backward to its recompute; at 8 x 128, where #594's code does not run, the two builds are the same bytes in all 407 brackets of the step, so P4 to P6 read HELD.",
+      "value": 121782704,
+      "unit": "B, step 2's requested peak at 32 x 128 tokens per micro-batch, grouped-nf4-gemm f0f78573 minus b4c44dbf (#594)",
+      "hardware": "L40S (sm_89, 46068 MiB, driver 610.57.04, PCIe gen 4 x16), one rented host (Intel Xeon Gold 6430, 128 logical CPUs visible, 503 GiB RAM)",
+      "conditions": "TPEAK-PREREG-AMENDMENT-1.md, pushed alone on registration/tpeak-a1 at 4c37f4e5 before the box started (the registration's launch commit 09f915c8 plus the amendment file), to TPEAK-PREREG.md (#2213), merged by #2219; e4b @4c37f4e5 (0.58.1) + grouped-nf4-gemm @b4c44dbf (0.51.0), and its parent @f0f78573 beside it for pre8 and pre32; torch 2.8.0+cu128, transformers 5.18.0, bitsandbytes 0.50.2; Qwen/Qwen3-30B-A3B @ad44e777, NF4 experts resident with the double-quantized absmax, bf16 attention base; python -m experts4bit_qlora.train's own loop under FAST_TRAIN=1 (e4b's reentrant checkpoint, grouped-nf4-gemm's training path as GNF4_TRAIN_GEMM=auto picks it on this card, torch AdamW, clip, cosine schedule), LoRA r 8 alpha 16 on experts and attention in bf16 (f32a8: fp32), lr 2e-4, seed 0, 8 steps x accumulation 2 of [8, 128] (fd32: [32, 128]) packed Alpaca rows, the same tokens as tpeak-5090-1 (tokens_sha256 14a2c4d1); PYTORCH_CUDA_ALLOC_CONF unset; bracket peaks from torch.cuda.memory_stats, reset at every bracket edge, live sets from the allocator's history; window steps 2-8; the bars are the registration's, unchanged on this card; compared in step 2 only, whose parameters are the initial ones in both builds; verdict by bench/tpeak/tpeak_reduce.py",
+      "measured_on": "2026-12-16",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/tpeak/RESULTS-tpeak-a1.md",
+        "bench/tpeak/TPEAK-PREREG-AMENDMENT-1.md",
+        "bench/tpeak/TPEAK-PREREG.md",
+        "bench/tpeak/tpeak_reduce.py",
+        "bench/tpeak/receipts/tpeak-l40s-1/tpeak_verdict.json",
+        "bench/tpeak/receipts/tpeak-l40s-1/receipts/fd32.json",
+        "bench/tpeak/receipts/tpeak-l40s-1/receipts/pre32.json",
+        "bench/tpeak/receipts/tpeak-l40s-1/receipts/fd8.json",
+        "bench/tpeak/receipts/tpeak-l40s-1/receipts/pre8.json",
+        "bench/tpeak/receipts/tpeak-l40s-1/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run tpeak-l40s-1 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Registered by Amendment 1 (work item #2213) before the box started; read on its own, as on tpeak-5090-1 (e4b.train.tpeak.gnf4-594.qwen3.5090.2026-12-16). The 96th MoE backward ran both of its layer's projections on the per-expert loop, which #594 does not change. Each drop is 0.732 to 0.735 of its bound. On the allocated basis, reported and not gated, the 96 MoE brackets differ by 3,615,744 to 149,464,064 B, and over the whole window pre32's peak is 121,992,192 B above fd32's. USD 0.444, shared with e4b.train.tpeak.estimate-vs-peak.qwen3.l40s.2026-12-16."
     }
   ]
 }

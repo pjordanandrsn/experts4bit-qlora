@@ -116,6 +116,28 @@ credits both savings, and no arm fits). The compact delta's own backward is the 
 total left at the fullest step (TC1 amendment 78, FIT for this fixture only; the levers stay opt-in until a default-change PR).
 `e4b.train.4090-fit.field.4090.2026-10-24` ([results](../bench/h2h-2026-10-02/tc1/RESULTS-tc1-pos78fit.md)).
 
+**At e4b's own defaults the training peak is the LM loss backward at 8 × 128 tokens per micro-batch, and a layer's
+recompute at 32 × 128** (lane TPEAK, one RTX 5090, Qwen3-30B-A3B under train.py's loop on packed Alpaca rows, the backward split
+per layer): 23.145 GB allocated at 8 × 128, 22.556 GB at 32 × 128 with no padded delta buffer live, and 26.812 GB with fp32
+adapters, in layer 38's recompute. So the NO-GO on tile-local LoRA B accumulation stands (the delta does not bind) and
+`NF4_QLORA_COMPACT_DELTA` stays opt-in (0.024 GB lower at 8 × 128). `estimate_qlora_footprint` covers the 32 × 128 peak and
+under-prices the other two, by 0.154 GB (the allocator's rounding and two cuBLAS-workspace-sized blocks, which it leaves to the
+caller) and 0.627 GB (down's padded output priced at first_out instead of H, and the activations' fp32 copies).
+grouped-nf4-gemm#594 lowers a 32 × 128 step's peak 0.123 GB (requested), within its bound.
+`e4b.train.tpeak.peak-bracket.qwen3.5090.2026-12-16`, `e4b.train.tpeak.estimate-vs-peak.qwen3.5090.2026-12-16`,
+`e4b.train.tpeak.gnf4-594.qwen3.5090.2026-12-16` ([results](../bench/tpeak/RESULTS-tpeak.md)).
+
+**The same census on Ada and Hopper** (TPEAK Amendment 1, one L40S and one H100 NVL, each read on its own). The L40S reads
+as the RTX 5090: the same brackets bind, and the estimate under-prices 8 × 128 by 0.153 GB and fp32 adapters by 0.622 GB. On
+the H100 NVL the 8 × 128 peak is 23.189 GB, with sm_90's two 32 MiB cuBLAS workspaces live where other cards have 8.5 MB ones,
+and the 32 × 128 peak is a MoE backward (22.937 GB): grouped-nf4-gemm's sm_90 grouped_mm route holds a 0.749 GB dequantized
+expert stack there. So on Hopper the estimate under-prices all three shapes (by 0.197, 0.116 and 0.678 GB) and #594 moves no
+bracket's peak. R1 and R2 read as on the RTX 5090 on both cards.
+`e4b.train.tpeak.peak-bracket.qwen3.l40s.2026-12-16`, `e4b.train.tpeak.estimate-vs-peak.qwen3.l40s.2026-12-16`,
+`e4b.train.tpeak.gnf4-594.qwen3.l40s.2026-12-16`, `e4b.train.tpeak.peak-bracket.qwen3.h100nvl.2026-12-16`,
+`e4b.train.tpeak.estimate-vs-peak.qwen3.h100nvl.2026-12-16`, `e4b.train.tpeak.gnf4-594.qwen3.h100nvl.2026-12-16`
+([results](../bench/tpeak/RESULTS-tpeak-a1.md)).
+
 **On packed 4,096-token rows, Unsloth 2026.9.14 spends 1.161× e4b's GPU time per step (medians of two draws).** The
 wall-clock ratio follows the host: 1.472 on the profiled host, 1.287 and 1.773 on two others. At e4b's defaults its
 training phase peaks 1.04 GB above Unsloth's 24.86 GB (medians of two draws), and 0.30 GB above with the opt-in
@@ -221,6 +243,14 @@ host reuse) each stepped the field recipe at 0.847–0.968 of the code before, h
   tokens). The gradient to the layer input moves by at most 4.62e-3, about what the default moves against itself.
   The registration lets `tokens` be proposed as the default; no pull request has done so.
   `e4b.train.htg.token-gather.qwen3.5090.2026-12-16` ([results](../bench/htg/RESULTS-htg.md))
+
+**A shared basis across expert adapters is not worth building on Qwen3-30B-A3B at r 8** (lane SB, one RTX 5090, two
+1,000-step runs that saved their init). The learned update to gate_up's input factor is shared across experts beyond
+chance in every layer read, but the best 16-direction shared basis holds only a median 0.124 of a typical expert's
+update, against 0.50 for a usable one. Down's output factor does not clear the registered margin (median excess 0.017
+against 0.05). Nothing is licensed and no default moves.
+`e4b.train.sb.shared-input-update.qwen3.5090.2026-12-16`, `e4b.train.sb.output-basis.qwen3.5090.2026-12-16`
+([results](../bench/shared-basis/RESULTS-sb-qwen.md))
 
 **Energy: on a card that already fits the model, 4-bit costs energy.** `bnb.matmul_4bit` costs 1.748× native bf16's
 J/op at decode, 1.601× at prefill and 1.965× in training. The fused 4-bit MoE forward's J/token at batch 4096 is 0.063
@@ -620,6 +650,11 @@ Superseded and retired readings are not repeated here. The register keeps each w
   margin ([results](../bench/hp2/RESULTS-HP2.md)). Neither makes a parity, ahead or behind claim. The held-out losses in
   "Training against other frameworks" above are each framework's own in-loop reading, not a shared evaluator's. HPN
   ([design](../bench/hpn/HPN-DESIGN.md), $0 on an RTX A2000) reads where the evaluator-vs-in-loop gap comes from.
+- **`estimate_qlora_footprint` against e4b's own training peak.** As registered it under-prices 8 × 128 tokens per
+  micro-batch and fp32 adapters on all three cards read, and 32 × 128 on an H100 NVL (lane TPEAK). #2225 has since changed the
+  estimate to price the items those reads name, leaving the allocator's rounding to the caller; no box has run at the changed
+  estimate. `e4b.train.tpeak.estimate-vs-peak.qwen3.5090.2026-12-16`,
+  `e4b.train.tpeak.estimate-vs-peak.qwen3.l40s.2026-12-16`, `e4b.train.tpeak.estimate-vs-peak.qwen3.h100nvl.2026-12-16`
 - **Older documents' debts:** `POST_AUDIT_WORK_QUEUE.md` (Q1–Q4), `TRAIN_PLACEMENT_CERTIFICATE.md` (a scoped S10),
   `LAYOUT_FACTS.md` (training determinism UNKNOWN), and `support_matrix.md`'s footer hash, which no longer matches its
   bytes and is recorded, not fixed, because the file is anchored.

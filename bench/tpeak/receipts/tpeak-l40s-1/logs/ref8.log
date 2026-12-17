@@ -1,0 +1,20 @@
+[22:37:49] loading /root/.cache/huggingface/hub/models--Qwen--Qwen3-30B-A3B/snapshots/ad44e777bcd18fa416d9da3bd8f70d33ebb85d39 via streaming 4-bit loader (CPU-RAM-light)...
+[22:37:50]   host CPUs: 128 visible, quota 30.72, torch threads 64, OMP_NUM_THREADS=None
+[22:37:50]   checkpoint: local directory /root/.cache/huggingface/hub/models--Qwen--Qwen3-30B-A3B/snapshots/ad44e777bcd18fa416d9da3bd8f70d33ebb85d39
+[22:37:50]   fusing + quantizing experts (up to 48x128) to nf4 (streaming)...
+[22:38:10]   quantized experts on 48/48 MoE layers (128 experts each)
+[22:38:10]   loading non-expert weights (attention/embeddings/router/norms/dense-mlp)...
+[22:38:16] [absmax-dq] 48 expert stacks: absmax 1.812 GB -> 0.460 GB (3.938x, bitsandbytes nested statistics)
+[22:38:16] attn LoRA 192 projs | train experts=True attn=True router=False
+[e4b.chunked_lm_loss] chunked LM loss on Qwen3MoeForCausalLM (512-token chunks): training forwards with labels never materialise the [tokens, 151936] logits; only where the stock fp32 logits would reach 1.00 GiB, smaller ones run stock
+[e4b.chunked_lm_loss] held-out loss (E4B_CHUNKED_EVAL_LOSS, default on): no-grad forwards with labels whose fp32 logits reach 1.00 GiB take their loss from the logits in 512-token chunks
+[22:38:16] loaded. trainable: 321,257,472 (lora 321,257,472 + router 0) | offload=off | GPU mem: 18.74 GB
+[22:38:16] preparing dataset (alpaca, response-only loss)...
+[22:38:22] held-out eval loss BEFORE: 2.4235
+[22:38:22] training: 8 steps x grad_accum 2 (seq<= 128), lr=0.0002, cosine+warmup, eval every 1000
+[22:39:06]   step 1/8  loss 1.755  ema 1.755  (44.3s/step, 46 tok/s)
+[22:44:13] training done in 351s | peak GPU mem: 21.05 GB (offload=off)
+[22:44:13] [tr1-census] wrote /root/tpeak-work/out/ref8/tr1_census.json (8 steps)
+[22:44:19] held-out eval loss: BEFORE 2.4235 -> AFTER 1.7751 (delta -0.6484) | best inf
+[22:44:19] saved final adapter (576 tensors) -> /root/tpeak-work/out/ref8/adapter_last.pt ; best kept at adapter_best.pt
+TPEAK_RECEIPT {"arm": "ref8", "status": "ok", "brackets": 2489, "calls": 0, "why": null}

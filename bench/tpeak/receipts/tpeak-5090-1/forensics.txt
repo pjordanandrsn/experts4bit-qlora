@@ -1,0 +1,5 @@
+NVIDIA GeForce RTX 5090, 32607 MiB, 610.57.04, 5, 16
+Model name:                              AMD EPYC 9755 128-Core Processor
+MemTotal:       113302932 kB
+MemAvailable:   110044768 kB
+overlay         160G  398M  160G   1% /

@@ -1,0 +1,11 @@
+{
+ "blob_sha256": "f54a7649479a197268b4c8c87ea5c9602632942c99c74cd8695a2375b6ba3faa",
+ "checked_at": "2026-12-16T14:35:31Z",
+ "commit": "3179de20986c8b867b0f6a8ff61e824fbb3e6102",
+ "package_tree": "f71b312b75bffef2b5fd40146f467df33006f7d0",
+ "path": "bench/shared-basis/SHARED-BASIS-PREREG.md",
+ "ref": "refs/heads/registration/shared-basis",
+ "repo": "experts4bit-qlora",
+ "schema": "registration-state/1",
+ "state": "pushed"
+}
