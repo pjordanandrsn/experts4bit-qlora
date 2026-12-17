@@ -1,0 +1,30 @@
+# dsk-5090-1: kept only in the private receipt store, byte-exact; receipts are never rewritten.
+# sha256, then the file's path within this run's receipt.
+
+# the provider's id for the rental
+98eae347e4677daa66ea81549f0016836878e6da49f06ae6848bac68974d69f5  INSTANCE_ID
+
+# the GPU's UUID: forensics.txt's nvidia-smi line, which outer.log repeats
+74b5e898a6473b724ea227da2597a69f22c7b9e05f5d7c95b26e43c892a7bd6f  forensics.txt
+a3b9f9344cdb28d5a806d66ab7d3a0dd1856291e0a3328663027afd1fbbc3ebe  outer.log
+
+# carries carriage returns from the download's progress output
+5a361bd4498a0bb66f8fada25c36b8f54a57aceec0ad5dce344ad2bdbfad8889  logs/fetch.log
+
+# the run's markers
+9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa  DSK_EXIT_CODE.905310a9a88011a781876ac20c9bdb7a6096f0e7d2337b42afa3f51d9bad9e2c
+d44846116ab4bd77ebaed0d2d80d5a6be6a585baa19784b4780fb2426c101314  DSK_RUN_NONCE
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  DSK_SUCCESS.905310a9a88011a781876ac20c9bdb7a6096f0e7d2337b42afa3f51d9bad9e2c
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  TP_DONE.905310a9a88011a781876ac20c9bdb7a6096f0e7d2337b42afa3f51d9bad9e2c
+
+# the staged data slice, alpaca train[:400]: its sha256 is the registration's DATA_SHA, and the box checked it
+# before the fetch (summary.txt's DSK_DATA line)
+68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5  data.json
+
+# staged copies of this lane's kit that this tree still holds byte for byte: each is the file of that name in
+# bench/dsk/, as at the launch commit c6c68bb6 (registration/dsk); tests/test_dsk_results.py checks them against the
+# tree. The staged dsk_run.sh and staged.sha256 are committed here instead: bench/dsk/ took the cross-lane rules
+# after the box ran, so the tree's copies are no longer the bytes the box ran.
+d9db6be9a38473bcb806a94b857d02b9ed81839f7c0941e3a3c38a2910348116  dsk_box.py
+fb00c82ffff84579289ecd8e8871c749ac4eac86a15480dfcfda97c8c28781a2  dsk_reduce.py
+951e6795fcbfad68a23df06bb9212b89d33198240511f80bc60001cf2bcc85e2  dsk_tiny.py
