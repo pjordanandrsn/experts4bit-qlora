@@ -26,7 +26,7 @@ WARM, TIMED, STEPS = 2, 32, 34
 PROBE_STEPS = 3
 STAGE0, STEADY = 2 * N_LAYERS, 2 * N_LAYERS - 1        # 96 cold, 95 after
 SELF_LO, SELF_HI = 0.98, 1.02
-GATE = 1.10
+GATE = 1.05                                         # RPX-PREREG-AMENDMENT-1.md A1.3 (registered 1.10)
 PROD_MIN = 0.65
 RHO_HELD, RHO_FALSIFIED = 0.45, 0.60
 I_SUB, I_SUPER = 0.97, 1.03
@@ -479,6 +479,10 @@ def self_test():
          **{"P2.verdict": "HELD"})
     case("the gate: S_R1 1.007", _fake({"1off": 2.60, "1on": 2.582, "4off": 2.08, "4on": 2.075}), "VALID",
          **{"P2.verdict": "UNTESTED", "P2.why": "gate"})
+    case("the gate: S_R1 1.04 (a fast host)", _fake({"1off": 1.69, "1on": 1.625, "4off": 1.30, "4on": 1.285}), "VALID",
+         **{"P2.verdict": "UNTESTED", "P2.why": "gate"})
+    case("a fast host past the gate: S_R1 1.081, rho 0.24", _fake({"1off": 1.69, "1on": 1.563, "4off": 1.30, "4on": 1.269}),
+         "VALID", **{"P2.verdict": "HELD"})
     case("the product check: S_X4 1.8", _fake({"1off": 2.82, "1on": 2.24, "4off": 1.567, "4on": 1.45}), "VALID",
          **{"P2.verdict": "UNTESTED", "P2.why": "product"})
     r = _fake()

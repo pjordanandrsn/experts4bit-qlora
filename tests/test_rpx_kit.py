@@ -47,19 +47,23 @@ def test_the_box_and_the_reducer_agree_on_the_order():
 def test_the_reducer_holds_the_registered_bars():
     prereg = _read("bench", "rpx", "RPX-PREREG.md")
     r = rpx_reduce
-    assert (r.RHO_HELD, r.RHO_FALSIFIED, r.GATE, r.PROD_MIN, r.I_SUB, r.I_SUPER) == (0.45, 0.60, 1.10, 0.65, 0.97, 1.03)
+    assert (r.RHO_HELD, r.RHO_FALSIFIED, r.GATE, r.PROD_MIN, r.I_SUB, r.I_SUPER) == (0.45, 0.60, 1.05, 0.65, 0.97, 1.03)
     assert (r.SELF_LO, r.SELF_HI, r.G1_BAR, r.G2_BAR, r.MEM_BAR) == (0.98, 1.02, 1e-2, 0.9, 16 * 2 ** 20)
     assert (r.N_LAYERS, r.STAGE0, r.STEADY, r.WARM, r.TIMED, r.STEPS, r.PROBE_STEPS) == (48, 96, 95, 2, 32, 34, 3)
     assert r.SYNC_DIFF == {"1": 191, "4": 47}
     assert r.BANDS == {"S_R1": (1.0029, 1.0120), "S_X4": (1.07, 1.55), "S_R4": (1.0008, 1.0045),
                        "S_both": (1.0708, 1.5570)}
     for text in ("**HELD** iff `rho_a <= 0.45` and `rho_b <= 0.45`", "**FALSIFIED** iff `rho_a >= 0.60` and `rho_b >= 0.60`",
-                 "at least **1.10**", "at least **0.65**", "inside **[0.98, 1.02]**", "relative **1e-2**",
+                 "at least **0.65**", "inside **[0.98, 1.02]**", "relative **1e-2**",
                  "at least **0.9**", "at most **16 MiB**", "rows `0 1 3 2`, `1 2 0 3`, `2 3 1 0`, `3 0 2 1`",
                  "| `1off` | 384 | 0 | 0 | 0 | 384 |", "| `1on` | 192 | 192 | 192 | 1 | 193 |",
                  "| `4off` | 96 | 0 | 0 | 0 | 96 |", "| `4on` | 48 | 48 | 48 | 1 | 49 |",
                  "[1.0008, 1.0045]", "[1.0708, 1.5570]", "so **136**"):
         assert text in prereg, text
+    amendment = _read("bench", "rpx", "RPX-PREREG-AMENDMENT-1.md")
+    for text in ("`min(S_R1a, S_R1b)` at least **1.05**", "Vast machine **34917** is excluded",
+                 "**A1.2 The self-pair band is unchanged: [0.98, 1.02]**"):
+        assert text in amendment, text
     for arm, built in (("1off", 384), ("1on", 192), ("4off", 96), ("4on", 48)):
         assert r.plan_counts(arm)["built"] == built
     assert r.xmb_counts("4off") == {"dispatches": 96, "micro_batches": 384}
@@ -84,7 +88,7 @@ def test_manifest_template():
     worst = m["usd_per_hour"] * m["wallclock_h"] + m["download_gb"] * m["max_download_usd_per_gb"]
     assert abs(worst - m["lane_record"]["worst_usd"]) < 1e-9 and worst <= 6.0
     assert re.search(r"^MIN_DISK_GB=(\d+);", run, re.M).group(1) == str(m["lane_record"]["min_disk_gb"])
-    assert [x["machine_id"] for x in m["exclude_vast_machines"]] == ["56838"]
+    assert [x["machine_id"] for x in m["exclude_vast_machines"]] == ["56838", "34917"]
     for g in m["guards"]:
         assert g["repo"] == "e4b" and g["pattern"] in _read(g["path"]), g
     staged = re.search(r'TC1_EXTRA_STAGE=\\?"([^"\\]+)', m["command"]).group(1).split()

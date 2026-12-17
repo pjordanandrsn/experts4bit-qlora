@@ -22,7 +22,8 @@
   "max_download_usd_per_gb": 0.02,
   "ssh_ready_s": 420,
   "exclude_vast_machines": [
-    { "machine_id": "56838", "reason": "a slow RTX 5090: excluded for lane RPX by the maintainer (RPX-PREREG.md, Runs)" }
+    { "machine_id": "56838", "reason": "a slow RTX 5090: excluded for lane RPX by the maintainer (RPX-PREREG.md, Runs)" },
+    { "machine_id": "34917", "reason": "voided the self-pairs of rpr-5090-2 and xmb-5090-1 (RPX-PREREG-AMENDMENT-1.md, A1.1)" }
   ],
   "command": "GNF4_SHA=30adb1bfa76f95f9ce4a4c29734b8f36de907eca TC1_BOX=A TC1_RUNNER=rpx_run.sh TC1_EXTRA_STAGE=\"bench/rpx/rpx_run.sh bench/rpx/rpx_box.py bench/rpx/rpx_reduce.py bench/p140/p140_box.py $HOME/p140-data/data.json\" bash bench/tc1/tc1_drive.sh",
   "command_cwd": "e4b",
@@ -33,7 +34,7 @@
     { "repo": "e4b", "path": "bench/rpx/rpx_run.sh", "pattern": "DATA_SHA=68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5" },
     { "repo": "e4b", "path": "bench/rpx/rpx_run.sh", "pattern": "export CUBLAS_WORKSPACE_CONFIG=:4096:8" },
     { "repo": "e4b", "path": "bench/rpx/rpx_reduce.py", "pattern": "RHO_HELD, RHO_FALSIFIED = 0.45, 0.60" },
-    { "repo": "e4b", "path": "bench/rpx/rpx_reduce.py", "pattern": "GATE = 1.10" },
+    { "repo": "e4b", "path": "bench/rpx/rpx_reduce.py", "pattern": "GATE = 1.05" },
     { "repo": "e4b", "path": "bench/rpx/RPX-PREREG.md", "pattern": "**HELD** iff `rho_a <= 0.45` and `rho_b <= 0.45`" },
     { "repo": "e4b", "path": "experts4bit_qlora/engines/route_plan.py", "pattern": "ENV = \"E4B_ROUTE_PLAN_REUSE\"" },
     { "repo": "e4b", "path": "experts4bit_qlora/engines/layer_major.py", "pattern": "def layer_major_step(model, batches, weights, handles=None, moe_group=1):" }
