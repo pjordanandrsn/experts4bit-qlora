@@ -1,0 +1,55 @@
+# xnf-5090-1: kept only in the private receipt store, byte-exact; receipts are never rewritten.
+# sha256, then the file's path within this run's receipt.
+
+# the installed-package list (pip freeze): its numpy line carries a conda build path under a home directory, which
+# the public tree's path rule refuses on an added line
+5be347c3c0b97eea9152600f7bac341512ef7c9ad6fdd0abdd252e96768c9f7d  versions.txt
+
+# carries carriage returns from the download's progress output
+5904e997d55644fac24969710e7aaf63f4315c149cca415e88b20ea4fa1e7cd1  logs/fetch.log
+
+# the run's markers
+9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa  TC1_EXIT_CODE.117068624c7eb6de3c51be066e5260dd4eb8b3e27e77d7528cf7b347e4aea391
+6e18cb01aa2177462a2a66cddf12e949ac4daa55200dc3a36620a5738f3b4d92  TC1_RUN_NONCE
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  TC1_SUCCESS.117068624c7eb6de3c51be066e5260dd4eb8b3e27e77d7528cf7b347e4aea391
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  TP_DONE.117068624c7eb6de3c51be066e5260dd4eb8b3e27e77d7528cf7b347e4aea391
+
+# the shared driver's manifest of the five domain datasets: this lane reads none of them
+38b3508f2d0bb51c7217cfd6768a4866a5b300a158631a7803016c1f9883a9e3  ds_manifest.json
+
+# the staged data slice, alpaca train[:400]: its sha256 is the registration's, and the box checked it before the
+# fetch (summary.txt's XNF_DATA line)
+68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5  data.json
+
+# Python's bytecode cache of staged code, written on the box when the processes imported it
+cc47cd0f1658bf3897a93b50f0894d5c0beba5c17799d936b902f512c1531645  __pycache__/frl_router.cpython-311.pyc
+f9a28ee38c3d29184376580d88bc91c9b66c1437c420754f479a8a9ba167c1ed  __pycache__/p140_box.cpython-311.pyc
+3139bfd6d6e724478eec9189ba45e1eacdff697cab2cb0187a2094b810df429c  __pycache__/xfr_box.cpython-311.pyc
+28f13432474cd9c19b0dd216c4e847081d00ab6ec5f0526403a28e5accc177de  __pycache__/xmb_box.cpython-311.pyc
+f9c7049d6582be03a0ef2643ffe77136f6648e939dc4b9a31c6e051a6c37ea25  __pycache__/xnf_reduce.cpython-311.pyc
+
+# staged copies of committed code, each with the bytes of its file on main at this pull request's base
+# same bytes: bench/frl/frl_router.py
+d7626f7760fd7a8fdf17f2a14120f930ddf80514c97b68bede4062f6738b8d7d  frl_router.py
+# same bytes: bench/flagship-matrix/drivers/n9_datasets.py
+7c6653bf6dd94c307112567638f2dcc0905b71cbde5667cf3ca859f5f6793544  n9_datasets.py
+# same bytes: bench/p140/p140_box.py
+47e887de17a3827e503199a4fba18464f7012290d23e81d0a5ed2b82cde7368a  p140_box.py
+# same bytes: bench/tc1/tc1_arm.py
+434c77c17720944e5564706f4615742f9fdc675e1a9ac57b51c3e2efbffe17c0  tc1_arm.py
+# same bytes: bench/tc1/tc1_reduce.py
+81d4f25c117016a8f205f52718bc34fd249559b95c7724bd6ebc216d517259ea  tc1_reduce.py
+# same bytes: bench/tc1/tc1_run.sh
+7f00c93dbc74953fa7ae105945705947efaa77ba782943d9f4f3c486f4de86ba  tc1_run.sh
+# same bytes: bench/tp4/tp4_alpaca.py
+34761911c2a6986bffbcb72d3ebb5ce56d54834bb2285fec8a6f0b996562535d  tp4_alpaca.py
+# same bytes: bench/xfr/xfr_box.py
+eda30bfff5c4a56a0bd5d7bddce50483f9b9b74dd209cdd67223abc3d538b64e  xfr_box.py
+# same bytes: bench/xmb/xmb_box.py
+ca889a865a149f7175f6a127320bea49a9fa84ea5a6c7868d9efde6de975dfd2  xmb_box.py
+
+# staged copies of this lane's kit: each is the file of that name in bench/xnf/ of this tree, byte for byte, as at
+# the launch commit 9f125fb5 (registration/xnf); tests/test_xnf_results.py checks them against the tree
+5e0f89ae56f384504db50f4f3426fd31164b16d5ed65435a508e0048b1acfcfd  xnf_box.py
+219302d3e5dbc5be63494533054c0181e0c76d881c38e97705977fbdd6ea4e4d  xnf_reduce.py
+877d38127567984d2fafd95b0c9d87fa94df81fc0d8b09bda2d044892424b7a4  xnf_run.sh

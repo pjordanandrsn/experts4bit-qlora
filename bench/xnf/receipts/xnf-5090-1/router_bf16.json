@@ -1,0 +1,231 @@
+{
+ "variant": "bf16",
+ "rounds_run": 12,
+ "stopped_by_deadline": false,
+ "deadline_epoch": 1797537719.0,
+ "receipt": {
+  "router": "bf16",
+  "FRL_ROUTER": null,
+  "probe_dtype": "torch.bfloat16",
+  "switch": {
+   "router": "bf16",
+   "probe": {
+    "weights_dtype": "torch.bfloat16",
+    "logits_dtype": "torch.bfloat16",
+    "indices_dtype": "torch.int64",
+    "tokens": 64,
+    "seed": 2224,
+    "layers": 48
+   },
+   "gradient_checkpointing_at_switch": false,
+   "router_hooks_at_switch": 0
+  },
+  "tf32_at_start": {
+   "allow_tf32": false,
+   "float32_matmul_precision": "highest"
+  },
+  "tf32_at_receipt": {
+   "allow_tf32": false,
+   "float32_matmul_precision": "highest"
+  },
+  "copies": {
+   "xfr_box.py": "eda30bfff5c4a56a0bd5d7bddce50483f9b9b74dd209cdd67223abc3d538b64e",
+   "frl_router.py": "d7626f7760fd7a8fdf17f2a14120f930ddf80514c97b68bede4062f6738b8d7d",
+   "p140_box.py": "47e887de17a3827e503199a4fba18464f7012290d23e81d0a5ed2b82cde7368a"
+  },
+  "evidence": [
+   {
+    "layer": 0,
+    "rebound": false
+   },
+   {
+    "layer": 1,
+    "rebound": false
+   },
+   {
+    "layer": 2,
+    "rebound": false
+   },
+   {
+    "layer": 3,
+    "rebound": false
+   },
+   {
+    "layer": 4,
+    "rebound": false
+   },
+   {
+    "layer": 5,
+    "rebound": false
+   },
+   {
+    "layer": 6,
+    "rebound": false
+   },
+   {
+    "layer": 7,
+    "rebound": false
+   },
+   {
+    "layer": 8,
+    "rebound": false
+   },
+   {
+    "layer": 9,
+    "rebound": false
+   },
+   {
+    "layer": 10,
+    "rebound": false
+   },
+   {
+    "layer": 11,
+    "rebound": false
+   },
+   {
+    "layer": 12,
+    "rebound": false
+   },
+   {
+    "layer": 13,
+    "rebound": false
+   },
+   {
+    "layer": 14,
+    "rebound": false
+   },
+   {
+    "layer": 15,
+    "rebound": false
+   },
+   {
+    "layer": 16,
+    "rebound": false
+   },
+   {
+    "layer": 17,
+    "rebound": false
+   },
+   {
+    "layer": 18,
+    "rebound": false
+   },
+   {
+    "layer": 19,
+    "rebound": false
+   },
+   {
+    "layer": 20,
+    "rebound": false
+   },
+   {
+    "layer": 21,
+    "rebound": false
+   },
+   {
+    "layer": 22,
+    "rebound": false
+   },
+   {
+    "layer": 23,
+    "rebound": false
+   },
+   {
+    "layer": 24,
+    "rebound": false
+   },
+   {
+    "layer": 25,
+    "rebound": false
+   },
+   {
+    "layer": 26,
+    "rebound": false
+   },
+   {
+    "layer": 27,
+    "rebound": false
+   },
+   {
+    "layer": 28,
+    "rebound": false
+   },
+   {
+    "layer": 29,
+    "rebound": false
+   },
+   {
+    "layer": 30,
+    "rebound": false
+   },
+   {
+    "layer": 31,
+    "rebound": false
+   },
+   {
+    "layer": 32,
+    "rebound": false
+   },
+   {
+    "layer": 33,
+    "rebound": false
+   },
+   {
+    "layer": 34,
+    "rebound": false
+   },
+   {
+    "layer": 35,
+    "rebound": false
+   },
+   {
+    "layer": 36,
+    "rebound": false
+   },
+   {
+    "layer": 37,
+    "rebound": false
+   },
+   {
+    "layer": 38,
+    "rebound": false
+   },
+   {
+    "layer": 39,
+    "rebound": false
+   },
+   {
+    "layer": 40,
+    "rebound": false
+   },
+   {
+    "layer": 41,
+    "rebound": false
+   },
+   {
+    "layer": 42,
+    "rebound": false
+   },
+   {
+    "layer": 43,
+    "rebound": false
+   },
+   {
+    "layer": 44,
+    "rebound": false
+   },
+   {
+    "layer": 45,
+    "rebound": false
+   },
+   {
+    "layer": 46,
+    "rebound": false
+   },
+   {
+    "layer": 47,
+    "rebound": false
+   }
+  ]
+ }
+}
