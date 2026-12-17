@@ -87,6 +87,40 @@ def test_the_premise_count_is_the_collected_one():
     assert int(re.search(r"^PREMISE_PASSED=(\d+) ", _read("bench", "bpf", "bpf_run.sh"), re.M).group(1)) == 136 + 45
 
 
+def test_the_driver_registers_every_code_the_runner_returns():
+    """bpf-5090-1: the runner's premise refusal (25) was not among tc1_drive.sh's registered codes, so the launcher read rc 26
+    and recorded HARNESS_ERROR. bpf_drive.sh registers every finish code bpf_run.sh has (the host codes 13, 14, 17 and 18
+    pass through drive_tail on their own)."""
+    run = _read("bench", "bpf", "bpf_run.sh")
+    finish = {int(c) for c in re.findall(r"\bfinish (\d+)", run)} - {0, 13, 14, 17, 18}
+    drive = _read("bench", "bpf", "bpf_drive.sh")
+    call = re.search(r'^drive_finish "\$RUN_DIR/tc1" "\$NONCE" TC1 "([0-9 ]+)"$', drive, re.M)
+    assert call and {int(c) for c in call.group(1).split()} == finish, (call and call.group(1), sorted(finish))
+
+
+@pytest.mark.parametrize("tc1_rc,box_rc,want", [(26, 25, 25), (26, 22, 22), (26, 12, 26), (25, None, 25), (0, None, 0),
+                                                (24, None, 24)])
+def test_the_driver_rereads_only_a_26(tmp_path, tc1_rc, box_rc, want):
+    """The wrapper on a stand-in tc1_drive.sh: a 26 is read again from the fetched directory under BPF's codes (25 and 22
+    pass, a code BPF does not register stays 26); every other exit of tc1_drive.sh passes through unchanged."""
+    import shutil
+    repo = tmp_path / "repo"
+    (repo / "bench" / "bpf").mkdir(parents=True)
+    (repo / "bench" / "tc1").mkdir(parents=True)
+    (repo / "bench" / "common").mkdir(parents=True)
+    shutil.copy(os.path.join(BPF, "bpf_drive.sh"), repo / "bench" / "bpf" / "bpf_drive.sh")
+    shutil.copy(os.path.join(ROOT, "bench", "common", "drive_tail.sh"), repo / "bench" / "common" / "drive_tail.sh")
+    (repo / "bench" / "tc1" / "tc1_drive.sh").write_text(f"exit {tc1_rc}\n")
+    run = tmp_path / "run"
+    (run / "tc1").mkdir(parents=True)
+    (run / "tc1" / "TC1_RUN_NONCE").write_text("n0nce\n")
+    if box_rc is not None:
+        (run / "tc1" / "TC1_EXIT_CODE.n0nce").write_text(f"{box_rc}\n")
+    r = subprocess.run(["bash", str(repo / "bench" / "bpf" / "bpf_drive.sh")], capture_output=True, text=True, timeout=60,
+                       env={"PATH": os.environ.get("PATH", ""), "E4B_RENT_RUN_DIR": str(run)})
+    assert r.returncode == want, (r.returncode, r.stderr)
+
+
 def test_manifest_template():
     m = json.loads(_read("bench", "bpf", "bpf_manifest_template.json"))
     run = _read("bench", "bpf", "bpf_run.sh")
@@ -105,6 +139,7 @@ def test_manifest_template():
         if not f.startswith("$HOME"):
             assert os.path.exists(os.path.join(ROOT, f)), f
     assert "TC1_RUNNER=bpf_run.sh" in m["command"] and "GNF4_SHA=" + bpf_reduce.PINS["gnf4_commit"] in m["command"]
+    assert m["command"].endswith("bash bench/bpf/bpf_drive.sh")             # BPF's codes, not tc1_drive.sh's (Amendment 1)
 
 
 # ------------------------------------------------------------------------------------------------- the rehearsal --

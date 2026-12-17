@@ -26,3 +26,8 @@ line.
   - the manifest template and its guards;
   - a CPU rehearsal that runs the real box script and reducer as processes on a tiny Qwen3-MoE. The change's counters
     bind on every call there, and the reducer VOIDs the rehearsal, as it must.
+- **Amendment 1** (`bench/bpf/BPF-PREREG-AMENDMENT-1.md`, pushed alone): `bpf-5090-1` refused at its premise (USD
+  0.117). Two layer-major cases of the side-stream stream-order test found no copy in flight, because the host outran a
+  timed sleep, and failed before their byte check. The test now gates each copy until its layer is staged and always
+  checks the bytes. `bench/bpf/bpf_drive.sh` hands the box's exit code to the launcher under BPF's own registered codes,
+  so a premise refusal no longer reads as a harness error. Nothing else changes; `bpf-5090-2` is the reading.

@@ -7,7 +7,7 @@
   "hypothesis": "Registered rule (BPF-PREREG.md): on Qwen3-30B-A3B with experts offloaded and enable_fast_train(dgrad=True), P140's recipe and data, layer_major_step at moe_group=1 on one RTX 5090, with E4B_ROUTE_PLAN_REUSE=1 in both arms, arms E4B_BACKWARD_PREFETCH off and on presented four times inside each training step. P2: with self-pairs in [0.98, 1.02], S = min over draws of median_s(off/on) is LICENSED iff >= 1.05 (RPX's gate), SLOWER iff both <= 0.98, else NO_GAIN; REPORTING band [1.10, 1.40] and the hidden fraction of the box's own measured staging time. P1/P1x: flag on/off byte-identical under e4b's deterministic mode at moe_group 1 and 4; P1g the speed run's step-0 gradients; P1s its losses; P3 the extra allocated peak <= one staging + 16 MiB; P4 held-out bits.",
   "expected_result": "receipts .../__BPF_RUN_ID__/tc1/: the bpf tripwire line, warmup.json, census.json, speed.json, probe.json, verdict.json, summary.txt, versions.txt, forensics.txt, logs/ (the staged data slice data.json travels back and is never committed).",
   "success_criteria": "the tripwire and the premise (181 passed, none skipped) pass, the box script writes the warm-up, census, speed and probe records, the reducer writes verdict.json; the receipts are fetched and the box is torn down.",
-  "failure_criteria": "a lever variable set or a pin other than the registered ones or the launch commit (box rc 9), the card or torch (15, 28), less than 120 GB free disk (13) or 64 GiB host RAM (16), the data slice's sha256 (19), a dud box or the model fetch (10), a self-test (21), the premise (25), the reducer (22), which the driver reports; the deadline.",
+  "failure_criteria": "a lever variable set or a pin other than the registered ones or the launch commit (box rc 9), the card or torch (15, 28), less than 120 GB free disk (13) or 64 GiB host RAM (16), the data slice's sha256 (19), a dud box or the model fetch (10), a self-test (21), the premise (25), the reducer (22), which the driver (bench/bpf/bpf_drive.sh, BPF's registered codes) reports; the deadline.",
   "provider": "vast:verified-secure",
   "gpu": "RTX 5090",
   "image": "pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel",
@@ -31,13 +31,18 @@
       "reason": "voided the self-pairs of rpr-5090-2 and xmb-5090-1 (BPF-PREREG.md, Runs)"
     }
   ],
-  "command": "GNF4_SHA=30adb1bfa76f95f9ce4a4c29734b8f36de907eca TC1_BOX=A TC1_RUNNER=bpf_run.sh TC1_EXTRA_STAGE=\"bench/bpf/bpf_run.sh bench/bpf/bpf_box.py bench/bpf/bpf_reduce.py bench/p140/p140_box.py $HOME/p140-data/data.json\" bash bench/tc1/tc1_drive.sh",
+  "command": "GNF4_SHA=30adb1bfa76f95f9ce4a4c29734b8f36de907eca TC1_BOX=A TC1_RUNNER=bpf_run.sh TC1_EXTRA_STAGE=\"bench/bpf/bpf_run.sh bench/bpf/bpf_box.py bench/bpf/bpf_reduce.py bench/p140/p140_box.py $HOME/p140-data/data.json\" bash bench/bpf/bpf_drive.sh",
   "command_cwd": "e4b",
   "guards": [
     {
       "repo": "e4b",
       "path": "bench/tc1/tc1_drive.sh",
       "pattern": "lane TC1, CONTROLLER side"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/bpf/bpf_drive.sh",
+      "pattern": "drive_finish \"$RUN_DIR/tc1\" \"$NONCE\" TC1 \"9 10 15 16 19 21 22 25 28 130\""
     },
     {
       "repo": "e4b",
