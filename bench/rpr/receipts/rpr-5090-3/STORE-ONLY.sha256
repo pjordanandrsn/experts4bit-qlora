@@ -21,10 +21,10 @@ e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  TP_DONE.e4a256
 # before the fetch (summary.txt's RPR_DATA line)
 68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5  data.json
 
-# staged copies of this lane's kit: each is the file of that name in bench/rpr/ of this tree, byte for byte, as at
-# the launch commit a791c444 (registration/rpr); tests/test_rpr_results.py checks them against the tree
+# staged copies of this lane's kit that this tree still holds byte for byte: each is the file of that name in
+# bench/rpr/, as at the launch commit a791c444 (registration/rpr); tests/test_rpr_results.py checks them against the
+# tree. The staged rpr_run.sh and staged.sha256 are committed here instead: bench/rpr/ took the cross-lane rules
+# after the boxes ran, so the tree's copies are no longer the bytes the box ran.
 44b8322f4266b93f7d050ef61c5c8ac725b27a3a3d2d7a7ab3656fa1d4272551  rpr_box.py
 a34a285c348810c1413ed6a37757479b2464d2d6e218e23160520014a4a45fe3  rpr_reduce.py
-7ccd9511a951670416624989dd3687fe25f44c97e9c0c93e28caf8962db74da1  rpr_run.sh
 d6f0ac8d8ebf2b79fa7dbe4c3bd354448798a23e79a80f17d07b43de2ebff954  rpr_tiny.py
-fc3148b12faf7678b8f22c5919c0d2318c7a8f4b6922eed26d4ac823b6314785  staged.sha256

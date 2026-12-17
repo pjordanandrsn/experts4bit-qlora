@@ -54,6 +54,9 @@ The files that decide the reading, byte-identical to the box's:
 - `summary.txt`: the runner's summary, with one line per arm and the verdict line.
 - `versions.txt` and `constraints.txt`: the installed stack, and the pin the install held torch to.
 - `logs/`: the clone (empty), the two installs, the premise and the run.
+- `rpr_run.sh` and `staged.sha256`: the runner the box ran and the staged kit's pin, as staged. `bench/rpr/`'s
+  runner took the cross-lane guard fit after the boxes ran (and its driver the shared tail, liveness and link
+  rules), so these copies, not the tree's, are what ran. They are the bytes at `registration/rpr`'s heads.
 
 ## Checking the verdict
 
@@ -70,7 +73,7 @@ reads the arm, probe and census records and writes the verdict.
 ## What is not here
 
 `SHA256SUMS` lists all 41 files: the 40 of the box's directory as it was fetched, and the launcher's
-`registration.json`. The 15 that are not committed are in `STORE-ONLY.sha256`, each at the same sha256:
+`registration.json`. The 13 that are not committed are in `STORE-ONLY.sha256`, each at the same sha256:
 
 - **`registration.json`**, the launcher's record (above).
 - **`INSTANCE_ID`**, the provider's id for the rental.
@@ -78,8 +81,8 @@ reads the arm, probe and census records and writes the verdict.
 - **`logs/fetch.log`**, which carries carriage returns from the download's progress output.
 - **The run's four marker files.**
 - **`data.json`**, the staged data slice, at the registered sha256.
-- **Five staged copies of this lane's kit:** `rpr_box.py`, `rpr_reduce.py`, `rpr_run.sh`, `rpr_tiny.py` and
-  `staged.sha256`, each with the bytes of its file in `bench/rpr/`.
+- **Three staged copies of this lane's kit:** `rpr_box.py`, `rpr_reduce.py` and `rpr_tiny.py`, each with the bytes
+  of its file in `bench/rpr/`.
 
 The model checkpoint was never in the fetched directory.
 

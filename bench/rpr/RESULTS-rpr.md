@@ -135,8 +135,21 @@ The lane spent USD 2.889 in all.
   its package tree. `rpr-5090-1`'s record is store-only, because its package tree `2a2dc6fa` was never on `main` and
   `scripts/check_premerge_receipts.py` would refuse it, rightly, for good.
 - **Amendment 1** excluded one host, machine 34917 (`rpr-5090-2`'s), for the last spare, and changed nothing else.
-- **The kit in this pull request** is that branch's `bench/rpr/` and `tests/test_rpr_kit.py`, byte for byte. It is the
-  same on all three lane heads.
+- **The kit, as it ran and as it is now.** The kit was the same on all three lane heads, and this pull request first
+  carries it byte for byte (its kit commit). A later commit here then changes two of its scripts. That commit brings
+  them under three repository-wide rules that the kit predates and that CI applies to any new kit:
+  - `rpr_drive.sh` exits through `bench/common/drive_tail.sh` (rc 0 without the success marker is now 24, not 0);
+  - the driver decides a dead lane by launch identity (`bench/common/lane_liveness.sh`), not `pgrep`;
+  - its rsync fetch carries `--no-links`, and a link in the fetched tree is refused;
+  - `rpr_run.sh` carries the pre-install guard fit (rc 41): a 2,400 s install-to-gate allowance, the run's 3,600 s gate
+    and the 600 s reserve, with 25 % headroom.
+
+  Lane RPF's kit (728ec770) made the same changes to its copy of this kit. No arm, count, bar or reducer changed.
+  - `rpr_box.py`, `rpr_reduce.py` and `rpr_tiny.py` are still the bytes the boxes ran.
+  - The runner and the pin the boxes ran are committed in each receipt directory as `rpr_run.sh` and `staged.sha256`,
+    at the sha256 their `SHA256SUMS` records.
+  - The driver the boxes ran stays in git on `registration/rpr`, at each box's lane head.
+  - `tests/test_rpr_results.py` checks the staged copies against the receipts, not against the edited tree.
 
 ## Re-deriving the verdicts
 

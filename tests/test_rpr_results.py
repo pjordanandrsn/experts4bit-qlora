@@ -29,7 +29,10 @@ RUNS = {
     "rpr-5090-3": ("a791c4447bf2006ad5c8e6186a568932e714d80c", "c3fb22dd5ed6d19abdcec5b11d830167ae800f71",
                    "0cb086ccbf5b482d5a5b55128d2a84134185d01828339dcb1d7ed4d60619ac15", True),
 }
-KIT = ("rpr_box.py", "rpr_reduce.py", "rpr_run.sh", "rpr_tiny.py", "staged.sha256")
+KIT_UNCHANGED = ("rpr_box.py", "rpr_reduce.py", "rpr_tiny.py")    # still the tree's bytes: store-only, checked against the tree
+KIT_RAN_AS = ("rpr_run.sh", "staged.sha256")                       # the tree took the cross-lane rules after the boxes ran
+RAN_AS_SHA = {"rpr_run.sh": "7ccd9511a951670416624989dd3687fe25f44c97e9c0c93e28caf8962db74da1",
+              "staged.sha256": "fc3148b12faf7678b8f22c5919c0d2318c7a8f4b6922eed26d4ac823b6314785"}
 
 
 def _sums(run, name):
@@ -80,8 +83,10 @@ def test_the_committed_files_are_the_stores_and_every_file_is_accounted_for(run)
         assert sums[path] == digest, path
     assert sums["verdict.json"] == verdict_sha
     assert ("registration.json" in committed) is reg_committed
-    for name in KIT + ("INSTANCE_ID", "forensics.txt", "outer.log", "data.json", "logs/fetch.log"):
+    for name in KIT_UNCHANGED + ("INSTANCE_ID", "forensics.txt", "outer.log", "data.json", "logs/fetch.log"):
         assert name in store_only, name
+    for name in KIT_RAN_AS:
+        assert name in committed and sums[name] == RAN_AS_SHA[name], name
 
 
 @pytest.mark.parametrize("naive", [True, False], ids=["left-to-right-sum", "this-pythons-sum"])
@@ -175,10 +180,35 @@ def test_no_claim_row_cites_this_lane():
 
 
 @pytest.mark.parametrize("run", sorted(RUNS))
-def test_the_staged_kit_copies_are_this_trees_kit(run):
-    store_only = _sums(run, "STORE-ONLY.sha256")
-    for name in KIT:
-        assert _sha(RPR / name) == store_only[name], (run, name)
+def test_the_staged_kit_copies_are_the_ones_the_receipts_record(run):
+    """The reducer, the box and the fixture are still this tree's bytes. The runner and the staged pin are the ran-as
+    copies committed in the receipt (at SHA256SUMS's sha256): the tree's runner has since taken the guard fit."""
+    sums, store_only = _sums(run, "SHA256SUMS"), _sums(run, "STORE-ONLY.sha256")
+    for name in KIT_UNCHANGED:
+        assert _sha(RPR / name) == store_only[name] == sums[name], (run, name)
+    for name in KIT_RAN_AS:
+        assert _sha(RECEIPTS / run / name) == sums[name] == RAN_AS_SHA[name], (run, name)
+    ran_pin = _sums(run, "staged.sha256")
+    assert ran_pin["rpr_run.sh"] == RAN_AS_SHA["rpr_run.sh"]
+    for name in KIT_UNCHANGED:
+        assert ran_pin[name] == sums[name], (run, name)
+
+
+def test_the_tree_s_runner_differs_from_the_ran_one_only_by_the_guard_fit():
+    """bench/rpr/staged.sha256 pins the tree's runner, and only its rpr_run.sh line moved; the runner's edit adds the
+    guard fit and changes no arm, count or bar (no RPR_ARM, census, reducer or box line differs)."""
+    ran = _sums("rpr-5090-3", "staged.sha256")
+    now = {path: digest for path, digest in ((ln.split("  ", 1)[1], ln.split("  ", 1)[0]) for ln in
+           (RPR / "staged.sha256").read_text().splitlines() if ln and not ln.startswith("#"))}
+    assert now["rpr_run.sh"] == _sha(RPR / "rpr_run.sh") != ran["rpr_run.sh"]
+    assert {k: v for k, v in now.items() if k != "rpr_run.sh"} == {k: v for k, v in ran.items() if k != "rpr_run.sh"}
+    old = (RECEIPTS / "rpr-5090-3" / "rpr_run.sh").read_text().splitlines()
+    new = (RPR / "rpr_run.sh").read_text().splitlines()
+    removed = [ln for ln in old if ln not in new]
+    added = [ln for ln in new if ln not in old]
+    assert all(re.search(r"disk 13, host RAM 16|NEED_FETCH=|can_run\(\)", ln) for ln in removed), removed
+    assert "FIT_HEADROOM_PCT=125   # the guard keeps 25 % headroom over the fit (cross-lane rule)" in added
+    assert not [ln for ln in added if re.search(r"rpr_box\.py|rpr_reduce\.py|PREMISE_PASSED|E4B_ROUTE_PLAN_REUSE", ln)]
 
 
 @pytest.mark.parametrize("run", sorted(RUNS))

@@ -22,3 +22,11 @@
 - **`tests/test_rpr_results.py` re-derives all three verdicts** byte for byte from the committed receipts. It also
   checks the licence quotes against the registration and Amendment 1, and the staged kit copies against the tree.
 - **This pull request also carries the lane's registration, Amendment 1 and kit**, byte-identical to `registration/rpr`.
+- **The kit's driver and runner take the cross-lane rules** that CI applies to a new kit, after the boxes ran, as lane
+  RPF's copy of this kit did (728ec770):
+  - `rpr_drive.sh` exits through `bench/common/drive_tail.sh`, decides a dead lane by launch identity
+    (`bench/common/lane_liveness.sh`), and fetches with `--no-links` and a link refusal;
+  - `rpr_run.sh` carries the pre-install guard fit (rc 41).
+
+  No arm, count, bar or reducer changes. The runner and the pin the boxes ran are committed in each receipt directory,
+  and the results test checks them against the receipts.
