@@ -1,0 +1,52 @@
+# mnull-step-mixtral-l40s-1: kept only in the private receipt store, byte-exact; receipts are never rewritten.
+# sha256, then the file's path within this run's receipt.
+
+# the installed-package list (pip freeze): its lines for the image's conda packages carry build paths under a home
+# directory, which the public tree's path rule refuses on an added line
+6484361def2983daa8001076d988b6bec6aa589e76a44ee122b7731ee0d13c4c  versions.txt
+
+# carries carriage returns from progress output
+b6aaf2d59d3df555f5de831d7047d6e3048c13d552f43e0f087a586fb030e4ac  logs/fetch_mixtral.log
+
+# the run's markers
+9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa  TC1_EXIT_CODE.b56970fe69906e52daa1bda57f2a0a3167e07616431b70f93c69487e42179b6a
+d09622f0294069729b9059c9120592baf670fc1a11bc7895a84e3151f55334e8  TC1_RUN_NONCE
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  TC1_SUCCESS.b56970fe69906e52daa1bda57f2a0a3167e07616431b70f93c69487e42179b6a
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  TP_DONE.b56970fe69906e52daa1bda57f2a0a3167e07616431b70f93c69487e42179b6a
+
+# the shared driver's manifest of the five domain datasets: this lane reads none of them
+38b3508f2d0bb51c7217cfd6768a4866a5b300a158631a7803016c1f9883a9e3  ds_manifest.json
+
+# Python's bytecode cache of staged code, written on the box when the processes imported it
+cff11ec9302ddabde04d7e367c1521bfad0a3fb49e66ce291fdd159607a24952  __pycache__/frl_reduce.cpython-311.pyc
+1bfd5003b03bfecbb4609fcae3d610ed800da2e2b09fa4ce2b5edefc180d083a  __pycache__/frl_router.cpython-311.pyc
+1050830d4fb752003a801bc2812a7dc05a5d545741c53fd04d513afb5c877494  __pycache__/htg_family.cpython-311.pyc
+d798874de713d52034ca9d34eb21bf127ba6cb31b0a9bed7bd0d0c68c607d361  __pycache__/htg_measure.cpython-311.pyc
+85b254b412144dc14fc5740d0b161635aceace0e96e2e2ee6b091ba5270b209d  __pycache__/mnull_null.cpython-311.pyc
+
+# staged copies of committed code at main's 31031150 (the launch commit 754213a0 holds the same bytes)
+# same bytes: bench/frl/frl_reduce.py at 31031150
+b577b7b4b132b857891c23908c601c41a0f3fd2e0f61e2d1701ea1c2a1fbdedf  frl_reduce.py
+# same bytes: bench/frl/frl_router.py at 31031150
+d7626f7760fd7a8fdf17f2a14120f930ddf80514c97b68bede4062f6738b8d7d  frl_router.py
+# same bytes: bench/frl/steps/htg_family.py at 31031150
+6ca196afb6b884ecd070a25c71693fa565acc1969ec5310bd5e52880d134b003  htg_family.py
+# same bytes: bench/frl/steps/htg_measure.py at 31031150
+b4d9f8c91f339b55db125dfc3e635a787519c5f3883164095d958d35eeb8e5ea  htg_measure.py
+# same bytes: bench/flagship-matrix/drivers/n9_datasets.py at 31031150
+7c6653bf6dd94c307112567638f2dcc0905b71cbde5667cf3ca859f5f6793544  n9_datasets.py
+# same bytes: bench/tc1/tc1_arm.py at 31031150
+434c77c17720944e5564706f4615742f9fdc675e1a9ac57b51c3e2efbffe17c0  tc1_arm.py
+# same bytes: bench/tc1/tc1_reduce.py at 31031150
+81d4f25c117016a8f205f52718bc34fd249559b95c7724bd6ebc216d517259ea  tc1_reduce.py
+# same bytes: bench/tc1/tc1_run.sh at 31031150
+7f00c93dbc74953fa7ae105945705947efaa77ba782943d9f4f3c486f4de86ba  tc1_run.sh
+# same bytes: bench/tp4/tp4_alpaca.py at 31031150
+34761911c2a6986bffbcb72d3ebb5ce56d54834bb2285fec8a6f0b996562535d  tp4_alpaca.py
+
+# staged copies of this lane's kit: each is the file of that name in bench/mnull/ of this tree, byte for byte, as at
+# the launch commit 754213a0 (registration/mnull); tests/test_mnull_results.py checks them against the tree
+78d5469f31009d04933114dff306708528d681c5735dec0d9346781c90cf8cf2  mnull_measure_steps.py
+80cb861ca2441bf5521e0025f2201fc7f898b867f2fdc3a319766e93014eccce  mnull_null.py
+d7daa9f2583756bf8f0eedcc6a18da4327de047bb0b5bb7f40527bd41bd3b994  mnull_reduce.py
+a112844b3acfe6d2b14e021fefe4dd67eea9d4ef35806209ac0884bc5889c8ae  mnull_run_steps.sh
