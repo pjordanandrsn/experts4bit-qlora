@@ -9,6 +9,9 @@ less does one layer's forward allocate?
 **P1 to P5 all read HELD, with no VOID, on each of four boxes.** Each box's reducer wrote its verdict, and
 `bench/htg/htg_reduce.py` writes the same file, byte for byte, from that box's receipts committed here.
 
+This is the 1,024-token reading. The 4,096-token reading (Amendments 5, 6, 8 and 9) is in
+[`RESULTS-htg-4k.md`](RESULTS-htg-4k.md).
+
 Box 1, `htg-5090-1`, is read in full below. Three more boxes followed the same day, each registered by an amendment
 that was pushed before its box started: the same card on another machine
 ([Amendment 3](HTG-PREREG-AMENDMENT-3.md)), and an H100 NVL and an L40S ([Amendment 4](HTG-PREREG-AMENDMENT-4.md)).

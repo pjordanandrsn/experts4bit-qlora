@@ -1,0 +1,11 @@
+{
+ "blob_sha256": "916a64914905f4bcf09ecd600dd1a5fa1e09ebfab3a322efe9fecf2b5e198ad2",
+ "checked_at": "2026-12-17T15:18:55Z",
+ "commit": "5d740b5c5f9adf3f6c6e5ebeda37c91758b02707",
+ "package_tree": "47e45d012629bdf001bd272866391ec408603b16",
+ "path": "bench/xfr/XFR-PREREG.md",
+ "ref": "refs/heads/registration/xfr",
+ "repo": "experts4bit-qlora",
+ "schema": "registration-state/1",
+ "state": "pushed"
+}

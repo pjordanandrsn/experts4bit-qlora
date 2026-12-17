@@ -58,17 +58,17 @@ From `docs/claims.json`. Each cell counts the current claims for that family and
 
 | family | `kernel` | `offload` | `parity` | `quality` | `serve` | `train` | newest |
 |---|---|---|---|---|---|---|---|
-| `olmoe` | 1 | - | - | 1 | 14 | 25 | 2026-12-16 |
-| `qwen3_moe` | 5 | - | 4 +1 private | - | 135 +2 private | 137 | 2026-12-16 |
+| `olmoe` | 1 | - | 1 | 1 | 14 | 25 | 2026-12-16 |
+| `qwen3_moe` | 5 | - | 14 +1 private | - | 135 +2 private | 141 | 2026-12-17 |
 | `gemma4_text` | - | - | 2 +1 private | 0 +1 private | 9 | 13 | 2026-10-10 |
 | `granitemoe` | - | - | 0 +1 private | 1 | 19 | 20 | 2026-10-18 |
 | `gpt_oss` | - | - | 1 +1 private | - | 14 | 10 | 2026-10-09 |
-| `mixtral` | 2 | - | - | 1 | 16 | 23 | 2026-12-16 |
+| `mixtral` | 2 | - | 1 | 1 | 16 | 28 | 2026-12-17 |
 | `lfm2_moe` | - | - | - | - | - | 3 | 2026-10-04 |
 | `granitemoehybrid` | - | - | - | - | - | 3 | 2026-10-04 |
 | `ernie4_5_moe` | - | - | - | - | - | 3 | 2026-10-04 |
 | `nemotron_h` | - | - | - | - | - | 3 | 2026-10-04 |
-| `qwen3_5_moe` | - | - | - | - | 7 | 15 | 2026-12-16 |
+| `qwen3_5_moe` | - | - | 1 | - | 7 | 15 | 2026-12-17 |
 
 ## Claims not mapped to a family
 

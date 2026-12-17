@@ -1,0 +1,11 @@
+{
+ "blob_sha256": "7c2aac79188ee86b8f5622a0a68605bd6bc02e733b94b0c8741bdeb8a37b9383",
+ "checked_at": "2026-12-17T13:40:26Z",
+ "commit": "fe2f67f55ed4c7081b412f942dabc758e6b0c946",
+ "package_tree": "47e45d012629bdf001bd272866391ec408603b16",
+ "path": "bench/xmb/XMB-PREREG.md",
+ "ref": "refs/heads/registration/xmb",
+ "repo": "experts4bit-qlora",
+ "schema": "registration-state/1",
+ "state": "pushed"
+}

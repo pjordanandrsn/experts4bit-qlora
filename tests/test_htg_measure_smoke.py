@@ -1046,7 +1046,8 @@ def here(monkeypatch, tmp_path):
     return run
 
 
-@pytest.mark.parametrize("flag,arm", [("rows", "T"), ("tokens", "R"), (None, "T"), ("", "T")])
+# Unset is tokens, the default since lane HTG's reading: it is arm R's flag that an unset environment does not match.
+@pytest.mark.parametrize("flag,arm", [("rows", "T"), ("tokens", "R"), (None, "R"), ("", "R")])
 def test_a_flag_that_is_not_the_arms_refuses_before_the_model_loads(here, flag, arm):
     stage = ("standalone", "--placement", "A") if arm == "T" else ("capture",)
     with pytest.raises(SystemExit, match="E4B_HYBRID_TRAIN_GATHER"):

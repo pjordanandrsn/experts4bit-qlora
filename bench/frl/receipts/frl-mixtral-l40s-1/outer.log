@@ -1,0 +1,31 @@
+family: mixtral (mistralai/Mixtral-8x7B-Instruct-v0.1 @eba92302a2861cdc0098cc54bc9f17cb2c47eb61, 32 layers), disk floor 130 GB
+[2026-12-17T00:11:31Z] frl: install: e4b @b2f64d22b6c3e2761e8260ae657cd3217d579e30, transformers 5.18.0, bitsandbytes 0.50.2 (no grouped-nf4-gemm: nothing measured uses it)
+frl tripwire OK 0.58.1 2.8.0+cu128 5.18.0 0.50.2 NVIDIA L40S (8, 9)
+NVIDIA L40S, 46068 MiB, 615.71.09, 4, 16
+Model name:                              AMD EPYC 9474F 48-Core Processor
+MemTotal:       1056525976 kB
+MemAvailable:   953135584 kB
+overlay         160G  468M  160G   1% /
+fetch decoder OK: brotli 1.2.1 httpx2 2.18.1 huggingface_hub 2.7.0
+[2026-12-17T00:12:19Z] frl: fetch mistralai/Mixtral-8x7B-Instruct-v0.1 @eba92302a2861cdc0098cc54bc9f17cb2c47eb61
+mixtral: fetched 87G on attempt 1 of 3
+[2026-12-17T00:29:09Z] frl: dataset alpaca (tp4_alpaca.py: unsloth/alpaca-cleaned @ pinned revision)
+dataset alpaca sha256=5324987afa4042556953026289e8dbdbe8a936b32832ed9e603b9192b706a2fb
+[2026-12-17T00:29:12Z] frl: process route_R_1_b (FRL_ROUTER=bf16)
+route_R_1_b rc=0 RFM_RECEIPT {"arm": "R", "draw": 1, "switched": 0, "tokens": "e8ac1e5c8463"}
+[2026-12-17T00:29:48Z] frl: process route_C_1_b (FRL_ROUTER=bf16)
+route_C_1_b rc=0 RFM_RECEIPT {"arm": "C", "draw": 1, "switched": 32, "tokens": "e8ac1e5c8463"}
+[2026-12-17T00:30:33Z] frl: process route_R_2_b (FRL_ROUTER=bf16)
+route_R_2_b rc=0 RFM_RECEIPT {"arm": "R", "draw": 2, "switched": 0, "tokens": "e8ac1e5c8463"}
+[2026-12-17T00:31:10Z] frl: process route_C_2_b (FRL_ROUTER=bf16)
+route_C_2_b rc=0 RFM_RECEIPT {"arm": "C", "draw": 2, "switched": 32, "tokens": "e8ac1e5c8463"}
+[2026-12-17T00:31:54Z] frl: process route_R_1_f (FRL_ROUTER=fp32)
+route_R_1_f rc=0 RFM_RECEIPT {"arm": "R", "draw": 1, "switched": 0, "tokens": "e8ac1e5c8463"}
+[2026-12-17T00:32:31Z] frl: process route_C_1_f (FRL_ROUTER=fp32)
+route_C_1_f rc=0 RFM_RECEIPT {"arm": "C", "draw": 1, "switched": 32, "tokens": "e8ac1e5c8463"}
+[2026-12-17T00:33:15Z] frl: process route_R_2_f (FRL_ROUTER=fp32)
+route_R_2_f rc=0 RFM_RECEIPT {"arm": "R", "draw": 2, "switched": 0, "tokens": "e8ac1e5c8463"}
+[2026-12-17T00:33:51Z] frl: process route_C_2_f (FRL_ROUTER=fp32)
+route_C_2_f rc=0 RFM_RECEIPT {"arm": "C", "draw": 2, "switched": 32, "tokens": "e8ac1e5c8463"}
+reduce rc=0 FRL_VERDICT {"part": "a", "verdicts": {"P1": "FALSIFIED", "P2": "REPORTED", "P3": "REPORTED"}, "void": []}
+FRL routes done: 8 of 8 receipts

@@ -300,8 +300,10 @@ def test_mutant_turns_level1_red(kernels, monkeypatch, name):
 
 def test_gather_mode_reads_the_flag(monkeypatch):
     monkeypatch.delenv("E4B_HYBRID_TRAIN_GATHER", raising=False)
-    assert ht._gather_mode() == "rows"
+    assert ht._gather_mode() == "tokens"                  # the default since lane HTG's reading (it was rows)
     monkeypatch.setenv("E4B_HYBRID_TRAIN_GATHER", "")
+    assert ht._gather_mode() == "tokens"
+    monkeypatch.setenv("E4B_HYBRID_TRAIN_GATHER", "rows")
     assert ht._gather_mode() == "rows"
     monkeypatch.setenv("E4B_HYBRID_TRAIN_GATHER", "tokens")
     assert ht._gather_mode() == "tokens"
