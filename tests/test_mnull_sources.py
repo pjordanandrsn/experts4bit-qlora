@@ -1,7 +1,10 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
 """Lane MNULL's pins (bench/mnull/MNULL-PREREG.md): the FRL files the kit stages are FRL's registered ones, the gather
 code is the registration's bytes, arm N's source and patch hashes are the ones the registration and the reducer name,
-and the reducer's FRL constants give the numbers the registration declares."""
+and the reducer's FRL constants give the numbers the registration declares.
+
+The gather code is read as registered: hybrid_train.py from tests/fixtures/mnull (the shipped file moved after the
+registration; see mnull_registered.py), batched.py as shipped."""
 import hashlib
 import importlib.util
 import inspect
@@ -9,7 +12,9 @@ import re
 import statistics
 from pathlib import Path
 
-from experts4bit_qlora.engines import hybrid_train as ht
+import mnull_registered as reg
+
+ht = reg.load()
 
 REPO = Path(__file__).resolve().parents[1]
 MNULL = REPO / "bench" / "mnull"
@@ -41,10 +46,16 @@ def test_the_staged_frl_files_are_frls_registered_copies():
 def test_the_gather_code_is_the_registrations_bytes():
     script = (MNULL / "mnull_run_steps.sh").read_text()
     engines = REPO / "experts4bit_qlora" / "engines"
-    for name in ("hybrid_train.py", "batched.py"):
+    for name, path in (("hybrid_train.py", reg.REGISTERED), ("batched.py", engines / "batched.py")):
         want = re.search(rf'\("{re.escape(name)}", "([0-9a-f]{{64}})"\)', script).group(1)
-        assert _sha(engines / name) == want, f"engines/{name} moved since the registration"
+        assert _sha(path) == want, f"{path.name} is not the registration's {name}"
         assert f"`{want}`" in PREREG
+
+
+def test_the_kept_hybrid_train_is_the_blob_the_registration_names():
+    assert reg.blob_id(reg.REGISTERED.read_bytes()) == reg.BLOB
+    assert f"blob `{reg.BLOB}`" in PREREG
+    assert f"blob ``{reg.BLOB}``" in (MNULL / "mnull_null.py").read_text()
 
 
 def test_arm_ns_source_and_patch_hashes_are_the_registrations():

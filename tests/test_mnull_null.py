@@ -1,7 +1,9 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
-"""Lane MNULL's arm N (bench/mnull/mnull_null.py, MNULL-PREREG.md Stage 0) against the SHIPPED training forward.
+"""Lane MNULL's arm N (bench/mnull/mnull_null.py, MNULL-PREREG.md Stage 0) against the training forward as registered.
 
-The shipped ``_train_forward`` runs in both gather modes (arms A and B), and arm N is the installer's patch of that same
+The forward is the one MNULL's box ran: hybrid_train.py at the registration (blob ce918a13, kept in tests/fixtures/mnull
+since the shipped file moved; see mnull_registered.py), standing in for the shipped module in every test here. The
+registered ``_train_forward`` runs in both gather modes (arms A and B), and arm N is the installer's patch of that same
 function. Only the kernels are stood in for: dense matrices behind ``nf4_grouped`` / ``cpu_grouped``'s signatures,
 injected with ``monkeypatch`` (the hot bus's stand-in dgrad returns bf16, as grouped-nf4-gemm's does). Nothing here
 skips: the imports are plain, so a missing piece fails collection.
@@ -14,10 +16,11 @@ import types
 from fractions import Fraction
 from pathlib import Path
 
+import mnull_registered as reg
 import pytest
 import torch
 
-from experts4bit_qlora.engines import hybrid_train as ht
+ht = reg.load()
 
 REPO = Path(__file__).resolve().parents[1]
 NULL_PATH = REPO / "bench" / "mnull" / "mnull_null.py"
@@ -33,6 +36,12 @@ def _dense(x, w, sizes, eids, out_dtype, transpose):
         r += s
     assert r == x.shape[0]
     return torch.cat(outs)
+
+
+@pytest.fixture(autouse=True)
+def _registered_forward(monkeypatch):
+    """The registered hybrid_train is ``experts4bit_qlora.engines.hybrid_train`` while each test runs."""
+    reg.install(monkeypatch, ht)
 
 
 @pytest.fixture
