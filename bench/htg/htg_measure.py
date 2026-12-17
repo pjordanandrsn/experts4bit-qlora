@@ -7,10 +7,13 @@
 
 The arm is E4B_HYBRID_TRAIN_GATHER in the environment, which enable_hybrid_train reads; --arm must agree with it.
 Fixture: bench/hybrid-g5/g5_run.py's batch, seeds and adapter re-init, restated here so this file runs alone.
+Family (Amendment 7): an htg_family.env in the working directory, read with htg_family.py beside this file; without
+one, nothing about the family is read or written and the process is the registration's.
 Every process writes one htg-proc/1 receipt. bench/htg/htg_reduce.py reads them; nothing here decides a verdict.
 """
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 import time
@@ -53,6 +56,20 @@ def _ratio(a, b) -> float:
     return float((a - b).norm() / b.norm())
 
 
+def _family():
+    """Amendment 7: (name, htg_family module) for the htg_family.env in the working directory, as htg_run.sh reads it,
+    or (None, None) without one. A file the table refuses stops the process before the model loads."""
+    if not Path("htg_family.env").exists():
+        return None, None
+    spec = importlib.util.spec_from_file_location("htg_family", Path(__file__).resolve().parent / "htg_family.py")
+    fam = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fam)
+    try:
+        return fam.staged("."), fam
+    except ValueError as exc:
+        raise SystemExit(f"htg_family.env: {exc}") from None
+
+
 def _manifest(placement: str, n_layers: int, n_experts: int, here: Path):
     if placement == "A":
         from experts4bit_qlora.train import placement_manifest
@@ -75,10 +92,11 @@ def _load(args):
     got = ht._gather_mode()
     if got != want:
         raise SystemExit(f"--arm {args.arm} needs E4B_HYBRID_TRAIN_GATHER={want}; the environment says {got}")
+    family, fam = _family()
     torch.manual_seed(SEED_A)
     tok = AutoTokenizer.from_pretrained(args.snap)
-    model, _cfg = load_moe_4bit_streaming(args.snap, "cuda", torch.bfloat16, r=8, alpha=16, quant_type="nf4",
-                                          arena=args.arena, arena_train=True)
+    model, cfg = load_moe_4bit_streaming(args.snap, "cuda", torch.bfloat16, r=8, alpha=16, quant_type="nf4",
+                                         arena=args.arena, arena_train=True)
     mods = target_modules(model)
     n_layers, n_experts = len(mods), mods[0].num_experts
     manifest, manifest_sha = _manifest(args.placement, n_layers, n_experts, Path(__file__).resolve().parent)
@@ -87,9 +105,14 @@ def _load(args):
     hosts = [lora_of.get(id(m), m) for m in mods]
     g = torch.Generator().manual_seed(SEED_A)
     ids = torch.randint(0, tok.vocab_size, (BATCH, SEQ), generator=g).to("cuda")        # g5_run._fixed_batch
-    return {"torch": torch, "ht": ht, "model": model, "mods": mods, "hosts": hosts, "ids": ids,
-            "enable_count": n, "n_layers": n_layers, "n_experts": n_experts, "manifest_sha": manifest_sha,
-            "flag": got, "loras": [h for h in hosts if isinstance(h, ExpertsLoRA)]}
+    ctx = {"torch": torch, "ht": ht, "model": model, "mods": mods, "hosts": hosts, "ids": ids,
+           "enable_count": n, "n_layers": n_layers, "n_experts": n_experts, "manifest_sha": manifest_sha,
+           "flag": got, "loras": [h for h in hosts if isinstance(h, ExpertsLoRA)]}
+    if family is not None:             # what this process loaded, for the reducer to bind to the table: the snapshot's
+        text = getattr(cfg, "text_config", None) or cfg     # revision, the experts per module, and the config the
+        ctx["family"] = fam.receipt_block(family, revision=Path(args.snap).name, experts=n_experts,   # loader built from
+                                          top_k=text.num_experts_per_tok, hidden=text.hidden_size)
+    return ctx
 
 
 def _reinit_adapters(ctx):
@@ -121,6 +144,8 @@ def _receipt(args, ctx, extra):
                         "e4b_sha": os.environ.get("E4B_SHA", "UNKNOWN"), "gnf4_sha": os.environ.get("GNF4_SHA", "UNKNOWN")},
            "gpu": torch.cuda.get_device_name(),
            "fixture": {"batch": BATCH, "seq": SEQ, "seed": SEED_A}}
+    if "family" in ctx:
+        rec["family"] = ctx["family"]
     rec.update(extra)
     Path(args.out).write_text(json.dumps(rec, indent=1) + "\n")
     print("HTG_RECEIPT " + json.dumps({k: rec[k] for k in ("stage", "arm", "placement", "enable_count")}), flush=True)
