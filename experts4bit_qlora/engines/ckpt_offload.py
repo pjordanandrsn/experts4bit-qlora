@@ -81,21 +81,27 @@ def checkpoint_offload_mode() -> str:
 
 
 def offloaded_checkpoint(fn, *args, **kwargs):
-    """A ``_gradient_checkpointing_func``: the reentrant checkpoint of ``fn`` with its saved inputs in pinned host memory."""
+    """A ``_gradient_checkpointing_func``: the reentrant checkpoint of ``fn`` with its saved inputs in pinned host memory.
+    Under ``E4B_ROUTE_PLAN_REUSE=1`` the recompute reuses the forward's MoE dispatch plans (``engines/route_plan.py``)."""
     import torch
     from torch.utils.checkpoint import checkpoint
 
+    from .route_plan import scoped
+
     kwargs.pop("use_reentrant", None)
     with torch.autograd.graph.save_on_cpu(pin_memory=torch.cuda.is_available()):
-        return checkpoint(fn, *args, use_reentrant=True, **kwargs)
+        return checkpoint(scoped(fn), *args, use_reentrant=True, **kwargs)
 
 
 def reentrant_checkpoint(fn, *args, **kwargs):
-    """A ``_gradient_checkpointing_func``: the reentrant checkpoint of ``fn``, its inputs left on the device (the diagnostic half)."""
+    """A ``_gradient_checkpointing_func``: the reentrant checkpoint of ``fn``, its inputs left on the device (the diagnostic half).
+    Under ``E4B_ROUTE_PLAN_REUSE=1`` the recompute reuses the forward's MoE dispatch plans (``engines/route_plan.py``)."""
     from torch.utils.checkpoint import checkpoint
 
+    from .route_plan import scoped
+
     kwargs.pop("use_reentrant", None)
-    return checkpoint(fn, *args, use_reentrant=True, **kwargs)
+    return checkpoint(scoped(fn), *args, use_reentrant=True, **kwargs)
 
 
 def enable_checkpoint_offload(model, verbose: bool = False, explicit: bool = True, mode: str = "offload") -> int:
