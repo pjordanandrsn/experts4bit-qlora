@@ -1200,7 +1200,7 @@ Register: [`../claims.json`](../claims.json). The position, **measured** (receip
     "tp2/P40 (2026-09-06, one rented RTX 5090, receipts in bench/h2h-20260906/tp2/) extends the Unsloth head-to-head to all six families on one box and one fixture, and its rows are statuses, not one number: positions exist only for Qwen3-30B-A3B (s/step ratio Unsloth/e4b 1.457, e4b faster per step, quality COMPARABLE; it agrees with P38's 1.413 inside the pre-registered anchor band, e4b.train.h2h.unsloth.qwen3.5090.2026-09-06) and Mixtral-8x7B, whose row leads with the footprint trade: e4b trained its experts under CPU offload at roughly one-ninth of Unsloth's resident allocator peak (the registered design; the footprint row e4b.train.h2h.unsloth.mixtral.5090.2026-09-06.footprint -- a trainable-on-smaller-cards capability, quality COMPARABLE) while Unsloth ran resident, its only mode, and what that VRAM buys it is speed per step (s/step ratio 0.361, e4b.train.h2h.unsloth.mixtral.5090.2026-09-06 -- a footprint-vs-speed trade, not a kernel deficit). No position on the other four, and the coverage rows are results, not empty cells: on Granite the comparator attached LoRA to the attention only, a fraction of e4b's trainable count with ExpertsLoRA on every MoE layer (e4b.train.h2h.unsloth.granite.5090.2026-09-06.coverage), and on OLMoE it died at MoE-LoRA engage while both e4b arms trained (e4b.train.h2h.unsloth.olmoe.5090.2026-09-06.coverage); gpt-oss refuses on both sides (P5 held), and Gemma-4's e4b attention-4-bit arms died on the projection-count check (#412, fixed since by #435; the arms have run since in P56 and tp4, all 115 projections converted, and are not licensed because tp1's constant parity band fails every accelerated path on this model, the kernel-free one included: #713; the bf16-attention fast_train path stays as tp1 left it) while Unsloth's arm trained. P38's two-hundred-step curve row (Unsloth lower at the end of the curve) still stands beside any Qwen3 position; per-arm rows are e4b.train.h2h.unsloth.<family>.5090.2026-09-06.arm.*",
     "Attention projection targeting (add_attention_lora and TRAIN_ATTN_4BIT / quantize_attention_projections_4bit) is by module STRUCTURE, never family name: q_proj, k_proj and o_proj must be supported linears; v_proj may be a supported linear or absent/None (Gemma-4 attention_k_eq_v layers). The expected count is len(candidates) from detect_attention_projections, never 4 * n_layers. A layer with q_proj/o_proj but no k_proj is refused. A projection that carries a bias is refused (gpt-oss). Gemma-4 attention-4-bit is supported since lane P67 (2026-09-24, #713): with this detector its arms convert all 115 projections and run VALID (P56 ladder-3, tp4-c-4, P67), and read against the family's own floor -- the reference against its own reorderings (e4b.train.p67.gemma4.attn4-reorder-floor.5090.2026-09-24) instead of tp1's constant 0.05 band against zero -- the fused arm is indistinguishable from that reordering noise (e4b.train.p67.gemma4.fused-attn4.floor-band.5090.2026-09-24)",
     "Double-quantized expert absmax, the CLI trainer's default for resident training since TC1 amendments 28 / 31 and enable_fast_train's since amendment 56 (compress_expert_absmax_(model) in code; E4B_ABSMAX_DQ=0, or enable_fast_train(model, absmax_dq=False), turns it off; for python -m experts4bit_qlora.train =1 requires it): stores each ExpertsLoRA-wrapped NF4 stack's fp32 absmax (one fp32 per 64 weights) in bitsandbytes' nested form (quantize_4bit(compress_statistics=True)'s offset, 8-bit codes and one fp32 per 256 values), about a quarter of the bytes; the absmax VALUES change (lossy against fp32, identical to bitsandbytes' double-quant), and with it off nothing changes. Resident training only: enable_fast_train and the ExpertsLoRA reference loop expand one layer's absmax just in time; expert offload, enable_batched_train, the hot/cold/pipelined/hybrid/NVMe engines and the gpt-oss / DeepSeek-V4 per-expert forwards refuse a compressed model (AbsmaxCompressedError), so attach those engines before enable_fast_train. Its step cost and memory are registered: e4b.train.absmax-dq.mixtral.5090.2026-10-05, e4b.train.absmax-dq.qwen3.5090.2026-10-05, e4b.train.absmax-dq.packed-4k.5090.2026-10-07",
-    "estimate_qlora_footprint's activation line is a stated heuristic, not a measurement, and the estimate excludes the CUDA context and allocator fragmentation; compare it with a measured peak before trusting it on a new card or recipe"
+    "estimate_qlora_footprint's activation line is a stated heuristic, not a measurement, and the estimate excludes the CUDA context and allocator fragmentation; compare it with a measured peak before trusting it on a new card or recipe. It touches no device: without compute_capability it prices the cuBLAS workspaces at a card-independent bound and the frozen projections' GEMMs as grouped-nf4-gemm's fused kernels run them; pass compute_capability (and torch_version, this process's torch by default) for torch's own workspaces on that card and the GEMM route GNF4_TRAIN_GEMM=auto takes there (on sm_90 the grouped_mm route, which dequantizes the present experts to bf16 for each call)"
    ],
    "status": "supported",
    "training_support": {
@@ -2223,6 +2223,28 @@ credits both savings, and no arm fits). The compact delta's own backward is the 
 total left at the fullest step (TC1 amendment 78, FIT for this fixture only; the levers stay opt-in until a default-change PR).
 `e4b.train.4090-fit.field.4090.2026-10-24` ([results](../bench/h2h-2026-10-02/tc1/RESULTS-tc1-pos78fit.md)).
 
+**At e4b's own defaults the training peak is the LM loss backward at 8 × 128 tokens per micro-batch, and a layer's
+recompute at 32 × 128** (lane TPEAK, one RTX 5090, Qwen3-30B-A3B under train.py's loop on packed Alpaca rows, the backward split
+per layer): 23.145 GB allocated at 8 × 128, 22.556 GB at 32 × 128 with no padded delta buffer live, and 26.812 GB with fp32
+adapters, in layer 38's recompute. So the NO-GO on tile-local LoRA B accumulation stands (the delta does not bind) and
+`NF4_QLORA_COMPACT_DELTA` stays opt-in (0.024 GB lower at 8 × 128). `estimate_qlora_footprint` covers the 32 × 128 peak and
+under-prices the other two, by 0.154 GB (the allocator's rounding and two cuBLAS-workspace-sized blocks, which it leaves to the
+caller) and 0.627 GB (down's padded output priced at first_out instead of H, and the activations' fp32 copies).
+grouped-nf4-gemm#594 lowers a 32 × 128 step's peak 0.123 GB (requested), within its bound.
+`e4b.train.tpeak.peak-bracket.qwen3.5090.2026-12-16`, `e4b.train.tpeak.estimate-vs-peak.qwen3.5090.2026-12-16`,
+`e4b.train.tpeak.gnf4-594.qwen3.5090.2026-12-16` ([results](../bench/tpeak/RESULTS-tpeak.md)).
+
+**The same census on Ada and Hopper** (TPEAK Amendment 1, one L40S and one H100 NVL, each read on its own). The L40S reads
+as the RTX 5090: the same brackets bind, and the estimate under-prices 8 × 128 by 0.153 GB and fp32 adapters by 0.622 GB. On
+the H100 NVL the 8 × 128 peak is 23.189 GB, with sm_90's two 32 MiB cuBLAS workspaces live where other cards have 8.5 MB ones,
+and the 32 × 128 peak is a MoE backward (22.937 GB): grouped-nf4-gemm's sm_90 grouped_mm route holds a 0.749 GB dequantized
+expert stack there. So on Hopper the estimate under-prices all three shapes (by 0.197, 0.116 and 0.678 GB) and #594 moves no
+bracket's peak. R1 and R2 read as on the RTX 5090 on both cards.
+`e4b.train.tpeak.peak-bracket.qwen3.l40s.2026-12-16`, `e4b.train.tpeak.estimate-vs-peak.qwen3.l40s.2026-12-16`,
+`e4b.train.tpeak.gnf4-594.qwen3.l40s.2026-12-16`, `e4b.train.tpeak.peak-bracket.qwen3.h100nvl.2026-12-16`,
+`e4b.train.tpeak.estimate-vs-peak.qwen3.h100nvl.2026-12-16`, `e4b.train.tpeak.gnf4-594.qwen3.h100nvl.2026-12-16`
+([results](../bench/tpeak/RESULTS-tpeak-a1.md)).
+
 **On packed 4,096-token rows, Unsloth 2026.9.14 spends 1.161× e4b's GPU time per step (medians of two draws).** The
 wall-clock ratio follows the host: 1.472 on the profiled host, 1.287 and 1.773 on two others. At e4b's defaults its
 training phase peaks 1.04 GB above Unsloth's 24.86 GB (medians of two draws), and 0.30 GB above with the opt-in
@@ -2329,9 +2351,25 @@ host reuse) each stepped the field recipe at 0.847–0.968 of the code before, h
   The registration lets `tokens` be proposed as the default; no pull request has done so.
   `e4b.train.htg.token-gather.qwen3.5090.2026-12-16` ([results](../bench/htg/RESULTS-htg.md))
 
+**A shared basis across expert adapters is not worth building on Qwen3-30B-A3B at r 8** (lane SB, one RTX 5090, two
+1,000-step runs that saved their init). The learned update to gate_up's input factor is shared across experts beyond
+chance in every layer read, but the best 16-direction shared basis holds only a median 0.124 of a typical expert's
+update, against 0.50 for a usable one. Down's output factor does not clear the registered margin (median excess 0.017
+against 0.05). Nothing is licensed and no default moves.
+`e4b.train.sb.shared-input-update.qwen3.5090.2026-12-16`, `e4b.train.sb.output-basis.qwen3.5090.2026-12-16`
+([results](../bench/shared-basis/RESULTS-sb-qwen.md))
+
 **Energy: on a card that already fits the model, 4-bit costs energy.** `bnb.matmul_4bit` costs 1.748× native bf16's
 J/op at decode, 1.601× at prefill and 1.965× in training. The fused 4-bit MoE forward's J/token at batch 4096 is 0.063
 of batch 64's. `e4b.train.energy-honest.5090.2026-10-05` ([results](../bench/p114/RESULTS-p114.md)).
+
+**Hybrid training's token gather reads the same on three GPU architectures.** Lane HTG's reading of
+`E4B_HYBRID_TRAIN_GATHER=tokens` against `rows` was repeated on a second RTX 5090 on another machine, on an H100 NVL
+and on an L40S, each box alone against the same bars. On the three, one layer's forward allocates 63.03 to 65.59 MiB
+less, the layer's output and adapter gradients are the same bytes, and the gradient to the layer input moves by at most
+4.72e-3 (Qwen3-30B-A3B at bf16, a fixture of 1,024 tokens).
+`e4b.train.htg.token-gather.qwen3.5090.2026-12-16.second-host`, `e4b.train.htg.token-gather.qwen3.h100nvl.2026-12-16`,
+`e4b.train.htg.token-gather.qwen3.l40s.2026-12-16` ([results](../bench/htg/RESULTS-htg.md)).
 
 ### Serving
 
@@ -2726,6 +2764,11 @@ Superseded and retired readings are not repeated here. The register keeps each w
   margin ([results](../bench/hp2/RESULTS-HP2.md)). Neither makes a parity, ahead or behind claim. The held-out losses in
   "Training against other frameworks" above are each framework's own in-loop reading, not a shared evaluator's. HPN
   ([design](../bench/hpn/HPN-DESIGN.md), $0 on an RTX A2000) reads where the evaluator-vs-in-loop gap comes from.
+- **`estimate_qlora_footprint` against e4b's own training peak.** As registered it under-prices 8 × 128 tokens per
+  micro-batch and fp32 adapters on all three cards read, and 32 × 128 on an H100 NVL (lane TPEAK). #2225 has since changed the
+  estimate to price the items those reads name, leaving the allocator's rounding to the caller; no box has run at the changed
+  estimate. `e4b.train.tpeak.estimate-vs-peak.qwen3.5090.2026-12-16`,
+  `e4b.train.tpeak.estimate-vs-peak.qwen3.l40s.2026-12-16`, `e4b.train.tpeak.estimate-vs-peak.qwen3.h100nvl.2026-12-16`
 - **Older documents' debts:** `POST_AUDIT_WORK_QUEUE.md` (Q1–Q4), `TRAIN_PLACEMENT_CERTIFICATE.md` (a scoped S10),
   `LAYOUT_FACTS.md` (training determinism UNKNOWN), and `support_matrix.md`'s footer hash, which no longer matches its
   bytes and is recorded, not fixed, because the file is anchored.
@@ -3713,6 +3756,20 @@ Active claims (projection of docs/claims.json, each quoted up to 320 characters;
 - e4b.serve.h2h.vllm-0.32.0.p235.qwen3.b1.5090.2026-10-24 [measured]: Lane P235 (P58's same-box head-to-head at the 0.58.0 release pins, one RTX 5090): vLLM 0.32.0 on Qwen's GPTQ-Int4 checkpoint decodes one request 1.038x as fast as e4b 0.58.0's int4 stack on Qwen3-30B-A3B (287.9 vs 277.4 tok/s, graph_r1 against int4_r1; vLLM 0.30.0 on the same box 1.031), identical prompt ids. …
 - e4b.serve.h2h.vllm-0.32.0.p235.qwen3.b16.5090.2026-10-24 [measured]: Lane P235 (P58's same-box head-to-head at the 0.58.0 release pins, one RTX 5090): at 16 requests vLLM 0.32.0 on Qwen's GPTQ-Int4 checkpoint decodes 1.203x as fast as e4b 0.58.0's int4 stack on Qwen3-30B-A3B (2026.9 vs 1684.9 aggregate tok/s, graph_r1 against int4_r1; vLLM 0.30.0 on the same box 1.187 …
 - e4b.train.htg.token-gather.qwen3.5090.2026-12-16 [measured]: Lane HTG, one RTX 5090, Qwen3-30B-A3B at bf16 on a fixture of 1,024 random token ids: with E4B_HYBRID_TRAIN_GATHER=tokens (opt-in …
+- e4b.train.htg.token-gather.qwen3.5090.2026-12-16.second-host [measured]: Lane HTG's replication box (Amendment 3), a second RTX 5090 on another machine, Qwen3-30B-A3B at bf16 on a fixture of 1,024 random token ids: with E4B_HYBRID_TRAIN_GATHER=tokens against rows, one hybrid-training layer-0 forward on the all-VRAM placement allocates 63.80 MiB less (1,443.30 against 1,507.10 MiB, medians …
+- e4b.train.htg.token-gather.qwen3.h100nvl.2026-12-16 [measured]: Lane HTG on one H100 NVL (Hopper; Amendment 4), Qwen3-30B-A3B at bf16 on a fixture of 1,024 random token ids: with E4B_HYBRID_TRAIN_GATHER=tokens against rows, one hybrid-training layer-0 forward on the all-VRAM placement allocates 65.59 MiB less (1,442.35 against 1,507.94 MiB, medians of 20 calls …
+- e4b.train.htg.token-gather.qwen3.l40s.2026-12-16 [measured]: Lane HTG on one L40S (Ada; Amendment 4), Qwen3-30B-A3B at bf16 on a fixture of 1,024 random token ids: with E4B_HYBRID_TRAIN_GATHER=tokens against rows, one hybrid-training layer-0 forward on the all-VRAM placement allocates 63.03 MiB less (1,446.96 against 1,509.99 MiB, medians of 20 calls …
+- e4b.train.sb.shared-input-update.qwen3.5090.2026-12-16 [measured]: Lane SB, one RTX 5090, Qwen3-30B-A3B expert LoRA at r 8 trained 1,000 steps on Alpaca text in two runs that saved their init: the learned update to each expert's gate_up input factor (A minus its init) shares a subspace across experts beyond independent random subspaces in all 16 read layers of both runs (median F(2r) …
+- e4b.train.sb.output-basis.qwen3.5090.2026-12-16 [measured]: Lane SB, one RTX 5090, Qwen3-30B-A3B expert LoRA at r 8 trained 1,000 steps on Alpaca text in two runs: the experts' down B columns (their outputs in the hidden space) do not share a subspace by the registered margin, DETECTED in 1 of 16 read layers on each run (the energy in the top 16 directions exceeds its null's …
+- e4b.train.tpeak.estimate-vs-peak.qwen3.5090.2026-12-16 [measured]: Lane TPEAK, one RTX 5090, Qwen3-30B-A3B trained by train.py's own loop at e4b's defaults on packed Alpaca rows: estimate_qlora_footprint does not cover the training peak at 8 x 128 tokens per micro-batch (23,145,473,024 B allocated against its 22,991,601,024 B, 153,872,000 B short) or with fp32 adapters (26,811,881,984 …
+- e4b.train.tpeak.peak-bracket.qwen3.5090.2026-12-16 [measured]: Lane TPEAK, one RTX 5090, Qwen3-30B-A3B trained by train.py's own loop at e4b's defaults on packed Alpaca rows: the training peak is the LM loss backward at 8 x 128 tokens per micro-batch (23,145,473,024 B allocated, 592,983,552 B above the highest layer recompute), layer 47's recompute at 32 x 128 (22,555,937,280 B …
+- e4b.train.tpeak.gnf4-594.qwen3.5090.2026-12-16 [measured]: Lane TPEAK, one RTX 5090, Qwen3-30B-A3B trained by train.py's own loop at e4b's defaults: grouped-nf4-gemm#594 (b4c44dbf against its parent f0f78573) lowers 95 of the 96 MoE-backward brackets of a 32 x 128 step by 124,341,248 to 141,966,336 B (requested), each within its bound of the padded grads it frees early …
+- e4b.train.tpeak.estimate-vs-peak.qwen3.h100nvl.2026-12-16 [measured]: Lane TPEAK's Hopper box (Amendment 1), one H100 NVL, Qwen3-30B-A3B trained by train.py's own loop at e4b's defaults on packed Alpaca rows: estimate_qlora_footprint does not cover the training peak at 8 x 128 tokens per micro-batch (23,188,897,792 B allocated against its 22,991,601,024 B, 197,296,768 B short), at 32 x …
+- e4b.train.tpeak.peak-bracket.qwen3.h100nvl.2026-12-16 [measured]: Lane TPEAK's Hopper box (Amendment 1), one H100 NVL, Qwen3-30B-A3B trained by train.py's own loop at e4b's defaults on packed Alpaca rows: the training peak is the LM loss backward at 8 x 128 tokens per micro-batch (23,188,897,792 B allocated, 598,142,976 B above the highest layer recompute), layer 47's MoE backward at …
+- e4b.train.tpeak.gnf4-594.qwen3.h100nvl.2026-12-16 [measured]: Lane TPEAK's Hopper box (Amendment 1), one H100 NVL, Qwen3-30B-A3B trained by train.py's own loop at e4b's defaults: grouped-nf4-gemm#594 (b4c44dbf against its parent f0f78573) changes no bracket's requested peak in a 32 x 128 step. …
+- e4b.train.tpeak.estimate-vs-peak.qwen3.l40s.2026-12-16 [measured]: Lane TPEAK's Ada box (Amendment 1), one L40S, Qwen3-30B-A3B trained by train.py's own loop at e4b's defaults on packed Alpaca rows: estimate_qlora_footprint does not cover the training peak at 8 x 128 tokens per micro-batch (23,144,223,232 B allocated against its 22,991,601,024 B, 152,622,208 B short) or with fp32 …
+- e4b.train.tpeak.peak-bracket.qwen3.l40s.2026-12-16 [measured]: Lane TPEAK's Ada box (Amendment 1), one L40S, Qwen3-30B-A3B trained by train.py's own loop at e4b's defaults on packed Alpaca rows: the training peak is the LM loss backward at 8 x 128 tokens per micro-batch (23,144,223,232 B allocated, 589,118,976 B above the highest layer recompute), layer 47's recompute at 32 x 128 …
+- e4b.train.tpeak.gnf4-594.qwen3.l40s.2026-12-16 [measured]: Lane TPEAK's Ada box (Amendment 1), one L40S, Qwen3-30B-A3B trained by train.py's own loop at e4b's defaults: grouped-nf4-gemm#594 (b4c44dbf against its parent f0f78573) lowers 95 of the 96 MoE-backward brackets of a 32 x 128 step by 123,904,000 to 143,558,656 B (requested), each within its bound of the padded grads it …
 - e4b.parity.rfm.route-flips-accumulate.qwen3.5090.2026-12-16 [measured]: Lane RFM, one RTX 5090, Qwen3-30B-A3B (NF4 experts on e4b's per-expert reference loop) on 2,048 tokens of Alpaca text: computing the experts in fp32 instead of bf16 from the same NF4 bytes flips the router's top-8 set at 2,077 of 94,208 decisions over layers 2 to 47 when each layer reads the bf16 path's own input …
 - e4b.parity.rfm.local-flip-margin.qwen3.5090.2026-12-16 [measured]: Lane RFM, the same run: all 2,157 top-8 sets that flip over layers 1 to 47 (of 96,256 decisions) when each layer reads the bf16 path's own input sit within 2 bf16 ulps of a tie between the router's 8th and 9th logits (bar: 0.90 within 4 ulps), 0.591 of them in their layer's bottom decile of the margin (bar 0.50), and …
 
@@ -3722,4 +3779,4 @@ Open items (no evidence either way):
 - e4b.open.tr2-repro-gap [open]: OPEN: no shipped tool bakes the arena. TRAIN_ARENA takes a path to a pre-baked arena, is undocumented in train.py --help, and nvme_arena.bake_expert_tensors only RELOCATES pre-quantised tensors, so reproducing the TR2 training receipt from published artifacts requires writing a quantise-and-emit step yourself (~60 …
 - e4b.open.int8-offload-confounded [open]: OPEN/DOWNGRADED: 'int8-offload posts the best training eval' is confounded. The audit found an evaluator offset (0.0026-0.0054) the same order as the placement gaps being claimed (0.0015-0.0108), and the bundle's consolidated CSV mislabels host for 6 of 12 repeat jobs.
 
-(476 active claims listed, 3 open, 0 projected; retired and superseded claims are omitted on purpose.)
+(490 active claims listed, 3 open, 0 projected; retired and superseded claims are omitted on purpose.)
