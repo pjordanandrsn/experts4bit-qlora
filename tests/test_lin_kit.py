@@ -1,5 +1,6 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
-"""Lane LIN's kit, statically (bench/lin/LIN-PREREG.md, #2242): the manifest template, how tc1_drive.sh stages and starts
+"""Lane LIN's kit, statically (bench/lin/LIN-PREREG.md and its Amendment 1, #2242): the manifest template and the
+pre-flight's manifest, how tc1_drive.sh stages and starts
 the box script, the house guards every new runner carries (tests/test_lane_guard_fit.py's pre-install fit check,
 tests/test_fetch_no_links.py's rule 8, tests/test_drive_tail_codes.py's driver tail through tc1_drive.sh), and
 lin_measure.py's pieces that need no model: the trainer variables it refuses, the package digest, the ``dW`` trace.
@@ -32,12 +33,15 @@ def _load(name, path):
     return mod
 
 
-def _manifest():
-    return json.loads((LIN / "lin_manifest_template.json").read_text(encoding="utf-8"))
+MANIFESTS = {"main": "lin_manifest_template.json", "pre": "lin_preflight_manifest.json"}
 
 
-def _command():
-    words = shlex.split(_manifest()["command"])
+def _manifest(which="main"):
+    return json.loads((LIN / MANIFESTS[which]).read_text(encoding="utf-8"))
+
+
+def _command(which="main"):
+    words = shlex.split(_manifest(which)["command"])
     env = dict(w.split("=", 1) for w in words if re.match(r"^[A-Z0-9_]+=", w))
     return env, [w for w in words if not re.match(r"^[A-Z0-9_]+=", w)]
 
@@ -52,21 +56,35 @@ def _const(name):
 # the manifest template
 # --------------------------------------------------------------------------- #
 
-def test_the_template_is_one_box_per_seed_with_the_card_left_open():
+def test_the_template_is_an_h100_nvl_box_named_by_the_plan():
     m = _manifest()
-    assert m["run_id"] == "__LIN_RUN_ID__" and m["gpu"] == "__LIN_CARD__"
-    assert m["lane_record"]["card"].startswith("PLACEHOLDER: __LIN_CARD__ is fixed by an amendment")
-    assert m["lane_record"]["status"] == "TEMPLATE_NO_PAID_GO" and "run_id" in m["lane_record"]["filled_at_launch"]
-    assert "lin-s0-<card>-<n>, lin-s1-<card>-<n>, lin-s2-<card>-<n>" in m["lane_record"]["boxes"]
-    assert m["work_id"] == "experts4bit-qlora#2242" and "bench/lin/LIN-PREREG.md" in m["preregistration"]
-    for seed in (0, 1, 2):          # the box script reads every seed from a run id of that form
-        assert re.fullmatch(r"lin-s[012]-.*", f"lin-s{seed}-5090-1")
+    assert m["run_id"] == "__LIN_RUN_ID__" and m["gpu"] == "H100 NVL" and "section 1" in m["lane_record"]["card"]
+    assert m["lane_record"]["status"] == "TEMPLATE_NO_PAID_GO"
+    assert {"run_id (lin_plan.py)", "wallclock_h (lin_plan.py's deadline for the box, at most 3.8 h)"} <= \
+        set(m["lane_record"]["filled_at_launch"])
+    for form in ("lin-s<seed>-h100nvl-<n>", "lin-s<seed>-r24-h100nvl-<n>", "lin-s<seed>-r816-h100nvl-<n>"):
+        assert form in m["lane_record"]["plan"]
+    assert m["work_id"] == "experts4bit-qlora#2242" and "LIN-PREREG-AMENDMENT-1.md" in m["preregistration"]
 
 
-def test_the_worst_case_is_the_rail_and_the_formula_other_templates_use():
-    m, lr = _manifest(), _manifest()["lane_record"]
+def test_the_pre_flight_manifest_is_one_process_on_the_same_card():
+    m, main = _manifest("pre"), _manifest()
+    assert m["run_id"] == "lin-pre-1" and m["gpu"] == "H100 NVL" == main["gpu"]
+    assert m["exclude_vast_machines"] == main["exclude_vast_machines"] and m["image"] == main["image"]
+    env, driver = _command("pre")
+    assert driver == ["bash", "bench/tc1/tc1_drive.sh"] and env["TC1_RUNNER"] == "lin_run.sh"
+    assert env["TC1_EXTRA_STAGE"].split() == ["bench/lin/lin_run.sh", "bench/lin/lin_measure.py",
+                                              "bench/lin/lin_reduce.py", "bench/lin/lin_plan.py"]
+    assert "STEPS 20, EVAL_EVERY 10" in m["hypothesis"] and "read for no prediction" in m["hypothesis"]
+
+
+@pytest.mark.parametrize("which", sorted(MANIFESTS))
+def test_the_worst_case_follows_the_formula_other_templates_use(which):
+    m = _manifest(which)
+    lr = m["lane_record"]
     worst = round(m["wallclock_h"] * m["usd_per_hour"] + m["download_gb"] * m["max_download_usd_per_gb"], 2)
     assert lr["worst_usd"] == worst <= lr["worst_usd_rail"] == 15, (worst, lr)
+    assert m["usd_per_hour"] == 3.5, "the house H100 NVL rate (bench/frl/manifests/frl-step-mixtral-h100nvl-1.json)"
     assert f"{m['wallclock_h']} h x {m['usd_per_hour']:.2f} USD/h" in lr["worst_basis"]
     assert f"{m['download_gb']} GB x {m['max_download_usd_per_gb']} USD/GB download" in lr["worst_basis"]
     assert m["est_usd"] <= m["usd_per_hour"] * m["wallclock_h"]
@@ -74,6 +92,22 @@ def test_the_worst_case_is_the_rail_and_the_formula_other_templates_use():
     assert m["ram"] == int(re.search(r"MIN_RAM_GB=(\d+)", RUNNER.read_text()).group(1))
     assert m["image"] == "pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel" and _const("TORCH_WANT") == "2.8.0+cu128"
     assert lr["launcher_head"] == "9c918090918e02c5eb20c43a65efb9006274568a"
+
+
+def test_the_main_box_wallclock_is_the_most_the_rail_allows():
+    m = _manifest()
+    rail = (15 - m["download_gb"] * m["max_download_usd_per_gb"]) / m["usd_per_hour"]
+    assert m["wallclock_h"] <= rail < m["wallclock_h"] + 0.1 and m["wallclock_h"] < 6
+
+
+def test_the_pre_flight_says_where_it_misses_the_amendments_three_dollars():
+    m = _manifest("pre")
+    lr = m["lane_record"]
+    assert lr["amendment_worst_usd_cap"] == 3 and lr["within_amendment_cap"] is (lr["worst_usd"] <= 3) is False
+    fit_h = (int(_const("INSTALL_TO_GATE_S")) + int(_const("NEED_PROC")) + int(_const("RESERVE"))) \
+        * int(_const("FIT_HEADROOM_PCT")) / 100 / 3600
+    assert fit_h <= m["wallclock_h"] < fit_h + 0.1, "the shortest deadline the box's own guard fit accepts"
+    assert m["download_gb"] * m["max_download_usd_per_gb"] + fit_h * m["usd_per_hour"] > 3
 
 
 def test_machine_34917_is_excluded_as_rpx_and_rpf_exclude_it():
@@ -94,17 +128,18 @@ def test_the_command_stages_the_kit_flat_and_starts_the_runner():
 
 
 def test_every_guard_pattern_is_in_its_file():
-    for g in _manifest()["guards"]:
+    for g in _manifest()["guards"] + _manifest("pre")["guards"]:
         assert g["pattern"] in (REPO / g["path"]).read_text(encoding="utf-8"), f"{g['path']}: {g['pattern']!r}"
 
 
-def test_tc1_drive_stages_the_kit_and_starts_lin_run_with_the_run_id_and_no_lin_variable(tmp_path):
+@pytest.mark.parametrize("which,run_id", [("main", "lin-s1-r816-h100nvl-1"), ("pre", "lin-pre-1")])
+def test_tc1_drive_stages_the_kit_and_starts_lin_run_with_the_run_id_and_no_lin_variable(tmp_path, which, run_id):
     if shutil.which("python3") is None:
         pytest.skip("tc1_drive.sh draws its nonce with python3")
-    env, _ = _command()
+    env, _ = _command(which)
     run_env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": str(tmp_path), **env,
                "E4B_RENT_SSH_HOST": "box.invalid", "E4B_RENT_SSH_PORT": "22", "E4B_RENT_SSH_OPTS": "-o x=y",
-               "E4B_RENT_RUN_DIR": str(tmp_path / "run"), "E4B_RENT_RUN_ID": "lin-s1-5090-1",
+               "E4B_RENT_RUN_DIR": str(tmp_path / "run"), "E4B_RENT_RUN_ID": run_id,
                "E4B_RENT_DEADLINE_EPOCH": "2000000000", "E4B_RENT_INSTANCE_ID": "1", "E4B_SHA": "e4b0" * 10,
                "TC1_DRIVE_DRYRUN": "1", "LIN_REHEARSAL": "1", "LIN_REHEARSAL_STEPS": "4"}
     done = subprocess.run([BASH, "bench/tc1/tc1_drive.sh"], cwd=REPO, env=run_env, capture_output=True, text=True,
@@ -113,8 +148,9 @@ def test_tc1_drive_stages_the_kit_and_starts_lin_run_with_the_run_id_and_no_lin_
     line = done.stdout.strip().splitlines()[-1]
     stage = re.search(r"DRYRUN stage \[([^\]]*)\]", line).group(1).split()
     assert {"lin_run.sh", "lin_measure.py", "lin_reduce.py"} <= set(stage), stage
+    assert ("lin_plan.py" in stage) is (which == "pre")
     start = line.split(" ; start: ", 1)[1].split(" ; poll ", 1)[0]
-    assert start.endswith(" bash lin_run.sh") and "TC1_RUN_ID=lin-s1-5090-1" in start
+    assert start.endswith(" bash lin_run.sh") and f"TC1_RUN_ID={run_id}" in start
     assert "TC1_DEADLINE_EPOCH=2000000000" in start and f"E4B_SHA={'e4b0' * 10}" in start
     assert f"GNF4_SHA={env['GNF4_SHA']}" in start and "LIN_" not in start, "a rented box never sees a LIN_* knob"
 
@@ -277,3 +313,50 @@ def test_the_trainers_evaluations_are_keyed_by_the_step_they_follow(lm):
 def test_non_finite_numbers_are_written_as_strings(lm):
     doc = lm.clean({"a": float("nan"), "b": [float("inf"), -float("inf"), 1.5], "c": {"d": None}})
     assert json.dumps(doc, allow_nan=False) == '{"a": "nan", "b": ["inf", "-inf", 1.5], "c": {"d": null}}'
+
+
+def test_the_run_id_names_the_box():
+    """Amendment 1, section 5: three boxes (every rank), six (ranks {2, 4} and {8, 16}), or the pre-flight; tc1_drive
+    forwards no LIN_* variable, so the run id carries the rank set."""
+    text = RUNNER.read_text()
+    block = text[text.index('case "$RUN_ID" in'):text.index("esac", text.index('case "$RUN_ID" in'))]
+    for line in ('lin-pre-[0-9]*) PREFLIGHT=1; SEED=0; RANKS=16;;', 'lin-s[012]-r24-*)', 'RANKS="2 4";;',
+                 'lin-s[012]-r816-*)', 'RANKS="8 16";;'):
+        assert line in block, line
+    assert block.index("r24-*)") < block.index("lin-s[012]-*)") and block.index("r816-*)") < block.index("lin-s[012]-*)")
+
+
+def test_the_pre_flight_arm_and_its_receipt(lm, monkeypatch):
+    monkeypatch.delenv("LIN_REHEARSAL", raising=False)
+    env = lm.trainer_env("normal", 16, 0, "/m/" + lm.REVISION, "/o", preflight=True)
+    assert env["STEPS"] == "20" and env["EVAL_EVERY"] == "10" and env["R"] == "16" and env["LR"] == "2e-4"
+    base = ["--preflight", "--model", f"/h/{lm.REVISION}", "--revision", lm.REVISION, "--adapters", "/o"]
+    ok = lm._parser().parse_args(base + ["--draw", "normal", "--rank", "16", "--seed", "0",
+                                         "--out", "receipts/lin_pre_s0_r16_normal.json"])
+    assert lm.check_args(ok) == []
+    bad = lm._parser().parse_args(base + ["--draw", "normal", "--rank", "2", "--seed", "0",
+                                          "--out", "receipts/lin_pre_s0_r2_normal.json"])
+    assert any("pre-flight is the arm" in w for w in lm.check_args(bad))
+    plain = lm._parser().parse_args(base[1:] + ["--draw", "normal", "--rank", "16", "--seed", "0",
+                                                "--out", "receipts/lin_pre_s0_r16_normal.json"])
+    assert any("must be named lin_s0_r16_normal.json" in w for w in lm.check_args(plain))
+
+
+def test_the_clip_factors_at_steps_1_and_2(lm):
+    assert lm.clip_factor(0.5, 1.0) == 1.0 and lm.clip_factor(1.0, 1.0) == 1.0 and lm.clip_factor(4.0, 1.0) == 0.25
+    assert lm.clip_factor(None, 1.0) is None and math.isnan(lm.clip_factor(float("nan"), 1.0))
+    blk = lm.clip_record({"1": {"norm": 2.0, "max_norm": 1.0, "a": 0.5}, "2": {"norm": 2.5, "max_norm": 1.0, "a": 0.4}})
+    assert math.isclose(blk["k"], 1.25) and blk["1"]["a"] == 0.5
+    assert lm.clip_record({})["k"] is None
+    red = _load("lin_reduce_for_kit", LIN / "lin_reduce.py")
+    assert math.isclose(red.clip_k({"clip": blk}), blk["k"]), "the reducer reads the k lin_measure writes"
+
+
+def test_the_time_split_partitions_the_process(lm, monkeypatch):
+    rec = lm.Recorder.__new__(lm.Recorder)
+    rec.steps = [{"wall_s": 2.0}, {"wall_s": 3.0}, {"wall_s": None}]
+    rec.eval_walls = [1.0, 1.5]
+    monkeypatch.setenv("LIN_BOX_STARTED", "1000")
+    t = lm.timing(rec, 20.0, 1600.0)
+    assert (t["steps_s"], t["step_mean_s"], t["evals_s"], t["eval_mean_s"], t["load_s"]) == (5.0, 2.5, 2.5, 1.25, 12.5)
+    assert t["box_setup_s"] == 600.0 and t["evals"] == 2

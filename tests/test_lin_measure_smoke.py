@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
-"""Lane LIN's kit, rehearsed on a CPU before any paid run (bench/lin/LIN-PREREG.md, #2242).
+"""Lane LIN's kit, rehearsed on a CPU before any paid run (bench/lin/LIN-PREREG.md and its Amendment 1, #2242).
 
 Two rehearsals, both through the REAL package trainer: ``experts4bit_qlora/train.py``'s ``main()``, unchanged, with
 ``bench/lin/lin_measure.py``'s recorders around it, on a tiny Qwen3.5-MoE (transformers' ``Qwen3_5MoeForCausalLM``: two
@@ -12,7 +12,9 @@ layers, one Gated DeltaNet and one full attention, 8 experts, top-2, hidden and 
   them, started with the environment ``tc1_drive.sh`` passes. Its twelve ``lin_measure.py`` processes are real separate
   processes in the registered rotated order, then the real reducer. They run as a rehearsal (``LIN_REHEARSAL=1``:
   ``STEPS`` 4, ``EVAL_EVERY`` 2, ``N_TRAIN`` 64, ``TOKEN_BUDGET`` 256), which the receipts and the verdict say. The
-  reducer reads every arm; a later failed process leaves a VOID row, and a NaN loss a DIVERGED one.
+  reducer reads every arm; a later failed process leaves a VOID row, and a NaN loss a DIVERGED one. The same script
+  also runs as Amendment 1's pre-flight (``lin-pre-1``: one process, then lin_plan.py's plan) and as a split box
+  (``lin-s<seed>-r816-...``: ranks 8 and 16 only).
 
 The trainer cannot run on a CPU unchanged (``DEVICE = "cuda"``, ``torch.cuda.synchronize()`` and the peak-memory calls),
 so these are stood in for, in the measuring processes only: the trainer's ``DEVICE`` (``cpu``), ``torch.cuda``'s
@@ -43,6 +45,7 @@ import pytest
 REPO = Path(__file__).resolve().parents[1]
 LIN = REPO / "bench" / "lin"
 TEMPLATE = LIN / "lin_manifest_template.json"
+PREFLIGHT_MANIFEST = LIN / "lin_preflight_manifest.json"
 BASH = shutil.which("bash") or "/bin/bash"
 REV = "995ad96eacd98c81ed38be0c5b274b04031597b0"
 E4B_SHA, RUN_NONCE = "e4b0" * 10, "11n5m0ke" * 5
@@ -199,7 +202,7 @@ def run_measure(argv):
         mp.setitem(sys.modules, k, None)
     lm = _load("lin_measure_env", Path(argv[0]).resolve())
     args = lm._parser().parse_args(argv[1:])
-    os.environ.update(lm.trainer_env(args.draw, args.rank, args.seed, args.model, args.adapters))
+    os.environ.update(lm.trainer_env(args.draw, args.rank, args.seed, args.model, args.adapters, args.preflight))
     install_standins(mp)
     import experts4bit_qlora.train as train
     mp.setattr(train, "DEVICE", "cpu")
@@ -227,7 +230,8 @@ def _kind(argv, stdin=""):
                             ("load_dataset", "dataset"), ("launch.json", "launch read")):
             if token in argv[1]:
                 return kind
-    return {"lin_measure.py": "measure", "lin_reduce.py": "reduce"}.get(Path(argv[0]).name, repr(argv))
+    return {"lin_measure.py": "measure", "lin_reduce.py": "reduce", "lin_plan.py": "plan"}.get(Path(argv[0]).name,
+                                                                                             repr(argv))
 
 
 def _log(event):
@@ -298,7 +302,7 @@ def _box_python(argv):
             print("LIN_RECEIPT replayed " + out)
             return 0
         return run_measure(argv)
-    if kind == "reduce":
+    if kind in ("reduce", "plan"):
         sys.argv = list(argv)
         try:
             runpy.run_path(argv[0], run_name="__main__")
@@ -316,12 +320,12 @@ def _box_python(argv):
 # the sandbox: what tc1_drive.sh stages, where it stages it, started as it starts it
 # --------------------------------------------------------------------------- #
 
-def _manifest():
-    return json.loads(TEMPLATE.read_text())
+def _manifest(path=TEMPLATE):
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
-def _command():
-    words = shlex.split(_manifest()["command"])
+def _command(path=TEMPLATE):
+    words = shlex.split(_manifest(path)["command"])
     env = dict(w.split("=", 1) for w in words if re.match(r"^[A-Z0-9_]+=", w))
     return env, [w for w in words if not re.match(r"^[A-Z0-9_]+=", w)]
 
@@ -341,8 +345,8 @@ exit 0
 '''
 
 
-def _stage(root, **more_env):
-    env, driver = _command()
+def _stage(root, manifest=TEMPLATE, **more_env):
+    env, driver = _command(manifest)
     assert driver == ["bash", "bench/tc1/tc1_drive.sh"], driver
     w = root / "tc1"
     for d in (w / "logs", root / "bin", root / "hub"):
@@ -389,8 +393,8 @@ def _run(root, w, runner, env):
     return types.SimpleNamespace(root=root, w=w, rc=done.returncode, calls=_calls(root), env=env)
 
 
-def _rehearse(root, **more_env):
-    return _run(root, *_stage(root, **more_env))
+def _rehearse(root, manifest=TEMPLATE, **more_env):
+    return _run(root, *_stage(root, manifest, **more_env))
 
 
 def _evidence(w):
@@ -536,11 +540,19 @@ def test_every_receipt_binds_and_the_step_hook_finds_the_second_step(box):
     launch = json.loads((box.w / "launch.json").read_text())
     assert launch["main_merged"] is True and launch["package_tree"] == TREE and launch["lane_head"] == E4B_SHA
     assert launch["seed"] == 0 and launch["run_id"] == "lin-s0-cpu-1"
-    receipts, launches, notes = red.load([box.w])
+    receipts, launches, origin, notes = red.load([box.w])
+    assert launch["ranks"] == [2, 4, 8, 16] and launch["preflight"] is False and notes == []
     for r, d in order(0):
         rec = receipts[(0, r, d)]
-        assert red.void_reasons((0, r, d), rec, launches[0], E4B_SHA, TREE, rehearsal=True) == [], (r, d)
-        assert red.void_reasons((0, r, d), rec, launches[0], E4B_SHA, TREE)          # a rehearsal is never a reading
+        own = launches[origin[(0, r, d)]]
+        assert red.void_reasons((0, r, d), rec, own, E4B_SHA, TREE, rehearsal=True) == [], (r, d)
+        assert red.void_reasons((0, r, d), rec, own, E4B_SHA, TREE)                  # a rehearsal is never a reading
+        assert rec["schema"] == "lin-receipt/2" and rec["preflight"] is False
+        assert set(rec["clip"]) == {"1", "2", "k"} and rec["clip"]["1"]["norm"] == rec["steps"][0]["grad_norm"]
+        assert rec["clip"]["2"]["a"] == min(1.0, 1.0 / rec["steps"][1]["grad_norm"])
+        timing = rec["timing"]
+        assert timing["evals"] == 4 and timing["load_s"] > 0 and timing["box_setup_s"] > 0
+        assert math.isclose(timing["load_s"] + timing["steps_s"] + timing["evals_s"], timing["process_s"])
         assert rec["first_nonzero_lr"]["step"] == 2 and rec["steps"][0]["lr"] == 0.0 < rec["steps"][1]["lr"]
         assert rec["draw_check"]["lora_init"] == [d] and rec["draw_check"]["rank"] == r
         assert rec["path"]["fast_train"] is False and rec["path"]["offload_experts"] is False
@@ -557,13 +569,15 @@ def test_the_mechanism_holds_through_the_real_trainer(box):
     """P1, P2 and P3 against fanin_normal, on the tiny model's d_in (64), read by the reducer from the box's receipts:
     the trainer does with the draw what the registration's mechanism says (and the CPU clips nothing at these losses)."""
     red = _load("lin_reduce_staged", box.w / "lin_reduce.py")
-    receipts, launches, _ = red.load([box.w])
-    status = red.statuses(receipts, launches, E4B_SHA, TREE, rehearsal=True)
+    receipts, launches, origin, _ = red.load([box.w])
+    status = red.statuses(receipts, launches, E4B_SHA, TREE, rehearsal=True, origin=origin)
     assert {v[0] for k, v in status.items() if k[0] == 0} == {"OK"}
     for name in ("P1", "P2", "P3"):
         _, numbers = red.scale_prediction(name, receipts, status, {"gate_up": 64, "down": 64})
         cells = numbers["cells"]
         assert len(cells) == 8 and all(c["ok"] for c in cells), (name, [c for c in cells if not c["ok"]])
+        if name != "P1":                                   # nothing clips at steps 1 and 2 here: every k is 1, every cell graded
+            assert numbers["graded_cells"] == 8 and {c["k_normal"] for c in cells} == {1.0}
 
 
 def test_the_box_wrote_the_verdict_its_own_reducer_writes(box):
@@ -612,6 +626,7 @@ def test_a_failed_later_process_does_not_stop_the_box_and_leaves_a_void_row(box,
 @pytest.mark.parametrize("env,code,needle", [
     ({"GNF4_SHA": "846b512b905468c08f5748943d08769b572affa2"}, 9, "PIN REFUSED: GNF4_SHA="),
     ({"TC1_RUN_ID": "lin-cpu-1"}, 78, "RUN ID REFUSED: lin-cpu-1"),
+    ({"TC1_RUN_ID": "lin-s0-r48-cpu-1"}, 78, "RUN ID REFUSED: lin-s0-r48-cpu-1 names a rank set other than r24 or r816"),
     ({"FAST_TRAIN": "1"}, 9, "ENV REFUSED: lever or trainer variable(s) set: FAST_TRAIN"),
     ({"E4B_LORA_INIT": "fanin_normal"}, 9, "ENV REFUSED: lever or trainer variable(s) set: E4B_LORA_INIT"),
     ({"LIN_SMOKE_PROBE": "ok torch=2.8.0+cu128 cc=8.9 name=NVIDIA_L40S"}, 15, "refused: card"),
@@ -619,7 +634,7 @@ def test_a_failed_later_process_does_not_stop_the_box_and_leaves_a_void_row(box,
     ({"LIN_SMOKE_PROBE": "no-cuda torch 2.8.0+cu128"}, 18, "BOX_REFUSED cuda=unusable"),
     ({"LIN_SMOKE_FREE_GB": "119"}, 13, "BOX REFUSED: 119 GB free"),
     ({"LIN_SMOKE_RAM_GB": "63"}, 16, "BOX REFUSED: 63 GiB host RAM"),
-], ids=["gnf4-pin", "run-id", "lever", "draw-from-outside", "card", "torch", "cuda", "disk", "ram"])
+], ids=["gnf4-pin", "run-id", "rank-set", "lever", "draw-from-outside", "card", "torch", "cuda", "disk", "ram"])
 def test_a_refusal_before_the_install_costs_nothing(tiny, tmp_path, env, code, needle):
     bad = _rehearse(tmp_path, **env)
     summary = _exit_files(bad, code)
@@ -664,6 +679,48 @@ def test_the_box_codes_are_the_documented_ones():
     head = script.split("set -uo pipefail", 1)[0]
     for c in codes[1:-1]:
         assert re.search(rf"\b{c}\b", head), f"exit code {c} is not documented in the header"
+
+
+# --------------------------------------------------------------------------- #
+# Amendment 1, section 5: the pre-flight and a split box
+# --------------------------------------------------------------------------- #
+
+def test_the_pre_flight_box_runs_one_process_and_writes_the_plan(tiny, tmp_path):
+    run = _rehearse(tmp_path, PREFLIGHT_MANIFEST, TC1_RUN_ID="lin-pre-1", LIN_REHEARSAL_STEPS="6",
+                    LIN_REHEARSAL_EVAL_EVERY="3")
+    summary = _exit_files(run, 0)
+    assert "LIN pre-flight done: its receipt and lin_plan.json" in summary and "plan rc=0 LIN_PLAN {" in summary
+    measured = [c for c in run.calls if c["kind"] == "measure"]
+    assert len(measured) == 1 and measured[0]["argv"][:2] == ["lin_measure.py", "--preflight"]
+    a = measured[0]["argv"]
+    assert (a[a.index("--rank") + 1], a[a.index("--draw") + 1], a[a.index("--seed") + 1]) == ("16", "normal", "0")
+    assert [c["kind"] for c in run.calls][-2:] == ["measure", "plan"]
+    assert not any(c["kind"] == "reduce" and "--self-test" not in c["argv"] for c in run.calls), "no reducer reads it"
+    assert os.listdir(run.w / "receipts") == ["lin_pre_s0_r16_normal.json"]
+    rec = json.loads((run.w / "receipts" / "lin_pre_s0_r16_normal.json").read_text())
+    assert rec["schema"] == "lin-preflight/1" and rec["preflight"] is True and rec["env"]["R"] == "16"
+    assert len(rec["steps"]) == 6 and rec["timing"]["evals"] == 4 and rec["timing"]["box_setup_s"] > 0
+    launch = json.loads((run.w / "launch.json").read_text())
+    assert launch["preflight"] is True and launch["ranks"] == [16] and launch["seed"] == 0
+    plan = json.loads((run.w / "lin_plan.json").read_text())
+    assert plan["rehearsal"] is True and plan["outcome"] in ("THREE", "SIX", "STOP")
+    assert math.isclose(plan["T_s"], rec["timing"]["load_s"] + 200 * rec["timing"]["step_mean_s"]
+                        + 5 * rec["timing"]["eval_mean_s"])
+    red = _load("lin_reduce_preflight", run.w / "lin_reduce.py")
+    doc = red.reduce_dirs([run.w], E4B_SHA, TREE, rehearsal=True)
+    assert {v["why"][0] for v in doc["runs"].values()} == {"receipt missing"}, "the reducer never reads the pre-flight"
+
+
+def test_a_split_box_runs_its_two_ranks_in_the_registered_order(tiny, tmp_path):
+    stub = tmp_path / "stubs"
+    (stub / "receipts").mkdir(parents=True)
+    for r, d in order(1):
+        (stub / "receipts" / f"{_tag(1, r, d)}.json").write_text("{}\n")
+    run = _rehearse(tmp_path / "box", TC1_RUN_ID="lin-s1-r816-cpu-1", LIN_SMOKE_REPLAY=str(stub))
+    summary = _exit_files(run, 0)
+    assert "LIN seed 1 done: 6 of 6 receipts" in summary and "ranks=8,16" in summary
+    assert _measured(run) == [_tag(1, r, d) for r, d in order(1) if r in (8, 16)]
+    assert json.loads((run.w / "launch.json").read_text())["ranks"] == [8, 16]
 
 
 if __name__ == "__main__":

@@ -1,6 +1,7 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
-"""Lane LIN's reducer (bench/lin/lin_reduce.py) on synthetic receipts: every verdict path, the bars at their edges, and
-mutants (a wrong bar, a swapped ratio, a swapped width, another statistic) that the edge cases turn red.
+"""Lane LIN's reducer (bench/lin/lin_reduce.py, LIN-PREREG.md as Amendment 1 amends it) on synthetic receipts: every
+verdict path, the bars at their edges, Amendment 1's clip-factor gate, data digests, DIVERGED rule and boxes, and mutants
+(a wrong bar, a swapped ratio, a swapped width, another statistic, a wrong k tolerance) that the edge cases turn red.
 
 The synthetic receipts (``lin_reduce.synthetic``) obey the registration's mechanism: against ``fanin_normal`` the first
 backward's B-gradient RMS and ``||dW||`` are exactly sqrt(3 d_in) / r smaller and B's update is the same; against
@@ -53,7 +54,7 @@ def _put(rec, which, proj, value):
 
 def _with_ratio(lr, name, target, rank=2, proj="gate_up", seed=0):
     """Receipts where one cell's ratio, ``normal`` over the prediction's other draw, is ``target``."""
-    which, other, _, _ = lr.TABLE[name]
+    which, other = lr.TABLE[name][:2]
     receipts, launches = _runs(lr)
     va = lr.quantity(receipts[(seed, rank, "normal")], which, proj)
     _put(receipts[(seed, rank, other)], which, proj, va / target)
@@ -319,9 +320,16 @@ def test_a_nan_loss_is_diverged_a_result_not_a_void(lr):
     assert doc["runs"]["lin_s2_r2_fanin_normal"] == {"status": "DIVERGED", "why": []}
     v = doc["verdicts"]
     assert v["P1"] == v["P2"] == v["P3"] == "HELD", "a NaN at step 151 does not touch the first two steps"
-    assert v["P4"] == v["P5"] == v["P7"] == "DIVERGED" and v["P6"] == "HELD"
-    assert doc["numbers"]["P5"]["cells"]["r2 fanin_normal"]["reading"] == "DIVERGED"
-    assert doc["numbers"]["P5"]["cells"]["r2 fanin_uniform"]["reading"] == "DIFFERENT"
+    assert v["P4"] == "DIVERGED" and v["P6"] == "HELD" and v["P7"] == "REPORTED"
+    # Amendment 1, section 4: its P4, P5 and P7 entries read DIVERGED; any P5 comparison with it is UNTESTED
+    n = doc["numbers"]
+    assert n["P4"]["shares"]["fanin_normal"]["2"] == "DIVERGED"
+    assert n["P7"]["cells"]["r2 gate_up fanin_normal"]["per_seed"]["2"] == "DIVERGED"
+    assert n["P7"]["cells"]["r2 gate_up fanin_normal"]["of_means"] is None
+    cell = n["P5"]["cells"]["r2 fanin_normal"]
+    assert cell["fanin"][2] == "DIVERGED" and cell["reading"] == "UNTESTED" and "DIVERGED" in cell["why"]
+    assert n["P5"]["cells"]["r2 fanin_uniform"]["reading"] == "DIFFERENT"
+    assert n["P5"]["first_half"] == "UNTESTED" and n["P5"]["second_half"] == "UNTESTED" and v["P5"] == "UNTESTED"
 
 
 def test_a_nonfinite_first_step_value_reads_diverged(lr):
@@ -339,7 +347,8 @@ def test_untested_wins_over_diverged_and_both_are_reported_per_cell(lr):
     doc = _reduce(lr, receipts, launches)
     assert doc["verdicts"]["P5"] == "UNTESTED"
     cells = doc["numbers"]["P5"]["cells"]
-    assert cells["r16 fanin_normal"]["reading"] == "UNTESTED" and cells["r2 fanin_uniform"]["reading"] == "DIVERGED"
+    assert cells["r16 fanin_normal"]["reading"] == "UNTESTED" and cells["r2 fanin_uniform"]["reading"] == "UNTESTED"
+    assert cells["r2 fanin_uniform"]["fanin"][1] == "DIVERGED"
     assert cells["r4 fanin_normal"]["reading"] == "DIFFERENT"
 
 
@@ -385,9 +394,10 @@ def test_the_command_line_writes_the_verdict_byte_for_byte(lr, tmp_path, capsys)
     assert b"\r" not in outs[0] and outs[0].endswith(b"\n")
     doc = json.loads(outs[0])
     assert outs[0].decode() == lr.canonical(doc) == json.dumps(doc, indent=1, sort_keys=True) + "\n"
-    assert doc["verdicts"]["P5"] == "DIVERGED" and doc["reported"]["curves"]["lin_s2_r2_fanin_normal"][150] == "nan"
+    assert doc["verdicts"]["P5"] == "UNTESTED" and doc["reported"]["curves"]["lin_s2_r2_fanin_normal"][150] == "nan"
     assert "LIN_VERDICT " in capsys.readouterr().out
-    again = lr.reduce(*lr.load(dirs)[:2], lr.HEAD, lr.TREE)
+    assert sorted(doc["launches"]) == ["lin-s0-h100nvl-1", "lin-s1-h100nvl-1", "lin-s2-h100nvl-1"], "boxes by run id"
+    again = lr.reduce_dirs(dirs, lr.HEAD, lr.TREE)
     assert lr.canonical(again) == outs[0].decode()
 
 
@@ -397,8 +407,8 @@ def test_the_verdict_reports_what_is_not_graded(lr):
     assert set(rep["eval"]["lin_s0_r2_normal"]["at"]) == {"0", "50", "100", "150", "200"}
     assert len(rep["curves"]["lin_s0_r2_normal"]) == 200 and rep["path_identical"] and rep["data_identical"]
     assert set(rep["first_nonzero_lr_step"].values()) == {2} == {rep["first_nonzero_lr_step_registered"]}
-    assert rep["cards"] == {"0": ["NVIDIA GeForce RTX 5090"], "1": ["NVIDIA GeForce RTX 5090"],
-                            "2": ["NVIDIA GeForce RTX 5090"]}
+    assert rep["cards"] == {"0": ["NVIDIA H100 NVL"], "1": ["NVIDIA H100 NVL"], "2": ["NVIDIA H100 NVL"]}
+    assert set(rep["clip_k"].values()) == {1.0}
     p7 = doc["numbers"]["P7"]["cells"]["r2 gate_up fanin_normal"]
     assert p7["of_means"] > 1 and set(p7["per_seed"]) == {"0", "1", "2"}, "a fan-in draw moves A further"
 
@@ -410,12 +420,18 @@ def test_the_verdict_reports_what_is_not_graded(lr):
 def _mutants():
     def table(name, **kw):
         def apply(m):
-            which, other, test, kind = m.TABLE[name]
-            m.TABLE[name] = (kw.get("which", which), kw.get("other", other), kw.get("test", test), kw.get("kind", kind))
+            which, other, test, kind, gated = m.TABLE[name]
+            m.TABLE[name] = (kw.get("which", which), kw.get("other", other), kw.get("test", test), kw.get("kind", kind),
+                             kw.get("gated", gated))
         return apply
 
     def setattr_(name, value):
         return lambda m: setattr(m, name, value)
+
+    def p5_reads_diverged(m):             # P5's comparisons read a DIVERGED arm's held-out loss as if it were OK
+        cell = m.p5_cell
+        m.p5_cell = lambda receipts, status, *a: cell(
+            receipts, {k: (("OK", []) if v[0] == "DIVERGED" else v) for k, v in status.items()}, *a)
 
     def p5_mutant(m):
         m.sd = lambda xs: math.sqrt(math.fsum((x - m.mean(xs)) ** 2 for x in xs) / len(xs))   # population SD
@@ -437,6 +453,13 @@ def _mutants():
         "P5 low rank 4": setattr_("P5_LOW_RANK", 4),
         "P6 memory 1 %": setattr_("P6_MEM_TOL", 0.01),
         "P6 time 5 %": setattr_("P6_TIME_TOL", 0.05),
+        "k tolerance 1 %": setattr_("K_TOL", 0.01),
+        "k tolerance 0.01 %": setattr_("K_TOL", 0.0001),
+        "P2 without the k gate": table("P2", gated=False),
+        "P3 without the k gate": table("P3", gated=False),
+        "k always 1": setattr_("clip_k", lambda rec: 1.0),
+        "P5 reads a DIVERGED arm": p5_reads_diverged,
+        "no data-digest void": setattr_("digest", lambda rec: "same"),
     }
 
 
@@ -447,6 +470,9 @@ def _all_cases(lr):
     out.append(("P5 3 SE", *_p5(lr, [1.51, 1.57, 1.54], [1.50, 1.50, 1.50]), "P5", "FALSIFIED"))   # 2 SE < 0.04 < 3 SE
     out.append(("P5 held", *_runs(lr), "P5", "HELD"))
     out.append(("P5 sd", *_p5(lr, [1.511, 1.531, 1.551], [1.50, 1.50, 1.50]), "P5", "FALSIFIED"))  # 0.031 < 3 SE 0.0346
+    out += [(n, r, la, p, w) for n, p, r, la, w in _k_cases(lr)]
+    out.append(("P5 diverged r2", *_diverged_r2(lr), "P5", "UNTESTED"))
+    out.append(("data void", *_digest_void(lr), "P1u", "UNTESTED"))
     for name, mem, wall, want in (("P6 mem", (1.0, 1.006, 1.0), (1, 1, 1), "FALSIFIED"),
                                   ("P6 time", (1, 1, 1), (1.0, 1.0, 1.04), "FALSIFIED")):
         receipts, launches = _runs(lr)
@@ -469,3 +495,206 @@ def test_every_mutant_turns_an_edge_case_red(mutant):
     _mutants()[mutant](m)
     caught = [n for n, r, la, p, w in cases if _reduce(m, copy.deepcopy(r), la)["verdicts"][p] != w]
     assert caught, f"the mutant {mutant!r} survives every edge case"
+
+
+# --------------------------------------------------------------------------- #
+# Amendment 1, section 3: P2 and P3 are STRICT only where the two arms' k = a1 / a2 agree within 0.1 %
+# --------------------------------------------------------------------------- #
+
+def _with_k(lr, k, name="P2", target=None, seed=0, rank=2):
+    """Receipts where ``normal``'s k at (seed, rank) is ``k`` (fanin_normal's stays 1), and, when ``target`` is given, the
+    prediction's ratio in that cell is ``target`` (gate/up)."""
+    receipts, launches = _with_ratio(lr, name, target, rank=rank, seed=seed) if target is not None else _runs(lr)
+    rec = lr.synthetic(seed, rank, "normal", k=k)
+    which = lr.TABLE[name][0]
+    for proj in lr.PROJ:
+        lr_put = receipts[(seed, rank, "normal")]
+        _put(rec, which, proj, lr.quantity(lr_put, which, proj))
+    receipts[(seed, rank, "normal")] = rec
+    return receipts, launches
+
+
+def _k_cases(lr):
+    e = _scale(lr, "gate_up", 2)
+    return [
+        ("P2 k off 0.5 %, ratio 1.05", "P2", *_with_k(lr, 1.005, "P2", 1.05), "HELD"),        # the cell is REPORTING
+        ("P2 k off 0.09 %, ratio 1.05", "P2", *_with_k(lr, 1.0009, "P2", 1.05), "FALSIFIED"),  # graded
+        ("P2 k off 0.11 %, ratio 1.05", "P2", *_with_k(lr, 1.0011, "P2", 1.05), "HELD"),
+        ("P3 k off 0.5 %, ratio +5 %", "P3", *_with_k(lr, 1.005, "P3", e * 1.05), "HELD"),
+        ("P3 k agree, ratio +5 %", "P3", *_with_k(lr, 1.0, "P3", e * 1.05), "FALSIFIED"),
+        ("P2u ignores k", "P2u", *_with_k(lr, 1.5, "P2u", 1.2), "FALSIFIED"),
+    ]
+
+
+def test_a_k_mismatch_turns_a_cell_reporting_with_both_k_shown(lr):
+    receipts, launches = _with_k(lr, 1.005, "P2", 1.05)
+    doc = _reduce(lr, receipts, launches)
+    cell = next(c for c in doc["numbers"]["P2"]["cells"] if (c["seed"], c["rank"], c["proj"]) == (0, 2, "gate_up"))
+    assert cell["kind"] == "REPORTING" and cell["ok"] is False
+    assert math.isclose(cell["k_normal"], 1.005) and cell["k_fanin_normal"] == 1.0
+    assert doc["verdicts"]["P2"] == "HELD" and doc["numbers"]["P2"]["graded_cells"] == 4 * 2 * 3 - 2
+    assert doc["numbers"]["P2"]["k_tol"] == 0.001
+    assert doc["verdicts"]["P2u"] == "HELD", "P2u reads every cell"
+
+
+@pytest.mark.parametrize("case", range(6))
+def test_each_k_case(lr, case):
+    name, pred, receipts, launches, want = _k_cases(lr)[case]
+    assert _reduce(lr, receipts, launches)["verdicts"][pred] == want, name
+
+
+def test_where_no_cell_is_gradeable_p2_and_p3_are_untested(lr):
+    receipts, launches = _runs(lr)
+    for s in lr.SEEDS:
+        for r in lr.RANKS:
+            receipts[(s, r, "normal")] = lr.synthetic(s, r, "normal", k=1.02)
+    doc = _reduce(lr, receipts, launches)
+    assert doc["verdicts"]["P2"] == doc["verdicts"]["P3"] == "UNTESTED"
+    assert doc["numbers"]["P2"]["graded_cells"] == 0 and "k agree" in doc["numbers"]["P2"]["why"]
+    assert doc["verdicts"]["P1"] == doc["verdicts"]["P2u"] == "HELD" and doc["verdicts"]["P3u"] == "REPORTED"
+
+
+def test_k_is_a1_over_a2_from_the_clip_factors(lr):
+    rec = lr.synthetic(0, 2, "normal", k=1.25)
+    assert rec["clip"]["1"]["a"] == 0.5 and rec["clip"]["2"]["a"] == 0.4 and math.isclose(lr.clip_k(rec), 1.25)
+    assert lr.k_agree(1.0, 1.001) and not lr.k_agree(1.0, 1.0011) and not lr.k_agree(None, 1.0)
+
+
+# --------------------------------------------------------------------------- #
+# Amendment 1, section 2: data digests
+# --------------------------------------------------------------------------- #
+
+def _digest_void(lr):
+    receipts, launches = _runs(lr)
+    receipts[(1, 8, "fanin_uniform")]["data"]["train[:2000]"]["sha256"] = "0" * 64
+    return receipts, launches
+
+
+def test_a_process_whose_digests_differ_from_its_boxs_first_is_void(lr):
+    doc = _reduce(lr, *_digest_void(lr))
+    run = doc["runs"]["lin_s1_r8_fanin_uniform"]
+    assert run["status"] == "VOID" and run["why"] == ["its data digests differ from its box's first process, "
+                                                      "lin_s1_r2_fanin_uniform"]
+    assert sum(v["status"] == "VOID" for v in doc["runs"].values()) == 1
+    receipts, launches = _runs(lr)
+    receipts[(1, 2, "fanin_uniform")]["data"]["train[2000:2064]"]["sha256"] = "0" * 64     # seed 1's first process
+    doc = _reduce(lr, receipts, launches)
+    assert {k for k, v in doc["runs"].items() if v["status"] == "VOID"} == {
+        lr.tag(1, r, d) for r in lr.RANKS for d in lr.DRAWS if (r, d) != (2, "fanin_uniform")}
+
+
+def test_p5_is_untested_unless_all_three_seeds_digests_are_equal(lr):
+    receipts, launches = _runs(lr)
+    for r in lr.RANKS:
+        for d in lr.DRAWS:
+            receipts[(2, r, d)]["data"]["train[:2000]"]["sha256"] = "9" * 64      # seed 2's box: the same in every process
+    doc = _reduce(lr, receipts, launches)
+    assert {v["status"] for v in doc["runs"].values()} == {"OK"}
+    assert doc["verdicts"]["P5"] == "UNTESTED" and doc["numbers"]["P5"]["data_equal"] is False
+    assert {c["reading"] for c in doc["numbers"]["P5"]["cells"].values()} == {"UNTESTED"}
+    assert {k: v for k, v in doc["verdicts"].items() if k != "P5"} == {k: v for k, v in ALL_HELD.items() if k != "P5"}
+
+
+# --------------------------------------------------------------------------- #
+# Amendment 1, section 4: a DIVERGED arm at r = 2 leaves P5's first half UNTESTED
+# --------------------------------------------------------------------------- #
+
+def _diverged_r2(lr):
+    receipts, launches = _runs(lr)
+    receipts[(0, 2, "fanin_uniform")]["steps"][199]["loss"] = "nan"
+    return receipts, launches
+
+
+def test_a_diverged_arm_at_r2_leaves_p5s_first_half_untested(lr):
+    doc = _reduce(lr, *_diverged_r2(lr))
+    n = doc["numbers"]["P5"]
+    assert n["first_half"] == "UNTESTED" and n["cells"]["r2 fanin_uniform"]["reading"] == "UNTESTED"
+    assert n["cells"]["r2 fanin_normal"]["reading"] == "DIFFERENT" and doc["verdicts"]["P5"] == "UNTESTED"
+    assert doc["verdicts"]["P1"] == doc["verdicts"]["P6"] == "HELD"
+
+
+def test_a_failed_half_still_falsifies_beside_an_untested_one(lr):
+    receipts, launches = _diverged_r2(lr)
+    for s in lr.SEEDS:            # r = 16 fanin_normal further from normal than r = 2: the second half fails outright
+        receipts[(s, 16, "fanin_normal")]["eval"]["at"]["200"] = 1.7 + 0.01 * s
+    doc = _reduce(lr, receipts, launches)
+    assert doc["numbers"]["P5"]["first_half"] == "UNTESTED"
+    assert doc["numbers"]["P5"]["second_half"] == "UNTESTED", "the second half reads r = 2's fanin_uniform too"
+    assert doc["verdicts"]["P5"] == "UNTESTED"
+    receipts, launches = _runs(lr)
+    receipts[(0, 16, "fanin_uniform")]["steps"][199]["loss"] = "nan"
+    for s in lr.SEEDS:            # r = 2 fanin_normal reads NO DIFFERENCE: the first half fails, the second is UNTESTED
+        receipts[(s, 2, "fanin_normal")]["eval"]["at"]["200"] = receipts[(s, 2, "normal")]["eval"]["at"]["200"]
+    doc = _reduce(lr, receipts, launches)
+    assert doc["numbers"]["P5"]["first_half"] is False and doc["numbers"]["P5"]["second_half"] == "UNTESTED"
+    assert doc["verdicts"]["P5"] == "FALSIFIED"
+
+
+# --------------------------------------------------------------------------- #
+# Amendment 1, section 5: the pre-flight is read for no prediction; six boxes read as three
+# --------------------------------------------------------------------------- #
+
+def test_the_pre_flight_receipt_is_refused(lr, tmp_path):
+    receipts, launches = _runs(lr)
+    pre = copy.deepcopy(receipts[(0, 16, "normal")])
+    pre.update(schema="lin-preflight/1", preflight=True)
+    receipts[(0, 16, "normal")] = pre
+    doc = _reduce(lr, receipts, launches)
+    assert doc["runs"]["lin_s0_r16_normal"]["status"] == "VOID"
+    assert any("pre-flight" in w for w in doc["runs"]["lin_s0_r16_normal"]["why"])
+    # under its own name, in a pre-flight box's directory, it is not a run at all
+    box = tmp_path / "lin-pre-1"
+    (box / "receipts").mkdir(parents=True)
+    (box / "receipts" / "lin_pre_s0_r16_normal.json").write_text(json.dumps(pre))
+    (box / "launch.json").write_text(json.dumps(lr.launch_record(0, run_id="lin-pre-1", ranks=[16], preflight=True)))
+    doc = lr.reduce_dirs([box], lr.HEAD, lr.TREE)
+    assert {v["status"] for v in doc["runs"].values()} == {"VOID"}
+    assert {tuple(v["why"]) for v in doc["runs"].values()} == {("receipt missing",)}
+    assert set(doc["verdicts"].values()) == {"UNTESTED"}
+
+
+def test_a_pre_flight_box_voids_a_run_it_holds(lr):
+    receipts, launches = _runs(lr)
+    launches[0] = {**launches[0], "preflight": True}
+    doc = _reduce(lr, receipts, launches)
+    assert any("pre-flight" in w for w in doc["runs"]["lin_s0_r2_normal"]["why"])
+
+
+def _six_boxes(lr, root, receipts):
+    dirs = []
+    for s in lr.SEEDS:
+        for suffix, ranks in (("r24", [2, 4]), ("r816", [8, 16])):
+            d = root / f"s{s}{suffix}" / "tc1"                          # every box's fetch is a tc1/ directory
+            (d / "receipts").mkdir(parents=True)
+            (d / "launch.json").write_text(json.dumps(lr.launch_record(s, run_id=f"lin-s{s}-{suffix}-h100nvl-1",
+                                                                       ranks=ranks)))
+            for r in ranks:
+                for dr in lr.DRAWS:
+                    (d / "receipts" / f"{lr.tag(s, r, dr)}.json").write_text(lr.canonical(receipts[(s, r, dr)]))
+            dirs.append(d)
+    return dirs
+
+
+def test_six_boxes_read_as_the_three_do(lr, tmp_path):
+    receipts, launches = _runs(lr)
+    dirs = _six_boxes(lr, tmp_path, receipts)
+    doc = lr.reduce_dirs(dirs, lr.HEAD, lr.TREE)
+    assert doc["verdicts"] == ALL_HELD and len(doc["launches"]) == 6
+    assert {tuple(c["box"]) for c in doc["numbers"]["P6"]["cells"] if c["rank"] in (2, 4) and c["seed"] == 1} == \
+        {("lin-s1-r24-h100nvl-1",)}
+    # each box's first process is its own: seed 0's r816 box starts at r = 8 normal
+    rec = json.loads((dirs[1] / "receipts" / "lin_s0_r8_fanin_normal.json").read_text())
+    rec["data"]["train[:2000]"]["sha256"] = "1" * 64
+    (dirs[1] / "receipts" / "lin_s0_r8_fanin_normal.json").write_text(json.dumps(rec))
+    doc = lr.reduce_dirs(dirs, lr.HEAD, lr.TREE)
+    assert doc["runs"]["lin_s0_r8_fanin_normal"]["why"] == ["its data digests differ from its box's first process, "
+                                                           "lin_s0_r8_normal"]
+
+
+def test_a_box_that_did_not_run_a_rank_voids_it(lr, tmp_path):
+    receipts, launches = _runs(lr)
+    dirs = _six_boxes(lr, tmp_path, receipts)
+    (dirs[0] / "receipts" / "lin_s0_r8_normal.json").write_text(lr.canonical(receipts[(0, 8, "normal")]))
+    (dirs[1] / "receipts" / "lin_s0_r8_normal.json").unlink()
+    doc = lr.reduce_dirs(dirs, lr.HEAD, lr.TREE)
+    assert any("ran ranks [2, 4], not 8" in w for w in doc["runs"]["lin_s0_r8_normal"]["why"])
