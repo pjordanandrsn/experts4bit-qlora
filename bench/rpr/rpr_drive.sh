@@ -11,8 +11,13 @@
 #     one shell command on the dry box, stdin passed through) with tar for staging and fetching, and RPR_HOME naming the
 #     dry box's lane directory. Everything else -- staging, the nonce handshake, the heartbeat, the fetch and the exit
 #     codes -- is the paid path's.
-# It starts the lane detached under a fresh nonce, polls TP_DONE.<nonce> with the tp4-style heartbeat/liveness check and
-# fetches receipts -- never the checkpoint or the e4b tree. Nothing here creates, destroys or approves compute.
+# It starts the lane detached under a fresh nonce, polls TP_DONE.<nonce> with a heartbeat and the shared launch-identity
+# liveness check (bench/common/lane_liveness.sh), fetches the receipts with links refused (rule 8 of
+# bench/common/README.md) -- never the checkpoint or the e4b tree -- and exits through bench/common/drive_tail.sh.
+# Those three (and the runner's guard fit) are the cross-lane rules, brought in after the three boxes ran (#2247's
+# results; lane RPF's 728ec770 made the same changes to its copy of this kit). The driver the boxes ran is in git at
+# a791c444; the staged runner they ran is in each receipt's STORE-ONLY.sha256.
+# Nothing here creates, destroys or approves compute.
 set -uo pipefail
 say(){ echo "[$(date -u +%FT%TZ)] [rpr_drive] $*"; }
 DRY=${RPR_DRY:-0}
@@ -33,6 +38,10 @@ case "$RUN_ID" in
   *) say "refusing: run id $RUN_ID is not declared (rpr-5090-1..3; rpr-dry-<n> dry)"; exit 78;;
 esac
 HERE=$(cd "$(dirname "$0")" && pwd); REPO=$(cd "$HERE/../.." && pwd)
+# Lane liveness by launch identity (PID + /proc identity, host uptime), never a self-matching pgrep; and the shared tail.
+LANE_HELPER="$REPO/bench/common/lane_liveness.sh"
+source "$LANE_HELPER" || { say "refusing: missing lane liveness helper"; exit 78; }
+source "$REPO/bench/common/drive_tail.sh" || { say "refusing: missing bench/common/drive_tail.sh"; exit 78; }
 # P140's data slice travels from the controller (alpaca train[:400] as data.json, outside the repo), checked here and again
 # on the box against the registered sha256 -- the box downloads no dataset.
 DATA_SHA=68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5
@@ -76,7 +85,7 @@ else
   box_stage(){ $SCP $STAGE "root@$HOST:$W/"; }
   # The checkpoint stays on the box (the hub cache, outside $W), and so do the e4b clone and the fixture; records, logs,
   # the data slice and the verdict travel.
-  box_fetch(){ rsync -az -e "ssh -o BatchMode=yes $E4B_RENT_SSH_OPTS -p $PORT"       --exclude '__pycache__' --exclude '.cache' --exclude 'hf' --exclude 'e4bsrc' --exclude 'rpr-tiny'       "root@$HOST:$W/" "$1/"; }
+  box_fetch(){ rsync -az --no-links -e "ssh -o BatchMode=yes $E4B_RENT_SSH_OPTS -p $PORT"       --exclude '__pycache__' --exclude '.cache' --exclude 'hf' --exclude 'e4bsrc' --exclude 'rpr-tiny'       "root@$HOST:$W/" "$1/"; }
 fi
 NONCE=$(python3 -c 'import secrets; print(secrets.token_hex(32))') || { say "refusing: no nonce"; exit 78; }
 PASS="RPR_RUN_ID=$RUN_ID RPR_RUN_NONCE=$NONCE RPR_DEADLINE_EPOCH=$DEADLINE RPR_INSTANCE_ID=$E4B_RENT_INSTANCE_ID E4B_SHA=$E4B_SHA"
@@ -98,55 +107,51 @@ elif [ -s "$HF_TOKEN_FILE" ]; then   # authenticated pulls (unauthenticated shar
 else
   say "no hf token file at $HF_TOKEN_FILE -- pulls run unauthenticated (both checkpoints are ungated)"
 fi
-box "cd $W || exit 20; nohup env $PASS bash rpr_run.sh > outer.log 2>&1 < /dev/null & child=\$!; end=\$((\$(date +%s)+30)); while [ \$(date +%s) -lt \$end ]; do [ \"\$(cat RPR_RUN_NONCE 2>/dev/null)\" = '$NONCE' ] && { echo started:\$child; exit 0; }; kill -0 \$child 2>/dev/null || { wait \$child; echo child-exited-early:rc=\$? >&2; exit 125; }; sleep 1; done; echo nonce-handshake-timeout >&2; exit 124" || { say "start failed: child did not bind the nonce"; exit 21; }
-# ---- heartbeat + liveness (e4b#641, tp4_drive.sh's): a stall is REPORTED, never acted on; two consecutive definite
-# zeros for the lane's own process with no TP_DONE end the wait with their own code (25).
-STALL_S=${RPR_STALL_S:-900}; RPR_MIN_PROGRESS_MB=${RPR_MIN_PROGRESS_MB:-16}
-progress_verdict() {  # idle_s stall_s util dfk_now dfk_prev du_now du_prev -> "" | "fetching:<delta>" | "stall:<idle_s>"
-  idle_s=$1; stall_s=$2; util=$3; dfk_now=$4; dfk_prev=$5; du_now=$6; du_prev=$7; min_mb=$RPR_MIN_PROGRESS_MB
-  consumed=0; grew=0
-  if [ -n "$dfk_now" ] && [ -n "$dfk_prev" ] && [ "$dfk_now" -lt "$dfk_prev" ] 2>/dev/null; then consumed=$(( (dfk_prev - dfk_now) / 1024 )); fi
-  if [ -n "$du_now" ] && [ -n "$du_prev" ] && [ "$du_now" -gt "$du_prev" ] 2>/dev/null; then grew=$((du_now - du_prev)); fi
-  if [ "$consumed" -ge "$min_mb" ] || [ "$grew" -ge "$min_mb" ]; then
-    if [ "$consumed" -ge "$grew" ]; then echo "fetching:-${consumed}M on disk"; else echo "fetching:+${grew}M in tree"; fi
-    return 0
-  fi
-  if [ "$idle_s" -ge "$stall_s" ] && [ "${util:-0}" -eq 0 ] 2>/dev/null; then echo "stall:$idle_s"; fi
-}
-lane_dead() { [ "${1:-}" = "0" ] && [ "${2:-}" = "0" ] && echo dead; }
-say "lane started; polling TP_DONE every ${POLL}s with a heartbeat (stall reported after ${STALL_S}s; never acted on; a lane whose process is gone for two polls ends the wait)"
-LAST=""; LAST_CHANGE=$(date +%s); LAST_DFK=""; LAST_DU=""; LAST_LIVE=""; LANE_DEAD=0
+LANE_STARTED_AT=$(date +%s)
+# The launch streams the shared liveness helper ahead of the start, so the child's PID and /proc identity are recorded in
+# the same shell that started it (bench/common/README.md, "Rental lane liveness"); the helper is never staged.
+LAUNCH_REPLY=$({ cat "$LANE_HELPER"; printf '%s\n' "cd $W || exit 20; nohup env $PASS bash rpr_run.sh > outer.log 2>&1 < /dev/null & child=\$!; identity=\$(lane_proc_snapshot \$child); end=\$((\$(date +%s)+30)); while [ \$(date +%s) -lt \$end ]; do [ \"\$(cat RPR_RUN_NONCE 2>/dev/null)\" = '$NONCE' ] && { echo started:\$child; echo identity:\$identity; exit 0; }; kill -0 \$child 2>/dev/null || { wait \$child; echo child-exited-early:rc=\$? >&2; exit 125; }; sleep 1; done; echo nonce-handshake-timeout >&2; exit 124"; } | box "bash -s") || { say "start failed: child did not bind the nonce"; exit 21; }
+printf '%s\n' "$LAUNCH_REPLY"
+LANE_PID=$(printf '%s\n' "$LAUNCH_REPLY" | sed -n 's/^started:\([0-9][0-9]*\)$/\1/p')
+[[ "$LANE_PID" =~ ^[1-9][0-9]*$ ]] || { say "start failed: malformed child PID"; exit 21; }
+LANE_INITIAL=$(printf '%s\n' "$LAUNCH_REPLY" | sed -n 's/^identity://p')
+say "lane identity: pid=$LANE_PID snapshot=${LANE_INITIAL:-unknown}"
+say "lane started; polling TP_DONE every ${POLL}s (the launch PID gone or reused for two polls, or a host reboot, ends the wait)"
+LAST=""; LAST_LIVE=""; UNKNOWN_PROBES=0; LANE_DEAD=0
 while :; do
   now=$(date +%s)
   box "test -f $W/TP_DONE.$NONCE" 2>/dev/null < /dev/null && { say "TP_DONE seen"; break; }
   [ "$now" -ge $((DEADLINE - POLL)) ] && { say "deadline reached without TP_DONE -- fetching what exists"; break; }
-  hb=$(box "echo \"\$(grep -v '^[[:space:]]*$' $W/summary.txt 2>/dev/null | tail -n 1 | cut -c1-160) | gpu \$(nvidia-smi --query-gpu=utilization.gpu,memory.used --format=csv,noheader,nounits 2>/dev/null | tr -d ' ') | du \$(du -sm $W 2>/dev/null | cut -f1)M | disk \$(df -h /root | tail -1 | awk '{print \$4}') | dfk \$(df -k /root | tail -1 | awk '{print \$4}') | live \$(pgrep -f 'bash rpr_run.sh' | wc -l | tr -d ' ')\"" 2>/dev/null < /dev/null)
-  line=${hb%% | gpu*}; util=$(echo "$hb" | sed -n 's/.*| gpu \([0-9]*\),.*/\1/p')
-  dfk=$(echo "$hb" | sed -n 's/.*| dfk \([0-9]*\).*/\1/p'); duM=$(echo "$hb" | sed -n 's/.*| du \([0-9]*\)M.*/\1/p')
-  live=$(echo "$hb" | sed -n 's/.*| live \([0-9]*\).*/\1/p')
-  if [ "$line" != "$LAST" ]; then [ -n "$line" ] && say "box: $line"; LAST=$line; LAST_CHANGE=$now; fi
-  if [ -n "$(lane_dead "$live" "$LAST_LIVE")" ]; then
-    say "LANE DEAD: no 'bash rpr_run.sh' on the box for two consecutive polls and no TP_DONE -- not waiting out the deadline"
+  hb=$(box "echo \"\$(grep -v '^[[:space:]]*$' $W/summary.txt 2>/dev/null | tail -n 1 | cut -c1-160) | gpu \$(nvidia-smi --query-gpu=utilization.gpu,memory.used --format=csv,noheader,nounits 2>/dev/null | tr -d ' ') | du \$(du -sm $W 2>/dev/null | cut -f1)M | disk \$(df -h $W | tail -1 | awk '{print \$4}')\"" 2>/dev/null < /dev/null)
+  line=${hb%% | gpu*}
+  snapshot=$(box "bash -s -- --probe $LANE_PID" < "$LANE_HELPER" 2>/dev/null) || snapshot=""
+  live=$(lane_snapshot_verdict "$snapshot" "$LANE_INITIAL" "$((now - LANE_STARTED_AT))")
+  UNKNOWN_PROBES=$(lane_unknown_streak "$live" "$UNKNOWN_PROBES")
+  hb="$hb | live ${live:-unknown} | pid $LANE_PID | unknown_probes $UNKNOWN_PROBES"
+  if [ "$live" = reboot ]; then
+    say "LANE DEAD: host rebooted (boot identity changed or uptime below lane age/baseline); fetching what exists"
+    lane_write_host_fault "$RUN_DIR" reboot "$(lane_reboot_evidence "$snapshot" "$LANE_INITIAL" "$((now - LANE_STARTED_AT))")" \
+      && say "host-fault.json written (kind reboot) for the receipt"
     LANE_DEAD=1; break
   fi
+  if [ "$line" != "$LAST" ]; then [ -n "$line" ] && say "box: $line"; LAST=$line; fi
+  if [ -n "$(lane_two_missing "$live" "$LAST_LIVE")" ]; then
+    say "LANE DEAD: launch PID $LANE_PID gone/reused on the box for two consecutive polls and no TP_DONE"; LANE_DEAD=1; break
+  fi
   LAST_LIVE=$live
-  verdict=$(progress_verdict "$((now - LAST_CHANGE))" "$STALL_S" "${util:-0}" "$dfk" "$LAST_DFK" "$duM" "$LAST_DU")
-  LAST_DFK=$dfk; LAST_DU=$duM
-  case "$verdict" in
-    fetching:*) stall=" fetching (${verdict#fetching:} since last hb)" ;;
-    stall:*)    stall=" STALL? (no summary change for ${verdict#stall:}s, GPU idle and no disk movement -- LOOK, do not kill)" ;;
-    *)          stall="" ;;
-  esac
-  say "hb: ${hb:-<no answer>} | left $((DEADLINE - now))s$stall"
+  say "hb: ${hb:-<no answer>} | left $((DEADLINE - now))s"
   sleep "$POLL"
 done
-rm -rf "$RUN_DIR/rpr" && mkdir -p "$RUN_DIR/rpr" || { say "fetch failed: local dir"; exit 22; }
-box_fetch "$RUN_DIR/rpr" < /dev/null || { say "fetch failed"; exit 22; }
-say "fetched $(ls "$RUN_DIR/rpr" | wc -l | tr -d ' ') entries"
-[ "$(cat "$RUN_DIR/rpr/RPR_RUN_NONCE" 2>/dev/null)" = "$NONCE" ] || { say "stale or foreign nonce in fetched artifacts"; exit 24; }
-[ -f "$RUN_DIR/rpr/TP_DONE.$NONCE" ] || {
-  [ "${LANE_DEAD:-0}" = 1 ] && { say "lane DIED on the box: its process was gone with no RPR_EXIT_CODE and no TP_DONE -- artifacts fetched, nothing measured"; exit 25; }
+OUT="$RUN_DIR/rpr"
+rm -rf "$OUT" && mkdir -p "$OUT" || { say "fetch failed: local dir"; exit 22; }
+box_fetch "$OUT" < /dev/null || { say "fetch failed"; exit 22; }
+# links are never imported (bench/common/README.md, rule 8): refused before anything reads the tree
+find "$OUT" -type l | grep -q . && { say "fetch refused: a link reached the run directory"; exit 22; }
+say "fetched $(find "$OUT" -type f | wc -l | tr -d ' ') files"
+[ "$(cat "$OUT/RPR_RUN_NONCE" 2>/dev/null)" = "$NONCE" ] || { say "stale or foreign nonce in fetched artifacts"; exit 24; }
+[ -f "$OUT/TP_DONE.$NONCE" ] || {
+  [ "$LANE_DEAD" = 1 ] && { say "lane DIED on the box: artifacts fetched, nothing measured"; exit 25; }
   say "lane did not finish (no TP_DONE for this run)"; exit 23; }
-RC=$(cat "$RUN_DIR/rpr/RPR_EXIT_CODE.$NONCE" 2>/dev/null); case "$RC" in ''|*[!0-9]*) say "malformed exit code"; exit 24;; esac
-[ -f "$RUN_DIR/rpr/RPR_SUCCESS.$NONCE" ] && [ "$RC" = 0 ] || { say "lane exit rc=$RC without success marker"; exit "$RC"; }
-say "lane complete rc=0"; exit 0
+# The box's own exit code, handed to the launcher (bench/common/drive_tail.sh): 0 only with this nonce's success marker;
+# the host codes (13, 14, 17, 18) and the runner's registered codes pass through; anything else is 26.
+drive_finish "$OUT" "$NONCE" RPR "9 10 11 15 16 19 21 22 25 28 40 41 78 130"

@@ -18,7 +18,7 @@
 #   dry      RPR_DRY=1: the USD 0 dry run on the tiny fixture (rpr_tiny.py) on any CUDA card, on the BOX'S OWN stack
 #            (recorded, never installed: the dry box is shared), the e4b tree on PYTHONPATH. Never a reading.
 # Refusals: CUDA unusable 18 (the host floor; a torch that will not import stays 10), torch not the pin 28, card class 15,
-# disk 13, host RAM 16. Only 13 and 18 name the machine for the launcher's next draw.
+# disk 13, host RAM 16, the guard fit 41 (before the install). Only 13 and 18 name the machine for the launcher's next draw.
 # Knobs (recorded; any value off its registered default marks the run a REHEARSAL, NOT a reading):
 # RPR_GPU_CLASS RPR_MIN_DISK_GB RPR_MIN_RAM_GB RPR_REHEARSAL.
 set -uo pipefail
@@ -37,10 +37,10 @@ PREMISE_PASSED=92                                       # route_plan_reuse 45 + 
 DRY=${RPR_DRY:-0}
 if [ "$DRY" = 1 ]; then
   MODEL=$W/rpr-tiny; REV=""
-  NEED_FETCH=300; NEED_RUN=900; DISK_DEF=10; RAM_DEF=16
+  NEED_FETCH=300; NEED_RUN=900; DISK_DEF=10; RAM_DEF=16; INSTALL_TO_GATE_S=1200
 else
   MODEL=Qwen/Qwen3-30B-A3B; REV=ad44e777bcd18fa416d9da3bd8f70d33ebb85d39
-  NEED_FETCH=2700; NEED_RUN=3600; DISK_DEF=120; RAM_DEF=64
+  NEED_FETCH=2700; NEED_RUN=3600; DISK_DEF=120; RAM_DEF=64; INSTALL_TO_GATE_S=2400
 fi
 GPU_CLASS=${RPR_GPU_CLASS:-5090}; MIN_DISK_GB=${RPR_MIN_DISK_GB:-$DISK_DEF}; MIN_RAM_GB=${RPR_MIN_RAM_GB:-$RAM_DEF}
 REHEARSAL=${RPR_REHEARSAL:-0}
@@ -101,7 +101,16 @@ FREE_GB=$(df -BG --output=avail $W 2>/dev/null | tail -1 | tr -dc 0-9)
 [ "${FREE_GB:-0}" -ge "$MIN_DISK_GB" ] || { say "REFUSED: ${FREE_GB:-?} GB free < ${MIN_DISK_GB} GB (a 61 GB checkpoint and the install)"; echo "refused: disk ${FREE_GB:-?} GB" > REFUSAL; finish 13; }
 RAM_GB=$(awk '/^MemTotal:/{print int($2/1048576)}' /proc/meminfo)
 [ "${RAM_GB:-0}" -ge "$MIN_RAM_GB" ] || { say "REFUSED: ${RAM_GB:-?} GiB host RAM < ${MIN_RAM_GB} GiB"; echo "refused: ram ${RAM_GB:-?} GiB" > REFUSAL; finish 16; }
-can_run(){ local need=$1 now; now=$(date +%s); [ $((now + need + 600)) -le "$RPR_DEADLINE_EPOCH" ] || { say "STOP-2: $2 needs ${need}s, only $((RPR_DEADLINE_EPOCH - now))s left -- skipped (host-limited)"; echo "SKIPPED $2 host-limited deadline" >> summary.txt; return 1; }; }
+# ---- the guard fit (bench/common/README.md, "Guard fit"), before the first install: the install, the self-tests, the
+# premise and the fetch (INSTALL_TO_GATE_S), the run's gate (NEED_RUN) and the 600 s reserve, with 25 % headroom. Added
+# after the three boxes ran (#2247's results): the runner the boxes ran is in each receipt's STORE-ONLY.sha256.
+RESERVE=600
+FIT_HEADROOM_PCT=125   # the guard keeps 25 % headroom over the fit (cross-lane rule)
+FIT=$((INSTALL_TO_GATE_S + NEED_RUN + RESERVE)); FIT_NEED=$((FIT * FIT_HEADROOM_PCT / 100)); LEFT=$((RPR_DEADLINE_EPOCH - $(date +%s)))
+# rc 41: a refusal before the install, not a strike; two consecutive headroom refusals count as one strike
+[ "$LEFT" -ge "$FIT_NEED" ] || { say "REFUSED: needs ${FIT_NEED}s (fit ${FIT}s x ${FIT_HEADROOM_PCT}%), ${LEFT}s left"; echo "refused: fit ${FIT_NEED}s, ${LEFT}s left" > REFUSAL; finish 41; }
+echo "GUARD_FIT fit=${FIT}s need=${FIT_NEED}s left=${LEFT}s" | tee -a summary.txt
+can_run(){ local need=$1 now; now=$(date +%s); [ $((now + need + RESERVE)) -le "$RPR_DEADLINE_EPOCH" ] || { say "STOP-2: $2 needs ${need}s, only $((RPR_DEADLINE_EPOCH - now))s left -- skipped (host-limited)"; echo "SKIPPED $2 host-limited deadline" >> summary.txt; return 1; }; }
 step_alarm(){ local cap=$1 left=$(( RPR_DEADLINE_EPOCH - $(date +%s) - 600 )); [ "$left" -gt "$cap" ] && left=$cap; [ "$left" -lt 600 ] && left=600; echo "$left"; }
 export DEBIAN_FRONTEND=noninteractive
 if [ "$DRY" = 1 ]; then
