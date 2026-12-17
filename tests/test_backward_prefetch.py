@@ -166,7 +166,10 @@ def _load(path, device="cpu"):
     from quant_guard import load_or_skip
 
     torch.manual_seed(0)
-    model, _ = load_or_skip(path, device, torch.float32, r=4, alpha=8, offload=True, pin=False, quant_type="nf4")
+    # Pinned homes on CUDA, as P140 loads them: a copy from pageable memory blocks the host until it lands, so no copy is
+    # ever in flight there.
+    model, _ = load_or_skip(path, device, torch.float32, r=4, alpha=8, offload=True, pin=device == "cuda",
+                            quant_type="nf4")
     for n, p in model.named_parameters():
         if "lora_B" in n:                      # B = 0 at init would leave every A gradient zero
             torch.nn.init.normal_(p, std=0.02)
@@ -400,6 +403,46 @@ def _slow_side(monkeypatch):
     monkeypatch.setattr(_ExpertOffload, "_bpf_copy", slow)
 
 
+def _gated_side(monkeypatch):
+    """Each prefetch's copy is held back until the host stages its layer, by construction rather than by timing. At issue
+    the destinations are allocated (on the compute stream, as ``_bpf_copy`` allocates them) and nothing is copied. When
+    the host stages the layer, just before the compute stream's wait: the side stream waits for the compute stream's work
+    so far, sleeps about 50 ms, then copies, and the copy's event replaces the handle's. So the compute stream reaches
+    the layer before the copy has started, on every host, and only its wait on that event keeps the layer's kernels off
+    the destinations. Returns the count of gated copies."""
+    gated = {"copies": 0}
+    pending = {}
+    real_copy, real_consume = _ExpertOffload._bpf_copy, _ExpertOffload._consume_ready_event
+
+    def deferred(self, stream):
+        if stream is None:
+            return real_copy(self, stream)
+        src = dict(self._arena_cpu) if self._arena_layout is not None else {
+            n: self.home[n] for n in self._param_names + self._buffer_names}
+        dst = {k: torch.empty_like(h, device=self.device) for k, h in src.items()}
+        pending[id(self)] = (stream, src, dst)
+        return dst
+
+    def consume(self):
+        job = pending.pop(id(self), None)
+        if job is not None:
+            stream, src, dst = job
+            stream.wait_stream(torch.cuda.current_stream(self.device))
+            with torch.cuda.stream(stream):
+                torch.cuda._sleep(SIDE_SLEEP)
+                for k, h in src.items():
+                    dst[k].copy_(h, non_blocking=True)
+            ev = torch.cuda.Event(enable_timing=True)
+            ev.record(stream)
+            self.ready_event = ev
+            gated["copies"] += 1
+        return real_consume(self)
+
+    monkeypatch.setattr(_ExpertOffload, "_bpf_copy", deferred)
+    monkeypatch.setattr(_ExpertOffload, "_consume_ready_event", consume)
+    return gated
+
+
 def _poisoned_destinations(monkeypatch):
     """Every new CUDA tensor from ``torch.empty_like`` is filled with 0xFF bytes on the current stream, so a read of a
     prefetch destination before its copy lands reads NaN-like garbage, never stale bytes that happen to be right."""
@@ -551,10 +594,13 @@ def test_an_issued_copy_is_not_bound_before_its_layer_is_staged(ckpt, monkeypatc
 @pytest.mark.parametrize("loop,group", CASES, ids=CASE_IDS)
 def test_the_stream_order_is_what_keeps_the_bytes(ckpt, monkeypatch, loop, group, held):
     """The two waits the identity rests on, each made to matter, with ``E4B_OFFLOAD_STATS=1`` as the lane's box runs.
-    Every prefetch destination is poisoned (0xFF) on the compute stream when it is allocated.
+    Every prefetch destination is poisoned (0xFF) on the compute stream when it is allocated, and the bytes are checked in
+    every case.
 
-    - ``side``: each prefetch's side stream first sleeps about 50 ms, so its copy is still running when the host stages
-      the layer. Only the compute stream's wait on the copy's event keeps the layer's kernels off the poisoned bytes.
+    - ``side``: each prefetch's copy is gated (``_gated_side``): it starts only after the host has staged its layer, and
+      after a sleep, so on every host the compute stream reaches the layer before its copy lands. Only the compute
+      stream's wait on the copy's event keeps the layer's kernels off the poisoned bytes; the device's recorded stall says
+      it waited. (``bpf-5090-1``: a sleep alone was outrun by the host on layer-major, and no copy was in flight.)
     - ``compute``: the stand-in's backward sleeps on the compute stream before it reads the weights, so the previous
       layer's backward is still reading its block when the host evicts it and issues the next prefetch into the freed
       memory. Only the side stream's wait on the compute stream keeps that copy from overwriting a block still in use."""
@@ -566,8 +612,9 @@ def test_the_stream_order_is_what_keeps_the_bytes(ckpt, monkeypatch, loop, group
     monkeypatch.setenv(BPF_ENV, "0")
     off = _step(model, loop, group)
     _poisoned_destinations(monkeypatch)
+    gated = None
     if held == "side":
-        _slow_side(monkeypatch)
+        gated = _gated_side(monkeypatch)
     else:
         HOLD["compute_cycles"] = SIDE_SLEEP // 4
     monkeypatch.setenv(BPF_ENV, "1")
@@ -575,9 +622,11 @@ def test_the_stream_order_is_what_keeps_the_bytes(ckpt, monkeypatch, loop, group
     offload.reset_offload_stats()
     on = _step(model, loop, group)
     nb = _backwards(loop)
+    _assert_grads(on, off, "cuda")                                # the bytes, checked in every case
     assert BPF_STATS["consumed"] == nb * (N_LAYERS - 1) and BPF_STATS["unused"] == 0
     rep = offload.offload_stats_report()
-    assert rep["by_policy"]["prefetch"]["stages"] == nb * (N_LAYERS - 1)
     if held == "side":
-        assert BPF_STATS["in_flight"] > 0 and rep["stall_ms"] > 0   # the host met copies still running; the device waited
-    _assert_grads(on, off, "cuda")
+        assert gated["copies"] == nb * (N_LAYERS - 1)             # every prefetch went through the gate
+        assert rep["stall_ms"] > 0                                # the compute stream did wait on the copies
+    else:
+        assert rep["by_policy"]["prefetch"]["stages"] == nb * (N_LAYERS - 1)
