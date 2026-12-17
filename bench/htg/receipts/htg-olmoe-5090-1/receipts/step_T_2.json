@@ -1,0 +1,125 @@
+{
+ "schema": "htg-proc/1",
+ "stage": "step",
+ "arm": "T",
+ "placement": "A",
+ "flag_at_enable": "tokens",
+ "enable_count": 16,
+ "n_layers": 16,
+ "manifest_sha256": "49717070840721e9d797ba22aa41abddbc3491edd88a710a4d05971bfd2a20d5",
+ "counters": [
+  [
+   18,
+   18
+  ],
+  [
+   18,
+   18
+  ],
+  [
+   18,
+   18
+  ],
+  [
+   18,
+   18
+  ],
+  [
+   18,
+   18
+  ],
+  [
+   18,
+   18
+  ],
+  [
+   18,
+   18
+  ],
+  [
+   18,
+   18
+  ],
+  [
+   18,
+   18
+  ],
+  [
+   18,
+   18
+  ],
+  [
+   18,
+   18
+  ],
+  [
+   18,
+   18
+  ],
+  [
+   18,
+   18
+  ],
+  [
+   18,
+   18
+  ],
+  [
+   18,
+   18
+  ],
+  [
+   18,
+   18
+  ]
+ ],
+ "stats_gather": [
+  "tokens"
+ ],
+ "versions": {
+  "torch": "2.8.0+cu128",
+  "transformers": "5.18.0",
+  "experts4bit-qlora": "0.58.1",
+  "grouped-nf4-gemm": "0.51.0",
+  "e4b_sha": "d7e68dce81b4600b72bee37e7ea94f0d346f0564",
+  "gnf4_sha": "30adb1bfa76f95f9ce4a4c29734b8f36de907eca"
+ },
+ "gpu": "NVIDIA GeForce RTX 5090",
+ "fixture": {
+  "batch": 8,
+  "seq": 128,
+  "seed": 1689
+ },
+ "family": {
+  "name": "olmoe",
+  "model": "allenai/OLMoE-1B-7B-0924-Instruct",
+  "revision": "7f1c97f440f06ce36705e4f2b843edb5925f4498",
+  "experts": 64,
+  "top_k": 8,
+  "hidden": 2048
+ },
+ "draw": 2,
+ "losses": [
+  13.199838638305664,
+  12.077528953552246,
+  11.48490047454834,
+  11.014942169189453,
+  10.617203712463379,
+  10.212028503417969,
+  9.765329360961914,
+  9.253823280334473
+ ],
+ "step_s": [
+  0.40607743700093124,
+  0.4110155759990448,
+  0.42548853099287953,
+  0.4083708169928286,
+  0.42096248200687114,
+  0.41657417100213934,
+  0.4189359070005594,
+  0.4206822279957123
+ ],
+ "peak_allocated_bytes": 6486543360,
+ "median_step_s": 0.41775503900134936,
+ "gradient_checkpointing": "gradient_checkpointing_enable() with no arguments"
+}

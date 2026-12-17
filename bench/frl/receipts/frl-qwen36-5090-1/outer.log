@@ -1,0 +1,31 @@
+family: qwen36 (Qwen/Qwen3.6-35B-A3B @995ad96eacd98c81ed38be0c5b274b04031597b0, 40 layers), disk floor 110 GB
+[2026-12-17T00:01:23Z] frl: install: e4b @b2f64d22b6c3e2761e8260ae657cd3217d579e30, transformers 5.18.0, bitsandbytes 0.50.2 (no grouped-nf4-gemm: nothing measured uses it)
+frl tripwire OK 0.58.1 2.8.0+cu128 5.18.0 0.50.2 NVIDIA GeForce RTX 5090 (12, 0)
+NVIDIA GeForce RTX 5090, 32607 MiB, 615.71.09, 4, 16
+Model name:                              AMD EPYC 7713 64-Core Processor
+MemTotal:       527971880 kB
+MemAvailable:   431415764 kB
+overlay         160G  417M  160G   1% /
+fetch decoder OK: brotli 1.2.1 httpx2 2.18.1 huggingface_hub 2.7.0
+[2026-12-17T00:01:56Z] frl: fetch Qwen/Qwen3.6-35B-A3B @995ad96eacd98c81ed38be0c5b274b04031597b0
+qwen36: fetched 67G on attempt 1 of 3
+[2026-12-17T00:14:24Z] frl: dataset alpaca (tp4_alpaca.py: unsloth/alpaca-cleaned @ pinned revision)
+dataset alpaca sha256=5324987afa4042556953026289e8dbdbe8a936b32832ed9e603b9192b706a2fb
+[2026-12-17T00:14:27Z] frl: process route_R_1_b (FRL_ROUTER=bf16)
+route_R_1_b rc=0 RFM_RECEIPT {"arm": "R", "draw": 1, "switched": 0, "tokens": "cbc543f30d33"}
+[2026-12-17T00:15:33Z] frl: process route_C_1_b (FRL_ROUTER=bf16)
+route_C_1_b rc=0 RFM_RECEIPT {"arm": "C", "draw": 1, "switched": 40, "tokens": "cbc543f30d33"}
+[2026-12-17T00:16:41Z] frl: process route_R_2_b (FRL_ROUTER=bf16)
+route_R_2_b rc=0 RFM_RECEIPT {"arm": "R", "draw": 2, "switched": 0, "tokens": "cbc543f30d33"}
+[2026-12-17T00:17:47Z] frl: process route_C_2_b (FRL_ROUTER=bf16)
+route_C_2_b rc=0 RFM_RECEIPT {"arm": "C", "draw": 2, "switched": 40, "tokens": "cbc543f30d33"}
+[2026-12-17T00:18:44Z] frl: process route_R_1_f (FRL_ROUTER=fp32)
+route_R_1_f rc=0 RFM_RECEIPT {"arm": "R", "draw": 1, "switched": 0, "tokens": "cbc543f30d33"}
+[2026-12-17T00:19:37Z] frl: process route_C_1_f (FRL_ROUTER=fp32)
+route_C_1_f rc=0 RFM_RECEIPT {"arm": "C", "draw": 1, "switched": 40, "tokens": "cbc543f30d33"}
+[2026-12-17T00:20:31Z] frl: process route_R_2_f (FRL_ROUTER=fp32)
+route_R_2_f rc=0 RFM_RECEIPT {"arm": "R", "draw": 2, "switched": 0, "tokens": "cbc543f30d33"}
+[2026-12-17T00:21:22Z] frl: process route_C_2_f (FRL_ROUTER=fp32)
+route_C_2_f rc=0 RFM_RECEIPT {"arm": "C", "draw": 2, "switched": 40, "tokens": "cbc543f30d33"}
+reduce rc=0 FRL_VERDICT {"part": "a", "verdicts": {"P1": "HELD", "P2": "REPORTED", "P3": "REPORTED"}, "void": []}
+FRL routes done: 8 of 8 receipts

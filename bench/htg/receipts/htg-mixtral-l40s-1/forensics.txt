@@ -1,0 +1,5 @@
+NVIDIA L40S, 46068 MiB, 610.57.04, 4, 16
+Model name:                              Intel(R) Xeon(R) Gold 6430
+MemTotal:       527938628 kB
+MemAvailable:   502415256 kB
+overlay         220G  406M  220G   1% /

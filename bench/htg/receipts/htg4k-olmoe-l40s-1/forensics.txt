@@ -1,0 +1,5 @@
+NVIDIA L40S, 46068 MiB, 595.91.07, 4, 16
+Model name:                              INTEL(R) XEON(R) PLATINUM 8558
+MemTotal:       2113417928 kB
+MemAvailable:   1980949360 kB
+overlay         220G  485M  220G   1% /

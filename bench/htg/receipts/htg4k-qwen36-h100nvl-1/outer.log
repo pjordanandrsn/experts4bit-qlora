@@ -1,0 +1,36 @@
+fixture: batch 32 x 128
+family: qwen36 (Qwen/Qwen3.6-35B-A3B @995ad96eacd98c81ed38be0c5b274b04031597b0, 40 x 256 experts), disk floor 140 GB
+[2026-12-16T19:32:46Z] htg: install: gnf4 @30adb1bfa76f95f9ce4a4c29734b8f36de907eca + e4b @d30f16bddb8144ce99e638c4d366bfea04f2fe01, transformers 5.18.0
+htg tripwire OK 0.58.1 0.51.0 2.8.0+cu128 5.18.0 NVIDIA H100 NVL (9, 0)
+NVIDIA H100 NVL, 95830 MiB, 595.91.07, 5, 16
+Model name:                              AMD EPYC 9534 64-Core Processor
+MemTotal:       1584940888 kB
+MemAvailable:   1500301292 kB
+overlay         220G  485M  220G   1% /
+fetch decoder OK: brotli 1.2.1 httpx2 2.18.1 huggingface_hub 2.7.0
+[2026-12-16T19:33:32Z] htg: fetch Qwen/Qwen3.6-35B-A3B @995ad96eacd98c81ed38be0c5b274b04031597b0
+qwen36: fetched 67G on attempt 1 of 3
+[2026-12-16T19:39:31Z] htg: bake -> /root/htg-arena/qwen36.nf4
+bake rc=0 17G nf4 bake complete: 10240 rows (18.1 GB) in 99s
+[2026-12-16T19:41:15Z] htg: process capture_A (arm R, E4B_HYBRID_TRAIN_GATHER=rows)
+capture_A rc=0 HTG_RECEIPT {"stage": "capture", "arm": "R", "placement": "A", "enable_count": 40}
+[2026-12-16T19:42:22Z] htg: process standalone_A_R (arm R, E4B_HYBRID_TRAIN_GATHER=rows)
+standalone_A_R rc=0 HTG_RECEIPT {"stage": "standalone", "arm": "R", "placement": "A", "enable_count": 40}
+[2026-12-16T19:43:29Z] htg: process standalone_A_T (arm T, E4B_HYBRID_TRAIN_GATHER=tokens)
+standalone_A_T rc=0 HTG_RECEIPT {"stage": "standalone", "arm": "T", "placement": "A", "enable_count": 40}
+[2026-12-16T19:44:31Z] htg: process capture_B (arm R, E4B_HYBRID_TRAIN_GATHER=rows)
+capture_B rc=0 HTG_RECEIPT {"stage": "capture", "arm": "R", "placement": "B", "enable_count": 40}
+[2026-12-16T19:45:43Z] htg: process standalone_B_R (arm R, E4B_HYBRID_TRAIN_GATHER=rows)
+standalone_B_R rc=0 HTG_RECEIPT {"stage": "standalone", "arm": "R", "placement": "B", "enable_count": 40}
+[2026-12-16T19:47:28Z] htg: process standalone_B_T (arm T, E4B_HYBRID_TRAIN_GATHER=tokens)
+standalone_B_T rc=0 HTG_RECEIPT {"stage": "standalone", "arm": "T", "placement": "B", "enable_count": 40}
+[2026-12-16T19:49:09Z] htg: process step_R_1 (arm R, E4B_HYBRID_TRAIN_GATHER=rows)
+step_R_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "R", "placement": "A", "enable_count": 40}
+[2026-12-16T19:50:46Z] htg: process step_T_1 (arm T, E4B_HYBRID_TRAIN_GATHER=tokens)
+step_T_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "T", "placement": "A", "enable_count": 40}
+[2026-12-16T19:52:17Z] htg: process step_R_2 (arm R, E4B_HYBRID_TRAIN_GATHER=rows)
+step_R_2 rc=0 HTG_RECEIPT {"stage": "step", "arm": "R", "placement": "A", "enable_count": 40}
+[2026-12-16T19:54:00Z] htg: process step_T_2 (arm T, E4B_HYBRID_TRAIN_GATHER=tokens)
+step_T_2 rc=0 HTG_RECEIPT {"stage": "step", "arm": "T", "placement": "A", "enable_count": 40}
+reduce rc=0 HTG_VERDICT {"verdicts": {"P1": "HELD", "P2": "HELD", "P3": "HELD", "P4": "HELD", "P5": "HELD"}, "licence": "the default flip may say the reading holds on Qwen/Qwen3.6-35B-A3B at 4096 tokens", "void": []}
+HTG done: 8 of 8 measurement receipts

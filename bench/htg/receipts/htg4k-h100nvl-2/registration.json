@@ -1,0 +1,11 @@
+{
+ "blob_sha256": "b06819d6943d500d02edd6fe91fead89427f073714ec13037c313c60905c77b6",
+ "checked_at": "2026-12-16T15:12:43Z",
+ "commit": "108160b3ad793aeef56075127a890c9b227686c3",
+ "package_tree": "95f594cf35f5eb96c37ea1f8c1137b2ce399f17e",
+ "path": "bench/htg/HTG-PREREG.md",
+ "ref": "refs/heads/main",
+ "repo": "experts4bit-qlora",
+ "schema": "registration-state/1",
+ "state": "merged"
+}

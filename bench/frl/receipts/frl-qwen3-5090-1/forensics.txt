@@ -1,0 +1,5 @@
+NVIDIA GeForce RTX 5090, 32607 MiB, 615.71.09, 4, 16
+Model name:                              AMD Ryzen Threadripper 3960X 24-Core Processor
+MemTotal:       263786072 kB
+MemAvailable:   252938908 kB
+overlay         160G  468M  160G   1% /

@@ -1,0 +1,24 @@
+fixture: batch 8 x 128
+family: mixtral (mistralai/Mixtral-8x7B-Instruct-v0.1 @eba92302a2861cdc0098cc54bc9f17cb2c47eb61, 32 x 8 experts), disk floor 160 GB
+frl tripwire OK 0.58.1 0.51.0 2.8.0+cu128 5.18.0 0.50.2 NVIDIA H100 NVL (9, 0)
+fetch decoder OK: brotli 1.2.1 httpx2 2.18.1 huggingface_hub 2.7.0
+mixtral: fetched 87G on attempt 1 of 3
+bake rc=0 24G nf4 bake complete: 256 rows (25.4 GB) in 194s
+step_R_b_1689_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "R", "placement": "A", "enable_count": 32}
+step_T_b_1689_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "T", "placement": "A", "enable_count": 32}
+step_R_f_1689_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "R", "placement": "A", "enable_count": 32}
+step_T_f_1689_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "T", "placement": "A", "enable_count": 32}
+step_R_b_2711_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "R", "placement": "A", "enable_count": 32}
+step_T_b_2711_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "T", "placement": "A", "enable_count": 32}
+step_R_f_2711_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "R", "placement": "A", "enable_count": 32}
+step_T_f_2711_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "T", "placement": "A", "enable_count": 32}
+step_R_b_3733_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "R", "placement": "A", "enable_count": 32}
+step_T_b_3733_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "T", "placement": "A", "enable_count": 32}
+step_R_f_3733_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "R", "placement": "A", "enable_count": 32}
+step_T_f_3733_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "T", "placement": "A", "enable_count": 32}
+step_R_b_1689_2 rc=0 HTG_RECEIPT {"stage": "step", "arm": "R", "placement": "A", "enable_count": 32}
+step_T_b_1689_2 rc=0 HTG_RECEIPT {"stage": "step", "arm": "T", "placement": "A", "enable_count": 32}
+step_R_f_1689_2 rc=0 HTG_RECEIPT {"stage": "step", "arm": "R", "placement": "A", "enable_count": 32}
+step_T_f_1689_2 rc=0 HTG_RECEIPT {"stage": "step", "arm": "T", "placement": "A", "enable_count": 32}
+reduce rc=0 FRL_VERDICT {"part": "b", "verdicts": {"P5": "UNTESTED", "P7": "HELD", "P8": "REPORTED"}, "void": []}
+FRL steps done: 16 of 16 receipts

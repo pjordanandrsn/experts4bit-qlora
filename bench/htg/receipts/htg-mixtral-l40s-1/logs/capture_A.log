@@ -1,0 +1,10 @@
+[17:33:50]   host CPUs: 128 visible, quota 30.72, torch threads 64, OMP_NUM_THREADS=None
+[17:33:50]   checkpoint: local directory /root/.cache/huggingface/hub/models--mistralai--Mixtral-8x7B-Instruct-v0.1/snapshots/eba92302a2861cdc0098cc54bc9f17cb2c47eb61
+[17:33:50]   fusing + quantizing experts (up to 32x8) to nf4 (streaming)...
+[17:33:51]   quantized experts on 32/32 MoE layers (8 experts each)
+[17:33:51]   loading non-expert weights (attention/embeddings/router/norms/dense-mlp)...
+[17:33:52]   applied 32 transformers checkpoint-key renaming(s) (this checkpoint's layout differs from the module tree)
+[17:33:52]   experts deferred to the arena: 32 module(s), 160 unmaterialized buffer(s) — call nvme_experts.enable_nvme_residency() before running this model
+[17:34:04]   hybrid: 2 NUMA nodes — run under `numactl --interleave=all` until node-local allocation lands (see the Phase-2 metal receipt)
+[17:34:32]   hybrid tier active on 32 module(s): vram/dram/nvme masses 1.00/0.00/0.00
+HTG_RECEIPT {"stage": "capture", "arm": "R", "placement": "A", "enable_count": 32}

@@ -66,7 +66,9 @@ import os
 import torch
 
 from ..absmax_dq import expert_absmax_fp32
+from . import down_skip
 from .batched import _GatherTokenRows
+from .route_plan import dispatch_plan
 
 
 def fast_available() -> bool:
@@ -723,6 +725,16 @@ def _dgrad_kwarg(lora_mod) -> dict:
     return {}
 
 
+def _dispatch_plan(top_k_index, k, E):
+    """The fused training forward's dispatch plan: the expert-grouped order of the ``[tokens, k]`` slots (a stable sort),
+    the source token of each sorted row, and the host-side group sizes and expert ids (one device-to-host read)."""
+    flat = top_k_index.reshape(-1)
+    order = torch.argsort(flat, stable=True)
+    token_rows = order // k
+    sizes, expert_ids = _group_by_expert(flat, E)
+    return order, token_rows, sizes, expert_ids
+
+
 def fused_experts_train_forward(lora_mod, hidden_states, top_k_index, top_k_weights):
     """Training-capable fused forward for an ``ExpertsLoRA``.
 
@@ -757,10 +769,10 @@ def fused_experts_train_forward(lora_mod, hidden_states, top_k_index, top_k_weig
     n2, k2 = base._down_shape
     E = base.num_experts
 
-    flat = top_k_index.reshape(-1)
-    order = torch.argsort(flat, stable=True)
-    token_rows = order // k
-    sizes, expert_ids = _group_by_expert(flat, E)
+    # The dispatch plan. E4B_ROUTE_PLAN_REUSE=1 (engines/route_plan.py): in a checkpoint recompute, the plan this call's
+    # checkpointed forward built, its routes checked on the device; everywhere else, and always with the flag off, built
+    # here by _dispatch_plan exactly as before.
+    order, token_rows, sizes, expert_ids = dispatch_plan(top_k_index, E, lambda: _dispatch_plan(top_k_index, k, E))
 
     # Every token is copied to its k expert rows. index_select's own backward scatters the k gradient copies back with
     # index_add_ -- CUDA float atomics -- so dL/dx changes in its last bits call to call on identical inputs.
@@ -818,6 +830,15 @@ def fused_experts_train_forward(lora_mod, hidden_states, top_k_index, top_k_weig
         return (base.down_proj.view(E, n2, k2 // 2),
                 expert_absmax_fp32(base, "down"))
 
+    # E4B_DOWN_SKIP=1 (engines/down_skip.py): in e4b's checkpoint recompute the down projection's frozen GEMM, the
+    # `out + delta` add and the combine's forward are skipped, and the backward rebuilds what it read from them. None
+    # everywhere else, and always with the flag off.
+    skip = down_skip.recompute_record(lora_mod)
+    if skip is not None:
+        w = _PermGather.apply(top_k_weights, order).to(torch.float32)
+        return down_skip.skip_down_combine(skip, lora_mod, h, compute_dtype, (E, n2, k2 // 2), sizes, expert_ids,
+                                           _down_now, _dgrad_kwarg(lora_mod), w, order, tokens, k, input_dtype)
+
     down = fused_grouped_lora(
         h.to(compute_dtype).contiguous(),
         base.down_proj.view(E, n2, k2 // 2),
@@ -828,6 +849,7 @@ def fused_experts_train_forward(lora_mod, hidden_states, top_k_index, top_k_weig
         scaling=lora_mod.scaling,
         **_dgrad_kwarg(lora_mod),
     )
+    down_skip.note_forward(lora_mod, down)   # in a checkpoint's first call under E4B_DOWN_SKIP=1: recorded for its recompute
 
     # `order` is a permutation of the [tokens, k] slots, so this is the old `top_k_weights[token_rows, top_pos]`
     # gather -- same elements -- with a scatter backward instead of a sorted one (see _PermGather).

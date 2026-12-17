@@ -1,0 +1,30 @@
+[2026-12-17T00:01:40Z] frl: install: e4b @b2f64d22b6c3e2761e8260ae657cd3217d579e30, transformers 5.18.0, bitsandbytes 0.50.2 (no grouped-nf4-gemm: nothing measured uses it)
+frl tripwire OK 0.58.1 2.8.0+cu128 5.18.0 0.50.2 NVIDIA L40S (8, 9)
+NVIDIA L40S, 46068 MiB, 595.99.02, 4, 16
+Model name:                              Intel(R) Xeon(R) w9-3595X
+MemTotal:       527617248 kB
+MemAvailable:   458384576 kB
+overlay         160G  416M  160G   1% /
+fetch decoder OK: brotli 1.2.1 httpx2 2.18.1 huggingface_hub 2.7.0
+[2026-12-17T00:02:18Z] frl: fetch Qwen/Qwen3-30B-A3B @ad44e777bcd18fa416d9da3bd8f70d33ebb85d39
+qwen3: fetched 57G on attempt 1 of 3
+[2026-12-17T00:28:34Z] frl: dataset alpaca (tp4_alpaca.py: unsloth/alpaca-cleaned @ pinned revision)
+dataset alpaca sha256=5324987afa4042556953026289e8dbdbe8a936b32832ed9e603b9192b706a2fb
+[2026-12-17T00:28:36Z] frl: process route_R_1_b (FRL_ROUTER=bf16)
+route_R_1_b rc=0 RFM_RECEIPT {"arm": "R", "draw": 1, "switched": 0, "tokens": "0b89647526ed"}
+[2026-12-17T00:29:02Z] frl: process route_C_1_b (FRL_ROUTER=bf16)
+route_C_1_b rc=0 RFM_RECEIPT {"arm": "C", "draw": 1, "switched": 48, "tokens": "0b89647526ed"}
+[2026-12-17T00:29:30Z] frl: process route_R_2_b (FRL_ROUTER=bf16)
+route_R_2_b rc=0 RFM_RECEIPT {"arm": "R", "draw": 2, "switched": 0, "tokens": "0b89647526ed"}
+[2026-12-17T00:29:56Z] frl: process route_C_2_b (FRL_ROUTER=bf16)
+route_C_2_b rc=0 RFM_RECEIPT {"arm": "C", "draw": 2, "switched": 48, "tokens": "0b89647526ed"}
+[2026-12-17T00:30:23Z] frl: process route_R_1_f (FRL_ROUTER=fp32)
+route_R_1_f rc=0 RFM_RECEIPT {"arm": "R", "draw": 1, "switched": 0, "tokens": "0b89647526ed"}
+[2026-12-17T00:30:49Z] frl: process route_C_1_f (FRL_ROUTER=fp32)
+route_C_1_f rc=0 RFM_RECEIPT {"arm": "C", "draw": 1, "switched": 48, "tokens": "0b89647526ed"}
+[2026-12-17T00:31:16Z] frl: process route_R_2_f (FRL_ROUTER=fp32)
+route_R_2_f rc=0 RFM_RECEIPT {"arm": "R", "draw": 2, "switched": 0, "tokens": "0b89647526ed"}
+[2026-12-17T00:31:42Z] frl: process route_C_2_f (FRL_ROUTER=fp32)
+route_C_2_f rc=0 RFM_RECEIPT {"arm": "C", "draw": 2, "switched": 48, "tokens": "0b89647526ed"}
+reduce rc=0 FRL_VERDICT {"part": "a", "verdicts": {"P1": "HELD", "P2": "REPORTED", "P3": "REPORTED"}, "void": []}
+FRL routes done: 8 of 8 receipts

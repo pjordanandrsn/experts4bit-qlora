@@ -1,0 +1,29 @@
+KNOBS run=rpf-mixtral-5090-r1 family=mixtral n_layers=32 e4b=d46bf20c9ce402f7a6caefb00ca66e244ff840ab gnf4=30adb1bfa76f95f9ce4a4c29734b8f36de907eca model=mistralai/Mixtral-8x7B-Instruct-v0.1@eba92302a2861cdc0098cc54bc9f17cb2c47eb61 gpu_class=5090 min_disk_gb=150 min_ram_gb=98 dry=0 cublas=:4096:8
+CUDA_PROBE ok torch=2.8.0+cu128 cc=12.0 sms=170
+GUARD_FIT fit=7800s need=9750s left=10649s
+e4b 0.58.1 @d46bf20c9ce402f7a6caefb00ca66e244ff840ab
+gnf4 0.51.0
+torch 2.8.0+cu128
+transformers 5.18.0
+bitsandbytes 0.50.2
+huggingface_hub 1.33.0
+cc (12, 0)
+rpf_reduce self-test OK (64/64 cases)
+rpf_box self-test OK (7/7 cases)
+premise rc=0: 102 passed in 25.98s
+premise ok (102 passed, none skipped)
+RPF_DATA staged, sha256 68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5 (registered)
+FETCH mistralai/Mixtral-8x7B-Instruct-v0.1@eba92302a2861cdc0098cc54bc9f17cb2c47eb61 /root/.cache/huggingface/hub/models--mistralai--Mixtral-8x7B-Instruct-v0.1/snapshots/eba92302a2861cdc0098cc54bc9f17cb2c47eb61
+run rc=0
+RPF_LOAD {"family": "mixtral", "seconds": 44.5, "n_fast": 32, "n_offloaded": 32}
+RPF_WARMUP {"stock_stagings_0": 64, "layer_major_stagings_0": 224, "stock_stagings_1": 64, "layer_major_stagings_1": 64}
+RPF_CENSUS {"L_off": {"flagged_syncs": 273, "rpr": {"built": 256, "recorded": 0, "reused": 0, "fresh": 0, "shape_fallback": 0, "checks": 0, "mismatches": 0}}, "L_on": {"flagged_syncs": 145, "rpr": {"built": 128, "recorded": 128, "reused": 128, "fresh": 0, "shape_fallback": 0, "checks": 1, "mismatches": 0}}}
+RPF_ARM {"tag": "L_off_a", "reuse": false, "oom": null, "mismatch": null, "error": null, "heldout": 0.9682915508747101, "adapter_sha_end": "e9ee11322edca3d25bc71f532a90137b1c670618a13c5958d5af637790c228c1", "median_s": 3.185799982456956, "peak_alloc": 6045937152}
+RPF_ARM {"tag": "L_on_a", "reuse": true, "oom": null, "mismatch": null, "error": null, "heldout": 0.9702619994059205, "adapter_sha_end": "aa0c495b5b4599fed9bf0b0db01e09103dbfd65df68b5a23508cfb848cfbff60", "median_s": 3.1657870109775104, "peak_alloc": 6047976448}
+RPF_ARM {"tag": "L_on_b", "reuse": true, "oom": null, "mismatch": null, "error": null, "heldout": 0.9683716399595141, "adapter_sha_end": "d7944e0e5fbfc87f582cc25bf96a63d2aaff16486f17c848c94f922ddf93fabb", "median_s": 3.16484548302833, "peak_alloc": 6047976448}
+RPF_ARM {"tag": "L_off_b", "reuse": false, "oom": null, "mismatch": null, "error": null, "heldout": 0.9566904352977872, "adapter_sha_end": "53da82731bf59848670e6bec341f46c9334bca3d6b3376acdeda92dcad580197", "median_s": 3.1769545234856196, "peak_alloc": 6045937152}
+RPF_ARM {"tag": "PL_off_1", "reuse": false, "oom": null, "mismatch": null, "error": null, "heldout": null, "adapter_sha_end": "2699d595e73bb195dc3231f85c8e635d517b68e95345f8c5afd7c4404e5c85a2"}
+RPF_ARM {"tag": "PL_on_1", "reuse": true, "oom": null, "mismatch": null, "error": null, "heldout": null, "adapter_sha_end": "2699d595e73bb195dc3231f85c8e635d517b68e95345f8c5afd7c4404e5c85a2"}
+RPF_ARM {"tag": "PL_off_2", "reuse": false, "oom": null, "mismatch": null, "error": null, "heldout": null, "adapter_sha_end": "2699d595e73bb195dc3231f85c8e635d517b68e95345f8c5afd7c4404e5c85a2"}
+RPF_ARM {"tag": "PL_on_2", "reuse": true, "oom": null, "mismatch": null, "error": null, "heldout": null, "adapter_sha_end": "2699d595e73bb195dc3231f85c8e635d517b68e95345f8c5afd7c4404e5c85a2"}
+RPF_VERDICT {"family": "mixtral", "verdict": "VALID", "P1": "HELD", "P2": "LICENSED", "P4": "HELD", "P5": "HELD", "S": 1.0038261079481527, "delta_ms": 12.109040457289666, "S_vs_band": "inside"}

@@ -1198,7 +1198,12 @@ def test_the_loader_stand_in_builds_the_experts_as_the_resident_load_does():
 def test_the_fused_path_and_the_reference_are_the_lines_the_registration_cites():
     """fast.py at the pinned commit: the forward groups from the indices it is handed and weights with the weights it is
     handed; enable_fast_train rebinds the experts' forward only; lora.py's B starts at zero."""
-    fast = (REPO / "experts4bit_qlora" / "engines" / "fast.py").read_text().splitlines()
+    # The registration cites fast.py at its pinned commit (blob 2aed6612). Later changes to the shipped file (#2247's
+    # route-plan reuse) move its lines, so the citations are read from the registered blob, kept byte for byte.
+    kept = REPO / "tests" / "fixtures" / "rlg" / "fast.py.2aed6612"
+    raw = kept.read_bytes()
+    assert hashlib.sha1(b"blob %d\0" % len(raw) + raw).hexdigest() == "2aed6612216214d18c3a8259f354477fcbadb786"
+    fast = raw.decode().splitlines()
     assert fast[725].startswith("def fused_experts_train_forward(lora_mod, hidden_states, top_k_index, top_k_weights):")
     assert "flat = top_k_index.reshape(-1)" in fast[759] and "sizes, expert_ids = _group_by_expert(flat, E)" in fast[762]
     assert "w = _PermGather.apply(top_k_weights, order).to(torch.float32)" in fast[833]

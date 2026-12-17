@@ -1,0 +1,36 @@
+fixture: batch 8 x 128
+family: olmoe (allenai/OLMoE-1B-7B-0924-Instruct @7f1c97f440f06ce36705e4f2b843edb5925f4498, 16 x 64 experts), disk floor 120 GB
+[2026-12-16T19:43:55Z] htg: install: gnf4 @30adb1bfa76f95f9ce4a4c29734b8f36de907eca + e4b @75845a8972ac50484352f069de90d1757925e6cb, transformers 5.18.0
+htg tripwire OK 0.58.1 0.51.0 2.8.0+cu128 5.18.0 NVIDIA L40S (8, 9)
+NVIDIA L40S, 46068 MiB, 580.178.04, 4, 16
+Model name:                              INTEL(R) XEON(R) PLATINUM 8558
+MemTotal:       2113403864 kB
+MemAvailable:   1701240620 kB
+overlay         220G  404M  220G   1% /
+fetch decoder OK: brotli 1.2.1 httpx2 2.18.1 huggingface_hub 2.7.0
+[2026-12-16T19:44:47Z] htg: fetch allenai/OLMoE-1B-7B-0924-Instruct @7f1c97f440f06ce36705e4f2b843edb5925f4498
+olmoe: fetched 13G on attempt 1 of 3
+[2026-12-16T19:48:07Z] htg: bake -> /root/htg-arena/olmoe.nf4
+bake rc=0 3.4G nf4 bake complete: 1024 rows (3.6 GB) in 43s
+[2026-12-16T19:48:54Z] htg: process capture_A (arm R, E4B_HYBRID_TRAIN_GATHER=rows)
+capture_A rc=0 HTG_RECEIPT {"stage": "capture", "arm": "R", "placement": "A", "enable_count": 16}
+[2026-12-16T19:49:16Z] htg: process standalone_A_R (arm R, E4B_HYBRID_TRAIN_GATHER=rows)
+standalone_A_R rc=0 HTG_RECEIPT {"stage": "standalone", "arm": "R", "placement": "A", "enable_count": 16}
+[2026-12-16T19:49:38Z] htg: process standalone_A_T (arm T, E4B_HYBRID_TRAIN_GATHER=tokens)
+standalone_A_T rc=0 HTG_RECEIPT {"stage": "standalone", "arm": "T", "placement": "A", "enable_count": 16}
+[2026-12-16T19:49:55Z] htg: process capture_B (arm R, E4B_HYBRID_TRAIN_GATHER=rows)
+capture_B rc=0 HTG_RECEIPT {"stage": "capture", "arm": "R", "placement": "B", "enable_count": 16}
+[2026-12-16T19:50:17Z] htg: process standalone_B_R (arm R, E4B_HYBRID_TRAIN_GATHER=rows)
+standalone_B_R rc=0 HTG_RECEIPT {"stage": "standalone", "arm": "R", "placement": "B", "enable_count": 16}
+[2026-12-16T19:51:00Z] htg: process standalone_B_T (arm T, E4B_HYBRID_TRAIN_GATHER=tokens)
+standalone_B_T rc=0 HTG_RECEIPT {"stage": "standalone", "arm": "T", "placement": "B", "enable_count": 16}
+[2026-12-16T19:51:36Z] htg: process step_R_1 (arm R, E4B_HYBRID_TRAIN_GATHER=rows)
+step_R_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "R", "placement": "A", "enable_count": 16}
+[2026-12-16T19:51:56Z] htg: process step_T_1 (arm T, E4B_HYBRID_TRAIN_GATHER=tokens)
+step_T_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "T", "placement": "A", "enable_count": 16}
+[2026-12-16T19:52:15Z] htg: process step_R_2 (arm R, E4B_HYBRID_TRAIN_GATHER=rows)
+step_R_2 rc=0 HTG_RECEIPT {"stage": "step", "arm": "R", "placement": "A", "enable_count": 16}
+[2026-12-16T19:52:34Z] htg: process step_T_2 (arm T, E4B_HYBRID_TRAIN_GATHER=tokens)
+step_T_2 rc=0 HTG_RECEIPT {"stage": "step", "arm": "T", "placement": "A", "enable_count": 16}
+reduce rc=0 HTG_VERDICT {"verdicts": {"P1": "HELD", "P2": "HELD", "P3": "HELD", "P4": "HELD", "P5": "UNTESTED"}, "licence": "nothing is licensed for allenai/OLMoE-1B-7B-0924-Instruct at 1024 tokens; one re-ask may be registered by amendment", "void": []}
+HTG done: 8 of 8 measurement receipts

@@ -1,0 +1,16 @@
+fixture: batch 32 x 128
+family: mixtral (mistralai/Mixtral-8x7B-Instruct-v0.1 @eba92302a2861cdc0098cc54bc9f17cb2c47eb61, 32 x 8 experts), disk floor 160 GB
+[2026-12-16T18:08:17Z] htg: install: gnf4 @30adb1bfa76f95f9ce4a4c29734b8f36de907eca + e4b @f45dace4d01d339c45f2a6dc54f9910ac4f2c3fc, transformers 5.18.0
+htg tripwire OK 0.58.1 0.51.0 2.8.0+cu128 5.18.0 NVIDIA H100 NVL (9, 0)
+NVIDIA H100 NVL, 95830 MiB, 595.91.07, 5, 16
+Model name:                              AMD EPYC 9534 64-Core Processor
+MemTotal:       1584940888 kB
+MemAvailable:   1514685084 kB
+overlay         220G  484M  220G   1% /
+[2026-12-16T18:09:03Z] htg: fetch mistralai/Mixtral-8x7B-Instruct-v0.1 @eba92302a2861cdc0098cc54bc9f17cb2c47eb61
+    for decoded in decoder.decode(raw_bytes):
+  File "/opt/conda/lib/python3.11/site-packages/httpx2/_decoders.py", line 192, in decode
+    decompressed = self._decompress(data, output_buffer_limit=output_buffer_limit)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+TypeError: process() takes no keyword arguments
+mixtral: FETCH FAILED

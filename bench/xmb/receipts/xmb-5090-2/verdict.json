@@ -1,0 +1,324 @@
+{
+ "per_g": {
+  "2": {
+   "G1": {
+    "held": true,
+    "max_rel_diff": 0.009420458309198486
+   },
+   "G2": {
+    "cosines": [
+     0.9817450118749371,
+     0.9817963588645852
+    ],
+    "held": true
+   },
+   "N3": {
+    "G1_spread": 0.010089087300002575,
+    "gap": 0.021573484409600496,
+    "verdict": "FALSIFIED"
+   },
+   "S": 1.2075462045497554,
+   "band": {
+    "hi": 1.32,
+    "inside": true,
+    "lo": 1.04
+   },
+   "pairs": {
+    "G1a/G2a": 1.2190046986312613,
+    "G1b/G2b": 1.2075462045497554
+   },
+   "peak_alloc": 8231709184,
+   "verdict": "NUMERICS_FALSIFIED"
+  },
+  "4": {
+   "G1": {
+    "held": true,
+    "max_rel_diff": 0.009420458309198486
+   },
+   "G2": {
+    "cosines": [
+     0.9826759587224757,
+     0.9827086081327312
+    ],
+    "held": true
+   },
+   "N3": {
+    "G1_spread": 0.010089087300002575,
+    "gap": 0.00281523447483778,
+    "verdict": "HELD"
+   },
+   "S": 1.321122912067803,
+   "band": {
+    "hi": 1.55,
+    "inside": true,
+    "lo": 1.07
+   },
+   "pairs": {
+    "G1a/G4a": 1.3367400847580013,
+    "G1b/G4b": 1.321122912067803
+   },
+   "peak_alloc": 8503014400,
+   "verdict": "LICENSED"
+  }
+ },
+ "reasons": [],
+ "reporting": {
+  "G1_vs_P140_L1": 0.589871639762365,
+  "N1": {
+   "G1a": true,
+   "G1b": true,
+   "G2a": false,
+   "G2b": false,
+   "G4a": false,
+   "G4b": false,
+   "premise": "G1a == G1b at step 0"
+  },
+  "N2": {
+   "G1a": {
+    "cosine": 1.0,
+    "max_rel": 0.0,
+    "median_rel": 0.0,
+    "n_tensors": 192,
+    "n_zero_ref": 96,
+    "zero_ref_max_norm": 0.0
+   },
+   "G1b": {
+    "cosine": 0.9999271681815544,
+    "max_rel": 0.020410327174197142,
+    "median_rel": 0.015224510898070996,
+    "n_tensors": 192,
+    "n_zero_ref": 96,
+    "zero_ref_max_norm": 0.0
+   },
+   "G2a": {
+    "cosine": 0.9817450118749371,
+    "max_rel": 0.40877589104440065,
+    "median_rel": 0.3019591456940579,
+    "n_tensors": 192,
+    "n_zero_ref": 96,
+    "zero_ref_max_norm": 0.0
+   },
+   "G2b": {
+    "cosine": 0.9817963588645852,
+    "max_rel": 0.4085447797864255,
+    "median_rel": 0.30190224957292217,
+    "n_tensors": 192,
+    "n_zero_ref": 96,
+    "zero_ref_max_norm": 0.0
+   },
+   "G4a": {
+    "cosine": 0.9826759587224757,
+    "max_rel": 0.39955000925295775,
+    "median_rel": 0.2948289057845028,
+    "n_tensors": 192,
+    "n_zero_ref": 96,
+    "zero_ref_max_norm": 0.0
+   },
+   "G4b": {
+    "cosine": 0.9827086081327312,
+    "max_rel": 0.40022540297565623,
+    "median_rel": 0.29518624995110243,
+    "n_tensors": 192,
+    "n_zero_ref": 96,
+    "zero_ref_max_norm": 0.0
+   }
+  },
+  "S4_ge_S2": true,
+  "guards": {
+   "1": null,
+   "2": {
+    "equal": false,
+    "grouped": [
+     1.5891755819320679,
+     1.64057457447052,
+     1.856492519378662,
+     2.0570712089538574
+    ],
+    "max_abs_diff": 0.019197702407836914,
+    "max_rel_diff": 0.009420458309198486,
+    "moe_group": 2,
+    "stock": [
+     1.576081395149231,
+     1.6354700326919556,
+     1.8625160455703735,
+     2.0378735065460205
+    ]
+   },
+   "4": {
+    "equal": false,
+    "grouped": [
+     1.5889207124710083,
+     1.6334164142608643,
+     1.856492519378662,
+     2.0570712089538574
+    ],
+    "max_abs_diff": 0.019197702407836914,
+    "max_rel_diff": 0.009420458309198486,
+    "moe_group": 4,
+    "stock": [
+     1.576081395149231,
+     1.6354700326919556,
+     1.8625160455703735,
+     2.0378735065460205
+    ]
+   }
+  },
+  "heldout": {
+   "G1a": 1.0700997803360224,
+   "G1b": 1.0600106930360198,
+   "G2a": 1.0844181180000305,
+   "G2b": 1.0888393241912127,
+   "G4a": 1.0476003838703036,
+   "G4b": 1.076879620552063
+  },
+  "heldout_untrained": 4.248086825013161,
+  "kernel": {
+   "G1a": {
+    "LORA_PATH_STATS": {
+     "grouped_mm": 0,
+     "loop": 0,
+     "padded": 26112,
+     "padded_bucketed": 0
+    },
+    "PREFILL_BM_STATS": {
+     "128": 40,
+     "16": 4376,
+     "32": 16444,
+     "64": 5252
+    },
+    "ROUTE_STATS": {
+     "decoded_dgrad": 0,
+     "decoded_fwd": 0,
+     "dense_dgrad": 0,
+     "dense_fwd": 0,
+     "dgrad": 0,
+     "fwd": 0
+    }
+   },
+   "G1b": {
+    "LORA_PATH_STATS": {
+     "grouped_mm": 0,
+     "loop": 0,
+     "padded": 26112,
+     "padded_bucketed": 0
+    },
+    "PREFILL_BM_STATS": {
+     "128": 40,
+     "16": 4456,
+     "32": 16364,
+     "64": 5252
+    },
+    "ROUTE_STATS": {
+     "decoded_dgrad": 0,
+     "decoded_fwd": 0,
+     "dense_dgrad": 0,
+     "dense_fwd": 0,
+     "dgrad": 0,
+     "fwd": 0
+    }
+   },
+   "G2a": {
+    "LORA_PATH_STATS": {
+     "grouped_mm": 0,
+     "loop": 0,
+     "padded": 13056,
+     "padded_bucketed": 0
+    },
+    "PREFILL_BM_STATS": {
+     "128": 360,
+     "16": 0,
+     "32": 4808,
+     "64": 7888
+    },
+    "ROUTE_STATS": {
+     "decoded_dgrad": 0,
+     "decoded_fwd": 0,
+     "dense_dgrad": 0,
+     "dense_fwd": 0,
+     "dgrad": 0,
+     "fwd": 0
+    }
+   },
+   "G2b": {
+    "LORA_PATH_STATS": {
+     "grouped_mm": 0,
+     "loop": 0,
+     "padded": 13056,
+     "padded_bucketed": 0
+    },
+    "PREFILL_BM_STATS": {
+     "128": 376,
+     "16": 0,
+     "32": 4804,
+     "64": 7876
+    },
+    "ROUTE_STATS": {
+     "decoded_dgrad": 0,
+     "decoded_fwd": 0,
+     "dense_dgrad": 0,
+     "dense_fwd": 0,
+     "dgrad": 0,
+     "fwd": 0
+    }
+   },
+   "G4a": {
+    "LORA_PATH_STATS": {
+     "grouped_mm": 0,
+     "loop": 0,
+     "padded": 6528,
+     "padded_bucketed": 0
+    },
+    "PREFILL_BM_STATS": {
+     "128": 1980,
+     "16": 0,
+     "32": 56,
+     "64": 4492
+    },
+    "ROUTE_STATS": {
+     "decoded_dgrad": 0,
+     "decoded_fwd": 0,
+     "dense_dgrad": 0,
+     "dense_fwd": 0,
+     "dgrad": 0,
+     "fwd": 0
+    }
+   },
+   "G4b": {
+    "LORA_PATH_STATS": {
+     "grouped_mm": 0,
+     "loop": 0,
+     "padded": 6528,
+     "padded_bucketed": 0
+    },
+    "PREFILL_BM_STATS": {
+     "128": 1980,
+     "16": 0,
+     "32": 48,
+     "64": 4500
+    },
+    "ROUTE_STATS": {
+     "decoded_dgrad": 0,
+     "decoded_fwd": 0,
+     "dense_dgrad": 0,
+     "dense_fwd": 0,
+     "dgrad": 0,
+     "fwd": 0
+    }
+   }
+  },
+  "medians_s": {
+   "G1a": 1.5318966484628618,
+   "G1b": 1.51697805384174,
+   "G2a": 1.2566782147623599,
+   "G2b": 1.256248455028981,
+   "G4a": 1.1459943978115916,
+   "G4b": 1.1482489933259785
+  }
+ },
+ "self_pairs": {
+  "G1b/G1a": 0.9902613569681143,
+  "G2b/G2a": 0.999658019269905,
+  "G4b/G4a": 1.0019673704502328
+ },
+ "verdict": "LICENSED"
+}

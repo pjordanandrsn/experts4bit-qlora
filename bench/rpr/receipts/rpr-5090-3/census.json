@@ -1,0 +1,67 @@
+{
+ "census": {
+  "L_off": {
+   "flagged_syncs": 401,
+   "rpr": {
+    "built": 384,
+    "recorded": 0,
+    "reused": 0,
+    "fresh": 0,
+    "shape_fallback": 0,
+    "checks": 0,
+    "mismatches": 0
+   }
+  },
+  "L_on": {
+   "flagged_syncs": 209,
+   "rpr": {
+    "built": 192,
+    "recorded": 192,
+    "reused": 192,
+    "fresh": 0,
+    "shape_fallback": 0,
+    "checks": 1,
+    "mismatches": 0
+   }
+  },
+  "A_off": {
+   "flagged_syncs": 392,
+   "rpr": {
+    "built": 384,
+    "recorded": 0,
+    "reused": 0,
+    "fresh": 0,
+    "shape_fallback": 0,
+    "checks": 0,
+    "mismatches": 0
+   }
+  },
+  "A_on": {
+   "flagged_syncs": 204,
+   "rpr": {
+    "built": 192,
+    "recorded": 192,
+    "reused": 192,
+    "fresh": 0,
+    "shape_fallback": 0,
+    "checks": 4,
+    "mismatches": 0
+   }
+  }
+ },
+ "warmup": {
+  "stock_stagings_0": 96,
+  "layer_major_stagings_0": 336,
+  "stock_stagings_1": 96,
+  "layer_major_stagings_1": 96
+ },
+ "versions": {
+  "torch": "2.8.0+cu128",
+  "transformers": "5.18.0",
+  "bitsandbytes": "0.50.2",
+  "gnf4": "0.51.0",
+  "e4b_sha": "a791c4447bf2006ad5c8e6186a568932e714d80c",
+  "gpu": "NVIDIA GeForce RTX 5090",
+  "cublas_workspace_config": ":4096:8"
+ }
+}

@@ -1,0 +1,884 @@
+{
+ "schema": "rfm-verdict/1",
+ "verdicts": {
+  "P1": "HELD",
+  "P2": "HELD",
+  "P3": "HELD",
+  "P4": "REPORTED"
+ },
+ "numbers": {
+  "P3_layers_differing": {},
+  "C_layers_differing": {},
+  "P1": {
+   "acc_flips_2_15": 1686,
+   "local_flips_2_15": 333,
+   "layers_local_below_acc": 14,
+   "ratio": 0.19750889679715303,
+   "failed": [],
+   "layers_bar": 10
+  },
+  "P2": {
+   "local_flips_1_15": 378,
+   "share_d10": 0.9894179894179894,
+   "share_le4ulp": 0.9391534391534392,
+   "decisions_le4ulp_share": 0.12444661458333334,
+   "rate_within": 0.09285901124771122,
+   "rate_beyond": 0.0008551139532289847,
+   "rate_ratio": 108.59255763172558,
+   "failed": []
+  },
+  "accumulated_shares_no_bar": {
+   "n": 1731,
+   "share_d10": 0.5984979780473715,
+   "share_le4ulp": 0.5817446562680532
+  }
+ },
+ "run_void": [],
+ "licence": [
+  "allenai/OLMoE-1B-7B-0924-Instruct: the reference repeats itself exactly on this box: a repeat of it is a valid control for an end-to-end comparison",
+  "allenai/OLMoE-1B-7B-0924-Instruct: end-to-end route agreement is not a correctness gate; parity is compared with the routing locked to the reference's sets",
+  "allenai/OLMoE-1B-7B-0924-Instruct: a local route check may accept a flip where the reference's margin is at most 4 bf16 ulps and treat a local flip above it as a defect signal; such a gate passes the share of decisions within 4 ulps (numbers.P2.decisions_le4ulp_share) without looking",
+  "P3, P1, P2 as above may say they hold on allenai/OLMoE-1B-7B-0924-Instruct, for 2,048 tokens of the Alpaca text on this box's card"
+ ],
+ "tables": {
+  "acc": [
+   0,
+   45,
+   64,
+   87,
+   92,
+   100,
+   102,
+   123,
+   112,
+   109,
+   132,
+   141,
+   127,
+   152,
+   173,
+   172
+  ],
+  "local": [
+   0,
+   45,
+   35,
+   26,
+   26,
+   38,
+   27,
+   20,
+   15,
+   15,
+   25,
+   27,
+   12,
+   18,
+   19,
+   30
+  ],
+  "ties": [
+   22,
+   53,
+   32,
+   20,
+   24,
+   29,
+   26,
+   29,
+   17,
+   17,
+   28,
+   25,
+   32,
+   34,
+   38,
+   69
+  ],
+  "local_by_decile": [
+   [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   [
+    43,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   [
+    34,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   [
+    26,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   [
+    26,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   [
+    38,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   [
+    27,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   [
+    20,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   [
+    15,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   [
+    15,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   [
+    25,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   [
+    27,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   [
+    12,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   [
+    18,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   [
+    19,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   [
+    29,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  ],
+  "acc_by_decile": [
+   [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   [
+    43,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   [
+    50,
+    11,
+    1,
+    1,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0
+   ],
+   [
+    65,
+    11,
+    3,
+    3,
+    4,
+    1,
+    0,
+    0,
+    0,
+    0
+   ],
+   [
+    63,
+    15,
+    9,
+    3,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0
+   ],
+   [
+    60,
+    19,
+    12,
+    4,
+    2,
+    2,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    69,
+    15,
+    12,
+    3,
+    1,
+    1,
+    0,
+    1,
+    0,
+    0
+   ],
+   [
+    83,
+    19,
+    11,
+    5,
+    3,
+    2,
+    0,
+    0,
+    0,
+    0
+   ],
+   [
+    64,
+    19,
+    17,
+    7,
+    3,
+    1,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    64,
+    22,
+    14,
+    2,
+    5,
+    2,
+    0,
+    0,
+    0,
+    0
+   ],
+   [
+    87,
+    32,
+    5,
+    5,
+    2,
+    1,
+    0,
+    0,
+    0,
+    0
+   ],
+   [
+    81,
+    31,
+    13,
+    9,
+    5,
+    1,
+    1,
+    0,
+    0,
+    0
+   ],
+   [
+    75,
+    35,
+    12,
+    3,
+    2,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   [
+    71,
+    40,
+    19,
+    9,
+    8,
+    4,
+    0,
+    1,
+    0,
+    0
+   ],
+   [
+    79,
+    44,
+    26,
+    11,
+    8,
+    1,
+    4,
+    0,
+    0,
+    0
+   ],
+   [
+    82,
+    44,
+    24,
+    13,
+    5,
+    4,
+    0,
+    0,
+    0,
+    0
+   ]
+  ],
+  "pooled": {
+   "local": {
+    "d10": 374,
+    "le4ulp": 355,
+    "n": 378
+   },
+   "acc": {
+    "d10": 1036,
+    "le4ulp": 1007,
+    "n": 1731
+   },
+   "decisions": {
+    "le4ulp": 3823,
+    "n": 30720
+   }
+  },
+  "abs_l8_quantiles": {
+   "0.01": 0.006134033203125,
+   "0.1": 0.061279296875,
+   "0.5": 0.328125,
+   "0.9": 0.95703125,
+   "0.99": 2.0
+  },
+  "ulp_bins": {
+   "0": {
+    "decisions": 473,
+    "local": 137,
+    "acc": 215
+   },
+   "(0,1]": {
+    "decisions": 846,
+    "local": 144,
+    "acc": 305
+   },
+   "(1,2]": {
+    "decisions": 891,
+    "local": 46,
+    "acc": 222
+   },
+   "(2,4]": {
+    "decisions": 1613,
+    "local": 28,
+    "acc": 265
+   },
+   "(4,8]": {
+    "decisions": 2638,
+    "local": 12,
+    "acc": 256
+   },
+   "(8,16]": {
+    "decisions": 3987,
+    "local": 5,
+    "acc": 205
+   },
+   ">16": {
+    "decisions": 20272,
+    "local": 6,
+    "acc": 263
+   }
+  },
+  "prob_decile": {
+   "local": [
+    370,
+    7,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "acc": [
+    1015,
+    369,
+    175,
+    87,
+    48,
+    25,
+    9,
+    2,
+    1,
+    0
+   ]
+  },
+  "bf16_decile": {
+   "decisions": [
+    3382,
+    2952,
+    3040,
+    3069,
+    2999,
+    3031,
+    3071,
+    3058,
+    3066,
+    3052
+   ],
+   "local": [
+    370,
+    8,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "acc": [
+    1082,
+    324,
+    173,
+    76,
+    47,
+    22,
+    5,
+    2,
+    0,
+    0
+   ]
+  },
+  "swapped": {
+   "local": [
+    0,
+    378,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "acc": [
+    0,
+    1713,
+    17,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  "logit_delta_C1": {
+   "full": [
+    {
+     "changed_share": 0.0,
+     "max_abs": 0.0,
+     "mean_abs": 0.0
+    },
+    {
+     "changed_share": 0.37799072265625,
+     "max_abs": 0.015625,
+     "mean_abs": 0.0015614087460562587
+    },
+    {
+     "changed_share": 0.5103912353515625,
+     "max_abs": 0.11328125,
+     "mean_abs": 0.0026027485728263855
+    },
+    {
+     "changed_share": 0.5882797241210938,
+     "max_abs": 0.21875,
+     "mean_abs": 0.0036950940266251564
+    },
+    {
+     "changed_share": 0.6034927368164062,
+     "max_abs": 0.17578125,
+     "mean_abs": 0.004306933842599392
+    },
+    {
+     "changed_share": 0.6278762817382812,
+     "max_abs": 0.1875,
+     "mean_abs": 0.005279002245515585
+    },
+    {
+     "changed_share": 0.652862548828125,
+     "max_abs": 0.21337890625,
+     "mean_abs": 0.006559053435921669
+    },
+    {
+     "changed_share": 0.6730270385742188,
+     "max_abs": 0.421875,
+     "mean_abs": 0.007772411219775677
+    },
+    {
+     "changed_share": 0.6809539794921875,
+     "max_abs": 0.2421875,
+     "mean_abs": 0.009155608713626862
+    },
+    {
+     "changed_share": 0.6876907348632812,
+     "max_abs": 0.3125,
+     "mean_abs": 0.010438619181513786
+    },
+    {
+     "changed_share": 0.69921875,
+     "max_abs": 0.25,
+     "mean_abs": 0.011559982784092426
+    },
+    {
+     "changed_share": 0.7135162353515625,
+     "max_abs": 0.4453125,
+     "mean_abs": 0.012924497947096825
+    },
+    {
+     "changed_share": 0.7201614379882812,
+     "max_abs": 0.453125,
+     "mean_abs": 0.014442501589655876
+    },
+    {
+     "changed_share": 0.7242507934570312,
+     "max_abs": 0.546875,
+     "mean_abs": 0.016308821737766266
+    },
+    {
+     "changed_share": 0.7066116333007812,
+     "max_abs": 0.484375,
+     "mean_abs": 0.01710370182991028
+    },
+    {
+     "changed_share": 0.691497802734375,
+     "max_abs": 0.484375,
+     "mean_abs": 0.018750347197055817
+    }
+   ],
+   "local0": [
+    {
+     "changed_share": 0.0,
+     "max_abs": 0.0,
+     "mean_abs": 0.0
+    },
+    {
+     "changed_share": 0.37799072265625,
+     "max_abs": 0.015625,
+     "mean_abs": 0.0015614087460562587
+    },
+    {
+     "changed_share": 0.0,
+     "max_abs": 0.0,
+     "mean_abs": 0.0
+    },
+    {
+     "changed_share": 0.385894775390625,
+     "max_abs": 0.0234375,
+     "mean_abs": 0.0015191835118457675
+    },
+    {
+     "changed_share": 0.0,
+     "max_abs": 0.0,
+     "mean_abs": 0.0
+    },
+    {
+     "changed_share": 0.3411407470703125,
+     "max_abs": 0.03125,
+     "mean_abs": 0.0014714421704411507
+    },
+    {
+     "changed_share": 0.0,
+     "max_abs": 0.0,
+     "mean_abs": 0.0
+    },
+    {
+     "changed_share": 0.32100677490234375,
+     "max_abs": 0.03125,
+     "mean_abs": 0.0015594572760164738
+    },
+    {
+     "changed_share": 0.0,
+     "max_abs": 0.0,
+     "mean_abs": 0.0
+    },
+    {
+     "changed_share": 0.2996063232421875,
+     "max_abs": 0.046875,
+     "mean_abs": 0.0018246236722916365
+    },
+    {
+     "changed_share": 0.0,
+     "max_abs": 0.0,
+     "mean_abs": 0.0
+    },
+    {
+     "changed_share": 0.31754302978515625,
+     "max_abs": 0.046875,
+     "mean_abs": 0.002174765570089221
+    },
+    {
+     "changed_share": 0.0,
+     "max_abs": 0.0,
+     "mean_abs": 0.0
+    },
+    {
+     "changed_share": 0.287384033203125,
+     "max_abs": 0.0625,
+     "mean_abs": 0.002212050836533308
+    },
+    {
+     "changed_share": 0.0,
+     "max_abs": 0.0,
+     "mean_abs": 0.0
+    },
+    {
+     "changed_share": 0.22606658935546875,
+     "max_abs": 0.03125,
+     "mean_abs": 0.0023611620999872684
+    }
+   ],
+   "local1": [
+    {
+     "changed_share": 0.0,
+     "max_abs": 0.0,
+     "mean_abs": 0.0
+    },
+    {
+     "changed_share": 0.0,
+     "max_abs": 0.0,
+     "mean_abs": 0.0
+    },
+    {
+     "changed_share": 0.38391876220703125,
+     "max_abs": 0.03125,
+     "mean_abs": 0.0015015964163467288
+    },
+    {
+     "changed_share": 0.0,
+     "max_abs": 0.0,
+     "mean_abs": 0.0
+    },
+    {
+     "changed_share": 0.361785888671875,
+     "max_abs": 0.03125,
+     "mean_abs": 0.0014851547311991453
+    },
+    {
+     "changed_share": 0.0,
+     "max_abs": 0.0,
+     "mean_abs": 0.0
+    },
+    {
+     "changed_share": 0.325439453125,
+     "max_abs": 0.03125,
+     "mean_abs": 0.001506041269749403
+    },
+    {
+     "changed_share": 0.0,
+     "max_abs": 0.0,
+     "mean_abs": 0.0
+    },
+    {
+     "changed_share": 0.29958343505859375,
+     "max_abs": 0.046875,
+     "mean_abs": 0.001638245303183794
+    },
+    {
+     "changed_share": 0.0,
+     "max_abs": 0.0,
+     "mean_abs": 0.0
+    },
+    {
+     "changed_share": 0.303192138671875,
+     "max_abs": 0.03125,
+     "mean_abs": 0.001990003976970911
+    },
+    {
+     "changed_share": 0.0,
+     "max_abs": 0.0,
+     "mean_abs": 0.0
+    },
+    {
+     "changed_share": 0.2921142578125,
+     "max_abs": 0.03125,
+     "mean_abs": 0.0021102209575474262
+    },
+    {
+     "changed_share": 0.0,
+     "max_abs": 0.0,
+     "mean_abs": 0.0
+    },
+    {
+     "changed_share": 0.24881744384765625,
+     "max_abs": 0.03125,
+     "mean_abs": 0.002077169483527541
+    },
+    {
+     "changed_share": 0.0,
+     "max_abs": 0.0,
+     "mean_abs": 0.0
+    }
+   ]
+  }
+ },
+ "family": "olmoe"
+}
