@@ -14104,6 +14104,299 @@
         "the private receipt store, run rlg-l40s-2 (the launcher's receipt and its teardown proof)"
       ],
       "notes": "Pre-registered in #2217 (RLG-PREREG.md) with Amendment 1 (#2222), Amendment 2 and Amendment 3, the last two pushed on protected registration branches before their boxes started and reaching main with these receipts; work item #2211. The box ran from registration/rlg-a3's head; its registration.json is checked against main by scripts/check_premerge_receipts.py. Amendment 2's first L40S box, rlg-l40s-1, was refused at the launcher's pre-flight (the host's model-hub download at 5.4 MB/s against a 20 MB/s gate) before anything was installed and measured nothing; Amendment 3 named this box as its two-strikes re-rental, and it finished with its eleven receipts. Each box is read alone, against its own reference and its own lock, so this row does not compare the cards. e4b against itself under a forced routing, at step 0: not training quality over steps, not the live routing (the arms' own routers would have chosen otherwise on 6.80% (C1) and 6.86% (F1) of the decisions, P4), not other fixtures, models or families, and not a defect smaller than Stage 0's floors. The median statistic reads 0.782 times its envelope end to end and 0.991 in the replay; rho is above 1 on 83 of the 337, at most 1.184. The loss is reported beside the gate, never gated: 0.727 times its envelope, rho 0.273. Arm C repeats itself byte for byte too; F2 repeated F1 byte for byte (not registered). The shipped defaults (arm FS, P6) are reported, not gated: 0 of 337 beyond the same envelope, at most 1.284. By Amendment 2 (which Amendment 3 applies to this box), P1 HELD adds Ada to the licence that the fused path matches the reference's gradients to the reference's own precision at this fixture, step 0; this row moves no gate. USD 0.31."
+    },
+    {
+      "id": "e4b.parity.rfm.route-flips-accumulate.qwen3.5090.2026-12-16",
+      "package": "experts4bit-qlora",
+      "area": "parity",
+      "model": "Qwen/Qwen3-30B-A3B @ ad44e777bcd1",
+      "claim": "Lane RFM, one RTX 5090, Qwen3-30B-A3B (NF4 experts on e4b's per-expert reference loop) on 2,048 tokens of Alpaca text: computing the experts in fp32 instead of bf16 from the same NF4 bytes flips the router's top-8 set at 2,077 of 94,208 decisions over layers 2 to 47 when each layer reads the bf16 path's own input, against 13,004 end to end (ratio 0.160, bar 0.5; fewer at all 46 layers, bar 42), and the bf16 path repeats its own sets and router logits exactly, so RFM's P1 and P3 read HELD.",
+      "value": 0.1597,
+      "unit": "ratio, local to accumulated top-8 set flips pooled over layers 2 to 47 (2,077 / 13,004; local: each layer fed the bf16 reference's input; accumulated: end to end)",
+      "hardware": "RTX 5090 (sm_120, 32607 MiB, driver 615.71.09), one rented host (AMD EPYC 7713, 128 logical CPUs visible, 504 GiB RAM)",
+      "conditions": "e4b @a6b14f49 (0.58.1; the registration/rfm head that #2202 squash-merged with CI green as b765fe43, with the same registration bytes and package tree); grouped-nf4-gemm not installed; torch 2.8.0+cu128, transformers 5.18.0, bitsandbytes 0.50.2; Qwen/Qwen3-30B-A3B @ad44e777 by load_moe_4bit_streaming (bf16, nf4, r=8): NF4 experts resident at blocksize 64 on the per-expert reference loop, the adapters' B zero, every other weight bf16, so the router logits are bf16; sdpa attention; E4B_INFER_GEMV=0, E4B_REFERENCE_EXPERT_ORDER unset, TF32 off, fp32 matmul precision highest, eval mode, no_grad; arm R keeps every expert base's compute_dtype at bf16, arm C sets it to fp32 on all 48; the fixture is ds_alpaca.json (sha256 5324987a, bench/tp4/tp4_alpaca.py), its train rows in stored order in the Alpaca prompt with eos, the first 2,048 ids as 8 x 256 (token-id sha256 0b89647526ed, 12 rows); four processes R1 C1 R2 C2, each a full pass and two local passes (the even, then the odd, decoder layers fed R1's saved inputs); a flip is a top-8 set that differs, as a set, from R1's full pass; binding clean (switched bases, _project calls by dtype, the environment, faithful injection, and the token ids, versions and R1's work files agree); verdict by bench/rfm/rfm_reduce.py",
+      "measured_on": "2026-12-16",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/rfm/RESULTS-rfm.md",
+        "bench/rfm/RFM-PREREG.md",
+        "bench/rfm/RFM-PREREG-AMENDMENT-1.md",
+        "bench/rfm/rfm_reduce.py",
+        "bench/rfm/receipts/rfm-5090-1/rfm_verdict.json",
+        "bench/rfm/receipts/rfm-5090-1/receipts/route_R_1.json",
+        "bench/rfm/receipts/rfm-5090-1/receipts/route_C_1.json",
+        "bench/rfm/receipts/rfm-5090-1/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run rfm-5090-1 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Pre-registered in #2202 (RFM-PREREG.md and Amendment 1) before any run; work item #2199. The box ran from the pushed registration branch before #2202 merged; the receipt's registration.json is checked against main by scripts/check_premerge_receipts.py. e4b against itself: two valid forward paths that differ only in the expert compute dtype, neither taken as the true routing. Forward routing only: no gradient, loss or training step. Not measured: the fused, grouped, hybrid and arena paths, any kernel, fp16, another model or another text. Accumulated flips are 13.8% of those decisions and local ones 2.2%; the closest layer is 3 (83 local against 116). Arm C repeats itself exactly too (C2 against C1), so the perturbation is one function. By the registration, a later pull request may cite this row to compare gradient and output parity with the routing locked to the reference's sets; this row moves no gate."
+    },
+    {
+      "id": "e4b.parity.rfm.local-flip-margin.qwen3.5090.2026-12-16",
+      "package": "experts4bit-qlora",
+      "area": "parity",
+      "model": "Qwen/Qwen3-30B-A3B @ ad44e777bcd1",
+      "claim": "Lane RFM, the same run: all 2,157 top-8 sets that flip over layers 1 to 47 (of 96,256 decisions) when each layer reads the bf16 path's own input sit within 2 bf16 ulps of a tie between the router's 8th and 9th logits (bar: 0.90 within 4 ulps), 0.591 of them in their layer's bottom decile of the margin (bar 0.50), and no decision beyond 4 ulps flips, so RFM's P2 reads HELD; but 0.565 of all decisions also sit within 4 ulps, so a local route check at that bound passes more than half of them unread.",
+      "value": 1.0,
+      "unit": "share of the local top-8 set flips over layers 1 to 47 whose bf16 router margin l(8) - l(9) is at most 4 bf16 ulps (2,157 of 2,157)",
+      "hardware": "RTX 5090 (sm_120, 32607 MiB, driver 615.71.09), one rented host (AMD EPYC 7713, 128 logical CPUs visible, 504 GiB RAM)",
+      "conditions": "e4b @a6b14f49 (0.58.1; the registration/rfm head that #2202 squash-merged with CI green as b765fe43, with the same registration bytes and package tree); grouped-nf4-gemm not installed; torch 2.8.0+cu128, transformers 5.18.0, bitsandbytes 0.50.2; Qwen/Qwen3-30B-A3B @ad44e777 by load_moe_4bit_streaming (bf16, nf4, r=8): NF4 experts resident at blocksize 64 on the per-expert reference loop, the adapters' B zero, every other weight bf16, so the router logits are bf16; sdpa attention; E4B_INFER_GEMV=0, E4B_REFERENCE_EXPERT_ORDER unset, TF32 off, fp32 matmul precision highest, eval mode, no_grad; arm R keeps every expert base's compute_dtype at bf16, arm C sets it to fp32 on all 48; the fixture is ds_alpaca.json (sha256 5324987a, bench/tp4/tp4_alpaca.py), its train rows in stored order in the Alpaca prompt with eos, the first 2,048 ids as 8 x 256 (token-id sha256 0b89647526ed, 12 rows); four processes R1 C1 R2 C2, each a full pass and two local passes (the even, then the odd, decoder layers fed R1's saved inputs); a flip is a top-8 set that differs, as a set, from R1's full pass; binding clean (switched bases, _project calls by dtype, the environment, faithful injection, and the token ids, versions and R1's work files agree); verdict by bench/rfm/rfm_reduce.py",
+      "measured_on": "2026-12-16",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/rfm/RESULTS-rfm.md",
+        "bench/rfm/RFM-PREREG.md",
+        "bench/rfm/RFM-PREREG-AMENDMENT-1.md",
+        "bench/rfm/rfm_reduce.py",
+        "bench/rfm/receipts/rfm-5090-1/rfm_verdict.json",
+        "bench/rfm/receipts/rfm-5090-1/receipts/route_R_1.json",
+        "bench/rfm/receipts/rfm-5090-1/receipts/route_C_1.json",
+        "bench/rfm/receipts/rfm-5090-1/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run rfm-5090-1 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Pre-registered in #2202 (RFM-PREREG.md and Amendment 1) before any run; work item #2199. The box ran from the pushed registration branch before #2202 merged; the receipt's registration.json is checked against main by scripts/check_premerge_receipts.py. e4b against itself: two valid forward paths that differ only in the expert compute dtype, neither taken as the true routing. Forward routing only: no gradient, loss or training step. Not measured: the fused, grouped, hybrid and arena paths, any kernel, fp16, another model or another text. The margin is l(8) - l(9) of R1's bf16 router logits and an ulp the larger bf16 spacing at the two; the bottom decile is the 205 decisions per layer with the smallest fp32-recomputed margin. 1,138 of the local flips are exact bf16 ties. The flip rate within 4 ulps is 3.97% (2,157 of 54,345 decisions) and beyond it 0 of 41,911, so there is no local flip beyond 4 ulps and Amendment 1's rate ratio (bar 5) is unbounded and met. |l(8)| has its median at 3.53 (1st to 99th percentile 3.0 to 4.09), where 4 ulps is 0.0625 of a logit. Accumulated (end-to-end) flips, read without a bar: 13,084 over layers 1 to 47, 31.7% in the bottom decile, 94.3% within 4 ulps, 748 beyond, so the bound is for local flips only. One perturbation: a change to more than the expert dtype may flip at wider margins. By the registration, a later pull request may cite this row for a local route check that accepts a flip at a reference margin of at most 4 bf16 ulps and treats one above it as a defect signal; its false-alarm rate on this run is zero. This row moves no gate."
+    },
+    {
+      "id": "e4b.train.mnull.gather-order-gap-against-a-rounding-null.mixtral.l40s.2026-12-17",
+      "package": "experts4bit-qlora",
+      "area": "train",
+      "model": "mistralai/Mixtral-8x7B-Instruct-v0.1 @ eba92302a286",
+      "claim": "Lane MNULL, one L40S, Mixtral-8x7B-Instruct-v0.1 on e4b's hybrid training path, eight AdamW steps on 1,024 random token ids per seed: a valid rounding change of the token gather's own kind and size, made without the token gather (the MoE input gradient's fold rounded once, under the expert gather), moves the losses from the stock expert gather's by a median largest gap of 0.115 over seeds 1689, 2711 and 3733, against 0.082 for the token gather itself (E4B_HYBRID_TRAIN_GATHER=tokens), so MNULL's P1 reads HELD (bar G_N >= G_B / 3): the gather-order gap HTG and FRL read on Mixtral is no more than three times what such a change makes, and is therefore no evidence of a token-gather defect.",
+      "value": 0.1151,
+      "unit": "G_N: median over three seeds of the largest |loss_N - loss_A| over 8 steps (per seed 0.115, 0.121, 0.104); G_B with the token gather 0.0819 (0.036, 0.101, 0.082); HELD if G_N >= G_B / 3, FALSIFIED if G_N < G_B / 4, tested when G_B >= 0.03",
+      "hardware": "L40S (sm_89, 46068 MiB, driver 615.71.09), one rented host (AMD EPYC 9474F, 96 logical CPUs visible, 1,008 GiB RAM)",
+      "conditions": "MNULL-PREREG.md and Amendment 1, each pushed alone on registration/mnull before any box; the box ran from that branch's head 754213a0, whose bench/mnull/ this pull request carries byte for byte; e4b @754213a0 (0.58.1; package tree 5df6e60c, main's from 95748d1c) + grouped-nf4-gemm @30adb1bf (0.51.0); torch 2.8.0+cu128, transformers 5.18.0, bitsandbytes 0.50.2; mistralai/Mixtral-8x7B-Instruct-v0.1 @eba92302 baked into the NF4 arena on the box (256 rows, 25.4 GB), every expert in VRAM (placement A), e4b's hybrid training path, bf16 compute, the stock bf16 router (FRL_ROUTER=bf16), FRL part (b)'s step stage staged byte for byte; per seed s in 1689, 2711 and 3733: 1,024 random token ids (8 x 128) and the adapters re-initialised on a CPU torch.Generator(s); one warm step, then eight AdamW steps at lr 1e-4 under gradient checkpointing (non-reentrant); no deterministic mode; arms A (E4B_HYBRID_TRAIN_GATHER=rows, the shipped expert gather), B (tokens, the shipped token gather) and N (rows, with the MoE input gradient's fold rounded once: the per-row projection and delta gradients added in fp32, the token's two slots added in fp32, one cast to bf16, installed as a two-line text patch of the registered _train_forward source); twelve processes, A B N per seed then seed 1689's three again; g_X(s) the largest |loss_X - loss_A| over the 8 steps (first draws), G_X its median over the seeds; gates passing: G1 (arm A's 24 losses equal FRL's frl-step-mixtral-l40s-1 arm-R losses exactly; arm B's equal FRL's arm T), G2 (every arm repeats itself exactly), G3 (B's and N's losses at steps 1 and 2 and adapter gradients after step 1 equal A's), G4 (N's shadow: zero counts where B is zero; over steps 2 to 8 n_AN / n_AB 0.823 and n_BN / n_AB 0.602, bounds 1/3 to 3 and at least 1/4); binding clean (FRL's step binding, arm N's source and patch hashes, 576 forward and 288 backward calls of the null per process, the post-hook's hashes, one versions block and one set of kit hashes); verdict by bench/mnull/mnull_reduce.py",
+      "measured_on": "2026-12-17",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/mnull/RESULTS-mnull.md",
+        "bench/mnull/MNULL-PREREG.md",
+        "bench/mnull/MNULL-PREREG-AMENDMENT-1.md",
+        "bench/mnull/mnull_reduce.py",
+        "bench/mnull/mnull_null.py",
+        "bench/mnull/receipts/mnull-step-mixtral-l40s-1/mnull_verdict.json",
+        "bench/mnull/receipts/mnull-step-mixtral-l40s-1/receipts/step_A_1689_1.json",
+        "bench/mnull/receipts/mnull-step-mixtral-l40s-1/receipts/step_B_1689_1.json",
+        "bench/mnull/receipts/mnull-step-mixtral-l40s-1/receipts/step_N_1689_1.json",
+        "bench/mnull/receipts/mnull-step-mixtral-l40s-1/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run mnull-step-mixtral-l40s-1 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Pre-registered in MNULL-PREREG.md and Amendment 1 before the box started; work item #2238. The box ran from the pushed registration/mnull head; the receipt's registration.json is checked against main by scripts/check_premerge_receipts.py. e4b against itself: three valid roundings of one backward sum, none taken as the true one; arm N is bench code in the kit and no default moves. G1 passed, so the reading is of the gap HTG and FRL reported: arm A and arm B repeat FRL's L40S arms R and T exactly on another host, so G_B is FRL's 0.0819, declared in the registration before the box. Reported (P3): every arm's losses equal A's at steps 1 and 2 and part from step 3; g_N is largest at step 8 on every seed; at step 8 the top-2 sets of 1,695 to 1,977 (B) and 1,875 to 1,971 (N) of 32,768 decisions differ from A's; the gaps over arm A's loss descent (6.35 to 6.86) are 0.57% to 1.52% (B) and 1.51% to 1.82% (N). The verdict file re-derives byte for byte under Python 3.11; from Python 3.12, whose sum() over floats is compensated, 15 descriptive floats under numbers.P3.shadow move in their last digit and nothing graded does. Eight steps on random token ids, one card, one family, three seeds: not the 4,096-token fixture or any fixture on which the loss falls less steeply (Amendment 1), not other cards or families, not longer training or training quality, not a claim about why, not that the token gather is correct and not that the two gaps are equal. This row moves no gate. USD 0.95 (the whole box; shared with e4b.train.mnull.rounding-null-beyond-htg-bar.mixtral.l40s.2026-12-17). By the registration a HELD would also read about one time in four if the token gather's gaps were truly five times the null's; here they are smaller than the null's on every seed."
+    },
+    {
+      "id": "e4b.train.mnull.rounding-null-beyond-htg-bar.mixtral.l40s.2026-12-17",
+      "package": "experts4bit-qlora",
+      "area": "train",
+      "model": "mistralai/Mixtral-8x7B-Instruct-v0.1 @ eba92302a286",
+      "claim": "Lane MNULL, one L40S, Mixtral-8x7B-Instruct-v0.1 on e4b's hybrid training path, eight AdamW steps on 1,024 random token ids per seed: two valid roundings of the same backward sum (the stock expert gather, and the same path with the MoE input gradient's fold rounded once) part in loss by a median largest gap of 0.115 over seeds 1689, 2711 and 3733, more than HTG's P5 bar of 0.01, so MNULL's P2 reads HELD: a loss gap above that bar on Mixtral cannot by itself tell the token gather from a valid rounding change.",
+      "value": 0.1151,
+      "unit": "G_N: median over three seeds of the largest |loss_N - loss_A| over 8 steps (per seed 0.115, 0.121, 0.104); HELD if G_N > 0.01",
+      "hardware": "L40S (sm_89, 46068 MiB, driver 615.71.09), one rented host (AMD EPYC 9474F, 96 logical CPUs visible, 1,008 GiB RAM)",
+      "conditions": "MNULL-PREREG.md and Amendment 1, each pushed alone on registration/mnull before any box; the box ran from that branch's head 754213a0, whose bench/mnull/ this pull request carries byte for byte; e4b @754213a0 (0.58.1; package tree 5df6e60c, main's from 95748d1c) + grouped-nf4-gemm @30adb1bf (0.51.0); torch 2.8.0+cu128, transformers 5.18.0, bitsandbytes 0.50.2; mistralai/Mixtral-8x7B-Instruct-v0.1 @eba92302 baked into the NF4 arena on the box (256 rows, 25.4 GB), every expert in VRAM (placement A), e4b's hybrid training path, bf16 compute, the stock bf16 router (FRL_ROUTER=bf16), FRL part (b)'s step stage staged byte for byte; per seed s in 1689, 2711 and 3733: 1,024 random token ids (8 x 128) and the adapters re-initialised on a CPU torch.Generator(s); one warm step, then eight AdamW steps at lr 1e-4 under gradient checkpointing (non-reentrant); no deterministic mode; arms A (E4B_HYBRID_TRAIN_GATHER=rows, the shipped expert gather), B (tokens, the shipped token gather) and N (rows, with the MoE input gradient's fold rounded once: the per-row projection and delta gradients added in fp32, the token's two slots added in fp32, one cast to bf16, installed as a two-line text patch of the registered _train_forward source); twelve processes, A B N per seed then seed 1689's three again; g_X(s) the largest |loss_X - loss_A| over the 8 steps (first draws), G_X its median over the seeds; gates passing: G1 (arm A's 24 losses equal FRL's frl-step-mixtral-l40s-1 arm-R losses exactly; arm B's equal FRL's arm T), G2 (every arm repeats itself exactly), G3 (B's and N's losses at steps 1 and 2 and adapter gradients after step 1 equal A's), G4 (N's shadow: zero counts where B is zero; over steps 2 to 8 n_AN / n_AB 0.823 and n_BN / n_AB 0.602, bounds 1/3 to 3 and at least 1/4); binding clean (FRL's step binding, arm N's source and patch hashes, 576 forward and 288 backward calls of the null per process, the post-hook's hashes, one versions block and one set of kit hashes); verdict by bench/mnull/mnull_reduce.py",
+      "measured_on": "2026-12-17",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/mnull/RESULTS-mnull.md",
+        "bench/mnull/MNULL-PREREG.md",
+        "bench/mnull/MNULL-PREREG-AMENDMENT-1.md",
+        "bench/mnull/mnull_reduce.py",
+        "bench/mnull/mnull_null.py",
+        "bench/mnull/receipts/mnull-step-mixtral-l40s-1/mnull_verdict.json",
+        "bench/mnull/receipts/mnull-step-mixtral-l40s-1/receipts/step_A_1689_1.json",
+        "bench/mnull/receipts/mnull-step-mixtral-l40s-1/receipts/step_B_1689_1.json",
+        "bench/mnull/receipts/mnull-step-mixtral-l40s-1/receipts/step_N_1689_1.json",
+        "bench/mnull/receipts/mnull-step-mixtral-l40s-1/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run mnull-step-mixtral-l40s-1 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Pre-registered in MNULL-PREREG.md and Amendment 1 before the box started; work item #2238. The box ran from the pushed registration/mnull head; the receipt's registration.json is checked against main by scripts/check_premerge_receipts.py. e4b against itself: three valid roundings of one backward sum, none taken as the true one; arm N is bench code in the kit and no default moves. G1 passed, so the reading is of the gap HTG and FRL reported: arm A and arm B repeat FRL's L40S arms R and T exactly on another host, so G_B is FRL's 0.0819, declared in the registration before the box. Reported (P3): every arm's losses equal A's at steps 1 and 2 and part from step 3; g_N is largest at step 8 on every seed; at step 8 the top-2 sets of 1,695 to 1,977 (B) and 1,875 to 1,971 (N) of 32,768 decisions differ from A's; the gaps over arm A's loss descent (6.35 to 6.86) are 0.57% to 1.52% (B) and 1.51% to 1.82% (N). The verdict file re-derives byte for byte under Python 3.11; from Python 3.12, whose sum() over floats is compensated, 15 descriptive floats under numbers.P3.shadow move in their last digit and nothing graded does. Eight steps on random token ids, one card, one family, three seeds: not the 4,096-token fixture or any fixture on which the loss falls less steeply (Amendment 1), not other cards or families, not longer training or training quality, not a claim about why, not that the token gather is correct and not that the two gaps are equal. This row moves no gate. USD 0.95 (the whole box; shared with e4b.train.mnull.gather-order-gap-against-a-rounding-null.mixtral.l40s.2026-12-17). Not licensed: a new bar for any family, or anything about the families where HTG's P5 held."
+    },
+    {
+      "id": "e4b.parity.rfm.route-flips-accumulate.qwen3.h100nvl.2026-12-16",
+      "package": "experts4bit-qlora",
+      "area": "parity",
+      "model": "Qwen/Qwen3-30B-A3B @ ad44e777bcd1",
+      "claim": "Lane RFM's Hopper box (Amendment 2), one H100 NVL, Qwen3-30B-A3B (NF4 experts on e4b's per-expert reference loop) on 2,048 tokens of Alpaca text: computing the experts in fp32 instead of bf16 from the same NF4 bytes flips the router's top-8 set at 1,965 of 94,208 decisions over layers 2 to 47 when each layer reads the bf16 path's own input, against 12,945 end to end (ratio 0.152, bar 0.5; fewer at all 46 layers, bar 42), and the bf16 path repeats its own sets and router logits exactly, so RFM's P1 and P3 read HELD on this box.",
+      "value": 0.1518,
+      "unit": "ratio, local to accumulated top-8 set flips pooled over layers 2 to 47 (1,965 / 12,945; local: each layer fed the bf16 reference's input; accumulated: end to end)",
+      "hardware": "H100 NVL (Hopper, sm_90, 95830 MiB, driver 570.133.07), one rented host (AMD Ryzen 9 9900X, 24 logical CPUs visible, 123 GiB RAM)",
+      "conditions": "Amendment 2's box rfm-h100nvl-1, box 1's kit and pins; e4b @acbd3ff5 (0.58.1; box 1's a6b14f49 plus amendment files only, so its package tree and bench/rfm kit are those #2202 squash-merged with CI green as b765fe43); torch 2.8.0+cu128, transformers 5.18.0, bitsandbytes 0.50.2; grouped-nf4-gemm not installed; Qwen/Qwen3-30B-A3B @ad44e777 by load_moe_4bit_streaming (bf16, nf4, r=8): NF4 experts resident at blocksize 64 on the per-expert reference loop, the adapters' B zero, every other weight bf16, so the router logits are bf16; sdpa attention; E4B_INFER_GEMV=0, E4B_REFERENCE_EXPERT_ORDER unset, TF32 off, fp32 matmul precision highest, eval mode, no_grad; arm R keeps every expert base's compute_dtype at bf16, arm C sets it to fp32 on all 48; the fixture is ds_alpaca.json (sha256 5324987a, bench/tp4/tp4_alpaca.py), its train rows in stored order in the Alpaca prompt with eos, the first 2,048 ids as 8 x 256 (token-id sha256 0b89647526ed, 12 rows); four processes R1 C1 R2 C2, each a full pass and two local passes (the even, then the odd, decoder layers fed R1's saved inputs); a flip is a top-8 set that differs, as a set, from R1's full pass; binding clean (switched bases, _project calls by dtype, the environment, faithful injection, and the token ids, versions and R1's work files agree); verdict by bench/rfm/rfm_reduce.py, which writes the committed rfm_verdict.json byte for byte from the committed receipts",
+      "measured_on": "2026-12-16",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/rfm/RESULTS-rfm-boxes-2-4.md",
+        "bench/rfm/RFM-PREREG.md",
+        "bench/rfm/RFM-PREREG-AMENDMENT-1.md",
+        "bench/rfm/RFM-PREREG-AMENDMENT-2.md",
+        "bench/rfm/rfm_reduce.py",
+        "bench/rfm/receipts/rfm-h100nvl-1/rfm_verdict.json",
+        "bench/rfm/receipts/rfm-h100nvl-1/receipts/route_R_1.json",
+        "bench/rfm/receipts/rfm-h100nvl-1/receipts/route_C_1.json",
+        "bench/rfm/receipts/rfm-h100nvl-1/receipts/route_R_2.json",
+        "bench/rfm/receipts/rfm-h100nvl-1/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run rfm-h100nvl-1 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Registered by Amendment 2 (bench/rfm/RFM-PREREG-AMENDMENT-2.md), pushed on the protected branch registration/rfm-a2 before the box started, on top of RFM-PREREG.md and Amendment 1 (#2202); work item #2199. The amendment reaches main with these receipts, byte-identical to acbd3ff5; the receipt's registration.json names RFM-PREREG.md as merged (b765fe43) and box 1's package tree, which scripts/check_premerge_receipts.py finds on main. Box 1 (rfm-5090-1) is read in #2208. e4b against itself: two valid forward paths that differ only in the expert compute dtype, neither taken as the true routing. Forward routing only: no gradient, loss or training step. Not measured: the fused, grouped, hybrid and arena paths, any kernel, fp16, another model or another text. Accumulated flips are 13.7% of those decisions and local ones 2.1%; the closest layer is 3 (70 local against 99). Arm C repeats itself exactly too (C2 against C1), so the perturbation is one function. Across GPU architectures the bf16 reference is not one routing (not registered): this box's R1 top-8 sets agree with the RTX 5090s' at 86.2% of the decisions and the L40S's at 85.4%, so a reference is taken on its own box. By the registration and Amendment 2, a later pull request may cite this row to compare gradient and output parity with the routing locked to the reference's sets; this row moves no gate."
+    },
+    {
+      "id": "e4b.parity.rfm.local-flip-margin.qwen3.h100nvl.2026-12-16",
+      "package": "experts4bit-qlora",
+      "area": "parity",
+      "model": "Qwen/Qwen3-30B-A3B @ ad44e777bcd1",
+      "claim": "Lane RFM's Hopper box (Amendment 2), the same run: all 2,034 top-8 sets that flip over layers 1 to 47 (of 96,256 decisions) when each layer reads the bf16 path's own input sit within 2 bf16 ulps of a tie between the router's 8th and 9th logits (bar: 0.90 within 4 ulps), 0.573 of them in their layer's bottom decile of the margin (bar 0.50), and no decision beyond 4 ulps flips, so RFM's P2 reads HELD on this box; but 0.566 of all decisions also sit within 4 ulps, so a local route check at that bound passes more than half of them unread.",
+      "value": 1.0,
+      "unit": "share of the local top-8 set flips over layers 1 to 47 whose bf16 router margin l(8) - l(9) is at most 4 bf16 ulps (2,034 of 2,034)",
+      "hardware": "H100 NVL (Hopper, sm_90, 95830 MiB, driver 570.133.07), one rented host (AMD Ryzen 9 9900X, 24 logical CPUs visible, 123 GiB RAM)",
+      "conditions": "Amendment 2's box rfm-h100nvl-1, box 1's kit and pins; e4b @acbd3ff5 (0.58.1; box 1's a6b14f49 plus amendment files only, so its package tree and bench/rfm kit are those #2202 squash-merged with CI green as b765fe43); torch 2.8.0+cu128, transformers 5.18.0, bitsandbytes 0.50.2; grouped-nf4-gemm not installed; Qwen/Qwen3-30B-A3B @ad44e777 by load_moe_4bit_streaming (bf16, nf4, r=8): NF4 experts resident at blocksize 64 on the per-expert reference loop, the adapters' B zero, every other weight bf16, so the router logits are bf16; sdpa attention; E4B_INFER_GEMV=0, E4B_REFERENCE_EXPERT_ORDER unset, TF32 off, fp32 matmul precision highest, eval mode, no_grad; arm R keeps every expert base's compute_dtype at bf16, arm C sets it to fp32 on all 48; the fixture is ds_alpaca.json (sha256 5324987a, bench/tp4/tp4_alpaca.py), its train rows in stored order in the Alpaca prompt with eos, the first 2,048 ids as 8 x 256 (token-id sha256 0b89647526ed, 12 rows); four processes R1 C1 R2 C2, each a full pass and two local passes (the even, then the odd, decoder layers fed R1's saved inputs); a flip is a top-8 set that differs, as a set, from R1's full pass; binding clean (switched bases, _project calls by dtype, the environment, faithful injection, and the token ids, versions and R1's work files agree); verdict by bench/rfm/rfm_reduce.py, which writes the committed rfm_verdict.json byte for byte from the committed receipts",
+      "measured_on": "2026-12-16",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/rfm/RESULTS-rfm-boxes-2-4.md",
+        "bench/rfm/RFM-PREREG.md",
+        "bench/rfm/RFM-PREREG-AMENDMENT-1.md",
+        "bench/rfm/RFM-PREREG-AMENDMENT-2.md",
+        "bench/rfm/rfm_reduce.py",
+        "bench/rfm/receipts/rfm-h100nvl-1/rfm_verdict.json",
+        "bench/rfm/receipts/rfm-h100nvl-1/receipts/route_R_1.json",
+        "bench/rfm/receipts/rfm-h100nvl-1/receipts/route_C_1.json",
+        "bench/rfm/receipts/rfm-h100nvl-1/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run rfm-h100nvl-1 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Registered by Amendment 2 (bench/rfm/RFM-PREREG-AMENDMENT-2.md), pushed on the protected branch registration/rfm-a2 before the box started, on top of RFM-PREREG.md and Amendment 1 (#2202); work item #2199. The amendment reaches main with these receipts, byte-identical to acbd3ff5; the receipt's registration.json names RFM-PREREG.md as merged (b765fe43) and box 1's package tree, which scripts/check_premerge_receipts.py finds on main. Box 1 (rfm-5090-1) is read in #2208. e4b against itself: two valid forward paths that differ only in the expert compute dtype, neither taken as the true routing. Forward routing only: no gradient, loss or training step. Not measured: the fused, grouped, hybrid and arena paths, any kernel, fp16, another model or another text. The margin is l(8) - l(9) of R1's bf16 router logits and an ulp the larger bf16 spacing at the two; the bottom decile is the 205 decisions per layer with the smallest fp32-recomputed margin. 1,076 of the local flips are exact bf16 ties. The flip rate within 4 ulps is 3.73% (2,034 of 54,468 decisions) and beyond it 0 of 41,788, so there is no local flip beyond 4 ulps and Amendment 1's rate ratio (bar 5) is unbounded and met. |l(8)| has its median at 3.53 (1st to 99th percentile 3.0 to 4.09), where 4 ulps is 0.0625 of a logit. Accumulated (end-to-end) flips, read without a bar: 13,014 over layers 1 to 47, 32.3% in the bottom decile, 94.4% within 4 ulps, 725 beyond, so the bound is for local flips only. One perturbation: a change to more than the expert dtype may flip at wider margins. Across GPU architectures the bf16 reference is not one routing (not registered): this box's R1 top-8 sets agree with the RTX 5090s' at 86.2% of the decisions and the L40S's at 85.4%, so a reference is taken on its own box. By the registration and Amendment 2, a later pull request may cite this row for a local route check that accepts a flip at a reference margin of at most 4 bf16 ulps and treats one above it as a defect signal; its false-alarm rate on this run is zero. This row moves no gate."
+    },
+    {
+      "id": "e4b.parity.rfm.route-flips-accumulate.qwen3.l40s.2026-12-16",
+      "package": "experts4bit-qlora",
+      "area": "parity",
+      "model": "Qwen/Qwen3-30B-A3B @ ad44e777bcd1",
+      "claim": "Lane RFM's Ada box (Amendment 2), one L40S, Qwen3-30B-A3B (NF4 experts on e4b's per-expert reference loop) on 2,048 tokens of Alpaca text: computing the experts in fp32 instead of bf16 from the same NF4 bytes flips the router's top-8 set at 2,508 of 94,208 decisions over layers 2 to 47 when each layer reads the bf16 path's own input, against 14,103 end to end (ratio 0.178, bar 0.5; fewer at all 46 layers, bar 42), and the bf16 path repeats its own sets and router logits exactly, so RFM's P1 and P3 read HELD on this box.",
+      "value": 0.1778,
+      "unit": "ratio, local to accumulated top-8 set flips pooled over layers 2 to 47 (2,508 / 14,103; local: each layer fed the bf16 reference's input; accumulated: end to end)",
+      "hardware": "L40S (Ada, sm_89, 46068 MiB, driver 595.99.02), one rented host (Intel Xeon w9-3595X, 120 logical CPUs visible, 503 GiB RAM)",
+      "conditions": "Amendment 2's box rfm-l40s-1, box 1's kit and pins; e4b @acbd3ff5 (0.58.1; box 1's a6b14f49 plus amendment files only, so its package tree and bench/rfm kit are those #2202 squash-merged with CI green as b765fe43); torch 2.8.0+cu128, transformers 5.18.0, bitsandbytes 0.50.2; grouped-nf4-gemm not installed; Qwen/Qwen3-30B-A3B @ad44e777 by load_moe_4bit_streaming (bf16, nf4, r=8): NF4 experts resident at blocksize 64 on the per-expert reference loop, the adapters' B zero, every other weight bf16, so the router logits are bf16; sdpa attention; E4B_INFER_GEMV=0, E4B_REFERENCE_EXPERT_ORDER unset, TF32 off, fp32 matmul precision highest, eval mode, no_grad; arm R keeps every expert base's compute_dtype at bf16, arm C sets it to fp32 on all 48; the fixture is ds_alpaca.json (sha256 5324987a, bench/tp4/tp4_alpaca.py), its train rows in stored order in the Alpaca prompt with eos, the first 2,048 ids as 8 x 256 (token-id sha256 0b89647526ed, 12 rows); four processes R1 C1 R2 C2, each a full pass and two local passes (the even, then the odd, decoder layers fed R1's saved inputs); a flip is a top-8 set that differs, as a set, from R1's full pass; binding clean (switched bases, _project calls by dtype, the environment, faithful injection, and the token ids, versions and R1's work files agree); verdict by bench/rfm/rfm_reduce.py, which writes the committed rfm_verdict.json byte for byte from the committed receipts",
+      "measured_on": "2026-12-16",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/rfm/RESULTS-rfm-boxes-2-4.md",
+        "bench/rfm/RFM-PREREG.md",
+        "bench/rfm/RFM-PREREG-AMENDMENT-1.md",
+        "bench/rfm/RFM-PREREG-AMENDMENT-2.md",
+        "bench/rfm/rfm_reduce.py",
+        "bench/rfm/receipts/rfm-l40s-1/rfm_verdict.json",
+        "bench/rfm/receipts/rfm-l40s-1/receipts/route_R_1.json",
+        "bench/rfm/receipts/rfm-l40s-1/receipts/route_C_1.json",
+        "bench/rfm/receipts/rfm-l40s-1/receipts/route_R_2.json",
+        "bench/rfm/receipts/rfm-l40s-1/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run rfm-l40s-1 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Registered by Amendment 2 (bench/rfm/RFM-PREREG-AMENDMENT-2.md), pushed on the protected branch registration/rfm-a2 before the box started, on top of RFM-PREREG.md and Amendment 1 (#2202); work item #2199. The amendment reaches main with these receipts, byte-identical to acbd3ff5; the receipt's registration.json names RFM-PREREG.md as merged (b765fe43) and box 1's package tree, which scripts/check_premerge_receipts.py finds on main. Box 1 (rfm-5090-1) is read in #2208. e4b against itself: two valid forward paths that differ only in the expert compute dtype, neither taken as the true routing. Forward routing only: no gradient, loss or training step. Not measured: the fused, grouped, hybrid and arena paths, any kernel, fp16, another model or another text. Accumulated flips are 15.0% of those decisions and local ones 2.7%; the closest layer is 3 (88 local against 134). Arm C repeats itself exactly too (C2 against C1), so the perturbation is one function. Across GPU architectures the bf16 reference is not one routing (not registered): this box's R1 top-8 sets agree with the RTX 5090s' at 85.3% of the decisions and the H100 NVL's at 85.4%, so a reference is taken on its own box. By the registration and Amendment 2, a later pull request may cite this row to compare gradient and output parity with the routing locked to the reference's sets; this row moves no gate."
+    },
+    {
+      "id": "e4b.parity.rfm.local-flip-margin.qwen3.l40s.2026-12-16",
+      "package": "experts4bit-qlora",
+      "area": "parity",
+      "model": "Qwen/Qwen3-30B-A3B @ ad44e777bcd1",
+      "claim": "Lane RFM's Ada box (Amendment 2), the same run: all 2,590 top-8 sets that flip over layers 1 to 47 (of 96,256 decisions) when each layer reads the bf16 path's own input sit within 2 bf16 ulps of a tie between the router's 8th and 9th logits (bar: 0.90 within 4 ulps), 0.564 of them in their layer's bottom decile of the margin (bar 0.50), and no decision beyond 4 ulps flips, so RFM's P2 reads HELD on this box; but 0.566 of all decisions also sit within 4 ulps, so a local route check at that bound passes more than half of them unread.",
+      "value": 1.0,
+      "unit": "share of the local top-8 set flips over layers 1 to 47 whose bf16 router margin l(8) - l(9) is at most 4 bf16 ulps (2,590 of 2,590)",
+      "hardware": "L40S (Ada, sm_89, 46068 MiB, driver 595.99.02), one rented host (Intel Xeon w9-3595X, 120 logical CPUs visible, 503 GiB RAM)",
+      "conditions": "Amendment 2's box rfm-l40s-1, box 1's kit and pins; e4b @acbd3ff5 (0.58.1; box 1's a6b14f49 plus amendment files only, so its package tree and bench/rfm kit are those #2202 squash-merged with CI green as b765fe43); torch 2.8.0+cu128, transformers 5.18.0, bitsandbytes 0.50.2; grouped-nf4-gemm not installed; Qwen/Qwen3-30B-A3B @ad44e777 by load_moe_4bit_streaming (bf16, nf4, r=8): NF4 experts resident at blocksize 64 on the per-expert reference loop, the adapters' B zero, every other weight bf16, so the router logits are bf16; sdpa attention; E4B_INFER_GEMV=0, E4B_REFERENCE_EXPERT_ORDER unset, TF32 off, fp32 matmul precision highest, eval mode, no_grad; arm R keeps every expert base's compute_dtype at bf16, arm C sets it to fp32 on all 48; the fixture is ds_alpaca.json (sha256 5324987a, bench/tp4/tp4_alpaca.py), its train rows in stored order in the Alpaca prompt with eos, the first 2,048 ids as 8 x 256 (token-id sha256 0b89647526ed, 12 rows); four processes R1 C1 R2 C2, each a full pass and two local passes (the even, then the odd, decoder layers fed R1's saved inputs); a flip is a top-8 set that differs, as a set, from R1's full pass; binding clean (switched bases, _project calls by dtype, the environment, faithful injection, and the token ids, versions and R1's work files agree); verdict by bench/rfm/rfm_reduce.py, which writes the committed rfm_verdict.json byte for byte from the committed receipts",
+      "measured_on": "2026-12-16",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/rfm/RESULTS-rfm-boxes-2-4.md",
+        "bench/rfm/RFM-PREREG.md",
+        "bench/rfm/RFM-PREREG-AMENDMENT-1.md",
+        "bench/rfm/RFM-PREREG-AMENDMENT-2.md",
+        "bench/rfm/rfm_reduce.py",
+        "bench/rfm/receipts/rfm-l40s-1/rfm_verdict.json",
+        "bench/rfm/receipts/rfm-l40s-1/receipts/route_R_1.json",
+        "bench/rfm/receipts/rfm-l40s-1/receipts/route_C_1.json",
+        "bench/rfm/receipts/rfm-l40s-1/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run rfm-l40s-1 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Registered by Amendment 2 (bench/rfm/RFM-PREREG-AMENDMENT-2.md), pushed on the protected branch registration/rfm-a2 before the box started, on top of RFM-PREREG.md and Amendment 1 (#2202); work item #2199. The amendment reaches main with these receipts, byte-identical to acbd3ff5; the receipt's registration.json names RFM-PREREG.md as merged (b765fe43) and box 1's package tree, which scripts/check_premerge_receipts.py finds on main. Box 1 (rfm-5090-1) is read in #2208. e4b against itself: two valid forward paths that differ only in the expert compute dtype, neither taken as the true routing. Forward routing only: no gradient, loss or training step. Not measured: the fused, grouped, hybrid and arena paths, any kernel, fp16, another model or another text. The margin is l(8) - l(9) of R1's bf16 router logits and an ulp the larger bf16 spacing at the two; the bottom decile is the 205 decisions per layer with the smallest fp32-recomputed margin. 1,340 of the local flips are exact bf16 ties. The flip rate within 4 ulps is 4.75% (2,590 of 54,490 decisions) and beyond it 0 of 41,766, so there is no local flip beyond 4 ulps and Amendment 1's rate ratio (bar 5) is unbounded and met. |l(8)| has its median at 3.53 (1st to 99th percentile 3.0 to 4.09), where 4 ulps is 0.0625 of a logit. Accumulated (end-to-end) flips, read without a bar: 14,185 over layers 1 to 47, 31.2% in the bottom decile, 94.3% within 4 ulps, 809 beyond, so the bound is for local flips only. One perturbation: a change to more than the expert dtype may flip at wider margins. Across GPU architectures the bf16 reference is not one routing (not registered): this box's R1 top-8 sets agree with the RTX 5090s' at 85.3% of the decisions and the H100 NVL's at 85.4%, so a reference is taken on its own box. By the registration and Amendment 2, a later pull request may cite this row for a local route check that accepts a flip at a reference margin of at most 4 bf16 ulps and treats one above it as a defect signal; its false-alarm rate on this run is zero. This row moves no gate."
+    },
+    {
+      "id": "e4b.parity.rfm.route-flips-accumulate.qwen3.5090.2026-12-16.second-host",
+      "package": "experts4bit-qlora",
+      "area": "parity",
+      "model": "Qwen/Qwen3-30B-A3B @ ad44e777bcd1",
+      "claim": "Lane RFM's replication box (Amendment 3), an RTX 5090 on a second machine, Qwen3-30B-A3B (NF4 experts on e4b's per-expert reference loop) on 2,048 tokens of Alpaca text: computing the experts in fp32 instead of bf16 from the same NF4 bytes flips the router's top-8 set at 2,077 of 94,208 decisions over layers 2 to 47 when each layer reads the bf16 path's own input, against 13,004 end to end (ratio 0.160, bar 0.5; fewer at all 46 layers, bar 42), and the bf16 path repeats its own sets and router logits exactly, so RFM's P1 and P3 read HELD on this box.",
+      "value": 0.1597,
+      "unit": "ratio, local to accumulated top-8 set flips pooled over layers 2 to 47 (2,077 / 13,004; local: each layer fed the bf16 reference's input; accumulated: end to end)",
+      "hardware": "RTX 5090 (Blackwell, sm_120, 32607 MiB, driver 615.71.09), one rented host (AMD Ryzen 7 5700X3D, 16 logical CPUs visible, 126 GiB RAM), not box 1's machine",
+      "conditions": "Amendment 3's box rfm-5090-2, box 1's kit and pins; e4b @09b0fb0c (0.58.1; box 1's a6b14f49 plus amendment files only, so its package tree and bench/rfm kit are those #2202 squash-merged with CI green as b765fe43); torch 2.8.0+cu128, transformers 5.18.0, bitsandbytes 0.50.2; grouped-nf4-gemm not installed; Qwen/Qwen3-30B-A3B @ad44e777 by load_moe_4bit_streaming (bf16, nf4, r=8): NF4 experts resident at blocksize 64 on the per-expert reference loop, the adapters' B zero, every other weight bf16, so the router logits are bf16; sdpa attention; E4B_INFER_GEMV=0, E4B_REFERENCE_EXPERT_ORDER unset, TF32 off, fp32 matmul precision highest, eval mode, no_grad; arm R keeps every expert base's compute_dtype at bf16, arm C sets it to fp32 on all 48; the fixture is ds_alpaca.json (sha256 5324987a, bench/tp4/tp4_alpaca.py), its train rows in stored order in the Alpaca prompt with eos, the first 2,048 ids as 8 x 256 (token-id sha256 0b89647526ed, 12 rows); four processes R1 C1 R2 C2, each a full pass and two local passes (the even, then the odd, decoder layers fed R1's saved inputs); a flip is a top-8 set that differs, as a set, from R1's full pass; binding clean (switched bases, _project calls by dtype, the environment, faithful injection, and the token ids, versions and R1's work files agree); verdict by bench/rfm/rfm_reduce.py, which writes the committed rfm_verdict.json byte for byte from the committed receipts",
+      "measured_on": "2026-12-16",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/rfm/RESULTS-rfm-boxes-2-4.md",
+        "bench/rfm/RFM-PREREG.md",
+        "bench/rfm/RFM-PREREG-AMENDMENT-1.md",
+        "bench/rfm/RFM-PREREG-AMENDMENT-3.md",
+        "bench/rfm/rfm_reduce.py",
+        "bench/rfm/receipts/rfm-5090-2/rfm_verdict.json",
+        "bench/rfm/receipts/rfm-5090-2/receipts/route_R_1.json",
+        "bench/rfm/receipts/rfm-5090-2/receipts/route_C_1.json",
+        "bench/rfm/receipts/rfm-5090-2/receipts/route_R_2.json",
+        "bench/rfm/receipts/rfm-5090-2/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run rfm-5090-2 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Registered by Amendment 3 (bench/rfm/RFM-PREREG-AMENDMENT-3.md), pushed on the protected branch registration/rfm-a3 before the box started, on top of RFM-PREREG.md and Amendment 1 (#2202); work item #2199. The amendment reaches main with these receipts, byte-identical to 09b0fb0c; the receipt's registration.json names RFM-PREREG.md as merged (b765fe43) and box 1's package tree, which scripts/check_premerge_receipts.py finds on main. Box 1 (rfm-5090-1) is read in #2208. e4b against itself: two valid forward paths that differ only in the expert compute dtype, neither taken as the true routing. Forward routing only: no gradient, loss or training step. Not measured: the fused, grouped, hybrid and arena paths, any kernel, fp16, another model or another text. Accumulated flips are 13.8% of those decisions and local ones 2.2%; the closest layer is 3 (83 local against 116). Arm C repeats itself exactly too (C2 against C1), so the perturbation is one function. Across GPU architectures the bf16 reference is not one routing (not registered): this box's R1 top-8 sets agree with the H100 NVL's at 86.2% of the decisions and the L40S's at 85.3%, so a reference is taken on its own box. Its four process receipts equal box 1's (rfm-5090-1, #2208) in every field but timings and versions.e4b_sha, and its rfm_verdict.json is box 1's byte for byte (sha256 648f87db). By the registration and Amendment 3, a later pull request may cite this row to compare gradient and output parity with the routing locked to the reference's sets; this row moves no gate."
+    },
+    {
+      "id": "e4b.parity.rfm.local-flip-margin.qwen3.5090.2026-12-16.second-host",
+      "package": "experts4bit-qlora",
+      "area": "parity",
+      "model": "Qwen/Qwen3-30B-A3B @ ad44e777bcd1",
+      "claim": "Lane RFM's replication box (Amendment 3), the same run: all 2,157 top-8 sets that flip over layers 1 to 47 (of 96,256 decisions) when each layer reads the bf16 path's own input sit within 2 bf16 ulps of a tie between the router's 8th and 9th logits (bar: 0.90 within 4 ulps), 0.591 of them in their layer's bottom decile of the margin (bar 0.50), and no decision beyond 4 ulps flips, so RFM's P2 reads HELD on this box; but 0.565 of all decisions also sit within 4 ulps, so a local route check at that bound passes more than half of them unread.",
+      "value": 1.0,
+      "unit": "share of the local top-8 set flips over layers 1 to 47 whose bf16 router margin l(8) - l(9) is at most 4 bf16 ulps (2,157 of 2,157)",
+      "hardware": "RTX 5090 (Blackwell, sm_120, 32607 MiB, driver 615.71.09), one rented host (AMD Ryzen 7 5700X3D, 16 logical CPUs visible, 126 GiB RAM), not box 1's machine",
+      "conditions": "Amendment 3's box rfm-5090-2, box 1's kit and pins; e4b @09b0fb0c (0.58.1; box 1's a6b14f49 plus amendment files only, so its package tree and bench/rfm kit are those #2202 squash-merged with CI green as b765fe43); torch 2.8.0+cu128, transformers 5.18.0, bitsandbytes 0.50.2; grouped-nf4-gemm not installed; Qwen/Qwen3-30B-A3B @ad44e777 by load_moe_4bit_streaming (bf16, nf4, r=8): NF4 experts resident at blocksize 64 on the per-expert reference loop, the adapters' B zero, every other weight bf16, so the router logits are bf16; sdpa attention; E4B_INFER_GEMV=0, E4B_REFERENCE_EXPERT_ORDER unset, TF32 off, fp32 matmul precision highest, eval mode, no_grad; arm R keeps every expert base's compute_dtype at bf16, arm C sets it to fp32 on all 48; the fixture is ds_alpaca.json (sha256 5324987a, bench/tp4/tp4_alpaca.py), its train rows in stored order in the Alpaca prompt with eos, the first 2,048 ids as 8 x 256 (token-id sha256 0b89647526ed, 12 rows); four processes R1 C1 R2 C2, each a full pass and two local passes (the even, then the odd, decoder layers fed R1's saved inputs); a flip is a top-8 set that differs, as a set, from R1's full pass; binding clean (switched bases, _project calls by dtype, the environment, faithful injection, and the token ids, versions and R1's work files agree); verdict by bench/rfm/rfm_reduce.py, which writes the committed rfm_verdict.json byte for byte from the committed receipts",
+      "measured_on": "2026-12-16",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/rfm/RESULTS-rfm-boxes-2-4.md",
+        "bench/rfm/RFM-PREREG.md",
+        "bench/rfm/RFM-PREREG-AMENDMENT-1.md",
+        "bench/rfm/RFM-PREREG-AMENDMENT-3.md",
+        "bench/rfm/rfm_reduce.py",
+        "bench/rfm/receipts/rfm-5090-2/rfm_verdict.json",
+        "bench/rfm/receipts/rfm-5090-2/receipts/route_R_1.json",
+        "bench/rfm/receipts/rfm-5090-2/receipts/route_C_1.json",
+        "bench/rfm/receipts/rfm-5090-2/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run rfm-5090-2 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Registered by Amendment 3 (bench/rfm/RFM-PREREG-AMENDMENT-3.md), pushed on the protected branch registration/rfm-a3 before the box started, on top of RFM-PREREG.md and Amendment 1 (#2202); work item #2199. The amendment reaches main with these receipts, byte-identical to 09b0fb0c; the receipt's registration.json names RFM-PREREG.md as merged (b765fe43) and box 1's package tree, which scripts/check_premerge_receipts.py finds on main. Box 1 (rfm-5090-1) is read in #2208. e4b against itself: two valid forward paths that differ only in the expert compute dtype, neither taken as the true routing. Forward routing only: no gradient, loss or training step. Not measured: the fused, grouped, hybrid and arena paths, any kernel, fp16, another model or another text. The margin is l(8) - l(9) of R1's bf16 router logits and an ulp the larger bf16 spacing at the two; the bottom decile is the 205 decisions per layer with the smallest fp32-recomputed margin. 1,138 of the local flips are exact bf16 ties. The flip rate within 4 ulps is 3.97% (2,157 of 54,345 decisions) and beyond it 0 of 41,911, so there is no local flip beyond 4 ulps and Amendment 1's rate ratio (bar 5) is unbounded and met. |l(8)| has its median at 3.53 (1st to 99th percentile 3.0 to 4.09), where 4 ulps is 0.0625 of a logit. Accumulated (end-to-end) flips, read without a bar: 13,084 over layers 1 to 47, 31.7% in the bottom decile, 94.3% within 4 ulps, 748 beyond, so the bound is for local flips only. One perturbation: a change to more than the expert dtype may flip at wider margins. Across GPU architectures the bf16 reference is not one routing (not registered): this box's R1 top-8 sets agree with the H100 NVL's at 86.2% of the decisions and the L40S's at 85.3%, so a reference is taken on its own box. Its four process receipts equal box 1's (rfm-5090-1, #2208) in every field but timings and versions.e4b_sha, and its rfm_verdict.json is box 1's byte for byte (sha256 648f87db). By the registration and Amendment 3, a later pull request may cite this row for a local route check that accepts a flip at a reference margin of at most 4 bf16 ulps and treats one above it as a defect signal; its false-alarm rate on this run is zero. This row moves no gate."
     }
   ]
 }

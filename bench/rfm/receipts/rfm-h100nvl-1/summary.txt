@@ -1,0 +1,9 @@
+rfm tripwire OK 0.58.1 2.8.0+cu128 5.18.0 0.50.2 NVIDIA H100 NVL (9, 0)
+qwen3: fetched 57G
+dataset alpaca sha256=5324987afa4042556953026289e8dbdbe8a936b32832ed9e603b9192b706a2fb
+route_R_1 rc=0 RFM_RECEIPT {"arm": "R", "draw": 1, "switched": 0, "tokens": "0b89647526ed"}
+route_C_1 rc=0 RFM_RECEIPT {"arm": "C", "draw": 1, "switched": 48, "tokens": "0b89647526ed"}
+route_R_2 rc=0 RFM_RECEIPT {"arm": "R", "draw": 2, "switched": 0, "tokens": "0b89647526ed"}
+route_C_2 rc=0 RFM_RECEIPT {"arm": "C", "draw": 2, "switched": 48, "tokens": "0b89647526ed"}
+reduce rc=0 RFM_VERDICT {"verdicts": {"P1": "HELD", "P2": "HELD", "P3": "HELD", "P4": "REPORTED"}, "P1": {"acc_flips_2_47": 12945, "local_flips_2_47": 1965, "layers_local_below_acc": 46, "ratio": 0.15179606025492468, "failed": []}, "P2": {"local_flips_1_47": 2034, "share_d10": 0.5732546705998034, "share_le4ulp": 1.0, "decisions_le4ulp_share": 0.5658660239361702, "rate_within": 0.03734302709847984, "rate_beyon
+RFM done: 4 of 4 receipts

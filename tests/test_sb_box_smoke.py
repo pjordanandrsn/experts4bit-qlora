@@ -246,6 +246,9 @@ def install_fakes(mp, *, tripwire=False):
     mp.setitem(sys.modules, "cpu_grouped", cpu)
     mp.setattr(hy, "enable_hybrid_tier", _fake_enable_hybrid_tier)
     mp.setattr(experts4bit_qlora, "load_moe_4bit_streaming", _fake_load_moe_4bit_streaming, raising=False)
+    # The box installs its pinned E4B_SHA, from before the default gather became tokens (#2205); there the default
+    # was rows, which the registered tripwire asserts and the registered training ran. This tree stands in for it.
+    mp.setattr(ht, "_GATHER_DEFAULT", "rows")
     mp.setattr(transformers.AutoTokenizer, "from_pretrained", lambda path, *a, **k: _Tok())
     for name, value in (("reset_peak_memory_stats", lambda *a: None), ("memory_allocated", lambda *a: 0),
                         ("max_memory_allocated", lambda *a: 22 << 30), ("synchronize", lambda *a: None),
