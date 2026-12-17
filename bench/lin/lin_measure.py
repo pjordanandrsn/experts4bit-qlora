@@ -1,0 +1,563 @@
+# Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
+"""Lane LIN (bench/lin/LIN-PREREG.md, #2242): ONE arm per call -- the package trainer, run unchanged, with recorders.
+
+    python lin_measure.py --draw normal --rank 2 --seed 0 --model <snapshot dir> --revision <sha> \
+        --adapters <scratch dir> --out receipts/lin_s0_r2_normal.json
+
+The process sets the trainer's environment to the registration's (``MODEL`` = the pinned snapshot's directory, whose
+name is its revision; ``E4B_LORA_INIT``, ``R``, ``ALPHA`` = 2 R, ``SEED``; ``LR`` 2e-4, ``STEPS`` 200, ``GRAD_ACCUM`` 4,
+``SEQ`` 192, ``N_TRAIN`` 2000, ``EVAL_EVERY`` 50; ``OUT``, where the trainer saves its adapters, is a scratch directory
+outside the run's), refuses any other variable the trainer reads, imports ``experts4bit_qlora.train`` and runs its
+``main()`` in this process, as ``python -m experts4bit_qlora.train`` would. Before ``main()`` starts it installs these
+recorders; none changes a value the trainer computes:
+
+* ``torch.nn.utils.clip_grad_norm_`` is wrapped: the call is the same, and the global norm it returns (taken before it
+  clips) is kept with the max norm it was given;
+* an optimizer step pre-hook and post-hook (``torch.optim.optimizer.register_optimizer_step_pre_hook`` / ``_post_hook``),
+  for the trainer's one optimizer. Per step: the learning rate the step used, the training loss (the trainer's own sum
+  ``loss / GRAD_ACCUM`` over the step's micro-batches, from the losses the model returned), the pre-clip norm, whether it
+  clipped (norm > max norm), and the step's wall time (the first training forward of the step to the end of
+  ``opt.step()``, CUDA-synchronized at the end). Before step 1, every ``ExpertsLoRA`` ``A`` is copied to host memory
+  (``A_0``). Before the FIRST step whose learning rate is above zero, every ``ExpertsLoRA`` ``B`` is copied to host
+  memory; after that step the RMS of ``B``'s update and ``||dW||_F`` per module, ``dW = (alpha / r) B A`` with ``trace((B^T
+  B)(A A^T))`` on the r x r products, are pooled over layers and experts, separately for gate/up and down. After the last
+  step: ``||A_T - A_0||_F / ||A_0||_F`` pooled the same way;
+* a forward pre-hook and hook on the model (training forwards only: training mode and grad enabled) for the step's start
+  and each micro-batch's loss;
+* ``register_post_accumulate_grad_hook`` on every ``ExpertsLoRA`` ``B``: at the first backward, the norm of each ``B``
+  gradient (pooled to an RMS over layers and experts, gate/up and down apart); removed before step 1;
+* the trainer's module-level ``load_moe_4bit_streaming`` (to reach the model it returns), ``eval_loss`` (its return value
+  and the optimizer step it was taken at), ``encode_alpaca`` (a sha256 of the encoded rows) and ``log`` (the OOM back-off
+  lines and the peak allocated memory read when the trainer logs "training done", the figure it prints) are wrapped.
+
+One JSON receipt (``lin-receipt/1``): the arm, the environment, the installed package (its VCS commit, the package tree
+id the box's tripwire derived, a sha256 over the installed ``.py`` files), the model's revision and topology, the
+training path the trainer took, every number above, and the peak memory. Floats that are not finite are written as the
+strings ``"nan"``, ``"inf"`` and ``"-inf"``.
+
+Rehearsal (never a reading): ``LIN_REHEARSAL=1`` lets ``LIN_REHEARSAL_STEPS``, ``LIN_REHEARSAL_EVAL_EVERY``,
+``LIN_REHEARSAL_N_TRAIN`` and ``LIN_REHEARSAL_TOKEN_BUDGET`` replace the registered values (the last the trainer's
+default) and lets the revision be any; the receipt says so and the
+reducer voids it unless it runs with ``--rehearsal``. A CPU rehearsal supplies its own stand-ins for CUDA
+(tests/test_lin_measure_smoke.py); this file has none.
+"""
+import argparse
+import hashlib
+import json
+import math
+import os
+import sys
+import time
+from pathlib import Path
+
+DRAWS = ("normal", "fanin_uniform", "fanin_normal")
+RANKS = (2, 4, 8, 16)
+SEEDS = (0, 1, 2)
+MODEL_ID = "Qwen/Qwen3.6-35B-A3B"
+REVISION = "995ad96eacd98c81ed38be0c5b274b04031597b0"
+REGISTERED = {"LR": "2e-4", "STEPS": "200", "GRAD_ACCUM": "4", "SEQ": "192", "N_TRAIN": "2000", "EVAL_EVERY": "50"}
+PROJ = ("gate_up", "down")
+SCHEMA = "lin-receipt/1"
+# Every variable experts4bit_qlora/train.py reads, and the prefixes of the package's and the kernel package's levers. The
+# process sets the registration's; any other that is set when it starts is refused (the box script refuses them first).
+TRAINER_VARS = ("MODEL", "SEQ", "STEPS", "GRAD_ACCUM", "TOKEN_BUDGET", "LR", "R", "ALPHA", "N_TRAIN", "EVAL_EVERY",
+                "TRAIN_EXPERTS", "TRAIN_ATTENTION", "TRAIN_ATTN_4BIT", "TRAIN_ROUTER", "DO_GEN", "OFFLOAD_EXPERTS",
+                "OFFLOAD_PIN", "LAYER_MAJOR", "FAST_TRAIN", "QUANT_TYPE", "OUT", "SEED", "TRAIN_ARENA", "TRAIN_VRAM_FRAC",
+                "TR1_PROFILE_OUT", "TR1_CENSUS_OUT", "TRITON_INTERPRET")
+LEVER_PREFIXES = ("E4B_", "GNF4_", "NF4_QLORA_")
+PASSED_THROUGH = ("E4B_SHA", "GNF4_SHA")            # the launcher's two pins: names, not levers
+REHEARSAL_KNOBS = {"LIN_REHEARSAL_STEPS": "STEPS", "LIN_REHEARSAL_EVAL_EVERY": "EVAL_EVERY",
+                   "LIN_REHEARSAL_N_TRAIN": "N_TRAIN", "LIN_REHEARSAL_TOKEN_BUDGET": "TOKEN_BUDGET"}
+
+
+def tag(seed, rank, draw):
+    return f"lin_s{seed}_r{rank}_{draw}"
+
+
+def rehearsal():
+    """The rehearsal's overrides, or None on a reading."""
+    if os.environ.get("LIN_REHEARSAL") != "1":
+        return None
+    return {k: os.environ[k] for k in REHEARSAL_KNOBS if os.environ.get(k)}
+
+
+def trainer_env(draw, rank, seed, model, adapters):
+    """The trainer's environment for one arm: the registration's, and only it."""
+    env = dict(REGISTERED)
+    for knob, value in (rehearsal() or {}).items():
+        env[REHEARSAL_KNOBS[knob]] = str(int(value))
+    env.update(MODEL=str(model), E4B_LORA_INIT=draw, R=str(rank), ALPHA=str(2 * rank), SEED=str(seed), OUT=str(adapters))
+    return env
+
+
+def foreign_env(want, environ=None):
+    """Trainer variables and levers set to anything but what ``want`` sets them to (sorted names)."""
+    environ = os.environ if environ is None else environ
+    out = []
+    for k, v in environ.items():
+        if k in PASSED_THROUGH:
+            continue
+        if (k in TRAINER_VARS or k.startswith(LEVER_PREFIXES)) and want.get(k) != v:
+            out.append(k)
+    return sorted(out)
+
+
+def files_digest(root):
+    """sha256 over ``<relative path> <sha256>`` lines of every ``.py`` file under ``root`` (no ``__pycache__``), sorted:
+    the installed package and the lane head's tree compare equal exactly when their Python files are the same bytes."""
+    root = Path(root)
+    lines = []
+    for p in sorted(root.rglob("*.py")):
+        if "__pycache__" in p.parts:
+            continue
+        lines.append(f"{p.relative_to(root).as_posix()} {hashlib.sha256(p.read_bytes()).hexdigest()}")
+    return hashlib.sha256("\n".join(lines).encode()).hexdigest(), len(lines)
+
+
+def package_identity():
+    import importlib.metadata as md
+
+    import experts4bit_qlora
+    digest, n = files_digest(Path(experts4bit_qlora.__file__).resolve().parent)
+    commit = None
+    try:
+        direct = json.loads(md.distribution("experts4bit-qlora").read_text("direct_url.json") or "{}")
+        commit = direct.get("vcs_info", {}).get("commit_id")
+    except Exception:                                   # noqa: BLE001  (an editable or source tree has none)
+        commit = None
+    try:
+        version = md.version("experts4bit-qlora")
+    except Exception:                                   # noqa: BLE001
+        version = getattr(experts4bit_qlora, "__version__", None)
+    return {"e4b_commit": commit, "package_tree": os.environ.get("LIN_PACKAGE_TREE"), "package_files_sha256": digest,
+            "package_py_files": n, "version": version}
+
+
+def finite(x):
+    """A JSON-safe number: non-finite floats as strings."""
+    if isinstance(x, float) and not math.isfinite(x):
+        return "nan" if math.isnan(x) else ("inf" if x > 0 else "-inf")
+    return x
+
+
+def clean(obj):
+    if isinstance(obj, dict):
+        return {str(k): clean(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [clean(v) for v in obj]
+    return finite(obj)
+
+
+def _rows_sha256(ds):
+    h, n = hashlib.sha256(), 0
+    for ex in ds:
+        h.update(json.dumps([list(ex["input_ids"]), list(ex["labels"])], separators=(",", ":")).encode())
+        h.update(b"\n")
+        n += 1
+    return h.hexdigest(), n
+
+
+class Recorder:
+    """The recorders. ``install(train)`` wraps the trainer's module-level names and torch's clip function and registers
+    the optimizer hooks; ``uninstall()`` undoes all of it."""
+
+    def __init__(self, torch, train):
+        self.torch, self.train = torch, train
+        self.grad_accum, self.total_steps = int(train.GRAD_ACCUM), int(train.STEPS)
+        self.model = self.cfg = self.optimizer = None
+        self.experts = []
+        self.calls, self.steps, self.pending, self.pending_norm, self.step_start = 0, [], [], None, None
+        self.fb_norms = {p: [] for p in PROJ}
+        self.fb_n = {p: 0 for p in PROJ}
+        self.fb_seen, self.fb_handles, self.fb_params = set(), [], 0
+        self.a0 = self.b_before = self.first_nonzero = self.a_drift = None
+        self.b_before_step = None
+        self.evals, self.ooms, self.data, self.peak_training_done = [], [], {}, None
+        self._undo, self._hooks = [], []
+
+    # -- the wrappers ---------------------------------------------------------------------------------------------- #
+    def _patch(self, obj, name, new):
+        self._undo.append((obj, name, getattr(obj, name)))
+        setattr(obj, name, new)
+
+    def install(self):
+        torch, train, rec = self.torch, self.train, self
+        real_clip, real_load = torch.nn.utils.clip_grad_norm_, train.load_moe_4bit_streaming
+        real_eval, real_encode, real_log = train.eval_loss, train.encode_alpaca, train.log
+
+        def clip_grad_norm_(parameters, max_norm, *a, **k):
+            total = real_clip(parameters, max_norm, *a, **k)
+            rec.pending_norm = (total.detach().clone() if torch.is_tensor(total) else float(total), float(max_norm))
+            return total
+
+        def load_moe_4bit_streaming(*a, **k):
+            model, cfg = real_load(*a, **k)
+            rec.attach(model, cfg)
+            return model, cfg
+
+        def eval_loss(model, eval_data):
+            value = real_eval(model, eval_data)
+            rec.evals.append([rec.calls, float(value)])
+            return value
+
+        def encode_alpaca(tokenizer, split):
+            ds = real_encode(tokenizer, split)
+            digest, n = _rows_sha256(ds)
+            rec.data[split] = {"rows": n, "sha256": digest}
+            return ds
+
+        def log(msg, *a, **k):
+            text = str(msg)
+            if text.lstrip().startswith("[oom]"):
+                rec.ooms.append({"after_step": rec.calls, "line": text.strip()})
+            if text.startswith("training done"):
+                rec.peak_training_done = int(torch.cuda.max_memory_allocated())
+            return real_log(msg, *a, **k)
+
+        self._patch(torch.nn.utils, "clip_grad_norm_", clip_grad_norm_)
+        for name, fn in (("load_moe_4bit_streaming", load_moe_4bit_streaming), ("eval_loss", eval_loss),
+                         ("encode_alpaca", encode_alpaca), ("log", log)):
+            self._patch(train, name, fn)
+        import torch.optim.optimizer as opt_mod
+        self._hooks.append(opt_mod.register_optimizer_step_pre_hook(self._pre))
+        self._hooks.append(opt_mod.register_optimizer_step_post_hook(self._post))
+        return self
+
+    def uninstall(self):
+        for h in self._hooks + self.fb_handles:
+            h.remove()
+        self._hooks, self.fb_handles = [], []
+        for obj, name, old in reversed(self._undo):
+            setattr(obj, name, old)
+        self._undo = []
+
+    # -- the model ------------------------------------------------------------------------------------------------- #
+    def attach(self, model, cfg):
+        from experts4bit_qlora.lora import ExpertsLoRA
+        torch, rec = self.torch, self
+        self.model, self.cfg = model, cfg
+        self.experts = [(n, m) for n, m in model.named_modules() if isinstance(m, ExpertsLoRA)]
+
+        def pre(module, args):
+            if module.training and torch.is_grad_enabled() and rec.step_start is None:
+                torch.cuda.synchronize()
+                rec.step_start = time.perf_counter()
+
+        def post(module, args, output):
+            if module.training and torch.is_grad_enabled():
+                loss = getattr(output, "loss", None)
+                if loss is not None:
+                    rec.pending.append(loss.detach())
+
+        self._hooks.append(model.register_forward_pre_hook(pre))
+        self._hooks.append(model.register_forward_hook(post))
+        for _, m in self.experts:
+            for proj in PROJ:
+                p = getattr(m, f"{proj}_lora_B")
+                self.fb_handles.append(p.register_post_accumulate_grad_hook(self._first_backward(proj)))
+                self.fb_params += 1
+
+    def _first_backward(self, proj):
+        torch = self.torch
+
+        def hook(p):
+            if id(p) in self.fb_seen or p.grad is None:
+                return
+            self.fb_seen.add(id(p))
+            self.fb_norms[proj].append(torch.linalg.vector_norm(p.grad.detach(), dtype=torch.float32))
+            self.fb_n[proj] += p.grad.numel()
+        return hook
+
+    def _host(self, which):
+        return {proj: [getattr(m, f"{proj}_lora_{which}").detach().to("cpu", copy=True) for _, m in self.experts]
+                for proj in PROJ}
+
+    # -- the optimizer hooks --------------------------------------------------------------------------------------- #
+    def _pre(self, optimizer, args, kwargs):
+        if self.optimizer is None:
+            self.optimizer = optimizer
+        if optimizer is not self.optimizer:
+            return
+        k = self.calls + 1
+        if k == 1:
+            for h in self.fb_handles:
+                h.remove()
+            self.fb_handles = []
+            self.a0 = self._host("A")
+        if self.b_before_step is None and float(optimizer.param_groups[0]["lr"]) > 0:
+            self.b_before_step = k
+            self.b_before = self._host("B")
+
+    def _post(self, optimizer, args, kwargs):
+        if optimizer is not self.optimizer:
+            return
+        torch = self.torch
+        self.calls += 1
+        k = self.calls
+        torch.cuda.synchronize()
+        now = time.perf_counter()
+        wall = None if self.step_start is None else now - self.step_start
+        self.step_start = None
+        micro = [float(x) for x in self.pending]
+        self.pending = []
+        use = micro[-self.grad_accum:]
+        loss = 0.0
+        for v in use:                                   # the trainer's own sum: loss_acc += out.loss.item() / GRAD_ACCUM
+            loss += v / self.grad_accum
+        norm, max_norm = (None, None) if self.pending_norm is None else self.pending_norm
+        self.pending_norm = None
+        norm = None if norm is None else float(norm)
+        self.steps.append({"step": k, "lr": float(optimizer.param_groups[0]["lr"]), "loss": loss, "micro_losses": use,
+                           "micro_count": len(micro), "grad_norm": norm, "max_norm": max_norm,
+                           "clipped": None if norm is None else bool(norm > max_norm), "wall_s": wall})
+        if k == self.b_before_step:
+            self.first_nonzero = self._update(k, float(optimizer.param_groups[0]["lr"]))
+        if k == self.total_steps:
+            self.a_drift = self._drift()
+
+    def _update(self, k, lr):
+        torch = self.torch
+        out = {"step": k, "lr": lr, "b_update": {}, "delta_w": {}}
+        for proj in PROJ:
+            ss, n, per_layer = [], 0, []
+            for (_, m), b0 in zip(self.experts, self.b_before[proj]):
+                B = getattr(m, f"{proj}_lora_B").detach()
+                A = getattr(m, f"{proj}_lora_A").detach()
+                d = B.double() - b0.to(B.device).double()
+                ss.append(float(d.square().sum()))
+                n += d.numel()
+                Bd, Ad = B.double(), A.double()
+                btb = torch.bmm(Bd.transpose(1, 2), Bd)            # [E, r, r]
+                aat = torch.bmm(Ad, Ad.transpose(1, 2))            # [E, r, r]
+                per_layer.append(float(m.scaling) ** 2 * float((btb * aat).sum()))   # sum_e trace((B^T B)(A A^T))
+            s = math.fsum(ss)
+            out["b_update"][proj] = {"sum_sq": s, "n": n, "rms": math.sqrt(s / n) if n else None}
+            t = math.fsum(per_layer)
+            out["delta_w"][proj] = {"sum_sq": t, "fro": math.sqrt(t), "per_layer_sq": per_layer}
+        self.b_before = None
+        return out
+
+    def _drift(self):
+        out = {}
+        for proj in PROJ:
+            diff, base = [], []
+            for (_, m), a0 in zip(self.experts, self.a0[proj]):
+                a = getattr(m, f"{proj}_lora_A").detach().double()
+                a0d = a0.to(a.device).double()
+                diff.append(float((a - a0d).square().sum()))
+                base.append(float(a0d.square().sum()))
+            d, b = math.fsum(diff), math.fsum(base)
+            out[proj] = {"diff_sq": d, "a0_sq": b, "rel": math.sqrt(d / b) if b else None}
+        return out
+
+    # -- the receipt ----------------------------------------------------------------------------------------------- #
+    def first_backward(self):
+        out = {}
+        for proj in PROJ:
+            s = math.fsum(float(x) ** 2 for x in self.fb_norms[proj])
+            n = self.fb_n[proj]
+            out[proj] = {"sum_sq": s, "n": n, "params": len(self.fb_norms[proj]), "rms": math.sqrt(s / n) if n else None}
+        out["hooked_params"] = self.fb_params
+        return out
+
+    def draw_check(self):
+        out = {"lora_init": sorted({m.lora_init for _, m in self.experts}), "d_in": {}, "a0_rms": {}, "rank": None,
+               "scaling": sorted({float(m.scaling) for _, m in self.experts})}
+        for proj in PROJ:
+            if not self.experts:
+                break
+            a = getattr(self.experts[0][1], f"{proj}_lora_A")
+            out["d_in"][proj] = int(a.shape[-1])
+            out["rank"] = int(a.shape[-2])
+            if self.a0 is not None:
+                s = math.fsum(float(t.double().square().sum()) for t in self.a0[proj])
+                n = sum(t.numel() for t in self.a0[proj])
+                out["a0_rms"][proj] = math.sqrt(s / n) if n else None
+        return out
+
+    def path(self):
+        """The training path the trainer took (the same in every arm; the reducer reports whether it is)."""
+        from experts4bit_qlora.lora import LoRALinear
+        t, model, opt = self.train, self.model, self.optimizer
+        attn = [m for m in model.modules() if isinstance(m, LoRALinear)] if model is not None else []
+        trainable = sum(p.numel() for p in model.parameters() if p.requires_grad) if model is not None else None
+        chunked = None
+        try:
+            from experts4bit_qlora.engines.chunked_lm_loss import _target
+            chunked = _target(model).__dict__.get("_e4b_chunked_lm_loss") is not None
+        except Exception:                               # noqa: BLE001
+            chunked = None
+        groups = opt.param_groups if opt is not None else []
+        return {
+            "fast_train": bool(t.FAST_TRAIN), "layer_major": bool(t.LAYER_MAJOR), "offload_experts": bool(t.OFFLOAD_EXPERTS),
+            "absmax_dq": bool(t.ABSMAX_DQ), "train_attention": bool(t.TRAIN_ATTENTION), "train_experts": bool(t.TRAIN_EXPERTS),
+            "train_router": bool(t.TRAIN_ROUTER), "train_attn_4bit": bool(t.TRAIN_ATTN_4BIT), "do_gen": bool(t.DO_GEN),
+            "quant_type": t.QUANT_TYPE, "token_budget": int(t.TOKEN_BUDGET), "dtype": str(t.DTYPE),
+            "expert_modules": len(self.experts), "attention_adapters": len(attn), "trainable_params": trainable,
+            "adapter_dtype": str(getattr(self.experts[0][1], "gate_up_lora_A").dtype) if self.experts else None,
+            "chunked_lm_loss": chunked, "optimizer": type(opt).__name__ if opt is not None else None,
+            "param_groups": len(groups),
+            "betas": list(groups[0].get("betas", ())) if groups else None,
+            "eps": groups[0].get("eps") if groups else None, "weight_decay": groups[0].get("weight_decay") if groups else None,
+            "oom_backoffs": len(self.ooms),
+        }
+
+
+def _model_block(model_dir, revision, cfg):
+    text = getattr(cfg, "text_config", None) or cfg
+    get = lambda *names: next((getattr(text, n) for n in names if getattr(text, n, None) is not None), None)  # noqa: E731
+    return {"id": MODEL_ID, "path": str(model_dir), "snapshot": Path(model_dir).name, "revision": revision,
+            "commit_hash": getattr(cfg, "_commit_hash", None), "model_type": getattr(cfg, "model_type", None),
+            "layers": get("num_hidden_layers"), "experts": get("num_experts", "num_local_experts"),
+            "top_k": get("num_experts_per_tok"), "hidden": get("hidden_size"),
+            "intermediate": get("moe_intermediate_size", "intermediate_size")}
+
+
+def _parser():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--draw", required=True)
+    ap.add_argument("--rank", type=int, required=True)
+    ap.add_argument("--seed", type=int, required=True)
+    ap.add_argument("--model", required=True, help="the pinned snapshot's directory (its name is the revision)")
+    ap.add_argument("--revision", required=True)
+    ap.add_argument("--adapters", required=True, help="the trainer's OUT: a scratch directory outside the run's")
+    ap.add_argument("--out", required=True)
+    return ap
+
+
+def check_args(args):
+    """Why these arguments are not one of the registration's arms (empty: they are)."""
+    why = []
+    if args.draw not in DRAWS:
+        why.append(f"draw {args.draw!r} is not one of {DRAWS}")
+    if args.rank not in RANKS:
+        why.append(f"rank {args.rank} is not one of {RANKS}")
+    if args.seed not in SEEDS:
+        why.append(f"seed {args.seed} is not one of {SEEDS}")
+    if rehearsal() is None and args.revision != REVISION:
+        why.append(f"revision {args.revision} is not the registered {REVISION}")
+    if Path(args.model).name != args.revision:
+        why.append(f"the model directory {args.model} is not the snapshot of {args.revision}")
+    if Path(args.out).name != f"{tag(args.seed, args.rank, args.draw)}.json":
+        why.append(f"the receipt must be named {tag(args.seed, args.rank, args.draw)}.json")
+    return why
+
+
+def main(argv=None):
+    args = _parser().parse_args(argv)
+    why = check_args(args)
+    if why:
+        raise SystemExit("LIN REFUSED: " + "; ".join(why))
+    want = trainer_env(args.draw, args.rank, args.seed, args.model, args.adapters)
+    bad = foreign_env(want)
+    if bad:
+        raise SystemExit(f"LIN REFUSED: trainer variables or levers set from outside: {', '.join(bad)}")
+    os.environ.update(want)
+    ident = package_identity()
+    pin = os.environ.get("LIN_PACKAGE_FILES_SHA256")
+    if rehearsal() is None and not (pin and ident["package_tree"]):
+        raise SystemExit("LIN REFUSED: LIN_PACKAGE_TREE and LIN_PACKAGE_FILES_SHA256 come from the box's tripwire")
+    if pin and pin != ident["package_files_sha256"]:
+        raise SystemExit(f"LIN REFUSED: the installed package's files are {ident['package_files_sha256']}, the tripwire "
+                         f"read {pin}")
+    import torch
+
+    import experts4bit_qlora.lora as lora
+    import experts4bit_qlora.train as train
+    if lora.LORA_INITS != DRAWS or lora.lora_init_name() != args.draw:
+        raise SystemExit(f"LIN REFUSED: the package's draws are {lora.LORA_INITS}, E4B_LORA_INIT reads "
+                         f"{lora.lora_init_name()!r}")
+    got = {k: str(getattr(train, k)) for k in ("SEQ", "STEPS", "GRAD_ACCUM", "N_TRAIN", "EVAL_EVERY", "R", "ALPHA")}
+    for k, v in got.items():
+        if int(v) != int(want[k]):
+            raise SystemExit(f"LIN REFUSED: the trainer read {k}={v}, the arm sets {want[k]}")
+    if float(train.LR) != float(want["LR"]) or train.MODEL != want["MODEL"] or train.OUT != want["OUT"]:
+        raise SystemExit("LIN REFUSED: the trainer did not read the arm's LR, MODEL or OUT")
+    rec = Recorder(torch, train).install()
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    t0 = time.time()
+    argv0, sys.argv = sys.argv, [train.__file__]
+    error = None
+    try:
+        train.main()
+    except BaseException as exc:                        # noqa: BLE001  (the partial receipt says what was reached)
+        error = f"{type(exc).__name__}: {exc}"
+        raise
+    finally:
+        sys.argv = argv0
+        wall = time.time() - t0
+        rec.uninstall()
+        try:
+            doc = receipt(args, want, ident, rec, wall, error, torch)
+            target = out if error is None else out.with_name(out.stem + ".partial.json")
+            target.write_text(json.dumps(clean(doc), indent=1, sort_keys=True, allow_nan=False) + "\n")
+        except Exception as exc:                        # noqa: BLE001  (never mask the trainer's own error)
+            print(f"LIN: no receipt written: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
+            if error is None:
+                raise
+    s = doc["summary"]
+    print("LIN_RECEIPT " + json.dumps(clean({"tag": out.stem, **s}), sort_keys=True), flush=True)
+    return 0
+
+
+def split_evals(evals, finished):
+    """The trainer's evaluations by the optimizer step they followed: the first is step 0's (before training), the ones
+    inside the loop are keyed by their step, and the last, after the loop, is ``after`` (only when ``main()`` returned)."""
+    calls = list(evals)
+    after = calls.pop()[1] if finished and len(calls) >= 2 else None
+    return {str(step): value for step, value in calls}, after
+
+
+def receipt(args, want, ident, rec, wall, error, torch):
+    evals = rec.evals
+    at, after = split_evals(evals, error is None)
+    steps = rec.steps
+    walls = sorted(s["wall_s"] for s in steps if s["wall_s"] is not None)
+    clipped = [s["clipped"] for s in steps if s["clipped"] is not None]
+    nz = next((s["step"] for s in steps if s["lr"] > 0), None)
+    try:
+        device = {"name": torch.cuda.get_device_name(), "capability": list(torch.cuda.get_device_capability()),
+                  "torch": torch.__version__}
+    except Exception:                                   # noqa: BLE001  (a CPU rehearsal without a stand-in)
+        device = {"name": None, "capability": None, "torch": torch.__version__}
+    try:
+        peak_end = int(torch.cuda.max_memory_allocated())
+        reserved = int(torch.cuda.max_memory_reserved())
+    except Exception:                                   # noqa: BLE001
+        peak_end = reserved = None
+    median = None
+    if walls:
+        h = len(walls) // 2
+        median = walls[h] if len(walls) % 2 else (walls[h - 1] + walls[h]) / 2
+    return {
+        "schema": SCHEMA,
+        "arm": {"draw": args.draw, "rank": args.rank, "seed": args.seed, "alpha": 2 * args.rank, "tag": Path(args.out).stem},
+        "env": {k: v for k, v in sorted(want.items()) if k != "OUT"},
+        "rehearsal": rehearsal(),
+        "package": ident,
+        "model": _model_block(args.model, args.revision, rec.cfg) if rec.cfg is not None else {"revision": args.revision,
+                                                                                            "path": args.model},
+        "path": rec.path(),
+        "draw_check": rec.draw_check(),
+        "steps": steps,
+        "first_backward": rec.first_backward(),
+        "first_nonzero_lr": rec.first_nonzero,
+        "a_drift": rec.a_drift,
+        "eval": {"calls": evals, "at": at, "after": after},
+        "memory": {"peak_alloc_bytes": rec.peak_training_done, "peak_alloc_bytes_end": peak_end,
+                   "peak_reserved_bytes_end": reserved},
+        "oom_backoffs": rec.ooms,
+        "data": rec.data,
+        "device": device,
+        "wall_s": wall,
+        "error": error,
+        "summary": {"steps": len(steps), "first_nonzero_lr_step": nz,
+                    "clip_share": (sum(clipped) / len(clipped)) if clipped else None, "median_step_s": median,
+                    "eval_final": at.get(str(rec.total_steps)),
+                    "diverged": any(isinstance(s["loss"], float) and math.isnan(s["loss"]) for s in steps)},
+    }
+
+
+if __name__ == "__main__":
+    sys.exit(main())
