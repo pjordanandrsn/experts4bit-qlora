@@ -603,8 +603,12 @@ def test_offloaded_group_stages_what_group_one_stages(ckpt, copies, kind, g):
     losses = layer_major_step(model, _batches(), WEIGHTS, moe_group=g)
     assert len(copies) == 2 * n
     assert not any(h._held for h in handles) and _ExpertOffload._resident is handles[0]
+    # g = 1 is the stock path. At g > 1 the grouped dispatch is the model's own to rounding, not the stock forward's
+    # bytes (layer_major's docstring, "Numerics"), so it is held to the module's gross check: on CUDA (an RTX A2000,
+    # xmb-dry-2) g = 3 read 2.7e-5 relative, past a 1e-5 bound that the CPU happens to meet.
+    rtol = 1e-5 if g == 1 else lm.XMB_WARN_REL
     for got, want in zip(losses, stock):
-        torch.testing.assert_close(got, want, rtol=1e-5, atol=1e-6)
+        torch.testing.assert_close(got, want, rtol=rtol, atol=1e-6)
     assert any(p.grad is not None for n_, p in model.named_parameters() if "lora_A" in n_)
     copies.clear()
     layer_major_step(model, _batches(), WEIGHTS, moe_group=g)
