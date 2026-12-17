@@ -14104,6 +14104,62 @@
         "the private receipt store, run rlg-l40s-2 (the launcher's receipt and its teardown proof)"
       ],
       "notes": "Pre-registered in #2217 (RLG-PREREG.md) with Amendment 1 (#2222), Amendment 2 and Amendment 3, the last two pushed on protected registration branches before their boxes started and reaching main with these receipts; work item #2211. The box ran from registration/rlg-a3's head; its registration.json is checked against main by scripts/check_premerge_receipts.py. Amendment 2's first L40S box, rlg-l40s-1, was refused at the launcher's pre-flight (the host's model-hub download at 5.4 MB/s against a 20 MB/s gate) before anything was installed and measured nothing; Amendment 3 named this box as its two-strikes re-rental, and it finished with its eleven receipts. Each box is read alone, against its own reference and its own lock, so this row does not compare the cards. e4b against itself under a forced routing, at step 0: not training quality over steps, not the live routing (the arms' own routers would have chosen otherwise on 6.80% (C1) and 6.86% (F1) of the decisions, P4), not other fixtures, models or families, and not a defect smaller than Stage 0's floors. The median statistic reads 0.782 times its envelope end to end and 0.991 in the replay; rho is above 1 on 83 of the 337, at most 1.184. The loss is reported beside the gate, never gated: 0.727 times its envelope, rho 0.273. Arm C repeats itself byte for byte too; F2 repeated F1 byte for byte (not registered). The shipped defaults (arm FS, P6) are reported, not gated: 0 of 337 beyond the same envelope, at most 1.284. By Amendment 2 (which Amendment 3 applies to this box), P1 HELD adds Ada to the licence that the fused path matches the reference's gradients to the reference's own precision at this fixture, step 0; this row moves no gate. USD 0.31."
+    },
+    {
+      "id": "e4b.parity.rfm.route-flips-accumulate.qwen3.5090.2026-12-16",
+      "package": "experts4bit-qlora",
+      "area": "parity",
+      "model": "Qwen/Qwen3-30B-A3B @ ad44e777bcd1",
+      "claim": "Lane RFM, one RTX 5090, Qwen3-30B-A3B (NF4 experts on e4b's per-expert reference loop) on 2,048 tokens of Alpaca text: computing the experts in fp32 instead of bf16 from the same NF4 bytes flips the router's top-8 set at 2,077 of 94,208 decisions over layers 2 to 47 when each layer reads the bf16 path's own input, against 13,004 end to end (ratio 0.160, bar 0.5; fewer at all 46 layers, bar 42), and the bf16 path repeats its own sets and router logits exactly, so RFM's P1 and P3 read HELD.",
+      "value": 0.1597,
+      "unit": "ratio, local to accumulated top-8 set flips pooled over layers 2 to 47 (2,077 / 13,004; local: each layer fed the bf16 reference's input; accumulated: end to end)",
+      "hardware": "RTX 5090 (sm_120, 32607 MiB, driver 615.71.09), one rented host (AMD EPYC 7713, 128 logical CPUs visible, 504 GiB RAM)",
+      "conditions": "e4b @a6b14f49 (0.58.1; the registration/rfm head that #2202 squash-merged with CI green as b765fe43, with the same registration bytes and package tree); grouped-nf4-gemm not installed; torch 2.8.0+cu128, transformers 5.18.0, bitsandbytes 0.50.2; Qwen/Qwen3-30B-A3B @ad44e777 by load_moe_4bit_streaming (bf16, nf4, r=8): NF4 experts resident at blocksize 64 on the per-expert reference loop, the adapters' B zero, every other weight bf16, so the router logits are bf16; sdpa attention; E4B_INFER_GEMV=0, E4B_REFERENCE_EXPERT_ORDER unset, TF32 off, fp32 matmul precision highest, eval mode, no_grad; arm R keeps every expert base's compute_dtype at bf16, arm C sets it to fp32 on all 48; the fixture is ds_alpaca.json (sha256 5324987a, bench/tp4/tp4_alpaca.py), its train rows in stored order in the Alpaca prompt with eos, the first 2,048 ids as 8 x 256 (token-id sha256 0b89647526ed, 12 rows); four processes R1 C1 R2 C2, each a full pass and two local passes (the even, then the odd, decoder layers fed R1's saved inputs); a flip is a top-8 set that differs, as a set, from R1's full pass; binding clean (switched bases, _project calls by dtype, the environment, faithful injection, and the token ids, versions and R1's work files agree); verdict by bench/rfm/rfm_reduce.py",
+      "measured_on": "2026-12-16",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/rfm/RESULTS-rfm.md",
+        "bench/rfm/RFM-PREREG.md",
+        "bench/rfm/RFM-PREREG-AMENDMENT-1.md",
+        "bench/rfm/rfm_reduce.py",
+        "bench/rfm/receipts/rfm-5090-1/rfm_verdict.json",
+        "bench/rfm/receipts/rfm-5090-1/receipts/route_R_1.json",
+        "bench/rfm/receipts/rfm-5090-1/receipts/route_C_1.json",
+        "bench/rfm/receipts/rfm-5090-1/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run rfm-5090-1 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Pre-registered in #2202 (RFM-PREREG.md and Amendment 1) before any run; work item #2199. The box ran from the pushed registration branch before #2202 merged; the receipt's registration.json is checked against main by scripts/check_premerge_receipts.py. e4b against itself: two valid forward paths that differ only in the expert compute dtype, neither taken as the true routing. Forward routing only: no gradient, loss or training step. Not measured: the fused, grouped, hybrid and arena paths, any kernel, fp16, another model or another text. Accumulated flips are 13.8% of those decisions and local ones 2.2%; the closest layer is 3 (83 local against 116). Arm C repeats itself exactly too (C2 against C1), so the perturbation is one function. By the registration, a later pull request may cite this row to compare gradient and output parity with the routing locked to the reference's sets; this row moves no gate."
+    },
+    {
+      "id": "e4b.parity.rfm.local-flip-margin.qwen3.5090.2026-12-16",
+      "package": "experts4bit-qlora",
+      "area": "parity",
+      "model": "Qwen/Qwen3-30B-A3B @ ad44e777bcd1",
+      "claim": "Lane RFM, the same run: all 2,157 top-8 sets that flip over layers 1 to 47 (of 96,256 decisions) when each layer reads the bf16 path's own input sit within 2 bf16 ulps of a tie between the router's 8th and 9th logits (bar: 0.90 within 4 ulps), 0.591 of them in their layer's bottom decile of the margin (bar 0.50), and no decision beyond 4 ulps flips, so RFM's P2 reads HELD; but 0.565 of all decisions also sit within 4 ulps, so a local route check at that bound passes more than half of them unread.",
+      "value": 1.0,
+      "unit": "share of the local top-8 set flips over layers 1 to 47 whose bf16 router margin l(8) - l(9) is at most 4 bf16 ulps (2,157 of 2,157)",
+      "hardware": "RTX 5090 (sm_120, 32607 MiB, driver 615.71.09), one rented host (AMD EPYC 7713, 128 logical CPUs visible, 504 GiB RAM)",
+      "conditions": "e4b @a6b14f49 (0.58.1; the registration/rfm head that #2202 squash-merged with CI green as b765fe43, with the same registration bytes and package tree); grouped-nf4-gemm not installed; torch 2.8.0+cu128, transformers 5.18.0, bitsandbytes 0.50.2; Qwen/Qwen3-30B-A3B @ad44e777 by load_moe_4bit_streaming (bf16, nf4, r=8): NF4 experts resident at blocksize 64 on the per-expert reference loop, the adapters' B zero, every other weight bf16, so the router logits are bf16; sdpa attention; E4B_INFER_GEMV=0, E4B_REFERENCE_EXPERT_ORDER unset, TF32 off, fp32 matmul precision highest, eval mode, no_grad; arm R keeps every expert base's compute_dtype at bf16, arm C sets it to fp32 on all 48; the fixture is ds_alpaca.json (sha256 5324987a, bench/tp4/tp4_alpaca.py), its train rows in stored order in the Alpaca prompt with eos, the first 2,048 ids as 8 x 256 (token-id sha256 0b89647526ed, 12 rows); four processes R1 C1 R2 C2, each a full pass and two local passes (the even, then the odd, decoder layers fed R1's saved inputs); a flip is a top-8 set that differs, as a set, from R1's full pass; binding clean (switched bases, _project calls by dtype, the environment, faithful injection, and the token ids, versions and R1's work files agree); verdict by bench/rfm/rfm_reduce.py",
+      "measured_on": "2026-12-16",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/rfm/RESULTS-rfm.md",
+        "bench/rfm/RFM-PREREG.md",
+        "bench/rfm/RFM-PREREG-AMENDMENT-1.md",
+        "bench/rfm/rfm_reduce.py",
+        "bench/rfm/receipts/rfm-5090-1/rfm_verdict.json",
+        "bench/rfm/receipts/rfm-5090-1/receipts/route_R_1.json",
+        "bench/rfm/receipts/rfm-5090-1/receipts/route_C_1.json",
+        "bench/rfm/receipts/rfm-5090-1/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run rfm-5090-1 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Pre-registered in #2202 (RFM-PREREG.md and Amendment 1) before any run; work item #2199. The box ran from the pushed registration branch before #2202 merged; the receipt's registration.json is checked against main by scripts/check_premerge_receipts.py. e4b against itself: two valid forward paths that differ only in the expert compute dtype, neither taken as the true routing. Forward routing only: no gradient, loss or training step. Not measured: the fused, grouped, hybrid and arena paths, any kernel, fp16, another model or another text. The margin is l(8) - l(9) of R1's bf16 router logits and an ulp the larger bf16 spacing at the two; the bottom decile is the 205 decisions per layer with the smallest fp32-recomputed margin. 1,138 of the local flips are exact bf16 ties. The flip rate within 4 ulps is 3.97% (2,157 of 54,345 decisions) and beyond it 0 of 41,911, so there is no local flip beyond 4 ulps and Amendment 1's rate ratio (bar 5) is unbounded and met. |l(8)| has its median at 3.53 (1st to 99th percentile 3.0 to 4.09), where 4 ulps is 0.0625 of a logit. Accumulated (end-to-end) flips, read without a bar: 13,084 over layers 1 to 47, 31.7% in the bottom decile, 94.3% within 4 ulps, 748 beyond, so the bound is for local flips only. One perturbation: a change to more than the expert dtype may flip at wider margins. By the registration, a later pull request may cite this row for a local route check that accepts a flip at a reference margin of at most 4 bf16 ulps and treats one above it as a defect signal; its false-alarm rate on this run is zero. This row moves no gate."
     }
   ]
 }

@@ -2685,6 +2685,13 @@ controls. `e4b.parity.granite.paged-vs-own-attention`, `e4b.parity.gptoss.paged-
 `e4b.serve.p68.qwen3.t-gt-1-vs-t1.within-bar.5090.2026-09-24`, `e4b.serve.p64.qwen3.b1.expert-int8-step.5090.2026-09-24`,
 `e4b.serve.p70.qwen3.b1.router-weight-cast.5090.2026-09-25`.
 
+**Route flips between two valid forward paths are mostly carried from below.** On Qwen3-30B-A3B (lane RFM, one RTX 5090,
+2,048 tokens of Alpaca text), computing the experts in fp32 instead of bf16 flips 0.160 times as many top-8 sets within
+one layer as end to end. Every flip within one layer sat within 4 bf16 ulps of a tie between the 8th and 9th router
+logits, but so did more than half of all decisions. The bf16 reference repeated itself exactly.
+`e4b.parity.rfm.route-flips-accumulate.qwen3.5090.2026-12-16`, `e4b.parity.rfm.local-flip-margin.qwen3.5090.2026-12-16`
+([results](../bench/rfm/RESULTS-rfm.md))
+
 ---
 
 ## Defaults and the reads behind them
@@ -3774,6 +3781,8 @@ Active claims (projection of docs/claims.json, each quoted up to 320 characters;
 - e4b.parity.rlg.fused-train-grad-locked.qwen3.5090.2026-12-16 [measured]: Lane RLG, one RTX 5090, Qwen3-30B-A3B with every layer's routing locked to the reference's own top-8 choice and weights: one step-0 training step of e4b's fused path (enable_fast_train, the MoE fusion alone) is within twice the fp32-expert envelope of the per-expert reference on all 337 gated statistics end to end and …
 - e4b.parity.rlg.fused-train-grad-locked.qwen3.h100nvl.2026-12-16 [measured]: Lane RLG, one H100 NVL (Hopper; Amendment 2), Qwen3-30B-A3B with every layer's routing locked to the reference's own top-8 choice and weights: one step-0 training step of e4b's fused path (enable_fast_train, the MoE fusion alone) is within twice the fp32-expert envelope of the per-expert reference on all 337 gated …
 - e4b.parity.rlg.fused-train-grad-locked.qwen3.l40s.2026-12-16 [measured]: Lane RLG, one L40S (Ada; Amendment 2's box, re-rented under Amendment 3), Qwen3-30B-A3B with every layer's routing locked to the reference's own top-8 choice and weights: one step-0 training step of e4b's fused path (enable_fast_train, the MoE fusion alone) is within twice the fp32-expert envelope of the per-expert …
+- e4b.parity.rfm.route-flips-accumulate.qwen3.5090.2026-12-16 [measured]: Lane RFM, one RTX 5090, Qwen3-30B-A3B (NF4 experts on e4b's per-expert reference loop) on 2,048 tokens of Alpaca text: computing the experts in fp32 instead of bf16 from the same NF4 bytes flips the router's top-8 set at 2,077 of 94,208 decisions over layers 2 to 47 when each layer reads the bf16 path's own input …
+- e4b.parity.rfm.local-flip-margin.qwen3.5090.2026-12-16 [measured]: Lane RFM, the same run: all 2,157 top-8 sets that flip over layers 1 to 47 (of 96,256 decisions) when each layer reads the bf16 path's own input sit within 2 bf16 ulps of a tie between the router's 8th and 9th logits (bar: 0.90 within 4 ulps), 0.591 of them in their layer's bottom decile of the margin (bar 0.50), and …
 
 Open items (no evidence either way):
 
@@ -3781,4 +3790,4 @@ Open items (no evidence either way):
 - e4b.open.tr2-repro-gap [open]: OPEN: no shipped tool bakes the arena. TRAIN_ARENA takes a path to a pre-baked arena, is undocumented in train.py --help, and nvme_arena.bake_expert_tensors only RELOCATES pre-quantised tensors, so reproducing the TR2 training receipt from published artifacts requires writing a quantise-and-emit step yourself (~60 …
 - e4b.open.int8-offload-confounded [open]: OPEN/DOWNGRADED: 'int8-offload posts the best training eval' is confounded. The audit found an evaluator offset (0.0026-0.0054) the same order as the placement gaps being claimed (0.0015-0.0108), and the bundle's consolidated CSV mislabels host for 6 of 12 repeat jobs.
 
-(491 active claims listed, 3 open, 0 projected; retired and superseded claims are omitted on purpose.)
+(493 active claims listed, 3 open, 0 projected; retired and superseded claims are omitted on purpose.)

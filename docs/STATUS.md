@@ -578,6 +578,13 @@ controls. `e4b.parity.granite.paged-vs-own-attention`, `e4b.parity.gptoss.paged-
 `e4b.serve.p68.qwen3.t-gt-1-vs-t1.within-bar.5090.2026-09-24`, `e4b.serve.p64.qwen3.b1.expert-int8-step.5090.2026-09-24`,
 `e4b.serve.p70.qwen3.b1.router-weight-cast.5090.2026-09-25`.
 
+**Route flips between two valid forward paths are mostly carried from below.** On Qwen3-30B-A3B (lane RFM, one RTX 5090,
+2,048 tokens of Alpaca text), computing the experts in fp32 instead of bf16 flips 0.160 times as many top-8 sets within
+one layer as end to end. Every flip within one layer sat within 4 bf16 ulps of a tie between the 8th and 9th router
+logits, but so did more than half of all decisions. The bf16 reference repeated itself exactly.
+`e4b.parity.rfm.route-flips-accumulate.qwen3.5090.2026-12-16`, `e4b.parity.rfm.local-flip-margin.qwen3.5090.2026-12-16`
+([results](../bench/rfm/RESULTS-rfm.md))
+
 ---
 
 ## Defaults and the reads behind them
