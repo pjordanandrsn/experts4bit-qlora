@@ -36,10 +36,17 @@ def _t1(E, R):
     return base * max(R, 8) / 128
 
 
-def _arm(us, graph=None, identical=True):
+def _kernels(arm, us, n=None):
+    """The raw per-kernel record the measurement stores: {kernel name: [records, total µs, median µs]}."""
+    n = er.PROF_CALLS if n is None else n
+    return {er.KERNEL_OF.get(arm, "chained_builder_kernels"): [n, n * us, us]}
+
+
+def _arm(us, graph=None, identical=True, arm="T1"):
     g = graph if graph is not None else us * 1.05
     return {"error": None, "refused": False, "identical": identical, "first_call_s": 1.0, "compiled": [],
-            "kernel_us": us, "dev_us": us, "kernels": {}, "graph_us": [g * (1 + 0.001 * (i % 3)) for i in range(er.REPS)]}
+            "kernel_us": us if arm in er.KERNEL_OF else None, "dev_us": us, "kernels": _kernels(arm, us),
+            "graph_us": [g * (1 + 0.001 * (i % 3)) for i in range(er.REPS)]}
 
 
 def _refused(arm):
@@ -56,11 +63,11 @@ def _cell(E, B, kind):
         elif arm == "T1":
             arms[arm] = _refused(arm) if er.t1_refused(E, R) else _arm(_t1(E, R))
         elif arm == "T2":
-            arms[arm] = _arm(_t1(E, R) * 0.9)
+            arms[arm] = _arm(_t1(E, R) * 0.9, arm="T2")
         elif arm == "T3":
-            arms[arm] = _refused(arm) if er.t3_refused(E) else _arm(_t1(E, R) * 0.4)
+            arms[arm] = _refused(arm) if er.t3_refused(E) else _arm(_t1(E, R) * 0.4, arm="T3")
         else:
-            arms[arm] = _arm(T4_US * (1.1 if E == 16384 else 1.0), graph=T4_US * (1.1 if E == 16384 else 1.0))
+            arms[arm] = _arm(T4_US * (1.1 if E == 16384 else 1.0), graph=T4_US * (1.1 if E == 16384 else 1.0), arm="T4")
     ref = next(a for a in er.ARMS if a in arms and arms[a].get("identical"))
     arms["S"] = {"of": ref, "graph_us": list(arms[ref]["graph_us"])}
     return {"B": B, "R": R, "kind": kind, "E": E, "budget": er.budget(R, E), "arms": arms}
@@ -117,9 +124,9 @@ def _c(rec, kind, E, R):
     raise KeyError((kind, E, R))
 
 
-def _set_t1(rec, E, R, us, kind="fixed"):
+def _set_t1(rec, E, R, us, kind="fixed", n=None):
     a = _c(rec, kind, E, R)["arms"]["T1"]
-    a["kernel_us"] = us
+    a["kernel_us"], a["kernels"] = us, _kernels("T1", us, n)
 
 
 def _gc(rec, fam, E, kind="fixed"):
@@ -228,7 +235,7 @@ def test_p0_is_void_when_its_cell_cannot_be_read(mutation):
     elif mutation == "identity":
         _c(rec, "fixed", 128, 128)["arms"]["T1"]["identical"] = False
     elif mutation == "kernel_count":
-        _c(rec, "fixed", 128, 256)["arms"]["T1"]["kernel_us"] = None
+        _c(rec, "fixed", 128, 256)["arms"]["T1"]["kernels"] = _kernels("T1", 19.4, n=er.MIN_KERNEL_RECORDS - 1)
     elif mutation == "torch":
         rec["tables"][("fixed", 128)]["torch"] = "2.9.0+cu128"
     elif mutation == "gnf4":
@@ -238,6 +245,43 @@ def test_p0_is_void_when_its_cell_cannot_be_read(mutation):
     else:
         rec["tables"][("fixed", 128)]["triton"] = "3.5.0"
     assert V(rec)["predictions"]["P0"]["grade"] == "VOID"
+
+
+@pytest.mark.parametrize("n,read", [(20, True), (19, True), (er.MIN_KERNEL_RECORDS, True),
+                                    (er.MIN_KERNEL_RECORDS - 1, False), (er.PROF_CALLS + 1, False), (0, False)])
+def test_the_kernel_time_is_the_median_of_the_delivered_records(n, read):
+    """Amendment 1. escale-5090-1 stored kernel_us null wherever the profiler delivered 19 of 20 records; the reducer reads
+    the raw record, so this cell reads its median whatever the stored field says."""
+    rec = clean()
+    a = _c(rec, "fixed", 128, 128)["arms"]["T1"]
+    a["kernels"], a["kernel_us"] = {"_tile_table_r1": [n, n * 7.936, 7.936]}, None
+    p0 = V(rec)["predictions"]["P0"]
+    assert (p0["cells"]["128"]["us"] == 7.936) == read and p0["grade"] == ("HELD" if read else "VOID")
+
+
+def test_the_stored_kernel_us_is_never_read():
+    rec = clean()
+    a = _c(rec, "fixed", 128, 128)["arms"]["T1"]
+    a["kernel_us"] = 30.0                                            # would falsify P0 if read
+    assert V(rec)["predictions"]["P0"]["grade"] == "HELD"
+
+
+def test_only_the_arms_own_kernel_is_read():
+    rec = clean()
+    a = _c(rec, "fixed", 128, 128)["arms"]["T1"]
+    a["kernels"] = {"_tile_table_cumsum_mp": [20, 186.0, 9.3]}       # T3's kernel name under T1
+    assert V(rec)["predictions"]["P0"]["grade"] == "VOID"
+
+
+def test_escale_5090_1s_e128_cells_read_under_the_amendment():
+    """The E = 128 T1 records as escale-5090-1 stored them (19 of 20; kernel_us null): the amended read gives 7.936 and
+    13.472 µs, and the second is under P0's registered 256-row bar. Descriptive: that box is never graded."""
+    rec = clean()
+    for R, (total, med) in {128: (150.559, 7.936), 256: (255.935, 13.472)}.items():
+        a = _c(rec, "fixed", 128, R)["arms"]["T1"]
+        a["kernels"], a["kernel_us"] = {"_tile_table_r1": [19, total, med]}, None
+    p0 = V(rec)["predictions"]["P0"]
+    assert p0["cells"]["128"]["grade"] == "HELD" and p0["cells"]["256"]["grade"] == "FALSIFIED" and p0["grade"] == "FALSIFIED"
 
 
 def test_a_p0_miss_stops_every_other_prediction_and_rule():
@@ -363,7 +407,8 @@ def test_p3_t3_over_t1_at_most_the_bar(t3, grade):
 
 def test_p3_reads_graph_time_not_kernel_time():
     rec = clean()
-    _c(rec, "fixed", 256, 256)["arms"]["T3"]["kernel_us"] = 1000.0
+    a = _c(rec, "fixed", 256, 256)["arms"]["T3"]
+    a["kernel_us"], a["kernels"] = 1000.0, _kernels("T3", 1000.0)
     assert V(rec)["predictions"]["P3"]["t3_over_t1"]["grade"] == "HELD"
 
 
@@ -475,6 +520,17 @@ def test_p4_a_table_that_failed_its_check_voids_the_cell():
     assert v["predictions"]["P4"]["cells"]["qwen36|256"]["grade"] == "VOID" and v["rules"]["D2"]["decision"] == "UNTESTED"
 
 
+def test_the_p0_gate_names_its_reason_on_every_prediction_and_rule():
+    """The gate's reason survives the GEMM cells' own VOID/UNTESTED reasons (escale-5090-1's verdict lost it on P4, D1, D2)."""
+    rec = clean()
+    _set_t1(rec, 128, 128, 12.0)
+    v = V(rec)
+    for k in ("P1", "P2", "P3", "P4"):
+        assert v["predictions"][k]["why"] == "P0 FALSIFIED: the read stops (ESCALE-PREREG.md, P0)", k
+    for k in ("D1", "D2"):
+        assert v["rules"][k]["why"] == "P0 FALSIFIED: the read stops (ESCALE-PREREG.md, P0)", k
+
+
 def test_the_p0_gate_turns_a_void_prediction_untested_too():
     rec = clean()
     del rec["gemm"]["qwen36"]
@@ -539,6 +595,14 @@ def test_the_clean_fixture_is_not_mutated_by_the_reducer():
 
 # --------------------------------------------------------------------------- mutants: plausible wrong reducers
 
+_P4_BLOCK = ('            r, why4 = gemm_ratio_why(c, "F", "K")\n'
+             '            row = {"ratio": r, "cap_ratio": gemm_ratio_why(c, "F", "C")[0], "self_pair": gemm_ratio(c, "F", "F2", pair=False)}\n'
+             '            if (fam, E) in P4_BARS:\n'
+             '                lo, hi = P4_BARS[(fam, E)]\n'
+             '                row.update(bar=[lo, hi], grade=why4 or _grade(r, lo, hi))\n'
+             '            elif E >= 4096:\n'
+             '                fl = dead_floor(c) if c else None\n'
+             '                row.update(floor=fl, grade=why4 or ("VOID" if fl is None else ("HELD" if r >= fl else "FALSIFIED")))\n')
 _GEMM_ID = ('    if c is None or not all((c.get("identical") or {}).get(a) is True for a in GEMM_ARMS if a != "F"):\n'
             '        return None, "VOID"')
 MUTANTS = {
@@ -561,6 +625,14 @@ MUTANTS = {
                           'if r.get("triton") != TRITON_PIN:'),
     "a GEMM table fault read": ('    if c.get("table_faults"):\n        return None, "VOID"\n', ""),
     "D1 waits on P1 even over the threshold": ("    elif cliff is None and t < D1_US:", "    elif cliff is None:"),
+    "the stored kernel_us read (escale-5090-1's fault)": ("    return kernel_time(a, arm) if a else None",
+                                                         '    return a.get("kernel_us") if a and _num(a.get("kernel_us")) else None'),
+    "every record demanded (escale-5090-1's rule)": ("MIN_KERNEL_RECORDS <= n <= PROF_CALLS", "n == PROF_CALLS"),
+    "no upper bound on the records": ("MIN_KERNEL_RECORDS <= n <= PROF_CALLS", "MIN_KERNEL_RECORDS <= n"),
+    "the gate's reason shadowed (escale-5090-1's verdict)": (_P4_BLOCK, _P4_BLOCK.replace("why4", "why")),
+    "any kernel's records read": ("    if k is None or not isinstance(rec.get(k), (list, tuple)) or len(rec[k]) != 3:\n        return None\n"
+                                  "    n, _total, med = rec[k]",
+                                  "    if not rec:\n        return None\n    n, _total, med = next(iter(rec.values()))"),
     "the cliff read at R = 128 only": ("if any(r > CLIFF_RATIO for r in readable):", 'if (rs["128"] or 0) > CLIFF_RATIO:'),
     "the self-pair ignored": ("if len(rs) != REPS or not self_pair_ok(c):", "if len(rs) != REPS:"),
     "a GEMM arm that moved a bit read": (_GEMM_ID, '    if c is None:\n        return None, "VOID"'),

@@ -218,10 +218,6 @@ def device_times(fn, n=R.PROF_CALLS):
     return {k: [len(v), sum(v), statistics.median(v)] for k, v in by.items()}
 
 
-def kernel_of(arm):
-    return {"T1": "_tile_table_r1", "T2": "_tile_table_r1", "T3": "_tile_table_cumsum_mp"}.get(arm)
-
-
 # --------------------------------------------------------------------------- receipts
 
 def stamp(rec):
@@ -351,8 +347,9 @@ def tables_cell(E, B, kind, limits):
             kt = device_times(fn)
             a["kernels"] = kt
             a["dev_us"] = sum(v[1] for v in kt.values()) / R.PROF_CALLS
-            k = kernel_of(arm)
-            a["kernel_us"] = kt[k][2] if (k in kt and kt[k][0] == R.PROF_CALLS) else None
+            k = R.KERNEL_OF.get(arm)
+            a["kernel_records"] = kt[k][0] if k in kt else (0 if k else None)
+            a["kernel_us"] = R.kernel_time(a, arm)              # Amendment 1: the delivered records, at least 10 of 20
         except Exception as e:                         # noqa: BLE001  (the profiler is an instrument: unread, not fatal)
             a["kernels"], a["dev_us"], a["kernel_us"] = None, None, None
             a["profiler_error"] = f"{type(e).__name__}: {str(e)[:200]}"

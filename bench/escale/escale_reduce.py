@@ -45,6 +45,8 @@ CALLS = 100                                             # builder calls per capt
 REPS = 21                                               # paired, rotated replays per cell
 WARM = 3                                                # eager calls before capture (the first compiles)
 PROF_CALLS = 20                                         # eager calls under torch.profiler per arm per cell
+MIN_KERNEL_RECORDS = PROF_CALLS // 2                    # Amendment 1: the kernel time needs this many of the 20 records
+KERNEL_OF = {"T1": "_tile_table_r1", "T2": "_tile_table_r1", "T3": "_tile_table_cumsum_mp"}
 
 # ---- the GEMM arm (ESCALE-PREREG.md "The GEMM arm")
 GEMM_B = 16                                             # 128 routed rows
@@ -214,9 +216,23 @@ def arm_ok(c, arm):
     return a
 
 
+def kernel_time(a, arm):
+    """An arm's kernel time in a cell (ESCALE-PREREG-AMENDMENT-1.md): the median duration over the records of its kernel the
+    profiler delivered in the 20 profiled calls, read from the raw per-kernel record (``kernels``: count, total, median) when
+    there are at least ``MIN_KERNEL_RECORDS`` and at most ``PROF_CALLS`` of them; else None. The stored ``kernel_us`` is never
+    read: ``escale-5090-1`` stored null where the profiler had delivered 19."""
+    k = KERNEL_OF.get(arm)
+    rec = (a or {}).get("kernels") or {}
+    if k is None or not isinstance(rec.get(k), (list, tuple)) or len(rec[k]) != 3:
+        return None
+    n, _total, med = rec[k]
+    ok = isinstance(n, int) and not isinstance(n, bool) and MIN_KERNEL_RECORDS <= n <= PROF_CALLS and _num(med)
+    return med if ok else None
+
+
 def kernel_us(c, arm):
     a = arm_ok(c, arm)
-    return a.get("kernel_us") if a and _num(a.get("kernel_us")) else None
+    return kernel_time(a, arm) if a else None
 
 
 def self_pair_ok(c):
@@ -355,7 +371,7 @@ def verdict(rec):
     g0 = [x["grade"] for x in p0.values()]
     P["P0"] = {"cells": p0, "grade": "VOID" if "VOID" in g0 else ("FALSIFIED" if "FALSIFIED" in g0 else "HELD")}
     stop = P["P0"]["grade"] != "HELD"
-    why = f"P0 {P['P0']['grade']}: the read stops (ESCALE-PREREG.md, P0)"
+    why = f"P0 {P['P0']['grade']}: the read stops (ESCALE-PREREG.md, P0)"      # read by gated(), D1 and D2: never reassigned
 
     def gated(d):
         if stop:
@@ -433,14 +449,14 @@ def verdict(rec):
     for fam in GEMM_PROCS:
         for E in EXPERTS:
             c = gemm_cell(G, fam, "fixed", E)
-            r, why = gemm_ratio_why(c, "F", "K")
+            r, why4 = gemm_ratio_why(c, "F", "K")
             row = {"ratio": r, "cap_ratio": gemm_ratio_why(c, "F", "C")[0], "self_pair": gemm_ratio(c, "F", "F2", pair=False)}
             if (fam, E) in P4_BARS:
                 lo, hi = P4_BARS[(fam, E)]
-                row.update(bar=[lo, hi], grade=why or _grade(r, lo, hi))
+                row.update(bar=[lo, hi], grade=why4 or _grade(r, lo, hi))
             elif E >= 4096:
                 fl = dead_floor(c) if c else None
-                row.update(floor=fl, grade=why or ("VOID" if fl is None else ("HELD" if r >= fl else "FALSIFIED")))
+                row.update(floor=fl, grade=why4 or ("VOID" if fl is None else ("HELD" if r >= fl else "FALSIFIED")))
             else:
                 row["grade"] = "REPORTED"
             p4[f"{fam}|{E}"] = row
@@ -518,7 +534,9 @@ def self_test():
         (4096, 256), (16384, 8)]
     assert cap(128, 256) == 128 and cap(8, 128) == 8 and budget(128, 256) == 264
     assert rotation(["a", "b", "c"], 4) == ["b", "c", "a"]
-    print("escale_reduce self-test OK (7 cases)")
+    k = {"kernels": {"_tile_table_r1": [19, 150.56, 7.936]}, "kernel_us": None}            # escale-5090-1, E = 128, 128 rows
+    assert kernel_time(k, "T1") == 7.936 and kernel_time(k, "T3") is None and kernel_time(k, "T4") is None
+    print("escale_reduce self-test OK (8 cases)")
 
 
 def main(argv=None):

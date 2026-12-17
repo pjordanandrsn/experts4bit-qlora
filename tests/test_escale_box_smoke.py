@@ -305,11 +305,16 @@ def install_fakes():
             return False
 
     class profile:
+        """torch.profiler as escale-5090-1's box behaved: the first session of a process delivers every kernel record, and
+        a later one loses its first record (ESCALE-PREREG-AMENDMENT-1.md)."""
+        sessions = [0]
+
         def __init__(self, *a, **k):
             self.evs = []
 
         def __enter__(self):
             hooks.PROFILE.append(self.evs)
+            profile.sessions[0] += 1
             return self
 
         def __exit__(self, *exc):
@@ -317,7 +322,7 @@ def install_fakes():
             return False
 
         def events(self):
-            return list(self.evs)
+            return list(self.evs[1:] if profile.sessions[0] > 1 else self.evs)
 
     cuda.Event, cuda.CUDAGraph, cuda.graph = Event, CUDAGraph, graph
     torch.profiler.profile = profile
@@ -580,6 +585,10 @@ def test_every_builder_cell_is_whole_and_its_tables_are_the_references(box):
                     assert a["identical"] is True and a["error"] is None, (kind, E, Rr, arm, a.get("mismatch"))
                     assert len(a["graph_us"]) == R.REPS and a["compiled"] is not None
                     assert (a["kernel_us"] is None) == (arm == "T4")
+                    if arm != "T4":                       # the stand-in profiler loses one record after a process's first session
+                        profiled = [x for x in R.ARMS if x in arms and arms[x].get("kernels") is not None]
+                        first = c["B"] == R.BATCHES[0] and arm == profiled[0]
+                        assert a["kernel_records"] == R.PROF_CALLS - (0 if first else 1), (kind, E, c["B"], arm, a)
             if timed:
                 assert len(c["rotation"]) == R.REPS and all(sorted(r) == sorted(c["rotation"][0]) for r in c["rotation"])
             order = [x for x in arms if x != "S"]
