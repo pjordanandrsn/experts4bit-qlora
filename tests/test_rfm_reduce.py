@@ -938,3 +938,71 @@ def test_the_box_scripts_reader_prints_the_fields_it_reads(tmp_path, capsys):
     bad.write_text("RFM_FAMILY=olmoe\nRFM_FAMILY=olmoe\n")
     assert fam.main(["rfm_family.py", str(bad)]) == 2 and "rfm_family: " in capsys.readouterr().err
     assert fam.main(["rfm_family.py"]) == 2
+
+
+# --------------------------------------------------------------------------- #
+# Amendment 5: the 4,096-token fixture (a staged rfm_fixture.env)
+# --------------------------------------------------------------------------- #
+
+FIXTURE_16 = "RFM_BATCH=16\n"
+
+
+def _doubled(procs):
+    """The clean run at 4,096 tokens: every layer's sets and every margin column repeated, so each token t of the 2,048-token
+    run appears again as t + 2048. Every rate and share is preserved, and D10 at 410 decisions holds exactly the doubles of
+    the 205 (tied keys rank 2r and 2r + 1 by token index, and 2r + 1 < 410 iff r < 205)."""
+    out = copy.deepcopy(procs)
+    for rec in out.values():
+        for rows in rec["passes"].values():
+            for row in rows:
+                row["sets_hex"] = row["sets_hex"] * 2
+        for m in rec.get("margins") or []:
+            for key in list(m):
+                m[key] = m[key] * 2
+        rec["fixture"].update(batch=16, token_ids_sha256="u" * 64, token_ids_sha256_prefix_2048="t" * 64)
+    return out
+
+
+def test_the_4096_token_fixture_reads_as_the_2048_token_run_twice():
+    clean = rr.reduce_run(_clean())
+    doc = rr.reduce_run(_doubled(_clean()), fixture_text=FIXTURE_16)
+    assert doc["verdicts"] == clean["verdicts"], (doc["verdicts"], doc["run_void"])
+    assert doc["fixture"] == {"batch": 16, "seq": 256, "tokens": 4096}
+    n2, n4 = clean["numbers"]["P2"], doc["numbers"]["P2"]
+    key = next(k for k in n2 if k.startswith("local_flips_1_"))
+    assert n4[key] == 2 * n2[key] and n4["share_d10"] == pytest.approx(n2["share_d10"])
+    assert (rr.BATCH, rr.TOKENS) == (8, 2048), "the run's fixture does not outlive the run"
+    assert "fixture" not in clean, "without a fixture file the verdict document is Amendment 4's"
+
+
+def test_a_fixture_that_is_not_the_staged_one_does_not_bind():
+    four_k_without_file = rr.reduce_run(_doubled(_clean()))
+    assert set(four_k_without_file["verdicts"].values()) == {"VOID"}
+    assert any("fixture 16 x 256, not 8 x 256" in w for w in four_k_without_file["run_void"])
+    two_k_with_file = rr.reduce_run(_clean(), fixture_text=FIXTURE_16)
+    assert set(two_k_with_file["verdicts"].values()) == {"VOID"}
+    assert any("fixture 8 x 256, not 16 x 256" in w for w in two_k_with_file["run_void"])
+
+
+@pytest.mark.parametrize("text", ["RFM_BATCH=32\n", "RFM_BATCH=8\n", "", "RFM_BATCH = 16\n"])
+def test_a_fixture_file_the_kit_refuses_voids_every_prediction(text):
+    doc = rr.reduce_run(_doubled(_clean()), fixture_text=text)
+    assert set(doc["verdicts"].values()) == {"VOID"} and "rfm_fixture.env is refused" in doc["run_void"][0]
+
+
+def test_a_4096_token_receipt_without_the_prefix_hash_does_not_bind():
+    def drop(procs):
+        del procs[("C", 1)]["fixture"]["token_ids_sha256_prefix_2048"]
+        return procs
+    doc = rr.reduce_run(drop(_doubled(_clean())), fixture_text=FIXTURE_16)
+    assert doc["verdicts"]["P2"] != "HELD" and any("first 2,048 ids" in w for w in doc["run_void"])
+
+
+def test_main_reads_the_staged_fixture_file(tmp_path):
+    (tmp_path / "receipts").mkdir()
+    for (arm, draw), rec in _doubled(_clean()).items():
+        (tmp_path / "receipts" / f"route_{arm}_{draw}.json").write_text(json.dumps(rec))
+    (tmp_path / "rfm_fixture.env").write_text(FIXTURE_16)
+    assert rr.main(["rfm_reduce.py", str(tmp_path)]) == 0
+    doc = json.loads((tmp_path / "rfm_verdict.json").read_text())
+    assert doc["fixture"]["tokens"] == 4096 and doc["verdicts"]["P2"] == rr.reduce_run(_clean())["verdicts"]["P2"]

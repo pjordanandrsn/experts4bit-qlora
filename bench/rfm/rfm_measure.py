@@ -25,6 +25,9 @@ import time
 from pathlib import Path
 
 BATCH, SEQ = 8, 256
+FIXTURE_FILE = "rfm_fixture.env"     # Amendment 5: a staged fixture file; without one, the 8 x 256 fixture, byte for byte
+FIXTURE_BATCHES = {"RFM_BATCH=16": 16}
+PREFIX_TOKENS = 2048                 # Amendment 5: the 4,096-token fixture's first 2,048 ids are Amendment 4's fixture
 N_LAYERS, N_EXPERTS, TOP_K = 48, 128, 8
 QWEN_REV = "ad44e777bcd18fa416d9da3bd8f70d33ebb85d39"
 # bench/tp4/tp4_arm.py lines 144-146 (and bench/tc1/tc1_arm.py), verbatim: the Unsloth notebooks' Alpaca prompt
@@ -62,9 +65,22 @@ def _f32_hex(t) -> str:
     return t.detach().float().contiguous().cpu().numpy().astype("<f4").tobytes().hex()
 
 
-def build_fixture(tok, ds_path):
+def _fixture_batch():
+    """Amendment 5: the batch a staged rfm_fixture.env sets (16: the first 4,096 ids), or BATCH (8) without one. The file
+    must hold exactly the line ``RFM_BATCH=16``; anything else stops the process before the model loads."""
+    path = Path(FIXTURE_FILE)
+    if not path.is_file():
+        return BATCH
+    text = path.read_bytes().decode("utf-8", "replace").strip()
+    if text not in FIXTURE_BATCHES:
+        raise SystemExit(f"{FIXTURE_FILE}: {text[:60]!r} is not RFM_BATCH=16 (Amendment 5)")
+    return FIXTURE_BATCHES[text]
+
+
+def build_fixture(tok, ds_path, batch=BATCH):
     """The registered fixture: ds_alpaca.json's train rows in stored order, each rendered with ALPACA_PROMPT, tokenized with
-    no special tokens and followed by eos; concatenated; the first BATCH * SEQ ids. Returns (ids as a list, the record)."""
+    no special tokens and followed by eos; concatenated; the first ``batch`` * SEQ ids. Returns (ids as a list, the record).
+    At Amendment 5's batch of 16 the record also carries the hash of the first 2,048 ids, Amendment 4's fixture."""
     raw = Path(ds_path).read_bytes()
     ds = json.loads(raw)
     eos = tok.eos_token_id
@@ -76,14 +92,17 @@ def build_fixture(tok, ds_path):
         ids.extend(int(i) for i in tok(text, add_special_tokens=False).input_ids)
         ids.append(int(eos))
         rows += 1
-        if len(ids) >= BATCH * SEQ:
+        if len(ids) >= batch * SEQ:
             break
-    if len(ids) < BATCH * SEQ:
-        raise SystemExit(f"the text gives {len(ids)} tokens, fewer than {BATCH * SEQ}")
-    ids = ids[:BATCH * SEQ]
+    if len(ids) < batch * SEQ:
+        raise SystemExit(f"the text gives {len(ids)} tokens, fewer than {batch * SEQ}")
+    ids = ids[:batch * SEQ]
     packed = b"".join(int(i).to_bytes(8, "little", signed=True) for i in ids)
-    return ids, {"ds_sha256": _sha_bytes(raw), "rows_used": rows, "eos_token_id": int(eos), "batch": BATCH, "seq": SEQ,
-                 "token_ids_sha256": _sha_bytes(packed), "tokenizer_class": type(tok).__name__}
+    record = {"ds_sha256": _sha_bytes(raw), "rows_used": rows, "eos_token_id": int(eos), "batch": batch, "seq": SEQ,
+              "token_ids_sha256": _sha_bytes(packed), "tokenizer_class": type(tok).__name__}
+    if batch != BATCH:
+        record["token_ids_sha256_prefix_2048"] = _sha_bytes(packed[:8 * PREFIX_TOKENS])
+    return ids, record
 
 
 # --------------------------------------------------------------------------- #
@@ -133,9 +152,10 @@ def _load(args):
 
     env = _environment()
     family, fam = _family()
+    batch = _fixture_batch()
     n_layers = fam.FAMILIES[family]["layers"] if family else N_LAYERS
     tok = AutoTokenizer.from_pretrained(args.snap)
-    ids, fixture = build_fixture(tok, args.ds)
+    ids, fixture = build_fixture(tok, args.ds, batch)
     t0 = time.perf_counter()
     model, cfg = load_moe_4bit_streaming(args.snap, DEV, torch.bfloat16, r=8, alpha=16, quant_type="nf4")
     load_s = time.perf_counter() - t0
@@ -150,7 +170,7 @@ def _load(args):
         for e in experts:
             e.base.compute_dtype = torch.float32
             switched += 1
-    ids_t = torch.tensor(ids, dtype=torch.long).view(BATCH, SEQ).to(DEV)
+    ids_t = torch.tensor(ids, dtype=torch.long).view(batch, SEQ).to(DEV)
     ctx = {"torch": torch, "model": model, "layers": layers, "experts": experts, "ids": ids_t, "env": env,
            "fixture": fixture, "load_s": load_s, "switched": switched, "n_layers": n_layers,
            "state": {"pass": None, "inject": None, "capture": None, "rows": {p: [None] * n_layers for p in PASSES},

@@ -28,6 +28,11 @@ N_LAYERS, N_EXPERTS, TOP_K = 48, 128, 8
 BATCH, SEQ = 8, 256
 TOKENS = BATCH * SEQ                                   # 2,048 decisions per layer and pass
 DECILE_N = 205                                         # ceil(0.1 x 2048): the bottom decile D10(L)
+# Amendment 5: a run that stages rfm_fixture.env reads the first 4,096 ids (16 x 256). reduce_run sets BATCH and TOKENS for
+# that run and restores these defaults after it, so every function below reads the run's token count; D10 is then
+# ceil(0.1 x 4096) = 410 by the same rank * 10 // TOKENS rule. Without the file nothing here changes.
+FIXTURE_BATCHES = {"RFM_BATCH=16": 16}
+PREFIX_TOKENS = 2048
 P1_RATIO_BAR = Fraction(1, 2)                          # local <= 0.5 x accumulated, pooled over layers 2 .. 47
 P1_LAYERS_BAR = 42                                     # local < accumulated at >= 42 of the 46 layers 2 .. 47
 P1_LAYERS = range(2, N_LAYERS)
@@ -157,6 +162,8 @@ def binding(rec, r1, S=DEFAULT):
         why.append(f"dataset sha256 {fx.get('ds_sha256')!r} is not the registered one")
     if (fx.get("batch"), fx.get("seq")) != (BATCH, SEQ):
         why.append(f"fixture {fx.get('batch')} x {fx.get('seq')}, not {BATCH} x {SEQ}")
+    if BATCH * SEQ != PREFIX_TOKENS and not isinstance(fx.get("token_ids_sha256_prefix_2048"), str):
+        why.append("no hash of the fixture's first 2,048 ids (Amendment 5)")
     ab = rec.get("arm_binding") or {}
     if ab.get("compute_dtypes") != [ARM_DTYPE[arm]] * n:
         why.append(f"not every expert base held arm {arm}'s {ARM_DTYPE[arm]}")
@@ -407,17 +414,39 @@ def _family_of(family_text):
         return None, fam, f"the staged rfm_family.env is refused: {exc}"
 
 
-def reduce_run(procs, family_text=None):
-    """procs: {(arm, draw): receipt}; family_text: the run's staged rfm_family.env, None when it has none. Returns the
-    verdict document. A family the table refuses VOIDs every prediction; a receipt whose family block is not the table's
-    for the staged family (or that carries one in a run without a family file) does not bind (Amendment 4)."""
+def fixture_batch_of(fixture_text):
+    """(batch, why) for a run's staged rfm_fixture.env text (Amendment 5): (8, None) without one, (16, None) for exactly
+    RFM_BATCH=16, and (None, why) for anything else."""
+    if fixture_text is None:
+        return 8, None
+    text = fixture_text.strip()
+    if text not in FIXTURE_BATCHES:
+        return None, f"the staged rfm_fixture.env is refused: {text[:60]!r} is not RFM_BATCH=16"
+    return FIXTURE_BATCHES[text], None
+
+
+def reduce_run(procs, family_text=None, fixture_text=None):
+    """procs: {(arm, draw): receipt}; family_text: the run's staged rfm_family.env, None when it has none; fixture_text: its
+    staged rfm_fixture.env (Amendment 5), None when it has none. Returns the verdict document. A family or fixture file the
+    kit refuses VOIDs every prediction; a receipt whose family block is not the table's for the staged family (or that
+    carries one in a run without a family file) does not bind (Amendment 4); nor does one whose fixture is not the staged
+    one's (Amendment 5)."""
+    global BATCH, TOKENS
     family, fam, refused = _family_of(family_text)
-    if refused:
-        doc = _doc({p: "VOID" for p in ("P1", "P2", "P3", "P4")}, {}, [refused], None)
+    batch, fixture_refused = fixture_batch_of(fixture_text)
+    if refused or fixture_refused:
+        doc = _doc({p: "VOID" for p in ("P1", "P2", "P3", "P4")}, {}, [refused or fixture_refused], None)
     else:
-        doc = _reduce(procs, shape(family, fam))
+        saved = BATCH, TOKENS
+        BATCH, TOKENS = batch, batch * SEQ
+        try:
+            doc = _reduce(procs, shape(family, fam))
+        finally:
+            BATCH, TOKENS = saved
     if family_text is not None:
         doc["family"] = family
+    if fixture_text is not None:
+        doc["fixture"] = {"batch": batch, "seq": SEQ, "tokens": batch * SEQ if batch else None}
     return doc
 
 
@@ -546,11 +575,18 @@ def staged_family_text(run_dir):
     return family_table().read(path) if path.is_file() else None
 
 
+def staged_fixture_text(run_dir):
+    """The run's staged rfm_fixture.env as text (Amendment 5), or None when the run has none."""
+    path = Path(run_dir) / "rfm_fixture.env"
+    return path.read_bytes().decode("utf-8", "replace") if path.is_file() else None
+
+
 def main(argv):
     if len(argv) != 2:
         print(__doc__)
         return 2
-    doc = reduce_run(load_run(argv[1]), family_text=staged_family_text(argv[1]))
+    doc = reduce_run(load_run(argv[1]), family_text=staged_family_text(argv[1]),
+                     fixture_text=staged_fixture_text(argv[1]))
     (Path(argv[1]) / "rfm_verdict.json").write_text(json.dumps(doc, indent=1) + "\n")
     print("RFM_VERDICT " + json.dumps({"verdicts": doc["verdicts"], "P1": doc["numbers"].get("P1"),
                                        "P2": doc["numbers"].get("P2"), "void": doc["run_void"][:6]}))
