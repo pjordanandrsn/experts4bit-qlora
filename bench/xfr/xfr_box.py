@@ -327,8 +327,9 @@ def run(a):
     snapshot = [p.detach().to("cpu").clone() for _, p in named]
     snap_hash = P.adapter_hash([p for _, p in named])
     gates = [layer.mlp.gate for layer in model.model.layers]
+    k = int(gates[0].top_k)                                 # 8 on Qwen3-30B-A3B; the rehearsal's tiny model routes 2
     out = {"router": a.router, "model": a.model, "versions": _versions(a.revision), "smoke": bool(a.smoke),
-           "n_layers": len(gates), "n_fast": n_fast, "n_offloaded": len(handles),
+           "n_layers": len(gates), "top_k": k, "n_fast": n_fast, "n_offloaded": len(handles),
            "ckpt": dict(ckpt_offload.CKPT_OFFLOAD_STATS), "load_s": load_s, "adapter_sha_snapshot": snap_hash,
            "fixture": {"widths": widths, "positions": sizes, "lengths": lengths, "real_tokens": real},
            "frl_switch": kit.record}
@@ -366,7 +367,7 @@ def run(a):
                 passes[name]["weights_dtypes"] = sorted({str(r["w"].dtype) for r in recs})
                 if name == "G1a":
                     ref = recs                              # G1a's inputs stay on the device for the replay
-                    passes[name]["boundary_hex"] = [boundary(r["logits"]) for r in ref]
+                    passes[name]["boundary_hex"] = [boundary(r["logits"], k) for r in ref]
                     continue
                 passes[name]["diff_vs_G1a"] = [compare(r, ref[la]) for la, r in enumerate(recs)]
                 if name == "G4":

@@ -98,6 +98,8 @@ def bind(rec, variant):
     if fx.get("positions") != POSITIONS or fx.get("real_tokens") != REAL_TOKENS:
         void.append(f"{variant}: fixture {fx.get('positions')} / {fx.get('real_tokens')} real, registered {POSITIONS} / "
                     f"{REAL_TOKENS}")
+    if rec.get("top_k") != TOP_K:
+        void.append(f"{variant}: top-k is {rec.get('top_k')}, not {TOP_K}")
     for key in ("n_layers", "n_fast", "n_offloaded"):
         if rec.get(key) != N_LAYERS:
             void.append(f"{variant}: {key} is {rec.get(key)}, not {N_LAYERS}")
@@ -431,7 +433,7 @@ def synthetic(variant, a2=0, a4=0, l2=0, l4=0, gap4=0.009420458309198486, xmb_by
               "G1b": pas(1, stock, [_diff()] * N_LAYERS)}
     gap2 = 0.009420458309198486
     return {"router": variant, "smoke": False, "versions": {**PINS, "cc": [12, 0], "gpu": "NVIDIA GeForce RTX 5090"},
-            "fixture": fx, "n_layers": N_LAYERS, "n_fast": N_LAYERS, "n_offloaded": N_LAYERS,
+            "fixture": fx, "n_layers": N_LAYERS, "top_k": TOP_K, "n_fast": N_LAYERS, "n_offloaded": N_LAYERS,
             "ckpt": {"layers": N_LAYERS, "mode": "reentrant"}, "adapter_sha_snapshot": "snap",
             "frl_switch": {"router": variant, "probe": {"weights_dtype": WEIGHTS_DTYPE}},
             "receipt": {"tf32_at_start": TF32_OFF, "tf32_at_receipt": TF32_OFF, "evidence": ev},
