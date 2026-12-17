@@ -18,9 +18,11 @@ The rule, as registered:
   not finish (refusal, OOM, mismatch, any error, other step count, not from the snapshot, binding); UNTESTED when
   off_1 != off_2; HELD when on_1 and on_2 equal off_1 on every step's loss hex and gradient fingerprint and on the final
   adapters; FALSIFIED otherwise.
-  P2: with both self-pairs in [SELF_LO, SELF_HI], LICENSED iff delta = min(off_a - on_a, off_b - on_b) >= the family's
-  bar_ms, else NO_GAIN; UNTESTED when a self-pair is outside. REPORTING: S = min(off_a/on_a, off_b/on_b) against
-  [D/(D - low), D/(D - high)], D the mean of the two off medians, and whether S is below, inside or above it.
+  P2 (Amendment 2), first rule that applies: UNTESTED when a self-pair is outside [SELF_LO, SELF_HI]; LICENSED when
+  delta = min(off_a - on_a, off_b - on_b) >= the family's bar_ms AND S - 1 >= d, d the larger self-pair deviation
+  max(|1 - off_a/off_b|, |1 - on_a/on_b|); NO_GAIN when delta < bar_ms AND d <= bar_ms / D (the box resolves the bar);
+  UNTESTED otherwise (the box drifted as much as the difference it read). REPORTING: S = min(off_a/on_a, off_b/on_b)
+  against [D/(D - low), D/(D - high)], D the mean of the two off medians, and whether S is below, inside or above it.
   P4: every on/off pair's timed-step peak difference <= MEM_BAR_MIB.
   P5: FALSIFIED on a mismatch in any arm or in the warm-up or census (census.json's "mismatch"); HELD only when every
   speed and probe arm ran without one; UNTESTED otherwise.
@@ -38,7 +40,7 @@ import sys
 SPEED = ("L_off_a", "L_on_a", "L_on_b", "L_off_b")
 PROBE = ("PL_off_1", "PL_on_1", "PL_off_2", "PL_on_2")
 PROBE_STEPS = {"L": 3}
-SELF_LO, SELF_HI = 0.997, 1.003
+SELF_LO, SELF_HI = 0.97, 1.03          # Amendment 2 (XMB's band); the registration's was 0.997, 1.003
 MEM_BAR_MIB = 16
 MEM_START_TOL_MIB = 16
 HELD_TOL = 0.01
@@ -165,13 +167,21 @@ def _speed(recs, family):
     lo_ms, hi_ms = fam["band_ms"]
     band = [_ratio(d, d - lo_ms / 1000.0), _ratio(d, d - hi_ms / 1000.0)]
     where = "below" if s < band[0] else ("above" if s > band[1] else "inside")
+    drift = max(abs(1 - self_off), abs(1 - self_on))
+    bar_frac = fam["bar_ms"] / 1000.0 / d
     out = {"medians": med, "self_off": self_off, "self_on": self_on, "S": s, "delta_ms": delta_ms,
-           "bar_ms": fam["bar_ms"], "band_ms": [lo_ms, hi_ms], "band_S": band, "S_vs_band": where}
+           "bar_ms": fam["bar_ms"], "band_ms": [lo_ms, hi_ms], "band_S": band, "S_vs_band": where,
+           "drift": drift, "bar_frac": bar_frac}
     if not all(SELF_LO <= x <= SELF_HI for x in (self_off, self_on)):
         out["verdict"] = "UNTESTED"
         out["reason"] = f"a self-pair outside [{SELF_LO}, {SELF_HI}]"
+    elif delta_ms >= fam["bar_ms"] and s - 1 >= drift:
+        out["verdict"] = "LICENSED"
+    elif delta_ms < fam["bar_ms"] and drift <= bar_frac:
+        out["verdict"] = "NO_GAIN"
     else:
-        out["verdict"] = "LICENSED" if delta_ms >= fam["bar_ms"] else "NO_GAIN"
+        out["verdict"] = "UNTESTED"
+        out["reason"] = f"the box drifted {drift:.4f} between arms, as much as the difference read (S {s:.4f})"
     return out
 
 
@@ -394,11 +404,27 @@ def self_test():
     got = run(family="mixtral", mut=lambda r: _set_medians(r, (5.300, 5.296, 5.2962, 5.3001)))
     assert got["P2"]["verdict"] == "NO_GAIN", got["P2"]                 # 3.9 ms: over OLMoE's bar, under Mixtral's 5.06
     n_cases += 1
-    got = run(mut=lambda r: r["L_off_b"]["summary"].update(median_s=0.8030))          # self_off 0.99626
-    assert got["P2"]["verdict"] == "UNTESTED", got["P2"]
+    got = run(mut=lambda r: r["L_off_b"]["summary"].update(median_s=0.830))           # self_off 0.9639: outside
+    assert got["P2"]["verdict"] == "UNTESTED" and "outside" in got["P2"]["reason"], got["P2"]
     n_cases += 1
-    got = run(mut=lambda r: r["L_on_b"]["summary"].update(median_s=0.7926))           # self_on 0.99672
-    assert got["P2"]["verdict"] == "UNTESTED", got["P2"]
+    got = run(mut=lambda r: r["L_on_b"]["summary"].update(median_s=0.820))            # self_on 0.9634: outside
+    assert got["P2"]["verdict"] == "UNTESTED" and "outside" in got["P2"]["reason"], got["P2"]
+    n_cases += 1
+    got = run(mut=lambda r: _set_medians(r, (0.800, 0.7965, 0.7965, 0.8001)))       # 0.996 was RPR's band edge: inside now
+    assert got["P2"]["verdict"] == "LICENSED", got["P2"]
+    got = run(mut=lambda r: _set_medians(r, (0.800, 0.790, 0.790, 0.8247)))          # self_off 0.97005: just inside,
+    assert got["P2"]["verdict"] == "UNTESTED" and "drifted" in got["P2"]["reason"], got["P2"]    # but d 0.030 > S - 1
+    n_cases += 1
+    # Amendment 2: the box's own drift is its resolution
+    got = run(mut=lambda r: _set_medians(r, (0.800, 0.795, 0.8045, 0.810)))         # S - 1 = 0.0063 < d = 0.0123
+    assert got["P2"]["verdict"] == "UNTESTED" and "drifted" in got["P2"]["reason"] and got["P2"]["delta_ms"] >= 2.5, \
+        got["P2"]
+    n_cases += 1
+    got = run(mut=lambda r: _set_medians(r, (0.800, 0.7985, 0.8085, 0.810)))        # 1.5 ms under the bar, d 0.0124 > b
+    assert got["P2"]["verdict"] == "UNTESTED" and got["P2"]["delta_ms"] < 2.5, got["P2"]
+    n_cases += 1
+    got = run(mut=lambda r: _set_medians(r, (0.800, 0.785, 0.7945, 0.810)))         # S - 1 = 0.0191 >= d 0.0123
+    assert got["P2"]["verdict"] == "LICENSED" and got["P2"]["drift"] > 0.012, got["P2"]
     n_cases += 1
     # the REPORTING band: S against [D/(D-2.50ms), D/(D-10.12ms)] at D = the mean off median
     v = run()
@@ -485,7 +511,7 @@ def self_test():
     assert got["verdict"] == "VALID" and "against 63" in got["P6"]["verdict"]
     n_cases += 1
     # the registered constants, and the arithmetic they come from
-    assert (SELF_LO, SELF_HI, MEM_BAR_MIB, TIMED_REG) == (0.997, 1.003, 16, 32)
+    assert (SELF_LO, SELF_HI, MEM_BAR_MIB, TIMED_REG) == (0.97, 1.03, 16, 32)
     for fam in FAMILIES.values():
         lo, hi = saved_ms(fam["n"], US_PER_READ[0]), saved_ms(fam["n"], US_PER_READ[2])
         assert fam["bar_ms"] == fam["band_ms"][0] == round(lo, 2) and fam["band_ms"][1] == round(hi, 2), (fam, lo, hi)

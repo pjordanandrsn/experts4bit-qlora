@@ -59,7 +59,9 @@ def test_the_runner_the_reducer_and_the_fixture_share_one_family_table():
 def test_the_bars_are_the_registered_arithmetic():
     pre = (RPF / "RPF-PREREG.md").read_text()
     red = _module("rpf_reduce")
-    assert "**[0.997, 1.003]**" in pre and (red.SELF_LO, red.SELF_HI) == (0.997, 1.003)
+    amend2 = (RPF / "RPF-PREREG-AMENDMENT-2.md").read_text()
+    assert "**[0.997, 1.003]**" in pre                                     # the registration's band, replaced by
+    assert "**Self-pair band: [0.97, 1.03]**" in amend2 and (red.SELF_LO, red.SELF_HI) == (0.97, 1.03)   # Amendment 2's
     assert "≥ **2.50 ms** (OLMoE)" in pre and red.FAMILIES["olmoe"]["bar_ms"] == 2.50
     assert "≥ **5.06 ms**" in pre and red.FAMILIES["mixtral"]["bar_ms"] == 5.06
     assert "OLMoE [2.50, 10.12] ms" in pre and red.FAMILIES["olmoe"]["band_ms"] == (2.50, 10.12)
@@ -102,8 +104,8 @@ def test_the_registered_pins():
 def test_the_manifest_templates(family):
     m = json.loads((RPF / f"rpf_manifest_template_{family}.json").read_text())
     lr = m["lane_record"]
-    assert m["preregistration"] == ("experts4bit-qlora bench/rpf/RPF-PREREG.md with Amendment 1 "
-                                    "(bench/rpf/RPF-PREREG-AMENDMENT-1.md), at the launch commit")
+    assert m["preregistration"] == ("experts4bit-qlora bench/rpf/RPF-PREREG.md with Amendments 1 and 2 "
+                                    "(bench/rpf/RPF-PREREG-AMENDMENT-{1,2}.md), at the launch commit")
     assert lr["started_box_cap"] == 3
     assert "heads" not in m and re.fullmatch(r"[0-9a-f]{40}", lr["launcher_head"])
     assert lr["family"] == family and lr["run_ids"] == [f"rpf-{family}-5090-{i}" for i in (1, 2, 3)]
@@ -111,7 +113,7 @@ def test_the_manifest_templates(family):
     worst = m["usd_per_hour"] * m["wallclock_h"] + m["download_gb"] * m["max_download_usd_per_gb"]
     assert worst <= 6.0 and abs(worst - lr["worst_usd"]) < 0.005 and lr["lane_ceiling_usd"] == 10
     assert m["usd_per_hour"] <= 1.0 and m["gpu"] == "RTX 5090"
-    assert [x["machine_id"] for x in m["exclude_vast_machines"]] == ["56838"]
+    assert [x["machine_id"] for x in m["exclude_vast_machines"]] == ["56838", "34917"]
     run = (RPF / "rpf_run.sh").read_text()
     hit = re.search(rf"^\s*{family}\).*\n\s*NEED_FETCH=\d+;\s*NEED_RUN=\d+; DISK_REG=(\d+);\s*RAM_REG=(\d+);", run, re.M)
     disk, ram = int(hit.group(1)), int(hit.group(2))
