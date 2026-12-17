@@ -1,0 +1,6 @@
+[21:54:22]   host CPUs: 128 visible, quota 122.88, torch threads 64, OMP_NUM_THREADS=None
+[21:54:23]   checkpoint: local directory /root/.cache/huggingface/hub/models--Qwen--Qwen3-30B-A3B/snapshots/ad44e777bcd18fa416d9da3bd8f70d33ebb85d39
+[21:54:23]   fusing + quantizing experts (up to 48x128) to nf4 (streaming)...
+[21:54:34]   quantized experts on 48/48 MoE layers (128 experts each)
+[21:54:34]   loading non-expert weights (attention/embeddings/router/norms/dense-mlp)...
+RLG_RECEIPT {"stage": "step", "arm": "R", "variant": "B", "draw": 1, "knob_off": null, "loss": 1.8996646404266357}

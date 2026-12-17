@@ -1,0 +1,11 @@
+{
+ "blob_sha256": "60f7a68c340fa16233c12b59912aa3dada0b76c3374d68ea8bb33a1681b3f8a6",
+ "checked_at": "2026-12-16T17:46:04Z",
+ "commit": "b73ead40e58be7711ed3014c0230cfa07e73f984",
+ "package_tree": "f71b312b75bffef2b5fd40146f467df33006f7d0",
+ "path": "bench/rlg/RLG-PREREG.md",
+ "ref": "refs/heads/registration/rlg",
+ "repo": "experts4bit-qlora",
+ "schema": "registration-state/1",
+ "state": "pushed"
+}

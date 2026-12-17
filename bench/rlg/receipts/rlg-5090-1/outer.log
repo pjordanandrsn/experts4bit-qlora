@@ -1,0 +1,31 @@
+[2026-12-16T17:54:34Z] rlg: install: gnf4 @30adb1bfa76f95f9ce4a4c29734b8f36de907eca + e4b @b73ead40e58be7711ed3014c0230cfa07e73f984, transformers 5.18.0, bitsandbytes 0.50.2
+rlg tripwire OK 0.58.1 0.51.0 2.8.0+cu128 5.18.0 0.50.2 NVIDIA GeForce RTX 5090 (12, 0)
+NVIDIA GeForce RTX 5090, 32607 MiB, 595.91.07, 5, 16
+Model name:                              AMD Ryzen 9 9950X 16-Core Processor
+MemTotal:       129453540 kB
+MemAvailable:   125002356 kB
+overlay         160G  405M  160G   1% /
+[2026-12-16T17:55:45Z] rlg: fetch Qwen/Qwen3-30B-A3B @ad44e777bcd18fa416d9da3bd8f70d33ebb85d39
+qwen3: fetched 57G
+[2026-12-16T18:24:07Z] rlg: dataset alpaca (tp4_alpaca.py: unsloth/alpaca-cleaned @ pinned revision)
+dataset alpaca sha256=5324987afa4042556953026289e8dbdbe8a936b32832ed9e603b9192b706a2fb
+[2026-12-16T18:24:10Z] rlg: process capture_R0 
+capture_R0 rc=1 RuntimeError: E4B_TRAIN_DETERMINISTIC=1 must be enabled before any CUDA work: CUDA is already initialized, so a cuBLAS handle may exist that never read CUBLAS_WORKSPACE_CONFIG. Enable it at trainer start.
+Traceback (most recent call last):
+  File "/root/tc1/rlg_measure.py", line 929, in <module>
+    main()
+  File "/root/tc1/rlg_measure.py", line 925, in main
+    {"capture": stage_capture, "step": stage_step, "swaps": stage_swaps}[args.stage](args)
+  File "/root/tc1/rlg_measure.py", line 767, in stage_capture
+    ctx = _load(args, "R")
+          ^^^^^^^^^^^^^^^^
+  File "/root/tc1/rlg_measure.py", line 678, in _load
+    env = _environment(env_arm or arm, getattr(args, "knob_off", None))
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/tc1/rlg_measure.py", line 659, in _environment
+    enable_training_determinism()                         # refuses when CUDA is up already or CUBLAS is not set
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/conda/lib/python3.11/site-packages/experts4bit_qlora/engines/train_determinism.py", line 54, in enable_training_determinism
+    raise RuntimeError("E4B_TRAIN_DETERMINISTIC=1 must be enabled before any CUDA work: CUDA is already initialized, so a "
+RuntimeError: E4B_TRAIN_DETERMINISTIC=1 must be enabled before any CUDA work: CUDA is already initialized, so a cuBLAS handle may exist that never read CUBLAS_WORKSPACE_CONFIG. Enable it at trainer start.
+R0 FAILED: stopping

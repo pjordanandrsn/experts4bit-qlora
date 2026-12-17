@@ -38,6 +38,14 @@ if [ -f rfm_family.env ]; then
     IFS= read -r RFM_LAYERS; } < family.vars
   echo "family: $RFM_FAMILY ($QWEN @$QWEN_REV, $RFM_LAYERS layers), disk floor $MIN_DISK_GB GB" | tee -a summary.txt
 fi
+# The fixture (Amendment 5): a staged rfm_fixture.env holding exactly RFM_BATCH=16 makes every process read the first 4,096
+# ids (16 x 256); rfm_measure.py reads it and rfm_reduce.py binds to it. Anything else in it stops the box before the install.
+# Without the file none of this runs and the fixture is the registration's 2,048 ids.
+if [ -f rfm_fixture.env ]; then
+  [ "$(tr -d '\r' < rfm_fixture.env)" = "RFM_BATCH=16" ] \
+    || { echo "FIXTURE REFUSED: rfm_fixture.env is not RFM_BATCH=16" | tee -a summary.txt; finish 9; }
+  echo "fixture: 16 x 256 (Amendment 5)" | tee -a summary.txt
+fi
 free_gb=$(df -BG --output=avail /root | tail -1 | tr -dc 0-9)
 [ "${free_gb:-0}" -ge "$MIN_DISK_GB" ] || { echo "BOX REFUSED: ${free_gb:-?} GB free on /root < $MIN_DISK_GB GB" | tee -a summary.txt; finish 13; }
 
