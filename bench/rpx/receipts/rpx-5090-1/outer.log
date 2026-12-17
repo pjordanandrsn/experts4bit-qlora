@@ -1,0 +1,37 @@
+KNOBS e4b=6f2d3a66cea007d73e1a62783fa9472fed88d2f9 gnf4=30adb1bfa76f95f9ce4a4c29734b8f36de907eca model=Qwen/Qwen3-30B-A3B@ad44e777bcd18fa416d9da3bd8f70d33ebb85d39 min_disk_gb=120 min_ram_gb=64 cublas=:4096:8
+CUDA_PROBE ok torch=2.8.0+cu128 cc=12.0 name=NVIDIA_GeForce_RTX_5090
+RPX_DATA staged, sha256 68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5 (registered)
+NVIDIA GeForce RTX 5090, 32607 MiB, 620.73.04, 4, 16
+CPU(s):                                  192
+Model name:                              AMD EPYC 7642 48-Core Processor
+MemTotal:       1056624604 kB
+MemAvailable:   811887564 kB
+overlay         200G   15M  200G   1% /
+[2026-12-17T15:23:13Z] rpx: install: gnf4 @30adb1bfa76f95f9ce4a4c29734b8f36de907eca + e4b @6f2d3a66cea007d73e1a62783fa9472fed88d2f9, transformers 5.18.0, bitsandbytes 0.50.2, huggingface_hub < 2
+rpx tripwire OK 0.58.1 0.51.0 2.8.0+cu128 5.18.0 NVIDIA GeForce RTX 5090 (12, 0)
+rpx_reduce self-test OK (54 cases)
+rpx_box self-test OK (8 cases)
+premise rc=0: 136 passed in 212.36s (0:03:32)
+premise ok (136 passed, none skipped)
+[2026-12-17T15:27:56Z] rpx: fetch Qwen/Qwen3-30B-A3B @ad44e777bcd18fa416d9da3bd8f70d33ebb85d39
+FETCH Qwen/Qwen3-30B-A3B@ad44e777bcd18fa416d9da3bd8f70d33ebb85d39 57G
+[2026-12-17T15:34:43Z] rpx: the warm-up, the census, the speed run and the probe, one process
+box rc=0
+RPX_LOAD {"seconds": 76.4, "n_fast": 48, "n_offloaded": 48}
+RPX_WARMUP {"arm": "1off", "wall_s": 12.221088327933103, "stagings": 336, "rpr": {"built": 624, "recorded": 0, "reused": 0, "fresh": 0, "shape_fallback": 0, "checks": 0, "mismatches": 0}, "xmb": {"dispatches": 0, "micro_batches": 0}, "error": null}
+RPX_WARMUP {"arm": "1on", "wall_s": 3.040315055055544, "stagings": 96, "rpr": {"built": 192, "recorded": 192, "reused": 192, "fresh": 0, "shape_fallback": 0, "checks": 1, "mismatches": 0}, "xmb": {"dispatches": 0, "micro_batches": 0}, "error": null}
+RPX_WARMUP {"arm": "4off", "wall_s": 18.270996698993258, "stagings": 528, "rpr": {"built": 528, "recorded": 0, "reused": 0, "fresh": 0, "shape_fallback": 0, "checks": 0, "mismatches": 0}, "xmb": {"dispatches": 288, "micro_batches": 576}, "error": null}
+RPX_WARMUP {"arm": "4on", "wall_s": 2.2333930539898574, "stagings": 96, "rpr": {"built": 48, "recorded": 48, "reused": 48, "fresh": 0, "shape_fallback": 0, "checks": 1, "mismatches": 0}, "xmb": {"dispatches": 96, "micro_batches": 384}, "error": null}
+RPX_CENSUS {"arms": {"1off": {"flagged_syncs": 409, "rpr": {"built": 384, "recorded": 0, "reused": 0, "fresh": 0, "shape_fallback": 0, "checks": 0, "mismatches": 0}, "xmb": {"dispatches": 0, "micro_batches": 0}}, "1on": {"flagged_syncs": 217, "rpr": {"built": 192, "recorded": 192, "reused": 192, "fresh": 0, "shape_fallback": 0, "checks": 1, "mismatches": 0}, "xmb": {"dispatches": 0, "micro_batches
+RPX_PROBE {"tag": "P4_off_1", "error": null, "adapter_sha_end": "ee8edd6e014a28d3203422787e59aafc861182f0828e843b8b9f282e9a4e67a1"}
+RPX_PROBE {"tag": "P4_on_1", "error": null, "adapter_sha_end": "ee8edd6e014a28d3203422787e59aafc861182f0828e843b8b9f282e9a4e67a1"}
+RPX_PROBE {"tag": "P4_off_2", "error": null, "adapter_sha_end": "ee8edd6e014a28d3203422787e59aafc861182f0828e843b8b9f282e9a4e67a1"}
+RPX_PROBE {"tag": "P4_on_2", "error": null, "adapter_sha_end": "ee8edd6e014a28d3203422787e59aafc861182f0828e843b8b9f282e9a4e67a1"}
+RPX_PROBE {"tag": "P1_off_1", "error": null, "adapter_sha_end": "8145a24d792f1cf3434c9c003c123d86dd599541f0ebbc9a68748b4cf6622fb9"}
+RPX_PROBE {"tag": "P1_on_1", "error": null, "adapter_sha_end": "8145a24d792f1cf3434c9c003c123d86dd599541f0ebbc9a68748b4cf6622fb9"}
+RPX_PROBE {"tag": "P1_off_2", "error": null, "adapter_sha_end": "8145a24d792f1cf3434c9c003c123d86dd599541f0ebbc9a68748b4cf6622fb9"}
+RPX_PROBE {"tag": "P1_on_2", "error": null, "adapter_sha_end": "8145a24d792f1cf3434c9c003c123d86dd599541f0ebbc9a68748b4cf6622fb9"}
+RPX_STEP {"step": 31, "walls": {"4on_b": 2.0108, "1off_b": 3.5643, "4off_b": 2.5036, "1on_b": 2.8709, "1on_a": 2.8613, "4off_a": 2.509, "1off_a": 3.5599, "4on_a": 2.013}}
+RPX_STEP {"step": 32, "walls": {"1off_a": 3.5741, "1on_a": 2.8514, "4on_a": 2.0947, "4off_a": 2.5051, "4off_b": 2.5035, "4on_b": 2.0919, "1on_b": 2.9037, "1off_b": 3.576}}
+RPX_STEP {"step": 33, "walls": {"1on_a": 2.8964, "4off_a": 2.5198, "1off_a": 3.5736, "4on_a": 2.2978, "4on_b": 2.295, "1off_b": 3.5828, "4off_b": 2.5136, "1on_b": 2.8724}}
+RPX_VERDICT {"verdict": "VALID", "P1": "HELD", "P2": "FALSIFIED", "P3": "MULTIPLICATIVE", "P4": "HELD", "P5": "HELD", "reasons": []}

@@ -297,6 +297,26 @@ less), but eight training steps do not fit in its 32 GB in either arm, so no los
 `e4b.train.htg.token-gather.qwen3.h100nvl.4k.2026-12-16`, `e4b.train.htg.token-gather.qwen3.l40s.4k.2026-12-16`,
 `e4b.train.htg.token-gather.qwen3.5090.4k.2026-12-16` ([results](../bench/htg/RESULTS-htg-4k.md)).
 
+**fp32 router logits leave most local route flips in place on three of four families, and do not shrink Mixtral's loss
+divergence.** Lane FRL computed each MoE router's logits with a frozen fp32 copy of the router (bench code; no default).
+Part (a) counts the local top-k flips that one layer of fp32 expert compute produces (lane RFM's count, on 2,048 tokens
+of Alpaca text, 4,096 on Mixtral). On OLMoE (RTX 5090) and Mixtral-8x7B (L40S) the fp32 router flips nearly as many as
+the bf16 one (378 against 383, 273 against 286). On Qwen3-30B-A3B it removes 44% on an RTX 5090 and 53% on an L40S, and
+on Qwen3.6-35B-A3B 54%. Against the registered bar of half, P1 reads FALSIFIED for OLMoE, Mixtral and Qwen3-30B-A3B
+(FALSIFIED on the RTX 5090, HELD on the L40S) and HELD for Qwen3.6. Where it reads FALSIFIED, fp32 router logits do not
+remove most local flips, and the registration licenses no claim about which rounding drives them.
+Part (b), Mixtral-8x7B on the hybrid training path over 8 steps: on an L40S the gap between the two token-gather orders
+is no smaller with fp32 logits (median 0.108 against 0.082; bar 0.01), so part (b) reads FALSIFIED; the H100 NVL's gap
+and the cross-card gap were under their test gates (UNTESTED). The switch costs at most 1.011× the step time and 7.1 MiB
+of peak. `e4b.parity.frl.fp32-router-local-flips.qwen3.5090.2026-12-16`,
+`e4b.parity.frl.fp32-router-local-flips.qwen3.l40s.2026-12-16`,
+`e4b.parity.frl.fp32-router-local-flips.olmoe.5090.2026-12-16`,
+`e4b.parity.frl.fp32-router-local-flips.qwen36.5090.2026-12-17`,
+`e4b.parity.frl.fp32-router-local-flips.mixtral.l40s.2026-12-17`,
+`e4b.train.frl.fp32-router-gather-divergence.mixtral.l40s.2026-12-16`,
+`e4b.train.frl.fp32-router-cost.mixtral.l40s.2026-12-16`, `e4b.train.frl.fp32-router-cost.mixtral.h100nvl.2026-12-16`
+([results](../bench/frl/RESULTS-frl.md))
+
 ### Serving
 
 **`serve_paged` decodes under bucketed CUDA graphs by default:** 5.597× the eager server with 16 requests (the smaller

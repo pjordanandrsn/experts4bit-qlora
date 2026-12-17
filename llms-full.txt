@@ -2404,6 +2404,26 @@ less), but eight training steps do not fit in its 32 GB in either arm, so no los
 `e4b.train.htg.token-gather.qwen3.h100nvl.4k.2026-12-16`, `e4b.train.htg.token-gather.qwen3.l40s.4k.2026-12-16`,
 `e4b.train.htg.token-gather.qwen3.5090.4k.2026-12-16` ([results](../bench/htg/RESULTS-htg-4k.md)).
 
+**fp32 router logits leave most local route flips in place on three of four families, and do not shrink Mixtral's loss
+divergence.** Lane FRL computed each MoE router's logits with a frozen fp32 copy of the router (bench code; no default).
+Part (a) counts the local top-k flips that one layer of fp32 expert compute produces (lane RFM's count, on 2,048 tokens
+of Alpaca text, 4,096 on Mixtral). On OLMoE (RTX 5090) and Mixtral-8x7B (L40S) the fp32 router flips nearly as many as
+the bf16 one (378 against 383, 273 against 286). On Qwen3-30B-A3B it removes 44% on an RTX 5090 and 53% on an L40S, and
+on Qwen3.6-35B-A3B 54%. Against the registered bar of half, P1 reads FALSIFIED for OLMoE, Mixtral and Qwen3-30B-A3B
+(FALSIFIED on the RTX 5090, HELD on the L40S) and HELD for Qwen3.6. Where it reads FALSIFIED, fp32 router logits do not
+remove most local flips, and the registration licenses no claim about which rounding drives them.
+Part (b), Mixtral-8x7B on the hybrid training path over 8 steps: on an L40S the gap between the two token-gather orders
+is no smaller with fp32 logits (median 0.108 against 0.082; bar 0.01), so part (b) reads FALSIFIED; the H100 NVL's gap
+and the cross-card gap were under their test gates (UNTESTED). The switch costs at most 1.011× the step time and 7.1 MiB
+of peak. `e4b.parity.frl.fp32-router-local-flips.qwen3.5090.2026-12-16`,
+`e4b.parity.frl.fp32-router-local-flips.qwen3.l40s.2026-12-16`,
+`e4b.parity.frl.fp32-router-local-flips.olmoe.5090.2026-12-16`,
+`e4b.parity.frl.fp32-router-local-flips.qwen36.5090.2026-12-17`,
+`e4b.parity.frl.fp32-router-local-flips.mixtral.l40s.2026-12-17`,
+`e4b.train.frl.fp32-router-gather-divergence.mixtral.l40s.2026-12-16`,
+`e4b.train.frl.fp32-router-cost.mixtral.l40s.2026-12-16`, `e4b.train.frl.fp32-router-cost.mixtral.h100nvl.2026-12-16`
+([results](../bench/frl/RESULTS-frl.md))
+
 ### Serving
 
 **`serve_paged` decodes under bucketed CUDA graphs by default:** 5.597× the eager server with 16 requests (the smaller
@@ -3833,6 +3853,14 @@ Active claims (projection of docs/claims.json, each quoted up to 320 characters;
 - e4b.train.htg.token-gather.qwen3.l40s.4k.2026-12-16 [measured]: Lane HTG at 4,096 tokens on one L40S (Ada; Amendment 8, on the CPU 512-group fix of #2207), Qwen3-30B-A3B at bf16 on a fixture of 4,096 random token ids: with E4B_HYBRID_TRAIN_GATHER=tokens against rows, one hybrid-training layer-0 forward on the all-VRAM placement allocates 256.53 MiB less (5,908.90 against 6,165.43 …
 - e4b.train.htg.token-gather.qwen3.5090.4k.2026-12-16 [measured]: Lane HTG at 4,096 tokens on one RTX 5090 (Blackwell; Amendment 9, on the CPU 512-group fix of #2207), Qwen3-30B-A3B at bf16 on a fixture of 4,096 random token ids: with E4B_HYBRID_TRAIN_GATHER=tokens against rows, one hybrid-training layer-0 forward on the all-VRAM placement allocates 255.01 MiB less (5,908.90 against …
 - e4b.train.xmb.moe-group-4.layer-major-offload.qwen3.5090.2026-12-17 [measured]: Lane XMB, one rented RTX 5090, P140's configuration and recipe (Qwen3-30B-A3B under expert offload, enable_fast_train(dgrad=True), layer-major accumulation with experts4bit_qlora.engines.layer_major.layer_major_step): with moe_group=4 (opt-in, default 1 …
+- e4b.parity.frl.fp32-router-local-flips.qwen3.5090.2026-12-16 [measured]: Lane FRL, one RTX 5090, Qwen3-30B-A3B on 2,048 tokens of Alpaca text: with the router's logits computed in fp32 (a frozen fp32 copy of each router) instead of bf16, the local top-8 route flips that one layer of fp32 expert compute produces over layers 1 to 47 fall from 2,157 to 1,213, a ratio of 0.562 whose exact 95% …
+- e4b.parity.frl.fp32-router-local-flips.qwen3.l40s.2026-12-16 [measured]: Lane FRL, one L40S, Qwen3-30B-A3B on 2,048 tokens of Alpaca text: with the router's logits computed in fp32 (a frozen fp32 copy of each router) instead of bf16, the local top-8 route flips that one layer of fp32 expert compute produces over layers 1 to 47 fall from 2,590 to 1,209, a ratio of 0.467 whose exact 95% …
+- e4b.parity.frl.fp32-router-local-flips.olmoe.5090.2026-12-16 [measured]: Lane FRL, one RTX 5090, OLMoE-1B-7B-0924-Instruct on 2,048 tokens of Alpaca text: with the router's logits computed in fp32 (a frozen fp32 copy of each router) instead of bf16, the local top-8 route flips that one layer of fp32 expert compute produces over layers 1 to 15 go from 383 to 378, a ratio of 0.987 whose exact …
+- e4b.parity.frl.fp32-router-local-flips.qwen36.5090.2026-12-17 [measured]: Lane FRL, one RTX 5090, Qwen3.6-35B-A3B on 2,048 tokens of Alpaca text: with the router's logits computed in fp32 (a frozen fp32 copy of each router) instead of bf16, the local top-8 route flips that one layer of fp32 expert compute produces over layers 1 to 39 fall from 2,882 to 1,327, a ratio of 0.460 whose exact 95% …
+- e4b.parity.frl.fp32-router-local-flips.mixtral.l40s.2026-12-17 [measured]: Lane FRL, one L40S, Mixtral-8x7B-Instruct-v0.1 on 4,096 tokens of Alpaca text: with the router's logits computed in fp32 (a frozen fp32 copy of each router) instead of bf16, the local top-2 route flips that one layer of fp32 expert compute produces over layers 1 to 31 go from 286 to 273, a ratio of 0.955 whose exact …
+- e4b.train.frl.fp32-router-gather-divergence.mixtral.l40s.2026-12-16 [measured]: Lane FRL, one L40S, Mixtral-8x7B-Instruct-v0.1 on e4b's hybrid training path with every expert in VRAM, eight AdamW steps on 1,024 random token ids per seed: with fp32 router logits (a frozen fp32 copy of each router) the largest loss gap over the 8 steps between the two token-gather orders …
+- e4b.train.frl.fp32-router-cost.mixtral.l40s.2026-12-16 [measured]: Lane FRL, one L40S, Mixtral-8x7B-Instruct-v0.1 on e4b's hybrid training path with every expert in VRAM: computing the router's logits in fp32 (a frozen fp32 copy of each router) costs a median step time 1.011 times the bf16 router's in arm R (2.955 s against 2.924 s) and 0.997 times in arm T, and at most 7,372,800 B …
+- e4b.train.frl.fp32-router-cost.mixtral.h100nvl.2026-12-16 [measured]: Lane FRL, one H100 NVL, Mixtral-8x7B-Instruct-v0.1 on e4b's hybrid training path with every expert in VRAM: computing the router's logits in fp32 (a frozen fp32 copy of each router) costs a median step time 1.005 times the bf16 router's in arm R (2.721 s against 2.708 s) and 1.003 times in arm T, and at most 7,438,848 …
 
 Open items (no evidence either way):
 
@@ -3840,4 +3868,4 @@ Open items (no evidence either way):
 - e4b.open.tr2-repro-gap [open]: OPEN: no shipped tool bakes the arena. TRAIN_ARENA takes a path to a pre-baked arena, is undocumented in train.py --help, and nvme_arena.bake_expert_tensors only RELOCATES pre-quantised tensors, so reproducing the TR2 training receipt from published artifacts requires writing a quantise-and-emit step yourself (~60 …
 - e4b.open.int8-offload-confounded [open]: OPEN/DOWNGRADED: 'int8-offload posts the best training eval' is confounded. The audit found an evaluator offset (0.0026-0.0054) the same order as the placement gaps being claimed (0.0015-0.0108), and the bundle's consolidated CSV mislabels host for 6 of 12 repeat jobs.
 
-(505 active claims listed, 3 open, 0 projected; retired and superseded claims are omitted on purpose.)
+(513 active claims listed, 3 open, 0 projected; retired and superseded claims are omitted on purpose.)

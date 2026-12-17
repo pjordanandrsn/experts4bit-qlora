@@ -1,0 +1,36 @@
+KNOBS run=rpr-5090-2 e4b=cd190679379dcc4d489856085854ce30663e4a5f gnf4=30adb1bfa76f95f9ce4a4c29734b8f36de907eca model=Qwen/Qwen3-30B-A3B@ad44e777bcd18fa416d9da3bd8f70d33ebb85d39 gpu_class=5090 min_disk_gb=120 min_ram_gb=64 dry=0 cublas=:4096:8
+CUDA_PROBE ok torch=2.8.0+cu128 cc=12.0 sms=170
+e4b 0.58.1 @cd190679379dcc4d489856085854ce30663e4a5f
+gnf4 0.51.0
+torch 2.8.0+cu128
+transformers 5.18.0
+bitsandbytes 0.50.2
+huggingface_hub 1.33.0
+cc (12, 0)
+rpr_reduce self-test OK (48/48 cases)
+rpr_box self-test OK (7/7 cases)
+premise rc=0: 92 passed, 1 warning in 63.10s (0:01:03)
+premise ok (92 passed, none skipped)
+RPR_DATA staged, sha256 68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5 (registered)
+FETCH Qwen/Qwen3-30B-A3B@ad44e777bcd18fa416d9da3bd8f70d33ebb85d39 /root/.cache/huggingface/hub/models--Qwen--Qwen3-30B-A3B/snapshots/ad44e777bcd18fa416d9da3bd8f70d33ebb85d39
+run rc=0
+RPR_LOAD {"seconds": 58.6, "n_fast": 48, "n_offloaded": 48}
+RPR_WARMUP {"stock_stagings_0": 96, "layer_major_stagings_0": 336, "stock_stagings_1": 96, "layer_major_stagings_1": 96}
+RPR_CENSUS {"L_off": {"flagged_syncs": 401, "rpr": {"built": 384, "recorded": 0, "reused": 0, "fresh": 0, "shape_fallback": 0, "checks": 0, "mismatches": 0}}, "L_on": {"flagged_syncs": 209, "rpr": {"built": 192, "recorded": 192, "reused": 192, "fresh": 0, "shape_fallback": 0, "checks": 1, "mismatches": 0}}, "A_off": {"flagged_syncs": 392, "rpr": {"built": 384, "recorded": 0, "reused": 0, "fresh": 0, "shape_fallback": 0, "checks": 0, "mismatches": 0}}, "A_on": {"flagged_syncs": 204, "rpr": {"built": 192, "recorded": 192, "reused": 192, "fresh": 0, "shape_fallback": 0, "checks": 4, "mismatches":
+RPR_ARM {"tag": "L_off_a", "reuse": false, "oom": null, "mismatch": null, "error": null, "heldout": 1.0758916959166527, "adapter_sha_end": "58d843ddf53539e4b1fb11f88376ecf56646a7f7ba285aa7762703e12982dbde", "median_s": 2.9264577100402676, "peak_alloc": 8027872256}
+RPR_ARM {"tag": "L_on_a", "reuse": true, "oom": null, "mismatch": null, "error": null, "heldout": 1.0755747631192207, "adapter_sha_end": "39cb461456306ad57037d3c583fbbc88879ca09218aa6f29ac7bdef087f29874", "median_s": 2.349622124515008, "peak_alloc": 8036736512}
+RPR_ARM {"tag": "L_on_b", "reuse": true, "oom": null, "mismatch": null, "error": null, "heldout": 1.0681481016799808, "adapter_sha_end": "5acfbe153101edc0bc24de9c723050d449b1dc77d2fe09e6c270d9c0408b882a", "median_s": 2.494470168428961, "peak_alloc": 8036736512}
+RPR_ARM {"tag": "L_off_b", "reuse": false, "oom": null, "mismatch": null, "error": null, "heldout": 1.0629046158865094, "adapter_sha_end": "d05935041e5c10cecc749682625a2a39310b5a135899eb7f206d6fe76cdfcb56", "median_s": 3.0750555475242436, "peak_alloc": 8027872256}
+RPR_ARM {"tag": "A_off_a", "reuse": false, "oom": null, "mismatch": null, "error": null, "heldout": 1.0704032704234123, "adapter_sha_end": "29bc15b74a8002ef8cebb104295b838d993287c477b06daefb41813d176a7127", "median_s": 6.417013918980956, "peak_alloc": 8462103040}
+RPR_ARM {"tag": "A_on_a", "reuse": true, "oom": null, "mismatch": null, "error": null, "heldout": 1.0719972886145115, "adapter_sha_end": "a1ef8011ee8f14da160023c3e8ae21495f4d3e724569060c6e64eaca652de0cc", "median_s": 5.7816443294868805, "peak_alloc": 8466403840}
+RPR_ARM {"tag": "A_on_b", "reuse": true, "oom": null, "mismatch": null, "error": null, "heldout": 1.0865516886115074, "adapter_sha_end": "945d36776cf7616b38f4604e2f95d7e77149fa7e96f5d1a312f296ccaf2aba85", "median_s": 5.76042540743947, "peak_alloc": 8466403840}
+RPR_ARM {"tag": "A_off_b", "reuse": false, "oom": null, "mismatch": null, "error": null, "heldout": 1.0791077446192503, "adapter_sha_end": "0ddf77f0f82cf9002c264346669f8797e7a1108d66615081604d89425844895d", "median_s": 6.325572975503746, "peak_alloc": 8462103040}
+RPR_ARM {"tag": "PL_off_1", "reuse": false, "oom": null, "mismatch": null, "error": null, "heldout": null, "adapter_sha_end": "8145a24d792f1cf3434c9c003c123d86dd599541f0ebbc9a68748b4cf6622fb9"}
+RPR_ARM {"tag": "PL_on_1", "reuse": true, "oom": null, "mismatch": null, "error": null, "heldout": null, "adapter_sha_end": "8145a24d792f1cf3434c9c003c123d86dd599541f0ebbc9a68748b4cf6622fb9"}
+RPR_ARM {"tag": "PL_off_2", "reuse": false, "oom": null, "mismatch": null, "error": null, "heldout": null, "adapter_sha_end": "8145a24d792f1cf3434c9c003c123d86dd599541f0ebbc9a68748b4cf6622fb9"}
+RPR_ARM {"tag": "PL_on_2", "reuse": true, "oom": null, "mismatch": null, "error": null, "heldout": null, "adapter_sha_end": "8145a24d792f1cf3434c9c003c123d86dd599541f0ebbc9a68748b4cf6622fb9"}
+RPR_ARM {"tag": "PA_off_1", "reuse": false, "oom": null, "mismatch": null, "error": null, "heldout": null, "adapter_sha_end": "fda97737809301a72d93e885602ba11877d5817ce323af2cb3c801ab33bf6bce"}
+RPR_ARM {"tag": "PA_on_1", "reuse": true, "oom": null, "mismatch": null, "error": null, "heldout": null, "adapter_sha_end": "fda97737809301a72d93e885602ba11877d5817ce323af2cb3c801ab33bf6bce"}
+RPR_ARM {"tag": "PA_off_2", "reuse": false, "oom": null, "mismatch": null, "error": null, "heldout": null, "adapter_sha_end": "fda97737809301a72d93e885602ba11877d5817ce323af2cb3c801ab33bf6bce"}
+RPR_ARM {"tag": "PA_on_2", "reuse": true, "oom": null, "mismatch": null, "error": null, "heldout": null, "adapter_sha_end": "fda97737809301a72d93e885602ba11877d5817ce323af2cb3c801ab33bf6bce"}
+RPR_VERDICT {"verdict": "VALID", "P2": "UNTESTED", "P4": "HELD", "P5": "HELD"}
