@@ -1,0 +1,30 @@
+# rpf-olmoe-5090-1: kept only in the private receipt store, byte-exact; receipts are never rewritten.
+# sha256, then the file's path within this run's receipt (the box's rpf/ directory, flattened).
+
+# the provider's id for the rental
+3070528b5018bf8dc664bb1306c4285d3f45e29c63e49952f4b67502805cdee1  INSTANCE_ID
+
+# the GPU's UUID: forensics.txt's nvidia-smi line, which outer.log repeats
+1f42b77ffd6e64b438d6db93d6d127849f18f06eaa35c9a87c8dd27502246dc0  forensics.txt
+5ff10fb54400983771aab55c89e21007ee0eeb2be36d89dfcb75351503932a66  outer.log
+
+# carries carriage returns from the download's progress output
+10ba8a3b09403f23139ef06267b57212716b7315d6fe413f19f5e80132debf23  logs/fetch.log
+
+# the run's markers
+9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa  RPF_EXIT_CODE.ca709e7a9e9126d8ae5296253c00aa150c85b7ee29950ff80adb4f13e5aa766a
+226634a4ee177c23a8fd6af8902f66723b0365309e3539ff930e6aa8755a7d9f  RPF_RUN_NONCE
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  RPF_SUCCESS.ca709e7a9e9126d8ae5296253c00aa150c85b7ee29950ff80adb4f13e5aa766a
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  TP_DONE.ca709e7a9e9126d8ae5296253c00aa150c85b7ee29950ff80adb4f13e5aa766a
+
+# the staged data slice, alpaca train[:400]: its sha256 is the registration's DATA_SHA, and the box checked it
+# before the fetch (summary.txt's RPF_DATA line)
+68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5  data.json
+
+# staged copies of this lane's kit: each is the file of that name in bench/rpf/ of this tree, byte for byte, as
+# at the launch commit d46bf20c (registration/rpf); tests/test_rpf_results.py checks them against the tree
+060dfa7a817b3cce51a9e0ad0e4246bec37f1ee34758338807f5506b8c046f71  rpf_box.py
+7dc0576c95fcdfd298ed2246a99447a19d238ad65934c1214b8ebaf3a08a661c  rpf_reduce.py
+1b2770968b01bb00b58cc24266b6bb2e3b92a64c798b514cc274b022c06cff23  rpf_run.sh
+940de6b1f12940f6ee79d5b748ff278f68cb04eb621c10fbee59430342ea3487  rpf_tiny.py
+bb7d054d32d22a633238a595a618c2c408a32bf42d58c8ddd02e9d9ec393fbe8  staged.sha256
