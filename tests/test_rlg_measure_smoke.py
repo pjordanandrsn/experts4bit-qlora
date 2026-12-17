@@ -67,6 +67,7 @@ import zlib
 from pathlib import Path
 
 import pytest
+import rlg_registered as reg
 
 if __name__ == "__main__":
     torch = None                               # the sandbox's python imports it for the calls that need it
@@ -77,6 +78,8 @@ REPO = Path(__file__).resolve().parents[1]
 RLG = REPO / "bench" / "rlg"
 if __name__ == "__main__":                     # the sandbox's python starts in the run directory, not in the checkout
     sys.path.insert(0, str(REPO))
+    if os.environ.get("RLG_SMOKE_PKG"):        # the box's package, with the registered fused forward, ahead of the repo
+        sys.path.insert(0, os.environ["RLG_SMOKE_PKG"])
 
 LAYERS, EXPERTS, TOP_K = 48, 128, 8            # Qwen3-30B-A3B's counts, which the reducer requires
 HIDDEN, INTER, HEADS, KV_HEADS, VOCAB = 64, 64, 2, 1, 512   # tiny; NF4's blocksize of 64 divides both widths
@@ -507,7 +510,10 @@ def _stage(root, **more_env):
     for name, body in shims.items():
         (root / "bin" / name).write_text(f"#!/bin/sh\n{body}\n")
         (root / "bin" / name).chmod(0o755)
-    box_env = {"PATH": f"{root / 'bin'}:/usr/bin:/bin", "HOME": str(root),
+    # The box installs its pinned commit, whose fast.py is the registration's (blob 2aed6612; the shipped file moved in
+    # #2248), outside /root: the copy sits beside the sandbox (tests/rlg_registered.py).
+    pkg = reg.package_copy(root.parent / f"{root.name}.pkg")
+    box_env = {"PATH": f"{root / 'bin'}:/usr/bin:/bin", "HOME": str(root), "RLG_SMOKE_PKG": str(pkg),
                "TC1_BOX": env["TC1_BOX"], "TC1_RUN_ID": "rlg-smoke", "TC1_RUN_NONCE": RUN_NONCE,
                "TC1_DEADLINE_EPOCH": "0", "TC1_INSTANCE_ID": "0",
                "E4B_SHA": E4B_SHA, "GNF4_SHA": env["GNF4_SHA"],                   # tc1_drive's $PASS, and no more
