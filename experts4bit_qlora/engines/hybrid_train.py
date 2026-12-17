@@ -27,9 +27,15 @@ largest gap between the two arms' losses at the same step, over eight steps,
 was 0.0430 (L40S) and 0.3844 (H100 NVL) at 1,024 tokens and 0.0137 (H100 NVL)
 at 4,096, against 0.01, each box read alone. Each arm repeated its own losses
 exactly and the arms parted from step 3. The per-layer readings (P1 to P4)
-held and still hold. ``E4B_HYBRID_TRAIN_GATHER=rows`` keeps the old
-trajectory. The default moves on Mixtral by the owner's decision, not on a
-HELD reading; no mechanism is claimed.
+held and still hold. Lane MNULL (#2238, ``mnull-step-mixtral-l40s-1``: one
+L40S, 1,024 random token ids, 8 steps, three seeds) read that there the losses
+under ``tokens`` part from those under ``rows`` by no more than three times
+what a different valid rounding of the same gradient does (``G_B`` 0.0819,
+``G_N`` 0.1151), and that such a rounding alone parts them by more than 0.01.
+So in that regime the gap is no evidence of a token-gather defect; MNULL's
+reading covers that regime only (not 4,096 tokens, other cards, text or longer
+training). ``E4B_HYBRID_TRAIN_GATHER=rows`` keeps the old trajectory. The
+default moves on Mixtral by the owner's decision; no mechanism is claimed.
 
 ``_HybridProjFn.forward`` routes each bus's rows through that bus's grouped
 kernel — DRAM: ``cpu_grouped.gemv_nf4_grouped_cpu`` on the packed host
@@ -455,10 +461,14 @@ def enable_hybrid_train(model, arena_path: str, manifest, **kw) -> int:
     counters back.
 
     Mixtral-8x7B: a training run's loss under ``tokens`` departs from ``rows`` beyond lane HTG's P5 bar (the largest
-    gap between the arms' losses at the same step over eight steps, each box read alone: 0.0430 on an L40S and 0.3844
-    on an H100 NVL at 1,024 tokens, 0.0137 on an H100 NVL at 4,096; bar 0.01; each arm repeats itself exactly and
-    the arms part from step 3), while the per-layer readings (P1 to P4) hold. ``rows`` keeps the old trajectory. The
-    default moves there by the owner's decision, not on a HELD reading; no mechanism is claimed."""
+    gap between the arms' losses at the same step over eight steps, each box read alone: 0.0430 on an L40S and
+    0.3844 on an H100 NVL at 1,024 tokens, 0.0137 on an H100 NVL at 4,096; bar 0.01; each arm repeats itself exactly
+    and the arms part from step 3), while the per-layer readings (P1 to P4) hold. Lane MNULL (#2238,
+    ``mnull-step-mixtral-l40s-1``; one L40S, 1,024 random token ids, 8 steps, three seeds) read the losses under
+    ``tokens`` parting from ``rows`` by no more than three times what a different valid rounding of the same
+    gradient does (``G_B`` 0.0819, ``G_N`` 0.1151), and such a rounding alone by more than 0.01: in that regime only
+    (not 4,096 tokens, other cards, text or longer training) the gap is no evidence of a token-gather defect.
+    ``rows`` keeps the old trajectory. The default moves there by the owner's decision; no mechanism is claimed."""
     setting = _gather_setting()
     # Reads the fp32 expert absmax: a double-quantized one (E4B_ABSMAX_DQ=1) is refused by name.
     from ..absmax_dq import refuse_compressed_absmax
