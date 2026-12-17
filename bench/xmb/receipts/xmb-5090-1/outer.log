@@ -1,0 +1,30 @@
+KNOBS e4b=379d375580bbe897435602c5ad01f7b7e88323ab gnf4=30adb1bfa76f95f9ce4a4c29734b8f36de907eca model=Qwen/Qwen3-30B-A3B@ad44e777bcd18fa416d9da3bd8f70d33ebb85d39 min_disk_gb=120 min_ram_gb=64
+CUDA_PROBE ok torch=2.8.0+cu128 cc=12.0 name=NVIDIA_GeForce_RTX_5090
+XMB_DATA staged, sha256 68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5 (registered)
+NVIDIA GeForce RTX 5090, 32607 MiB, 615.71.09, 4, 16
+CPU(s):                                  48
+Model name:                              AMD Ryzen Threadripper 3960X 24-Core Processor
+MemTotal:       263786072 kB
+MemAvailable:   252986388 kB
+overlay         200G   80M  200G   1% /
+[2026-12-17T12:37:29Z] xmb: install: gnf4 @30adb1bfa76f95f9ce4a4c29734b8f36de907eca + e4b @379d375580bbe897435602c5ad01f7b7e88323ab, transformers 5.18.0, bitsandbytes 0.50.2, huggingface_hub < 2
+xmb tripwire OK 0.58.1 0.51.0 2.8.0+cu128 5.18.0 NVIDIA GeForce RTX 5090 (12, 0)
+xmb_reduce self-test OK (49 cases)
+xmb_box self-test OK (6 cases)
+premise rc=0: 72 passed in 41.32s
+premise ok (72 passed, none skipped)
+[2026-12-17T12:39:25Z] xmb: fetch Qwen/Qwen3-30B-A3B @ad44e777bcd18fa416d9da3bd8f70d33ebb85d39
+FETCH Qwen/Qwen3-30B-A3B@ad44e777bcd18fa416d9da3bd8f70d33ebb85d39 57G
+[2026-12-17T12:57:21Z] xmb: the warm-up and the arms, one process
+box rc=0
+XMB_LOAD {"seconds": 60.8, "n_fast": 48, "n_offloaded": 48}
+XMB_WARMUP {"moe_group": 1, "losses": [1.576081395149231, 1.6354700326919556, 1.8625160455703735, 2.0378735065460205], "stagings": 336, "guard": null}
+XMB_WARMUP {"moe_group": 2, "losses": [1.5891755819320679, 1.64057457447052, 1.856492519378662, 2.0570712089538574], "stagings": 528, "guard": {"moe_group": 2, "equal": false, "max_abs_diff": 0.019197702407836914, "max_rel_diff": 0.009420458309198486, "grouped": [1.5891755819320679, 1.64057457447052, 1.856492519378662, 2.0570712089538574], "stock": [1.576081395149231, 1.6354700326919556, 1.8625160
+XMB_WARMUP {"moe_group": 4, "losses": [1.5889207124710083, 1.6334164142608643, 1.856492519378662, 2.0570712089538574], "stagings": 528, "guard": {"moe_group": 4, "equal": false, "max_abs_diff": 0.019197702407836914, "max_rel_diff": 0.009420458309198486, "grouped": [1.5889207124710083, 1.6334164142608643, 1.856492519378662, 2.0570712089538574], "stock": [1.576081395149231, 1.6354700326919556, 1.862
+XMB_ARM {"tag": "G1a", "moe_group": 1, "heldout": 1.0708933910354972, "step0_losses": [1.576081395149231, 1.6354700326919556, 1.8625160455703735, 2.0378735065460205], "oom": null}
+XMB_ARM {"tag": "G2a", "moe_group": 2, "heldout": 1.1165424212813377, "step0_losses": [1.5891755819320679, 1.64057457447052, 1.856492519378662, 2.0570712089538574], "oom": null}
+XMB_ARM {"tag": "G4a", "moe_group": 4, "heldout": 1.07200638204813, "step0_losses": [1.5889207124710083, 1.6334164142608643, 1.856492519378662, 2.0570712089538574], "oom": null}
+XMB_ARM {"tag": "G4b", "moe_group": 4, "heldout": 1.086161877028644, "step0_losses": [1.5889207124710083, 1.6334164142608643, 1.856492519378662, 2.0570712089538574], "oom": null}
+XMB_ARM {"tag": "G2b", "moe_group": 2, "heldout": 1.0595695348456502, "step0_losses": [1.5891755819320679, 1.64057457447052, 1.856492519378662, 2.0570712089538574], "oom": null}
+XMB_ARM {"tag": "G1b", "moe_group": 1, "heldout": 1.0651903208345175, "step0_losses": [1.576081395149231, 1.6354700326919556, 1.8625160455703735, 2.0378735065460205], "oom": null}
+XMB_VERDICT {"verdict": "VOID", "per_g": {}, "reasons": ["self-pair G1b/G1a = 1.0456 outside [0.97, 1.03]", "self-pair G2b/G2a = 0.9065 outside [0.97, 1.03]"]}

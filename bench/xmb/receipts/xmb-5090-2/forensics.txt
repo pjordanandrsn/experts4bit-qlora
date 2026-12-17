@@ -1,0 +1,6 @@
+NVIDIA GeForce RTX 5090, 32607 MiB, 595.91.07, 5, 16
+CPU(s):                                  32
+Model name:                              AMD Ryzen 9 7950X 16-Core Processor
+MemTotal:       130976516 kB
+MemAvailable:   126524456 kB
+overlay         200G   32M  200G   1% /
