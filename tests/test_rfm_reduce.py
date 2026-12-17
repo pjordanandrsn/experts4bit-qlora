@@ -966,13 +966,43 @@ def _doubled(procs):
 def test_the_4096_token_fixture_reads_as_the_2048_token_run_twice():
     clean = rr.reduce_run(_clean())
     doc = rr.reduce_run(_doubled(_clean()), fixture_text=FIXTURE_16)
-    assert doc["verdicts"] == clean["verdicts"], (doc["verdicts"], doc["run_void"])
+    # Amendment 5: at the staged fixture P1 is reported, not a verdict; every other prediction reads as the 2,048 run's
+    assert clean["verdicts"]["P1"] == "HELD" and doc["verdicts"] == dict(clean["verdicts"], P1="REPORTED"), (
+        doc["verdicts"], doc["run_void"])
+    p1_2k, p1_4k = clean["numbers"]["P1"], doc["numbers"]["P1"]      # kept as a description: the counts double, rates hold
+    assert p1_4k["ratio"] == pytest.approx(p1_2k["ratio"]) and p1_4k["local_flips_2_47"] == 2 * p1_2k["local_flips_2_47"]
+    assert rr.LICENCE[("P1", "HELD")] not in doc["licence"] and rr.LICENCE[("P1", "HELD")] in clean["licence"]
     assert doc["fixture"] == {"batch": 16, "seq": 256, "tokens": 4096}
     n2, n4 = clean["numbers"]["P2"], doc["numbers"]["P2"]
     key = next(k for k in n2 if k.startswith("local_flips_1_"))
     assert n4[key] == 2 * n2[key] and n4["share_d10"] == pytest.approx(n2["share_d10"])
     assert (rr.BATCH, rr.TOKENS) == (8, 2048), "the run's fixture does not outlive the run"
     assert "fixture" not in clean, "without a fixture file the verdict document is Amendment 4's"
+
+
+def test_a_family_run_at_the_staged_fixture_scopes_its_licence_to_4096_tokens_and_describes_p1():
+    model = fam.FAMILIES["mixtral"]["model"]
+    two_k = rr.reduce_run(_family_clean("mixtral"), family_text=_env("mixtral"))
+    four_k = rr.reduce_run(_doubled(_family_clean("mixtral")), family_text=_env("mixtral"), fixture_text=FIXTURE_16)
+    assert two_k["verdicts"]["P1"] == "HELD" and four_k["verdicts"]["P1"] == "REPORTED", four_k["run_void"]
+    assert four_k["verdicts"]["P2"] == two_k["verdicts"]["P2"] and four_k["verdicts"]["P3"] == "HELD"
+    assert "for 2,048 tokens of the Alpaca text" in two_k["licence"][-1] and "description" not in two_k["licence"][-1]
+    scope = four_k["licence"][-1]
+    assert "for 4,096 tokens of the Alpaca text" in scope and "2,048 tokens of the Alpaca" not in scope
+    assert (f"P1 on {model} at 4,096 tokens is a description, not a verdict (RFM Amendment 5): it neither confirms nor "
+            "replaces the 2,048-token reading") in scope
+    assert f"{model}: " + rr.LICENCE[("P1", "HELD")] not in four_k["licence"]
+
+
+def test_a_staged_fixture_leaves_an_untested_or_void_p1_as_it_is():
+    """Only a reading becomes a description: with nothing read there is nothing to describe."""
+    procs = _clean()
+    _swap_row(procs[("C", 2)], "local0", 5, (0, 1, 2, 3), "c2-odd")         # arm C does not repeat itself
+    doc = rr.reduce_run(_doubled(procs), fixture_text=FIXTURE_16)
+    assert doc["verdicts"] == {"P1": "UNTESTED", "P2": "UNTESTED", "P3": "HELD", "P4": "REPORTED"}, doc["run_void"]
+    bad = _doubled(_clean())
+    del bad[("C", 2)]                                                      # and with arm C incomplete, VOID stays VOID
+    assert rr.reduce_run(bad, fixture_text=FIXTURE_16)["verdicts"]["P1"] == "VOID"
 
 
 def test_a_fixture_that_is_not_the_staged_one_does_not_bind():
