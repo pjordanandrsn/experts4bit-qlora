@@ -1,0 +1,45 @@
+{
+ "schema": "htg-verdict/1",
+ "run_void": [
+  "standalone B: a receipt is missing"
+ ],
+ "verdicts": {
+  "P1": "VOID",
+  "P2": "VOID",
+  "P3": "VOID",
+  "P4": "HELD",
+  "P5": "HELD"
+ },
+ "cells": {
+  "P1": {
+   "A/L0/grad": "HELD",
+   "A/L0/no_grad": "HELD",
+   "A/L47/grad": "HELD",
+   "A/L47/no_grad": "HELD",
+   "B/missing": "VOID"
+  },
+  "P2": {
+   "A/L0/gate_up_lora_A": "HELD",
+   "A/L0/gate_up_lora_B": "HELD",
+   "A/L0/down_lora_A": "HELD",
+   "A/L0/down_lora_B": "HELD",
+   "A/L47/gate_up_lora_A": "HELD",
+   "A/L47/gate_up_lora_B": "HELD",
+   "A/L47/down_lora_A": "HELD",
+   "A/L47/down_lora_B": "HELD",
+   "B/missing": "VOID"
+  },
+  "P3": {
+   "A/L0": "HELD",
+   "A/L47": "HELD",
+   "B/missing": "VOID"
+  },
+  "P4": {
+   "A/L0": "HELD"
+  },
+  "P5": {
+   "A": "HELD"
+  }
+ },
+ "licence": "nothing is licensed; the flag stays opt-in at rows; one re-ask may be registered by amendment"
+}

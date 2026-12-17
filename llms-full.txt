@@ -2390,6 +2390,15 @@ cover the 4,096-token fixture or other cards, and it claims no mechanism.
 `e4b.train.mnull.gather-order-gap-against-a-rounding-null.mixtral.l40s.2026-12-17`,
 `e4b.train.mnull.rounding-null-beyond-htg-bar.mixtral.l40s.2026-12-17` ([results](../bench/mnull/RESULTS-mnull.md)).
 
+**At 4,096 tokens the token gather reads the same on Hopper and Ada; on an RTX 5090 the training step does not fit.**
+Lane HTG read `E4B_HYBRID_TRAIN_GATHER=tokens` against `rows` again at four times the tokens (Qwen3-30B-A3B at bf16,
+4,096 random token ids), on the CPU fix of #2207. On an H100 NVL and an L40S, one layer's forward allocates 257.00 and
+256.53 MiB less (bar 224 MiB), the output and adapter gradients are the same bytes, the input gradient moves by at most
+4.76e-3, and eight steps' losses stay within 0.0023 (bar 0.01). On an RTX 5090 the forward reads the same (255.01 MiB
+less), but eight training steps do not fit in its 32 GB in either arm, so no loss was compared there.
+`e4b.train.htg.token-gather.qwen3.h100nvl.4k.2026-12-16`, `e4b.train.htg.token-gather.qwen3.l40s.4k.2026-12-16`,
+`e4b.train.htg.token-gather.qwen3.5090.4k.2026-12-16` ([results](../bench/htg/RESULTS-htg-4k.md)).
+
 ### Serving
 
 **`serve_paged` decodes under bucketed CUDA graphs by default:** 5.597× the eager server with 16 requests (the smaller
@@ -3815,6 +3824,9 @@ Active claims (projection of docs/claims.json, each quoted up to 320 characters;
 - e4b.parity.rfm.local-flip-margin.qwen3.l40s.2026-12-16 [measured]: Lane RFM's Ada box (Amendment 2), the same run: all 2,590 top-8 sets that flip over layers 1 to 47 (of 96,256 decisions) when each layer reads the bf16 path's own input sit within 2 bf16 ulps of a tie between the router's 8th and 9th logits (bar: 0.90 within 4 ulps), 0.564 of them in their layer's bottom decile of the …
 - e4b.parity.rfm.route-flips-accumulate.qwen3.5090.2026-12-16.second-host [measured]: Lane RFM's replication box (Amendment 3), an RTX 5090 on a second machine, Qwen3-30B-A3B (NF4 experts on e4b's per-expert reference loop) on 2,048 tokens of Alpaca text: computing the experts in fp32 instead of bf16 from the same NF4 bytes flips the router's top-8 set at 2,077 of 94,208 decisions over layers 2 to 47 …
 - e4b.parity.rfm.local-flip-margin.qwen3.5090.2026-12-16.second-host [measured]: Lane RFM's replication box (Amendment 3), the same run: all 2,157 top-8 sets that flip over layers 1 to 47 (of 96,256 decisions) when each layer reads the bf16 path's own input sit within 2 bf16 ulps of a tie between the router's 8th and 9th logits (bar: 0.90 within 4 ulps), 0.591 of them in their layer's bottom decile …
+- e4b.train.htg.token-gather.qwen3.h100nvl.4k.2026-12-16 [measured]: Lane HTG at 4,096 tokens on one H100 NVL (Hopper; Amendment 6, the re-ask on the CPU 512-group fix of #2207), Qwen3-30B-A3B at bf16 on a fixture of 4,096 random token ids: with E4B_HYBRID_TRAIN_GATHER=tokens against rows, one hybrid-training layer-0 forward on the all-VRAM placement allocates 257.00 MiB less (5,908.59 …
+- e4b.train.htg.token-gather.qwen3.l40s.4k.2026-12-16 [measured]: Lane HTG at 4,096 tokens on one L40S (Ada; Amendment 8, on the CPU 512-group fix of #2207), Qwen3-30B-A3B at bf16 on a fixture of 4,096 random token ids: with E4B_HYBRID_TRAIN_GATHER=tokens against rows, one hybrid-training layer-0 forward on the all-VRAM placement allocates 256.53 MiB less (5,908.90 against 6,165.43 …
+- e4b.train.htg.token-gather.qwen3.5090.4k.2026-12-16 [measured]: Lane HTG at 4,096 tokens on one RTX 5090 (Blackwell; Amendment 9, on the CPU 512-group fix of #2207), Qwen3-30B-A3B at bf16 on a fixture of 4,096 random token ids: with E4B_HYBRID_TRAIN_GATHER=tokens against rows, one hybrid-training layer-0 forward on the all-VRAM placement allocates 255.01 MiB less (5,908.90 against …
 
 Open items (no evidence either way):
 
@@ -3822,4 +3834,4 @@ Open items (no evidence either way):
 - e4b.open.tr2-repro-gap [open]: OPEN: no shipped tool bakes the arena. TRAIN_ARENA takes a path to a pre-baked arena, is undocumented in train.py --help, and nvme_arena.bake_expert_tensors only RELOCATES pre-quantised tensors, so reproducing the TR2 training receipt from published artifacts requires writing a quantise-and-emit step yourself (~60 …
 - e4b.open.int8-offload-confounded [open]: OPEN/DOWNGRADED: 'int8-offload posts the best training eval' is confounded. The audit found an evaluator offset (0.0026-0.0054) the same order as the placement gaps being claimed (0.0015-0.0108), and the bundle's consolidated CSV mislabels host for 6 of 12 repeat jobs.
 
-(501 active claims listed, 3 open, 0 projected; retired and superseded claims are omitted on purpose.)
+(504 active claims listed, 3 open, 0 projected; retired and superseded claims are omitted on purpose.)
