@@ -1,0 +1,33 @@
+[2026-12-16T22:05:53Z] tpeak: install: gnf4 @b4c44dbf2a4847ab64850830263bc6c26242347c + e4b @4c37f4e5384439545c5087c6171350ccaa568fc2, transformers 5.18.0; gnf4 @f0f78573e8a8fee5ee3dcced55f00af9b65c24ac beside it
+tpeak tripwire OK (post) 0.58.1 0.51.0 /opt/conda/lib/python3.11/site-packages/nf4_qlora.py 2.8.0+cu128 5.18.0 NVIDIA H100 NVL (9, 0)
+tpeak tripwire OK (pre) 0.58.1 0.51.0 /root/tpeak-work/gnf4-pre/nf4_qlora.py 2.8.0+cu128 5.18.0 NVIDIA H100 NVL (9, 0)
+NVIDIA H100 NVL, 95830 MiB, 595.91.07, 5, 16
+Model name:                              AMD EPYC 9534 64-Core Processor
+MemTotal:       1584940888 kB
+MemAvailable:   1523249004 kB
+overlay         160G  488M  160G   1% /
+[2026-12-16T22:06:49Z] tpeak: dataset alpaca (tp4_alpaca.py: unsloth/alpaca-cleaned @ pinned revision)
+dataset alpaca sha256=5324987afa4042556953026289e8dbdbe8a936b32832ed9e603b9192b706a2fb
+[2026-12-16T22:06:52Z] tpeak: fetch Qwen/Qwen3-30B-A3B @ad44e777bcd18fa416d9da3bd8f70d33ebb85d39
+qwen3: fetched 57G
+prepare rc=0 TPEAK_TOKENS {"sha256": "14a2c4d1c7d552e6d552d24e7cbf606503f3c237e8c57240237286304841dcd2", "ds_sha256": "5324987afa4042556953026289e8dbdbe8a936b32832ed9e603b9192b706a2fb", "train_examples": 1200, "eval_examples": 48, "train_rows_available"
+[2026-12-16T22:12:44Z] tpeak: arm fd8 (grouped-nf4-gemm post)
+fd8 rc=0 TPEAK_RECEIPT {"arm": "fd8", "status": "ok", "brackets": 3257, "calls": 3072, "why": null}
+[2026-12-16T22:14:16Z] tpeak: arm pre8 (grouped-nf4-gemm pre)
+pre8 rc=0 TPEAK_RECEIPT {"arm": "pre8", "status": "ok", "brackets": 3257, "calls": 3072, "why": null}
+[2026-12-16T22:15:47Z] tpeak: arm fd32 (grouped-nf4-gemm post)
+fd32 rc=0 TPEAK_RECEIPT {"arm": "fd32", "status": "ok", "brackets": 3257, "calls": 3072, "why": null}
+[2026-12-16T22:17:47Z] tpeak: arm pre32 (grouped-nf4-gemm pre)
+pre32 rc=0 TPEAK_RECEIPT {"arm": "pre32", "status": "ok", "brackets": 3257, "calls": 3072, "why": null}
+[2026-12-16T22:19:47Z] tpeak: arm cd8 (grouped-nf4-gemm post)
+cd8 rc=0 TPEAK_RECEIPT {"arm": "cd8", "status": "ok", "brackets": 3257, "calls": 3072, "why": null}
+[2026-12-16T22:21:17Z] tpeak: arm cl8 (grouped-nf4-gemm post)
+cl8 rc=0 TPEAK_RECEIPT {"arm": "cl8", "status": "ok", "brackets": 3257, "calls": 3072, "why": null}
+[2026-12-16T22:22:47Z] tpeak: arm f32a8 (grouped-nf4-gemm post)
+f32a8 rc=0 TPEAK_RECEIPT {"arm": "f32a8", "status": "ok", "brackets": 3257, "calls": 3072, "why": null}
+[2026-12-16T22:24:22Z] tpeak: arm keep8 (grouped-nf4-gemm post)
+keep8 rc=0 TPEAK_RECEIPT {"arm": "keep8", "status": "ok", "brackets": 1721, "calls": 1536, "why": null}
+[2026-12-16T22:25:47Z] tpeak: arm ref8 (grouped-nf4-gemm post)
+ref8 rc=0 TPEAK_RECEIPT {"arm": "ref8", "status": "ok", "brackets": 2489, "calls": 0, "why": null}
+reduce rc=0 TPEAK {"verdicts": {"P0": "FALSIFIED", "P1": "HELD", "P2": "HELD", "P3": "HELD", "P4": "HELD", "P5": "HELD", "P6": "HELD"}, "R1": "KEEP", "R2": "NO CHANGE", "void": []}
+TPEAK done: 9 of 9 arm receipts

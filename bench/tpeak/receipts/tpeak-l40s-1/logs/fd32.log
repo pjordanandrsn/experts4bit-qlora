@@ -1,0 +1,19 @@
+[22:25:21] loading /root/.cache/huggingface/hub/models--Qwen--Qwen3-30B-A3B/snapshots/ad44e777bcd18fa416d9da3bd8f70d33ebb85d39 via streaming 4-bit loader (CPU-RAM-light)...
+[22:25:21]   host CPUs: 128 visible, quota 30.72, torch threads 64, OMP_NUM_THREADS=None
+[22:25:21]   checkpoint: local directory /root/.cache/huggingface/hub/models--Qwen--Qwen3-30B-A3B/snapshots/ad44e777bcd18fa416d9da3bd8f70d33ebb85d39
+[22:25:21]   fusing + quantizing experts (up to 48x128) to nf4 (streaming)...
+[22:25:41]   quantized experts on 48/48 MoE layers (128 experts each)
+[22:25:41]   loading non-expert weights (attention/embeddings/router/norms/dense-mlp)...
+[22:25:47] [absmax-dq] 48 expert stacks: absmax 1.812 GB -> 0.460 GB (3.938x, bitsandbytes nested statistics)
+[22:25:47] attn LoRA 192 projs | train experts=True attn=True router=False
+[22:25:48] [fast-train] 48 ExpertsLoRA wrapper(s) on the fused path (dgrad=True); chunked LM loss installed by enable_fast_train
+[22:25:48] loaded. trainable: 321,257,472 (lora 321,257,472 + router 0) | offload=off | GPU mem: 18.74 GB
+[22:25:48] preparing dataset (alpaca, response-only loss)...
+[22:25:49] held-out eval loss BEFORE: 2.4342
+[22:25:49] training: 8 steps x grad_accum 2 (seq<= 128), lr=0.0002, cosine+warmup, eval every 1000
+[22:26:00]   step 1/8  loss 1.744  ema 1.744  (10.9s/step, 749 tok/s)
+[22:27:44] training done in 116s | peak GPU mem: 20.78 GB (offload=off)
+[22:27:44] [tr1-census] wrote /root/tpeak-work/out/fd32/tr1_census.json (8 steps)
+[22:27:45] held-out eval loss: BEFORE 2.4342 -> AFTER 1.7285 (delta -0.7058) | best inf
+[22:27:45] saved final adapter (576 tensors) -> /root/tpeak-work/out/fd32/adapter_last.pt ; best kept at adapter_best.pt
+TPEAK_RECEIPT {"arm": "fd32", "status": "ok", "brackets": 3257, "calls": 3072, "why": null}

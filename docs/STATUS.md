@@ -127,6 +127,17 @@ grouped-nf4-gemm#594 lowers a 32 × 128 step's peak 0.123 GB (requested), within
 `e4b.train.tpeak.peak-bracket.qwen3.5090.2026-12-16`, `e4b.train.tpeak.estimate-vs-peak.qwen3.5090.2026-12-16`,
 `e4b.train.tpeak.gnf4-594.qwen3.5090.2026-12-16` ([results](../bench/tpeak/RESULTS-tpeak.md)).
 
+**The same census on Ada and Hopper** (TPEAK Amendment 1, one L40S and one H100 NVL, each read on its own). The L40S reads
+as the RTX 5090: the same brackets bind, and the estimate under-prices 8 × 128 by 0.153 GB and fp32 adapters by 0.622 GB. On
+the H100 NVL the 8 × 128 peak is 23.189 GB, with sm_90's two 32 MiB cuBLAS workspaces live where other cards have 8.5 MB ones,
+and the 32 × 128 peak is a MoE backward (22.937 GB): grouped-nf4-gemm's sm_90 grouped_mm route holds a 0.749 GB dequantized
+expert stack there. So on Hopper the estimate under-prices all three shapes (by 0.197, 0.116 and 0.678 GB) and #594 moves no
+bracket's peak. R1 and R2 read as on the RTX 5090 on both cards.
+`e4b.train.tpeak.peak-bracket.qwen3.l40s.2026-12-16`, `e4b.train.tpeak.estimate-vs-peak.qwen3.l40s.2026-12-16`,
+`e4b.train.tpeak.gnf4-594.qwen3.l40s.2026-12-16`, `e4b.train.tpeak.peak-bracket.qwen3.h100nvl.2026-12-16`,
+`e4b.train.tpeak.estimate-vs-peak.qwen3.h100nvl.2026-12-16`, `e4b.train.tpeak.gnf4-594.qwen3.h100nvl.2026-12-16`
+([results](../bench/tpeak/RESULTS-tpeak-a1.md)).
+
 **On packed 4,096-token rows, Unsloth 2026.9.14 spends 1.161× e4b's GPU time per step (medians of two draws).** The
 wall-clock ratio follows the host: 1.472 on the profiled host, 1.287 and 1.773 on two others. At e4b's defaults its
 training phase peaks 1.04 GB above Unsloth's 24.86 GB (medians of two draws), and 0.30 GB above with the opt-in
@@ -639,9 +650,11 @@ Superseded and retired readings are not repeated here. The register keeps each w
   margin ([results](../bench/hp2/RESULTS-HP2.md)). Neither makes a parity, ahead or behind claim. The held-out losses in
   "Training against other frameworks" above are each framework's own in-loop reading, not a shared evaluator's. HPN
   ([design](../bench/hpn/HPN-DESIGN.md), $0 on an RTX A2000) reads where the evaluator-vs-in-loop gap comes from.
-- **`estimate_qlora_footprint` under-prices e4b's own training peak** at 8 × 128 tokens per micro-batch and with fp32
-  adapters (lane TPEAK). The registration lets a fix naming the missing items be proposed; none has been.
-  `e4b.train.tpeak.estimate-vs-peak.qwen3.5090.2026-12-16`
+- **`estimate_qlora_footprint` against e4b's own training peak.** As registered it under-prices 8 × 128 tokens per
+  micro-batch and fp32 adapters on all three cards read, and 32 × 128 on an H100 NVL (lane TPEAK). #2225 has since changed the
+  estimate to price the items those reads name, leaving the allocator's rounding to the caller; no box has run at the changed
+  estimate. `e4b.train.tpeak.estimate-vs-peak.qwen3.5090.2026-12-16`,
+  `e4b.train.tpeak.estimate-vs-peak.qwen3.l40s.2026-12-16`, `e4b.train.tpeak.estimate-vs-peak.qwen3.h100nvl.2026-12-16`
 - **Older documents' debts:** `POST_AUDIT_WORK_QUEUE.md` (Q1–Q4), `TRAIN_PLACEMENT_CERTIFICATE.md` (a scoped S10),
   `LAYOUT_FACTS.md` (training determinism UNKNOWN), and `support_matrix.md`'s footer hash, which no longer matches its
   bytes and is recorded, not fixed, because the file is anchored.
