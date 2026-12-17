@@ -3,7 +3,7 @@
   "work_id": "experts4bit-qlora#2275",
   "role": "CTO",
   "agent_env": "POD_LAUNCH_AGENT",
-  "preregistration": "experts4bit-qlora bench/xff/XFF-PREREG.md, at the launch commit",
+  "preregistration": "experts4bit-qlora bench/xff/XFF-PREREG.md with Amendment 1 (bench/xff/XFF-PREREG-AMENDMENT-1.md), at the launch commit",
   "hypothesis": "Registered rule (XFF-PREREG.md), family olmoe (allenai/OLMoE-1B-7B-0924-Instruct @ 7f1c97f4): with experts offloaded and enable_fast_train(dgrad=True), step 0 of P140's fixture (811 real tokens, 12,976 decisions) on one RTX 5090, two processes (xff_box.py --router bf16, then fp32: FRL's switch) each run layer_major_step at moe_group 1, 2, 4 with the change's guards, recorded passes G1a G2 G4 G1b with every layer's top-k routes, and a replay of each router alone at each row count (XFR's helpers, imported unchanged). P2 (the family's answer): XFR's rule on accumulated flips at g = 4, r = A_f4 / A_b4, HELD if r's exact 95% upper bound is below 0.5, FALSIFIED if its lower bound is above 0.5, UNTESTED below 200 bf16 flips; predicted r about 0.2. P5: no decision changes under fp32. P4: the fp32 g = 4 guard gap at most 0.8 of the box's own bf16 gap, UNTESTED under a bf16 gap of 1e-4. P0 identity per router; P1 and P3 reported; VOID and UNTESTED as registered.",
   "expected_result": "receipts .../__XFF_RUN_ID__/tc1/: the xff tripwire line, xff_bf16.json, xff_fp32.json, verdict.json, summary.txt, versions.txt, forensics.txt, logs/ (the staged data slice data.json travels back and is never committed).",
   "success_criteria": "the tripwire and the premise (72 passed, none skipped) pass, both processes write their records, the reducer writes verdict.json; the receipts are fetched and the box is torn down.",

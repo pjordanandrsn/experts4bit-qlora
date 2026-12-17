@@ -9,7 +9,8 @@
 # bench/tc1/tc1_drive.sh as its TC1_RUNNER, so it speaks tc1_drive's contract: the nonce handshake (TC1_RUN_NONCE within
 # 30 s), summary.txt one line per finished phase, TC1_EXIT_CODE.<nonce> / TC1_SUCCESS.<nonce> / TP_DONE.<nonce> at the end --
 # a refusal writes them too.
-# Refusals: env lever set 9, pins/tripwire 9, CUDA unusable 18, torch not the pin 28, card class 15, disk 13, host RAM 16,
+# Refusals: an unregistered xff_family.env 9, a gated family without a staged HF token 9 (Amendment 1), env lever set 9,
+# pins/tripwire 9, CUDA unusable 18, torch not the pin 28, card class 15, disk 13, host RAM 16,
 # data slice 19, a dud box or the fetch 10, self-tests 21, premise 25, reducer 22. Nothing here creates, destroys or approves compute.
 set -uo pipefail
 W=/root/tc1; cd "$W" || exit 9
@@ -28,9 +29,14 @@ PREMISE_PASSED=72                                                     # test_lay
 # ---- the family: one row of xff_family.py, named by the staged xff_family.env (refused before anything is installed)
 for f in xff_family.py xff_family.env; do [ -s "$W/$f" ] || { echo "STAGE MISSING: $f" | tee -a summary.txt; finish 9; }; done
 mapfile -t FAMF < <(python "$W/xff_family.py" "$W/xff_family.env" 2> logs/family.log)
-[ "${#FAMF[@]}" = 8 ] || { cat logs/family.log; echo "FAMILY REFUSED: xff_family.env is not one registered family" | tee -a summary.txt; finish 9; }
+[ "${#FAMF[@]}" = 9 ] || { cat logs/family.log; echo "FAMILY REFUSED: xff_family.env is not one registered family" | tee -a summary.txt; finish 9; }
 FAMILY=${FAMF[0]}; MODEL=${FAMF[1]}; MODEL_REV=${FAMF[2]}; MIN_DISK_GB=${FAMF[3]}; MIN_RAM_GB=${FAMF[4]}
-N_LAYERS=${FAMF[5]}; FETCH_ALARM=${FAMF[6]}; PROCESS_ALARM=${FAMF[7]}
+N_LAYERS=${FAMF[5]}; FETCH_ALARM=${FAMF[6]}; PROCESS_ALARM=${FAMF[7]}; GATED=${FAMF[8]}
+# Amendment 1: a gated repository (Mixtral) needs the token the driver stages; without it the fetch would fail on a paid box
+# after the install. The token is never read or printed here, only tested for presence.
+if [ "$GATED" = 1 ] && [ ! -s /root/.cache/huggingface/token ]; then
+  echo "FAMILY REFUSED: $FAMILY's repository is gated and no Hugging Face token was staged" | tee -a summary.txt; finish 9
+fi
 [ "$GNF4_SHA" = "$GNF4_PIN" ] || { echo "PIN REFUSED: GNF4_SHA=$GNF4_SHA is not the registered $GNF4_PIN" | tee -a summary.txt; finish 9; }
 # ---- every lever at its default: no e4b / grouped-nf4-gemm / trainer variable but the launcher's two pins
 BAD=$(env | cut -d= -f1 | grep -E '^(E4B_|GNF4_|NF4_QLORA_)|^(LAYER_MAJOR|OFFLOAD_EXPERTS|OFFLOAD_PIN|TRAIN_ARENA|TRITON_INTERPRET)$' \
@@ -146,7 +152,7 @@ for v in bf16 fp32; do
   perl -e "alarm $PROCESS_ALARM; exec @ARGV" python xff_box.py --family "$FAMILY" --router "$v" --model "$snap" --revision "$MODEL_REV" --data data.json \
     --outdir "$W" > "logs/box_$v.log" 2>&1
   rc=$?
-  { echo "box $v rc=$rc"; grep -a "^XFF_LOAD\|^XFF_REFUSED" "logs/box_$v.log" | tail -1; } | tee -a summary.txt
+  { echo "box $v rc=$rc"; grep -a "^XFF_LOAD\|^XFF_REFUSED\|^XFR REFUSED\|^SystemExit" "logs/box_$v.log" | tail -1; } | tee -a summary.txt
   grep -a "^XFR_WARMUP\|^XFF_STOP\|^XFF_PASS\|^XFF_ERROR\|^XFF_DONE" "logs/box_$v.log" | cut -c1-400 | tee -a summary.txt
   [ "$rc" = 0 ] || { tail -8 "logs/box_$v.log" | cut -c1-300 | tee -a summary.txt; echo "THE $v PROCESS FAILED (rc=$rc): the reducer reads what exists" | tee -a summary.txt; }
 done

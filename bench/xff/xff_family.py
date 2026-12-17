@@ -28,7 +28,8 @@ _SOFTMAX = "router_probs = torch.nn.functional.softmax(router_logits, dtype=torc
 # XFF-PREREG.md "The families", "The fixture" and "The boxes and the spend". The model, revision, layers, experts, top_k,
 # hidden, router and router_lines are RFM's table (tests/test_xff_kit.py asserts they agree with bench/rfm/rfm_family.py);
 # widths and lengths are step 0 of P140's plan counted with the pinned tokenizer under transformers 5.18.0; weights_dtype
-# is what the stock router hands on (FRL's probe); the floors, the download and the alarms are the registration's.
+# is what the stock router hands on (FRL's probe); the floors and the alarms are the registration's (Mixtral's fetch alarm
+# by Amendment 1); gated: the repository needs a staged Hugging Face token (Amendment 1: refused before the install).
 FAMILIES = {
     "olmoe": {
         "model": "allenai/OLMoE-1B-7B-0924-Instruct", "revision": "7f1c97f440f06ce36705e4f2b843edb5925f4498",
@@ -37,7 +38,7 @@ FAMILIES = {
         "router_lines": (_LOGITS, _SOFTMAX, _TOPK),
         "weights_dtype": "torch.bfloat16",
         "widths": (64, 96, 175, 254), "lengths": ((64, 30), (86, 96), (175, 32), (74, 254)), "real_tokens": 811,
-        "min_disk_gb": 60, "min_ram_gb": 64, "fetch_alarm_s": 1800, "process_alarm_s": 1200,
+        "min_disk_gb": 60, "min_ram_gb": 64, "fetch_alarm_s": 1800, "process_alarm_s": 1200, "gated": 0,
     },
     "mixtral": {
         "model": "mistralai/Mixtral-8x7B-Instruct-v0.1", "revision": "eba92302a2861cdc0098cc54bc9f17cb2c47eb61",
@@ -46,12 +47,12 @@ FAMILIES = {
         "router_lines": (_LOGITS, "router_probs = torch.nn.functional.softmax(router_logits.float(), dim=-1)", _TOPK),
         "weights_dtype": "torch.float32",
         "widths": (68, 103, 179, 266), "lengths": ((68, 32), (94, 103), (179, 35), (84, 266)), "real_tokens": 861,
-        "min_disk_gb": 150, "min_ram_gb": 98, "fetch_alarm_s": 3000, "process_alarm_s": 1800,
+        "min_disk_gb": 150, "min_ram_gb": 98, "fetch_alarm_s": 3600, "process_alarm_s": 1800, "gated": 1,
     },
 }
 
 # What the runner reads, one line each, in this order.
-FIELDS = ("name", "model", "revision", "min_disk_gb", "min_ram_gb", "layers", "fetch_alarm_s", "process_alarm_s")
+FIELDS = ("name", "model", "revision", "min_disk_gb", "min_ram_gb", "layers", "fetch_alarm_s", "process_alarm_s", "gated")
 
 _LINE = re.compile(r"XFF_FAMILY=([a-z0-9]+)")
 

@@ -71,6 +71,11 @@ def run(a):
     if staged is not None and staged != a.family:
         print(f"XFF_REFUSED the staged {FAM.ENV_FILE} names {staged}, the process was asked for {a.family}", flush=True)
         return REFUSED
+    if not a.smoke and os.path.basename(os.path.normpath(a.model)) != a.revision:
+        # snapshot_download's directory is named for the commit it holds: the recorded revision is the loaded one
+        print(f"XFF_REFUSED the model directory {os.path.basename(os.path.normpath(a.model))!r} is not the snapshot of "
+              f"revision {a.revision!r}", flush=True)
+        return REFUSED
     device = "cuda" if (torch.cuda.is_available() and not a.smoke) else "cpu"
     t0 = time.perf_counter()
     tok, pad_id, model, n_fast, handles, kit = X.load(a.model, device, a.smoke, a.router)

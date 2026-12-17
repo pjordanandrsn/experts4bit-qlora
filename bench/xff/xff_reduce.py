@@ -345,6 +345,7 @@ def reduce(recs, family):
     if nb:
         res["numbers"]["P1"] = {"A_b2": nb["G2"]["A"], "A_b4": nb["G4"]["A"], "D": nb["decisions"],
                                 "A_b4_share": nb["G4"]["A"] / nb["decisions"], "gap_b": nb["gap"], "flagged": why}
+    flagged = {v: b[v]["repeats"] for v in VARIANTS if b[v]["repeats"]}
     # P2
     s, why = state(VARIANTS)
     if s:
@@ -362,6 +363,7 @@ def reduce(recs, family):
                                  "tie_share": res["numbers"][v]["ties"]["share"],
                                  "R4_changed_weight_rows": sum(res["numbers"][v]["R4"]["changed_rows"]["weights"])}
                                 if p3[v] == "REPORTED" else "VOID") for v in VARIANTS}
+    res["numbers"]["P3"]["flagged"] = flagged          # a repeat failure: P3 is reported with it flagged
     # P4
     s, why = state(VARIANTS)
     if s:
@@ -477,6 +479,7 @@ def self_test():
     assert (sm["D"], sm["dispatches"], sm["micro_batches"]) == (27_552, {1: 0, 2: 128, 4: 64}, {1: 0, 2: 256, 4: 256})
     assert (so["weights_dtype"], sm["weights_dtype"]) == ("torch.bfloat16", "torch.float32") and (so["k"], sm["k"]) == (8, 2)
     assert p4(0.008, 0.01) == ("HELD", None) and p4(0.0081, 0.01)[0] == "FALSIFIED" and p4(1.0, 9.9e-5)[0] == "UNTESTED"
+    assert p4(8e-5, 1e-4) == ("HELD", None) and p4(1.0, 1e-4)[0] == "FALSIFIED"          # the floor itself is tested
     n += 1
     for fam in ("olmoe", "mixtral"):
         def run(bb, ff):
@@ -514,6 +517,12 @@ def self_test():
         f["passes"]["G1b"]["diff_vs_G1a"][1] = _diff(sets=[3])
         r = run(syn("bf16", a4=1000), f)
         assert [r["verdicts"][k] for k in ("P1", "P2", "P4", "P5")] == ["REPORTED", "UNTESTED", "UNTESTED", "UNTESTED"], r
+        assert r["verdicts"]["P3"] == "REPORTED" and r["numbers"]["P3"]["flagged"] == {"fp32": ["G1b does not repeat G1a"]}
+        f = syn("fp32", a4=800)
+        f["passes"]["G1a"]["losses_hex"] = list(reversed(f["passes"]["G1a"]["losses_hex"]))
+        f["passes"]["G1b"]["losses_hex"] = f["passes"]["G1a"]["losses_hex"]
+        r = run(syn("bf16", a4=1000), f)
+        assert r["verdicts"]["P2"] == "UNTESTED" and "warm-up's g = 1" in r["reasons"]["P2"][0], r["reasons"]
         f = syn("fp32", a4=800)
         f["passes"]["G4"]["losses_hex"] = list(reversed(f["passes"]["G4"]["losses_hex"]))
         assert run(syn("bf16", a4=1000), f)["verdicts"]["P2"] == "UNTESTED"
@@ -550,7 +559,23 @@ def self_test():
                        lambda b, f: (b, {**f, "family": other}),
                        lambda b, f: ({**b, "frl_switch": {"router": "bf16", "probe": {"weights_dtype": wrong_w}}}, f),
                        lambda b, f: (b, {**f, "receipt": {**f["receipt"], "evidence": [{**e, "weights_dtypes": [wrong_w]}
-                                                                                       for e in f["receipt"]["evidence"]]}})):
+                                                                                       for e in f["receipt"]["evidence"]]}}),
+                       lambda b, f: (b, {**f, "versions": {**f["versions"], "cc": [8, 9]}}),
+                       lambda b, f: (b, {**f, "versions": {**f["versions"], "gpu": "NVIDIA L40S"}}),
+                       lambda b, f: (b, {**f, "receipt": {**f["receipt"], "tf32_at_receipt": {"allow_tf32": True,
+                                                                         "float32_matmul_precision": "high"}}}),
+                       lambda b, f: (b, {**f, "receipt": {**f["receipt"], "tf32_at_start": {"allow_tf32": True,
+                                                                         "float32_matmul_precision": "highest"}}}),
+                       lambda b, f: ({**b, "ckpt": {"layers": spec(fam)["n"], "mode": "nonreentrant"}}, f),
+                       lambda b, f: (b, {**f, "ckpt": {"layers": spec(fam)["n"] - 1, "mode": "reentrant"}}),
+                       lambda b, f: (b, {**f, "passes": {**f["passes"], "G4": {**f["passes"]["G4"], "counts": {
+                           **f["passes"]["G4"]["counts"], "rows": [1] * spec(fam)["n"]}}}}),
+                       lambda b, f: (b, {**f, "passes": {**f["passes"], "G2": {**f["passes"]["G2"], "counts": {
+                           **f["passes"]["G2"]["counts"], "recompute_calls": [1] * spec(fam)["n"]}}}}),
+                       lambda b, f: (b, {**f, "passes": {**f["passes"], "G4": {**f["passes"]["G4"], "counts": {
+                           **f["passes"]["G4"]["counts"], "kept_calls": [2] * spec(fam)["n"]}}}}),
+                       lambda b, f: (b, {**f, "passes": {**f["passes"], "G1b": {**f["passes"]["G1b"],
+                                                                                "adapter_sha_at_start": "other"}}})):
             b0, f0 = mutate(syn("bf16", a4=1000), syn("fp32", a4=800))
             r = run(b0, f0)
             assert r["verdicts"]["P2"] == "VOID" and r["verdicts"]["P4"] == "VOID", (fam, r["verdicts"])

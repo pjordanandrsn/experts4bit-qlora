@@ -61,7 +61,11 @@ def test_the_family_table_is_rfms_and_the_registrations():
     assert xff_family.FAMILIES["olmoe"]["weights_dtype"] == "torch.bfloat16"
     assert xff_family.FAMILIES["mixtral"]["weights_dtype"] == "torch.float32"
     assert "the fetch 1,800 s on OLMoE and 3,000 s\n  on Mixtral, each process 1,200 s on OLMoE and 1,800 s on Mixtral" in prereg
-    assert [(r["fetch_alarm_s"], r["process_alarm_s"]) for r in xff_family.FAMILIES.values()] == [(1800, 1200), (3000, 1800)]
+    a1 = _read("bench", "xff", "XFF-PREREG-AMENDMENT-1.md")                 # Amendment 1: Mixtral's fetch alarm, the token
+    assert "**The Mixtral fetch\nalarm is 3,600 s**" in a1 and "OLMoE's stays 1,800 s" in a1
+    assert [(r["fetch_alarm_s"], r["process_alarm_s"], r["gated"]) for r in xff_family.FAMILIES.values()] == [
+        (1800, 1200, 0), (3600, 1800, 1)]
+    assert 'if [ "$GATED" = 1 ] && [ ! -s /root/.cache/huggingface/token ]; then' in _read("bench", "xff", "xff_run.sh")
     assert (xff_reduce.P4_FACTOR, xff_reduce.P4_FLOOR, xff_reduce.EXACT_BF16_BAR) == (0.8, 1e-4, 0.01)
     assert xff_reduce.FRL.P1_FLOOR == 200 and float(xff_reduce.FRL.P1_BAR) == 0.5          # XFR's rule, imported unchanged
     for text in ("`gap_f,4 <= 0.8 x gap_b,4`", "`gap_b,4 < 1e-4`", "`A_b,4 < 200`", "below 0.5", "fewer than 1%",
@@ -78,7 +82,7 @@ def test_the_staged_family_files(tmp_path):
         path = os.path.join(XFF, f"family-{fam}", "xff_family.env")
         assert xff_family.parse(xff_family.read(path)) == fam
         r = subprocess.run([sys.executable, os.path.join(XFF, "xff_family.py"), path], capture_output=True, text=True)
-        assert r.returncode == 0 and r.stdout.split("\n")[0] == fam and len(r.stdout.strip().split("\n")) == 8
+        assert r.returncode == 0 and r.stdout.split("\n")[0] == fam and len(r.stdout.strip().split("\n")) == 9
     for bad in ("XFF_FAMILY=qwen36\n", "XFF_FAMILY=olmoe\nXFF_FAMILY=mixtral\n", "XFF_FAMILY=olmoe\r\n", "RFM_FAMILY=olmoe\n"):
         (tmp_path / "xff_family.env").write_bytes(bad.encode())
         with pytest.raises(ValueError):
@@ -94,7 +98,7 @@ def test_manifest(fam):
     run = _read("bench", "xff", "xff_run.sh")
     prereg = _read("bench", "xff", "XFF-PREREG.md")
     row = xff_family.FAMILIES[fam]
-    assert m["preregistration"] == "experts4bit-qlora bench/xff/XFF-PREREG.md, at the launch commit"
+    assert m["preregistration"].startswith("experts4bit-qlora bench/xff/XFF-PREREG.md with Amendment 1")
     assert m["work_id"] == "experts4bit-qlora#2275" and m["gpu"] == "RTX 5090" and m["run_id"] == "__XFF_RUN_ID__"
     assert "heads" not in m and "heads" in m["lane_record"]["filled_at_launch"]
     assert re.fullmatch(r"[0-9a-f]{40}", m["lane_record"]["launcher_head"])
@@ -119,6 +123,31 @@ def test_manifest(fam):
         for f in line.split():
             assert f in names, f                                             # everything the runner requires is staged
     assert "TC1_RUNNER=xff_run.sh" in m["command"] and "GNF4_SHA=" + xff_reduce.PINS["gnf4_commit"] in m["command"]
+    assert ("no Hugging Face token" in m["failure_criteria"]) == bool(row["gated"])
+    assert "XFF-PREREG-AMENDMENT-1.md" in m["preregistration"]
+
+
+@pytest.mark.parametrize("fam", FAMILIES)
+def test_the_box_refuses_another_staged_family(tmp_path, fam):
+    """Staged as on the box (every file in one directory), a process asked for one family beside an xff_family.env naming
+    the other refuses (rc 3) before it loads anything."""
+    pytest.importorskip("torch")
+    for p in ("bench/xff/xff_box.py", "bench/xff/xff_family.py", "bench/xfr/xfr_box.py", "bench/p140/p140_box.py",
+              "bench/frl/frl_router.py"):
+        (tmp_path / os.path.basename(p)).write_text(_read(*p.split("/")))
+    other = "mixtral" if fam == "olmoe" else "olmoe"
+    (tmp_path / "xff_family.env").write_text(f"XFF_FAMILY={other}\n")
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("E4B_", "GNF4_", "NF4_QLORA_", "FRL_"))}
+    env["PYTHONPATH"] = os.pathsep.join([ROOT, env.get("PYTHONPATH", "")])
+    r = subprocess.run([sys.executable, str(tmp_path / "xff_box.py"), "--family", fam, "--router", "bf16", "--model",
+                        str(tmp_path / "no-model"), "--data", str(tmp_path / "no-data.json"), "--outdir", str(tmp_path),
+                        "--revision", "0" * 40], capture_output=True, text=True, timeout=300, env=env)
+    assert r.returncode == 3 and "XFF_REFUSED the staged xff_family.env names " + other in r.stdout, (r.stdout, r.stderr)
+    (tmp_path / "xff_family.env").write_text(f"XFF_FAMILY={fam}\n")         # the right family, a model dir not the revision
+    r = subprocess.run([sys.executable, str(tmp_path / "xff_box.py"), "--family", fam, "--router", "bf16", "--model",
+                        str(tmp_path / "no-model"), "--data", str(tmp_path / "no-data.json"), "--outdir", str(tmp_path),
+                        "--revision", "0" * 40], capture_output=True, text=True, timeout=300, env=env)
+    assert r.returncode == 3 and "is not the snapshot of revision" in r.stdout, (r.stdout, r.stderr)
 
 
 # ------------------------------------------------------------------------------------------------- the rehearsal --
