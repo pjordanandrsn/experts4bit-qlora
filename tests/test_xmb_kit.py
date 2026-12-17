@@ -56,7 +56,8 @@ def test_manifest_template():
     run = _read("bench", "xmb", "xmb_run.sh")
     assert m["preregistration"] == "experts4bit-qlora bench/xmb/XMB-PREREG.md, at the launch commit"
     assert m["work_id"] == "experts4bit-qlora#2245" and m["gpu"] == "RTX 5090"
-    assert m["heads"]["adertha"] == "9c918090918e02c5eb20c43a65efb9006274568a"  # guard-allow: the launcher's head key
+    assert "heads" not in m and "heads" in m["lane_record"]["filled_at_launch"]
+    assert m["lane_record"]["launcher_head"] == "9c918090918e02c5eb20c43a65efb9006274568a"
     assert m["est_usd"] <= m["usd_per_hour"] * m["wallclock_h"] and m["usd_per_hour"] <= 1.0
     worst = m["usd_per_hour"] * m["wallclock_h"] + m["download_gb"] * m["max_download_usd_per_gb"]
     assert abs(worst - m["lane_record"]["worst_usd"]) < 1e-9 and worst <= 6.0

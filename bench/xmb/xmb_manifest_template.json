@@ -24,7 +24,6 @@
   "exclude_vast_machines": [
     { "machine_id": "56838", "reason": "a slow RTX 5090: excluded for lane XMB by the maintainer (XMB-PREREG.md, Runs)" }
   ],
-  "heads": { "adertha": "9c918090918e02c5eb20c43a65efb9006274568a", "e4b": "__XMB_LAUNCH_COMMIT__", "_note": "guard-allow: the launcher's required head key" },
   "command": "GNF4_SHA=30adb1bfa76f95f9ce4a4c29734b8f36de907eca TC1_BOX=A TC1_RUNNER=xmb_run.sh TC1_EXTRA_STAGE=\"bench/xmb/xmb_run.sh bench/xmb/xmb_box.py bench/xmb/xmb_reduce.py bench/p140/p140_box.py $HOME/p140-data/data.json\" bash bench/tc1/tc1_drive.sh",
   "command_cwd": "e4b",
   "guards": [
@@ -42,7 +41,9 @@
   "lane_record": {
     "status": "TEMPLATE_NO_PAID_GO",
     "min_disk_gb": 120,
-    "filled_at_launch": ["run_id", "heads.e4b (the launch commit on registration/xmb)", "the launcher's own guards", "the owner line"],
+    "filled_at_launch": ["run_id", "heads", "the launcher's own guards", "the owner line"],
+    "launcher_head": "9c918090918e02c5eb20c43a65efb9006274568a",
+    "launcher_head_note": "heads: the launcher at launcher_head (or later, after a fast-forward with no rental in flight) and e4b at the launch commit on registration/xmb",
     "worst_usd": 3.8,
     "worst_basis": "2.5 h x 1.00 USD/h (GPU + 200 GB storage) + 65 GB x 0.02 USD/GB download",
     "owner_line": "experts4bit-qlora#2245: none recorded yet; a run needs an owner line there naming the box class and a spend ceiling"
