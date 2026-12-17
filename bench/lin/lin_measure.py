@@ -1,8 +1,10 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
-"""Lane LIN (bench/lin/LIN-PREREG.md, #2242): ONE arm per call -- the package trainer, run unchanged, with recorders.
+"""Lane LIN (bench/lin/LIN-PREREG.md and its Amendment 1, #2242): ONE arm per call -- the package trainer, run
+unchanged, with recorders.
 
     python lin_measure.py --draw normal --rank 2 --seed 0 --model <snapshot dir> --revision <sha> \
         --adapters <scratch dir> --out receipts/lin_s0_r2_normal.json
+    python lin_measure.py --preflight --draw normal --rank 16 --seed 0 ... --out receipts/lin_pre_s0_r16_normal.json
 
 The process sets the trainer's environment to the registration's (``MODEL`` = the pinned snapshot's directory, whose
 name is its revision; ``E4B_LORA_INIT``, ``R``, ``ALPHA`` = 2 R, ``SEED``; ``LR`` 2e-4, ``STEPS`` 200, ``GRAD_ACCUM`` 4,
@@ -17,7 +19,8 @@ recorders; none changes a value the trainer computes:
   for the trainer's one optimizer. Per step: the learning rate the step used, the training loss (the trainer's own sum
   ``loss / GRAD_ACCUM`` over the step's micro-batches, from the losses the model returned), the pre-clip norm, whether it
   clipped (norm > max norm), and the step's wall time (the first training forward of the step to the end of
-  ``opt.step()``, CUDA-synchronized at the end). Before step 1, every ``ExpertsLoRA`` ``A`` is copied to host memory
+  ``opt.step()``, CUDA-synchronized at the end). At steps 1 and 2 also the clip factor ``a = min(1, max_norm / norm)``
+  (Amendment 1, section 3), and ``k = a_1 / a_2``. Before step 1, every ``ExpertsLoRA`` ``A`` is copied to host memory
   (``A_0``). Before the FIRST step whose learning rate is above zero, every ``ExpertsLoRA`` ``B`` is copied to host
   memory; after that step the RMS of ``B``'s update and ``||dW||_F`` per module, ``dW = (alpha / r) B A`` with ``trace((B^T
   B)(A A^T))`` on the r x r products, are pooled over layers and experts, separately for gate/up and down. After the last
@@ -26,14 +29,20 @@ recorders; none changes a value the trainer computes:
   and each micro-batch's loss;
 * ``register_post_accumulate_grad_hook`` on every ``ExpertsLoRA`` ``B``: at the first backward, the norm of each ``B``
   gradient (pooled to an RMS over layers and experts, gate/up and down apart); removed before step 1;
-* the trainer's module-level ``load_moe_4bit_streaming`` (to reach the model it returns), ``eval_loss`` (its return value
-  and the optimizer step it was taken at), ``encode_alpaca`` (a sha256 of the encoded rows) and ``log`` (the OOM back-off
+* the trainer's module-level ``load_moe_4bit_streaming`` (to reach the model it returns), ``eval_loss`` (its return value,
+  the optimizer step it was taken at and its wall time), ``encode_alpaca`` (a sha256 of the encoded rows) and ``log`` (the OOM back-off
   lines and the peak allocated memory read when the trainer logs "training done", the figure it prints) are wrapped.
 
-One JSON receipt (``lin-receipt/1``): the arm, the environment, the installed package (its VCS commit, the package tree
+One JSON receipt (``lin-receipt/2``): the arm, the environment, the installed package (its VCS commit, the package tree
 id the box's tripwire derived, a sha256 over the installed ``.py`` files), the model's revision and topology, the
-training path the trainer took, every number above, and the peak memory. Floats that are not finite are written as the
-strings ``"nan"``, ``"inf"`` and ``"-inf"``.
+training path the trainer took, every number above, the peak memory, and the process's time split: ``load_s`` is all of
+it that is neither an optimizer step nor an evaluation (start-up, the model load, the generations, the adapter saves),
+with the mean step and evaluation times, and ``box_setup_s``, the box's time before this process (``LIN_BOX_STARTED``,
+set by lin_run.sh). Floats that are not finite are written as the strings ``"nan"``, ``"inf"`` and ``"-inf"``.
+
+Pre-flight (``--preflight``; Amendment 1, section 5): the arm r = 16, ``normal``, ``SEED`` 0 with ``STEPS`` 20 and
+``EVAL_EVERY`` 10, everything else registered. Its receipt (``lin-preflight/1``, named ``lin_pre_s0_r16_normal.json``)
+feeds lin_plan.py's box plan and nothing else: lin_reduce.py never reads it.
 
 Rehearsal (never a reading): ``LIN_REHEARSAL=1`` lets ``LIN_REHEARSAL_STEPS``, ``LIN_REHEARSAL_EVAL_EVERY``,
 ``LIN_REHEARSAL_N_TRAIN`` and ``LIN_REHEARSAL_TOKEN_BUDGET`` replace the registered values (the last the trainer's
@@ -57,7 +66,11 @@ MODEL_ID = "Qwen/Qwen3.6-35B-A3B"
 REVISION = "995ad96eacd98c81ed38be0c5b274b04031597b0"
 REGISTERED = {"LR": "2e-4", "STEPS": "200", "GRAD_ACCUM": "4", "SEQ": "192", "N_TRAIN": "2000", "EVAL_EVERY": "50"}
 PROJ = ("gate_up", "down")
-SCHEMA = "lin-receipt/1"
+SCHEMA = "lin-receipt/2"
+PREFLIGHT_SCHEMA = "lin-preflight/1"
+PREFLIGHT_ENV = {"STEPS": "20", "EVAL_EVERY": "10"}  # Amendment 1, section 5
+PREFLIGHT_ARM = {"rank": 16, "draw": "normal", "seed": 0}
+CLIP_STEPS = (1, 2)                                  # Amendment 1, section 3: the clip factors at AdamW's two steps
 # Every variable experts4bit_qlora/train.py reads, and the prefixes of the package's and the kernel package's levers. The
 # process sets the registration's; any other that is set when it starts is refused (the box script refuses them first).
 TRAINER_VARS = ("MODEL", "SEQ", "STEPS", "GRAD_ACCUM", "TOKEN_BUDGET", "LR", "R", "ALPHA", "N_TRAIN", "EVAL_EVERY",
@@ -70,8 +83,8 @@ REHEARSAL_KNOBS = {"LIN_REHEARSAL_STEPS": "STEPS", "LIN_REHEARSAL_EVAL_EVERY": "
                    "LIN_REHEARSAL_N_TRAIN": "N_TRAIN", "LIN_REHEARSAL_TOKEN_BUDGET": "TOKEN_BUDGET"}
 
 
-def tag(seed, rank, draw):
-    return f"lin_s{seed}_r{rank}_{draw}"
+def tag(seed, rank, draw, preflight=False):
+    return f"lin_{'pre_' if preflight else ''}s{seed}_r{rank}_{draw}"
 
 
 def rehearsal():
@@ -81,9 +94,11 @@ def rehearsal():
     return {k: os.environ[k] for k in REHEARSAL_KNOBS if os.environ.get(k)}
 
 
-def trainer_env(draw, rank, seed, model, adapters):
-    """The trainer's environment for one arm: the registration's, and only it."""
+def trainer_env(draw, rank, seed, model, adapters, preflight=False):
+    """The trainer's environment for one arm: the registration's (the pre-flight's 20 steps), and only it."""
     env = dict(REGISTERED)
+    if preflight:
+        env.update(PREFLIGHT_ENV)
     for knob, value in (rehearsal() or {}).items():
         env[REHEARSAL_KNOBS[knob]] = str(int(value))
     env.update(MODEL=str(model), E4B_LORA_INIT=draw, R=str(rank), ALPHA=str(2 * rank), SEED=str(seed), OUT=str(adapters))
@@ -148,6 +163,23 @@ def clean(obj):
     return finite(obj)
 
 
+def clip_factor(norm, max_norm):
+    """Amendment 1's clip factor ``min(1, max_norm / norm)``: the factor clipping scales the step's gradient by (1 when it
+    does not clip; None when the step recorded no norm)."""
+    if norm is None or max_norm is None:
+        return None
+    if not math.isfinite(norm):
+        return float("nan")
+    return 1.0 if norm <= max_norm else max_norm / norm
+
+
+def clip_record(clip):
+    """The steps-1-and-2 block: each step's norm and factor, and ``k = a_1 / a_2``."""
+    a1, a2 = (clip.get(str(s), {}).get("a") for s in CLIP_STEPS)
+    k = a1 / a2 if isinstance(a1, float) and isinstance(a2, float) and a2 and math.isfinite(a2) else None
+    return {**{str(s): clip.get(str(s)) for s in CLIP_STEPS}, "k": k}
+
+
 def _rows_sha256(ds):
     h, n = hashlib.sha256(), 0
     for ex in ds:
@@ -173,6 +205,7 @@ class Recorder:
         self.a0 = self.b_before = self.first_nonzero = self.a_drift = None
         self.b_before_step = None
         self.evals, self.ooms, self.data, self.peak_training_done = [], [], {}, None
+        self.eval_walls, self.clip = [], {}
         self._undo, self._hooks = [], []
 
     # -- the wrappers ---------------------------------------------------------------------------------------------- #
@@ -196,7 +229,9 @@ class Recorder:
             return model, cfg
 
         def eval_loss(model, eval_data):
+            t0 = time.perf_counter()
             value = real_eval(model, eval_data)
+            rec.eval_walls.append(time.perf_counter() - t0)
             rec.evals.append([rec.calls, float(value)])
             return value
 
@@ -307,6 +342,8 @@ class Recorder:
         norm, max_norm = (None, None) if self.pending_norm is None else self.pending_norm
         self.pending_norm = None
         norm = None if norm is None else float(norm)
+        if k in CLIP_STEPS:
+            self.clip[str(k)] = {"norm": norm, "max_norm": max_norm, "a": clip_factor(norm, max_norm)}
         self.steps.append({"step": k, "lr": float(optimizer.param_groups[0]["lr"]), "loss": loss, "micro_losses": use,
                            "micro_count": len(micro), "grad_norm": norm, "max_norm": max_norm,
                            "clipped": None if norm is None else bool(norm > max_norm), "wall_s": wall})
@@ -422,6 +459,7 @@ def _parser():
     ap.add_argument("--revision", required=True)
     ap.add_argument("--adapters", required=True, help="the trainer's OUT: a scratch directory outside the run's")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--preflight", action="store_true", help="Amendment 1's pre-flight: r 16, normal, seed 0, 20 steps")
     return ap
 
 
@@ -438,8 +476,11 @@ def check_args(args):
         why.append(f"revision {args.revision} is not the registered {REVISION}")
     if Path(args.model).name != args.revision:
         why.append(f"the model directory {args.model} is not the snapshot of {args.revision}")
-    if Path(args.out).name != f"{tag(args.seed, args.rank, args.draw)}.json":
-        why.append(f"the receipt must be named {tag(args.seed, args.rank, args.draw)}.json")
+    if args.preflight and {"rank": args.rank, "draw": args.draw, "seed": args.seed} != PREFLIGHT_ARM:
+        why.append(f"the pre-flight is the arm {PREFLIGHT_ARM}")
+    name = f"{tag(args.seed, args.rank, args.draw, args.preflight)}.json"
+    if Path(args.out).name != name:
+        why.append(f"the receipt must be named {name}")
     return why
 
 
@@ -448,7 +489,8 @@ def main(argv=None):
     why = check_args(args)
     if why:
         raise SystemExit("LIN REFUSED: " + "; ".join(why))
-    want = trainer_env(args.draw, args.rank, args.seed, args.model, args.adapters)
+    started = time.time()
+    want = trainer_env(args.draw, args.rank, args.seed, args.model, args.adapters, args.preflight)
     bad = foreign_env(want)
     if bad:
         raise SystemExit(f"LIN REFUSED: trainer variables or levers set from outside: {', '.join(bad)}")
@@ -489,7 +531,7 @@ def main(argv=None):
         wall = time.time() - t0
         rec.uninstall()
         try:
-            doc = receipt(args, want, ident, rec, wall, error, torch)
+            doc = receipt(args, want, ident, rec, wall, error, torch, process_s=time.time() - started, started=started)
             target = out if error is None else out.with_name(out.stem + ".partial.json")
             target.write_text(json.dumps(clean(doc), indent=1, sort_keys=True, allow_nan=False) + "\n")
         except Exception as exc:                        # noqa: BLE001  (never mask the trainer's own error)
@@ -509,7 +551,19 @@ def split_evals(evals, finished):
     return {str(step): value for step, value in calls}, after
 
 
-def receipt(args, want, ident, rec, wall, error, torch):
+def timing(rec, process_s, started):
+    """The process's time split (Amendment 1, section 5's terms): steps, evaluations, and the rest (``load_s``)."""
+    walls = [s["wall_s"] for s in rec.steps if s["wall_s"] is not None]
+    steps_s, evals_s = math.fsum(walls), math.fsum(rec.eval_walls)
+    box = os.environ.get("LIN_BOX_STARTED")
+    return {"process_s": process_s, "steps_s": steps_s, "step_mean_s": steps_s / len(walls) if walls else None,
+            "evals": len(rec.eval_walls), "evals_s": evals_s,
+            "eval_mean_s": evals_s / len(rec.eval_walls) if rec.eval_walls else None, "eval_walls_s": rec.eval_walls,
+            "load_s": process_s - steps_s - evals_s,
+            "box_setup_s": started - int(box) if box and box.isdigit() else None}
+
+
+def receipt(args, want, ident, rec, wall, error, torch, process_s=None, started=None):
     evals = rec.evals
     at, after = split_evals(evals, error is None)
     steps = rec.steps
@@ -531,7 +585,8 @@ def receipt(args, want, ident, rec, wall, error, torch):
         h = len(walls) // 2
         median = walls[h] if len(walls) % 2 else (walls[h - 1] + walls[h]) / 2
     return {
-        "schema": SCHEMA,
+        "schema": PREFLIGHT_SCHEMA if args.preflight else SCHEMA,
+        "preflight": bool(args.preflight),
         "arm": {"draw": args.draw, "rank": args.rank, "seed": args.seed, "alpha": 2 * args.rank, "tag": Path(args.out).stem},
         "env": {k: v for k, v in sorted(want.items()) if k != "OUT"},
         "rehearsal": rehearsal(),
@@ -542,6 +597,8 @@ def receipt(args, want, ident, rec, wall, error, torch):
         "draw_check": rec.draw_check(),
         "steps": steps,
         "first_backward": rec.first_backward(),
+        "clip": clip_record(rec.clip),
+        "timing": timing(rec, wall if process_s is None else process_s, started or 0.0),
         "first_nonzero_lr": rec.first_nonzero,
         "a_drift": rec.a_drift,
         "eval": {"calls": evals, "at": at, "after": after},
@@ -555,7 +612,8 @@ def receipt(args, want, ident, rec, wall, error, torch):
         "summary": {"steps": len(steps), "first_nonzero_lr_step": nz,
                     "clip_share": (sum(clipped) / len(clipped)) if clipped else None, "median_step_s": median,
                     "eval_final": at.get(str(rec.total_steps)),
-                    "diverged": any(isinstance(s["loss"], float) and math.isnan(s["loss"]) for s in steps)},
+                    "diverged": any(isinstance(s["loss"], float) and math.isnan(s["loss"]) for s in steps),
+                    "clip_k": clip_record(rec.clip)["k"]},
     }
 
 

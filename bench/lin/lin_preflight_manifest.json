@@ -1,0 +1,123 @@
+{
+  "run_id": "lin-pre-1",
+  "work_id": "experts4bit-qlora#2242",
+  "role": "CTO",
+  "agent_env": "POD_LAUNCH_AGENT",
+  "preregistration": "experts4bit-qlora bench/lin/LIN-PREREG.md with Amendment 1 (bench/lin/LIN-PREREG-AMENDMENT-1.md), at the launch commit",
+  "hypothesis": "Amendment 1's pre-flight (LIN-PREREG-AMENDMENT-1.md, section 5): one process of the package trainer at r = 16, normal, SEED 0, STEPS 20, EVAL_EVERY 10 on Qwen/Qwen3.6-35B-A3B at 995ad96e, to measure a process's load, step and evaluation times; lin_plan.py projects T = load + 200 x step + 5 x eval and names the box plan (THREE if 12 T <= 5 h, SIX if 6 T <= 5 h, else STOP). Its numbers are read for no prediction.",
+  "expected_result": "receipts .../lin-pre-1/tc1/: launch.json, receipts/lin_pre_s0_r16_normal.json, lin_plan.json, summary.txt, versions.txt, forensics.txt, logs/.",
+  "success_criteria": "the tripwire passes, the model and Alpaca fetch, the one process writes its receipt, lin_plan.py writes lin_plan.json; the receipts are fetched and the box is torn down.",
+  "failure_criteria": "a pin, a lever variable, the install, the checkout or the tripwire, or a lane head that does not hold current main (box rc 9); a dud box, the model or the dataset fetch (10); less than 120 GB free (13); a card other than an RTX 5090 or an H100 NVL (15); less than 64 GiB host RAM (16); CUDA unusable (18); the reducer's self-test (21) or the plan (22); the image's torch not 2.8.0+cu128 (28); the process (32); the guard fit (41); a run id that names no box (78). The driver hands 9, 13, 15, 18 and 78 to the launcher as they are and the others as 26; the deadline.",
+  "provider": "vast:verified-secure",
+  "gpu": "H100 NVL",
+  "image": "pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel",
+  "usd_per_hour": 3.5,
+  "wallclock_h": 1.8,
+  "est_usd": 3.5,
+  "role_daily_ceiling": 100,
+  "storage": 160,
+  "vast_disk_gb": 160,
+  "ram": 64,
+  "download_gb": 80,
+  "max_download_usd_per_gb": 0.02,
+  "ssh_ready_s": 420,
+  "exclude_vast_machines": [
+    {
+      "machine_id": "34917",
+      "reason": "its timing pairs left the band on xmb-5090-1 and rpr-5090-2 (LIN-PREREG.md, Runs, cost and the guards)"
+    }
+  ],
+  "command": "GNF4_SHA=30adb1bfa76f95f9ce4a4c29734b8f36de907eca TC1_BOX=A TC1_RUNNER=lin_run.sh TC1_EXTRA_STAGE=\"bench/lin/lin_run.sh bench/lin/lin_measure.py bench/lin/lin_reduce.py bench/lin/lin_plan.py\" bash bench/tc1/tc1_drive.sh",
+  "command_cwd": "e4b",
+  "guards": [
+    {
+      "repo": "e4b",
+      "path": "bench/tc1/tc1_drive.sh",
+      "pattern": "lane TC1, CONTROLLER side"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/lin/lin_run.sh",
+      "pattern": "lane LIN, BOX side"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/lin/lin_run.sh",
+      "pattern": "GNF4_PIN=30adb1bfa76f95f9ce4a4c29734b8f36de907eca"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/lin/lin_run.sh",
+      "pattern": "QWEN=Qwen/Qwen3.6-35B-A3B; QWEN_REV=995ad96eacd98c81ed38be0c5b274b04031597b0; TAG=qwen36"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/lin/lin_run.sh",
+      "pattern": "\"brotli>=1.2.0\""
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/lin/lin_run.sh",
+      "pattern": "for attempt in (1, 2, 3):"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/lin/lin_measure.py",
+      "pattern": "REGISTERED = {\"LR\": \"2e-4\", \"STEPS\": \"200\", \"GRAD_ACCUM\": \"4\", \"SEQ\": \"192\", \"N_TRAIN\": \"2000\", \"EVAL_EVERY\": \"50\"}"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/lin/lin_reduce.py",
+      "pattern": "P1_TOL = 0.01"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/lin/lin_reduce.py",
+      "pattern": "P5_FLOOR = 0.01"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/lin/LIN-PREREG.md",
+      "pattern": "| P1 | first-backward `B`-gradient RMS, `normal` over `fanin_normal` | √(3·d_in)/r within 1%, per rank, gate/up and down | STRICT |"
+    },
+    {
+      "repo": "e4b",
+      "path": "experts4bit_qlora/lora.py",
+      "pattern": "LORA_INITS = (\"normal\", \"fanin_uniform\", \"fanin_normal\")"
+    },
+    {
+      "repo": "e4b",
+      "path": "experts4bit_qlora/train.py",
+      "pattern": "torch.nn.utils.clip_grad_norm_(trainable, 1.0)"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/lin/lin_plan.py",
+      "pattern": "STEPS, EVALS = 200, 5"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/lin/lin_measure.py",
+      "pattern": "PREFLIGHT_ENV = {\"STEPS\": \"20\", \"EVAL_EVERY\": \"10\"}"
+    }
+  ],
+  "lane_record": {
+    "status": "TEMPLATE_NO_PAID_GO",
+    "card": "H100 NVL for every box (LIN-PREREG-AMENDMENT-1.md, section 1)",
+    "boxes": "one: lin-pre-1 (lin_run.sh reads the pre-flight from the run id)",
+    "min_disk_gb": 120,
+    "filled_at_launch": [
+      "heads (the launcher's: launcher_head below; e4b: the launch commit, the lane head with current main merged)",
+      "the launcher's own guards",
+      "the owner line"
+    ],
+    "launcher_head": "9c918090918e02c5eb20c43a65efb9006274568a",
+    "worst_usd": 7.9,
+    "worst_basis": "1.8 h x 3.50 USD/h (GPU + 160 GB storage) + 80 GB x 0.02 USD/GB download (the 67 GB checkpoint and the install); 1.8 h is lin_run.sh's pre-install guard fit, (3600 + 900 + 600) s x 125 %, rounded up",
+    "amendment_worst_usd_cap": 3,
+    "within_amendment_cap": false,
+    "why_over_the_cap": "at the house H100 NVL rate of 3.50 USD/h the checkpoint's download alone is 1.34 to 1.60 USD, leaving under 30 minutes of card for the install, two fetches, the load and 20 steps, and the box's own guard fit refuses a deadline under 1.77 h; 3 USD needs a lower rate, or a ruling",
+    "worst_usd_rail": 15,
+    "owner_line": "UNKNOWN until the owner line for these boxes is posted on experts4bit-qlora#2242"
+  }
+}

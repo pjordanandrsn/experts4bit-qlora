@@ -1,19 +1,26 @@
 #!/bin/bash
-# bench/lin/lin_run.sh -- lane LIN, BOX side (bench/lin/LIN-PREREG.md; #2242). One box per seed. Started by
-# bench/tc1/tc1_drive.sh as its TC1_RUNNER (TC1_EXTRA_STAGE carries this file, lin_measure.py and lin_reduce.py), so it
-# speaks tc1_drive's contract: the nonce handshake (TC1_RUN_NONCE within 30 s), summary.txt one line per finished phase,
-# TC1_EXIT_CODE.<nonce> / TC1_SUCCESS.<nonce> / TP_DONE.<nonce> at the end -- a refusal writes them too.
-# The seed is the run id's: lin-s<seed>-<card>-<n>, seed 0, 1 or 2 (tc1_drive forwards TC1_RUN_ID; no LIN_* variable
-# reaches a rented box). In order: the pins and the refusals that cost nothing; the guard fit; the install (the lane head's
+# bench/lin/lin_run.sh -- lane LIN, BOX side (bench/lin/LIN-PREREG.md and LIN-PREREG-AMENDMENT-1.md; #2242). Started by
+# bench/tc1/tc1_drive.sh as its TC1_RUNNER (TC1_EXTRA_STAGE carries this file, lin_measure.py and lin_reduce.py, and on
+# the pre-flight lin_plan.py), so it speaks tc1_drive's contract: the nonce handshake (TC1_RUN_NONCE within 30 s),
+# summary.txt one line per finished phase, TC1_EXIT_CODE.<nonce> / TC1_SUCCESS.<nonce> / TP_DONE.<nonce> at the end -- a
+# refusal writes them too. The run id says what the box runs (tc1_drive forwards TC1_RUN_ID; no LIN_* variable reaches a
+# rented box), by Amendment 1's box plan (section 5, lin_plan.py):
+#   lin-s<seed>-<card>-<n>        seed 0, 1 or 2, ranks 2, 4, 8 and 16 (the three-box plan);
+#   lin-s<seed>-r24-<card>-<n>    that seed's ranks 2 and 4, and lin-s<seed>-r816-<card>-<n> its 8 and 16 (six boxes;
+#                                 all three draws of a rank on one box);
+#   lin-pre-<n>                   the pre-flight: one process, r = 16, normal, SEED 0, STEPS 20, EVAL_EVERY 10, then
+#                                 lin_plan.py's plan from its receipt; read for no prediction.
+# In order: the pins and the refusals that cost nothing; the guard fit; the install (the lane head's
 # e4b, grouped-nf4-gemm at e4b CI's pin, transformers 5.18.0, bitsandbytes 0.50.2, datasets; torch held at the image's);
 # the lane head's checkout, outside $W (its package tree id, and whether it holds current main: a lane head that does not
 # is refused here, since every run it made would be VOID); the tripwire (the installed package is the lane head's, byte
 # for byte; the draws are experts4bit_qlora.lora.LORA_INITS; the trainer's lines the registration cites) and launch.json;
 # the model fetch (MNULL's hardened block, bench/mnull/mnull_run_steps.sh) and the check that the snapshot is the pinned
-# revision's (its config.json's sha256); Alpaca, fetched once, then everything offline; the twelve processes, each a
-# lin_measure.py process (the package trainer, unchanged, with lin_measure's recorders), ranks 2, 4, 8 and 16 and within
+# revision's (its config.json's sha256); Alpaca, fetched once, then everything offline; the box's processes, each a
+# lin_measure.py process (the package trainer, unchanged, with lin_measure's recorders), its ranks ascending and within
 # each rank the draws rotated by the seed (seed 0: normal, fanin_uniform, fanin_normal; seed 1: fanin_uniform,
-# fanin_normal, normal; seed 2: fanin_normal, normal, fanin_uniform); the reducer over this box (one seed).
+# fanin_normal, normal; seed 2: fanin_normal, normal, fanin_uniform); the reducer over this box (or, on the pre-flight,
+# lin_plan.py). LIN_BOX_STARTED (this script's start) lets each receipt record the box's time before its process.
 # The training path, the same in every process: the trainer's defaults for this model -- resident experts (OFFLOAD_EXPERTS
 # unset), the per-expert reference loop (FAST_TRAIN and LAYER_MAJOR unset), the expert absmax double-quantized (the
 # resident default), attention adapters on the full-attention layers (TRAIN_ATTENTION's default), TOKEN_BUDGET 2048,
@@ -21,15 +28,17 @@
 # causal_conv1d is installed; the tripwire records what imports); PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True; the
 # hub and datasets offline after the fetch; each process's adapters (the trainer's OUT) outside $W, removed after it.
 # Exit codes: pins, levers, tripwire, checkout, lane head not on current main 9; dud box, model or dataset fetch 10;
-# fewer than twelve receipts 11; disk 13; card 15; host RAM 16; CUDA unusable 18; reducer self-test 21; reducer 22;
-# torch 28; the first process failed 32; the guard fit 41 (before the install); run id 78. tc1_drive hands 9, 13, 15, 18,
+# fewer receipts than the box's processes 11; disk 13; card 15; host RAM 16; CUDA unusable 18; reducer self-test 21; reducer 22;
+# torch 28; the first process failed 32 (the pre-flight's one process too); the guard fit 41 (before the install); run id 78. tc1_drive hands 9, 13, 15, 18,
 # 78 and 130 to the launcher as they are and every other non-zero as 26.
 # Rehearsal: LIN_REHEARSAL=1 (only a sandbox sets it) marks the run REHEARSAL, skips the config.json check (a tiny
-# model) and passes --rehearsal to the reducer; lin_measure.py reads its LIN_REHEARSAL_* knobs. Never a reading.
+# model) and passes --rehearsal to the reducer and lin_plan.py; lin_measure.py reads its LIN_REHEARSAL_* knobs. Never a
+# reading.
 # Nothing here creates, destroys or approves compute.
 set -uo pipefail
 W=/root/tc1; cd "$W" || exit 9
 NONCE=${TC1_RUN_NONCE:?}; printf '%s\n' "$NONCE" > TC1_RUN_NONCE
+export LIN_BOX_STARTED; LIN_BOX_STARTED=$(date +%s)
 say(){ echo "[$(date -u +%FT%TZ)] lin: $*"; }
 SRC=/root/lin-e4bsrc                    # the lane head's checkout: outside $W, so tc1_drive's rsync never copies it back
 OUTD=/root/lin-adapters                 # the trainer's OUT: outside $W, removed after each process
@@ -46,22 +55,29 @@ QWEN=Qwen/Qwen3.6-35B-A3B; QWEN_REV=995ad96eacd98c81ed38be0c5b274b04031597b0; TA
 QWEN_CONFIG_SHA=93a4693fa9d8392fbfccd4b3c9873f4bfdcb14fdede978b123d07d19675efe99   # its config.json (topology_controls)
 E4B_REPO=https://github.com/pjordanandrsn/experts4bit-qlora.git
 MIN_DISK_GB=120; MIN_RAM_GB=64
-RANKS="2 4 8 16"; ROT=(normal fanin_uniform fanin_normal)
+ROT=(normal fanin_uniform fanin_normal)
 [ "$GNF4_SHA" = "$GNF4_PIN" ] || { echo "PIN REFUSED: GNF4_SHA=$GNF4_SHA is not the registered $GNF4_PIN" | tee -a summary.txt; finish 9; }
 case "$E4B_SHA" in *[!0-9a-f]*|"") echo "PIN REFUSED: E4B_SHA=$E4B_SHA is not a commit" | tee -a summary.txt; finish 9;; esac
 [ ${#E4B_SHA} -eq 40 ] || { echo "PIN REFUSED: E4B_SHA=$E4B_SHA is not a 40-hex commit" | tee -a summary.txt; finish 9; }
+PREFLIGHT=0; RANKS="2 4 8 16"
 case "$RUN_ID" in
+  lin-pre-[0-9]*) PREFLIGHT=1; SEED=0; RANKS=16;;
+  lin-s[012]-r24-*) SEED=${RUN_ID#lin-s}; SEED=${SEED%%-*}; RANKS="2 4";;
+  lin-s[012]-r816-*) SEED=${RUN_ID#lin-s}; SEED=${SEED%%-*}; RANKS="8 16";;
+  lin-s[012]-r[0-9]*) echo "RUN ID REFUSED: $RUN_ID names a rank set other than r24 or r816" | tee -a summary.txt; finish 78;;
   lin-s[012]-*) SEED=${RUN_ID#lin-s}; SEED=${SEED%%-*};;
-  *) echo "RUN ID REFUSED: $RUN_ID names no seed (lin-s<0|1|2>-<card>-<n>)" | tee -a summary.txt; finish 78;;
+  *) echo "RUN ID REFUSED: $RUN_ID names no box (lin-s<0|1|2>[-r24|-r816]-<card>-<n> or lin-pre-<n>)" | tee -a summary.txt; finish 78;;
 esac
+NPROC=$(( $(echo $RANKS | wc -w) * 3 )); [ "$PREFLIGHT" = 1 ] && NPROC=1
 # ---- every lever at its default: no e4b, kernel or trainer variable but the launcher's two pins
 BAD=$(env | cut -d= -f1 | grep -E '^(E4B_|GNF4_|NF4_QLORA_)|^(MODEL|SEQ|STEPS|GRAD_ACCUM|TOKEN_BUDGET|LR|R|ALPHA|N_TRAIN|EVAL_EVERY|TRAIN_EXPERTS|TRAIN_ATTENTION|TRAIN_ATTN_4BIT|TRAIN_ROUTER|DO_GEN|OFFLOAD_EXPERTS|OFFLOAD_PIN|LAYER_MAJOR|FAST_TRAIN|QUANT_TYPE|OUT|SEED|TRAIN_ARENA|TRAIN_VRAM_FRAC|TR1_PROFILE_OUT|TR1_CENSUS_OUT|TRITON_INTERPRET)$' \
       | grep -v -x -E 'E4B_SHA|GNF4_SHA' | tr '\n' ' ')
 [ -z "$BAD" ] || { echo "ENV REFUSED: lever or trainer variable(s) set: $BAD" | tee -a summary.txt; finish 9; }
 export HF_HUB_DISABLE_XET=1 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True TOKENIZERS_PARALLELISM=false
-echo "KNOBS run=$RUN_ID seed=$SEED e4b=$E4B_SHA gnf4=$GNF4_SHA model=$QWEN@$QWEN_REV min_disk_gb=$MIN_DISK_GB min_ram_gb=$MIN_RAM_GB alloc=$PYTORCH_CUDA_ALLOC_CONF" | tee -a summary.txt
+echo "KNOBS run=$RUN_ID seed=$SEED ranks=${RANKS// /,} preflight=$PREFLIGHT processes=$NPROC e4b=$E4B_SHA gnf4=$GNF4_SHA model=$QWEN@$QWEN_REV min_disk_gb=$MIN_DISK_GB min_ram_gb=$MIN_RAM_GB alloc=$PYTORCH_CUDA_ALLOC_CONF" | tee -a summary.txt
 [ "$REHEARSAL" = 1 ] && { echo "REHEARSAL -- NOT a reading (LIN_REHEARSAL=1)" | tee -a summary.txt; : > REHEARSAL; }
-for f in lin_measure.py lin_reduce.py; do [ -s "$W/$f" ] || { echo "STAGE MISSING: $f" | tee -a summary.txt; finish 9; }; done
+STAGED="lin_measure.py lin_reduce.py"; [ "$PREFLIGHT" = 1 ] && STAGED="$STAGED lin_plan.py"
+for f in $STAGED; do [ -s "$W/$f" ] || { echo "STAGE MISSING: $f" | tee -a summary.txt; finish 9; }; done
 # ---- refusals before anything is installed or fetched: CUDA, the torch pin, the card, the disk, the host RAM
 CUDA_PROBE=$(python - <<'PYC' 2>/dev/null | tail -1
 # lin: cuda probe
@@ -128,7 +144,7 @@ git -C "$SRC" cat-file -e "$MAIN^{commit}" 2>/dev/null || perl -e 'alarm 300; ex
 MERGED=0; git -C "$SRC" merge-base --is-ancestor "$MAIN" "$E4B_SHA" 2>> logs/clone.log && MERGED=1
 TREE=$(git -C "$SRC" rev-parse "$E4B_SHA:experts4bit_qlora" 2>> logs/clone.log)
 echo "lane head $E4B_SHA: package tree $TREE; main at launch $MAIN; main merged $MERGED" | tee -a summary.txt
-LIN_SRC=$SRC LIN_SEED=$SEED LIN_RUN_ID=$RUN_ID LIN_MAIN=$MAIN LIN_MERGED=$MERGED LIN_TREE=$TREE python - <<'PYT' > logs/tripwire.log 2>&1 \
+LIN_SRC=$SRC LIN_SEED=$SEED LIN_RANK_SET="$RANKS" LIN_PREFLIGHT=$PREFLIGHT LIN_RUN_ID=$RUN_ID LIN_MAIN=$MAIN LIN_MERGED=$MERGED LIN_TREE=$TREE python - <<'PYT' > logs/tripwire.log 2>&1 \
   || { cat logs/tripwire.log; echo "TRIPWIRE FAIL" | tee -a summary.txt; finish 9; }
 # lin: tripwire
 import importlib.metadata as md
@@ -177,6 +193,7 @@ assert (installed, n) == (head, m), f"the installed package ({n} files, {install
 tree = os.environ["LIN_TREE"]
 assert re.fullmatch(r"[0-9a-f]{40}", tree), f"no package tree id: {tree!r}"
 launch = {"seed": int(os.environ["LIN_SEED"]), "run_id": os.environ["LIN_RUN_ID"], "lane_head": os.environ["E4B_SHA"],
+          "ranks": [int(r) for r in os.environ["LIN_RANK_SET"].split()], "preflight": os.environ["LIN_PREFLIGHT"] == "1",
           "package_tree": tree, "package_files_sha256": installed, "package_py_files": n,
           "main_at_launch": os.environ["LIN_MAIN"], "main_merged": os.environ["LIN_MERGED"] == "1",
           "gnf4": os.environ["GNF4_SHA"], "torch": torch.__version__, "transformers": transformers.__version__,
@@ -254,12 +271,13 @@ print('alpaca offline:', len(a), 'train rows,', len(b), 'held-out rows')" >> log
   || { tail -5 logs/dataset.log; echo "DATASET OFFLINE FAILED" | tee -a summary.txt; finish 10; }
 grep -a '^alpaca ' logs/dataset.log | tee -a summary.txt
 
-# proc <rank> <draw>: one process, one arm, one summary line
-proc(){ local r=$1 draw=$2 tag="lin_s${SEED}_r$1_$2"
+# proc <rank> <draw>: one process, one arm, one summary line (the pre-flight's: lin_measure.py --preflight)
+PF=""; PRE=""; [ "$PREFLIGHT" = 1 ] && PF="--preflight" && PRE="pre_"
+proc(){ local r=$1 draw=$2 tag="lin_${PRE}s${SEED}_r$1_$2"
   can_run "$NEED_PROC" "$tag" || return 1
-  say "process $tag (E4B_LORA_INIT=$draw R=$r ALPHA=$((2 * r)) SEED=$SEED)"
+  say "process $tag (E4B_LORA_INIT=$draw R=$r ALPHA=$((2 * r)) SEED=$SEED${PF:+ pre-flight})"
   rm -rf "$OUTD"; mkdir -p "$OUTD"
-  perl -e "alarm $(step_alarm $PROC_ALARM_S); exec @ARGV" python lin_measure.py --draw "$draw" --rank "$r" --seed "$SEED" \
+  perl -e "alarm $(step_alarm $PROC_ALARM_S); exec @ARGV" python lin_measure.py $PF --draw "$draw" --rank "$r" --seed "$SEED" \
       --model "$snap" --revision "$QWEN_REV" --adapters "$OUTD" --out "receipts/$tag.json" > "logs/$tag.log" 2>&1
   local rc=$?; rm -rf "$OUTD"
   echo "$tag rc=$rc $(grep -a '^LIN_RECEIPT ' "logs/$tag.log" | tail -1 | cut -c13-260)" | tee -a summary.txt; return $rc; }
@@ -270,15 +288,25 @@ for R in $RANKS; do
     DRAW=${ROT[$(( (i + SEED) % 3 ))]}
     proc "$R" "$DRAW"; rc=$?
     # The first process is the first real load of the model and the first step: if it fails, nothing after it can run.
-    [ "$FIRST" = 1 ] && [ "$rc" != 0 ] && { tail -20 "logs/lin_s${SEED}_r${R}_${DRAW}.log"; echo "FIRST PROCESS FAILED: stopping" | tee -a summary.txt; finish 32; }
+    [ "$FIRST" = 1 ] && [ "$rc" != 0 ] && { tail -20 "logs/lin_${PRE}s${SEED}_r${R}_${DRAW}.log"; echo "FIRST PROCESS FAILED: stopping" | tee -a summary.txt; finish 32; }
     FIRST=0
+    [ "$PREFLIGHT" = 1 ] && break                  # the pre-flight is one process: r = 16, normal
   done
 done
 
 RF=""; [ "$REHEARSAL" = 1 ] && RF="--rehearsal"
+if [ "$PREFLIGHT" = 1 ]; then
+  # the pre-flight's receipt feeds the box plan (Amendment 1, section 5) and nothing else: no reducer reads it
+  python lin_plan.py "receipts/lin_pre_s0_r16_normal.json" --out lin_plan.json $RF > logs/plan.log 2>&1; rc=$?
+  echo "plan rc=$rc $(grep -a '^LIN_PLAN {' logs/plan.log | tail -1 | cut -c1-600)" | tee -a summary.txt
+  grep -a -E '^LIN_PLAN (RAIL|FIT):' logs/plan.log | tee -a summary.txt
+  [ "$rc" = 0 ] && [ -s lin_plan.json ] || { tail -5 logs/plan.log; echo "PLAN FAILED" | tee -a summary.txt; finish 22; }
+  echo "LIN pre-flight done: its receipt and lin_plan.json" | tee -a summary.txt
+  finish 0
+fi
 python lin_reduce.py --lane-head "$E4B_SHA" --lane-tree "$TREE" --out lin_verdict.json $RF . > logs/reduce.log 2>&1; rc=$?
 echo "reduce rc=$rc $(tail -1 logs/reduce.log | cut -c1-400)" | tee -a summary.txt
 [ "$rc" = 0 ] && [ -s lin_verdict.json ] || { tail -5 logs/reduce.log; echo "REDUCER FAILED" | tee -a summary.txt; finish 22; }
 n=$(ls receipts/ | grep -c -E "^lin_s${SEED}_r[0-9]+_[a-z_]+\.json$")
-echo "LIN seed $SEED done: $n of 12 receipts" | tee -a summary.txt
-[ "$n" = 12 ] && finish 0 || finish 11
+echo "LIN seed $SEED done: $n of $NPROC receipts" | tee -a summary.txt
+[ "$n" = "$NPROC" ] && finish 0 || finish 11
