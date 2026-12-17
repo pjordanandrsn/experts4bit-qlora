@@ -128,7 +128,10 @@ def test_cpu_rehearsal_of_the_box_and_the_reducer(tmp_path):
     out = tmp_path / "out"
     out.mkdir()
     env = {k: v for k, v in os.environ.items() if not k.startswith(("E4B_", "GNF4_", "NF4_QLORA_", "FRL_"))}
-    env["PYTHONPATH"] = ROOT + os.pathsep + env.get("PYTHONPATH", "")
+    nok = tmp_path / "nokernels"                         # the box installs no kernels package (FRL's switch refuses one):
+    nok.mkdir()                                          # a None entry makes ``import kernels`` raise ImportError, as in
+    (nok / "sitecustomize.py").write_text('import sys\nsys.modules["kernels"] = None\n')       # tests/test_frl_router.py
+    env["PYTHONPATH"] = os.pathsep.join([str(nok), ROOT, env.get("PYTHONPATH", "")])
     env["CUDA_VISIBLE_DEVICES"] = ""
     layers = 3
     for router in ("bf16", "fp32"):
