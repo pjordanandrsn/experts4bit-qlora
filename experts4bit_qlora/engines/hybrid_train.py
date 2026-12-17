@@ -16,6 +16,27 @@ hybrid storage under the frozen projections):
     y_dn    = _HybridProjFn(h, "dn") + LoRA down delta
     out     = scatter-add(router_weight * y_dn)
 
+That is the ``rows`` form of the gate_up input. By default (``E4B_HYBRID_TRAIN_GATHER``
+unset, or ``tokens``) ``x_rows`` is never built: each bus gathers its rows straight
+from ``hidden`` through a composed index (``_HybridProjTokFn``). The output is the
+same bytes either way.
+
+Scope on Mixtral-8x7B (lane HTG, #2191): there a training run's loss under
+``tokens`` departs from ``rows`` beyond the lane's registered P5 bar. The
+largest gap between the two arms' losses at the same step, over eight steps,
+was 0.0430 (L40S) and 0.3844 (H100 NVL) at 1,024 tokens and 0.0137 (H100 NVL)
+at 4,096, against 0.01, each box read alone. Each arm repeated its own losses
+exactly and the arms parted from step 3. The per-layer readings (P1 to P4)
+held and still hold. Lane MNULL (#2238, ``mnull-step-mixtral-l40s-1``: one
+L40S, 1,024 random token ids, 8 steps, three seeds) read that there the losses
+under ``tokens`` part from those under ``rows`` by no more than three times
+what a different valid rounding of the same gradient does (``G_B`` 0.0819,
+``G_N`` 0.1151), and that such a rounding alone parts them by more than 0.01.
+So in that regime the gap is no evidence of a token-gather defect; MNULL's
+reading covers that regime only (not 4,096 tokens, other cards, text or longer
+training). ``E4B_HYBRID_TRAIN_GATHER=rows`` keeps the old trajectory. The
+default moves on Mixtral by the owner's decision; no mechanism is claimed.
+
 ``_HybridProjFn.forward`` routes each bus's rows through that bus's grouped
 kernel — DRAM: ``cpu_grouped.gemv_nf4_grouped_cpu`` on the packed host
 stacks; VRAM / NVMe(staged): ``nf4_grouped.gemm_4bit_grouped`` on the
@@ -55,12 +76,17 @@ _MARKER = "_e4b_hybrid_train"
 _STATS = "_e4b_hybrid_train_stats"
 
 #: How the gate_up projection and its LoRA delta read the layer input (lane HTG, #2191; bench/htg/HTG-PREREG.md).
-#: ``rows`` (the default, and unset): the input is first copied to one fp32 row per (token, expert) assignment.
-#: ``tokens``: each bus gathers straight from the token rows through a composed index, and the copy is never built.
+#: ``tokens`` (the default, and unset): each bus gathers straight from the token rows through a composed index, and
+#: the copy below is never built.
+#: ``rows`` (the default before lane HTG's reading): the input is first copied to one fp32 row per (token, expert)
+#: assignment.
 #: Read once, by ``enable_hybrid_train``. The forward output is the same bytes; the gradient to the layer input is
-#: not (its fold to token rows associates differently). Opt-in.
+#: not (its fold to token rows associates differently).
+#: The token gather is value-neutral for bf16, fp16 and fp32 only. Unset, any other compute dtype keeps ``rows``, so
+#: the default never refuses a model that trained before; an explicit ``tokens`` refuses that dtype by name.
 _GATHER_ENV = "E4B_HYBRID_TRAIN_GATHER"
 _GATHER_MODES = ("rows", "tokens")
+_GATHER_DEFAULT = "tokens"
 _TOKEN_DTYPES = (torch.bfloat16, torch.float16, torch.float32)
 
 #: The most groups one native CPU grouped-kernel call accepts. grouped-nf4-gemm's ``gnf4_native/cpu_kernels.c`` keeps
@@ -71,12 +97,28 @@ _TOKEN_DTYPES = (torch.bfloat16, torch.float16, torch.float32)
 _CPU_MAX_GROUPS = 512
 
 
-def _gather_mode() -> str:
-    """``E4B_HYBRID_TRAIN_GATHER`` as ``rows`` or ``tokens``; unset or empty is ``rows``; anything else raises."""
-    v = os.environ.get(_GATHER_ENV, "").strip() or "rows"
+def _gather_setting():
+    """``E4B_HYBRID_TRAIN_GATHER`` as it was set: ``rows``, ``tokens``, or ``None`` when unset or empty. Anything
+    else raises."""
+    v = os.environ.get(_GATHER_ENV, "").strip()
+    if not v:
+        return None
     if v not in _GATHER_MODES:
-        raise ValueError(f"{_GATHER_ENV}={v!r}: use 'rows' (the default) or 'tokens'.")
+        raise ValueError(f"{_GATHER_ENV}={v!r}: use 'tokens' (the default) or 'rows'.")
     return v
+
+
+def _gather_mode() -> str:
+    """``E4B_HYBRID_TRAIN_GATHER`` as ``rows`` or ``tokens``; unset or empty is ``tokens``; anything else raises."""
+    return _gather_setting() or _GATHER_DEFAULT
+
+
+def _resolve_gather(setting, dtype) -> str:
+    """The mode one call runs. An explicit setting is taken as it is. Unset (``None``) is ``tokens`` where the
+    compute dtype allows it and ``rows`` where it does not."""
+    if setting is None:
+        return _GATHER_DEFAULT if dtype in _TOKEN_DTYPES else "rows"
+    return setting
 
 
 def _token_index(rr, order, k):
@@ -113,7 +155,7 @@ def _refuse_token_dtype(dtype, where: str) -> None:
     if dtype not in _TOKEN_DTYPES:
         raise TypeError(f"{_GATHER_ENV}=tokens {where}: compute dtype {dtype} is not bf16, fp16 or fp32 "
                         "(the token gather skips the fp32 copy, which is value-neutral for those three only). "
-                        f"Unset {_GATHER_ENV} to train this model.")
+                        f"Unset {_GATHER_ENV}, or set it to rows, to train this model.")
 
 
 # --------------------------------------------------------------------------- #
@@ -322,7 +364,7 @@ def _lora_delta(x_rows, flat, lora_A, lora_B, scaling, token_k: int = 0):
     (per-row adapter gathers at hidden width would cost [R, r, in]).
 
     ``token_k`` > 0: ``x_rows`` is the ``[t, K]`` TOKEN rows and each sorted row is gathered from its token
-    (``_GatherTokenRows``, the gather with the fixed-axis backward) -- the same rows as the default."""
+    (``_GatherTokenRows``, the gather with the fixed-axis backward) -- the same rows as the ``rows`` form."""
     from .batched import _lora_delta_padded
     order = torch.argsort(flat)
     sf = flat.index_select(0, order)
@@ -349,7 +391,9 @@ def _lora_delta(x_rows, flat, lora_A, lora_B, scaling, token_k: int = 0):
 
 
 def _train_forward(st, lora, hidden, top_k_index, top_k_weights,
-                   gather: str = "rows", stats=None):
+                   gather=None, stats=None):
+    """``gather`` is ``rows``, ``tokens``, or ``None`` for the default: ``tokens`` where the compute dtype allows it,
+    else ``rows`` (``_resolve_gather``)."""
     if stats is not None:
         stats["train_forward_calls"] += 1
     dev = st.device
@@ -361,9 +405,12 @@ def _train_forward(st, lora, hidden, top_k_index, top_k_weights,
     flat = top_k_index.reshape(-1).to(dev)
     plan = _make_plan(st, flat)
 
-    if gather == "tokens":
-        # E4B_HYBRID_TRAIN_GATHER=tokens: no [t * k, K] copy of the input is built
-        _refuse_token_dtype(x.dtype, "at the first training call")
+    mode = _resolve_gather(gather, x.dtype)
+    if stats is not None and gather is None:
+        stats["gather"] = mode               # the default, as this call resolved it
+    if mode == "tokens":
+        # no [t * k, K] copy of the input is built
+        _refuse_token_dtype(x.dtype, "at the first training call")   # reachable only when tokens was asked for by name
         if stats is not None:
             stats["token_gather_calls"] += 1
         y_gu = _HybridProjTokFn.apply(x, plan, k)
@@ -406,12 +453,23 @@ def enable_hybrid_train(model, arena_path: str, manifest, **kw) -> int:
     modules get it with zero deltas. Inference calls (no grad, or nothing
     requiring grad) pass through untouched. Returns the tier patch count.
 
-    ``E4B_HYBRID_TRAIN_GATHER`` is read here, once: ``rows`` (the default) or ``tokens`` (opt-in; the gate_up input
-    is gathered from the token rows and its ``[t * k, K]`` fp32 copy is never built; same forward bytes, a
-    different fold of the input gradient). Any other value raises before anything is patched; ``tokens`` refuses a
-    compute dtype other than bf16, fp16 or fp32. ``hybrid_train_stats(model)`` reads the mode and the call counters
-    back."""
-    gather = _gather_mode()
+    ``E4B_HYBRID_TRAIN_GATHER`` is read here, once: ``tokens`` (the default: the gate_up input is gathered from the
+    token rows and its ``[t * k, K]`` fp32 copy is never built) or ``rows`` (the previous default, which builds the
+    copy; same forward bytes, a different fold of the input gradient). Any other value raises before anything is
+    patched. An explicit ``tokens`` refuses a compute dtype other than bf16, fp16 or fp32; unset, such a dtype keeps
+    ``rows``. ``hybrid_train_stats(model)`` reads the mode each module ran, where it came from, and the call
+    counters back.
+
+    Mixtral-8x7B: a training run's loss under ``tokens`` departs from ``rows`` beyond lane HTG's P5 bar (the largest
+    gap between the arms' losses at the same step over eight steps, each box read alone: 0.0430 on an L40S and
+    0.3844 on an H100 NVL at 1,024 tokens, 0.0137 on an H100 NVL at 4,096; bar 0.01; each arm repeats itself exactly
+    and the arms part from step 3), while the per-layer readings (P1 to P4) hold. Lane MNULL (#2238,
+    ``mnull-step-mixtral-l40s-1``; one L40S, 1,024 random token ids, 8 steps, three seeds) read the losses under
+    ``tokens`` parting from ``rows`` by no more than three times what a different valid rounding of the same
+    gradient does (``G_B`` 0.0819, ``G_N`` 0.1151), and such a rounding alone by more than 0.01: in that regime only
+    (not 4,096 tokens, other cards, text or longer training) the gap is no evidence of a token-gather defect.
+    ``rows`` keeps the old trajectory. The default moves there by the owner's decision; no mechanism is claimed."""
+    setting = _gather_setting()
     # Reads the fp32 expert absmax: a double-quantized one (E4B_ABSMAX_DQ=1) is refused by name.
     from ..absmax_dq import refuse_compressed_absmax
     refuse_compressed_absmax(model, "enable_hybrid_train")
@@ -438,7 +496,7 @@ def enable_hybrid_train(model, arena_path: str, manifest, **kw) -> int:
             raise EpilogueContractError(
                 f"module {i}: hybrid train does not ship this epilogue -- refusing "
                 f"rather than running it unexercised: {exc}") from exc
-        if gather == "tokens" and mod.compute_dtype is not None:
+        if setting == "tokens" and mod.compute_dtype is not None:
             try:
                 _refuse_token_dtype(mod.compute_dtype, f"at enable time (module {i})")
             except TypeError:
@@ -449,11 +507,16 @@ def enable_hybrid_train(model, arena_path: str, manifest, **kw) -> int:
         host = lora if lora is not None else mod
         serve = host.forward
         base_serve = mod.forward       # the tier-installed serve wrapper
-        stats = {"gather": gather, "train_forward_calls": 0, "token_gather_calls": 0}
+        # Unset, a module that declares its compute dtype is resolved here; one that does not is resolved at each
+        # call, from the dtype it is given, and the stats then record what that call ran.
+        declared = mod.compute_dtype
+        stats = {"gather": setting or (_GATHER_DEFAULT if declared is None else _resolve_gather(None, declared)),
+                 "gather_source": _GATHER_ENV if setting else "default",
+                 "train_forward_calls": 0, "token_gather_calls": 0}
 
         def _fwd(hidden, top_k_index, top_k_weights,
                  _st=st, _lora=lora, _serve=serve, _base_serve=base_serve,
-                 _gather=gather, _stats=stats):
+                 _gather=setting, _stats=stats):
             if torch.is_grad_enabled() and (
                     hidden.requires_grad or top_k_weights.requires_grad
                     or (_lora is not None and any(
@@ -495,8 +558,10 @@ def enable_hybrid_train(model, arena_path: str, manifest, **kw) -> int:
 
 
 def hybrid_train_stats(model) -> list:
-    """Per patched module, in module order: ``{"gather", "train_forward_calls", "token_gather_calls"}``. Both
-    counters are incremented at entry, so under ``tokens`` they are equal and under ``rows`` the second is zero."""
+    """Per patched module, in module order: ``{"gather", "gather_source", "train_forward_calls",
+    "token_gather_calls"}``. ``gather`` is the mode the module runs, and ``gather_source`` says whether
+    ``E4B_HYBRID_TRAIN_GATHER`` named it or it is the default. Both counters are incremented at entry, so under
+    ``tokens`` they are equal and under ``rows`` the second is zero."""
     return [dict(getattr(m, _STATS)) for _, m in model.named_modules() if hasattr(m, _STATS)]
 
 

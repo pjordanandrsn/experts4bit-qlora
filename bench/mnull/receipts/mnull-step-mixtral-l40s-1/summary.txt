@@ -1,0 +1,20 @@
+fixture: batch 8 x 128
+family: mixtral (mistralai/Mixtral-8x7B-Instruct-v0.1 @eba92302a2861cdc0098cc54bc9f17cb2c47eb61, 32 x 8 experts), disk floor 160 GB
+mnull tripwire OK 0.58.1 0.51.0 2.8.0+cu128 5.18.0 0.50.2 NVIDIA L40S (8, 9)
+fetch decoder OK: brotli 1.2.1 httpx2 2.18.1 huggingface_hub 2.7.0
+mixtral: fetched 87G on attempt 1 of 3
+bake rc=0 24G nf4 bake complete: 256 rows (25.4 GB) in 211s
+step_A_1689_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "R", "placement": "A", "enable_count": 32}
+step_B_1689_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "T", "placement": "A", "enable_count": 32}
+step_N_1689_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "R", "placement": "A", "enable_count": 32}
+step_A_2711_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "R", "placement": "A", "enable_count": 32}
+step_B_2711_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "T", "placement": "A", "enable_count": 32}
+step_N_2711_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "R", "placement": "A", "enable_count": 32}
+step_A_3733_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "R", "placement": "A", "enable_count": 32}
+step_B_3733_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "T", "placement": "A", "enable_count": 32}
+step_N_3733_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "R", "placement": "A", "enable_count": 32}
+step_A_1689_2 rc=0 HTG_RECEIPT {"stage": "step", "arm": "R", "placement": "A", "enable_count": 32}
+step_B_1689_2 rc=0 HTG_RECEIPT {"stage": "step", "arm": "T", "placement": "A", "enable_count": 32}
+step_N_1689_2 rc=0 HTG_RECEIPT {"stage": "step", "arm": "R", "placement": "A", "enable_count": 32}
+reduce rc=0 MNULL_VERDICT {"verdicts": {"P1": "HELD", "P2": "HELD", "P3": "REPORTED"}, "gates": {"G1": true, "G2": true, "G3": true, "G4": true}, "void": []}
+MNULL steps done: 12 of 12 receipts

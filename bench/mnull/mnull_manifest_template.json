@@ -1,0 +1,112 @@
+{
+  "run_id": "mnull-step-mixtral-l40s-1",
+  "work_id": "experts4bit-qlora#2238",
+  "role": "CTO",
+  "agent_env": "POD_LAUNCH_AGENT",
+  "preregistration": "experts4bit-qlora bench/mnull/MNULL-PREREG.md, at the launch commit",
+  "hypothesis": "Registered rule (MNULL-PREREG.md): mistralai/Mixtral-8x7B-Instruct-v0.1 in the NF4 arena with e4b's hybrid training path, all experts in VRAM, the stock bf16 router, eight AdamW steps at lr 1e-4 on 1,024 random token ids under gradient checkpointing; for seeds 1689, 2711 and 3733 the arms A (expert gather), B (token gather) and N (expert gather with the MoE input gradient's fold rounded once), then seed 1689's three again. g_X(s) is the largest loss gap over the 8 steps between arm X and arm A, G_X its median over the seeds. P1: tested if G_B >= 0.03 and the gates G2 to G4 pass (every arm repeats; B and N equal A's losses at steps 1 and 2 and A's adapter gradients at step 1; N's shadow size 1/3 to 3 times the gather order's and B-N at least 1/4 of A-B); HELD if G_N >= G_B / 3, FALSIFIED if G_N < G_B / 4, UNTESTED between. P2: HELD if G_N > 0.01. G1 (arm A equals FRL's L40S arm-R losses) scopes the licence. P3 reported.",
+  "expected_result": "receipts .../mnull-step-mixtral-l40s-1/tc1/: the mnull tripwire line, the fetch decoder line, receipts/step_{A,B,N}_{1689,2711,3733}_1.json and step_{A,B,N}_1689_2.json, htg_family.env, mnull_verdict.json, summary.txt, versions.txt, forensics.txt, logs/.",
+  "success_criteria": "the tripwire passes, the twelve processes run, the reducer writes mnull_verdict.json; the receipts are fetched and the box is torn down.",
+  "failure_criteria": "a staged family file other than mixtral's, a grouped-nf4-gemm commit other than the pin, an e4b commit other than the launch commit, gather code other than the registration's bytes or an unpatchable _train_forward, another transformers or bitsandbytes, a router other than the cited lines, the kernels package importable, or a missing CPU kernel (box rc 9); less than 160 GB free (13); the br decoder check, or the model fetch after 3 attempts (10), the bake (31), a failed first step (32) or fewer than twelve receipts (11), which the driver reports as 26; dud box; the deadline.",
+  "provider": "vast:verified-secure",
+  "gpu": "L40S",
+  "image": "pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel",
+  "usd_per_hour": 1.0,
+  "wallclock_h": 3.0,
+  "est_usd": 2.0,
+  "role_daily_ceiling": 100,
+  "storage": 220,
+  "vast_disk_gb": 220,
+  "ram": 98,
+  "download_gb": 100,
+  "max_download_usd_per_gb": 0.02,
+  "ssh_ready_s": 420,
+  "command": "GNF4_SHA=30adb1bfa76f95f9ce4a4c29734b8f36de907eca TC1_BOX=A TC1_RUNNER=mnull_run_steps.sh TC1_EXTRA_STAGE=\"bench/mnull/mnull_run_steps.sh bench/mnull/mnull_measure_steps.py bench/mnull/mnull_null.py bench/mnull/mnull_reduce.py bench/frl/frl_router.py bench/frl/frl_reduce.py bench/frl/steps/htg_measure.py bench/frl/steps/htg_family.py bench/frl/steps/family-mixtral/htg_family.env\" bash bench/tc1/tc1_drive.sh",
+  "command_cwd": "e4b",
+  "guards": [
+    {
+      "repo": "e4b",
+      "path": "bench/tc1/tc1_drive.sh",
+      "pattern": "lane TC1, CONTROLLER side"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/mnull/MNULL-PREREG.md",
+      "pattern": "| `mnull-step-mixtral-l40s-1` | L40S | 1.00 | 3.0 | 100 | **5.00** |"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/mnull/mnull_run_steps.sh",
+      "pattern": "lane MNULL, BOX side"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/mnull/mnull_run_steps.sh",
+      "pattern": "GNF4_PIN=30adb1bfa76f95f9ce4a4c29734b8f36de907eca"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/mnull/mnull_run_steps.sh",
+      "pattern": "\"brotli>=1.2.0\""
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/mnull/mnull_run_steps.sh",
+      "pattern": "for attempt in (1, 2, 3):"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/mnull/mnull_null.py",
+      "pattern": "SHIPPED_SHA256 = \"4f0820b4f8c6981e921f56b683b153ece04abad39db920a6506f5b627e7eaf54\""
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/mnull/mnull_reduce.py",
+      "pattern": "PATCHED_SHA256 = \"c25c028867bf789393e6939f00f85ba8fdeb5c70ae5dd1ab0222ad3823e20b50\""
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/mnull/mnull_reduce.py",
+      "pattern": "P1_FALSIFIED = Fraction(1, 4)"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frl/frl_reduce.py",
+      "pattern": "def step_binding(rec, key, block, n_modules):"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frl/steps/htg_measure.py",
+      "pattern": "ap.add_argument(\"--seed\", type=int, default=SEED_A)"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frl/steps/htg_family.py",
+      "pattern": "\"model\": \"mistralai/Mixtral-8x7B-Instruct-v0.1\", \"revision\": \"eba92302a2861cdc0098cc54bc9f17cb2c47eb61\""
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frl/steps/family-mixtral/htg_family.env",
+      "pattern": "HTG_FAMILY=mixtral"
+    },
+    {
+      "repo": "e4b",
+      "path": "experts4bit_qlora/engines/hybrid_train.py",
+      "pattern": "_GATHER_ENV = \"E4B_HYBRID_TRAIN_GATHER\""
+    }
+  ],
+  "lane_record": {
+    "status": "TEMPLATE_NO_PAID_GO",
+    "min_disk_gb": 160,
+    "filled_at_launch": [
+      "heads",
+      "the launcher's own guards",
+      "the owner line"
+    ],
+    "worst_usd": 5.0,
+    "worst_basis": "3.0 h x 1.00 USD/h (GPU + 220 GB storage) + 100 GB x 0.02 USD/GB download",
+    "owner_line": "experts4bit-qlora#2238: none recorded yet; a run needs an owner line there naming the box and a spend ceiling",
+    "launcher_head": "9c918090918e02c5eb20c43a65efb9006274568a",
+    "launcher_head_note": "heads: the launcher at launcher_head (or later, after a fast-forward with no rental in flight) and e4b at the launch commit"
+  }
+}

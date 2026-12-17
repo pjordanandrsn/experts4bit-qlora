@@ -1,0 +1,40 @@
+fixture: batch 8 x 128
+family: mixtral (mistralai/Mixtral-8x7B-Instruct-v0.1 @eba92302a2861cdc0098cc54bc9f17cb2c47eb61, 32 x 8 experts), disk floor 160 GB
+[2026-12-17T03:51:56Z] mnull: install: gnf4 @30adb1bfa76f95f9ce4a4c29734b8f36de907eca + e4b @754213a042226ed4f6716bb799d18b81e4ec87d9, transformers 5.18.0, bitsandbytes 0.50.2
+mnull tripwire OK 0.58.1 0.51.0 2.8.0+cu128 5.18.0 0.50.2 NVIDIA L40S (8, 9)
+NVIDIA L40S, 46068 MiB, 615.71.09, 4, 16
+Model name:                              AMD EPYC 9474F 48-Core Processor
+MemTotal:       1056525976 kB
+MemAvailable:   884279468 kB
+overlay         220G  471M  220G   1% /
+fetch decoder OK: brotli 1.2.1 httpx2 2.18.1 huggingface_hub 2.7.0
+[2026-12-17T03:52:54Z] mnull: fetch mistralai/Mixtral-8x7B-Instruct-v0.1 @eba92302a2861cdc0098cc54bc9f17cb2c47eb61
+mixtral: fetched 87G on attempt 1 of 3
+[2026-12-17T04:10:09Z] mnull: bake -> /root/mnull-arena/mixtral.nf4
+bake rc=0 24G nf4 bake complete: 256 rows (25.4 GB) in 211s
+[2026-12-17T04:13:45Z] mnull: process step_A_1689_1 (MNULL_ARM=A, E4B_HYBRID_TRAIN_GATHER=rows, FRL_ROUTER=bf16)
+step_A_1689_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "R", "placement": "A", "enable_count": 32}
+[2026-12-17T04:16:03Z] mnull: process step_B_1689_1 (MNULL_ARM=B, E4B_HYBRID_TRAIN_GATHER=tokens, FRL_ROUTER=bf16)
+step_B_1689_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "T", "placement": "A", "enable_count": 32}
+[2026-12-17T04:18:31Z] mnull: process step_N_1689_1 (MNULL_ARM=N, E4B_HYBRID_TRAIN_GATHER=rows, FRL_ROUTER=bf16)
+step_N_1689_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "R", "placement": "A", "enable_count": 32}
+[2026-12-17T04:20:52Z] mnull: process step_A_2711_1 (MNULL_ARM=A, E4B_HYBRID_TRAIN_GATHER=rows, FRL_ROUTER=bf16)
+step_A_2711_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "R", "placement": "A", "enable_count": 32}
+[2026-12-17T04:23:16Z] mnull: process step_B_2711_1 (MNULL_ARM=B, E4B_HYBRID_TRAIN_GATHER=tokens, FRL_ROUTER=bf16)
+step_B_2711_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "T", "placement": "A", "enable_count": 32}
+[2026-12-17T04:25:37Z] mnull: process step_N_2711_1 (MNULL_ARM=N, E4B_HYBRID_TRAIN_GATHER=rows, FRL_ROUTER=bf16)
+step_N_2711_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "R", "placement": "A", "enable_count": 32}
+[2026-12-17T04:27:58Z] mnull: process step_A_3733_1 (MNULL_ARM=A, E4B_HYBRID_TRAIN_GATHER=rows, FRL_ROUTER=bf16)
+step_A_3733_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "R", "placement": "A", "enable_count": 32}
+[2026-12-17T04:30:19Z] mnull: process step_B_3733_1 (MNULL_ARM=B, E4B_HYBRID_TRAIN_GATHER=tokens, FRL_ROUTER=bf16)
+step_B_3733_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "T", "placement": "A", "enable_count": 32}
+[2026-12-17T04:32:43Z] mnull: process step_N_3733_1 (MNULL_ARM=N, E4B_HYBRID_TRAIN_GATHER=rows, FRL_ROUTER=bf16)
+step_N_3733_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "R", "placement": "A", "enable_count": 32}
+[2026-12-17T04:35:05Z] mnull: process step_A_1689_2 (MNULL_ARM=A, E4B_HYBRID_TRAIN_GATHER=rows, FRL_ROUTER=bf16)
+step_A_1689_2 rc=0 HTG_RECEIPT {"stage": "step", "arm": "R", "placement": "A", "enable_count": 32}
+[2026-12-17T04:37:29Z] mnull: process step_B_1689_2 (MNULL_ARM=B, E4B_HYBRID_TRAIN_GATHER=tokens, FRL_ROUTER=bf16)
+step_B_1689_2 rc=0 HTG_RECEIPT {"stage": "step", "arm": "T", "placement": "A", "enable_count": 32}
+[2026-12-17T04:39:50Z] mnull: process step_N_1689_2 (MNULL_ARM=N, E4B_HYBRID_TRAIN_GATHER=rows, FRL_ROUTER=bf16)
+step_N_1689_2 rc=0 HTG_RECEIPT {"stage": "step", "arm": "R", "placement": "A", "enable_count": 32}
+reduce rc=0 MNULL_VERDICT {"verdicts": {"P1": "HELD", "P2": "HELD", "P3": "REPORTED"}, "gates": {"G1": true, "G2": true, "G3": true, "G4": true}, "void": []}
+MNULL steps done: 12 of 12 receipts
