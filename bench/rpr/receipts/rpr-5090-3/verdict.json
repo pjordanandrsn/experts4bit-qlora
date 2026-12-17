@@ -1,0 +1,284 @@
+{
+ "P1": {
+  "A": {
+   "verdict": "HELD"
+  },
+  "L": {
+   "verdict": "HELD"
+  }
+ },
+ "P2": {
+  "S": 1.0809352063841082,
+  "band": [
+   1.0029,
+   1.012
+  ],
+  "in_band": false,
+  "medians": {
+   "off_a": 1.6896459404961206,
+   "off_b": 1.68451593501959,
+   "on_a": 1.563133414951153,
+   "on_b": 1.5493767255102284
+  },
+  "reason": "a self-pair outside [0.997, 1.003]",
+  "self_off": 1.0030453885118462,
+  "self_on": 1.0088788538090336,
+  "verdict": "UNTESTED"
+ },
+ "P3": {
+  "S": 1.0337323228681705,
+  "band": [
+   1.0012,
+   1.005
+  ],
+  "in_band": false,
+  "medians": {
+   "off_a": 3.781813349982258,
+   "off_b": 3.760625483992044,
+   "on_a": 3.6005658010253683,
+   "on_b": 3.6379103185608983
+  },
+  "self_off": 1.0056341334919963,
+  "self_on": 0.9897346239281943,
+  "self_pairs_inside": false,
+  "verdict": "REPORTING"
+ },
+ "P4": {
+  "bar_mib": 16,
+  "delta_mib": {
+   "A_on_a-A_off_a": 4.1015625,
+   "A_on_b-A_off_b": 4.1015625,
+   "L_on_a-L_off_a": 8.45361328125,
+   "L_on_b-L_off_b": 8.453125
+  },
+  "verdict": "HELD"
+ },
+ "P5": {
+  "arms": [],
+  "verdict": "HELD"
+ },
+ "P6": {
+  "A": {
+   "census": {
+    "off": {
+     "flagged_syncs": 392,
+     "rpr": {
+      "built": 384,
+      "checks": 0,
+      "fresh": 0,
+      "mismatches": 0,
+      "recorded": 0,
+      "reused": 0,
+      "shape_fallback": 0
+     }
+    },
+    "on": {
+     "flagged_syncs": 204,
+     "rpr": {
+      "built": 192,
+      "checks": 4,
+      "fresh": 0,
+      "mismatches": 0,
+      "recorded": 192,
+      "reused": 192,
+      "shape_fallback": 0
+     }
+    }
+   },
+   "flagged_off_minus_on": 188,
+   "registered": 188,
+   "verdict": "REPORTING: as registered"
+  },
+  "L": {
+   "census": {
+    "off": {
+     "flagged_syncs": 401,
+     "rpr": {
+      "built": 384,
+      "checks": 0,
+      "fresh": 0,
+      "mismatches": 0,
+      "recorded": 0,
+      "reused": 0,
+      "shape_fallback": 0
+     }
+    },
+    "on": {
+     "flagged_syncs": 209,
+     "rpr": {
+      "built": 192,
+      "checks": 1,
+      "fresh": 0,
+      "mismatches": 0,
+      "recorded": 192,
+      "reused": 192,
+      "shape_fallback": 0
+     }
+    }
+   },
+   "flagged_off_minus_on": 192,
+   "registered": 191,
+   "verdict": "REPORTING: 192 against 191"
+  }
+ },
+ "P7": {
+  "A": {
+   "delta": 0.005548474844545126,
+   "verdict": "REPORTING: within 0.01"
+  },
+  "L": {
+   "delta": 0.002962529193609953,
+   "verdict": "REPORTING: within 0.01"
+  }
+ },
+ "dry": false,
+ "e4b_sha": "a791c4447bf2006ad5c8e6186a568932e714d80c",
+ "n_layers": 48,
+ "reporting": {
+  "ring": {
+   "A_off_a": {
+    "after": {
+     "cuda:0": {
+      "overflow": 0,
+      "staged": 219618,
+      "waits": 0
+     }
+    },
+    "before": {
+     "cuda:0": {
+      "overflow": 0,
+      "staged": 178852,
+      "waits": 0
+     }
+    }
+   },
+   "A_off_b": {
+    "after": {
+     "cuda:0": {
+      "overflow": 0,
+      "staged": 345384,
+      "waits": 0
+     }
+    },
+    "before": {
+     "cuda:0": {
+      "overflow": 0,
+      "staged": 304603,
+      "waits": 0
+     }
+    }
+   },
+   "A_on_a": {
+    "after": {
+     "cuda:0": {
+      "overflow": 0,
+      "staged": 261522,
+      "waits": 0
+     }
+    },
+    "before": {
+     "cuda:0": {
+      "overflow": 0,
+      "staged": 220770,
+      "waits": 0
+     }
+    }
+   },
+   "A_on_b": {
+    "after": {
+     "cuda:0": {
+      "overflow": 0,
+      "staged": 303451,
+      "waits": 0
+     }
+    },
+    "before": {
+     "cuda:0": {
+      "overflow": 0,
+      "staged": 262674,
+      "waits": 0
+     }
+    }
+   },
+   "L_off_a": {
+    "after": {
+     "cuda:0": {
+      "overflow": 0,
+      "staged": 50059,
+      "waits": 0
+     }
+    },
+    "before": {
+     "cuda:0": {
+      "overflow": 0,
+      "staged": 8678,
+      "waits": 0
+     }
+    }
+   },
+   "L_off_b": {
+    "after": {
+     "cuda:0": {
+      "overflow": 0,
+      "staged": 177700,
+      "waits": 0
+     }
+    },
+    "before": {
+     "cuda:0": {
+      "overflow": 0,
+      "staged": 136307,
+      "waits": 0
+     }
+    }
+   },
+   "L_on_a": {
+    "after": {
+     "cuda:0": {
+      "overflow": 0,
+      "staged": 92617,
+      "waits": 0
+     }
+    },
+    "before": {
+     "cuda:0": {
+      "overflow": 0,
+      "staged": 51211,
+      "waits": 0
+     }
+    }
+   },
+   "L_on_b": {
+    "after": {
+     "cuda:0": {
+      "overflow": 0,
+      "staged": 135155,
+      "waits": 0
+     }
+    },
+    "before": {
+     "cuda:0": {
+      "overflow": 0,
+      "staged": 93769,
+      "waits": 0
+     }
+    }
+   }
+  },
+  "speed_arms_end_adapters": {
+   "A_off_a": "0af0526652c2337bc9dc2ee6412f3e5de3acbfbbe0149cb4c564ea708357b064",
+   "A_off_b": "1107ee531bb9c984df87e74d5d2651e417e5f13361f647794451395b237dc59a",
+   "A_on_a": "d662a751faf347b3d2911d5e162805607b22a1470df88aa15b66d7549f6ba0ec",
+   "A_on_b": "8ffc87d8328b7f08a82dfca7201309f6ce2ee103561d662d1db212bc07881efd",
+   "L_off_a": "2eda95634b41e328d81d3f905107560e8d2fc8e1579d34dad71d5b8a650f8aa2",
+   "L_off_b": "49f01befb0bc2f360bdbd3928c43d88d7e285e92cb09dcf2c45b4767717691db",
+   "L_on_a": "8eb2f9e2a380e13cb7b18bb10ef30d930033da5d27cf3113b8515d761e5f8ce5",
+   "L_on_b": "8d8e202036c73723abe7d14466284ec1c7fa708c376292759ae9586f537e0306"
+  },
+  "speed_arms_step0_grad_equal": {
+   "A": false,
+   "L": false
+  }
+ },
+ "verdict": "VALID"
+}

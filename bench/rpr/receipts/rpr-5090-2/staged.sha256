@@ -1,0 +1,6 @@
+# Names as the BOX sees them after staging ($RPR_HOME, /root/rpr on a rental). The box runs `sha256sum -c` on this
+# file; rpr_drive.sh and tests/test_rpr_kit.py resolve each name to bench/rpr and compare.
+7ccd9511a951670416624989dd3687fe25f44c97e9c0c93e28caf8962db74da1  rpr_run.sh
+44b8322f4266b93f7d050ef61c5c8ac725b27a3a3d2d7a7ab3656fa1d4272551  rpr_box.py
+a34a285c348810c1413ed6a37757479b2464d2d6e218e23160520014a4a45fe3  rpr_reduce.py
+d6f0ac8d8ebf2b79fa7dbe4c3bd354448798a23e79a80f17d07b43de2ebff954  rpr_tiny.py
