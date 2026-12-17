@@ -1,0 +1,15 @@
+fixture: batch 32 x 128
+htg tripwire OK 0.58.1 0.51.0 2.8.0+cu128 5.18.0 NVIDIA H100 NVL (9, 0)
+qwen3: fetched 57G
+bake rc=0 16G nf4 bake complete: 6144 rows (16.3 GB) in 47s
+capture_A rc=0 HTG_RECEIPT {"stage": "capture", "arm": "R", "placement": "A", "enable_count": 48}
+standalone_A_R rc=0 HTG_RECEIPT {"stage": "standalone", "arm": "R", "placement": "A", "enable_count": 48}
+standalone_A_T rc=0 HTG_RECEIPT {"stage": "standalone", "arm": "T", "placement": "A", "enable_count": 48}
+capture_B rc=0 HTG_RECEIPT {"stage": "capture", "arm": "R", "placement": "B", "enable_count": 48}
+standalone_B_R rc=1 ValueError: gnf4_gemv_nf4_grouped rejected the call (rc=-1) — shape or group-size contract violated
+step_R_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "R", "placement": "A", "enable_count": 48}
+step_T_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "T", "placement": "A", "enable_count": 48}
+step_R_2 rc=0 HTG_RECEIPT {"stage": "step", "arm": "R", "placement": "A", "enable_count": 48}
+step_T_2 rc=0 HTG_RECEIPT {"stage": "step", "arm": "T", "placement": "A", "enable_count": 48}
+reduce rc=0 HTG_VERDICT {"verdicts": {"P1": "VOID", "P2": "VOID", "P3": "VOID", "P4": "HELD", "P5": "HELD"}, "licence": "nothing is licensed; the flag stays opt-in at rows; one re-ask may be registered by amendment", "void": ["standalone B: a receipt is missing"]}
+HTG done: 6 of 8 measurement receipts
