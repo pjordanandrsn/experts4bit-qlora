@@ -21,6 +21,15 @@ unset, or ``tokens``) ``x_rows`` is never built: each bus gathers its rows strai
 from ``hidden`` through a composed index (``_HybridProjTokFn``). The output is the
 same bytes either way.
 
+Scope on Mixtral-8x7B (lane HTG, #2191): there a training run's loss under
+``tokens`` departs from ``rows`` beyond the lane's registered P5 bar. The
+largest gap between the two arms' losses at the same step, over eight steps,
+was 0.0430 (L40S) and 0.3844 (H100 NVL) at 1,024 tokens and 0.0137 (H100 NVL)
+at 4,096, against 0.01, while the per-layer readings (P1 to P4) held and still
+hold. ``E4B_HYBRID_TRAIN_GATHER=rows`` keeps the old trajectory. The default
+moves on Mixtral by the owner's decision, not on a HELD reading; no mechanism
+is claimed.
+
 ``_HybridProjFn.forward`` routes each bus's rows through that bus's grouped
 kernel — DRAM: ``cpu_grouped.gemv_nf4_grouped_cpu`` on the packed host
 stacks; VRAM / NVMe(staged): ``nf4_grouped.gemm_4bit_grouped`` on the
@@ -442,7 +451,12 @@ def enable_hybrid_train(model, arena_path: str, manifest, **kw) -> int:
     copy; same forward bytes, a different fold of the input gradient). Any other value raises before anything is
     patched. An explicit ``tokens`` refuses a compute dtype other than bf16, fp16 or fp32; unset, such a dtype keeps
     ``rows``. ``hybrid_train_stats(model)`` reads the mode each module ran, where it came from, and the call
-    counters back."""
+    counters back.
+
+    Mixtral-8x7B: a training run's loss under ``tokens`` departs from ``rows`` beyond lane HTG's P5 bar (the largest
+    gap between the arms' losses at the same step over eight steps: 0.0430 and 0.3844 at 1,024 tokens, 0.0137 at
+    4,096; bar 0.01), while the per-layer readings (P1 to P4) hold. ``rows`` keeps the old trajectory. The default
+    moves there by the owner's decision, not on a HELD reading; no mechanism is claimed."""
     setting = _gather_setting()
     # Reads the fp32 expert absmax: a double-quantized one (E4B_ABSMAX_DQ=1) is refused by name.
     from ..absmax_dq import refuse_compressed_absmax
