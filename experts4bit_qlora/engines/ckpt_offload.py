@@ -82,26 +82,30 @@ def checkpoint_offload_mode() -> str:
 
 def offloaded_checkpoint(fn, *args, **kwargs):
     """A ``_gradient_checkpointing_func``: the reentrant checkpoint of ``fn`` with its saved inputs in pinned host memory.
-    Under ``E4B_ROUTE_PLAN_REUSE=1`` the recompute reuses the forward's MoE dispatch plans (``engines/route_plan.py``)."""
+    Under ``E4B_ROUTE_PLAN_REUSE=1`` the recompute reuses the forward's MoE dispatch plans (``engines/route_plan.py``); under
+    ``E4B_DOWN_SKIP=1`` it skips each MoE layer's down projection (``engines/down_skip.py``)."""
     import torch
     from torch.utils.checkpoint import checkpoint
 
+    from . import down_skip
     from .route_plan import scoped
 
     kwargs.pop("use_reentrant", None)
     with torch.autograd.graph.save_on_cpu(pin_memory=torch.cuda.is_available()):
-        return checkpoint(scoped(fn), *args, use_reentrant=True, **kwargs)
+        return checkpoint(down_skip.scoped(scoped(fn)), *args, use_reentrant=True, **kwargs)
 
 
 def reentrant_checkpoint(fn, *args, **kwargs):
     """A ``_gradient_checkpointing_func``: the reentrant checkpoint of ``fn``, its inputs left on the device (the diagnostic half).
-    Under ``E4B_ROUTE_PLAN_REUSE=1`` the recompute reuses the forward's MoE dispatch plans (``engines/route_plan.py``)."""
+    Under ``E4B_ROUTE_PLAN_REUSE=1`` the recompute reuses the forward's MoE dispatch plans (``engines/route_plan.py``); under
+    ``E4B_DOWN_SKIP=1`` it skips each MoE layer's down projection (``engines/down_skip.py``)."""
     from torch.utils.checkpoint import checkpoint
 
+    from . import down_skip
     from .route_plan import scoped
 
     kwargs.pop("use_reentrant", None)
-    return checkpoint(scoped(fn), *args, use_reentrant=True, **kwargs)
+    return checkpoint(down_skip.scoped(scoped(fn)), *args, use_reentrant=True, **kwargs)
 
 
 def enable_checkpoint_offload(model, verbose: bool = False, explicit: bool = True, mode: str = "offload") -> int:
