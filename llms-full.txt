@@ -2160,8 +2160,13 @@ the copy is a smaller share of the step, and the a-priori band [1.5, 2.6] was mi
 2.311× (the smaller of two ABBA pairs; 6.017 / 6.014 s against 2.597 / 2.602 s), inside the band [1.8, 3.0] predicted a
 priori from the host link. It holds on Mixtral-8x7B on one RTX 4090: 2.118× (the smaller of two ABBA pairs; 11.386 /
 11.386 s against 5.372 / 5.375 s), inside the band [1.5, 2.6] predicted a priori, at 5.64 GiB peak against 5.72.
+In the RTX 5090 configuration, on another host, the opt-in `layer_major_step(..., moe_group=4)` (each layer's MoE block
+dispatched once for the step's four micro-batches; the default is 1) steps 1.321× as fast as `moe_group=1` (the smaller
+of two pairs; 1.532 / 1.517 s against 1.146 / 1.148 s), with the held-out loss within 0.0028 and 0.55 GiB more peak.
+Its losses and gradients are not the same bytes. `moe_group=2` failed the held-out check (0.0216 against 0.02; #2253).
 `e4b.train.p137.layer-major-offload.qwen3.4090.2026-10-18` ([P137](../bench/p137/RESULTS-p137.md)),
 `e4b.train.p140.layer-major-offload.qwen3.5090.2026-10-18` ([P140](../bench/p140/RESULTS-p140.md)),
+`e4b.train.xmb.moe-group-4.layer-major-offload.qwen3.5090.2026-12-17` ([XMB](../bench/xmb/RESULTS-xmb.md)),
 `e4b.train.p144.layer-major-offload.mixtral.4090.2026-10-18` ([P144](../bench/p144/RESULTS-p144.md)),
 `e4b.train.p146.layer-major-cli.qwen3.4090.2026-10-18` ([P146](../bench/p146/RESULTS-p146.md)).
 
@@ -3815,6 +3820,7 @@ Active claims (projection of docs/claims.json, each quoted up to 320 characters;
 - e4b.parity.rfm.local-flip-margin.qwen3.l40s.2026-12-16 [measured]: Lane RFM's Ada box (Amendment 2), the same run: all 2,590 top-8 sets that flip over layers 1 to 47 (of 96,256 decisions) when each layer reads the bf16 path's own input sit within 2 bf16 ulps of a tie between the router's 8th and 9th logits (bar: 0.90 within 4 ulps), 0.564 of them in their layer's bottom decile of the …
 - e4b.parity.rfm.route-flips-accumulate.qwen3.5090.2026-12-16.second-host [measured]: Lane RFM's replication box (Amendment 3), an RTX 5090 on a second machine, Qwen3-30B-A3B (NF4 experts on e4b's per-expert reference loop) on 2,048 tokens of Alpaca text: computing the experts in fp32 instead of bf16 from the same NF4 bytes flips the router's top-8 set at 2,077 of 94,208 decisions over layers 2 to 47 …
 - e4b.parity.rfm.local-flip-margin.qwen3.5090.2026-12-16.second-host [measured]: Lane RFM's replication box (Amendment 3), the same run: all 2,157 top-8 sets that flip over layers 1 to 47 (of 96,256 decisions) when each layer reads the bf16 path's own input sit within 2 bf16 ulps of a tie between the router's 8th and 9th logits (bar: 0.90 within 4 ulps), 0.591 of them in their layer's bottom decile …
+- e4b.train.xmb.moe-group-4.layer-major-offload.qwen3.5090.2026-12-17 [measured]: Lane XMB, one rented RTX 5090, P140's configuration and recipe (Qwen3-30B-A3B under expert offload, enable_fast_train(dgrad=True), layer-major accumulation with experts4bit_qlora.engines.layer_major.layer_major_step): with moe_group=4 (opt-in, default 1 …
 
 Open items (no evidence either way):
 
@@ -3822,4 +3828,4 @@ Open items (no evidence either way):
 - e4b.open.tr2-repro-gap [open]: OPEN: no shipped tool bakes the arena. TRAIN_ARENA takes a path to a pre-baked arena, is undocumented in train.py --help, and nvme_arena.bake_expert_tensors only RELOCATES pre-quantised tensors, so reproducing the TR2 training receipt from published artifacts requires writing a quantise-and-emit step yourself (~60 …
 - e4b.open.int8-offload-confounded [open]: OPEN/DOWNGRADED: 'int8-offload posts the best training eval' is confounded. The audit found an evaluator offset (0.0026-0.0054) the same order as the placement gaps being claimed (0.0015-0.0108), and the bundle's consolidated CSV mislabels host for 6 of 12 repeat jobs.
 
-(501 active claims listed, 3 open, 0 projected; retired and superseded claims are omitted on purpose.)
+(502 active claims listed, 3 open, 0 projected; retired and superseded claims are omitted on purpose.)
