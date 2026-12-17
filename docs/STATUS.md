@@ -276,6 +276,18 @@ less, the layer's output and adapter gradients are the same bytes, and the gradi
 `e4b.train.htg.token-gather.qwen3.5090.2026-12-16.second-host`, `e4b.train.htg.token-gather.qwen3.h100nvl.2026-12-16`,
 `e4b.train.htg.token-gather.qwen3.l40s.2026-12-16` ([results](../bench/htg/RESULTS-htg.md)).
 
+**On Mixtral, the token gather's loss gap is no more than a valid re-rounding of the same gradient makes.** Lanes HTG and
+FRL found Mixtral-8x7B's 8-step losses under `E4B_HYBRID_TRAIN_GATHER=tokens` parting from those under `rows` by more
+than HTG's 0.01 bar. Lane MNULL added the missing control on one L40S: the expert gather with the MoE input gradient's
+fold rounded once, a valid rounding change of the token gather's kind and size that uses none of its code. Over the
+same three seeds, that null moved the losses by a median largest gap of 0.115, against 0.082 for the token gather.
+MNULL's P1 reads HELD: the gather-order gap is no more than three times what such a change makes, and is therefore no
+evidence of a token-gather defect. P2 also reads HELD: such a change alone exceeds HTG's 0.01 bar on Mixtral. The
+reading is of 1,024 random token ids over 8 steps, where Mixtral's loss falls from about 12 to about 5.5. It does not
+cover the 4,096-token fixture or other cards, and it claims no mechanism.
+`e4b.train.mnull.gather-order-gap-against-a-rounding-null.mixtral.l40s.2026-12-17`,
+`e4b.train.mnull.rounding-null-beyond-htg-bar.mixtral.l40s.2026-12-17` ([results](../bench/mnull/RESULTS-mnull.md)).
+
 ### Serving
 
 **`serve_paged` decodes under bucketed CUDA graphs by default:** 5.597× the eager server with 16 requests (the smaller
