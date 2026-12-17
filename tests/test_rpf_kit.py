@@ -102,7 +102,9 @@ def test_the_registered_pins():
 def test_the_manifest_templates(family):
     m = json.loads((RPF / f"rpf_manifest_template_{family}.json").read_text())
     lr = m["lane_record"]
-    assert m["preregistration"] == "experts4bit-qlora bench/rpf/RPF-PREREG.md, at the launch commit"
+    assert m["preregistration"] == ("experts4bit-qlora bench/rpf/RPF-PREREG.md with Amendment 1 "
+                                    "(bench/rpf/RPF-PREREG-AMENDMENT-1.md), at the launch commit")
+    assert lr["started_box_cap"] == 3
     assert "heads" not in m and re.fullmatch(r"[0-9a-f]{40}", lr["launcher_head"])
     assert lr["family"] == family and lr["run_ids"] == [f"rpf-{family}-5090-{i}" for i in (1, 2, 3)]
     assert m["est_usd"] <= m["usd_per_hour"] * m["wallclock_h"]
@@ -119,6 +121,8 @@ def test_the_manifest_templates(family):
         assert g["pattern"] in (REPO / g["path"]).read_text(), g
     pre = (RPF / "RPF-PREREG.md").read_text()
     assert f"**{lr['worst_usd']:.2f} USD**" in pre
+    amend = (RPF / "RPF-PREREG-AMENDMENT-1.md").read_text()
+    assert f"`rpf-{family}-5090-1` to `-3`" in amend or f"`rpf-olmoe-5090-1` to `-3` and `rpf-mixtral-5090-1` to `-3`" in amend
 
 
 def test_the_two_readings_fit_the_lane_ceiling():
@@ -137,7 +141,8 @@ def _drive(env_extra, tmp_path):
 
 
 @pytest.mark.parametrize("run_id", ["rpf-olmoe-5090-4", "rpf-5090-1", "rpr-5090-1", "rpf-qwen3-5090-1",
-                                    "rpf-olmoe-dry-1", "rpf-mixtral-5090-1x", "rpf-mixtral-l40s-1"])
+                                    "rpf-olmoe-dry-1", "rpf-mixtral-5090-1x", "rpf-mixtral-l40s-1", "rpf-olmoe-5090-r9",
+                                    "rpf-mixtral-5090-r0", "rpf-olmoe-5090-r1x"])
 def test_the_driver_refuses_an_undeclared_run_id(tmp_path, run_id):
     r = _drive({"E4B_RENT_RUN_ID": run_id}, tmp_path)
     assert r.returncode == 78, (r.stdout, r.stderr)
@@ -155,11 +160,12 @@ def test_the_driver_refuses_a_caller_e4b_sha(tmp_path):
     assert r.returncode == 78 and "derived from the launch tree" in r.stdout, (r.stdout, r.stderr)
 
 
-@pytest.mark.parametrize("family", FAMILIES)
-def test_the_driver_passes_the_run_ids_family_to_the_box(tmp_path, family):
+@pytest.mark.parametrize("run_id", ["rpf-olmoe-5090-2", "rpf-mixtral-5090-1", "rpf-olmoe-5090-r1", "rpf-mixtral-5090-r8"])
+def test_the_driver_passes_the_run_ids_family_to_the_box(tmp_path, run_id):
+    family = run_id.split("-")[1]
     data = tmp_path / "data.json"
     data.write_text("[]")
-    r = _drive({"E4B_RENT_RUN_ID": f"rpf-{family}-5090-2", "RPF_DATA": str(data)}, tmp_path)
+    r = _drive({"E4B_RENT_RUN_ID": run_id, "RPF_DATA": str(data)}, tmp_path)
     if r.returncode == 78 and ("dirty" in r.stdout or "cannot read HEAD" in r.stdout):
         pytest.skip("no clean git checkout here: the driver refuses before it prints the plan (as designed)")
     assert r.returncode == 0 and f"RPF_FAMILY={family} " in r.stdout, (r.stdout, r.stderr)

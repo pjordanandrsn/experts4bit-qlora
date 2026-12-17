@@ -8,8 +8,8 @@
 #     which its runner installs non-editable and tests;
 #   * a Mixtral reading is refused without an hf token file: the repository is gated, and the fetch would fail only
 #     after the paid install and premise;
-#   * the run id must be one the registration declares: rpf-olmoe-5090-1..3 and rpf-mixtral-5090-1..3, each family's
-#     reading and its two spares (bench/rpf/RPF-PREREG.md); any other is refused;
+#   * the run id must be one the registration declares: rpf-<family>-5090-1..3, the reading ids, and -r1..-r8, the retry
+#     ids for a box after one that did not start (bench/rpf/RPF-PREREG-AMENDMENT-1.md); any other is refused;
 #   * RPF_DRY=1 is the USD 0 dry run: run ids rpf-<family>-dry-<n>, the box reached through RPF_BOX_EXEC (a local command
 #     that runs one shell command on the dry box, stdin passed through) with tar for staging and fetching, and RPF_HOME
 #     naming the dry box's lane directory. Everything else -- staging, the nonce handshake, the heartbeat, the fetch and
@@ -33,10 +33,11 @@ fi
 # ---- the declared run ids: each family's reading and its two spares; the dry runs' own. The family is the id's.
 RUN_ID=$E4B_RENT_RUN_ID
 case "$RUN_ID" in
-  rpf-olmoe-5090-[1-3]|rpf-mixtral-5090-[1-3]) [ "$DRY" != 1 ] || { say "refusing: $RUN_ID is a reading's id"; exit 78; };;
+  rpf-olmoe-5090-[1-3]|rpf-mixtral-5090-[1-3]|rpf-olmoe-5090-r[1-8]|rpf-mixtral-5090-r[1-8])
+    [ "$DRY" != 1 ] || { say "refusing: $RUN_ID is a reading's id"; exit 78; };;
   rpf-olmoe-dry-[0-9]|rpf-olmoe-dry-[0-9][0-9]|rpf-mixtral-dry-[0-9]|rpf-mixtral-dry-[0-9][0-9])
     [ "$DRY" = 1 ] || { say "refusing: $RUN_ID is a dry run's id (RPF_DRY=1 only)"; exit 78; };;
-  *) say "refusing: run id $RUN_ID is not declared (rpf-{olmoe,mixtral}-5090-1..3; rpf-{olmoe,mixtral}-dry-<n> dry)"; exit 78;;
+  *) say "refusing: run id $RUN_ID is not declared (rpf-{olmoe,mixtral}-5090-1..3 and -r1..-r8; rpf-{olmoe,mixtral}-dry-<n> dry)"; exit 78;;
 esac
 FAMILY=${RUN_ID#rpf-}; FAMILY=${FAMILY%%-*}
 [ -z "${RPF_FAMILY:-}" ] || [ "$RPF_FAMILY" = "$FAMILY" ] || { say "refusing: RPF_FAMILY=$RPF_FAMILY, but $RUN_ID is a $FAMILY run"; exit 78; }
