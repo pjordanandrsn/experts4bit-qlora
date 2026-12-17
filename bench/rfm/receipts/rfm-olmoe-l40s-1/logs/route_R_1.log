@@ -1,0 +1,6 @@
+[21:31:02]   host CPUs: 112 visible, quota 53.76, torch threads 56, OMP_NUM_THREADS=None
+[21:31:03]   checkpoint: local directory /root/.cache/huggingface/hub/models--allenai--OLMoE-1B-7B-0924-Instruct/snapshots/7f1c97f440f06ce36705e4f2b843edb5925f4498
+[21:31:03]   fusing + quantizing experts (up to 16x64) to nf4 (streaming)...
+[21:31:05]   quantized experts on 16/16 MoE layers (64 experts each)
+[21:31:05]   loading non-expert weights (attention/embeddings/router/norms/dense-mlp)...
+RFM_RECEIPT {"arm": "R", "draw": 1, "switched": 0, "tokens": "a10588b83e49"}

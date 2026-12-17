@@ -1,0 +1,5 @@
+NVIDIA L40S, 46068 MiB, 615.71.09, 4, 16
+Model name:                              AMD EPYC 9474F 48-Core Processor
+MemTotal:       1056525976 kB
+MemAvailable:   781786580 kB
+overlay         160G  467M  160G   1% /

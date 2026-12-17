@@ -583,6 +583,29 @@ controls. `e4b.parity.granite.paged-vs-own-attention`, `e4b.parity.gptoss.paged-
 `e4b.serve.p68.qwen3.t-gt-1-vs-t1.within-bar.5090.2026-09-24`, `e4b.serve.p64.qwen3.b1.expert-int8-step.5090.2026-09-24`,
 `e4b.serve.p70.qwen3.b1.router-weight-cast.5090.2026-09-25`.
 
+**On three more MoE families, route flips between two valid forward paths are mostly carried from below; within one
+layer they sit at small margins on OLMoE and on Mixtral at 4,096 tokens, but not in Qwen3.6's bottom decile.** Lane RFM
+(2,048 tokens of Alpaca text; Qwen3-30B-A3B in #2208 and #2215) computes the experts in fp32 instead of bf16 and reads
+where the top-k sets differ, each box alone. On OLMoE-1B-7B, Qwen3.6-35B-A3B and Mixtral-8x7B, on an RTX 5090, an H100
+NVL and an L40S, 0.147 to 0.237 times as many sets flip within one layer as end to end, fewer at every layer, and the
+bf16 reference repeats itself exactly. On OLMoE, on all three cards, and on Mixtral at 4,096 tokens on the L40S and the
+H100 NVL, 0.916 to 0.957 of the flips within one layer lie within 4 bf16 ulps of a tie and nearly all in the bottom
+margin decile. On Qwen3.6 nearly all lie within 4 ulps, but 0.295 to 0.304 lie in the bottom decile against a bar of
+0.50, on all three cards (P2 FALSIFIED on its part (a)); 0.836 of its decisions lie within 4 ulps. Mixtral at 2,048
+tokens had too few flips within one layer to read, on either card.
+`e4b.parity.rfm.route-flips-accumulate.olmoe.5090.2026-12-16`, `e4b.parity.rfm.local-flip-margin.olmoe.5090.2026-12-16`,
+`e4b.parity.rfm.route-flips-accumulate.olmoe.h100nvl.2026-12-16`, `e4b.parity.rfm.local-flip-margin.olmoe.h100nvl.2026-12-16`,
+`e4b.parity.rfm.route-flips-accumulate.olmoe.l40s.2026-12-16`, `e4b.parity.rfm.local-flip-margin.olmoe.l40s.2026-12-16`,
+`e4b.parity.rfm.route-flips-accumulate.qwen36.5090.2026-12-16`, `e4b.parity.rfm.local-flip-margin.qwen36.5090.2026-12-16`,
+`e4b.parity.rfm.route-flips-accumulate.qwen36.h100nvl.2026-12-16`,
+`e4b.parity.rfm.local-flip-margin.qwen36.h100nvl.2026-12-16`,
+`e4b.parity.rfm.route-flips-accumulate.qwen36.l40s.2026-12-16`, `e4b.parity.rfm.local-flip-margin.qwen36.l40s.2026-12-16`,
+`e4b.parity.rfm.route-flips-accumulate.mixtral.l40s.2026-12-16`,
+`e4b.parity.rfm.route-flips-accumulate.mixtral.h100nvl.2026-12-16`,
+`e4b.parity.rfm.local-flip-margin.mixtral.l40s.2026-12-16.4096-tokens`,
+`e4b.parity.rfm.route-flips-accumulate.mixtral.h100nvl.2026-12-17.4096-tokens`,
+`e4b.parity.rfm.local-flip-margin.mixtral.h100nvl.2026-12-17.4096-tokens` ([results](../bench/rfm/RESULTS-rfm-families.md))
+
 ---
 
 ## Defaults and the reads behind them

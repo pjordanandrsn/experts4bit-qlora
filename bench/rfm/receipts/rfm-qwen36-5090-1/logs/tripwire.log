@@ -1,0 +1,2 @@
+rfm tripwire OK 0.58.1 2.8.0+cu128 5.18.0 0.50.2 NVIDIA GeForce RTX 5090 (12, 0)
+rfm family qwen36 transformers.models.qwen3_5_moe.modeling_qwen3_5_moe:Qwen3_5MoeTopKRouter importable: {'kernels': False, 'fla': False, 'causal_conv1d': False}
