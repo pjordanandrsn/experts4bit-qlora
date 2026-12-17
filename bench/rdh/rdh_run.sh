@@ -108,21 +108,35 @@ mkdir "$W/pycache-$NONCE" && export PYTHONPYCACHEPREFIX=$W/pycache-$NONCE RELEAS
 echo "PYTHONPYCACHEPREFIX $PYTHONPYCACHEPREFIX" >> versions.txt
 # ---- the two tags' peeled commits, read from the repository (recorded; a mismatch refuses)
 python - "$OLD_TAG_COMMIT" "$RDH_NEW_VERSION" "$RDH_NEW_TAG_COMMIT" <<'PYG' > logs/tags.log 2>&1 || { cat logs/tags.log; say "TAG CHECK FAILED"; finish 9; }
-import json, sys, urllib.request
+import json, sys, time, urllib.request
 old_c, new_v, new_c = sys.argv[1:]
-for tag, want in (("v0.58.1", old_c), (f"v{new_v}", new_c)):
+
+
+def peeled(tag):
     url = f"https://api.github.com/repos/pjordanandrsn/experts4bit-qlora/commits/{tag}"
-    with urllib.request.urlopen(urllib.request.Request(url, headers={"Accept": "application/vnd.github+json"}), timeout=60) as r:
-        got = json.load(r)["sha"]
+    for attempt in range(4):                       # a rate limit or a blip is retried; a wrong commit is not
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"Accept": "application/vnd.github+json"}),
+                                        timeout=60) as r:
+                return json.load(r)["sha"]
+        except Exception as e:
+            print(f"tag {tag}: attempt {attempt + 1}: {type(e).__name__} {e}")
+            if attempt == 3:
+                raise
+            time.sleep(20 * (attempt + 1))
+
+
+for tag, want in (("v0.58.1", old_c), (f"v{new_v}", new_c)):
+    got = peeled(tag)
     assert got == want, f"{tag} is {got}, the run says {want}"
     print(f"RDH_TAG {tag} {got}")
 PYG
 cat logs/tags.log | tee -a summary.txt
 # ---- the two venvs, each installed from PyPI and proven by its bytes (rdh_venv.sh)
-export RDH_TORCH_PIN=${TORCH_WANT%%+*}
+export RDH_TORCH_PIN=${TORCH_WANT%%+*} RDH_TORCH_WANT=$TORCH_WANT
 for t in A N; do
   [ -e $W/venv-$t ] && { say "refusing: $W/venv-$t exists"; finish 9; }
-  python -m venv --system-site-packages $W/venv-$t > logs/venv_$t.log 2>&1 || { cat logs/venv_$t.log; say "VENV $t: creation failed"; finish 9; }
+  perl -e 'alarm 300; exec @ARGV' python -m venv --system-site-packages $W/venv-$t > logs/venv_$t.log 2>&1 || { cat logs/venv_$t.log; say "VENV $t: creation failed"; finish 9; }
 done
 say "venv-A: experts4bit-qlora $OLD_VERSION"
 bash $W/rdh_venv.sh A "$OLD_VERSION" "$OLD_WHEEL_SHA256" > logs/venv_A_build.log 2>&1 || { tail -12 logs/venv_A_build.log; say "VENV A FAILED"; finish 9; }
@@ -160,7 +174,7 @@ done
 # ---- the closing proofs: the installed bytes after the last segment (the reducer requires both files per venv)
 for t in A N; do
   if [ "$t" = A ]; then V=$OLD_VERSION; else V=$RDH_NEW_VERSION; fi
-  (cd $W && env -u PYTHONPATH $W/venv-$t/bin/python $W/release_proof.py "experts4bit-qlora==$V" "grouped-nf4-gemm==$GNF4_VER") \
+  (cd $W && env -u PYTHONPATH perl -e 'alarm 600; exec @ARGV' $W/venv-$t/bin/python $W/release_proof.py "experts4bit-qlora==$V" "grouped-nf4-gemm==$GNF4_VER") \
     > $W/release_proof_${t}_post.jsonl 2> logs/release_proof_${t}_post.log \
     && echo "RELEASE PROOF (post) OK venv-$t" | tee -a summary.txt || { echo "RELEASE PROOF (post) FAILED venv-$t" | tee -a summary.txt; cat logs/release_proof_${t}_post.log; }
 done

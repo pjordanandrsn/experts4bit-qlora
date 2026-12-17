@@ -306,7 +306,7 @@ def versions(revision):
     return {"e4b": experts4bit_qlora.__version__, "e4b_dist": ver("experts4bit-qlora"),
             "e4b_file": os.path.realpath(experts4bit_qlora.__file__), "gnf4": ver("grouped-nf4-gemm"),
             "gnf4_file": where("nf4_grouped"), "torch": torch.__version__, "transformers": transformers.__version__,
-            "bitsandbytes": ver("bitsandbytes"), "huggingface_hub": ver("huggingface_hub"), "prefix": sys.prefix,
+            "bitsandbytes": ver("bitsandbytes"), "huggingface_hub": ver("huggingface_hub"), "prefix": os.path.realpath(sys.prefix),
             "gpu": torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu",
             "cc": list(torch.cuda.get_device_capability()) if torch.cuda.is_available() else None,
             "model_revision": revision, "kit_sha": os.environ.get("E4B_SHA"),

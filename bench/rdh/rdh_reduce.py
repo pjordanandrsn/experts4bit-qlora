@@ -219,25 +219,25 @@ def speed(segs):
     out = {"segment_medians": {}, "self_pairs": [], "M": {}, "S": {}}
     for k in range(1, 9):
         rel = SEGMENTS[k - 1]
-        out["segment_medians"][k] = {a: median(walls(segs[k], a)) for a in (("A",) if rel == "A" else ARMS_N)}
+        out["segment_medians"][str(k)] = {a: median(walls(segs[k], a)) for a in (("A",) if rel == "A" else ARMS_N)}
     for arm, later, earlier in SELF_PAIRS:
-        r = out["segment_medians"][later][arm] / out["segment_medians"][earlier][arm]
+        r = out["segment_medians"][str(later)][arm] / out["segment_medians"][str(earlier)][arm]
         out["self_pairs"].append({"arm": arm, "segments": [later, earlier], "ratio": r,
                                   "inside": SELF_LO <= r <= SELF_HI})
     for h, ks in HALVES.items():
         for arm in "ABCDE":
             rel = "A" if arm == "A" else "N"
             pool = [w for k in ks if SEGMENTS[k - 1] == rel for w in walls(segs[k], arm)]
-            out["M"].setdefault(arm, {})[h] = median(pool)
+            out["M"].setdefault(arm, {})[str(h)] = median(pool)
         for arm in "BCDE":
-            out["S"].setdefault(arm, {})[h] = out["M"]["A"][h] / out["M"][arm][h]
+            out["S"].setdefault(arm, {})[str(h)] = out["M"]["A"][str(h)] / out["M"][arm][str(h)]
     out["self_pairs_inside"] = all(p["inside"] for p in out["self_pairs"])
     return out
 
 
 def reporting(segs, sp):
     rep = {"within_release": {}, "S_B_position1": {}, "peak": {}, "heldout": {}, "step0": {}, "segments": {}}
-    for h, ks in list(HALVES.items()) + [("both", tuple(range(1, 9)))]:
+    for h, ks in [(str(h), ks) for h, ks in HALVES.items()] + [("both", tuple(range(1, 9)))]:   # str keys: sort_keys
         nks = [k for k in ks if SEGMENTS[k - 1] == "N"]
         aks = [k for k in ks if SEGMENTS[k - 1] == "A"]
         rep["within_release"][h] = {f"{a}/{b}": paired(segs, nks, a, b) for a, b in (("B", "C"), ("B", "D"),
@@ -257,9 +257,9 @@ def reporting(segs, sp):
                                                   - rep["peak"]["A"]["max_without_stash"]) / 2 ** 20
     for k in range(1, 9):
         s = segs[k]
-        rep["heldout"][k] = s.get("heldout")
+        rep["heldout"][str(k)] = s.get("heldout")
         g = [c.get("guard") for c in (s.get("warmup") or {}).get("calls", []) if c.get("arm") == "C"]
-        rep["segments"][k] = {"release": SEGMENTS[k - 1], "load_s": s.get("load_s"), "h2d": s.get("h2d"),
+        rep["segments"][str(k)] = {"release": SEGMENTS[k - 1], "load_s": s.get("load_s"), "h2d": s.get("h2d"),
                               "hybrid_train_imported": s.get("hybrid_train_imported"),
                               "qkv_fused": (s.get("qkv") or {}).get("fused"),
                               "adapter_sha_snapshot": s.get("adapter_sha_snapshot"),
@@ -285,7 +285,7 @@ def reduce(segs, missing, new_version, rehearsal=False, proof_reasons=()):
     v["reporting"] = reporting(segs, sp)
     q = {}
     for i, arm in enumerate("BCDE", 1):
-        vals = [sp["S"][arm][1], sp["S"][arm][2]]
+        vals = [sp["S"][arm]["1"], sp["S"][arm]["2"]]
         if not sp["self_pairs_inside"]:
             q[f"Q{i}"] = {"arm": arm, "S": vals, "direction": "UNTESTED (self-pairs)", "band": "UNTESTED (self-pairs)"}
         else:
@@ -383,6 +383,18 @@ def self_test():
                                  "mismatches": 0}, {"dispatches": 0, "micro_batches": 0})
     assert binding("D", 48)[0]["reused"] == 48 and binding("C", 48)[1] == {"dispatches": 96, "micro_batches": 384}
     assert binding("E", 48)[0]["built"] == 192
+    n += 1
+    # main() on a VALID reading writes a verdict.json that parses back (sort_keys over every dict's keys)
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        for k, s in _fake(lambda k, a, s, p: base[a]).items():
+            with open(os.path.join(d, f"seg{k}.json"), "w") as f:
+                json.dump(s, f)
+        out = os.path.join(d, "verdict.json")
+        assert main(["--dir", d, "--out", out, "--new-version", "0.59.0", "--rehearsal"]) == 0
+        with open(out) as f:
+            back = json.load(f)
+        assert back["verdict"] == "VALID" and back["Q"]["Q1"]["direction"] == "SAME" and back["speed"]["S"]["B"]["1"] == 1.0
     n += 1
     print(f"rdh_reduce self-test OK ({n} cases)")
     return 0

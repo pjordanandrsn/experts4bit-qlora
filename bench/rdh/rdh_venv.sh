@@ -12,12 +12,14 @@
 #            environment (cwd $W, no PYTHONPATH, the venv's python), its wheel digests required to equal the pins, and
 #            every line pycache_fresh;
 #   tripwire the release's __version__, the stack, and in the N venv the levers' surface.
-# Usage: rdh_venv.sh TAG VERSION WHEEL_SHA256      (TAG A or N; W, RDH_TORCH_PIN and PYTHONPYCACHEPREFIX in the environment)
+# Usage: rdh_venv.sh TAG VERSION WHEEL_SHA256      (TAG A or N; W, RDH_TORCH_PIN, RDH_TORCH_WANT and PYTHONPYCACHEPREFIX in
+# the environment; RDH_TORCH_WANT is the full torch version the tripwire requires, from the image, and with a +cu suffix
+# the tripwire also requires compute capability 12.0 and one bitsandbytes AdamW 8-bit step on the card)
 # Exit 0 when the venv is built and proven; 9 on any failure, naming it. Writes provenance_<TAG>.json,
 # release_proof_<TAG>_pre.jsonl and logs/*_<TAG>.log under $W. Nothing here creates, destroys or approves compute.
 set -uo pipefail
 TAG=${1:?TAG}; VER=${2:?VERSION}; SHA=${3:?WHEEL_SHA256}
-W=${W:?W}; TORCH_PIN=${RDH_TORCH_PIN:?RDH_TORCH_PIN}
+W=${W:?W}; TORCH_PIN=${RDH_TORCH_PIN:?RDH_TORCH_PIN}; : "${RDH_TORCH_WANT:?RDH_TORCH_WANT}"
 : "${PYTHONPYCACHEPREFIX:?a fresh PYTHONPYCACHEPREFIX is required}" "${RELEASE_PROOF_FRESH_PYCACHE:?}"
 GNF4_VER=0.51.0; GNF4_WHEEL_SHA256=1bf4906dea6e577e60afb434a9431f9750a8ed47e920c9f0e48471b732586d8d
 say(){ echo "[$(date -u +%FT%TZ)] rdh_venv $TAG: $*"; }
@@ -42,7 +44,7 @@ RDH_NEW_VERSION=$VER "$PY" -I "$W/provenance.py" check "experts4bit-qlora=$VER" 
   --out "$W/provenance_$TAG.json" > "logs/provenance_$TAG.log" 2>&1 || { cat "logs/provenance_$TAG.log"; fail "provenance"; }
 cat "logs/provenance_$TAG.log"
 # the binding proof of what the segments import: the venv's python, cwd $W, no PYTHONPATH (the segments' environment)
-(cd "$W" && env -u PYTHONPATH "$PY" "$W/release_proof.py" "experts4bit-qlora==$VER" "grouped-nf4-gemm==$GNF4_VER") \
+(cd "$W" && env -u PYTHONPATH perl -e 'alarm 600; exec @ARGV' "$PY" "$W/release_proof.py" "experts4bit-qlora==$VER" "grouped-nf4-gemm==$GNF4_VER") \
   > "$W/release_proof_${TAG}_pre.jsonl" 2> "logs/release_proof_${TAG}_pre.log" \
   || { cat "logs/release_proof_${TAG}_pre.log"; fail "release proof"; }
 "$PY" -I - "$W/release_proof_${TAG}_pre.jsonl" "$VER" "$SHA" "$GNF4_VER" "$GNF4_WHEEL_SHA256" <<'PYC' || fail "release proof: the digests or the bytecode"
@@ -65,6 +67,17 @@ tag, ver = os.environ["RDH_TAG"], os.environ["RDH_VER"]
 assert e.__version__ == ver == md.version("experts4bit-qlora"), (e.__version__, md.version("experts4bit-qlora"), ver)
 assert os.path.realpath(e.__file__).startswith(os.path.realpath(sys.prefix) + "/"), (e.__file__, sys.prefix)
 assert md.version("grouped-nf4-gemm") == "0.51.0", md.version("grouped-nf4-gemm")
+want_torch = os.environ["RDH_TORCH_WANT"]
+assert torch.__version__ == want_torch, f"torch {torch.__version__}, the image's {want_torch}"
+assert not os.path.realpath(torch.__file__).startswith(os.path.realpath(sys.prefix) + "/"), "torch came into the venv"
+if "+cu" in want_torch:
+    assert torch.cuda.get_device_capability() == (12, 0), torch.cuda.get_device_capability()
+    import bitsandbytes as bnb
+    p = torch.nn.Parameter(torch.ones(4096, device="cuda"))
+    p.grad = torch.ones_like(p)
+    bnb.optim.AdamW8bit([p], lr=1e-3).step()
+    torch.cuda.synchronize()
+    assert torch.isfinite(p).all(), "bitsandbytes AdamW 8-bit step"
 assert transformers.__version__ == "5.18.0", transformers.__version__
 assert md.version("bitsandbytes") == "0.50.2", md.version("bitsandbytes")
 assert int(md.version("huggingface_hub").split(".")[0]) < 2, md.version("huggingface_hub")

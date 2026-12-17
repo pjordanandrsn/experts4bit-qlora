@@ -1,9 +1,9 @@
 # Names as the BOX sees them after staging (flat in $W, /root/rdh on a rental). The box runs `sha256sum -c` on this file;
 # rdh_drive.sh and tests/test_rdh_kit.py resolve each name to bench/rdh (p140_box.py to bench/p140) and compare.
-f7b8969af5f7108299e9bc577f3af21b1676e81c72b225ce45b51c3cfe882334  rdh_run.sh
-09eceedd918e53717eb30c4e9e50ff5e7102fd5ac6c83c9b7694580f5cb202a2  rdh_venv.sh
-0147d878e711c6aab3d30bd3e59b5d4962fd322d11f8fad0a5de86e835db5d26  rdh_box.py
-8903c494ebea565381cf93bd1355aec676f5e8a176476b5c188417189b56cf9e  rdh_reduce.py
+e0cc92b62e70956ae8e7f26988e228158c57d935e407e64b421a467bf094d833  rdh_run.sh
+d94f90853b339fa585683ad76322af15c66a3fc07d84439ee2a68d12a53aa536  rdh_venv.sh
+7e6eb733e34dcbb1b88d6ea513e0ac777f42b7ca913ffa6711aca29c0c080997  rdh_box.py
+3a485426f5e0dd693b9f427c4a9bfca6e61d5464c43f55c6f0e5e909bd3aa34d  rdh_reduce.py
 dc82cf9fecd01c4875d6302fa73c98bb770ef58829a1e0c7f22b819454750216  provenance.py
 aff3fc80db8d35bbf94a9aaeed125c9d424cfe93bf16eb0e6868b6f9d03f13e0  release_proof.py
 47e887de17a3827e503199a4fba18464f7012290d23e81d0a5ed2b82cde7368a  p140_box.py
