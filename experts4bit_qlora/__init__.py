@@ -288,7 +288,10 @@ def __getattr__(name):
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
-__version__ = "0.59.0"
+# The version is pyproject.toml's, read at import (``_version.py``): a release changes no file in this package.
+from ._version import resolve_version as _resolve_version  # noqa: E402
+
+__version__ = _resolve_version()
 
 from .engines.speculative import speculative_greedy_decode  # noqa: E402,F401
 

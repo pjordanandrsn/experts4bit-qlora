@@ -48,6 +48,12 @@ grouped-nf4-gemm floor is unchanged (`>=0.43.0`; CI installs the 0.51.0 release)
   note (#2210); CI fails when grouped-nf4-gemm's CPU kernels did not build (#2209); a fast CI path for bench-only pull
   requests, merge before citation, and one feature with its lanes in one pull request (#2195, #2198, #2268); public
   receipts carry keyed tokens in place of rented-hardware identifiers (#2138).
+- **A release no longer changes the package tree.** The version is written only in `pyproject.toml`;
+  `experts4bit_qlora.__version__` reads it at import (`experts4bit_qlora/_version.py`: a source tree's `pyproject.toml`,
+  else the installed distribution's metadata, else `0+unknown`). From 0.59.0 a version bump changes no file under
+  `experts4bit_qlora/`, so it voids no lane box in flight and no finished box whose results have not merged (AGENTS.md
+  section 10); this release's own change to `__init__.py` is the last. The wheel smoke checks the installed version
+  against pyproject in CI and against the tag at release.
 - **Results merged since 0.58.1, each with its receipts:** HTG, MNULL, XMB, RPR, RPF, RPX and DSK above; RFM (where
   route flips between two valid forward paths fall, by router margin); RLG (with every layer's routing locked, the fused
   path matches the reference's step-0 gradients on three architectures); FRL and XFR (what an fp32 router changes in
