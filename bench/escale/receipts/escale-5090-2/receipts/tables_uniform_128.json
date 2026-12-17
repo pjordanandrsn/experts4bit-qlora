@@ -1,0 +1,3348 @@
+{
+ "proc": "tables",
+ "kind": "uniform",
+ "E": 128,
+ "status": "ok",
+ "cells": [
+  {
+   "B": 1,
+   "R": 8,
+   "kind": "uniform",
+   "E": 128,
+   "budget": 129,
+   "live_groups": 8,
+   "live_tiles": 8,
+   "ids_head": [
+    90,
+    117,
+    100,
+    109,
+    8,
+    88,
+    70,
+    27
+   ],
+   "arms": {
+    "T1": {
+     "error": null,
+     "refused": false,
+     "identical": true,
+     "elems": 1024,
+     "first_call_s": 0.2,
+     "compiled": [
+      {
+       "n_regs": 40,
+       "n_spills": 0,
+       "shared": 512,
+       "num_warps": 4
+      }
+     ],
+     "kernels": {
+      "_tile_table_r1": [
+       20,
+       25.88899999999967,
+       1.2799999999999727
+      ]
+     },
+     "dev_us": 1.2944499999999834,
+     "kernel_records": 20,
+     "kernel_us": 1.2799999999999727,
+     "graph_us": [
+      1.974399983882904,
+      1.4239999651908875,
+      1.3283200562000275,
+      1.3286399841308594,
+      1.327040046453476,
+      1.3359999656677246,
+      1.329600065946579,
+      1.3302400708198547,
+      1.3264000415802002,
+      1.3196800649166107,
+      1.3817599415779114,
+      1.3279999792575836,
+      1.3264000415802002,
+      1.3254399597644806,
+      1.3206399977207184,
+      1.3318400084972382,
+      1.33760005235672,
+      1.3299199938774109,
+      1.3279999792575836,
+      1.3203200697898865,
+      1.3344000279903412
+     ]
+    },
+    "T2": {
+     "error": null,
+     "refused": false,
+     "identical": true,
+     "elems": 1024,
+     "first_call_s": 0.0,
+     "compiled": [
+      {
+       "n_regs": 42,
+       "n_spills": 0,
+       "shared": 512,
+       "num_warps": 4
+      }
+     ],
+     "kernels": {
+      "_tile_table_r1": [
+       20,
+       30.238999999999578,
+       1.504000000000019
+      ]
+     },
+     "dev_us": 1.5119499999999788,
+     "kernel_records": 20,
+     "kernel_us": 1.504000000000019,
+     "graph_us": [
+      2.036159932613373,
+      1.621440052986145,
+      1.5535999834537506,
+      1.533759981393814,
+      1.533759981393814,
+      1.5334400534629822,
+      1.5343999862670898,
+      1.5360000729560852,
+      1.5321600437164307,
+      1.5254400670528412,
+      1.5318399667739868,
+      1.5539200603961945,
+      1.5347200632095337,
+      1.544319987297058,
+      1.526080071926117,
+      1.5321600437164307,
+      1.547199934720993,
+      1.534080058336258,
+      1.5353600680828094,
+      1.5440000593662262,
+      1.5750400722026825
+     ]
+    },
+    "T3": {
+     "error": null,
+     "refused": false,
+     "identical": true,
+     "elems": 8192,
+     "first_call_s": 0.0,
+     "compiled": [
+      {
+       "n_regs": 211,
+       "n_spills": 0,
+       "shared": 1024,
+       "num_warps": 4
+      }
+     ],
+     "kernels": {
+      "_tile_table_cumsum_mp": [
+       20,
+       72.00099999999918,
+       3.568499999999858
+      ]
+     },
+     "dev_us": 3.600049999999959,
+     "kernel_records": 20,
+     "kernel_us": 3.568499999999858,
+     "graph_us": [
+      4.131200015544891,
+      3.6880001425743103,
+      3.5897600650787354,
+      3.5865598917007446,
+      3.5820800065994263,
+      3.583039939403534,
+      3.5820800065994263,
+      3.577280044555664,
+      3.583360016345978,
+      3.572799861431122,
+      3.5811200737953186,
+      3.580479919910431,
+      3.583039939403534,
+      3.574399948120117,
+      3.5734400153160095,
+      3.579840064048767,
+      3.5820800065994263,
+      3.5839998722076416,
+      3.583360016345978,
+      3.5737600922584534,
+      3.5788801312446594
+     ]
+    },
+    "T4": {
+     "error": null,
+     "refused": false,
+     "identical": true,
+     "elems": 0,
+     "first_call_s": 0.11,
+     "compiled": [],
+     "kernels": {
+      "Memcpy DtoD (Device -> Device)": [
+       60,
+       48.22499999999883,
+       0.8000000000001819
+      ],
+      "void (anonymous namespace)::elementwise_kernel_with_index<int, at::native::arange_cuda_out(c10::Scalar const&, c10::Scalar const&, c10::Scalar const&, at::Tensor&)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long)#1}>(int, at::native::arange_cuda_out(c10::Scalar const&, c10::Scalar const&, c10::Scalar const&, at::Tensor&)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long)#1}, function_traits<at::native::arange_cuda_out(c10::Scalar const&, c10::Scalar const&, c10::Scalar const&, at::Tensor&)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long)#1}>::result_type*)": [
+       40,
+       27.712999999999283,
+       0.7039999999997235
+      ],
+      "void at::native::radixSortKVInPlace<-2, -1, 16, 2, long, long, unsigned int>(at::cuda::detail::TensorInfo<long, unsigned int>, unsigned int, unsigned int, unsigned int, at::cuda::detail::TensorInfo<long, unsigned int>, unsigned int, bool)": [
+       20,
+       99.52199999999993,
+       4.960999999999899
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::FillFunctor<long>, std::array<char*, 1ul> >(int, at::native::FillFunctor<long>, std::array<char*, 1ul>)": [
+       100,
+       75.23099999999909,
+       0.7680000000000291
+      ],
+      "void at::native::_scatter_gather_elementwise_kernel<128, 8, at::native::_cuda_scatter_gather_internal_kernel<true, long, long>::operator()<at::native::ReduceAdd>(at::TensorIterator&, long, long, long, at::native::ReduceAdd const&)::{lambda(int)#1}>(int, at::native::_cuda_scatter_gather_internal_kernel<true, long, long>::operator()<at::native::ReduceAdd>(at::TensorIterator&, long, long, long, at::native::ReduceAdd const&)::{lambda(int)#1})": [
+       20,
+       25.98499999999717,
+       1.2960000000000491
+      ],
+      "void at_cuda_detail::cub::DeviceScanInitKernel<at_cuda_detail::cub::ScanTileState<long, true> >(at_cuda_detail::cub::ScanTileState<long, true>, int)": [
+       40,
+       28.8999999999985,
+       0.7359999999998763
+      ],
+      "void at_cuda_detail::cub::DeviceScanKernel<at_cuda_detail::cub::DeviceScanPolicy<long, std::plus<long> >::Policy900, long const*, long*, at_cuda_detail::cub::ScanTileState<long, true>, std::plus<long>, at_cuda_detail::cub::NullType, unsigned int, long, false>(long const*, long*, at_cuda_detail::cub::ScanTileState<long, true>, int, std::plus<long>, at_cuda_detail::cub::NullType, unsigned int)": [
+       40,
+       47.64799999999923,
+       1.1999999999993634
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::CUDAFunctor_add<long>, std::array<char*, 3ul> >(int, at::native::CUDAFunctor_add<long>, std::array<char*, 3ul>)": [
+       100,
+       97.59300000000098,
+       0.9919999999992797
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::CUDAFunctorOnSelf_add<long>, std::array<char*, 2ul> >(int, at::native::CUDAFunctorOnSelf_add<long>, std::array<char*, 2ul>)": [
+       60,
+       54.337000000000444,
+       0.8959999999997308
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::BUnaryFunctor<long, long, long, at::native::binary_internal::div_floor_kernel_cuda(at::TensorIteratorBase&)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long, long)#1}>, std::array<char*, 2ul> >(int, at::native::BUnaryFunctor<long, long, long, at::native::binary_internal::div_floor_kernel_cuda(at::TensorIteratorBase&)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long, long)#1}>, std::array<char*, 2ul>)": [
+       20,
+       25.02400000000239,
+       1.2480000000000473
+      ],
+      "void at::native::(anonymous namespace)::searchsorted_cuda_kernel<long, long>(long*, long const*, long const*, long const*, long, long, long, bool, bool)": [
+       20,
+       32.28800000000183,
+       1.6000000000003638
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::(anonymous namespace)::launch_clamp_scalar(at::TensorIteratorBase&, c10::Scalar, c10::Scalar, at::native::detail::ClampLimits)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long)#1}, std::array<char*, 2ul> >(int, at::native::(anonymous namespace)::launch_clamp_scalar(at::TensorIteratorBase&, c10::Scalar, c10::Scalar, at::native::detail::ClampLimits)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long)#1}, std::array<char*, 2ul>)": [
+       40,
+       39.80999999999676,
+       0.9920000000000755
+      ],
+      "void at::native::_scatter_gather_elementwise_kernel<128, 8, at::native::_cuda_scatter_gather_internal_kernel<false, at::native::OpaqueType<8>, long>::operator()<at::native::TensorAssign>(at::TensorIterator&, long, long, long, at::native::TensorAssign const&)::{lambda(int)#1}>(int, at::native::_cuda_scatter_gather_internal_kernel<false, at::native::OpaqueType<8>, long>::operator()<at::native::TensorAssign>(at::TensorIterator&, long, long, long, at::native::TensorAssign const&)::{lambda(int)#1})": [
+       80,
+       111.23300000000154,
+       1.3760000000002037
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::AUnaryFunctor<long, long, long, at::native::binary_internal::MulFunctor<long> >, std::array<char*, 2ul> >(int, at::native::AUnaryFunctor<long, long, long, at::native::binary_internal::MulFunctor<long> >, std::array<char*, 2ul>)": [
+       40,
+       39.682000000003654,
+       0.9920000000001892
+      ],
+      "void at::native::unrolled_elementwise_kernel<at::native::CUDAFunctor_add<long>, std::array<char*, 3ul>, 4, TrivialOffsetCalculator<2, unsigned int>, TrivialOffsetCalculator<1, unsigned int>, at::native::memory::LoadWithoutCast, at::native::memory::StoreWithoutCast>(int, at::native::CUDAFunctor_add<long>, std::array<char*, 3ul>, TrivialOffsetCalculator<2, unsigned int>, TrivialOffsetCalculator<1, unsigned int>, at::native::memory::LoadWithoutCast, at::native::memory::StoreWithoutCast)": [
+       20,
+       17.663999999999987,
+       0.8959999999997308
+      ],
+      "void at::native::elementwise_kernel<128, 4, at::native::gpu_kernel_impl_nocast<at::native::(anonymous namespace)::CompareFunctor<long> >(at::TensorIteratorBase&, at::native::(anonymous namespace)::CompareFunctor<long> const&)::{lambda(int)#1}>(int, at::native::gpu_kernel_impl_nocast<at::native::(anonymous namespace)::CompareFunctor<long> >(at::TensorIteratorBase&, at::native::(anonymous namespace)::CompareFunctor<long> const&)::{lambda(int)#1})": [
+       20,
+       22.269999999999982,
+       1.1199999999998909
+      ],
+      "void at::native::vectorized_elementwise_kernel<4, at::native::(anonymous namespace)::CompareFunctor<long>, std::array<char*, 3ul> >(int, at::native::(anonymous namespace)::CompareFunctor<long>, std::array<char*, 3ul>)": [
+       20,
+       19.133999999999105,
+       0.9600000000000364
+      ],
+      "void at::native::vectorized_elementwise_kernel<4, at::native::BinaryFunctor<bool, bool, bool, at::native::BitwiseAndFunctor<bool> >, std::array<char*, 3ul> >(int, at::native::BinaryFunctor<bool, bool, bool, at::native::BitwiseAndFunctor<bool> >, std::array<char*, 3ul>)": [
+       20,
+       20.353999999999814,
+       1.0239999999998872
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::(anonymous namespace)::where_kernel_impl(at::TensorIterator&)::{lambda()#1}::operator()() const::{lambda()#8}::operator()() const::{lambda(bool, long, long)#1}, std::array<char*, 4ul> >(int, at::native::(anonymous namespace)::where_kernel_impl(at::TensorIterator&)::{lambda()#1}::operator()() const::{lambda()#8}::operator()() const::{lambda(bool, long, long)#1}, std::array<char*, 4ul>)": [
+       60,
+       69.82800000000248,
+       1.1520000000000437
+      ],
+      "void at::native::unrolled_elementwise_kernel<at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#3}::operator()() const::{lambda()#3}::operator()() const::{lambda(int)#1}, std::array<char*, 2ul>, 4, TrivialOffsetCalculator<1, unsigned int>, TrivialOffsetCalculator<1, unsigned int>, at::native::memory::LoadWithCast<1>, at::native::memory::StoreWithCast<1> >(int, at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#3}::operator()() const::{lambda()#3}::operator()() const::{lambda(int)#1}, std::array<char*, 2ul>, TrivialOffsetCalculator<1, unsigned int>, TrivialOffsetCalculator<1, unsigned int>, at::native::memory::LoadWithCast<1>, at::native::memory::StoreWithCast<1>)": [
+       60,
+       60.99099999999953,
+       1.0239999999996598
+      ],
+      "void at::native::(anonymous namespace)::indexSelectSmallIndex<long, long, unsigned int, 1, 1, -2>(at::cuda::detail::TensorInfo<long, unsigned int>, at::cuda::detail::TensorInfo<long const, unsigned int>, at::cuda::detail::TensorInfo<long const, unsigned int>, int, int, unsigned int, long)": [
+       20,
+       41.213999999998805,
+       2.0479999999997744
+      ]
+     },
+     "dev_us": 50.23229999999997,
+     "kernel_records": null,
+     "kernel_us": null,
+     "graph_us": [
+      59.49312210083008,
+      49.46303844451904,
+      47.478718757629395,
+      47.42815971374512,
+      47.41824150085449,
+      47.450242042541504,
+      47.427520751953125,
+      47.427520751953125,
+      47.414398193359375,
+      47.438721656799316,
+      47.42815971374512,
+      47.500481605529785,
+      47.43904113769531,
+      47.47231960296631,
+      47.46431827545166,
+      47.45120048522949,
+      47.45920181274414,
+      47.46848106384277,
+      47.46272087097168,
+      47.50112056732178,
+      47.471680641174316
+     ]
+    },
+    "S": {
+     "of": "T1",
+     "graph_us": [
+      1.7347200214862823,
+      1.3625599443912506,
+      1.3372799754142761,
+      1.3414399325847626,
+      1.3209599256515503,
+      1.3369600474834442,
+      1.3382400572299957,
+      1.3379199802875519,
+      1.3337600231170654,
+      1.316480040550232,
+      1.3551999628543854,
+      1.3391999900341034,
+      1.3372799754142761,
+      1.3398399949073792,
+      1.3199999928474426,
+      1.3363200426101685,
+      1.3372799754142761,
+      1.3363200426101685,
+      1.3363200426101685,
+      1.3212800025939941,
+      1.3382400572299957
+     ]
+    }
+   },
+   "rotation": [
+    [
+     "T1",
+     "T2",
+     "T3",
+     "T4",
+     "S"
+    ],
+    [
+     "T2",
+     "T3",
+     "T4",
+     "S",
+     "T1"
+    ],
+    [
+     "T3",
+     "T4",
+     "S",
+     "T1",
+     "T2"
+    ],
+    [
+     "T4",
+     "S",
+     "T1",
+     "T2",
+     "T3"
+    ],
+    [
+     "S",
+     "T1",
+     "T2",
+     "T3",
+     "T4"
+    ],
+    [
+     "T1",
+     "T2",
+     "T3",
+     "T4",
+     "S"
+    ],
+    [
+     "T2",
+     "T3",
+     "T4",
+     "S",
+     "T1"
+    ],
+    [
+     "T3",
+     "T4",
+     "S",
+     "T1",
+     "T2"
+    ],
+    [
+     "T4",
+     "S",
+     "T1",
+     "T2",
+     "T3"
+    ],
+    [
+     "S",
+     "T1",
+     "T2",
+     "T3",
+     "T4"
+    ],
+    [
+     "T1",
+     "T2",
+     "T3",
+     "T4",
+     "S"
+    ],
+    [
+     "T2",
+     "T3",
+     "T4",
+     "S",
+     "T1"
+    ],
+    [
+     "T3",
+     "T4",
+     "S",
+     "T1",
+     "T2"
+    ],
+    [
+     "T4",
+     "S",
+     "T1",
+     "T2",
+     "T3"
+    ],
+    [
+     "S",
+     "T1",
+     "T2",
+     "T3",
+     "T4"
+    ],
+    [
+     "T1",
+     "T2",
+     "T3",
+     "T4",
+     "S"
+    ],
+    [
+     "T2",
+     "T3",
+     "T4",
+     "S",
+     "T1"
+    ],
+    [
+     "T3",
+     "T4",
+     "S",
+     "T1",
+     "T2"
+    ],
+    [
+     "T4",
+     "S",
+     "T1",
+     "T2",
+     "T3"
+    ],
+    [
+     "S",
+     "T1",
+     "T2",
+     "T3",
+     "T4"
+    ],
+    [
+     "T1",
+     "T2",
+     "T3",
+     "T4",
+     "S"
+    ]
+   ],
+   "wall_s": 1.4
+  },
+  {
+   "B": 2,
+   "R": 16,
+   "kind": "uniform",
+   "E": 128,
+   "budget": 129,
+   "live_groups": 16,
+   "live_tiles": 16,
+   "ids_head": [
+    90,
+    117,
+    100,
+    109,
+    8,
+    88,
+    70,
+    27,
+    50,
+    76,
+    59,
+    127,
+    45,
+    69,
+    35,
+    42
+   ],
+   "arms": {
+    "T1": {
+     "error": null,
+     "refused": false,
+     "identical": true,
+     "elems": 2048,
+     "first_call_s": 0.0,
+     "compiled": [
+      {
+       "n_regs": 56,
+       "n_spills": 0,
+       "shared": 512,
+       "num_warps": 4
+      }
+     ],
+     "kernels": {
+      "_tile_table_r1": [
+       20,
+       29.85600000000005,
+       1.47199999999998
+      ]
+     },
+     "dev_us": 1.4928000000000026,
+     "kernel_records": 20,
+     "kernel_us": 1.47199999999998,
+     "graph_us": [
+      2.168000042438507,
+      1.613759994506836,
+      1.5343999862670898,
+      1.5228800475597382,
+      1.5024000406265259,
+      1.5225599706172943,
+      1.5148800611495972,
+      1.512639969587326,
+      1.5113599598407745,
+      1.504960060119629,
+      1.515520066022873,
+      1.5139199793338776,
+      1.5132799744606018,
+      1.5036800503730774,
+      1.504639983177185,
+      1.5148800611495972,
+      1.5136000514030457,
+      1.5123200416564941,
+      1.5139199793338776,
+      1.5056000649929047,
+      1.523520052433014
+     ]
+    },
+    "T2": {
+     "error": null,
+     "refused": false,
+     "identical": true,
+     "elems": 2048,
+     "first_call_s": 0.0,
+     "compiled": [
+      {
+       "n_regs": 64,
+       "n_spills": 0,
+       "shared": 512,
+       "num_warps": 4
+      }
+     ],
+     "kernels": {
+      "_tile_table_r1": [
+       20,
+       36.16099999999989,
+       1.8079999999999927
+      ]
+     },
+     "dev_us": 1.8080499999999944,
+     "kernel_records": 20,
+     "kernel_us": 1.8079999999999927,
+     "graph_us": [
+      2.2838400304317474,
+      1.91103994846344,
+      1.8799999356269836,
+      1.85248002409935,
+      1.8380799889564514,
+      1.8489600718021393,
+      1.844480037689209,
+      1.8403199315071106,
+      1.839359998703003,
+      1.8326400220394135,
+      1.8380799889564514,
+      1.8355199694633484,
+      1.8214400112628937,
+      1.8412800133228302,
+      1.8307200074195862,
+      1.8329599499702454,
+      1.8217599391937256,
+      1.8422399461269379,
+      1.8422399461269379,
+      1.8316799402236938,
+      1.8374399840831757
+     ]
+    },
+    "T3": {
+     "error": null,
+     "refused": false,
+     "identical": true,
+     "elems": 8192,
+     "first_call_s": 0.0,
+     "compiled": [
+      {
+       "n_regs": 204,
+       "n_spills": 0,
+       "shared": 1024,
+       "num_warps": 4
+      }
+     ],
+     "kernels": {
+      "_tile_table_cumsum_mp": [
+       20,
+       78.24000000000001,
+       3.9039999999999964
+      ]
+     },
+     "dev_us": 3.9120000000000004,
+     "kernel_records": 20,
+     "kernel_us": 3.9039999999999964,
+     "graph_us": [
+      4.451200067996979,
+      4.0086400508880615,
+      3.959679901599884,
+      3.951359987258911,
+      3.9299198985099792,
+      3.9299198985099792,
+      3.930239975452423,
+      3.933759927749634,
+      3.9289599657058716,
+      3.930239975452423,
+      3.9311999082565308,
+      3.9311999082565308,
+      3.9324799180030823,
+      3.9318400621414185,
+      3.9209601283073425,
+      3.9324799180030823,
+      3.9241600036621094,
+      3.932799994945526,
+      3.930880129337311,
+      3.92192006111145,
+      3.9296001195907593
+     ]
+    },
+    "T4": {
+     "error": null,
+     "refused": false,
+     "identical": true,
+     "elems": 0,
+     "first_call_s": 0.0,
+     "compiled": [],
+     "kernels": {
+      "Memcpy DtoD (Device -> Device)": [
+       60,
+       48.19199999999823,
+       0.8000000000001819
+      ],
+      "void (anonymous namespace)::elementwise_kernel_with_index<int, at::native::arange_cuda_out(c10::Scalar const&, c10::Scalar const&, c10::Scalar const&, at::Tensor&)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long)#1}>(int, at::native::arange_cuda_out(c10::Scalar const&, c10::Scalar const&, c10::Scalar const&, at::Tensor&)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long)#1}, function_traits<at::native::arange_cuda_out(c10::Scalar const&, c10::Scalar const&, c10::Scalar const&, at::Tensor&)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long)#1}>::result_type*)": [
+       40,
+       27.64900000000216,
+       0.7030000000004293
+      ],
+      "void at::native::radixSortKVInPlace<-2, -1, 16, 2, long, long, unsigned int>(at::cuda::detail::TensorInfo<long, unsigned int>, unsigned int, unsigned int, unsigned int, at::cuda::detail::TensorInfo<long, unsigned int>, unsigned int, bool)": [
+       20,
+       99.71199999999885,
+       4.991999999999848
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::FillFunctor<long>, std::array<char*, 1ul> >(int, at::native::FillFunctor<long>, std::array<char*, 1ul>)": [
+       100,
+       75.3999999999985,
+       0.7680000000000291
+      ],
+      "void at::native::_scatter_gather_elementwise_kernel<128, 8, at::native::_cuda_scatter_gather_internal_kernel<true, long, long>::operator()<at::native::ReduceAdd>(at::TensorIterator&, long, long, long, at::native::ReduceAdd const&)::{lambda(int)#1}>(int, at::native::_cuda_scatter_gather_internal_kernel<true, long, long>::operator()<at::native::ReduceAdd>(at::TensorIterator&, long, long, long, at::native::ReduceAdd const&)::{lambda(int)#1})": [
+       20,
+       25.92100000000164,
+       1.2960000000002765
+      ],
+      "void at_cuda_detail::cub::DeviceScanInitKernel<at_cuda_detail::cub::ScanTileState<long, true> >(at_cuda_detail::cub::ScanTileState<long, true>, int)": [
+       40,
+       28.797999999998865,
+       0.7200000000002547
+      ],
+      "void at_cuda_detail::cub::DeviceScanKernel<at_cuda_detail::cub::DeviceScanPolicy<long, std::plus<long> >::Policy900, long const*, long*, at_cuda_detail::cub::ScanTileState<long, true>, std::plus<long>, at_cuda_detail::cub::NullType, unsigned int, long, false>(long const*, long*, at_cuda_detail::cub::ScanTileState<long, true>, int, std::plus<long>, at_cuda_detail::cub::NullType, unsigned int)": [
+       40,
+       47.61400000000208,
+       1.199999999999818
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::CUDAFunctor_add<long>, std::array<char*, 3ul> >(int, at::native::CUDAFunctor_add<long>, std::array<char*, 3ul>)": [
+       100,
+       97.56600000000094,
+       0.9909999999999854
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::CUDAFunctorOnSelf_add<long>, std::array<char*, 2ul> >(int, at::native::CUDAFunctorOnSelf_add<long>, std::array<char*, 2ul>)": [
+       60,
+       54.397999999999456,
+       0.8959999999999582
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::BUnaryFunctor<long, long, long, at::native::binary_internal::div_floor_kernel_cuda(at::TensorIteratorBase&)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long, long)#1}>, std::array<char*, 2ul> >(int, at::native::BUnaryFunctor<long, long, long, at::native::binary_internal::div_floor_kernel_cuda(at::TensorIteratorBase&)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long, long)#1}>, std::array<char*, 2ul>)": [
+       20,
+       25.054999999998017,
+       1.2480000000000473
+      ],
+      "void at::native::(anonymous namespace)::searchsorted_cuda_kernel<long, long>(long*, long const*, long const*, long const*, long, long, long, bool, bool)": [
+       20,
+       32.64299999999798,
+       1.6320000000000618
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::(anonymous namespace)::launch_clamp_scalar(at::TensorIteratorBase&, c10::Scalar, c10::Scalar, at::native::detail::ClampLimits)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long)#1}, std::array<char*, 2ul> >(int, at::native::(anonymous namespace)::launch_clamp_scalar(at::TensorIteratorBase&, c10::Scalar, c10::Scalar, at::native::detail::ClampLimits)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long)#1}, std::array<char*, 2ul>)": [
+       40,
+       39.87199999999825,
+       0.9920000000001892
+      ],
+      "void at::native::_scatter_gather_elementwise_kernel<128, 8, at::native::_cuda_scatter_gather_internal_kernel<false, at::native::OpaqueType<8>, long>::operator()<at::native::TensorAssign>(at::TensorIterator&, long, long, long, at::native::TensorAssign const&)::{lambda(int)#1}>(int, at::native::_cuda_scatter_gather_internal_kernel<false, at::native::OpaqueType<8>, long>::operator()<at::native::TensorAssign>(at::TensorIterator&, long, long, long, at::native::TensorAssign const&)::{lambda(int)#1})": [
+       80,
+       111.46000000000186,
+       1.3760000000002037
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::AUnaryFunctor<long, long, long, at::native::binary_internal::MulFunctor<long> >, std::array<char*, 2ul> >(int, at::native::AUnaryFunctor<long, long, long, at::native::binary_internal::MulFunctor<long> >, std::array<char*, 2ul>)": [
+       40,
+       39.904999999998836,
+       0.9920000000001892
+      ],
+      "void at::native::unrolled_elementwise_kernel<at::native::CUDAFunctor_add<long>, std::array<char*, 3ul>, 4, TrivialOffsetCalculator<2, unsigned int>, TrivialOffsetCalculator<1, unsigned int>, at::native::memory::LoadWithoutCast, at::native::memory::StoreWithoutCast>(int, at::native::CUDAFunctor_add<long>, std::array<char*, 3ul>, TrivialOffsetCalculator<2, unsigned int>, TrivialOffsetCalculator<1, unsigned int>, at::native::memory::LoadWithoutCast, at::native::memory::StoreWithoutCast)": [
+       20,
+       17.696000000000822,
+       0.8959999999997308
+      ],
+      "void at::native::elementwise_kernel<128, 4, at::native::gpu_kernel_impl_nocast<at::native::(anonymous namespace)::CompareFunctor<long> >(at::TensorIteratorBase&, at::native::(anonymous namespace)::CompareFunctor<long> const&)::{lambda(int)#1}>(int, at::native::gpu_kernel_impl_nocast<at::native::(anonymous namespace)::CompareFunctor<long> >(at::TensorIteratorBase&, at::native::(anonymous namespace)::CompareFunctor<long> const&)::{lambda(int)#1})": [
+       20,
+       22.176999999999907,
+       1.1199999999998909
+      ],
+      "void at::native::vectorized_elementwise_kernel<4, at::native::(anonymous namespace)::CompareFunctor<long>, std::array<char*, 3ul> >(int, at::native::(anonymous namespace)::CompareFunctor<long>, std::array<char*, 3ul>)": [
+       20,
+       19.133999999999332,
+       0.9600000000000364
+      ],
+      "void at::native::vectorized_elementwise_kernel<4, at::native::BinaryFunctor<bool, bool, bool, at::native::BitwiseAndFunctor<bool> >, std::array<char*, 3ul> >(int, at::native::BinaryFunctor<bool, bool, bool, at::native::BitwiseAndFunctor<bool> >, std::array<char*, 3ul>)": [
+       20,
+       20.449999999999136,
+       1.0239999999998872
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::(anonymous namespace)::where_kernel_impl(at::TensorIterator&)::{lambda()#1}::operator()() const::{lambda()#8}::operator()() const::{lambda(bool, long, long)#1}, std::array<char*, 4ul> >(int, at::native::(anonymous namespace)::where_kernel_impl(at::TensorIterator&)::{lambda()#1}::operator()() const::{lambda()#8}::operator()() const::{lambda(bool, long, long)#1}, std::array<char*, 4ul>)": [
+       60,
+       69.82100000000332,
+       1.1520000000000437
+      ],
+      "void at::native::unrolled_elementwise_kernel<at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#3}::operator()() const::{lambda()#3}::operator()() const::{lambda(int)#1}, std::array<char*, 2ul>, 4, TrivialOffsetCalculator<1, unsigned int>, TrivialOffsetCalculator<1, unsigned int>, at::native::memory::LoadWithCast<1>, at::native::memory::StoreWithCast<1> >(int, at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#3}::operator()() const::{lambda()#3}::operator()() const::{lambda(int)#1}, std::array<char*, 2ul>, TrivialOffsetCalculator<1, unsigned int>, TrivialOffsetCalculator<1, unsigned int>, at::native::memory::LoadWithCast<1>, at::native::memory::StoreWithCast<1>)": [
+       60,
+       60.988000000000284,
+       0.9920000000001892
+      ],
+      "void at::native::(anonymous namespace)::indexSelectSmallIndex<long, long, unsigned int, 1, 1, -2>(at::cuda::detail::TensorInfo<long, unsigned int>, at::cuda::detail::TensorInfo<long const, unsigned int>, at::cuda::detail::TensorInfo<long const, unsigned int>, int, int, unsigned int, long)": [
+       20,
+       66.39999999999964,
+       3.3279999999999745
+      ]
+     },
+     "dev_us": 51.542549999999906,
+     "kernel_records": null,
+     "kernel_us": null,
+     "graph_us": [
+      55.8406400680542,
+      51.01183891296387,
+      49.642558097839355,
+      49.12191867828369,
+      48.977599143981934,
+      48.813438415527344,
+      48.747520446777344,
+      48.78079891204834,
+      48.725762367248535,
+      48.737921714782715,
+      48.71967792510986,
+      48.718719482421875,
+      48.720641136169434,
+      48.722238540649414,
+      48.72960090637207,
+      48.72767925262451,
+      48.720641136169434,
+      48.716158866882324,
+      48.70816230773926,
+      48.912320137023926,
+      48.748159408569336
+     ]
+    },
+    "S": {
+     "of": "T1",
+     "graph_us": [
+      1.9916799664497375,
+      1.5574400126934052,
+      1.5369600057601929,
+      1.5283200144767761,
+      1.515199989080429,
+      1.5222400426864624,
+      1.5190400183200836,
+      1.52319997549057,
+      1.5238399803638458,
+      1.5059199929237366,
+      1.5036800503730774,
+      1.5174399316310883,
+      1.5123200416564941,
+      1.5196800231933594,
+      1.5056000649929047,
+      1.5142400562763214,
+      1.5216000378131866,
+      1.5228800475597382,
+      1.5148800611495972,
+      1.50751993060112,
+      1.5142400562763214
+     ]
+    }
+   },
+   "rotation": [
+    [
+     "T1",
+     "T2",
+     "T3",
+     "T4",
+     "S"
+    ],
+    [
+     "T2",
+     "T3",
+     "T4",
+     "S",
+     "T1"
+    ],
+    [
+     "T3",
+     "T4",
+     "S",
+     "T1",
+     "T2"
+    ],
+    [
+     "T4",
+     "S",
+     "T1",
+     "T2",
+     "T3"
+    ],
+    [
+     "S",
+     "T1",
+     "T2",
+     "T3",
+     "T4"
+    ],
+    [
+     "T1",
+     "T2",
+     "T3",
+     "T4",
+     "S"
+    ],
+    [
+     "T2",
+     "T3",
+     "T4",
+     "S",
+     "T1"
+    ],
+    [
+     "T3",
+     "T4",
+     "S",
+     "T1",
+     "T2"
+    ],
+    [
+     "T4",
+     "S",
+     "T1",
+     "T2",
+     "T3"
+    ],
+    [
+     "S",
+     "T1",
+     "T2",
+     "T3",
+     "T4"
+    ],
+    [
+     "T1",
+     "T2",
+     "T3",
+     "T4",
+     "S"
+    ],
+    [
+     "T2",
+     "T3",
+     "T4",
+     "S",
+     "T1"
+    ],
+    [
+     "T3",
+     "T4",
+     "S",
+     "T1",
+     "T2"
+    ],
+    [
+     "T4",
+     "S",
+     "T1",
+     "T2",
+     "T3"
+    ],
+    [
+     "S",
+     "T1",
+     "T2",
+     "T3",
+     "T4"
+    ],
+    [
+     "T1",
+     "T2",
+     "T3",
+     "T4",
+     "S"
+    ],
+    [
+     "T2",
+     "T3",
+     "T4",
+     "S",
+     "T1"
+    ],
+    [
+     "T3",
+     "T4",
+     "S",
+     "T1",
+     "T2"
+    ],
+    [
+     "T4",
+     "S",
+     "T1",
+     "T2",
+     "T3"
+    ],
+    [
+     "S",
+     "T1",
+     "T2",
+     "T3",
+     "T4"
+    ],
+    [
+     "T1",
+     "T2",
+     "T3",
+     "T4",
+     "S"
+    ]
+   ],
+   "wall_s": 0.6
+  },
+  {
+   "B": 4,
+   "R": 32,
+   "kind": "uniform",
+   "E": 128,
+   "budget": 130,
+   "live_groups": 31,
+   "live_tiles": 31,
+   "ids_head": [
+    90,
+    117,
+    100,
+    109,
+    8,
+    88,
+    70,
+    27,
+    50,
+    76,
+    59,
+    127,
+    45,
+    69,
+    35,
+    42
+   ],
+   "arms": {
+    "T1": {
+     "error": null,
+     "refused": false,
+     "identical": true,
+     "elems": 4096,
+     "first_call_s": 0.0,
+     "compiled": [
+      {
+       "n_regs": 111,
+       "n_spills": 0,
+       "shared": 512,
+       "num_warps": 4
+      }
+     ],
+     "kernels": {
+      "_tile_table_r1": [
+       20,
+       33.309999999999604,
+       1.6639999999999873
+      ]
+     },
+     "dev_us": 1.6654999999999802,
+     "kernel_records": 20,
+     "kernel_us": 1.6639999999999873,
+     "graph_us": [
+      2.4700799584388733,
+      1.8486399948596954,
+      2.202879935503006,
+      1.7686399817466736,
+      1.71424001455307,
+      1.7926399409770966,
+      1.775359958410263,
+      1.7814399302005768,
+      1.767680048942566,
+      1.6944000124931335,
+      1.7590400576591492,
+      1.7660799622535706,
+      1.7363199591636658,
+      1.7609600722789764,
+      1.6991999745368958,
+      1.749120056629181,
+      1.7871999740600586,
+      1.8665599822998047,
+      1.690240055322647,
+      1.6911999881267548,
+      1.708800047636032
+     ]
+    },
+    "T2": {
+     "error": null,
+     "refused": false,
+     "identical": true,
+     "elems": 4096,
+     "first_call_s": 0.0,
+     "compiled": [
+      {
+       "n_regs": 143,
+       "n_spills": 0,
+       "shared": 512,
+       "num_warps": 4
+      }
+     ],
+     "kernels": {
+      "_tile_table_r1": [
+       20,
+       44.73599999999993,
+       2.240000000000009
+      ]
+     },
+     "dev_us": 2.2367999999999966,
+     "kernel_records": 20,
+     "kernel_us": 2.240000000000009,
+     "graph_us": [
+      2.8092798590660095,
+      2.402240037918091,
+      2.7132800221443176,
+      2.3628799617290497,
+      2.276480048894882,
+      2.367040067911148,
+      2.3263999819755554,
+      2.3555199801921844,
+      2.3395200073719025,
+      2.290879935026169,
+      2.297919988632202,
+      2.290879935026169,
+      2.3398399353027344,
+      2.3177599906921387,
+      2.284799963235855,
+      2.295040041208267,
+      2.2947199642658234,
+      2.4377599358558655,
+      2.2735999524593353,
+      2.2655999660491943,
+      2.266560047864914
+     ]
+    },
+    "T3": {
+     "error": null,
+     "refused": false,
+     "identical": true,
+     "elems": 8192,
+     "first_call_s": 0.0,
+     "compiled": [
+      {
+       "n_regs": 160,
+       "n_spills": 0,
+       "shared": 1024,
+       "num_warps": 4
+      }
+     ],
+     "kernels": {
+      "_tile_table_cumsum_mp": [
+       20,
+       60.000000000000085,
+       3.0079999999999814
+      ]
+     },
+     "dev_us": 3.0000000000000044,
+     "kernel_records": 20,
+     "kernel_us": 3.0079999999999814,
+     "graph_us": [
+      3.6073601245880127,
+      3.153280019760132,
+      3.12608003616333,
+      3.150399923324585,
+      3.0323201417922974,
+      3.086400032043457,
+      3.1123200058937073,
+      3.1088000535964966,
+      3.126400113105774,
+      3.0211201310157776,
+      3.072960078716278,
+      3.070720136165619,
+      3.0742400884628296,
+      3.0956798791885376,
+      3.041279911994934,
+      3.0611199140548706,
+      3.0566400289535522,
+      3.0697599053382874,
+      3.051519989967346,
+      3.0294400453567505,
+      3.023039996623993
+     ]
+    },
+    "T4": {
+     "error": null,
+     "refused": false,
+     "identical": true,
+     "elems": 0,
+     "first_call_s": 0.0,
+     "compiled": [],
+     "kernels": {
+      "Memcpy DtoD (Device -> Device)": [
+       60,
+       47.04399999999832,
+       0.7999999999997272
+      ],
+      "void (anonymous namespace)::elementwise_kernel_with_index<int, at::native::arange_cuda_out(c10::Scalar const&, c10::Scalar const&, c10::Scalar const&, at::Tensor&)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long)#1}>(int, at::native::arange_cuda_out(c10::Scalar const&, c10::Scalar const&, c10::Scalar const&, at::Tensor&)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long)#1}, function_traits<at::native::arange_cuda_out(c10::Scalar const&, c10::Scalar const&, c10::Scalar const&, at::Tensor&)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long)#1}>::result_type*)": [
+       40,
+       27.6499999999985,
+       0.7039999999997235
+      ],
+      "void at::native::radixSortKVInPlace<-2, -1, 16, 2, long, long, unsigned int>(at::cuda::detail::TensorInfo<long, unsigned int>, unsigned int, unsigned int, unsigned int, at::cuda::detail::TensorInfo<long, unsigned int>, unsigned int, bool)": [
+       20,
+       99.80899999999906,
+       4.9920000000000755
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::FillFunctor<long>, std::array<char*, 1ul> >(int, at::native::FillFunctor<long>, std::array<char*, 1ul>)": [
+       100,
+       74.97499999999911,
+       0.7680000000000291
+      ],
+      "void at::native::_scatter_gather_elementwise_kernel<128, 8, at::native::_cuda_scatter_gather_internal_kernel<true, long, long>::operator()<at::native::ReduceAdd>(at::TensorIterator&, long, long, long, at::native::ReduceAdd const&)::{lambda(int)#1}>(int, at::native::_cuda_scatter_gather_internal_kernel<true, long, long>::operator()<at::native::ReduceAdd>(at::TensorIterator&, long, long, long, at::native::ReduceAdd const&)::{lambda(int)#1})": [
+       20,
+       25.951999999999316,
+       1.3119999999998981
+      ],
+      "void at_cuda_detail::cub::DeviceScanInitKernel<at_cuda_detail::cub::ScanTileState<long, true> >(at_cuda_detail::cub::ScanTileState<long, true>, int)": [
+       40,
+       28.865000000001032,
+       0.7354999999998881
+      ],
+      "void at_cuda_detail::cub::DeviceScanKernel<at_cuda_detail::cub::DeviceScanPolicy<long, std::plus<long> >::Policy900, long const*, long*, at_cuda_detail::cub::ScanTileState<long, true>, std::plus<long>, at_cuda_detail::cub::NullType, unsigned int, long, false>(long const*, long*, at_cuda_detail::cub::ScanTileState<long, true>, int, std::plus<long>, at_cuda_detail::cub::NullType, unsigned int)": [
+       40,
+       47.7140000000004,
+       1.199999999999818
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::CUDAFunctor_add<long>, std::array<char*, 3ul> >(int, at::native::CUDAFunctor_add<long>, std::array<char*, 3ul>)": [
+       100,
+       97.98200000000168,
+       0.9914999999996326
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::CUDAFunctorOnSelf_add<long>, std::array<char*, 2ul> >(int, at::native::CUDAFunctorOnSelf_add<long>, std::array<char*, 2ul>)": [
+       60,
+       54.36800000000005,
+       0.896000000000015
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::BUnaryFunctor<long, long, long, at::native::binary_internal::div_floor_kernel_cuda(at::TensorIteratorBase&)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long, long)#1}>, std::array<char*, 2ul> >(int, at::native::BUnaryFunctor<long, long, long, at::native::binary_internal::div_floor_kernel_cuda(at::TensorIteratorBase&)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long, long)#1}>, std::array<char*, 2ul>)": [
+       20,
+       24.44799999999975,
+       1.2160000000001219
+      ],
+      "void at::native::(anonymous namespace)::searchsorted_cuda_kernel<long, long>(long*, long const*, long const*, long const*, long, long, long, bool, bool)": [
+       20,
+       32.64000000000078,
+       1.6320000000000618
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::(anonymous namespace)::launch_clamp_scalar(at::TensorIteratorBase&, c10::Scalar, c10::Scalar, at::native::detail::ClampLimits)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long)#1}, std::array<char*, 2ul> >(int, at::native::(anonymous namespace)::launch_clamp_scalar(at::TensorIteratorBase&, c10::Scalar, c10::Scalar, at::native::detail::ClampLimits)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long)#1}, std::array<char*, 2ul>)": [
+       40,
+       39.77500000000157,
+       0.9920000000001892
+      ],
+      "void at::native::_scatter_gather_elementwise_kernel<128, 8, at::native::_cuda_scatter_gather_internal_kernel<false, at::native::OpaqueType<8>, long>::operator()<at::native::TensorAssign>(at::TensorIterator&, long, long, long, at::native::TensorAssign const&)::{lambda(int)#1}>(int, at::native::_cuda_scatter_gather_internal_kernel<false, at::native::OpaqueType<8>, long>::operator()<at::native::TensorAssign>(at::TensorIterator&, long, long, long, at::native::TensorAssign const&)::{lambda(int)#1})": [
+       100,
+       136.54699999999923,
+       1.375999999999749
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::AUnaryFunctor<long, long, long, at::native::binary_internal::MulFunctor<long> >, std::array<char*, 2ul> >(int, at::native::AUnaryFunctor<long, long, long, at::native::binary_internal::MulFunctor<long> >, std::array<char*, 2ul>)": [
+       40,
+       39.93700000000126,
+       0.9920000000001892
+      ],
+      "void at::native::unrolled_elementwise_kernel<at::native::CUDAFunctor_add<long>, std::array<char*, 3ul>, 4, TrivialOffsetCalculator<2, unsigned int>, TrivialOffsetCalculator<1, unsigned int>, at::native::memory::LoadWithoutCast, at::native::memory::StoreWithoutCast>(int, at::native::CUDAFunctor_add<long>, std::array<char*, 3ul>, TrivialOffsetCalculator<2, unsigned int>, TrivialOffsetCalculator<1, unsigned int>, at::native::memory::LoadWithoutCast, at::native::memory::StoreWithoutCast)": [
+       20,
+       17.822000000001253,
+       0.8959999999997308
+      ],
+      "void at::native::elementwise_kernel<128, 4, at::native::gpu_kernel_impl_nocast<at::native::(anonymous namespace)::CompareFunctor<long> >(at::TensorIteratorBase&, at::native::(anonymous namespace)::CompareFunctor<long> const&)::{lambda(int)#1}>(int, at::native::gpu_kernel_impl_nocast<at::native::(anonymous namespace)::CompareFunctor<long> >(at::TensorIteratorBase&, at::native::(anonymous namespace)::CompareFunctor<long> const&)::{lambda(int)#1})": [
+       20,
+       22.206999999999425,
+       1.1199999999998909
+      ],
+      "void at::native::vectorized_elementwise_kernel<4, at::native::(anonymous namespace)::CompareFunctor<long>, std::array<char*, 3ul> >(int, at::native::(anonymous namespace)::CompareFunctor<long>, std::array<char*, 3ul>)": [
+       20,
+       19.04100000000085,
+       0.9600000000000364
+      ],
+      "void at::native::vectorized_elementwise_kernel<4, at::native::BinaryFunctor<bool, bool, bool, at::native::BitwiseAndFunctor<bool> >, std::array<char*, 3ul> >(int, at::native::BinaryFunctor<bool, bool, bool, at::native::BitwiseAndFunctor<bool> >, std::array<char*, 3ul>)": [
+       20,
+       20.415999999997553,
+       1.0239999999998872
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::(anonymous namespace)::where_kernel_impl(at::TensorIterator&)::{lambda()#1}::operator()() const::{lambda()#8}::operator()() const::{lambda(bool, long, long)#1}, std::array<char*, 4ul> >(int, at::native::(anonymous namespace)::where_kernel_impl(at::TensorIterator&)::{lambda()#1}::operator()() const::{lambda()#8}::operator()() const::{lambda(bool, long, long)#1}, std::array<char*, 4ul>)": [
+       60,
+       69.9469999999992,
+       1.1520000000000437
+      ],
+      "void at::native::unrolled_elementwise_kernel<at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#3}::operator()() const::{lambda()#3}::operator()() const::{lambda(int)#1}, std::array<char*, 2ul>, 4, TrivialOffsetCalculator<1, unsigned int>, TrivialOffsetCalculator<1, unsigned int>, at::native::memory::LoadWithCast<1>, at::native::memory::StoreWithCast<1> >(int, at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#3}::operator()() const::{lambda()#3}::operator()() const::{lambda(int)#1}, std::array<char*, 2ul>, TrivialOffsetCalculator<1, unsigned int>, TrivialOffsetCalculator<1, unsigned int>, at::native::memory::LoadWithCast<1>, at::native::memory::StoreWithCast<1>)": [
+       60,
+       60.95900000000586,
+       1.0080000000002656
+      ]
+     },
+     "dev_us": 49.40490000000021,
+     "kernel_records": null,
+     "kernel_us": null,
+     "graph_us": [
+      55.89759826660156,
+      51.511359214782715,
+      49.77536201477051,
+      58.70463848114014,
+      48.84255886077881,
+      48.558077812194824,
+      48.154239654541016,
+      48.49343776702881,
+      47.871999740600586,
+      47.8550386428833,
+      47.522878646850586,
+      47.42688179016113,
+      47.5219202041626,
+      47.4019193649292,
+      47.80576229095459,
+      47.2435188293457,
+      47.38304138183594,
+      47.549757957458496,
+      48.82559776306152,
+      46.98272228240967,
+      46.943359375
+     ]
+    },
+    "S": {
+     "of": "T1",
+     "graph_us": [
+      2.277120053768158,
+      1.8243199586868286,
+      2.0233599841594696,
+      1.8172800540924072,
+      1.7020800709724426,
+      1.783680021762848,
+      1.8121600151062012,
+      1.7804799973964691,
+      1.7532800137996674,
+      1.7094400525093079,
+      1.7552000284194946,
+      1.7584000527858734,
+      1.7440000176429749,
+      1.8451200425624847,
+      1.7033599317073822,
+      1.7731200158596039,
+      1.757120043039322,
+      1.791359931230545,
+      1.7174400389194489,
+      1.701119989156723,
+      1.7043200135231018
+     ]
+    }
+   },
+   "rotation": [
+    [
+     "T1",
+     "T2",
+     "T3",
+     "T4",
+     "S"
+    ],
+    [
+     "T2",
+     "T3",
+     "T4",
+     "S",
+     "T1"
+    ],
+    [
+     "T3",
+     "T4",
+     "S",
+     "T1",
+     "T2"
+    ],
+    [
+     "T4",
+     "S",
+     "T1",
+     "T2",
+     "T3"
+    ],
+    [
+     "S",
+     "T1",
+     "T2",
+     "T3",
+     "T4"
+    ],
+    [
+     "T1",
+     "T2",
+     "T3",
+     "T4",
+     "S"
+    ],
+    [
+     "T2",
+     "T3",
+     "T4",
+     "S",
+     "T1"
+    ],
+    [
+     "T3",
+     "T4",
+     "S",
+     "T1",
+     "T2"
+    ],
+    [
+     "T4",
+     "S",
+     "T1",
+     "T2",
+     "T3"
+    ],
+    [
+     "S",
+     "T1",
+     "T2",
+     "T3",
+     "T4"
+    ],
+    [
+     "T1",
+     "T2",
+     "T3",
+     "T4",
+     "S"
+    ],
+    [
+     "T2",
+     "T3",
+     "T4",
+     "S",
+     "T1"
+    ],
+    [
+     "T3",
+     "T4",
+     "S",
+     "T1",
+     "T2"
+    ],
+    [
+     "T4",
+     "S",
+     "T1",
+     "T2",
+     "T3"
+    ],
+    [
+     "S",
+     "T1",
+     "T2",
+     "T3",
+     "T4"
+    ],
+    [
+     "T1",
+     "T2",
+     "T3",
+     "T4",
+     "S"
+    ],
+    [
+     "T2",
+     "T3",
+     "T4",
+     "S",
+     "T1"
+    ],
+    [
+     "T3",
+     "T4",
+     "S",
+     "T1",
+     "T2"
+    ],
+    [
+     "T4",
+     "S",
+     "T1",
+     "T2",
+     "T3"
+    ],
+    [
+     "S",
+     "T1",
+     "T2",
+     "T3",
+     "T4"
+    ],
+    [
+     "T1",
+     "T2",
+     "T3",
+     "T4",
+     "S"
+    ]
+   ],
+   "wall_s": 0.9
+  },
+  {
+   "B": 8,
+   "R": 64,
+   "kind": "uniform",
+   "E": 128,
+   "budget": 132,
+   "live_groups": 55,
+   "live_tiles": 55,
+   "ids_head": [
+    90,
+    117,
+    100,
+    109,
+    8,
+    88,
+    70,
+    27,
+    50,
+    76,
+    59,
+    127,
+    45,
+    69,
+    35,
+    42
+   ],
+   "arms": {
+    "T1": {
+     "error": null,
+     "refused": false,
+     "identical": true,
+     "elems": 8192,
+     "first_call_s": 0.0,
+     "compiled": [
+      {
+       "n_regs": 254,
+       "n_spills": 0,
+       "shared": 1024,
+       "num_warps": 4
+      }
+     ],
+     "kernels": {
+      "_tile_table_r1": [
+       20,
+       60.06299999999976,
+       3.0079999999999814
+      ]
+     },
+     "dev_us": 3.003149999999988,
+     "kernel_records": 20,
+     "kernel_us": 3.0079999999999814,
+     "graph_us": [
+      3.6985599994659424,
+      3.1574401259422302,
+      3.0297601222991943,
+      3.016960024833679,
+      3.004480004310608,
+      3.0191999673843384,
+      3.02592009305954,
+      3.015359938144684,
+      3.007040023803711,
+      3.0006399750709534,
+      3.015359938144684,
+      3.007360100746155,
+      3.0131199955940247,
+      3.0137598514556885,
+      3.0028799176216125,
+      3.0236798524856567,
+      3.056960105895996,
+      3.0156800150871277,
+      3.0060800909996033,
+      3.0214399099349976,
+      3.01503986120224
+     ]
+    },
+    "T2": {
+     "error": null,
+     "refused": false,
+     "identical": true,
+     "elems": 8192,
+     "first_call_s": 0.0,
+     "compiled": [
+      {
+       "n_regs": 226,
+       "n_spills": 0,
+       "shared": 1024,
+       "num_warps": 4
+      }
+     ],
+     "kernels": {
+      "_tile_table_r1": [
+       20,
+       83.80999999999995,
+       4.192000000000007
+      ]
+     },
+     "dev_us": 4.1904999999999974,
+     "kernel_records": 20,
+     "kernel_us": 4.192000000000007,
+     "graph_us": [
+      4.747200012207031,
+      4.349440038204193,
+      4.297600090503693,
+      4.234879910945892,
+      4.196160137653351,
+      4.217920005321503,
+      4.223679900169373,
+      4.2156800627708435,
+      4.216319918632507,
+      4.206399917602539,
+      4.217920005321503,
+      4.213759899139404,
+      4.234560132026672,
+      4.208639860153198,
+      4.209280014038086,
+      4.2211198806762695,
+      4.2153599858284,
+      4.226559996604919,
+      4.210880100727081,
+      4.228479862213135,
+      4.217599928379059
+     ]
+    },
+    "T3": {
+     "error": null,
+     "refused": false,
+     "identical": true,
+     "elems": 8192,
+     "first_call_s": 0.0,
+     "compiled": [
+      {
+       "n_regs": 96,
+       "n_spills": 0,
+       "shared": 1024,
+       "num_warps": 4
+      }
+     ],
+     "kernels": {
+      "_tile_table_cumsum_mp": [
+       20,
+       61.76400000000018,
+       3.0880000000000223
+      ]
+     },
+     "dev_us": 3.088200000000009,
+     "kernel_records": 20,
+     "kernel_us": 3.0880000000000223,
+     "graph_us": [
+      3.640640079975128,
+      3.2211199402809143,
+      3.1731200218200684,
+      3.12032014131546,
+      3.102079927921295,
+      3.092159926891327,
+      3.110400140285492,
+      3.1123200058937073,
+      3.1196799874305725,
+      3.099519908428192,
+      3.088639974594116,
+      3.102079927921295,
+      3.091840147972107,
+      3.1113600730895996,
+      3.10016006231308,
+      3.0979201197624207,
+      3.107199966907501,
+      3.124159872531891,
+      3.1116798520088196,
+      3.1004801392555237,
+      3.1088000535964966
+     ]
+    },
+    "T4": {
+     "error": null,
+     "refused": false,
+     "identical": true,
+     "elems": 0,
+     "first_call_s": 0.0,
+     "compiled": [],
+     "kernels": {
+      "Memcpy DtoD (Device -> Device)": [
+       60,
+       47.135999999999,
+       0.7990000000000919
+      ],
+      "void (anonymous namespace)::elementwise_kernel_with_index<int, at::native::arange_cuda_out(c10::Scalar const&, c10::Scalar const&, c10::Scalar const&, at::Tensor&)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long)#1}>(int, at::native::arange_cuda_out(c10::Scalar const&, c10::Scalar const&, c10::Scalar const&, at::Tensor&)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long)#1}, function_traits<at::native::arange_cuda_out(c10::Scalar const&, c10::Scalar const&, c10::Scalar const&, at::Tensor&)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long)#1}>::result_type*)": [
+       40,
+       26.979000000000497,
+       0.6720000000000255
+      ],
+      "void at::native::radixSortKVInPlace<-2, -1, 32, 4, long, long, unsigned int>(at::cuda::detail::TensorInfo<long, unsigned int>, unsigned int, unsigned int, unsigned int, at::cuda::detail::TensorInfo<long, unsigned int>, unsigned int, bool)": [
+       20,
+       123.4880000000012,
+       6.175999999999931
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::FillFunctor<long>, std::array<char*, 1ul> >(int, at::native::FillFunctor<long>, std::array<char*, 1ul>)": [
+       100,
+       74.40300000000047,
+       0.7680000000000291
+      ],
+      "void at::native::_scatter_gather_elementwise_kernel<128, 8, at::native::_cuda_scatter_gather_internal_kernel<true, long, long>::operator()<at::native::ReduceAdd>(at::TensorIterator&, long, long, long, at::native::ReduceAdd const&)::{lambda(int)#1}>(int, at::native::_cuda_scatter_gather_internal_kernel<true, long, long>::operator()<at::native::ReduceAdd>(at::TensorIterator&, long, long, long, at::native::ReduceAdd const&)::{lambda(int)#1})": [
+       20,
+       23.74400000000071,
+       1.1840000000001965
+      ],
+      "void at_cuda_detail::cub::DeviceScanInitKernel<at_cuda_detail::cub::ScanTileState<long, true> >(at_cuda_detail::cub::ScanTileState<long, true>, int)": [
+       40,
+       28.79899999999884,
+       0.7200000000000273
+      ],
+      "void at_cuda_detail::cub::DeviceScanKernel<at_cuda_detail::cub::DeviceScanPolicy<long, std::plus<long> >::Policy900, long const*, long*, at_cuda_detail::cub::ScanTileState<long, true>, std::plus<long>, at_cuda_detail::cub::NullType, unsigned int, long, false>(long const*, long*, at_cuda_detail::cub::ScanTileState<long, true>, int, std::plus<long>, at_cuda_detail::cub::NullType, unsigned int)": [
+       40,
+       47.61700000000269,
+       1.20049999999992
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::CUDAFunctor_add<long>, std::array<char*, 3ul> >(int, at::native::CUDAFunctor_add<long>, std::array<char*, 3ul>)": [
+       100,
+       97.7909999999996,
+       0.9919999999992797
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::CUDAFunctorOnSelf_add<long>, std::array<char*, 2ul> >(int, at::native::CUDAFunctorOnSelf_add<long>, std::array<char*, 2ul>)": [
+       60,
+       54.20600000000036,
+       0.8959999999997308
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::BUnaryFunctor<long, long, long, at::native::binary_internal::div_floor_kernel_cuda(at::TensorIteratorBase&)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long, long)#1}>, std::array<char*, 2ul> >(int, at::native::BUnaryFunctor<long, long, long, at::native::binary_internal::div_floor_kernel_cuda(at::TensorIteratorBase&)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long, long)#1}>, std::array<char*, 2ul>)": [
+       20,
+       25.02400000000057,
+       1.2480000000000473
+      ],
+      "void at::native::(anonymous namespace)::searchsorted_cuda_kernel<long, long>(long*, long const*, long const*, long const*, long, long, long, bool, bool)": [
+       20,
+       35.7120000000009,
+       1.7919999999999163
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::(anonymous namespace)::launch_clamp_scalar(at::TensorIteratorBase&, c10::Scalar, c10::Scalar, at::native::detail::ClampLimits)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long)#1}, std::array<char*, 2ul> >(int, at::native::(anonymous namespace)::launch_clamp_scalar(at::TensorIteratorBase&, c10::Scalar, c10::Scalar, at::native::detail::ClampLimits)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long)#1}, std::array<char*, 2ul>)": [
+       40,
+       39.872000000000526,
+       0.9920000000001892
+      ],
+      "void at::native::_scatter_gather_elementwise_kernel<128, 8, at::native::_cuda_scatter_gather_internal_kernel<false, at::native::OpaqueType<8>, long>::operator()<at::native::TensorAssign>(at::TensorIterator&, long, long, long, at::native::TensorAssign const&)::{lambda(int)#1}>(int, at::native::_cuda_scatter_gather_internal_kernel<false, at::native::OpaqueType<8>, long>::operator()<at::native::TensorAssign>(at::TensorIterator&, long, long, long, at::native::TensorAssign const&)::{lambda(int)#1})": [
+       100,
+       134.49400000000367,
+       1.3759999999999764
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::AUnaryFunctor<long, long, long, at::native::binary_internal::MulFunctor<long> >, std::array<char*, 2ul> >(int, at::native::AUnaryFunctor<long, long, long, at::native::binary_internal::MulFunctor<long> >, std::array<char*, 2ul>)": [
+       40,
+       39.808999999997695,
+       0.9920000000001892
+      ],
+      "void at::native::unrolled_elementwise_kernel<at::native::CUDAFunctor_add<long>, std::array<char*, 3ul>, 4, TrivialOffsetCalculator<2, unsigned int>, TrivialOffsetCalculator<1, unsigned int>, at::native::memory::LoadWithoutCast, at::native::memory::StoreWithoutCast>(int, at::native::CUDAFunctor_add<long>, std::array<char*, 3ul>, TrivialOffsetCalculator<2, unsigned int>, TrivialOffsetCalculator<1, unsigned int>, at::native::memory::LoadWithoutCast, at::native::memory::StoreWithoutCast)": [
+       20,
+       17.6959999999998,
+       0.8959999999997308
+      ],
+      "void at::native::elementwise_kernel<128, 4, at::native::gpu_kernel_impl_nocast<at::native::(anonymous namespace)::CompareFunctor<long> >(at::TensorIteratorBase&, at::native::(anonymous namespace)::CompareFunctor<long> const&)::{lambda(int)#1}>(int, at::native::gpu_kernel_impl_nocast<at::native::(anonymous namespace)::CompareFunctor<long> >(at::TensorIteratorBase&, at::native::(anonymous namespace)::CompareFunctor<long> const&)::{lambda(int)#1})": [
+       20,
+       22.20999999999742,
+       1.1199999999998909
+      ],
+      "void at::native::vectorized_elementwise_kernel<4, at::native::(anonymous namespace)::CompareFunctor<long>, std::array<char*, 3ul> >(int, at::native::(anonymous namespace)::CompareFunctor<long>, std::array<char*, 3ul>)": [
+       20,
+       19.139999999998963,
+       0.9600000000000364
+      ],
+      "void at::native::vectorized_elementwise_kernel<4, at::native::BinaryFunctor<bool, bool, bool, at::native::BitwiseAndFunctor<bool> >, std::array<char*, 3ul> >(int, at::native::BinaryFunctor<bool, bool, bool, at::native::BitwiseAndFunctor<bool> >, std::array<char*, 3ul>)": [
+       20,
+       20.355000000000018,
+       1.0239999999998872
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::(anonymous namespace)::where_kernel_impl(at::TensorIterator&)::{lambda()#1}::operator()() const::{lambda()#8}::operator()() const::{lambda(bool, long, long)#1}, std::array<char*, 4ul> >(int, at::native::(anonymous namespace)::where_kernel_impl(at::TensorIterator&)::{lambda()#1}::operator()() const::{lambda()#8}::operator()() const::{lambda(bool, long, long)#1}, std::array<char*, 4ul>)": [
+       60,
+       69.78599999999619,
+       1.1520000000000437
+      ],
+      "void at::native::unrolled_elementwise_kernel<at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#3}::operator()() const::{lambda()#3}::operator()() const::{lambda(int)#1}, std::array<char*, 2ul>, 4, TrivialOffsetCalculator<1, unsigned int>, TrivialOffsetCalculator<1, unsigned int>, at::native::memory::LoadWithCast<1>, at::native::memory::StoreWithCast<1> >(int, at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#3}::operator()() const::{lambda()#3}::operator()() const::{lambda(int)#1}, std::array<char*, 2ul>, TrivialOffsetCalculator<1, unsigned int>, TrivialOffsetCalculator<1, unsigned int>, at::native::memory::LoadWithCast<1>, at::native::memory::StoreWithCast<1>)": [
+       60,
+       60.80399999999827,
+       0.9930000000002792
+      ]
+     },
+     "dev_us": 50.45324999999987,
+     "kernel_records": null,
+     "kernel_us": null,
+     "graph_us": [
+      55.6112003326416,
+      51.277761459350586,
+      49.109439849853516,
+      48.46464157104492,
+      48.28991889953613,
+      48.11391830444336,
+      48.16256046295166,
+      48.08671951293945,
+      48.06335926055908,
+      48.07295799255371,
+      48.01216125488281,
+      48.03199768066406,
+      48.08000087738037,
+      48.18272113800049,
+      48.02559852600098,
+      48.24831962585449,
+      48.76607894897461,
+      48.554558753967285,
+      48.05312156677246,
+      48.087358474731445,
+      48.11935901641846
+     ]
+    },
+    "S": {
+     "of": "T1",
+     "graph_us": [
+      3.4832000732421875,
+      3.1119999289512634,
+      3.040960133075714,
+      3.0579200387001038,
+      3.0089598894119263,
+      3.032959997653961,
+      3.017919957637787,
+      3.02592009305954,
+      3.0275198817253113,
+      2.996799945831299,
+      3.015359938144684,
+      3.0262398719787598,
+      3.0246400833129883,
+      3.022719919681549,
+      2.998400032520294,
+      3.054719865322113,
+      3.118720054626465,
+      3.028160035610199,
+      3.0166399478912354,
+      3.001919984817505,
+      3.0195200443267822
+     ]
+    }
+   },
+   "rotation": [
+    [
+     "T1",
+     "T2",
+     "T3",
+     "T4",
+     "S"
+    ],
+    [
+     "T2",
+     "T3",
+     "T4",
+     "S",
+     "T1"
+    ],
+    [
+     "T3",
+     "T4",
+     "S",
+     "T1",
+     "T2"
+    ],
+    [
+     "T4",
+     "S",
+     "T1",
+     "T2",
+     "T3"
+    ],
+    [
+     "S",
+     "T1",
+     "T2",
+     "T3",
+     "T4"
+    ],
+    [
+     "T1",
+     "T2",
+     "T3",
+     "T4",
+     "S"
+    ],
+    [
+     "T2",
+     "T3",
+     "T4",
+     "S",
+     "T1"
+    ],
+    [
+     "T3",
+     "T4",
+     "S",
+     "T1",
+     "T2"
+    ],
+    [
+     "T4",
+     "S",
+     "T1",
+     "T2",
+     "T3"
+    ],
+    [
+     "S",
+     "T1",
+     "T2",
+     "T3",
+     "T4"
+    ],
+    [
+     "T1",
+     "T2",
+     "T3",
+     "T4",
+     "S"
+    ],
+    [
+     "T2",
+     "T3",
+     "T4",
+     "S",
+     "T1"
+    ],
+    [
+     "T3",
+     "T4",
+     "S",
+     "T1",
+     "T2"
+    ],
+    [
+     "T4",
+     "S",
+     "T1",
+     "T2",
+     "T3"
+    ],
+    [
+     "S",
+     "T1",
+     "T2",
+     "T3",
+     "T4"
+    ],
+    [
+     "T1",
+     "T2",
+     "T3",
+     "T4",
+     "S"
+    ],
+    [
+     "T2",
+     "T3",
+     "T4",
+     "S",
+     "T1"
+    ],
+    [
+     "T3",
+     "T4",
+     "S",
+     "T1",
+     "T2"
+    ],
+    [
+     "T4",
+     "S",
+     "T1",
+     "T2",
+     "T3"
+    ],
+    [
+     "S",
+     "T1",
+     "T2",
+     "T3",
+     "T4"
+    ],
+    [
+     "T1",
+     "T2",
+     "T3",
+     "T4",
+     "S"
+    ]
+   ],
+   "wall_s": 0.6
+  },
+  {
+   "B": 16,
+   "R": 128,
+   "kind": "uniform",
+   "E": 128,
+   "budget": 136,
+   "live_groups": 85,
+   "live_tiles": 85,
+   "ids_head": [
+    90,
+    117,
+    100,
+    109,
+    8,
+    88,
+    70,
+    27,
+    50,
+    76,
+    59,
+    127,
+    45,
+    69,
+    35,
+    42
+   ],
+   "arms": {
+    "T1": {
+     "error": null,
+     "refused": false,
+     "identical": true,
+     "elems": 16384,
+     "first_call_s": 0.0,
+     "compiled": [
+      {
+       "n_regs": 255,
+       "n_spills": 26,
+       "shared": 2048,
+       "num_warps": 4
+      }
+     ],
+     "kernels": {
+      "_tile_table_r1": [
+       20,
+       134.0180000000001,
+       6.6889999999999645
+      ]
+     },
+     "dev_us": 6.700900000000004,
+     "kernel_records": 20,
+     "kernel_us": 6.6889999999999645,
+     "graph_us": [
+      7.396159768104553,
+      6.8480002880096436,
+      6.733760237693787,
+      6.7078399658203125,
+      6.712319850921631,
+      6.7292797565460205,
+      6.715199947357178,
+      6.715840101242065,
+      6.711680293083191,
+      6.703360080718994,
+      6.750400066375732,
+      6.715840101242065,
+      6.714879870414734,
+      6.714879870414734,
+      6.714879870414734,
+      6.712319850921631,
+      6.715199947357178,
+      6.715840101242065,
+      6.713600158691406,
+      6.708160042762756,
+      6.7318397760391235
+     ]
+    },
+    "T2": {
+     "error": null,
+     "refused": false,
+     "identical": true,
+     "elems": 8192,
+     "first_call_s": 0.0,
+     "compiled": [
+      {
+       "n_regs": 255,
+       "n_spills": 92,
+       "shared": 1024,
+       "num_warps": 4
+      }
+     ],
+     "kernels": {
+      "_tile_table_r1": [
+       20,
+       212.73700000000002,
+       10.625
+      ]
+     },
+     "dev_us": 10.63685,
+     "kernel_records": 20,
+     "kernel_us": 10.625,
+     "graph_us": [
+      11.206079721450806,
+      10.782079696655273,
+      10.707199573516846,
+      10.667519569396973,
+      10.665919780731201,
+      10.665279626846313,
+      10.66912055015564,
+      10.668480396270752,
+      10.668799877166748,
+      10.661439895629883,
+      10.668480396270752,
+      10.663360357284546,
+      10.670720338821411,
+      10.665919780731201,
+      10.677759647369385,
+      10.667840242385864,
+      10.671360492706299,
+      10.66431999206543,
+      10.666240453720093,
+      10.677440166473389,
+      10.666240453720093
+     ]
+    },
+    "T3": {
+     "error": null,
+     "refused": false,
+     "identical": true,
+     "elems": 8192,
+     "first_call_s": 0.0,
+     "compiled": [
+      {
+       "n_regs": 168,
+       "n_spills": 0,
+       "shared": 1024,
+       "num_warps": 4
+      }
+     ],
+     "kernels": {
+      "_tile_table_cumsum_mp": [
+       20,
+       76.7400000000001,
+       3.840000000000032
+      ]
+     },
+     "dev_us": 3.8370000000000046,
+     "kernel_records": 20,
+     "kernel_us": 3.840000000000032,
+     "graph_us": [
+      4.279040098190308,
+      3.8944000005722046,
+      3.7987199425697327,
+      3.7756800651550293,
+      3.7542399764060974,
+      3.766399919986725,
+      3.765439987182617,
+      3.7696000933647156,
+      3.7651199102401733,
+      3.7561601400375366,
+      3.763520121574402,
+      3.7667199969291687,
+      3.7705600261688232,
+      3.765760064125061,
+      3.7564799189567566,
+      3.77375990152359,
+      3.765760064125061,
+      3.7692800164222717,
+      3.765760064125061,
+      3.7696000933647156,
+      3.765760064125061
+     ]
+    },
+    "T4": {
+     "error": null,
+     "refused": false,
+     "identical": true,
+     "elems": 0,
+     "first_call_s": 0.0,
+     "compiled": [],
+     "kernels": {
+      "Memcpy DtoD (Device -> Device)": [
+       60,
+       47.64799999999916,
+       0.7999999999999758
+      ],
+      "void (anonymous namespace)::elementwise_kernel_with_index<int, at::native::arange_cuda_out(c10::Scalar const&, c10::Scalar const&, c10::Scalar const&, at::Tensor&)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long)#1}>(int, at::native::arange_cuda_out(c10::Scalar const&, c10::Scalar const&, c10::Scalar const&, at::Tensor&)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long)#1}, function_traits<at::native::arange_cuda_out(c10::Scalar const&, c10::Scalar const&, c10::Scalar const&, at::Tensor&)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long)#1}>::result_type*)": [
+       40,
+       26.75300000000118,
+       0.6720000000000255
+      ],
+      "void at::native::radixSortKVInPlace<-2, -1, 32, 4, long, long, unsigned int>(at::cuda::detail::TensorInfo<long, unsigned int>, unsigned int, unsigned int, unsigned int, at::cuda::detail::TensorInfo<long, unsigned int>, unsigned int, bool)": [
+       20,
+       124.70400000000006,
+       6.239999999999782
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::FillFunctor<long>, std::array<char*, 1ul> >(int, at::native::FillFunctor<long>, std::array<char*, 1ul>)": [
+       100,
+       75.16600000000255,
+       0.7680000000000291
+      ],
+      "void at::native::_scatter_gather_elementwise_kernel<128, 8, at::native::_cuda_scatter_gather_internal_kernel<true, long, long>::operator()<at::native::ReduceAdd>(at::TensorIterator&, long, long, long, at::native::ReduceAdd const&)::{lambda(int)#1}>(int, at::native::_cuda_scatter_gather_internal_kernel<true, long, long>::operator()<at::native::ReduceAdd>(at::TensorIterator&, long, long, long, at::native::ReduceAdd const&)::{lambda(int)#1})": [
+       20,
+       26.980999999998858,
+       1.344000000000051
+      ],
+      "void at_cuda_detail::cub::DeviceScanInitKernel<at_cuda_detail::cub::ScanTileState<long, true> >(at_cuda_detail::cub::ScanTileState<long, true>, int)": [
+       40,
+       28.987999999998692,
+       0.7359999999998763
+      ],
+      "void at_cuda_detail::cub::DeviceScanKernel<at_cuda_detail::cub::DeviceScanPolicy<long, std::plus<long> >::Policy900, long const*, long*, at_cuda_detail::cub::ScanTileState<long, true>, std::plus<long>, at_cuda_detail::cub::NullType, unsigned int, long, false>(long const*, long*, at_cuda_detail::cub::ScanTileState<long, true>, int, std::plus<long>, at_cuda_detail::cub::NullType, unsigned int)": [
+       40,
+       47.07199999999921,
+       1.1684999999997672
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::CUDAFunctor_add<long>, std::array<char*, 3ul> >(int, at::native::CUDAFunctor_add<long>, std::array<char*, 3ul>)": [
+       100,
+       98.0210000000045,
+       0.9919999999998481
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::CUDAFunctorOnSelf_add<long>, std::array<char*, 2ul> >(int, at::native::CUDAFunctorOnSelf_add<long>, std::array<char*, 2ul>)": [
+       60,
+       54.11299999999824,
+       0.8799999999996544
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::BUnaryFunctor<long, long, long, at::native::binary_internal::div_floor_kernel_cuda(at::TensorIteratorBase&)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long, long)#1}>, std::array<char*, 2ul> >(int, at::native::BUnaryFunctor<long, long, long, at::native::binary_internal::div_floor_kernel_cuda(at::TensorIteratorBase&)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long, long)#1}>, std::array<char*, 2ul>)": [
+       20,
+       24.96000000000049,
+       1.2480000000000473
+      ],
+      "void at::native::(anonymous namespace)::searchsorted_cuda_kernel<long, long>(long*, long const*, long const*, long const*, long, long, long, bool, bool)": [
+       20,
+       34.914999999999736,
+       1.7599999999993088
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::(anonymous namespace)::launch_clamp_scalar(at::TensorIteratorBase&, c10::Scalar, c10::Scalar, at::native::detail::ClampLimits)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long)#1}, std::array<char*, 2ul> >(int, at::native::(anonymous namespace)::launch_clamp_scalar(at::TensorIteratorBase&, c10::Scalar, c10::Scalar, at::native::detail::ClampLimits)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long)#1}, std::array<char*, 2ul>)": [
+       40,
+       39.647000000001185,
+       0.9920000000001892
+      ],
+      "void at::native::_scatter_gather_elementwise_kernel<128, 8, at::native::_cuda_scatter_gather_internal_kernel<false, at::native::OpaqueType<8>, long>::operator()<at::native::TensorAssign>(at::TensorIterator&, long, long, long, at::native::TensorAssign const&)::{lambda(int)#1}>(int, at::native::_cuda_scatter_gather_internal_kernel<false, at::native::OpaqueType<8>, long>::operator()<at::native::TensorAssign>(at::TensorIterator&, long, long, long, at::native::TensorAssign const&)::{lambda(int)#1})": [
+       100,
+       135.68599999999515,
+       1.3760000000002037
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::AUnaryFunctor<long, long, long, at::native::binary_internal::MulFunctor<long> >, std::array<char*, 2ul> >(int, at::native::AUnaryFunctor<long, long, long, at::native::binary_internal::MulFunctor<long> >, std::array<char*, 2ul>)": [
+       40,
+       39.80699999999956,
+       0.9920000000001892
+      ],
+      "void at::native::unrolled_elementwise_kernel<at::native::CUDAFunctor_add<long>, std::array<char*, 3ul>, 4, TrivialOffsetCalculator<2, unsigned int>, TrivialOffsetCalculator<1, unsigned int>, at::native::memory::LoadWithoutCast, at::native::memory::StoreWithoutCast>(int, at::native::CUDAFunctor_add<long>, std::array<char*, 3ul>, TrivialOffsetCalculator<2, unsigned int>, TrivialOffsetCalculator<1, unsigned int>, at::native::memory::LoadWithoutCast, at::native::memory::StoreWithoutCast)": [
+       20,
+       17.725999999997384,
+       0.8959999999997308
+      ],
+      "void at::native::elementwise_kernel<128, 4, at::native::gpu_kernel_impl_nocast<at::native::(anonymous namespace)::CompareFunctor<long> >(at::TensorIteratorBase&, at::native::(anonymous namespace)::CompareFunctor<long> const&)::{lambda(int)#1}>(int, at::native::gpu_kernel_impl_nocast<at::native::(anonymous namespace)::CompareFunctor<long> >(at::TensorIteratorBase&, at::native::(anonymous namespace)::CompareFunctor<long> const&)::{lambda(int)#1})": [
+       20,
+       22.11399999999867,
+       1.1199999999998909
+      ],
+      "void at::native::vectorized_elementwise_kernel<4, at::native::(anonymous namespace)::CompareFunctor<long>, std::array<char*, 3ul> >(int, at::native::(anonymous namespace)::CompareFunctor<long>, std::array<char*, 3ul>)": [
+       20,
+       19.171000000000504,
+       0.9600000000000364
+      ],
+      "void at::native::vectorized_elementwise_kernel<4, at::native::BinaryFunctor<bool, bool, bool, at::native::BitwiseAndFunctor<bool> >, std::array<char*, 3ul> >(int, at::native::BinaryFunctor<bool, bool, bool, at::native::BitwiseAndFunctor<bool> >, std::array<char*, 3ul>)": [
+       20,
+       19.964999999999463,
+       0.9920000000001892
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::(anonymous namespace)::where_kernel_impl(at::TensorIterator&)::{lambda()#1}::operator()() const::{lambda()#8}::operator()() const::{lambda(bool, long, long)#1}, std::array<char*, 4ul> >(int, at::native::(anonymous namespace)::where_kernel_impl(at::TensorIterator&)::{lambda()#1}::operator()() const::{lambda()#8}::operator()() const::{lambda(bool, long, long)#1}, std::array<char*, 4ul>)": [
+       60,
+       69.46900000000073,
+       1.1520000000000437
+      ],
+      "void at::native::unrolled_elementwise_kernel<at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#3}::operator()() const::{lambda()#3}::operator()() const::{lambda(int)#1}, std::array<char*, 2ul>, 4, TrivialOffsetCalculator<1, unsigned int>, TrivialOffsetCalculator<1, unsigned int>, at::native::memory::LoadWithCast<1>, at::native::memory::StoreWithCast<1> >(int, at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#3}::operator()() const::{lambda()#3}::operator()() const::{lambda(int)#1}, std::array<char*, 2ul>, TrivialOffsetCalculator<1, unsigned int>, TrivialOffsetCalculator<1, unsigned int>, at::native::memory::LoadWithCast<1>, at::native::memory::StoreWithCast<1>)": [
+       60,
+       60.85900000000174,
+       0.9920000000001892
+      ]
+     },
+     "dev_us": 50.688249999999854,
+     "kernel_records": null,
+     "kernel_us": null,
+     "graph_us": [
+      56.322879791259766,
+      50.623040199279785,
+      49.0064001083374,
+      48.53087902069092,
+      48.34335803985596,
+      48.29216003417969,
+      48.27968120574951,
+      48.26943874359131,
+      48.30304145812988,
+      48.31071853637695,
+      48.28927993774414,
+      48.30944061279297,
+      48.291521072387695,
+      48.28256130218506,
+      48.30048084259033,
+      48.28224182128906,
+      48.30048084259033,
+      48.30048084259033,
+      48.280959129333496,
+      48.333120346069336,
+      48.343682289123535
+     ]
+    },
+    "S": {
+     "of": "T1",
+     "graph_us": [
+      7.132160067558289,
+      6.755200028419495,
+      6.731200218200684,
+      6.728960275650024,
+      6.711999773979187,
+      6.724479794502258,
+      6.721280217170715,
+      6.724799871444702,
+      6.724479794502258,
+      6.709120273590088,
+      6.726400256156921,
+      6.733120083808899,
+      6.715840101242065,
+      6.724799871444702,
+      6.7129600048065186,
+      6.715840101242065,
+      6.714239716529846,
+      6.717119812965393,
+      6.716480255126953,
+      6.709759831428528,
+      6.716799736022949
+     ]
+    }
+   },
+   "rotation": [
+    [
+     "T1",
+     "T2",
+     "T3",
+     "T4",
+     "S"
+    ],
+    [
+     "T2",
+     "T3",
+     "T4",
+     "S",
+     "T1"
+    ],
+    [
+     "T3",
+     "T4",
+     "S",
+     "T1",
+     "T2"
+    ],
+    [
+     "T4",
+     "S",
+     "T1",
+     "T2",
+     "T3"
+    ],
+    [
+     "S",
+     "T1",
+     "T2",
+     "T3",
+     "T4"
+    ],
+    [
+     "T1",
+     "T2",
+     "T3",
+     "T4",
+     "S"
+    ],
+    [
+     "T2",
+     "T3",
+     "T4",
+     "S",
+     "T1"
+    ],
+    [
+     "T3",
+     "T4",
+     "S",
+     "T1",
+     "T2"
+    ],
+    [
+     "T4",
+     "S",
+     "T1",
+     "T2",
+     "T3"
+    ],
+    [
+     "S",
+     "T1",
+     "T2",
+     "T3",
+     "T4"
+    ],
+    [
+     "T1",
+     "T2",
+     "T3",
+     "T4",
+     "S"
+    ],
+    [
+     "T2",
+     "T3",
+     "T4",
+     "S",
+     "T1"
+    ],
+    [
+     "T3",
+     "T4",
+     "S",
+     "T1",
+     "T2"
+    ],
+    [
+     "T4",
+     "S",
+     "T1",
+     "T2",
+     "T3"
+    ],
+    [
+     "S",
+     "T1",
+     "T2",
+     "T3",
+     "T4"
+    ],
+    [
+     "T1",
+     "T2",
+     "T3",
+     "T4",
+     "S"
+    ],
+    [
+     "T2",
+     "T3",
+     "T4",
+     "S",
+     "T1"
+    ],
+    [
+     "T3",
+     "T4",
+     "S",
+     "T1",
+     "T2"
+    ],
+    [
+     "T4",
+     "S",
+     "T1",
+     "T2",
+     "T3"
+    ],
+    [
+     "S",
+     "T1",
+     "T2",
+     "T3",
+     "T4"
+    ],
+    [
+     "T1",
+     "T2",
+     "T3",
+     "T4",
+     "S"
+    ]
+   ],
+   "wall_s": 0.7
+  },
+  {
+   "B": 32,
+   "R": 256,
+   "kind": "uniform",
+   "E": 128,
+   "budget": 144,
+   "live_groups": 111,
+   "live_tiles": 111,
+   "ids_head": [
+    90,
+    117,
+    100,
+    109,
+    8,
+    88,
+    70,
+    27,
+    50,
+    76,
+    59,
+    127,
+    45,
+    69,
+    35,
+    42
+   ],
+   "arms": {
+    "T1": {
+     "error": null,
+     "refused": false,
+     "identical": true,
+     "elems": 32768,
+     "first_call_s": 0.0,
+     "compiled": [
+      {
+       "n_regs": 255,
+       "n_spills": 72,
+       "shared": 4096,
+       "num_warps": 4
+      }
+     ],
+     "kernels": {
+      "_tile_table_r1": [
+       20,
+       228.6350000000001,
+       11.424000000000007
+      ]
+     },
+     "dev_us": 11.431750000000005,
+     "kernel_records": 20,
+     "kernel_us": 11.424000000000007,
+     "graph_us": [
+      12.10368037223816,
+      11.514559984207153,
+      11.42240047454834,
+      11.403839588165283,
+      11.401280164718628,
+      11.418240070343018,
+      11.398080587387085,
+      11.391680240631104,
+      11.401599645614624,
+      11.405119895935059,
+      11.415679454803467,
+      11.413439512252808,
+      11.391359567642212,
+      11.390080451965332,
+      11.394239664077759,
+      11.414079666137695,
+      11.4028799533844,
+      11.404160261154175,
+      11.403839588165283,
+      11.402560472488403,
+      11.412479877471924
+     ]
+    },
+    "T2": {
+     "error": null,
+     "refused": false,
+     "identical": true,
+     "elems": 8192,
+     "first_call_s": 0.0,
+     "compiled": [
+      {
+       "n_regs": 255,
+       "n_spills": 96,
+       "shared": 1024,
+       "num_warps": 4
+      }
+     ],
+     "kernels": {
+      "_tile_table_r1": [
+       20,
+       390.76599999999985,
+       19.552999999999997
+      ]
+     },
+     "dev_us": 19.538299999999992,
+     "kernel_records": 20,
+     "kernel_us": 19.552999999999997,
+     "graph_us": [
+      20.070080757141113,
+      19.692800045013428,
+      19.625600576400757,
+      19.584959745407104,
+      19.55680012702942,
+      19.57535982131958,
+      19.583359956741333,
+      19.575040340423584,
+      19.565119743347168,
+      19.576319456100464,
+      19.576319456100464,
+      19.575040340423584,
+      19.58240032196045,
+      19.57311987876892,
+      19.572479724884033,
+      19.58624005317688,
+      19.586880207061768,
+      19.57568049430847,
+      19.571839570999146,
+      19.57376003265381,
+      19.57568049430847
+     ]
+    },
+    "T3": {
+     "error": null,
+     "refused": false,
+     "identical": true,
+     "elems": 8192,
+     "first_call_s": 0.0,
+     "compiled": [
+      {
+       "n_regs": 255,
+       "n_spills": 12,
+       "shared": 1024,
+       "num_warps": 4
+      }
+     ],
+     "kernels": {
+      "_tile_table_cumsum_mp": [
+       20,
+       99.84400000000034,
+       4.9920000000000755
+      ]
+     },
+     "dev_us": 4.992200000000016,
+     "kernel_records": 20,
+     "kernel_us": 4.9920000000000755,
+     "graph_us": [
+      5.468159914016724,
+      5.050240159034729,
+      4.937919974327087,
+      4.941120147705078,
+      4.929279983043671,
+      4.93696004152298,
+      4.928320050239563,
+      4.922240078449249,
+      4.918720126152039,
+      4.922879934310913,
+      4.918400049209595,
+      4.920639991760254,
+      4.940159916877747,
+      4.932799935340881,
+      4.90880012512207,
+      4.9324798583984375,
+      4.918400049209595,
+      4.934400022029877,
+      4.920960068702698,
+      4.9110400676727295,
+      4.9161601066589355
+     ]
+    },
+    "T4": {
+     "error": null,
+     "refused": false,
+     "identical": true,
+     "elems": 0,
+     "first_call_s": 0.0,
+     "compiled": [],
+     "kernels": {
+      "Memcpy DtoD (Device -> Device)": [
+       60,
+       47.397000000000446,
+       0.7999999999999545
+      ],
+      "void (anonymous namespace)::elementwise_kernel_with_index<int, at::native::arange_cuda_out(c10::Scalar const&, c10::Scalar const&, c10::Scalar const&, at::Tensor&)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long)#1}>(int, at::native::arange_cuda_out(c10::Scalar const&, c10::Scalar const&, c10::Scalar const&, at::Tensor&)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long)#1}, function_traits<at::native::arange_cuda_out(c10::Scalar const&, c10::Scalar const&, c10::Scalar const&, at::Tensor&)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long)#1}>::result_type*)": [
+       40,
+       27.13799999999992,
+       0.6720000000004802
+      ],
+      "void at::native::radixSortKVInPlace<-2, -1, 32, 32, long, long, unsigned int>(at::cuda::detail::TensorInfo<long, unsigned int>, unsigned int, unsigned int, unsigned int, at::cuda::detail::TensorInfo<long, unsigned int>, unsigned int, bool)": [
+       20,
+       394.5299999999993,
+       19.743999999999687
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::FillFunctor<long>, std::array<char*, 1ul> >(int, at::native::FillFunctor<long>, std::array<char*, 1ul>)": [
+       100,
+       75.32199999999852,
+       0.7680000000000291
+      ],
+      "void at::native::_scatter_gather_elementwise_kernel<128, 8, at::native::_cuda_scatter_gather_internal_kernel<true, long, long>::operator()<at::native::ReduceAdd>(at::TensorIterator&, long, long, long, at::native::ReduceAdd const&)::{lambda(int)#1}>(int, at::native::_cuda_scatter_gather_internal_kernel<true, long, long>::operator()<at::native::ReduceAdd>(at::TensorIterator&, long, long, long, at::native::ReduceAdd const&)::{lambda(int)#1})": [
+       20,
+       34.07999999999993,
+       1.6959999999999127
+      ],
+      "void at_cuda_detail::cub::DeviceScanInitKernel<at_cuda_detail::cub::ScanTileState<long, true> >(at_cuda_detail::cub::ScanTileState<long, true>, int)": [
+       40,
+       28.60799999999972,
+       0.7049999999999272
+      ],
+      "void at_cuda_detail::cub::DeviceScanKernel<at_cuda_detail::cub::DeviceScanPolicy<long, std::plus<long> >::Policy900, long const*, long*, at_cuda_detail::cub::ScanTileState<long, true>, std::plus<long>, at_cuda_detail::cub::NullType, unsigned int, long, false>(long const*, long*, at_cuda_detail::cub::ScanTileState<long, true>, int, std::plus<long>, at_cuda_detail::cub::NullType, unsigned int)": [
+       40,
+       47.84099999999967,
+       1.1844999999998436
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::CUDAFunctor_add<long>, std::array<char*, 3ul> >(int, at::native::CUDAFunctor_add<long>, std::array<char*, 3ul>)": [
+       100,
+       97.66000000000304,
+       0.9909999999999854
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::CUDAFunctorOnSelf_add<long>, std::array<char*, 2ul> >(int, at::native::CUDAFunctorOnSelf_add<long>, std::array<char*, 2ul>)": [
+       60,
+       54.84999999999991,
+       0.8959999999999582
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::BUnaryFunctor<long, long, long, at::native::binary_internal::div_floor_kernel_cuda(at::TensorIteratorBase&)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long, long)#1}>, std::array<char*, 2ul> >(int, at::native::BUnaryFunctor<long, long, long, at::native::binary_internal::div_floor_kernel_cuda(at::TensorIteratorBase&)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long, long)#1}>, std::array<char*, 2ul>)": [
+       20,
+       24.704000000001543,
+       1.2479999999997062
+      ],
+      "void at::native::(anonymous namespace)::searchsorted_cuda_kernel<long, long>(long*, long const*, long const*, long const*, long, long, long, bool, bool)": [
+       20,
+       34.24000000000183,
+       1.7120000000002165
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::(anonymous namespace)::launch_clamp_scalar(at::TensorIteratorBase&, c10::Scalar, c10::Scalar, at::native::detail::ClampLimits)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long)#1}, std::array<char*, 2ul> >(int, at::native::(anonymous namespace)::launch_clamp_scalar(at::TensorIteratorBase&, c10::Scalar, c10::Scalar, at::native::detail::ClampLimits)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long)#1}, std::array<char*, 2ul>)": [
+       40,
+       40.41600000000494,
+       1.0230000000001382
+      ],
+      "void at::native::_scatter_gather_elementwise_kernel<128, 8, at::native::_cuda_scatter_gather_internal_kernel<false, at::native::OpaqueType<8>, long>::operator()<at::native::TensorAssign>(at::TensorIterator&, long, long, long, at::native::TensorAssign const&)::{lambda(int)#1}>(int, at::native::_cuda_scatter_gather_internal_kernel<false, at::native::OpaqueType<8>, long>::operator()<at::native::TensorAssign>(at::TensorIterator&, long, long, long, at::native::TensorAssign const&)::{lambda(int)#1})": [
+       100,
+       142.4379999999967,
+       1.4079999999996744
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::AUnaryFunctor<long, long, long, at::native::binary_internal::MulFunctor<long> >, std::array<char*, 2ul> >(int, at::native::AUnaryFunctor<long, long, long, at::native::binary_internal::MulFunctor<long> >, std::array<char*, 2ul>)": [
+       40,
+       39.64700000000403,
+       0.9920000000001892
+      ],
+      "void at::native::unrolled_elementwise_kernel<at::native::CUDAFunctor_add<long>, std::array<char*, 3ul>, 4, TrivialOffsetCalculator<2, unsigned int>, TrivialOffsetCalculator<1, unsigned int>, at::native::memory::LoadWithoutCast, at::native::memory::StoreWithoutCast>(int, at::native::CUDAFunctor_add<long>, std::array<char*, 3ul>, TrivialOffsetCalculator<2, unsigned int>, TrivialOffsetCalculator<1, unsigned int>, at::native::memory::LoadWithoutCast, at::native::memory::StoreWithoutCast)": [
+       20,
+       17.53599999999733,
+       0.8640000000000327
+      ],
+      "void at::native::elementwise_kernel<128, 4, at::native::gpu_kernel_impl_nocast<at::native::(anonymous namespace)::CompareFunctor<long> >(at::TensorIteratorBase&, at::native::(anonymous namespace)::CompareFunctor<long> const&)::{lambda(int)#1}>(int, at::native::gpu_kernel_impl_nocast<at::native::(anonymous namespace)::CompareFunctor<long> >(at::TensorIteratorBase&, at::native::(anonymous namespace)::CompareFunctor<long> const&)::{lambda(int)#1})": [
+       20,
+       22.36800000000153,
+       1.1199999999998909
+      ],
+      "void at::native::vectorized_elementwise_kernel<4, at::native::(anonymous namespace)::CompareFunctor<long>, std::array<char*, 3ul> >(int, at::native::(anonymous namespace)::CompareFunctor<long>, std::array<char*, 3ul>)": [
+       20,
+       19.4579999999994,
+       0.9604999999999109
+      ],
+      "void at::native::vectorized_elementwise_kernel<4, at::native::BinaryFunctor<bool, bool, bool, at::native::BitwiseAndFunctor<bool> >, std::array<char*, 3ul> >(int, at::native::BinaryFunctor<bool, bool, bool, at::native::BitwiseAndFunctor<bool> >, std::array<char*, 3ul>)": [
+       20,
+       20.099999999999,
+       0.9925000000000637
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::(anonymous namespace)::where_kernel_impl(at::TensorIterator&)::{lambda()#1}::operator()() const::{lambda()#8}::operator()() const::{lambda(bool, long, long)#1}, std::array<char*, 4ul> >(int, at::native::(anonymous namespace)::where_kernel_impl(at::TensorIterator&)::{lambda()#1}::operator()() const::{lambda()#8}::operator()() const::{lambda(bool, long, long)#1}, std::array<char*, 4ul>)": [
+       60,
+       70.36599999999726,
+       1.1839999999997417
+      ],
+      "void at::native::unrolled_elementwise_kernel<at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#3}::operator()() const::{lambda()#3}::operator()() const::{lambda(int)#1}, std::array<char*, 2ul>, 4, TrivialOffsetCalculator<1, unsigned int>, TrivialOffsetCalculator<1, unsigned int>, at::native::memory::LoadWithCast<1>, at::native::memory::StoreWithCast<1> >(int, at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#3}::operator()() const::{lambda()#3}::operator()() const::{lambda(int)#1}, std::array<char*, 2ul>, TrivialOffsetCalculator<1, unsigned int>, TrivialOffsetCalculator<1, unsigned int>, at::native::memory::LoadWithCast<1>, at::native::memory::StoreWithCast<1>)": [
+       60,
+       60.79500000000144,
+       0.9920000000001892
+      ]
+     },
+     "dev_us": 64.97470000000027,
+     "kernel_records": null,
+     "kernel_us": null,
+     "graph_us": [
+      71.12095832824707,
+      65.69407939910889,
+      63.46496105194092,
+      62.7235221862793,
+      62.60447978973389,
+      62.56319999694824,
+      62.67712116241455,
+      62.58592128753662,
+      62.55263805389404,
+      62.58624076843262,
+      62.58495807647705,
+      62.66687870025635,
+      62.60608196258545,
+      62.542080879211426,
+      62.57120132446289,
+      62.57279872894287,
+      62.56095886230469,
+      62.56351947784424,
+      62.5705623626709,
+      62.58624076843262,
+      62.58431911468506
+     ]
+    },
+    "S": {
+     "of": "T1",
+     "graph_us": [
+      11.840640306472778,
+      11.460800170898438,
+      11.418559551239014,
+      11.40895962715149,
+      11.404479742050171,
+      11.437760591506958,
+      11.421120166778564,
+      11.413120031356812,
+      11.412800550460815,
+      11.397440433502197,
+      11.433279514312744,
+      11.414400339126587,
+      11.413120031356812,
+      11.419839859008789,
+      11.39680027961731,
+      11.422079801559448,
+      11.414719820022583,
+      11.416000127792358,
+      11.413120031356812,
+      11.400320529937744,
+      11.410239934921265
+     ]
+    }
+   },
+   "rotation": [
+    [
+     "T1",
+     "T2",
+     "T3",
+     "T4",
+     "S"
+    ],
+    [
+     "T2",
+     "T3",
+     "T4",
+     "S",
+     "T1"
+    ],
+    [
+     "T3",
+     "T4",
+     "S",
+     "T1",
+     "T2"
+    ],
+    [
+     "T4",
+     "S",
+     "T1",
+     "T2",
+     "T3"
+    ],
+    [
+     "S",
+     "T1",
+     "T2",
+     "T3",
+     "T4"
+    ],
+    [
+     "T1",
+     "T2",
+     "T3",
+     "T4",
+     "S"
+    ],
+    [
+     "T2",
+     "T3",
+     "T4",
+     "S",
+     "T1"
+    ],
+    [
+     "T3",
+     "T4",
+     "S",
+     "T1",
+     "T2"
+    ],
+    [
+     "T4",
+     "S",
+     "T1",
+     "T2",
+     "T3"
+    ],
+    [
+     "S",
+     "T1",
+     "T2",
+     "T3",
+     "T4"
+    ],
+    [
+     "T1",
+     "T2",
+     "T3",
+     "T4",
+     "S"
+    ],
+    [
+     "T2",
+     "T3",
+     "T4",
+     "S",
+     "T1"
+    ],
+    [
+     "T3",
+     "T4",
+     "S",
+     "T1",
+     "T2"
+    ],
+    [
+     "T4",
+     "S",
+     "T1",
+     "T2",
+     "T3"
+    ],
+    [
+     "S",
+     "T1",
+     "T2",
+     "T3",
+     "T4"
+    ],
+    [
+     "T1",
+     "T2",
+     "T3",
+     "T4",
+     "S"
+    ],
+    [
+     "T2",
+     "T3",
+     "T4",
+     "S",
+     "T1"
+    ],
+    [
+     "T3",
+     "T4",
+     "S",
+     "T1",
+     "T2"
+    ],
+    [
+     "T4",
+     "S",
+     "T1",
+     "T2",
+     "T3"
+    ],
+    [
+     "S",
+     "T1",
+     "T2",
+     "T3",
+     "T4"
+    ],
+    [
+     "T1",
+     "T2",
+     "T3",
+     "T4",
+     "S"
+    ]
+   ],
+   "wall_s": 0.7
+  },
+  {
+   "B": 64,
+   "R": 512,
+   "kind": "uniform",
+   "E": 128,
+   "budget": 160,
+   "live_groups": 127,
+   "live_tiles": 127,
+   "ids_head": [
+    90,
+    117,
+    100,
+    109,
+    8,
+    88,
+    70,
+    27,
+    50,
+    76,
+    59,
+    127,
+    45,
+    69,
+    35,
+    42
+   ],
+   "arms": {
+    "T2": {
+     "error": null,
+     "refused": false,
+     "identical": true,
+     "elems": 8192,
+     "first_call_s": 0.0,
+     "compiled": [
+      {
+       "n_regs": 255,
+       "n_spills": 112,
+       "shared": 1024,
+       "num_warps": 4
+      }
+     ],
+     "kernels": {
+      "_tile_table_r1": [
+       20,
+       777.935,
+       38.910999999999945
+      ]
+     },
+     "dev_us": 38.89675,
+     "kernel_records": 20,
+     "kernel_us": 38.910999999999945,
+     "graph_us": [
+      43.80000114440918,
+      43.20352077484131,
+      43.10719966888428,
+      43.11295986175537,
+      43.114237785339355,
+      43.096961975097656,
+      43.100481033325195,
+      43.09375762939453,
+      43.13407897949219,
+      43.09663772583008,
+      43.09567928314209,
+      43.10272216796875,
+      43.11391830444336,
+      43.081278800964355,
+      43.09728145599365,
+      43.1001615524292,
+      43.10751914978027,
+      43.09216022491455,
+      43.095359802246094,
+      43.09216022491455,
+      43.10751914978027
+     ]
+    },
+    "T3": {
+     "error": null,
+     "refused": false,
+     "identical": true,
+     "elems": 8192,
+     "first_call_s": 0.0,
+     "compiled": [
+      {
+       "n_regs": 255,
+       "n_spills": 48,
+       "shared": 1024,
+       "num_warps": 4
+      }
+     ],
+     "kernels": {
+      "_tile_table_cumsum_mp": [
+       20,
+       191.39199999999983,
+       9.567999999999984
+      ]
+     },
+     "dev_us": 9.56959999999999,
+     "kernel_records": 20,
+     "kernel_us": 9.567999999999984,
+     "graph_us": [
+      10.113600492477417,
+      9.718080163002014,
+      9.587200284004211,
+      9.585599899291992,
+      9.593279957771301,
+      9.588159918785095,
+      9.588159918785095,
+      9.579200148582458,
+      9.585599899291992,
+      9.582399725914001,
+      9.587839841842651,
+      9.577280282974243,
+      9.591360092163086,
+      9.589120149612427,
+      9.589759707450867,
+      9.576320052146912,
+      9.58624005317688,
+      9.58079993724823,
+      9.587519764900208,
+      9.579520225524902,
+      9.588159918785095
+     ]
+    },
+    "T4": {
+     "error": null,
+     "refused": false,
+     "identical": true,
+     "elems": 0,
+     "first_call_s": 0.0,
+     "compiled": [],
+     "kernels": {
+      "Memcpy DtoD (Device -> Device)": [
+       60,
+       47.9090000000005,
+       0.8000000000001819
+      ],
+      "void (anonymous namespace)::elementwise_kernel_with_index<int, at::native::arange_cuda_out(c10::Scalar const&, c10::Scalar const&, c10::Scalar const&, at::Tensor&)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long)#1}>(int, at::native::arange_cuda_out(c10::Scalar const&, c10::Scalar const&, c10::Scalar const&, at::Tensor&)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long)#1}, function_traits<at::native::arange_cuda_out(c10::Scalar const&, c10::Scalar const&, c10::Scalar const&, at::Tensor&)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long)#1}>::result_type*)": [
+       40,
+       27.075000000000728,
+       0.6720000000000255
+      ],
+      "void at::native::radixSortKVInPlace<-2, -1, 32, 32, long, long, unsigned int>(at::cuda::detail::TensorInfo<long, unsigned int>, unsigned int, unsigned int, unsigned int, at::cuda::detail::TensorInfo<long, unsigned int>, unsigned int, bool)": [
+       20,
+       395.03899999999965,
+       19.744000000000142
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::FillFunctor<long>, std::array<char*, 1ul> >(int, at::native::FillFunctor<long>, std::array<char*, 1ul>)": [
+       100,
+       73.4740000000013,
+       0.7359999999998763
+      ],
+      "void at::native::_scatter_gather_elementwise_kernel<128, 8, at::native::_cuda_scatter_gather_internal_kernel<true, long, long>::operator()<at::native::ReduceAdd>(at::TensorIterator&, long, long, long, at::native::ReduceAdd const&)::{lambda(int)#1}>(int, at::native::_cuda_scatter_gather_internal_kernel<true, long, long>::operator()<at::native::ReduceAdd>(at::TensorIterator&, long, long, long, at::native::ReduceAdd const&)::{lambda(int)#1})": [
+       20,
+       48.06599999999787,
+       2.400000000000091
+      ],
+      "void at_cuda_detail::cub::DeviceScanInitKernel<at_cuda_detail::cub::ScanTileState<long, true> >(at_cuda_detail::cub::ScanTileState<long, true>, int)": [
+       40,
+       28.70399999999904,
+       0.7049999999999841
+      ],
+      "void at_cuda_detail::cub::DeviceScanKernel<at_cuda_detail::cub::DeviceScanPolicy<long, std::plus<long> >::Policy900, long const*, long*, at_cuda_detail::cub::ScanTileState<long, true>, std::plus<long>, at_cuda_detail::cub::NullType, unsigned int, long, false>(long const*, long*, at_cuda_detail::cub::ScanTileState<long, true>, int, std::plus<long>, at_cuda_detail::cub::NullType, unsigned int)": [
+       40,
+       48.19099999999935,
+       1.199999999999818
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::CUDAFunctor_add<long>, std::array<char*, 3ul> >(int, at::native::CUDAFunctor_add<long>, std::array<char*, 3ul>)": [
+       100,
+       94.97999999999752,
+       0.9600000000000364
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::CUDAFunctorOnSelf_add<long>, std::array<char*, 2ul> >(int, at::native::CUDAFunctorOnSelf_add<long>, std::array<char*, 2ul>)": [
+       60,
+       53.88800000000583,
+       0.8960000000001855
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::BUnaryFunctor<long, long, long, at::native::binary_internal::div_floor_kernel_cuda(at::TensorIteratorBase&)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long, long)#1}>, std::array<char*, 2ul> >(int, at::native::BUnaryFunctor<long, long, long, at::native::binary_internal::div_floor_kernel_cuda(at::TensorIteratorBase&)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long, long)#1}>, std::array<char*, 2ul>)": [
+       20,
+       24.73700000000167,
+       1.2479999999997062
+      ],
+      "void at::native::(anonymous namespace)::searchsorted_cuda_kernel<long, long>(long*, long const*, long const*, long const*, long, long, long, bool, bool)": [
+       20,
+       34.528999999999996,
+       1.7280000000000655
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::(anonymous namespace)::launch_clamp_scalar(at::TensorIteratorBase&, c10::Scalar, c10::Scalar, at::native::detail::ClampLimits)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long)#1}, std::array<char*, 2ul> >(int, at::native::(anonymous namespace)::launch_clamp_scalar(at::TensorIteratorBase&, c10::Scalar, c10::Scalar, at::native::detail::ClampLimits)::{lambda()#1}::operator()() const::{lambda()#4}::operator()() const::{lambda(long)#1}, std::array<char*, 2ul>)": [
+       40,
+       37.88800000000117,
+       0.9594999999999345
+      ],
+      "void at::native::_scatter_gather_elementwise_kernel<128, 8, at::native::_cuda_scatter_gather_internal_kernel<false, at::native::OpaqueType<8>, long>::operator()<at::native::TensorAssign>(at::TensorIterator&, long, long, long, at::native::TensorAssign const&)::{lambda(int)#1}>(int, at::native::_cuda_scatter_gather_internal_kernel<false, at::native::OpaqueType<8>, long>::operator()<at::native::TensorAssign>(at::TensorIterator&, long, long, long, at::native::TensorAssign const&)::{lambda(int)#1})": [
+       100,
+       154.4640000000037,
+       1.3760000000002037
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::AUnaryFunctor<long, long, long, at::native::binary_internal::MulFunctor<long> >, std::array<char*, 2ul> >(int, at::native::AUnaryFunctor<long, long, long, at::native::binary_internal::MulFunctor<long> >, std::array<char*, 2ul>)": [
+       40,
+       37.91800000000103,
+       0.9600000000000364
+      ],
+      "void at::native::unrolled_elementwise_kernel<at::native::CUDAFunctor_add<long>, std::array<char*, 3ul>, 4, TrivialOffsetCalculator<2, unsigned int>, TrivialOffsetCalculator<1, unsigned int>, at::native::memory::LoadWithoutCast, at::native::memory::StoreWithoutCast>(int, at::native::CUDAFunctor_add<long>, std::array<char*, 3ul>, TrivialOffsetCalculator<2, unsigned int>, TrivialOffsetCalculator<1, unsigned int>, at::native::memory::LoadWithoutCast, at::native::memory::StoreWithoutCast)": [
+       20,
+       17.885999999999285,
+       0.8959999999997308
+      ],
+      "void at::native::elementwise_kernel<128, 4, at::native::gpu_kernel_impl_nocast<at::native::(anonymous namespace)::CompareFunctor<long> >(at::TensorIteratorBase&, at::native::(anonymous namespace)::CompareFunctor<long> const&)::{lambda(int)#1}>(int, at::native::gpu_kernel_impl_nocast<at::native::(anonymous namespace)::CompareFunctor<long> >(at::TensorIteratorBase&, at::native::(anonymous namespace)::CompareFunctor<long> const&)::{lambda(int)#1})": [
+       20,
+       22.047000000000708,
+       1.0880000000004202
+      ],
+      "void at::native::vectorized_elementwise_kernel<4, at::native::(anonymous namespace)::CompareFunctor<long>, std::array<char*, 3ul> >(int, at::native::(anonymous namespace)::CompareFunctor<long>, std::array<char*, 3ul>)": [
+       20,
+       18.20699999999829,
+       0.8960000000001855
+      ],
+      "void at::native::vectorized_elementwise_kernel<4, at::native::BinaryFunctor<bool, bool, bool, at::native::BitwiseAndFunctor<bool> >, std::array<char*, 3ul> >(int, at::native::BinaryFunctor<bool, bool, bool, at::native::BitwiseAndFunctor<bool> >, std::array<char*, 3ul>)": [
+       20,
+       19.136999999999944,
+       0.9600000000000364
+      ],
+      "void at::native::vectorized_elementwise_kernel<2, at::native::(anonymous namespace)::where_kernel_impl(at::TensorIterator&)::{lambda()#1}::operator()() const::{lambda()#8}::operator()() const::{lambda(bool, long, long)#1}, std::array<char*, 4ul> >(int, at::native::(anonymous namespace)::where_kernel_impl(at::TensorIterator&)::{lambda()#1}::operator()() const::{lambda()#8}::operator()() const::{lambda(bool, long, long)#1}, std::array<char*, 4ul>)": [
+       60,
+       67.17000000000326,
+       1.1199999999998909
+      ],
+      "void at::native::unrolled_elementwise_kernel<at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#3}::operator()() const::{lambda()#3}::operator()() const::{lambda(int)#1}, std::array<char*, 2ul>, 4, TrivialOffsetCalculator<1, unsigned int>, TrivialOffsetCalculator<1, unsigned int>, at::native::memory::LoadWithCast<1>, at::native::memory::StoreWithCast<1> >(int, at::native::direct_copy_kernel_cuda(at::TensorIteratorBase&)::{lambda()#3}::operator()() const::{lambda()#3}::operator()() const::{lambda(int)#1}, std::array<char*, 2ul>, TrivialOffsetCalculator<1, unsigned int>, TrivialOffsetCalculator<1, unsigned int>, at::native::memory::LoadWithCast<1>, at::native::memory::StoreWithCast<1>)": [
+       60,
+       59.80700000000138,
+       0.9920000000001892
+      ]
+     },
+     "dev_us": 65.5558000000006,
+     "kernel_records": null,
+     "kernel_us": null,
+     "graph_us": [
+      73.43808174133301,
+      65.33440113067627,
+      63.371520042419434,
+      63.20608139038086,
+      63.17728042602539,
+      63.14432144165039,
+      63.133440017700195,
+      63.17759990692139,
+      63.14527988433838,
+      63.13568115234375,
+      63.14879894256592,
+      63.148159980773926,
+      63.15904140472412,
+      63.15807819366455,
+      63.17279815673828,
+      63.14464092254639,
+      63.162240982055664,
+      63.1385612487793,
+      63.13471794128418,
+      63.1331205368042,
+      63.167362213134766
+     ]
+    },
+    "S": {
+     "of": "T2",
+     "graph_us": [
+      43.55616092681885,
+      43.096961975097656,
+      43.11135768890381,
+      43.09567928314209,
+      43.09120178222656,
+      43.09152126312256,
+      43.09152126312256,
+      43.089280128479004,
+      43.11168193817139,
+      43.10976028442383,
+      43.0947208404541,
+      43.07648181915283,
+      43.10527801513672,
+      43.10495853424072,
+      43.087358474731445,
+      43.09279918670654,
+      43.10495853424072,
+      43.08512210845947,
+      43.104000091552734,
+      43.07744026184082,
+      43.087358474731445
+     ]
+    }
+   },
+   "rotation": [
+    [
+     "T2",
+     "T3",
+     "T4",
+     "S"
+    ],
+    [
+     "T3",
+     "T4",
+     "S",
+     "T2"
+    ],
+    [
+     "T4",
+     "S",
+     "T2",
+     "T3"
+    ],
+    [
+     "S",
+     "T2",
+     "T3",
+     "T4"
+    ],
+    [
+     "T2",
+     "T3",
+     "T4",
+     "S"
+    ],
+    [
+     "T3",
+     "T4",
+     "S",
+     "T2"
+    ],
+    [
+     "T4",
+     "S",
+     "T2",
+     "T3"
+    ],
+    [
+     "S",
+     "T2",
+     "T3",
+     "T4"
+    ],
+    [
+     "T2",
+     "T3",
+     "T4",
+     "S"
+    ],
+    [
+     "T3",
+     "T4",
+     "S",
+     "T2"
+    ],
+    [
+     "T4",
+     "S",
+     "T2",
+     "T3"
+    ],
+    [
+     "S",
+     "T2",
+     "T3",
+     "T4"
+    ],
+    [
+     "T2",
+     "T3",
+     "T4",
+     "S"
+    ],
+    [
+     "T3",
+     "T4",
+     "S",
+     "T2"
+    ],
+    [
+     "T4",
+     "S",
+     "T2",
+     "T3"
+    ],
+    [
+     "S",
+     "T2",
+     "T3",
+     "T4"
+    ],
+    [
+     "T2",
+     "T3",
+     "T4",
+     "S"
+    ],
+    [
+     "T3",
+     "T4",
+     "S",
+     "T2"
+    ],
+    [
+     "T4",
+     "S",
+     "T2",
+     "T3"
+    ],
+    [
+     "S",
+     "T2",
+     "T3",
+     "T4"
+    ],
+    [
+     "T2",
+     "T3",
+     "T4",
+     "S"
+    ]
+   ],
+   "wall_s": 0.8
+  }
+ ],
+ "lane": "ESCALE",
+ "device": "NVIDIA GeForce RTX 5090",
+ "cc": [
+  12,
+  0
+ ],
+ "torch": "2.8.0+cu128",
+ "triton": "3.4.0",
+ "gnf4_commit": "b4c44dbf2a4847ab64850830263bc6c26242347c",
+ "e4b_commit": "5d84c33028f1e3adc0a68ddfc21ef45f608ec268",
+ "limits_from_fixed": {},
+ "wall_s": 5.6
+}

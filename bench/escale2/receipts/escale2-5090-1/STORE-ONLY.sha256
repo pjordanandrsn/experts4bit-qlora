@@ -1,0 +1,27 @@
+# escale2-5090-1: kept only in the private receipt store, byte-exact; receipts are never rewritten.
+# sha256, then the file's path within this run's receipt.
+
+# the installed-package list (pip freeze): its lines for the image's conda packages carry build paths under a home
+# directory, which the public tree's path rule refuses on an added line
+c45b897d58072b000c2fc34ba9ff1d7348aeb038935bbb70f1beecb50c4a85d0  versions.txt
+
+# the run's markers
+9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa  TC1_EXIT_CODE.1ed2375b9b09892574f333d2e7498ed638d8358933fe6e14f4c64144bf22164b
+ed93b147233466c101811c2a104ada5bf9bacdcf066f9f424d493f6485d946ac  TC1_RUN_NONCE
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  TC1_SUCCESS.1ed2375b9b09892574f333d2e7498ed638d8358933fe6e14f4c64144bf22164b
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  TP_DONE.1ed2375b9b09892574f333d2e7498ed638d8358933fe6e14f4c64144bf22164b
+
+# staged copies of committed code that tc1_drive.sh always stages: each is the named file at a01992fbf724, on main,
+# and on the launch commit
+# same bytes: bench/flagship-matrix/ds_manifest.json at a01992fbf724
+38b3508f2d0bb51c7217cfd6768a4866a5b300a158631a7803016c1f9883a9e3  ds_manifest.json
+# same bytes: bench/flagship-matrix/drivers/n9_datasets.py at a01992fbf724
+7c6653bf6dd94c307112567638f2dcc0905b71cbde5667cf3ca859f5f6793544  n9_datasets.py
+# same bytes: bench/tc1/tc1_arm.py at a01992fbf724
+434c77c17720944e5564706f4615742f9fdc675e1a9ac57b51c3e2efbffe17c0  tc1_arm.py
+# same bytes: bench/tc1/tc1_reduce.py at a01992fbf724
+81d4f25c117016a8f205f52718bc34fd249559b95c7724bd6ebc216d517259ea  tc1_reduce.py
+# same bytes: bench/tc1/tc1_run.sh at a01992fbf724
+7f00c93dbc74953fa7ae105945705947efaa77ba782943d9f4f3c486f4de86ba  tc1_run.sh
+# same bytes: bench/tp4/tp4_alpaca.py at a01992fbf724
+34761911c2a6986bffbcb72d3ebb5ce56d54834bb2285fec8a6f0b996562535d  tp4_alpaca.py

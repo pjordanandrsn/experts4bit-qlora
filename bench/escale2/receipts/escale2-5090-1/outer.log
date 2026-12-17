@@ -1,0 +1,33 @@
+[2026-12-17T01:46:53Z] escale: install: gnf4 @b4c44dbf2a4847ab64850830263bc6c26242347c + e4b @fb248452ae4a728280d0886de898b68b567f73cc + bitsandbytes 0.50.2, held to torch==2.8.0+cu128 triton==3.4.0 
+escale tripwire OK 0.58.1 0.51.0 2.8.0+cu128 3.4.0 NVIDIA GeForce RTX 5090 (12, 0)
+NVIDIA GeForce RTX 5090, 32607 MiB, 615.71.09, 480.00 W, 3090 MHz
+Model name:                              AMD Ryzen Threadripper 3960X 24-Core Processor
+MemTotal:       263786072 kB
+MemAvailable:   253232204 kB
+overlay          60G  255M   60G   1% /
+[2026-12-17T01:47:24Z] escale: process tables_fixed_128
+tables_fixed_128 rc=0 ESCALE_RECEIPT tables fixed E=128 ok 34.2 s
+[2026-12-17T01:48:00Z] escale: process tables_fixed_256
+tables_fixed_256 rc=0 ESCALE_RECEIPT tables fixed E=256 ok 33.5 s
+[2026-12-17T01:48:35Z] escale: process tables_fixed_512
+tables_fixed_512 rc=0 ESCALE_RECEIPT tables fixed E=512 ok 74.1 s
+[2026-12-17T01:49:51Z] escale: process gemm_qwen36
+gemm_qwen36 rc=0 ESCALE_RECEIPT gemm qwen36 ok 127.0 s
+[2026-12-17T01:52:03Z] escale: process gemm_qwen3
+gemm_qwen3 rc=0 ESCALE_RECEIPT gemm qwen3 ok 167.2 s
+[2026-12-17T01:54:54Z] escale: process tables_fixed_4096
+tables_fixed_4096 rc=0 ESCALE_RECEIPT tables fixed E=4096 ok 353.5 s
+[2026-12-17T02:00:50Z] escale: process tables_fixed_16384
+tables_fixed_16384 rc=0 ESCALE_RECEIPT tables fixed E=16384 ok 243.7 s
+[2026-12-17T02:04:55Z] escale: process tables_uniform_128
+tables_uniform_128 rc=0 ESCALE_RECEIPT tables uniform E=128 ok 7.5 s
+[2026-12-17T02:05:04Z] escale: process tables_uniform_256
+tables_uniform_256 rc=0 ESCALE_RECEIPT tables uniform E=256 ok 8.0 s
+[2026-12-17T02:05:14Z] escale: process tables_uniform_512
+tables_uniform_512 rc=0 ESCALE_RECEIPT tables uniform E=512 ok 25.4 s
+[2026-12-17T02:05:41Z] escale: process tables_uniform_4096
+tables_uniform_4096 rc=0 ESCALE_RECEIPT tables uniform E=4096 ok 56.1 s
+[2026-12-17T02:06:39Z] escale: process tables_uniform_16384
+tables_uniform_16384 rc=0 ESCALE_RECEIPT tables uniform E=16384 ok 14.4 s
+reduce rc=0 ESCALE_VERDICT {"P0": "HELD", "P1": "HELD", "P2": "HELD", "P3": "HELD", "P4": "HELD", "D1": "NO_ACTION", "D2": "NO_ACTION", "D3": "REPORT_GUARD", "missing": 0, "identity_failures": 0}
+ESCALE done: 12 of 12 receipts complete

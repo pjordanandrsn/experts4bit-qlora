@@ -538,6 +538,16 @@ tokens: P126 read DEFAULT_ON_4 on attempt 2, under its Amendment 1. It is the de
 defaults table.
 `e4b.serve.p126.tile-programs.qwen3-int4.5090.2026-10-09` ([P126](../bench/p126/RESULTS-p126.md)).
 
+**The served decode tile builder stays as it is at today's expert counts** (lanes ESCALE and ESCALE2, three RTX 5090s,
+grouped-nf4-gemm's one-launch `_tile_table_r1` on synthetic routing). At 256 experts and 128 routed rows it costs 2.35× its
+128-expert time, 15.665 µs a launch on the card that decided it, under the 17.595 µs threshold (3 % of P105's 23.46 ms
+16-row Qwen3.6 step over its 40 MoE layers). The decision is card-sensitive, as registered: the three cards read 18.46, 15.81
+and 15.66 µs. K25's empty tiles add 0.75 % to Qwen3.6's expert GEMMs at 256 experts (1.0075), so its tile budget stays
+`ceil(R/16) + E`. ESCALE's own gate failed on outdated bars: at 128 experts the builder runs 15-41 % faster than P119's
+October reading. `e4b.kernel.escale2.tile-builder-scaling.5090.2026-12-17`,
+`e4b.kernel.escale2.k25-empty-tiles.5090.2026-12-17`, `e4b.kernel.escale.tile-builder-p0.5090.2026-12-17`
+([ESCALE](../bench/escale/RESULTS-escale.md), [ESCALE2](../bench/escale2/RESULTS-escale2.md)).
+
 **Qwen3-30B-A3B's licensed int4 stack** (calibrated int4 experts and attention, folds, router epilogue) passes the K8
 gate on both texts loaded by fingerprint (expert pack `sha256:0c9955a9…`; wikitext −0.05275, c4val1 −0.06622 ppl). On
 the bo7 census (the bo6c pack) it decodes ×2.067 at B=1 (238.1 tok/s) and ×2.602 at B=16 (1327.5 tok/s) against
@@ -667,6 +677,9 @@ Superseded and retired readings are not repeated here. The register keeps each w
   estimate to price the items those reads name, leaving the allocator's rounding to the caller; no box has run at the changed
   estimate. `e4b.train.tpeak.estimate-vs-peak.qwen3.5090.2026-12-16`,
   `e4b.train.tpeak.estimate-vs-peak.qwen3.l40s.2026-12-16`, `e4b.train.tpeak.estimate-vs-peak.qwen3.h100nvl.2026-12-16`
+- **e4b's served tile-builder call would raise above 8,192 experts at 128 rows** (Triton's element limit; lane ESCALE2's
+  D3). No family e4b serves comes near; a guard may be proposed as a correctness change.
+  `e4b.kernel.escale2.tile-builder-scaling.5090.2026-12-17`
 - **Older documents' debts:** `POST_AUDIT_WORK_QUEUE.md` (Q1–Q4), `TRAIN_PLACEMENT_CERTIFICATE.md` (a scoped S10),
   `LAYOUT_FACTS.md` (training determinism UNKNOWN), and `support_matrix.md`'s footer hash, which no longer matches its
   bytes and is recorded, not fixed, because the file is anchored.

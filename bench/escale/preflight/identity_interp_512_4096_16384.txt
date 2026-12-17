@@ -1,0 +1,25 @@
+ESCALE_IDENTITY {"E": 512, "B": 1, "kind": "fixed", "arms": {"T1": "identical", "T2": "identical", "T3": "identical", "T4": "identical"}}
+ESCALE_IDENTITY {"E": 512, "B": 1, "kind": "uniform", "arms": {"T1": "identical", "T2": "identical", "T3": "identical", "T4": "identical"}}
+ESCALE_IDENTITY {"E": 512, "B": 16, "kind": "fixed", "arms": {"T1": "identical", "T2": "identical", "T3": "identical", "T4": "identical"}}
+ESCALE_IDENTITY {"E": 512, "B": 16, "kind": "uniform", "arms": {"T1": "identical", "T2": "identical", "T3": "identical", "T4": "identical"}}
+ESCALE_IDENTITY {"E": 512, "B": 32, "kind": "fixed", "arms": {"T1": "identical", "T2": "identical", "T3": "identical", "T4": "identical"}}
+ESCALE_IDENTITY {"E": 512, "B": 32, "kind": "uniform", "arms": {"T1": "identical", "T2": "identical", "T3": "identical", "T4": "identical"}}
+ESCALE_IDENTITY {"E": 512, "B": 64, "kind": "fixed", "arms": {"T2": "identical", "T3": "identical", "T4": "identical"}}
+ESCALE_IDENTITY {"E": 512, "B": 64, "kind": "uniform", "arms": {"T2": "identical", "T3": "identical", "T4": "identical"}}
+ESCALE_IDENTITY {"E": 4096, "B": 1, "kind": "fixed", "arms": {"T1": "identical", "T2": "identical", "T3": "skipped (refused at compile on a card)", "T4": "identical"}}
+ESCALE_IDENTITY {"E": 4096, "B": 1, "kind": "uniform", "arms": {"T1": "identical", "T2": "identical", "T3": "skipped (refused at compile on a card)", "T4": "identical"}}
+ESCALE_IDENTITY {"E": 4096, "B": 16, "kind": "fixed", "arms": {"T1": "identical", "T2": "identical", "T3": "skipped (refused at compile on a card)", "T4": "identical"}}
+ESCALE_IDENTITY {"E": 4096, "B": 16, "kind": "uniform", "arms": {"T1": "identical", "T2": "identical", "T3": "skipped (refused at compile on a card)", "T4": "identical"}}
+ESCALE_IDENTITY {"E": 4096, "B": 32, "kind": "fixed", "arms": {"T1": "identical", "T2": "identical", "T3": "skipped (refused at compile on a card)", "T4": "identical"}}
+ESCALE_IDENTITY {"E": 4096, "B": 32, "kind": "uniform", "arms": {"T1": "identical", "T2": "identical", "T3": "skipped (refused at compile on a card)", "T4": "identical"}}
+ESCALE_IDENTITY {"E": 4096, "B": 64, "kind": "fixed", "arms": {"T2": "identical", "T3": "skipped (refused at compile on a card)", "T4": "identical"}}
+ESCALE_IDENTITY {"E": 4096, "B": 64, "kind": "uniform", "arms": {"T2": "identical", "T3": "skipped (refused at compile on a card)", "T4": "identical"}}
+ESCALE_IDENTITY {"E": 16384, "B": 1, "kind": "fixed", "arms": {"T1": "identical", "T2": "identical", "T3": "skipped (refused at compile on a card)", "T4": "identical"}}
+ESCALE_IDENTITY {"E": 16384, "B": 1, "kind": "uniform", "arms": {"T1": "identical", "T2": "identical", "T3": "skipped (refused at compile on a card)", "T4": "identical"}}
+ESCALE_IDENTITY {"E": 16384, "B": 16, "kind": "fixed", "arms": {"T1": "skipped (refused at compile on a card)", "T2": "identical", "T3": "skipped (refused at compile on a card)", "T4": "identical"}}
+ESCALE_IDENTITY {"E": 16384, "B": 16, "kind": "uniform", "arms": {"T1": "skipped (refused at compile on a card)", "T2": "identical", "T3": "skipped (refused at compile on a card)", "T4": "identical"}}
+ESCALE_IDENTITY {"E": 16384, "B": 32, "kind": "fixed", "arms": {"T1": "skipped (refused at compile on a card)", "T2": "identical", "T3": "skipped (refused at compile on a card)", "T4": "identical"}}
+ESCALE_IDENTITY {"E": 16384, "B": 32, "kind": "uniform", "arms": {"T1": "skipped (refused at compile on a card)", "T2": "identical", "T3": "skipped (refused at compile on a card)", "T4": "identical"}}
+ESCALE_IDENTITY {"E": 16384, "B": 64, "kind": "fixed", "arms": {"T2": "identical", "T3": "skipped (refused at compile on a card)", "T4": "identical"}}
+ESCALE_IDENTITY {"E": 16384, "B": 64, "kind": "uniform", "arms": {"T2": "identical", "T3": "skipped (refused at compile on a card)", "T4": "identical"}}
+exit=0

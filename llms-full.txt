@@ -2645,6 +2645,16 @@ tokens: P126 read DEFAULT_ON_4 on attempt 2, under its Amendment 1. It is the de
 defaults table.
 `e4b.serve.p126.tile-programs.qwen3-int4.5090.2026-10-09` ([P126](../bench/p126/RESULTS-p126.md)).
 
+**The served decode tile builder stays as it is at today's expert counts** (lanes ESCALE and ESCALE2, three RTX 5090s,
+grouped-nf4-gemm's one-launch `_tile_table_r1` on synthetic routing). At 256 experts and 128 routed rows it costs 2.35× its
+128-expert time, 15.665 µs a launch on the card that decided it, under the 17.595 µs threshold (3 % of P105's 23.46 ms
+16-row Qwen3.6 step over its 40 MoE layers). The decision is card-sensitive, as registered: the three cards read 18.46, 15.81
+and 15.66 µs. K25's empty tiles add 0.75 % to Qwen3.6's expert GEMMs at 256 experts (1.0075), so its tile budget stays
+`ceil(R/16) + E`. ESCALE's own gate failed on outdated bars: at 128 experts the builder runs 15-41 % faster than P119's
+October reading. `e4b.kernel.escale2.tile-builder-scaling.5090.2026-12-17`,
+`e4b.kernel.escale2.k25-empty-tiles.5090.2026-12-17`, `e4b.kernel.escale.tile-builder-p0.5090.2026-12-17`
+([ESCALE](../bench/escale/RESULTS-escale.md), [ESCALE2](../bench/escale2/RESULTS-escale2.md)).
+
 **Qwen3-30B-A3B's licensed int4 stack** (calibrated int4 experts and attention, folds, router epilogue) passes the K8
 gate on both texts loaded by fingerprint (expert pack `sha256:0c9955a9…`; wikitext −0.05275, c4val1 −0.06622 ppl). On
 the bo7 census (the bo6c pack) it decodes ×2.067 at B=1 (238.1 tok/s) and ×2.602 at B=16 (1327.5 tok/s) against
@@ -2774,6 +2784,9 @@ Superseded and retired readings are not repeated here. The register keeps each w
   estimate to price the items those reads name, leaving the allocator's rounding to the caller; no box has run at the changed
   estimate. `e4b.train.tpeak.estimate-vs-peak.qwen3.5090.2026-12-16`,
   `e4b.train.tpeak.estimate-vs-peak.qwen3.l40s.2026-12-16`, `e4b.train.tpeak.estimate-vs-peak.qwen3.h100nvl.2026-12-16`
+- **e4b's served tile-builder call would raise above 8,192 experts at 128 rows** (Triton's element limit; lane ESCALE2's
+  D3). No family e4b serves comes near; a guard may be proposed as a correctness change.
+  `e4b.kernel.escale2.tile-builder-scaling.5090.2026-12-17`
 - **Older documents' debts:** `POST_AUDIT_WORK_QUEUE.md` (Q1–Q4), `TRAIN_PLACEMENT_CERTIFICATE.md` (a scoped S10),
   `LAYOUT_FACTS.md` (training determinism UNKNOWN), and `support_matrix.md`'s footer hash, which no longer matches its
   bytes and is recorded, not fixed, because the file is anchored.
@@ -3778,6 +3791,9 @@ Active claims (projection of docs/claims.json, each quoted up to 320 characters;
 - e4b.parity.rlg.fused-train-grad-locked.qwen3.5090.2026-12-16 [measured]: Lane RLG, one RTX 5090, Qwen3-30B-A3B with every layer's routing locked to the reference's own top-8 choice and weights: one step-0 training step of e4b's fused path (enable_fast_train, the MoE fusion alone) is within twice the fp32-expert envelope of the per-expert reference on all 337 gated statistics end to end and …
 - e4b.parity.rlg.fused-train-grad-locked.qwen3.h100nvl.2026-12-16 [measured]: Lane RLG, one H100 NVL (Hopper; Amendment 2), Qwen3-30B-A3B with every layer's routing locked to the reference's own top-8 choice and weights: one step-0 training step of e4b's fused path (enable_fast_train, the MoE fusion alone) is within twice the fp32-expert envelope of the per-expert reference on all 337 gated …
 - e4b.parity.rlg.fused-train-grad-locked.qwen3.l40s.2026-12-16 [measured]: Lane RLG, one L40S (Ada; Amendment 2's box, re-rented under Amendment 3), Qwen3-30B-A3B with every layer's routing locked to the reference's own top-8 choice and weights: one step-0 training step of e4b's fused path (enable_fast_train, the MoE fusion alone) is within twice the fp32-expert envelope of the per-expert …
+- e4b.kernel.escale.tile-builder-p0.5090.2026-12-17 [measured]: Lane ESCALE, one RTX 5090 (escale-5090-2, under Amendment 1): grouped-nf4-gemm's served decode tile builder (build_group_tiles_fused, lean, the one-launch _tile_table_r1 kernel) at 128 experts with the registration's fixed routing reads a kernel time of 6.688 µs a launch at 128 routed rows and 11.393 µs at 256, under …
+- e4b.kernel.escale2.tile-builder-scaling.5090.2026-12-17 [measured]: Lane ESCALE2, a declared replication on a third RTX 5090 (escale2-5090-1): with the registration's fixed routing, grouped-nf4-gemm's served decode tile builder (T1, the one-launch _tile_table_r1 kernel) costs 2.353x as much at 256 experts as at 128 for 128 routed rows (15.665 against 6.656 µs a launch) and 1.955x for …
+- e4b.kernel.escale2.k25-empty-tiles.5090.2026-12-17 [measured]: Lane ESCALE2, a declared replication on a third RTX 5090 (escale2-5090-1): K25's full decode tile table (ceil(R/16) + E slots) against its live prefix, both projections of every layer in one CUDA graph at 16 tokens (128 routed rows) with fixed routing, costs 1.0023 and 1.0075 at E = 128 and 256 on Qwen3.6-35B-A3B's …
 
 Open items (no evidence either way):
 
@@ -3785,4 +3801,4 @@ Open items (no evidence either way):
 - e4b.open.tr2-repro-gap [open]: OPEN: no shipped tool bakes the arena. TRAIN_ARENA takes a path to a pre-baked arena, is undocumented in train.py --help, and nvme_arena.bake_expert_tensors only RELOCATES pre-quantised tensors, so reproducing the TR2 training receipt from published artifacts requires writing a quantise-and-emit step yourself (~60 …
 - e4b.open.int8-offload-confounded [open]: OPEN/DOWNGRADED: 'int8-offload posts the best training eval' is confounded. The audit found an evaluator offset (0.0026-0.0054) the same order as the placement gaps being claimed (0.0015-0.0108), and the bundle's consolidated CSV mislabels host for 6 of 12 repeat jobs.
 
-(491 active claims listed, 3 open, 0 projected; retired and superseded claims are omitted on purpose.)
+(494 active claims listed, 3 open, 0 projected; retired and superseded claims are omitted on purpose.)

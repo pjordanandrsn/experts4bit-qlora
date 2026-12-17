@@ -1,0 +1,11 @@
+ESCALE_GEMM qwen36 fixed E=128 F=10.229 F2=10.227 K=10.205 C=10.227 identical=True
+ESCALE_GEMM qwen36 fixed E=256 F=10.295 F2=10.301 K=10.220 C=10.245 identical=True
+ESCALE_GEMM qwen36 fixed E=512 F=10.464 F2=10.461 K=10.276 C=10.295 identical=True
+ESCALE_GEMM qwen36 fixed E=4096 F=12.884 F2=12.850 K=10.248 C=10.319 identical=True
+ESCALE_GEMM qwen36 fixed E=16384 F=30.170 F2=30.161 K=8.962 C=8.997 identical=True
+ESCALE_GEMM qwen36 uniform E=128 F=10.467 F2=10.468 K=10.444 C=10.465 identical=True
+ESCALE_GEMM qwen36 uniform E=256 F=12.846 F2=12.845 K=12.787 C=12.797 identical=True
+ESCALE_GEMM qwen36 uniform E=512 F=14.537 F2=14.534 K=14.383 C=14.389 identical=True
+ESCALE_GEMM qwen36 uniform E=4096 F=17.604 F2=17.577 K=15.897 C=15.926 identical=True
+ESCALE_GEMM qwen36 uniform E=16384 F=31.811 F2=31.804 K=13.911 C=13.948 identical=True
+ESCALE_RECEIPT gemm qwen36 ok 127.0 s

@@ -1,0 +1,8 @@
+ESCALE_CELL fixed E=512 B=1 T1=2.7519999999999527/True T2=3.231999999999971/True T3=28.672000000000025/True T4=None/True
+ESCALE_CELL fixed E=512 B=2 T1=4.064000000000078/True T2=4.83199999999988/True T3=None/True T4=None/True
+ESCALE_CELL fixed E=512 B=4 T1=None/True T2=None/True T3=None/True T4=None/True
+ESCALE_CELL fixed E=512 B=8 T1=None/True T2=None/True T3=None/True T4=None/True
+ESCALE_CELL fixed E=512 B=16 T1=None/True T2=None/True T3=None/True T4=None/True
+ESCALE_CELL fixed E=512 B=32 T1=None/True T2=None/True T3=None/True T4=None/True
+ESCALE_CELL fixed E=512 B=64 T2=None/True T3=None/True T4=None/True
+ESCALE_RECEIPT tables fixed E=512 ok 76.7 s
