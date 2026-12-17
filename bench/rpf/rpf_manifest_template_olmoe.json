@@ -3,8 +3,8 @@
   "work_id": "experts4bit-qlora#2258",
   "role": "CTO",
   "agent_env": "POD_LAUNCH_AGENT",
-  "preregistration": "experts4bit-qlora bench/rpf/RPF-PREREG.md with Amendment 1 (bench/rpf/RPF-PREREG-AMENDMENT-1.md), at the launch commit",
-  "hypothesis": "Registered rule (RPF-PREREG.md), family olmoe: on allenai/OLMoE-1B-7B-0924-Instruct under P140's configuration (expert offload, enable_fast_train(dgrad=True), layer_major_step, one RTX 5090), E4B_ROUTE_PLAN_REUSE=1 against 0: P1 every loss and adapter gradient the same bytes under the deterministic mode; P2 delta = min(off_a - on_a, off_b - on_b) >= 2.50 ms (LICENSED, else NO_GAIN; UNTESTED outside the [0.997, 1.003] self-pairs), S = min(off_a/on_a, off_b/on_b) REPORTING against the [2.50, 10.12] ms band; P4 each pair's peak difference <= 16 MiB; P5 no RoutePlanMismatchError; P6 63 fewer flagged syncs per step, REPORTING.",
+  "preregistration": "experts4bit-qlora bench/rpf/RPF-PREREG.md with Amendments 1 and 2 (bench/rpf/RPF-PREREG-AMENDMENT-{1,2}.md), at the launch commit",
+  "hypothesis": "Registered rule (RPF-PREREG.md), family olmoe: on allenai/OLMoE-1B-7B-0924-Instruct under P140's configuration (expert offload, enable_fast_train(dgrad=True), layer_major_step, one RTX 5090), E4B_ROUTE_PLAN_REUSE=1 against 0: P1 every loss and adapter gradient the same bytes under the deterministic mode; P2 delta = min(off_a - on_a, off_b - on_b) >= 2.50 ms and S - 1 >= the box's larger self-pair deviation d (LICENSED); NO_GAIN only when d <= bar/step; UNTESTED outside the [0.97, 1.03] self-pairs or otherwise (Amendment 2), S = min(off_a/on_a, off_b/on_b) REPORTING against the [2.50, 10.12] ms band; P4 each pair's peak difference <= 16 MiB; P5 no RoutePlanMismatchError; P6 63 fewer flagged syncs per step, REPORTING.",
   "expected_result": "receipts .../__RPF_RUN_ID__/rpf/: census.json, arm_L_{off,on}_{a,b}.json, probe_PL_{off,on}_{1,2}.json, verdict.json, summary.txt, versions.txt, forensics.txt, logs/.",
   "success_criteria": "the tripwire and the premise pass, the one process runs the warm-up, the census, the four speed arms and the probe, the reducer writes verdict.json; the receipts are fetched and the box is torn down.",
   "failure_criteria": "a card other than the RTX 5090 class (15), the image's torch not 2.8.0+cu128 (28), less than 60 GB free (13), less than 64 GiB host RAM (16), CUDA unusable (18); an install, pin or tripwire failure (9); a staged data slice other than the registered one (19); the premise (25); the fetch (11); the deadline (40); dud box.",
@@ -25,6 +25,10 @@
     {
       "machine_id": "56838",
       "reason": "a slow RTX 5090: excluded by the maintainer for lane RPF's timing"
+    },
+    {
+      "machine_id": "34917",
+      "reason": "held no self-pair band on 2026-12-17 (RPR Amendment 1; RPF Amendment 2)"
     }
   ],
   "command": "bash bench/rpf/rpf_drive.sh",
@@ -52,11 +56,6 @@
     },
     {
       "repo": "e4b",
-      "path": "bench/rpf/rpf_reduce.py",
-      "pattern": "SELF_LO, SELF_HI = 0.997, 1.003"
-    },
-    {
-      "repo": "e4b",
       "path": "experts4bit_qlora/engines/route_plan.py",
       "pattern": "ENV = \"E4B_ROUTE_PLAN_REUSE\""
     },
@@ -79,6 +78,16 @@
       "repo": "e4b",
       "path": "bench/rpf/RPF-PREREG-AMENDMENT-1.md",
       "pattern": "At most **3** started boxes per family."
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/rpf/rpf_reduce.py",
+      "pattern": "SELF_LO, SELF_HI = 0.97, 1.03"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/rpf/RPF-PREREG-AMENDMENT-2.md",
+      "pattern": "1. **Self-pair band: [0.97, 1.03]**, XMB's."
     }
   ],
   "lane_record": {
