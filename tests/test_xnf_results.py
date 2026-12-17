@@ -272,6 +272,11 @@ def test_every_licence_quote_is_the_registrations_text():
     head = _ws(text.split("## The reading (", 1)[0])
     assert ('"iff the `g = 4` answer is VANISHES, the control\'s `SHIFT` holds and the interaction is REDUCED"' in head)
     assert '"NOT_SHOWN is therefore not evidence against the router."' in head
+    # the headline is read beside the REPORTING comparison of the two routers' g = 1 means, quoted as REPORTING
+    assert ('which the registration names "a different model numerically: REPORTING only": under the fp32 router, '
+            "`g = 1`'s own held-out loss is 0.0119 above the bf16 router's `g = 1` (Welch's 95% interval 0.0046 to "
+            "0.0193)") in head
+    assert "The gaps close against a higher `g = 1`, not because the grouped arms are lower." in head
     # nothing claims the fp32 router should be used with moe_group
     assert "makes no claim that the fp32 router should be used with `moe_group`" in _ws(licenses)
 

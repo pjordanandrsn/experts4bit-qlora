@@ -13,6 +13,11 @@ vanish at `g = 4`, and at `g = 2`? And is that the router's doing, against a bf1
 
 **The reading is `xnf-5090-1`'s: READ.**
 - **Under the fp32 router, grouping's held-out shift reads NOISE at `g = 2` and at `g = 4`: both answers VANISHES.**
+  Read it with the [reported comparison](#reported-no-reading-rests-on-these), which the registration names "a different
+  model numerically: REPORTING only": under the fp32 router, `g = 1`'s own held-out loss is 0.0119 above the bf16
+  router's `g = 1` (Welch's 95% interval 0.0046 to 0.0193), while the fp32 grouped means (1.07657 at `g = 2`, 1.07447 at
+  `g = 4`) sit near the control's `g = 4` mean (1.07336). The gaps close against a higher `g = 1`, not because the
+  grouped arms are lower.
   - `g = 4` against `g = 1`: gap -0.0035, standard error 0.0045, 90% interval -0.0112 to 0.0042, 95% interval -0.0128
     to 0.0058.
   - `g = 2` against `g = 1`: gap -0.0014, standard error 0.0046, 90% interval -0.0092 to 0.0065, 95% interval -0.0109 to
