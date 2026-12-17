@@ -460,6 +460,11 @@ def _mutants():
         "k always 1": setattr_("clip_k", lambda rec: 1.0),
         "P5 reads a DIVERGED arm": p5_reads_diverged,
         "no data-digest void": setattr_("digest", lambda rec: "same"),
+        "Amendment 1's half rule": setattr_("conjunction", lambda rs: "UNTESTED" if any(r == "UNTESTED" for r in rs)
+                                            else all(r is True for r in rs)),
+        "a half untested on any failure": setattr_("conjunction", lambda rs: "UNTESTED" if "UNTESTED" in rs and
+                                                   False in rs else (False if False in rs else
+                                                                     ("UNTESTED" if "UNTESTED" in rs else True))),
     }
 
 
@@ -472,6 +477,8 @@ def _all_cases(lr):
     out.append(("P5 sd", *_p5(lr, [1.511, 1.531, 1.551], [1.50, 1.50, 1.50]), "P5", "FALSIFIED"))  # 0.031 < 3 SE 0.0346
     out += [(n, r, la, p, w) for n, p, r, la, w in _k_cases(lr)]
     out.append(("P5 diverged r2", *_diverged_r2(lr), "P5", "UNTESTED"))
+    out.append(("P5 first half fails beside untested", *_p5_first_half_fails_beside_untested(lr), "P5", "FALSIFIED"))
+    out.append(("P5 second half fails beside untested", *_p5_second_half_fails_beside_untested(lr), "P5", "FALSIFIED"))
     out.append(("data void", *_digest_void(lr), "P1u", "UNTESTED"))
     for name, mem, wall, want in (("P6 mem", (1.0, 1.006, 1.0), (1, 1, 1), "FALSIFIED"),
                                   ("P6 time", (1, 1, 1), (1.0, 1.0, 1.04), "FALSIFIED")):
@@ -613,21 +620,40 @@ def test_a_diverged_arm_at_r2_leaves_p5s_first_half_untested(lr):
     assert doc["verdicts"]["P1"] == doc["verdicts"]["P6"] == "HELD"
 
 
-def test_a_failed_half_still_falsifies_beside_an_untested_one(lr):
-    receipts, launches = _diverged_r2(lr)
-    for s in lr.SEEDS:            # r = 16 fanin_normal further from normal than r = 2: the second half fails outright
-        receipts[(s, 16, "fanin_normal")]["eval"]["at"]["200"] = 1.7 + 0.01 * s
-    doc = _reduce(lr, receipts, launches)
-    assert doc["numbers"]["P5"]["first_half"] == "UNTESTED"
-    assert doc["numbers"]["P5"]["second_half"] == "UNTESTED", "the second half reads r = 2's fanin_uniform too"
-    assert doc["verdicts"]["P5"] == "UNTESTED"
+# Amendment 2, section 3: each half is a conjunction. A tested comparison that fails falsifies the half even beside an
+# untested one; a half with no failure and an untested comparison is UNTESTED.
+
+def _p5_first_half_fails_beside_untested(lr):
+    receipts, launches = _diverged_r2(lr)                 # r = 2 fanin_uniform: untested
+    for s in lr.SEEDS:                                    # r = 2 fanin_normal: DIFFERENT, but better (Delta < 0): fails
+        receipts[(s, 2, "fanin_normal")]["eval"]["at"]["200"] = receipts[(s, 2, "normal")]["eval"]["at"]["200"] - 0.05
+    return receipts, launches
+
+
+def _p5_second_half_fails_beside_untested(lr):
     receipts, launches = _runs(lr)
-    receipts[(0, 16, "fanin_uniform")]["steps"][199]["loss"] = "nan"
-    for s in lr.SEEDS:            # r = 2 fanin_normal reads NO DIFFERENCE: the first half fails, the second is UNTESTED
-        receipts[(s, 2, "fanin_normal")]["eval"]["at"]["200"] = receipts[(s, 2, "normal")]["eval"]["at"]["200"]
-    doc = _reduce(lr, receipts, launches)
-    assert doc["numbers"]["P5"]["first_half"] is False and doc["numbers"]["P5"]["second_half"] == "UNTESTED"
-    assert doc["verdicts"]["P5"] == "FALSIFIED"
+    receipts[(0, 16, "fanin_uniform")]["steps"][199]["loss"] = "nan"     # r = 16 fanin_uniform: untested
+    for s in lr.SEEDS:                                    # r = 16 fanin_normal further from normal than at r = 2: fails
+        receipts[(s, 16, "fanin_normal")]["eval"]["at"]["200"] = 1.7 + 0.01 * s
+    return receipts, launches
+
+
+def test_a_tested_failure_falsifies_its_half_beside_an_untested_comparison(lr):
+    doc = _reduce(lr, *_p5_first_half_fails_beside_untested(lr))
+    n = doc["numbers"]["P5"]
+    assert n["comparisons"]["first"] == {"fanin_uniform": "UNTESTED", "fanin_normal": False}
+    assert n["first_half"] is False and n["second_half"] == "UNTESTED" and doc["verdicts"]["P5"] == "FALSIFIED"
+    doc = _reduce(lr, *_p5_second_half_fails_beside_untested(lr))
+    n = doc["numbers"]["P5"]
+    assert n["comparisons"]["second"] == {"fanin_uniform": "UNTESTED", "fanin_normal": False}
+    assert n["first_half"] is True and n["second_half"] is False and doc["verdicts"]["P5"] == "FALSIFIED"
+
+
+def test_the_conjunction(lr):
+    assert lr.conjunction([True, True]) is True
+    assert lr.conjunction([True, "UNTESTED"]) == "UNTESTED"
+    assert lr.conjunction([False, "UNTESTED"]) is False and lr.conjunction(["UNTESTED", False]) is False
+    assert lr.conjunction([False, True]) is False and lr.conjunction(["UNTESTED", "UNTESTED"]) == "UNTESTED"
 
 
 # --------------------------------------------------------------------------- #
@@ -698,3 +724,27 @@ def test_a_box_that_did_not_run_a_rank_voids_it(lr, tmp_path):
     (dirs[1] / "receipts" / "lin_s0_r8_normal.json").unlink()
     doc = lr.reduce_dirs(dirs, lr.HEAD, lr.TREE)
     assert any("ran ranks [2, 4], not 8" in w for w in doc["runs"]["lin_s0_r8_normal"]["why"])
+
+
+def test_twelve_one_rank_boxes_read_as_the_three_do(lr, tmp_path):
+    """Amendment 2, section 2: the third tier, one rank per box (run ids lin-s<seed>-r<rank>-...)."""
+    receipts, launches = _runs(lr)
+    dirs = []
+    for s in lr.SEEDS:
+        for r in lr.RANKS:
+            d = tmp_path / f"s{s}r{r}" / "tc1"
+            (d / "receipts").mkdir(parents=True)
+            (d / "launch.json").write_text(json.dumps(lr.launch_record(s, run_id=f"lin-s{s}-r{r}-h100nvl-1", ranks=[r])))
+            for dr in lr.DRAWS:
+                (d / "receipts" / f"{lr.tag(s, r, dr)}.json").write_text(lr.canonical(receipts[(s, r, dr)]))
+            dirs.append(d)
+    doc = lr.reduce_dirs(dirs, lr.HEAD, lr.TREE)
+    assert doc["verdicts"] == ALL_HELD and len(doc["launches"]) == 12
+    assert {tuple(c["box"]) for c in doc["numbers"]["P6"]["cells"] if (c["seed"], c["rank"]) == (2, 8)} == \
+        {("lin-s2-r8-h100nvl-1",)}
+    first = dirs[5] / "receipts" / "lin_s1_r4_fanin_uniform.json"      # seed 1's r4 box starts with fanin_uniform
+    rec = json.loads(first.read_text())
+    rec["data"]["train[:2000]"]["sha256"] = "1" * 64
+    first.write_text(json.dumps(rec))
+    doc = lr.reduce_dirs(dirs, lr.HEAD, lr.TREE)
+    assert {k for k, v in doc["runs"].items() if v["status"] == "VOID"} == {"lin_s1_r4_normal", "lin_s1_r4_fanin_normal"}

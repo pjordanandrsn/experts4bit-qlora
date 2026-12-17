@@ -62,9 +62,10 @@ def test_the_template_is_an_h100_nvl_box_named_by_the_plan():
     assert m["lane_record"]["status"] == "TEMPLATE_NO_PAID_GO"
     assert {"run_id (lin_plan.py)", "wallclock_h (lin_plan.py's deadline for the box, at most 3.8 h)"} <= \
         set(m["lane_record"]["filled_at_launch"])
-    for form in ("lin-s<seed>-h100nvl-<n>", "lin-s<seed>-r24-h100nvl-<n>", "lin-s<seed>-r816-h100nvl-<n>"):
+    for form in ("lin-s<seed>-h100nvl-<n>", "lin-s<seed>-r24-h100nvl-<n>", "lin-s<seed>-r816-h100nvl-<n>",
+                 "lin-s<seed>-r2-h100nvl-<n>, -r4-, -r8- and -r16-", "TWELVE", "STOP", "total worst case"):
         assert form in m["lane_record"]["plan"]
-    assert m["work_id"] == "experts4bit-qlora#2242" and "LIN-PREREG-AMENDMENT-1.md" in m["preregistration"]
+    assert m["work_id"] == "experts4bit-qlora#2242" and "LIN-PREREG-AMENDMENT-{1,2}.md" in m["preregistration"]
 
 
 def test_the_pre_flight_manifest_is_one_process_on_the_same_card():
@@ -100,10 +101,11 @@ def test_the_main_box_wallclock_is_the_most_the_rail_allows():
     assert m["wallclock_h"] <= rail < m["wallclock_h"] + 0.1 and m["wallclock_h"] < 6
 
 
-def test_the_pre_flight_says_where_it_misses_the_amendments_three_dollars():
+def test_the_pre_flight_is_within_amendment_2s_eight_dollars():
     m = _manifest("pre")
     lr = m["lane_record"]
-    assert lr["amendment_worst_usd_cap"] == 3 and lr["within_amendment_cap"] is (lr["worst_usd"] <= 3) is False
+    assert lr["amendment_worst_usd_cap"] == 8 and lr["within_amendment_cap"] is (lr["worst_usd"] <= 8) is True
+    assert lr["amendment_worst_usd_cap_source"] == "LIN-PREREG-AMENDMENT-2.md, section 1" and lr["worst_usd"] == 7.9
     fit_h = (int(_const("INSTALL_TO_GATE_S")) + int(_const("NEED_PROC")) + int(_const("RESERVE"))) \
         * int(_const("FIT_HEADROOM_PCT")) / 100 / 3600
     assert fit_h <= m["wallclock_h"] < fit_h + 0.1, "the shortest deadline the box's own guard fit accepts"
@@ -316,14 +318,17 @@ def test_non_finite_numbers_are_written_as_strings(lm):
 
 
 def test_the_run_id_names_the_box():
-    """Amendment 1, section 5: three boxes (every rank), six (ranks {2, 4} and {8, 16}), or the pre-flight; tc1_drive
-    forwards no LIN_* variable, so the run id carries the rank set."""
+    """Amendment 2, section 2: three boxes (every rank), six (ranks {2, 4} and {8, 16}), twelve (one rank each), or the
+    pre-flight; tc1_drive forwards no LIN_* variable, so the run id carries the rank set."""
     text = RUNNER.read_text()
     block = text[text.index('case "$RUN_ID" in'):text.index("esac", text.index('case "$RUN_ID" in'))]
     for line in ('lin-pre-[0-9]*) PREFLIGHT=1; SEED=0; RANKS=16;;', 'lin-s[012]-r24-*)', 'RANKS="2 4";;',
-                 'lin-s[012]-r816-*)', 'RANKS="8 16";;'):
+                 'lin-s[012]-r816-*)', 'RANKS="8 16";;',
+                 'lin-s[012]-r2-*|lin-s[012]-r4-*|lin-s[012]-r8-*|lin-s[012]-r16-*)', 'RANKS=${RUN_ID#lin-s?-r}'):
         assert line in block, line
-    assert block.index("r24-*)") < block.index("lin-s[012]-*)") and block.index("r816-*)") < block.index("lin-s[012]-*)")
+    for token in ("r24-*)", "r816-*)", "r16-*)", "r[0-9]*)"):
+        assert block.index(token) < block.index("lin-s[012]-*)"), token
+    assert block.index("r16-*)") < block.index("lin-s[012]-r[0-9]*)"), "the one-rank ids before the refusal"
 
 
 def test_the_pre_flight_arm_and_its_receipt(lm, monkeypatch):

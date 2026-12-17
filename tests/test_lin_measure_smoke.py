@@ -626,7 +626,8 @@ def test_a_failed_later_process_does_not_stop_the_box_and_leaves_a_void_row(box,
 @pytest.mark.parametrize("env,code,needle", [
     ({"GNF4_SHA": "846b512b905468c08f5748943d08769b572affa2"}, 9, "PIN REFUSED: GNF4_SHA="),
     ({"TC1_RUN_ID": "lin-cpu-1"}, 78, "RUN ID REFUSED: lin-cpu-1"),
-    ({"TC1_RUN_ID": "lin-s0-r48-cpu-1"}, 78, "RUN ID REFUSED: lin-s0-r48-cpu-1 names a rank set other than r24 or r816"),
+    ({"TC1_RUN_ID": "lin-s0-r48-cpu-1"}, 78, "RUN ID REFUSED: lin-s0-r48-cpu-1 names a rank set other than r24, r816, r2, "
+                                             "r4, r8 or r16"),
     ({"FAST_TRAIN": "1"}, 9, "ENV REFUSED: lever or trainer variable(s) set: FAST_TRAIN"),
     ({"E4B_LORA_INIT": "fanin_normal"}, 9, "ENV REFUSED: lever or trainer variable(s) set: E4B_LORA_INIT"),
     ({"LIN_SMOKE_PROBE": "ok torch=2.8.0+cu128 cc=8.9 name=NVIDIA_L40S"}, 15, "refused: card"),
@@ -705,7 +706,8 @@ def test_the_pre_flight_box_runs_one_process_and_writes_the_plan(tiny, tmp_path)
     plan = json.loads((run.w / "lin_plan.json").read_text())
     assert plan["rehearsal"] is True and plan["outcome"] in ("THREE", "SIX", "STOP")
     assert math.isclose(plan["T_s"], rec["timing"]["load_s"] + 200 * rec["timing"]["step_mean_s"]
-                        + 5 * rec["timing"]["eval_mean_s"])
+                        + 6 * rec["timing"]["eval_mean_s"])                  # the trainer's six evaluations
+    assert "LIN_PLAN TOTAL: the lane's worst case is" in summary
     red = _load("lin_reduce_preflight", run.w / "lin_reduce.py")
     doc = red.reduce_dirs([run.w], E4B_SHA, TREE, rehearsal=True)
     assert {v["why"][0] for v in doc["runs"].values()} == {"receipt missing"}, "the reducer never reads the pre-flight"
@@ -721,6 +723,20 @@ def test_a_split_box_runs_its_two_ranks_in_the_registered_order(tiny, tmp_path):
     assert "LIN seed 1 done: 6 of 6 receipts" in summary and "ranks=8,16" in summary
     assert _measured(run) == [_tag(1, r, d) for r, d in order(1) if r in (8, 16)]
     assert json.loads((run.w / "launch.json").read_text())["ranks"] == [8, 16]
+
+
+@pytest.mark.parametrize("seed,rank", [(2, 4), (0, 16)])
+def test_a_one_rank_box_runs_its_three_draws_in_the_registered_order(tiny, tmp_path, seed, rank):
+    """Amendment 2, section 2's third tier: run id lin-s<seed>-r<rank>-..., the rank's three draws rotated by the seed."""
+    stub = tmp_path / "stubs"
+    (stub / "receipts").mkdir(parents=True)
+    for r, d in order(seed):
+        (stub / "receipts" / f"{_tag(seed, r, d)}.json").write_text("{}\n")
+    run = _rehearse(tmp_path / "box", TC1_RUN_ID=f"lin-s{seed}-r{rank}-cpu-1", LIN_SMOKE_REPLAY=str(stub))
+    summary = _exit_files(run, 0)
+    assert f"LIN seed {seed} done: 3 of 3 receipts" in summary and f"ranks={rank} " in summary
+    assert _measured(run) == [_tag(seed, r, d) for r, d in order(seed) if r == rank]
+    assert json.loads((run.w / "launch.json").read_text())["ranks"] == [rank]
 
 
 if __name__ == "__main__":
