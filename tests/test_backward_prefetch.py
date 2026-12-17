@@ -245,15 +245,15 @@ def copies(monkeypatch):
 
 @pytest.fixture
 def residency(monkeypatch):
-    """After every stage(): how many offloaded layers hold real (non-placeholder) expert tensors, and whether the stage
-    ran inside a backward."""
+    """After every stage(): how many offloaded layers hold device copies of their experts (staged, or a prefetch issued
+    and not yet used), and whether the stage ran inside a backward."""
     log = []
     real = _ExpertOffload.stage
     handles = []
 
     def stage(self):
         real(self)
-        log.append((sum(h.staged for h in handles), offload._in_backward()))
+        log.append((sum(h.staged or h._bpf_pending for h in handles), offload._in_backward()))
 
     monkeypatch.setattr(_ExpertOffload, "stage", stage)
     return log, handles
@@ -309,10 +309,10 @@ def test_prefetch_moves_every_backward_copy_but_the_first_and_changes_no_byte(ck
     assert [h for h, _ in pre] == (hs[:-1][::-1]) * nb            # layer n-2 down to 0, in each backward
     s = BPF_STATS
     assert (s["issued"], s["consumed"], s["unused"], s["linked"]) == (nb * (N_LAYERS - 1), nb * (N_LAYERS - 1), 0, 0)
-    assert s["overlapped"] + s["waited"] == s["consumed"]
+    assert s["ready"] + s["in_flight"] == s["consumed"]
     assert s["backward_sync"] == nb                               # the first layer of each backward, copied in place
     if dev == "cpu":
-        assert s["overlapped"] == s["consumed"]                   # an inline copy is done before its layer is staged
+        assert s["ready"] == s["consumed"]                        # an inline copy is done before its layer is staged
     _assert_grads(on, off, dev)
     assert _ExpertOffload._resident is hs[0] and not any(h._bpf_pending for h in hs)
 
@@ -377,9 +377,11 @@ def test_a_mutant_that_keeps_the_previous_layer_breaks_the_bound(ckpt, monkeypat
 # links that do not hold, handles it must not prefetch
 # --------------------------------------------------------------------------- #
 
+@pytest.mark.parametrize("dev", DEVICES)
 @pytest.mark.parametrize("loop,group", CASES, ids=CASE_IDS)
-def test_a_link_that_does_not_hold_costs_one_unused_copy(ckpt, monkeypatch, copies, loop, group):
-    model = _load(ckpt)
+def test_a_link_that_does_not_hold_costs_one_unused_copy(ckpt, monkeypatch, copies, loop, group, dev):
+    """On CUDA the unused copy is evicted while it may still be in flight: marked for the side stream (``evict``)."""
+    model = _load(ckpt, device=dev)
     hs = offload_handles(model)
     monkeypatch.setenv(BPF_ENV, "1")
     _step(model, loop, group)
@@ -395,7 +397,7 @@ def test_a_link_that_does_not_hold_costs_one_unused_copy(ckpt, monkeypatch, copi
     assert s["unused"] == 1 and s["linked"] == 1                  # the first backward relearns 2 -> 1
     assert hs[2]._bpf_next is hs[1]
     assert len(copies) == _total_copies(loop) + 1                 # the one wasted copy
-    _same_bytes(on, off)
+    _assert_grads(on, off, dev)
 
 
 def test_a_routed_handle_is_never_prefetched(ckpt, monkeypatch, copies):
@@ -459,11 +461,12 @@ def test_flag_off_never_reaches_the_new_path(ckpt, monkeypatch, copies, loop, gr
     assert _ExpertOffload._bpf_tail is None
 
 
-def test_arena_homes_prefetch_the_same_bytes(ckpt, monkeypatch, copies):
+@pytest.mark.parametrize("dev", DEVICES)
+def test_arena_homes_prefetch_the_same_bytes(ckpt, monkeypatch, copies, dev):
     """``E4B_OFFLOAD_ARENA=1`` (a layer's homes packed per dtype): the prefetch copies the arenas and re-views the
     parameters into them, as a synchronous stage does."""
     monkeypatch.setenv("E4B_OFFLOAD_ARENA", "1")
-    model = _load(ckpt)
+    model = _load(ckpt, device=dev)
     hs = offload_handles(model)
     assert all(h._arena_layout is not None for h in hs)
     monkeypatch.setenv(BPF_ENV, "1")
@@ -476,4 +479,61 @@ def test_arena_homes_prefetch_the_same_bytes(ckpt, monkeypatch, copies):
     on = _step(model, "layer_major")
     assert BPF_STATS["issued"] == BPF_STATS["consumed"] == N_LAYERS - 1 and BPF_STATS["unused"] == 0
     assert sum(p == "prefetch" for _, p, _ in copies) == N_LAYERS - 1
-    _same_bytes(on, off)
+    _assert_grads(on, off, dev)
+
+
+def test_an_issued_copy_is_not_bound_before_its_layer_is_staged(ckpt, monkeypatch):
+    """Until its layer is staged, a prefetched layer's parameters stay the 0-element placeholders, so a read of the
+    layer before its stage fails loudly instead of reading a copy that may be in flight."""
+    model = _load(ckpt)
+    hs = offload_handles(model)
+    seen = []
+    real = _ExpertOffload._bpf_issue
+
+    def issue(self):
+        before = BPF_STATS["issued"]
+        real(self)
+        nxt = self._bpf_next
+        if BPF_STATS["issued"] > before:
+            seen.append((nxt.base.gate_up_proj.numel(), nxt.base.down_proj.numel(), nxt.staged))
+
+    monkeypatch.setattr(_ExpertOffload, "_bpf_issue", issue)
+    monkeypatch.setenv(BPF_ENV, "1")
+    _step(model, "layer_major")
+    _step(model, "layer_major")
+    assert seen == [(0, 0, False)] * (N_LAYERS - 1)
+    assert all(h.base.gate_up_proj.numel() == 0 for h in hs[1:]) and hs[0].base.gate_up_proj.numel() > 0
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA: the side stream is a CUDA construct")
+@pytest.mark.parametrize("loop,group", CASES, ids=CASE_IDS)
+def test_a_copy_held_back_on_the_side_stream_changes_nothing(ckpt, monkeypatch, loop, group):
+    """Each prefetch's side stream first sleeps for about 50 ms, so the copy is still running when the host stages its
+    layer: the compute stream's wait on the copy's event is all that keeps the layer's kernels off half-copied memory.
+    With ``E4B_OFFLOAD_STATS=1``, as the lane's box runs: the prefetch copies are timed and the waits recorded."""
+    monkeypatch.setenv("E4B_OFFLOAD_STATS", "1")
+    real = _ExpertOffload._bpf_copy
+
+    def slow(self, stream):
+        if stream is not None:
+            with torch.cuda.stream(stream):
+                torch.cuda._sleep(100_000_000)
+        return real(self, stream)
+
+    model = _load(ckpt, device="cuda")
+    _step(model, loop, group)
+    monkeypatch.setenv(BPF_ENV, "1")
+    _step(model, loop, group)
+    monkeypatch.setenv(BPF_ENV, "0")
+    off = _step(model, loop, group)
+    monkeypatch.setattr(_ExpertOffload, "_bpf_copy", slow)
+    monkeypatch.setenv(BPF_ENV, "1")
+    offload.reset_backward_prefetch_stats()
+    offload.reset_offload_stats()
+    on = _step(model, loop, group)
+    nb = _backwards(loop)
+    assert BPF_STATS["consumed"] == nb * (N_LAYERS - 1) and BPF_STATS["unused"] == 0
+    assert BPF_STATS["in_flight"] > 0                             # the host did meet copies still running
+    rep = offload.offload_stats_report()
+    assert rep["by_policy"]["prefetch"]["stages"] == nb * (N_LAYERS - 1) and rep["stall_ms"] > 0
+    _assert_grads(on, off, "cuda")

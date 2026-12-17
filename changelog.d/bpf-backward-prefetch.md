@@ -15,7 +15,7 @@ on and off between steps.
   stays at two layers inside a backward (one outside it) however far the host runs ahead.
 - **A link that does not hold** costs one unused copy, evicted when the layer that is actually staged is copied.
   Routed, speculative and NVMe-arena handles and inference policies are never prefetched.
-- **Counters:** `engines.offload.BPF_STATS` (`linked`, `issued`, `consumed`, `overlapped`, `waited`, `unused`,
+- **Counters:** `engines.offload.BPF_STATS` (`linked`, `issued`, `consumed`, `ready`, `in_flight`, `unused`,
   `backward_sync`); `reset_backward_prefetch_stats()` zeroes them. With `E4B_OFFLOAD_STATS=1` the copies report as the
   `prefetch` policy, and the compute stream's waits as prefetch stall and slack.
 - **With the flag off** `stage()` is the path as it was, call for call: nothing is learned and every copy is synchronous.

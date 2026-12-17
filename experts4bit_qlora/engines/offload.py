@@ -384,12 +384,15 @@ BPF_ENV = "E4B_BACKWARD_PREFETCH"
 
 #: Backward-prefetch counters, cumulative over the process (:func:`reset_backward_prefetch_stats` zeroes them).
 #: ``linked``: links learned (a backward staged handle B right after handle A, so A's next is B);
-#: ``issued``: next-layer copies started on the side stream; ``consumed``: issued copies a stage() then used, split into
-#: ``overlapped`` (the copy had finished when its layer was staged: ``Event.query()``, never a host wait) and ``waited``
-#: (the compute stream waits on it); ``unused``: issued copies evicted without being used (a link that did not hold);
+#: ``issued``: next-layer copies started on the side stream; ``consumed``: issued copies a stage() then used, split by
+#: ``Event.query()`` (never a host wait) into ``ready`` and ``in_flight``: whether the copy had finished when the HOST
+#: staged its layer. That is a host-time snapshot, not the device's wait: with no host read in the backward the host runs
+#: ahead, and a copy still in flight then may finish long before the device needs it. The device's wait is the prefetch
+#: stall and slack that ``E4B_OFFLOAD_STATS=1`` records. ``unused``: issued copies evicted without being used (a link that
+#: did not hold);
 #: ``backward_sync``: synchronous copies made inside a backward with the flag on (the first layer of each backward,
 #: and every layer of a backward that is still learning its links).
-BPF_STATS = {"linked": 0, "issued": 0, "consumed": 0, "overlapped": 0, "waited": 0, "unused": 0, "backward_sync": 0}
+BPF_STATS = {"linked": 0, "issued": 0, "consumed": 0, "ready": 0, "in_flight": 0, "unused": 0, "backward_sync": 0}
 
 
 def backward_prefetch_requested() -> bool:
@@ -718,6 +721,7 @@ class _ExpertOffload:
     # one, learned, and whether this handle's staged copy was issued by a backward prefetch and not yet used.
     _bpf_next = None
     _bpf_pending = False
+    _bpf_dst = None
 
     def _stage_bpf(self) -> None:
         """:meth:`stage` under ``E4B_BACKWARD_PREFETCH=1``. Outside a backward it is :meth:`stage` as it was, plus one
@@ -728,10 +732,11 @@ class _ExpertOffload:
           The order a backward stages its layers is what the next backward will do again (layer-major or the stock loop,
           any ``moe_group``: the reverse of the forward's layer order), so no router output is needed: a training stage
           is the layer's whole expert stack.
-        - **Stage this layer.** A copy issued for it is waited on (the compute stream waits on its event; no host wait)
-          and it becomes the resident, the previous resident evicted -- the point where the single-slot policy evicts
-          anyway, after the previous layer's backward is enqueued. Otherwise it is copied synchronously, as before, and
-          any issued copy that was not for it is evicted unused.
+        - **Stage this layer.** A copy issued for it is bound to the layer's parameters only now (until then they are the
+          0-element placeholders, so an early read fails loudly) and waited on (the compute stream waits on its event; no
+          host wait); it becomes the resident, the previous resident evicted -- the point where the single-slot policy
+          evicts anyway, after the previous layer's backward is enqueued. Otherwise it is copied synchronously, as
+          before. Either way any issued copy that was not for it is evicted unused.
         - **Prefetch the next.** If this handle has a learned next that is not staged, start its whole-stack copy on the
           side stream now, so it runs while this layer recomputes and runs its backward. At most two layers' experts are
           then on the device: this one and the next.
@@ -748,19 +753,22 @@ class _ExpertOffload:
                     tail._bpf_next = self
                     BPF_STATS["linked"] += 1
             _ExpertOffload._bpf_tail, _ExpertOffload._bpf_tail_task = self, task
-        if self.staged:
-            issued = self._bpf_pending
-            if issued:
-                ev = self.ready_event
-                BPF_STATS["consumed"] += 1
-                BPF_STATS["overlapped" if ev is None or ev.query() else "waited"] += 1
-                self._bpf_pending = False
+        if self._bpf_pending:
+            ev = self.ready_event
+            BPF_STATS["consumed"] += 1
+            BPF_STATS["ready" if ev is None or ev.query() else "in_flight"] += 1
+            for h in list(cls._staged_now):  # any other issued copy is unused
+                if h is not self:
+                    h.evict()
+            if _ExpertOffload._resident is not None and _ExpertOffload._resident is not self:
+                _ExpertOffload._resident.evict()
+            dst, self._bpf_dst, self._bpf_pending = self._bpf_dst, None, False
+            cls._staged_now.discard(self)
+            self._bpf_bind(dst)               # bound only now: before this, a read of the layer hits the placeholder
+            self._consume_ready_event()       # the compute stream waits on the copy before anything reads it
+            _ExpertOffload._resident = self
+        elif self.staged:
             self._consume_ready_event()  # a prefetched copy may still be in flight on the side stream
-            if issued:
-                cls._staged_now.discard(self)
-                if _ExpertOffload._resident is not None and _ExpertOffload._resident is not self:
-                    _ExpertOffload._resident.evict()
-                _ExpertOffload._resident = self
         else:
             for h in list(cls._staged_now):  # an issued copy for another layer (unused), or inference leftovers
                 if h is not self:
@@ -776,16 +784,17 @@ class _ExpertOffload:
             self._bpf_issue()
 
     def _bpf_issue(self) -> None:
-        """Start the learned next layer's whole-stack copy (see :meth:`_stage_bpf` and :meth:`_bpf_copy`)."""
+        """Start the learned next layer's whole-stack copy (see :meth:`_stage_bpf` and :meth:`_bpf_copy`). The copy is
+        held on the handle, not bound to its parameters, until the layer is staged."""
         nxt = self._bpf_next
-        if nxt is None or nxt is self or nxt.staged or nxt.device != self.device:
+        if nxt is None or nxt is self or nxt.staged or nxt._bpf_pending or nxt.device != self.device:
             return
         if (nxt._routed_only or nxt._routed_in_train or nxt._prefetch_next is not None or nxt._spec_dev is not None
                 or getattr(nxt, "_superseded", False)
                 or type(nxt)._copy_home_to_device is not _ExpertOffload._copy_home_to_device):
             return                       # routed, inference-linked, speculative, taken over, or homes this class did not build
         stream = _bpf_copy_stream(nxt.device)
-        nxt._bpf_copy(stream)
+        nxt._bpf_dst = nxt._bpf_copy(stream)
         if stream is not None:
             evt = torch.cuda.Event(enable_timing=True) if _stats_enabled() else torch.cuda.Event()
             evt.record(stream)
@@ -794,24 +803,23 @@ class _ExpertOffload:
         type(nxt)._staged_now.add(nxt)
         BPF_STATS["issued"] += 1
 
-    def _bpf_copy(self, stream) -> None:
-        """A backward prefetch's copy of this handle's whole stack. The destinations are allocated on the CURRENT (compute)
-        stream, the pool every synchronous stage uses, and the copies run on ``stream`` after it waits for the compute
-        stream's work so far. So a destination can reuse, at once and in stream order, the block the previous layer just
-        freed, and device memory stays at two layers however far the host runs ahead of the device. (A destination
-        allocated on the side stream would be freed under the compute stream's ``record_stream``, and every prefetch
-        issued before the device caught up would need a new block.) The compute stream waits on the copy's event before
-        it reads the layer (:meth:`_consume_ready_event`), so the frees that follow are ordered after the copy; an unused
-        prefetch is marked for the side stream when it is evicted (:meth:`evict`). ``stream=None`` (no CUDA): the same
-        allocation and copies, inline."""
+    def _bpf_copy(self, stream) -> dict:
+        """A backward prefetch's copy of this handle's whole stack; returns the destinations (per tensor name, or per
+        dtype for arena homes). They are allocated on the CURRENT (compute) stream, the pool every synchronous stage uses,
+        with each home's layout (``empty_like``), and the copies run on ``stream`` after it waits for the compute stream's
+        work so far. So a destination can reuse, at once and in stream order, the block the previous layer just freed,
+        and device memory stays at two layers however far the host runs ahead of the device. (A destination allocated on
+        the side stream would be freed under the compute stream's ``record_stream``, and every prefetch issued before the
+        device caught up would need a new block.) The compute stream waits on the copy's event before it reads the layer
+        (:meth:`_consume_ready_event`), so the frees that follow are ordered after the copy; an unused prefetch is marked
+        for the side stream when it is evicted (:meth:`evict`). ``stream=None`` (no CUDA): the same allocation and
+        copies, inline."""
         stats = _stats() if (_stats_enabled() and stream is not None) else None
-        names = self._param_names + self._buffer_names
         if self._arena_layout is not None:
-            dst = {dt: torch.empty(a.shape, dtype=a.dtype, device=self.device) for dt, a in self._arena_cpu.items()}
-            pairs = [(dst[dt], a) for dt, a in self._arena_cpu.items()]
+            src = dict(self._arena_cpu)
         else:
-            dst = {n: torch.empty(self.home[n].shape, dtype=self.home[n].dtype, device=self.device) for n in names}
-            pairs = [(dst[n], self.home[n]) for n in names]
+            src = {n: self.home[n] for n in self._param_names + self._buffer_names}
+        dst = {k: torch.empty_like(h, device=self.device) for k, h in src.items()}
         ctx = contextlib.nullcontext()
         if stream is not None:
             stream.wait_stream(torch.cuda.current_stream(self.device))
@@ -820,12 +828,16 @@ class _ExpertOffload:
             if stats is not None:
                 start = torch.cuda.Event(enable_timing=True)
                 start.record(stream)
-            for d, h in pairs:
-                d.copy_(h, non_blocking=True)
+            for k, h in src.items():
+                dst[k].copy_(h, non_blocking=True)
             if stats is not None:
                 end = torch.cuda.Event(enable_timing=True)
                 end.record(stream)
                 stats.record_copy(start, end, self._stage_nbytes, self._stage_ncopies, "prefetch")
+        return dst
+
+    def _bpf_bind(self, dst) -> None:
+        """Point the base's tensors at a consumed prefetch's destinations (as :meth:`_copy_home_to_device` does)."""
         b = self.base
         if self._arena_layout is not None:
             for n in self._param_names:
@@ -1046,15 +1058,16 @@ class _ExpertOffload:
             # would be paid for twice. The buffer is small (one layer) and bounded
             # by the lookahead distance.
             return
-        b = self.base
-        if self._bpf_pending and self.ready_event is not None:
+        if self._bpf_pending:
             # An unused backward prefetch: its copy may still run on the side stream into blocks allocated on the compute
             # stream. Mark them for the side stream, so the allocator reuses them only after that copy.
-            side = _bpf_copy_stream(self.device)
-            for n in self._param_names:
-                b._parameters[n].data.record_stream(side)
-            for n in self._buffer_names:
-                b._buffers[n].record_stream(side)
+            if self.ready_event is not None:
+                side = _bpf_copy_stream(self.device)
+                for t in self._bpf_dst.values():
+                    t.record_stream(side)
+            self._bpf_dst, self._bpf_pending = None, False
+            BPF_STATS["unused"] += 1
+        b = self.base
         for n in self._param_names:
             b._parameters[n].data = _placeholder(self.device, self.home[n].dtype)
         for n in self._buffer_names:
@@ -1062,9 +1075,6 @@ class _ExpertOffload:
         self._staged_dev = None  # drop our reference to the device arena(s); the param views are now placeholders
         self.staged = False
         self.ready_event = None
-        if self._bpf_pending:                 # a backward prefetch evicted before its layer was staged
-            self._bpf_pending = False
-            BPF_STATS["unused"] += 1
         cls = type(self)
         cls._staged_now.discard(self)
         if _ExpertOffload._resident is self:
