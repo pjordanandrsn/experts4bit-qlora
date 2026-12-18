@@ -2162,7 +2162,9 @@ priori from the host link. It holds on Mixtral-8x7B on one RTX 4090: 2.118× (th
 11.386 s against 5.372 / 5.375 s), inside the band [1.5, 2.6] predicted a priori, at 5.64 GiB peak against 5.72.
 In the RTX 5090 configuration, on another host, the opt-in `layer_major_step(..., moe_group=4)` (each layer's MoE block
 dispatched once for the step's four micro-batches; the default is 1) steps 1.321× as fast as `moe_group=1` (the smaller
-of two pairs; 1.532 / 1.517 s against 1.146 / 1.148 s), with the held-out loss within 0.0028 and 0.55 GiB more peak.
+of two pairs; 1.532 / 1.517 s against 1.146 / 1.148 s), with the held-out loss within XMB's 0.02 bar on its two draws an
+arm and 0.55 GiB more peak. At 12 draws an arm its held-out shift is +0.011 (standard error 0.007), unresolved against
+that bar ([XN3](../bench/xn3/RESULTS-xn3.md); #2272).
 Its losses and gradients are not the same bytes. `moe_group=2` failed the held-out check (0.0216 against 0.02; #2253).
 `e4b.train.p137.layer-major-offload.qwen3.4090.2026-10-18` ([P137](../bench/p137/RESULTS-p137.md)),
 `e4b.train.p140.layer-major-offload.qwen3.5090.2026-10-18` ([P140](../bench/p140/RESULTS-p140.md)),
