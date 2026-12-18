@@ -84,6 +84,7 @@ ALWAYS: tuple[str, ...] = (
     "tests/test_changelog_fragments.py",       # the real changelog.d/ passes --check
     "tests/test_check_claims_register.py",     # every evidence path the register names exists
     "tests/test_ci_scope.py",                  # this file's own rules
+    "tests/test_ci_shard.py",                  # every test file lands in exactly one full-path shard
     "tests/test_ci_workflow_shape.py",         # no required job can skip
     "tests/test_drive_ssh_known_hosts.py",     # every bench/**/*_drive.sh
     "tests/test_drive_tail_codes.py",          # every bench/**/*_drive.sh and *.sh
