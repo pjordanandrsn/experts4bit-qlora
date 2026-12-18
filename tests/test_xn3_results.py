@@ -43,7 +43,7 @@ KIT_SHA256 = {
     "bench/xn3/xn3_reduce.py": "d83d05f0fa75e7f6df31aeb2728605a4182d8e4581f331cc2a31316bb13613f9",
     "bench/xn3/xn3_run.sh": "787b8222c494cbed119bc56102c39271bb66c39fb560a2e70bb713a545b30361",
     "tests/test_xn3_kit.py": "ac1d9fd0ff1345df2022509643da96e59d855aa4d830e0607ee893b555a6def3",
-    "changelog.d/xn3-registered-2253.md": "a851147471b67d2208a02f0ed7cd98b13d398cd503f110b2441227b196eb56db",
+    # "changelog.d/xn3-registered-2253.md" was folded into CHANGELOG.md by release 0.59.0 (no longer a file).
 }
 # staged copies of committed code, by the tree path whose bytes they hold
 STAGED_CODE = {
