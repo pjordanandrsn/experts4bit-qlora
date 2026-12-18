@@ -39,7 +39,7 @@
    "reason": "under the 20 MB/s Hugging Face floor for bpf-5090-3 (BPF Amendment 3, kept by BPH-PREREG.md)"
   }
  ],
- "command": "GNF4_SHA=30adb1bfa76f95f9ce4a4c29734b8f36de907eca TC1_BOX=A TC1_RUNNER=bph_run.sh TC1_EXTRA_STAGE=\"bench/bph/bph_run.sh bench/bph/bph_box.py bench/bph/bph_reduce.py bench/p140/p140_box.py $HOME/p140-data/data.json\" bash bench/bph/bph_drive.sh",
+ "command": "GNF4_SHA=30adb1bfa76f95f9ce4a4c29734b8f36de907eca TC1_BOX=A TC1_RUNNER=bph_run.sh TC1_EXTRA_STAGE=\"bench/bph/bph_run.sh bench/bph/bph_box.py bench/bph/bph_reduce.py bench/p140/p140_box.py bench/common/host_facts.py $HOME/p140-data/data.json\" bash bench/bph/bph_drive.sh",
  "command_cwd": "e4b",
  "guards": [
   {

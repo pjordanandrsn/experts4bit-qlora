@@ -2,7 +2,8 @@
 # bench/bph/bph_run.sh -- lane BPH, BOX side (bench/bph/BPH-PREREG.md; #2291). BPF's runner (bench/bpf/bpf_run.sh) by named
 # substitution, with one more refusal before the install: the host's single-thread loop under its floor (rc 33). Started by
 # bench/tc1/tc1_drive.sh as its TC1_RUNNER (TC1_EXTRA_STAGE carries this file, bph_box.py, bph_reduce.py,
-# bench/p140/p140_box.py and the data slice data.json), so it speaks tc1_drive's contract: the nonce handshake
+# bench/p140/p140_box.py, bench/common/host_facts.py and the data slice data.json), so it speaks tc1_drive's contract: the
+# nonce handshake
 # (TC1_RUN_NONCE within 30 s), summary.txt one line per finished phase, TC1_EXIT_CODE.<nonce> / TC1_SUCCESS.<nonce> /
 # TP_DONE.<nonce> at the end -- a refusal writes them too.
 # One process (bph_box.py): one load of Qwen3-30B-A3B, the warm-up, the census, the interleaved speed run (arms off1 on1 off4
@@ -36,19 +37,15 @@ BAD=$(env | cut -d= -f1 | grep -E '^(E4B_|GNF4_|NF4_QLORA_)|^(LAYER_MAJOR|OFFLOA
 export HF_HUB_DISABLE_XET=1 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True TOKENIZERS_PARALLELISM=false
 export CUBLAS_WORKSPACE_CONFIG=:4096:8   # RPR's: in the box process's starting environment, for the probe's deterministic mode
 echo "KNOBS e4b=$E4B_SHA gnf4=$GNF4_SHA model=$QWEN@$QWEN_REV min_disk_gb=$MIN_DISK_GB min_ram_gb=$MIN_RAM_GB cublas=$CUBLAS_WORKSPACE_CONFIG" | tee -a summary.txt
-for f in bph_box.py bph_reduce.py p140_box.py data.json; do [ -s "$W/$f" ] || { echo "STAGE MISSING: $f" | tee -a summary.txt; finish 9; }; done
-# ---- the host's single-thread loop, before anything else runs on it: the launcher probe's code and count, best of three,
-# with the image's Python (comparable only at the probe's minor). Under the floor, or another minor: a host refusal (rc 33).
-CPU_PROBE=$(python - <<'PYC' 2>/dev/null | tail -1
-import sys, time
-best = None
-for _ in range(3):
-    t0, x = time.perf_counter(), 0
-    for i in range(1_000_000):
-        x = (x + i * 7) & 0xFFFF
-    dt = time.perf_counter() - t0
-    best = dt if best is None or dt < best else best
-print(f"{sys.version_info[0]}{sys.version_info[1]} {1_000_000 / best / 1e6:.2f}")
+for f in bph_box.py bph_reduce.py p140_box.py host_facts.py data.json; do [ -s "$W/$f" ] || { echo "STAGE MISSING: $f" | tee -a summary.txt; finish 9; }; done
+# ---- the host's single-thread loop, before anything else runs on it: the launcher probe's own function, called from e4b's
+# byte-identical bench/common/host_facts.py (staged flat into $W), so the loop runs on a function's locals exactly as the
+# probe's does (a module-level copy of the loop reads about half as fast). The image's Python (comparable only at the
+# probe's minor). Under the floor, or another minor: a host refusal (rc 33).
+CPU_PROBE=$(cd "$W" && python - <<'PYC' 2>/dev/null | tail -1
+import sys
+import host_facts
+print(f"{sys.version_info[0]}{sys.version_info[1]} {host_facts.cpu_loop_mops():.2f}")
 PYC
 )
 read -r CPU_PY CPU_MOPS <<< "${CPU_PROBE:-none 0}"

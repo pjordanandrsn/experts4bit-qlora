@@ -86,12 +86,123 @@ def test_the_reducer_holds_the_registered_bars():
         assert f"tests/{f}" in run, f
 
 
-def test_the_floor_runs_before_anything_is_installed_and_is_the_probe_s_loop():
-    """The floor's loop is the launcher probe's (the same code and count), and it refuses before the first install."""
+def _floor_code():
+    """The runner's floor: the Python it feeds the interpreter (between ``<<'PYC'`` and ``PYC``, the first such block)."""
+    run = _read("bench", "bph", "bph_run.sh")
+    m = re.search(r"^# ---- the host's single-thread loop.*?<<'PYC'[^\n]*\n(.*?)^PYC$", run, re.M | re.S)
+    assert m, "the runner's floor block is gone"
+    return m.group(1)
+
+
+def test_the_floor_runs_before_anything_is_installed():
     run = _read("bench", "bph", "bph_run.sh")
     assert run.index("finish 33") < run.index("pip install") and run.index("finish 33") < run.index("apt-get")
-    assert "for i in range(1_000_000):\n        x = (x + i * 7) & 0xFFFF" in run
-    assert "for _ in range(3):" in run and "1_000_000 / best / 1e6" in run
+    assert "host_facts.py" in run and "bench/common/host_facts.py" in _read("bench", "bph", "bph_manifest_template.json")
+
+
+def test_the_floor_loop_runs_in_a_function_as_the_probe_s_does():
+    """The launcher's probe times its loop inside ``def cpu_loop_mops()`` (fast locals); a module-level copy of the loop
+    reads about half as fast under Python 3.11, which would refuse most fast hosts. The runner's floor must call the
+    function, and the function's loop must sit in a FunctionDef."""
+    import ast
+    tree = ast.parse(_read("bench", "common", "host_facts.py"))
+    fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "cpu_loop_mops")
+    assert any(isinstance(n, ast.For) for n in ast.walk(fn))
+    floor = ast.parse(_floor_code())
+    assert not any(isinstance(n, (ast.For, ast.While)) for n in ast.walk(floor)), "a loop at the floor's module level"
+    calls = [n for n in ast.walk(floor) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)]
+    assert any(c.func.attr == "cpu_loop_mops" and getattr(c.func.value, "id", None) == "host_facts" for c in calls)
+
+
+def test_the_floor_reads_what_the_probe_reads():
+    """The runner's floor code and ``host_facts.cpu_loop_mops()`` back to back in one process: within [0.85, 1.15]."""
+    code = ("import io, contextlib, sys\n"
+            "buf = io.StringIO()\n"
+            "with contextlib.redirect_stdout(buf):\n"
+            f"    exec(compile({_floor_code()!r}, 'floor', 'exec'), {{'__name__': '__main__'}})\n"
+            "floor = float(buf.getvalue().split()[-1])\n"
+            "import host_facts\n"
+            "probe = host_facts.cpu_loop_mops()\n"
+            "print(floor / probe)\n")
+    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
+                       cwd=os.path.join(ROOT, "bench", "common"))
+    assert r.returncode == 0, r.stderr
+    ratio = float(r.stdout.split()[-1])
+    assert 0.85 <= ratio <= 1.15, ratio
+
+
+def test_device_intervals_and_profiled_on_stand_ins(monkeypatch):
+    """The busy share's two pieces on stand-ins: CPU records dropped, user annotations dropped, overlapping streams merged
+    by union_ns, a Memset is not a kernel; the fallback path through prof.events(); profiled() with CUDA and the
+    profiler patched."""
+    torch = pytest.importorskip("torch")
+    from torch.autograd import DeviceType
+    box = _box()
+
+    class KE:
+        def __init__(self, dev, start, dur, name, ann=False):
+            self._d, self._s, self._u, self._n, self._a = dev, start, dur, name, ann
+
+        def device_type(self):
+            return self._d
+
+        def start_ns(self):
+            return self._s
+
+        def duration_ns(self):
+            return self._u
+
+        def name(self):
+            return self._n
+
+        def is_user_annotation(self):
+            return self._a
+
+    class Prof:
+        def __init__(self, kineto=None, events=()):
+            self.profiler = type("X", (), {"kineto_results": type("K", (), {"events": lambda s: kineto})()})()
+            self._events = list(events)
+
+        def events(self):
+            return self._events
+
+    cuda, cpu = DeviceType.CUDA, DeviceType.CPU
+    kin = [KE(cpu, 0, 1000, "aten::mm"), KE(cuda, 100, 50, "gemm"), KE(cuda, 120, 60, "Memcpy HtoD (Pinned -> Device)"),
+           KE(cuda, 300, 10, "Memset (Device)"), KE(cuda, 0, 999, "ProfilerStep#1", ann=True)]
+    ivs, src = box.device_intervals(Prof(kineto=kin))
+    assert src == "kineto_results" and sorted(ivs) == [(100, 150, True), (120, 180, False), (300, 310, False)]
+    assert box.union_ns([(s, e) for s, e, _ in ivs]) == 90 and box.union_ns([(s, e) for s, e, k in ivs if k]) == 50
+
+    class FE:
+        def __init__(self, dev, s_us, e_us, name):
+            self.device_type, self.name = dev, name
+            self.time_range = type("T", (), {"start": s_us, "end": e_us})()
+
+    ivs, src = box.device_intervals(Prof(kineto=[], events=[FE(cpu, 0, 5, "x"), FE(cuda, 1, 3, "k"), FE(cuda, 2, 6, "Memcpy")]))
+    assert src == "events" and sorted(ivs) == [(1000, 3000, True), (2000, 6000, False)]
+
+    class Ctx:
+        def __init__(self, *a, **kw):
+            self.profiler = Prof(kineto=[KE(cuda, 0, 400_000_000, "gemm"), KE(cuda, 200_000_000, 400_000_000, "Memcpy")]
+                                 ).profiler
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def events(self):
+            return []
+
+    import torch.profiler as tp
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr(tp, "profile", Ctx)
+    monkeypatch.setattr(box, "present", lambda *a, **k: {"wall_s": 1.0, "by_policy": {"sync": 95}, "bpf": {}})
+    rec = box.profiled(None, None, None, "off1", None)
+    assert rec["source"] == "kineto_results" and rec["n_device_records"] == 2 and rec["n_kernels"] == 1
+    assert rec["busy_share"] == pytest.approx(0.6) and rec["compute_share"] == pytest.approx(0.4)
+    assert rec["busy_s"] == pytest.approx(0.6) and rec["span_s"] == pytest.approx(0.6)
 
 
 def test_the_premise_count_is_the_collected_one():
@@ -252,6 +363,7 @@ def test_cpu_rehearsal_of_the_box_and_the_reducer(tmp_path):
     busy = json.loads((out / "busy.json").read_text())
     assert set(busy["arms"]) == set(bph_reduce.ARMS)
     assert all(b.get("skipped") and b.get("busy_share") is None and b.get("error") is None for b in busy["arms"].values())
+    assert busy["error"] is None and busy["warm_profiler"]["skipped"]
     probe = json.loads((out / "probe.json").read_text())
     assert probe["error"] is None and set(probe["arms"]) == set(bph_reduce.PROBE_TAGS)
     assert all(a.get("error") is None and len(a["steps"]) == 3 for a in probe["arms"].values())

@@ -34,6 +34,10 @@ SELF_LO, SELF_HI = 0.98, 1.02
 BAR, SLOWER = 1.05, 0.98                                # the bar borrowed from RPX Amendment 1, A1.3
 HIDDEN_BAND = (0.5, 1.0)
 GPU_BOUND, HOST_BOUND = 0.90, 0.70                     # the host's class, from off1's busy share (REPORTING)
+UNINFORMATIVE = {                                       # Amendment 2, A2.3: reported, and labelled as carrying nothing
+    "reserved_delta_bytes": "the allocator's reserve only grows within a process: a later peak includes an earlier one",
+    "reserved_inside_report": "the same",
+    "on_peak_vs_p140_stock": "a moe_group 4 step against P140's stock moe_group 1 loop, for the g = 4 block"}
 MEM_BAR = STAGING_BYTES + 16 * 2 ** 20                  # 356,515,840 B
 RESERVED_REPORT = STAGING_BYTES + 64 * 2 ** 20
 P140_STOCK_PEAK = 8.41e9
@@ -347,7 +351,8 @@ def p3(speed, block):
     return {"verdict": "HELD" if max(d.values()) <= MEM_BAR else "FALSIFIED", "delta_bytes": d, "bar_bytes": MEM_BAR,
             "delta_vs_one_staging": {x: v - STAGING_BYTES for x, v in d.items()}, "reserved_delta_bytes": dr,
             "reserved_inside_report": max(dr.values()) <= RESERVED_REPORT,
-            "on_peak_vs_p140_stock": {x: peak[(on, x)] - P140_STOCK_PEAK for x in "ab"}}
+            "on_peak_vs_p140_stock": {x: peak[(on, x)] - P140_STOCK_PEAK for x in "ab"},
+            "uninformative": UNINFORMATIVE}
 
 
 def busy_read(busy, speed):
@@ -363,14 +368,22 @@ def busy_read(busy, speed):
         timed = [p["wall_s"] for st in (speed or {}).get("steps", [])[WARM:] for p in st.get("presentations", [])
                  if p.get("arm") == arm and "wall_s" in p]
         tm = med(timed) if timed else None
+        s0 = [p["wall_s"] for p in ((speed or {}).get("steps") or [{}])[0].get("presentations", [])
+              if p.get("arm") == arm and p.get("draw") == "b" and "wall_s" in p]
+        s0 = s0[0] if s0 else None                   # the arm's step-0 b draw: step 0's batches, not the cold a draw
         out["arms"][arm] = {k: r.get(k) for k in ("busy_share", "compute_share", "busy_s", "compute_s", "wall_s",
                                                     "n_device_records", "source", "error", "skipped")}
         out["arms"][arm]["timed_median_wall_s"] = tm
         out["arms"][arm]["profiled_over_timed"] = (r["wall_s"] / tm) if (tm and r.get("wall_s")) else None
+        out["arms"][arm]["step0_b_wall_s"] = s0      # Amendment 2, A2.1: the profiler's cost against step 0
+        out["arms"][arm]["profiled_over_step0_b"] = (r["wall_s"] / s0) if (s0 and r.get("wall_s")) else None
+        out["arms"][arm]["busy_over_step0_b"] = (r["busy_s"] / s0) if (s0 and r.get("busy_s") is not None) else None
     b = out["arms"]["off1"].get("busy_share")
     out["class"] = None if b is None else ("GPU-bound" if b >= GPU_BOUND else "host-bound" if b <= HOST_BOUND
                                            else "mixed")
     out["thresholds"] = {"gpu_bound": GPU_BOUND, "host_bound": HOST_BOUND}
+    out["warm_profiler"] = busy.get("warm_profiler")
+    out["error"] = busy.get("error")
     return out
 
 
@@ -567,6 +580,9 @@ def self_test():
     assert abs(v["speed"]["4"]["per_draw"]["a"]["S"] - 1.80 / 1.30) < 1e-9
     assert v["census"]["on1-off1"] == 0 and v["census"]["on4-off4"] == 0
     assert abs(v["speed"]["1"]["reporting"]["D_s"] - 47 * 0.015) < 1e-9
+    b1 = v["busy"]["arms"]["off1"]
+    assert abs(b1["profiled_over_step0_b"] - 1.05) < 1e-9 and abs(b1["busy_over_step0_b"] - 1.0 / 2.24) < 1e-9
+    assert set(v["P3_1"]["uninformative"]) == {"reserved_delta_bytes", "reserved_inside_report", "on_peak_vs_p140_stock"}
     assert 0.8 < v["busy"]["arms"]["off1"]["profiled_over_timed"] < 1.1          # the fixture's timed walls carry jitter
     case("g = 1 even, g = 4 gains", _fake({"off1": 2.4, "on1": 2.41, "off4": 1.9, "on4": 1.6}), "VALID",
          **{"Q1.verdict": "NO_GAIN", "Q4.verdict": "LICENSED"})
@@ -596,6 +612,13 @@ def self_test():
     r = _fake()
     r["busy"] = None
     case("no busy record: no class, still VALID", r, "VALID", **{"busy.class": None})
+    r = _fake()
+    r["busy"] = {**r["busy"], "arms": {}, "error": {"type": "RuntimeError", "message": "x"}}
+    case("the busy shares raised: no class, still VALID", r, "VALID", **{"busy.class": None, "busy.error.type": "RuntimeError"})
+    r = _fake()
+    r["busy"]["warm_profiler"] = {"error": {"type": "RuntimeError", "message": "cupti"}}
+    case("the warm-up profiler raised: reported, the class still read", r, "VALID",
+         **{"busy.class": "GPU-bound", "busy.warm_profiler.error.type": "RuntimeError"})
     # section 1
     for k, bad in (("torch", "2.9.0+cu128"), ("gnf4_commit", "b" * 40), ("model_revision", "c" * 40),
                    ("cublas_workspace_config", None), ("e4b_sha_env", "b" * 40)):

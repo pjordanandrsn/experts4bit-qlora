@@ -240,7 +240,7 @@ def load(model_dir, device, smoke):
         from experts4bit_qlora.engines.fast import enable_fast_train
         n_fast = enable_fast_train(model, dgrad=True)
         if n_fast <= 0:
-            raise SystemExit(f"BPF REFUSED: enable_fast_train patched {n_fast} modules")
+            raise SystemExit(f"BPH REFUSED: enable_fast_train patched {n_fast} modules")
     else:
         from experts4bit_qlora.engines.ckpt_offload import enable_checkpoint_offload
         enable_checkpoint_offload(model, explicit=False, mode="reentrant")     # the checkpoint the fused path installs
@@ -455,7 +455,7 @@ def device_intervals(prof):
     out = []
     try:
         for e in prof.profiler.kineto_results.events():
-            if e.device_type() != DeviceType.CUDA:
+            if e.device_type() != DeviceType.CUDA or (hasattr(e, "is_user_annotation") and e.is_user_annotation()):
                 continue
             s = e.start_ns() if hasattr(e, "start_ns") else e.start_us() * 1000
             d = e.duration_ns() if hasattr(e, "duration_ns") else e.duration_us() * 1000
@@ -465,7 +465,7 @@ def device_intervals(prof):
     except Exception:
         out = []
     for e in prof.events():
-        if getattr(e, "device_type", None) == DeviceType.CUDA:
+        if getattr(e, "device_type", None) == DeviceType.CUDA and not getattr(e, "is_user_annotation", False):
             out.append((int(e.time_range.start * 1000), int(e.time_range.end * 1000),
                         not e.name.startswith(("Memcpy", "Memset"))))
     return out, "events"
@@ -493,12 +493,30 @@ def profiled(model, batches, w, arm, handles):
             "by_policy": pr.get("by_policy"), "bpf": pr.get("bpf")}
 
 
+def warm_profiler():
+    """Amendment 2, A2.1: one throwaway profiler region with CUDA activity only, around a small device operation, so the
+    profiler's first-use setup does not land in off1's profiled presentation. Nothing from it is kept; a raise is
+    returned (and the arms still run). On a CPU there is nothing to warm."""
+    import torch
+    if not torch.cuda.is_available():
+        return {"skipped": "no CUDA (the CPU rehearsal)", "error": None}
+    from torch.profiler import ProfilerActivity, profile
+    try:
+        with profile(activities=[ProfilerActivity.CUDA]):
+            x = torch.ones(1024, device="cuda")
+            (x * 2).sum().item()
+            torch.cuda.synchronize()
+        return {"error": None}
+    except Exception as e:
+        return {"error": _err(e)}
+
+
 def busy(model, named, snapshot, handles, plan, pad_id, device):
     """The busy shares, after the speed run: per arm in the warm-up's order, a reset, one untimed presentation at the
     snapshot (the layers then stand as in a steady step), the gradients set to None (as a timed presentation's
     ``zero_grad`` does), then one profiled presentation. A raise is recorded for that arm and the next arm runs: nothing
     here gates the reading."""
-    out = {"arms": {}, "error": None}
+    out = {"arms": {}, "error": None, "warm_profiler": warm_profiler()}
     batches = [P.pad(mb, pad_id, device) for mb in plan[0]]
     w = P.weights_of(batches)
     for arm in ARMS:
@@ -514,7 +532,10 @@ def busy(model, named, snapshot, handles, plan, pad_id, device):
         print("BPH_BUSY " + json.dumps({"arm": arm, **{k: rec.get(k) for k in ("wall_s", "busy_share", "compute_share",
                                                                             "n_device_records", "source", "error")}}),
               flush=True)
-    reset(model, named, snapshot, handles)
+    try:
+        reset(model, named, snapshot, handles)
+    except Exception as e:                              # recorded; the probe resets again before each arm
+        out["error"] = _err(e)
     return out
 
 
@@ -643,7 +664,11 @@ def run(a):
             sp = speed_run(model, named, snapshot, handles, plan, pad_id, device, opt_cls)
             _dump(a.outdir, "speed.json", {**common, **sp})
             if sp["error"] is None:
-                bz = busy(model, named, snapshot, handles, plan, pad_id, device)
+                try:                                    # REPORTING only: a raise here never costs the probe
+                    bz = busy(model, named, snapshot, handles, plan, pad_id, device)
+                except Exception as e:
+                    bz = {"arms": {}, "error": _err(e)}
+                    print("BPH_BUSY_ERROR " + json.dumps(bz["error"])[:400], flush=True)
                 _dump(a.outdir, "busy.json", {**common, **bz})
     else:
         print("BPH_STOP the warm-up raised " + json.dumps(wu["error"])[:400], flush=True)
