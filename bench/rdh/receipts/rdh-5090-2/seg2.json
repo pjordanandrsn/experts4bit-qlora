@@ -1,0 +1,1976 @@
+{
+ "segment": 2,
+ "release": "N",
+ "model": "/root/.cache/huggingface/hub/models--Qwen--Qwen3-30B-A3B/snapshots/ad44e777bcd18fa416d9da3bd8f70d33ebb85d39",
+ "versions": {
+  "e4b": "0.59.0",
+  "e4b_dist": "0.59.0",
+  "e4b_file": "/root/rdh/venv-N/lib/python3.11/site-packages/experts4bit_qlora/__init__.py",
+  "gnf4": "0.51.0",
+  "gnf4_file": "/root/rdh/venv-N/lib/python3.11/site-packages/nf4_grouped.py",
+  "torch": "2.8.0+cu128",
+  "transformers": "5.18.0",
+  "bitsandbytes": "0.50.2",
+  "huggingface_hub": "1.33.0",
+  "prefix": "/root/rdh/venv-N",
+  "gpu": "NVIDIA GeForce RTX 5090",
+  "cc": [
+   12,
+   0
+  ],
+  "model_revision": "ad44e777bcd18fa416d9da3bd8f70d33ebb85d39",
+  "kit_sha": "958f803b3f866842fe308888cfeebd39a71a2371",
+  "pycache_prefix": "/root/rdh/pycache-01b06bceb30c2ab00b7d089dbeef295a4788589a421572896eae7942899823fb"
+ },
+ "recipe": {
+  "seq": 2048,
+  "mb_rows": 2,
+  "accum": 4,
+  "steps": 14,
+  "warm": 2,
+  "timed": 12,
+  "pres": 4,
+  "seed": 3407,
+  "lr": 0.0002,
+  "r": 16,
+  "alpha": 16,
+  "rows": [
+   [
+    0,
+    1,
+    3,
+    2
+   ],
+   [
+    1,
+    2,
+    0,
+    3
+   ],
+   [
+    2,
+    3,
+    1,
+    0
+   ],
+   [
+    3,
+    0,
+    2,
+    1
+   ]
+  ],
+  "segments": [
+   "A",
+   "N",
+   "N",
+   "A",
+   "N",
+   "A",
+   "A",
+   "N"
+  ]
+ },
+ "n_fast": 48,
+ "n_offloaded": 48,
+ "ckpt": {
+  "layers": 48,
+  "skipped": null,
+  "mode": "reentrant"
+ },
+ "qkv": {
+  "fused": 0,
+  "refused": [
+   "model.layers.0.self_attn",
+   "model.layers.1.self_attn",
+   "model.layers.10.self_attn",
+   "model.layers.11.self_attn",
+   "model.layers.12.self_attn",
+   "model.layers.13.self_attn",
+   "model.layers.14.self_attn",
+   "model.layers.15.self_attn",
+   "model.layers.16.self_attn",
+   "model.layers.17.self_attn",
+   "model.layers.18.self_attn",
+   "model.layers.19.self_attn",
+   "model.layers.2.self_attn",
+   "model.layers.20.self_attn",
+   "model.layers.21.self_attn",
+   "model.layers.22.self_attn",
+   "model.layers.23.self_attn",
+   "model.layers.24.self_attn",
+   "model.layers.25.self_attn",
+   "model.layers.26.self_attn",
+   "model.layers.27.self_attn",
+   "model.layers.28.self_attn",
+   "model.layers.29.self_attn",
+   "model.layers.3.self_attn",
+   "model.layers.30.self_attn",
+   "model.layers.31.self_attn",
+   "model.layers.32.self_attn",
+   "model.layers.33.self_attn",
+   "model.layers.34.self_attn",
+   "model.layers.35.self_attn",
+   "model.layers.36.self_attn",
+   "model.layers.37.self_attn",
+   "model.layers.38.self_attn",
+   "model.layers.39.self_attn",
+   "model.layers.4.self_attn",
+   "model.layers.40.self_attn",
+   "model.layers.41.self_attn",
+   "model.layers.42.self_attn",
+   "model.layers.43.self_attn",
+   "model.layers.44.self_attn",
+   "model.layers.45.self_attn",
+   "model.layers.46.self_attn",
+   "model.layers.47.self_attn",
+   "model.layers.5.self_attn",
+   "model.layers.6.self_attn",
+   "model.layers.7.self_attn",
+   "model.layers.8.self_attn",
+   "model.layers.9.self_attn"
+  ]
+ },
+ "load_s": 70.5,
+ "h2d": {
+  "pcie": "NVIDIA GeForce RTX 5090, 4, 4, 16, 16",
+  "ceiling_pinned_gbps": 22.283082395127362,
+  "ceiling_pageable_gbps": 17.50259202609363
+ },
+ "adapter_sha_snapshot": "505f1b1c45517969cd7f5c7536a901dd2f11fec47570ef5a836d235bfbb625ca",
+ "warmup": {
+  "calls": [
+   {
+    "arm": "B",
+    "wall_s": 6.716275512007996,
+    "losses_hex": [
+     "0x1.937a120000000p+0",
+     "0x1.a2ae2a0000000p+0",
+     "0x1.dccdda0000000p+0",
+     "0x1.04d90a0000000p+1"
+    ],
+    "stagings": 336,
+    "peak_alloc": 6288020480,
+    "stash_bytes": 0,
+    "rpr": {
+     "built": 624,
+     "recorded": 0,
+     "reused": 0,
+     "fresh": 0,
+     "shape_fallback": 0,
+     "checks": 0,
+     "mismatches": 0
+    },
+    "xmb": {
+     "dispatches": 0,
+     "micro_batches": 0
+    },
+    "guard": null
+   },
+   {
+    "arm": "C",
+    "wall_s": 16.931241418002173,
+    "losses_hex": [
+     "0x1.96c3820000000p+0",
+     "0x1.a227940000000p+0",
+     "0x1.db43180000000p+0",
+     "0x1.074e1c0000000p+1"
+    ],
+    "stagings": 528,
+    "peak_alloc": 6717598720,
+    "stash_bytes": 0,
+    "rpr": {
+     "built": 528,
+     "recorded": 0,
+     "reused": 0,
+     "fresh": 0,
+     "shape_fallback": 0,
+     "checks": 0,
+     "mismatches": 0
+    },
+    "xmb": {
+     "dispatches": 288,
+     "micro_batches": 576
+    },
+    "guard": {
+     "moe_group": 4,
+     "equal": false,
+     "max_abs_diff": 0.019197702407836914,
+     "max_rel_diff": 0.009420458309198486,
+     "grouped": [
+      1.5889207124710083,
+      1.6334164142608643,
+      1.856492519378662,
+      2.0570712089538574
+     ],
+     "stock": [
+      1.576081395149231,
+      1.6354700326919556,
+      1.8625160455703735,
+      2.0378735065460205
+     ]
+    }
+   },
+   {
+    "arm": "D",
+    "wall_s": 2.0341946700064,
+    "losses_hex": [
+     "0x1.96c3820000000p+0",
+     "0x1.a227940000000p+0",
+     "0x1.db43180000000p+0",
+     "0x1.074e1c0000000p+1"
+    ],
+    "stagings": 96,
+    "peak_alloc": 6717747200,
+    "stash_bytes": 0,
+    "rpr": {
+     "built": 48,
+     "recorded": 48,
+     "reused": 48,
+     "fresh": 0,
+     "shape_fallback": 0,
+     "checks": 1,
+     "mismatches": 0
+    },
+    "xmb": {
+     "dispatches": 96,
+     "micro_batches": 384
+    },
+    "guard": null
+   },
+   {
+    "arm": "E",
+    "wall_s": 2.4736101140006213,
+    "losses_hex": [
+     "0x1.937a120000000p+0",
+     "0x1.a2ae2a0000000p+0",
+     "0x1.dccdda0000000p+0",
+     "0x1.04d90a0000000p+1"
+    ],
+    "stagings": 96,
+    "peak_alloc": 6288260096,
+    "stash_bytes": 0,
+    "rpr": {
+     "built": 192,
+     "recorded": 192,
+     "reused": 192,
+     "fresh": 0,
+     "shape_fallback": 0,
+     "checks": 1,
+     "mismatches": 0
+    },
+    "xmb": {
+     "dispatches": 0,
+     "micro_batches": 0
+    },
+    "guard": null
+   }
+  ],
+  "error": null,
+  "stock_stagings": 96
+ },
+ "speed": {
+  "adapter_sha_at_start": "505f1b1c45517969cd7f5c7536a901dd2f11fec47570ef5a836d235bfbb625ca",
+  "steps": [
+   {
+    "step": 0,
+    "order": [
+     "B",
+     "C",
+     "E",
+     "D"
+    ],
+    "trajectory_position": 1,
+    "presentations": [
+     {
+      "position": 1,
+      "arm": "B",
+      "wall_s": 2.9978982809989247,
+      "losses_hex": [
+       "0x1.937a120000000p+0",
+       "0x1.a2ae2a0000000p+0",
+       "0x1.dccdda0000000p+0",
+       "0x1.04d90a0000000p+1"
+      ],
+      "stagings": 96,
+      "peak_alloc": 6288018432,
+      "stash_bytes": 0,
+      "rpr": {
+       "built": 384,
+       "recorded": 0,
+       "reused": 0,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 0,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 0,
+       "micro_batches": 0
+      }
+     },
+     {
+      "position": 2,
+      "arm": "C",
+      "wall_s": 2.125069343004725,
+      "losses_hex": [
+       "0x1.96c3820000000p+0",
+       "0x1.a227940000000p+0",
+       "0x1.db43180000000p+0",
+       "0x1.074e1c0000000p+1"
+      ],
+      "stagings": 95,
+      "peak_alloc": 7975885824,
+      "stash_bytes": 1258291200,
+      "rpr": {
+       "built": 96,
+       "recorded": 0,
+       "reused": 0,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 0,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 96,
+       "micro_batches": 384
+      }
+     },
+     {
+      "position": 3,
+      "arm": "E",
+      "wall_s": 2.461426809997647,
+      "losses_hex": [
+       "0x1.937a120000000p+0",
+       "0x1.a2ae2a0000000p+0",
+       "0x1.dccdda0000000p+0",
+       "0x1.04d90a0000000p+1"
+      ],
+      "stagings": 95,
+      "peak_alloc": 7546551296,
+      "stash_bytes": 1258291200,
+      "rpr": {
+       "built": 192,
+       "recorded": 192,
+       "reused": 192,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 1,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 0,
+       "micro_batches": 0
+      }
+     },
+     {
+      "position": 4,
+      "arm": "D",
+      "wall_s": 2.000895290999324,
+      "losses_hex": [
+       "0x1.96c3820000000p+0",
+       "0x1.a227940000000p+0",
+       "0x1.db43180000000p+0",
+       "0x1.074e1c0000000p+1"
+      ],
+      "stagings": 95,
+      "peak_alloc": 7976038400,
+      "stash_bytes": 1258291200,
+      "rpr": {
+       "built": 48,
+       "recorded": 48,
+       "reused": 48,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 1,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 96,
+       "micro_batches": 384
+      }
+     }
+    ],
+    "stash_bytes": 1258291200
+   },
+   {
+    "step": 1,
+    "order": [
+     "C",
+     "D",
+     "B",
+     "E"
+    ],
+    "trajectory_position": 3,
+    "presentations": [
+     {
+      "position": 1,
+      "arm": "C",
+      "wall_s": 2.131721967001795,
+      "losses_hex": [
+       "0x1.a981f20000000p+1",
+       "0x1.3f19e60000000p+0",
+       "0x1.664b900000000p+0",
+       "0x1.e34e720000000p+0"
+      ],
+      "stagings": 95,
+      "peak_alloc": 7657534464,
+      "stash_bytes": 0,
+      "rpr": {
+       "built": 96,
+       "recorded": 0,
+       "reused": 0,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 0,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 96,
+       "micro_batches": 384
+      }
+     },
+     {
+      "position": 2,
+      "arm": "D",
+      "wall_s": 1.794346989991027,
+      "losses_hex": [
+       "0x1.a981f20000000p+1",
+       "0x1.3f19e60000000p+0",
+       "0x1.664b900000000p+0",
+       "0x1.e34e720000000p+0"
+      ],
+      "stagings": 95,
+      "peak_alloc": 7657717760,
+      "stash_bytes": 0,
+      "rpr": {
+       "built": 48,
+       "recorded": 48,
+       "reused": 48,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 1,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 96,
+       "micro_batches": 384
+      }
+     },
+     {
+      "position": 3,
+      "arm": "B",
+      "wall_s": 2.94888150600309,
+      "losses_hex": [
+       "0x1.ab44fc0000000p+1",
+       "0x1.3bfb580000000p+0",
+       "0x1.644ecc0000000p+0",
+       "0x1.e191980000000p+0"
+      ],
+      "stagings": 95,
+      "peak_alloc": 7391913472,
+      "stash_bytes": 0,
+      "rpr": {
+       "built": 384,
+       "recorded": 0,
+       "reused": 0,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 0,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 0,
+       "micro_batches": 0
+      }
+     },
+     {
+      "position": 4,
+      "arm": "E",
+      "wall_s": 2.3186628590046894,
+      "losses_hex": [
+       "0x1.ab44fc0000000p+1",
+       "0x1.3bfb580000000p+0",
+       "0x1.644ecc0000000p+0",
+       "0x1.e191980000000p+0"
+      ],
+      "stagings": 95,
+      "peak_alloc": 8650265600,
+      "stash_bytes": 1258291200,
+      "rpr": {
+       "built": 192,
+       "recorded": 192,
+       "reused": 192,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 1,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 0,
+       "micro_batches": 0
+      }
+     }
+    ],
+    "stash_bytes": 1258291200
+   },
+   {
+    "step": 2,
+    "order": [
+     "D",
+     "E",
+     "C",
+     "B"
+    ],
+    "trajectory_position": 4,
+    "presentations": [
+     {
+      "position": 1,
+      "arm": "D",
+      "wall_s": 2.290388934998191,
+      "losses_hex": [
+       "0x1.4caf900000000p+0",
+       "0x1.9213ba0000000p+0",
+       "0x1.47afbe0000000p+0",
+       "0x1.bdc6d00000000p+0"
+      ],
+      "stagings": 95,
+      "peak_alloc": 8510721536,
+      "stash_bytes": 0,
+      "rpr": {
+       "built": 48,
+       "recorded": 48,
+       "reused": 48,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 1,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 96,
+       "micro_batches": 384
+      }
+     },
+     {
+      "position": 2,
+      "arm": "E",
+      "wall_s": 2.660744178996538,
+      "losses_hex": [
+       "0x1.4deb660000000p+0",
+       "0x1.91a1ae0000000p+0",
+       "0x1.4947d20000000p+0",
+       "0x1.bcd02e0000000p+0"
+      ],
+      "stagings": 95,
+      "peak_alloc": 7796929024,
+      "stash_bytes": 0,
+      "rpr": {
+       "built": 192,
+       "recorded": 192,
+       "reused": 192,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 1,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 0,
+       "micro_batches": 0
+      }
+     },
+     {
+      "position": 3,
+      "arm": "C",
+      "wall_s": 2.3169940160005353,
+      "losses_hex": [
+       "0x1.4caf900000000p+0",
+       "0x1.9213ba0000000p+0",
+       "0x1.47afbe0000000p+0",
+       "0x1.bdc6d00000000p+0"
+      ],
+      "stagings": 95,
+      "peak_alloc": 8510265856,
+      "stash_bytes": 0,
+      "rpr": {
+       "built": 96,
+       "recorded": 0,
+       "reused": 0,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 0,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 96,
+       "micro_batches": 384
+      }
+     },
+     {
+      "position": 4,
+      "arm": "B",
+      "wall_s": 3.09536467801081,
+      "losses_hex": [
+       "0x1.4deb660000000p+0",
+       "0x1.91a1ae0000000p+0",
+       "0x1.4947d20000000p+0",
+       "0x1.bcd02e0000000p+0"
+      ],
+      "stagings": 95,
+      "peak_alloc": 7785894400,
+      "stash_bytes": 0,
+      "rpr": {
+       "built": 384,
+       "recorded": 0,
+       "reused": 0,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 0,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 0,
+       "micro_batches": 0
+      }
+     }
+    ],
+    "stash_bytes": 1258291200
+   },
+   {
+    "step": 3,
+    "order": [
+     "E",
+     "B",
+     "D",
+     "C"
+    ],
+    "trajectory_position": 2,
+    "presentations": [
+     {
+      "position": 1,
+      "arm": "E",
+      "wall_s": 2.5207629080105107,
+      "losses_hex": [
+       "0x1.8871760000000p+0",
+       "0x1.6cfbb00000000p+0",
+       "0x1.2b19040000000p+0",
+       "0x1.42b1ae0000000p+0"
+      ],
+      "stagings": 95,
+      "peak_alloc": 7515525632,
+      "stash_bytes": 0,
+      "rpr": {
+       "built": 192,
+       "recorded": 192,
+       "reused": 192,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 1,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 0,
+       "micro_batches": 0
+      }
+     },
+     {
+      "position": 2,
+      "arm": "B",
+      "wall_s": 3.0413945030013565,
+      "losses_hex": [
+       "0x1.8871760000000p+0",
+       "0x1.6cfbb00000000p+0",
+       "0x1.2b19040000000p+0",
+       "0x1.42b1ae0000000p+0"
+      ],
+      "stagings": 95,
+      "peak_alloc": 7515477504,
+      "stash_bytes": 0,
+      "rpr": {
+       "built": 384,
+       "recorded": 0,
+       "reused": 0,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 0,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 0,
+       "micro_batches": 0
+      }
+     },
+     {
+      "position": 3,
+      "arm": "D",
+      "wall_s": 2.0936921519896714,
+      "losses_hex": [
+       "0x1.87279c0000000p+0",
+       "0x1.6d3a8a0000000p+0",
+       "0x1.2b72040000000p+0",
+       "0x1.447cce0000000p+0"
+      ],
+      "stagings": 95,
+      "peak_alloc": 9317154816,
+      "stash_bytes": 1258291200,
+      "rpr": {
+       "built": 48,
+       "recorded": 48,
+       "reused": 48,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 1,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 96,
+       "micro_batches": 384
+      }
+     },
+     {
+      "position": 4,
+      "arm": "C",
+      "wall_s": 2.1462397430004785,
+      "losses_hex": [
+       "0x1.87279c0000000p+0",
+       "0x1.6d3a8a0000000p+0",
+       "0x1.2b72040000000p+0",
+       "0x1.447cce0000000p+0"
+      ],
+      "stagings": 95,
+      "peak_alloc": 9317154816,
+      "stash_bytes": 1258291200,
+      "rpr": {
+       "built": 96,
+       "recorded": 0,
+       "reused": 0,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 0,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 96,
+       "micro_batches": 384
+      }
+     }
+    ],
+    "stash_bytes": 1258291200
+   },
+   {
+    "step": 4,
+    "order": [
+     "B",
+     "C",
+     "E",
+     "D"
+    ],
+    "trajectory_position": 1,
+    "presentations": [
+     {
+      "position": 1,
+      "arm": "B",
+      "wall_s": 2.994360370998038,
+      "losses_hex": [
+       "0x1.8482940000000p+0",
+       "0x1.7ce11c0000000p+0",
+       "0x1.a051200000000p+0",
+       "0x1.8966800000000p+0"
+      ],
+      "stagings": 95,
+      "peak_alloc": 7485374464,
+      "stash_bytes": 0,
+      "rpr": {
+       "built": 384,
+       "recorded": 0,
+       "reused": 0,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 0,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 0,
+       "micro_batches": 0
+      }
+     },
+     {
+      "position": 2,
+      "arm": "C",
+      "wall_s": 2.1019740079937037,
+      "losses_hex": [
+       "0x1.84f2680000000p+0",
+       "0x1.7e0c200000000p+0",
+       "0x1.a10fba0000000p+0",
+       "0x1.874df40000000p+0"
+      ],
+      "stagings": 95,
+      "peak_alloc": 9136211968,
+      "stash_bytes": 1258291200,
+      "rpr": {
+       "built": 96,
+       "recorded": 0,
+       "reused": 0,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 0,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 96,
+       "micro_batches": 384
+      }
+     },
+     {
+      "position": 3,
+      "arm": "E",
+      "wall_s": 2.3871106689912267,
+      "losses_hex": [
+       "0x1.8482940000000p+0",
+       "0x1.7ce11c0000000p+0",
+       "0x1.a051200000000p+0",
+       "0x1.8966800000000p+0"
+      ],
+      "stagings": 95,
+      "peak_alloc": 8743665664,
+      "stash_bytes": 1258291200,
+      "rpr": {
+       "built": 192,
+       "recorded": 192,
+       "reused": 192,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 1,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 0,
+       "micro_batches": 0
+      }
+     },
+     {
+      "position": 4,
+      "arm": "D",
+      "wall_s": 1.9129748429986648,
+      "losses_hex": [
+       "0x1.84f2680000000p+0",
+       "0x1.7e0c200000000p+0",
+       "0x1.a10fba0000000p+0",
+       "0x1.874df40000000p+0"
+      ],
+      "stagings": 95,
+      "peak_alloc": 9136211968,
+      "stash_bytes": 1258291200,
+      "rpr": {
+       "built": 48,
+       "recorded": 48,
+       "reused": 48,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 1,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 96,
+       "micro_batches": 384
+      }
+     }
+    ],
+    "stash_bytes": 1258291200
+   },
+   {
+    "step": 5,
+    "order": [
+     "C",
+     "D",
+     "B",
+     "E"
+    ],
+    "trajectory_position": 3,
+    "presentations": [
+     {
+      "position": 1,
+      "arm": "C",
+      "wall_s": 2.1091852280078456,
+      "losses_hex": [
+       "0x1.38a1260000000p+1",
+       "0x1.d2e9a60000000p+0",
+       "0x1.3dafc00000000p+0",
+       "0x1.c904b60000000p+0"
+      ],
+      "stagings": 95,
+      "peak_alloc": 7836273664,
+      "stash_bytes": 0,
+      "rpr": {
+       "built": 96,
+       "recorded": 0,
+       "reused": 0,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 0,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 96,
+       "micro_batches": 384
+      }
+     },
+     {
+      "position": 2,
+      "arm": "D",
+      "wall_s": 1.9320551100099692,
+      "losses_hex": [
+       "0x1.38a1260000000p+1",
+       "0x1.d2e9a60000000p+0",
+       "0x1.3dafc00000000p+0",
+       "0x1.c904b60000000p+0"
+      ],
+      "stagings": 95,
+      "peak_alloc": 7836273664,
+      "stash_bytes": 0,
+      "rpr": {
+       "built": 48,
+       "recorded": 48,
+       "reused": 48,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 1,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 96,
+       "micro_batches": 384
+      }
+     },
+     {
+      "position": 3,
+      "arm": "B",
+      "wall_s": 2.9571378939872375,
+      "losses_hex": [
+       "0x1.38444c0000000p+1",
+       "0x1.d0ba5e0000000p+0",
+       "0x1.3d643e0000000p+0",
+       "0x1.c7f93a0000000p+0"
+      ],
+      "stagings": 95,
+      "peak_alloc": 7439155200,
+      "stash_bytes": 0,
+      "rpr": {
+       "built": 384,
+       "recorded": 0,
+       "reused": 0,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 0,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 0,
+       "micro_batches": 0
+      }
+     },
+     {
+      "position": 4,
+      "arm": "E",
+      "wall_s": 2.416097109002294,
+      "losses_hex": [
+       "0x1.38444c0000000p+1",
+       "0x1.d0ba5e0000000p+0",
+       "0x1.3d643e0000000p+0",
+       "0x1.c7f93a0000000p+0"
+      ],
+      "stagings": 95,
+      "peak_alloc": 8697477120,
+      "stash_bytes": 1258291200,
+      "rpr": {
+       "built": 192,
+       "recorded": 192,
+       "reused": 192,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 1,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 0,
+       "micro_batches": 0
+      }
+     }
+    ],
+    "stash_bytes": 1258291200
+   },
+   {
+    "step": 6,
+    "order": [
+     "D",
+     "E",
+     "C",
+     "B"
+    ],
+    "trajectory_position": 4,
+    "presentations": [
+     {
+      "position": 1,
+      "arm": "D",
+      "wall_s": 1.8444646630086936,
+      "losses_hex": [
+       "0x1.f6e89a0000000p-1",
+       "0x1.5ff7680000000p+1",
+       "0x1.d0624c0000000p-1",
+       "0x1.ca2b360000000p-1"
+      ],
+      "stagings": 95,
+      "peak_alloc": 7703323136,
+      "stash_bytes": 0,
+      "rpr": {
+       "built": 48,
+       "recorded": 48,
+       "reused": 48,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 1,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 96,
+       "micro_batches": 384
+      }
+     },
+     {
+      "position": 2,
+      "arm": "E",
+      "wall_s": 2.337469657009933,
+      "losses_hex": [
+       "0x1.f8b1860000000p-1",
+       "0x1.5eae6e0000000p+1",
+       "0x1.c8418c0000000p-1",
+       "0x1.c225dc0000000p-1"
+      ],
+      "stagings": 95,
+      "peak_alloc": 7490006528,
+      "stash_bytes": 0,
+      "rpr": {
+       "built": 192,
+       "recorded": 192,
+       "reused": 192,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 1,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 0,
+       "micro_batches": 0
+      }
+     },
+     {
+      "position": 3,
+      "arm": "C",
+      "wall_s": 2.0921833339962177,
+      "losses_hex": [
+       "0x1.f6e89a0000000p-1",
+       "0x1.5ff7680000000p+1",
+       "0x1.d0624c0000000p-1",
+       "0x1.ca2b360000000p-1"
+      ],
+      "stagings": 95,
+      "peak_alloc": 7703323136,
+      "stash_bytes": 0,
+      "rpr": {
+       "built": 96,
+       "recorded": 0,
+       "reused": 0,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 0,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 96,
+       "micro_batches": 384
+      }
+     },
+     {
+      "position": 4,
+      "arm": "B",
+      "wall_s": 2.9508240230061347,
+      "losses_hex": [
+       "0x1.f8b1860000000p-1",
+       "0x1.5eae6e0000000p+1",
+       "0x1.c8418c0000000p-1",
+       "0x1.c225dc0000000p-1"
+      ],
+      "stagings": 95,
+      "peak_alloc": 7489860608,
+      "stash_bytes": 0,
+      "rpr": {
+       "built": 384,
+       "recorded": 0,
+       "reused": 0,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 0,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 0,
+       "micro_batches": 0
+      }
+     }
+    ],
+    "stash_bytes": 1258291200
+   },
+   {
+    "step": 7,
+    "order": [
+     "E",
+     "B",
+     "D",
+     "C"
+    ],
+    "trajectory_position": 2,
+    "presentations": [
+     {
+      "position": 1,
+      "arm": "E",
+      "wall_s": 2.3420435300067766,
+      "losses_hex": [
+       "0x1.26c9880000000p-1",
+       "0x1.cb64d60000000p-2",
+       "0x1.3ec87c0000000p-1",
+       "0x1.cfcb840000000p-1"
+      ],
+      "stagings": 95,
+      "peak_alloc": 7326284800,
+      "stash_bytes": 0,
+      "rpr": {
+       "built": 192,
+       "recorded": 192,
+       "reused": 192,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 1,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 0,
+       "micro_batches": 0
+      }
+     },
+     {
+      "position": 2,
+      "arm": "B",
+      "wall_s": 2.925266398990061,
+      "losses_hex": [
+       "0x1.26c9880000000p-1",
+       "0x1.cb64d60000000p-2",
+       "0x1.3ec87c0000000p-1",
+       "0x1.cfcb840000000p-1"
+      ],
+      "stagings": 95,
+      "peak_alloc": 7326284800,
+      "stash_bytes": 0,
+      "rpr": {
+       "built": 384,
+       "recorded": 0,
+       "reused": 0,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 0,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 0,
+       "micro_batches": 0
+      }
+     },
+     {
+      "position": 3,
+      "arm": "D",
+      "wall_s": 1.6932141590077663,
+      "losses_hex": [
+       "0x1.1ea80e0000000p-1",
+       "0x1.c948260000000p-2",
+       "0x1.457fac0000000p-1",
+       "0x1.d51c500000000p-1"
+      ],
+      "stagings": 95,
+      "peak_alloc": 8708564480,
+      "stash_bytes": 1258291200,
+      "rpr": {
+       "built": 48,
+       "recorded": 48,
+       "reused": 48,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 1,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 96,
+       "micro_batches": 384
+      }
+     },
+     {
+      "position": 4,
+      "arm": "C",
+      "wall_s": 2.084166266999091,
+      "losses_hex": [
+       "0x1.1ea80e0000000p-1",
+       "0x1.c948260000000p-2",
+       "0x1.457fac0000000p-1",
+       "0x1.d51c500000000p-1"
+      ],
+      "stagings": 95,
+      "peak_alloc": 8708519424,
+      "stash_bytes": 1258291200,
+      "rpr": {
+       "built": 96,
+       "recorded": 0,
+       "reused": 0,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 0,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 96,
+       "micro_batches": 384
+      }
+     }
+    ],
+    "stash_bytes": 1258291200
+   },
+   {
+    "step": 8,
+    "order": [
+     "B",
+     "C",
+     "E",
+     "D"
+    ],
+    "trajectory_position": 1,
+    "presentations": [
+     {
+      "position": 1,
+      "arm": "B",
+      "wall_s": 2.973644155994407,
+      "losses_hex": [
+       "0x1.3dfbf20000000p+0",
+       "0x1.535a620000000p-1",
+       "0x1.93ff320000000p+0",
+       "0x1.446a7c0000000p-1"
+      ],
+      "stagings": 95,
+      "peak_alloc": 7468705792,
+      "stash_bytes": 0,
+      "rpr": {
+       "built": 384,
+       "recorded": 0,
+       "reused": 0,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 0,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 0,
+       "micro_batches": 0
+      }
+     },
+     {
+      "position": 2,
+      "arm": "C",
+      "wall_s": 2.14592633000575,
+      "losses_hex": [
+       "0x1.3bca140000000p+0",
+       "0x1.53ccc40000000p-1",
+       "0x1.951b900000000p+0",
+       "0x1.4c14440000000p-1"
+      ],
+      "stagings": 95,
+      "peak_alloc": 9065660928,
+      "stash_bytes": 1258291200,
+      "rpr": {
+       "built": 96,
+       "recorded": 0,
+       "reused": 0,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 0,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 96,
+       "micro_batches": 384
+      }
+     },
+     {
+      "position": 3,
+      "arm": "E",
+      "wall_s": 2.3875890580093255,
+      "losses_hex": [
+       "0x1.3dfbf20000000p+0",
+       "0x1.535a620000000p-1",
+       "0x1.93ff320000000p+0",
+       "0x1.446a7c0000000p-1"
+      ],
+      "stagings": 95,
+      "peak_alloc": 8727056384,
+      "stash_bytes": 1258291200,
+      "rpr": {
+       "built": 192,
+       "recorded": 192,
+       "reused": 192,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 1,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 0,
+       "micro_batches": 0
+      }
+     },
+     {
+      "position": 4,
+      "arm": "D",
+      "wall_s": 1.8451265150069958,
+      "losses_hex": [
+       "0x1.3bca140000000p+0",
+       "0x1.53ccc40000000p-1",
+       "0x1.951b900000000p+0",
+       "0x1.4c14440000000p-1"
+      ],
+      "stagings": 95,
+      "peak_alloc": 9065766912,
+      "stash_bytes": 1258291200,
+      "rpr": {
+       "built": 48,
+       "recorded": 48,
+       "reused": 48,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 1,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 96,
+       "micro_batches": 384
+      }
+     }
+    ],
+    "stash_bytes": 1258291200
+   },
+   {
+    "step": 9,
+    "order": [
+     "C",
+     "D",
+     "B",
+     "E"
+    ],
+    "trajectory_position": 3,
+    "presentations": [
+     {
+      "position": 1,
+      "arm": "C",
+      "wall_s": 2.1301991999935126,
+      "losses_hex": [
+       "0x1.6609ac0000000p+0",
+       "0x1.0c8d580000000p+0",
+       "0x1.99192e0000000p+0",
+       "0x1.a6b9880000000p-1"
+      ],
+      "stagings": 95,
+      "peak_alloc": 7841525248,
+      "stash_bytes": 0,
+      "rpr": {
+       "built": 96,
+       "recorded": 0,
+       "reused": 0,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 0,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 96,
+       "micro_batches": 384
+      }
+     },
+     {
+      "position": 2,
+      "arm": "D",
+      "wall_s": 1.8771856509993086,
+      "losses_hex": [
+       "0x1.6609ac0000000p+0",
+       "0x1.0c8d580000000p+0",
+       "0x1.99192e0000000p+0",
+       "0x1.a6b9880000000p-1"
+      ],
+      "stagings": 95,
+      "peak_alloc": 7841643008,
+      "stash_bytes": 0,
+      "rpr": {
+       "built": 48,
+       "recorded": 48,
+       "reused": 48,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 1,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 96,
+       "micro_batches": 384
+      }
+     },
+     {
+      "position": 3,
+      "arm": "B",
+      "wall_s": 2.9880610899999738,
+      "losses_hex": [
+       "0x1.6690400000000p+0",
+       "0x1.0e00820000000p+0",
+       "0x1.98d02a0000000p+0",
+       "0x1.aa75660000000p-1"
+      ],
+      "stagings": 95,
+      "peak_alloc": 7608603136,
+      "stash_bytes": 0,
+      "rpr": {
+       "built": 384,
+       "recorded": 0,
+       "reused": 0,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 0,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 0,
+       "micro_batches": 0
+      }
+     },
+     {
+      "position": 4,
+      "arm": "E",
+      "wall_s": 2.3768166810041294,
+      "losses_hex": [
+       "0x1.6690400000000p+0",
+       "0x1.0e00820000000p+0",
+       "0x1.98d02a0000000p+0",
+       "0x1.aa75660000000p-1"
+      ],
+      "stagings": 95,
+      "peak_alloc": 8866924544,
+      "stash_bytes": 1258291200,
+      "rpr": {
+       "built": 192,
+       "recorded": 192,
+       "reused": 192,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 1,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 0,
+       "micro_batches": 0
+      }
+     }
+    ],
+    "stash_bytes": 1258291200
+   },
+   {
+    "step": 10,
+    "order": [
+     "D",
+     "E",
+     "C",
+     "B"
+    ],
+    "trajectory_position": 4,
+    "presentations": [
+     {
+      "position": 1,
+      "arm": "D",
+      "wall_s": 2.1254165089922026,
+      "losses_hex": [
+       "0x1.9eb4700000000p-1",
+       "0x1.b7bd0c0000000p+0",
+       "0x1.4eebd20000000p+0",
+       "0x1.a287800000000p+0"
+      ],
+      "stagings": 95,
+      "peak_alloc": 8375482880,
+      "stash_bytes": 0,
+      "rpr": {
+       "built": 48,
+       "recorded": 48,
+       "reused": 48,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 1,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 96,
+       "micro_batches": 384
+      }
+     },
+     {
+      "position": 2,
+      "arm": "E",
+      "wall_s": 2.5744904289895203,
+      "losses_hex": [
+       "0x1.a33a0c0000000p-1",
+       "0x1.b76a0c0000000p+0",
+       "0x1.4f68aa0000000p+0",
+       "0x1.a245360000000p+0"
+      ],
+      "stagings": 95,
+      "peak_alloc": 7534260224,
+      "stash_bytes": 0,
+      "rpr": {
+       "built": 192,
+       "recorded": 192,
+       "reused": 192,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 1,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 0,
+       "micro_batches": 0
+      }
+     },
+     {
+      "position": 3,
+      "arm": "C",
+      "wall_s": 2.18904018199828,
+      "losses_hex": [
+       "0x1.9eb4700000000p-1",
+       "0x1.b7bd0c0000000p+0",
+       "0x1.4eebd20000000p+0",
+       "0x1.a287800000000p+0"
+      ],
+      "stagings": 95,
+      "peak_alloc": 8372615680,
+      "stash_bytes": 0,
+      "rpr": {
+       "built": 96,
+       "recorded": 0,
+       "reused": 0,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 0,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 96,
+       "micro_batches": 384
+      }
+     },
+     {
+      "position": 4,
+      "arm": "B",
+      "wall_s": 3.051562690990977,
+      "losses_hex": [
+       "0x1.a33a0c0000000p-1",
+       "0x1.b76a0c0000000p+0",
+       "0x1.4f68aa0000000p+0",
+       "0x1.a245360000000p+0"
+      ],
+      "stagings": 95,
+      "peak_alloc": 7534229504,
+      "stash_bytes": 0,
+      "rpr": {
+       "built": 384,
+       "recorded": 0,
+       "reused": 0,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 0,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 0,
+       "micro_batches": 0
+      }
+     }
+    ],
+    "stash_bytes": 1258291200
+   },
+   {
+    "step": 11,
+    "order": [
+     "E",
+     "B",
+     "D",
+     "C"
+    ],
+    "trajectory_position": 2,
+    "presentations": [
+     {
+      "position": 1,
+      "arm": "E",
+      "wall_s": 2.422786120005185,
+      "losses_hex": [
+       "0x1.0c579e0000000p+1",
+       "0x1.af81f20000000p+0",
+       "0x1.21f97c0000000p+0",
+       "0x1.16e55a0000000p+0"
+      ],
+      "stagings": 95,
+      "peak_alloc": 7596676096,
+      "stash_bytes": 0,
+      "rpr": {
+       "built": 192,
+       "recorded": 192,
+       "reused": 192,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 1,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 0,
+       "micro_batches": 0
+      }
+     },
+     {
+      "position": 2,
+      "arm": "B",
+      "wall_s": 2.989115351010696,
+      "losses_hex": [
+       "0x1.0c579e0000000p+1",
+       "0x1.af81f20000000p+0",
+       "0x1.21f97c0000000p+0",
+       "0x1.16e55a0000000p+0"
+      ],
+      "stagings": 95,
+      "peak_alloc": 7596643328,
+      "stash_bytes": 0,
+      "rpr": {
+       "built": 384,
+       "recorded": 0,
+       "reused": 0,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 0,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 0,
+       "micro_batches": 0
+      }
+     },
+     {
+      "position": 3,
+      "arm": "D",
+      "wall_s": 1.974088336006389,
+      "losses_hex": [
+       "0x1.0d722c0000000p+1",
+       "0x1.aebe260000000p+0",
+       "0x1.21a86e0000000p+0",
+       "0x1.1332e60000000p+0"
+      ],
+      "stagings": 95,
+      "peak_alloc": 9295976960,
+      "stash_bytes": 1258291200,
+      "rpr": {
+       "built": 48,
+       "recorded": 48,
+       "reused": 48,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 1,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 96,
+       "micro_batches": 384
+      }
+     },
+     {
+      "position": 4,
+      "arm": "C",
+      "wall_s": 2.124479967998923,
+      "losses_hex": [
+       "0x1.0d722c0000000p+1",
+       "0x1.aebe260000000p+0",
+       "0x1.21a86e0000000p+0",
+       "0x1.1332e60000000p+0"
+      ],
+      "stagings": 95,
+      "peak_alloc": 9295832064,
+      "stash_bytes": 1258291200,
+      "rpr": {
+       "built": 96,
+       "recorded": 0,
+       "reused": 0,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 0,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 96,
+       "micro_batches": 384
+      }
+     }
+    ],
+    "stash_bytes": 1258291200
+   },
+   {
+    "step": 12,
+    "order": [
+     "B",
+     "C",
+     "E",
+     "D"
+    ],
+    "trajectory_position": 1,
+    "presentations": [
+     {
+      "position": 1,
+      "arm": "B",
+      "wall_s": 3.014090771001065,
+      "losses_hex": [
+       "0x1.1b1b940000000p+0",
+       "0x1.5655740000000p-3",
+       "0x1.5b99e60000000p+0",
+       "0x1.2278ca0000000p+0"
+      ],
+      "stagings": 95,
+      "peak_alloc": 7381989376,
+      "stash_bytes": 0,
+      "rpr": {
+       "built": 384,
+       "recorded": 0,
+       "reused": 0,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 0,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 0,
+       "micro_batches": 0
+      }
+     },
+     {
+      "position": 2,
+      "arm": "C",
+      "wall_s": 2.1138253769895528,
+      "losses_hex": [
+       "0x1.1b764c0000000p+0",
+       "0x1.82cf820000000p-3",
+       "0x1.5cc7c60000000p+0",
+       "0x1.23ad000000000p+0"
+      ],
+      "stagings": 95,
+      "peak_alloc": 8804829184,
+      "stash_bytes": 1258291200,
+      "rpr": {
+       "built": 96,
+       "recorded": 0,
+       "reused": 0,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 0,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 96,
+       "micro_batches": 384
+      }
+     },
+     {
+      "position": 3,
+      "arm": "E",
+      "wall_s": 2.351811002998147,
+      "losses_hex": [
+       "0x1.1b1b940000000p+0",
+       "0x1.5655740000000p-3",
+       "0x1.5b99e60000000p+0",
+       "0x1.2278ca0000000p+0"
+      ],
+      "stagings": 95,
+      "peak_alloc": 8640280576,
+      "stash_bytes": 1258291200,
+      "rpr": {
+       "built": 192,
+       "recorded": 192,
+       "reused": 192,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 1,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 0,
+       "micro_batches": 0
+      }
+     },
+     {
+      "position": 4,
+      "arm": "D",
+      "wall_s": 1.7689126760087674,
+      "losses_hex": [
+       "0x1.1b764c0000000p+0",
+       "0x1.82cf820000000p-3",
+       "0x1.5cc7c60000000p+0",
+       "0x1.23ad000000000p+0"
+      ],
+      "stagings": 95,
+      "peak_alloc": 8804898816,
+      "stash_bytes": 1258291200,
+      "rpr": {
+       "built": 48,
+       "recorded": 48,
+       "reused": 48,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 1,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 96,
+       "micro_batches": 384
+      }
+     }
+    ],
+    "stash_bytes": 1258291200
+   },
+   {
+    "step": 13,
+    "order": [
+     "C",
+     "D",
+     "B",
+     "E"
+    ],
+    "trajectory_position": 3,
+    "presentations": [
+     {
+      "position": 1,
+      "arm": "C",
+      "wall_s": 2.1627833360107616,
+      "losses_hex": [
+       "0x1.02abda0000000p+0",
+       "0x1.3b61f00000000p+0",
+       "0x1.9f55fa0000000p+0",
+       "0x1.009b360000000p+0"
+      ],
+      "stagings": 95,
+      "peak_alloc": 7563562496,
+      "stash_bytes": 0,
+      "rpr": {
+       "built": 96,
+       "recorded": 0,
+       "reused": 0,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 0,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 96,
+       "micro_batches": 384
+      }
+     },
+     {
+      "position": 2,
+      "arm": "D",
+      "wall_s": 1.7637230710097356,
+      "losses_hex": [
+       "0x1.02abda0000000p+0",
+       "0x1.3b61f00000000p+0",
+       "0x1.9f55fa0000000p+0",
+       "0x1.009b360000000p+0"
+      ],
+      "stagings": 95,
+      "peak_alloc": 7563562496,
+      "stash_bytes": 0,
+      "rpr": {
+       "built": 48,
+       "recorded": 48,
+       "reused": 48,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 1,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 96,
+       "micro_batches": 384
+      }
+     },
+     {
+      "position": 3,
+      "arm": "B",
+      "wall_s": 3.000640521000605,
+      "losses_hex": [
+       "0x1.04d72c0000000p+0",
+       "0x1.3c86900000000p+0",
+       "0x1.a187340000000p+0",
+       "0x1.0113240000000p+0"
+      ],
+      "stagings": 95,
+      "peak_alloc": 7376288256,
+      "stash_bytes": 0,
+      "rpr": {
+       "built": 384,
+       "recorded": 0,
+       "reused": 0,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 0,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 0,
+       "micro_batches": 0
+      }
+     },
+     {
+      "position": 4,
+      "arm": "E",
+      "wall_s": 2.3636532339878613,
+      "losses_hex": [
+       "0x1.04d72c0000000p+0",
+       "0x1.3c86900000000p+0",
+       "0x1.a187340000000p+0",
+       "0x1.0113240000000p+0"
+      ],
+      "stagings": 95,
+      "peak_alloc": 8634579456,
+      "stash_bytes": 1258291200,
+      "rpr": {
+       "built": 192,
+       "recorded": 192,
+       "reused": 192,
+       "fresh": 0,
+       "shape_fallback": 0,
+       "checks": 1,
+       "mismatches": 0
+      },
+      "xmb": {
+       "dispatches": 0,
+       "micro_batches": 0
+      }
+     }
+    ],
+    "stash_bytes": 1258291200
+   }
+  ],
+  "error": null,
+  "adapter_sha_end": "e1b0d0c4b2fc14d2b2e36d310b8e49cdca0a6f9854c789429979a705d161c94c"
+ },
+ "heldout": 1.1015698164701462,
+ "error": null,
+ "hybrid_train_imported": false
+}
