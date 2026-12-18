@@ -1,0 +1,19 @@
+[14:12:19]   host CPUs: 192 visible, quota 23.04, torch threads 96, OMP_NUM_THREADS=None
+[14:12:19]   checkpoint: local directory /root/.cache/huggingface/hub/models--allenai--OLMoE-1B-7B-0924-Instruct/snapshots/7f1c97f440f06ce36705e4f2b843edb5925f4498
+[14:12:19]   fusing + quantizing experts (up to 16x64) to nf4 (streaming)...
+[14:12:19]   host-side fuse: intra-op threads 96 -> 24 (the container's CPU quota / affinity)
+[14:12:31]   quantized experts on 16/16 MoE layers (64 experts each)
+[14:12:31]   offloaded 16 layers' 4-bit experts to pinned CPU RAM (streamed to GPU one layer at a time during train/eval)
+[14:12:31] offload env: PCIe NVIDIA GeForce RTX 5090, 4, 4, 16, 16
+[14:12:31] offload env: pinned H2D ceiling 20.32 GB/s (256 MB x 20)
+[14:12:32] offload env: pageable H2D ceiling 20.30 GB/s (256 MB x 20)
+[14:12:32]   loading non-expert weights (attention/embeddings/router/norms/dense-mlp)...
+XFF_LOAD {"family": "olmoe", "router": "fp32", "seconds": 31.1, "n_fast": 16, "n_offloaded": 16}
+XFR_WARMUP {"moe_group": 1, "losses_hex": ["0x1.419d860000000p+0", "0x1.bf8cc60000000p+0", "0x1.68f2340000000p+0", "0x1.a7d2f20000000p+0"], "stagings": 112, "guard": null}
+XFR_WARMUP {"moe_group": 2, "losses_hex": ["0x1.419d860000000p+0", "0x1.bf8cc60000000p+0", "0x1.68f2340000000p+0", "0x1.a7d2f20000000p+0"], "stagings": 176, "guard": {"moe_group": 2, "equal": true, "max_abs_diff": 0.0, "max_rel_diff": 0.0, "grouped": [1.2563098669052124, 1.7482417821884155, 1.4099457263946533, 1.6555625200271606], "stock": [1.2563098669052124, 1.7482417821884155, 1.4099457263946533, 1.6555625200271606], "stock_hex": ["0x1.419d860000000p+0", "0x1.bf8cc60000000p+0", "0x1.68f2340000000p+0", "0x1.a7d2f20000000p+0"], "grouped_hex": ["0x1.419d860000000p+0", "0x1.bf8cc60000000p+0", "0x1.68f2340000000p+0", "0x1.a7d2f20000000p+0"]}}
+XFR_WARMUP {"moe_group": 4, "losses_hex": ["0x1.419d860000000p+0", "0x1.bf8cc60000000p+0", "0x1.68f2340000000p+0", "0x1.a7d2f20000000p+0"], "stagings": 176, "guard": {"moe_group": 4, "equal": true, "max_abs_diff": 0.0, "max_rel_diff": 0.0, "grouped": [1.2563098669052124, 1.7482417821884155, 1.4099457263946533, 1.6555625200271606], "stock": [1.2563098669052124, 1.7482417821884155, 1.4099457263946533, 1.6555625200271606], "stock_hex": ["0x1.419d860000000p+0", "0x1.bf8cc60000000p+0", "0x1.68f2340000000p+0", "0x1.a7d2f20000000p+0"], "grouped_hex": ["0x1.419d860000000p+0", "0x1.bf8cc60000000p+0", "0x1.68f2340000000p+0", "0x1.a7d2f20000000p+0"]}}
+XFF_PASS {"pass": "G1a", "g": 1, "losses": [1.2563098669052124, 1.7482417821884155, 1.4099457263946533, 1.6555625200271606], "xmb": {"dispatches": 0, "micro_batches": 0}}
+XFF_PASS {"pass": "G2", "g": 2, "losses": [1.2563098669052124, 1.7482417821884155, 1.4099457263946533, 1.6555625200271606], "xmb": {"dispatches": 64, "micro_batches": 128}}
+XFF_PASS {"pass": "G4", "g": 4, "losses": [1.2563098669052124, 1.7482417821884155, 1.4099457263946533, 1.6555625200271606], "xmb": {"dispatches": 32, "micro_batches": 128}}
+XFF_PASS {"pass": "G1b", "g": 1, "losses": [1.2563098669052124, 1.7482417821884155, 1.4099457263946533, 1.6555625200271606], "xmb": {"dispatches": 0, "micro_batches": 0}}
+XFF_DONE {"family": "olmoe", "router": "fp32", "real_tokens": 811, "positions": [128, 192, 350, 508], "complete": true}

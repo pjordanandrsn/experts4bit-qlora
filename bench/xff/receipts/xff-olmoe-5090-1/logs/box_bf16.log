@@ -1,0 +1,21 @@
+[14:11:14]   host CPUs: 192 visible, quota 23.04, torch threads 96, OMP_NUM_THREADS=None
+[14:11:14]   checkpoint: local directory /root/.cache/huggingface/hub/models--allenai--OLMoE-1B-7B-0924-Instruct/snapshots/7f1c97f440f06ce36705e4f2b843edb5925f4498
+[14:11:14]   fusing + quantizing experts (up to 16x64) to nf4 (streaming)...
+[14:11:14]   host-side fuse: intra-op threads 96 -> 24 (the container's CPU quota / affinity)
+[14:11:29]   quantized experts on 16/16 MoE layers (64 experts each)
+[14:11:29]   offloaded 16 layers' 4-bit experts to pinned CPU RAM (streamed to GPU one layer at a time during train/eval)
+[14:11:29] offload env: PCIe NVIDIA GeForce RTX 5090, 4, 4, 16, 16
+[14:11:30] offload env: pinned H2D ceiling 20.17 GB/s (256 MB x 20)
+[14:11:30] offload env: pageable H2D ceiling 20.13 GB/s (256 MB x 20)
+[14:11:30]   loading non-expert weights (attention/embeddings/router/norms/dense-mlp)...
+XFF_LOAD {"family": "olmoe", "router": "bf16", "seconds": 30.3, "n_fast": 16, "n_offloaded": 16}
+XFR_WARMUP {"moe_group": 1, "losses_hex": ["0x1.3b417c0000000p+0", "0x1.c028ae0000000p+0", "0x1.689e760000000p+0", "0x1.a7ec8e0000000p+0"], "stagings": 112, "guard": null}
+XFR_WARMUP {"moe_group": 2, "losses_hex": ["0x1.3da0740000000p+0", "0x1.bf06380000000p+0", "0x1.67cc620000000p+0", "0x1.a744a00000000p+0"], "stagings": 176, "guard": {"moe_group": 2, "equal": false, "max_abs_diff": 0.009261608123779297, "max_rel_diff": 0.007520786904390598, "grouped": [1.240729570388794, 1.7461886405944824, 1.405462384223938, 1.653390884399414], "stock": [1.2314679622650146, 1.750620722770691, 1.4086679220199585, 1.655953288078308], "stock_hex": ["0x1.3b417c0000000p+0", "0x1.c028ae0000000p+0", "0x1.689e760000000p+0", "0x1.a7ec8e0000000p+0"], "grouped_hex": ["0x1.3da0740000000p+0", "0x1.bf06380000000p+0", "0x1.67cc620000000p+0", "0x1.a744a00000000p+0"]}}
+/root/tc1/xfr_box.py:262: RuntimeWarning: layer_major_step: at moe_group=4 the first step's losses are 0.021 (relative) from the stock forward's, past the 0.01 at which this warns; rounding in the router moves them far less than that on a healthy run. XMB_STATS['guard'] has both
+  losses = lm.layer_major_step(model, batches, w, handles=handles, moe_group=g)
+XFR_WARMUP {"moe_group": 4, "losses_hex": ["0x1.41dcd20000000p+0", "0x1.c0bcc00000000p+0", "0x1.66d0940000000p+0", "0x1.a7841c0000000p+0"], "stagings": 176, "guard": {"moe_group": 4, "equal": false, "max_abs_diff": 0.025807738304138184, "max_rel_diff": 0.02095688974049355, "grouped": [1.2572757005691528, 1.7528800964355469, 1.4016201496124268, 1.6543595790863037], "stock": [1.2314679622650146, 1.750620722770691, 1.4086679220199585, 1.655953288078308], "stock_hex": ["0x1.3b417c0000000p+0", "0x1.c028ae0000000p+0", "0x1.689e760000000p+0", "0x1.a7ec8e0000000p+0"], "grouped_hex": ["0x1.41dcd20000000p+0", "0x1.c0bcc00000000p+0", "0x1.66d0940000000p+0", "0x1.a7841c0000000p+0"]}}
+XFF_PASS {"pass": "G1a", "g": 1, "losses": [1.2314679622650146, 1.750620722770691, 1.4086679220199585, 1.655953288078308], "xmb": {"dispatches": 0, "micro_batches": 0}}
+XFF_PASS {"pass": "G2", "g": 2, "losses": [1.240729570388794, 1.7461886405944824, 1.405462384223938, 1.653390884399414], "xmb": {"dispatches": 64, "micro_batches": 128}}
+XFF_PASS {"pass": "G4", "g": 4, "losses": [1.2572757005691528, 1.7528800964355469, 1.4016201496124268, 1.6543595790863037], "xmb": {"dispatches": 32, "micro_batches": 128}}
+XFF_PASS {"pass": "G1b", "g": 1, "losses": [1.2314679622650146, 1.750620722770691, 1.4086679220199585, 1.655953288078308], "xmb": {"dispatches": 0, "micro_batches": 0}}
+XFF_DONE {"family": "olmoe", "router": "bf16", "real_tokens": 811, "positions": [128, 192, 350, 508], "complete": true}
