@@ -1,0 +1,11 @@
+{
+ "blob_sha256": "b3056f2420e76d3f08cf035d70a266f0a1b5134dc0ec2cb0827f6f09fec534e6",
+ "checked_at": "2026-12-18T14:18:11Z",
+ "commit": "d90d4abcfa528c2db4f7b79c697f2d5fb678f0d1",
+ "package_tree": "c21188d671c957f6619012384234d92f5826b0fb",
+ "path": "bench/xmf/XMF-PREREG.md",
+ "ref": "refs/heads/registration/xmf",
+ "repo": "experts4bit-qlora",
+ "schema": "registration-state/1",
+ "state": "pushed"
+}
