@@ -59,8 +59,10 @@ grouped-nf4-gemm floor is unchanged (`>=0.43.0`; CI installs the 0.51.0 release)
 - **Results merged since 0.58.1, each with its receipts:** HTG, MNULL, XMB, RPR, RPF, RPX and DSK above; RFM (where
   route flips between two valid forward paths fall, by router margin); RLG (with every layer's routing locked, the fused
   path matches the reference's step-0 gradients on three architectures); FRL and XFR (what an fp32 router changes in
-  those flips); TPEAK (the training peak at today's defaults); SB (no usable shared basis across expert adapters). No
-  default moves on any of them beyond the one above.
+  those flips); XN3 above; XNF (under an fp32 router, grouping's held-out shift reads as noise at `g = 2` and `g = 4`,
+  but that router's own `g = 1` held-out loss is 0.0119 above the bf16 router's, so it is not a free fix); TPEAK (the
+  training peak at today's defaults); SB (no usable shared basis across expert adapters). No default moves on any of
+  them beyond the one above.
 
 ### XN3 results (#2253): at 12 draws an arm, `moe_group = 2` raises the held-out loss by a real amount not placed against the 0.02 bar (SHIFT_UNSIZED); `g = 4` is UNRESOLVED
 
