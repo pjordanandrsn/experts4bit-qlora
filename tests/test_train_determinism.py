@@ -26,7 +26,10 @@ def _clean(monkeypatch):
     fill = torch.utils.deterministic.fill_uninitialized_memory
     monkeypatch.setitem(td.STATE, "enabled", False)
     for v in ("E4B_TRAIN_DETERMINISTIC", "E4B_TRAIN_DET_GATHER", "CUBLAS_WORKSPACE_CONFIG"):
-        monkeypatch.delenv(v, raising=False)
+        # setenv first so monkeypatch records an absent variable as absent (a delenv of one records nothing), and the
+        # E4B_TRAIN_DET_GATHER=1 that enable_training_determinism() sets does not outlive the test
+        monkeypatch.setenv(v, "")
+        monkeypatch.delenv(v)
     yield
     torch.utils.deterministic.fill_uninitialized_memory = fill
     torch.use_deterministic_algorithms(False)

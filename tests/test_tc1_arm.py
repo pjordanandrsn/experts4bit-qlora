@@ -490,7 +490,8 @@ def test_unsloth_knobs_and_double_quant_decision(monkeypatch):
     import types
     arm = _load_arm_module()
     for k in ("UNSLOTH_MOE_BACKEND", "UNSLOTH_MOE_RECOMPUTE", "UNSLOTH_MOE_GC_REPLAY_PIN"):
-        monkeypatch.delenv(k, raising=False)
+        monkeypatch.setenv(k, "")              # recorded as absent, so the knobs the Unsloth arm sets do not outlive the test
+        monkeypatch.delenv(k)
     out = arm.apply_unsloth_knobs(types.SimpleNamespace(framework="unsloth", unsloth_moe_backend="unsloth_triton", unsloth_speed_tilt=1, unsloth_double_quant="off"))
     assert os.environ["UNSLOTH_MOE_BACKEND"] == "unsloth_triton" and os.environ["UNSLOTH_MOE_RECOMPUTE"] == "0" and os.environ["UNSLOTH_MOE_GC_REPLAY_PIN"] == "1"
     assert out["env_set"] == {"UNSLOTH_MOE_BACKEND": "unsloth_triton", "UNSLOTH_MOE_RECOMPUTE": "0", "UNSLOTH_MOE_GC_REPLAY_PIN": "1"} and out["speed_tilt"] is True
