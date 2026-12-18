@@ -1,0 +1,52 @@
+# frl-olmoe-5090-1: kept only in the private receipt store, byte-exact; receipts are never rewritten.
+# sha256, then the file's path within this run's receipt.
+
+# the installed-package list (pip freeze): its lines for the image's conda packages carry build paths under a home
+# directory, which the public tree's path rule refuses on an added line
+8736a8cf09f1f423869a1f54c280a30156e2cf44d569bdee682507c3cf06236f  versions.txt
+
+# carries carriage returns from progress output
+dc5f7b27d5a67f9e89631bb465822efaf579f3165756a6e8a5f96fc22c4bedca  logs/fetch_olmoe.log
+
+# the run's markers
+9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa  TC1_EXIT_CODE.914468143216bc850d936fe27378088fc797ca520dbb43547f4b0ee7cef059f5
+2b3bd1f3da28e8b75edff299ebf7ceffaa7df85e6747d297d07a2b8e9b9a46c3  TC1_RUN_NONCE
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  TC1_SUCCESS.914468143216bc850d936fe27378088fc797ca520dbb43547f4b0ee7cef059f5
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  TP_DONE.914468143216bc850d936fe27378088fc797ca520dbb43547f4b0ee7cef059f5
+
+# the dataset the fixture is cut from, as bench/tp4/tp4_alpaca.py builds it from a public dataset at its pinned revision;
+# its sha256 is the one the registration names, and every receipt records it
+5324987afa4042556953026289e8dbdbe8a936b32832ed9e603b9192b706a2fb  data/ds_alpaca.json
+
+# the shared driver's manifest of the five domain datasets: this lane reads none of them
+38b3508f2d0bb51c7217cfd6768a4866a5b300a158631a7803016c1f9883a9e3  ds_manifest.json
+
+# Python's bytecode cache of staged code, written on the box when the processes imported it
+0ca5c57713cb34f36be8489e6094cd6caf9c13775074692d5c343365de13c5b4  __pycache__/frl_router.cpython-311.pyc
+d83e9ccb1fd1b9674053410688cd5ae1db45ecb6071fcbcf13935dff14d7493b  __pycache__/rfm_family.cpython-311.pyc
+d382f17c56237ef9a6aa271e474a6ea6ea82c3876d5a45d01be0c08ab3cd41cc  __pycache__/rfm_measure.cpython-311.pyc
+
+# staged copies of committed code: each is the named file at the launch commit (b2f64d22, the registration/frl head)
+# and at main's e769f814, the squash merge of #2228, whose bench/frl/ is the launch commit's
+# same bytes: bench/frl/frl_measure_routes.py at e769f8140278
+7aa21ca7791168550caabdde51ef7d1f5de31609b0a76f42f76c56d35f9ff2bb  frl_measure_routes.py
+# same bytes: bench/frl/frl_reduce.py at e769f8140278
+b577b7b4b132b857891c23908c601c41a0f3fd2e0f61e2d1701ea1c2a1fbdedf  frl_reduce.py
+# same bytes: bench/frl/frl_router.py at e769f8140278
+d7626f7760fd7a8fdf17f2a14120f930ddf80514c97b68bede4062f6738b8d7d  frl_router.py
+# same bytes: bench/frl/frl_run_routes.sh at e769f8140278
+a8c1ebcd6b64bcd84b08e2f3709cba396bce4cbdcd52680aa7321a78dcd632ce  frl_run_routes.sh
+# same bytes: bench/h2h-20260906/tp2/n9_datasets.py at e769f8140278
+7c6653bf6dd94c307112567638f2dcc0905b71cbde5667cf3ca859f5f6793544  n9_datasets.py
+# same bytes: bench/frl/routes/rfm_family.py at e769f8140278
+0be141e87016fe06500d998d76e7a72a656275b798ced104bcb1034f5cc20b67  rfm_family.py
+# same bytes: bench/frl/routes/rfm_measure.py at e769f8140278
+f3a3609aeebb651039d0aaf59056cbac1defda01c0e160dcf631acd8afb247cc  rfm_measure.py
+# same bytes: bench/tc1/tc1_arm.py at e769f8140278
+434c77c17720944e5564706f4615742f9fdc675e1a9ac57b51c3e2efbffe17c0  tc1_arm.py
+# same bytes: bench/tc1/tc1_reduce.py at e769f8140278
+81d4f25c117016a8f205f52718bc34fd249559b95c7724bd6ebc216d517259ea  tc1_reduce.py
+# same bytes: bench/tc1/tc1_run.sh at e769f8140278
+7f00c93dbc74953fa7ae105945705947efaa77ba782943d9f4f3c486f4de86ba  tc1_run.sh
+# same bytes: bench/tp4/tp4_alpaca.py at e769f8140278
+34761911c2a6986bffbcb72d3ebb5ce56d54834bb2285fec8a6f0b996562535d  tp4_alpaca.py

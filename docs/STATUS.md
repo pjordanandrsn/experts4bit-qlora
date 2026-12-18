@@ -1,6 +1,6 @@
 # Status — what this package does, what is current, what is open
 
-**As of 2026-10-24, version 0.58.1** (the version of record is `pyproject.toml`'s). This page states the current
+**As of 2026-12-18, version 0.59.0** (the version of record is `pyproject.toml`'s). This page states the current
 position in each area, with the claim id behind each number; [`docs/claims.json`](claims.json) holds every claim's full
 text and evidence. The dated narrative behind these positions, with the readings they replaced and why, is
 [`STATUS-RECORD.md`](STATUS-RECORD.md).
@@ -53,8 +53,21 @@ the copy is a smaller share of the step, and the a-priori band [1.5, 2.6] was mi
 2.311× (the smaller of two ABBA pairs; 6.017 / 6.014 s against 2.597 / 2.602 s), inside the band [1.8, 3.0] predicted a
 priori from the host link. It holds on Mixtral-8x7B on one RTX 4090: 2.118× (the smaller of two ABBA pairs; 11.386 /
 11.386 s against 5.372 / 5.375 s), inside the band [1.5, 2.6] predicted a priori, at 5.64 GiB peak against 5.72.
+In the RTX 5090 configuration, on another host, the opt-in `layer_major_step(..., moe_group=4)` (each layer's MoE block
+dispatched once for the step's four micro-batches; the default is 1) steps 1.321× as fast as `moe_group=1` (the smaller
+of two pairs; 1.532 / 1.517 s against 1.146 / 1.148 s), with the held-out loss within XMB's 0.02 bar on its two draws an
+arm and 0.55 GiB more peak. At 12 draws an arm its held-out shift is +0.011 (standard error 0.007), unresolved against
+that bar ([XN3](../bench/xn3/RESULTS-xn3.md); #2272).
+Its losses and gradients are not the same bytes. `moe_group=2` failed the held-out check (0.0216 against 0.02; #2253).
+On Mixtral-8x7B-Instruct-v0.1, in the same configuration on one RTX 5090, `moe_group=4` steps 1.513× as fast as
+`moe_group=1` (the smaller of two draws; 4.010 / 4.012 s against 2.656 / 2.656 s), with the held-out loss 0.009 lower over
+20 draws an arm (95% interval of the gap -0.0123 to -0.0057, inside the 0.02 bar) and 0.44 GiB more peak. On
+OLMoE-1B-7B it steps 1.39× as fast but fails XMB's gross check at `g = 4` (the warm-up guard 0.021 against 0.01), so it
+is not recommended there (#2286; [XMF](../bench/xmf/RESULTS-xmf.md)).
 `e4b.train.p137.layer-major-offload.qwen3.4090.2026-10-18` ([P137](../bench/p137/RESULTS-p137.md)),
 `e4b.train.p140.layer-major-offload.qwen3.5090.2026-10-18` ([P140](../bench/p140/RESULTS-p140.md)),
+`e4b.train.xmb.moe-group-4.layer-major-offload.qwen3.5090.2026-12-17` ([XMB](../bench/xmb/RESULTS-xmb.md)),
+`e4b.train.xmf.moe-group-4.layer-major-offload.mixtral.5090.2026-12-18` ([XMF](../bench/xmf/RESULTS-xmf.md)),
 `e4b.train.p144.layer-major-offload.mixtral.4090.2026-10-18` ([P144](../bench/p144/RESULTS-p144.md)),
 `e4b.train.p146.layer-major-cli.qwen3.4090.2026-10-18` ([P146](../bench/p146/RESULTS-p146.md)).
 
@@ -229,6 +242,19 @@ shipped defaults were read against the same envelope and reported, not gated.
 `e4b.parity.rlg.fused-train-grad-locked.qwen3.h100nvl.2026-12-16`,
 `e4b.parity.rlg.fused-train-grad-locked.qwen3.l40s.2026-12-16` ([results](../bench/rlg/RESULTS-rlg.md))
 
+**The same reading holds on OLMoE, Mixtral and Qwen3.6.** RLG's Amendment 4 asked it of three more families, one box
+each: OLMoE-1B-7B-0924-Instruct on an RTX 5090, Mixtral-8x7B-Instruct-v0.1 and Qwen3.6-35B-A3B on an L40S. On each, the
+MoE fusion is within twice the fp32-expert envelope of the per-expert reference on every gated statistic, end to end
+(113, 225 and 281) and in each layer's local replay (112, 224 and 280), in both draws: at most 1.364, 1.208 and 1.249
+times the envelope end to end, and 1.131, 1.058 and 1.377 in the replay (bar 2). The reference repeats its own step
+byte for byte on each card. On Mixtral every expert was routed, so the unrouted-slice check read nothing and is not
+evidence; on Qwen3.6 the replay is read at the routed experts' own boundary, beside the shared expert. On Mixtral and
+Qwen3.6 the end-to-end envelopes are wide (medians of about 0.44 and 0.27 on the gradients), so the replay is the sharp
+reading there. Step 0 only, at one fixture, one card per family.
+`e4b.parity.rlg.fused-train-grad-locked.olmoe.5090.2026-12-17`,
+`e4b.parity.rlg.fused-train-grad-locked.mixtral.l40s.2026-12-17`,
+`e4b.parity.rlg.fused-train-grad-locked.qwen36.l40s.2026-12-17` ([results](../bench/rlg/RESULTS-rlg-families.md))
+
 ### Training defaults and opt-ins
 
 **`enable_fast_train`'s defaults each come from a registered A/B** on Qwen3-30B-A3B on one RTX 5090 (table below).
@@ -263,6 +289,20 @@ against 0.05). Nothing is licensed and no default moves.
 J/op at decode, 1.601× at prefill and 1.965× in training. The fused 4-bit MoE forward's J/token at batch 4096 is 0.063
 of batch 64's. `e4b.train.energy-honest.5090.2026-10-05` ([results](../bench/p114/RESULTS-p114.md)).
 
+**On three more families the token gather keeps the forward and the adapter gradients byte-equal; on Mixtral the
+eight-step loss parts from the default's.** Lane HTG read `E4B_HYBRID_TRAIN_GATHER=tokens` against `rows` on
+OLMoE-1B-7B-0924-Instruct, Mixtral-8x7B-Instruct-v0.1 and Qwen3.6-35B-A3B at bf16, each box alone against the same bars.
+On every box the layer's output and adapter gradients are the same bytes, and one layer's forward allocates more than
+7/8 of the copy less. At 4,096 tokens all five predictions held for OLMoE on an RTX 5090 and an L40S, and for Qwen3.6 on
+an H100 NVL. On Mixtral the loss prediction read FALSIFIED on all four boxes: each arm repeats its own losses exactly,
+and over eight steps they part by 0.0430 on an L40S (two hosts) and 0.3844 on an H100 NVL at 1,024 tokens, and by
+0.0137 on an H100 NVL at 4,096, against a 0.01 bar. A default flip must name Mixtral. The kit's adapter initialisation
+differs between card models, so no number is compared across cards.
+`e4b.train.htg.token-gather.olmoe.5090.4k.2026-12-16`, `e4b.train.htg.token-gather.olmoe.l40s.4k.2026-12-16`,
+`e4b.train.htg.token-gather.qwen36.h100nvl.4k.2026-12-16`, `e4b.train.htg.token-gather.mixtral.l40s.2026-12-16`,
+`e4b.train.htg.token-gather.mixtral.l40s.2026-12-16.second-host`, `e4b.train.htg.token-gather.mixtral.h100nvl.2026-12-16`,
+`e4b.train.htg.token-gather.mixtral.h100nvl.4k.2026-12-16` ([results](../bench/htg/RESULTS-htg-families.md)).
+
 **Hybrid training's token gather reads the same on three GPU architectures.** Lane HTG's reading of
 `E4B_HYBRID_TRAIN_GATHER=tokens` against `rows` was repeated on a second RTX 5090 on another machine, on an H100 NVL
 and on an L40S, each box alone against the same bars. On the three, one layer's forward allocates 63.03 to 65.59 MiB
@@ -282,6 +322,35 @@ reading is of 1,024 random token ids over 8 steps, where Mixtral's loss falls fr
 cover the 4,096-token fixture or other cards, and it claims no mechanism.
 `e4b.train.mnull.gather-order-gap-against-a-rounding-null.mixtral.l40s.2026-12-17`,
 `e4b.train.mnull.rounding-null-beyond-htg-bar.mixtral.l40s.2026-12-17` ([results](../bench/mnull/RESULTS-mnull.md)).
+
+**At 4,096 tokens the token gather reads the same on Hopper and Ada; on an RTX 5090 the training step does not fit.**
+Lane HTG read `E4B_HYBRID_TRAIN_GATHER=tokens` against `rows` again at four times the tokens (Qwen3-30B-A3B at bf16,
+4,096 random token ids), on the CPU fix of #2207. On an H100 NVL and an L40S, one layer's forward allocates 257.00 and
+256.53 MiB less (bar 224 MiB), the output and adapter gradients are the same bytes, the input gradient moves by at most
+4.76e-3, and eight steps' losses stay within 0.0023 (bar 0.01). On an RTX 5090 the forward reads the same (255.01 MiB
+less), but eight training steps do not fit in its 32 GB in either arm, so no loss was compared there.
+`e4b.train.htg.token-gather.qwen3.h100nvl.4k.2026-12-16`, `e4b.train.htg.token-gather.qwen3.l40s.4k.2026-12-16`,
+`e4b.train.htg.token-gather.qwen3.5090.4k.2026-12-16` ([results](../bench/htg/RESULTS-htg-4k.md)).
+
+**fp32 router logits leave most local route flips in place on three of four families, and do not shrink Mixtral's loss
+divergence.** Lane FRL computed each MoE router's logits with a frozen fp32 copy of the router (bench code; no default).
+Part (a) counts the local top-k flips that one layer of fp32 expert compute produces (lane RFM's count, on 2,048 tokens
+of Alpaca text, 4,096 on Mixtral). On OLMoE (RTX 5090) and Mixtral-8x7B (L40S) the fp32 router flips nearly as many as
+the bf16 one (378 against 383, 273 against 286). On Qwen3-30B-A3B it removes 44% on an RTX 5090 and 53% on an L40S, and
+on Qwen3.6-35B-A3B 54%. Against the registered bar of half, P1 reads FALSIFIED for OLMoE, Mixtral and Qwen3-30B-A3B
+(FALSIFIED on the RTX 5090, HELD on the L40S) and HELD for Qwen3.6. Where it reads FALSIFIED, fp32 router logits do not
+remove most local flips, and the registration licenses no claim about which rounding drives them.
+Part (b), Mixtral-8x7B on the hybrid training path over 8 steps: on an L40S the gap between the two token-gather orders
+is no smaller with fp32 logits (median 0.108 against 0.082; bar 0.01), so part (b) reads FALSIFIED; the H100 NVL's gap
+and the cross-card gap were under their test gates (UNTESTED). The switch costs at most 1.011× the step time and 7.1 MiB
+of peak. `e4b.parity.frl.fp32-router-local-flips.qwen3.5090.2026-12-16`,
+`e4b.parity.frl.fp32-router-local-flips.qwen3.l40s.2026-12-16`,
+`e4b.parity.frl.fp32-router-local-flips.olmoe.5090.2026-12-16`,
+`e4b.parity.frl.fp32-router-local-flips.qwen36.5090.2026-12-17`,
+`e4b.parity.frl.fp32-router-local-flips.mixtral.l40s.2026-12-17`,
+`e4b.train.frl.fp32-router-gather-divergence.mixtral.l40s.2026-12-16`,
+`e4b.train.frl.fp32-router-cost.mixtral.l40s.2026-12-16`, `e4b.train.frl.fp32-router-cost.mixtral.h100nvl.2026-12-16`
+([results](../bench/frl/RESULTS-frl.md))
 
 ### Serving
 
@@ -608,6 +677,29 @@ itself exactly on each box. The second RTX 5090 wrote the first's receipts byte 
 `e4b.parity.rfm.route-flips-accumulate.qwen3.5090.2026-12-16.second-host`,
 `e4b.parity.rfm.local-flip-margin.qwen3.h100nvl.2026-12-16`, `e4b.parity.rfm.local-flip-margin.qwen3.l40s.2026-12-16`,
 `e4b.parity.rfm.local-flip-margin.qwen3.5090.2026-12-16.second-host` ([results](../bench/rfm/RESULTS-rfm-boxes-2-4.md))
+
+**On three more MoE families, route flips between two valid forward paths are mostly carried from below; within one
+layer they sit at small margins on OLMoE and on Mixtral at 4,096 tokens, but not in Qwen3.6's bottom decile.** Lane RFM
+(2,048 tokens of Alpaca text; Qwen3-30B-A3B in #2208 and #2215) computes the experts in fp32 instead of bf16 and reads
+where the top-k sets differ, each box alone. On OLMoE-1B-7B, Qwen3.6-35B-A3B and Mixtral-8x7B, on an RTX 5090, an H100
+NVL and an L40S, 0.147 to 0.237 times as many sets flip within one layer as end to end, fewer at every layer, and the
+bf16 reference repeats itself exactly. On OLMoE, on all three cards, and on Mixtral at 4,096 tokens on the L40S and the
+H100 NVL, 0.916 to 0.957 of the flips within one layer lie within 4 bf16 ulps of a tie and nearly all in the bottom
+margin decile. On Qwen3.6 nearly all lie within 4 ulps, but 0.295 to 0.304 lie in the bottom decile against a bar of
+0.50, on all three cards (P2 FALSIFIED on its part (a)); 0.836 of its decisions lie within 4 ulps. Mixtral at 2,048
+tokens had too few flips within one layer to read, on either card.
+`e4b.parity.rfm.route-flips-accumulate.olmoe.5090.2026-12-16`, `e4b.parity.rfm.local-flip-margin.olmoe.5090.2026-12-16`,
+`e4b.parity.rfm.route-flips-accumulate.olmoe.h100nvl.2026-12-16`, `e4b.parity.rfm.local-flip-margin.olmoe.h100nvl.2026-12-16`,
+`e4b.parity.rfm.route-flips-accumulate.olmoe.l40s.2026-12-16`, `e4b.parity.rfm.local-flip-margin.olmoe.l40s.2026-12-16`,
+`e4b.parity.rfm.route-flips-accumulate.qwen36.5090.2026-12-16`, `e4b.parity.rfm.local-flip-margin.qwen36.5090.2026-12-16`,
+`e4b.parity.rfm.route-flips-accumulate.qwen36.h100nvl.2026-12-16`,
+`e4b.parity.rfm.local-flip-margin.qwen36.h100nvl.2026-12-16`,
+`e4b.parity.rfm.route-flips-accumulate.qwen36.l40s.2026-12-16`, `e4b.parity.rfm.local-flip-margin.qwen36.l40s.2026-12-16`,
+`e4b.parity.rfm.route-flips-accumulate.mixtral.l40s.2026-12-16`,
+`e4b.parity.rfm.route-flips-accumulate.mixtral.h100nvl.2026-12-16`,
+`e4b.parity.rfm.local-flip-margin.mixtral.l40s.2026-12-16.4096-tokens`,
+`e4b.parity.rfm.route-flips-accumulate.mixtral.h100nvl.2026-12-17.4096-tokens`,
+`e4b.parity.rfm.local-flip-margin.mixtral.h100nvl.2026-12-17.4096-tokens` ([results](../bench/rfm/RESULTS-rfm-families.md))
 
 ---
 

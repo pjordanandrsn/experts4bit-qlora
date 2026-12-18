@@ -1,0 +1,30 @@
+# rpr-5090-2: kept only in the private receipt store, byte-exact; receipts are never rewritten.
+# sha256, then the file's path within this run's receipt.
+
+# the provider's id for the rental
+73834f9dadb435f31d0c697b554ec55bbda9da617eb4cc37ae05bd27bea4e29f  INSTANCE_ID
+
+# the GPU's UUID: forensics.txt's nvidia-smi line, which outer.log repeats
+d35b0ad7f43d2799fbd0d6c768cdc152909e9cd17ad299e8fed57541f500900e  forensics.txt
+ee7ef31512269acd02c2b6c051c70eed9fb9b341f293af43df38352b2a837d77  outer.log
+
+# carries carriage returns from the download's progress output
+ed34d628c68725851536df08221d61ef340a995f0c1cd732084f5e50ee9c7a29  logs/fetch.log
+
+# the run's markers
+9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa  RPR_EXIT_CODE.f1c6134d0baa86c9acd59db638286d8f545fa5f8abf2cffa98f34a62bb6f1cf7
+963eb1b36de2409409e42dbe3f16823930bfcd05a72956a7be1b4a1fc89b6ac7  RPR_RUN_NONCE
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  RPR_SUCCESS.f1c6134d0baa86c9acd59db638286d8f545fa5f8abf2cffa98f34a62bb6f1cf7
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  TP_DONE.f1c6134d0baa86c9acd59db638286d8f545fa5f8abf2cffa98f34a62bb6f1cf7
+
+# the staged data slice, alpaca train[:400]: its sha256 is the registration's DATA_SHA, and the box checked it
+# before the fetch (summary.txt's RPR_DATA line)
+68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5  data.json
+
+# staged copies of this lane's kit that this tree still holds byte for byte: each is the file of that name in
+# bench/rpr/, as at the launch commit cd190679 (registration/rpr); tests/test_rpr_results.py checks them against the
+# tree. The staged rpr_run.sh and staged.sha256 are committed here instead: bench/rpr/ took the cross-lane rules
+# after the boxes ran, so the tree's copies are no longer the bytes the box ran.
+44b8322f4266b93f7d050ef61c5c8ac725b27a3a3d2d7a7ab3656fa1d4272551  rpr_box.py
+a34a285c348810c1413ed6a37757479b2464d2d6e218e23160520014a4a45fe3  rpr_reduce.py
+d6f0ac8d8ebf2b79fa7dbe4c3bd354448798a23e79a80f17d07b43de2ebff954  rpr_tiny.py

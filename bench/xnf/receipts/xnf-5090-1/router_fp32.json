@@ -1,0 +1,903 @@
+{
+ "variant": "fp32",
+ "rounds_run": 12,
+ "stopped_by_deadline": false,
+ "deadline_epoch": null,
+ "receipt": {
+  "router": "fp32",
+  "FRL_ROUTER": null,
+  "probe_dtype": "torch.bfloat16",
+  "switch": {
+   "router": "fp32",
+   "probe": {
+    "weights_dtype": "torch.bfloat16",
+    "logits_dtype": "torch.bfloat16",
+    "indices_dtype": "torch.int64",
+    "tokens": 64,
+    "seed": 2224,
+    "layers": 48
+   },
+   "gradient_checkpointing_at_switch": false,
+   "router_hooks_at_switch": 0
+  },
+  "tf32_at_start": {
+   "allow_tf32": false,
+   "float32_matmul_precision": "highest"
+  },
+  "tf32_at_receipt": {
+   "allow_tf32": false,
+   "float32_matmul_precision": "highest"
+  },
+  "copies": {
+   "xfr_box.py": "eda30bfff5c4a56a0bd5d7bddce50483f9b9b74dd209cdd67223abc3d538b64e",
+   "frl_router.py": "d7626f7760fd7a8fdf17f2a14120f930ddf80514c97b68bede4062f6738b8d7d",
+   "p140_box.py": "47e887de17a3827e503199a4fba18464f7012290d23e81d0a5ed2b82cde7368a"
+  },
+  "evidence": [
+   {
+    "layer": 0,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 4300,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 1,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 4052,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 2,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 4325,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 3,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 4093,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 4,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 4036,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 5,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 4026,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 6,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 4062,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 7,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 4202,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 8,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 4184,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 9,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 4221,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 10,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 3917,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 11,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 4090,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 12,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 4263,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 13,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 3794,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 14,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 4241,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 15,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 4013,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 16,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 4034,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 17,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 4096,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 18,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 4105,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 19,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 4024,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 20,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 4334,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 21,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 4160,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 22,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 4136,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 23,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 3935,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 24,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 4171,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 25,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 4470,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 26,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 3920,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 27,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 4332,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 28,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 4235,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 29,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 4121,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 30,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 3948,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 31,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 3984,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 32,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 4031,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 33,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 4343,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 34,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 4075,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 35,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 3983,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 36,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 4135,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 37,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 4074,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 38,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 3904,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 39,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 4039,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 40,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 4114,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 41,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 3925,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 42,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 3949,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 43,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 3922,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 44,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 3906,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 45,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 4186,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 46,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 3935,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 47,
+    "rebound": true,
+    "calls": 6047,
+    "logits": 257667072,
+    "bf16_exact": 4194,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "router_class": "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   }
+  ]
+ }
+}

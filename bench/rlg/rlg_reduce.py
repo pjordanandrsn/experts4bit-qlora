@@ -1,5 +1,6 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
-"""Lane RLG's reducer (bench/rlg/RLG-PREREG.md, #2211): rlg-proc/1 receipts -> P1 .. P6 and what they license.
+"""Lane RLG's reducer (bench/rlg/RLG-PREREG.md and its Amendment 4, #2211): rlg-proc/1 receipts -> P1 .. P6 and what they
+license.
 
 Pure JSON in, JSON out: the standard library only (no torch, no numpy), so it runs anywhere and is tested on synthetic
 receipts (tests/test_rlg_reduce.py) before a real one exists. The distances themselves are computed on the box, in fp64,
@@ -8,6 +9,11 @@ VOID; a description reads REPORTED (or VOID, or UNTESTED when the processes it d
 
     python bench/rlg/rlg_reduce.py <run dir>            # reads <run dir>/receipts/*.json, writes <run dir>/rlg_verdict.json
     python bench/rlg/rlg_reduce.py <run dir> --next     # one line for the box script: RLG_NEXT swaps=0|1 knobs=0|1
+
+FAMILY (Amendment 4). A run directory holding rlg_family.env (staged by the manifest, copied back by the driver) is read as
+that family's run: its layer, expert and top-k counts, its revision and router (rlg_family.py, beside this file), and its
+statistic counts (1 + 7 N end to end and 7 N in the replay, for N layers). Every receipt must carry the staged family's block.
+A file the table refuses VOIDs every prediction. Without the file the run is the registration's, read exactly as before.
 
 THE RULE (P1). For every gated statistic s, with d(X, Y) = ||X - Y|| / ||R1|| in fp64:
     e = d(C1, R1)            the envelope: arm C, the same lock, the experts in fp32
@@ -47,6 +53,42 @@ MAIN = [("step", "R", "A", 1, None), ("step", "C", "A", 1, None), ("step", "F", 
         ("step", "R", "B", 1, None), ("step", "C", "B", 1, None), ("step", "F", "B", 1, None),
         ("step", "FS", "A", 1, None)]
 HASHED = ("moe_out", "moe_in", "moe_in_grad", "moe_out_grad", "w_grad") + LORA_NAMES
+SHARED_EXTRA = ("experts_out", "experts_in_grad", "experts_out_grad")   # Amendment 4: a block with a shared expert
+FAMILY_FILE = "rlg_family.env"
+
+
+def _family_module():
+    """rlg_family.py, beside this file (the standard library only)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("rlg_family", Path(__file__).resolve().parent / "rlg_family.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class Spec:
+    """What a run is read against: the registration's Qwen3-30B-A3B (``family`` None), or a family of Amendment 4."""
+
+    def __init__(self, family=None):
+        self.family = family
+        if family is None:
+            self.n_layers, self.n_experts, self.top_k, self.revision = N_LAYERS, N_EXPERTS, TOP_K, QWEN_REV
+            self.model, self.norm_topk_prob, self.shared, self.weights_dtype = "Qwen/Qwen3-30B-A3B", True, False, None
+            self.block, self.unrouted_evidence = None, True
+            return
+        fam = _family_module()
+        row = fam.FAMILIES[family]
+        self.n_layers, self.n_experts, self.top_k, self.revision = row["layers"], row["experts"], row["top_k"], row["revision"]
+        self.model, self.norm_topk_prob, self.shared = row["model"], row["norm_topk_prob"], row["shared_expert"]
+        self.weights_dtype, self.block = row["weights_dtype"], fam.expected_block(family)
+        self.unrouted_evidence = row["unrouted_evidence"]
+
+    @property
+    def hashed(self):
+        return HASHED + (SHARED_EXTRA if self.shared else ())
+
+
+DEFAULT = Spec()
 
 
 def tag(key):
@@ -139,9 +181,12 @@ def gate_replay(f_rep, c_rep):
 # binding
 # --------------------------------------------------------------------------- #
 
-def evidence_problems(ev, arm, mode="locked", n_layers=N_LAYERS, site=None):
+def evidence_problems(ev, arm, mode="locked", n_layers=N_LAYERS, site=None, spec=None):
     """What one step's evidence says against itself. ``arm`` is the arm at every layer, or at ``site`` only (a swap: arm R
-    elsewhere). Returns (problems, F's unrouted failures by layer)."""
+    elsewhere). Returns (problems, F's unrouted failures by layer). ``spec``: a family's (Amendment 4), whose layer count
+    replaces ``n_layers`` and whose routing weights' dtype and shared-expert captures are checked too."""
+    if spec is not None and spec.family is not None:
+        n_layers = spec.n_layers
     why, unrouted_fail = [], []
     layers = ev.get("layers") or []
     if len(layers) != n_layers:
@@ -181,12 +226,31 @@ def evidence_problems(ev, arm, mode="locked", n_layers=N_LAYERS, site=None):
             why.append(f"L{la}: leaf or capture gradients arrived {bad} times, not once each")
         if not fused and not (e.get("router_recompute_equal") and e.get("out_recompute_equal")):
             why.append(f"L{la}: the checkpoint's recompute differs from the forward")
+        if spec is not None and spec.family is not None:
+            why += _family_layer_problems(e, la, fused, spec)
         if e.get("unrouted_nonzero"):
             if fused:
                 unrouted_fail.append(la)
             else:
                 why.append(f"L{la}: {e['unrouted_nonzero']} adapter slices of unrouted experts have a gradient")
     return why, unrouted_fail
+
+
+def _family_layer_problems(e, la, fused, spec):
+    """Amendment 4: the weights the experts were handed carry the family's stock dtype in every call (Variant A's leaf, R0's
+    router, Variant B's arithmetic); with a shared expert, the routed experts' own output gradient and input gradient
+    arrived once each, and the reference's recompute of their output equals the forward."""
+    why = []
+    if e.get("weights_dtypes") != [spec.weights_dtype]:
+        why.append(f"L{la}: the experts were handed weights in {e.get('weights_dtypes')}, not {spec.weights_dtype}")
+    if spec.shared:
+        fires = e.get("fires") or {}
+        if (fires.get("xin"), fires.get("xout")) != (1, 1):
+            why.append(f"L{la}: the routed experts' gradients arrived {fires.get('xin')} and {fires.get('xout')} times, "
+                       "not once each")
+        if not fused and e.get("experts_out_recompute_equal") is not True:
+            why.append(f"L{la}: the checkpoint's recompute of the routed experts' output differs from the forward")
+    return why
 
 
 def _env_problems(rec):
@@ -216,23 +280,28 @@ def _env_problems(rec):
     return why
 
 
-def binding(rec, r0):
+def binding(rec, r0, spec=DEFAULT):
     """Reasons this process's receipt VOIDs what it measured; empty when it binds. ``r0`` is R0's receipt (the lock, the
-    adapters, the fixture and the versions every process must share); R0 is checked against itself."""
+    adapters, the fixture and the versions every process must share); R0 is checked against itself. ``spec``: the run's
+    model (Amendment 4: a family's numbers and its block)."""
     stage, arm, variant, draw = rec.get("stage"), rec.get("arm"), rec.get("variant"), rec.get("draw")
+    n = spec.n_layers
     if rec.get("schema") != "rlg-proc/1" or stage not in ("capture", "step", "swaps") or arm not in ARMS:
         return [f"not an rlg-proc/1 receipt (stage {stage!r}, arm {arm!r})"]
     if stage == "step" and (variant not in ("A", "B") or draw not in (1, 2)):
         return [f"not a registered step (variant {variant!r}, draw {draw!r})"]
     why = _env_problems(rec)
+    why += _family_binding(rec, spec)
     model = rec.get("model") or {}
-    if (model.get("n_layers"), model.get("n_experts"), model.get("top_k")) != (N_LAYERS, N_EXPERTS, TOP_K):
+    if (model.get("n_layers"), model.get("n_experts"), model.get("top_k")) != (n, spec.n_experts, spec.top_k):
         why.append(f"model shape {model.get('n_layers')}/{model.get('n_experts')}/{model.get('top_k')}")
-    if model.get("snapshot") != QWEN_REV:
+    if model.get("snapshot") != spec.revision:
         why.append(f"snapshot {model.get('snapshot')!r} is not the pinned revision")
     if (model.get("norm_topk_prob"), model.get("output_router_logits"), model.get("router_weight_dtype")) != (
-            True, False, "torch.bfloat16"):
-        why.append("the router is not renormalising, bf16, with output_router_logits off")
+            spec.norm_topk_prob, False, "torch.bfloat16"):
+        why.append("the router is not renormalising, bf16, with output_router_logits off" if spec.family is None else
+                   f"the router's norm_topk_prob is {model.get('norm_topk_prob')!r}, not {spec.norm_topk_prob!r}, or it is "
+                   "not bf16 with output_router_logits off")
     if (model.get("training"), model.get("gradient_checkpointing")) != (True, True):
         why.append("the model is not training with gradient checkpointing")
     if model.get("trainable") != sorted(LORA_NAMES):
@@ -244,18 +313,18 @@ def binding(rec, r0):
         why.append(f"fixture {fx.get('batch')} x {fx.get('seq')}, not {BATCH} x {SEQ}")
     prep = rec.get("prep") or {}
     base_arm = arm if stage == "step" else "R"
-    if prep.get("compute_dtypes") != [ARM_DTYPE[base_arm]] * N_LAYERS:
+    if prep.get("compute_dtypes") != [ARM_DTYPE[base_arm]] * n:
         why.append(f"not every expert base held arm {base_arm}'s {ARM_DTYPE[base_arm]}")
-    if prep.get("switched") != (N_LAYERS if base_arm == "C" else 0):
+    if prep.get("switched") != (n if base_arm == "C" else 0):
         why.append(f"{prep.get('switched')} expert bases switched")
     fts = prep.get("fast_train_stats") or {}
     if base_arm in ("F", "FS"):
-        if (prep.get("patched_now"), fts.get("patched"), fts.get("skipped")) != (N_LAYERS, N_LAYERS, {}):
+        if (prep.get("patched_now"), fts.get("patched"), fts.get("skipped")) != (n, n, {}):
             why.append(f"enable_fast_train patched {prep.get('patched_now')} (stats {fts.get('patched')}, skipped "
-                       f"{fts.get('skipped')}), not all {N_LAYERS}")
+                       f"{fts.get('skipped')}), not all {n}")
         if (fts.get("absmax_dq") or {}).get("compressed") != 0:
             why.append("the expert absmax was compressed (E4B_ABSMAX_DQ must match in every arm)")
-        if (rec.get("ckpt_offload") or {}).get("layers") != N_LAYERS:
+        if (rec.get("ckpt_offload") or {}).get("layers") != n:
             why.append("enable_fast_train did not route the checkpointed layers")
     elif fts.get("patched") != 0 or prep.get("patched_now") != 0:
         why.append(f"the fused path is patched in arm {base_arm}")
@@ -274,14 +343,17 @@ def binding(rec, r0):
         if rec.get("versions") != r0.get("versions"):
             why.append("its versions block is not R0's")
     if stage == "capture":
-        problems, _u = evidence_problems(rec.get("evidence") or {}, "R", mode="capture")
+        problems, _u = evidence_problems(rec.get("evidence") or {}, "R", mode="capture", spec=spec)
         why += problems
-        if len(rec.get("lock_sets_sha256") or []) != N_LAYERS:
+        if len(rec.get("lock_sets_sha256") or []) != n:
             why.append("R0 records no route sets")
+        if spec.family is not None and rec.get("lock_weights_dtypes") != [spec.weights_dtype] * n:
+            why.append(f"R0's lock holds weights in {sorted(set(rec.get('lock_weights_dtypes') or []))}, not the "
+                       f"family's stock {spec.weights_dtype}")
         return why
     if stage == "swaps":
-        return why + _swaps_binding(rec)
-    problems, _u = evidence_problems(rec.get("evidence") or {}, arm)
+        return why + _swaps_binding(rec, spec)
+    problems, _u = evidence_problems(rec.get("evidence") or {}, arm, spec=spec)
     why += problems
     if arm == "R" and draw == 1:                      # R locked reproduces R0's forward, under A and under B; for R2 a
         # difference is the reference not repeating itself (P2 FALSIFIED), never a binding failure
@@ -297,24 +369,39 @@ def binding(rec, r0):
     return why
 
 
-def _swaps_binding(rec):
+def _family_binding(rec, spec):
+    """Amendment 4: a family run's receipt carries exactly the staged family's block (what the process loaded and what the
+    probe of its stock routers read); a run with no staged family file carries none."""
+    block = rec.get("family")
+    if spec.family is None:
+        return [] if block is None else [f"a family block ({(block or {}).get('name')!r}) in a run with no staged family file"]
+    if block != spec.block:
+        diff = sorted(k for k in set(spec.block) | set(block or {}) if (block or {}).get(k) != spec.block.get(k))
+        return [f"its family block is not the staged family's ({spec.family}): {', '.join(diff) or 'missing'}"]
+    if (rec.get("model") or {}).get("id") != spec.model:
+        return [f"its model is {(rec.get('model') or {}).get('id')!r}, not {spec.model!r}"]
+    return []
+
+
+def _swaps_binding(rec, spec=DEFAULT):
     why = []
     sites = rec.get("sites") or []
-    if [s.get("layer") for s in sites] != list(range(N_LAYERS)):
+    if [s.get("layer") for s in sites] != list(range(spec.n_layers)):
         return [f"swaps at {[s.get('layer') for s in sites][:6]}..., not one per layer"]
     for s in sites:
         if (s.get("switched_on"), s.get("switched_off")) != (1, 1):
             why.append(f"site L{s['layer']}: switched {s.get('switched_on')} on and {s.get('switched_off')} off")
-        problems, _u = evidence_problems(s.get("evidence") or {}, rec.get("arm"), site=s["layer"])
+        problems, _u = evidence_problems(s.get("evidence") or {}, rec.get("arm"), site=s["layer"],
+                                         spec=spec if spec.family is not None else None)
         why += [f"site L{s['layer']}: {p}" for p in problems[:2]]
     return why
 
 
-def replay_binding(rec):
+def replay_binding(rec, spec=DEFAULT):
     """Whether a step's local replay is readable: each layer's experts ran once on the lock's bytes, as the arm."""
     rep = rec.get("replay") or {}
     ev = rep.get("evidence") or []
-    if len(ev) != N_LAYERS:
+    if len(ev) != spec.n_layers:
         return ["no replay for every layer"]
     why = []
     fused = rec.get("arm") in ("F", "FS")
@@ -330,15 +417,15 @@ def replay_binding(rec):
 # the run
 # --------------------------------------------------------------------------- #
 
-def _same_hashes(a, b):
+def _same_hashes(a, b, spec=DEFAULT):
     """The recorded tensors at which two steps differ (sha256), or [] when every one is byte-equal."""
     ha, hb = a.get("hashes") or {}, b.get("hashes") or {}
     diff = [k for k in ("loss", "emb_grad") if ha.get(k) != hb.get(k) or ha.get(k) is None]
     la_a, la_b = ha.get("layers") or [], hb.get("layers") or []
-    if len(la_a) != N_LAYERS or len(la_b) != N_LAYERS:
+    if len(la_a) != spec.n_layers or len(la_b) != spec.n_layers:
         return diff + ["layers"]
     for la, (x, y) in enumerate(zip(la_a, la_b)):
-        diff += [f"L{la}.{s}" for s in HASHED if x.get(s) != y.get(s) or x.get(s) is None]
+        diff += [f"L{la}.{s}" for s in spec.hashed if x.get(s) != y.get(s) or x.get(s) is None]
     return diff
 
 
@@ -354,12 +441,12 @@ def _brief(rows, n=12):
     return [{k: r.get(k) for k in ("where", "stat", "d", "e", "rho", "why")} for r in rows[:n]]
 
 
-def _f_draw(fx, c1, reads_replay):
+def _f_draw(fx, c1, reads_replay, spec=DEFAULT):
     """Clause (a), clause (b) and the unrouted-expert check for one candidate draw."""
     a_rows = gate_e2e(fx.get("stats") or {}, c1.get("stats") or {})
     b_rows = gate_replay(((fx.get("replay") or {}).get("stats")), ((c1.get("replay") or {}).get("stats"))) if reads_replay \
         else []
-    _p, unrouted = evidence_problems(fx.get("evidence") or {}, fx.get("arm"))
+    _p, unrouted = evidence_problems(fx.get("evidence") or {}, fx.get("arm"), n_layers=spec.n_layers)
     return {"a": a_rows, "b": b_rows, "unrouted": unrouted}
 
 
@@ -382,13 +469,13 @@ def _localise(draws, swaps, refused):
     return out
 
 
-def _swaps_table(sw_c, sw_f):
+def _swaps_table(sw_c, sw_f, spec=DEFAULT):
     """Per site: arm F at that layer alone against arm C at that layer alone (the same rule), on that layer's statistics."""
     sites, failing = [], []
     for sc, sf in zip(sw_c["sites"], sw_f["sites"]):
         rows = gate_site(sf.get("stats") or {}, sc.get("stats") or {}, sf["layer"])
         f = _fails(rows)
-        _p, unrouted = evidence_problems(sf.get("evidence") or {}, "F", site=sf["layer"])
+        _p, unrouted = evidence_problems(sf.get("evidence") or {}, "F", site=sf["layer"], n_layers=spec.n_layers)
         sites.append({"layer": sf["layer"], "failing": _brief(f, 4), "n_failing": len(f), "n_void": len(_voids(rows)),
                       "unrouted": unrouted})
         if f or unrouted:
@@ -429,15 +516,20 @@ LICENCE = {
 }
 
 
-def reduce_run(procs):
-    """procs: {key: receipt}. Returns the verdict document."""
+def reduce_run(procs, family=None, family_error=None):
+    """procs: {key: receipt}. Returns the verdict document. ``family``: the staged family's name (Amendment 4), or None for
+    the registration's model; ``family_error``: why a staged family file was refused (every prediction is then VOID)."""
     notes, verdicts, numbers = [], {}, {}
+    if family_error is not None:
+        notes.append(f"{FAMILY_FILE}: {family_error}: the run is VOID")
+        return _doc({p: "VOID" for p in ("P1", "P2", "P3", "P4", "P5", "P6")}, numbers, notes)
+    spec = Spec(family)
     r0 = procs.get(("capture",))
-    why_r0 = ["R0's receipt is missing"] if r0 is None else binding(r0, r0)
+    why_r0 = ["R0's receipt is missing"] if r0 is None else binding(r0, r0, spec)
     if why_r0:
         notes += [f"R0: {w}" for w in why_r0]
-        return _doc({p: "VOID" for p in ("P1", "P2", "P3", "P4", "P5", "P6")}, numbers, notes)
-    bind = {k: binding(v, r0) for k, v in procs.items() if k != ("capture",)}
+        return _doc({p: "VOID" for p in ("P1", "P2", "P3", "P4", "P5", "P6")}, numbers, notes, spec)
+    bind = {k: binding(v, r0, spec) for k, v in procs.items() if k != ("capture",)}
     for k in sorted(bind, key=lambda x: tag(x)):
         notes += [f"{tag(k)}: {w}" for w in bind[k]]
 
@@ -455,23 +547,23 @@ def reduce_run(procs):
         missing(k)
     if not ok(r1k):
         notes.append("the reference R1 does not bind: everything is VOID")
-        return _doc({p: "VOID" for p in ("P1", "P2", "P3", "P4", "P5", "P6")}, numbers, notes)
+        return _doc({p: "VOID" for p in ("P1", "P2", "P3", "P4", "P5", "P6")}, numbers, notes, spec)
     r1 = procs[r1k]
 
     # P2: R repeats itself, byte for byte
     if ok(r2k):
-        diff = _same_hashes(procs[r2k], r1)
+        diff = _same_hashes(procs[r2k], r1, spec)
         numbers["P2_differing"] = diff[:40]
         verdicts["P2"] = "FALSIFIED" if diff else "HELD"
     else:
         verdicts["P2"] = "VOID"
     c_repeat = None
     if ok(c1k) and ok(c2k):
-        c_repeat = _same_hashes(procs[c2k], procs[c1k])
+        c_repeat = _same_hashes(procs[c2k], procs[c1k], spec)
         numbers["C_differing"] = c_repeat[:40]
 
     # P1: the gate
-    replay_ok = not (r1.get("replay") or {}).get("equals_step") and not replay_binding(r1)
+    replay_ok = not (r1.get("replay") or {}).get("equals_step") and not replay_binding(r1, spec)
     if not replay_ok:
         notes.append("R1's local replay is not byte-equal to its own step (or did not run): clause (b) is VOID")
     p1 = {"draws": {}}
@@ -486,7 +578,7 @@ def reduce_run(procs):
         notes.append("arm C does not repeat itself: the envelope is not one function")
     else:
         c1 = procs[c1k]
-        reads_b = replay_ok and not replay_binding(c1)
+        reads_b = replay_ok and not replay_binding(c1, spec)
         draws, refused, any_fail, any_void = {}, [], False, False
         for fk in (f1k, f2k):
             if fk not in procs:
@@ -496,18 +588,21 @@ def reduce_run(procs):
                 refused += [f"{tag(fk)}: {w}" for w in bind[fk]]
                 continue
             fx = procs[fk]
-            rb = reads_b and not replay_binding(fx)
-            d = _f_draw(fx, c1, rb)
+            rb = reads_b and not replay_binding(fx, spec)
+            d = _f_draw(fx, c1, rb, spec)
             draws[tag(fk)] = d
             any_fail = any_fail or bool(_fails(d["a"]) or _fails(d["b"]) or d["unrouted"])
             any_void = any_void or bool(_voids(d["a"]) or _voids(d["b"])) or not rb or (
-                len(d["a"]) != len(GATED_GLOBAL) + len(LAYER_STATS) * N_LAYERS or len(d["b"]) != len(REPLAY_STATS) * N_LAYERS)
+                len(d["a"]) != len(GATED_GLOBAL) + len(LAYER_STATS) * spec.n_layers
+                or len(d["b"]) != len(REPLAY_STATS) * spec.n_layers)
             p1["draws"][tag(fk)] = {"a_failing": _brief(_fails(d["a"])), "b_failing": _brief(_fails(d["b"])),
                                     "loss_reported": loss_reported(fx.get("stats") or {}, c1.get("stats") or {}),
                                     "a_void": _brief(_voids(d["a"])), "b_void": _brief(_voids(d["b"])),
                                     "unrouted_layers": d["unrouted"], "replay_read": rb,
                                     "n_a": len(d["a"]), "n_b": len(d["b"]),
                                     "worst_a": _worst(d["a"]), "worst_b": _worst(d["b"])}
+            if spec.family is not None:          # Amendment 4: whether the unrouted-slice check had anything to read
+                p1["draws"][tag(fk)]["unrouted_check"] = _unrouted_check(fx, spec)
         p1["refused"] = refused
         if any_fail:
             verdicts["P1"] = "FALSIFIED"
@@ -518,7 +613,7 @@ def reduce_run(procs):
             verdicts["P1"] = "HELD"
         sw = None
         if ok(("swaps", "C")) and ok(("swaps", "F")):
-            sw = _swaps_table(procs[("swaps", "C")], procs[("swaps", "F")])
+            sw = _swaps_table(procs[("swaps", "C")], procs[("swaps", "F")], spec)
         p1["localisation"] = _localise(draws, sw, refused)
         numbers["P1"] = p1
 
@@ -557,6 +652,8 @@ def reduce_run(procs):
         numbers["P6"] = {"beyond": _brief(_fails(rows), 24), "n_beyond": len(_fails(rows)), "worst": _worst(rows),
                          "loss_reported": loss_reported(procs[fs].get("stats") or {}, procs[c1k].get("stats") or {}),
                          "knobs": {}}
+        if spec.family is not None:          # Amendment 4: the shipped fusions that engaged on this family, as FS counted them
+            numbers["P6"]["fusions"] = _fusions(procs[fs])
         for short in KNOBS:
             kk = ("step", "FS", "A", 1, short)
             if ok(kk):
@@ -565,7 +662,26 @@ def reduce_run(procs):
         verdicts["P6"] = "REPORTED"
     else:
         verdicts["P6"] = "VOID"
-    return _doc(verdicts, numbers, notes)
+    return _doc(verdicts, numbers, notes, spec)
+
+
+def _fusions(fs):
+    """Amendment 4: what each shipped fusion patched or refused in arm FS (its receipt's kernel_stats), a description."""
+    ks = fs.get("kernel_stats") or {}
+    pick = {"rope": ("ROPE_TRAIN_STATS", ("patched_modules",)), "rmsnorm": ("RMSNORM_TRAIN_STATS", ("patched",)),
+            "qkv": ("TRAIN_QKV_STATS", ("fused", "refused")), "chunked_loss": ("CHUNKED_LM_LOSS_STATS", ("patched", "refused")),
+            "experts": ("FAST_TRAIN_STATS", ("patched", "skipped", "recurrent_fallbacks"))}
+    return {name: ({k: (ks.get(stat) or {}).get(k) for k in keys} if stat in ks else None) for name, (stat, keys) in pick.items()}
+
+
+def _unrouted_check(fx, spec):
+    """Amendment 4: the layers at which the candidate's step left some expert unrouted, so the zero-gradient check of the
+    unrouted slices read something there. Where no expert is unrouted the check is vacuous (Mixtral at 512 tokens, two of
+    eight experts per token, routes every expert): it is reported, and not counted as evidence."""
+    layers = (fx.get("evidence") or {}).get("layers") or []
+    read = [la for la, e in enumerate(layers) if (e.get("unrouted") or 0) > 0]
+    return {"layers_read": read, "n_read": len(read), "of": spec.n_layers,
+            "unrouted_experts": sum(int(e.get("unrouted") or 0) for e in layers), "vacuous": not read}
 
 
 def _worst(rows):
@@ -579,14 +695,39 @@ def _worst(rows):
     return best
 
 
-def _doc(verdicts, numbers, notes):
+def _licence(spec):
+    """The licence rows; for a family (Amendment 4) the model named is the family's, each box read alone."""
+    if spec is None or spec.family is None:
+        return LICENCE
+    out = dict(LICENCE)
+    out[("P1", "HELD")] = LICENCE[("P1", "HELD")].replace("on Qwen3-30B-A3B", f"on {spec.model}") + (
+        " (RLG Amendment 4, this box alone; Qwen3-30B-A3B's readings stand on their own)")
+    out[("P6", "REPORTED")] = LICENCE[("P6", "REPORTED")] + (
+        "; on this family they are the fusions that engaged here, as numbers.P6.fusions lists them (RLG Amendment 4)")
+    return out
+
+
+def _doc(verdicts, numbers, notes, spec=None):
     order = ("P1", "P2", "P3", "P4", "P5", "P6")
     verdicts = {p: verdicts.get(p, "VOID") for p in order}
-    licence = [LICENCE[(p, verdicts[p])] for p in ("P2", "P1", "P3", "P4", "P5", "P6") if (p, verdicts[p]) in LICENCE]
+    lic = _licence(spec)
+    licence = [lic[(p, verdicts[p])] for p in ("P2", "P1", "P3", "P4", "P5", "P6") if (p, verdicts[p]) in lic]
     if any(verdicts[p] in ("VOID", "UNTESTED") for p in ("P1", "P2")):
         licence.append("nothing is licensed by a prediction that is UNTESTED or VOID; one re-ask may be registered by "
                        "amendment, naming what made it so")
-    return {"schema": "rlg-verdict/1", "verdicts": verdicts, "numbers": numbers, "run_void": notes, "licence": licence}
+    doc = {"schema": "rlg-verdict/1", "verdicts": verdicts, "numbers": numbers, "run_void": notes, "licence": licence}
+    if spec is not None and spec.family is not None:
+        doc["family"] = spec.family
+        checks = [d["unrouted_check"] for d in ((numbers.get("P1") or {}).get("draws") or {}).values() if "unrouted_check" in d]
+        if verdicts["P1"] == "HELD" and checks:
+            idle = max(c["of"] - c["n_read"] for c in checks)
+            if not spec.unrouted_evidence:
+                licence.append(f"the unrouted-slice check is not part of this family's evidence (RLG Amendment 4: every expert "
+                               f"is expected to be routed at 512 tokens); it read nothing at {idle} of {spec.n_layers} layers")
+            elif idle:
+                licence.append(f"the unrouted-slice check read nothing at {idle} of {spec.n_layers} layers (every expert was "
+                               "routed there): it is not evidence at those layers (RLG Amendment 4)")
+    return doc
 
 
 def next_steps(doc):
@@ -595,6 +736,19 @@ def next_steps(doc):
     swaps = doc["verdicts"]["P1"] == "FALSIFIED"
     knobs = doc["verdicts"]["P6"] == "REPORTED" and (doc["numbers"].get("P6") or {}).get("n_beyond", 0) > 0
     return {"swaps": int(swaps), "knobs": int(knobs)}
+
+
+def load_family(run_dir):
+    """(family, error) for the run directory's rlg_family.env (Amendment 4): (None, None) without one; (None, why) for a file
+    the table refuses."""
+    path = Path(run_dir) / FAMILY_FILE
+    if not path.is_file():
+        return None, None
+    fam = _family_module()
+    try:
+        return fam.parse(fam.read(path)), None
+    except ValueError as exc:
+        return None, str(exc)
 
 
 def load_run(run_dir):
@@ -614,7 +768,8 @@ def main(argv):
         print(__doc__)
         return 2
     procs = load_run(argv[1])
-    doc = reduce_run(procs)
+    family, error = load_family(argv[1])
+    doc = reduce_run(procs, family, error)
     if len(argv) == 3:
         nxt = next_steps(doc)
         print(f"RLG_NEXT swaps={nxt['swaps']} knobs={nxt['knobs']} P1={doc['verdicts']['P1']}")

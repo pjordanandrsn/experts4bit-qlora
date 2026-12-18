@@ -1,0 +1,55 @@
+{
+ "schema": "htg-verdict/1",
+ "run_void": [],
+ "verdicts": {
+  "P1": "HELD",
+  "P2": "HELD",
+  "P3": "HELD",
+  "P4": "HELD",
+  "P5": "UNTESTED"
+ },
+ "cells": {
+  "P1": {
+   "A/L0/grad": "HELD",
+   "A/L0/no_grad": "HELD",
+   "A/L15/grad": "HELD",
+   "A/L15/no_grad": "HELD",
+   "B/L0/grad": "HELD",
+   "B/L0/no_grad": "HELD",
+   "B/L15/grad": "HELD",
+   "B/L15/no_grad": "HELD"
+  },
+  "P2": {
+   "A/L0/gate_up_lora_A": "HELD",
+   "A/L0/gate_up_lora_B": "HELD",
+   "A/L0/down_lora_A": "HELD",
+   "A/L0/down_lora_B": "HELD",
+   "A/L15/gate_up_lora_A": "HELD",
+   "A/L15/gate_up_lora_B": "HELD",
+   "A/L15/down_lora_A": "HELD",
+   "A/L15/down_lora_B": "HELD",
+   "B/L0/gate_up_lora_A": "HELD",
+   "B/L0/gate_up_lora_B": "HELD",
+   "B/L0/down_lora_A": "HELD",
+   "B/L0/down_lora_B": "HELD",
+   "B/L15/gate_up_lora_A": "HELD",
+   "B/L15/gate_up_lora_B": "HELD",
+   "B/L15/down_lora_A": "HELD",
+   "B/L15/down_lora_B": "HELD"
+  },
+  "P3": {
+   "A/L0": "HELD",
+   "A/L15": "HELD",
+   "B/L0": "HELD",
+   "B/L15": "HELD"
+  },
+  "P4": {
+   "A/L0": "HELD"
+  },
+  "P5": {
+   "A": "UNTESTED"
+  }
+ },
+ "licence": "nothing is licensed for allenai/OLMoE-1B-7B-0924-Instruct at 1024 tokens; one re-ask may be registered by amendment",
+ "family": "olmoe"
+}

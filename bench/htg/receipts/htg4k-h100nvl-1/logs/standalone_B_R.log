@@ -1,0 +1,42 @@
+[14:46:22]   host CPUs: 24 visible, quota 23.04, torch threads 12, OMP_NUM_THREADS=None
+[14:46:22]   checkpoint: local directory /root/.cache/huggingface/hub/models--Qwen--Qwen3-30B-A3B/snapshots/ad44e777bcd18fa416d9da3bd8f70d33ebb85d39
+[14:46:22]   fusing + quantizing experts (up to 48x128) to nf4 (streaming)...
+[14:46:24]   quantized experts on 48/48 MoE layers (128 experts each)
+[14:46:24]   loading non-expert weights (attention/embeddings/router/norms/dense-mlp)...
+[14:46:25]   experts deferred to the arena: 48 module(s), 240 unmaterialized buffer(s) — call nvme_experts.enable_nvme_residency() before running this model
+[14:46:29]   hybrid tier active on 48 module(s): vram/dram/nvme masses 0.50/0.25/0.25
+Traceback (most recent call last):
+  File "/root/tc1/htg_measure.py", line 381, in <module>
+    main()
+  File "/root/tc1/htg_measure.py", line 377, in main
+    {"capture": stage_capture, "standalone": stage_standalone, "step": stage_step}[args.stage](args)
+  File "/root/tc1/htg_measure.py", line 248, in stage_standalone
+    shares = {la: _share(ctx, la, caps[la], ups[la], s) for la in layers}
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/tc1/htg_measure.py", line 248, in <dictcomp>
+    shares = {la: _share(ctx, la, caps[la], ups[la], s) for la in layers}
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/tc1/htg_measure.py", line 211, in _share
+    g_full, _ = _grads(ctx, la, cap, upstream)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/tc1/htg_measure.py", line 187, in _grads
+    out, x = _call(ctx, la, cap, True)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/tc1/htg_measure.py", line 177, in _call
+    out = ctx["ht"]._train_forward(st, lora, x, cap["top_k_index"], cap["top_k_weights"], ctx["flag"], stats)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/conda/lib/python3.11/site-packages/experts4bit_qlora/engines/hybrid_train.py", line 348, in _train_forward
+    y_gu = _HybridProjFn.apply(x_rows, plan, "gu")
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/conda/lib/python3.11/site-packages/torch/autograd/function.py", line 576, in apply
+    return super().apply(*args, **kwargs)  # type: ignore[misc]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/conda/lib/python3.11/site-packages/experts4bit_qlora/engines/hybrid_train.py", line 193, in forward
+    ys = cpu_grouped.gemv_nf4_grouped_cpu(
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/conda/lib/python3.11/site-packages/cpu_grouped.py", line 272, in gemv_nf4_grouped_cpu
+    return _run("gnf4_gemv_nf4_grouped", a, packed, absmax, sizes,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/conda/lib/python3.11/site-packages/cpu_grouped.py", line 247, in _run
+    raise ValueError(f"{fn_name} rejected the call (rc={rc}) — shape "
+ValueError: gnf4_gemv_nf4_grouped rejected the call (rc=-1) — shape or group-size contract violated

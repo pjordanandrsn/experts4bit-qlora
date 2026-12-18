@@ -1,0 +1,9 @@
+fixture: batch 32 x 128
+htg tripwire OK 0.58.1 0.51.0 2.8.0+cu128 5.18.0 NVIDIA GeForce RTX 5090 (12, 0)
+qwen3: fetched 57G
+bake rc=0 16G nf4 bake complete: 6144 rows (16.3 GB) in 1076s
+capture_A rc=0 HTG_RECEIPT {"stage": "capture", "arm": "R", "placement": "A", "enable_count": 48}
+standalone_A_R rc=0 HTG_RECEIPT {"stage": "standalone", "arm": "R", "placement": "A", "enable_count": 48}
+standalone_A_T rc=0 HTG_RECEIPT {"stage": "standalone", "arm": "T", "placement": "A", "enable_count": 48}
+capture_B rc=0 HTG_RECEIPT {"stage": "capture", "arm": "R", "placement": "B", "enable_count": 48}
+standalone_B_R rc=1 ValueError: gnf4_gemv_nf4_grouped rejected the call (rc=-1) — shape or group-size contract violated

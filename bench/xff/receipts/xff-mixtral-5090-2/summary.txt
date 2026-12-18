@@ -1,0 +1,30 @@
+KNOBS family=mixtral e4b=3b0458bdf76aef2869a44b0763013878b7518ede gnf4=30adb1bfa76f95f9ce4a4c29734b8f36de907eca model=mistralai/Mixtral-8x7B-Instruct-v0.1@eba92302a2861cdc0098cc54bc9f17cb2c47eb61 n_layers=32 min_disk_gb=150 min_ram_gb=98 fetch_alarm=3600 process_alarm=1800
+CUDA_PROBE ok torch=2.8.0+cu128 cc=12.0 name=NVIDIA_GeForce_RTX_5090
+XFF_DATA staged, sha256 68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5 (registered)
+xff tripwire OK mixtral 0.59.0 0.51.0 2.8.0+cu128 5.18.0 NVIDIA GeForce RTX 5090 (12, 0)
+xff_reduce self-test OK (18 cases)
+xff_box self-test OK (3 cases)
+premise rc=0: 72 passed in 52.35s
+premise ok (72 passed, none skipped)
+FETCH mistralai/Mixtral-8x7B-Instruct-v0.1@eba92302a2861cdc0098cc54bc9f17cb2c47eb61 87G
+box bf16 rc=0
+XFF_LOAD {"family": "mixtral", "router": "bf16", "seconds": 113.1, "n_fast": 32, "n_offloaded": 32}
+XFR_WARMUP {"moe_group": 1, "losses_hex": ["0x1.7f41420000000p-1", "0x1.4b4c800000000p+0", "0x1.6be15e0000000p+0", "0x1.9b03a20000000p+0"], "stagings": 224, "guard": null}
+XFR_WARMUP {"moe_group": 2, "losses_hex": ["0x1.80dbca0000000p-1", "0x1.4b45280000000p+0", "0x1.69cd2a0000000p+0", "0x1.9a5be20000000p+0"], "stagings": 352, "guard": {"moe_group": 2, "equal": false, "max_abs_diff": 0.00812077522277832, "max_rel_diff": 0.005713192566928648, "grouped": [0.7516768574714661, 1.2940239906311035, 1.413286805152893, 1.6029645204544067], "stock": [0.7485447525978088, 1.29
+XFR_WARMUP {"moe_group": 4, "losses_hex": ["0x1.81dda40000000p-1", "0x1.4bd1120000000p+0", "0x1.69613a0000000p+0", "0x1.9a13720000000p+0"], "stagings": 352, "guard": {"moe_group": 4, "equal": false, "max_abs_diff": 0.009767770767211914, "max_rel_diff": 0.0068719000109949725, "grouped": [0.7536441087722778, 1.2961589097976685, 1.4116398096084595, 1.601859211921692], "stock": [0.7485447525978088, 1.
+XFF_PASS {"pass": "G1a", "g": 1, "losses": [0.7485447525978088, 1.2941360473632812, 1.4214075803756714, 1.6055241823196411], "xmb": {"dispatches": 0, "micro_batches": 0}}
+XFF_PASS {"pass": "G2", "g": 2, "losses": [0.7516768574714661, 1.2940239906311035, 1.413286805152893, 1.6029645204544067], "xmb": {"dispatches": 128, "micro_batches": 256}}
+XFF_PASS {"pass": "G4", "g": 4, "losses": [0.7536441087722778, 1.2961589097976685, 1.4116398096084595, 1.601859211921692], "xmb": {"dispatches": 64, "micro_batches": 256}}
+XFF_PASS {"pass": "G1b", "g": 1, "losses": [0.7485447525978088, 1.2941360473632812, 1.4214075803756714, 1.6055241823196411], "xmb": {"dispatches": 0, "micro_batches": 0}}
+XFF_DONE {"family": "mixtral", "router": "bf16", "real_tokens": 861, "positions": [136, 206, 358, 532], "complete": true}
+box fp32 rc=0
+XFF_LOAD {"family": "mixtral", "router": "fp32", "seconds": 110.6, "n_fast": 32, "n_offloaded": 32}
+XFR_WARMUP {"moe_group": 1, "losses_hex": ["0x1.806f7a0000000p-1", "0x1.4a21aa0000000p+0", "0x1.69a2da0000000p+0", "0x1.9be0da0000000p+0"], "stagings": 224, "guard": null}
+XFR_WARMUP {"moe_group": 2, "losses_hex": ["0x1.7e8be20000000p-1", "0x1.4a14340000000p+0", "0x1.6ae9ee0000000p+0", "0x1.9bc5f20000000p+0"], "stagings": 352, "guard": {"moe_group": 2, "equal": false, "max_abs_diff": 0.004990816116333008, "max_rel_diff": 0.004913797777455131, "grouped": [0.7471609711647034, 1.2893707752227783, 1.417631983757019, 1.6084891557693481], "stock": [0.7508504986763, 1.2895
+XFR_WARMUP {"moe_group": 4, "losses_hex": ["0x1.7f47d20000000p-1", "0x1.4a32460000000p+0", "0x1.6ab07c0000000p+0", "0x1.9a86dc0000000p+0"], "stagings": 352, "guard": {"moe_group": 4, "equal": false, "max_abs_diff": 0.005279421806335449, "max_rel_diff": 0.0032813865060157764, "grouped": [0.7485948204994202, 1.2898296117782593, 1.4167554378509521, 1.6036202907562256], "stock": [0.7508504986763, 1.28
+XFF_PASS {"pass": "G1a", "g": 1, "losses": [0.7508504986763, 1.2895761728286743, 1.412641167640686, 1.608899712562561], "xmb": {"dispatches": 0, "micro_batches": 0}}
+XFF_PASS {"pass": "G2", "g": 2, "losses": [0.7471609711647034, 1.2893707752227783, 1.417631983757019, 1.6084891557693481], "xmb": {"dispatches": 128, "micro_batches": 256}}
+XFF_PASS {"pass": "G4", "g": 4, "losses": [0.7485948204994202, 1.2898296117782593, 1.4167554378509521, 1.6036202907562256], "xmb": {"dispatches": 64, "micro_batches": 256}}
+XFF_PASS {"pass": "G1b", "g": 1, "losses": [0.7508504986763, 1.2895761728286743, 1.412641167640686, 1.608899712562561], "xmb": {"dispatches": 0, "micro_batches": 0}}
+XFF_DONE {"family": "mixtral", "router": "fp32", "real_tokens": 861, "positions": [136, 206, 358, 532], "complete": true}
+XFF_VERDICT {"family": "mixtral", "verdicts": {"P0_bf16": "HELD", "P0_fp32": "HELD", "P1": "REPORTED", "P2": "FALSIFIED", "P3": "REPORTED", "P4": "HELD", "P5": "FALSIFIED"}, "answer": {"family": "mixtral", "P2": "FALSIFIED", "P5": "FALSIFIED", "P4": "HELD"}}

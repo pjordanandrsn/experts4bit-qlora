@@ -1,0 +1,11 @@
+{
+ "blob_sha256": "25b932b624aed775565d1075b621c6dc4af80be8f6a2c2b7211e49183cfd11cf",
+ "checked_at": "2026-12-17T17:00:23Z",
+ "commit": "c6c68bb6444c06bd2fa0b285f097c7551e61034d",
+ "package_tree": "5a782e95eb54ed30fdaaf6e0cc631fbc27aefe31",
+ "path": "bench/dsk/DSK-PREREG.md",
+ "ref": "refs/heads/registration/dsk",
+ "repo": "experts4bit-qlora",
+ "schema": "registration-state/1",
+ "state": "pushed"
+}

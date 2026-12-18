@@ -1,0 +1,15 @@
+family: olmoe (allenai/OLMoE-1B-7B-0924-Instruct @7f1c97f440f06ce36705e4f2b843edb5925f4498, 16 layers), disk floor 100 GB
+frl tripwire OK 0.58.1 2.8.0+cu128 5.18.0 0.50.2 NVIDIA GeForce RTX 5090 (12, 0)
+fetch decoder OK: brotli 1.2.1 httpx2 2.18.1 huggingface_hub 2.7.0
+olmoe: fetched 13G on attempt 1 of 3
+dataset alpaca sha256=5324987afa4042556953026289e8dbdbe8a936b32832ed9e603b9192b706a2fb
+route_R_1_b rc=0 RFM_RECEIPT {"arm": "R", "draw": 1, "switched": 0, "tokens": "a10588b83e49"}
+route_C_1_b rc=0 RFM_RECEIPT {"arm": "C", "draw": 1, "switched": 16, "tokens": "a10588b83e49"}
+route_R_2_b rc=0 RFM_RECEIPT {"arm": "R", "draw": 2, "switched": 0, "tokens": "a10588b83e49"}
+route_C_2_b rc=0 RFM_RECEIPT {"arm": "C", "draw": 2, "switched": 16, "tokens": "a10588b83e49"}
+route_R_1_f rc=0 RFM_RECEIPT {"arm": "R", "draw": 1, "switched": 0, "tokens": "a10588b83e49"}
+route_C_1_f rc=0 RFM_RECEIPT {"arm": "C", "draw": 1, "switched": 16, "tokens": "a10588b83e49"}
+route_R_2_f rc=0 RFM_RECEIPT {"arm": "R", "draw": 2, "switched": 0, "tokens": "a10588b83e49"}
+route_C_2_f rc=0 RFM_RECEIPT {"arm": "C", "draw": 2, "switched": 16, "tokens": "a10588b83e49"}
+reduce rc=0 FRL_VERDICT {"part": "a", "verdicts": {"P1": "FALSIFIED", "P2": "REPORTED", "P3": "REPORTED"}, "void": []}
+FRL routes done: 8 of 8 receipts

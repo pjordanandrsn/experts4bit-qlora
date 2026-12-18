@@ -1,0 +1,172 @@
+{
+ "P1": {
+  "verdict": "HELD"
+ },
+ "P1g": {
+  "bar_max_rel": 0.06170863028486824,
+  "off_b_max_rel": 0.020569543428289414,
+  "on": {
+   "on_a": {
+    "cosine": 0.9999254450527554,
+    "max_rel": 0.02109095028415883
+   },
+   "on_b": {
+    "cosine": 0.9999287012803515,
+    "max_rel": 0.02114567897486951
+   }
+  },
+  "verdict": "HELD"
+ },
+ "P1s": {
+  "verdict": "HELD"
+ },
+ "P1x": {
+  "verdict": "HELD"
+ },
+ "P2": {
+  "S": {
+   "a": 0.9945617466690237,
+   "b": 0.995882044606061
+  },
+  "bar": 1.05,
+  "verdict": "NO_GAIN"
+ },
+ "P3": {
+  "bar_bytes": 356515840,
+  "delta_bytes": {
+   "a": 274143232,
+   "b": 274143232
+  },
+  "delta_vs_one_staging": {
+   "a": -65595392,
+   "b": -65595392
+  },
+  "on_peak_vs_p140_stock": {
+   "a": -172968576.0,
+   "b": -172968576.0
+  },
+  "reserved_delta_bytes": {
+   "a": 0,
+   "b": 0
+  },
+  "reserved_inside_report": true,
+  "verdict": "HELD"
+ },
+ "P4": {
+  "hex": {
+   "P1_off_1": "0x1.0d3adf2000000p+1",
+   "P1_off_2": "0x1.0d3adf2000000p+1",
+   "P1_on_1": "0x1.0d3adf2000000p+1",
+   "P1_on_2": "0x1.0d3adf2000000p+1"
+  },
+  "verdict": "HELD"
+ },
+ "census": {
+  "arms": {
+   "off": {
+    "bpf": {
+     "backward_sync": 0,
+     "consumed": 0,
+     "in_flight": 0,
+     "issued": 0,
+     "linked": 0,
+     "ready": 0,
+     "unused": 0
+    },
+    "by_policy": {
+     "sync": 96
+    },
+    "flagged_syncs": 218,
+    "rpr": {
+     "built": 192,
+     "checks": 1,
+     "fresh": 0,
+     "mismatches": 0,
+     "recorded": 192,
+     "reused": 192,
+     "shape_fallback": 0
+    },
+    "stagings": 96
+   },
+   "on": {
+    "bpf": {
+     "backward_sync": 1,
+     "consumed": 47,
+     "in_flight": 0,
+     "issued": 47,
+     "linked": 0,
+     "ready": 47,
+     "unused": 0
+    },
+    "by_policy": {
+     "prefetch": 47,
+     "sync": 49
+    },
+    "flagged_syncs": 217,
+    "rpr": {
+     "built": 192,
+     "checks": 1,
+     "fresh": 0,
+     "mismatches": 0,
+     "recorded": 192,
+     "reused": 192,
+     "shape_fallback": 0
+    },
+    "stagings": 96
+   }
+  },
+  "on-off": -1,
+  "registered": 0
+ },
+ "reasons": [],
+ "speed": {
+  "per_draw": {
+   "a": {
+    "S": 0.9945617466690237,
+    "d_s": -0.013312526978552341,
+    "h": -0.02313012660856335,
+    "medians": {
+     "off": 2.447300515137613,
+     "on": 2.4558834959752858
+    }
+   },
+   "b": {
+    "S": 0.995882044606061,
+    "d_s": -0.010115476441569626,
+    "h": -0.017575344724288282,
+    "medians": {
+     "off": 2.4523529830621555,
+     "on": 2.4703523069620132
+    }
+   }
+  },
+  "reporting": {
+   "D_bytes": 15967715328,
+   "D_s": 0.575549248123169,
+   "S_min": 0.9945617466690237,
+   "band": [
+    1.1,
+    1.4
+   ],
+   "h": {
+    "a": -0.02313012660856335,
+    "b": -0.017575344724288282
+   },
+   "h_inside": false,
+   "hidden_band": [
+    0.5,
+    1.0
+   ],
+   "inside": false,
+   "ready_share_host_time": 0.894281914893617,
+   "slack_ms_median": 608.3018596172333,
+   "stall_ms_median": 0.0,
+   "tau_s": 0.01224572868347168
+  },
+  "self_pairs": {
+   "off": 1.0012224464221646,
+   "on": 1.0018667673995392
+  }
+ },
+ "verdict": "VALID"
+}

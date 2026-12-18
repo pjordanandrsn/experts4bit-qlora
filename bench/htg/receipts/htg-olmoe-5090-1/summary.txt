@@ -1,0 +1,17 @@
+fixture: batch 8 x 128
+family: olmoe (allenai/OLMoE-1B-7B-0924-Instruct @7f1c97f440f06ce36705e4f2b843edb5925f4498, 16 x 64 experts), disk floor 120 GB
+htg tripwire OK 0.58.1 0.51.0 2.8.0+cu128 5.18.0 NVIDIA GeForce RTX 5090 (12, 0)
+olmoe: fetched 13G
+bake rc=0 3.4G nf4 bake complete: 1024 rows (3.6 GB) in 36s
+capture_A rc=0 HTG_RECEIPT {"stage": "capture", "arm": "R", "placement": "A", "enable_count": 16}
+standalone_A_R rc=0 HTG_RECEIPT {"stage": "standalone", "arm": "R", "placement": "A", "enable_count": 16}
+standalone_A_T rc=0 HTG_RECEIPT {"stage": "standalone", "arm": "T", "placement": "A", "enable_count": 16}
+capture_B rc=0 HTG_RECEIPT {"stage": "capture", "arm": "R", "placement": "B", "enable_count": 16}
+standalone_B_R rc=0 HTG_RECEIPT {"stage": "standalone", "arm": "R", "placement": "B", "enable_count": 16}
+standalone_B_T rc=0 HTG_RECEIPT {"stage": "standalone", "arm": "T", "placement": "B", "enable_count": 16}
+step_R_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "R", "placement": "A", "enable_count": 16}
+step_T_1 rc=0 HTG_RECEIPT {"stage": "step", "arm": "T", "placement": "A", "enable_count": 16}
+step_R_2 rc=0 HTG_RECEIPT {"stage": "step", "arm": "R", "placement": "A", "enable_count": 16}
+step_T_2 rc=0 HTG_RECEIPT {"stage": "step", "arm": "T", "placement": "A", "enable_count": 16}
+reduce rc=0 HTG_VERDICT {"verdicts": {"P1": "HELD", "P2": "HELD", "P3": "HELD", "P4": "HELD", "P5": "UNTESTED"}, "licence": "nothing is licensed for allenai/OLMoE-1B-7B-0924-Instruct at 1024 tokens; one re-ask may be registered by amendment", "void": []}
+HTG done: 8 of 8 measurement receipts

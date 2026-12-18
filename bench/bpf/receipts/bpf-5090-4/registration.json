@@ -1,0 +1,11 @@
+{
+ "blob_sha256": "8759300b8504d1038ddb38d97ca70d4f9960283cac5ae81e29b9ab4684f20376",
+ "checked_at": "2026-12-18T14:26:29Z",
+ "commit": "6dea8d552f681759097e1e2655a05ca2735c336a",
+ "package_tree": "7105ac5b0e6b8b018879e207627d736bd61899cd",
+ "path": "bench/bpf/BPF-PREREG.md",
+ "ref": "refs/heads/registration/bpf",
+ "repo": "experts4bit-qlora",
+ "schema": "registration-state/1",
+ "state": "pushed"
+}

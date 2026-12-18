@@ -35,6 +35,10 @@ concurrency:
 jobs:
   lint-and-test:
     runs-on: ubuntu-24.04
+    # actions: read is for the last step, which reads this run's test-shard jobs (2026-12-18).
+    permissions:
+      contents: read
+      actions: read
     steps:
       - name: gate (a required check must FAIL, never skip, when this head is not being tested)
         # GitHub counts a SKIPPED required check as passing, so a job-level `if:`
@@ -218,10 +222,24 @@ jobs:
           ruff check bench/smt-fuse tests/test_smt_fuse_staged_pin.py
           python bench/smt-fuse/smt_fuse_box.py --self-test
       - name: Test
-        # The two DQ11 science files ran above in their registered torch; here they would run outside it.
+        # The full suite runs in four shards, split by test file (scripts/ci_shard.py, 2026-12-18): this is shard 1, the
+        # test-shard job runs 2 to 4 at the same time, and this job's last step fails unless all three passed. The
+        # split leaves out the two DQ11 science files (ci_shard.IGNORED): they ran above in their registered torch.
         # Exactly one of this step and the next runs: this one unless the scope step said "fast".
         if: steps.scope.outputs.scope != 'fast'
-        run: pytest tests/ -q --ignore=tests/test_dq11_science.py --ignore=tests/test_dq11_a2000_initial_quality.py
+        run: |
+          set -euo pipefail
+          python scripts/ci_shard.py --shards 4 --index 1 --out "$RUNNER_TEMP/ci-shard.txt"
+          mapfile -t TESTS < "$RUNNER_TEMP/ci-shard.txt"
+          pytest "${TESTS[@]}" -q --junitxml="$RUNNER_TEMP/junit-shard-1.xml"
+      - name: keep shard 1's timings (scripts/ci_shard.py --write-durations reads them)
+        if: always() && steps.scope.outputs.scope != 'fast'
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-shard-1
+          path: ${{ runner.temp }}/junit-shard-1.xml
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Test (fast path -- the changed tests, the tests that mention a changed file, and the tests that scan the tree)
         # The list is scripts/ci_scope.py's (select_tests); it leaves out the two DQ11 science files for the reason
         # above. -rs prints every skip with its reason: a selected test that skipped did not test the change.
@@ -258,6 +276,96 @@ jobs:
           git clone --quiet --filter=blob:none --no-checkout "$REPO" /tmp/kernel-census
           git -C /tmp/kernel-census show "$SHA:census/shape_census.json" > /tmp/shape_census.json
           python bench/support/census_cross_check.py --census /tmp/shape_census.json --check
+      - name: the other test shards passed (full path; shards 2 to 4 run in the test-shard job)
+        # A required job may not `needs:` another (a failed or skipped dependency SKIPS it, and a skip passes), so this
+        # job waits for its siblings instead, reading this run's jobs through the API (filter=latest, so a re-run of
+        # failed jobs is judged by its newest attempt). It fails unless exactly three test-shard jobs finished and every
+        # one succeeded; a cancelled, skipped or missing shard fails it.
+        if: steps.scope.outputs.scope != 'fast'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          WANT=3
+          deadline=$(( $(date +%s) + 150 * 60 ))
+          while :; do
+            rows=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/jobs?filter=latest&per_page=100" \
+                     --jq '.jobs[] | select(.name | startswith("test-shard")) | [.name, .status, (.conclusion // "")] | @tsv') \
+              || rows=""
+            n=$(printf '%s\n' "$rows" | grep -c . || true)
+            finished=$(printf '%s\n' "$rows" | awk -F'\t' '$2 == "completed"' | grep -c . || true)
+            [ "$n" -eq "$WANT" ] && [ "$finished" -eq "$WANT" ] && break
+            [ "$(date +%s)" -lt "$deadline" ] || { echo "::error::test shards not finished after 150 min:"; printf '%s\n' "$rows"; exit 1; }
+            sleep 30
+          done
+          printf '%s\n' "$rows"
+          bad=$(printf '%s\n' "$rows" | awk -F'\t' '$3 != "success"')
+          [ -z "$bad" ] || { echo "::error::a test shard did not pass:"; printf '%s\n' "$bad"; exit 1; }
+          echo "test shards 2 to 4 passed"
+
+  test-shard:
+    # Shards 2 to 4 of the full suite (shard 1 runs in lint-and-test). Not a required check: lint-and-test carries
+    # their result through its last step. On the fast path each one only says so and passes; the suite step there is
+    # lint-and-test's. Steps before the suite mirror lint-and-test's install (tests/test_ci_workflow_shape.py holds
+    # the kernel pin and the torch line equal in both jobs).
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [2, 3, 4]
+    steps:
+      - name: gate (a required check must FAIL, never skip, when this head is not being tested)
+        if: ${{ github.event_name == 'pull_request' && github.event.action != 'ready_for_review' && !contains(github.event.pull_request.labels.*.name, 'ready-to-merge') }}
+        run: |
+          echo "::error::not labelled ready-to-merge: nothing was tested on this head. Apply ready-to-merge to run CI."
+          exit 1
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: which path this run takes (the same answer as lint-and-test's)
+        id: scope
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          SCOPE=$(python scripts/ci_scope.py --job test-shard --event "$EVENT" --base "$BASE" --base-ref "$BASE_REF" \
+                    --tests-out "$RUNNER_TEMP/ci-scope-tests.txt" --lint-out "$RUNNER_TEMP/ci-scope-lint.txt") || SCOPE=full
+          [ "$SCOPE" = fast ] || SCOPE=full
+          echo "scope=$SCOPE" >> "$GITHUB_OUTPUT"
+      - name: Install (CPU torch; the same pins as lint-and-test)
+        if: steps.scope.outputs.scope != 'fast'
+        run: |
+          python -m pip install --upgrade pip
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install "grouped-nf4-gemm @ git+https://github.com/pjordanandrsn/grouped-nf4-gemm.git@30adb1bfa76f95f9ce4a4c29734b8f36de907eca"
+          pip install -e ".[test]"
+      - name: grouped-nf4-gemm's native CPU kernels built (tripwire)
+        if: steps.scope.outputs.scope != 'fast'
+        run: python -c "import cpu_grouped; assert cpu_grouped.cpu_kernels_available(), 'grouped-nf4-gemm CPU kernels did not build'"
+      - name: Test (shard ${{ matrix.shard }} of 4)
+        if: steps.scope.outputs.scope != 'fast'
+        run: |
+          set -euo pipefail
+          python scripts/ci_shard.py --shards 4 --index "${{ matrix.shard }}" --out "$RUNNER_TEMP/ci-shard.txt"
+          mapfile -t TESTS < "$RUNNER_TEMP/ci-shard.txt"
+          pytest "${TESTS[@]}" -q --junitxml="$RUNNER_TEMP/junit-shard-${{ matrix.shard }}.xml"
+      - name: keep this shard's timings (scripts/ci_shard.py --write-durations reads them)
+        if: always() && steps.scope.outputs.scope != 'fast'
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/junit-shard-${{ matrix.shard }}.xml
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: fast path (lint-and-test runs the selected tests)
+        if: steps.scope.outputs.scope == 'fast'
+        run: echo "fast path, so no shard to run"
 
   wheel-smoke:
     # Built-artifact gate (release-repair directive): README's promised surface
@@ -294,7 +402,9 @@ jobs:
           /tmp/venv/bin/pip install --quiet dist/*.whl \
             torch --extra-index-url https://download.pytorch.org/whl/cpu
       - name: import battery + micros + deprecation check (from the wheel)
+        # The installed wheel must report pyproject's version from its metadata (the package carries no literal).
         run: |
+          export E4B_EXPECT_VERSION=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
           cp scripts/wheel_smoke.py /tmp/
           cd /tmp && ./venv/bin/python wheel_smoke.py
       - name: README link check (tag mapped to this tree pre-release)

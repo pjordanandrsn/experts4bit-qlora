@@ -1,0 +1,325 @@
+{
+ "P1": {
+  "A": {
+   "report": {
+    "later_step_loss_diffs": [
+     [
+      0.08081579208374023,
+      0.02649712562561035,
+      -0.0055969953536987305,
+      0.00607609748840332
+     ]
+    ],
+    "step0_byte_equal": 4,
+    "step0_identity_set_equal": true,
+    "step0_rel_diff_rest": {
+     "max": 0.021412876409946106,
+     "median": 0.015379143775861056,
+     "n": 188
+    },
+    "step0_tensors": 192
+   },
+   "verdict": "HELD"
+  },
+  "L": {
+   "report": {
+    "later_step_loss_diffs": [
+     [
+      -0.02364063262939453,
+      -0.028645992279052734,
+      0.011162638664245605,
+      0.010485410690307617
+     ],
+     [
+      0.011218786239624023,
+      0.011695384979248047,
+      -0.0008761882781982422,
+      0.0036497116088867188
+     ]
+    ],
+    "step0_byte_equal": 4,
+    "step0_identity_set_equal": true,
+    "step0_rel_diff_rest": {
+     "max": 0.02145220557724272,
+     "median": 0.01521596067087307,
+     "n": 188
+    },
+    "step0_tensors": 192
+   },
+   "verdict": "HELD"
+  }
+ },
+ "P2": {
+  "S": 0.9959160537101479,
+  "band": [
+   1.0256,
+   1.087
+  ],
+  "in_band": false,
+  "medians": {
+   "off_a": 2.6656140015111305,
+   "off_b": 2.6733170124934986,
+   "on_a": 2.676544866990298,
+   "on_b": 2.674375166068785
+  },
+  "self_off": 0.9971185568541371,
+  "self_on": 1.0008112926522208,
+  "verdict": "NO_GAIN"
+ },
+ "P3": {
+  "S": 0.9978711437238801,
+  "band": [
+   1.0109,
+   1.0358
+  ],
+  "in_band": false,
+  "medians": {
+   "off_a": 6.087311202078126,
+   "off_b": 6.086107736977283,
+   "on_a": 6.100297859462444,
+   "on_b": 6.0936930939788
+  },
+  "self_off": 1.0001977396971682,
+  "self_on": 1.001083869072791,
+  "self_pairs_inside": true,
+  "verdict": "REPORTING"
+ },
+ "P4": {
+  "bar_mib": 16,
+  "delta_mib": {
+   "A_on_a-A_off_a": 0.0,
+   "A_on_b-A_off_b": 0.0,
+   "L_on_a-L_off_a": -15.80517578125,
+   "L_on_b-L_off_b": -15.80517578125
+  },
+  "verdict": "HELD"
+ },
+ "P5": {
+  "arms": [],
+  "verdict": "HELD"
+ },
+ "P6": {
+  "A": {
+   "census": {
+    "off": {
+     "dsk": {
+      "checks": 0,
+      "forwards": 0,
+      "full": 0,
+      "probe_failures": 0,
+      "probes": 0,
+      "skipped": 0,
+      "zero_weights": 0
+     },
+     "flagged_syncs": 392
+    },
+    "on": {
+     "dsk": {
+      "checks": 4,
+      "forwards": 192,
+      "full": 0,
+      "probe_failures": 0,
+      "probes": 0,
+      "skipped": 192,
+      "zero_weights": 0
+     },
+     "flagged_syncs": 396
+    }
+   },
+   "flagged_off_minus_on": -4,
+   "registered": -4,
+   "verdict": "REPORTING: as registered"
+  },
+  "L": {
+   "census": {
+    "off": {
+     "dsk": {
+      "checks": 0,
+      "forwards": 0,
+      "full": 0,
+      "probe_failures": 0,
+      "probes": 0,
+      "skipped": 0,
+      "zero_weights": 0
+     },
+     "flagged_syncs": 401
+    },
+    "on": {
+     "dsk": {
+      "checks": 1,
+      "forwards": 192,
+      "full": 0,
+      "probe_failures": 0,
+      "probes": 0,
+      "skipped": 192,
+      "zero_weights": 0
+     },
+     "flagged_syncs": 401
+    }
+   },
+   "flagged_off_minus_on": 0,
+   "registered": -1,
+   "verdict": "REPORTING: 0 against -1"
+  }
+ },
+ "P7": {
+  "A": {
+   "delta": 0.006408912595361471,
+   "verdict": "REPORTING: within 0.01"
+  },
+  "L": {
+   "delta": 0.010933936107903719,
+   "verdict": "REPORTING: outside 0.01"
+  }
+ },
+ "dry": false,
+ "e4b_sha": "c6c68bb6444c06bd2fa0b285f097c7551e61034d",
+ "n_layers": 48,
+ "reporting": {
+  "ring": {
+   "A_off_a": {
+    "after": {
+     "cuda:0": {
+      "overflow": 0,
+      "staged": 219641,
+      "waits": 0
+     }
+    },
+    "before": {
+     "cuda:0": {
+      "overflow": 0,
+      "staged": 178866,
+      "waits": 0
+     }
+    }
+   },
+   "A_off_b": {
+    "after": {
+     "cuda:0": {
+      "overflow": 0,
+      "staged": 345410,
+      "waits": 0
+     }
+    },
+    "before": {
+     "cuda:0": {
+      "overflow": 0,
+      "staged": 304645,
+      "waits": 0
+     }
+    }
+   },
+   "A_on_a": {
+    "after": {
+     "cuda:0": {
+      "overflow": 0,
+      "staged": 261571,
+      "waits": 0
+     }
+    },
+    "before": {
+     "cuda:0": {
+      "overflow": 0,
+      "staged": 220793,
+      "waits": 0
+     }
+    }
+   },
+   "A_on_b": {
+    "after": {
+     "cuda:0": {
+      "overflow": 0,
+      "staged": 303493,
+      "waits": 0
+     }
+    },
+    "before": {
+     "cuda:0": {
+      "overflow": 0,
+      "staged": 262723,
+      "waits": 0
+     }
+    }
+   },
+   "L_off_a": {
+    "after": {
+     "cuda:0": {
+      "overflow": 0,
+      "staged": 50078,
+      "waits": 0
+     }
+    },
+    "before": {
+     "cuda:0": {
+      "overflow": 0,
+      "staged": 8678,
+      "waits": 0
+     }
+    }
+   },
+   "L_off_b": {
+    "after": {
+     "cuda:0": {
+      "overflow": 0,
+      "staged": 177714,
+      "waits": 0
+     }
+    },
+    "before": {
+     "cuda:0": {
+      "overflow": 0,
+      "staged": 136339,
+      "waits": 0
+     }
+    }
+   },
+   "L_on_a": {
+    "after": {
+     "cuda:0": {
+      "overflow": 0,
+      "staged": 92633,
+      "waits": 0
+     }
+    },
+    "before": {
+     "cuda:0": {
+      "overflow": 0,
+      "staged": 51230,
+      "waits": 0
+     }
+    }
+   },
+   "L_on_b": {
+    "after": {
+     "cuda:0": {
+      "overflow": 0,
+      "staged": 135187,
+      "waits": 0
+     }
+    },
+    "before": {
+     "cuda:0": {
+      "overflow": 0,
+      "staged": 93785,
+      "waits": 0
+     }
+    }
+   }
+  },
+  "speed_arms_end_adapters": {
+   "A_off_a": "f498fa190572bfe583763f2e6ea335dfe1f04f851f8f1214058260e004fc7b47",
+   "A_off_b": "bd188e4310a09350e1d9e726220c8ca8d613938176e2fc9797ac0178fdfb606b",
+   "A_on_a": "f7f63aa68de6d8e8b2d6f54ea0265af71ed2da6db43c0f8833fb3fa955d39bd8",
+   "A_on_b": "6b1e4fbc0e7dc4807f6f43b9483ae6b8a36905bbaec6f40e4cdbc517b7756d4b",
+   "L_off_a": "c8b348d2a503688baff7a12c38083acdea05191a0232ede6ade1f24ff7b1eb42",
+   "L_off_b": "d11038b92a1bd629e107db35e6a41a40f67360dc6fd4abd90d79abdbadcd1565",
+   "L_on_a": "c9060136fccefafa671dae59ae39b5f7408b6ae7c5e7228f4812af729a17a784",
+   "L_on_b": "7d4e7bb932f254599670e1ca9dedfefba8b890a1f745c538a02c170070c760e1"
+  },
+  "speed_arms_step0_grad_equal": {
+   "A": false,
+   "L": false
+  }
+ },
+ "verdict": "VALID"
+}

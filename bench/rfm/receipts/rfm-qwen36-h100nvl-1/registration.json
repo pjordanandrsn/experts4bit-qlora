@@ -1,0 +1,11 @@
+{
+ "blob_sha256": "f749894fef940d0dad677460d20364f5d9139737f71d99e8db91d0f38002116b",
+ "checked_at": "2026-12-16T21:20:26Z",
+ "commit": "9c00a5c5aa2a4ee6eedd0b8907dc08f99beadf8d",
+ "package_tree": "95f594cf35f5eb96c37ea1f8c1137b2ce399f17e",
+ "path": "bench/rfm/RFM-PREREG.md",
+ "ref": "refs/heads/main",
+ "repo": "experts4bit-qlora",
+ "schema": "registration-state/1",
+ "state": "merged"
+}

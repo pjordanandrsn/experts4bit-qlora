@@ -1,0 +1,5 @@
+NVIDIA H100 NVL, 95830 MiB, 595.112.07, 5, 16
+Model name:                              Intel(R) Xeon(R) Gold 6438M
+MemTotal:       395704292 kB
+MemAvailable:   385124680 kB
+overlay         220G  484M  220G   1% /

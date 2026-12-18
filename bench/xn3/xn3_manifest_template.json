@@ -1,0 +1,103 @@
+{
+  "run_id": "__XN3_RUN_ID__",
+  "work_id": "experts4bit-qlora#2253",
+  "role": "CTO",
+  "agent_env": "POD_LAUNCH_AGENT",
+  "preregistration": "experts4bit-qlora bench/xn3/XN3-PREREG.md, at the launch commit",
+  "hypothesis": "Registered rule (XN3-PREREG.md): on XMB's configuration (Qwen3-30B-A3B, experts offloaded, enable_fast_train(dgrad=True), P140's recipe and data, one RTX 5090), K = 12 draws of layer_major_step at each moe_group in {1, 2, 4}, every draw from the same snapshot, seeds and micro-batches. For g in {2, 4}, gap_g = mean held-out(g) - mean held-out(1), se = sqrt((sd_1^2 + sd_g^2) / 12) on 22 df: NOISE iff the 90 % interval lies inside (-0.02, 0.02) and the 95 % interval contains 0; WITHIN_BAR_SHIFT iff inside the bar and the 95 % interval excludes 0; BEYOND_BAR iff |gap| - t(0.95, 22) se > 0.02; SHIFT_UNSIZED or UNRESOLVED otherwise. g = 2 against g = 4: DIFFER iff the 95 % interval of their difference excludes 0. Speed is REPORTING only. VOID as registered.",
+  "expected_result": "receipts .../__XN3_RUN_ID__/tc1/: the xn3 tripwire line, warmup.json, arm_G<g>-<round>.json for the 36 arms (g in 1, 2, 4; rounds 01 to 12), arm_D1a.json and arm_D1b.json (REPORTING), verdict.json, summary.txt, versions.txt, forensics.txt, logs/ (the staged data slice data.json travels back and is never committed).",
+  "success_criteria": "the tripwire and the premise (72 passed, none skipped) pass, the box script writes the warm-up record and the 36 arm records, the reducer writes verdict.json; the receipts are fetched and the box is torn down.",
+  "failure_criteria": "a lever variable set or a pin other than the registered ones or the launch commit (box rc 9), the card or torch (15, 28), less than 120 GB free disk (13) or 64 GiB host RAM (16), the data slice's sha256 (19), a dud box or the model fetch (10), a self-test (21), the premise (25), the reducer (22), which the driver reports; the deadline.",
+  "provider": "vast:verified-secure",
+  "gpu": "RTX 5090",
+  "image": "pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel",
+  "usd_per_hour": 1.0,
+  "wallclock_h": 2.5,
+  "est_usd": 1.3,
+  "role_daily_ceiling": 100,
+  "storage": 200,
+  "vast_disk_gb": 200,
+  "ram": 64,
+  "download_gb": 65,
+  "max_download_usd_per_gb": 0.02,
+  "ssh_ready_s": 420,
+  "exclude_vast_machines": [
+    {
+      "machine_id": "56838",
+      "reason": "a slow RTX 5090: excluded for lane XMB by the maintainer (XMB-PREREG.md, Runs), kept for XN3"
+    },
+    {
+      "machine_id": "34917",
+      "reason": "held no self-pair band on 2026-12-17 (xmb-5090-1 and rpr-5090-2): excluded for XN3 (XN3-PREREG.md, Runs)"
+    }
+  ],
+  "command": "GNF4_SHA=30adb1bfa76f95f9ce4a4c29734b8f36de907eca TC1_BOX=A TC1_RUNNER=xn3_run.sh TC1_EXTRA_STAGE=\"bench/xn3/xn3_run.sh bench/xn3/xn3_box.py bench/xn3/xn3_reduce.py bench/xmb/xmb_box.py bench/p140/p140_box.py $HOME/p140-data/data.json\" bash bench/tc1/tc1_drive.sh",
+  "command_cwd": "e4b",
+  "guards": [
+    {
+      "repo": "e4b",
+      "path": "bench/tc1/tc1_drive.sh",
+      "pattern": "lane TC1, CONTROLLER side"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/xn3/xn3_run.sh",
+      "pattern": "lane XN3, BOX side"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/xn3/xn3_run.sh",
+      "pattern": "GNF4_PIN=30adb1bfa76f95f9ce4a4c29734b8f36de907eca"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/xn3/xn3_run.sh",
+      "pattern": "DATA_SHA=68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/xn3/xn3_reduce.py",
+      "pattern": "K = 12 "
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/xn3/xn3_reduce.py",
+      "pattern": "BAR = 0.02 "
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/xn3/XN3-PREREG.md",
+      "pattern": "**K = 12**"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/xmb/xmb_box.py",
+      "pattern": "def run_steps(model, plan, pad_id, device, g, handles, opt, steps, named, ref_holder):"
+    },
+    {
+      "repo": "e4b",
+      "path": "experts4bit_qlora/engines/layer_major.py",
+      "pattern": "XMB_SUPPORTED = (\"Qwen3MoeForCausalLM\", \"MixtralForCausalLM\", \"OlmoeForCausalLM\")"
+    },
+    {
+      "repo": "e4b",
+      "path": "experts4bit_qlora/engines/layer_major.py",
+      "pattern": "def layer_major_step(model, batches, weights, handles=None, moe_group=1):"
+    }
+  ],
+  "lane_record": {
+    "status": "TEMPLATE_NO_PAID_GO",
+    "min_disk_gb": 120,
+    "filled_at_launch": [
+      "run_id",
+      "heads",
+      "the launcher's own guards",
+      "the owner line"
+    ],
+    "launcher_head": "9c918090918e02c5eb20c43a65efb9006274568a",
+    "launcher_head_note": "heads: the launcher at launcher_head (or later, after a fast-forward with no rental in flight) and e4b at the launch commit on registration/xn3",
+    "worst_usd": 3.8,
+    "worst_basis": "2.5 h x 1.00 USD/h (GPU + 200 GB storage) + 65 GB x 0.02 USD/GB download",
+    "owner_line": "experts4bit-qlora#2253: none recorded yet; a run needs an owner line there naming the box class and a spend ceiling"
+  }
+}

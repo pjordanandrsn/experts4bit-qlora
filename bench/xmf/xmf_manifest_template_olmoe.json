@@ -1,0 +1,117 @@
+{
+  "run_id": "__XMF_RUN_ID__",
+  "work_id": "experts4bit-qlora#2277",
+  "role": "CTO",
+  "agent_env": "POD_LAUNCH_AGENT",
+  "preregistration": "experts4bit-qlora bench/xmf/XMF-PREREG.md, at the launch commit",
+  "hypothesis": "Registered rule (XMF-PREREG.md), family olmoe: on allenai/OLMoE-1B-7B-0924-Instruct under P140's configuration (expert offload, enable_fast_train(dgrad=True), layer_major_step, P140's recipe and data, one RTX 5090). Speed, interleaved inside each of 34 steps (G1 = moe_group 1 and G4 = moe_group 4, draws a and b): self-pairs in [0.98, 1.02] or UNTESTED; LICENSED iff S_4 = min over draws of median(G1/G4) >= 1.05 and the per-step saving D_4 >= 0.044 s (the dispatch arithmetic's low end), SHORT if only the first, NO_GAIN below 1.05. Held-out: K = 20 rounds of g = 1, 2, 4 (fewer only by the registered deadline rule, at least 12), XN3's contrast against 0.02: NOISE, WITHIN_BAR_SHIFT, SHIFT_UNSIZED, BEYOND_BAR or UNRESOLVED. Gross checks XMB's G1 (1e-2) and G2 (0.9). VOID as registered.",
+  "expected_result": "receipts .../__XMF_RUN_ID__/tc1/: the xmf tripwire line, warmup.json, speed.json, arm_G<g>-<round>.json for every held-out arm that ran, heldout_stop.json, verdict.json, summary.txt, versions.txt, forensics.txt, logs/ (the staged data slice data.json travels back and is never committed).",
+  "success_criteria": "the tripwire and the premise (82 passed, none skipped) pass, the box script writes the warm-up, speed, arm and stop records, the reducer writes verdict.json; the receipts are fetched and the box is torn down.",
+  "failure_criteria": "a lever variable, a pin, an undeclared run id or the deadline variable (box rc 9), the card or torch (15, 28), less than 60 GB free disk (13) or 64 GiB host RAM (16), the data slice's sha256 (19), the guard fit (41), a dud box or the model fetch (10), a self-test (21), the premise (25), too little time for the box (40), the reducer (22), which the driver reports; the deadline.",
+  "provider": "vast:verified-secure",
+  "gpu": "RTX 5090",
+  "image": "pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel",
+  "usd_per_hour": 1.0,
+  "wallclock_h": 2.5,
+  "est_usd": 1.2,
+  "role_daily_ceiling": 100,
+  "storage": 100,
+  "vast_disk_gb": 100,
+  "ram": 98,
+  "download_gb": 20,
+  "max_download_usd_per_gb": 0.02,
+  "ssh_ready_s": 420,
+  "exclude_vast_machines": [
+    {
+      "machine_id": "56838",
+      "reason": "a slow RTX 5090: excluded for lane XMB by the maintainer, kept for XMF (XMF-PREREG.md, Runs)"
+    },
+    {
+      "machine_id": "34917",
+      "reason": "held no self-pair band on 2026-12-17 (xmb-5090-1 and rpr-5090-2): excluded for XMF (XMF-PREREG.md, Runs)"
+    }
+  ],
+  "command": "GNF4_SHA=30adb1bfa76f95f9ce4a4c29734b8f36de907eca TC1_BOX=A TC1_RUNNER=xmf_run.sh TC1_EXTRA_STAGE=\"bench/xmf/xmf_run.sh bench/xmf/xmf_box.py bench/xmf/xmf_reduce.py bench/xmb/xmb_box.py bench/p140/p140_box.py $HOME/p140-data/data.json\" bash bench/tc1/tc1_drive.sh",
+  "command_cwd": "e4b",
+  "guards": [
+    {
+      "repo": "e4b",
+      "path": "bench/tc1/tc1_drive.sh",
+      "pattern": "lane TC1, CONTROLLER side"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/xmf/xmf_run.sh",
+      "pattern": "lane XMF, BOX side"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/xmf/xmf_run.sh",
+      "pattern": "GNF4_PIN=30adb1bfa76f95f9ce4a4c29734b8f36de907eca"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/xmf/xmf_run.sh",
+      "pattern": "MODEL_REV=7f1c97f440f06ce36705e4f2b843edb5925f4498"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/xmf/xmf_run.sh",
+      "pattern": "DATA_SHA=68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/xmf/xmf_reduce.py",
+      "pattern": "K = 20 "
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/xmf/xmf_reduce.py",
+      "pattern": "\"bar_s\": 0.044,"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/xmf/XMF-PREREG.md",
+      "pattern": "**K = 20**"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/xmb/xmb_box.py",
+      "pattern": "def run_steps(model, plan, pad_id, device, g, handles, opt, steps, named, ref_holder):"
+    },
+    {
+      "repo": "e4b",
+      "path": "experts4bit_qlora/engines/layer_major.py",
+      "pattern": "XMB_SUPPORTED = (\"Qwen3MoeForCausalLM\", \"MixtralForCausalLM\", \"OlmoeForCausalLM\")"
+    },
+    {
+      "repo": "e4b",
+      "path": "experts4bit_qlora/engines/layer_major.py",
+      "pattern": "def layer_major_step(model, batches, weights, handles=None, moe_group=1):"
+    }
+  ],
+  "lane_record": {
+    "status": "TEMPLATE_NO_PAID_GO",
+    "family": "olmoe",
+    "run_ids": [
+      "xmf-olmoe-5090-1",
+      "xmf-olmoe-5090-2",
+      "xmf-olmoe-5090-3"
+    ],
+    "retry_ids": "xmf-olmoe-5090-r1 to -r8, after a box that did not start (XMF-PREREG.md, Runs, rule 2)",
+    "started_box_cap": 2,
+    "min_disk_gb": 60,
+    "filled_at_launch": [
+      "run_id",
+      "heads (the launcher's: launcher_head below; e4b: the launch commit)",
+      "the launcher's own guards",
+      "the owner line"
+    ],
+    "launcher_head": "9c918090918e02c5eb20c43a65efb9006274568a",
+    "launcher_head_note": "heads: the launcher at launcher_head (or later, after a fast-forward with no rental in flight) and e4b at the launch commit on registration/xmf, current main merged in",
+    "worst_usd": 2.9,
+    "worst_basis": "2.5 h x 1.00 USD/h (GPU + 100 GB storage) + 20 GB x 0.02 USD/GB download",
+    "lane_ceiling_usd": 10,
+    "owner_line": "experts4bit-qlora#2277: none recorded yet; a box needs an owner line there naming it, the box class and a spend ceiling"
+  }
+}

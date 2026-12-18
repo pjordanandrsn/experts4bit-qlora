@@ -1,0 +1,44 @@
+{
+ "family": "mixtral",
+ "census": {
+  "L_off": {
+   "flagged_syncs": 273,
+   "rpr": {
+    "built": 256,
+    "recorded": 0,
+    "reused": 0,
+    "fresh": 0,
+    "shape_fallback": 0,
+    "checks": 0,
+    "mismatches": 0
+   }
+  },
+  "L_on": {
+   "flagged_syncs": 145,
+   "rpr": {
+    "built": 128,
+    "recorded": 128,
+    "reused": 128,
+    "fresh": 0,
+    "shape_fallback": 0,
+    "checks": 1,
+    "mismatches": 0
+   }
+  }
+ },
+ "warmup": {
+  "stock_stagings_0": 64,
+  "layer_major_stagings_0": 224,
+  "stock_stagings_1": 64,
+  "layer_major_stagings_1": 64
+ },
+ "versions": {
+  "torch": "2.8.0+cu128",
+  "transformers": "5.18.0",
+  "bitsandbytes": "0.50.2",
+  "gnf4": "0.51.0",
+  "e4b_sha": "d46bf20c9ce402f7a6caefb00ca66e244ff840ab",
+  "gpu": "NVIDIA GeForce RTX 5090",
+  "cublas_workspace_config": ":4096:8"
+ }
+}

@@ -1,0 +1,30 @@
+[14:58:12]   host CPUs: 256 visible, quota 61.44, torch threads 128, OMP_NUM_THREADS=None
+[14:58:13]   checkpoint: local directory /root/.cache/huggingface/hub/models--Qwen--Qwen3-30B-A3B/snapshots/ad44e777bcd18fa416d9da3bd8f70d33ebb85d39
+[14:58:13]   fusing + quantizing experts (up to 48x128) to nf4 (streaming)...
+[14:58:13]   host-side fuse: intra-op threads 128 -> 62 (the container's CPU quota / affinity)
+[14:59:14]   quantized experts on 48/48 MoE layers (128 experts each)
+[14:59:14]   offloaded 48 layers' 4-bit experts to pinned CPU RAM (streamed to GPU one layer at a time during train/eval)
+[14:59:14] offload env: PCIe NVIDIA GeForce RTX 5090, 4, 4, 16, 16
+[14:59:14] offload env: pinned H2D ceiling 21.53 GB/s (256 MB x 20)
+[14:59:15] offload env: pageable H2D ceiling 18.55 GB/s (256 MB x 20)
+[14:59:15]   loading non-expert weights (attention/embeddings/router/norms/dense-mlp)...
+RDH_LOAD {"segment": 8, "release": "N", "seconds": 69.4, "n_fast": 48, "n_offloaded": 48}
+RDH_WARMUP {"arm": "B", "wall_s": 6.696109076990979, "stagings": 336, "rpr": {"built": 624, "recorded": 0, "reused": 0, "fresh": 0, "shape_fallback": 0, "checks": 0, "mismatches": 0}, "xmb": {"dispatches": 0, "micro_batches": 0}, "error": null}
+RDH_WARMUP {"arm": "C", "wall_s": 8.794441286008805, "stagings": 528, "rpr": {"built": 528, "recorded": 0, "reused": 0, "fresh": 0, "shape_fallback": 0, "checks": 0, "mismatches": 0}, "xmb": {"dispatches": 288, "micro_batches": 576}, "error": null}
+RDH_WARMUP {"arm": "D", "wall_s": 2.024947705998784, "stagings": 96, "rpr": {"built": 48, "recorded": 48, "reused": 48, "fresh": 0, "shape_fallback": 0, "checks": 1, "mismatches": 0}, "xmb": {"dispatches": 96, "micro_batches": 384}, "error": null}
+RDH_WARMUP {"arm": "E", "wall_s": 2.4646931370079983, "stagings": 96, "rpr": {"built": 192, "recorded": 192, "reused": 192, "fresh": 0, "shape_fallback": 0, "checks": 1, "mismatches": 0}, "xmb": {"dispatches": 0, "micro_batches": 0}, "error": null}
+RDH_STEP {"step": 0, "walls": [2.9465, 2.1035, 2.4408, 1.9832], "order": ["B", "C", "E", "D"]}
+RDH_STEP {"step": 1, "walls": [2.1093, 1.7851, 2.9256, 2.3069], "order": ["C", "D", "B", "E"]}
+RDH_STEP {"step": 2, "walls": [2.2871, 2.656, 2.3112, 2.9861], "order": ["D", "E", "C", "B"]}
+RDH_STEP {"step": 3, "walls": [2.5114, 2.9495, 2.0515, 2.11], "order": ["E", "B", "D", "C"]}
+RDH_STEP {"step": 4, "walls": [2.9403, 2.091, 2.383, 1.9076], "order": ["B", "C", "E", "D"]}
+RDH_STEP {"step": 5, "walls": [2.1003, 1.9278, 2.9402, 2.4135], "order": ["C", "D", "B", "E"]}
+RDH_STEP {"step": 6, "walls": [1.8497, 2.3365, 2.0892, 2.9488], "order": ["D", "E", "C", "B"]}
+RDH_STEP {"step": 7, "walls": [2.3428, 2.9226, 1.6919, 2.0643], "order": ["E", "B", "D", "C"]}
+RDH_STEP {"step": 8, "walls": [2.9371, 2.0917, 2.3303, 1.8326], "order": ["B", "C", "E", "D"]}
+RDH_STEP {"step": 9, "walls": [2.084, 1.8594, 2.9134, 2.3517], "order": ["C", "D", "B", "E"]}
+RDH_STEP {"step": 10, "walls": [2.1286, 2.5676, 2.19, 3.0128], "order": ["D", "E", "C", "B"]}
+RDH_STEP {"step": 11, "walls": [2.4309, 2.9176, 1.9632, 2.102], "order": ["E", "B", "D", "C"]}
+RDH_STEP {"step": 12, "walls": [2.9503, 2.1251, 2.3059, 1.7415], "order": ["B", "C", "E", "D"]}
+RDH_STEP {"step": 13, "walls": [2.1015, 1.749, 2.9281, 2.2872], "order": ["C", "D", "B", "E"]}
+RDH_SEGMENT {"segment": 8, "release": "N", "error": null, "heldout": 1.094893291592598}

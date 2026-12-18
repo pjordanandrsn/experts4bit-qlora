@@ -1,0 +1,55 @@
+{
+ "schema": "htg-verdict/1",
+ "run_void": [],
+ "verdicts": {
+  "P1": "HELD",
+  "P2": "HELD",
+  "P3": "HELD",
+  "P4": "HELD",
+  "P5": "FALSIFIED"
+ },
+ "cells": {
+  "P1": {
+   "A/L0/grad": "HELD",
+   "A/L0/no_grad": "HELD",
+   "A/L31/grad": "HELD",
+   "A/L31/no_grad": "HELD",
+   "B/L0/grad": "HELD",
+   "B/L0/no_grad": "HELD",
+   "B/L31/grad": "HELD",
+   "B/L31/no_grad": "HELD"
+  },
+  "P2": {
+   "A/L0/gate_up_lora_A": "HELD",
+   "A/L0/gate_up_lora_B": "HELD",
+   "A/L0/down_lora_A": "HELD",
+   "A/L0/down_lora_B": "HELD",
+   "A/L31/gate_up_lora_A": "HELD",
+   "A/L31/gate_up_lora_B": "HELD",
+   "A/L31/down_lora_A": "HELD",
+   "A/L31/down_lora_B": "HELD",
+   "B/L0/gate_up_lora_A": "HELD",
+   "B/L0/gate_up_lora_B": "HELD",
+   "B/L0/down_lora_A": "HELD",
+   "B/L0/down_lora_B": "HELD",
+   "B/L31/gate_up_lora_A": "HELD",
+   "B/L31/gate_up_lora_B": "HELD",
+   "B/L31/down_lora_A": "HELD",
+   "B/L31/down_lora_B": "HELD"
+  },
+  "P3": {
+   "A/L0": "HELD",
+   "A/L31": "HELD",
+   "B/L0": "HELD",
+   "B/L31": "HELD"
+  },
+  "P4": {
+   "A/L0": "HELD"
+  },
+  "P5": {
+   "A": "FALSIFIED"
+  }
+ },
+ "licence": "the result is published at full volume; the default flip's scope must name mistralai/Mixtral-8x7B-Instruct-v0.1 at 1024 tokens and the prediction",
+ "family": "mixtral"
+}

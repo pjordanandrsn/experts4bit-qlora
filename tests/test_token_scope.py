@@ -280,3 +280,32 @@ def test_the_token_header_is_unredirected(monkeypatch):
     (req,) = captured
     assert req.unredirected_hdrs.get("Authorization") == "Bearer " + TOKEN
     assert "Authorization" not in req.headers
+
+
+def _gated(value, **kw):
+    response = who("fineGrained", **kw)
+    response["auth"]["accessToken"]["fineGrained"]["canReadGatedRepos"] = value
+    return response
+
+
+@pytest.mark.parametrize("value", [True, False])
+def test_the_hubs_can_read_gated_repos_flag_is_read_only(value):
+    """whoami-v2 carries "canReadGatedRepos" beside "global" and "scoped" since about 2026-12-18; a read token with it is
+    still READ (without this, every gated family's token went unstaged: xmf-mixtral-5090-1, xff-mixtral-5090-1)."""
+    assert helper.token_scope(_gated(value, scoped_permissions=[READ_PERMISSION])) is Scope.READ
+    assert helper.token_scope(_gated(value, global_permissions=["read-gated"])) is Scope.READ
+
+
+def test_the_flag_never_hides_a_write_permission():
+    assert helper.token_scope(_gated(True, scoped_permissions=["repo.write"])) is Scope.UNSAFE
+
+
+@pytest.mark.parametrize("response", [_gated("yes"), _gated(1), _gated(None)])
+def test_a_flag_that_is_not_a_boolean_stays_unverified(response):
+    assert helper.token_scope(response) is Scope.UNVERIFIED
+
+
+def test_any_other_new_key_stays_unverified():
+    response = who("fineGrained", scoped_permissions=[READ_PERMISSION])
+    response["auth"]["accessToken"]["fineGrained"]["canWriteEverything"] = False
+    assert helper.token_scope(response) is Scope.UNVERIFIED
