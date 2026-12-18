@@ -51,6 +51,7 @@ PROBE_TAGS = tuple(f"P{g}_{k}" for g in (4, 1) for k in PROBE_KINDS)
 PROBE_STEPS = 3
 PROFILED = 3                                                # profiled presentations per arm (BPH took one)
 SMALL_UPLOAD = 1 << 20                                      # the trace's uploads: host-to-device copies under 1 MiB
+SIZE_BUCKETS = (512, 4 << 10, 16 << 10, 64 << 10, 1 << 20)  # the trace's sizes (Amendment 2, A2.5), upper bounds in bytes
 STAGING_BYTES = 339_738_624                                 # one layer's experts: the prefetch copy
 FLAG = "E4B_BACKWARD_PREFETCH"
 CACHE_FLAG = "E4B_BACKWARD_INDEX_CACHE"
@@ -187,12 +188,64 @@ def install_backward_reader():
     @contextlib.contextmanager
     def reader(*a, **k):
         entry = upload_counters()
-        with real(*a, **k):
-            yield
-        BACKWARD.append((entry, upload_counters()))
+        try:
+            with real(*a, **k):
+                yield
+        finally:                                        # Amendment 2, A2.5: a raise still closes its window
+            BACKWARD.append((entry, upload_counters()))
 
     reader._bix_reader = True
     td.deterministic_backward = reader
+
+
+SITES = []                                                  # per pinned upload: (inside a backward, site, ints)
+GNF4_FILES = ("nf4_grouped.py", "nf4_qlora.py", "nf4_route.py")
+PASS_THROUGH = ("stage", "to_device_i32", "_to_device_i32")
+
+
+def upload_site(frame):
+    """The grouped-nf4-gemm function that made a pinned upload: the first frame above ``frame`` in one of its kernel files
+    that is not the upload machinery itself; ``build_group_tiles`` carries its tile height (``build_group_tiles@32``)."""
+    f = frame
+    while f is not None:
+        code = f.f_code
+        if os.path.basename(code.co_filename) in GNF4_FILES and code.co_name not in PASS_THROUGH:
+            name = f"{os.path.basename(code.co_filename)[:-3]}.{code.co_name}"
+            if code.co_name == "build_group_tiles":
+                name += f"@{f.f_locals.get('block_m')}"
+            return name
+        f = f.f_back
+    return "unknown"
+
+
+def install_site_reader():
+    """Amendment 2, A2.5 (REPORTING): wrap grouped-nf4-gemm's ``_PinnedRing.stage`` to record each pinned upload's site,
+    size and whether it ran inside a backward. The wrapped call runs as before. Nothing where the kernel package or its
+    ring is absent (the CPU rehearsal)."""
+    ng = sys.modules.get("nf4_grouped")
+    ring = getattr(ng, "_PinnedRing", None) if ng is not None else None
+    if ring is None or getattr(ring.stage, "_bix_site_reader", False):
+        return False
+    real = ring.stage
+
+    def stage(self, flat, n):
+        from experts4bit_qlora.engines.offload import _in_backward
+        SITES.append((_in_backward(), upload_site(sys._getframe(1)), int(n)))
+        return real(self, flat, n)
+
+    stage._bix_site_reader = True
+    ring.stage = stage
+    return True
+
+
+def site_record(entries):
+    """{"forward"|"backward": {site: [count, ints]}} over one call's pinned uploads."""
+    out = {"forward": {}, "backward": {}}
+    for bwd, site, n in entries:
+        c = out["backward" if bwd else "forward"].setdefault(site, [0, 0])
+        c[0] += 1
+        c[1] += n
+    return out
 
 
 def upload_record(start, end, windows):
@@ -401,7 +454,7 @@ def present(model, batches, w, arm, handles, opt):
     off.reset_offload_stats()
     _reset_peak()
     c0, b0, k0, x0 = rpr_counters(), bpf_counters(), kernel_counters(), cache_counters()
-    u0, nb = upload_counters(), len(BACKWARD)
+    u0, nb, ns = upload_counters(), len(BACKWARD), len(SITES)
     _sync()
     t0 = time.perf_counter()
     if opt is not None:
@@ -413,7 +466,7 @@ def present(model, batches, w, arm, handles, opt):
            "losses_hex": [float(x).hex() for x in losses], "peak_alloc": _peak(), "peak_reserved": _peak_reserved(),
            "rpr": delta(rpr_counters(), c0), "bpf": delta(bpf_counters(), b0),
            "kernel": counter_delta(kernel_counters(), k0), "cache": cache_delta(cache_counters(), x0),
-           "uploads": upload_record(u0, upload_counters(), BACKWARD[nb:])}
+           "uploads": upload_record(u0, upload_counters(), BACKWARD[nb:]), "sites": site_record(SITES[ns:])}
     rec.update(staging_record())
     return rec
 
@@ -631,11 +684,23 @@ def trace_summary(events):
                 behind += 1
     sizes = sorted(u["bytes"] for u in small)
     srt = sorted(waits)
+    by_size = {}
+    for u in small:
+        b = next(lim for lim in SIZE_BUCKETS if u["bytes"] <= lim)
+        e = by_size.setdefault(str(b), {"n": 0, "issued_while_prefetch_ran": 0, "behind_a_prefetch": 0})
+        e["n"] += 1
+        issued = calls.get(u["corr"])
+        if issued is None:
+            continue
+        running = [x for x in big if x["stream"] != u["stream"] and x["start"] <= issued < x["end"]]
+        if running:
+            e["issued_while_prefetch_ran"] += 1
+            e["behind_a_prefetch"] += any(u["start"] >= x["end"] for x in running)
     return {"n_small": len(small), "n_matched": len(waits), "n_prefetch_copies": len(big),
             "bytes": {"min": sizes[0], "median": sizes[len(sizes) // 2], "max": sizes[-1]} if sizes else None,
             "wait_ms": {"median": srt[len(srt) // 2], "max": srt[-1], "total": sum(srt),
                         "over_1ms": sum(1 for x in srt if x > 1.0)} if srt else None,
-            "issued_while_prefetch_ran": in_flight, "behind_a_prefetch": behind}
+            "issued_while_prefetch_ran": in_flight, "behind_a_prefetch": behind, "by_size": by_size}
 
 
 def profiled(model, batches, w, arm, handles, outdir=None, tag="p"):
@@ -768,7 +833,7 @@ def probe(model, named, snapshot, handles, plan, held, pad_id, device, opt_cls):
                 batches = [P.pad(mb, pad_id, device) for mb in mbs]
                 off.reset_offload_stats()
                 c0, b0, x0 = rpr_counters(), bpf_counters(), cache_counters()
-                u0, nb = upload_counters(), len(BACKWARD)
+                u0, nb, ns = upload_counters(), len(BACKWARD), len(SITES)
                 guarded = model not in lm._VERIFIED or (g > 1 and model not in lm._XMB_VERIFIED)  # a guard runs here
                 opt.zero_grad(set_to_none=True)
                 losses = lm.layer_major_step(model, batches, P.weights_of(batches), handles=handles, moe_group=g)
@@ -777,6 +842,7 @@ def probe(model, named, snapshot, handles, plan, held, pad_id, device, opt_cls):
                       "rpr": delta(rpr_counters(), c0), "bpf": delta(bpf_counters(), b0),
                       "cache": cache_delta(cache_counters(), x0), "uploads": upload_record(u0, upload_counters(),
                                                                                           BACKWARD[nb:]),
+                      "sites": site_record(SITES[ns:]),
                       "guarded": guarded}
                 cp = staging_record()
                 st["stagings"], st["by_policy"] = cp["stagings"], cp["by_policy"]
@@ -848,8 +914,12 @@ def run(a):
     install_backward_reader()
     t0 = time.perf_counter()
     tok, pad_id, model, n_fast, handles = load(a.model, device, a.smoke)
+    with contextlib.suppress(ImportError):
+        import nf4_grouped  # noqa: F401  (the fused path imports it lazily; the site reader wraps its ring)
+    sites_on = install_site_reader()
     load_s = round(time.perf_counter() - t0, 1)
-    print("BIX_LOAD " + json.dumps({"seconds": load_s, "n_fast": n_fast, "n_offloaded": len(handles)}), flush=True)
+    print("BIX_LOAD " + json.dumps({"seconds": load_s, "n_fast": n_fast, "n_offloaded": len(handles),
+                                    "site_reader": sites_on}), flush=True)
     rows = [P.encode(tok, ex) for ex in json.load(open(a.data))]
     n_steps = WARM + TIMED
     plan = P.micro_batches(rows[: n_steps * ACCUM * MB_ROWS + 4 * P.HELD_ROWS], n_steps)
@@ -960,8 +1030,15 @@ def self_test():
     assert (t["issued_while_prefetch_ran"], t["behind_a_prefetch"]) == (1, 1), t
     assert t["bytes"] == {"min": 8, "median": 512, "max": 1024} and t["wait_ms"]["over_1ms"] == 1, t
     assert abs(t["wait_ms"]["max"] - 5.5) < 1e-9 and abs(t["wait_ms"]["median"] - 5.5) < 1e-9, t
+    assert t["by_size"] == {"4096": {"n": 1, "issued_while_prefetch_ran": 1, "behind_a_prefetch": 1},
+                            "512": {"n": 2, "issued_while_prefetch_ran": 0, "behind_a_prefetch": 0}}, t["by_size"]
     assert trace_summary([]) == {"n_small": 0, "n_matched": 0, "n_prefetch_copies": 0, "bytes": None, "wait_ms": None,
-                                 "issued_while_prefetch_ran": 0, "behind_a_prefetch": 0}
+                                 "issued_while_prefetch_ran": 0, "behind_a_prefetch": 0, "by_size": {}}
+    n += 1
+    assert site_record([(False, "nf4_grouped.build_group_tiles@128", 900), (True, "nf4_grouped.build_group_tiles@32", 3000),
+                        (True, "nf4_grouped.build_group_tiles@32", 3000), (False, "nf4_grouped.gemm_4bit_grouped", 120)]) == {
+        "forward": {"nf4_grouped.build_group_tiles@128": [1, 900], "nf4_grouped.gemm_4bit_grouped": [1, 120]},
+        "backward": {"nf4_grouped.build_group_tiles@32": [2, 6000]}}
     n += 1
     try:
         import torch

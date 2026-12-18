@@ -65,6 +65,7 @@ def test_the_busy_share_union():
 def test_the_reducer_holds_the_registered_bars():
     prereg = _read("bench", "bix", "BIX-PREREG.md")
     am1 = _read("bench", "bix", "BIX-PREREG-AMENDMENT-1.md")
+    am2 = _read("bench", "bix", "BIX-PREREG-AMENDMENT-2.md")
     r = bix_reduce
     assert (r.BAR, r.SLOWER, r.SELF_LO, r.SELF_HI, r.Q2_SHARE) == (1.05, 0.98, 0.98, 1.02, 0.5)
     assert (r.GPU_BOUND, r.HOST_BOUND) == (0.90, 0.70) and r.STAGING_BYTES == 339_738_624 and r.MEM_BAR == 16_777_216
@@ -76,7 +77,7 @@ def test_the_reducer_holds_the_registered_bars():
     for text in ("**LICENSED** iff `min(S_a, S_b) >= 1.05`", "**SLOWER** iff\n  `max(S_a, S_b) <= 0.98`",
                  "**[0.98, 1.02]**", "`B(off1) - B(bpfx1) >= 0.5 x P`", "**16 MiB** (16,777,216 B)", "339,738,624 B",
                  "`max(3 r, 0.01)`", "at least 0.999", "`(0 1 3 2)`, `(1 2 0 3)`, `(2 3 1 0)`, `(3 0 2 1)`",
-                 "`floor(s / 4)` is even", "`floor(s / 8)` is even", "**217**", "**three** presentations",
+                 "`floor(s / 4)` is even", "`floor(s / 8)` is even", "**three** presentations",
                  "**GPU-bound** at 0.90 or more, **host-bound** at 0.70 or less", "**26.00**", "**rc 33**",
                  "At most **2** boxes start", "**Two strikes**", "**4.00 USD**", "**9.80 USD**", "**10 USD**",
                  "`bix-5090-1` to `bix-5090-3`", "`bix-5090-r1` to `bix-5090-r8`", "1,536 on P140", "960 at 4",
@@ -84,12 +85,16 @@ def test_the_reducer_holds_the_registered_bars():
         assert text in prereg, text
     for text in ("**The floor is 96 GiB**", "**rc 16**", "87,700,074,496 B (81.7 GiB)", "`RssAnon` and `RssFile`"):
         assert text in am1, text
+    for text in ("**The floor is 88 GiB**", "`/sys/fs/cgroup/memory.max`", "at least 104 GB", "**rc 9**", "**rc 78**",
+                 "**8,060,928 B**", "**7,323,648 B**", "**P2 is kept as registered**", "`build_group_tiles(sizes, _DGRAD_DEFAULT[0], device)`",
+                 "up to 512 B, 4 KiB, 16 KiB, 64 KiB, 1 MiB", "BPH's 181 plus that count"):
+        assert text in am2, text
     run = _read("bench", "bix", "bix_run.sh")
     assert f"GNF4_PIN={r.PINS['gnf4_commit']}" in run and f"QWEN_REV={r.PINS['model_revision']}" in run
     assert "DATA_SHA=68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5" in run
     assert "export CUBLAS_WORKSPACE_CONFIG=:4096:8" in run and r.PINS["cublas_workspace_config"] == ":4096:8"
-    assert re.search(r"^PREMISE_PASSED=217 ", run, re.M) and re.search(r"^MOPS_FLOOR=26\.00; MOPS_PYTHON=311 ", run, re.M)
-    assert re.search(r"^MIN_DISK_GB=120; MIN_RAM_GB=96 ", run, re.M)
+    assert re.search(r"^PREMISE_PASSED=222 ", run, re.M) and re.search(r"^MOPS_FLOOR=26\.00; MOPS_PYTHON=311 ", run, re.M)
+    assert re.search(r"^MIN_DISK_GB=120; MIN_RAM_GB=88 ", run, re.M)
     for f in ("test_route_plan_reuse.py", "test_layer_major.py", "test_offload_hold.py", "test_offload.py",
               "test_layer_major_xmb.py", "test_backward_prefetch.py", "test_backward_index_cache.py"):
         assert f"tests/{f}" in run, f
@@ -131,6 +136,28 @@ def test_the_backward_reader_counts_uploads_inside_the_backward_only(monkeypatch
     assert rec["forward"] == {"staged": 6, "overflow": 0, "hits": 0, "misses": 0}
     monkeypatch.delitem(sys.modules, "nf4_grouped")
     assert box.upload_counters() == {"staged": 0, "overflow": 0, "hits": 0, "misses": 0}
+
+
+def test_the_site_reader_names_the_grouped_nf4_gemm_caller(tmp_path, monkeypatch):
+    """Amendment 2, A2.5: upload_site walks past the upload machinery to the kernel package's caller; build_group_tiles
+    carries its tile height. Run on a stand-in module file named nf4_grouped.py."""
+    box = _box()
+    (tmp_path / "nf4_grouped.py").write_text(
+        "import sys\n"
+        "def _site(f): return SITE(f)\n"
+        "def stage(n): return _site(sys._getframe(1))\n"
+        "def _to_device_i32(n): return stage(n)\n"
+        "def to_device_i32(n): return _to_device_i32(n)\n"
+        "def build_group_tiles(sizes, block_m, device): return to_device_i32(3)\n"
+        "def gemm_4bit_grouped(): return to_device_i32(1)\n")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.delitem(sys.modules, "nf4_grouped", raising=False)
+    import nf4_grouped as fake
+    fake.SITE = box.upload_site
+    assert fake.build_group_tiles([3], 32, "cuda") == "nf4_grouped.build_group_tiles@32"
+    assert fake.gemm_4bit_grouped() == "nf4_grouped.gemm_4bit_grouped"
+    assert box.upload_site(sys._getframe()) == "unknown"
+    monkeypatch.delitem(sys.modules, "nf4_grouped")
 
 
 def _floor_code():
@@ -279,8 +306,8 @@ def test_device_intervals_and_profiled_on_stand_ins(monkeypatch, tmp_path):
 
 
 def test_the_premise_count_is_the_collected_one():
-    """The runner's 217 is BPH's 181 (RPX's 136 plus BPF's 45) plus every item the change's test file collects (its CUDA
-    variants included)."""
+    """The runner's 222 is BPH's 181 (RPX's 136 plus BPF's 45) plus every item the change's test file collects (its CUDA
+    variants included; Amendment 2, A2.6)."""
     got = {}
     for f in ("test_backward_prefetch.py", "test_backward_index_cache.py"):
         r = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider",
@@ -288,8 +315,8 @@ def test_the_premise_count_is_the_collected_one():
         m = re.search(r"(\d+) tests? collected", r.stdout)
         assert m, r.stdout[-2000:]
         got[f] = int(m.group(1))
-    assert got == {"test_backward_prefetch.py": 45, "test_backward_index_cache.py": 36}, got
-    assert int(re.search(r"^PREMISE_PASSED=(\d+) ", _read("bench", "bix", "bix_run.sh"), re.M).group(1)) == 136 + 45 + 36
+    assert got == {"test_backward_prefetch.py": 45, "test_backward_index_cache.py": 41}, got
+    assert int(re.search(r"^PREMISE_PASSED=(\d+) ", _read("bench", "bix", "bix_run.sh"), re.M).group(1)) == 136 + 45 + 41
 
 
 def test_the_driver_registers_every_code_the_runner_returns():
@@ -322,8 +349,60 @@ def test_the_driver_rereads_only_a_26(tmp_path, tc1_rc, box_rc, want):
     if box_rc is not None:
         (run / "tc1" / "TC1_EXIT_CODE.n0nce").write_text(f"{box_rc}\n")
     r = subprocess.run(["bash", str(repo / "bench" / "bix" / "bix_drive.sh")], capture_output=True, text=True, timeout=60,
-                       env={"PATH": os.environ.get("PATH", ""), "E4B_RENT_RUN_DIR": str(run)})
+                       env={"PATH": os.environ.get("PATH", ""), "E4B_RENT_RUN_DIR": str(run), "HF_TOKEN_FILE": "/dev/null"})
     assert r.returncode == want, (r.returncode, r.stderr)
+
+
+@pytest.mark.parametrize("token_file", [None, "", "/root/.config/hf/token"])
+def test_the_driver_refuses_unless_no_token_is_staged(tmp_path, token_file):
+    """Amendment 2, A2.4: the driver exits 78 before tc1_drive.sh runs unless HF_TOKEN_FILE is /dev/null."""
+    import shutil
+    repo = tmp_path / "repo"
+    for d in ("bix", "tc1", "common"):
+        (repo / "bench" / d).mkdir(parents=True)
+    shutil.copy(os.path.join(BIX, "bix_drive.sh"), repo / "bench" / "bix" / "bix_drive.sh")
+    (repo / "bench" / "tc1" / "tc1_drive.sh").write_text("touch \"$0.ran\"; exit 0\n")
+    env = {"PATH": os.environ.get("PATH", ""), "E4B_RENT_RUN_DIR": str(tmp_path)}
+    if token_file is not None:
+        env["HF_TOKEN_FILE"] = token_file
+    r = subprocess.run(["bash", str(repo / "bench" / "bix" / "bix_drive.sh")], capture_output=True, text=True, timeout=60,
+                       env=env)
+    assert r.returncode == 78 and "HF_TOKEN_FILE" in r.stderr and not (repo / "bench" / "tc1" / "tc1_drive.sh.ran").exists()
+
+
+def _ram_fn():
+    run = _read("bench", "bix", "bix_run.sh")
+    m = re.search(r"^host_ram_gib\(\)\{.*?^\}$", run, re.M | re.S)
+    assert m, "the runner's host_ram_gib is gone"
+    return m.group(0)
+
+
+@pytest.mark.parametrize("memtotal_kb,v2,v1,want", [
+    (100_663_296, None, None, 96),                         # 96 GiB, no limit file
+    (100_663_296, "max", None, 96),                        # cgroup v2, unlimited
+    (100_663_296, str(64 << 30), None, 64),                # a 64 GiB container on a 96 GiB host
+    (100_663_296, None, "9223372036854771712", 96),        # cgroup v1, unlimited
+    (100_663_296, None, str(80 << 30), 80),                # cgroup v1, 80 GiB
+    (93_000_000, None, None, 88),                          # a host sold as 96 GB
+    (None, None, None, 0),                                 # no MemTotal: refused
+])
+def test_the_ram_floor_reads_the_smaller_of_memtotal_and_the_cgroup_limit(tmp_path, memtotal_kb, v2, v1, want):
+    """Amendment 2, A2.3: the runner's own function on stand-in /proc/meminfo and cgroup files."""
+    mi, f2, f1 = tmp_path / "meminfo", tmp_path / "memory.max", tmp_path / "limit_in_bytes"
+    mi.write_text(f"MemFree: 1 kB\nMemTotal: {memtotal_kb} kB\n" if memtotal_kb else "MemFree: 1 kB\n")
+    for f, v in ((f2, v2), (f1, v1)):
+        if v is not None:
+            f.write_text(v + "\n")
+    r = subprocess.run(["bash", "-c", _ram_fn() + f'\nhost_ram_gib "{mi}" "{f2}" "{f1}"'], capture_output=True, text=True,
+                       timeout=30)
+    assert r.returncode == 0 and r.stdout.strip() == str(want), (r.stdout, r.stderr)
+
+
+def test_the_runner_refuses_a_token_before_anything_is_installed():
+    run = _read("bench", "bix", "bix_run.sh")
+    i = run.index("CREDENTIAL REFUSED")
+    assert i < run.index("pip install") and 'HF_TOKEN:-' in run and "/root/.cache/huggingface/token" in run
+    assert run.index('ram_gb=$(host_ram_gib /proc/meminfo /sys/fs/cgroup/memory.max') < run.index("pip install")
 
 
 def test_manifest_template():
@@ -347,8 +426,9 @@ def test_manifest_template():
             assert os.path.exists(os.path.join(ROOT, f)), f
     assert "TC1_RUNNER=bix_run.sh" in m["command"] and "GNF4_SHA=" + bix_reduce.PINS["gnf4_commit"] in m["command"]
     assert m["command"].endswith("bash bench/bix/bix_drive.sh")
-    # Amendment 1: the host RAM floor in the offer filter, the lane record and the runner agree; no credentials staged
-    assert m["ram"] == m["lane_record"]["min_ram_gib"] == 96 == int(re.search(r"MIN_RAM_GB=(\d+)", run).group(1))
+    # Amendment 2, A2.3: the box is ordered with at least 104 GB and refuses under 88 GiB; no credentials staged
+    assert m["ram"] == 104 and m["lane_record"]["min_ram_gib"] == 88 == int(re.search(r"MIN_RAM_GB=(\d+)", run).group(1))
+    assert m["ram"] * 10 ** 9 > 88 * 2 ** 30
     assert m["command"].startswith("HF_TOKEN_FILE=/dev/null ")
     drive = _read("bench", "tc1", "tc1_drive.sh")
     assert 'if [ -s "$HF_TOKEN_FILE" ]; then' in drive and 'say "no token file, staging none"' in drive

@@ -358,16 +358,28 @@ def p2(speed):
 
 
 def uploads_report(speed):
-    """REPORTING: per arm the medians over its timed presentations of the forward's and the backward's uploads."""
+    """REPORTING: per arm the medians over its timed presentations of the forward's and the backward's uploads, and
+    (Amendment 2, A2.5) the mean count and integers per presentation of each upload site, by phase."""
     out = {}
     for arm in ARMS:
-        rows = [(p.get("uploads") or {}) for st in speed["steps"][WARM:] for p in st["presentations"] if p["arm"] == arm]
+        pres = [p for st in speed["steps"][WARM:] for p in st["presentations"] if p["arm"] == arm]
+        rows = [(p.get("uploads") or {}) for p in pres]
         out[arm] = {}
         for ph in ("forward", "backward"):
             out[arm][ph] = {}
             for k in UPLOAD_KEYS:
                 xs = [r[ph][k] for r in rows if isinstance(r.get(ph), dict) and r[ph].get(k) is not None]
                 out[arm][ph][k] = med(xs) if xs else None
+        sites = {"forward": {}, "backward": {}}
+        with_sites = [p["sites"] for p in pres if isinstance(p.get("sites"), dict)]
+        for ph in sites:
+            for rec in with_sites:
+                for site, (c, ints) in (rec.get(ph) or {}).items():
+                    acc = sites[ph].setdefault(site, [0, 0])
+                    acc[0] += c
+                    acc[1] += ints
+            sites[ph] = {k: {"count": v[0] / len(with_sites), "ints": v[1] / len(with_sites)} for k, v in sites[ph].items()}
+        out[arm]["sites"] = sites if with_sites else None
     return out
 
 
@@ -412,6 +424,13 @@ def _tmed(traces, key, sub=None):
     return med(xs) if xs else None
 
 
+def _by_size(traces):
+    """The trace's uploads by size (Amendment 2, A2.5): per size bucket the median over the profiled presentations."""
+    keys = sorted({b for t in traces for b in (t.get("by_size") or {})}, key=int)
+    return {b: {f: med([((t.get("by_size") or {}).get(b) or {}).get(f, 0) for t in traces])
+                for f in ("n", "issued_while_prefetch_ran", "behind_a_prefetch")} for b in keys} if traces else None
+
+
 def busy_report(busy, speed):
     """REPORTING: per arm B, compute and B over its timed median wall; per moe_group each arm's drop from off against
     0.5 x P(bpfx); the upload trace's medians; the host's class from B(off1) over off1's timed median wall."""
@@ -439,7 +458,8 @@ def busy_report(busy, speed):
                       "issued_while_prefetch_ran": _tmed(tr, "issued_while_prefetch_ran"),
                       "wait_ms_median": _tmed(tr, "wait_ms", "median"), "wait_ms_total": _tmed(tr, "wait_ms", "total"),
                       "over_1ms": _tmed(tr, "wait_ms", "over_1ms"), "bytes_median": _tmed(tr, "bytes", "median"),
-                      "bytes_max": _tmed(tr, "bytes", "max"), "errors": sum(1 for t in tr if t.get("error"))}}
+                      "bytes_max": _tmed(tr, "bytes", "max"), "errors": sum(1 for t in tr if t.get("error")),
+                      "by_size": _by_size(tr)}}
     for g, arms in BLOCKS:
         b_off, P = out["arms"][f"off{g}"]["B_s"], _P(busy, f"bpfx{g}")
         out["drops"][str(g)] = {a: {"drop_s": (b_off - out["arms"][a]["B_s"]) if b_off is not None
@@ -681,6 +701,8 @@ def _fake(walls=None, peak_extra=None, mean_copy_ms=6.0, cos_on=0.99992, rel_on=
                  "by_policy": stagings(k, first), "peak_alloc": 8 * 2 ** 30 + (STAGING_BYTES if prefetches(k) else 0)
                  + (peak_extra if caches(k) else 0), "peak_reserved": 9 * 2 ** 30,
                  "rpr": plan_counts(group_of(arm)), "bpf": bpf_of(arm), "cache": cache(arm), "uploads": ups(arm),
+                 "sites": {"forward": {"nf4_grouped.build_group_tiles@128": [48, 50000]},
+                           "backward": {} if caches(k) else {"nf4_grouped.build_group_tiles@32": [48, 160000]}},
                  "mean_copy_ms": {"sync": mean_copy_ms} if not prefetches(k) else {"sync": mean_copy_ms, "prefetch": 6.1},
                  "stall_ms": 1.0 if prefetches(k) else 0.0, "slack_ms": 200.0 if prefetches(k) else 0.0}
             first = False
@@ -700,7 +722,9 @@ def _fake(walls=None, peak_extra=None, mean_copy_ms=6.0, cos_on=0.99992, rel_on=
                 "trace": {"n_small": 100 if not caches(k) else 50, "behind_a_prefetch": 47 if k == "bpf" else 0,
                           "issued_while_prefetch_ran": 47 if k == "bpf" else 0,
                           "wait_ms": {"median": 0.01, "max": 6.0, "total": 280.0, "over_1ms": 47},
-                          "bytes": {"min": 512, "median": 1024, "max": 1536}}}
+                          "bytes": {"min": 512, "median": 1024, "max": 1536},
+                          "by_size": {"4096": {"n": 50, "issued_while_prefetch_ran": 47 if k == "bpf" else 0,
+                                               "behind_a_prefetch": 47 if k == "bpf" else 0}}}}
     busy_rec = {**common, "error": None, "warm_profiler": {"error": None},
                 "arms": {arm: [prof(arm) for _ in range(PROFILED)] for arm in ARMS}}
     parms = {}
@@ -756,6 +780,9 @@ def self_test():
     assert v["uploads"]["bpfx1"]["backward"]["staged"] == 0 and v["uploads"]["bpf1"]["backward"]["staged"] == 180
     assert v["busy"]["arms"]["bpf1"]["trace"]["behind_a_prefetch"] == 47 and v["rss"]["speed"]["rss_file_bytes"] > 0
     assert v["busy"]["drops"]["1"]["bpfx1"] == {"drop_s": 0.25, "half_P_s": 0.125}
+    assert v["uploads"]["bpf1"]["sites"]["backward"] == {"nf4_grouped.build_group_tiles@32": {"count": 48, "ints": 160000}}
+    assert v["uploads"]["bpfx1"]["sites"]["backward"] == {}
+    assert v["busy"]["arms"]["bpf1"]["trace"]["by_size"]["4096"]["behind_a_prefetch"] == 47
     assert v["census"]["flagged_syncs"]["off1"] == 209
     # Q1
     case("no gain", _fake({**WALLS, "bpfx1": 1.40}), "VALID", **{"Q1.verdict": "NO_GAIN"})

@@ -27,14 +27,17 @@ GNF4_PIN=30adb1bfa76f95f9ce4a4c29734b8f36de907eca                    # grouped-n
 TORCH_WANT=2.8.0+cu128
 QWEN=Qwen/Qwen3-30B-A3B; QWEN_REV=ad44e777bcd18fa416d9da3bd8f70d33ebb85d39
 DATA_SHA=68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5    # P140's data slice (P137 Amendment 1)
-PREMISE_PASSED=217                                                    # BPH's 181 (RPX's 136 + backward_prefetch 45) + backward_index_cache 36
-MIN_DISK_GB=120; MIN_RAM_GB=96                                       # BIX Amendment 1, A1.1: MemTotal in GiB (bph-5090-r4's peak RSS 81.7 GiB)
+PREMISE_PASSED=222                                                    # BPH's 181 (RPX's 136 + backward_prefetch 45) + backward_index_cache 41
+MIN_DISK_GB=120; MIN_RAM_GB=88                                       # BIX Amendment 2, A2.3: GiB of min(MemTotal, the cgroup limit)
 MOPS_FLOOR=26.00; MOPS_PYTHON=311                                    # BPH Amendment 6, A6.1, kept by BIX: the best of three probe calls
 [ "$GNF4_SHA" = "$GNF4_PIN" ] || { echo "PIN REFUSED: GNF4_SHA=$GNF4_SHA is not the registered $GNF4_PIN" | tee -a summary.txt; finish 9; }
 # ---- every lever at its default: no e4b / grouped-nf4-gemm / trainer variable but the launcher's two pins
 BAD=$(env | cut -d= -f1 | grep -E '^(E4B_|GNF4_|NF4_QLORA_)|^(LAYER_MAJOR|OFFLOAD_EXPERTS|OFFLOAD_PIN|TRAIN_ARENA|TRITON_INTERPRET)$' \
       | grep -v -x -E 'E4B_SHA|GNF4_SHA' | tr '\n' ' ')
 [ -z "$BAD" ] || { echo "ENV REFUSED: lever variable(s) set: $BAD" | tee -a summary.txt; finish 9; }
+# ---- no credentials on the box (Amendment 2, A2.4): the model is not gated
+{ [ -z "${HF_TOKEN:-}" ] && [ ! -e /root/.cache/huggingface/token ]; } \
+  || { echo "CREDENTIAL REFUSED: a Hugging Face token is present (HF_TOKEN or /root/.cache/huggingface/token)" | tee -a summary.txt; finish 9; }
 export HF_HUB_DISABLE_XET=1 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True TOKENIZERS_PARALLELISM=false
 export CUBLAS_WORKSPACE_CONFIG=:4096:8   # RPR's: in the box process's starting environment, for the probe's deterministic mode
 echo "KNOBS e4b=$E4B_SHA gnf4=$GNF4_SHA model=$QWEN@$QWEN_REV min_disk_gb=$MIN_DISK_GB min_ram_gb=$MIN_RAM_GB cublas=$CUBLAS_WORKSPACE_CONFIG" | tee -a summary.txt
@@ -80,7 +83,15 @@ case "$CUDA_PROBE" in *"5090"*) ;; *) echo "refused: card class ($CUDA_PROBE), t
 case "$CUDA_PROBE" in *" cc=12.0 "*) ;; *) echo "refused: compute capability ($CUDA_PROBE), registered 12.0" | tee -a summary.txt > REFUSAL; finish 15;; esac
 free_gb=$(df -BG --output=avail /root | tail -1 | tr -dc 0-9)
 [ "${free_gb:-0}" -ge "$MIN_DISK_GB" ] || { echo "BOX REFUSED: ${free_gb:-?} GB free on /root < $MIN_DISK_GB GB" | tee -a summary.txt; finish 13; }
-ram_gb=$(awk '/^MemTotal:/{print int($2/1048576)}' /proc/meminfo)
+# host RAM (Amendment 2, A2.3): the smaller of MemTotal and this box's own memory limit (cgroup v2, else v1), in GiB
+host_ram_gib(){ # meminfo, cgroup v2 memory.max, cgroup v1 memory.limit_in_bytes
+  local kb lim
+  kb=$(awk '/^MemTotal:/{print $2}' "$1" 2>/dev/null); [ -n "$kb" ] || { echo 0; return; }
+  lim=$(cat "$2" 2>/dev/null || cat "$3" 2>/dev/null || echo max)
+  case "$lim" in ''|max|*[!0-9]*) ;; *) [ $((lim / 1024)) -lt "$kb" ] && kb=$((lim / 1024));; esac
+  echo $((kb / 1048576))
+}
+ram_gb=$(host_ram_gib /proc/meminfo /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory/memory.limit_in_bytes)
 [ "${ram_gb:-0}" -ge "$MIN_RAM_GB" ] || { echo "BOX REFUSED: ${ram_gb:-?} GiB host RAM < $MIN_RAM_GB GiB" | tee -a summary.txt; finish 16; }
 got=$(sha256sum "$W/data.json" | cut -d" " -f1)
 [ "$got" = "$DATA_SHA" ] || { echo "DATA REFUSED: data.json is $got, registered $DATA_SHA" | tee -a summary.txt; finish 19; }

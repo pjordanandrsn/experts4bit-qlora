@@ -5,8 +5,10 @@ the backward on P140's configuration (Qwen3-30B-A3B, experts offloaded, `enable_
 and data, route-plan reuse on in every arm), and so speeds up `layer_major_step`, byte for byte. No run has happened; none
 is authorized until #2303 carries an owner line.
 - **The registration** (`bench/bix/BIX-PREREG.md`, committed alone on `registration/bix` before the change was merged
-  there and before the kit), and **Amendment 1** (the host RAM floor at 96 GiB, from a BPH box's measured peak resident
-  set of 81.7 GiB; the box reports its anonymous and file-backed resident memory).
+  there and before the kit), **Amendment 1** (the box reports its anonymous and file-backed resident memory, after a BPH
+  box's peak resident set read 81.7 GiB) and **Amendment 2** (the fused route's uploads, which the change now covers by
+  building the dgrad's tiles ahead; the memory bound; the host RAM floor at 88 GiB of what the box may use; no
+  credentials; uploads by site).
 - **The arms:** `off`, `bpf` (prefetch), `bpfx` (prefetch and the change) and `idx` (the change alone), at `moe_group` 1
   and 4, sixteen presentations a training step in a Williams-square order.
 - **The questions:** Q1, `bpfx1` against `off1` at BPF's bar (1.05, with self-pairs); Q2, the device's busy time drops by
