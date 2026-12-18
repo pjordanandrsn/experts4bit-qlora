@@ -1,0 +1,70 @@
+{
+ "process": "pkg",
+ "rounds_run": 20,
+ "toggles": [
+  "off",
+  "on",
+  "off",
+  "on",
+  "off",
+  "on",
+  "off",
+  "on",
+  "off",
+  "on",
+  "off",
+  "on",
+  "off",
+  "on",
+  "off",
+  "on",
+  "off",
+  "on",
+  "off",
+  "on"
+ ],
+ "enable": {
+  "layers": 16,
+  "weights_dtype": "torch.bfloat16",
+  "stock_logits_dtype": "torch.bfloat16",
+  "indices_dtype": "torch.int64",
+  "router_class": "transformers.models.olmoe.modeling_olmoe:OlmoeTopKRouter",
+  "probe_seed": 2296,
+  "probe_tokens": 64,
+  "copy_bytes": 8388608
+ },
+ "copies": {
+  "frp_box.py": "48e66d3d73260f474ae203f58e90392d716bfc1266b6636205e29b8f28df0a96",
+  "fp32_router.py": "1f3b19d1a7fd7d033b0748352c5a472a718a3a06df3db0f67c8712f0bebff942",
+  "p140_box.py": "47e887de17a3827e503199a4fba18464f7012290d23e81d0a5ed2b82cde7368a",
+  "xmb_box.py": "ca889a865a149f7175f6a127320bea49a9fa84ea5a6c7868d9efde6de975dfd2",
+  "xnf_box.py": "5e0f89ae56f384504db50f4f3426fd31164b16d5ed65435a508e0048b1acfcfd",
+  "xfr_box.py": "eda30bfff5c4a56a0bd5d7bddce50483f9b9b74dd209cdd67223abc3d538b64e"
+ },
+ "tf32_at_start": {
+  "allow_tf32": false,
+  "float32_matmul_precision": "highest"
+ },
+ "tf32_at_receipt": {
+  "allow_tf32": false,
+  "float32_matmul_precision": "highest"
+ },
+ "calls_now": [
+  356,
+  356,
+  356,
+  356,
+  356,
+  356,
+  356,
+  356,
+  356,
+  356,
+  356,
+  356,
+  356,
+  356,
+  356,
+  356
+ ]
+}
