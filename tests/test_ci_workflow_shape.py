@@ -182,3 +182,42 @@ def test_the_gate_script_judges_the_tagged_commit(tmp_path, tagged_checkout, cas
     assert (out.returncode == 0) == ok, (case, out.returncode, out.stdout, out.stderr)
     if not ok:
         assert out.returncode != 97 and "::error::" in out.stdout, (case, out.stdout, out.stderr)
+
+
+# ---- the sharded full suite (2026-12-18) -------------------------------------------------------------------------------
+
+def _install_lines(job: str, needle: str) -> list[str]:
+    steps = _load("ci.yml")["jobs"][job]["steps"]
+    return [ln.strip() for st in steps for ln in st.get("run", "").splitlines()
+            if ln.strip().startswith("pip install") and needle in ln]
+
+
+def test_the_shards_cover_the_suite_and_lint_and_test_waits_for_every_one():
+    """Shard 1 runs in lint-and-test, 2..N in the test-shard matrix; lint-and-test's last step fails unless every
+    test-shard job finished and succeeded. The shard count is written in three places: they must agree."""
+    jobs = _load("ci.yml")["jobs"]
+    shard_job = jobs["test-shard"]
+    matrix = shard_job["strategy"]["matrix"]["shard"]
+    assert shard_job["strategy"].get("fail-fast") is False, "one failing shard must not cancel the others unread"
+    total = len(matrix) + 1
+    assert matrix == list(range(2, total + 1))
+    lt = jobs["lint-and-test"]
+    full = next(st for st in lt["steps"] if st.get("name") == "Test")
+    assert f"--shards {total} --index 1" in full["run"]
+    shard_test = next(st for st in shard_job["steps"] if st.get("name", "").startswith("Test (shard"))
+    assert f"--shards {total} --index" in shard_test["run"] and "matrix.shard" in shard_test["run"]
+    wait = lt["steps"][-1]
+    assert wait["name"].startswith("the other test shards passed"), "the wait must be lint-and-test's last step"
+    assert "continue-on-error" not in wait and f"WANT={len(matrix)}" in wait["run"]
+    assert "filter=latest" in wait["run"] and '$3 != "success"' in wait["run"] and "exit 1" in wait["run"]
+    assert lt["permissions"] == {"contents": "read", "actions": "read"}
+
+
+def test_a_shard_job_fails_on_an_untested_head_and_installs_what_lint_and_test_installs():
+    j = _load("ci.yml")["jobs"]["test-shard"]
+    assert "if" not in j and "needs" not in j and "continue-on-error" not in j
+    first = j["steps"][0]
+    assert first.get("if") == GATE_IF and "exit 1" in first.get("run", "")
+    for needle in ("grouped-nf4-gemm @ git+", "torch --index-url"):
+        mine, theirs = _install_lines("test-shard", needle), _install_lines("lint-and-test", needle)
+        assert len(mine) == 1 and mine == theirs, f"test-shard and lint-and-test install {needle!r} differently"
