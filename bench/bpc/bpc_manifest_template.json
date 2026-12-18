@@ -5,7 +5,7 @@
  "agent_env": "POD_LAUNCH_AGENT",
  "preregistration": "experts4bit-qlora bench/bpc/BPC-PREREG.md, at the launch commit",
  "hypothesis": "Registered rule (BPC-PREREG.md, Amendment 1). Part A (bpc_micro.py, no model): a 339,738,624 B side-stream copy and a compute stream of bf16 matmuls with one 512 B pinned upload; A1 the upload waits for the whole copy (median wait >= 0.8 x median remaining), A2 without it the matmuls overlap the copy (span - compute <= 0.25 x copy), A3 with the copy in 16 MiB pieces the upload waits about one piece (wait <= piece + 0.5 ms); a trace cross-check over three profiled repetitions per arm; A1k/A3k (64 KiB upload) REPORTING. A1 HELD + A3 FALSIFIED = one in-order copy queue (H1-FIFO); A1 HELD + A3 HELD = per-stream queues (H1b). Part B runs only if A1 HELD and A3 HELD, else the box finishes after Part A (Q1 and P5 NOT RUN). Part B: BPH's box (vendored byte for byte) twice on P140's configuration, process S with E4B_BACKWARD_PREFETCH_CHUNK_MB unset and process C with it at 16; Q1 = process C's BPH Q1 by BPF's bars (S >= 1.05 LICENSED), UNTESTED (knob not effective) unless C shows at least 400 extra device records (799 expected); P5 = BPH's identity checks in each process, the flag-off probe arm equal across S and C as a control, and the flag-on arm's bytes equal across S and C. REPORTING: C's Q4, C's busy delta against -0.10 s, S's replication of BPH, the copy's implied GB/s, e2 - s1.",
- "expected_result": "receipts .../__BPC_RUN_ID__/tc1/: the CPU_LOOP and bpc tripwire lines, micro.json and trace_A*.json, S/ and C/ (each BPH's warmup, census, speed, busy, probe and verdict .json and env.txt), verdict.json, summary.txt, versions.txt, forensics.txt, logs/ (the staged data slice data.json travels back and is never committed).",
+ "expected_result": "receipts .../__BPC_RUN_ID__/tc1/: the CPU_LOOP and bpc tripwire lines, micro.json and trace_<arm>_<i>.json (three per arm), the gate line in summary.txt and logs/gate.log; if the gate opened, S/ and C/ (each BPH's warmup, census, speed, busy, probe and verdict .json and env.txt); verdict.json, summary.txt, versions.txt, forensics.txt, logs/ (the staged data slice data.json travels back and is never committed).",
  "success_criteria": "the host's loop clears the floor, the tripwire and the premise (218 passed, none skipped) pass, Part A writes micro.json, the gate is recorded, both processes write BPH's records if it opened, bpc_reduce.py writes verdict.json; the receipts are fetched and the box is torn down.",
  "failure_criteria": "a lever variable set or a pin other than the registered ones or the launch commit (box rc 9), the host's loop under 26.00 or not Python 3.11 (33), the card or torch (15, 28), less than 120 GB free disk (13) or 56 GiB host RAM (16), the data slice (19), a dud box or the fetch (10), a self-test (21), the premise (25), the reducer (22), which the driver (bench/bpc/bpc_drive.sh) reports; refused at create; the deadline.",
  "provider": "__FILLED_AT_LAUNCH__",
@@ -128,6 +128,8 @@
    "bpc-5090-3"
   ],
   "retry_ids": "bpc-5090-r1 to -r8, after a box that did not start (BPC-PREREG.md, Runs)",
-  "owner_line": "experts4bit-qlora#2298: none recorded yet; a run needs an owner line there naming the box class and a spend ceiling"
+  "owner_line": "experts4bit-qlora#2298: none recorded yet; a run needs an owner line there naming the box class and a spend ceiling",
+  "worst_usd_part_a_only": 1.93,
+  "worst_basis_part_a_only": "gate closed: 6,600 s of runner alarms (1.83 h) x 1.05 USD/h, no download (Amendment 1, A1.6)"
  }
 }
