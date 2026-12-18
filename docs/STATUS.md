@@ -59,9 +59,15 @@ of two pairs; 1.532 / 1.517 s against 1.146 / 1.148 s), with the held-out loss w
 arm and 0.55 GiB more peak. At 12 draws an arm its held-out shift is +0.011 (standard error 0.007), unresolved against
 that bar ([XN3](../bench/xn3/RESULTS-xn3.md); #2272).
 Its losses and gradients are not the same bytes. `moe_group=2` failed the held-out check (0.0216 against 0.02; #2253).
+On Mixtral-8x7B-Instruct-v0.1, in the same configuration on one RTX 5090, `moe_group=4` steps 1.513× as fast as
+`moe_group=1` (the smaller of two draws; 4.010 / 4.012 s against 2.656 / 2.656 s), with the held-out loss 0.009 lower over
+20 draws an arm (95% interval of the gap -0.0123 to -0.0057, inside the 0.02 bar) and 0.44 GiB more peak. On
+OLMoE-1B-7B it steps 1.39× as fast but fails XMB's gross check at `g = 4` (the warm-up guard 0.021 against 0.01), so it
+is not recommended there (#2286; [XMF](../bench/xmf/RESULTS-xmf.md)).
 `e4b.train.p137.layer-major-offload.qwen3.4090.2026-10-18` ([P137](../bench/p137/RESULTS-p137.md)),
 `e4b.train.p140.layer-major-offload.qwen3.5090.2026-10-18` ([P140](../bench/p140/RESULTS-p140.md)),
 `e4b.train.xmb.moe-group-4.layer-major-offload.qwen3.5090.2026-12-17` ([XMB](../bench/xmb/RESULTS-xmb.md)),
+`e4b.train.xmf.moe-group-4.layer-major-offload.mixtral.5090.2026-12-18` ([XMF](../bench/xmf/RESULTS-xmf.md)),
 `e4b.train.p144.layer-major-offload.mixtral.4090.2026-10-18` ([P144](../bench/p144/RESULTS-p144.md)),
 `e4b.train.p146.layer-major-cli.qwen3.4090.2026-10-18` ([P146](../bench/p146/RESULTS-p146.md)).
 

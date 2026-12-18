@@ -1,0 +1,178 @@
+{
+ "family": "mixtral",
+ "model": "/root/.cache/huggingface/hub/models--mistralai--Mixtral-8x7B-Instruct-v0.1/snapshots/eba92302a2861cdc0098cc54bc9f17cb2c47eb61",
+ "model_class": "MixtralForCausalLM",
+ "versions": {
+  "torch": "2.8.0+cu128",
+  "transformers": "5.18.0",
+  "bitsandbytes": "0.50.2",
+  "gnf4": "0.51.0",
+  "gnf4_commit": "30adb1bfa76f95f9ce4a4c29734b8f36de907eca",
+  "e4b": "0.59.0",
+  "e4b_commit": "d90d4abcfa528c2db4f7b79c697f2d5fb678f0d1",
+  "e4b_sha_env": "d90d4abcfa528c2db4f7b79c697f2d5fb678f0d1",
+  "gpu": "NVIDIA GeForce RTX 5090",
+  "cc": [
+   12,
+   0
+  ],
+  "model_revision": "eba92302a2861cdc0098cc54bc9f17cb2c47eb61"
+ },
+ "cublas_workspace_config": null,
+ "recipe": {
+  "family": "mixtral",
+  "seq": 2048,
+  "mb_rows": 2,
+  "accum": 4,
+  "warm": 2,
+  "timed": 32,
+  "seed": 3407,
+  "lr": 0.0002,
+  "r": 16,
+  "alpha": 16,
+  "held_rows": 16,
+  "k": 20,
+  "k_min": 12,
+  "groups": [
+   1,
+   4
+  ],
+  "speed_arms": [
+   "G1",
+   "G4"
+  ],
+  "tags": [
+   "G1-01",
+   "G4-01",
+   "G4-02",
+   "G1-02",
+   "G1-03",
+   "G4-03",
+   "G4-04",
+   "G1-04",
+   "G1-05",
+   "G4-05",
+   "G4-06",
+   "G1-06",
+   "G1-07",
+   "G4-07",
+   "G4-08",
+   "G1-08",
+   "G1-09",
+   "G4-09",
+   "G4-10",
+   "G1-10",
+   "G1-11",
+   "G4-11",
+   "G4-12",
+   "G1-12",
+   "G1-13",
+   "G4-13",
+   "G4-14",
+   "G1-14",
+   "G1-15",
+   "G4-15",
+   "G4-16",
+   "G1-16",
+   "G1-17",
+   "G4-17",
+   "G4-18",
+   "G1-18",
+   "G1-19",
+   "G4-19",
+   "G4-20",
+   "G1-20"
+  ]
+ },
+ "n_fast": 32,
+ "n_offloaded": 32,
+ "ckpt": {
+  "layers": 32,
+  "skipped": null,
+  "mode": "reentrant"
+ },
+ "load_s": 98.0,
+ "smoke": false,
+ "heldout_untrained": 1.3516129720956087,
+ "calls": [
+  {
+   "moe_group": 1,
+   "losses": [
+    0.7485447525978088,
+    1.2941360473632812,
+    1.4214075803756714,
+    1.6055241823196411
+   ],
+   "stagings": 224,
+   "guard": null
+  },
+  {
+   "moe_group": 2,
+   "losses": [
+    0.7516768574714661,
+    1.2940239906311035,
+    1.413286805152893,
+    1.6029645204544067
+   ],
+   "stagings": 352,
+   "guard": {
+    "moe_group": 2,
+    "equal": false,
+    "max_abs_diff": 0.00812077522277832,
+    "max_rel_diff": 0.005713192566928648,
+    "grouped": [
+     0.7516768574714661,
+     1.2940239906311035,
+     1.413286805152893,
+     1.6029645204544067
+    ],
+    "stock": [
+     0.7485447525978088,
+     1.2941360473632812,
+     1.4214075803756714,
+     1.6055241823196411
+    ]
+   }
+  },
+  {
+   "moe_group": 4,
+   "losses": [
+    0.7536441087722778,
+    1.2961589097976685,
+    1.4116398096084595,
+    1.601859211921692
+   ],
+   "stagings": 352,
+   "guard": {
+    "moe_group": 4,
+    "equal": false,
+    "max_abs_diff": 0.009767770767211914,
+    "max_rel_diff": 0.0068719000109949725,
+    "grouped": [
+     0.7536441087722778,
+     1.2961589097976685,
+     1.4116398096084595,
+     1.601859211921692
+    ],
+    "stock": [
+     0.7485447525978088,
+     1.2941360473632812,
+     1.4214075803756714,
+     1.6055241823196411
+    ]
+   }
+  }
+ ],
+ "error": null,
+ "stock_stagings": 64,
+ "self_compare": {
+  "cosine": 1.0,
+  "max_rel": 0.0,
+  "median_rel": 0.0,
+  "n_tensors": 128,
+  "n_zero_ref": 64,
+  "zero_ref_max_norm": 0.0
+ },
+ "mem_baseline": 3647784448,
+ "adapter_sha_snapshot": "0b2203b4bbc634cf79d08faff16a4772a36e7f6461c654a84710f8334d68a0a7"
+}
