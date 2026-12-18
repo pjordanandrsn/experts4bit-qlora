@@ -1,0 +1,119 @@
+{
+ "run_id": "__BIX_RUN_ID__",
+ "work_id": "experts4bit-qlora#2303",
+ "role": "CTO",
+ "agent_env": "POD_LAUNCH_AGENT",
+ "preregistration": "experts4bit-qlora bench/bix/BIX-PREREG.md, at the launch commit",
+ "hypothesis": "Registered rule (BIX-PREREG.md, Amendment 1). P140's layer-major step (Qwen3-30B-A3B, experts offloaded, enable_fast_train(dgrad=True), P140's recipe and data, one RTX 5090, E4B_ROUTE_PLAN_REUSE=1 in every arm), arms off/bpf/bpfx/idx at moe_group 1 and 4 (E4B_BACKWARD_PREFETCH and the change E4B_BACKWARD_INDEX_CACHE: off, prefetch, both, cache), sixteen presentations a step in a Williams-square order. Q1: with off1 and bpfx1 self-pairs in [0.98, 1.02], S = min over draws of median_s(off1/bpfx1) is LICENSED iff >= 1.05, SLOWER iff both <= 0.98, else NO_GAIN. Q2: median busy time (three profiled presentations) of off1 minus that of bpfx1 >= 0.5 x bpfx1's median prefetch copy time, else FALSIFIED. P2: every cache arm's backward makes 0 pinned index uploads, every other arm's at least 1. Identity P1, P1x, P4, P1g, P1s; P3 memory (bpfx-bpf and idx-off peaks <= 16 MiB). REPORTING: every other pair, the moe_group 4 block, the upload trace, upload counts, RssAnon/RssFile, the host's class.",
+ "expected_result": "receipts .../__BIX_RUN_ID__/tc1/: the CPU_LOOP and bix tripwire lines, warmup.json, census.json, speed.json, busy.json, probe.json, verdict.json, summary.txt, versions.txt, forensics.txt, logs/ (the staged data slice data.json travels back and is never committed; the chrome traces are parsed on the box and deleted).",
+ "success_criteria": "the host's loop clears the floor, the tripwire and the premise (217 passed, none skipped) pass, the box script writes the warm-up, census, speed, busy and probe records, the reducer writes verdict.json; the receipts are fetched and the box is torn down.",
+ "failure_criteria": "a lever variable set or a pin other than the registered ones or the launch commit (box rc 9), the host's loop under 26.00 or not Python 3.11 (33), the card or torch (15, 28), less than 120 GB free disk (13) or 96 GiB host RAM (16, Amendment 1), the data slice (19), a dud box or the fetch (10), a self-test (21), the premise (25), the reducer (22), which the driver (bench/bix/bix_drive.sh) reports; refused at create; the deadline.",
+ "provider": "__FILLED_AT_LAUNCH__",
+ "gpu": "RTX 5090",
+ "image": "pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel",
+ "usd_per_hour": 1.05,
+ "wallclock_h": 2.5,
+ "est_usd": 1.05,
+ "role_daily_ceiling": 100,
+ "storage": 200,
+ "ram": 96,
+ "download_gb": 65,
+ "max_download_usd_per_gb": 0.02,
+ "ssh_ready_s": 420,
+ "command": "HF_TOKEN_FILE=/dev/null GNF4_SHA=30adb1bfa76f95f9ce4a4c29734b8f36de907eca TC1_BOX=A TC1_RUNNER=bix_run.sh TC1_EXTRA_STAGE=\"bench/bix/bix_run.sh bench/bix/bix_box.py bench/bix/bix_reduce.py bench/p140/p140_box.py bench/common/host_facts.py $HOME/p140-data/data.json\" bash bench/bix/bix_drive.sh",
+ "command_cwd": "e4b",
+ "guards": [
+  {
+   "repo": "e4b",
+   "path": "bench/tc1/tc1_drive.sh",
+   "pattern": "lane TC1, CONTROLLER side"
+  },
+  {
+   "repo": "e4b",
+   "path": "bench/bix/bix_drive.sh",
+   "pattern": "drive_finish \"$RUN_DIR/tc1\" \"$NONCE\" TC1 \"9 10 15 16 19 21 22 25 28 33 130\""
+  },
+  {
+   "repo": "e4b",
+   "path": "bench/bix/bix_run.sh",
+   "pattern": "lane BIX, BOX side"
+  },
+  {
+   "repo": "e4b",
+   "path": "bench/bix/bix_run.sh",
+   "pattern": "GNF4_PIN=30adb1bfa76f95f9ce4a4c29734b8f36de907eca"
+  },
+  {
+   "repo": "e4b",
+   "path": "bench/bix/bix_run.sh",
+   "pattern": "DATA_SHA=68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5"
+  },
+  {
+   "repo": "e4b",
+   "path": "bench/bix/bix_run.sh",
+   "pattern": "MOPS_FLOOR=26.00; MOPS_PYTHON=311"
+  },
+  {
+   "repo": "e4b",
+   "path": "bench/bix/bix_run.sh",
+   "pattern": "MIN_DISK_GB=120; MIN_RAM_GB=96"
+  },
+  {
+   "repo": "e4b",
+   "path": "bench/bix/bix_run.sh",
+   "pattern": "PREMISE_PASSED=217"
+  },
+  {
+   "repo": "e4b",
+   "path": "bench/bix/bix_run.sh",
+   "pattern": "tests/test_backward_index_cache.py"
+  },
+  {
+   "repo": "e4b",
+   "path": "bench/bix/bix_reduce.py",
+   "pattern": "BAR, SLOWER = 1.05, 0.98"
+  },
+  {
+   "repo": "e4b",
+   "path": "bench/bix/bix_reduce.py",
+   "pattern": "Q2_SHARE = 0.5"
+  },
+  {
+   "repo": "e4b",
+   "path": "bench/bix/bix_box.py",
+   "pattern": "CACHE_FLAG = \"E4B_BACKWARD_INDEX_CACHE\""
+  },
+  {
+   "repo": "e4b",
+   "path": "experts4bit_qlora/engines/index_cache.py",
+   "pattern": "ENV = \"E4B_BACKWARD_INDEX_CACHE\""
+  },
+  {
+   "repo": "e4b",
+   "path": "experts4bit_qlora/engines/layer_major.py",
+   "pattern": "index_cache.held(index_cache.capacity(cfg.num_hidden_layers, len(batches), g))"
+  }
+ ],
+ "lane_record": {
+  "status": "TEMPLATE_NO_PAID_GO",
+  "min_disk_gb": 120,
+  "min_ram_gib": 96,
+  "filled_at_launch": [
+   "run_id",
+   "heads",
+   "provider and any host terms (kept out of the public tree)",
+   "the owner line"
+  ],
+  "worst_usd": 3.925,
+  "worst_basis": "2.5 h x 1.05 USD/h + 65 GB x 0.02 USD/GB download",
+  "started_box_cap": 2,
+  "lane_ceiling_usd": 10,
+  "run_ids": [
+   "bix-5090-1",
+   "bix-5090-2",
+   "bix-5090-3"
+  ],
+  "retry_ids": "bix-5090-r1 to -r8, after a box that did not start (BIX-PREREG.md, Runs)",
+  "owner_line": "experts4bit-qlora#2303: none recorded yet; a run needs an owner line there naming the box class and a spend ceiling"
+ }
+}
