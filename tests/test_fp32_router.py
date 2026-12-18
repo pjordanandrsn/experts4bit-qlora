@@ -2,13 +2,12 @@
 lane FRL's bench switch (``bench/frl/frl_router.py``) on every family it covers, restorable, outside the module tree."""
 from __future__ import annotations
 
+import copy
 import sys
 from pathlib import Path
 
 import pytest
 import torch
-
-transformers = pytest.importorskip("transformers")
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "bench" / "frl"))
@@ -44,10 +43,11 @@ def _family(name):
 FAMILIES = ("olmoe", "qwen3", "mixtral")
 
 
-def _model(name, seed=0):
+def _model(name, seed=0, trainable=False):
+    """A tiny model of the family, frozen as e4b's loads leave the base model (``trainable``: every weight trainable)."""
     cls, cfg = _family(name)
     torch.manual_seed(seed)
-    return cls(cfg).to(torch.bfloat16).eval()
+    return cls(cfg).to(torch.bfloat16).eval().requires_grad_(trainable)
 
 
 def _inputs(seed=7):
@@ -187,3 +187,110 @@ def test_the_bench_comparison_kills_a_router_that_skips_the_upcast(monkeypatch):
         except RuntimeError:                 # a dtype mismatch inside the copy also counts as caught
             same = False
     assert not same
+
+
+@pytest.mark.parametrize("family", FAMILIES)
+def test_it_refuses_a_trainable_router(family):
+    """A trainable router (TRAIN_ROUTER=1) would get no gradient through the frozen fp32 copy: refused, nothing rebound."""
+    m = _model(family, trainable=True)
+    with pytest.raises(F.Fp32RouterError, match="requires a gradient"):
+        F.enable_fp32_router(m)
+    assert F.fp32_router_calls(m) == [None, None]
+    for _, g in F.routers(m):
+        assert F.STATE not in vars(g) and "forward" not in vars(g)
+
+
+def test_new_router_weights_after_enable_raise():
+    """load_state_dict writes the router weight in place after enable: the copy is stale, so the forward raises."""
+    m = _model("olmoe")
+    F.enable_fp32_router(m)
+    new = m.model.layers[1].mlp.gate.weight.detach() + 1.0
+    m.load_state_dict({"model.layers.1.mlp.gate.weight": new}, strict=False)
+    with torch.no_grad():
+        m.model.layers[0].mlp.gate(_inputs())                            # layer 0 unchanged: still served
+        with pytest.raises(F.Fp32RouterError, match="layer 1's router weight changed"):
+            m.model.layers[1].mlp.gate(_inputs())
+    assert F.fp32_router_calls(m) == [1, 0]
+    F.disable_fp32_router(m)
+    F.enable_fp32_router(m)                                               # disable, enable: the new weights are copied
+    with torch.no_grad():
+        m.model.layers[1].mlp.gate(_inputs())
+
+
+def test_a_cast_or_an_in_place_write_after_enable_raises():
+    m = _model("olmoe")
+    F.enable_fp32_router(m)
+    m.to(torch.float16)                                                  # the stock dtype the copy cast back to is stale
+    with torch.no_grad(), pytest.raises(F.Fp32RouterError, match="stale"):
+        m.model.layers[0].mlp.gate(_inputs().to(torch.float16))
+    w = _model("qwen3")
+    F.enable_fp32_router(w)
+    with torch.no_grad():
+        w.model.layers[0].mlp.gate.weight.mul_(2.0)
+        with pytest.raises(F.Fp32RouterError, match="stale"):
+            w.model.layers[0].mlp.gate(_inputs())
+
+
+def test_disable_removes_only_the_forward_it_installed():
+    """A wrapper installed on module.forward after enable (as enable_cpu_router and fuse_router_epilogue do) is not
+    deleted by disable: disable and the call counter raise, and nothing changes."""
+    m = _model("olmoe")
+    F.enable_fp32_router(m)
+    g = m.model.layers[1].mlp.gate
+    inner = g.forward
+
+    def wrapper(hidden_states):
+        return inner(hidden_states)
+    g.forward = wrapper
+    with pytest.raises(F.Fp32RouterError, match="no longer the one"):
+        F.disable_fp32_router(m)
+    with pytest.raises(F.Fp32RouterError, match="no longer the one"):
+        F.fp32_router_calls(m)
+    assert vars(g)["forward"] is wrapper and F.STATE in vars(g)
+    assert F.STATE in vars(m.model.layers[0].mlp.gate)                   # disable changed nothing
+
+
+def test_it_refuses_an_instance_level_hub_kernel(monkeypatch):
+    m = _model("olmoe")
+    object.__setattr__(m.model.layers[1].mlp.gate, "_kernel_funcs", {})  # kernels installs per instance
+    with pytest.raises(F.Fp32RouterError, match="hub kernel"):
+        F.enable_fp32_router(m)
+    k = _model("olmoe")
+    monkeypatch.setattr(type(k.model.layers[0].mlp.gate), "kernel_layer_name", "OlmoeTopKRouter", raising=False)
+    with pytest.raises(F.Fp32RouterError, match="hub kernel"):
+        F.enable_fp32_router(k)
+
+
+def test_enable_is_atomic(monkeypatch):
+    """A raise while installing restores every router already rebound."""
+    real, seen = F._rebound, []
+
+    def flaky(state):
+        seen.append(state.layer)
+        if len(seen) == 2:
+            raise RuntimeError("injected")
+        return real(state)
+    monkeypatch.setattr(F, "_rebound", flaky)
+    m = _model("olmoe")
+    with pytest.raises(RuntimeError, match="injected"):
+        F.enable_fp32_router(m)
+    assert seen == [0, 1]
+    for _, g in F.routers(m):
+        assert F.STATE not in vars(g) and "forward" not in vars(g)
+
+
+def test_a_deepcopy_of_an_enabled_model_is_refused():
+    """copy.deepcopy shares the original's rebound forwards: the copy's counter and disable refuse; the original is fine."""
+    m = _model("olmoe")
+    F.enable_fp32_router(m)
+    c = copy.deepcopy(m)
+    with pytest.raises(F.Fp32RouterError, match="another module"):
+        F.fp32_router_calls(c)
+    with pytest.raises(F.Fp32RouterError, match="another module"):
+        F.disable_fp32_router(c)
+    assert F.fp32_router_calls(m) == [0, 0] and F.disable_fp32_router(m) == 2
+
+
+def test_the_record_gives_the_copies_bytes():
+    rec = F.enable_fp32_router(_model("olmoe"))
+    assert rec["copy_bytes"] == 2 * 8 * HIDDEN * 4                       # layers x experts x hidden x fp32

@@ -11,5 +11,11 @@
   held-out check (lane XOF) where the stock router failed it (lane XMF). On Qwen3-30B-A3B the fp32 router has a held-out
   cost of its own (lane XNF). Lane FRP (#2297) measures the option itself on OLMoE.
 - It is lane FRL's bench switch (`bench/frl/frl_router.py`) as a package function, without the switch's per-call evidence.
-  Unlike the switch, importing the `kernels` package alone is not refused; a router whose class forward was replaced
-  (a hub kernel) is.
+  Unlike the switch, importing the `kernels` package alone is not refused. A router with a hub kernel is refused, whether
+  installed on the class forward or per instance.
+- **Frozen routers only.** It refuses a router whose weight requires a gradient (`TRAIN_ROUTER=1`), since the frozen copy
+  would give it none. The rebound forward raises if the router weight has been written in place, re-stored, moved or cast
+  since enable (`load_state_dict`, `model.to(...)`): disable, change, enable again.
+- Enable is atomic. Disable removes only the forward the option installed, and raises if another forward has replaced it.
+  The call counter raises on such a router and on a `copy.deepcopy` of an enabled model, which would share the original's
+  copies; disable before copying.
