@@ -1,0 +1,9 @@
+[19:38:04]   host CPUs: 256 visible, quota 61.44, torch threads 128, OMP_NUM_THREADS=None
+[19:38:05]   checkpoint: local directory /root/.cache/huggingface/hub/models--Qwen--Qwen3.6-35B-A3B/snapshots/995ad96eacd98c81ed38be0c5b274b04031597b0
+[19:38:05]   untied output head recovered from 'lm_head.weight' (outside the 'model.language_model.' text-tower prefix, which would otherwise drop it)
+[19:38:05]   fusing + quantizing experts (up to 40x256) to nf4 (streaming)...
+[19:38:23]   quantized experts on 40/40 MoE layers (256 experts each)
+[19:38:23]   loading non-expert weights (attention/embeddings/router/norms/dense-mlp)...
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is not installed. This is correct but much slower; install `causal_conv1d` for the optimized kernel.
+[transformers] `chunk_gated_delta_rule` is falling back to its reference PyTorch implementation because `flash-linear-attention` is not installed. This is correct but much slower; install `flash-linear-attention` for the optimized kernel.
+RFM_RECEIPT {"arm": "C", "draw": 1, "switched": 40, "tokens": "cbc543f30d33"}

@@ -1,0 +1,11 @@
+{
+ "blob_sha256": "c860d23c57b2f240026fcf188ee461d421de8a54550594190912ba4156d4975d",
+ "checked_at": "2026-12-17T17:46:59Z",
+ "commit": "9f125fb5088b2e4eaa2fcd22a39bf6570b0ffc88",
+ "package_tree": "5a782e95eb54ed30fdaaf6e0cc631fbc27aefe31",
+ "path": "bench/xnf/XNF-PREREG.md",
+ "ref": "refs/heads/registration/xnf",
+ "repo": "experts4bit-qlora",
+ "schema": "registration-state/1",
+ "state": "pushed"
+}
