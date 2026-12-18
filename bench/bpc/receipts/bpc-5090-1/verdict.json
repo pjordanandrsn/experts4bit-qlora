@@ -1,0 +1,143 @@
+{
+ "lane": "BPC",
+ "verdict": "READ",
+ "reasons": [],
+ "A": {
+  "status": "READ",
+  "compute_ms": 15.837552070617676,
+  "copy_ms": 6.024928092956543,
+  "k": 21,
+  "implied_gbps": 56.38882634917623,
+  "A1": {
+   "n": 20,
+   "kept": 20,
+   "dropped": 0,
+   "remaining_ms": 5.228976011276245,
+   "wait_ms": 0.015359999611973763,
+   "span_ms": 15.82800006866455,
+   "piece_ms": 6.027647972106934,
+   "verdict": "FALSIFIED",
+   "traces": [
+    "disagree",
+    "disagree",
+    "disagree"
+   ]
+  },
+  "A2": {
+   "n": 20,
+   "kept": 20,
+   "dropped": 0,
+   "remaining_ms": 5.226991891860962,
+   "wait_ms": 0.006719999946653843,
+   "span_ms": 15.853407859802246,
+   "piece_ms": 6.02622389793396,
+   "extra_ms": 0.015855789184570312,
+   "verdict": "HELD",
+   "traces": [
+    null,
+    null,
+    null
+   ]
+  },
+  "A3": {
+   "n": 20,
+   "kept": 20,
+   "dropped": 0,
+   "remaining_ms": 5.161823987960815,
+   "wait_ms": 0.012864000163972378,
+   "span_ms": 15.863424301147461,
+   "piece_ms": 0.2885394323439825,
+   "verdict": "HELD",
+   "traces": [
+    "agree",
+    "agree",
+    "agree"
+   ]
+  },
+  "A1k": {
+   "n": 20,
+   "kept": 20,
+   "dropped": 0,
+   "remaining_ms": 5.223135948181152,
+   "wait_ms": 5.22710394859314,
+   "span_ms": 21.058351516723633,
+   "piece_ms": 6.02239990234375,
+   "verdict": "HELD",
+   "traces": [
+    "agree",
+    "agree",
+    "agree"
+   ]
+  },
+  "A3k": {
+   "n": 20,
+   "kept": 20,
+   "dropped": 0,
+   "remaining_ms": 5.164111852645874,
+   "wait_ms": 5.1680638790130615,
+   "span_ms": 20.984752655029297,
+   "piece_ms": 0.2885638078053792,
+   "verdict": "FALSIFIED",
+   "traces": [
+    "disagree",
+    "disagree",
+    "disagree"
+   ]
+  }
+ },
+ "gate": {
+  "run": false,
+  "why": "Part A gate closed: A1 FALSIFIED, A3 HELD (Part B runs only on A1 HELD and A3 HELD)",
+  "model": null
+ },
+ "model": null,
+ "Q1": {
+  "verdict": "NOT RUN (Part A gate)",
+  "why": "Part A gate closed: A1 FALSIFIED, A3 HELD (Part B runs only on A1 HELD and A3 HELD)"
+ },
+ "P5": {
+  "verdict": "NOT RUN (Part A gate)",
+  "why": "Part A gate closed: A1 FALSIFIED, A3 HELD (Part B runs only on A1 HELD and A3 HELD)"
+ },
+ "reporting": {
+  "pieces_shown": {
+   "effective": null,
+   "delta": null,
+   "records": {
+    "S.off1": null,
+    "S.on1": null,
+    "C.off1": null,
+    "C.on1": null
+   },
+   "expected": 799,
+   "min": 400
+  },
+  "implied_gbps": 56.38882634917623,
+  "e2_minus_s1_ms": {
+   "A1": -5.213759899139404,
+   "A2": -5.220272064208984,
+   "A3": -5.1507041454315186,
+   "A1k": 0.004064000211656094,
+   "A3k": 0.004031999967992306
+  },
+  "Q4_C": null,
+  "Q2_C": {
+   "delta_s": null,
+   "direction_met": null
+  },
+  "replication_S": {
+   "verdict": null,
+   "Q1": null,
+   "Q4": null
+  },
+  "process_verdicts": {
+   "S": null,
+   "C": null
+  },
+  "host_class": {
+   "S": null,
+   "C": null
+  },
+  "a1_caveat": "A1 FALSIFIED: the lane may not attribute anything to the copy engine"
+ }
+}
