@@ -3,14 +3,17 @@
 
 Started by rdf_run.sh beside one segment's process, never inside it. Every ``--interval`` seconds (5 on a box) it reads
 ``/proc/<pid>/status`` and keeps the sample with the largest ``VmRSS``, with that sample's ``RssAnon``, ``RssFile`` and
-``RssShmem`` (bytes). It reads the process's start time from ``/proc/<pid>/stat`` on every read and stops when the
-process is gone or the id now names another process. Then it writes ``--out`` (REPORTING; no rule reads it).
+``RssShmem`` (bytes). It reads the process's state and start time from ``/proc/<pid>/stat`` on every read and stops when
+the process is gone: its files are missing, it has exited and waits to be reaped (state Z or X: its files remain, with no
+memory lines), its status has no ``VmRSS``, or the id now names another process. Then it writes ``--out`` (REPORTING; no
+rule reads it). On SIGTERM (the runner bounds it after the segment) it writes what it has and exits 0.
 
     python rdf_rss_sampler.py --pid PID --segment K --out DIR/seg<K>_rss_peak.json [--interval 5] [--proc /proc]
 """
 import argparse
 import json
 import os
+import signal
 import sys
 import time
 
@@ -29,28 +32,40 @@ def read_status(path):
     return out
 
 
-def start_time(path):
-    """Field 22 of /proc/<pid>/stat (after the parenthesised command, which may hold spaces)."""
+def stat_fields(path):
+    """(state, start time): fields 3 and 22 of /proc/<pid>/stat (after the parenthesised command, which may hold
+    spaces)."""
     with open(path) as fh:
         text = fh.read()
-    return text[text.rindex(")") + 2:].split()[19]
+    rest = text[text.rindex(")") + 2:].split()
+    return rest[0], rest[19]
 
 
-def sample(pid, interval, proc="/proc", clock=time.monotonic, sleep=time.sleep, max_samples=None):
+def new_record(pid, interval):
+    return {"pid": pid, "interval_s": interval, "samples": 0, "peak": None, "last_vmhwm": None, "ended": None}
+
+
+def sample(pid, interval, proc="/proc", clock=time.monotonic, sleep=time.sleep, max_samples=None, rec=None):
     base = os.path.join(proc, str(pid))
-    rec = {"pid": pid, "interval_s": interval, "samples": 0, "peak": None, "last_vmhwm": None, "ended": None}
+    rec = new_record(pid, interval) if rec is None else rec
     t0, ident = clock(), None
     while max_samples is None or rec["samples"] < max_samples:
         try:
-            st = start_time(os.path.join(base, "stat"))
+            state, st = stat_fields(os.path.join(base, "stat"))
             if ident is None:
                 ident = st
             elif st != ident:
                 rec["ended"] = "pid reused"
                 break
+            if state in ("Z", "X"):
+                rec["ended"] = "process exited"
+                break
             s = read_status(os.path.join(base, "status"))
         except (OSError, ValueError, IndexError):
             rec["ended"] = "process gone"
+            break
+        if s.get("VmRSS") is None:                          # a process past its exit has no memory lines
+            rec["ended"] = "process exited"
             break
         rec["samples"] += 1
         rec["last_vmhwm"] = s.get("VmHWM")
@@ -70,11 +85,22 @@ def main(argv=None):
     p.add_argument("--interval", type=float, default=5.0)
     p.add_argument("--proc", default="/proc")
     a = p.parse_args(argv)
-    rec = sample(a.pid, a.interval, a.proc)
+    rec = new_record(a.pid, a.interval)
     rec["segment"] = a.segment
-    with open(a.out, "w") as fh:
-        json.dump(rec, fh, sort_keys=True)
-    print("RDF_RSS_PEAK " + json.dumps(rec, sort_keys=True), flush=True)
+
+    def write():
+        with open(a.out, "w") as fh:
+            json.dump(rec, fh, sort_keys=True)
+        print("RDF_RSS_PEAK " + json.dumps(rec, sort_keys=True), flush=True)
+
+    def on_term(signum, frame):                             # the runner's bound: keep what was sampled, then go
+        rec["ended"] = rec["ended"] or "terminated by the runner"
+        write()
+        os._exit(0)
+
+    signal.signal(signal.SIGTERM, on_term)
+    sample(a.pid, a.interval, a.proc, rec=rec)
+    write()
     return 0
 
 

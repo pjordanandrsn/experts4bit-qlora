@@ -457,14 +457,21 @@ def _sampler():
     return mod
 
 
-def _fake_proc(root, pid, rss_kib_seq, start="777", reuse_at=None):
-    """A /proc of one process whose VmRSS walks ``rss_kib_seq``, one value per read; the process is gone after it."""
+def _fake_proc(root, pid, rss_kib_seq, start="777", reuse_at=None, zombie_at=None, state_z="Z"):
+    """A /proc of one process whose VmRSS walks ``rss_kib_seq``, one value per read; the process is gone after it.
+    From read ``zombie_at`` on it has exited and is not reaped: its files stay, in state ``state_z``, with no memory
+    lines, for ever."""
     d = root / str(pid)
     d.mkdir(parents=True)
     state = {"i": 0}
 
     def tick():
         i = state["i"]
+        if zombie_at is not None and i >= zombie_at:
+            (d / "stat").write_text(f"{pid} (python x) {state_z} " + " ".join(["0"] * 18) + f" {start} 0 0\n")
+            (d / "status").write_text(f"Name:\tpython\nState:\t{state_z} (zombie)\n")
+            state["i"] += 1
+            return
         if i >= len(rss_kib_seq):
             shutil.rmtree(d, ignore_errors=True)
             return
@@ -510,7 +517,7 @@ def test_the_sampler_watches_a_real_process_from_outside(tmp_path):
     assert r.returncode == 0, r.stderr
     rec = json.loads(out.read_text())
     assert rec["segment"] == 5 and rec["samples"] >= 2 and rec["peak"]["VmRSS"] >= 96 << 20
-    assert rec["peak"]["RssAnon"] >= 96 << 20 and rec["ended"] in ("process gone", "pid reused")
+    assert rec["peak"]["RssAnon"] >= 96 << 20 and rec["ended"] == "process exited"     # seen before the reap
 
 
 def test_q5_needs_both_halves():
@@ -518,3 +525,54 @@ def test_q5_needs_both_halves():
     assert red.cross([0.93, 1.0], [1.0, 1.0])["verdict"] == "INCONCLUSIVE"
     assert red.cross([1.07, 1.0], [1.0, 1.0])["verdict"] == "INCONCLUSIVE"
     assert red.cross([0.93, 0.93], [1.0, 1.0])["verdict"] == "SMALLER"
+
+
+@pytest.mark.parametrize("state_z", ["Z", "X"])
+def test_the_sampler_stops_on_an_unreaped_process(tmp_path, state_z):
+    """After exit and before its parent reaps it, a process keeps its /proc files (state Z, no memory lines). The
+    sampler ends there; it must never wait for the reap (the runner reaps after it, and a test may too)."""
+    mod = _sampler()
+    tick = _fake_proc(tmp_path, 45, [100, 700, 300], zombie_at=3, state_z=state_z)
+    calls = {"n": 0}
+
+    def sleep(s):
+        calls["n"] += 1
+        assert calls["n"] < 50, "the sampler did not stop on the unreaped process"
+        tick()
+    rec = mod.sample(45, 5.0, str(tmp_path), clock=lambda: 0.0, sleep=sleep)
+    assert rec["ended"] == "process exited" and rec["samples"] == 3 and rec["peak"]["VmRSS"] == 700 * 1024
+
+
+def test_the_sampler_ends_on_a_status_without_vmrss(tmp_path):
+    mod = _sampler()
+    d = tmp_path / "46"
+    d.mkdir()
+    (d / "stat").write_text("46 (python) S " + " ".join(["0"] * 18) + " 5 0 0\n")
+    (d / "status").write_text("Name:\tpython\nState:\tS (sleeping)\n")
+    rec = mod.sample(46, 5.0, str(tmp_path), sleep=lambda s: pytest.fail("slept after a status with no VmRSS"))
+    assert rec["ended"] == "process exited" and rec["samples"] == 0 and rec["peak"] is None
+
+
+def test_the_sampler_writes_what_it_has_on_sigterm(tmp_path):
+    """The runner's bound: a SIGTERM makes the sampler write its record and exit 0."""
+    if not sys.platform.startswith("linux"):
+        pytest.skip("the sampler reads /proc")
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+    out = tmp_path / "seg6_rss_peak.json"
+    smp = subprocess.Popen([sys.executable, str(RDF / "rdf_rss_sampler.py"), "--pid", str(child.pid), "--segment", "6",
+                            "--out", str(out), "--interval", "0.2"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    import time
+    time.sleep(1.0)
+    smp.terminate()
+    assert smp.wait(timeout=10) == 0
+    child.kill()
+    child.wait()
+    rec = json.loads(out.read_text())
+    assert rec["segment"] == 6 and rec["ended"] == "terminated by the runner" and rec["samples"] >= 2
+
+
+def test_the_runner_bounds_the_sampler():
+    run = (RDF / "rdf_run.sh").read_text()
+    seg = run[run.index("for rel in $SEGMENTS"):run.index("\ndone\n", run.index("for rel in $SEGMENTS"))]
+    assert seg.index("wait $SEG_PID") < seg.index("kill $SMP_PID 2>/dev/null") < seg.index("wait $SMP_PID")
+    assert "seq 1 $((RSS_INTERVAL_S + 5))" in seg

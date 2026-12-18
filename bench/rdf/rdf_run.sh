@@ -213,6 +213,10 @@ for rel in $SEGMENTS; do
   SMP_PID=$!
   wait $SEG_PID
   rc=$?
+  # the sampler never holds the runner: it sees the exit within one period; past that it is stopped (SIGTERM), and it
+  # writes what it sampled
+  for _ in $(seq 1 $((RSS_INTERVAL_S + 5))); do kill -0 $SMP_PID 2>/dev/null || break; sleep 1; done
+  kill $SMP_PID 2>/dev/null
   wait $SMP_PID || echo "segment $k: the memory sampler exited $? (REPORTING only)" >> summary.txt
   { echo "segment $k ($rel) rc=$rc"; grep -a -h "^RDH_LOAD\|^RDH_STOP\|^RDH_SEGMENT\|^RDF_RSS" logs/seg$k.log logs/rss_sampler_$k.log | cut -c1-400; } | tee -a summary.txt
   [ "$rc" = 0 ] || tail -5 logs/seg$k.log | cut -c1-300 | tee -a summary.txt
