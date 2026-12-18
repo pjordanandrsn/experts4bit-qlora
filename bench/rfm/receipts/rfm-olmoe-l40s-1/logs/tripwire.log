@@ -1,0 +1,2 @@
+rfm tripwire OK 0.58.1 2.8.0+cu128 5.18.0 0.50.2 NVIDIA L40S (8, 9)
+rfm family olmoe transformers.models.olmoe.modeling_olmoe:OlmoeTopKRouter importable: {'kernels': False, 'fla': False, 'causal_conv1d': False}

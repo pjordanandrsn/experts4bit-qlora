@@ -294,7 +294,9 @@ jobs:
           /tmp/venv/bin/pip install --quiet dist/*.whl \
             torch --extra-index-url https://download.pytorch.org/whl/cpu
       - name: import battery + micros + deprecation check (from the wheel)
+        # The installed wheel must report pyproject's version from its metadata (the package carries no literal).
         run: |
+          export E4B_EXPECT_VERSION=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
           cp scripts/wheel_smoke.py /tmp/
           cd /tmp && ./venv/bin/python wheel_smoke.py
       - name: README link check (tag mapped to this tree pre-release)

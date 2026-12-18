@@ -1,0 +1,47 @@
+# rfm-mixtral-l40s-2: kept only in the private receipt store, byte-exact; receipts are never rewritten.
+# sha256, then the file's path within this run's receipt.
+
+# the installed-package list (pip freeze): its lines for the image's conda packages carry build paths under a home
+# directory, which the public tree's path rule refuses on an added line
+0090f48dd1e5f0089fbc386a64fa87f4641807704326a1bb9c42e33263f18971  versions.txt
+
+# carries carriage returns from progress output
+97992d5d953144a2ab3939cf6542a6f2013cd361a65880bbcd0503ea2d29f558  logs/fetch_mixtral.log
+
+# the run's markers
+9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa  TC1_EXIT_CODE.7c9f4d04a569e29cf1dc45e133f93ab7cf0922a72604447dc8edd8c6bd30a054
+b972e2c7e66bd202b310420a10c6ccb9d189b1ba538d9b66b6921d214fb0cbe2  TC1_RUN_NONCE
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  TC1_SUCCESS.7c9f4d04a569e29cf1dc45e133f93ab7cf0922a72604447dc8edd8c6bd30a054
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  TP_DONE.7c9f4d04a569e29cf1dc45e133f93ab7cf0922a72604447dc8edd8c6bd30a054
+
+# the dataset the fixture is cut from, as bench/tp4/tp4_alpaca.py builds it from a public dataset at its pinned revision;
+# its sha256 is the one the registration names, and every receipt records it
+5324987afa4042556953026289e8dbdbe8a936b32832ed9e603b9192b706a2fb  data/ds_alpaca.json
+
+# the shared driver's manifest of the five domain datasets: this lane reads none of them
+38b3508f2d0bb51c7217cfd6768a4866a5b300a158631a7803016c1f9883a9e3  ds_manifest.json
+
+# Python's bytecode cache of the staged rfm_family.py, written on the box when the kit imported it: a binary that
+# embeds the box's own path to its source
+c0d416d5e4baab77fe2a41386f54ba4ce52dcbf4dbe40d72b1893876a1dede7a  __pycache__/rfm_family.cpython-311.pyc
+
+# staged copies of committed code: each is the named file at the launch commit (bf64694d) and at main's 95748d1c, the
+# squash merge of #2231, whose bench/rfm/ kit is Amendment 5's, the launch commit's
+# same bytes: bench/rfm/rfm_measure.py at 95748d1c4398
+e65f1f91c188c30f303f9f93cefdf91526fdd7fa6c88b2d90a31d718c42ee962  rfm_measure.py
+# same bytes: bench/rfm/rfm_reduce.py at 95748d1c4398
+bd550deb64d82b50d0b29278331a296888e7915602dabc6347645cf755ea3ced  rfm_reduce.py
+# same bytes: bench/rfm/rfm_run.sh at 95748d1c4398
+76108fb5fb7b6a78fd93968cd2ef897a42039c8b05f0fb9604d67d0344c8f91b  rfm_run.sh
+# same bytes: bench/rfm/rfm_family.py at 95748d1c4398
+0be141e87016fe06500d998d76e7a72a656275b798ced104bcb1034f5cc20b67  rfm_family.py
+# same bytes: bench/h2h-20260906/tp2/n9_datasets.py at 95748d1c4398
+7c6653bf6dd94c307112567638f2dcc0905b71cbde5667cf3ca859f5f6793544  n9_datasets.py
+# same bytes: bench/tc1/tc1_arm.py at 95748d1c4398
+434c77c17720944e5564706f4615742f9fdc675e1a9ac57b51c3e2efbffe17c0  tc1_arm.py
+# same bytes: bench/tc1/tc1_reduce.py at 95748d1c4398
+81d4f25c117016a8f205f52718bc34fd249559b95c7724bd6ebc216d517259ea  tc1_reduce.py
+# same bytes: bench/tc1/tc1_run.sh at 95748d1c4398
+7f00c93dbc74953fa7ae105945705947efaa77ba782943d9f4f3c486f4de86ba  tc1_run.sh
+# same bytes: bench/tp4/tp4_alpaca.py at 95748d1c4398
+34761911c2a6986bffbcb72d3ebb5ce56d54834bb2285fec8a6f0b996562535d  tp4_alpaca.py

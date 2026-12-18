@@ -97,6 +97,17 @@ class _Tok:
 
 @pytest.fixture
 def cpu_box(monkeypatch, tmp_path):
+    # The box runs in this process, and it writes os.environ itself (E4B_DOWN_SKIP per arm, E4B_OFFLOAD_STATS,
+    # E4B_TRAIN_DETERMINISTIC). monkeypatch restores only what it set: delenv of an absent variable records nothing, so
+    # the box's E4B_DOWN_SKIP=1 outlived this test and turned the skip on for every later one. The whole environment is
+    # put back as it was instead.
+    environ = dict(os.environ)
+    # On the box the process is fresh: ckpt_offload's counters start at zero. In the suite they hold every earlier test's
+    # layers (and a stale "skipped"), and the reducer requires exactly this model's 2.
+    from experts4bit_qlora.engines import ckpt_offload
+    ckpt_stats = dict(ckpt_offload.CKPT_OFFLOAD_STATS)
+    ckpt_offload.CKPT_OFFLOAD_STATS.clear()
+    ckpt_offload.CKPT_OFFLOAD_STATS.update(layers=0, skipped=None)
     q, r = tds._stub_modules()
     monkeypatch.setitem(sys.modules, "nf4_qlora", q)
     monkeypatch.setitem(sys.modules, "nf4_route", r)
@@ -141,6 +152,11 @@ def cpu_box(monkeypatch, tmp_path):
     (tmp_path / "data.json").write_text(json.dumps(rows))
     down_skip.reset_down_skip()
     yield box, red, model, tmp_path
+    for var in set(os.environ) - set(environ):
+        del os.environ[var]
+    os.environ.update(environ)
+    ckpt_offload.CKPT_OFFLOAD_STATS.clear()
+    ckpt_offload.CKPT_OFFLOAD_STATS.update(ckpt_stats)
     down_skip.reset_down_skip()
     train_determinism.STATE["enabled"] = False
     deterministic.fill_uninitialized_memory = fill
