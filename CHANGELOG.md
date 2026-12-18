@@ -4,7 +4,7 @@
 
 Changes merged since the last release are one file each in [`changelog.d/`](changelog.d/); the release moves them into its section here. To add an entry, add `changelog.d/<pr-or-slug>.md`; never edit this section by hand.
 
-## 0.59.0 — 2026-12-17 — hybrid training gathers the gate_up input from the token rows by default; three opt-in levers for the checkpointed MoE training step
+## 0.59.0 — 2026-12-18 — hybrid training gathers the gate_up input from the token rows by default; three opt-in levers for the checkpointed MoE training step
 
 **0.59.0.** Hybrid QLoRA training (`enable_hybrid_train`, the trainer's `TRAIN_ARENA` path) now gathers each bus's
 gate_up input straight from the token rows by default, so it no longer builds an fp32 copy of the layer input with one
@@ -28,7 +28,9 @@ grouped-nf4-gemm floor is unchanged (`>=0.43.0`; CI installs the 0.51.0 release)
   - `layer_major_step(moe_group=g)` dispatches each layer's MoE block once per group of `g` micro-batches. At `g = 4`
     the layer-major step ran 1.321x as fast (`e4b.train.xmb.moe-group-4.layer-major-offload.qwen3.5090.2026-12-17`),
     with the held-out loss within XMB's 0.02 bar on its two draws an arm. `g = 2` failed that held-out bar
-    (NUMERICS_FALSIFIED). Grouped losses are the model's own to rounding, not `g = 1`'s bytes.
+    (NUMERICS_FALSIFIED). Lane XN3 then re-drew the held-out check at 12 draws an arm: `g = 2`'s shift is real but not
+    placed against the bar (SHIFT_UNSIZED), and `g = 4`'s is UNRESOLVED (no claim row). Grouped losses are the model's
+    own to rounding, not `g = 1`'s bytes.
   - `E4B_ROUTE_PLAN_REUSE=1` reuses each MoE layer's dispatch plan in the checkpoint recompute, checked by one device
     flag read per backward. Under the deterministic mode every loss and gradient is the flag-off arms' bytes (lanes RPR
     and RPF). Its speed is UNTESTED on Qwen3-30B-A3B (RPR: timing self-pairs outside the band), and LICENSED under
@@ -59,6 +61,179 @@ grouped-nf4-gemm floor is unchanged (`>=0.43.0`; CI installs the 0.51.0 release)
   path matches the reference's step-0 gradients on three architectures); FRL and XFR (what an fp32 router changes in
   those flips); TPEAK (the training peak at today's defaults); SB (no usable shared basis across expert adapters). No
   default moves on any of them beyond the one above.
+
+### XN3 results (#2253): at 12 draws an arm, `moe_group = 2` raises the held-out loss by a real amount not placed against the 0.02 bar (SHIFT_UNSIZED); `g = 4` is UNRESOLVED
+
+- **`bench/xn3/RESULTS-xn3.md` reads lane XN3's spare, `xn3-5090-2`** (one RTX 5090). It re-drew lane XMB's held-out
+  check with 12 draws at each `moe_group` in {1, 2, 4} on P140's configuration (Qwen3-30B-A3B under expert offload,
+  `enable_fast_train(dgrad=True)`, `layer_major_step`), every draw from the same snapshot, seeds and micro-batches.
+  - **`g = 2` against `g = 1`: SHIFT_UNSIZED.** The mean held-out loss is 0.0142 higher (95% interval 0.0004 to
+    0.0280): a real gap that cannot be placed against XMB's 0.02 bar. The answer to #2253 is REAL_UNSIZED, and #2253 stays
+    open.
+  - **`g = 4` against `g = 1`: UNRESOLVED.** 0.0109 higher (95% interval -0.0044 to 0.0262). XMB's two-draw gap of
+    0.0028 at `g = 4` is not borne out at 12 draws.
+  - **`g = 4` against `g = 2`: NOT_DISTINGUISHED,** so the non-monotonic pattern #2253 named is not supported.
+  - Reported: a draw's standard deviation is 0.0168 (95% interval 0.0135 to 0.0221). The two draws with the
+    deterministic token gather still differ, so the gather's atomics are not the only source of that variation.
+- **The first box, `xn3-5090-1`, is VOID** under the registration's launch clause: #2261 moved `main`'s package tree while
+  it ran. Amendment 1 (`bench/xn3/XN3-PREREG-AMENDMENT-1.md`) records this and pins the spare to `main`'s new tree. The
+  void box's numbers are reported beside the spare's, not read, and its `registration.json` is kept in the receipt store
+  only.
+- **No claim row, and no STATUS clause on XN3's licence:** the registration grants none. **`docs/STATUS.md`:** by the
+  maintainer's ruling on #2272, the layer-major sentence no longer says `moe_group=4`'s held-out loss is "within 0.0028".
+  It now says "within XMB's 0.02 bar on its two draws an arm" and points to XN3's 12-draw reading. XMB's claim row,
+  RESULTS file and the README are unchanged.
+- **Both boxes' directories, byte-identical to the receipt store**, are under `bench/xn3/receipts/`. Their store-only
+  files are listed in each `STORE-ONLY.sha256`.
+- **`tests/test_xn3_results.py` re-derives both verdicts** from the committed receipts: byte for byte on Linux, and off
+  Linux only the interval ends may differ, within 1e-12. It also checks the licence quotes against the registration and
+  Amendment 1, the kit and the staged copies against the tree, and that XMB's claim row is unchanged.
+- **This pull request also carries the lane's registration, Amendment 1 and kit**, byte-identical to `registration/xn3`
+  at `c0e92fee`.
+
+### XN3 registered (#2253): XMB's held-out check at 12 draws an arm, to tell `moe_group = 2`'s gap from noise (bench and tests only)
+
+Lane XN3 asks whether lane XMB's `g = 2` N3 failure (a held-out gap of 0.0216 against a 0.02 bar, two draws an arm) was
+real or two-draw noise, whether `g = 4`'s hold was, and whether the two differ. No run has happened; none is authorized until
+#2253 carries an owner line.
+- **The registration** (`bench/xn3/XN3-PREREG.md`, committed alone on `registration/xn3` before the kit): what a draw is (the
+  same snapshot, seeds and micro-batches; only the backward's nondeterministic arithmetic varies), the noise measured so far
+  (0.0104 a draw over five read pairs, against the 0.005 XMB assumed), K = 12 draws at each `g` chosen by a written rule and a
+  power table, the rule (per contrast an interval against the 0.02 bar: NOISE, WITHIN_BAR_SHIFT, BEYOND_BAR, SHIFT_UNSIZED,
+  UNRESOLVED; `g = 2` against `g = 4`: DIFFER or NOT_DISTINGUISHED; VOID), the predictions and the consequences. Speed is
+  reported only.
+- **The kit** (`bench/xn3/`): `xn3_box.py` (XMB's box by import: its warm-up, then 12 rounds of `g` = 1, 2, 4 and two
+  reporting draws with the deterministic token gather), `xn3_reduce.py` (the rule, with pure-Python t and chi-square
+  quantiles), `xn3_power.py` (the registration's power table, by simulation of the shipped rule), `xn3_run.sh` (XMB's runner
+  by named substitution) and `xn3_manifest_template.json`.
+- **Tests** (`tests/test_xn3_kit.py`): the self-tests; the rule, the noise estimates and the power table against the
+  registration; XMB's box pinned to the cited bytes; the runner as XMB's by substitution; the manifest template; and a CPU
+  rehearsal of the real box script and reducer on a tiny Qwen3-MoE (the reducer VOIDs it, as it must).
+
+### RLG on three more families (#2211): P1 and P2 HELD on OLMoE, Mixtral and Qwen3.6; the fused path matches the reference's step-0 gradients under the lock on each (receipts, Amendment 4 with its kit, and three claim rows; no code)
+
+- `registration/rlg-a4` merges whole: Amendment 4, its family kit (`bench/rlg/rlg_family.py`, `bench/rlg/family-*/`,
+  the family support in `rlg_measure.py`, `rlg_reduce.py` and `rlg_run.sh`, and its tests) and the GPU pre-flight kit
+  (`bench/rlg/preflight/`) reach `main` byte-identical to that branch's head, `dc3c6dc2`.
+- `bench/rlg/RESULTS-rlg-families.md` reads three boxes, each alone: `rlg-olmoe-5090-1` (OLMoE-1B-7B-0924-Instruct, RTX
+  5090), `rlg-mixtral-l40s-1` (Mixtral-8x7B-Instruct-v0.1, L40S) and `rlg-qwen36-l40s-1` (Qwen3.6-35B-A3B, L40S). On
+  each, P1 and P2 read HELD, P3, P4 and P6 are REPORTED, and P5 is UNTESTED, because the swaps run only after a gate
+  failure. Nothing is VOID.
+- `enable_fast_train`'s MoE fusion is within twice the fp32-expert envelope of the per-expert reference on all 113, 225
+  and 281 gated statistics end to end and all 112, 224 and 280 in the local replay, in both draws: at most 1.364,
+  1.208 and 1.249 times the envelope end to end and 1.131, 1.058 and 1.377 in the replay (bar 2). Under
+  `E4B_TRAIN_DETERMINISTIC=1` the reference repeats its own step byte for byte on each card, and so does the fp32 arm,
+  Qwen3.6's DeltaNet layers included.
+- On Mixtral every expert was routed, so the unrouted-slice check read nothing and is not part of the evidence, as
+  Amendment 4 registered. On Qwen3.6 the replay is read at the routed experts' boundary, beside the shared expert. On
+  Mixtral and Qwen3.6 the end-to-end envelopes are wide, and the replay carries the sharp reading.
+- The shipped defaults are nowhere beyond the same envelope (at most 1.363, 1.880 and 1.067), reported and not gated.
+  Their fused RMSNorm ran on all three; the fused rotary ran on OLMoE and Mixtral and not on Qwen3.6; the q/k/v fusion,
+  which fuses only Qwen3-MoE attention modules, did nothing; the chunked loss ran the stock loss.
+- Every box-written `rlg_verdict.json` is reproduced byte for byte by the reducer from the committed receipts and the
+  staged `rlg_family.env`. One card per family, one fixture, step 0 only. This changes no gate, no default and no code.
+
+The receipts in `bench/rlg/receipts/` (`rlg-olmoe-5090-1`, `rlg-mixtral-l40s-1`, `rlg-qwen36-l40s-1`), three
+claims-register rows (`e4b.parity.rlg.fused-train-grad-locked.olmoe.5090.2026-12-17`,
+`e4b.parity.rlg.fused-train-grad-locked.mixtral.l40s.2026-12-17` and
+`e4b.parity.rlg.fused-train-grad-locked.qwen36.l40s.2026-12-17`) and their `docs/STATUS.md` paragraph.
+
+### RLG Amendment 4 and its kit: the routing-locked gradient gate on OLMoE, Mixtral and Qwen3.6 (bench and tests only; #2211)
+
+- `bench/rlg/RLG-PREREG-AMENDMENT-4.md` registers three boxes, `rlg-olmoe-5090-1`, `rlg-mixtral-l40s-1` and
+  `rlg-qwen36-l40s-1`, before any starts, at RFM Amendment 4's pins. The rule, the bar (k = 2), the fixture text, the adapters
+  and the deterministic start-up do not move; the counts follow the depth (113 / 112, 225 / 224 and 281 / 280 gated
+  statistics end to end and in the replay). Variant A's leaf keeps each stock router's own dtype, read by a probe of the
+  loaded routers (fp32 on Mixtral, bf16 elsewhere), and Variant B follows each router's own arithmetic. On Qwen3.6 only the 40
+  MoE routers are locked, and the local replay is read at the routed experts' own boundary, so it still equals the reference's
+  step byte for byte. Mixtral's unrouted-slice check is declared vacuous and not evidence in advance; an empty envelope stays
+  VOID (none in 1,575 statistics on CPU rehearsals).
+- `bench/rlg/rlg_family.py` is the one family table and its parser. A staged `rlg_family.env` (`RLG_FAMILY=<name>`, nothing
+  else; a bad file is refused before the install) makes `rlg_run.sh`, `rlg_measure.py` and `rlg_reduce.py` read the family's
+  model, revision, counts, router and block lines, routing-weight dtype, disk floor and per-process bound from it, and its
+  receipts carry a family block. Without the file the kit is the registration's: its reducer rewrites the two Qwen3-30B-A3B
+  boxes' verdicts byte for byte, and a CPU rehearsal before and after the change writes identical receipts.
+- `bench/rlg/family-{olmoe,mixtral,qwen36}/` hold each family's staged env file and manifest template;
+  `bench/rlg/preflight/` is the GPU pre-flight kit (a tiny stand-in per family with the real tensor names and tokenizer,
+  and a box script that runs every process on it and checks what the family's box needs).
+- `tests/test_rlg_reduce.py`, `tests/test_rlg_measure_smoke.py` and `tests/test_rlg_preflight.py` cover each family on
+  synthetic receipts, in a CPU rehearsal of the whole box script with transformers' own OLMoE, Mixtral and Qwen3.6 classes
+  (a LoRA-scaling mutant included), and through the pre-flight kit with the real loader on a CPU.
+
+### RLG's box rehearsals run its kit against the fused forward it registered (tests only; #2211)
+
+Lane RLG's kit refuses a fused forward whose source lacks the registration's lines, such as
+`order = torch.argsort(flat, stable=True)`. Its box installed its pinned commit. #2248 moved the dispatch plan out of
+`fused_experts_train_forward`, so `tests/test_rlg_measure_smoke.py`'s box rehearsals stopped at the tripwire (exit 9)
+on `main`. CI never saw it: those tests run only with the box's bitsandbytes 0.50.2, and CI has 0.51.0. #2248's fix
+covered RLG's citation test only.
+
+- `tests/rlg_registered.py` builds the rehearsal's package with `engines/fast.py` as the registered file. That is git
+  blob `2aed6612…`, the copy #2248 already keeps in `tests/fixtures/rlg/` and checks.
+- The sandbox's Python puts that package first. It sits beside the sandbox, as a box's install sits outside `/root`.
+
+The kit, its registration, its receipts and the shipped engine are unchanged. This follows MNULL's fix (#2250).
+
+### XNF results (#2269): under the fp32 router, `moe_group`'s held-out shift reads NOISE at `g = 2` and `g = 4` (VANISHES); the attribution to the router is NOT_SHOWN (bench and tests only)
+
+- **`bench/xnf/RESULTS-xnf.md` reads lane XNF's one box, `xnf-5090-1`** (one RTX 5090). On P140's configuration
+  (Qwen3-30B-A3B under expert offload, `enable_fast_train(dgrad=True)`, `layer_major_step`), it drew XMB's held-out check
+  12 times at each `moe_group` in {1, 2, 4} under lane FRL's fp32 router, then 12 rounds of a bf16-router control at `g` =
+  1 and 4 on the same box. Every draw started from the same snapshot, seeds and micro-batches.
+  - **Under the fp32 router, both answers are VANISHES.** At `g = 4` the held-out gap against `g = 1` is -0.0035 (95%
+    interval -0.0128 to 0.0058); at `g = 2` it is -0.0014 (-0.0109 to 0.0082). Both read NOISE: no shift is found, and
+    each 90% interval lies inside the 0.02 bar.
+  - **The bf16 control read NOISE too:** +0.0074 at `g = 4` (95% interval -0.0015 to 0.0162), so this box did not show
+    the bf16 router's shift.
+  - **The interaction at `g = 4` reads REDUCED** (0.0108, standard error 0.0062), **but the attribution to the router is
+    NOT_SHOWN**, because the control's shift does not hold. The registration says NOT_SHOWN is not evidence against the
+    router.
+  - Reported only: the fp32 router's `g = 1` held-out mean is 0.0119 above the bf16 router's, which the registration
+    treats as a different model numerically, not a reading.
+- **No claim row, no STATUS clause and no default move:** the registration grants none for this reading. Nothing here
+  says the fp32 router should be used with `moe_group`; that would need its own lane. `moe_group` stays opt-in, and the
+  fp32 router stays a bench switch.
+- **The box's directory**, byte-identical to the receipt store, is under `bench/xnf/receipts/xnf-5090-1/`. Its
+  store-only files are listed in `STORE-ONLY.sha256`.
+- **`tests/test_xnf_results.py` re-derives the verdict** from the committed receipts: byte for byte on Linux, and off
+  Linux only the interval ends may differ, within 1e-12. It also checks the licence rows and every quotation against the
+  registration, the kit and the staged copies against the tree, and that no claim row or STATUS clause names XNF.
+- **This pull request also carries the lane's registration and kit**, byte-identical to `registration/xnf` at
+  `9f125fb5`.
+
+### XNF registered (#2269): XN3's held-out design under the fp32 router, with a bf16 control on the same box (bench and tests only)
+
+Lane XNF asks whether FRL's fp32 router removes the held-out shift that `layer_major_step(..., moe_group=g)` causes in
+training (lane XN3's first box read both grouped arms worse than `g = 1`; lane XFR's fp32 router removed about 95% of
+grouping's step-0 route flips). No run has happened; none is authorized until #2269 carries an owner line.
+- **The registration** (`bench/xnf/XNF-PREREG.md`, committed alone on `registration/xnf` before the kit): two processes on
+  one RTX 5090, 12 draws at each `moe_group` in {1, 2, 4} under the fp32 router, then a bf16-router control at `g` = 1 and 4
+  until its deadline; per `g` XN3's contrast against `g = 1` (VANISHES, STAYS, UNRESOLVED), the control's contrast, a
+  router-by-group interaction at `g = 4` and an attribution; the power tables, the predictions and the consequences. Speed
+  is reported only.
+- **The kit** (`bench/xnf/`): `xnf_box.py` (XN3's box by named substitution, with XFR's load and FRL's switch),
+  `xnf_reduce.py` (XN3's statistics byte for byte, its checks re-typed for two processes and the switch), `xnf_power.py`,
+  `xnf_run.sh` (XN3's runner by named substitution) and `xnf_manifest_template.json`.
+- **Tests** (`tests/test_xnf_kit.py`): the self-tests; the imported sources and XN3's statistics pinned; the rule and the
+  power tables against the registration; the runner as XMB's by XN3's and XNF's substitutions; the manifest template; and a
+  CPU rehearsal of both box processes and the reducer on a tiny Qwen3-MoE (the reducer VOIDs it, as it must).
+
+### Tests: the DSK box smoke test and a loader sync-debug test put `os.environ` back, and the DSK test starts from fresh checkpoint counters (main's full suite was red at 2dfb396a)
+
+- **`tests/test_dsk_box_smoke.py` restores the whole environment after the box runs.** `tests/test_dsk_box_smoke.py`
+  runs the DSK box in-process, and the box sets `E4B_DOWN_SKIP` in `os.environ` itself. `monkeypatch.delenv` of an
+  absent variable records nothing, so the box's last value (`1`) reached every later test.
+  `tests/test_route_plan_reuse.py`'s flag-off test then saw `engines/down_skip.py`'s wrapper where it expected the
+  function itself.
+- **The same fixture zeroes `ckpt_offload.CKPT_OFFLOAD_STATS` for the box's run** and puts the old counters back
+  afterwards. On a box the process is fresh. In the suite the counter held every earlier test's checkpointed layers
+  (251 on main), and the reducer requires exactly the tiny model's 2.
+- **`tests/test_route_plan_reuse.py` clears `E4B_DOWN_SKIP`** along with the other variables its autouse fixture clears.
+- **`tests/test_load_sync_debug.py` no longer leaks `CUDA_LAUNCH_BLOCKING=1`.** It had the same absent-variable
+  `delenv` pattern.
+- **No suite-wide environment fixture was added.** `tests/conftest.py` is sha256-pinned by the registered P229, P232 and
+  P233 kits. Both failures appear only in the full suite's order: the fast path runs only the tests a change selects,
+  and never ran these files together. Nothing under `experts4bit_qlora/` or `bench/` changes.
 
 ### RFM results, the families (#2199): route flips on OLMoE, Qwen3.6 and Mixtral on an RTX 5090, an H100 NVL and an L40S (receipts of ten boxes, three amendments and 17 claim rows; no code)
 

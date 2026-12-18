@@ -40,7 +40,7 @@ KIT_SHA256 = {
     "bench/xnf/xnf_reduce.py": "219302d3e5dbc5be63494533054c0181e0c76d881c38e97705977fbdd6ea4e4d",
     "bench/xnf/xnf_run.sh": "877d38127567984d2fafd95b0c9d87fa94df81fc0d8b09bda2d044892424b7a4",
     "tests/test_xnf_kit.py": "cbf4d09aee76513fd896704677153397467449cdcbf1c9e40ad4174076be426a",
-    "changelog.d/xnf-registered-2269.md": "ed3b8459b6e4344c331626031c4f7bc08a28724b4ca4e0c4898049e45cc792a8",
+    # "changelog.d/xnf-registered-2269.md" was folded into CHANGELOG.md by release 0.59.0 (no longer a file).
 }
 # staged copies of committed code, by the tree path whose bytes they hold
 STAGED_CODE = {

@@ -139,8 +139,9 @@ The offload row uses a different training setup.
   `:4096:8` or `:16:8` in the process's starting environment.
 - **Opt-in levers for the checkpointed MoE training step**, each off by default:
   - `layer_major_step(moe_group=g)`: one MoE dispatch per group of `g` micro-batches. At `g = 4`, P140's layer-major
-    step ran 1.321x as fast on one RTX 5090
-    (`e4b.train.xmb.moe-group-4.layer-major-offload.qwen3.5090.2026-12-17`). `g = 2` failed its held-out bar.
+    step ran 1.321x as fast on one RTX 5090 (`e4b.train.xmb.moe-group-4.layer-major-offload.qwen3.5090.2026-12-17`).
+    `g = 2` failed its held-out bar. Lane XN3's 12-draw re-reading of that check reads `g = 2` SHIFT_UNSIZED and `g = 4`
+    UNRESOLVED.
   - `E4B_ROUTE_PLAN_REUSE=1`: the checkpoint recompute reuses each MoE layer's dispatch plan, with the same bytes under
     the deterministic mode. Its speed is not read on Qwen3-30B-A3B; lane RPF read it faster under `layer_major_step` on
     OLMoE-1B-7B and Mixtral-8x7B on one RTX 5090, with no claim row.
