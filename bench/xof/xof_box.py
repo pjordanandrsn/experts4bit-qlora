@@ -16,6 +16,7 @@ deadline (XNF's control stopped round by round).
     python xof_box.py --self-test
 """
 import argparse
+import hashlib
 import json
 import os
 import sys
@@ -29,8 +30,22 @@ for _p in (HERE, os.path.join(HERE, "..", "xnf"), os.path.join(HERE, "..", "xfr"
 import xnf_box as XB  # noqa: E402  (lane XNF's box: its arm, receipt and round helpers, unchanged)
 import xof_reduce as R  # noqa: E402  (the arm lists, the recipe and the class)
 
+#: Amendment 1 (XOF-PREREG-AMENDMENT-1.md): every record carries the sha256 of the plan and of the held-out rows, and the
+#: class refusal exits CLASS_REFUSED (4), which the runner finishes as a refusal (9) without the reducer.
+
 X, P = XB.X, XB.P                           # XMB's box and P140's fixture, as XNF imports them
-REFUSED = 3
+REFUSED = 3                                 # the fp32 process did not run all its rounds
+CLASS_REFUSED = 4                           # Amendment 1, A1.4: the checkpoint is not OLMoE (the runner finishes 9, no reducer)
+
+
+def digest(obj):
+    """sha256 of a plan or of held-out rows as canonical JSON (Amendment 1, A1.1: both processes must agree)."""
+    return hashlib.sha256(json.dumps(obj, separators=(",", ":"), sort_keys=True).encode()).hexdigest()
+
+
+def arm_fits(now, deadline):
+    """The bf16 process starts an arm only while at least ``ROUND_S_B`` remains before its deadline (no deadline: always)."""
+    return not deadline or now + R.ROUND_S_B <= deadline
 
 
 def recipe():
@@ -49,7 +64,7 @@ def run(a):
     cls = type(model).__name__
     if cls != R.CLS:
         print(f"XOF_REFUSED the checkpoint loaded as {cls}, not {R.CLS}", flush=True)
-        return REFUSED
+        return CLASS_REFUSED
     print("XOF_LOAD " + json.dumps({"router": a.router, "class": cls, "seconds": load_s, "n_fast": n_fast,
                                     "n_offloaded": len(handles)}), flush=True)
     with open(a.data) as f:
@@ -62,7 +77,9 @@ def run(a):
     snap_hash = P.adapter_hash([p for _, p in named])
     common = {"model": a.model, "model_class": cls, "versions": X._versions(a.revision), "recipe": recipe(),
               "router": a.router, "n_fast": n_fast, "n_offloaded": len(handles),
-              "ckpt": dict(ckpt_offload.CKPT_OFFLOAD_STATS), "load_s": load_s, "smoke": bool(a.smoke)}
+              "ckpt": dict(ckpt_offload.CKPT_OFFLOAD_STATS), "load_s": load_s, "smoke": bool(a.smoke),
+              "plan_sha256": digest(plan), "held_sha256": digest(held),
+              "cublas_workspace_config": os.environ.get("CUBLAS_WORKSPACE_CONFIG")}
     wu = X.warmup(model, named, snapshot, handles, plan, pad_id, device, held)
     mem_baseline = X._allocated()
     with open(os.path.join(a.outdir, f"warmup_{a.router}.json"), "w") as f:
@@ -87,7 +104,7 @@ def run(a):
                 XB.write_receipt(a.outdir, a.router, kit, done, stopped, a.deadline_epoch)
         else:
             for t in R.b_tags(k):
-                if a.deadline_epoch and time.time() + R.ROUND_S_B > a.deadline_epoch:
+                if not arm_fits(time.time(), a.deadline_epoch):
                     stopped = True
                     print(f"XOF_DEADLINE the bf16 process stops before {t}: {R.ROUND_S_B} s would pass the deadline",
                           flush=True)
@@ -126,6 +143,10 @@ def self_test():
     import frl_router as FR
     import xfr_box as XF
     assert XF.VARIANTS == FR.VARIANTS == ("bf16", "fp32")
+    n += 1
+    assert digest([[([1, 2], [-100, 2])]]) == digest([[[[1, 2], [-100, 2]]]]) != digest([[([1, 2], [-100, 3])]])
+    assert (REFUSED, CLASS_REFUSED) == (3, 4)
+    assert arm_fits(100.0, 160.0) and not arm_fits(100.0, 159.999) and arm_fits(1e12, 0.0) and arm_fits(1e12, None)
     n += 1
     print(f"xof_box self-test OK ({n} cases)")
     return 0

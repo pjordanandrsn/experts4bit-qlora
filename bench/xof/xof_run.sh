@@ -23,9 +23,18 @@ export E4B_SHA=${E4B_SHA:?} GNF4_SHA=${GNF4_SHA:?}
 # ---- the registered pins (XOF-PREREG.md "The arms and the run": XMF's OLMoE row, XNF's otherwise)
 GNF4_PIN=30adb1bfa76f95f9ce4a4c29734b8f36de907eca                    # grouped-nf4-gemm 0.51.0, e4b CI's kernel commit
 TORCH_WANT=2.8.0+cu128
+# Amendment 1 (A1.4): the registered run ids only, and a numeric deadline, as XMF's runner (bench/xmf/xmf_run.sh 28-40 on
+# registration/xmf at d90d4abc); CUBLAS_WORKSPACE_CONFIG unset (XMB's environment; the box records it).
+RUN_ID=${TC1_RUN_ID:-}; DEADLINE=${TC1_DEADLINE_EPOCH:-}
+case "$DEADLINE" in ''|*[!0-9]*) echo "DEADLINE REFUSED: TC1_DEADLINE_EPOCH='$DEADLINE'" | tee -a summary.txt; finish 9;; esac
+case "$RUN_ID" in
+  xof-olmoe-5090-[1-3]) ;;
+  *) echo "RUN ID REFUSED: '$RUN_ID' is not a registered XOF run id" | tee -a summary.txt; finish 9;;
+esac
+unset CUBLAS_WORKSPACE_CONFIG
 MODEL=allenai/OLMoE-1B-7B-0924-Instruct; MODEL_REV=7f1c97f440f06ce36705e4f2b843edb5925f4498
 DATA_SHA=68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5    # P140's data slice (P137 Amendment 1)
-PREMISE_PASSED=72                                                     # XNF's count: the three files are unchanged since 8796d61a
+PREMISE_PASSED=82                                                     # Amendment 1 (A1.5), XMF's OLMoE premise: + test_rpf_families 10
 MIN_DISK_GB=60
 MIN_RAM_GB=64                                                         # XMF's OLMoE floors (the disk's alone on its line: the launcher's preflight reads it)
 [ "$GNF4_SHA" = "$GNF4_PIN" ] || { echo "PIN REFUSED: GNF4_SHA=$GNF4_SHA is not the registered $GNF4_PIN" | tee -a summary.txt; finish 9; }
@@ -112,7 +121,7 @@ python xof_box.py --self-test | tee -a summary.txt; [ "${PIPESTATUS[0]}" = 0 ] |
 perl -e 'alarm 600; exec @ARGV' git clone -q https://github.com/pjordanandrsn/experts4bit-qlora.git "$SRC" > logs/clone.log 2>&1 \
   && git -C "$SRC" checkout -q "$E4B_SHA" || { echo "CLONE FAIL (the premise's tests)" | tee -a summary.txt; finish 9; }
 (cd "$SRC" && perl -e 'alarm 1800; exec @ARGV' python -m pytest tests/test_layer_major_xmb.py tests/test_layer_major.py tests/test_offload_hold.py \
-  -q -rs -p no:cacheprovider) > logs/premise.log 2>&1
+  tests/test_rpf_families.py -q -rs -p no:cacheprovider) > logs/premise.log 2>&1
 rc=$?; { echo -n "premise rc=$rc: "; tail -1 logs/premise.log; } | tee -a summary.txt
 grep -a "^SKIPPED" logs/premise.log | tee -a summary.txt
 if [ "$rc" = 0 ] && tail -1 logs/premise.log | grep -Eq "^=* ?$PREMISE_PASSED passed(, [0-9]+ warnings?)? in "; then
@@ -122,7 +131,8 @@ else
 fi
 # ---- the checkpoint
 say "fetch $MODEL @$MODEL_REV"
-snap=$(perl -e 'alarm 1800; exec @ARGV' python -c "
+# the fetch alarm: Amendment 1 (A1.6), XNF's and XMF's 3,600 s
+snap=$(perl -e 'alarm 3600; exec @ARGV' python -c "
 from huggingface_hub import snapshot_download
 print(snapshot_download('$MODEL', revision='$MODEL_REV', allow_patterns=['*.json','*.safetensors','tokenizer*','*.model','*.txt','merges.txt','vocab.json'], max_workers=8))" 2> logs/fetch.log | tail -1)
 [ -d "$snap" ] || { tail -5 logs/fetch.log; echo "FETCH FAILED" | tee -a summary.txt; finish 10; }
@@ -139,10 +149,15 @@ box(){  # router alarm_s [deadline]: one box process, its lines into summary.txt
   [ "$rc" = 0 ] || { tail -8 "logs/box_$1.log" | cut -c1-300 | tee -a summary.txt; echo "THE $1 BOX PROCESS FAILED (rc=$rc): the reducer reads what exists" | tee -a summary.txt; }
   return $rc
 }
-DL=${TC1_DEADLINE_EPOCH:-0}; DL=${DL%%.*}; [ "$DL" -gt 0 ] 2>/dev/null || DL=$((START + 9000))   # none: 2.5 h from the start
-F_ALARM=$((DL - 600 - $(date +%s))); [ "$F_ALARM" -lt 6000 ] || F_ALARM=6000; [ "$F_ALARM" -ge 60 ] || F_ALARM=60   # XMB's 6,000 s, inside the deadline
+DL=$DEADLINE                                                                       # numeric, refused above otherwise
+F_WINDOW=$((DL - 600 - $(date +%s)))                                               # Amendment 1 (A1.4): the fp32 process's window
+[ "$F_WINDOW" -ge 3000 ] || { echo "refused: ${F_WINDOW}s for the fp32 process, registered at least 3000s" | tee -a summary.txt > REFUSAL; finish 40; }
+F_ALARM=$F_WINDOW; [ "$F_ALARM" -lt 6000 ] || F_ALARM=6000                          # XMB's 6,000 s, inside the deadline
 box fp32 "$F_ALARM"
 frc=$?
+if [ "$frc" = 4 ]; then                                                            # Amendment 1 (A1.4): the class refusal
+  echo "refused: the checkpoint is not OlmoeForCausalLM" | tee -a summary.txt > REFUSAL; finish 9
+fi
 B_DEADLINE=$((DL - 900)); B_ALARM=$((DL - 600 - $(date +%s)))                         # XOF-PREREG.md: the bf16 process's deadline
 if [ "$frc" = 0 ] && [ $((B_DEADLINE - $(date +%s))) -ge 1800 ]; then               # 600 s + 20 x ROUND_S_B
   box bf16 "$B_ALARM" "$B_DEADLINE"

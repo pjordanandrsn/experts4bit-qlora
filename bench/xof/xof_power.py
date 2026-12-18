@@ -17,7 +17,11 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 import xof_reduce as R  # noqa: E402
 
-SIGMAS = (0.0037, 0.0047, 0.0060)       # XMF's OLMoE arms: the smallest and the pooled sd, and the pooled interval's top
+# XMF's OLMoE arms (20 draws each under the bf16 router): their pooled sd 0.0047 (95% interval 0.0040 to 0.0058); 0.0037 and
+# 0.0060 bracket the smallest arm's sd (0.0036) and the interval's top (0.0058). Amendment 1, A1.8.
+SIGMAS = (0.0037, 0.0047, 0.0060)
+# 0 and the bar; 0.0025 and 0.005 near the detection edge; 0.0119 is XNF's fp32-router cost on Qwen3-30B-A3B; 0.0177 is XN3's
+# g = 2 gap on Qwen3-30B-A3B, carried from XNF's table as a reference size (A1.8).
 GAPS = (0.0, 0.0025, 0.005, 0.0119, 0.0177, 0.02)
 N = 4000
 

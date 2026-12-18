@@ -11,7 +11,13 @@ held-out cost at ``g = 1`` against the bf16 router (question 3), and the REPORTI
 Lane XNF's statistics are imported from ``bench/xnf/xnf_reduce.py`` unchanged: ``contrast`` (XN3's, which XMF's held-out
 rule also uses), ``sd_interval``, ``welch``, ``t_ppf`` and ``_spearman``. The record checks are XNF's, re-typed for OLMoE's
 counts (16 layers, 32 then 31 stagings, 64 and 32 dispatches carrying 128 micro-batches at ``g`` = 2 and 4), the 20-round
-arm lists and the loaded class, as XOF-PREREG.md says.
+arm lists and the loaded class, as XOF-PREREG.md says. Amendment 1 (XOF-PREREG-AMENDMENT-1.md): question 3's conditions
+(the same snapshot, plan and held-out rows in both processes; each process's step-0 bytes repeat across its draws), G2's
+reference (an F1 draw under 0.9 makes G2, and questions 1 and 2, UNTESTED), and a reducer that fails closed (any exception
+reads VOID with its reason).
+
+XMF is not on ``main``: its held-out rule, its OLMoE counts and its G1-01 step-0 bytes are constants here, read from
+``registration/xmf`` at ``d90d4abc`` and asserted by ``tests/test_xof_kit.py``; nothing of XMF's is imported.
 """
 import argparse
 import copy
@@ -246,11 +252,16 @@ def _arm_problem(t, a):
 
 def _gross(warm, arms, tg, g):
     """XMB's G1 and G2, borrowed: the warm-up guard's grouped losses within 1e-2 of the stock forward's, and every draw's
-    step-0 gradient cosine against the process's first g = 1 draw at least 0.9."""
+    step-0 gradient cosine against the process's first g = 1 draw at least 0.9. Amendment 1 (A1.3): G2's reference is
+    F1-01, so if any g = 1 draw's own cosine against it is under 0.9 the reference did not repeat and G2 reads UNTESTED
+    (``held`` None)."""
     guards = {c.get("moe_group"): c.get("guard") for c in warm.get("calls", [])}
     g1 = guards[g]["max_rel_diff"]
     cos = [arms[t]["steps"][0]["grads_vs_ref"]["cosine"] for t in tg if group_of(t) == g]
-    return {"G1": {"max_rel_diff": g1, "held": g1 <= G1_BAR}, "G2": {"min_cosine": min(cos), "held": min(cos) >= G2_BAR}}
+    ref = [arms[t]["steps"][0]["grads_vs_ref"]["cosine"] for t in tg if group_of(t) == 1]
+    g2 = {"min_cosine": min(cos), "ref_min_cosine": min(ref)}
+    g2["held"] = None if min(ref) < G2_BAR else min(cos) >= G2_BAR
+    return {"G1": {"max_rel_diff": g1, "held": g1 <= G1_BAR}, "G2": g2}
 
 
 def _per_g(arms, tg, groups):
@@ -260,7 +271,7 @@ def _per_g(arms, tg, groups):
 
 #: XMF's held-out check (its family verdict's LICENSED row): NOISE and WITHIN_BAR_SHIFT pass.
 ANSWER = {"NOISE": "PASSES", "WITHIN_BAR_SHIFT": "PASSES", "BEYOND_BAR": "BEYOND_BAR", "SHIFT_UNSIZED": "NOT_PLACED",
-          "UNRESOLVED": "NOT_PLACED", "GROSS_FAIL": "GROSS_FAIL"}
+          "UNRESOLVED": "NOT_PLACED", "GROSS_FAIL": "GROSS_FAIL", "UNTESTED": "UNTESTED"}
 
 
 def _bf16_process(recs, main_stack):
@@ -295,6 +306,35 @@ def _bf16_process(recs, main_stack):
 
 
 def reduce(recs):
+    """The rule, failing closed: any exception while reading the records reads VOID with its reason (Amendment 1)."""
+    try:
+        return _reduce(recs)
+    except Exception as e:                  # noqa: BLE001 -- fail closed
+        return {"verdict": "VOID", "reasons": [f"the reducer could not read the records: {type(e).__name__}: {str(e)[:300]}"],
+                "per_g": {}, "answer": None, "g2_vs_g4": None, "q3": {"reading": "UNTESTED"},
+                "bf16": {"status": "UNTESTED", "reasons": ["the run is VOID"], "draws": 0}, "reporting": {}}
+
+
+def _q3_conditions(recs, arms, main, bt):
+    """Amendment 1, A1.1 and A1.2: question 3 is read only when both processes started from the same snapshot, trained on
+    the same plan and scored the same held-out rows, and each process's step-0 losses repeat byte for byte across its own
+    g = 1 draws. Returns the reasons it is not (empty when it is)."""
+    rs = []
+    wf, wb = recs["warmup"]["fp32"], recs["warmup"]["bf16"]
+    if wf.get("adapter_sha_snapshot") != wb.get("adapter_sha_snapshot"):
+        rs.append("the two processes' adapter snapshots differ")
+    recs_all = [wf, wb] + [arms[t] for t in main + bt]
+    for key in ("plan_sha256", "held_sha256"):
+        vals = {r.get(key) for r in recs_all}
+        if len(vals) != 1 or None in vals:
+            rs.append(f"{key} is missing or differs across the two processes' records")
+    for name, tg in (("B1", bt), ("F1", [t for t in main if group_of(t) == 1])):
+        if len({json.dumps(arms[t].get("step0_hex")) for t in tg}) != 1:
+            rs.append(f"{name}'s step-0 losses are not byte-equal across its draws")
+    return rs
+
+
+def _reduce(recs):
     base = {"per_g": {}, "answer": None, "g2_vs_g4": None, "q3": {"reading": "UNTESTED"},
             "bf16": {"status": "UNTESTED", "reasons": ["the fp32 process is VOID"], "draws": 0}, "reporting": {}}
     warm, arms = recs["warmup"].get("fp32"), recs["arms"]
@@ -327,13 +367,17 @@ def reduce(recs):
     base["sigma_fp32"] = sd_interval(statistics.fmean([sd[g] ** 2 for g in GROUPS]), len(GROUPS) * (K - 1))
     for g in (2, 4):
         row = {"gross": _gross(warm, arms, main, g)}
-        if row["gross"]["G1"]["held"] and row["gross"]["G2"]["held"]:
-            row.update(contrast(mean[1], sd[1], mean[g], sd[g], k=K))
-        else:
+        g1_held, g2_held = row["gross"]["G1"]["held"], row["gross"]["G2"]["held"]
+        if not g1_held or g2_held is False:
             row["reading"] = "GROSS_FAIL"
+        elif g2_held is None:                # Amendment 1, A1.3: G2's reference did not repeat
+            row["reading"] = "UNTESTED"
+            row["reported_contrast"] = contrast(mean[1], sd[1], mean[g], sd[g], k=K)
+        else:
+            row.update(contrast(mean[1], sd[1], mean[g], sd[g], k=K))
         base["per_g"][str(g)] = row
     base["answer"] = {str(g): ANSWER[base["per_g"][str(g)]["reading"]] for g in (2, 4)}
-    if all(base["per_g"][str(g)]["reading"] != "GROSS_FAIL" for g in (2, 4)):
+    if all(base["per_g"][str(g)]["reading"] not in ("GROSS_FAIL", "UNTESTED") for g in (2, 4)):
         c = contrast(mean[4], sd[4], mean[2], sd[2], k=K)
         base["g2_vs_g4"] = {"diff": c["gap"], "se": c["se"], "df": c["df"], "ci95": c["ci95"],
                             "reading": "DIFFER" if c["SHIFT"] else "NOT_DISTINGUISHED"}
@@ -347,12 +391,18 @@ def reduce(recs):
         hb = [arms[t]["heldout"] for t in bt]
         mb, sb = statistics.fmean(hb), statistics.stdev(hb)
         bp["heldout_bf16"] = {"1": {"draws": hb, "mean": mb, "sd": sb}}
-        base["q3"] = {**contrast(mb, sb, mean[1], sd[1], k=K), "sign": "cost" if mean[1] > mb else "gain" if mean[1] < mb
-                      else "none"}
+        why = _q3_conditions(recs, arms, main, bt)
+        if why:
+            base["q3"] = {"reading": "UNTESTED", "reasons": why}
+        else:
+            base["q3"] = {**contrast(mb, sb, mean[1], sd[1], k=K),
+                          "sign": "cost" if mean[1] > mb else "gain" if mean[1] < mb else "none"}
         base["reporting"]["guards_bf16"] = {str(c.get("moe_group")): c.get("guard") for c in wb.get("calls", [])}
         base["reporting"]["heldout_untrained_bf16"] = wb.get("heldout_untrained")
         base["reporting"]["router_time_g1"] = _router_time(arms, main, bt)
         base["reporting"]["round_trend_bf16"] = _spearman(list(range(1, K + 1)), hb)
+        rt = base["reporting"]["round_trend_bf16"]
+        base["reporting"]["drift_bf16"] = rt is not None and abs(rt) >= 0.6
         base["reporting"]["b1_repeats_xmf_step0"] = arms[bt[0]].get("step0_hex") == XMF_BF16_STEP0_HEX
         base["reporting"]["b1_step0_same_bytes"] = len({json.dumps(arms[t].get("step0_hex")) for t in bt}) == 1
     base["reporting"].update(_reporting(arms, main, h, warm))
@@ -409,7 +459,7 @@ def _evidence(variant, calls=10_000):
              "weight_bits_equal": True} for la in range(N_LAYERS)]
 
 
-def _fake(heldout=None, b1=None, cos=0.996, guard_rel=0.0, b_draws=K):
+def _fake(heldout=None, b1=None, cos=0.996, guard_rel=0.0, b_draws=K, guard4=None):
     """A complete READ-able record set. ``heldout`` maps g to the fp32 process's K draws; ``b1`` is the bf16 process's draws
     (``b_draws`` of them run)."""
     wob = [((i % 4) - 1.5) / 1.5 for i in range(K)]
@@ -422,11 +472,13 @@ def _fake(heldout=None, b1=None, cos=0.996, guard_rel=0.0, b_draws=K):
     recs = {"warmup": {}, "router": {}, "arms": {}}
     for variant, tg, rel in (("fp32", tags(), guard_rel), ("bf16", b_tags()[:b_draws], 0.02096)):
         common = {"versions": versions, "recipe": copy.deepcopy(RECIPE), "n_fast": N_LAYERS, "n_offloaded": N_LAYERS,
-                  "router": variant, "model_class": CLS, "ckpt": {"layers": N_LAYERS, "skipped": None, "mode": "reentrant"}}
+                  "router": variant, "model_class": CLS, "ckpt": {"layers": N_LAYERS, "skipped": None, "mode": "reentrant"},
+                  "plan_sha256": "p" * 64, "held_sha256": "h" * 64}
         recs["warmup"][variant] = {**common, "calls": [
             {"moe_group": 1, "guard": None},
             {"moe_group": 2, "guard": {"moe_group": 2, "max_rel_diff": rel}},
-            {"moe_group": 4, "guard": {"moe_group": 4, "max_rel_diff": rel}}],
+            {"moe_group": 4, "guard": {"moe_group": 4, "max_rel_diff": guard4 if (guard4 is not None and variant == "fp32")
+                                       else rel}}],
             "error": None, "mem_baseline": 1000, "adapter_sha_snapshot": "s", "heldout_untrained": 1.529}
         recs["router"][variant] = {"variant": variant, "rounds_run": len(tg) // (3 if variant == "fp32" else 1),
                                    "stopped_by_deadline": variant == "bf16" and b_draws < K,
@@ -492,11 +544,73 @@ def self_test():
     case("g = 4 shifted near the bar, not placed", _fake(heldout={**base_h, 2: base_h[1],
                                                                   4: [1.040 + 0.004 * w for w in wob]}), "READ",
          a4="NOT_PLACED")
-    case("G1 fails at g = 4: GROSS_FAIL at both", _fake(guard_rel=0.011), "READ", a4="GROSS_FAIL", a2="GROSS_FAIL")
+    case("G1 fails at g = 2 and at g = 4: GROSS_FAIL at both", _fake(guard_rel=0.011), "READ", a4="GROSS_FAIL",
+         a2="GROSS_FAIL")
+    case("G1 fails at g = 4 only: GROSS_FAIL at 4, g = 2 still passes", _fake(guard4=0.011), "READ", a4="GROSS_FAIL",
+         a2="PASSES")
     case("G1 at exactly 1e-2 holds", _fake(guard_rel=0.01), "READ", a4="PASSES")
     case("G2 fails: a cosine under 0.9", _fake(cos=0.89), "READ", a4="GROSS_FAIL", a2="GROSS_FAIL")
+    case("G2: a cosine of exactly 0.9 holds", _fake(cos=0.9), "READ", a4="PASSES", a2="PASSES")
+    r = _fake()
+    r["arms"]["F1-07"]["steps"][0]["grads_vs_ref"]["cosine"] = 0.5
+    g = case("G2's reference did not repeat (an F1 cosine 0.5): UNTESTED at both (A1.3)", r, "READ", a4="UNTESTED",
+             a2="UNTESTED")
+    assert g["g2_vs_g4"] is None and "reported_contrast" in g["per_g"]["4"] and g["per_g"]["4"]["gross"]["G2"]["held"] is None
+    r = _fake()
+    r["arms"]["F1-07"]["steps"][0]["grads_vs_ref"]["cosine"] = 0.5
+    r["warmup"]["fp32"]["calls"][2]["guard"]["max_rel_diff"] = 0.02
+    case("G1 failing beside an unrepeated reference reads GROSS_FAIL", r, "READ", a4="GROSS_FAIL", a2="UNTESTED")
     r = case("Q3: the fp32 router costs 0.012", _fake(b1=[1.009 + 0.004 * w for w in wob]), "READ", q3="WITHIN_BAR_SHIFT")
     assert r["q3"]["sign"] == "cost" and r["q3"]["gap"] > 0
+    # Q3's se and df against hand values: two arms of 20 with the same spread s, se = s sqrt(2 / 20), df = 38
+    s = statistics.stdev([1.021 + 0.004 * w for w in wob])
+    assert abs(r["q3"]["se"] - s * math.sqrt(2 / 20)) < 1e-15 and r["q3"]["df"] == 38
+    assert abs(r["q3"]["gap"] - 0.012) < 1e-12
+    # Amendment 1: Q3's conditions (A1.1, A1.2)
+    r = _fake()
+    r["warmup"]["bf16"]["adapter_sha_snapshot"] = "t"
+    for t in b_tags():
+        r["arms"][t]["adapter_sha_snapshot"] = r["arms"][t]["adapter_sha_at_start"] = "t"
+    case("the processes' snapshots differ: Q3 UNTESTED", r, "READ", q3="UNTESTED", bf="READ")
+    for key in ("plan_sha256", "held_sha256"):
+        r = _fake()
+        r["arms"]["B1-04"][key] = "x" * 64
+        case(f"a bf16 record's {key} differs: Q3 UNTESTED", r, "READ", q3="UNTESTED")
+        r = _fake()
+        del r["arms"]["F1-04"][key]
+        case(f"an fp32 record without {key}: Q3 UNTESTED", r, "READ", q3="UNTESTED")
+    r = _fake()
+    r["arms"]["B1-09"]["step0_hex"] = ["0x1.0p+0"] * 4
+    case("B1's step-0 bytes differ across draws: Q3 UNTESTED", r, "READ", q3="UNTESTED")
+    r = _fake()
+    r["arms"]["F1-09"]["step0_hex"] = ["0x1.0p+0"] * 4
+    case("F1's step-0 bytes differ across draws: Q3 UNTESTED", r, "READ", q3="UNTESTED")
+    r = _fake()
+    for t in b_tags():
+        r["arms"][t]["step0_hex"] = ["0x1.2p+0"] * 4
+    g = case("B1 not repeating XMF's G1-01 is REPORTING only (A1.2)", r, "READ", bf="READ")
+    assert g["q3"]["reading"] != "UNTESTED" and g["reporting"]["b1_repeats_xmf_step0"] is False
+    # the bf16 process's own checks, each alone: UNTESTED, never a VOID
+    r = _fake()
+    r["warmup"]["bf16"]["error"] = {"type": "RuntimeError"}
+    case("the bf16 warm-up raised: UNTESTED", r, "READ", bf="UNTESTED")
+    for gi in (1, 2):
+        r = _fake()
+        r["warmup"]["bf16"]["calls"][gi]["guard"] = None
+        case(f"the bf16 warm-up lacks its g = {2 * gi} guard: UNTESTED", r, "READ", bf="UNTESTED")
+    r = _fake()
+    r["router"]["bf16"]["receipt"]["tf32_at_start"] = {"allow_tf32": True, "float32_matmul_precision": "high"}
+    case("bf16 TF32 on: UNTESTED", r, "READ", bf="UNTESTED")
+    for key, val in (("router", "fp32"), ("recipe", {**RECIPE, "k": 12}), ("model_class", "MixtralForCausalLM"),
+                     ("moe_group", 4)):
+        r = _fake()
+        r["arms"]["B1-12"][key] = val
+        case(f"a B1 arm with {key} = {str(val)[:20]}: UNTESTED", r, "READ", bf="UNTESTED")
+    r = _fake()
+    r["arms"]["B1-13"]["error"] = {"type": "RuntimeError"}
+    case("a B1 arm with an error: UNTESTED", r, "READ", bf="UNTESTED")
+    g = case("a clean run reports both drift flags", _fake(), "READ")
+    assert g["reporting"]["drift_bf16"] is False and g["reporting"]["drift_fp32"] is False
     case("the bf16 process stopped at 19 draws: Q3 UNTESTED", _fake(b_draws=19), "READ", q3="UNTESTED", bf="UNTESTED")
     r = _fake()
     del r["warmup"]["bf16"]
@@ -543,6 +657,15 @@ def self_test():
     r["arms"]["F4-06"]["steps"][3]["stagings"] = 30
     case("a step staging 30", r, "VOID")
     r = _fake()
+    r["arms"]["F4-06"]["steps"][0]["stagings"] = 31
+    case("step 0 staging 31", r, "VOID")
+    r = _fake()
+    r["arms"]["F2-08"]["moe_group"] = 4
+    case("an F2 arm labelled moe_group 4", r, "VOID")
+    r = _fake()
+    r["arms"]["F2-08"]["error"] = {"type": "RuntimeError"}
+    case("an fp32 arm with an error", r, "VOID")
+    r = _fake()
     r["arms"]["F4-06"]["steps"][3]["xmb"] = {"dispatches": 31, "micro_batches": 128}
     case("a g = 4 step with 31 dispatches", r, "VOID")
     r = _fake()
@@ -576,7 +699,8 @@ def self_test():
     r["warmup"]["fp32"]["error"] = {"type": "RuntimeError"}
     case("a warm-up that raised", r, "VOID")
     for key, val in (("rebound", False), ("logits_dtypes", ["torch.bfloat16"]), ("weight_bits_equal", False),
-                     ("copy_weight_requires_grad", True), ("weights_dtypes", ["torch.float32"]), ("calls", 0)):
+                     ("copy_weight_requires_grad", True), ("weights_dtypes", ["torch.float32"]), ("calls", 0),
+                     ("copy_class", "transformers.models.qwen3_moe.modeling_qwen3_moe:Qwen3MoeTopKRouter")):
         r = _fake()
         r["router"]["fp32"]["receipt"]["evidence"][7][key] = val
         case(f"the switch's evidence: {key} = {val}", r, "VOID")
@@ -593,6 +717,14 @@ def self_test():
     del r["router"]["fp32"]
     r["router"]["fp32"] = None
     case("no fp32 receipt", r, "VOID")
+    # fail closed: a record the checks cannot read reads VOID with the reason, never a crash
+    r = _fake()
+    r["arms"]["F1-05"]["steps"][0]["grads_vs_ref"] = "not a dict"
+    case("an unreadable step-0 comparison fails closed", r, "VOID")
+    r = _fake()
+    r["warmup"]["fp32"]["calls"] = "garbage"
+    got = case("a malformed warm-up fails closed", r, "VOID")
+    assert got["reasons"]
     print(f"xof_reduce self-test OK ({len(cases)} cases)")
     return 0
 

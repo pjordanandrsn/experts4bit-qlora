@@ -29,6 +29,7 @@ def _read(*p):
 
 
 PREREG = _read("bench", "xof", "XOF-PREREG.md")
+AMEND1 = _read("bench", "xof", "XOF-PREREG-AMENDMENT-1.md")
 RUNNER = _read("bench", "xof", "xof_run.sh")
 
 
@@ -99,7 +100,9 @@ def test_the_runner_is_xnfs_by_named_substitution():
                  "DATA_SHA=68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5", "FR.refuse_kernels()",
                  'assert FR.VARIANTS == ("bf16", "fp32"), FR.VARIANTS'):
         assert line in xnf and line in RUNNER, line
-    assert re.search(r"^PREMISE_PASSED=72 ", RUNNER, re.M) and re.search(r"^PREMISE_PASSED=72 ", xnf, re.M)
+    # Amendment 1, A1.5: XMF's OLMoE premise (82: XNF's three files, 72, plus test_rpf_families.py)
+    assert re.search(r"^PREMISE_PASSED=72 ", xnf, re.M) and re.search(r"^PREMISE_PASSED=82 ", RUNNER, re.M)
+    assert "tests/test_rpf_families.py -q -rs -p no:cacheprovider" in RUNNER and "82 must pass" in AMEND1
     assert re.search(r"^MIN_DISK_GB=60$", RUNNER, re.M) and re.search(r"^MIN_RAM_GB=64 ", RUNNER, re.M) and "MODEL=allenai/OLMoE-1B-7B-0924-Instruct;" in RUNNER
     for f in ("xof_box.py", "xof_reduce.py", "xnf_box.py", "xnf_reduce.py", "xfr_box.py", "frl_router.py", "xmb_box.py",
               "p140_box.py", "data.json"):
@@ -107,6 +110,20 @@ def test_the_runner_is_xnfs_by_named_substitution():
     assert "box fp32" in RUNNER and 'box bf16 "$B_ALARM" "$B_DEADLINE"' in RUNNER and "-ge 1800 ]" in RUNNER
     assert "python xof_reduce.py --dir" in RUNNER and "xnf_box.py --router" not in RUNNER
     assert "Qwen/Qwen3-30B-A3B" not in RUNNER
+
+
+def test_the_runner_carries_amendment_1():
+    """A1.4 and A1.6: the registered run ids and a numeric deadline (9), CUBLAS_WORKSPACE_CONFIG unset, the fetch alarm
+    3,600 s, the fp32 window of at least 3,000 s (40), and the class refusal (box 4) finished as 9 without the reducer."""
+    assert "xof-olmoe-5090-[1-3]) ;;" in RUNNER and 'RUN ID REFUSED' in RUNNER and "DEADLINE REFUSED" in RUNNER
+    assert re.search(r"^unset CUBLAS_WORKSPACE_CONFIG$", RUNNER, re.M)
+    assert "alarm 3600; exec @ARGV' python -c" in RUNNER and "alarm 1800; exec @ARGV' python -c" not in RUNNER
+    assert '[ "$F_WINDOW" -ge 3000 ] ||' in RUNNER and "finish 40" in RUNNER
+    cls = RUNNER.split('if [ "$frc" = 4 ]; then', 1)[1].split("\nfi\n", 1)[0]
+    assert "finish 9" in cls and "REFUSAL" in cls
+    assert RUNNER.index('if [ "$frc" = 4 ]; then') < RUNNER.index("python xof_reduce.py --dir")
+    for frag in ("**3,000 s**", "exit **4**", "finishes with **9**", "**3,600 s**", "**UNTESTED**", "A1.1", "A1.3"):
+        assert frag in AMEND1, frag
 
 
 def test_manifest_template():
@@ -149,6 +166,7 @@ def test_cpu_rehearsal_of_both_processes_and_the_reducer(tmp_path):
     env["PYTHONPATH"] = os.pathsep.join([str(nok), ROOT, env.get("PYTHONPATH", "")])
     env["CUDA_VISIBLE_DEVICES"] = ""
     layers = TINY_LAYERS
+    shas = None
     for router, tags in (("fp32", ("F1-01", "F2-01", "F4-01")), ("bf16", ("B1-01",))):
         r = subprocess.run([sys.executable, os.path.join(XOF, "xof_box.py"), "--smoke", "--smoke-rounds", "1", "--router",
                             router, "--model", str(model_dir), "--data", str(tmp_path / "data.json"), "--outdir", str(out),
@@ -158,6 +176,9 @@ def test_cpu_rehearsal_of_both_processes_and_the_reducer(tmp_path):
         warm = json.loads((out / f"warmup_{router}.json").read_text())
         assert warm["error"] is None and [c["moe_group"] for c in warm["calls"]] == [1, 2, 4] and warm["router"] == router
         assert warm["recipe"] == json.loads(json.dumps(xof_reduce.RECIPE)) and warm["model_class"] == "OlmoeForCausalLM"
+        assert re.fullmatch(r"[0-9a-f]{64}", warm["plan_sha256"]) and re.fullmatch(r"[0-9a-f]{64}", warm["held_sha256"])
+        shas = shas if router == "bf16" else (warm["plan_sha256"], warm["held_sha256"])
+        assert (warm["plan_sha256"], warm["held_sha256"]) == shas          # A1.1: the two processes agree
         for tag in tags:
             a = json.loads((out / f"arm_{tag}.json").read_text())
             g = int(tag[1])
@@ -209,5 +230,57 @@ def test_the_class_check_refuses_another_model(tmp_path):
     r = subprocess.run([sys.executable, os.path.join(XOF, "xof_box.py"), "--smoke", "--smoke-rounds", "1", "--router", "fp32",
                         "--model", str(model_dir), "--data", str(tmp_path / "data.json"), "--outdir", str(out),
                         "--revision", "tiny"], capture_output=True, text=True, timeout=900, env=env)
-    assert r.returncode == 3 and "XOF_REFUSED" in r.stdout and "MixtralForCausalLM" in r.stdout, r.stdout[-2000:]
+    assert r.returncode == 4 and "XOF_REFUSED" in r.stdout and "MixtralForCausalLM" in r.stdout, r.stdout[-2000:]
     assert not (out / "warmup_fp32.json").exists()
+
+
+def _bf16_rehearsal(tmp_path, deadline, clock_after=None):
+    """The bf16 process on CPU with ``--deadline-epoch``; with ``clock_after`` (a file name), a test-only clock that jumps
+    a million seconds once that arm record exists, so 'one arm's room' is exact rather than timed."""
+    pytest.importorskip("bitsandbytes")
+    from test_xff_kit import _tiny_checkpoint
+
+    model_dir = tmp_path / "tiny"
+    model_dir.mkdir()
+    _tiny_checkpoint("olmoe", str(model_dir))
+    rows = [{"instruction": f"say {i % 7} things", "input": "", "output": f"ok {i}"} for i in range(400)]
+    (tmp_path / "data.json").write_text(json.dumps(rows))
+    out = tmp_path / "out"
+    out.mkdir()
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("E4B_", "GNF4_", "NF4_QLORA_", "FRL_"))}
+    site = tmp_path / "site"
+    site.mkdir()
+    lines = ['import sys\nsys.modules["kernels"] = None\n']
+    if clock_after:
+        lines.append("import os, time\n_real = time.time\n"
+                     f"time.time = lambda: _real() + (1e6 if os.path.exists({str(out / clock_after)!r}) else 0.0)\n")
+    (site / "sitecustomize.py").write_text("".join(lines))
+    env["PYTHONPATH"] = os.pathsep.join([str(site), ROOT, env.get("PYTHONPATH", "")])
+    env["CUDA_VISIBLE_DEVICES"] = ""
+    r = subprocess.run([sys.executable, os.path.join(XOF, "xof_box.py"), "--smoke", "--smoke-rounds", "3", "--router", "bf16",
+                        "--model", str(model_dir), "--data", str(tmp_path / "data.json"), "--outdir", str(out),
+                        "--revision", "tiny", "--deadline-epoch", str(deadline)], capture_output=True, text=True,
+                       timeout=1800, env=env)
+    assert r.returncode == 0, (r.stdout[-3000:], r.stderr[-3000:])
+    return out, r.stdout
+
+
+def test_cpu_rehearsal_bf16_deadline_in_the_past(tmp_path):
+    """Amendment 1's m4: a deadline already past stops the bf16 process before its first arm, and its receipt says so."""
+    import time
+    out, stdout = _bf16_rehearsal(tmp_path, time.time() - 10)
+    assert "XOF_DEADLINE the bf16 process stops before B1-01" in stdout
+    assert not list(out.glob("arm_B1-*.json"))
+    rr = json.loads((out / "router_bf16.json").read_text())
+    assert rr["stopped_by_deadline"] is True and rr["rounds_run"] == 0
+
+
+def test_cpu_rehearsal_bf16_one_arms_room(tmp_path):
+    """Amendment 1's m4: room for one arm runs B1-01 and stops before B1-02, and the receipt records the deadline stop
+    (the reducer's reading of fewer than 20 draws, UNTESTED, is its self-test's)."""
+    import time
+    out, stdout = _bf16_rehearsal(tmp_path, time.time() + 1e5, clock_after="arm_B1-01.json")
+    assert (out / "arm_B1-01.json").exists() and not (out / "arm_B1-02.json").exists()
+    assert "XOF_DEADLINE the bf16 process stops before B1-02" in stdout
+    rr = json.loads((out / "router_bf16.json").read_text())
+    assert rr["stopped_by_deadline"] is True and rr["rounds_run"] == 1
