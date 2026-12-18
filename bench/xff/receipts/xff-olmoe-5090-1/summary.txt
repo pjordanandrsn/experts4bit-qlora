@@ -1,0 +1,30 @@
+KNOBS family=olmoe e4b=b257d237f3d855695816f3b51f2b5f2fbd6757c7 gnf4=30adb1bfa76f95f9ce4a4c29734b8f36de907eca model=allenai/OLMoE-1B-7B-0924-Instruct@7f1c97f440f06ce36705e4f2b843edb5925f4498 n_layers=16 min_disk_gb=60 min_ram_gb=64 fetch_alarm=1800 process_alarm=1200
+CUDA_PROBE ok torch=2.8.0+cu128 cc=12.0 name=NVIDIA_GeForce_RTX_5090
+XFF_DATA staged, sha256 68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5 (registered)
+xff tripwire OK olmoe 0.59.0 0.51.0 2.8.0+cu128 5.18.0 NVIDIA GeForce RTX 5090 (12, 0)
+xff_reduce self-test OK (18 cases)
+xff_box self-test OK (3 cases)
+premise rc=0: 72 passed in 51.95s
+premise ok (72 passed, none skipped)
+FETCH allenai/OLMoE-1B-7B-0924-Instruct@7f1c97f440f06ce36705e4f2b843edb5925f4498 13G
+box bf16 rc=0
+XFF_LOAD {"family": "olmoe", "router": "bf16", "seconds": 30.3, "n_fast": 16, "n_offloaded": 16}
+XFR_WARMUP {"moe_group": 1, "losses_hex": ["0x1.3b417c0000000p+0", "0x1.c028ae0000000p+0", "0x1.689e760000000p+0", "0x1.a7ec8e0000000p+0"], "stagings": 112, "guard": null}
+XFR_WARMUP {"moe_group": 2, "losses_hex": ["0x1.3da0740000000p+0", "0x1.bf06380000000p+0", "0x1.67cc620000000p+0", "0x1.a744a00000000p+0"], "stagings": 176, "guard": {"moe_group": 2, "equal": false, "max_abs_diff": 0.009261608123779297, "max_rel_diff": 0.007520786904390598, "grouped": [1.240729570388794, 1.7461886405944824, 1.405462384223938, 1.653390884399414], "stock": [1.2314679622650146, 1.750
+XFR_WARMUP {"moe_group": 4, "losses_hex": ["0x1.41dcd20000000p+0", "0x1.c0bcc00000000p+0", "0x1.66d0940000000p+0", "0x1.a7841c0000000p+0"], "stagings": 176, "guard": {"moe_group": 4, "equal": false, "max_abs_diff": 0.025807738304138184, "max_rel_diff": 0.02095688974049355, "grouped": [1.2572757005691528, 1.7528800964355469, 1.4016201496124268, 1.6543595790863037], "stock": [1.2314679622650146, 1.7
+XFF_PASS {"pass": "G1a", "g": 1, "losses": [1.2314679622650146, 1.750620722770691, 1.4086679220199585, 1.655953288078308], "xmb": {"dispatches": 0, "micro_batches": 0}}
+XFF_PASS {"pass": "G2", "g": 2, "losses": [1.240729570388794, 1.7461886405944824, 1.405462384223938, 1.653390884399414], "xmb": {"dispatches": 64, "micro_batches": 128}}
+XFF_PASS {"pass": "G4", "g": 4, "losses": [1.2572757005691528, 1.7528800964355469, 1.4016201496124268, 1.6543595790863037], "xmb": {"dispatches": 32, "micro_batches": 128}}
+XFF_PASS {"pass": "G1b", "g": 1, "losses": [1.2314679622650146, 1.750620722770691, 1.4086679220199585, 1.655953288078308], "xmb": {"dispatches": 0, "micro_batches": 0}}
+XFF_DONE {"family": "olmoe", "router": "bf16", "real_tokens": 811, "positions": [128, 192, 350, 508], "complete": true}
+box fp32 rc=0
+XFF_LOAD {"family": "olmoe", "router": "fp32", "seconds": 31.1, "n_fast": 16, "n_offloaded": 16}
+XFR_WARMUP {"moe_group": 1, "losses_hex": ["0x1.419d860000000p+0", "0x1.bf8cc60000000p+0", "0x1.68f2340000000p+0", "0x1.a7d2f20000000p+0"], "stagings": 112, "guard": null}
+XFR_WARMUP {"moe_group": 2, "losses_hex": ["0x1.419d860000000p+0", "0x1.bf8cc60000000p+0", "0x1.68f2340000000p+0", "0x1.a7d2f20000000p+0"], "stagings": 176, "guard": {"moe_group": 2, "equal": true, "max_abs_diff": 0.0, "max_rel_diff": 0.0, "grouped": [1.2563098669052124, 1.7482417821884155, 1.4099457263946533, 1.6555625200271606], "stock": [1.2563098669052124, 1.7482417821884155, 1.409945726394653
+XFR_WARMUP {"moe_group": 4, "losses_hex": ["0x1.419d860000000p+0", "0x1.bf8cc60000000p+0", "0x1.68f2340000000p+0", "0x1.a7d2f20000000p+0"], "stagings": 176, "guard": {"moe_group": 4, "equal": true, "max_abs_diff": 0.0, "max_rel_diff": 0.0, "grouped": [1.2563098669052124, 1.7482417821884155, 1.4099457263946533, 1.6555625200271606], "stock": [1.2563098669052124, 1.7482417821884155, 1.409945726394653
+XFF_PASS {"pass": "G1a", "g": 1, "losses": [1.2563098669052124, 1.7482417821884155, 1.4099457263946533, 1.6555625200271606], "xmb": {"dispatches": 0, "micro_batches": 0}}
+XFF_PASS {"pass": "G2", "g": 2, "losses": [1.2563098669052124, 1.7482417821884155, 1.4099457263946533, 1.6555625200271606], "xmb": {"dispatches": 64, "micro_batches": 128}}
+XFF_PASS {"pass": "G4", "g": 4, "losses": [1.2563098669052124, 1.7482417821884155, 1.4099457263946533, 1.6555625200271606], "xmb": {"dispatches": 32, "micro_batches": 128}}
+XFF_PASS {"pass": "G1b", "g": 1, "losses": [1.2563098669052124, 1.7482417821884155, 1.4099457263946533, 1.6555625200271606], "xmb": {"dispatches": 0, "micro_batches": 0}}
+XFF_DONE {"family": "olmoe", "router": "fp32", "real_tokens": 811, "positions": [128, 192, 350, 508], "complete": true}
+XFF_VERDICT {"family": "olmoe", "verdicts": {"P0_bf16": "HELD", "P0_fp32": "HELD", "P1": "REPORTED", "P2": "HELD", "P3": "REPORTED", "P4": "HELD", "P5": "HELD"}, "answer": {"family": "olmoe", "P2": "HELD", "P5": "HELD", "P4": "HELD"}}

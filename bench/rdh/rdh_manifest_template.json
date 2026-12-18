@@ -1,0 +1,104 @@
+{
+  "run_id": "__RDH_RUN_ID__",
+  "work_id": "experts4bit-qlora#2278",
+  "role": "CTO",
+  "agent_env": "POD_LAUNCH_AGENT",
+  "preregistration": "experts4bit-qlora bench/rdh/RDH-PREREG.md, at the launch commit",
+  "hypothesis": "Registered rule (RDH-PREREG.md): on P140's configuration (Qwen3-30B-A3B, expert offload, enable_fast_train(dgrad=True), layer_major_step, one RTX 5090), the published wheels experts4bit-qlora 0.58.1 (arm A) and 0.59.0 (arms B defaults, C moe_group=4, D moe_group=4 + E4B_ROUTE_PLAN_REUSE=1, E reuse only), each proven by its bytes, run in eight processes A N N A N A A N. With the ten cross-process self-pairs inside [0.97, 1.03], each S_X,h = M_A,h / M_X,h (h = the two halves) reads SAME iff both in [0.97, 1.03], FASTER iff both above, SLOWER iff both below, else INCONCLUSIVE; Band IN_BAND / ABOVE / BELOW / SPLIT against B [0.97, 1.03] (predicted SAME), C [1.281, 1.469], D [1.374, 1.836], E [1.048, 1.297] (predicted FASTER, IN_BAND). Held-out loss and peak memory REPORTING.",
+  "expected_result": "receipts .../__RDH_RUN_ID__/rdh/: seg1.json .. seg8.json, release_proof_{A,N}_{pre,post}.jsonl, provenance_{A,N}.json, verdict.json, summary.txt, versions.txt, forensics.txt, logs/ (the staged data slice data.json travels back and is never committed).",
+  "success_criteria": "both venvs install from PyPI and their release proofs pass at the registered digests, the tags read as passed, the eight segments write their records, the closing proofs run and the reducer writes verdict.json; the receipts are fetched and the box is torn down.",
+  "failure_criteria": "a card other than the RTX 5090 class (15), the image's torch not 2.8.0+cu128 (28), less than 120 GB free (13), less than 64 GiB host RAM (16), CUDA unusable (18); a lever variable or a launch parameter (78); an install, provenance, release-proof, tag or tripwire failure (9); a staged data slice other than the registered one (19); a self-test (21); the fetch (11); the deadline (40); the guard fit (41); the reducer (22); dud box (10).",
+  "provider": "vast:verified-secure",
+  "gpu": "RTX 5090",
+  "image": "pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel",
+  "usd_per_hour": 1.0,
+  "wallclock_h": 2.5,
+  "est_usd": 1.0,
+  "role_daily_ceiling": 100,
+  "storage": 200,
+  "vast_disk_gb": 200,
+  "ram": 64,
+  "download_gb": 66,
+  "max_download_usd_per_gb": 0.02,
+  "ssh_ready_s": 420,
+  "exclude_vast_machines": [
+    {
+      "machine_id": "56838",
+      "reason": "a slow RTX 5090: excluded by the maintainer for lane RPR's timing, and for RDH's"
+    },
+    {
+      "machine_id": "34917",
+      "reason": "did not hold a self-pair band on 2026-12-17 (rpr-5090-2, xmb-5090-1): RPR Amendment 1's exclusion, registered for RDH"
+    }
+  ],
+  "command": "RDH_NEW_VERSION=0.59.0 RDH_NEW_WHEEL_SHA256=__FILLED_AT_LAUNCH_FROM_PYPI__ RDH_NEW_TAG_COMMIT=__FILLED_AT_LAUNCH_FROM_THE_V0.59.0_TAG__ bash bench/rdh/rdh_drive.sh",
+  "command_cwd": "e4b",
+  "guards": [
+    {
+      "repo": "e4b",
+      "path": "bench/rdh/rdh_drive.sh",
+      "pattern": "lane RDH, CONTROLLER side"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/rdh/rdh_run.sh",
+      "pattern": "lane RDH, BOX side"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/rdh/rdh_run.sh",
+      "pattern": "OLD_WHEEL_SHA256=325fd8727b8191c8e53e45d0bc322720a090d2c5a780fa2f34e7681a9760000a"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/rdh/rdh_run.sh",
+      "pattern": "OLD_TAG_COMMIT=605d21e67958fa94d5e73fc3a95ffcb5c8eae02d"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/rdh/rdh_venv.sh",
+      "pattern": "GNF4_WHEEL_SHA256=1bf4906dea6e577e60afb434a9431f9750a8ed47e920c9f0e48471b732586d8d"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/rdh/rdh_run.sh",
+      "pattern": "DATA_SHA=68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/rdh/rdh_reduce.py",
+      "pattern": "SELF_LO, SELF_HI = 0.97, 1.03"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/rdh/rdh_reduce.py",
+      "pattern": "BANDS = {\"B\": (0.97, 1.03), \"C\": (1.281, 1.469), \"D\": (1.374, 1.836), \"E\": (1.048, 1.297)}"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/rdh/RDH-PREREG.md",
+      "pattern": "All ten inside **[0.97, 1.03]**"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/rdh/staged.sha256",
+      "pattern": "aff3fc80db8d35bbf94a9aaeed125c9d424cfe93bf16eb0e6868b6f9d03f13e0  release_proof.py"
+    }
+  ],
+  "lane_record": {
+    "status": "TEMPLATE_NO_PAID_GO",
+    "min_disk_gb": 120,
+    "launcher_head": "9c918090918e02c5eb20c43a65efb9006274568a",
+    "filled_at_launch": [
+      "run_id",
+      "heads (the launcher's: launcher_head above, or later; e4b: the lane head on registration/rdh with main merged in)",
+      "RDH_NEW_WHEEL_SHA256 in the command (PyPI's sha256 of experts4bit_qlora-0.59.0-py3-none-any.whl)",
+      "RDH_NEW_TAG_COMMIT in the command (the commit v0.59.0 peels to)",
+      "the launcher's own guards",
+      "the owner line"
+    ],
+    "worst_usd": 3.82,
+    "worst_basis": "2.5 h x 1.00 USD/h (GPU + 200 GB storage) + 66 GB x 0.02 USD/GB download",
+    "owner_line": "UNKNOWN until the owner line for RDH's box is posted on the lane issue (experts4bit-qlora#2278)"
+  }
+}
