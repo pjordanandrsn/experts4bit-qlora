@@ -10,10 +10,13 @@
 #     term, Q5) writes the verdict;
 #   * the CPU floor (RDF-PREREG.md, "What differs from RDH", 1): after the staged files are checked and before the CUDA
 #     probe, bench/common/host_facts.py's cpu_loop_mops() three times in the image's python, the largest kept, written to
-#     cpu_loop.json; under 30.00 or at a python other than 3.11, exit 33 before anything is installed or fetched. Read
-#     again after the last segment into cpu_loop_post.json (REPORTING);
+#     cpu_loop.json; under 30.00 or at a python other than 3.11, exit 33 before anything is installed or fetched, and the
+#     loop's own failure exit 9 (Amendment 2, 3). Read again after the last segment, before the closing proofs, into
+#     cpu_loop_post.json (REPORTING);
 #   * Amendment 1: host RAM floor 96 GiB (exit 16), and each segment runs through rdf_seg.py, which calls RDH's box
-#     unchanged and writes seg<k>_rss.json (its /proc/self/status memory lines at the segment's end; REPORTING).
+#     unchanged and writes seg<k>_rss.json (its /proc/self/status memory lines at the segment's end; REPORTING);
+#   * Amendment 2: beside each segment's process, rdf_rss_sampler.py samples its memory every 5 s and writes
+#     seg<k>_rss_peak.json (the sample with the largest VmRSS, split; REPORTING).
 # Every other step, pin, order and refusal is RDH's: CUDA unusable 18, torch not the pin 28, card class 15, disk 13, host
 # RAM 16, the guard fit 41, a lever variable or a launch parameter 78, an install, a proof, a tag or a tripwire 9, the data
 # slice 19, a self-test 21, the fetch 11, the deadline 40, the reducer 22; and the CPU floor 33.
@@ -41,6 +44,7 @@ DATA_SHA=68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5   # P1
 SEGMENTS="A N N A N A A N"
 MIN_DISK_GB=120; MIN_RAM_GB=96                                         # RDH's disk floor; RAM: RDF Amendment 1
 MOPS_FLOOR=30.00; MOPS_PYTHON=311                                      # RDF-PREREG.md, "What differs from RDH", 1
+RSS_INTERVAL_S=5                                                       # RDF Amendment 2, 1: the sampler's period
 # ---- every lever at its default: no e4b / grouped-nf4-gemm / trainer variable but the launcher's pin
 BAD=$(env | cut -d= -f1 | grep -E '^(E4B_|GNF4_|NF4_QLORA_)|^(LAYER_MAJOR|OFFLOAD_EXPERTS|OFFLOAD_PIN|TRAIN_ARENA|TRITON_INTERPRET)$' \
       | grep -v -x -E 'E4B_SHA' | tr '\n' ' ')
@@ -50,14 +54,14 @@ unset CUBLAS_WORKSPACE_CONFIG PYTHONPATH
 : > summary.txt; echo "$RDF_INSTANCE_ID" > INSTANCE_ID
 echo "KNOBS lane=RDF run=$RDF_RUN_ID kit=$E4B_SHA old=$OLD_VERSION new=$RDH_NEW_VERSION new_wheel=$RDH_NEW_WHEEL_SHA256 new_tag=$RDH_NEW_TAG_COMMIT gnf4=$GNF4_VER model=$MODEL@$REV segments='$SEGMENTS' min_disk_gb=$MIN_DISK_GB min_ram_gb=$MIN_RAM_GB mops_floor=$MOPS_FLOOR" | tee -a summary.txt
 # ---- staged pieces, byte-for-byte
-for f in rdf_reduce.py rdf_seg.py rdh_box.py rdh_reduce.py rdh_venv.sh provenance.py release_proof.py p140_box.py host_facts.py staged.sha256; do
+for f in rdf_reduce.py rdf_seg.py rdf_rss_sampler.py rdh_box.py rdh_reduce.py rdh_venv.sh provenance.py release_proof.py p140_box.py host_facts.py staged.sha256; do
   [ -s $W/$f ] || { say "STAGE MISSING: $f"; finish 9; }; done
 (cd $W && sha256sum -c staged.sha256 >/dev/null) || { say "STAGED FILES DIFFER FROM bench/rdf/staged.sha256"; finish 9; }
 # ---- the CPU floor, before anything else runs on the host: the launcher probe's own function, called from e4b's
 # byte-identical bench/common/host_facts.py (staged flat into $W), so the loop runs on a function's locals as the probe's
 # does (a module-level copy of the loop reads about half as fast). Three calls, the largest kept (BPH's A6.1 mechanism).
 # The image's python, comparable only at 3.11. Under the floor, or another minor: a host refusal, exit 33.
-cpu_loop(){ (cd "$W" && python - "$1" "$MOPS_FLOOR" <<'PYC' 2>/dev/null | tail -1
+cpu_loop(){ (cd "$W" && python - "$1" "$MOPS_FLOOR" <<'PYC' 2>>"$2" | tail -1
 import json, sys
 import host_facts
 reads = [host_facts.cpu_loop_mops() for _ in range(3)]
@@ -68,10 +72,22 @@ with open(sys.argv[1], "w") as f:
 print(f"{rec['python']} {rec['mops']:.2f}")
 PYC
 ); }
-CPU_PROBE=$(cpu_loop "$W/cpu_loop.json")
-read -r CPU_PY CPU_MOPS <<< "${CPU_PROBE:-none 0}"
+# Amendment 2, 3: the image's python first (a host fact: not 3.11, or none, is exit 33); then the loop, whose own failure
+# is the kit's (exit 9, its error in logs/cpu_loop.log); then the reading against the floor (exit 33).
+CPU_PY=$(python -c 'import sys; print(sys.version_info[0] * 100 + sys.version_info[1])' 2>/dev/null)
+if [ "$CPU_PY" != "$MOPS_PYTHON" ]; then
+  echo "CPU_LOOP python=${CPU_PY:-none} mops=none floor=$MOPS_FLOOR" | tee -a summary.txt
+  say "REFUSED: the image's python is ${CPU_PY:-absent}; the floor is read at $MOPS_PYTHON"
+  echo "refused: cpu loop python ${CPU_PY:-none}, floor read at $MOPS_PYTHON" > REFUSAL; finish 33
+fi
+CPU_PROBE=$(cpu_loop "$W/cpu_loop.json" "$W/logs/cpu_loop.log")
+read -r CPU_PY_LOOP CPU_MOPS <<< "${CPU_PROBE:-none none}"
+if [ "$CPU_PY_LOOP" != "$CPU_PY" ] || [ ! -s "$W/cpu_loop.json" ] || ! python -c "float('$CPU_MOPS')" 2>/dev/null; then
+  echo "CPU_LOOP python=$CPU_PY mops=failed floor=$MOPS_FLOOR" | tee -a summary.txt; tail -5 logs/cpu_loop.log
+  say "CPU LOOP FAILED: the kit's step, not the host (logs/cpu_loop.log)"; finish 9
+fi
 echo "CPU_LOOP python=$CPU_PY mops=$CPU_MOPS floor=$MOPS_FLOOR" | tee -a summary.txt
-python -c "import sys; sys.exit(0 if '$CPU_PY' == '$MOPS_PYTHON' and float('$CPU_MOPS' or 0) >= $MOPS_FLOOR else 1)" 2>/dev/null \
+python -c "import sys; sys.exit(0 if float('$CPU_MOPS') >= $MOPS_FLOOR else 1)" \
   || { say "REFUSED: the host's single-thread loop (python $CPU_PY, $CPU_MOPS Mops/s; floor $MOPS_FLOOR at python $MOPS_PYTHON)"
        echo "refused: cpu loop python $CPU_PY $CPU_MOPS Mops/s, floor $MOPS_FLOOR" > REFUSAL; finish 33; }
 # ---- refusals before anything is installed or fetched: CUDA, the torch pin, the card, the disk, the host RAM
@@ -187,12 +203,23 @@ for rel in $SEGMENTS; do
   k=$((k + 1))
   can_run $NEED_SEG "segment $k" || continue
   AL=$(step_alarm 900); say "segment $k: release $rel (alarm=$AL)"
-  (cd $W && env -u PYTHONPATH E4B_SHA=$E4B_SHA perl -e "alarm $AL; exec @ARGV" $W/venv-$rel/bin/python $W/rdf_seg.py \
-     --release $rel --segment $k --model "$SNAP" --revision "$REV" --data $W/data.json --outdir $W) > logs/seg$k.log 2>&1
+  # the segment in the background (its process id is the python's: the subshell, env and perl each exec), and beside it,
+  # never inside it, the memory sampler (Amendment 2, 1); the segment's exit code is wait's
+  (cd $W && exec env -u PYTHONPATH E4B_SHA=$E4B_SHA perl -e "alarm $AL; exec @ARGV" $W/venv-$rel/bin/python $W/rdf_seg.py \
+     --release $rel --segment $k --model "$SNAP" --revision "$REV" --data $W/data.json --outdir $W) > logs/seg$k.log 2>&1 &
+  SEG_PID=$!
+  python $W/rdf_rss_sampler.py --pid $SEG_PID --segment $k --out $W/seg${k}_rss_peak.json --interval $RSS_INTERVAL_S \
+    > logs/rss_sampler_$k.log 2>&1 &
+  SMP_PID=$!
+  wait $SEG_PID
   rc=$?
-  { echo "segment $k ($rel) rc=$rc"; grep -a "^RDH_LOAD\|^RDH_STOP\|^RDH_SEGMENT\|^RDF_RSS" logs/seg$k.log | cut -c1-400; } | tee -a summary.txt
+  wait $SMP_PID || echo "segment $k: the memory sampler exited $? (REPORTING only)" >> summary.txt
+  { echo "segment $k ($rel) rc=$rc"; grep -a -h "^RDH_LOAD\|^RDH_STOP\|^RDH_SEGMENT\|^RDF_RSS" logs/seg$k.log logs/rss_sampler_$k.log | cut -c1-400; } | tee -a summary.txt
   [ "$rc" = 0 ] || tail -5 logs/seg$k.log | cut -c1-300 | tee -a summary.txt
 done
+# ---- the CPU loop again, after the segments and before the closing proofs (REPORTING only; no rule reads it, and its
+# failure is recorded, never a refusal)
+CPU_POST=$(cpu_loop "$W/cpu_loop_post.json" "$W/logs/cpu_loop_post.log"); echo "CPU_LOOP_POST ${CPU_POST:-failed}" | tee -a summary.txt
 # ---- the closing proofs: the installed bytes after the last segment (the reducer requires both files per venv)
 for t in A N; do
   if [ "$t" = A ]; then V=$OLD_VERSION; else V=$RDH_NEW_VERSION; fi
@@ -200,8 +227,6 @@ for t in A N; do
     > $W/release_proof_${t}_post.jsonl 2> logs/release_proof_${t}_post.log \
     && echo "RELEASE PROOF (post) OK venv-$t" | tee -a summary.txt || { echo "RELEASE PROOF (post) FAILED venv-$t" | tee -a summary.txt; cat logs/release_proof_${t}_post.log; }
 done
-# ---- the CPU loop again, after the segments (REPORTING only; no rule reads it)
-CPU_POST=$(cpu_loop "$W/cpu_loop_post.json"); echo "CPU_LOOP_POST ${CPU_POST:-none}" | tee -a summary.txt
 say "reduce"; $PYN $W/rdf_reduce.py --dir $W --out $W/verdict.json --new-version "$RDH_NEW_VERSION" \
   --new-wheel-sha256 "$RDH_NEW_WHEEL_SHA256" 2>&1 | tee -a summary.txt
 [ "${PIPESTATUS[0]}" = 0 ] && [ -s $W/verdict.json ] || { say "REDUCER FAILED"; finish 22; }

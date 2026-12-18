@@ -7,6 +7,8 @@ it) and calls ``rdh_box.main()`` with this process's arguments, which is what ``
 segment's ``--outdir`` (REPORTING; no rule reads it): ``VmHWM`` (peak resident set), ``VmRSS``, ``RssAnon``,
 ``RssFile`` and ``RssShmem`` at the end of the segment, in bytes, and ``ru_maxrss``. Then it returns ``main()``'s exit
 code, or re-raises what ``main()`` raised. A failure to read or write the record never changes the segment's outcome.
+The import of ``rdh_box`` is inside that ``try``, so an import that fails still leaves a record. The values are read at
+the segment's end (teardown); the split near the peak is ``rdf_rss_sampler.py``'s (Amendment 2).
 
     python rdf_seg.py --release A|N --segment K --model DIR --data data.json --outdir DIR [--revision SHA]
 """
@@ -66,9 +68,12 @@ def write_record(argv, outcome):
 
 
 def main(argv=None):
-    argv = sys.argv[1:] if argv is None else list(argv)
-    import rdh_box
+    if argv is None:
+        argv = sys.argv[1:]
+        sys.argv[0] = os.path.join(HERE, "rdh_box.py")      # the box's own argparse names its program as before
+    argv = list(argv)
     try:
+        import rdh_box                                      # inside the try: a failed import still leaves a record
         rc = rdh_box.main(argv)
     except SystemExit as e:
         write_record(argv, f"SystemExit {e.code!r}"[:300])

@@ -1,9 +1,10 @@
 # Names as the BOX sees them after staging (flat in $W, /root/rdf on a rental). The box runs `sha256sum -c` on this file;
 # rdf_drive.sh and tests/test_rdf_kit.py resolve each name (rdf_* to bench/rdf, rdh_* and the proofs to bench/rdh,
 # p140_box.py to bench/p140, host_facts.py to bench/common) and compare.
-421fa3f54e442b19fb420f96cefade9e099211d64e87fa239b844b9821e9195d  rdf_run.sh
-98420fe78269969917a4f1aaad661a256c5051c595e25bab6e0429ea5c348100  rdf_reduce.py
-7c35356471e90e405d7fc5c87b378b6e9cda4f99d1311d155cd17e3a6a6254c8  rdf_seg.py
+5301104530f8feaa914e3b114511fd9ed599a8df5ba0f60c7da14dfbf0104e53  rdf_run.sh
+9ba1ee16f432ef7680c7cc1c98a3c19def6f3769b39d37b861a10980e9de817d  rdf_reduce.py
+c494ac40b031cc6c956102147746bc1fe08407f550db0ce7d54d22953b4cccfa  rdf_seg.py
+bd56fbd31f67bbd0272ec5557bc021304047f71b0db79b980cadfa9a61960928  rdf_rss_sampler.py
 d94f90853b339fa585683ad76322af15c66a3fc07d84439ee2a68d12a53aa536  rdh_venv.sh
 7e6eb733e34dcbb1b88d6ea513e0ac777f42b7ca913ffa6711aca29c0c080997  rdh_box.py
 3a485426f5e0dd693b9f427c4a9bfca6e61d5464c43f55c6f0e5e909bd3aa34d  rdh_reduce.py

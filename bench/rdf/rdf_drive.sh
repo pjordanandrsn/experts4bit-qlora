@@ -11,7 +11,8 @@
 #   * the run id must be one the registration declares: rdf-5090-1..3 (the reading and its two spares) or a retry id
 #     rdf-5090-r1..r8 (in place of an id whose box did not start or was refused before its first install); any other is
 #     refused. There is no dry mode on a box (no GPU pre-flight is registered);
-#   * the box's exit 33 (the CPU floor) is passed through, with RDH's codes.
+#   * the box's exit 33 (the CPU floor) is passed through, with RDH's codes;
+#   * it stages no Hugging Face token: it refuses unless HF_TOKEN_FILE is /dev/null (Amendment 2, 2).
 # It starts the lane detached under a fresh nonce, polls TP_DONE.<nonce> with a heartbeat and the shared launch-identity
 # liveness check (bench/common/lane_liveness.sh), fetches the receipts with links refused (rule 8 of
 # bench/common/README.md) -- never the checkpoint or the venvs -- and exits through bench/common/drive_tail.sh.
@@ -27,6 +28,8 @@ case "$RUN_ID" in
   rdf-5090-[1-3]|rdf-5090-r[1-8]) ;;
   *) say "refusing: run id $RUN_ID is not declared (rdf-5090-1..3, rdf-5090-r1..r8)"; exit 78;;
 esac
+# ---- no Hugging Face token (Amendment 2, 2): the checkpoint is ungated and every pull is anonymous
+[ "${HF_TOKEN_FILE:-}" = /dev/null ] || { say "refusing: HF_TOKEN_FILE is '${HF_TOKEN_FILE:-unset}'; RDF stages no token, it must be /dev/null (Amendment 2)"; exit 78; }
 # ---- the new release's launch parameters (RDH-PREREG.md, "The release pins")
 RDH_NEW_VERSION=${RDH_NEW_VERSION:-}; RDH_NEW_WHEEL_SHA256=${RDH_NEW_WHEEL_SHA256:-}; RDH_NEW_TAG_COMMIT=${RDH_NEW_TAG_COMMIT:-}
 [ "$RDH_NEW_VERSION" = 0.59.0 ] || { say "refusing: RDH_NEW_VERSION='$RDH_NEW_VERSION'; a reading of RDF reads 0.59.0"; exit 78; }
@@ -44,7 +47,7 @@ source "$REPO/bench/common/drive_tail.sh" || { say "refusing: missing bench/comm
 DATA_SHA=68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5
 RDF_DATA=${RDF_DATA:-$HOME/p140-data/data.json}
 [ "$(basename "$RDF_DATA")" = data.json ] || { say "refusing: RDF_DATA must be a file named data.json"; exit 78; }
-STAGE="$HERE/rdf_run.sh $HERE/rdf_reduce.py $HERE/rdf_seg.py $RDH/rdh_venv.sh $RDH/rdh_box.py $RDH/rdh_reduce.py $RDH/provenance.py $RDH/release_proof.py $REPO/bench/p140/p140_box.py $REPO/bench/common/host_facts.py $HERE/staged.sha256 $RDF_DATA"
+STAGE="$HERE/rdf_run.sh $HERE/rdf_reduce.py $HERE/rdf_seg.py $HERE/rdf_rss_sampler.py $RDH/rdh_venv.sh $RDH/rdh_box.py $RDH/rdh_reduce.py $RDH/provenance.py $RDH/release_proof.py $REPO/bench/p140/p140_box.py $REPO/bench/common/host_facts.py $HERE/staged.sha256 $RDF_DATA"
 for f in $STAGE; do [ -s "$f" ] || { say "refusing: staged piece missing: $f"; exit 78; }; done
 # staged.sha256 names the files as the BOX will see them (flat); resolve each name to its source and compare hashes
 # (the same case as tests/test_rdf_kit.py, which runs this check in CI where it costs nothing).
@@ -52,7 +55,7 @@ sha_of(){ (sha256sum "$1" 2>/dev/null || shasum -a 256 "$1") | cut -d" " -f1; }
 while read -r want name; do
   case "$want" in \#*|"") continue;; esac
   case "$name" in
-    rdf_run.sh|rdf_reduce.py|rdf_seg.py) src="$HERE/$name";;
+    rdf_run.sh|rdf_reduce.py|rdf_seg.py|rdf_rss_sampler.py) src="$HERE/$name";;
     rdh_venv.sh|rdh_box.py|rdh_reduce.py|provenance.py|release_proof.py) src="$RDH/$name";;
     p140_box.py) src="$REPO/bench/p140/p140_box.py";;
     host_facts.py) src="$REPO/bench/common/host_facts.py";;
@@ -68,7 +71,6 @@ E4B_SHA=$(git -C "$REPO" rev-parse HEAD 2>/dev/null) || { say "refusing: cannot 
 [ -z "$(git -C "$REPO" status --porcelain 2>/dev/null)" ] || { say "refusing: $REPO is dirty -- the recorded kit commit would not describe this tree"; exit 78; }
 RUN_DIR=$E4B_RENT_RUN_DIR; DEADLINE=$E4B_RENT_DEADLINE_EPOCH
 POLL=${RDF_POLL_S:-60}; W=/root/rdf
-HF_TOKEN_FILE=${HF_TOKEN_FILE:-$HOME/.config/hf/token}
 HOST=$E4B_RENT_SSH_HOST; PORT=$E4B_RENT_SSH_PORT; WHERE="$HOST:$PORT"
 SSH="ssh -o BatchMode=yes $E4B_RENT_SSH_OPTS -o ConnectTimeout=30 -o ServerAliveInterval=30 -p $PORT root@$HOST"
 SCP="scp -q -o BatchMode=yes $E4B_RENT_SSH_OPTS -P $PORT"
@@ -100,12 +102,7 @@ got=$(sha_of "$RDF_DATA")
 say "run $RUN_ID nonce=$NONCE -> $WHERE; kit $E4B_SHA (the launch tree, never installed); releases 0.58.1 and $RDH_NEW_VERSION (wheel $RDH_NEW_WHEEL_SHA256, tag commit $RDH_NEW_TAG_COMMIT); receipts -> $RUN_DIR/rdf; deadline $DEADLINE"
 box "rm -rf -- $W && mkdir -p $W/logs /root/.cache/huggingface" || { say "stage failed: remote cleanup"; exit 20; }
 box_stage || { say "stage failed: copy"; exit 20; }
-if [ -s "$HF_TOKEN_FILE" ]; then   # authenticated pulls (unauthenticated shards throttle); the token never appears on a command line
-  $SCP "$HF_TOKEN_FILE" "root@$HOST:/root/.cache/huggingface/token" && $SSH "chmod 600 /root/.cache/huggingface/token" || { say "stage failed: hf token"; exit 20; }
-  say "hf token staged"
-else
-  say "no hf token file at $HF_TOKEN_FILE -- pulls run unauthenticated (the checkpoint is ungated)"
-fi
+say "no hf token staged (Amendment 2): pulls run unauthenticated (the checkpoint is ungated)"
 LANE_STARTED_AT=$(date +%s)
 # The launch streams the shared liveness helper ahead of the start, so the child's PID and /proc identity are recorded in
 # the same shell that started it (bench/common/README.md, "Rental lane liveness"); the helper is never staged.

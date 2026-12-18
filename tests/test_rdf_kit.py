@@ -21,7 +21,7 @@ RDF = REPO / "bench" / "rdf"
 RDH = REPO / "bench" / "rdh"
 PRE = (RDF / "RDF-PREREG.md").read_text()
 RDH_READING = RDH / "receipts" / "rdh-5090-2"
-SOURCES = {"rdf_run.sh": RDF, "rdf_reduce.py": RDF, "rdf_seg.py": RDF, "rdh_venv.sh": RDH, "rdh_box.py": RDH, "rdh_reduce.py": RDH,
+SOURCES = {"rdf_run.sh": RDF, "rdf_reduce.py": RDF, "rdf_seg.py": RDF, "rdf_rss_sampler.py": RDF, "rdh_venv.sh": RDH, "rdh_box.py": RDH, "rdh_reduce.py": RDH,
            "provenance.py": RDH, "release_proof.py": RDH, "p140_box.py": REPO / "bench" / "p140",
            "host_facts.py": REPO / "bench" / "common"}
 
@@ -115,7 +115,7 @@ def test_rdfs_reducer_on_rdhs_own_receipts_reads_every_q5_same(tmp_path):
 
 def _cpu_snippet():
     run = (RDF / "rdf_run.sh").read_text()
-    m = re.search(r"<<'PYC' 2>/dev/null \| tail -1\n(import json, sys\nimport host_facts\n.*?)\nPYC\n", run, re.S)
+    m = re.search(r"<<'PYC' 2>>\"\$2\" \| tail -1\n(import json, sys\nimport host_facts\n.*?)\nPYC\n", run, re.S)
     assert m, "the CPU loop's python is not where the test expects it"
     return m.group(1)
 
@@ -132,12 +132,15 @@ def test_the_cpu_snippet_calls_host_facts_three_times_and_keeps_the_largest(tmp_
     assert r.stdout.split() == [str(rec["python"]), f"{rec['mops']:.2f}"]
 
 
-def _stand_in_python(bin_dir, py, mops):
-    """`python` for the runner: the CPU snippet runs for real with host_facts' loop stood in (a fixed reading, a fixed
-    python), the CUDA probe reports no torch (the runner then exits 10, after the floor), `python -c` is the real one."""
+def _stand_in_python(bin_dir, py, mops, cuda="no-torch ImportError"):
+    """`python` for the runner. `python -c` asking for the version prints ``py``; the CPU snippet runs for real with
+    host_facts' loop replaced by ``lambda: <mops>`` (``mops`` is an expression: a number, or one that raises) and the
+    version by ``py``; the CUDA probe prints ``cuda``; the tag check (it reads api.github.com) fails, so a run that passes
+    every floor stops there (exit 9) and never reaches an install; any other `python -c` is the real one."""
     real = sys.executable
     f = bin_dir / "python"
     f.write_text(f"""#!/bin/bash
+if [ "$1" = "-c" ] && [ "$2" = 'import sys; print(sys.version_info[0] * 100 + sys.version_info[1])' ]; then echo {py}; exit 0; fi
 if [ "$1" = "-" ]; then
   code=$(cat)
   if printf '%s' "$code" | grep -q '^import host_facts$'; then
@@ -145,14 +148,21 @@ if [ "$1" = "-" ]; then
       -e 's/sys.version_info\\[0\\] \\* 100 + sys.version_info\\[1\\]/{py}/')
     exec "{real}" "$@" <<< "$code"
   fi
-  echo "no-torch ImportError"; exit 0
+  if printf '%s' "$code" | grep -q 'api.github.com'; then echo "tag check: no network in the test" >&2; exit 7; fi
+  echo "{cuda}"; exit 0
 fi
 exec "{real}" "$@"
 """)
     f.chmod(f.stat().st_mode | stat.S_IEXEC)
 
 
-def _run_runner(tmp_path, py, mops):
+def _shim(bin_dir, name, body):
+    f = bin_dir / name
+    f.write_text("#!/bin/bash\n" + body)
+    f.chmod(f.stat().st_mode | stat.S_IEXEC)
+
+
+def _run_runner(tmp_path, py, mops, cuda="no-torch ImportError", mem_kib=None):
     w = tmp_path / "w"
     w.mkdir()
     for name, src in SOURCES.items():
@@ -160,7 +170,18 @@ def _run_runner(tmp_path, py, mops):
     shutil.copy(RDF / "staged.sha256", w / "staged.sha256")
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    _stand_in_python(bin_dir, py, mops)
+    _stand_in_python(bin_dir, py, mops, cuda)
+    if mem_kib is not None:                     # past the CUDA probe: a card, a disk and a host RAM of our choosing
+        _shim(bin_dir, "nvidia-smi", 'case "$*" in *name,memory*) echo "NVIDIA GeForce RTX 5090, 32607 MiB, 595, 12.0, 5, 16";;'
+                                     ' *) echo "NVIDIA GeForce RTX 5090";; esac\n')
+        _shim(bin_dir, "lscpu", 'echo "Model name: test"\n')
+        _shim(bin_dir, "free", 'echo "Mem: 1 1 1"\n')
+        _shim(bin_dir, "df", 'case "$*" in *--output=avail*) printf "Avail\\n500G\\n";; *) echo "fs 500G 1G 499G 1% /w";; esac\n')
+        meminfo = tmp_path / "meminfo"
+        meminfo.write_text(f"MemTotal:       {mem_kib} kB\nMemFree:        1 kB\n")
+        real_awk = shutil.which("awk")
+        _shim(bin_dir, "awk", f'args=(); for a in "$@"; do [ "$a" = /proc/meminfo ] && a="{meminfo}"; args+=("$a"); done\n'
+                              f'exec "{real_awk}" "${{args[@]}}"\n')
     env = {"PATH": f"{bin_dir}:{os.environ['PATH']}", "RDF_HOME": str(w), "RDF_RUN_NONCE": "n" * 8,
            "RDF_RUN_ID": "rdf-5090-1", "RDF_DEADLINE_EPOCH": "9999999999", "RDF_INSTANCE_ID": "i", "E4B_SHA": "c" * 40,
            "RDH_NEW_VERSION": "0.59.0", "RDH_NEW_WHEEL_SHA256": "a" * 64, "RDH_NEW_TAG_COMMIT": "b" * 40}
@@ -168,9 +189,11 @@ def _run_runner(tmp_path, py, mops):
     return r, w
 
 
-@pytest.mark.skipif(shutil.which("sha256sum") is None, reason="the runner checks its staged files with sha256sum")
-@pytest.mark.parametrize("py,mops,rc", [(311, 29.99, 33), (310, 45.0, 33), (312, 45.0, 33), (311, 30.0, 10),
-                                         (311, 38.86, 10)])
+_NEED_SHA = pytest.mark.skipif(shutil.which("sha256sum") is None, reason="the runner checks its staged files with sha256sum")
+
+
+@_NEED_SHA
+@pytest.mark.parametrize("py,mops,rc", [(311, 29.99, 33), (311, 30.0, 10), (311, 38.86, 10)])
 def test_the_runner_refuses_under_the_cpu_floor_before_the_cuda_probe(tmp_path, py, mops, rc):
     r, w = _run_runner(tmp_path, py, mops)
     assert r.returncode == rc, (r.stdout, r.stderr)
@@ -184,6 +207,40 @@ def test_the_runner_refuses_under_the_cpu_floor_before_the_cuda_probe(tmp_path, 
         assert not (w / "venv-A").exists() and not (w / "venv-N").exists()
     else:
         assert summary.index("CPU_LOOP") < summary.index("CUDA_PROBE no-torch")
+
+
+@_NEED_SHA
+@pytest.mark.parametrize("py", [310, 312])
+def test_another_python_is_a_host_refusal_read_before_the_loop(tmp_path, py):
+    r, w = _run_runner(tmp_path, py, 45.0)
+    assert r.returncode == 33, (r.stdout, r.stderr)
+    assert f"CPU_LOOP python={py} mops=none" in (w / "summary.txt").read_text()
+    assert not (w / "cpu_loop.json").exists() and "floor read at 311" in (w / "REFUSAL").read_text()
+
+
+@_NEED_SHA
+def test_the_loops_own_failure_is_the_kits_not_the_hosts(tmp_path):
+    """Amendment 2, 3: a loop that raises (here host_facts' function raises) is exit 9 with its error logged, never 33."""
+    r, w = _run_runner(tmp_path, 311, "[][0]")
+    assert r.returncode == 9, (r.stdout, r.stderr)
+    assert "IndexError" in (w / "logs" / "cpu_loop.log").read_text()
+    assert "CPU LOOP FAILED" in r.stdout and not (w / "REFUSAL").exists()
+    assert "CUDA_PROBE" not in (w / "summary.txt").read_text()
+
+
+@_NEED_SHA
+@pytest.mark.parametrize("gib,rc", [(95, 16), (96, 9), (128, 9)])
+def test_the_host_ram_floor_is_96_gib_and_runs(tmp_path, gib, rc):
+    """Amendment 1: past the CPU floor and a stand-in card and disk, MemTotal 95 GiB refuses (16); 96 passes on to the
+    guard fit and the tag check, which the stand-in fails (9) so nothing is installed."""
+    r, w = _run_runner(tmp_path, 311, 40.0, cuda="ok torch=2.8.0+cu128 cc=12.0 sms=170", mem_kib=gib * 1048576)
+    assert r.returncode == rc, (r.stdout[-3000:], r.stderr[-2000:])
+    summary = (w / "summary.txt").read_text()
+    if rc == 16:
+        assert f"ram {gib} GiB" in (w / "REFUSAL").read_text() and "GUARD_FIT" not in summary
+    else:
+        assert "GUARD_FIT" in summary and "TAG CHECK FAILED" in r.stdout and not (w / "REFUSAL").exists()
+        assert not (w / "venv-A").exists()
 
 
 def test_the_runner_refuses_a_set_lever_before_anything_else(tmp_path):
@@ -211,21 +268,32 @@ def test_the_runner_is_rdhs_with_the_registered_changes():
     assert "$W/venv-$rel/bin/python $W/rdh_box.py" not in run
     assert "finish 33" in run and "$W/rdf_reduce.py --dir $W --out $W/verdict.json" in run
     assert "$W/rdh_reduce.py --self-test" in run and "$W/rdf_reduce.py --self-test" in run
-    assert 'cpu_loop "$W/cpu_loop_post.json"' in run
+    assert 'cpu_loop "$W/cpu_loop_post.json" "$W/logs/cpu_loop_post.log"' in run
+    # the second reading sits after the segments and before the closing proofs (the registration's order)
+    assert run.index("for rel in $SEGMENTS") < run.index('cpu_loop "$W/cpu_loop_post.json"') < run.index(
+        "# ---- the closing proofs")
+    # each segment runs from $W (RDH's box and p140_box are imported from there) and the sampler watches it from outside
+    seg = run[run.index("for rel in $SEGMENTS"):run.index("\ndone\n", run.index("for rel in $SEGMENTS"))]
+    assert "(cd $W && exec env -u PYTHONPATH E4B_SHA=$E4B_SHA perl" in seg and "> logs/seg$k.log 2>&1 &" in seg
+    assert "rdf_rss_sampler.py --pid $SEG_PID" in seg and "wait $SEG_PID\n  rc=$?" in seg
+    assert "RSS_INTERVAL_S=5" in run
     # the floor sits after the staged files are checked and before the CUDA probe
     assert run.index("sha256sum -c staged.sha256") < run.index('cpu_loop "$W/cpu_loop.json"') < run.index("CUDA_PROBE=$(")
 
 
-def _drive(env_extra, tmp_path):
+def _drive(env_extra, tmp_path, drop=()):
     data = tmp_path / "data.json"
     data.write_text("[]")
     env = {k: v for k, v in os.environ.items() if not k.startswith(("E4B_RENT_", "RDH_", "RDF_", "E4B_SHA"))}
     env["RDF_DATA"] = str(data)
+    env["HF_TOKEN_FILE"] = "/dev/null"
     env.update({"E4B_RENT_SSH_HOST": "h", "E4B_RENT_SSH_PORT": "1", "E4B_RENT_SSH_OPTS": "-o x=y",
                 "E4B_RENT_RUN_DIR": str(tmp_path), "E4B_RENT_DEADLINE_EPOCH": "9999999999",
                 "E4B_RENT_INSTANCE_ID": "i", "RDF_DRIVE_DRYRUN": "1", "E4B_RENT_RUN_ID": "rdf-5090-1",
                 "RDH_NEW_VERSION": "0.59.0", "RDH_NEW_WHEEL_SHA256": "a" * 64, "RDH_NEW_TAG_COMMIT": "b" * 40})
     env.update(env_extra)
+    for k in drop:
+        env.pop(k, None)
     return subprocess.run(["bash", str(RDF / "rdf_drive.sh")], env=env, capture_output=True, text=True, timeout=60)
 
 
@@ -256,6 +324,24 @@ def test_the_driver_accepts_the_declared_ids_and_forwards_the_parameters(tmp_pat
     assert r.returncode == 0, (r.stdout, r.stderr)
     assert f"RDF_RUN_ID={run_id}" in r.stdout and "RDH_NEW_VERSION=0.59.0" in r.stdout
     assert "bash rdf_run.sh" in r.stdout and "/root/rdf" in r.stdout
+
+
+@pytest.mark.parametrize("token", [None, "", "/root/.config/hf/token", "/dev/null2"])
+def test_the_driver_refuses_any_token_file_but_dev_null(tmp_path, token):
+    """Amendment 2, 2: no token is staged; the driver refuses unless HF_TOKEN_FILE is exactly /dev/null."""
+    tok = tmp_path / "token"
+    tok.write_text("hf_xxx")
+    extra = {"HF_TOKEN_FILE": str(tok) if token == "/root/.config/hf/token" else token}
+    if token is None:
+        r = _drive({}, tmp_path, drop=("HF_TOKEN_FILE",))
+    else:
+        r = _drive(extra, tmp_path)
+    assert r.returncode == 78 and "RDF stages no token" in r.stdout, (r.stdout, r.stderr)
+
+
+def test_the_driver_has_no_token_staging_branch():
+    drive = (RDF / "rdf_drive.sh").read_text()
+    assert "huggingface/token" not in drive and "$HOME/.config/hf/token" not in drive
 
 
 def test_the_driver_stages_every_checked_file_and_passes_33_through():
@@ -333,3 +419,102 @@ def test_the_wrapper_runs_rdhs_real_box_laid_out_as_on_the_box(tmp_path):
     r = subprocess.run([sys.executable, str(tmp_path / "rdf_seg.py"), "--self-test"], cwd=tmp_path, capture_output=True,
                        text=True, timeout=120, env={**os.environ, "PYTHONPATH": ""})
     assert r.returncode == 0 and "self-test OK" in r.stdout, (r.stdout[-2000:], r.stderr[-2000:])
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="/proc/self/status is Linux's")
+def test_the_wrapper_reads_after_the_segment_not_before(tmp_path):
+    """A stand-in main that touches 64 MiB: the record's peak covers it, so it was read after main() ran."""
+    got, log, rec = _wrapped(tmp_path, "b = bytearray(64 << 20); b[::4096] = b'x' * len(b[::4096]); return 0")
+    assert got == 0, log
+    assert rec["status"]["VmHWM"] >= 64 << 20, rec
+
+
+def test_a_failed_import_of_the_box_still_leaves_a_record(tmp_path):
+    shutil.copy(RDF / "rdf_seg.py", tmp_path / "rdf_seg.py")
+    (tmp_path / "rdh_box.py").write_text("raise ImportError('no p140_box')\n")
+    out = tmp_path / "out"
+    out.mkdir()
+    r = subprocess.run([sys.executable, str(tmp_path / "rdf_seg.py"), "--segment", "4", "--release", "A", "--outdir",
+                        str(out)], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 1 and "no p140_box" in r.stderr, (r.stdout, r.stderr)
+    assert json.loads((out / "seg4_rss.json").read_text())["outcome"] == "ImportError"
+
+
+def test_the_boxs_own_argument_errors_name_rdh_box(tmp_path):
+    for name in ("rdf_seg.py", "rdh_box.py", "p140_box.py"):
+        shutil.copy(SOURCES[name] / name, tmp_path / name)
+    r = subprocess.run([sys.executable, str(tmp_path / "rdf_seg.py"), "--release", "X"], capture_output=True, text=True,
+                       timeout=120, env={**os.environ, "PYTHONPATH": ""})
+    assert r.returncode == 2 and r.stderr.startswith("usage: rdh_box.py"), r.stderr[-500:]
+
+
+# ---- Amendment 2: the out-of-process sampler ----------------------------------------------------------------------------
+
+def _sampler():
+    spec = importlib.util.spec_from_file_location("rdf_rss_sampler_under_test", RDF / "rdf_rss_sampler.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _fake_proc(root, pid, rss_kib_seq, start="777", reuse_at=None):
+    """A /proc of one process whose VmRSS walks ``rss_kib_seq``, one value per read; the process is gone after it."""
+    d = root / str(pid)
+    d.mkdir(parents=True)
+    state = {"i": 0}
+
+    def tick():
+        i = state["i"]
+        if i >= len(rss_kib_seq):
+            shutil.rmtree(d, ignore_errors=True)
+            return
+        st = start if reuse_at is None or i < reuse_at else "999"
+        (d / "stat").write_text(f"{pid} (python x) S " + " ".join(["0"] * 18) + f" {st} 0 0\n")
+        rss = rss_kib_seq[i]
+        (d / "status").write_text(f"Name:\tpython\nVmHWM:\t{max(rss_kib_seq[:i + 1])} kB\nVmRSS:\t{rss} kB\n"
+                                  f"RssAnon:\t{rss // 2} kB\nRssFile:\t{rss - rss // 2 - 1} kB\nRssShmem:\t1 kB\n")
+        state["i"] += 1
+    tick()
+    return tick
+
+
+def test_the_sampler_keeps_the_largest_sample_with_its_split(tmp_path):
+    mod = _sampler()
+    tick = _fake_proc(tmp_path, 42, [100, 900, 400, 300])
+    rec = mod.sample(42, 5.0, str(tmp_path), clock=lambda: 0.0, sleep=lambda s: tick())
+    assert rec["samples"] == 4 and rec["ended"] == "process gone"
+    assert rec["peak"]["VmRSS"] == 900 * 1024 and rec["peak"]["RssAnon"] == 450 * 1024
+    assert rec["peak"]["RssFile"] == 449 * 1024 and rec["peak"]["RssShmem"] == 1024 and rec["last_vmhwm"] == 900 * 1024
+
+
+def test_the_sampler_stops_when_the_pid_names_another_process(tmp_path):
+    mod = _sampler()
+    tick = _fake_proc(tmp_path, 43, [100, 200, 5000, 6000], reuse_at=2)
+    rec = mod.sample(43, 5.0, str(tmp_path), clock=lambda: 0.0, sleep=lambda s: tick())
+    assert rec["ended"] == "pid reused" and rec["samples"] == 2 and rec["peak"]["VmRSS"] == 200 * 1024
+
+
+def test_the_sampler_on_a_process_that_is_already_gone(tmp_path):
+    rec = _sampler().sample(44, 5.0, str(tmp_path), sleep=lambda s: None)
+    assert rec["samples"] == 0 and rec["peak"] is None and rec["ended"] == "process gone"
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="/proc is Linux's")
+def test_the_sampler_watches_a_real_process_from_outside(tmp_path):
+    child = subprocess.Popen([sys.executable, "-c", "import time; b = bytearray(96 << 20); b[::4096] = b'x' * "
+                              "len(b[::4096]); time.sleep(1.5)"])
+    out = tmp_path / "seg5_rss_peak.json"
+    r = subprocess.run([sys.executable, str(RDF / "rdf_rss_sampler.py"), "--pid", str(child.pid), "--segment", "5",
+                        "--out", str(out), "--interval", "0.2"], capture_output=True, text=True, timeout=60)
+    child.wait()
+    assert r.returncode == 0, r.stderr
+    rec = json.loads(out.read_text())
+    assert rec["segment"] == 5 and rec["samples"] >= 2 and rec["peak"]["VmRSS"] >= 96 << 20
+    assert rec["peak"]["RssAnon"] >= 96 << 20 and rec["ended"] in ("process gone", "pid reused")
+
+
+def test_q5_needs_both_halves():
+    red = _reducer()
+    assert red.cross([0.93, 1.0], [1.0, 1.0])["verdict"] == "INCONCLUSIVE"
+    assert red.cross([1.07, 1.0], [1.0, 1.0])["verdict"] == "INCONCLUSIVE"
+    assert red.cross([0.93, 0.93], [1.0, 1.0])["verdict"] == "SMALLER"

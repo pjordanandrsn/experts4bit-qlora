@@ -13,7 +13,8 @@ with three changes:
   inside ``[0.97 / 1.03, 1.03 / 0.97]``, SMALLER below, LARGER above, INCONCLUSIVE when the halves disagree.
 
 ``cpu_loop_post.json`` (the reading after the segments) and ``seg<k>_rss.json`` (each segment's resident memory at its
-end, written by ``rdf_seg.py``; RDF-PREREG-AMENDMENT-1.md) are REPORTING, copied into the verdict, and no rule reads
+end, written by ``rdf_seg.py``; RDF-PREREG-AMENDMENT-1.md) and ``seg<k>_rss_peak.json`` (the out-of-process sampler's
+largest sample; Amendment 2) are REPORTING, copied into the verdict, and no rule reads
 them.
 
     python rdf_reduce.py --dir DIR --out verdict.json --new-version 0.59.0 --new-wheel-sha256 HEX [--rehearsal]
@@ -90,23 +91,25 @@ def cross(vals, ref):
     return {"R": r, "verdict": verdict, "bar": [Q5_LO, Q5_HI], "S_RDH": list(ref)}
 
 
-def read_rss(d):
-    """The eight segments' memory records (REPORTING); a missing or unreadable one is named, never a reason."""
+def read_rss(d, suffix="rss"):
+    """The eight segments' memory records (REPORTING): ``seg<k>_rss.json`` (the wrapper's, at teardown) or
+    ``seg<k>_rss_peak.json`` (the sampler's, Amendment 2). A missing or unreadable one is named, never a reason."""
     out = {}
     for k in range(1, 9):
         try:
-            with open(os.path.join(d, f"seg{k}_rss.json")) as f:
+            with open(os.path.join(d, f"seg{k}_{suffix}.json")) as f:
                 out[str(k)] = json.load(f)
         except Exception as e:
             out[str(k)] = {"missing": type(e).__name__}
     return out
 
 
-def reduce(segs, missing, new_version, rehearsal=False, proof_reasons=(), cpu=None, cpu_post=None, rss=None):
+def reduce(segs, missing, new_version, rehearsal=False, proof_reasons=(), cpu=None, cpu_post=None, rss=None,
+           rss_peak=None):
     rdh.BANDS = dict(BANDS)
     v = rdh.reduce(segs, missing, new_version, rehearsal, list(proof_reasons) + cpu_reasons(cpu))
     v["lane"] = "RDF"
-    v["cpu_loop"], v["cpu_loop_post"], v["rss"] = cpu, cpu_post, rss
+    v["cpu_loop"], v["cpu_loop_post"], v["rss"], v["rss_peak"] = cpu, cpu_post, rss, rss_peak
     if v["verdict"] != "VALID":
         return v
     q5 = {}
@@ -149,6 +152,8 @@ def self_test():
     assert cross([1.0, 1.2], [1.0, 1.0])["verdict"] == "INCONCLUSIVE"
     assert cross([1.07, 1.07], [1.0, 1.0])["verdict"] == "LARGER" and cross([0.94, 0.94], [1.0, 1.0])["verdict"] == "SMALLER"
     assert cross([0.942, 1.0618], [1.0, 1.0])["verdict"] == "SAME"
+    assert cross([0.93, 1.0], [1.0, 1.0])["verdict"] == "INCONCLUSIVE"            # both halves, never either
+    assert cross([1.07, 1.0], [1.0, 1.0])["verdict"] == "INCONCLUSIVE"
     n += 1
     # the CPU term: missing, under the floor, another python, a non-number -- each VOID, no Q, no Q5
     for cpu in (None, {**GOOD_CPU, "mops": 29.99}, {**GOOD_CPU, "python": 310}, {**GOOD_CPU, "mops": "38"},
@@ -186,6 +191,7 @@ def self_test():
             back = json.load(f)
         assert back["lane"] == "RDF" and back["verdict"] == "VALID" and back["Q5"]["E"]["verdict"] == "SMALLER"
         assert back["rss"]["1"] == {"missing": "FileNotFoundError"}                 # REPORTING: named, never a reason
+        assert back["rss_peak"]["8"] == {"missing": "FileNotFoundError"}
     n += 1
     print(f"rdf_reduce self-test OK ({n} cases)")
     return 0
@@ -205,7 +211,7 @@ def main(argv=None):
     segs, missing = rdh.load(a.dir)
     proofs = [] if a.rehearsal else rdh.check_proofs(a.dir, a.new_version, a.new_wheel_sha256)
     v = reduce(segs, missing, a.new_version, a.rehearsal, proofs, read_cpu(a.dir), read_cpu(a.dir, "cpu_loop_post.json"),
-               read_rss(a.dir))
+               read_rss(a.dir), read_rss(a.dir, "rss_peak"))
     with open(a.out, "w") as f:
         json.dump(v, f, indent=1, sort_keys=True)
     print("RDF_VERDICT " + json.dumps({"verdict": v["verdict"], "reasons": v["reasons"][:5], "Q": v.get("Q"),
