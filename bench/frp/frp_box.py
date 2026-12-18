@@ -73,6 +73,7 @@ def load_pkg(model_dir, device, smoke):
     start = tf32()
     if start != R.TF32_OFF:
         raise SystemExit(f"TF32 is not off at start: {start}")
+    copies = hash_copies([os.path.abspath(__file__), F.__file__, P.__file__, X.__file__, XB.__file__, XF.__file__])
     if not smoke:
         os.environ["E4B_OFFLOAD_STATS"] = "1"
     torch.manual_seed(XF.SEED)
@@ -93,7 +94,14 @@ def load_pkg(model_dir, device, smoke):
     else:
         from experts4bit_qlora.engines.ckpt_offload import enable_checkpoint_offload
         enable_checkpoint_offload(model, explicit=False, mode="reentrant")
-    return tok, pad_id, model, n_fast, off.offload_handles(model), {"enable": record, "tf32_at_start": start}
+    return tok, pad_id, model, n_fast, off.offload_handles(model), {"enable": record, "tf32_at_start": start,
+                                                                      "copies": copies}
+
+
+def hash_copies(paths):
+    """The sha256 of each file the package process runs, by file name, as XFR's load records the bench switch's (FRL's
+    ``Kit.hash_copies``): the box script, the installed option module and the fixtures it imports."""
+    return {os.path.basename(p): hashlib.sha256(open(p, "rb").read()).hexdigest() for p in paths if os.path.isfile(p)}
 
 
 def pkg_calls(model):
@@ -143,7 +151,7 @@ def write_pkg_receipt(outdir, info, toggles, done, model):
     path = os.path.join(outdir, "router_pkg.json")
     with open(path + ".tmp", "w") as f:
         json.dump({"process": "pkg", "rounds_run": done, "toggles": toggles, "enable": info["enable"],
-                   "tf32_at_start": info["tf32_at_start"], "tf32_at_receipt": tf32(),
+                   "copies": info["copies"], "tf32_at_start": info["tf32_at_start"], "tf32_at_receipt": tf32(),
                    "calls_now": pkg_calls(model)}, f, indent=1, default=str)
     os.replace(path + ".tmp", path)
 
@@ -269,6 +277,8 @@ def self_test():
     n += 1
     assert digest([[([1, 2], [-100, 2])]]) == digest([[[[1, 2], [-100, 2]]]]) != digest([[([1, 2], [-100, 3])]])
     assert (REFUSED, CLASS_REFUSED) == (3, 4)
+    got = hash_copies([os.path.abspath(__file__), os.path.join(HERE, "no-such-file.py")])
+    assert list(got) == ["frp_box.py"] and len(got["frp_box.py"]) == 64
     assert arm_fits(100.0, 100.0 + R.ROUND_S_F) and not arm_fits(100.0, 99.0 + R.ROUND_S_F) and arm_fits(1e12, 0.0)
     n += 1
     print(f"frp_box self-test OK ({n} cases)")

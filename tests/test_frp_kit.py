@@ -27,6 +27,7 @@ def _read(*p):
 
 
 PREREG = _read("bench", "frp", "FRP-PREREG.md")
+AMEND1 = _read("bench", "frp", "FRP-PREREG-AMENDMENT-1.md")
 RUNNER = _read("bench", "frp", "frp_run.sh")
 TEMPLATE = json.loads(_read("bench", "frp", "frp_manifest_template.json"))
 
@@ -59,8 +60,29 @@ def test_the_reducer_holds_the_registered_numbers():
         assert text in PREREG, text
 
 
+def test_the_reducer_holds_amendment_1():
+    R = frp_reduce
+    assert R.SELF_PAIR == (0.98, 1.02) and R.COPIES == ("frp_box.py", "fp32_router.py")
+    for hexes in R.XOF_STEP0.values():
+        assert f"`{' '.join(hexes)}`" in AMEND1, hexes
+    for text in ("lie in **[0.98, 1.02]**, inclusive", "question 2 is **UNTESTED**", "**Questions 1 and 3 still read**",
+                 "must differ from `P1`'s", "less `copy_bytes`", "**The host RAM floor returns to 64 GiB,**",
+                 "**26.2-35.7 s** per arm", "`copies`", "requires_grad"):
+        assert text in AMEND1, text
+
+
+def test_public_texts_carry_no_host_terms():
+    """Jordan, 2026-12-18: no provider names, machine ids, pin lists or provider prices in the lane's public text."""
+    texts = {"FRP-PREREG-AMENDMENT-1.md": AMEND1, "frp_run.sh": RUNNER, "frp_box.py": _read("bench", "frp", "frp_box.py"),
+             "frp_reduce.py": _read("bench", "frp", "frp_reduce.py")}
+    for name, text in texts.items():
+        low = text.lower()
+        for word in ("vast", "runpod", "arrakis", "machine id", "exclude_"):
+            assert word not in low, (name, word)
+
+
 def test_the_runner_is_xofs_by_named_substitution():
-    for want in ("lane FRP, BOX side", "frp-olmoe-5090-[1-3]) ;;", "PREMISE_PASSED=99 ", "MIN_RAM_GB=56 ", "MIN_DISK_GB=60",
+    for want in ("lane FRP, BOX side", "frp-olmoe-5090-[1-3]) ;;", "PREMISE_PASSED=109 ", "MIN_RAM_GB=64 ", "MIN_DISK_GB=60",
                  "tests/test_fp32_router.py tests/test_layer_major_xmb.py", "python frp_box.py --process \"$1\"",
                  "box pkg \"$P_ALARM\"", "box frl \"$F_ALARM\" \"$F_DEADLINE\"", "fp32_router as F",
                  "python frp_reduce.py --dir \"$W\"", "finish 40", "unset CUBLAS_WORKSPACE_CONFIG"):
@@ -75,14 +97,14 @@ def test_the_premise_count_is_the_collection():
                         os.path.join(ROOT, "tests", "test_fp32_router.py")], capture_output=True, text=True, cwd=ROOT)
     m = re.search(r"(\d+) tests? collected", r.stdout)
     assert m, r.stdout[-2000:]
-    assert 82 + int(m.group(1)) == 99
+    assert 82 + int(m.group(1)) == 109
 
 
 def test_manifest_template():
     m = TEMPLATE
     assert m["run_id"] == "__FRP_RUN_ID__" and m["work_id"] == "experts4bit-qlora#2297"
     assert m["command"].startswith("HF_TOKEN_FILE=/dev/null ") and "TC1_RUNNER=frp_run.sh" in m["command"]
-    assert m["ram"] == 56 and m["lane_record"]["min_disk_gb"] == 60 and m["usd_per_hour"] == 1.0
+    assert m["ram"] == 64 and m["lane_record"]["min_disk_gb"] == 60 and m["usd_per_hour"] == 1.0
     assert m["lane_record"]["worst_usd"] == 2.9 and m["lane_record"]["lane_ceiling_usd"] == 8.0
     assert m["lane_record"]["run_ids"] == ["frp-olmoe-5090-1", "frp-olmoe-5090-2", "frp-olmoe-5090-3"]
     for g in m["guards"]:
@@ -141,6 +163,7 @@ def test_cpu_rehearsal_of_both_processes_and_the_reducer(tmp_path):
         if process == "pkg":
             rr = json.loads((out / "router_pkg.json").read_text())
             assert rr["rounds_run"] == 1 and rr["toggles"] == ["off"] and rr["enable"]["layers"] == layers
+            assert rr["enable"]["copy_bytes"] > 0 and all(len(rr["copies"][n]) == 64 for n in frp_reduce.COPIES)
             p1 = json.loads((out / "arm_P1-01.json").read_text())
             assert p1["steps"][0]["grads_vs_ref"]["cosine"] == pytest.approx(1.0)   # the reference arm
         else:

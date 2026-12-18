@@ -6,6 +6,12 @@
 under the package option), Q2 (the option's step-0 bytes against the bench switch's), Q3 (the option's step-time cost at
 ``g = 1`` and ``moe_group = 4``'s speed-up under it) and the REPORTING readings.
 
+Amendment 1 (``FRP-PREREG-AMENDMENT-1.md``): only the package process's records can make the reading VOID; a missing,
+failed or mismatched bench-switch process makes Q2 UNTESTED (A1.4). Q2 also needs every ``P1`` and ``P4`` draw to repeat its
+first draw's step-0 bytes (A1.3); Q3 needs each kind's half-``a`` / half-``b`` wall ratio in [0.98, 1.02] (A1.5). Every
+round's ``B1`` step-0 bytes must differ from its ``P1``'s, and ``B1`` starts against the baseline less the copies' bytes
+(A1.6, A1.7); ``router_pkg.json`` names the files the package process ran (A1.8).
+
     python frp_reduce.py --dir DIR --out verdict.json
     python frp_reduce.py --self-test
 
@@ -46,6 +52,11 @@ G2_BAR = 0.9
 COST_BAR = 1.03                             # Q3: the option's g = 1 step time over the stock router's
 S4_BAR = 1.20                               # Q3: moe_group = 4's speed-up under the option
 HALVES = {"a": range(1, 11), "b": range(11, 21)}
+SELF_PAIR = (0.98, 1.02)                    # Amendment 1, A1.5: each kind's half-a / half-b median wall, inclusive
+COPIES = ("frp_box.py", "fp32_router.py")   # Amendment 1, A1.8: the files router_pkg.json must name
+XOF_STEP0 = {                               # Amendment 1, A1.6 (REPORTING): lane XOF's step-0 losses on this recipe
+    "B1": ["0x1.3b417c0000000p+0", "0x1.c028ae0000000p+0", "0x1.689e760000000p+0", "0x1.a7ec8e0000000p+0"],
+    "F1": ["0x1.419d860000000p+0", "0x1.bf8cc60000000p+0", "0x1.68f2340000000p+0", "0x1.a7d2f20000000p+0"]}
 TF32_OFF = {"allow_tf32": False, "float32_matmul_precision": "highest"}
 PINS = {"torch": "2.8.0+cu128", "transformers": "5.18.0", "bitsandbytes": "0.50.2",
         "gnf4_commit": "30adb1bfa76f95f9ce4a4c29734b8f36de907eca", "model_revision": "7f1c97f440f06ce36705e4f2b843edb5925f4498"}
@@ -177,6 +188,12 @@ def _pkg_receipt_checks(rr, reasons):
                        f"{en.get('weights_dtype')!r}, not {N_LAYERS} and torch.bfloat16")
     if rr.get("rounds_run") != K:
         reasons.append(f"router_pkg: {rr.get('rounds_run')} rounds run, not {K}")
+    if not _finite(en.get("copy_bytes")) or en["copy_bytes"] <= 0:
+        reasons.append(f"router_pkg: the option's copy_bytes is {en.get('copy_bytes')!r}")
+    cp = rr.get("copies") or {}
+    bad = [n for n in COPIES if not (isinstance(cp.get(n), str) and len(cp[n]) == 64)]
+    if bad:
+        reasons.append(f"router_pkg: copies has no sha256 for {bad}")
 
 
 def _frl_receipt_checks(rr, reasons):
@@ -213,12 +230,16 @@ def _arm_problem(t, a):
     return None
 
 
-def _arm_checks(t, a, warm, reasons):
+def _arm_checks(t, a, warm, reasons, copy_bytes=0):
+    """``copy_bytes``: the option's fp32 copies, freed while it is off; a ``B`` arm starts that far under the baseline
+    measured with the option on (Amendment 1, A1.7)."""
     g = group_of(t)
     if a.get("adapter_sha_at_start") != a.get("adapter_sha_snapshot") or a.get("adapter_sha_snapshot") != warm.get(
             "adapter_sha_snapshot"):
         reasons.append(f"{t} did not start from the snapshot")
     mb, ms = warm.get("mem_baseline"), a.get("mem_at_start")
+    if _finite(mb) and not option_on(t):
+        mb = mb - (copy_bytes if _finite(copy_bytes) else 0)
     if not _finite(mb) or not _finite(ms) or abs(ms - mb) > MEM_START_TOL:
         reasons.append(f"{t}: arm-start memory {ms} is more than 16 MiB off the baseline {mb}")
     if a.get("moe_group") != g:
@@ -271,12 +292,26 @@ def _speed(arms):
             "COST" if all(v > COST_BAR for v in ch.values()) else "SPLIT")
     g4 = ("FASTER" if all(v >= S4_BAR for v in sh.values()) else
           "SHORT" if all(v < S4_BAR for v in sh.values()) else "SPLIT")
-    return {"cost": {"reading": cost, "halves": ch, "bar": COST_BAR, "per_round": c},
-            "g4": {"reading": g4, "halves": sh, "bar": S4_BAR, "per_round": s}}
+    self_pairs = {kind: statistics.median(arm_wall(arms[f"{kind}-{r:02d}"]) for r in HALVES["a"])
+                  / statistics.median(arm_wall(arms[f"{kind}-{r:02d}"]) for r in HALVES["b"]) for kind in KINDS}
+    drift = {kind: v for kind, v in self_pairs.items() if not SELF_PAIR[0] <= v <= SELF_PAIR[1]}
+    out = {"cost": {"reading": cost, "halves": ch, "bar": COST_BAR, "per_round": c},
+           "g4": {"reading": g4, "halves": sh, "bar": S4_BAR, "per_round": s},
+           "self_pairs": {"ratios": self_pairs, "interval": list(SELF_PAIR), "drifting": drift}}
+    if drift:                               # Amendment 1, A1.5: both readings reported, not read
+        for q in ("cost", "g4"):
+            out[q]["computed"] = out[q]["reading"]
+            out[q]["reading"] = "UNTESTED"
+    return out
 
 
-def _identity(arms):
-    """Q2: P1-01 against F1-01 and P4-01 against F4-01, step 0's per-micro-batch losses as hex."""
+def _identity(arms, frl_reasons):
+    """Q2: P1-01 against F1-01 and P4-01 against F4-01, step 0's per-micro-batch losses as hex. UNTESTED when the
+    bench-switch process's records fail (Amendment 1, A1.4) or a P1 / P4 draw does not repeat its first (A1.3)."""
+    if frl_reasons:
+        return {"reading": "UNTESTED", "why": "the bench-switch process", "reasons": frl_reasons}
+    unrepeated = [f"{kind}-{r:02d}" for kind in ("P1", "P4") for r in range(2, K + 1)
+                  if arms[f"{kind}-{r:02d}"].get("step0_hex") != arms[f"{kind}-01"].get("step0_hex")]
     out, equal = {}, True
     for p, f in (("P1-01", "F1-01"), ("P4-01", "F4-01")):
         hp, hf = arms[p].get("step0_hex"), arms[f].get("step0_hex")
@@ -286,42 +321,70 @@ def _identity(arms):
         out[f"{p}~{f}"] = {"equal": same, "max_abs": max(diffs) if diffs else None,
                            "max_rel": max(d / abs(y) for d, y in zip(diffs, lf) if y) if diffs else None}
         equal = equal and same
+    if unrepeated:
+        return {"reading": "UNTESTED", "why": "a P1 or P4 draw did not repeat its first draw's step-0 bytes",
+                "unrepeated": unrepeated, "computed": "BYTE_EQUAL" if equal else "DIFFERS", "pairs": out}
     return {"reading": "BYTE_EQUAL" if equal else "DIFFERS", "pairs": out}
+
+
+def _frl_checks(recs, wp):
+    """The bench-switch process's records (Amendment 1, A1.4): their failures make Q2 UNTESTED, not the reading VOID."""
+    reasons = []
+    wf, arms = recs["warmup"]["frl"], recs["arms"]
+    if not _ok(wf):
+        return ["warmup_frl.json is missing or unreadable (the process failed or was skipped)"]
+    _common_checks("warmup_frl", wf, reasons, "frl")
+    _warmup_checks("warmup_frl", wf, reasons)
+    _frl_receipt_checks(recs["router"]["frl"], reasons)
+    for t in F_TAGS:
+        prob = _arm_problem(t, arms.get(t))
+        if prob:
+            reasons.append(prob)
+            continue
+        _common_checks(t, arms[t], reasons, "frl")
+        _arm_checks(t, arms[t], wf, reasons)
+    if reasons:
+        return reasons
+    for key in ("plan_sha256", "held_sha256"):
+        if {r.get(key) for r in [wf] + [arms[t] for t in F_TAGS]} != {wp.get(key)}:
+            reasons.append(f"{key}: the bench-switch process's differs from the package process's")
+    if wf.get("adapter_sha_snapshot") != wp.get("adapter_sha_snapshot"):
+        reasons.append("the two processes' adapter snapshots differ")
+    want = json.dumps(_stack(wp), sort_keys=True)
+    if any(json.dumps(_stack(r), sort_keys=True) != want for r in [wf] + [arms[t] for t in F_TAGS]):
+        reasons.append("the bench-switch process's stack differs from the package process's")
+    return reasons
 
 
 def _reduce(recs):
     reasons = []
-    wp, wf = recs["warmup"]["pkg"], recs["warmup"]["frl"]
+    wp = recs["warmup"]["pkg"]
     arms = recs["arms"]
-    for name, w, proc in (("warmup_pkg", wp, "pkg"), ("warmup_frl", wf, "frl")):
-        if not _ok(w):
-            reasons.append(f"{name}.json is missing or unreadable")
-        else:
-            _common_checks(name, w, reasons, proc)
-            _warmup_checks(name, w, reasons)
-    _pkg_receipt_checks(recs["router"]["pkg"], reasons)
-    _frl_receipt_checks(recs["router"]["frl"], reasons)
-    for t in tags() + F_TAGS:
-        p = _arm_problem(t, arms.get(t))
-        if p:
-            reasons.append(p)
+    if not _ok(wp):
+        reasons.append("warmup_pkg.json is missing or unreadable")
+    else:
+        _common_checks("warmup_pkg", wp, reasons, "pkg")
+        _warmup_checks("warmup_pkg", wp, reasons)
+    rp = recs["router"]["pkg"]
+    _pkg_receipt_checks(rp, reasons)
+    copy_bytes = ((rp.get("enable") or {}).get("copy_bytes") if _ok(rp) else None)
+    for t in tags():
+        prob = _arm_problem(t, arms.get(t))
+        if prob:
+            reasons.append(prob)
             continue
-        w = wp if t[0] in "PB" else wf
-        if _ok(w):
-            _common_checks(t, arms[t], reasons, "pkg" if t[0] in "PB" else "frl")
-            _arm_checks(t, arms[t], w, reasons)
+        if _ok(wp):
+            _common_checks(t, arms[t], reasons, "pkg")
+            _arm_checks(t, arms[t], wp, reasons, copy_bytes)
     if not reasons:
-        recs_all = [wp, wf] + [arms[t] for t in tags() + F_TAGS]
+        recs_pkg = [wp] + [arms[t] for t in tags()]
         for key in ("plan_sha256", "held_sha256"):
-            vals = {r.get(key) for r in recs_all}
+            vals = {r.get(key) for r in recs_pkg}
             if len(vals) != 1 or None in vals:
                 reasons.append(f"{key} is missing or differs across the records")
-        if wp.get("adapter_sha_snapshot") != wf.get("adapter_sha_snapshot"):
-            reasons.append("the two processes' adapter snapshots differ")
         stacks = {"warmup_pkg": _stack(wp)}
-        stacks.update({t: _stack(arms[t]) for t in tags() + F_TAGS})
-        stacks["warmup_frl"] = _stack(wf)
-        if len({json.dumps(s, sort_keys=True) for s in stacks.values()}) != 1:
+        stacks.update({t: _stack(arms[t]) for t in tags()})
+        if len({json.dumps(st, sort_keys=True) for st in stacks.values()}) != 1:
             reasons.append("mixed stacks across the records")
         s0 = stacks["warmup_pkg"]
         for k, want in PINS.items():
@@ -329,6 +392,9 @@ def _reduce(recs):
                 reasons.append(f"off-pin: {k} is {s0.get(k)!r}, registered {want!r}")
         if s0.get("cc") != [12, 0]:
             reasons.append(f"compute capability {s0.get('cc')!r}, registered [12, 0]")
+        same = [r for r in range(1, K + 1) if arms[f"B1-{r:02d}"].get("step0_hex") == arms[f"P1-{r:02d}"].get("step0_hex")]
+        if same:                            # Amendment 1, A1.6: the option was not switched for one of the two
+            reasons.append(f"rounds {same[:5]}: B1's step-0 losses equal P1's (the option off is the option on)")
     if reasons:
         return {"verdict": "VOID", "reasons": reasons, "q1": {"answer": "UNTESTED"}, "q2": None, "q3": None,
                 "reporting": {}}
@@ -357,8 +423,19 @@ def _reduce(recs):
                  "sd_pooled": {"value": math.sqrt(pooled), "interval95": sd_interval(pooled, len(sd) * (K - 1))},
                  "peak_alloc_max": {kind: max(max(s["peak_alloc"] for s in arms[f"{kind}-{r:02d}"]["steps"])
                                               for r in range(1, K + 1)) for kind in KINDS},
-                 "arm_walls": {t: arm_wall(arms[t]) for t in tags() + F_TAGS}}
-    return {"verdict": "READ", "reasons": [], "q1": q1, "q2": _identity(arms), "q3": _speed(arms), "reporting": reporting}
+                 "arm_walls": {t: arm_wall(arms[t]) for t in tags()}}
+    frl_reasons = _frl_checks(recs, wp)
+    if not frl_reasons:
+        reporting["arm_walls"].update({t: arm_wall(arms[t]) for t in F_TAGS})
+    reporting["xof_step0"] = {"B1-01_is_xof_B1": arms["B1-01"].get("step0_hex") == XOF_STEP0["B1"],
+                              "P1-01_is_xof_F1": arms["P1-01"].get("step0_hex") == XOF_STEP0["F1"],
+                              "P4-01_equals_P1-01": arms["P4-01"].get("step0_hex") == arms["P1-01"].get("step0_hex"),
+                              "xof": XOF_STEP0}
+    if not frl_reasons:
+        reporting["xof_step0"]["F1-01_is_xof_F1"] = arms["F1-01"].get("step0_hex") == XOF_STEP0["F1"]
+    reporting["frl_process"] = {"ok": not frl_reasons, "reasons": frl_reasons}
+    return {"verdict": "READ", "reasons": [], "q1": q1, "q2": _identity(arms, frl_reasons), "q3": _speed(arms),
+            "reporting": reporting}
 
 
 def reduce(recs):
@@ -372,6 +449,9 @@ def reduce(recs):
 
 
 # ---------------------------------------------------------------------------------------------------------- self-test --
+
+COPY_BYTES = N_LAYERS * 64 * 2048 * 4      # the fakes' fp32 copies: OLMoE's 16 x 64 experts x 2048 hidden, fp32
+
 
 def _fake(heldout=None, wall=None, hexes=None, guard4=0.0, cos=0.9999, ref_cos=0.99999):
     """A complete fake record set that reads READ; the arguments perturb it."""
@@ -403,16 +483,20 @@ def _fake(heldout=None, wall=None, hexes=None, guard4=0.0, cos=0.9999, ref_cos=0
         r = round_of(t)
         ho = heldout.get(kind, 1.02) + 0.004 * math.sin(r * (1 + KINDS.index(kind) if kind in KINDS else 1))
         arms[t] = {**base("pkg" if t[0] in "PB" else "frl"), "tag": t, "moe_group": g, "option": option_on(t),
-                   "adapter_sha_at_start": "s" * 64, "adapter_sha_snapshot": "s" * 64, "mem_at_start": 1000,
+                   "adapter_sha_at_start": "s" * 64, "adapter_sha_snapshot": "s" * 64,
+                   "mem_at_start": 1000 if option_on(t) else 1000 - COPY_BYTES,
                    "mem_baseline": 1000, "router_calls": ([expected_router_calls(g)] * N_LAYERS if option_on(t)
                                                           else [None] * N_LAYERS),
-                   "steps": steps, "heldout": ho, "step0_hex": hexes.get(t, [f"0x1.{g}p+0"] * ACCUM),
+                   "steps": steps, "heldout": ho,
+                   "step0_hex": hexes.get(t, [f"0x1.{g}{'0' if option_on(t) else 'b'}p+0"] * ACCUM),
                    "step0_losses": [1.0 + 0.1 * g] * ACCUM}
     ev = [{"layer": i, "rebound": True, "logits_dtypes": ["torch.float32"], "weights_dtypes": ["torch.bfloat16"],
            "weight_bits_equal": True} for i in range(N_LAYERS)]
     return {"warmup": {"pkg": warm, "frl": wf},
             "router": {"pkg": {"tf32_at_start": TF32_OFF, "tf32_at_receipt": TF32_OFF, "rounds_run": K,
-                               "enable": {"layers": N_LAYERS, "weights_dtype": "torch.bfloat16"}},
+                               "enable": {"layers": N_LAYERS, "weights_dtype": "torch.bfloat16",
+                                          "copy_bytes": COPY_BYTES},
+                               "copies": {n: "c" * 64 for n in COPIES + ("p140_box.py",)}},
                        "frl": {"receipt": {"tf32_at_start": TF32_OFF, "tf32_at_receipt": TF32_OFF, "router": "fp32",
                                            "probe_dtype": "torch.bfloat16", "evidence": ev}}},
             "arms": arms}
@@ -444,12 +528,76 @@ def self_test():
     assert reduce(_fake(wall={"P1": 1.03, "B1": 1.0}))["q3"]["cost"]["reading"] == "NO_COST"   # the bar holds
     assert reduce(_fake(wall={"P4": 0.9}))["q3"]["g4"]["reading"] == "SHORT"
     r = _fake()
-    for i in range(11, 21):                  # half b slower at g = 4: SPLIT
-        for s in r["arms"][f"P4-{i:02d}"]["steps"]:
-            s["wall_s"] = 0.95
-    assert reduce(r)["q3"]["g4"]["reading"] == "SPLIT"
+    for i in range(1, 21):                   # s_a 1.205, s_b 1.190; P4's own halves 0.988 apart: SPLIT
+        for st in r["arms"][f"P4-{i:02d}"]["steps"]:
+            st["wall_s"] = 0.83 if i <= 10 else 0.84
+    v = reduce(r)
+    assert v["q3"]["g4"]["reading"] == "SPLIT" and not v["q3"]["self_pairs"]["drifting"]
+    n += 1
+    r = _fake()                              # Amendment 1, A1.5: P4's half b 25% slower than its half a
+    for i in range(11, 21):
+        for st in r["arms"][f"P4-{i:02d}"]["steps"]:
+            st["wall_s"] = 0.95
+    v = reduce(r)
+    assert v["q3"]["g4"]["reading"] == v["q3"]["cost"]["reading"] == "UNTESTED" and v["q3"]["g4"]["computed"] == "SPLIT"
+    assert list(v["q3"]["self_pairs"]["drifting"]) == ["P4"] and v["q1"]["answer"] == "PASSES"
+    r = _fake()                              # B1's halves 1.02 apart: inside, inclusive
+    for i in range(11, 21):
+        for st in r["arms"][f"B1-{i:02d}"]["steps"]:
+            st["wall_s"] = 1.0 / 1.02
+    assert not reduce(r)["q3"]["self_pairs"]["drifting"]
+    n += 1
+    v = reduce(_fake(hexes={"P1-05": ["0x1.3p+0"] * ACCUM}))   # A1.3: a P1 draw that does not repeat P1-01
+    assert v["verdict"] == "READ" and v["q2"]["reading"] == "UNTESTED" and v["q2"]["unrepeated"] == ["P1-05"]
+    assert v["q2"]["computed"] == "BYTE_EQUAL" and v["q1"]["answer"] == "PASSES"
+    assert reduce(_fake(hexes={"P4-20": ["0x1.3p+0"] * ACCUM}))["q2"]["unrepeated"] == ["P4-20"]
+    v = reduce(_fake(hexes={"B1-07": ["0x1.3p+0"] * ACCUM}))   # B1 need not repeat itself for Q2: REPORTING only
+    assert v["q2"]["reading"] == "BYTE_EQUAL" and v["reporting"]["step0_bytes_repeat"]["B1"] is False
     n += 1
     import copy
+    frl_cases = []                           # A1.4: the bench-switch process fails, Q2 alone is UNTESTED
+    r = _fake()
+    del r["arms"]["F4-01"]
+    frl_cases.append((r, "arm F4-01 is missing"))
+    r = _fake()
+    r["warmup"]["frl"] = None
+    for t in F_TAGS:
+        del r["arms"][t]
+    r["router"]["frl"] = None
+    frl_cases.append((r, "warmup_frl.json is missing"))
+    r = _fake()
+    r["arms"]["F4-01"]["steps"][3]["stagings"] = 30
+    frl_cases.append((r, "F4-01: stagings"))
+    r = _fake()
+    r["warmup"]["frl"]["adapter_sha_snapshot"] = "t" * 64
+    for t in F_TAGS:
+        r["arms"][t]["adapter_sha_snapshot"] = r["arms"][t]["adapter_sha_at_start"] = "t" * 64
+    frl_cases.append((r, "adapter snapshots differ"))
+    r = _fake()
+    r["router"]["frl"]["receipt"]["evidence"][4]["weight_bits_equal"] = False
+    frl_cases.append((r, "router_frl: the switch's evidence fails at layers [4]"))
+    r = _fake()
+    for x in [r["warmup"]["frl"]] + [r["arms"][t] for t in F_TAGS]:
+        x["versions"]["torch"] = "2.9.0"
+    frl_cases.append((r, "stack differs"))
+    r = _fake()
+    for x in [r["warmup"]["frl"]] + [r["arms"][t] for t in F_TAGS]:
+        x["plan_sha256"] = "q" * 64
+    frl_cases.append((r, "plan_sha256: the bench-switch"))
+    for r, want in frl_cases:
+        v = reduce(copy.deepcopy(r))
+        assert v["verdict"] == "READ" and v["q2"]["reading"] == "UNTESTED", (want, v["reasons"][:3])
+        assert any(want in x for x in v["q2"]["reasons"]), (want, v["q2"]["reasons"])
+        assert v["q1"]["answer"] == "PASSES" and v["q3"]["cost"]["reading"] == "NO_COST"
+        n += 1
+    v = reduce(_fake())
+    assert v["reporting"]["xof_step0"]["P4-01_equals_P1-01"] is False and v["reporting"]["frl_process"]["ok"]
+    v = reduce(_fake(hexes={**{f"B1-{r:02d}": XOF_STEP0["B1"] for r in range(1, K + 1)},
+                            **{f"{k}-{r:02d}": XOF_STEP0["F1"] for k in ("P1", "P4") for r in range(1, K + 1)},
+                            **{t: XOF_STEP0["F1"] for t in F_TAGS}}))
+    assert v["verdict"] == "READ" and all(v["reporting"]["xof_step0"][k] for k in (
+        "B1-01_is_xof_B1", "P1-01_is_xof_F1", "P4-01_equals_P1-01", "F1-01_is_xof_F1"))
+    n += 1
     cases = []
     r = _fake()
     del r["arms"]["P4-07"]
@@ -461,8 +609,8 @@ def self_test():
     r["arms"]["P1-05"]["router_calls"] = [None] * N_LAYERS
     cases.append((r, "P1-05: the routers' calls"))
     r = _fake()
-    r["arms"]["F4-01"]["steps"][3]["stagings"] = 30
-    cases.append((r, "F4-01: stagings"))
+    r["arms"]["P4-02"]["steps"][3]["stagings"] = 30
+    cases.append((r, "P4-02: stagings"))
     r = _fake()
     r["arms"]["P4-02"]["moe_group"] = 1
     cases.append((r, "P4-02: moe_group 1"))
@@ -473,16 +621,8 @@ def self_test():
     r["arms"]["B1-11"]["plan_sha256"] = "q" * 64
     cases.append((r, "plan_sha256"))
     r = _fake()
-    r["warmup"]["frl"]["adapter_sha_snapshot"] = "t" * 64
-    for t in F_TAGS:
-        r["arms"][t]["adapter_sha_snapshot"] = r["arms"][t]["adapter_sha_at_start"] = "t" * 64
-    cases.append((r, "adapter snapshots differ"))
-    r = _fake()
     r["router"]["pkg"]["tf32_at_receipt"] = {"allow_tf32": True, "float32_matmul_precision": "high"}
     cases.append((r, "router_pkg: tf32_at_receipt"))
-    r = _fake()
-    r["router"]["frl"]["receipt"]["evidence"][4]["weight_bits_equal"] = False
-    cases.append((r, "router_frl: the switch's evidence fails at layers [4]"))
     r = _fake()
     r["arms"]["P4-10"]["versions"]["torch"] = "2.9.0"
     cases.append((r, "mixed stacks"))
@@ -492,6 +632,21 @@ def self_test():
     r = _fake()
     r["router"]["pkg"]["enable"]["weights_dtype"] = "torch.float32"
     cases.append((r, "router_pkg: the option enabled"))
+    r = _fake()                              # A1.6: the option off is the option on in round 6
+    r["arms"]["B1-06"]["step0_hex"] = list(r["arms"]["P1-06"]["step0_hex"])
+    cases.append((r, "rounds [6]: B1's step-0 losses equal P1's"))
+    r = _fake()                              # A1.7: B1 is checked against the baseline less copy_bytes ...
+    r["router"]["pkg"]["enable"]["copy_bytes"] = COPY_BYTES + 17 * 2 ** 20
+    cases.append((r, "B1-01: arm-start memory"))
+    r = _fake()                              # ... and an option-on arm 8 MiB under it is off by the copies
+    r["arms"]["P4-03"]["mem_at_start"] = 1000 - 17 * 2 ** 20
+    cases.append((r, "P4-03: arm-start memory"))
+    r = _fake()                              # A1.8: the package process names what it ran
+    del r["router"]["pkg"]["copies"]["fp32_router.py"]
+    cases.append((r, "copies has no sha256 for ['fp32_router.py']"))
+    r = _fake()
+    del r["router"]["pkg"]["enable"]["copy_bytes"]
+    cases.append((r, "copy_bytes"))
     for r, want in cases:
         v = reduce(copy.deepcopy(r))
         assert v["verdict"] == "VOID" and any(want in x for x in v["reasons"]), (want, v["reasons"][:3])
