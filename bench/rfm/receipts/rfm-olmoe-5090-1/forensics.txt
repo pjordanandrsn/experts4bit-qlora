@@ -1,0 +1,5 @@
+NVIDIA GeForce RTX 5090, 32607 MiB, 620.70.06, 4, 16
+Model name:                              AMD Ryzen Threadripper PRO 5995WX 64-Cores
+MemTotal:       263770600 kB
+MemAvailable:   165584176 kB
+overlay         160G  487M  160G   1% /

@@ -22,7 +22,10 @@ from `main` by the maintainer; do not tag or publish from a branch.
 The README is written against `main` and links only `main`; the one place
 it names a release is the generated block between
 `<!-- release-block:start -->` and `<!-- release-block:end -->`. The release
-recipe is therefore: bump `pyproject.toml` (and `__version__`), then run
+recipe is therefore: bump `[project] version` in `pyproject.toml`, the only
+place the version is written (from 0.59.0 `experts4bit_qlora.__version__` reads
+it, so a release changes no file under `experts4bit_qlora/` and voids no lane box
+in flight), then run
 `python scripts/changelog_fragments.py --release "## <version> — <date> — <title>" --intro-file <opening>`.
 It writes the section below `CHANGELOG.md`'s `## Unreleased` pointer from the
 `changelog.d/` fragments (newest first, by the commit that added each) and

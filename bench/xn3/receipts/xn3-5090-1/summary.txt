@@ -1,0 +1,53 @@
+KNOBS e4b=a1e2d486c798b9b558c228b72d3451366a8091b5 gnf4=30adb1bfa76f95f9ce4a4c29734b8f36de907eca model=Qwen/Qwen3-30B-A3B@ad44e777bcd18fa416d9da3bd8f70d33ebb85d39 min_disk_gb=120 min_ram_gb=64
+CUDA_PROBE ok torch=2.8.0+cu128 cc=12.0 name=NVIDIA_GeForce_RTX_5090
+XN3_DATA staged, sha256 68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5 (registered)
+xn3 tripwire OK 0.58.1 0.51.0 2.8.0+cu128 5.18.0 NVIDIA GeForce RTX 5090 (12, 0)
+xn3_reduce self-test OK (47 cases)
+xn3_box self-test OK (3 cases)
+premise rc=0: 72 passed in 38.90s
+premise ok (72 passed, none skipped)
+FETCH Qwen/Qwen3-30B-A3B@ad44e777bcd18fa416d9da3bd8f70d33ebb85d39 57G
+box rc=0
+XN3_LOAD {"seconds": 70.1, "n_fast": 48, "n_offloaded": 48}
+XMB_WARMUP {"moe_group": 1, "losses": [1.576081395149231, 1.6354700326919556, 1.8625160455703735, 2.0378735065460205], "stagings": 336, "guard": null}
+XMB_WARMUP {"moe_group": 2, "losses": [1.5891755819320679, 1.64057457447052, 1.856492519378662, 2.0570712089538574], "stagings": 528, "guard": {"moe_group": 2, "equal": false, "max_abs_diff": 0.019197702407836914, "max_rel_diff": 0.009420458309198486, "grouped": [1.5891755819320679, 1.64057457447052, 1.856492519378662, 2.0570712089538574], "stock": [1.576081395149231, 1.6354700326919556, 1.8625160
+XMB_WARMUP {"moe_group": 4, "losses": [1.5889207124710083, 1.6334164142608643, 1.856492519378662, 2.0570712089538574], "stagings": 528, "guard": {"moe_group": 4, "equal": false, "max_abs_diff": 0.019197702407836914, "max_rel_diff": 0.009420458309198486, "grouped": [1.5889207124710083, 1.6334164142608643, 1.856492519378662, 2.0570712089538574], "stock": [1.576081395149231, 1.6354700326919556, 1.862
+XN3_ARM {"tag": "G1-01", "moe_group": 1, "heldout": 1.0787631953135133, "oom": null, "error": null}
+XN3_ARM {"tag": "G2-01", "moe_group": 2, "heldout": 1.0775597570464015, "oom": null, "error": null}
+XN3_ARM {"tag": "G4-01", "moe_group": 4, "heldout": 1.0777022503316402, "oom": null, "error": null}
+XN3_ARM {"tag": "G4-02", "moe_group": 4, "heldout": 1.08120300155133, "oom": null, "error": null}
+XN3_ARM {"tag": "G2-02", "moe_group": 2, "heldout": 1.0782057782635093, "oom": null, "error": null}
+XN3_ARM {"tag": "G1-02", "moe_group": 1, "heldout": 1.0772501761093736, "oom": null, "error": null}
+XN3_ARM {"tag": "G1-03", "moe_group": 1, "heldout": 1.0563314566388726, "oom": null, "error": null}
+XN3_ARM {"tag": "G2-03", "moe_group": 2, "heldout": 1.086554522626102, "oom": null, "error": null}
+XN3_ARM {"tag": "G4-03", "moe_group": 4, "heldout": 1.0666854567825794, "oom": null, "error": null}
+XN3_ARM {"tag": "G4-04", "moe_group": 4, "heldout": 1.0860279398038983, "oom": null, "error": null}
+XN3_ARM {"tag": "G2-04", "moe_group": 2, "heldout": 1.0731098307296634, "oom": null, "error": null}
+XN3_ARM {"tag": "G1-04", "moe_group": 1, "heldout": 1.053938894532621, "oom": null, "error": null}
+XN3_ARM {"tag": "G1-05", "moe_group": 1, "heldout": 1.0692798094823956, "oom": null, "error": null}
+XN3_ARM {"tag": "G2-05", "moe_group": 2, "heldout": 1.1116769397631288, "oom": null, "error": null}
+XN3_ARM {"tag": "G4-05", "moe_group": 4, "heldout": 1.0969391614198685, "oom": null, "error": null}
+XN3_ARM {"tag": "G4-06", "moe_group": 4, "heldout": 1.0692409547045827, "oom": null, "error": null}
+XN3_ARM {"tag": "G2-06", "moe_group": 2, "heldout": 1.0967072769999504, "oom": null, "error": null}
+XN3_ARM {"tag": "G1-06", "moe_group": 1, "heldout": 1.05789118912071, "oom": null, "error": null}
+XN3_ARM {"tag": "G1-07", "moe_group": 1, "heldout": 1.0702863233163953, "oom": null, "error": null}
+XN3_ARM {"tag": "G2-07", "moe_group": 2, "heldout": 1.1187267825007439, "oom": null, "error": null}
+XN3_ARM {"tag": "G4-07", "moe_group": 4, "heldout": 1.1001053489744663, "oom": null, "error": null}
+XN3_ARM {"tag": "G4-08", "moe_group": 4, "heldout": 1.071652602404356, "oom": null, "error": null}
+XN3_ARM {"tag": "G2-08", "moe_group": 2, "heldout": 1.0760581865906715, "oom": null, "error": null}
+XN3_ARM {"tag": "G1-08", "moe_group": 1, "heldout": 1.0769658964127302, "oom": null, "error": null}
+XN3_ARM {"tag": "G1-09", "moe_group": 1, "heldout": 1.0698679899796844, "oom": null, "error": null}
+XN3_ARM {"tag": "G2-09", "moe_group": 2, "heldout": 1.0921883024275303, "oom": null, "error": null}
+XN3_ARM {"tag": "G4-09", "moe_group": 4, "heldout": 1.1030562967061996, "oom": null, "error": null}
+XN3_ARM {"tag": "G4-10", "moe_group": 4, "heldout": 1.082159717567265, "oom": null, "error": null}
+XN3_ARM {"tag": "G2-10", "moe_group": 2, "heldout": 1.076911922544241, "oom": null, "error": null}
+XN3_ARM {"tag": "G1-10", "moe_group": 1, "heldout": 1.0686550186946988, "oom": null, "error": null}
+XN3_ARM {"tag": "G1-11", "moe_group": 1, "heldout": 1.072363467887044, "oom": null, "error": null}
+XN3_ARM {"tag": "G2-11", "moe_group": 2, "heldout": 1.056251754052937, "oom": null, "error": null}
+XN3_ARM {"tag": "G4-11", "moe_group": 4, "heldout": 1.0680332193151116, "oom": null, "error": null}
+XN3_ARM {"tag": "G4-12", "moe_group": 4, "heldout": 1.0816920837387443, "oom": null, "error": null}
+XN3_ARM {"tag": "G2-12", "moe_group": 2, "heldout": 1.07857024949044, "oom": null, "error": null}
+XN3_ARM {"tag": "G1-12", "moe_group": 1, "heldout": 1.0584352053701878, "oom": null, "error": null}
+XN3_ARM {"tag": "D1a", "moe_group": 1, "heldout": 1.0809824112802744, "oom": null, "error": null}
+XN3_ARM {"tag": "D1b", "moe_group": 1, "heldout": 1.0731225106865168, "oom": null, "error": null}
+XN3_VERDICT {"verdict": "READ", "answer_2253": "REAL_UNSIZED", "per_g": {"2": {"reading": "SHIFT_UNSIZED", "gap": 0.01770772334809112, "se": 0.005594937746295843}, "4": {"reading": "SHIFT_UNSIZED", "gap": 0.014539117536817914, "se": 0.004408533495826479}}, "g4_vs_g2": {"diff": 0.0031686058112732063, "se": 0.006169998686144135, "df": 22, "ci95": [-0.009627188292924341, 0.015964399915470752], "reading": "NOT_DISTINGUISHED", "g2_further_from_g1": true}, "reasons": []}

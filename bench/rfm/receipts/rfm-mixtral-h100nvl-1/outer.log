@@ -1,0 +1,24 @@
+family: mixtral (mistralai/Mixtral-8x7B-Instruct-v0.1 @eba92302a2861cdc0098cc54bc9f17cb2c47eb61, 32 layers), disk floor 130 GB
+[2026-12-16T22:16:38Z] rfm: install: e4b @f5a917fa379955f2fe3298714e8893aca2d1f540, transformers 5.18.0, bitsandbytes 0.50.2 (no grouped-nf4-gemm: nothing measured uses it)
+rfm tripwire OK 0.58.1 2.8.0+cu128 5.18.0 0.50.2 NVIDIA H100 NVL (9, 0)
+rfm family mixtral transformers.models.mixtral.modeling_mixtral:MixtralTopKRouter importable: {'kernels': False, 'fla': False, 'causal_conv1d': False}
+NVIDIA H100 NVL, 95830 MiB, 595.91.07, 5, 16
+Model name:                              INTEL(R) XEON(R) GOLD 6548Y+
+MemTotal:       527823060 kB
+MemAvailable:   511688988 kB
+overlay         160G  419M  160G   1% /
+fetch decoder OK: brotli 1.2.1 httpx2 2.18.1 huggingface_hub 2.7.0
+[2026-12-16T22:17:05Z] rfm: fetch mistralai/Mixtral-8x7B-Instruct-v0.1 @eba92302a2861cdc0098cc54bc9f17cb2c47eb61
+mixtral: fetched 87G on attempt 1 of 3
+[2026-12-16T22:32:16Z] rfm: dataset alpaca (tp4_alpaca.py: unsloth/alpaca-cleaned @ pinned revision)
+dataset alpaca sha256=5324987afa4042556953026289e8dbdbe8a936b32832ed9e603b9192b706a2fb
+[2026-12-16T22:32:19Z] rfm: process route_R_1
+route_R_1 rc=0 RFM_RECEIPT {"arm": "R", "draw": 1, "switched": 0, "tokens": "830ebf187d57"}
+[2026-12-16T22:32:41Z] rfm: process route_C_1
+route_C_1 rc=0 RFM_RECEIPT {"arm": "C", "draw": 1, "switched": 32, "tokens": "830ebf187d57"}
+[2026-12-16T22:33:06Z] rfm: process route_R_2
+route_R_2 rc=0 RFM_RECEIPT {"arm": "R", "draw": 2, "switched": 0, "tokens": "830ebf187d57"}
+[2026-12-16T22:33:27Z] rfm: process route_C_2
+route_C_2 rc=0 RFM_RECEIPT {"arm": "C", "draw": 2, "switched": 32, "tokens": "830ebf187d57"}
+reduce rc=0 RFM_VERDICT {"verdicts": {"P1": "HELD", "P2": "UNTESTED", "P3": "HELD", "P4": "REPORTED"}, "P1": {"acc_flips_2_31": 921, "local_flips_2_31": 135, "layers_local_below_acc": 30, "ratio": 0.1465798045602606, "failed": [], "layers_bar": 26}, "P2": {"local_flips_1_31": 143, "share_d10": 1.0, "share_le4ulp": 0.972027972027972, "decisions_le4ulp_share": 0.021673387096774195, "rate_within": 0.101017441860
+RFM done: 4 of 4 receipts

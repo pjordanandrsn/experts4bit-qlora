@@ -1,0 +1,13 @@
+family: mixtral (mistralai/Mixtral-8x7B-Instruct-v0.1 @eba92302a2861cdc0098cc54bc9f17cb2c47eb61, 32 layers), disk floor 130 GB
+fixture: 16 x 256 (Amendment 5)
+rfm tripwire OK 0.58.1 2.8.0+cu128 5.18.0 0.50.2 NVIDIA H100 NVL (9, 0)
+rfm family mixtral transformers.models.mixtral.modeling_mixtral:MixtralTopKRouter importable: {'kernels': False, 'fla': False, 'causal_conv1d': False}
+fetch decoder OK: brotli 1.2.1 httpx2 2.18.1 huggingface_hub 2.7.0
+mixtral: fetched 87G on attempt 1 of 3
+dataset alpaca sha256=5324987afa4042556953026289e8dbdbe8a936b32832ed9e603b9192b706a2fb
+route_R_1 rc=0 RFM_RECEIPT {"arm": "R", "draw": 1, "switched": 0, "tokens": "e8ac1e5c8463"}
+route_C_1 rc=0 RFM_RECEIPT {"arm": "C", "draw": 1, "switched": 32, "tokens": "e8ac1e5c8463"}
+route_R_2 rc=0 RFM_RECEIPT {"arm": "R", "draw": 2, "switched": 0, "tokens": "e8ac1e5c8463"}
+route_C_2 rc=0 RFM_RECEIPT {"arm": "C", "draw": 2, "switched": 32, "tokens": "e8ac1e5c8463"}
+reduce rc=0 RFM_VERDICT {"verdicts": {"P1": "HELD", "P2": "HELD", "P3": "HELD", "P4": "REPORTED"}, "P1": {"acc_flips_2_31": 1851, "local_flips_2_31": 239, "layers_local_below_acc": 30, "ratio": 0.12911939492166397, "failed": [], "layers_bar": 26}, "P2": {"local_flips_1_31": 257, "share_d10": 1.0, "share_le4ulp": 0.9571984435797666, "decisions_le4ulp_share": 0.021389868951612902, "rate_within": 0.0905743740795
+RFM done: 4 of 4 receipts
