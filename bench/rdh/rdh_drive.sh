@@ -80,7 +80,12 @@ PASS="RDH_RUN_ID=$RUN_ID RDH_RUN_NONCE=$NONCE RDH_DEADLINE_EPOCH=$DEADLINE RDH_I
 if [ "${RDH_DRIVE_DRYRUN:-0}" = "1" ]; then echo "DRYRUN stage -> $WHERE:$W ; start: env $PASS bash rdh_run.sh ; poll TP_DONE.$NONCE until $DEADLINE ; fetch -> $RUN_DIR/rdh"; exit 0; fi
 # The launch parameters against their sources, on the controller, before anything is staged (the box checks them again):
 # the tag's peeled commit from the repository and the wheel's sha256 from PyPI's JSON. A typo fails here, at no cost.
-got=$(git ls-remote https://github.com/pjordanandrsn/experts4bit-qlora.git "refs/tags/v$RDH_NEW_VERSION^{}" 2>/dev/null | cut -f1)
+# A release tag may be annotated (ls-remote lists its peeled "^{}" commit) or lightweight (the ref names the commit
+# itself, as a GitHub release creates it): take the peeled line when there is one, else the ref's own. Exact names only
+# (Amendment 1: v0.59.0 is lightweight, and asking for "^{}" alone read nothing).
+tag_commit(){ git ls-remote https://github.com/pjordanandrsn/experts4bit-qlora.git "refs/tags/v$1" "refs/tags/v$1^{}" 2>/dev/null \
+  | awk -v r="refs/tags/v$1" '$2 == r "^{}" {peeled = $1} $2 == r {own = $1} END {print (peeled != "" ? peeled : own)}'; }
+got=$(tag_commit "$RDH_NEW_VERSION")
 [ "$got" = "$RDH_NEW_TAG_COMMIT" ] || { say "refusing: v$RDH_NEW_VERSION peels to '${got:-nothing}', RDH_NEW_TAG_COMMIT is $RDH_NEW_TAG_COMMIT"; exit 78; }
 got=$(python3 -c 'import json, sys, urllib.request
 d = json.load(urllib.request.urlopen(f"https://pypi.org/pypi/experts4bit-qlora/{sys.argv[1]}/json", timeout=60))

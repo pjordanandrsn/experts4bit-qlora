@@ -187,3 +187,38 @@ def test_the_runner_refuses_a_set_lever_before_anything_else(tmp_path):
     env.pop("RDH_NEW_TAG_COMMIT")
     r = subprocess.run(["bash", str(RDH / "rdh_run.sh")], env=env, capture_output=True, text=True, timeout=60)
     assert r.returncode == 78 and "RDH_NEW_TAG_COMMIT unset" in r.stdout, (r.stdout, r.stderr)
+
+
+# ---- Amendment 1: the controller reads a lightweight or an annotated release tag ----------------------------------------
+
+_TAG_FN = re.compile(r"^tag_commit\(\)\{.*?; \}$", re.M | re.S)
+_C = "40fe40169f7f5a3dd93bbef988fd74c5e4de6bfd"
+_T = "1111111111111111111111111111111111111111"
+
+
+@pytest.mark.parametrize("listing,want", [
+    (f"{_C}\trefs/tags/v0.59.0\n", _C),                                                # lightweight (a GitHub release)
+    (f"{_T}\trefs/tags/v0.59.0\n{_C}\trefs/tags/v0.59.0^{{}}\n", _C),                   # annotated: the peeled commit
+    (f"{_T}\trefs/tags/v0.59.01\n", ""),                                                # a longer name is not the tag
+    ("", ""),                                                                           # no such tag
+])
+def test_the_driver_reads_the_release_tag_lightweight_or_annotated(tmp_path, listing, want):
+    """The function is run as rdh_drive.sh holds it, with a stand-in git that prints what ls-remote would."""
+    fn = _TAG_FN.search((RDH / "rdh_drive.sh").read_text())
+    assert fn, "rdh_drive.sh no longer defines tag_commit(){ ...; } on its own lines"
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    (tmp_path / "listing").write_text(listing)
+    (bindir / "git").write_text(f'#!/bin/sh\n[ "$1" = ls-remote ] || exit 9\ncat "{tmp_path / "listing"}"\n')
+    (bindir / "git").chmod(0o755)
+    env = {**os.environ, "PATH": f"{bindir}{os.pathsep}{os.environ['PATH']}"}
+    out = subprocess.run(["bash", "-c", fn.group(0) + '\ntag_commit "0.59.0"'], env=env, capture_output=True, text=True,
+                         timeout=30)
+    assert out.returncode == 0, out.stderr
+    assert out.stdout.strip() == want
+
+
+def test_the_driver_compares_the_tag_through_that_function():
+    drive = (RDH / "rdh_drive.sh").read_text()
+    assert 'got=$(tag_commit "$RDH_NEW_VERSION")' in drive
+    assert 'refs/tags/v$RDH_NEW_VERSION^{}" 2>/dev/null | cut -f1' not in drive
