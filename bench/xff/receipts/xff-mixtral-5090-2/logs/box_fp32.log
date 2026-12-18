@@ -1,0 +1,20 @@
+[14:36:37]   host CPUs: 192 visible, quota 23.04, torch threads 96, OMP_NUM_THREADS=None
+[14:36:37]   checkpoint: local directory /root/.cache/huggingface/hub/models--mistralai--Mixtral-8x7B-Instruct-v0.1/snapshots/eba92302a2861cdc0098cc54bc9f17cb2c47eb61
+[14:36:37]   fusing + quantizing experts (up to 32x8) to nf4 (streaming)...
+[14:36:37]   host-side fuse: intra-op threads 96 -> 24 (the container's CPU quota / affinity)
+[14:38:08]   quantized experts on 32/32 MoE layers (8 experts each)
+[14:38:08]   offloaded 32 layers' 4-bit experts to pinned CPU RAM (streamed to GPU one layer at a time during train/eval)
+[14:38:08] offload env: PCIe NVIDIA GeForce RTX 5090, 4, 4, 16, 16
+[14:38:08] offload env: pinned H2D ceiling 20.32 GB/s (256 MB x 20)
+[14:38:09] offload env: pageable H2D ceiling 20.10 GB/s (256 MB x 20)
+[14:38:09]   loading non-expert weights (attention/embeddings/router/norms/dense-mlp)...
+[14:38:09]   applied 32 transformers checkpoint-key renaming(s) (this checkpoint's layout differs from the module tree)
+XFF_LOAD {"family": "mixtral", "router": "fp32", "seconds": 110.6, "n_fast": 32, "n_offloaded": 32}
+XFR_WARMUP {"moe_group": 1, "losses_hex": ["0x1.806f7a0000000p-1", "0x1.4a21aa0000000p+0", "0x1.69a2da0000000p+0", "0x1.9be0da0000000p+0"], "stagings": 224, "guard": null}
+XFR_WARMUP {"moe_group": 2, "losses_hex": ["0x1.7e8be20000000p-1", "0x1.4a14340000000p+0", "0x1.6ae9ee0000000p+0", "0x1.9bc5f20000000p+0"], "stagings": 352, "guard": {"moe_group": 2, "equal": false, "max_abs_diff": 0.004990816116333008, "max_rel_diff": 0.004913797777455131, "grouped": [0.7471609711647034, 1.2893707752227783, 1.417631983757019, 1.6084891557693481], "stock": [0.7508504986763, 1.2895761728286743, 1.412641167640686, 1.608899712562561], "stock_hex": ["0x1.806f7a0000000p-1", "0x1.4a21aa0000000p+0", "0x1.69a2da0000000p+0", "0x1.9be0da0000000p+0"], "grouped_hex": ["0x1.7e8be20000000p-1", "0x1.4a14340000000p+0", "0x1.6ae9ee0000000p+0", "0x1.9bc5f20000000p+0"]}}
+XFR_WARMUP {"moe_group": 4, "losses_hex": ["0x1.7f47d20000000p-1", "0x1.4a32460000000p+0", "0x1.6ab07c0000000p+0", "0x1.9a86dc0000000p+0"], "stagings": 352, "guard": {"moe_group": 4, "equal": false, "max_abs_diff": 0.005279421806335449, "max_rel_diff": 0.0032813865060157764, "grouped": [0.7485948204994202, 1.2898296117782593, 1.4167554378509521, 1.6036202907562256], "stock": [0.7508504986763, 1.2895761728286743, 1.412641167640686, 1.608899712562561], "stock_hex": ["0x1.806f7a0000000p-1", "0x1.4a21aa0000000p+0", "0x1.69a2da0000000p+0", "0x1.9be0da0000000p+0"], "grouped_hex": ["0x1.7f47d20000000p-1", "0x1.4a32460000000p+0", "0x1.6ab07c0000000p+0", "0x1.9a86dc0000000p+0"]}}
+XFF_PASS {"pass": "G1a", "g": 1, "losses": [0.7508504986763, 1.2895761728286743, 1.412641167640686, 1.608899712562561], "xmb": {"dispatches": 0, "micro_batches": 0}}
+XFF_PASS {"pass": "G2", "g": 2, "losses": [0.7471609711647034, 1.2893707752227783, 1.417631983757019, 1.6084891557693481], "xmb": {"dispatches": 128, "micro_batches": 256}}
+XFF_PASS {"pass": "G4", "g": 4, "losses": [0.7485948204994202, 1.2898296117782593, 1.4167554378509521, 1.6036202907562256], "xmb": {"dispatches": 64, "micro_batches": 256}}
+XFF_PASS {"pass": "G1b", "g": 1, "losses": [0.7508504986763, 1.2895761728286743, 1.412641167640686, 1.608899712562561], "xmb": {"dispatches": 0, "micro_batches": 0}}
+XFF_DONE {"family": "mixtral", "router": "fp32", "real_tokens": 861, "positions": [136, 206, 358, 532], "complete": true}
