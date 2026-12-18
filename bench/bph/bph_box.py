@@ -272,6 +272,24 @@ def reset(model, named, snapshot, handles):
     np.random.seed(SEED)
 
 
+def peak_rss_bytes():
+    """The process's peak resident set (Amendment 6, A6.2; REPORTING): ``VmHWM`` from ``/proc/self/status``, else
+    ``resource.getrusage``'s ``ru_maxrss`` (kB on Linux, bytes on macOS), else None."""
+    try:
+        with open("/proc/self/status") as f:
+            for line in f:
+                if line.startswith("VmHWM:"):
+                    return int(line.split()[1]) * 1024
+    except OSError:
+        pass
+    try:
+        import resource
+        r = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        return int(r) if sys.platform == "darwin" else int(r) * 1024
+    except Exception:
+        return None
+
+
 def _err(e):
     return {"type": type(e).__name__, "message": str(e)[:600]}
 
@@ -415,6 +433,8 @@ def speed_run(model, named, snapshot, handles, plan, pad_id, device, opt_cls):
                                                             for p in step["presentations"]}}), flush=True)
     del refs
     out["adapter_sha_end"] = P.adapter_hash([p for _, p in named])
+    out["peak_rss_bytes"] = peak_rss_bytes()
+    print("BPH_RSS " + json.dumps({"after": "speed run", "peak_rss_bytes": out["peak_rss_bytes"]}), flush=True)
     return out
 
 
@@ -591,6 +611,8 @@ def probe(model, named, snapshot, handles, plan, held, pad_id, device, opt_cls):
         print("BPH_PROBE " + json.dumps({k: rec.get(k) for k in ("tag", "error", "adapter_sha_end", "heldout_hex")}),
               flush=True)
     os.environ.pop("E4B_TRAIN_DETERMINISTIC", None)
+    out["peak_rss_bytes"] = peak_rss_bytes()
+    print("BPH_RSS " + json.dumps({"after": "probe", "peak_rss_bytes": out["peak_rss_bytes"]}), flush=True)
     return out
 
 

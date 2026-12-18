@@ -80,7 +80,12 @@ def test_the_reducer_holds_the_registered_bars():
     assert f"GNF4_PIN={r.PINS['gnf4_commit']}" in run and f"QWEN_REV={r.PINS['model_revision']}" in run
     assert "DATA_SHA=68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5" in run
     assert "export CUBLAS_WORKSPACE_CONFIG=:4096:8" in run and r.PINS["cublas_workspace_config"] == ":4096:8"
-    assert re.search(r"^PREMISE_PASSED=181 ", run, re.M) and re.search(r"^MOPS_FLOOR=30\.00; MOPS_PYTHON=311 ", run, re.M)
+    assert re.search(r"^PREMISE_PASSED=181 ", run, re.M) and re.search(r"^MOPS_FLOOR=26\.00; MOPS_PYTHON=311 ", run, re.M)
+    assert re.search(r"^MIN_DISK_GB=120; MIN_RAM_GB=56 ", run, re.M)
+    am6 = _read("bench", "bph", "BPH-PREREG-AMENDMENT-6.md")
+    for text in ("**The floor is 26.00**", "**three times**", "**The floor is 56 GiB**", "`HF_TOKEN_FILE=/dev/null`",
+                 "48 x 339,738,624 B = 16.3 GB", "`bph-5090-r4`"):
+        assert text in am6, text
     for f in ("test_route_plan_reuse.py", "test_layer_major.py", "test_offload_hold.py", "test_offload.py",
               "test_layer_major_xmb.py", "test_backward_prefetch.py"):
         assert f"tests/{f}" in run, f
@@ -112,6 +117,16 @@ def test_the_floor_loop_runs_in_a_function_as_the_probe_s_does():
     assert not any(isinstance(n, (ast.For, ast.While)) for n in ast.walk(floor)), "a loop at the floor's module level"
     calls = [n for n in ast.walk(floor) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)]
     assert any(c.func.attr == "cpu_loop_mops" and getattr(c.func.value, "id", None) == "host_facts" for c in calls)
+
+
+def test_the_floor_keeps_the_best_of_three_calls(tmp_path):
+    """Amendment 6, A6.1: the floor calls the probe's function three times and keeps the largest. Run on a stand-in
+    host_facts whose calls read 20, 27.5 and 25 (a single call would have read 20)."""
+    (tmp_path / "host_facts.py").write_text("_r = iter([20.0, 27.5, 25.0])\ndef cpu_loop_mops():\n    return next(_r)\n")
+    r = subprocess.run([sys.executable, "-c", _floor_code()], capture_output=True, text=True, timeout=60, cwd=str(tmp_path))
+    assert r.returncode == 0, r.stderr
+    py, mops = r.stdout.split()
+    assert py == f"{sys.version_info[0]}{sys.version_info[1]}" and mops == "27.50"
 
 
 def test_the_floor_reads_what_the_probe_reads():
@@ -273,6 +288,11 @@ def test_manifest_template():
             assert os.path.exists(os.path.join(ROOT, f)), f
     assert "TC1_RUNNER=bph_run.sh" in m["command"] and "GNF4_SHA=" + bph_reduce.PINS["gnf4_commit"] in m["command"]
     assert m["command"].endswith("bash bench/bph/bph_drive.sh")
+    # Amendment 6: the host RAM floor in the offer filter and the runner agree; the run stages no credentials
+    assert m["ram"] == 56 == int(re.search(r"MIN_RAM_GB=(\d+)", run).group(1))
+    assert m["command"].startswith("HF_TOKEN_FILE=/dev/null ")
+    drive = _read("bench", "tc1", "tc1_drive.sh")
+    assert 'if [ -s "$HF_TOKEN_FILE" ]; then' in drive and 'say "no token file, staging none"' in drive
 
 
 # ------------------------------------------------------------------------------------------------- the rehearsal --
@@ -347,6 +367,7 @@ def test_cpu_rehearsal_of_the_box_and_the_reducer(tmp_path):
     speed = json.loads((out / "speed.json").read_text())
     assert speed["error"] is None and len(speed["steps"]) == 34
     assert speed["adapter_sha_at_start"] == speed["adapter_sha_snapshot"]
+    assert isinstance(speed["peak_rss_bytes"], int) and speed["peak_rss_bytes"] > 0          # Amendment 6, A6.2
     for s, st in enumerate(speed["steps"]):
         assert [(p["arm"], p["draw"]) for p in st["presentations"]] == bph_reduce.order(s)
         for g, block in bph_reduce.BLOCKS:
@@ -366,6 +387,7 @@ def test_cpu_rehearsal_of_the_box_and_the_reducer(tmp_path):
     assert busy["error"] is None and busy["warm_profiler"]["skipped"]
     probe = json.loads((out / "probe.json").read_text())
     assert probe["error"] is None and set(probe["arms"]) == set(bph_reduce.PROBE_TAGS)
+    assert probe["peak_rss_bytes"] >= speed["peak_rss_bytes"]                                # a peak only grows
     assert all(a.get("error") is None and len(a["steps"]) == 3 for a in probe["arms"].values())
     for t, a in probe["arms"].items():
         arm = "on" if "_on_" in t else "off"

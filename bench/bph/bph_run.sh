@@ -27,8 +27,8 @@ TORCH_WANT=2.8.0+cu128
 QWEN=Qwen/Qwen3-30B-A3B; QWEN_REV=ad44e777bcd18fa416d9da3bd8f70d33ebb85d39
 DATA_SHA=68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5    # P140's data slice (P137 Amendment 1)
 PREMISE_PASSED=181                                                    # RPX's 136 (route_plan_reuse 45 + layer_major 15 + offload_hold 13 + offload 19 + layer_major_xmb 44) + backward_prefetch 45
-MIN_DISK_GB=120; MIN_RAM_GB=64
-MOPS_FLOOR=30.00; MOPS_PYTHON=311                                    # BPH-PREREG.md, "The host": the launcher probe's loop
+MIN_DISK_GB=120; MIN_RAM_GB=56                                       # BPH Amendment 6, A6.2: MemTotal in GiB
+MOPS_FLOOR=26.00; MOPS_PYTHON=311                                    # BPH Amendment 6, A6.1: the best of three probe calls
 [ "$GNF4_SHA" = "$GNF4_PIN" ] || { echo "PIN REFUSED: GNF4_SHA=$GNF4_SHA is not the registered $GNF4_PIN" | tee -a summary.txt; finish 9; }
 # ---- every lever at its default: no e4b / grouped-nf4-gemm / trainer variable but the launcher's two pins
 BAD=$(env | cut -d= -f1 | grep -E '^(E4B_|GNF4_|NF4_QLORA_)|^(LAYER_MAJOR|OFFLOAD_EXPERTS|OFFLOAD_PIN|TRAIN_ARENA|TRITON_INTERPRET)$' \
@@ -40,12 +40,13 @@ echo "KNOBS e4b=$E4B_SHA gnf4=$GNF4_SHA model=$QWEN@$QWEN_REV min_disk_gb=$MIN_D
 for f in bph_box.py bph_reduce.py p140_box.py host_facts.py data.json; do [ -s "$W/$f" ] || { echo "STAGE MISSING: $f" | tee -a summary.txt; finish 9; }; done
 # ---- the host's single-thread loop, before anything else runs on it: the launcher probe's own function, called from e4b's
 # byte-identical bench/common/host_facts.py (staged flat into $W), so the loop runs on a function's locals exactly as the
-# probe's does (a module-level copy of the loop reads about half as fast). The image's Python (comparable only at the
-# probe's minor). Under the floor, or another minor: a host refusal (rc 33).
+# probe's does (a module-level copy of the loop reads about half as fast). Three calls, the largest kept (Amendment 6,
+# A6.1: one call varies by more than a floor's margin). The image's Python (comparable only at the probe's minor). Under
+# the floor, or another minor: a host refusal (rc 33).
 CPU_PROBE=$(cd "$W" && python - <<'PYC' 2>/dev/null | tail -1
 import sys
 import host_facts
-print(f"{sys.version_info[0]}{sys.version_info[1]} {host_facts.cpu_loop_mops():.2f}")
+print(f"{sys.version_info[0]}{sys.version_info[1]} {max(host_facts.cpu_loop_mops() for _ in range(3)):.2f}")
 PYC
 )
 read -r CPU_PY CPU_MOPS <<< "${CPU_PROBE:-none 0}"
@@ -155,7 +156,7 @@ say "the warm-up, the census, the speed run, the busy shares and the probe, one 
 perl -e 'alarm 6000; exec @ARGV' python bph_box.py --model "$snap" --revision "$QWEN_REV" --data data.json --outdir "$W" > logs/box.log 2>&1
 rc=$?
 { echo "box rc=$rc"; grep -a "^BPH_LOAD" logs/box.log | tail -1; } | tee -a summary.txt
-grep -a "^BPH_WARMUP\|^BPH_CENSUS\|^BPH_STOP\|^BPH_BUSY\|^BPH_PROBE" logs/box.log | cut -c1-400 | tee -a summary.txt
+grep -a "^BPH_WARMUP\|^BPH_CENSUS\|^BPH_STOP\|^BPH_BUSY\|^BPH_RSS\|^BPH_PROBE" logs/box.log | cut -c1-400 | tee -a summary.txt
 grep -a "^BPH_STEP" logs/box.log | tail -3 | cut -c1-600 | tee -a summary.txt
 [ "$rc" = 0 ] || { tail -8 logs/box.log | cut -c1-300 | tee -a summary.txt; echo "THE BOX SCRIPT FAILED (rc=$rc): the reducer reads what exists" | tee -a summary.txt; }
 python bph_reduce.py --dir "$W" --out "$W/verdict.json" 2>&1 | tee -a summary.txt

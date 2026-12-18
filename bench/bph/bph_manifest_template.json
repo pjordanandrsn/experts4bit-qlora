@@ -17,7 +17,7 @@
  "role_daily_ceiling": 100,
  "storage": 200,
  "vast_disk_gb": 200,
- "ram": 64,
+ "ram": 56,
  "download_gb": 65,
  "max_download_usd_per_gb": 0.02,
  "ssh_ready_s": 420,
@@ -39,7 +39,7 @@
    "reason": "under the 20 MB/s Hugging Face floor for bpf-5090-3 (BPF Amendment 3, kept by BPH-PREREG.md)"
   }
  ],
- "command": "GNF4_SHA=30adb1bfa76f95f9ce4a4c29734b8f36de907eca TC1_BOX=A TC1_RUNNER=bph_run.sh TC1_EXTRA_STAGE=\"bench/bph/bph_run.sh bench/bph/bph_box.py bench/bph/bph_reduce.py bench/p140/p140_box.py bench/common/host_facts.py $HOME/p140-data/data.json\" bash bench/bph/bph_drive.sh",
+ "command": "HF_TOKEN_FILE=/dev/null GNF4_SHA=30adb1bfa76f95f9ce4a4c29734b8f36de907eca TC1_BOX=A TC1_RUNNER=bph_run.sh TC1_EXTRA_STAGE=\"bench/bph/bph_run.sh bench/bph/bph_box.py bench/bph/bph_reduce.py bench/p140/p140_box.py bench/common/host_facts.py $HOME/p140-data/data.json\" bash bench/bph/bph_drive.sh",
  "command_cwd": "e4b",
  "guards": [
   {
@@ -75,7 +75,7 @@
   {
    "repo": "e4b",
    "path": "bench/bph/bph_run.sh",
-   "pattern": "MOPS_FLOOR=30.00; MOPS_PYTHON=311"
+   "pattern": "MOPS_FLOOR=26.00; MOPS_PYTHON=311"
   },
   {
    "repo": "e4b",
@@ -101,6 +101,11 @@
    "repo": "e4b",
    "path": "experts4bit_qlora/engines/route_plan.py",
    "pattern": "ENV = \"E4B_ROUTE_PLAN_REUSE\""
+  },
+  {
+   "repo": "e4b",
+   "path": "bench/bph/bph_run.sh",
+   "pattern": "MIN_DISK_GB=120; MIN_RAM_GB=56"
   }
  ],
  "lane_record": {
