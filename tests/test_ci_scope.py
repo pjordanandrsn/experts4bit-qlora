@@ -393,7 +393,9 @@ def test_the_required_job_names_are_still_present(workflow, jobs):
         name = have[job].get("name", job)
         assert job in name, f"{workflow}: {job} reports under another name ({name})"
     if workflow == "ci.yml":
-        assert set(have) == set(jobs), "a job was added to or removed from ci.yml: review which checks are required"
+        # test-shard (2026-12-18) is not required: lint-and-test's last step fails unless its shards passed.
+        assert set(have) == set(jobs) | {"test-shard"}, \
+            "a job was added to or removed from ci.yml: review which checks are required"
 
 
 @pytest.mark.parametrize("job", REQUIRED["ci.yml"])
@@ -423,16 +425,23 @@ def test_exactly_one_suite_step_runs_and_the_default_is_the_full_one():
     fast = next(st for st in steps if st.get("name", "").startswith("Test (fast path"))
     # An empty or missing output is not 'fast', so anything but an explicit fast runs the whole suite.
     assert full["if"] == "steps.scope.outputs.scope != 'fast'" and fast["if"] == "steps.scope.outputs.scope == 'fast'"
-    assert full["run"].startswith("pytest tests/ -q") and "ci-scope-tests.txt" in fast["run"]
+    assert "scripts/ci_shard.py --shards 4 --index 1" in full["run"] and "ci-scope-tests.txt" in fast["run"]
+    assert 'pytest "${TESTS[@]}" -q' in full["run"]
     assert steps.index(scope) < steps.index(full) < steps.index(fast)
+    shards = next(st for st in steps if st.get("name", "").startswith("the other test shards passed"))
+    timings = next(st for st in steps if st.get("name", "").startswith("keep shard 1's timings"))
+    assert timings["if"] == "always() && " + full["if"] and "continue-on-error" not in timings
     conditional = [st.get("name") for st in steps[1:] if "if" in st]
-    assert conditional == ["Lint the changed Python files (fast path)", full["name"], fast["name"]], \
-        "another step became conditional: on the fast path only the suite is narrowed"
+    assert conditional == ["Lint the changed Python files (fast path)", full["name"], timings["name"], fast["name"],
+                           shards["name"]], \
+        "another step became conditional: on the fast path only the suite is narrowed (and its shards not awaited)"
+    assert shards["if"] == full["if"]
 
 
 def test_the_full_suite_ignores_exactly_the_tests_the_selection_leaves_out():
-    full = next(st for st in _steps("lint-and-test") if st.get("name") == "Test")
-    assert sorted(re.findall(r"--ignore=(\S+)", full["run"])) == sorted(cs.RUN_ELSEWHERE)
+    import ci_shard   # scripts/ is on sys.path above; the full suite's file list is its split (2026-12-18)
+    assert sorted(ci_shard.IGNORED) == sorted(cs.RUN_ELSEWHERE)
+    assert not set(ci_shard.IGNORED) & set(ci_shard.test_files())
     own_step = "\n".join(st.get("run", "") for st in _steps("lint-and-test") if "if" not in st)
     for path in cs.RUN_ELSEWHERE:
         assert path in own_step, f"{path} is left out of both suite steps and no unconditional step runs it"
