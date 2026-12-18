@@ -40,11 +40,12 @@ def test_the_self_tests_pass(script):
 
 
 def test_the_premise_count_is_bphs_plus_the_change_tests():
-    n = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider",
-                        str(ROOT / "tests" / "test_bpf_chunked.py")], capture_output=True, text=True, cwd=ROOT, timeout=300)
-    collected = [ln for ln in n.stdout.splitlines() if "::" in ln]
-    assert re.search(r"PREMISE_PASSED=(\d+)", RUN).group(1) == str(181 + len(collected)), len(collected)
+    # BPH's 181 plus the change's 37 tests (tests/test_bpf_chunked.py at the launch commit 04973cd1). The change left this
+    # pull request with the reading (RESULTS-bpc.md), so the count is checked against the box's premise log, not the tree.
+    assert re.search(r"PREMISE_PASSED=(\d+)", RUN).group(1) == str(181 + 37)
     assert "tests/test_backward_prefetch.py tests/test_bpf_chunked.py" in RUN
+    log = (BPC / "receipts" / "bpc-5090-1" / "logs" / "premise.log").read_text()
+    assert "218 passed" in log and "skipped" not in log.split("218 passed")[1].split("\n")[0]
 
 
 def test_the_piece_size_is_set_for_process_c_alone():
@@ -105,8 +106,14 @@ TEMPLATE_KEYS = {"agent_env", "command", "command_cwd", "download_gb", "est_usd"
 
 def test_the_templates_guards_hold_and_host_choices_are_left_to_launch():
     m = json.loads((BPC / "bpc_manifest_template.json").read_text())
+    knob = 'BPF_CHUNK_ENV = "E4B_BACKWARD_PREFETCH_CHUNK_MB"'
     for g in m["guards"]:
-        assert g["pattern"] in (ROOT / g["path"]).read_text(), g
+        if g["pattern"] == knob:
+            # the change left this pull request with the reading (RESULTS-bpc.md): a launch from this tree must refuse
+            assert g["path"] == "experts4bit_qlora/engines/offload.py" and knob not in (ROOT / g["path"]).read_text()
+        else:
+            assert g["pattern"] in (ROOT / g["path"]).read_text(), g
+    assert any(g["pattern"] == knob for g in m["guards"])
     assert m["provider"] == "__FILLED_AT_LAUNCH__" and m["run_id"] == "__BPC_RUN_ID__"
     assert "HF_TOKEN_FILE=/dev/null " in m["command"]
     assert set(m) == TEMPLATE_KEYS, sorted(set(m) ^ TEMPLATE_KEYS)      # no host-specific key in the public template
