@@ -5,9 +5,12 @@
 # bench/p140/p140_box.py, bench/common/host_facts.py and the data slice data.json), so it speaks tc1_drive's contract: the
 # nonce handshake (TC1_RUN_NONCE within 30 s), summary.txt one line per finished phase, TC1_EXIT_CODE.<nonce> /
 # TC1_SUCCESS.<nonce> / TP_DONE.<nonce> at the end -- a refusal writes them too.
-# Part A: bpc_micro.py (no model). Part B: BPH's box twice, each process its own load and directory -- S with
-# E4B_BACKWARD_PREFETCH_CHUNK_MB unset, C with it at 16 (set here for that process alone, its environment dumped) -- each
-# followed by BPH's reducer; then bpc_reduce.py. A failed part is recorded and the reducer reads what exists.
+# Part A: bpc_micro.py (no model). Then the gate (BPC-PREREG-AMENDMENT-1.md, A1.1): Part B runs only if A1 HELD and A3
+# HELD, recomputed from micro.json by the registered rule; otherwise the box records why, fetches nothing and finishes
+# after Part A (the reducer reads Q1 and P5 as NOT RUN). Part B: BPH's box twice, each process its own load and directory
+# -- S with E4B_BACKWARD_PREFETCH_CHUNK_MB unset, C with it at 16 (set here for that process alone, its environment
+# dumped) -- each followed by BPH's reducer; then bpc_reduce.py. A failed part is recorded and the reducer reads what
+# exists.
 # Refusals: env lever set 9, pins/tripwire 9, CUDA unusable 18, torch not the pin 28, card class 15, disk 13, host RAM 16,
 # the host's loop under its floor 33, data slice 19, a dud box or the fetch 10, self-tests 21, premise 25, reducer 22.
 # Nothing here creates, destroys or approves compute.
@@ -25,7 +28,7 @@ GNF4_PIN=30adb1bfa76f95f9ce4a4c29734b8f36de907eca                    # grouped-n
 TORCH_WANT=2.8.0+cu128
 QWEN=Qwen/Qwen3-30B-A3B; QWEN_REV=ad44e777bcd18fa416d9da3bd8f70d33ebb85d39
 DATA_SHA=68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5    # P140's data slice (P137 Amendment 1)
-PREMISE_PASSED=205                                                    # BPH's 181 + bpf_chunked 24 (BPC-PREREG.md, "The host and the box")
+PREMISE_PASSED=218                                                    # BPH's 181 + bpf_chunked 37 (BPC Amendment 1, A1.6)
 MIN_DISK_GB=120; MIN_RAM_GB=56                                       # BPH Amendment 6, A6.2 (BPC-PREREG.md): MemTotal in GiB
 MOPS_FLOOR=26.00; MOPS_PYTHON=311                                    # BPH Amendment 6, A6.1 (BPC-PREREG.md): the best of three probe calls
 [ "$GNF4_SHA" = "$GNF4_PIN" ] || { echo "PIN REFUSED: GNF4_SHA=$GNF4_SHA is not the registered $GNF4_PIN" | tee -a summary.txt; finish 9; }
@@ -152,6 +155,15 @@ say "part A: the copy engine's queue (bpc_micro.py)"
 perl -e 'alarm 1200; exec @ARGV' python bpc_micro.py --outdir "$W" > logs/micro.log 2>&1
 rc=$?; { echo "micro rc=$rc"; grep -a "^BPC_MICRO_VERDICT" logs/micro.log | tail -1; } | tee -a summary.txt
 [ "$rc" = 0 ] || { tail -6 logs/micro.log | cut -c1-300 | tee -a summary.txt; echo "PART A FAILED (rc=$rc): A reads UNTESTED" | tee -a summary.txt; }
+# ---- the gate (Amendment 1, A1.1): Part B only on A1 HELD and A3 HELD; otherwise no fetch, no Part B, a reading
+python bpc_micro.py --gate "$W/micro.json" > logs/gate.log 2>&1
+grc=$?; tail -1 logs/gate.log | tee -a summary.txt
+if [ "$grc" != 0 ]; then
+  echo "PART B NOT RUN (Part A gate): finished after Part A, nothing fetched" | tee -a summary.txt
+  python bpc_reduce.py --dir "$W" --out "$W/verdict.json" 2>&1 | tee -a summary.txt
+  [ "${PIPESTATUS[0]}" = 0 ] && [ -s verdict.json ] || { echo "REDUCER FAILED" | tee -a summary.txt; finish 22; }
+  finish 0
+fi
 # ---- the checkpoint
 say "fetch $QWEN @$QWEN_REV"
 snap=$(perl -e 'alarm 3600; exec @ARGV' python -c "

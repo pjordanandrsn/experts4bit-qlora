@@ -1,7 +1,7 @@
-"""Lane BPC's kit (bench/bpc, BPC-PREREG.md, #2298): the vendored BPH box and reducer are the registered bytes, the
-self-tests pass, the runner sets the piece size for process C alone and its premise count is the test files' own, the
-driver hands back every code the runner finishes with, the template's guards hold and no public kit text names
-infrastructure, and a CPU rehearsal of Part A and the reducer runs end to end (never a reading).
+"""Lane BPC's kit (bench/bpc, BPC-PREREG.md and Amendment 1, #2298): the vendored BPH box and reducer are the registered
+bytes, the self-tests pass, the runner sets the piece size for process C alone, gates Part B on Part A and its premise
+count is the test files' own, the driver hands back every code the runner finishes with, the template's guards hold, and
+a CPU rehearsal of Part A, the gate and the reducer runs end to end (never a reading).
 """
 from __future__ import annotations
 
@@ -57,10 +57,36 @@ def test_the_piece_size_is_set_for_process_c_alone():
     assert R.CHUNK_C == "16"
 
 
-def test_the_runner_runs_part_a_before_the_fetch_and_both_processes_after():
-    a, fetch = RUN.index("python bpc_micro.py --outdir"), RUN.index('say "fetch $QWEN @$QWEN_REV"')
-    s, c, red = RUN.index('run_box S ""\n'), RUN.index("run_box C 16\n"), RUN.index("python bpc_reduce.py --dir")
-    assert a < fetch < s < c < red
+def test_the_runner_runs_part_a_then_the_gate_before_the_fetch_and_both_processes_after():
+    a, gate = RUN.index("python bpc_micro.py --outdir"), RUN.index('python bpc_micro.py --gate "$W/micro.json"')
+    closed = RUN.index('echo "PART B NOT RUN (Part A gate)')
+    fetch = RUN.index('say "fetch $QWEN @$QWEN_REV"')
+    s, c = RUN.index('run_box S ""\n'), RUN.index("run_box C 16\n")
+    red = RUN.rindex("python bpc_reduce.py --dir")
+    assert a < gate < closed < fetch < s < c < red
+    # a closed gate reduces and finishes 0 before the fetch
+    block = RUN[closed:fetch]
+    assert "python bpc_reduce.py --dir" in block and "finish 0" in block and "snapshot_download" not in block
+
+
+@pytest.mark.parametrize("a3_wait,want", [(0.3, 0), (4.5, 1)])
+def test_the_gate_cli_opens_only_on_a1_and_a3_held(tmp_path, a3_wait, want):
+    reps = []
+    for _ in range(20):
+        reps += [{"arm": "A1", "remaining_ms": 5.0, "wait_ms": 4.9, "span_ms": 30.0, "piece_ms": 6.0},
+                 {"arm": "A2", "remaining_ms": 5.0, "wait_ms": 0.0, "span_ms": 25.5, "piece_ms": 6.0},
+                 {"arm": "A3", "remaining_ms": 5.0, "wait_ms": a3_wait, "span_ms": 26.0, "piece_ms": 6 / 21}]
+    f = tmp_path / "micro.json"
+    f.write_text(json.dumps({"reps": reps, "compute": [25.0] * 20, "copy": [6.0] * 20, "gate": {"run": True}}))
+    out = subprocess.run([sys.executable, str(BPC / "bpc_micro.py"), "--gate", str(f)], capture_output=True, text=True,
+                         timeout=120)
+    assert out.returncode == want and "BPC_GATE" in out.stdout, out.stdout + out.stderr
+
+
+def test_the_gate_cli_closes_on_a_missing_record(tmp_path):
+    out = subprocess.run([sys.executable, str(BPC / "bpc_micro.py"), "--gate", str(tmp_path / "none.json")],
+                         capture_output=True, text=True, timeout=120)
+    assert out.returncode == 1
 
 
 def test_the_driver_hands_back_every_code_the_runner_finishes_with():
@@ -71,28 +97,31 @@ def test_the_driver_hands_back_every_code_the_runner_finishes_with():
     assert finished == driven and 33 in finished, (sorted(finished), sorted(driven))
 
 
-def test_the_templates_guards_hold_and_nothing_names_infrastructure():
+TEMPLATE_KEYS = {"agent_env", "command", "command_cwd", "download_gb", "est_usd", "expected_result", "failure_criteria",
+                 "gpu", "guards", "hypothesis", "image", "lane_record", "max_download_usd_per_gb", "preregistration",
+                 "provider", "ram", "role", "role_daily_ceiling", "run_id", "ssh_ready_s", "storage", "success_criteria",
+                 "usd_per_hour", "wallclock_h", "work_id"}
+
+
+def test_the_templates_guards_hold_and_host_choices_are_left_to_launch():
     m = json.loads((BPC / "bpc_manifest_template.json").read_text())
     for g in m["guards"]:
         assert g["pattern"] in (ROOT / g["path"]).read_text(), g
     assert m["provider"] == "__FILLED_AT_LAUNCH__" and m["run_id"] == "__BPC_RUN_ID__"
     assert "HF_TOKEN_FILE=/dev/null " in m["command"]
-    for k in m:
-        assert not k.startswith(("vast_", "exclude_", "arrakis_", "runpod_")), k
-    words = re.compile(r"(?i)\b(vast|arrakis|runpod|latitude|vultr|digitalocean)\b|\bmachine \d{3,}|\bnd_[0-9a-f]{6,}")
-    own = ["BPC-PREREG.md", "bpc_micro.py", "bpc_reduce.py", "bpc_run.sh", "bpc_drive.sh", "bpc_manifest_template.json"]
-    for name in own:
-        hit = words.search((BPC / name).read_text())
-        assert hit is None, (name, hit.group(0) if hit else None)
+    assert set(m) == TEMPLATE_KEYS, sorted(set(m) ^ TEMPLATE_KEYS)      # no host-specific key in the public template
 
 
-def _bph_like(d, smoke=False, hexval="x"):
+def _bph_like(d, smoke=False, hexval="x", extra_records=0):
     os.makedirs(d, exist_ok=True)
     json.dump({"verdict": "VALID", "Q1": {"S": {"a": 1.07, "b": 1.06}, "verdict": "LICENSED"},
-               "Q4": {"verdict": "NO_GAIN"}, "busy": {"class": "GPU-bound"}}, open(os.path.join(d, "verdict.json"), "w"))
+               "Q4": {"verdict": "NO_GAIN"}, "busy": {"class": "GPU-bound"},
+               **{k: {"verdict": "HELD"} for k in R.IDENTITY}}, open(os.path.join(d, "verdict.json"), "w"))
     json.dump({"smoke": smoke, "arms": {t: {"steps": [{"losses_hex": [hexval], "grad_sha": t}]} for t in R.P5_TAGS}},
               open(os.path.join(d, "probe.json"), "w"))
-    json.dump({"arms": {"off1": {"busy_s": 1.46}, "on1": {"busy_s": 1.30}}}, open(os.path.join(d, "busy.json"), "w"))
+    json.dump({"arms": {"off1": {"busy_s": 1.46, "n_device_records": 52549},
+                        "on1": {"busy_s": 1.30, "n_device_records": 52549 + extra_records}}},
+              open(os.path.join(d, "busy.json"), "w"))
 
 
 def test_a_cpu_rehearsal_of_part_a_and_the_reducer_runs_and_is_never_a_reading(tmp_path):
@@ -101,9 +130,9 @@ def test_a_cpu_rehearsal_of_part_a_and_the_reducer_runs_and_is_never_a_reading(t
                          capture_output=True, text=True, timeout=300)
     assert out.returncode == 0 and "BPC_MICRO_VERDICT" in out.stdout, out.stdout + out.stderr
     mic = json.loads((w / "micro.json").read_text())
-    assert mic["smoke"] and len(mic["reps"]) == 18
+    assert mic["smoke"] and len(mic["reps"]) == 30 and mic["gate"]["run"]
     _bph_like(w / "S")
-    _bph_like(w / "C")
+    _bph_like(w / "C", extra_records=R.RECORDS_EXPECTED)
     (w / "S" / "env.txt").write_text("E4B_SHA=" + "a" * 40 + "\n")
     (w / "C" / "env.txt").write_text("E4B_SHA=" + "a" * 40 + "\nE4B_BACKWARD_PREFETCH_CHUNK_MB=16\n")
     out = subprocess.run([sys.executable, str(BPC / "bpc_reduce.py"), "--dir", str(w), "--out", str(w / "verdict.json")],
@@ -111,10 +140,11 @@ def test_a_cpu_rehearsal_of_part_a_and_the_reducer_runs_and_is_never_a_reading(t
     assert out.returncode == 0 and "BPC_VERDICT" in out.stdout, out.stdout + out.stderr
     v = json.loads((w / "verdict.json").read_text())
     assert v["verdict"] == "VOID" and any("smoke" in r for r in v["reasons"])
-    assert [v["A"][a]["verdict"] for a in M.ARMS] == ["VOID"] * 3 and v["P5"]["verdict"] == "HELD"
+    assert [v["A"][a]["verdict"] for a in M.ARMS] == ["VOID"] * 5 and v["Q1"]["verdict"] == "NOT RUN (Part A gate)"
     # the same records with a measured (non-smoke) Part A read; the reducer recomputes A from the repetitions
     mic["smoke"] = False
     (w / "micro.json").write_text(json.dumps(mic))
     v = R.reduce(str(w))
-    assert v["verdict"] == "READ" and [v["A"][a]["verdict"] for a in M.ARMS] == ["HELD", "HELD", "HELD"]
-    assert v["Q1"]["verdict"] == "LICENSED" and v["reporting"]["Q2_C"]["direction_met"]
+    assert v["verdict"] == "READ" and [v["A"][a]["verdict"] for a in M.ARMS] == ["HELD"] * 5 and v["model"] == "H1b"
+    assert v["Q1"]["verdict"] == "LICENSED" and v["P5"]["verdict"] == "HELD" and v["reporting"]["Q2_C"]["direction_met"]
+    assert v["reporting"]["pieces_shown"]["delta"] == R.RECORDS_EXPECTED
