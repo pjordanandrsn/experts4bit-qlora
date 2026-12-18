@@ -36,8 +36,8 @@ BAD=$(env | cut -d= -f1 | grep -E '^(E4B_|GNF4_|NF4_QLORA_)|^(LAYER_MAJOR|OFFLOA
       | grep -v -x -E 'E4B_SHA|GNF4_SHA' | tr '\n' ' ')
 [ -z "$BAD" ] || { echo "ENV REFUSED: lever variable(s) set: $BAD" | tee -a summary.txt; finish 9; }
 # ---- no credentials on the box (Amendment 2, A2.4): the model is not gated
-{ [ -z "${HF_TOKEN:-}" ] && [ ! -e /root/.cache/huggingface/token ]; } \
-  || { echo "CREDENTIAL REFUSED: a Hugging Face token is present (HF_TOKEN or /root/.cache/huggingface/token)" | tee -a summary.txt; finish 9; }
+{ [ -z "${HF_TOKEN:-}${HUGGING_FACE_HUB_TOKEN:-}${HF_TOKEN_PATH:-}" ] && [ ! -e /root/.cache/huggingface/token ]; } \
+  || { echo "CREDENTIAL REFUSED: a Hugging Face token is present (HF_TOKEN, HUGGING_FACE_HUB_TOKEN, HF_TOKEN_PATH or /root/.cache/huggingface/token)" | tee -a summary.txt; finish 9; }
 export HF_HUB_DISABLE_XET=1 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True TOKENIZERS_PARALLELISM=false
 export CUBLAS_WORKSPACE_CONFIG=:4096:8   # RPR's: in the box process's starting environment, for the probe's deterministic mode
 echo "KNOBS e4b=$E4B_SHA gnf4=$GNF4_SHA model=$QWEN@$QWEN_REV min_disk_gb=$MIN_DISK_GB min_ram_gb=$MIN_RAM_GB cublas=$CUBLAS_WORKSPACE_CONFIG" | tee -a summary.txt
@@ -138,7 +138,7 @@ import nf4_grouped, nf4_qlora, nf4_route  # noqa: F401  (the kernels enable_fast
 assert hasattr(nf4_qlora, "LORA_PATH_STATS") and hasattr(nf4_grouped, "PREFILL_BM_STATS") and hasattr(nf4_route, "ROUTE_STATS")
 from experts4bit_qlora.engines import index_cache, train_determinism
 assert index_cache.ENV == "E4B_BACKWARD_INDEX_CACHE", "this e4b predates BIX's change (#2303)"
-assert index_cache.capacity(48, 4, 1) == 1536 and index_cache.capacity(48, 4, 4) == 960 and hasattr(lm, "_step")
+assert index_cache.capacity(48, 4, 1) == 1920 and index_cache.capacity(48, 4, 4) == 1200 and hasattr(lm, "_step")
 assert callable(train_determinism.deterministic_backward)
 assert nf4_grouped._UPLOAD_MEMO_SIZE == 8 and isinstance(nf4_grouped._RINGS, dict) and nf4_grouped._host_reuse_enabled()
 assert {"upload_hits", "upload_misses"} <= set(nf4_grouped.HOST_REUSE_STATS)

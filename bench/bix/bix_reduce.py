@@ -35,7 +35,7 @@ PROBE_STEPS = 3
 PROFILED = 3
 PREFETCHED = N_LAYERS - 1                               # 47: every layer of a backward but its first
 STAGING_BYTES = 339_738_624                             # one Qwen3-30B-A3B layer's experts (P140's registration)
-CAPACITY = {1: 4 * N_LAYERS * (ACCUM + ACCUM), 4: 4 * N_LAYERS * (ACCUM + 1)}     # index_cache.capacity: 1,536 and 960
+CAPACITY = {1: 5 * N_LAYERS * (ACCUM + ACCUM), 4: 5 * N_LAYERS * (ACCUM + 1)}     # index_cache.capacity: 1,920, 1,200 (A3.2)
 SELF_LO, SELF_HI = 0.98, 1.02
 BAR, SLOWER = 1.05, 0.98                                # BPF's bar (RPX Amendment 1, A1.3)
 Q2_SHARE = 0.5                                          # the busy time drops by at least half the prefetch copy time
@@ -358,8 +358,7 @@ def p2(speed):
 
 
 def uploads_report(speed):
-    """REPORTING: per arm the medians over its timed presentations of the forward's and the backward's uploads, and
-    (Amendment 2, A2.5) the mean count and integers per presentation of each upload site, by phase."""
+    """REPORTING: per arm the medians over its timed presentations of the forward's and the backward's uploads."""
     out = {}
     for arm in ARMS:
         pres = [p for st in speed["steps"][WARM:] for p in st["presentations"] if p["arm"] == arm]
@@ -370,17 +369,34 @@ def uploads_report(speed):
             for k in UPLOAD_KEYS:
                 xs = [r[ph][k] for r in rows if isinstance(r.get(ph), dict) and r[ph].get(k) is not None]
                 out[arm][ph][k] = med(xs) if xs else None
-        sites = {"forward": {}, "backward": {}}
-        with_sites = [p["sites"] for p in pres if isinstance(p.get("sites"), dict)]
-        for ph in sites:
-            for rec in with_sites:
-                for site, (c, ints) in (rec.get(ph) or {}).items():
-                    acc = sites[ph].setdefault(site, [0, 0])
-                    acc[0] += c
-                    acc[1] += ints
-            sites[ph] = {k: {"count": v[0] / len(with_sites), "ints": v[1] / len(with_sites)} for k, v in sites[ph].items()}
-        out[arm]["sites"] = sites if with_sites else None
     return out
+
+
+def _mean_sites(recs):
+    """{"forward"|"backward": {site: {"count", "ints"}}}: each site's mean count and integers per record, or None."""
+    recs = [r for r in recs if isinstance(r, dict)]
+    if not recs:
+        return None
+    out = {"forward": {}, "backward": {}}
+    for ph in out:
+        acc = {}
+        for r in recs:
+            for site, (c, ints) in (r.get(ph) or {}).items():
+                a = acc.setdefault(site, [0, 0])
+                a[0] += c
+                a[1] += ints
+        out[ph] = {k: {"count": v[0] / len(recs), "ints": v[1] / len(recs)} for k, v in acc.items()}
+    return out
+
+
+def sites_report(census, probe):
+    """Amendment 2, A2.5 and Amendment 3, A3.1 (REPORTING): the upload sites, read only in the census (one presentation per
+    arm) and the probe (per step of each arm), never in a timed or profiled presentation."""
+    c = (census or {}).get("arms") or {}
+    p = (probe or {}).get("arms") or {}
+    return {"census": {arm: _mean_sites([(c.get(arm) or {}).get("sites")]) for arm in ARMS},
+            "probe": {t: _mean_sites([st.get("sites") for st in (p.get(t) or {}).get("steps", [])]) for t in PROBE_TAGS},
+            "read": {"census": (census or {}).get("site_reader"), "probe": (probe or {}).get("site_reader")}}
 
 
 def _busy_recs(busy, arm):
@@ -635,6 +651,7 @@ def reduce(recs, n=N_LAYERS):
     out["P2"] = p2(recs["speed"])
     out["speed"] = speed_report(recs["speed"])
     out["uploads"] = uploads_report(recs["speed"])
+    out["sites"] = sites_report(recs["census"], recs["probe"])
     return out
 
 
@@ -686,9 +703,13 @@ def _fake(walls=None, peak_extra=None, mean_copy_ms=6.0, cos_on=0.99992, rel_on=
             c.update(stagings=96, by_policy=stagings(k, True))
         calls.append(c)
     warm = {**common, "calls": calls, "error": None}
+    def sites(arm):
+        return {"forward": {"nf4_grouped.build_group_tiles@128": [48, 50000]},
+                "backward": {} if caches(kind(arm)) else {"nf4_grouped.build_group_tiles@32": [48, 160000]}}
+
     census = {**common, "arms": {arm: {"flagged_syncs": 209, "by_policy": stagings(kind(arm), True), "bpf": bpf_of(arm),
-                                       "rpr": plan_counts(group_of(arm)), "cache": cache(arm), "uploads": ups(arm)}
-                                 for arm in ARMS}, "error": None}
+                                       "rpr": plan_counts(group_of(arm)), "cache": cache(arm), "uploads": ups(arm),
+                                       "sites": sites(arm)} for arm in ARMS}, "error": None, "site_reader": True}
     steps = []
     first = True
     for s in range(STEPS):
@@ -701,8 +722,7 @@ def _fake(walls=None, peak_extra=None, mean_copy_ms=6.0, cos_on=0.99992, rel_on=
                  "by_policy": stagings(k, first), "peak_alloc": 8 * 2 ** 30 + (STAGING_BYTES if prefetches(k) else 0)
                  + (peak_extra if caches(k) else 0), "peak_reserved": 9 * 2 ** 30,
                  "rpr": plan_counts(group_of(arm)), "bpf": bpf_of(arm), "cache": cache(arm), "uploads": ups(arm),
-                 "sites": {"forward": {"nf4_grouped.build_group_tiles@128": [48, 50000]},
-                           "backward": {} if caches(k) else {"nf4_grouped.build_group_tiles@32": [48, 160000]}},
+                 "sites": {"forward": {}, "backward": {}},
                  "mean_copy_ms": {"sync": mean_copy_ms} if not prefetches(k) else {"sync": mean_copy_ms, "prefetch": 6.1},
                  "stall_ms": 1.0 if prefetches(k) else 0.0, "slack_ms": 200.0 if prefetches(k) else 0.0}
             first = False
@@ -733,11 +753,12 @@ def _fake(walls=None, peak_extra=None, mean_copy_ms=6.0, cos_on=0.99992, rel_on=
         parms[t] = {"tag": t, "adapter_sha_at_start": "h0", "adapter_sha_end": f"h1{g}",
                     "steps": [{"step": i, "losses_hex": [f"0x1.{g}p+0"] * 4, "grad_sha": f"g{g}{i}",
                                "rpr": plan_counts(g), "bpf": dict(steady if prefetches(k) else zero),
-                               "cache": cache(f"{k}{g}"), "by_policy": stagings(k, i == 0), "guarded": False}
+                               "cache": cache(f"{k}{g}"), "by_policy": stagings(k, i == 0), "guarded": False,
+                               "sites": sites(f"{k}{g}")}
                               for i in range(PROBE_STEPS)]}
         if g == 1:
             parms[t]["heldout_hex"] = "0x1.1p+0"
-    probe = {**common, "error": None, "arms": parms, "peak_rss_bytes": 87_700_074_496, "rss_anon_bytes": 1,
+    probe = {**common, "error": None, "arms": parms, "site_reader": True, "peak_rss_bytes": 87_700_074_496, "rss_anon_bytes": 1,
              "rss_file_bytes": 2}
     return {"warmup": warm, "census": census, "speed": speed, "busy": busy_rec, "probe": probe}
 
@@ -766,7 +787,7 @@ def self_test():
                             ("bpfx1", "b"), ("idx1", "b"), ("bpf1", "b"), ("off1", "b")]
     assert stagings("off", True) == {"sync": 96} == stagings("idx", True)
     assert stagings("bpfx", False) == {"sync": 48, "prefetch": 47} == stagings("bpf", False)
-    assert CAPACITY == {1: 1536, 4: 960} and MEM_BAR == 16_777_216 and plan_counts(4)["reused"] == 48
+    assert CAPACITY == {1: 1920, 4: 1200} and MEM_BAR == 16_777_216 and plan_counts(4)["reused"] == 48
     cases.append("counts")
     v = case("the pair gains, the copies hide: LICENSED, HELD", _fake(), "VALID", **{
         "Q1.verdict": "LICENSED", "Q2.verdict": "HELD", "P2.verdict": "HELD", "P1.verdict": "HELD",
@@ -780,8 +801,9 @@ def self_test():
     assert v["uploads"]["bpfx1"]["backward"]["staged"] == 0 and v["uploads"]["bpf1"]["backward"]["staged"] == 180
     assert v["busy"]["arms"]["bpf1"]["trace"]["behind_a_prefetch"] == 47 and v["rss"]["speed"]["rss_file_bytes"] > 0
     assert v["busy"]["drops"]["1"]["bpfx1"] == {"drop_s": 0.25, "half_P_s": 0.125}
-    assert v["uploads"]["bpf1"]["sites"]["backward"] == {"nf4_grouped.build_group_tiles@32": {"count": 48, "ints": 160000}}
-    assert v["uploads"]["bpfx1"]["sites"]["backward"] == {}
+    assert v["sites"]["census"]["bpf1"]["backward"] == {"nf4_grouped.build_group_tiles@32": {"count": 48, "ints": 160000}}
+    assert v["sites"]["census"]["bpfx1"]["backward"] == {} and v["sites"]["read"] == {"census": True, "probe": True}
+    assert v["sites"]["probe"]["P1_idx_1"]["backward"] == {} and "sites" not in v["uploads"]["bpf1"]
     assert v["busy"]["arms"]["bpf1"]["trace"]["by_size"]["4096"]["behind_a_prefetch"] == 47
     assert v["census"]["flagged_syncs"]["off1"] == 209
     # Q1
@@ -890,7 +912,7 @@ def self_test():
     r["warmup"]["calls"][4]["stagings"] = 96
     case("the warm-up's off4 without XMB's guard", r, "VOID")
     r = _fake()
-    r["warmup"]["calls"][7]["cache"]["capacity"] = 1536
+    r["warmup"]["calls"][7]["cache"]["capacity"] = 1920
     case("the warm-up's idx4 at moe_group 1's capacity", r, "VOID")
     r = _fake()
     r["warmup"]["calls"][0]["cache"]["steps"] = 1

@@ -218,14 +218,18 @@ def upload_site(frame):
     return "unknown"
 
 
-def install_site_reader():
-    """Amendment 2, A2.5 (REPORTING): wrap grouped-nf4-gemm's ``_PinnedRing.stage`` to record each pinned upload's site,
-    size and whether it ran inside a backward. The wrapped call runs as before. Nothing where the kernel package or its
-    ring is absent (the CPU rehearsal)."""
+@contextlib.contextmanager
+def site_reader():
+    """Amendment 2, A2.5 and Amendment 3, A3.1 (REPORTING): for the block only, wrap grouped-nf4-gemm's
+    ``_PinnedRing.stage`` to record each pinned upload's site, size and whether it ran inside a backward; the wrapped call
+    runs as before, and the ring's own ``stage`` is put back on the way out. Used around the census and the probe only:
+    no timed or profiled presentation passes through it. Yields whether it is reading (False where the kernel package or
+    its ring is absent: the CPU rehearsal)."""
     ng = sys.modules.get("nf4_grouped")
     ring = getattr(ng, "_PinnedRing", None) if ng is not None else None
-    if ring is None or getattr(ring.stage, "_bix_site_reader", False):
-        return False
+    if ring is None:
+        yield False
+        return
     real = ring.stage
 
     def stage(self, flat, n):
@@ -233,9 +237,11 @@ def install_site_reader():
         SITES.append((_in_backward(), upload_site(sys._getframe(1)), int(n)))
         return real(self, flat, n)
 
-    stage._bix_site_reader = True
     ring.stage = stage
-    return True
+    try:
+        yield True
+    finally:
+        ring.stage = real
 
 
 def site_record(entries):
@@ -513,11 +519,20 @@ def warmup(model, named, snapshot, handles, plan, pad_id, device):
 def census(model, named, snapshot, handles, plan, pad_id, device):
     """BPH's census: one presentation per arm (the eight, in the warm-up's order) on step 0's micro-batches, each after a
     reset, under sync debug mode "warn" (CUDA only), set back to "default" after each. A raise is recorded and ends it."""
+    out = {"arms": {}, "error": None}
+    batches = [P.pad(mb, pad_id, device) for mb in plan[0]]
+    with site_reader() as reading:
+        out["site_reader"] = reading
+        _census_arms(model, named, snapshot, handles, batches, out)
+    reset(model, named, snapshot, handles)
+    print("BIX_CENSUS " + json.dumps(out)[:1600], flush=True)
+    return out
+
+
+def _census_arms(model, named, snapshot, handles, batches, out):
     import warnings
 
     import torch
-    out = {"arms": {}, "error": None}
-    batches = [P.pad(mb, pad_id, device) for mb in plan[0]]
     for arm in ARMS:
         reset(model, named, snapshot, handles)
         rec = {}
@@ -535,12 +550,9 @@ def census(model, named, snapshot, handles, plan, pad_id, device):
         _sync()
         n_sync = sum("synchroniz" in str(w.message).lower() for w in caught) if torch.cuda.is_available() else None
         out["arms"][arm] = {"flagged_syncs": n_sync, **{k: rec.get(k) for k in ("rpr", "bpf", "by_policy", "stagings",
-                                                                                "cache", "uploads")}}
+                                                                                "cache", "uploads", "sites")}}
         if out["error"] is not None:
             break
-    reset(model, named, snapshot, handles)
-    print("BIX_CENSUS " + json.dumps(out)[:1600], flush=True)
-    return out
 
 
 def speed_run(model, named, snapshot, handles, plan, pad_id, device, opt_cls):
@@ -807,9 +819,6 @@ def probe(model, named, snapshot, handles, plan, held, pad_id, device, opt_cls):
     ``reset_route_plan_reuse()`` and a new optimizer; per step the losses' hex, the gradient fingerprint (after the
     backward, before the optimizer step), the copies by policy, the plan, BPF and index-cache counters and the uploads; the
     adapters' fingerprint at the end, and for the moe_group 1 arms the held-out loss (P4)."""
-    from experts4bit_qlora.engines import layer_major as lm
-    from experts4bit_qlora.engines import offload as off
-    from experts4bit_qlora.engines import route_plan
     from experts4bit_qlora.engines import train_determinism as td
 
     out = {"error": None, "arms": {}}
@@ -820,6 +829,22 @@ def probe(model, named, snapshot, handles, plan, held, pad_id, device, opt_cls):
         out["error"] = _err(e)
         print("BIX_PROBE_ERROR " + json.dumps(out["error"])[:400], flush=True)
         return out
+    with site_reader() as reading:
+        out["site_reader"] = reading
+        _probe_arms(model, named, snapshot, handles, plan, held, pad_id, device, opt_cls, out)
+    os.environ.pop("E4B_TRAIN_DETERMINISTIC", None)
+    out["peak_rss_bytes"] = peak_rss_bytes()
+    out.update(rss_parts())
+    print("BIX_RSS " + json.dumps({"after": "probe", "peak_rss_bytes": out["peak_rss_bytes"],
+                                   "rss_anon_bytes": out["rss_anon_bytes"], "rss_file_bytes": out["rss_file_bytes"]}),
+          flush=True)
+    return out
+
+
+def _probe_arms(model, named, snapshot, handles, plan, held, pad_id, device, opt_cls, out):
+    from experts4bit_qlora.engines import layer_major as lm
+    from experts4bit_qlora.engines import offload as off
+    from experts4bit_qlora.engines import route_plan
     for tag in PROBE_TAGS:
         g, k = probe_arm(tag)
         arm = f"{k}{g}"
@@ -858,13 +883,6 @@ def probe(model, named, snapshot, handles, plan, held, pad_id, device, opt_cls):
         out["arms"][tag] = rec
         print("BIX_PROBE " + json.dumps({k2: rec.get(k2) for k2 in ("tag", "error", "adapter_sha_end", "heldout_hex")}),
               flush=True)
-    os.environ.pop("E4B_TRAIN_DETERMINISTIC", None)
-    out["peak_rss_bytes"] = peak_rss_bytes()
-    out.update(rss_parts())
-    print("BIX_RSS " + json.dumps({"after": "probe", "peak_rss_bytes": out["peak_rss_bytes"],
-                                   "rss_anon_bytes": out["rss_anon_bytes"], "rss_file_bytes": out["rss_file_bytes"]}),
-          flush=True)
-    return out
 
 
 def _versions(revision):
@@ -915,13 +933,15 @@ def run(a):
     t0 = time.perf_counter()
     tok, pad_id, model, n_fast, handles = load(a.model, device, a.smoke)
     with contextlib.suppress(ImportError):
-        import nf4_grouped  # noqa: F401  (the fused path imports it lazily; the site reader wraps its ring)
-    sites_on = install_site_reader()
+        import nf4_grouped  # noqa: F401  (the fused path imports it lazily; the site reader wraps its ring for a block)
     load_s = round(time.perf_counter() - t0, 1)
-    print("BIX_LOAD " + json.dumps({"seconds": load_s, "n_fast": n_fast, "n_offloaded": len(handles),
-                                    "site_reader": sites_on}), flush=True)
+    print("BIX_LOAD " + json.dumps({"seconds": load_s, "n_fast": n_fast, "n_offloaded": len(handles)}), flush=True)
     rows = [P.encode(tok, ex) for ex in json.load(open(a.data))]
     n_steps = WARM + TIMED
+    if a.smoke_steps:                                   # the CPU rehearsal only: fewer steps, every square row and order
+        if not a.smoke or a.smoke_steps < 16:
+            raise SystemExit("BIX REFUSED: --smoke-steps is the rehearsal's (with --smoke), at least 16 steps")
+        n_steps = a.smoke_steps
     plan = P.micro_batches(rows[: n_steps * ACCUM * MB_ROWS + 4 * P.HELD_ROWS], n_steps)
     held = [r for r in rows[n_steps * ACCUM * MB_ROWS:] if any(t != -100 for t in r[1])][:P.HELD_ROWS]   # P140's
     named = adapter_params(model)
@@ -1075,6 +1095,9 @@ def main(argv=None):
     p.add_argument("--outdir")
     p.add_argument("--revision", default=None, help="the model revision, recorded")
     p.add_argument("--smoke", action="store_true", help="the kit's CPU rehearsal: never a reading")
+    p.add_argument("--smoke-steps", type=int, default=0,
+                   help="with --smoke: run this many steps (at least 16, which cover every square row, both draw halves "
+                        "and both block orders) instead of 34")
     a = p.parse_args(argv)
     if a.self_test:
         return self_test()

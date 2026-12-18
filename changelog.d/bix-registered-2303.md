@@ -8,7 +8,8 @@ is authorized until #2303 carries an owner line.
   there and before the kit), **Amendment 1** (the box reports its anonymous and file-backed resident memory, after a BPH
   box's peak resident set read 81.7 GiB) and **Amendment 2** (the fused route's uploads, which the change now covers by
   building the dgrad's tiles ahead; the memory bound; the host RAM floor at 88 GiB of what the box may use; no
-  credentials; uploads by site).
+  credentials; uploads by site) and **Amendment 3** (upload sites read only in the census and the probe, never in a timed
+  presentation; one spare memo entry per dispatch; two more token variables refused).
 - **The arms:** `off`, `bpf` (prefetch), `bpfx` (prefetch and the change) and `idx` (the change alone), at `moe_group` 1
   and 4, sixteen presentations a training step in a Williams-square order.
 - **The questions:** Q1, `bpfx1` against `off1` at BPF's bar (1.05, with self-pairs); Q2, the device's busy time drops by
