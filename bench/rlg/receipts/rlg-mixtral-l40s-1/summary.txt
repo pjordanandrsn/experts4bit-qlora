@@ -1,0 +1,20 @@
+family: mixtral (mistralai/Mixtral-8x7B-Instruct-v0.1 @eba92302a2861cdc0098cc54bc9f17cb2c47eb61, 32 layers), disk floor 130 GB, process bound 2400 s
+rlg tripwire OK 0.58.1 0.51.0 2.8.0+cu128 5.18.0 0.50.2 NVIDIA L40S (8, 9)
+rlg family mixtral transformers.models.mixtral.modeling_mixtral:MixtralTopKRouter importable: {'kernels': False, 'fla': False, 'causal_conv1d': False}
+fetch decoder OK: brotli 1.2.1 httpx2 2.18.1 huggingface_hub 2.7.0
+mixtral: fetched 87G on attempt 1 of 3
+dataset alpaca sha256=5324987afa4042556953026289e8dbdbe8a936b32832ed9e603b9192b706a2fb
+capture_R0 rc=0 RLG_RECEIPT {"stage": "capture", "loss": 8.738458633422852}
+step_R_A_1 rc=0 RLG_RECEIPT {"stage": "step", "arm": "R", "variant": "A", "draw": 1, "knob_off": null, "loss": 8.738458633422852}
+step_C_A_1 rc=0 RLG_RECEIPT {"stage": "step", "arm": "C", "variant": "A", "draw": 1, "knob_off": null, "loss": 8.721914291381836}
+step_F_A_1 rc=0 RLG_RECEIPT {"stage": "step", "arm": "F", "variant": "A", "draw": 1, "knob_off": null, "loss": 8.754067420959473}
+step_R_A_2 rc=0 RLG_RECEIPT {"stage": "step", "arm": "R", "variant": "A", "draw": 2, "knob_off": null, "loss": 8.738458633422852}
+step_C_A_2 rc=0 RLG_RECEIPT {"stage": "step", "arm": "C", "variant": "A", "draw": 2, "knob_off": null, "loss": 8.721914291381836}
+step_F_A_2 rc=0 RLG_RECEIPT {"stage": "step", "arm": "F", "variant": "A", "draw": 2, "knob_off": null, "loss": 8.754067420959473}
+step_R_B_1 rc=0 RLG_RECEIPT {"stage": "step", "arm": "R", "variant": "B", "draw": 1, "knob_off": null, "loss": 8.738458633422852}
+step_C_B_1 rc=0 RLG_RECEIPT {"stage": "step", "arm": "C", "variant": "B", "draw": 1, "knob_off": null, "loss": 8.674790382385254}
+step_F_B_1 rc=0 RLG_RECEIPT {"stage": "step", "arm": "F", "variant": "B", "draw": 1, "knob_off": null, "loss": 8.738859176635742}
+step_FS_A_1 rc=0 RLG_RECEIPT {"stage": "step", "arm": "FS", "variant": "A", "draw": 1, "knob_off": null, "loss": 8.753554344177246}
+next: RLG_NEXT swaps=0 knobs=0 P1=HELD
+reduce rc=0 RLG_VERDICT {"verdicts": {"P1": "HELD", "P2": "HELD", "P3": "REPORTED", "P4": "REPORTED", "P5": "UNTESTED", "P6": "REPORTED"}, "localisation": {"replay_layers": [], "unrouted_layers": [], "refused_layers": [], "e2e_layers": []}, "void": []}
+RLG done: 11 of 11 receipts

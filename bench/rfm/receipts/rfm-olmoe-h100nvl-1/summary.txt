@@ -1,0 +1,12 @@
+family: olmoe (allenai/OLMoE-1B-7B-0924-Instruct @7f1c97f440f06ce36705e4f2b843edb5925f4498, 16 layers), disk floor 100 GB
+rfm tripwire OK 0.58.1 2.8.0+cu128 5.18.0 0.50.2 NVIDIA H100 NVL (9, 0)
+rfm family olmoe transformers.models.olmoe.modeling_olmoe:OlmoeTopKRouter importable: {'kernels': False, 'fla': False, 'causal_conv1d': False}
+fetch decoder OK: brotli 1.2.1 httpx2 2.18.1 huggingface_hub 2.7.0
+olmoe: fetched 13G on attempt 1 of 3
+dataset alpaca sha256=5324987afa4042556953026289e8dbdbe8a936b32832ed9e603b9192b706a2fb
+route_R_1 rc=0 RFM_RECEIPT {"arm": "R", "draw": 1, "switched": 0, "tokens": "a10588b83e49"}
+route_C_1 rc=0 RFM_RECEIPT {"arm": "C", "draw": 1, "switched": 16, "tokens": "a10588b83e49"}
+route_R_2 rc=0 RFM_RECEIPT {"arm": "R", "draw": 2, "switched": 0, "tokens": "a10588b83e49"}
+route_C_2 rc=0 RFM_RECEIPT {"arm": "C", "draw": 2, "switched": 16, "tokens": "a10588b83e49"}
+reduce rc=0 RFM_VERDICT {"verdicts": {"P1": "HELD", "P2": "HELD", "P3": "HELD", "P4": "REPORTED"}, "P1": {"acc_flips_2_15": 1487, "local_flips_2_15": 353, "layers_local_below_acc": 14, "ratio": 0.23739071956960323, "failed": [], "layers_bar": 10}, "P2": {"local_flips_1_15": 403, "share_d10": 0.9900744416873449, "share_le4ulp": 0.9156327543424317, "decisions_le4ulp_share": 0.12467447916666667, "rate_within": 0
+RFM done: 4 of 4 receipts

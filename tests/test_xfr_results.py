@@ -37,7 +37,7 @@ KIT_SHA256 = {
     "bench/xfr/xfr_reduce.py": "9c17f177d511ebe36556c9e773472c668460f16a19ba7ed13390b362ba2bdeec",
     "bench/xfr/xfr_run.sh": "ed5bd95f002e18723e29a8d1be4cdb5722a307e912c4e31423d2ee1bd999ef48",
     "tests/test_xfr_kit.py": "740c5f1580952e1309c6876d4f272b887d7a68127e122f787c2c3448edf49dbe",
-    "changelog.d/xfr-registered-2255.md": "d5fb309cdf09731285254fd8f9db08748c66a975c4f3beea2488102befef0a4e",
+    # "changelog.d/xfr-registered-2255.md" was folded into CHANGELOG.md by release 0.59.0 (no longer a file).
 }
 # staged copies of committed code, by the tree path whose bytes they hold
 STAGED_CODE = {

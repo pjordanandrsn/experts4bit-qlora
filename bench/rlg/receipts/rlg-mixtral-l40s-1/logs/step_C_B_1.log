@@ -1,0 +1,7 @@
+[02:15:54]   host CPUs: 120 visible, quota 57.6, torch threads 60, OMP_NUM_THREADS=None
+[02:15:55]   checkpoint: local directory /root/.cache/huggingface/hub/models--mistralai--Mixtral-8x7B-Instruct-v0.1/snapshots/eba92302a2861cdc0098cc54bc9f17cb2c47eb61
+[02:15:55]   fusing + quantizing experts (up to 32x8) to nf4 (streaming)...
+[02:16:10]   quantized experts on 32/32 MoE layers (8 experts each)
+[02:16:10]   loading non-expert weights (attention/embeddings/router/norms/dense-mlp)...
+[02:16:11]   applied 32 transformers checkpoint-key renaming(s) (this checkpoint's layout differs from the module tree)
+RLG_RECEIPT {"stage": "step", "arm": "C", "variant": "B", "draw": 1, "knob_off": null, "loss": 8.674790382385254}

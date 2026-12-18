@@ -1,6 +1,6 @@
 # Status — what this package does, what is current, what is open
 
-**As of 2026-10-24, version 0.58.1** (the version of record is `pyproject.toml`'s). This page states the current
+**As of 2026-12-18, version 0.59.0** (the version of record is `pyproject.toml`'s). This page states the current
 position in each area, with the claim id behind each number; [`docs/claims.json`](claims.json) holds every claim's full
 text and evidence. The dated narrative behind these positions, with the readings they replaced and why, is
 [`STATUS-RECORD.md`](STATUS-RECORD.md).
@@ -55,7 +55,9 @@ priori from the host link. It holds on Mixtral-8x7B on one RTX 4090: 2.118× (th
 11.386 s against 5.372 / 5.375 s), inside the band [1.5, 2.6] predicted a priori, at 5.64 GiB peak against 5.72.
 In the RTX 5090 configuration, on another host, the opt-in `layer_major_step(..., moe_group=4)` (each layer's MoE block
 dispatched once for the step's four micro-batches; the default is 1) steps 1.321× as fast as `moe_group=1` (the smaller
-of two pairs; 1.532 / 1.517 s against 1.146 / 1.148 s), with the held-out loss within 0.0028 and 0.55 GiB more peak.
+of two pairs; 1.532 / 1.517 s against 1.146 / 1.148 s), with the held-out loss within XMB's 0.02 bar on its two draws an
+arm and 0.55 GiB more peak. At 12 draws an arm its held-out shift is +0.011 (standard error 0.007), unresolved against
+that bar ([XN3](../bench/xn3/RESULTS-xn3.md); #2272).
 Its losses and gradients are not the same bytes. `moe_group=2` failed the held-out check (0.0216 against 0.02; #2253).
 `e4b.train.p137.layer-major-offload.qwen3.4090.2026-10-18` ([P137](../bench/p137/RESULTS-p137.md)),
 `e4b.train.p140.layer-major-offload.qwen3.5090.2026-10-18` ([P140](../bench/p140/RESULTS-p140.md)),
@@ -233,6 +235,19 @@ shipped defaults were read against the same envelope and reported, not gated.
 `e4b.parity.rlg.fused-train-grad-locked.qwen3.5090.2026-12-16`,
 `e4b.parity.rlg.fused-train-grad-locked.qwen3.h100nvl.2026-12-16`,
 `e4b.parity.rlg.fused-train-grad-locked.qwen3.l40s.2026-12-16` ([results](../bench/rlg/RESULTS-rlg.md))
+
+**The same reading holds on OLMoE, Mixtral and Qwen3.6.** RLG's Amendment 4 asked it of three more families, one box
+each: OLMoE-1B-7B-0924-Instruct on an RTX 5090, Mixtral-8x7B-Instruct-v0.1 and Qwen3.6-35B-A3B on an L40S. On each, the
+MoE fusion is within twice the fp32-expert envelope of the per-expert reference on every gated statistic, end to end
+(113, 225 and 281) and in each layer's local replay (112, 224 and 280), in both draws: at most 1.364, 1.208 and 1.249
+times the envelope end to end, and 1.131, 1.058 and 1.377 in the replay (bar 2). The reference repeats its own step
+byte for byte on each card. On Mixtral every expert was routed, so the unrouted-slice check read nothing and is not
+evidence; on Qwen3.6 the replay is read at the routed experts' own boundary, beside the shared expert. On Mixtral and
+Qwen3.6 the end-to-end envelopes are wide (medians of about 0.44 and 0.27 on the gradients), so the replay is the sharp
+reading there. Step 0 only, at one fixture, one card per family.
+`e4b.parity.rlg.fused-train-grad-locked.olmoe.5090.2026-12-17`,
+`e4b.parity.rlg.fused-train-grad-locked.mixtral.l40s.2026-12-17`,
+`e4b.parity.rlg.fused-train-grad-locked.qwen36.l40s.2026-12-17` ([results](../bench/rlg/RESULTS-rlg-families.md))
 
 ### Training defaults and opt-ins
 
@@ -656,6 +671,29 @@ itself exactly on each box. The second RTX 5090 wrote the first's receipts byte 
 `e4b.parity.rfm.route-flips-accumulate.qwen3.5090.2026-12-16.second-host`,
 `e4b.parity.rfm.local-flip-margin.qwen3.h100nvl.2026-12-16`, `e4b.parity.rfm.local-flip-margin.qwen3.l40s.2026-12-16`,
 `e4b.parity.rfm.local-flip-margin.qwen3.5090.2026-12-16.second-host` ([results](../bench/rfm/RESULTS-rfm-boxes-2-4.md))
+
+**On three more MoE families, route flips between two valid forward paths are mostly carried from below; within one
+layer they sit at small margins on OLMoE and on Mixtral at 4,096 tokens, but not in Qwen3.6's bottom decile.** Lane RFM
+(2,048 tokens of Alpaca text; Qwen3-30B-A3B in #2208 and #2215) computes the experts in fp32 instead of bf16 and reads
+where the top-k sets differ, each box alone. On OLMoE-1B-7B, Qwen3.6-35B-A3B and Mixtral-8x7B, on an RTX 5090, an H100
+NVL and an L40S, 0.147 to 0.237 times as many sets flip within one layer as end to end, fewer at every layer, and the
+bf16 reference repeats itself exactly. On OLMoE, on all three cards, and on Mixtral at 4,096 tokens on the L40S and the
+H100 NVL, 0.916 to 0.957 of the flips within one layer lie within 4 bf16 ulps of a tie and nearly all in the bottom
+margin decile. On Qwen3.6 nearly all lie within 4 ulps, but 0.295 to 0.304 lie in the bottom decile against a bar of
+0.50, on all three cards (P2 FALSIFIED on its part (a)); 0.836 of its decisions lie within 4 ulps. Mixtral at 2,048
+tokens had too few flips within one layer to read, on either card.
+`e4b.parity.rfm.route-flips-accumulate.olmoe.5090.2026-12-16`, `e4b.parity.rfm.local-flip-margin.olmoe.5090.2026-12-16`,
+`e4b.parity.rfm.route-flips-accumulate.olmoe.h100nvl.2026-12-16`, `e4b.parity.rfm.local-flip-margin.olmoe.h100nvl.2026-12-16`,
+`e4b.parity.rfm.route-flips-accumulate.olmoe.l40s.2026-12-16`, `e4b.parity.rfm.local-flip-margin.olmoe.l40s.2026-12-16`,
+`e4b.parity.rfm.route-flips-accumulate.qwen36.5090.2026-12-16`, `e4b.parity.rfm.local-flip-margin.qwen36.5090.2026-12-16`,
+`e4b.parity.rfm.route-flips-accumulate.qwen36.h100nvl.2026-12-16`,
+`e4b.parity.rfm.local-flip-margin.qwen36.h100nvl.2026-12-16`,
+`e4b.parity.rfm.route-flips-accumulate.qwen36.l40s.2026-12-16`, `e4b.parity.rfm.local-flip-margin.qwen36.l40s.2026-12-16`,
+`e4b.parity.rfm.route-flips-accumulate.mixtral.l40s.2026-12-16`,
+`e4b.parity.rfm.route-flips-accumulate.mixtral.h100nvl.2026-12-16`,
+`e4b.parity.rfm.local-flip-margin.mixtral.l40s.2026-12-16.4096-tokens`,
+`e4b.parity.rfm.route-flips-accumulate.mixtral.h100nvl.2026-12-17.4096-tokens`,
+`e4b.parity.rfm.local-flip-margin.mixtral.h100nvl.2026-12-17.4096-tokens` ([results](../bench/rfm/RESULTS-rfm-families.md))
 
 ---
 

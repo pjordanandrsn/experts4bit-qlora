@@ -1,0 +1,11 @@
+{
+ "blob_sha256": "9484448c6f65286dc0f52a56210c859440f41a8f64a7b9a1609711c1a5e29358",
+ "checked_at": "2026-12-17T17:20:12Z",
+ "commit": "c0e92feee78eb290364b4f034c39881c1336694f",
+ "package_tree": "5a782e95eb54ed30fdaaf6e0cc631fbc27aefe31",
+ "path": "bench/xn3/XN3-PREREG.md",
+ "ref": "refs/heads/registration/xn3",
+ "repo": "experts4bit-qlora",
+ "schema": "registration-state/1",
+ "state": "pushed"
+}
