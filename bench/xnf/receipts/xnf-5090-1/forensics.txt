@@ -1,0 +1,6 @@
+NVIDIA GeForce RTX 5090, 32607 MiB, 580.82.09, 4, 16
+CPU(s):                                  256
+Model name:                              AMD EPYC 7742 64-Core Processor
+MemTotal:       1056602600 kB
+MemAvailable:   588625264 kB
+overlay         200G   99M  200G   1% /

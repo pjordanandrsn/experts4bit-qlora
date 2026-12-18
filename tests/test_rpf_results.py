@@ -53,7 +53,7 @@ KIT_SHA256 = {
     "bench/rpf/staged.sha256": "bb7d054d32d22a633238a595a618c2c408a32bf42d58c8ddd02e9d9ec393fbe8",
     "tests/test_rpf_families.py": "438dfd04ce4caa16e7c7aca8b40dd6b22bdd09b90b987aa91ae364c5c4294c3b",
     "tests/test_rpf_kit.py": "3d8846899cbf51e8bf20fd22338c3ecc5a391fb8c047c496ab282c6af7380f2a",
-    "changelog.d/rpf-registered-2258.md": "9e7b1ae51b0d1f0ab9ab2ab9ca3a9b06d4befc8aee81fff0929404e1656bfd9f",
+    # "changelog.d/rpf-registered-2258.md" was folded into CHANGELOG.md by release 0.59.0 (no longer a file).
 }
 
 #: RPF is CLOSED (this file and RESULTS-rpf.md): its kit is frozen at d46bf20c, the head of registration/rpf, the launch

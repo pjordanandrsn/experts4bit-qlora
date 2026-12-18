@@ -72,7 +72,10 @@ def test_arm_sets_launch_blocking_while_cuda_is_uninitialised(monkeypatch, no_sy
     set it before the first GPU touch. It arms at exactly that point, and this is the
     whole reason the flag is useful from inside the loader at all."""
     monkeypatch.setenv(SYNC_DEBUG_ENV, "1")
-    monkeypatch.delenv(LAUNCH_BLOCKING_ENV, raising=False)
+    # setenv first so monkeypatch records the variable's absence: a delenv of an absent variable records nothing, and the
+    # CUDA_LAUNCH_BLOCKING=1 that arm() sets used to outlive this test.
+    monkeypatch.setenv(LAUNCH_BLOCKING_ENV, "0")
+    monkeypatch.delenv(LAUNCH_BLOCKING_ENV)
     monkeypatch.setattr(torch.cuda, "is_initialized", lambda: False)
     _LoadStageTrace("cuda").arm()
     assert os.environ[LAUNCH_BLOCKING_ENV] == "1"

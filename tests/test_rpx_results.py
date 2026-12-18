@@ -39,7 +39,7 @@ KIT_SHA256 = {
     "bench/rpx/rpx_reduce.py": "32b57cad082dfd29c17af1ef982da4a4f9d1173b00ac63712e9194b26dcd04f3",
     "bench/rpx/rpx_run.sh": "136aee14225b8dfc75f4afc6430806dee27291b1bcf64e49901bd93966cd2885",
     "tests/test_rpx_kit.py": "e1e1fcf1df92a815860c1a05266860c6f2ca21dd359c65418ed16e018eb90082",
-    "changelog.d/rpx-registered-2252.md": "00df2d65be76565695454313aaee9a95e44f09b7d774a7a7143d8de23b65426e",
+    # "changelog.d/rpx-registered-2252.md" was folded into CHANGELOG.md by release 0.59.0 (no longer a file).
 }
 # staged copies of committed code outside the kit, by the tree path whose bytes they hold
 STAGED_CODE = {
