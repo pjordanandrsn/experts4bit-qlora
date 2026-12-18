@@ -1,0 +1,110 @@
+{
+ "model": "/root/.cache/huggingface/hub/models--Qwen--Qwen3-30B-A3B/snapshots/ad44e777bcd18fa416d9da3bd8f70d33ebb85d39",
+ "versions": {
+  "torch": "2.8.0+cu128",
+  "transformers": "5.18.0",
+  "bitsandbytes": "0.50.2",
+  "gnf4": "0.51.0",
+  "gnf4_commit": "30adb1bfa76f95f9ce4a4c29734b8f36de907eca",
+  "e4b": "0.59.0",
+  "e4b_commit": "6dea8d552f681759097e1e2655a05ca2735c336a",
+  "e4b_sha_env": "6dea8d552f681759097e1e2655a05ca2735c336a",
+  "gpu": "NVIDIA GeForce RTX 5090",
+  "cc": [
+   12,
+   0
+  ],
+  "model_revision": "ad44e777bcd18fa416d9da3bd8f70d33ebb85d39",
+  "cublas_workspace_config": ":4096:8"
+ },
+ "recipe": {
+  "seq": 2048,
+  "mb_rows": 2,
+  "accum": 4,
+  "warm": 2,
+  "timed": 32,
+  "seed": 3407,
+  "lr": 0.0002,
+  "r": 16,
+  "alpha": 16,
+  "arms": [
+   "off",
+   "on"
+  ],
+  "rows": [
+   [
+    0,
+    1
+   ],
+   [
+    1,
+    0
+   ]
+  ],
+  "probe_steps": 3
+ },
+ "n_fast": 48,
+ "n_offloaded": 48,
+ "ckpt": {
+  "layers": 48,
+  "skipped": null,
+  "mode": "reentrant"
+ },
+ "load_s": 54.3,
+ "smoke": false,
+ "adapter_sha_snapshot": "505f1b1c45517969cd7f5c7536a901dd2f11fec47570ef5a836d235bfbb625ca",
+ "arms": {
+  "off": {
+   "flagged_syncs": 218,
+   "rpr": {
+    "built": 192,
+    "recorded": 192,
+    "reused": 192,
+    "fresh": 0,
+    "shape_fallback": 0,
+    "checks": 1,
+    "mismatches": 0
+   },
+   "bpf": {
+    "linked": 0,
+    "issued": 0,
+    "consumed": 0,
+    "ready": 0,
+    "in_flight": 0,
+    "unused": 0,
+    "backward_sync": 0
+   },
+   "by_policy": {
+    "sync": 96
+   },
+   "stagings": 96
+  },
+  "on": {
+   "flagged_syncs": 217,
+   "rpr": {
+    "built": 192,
+    "recorded": 192,
+    "reused": 192,
+    "fresh": 0,
+    "shape_fallback": 0,
+    "checks": 1,
+    "mismatches": 0
+   },
+   "bpf": {
+    "linked": 0,
+    "issued": 47,
+    "consumed": 47,
+    "ready": 47,
+    "in_flight": 0,
+    "unused": 0,
+    "backward_sync": 1
+   },
+   "by_policy": {
+    "sync": 49,
+    "prefetch": 47
+   },
+   "stagings": 96
+  }
+ },
+ "error": null
+}

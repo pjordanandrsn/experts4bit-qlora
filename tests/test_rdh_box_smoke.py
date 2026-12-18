@@ -110,6 +110,9 @@ def cpu_box(monkeypatch, tmp_path):
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("E4B_OFFLOAD_STATS", "0")      # the box sets it to 1 itself; monkeypatch restores it afterwards
     monkeypatch.setenv("E4B_SHA", "a" * 40)
+    # The box records whether the token gather's module was imported (`in sys.modules`). On a box each segment is a fresh
+    # process; here the box runs inside pytest, so an earlier test file's import would read True. Hide it for this test.
+    monkeypatch.delitem(sys.modules, "experts4bit_qlora.engines.hybrid_train", raising=False)
     for name, fn in (("synchronize", lambda *a, **k: None), ("reset_peak_memory_stats", lambda *a, **k: None),
                      ("max_memory_allocated", lambda *a, **k: 0), ("memory_allocated", lambda *a, **k: 0),
                      ("empty_cache", lambda *a, **k: None), ("set_sync_debug_mode", lambda *a, **k: None),
