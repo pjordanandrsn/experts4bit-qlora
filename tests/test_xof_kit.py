@@ -100,7 +100,7 @@ def test_the_runner_is_xnfs_by_named_substitution():
                  'assert FR.VARIANTS == ("bf16", "fp32"), FR.VARIANTS'):
         assert line in xnf and line in RUNNER, line
     assert re.search(r"^PREMISE_PASSED=72 ", RUNNER, re.M) and re.search(r"^PREMISE_PASSED=72 ", xnf, re.M)
-    assert "MIN_DISK_GB=60; MIN_RAM_GB=64" in RUNNER and "MODEL=allenai/OLMoE-1B-7B-0924-Instruct;" in RUNNER
+    assert re.search(r"^MIN_DISK_GB=60$", RUNNER, re.M) and re.search(r"^MIN_RAM_GB=64 ", RUNNER, re.M) and "MODEL=allenai/OLMoE-1B-7B-0924-Instruct;" in RUNNER
     for f in ("xof_box.py", "xof_reduce.py", "xnf_box.py", "xnf_reduce.py", "xfr_box.py", "frl_router.py", "xmb_box.py",
               "p140_box.py", "data.json"):
         assert f in RUNNER.split("for f in ", 1)[1].split(";", 1)[0], f

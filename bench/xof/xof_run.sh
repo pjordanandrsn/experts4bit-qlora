@@ -26,7 +26,8 @@ TORCH_WANT=2.8.0+cu128
 MODEL=allenai/OLMoE-1B-7B-0924-Instruct; MODEL_REV=7f1c97f440f06ce36705e4f2b843edb5925f4498
 DATA_SHA=68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5    # P140's data slice (P137 Amendment 1)
 PREMISE_PASSED=72                                                     # XNF's count: the three files are unchanged since 8796d61a
-MIN_DISK_GB=60; MIN_RAM_GB=64                                         # XMF's OLMoE floors
+MIN_DISK_GB=60
+MIN_RAM_GB=64                                                         # XMF's OLMoE floors (the disk's alone on its line: the launcher's preflight reads it)
 [ "$GNF4_SHA" = "$GNF4_PIN" ] || { echo "PIN REFUSED: GNF4_SHA=$GNF4_SHA is not the registered $GNF4_PIN" | tee -a summary.txt; finish 9; }
 # ---- every lever at its default: no e4b / grouped-nf4-gemm / trainer variable but the launcher's two pins
 BAD=$(env | cut -d= -f1 | grep -E '^(E4B_|GNF4_|NF4_QLORA_)|^(LAYER_MAJOR|OFFLOAD_EXPERTS|OFFLOAD_PIN|TRAIN_ARENA|TRITON_INTERPRET)$' \
