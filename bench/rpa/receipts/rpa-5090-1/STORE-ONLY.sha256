@@ -1,0 +1,38 @@
+# rpa-5090-1: kept only in the private receipt store, byte-exact; receipts are never rewritten.
+# sha256, then the file's path within this run's receipt.
+
+# the installed-package list (pip freeze): one line carries a build path under a home directory, which the public tree's
+# path rule refuses on an added line
+fc0818696d4d616e9bec389a3e77cc3c15099f4110b8b14fb6783d35115fb715  versions.txt
+
+# carries carriage returns from the download's progress output
+072b1046a89e3a735dd7ecefc9c158c84ffa52d9bf75355d5ed1b55f745f8796  logs/fetch.log
+
+# the run's markers
+9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa  TC1_EXIT_CODE.0ebe8fcb345c4210186f16c333a2286a2460b56f33110e805e2ff6ec9da243de
+df1e1b17bc0fa560123e23d5d1fae8f48a22ec76bfa0bae1cb0d8eefc559fd88  TC1_RUN_NONCE
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  TC1_SUCCESS.0ebe8fcb345c4210186f16c333a2286a2460b56f33110e805e2ff6ec9da243de
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  TP_DONE.0ebe8fcb345c4210186f16c333a2286a2460b56f33110e805e2ff6ec9da243de
+
+# the shared driver's dataset manifest, which lists datasets this lane does not read
+38b3508f2d0bb51c7217cfd6768a4866a5b300a158631a7803016c1f9883a9e3  ds_manifest.json
+
+# the staged data slice, at the registered sha256 68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5
+68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5  data.json
+
+# Python bytecode
+ff424a074b17075515d418eb2316d530542e6b0cf4ecc32dfb343029c37c752d  __pycache__/p140_box.cpython-311.pyc
+ed409f48ea29ac73168c92f14cfc73c0e62092bb25054e223b51e3fd7f97dfbe  __pycache__/rpa_box.cpython-311.pyc
+
+# staged copies of committed code, byte-identical to these files in this tree: bench/rpa/rpa_box.py, rpa_reduce.py and
+# rpa_run.sh; bench/p140/p140_box.py; bench/tc1/tc1_arm.py, tc1_reduce.py and tc1_run.sh; bench/tp4/tp4_alpaca.py;
+# bench/h2h-20260906/tp2/n9_datasets.py
+3339c2201cc988b18f4f724167e8347173203c305b7e65d987a845f293388acf  rpa_box.py
+9dc6d947544d4fc76c5c1a589c0670b2bf9e748aa2ff3f42bf409661862c092b  rpa_reduce.py
+0fb3d66a26a172f1d4a91e733a328443094e30b785696823681a90bae9b20d19  rpa_run.sh
+47e887de17a3827e503199a4fba18464f7012290d23e81d0a5ed2b82cde7368a  p140_box.py
+434c77c17720944e5564706f4615742f9fdc675e1a9ac57b51c3e2efbffe17c0  tc1_arm.py
+81d4f25c117016a8f205f52718bc34fd249559b95c7724bd6ebc216d517259ea  tc1_reduce.py
+7f00c93dbc74953fa7ae105945705947efaa77ba782943d9f4f3c486f4de86ba  tc1_run.sh
+34761911c2a6986bffbcb72d3ebb5ce56d54834bb2285fec8a6f0b996562535d  tp4_alpaca.py
+7c6653bf6dd94c307112567638f2dcc0905b71cbde5667cf3ca859f5f6793544  n9_datasets.py
