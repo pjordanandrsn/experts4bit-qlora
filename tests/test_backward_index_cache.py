@@ -8,24 +8,29 @@ by ``load_moe_4bit_streaming`` with its NF4 experts offloaded, ``enable_fast_tra
 e4b's reentrant checkpoint), ``layer_major_step`` at ``moe_group`` 1 and M, route-plan reuse and backward prefetch each
 off and on:
 
-- the backward makes NO pinned index upload with the flag on (it makes some with the flag off), and the forward makes
-  the same uploads as with the flag off;
+- the backward makes NO pinned index upload with the flag on (it makes some with the flag off): the recompute takes the
+  forward's index tensors back, and the dgrad's tiles were built ahead in the forward;
 - every loss and every adapter gradient is the same bytes with the flag on as off;
-- after the step the memo is its own size again and holds the keys it would have held with the flag off, so a flag-off
-  step after a flag-on one makes the flag-off step's uploads (a mutant that does not trim fails this; a mutant that does
-  not widen fails the first check);
+- after the step the memo is its own size again (8 entries at most), so a flag-off step after a flag-on one uploads as a
+  flag-off step does, within those 8 entries (a mutant that does not trim fails this; a mutant that does not widen, or
+  does not build the dgrad's tiles ahead, fails the first check);
 - flag off never reaches the new path; a grouped-nf4-gemm without the memo, or with it turned off, refuses.
 
 THE STAND-INS. grouped-nf4-gemm's ``nf4_qlora.fused_grouped_lora`` needs CUDA and Triton, so a CPU module of that name is
 put in ``sys.modules`` (as ``tests/test_backward_prefetch.py`` does): per expert group, the NF4 expert dequantized by
-bitsandbytes and an fp32 GEMM. It makes the index uploads the real one makes, through the REAL
-``nf4_grouped.to_device_i32`` (grouped-nf4-gemm at e4b's pinned commit): in each forward call the route plan's
-``(sizes, expert_ids)`` and the bucketed LoRA plan's three lists, and in its backward the dgrad's ``(sizes, expert_ids)``.
-On a CPU the upload's device layer is stood in for (``_FakeCuda``: grouped-nf4-gemm sees a CUDA device, one stream, and a
-pinned ring that hands back host tensors and counts its stages); the memo, its keys and its eviction are
-grouped-nf4-gemm's own code. On CUDA nothing is stood in but ``nf4_qlora``: the ring is the real ``_PinnedRing``.
+bitsandbytes and an fp32 GEMM. It makes the index uploads the real one makes on the ``fused`` route (the route an RTX
+5090 takes; ``GNF4_TRAIN_GEMM=fused`` here, so a CUDA run with this model's 8 experts does not take ``dense``), built by
+grouped-nf4-gemm's own functions at e4b's pinned commit and uploaded through its REAL ``to_device_i32``: in each forward
+call ``gemm_4bit_grouped``'s ``(expert_ids,)`` and its M-tiles (``build_group_tiles`` at ``_prefill_block_m_cost``'s
+height), and the bucketed LoRA plan's three lists; in its backward, with the dgrad kernel on, ``dgrad_4bit_grouped``'s
+M-tiles at ``_DGRAD_DEFAULT[0]`` and ``(expert_ids,)``. The micro-batches are wide enough that groups pass 32 rows, so
+the forward's and the dgrad's tile lists differ. On a CPU the upload's device layer is stood in for (``_FakeCuda``:
+grouped-nf4-gemm sees a CUDA device, one stream, and a pinned ring that hands back host tensors and counts its stages);
+the memo, its keys and eviction, and the tile builder are grouped-nf4-gemm's own code. On CUDA nothing is stood in but
+``nf4_qlora``: the ring is the real ``_PinnedRing``.
 """
 import collections
+import contextlib
 import json
 import os
 import sys
@@ -41,7 +46,7 @@ from experts4bit_qlora.engines.layer_major import layer_major_step
 from experts4bit_qlora.engines.offload import BPF_ENV, _ExpertOffload, offload_handles
 
 N_LAYERS, E, TOP_K, VOCAB, M = 6, 8, 2, 97, 3     # 6 layers: even at moe_group=M a step has more keys than 8
-WIDTHS = (9, 14, 6)
+WIDTHS = (40, 56, 24)                               # groups past 32 rows: 16/32/64/128-row tiles differ
 WEIGHTS = [1.0 / M] * M
 ENV = index_cache.ENV
 
@@ -71,14 +76,33 @@ class _FakeCuda:
         monkeypatch.setattr(ng, "_ring", lambda dev: self.ring)
         monkeypatch.setattr(ng, "_stream_key", lambda dev: ("cuda:0", 7))
         monkeypatch.setattr(ng, "_raw_stream_key", lambda dev: (self.DEV, 7))
+        real_tiles = ng.build_group_tiles
+
+        def tiles(sizes, block_m, device):           # the real builder, its upload sent to the stood-in device
+            if torch.device(device).type == "cuda":
+                return real_tiles(sizes, block_m, device)
+            with self.cuda():
+                return real_tiles(sizes, block_m, self.DEV)
+
+        monkeypatch.setattr(ng, "build_group_tiles", tiles)
+
+    @staticmethod
+    def cuda():
+        stack = contextlib.ExitStack()
+        stack.enter_context(mock.patch.object(torch.cuda, "is_available", lambda: True))
+        stack.enter_context(mock.patch.object(torch.cuda, "is_current_stream_capturing", lambda: False))
+        return stack
 
     def upload(self, seqs):
-        with mock.patch.object(torch.cuda, "is_available", lambda: True), \
-                mock.patch.object(torch.cuda, "is_current_stream_capturing", lambda: False):
+        with self.cuda():
             return self.ng.to_device_i32(seqs, self.DEV)
 
 
 UPLOAD = {"fn": None}
+
+
+def _dev(dev):
+    return dev if dev.type == "cuda" else torch.device("cpu")
 
 
 def _upload(seqs, dev):
@@ -87,12 +111,19 @@ def _upload(seqs, dev):
     return UPLOAD["fn"](seqs)
 
 
+DISPATCHES = []        # (the forward's tile height, the largest group) per forward call
+
+
 def _plans(sizes, expert_ids, dev):
-    """The uploads grouped-nf4-gemm's forward call makes: the route plan's (sizes, ids) (``nf4_route._build_plan``; the
-    single-block LoRA plan uploads the same integers) and the bucketed LoRA plan's (rows, ids in bucket order, starts)
-    (``nf4_qlora._lora_delta_grouped_bucketed``)."""
+    """The uploads one fused-route forward call makes at the pin: ``gemm_4bit_grouped``'s ``(expert_ids,)`` (1938-1941)
+    and its M-tiles at the cost rule's height (2063-2065; ``build_group_tiles``, 774-826), then the bucketed LoRA plan's
+    (rows, ids in bucket order, starts) (``nf4_qlora._lora_delta_grouped_bucketed``, 689/692)."""
+    ng = UPLOAD["ng"]
     sizes, ids = [int(s) for s in sizes], [int(e) for e in expert_ids]
-    _upload((sizes, ids), dev)
+    _upload((ids,), dev)
+    bm = ng._prefill_block_m_cost(sizes)
+    ng.build_group_tiles(sizes, bm, _dev(dev))
+    DISPATCHES.append((bm, max(sizes)))
     order = sorted(range(len(sizes)), key=lambda i: -sizes[i])
     starts, at = [], 0
     for i in order:
@@ -115,32 +146,35 @@ def _decode(packed_e, absmax_e, n, k):
 
 class _StandInProj(torch.autograd.Function):
     @staticmethod
-    def forward(ctx, a_cat, packed, absmax, sizes, expert_ids, weights_fn):
+    def forward(ctx, a_cat, packed, absmax, sizes, expert_ids, weights_fn, dgrad_kernel):
         _plans(sizes, expert_ids, a_cat.device)
         n_exp, n, half = packed.shape
         outs, row = [], 0
         for rows, e in zip(sizes, expert_ids):
             outs.append(a_cat[row:row + rows].float() @ _decode(packed[e], absmax[e], n, 2 * half).t())
             row += rows
-        ctx.sizes, ctx.expert_ids, ctx.weights_fn = sizes, expert_ids, weights_fn
+        ctx.sizes, ctx.expert_ids, ctx.weights_fn, ctx.dgrad = sizes, expert_ids, weights_fn, dgrad_kernel
         ctx.held = None if weights_fn is not None else (packed, absmax)
         return torch.cat(outs).to(a_cat.dtype)
 
     @staticmethod
     def backward(ctx, g):
-        _upload(([int(s) for s in ctx.sizes], [int(e) for e in ctx.expert_ids]), g.device)     # the dgrad's plan
+        if ctx.dgrad:                       # dgrad_4bit_grouped at the pin: its tiles at _DGRAD_DEFAULT's height (2337), its ids
+            ng = UPLOAD["ng"]
+            ng.build_group_tiles([int(s) for s in ctx.sizes], ng._DGRAD_DEFAULT[0], _dev(g.device))
+            _upload(([int(e) for e in ctx.expert_ids],), g.device)
         packed, absmax = ctx.weights_fn() if ctx.weights_fn is not None else ctx.held
         n_exp, n, half = packed.shape
         outs, row = [], 0
         for rows, e in zip(ctx.sizes, ctx.expert_ids):
             outs.append(g[row:row + rows].float() @ _decode(packed[e], absmax[e], n, 2 * half))
             row += rows
-        return torch.cat(outs).to(g.dtype), None, None, None, None, None
+        return torch.cat(outs).to(g.dtype), None, None, None, None, None, None
 
 
 def stand_in_fused_grouped_lora(a_cat, packed, absmax, sizes, expert_ids, lora_A=None, lora_B=None, weights_fn=None,
                                 scaling=1.0, dgrad_kernel=True):
-    out = _StandInProj.apply(a_cat, packed, absmax, sizes, expert_ids, weights_fn)
+    out = _StandInProj.apply(a_cat, packed, absmax, sizes, expert_ids, weights_fn, dgrad_kernel)
     if lora_A is None or lora_B is None:
         return out
     parts, row = [], 0
@@ -170,8 +204,10 @@ def _env(monkeypatch):
                 "E4B_TRAIN_DET_GATHER", "E4B_TRAIN_DETERMINISTIC", "E4B_ABSMAX_DQ", "E4B_OFFLOAD_STATS",
                 "GNF4_HOST_REUSE", "GNF4_PINNED_RING"):
         monkeypatch.delenv(var, raising=False)
+    monkeypatch.setenv("GNF4_TRAIN_GEMM", "fused")      # the route the stand-in models (and an RTX 5090 takes)
     route_plan.reset_route_plan_reuse()
     index_cache.reset_index_cache_stats()
+    DISPATCHES.clear()
     _reset_offload_state()
     UPLOADS.clear()
     yield
@@ -262,7 +298,7 @@ def _load(path, device="cpu"):
     model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
     model.config.use_cache = False
     model.train()
-    assert fast.enable_fast_train(model) == N_LAYERS
+    assert fast.enable_fast_train(model, dgrad=True) == N_LAYERS
     assert all(lay._gradient_checkpointing_func is ckpt_offload.reentrant_checkpoint for lay in model.model.layers)
     assert len(offload_handles(model)) == N_LAYERS
     return model
@@ -302,10 +338,6 @@ def _assert_grads(a, b, dev):
             torch.testing.assert_close(ga[n], gb[n], rtol=1e-4, atol=1e-6, msg=n)
 
 
-def _memo_keys(ng):
-    return [k[:2] for k in ng._UPLOAD_MEMO]          # (lens, ints); the stream key is the same in every entry
-
-
 CUDA = pytest.param("cuda", marks=pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA: the real ring"))
 DEVICES = ("cpu", CUDA)
 GROUPS = pytest.mark.parametrize("group", [1, M], ids=["g1", f"g{M}"])
@@ -332,23 +364,25 @@ def test_the_backward_makes_no_index_upload_and_no_byte_changes(request, ckpt, m
     _step(model, group)                                  # BPF's learning backward, when it is on
 
     off_a = _step(model, group)
-    keys_off = _memo_keys(ng)
     assert off_a[2][1] > 0                               # flag off: the recompute uploads its indices again
+
+    # the dgrad's tiles are not the forward's: some group passes 32 rows on a forward tile height other than 32
+    assert any(bm != ng._DGRAD_DEFAULT[0] and mx > ng._DGRAD_DEFAULT[0] for bm, mx in DISPATCHES), DISPATCHES
 
     monkeypatch.setenv(ENV, "1")
     on = _step(model, group)
     assert on[2][1] == 0                                 # flag on: not one pinned index upload in the backward
-    assert on[2][0] == off_a[2][0]                       # and the forward's uploads are the flag-off forward's
     _assert_grads(on, off_a, dev)
     cap = index_cache.capacity(N_LAYERS, M, group)
     assert index_cache.STATS["steps"] == 1 and index_cache.STATS["capacity"] == cap
+    assert index_cache.STATS["dgrad_tiles"] == N_LAYERS * -(-M // group)   # one per forward dispatch, none in a recompute
     assert 0 < index_cache.STATS["trimmed"] < cap        # it held more than 8, and never reached its capacity
     assert ng._UPLOAD_MEMO_SIZE == 8 and len(ng._UPLOAD_MEMO) <= 8
-    assert _memo_keys(ng) == keys_off                    # the keys a flag-off step leaves, in the same order
 
     monkeypatch.setenv(ENV, "0")
     off_b = _step(model, group)
-    assert off_b[2] == off_a[2]                          # a flag-off step after it uploads as before
+    # a flag-off step after it uploads as a flag-off step does, within the 8 entries the memo kept (which 8 can differ)
+    assert off_b[2][1] > 0 and all(abs(x - y) <= 8 for x, y in zip(off_b[2], off_a[2])), (off_b[2], off_a[2])
     _assert_grads(off_b, off_a, dev)
 
 
@@ -363,6 +397,15 @@ def test_a_mutant_that_does_not_widen_the_memo_uploads_in_the_backward(ckpt, mon
     monkeypatch.setattr(index_cache, "capacity", lambda *a: 8)
     monkeypatch.setenv(ENV, "1")
     assert _step(model, group)[2][1] > 0
+
+
+@GROUPS
+def test_a_mutant_that_does_not_build_the_dgrad_tiles_ahead_uploads_in_the_backward(ckpt, monkeypatch, fake, group):
+    model = _load(ckpt)
+    _step(model, group)
+    monkeypatch.setattr(index_cache, "stage_dgrad_tiles", lambda sizes, device: False)
+    monkeypatch.setenv(ENV, "1")
+    assert _step(model, group)[2][1] > 0                  # the dgrad's 32-row tiles: never built in the forward
 
 
 @GROUPS
@@ -402,7 +445,8 @@ def test_flag_off_never_reaches_the_new_path(ckpt, monkeypatch, fake):
     monkeypatch.setattr(index_cache, "capacity", boom)
     _step(model, 1)
     _step(model, M)
-    assert index_cache.STATS == {"steps": 0, "capacity": 0, "trimmed": 0} and ng._UPLOAD_MEMO_SIZE == 8
+    assert index_cache.STATS == {"steps": 0, "capacity": 0, "trimmed": 0, "dgrad_tiles": 0}
+    assert ng._UPLOAD_MEMO_SIZE == 8 and index_cache.HELD["ng"] is None
 
 
 def test_a_raise_inside_the_step_puts_the_memo_back(ckpt, monkeypatch, fake):
@@ -445,10 +489,47 @@ def test_a_grouped_nf4_gemm_without_the_memo_refuses(monkeypatch, what):
             pass
 
 
-def test_held_widens_never_narrows_and_puts_back(monkeypatch):
+def _stub_ng():
     stub = types.ModuleType("nf4_grouped")
     stub._UPLOAD_MEMO_SIZE, stub._UPLOAD_MEMO = 8, collections.OrderedDict()
     stub._host_reuse_enabled = lambda: True
+    stub.build_group_tiles = lambda sizes, block_m, device: None
+    stub._DGRAD_DEFAULT = (32, 64, 64, 2)
+    return stub
+
+
+@pytest.mark.parametrize("missing", ["build_group_tiles", "_DGRAD_DEFAULT"])
+def test_a_grouped_nf4_gemm_without_the_tile_builder_refuses(monkeypatch, missing):
+    stub = _stub_ng()
+    delattr(stub, missing)
+    monkeypatch.setitem(sys.modules, "nf4_grouped", stub)
+    with pytest.raises(index_cache.IndexCacheUnavailableError, match=missing):
+        with index_cache.held(64):
+            pass
+    assert index_cache.HELD["ng"] is None
+
+
+def test_stage_dgrad_tiles_reads_the_dgrad_height_and_only_inside_held_and_a_forward(monkeypatch):
+    stub, built = _stub_ng(), []
+    stub.build_group_tiles = lambda sizes, block_m, device: built.append((list(sizes), block_m, device))
+    stub._DGRAD_DEFAULT = (48, 64, 64, 2)                  # read at call time, not copied
+    route = types.ModuleType("nf4_route")
+    route.train_gemm_route = lambda dev, n: "fused"
+    monkeypatch.setitem(sys.modules, "nf4_grouped", stub)
+    monkeypatch.setitem(sys.modules, "nf4_route", route)
+    assert index_cache.stage_dgrad_tiles([3, 1], "cuda") is False and built == []        # outside held: nothing
+    with index_cache.held(64):
+        assert index_cache.stage_dgrad_tiles([3, 1], "cuda") is True
+        monkeypatch.setattr(offload, "_in_backward", lambda: True)
+        assert index_cache.stage_dgrad_tiles([5], "cuda") is False                         # a recompute: nothing
+        monkeypatch.setattr(offload, "_in_backward", lambda: False)
+        route.train_gemm_route = lambda dev, n: "grouped_mm"
+        assert index_cache.stage_dgrad_tiles([7], "cuda") is False                         # another route: nothing
+    assert built == [([3, 1], 48, "cuda")] and index_cache.STATS["dgrad_tiles"] == 1
+
+
+def test_held_widens_never_narrows_and_puts_back(monkeypatch):
+    stub = _stub_ng()
     monkeypatch.setitem(sys.modules, "nf4_grouped", stub)
     with index_cache.held(3) as size:
         assert size == stub._UPLOAD_MEMO_SIZE == 8
@@ -457,7 +538,7 @@ def test_held_widens_never_narrows_and_puts_back(monkeypatch):
         for i in range(40):
             stub._UPLOAD_MEMO[i] = i
     assert stub._UPLOAD_MEMO_SIZE == 8 and list(stub._UPLOAD_MEMO) == list(range(32, 40))   # oldest dropped first
-    assert index_cache.STATS == {"steps": 2, "capacity": 100, "trimmed": 32}
+    assert index_cache.STATS == {"steps": 2, "capacity": 100, "trimmed": 32, "dgrad_tiles": 0}
 
 
 @pytest.mark.parametrize("layers,mb,g,want", [(48, 4, 1, 1536), (48, 4, 4, 960), (48, 4, 3, 1152), (3, 3, 1, 72)])
@@ -465,8 +546,22 @@ def test_capacity(layers, mb, g, want):
     assert index_cache.capacity(layers, mb, g) == want
 
 
+def _per_dispatch_bytes(rows, groups, fwd_block_m):
+    """The docstring's bound on one fused dispatch's entries: ids, forward tiles, bucket plan, dgrad tiles (int32)."""
+    return 4 * (groups + 3 * (rows // fwd_block_m + groups) + 3 * groups + 3 * (rows // 32 + groups))
+
+
 def test_p140_memory_bound():
-    """The docstring's bound: 1,536 entries of at most 3 x 128 int32 on P140's step at moe_group=1."""
-    assert index_cache.capacity(48, 4, 1) * 3 * 128 * 4 == 2_359_296
-    assert "2,359,296 B" in index_cache.__doc__
+    """The docstring's bound on P140 (128 groups at most): any forward tile height of at least 16 rows, and the 128-row
+    tiles the cost rule picks there; 192 dispatches a step at moe_group=1 (32,768 rows each), 48 at 4 (131,072)."""
+    assert index_cache.PER_DISPATCH == 4
+    worst1, worst4 = 192 * _per_dispatch_bytes(32_768, 128, 16), 48 * _per_dispatch_bytes(131_072, 128, 16)
+    at128 = 192 * _per_dispatch_bytes(32_768, 128, 128), 48 * _per_dispatch_bytes(131_072, 128, 128)
+    assert (worst1, worst4, *at128) == (8_060_928, 7_323_648, 3_932_160, 3_194_880)
+    for b in ("8,060,928 B", "7,323,648 B", "3,932,160 B", "3,194,880 B"):
+        assert b in index_cache.__doc__, b
+    assert max(worst1, worst4) < 16 * 2 ** 20                # under lane BIX's P3 bar
+    # the steady step's entries fit the capacity at both moe_group values
+    assert 192 * index_cache.PER_DISPATCH <= index_cache.capacity(48, 4, 1)
+    assert (48 + 192) * index_cache.PER_DISPATCH <= index_cache.capacity(48, 4, 4)   # the first step's guards too
 
