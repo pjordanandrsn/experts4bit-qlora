@@ -1,0 +1,11 @@
+{
+ "blob_sha256": "0b302744ef345472b2cd61851b6e35c26bd7c7f5d39cd965b3b6025a8561258d",
+ "checked_at": "2026-12-18T14:15:31Z",
+ "commit": "958f803b3f866842fe308888cfeebd39a71a2371",
+ "package_tree": "c21188d671c957f6619012384234d92f5826b0fb",
+ "path": "bench/rdh/RDH-PREREG.md",
+ "ref": "refs/heads/registration/rdh",
+ "repo": "experts4bit-qlora",
+ "schema": "registration-state/1",
+ "state": "pushed"
+}

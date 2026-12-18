@@ -1,0 +1,41 @@
+# rdh-5090-2: kept only in the private receipt store, byte-exact; receipts are never rewritten.
+# sha256, then the file's path within this run's receipt.
+
+# the instance's id at the provider: an identifier, never in the public tree
+25763206b25bc7e4caa587884a159cf13271c13fbebb5447e9533394c998b999  INSTANCE_ID
+
+# the installed-package list of both venvs (pip freeze): its numpy lines carry a conda build path under a home
+# directory, which the public tree's path rule refuses on an added line. The versions that matter are in every
+# segment record's `versions` and in the two tripwire lines
+a5f2024670770066f56b8b64f22dc8ffcfd24ae3172862c63ddfe11c8acc6e27  versions.txt
+
+# carries carriage returns from the download's progress output
+51cbe943f474fb28aaaae267fc98cb89c8f113e4d0afb74b0186719ce081a996  logs/fetch.log
+
+# the run's markers
+2331db5f1bc87c71a048cbb2c54aee83c4e742e4605ca5bcf50bd77bf4bd99de  RDH_RUN_NONCE
+9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa  RDH_EXIT_CODE.01b06bceb30c2ab00b7d089dbeef295a4788589a421572896eae7942899823fb
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  RDH_SUCCESS.01b06bceb30c2ab00b7d089dbeef295a4788589a421572896eae7942899823fb
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  TP_DONE.01b06bceb30c2ab00b7d089dbeef295a4788589a421572896eae7942899823fb
+
+# the staged data slice, alpaca train[:400]: its sha256 is the registration's, and the box checked it before the
+# fetch (summary.txt's RDH_DATA line)
+68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5  data.json
+
+# staged copies of committed code, each with the bytes of its file in this tree; tests/test_rdh_results.py checks them
+# same bytes: bench/p140/p140_box.py
+47e887de17a3827e503199a4fba18464f7012290d23e81d0a5ed2b82cde7368a  p140_box.py
+# same bytes: bench/rdh/provenance.py
+dc82cf9fecd01c4875d6302fa73c98bb770ef58829a1e0c7f22b819454750216  provenance.py
+# same bytes: bench/rdh/rdh_box.py
+7e6eb733e34dcbb1b88d6ea513e0ac777f42b7ca913ffa6711aca29c0c080997  rdh_box.py
+# same bytes: bench/rdh/rdh_reduce.py
+3a485426f5e0dd693b9f427c4a9bfca6e61d5464c43f55c6f0e5e909bd3aa34d  rdh_reduce.py
+# same bytes: bench/rdh/rdh_run.sh
+e0cc92b62e70956ae8e7f26988e228158c57d935e407e64b421a467bf094d833  rdh_run.sh
+# same bytes: bench/rdh/rdh_venv.sh
+d94f90853b339fa585683ad76322af15c66a3fc07d84439ee2a68d12a53aa536  rdh_venv.sh
+# same bytes: bench/rdh/release_proof.py
+aff3fc80db8d35bbf94a9aaeed125c9d424cfe93bf16eb0e6868b6f9d03f13e0  release_proof.py
+# same bytes: bench/rdh/staged.sha256
+c62029932b0650d475fd102416f0e1810c805175ddd7d2e739b56766592fc654  staged.sha256

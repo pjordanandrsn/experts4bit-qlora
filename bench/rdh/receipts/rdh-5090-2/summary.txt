@@ -1,0 +1,47 @@
+KNOBS run=rdh-5090-2 kit=958f803b3f866842fe308888cfeebd39a71a2371 old=0.58.1 new=0.59.0 new_wheel=5f5ecf8fd9d7f172188a21881ae871ecbc90a5d4415ff2ba820482e2359b6dba new_tag=40fe40169f7f5a3dd93bbef988fd74c5e4de6bfd gnf4=0.51.0 model=Qwen/Qwen3-30B-A3B@ad44e777bcd18fa416d9da3bd8f70d33ebb85d39 segments='A N N A N A A N'
+CUDA_PROBE ok torch=2.8.0+cu128 cc=12.0 sms=170
+GUARD_FIT fit=6600s need=8250s left=8930s
+RDH_TAG v0.58.1 605d21e67958fa94d5e73fc3a95ffcb5c8eae02d
+RDH_TAG v0.59.0 40fe40169f7f5a3dd93bbef988fd74c5e4de6bfd
+PROVENANCE OK: experts4bit-qlora 0.58.1 pypi
+PROVENANCE OK: grouped-nf4-gemm 0.51.0 pypi
+RELEASE PROOF OK: experts4bit-qlora 0.58.1 experts4bit_qlora-0.58.1-py3-none-any.whl sha256 325fd8727b8191c8e53e45d0bc322720a090d2c5a780fa2f34e7681a9760000a (102 files, filename)
+RELEASE PROOF OK: grouped-nf4-gemm 0.51.0 grouped_nf4_gemm-0.51.0-py3-none-any.whl sha256 1bf4906dea6e577e60afb434a9431f9750a8ed47e920c9f0e48471b732586d8d (49 files, filename)
+RDH_TRIPWIRE {"tag": "A", "e4b": "0.58.1", "gnf4": "0.51.0", "torch": "2.8.0+cu128", "transformers": "5.18.0", "bitsandbytes": "0.50.2", "moe_group": false}
+PROVENANCE OK: experts4bit-qlora 0.59.0 pypi
+PROVENANCE OK: grouped-nf4-gemm 0.51.0 pypi
+RELEASE PROOF OK: experts4bit-qlora 0.59.0 experts4bit_qlora-0.59.0-py3-none-any.whl sha256 5f5ecf8fd9d7f172188a21881ae871ecbc90a5d4415ff2ba820482e2359b6dba (106 files, filename)
+RELEASE PROOF OK: grouped-nf4-gemm 0.51.0 grouped_nf4_gemm-0.51.0-py3-none-any.whl sha256 1bf4906dea6e577e60afb434a9431f9750a8ed47e920c9f0e48471b732586d8d (49 files, filename)
+RDH_TRIPWIRE {"tag": "N", "e4b": "0.59.0", "gnf4": "0.51.0", "torch": "2.8.0+cu128", "transformers": "5.18.0", "bitsandbytes": "0.50.2", "moe_group": true, "hybrid_train_gather_default": "tokens"}
+RDH_VERDICT {"verdict": "VALID", "reasons": [], "Q": {"Q1": {"arm": "B", "S": [1.0, 1.0], "direction": "SAME", "band": "IN_BAND", "band_range": [0.97, 1.03]}, "Q2": {"arm": "C", "S": [1.4000000000000001, 1.4000000000000001], "direction": "FASTER", "band": "IN_BAND", "band_range": [1.281, 1.469]}, "Q3": {"arm": "D", "S": [1.6, 1.6], "direction": "FASTER", "band": "IN_BAND", "band_range": [1.374, 1.836]}, "Q4": {"arm": "E", "S": [1.2, 1.2], "direction": "FASTER", "band": "IN_BAND", "band_range": [1.048, 1.297]}}, "self_pairs_inside": true}
+rdh_reduce self-test OK (9 cases)
+rdh_box self-test OK (6 cases)
+RDH_DATA staged, sha256 68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5 (registered)
+FETCH Qwen/Qwen3-30B-A3B@ad44e777bcd18fa416d9da3bd8f70d33ebb85d39
+segment 1 (A) rc=0
+RDH_LOAD {"segment": 1, "release": "A", "seconds": 62.1, "n_fast": 48, "n_offloaded": 48}
+RDH_SEGMENT {"segment": 1, "release": "A", "error": null, "heldout": 1.1185877546668053}
+segment 2 (N) rc=0
+RDH_LOAD {"segment": 2, "release": "N", "seconds": 70.5, "n_fast": 48, "n_offloaded": 48}
+RDH_SEGMENT {"segment": 2, "release": "N", "error": null, "heldout": 1.1015698164701462}
+segment 3 (N) rc=0
+RDH_LOAD {"segment": 3, "release": "N", "seconds": 63.3, "n_fast": 48, "n_offloaded": 48}
+RDH_SEGMENT {"segment": 3, "release": "N", "error": null, "heldout": 1.1060840096324682}
+segment 4 (A) rc=0
+RDH_LOAD {"segment": 4, "release": "A", "seconds": 68.5, "n_fast": 48, "n_offloaded": 48}
+RDH_SEGMENT {"segment": 4, "release": "A", "error": null, "heldout": 1.1035456005483866}
+segment 5 (N) rc=0
+RDH_LOAD {"segment": 5, "release": "N", "seconds": 61.8, "n_fast": 48, "n_offloaded": 48}
+RDH_SEGMENT {"segment": 5, "release": "N", "error": null, "heldout": 1.1011354140937328}
+segment 6 (A) rc=0
+RDH_LOAD {"segment": 6, "release": "A", "seconds": 69.3, "n_fast": 48, "n_offloaded": 48}
+RDH_SEGMENT {"segment": 6, "release": "A", "error": null, "heldout": 1.1235463116317987}
+segment 7 (A) rc=0
+RDH_LOAD {"segment": 7, "release": "A", "seconds": 69.4, "n_fast": 48, "n_offloaded": 48}
+RDH_SEGMENT {"segment": 7, "release": "A", "error": null, "heldout": 1.0981804933398962}
+segment 8 (N) rc=0
+RDH_LOAD {"segment": 8, "release": "N", "seconds": 69.4, "n_fast": 48, "n_offloaded": 48}
+RDH_SEGMENT {"segment": 8, "release": "N", "error": null, "heldout": 1.094893291592598}
+RELEASE PROOF (post) OK venv-A
+RELEASE PROOF (post) OK venv-N
+RDH_VERDICT {"verdict": "VALID", "reasons": [], "Q": {"Q1": {"arm": "B", "S": [0.9931509301145827, 0.9969702266541248], "direction": "SAME", "band": "IN_BAND", "band_range": [0.97, 1.03]}, "Q2": {"arm": "C", "S": [1.3944512024722029, 1.3945186913749692], "direction": "FASTER", "band": "IN_BAND", "band_range": [1.281, 1.469]}, "Q3": {"arm": "D", "S": [1.5578435680636658, 1.5535335111038366], "direction": "FASTER", "band": "IN_BAND", "band_range": [1.374, 1.836]}, "Q4": {"arm": "E", "S": [1.2340564267860092, 1.2375671624415916], "direction": "FASTER", "band": "IN_BAND", "band_range": [1.048, 1.297]}}, "self_pairs_inside": true}
