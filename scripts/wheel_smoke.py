@@ -29,8 +29,27 @@ _SURFACE = (
 )
 
 
+def check_version() -> None:
+    """The installed wheel reports its own metadata's version, and, where the caller names one (E4B_EXPECT_VERSION:
+    the release tag in release.yml, pyproject's version in CI), that version. From 0.59.0 the package reads its
+    version at import (experts4bit_qlora/_version.py); this is the check that a wheel install answers from its
+    metadata rather than from a source tree or the non-release fallback."""
+    import importlib.metadata as md
+    import os
+
+    meta = md.version("experts4bit-qlora")
+    assert e4b.__version__ == meta, f"__version__ {e4b.__version__!r} != installed metadata {meta!r}"
+    assert e4b.__version__ != "0+unknown", "the wheel reports the non-release fallback version"
+    want = os.environ.get("E4B_EXPECT_VERSION", "").strip()
+    if want.startswith("v"):
+        want = want[1:]
+    if want:
+        assert e4b.__version__ == want, f"__version__ {e4b.__version__!r} != expected {want!r} (E4B_EXPECT_VERSION)"
+    print("version:", e4b.__version__, f"(metadata; expected {want})" if want else "(metadata)")
+
+
 def main() -> int:
-    print("version:", e4b.__version__)
+    check_version()
     print(f"surface: {len(_SURFACE)} public names importable")
     import importlib.resources as ir
     assert ir.files("experts4bit_qlora").joinpath("py.typed").is_file(), "py.typed missing from wheel"

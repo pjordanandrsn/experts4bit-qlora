@@ -43,6 +43,12 @@ Stood in for, because a CPU has none of them (each stand-in checks its caller ag
   output_buffer_limit=...)``); the ``brotli`` stand-in takes that argument as brotli 1.2 does, or refuses it as the image's older
   Brotli does (``RLG_SMOKE_FAIL=brotli``). Against the real libraries the check is HTG's, proven there (#2191).
 
+Amendment 4's families (OLMoE, Mixtral, Qwen3.6) are rehearsed the same way from a staged ``rlg_family.env``: the fetch
+stand-in writes the family's pinned ``config.json`` (tests/fixtures/topology_controls/) into the snapshot, and the loader
+stand-in builds transformers' own class for it (``OlmoeForCausalLM``, ``MixtralForCausalLM``, Qwen3.6's text tower
+``Qwen3_5MoeForCausalLM`` with its 30 Gated DeltaNet layers and its shared experts) with the real layer, expert and top-k
+counts at tiny widths, every expert routable, and returns the checkpoint's own config beside it, as the loader does.
+
 Not reached from here: the real loader, checkpoint and kernel, CUDA and its run-to-run behaviour (a CPU repeats itself, so P2
 holds here by construction), the 40-minute bound on a process, ``tc1_drive.sh`` itself. The rehearsal needs bitsandbytes 0.50.2
 and a transformers whose Qwen3-MoE router and block hold the lines the tripwire reads (the box pins 5.18.0).
@@ -67,6 +73,7 @@ import zlib
 from pathlib import Path
 
 import pytest
+import rlg_registered as reg
 
 if __name__ == "__main__":
     torch = None                               # the sandbox's python imports it for the calls that need it
@@ -77,11 +84,14 @@ REPO = Path(__file__).resolve().parents[1]
 RLG = REPO / "bench" / "rlg"
 if __name__ == "__main__":                     # the sandbox's python starts in the run directory, not in the checkout
     sys.path.insert(0, str(REPO))
+    if os.environ.get("RLG_SMOKE_PKG"):        # the box's package, with the registered fused forward, ahead of the repo
+        sys.path.insert(0, os.environ["RLG_SMOKE_PKG"])
 
 LAYERS, EXPERTS, TOP_K = 48, 128, 8            # Qwen3-30B-A3B's counts, which the reducer requires
 HIDDEN, INTER, HEADS, KV_HEADS, VOCAB = 64, 64, 2, 1, 512   # tiny; NF4's blocksize of 64 divides both widths
 ROUTED_EVERY = 5                               # the snapshot's routers score every fifth expert
-SNAPSHOT_SEED = 20261216
+SNAPSHOT_SEED = int(os.environ.get("RLG_SMOKE_SNAPSHOT_SEED", "20261216"))   # the stand-in's weights; another seed
+# re-draws them (Amendment 4's envelope census on tiny OLMoE used five)
 MUTANT_LAYER = 7                               # the failing rehearsal's layer
 BOX_PINS = {"transformers": "5.18.0", "bitsandbytes": "0.50.2"}
 E4B_SHA, RUN_NONCE = "e4b0" * 10, "5m0ke" * 8
@@ -158,14 +168,19 @@ def _fake_load_moe_4bit_streaming(*args, **kwargs):
     assert not a["offload"] and a["arena"] is None and not a["arena_train"], "RLG's load is the resident one"
     rng = torch.get_rng_state()                # the snapshot's bytes are not a draw from the caller's generator
     torch.manual_seed(SNAPSHOT_SEED)
-    cfg = Qwen3MoeConfig(vocab_size=VOCAB, hidden_size=HIDDEN, intermediate_size=INTER, moe_intermediate_size=INTER,
-                         num_hidden_layers=LAYERS, num_attention_heads=HEADS, num_key_value_heads=KV_HEADS,
-                         max_position_embeddings=512, num_experts=EXPERTS, num_experts_per_tok=TOP_K,
-                         decoder_sparse_step=1, mlp_only_layers=[], norm_topk_prob=True, output_router_logits=False)
-    model = Qwen3MoeForCausalLM(cfg).to(a["dtype"])
+    family = (Path(a["model_id"]) / "config.json").is_file()   # Amendment 4: a family's snapshot holds its pinned config
+    if family:
+        cfg, model, returned = _tiny_family_model(Path(a["model_id"]), a["dtype"])
+    else:
+        cfg = Qwen3MoeConfig(vocab_size=VOCAB, hidden_size=HIDDEN, intermediate_size=INTER, moe_intermediate_size=INTER,
+                             num_hidden_layers=LAYERS, num_attention_heads=HEADS, num_key_value_heads=KV_HEADS,
+                             max_position_embeddings=512, num_experts=EXPERTS, num_experts_per_tok=TOP_K,
+                             decoder_sparse_step=1, mlp_only_layers=[], norm_topk_prob=True, output_router_logits=False)
+        model = Qwen3MoeForCausalLM(cfg).to(a["dtype"])
+        returned = cfg
     torch.set_rng_state(rng)
-    quiet = torch.ones(EXPERTS, dtype=torch.bool)
-    quiet[::ROUTED_EVERY] = False
+    quiet = torch.ones(model.model.layers[0].mlp.gate.num_experts, dtype=torch.bool)
+    quiet[::1 if family else ROUTED_EVERY] = False         # a family's routers score every expert
     for la, layer in enumerate(model.model.layers):
         with torch.no_grad():
             layer.mlp.gate.weight[quiet] = 0
@@ -175,7 +190,57 @@ def _fake_load_moe_4bit_streaming(*args, **kwargs):
                                       compute_dtype=a["dtype"], blocksize=a["blocksize"])          # loader.py 1878-1881
         layer.mlp.experts = ExpertsLoRA(base, r=a["r"], alpha=a["alpha"], dtype=a["dtype"])          # loader.py 1882
         layer.mlp.experts._rlg_smoke_layer = la
-    return model, cfg
+    return model, returned
+
+
+# Amendment 4's families: the box fetches the pinned revision, whose config.json is byte-identical to the fixture's
+FAMILY_FIXTURES = {"allenai/OLMoE-1B-7B-0924-Instruct": "olmoe-1b-7b-0924-instruct",
+                   "mistralai/Mixtral-8x7B-Instruct-v0.1": "mixtral-8x7b-instruct-v0.1",
+                   "Qwen/Qwen3.6-35B-A3B": "qwen3.6-35b-a3b"}
+TOPOLOGY = REPO / "tests" / "fixtures" / "topology_controls"
+
+
+def _tiny_family_model(snapshot, dtype):
+    """transformers' own class for the snapshot's pinned config (OLMoE, Mixtral, Qwen3.6's text tower: the class the
+    loader builds from ``text_config``), with the real layer, expert and top-k counts and the tiny widths above (RFM
+    Amendment 4's rehearsal, tests/test_rfm_measure_smoke.py). Returns the tiny config, the model and the checkpoint's own
+    config, which is what the loader returns beside the model."""
+    from transformers import AutoConfig, AutoModelForCausalLM
+    full = AutoConfig.from_pretrained(str(snapshot))           # returned untouched, as the loader returns it
+    fresh = AutoConfig.from_pretrained(str(snapshot))          # a second copy, shrunk below
+    cfg = getattr(fresh, "text_config", None) or fresh
+    small = {"vocab_size": VOCAB, "hidden_size": HIDDEN, "num_attention_heads": HEADS, "num_key_value_heads": KV_HEADS,
+             "intermediate_size": INTER, "moe_intermediate_size": INTER, "shared_expert_intermediate_size": INTER,
+             "max_position_embeddings": 512, "linear_key_head_dim": 8, "linear_value_head_dim": 8,
+             "linear_num_key_heads": 2, "linear_num_value_heads": 2}
+    for key, value in small.items():
+        if getattr(cfg, key, None) is not None:
+            setattr(cfg, key, value)
+    return cfg, AutoModelForCausalLM.from_config(cfg).to(dtype), full
+
+
+def expand_keys(entry):
+    """A checkpoint's tensor names from tests/fixtures/rlg_checkpoint_keys.json's patterns, sorted."""
+    import itertools
+    out = []
+    for pattern, positions in entry["patterns"]:
+        values = [range(*p["range"]) if "range" in p else p["values"] for p in positions]
+        out += [pattern.format(*combo) for combo in itertools.product(*values)]
+    return sorted(out)
+
+
+def _preflight_src(family, root):
+    """What build_tiny.py fetches at the pin, from the repository: the pinned config.json and an index whose names are the
+    real checkpoint's (the key fixture)."""
+    repo = {"olmoe": "allenai/OLMoE-1B-7B-0924-Instruct", "mixtral": "mistralai/Mixtral-8x7B-Instruct-v0.1",
+            "qwen36": "Qwen/Qwen3.6-35B-A3B"}[family]
+    src = root / f"preflight-src-{family}"
+    if not src.is_dir():
+        src.mkdir(parents=True)
+        shutil.copy(TOPOLOGY / FAMILY_FIXTURES[repo] / "config.json", src / "config.json")
+        keys = expand_keys(json.loads((REPO / "tests" / "fixtures" / "rlg_checkpoint_keys.json").read_text())[family])
+        (src / "model.safetensors.index.json").write_text(json.dumps({"weight_map": {k: "x.safetensors" for k in keys}}))
+    return src
 
 
 def _cpu_for_cuda(x):
@@ -422,9 +487,14 @@ def _box_python(argv):
             fails = int(os.environ.get("RLG_SMOKE_FETCH_FAILS", 0))          # the first `fails` attempts fail
             if fail == "fetch" or attempts[-1] <= fails:
                 raise RuntimeError("the smoke test's injected failure")
-            assert k.get("revision") == QWEN_REV and k.get("allow_patterns"), "the fetch is pinned and filtered"
+            pin = QWEN_REV
+            if a[0] in FAMILY_FIXTURES:            # Amendment 4: the revision the fixture's config was read at
+                pin = json.loads((TOPOLOGY / "SOURCES.json").read_text())[FAMILY_FIXTURES[a[0]]]["revision"]
+            assert k.get("revision") == pin and k.get("allow_patterns"), "the fetch is pinned and filtered"
             snap = Path(os.environ["RLG_SMOKE_SNAP"]) / a[0].replace("/", "--") / "snapshots" / k["revision"]
             snap.mkdir(parents=True)
+            if a[0] in FAMILY_FIXTURES:
+                shutil.copy(TOPOLOGY / FAMILY_FIXTURES[a[0]] / "config.json", snap / "config.json")
             return str(snap)
 
         mp.setattr(sys.modules["huggingface_hub"], "snapshot_download", snapshot_download)
@@ -440,6 +510,27 @@ def _box_python(argv):
         body = _stand_in_ds() + (b" " if fail == "dataset-sha" else b"")
         Path(argv[2]).write_bytes(body)
         print(f"DS alpaca (stand-in) sha256={hashlib.sha256(body).hexdigest()} -> {argv[2]}")
+        return 0
+    if argv[0] == "-c" and "cuda probe" in argv[1]:   # the pre-flight's CUDA probe and its installed-versions check
+        print("cuda probe (a CPU standing in for cuda:0)")
+        return 0
+    if argv[0] == "-c" and "direct_url.json" in argv[1] and "print('versions'" in argv[1]:
+        print("versions (the sandbox's)")
+        return 0
+    if argv[0] == "-c" and "['snapshot']" in argv[1]:  # the pre-flight reads build_tiny.py's last line
+        sys.argv = ["-c", *argv[2:]]
+        exec(compile(argv[1], "<run_box.sh snapshot>", "exec"), {"__name__": "__main__"})
+        return 0
+    if Path(argv[0]).name == "build_tiny.py":         # the pre-flight's stand-in, from the fixtures instead of the Hub
+        sys.argv = [argv[0], *argv[1:], "--src", str(_preflight_src(argv[1], Path(os.environ["RLG_SMOKE_SNAP"])))]
+        runpy.run_path(argv[0], run_name="__main__")
+        return 0
+    if Path(argv[0]).name in ("rlg_family.py", "check_family.py"):   # Amendment 4's reader and checker: run as they are
+        sys.argv = list(argv)
+        try:
+            runpy.run_path(argv[0], run_name="__main__")
+        except SystemExit as exc:
+            return exc.code if isinstance(exc.code, int) else 1
         return 0
     if argv[0] in ("rlg_measure.py", "rlg_reduce.py"):
         if argv[0] == "rlg_measure.py":
@@ -460,13 +551,14 @@ def _box_python(argv):
 # the sandbox: what tc1_drive.sh stages, where it stages it, started as it starts it
 # --------------------------------------------------------------------------- #
 
-def _template():
-    return json.loads((RLG / "rlg_manifest_template.json").read_text())
+def _template(template=None):
+    return json.loads(Path(template or RLG / "rlg_manifest_template.json").read_text())
 
 
-def _template_command():
-    """The launch command of bench/rlg/rlg_manifest_template.json as {NAME: value} plus the driver it runs."""
-    words = shlex.split(_template()["command"])
+def _template_command(template=None):
+    """The launch command of bench/rlg/rlg_manifest_template.json (or a family's template) as {NAME: value} plus the driver
+    it runs."""
+    words = shlex.split(_template(template)["command"])
     env = dict(w.split("=", 1) for w in words if re.match(r"^[A-Z0-9_]+=", w))
     return env, [w for w in words if not re.match(r"^[A-Z0-9_]+=", w)]
 
@@ -477,9 +569,9 @@ def _driver_stage():
     return [w.replace("$HERE", "bench/tc1").replace("$REPO/", "") for w in line.group(1).split()]
 
 
-def _stage(root, **more_env):
+def _stage(root, template=None, **more_env):
     """<root>/tc1 as tc1_drive.sh leaves /root/tc1 before it starts the runner, and the shims on the sandbox's PATH."""
-    env, driver = _template_command()
+    env, driver = _template_command(template)
     assert driver == ["bash", "bench/tc1/tc1_drive.sh"], driver
     w = root / "tc1"
     for d in (w / "logs", w / "data", root / "bin", root / "hub"):         # tc1_drive: mkdir -p $W/logs $W/data
@@ -498,6 +590,7 @@ def _stage(root, **more_env):
     runner.write_text(runner.read_text().replace("/root/", f"{root}/"))  # the box's /root is the sandbox
     me = shlex.quote(str(Path(__file__).resolve()))
     shims = {"python": f'exec {shlex.quote(sys.executable)} {me} --box-python "$@"',
+             "perl": f'printf "%s\\n" "$*" >> {shlex.quote(str(root / "perl_calls.txt"))}; exec /usr/bin/perl "$@"',
              "pip": "exit 0", "git": "exit 0", "lscpu": "echo 'Model name: a CPU'",
              "df": 'case "$*" in *--output=avail*) echo Avail; echo "${RLG_SMOKE_FREE_GB:-500}G";; '
                    '*) echo "sandbox 500G 100G 400G 20% /root";; esac',
@@ -507,7 +600,10 @@ def _stage(root, **more_env):
     for name, body in shims.items():
         (root / "bin" / name).write_text(f"#!/bin/sh\n{body}\n")
         (root / "bin" / name).chmod(0o755)
-    box_env = {"PATH": f"{root / 'bin'}:/usr/bin:/bin", "HOME": str(root),
+    # The box installs its pinned commit, whose fast.py is the registration's (blob 2aed6612; the shipped file moved in
+    # #2248), outside /root: the copy sits beside the sandbox (tests/rlg_registered.py).
+    pkg = reg.package_copy(root.parent / f"{root.name}.pkg")
+    box_env = {"PATH": f"{root / 'bin'}:/usr/bin:/bin", "HOME": str(root), "RLG_SMOKE_PKG": str(pkg),
                "TC1_BOX": env["TC1_BOX"], "TC1_RUN_ID": "rlg-smoke", "TC1_RUN_NONCE": RUN_NONCE,
                "TC1_DEADLINE_EPOCH": "0", "TC1_INSTANCE_ID": "0",
                "E4B_SHA": E4B_SHA, "GNF4_SHA": env["GNF4_SHA"],                   # tc1_drive's $PASS, and no more
@@ -546,8 +642,8 @@ def _exit_files(run, code):
     return (w / "summary.txt").read_text()
 
 
-def _rehearse(root, **more_env):
-    w, runner, env = _stage(root, **more_env)
+def _rehearse(root, template=None, **more_env):
+    w, runner, env = _stage(root, template, **more_env)
     with open(w / "outer.log", "w") as outer:                              # nohup env $PASS bash $RUNNER > outer.log
         done = subprocess.run([BASH, runner.name], cwd=w, env=env, stdin=subprocess.DEVNULL, stdout=outer,
                               stderr=subprocess.STDOUT, timeout=3000)
@@ -562,11 +658,21 @@ def _need_box_versions():
     if bnb.__version__ != BOX_PINS["bitsandbytes"]:
         pytest.skip(f"the box installs bitsandbytes {BOX_PINS['bitsandbytes']}; this is {bnb.__version__}")
     from transformers.models.qwen3_moe import modeling_qwen3_moe as q
-    script = (RLG / "rlg_run.sh").read_text()
+    script = _without_family_blocks((RLG / "rlg_run.sh").read_text())    # the family's lines are the table's, below
     router, block = inspect.getsource(q.Qwen3MoeTopKRouter.forward), inspect.getsource(q.Qwen3MoeSparseMoeBlock.forward)
     for line in re.findall(r'"((?:router_|self\.gate|self\.experts)[^"]*)"', script):
         if line not in router and line not in block:
             pytest.skip(f"transformers {tr.__version__}'s Qwen3-MoE lacks {line!r}, which the box's 5.18.0 holds")
+    for name, row in _module("rlg_family").FAMILIES.items():     # Amendment 4: each family's router and block lines
+        for key, lines in (("router", row["router_lines"]), ("block", row["block_lines"])):
+            mod, cls = row[key].split(":")
+            try:
+                src = inspect.getsource(getattr(importlib.import_module(mod), cls).forward)
+            except (ImportError, AttributeError):
+                pytest.skip(f"transformers {tr.__version__} has no {row[key]}, which the box's 5.18.0 holds")
+            missing = [ln for ln in lines if ln not in src]
+            if missing:
+                pytest.skip(f"transformers {tr.__version__}'s {row[key]} lacks {missing[0]!r}, which the box's 5.18.0 holds")
 
 
 @pytest.fixture(scope="module")
@@ -790,19 +896,51 @@ def _kind(argv):
     return {"rlg_measure.py": "measure", "rlg_reduce.py": "reduce"}.get(argv[0], repr(argv))
 
 
+# Amendment 4's marked blocks (the family's variables before the disk check; the family's router in the tripwire), and the
+# one substitution outside them: the per-process bound read from a variable the family block sets (2,400 without a family).
+FAMILY_BLOCKS = (("# ---- the family (RLG Amendment 4, #2211)", "# ---- end of the family ----\n"),
+                 ("# ---- the family (RLG Amendment 4): the staged family's router", "# ---- end of the family ----\n"))
+BOUND_NOW = """perl -e 'alarm shift; exec @ARGV' "$PROC_ALARM_S" python rlg_measure.py"""
+BOUND_REGISTERED = """perl -e 'alarm 2400; exec @ARGV' python rlg_measure.py"""
+# sha256 of Amendment 1's download block (ad9b44b5), between its markers; Amendment 4 moves only the tag in it
+AMENDMENT_1_DOWNLOAD = "0dee5aa72fc32f2291ea50b6d5fc35371bc2d7d79a1c163baa379559dc0de17f"
+
+
+def _without_family_blocks(text):
+    for start, end in FAMILY_BLOCKS:
+        assert text.count(start) == 1, start
+        a = text.index(start)
+        b = text.index(end, a) + len(end)
+        text = text[:a] + text[b:]
+    return text
+
+
 def test_amendment_1_changes_the_script_only_between_its_markers():
-    """Outside the marked download, rlg_run.sh is the registered kit byte for byte; inside, nothing is measured."""
+    """Outside the marked download (and Amendment 4's marked family blocks and its one substitution), rlg_run.sh is the
+    registered kit byte for byte; inside, nothing is measured."""
     text = (RLG / "rlg_run.sh").read_text()
     assert text.count(DOWNLOAD_START) == 1 and text.count(DOWNLOAD_END) == 1
     head, rest = text.split(DOWNLOAD_START, 1)
     region, tail = rest.split(DOWNLOAD_END, 1)
-    assert hashlib.sha256((head + tail).encode()).hexdigest() == REGISTERED_OUTSIDE_THE_DOWNLOAD
+    outside = _without_family_blocks(head + tail)
+    assert outside.count(BOUND_NOW) == 1 and BOUND_REGISTERED not in outside
+    outside = outside.replace(BOUND_NOW, BOUND_REGISTERED)
+    assert hashlib.sha256(outside.encode()).hexdigest() == REGISTERED_OUTSIDE_THE_DOWNLOAD
     assert " ".join(f'"{a}"' if ">" in a else a for a in BROTLI_INSTALL) in region
     assert region.index('"brotli>=1.2.0"') < region.index("pip freeze > versions.txt") < region.index("snapshot_download(")
     assert "for attempt in (1, 2, 3):" in region and "time.sleep(30)" in region and "alarm 3600" in region
     assert FETCH_CALL in region and "HTG Amendment 13" in region
     for word in ("rlg_measure", "rlg_reduce", "tp4_alpaca", "E4B_", "CUBLAS", "proc "):
         assert word not in region, word
+
+
+def test_amendment_4_moves_only_the_tag_in_the_download_and_the_registration_s_tag_is_qwen3():
+    text = (RLG / "rlg_run.sh").read_text()
+    region = text.split(DOWNLOAD_START, 1)[1].split(DOWNLOAD_END, 1)[0]
+    back = region.replace('"logs/fetch_$TAG.log"', "logs/fetch_qwen3.log").replace("$TAG:", "qwen3:")
+    assert hashlib.sha256(back.encode()).hexdigest() == AMENDMENT_1_DOWNLOAD
+    family = text.split(FAMILY_BLOCKS[0][0], 1)[1].split(FAMILY_BLOCKS[0][1], 1)[0]
+    assert "TAG=qwen3; PROC_ALARM_S=2400\n" in family and "if [ -f rlg_family.env ]; then" in family
 
 
 def test_the_default_box_installs_the_fix_and_checks_it_before_the_fetch_and_fetches_once(box):
@@ -1115,6 +1253,274 @@ def test_the_manifest_template_launches_the_kit_and_its_guards_hold_on_this_tree
     assert {g["path"] for g in t["guards"]} >= {"bench/rlg/rlg_run.sh", "bench/rlg/rlg_reduce.py", "bench/tc1/tc1_drive.sh"}
     for g in t["guards"]:
         assert g["pattern"] in (REPO / g["path"]).read_text(), f"{g['path']} no longer holds {g['pattern']!r}"
+
+
+# --------------------------------------------------------------------------- #
+# Amendment 4: the same kit on OLMoE, Mixtral and Qwen3.6, from a staged rlg_family.env
+# --------------------------------------------------------------------------- #
+
+FAMILY_NAMES = ("olmoe", "mixtral", "qwen36")
+AMENDMENT_4 = (RLG / "RLG-PREREG-AMENDMENT-4.md").read_text()
+
+
+def _family_table():
+    return _module("rlg_family")
+
+
+def _family_template(name):
+    return RLG / f"family-{name}" / "rlg_manifest.json"
+
+
+def _perl_bounds(run):
+    """The bound each rlg_measure.py process ran under: perl's first argument after `alarm shift; exec @ARGV`."""
+    path = run.root / "perl_calls.txt"
+    lines = path.read_text().splitlines() if path.exists() else []
+    head = "-e alarm shift; exec @ARGV "
+    return [ln[len(head):].split()[0] for ln in lines if ln.startswith(head) and " rlg_measure.py " in ln]
+
+
+def _staged_family_reducer(run):
+    hr = _module("rlg_reduce", run.w)
+    assert hr.DS_SHA256 == STAND_IN_DS_SHA
+    return hr
+
+
+@pytest.fixture(scope="module", params=FAMILY_NAMES)
+def family_box(request, tmp_path_factory):
+    """One rehearsal of the whole box side per family, from the family's own manifest template."""
+    _need_box_versions()
+    run = _rehearse(tmp_path_factory.mktemp(f"rlg_{request.param}_box"), _family_template(request.param))
+    run.family = request.param
+    return run
+
+
+def test_a_family_box_finishes_and_every_receipt_binds_to_the_table(family_box):
+    run, name = family_box, family_box.family
+    fam = _family_table()
+    row = fam.FAMILIES[name]
+    summary = _exit_files(run, 0)
+    for want in (f"family: {name} ({row['model']} @{row['revision']}, {row['layers']} layers), disk floor "
+                 f"{row['min_disk_gb']} GB, process bound {row['proc_alarm_s']} s", "rlg tripwire OK", f"rlg family {name} ",
+                 "fetch decoder OK: ", f"{name}: fetched ", "next: RLG_NEXT swaps=0", "RLG done: 11 of 11 receipts"):
+        assert want in summary, (want, summary)
+    assert "qwen3: " not in summary and _measured(run) == MAIN_TAGS and not _large_files(run.root)
+    for log in sorted((run.w / "logs").glob("*.log")):
+        assert "Traceback" not in log.read_text(errors="replace"), f"{log.name}{_evidence(run.w)}"
+    assert _perl_bounds(run) == [str(row["proc_alarm_s"])] * len(MAIN_TAGS)
+    hr = _staged_family_reducer(run)
+    spec = hr.Spec(name)
+    r0 = _receipt(run, "capture_R0")
+    assert r0["family"] == fam.expected_block(name) and r0["lock_weights_dtypes"] == [row["weights_dtype"]] * row["layers"]
+    for tag in MAIN_TAGS:
+        rec = _receipt(run, tag)
+        assert hr.binding(rec, r0, spec) == [], (tag, hr.binding(rec, r0, spec))
+        assert rec["family"]["outputs"] == ["logits", "weights", "indices"] and rec["model"]["id"] == row["model"]
+        assert all(e["weights_dtypes"] == [row["weights_dtype"]] for e in rec["evidence"]["layers"]), tag
+        assert "max_reserved_bytes" in rec["memory"]
+    r1 = _receipt(run, "step_R_A_1")
+    assert r1["replay"]["equals_step"] == [] and len(r1["replay"]["evidence"]) == row["layers"]
+    doc = json.loads((run.w / "rlg_verdict.json").read_text())
+    assert doc["family"] == name and doc["run_void"] == [] and doc["verdicts"]["P1"] == doc["verdicts"]["P2"] == "HELD"
+    a, b = fam.gated_counts(row["layers"])
+    for d in doc["numbers"]["P1"]["draws"].values():
+        assert (d["n_a"], d["n_b"]) == (a, b) and not d["a_void"] and not d["b_void"]
+    assert set(doc["numbers"]["P6"]["fusions"]) == {"rope", "rmsnorm", "qkv", "chunked_loss", "experts"}
+    assert "ROPE_TRAIN_STATS" in _receipt(run, "step_FS_A_1")["kernel_stats"]
+
+
+def test_mixtral_s_leaf_and_gradient_are_fp32_and_the_others_bf16(family_box):
+    """Variant A's leaf in the stock router's own dtype: R0's capture, read off the router by the probe."""
+    run, name = family_box, family_box.family
+    want = _family_table().FAMILIES[name]["weights_dtype"]
+    assert want == ("torch.float32" if name == "mixtral" else "torch.bfloat16")
+    assert _receipt(run, "capture_R0")["lock_weights_dtypes"] == [want] * _family_table().FAMILIES[name]["layers"]
+    assert _receipt(run, "step_F_A_1")["family"]["weights_dtype"] == want, "the probe of the stock routers"
+    rb = _receipt(run, "step_R_B_1")
+    assert all(e["weights_dtypes"] == [want] for e in rb["evidence"]["layers"]), "Variant B's weights, the router's arithmetic"
+
+
+def test_qwen36_s_replay_is_read_at_the_routed_experts_boundary(family_box):
+    run, name = family_box, family_box.family
+    r1 = _receipt(run, "step_R_A_1")
+    extra = {"experts_out", "experts_in_grad", "experts_out_grad"}
+    if name != "qwen36":
+        assert not extra & set(r1["hashes"]["layers"][0]) and "xin" not in r1["evidence"]["layers"][0]["fires"]
+        return
+    assert all(extra <= set(h) and all(h[k] for k in extra) for h in r1["hashes"]["layers"])
+    for tag in ("step_R_A_1", "step_C_A_1", "step_F_A_1"):
+        for e in _receipt(run, tag)["evidence"]["layers"]:
+            assert (e["fires"]["xin"], e["fires"]["xout"]) == (1, 1), tag
+    assert all(e["experts_out_recompute_equal"] for e in r1["evidence"]["layers"])
+    assert r1["family"]["shared_expert"] is True and r1["replay"]["equals_step"] == []
+    fts = _receipt(run, "step_F_A_1")["kernel_stats"]["FAST_TRAIN_STATS"]
+    assert any("gated_delta_rule" in f for f in fts["recurrent_fallbacks"]), "the DeltaNet layers on the torch path"
+
+
+@pytest.fixture(scope="module", params=("olmoe", "mixtral"))
+def mutant_family_box(request, tmp_path_factory):
+    """A family box with the LoRA scaling applied twice at MUTANT_LAYER of the fused path (arm F and its swaps)."""
+    _need_box_versions()
+    run = _rehearse(tmp_path_factory.mktemp(f"rlg_{request.param}_mutant"), _family_template(request.param),
+                    RLG_SMOKE_MUTANT="1")
+    run.family = request.param
+    return run
+
+
+def test_a_family_mutant_fails_the_gate_runs_the_real_swaps_and_is_localised(mutant_family_box):
+    run = mutant_family_box
+    summary = _exit_files(run, 0)
+    assert "next: RLG_NEXT swaps=1" in summary and "RLG done: 11 of 11 receipts" in summary, summary
+    assert _measured(run)[:11] == MAIN_TAGS and _measured(run)[11:13] == ["swaps_C", "swaps_F"]
+    doc = json.loads((run.w / "rlg_verdict.json").read_text())
+    assert doc["verdicts"]["P1"] == "FALSIFIED" and doc["verdicts"]["P2"] == "HELD" and doc["verdicts"]["P5"] == "REPORTED"
+    loc = doc["numbers"]["P1"]["localisation"]
+    assert loc["replay_layers"] == [MUTANT_LAYER] and loc["swap_sites"] == [MUTANT_LAYER] and loc["refused_layers"] == []
+    n = _family_table().FAMILIES[run.family]["layers"]
+    for arm in ("C", "F"):
+        assert [s["layer"] for s in _receipt(run, f"swaps_{arm}")["sites"]] == list(range(n))
+    assert not _large_files(run.root)
+
+
+def _stage_family_file(text):
+    def edit(w):
+        (w / "rlg_family.env").write_bytes(text)
+    return edit
+
+
+def _rehearse_edited(root, template, edit, **more_env):
+    """A rehearsal whose staged files are edited after staging (a bad family file, a table that cites a missing line)."""
+    w, runner, env = _stage(root, template, **more_env)
+    edit(w)
+    with open(w / "outer.log", "w") as outer:
+        done = subprocess.run([BASH, runner.name], cwd=w, env=env, stdin=subprocess.DEVNULL, stdout=outer,
+                              stderr=subprocess.STDOUT, timeout=3000)
+    return types.SimpleNamespace(root=root, w=w, rc=done.returncode, calls=_calls(root), env=env)
+
+
+@pytest.mark.parametrize("text", [b"RLG_FAMILY=gptoss\n", b"RLG_FAMILY=olmoe\r\n", b"RLG_FAMILY=olmoe\nRLG_FAMILY=qwen36\n",
+                                  b"RLG_FAMILY=olm\xffoe\n"])
+def test_a_family_file_the_table_refuses_stops_the_box_before_the_install(tmp_path, text):
+    bad = _rehearse_edited(tmp_path, _family_template("olmoe"), _stage_family_file(text))
+    summary = _exit_files(bad, 9)
+    assert "FAMILY REFUSED: rlg_family: " in summary, summary
+    assert [Path(c["argv"][0]).name for c in bad.calls] == ["rlg_family.py"] and not _large_files(bad.root)
+
+
+@pytest.mark.parametrize("name", FAMILY_NAMES)
+def test_a_family_box_under_its_own_disk_floor_is_refused_before_the_install(tmp_path, name):
+    floor = _family_table().FAMILIES[name]["min_disk_gb"]
+    bad = _rehearse(tmp_path, _family_template(name), RLG_SMOKE_FREE_GB=str(floor - 1))
+    summary = _exit_files(bad, 13)
+    assert f"BOX REFUSED: {floor - 1} GB free on " in summary and f"< {floor} GB" in summary
+    assert [Path(c["argv"][0]).name for c in bad.calls] == ["rlg_family.py"]
+
+
+@pytest.mark.parametrize("name,line", [("mixtral", "router_scores = router_top_value"),
+                                       ("qwen36", "expert_output = expert_output + shared_expert_output"),
+                                       ("olmoe", "return router_logits, router_scores, router_indices")])
+def test_the_tripwire_refuses_a_family_whose_router_or_block_does_not_hold_the_table_s_lines(tmp_path, name, line):
+    """The staged table cites a line the installed transformers does not hold (each family's router or block, its return
+    order included): the tripwire stops the box (9) before the model is fetched."""
+    def edit(w):
+        t = (w / "rlg_family.py").read_text()
+        assert line in t
+        (w / "rlg_family.py").write_text(t.replace(line, line + "  # not in transformers", 1))
+    _need_box_versions()
+    bad = _rehearse_edited(tmp_path, _family_template(name), edit)
+    summary = _exit_files(bad, 9)
+    assert "TRIPWIRE FAIL" in summary and "is not the family's" in (bad.w / "logs" / "tripwire.log").read_text()
+    assert not any("snapshot_download" in " ".join(c["argv"]) for c in bad.calls)
+
+
+def test_rlg_measure_refuses_a_family_file_the_table_refuses_before_the_model_loads(here, monkeypatch):
+    def reached(*a, **k):
+        raise AssertionError("the model loaded")
+    import experts4bit_qlora
+    monkeypatch.setattr(experts4bit_qlora, "load_moe_4bit_streaming", reached)
+    Path("rlg_family.env").write_text("RLG_FAMILY=granite\n")
+    with pytest.raises(SystemExit, match="rlg_family.env: 'granite' is not a registered family"):
+        here(FIXED, "capture")
+    assert not Path("out.json").exists()
+
+
+def test_the_probe_reads_the_loaded_router_not_the_table(here, monkeypatch):
+    """A Mixtral router whose weights came back bf16 (not the stock fp32) is recorded as what it is, and the reducer
+    refuses the receipt: the dtype is read off the router, not assumed from the table."""
+    from transformers.models.mixtral import modeling_mixtral as mx
+    stock = mx.MixtralTopKRouter.forward
+
+    def cast(self, hidden_states):
+        logits, scores, idx = stock(self, hidden_states)
+        return logits, scores.to(logits.dtype), idx
+    monkeypatch.setattr(mx.MixtralTopKRouter, "forward", cast)
+    shutil.copy(TOPOLOGY / FAMILY_FIXTURES["mistralai/Mixtral-8x7B-Instruct-v0.1"] / "config.json", "snap/config.json")
+    Path("rlg_family.env").write_text("RLG_FAMILY=mixtral\n")
+    here(FIXED, "capture")
+    rec = json.loads(Path("out.json").read_text())
+    assert rec["family"]["weights_dtype"] == "torch.bfloat16" and rec["lock_weights_dtypes"][0] == "torch.bfloat16"
+    hr = _module("rlg_reduce")
+    why = hr.binding(rec, rec, hr.Spec("mixtral"))
+    assert any("family block is not the staged family's (mixtral): " in w and "weights_dtype" in w for w in why), why
+
+
+@pytest.mark.parametrize("name", FAMILY_NAMES)
+def test_each_family_template_stages_its_files_and_declares_its_box(name):
+    t = _template(_family_template(name))
+    env, driver = _template_command(_family_template(name))
+    fam = _family_table()
+    row = fam.FAMILIES[name]
+    assert driver == ["bash", "bench/tc1/tc1_drive.sh"] and "E4B_SHA" not in env and env["TC1_BOX"] == "A"
+    assert env["GNF4_SHA"] == GNF4_PIN and env["TC1_RUNNER"] == "rlg_run.sh"
+    assert env["TC1_EXTRA_STAGE"].split() == ["bench/rlg/rlg_run.sh", "bench/rlg/rlg_measure.py", "bench/rlg/rlg_reduce.py",
+                                              "bench/rlg/rlg_family.py", f"bench/rlg/family-{name}/rlg_family.env"]
+    assert fam.parse((RLG / f"family-{name}" / "rlg_family.env").read_text()) == name
+    box = {"olmoe": ("rlg-olmoe-5090-1", "RTX 5090", 2.0), "mixtral": ("rlg-mixtral-l40s-1", "L40S", 2.0),
+           "qwen36": ("rlg-qwen36-l40s-1", "L40S", 3.0)}[name]
+    assert (t["run_id"], t["gpu"], t["wallclock_h"], t["usd_per_hour"]) == (*box, 1.0)
+    assert t["lane_record"]["min_disk_gb"] == row["min_disk_gb"] and t["vast_disk_gb"] >= row["min_disk_gb"] + 20
+    assert t["lane_record"]["worst_usd"] == pytest.approx(t["wallclock_h"] * t["usd_per_hour"]
+                                                         + t["download_gb"] * t["max_download_usd_per_gb"])
+    assert t["lane_record"]["status"] == "TEMPLATE_NO_PAID_GO" and t["work_id"] == "experts4bit-qlora#2211"
+    row_line = [ln for ln in AMENDMENT_4.splitlines() if ln.startswith(f"| `{box[0]}` ")]
+    assert len(row_line) == 1 and f"**{t['lane_record']['worst_usd']:.2f} USD**" in row_line[0], row_line
+    assert f"{row['min_disk_gb']} GB" in row_line[0] and box[1] in row_line[0]
+    for g in t["guards"]:
+        assert g["pattern"] in (REPO / g["path"]).read_text(), f"{g['path']} no longer holds {g['pattern']!r}"
+    assert {g["path"] for g in t["guards"]} >= {"bench/rlg/RLG-PREREG-AMENDMENT-4.md", "bench/rlg/rlg_family.py",
+                                                f"bench/rlg/family-{name}/rlg_family.env", "bench/rlg/rlg_run.sh"}
+
+
+def test_the_family_downloads_cover_their_checkpoints_and_the_costs_add_up():
+    fetched = {"olmoe": 13.84, "mixtral": 93.41, "qwen36": 71.93}           # RFM Amendment 4's sums, GB
+    total = 0.0
+    for name, gb in fetched.items():
+        t = _template(_family_template(name))
+        assert t["download_gb"] >= gb and f"{gb:.2f} GB" in AMENDMENT_4
+        total += t["lane_record"]["worst_usd"]
+    assert round(total, 2) == 12.20 and "**12.20 USD**" in AMENDMENT_4
+
+
+def test_without_a_family_file_the_receipts_carry_the_registration_s_fields_in_their_order(box):
+    """The receipts' top-level fields, the model block's and the env block's, in order, as ad9b44b5's rehearsal wrote them
+    (Amendment 4 adds fields only for a family)."""
+    want_top = ["schema", "stage", "arm", "variant", "draw", "knob_off", "env", "reference_order_calls", "model", "prep",
+                "adapters_sha256_now", "ckpt_offload", "fixture", "versions", "gpu", "timings", "lock_file", "evidence", "hashes",
+                "loss"]
+    want_model = ["id", "snapshot", "n_layers", "n_experts", "top_k", "norm_topk_prob", "output_router_logits",
+                  "router_weight_dtype", "training", "gradient_checkpointing", "trainable", "attn_implementation"]
+    r0 = _receipt(box, "capture_R0")
+    assert list(r0) == want_top + ["lock_sets_sha256", "peak_bytes"] and list(r0["model"]) == want_model
+    f1 = _receipt(box, "step_F_A_1")
+    assert list(f1) == want_top[:-4] + ["kernel_stats", "lock_file", "evidence", "hashes", "loss", "stats", "replay", "saved",
+                                        "peak_bytes"]
+    assert set(f1["kernel_stats"]) == {"DGRAD_STATS", "LORA_PATH_STATS", "RMSNORM_TRAIN_STATS", "TRAIN_QKV_STATS",
+                                       "CHUNKED_LM_LOSS_STATS", "FAST_TRAIN_STATS", "COMBINE_STATS"}
+    for tag in MAIN_TAGS:
+        rec = _receipt(box, tag)
+        assert "family" not in rec and "memory" not in rec and "lock_weights_dtypes" not in rec
+        assert all("weights_dtypes" not in e for e in rec["evidence"]["layers"])
+        assert all(set(h) == set(_module("rlg_reduce").HASHED) for h in rec["hashes"]["layers"])
+    assert _perl_bounds(box) == ["2400"] * len(MAIN_TAGS)
 
 
 if __name__ == "__main__":

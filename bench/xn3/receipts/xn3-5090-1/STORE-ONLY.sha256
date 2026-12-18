@@ -1,0 +1,54 @@
+# xn3-5090-1: kept only in the private receipt store, byte-exact; receipts are never rewritten.
+# sha256, then the file's path within this run's receipt.
+
+# the launcher's record of what this box installed: lane head a1e2d486, package tree 47e45d01. XN3's
+# Amendment 1 voids this run by the registration's launch clause (main's package tree moved to 5a782e95 while it
+# ran), so it is not cited and its record is kept here only. RESULTS-xn3.md reports its numbers beside the spare's
+b0f2efbe8aa669badfd0fdf4ca2c125d58f884b3dab765cb01413f9ec030358e  registration.json
+
+# the installed-package list (pip freeze): its numpy line carries a conda build path under a home directory, which
+# the public tree's path rule refuses on an added line
+a5c85b44274388482ba14ee25d06f2101a138cf12a562f17bd467df0ceb2a903  versions.txt
+
+# carries carriage returns from the download's progress output
+d7fc993f32af0b66f0538134037e00e53fb4adedfd1884192931d8b62d32ca56  logs/fetch.log
+
+# the run's markers
+9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa  TC1_EXIT_CODE.4745503eb8be4bda72bb59b2c76c153dd16fc249fe0bfd10eacb0b61d5bac29d
+9cf16182b0c9dbb593ec924ab5f0843ea8c605acf47616905b9927b5ba34ba57  TC1_RUN_NONCE
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  TC1_SUCCESS.4745503eb8be4bda72bb59b2c76c153dd16fc249fe0bfd10eacb0b61d5bac29d
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  TP_DONE.4745503eb8be4bda72bb59b2c76c153dd16fc249fe0bfd10eacb0b61d5bac29d
+
+# the shared driver's manifest of the five domain datasets: this lane reads none of them
+38b3508f2d0bb51c7217cfd6768a4866a5b300a158631a7803016c1f9883a9e3  ds_manifest.json
+
+# the staged data slice, alpaca train[:400]: its sha256 is the registration's, and the box checked it before the
+# fetch (summary.txt's XN3_DATA line)
+68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5  data.json
+
+# Python's bytecode cache of staged code, written on the box when the process imported it
+90d9e7e94371ea9fba39322e29ef85c6fd73e54acf89b25fd391ed8b18722f21  __pycache__/p140_box.cpython-311.pyc
+936495aa10f380c34885097280eef7aacab1adf217667eec998f8e07a5a90ce1  __pycache__/xmb_box.cpython-311.pyc
+d06da28ecf0ad7a947ab662f61175476d8841541d029cf4cd2bd51223dd26bcb  __pycache__/xn3_reduce.cpython-311.pyc
+
+# staged copies of committed code, each with the bytes of its file on main at this pull request's base
+# same bytes: bench/flagship-matrix/drivers/n9_datasets.py
+7c6653bf6dd94c307112567638f2dcc0905b71cbde5667cf3ca859f5f6793544  n9_datasets.py
+# same bytes: bench/p140/p140_box.py
+47e887de17a3827e503199a4fba18464f7012290d23e81d0a5ed2b82cde7368a  p140_box.py
+# same bytes: bench/tc1/tc1_arm.py
+434c77c17720944e5564706f4615742f9fdc675e1a9ac57b51c3e2efbffe17c0  tc1_arm.py
+# same bytes: bench/tc1/tc1_reduce.py
+81d4f25c117016a8f205f52718bc34fd249559b95c7724bd6ebc216d517259ea  tc1_reduce.py
+# same bytes: bench/tc1/tc1_run.sh
+7f00c93dbc74953fa7ae105945705947efaa77ba782943d9f4f3c486f4de86ba  tc1_run.sh
+# same bytes: bench/tp4/tp4_alpaca.py
+34761911c2a6986bffbcb72d3ebb5ce56d54834bb2285fec8a6f0b996562535d  tp4_alpaca.py
+# same bytes: bench/xmb/xmb_box.py
+ca889a865a149f7175f6a127320bea49a9fa84ea5a6c7868d9efde6de975dfd2  xmb_box.py
+
+# staged copies of this lane's kit: each is the file of that name in bench/xn3/ of this tree, byte for byte, as at
+# the launch commit; tests/test_xn3_results.py checks them against the tree
+971ef27fa252b854366fc9b163a4d273c031e60ec2b3bc294d70f3dde293af0c  xn3_box.py
+d83d05f0fa75e7f6df31aeb2728605a4182d8e4581f331cc2a31316bb13613f9  xn3_reduce.py
+787b8222c494cbed119bc56102c39271bb66c39fb560a2e70bb713a545b30361  xn3_run.sh

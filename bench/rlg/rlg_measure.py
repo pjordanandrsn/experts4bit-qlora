@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
-"""Lane RLG (bench/rlg/RLG-PREREG.md, #2211): ONE process per call.
+"""Lane RLG (bench/rlg/RLG-PREREG.md and its Amendments 1 and 4, #2211): ONE process per call.
 
     capture                                            R0: the unlocked reference step; writes the lock
     step --arm R|C|F|FS --variant A|B --draw N         one locked training step (and, under A, its local replay)
@@ -24,6 +24,13 @@ routes from a forward hook on each layer's ``mlp.gate``:
 The router's own top-k is computed and logged (the would-be log), never used. Nothing here decides a verdict:
 bench/rlg/rlg_reduce.py reads the receipts. The in-process pieces (``prepare``, ``Instrument``, ``run_step``,
 ``local_replay``, the statistics) are what tests/test_rlg_stage0.py runs on a tiny model with mutants.
+
+Family (Amendment 4): an rlg_family.env in the working directory, read with rlg_family.py beside this file, names OLMoE,
+Mixtral or Qwen3.6 instead. The process then checks the family's layer count, probes the stock routers before any hook is
+installed (the order of their three outputs and the routing weights' dtype), builds Variant B with the family's own router
+arithmetic, and, for a block with a shared expert (Qwen3.6), records the experts' own output and gradients so the local
+replay is read at the experts' boundary; its receipt carries a family block. Without the file nothing about a family is read
+or written and the process is the registration's.
 """
 import argparse
 import hashlib
@@ -57,6 +64,12 @@ SAVED = {("R", "A", 1): "rec_R1.pt", ("C", "A", 1): "rec_C1.pt", ("R", "B", 1): 
 SMALL = {("C", "A", 1): "small_C1.pt", ("F", "A", 1): "small_F1.pt"}   # loss and dL/d(embeddings): the swaps' additivity
 REPLAY_SAVED = {("C", "A", 1): "rep_C1.pt"}
 DEV = "cuda"
+FAMILY_FILE = "rlg_family.env"
+REPLAY_NAMES = {"out": "moe_out", "h_grad": "moe_in_grad", "w_grad": "w_grad", **{n: n for n in LORA_NAMES}}
+# Amendment 4, a block with a shared expert (Qwen3.6): the replay runs the routed experts alone, so it is read against the
+# step's values at the experts' own boundary, not the block's (whose output and input gradient carry the shared expert).
+REPLAY_NAMES_SHARED = dict(REPLAY_NAMES, out="experts_out", h_grad="experts_in_grad")
+SHARED_EXTRA = ("experts_out", "experts_in_grad", "experts_out_grad")
 
 
 def _sha_bytes(b: bytes) -> str:
@@ -215,10 +228,12 @@ class Instrument:
     the fused path's ``nf4_qlora.fused_grouped_lora`` (its ``sizes`` and ``expert_ids``). And a hook on the embeddings'
     output (dL/d(embeddings))."""
 
-    def __init__(self, model):
+    def __init__(self, model, family=None):
         import torch
         self.torch = torch
         self.model = model
+        self.fam = family                               # Amendment 4: the family table's row, or None (the registration)
+        self.shared = bool(family and family["shared_expert"])
         self.layers = list(model.model.layers)
         self.loras = lora_modules(model)
         self.n = len(self.layers)
@@ -234,7 +249,7 @@ class Instrument:
             layer.mlp.register_forward_pre_hook(lambda m, a, _la=la: self._mlp_in(_la, a[0]))
             layer.mlp.gate.register_forward_hook(lambda m, i, o, _la=la: self._gate(m, _la, o))
             layer.mlp.experts.register_forward_pre_hook(lambda m, a, _la=la: self._experts_in(_la, a))
-            layer.mlp.experts.register_forward_hook(lambda m, a, o, _la=la: self._experts_out(_la))
+            layer.mlp.experts.register_forward_hook(lambda m, a, o, _la=la: self._experts_out(_la, o))
             layer.mlp.register_forward_hook(lambda m, a, o, _la=la: self._mlp_out(_la, o))
             mod = self.loras[la]
             for name in ("gate_up_lora_A", "gate_up_lora_B", "down_lora_A", "down_lora_B"):
@@ -268,6 +283,13 @@ class Instrument:
                   first_out=[None] * self.n, first_in=[None] * self.n, in_grad=[None] * self.n, out_grad=[None] * self.n,
                   w_grad=[None] * self.n, own=[[] for _ in range(self.n)], handed=[None] * self.n, emb_grad=None,
                   cap_idx=[None] * self.n, cap_w=[None] * self.n, lock=lock, leaves=[None] * self.n, expect=[None] * self.n)
+        if self.fam is not None:                          # Amendment 4: the weights' dtype the experts were handed
+            for ev in st["layer_ev"]:
+                ev.update(weights_dtypes=[])
+        if self.shared:                                   # and the routed experts' own output and gradients
+            st.update(x_out=[None] * self.n, x_in_grad=[None] * self.n, x_out_grad=[None] * self.n)
+            for ev in st["layer_ev"]:
+                ev.update(experts_out_recompute_equal=True)
         if lock is not None:
             st["idx_dev"] = [t.to(dev) for t in lock.idx]
             st["w_dev"] = [t.to(dev) for t in lock.w]
@@ -346,6 +368,18 @@ class Instrument:
         st["own"][la].append(_would_be(torch, logits, idx, forced, module.top_k))
         if st["variant"] == "A":
             w = st["leaves"][la]
+        elif self.fam is not None:                        # Variant B, Amendment 4: the family router's own arithmetic
+            vb = self.fam["variant_b"]
+            if vb["softmax"] == "float":
+                probs = torch.nn.functional.softmax(logits.float(), dim=-1)
+            else:
+                probs = torch.nn.functional.softmax(logits, dtype=torch.float, dim=-1)
+            v = probs.gather(-1, forced)
+            if vb["renorm"]:
+                v = v / v.sum(dim=-1, keepdim=True)
+            w = v.to(logits.dtype) if vb["cast"] else v
+            if w.requires_grad:
+                w.register_hook(lambda g, _la=la: self._w_grad(_la, g))
         else:                                             # Variant B: the router's arithmetic with its top-k a gather
             probs = torch.nn.functional.softmax(logits, dtype=torch.float, dim=-1)
             v = probs.gather(-1, forced)
@@ -374,9 +408,24 @@ class Instrument:
                       and torch.equal(args[2].detach(), handed[1].detach()))
             ev["forced_seen"] += ok
         st["call"] = {"layer": la, "rows": {}, "project": {}, "kernel": []}
+        if self.fam is not None and len(args) >= 3 and str(args[2].dtype) not in ev["weights_dtypes"]:
+            ev["weights_dtypes"] = sorted(ev["weights_dtypes"] + [str(args[2].dtype)])
+        if self.shared and st.get("mode") in ("capture", "locked") and args[0].requires_grad:
+            # Amendment 4: a view of the experts' input, so the hook below receives the routed experts' gradient alone (the
+            # block's own input also feeds the shared expert, its gate and the router). The view changes no value.
+            x = args[0].view_as(args[0])
 
-    def _experts_out(self, la):
+            def grab(g, _la=la):
+                self._count(("xin", _la))
+                st["x_in_grad"][_la] = g.detach().reshape(-1, g.shape[-1]).clone()
+            x.register_hook(grab)
+            return (x,) + tuple(args[1:])
+        return None
+
+    def _experts_out(self, la, out=None):
         st = self.st
+        if self.shared and st.get("mode") in ("capture", "locked"):
+            self._shared_out(la, out)
         call, st["call"] = st.get("call"), None
         if st.get("mode") is None or call is None:
             return
@@ -400,6 +449,22 @@ class Instrument:
             ev["rows_first_bad"] = {"want_ids": want_ids[:16], "want_sizes": want_sizes[:16],
                                     "got": [list(x)[:16] for x in got] if not call["kernel"] else [got[0][:16], got[1][:16]]}
 
+    def _shared_out(self, la, out):
+        """Amendment 4, a block with a shared expert: the routed experts' own output (the first call's, and whether every
+        later call repeats it) and the gradient that reaches it."""
+        st = self.st
+        o = out.detach().reshape(-1, out.shape[-1])
+        ev = st["layer_ev"][la]
+        if st["x_out"][la] is None:
+            st["x_out"][la] = o.clone()
+        else:
+            ev["experts_out_recompute_equal"] = ev["experts_out_recompute_equal"] and bool(self.torch.equal(o, st["x_out"][la]))
+        if out.requires_grad:
+            def grab(g, _la=la):
+                self._count(("xout", _la))
+                st["x_out_grad"][_la] = g.detach().reshape(-1, g.shape[-1]).clone()
+            out.register_hook(grab)
+
     # ---- the step's record
     def end(self, loss):
         """Everything the step recorded, on the CPU: tensors per layer and the binding evidence."""
@@ -417,6 +482,10 @@ class Instrument:
                 row[name] = None if p.grad is None else p.grad.detach().cpu().clone()
             ev["fires"] = {k: st["counts"].get((k, la), 0) for k in ("in", "out", "w")}
             ev["fires"].update({n: st["counts"].get(("lora", la, n), 0) for n in LORA_NAMES})
+            if self.shared:
+                row.update(experts_out=_cpu(st["x_out"][la]), experts_in_grad=_cpu(st["x_in_grad"][la]),
+                           experts_out_grad=_cpu(st["x_out_grad"][la]))
+                ev["fires"].update({k: st["counts"].get((k, la), 0) for k in ("xin", "xout")})
             if expect is not None:
                 unrouted = [e for e, c in enumerate(expect) if c == 0]
                 ev["unrouted"] = len(unrouted)
@@ -589,10 +658,11 @@ def step_stats(rec, ref, other=None):
     return out
 
 
-def replay_stats(rep, ref_rec, other_rep=None):
+def replay_stats(rep, ref_rec, other_rep=None, names=None):
     """Each layer's local replay against the reference step's own values at that layer (the reference's replay equals them:
-    R1 checks it byte for byte) and against arm C's replay."""
-    names = {"out": "moe_out", "h_grad": "moe_in_grad", "w_grad": "w_grad", **{n: n for n in LORA_NAMES}}
+    R1 checks it byte for byte) and against arm C's replay. ``names``: which step value each replay value is read against
+    (REPLAY_NAMES, or REPLAY_NAMES_SHARED for a block with a shared expert)."""
+    names = names or REPLAY_NAMES
     out = []
     for la, row in enumerate(rep):
         rrow = ref_rec["layers"][la]
@@ -601,10 +671,10 @@ def replay_stats(rep, ref_rec, other_rep=None):
     return out
 
 
-def replay_equals_step(rep, rec):
+def replay_equals_step(rep, rec, names=None):
     """The layers at which the reference's local replay is not byte-equal to its own step's values."""
     import torch
-    names = {"out": "moe_out", "h_grad": "moe_in_grad", "w_grad": "w_grad", **{n: n for n in LORA_NAMES}}
+    names = names or REPLAY_NAMES
     bad = []
     for la, row in enumerate(rep):
         rrow = rec["layers"][la]
@@ -620,8 +690,9 @@ def record_hashes(rec):
     out = {"loss": _sha_tensor(rec["loss"]), "emb_grad": None if rec["emb_grad"] is None else _sha_tensor(rec["emb_grad"]),
            "layers": []}
     for row in rec["layers"]:
+        extra = tuple(s for s in SHARED_EXTRA if s in row)    # Amendment 4: present only for a block with a shared expert
         out["layers"].append({s: (None if row.get(s) is None else _sha_tensor(row[s]))
-                              for s in ("moe_out", "moe_in", "moe_in_grad", "moe_out_grad", "w_grad") + LORA_NAMES})
+                              for s in ("moe_out", "moe_in", "moe_in_grad", "moe_out_grad", "w_grad") + LORA_NAMES + extra})
     return out
 
 
@@ -703,11 +774,76 @@ def _determinism_module():
     return mod
 
 
+def _family():
+    """Amendment 4: (name, rlg_family module) for the rlg_family.env in the working directory, as rlg_run.sh reads it, or
+    (None, None) without one. A file the table refuses stops the process before the model loads. rlg_family.py imports
+    only the standard library."""
+    if not Path(FAMILY_FILE).is_file():
+        return None, None
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("rlg_family", Path(__file__).resolve().parent / "rlg_family.py")
+    fam = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fam)
+    try:
+        return fam.staged("."), fam
+    except ValueError as exc:
+        raise SystemExit(f"{FAMILY_FILE}: {exc}") from None
+
+
+def _kind(t, tokens, experts, k):
+    """What one router output is, by its dtype and shape: the logits [tokens, experts], the weights [tokens, k] (floating),
+    the indices [tokens, k] (integer); "other" otherwise."""
+    shape = tuple(t.shape)
+    if t.is_floating_point() and shape == (tokens, experts):
+        return "logits"
+    if t.is_floating_point() and shape == (tokens, k):
+        return "weights"
+    if not t.is_floating_point() and shape == (tokens, k):
+        return "indices"
+    return "other"
+
+
+def probe_routers(model, ids):
+    """Amendment 4: every layer's stock router, called once on the embeddings of the fixture's ids before any hook is
+    installed, under no_grad. Returns, per layer, the kinds of its three outputs in the order it returns them and the dtype of
+    the routing weights it hands the experts: what Variant A's leaf and the lock's order must match, read off the loaded
+    router rather than assumed."""
+    import torch
+    with torch.no_grad():
+        x = model.get_input_embeddings()(ids)
+        x = x.reshape(-1, x.shape[-1])
+        out = []
+        for layer in model.model.layers:
+            gate = layer.mlp.gate
+            res = gate(x)
+            kinds = [_kind(t, x.shape[0], int(gate.num_experts), int(gate.top_k)) for t in res]
+            wdt = [str(t.dtype) for t, kd in zip(res, kinds) if kd == "weights"]
+            out.append({"outputs": kinds, "weights_dtype": wdt[0] if len(wdt) == 1 else None})
+    return out
+
+
+def _family_block(fam, name, args, model, cfg, probe):
+    """The family block (rlg_family.receipt_block) from what this process loaded and what the probe read."""
+    layers = list(model.model.layers)
+    gate0, mlp0 = layers[0].mlp.gate, layers[0].mlp
+    text = getattr(cfg, "text_config", None) or cfg
+    outputs = probe[0]["outputs"] if all(p["outputs"] == probe[0]["outputs"] for p in probe) else ["mixed"]
+    wdts = sorted({str(p["weights_dtype"]) for p in probe})
+    return fam.receipt_block(
+        name, revision=Path(args.snap).resolve().name, layers=len(layers), experts=gate0.num_experts, top_k=gate0.top_k,
+        hidden=text.hidden_size, router=f"{type(gate0).__module__}:{type(gate0).__qualname__}",
+        block=f"{type(mlp0).__module__}:{type(mlp0).__qualname__}",
+        weights_dtype=wdts[0] if len(wdts) == 1 else "mixed: " + ", ".join(wdts), outputs=outputs,
+        norm_topk_prob=getattr(gate0, "norm_topk_prob", None), shared_expert=hasattr(mlp0, "shared_expert"),
+        jitter_noise=getattr(mlp0, "jitter_noise", None))
+
+
 def _load(args, arm, env_arm=None):
     """The model with ``arm`` prepared; the environment checked as ``env_arm``'s (the swaps prepare arm R and run arm F's
     knobs when they swap arm F in). The environment and the deterministic mode come FIRST, before anything here imports
     transformers or experts4bit_qlora (and with it bitsandbytes, which initialises CUDA): RLG-PREREG-AMENDMENT-1.md."""
     env = _environment(env_arm or arm, getattr(args, "knob_off", None))
+    family, fam = _family()
     import torch
     from transformers import AutoTokenizer
 
@@ -723,14 +859,22 @@ def _load(args, arm, env_arm=None):
     model, _cfg = load_moe_4bit_streaming(args.snap, DEV, torch.bfloat16, r=LORA_R, alpha=LORA_ALPHA, quant_type="nf4")
     load_s = time.perf_counter() - t0
     layers = list(model.model.layers)
-    if len(layers) != N_LAYERS or not all(isinstance(m, ExpertsLoRA) for m in lora_modules(model)):
+    n_layers = fam.FAMILIES[family]["layers"] if family else N_LAYERS
+    if len(layers) != n_layers or not all(isinstance(m, ExpertsLoRA) for m in lora_modules(model)):
         raise SystemExit(f"{len(layers)} layers; the experts are {sorted({type(m).__name__ for m in lora_modules(model)})}: "
-                         "RLG needs 48 ExpertsLoRA stacks")
+                         f"RLG needs {n_layers} ExpertsLoRA stacks")
+    block = None
+    if family is not None:             # Amendment 4: the stock routers, probed before prepare() and before any hook
+        probe = probe_routers(model, torch.tensor(ids, dtype=torch.long).view(BATCH, SEQ).to(DEV))
+        block = _family_block(fam, family, args, model, _cfg, probe)
     prep = prepare(model, arm)
-    inst = Instrument(model)
+    inst = Instrument(model, family=fam.row(family) if family else None)
     ids_t = torch.tensor(ids, dtype=torch.long).view(BATCH, SEQ).to(DEV)
-    return {"torch": torch, "model": model, "inst": inst, "ids": ids_t, "env": env, "fixture": fixture,
-            "load_s": load_s, "prep": prep}
+    ctx = {"torch": torch, "model": model, "inst": inst, "ids": ids_t, "env": env, "fixture": fixture,
+           "load_s": load_s, "prep": prep}
+    if block is not None:
+        ctx["family"] = block
+    return ctx
 
 
 def _versions(torch):
@@ -753,34 +897,41 @@ def _base_receipt(args, ctx, stage, arm, variant=None, draw=None):
     from experts4bit_qlora.lora import reference_order_stats
     model = ctx["model"]
     gate0 = model.model.layers[0].mlp.gate
+    fam = ctx.get("family")
     env = dict(ctx["env"], allow_tf32_at_receipt=bool(torch.backends.cuda.matmul.allow_tf32),
                float32_matmul_precision_at_receipt=torch.get_float32_matmul_precision())
-    return {"schema": "rlg-proc/1", "stage": stage, "arm": arm, "variant": variant, "draw": draw,
-            "knob_off": getattr(args, "knob_off", None), "env": env,
-            "reference_order_calls": reference_order_stats()["calls"],
-            "model": {"id": "Qwen/Qwen3-30B-A3B", "snapshot": Path(args.snap).resolve().name,
-                      "n_layers": len(model.model.layers), "n_experts": int(gate0.num_experts), "top_k": int(gate0.top_k),
-                      "norm_topk_prob": bool(gate0.norm_topk_prob),
-                      "output_router_logits": bool(getattr(model.config, "output_router_logits", False)),
-                      "router_weight_dtype": str(gate0.weight.dtype), "training": bool(model.training),
-                      "gradient_checkpointing": bool(getattr(model, "is_gradient_checkpointing", False)),
-                      "trainable": sorted({n.split(".")[-1] for n, p in model.named_parameters() if p.requires_grad}),
-                      "attn_implementation": getattr(model.config, "_attn_implementation", None)},
-            "prep": ctx["prep"], "adapters_sha256_now": adapters_sha(model),
-            "ckpt_offload": {"layers": CKPT_OFFLOAD_STATS.get("layers"), "mode": CKPT_OFFLOAD_STATS.get("mode")},
-            "fixture": ctx["fixture"], "versions": _versions(torch),
-            "gpu": torch.cuda.get_device_name(), "timings": {"load_s": ctx["load_s"]}}
+    out = {"schema": "rlg-proc/1", "stage": stage, "arm": arm, "variant": variant, "draw": draw,
+           "knob_off": getattr(args, "knob_off", None), "env": env,
+           "reference_order_calls": reference_order_stats()["calls"],
+           "model": {"id": fam["model"] if fam else "Qwen/Qwen3-30B-A3B", "snapshot": Path(args.snap).resolve().name,
+                     "n_layers": len(model.model.layers), "n_experts": int(gate0.num_experts), "top_k": int(gate0.top_k),
+                     "norm_topk_prob": fam["norm_topk_prob"] if fam else bool(gate0.norm_topk_prob),
+                     "output_router_logits": bool(getattr(model.config, "output_router_logits", False)),
+                     "router_weight_dtype": str(gate0.weight.dtype), "training": bool(model.training),
+                     "gradient_checkpointing": bool(getattr(model, "is_gradient_checkpointing", False)),
+                     "trainable": sorted({n.split(".")[-1] for n, p in model.named_parameters() if p.requires_grad}),
+                     "attn_implementation": getattr(model.config, "_attn_implementation", None)},
+           "prep": ctx["prep"], "adapters_sha256_now": adapters_sha(model),
+           "ckpt_offload": {"layers": CKPT_OFFLOAD_STATS.get("layers"), "mode": CKPT_OFFLOAD_STATS.get("mode")},
+           "fixture": ctx["fixture"], "versions": _versions(torch),
+           "gpu": torch.cuda.get_device_name(), "timings": {"load_s": ctx["load_s"]}}
+    if fam:                            # Amendment 4: the family block; the allocator's reserve beside peak_bytes (a description)
+        out["family"] = fam
+        out["memory"] = {"max_reserved_bytes": int(torch.cuda.max_memory_reserved()) if torch.cuda.is_available() else None}
+    return out
 
 
-def _fusion_stats():
-    """What the fused paths counted (description only): the kernel package's routes, and the shipped non-MoE fusions."""
+def _fusion_stats(family=False):
+    """What the fused paths counted (description only): the kernel package's routes, and the shipped non-MoE fusions. For
+    a family (Amendment 4) the rotary fusion's counter too: P6 then describes the fusions that engaged on that family."""
     import importlib
     out = {}
+    extra = (("experts4bit_qlora.engines.rope_train", ("ROPE_TRAIN_STATS",)),) if family else ()
     for mod, names in (("nf4_qlora", ("DGRAD_STATS", "LORA_PATH_STATS")),
                        ("experts4bit_qlora.engines.rmsnorm_train", ("RMSNORM_TRAIN_STATS",)),
                        ("experts4bit_qlora.engines.train_qkv_fuse", ("TRAIN_QKV_STATS",)),
                        ("experts4bit_qlora.engines.chunked_lm_loss", ("CHUNKED_LM_LOSS_STATS",)),
-                       ("experts4bit_qlora.engines.fast", ("FAST_TRAIN_STATS", "COMBINE_STATS"))):
+                       ("experts4bit_qlora.engines.fast", ("FAST_TRAIN_STATS", "COMBINE_STATS"))) + extra:
         try:
             m = importlib.import_module(mod)
         except ImportError:
@@ -817,6 +968,8 @@ def stage_capture(args):
     out.update(lock_file={LOCK_FILE: _sha_file(work / LOCK_FILE)}, evidence=_step_evidence(rec),
                hashes=record_hashes(rec), loss=float(rec["loss"]),
                lock_sets_sha256=[_sha_tensor(t.sort(dim=-1).values) for t in rec["lock"].idx], peak_bytes=_peak(torch))
+    if "family" in ctx:                # Amendment 4: the dtype of the weights each router handed the experts in R0's step
+        out["lock_weights_dtypes"] = [str(t.dtype) for t in rec["lock"].w]
     out["timings"]["step_s"] = step_s
     _write(args.out, out, {"stage": "capture", "loss": out["loss"]})
 
@@ -881,18 +1034,22 @@ def stage_step(args):
         other = _load_saved(work, other_name, known.get(other_name)) if arm in ("F", "FS") else None
         stats = step_stats(rec, ref, other)
     replay = None
+    # Amendment 4: a block with a shared expert is replayed at the experts' own boundary (REPLAY_NAMES_SHARED), with the
+    # gradient that reached the routed experts' output as the upstream
+    shared = ctx["inst"].shared
+    up, names = ("experts_out_grad", REPLAY_NAMES_SHARED) if shared else ("moe_out_grad", None)
     if variant == "A":
         t1 = time.perf_counter()
         if key == ("R", "A", 1):
-            rep = local_replay(ctx["model"], ctx["inst"], lock, [row["moe_out_grad"] for row in rec["layers"]])
-            replay = {"equals_step": replay_equals_step(rep, rec), "evidence": [r["evidence"] for r in rep]}
+            rep = local_replay(ctx["model"], ctx["inst"], lock, [row[up] for row in rec["layers"]])
+            replay = {"equals_step": replay_equals_step(rep, rec, names), "evidence": [r["evidence"] for r in rep]}
         else:
             ref = ref if ref is not None else _load_saved(work, "rec_R1.pt", known.get("rec_R1.pt"))
-            rep = local_replay(ctx["model"], ctx["inst"], lock, [row["moe_out_grad"] for row in ref["layers"]])
+            rep = local_replay(ctx["model"], ctx["inst"], lock, [row[up] for row in ref["layers"]])
             other_rep = None
             if arm in ("F", "FS"):
                 other_rep = _load_saved(work, "rep_C1.pt", known.get("rep_C1.pt"))
-            replay = {"stats": replay_stats(rep, ref, other_rep), "evidence": [r["evidence"] for r in rep]}
+            replay = {"stats": replay_stats(rep, ref, other_rep, names), "evidence": [r["evidence"] for r in rep]}
             if key in REPLAY_SAVED:
                 torch.save([{k: v for k, v in r.items() if k != "evidence"} for r in rep], work / REPLAY_SAVED[key])
                 saved[REPLAY_SAVED[key]] = _sha_file(work / REPLAY_SAVED[key])
@@ -900,7 +1057,7 @@ def stage_step(args):
     out = _base_receipt(args, ctx, "step", arm, variant, draw)
     out["timings"].update(timings)
     if arm in ("F", "FS"):
-        out["kernel_stats"] = _fusion_stats()
+        out["kernel_stats"] = _fusion_stats(family="family" in ctx)
     out.update(lock_file=lock_files, evidence=_step_evidence(rec), hashes=record_hashes(rec), loss=float(rec["loss"]),
                stats=stats, replay=replay, saved=saved, peak_bytes=_peak(torch))
     _write(args.out, out, {"stage": "step", "arm": arm, "variant": variant, "draw": draw, "knob_off": args.knob_off,
