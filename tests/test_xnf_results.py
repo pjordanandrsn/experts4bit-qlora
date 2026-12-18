@@ -25,7 +25,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 XNF = REPO / "bench" / "xnf"
 RUN = "xnf-5090-1"
-ROOT = XNF / "receipts" / RUN
+BOX = XNF / "receipts" / RUN
 LAUNCH = "9f125fb5088b2e4eaa2fcd22a39bf6570b0ffc88"
 PACKAGE_TREE = "5a782e95eb54ed30fdaaf6e0cc631fbc27aefe31"  # the launch commit's, main's since #2261
 VERDICT_SHA256 = "b70e89ab00b9f3d08e7bde566d6c3218c9e61de69fdeefad8bf0a1525d9e7c52"
@@ -75,7 +75,7 @@ def _sha(path):
 
 def _sums(name):
     out = {}
-    for line in (ROOT / name).read_text().splitlines():
+    for line in (BOX / name).read_text().splitlines():
         if line and not line.startswith("#"):
             digest, path = line.split("  ", 1)
             out[path] = digest
@@ -105,7 +105,7 @@ def _rederive(tmp_path, monkeypatch=None):
     out = tmp_path / "verdict.json"
     stdout = io.StringIO()
     with contextlib.redirect_stdout(stdout):
-        assert mod.main(["--dir", str(ROOT), "--out", str(out)]) == 0
+        assert mod.main(["--dir", str(BOX), "--out", str(out)]) == 0
     return out.read_bytes(), stdout.getvalue()
 
 
@@ -126,7 +126,7 @@ def _libm(path):
 
 
 def _verdict():
-    return json.loads((ROOT / "verdict.json").read_text())
+    return json.loads((BOX / "verdict.json").read_text())
 
 
 def _ws(text):
@@ -144,28 +144,28 @@ def test_the_runner_invokes_the_reducer_as_the_re_derivation_does():
 
 def test_the_committed_files_are_the_stores_and_every_file_is_accounted_for():
     sums, store_only = _sums("SHA256SUMS"), _sums("STORE-ONLY.sha256")
-    committed = {p.relative_to(ROOT).as_posix() for p in ROOT.rglob("*") if p.is_file()}
+    committed = {p.relative_to(BOX).as_posix() for p in BOX.rglob("*") if p.is_file()}
     committed -= {"README.md", "SHA256SUMS", "STORE-ONLY.sha256"}
     assert (len(sums), len(store_only), len(committed)) == COUNTS
     assert not committed & store_only.keys()
     assert committed | store_only.keys() == sums.keys()
     for path in committed:
-        assert _sha(ROOT / path) == sums[path], path
+        assert _sha(BOX / path) == sums[path], path
     for path, digest in store_only.items():
         assert sums[path] == digest, path
-    assert sums["verdict.json"] == VERDICT_SHA256 == _sha(ROOT / "verdict.json")
+    assert sums["verdict.json"] == VERDICT_SHA256 == _sha(BOX / "verdict.json")
     assert {f"arm_{t}.json" for t in F_TAGS + B_TAGS} <= committed
     assert {"warmup_fp32.json", "warmup_bf16.json", "router_fp32.json", "router_bf16.json", "registration.json"} <= committed
     for kept in ("versions.txt", "logs/fetch.log", "data.json", "ds_manifest.json", *STAGED_CODE):
         assert kept in store_only, kept
     assert sum(p.startswith("__pycache__/") for p in store_only) == 5
     for path in committed:  # no carriage return in a committed file
-        assert b"\r" not in (ROOT / path).read_bytes(), path
+        assert b"\r" not in (BOX / path).read_bytes(), path
 
 
 def test_the_verdict_re_derives_and_only_the_interval_ends_may_move_off_linux(tmp_path):
     got, stdout = _rederive(tmp_path)
-    lines = [ln for ln in (ROOT / "summary.txt").read_text().splitlines() if ln.startswith("XNF_VERDICT ")]
+    lines = [ln for ln in (BOX / "summary.txt").read_text().splitlines() if ln.startswith("XNF_VERDICT ")]
     assert len(lines) == 1
     if sys.platform.startswith("linux"):
         assert stdout.splitlines() == lines
@@ -298,13 +298,13 @@ def test_the_staged_copies_are_this_trees_files():
     for name, path in STAGED_CODE.items():
         assert _sha(REPO / path) == store_only[name], name
     # and the staged copies FRL's receipt records are the ones staged
-    rec = json.loads((ROOT / "router_fp32.json").read_text())["receipt"]["copies"]
+    rec = json.loads((BOX / "router_fp32.json").read_text())["receipt"]["copies"]
     for name, digest in rec.items():
         assert store_only[name] == digest, name
 
 
 def test_the_registration_is_the_bytes_the_box_read_and_mains_package():
-    reg = json.loads((ROOT / "registration.json").read_text())
+    reg = json.loads((BOX / "registration.json").read_text())
     assert reg["path"] == "bench/xnf/XNF-PREREG.md" and reg["state"] == "pushed"
     assert reg["commit"] == LAUNCH and reg["ref"] == "refs/heads/registration/xnf"
     assert reg["package_tree"] == PACKAGE_TREE
@@ -315,7 +315,7 @@ def test_the_registration_is_the_bytes_the_box_read_and_mains_package():
 def test_each_record_names_the_launch_commit_the_registered_stack_and_its_router():
     for name, router in ([("warmup_fp32.json", "fp32"), ("warmup_bf16.json", "bf16")]
                          + [(f"arm_{t}.json", "fp32") for t in F_TAGS] + [(f"arm_{t}.json", "bf16") for t in B_TAGS]):
-        rec = json.loads((ROOT / name).read_text())
+        rec = json.loads((BOX / name).read_text())
         ver = rec["versions"]
         assert ver["e4b_commit"] == ver["e4b_sha_env"] == LAUNCH, name
         assert (ver["torch"], ver["transformers"], ver["bitsandbytes"], ver["gnf4_commit"], ver["model_revision"]) == (
@@ -327,8 +327,8 @@ def test_each_record_names_the_launch_commit_the_registered_stack_and_its_router
         assert rec["recipe"]["k"] == 12 and rec["recipe"]["tags"] == F_TAGS and rec["recipe"]["control_tags"] == B_TAGS
     want = {1: 280, 2: 144, 4: 76}
     for t in F_TAGS:
-        rec = json.loads((ROOT / f"arm_{t}.json").read_text())
+        rec = json.loads((BOX / f"arm_{t}.json").read_text())
         assert rec["router_calls"] == [want[rec["moe_group"]]] * 48, t
     for t in B_TAGS:
-        rec = json.loads((ROOT / f"arm_{t}.json").read_text())
+        rec = json.loads((BOX / f"arm_{t}.json").read_text())
         assert rec["router_calls"] == [None] * 48, t
