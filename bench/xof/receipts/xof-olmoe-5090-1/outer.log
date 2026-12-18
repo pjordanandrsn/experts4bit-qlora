@@ -1,0 +1,110 @@
+KNOBS e4b=121d5536cf6425affe2b8bc29da520a8a6e5b963 gnf4=30adb1bfa76f95f9ce4a4c29734b8f36de907eca model=allenai/OLMoE-1B-7B-0924-Instruct@7f1c97f440f06ce36705e4f2b843edb5925f4498 min_disk_gb=60 min_ram_gb=64
+CUDA_PROBE ok torch=2.8.0+cu128 cc=12.0 name=NVIDIA_GeForce_RTX_5090
+XOF_DATA staged, sha256 68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5 (registered)
+NVIDIA GeForce RTX 5090, 32607 MiB, 615.71.09, 4, 16
+CPU(s):                                  128
+Model name:                              AMD EPYC 7713 64-Core Processor
+MemTotal:       527971900 kB
+MemAvailable:   433468148 kB
+overlay         100G   33M  100G   1% /
+[2026-12-18T17:29:43Z] xof: install: gnf4 @30adb1bfa76f95f9ce4a4c29734b8f36de907eca + e4b @121d5536cf6425affe2b8bc29da520a8a6e5b963, transformers 5.18.0, bitsandbytes 0.50.2, huggingface_hub < 2
+xof tripwire OK 0.59.0 0.51.0 2.8.0+cu128 5.18.0 NVIDIA GeForce RTX 5090 (12, 0)
+xof_reduce self-test OK (78 cases)
+xof_box self-test OK (5 cases)
+premise rc=0: 82 passed in 57.40s
+premise ok (82 passed, none skipped)
+[2026-12-18T17:33:50Z] xof: fetch allenai/OLMoE-1B-7B-0924-Instruct @7f1c97f440f06ce36705e4f2b843edb5925f4498
+FETCH allenai/OLMoE-1B-7B-0924-Instruct@7f1c97f440f06ce36705e4f2b843edb5925f4498 13G
+[2026-12-18T17:35:06Z] xof: the fp32 router: the load, the warm-up and its arms, one process
+box fp32 rc=0
+XOF_LOAD {"router": "fp32", "class": "OlmoeForCausalLM", "seconds": 28.0, "n_fast": 16, "n_offloaded": 16}
+XMB_WARMUP {"moe_group": 1, "losses": [1.2563098669052124, 1.7482417821884155, 1.4099457263946533, 1.6555625200271606], "stagings": 112, "guard": null}
+XMB_WARMUP {"moe_group": 2, "losses": [1.2563098669052124, 1.7482417821884155, 1.4099457263946533, 1.6555625200271606], "stagings": 176, "guard": {"moe_group": 2, "equal": true, "max_abs_diff": 0.0, "max_rel_diff": 0.0, "grouped": [1.2563098669052124, 1.7482417821884155, 1.4099457263946533, 1.6555625200271606], "stock": [1.2563098669052124, 1.7482417821884155, 1.4099457263946533, 1.655562520027160
+XMB_WARMUP {"moe_group": 4, "losses": [1.2563098669052124, 1.7482417821884155, 1.4099457263946533, 1.6555625200271606], "stagings": 176, "guard": {"moe_group": 4, "equal": true, "max_abs_diff": 0.0, "max_rel_diff": 0.0, "grouped": [1.2563098669052124, 1.7482417821884155, 1.4099457263946533, 1.6555625200271606], "stock": [1.2563098669052124, 1.7482417821884155, 1.4099457263946533, 1.655562520027160
+XNF_ARM {"tag": "F1-01", "moe_group": 1, "heldout": 1.0209115450270474, "oom": null, "error": null}
+XNF_ARM {"tag": "F2-01", "moe_group": 2, "heldout": 1.010833432432264, "oom": null, "error": null}
+XNF_ARM {"tag": "F4-01", "moe_group": 4, "heldout": 1.0155540253035724, "oom": null, "error": null}
+XNF_ARM {"tag": "F4-02", "moe_group": 4, "heldout": 1.027940430212766, "oom": null, "error": null}
+XNF_ARM {"tag": "F2-02", "moe_group": 2, "heldout": 1.0277815028093755, "oom": null, "error": null}
+XNF_ARM {"tag": "F1-02", "moe_group": 1, "heldout": 1.0146721699275076, "oom": null, "error": null}
+XNF_ARM {"tag": "F1-03", "moe_group": 1, "heldout": 1.019175989087671, "oom": null, "error": null}
+XNF_ARM {"tag": "F2-03", "moe_group": 2, "heldout": 1.028778178151697, "oom": null, "error": null}
+XNF_ARM {"tag": "F4-03", "moe_group": 4, "heldout": 1.013349941931665, "oom": null, "error": null}
+XNF_ARM {"tag": "F4-04", "moe_group": 4, "heldout": 1.019089130219072, "oom": null, "error": null}
+XNF_ARM {"tag": "F2-04", "moe_group": 2, "heldout": 1.0174641101621091, "oom": null, "error": null}
+XNF_ARM {"tag": "F1-04", "moe_group": 1, "heldout": 1.0217548869550228, "oom": null, "error": null}
+XNF_ARM {"tag": "F1-05", "moe_group": 1, "heldout": 1.0260924138128757, "oom": null, "error": null}
+XNF_ARM {"tag": "F2-05", "moe_group": 2, "heldout": 1.0173641252331436, "oom": null, "error": null}
+XNF_ARM {"tag": "F4-05", "moe_group": 4, "heldout": 1.0189717705361545, "oom": null, "error": null}
+XNF_ARM {"tag": "F4-06", "moe_group": 4, "heldout": 1.0211011990904808, "oom": null, "error": null}
+XNF_ARM {"tag": "F2-06", "moe_group": 2, "heldout": 1.0164155079983175, "oom": null, "error": null}
+XNF_ARM {"tag": "F1-06", "moe_group": 1, "heldout": 1.0206177607178688, "oom": null, "error": null}
+XNF_ARM {"tag": "F1-07", "moe_group": 1, "heldout": 1.0145252961665392, "oom": null, "error": null}
+XNF_ARM {"tag": "F2-07", "moe_group": 2, "heldout": 1.0228257426060736, "oom": null, "error": null}
+XNF_ARM {"tag": "F4-07", "moe_group": 4, "heldout": 1.0338651589117944, "oom": null, "error": null}
+XNF_ARM {"tag": "F4-08", "moe_group": 4, "heldout": 1.0208606566302478, "oom": null, "error": null}
+XNF_ARM {"tag": "F2-08", "moe_group": 2, "heldout": 1.0305941649712622, "oom": null, "error": null}
+XNF_ARM {"tag": "F1-08", "moe_group": 1, "heldout": 1.0271532721817493, "oom": null, "error": null}
+XNF_ARM {"tag": "F1-09", "moe_group": 1, "heldout": 1.031909713987261, "oom": null, "error": null}
+XNF_ARM {"tag": "F2-09", "moe_group": 2, "heldout": 1.022157991770655, "oom": null, "error": null}
+XNF_ARM {"tag": "F4-09", "moe_group": 4, "heldout": 1.0253091249614954, "oom": null, "error": null}
+XNF_ARM {"tag": "F4-10", "moe_group": 4, "heldout": 1.0166409113444388, "oom": null, "error": null}
+XNF_ARM {"tag": "F2-10", "moe_group": 2, "heldout": 1.0225073150359094, "oom": null, "error": null}
+XNF_ARM {"tag": "F1-10", "moe_group": 1, "heldout": 1.0218508131802082, "oom": null, "error": null}
+XNF_ARM {"tag": "F1-11", "moe_group": 1, "heldout": 1.0182878808118403, "oom": null, "error": null}
+XNF_ARM {"tag": "F2-11", "moe_group": 2, "heldout": 1.026578573975712, "oom": null, "error": null}
+XNF_ARM {"tag": "F4-11", "moe_group": 4, "heldout": 1.0202883421443403, "oom": null, "error": null}
+XNF_ARM {"tag": "F4-12", "moe_group": 4, "heldout": 1.0248863324522972, "oom": null, "error": null}
+XNF_ARM {"tag": "F2-12", "moe_group": 2, "heldout": 1.033028865698725, "oom": null, "error": null}
+XNF_ARM {"tag": "F1-12", "moe_group": 1, "heldout": 1.0163342035375535, "oom": null, "error": null}
+XNF_ARM {"tag": "F1-13", "moe_group": 1, "heldout": 1.0189151386730373, "oom": null, "error": null}
+XNF_ARM {"tag": "F2-13", "moe_group": 2, "heldout": 1.0235449238680303, "oom": null, "error": null}
+XNF_ARM {"tag": "F4-13", "moe_group": 4, "heldout": 1.0246778316795826, "oom": null, "error": null}
+XNF_ARM {"tag": "F4-14", "moe_group": 4, "heldout": 1.0257202074863017, "oom": null, "error": null}
+XNF_ARM {"tag": "F2-14", "moe_group": 2, "heldout": 1.0218524388037622, "oom": null, "error": null}
+XNF_ARM {"tag": "F1-14", "moe_group": 1, "heldout": 1.0246246824972332, "oom": null, "error": null}
+XNF_ARM {"tag": "F1-15", "moe_group": 1, "heldout": 1.02342483215034, "oom": null, "error": null}
+XNF_ARM {"tag": "F2-15", "moe_group": 2, "heldout": 1.0218793316744268, "oom": null, "error": null}
+XNF_ARM {"tag": "F4-15", "moe_group": 4, "heldout": 1.013640018645674, "oom": null, "error": null}
+XNF_ARM {"tag": "F4-16", "moe_group": 4, "heldout": 1.0220210603438318, "oom": null, "error": null}
+XNF_ARM {"tag": "F2-16", "moe_group": 2, "heldout": 1.0181794222444296, "oom": null, "error": null}
+XNF_ARM {"tag": "F1-16", "moe_group": 1, "heldout": 1.0156023502349854, "oom": null, "error": null}
+XNF_ARM {"tag": "F1-17", "moe_group": 1, "heldout": 1.0343772149644792, "oom": null, "error": null}
+XNF_ARM {"tag": "F2-17", "moe_group": 2, "heldout": 1.0187723715789616, "oom": null, "error": null}
+XNF_ARM {"tag": "F4-17", "moe_group": 4, "heldout": 1.0310983904637396, "oom": null, "error": null}
+XNF_ARM {"tag": "F4-18", "moe_group": 4, "heldout": 1.0224367235787213, "oom": null, "error": null}
+XNF_ARM {"tag": "F2-18", "moe_group": 2, "heldout": 1.0176809467375278, "oom": null, "error": null}
+XNF_ARM {"tag": "F1-18", "moe_group": 1, "heldout": 1.025899717118591, "oom": null, "error": null}
+XNF_ARM {"tag": "F1-19", "moe_group": 1, "heldout": 1.0221254881471395, "oom": null, "error": null}
+XNF_ARM {"tag": "F2-19", "moe_group": 2, "heldout": 1.0250279330648482, "oom": null, "error": null}
+XNF_ARM {"tag": "F4-19", "moe_group": 4, "heldout": 1.0172018921002746, "oom": null, "error": null}
+XNF_ARM {"tag": "F4-20", "moe_group": 4, "heldout": 1.0293216402642429, "oom": null, "error": null}
+XNF_ARM {"tag": "F2-20", "moe_group": 2, "heldout": 1.0223394203931093, "oom": null, "error": null}
+XNF_ARM {"tag": "F1-20", "moe_group": 1, "heldout": 1.0227765892632306, "oom": null, "error": null}
+[2026-12-18T18:09:02Z] xof: the bf16 router: the load, the warm-up and its arms, one process
+box bf16 rc=0
+XOF_LOAD {"router": "bf16", "class": "OlmoeForCausalLM", "seconds": 22.6, "n_fast": 16, "n_offloaded": 16}
+XMB_WARMUP {"moe_group": 1, "losses": [1.2314679622650146, 1.750620722770691, 1.4086679220199585, 1.655953288078308], "stagings": 112, "guard": null}
+XMB_WARMUP {"moe_group": 2, "losses": [1.240729570388794, 1.7461886405944824, 1.405462384223938, 1.653390884399414], "stagings": 176, "guard": {"moe_group": 2, "equal": false, "max_abs_diff": 0.009261608123779297, "max_rel_diff": 0.007520786904390598, "grouped": [1.240729570388794, 1.7461886405944824, 1.405462384223938, 1.653390884399414], "stock": [1.2314679622650146, 1.750620722770691, 1.4086679
+XMB_WARMUP {"moe_group": 4, "losses": [1.2572757005691528, 1.7528800964355469, 1.4016201496124268, 1.6543595790863037], "stagings": 176, "guard": {"moe_group": 4, "equal": false, "max_abs_diff": 0.025807738304138184, "max_rel_diff": 0.02095688974049355, "grouped": [1.2572757005691528, 1.7528800964355469, 1.4016201496124268, 1.6543595790863037], "stock": [1.2314679622650146, 1.750620722770691, 1.40
+XNF_ARM {"tag": "B1-01", "moe_group": 1, "heldout": 1.0193740129470825, "oom": null, "error": null}
+XNF_ARM {"tag": "B1-02", "moe_group": 1, "heldout": 1.0287937349639833, "oom": null, "error": null}
+XNF_ARM {"tag": "B1-03", "moe_group": 1, "heldout": 1.023138616234064, "oom": null, "error": null}
+XNF_ARM {"tag": "B1-04", "moe_group": 1, "heldout": 1.0242059482261539, "oom": null, "error": null}
+XNF_ARM {"tag": "B1-05", "moe_group": 1, "heldout": 1.01380035886541, "oom": null, "error": null}
+XNF_ARM {"tag": "B1-06", "moe_group": 1, "heldout": 1.0203404077328742, "oom": null, "error": null}
+XNF_ARM {"tag": "B1-07", "moe_group": 1, "heldout": 1.011608213186264, "oom": null, "error": null}
+XNF_ARM {"tag": "B1-08", "moe_group": 1, "heldout": 1.0276111834682524, "oom": null, "error": null}
+XNF_ARM {"tag": "B1-09", "moe_group": 1, "heldout": 1.0224840571172535, "oom": null, "error": null}
+XNF_ARM {"tag": "B1-10", "moe_group": 1, "heldout": 1.0083360620774329, "oom": null, "error": null}
+XNF_ARM {"tag": "B1-11", "moe_group": 1, "heldout": 1.020163908135146, "oom": null, "error": null}
+XNF_ARM {"tag": "B1-12", "moe_group": 1, "heldout": 1.029057355131954, "oom": null, "error": null}
+XNF_ARM {"tag": "B1-13", "moe_group": 1, "heldout": 1.0250988113693893, "oom": null, "error": null}
+XNF_ARM {"tag": "B1-14", "moe_group": 1, "heldout": 1.0212263972498477, "oom": null, "error": null}
+XNF_ARM {"tag": "B1-15", "moe_group": 1, "heldout": 1.0211363234557211, "oom": null, "error": null}
+XNF_ARM {"tag": "B1-16", "moe_group": 1, "heldout": 1.0184581014327705, "oom": null, "error": null}
+XNF_ARM {"tag": "B1-17", "moe_group": 1, "heldout": 1.0206881235353649, "oom": null, "error": null}
+XNF_ARM {"tag": "B1-18", "moe_group": 1, "heldout": 1.013568441849202, "oom": null, "error": null}
+XNF_ARM {"tag": "B1-19", "moe_group": 1, "heldout": 1.012493480462581, "oom": null, "error": null}
+XNF_ARM {"tag": "B1-20", "moe_group": 1, "heldout": 1.0181231047026813, "oom": null, "error": null}
+XOF_VERDICT {"verdict": "READ", "answer": {"2": "PASSES", "4": "PASSES"}, "per_g": {"2": {"reading": "NOISE", "gap": 0.00022871703840809943, "se": 0.0016897395867263504}, "4": {"reading": "NOISE", "gap": 0.00014714149292571754, "se": 0.0017390846854103152}}, "q3": {"reading": "NOISE", "gap": 0.002066265814937518, "se": 0.0017515142578019213, "sign": "cost"}, "bf16": {"status": "READ", "draws": 20}, "reasons": []}
