@@ -45,7 +45,11 @@ def token_scope(who: object) -> Scope:
     if role != "fineGrained":
         return Scope.UNVERIFIED
     fine = access.get("fineGrained")
-    if not isinstance(fine, dict) or set(fine) != {"global", "scoped"}:
+    # The Hub added a boolean "canReadGatedRepos" beside "global" and "scoped" (seen 2026-12-18): it widens nothing
+    # beyond reading, so it may be present; any other key, or a non-boolean value there, stays unverified.
+    if not isinstance(fine, dict) or set(fine) - {"canReadGatedRepos"} != {"global", "scoped"}:
+        return Scope.UNVERIFIED
+    if not isinstance(fine.get("canReadGatedRepos", False), bool):
         return Scope.UNVERIFIED
     global_permissions, scoped = fine["global"], fine["scoped"]
     if not isinstance(global_permissions, list) or not isinstance(scoped, list):
