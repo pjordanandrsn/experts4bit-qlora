@@ -28,4 +28,5 @@ on and off between steps.
   staged; flag off never reaches the new path. On CUDA, with every prefetch destination poisoned, a side stream held
   back (the compute stream's wait on the copy) and a compute stream held back (the side stream's wait before it copies)
   leave the bytes unchanged.
-- No speed is claimed here. Lane BPF measures it on an RTX 5090 against P140's layer-major configuration.
+- No speed is claimed. Lane BPF measured it on an RTX 5090 against P140's layer-major configuration: the bytes held and
+  the step was not faster by the bar (P2 NO_GAIN, `bench/bpf/RESULTS-bpf.md`).

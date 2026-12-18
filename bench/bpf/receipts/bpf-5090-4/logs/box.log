@@ -1,0 +1,56 @@
+[14:41:18]   host CPUs: 256 visible, quota 61.44, torch threads 128, OMP_NUM_THREADS=None
+[14:41:18]   checkpoint: local directory /root/.cache/huggingface/hub/models--Qwen--Qwen3-30B-A3B/snapshots/ad44e777bcd18fa416d9da3bd8f70d33ebb85d39
+[14:41:18]   fusing + quantizing experts (up to 48x128) to nf4 (streaming)...
+[14:41:18]   host-side fuse: intra-op threads 128 -> 62 (the container's CPU quota / affinity)
+[14:42:06]   quantized experts on 48/48 MoE layers (128 experts each)
+[14:42:06]   offloaded 48 layers' 4-bit experts to pinned CPU RAM (streamed to GPU one layer at a time during train/eval)
+[14:42:06] offload env: PCIe NVIDIA GeForce RTX 5090, 4, 4, 16, 16
+[14:42:06] offload env: pinned H2D ceiling 17.25 GB/s (256 MB x 20)
+[14:42:07] offload env: pageable H2D ceiling 20.24 GB/s (256 MB x 20)
+[14:42:07]   loading non-expert weights (attention/embeddings/router/norms/dense-mlp)...
+BPF_LOAD {"seconds": 54.3, "n_fast": 48, "n_offloaded": 48}
+BPF_WARMUP {"arm": "off", "wall_s": 9.46114433486946, "by_policy": {"sync": 336}, "rpr": {"built": 432, "recorded": 432, "reused": 192, "fresh": 0, "shape_fallback": 0, "checks": 1, "mismatches": 0}, "bpf": {"linked": 0, "issued": 0, "consumed": 0, "ready": 0, "in_flight": 0, "unused": 0, "backward_sync": 0}, "error": null}
+BPF_WARMUP {"arm": "on", "wall_s": 2.5233956079464406, "by_policy": {"sync": 96}, "rpr": {"built": 192, "recorded": 192, "reused": 192, "fresh": 0, "shape_fallback": 0, "checks": 1, "mismatches": 0}, "bpf": {"linked": 47, "issued": 0, "consumed": 0, "ready": 0, "in_flight": 0, "unused": 0, "backward_sync": 48}, "error": null}
+BPF_CENSUS {"arms": {"off": {"flagged_syncs": 218, "rpr": {"built": 192, "recorded": 192, "reused": 192, "fresh": 0, "shape_fallback": 0, "checks": 1, "mismatches": 0}, "bpf": {"linked": 0, "issued": 0, "consumed": 0, "ready": 0, "in_flight": 0, "unused": 0, "backward_sync": 0}, "by_policy": {"sync": 96}, "stagings": 96}, "on": {"flagged_syncs": 217, "rpr": {"built": 192, "recorded": 192, "reused": 192, "fresh": 0, "shape_fallback": 0, "checks": 1, "mismatches": 0}, "bpf": {"linked": 0, "issued": 47, "consumed": 47, "ready": 47, "in_flight": 0, "unused": 0, "backward_sync": 1}, "by_policy": {"sync": 49, "prefetch": 47}, "stagings": 96}}, "error": null}
+BPF_STEP {"step": 0, "walls": {"off_a": 2.5288, "on_a": 2.5062, "on_b": 2.4942, "off_b": 2.4843}}
+BPF_STEP {"step": 1, "walls": {"on_a": 3.9603, "off_a": 2.4551, "off_b": 2.4558, "on_b": 2.4959}}
+BPF_STEP {"step": 2, "walls": {"off_b": 2.6612, "on_b": 2.6326, "on_a": 2.6215, "off_a": 2.623}}
+BPF_STEP {"step": 3, "walls": {"on_b": 2.5348, "off_b": 2.5039, "off_a": 2.5015, "on_a": 2.5072}}
+BPF_STEP {"step": 4, "walls": {"off_a": 2.9667, "on_a": 2.4572, "on_b": 2.4805, "off_b": 2.465}}
+BPF_STEP {"step": 5, "walls": {"on_a": 2.4924, "off_a": 2.4721, "off_b": 2.4615, "on_b": 2.4752}}
+BPF_STEP {"step": 6, "walls": {"off_b": 2.4955, "on_b": 2.4868, "on_a": 2.4802, "off_a": 2.4629}}
+BPF_STEP {"step": 7, "walls": {"on_b": 2.5029, "off_b": 2.4447, "off_a": 2.4818, "on_a": 2.5904}}
+BPF_STEP {"step": 8, "walls": {"off_a": 2.5407, "on_a": 2.4753, "on_b": 2.4728, "off_b": 2.4776}}
+BPF_STEP {"step": 9, "walls": {"on_a": 2.4953, "off_a": 2.448, "off_b": 2.7239, "on_b": 2.4679}}
+BPF_STEP {"step": 10, "walls": {"off_b": 2.5392, "on_b": 2.673, "on_a": 2.612, "off_a": 2.5165}}
+BPF_STEP {"step": 11, "walls": {"on_b": 2.4766, "off_b": 2.4415, "off_a": 2.4417, "on_a": 2.4885}}
+BPF_STEP {"step": 12, "walls": {"off_a": 2.4764, "on_a": 2.6081, "on_b": 2.5872, "off_b": 2.4176}}
+BPF_STEP {"step": 13, "walls": {"on_a": 2.4404, "off_a": 2.4182, "off_b": 2.4257, "on_b": 2.4323}}
+BPF_STEP {"step": 14, "walls": {"off_b": 2.4506, "on_b": 2.4481, "on_a": 2.4359, "off_a": 2.42}}
+BPF_STEP {"step": 15, "walls": {"on_b": 2.6915, "off_b": 2.466, "off_a": 2.4471, "on_a": 2.4453}}
+BPF_STEP {"step": 16, "walls": {"off_a": 2.4314, "on_a": 2.4196, "on_b": 2.4191, "off_b": 2.421}}
+BPF_STEP {"step": 17, "walls": {"on_a": 2.4496, "off_a": 2.4475, "off_b": 2.4268, "on_b": 2.5114}}
+BPF_STEP {"step": 18, "walls": {"off_b": 2.4805, "on_b": 2.4327, "on_a": 2.4223, "off_a": 2.4131}}
+BPF_STEP {"step": 19, "walls": {"on_b": 2.4549, "off_b": 2.4222, "off_a": 2.4341, "on_a": 2.663}}
+BPF_STEP {"step": 20, "walls": {"off_a": 2.4642, "on_a": 2.4477, "on_b": 2.4561, "off_b": 2.4439}}
+BPF_STEP {"step": 21, "walls": {"on_a": 2.4541, "off_a": 2.4388, "off_b": 2.4399, "on_b": 2.4322}}
+BPF_STEP {"step": 22, "walls": {"off_b": 2.4576, "on_b": 2.4461, "on_a": 2.4403, "off_a": 2.428}}
+BPF_STEP {"step": 23, "walls": {"on_b": 2.4643, "off_b": 2.4541, "off_a": 2.4403, "on_a": 2.4546}}
+BPF_STEP {"step": 24, "walls": {"off_a": 2.4578, "on_a": 2.4481, "on_b": 2.4514, "off_b": 2.4657}}
+BPF_STEP {"step": 25, "walls": {"on_a": 2.4819, "off_a": 2.545, "off_b": 2.4644, "on_b": 2.4664}}
+BPF_STEP {"step": 26, "walls": {"off_b": 2.4568, "on_b": 2.4386, "on_a": 2.4495, "off_a": 2.4386}}
+BPF_STEP {"step": 27, "walls": {"on_b": 2.4767, "off_b": 2.4459, "off_a": 2.4362, "on_a": 2.4433}}
+BPF_STEP {"step": 28, "walls": {"off_a": 2.4574, "on_a": 2.4578, "on_b": 2.7231, "off_b": 2.4234}}
+BPF_STEP {"step": 29, "walls": {"on_a": 2.4458, "off_a": 2.4246, "off_b": 2.4186, "on_b": 2.4347}}
+BPF_STEP {"step": 30, "walls": {"off_b": 2.4256, "on_b": 2.6229, "on_a": 2.4291, "off_a": 2.4064}}
+BPF_STEP {"step": 31, "walls": {"on_b": 2.4486, "off_b": 2.4385, "off_a": 2.4344, "on_a": 2.4423}}
+BPF_STEP {"step": 32, "walls": {"off_a": 2.4392, "on_a": 2.4614, "on_b": 2.4354, "off_b": 2.4428}}
+BPF_STEP {"step": 33, "walls": {"on_a": 8.4979, "off_a": 2.5215, "off_b": 2.5227, "on_b": 2.5127}}
+BPF_PROBE {"tag": "P4_off_1", "error": null, "adapter_sha_end": "ee8edd6e014a28d3203422787e59aafc861182f0828e843b8b9f282e9a4e67a1", "heldout_hex": null}
+BPF_PROBE {"tag": "P4_on_1", "error": null, "adapter_sha_end": "ee8edd6e014a28d3203422787e59aafc861182f0828e843b8b9f282e9a4e67a1", "heldout_hex": null}
+BPF_PROBE {"tag": "P4_off_2", "error": null, "adapter_sha_end": "ee8edd6e014a28d3203422787e59aafc861182f0828e843b8b9f282e9a4e67a1", "heldout_hex": null}
+BPF_PROBE {"tag": "P4_on_2", "error": null, "adapter_sha_end": "ee8edd6e014a28d3203422787e59aafc861182f0828e843b8b9f282e9a4e67a1", "heldout_hex": null}
+BPF_PROBE {"tag": "P1_off_1", "error": null, "adapter_sha_end": "8145a24d792f1cf3434c9c003c123d86dd599541f0ebbc9a68748b4cf6622fb9", "heldout_hex": "0x1.0d3adf2000000p+1"}
+BPF_PROBE {"tag": "P1_on_1", "error": null, "adapter_sha_end": "8145a24d792f1cf3434c9c003c123d86dd599541f0ebbc9a68748b4cf6622fb9", "heldout_hex": "0x1.0d3adf2000000p+1"}
+BPF_PROBE {"tag": "P1_off_2", "error": null, "adapter_sha_end": "8145a24d792f1cf3434c9c003c123d86dd599541f0ebbc9a68748b4cf6622fb9", "heldout_hex": "0x1.0d3adf2000000p+1"}
+BPF_PROBE {"tag": "P1_on_2", "error": null, "adapter_sha_end": "8145a24d792f1cf3434c9c003c123d86dd599541f0ebbc9a68748b4cf6622fb9", "heldout_hex": "0x1.0d3adf2000000p+1"}
