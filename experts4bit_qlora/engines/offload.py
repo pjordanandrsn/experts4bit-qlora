@@ -394,6 +394,18 @@ BPF_ENV = "E4B_BACKWARD_PREFETCH"
 #: and every layer of a backward that is still learning its links).
 BPF_STATS = {"linked": 0, "issued": 0, "consumed": 0, "ready": 0, "in_flight": 0, "unused": 0, "backward_sync": 0}
 
+#: Backward prefetch's piece size (``E4B_BACKWARD_PREFETCH_CHUNK_MB``; opt-in). Unset, ``0`` or anything but a positive
+#: whole number of MiB is the shipped copy, one ``copy_`` per home tensor, call for call. A positive value N copies each
+#: contiguous home of more than N MiB as consecutive N MiB pieces of its flat storage, in order, on the same stream; the
+#: copy's event is still recorded after the last piece (:meth:`_ExpertOffload._bpf_issue`), and the bytes that land are
+#: the same. The point is the copy engine's queue: a small copy another stream issues meanwhile (an index upload) waits
+#: for one piece, not for the whole stack (lane BPC). Read at every prefetch copy.
+BPF_CHUNK_ENV = "E4B_BACKWARD_PREFETCH_CHUNK_MB"
+
+#: Piece counters for :data:`BPF_CHUNK_ENV` (kept apart from :data:`BPF_STATS`, whose keys harnesses read):
+#: ``chunked``: home tensors copied in pieces; ``pieces``: pieces issued.
+BPF_CHUNK_STATS = {"chunked": 0, "pieces": 0}
+
 
 def backward_prefetch_requested() -> bool:
     """``E4B_BACKWARD_PREFETCH=1``: while a backward stages a layer's experts, copy the layer that backward stages next
@@ -407,6 +419,33 @@ def reset_backward_prefetch_stats() -> None:
     layer order, not a measurement."""
     for k in BPF_STATS:
         BPF_STATS[k] = 0
+
+
+def backward_prefetch_chunk_bytes() -> int:
+    """The piece size :data:`BPF_CHUNK_ENV` asks for, in bytes; 0 (one copy per home tensor, the shipped path) when it is
+    unset, ``0``, negative or not a whole number."""
+    raw = os.environ.get(BPF_CHUNK_ENV, "").strip()
+    if not raw.isdigit():
+        return 0
+    return int(raw) * (1 << 20)
+
+
+def _copy_in_pieces(dst: torch.Tensor, src: torch.Tensor, chunk_bytes: int) -> None:
+    """``dst.copy_(src, non_blocking=True)`` as consecutive pieces of ``chunk_bytes`` of their flat storage, in order, on
+    the current stream. A tensor that is not contiguous on both sides, has a different element size, or is no larger than
+    one piece is copied whole, as the shipped path does."""
+    nbytes = src.numel() * src.element_size()
+    if (chunk_bytes <= 0 or nbytes <= chunk_bytes or not src.is_contiguous() or not dst.is_contiguous()
+            or dst.element_size() != src.element_size() or dst.numel() != src.numel()):
+        dst.copy_(src, non_blocking=True)
+        return
+    step = max(1, chunk_bytes // src.element_size())
+    d, s = dst.view(-1), src.view(-1)
+    n = s.numel()
+    for i in range(0, n, step):
+        d[i:i + step].copy_(s[i:i + step], non_blocking=True)
+        BPF_CHUNK_STATS["pieces"] += 1
+    BPF_CHUNK_STATS["chunked"] += 1
 
 
 def _graph_task() -> int:
@@ -828,8 +867,12 @@ class _ExpertOffload:
             if stats is not None:
                 start = torch.cuda.Event(enable_timing=True)
                 start.record(stream)
+            chunk = backward_prefetch_chunk_bytes()
             for k, h in src.items():
-                dst[k].copy_(h, non_blocking=True)
+                if chunk:
+                    _copy_in_pieces(dst[k], h, chunk)      # E4B_BACKWARD_PREFETCH_CHUNK_MB (opt-in; lane BPC)
+                else:
+                    dst[k].copy_(h, non_blocking=True)
             if stats is not None:
                 end = torch.cuda.Event(enable_timing=True)
                 end.record(stream)
