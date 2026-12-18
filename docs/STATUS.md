@@ -55,7 +55,9 @@ priori from the host link. It holds on Mixtral-8x7B on one RTX 4090: 2.118× (th
 11.386 s against 5.372 / 5.375 s), inside the band [1.5, 2.6] predicted a priori, at 5.64 GiB peak against 5.72.
 In the RTX 5090 configuration, on another host, the opt-in `layer_major_step(..., moe_group=4)` (each layer's MoE block
 dispatched once for the step's four micro-batches; the default is 1) steps 1.321× as fast as `moe_group=1` (the smaller
-of two pairs; 1.532 / 1.517 s against 1.146 / 1.148 s), with the held-out loss within 0.0028 and 0.55 GiB more peak.
+of two pairs; 1.532 / 1.517 s against 1.146 / 1.148 s), with the held-out loss within XMB's 0.02 bar on its two draws an
+arm and 0.55 GiB more peak. At 12 draws an arm its held-out shift is +0.011 (standard error 0.007), unresolved against
+that bar ([XN3](../bench/xn3/RESULTS-xn3.md); #2272).
 Its losses and gradients are not the same bytes. `moe_group=2` failed the held-out check (0.0216 against 0.02; #2253).
 `e4b.train.p137.layer-major-offload.qwen3.4090.2026-10-18` ([P137](../bench/p137/RESULTS-p137.md)),
 `e4b.train.p140.layer-major-offload.qwen3.5090.2026-10-18` ([P140](../bench/p140/RESULTS-p140.md)),
@@ -233,6 +235,19 @@ shipped defaults were read against the same envelope and reported, not gated.
 `e4b.parity.rlg.fused-train-grad-locked.qwen3.5090.2026-12-16`,
 `e4b.parity.rlg.fused-train-grad-locked.qwen3.h100nvl.2026-12-16`,
 `e4b.parity.rlg.fused-train-grad-locked.qwen3.l40s.2026-12-16` ([results](../bench/rlg/RESULTS-rlg.md))
+
+**The same reading holds on OLMoE, Mixtral and Qwen3.6.** RLG's Amendment 4 asked it of three more families, one box
+each: OLMoE-1B-7B-0924-Instruct on an RTX 5090, Mixtral-8x7B-Instruct-v0.1 and Qwen3.6-35B-A3B on an L40S. On each, the
+MoE fusion is within twice the fp32-expert envelope of the per-expert reference on every gated statistic, end to end
+(113, 225 and 281) and in each layer's local replay (112, 224 and 280), in both draws: at most 1.364, 1.208 and 1.249
+times the envelope end to end, and 1.131, 1.058 and 1.377 in the replay (bar 2). The reference repeats its own step
+byte for byte on each card. On Mixtral every expert was routed, so the unrouted-slice check read nothing and is not
+evidence; on Qwen3.6 the replay is read at the routed experts' own boundary, beside the shared expert. On Mixtral and
+Qwen3.6 the end-to-end envelopes are wide (medians of about 0.44 and 0.27 on the gradients), so the replay is the sharp
+reading there. Step 0 only, at one fixture, one card per family.
+`e4b.parity.rlg.fused-train-grad-locked.olmoe.5090.2026-12-17`,
+`e4b.parity.rlg.fused-train-grad-locked.mixtral.l40s.2026-12-17`,
+`e4b.parity.rlg.fused-train-grad-locked.qwen36.l40s.2026-12-17` ([results](../bench/rlg/RESULTS-rlg-families.md))
 
 ### Training defaults and opt-ins
 

@@ -1,0 +1,2 @@
+rlg tripwire OK 0.58.1 0.51.0 2.8.0+cu128 5.18.0 0.50.2 NVIDIA GeForce RTX 5090 (12, 0)
+rlg family olmoe transformers.models.olmoe.modeling_olmoe:OlmoeTopKRouter importable: {'kernels': False, 'fla': False, 'causal_conv1d': False}
