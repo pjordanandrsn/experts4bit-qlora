@@ -21,7 +21,7 @@ RDF = REPO / "bench" / "rdf"
 RDH = REPO / "bench" / "rdh"
 PRE = (RDF / "RDF-PREREG.md").read_text()
 RDH_READING = RDH / "receipts" / "rdh-5090-2"
-SOURCES = {"rdf_run.sh": RDF, "rdf_reduce.py": RDF, "rdh_venv.sh": RDH, "rdh_box.py": RDH, "rdh_reduce.py": RDH,
+SOURCES = {"rdf_run.sh": RDF, "rdf_reduce.py": RDF, "rdf_seg.py": RDF, "rdh_venv.sh": RDH, "rdh_box.py": RDH, "rdh_reduce.py": RDH,
            "provenance.py": RDH, "release_proof.py": RDH, "p140_box.py": REPO / "bench" / "p140",
            "host_facts.py": REPO / "bench" / "common"}
 
@@ -204,7 +204,11 @@ def test_the_runner_is_rdhs_with_the_registered_changes():
                  "NEED_RUN=3000", "NEED_SEG=450", "RESERVE=600", "FIT_HEADROOM_PCT=125",
                  "DATA_SHA=68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5"):
         assert line in run and line in rdh, line
-    assert "MIN_DISK_GB=120; MIN_RAM_GB=64" in run and "MOPS_FLOOR=30.00; MOPS_PYTHON=311" in run
+    assert "MIN_DISK_GB=120; MIN_RAM_GB=96" in run and "MOPS_FLOOR=30.00; MOPS_PYTHON=311" in run
+    assert "Host RAM floor: 96 GiB" in (RDF / "RDF-PREREG-AMENDMENT-1.md").read_text()
+    # every segment runs through the wrapper; the box's own self-test still runs RDH's script directly
+    assert "$W/venv-$rel/bin/python $W/rdf_seg.py \\" in run and "$W/rdh_box.py --self-test" in run
+    assert "$W/venv-$rel/bin/python $W/rdh_box.py" not in run
     assert "finish 33" in run and "$W/rdf_reduce.py --dir $W --out $W/verdict.json" in run
     assert "$W/rdh_reduce.py --self-test" in run and "$W/rdf_reduce.py --self-test" in run
     assert 'cpu_loop "$W/cpu_loop_post.json"' in run
@@ -261,3 +265,71 @@ def test_the_driver_stages_every_checked_file_and_passes_33_through():
     assert 'drive_finish "$OUT" "$NONCE" RDF "9 10 11 15 16 19 21 22 28 33 40 41 78 130"' in drive
     assert "DATA_SHA=68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5" in drive
     assert "tag_commit(){" in drive and '[ "$RDH_NEW_VERSION" = 0.59.0 ]' in drive
+
+
+# ---- Amendment 1: the segment wrapper ---------------------------------------------------------------------------------
+
+_STATUS = "Name:\tpython\nVmHWM:\t  2048 kB\nVmRSS:\t  1024 kB\nRssAnon:\t   600 kB\nRssFile:\t   400 kB\nRssShmem:\t    24 kB\n"
+
+
+def _wrapped(tmp_path, body):
+    """rdf_seg.py beside a stand-in rdh_box.py whose main() does ``body``; returns (rc, stdout, the record or None)."""
+    shutil.copy(RDF / "rdf_seg.py", tmp_path / "rdf_seg.py")
+    (tmp_path / "rdh_box.py").write_text("import sys\ndef main(argv=None):\n    assert argv[:2] == ['--release', 'N'], argv\n"
+                                         f"    {body}\n")
+    out = tmp_path / "out"
+    out.mkdir()
+    r = subprocess.run([sys.executable, str(tmp_path / "rdf_seg.py"), "--release", "N", "--segment", "3", "--model", "m",
+                        "--data", "d", "--outdir", str(out)], capture_output=True, text=True, timeout=60)
+    rec = out / "seg3_rss.json"
+    return r.returncode, r.stdout + r.stderr, json.loads(rec.read_text()) if rec.exists() else None
+
+
+@pytest.mark.parametrize("body,rc,outcome", [
+    ("return 0", 0, "returned 0"),
+    ("return 3", 3, "returned 3"),
+    ("raise SystemExit('RDH REFUSED: x')", 1, "SystemExit 'RDH REFUSED: x'"),
+    ("raise ValueError('boom')", 1, "ValueError"),
+])
+def test_the_wrapper_keeps_the_segments_outcome_and_writes_its_memory(tmp_path, body, rc, outcome):
+    got, log, rec = _wrapped(tmp_path, body)
+    assert got == rc, log
+    assert rec is not None and rec["segment"] == 3 and rec["release"] == "N" and rec["outcome"] == outcome, rec
+    assert set(rec["status"]) >= {"VmHWM", "VmRSS", "RssAnon", "RssFile", "RssShmem"}
+    if sys.platform.startswith("linux"):
+        assert rec["status"]["VmHWM"] > 0 and rec["status"]["RssAnon"] > 0 and rec["ru_maxrss_kib"] > 0
+    if "ValueError" in outcome:
+        assert "ValueError: boom" in log
+    if "SystemExit" in outcome:
+        assert "RDH REFUSED: x" in log
+
+
+def test_the_wrapper_parses_status_in_bytes(tmp_path):
+    spec = importlib.util.spec_from_file_location("rdf_seg_under_test", RDF / "rdf_seg.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    st = tmp_path / "status"
+    st.write_text(_STATUS)
+    assert mod.read_status(str(st)) == {"VmHWM": 2048 * 1024, "VmRSS": 1024 * 1024, "RssAnon": 600 * 1024,
+                                        "RssFile": 400 * 1024, "RssShmem": 24 * 1024}
+    missing = mod.read_status(str(tmp_path / "nope"))
+    assert missing["VmHWM"] is None and "FileNotFoundError" in missing["error"]
+
+
+def test_the_wrapper_does_not_change_an_unwritable_segment(tmp_path):
+    """A record that cannot be written is reported on stdout; the segment's own exit code stands."""
+    shutil.copy(RDF / "rdf_seg.py", tmp_path / "rdf_seg.py")
+    (tmp_path / "rdh_box.py").write_text("def main(argv=None):\n    return 0\n")
+    r = subprocess.run([sys.executable, str(tmp_path / "rdf_seg.py"), "--segment", "2", "--outdir",
+                        str(tmp_path / "no-such-dir")], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0 and "RDF_RSS unavailable" in r.stdout, (r.stdout, r.stderr)
+
+
+def test_the_wrapper_runs_rdhs_real_box_laid_out_as_on_the_box(tmp_path):
+    """The staged layout (flat in $W): rdf_seg.py imports RDH's real rdh_box.py, which finds p140_box.py beside it; its
+    self-test runs through the wrapper as it runs directly."""
+    for name in ("rdf_seg.py", "rdh_box.py", "p140_box.py"):
+        shutil.copy(SOURCES[name] / name, tmp_path / name)
+    r = subprocess.run([sys.executable, str(tmp_path / "rdf_seg.py"), "--self-test"], cwd=tmp_path, capture_output=True,
+                       text=True, timeout=120, env={**os.environ, "PYTHONPATH": ""})
+    assert r.returncode == 0 and "self-test OK" in r.stdout, (r.stdout[-2000:], r.stderr[-2000:])

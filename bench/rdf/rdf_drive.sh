@@ -1,7 +1,7 @@
 #!/bin/bash
 # bench/rdf/rdf_drive.sh -- lane RDF, CONTROLLER side: the launcher's --command (bench/rdf/RDF-PREREG.md; #2302).
 # Lane RDH's driver (bench/rdh/rdh_drive.sh, with its Amendment 1 tag lookup) by named substitutions:
-#   * it stages RDF's runner, reducer and checksums (bench/rdf/), RDH's venv builder, box, reducer, provenance check and
+#   * it stages RDF's runner, reducer, segment wrapper (Amendment 1) and checksums (bench/rdf/), RDH's venv builder, box, reducer, provenance check and
 #     release proof (bench/rdh/, byte-identical), P140's box (the fixture functions), e4b's bench/common/host_facts.py (the
 #     CPU floor's loop, byte-identical to the launcher's probe) and P140's data slice;
 #   * E4B_SHA is the launch tree's HEAD, derived here and refused when the tree is dirty, never a literal; the box records
@@ -44,7 +44,7 @@ source "$REPO/bench/common/drive_tail.sh" || { say "refusing: missing bench/comm
 DATA_SHA=68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5
 RDF_DATA=${RDF_DATA:-$HOME/p140-data/data.json}
 [ "$(basename "$RDF_DATA")" = data.json ] || { say "refusing: RDF_DATA must be a file named data.json"; exit 78; }
-STAGE="$HERE/rdf_run.sh $HERE/rdf_reduce.py $RDH/rdh_venv.sh $RDH/rdh_box.py $RDH/rdh_reduce.py $RDH/provenance.py $RDH/release_proof.py $REPO/bench/p140/p140_box.py $REPO/bench/common/host_facts.py $HERE/staged.sha256 $RDF_DATA"
+STAGE="$HERE/rdf_run.sh $HERE/rdf_reduce.py $HERE/rdf_seg.py $RDH/rdh_venv.sh $RDH/rdh_box.py $RDH/rdh_reduce.py $RDH/provenance.py $RDH/release_proof.py $REPO/bench/p140/p140_box.py $REPO/bench/common/host_facts.py $HERE/staged.sha256 $RDF_DATA"
 for f in $STAGE; do [ -s "$f" ] || { say "refusing: staged piece missing: $f"; exit 78; }; done
 # staged.sha256 names the files as the BOX will see them (flat); resolve each name to its source and compare hashes
 # (the same case as tests/test_rdf_kit.py, which runs this check in CI where it costs nothing).
@@ -52,7 +52,7 @@ sha_of(){ (sha256sum "$1" 2>/dev/null || shasum -a 256 "$1") | cut -d" " -f1; }
 while read -r want name; do
   case "$want" in \#*|"") continue;; esac
   case "$name" in
-    rdf_run.sh|rdf_reduce.py) src="$HERE/$name";;
+    rdf_run.sh|rdf_reduce.py|rdf_seg.py) src="$HERE/$name";;
     rdh_venv.sh|rdh_box.py|rdh_reduce.py|provenance.py|release_proof.py) src="$RDH/$name";;
     p140_box.py) src="$REPO/bench/p140/p140_box.py";;
     host_facts.py) src="$REPO/bench/common/host_facts.py";;

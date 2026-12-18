@@ -11,7 +11,9 @@
 #   * the CPU floor (RDF-PREREG.md, "What differs from RDH", 1): after the staged files are checked and before the CUDA
 #     probe, bench/common/host_facts.py's cpu_loop_mops() three times in the image's python, the largest kept, written to
 #     cpu_loop.json; under 30.00 or at a python other than 3.11, exit 33 before anything is installed or fetched. Read
-#     again after the last segment into cpu_loop_post.json (REPORTING).
+#     again after the last segment into cpu_loop_post.json (REPORTING);
+#   * Amendment 1: host RAM floor 96 GiB (exit 16), and each segment runs through rdf_seg.py, which calls RDH's box
+#     unchanged and writes seg<k>_rss.json (its /proc/self/status memory lines at the segment's end; REPORTING).
 # Every other step, pin, order and refusal is RDH's: CUDA unusable 18, torch not the pin 28, card class 15, disk 13, host
 # RAM 16, the guard fit 41, a lever variable or a launch parameter 78, an install, a proof, a tag or a tripwire 9, the data
 # slice 19, a self-test 21, the fetch 11, the deadline 40, the reducer 22; and the CPU floor 33.
@@ -37,7 +39,7 @@ TORCH_WANT=2.8.0+cu128
 MODEL=Qwen/Qwen3-30B-A3B; REV=ad44e777bcd18fa416d9da3bd8f70d33ebb85d39
 DATA_SHA=68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5   # P140's data slice
 SEGMENTS="A N N A N A A N"
-MIN_DISK_GB=120; MIN_RAM_GB=64                                         # RDH's floors, unchanged
+MIN_DISK_GB=120; MIN_RAM_GB=96                                         # RDH's disk floor; RAM: RDF Amendment 1
 MOPS_FLOOR=30.00; MOPS_PYTHON=311                                      # RDF-PREREG.md, "What differs from RDH", 1
 # ---- every lever at its default: no e4b / grouped-nf4-gemm / trainer variable but the launcher's pin
 BAD=$(env | cut -d= -f1 | grep -E '^(E4B_|GNF4_|NF4_QLORA_)|^(LAYER_MAJOR|OFFLOAD_EXPERTS|OFFLOAD_PIN|TRAIN_ARENA|TRITON_INTERPRET)$' \
@@ -48,7 +50,7 @@ unset CUBLAS_WORKSPACE_CONFIG PYTHONPATH
 : > summary.txt; echo "$RDF_INSTANCE_ID" > INSTANCE_ID
 echo "KNOBS lane=RDF run=$RDF_RUN_ID kit=$E4B_SHA old=$OLD_VERSION new=$RDH_NEW_VERSION new_wheel=$RDH_NEW_WHEEL_SHA256 new_tag=$RDH_NEW_TAG_COMMIT gnf4=$GNF4_VER model=$MODEL@$REV segments='$SEGMENTS' min_disk_gb=$MIN_DISK_GB min_ram_gb=$MIN_RAM_GB mops_floor=$MOPS_FLOOR" | tee -a summary.txt
 # ---- staged pieces, byte-for-byte
-for f in rdf_reduce.py rdh_box.py rdh_reduce.py rdh_venv.sh provenance.py release_proof.py p140_box.py host_facts.py staged.sha256; do
+for f in rdf_reduce.py rdf_seg.py rdh_box.py rdh_reduce.py rdh_venv.sh provenance.py release_proof.py p140_box.py host_facts.py staged.sha256; do
   [ -s $W/$f ] || { say "STAGE MISSING: $f"; finish 9; }; done
 (cd $W && sha256sum -c staged.sha256 >/dev/null) || { say "STAGED FILES DIFFER FROM bench/rdf/staged.sha256"; finish 9; }
 # ---- the CPU floor, before anything else runs on the host: the launcher probe's own function, called from e4b's
@@ -185,10 +187,10 @@ for rel in $SEGMENTS; do
   k=$((k + 1))
   can_run $NEED_SEG "segment $k" || continue
   AL=$(step_alarm 900); say "segment $k: release $rel (alarm=$AL)"
-  (cd $W && env -u PYTHONPATH E4B_SHA=$E4B_SHA perl -e "alarm $AL; exec @ARGV" $W/venv-$rel/bin/python $W/rdh_box.py \
+  (cd $W && env -u PYTHONPATH E4B_SHA=$E4B_SHA perl -e "alarm $AL; exec @ARGV" $W/venv-$rel/bin/python $W/rdf_seg.py \
      --release $rel --segment $k --model "$SNAP" --revision "$REV" --data $W/data.json --outdir $W) > logs/seg$k.log 2>&1
   rc=$?
-  { echo "segment $k ($rel) rc=$rc"; grep -a "^RDH_LOAD\|^RDH_STOP\|^RDH_SEGMENT" logs/seg$k.log | cut -c1-400; } | tee -a summary.txt
+  { echo "segment $k ($rel) rc=$rc"; grep -a "^RDH_LOAD\|^RDH_STOP\|^RDH_SEGMENT\|^RDF_RSS" logs/seg$k.log | cut -c1-400; } | tee -a summary.txt
   [ "$rc" = 0 ] || tail -5 logs/seg$k.log | cut -c1-300 | tee -a summary.txt
 done
 # ---- the closing proofs: the installed bytes after the last segment (the reducer requires both files per venv)

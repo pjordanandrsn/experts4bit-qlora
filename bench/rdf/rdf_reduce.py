@@ -12,7 +12,9 @@ with three changes:
 - Q5, the cross-host ratio ``R_X,h = S_X,h(RDF) / S_X,h(RDH)`` against RDH's committed reading (``RDH_S``), read SAME
   inside ``[0.97 / 1.03, 1.03 / 0.97]``, SMALLER below, LARGER above, INCONCLUSIVE when the halves disagree.
 
-``cpu_loop_post.json`` (the reading after the segments) is REPORTING and no rule reads it.
+``cpu_loop_post.json`` (the reading after the segments) and ``seg<k>_rss.json`` (each segment's resident memory at its
+end, written by ``rdf_seg.py``; RDF-PREREG-AMENDMENT-1.md) are REPORTING, copied into the verdict, and no rule reads
+them.
 
     python rdf_reduce.py --dir DIR --out verdict.json --new-version 0.59.0 --new-wheel-sha256 HEX [--rehearsal]
     python rdf_reduce.py --self-test
@@ -88,11 +90,23 @@ def cross(vals, ref):
     return {"R": r, "verdict": verdict, "bar": [Q5_LO, Q5_HI], "S_RDH": list(ref)}
 
 
-def reduce(segs, missing, new_version, rehearsal=False, proof_reasons=(), cpu=None, cpu_post=None):
+def read_rss(d):
+    """The eight segments' memory records (REPORTING); a missing or unreadable one is named, never a reason."""
+    out = {}
+    for k in range(1, 9):
+        try:
+            with open(os.path.join(d, f"seg{k}_rss.json")) as f:
+                out[str(k)] = json.load(f)
+        except Exception as e:
+            out[str(k)] = {"missing": type(e).__name__}
+    return out
+
+
+def reduce(segs, missing, new_version, rehearsal=False, proof_reasons=(), cpu=None, cpu_post=None, rss=None):
     rdh.BANDS = dict(BANDS)
     v = rdh.reduce(segs, missing, new_version, rehearsal, list(proof_reasons) + cpu_reasons(cpu))
     v["lane"] = "RDF"
-    v["cpu_loop"], v["cpu_loop_post"] = cpu, cpu_post
+    v["cpu_loop"], v["cpu_loop_post"], v["rss"] = cpu, cpu_post, rss
     if v["verdict"] != "VALID":
         return v
     q5 = {}
@@ -171,6 +185,7 @@ def self_test():
         with open(out) as f:
             back = json.load(f)
         assert back["lane"] == "RDF" and back["verdict"] == "VALID" and back["Q5"]["E"]["verdict"] == "SMALLER"
+        assert back["rss"]["1"] == {"missing": "FileNotFoundError"}                 # REPORTING: named, never a reason
     n += 1
     print(f"rdf_reduce self-test OK ({n} cases)")
     return 0
@@ -189,7 +204,8 @@ def main(argv=None):
         return self_test()
     segs, missing = rdh.load(a.dir)
     proofs = [] if a.rehearsal else rdh.check_proofs(a.dir, a.new_version, a.new_wheel_sha256)
-    v = reduce(segs, missing, a.new_version, a.rehearsal, proofs, read_cpu(a.dir), read_cpu(a.dir, "cpu_loop_post.json"))
+    v = reduce(segs, missing, a.new_version, a.rehearsal, proofs, read_cpu(a.dir), read_cpu(a.dir, "cpu_loop_post.json"),
+               read_rss(a.dir))
     with open(a.out, "w") as f:
         json.dump(v, f, indent=1, sort_keys=True)
     print("RDF_VERDICT " + json.dumps({"verdict": v["verdict"], "reasons": v["reasons"][:5], "Q": v.get("Q"),
