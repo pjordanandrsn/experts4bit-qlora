@@ -1,0 +1,57 @@
+KNOBS e4b=d90d4abcfa528c2db4f7b79c697f2d5fb678f0d1 gnf4=30adb1bfa76f95f9ce4a4c29734b8f36de907eca run=xmf-mixtral-5090-r1 family=mixtral model=mistralai/Mixtral-8x7B-Instruct-v0.1@eba92302a2861cdc0098cc54bc9f17cb2c47eb61 min_disk_gb=150 min_ram_gb=98
+CUDA_PROBE ok torch=2.8.0+cu128 cc=12.0 name=NVIDIA_GeForce_RTX_5090
+XMF_DATA staged, sha256 68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5 (registered)
+GUARD_FIT fit=10800s need=13500s left=14070s
+xmf tripwire OK MixtralForCausalLM 0.59.0 0.51.0 2.8.0+cu128 5.18.0 NVIDIA GeForce RTX 5090 (12, 0)
+xmf_reduce self-test OK (136 cases)
+xmf_box self-test OK (3 cases)
+premise rc=0: 82 passed in 54.37s
+premise ok (82 passed, none skipped)
+FETCH mistralai/Mixtral-8x7B-Instruct-v0.1@eba92302a2861cdc0098cc54bc9f17cb2c47eb61 87G
+box rc=0
+XMF_LOAD {"family": "mixtral", "class": "MixtralForCausalLM", "seconds": 98.0, "n_fast": 32, "n_offloaded": 32}
+XMB_WARMUP {"moe_group": 1, "losses": [0.7485447525978088, 1.2941360473632812, 1.4214075803756714, 1.6055241823196411], "stagings": 224, "guard": null}
+XMB_WARMUP {"moe_group": 2, "losses": [0.7516768574714661, 1.2940239906311035, 1.413286805152893, 1.6029645204544067], "stagings": 352, "guard": {"moe_group": 2, "equal": false, "max_abs_diff": 0.00812077522277832, "max_rel_diff": 0.005713192566928648, "grouped": [0.7516768574714661, 1.2940239906311035, 1.413286805152893, 1.6029645204544067], "stock": [0.7485447525978088, 1.2941360473632812, 1.421
+XMB_WARMUP {"moe_group": 4, "losses": [0.7536441087722778, 1.2961589097976685, 1.4116398096084595, 1.601859211921692], "stagings": 352, "guard": {"moe_group": 4, "equal": false, "max_abs_diff": 0.009767770767211914, "max_rel_diff": 0.0068719000109949725, "grouped": [0.7536441087722778, 1.2961589097976685, 1.4116398096084595, 1.601859211921692], "stock": [0.7485447525978088, 1.2941360473632812, 1.4
+XMF_HELDOUT_STOP {"rounds_done": 20, "stopped": false, "reason": null}
+XMF_ARM {"tag": "G1-01", "moe_group": 1, "heldout": 0.9674036549404263, "oom": null, "error": null}
+XMF_ARM {"tag": "G4-01", "moe_group": 4, "heldout": 0.9539954401552677, "oom": null, "error": null}
+XMF_ARM {"tag": "G4-02", "moe_group": 4, "heldout": 0.9483215622603893, "oom": null, "error": null}
+XMF_ARM {"tag": "G1-02", "moe_group": 1, "heldout": 0.9603131534531713, "oom": null, "error": null}
+XMF_ARM {"tag": "G1-03", "moe_group": 1, "heldout": 0.9646647339686751, "oom": null, "error": null}
+XMF_ARM {"tag": "G4-03", "moe_group": 4, "heldout": 0.9563651708886027, "oom": null, "error": null}
+XMF_ARM {"tag": "G4-04", "moe_group": 4, "heldout": 0.9617954166606069, "oom": null, "error": null}
+XMF_ARM {"tag": "G1-04", "moe_group": 1, "heldout": 0.9574873996898532, "oom": null, "error": null}
+XMF_ARM {"tag": "G1-05", "moe_group": 1, "heldout": 0.9679045230150223, "oom": null, "error": null}
+XMF_ARM {"tag": "G4-05", "moe_group": 4, "heldout": 0.9527306454256177, "oom": null, "error": null}
+XMF_ARM {"tag": "G4-06", "moe_group": 4, "heldout": 0.9548060772940516, "oom": null, "error": null}
+XMF_ARM {"tag": "G1-06", "moe_group": 1, "heldout": 0.9650238612666726, "oom": null, "error": null}
+XMF_ARM {"tag": "G1-07", "moe_group": 1, "heldout": 0.9612928964197636, "oom": null, "error": null}
+XMF_ARM {"tag": "G4-07", "moe_group": 4, "heldout": 0.954283838160336, "oom": null, "error": null}
+XMF_ARM {"tag": "G4-08", "moe_group": 4, "heldout": 0.9583292566239834, "oom": null, "error": null}
+XMF_ARM {"tag": "G1-08", "moe_group": 1, "heldout": 0.9636955400928855, "oom": null, "error": null}
+XMF_ARM {"tag": "G1-09", "moe_group": 1, "heldout": 0.9689948717132211, "oom": null, "error": null}
+XMF_ARM {"tag": "G4-09", "moe_group": 4, "heldout": 0.9537342926487327, "oom": null, "error": null}
+XMF_ARM {"tag": "G4-10", "moe_group": 4, "heldout": 0.9583401270210743, "oom": null, "error": null}
+XMF_ARM {"tag": "G1-10", "moe_group": 1, "heldout": 0.9697740273550153, "oom": null, "error": null}
+XMF_ARM {"tag": "G1-11", "moe_group": 1, "heldout": 0.9562384905293584, "oom": null, "error": null}
+XMF_ARM {"tag": "G4-11", "moe_group": 4, "heldout": 0.9524878188967705, "oom": null, "error": null}
+XMF_ARM {"tag": "G4-12", "moe_group": 4, "heldout": 0.956097099930048, "oom": null, "error": null}
+XMF_ARM {"tag": "G1-12", "moe_group": 1, "heldout": 0.9594491990283132, "oom": null, "error": null}
+XMF_ARM {"tag": "G1-13", "moe_group": 1, "heldout": 0.963137049227953, "oom": null, "error": null}
+XMF_ARM {"tag": "G4-13", "moe_group": 4, "heldout": 0.9518723301589489, "oom": null, "error": null}
+XMF_ARM {"tag": "G4-14", "moe_group": 4, "heldout": 0.9557534279301763, "oom": null, "error": null}
+XMF_ARM {"tag": "G1-14", "moe_group": 1, "heldout": 0.9651152594015002, "oom": null, "error": null}
+XMF_ARM {"tag": "G1-15", "moe_group": 1, "heldout": 0.9610573360696435, "oom": null, "error": null}
+XMF_ARM {"tag": "G4-15", "moe_group": 4, "heldout": 0.9567547729238868, "oom": null, "error": null}
+XMF_ARM {"tag": "G4-16", "moe_group": 4, "heldout": 0.972444724291563, "oom": null, "error": null}
+XMF_ARM {"tag": "G1-16", "moe_group": 1, "heldout": 0.9692005822435021, "oom": null, "error": null}
+XMF_ARM {"tag": "G1-17", "moe_group": 1, "heldout": 0.9714969052001834, "oom": null, "error": null}
+XMF_ARM {"tag": "G4-17", "moe_group": 4, "heldout": 0.9508983371779323, "oom": null, "error": null}
+XMF_ARM {"tag": "G4-18", "moe_group": 4, "heldout": 0.9567490480840206, "oom": null, "error": null}
+XMF_ARM {"tag": "G1-18", "moe_group": 1, "heldout": 0.9760496560484171, "oom": null, "error": null}
+XMF_ARM {"tag": "G1-19", "moe_group": 1, "heldout": 0.970634170807898, "oom": null, "error": null}
+XMF_ARM {"tag": "G4-19", "moe_group": 4, "heldout": 0.9594450602307916, "oom": null, "error": null}
+XMF_ARM {"tag": "G4-20", "moe_group": 4, "heldout": 0.9520421428605914, "oom": null, "error": null}
+XMF_ARM {"tag": "G1-20", "moe_group": 1, "heldout": 0.9584813937544823, "oom": null, "error": null}
+XMF_VERDICT {"family": "mixtral", "verdict": "READ", "lane": "LICENSED", "speed": {"reading": "LICENSED", "S_4": 1.5128433517920241, "delta_s": 1.3499795515017468, "self_pairs": {"G1": 0.9998309293458455, "G4": 0.9999620311539494}}, "heldout": {"k": 20, "reading": {"4": "WITHIN_BAR_SHIFT"}}, "reasons": []}

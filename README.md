@@ -271,7 +271,9 @@ Training, opt-in. Each was measured on the card named, against the baseline its 
   replicates at 2.311× on an RTX 5090 and holds on Mixtral-8x7B at 2.118× on an RTX 4090, each the smaller of two ABBA
   pairs of median step times. Opt-in. On the RTX 5090 at P140's recipe, `layer_major_step(..., moe_group=4)`, a further
   opt-in lever that dispatches each layer's MoE block once for four micro-batches, steps 1.321× as fast as the default
-  `moe_group=1`, with the held-out loss within 0.02 (the smaller of two pairs of median step times).
+  `moe_group=1`, with the held-out loss within 0.02 (the smaller of two pairs of median step times). On Mixtral-8x7B in the
+  same configuration it steps 1.513× as fast, with the held-out loss within 0.02 over 20 draws an arm; on OLMoE-1B-7B it
+  failed the lane's gross check and is not recommended.
   ([P137](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/p137/RESULTS-p137.md),
   `e4b.train.p137.layer-major-offload.qwen3.4090.2026-10-18`;
   [P140](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/p140/RESULTS-p140.md),
@@ -279,7 +281,9 @@ Training, opt-in. Each was measured on the card named, against the baseline its 
   [P144](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/p144/RESULTS-p144.md),
   `e4b.train.p144.layer-major-offload.mixtral.4090.2026-10-18`;
   [XMB](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/xmb/RESULTS-xmb.md),
-  `e4b.train.xmb.moe-group-4.layer-major-offload.qwen3.5090.2026-12-17`)
+  `e4b.train.xmb.moe-group-4.layer-major-offload.qwen3.5090.2026-12-17`;
+  [XMF](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/xmf/RESULTS-xmf.md),
+  `e4b.train.xmf.moe-group-4.layer-major-offload.mixtral.5090.2026-12-18`)
 - **The CLI trainer can take the fused training path.** In 0.55.0, `python -m experts4bit_qlora.train` always ran the
   reference loop. `FAST_TRAIN=1` now puts it on the fused path, and `LAYER_MAJOR=1` implies it. At the CLI's own default
   recipe on Qwen3-30B-A3B with `OFFLOAD_EXPERTS=1`, `LAYER_MAJOR=1` steps 1.455× as fast as `FAST_TRAIN=1` alone on one
