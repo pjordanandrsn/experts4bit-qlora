@@ -1,0 +1,138 @@
+{
+  "run_id": "__FRP_RUN_ID__",
+  "work_id": "experts4bit-qlora#2297",
+  "role": "CTO",
+  "agent_env": "POD_LAUNCH_AGENT",
+  "preregistration": "experts4bit-qlora bench/frp/FRP-PREREG.md, at the launch commit",
+  "hypothesis": "Registered rule (FRP-PREREG.md): on allenai/OLMoE-1B-7B-0924-Instruct under P140's configuration (experts offloaded, enable_fast_train(dgrad=True), P140's recipe and data, one RTX 5090), the package option experts4bit_qlora.engines.fp32_router: one process runs 20 rounds of P1 (option on, g = 1), P4 (option on, g = 4) and B1 (option off, g = 1); a second process runs F1-01 and F4-01 under lane FRL's bench switch. Q1: XMB's gross checks, then XN3's contrast of P4 against P1 (bar 0.02, 38 df): NOISE or WITHIN_BAR_SHIFT read PASSES, BEYOND_BAR, SHIFT_UNSIZED or UNRESOLVED NOT_PLACED, else GROSS_FAIL; UNTESTED if P1's own step-0 cosines fall under 0.9. Q2: P1-01's and P4-01's step-0 losses (hex) equal F1-01's and F4-01's: BYTE_EQUAL, else DIFFERS. Q3: per round wall(P1)/wall(B1) and wall(P1)/wall(P4) (median timed step), each half's median: NO_COST iff both halves <= 1.03, COST iff both > 1.03; FASTER iff both >= 1.20, SHORT iff both < 1.20; else SPLIT. VOID as registered.",
+  "expected_result": "receipts .../__FRP_RUN_ID__/tc1/: the frp tripwire line, warmup_pkg.json, arm_P1-<r>.json, arm_P4-<r>.json and arm_B1-<r>.json (rounds 01 to 20), router_pkg.json, warmup_frl.json, arm_F1-01.json, arm_F4-01.json, router_frl.json, verdict.json, summary.txt, versions.txt, forensics.txt, logs/ (the staged data slice data.json travels back and is never committed).",
+  "success_criteria": "the tripwire and the premise (99 passed, none skipped) pass, the package process writes its warm-up record, its 60 arm records and its receipt, the bench-switch process runs what its deadline allows, the reducer writes verdict.json; the receipts are fetched and the box is torn down.",
+  "failure_criteria": "a lever variable set or a pin other than the registered ones or the launch commit (box rc 9), the card or torch (15, 28), less than 60 GB free disk (13) or 56 GiB host RAM (16), the data slice's sha256 (19), a dud box or the model fetch (10), a self-test (21), the premise (25), the package process's window (40), the reducer (22), which the driver reports; the deadline.",
+  "gpu": "RTX 5090",
+  "image": "pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel",
+  "usd_per_hour": 1.0,
+  "wallclock_h": 2.5,
+  "est_usd": 1.2,
+  "role_daily_ceiling": 100,
+  "storage": 100,
+  "ram": 56,
+  "download_gb": 20,
+  "max_download_usd_per_gb": 0.02,
+  "ssh_ready_s": 420,
+  "command": "HF_TOKEN_FILE=/dev/null GNF4_SHA=30adb1bfa76f95f9ce4a4c29734b8f36de907eca TC1_BOX=A TC1_RUNNER=frp_run.sh TC1_EXTRA_STAGE=\"bench/frp/frp_run.sh bench/frp/frp_box.py bench/frp/frp_reduce.py bench/xnf/xnf_box.py bench/xnf/xnf_reduce.py bench/xfr/xfr_box.py bench/frl/frl_router.py bench/xmb/xmb_box.py bench/p140/p140_box.py $HOME/p140-data/data.json\" bash bench/tc1/tc1_drive.sh",
+  "command_cwd": "e4b",
+  "guards": [
+    {
+      "repo": "e4b",
+      "path": "bench/tc1/tc1_drive.sh",
+      "pattern": "lane TC1, CONTROLLER side"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frp/frp_run.sh",
+      "pattern": "lane FRP, BOX side"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frp/frp_run.sh",
+      "pattern": "GNF4_PIN=30adb1bfa76f95f9ce4a4c29734b8f36de907eca"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frp/frp_run.sh",
+      "pattern": "DATA_SHA=68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frp/frp_run.sh",
+      "pattern": "MODEL_REV=7f1c97f440f06ce36705e4f2b843edb5925f4498"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frp/frp_run.sh",
+      "pattern": "PREMISE_PASSED=99 "
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frp/frp_run.sh",
+      "pattern": "MIN_RAM_GB=56 "
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frp/frp_reduce.py",
+      "pattern": "K = 20 "
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frp/frp_reduce.py",
+      "pattern": "BAR = 0.02 "
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frp/frp_reduce.py",
+      "pattern": "COST_BAR = 1.03 "
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frp/frp_reduce.py",
+      "pattern": "S4_BAR = 1.20 "
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frp/frp_reduce.py",
+      "pattern": "N_LAYERS = 16 "
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/xnf/xnf_reduce.py",
+      "pattern": "def contrast(mean_ref, sd_ref, mean_g, sd_g, k=K, bar=BAR, alpha=ALPHA):"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/frl/frl_router.py",
+      "pattern": "def apply(model, variant):"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/xfr/xfr_box.py",
+      "pattern": "def load(model_dir, device, smoke, variant):"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/xmb/xmb_box.py",
+      "pattern": "def run_steps(model, plan, pad_id, device, g, handles, opt, steps, named, ref_holder):"
+    },
+    {
+      "repo": "e4b",
+      "path": "experts4bit_qlora/engines/fp32_router.py",
+      "pattern": "def enable_fp32_router(model):"
+    },
+    {
+      "repo": "e4b",
+      "path": "experts4bit_qlora/engines/layer_major.py",
+      "pattern": "def layer_major_step(model, batches, weights, handles=None, moe_group=1):"
+    }
+  ],
+  "lane_record": {
+    "status": "TEMPLATE_NO_PAID_GO",
+    "min_disk_gb": 60,
+    "filled_at_launch": [
+      "run_id",
+      "heads",
+      "the host terms, in the private manifest",
+      "the launcher's own guards",
+      "the owner line"
+    ],
+    "launcher_head": "9c918090918e02c5eb20c43a65efb9006274568a",
+    "launcher_head_note": "heads: the launcher at launcher_head (or later, after a fast-forward with no rental in flight) and e4b at the launch commit on registration/frp",
+    "worst_usd": 2.9,
+    "worst_basis": "2.5 h x 1.00 USD/h (GPU + 100 GB storage) + 20 GB x 0.02 USD/GB download",
+    "owner_line": "experts4bit-qlora#2297: none recorded yet; a run needs an owner line there naming the box class and a spend ceiling",
+    "lane_ceiling_usd": 8.0,
+    "run_ids": [
+      "frp-olmoe-5090-1",
+      "frp-olmoe-5090-2",
+      "frp-olmoe-5090-3"
+    ]
+  }
+}
