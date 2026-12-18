@@ -1,0 +1,59 @@
+[14:16:13]   host CPUs: 256 visible, quota 61.44, torch threads 128, OMP_NUM_THREADS=None
+[14:16:13]   checkpoint: local directory /root/.cache/huggingface/hub/models--Qwen--Qwen3-30B-A3B/snapshots/ad44e777bcd18fa416d9da3bd8f70d33ebb85d39
+[14:16:13]   fusing + quantizing experts (up to 48x128) to nf4 (streaming)...
+[14:16:13]   host-side fuse: intra-op threads 128 -> 62 (the container's CPU quota / affinity)
+[14:17:05]   quantized experts on 48/48 MoE layers (128 experts each)
+[14:17:05]   offloaded 48 layers' 4-bit experts to pinned CPU RAM (streamed to GPU one layer at a time during train/eval)
+[14:17:05] offload env: PCIe NVIDIA GeForce RTX 5090, 4, 4, 16, 16
+[14:17:05] offload env: pinned H2D ceiling 20.73 GB/s (256 MB x 20)
+[14:17:06] offload env: pageable H2D ceiling 19.65 GB/s (256 MB x 20)
+[14:17:06]   loading non-expert weights (attention/embeddings/router/norms/dense-mlp)...
+RPA_LOAD {"seconds": 59.9, "n_fast": 48, "n_offloaded": 48}
+RPA_WARMUP {"arm": "off", "wall_s": 11.958799354993971, "stagings": 336, "rpr": {"built": 624, "recorded": 0, "reused": 0, "fresh": 0, "shape_fallback": 0, "checks": 0, "mismatches": 0}, "shadow": {"device_builds": 0, "reads": 0, "sizes_equal": 0}, "error": null}
+RPA_WARMUP {"arm": "read_only", "wall_s": 2.897431436009356, "stagings": 96, "rpr": {"built": 192, "recorded": 192, "reused": 192, "fresh": 0, "shape_fallback": 0, "checks": 1, "mismatches": 0}, "shadow": {"device_builds": 192, "reads": 0, "sizes_equal": 0}, "error": null}
+RPA_WARMUP {"arm": "build_only", "wall_s": 3.524445128001389, "stagings": 96, "rpr": {"built": 192, "recorded": 192, "reused": 192, "fresh": 0, "shape_fallback": 0, "checks": 1, "mismatches": 0}, "shadow": {"device_builds": 0, "reads": 192, "sizes_equal": 192}, "error": null}
+RPA_WARMUP {"arm": "on", "wall_s": 2.8277801820077, "stagings": 96, "rpr": {"built": 192, "recorded": 192, "reused": 192, "fresh": 0, "shape_fallback": 0, "checks": 1, "mismatches": 0}, "shadow": {"device_builds": 0, "reads": 0, "sizes_equal": 0}, "error": null}
+RPA_CENSUS {"arms": {"off": {"flagged_syncs": 409, "wrapped": false, "rpr": {"built": 384, "recorded": 0, "reused": 0, "fresh": 0, "shape_fallback": 0, "checks": 0, "mismatches": 0}, "shadow": {"device_builds": 0, "reads": 0, "sizes_equal": 0}, "xmb": {"dispatches": 0, "micro_batches": 0}}, "read_only": {"flagged_syncs": 217, "wrapped": true, "rpr": {"built": 192, "recorded": 192, "reused": 192, "fresh": 0, "shape_fallback": 0, "checks": 1, "mismatches": 0}, "shadow": {"device_builds": 192, "reads": 0, "sizes_equal": 0}, "xmb": {"dispatches": 0, "micro_batches": 0}}, "build_only": {"flagged_syncs": 409, "wrapped": true, "rpr": {"built": 192, "recorded": 192, "reused": 192, "fresh": 0, "shape_fallback": 0, "checks": 1, "mismatches": 0}, "shadow": {"device_builds": 0, "reads": 192, "sizes_equal": 192}, "xmb": {"dispatches": 0, "micro_batches": 0}}, "on": {"flagged_syncs": 217, "wrapped": false, "rpr"
+RPA_STEP {"step": 0, "walls": {"off_a": 3.5034, "read_only_a": 2.8482, "on_a": 2.8038, "build_only_a": 3.4641, "build_only_b": 3.4652, "on_b": 2.8019, "read_only_b": 2.8166, "off_b": 3.4504}}
+RPA_STEP {"step": 1, "walls": {"read_only_a": 5.0346, "build_only_a": 3.4444, "off_a": 3.4774, "on_a": 2.7874, "on_b": 2.7796, "off_b": 3.4291, "build_only_b": 3.4365, "read_only_b": 2.8003}}
+RPA_STEP {"step": 2, "walls": {"build_only_a": 3.5219, "on_a": 2.8409, "read_only_a": 2.8521, "off_a": 3.4868, "off_b": 3.4825, "read_only_b": 2.8513, "on_b": 2.8401, "build_only_b": 3.482}}
+RPA_STEP {"step": 3, "walls": {"on_a": 2.8335, "off_a": 3.489, "build_only_a": 3.4846, "read_only_a": 2.8383, "read_only_b": 2.8487, "build_only_b": 3.4847, "off_b": 3.4746, "on_b": 2.821}}
+RPA_STEP {"step": 4, "walls": {"off_b": 4.3953, "read_only_b": 2.845, "on_b": 2.8145, "build_only_b": 3.4755, "build_only_a": 3.4896, "on_a": 2.842, "read_only_a": 2.8353, "off_a": 3.4614}}
+RPA_STEP {"step": 5, "walls": {"read_only_b": 2.8591, "build_only_b": 3.6837, "off_b": 3.4767, "on_b": 2.8225, "on_a": 2.8176, "off_a": 3.4701, "build_only_a": 3.5075, "read_only_a": 2.8491}}
+RPA_STEP {"step": 6, "walls": {"build_only_b": 3.5153, "on_b": 2.8109, "read_only_b": 2.8556, "off_b": 3.5056, "off_a": 3.4861, "read_only_a": 2.8671, "on_a": 2.8498, "build_only_a": 3.4976}}
+RPA_STEP {"step": 7, "walls": {"on_b": 2.8901, "off_b": 3.5146, "build_only_b": 3.495, "read_only_b": 2.8492, "read_only_a": 2.882, "build_only_a": 3.5957, "off_a": 3.579, "on_a": 2.8432}}
+RPA_STEP {"step": 8, "walls": {"off_a": 3.6267, "read_only_a": 2.972, "on_a": 2.8281, "build_only_a": 3.4741, "build_only_b": 3.4677, "on_b": 2.8259, "read_only_b": 2.8515, "off_b": 3.4733}}
+RPA_STEP {"step": 9, "walls": {"read_only_a": 2.85, "build_only_a": 3.4623, "off_a": 3.4581, "on_a": 2.7963, "on_b": 2.7977, "off_b": 3.4657, "build_only_b": 3.4535, "read_only_b": 2.8747}}
+RPA_STEP {"step": 10, "walls": {"build_only_a": 3.8558, "on_a": 3.3586, "read_only_a": 3.2858, "off_a": 3.8017, "off_b": 3.7633, "read_only_b": 2.9724, "on_b": 2.8669, "build_only_b": 3.5322}}
+RPA_STEP {"step": 11, "walls": {"on_a": 2.8471, "off_a": 3.5585, "build_only_a": 3.5856, "read_only_a": 2.913, "read_only_b": 2.8453, "build_only_b": 3.5265, "off_b": 3.492, "on_b": 2.8479}}
+RPA_STEP {"step": 12, "walls": {"off_b": 3.5095, "read_only_b": 2.8236, "on_b": 2.7955, "build_only_b": 3.4671, "build_only_a": 3.4841, "on_a": 3.0509, "read_only_a": 2.8653, "off_a": 3.5707}}
+RPA_STEP {"step": 13, "walls": {"read_only_b": 2.8692, "build_only_b": 3.4588, "off_b": 3.499, "on_b": 2.7969, "on_a": 2.7873, "off_a": 3.44, "build_only_a": 3.455, "read_only_a": 2.8382}}
+RPA_STEP {"step": 14, "walls": {"build_only_b": 3.5277, "on_b": 2.7986, "read_only_b": 2.8356, "off_b": 3.4517, "off_a": 3.4717, "read_only_a": 2.8312, "on_a": 2.8098, "build_only_a": 3.4911}}
+RPA_STEP {"step": 15, "walls": {"on_b": 2.9099, "off_b": 3.485, "build_only_b": 3.4811, "read_only_b": 2.8541, "read_only_a": 2.8762, "build_only_a": 3.476, "off_a": 3.4951, "on_a": 2.8327}}
+RPA_STEP {"step": 16, "walls": {"off_a": 3.4749, "read_only_a": 2.8098, "on_a": 2.7886, "build_only_a": 3.4375, "build_only_b": 3.4464, "on_b": 2.7863, "read_only_b": 2.8364, "off_b": 3.4446}}
+RPA_STEP {"step": 17, "walls": {"read_only_a": 2.8733, "build_only_a": 3.5567, "off_a": 3.4885, "on_a": 3.1122, "on_b": 2.8185, "off_b": 3.4526, "build_only_b": 3.4564, "read_only_b": 2.8266}}
+RPA_STEP {"step": 18, "walls": {"build_only_a": 3.4628, "on_a": 2.814, "read_only_a": 2.887, "off_a": 3.4693, "off_b": 3.4588, "read_only_b": 2.8644, "on_b": 2.7942, "build_only_b": 3.4457}}
+RPA_STEP {"step": 19, "walls": {"on_a": 2.837, "off_a": 3.4773, "build_only_a": 3.5001, "read_only_a": 2.8283, "read_only_b": 2.828, "build_only_b": 3.447, "off_b": 3.451, "on_b": 2.7871}}
+RPA_STEP {"step": 20, "walls": {"off_b": 3.496, "read_only_b": 2.8297, "on_b": 2.8092, "build_only_b": 3.467, "build_only_a": 3.4699, "on_a": 2.819, "read_only_a": 2.8292, "off_a": 3.4886}}
+RPA_STEP {"step": 21, "walls": {"read_only_b": 2.8738, "build_only_b": 3.5055, "off_b": 3.4913, "on_b": 2.8642, "on_a": 2.8895, "off_a": 3.6005, "build_only_a": 3.6015, "read_only_a": 2.9227}}
+RPA_STEP {"step": 22, "walls": {"build_only_b": 3.6045, "on_b": 2.8982, "read_only_b": 2.9256, "off_b": 3.5693, "off_a": 3.6626, "read_only_a": 2.9838, "on_a": 2.9549, "build_only_a": 3.6043}}
+RPA_STEP {"step": 23, "walls": {"on_b": 2.9628, "off_b": 3.6264, "build_only_b": 3.6469, "read_only_b": 2.9224, "read_only_a": 2.9381, "build_only_a": 3.5591, "off_a": 3.6775, "on_a": 2.858}}
+RPA_STEP {"step": 24, "walls": {"off_a": 3.5255, "read_only_a": 2.8849, "on_a": 2.8396, "build_only_a": 3.4894, "build_only_b": 3.5219, "on_b": 2.8797, "read_only_b": 2.8794, "off_b": 3.5396}}
+RPA_STEP {"step": 25, "walls": {"read_only_a": 2.9596, "build_only_a": 3.7716, "off_a": 3.5169, "on_a": 2.8632, "on_b": 2.8918, "off_b": 3.5379, "build_only_b": 3.5487, "read_only_b": 2.8836}}
+RPA_STEP {"step": 26, "walls": {"build_only_a": 3.5746, "on_a": 2.8957, "read_only_a": 2.9143, "off_a": 3.5235, "off_b": 3.5732, "read_only_b": 2.8797, "on_b": 2.8365, "build_only_b": 3.5242}}
+RPA_STEP {"step": 27, "walls": {"on_a": 2.8406, "off_a": 3.5066, "build_only_a": 3.5094, "read_only_a": 2.8621, "read_only_b": 2.8993, "build_only_b": 3.5277, "off_b": 3.5158, "on_b": 2.833}}
+RPA_STEP {"step": 28, "walls": {"off_b": 3.5374, "read_only_b": 2.8631, "on_b": 2.8293, "build_only_b": 3.5318, "build_only_a": 3.5244, "on_a": 2.8292, "read_only_a": 2.8523, "off_a": 3.5152}}
+RPA_STEP {"step": 29, "walls": {"read_only_b": 2.8632, "build_only_b": 3.5082, "off_b": 3.4996, "on_b": 2.8305, "on_a": 2.8301, "off_a": 3.5044, "build_only_a": 3.5225, "read_only_a": 3.0817}}
+RPA_STEP {"step": 30, "walls": {"build_only_b": 3.5271, "on_b": 2.8034, "read_only_b": 2.8516, "off_b": 3.4933, "off_a": 3.4972, "read_only_a": 2.9425, "on_a": 2.9023, "build_only_a": 3.5015}}
+RPA_STEP {"step": 31, "walls": {"on_b": 2.8473, "off_b": 3.5107, "build_only_b": 3.5198, "read_only_b": 2.8758, "read_only_a": 2.8675, "build_only_a": 3.6096, "off_a": 3.6099, "on_a": 2.9266}}
+RPA_STEP {"step": 32, "walls": {"off_a": 3.572, "read_only_a": 2.9124, "on_a": 2.8627, "build_only_a": 3.5395, "build_only_b": 3.5856, "on_b": 2.9482, "read_only_b": 2.9175, "off_b": 3.7016}}
+RPA_STEP {"step": 33, "walls": {"read_only_a": 8.4403, "build_only_a": 3.6814, "off_a": 3.6458, "on_a": 2.9505, "on_b": 2.936, "off_b": 3.6211, "build_only_b": 3.6324, "read_only_b": 3.0064}}
+RPA_MICRO {"E": 128, "k": 8, "warm": 20, "reps": 200, "routes": "uniform, distinct per token", "T_step0": [114, 184, 332, 486], "T_max": 800, "T_median": 183.0, "cases": [{"T": 114, "slots": 912, "argsort": {"host_us": 52.45250213192776, "device_us": 69.72800195217133}, "div": {"host_us": 18.405997252557427, "device_us": 31.3120000064373}, "count": {"host_us": 49.69700239598751, "device_us": 65.5359998345375}, "device_build": {"host_us": 131.21550728101283, "device_us": 150.92799812555313}, "read": {"host_us": 19.177496142219752, "device_us": 31.26399964094162}, "dispatch_plan": {"host_us": 170.97800446208566, "device_us": 190.48000127077103}}, {"T": 184, "slots": 1472, "argsort": {"host_us": 52.66298830974847, "device_us": 70.94399631023407}, "div": {"host_us": 18.446000467520207, "device_us": 31.47200122475624}, "count": {"host_us": 49.35600736644119, "device_us": 65.31199812889099}, "device_bui
+RPA_PROBE {"tag": "P_off_1", "error": null, "adapter_sha_end": "8145a24d792f1cf3434c9c003c123d86dd599541f0ebbc9a68748b4cf6622fb9"}
+RPA_PROBE {"tag": "P_read_only_1", "error": null, "adapter_sha_end": "8145a24d792f1cf3434c9c003c123d86dd599541f0ebbc9a68748b4cf6622fb9"}
+RPA_PROBE {"tag": "P_build_only_1", "error": null, "adapter_sha_end": "8145a24d792f1cf3434c9c003c123d86dd599541f0ebbc9a68748b4cf6622fb9"}
+RPA_PROBE {"tag": "P_on_1", "error": null, "adapter_sha_end": "8145a24d792f1cf3434c9c003c123d86dd599541f0ebbc9a68748b4cf6622fb9"}
+RPA_PROBE {"tag": "P_off_2", "error": null, "adapter_sha_end": "8145a24d792f1cf3434c9c003c123d86dd599541f0ebbc9a68748b4cf6622fb9"}
+RPA_PROBE {"tag": "P_read_only_2", "error": null, "adapter_sha_end": "8145a24d792f1cf3434c9c003c123d86dd599541f0ebbc9a68748b4cf6622fb9"}
+RPA_PROBE {"tag": "P_build_only_2", "error": null, "adapter_sha_end": "8145a24d792f1cf3434c9c003c123d86dd599541f0ebbc9a68748b4cf6622fb9"}
+RPA_PROBE {"tag": "P_on_2", "error": null, "adapter_sha_end": "8145a24d792f1cf3434c9c003c123d86dd599541f0ebbc9a68748b4cf6622fb9"}

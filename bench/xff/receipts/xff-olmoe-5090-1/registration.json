@@ -1,0 +1,11 @@
+{
+ "blob_sha256": "70069d4d4c77b2e9455c3481b34c0565d42c4f636e5618272b0dd0ed9484f078",
+ "checked_at": "2026-12-18T14:06:01Z",
+ "commit": "b257d237f3d855695816f3b51f2b5f2fbd6757c7",
+ "package_tree": "c21188d671c957f6619012384234d92f5826b0fb",
+ "path": "bench/xff/XFF-PREREG.md",
+ "ref": "refs/heads/registration/xff",
+ "repo": "experts4bit-qlora",
+ "schema": "registration-state/1",
+ "state": "pushed"
+}
