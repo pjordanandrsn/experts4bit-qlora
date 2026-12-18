@@ -39,8 +39,8 @@ to it (grouped-nf4-gemm's contract). The tiles built ahead are the ones the dgra
 kernel reads the same values; outputs and gradients are the bytes they were. A recompute that routes differently simply
 misses and uploads, as with the flag off.
 
-**Memory.** Every dispatch adds at most four entries (:data:`PER_DISPATCH`), each one int32 device tensor holding one
-call's integers. With ``R`` routed rows and ``G <= 128`` present groups, a dispatch holds at most ``G`` ids, ``3 (R/16 +
+**Memory.** Every dispatch adds at most four entries (one under :data:`PER_DISPATCH`, which keeps a spare), each one
+int32 device tensor holding one call's integers. With ``R`` routed rows and ``G <= 128`` present groups, a dispatch holds at most ``G`` ids, ``3 (R/16 +
 G)`` forward tile integers (the cost rule's tile is at least 16 rows), ``3 G`` bucket-plan integers and ``3 (R/32 + G)``
 dgrad tile integers. On P140 (``R`` = 32,768 per dispatch at ``moe_group=1``, 192 dispatches a step; 131,072 at 4, 48
 dispatches) that is at most 8,060,928 B and 7,323,648 B a step, plus the allocator's rounding to 512 B per entry; at the
@@ -62,10 +62,11 @@ import os
 
 ENV = "E4B_BACKWARD_INDEX_CACHE"
 
-#: Distinct uploads one MoE dispatch makes on the fused route, the flag on: the expert ids, the forward's M-tiles, the
-#: LoRA bucket plan and the dgrad's M-tiles (the module docstring). The grouped_mm route makes fewer (its route plan's
-#: sizes and ids, and the LoRA plan).
-PER_DISPATCH = 4
+#: Memo entries budgeted per MoE dispatch. One fused-route dispatch makes at most four distinct uploads, the flag on: the
+#: expert ids, the forward's M-tiles, the LoRA bucket plan and the dgrad's M-tiles (the module docstring); the fifth is a
+#: spare, so a model's first step at moe_group 4 (its guards' stock forwards as well as its grouped ones) is not filled
+#: to the last entry. The grouped_mm route makes fewer (its route plan's sizes and ids, and the LoRA plan).
+PER_DISPATCH = 5
 
 #: Cumulative over the process. ``steps``: steps run with the flag on; ``capacity``: the last step's memo size;
 #: ``trimmed``: entries dropped when steps ended; ``dgrad_tiles``: dgrad tile lists built ahead in a forward.

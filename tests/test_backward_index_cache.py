@@ -541,7 +541,7 @@ def test_held_widens_never_narrows_and_puts_back(monkeypatch):
     assert index_cache.STATS == {"steps": 2, "capacity": 100, "trimmed": 32, "dgrad_tiles": 0}
 
 
-@pytest.mark.parametrize("layers,mb,g,want", [(48, 4, 1, 1536), (48, 4, 4, 960), (48, 4, 3, 1152), (3, 3, 1, 72)])
+@pytest.mark.parametrize("layers,mb,g,want", [(48, 4, 1, 1920), (48, 4, 4, 1200), (48, 4, 3, 1440), (3, 3, 1, 90)])
 def test_capacity(layers, mb, g, want):
     assert index_cache.capacity(layers, mb, g) == want
 
@@ -554,7 +554,7 @@ def _per_dispatch_bytes(rows, groups, fwd_block_m):
 def test_p140_memory_bound():
     """The docstring's bound on P140 (128 groups at most): any forward tile height of at least 16 rows, and the 128-row
     tiles the cost rule picks there; 192 dispatches a step at moe_group=1 (32,768 rows each), 48 at 4 (131,072)."""
-    assert index_cache.PER_DISPATCH == 4
+    assert index_cache.PER_DISPATCH == 5                     # four entries a dispatch and a spare (BIX Amendment 3)
     worst1, worst4 = 192 * _per_dispatch_bytes(32_768, 128, 16), 48 * _per_dispatch_bytes(131_072, 128, 16)
     at128 = 192 * _per_dispatch_bytes(32_768, 128, 128), 48 * _per_dispatch_bytes(131_072, 128, 128)
     assert (worst1, worst4, *at128) == (8_060_928, 7_323_648, 3_932_160, 3_194_880)
@@ -563,5 +563,5 @@ def test_p140_memory_bound():
     assert max(worst1, worst4) < 16 * 2 ** 20                # under lane BIX's P3 bar
     # the steady step's entries fit the capacity at both moe_group values
     assert 192 * index_cache.PER_DISPATCH <= index_cache.capacity(48, 4, 1)
-    assert (48 + 192) * index_cache.PER_DISPATCH <= index_cache.capacity(48, 4, 4)   # the first step's guards too
+    assert (48 + 192) * 4 < index_cache.capacity(48, 4, 4)   # the first step's guards too, with room to spare
 

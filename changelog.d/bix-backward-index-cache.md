@@ -5,8 +5,8 @@ device through a value-keyed memo of 8 entries. In `layer_major_step`'s single b
 gone through that memo before a layer's recompute, so the recompute and the backward upload their indices again, on the
 compute stream, right where backward prefetch has just queued a layer's expert copy. With `E4B_BACKWARD_INDEX_CACHE=1`
 (`engines/index_cache.py`) the step widens the memo to enough entries for every distinct upload it makes
-(`capacity()`: 4 per MoE dispatch per layer: the expert ids, the forward's M-tiles, the LoRA bucket plan and the dgrad's
-M-tiles), and on the `fused` route each forward also builds the dgrad's 32-row tiles ahead (`stage_dgrad_tiles`, after
+(`capacity()`: 5 per MoE dispatch per layer: the expert ids, the forward's M-tiles, the LoRA bucket plan, the dgrad's
+M-tiles, and a spare), and on the `fused` route each forward also builds the dgrad's 32-row tiles ahead (`stage_dgrad_tiles`, after
 the down projection, never in a recompute), so the backward takes back every device index tensor and uploads nothing;
 when the step ends the memo goes back to its own size and is trimmed to it.
 - **Values do not change.** A hit returns a tensor holding the integers the upload would have carried (the key is those
