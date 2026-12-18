@@ -1,0 +1,2 @@
+rlg tripwire OK 0.58.1 0.51.0 2.8.0+cu128 5.18.0 0.50.2 NVIDIA L40S (8, 9)
+rlg family qwen36 transformers.models.qwen3_5_moe.modeling_qwen3_5_moe:Qwen3_5MoeTopKRouter importable: {'kernels': False, 'fla': False, 'causal_conv1d': False}

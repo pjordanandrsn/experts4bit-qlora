@@ -33,6 +33,21 @@ DS_ALPACA_SHA=5324987afa4042556953026289e8dbdbe8a936b32832ed9e603b9192b706a2fb  
 # The free-disk floor: the model (57 GB), the work files, the install and headroom. A box under it is refused before anything
 # is installed (13, the launcher's host code for a disk fault).
 MIN_DISK_GB=100
+# ---- the family (RLG Amendment 4, #2211), up to the end marker; without a staged rlg_family.env only the two defaults run ----
+# A staged rlg_family.env (TC1_EXTRA_STAGE carries it and rlg_family.py) names one row of rlg_family.py's table, which then
+# replaces Qwen3-30B-A3B's model, revision, log tag, disk floor and per-process bound here, and the router and MoE block the
+# tripwire reads. The reader is the parser rlg_measure.py and rlg_reduce.py use; a file it refuses stops the box before
+# anything is installed (9). Without the file the tag stays qwen3 and the bound the registration's 2,400 s.
+TAG=qwen3; PROC_ALARM_S=2400
+if [ -f rlg_family.env ]; then
+  python rlg_family.py rlg_family.env > family.vars 2> logs/family.log \
+    || { echo "FAMILY REFUSED: $(tail -1 logs/family.log)" | tee -a summary.txt; finish 9; }
+  { IFS= read -r RLG_FAMILY; IFS= read -r QWEN; IFS= read -r QWEN_REV; IFS= read -r TAG; IFS= read -r MIN_DISK_GB
+    IFS= read -r RLG_LAYERS; IFS= read -r PROC_ALARM_S; } < family.vars
+  echo "family: $RLG_FAMILY ($QWEN @$QWEN_REV, $RLG_LAYERS layers), disk floor $MIN_DISK_GB GB, process bound $PROC_ALARM_S s" \
+    | tee -a summary.txt
+fi
+# ---- end of the family ----
 free_gb=$(df -BG --output=avail /root | tail -1 | tr -dc 0-9)
 [ "${free_gb:-0}" -ge "$MIN_DISK_GB" ] || { echo "BOX REFUSED: ${free_gb:-?} GB free on /root < $MIN_DISK_GB GB" | tee -a summary.txt; finish 13; }
 
@@ -79,6 +94,22 @@ assert reference_order_stats()["calls"] == 0 and os.environ.get("E4B_TRAIN_DETER
 assert torch.cuda.is_available()
 print("rlg tripwire OK", md.version("experts4bit-qlora"), md.version("grouped-nf4-gemm"), torch.__version__,
       md.version("transformers"), md.version("bitsandbytes"), torch.cuda.get_device_name(), torch.cuda.get_device_capability())
+# ---- the family (RLG Amendment 4): the staged family's router and MoE block hold the lines rlg_family.py cites ----
+if os.path.isfile("rlg_family.env"):
+    import importlib
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("rlg_family", "rlg_family.py")
+    fam = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fam)
+    row = fam.FAMILIES[fam.staged(".")]
+    for key, want in (("router", row["router_lines"]), ("block", row["block_lines"])):
+        mod, cls = row[key].split(":")
+        fsrc = inspect.getsource(getattr(importlib.import_module(mod), cls).forward)
+        for line in want:
+            assert line in fsrc, f"{row[key]} is not the family's: {line!r} is missing"
+    print("rlg family", fam.staged("."), row["router"], "importable:",
+          {p: importlib.util.find_spec(p) is not None for p in ("kernels", "fla", "causal_conv1d")})
+# ---- end of the family ----
 PYT
 cat logs/tripwire.log | tee -a summary.txt
 nvidia-smi --query-gpu=name,memory.total,driver_version,pcie.link.gen.max,pcie.link.width.max --format=csv,noheader | tee forensics.txt
@@ -98,7 +129,7 @@ body = bytes(range(256)) * 8192
 got = httpx2.Response(200, headers={'Content-Encoding': 'br'}, content=brotli.compress(body)).read()
 assert got == body, 'httpx2 decoded a br body to other bytes'
 print('fetch decoder OK: brotli', md.version('brotli'), 'httpx2', md.version('httpx2'), 'huggingface_hub', md.version('huggingface_hub'))" >> logs/fetch_deps.log 2>&1 \
-  || { tail -5 logs/fetch_deps.log; echo "qwen3: FETCH DEPS FAILED" | tee -a summary.txt; finish 10; }
+  || { tail -5 logs/fetch_deps.log; echo "$TAG: FETCH DEPS FAILED" | tee -a summary.txt; finish 10; }
 grep '^fetch decoder OK: ' logs/fetch_deps.log | tee -a summary.txt
 pip freeze > versions.txt 2>/dev/null
 
@@ -116,10 +147,10 @@ for attempt in (1, 2, 3):
         print(f'rlg fetch: attempt {attempt} of 3 failed: {type(exc).__name__}: {exc}', file=sys.stderr, flush=True)
         if attempt == 3:
             raise
-        time.sleep(30)" 2> logs/fetch_qwen3.log | tail -1)
-[ -d "$snap" ] || { tail -5 logs/fetch_qwen3.log; echo "qwen3: FETCH FAILED" | tee -a summary.txt; finish 10; }
-tries=$(grep -c '^rlg fetch: attempt ' logs/fetch_qwen3.log)
-echo "qwen3: fetched $(du -shL "$snap" | cut -f1) on attempt $((tries + 1)) of 3" | tee -a summary.txt
+        time.sleep(30)" 2> "logs/fetch_$TAG.log" | tail -1)
+[ -d "$snap" ] || { tail -5 "logs/fetch_$TAG.log"; echo "$TAG: FETCH FAILED" | tee -a summary.txt; finish 10; }
+tries=$(grep -c '^rlg fetch: attempt ' "logs/fetch_$TAG.log")
+echo "$TAG: fetched $(du -shL "$snap" | cut -f1) on attempt $((tries + 1)) of 3" | tee -a summary.txt
 # ---- end of the model download ----
 
 say "dataset alpaca (tp4_alpaca.py: unsloth/alpaca-cleaned @ pinned revision)"
@@ -139,7 +170,7 @@ proc(){ local tag=$1; shift
     *" --knob-off QKV "*) knobs=(E4B_TRAIN_FUSE_QKV=0);; *" --knob-off CHUNKED "*) knobs=(E4B_CHUNKED_LM_LOSS=0);;
   esac
   say "process $tag ${knobs[*]+${knobs[*]}}"
-  env ${knobs[@]+"${knobs[@]}"} perl -e 'alarm 2400; exec @ARGV' python rlg_measure.py "$@" --snap "$snap" \
+  env ${knobs[@]+"${knobs[@]}"} perl -e 'alarm shift; exec @ARGV' "$PROC_ALARM_S" python rlg_measure.py "$@" --snap "$snap" \
       --ds data/ds_alpaca.json --work "$WORK" --r0 receipts/capture_R0.json --out "receipts/$tag.json" > "logs/$tag.log" 2>&1
   local rc=$?; echo "$tag rc=$rc $(tail -1 "logs/$tag.log" | cut -c1-240)" | tee -a summary.txt; return $rc; }
 
