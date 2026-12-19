@@ -1,0 +1,1794 @@
+{
+ "model": "/root/.cache/huggingface/hub/models--allenai--OLMoE-1B-7B-0924-Instruct/snapshots/7f1c97f440f06ce36705e4f2b843edb5925f4498",
+ "model_class": "OlmoeForCausalLM",
+ "versions": {
+  "torch": "2.8.0+cu128",
+  "transformers": "5.18.0",
+  "bitsandbytes": "0.50.2",
+  "gnf4": "0.51.0",
+  "gnf4_commit": "30adb1bfa76f95f9ce4a4c29734b8f36de907eca",
+  "e4b": "0.59.0",
+  "e4b_commit": "5da94d9917e026baeb411fa3025584a771f94e36",
+  "e4b_sha_env": "5da94d9917e026baeb411fa3025584a771f94e36",
+  "gpu": "NVIDIA GeForce RTX 5090",
+  "cc": [
+   12,
+   0
+  ],
+  "model_revision": "7f1c97f440f06ce36705e4f2b843edb5925f4498"
+ },
+ "recipe": {
+  "seq": 2048,
+  "mb_rows": 2,
+  "accum": 4,
+  "warm": 2,
+  "timed": 32,
+  "seed": 3407,
+  "lr": 0.0002,
+  "r": 16,
+  "alpha": 16,
+  "held_rows": 16,
+  "k": 20,
+  "tags": [
+   "P1-01",
+   "P4-01",
+   "B1-01",
+   "B1-02",
+   "P4-02",
+   "P1-02",
+   "P1-03",
+   "P4-03",
+   "B1-03",
+   "B1-04",
+   "P4-04",
+   "P1-04",
+   "P1-05",
+   "P4-05",
+   "B1-05",
+   "B1-06",
+   "P4-06",
+   "P1-06",
+   "P1-07",
+   "P4-07",
+   "B1-07",
+   "B1-08",
+   "P4-08",
+   "P1-08",
+   "P1-09",
+   "P4-09",
+   "B1-09",
+   "B1-10",
+   "P4-10",
+   "P1-10",
+   "P1-11",
+   "P4-11",
+   "B1-11",
+   "B1-12",
+   "P4-12",
+   "P1-12",
+   "P1-13",
+   "P4-13",
+   "B1-13",
+   "B1-14",
+   "P4-14",
+   "P1-14",
+   "P1-15",
+   "P4-15",
+   "B1-15",
+   "B1-16",
+   "P4-16",
+   "P1-16",
+   "P1-17",
+   "P4-17",
+   "B1-17",
+   "B1-18",
+   "P4-18",
+   "P1-18",
+   "P1-19",
+   "P4-19",
+   "B1-19",
+   "B1-20",
+   "P4-20",
+   "P1-20"
+  ],
+  "f_tags": [
+   "F1-01",
+   "F4-01"
+  ]
+ },
+ "process": "pkg",
+ "n_fast": 16,
+ "n_offloaded": 16,
+ "ckpt": {
+  "layers": 16,
+  "skipped": null,
+  "mode": "reentrant"
+ },
+ "load_s": 6.2,
+ "smoke": false,
+ "plan_sha256": "0f198a51ea141785af6843be9a6ff79a03c45eeb758564937edc8cb627f1c99b",
+ "held_sha256": "2bd0f5e2b693ef20a001d80461f4f6cf591844dee174488253b11cc59d3fe014",
+ "cublas_workspace_config": null,
+ "tag": "B1-10",
+ "moe_group": 1,
+ "option": false,
+ "adapter_sha_at_start": "17908404fd463c0013aa43d615ecf647a1255ded1c61c103b1aed15c1e1a7566",
+ "adapter_sha_snapshot": "17908404fd463c0013aa43d615ecf647a1255ded1c61c103b1aed15c1e1a7566",
+ "mem_at_start": 1205363200,
+ "mem_baseline": 1213833728,
+ "steps": [
+  {
+   "step": 0,
+   "wall_s": 0.4741585559968371,
+   "loss": 1.511677473783493,
+   "stagings": 32,
+   "peak_alloc": 2006943232,
+   "xmb": {
+    "dispatches": 0,
+    "micro_batches": 0
+   },
+   "kernel": {
+    "LORA_PATH_STATS": {
+     "loop": 0,
+     "padded": 256,
+     "grouped_mm": 0,
+     "padded_bucketed": 0
+    },
+    "PREFILL_BM_STATS": {
+     "16": 0,
+     "32": 84,
+     "64": 168,
+     "128": 4
+    },
+    "ROUTE_STATS": {
+     "fwd": 0,
+     "dgrad": 0,
+     "dense_fwd": 0,
+     "dense_dgrad": 0,
+     "decoded_fwd": 0,
+     "decoded_dgrad": 0
+    },
+    "FAST_TRAIN_STATS": {
+     "det_gather": 0
+    }
+   },
+   "grads_vs_ref": {
+    "cosine": 0.9960865674267718,
+    "max_rel": 0.1143340098975899,
+    "median_rel": 0.09944130027168879,
+    "n_tensors": 64,
+    "n_zero_ref": 32,
+    "zero_ref_max_norm": 0.0
+   },
+   "losses": [
+    1.2314679622650146,
+    1.750620722770691,
+    1.4086679220199585,
+    1.655953288078308
+   ],
+   "losses_hex": [
+    "0x1.3b417c0000000p+0",
+    "0x1.c028ae0000000p+0",
+    "0x1.689e760000000p+0",
+    "0x1.a7ec8e0000000p+0"
+   ]
+  },
+  {
+   "step": 1,
+   "wall_s": 0.44884974700107705,
+   "loss": 1.369467869400978,
+   "stagings": 31,
+   "peak_alloc": 2044856320,
+   "xmb": {
+    "dispatches": 0,
+    "micro_batches": 0
+   },
+   "kernel": {
+    "LORA_PATH_STATS": {
+     "loop": 0,
+     "padded": 256,
+     "grouped_mm": 0,
+     "padded_bucketed": 0
+    },
+    "PREFILL_BM_STATS": {
+     "16": 0,
+     "32": 140,
+     "64": 116,
+     "128": 0
+    },
+    "ROUTE_STATS": {
+     "fwd": 0,
+     "dgrad": 0,
+     "dense_fwd": 0,
+     "dense_dgrad": 0,
+     "decoded_fwd": 0,
+     "decoded_dgrad": 0
+    },
+    "FAST_TRAIN_STATS": {
+     "det_gather": 0
+    }
+   },
+   "losses": [
+    2.0733697414398193,
+    0.9426606297492981,
+    1.0674957036972046,
+    1.3943454027175903
+   ],
+   "losses_hex": [
+    "0x1.09642e0000000p+1",
+    "0x1.e2a46a0000000p-1",
+    "0x1.1147660000000p+0",
+    "0x1.64f3d20000000p+0"
+   ]
+  },
+  {
+   "step": 2,
+   "wall_s": 0.5766334649961209,
+   "loss": 1.3217671811580658,
+   "stagings": 31,
+   "peak_alloc": 2343802368,
+   "xmb": {
+    "dispatches": 0,
+    "micro_batches": 0
+   },
+   "kernel": {
+    "LORA_PATH_STATS": {
+     "loop": 0,
+     "padded": 256,
+     "grouped_mm": 0,
+     "padded_bucketed": 0
+    },
+    "PREFILL_BM_STATS": {
+     "16": 0,
+     "32": 20,
+     "64": 164,
+     "128": 72
+    },
+    "ROUTE_STATS": {
+     "fwd": 0,
+     "dgrad": 0,
+     "dense_fwd": 0,
+     "dense_dgrad": 0,
+     "decoded_fwd": 0,
+     "decoded_dgrad": 0
+    },
+    "FAST_TRAIN_STATS": {
+     "det_gather": 0
+    }
+   },
+   "losses": [
+    1.0224555730819702,
+    1.238141417503357,
+    1.290200114250183,
+    1.736271619796753
+   ],
+   "losses_hex": [
+    "0x1.05bfa60000000p+0",
+    "0x1.3cf6d60000000p+0",
+    "0x1.4a4a8e0000000p+0",
+    "0x1.bc7c4c0000000p+0"
+   ]
+  },
+  {
+   "step": 3,
+   "wall_s": 0.48697515699313954,
+   "loss": 1.4134069085121155,
+   "stagings": 31,
+   "peak_alloc": 2176924672,
+   "xmb": {
+    "dispatches": 0,
+    "micro_batches": 0
+   },
+   "kernel": {
+    "LORA_PATH_STATS": {
+     "loop": 0,
+     "padded": 256,
+     "grouped_mm": 0,
+     "padded_bucketed": 0
+    },
+    "PREFILL_BM_STATS": {
+     "16": 0,
+     "32": 20,
+     "64": 236,
+     "128": 0
+    },
+    "ROUTE_STATS": {
+     "fwd": 0,
+     "dgrad": 0,
+     "dense_fwd": 0,
+     "dense_dgrad": 0,
+     "decoded_fwd": 0,
+     "decoded_dgrad": 0
+    },
+    "FAST_TRAIN_STATS": {
+     "det_gather": 0
+    }
+   },
+   "losses": [
+    1.623755693435669,
+    1.4922974109649658,
+    1.3611456155776978,
+    1.1764289140701294
+   ],
+   "losses_hex": [
+    "0x1.9fae740000000p+0",
+    "0x1.7e07340000000p+0",
+    "0x1.5c740a0000000p+0",
+    "0x1.2d2a720000000p+0"
+   ]
+  },
+  {
+   "step": 4,
+   "wall_s": 0.45541506000154186,
+   "loss": 1.3260131478309631,
+   "stagings": 31,
+   "peak_alloc": 2134056448,
+   "xmb": {
+    "dispatches": 0,
+    "micro_batches": 0
+   },
+   "kernel": {
+    "LORA_PATH_STATS": {
+     "loop": 0,
+     "padded": 256,
+     "grouped_mm": 0,
+     "padded_bucketed": 0
+    },
+    "PREFILL_BM_STATS": {
+     "16": 0,
+     "32": 68,
+     "64": 188,
+     "128": 0
+    },
+    "ROUTE_STATS": {
+     "fwd": 0,
+     "dgrad": 0,
+     "dense_fwd": 0,
+     "dense_dgrad": 0,
+     "decoded_fwd": 0,
+     "decoded_dgrad": 0
+    },
+    "FAST_TRAIN_STATS": {
+     "det_gather": 0
+    }
+   },
+   "losses": [
+    1.3973578214645386,
+    1.4422423839569092,
+    1.2067334651947021,
+    1.2577189207077026
+   ],
+   "losses_hex": [
+    "0x1.65b93e0000000p+0",
+    "0x1.7136cc0000000p+0",
+    "0x1.34ec7c0000000p+0",
+    "0x1.41f9de0000000p+0"
+   ]
+  },
+  {
+   "step": 5,
+   "wall_s": 0.46139603600022383,
+   "loss": 1.6983878910541534,
+   "stagings": 31,
+   "peak_alloc": 2122956800,
+   "xmb": {
+    "dispatches": 0,
+    "micro_batches": 0
+   },
+   "kernel": {
+    "LORA_PATH_STATS": {
+     "loop": 0,
+     "padded": 256,
+     "grouped_mm": 0,
+     "padded_bucketed": 0
+    },
+    "PREFILL_BM_STATS": {
+     "16": 0,
+     "32": 0,
+     "64": 256,
+     "128": 0
+    },
+    "ROUTE_STATS": {
+     "fwd": 0,
+     "dgrad": 0,
+     "dense_fwd": 0,
+     "dense_dgrad": 0,
+     "decoded_fwd": 0,
+     "decoded_dgrad": 0
+    },
+    "FAST_TRAIN_STATS": {
+     "det_gather": 0
+    }
+   },
+   "losses": [
+    2.099608898162842,
+    1.6835368871688843,
+    1.273066520690918,
+    1.7373392581939697
+   ],
+   "losses_hex": [
+    "0x1.0cbffc0000000p+1",
+    "0x1.aefc460000000p+0",
+    "0x1.45e7b00000000p+0",
+    "0x1.bcc2440000000p+0"
+   ]
+  },
+  {
+   "step": 6,
+   "wall_s": 0.4445628470130032,
+   "loss": 1.0421798080205917,
+   "stagings": 31,
+   "peak_alloc": 2146267648,
+   "xmb": {
+    "dispatches": 0,
+    "micro_batches": 0
+   },
+   "kernel": {
+    "LORA_PATH_STATS": {
+     "loop": 0,
+     "padded": 256,
+     "grouped_mm": 0,
+     "padded_bucketed": 0
+    },
+    "PREFILL_BM_STATS": {
+     "16": 0,
+     "32": 128,
+     "64": 128,
+     "128": 0
+    },
+    "ROUTE_STATS": {
+     "fwd": 0,
+     "dgrad": 0,
+     "dense_fwd": 0,
+     "dense_dgrad": 0,
+     "decoded_fwd": 0,
+     "decoded_dgrad": 0
+    },
+    "FAST_TRAIN_STATS": {
+     "det_gather": 0
+    }
+   },
+   "losses": [
+    0.8237625360488892,
+    2.4899606704711914,
+    0.260766863822937,
+    0.5942291617393494
+   ],
+   "losses_hex": [
+    "0x1.a5c4340000000p-1",
+    "0x1.3eb7080000000p+1",
+    "0x1.0b06780000000p-2",
+    "0x1.303ece0000000p-1"
+   ]
+  },
+  {
+   "step": 7,
+   "wall_s": 0.4032933580019744,
+   "loss": 0.6668724045157433,
+   "stagings": 31,
+   "peak_alloc": 1994336256,
+   "xmb": {
+    "dispatches": 0,
+    "micro_batches": 0
+   },
+   "kernel": {
+    "LORA_PATH_STATS": {
+     "loop": 0,
+     "padded": 256,
+     "grouped_mm": 0,
+     "padded_bucketed": 0
+    },
+    "PREFILL_BM_STATS": {
+     "16": 16,
+     "32": 240,
+     "64": 0,
+     "128": 0
+    },
+    "ROUTE_STATS": {
+     "fwd": 0,
+     "dgrad": 0,
+     "dense_fwd": 0,
+     "dense_dgrad": 0,
+     "decoded_fwd": 0,
+     "decoded_dgrad": 0
+    },
+    "FAST_TRAIN_STATS": {
+     "det_gather": 0
+    }
+   },
+   "losses": [
+    0.5501781702041626,
+    0.34696874022483826,
+    1.0757050514221191,
+    0.694637656211853
+   ],
+   "losses_hex": [
+    "0x1.19b0f40000000p-1",
+    "0x1.634bc60000000p-2",
+    "0x1.1361680000000p+0",
+    "0x1.63a78c0000000p-1"
+   ]
+  },
+  {
+   "step": 8,
+   "wall_s": 0.4277307760057738,
+   "loss": 0.9668427407741547,
+   "stagings": 31,
+   "peak_alloc": 2125801984,
+   "xmb": {
+    "dispatches": 0,
+    "micro_batches": 0
+   },
+   "kernel": {
+    "LORA_PATH_STATS": {
+     "loop": 0,
+     "padded": 256,
+     "grouped_mm": 0,
+     "padded_bucketed": 0
+    },
+    "PREFILL_BM_STATS": {
+     "16": 0,
+     "32": 88,
+     "64": 168,
+     "128": 0
+    },
+    "ROUTE_STATS": {
+     "fwd": 0,
+     "dgrad": 0,
+     "dense_fwd": 0,
+     "dense_dgrad": 0,
+     "decoded_fwd": 0,
+     "decoded_dgrad": 0
+    },
+    "FAST_TRAIN_STATS": {
+     "det_gather": 0
+    }
+   },
+   "losses": [
+    1.0962687730789185,
+    0.5817736983299255,
+    1.555938959121704,
+    0.6333895325660706
+   ],
+   "losses_hex": [
+    "0x1.18a5120000000p+0",
+    "0x1.29de3e0000000p-1",
+    "0x1.8e52040000000p+0",
+    "0x1.444ba20000000p-1"
+   ]
+  },
+  {
+   "step": 9,
+   "wall_s": 0.45086815299873706,
+   "loss": 1.2228613793849945,
+   "stagings": 31,
+   "peak_alloc": 2239475200,
+   "xmb": {
+    "dispatches": 0,
+    "micro_batches": 0
+   },
+   "kernel": {
+    "LORA_PATH_STATS": {
+     "loop": 0,
+     "padded": 256,
+     "grouped_mm": 0,
+     "padded_bucketed": 0
+    },
+    "PREFILL_BM_STATS": {
+     "16": 0,
+     "32": 160,
+     "64": 88,
+     "128": 8
+    },
+    "ROUTE_STATS": {
+     "fwd": 0,
+     "dgrad": 0,
+     "dense_fwd": 0,
+     "dense_dgrad": 0,
+     "decoded_fwd": 0,
+     "decoded_dgrad": 0
+    },
+    "FAST_TRAIN_STATS": {
+     "det_gather": 0
+    }
+   },
+   "losses": [
+    1.4622284173965454,
+    0.9912006855010986,
+    1.540374755859375,
+    0.897641658782959
+   ],
+   "losses_hex": [
+    "0x1.76549a0000000p+0",
+    "0x1.fb7ea80000000p-1",
+    "0x1.8a56000000000p+0",
+    "0x1.cb97b00000000p-1"
+   ]
+  },
+  {
+   "step": 10,
+   "wall_s": 0.5390099860087503,
+   "loss": 1.2904939502477646,
+   "stagings": 31,
+   "peak_alloc": 2231301632,
+   "xmb": {
+    "dispatches": 0,
+    "micro_batches": 0
+   },
+   "kernel": {
+    "LORA_PATH_STATS": {
+     "loop": 0,
+     "padded": 256,
+     "grouped_mm": 0,
+     "padded_bucketed": 0
+    },
+    "PREFILL_BM_STATS": {
+     "16": 0,
+     "32": 16,
+     "64": 172,
+     "128": 68
+    },
+    "ROUTE_STATS": {
+     "fwd": 0,
+     "dgrad": 0,
+     "dense_fwd": 0,
+     "dense_dgrad": 0,
+     "decoded_fwd": 0,
+     "decoded_dgrad": 0
+    },
+    "FAST_TRAIN_STATS": {
+     "det_gather": 0
+    }
+   },
+   "losses": [
+    0.8001576066017151,
+    1.6849415302276611,
+    1.2401973009109497,
+    1.4366793632507324
+   ],
+   "losses_hex": [
+    "0x1.99ae420000000p-1",
+    "0x1.af58540000000p+0",
+    "0x1.3d7d920000000p+0",
+    "0x1.6fca380000000p+0"
+   ]
+  },
+  {
+   "step": 11,
+   "wall_s": 0.4801549719995819,
+   "loss": 1.346554458141327,
+   "stagings": 31,
+   "peak_alloc": 2251747328,
+   "xmb": {
+    "dispatches": 0,
+    "micro_batches": 0
+   },
+   "kernel": {
+    "LORA_PATH_STATS": {
+     "loop": 0,
+     "padded": 256,
+     "grouped_mm": 0,
+     "padded_bucketed": 0
+    },
+    "PREFILL_BM_STATS": {
+     "16": 0,
+     "32": 20,
+     "64": 212,
+     "128": 24
+    },
+    "ROUTE_STATS": {
+     "fwd": 0,
+     "dgrad": 0,
+     "dense_fwd": 0,
+     "dense_dgrad": 0,
+     "decoded_fwd": 0,
+     "decoded_dgrad": 0
+    },
+    "FAST_TRAIN_STATS": {
+     "det_gather": 0
+    }
+   },
+   "losses": [
+    1.8998334407806396,
+    1.5001404285430908,
+    1.1352205276489258,
+    0.8510234355926514
+   ],
+   "losses_hex": [
+    "0x1.e65b7c0000000p+0",
+    "0x1.8009340000000p+0",
+    "0x1.229dd00000000p+0",
+    "0x1.b3b9580000000p-1"
+   ]
+  },
+  {
+   "step": 12,
+   "wall_s": 0.4013197169988416,
+   "loss": 0.995776891708374,
+   "stagings": 31,
+   "peak_alloc": 2059774464,
+   "xmb": {
+    "dispatches": 0,
+    "micro_batches": 0
+   },
+   "kernel": {
+    "LORA_PATH_STATS": {
+     "loop": 0,
+     "padded": 256,
+     "grouped_mm": 0,
+     "padded_bucketed": 0
+    },
+    "PREFILL_BM_STATS": {
+     "16": 0,
+     "32": 236,
+     "64": 20,
+     "128": 0
+    },
+    "ROUTE_STATS": {
+     "fwd": 0,
+     "dgrad": 0,
+     "dense_fwd": 0,
+     "dense_dgrad": 0,
+     "decoded_fwd": 0,
+     "decoded_dgrad": 0
+    },
+    "FAST_TRAIN_STATS": {
+     "det_gather": 0
+    }
+   },
+   "losses": [
+    1.1097242832183838,
+    0.3425029516220093,
+    1.2379381656646729,
+    1.2929421663284302
+   ],
+   "losses_hex": [
+    "0x1.1c16e40000000p+0",
+    "0x1.5eb9180000000p-2",
+    "0x1.3ce9840000000p+0",
+    "0x1.4afe420000000p+0"
+   ]
+  },
+  {
+   "step": 13,
+   "wall_s": 0.4013931590016,
+   "loss": 1.225793644785881,
+   "stagings": 31,
+   "peak_alloc": 2066695168,
+   "xmb": {
+    "dispatches": 0,
+    "micro_batches": 0
+   },
+   "kernel": {
+    "LORA_PATH_STATS": {
+     "loop": 0,
+     "padded": 256,
+     "grouped_mm": 0,
+     "padded_bucketed": 0
+    },
+    "PREFILL_BM_STATS": {
+     "16": 0,
+     "32": 200,
+     "64": 56,
+     "128": 0
+    },
+    "ROUTE_STATS": {
+     "fwd": 0,
+     "dgrad": 0,
+     "dense_fwd": 0,
+     "dense_dgrad": 0,
+     "decoded_fwd": 0,
+     "decoded_dgrad": 0
+    },
+    "FAST_TRAIN_STATS": {
+     "det_gather": 0
+    }
+   },
+   "losses": [
+    1.0420817136764526,
+    1.3973133563995361,
+    1.6152245998382568,
+    0.8485549092292786
+   ],
+   "losses_hex": [
+    "0x1.0ac5de0000000p+0",
+    "0x1.65b6540000000p+0",
+    "0x1.9d7f5c0000000p+0",
+    "0x1.b275ca0000000p-1"
+   ]
+  },
+  {
+   "step": 14,
+   "wall_s": 0.3992424100142671,
+   "loss": 0.5513116642832756,
+   "stagings": 31,
+   "peak_alloc": 2073487360,
+   "xmb": {
+    "dispatches": 0,
+    "micro_batches": 0
+   },
+   "kernel": {
+    "LORA_PATH_STATS": {
+     "loop": 0,
+     "padded": 256,
+     "grouped_mm": 0,
+     "padded_bucketed": 0
+    },
+    "PREFILL_BM_STATS": {
+     "16": 0,
+     "32": 232,
+     "64": 24,
+     "128": 0
+    },
+    "ROUTE_STATS": {
+     "fwd": 0,
+     "dgrad": 0,
+     "dense_fwd": 0,
+     "dense_dgrad": 0,
+     "decoded_fwd": 0,
+     "decoded_dgrad": 0
+    },
+    "FAST_TRAIN_STATS": {
+     "det_gather": 0
+    }
+   },
+   "losses": [
+    0.6509996652603149,
+    0.7837666273117065,
+    0.3421497344970703,
+    0.4283306300640106
+   ],
+   "losses_hex": [
+    "0x1.4d4fd40000000p-1",
+    "0x1.9149dc0000000p-1",
+    "0x1.5e5c800000000p-2",
+    "0x1.b69c4e0000000p-2"
+   ]
+  },
+  {
+   "step": 15,
+   "wall_s": 0.41236216500692535,
+   "loss": 1.2284177541732788,
+   "stagings": 31,
+   "peak_alloc": 2132759040,
+   "xmb": {
+    "dispatches": 0,
+    "micro_batches": 0
+   },
+   "kernel": {
+    "LORA_PATH_STATS": {
+     "loop": 0,
+     "padded": 256,
+     "grouped_mm": 0,
+     "padded_bucketed": 0
+    },
+    "PREFILL_BM_STATS": {
+     "16": 0,
+     "32": 192,
+     "64": 64,
+     "128": 0
+    },
+    "ROUTE_STATS": {
+     "fwd": 0,
+     "dgrad": 0,
+     "dense_fwd": 0,
+     "dense_dgrad": 0,
+     "decoded_fwd": 0,
+     "decoded_dgrad": 0
+    },
+    "FAST_TRAIN_STATS": {
+     "det_gather": 0
+    }
+   },
+   "losses": [
+    0.8384362459182739,
+    1.864210844039917,
+    1.64432954788208,
+    0.5666943788528442
+   ],
+   "losses_hex": [
+    "0x1.ad47840000000p-1",
+    "0x1.dd3cec0000000p+0",
+    "0x1.a4f2c80000000p+0",
+    "0x1.2225c40000000p-1"
+   ]
+  },
+  {
+   "step": 16,
+   "wall_s": 0.3901023859943962,
+   "loss": 1.1220556646585464,
+   "stagings": 31,
+   "peak_alloc": 2000702976,
+   "xmb": {
+    "dispatches": 0,
+    "micro_batches": 0
+   },
+   "kernel": {
+    "LORA_PATH_STATS": {
+     "loop": 0,
+     "padded": 256,
+     "grouped_mm": 0,
+     "padded_bucketed": 0
+    },
+    "PREFILL_BM_STATS": {
+     "16": 0,
+     "32": 252,
+     "64": 4,
+     "128": 0
+    },
+    "ROUTE_STATS": {
+     "fwd": 0,
+     "dgrad": 0,
+     "dense_fwd": 0,
+     "dense_dgrad": 0,
+     "decoded_fwd": 0,
+     "decoded_dgrad": 0
+    },
+    "FAST_TRAIN_STATS": {
+     "det_gather": 0
+    }
+   },
+   "losses": [
+    1.185686469078064,
+    0.9069562554359436,
+    0.8943709135055542,
+    1.501209020614624
+   ],
+   "losses_hex": [
+    "0x1.2f89260000000p+0",
+    "0x1.d05c920000000p-1",
+    "0x1.c9eafc0000000p-1",
+    "0x1.804f3c0000000p+0"
+   ]
+  },
+  {
+   "step": 17,
+   "wall_s": 0.39383293998253066,
+   "loss": 1.0713784843683243,
+   "stagings": 31,
+   "peak_alloc": 2064161280,
+   "xmb": {
+    "dispatches": 0,
+    "micro_batches": 0
+   },
+   "kernel": {
+    "LORA_PATH_STATS": {
+     "loop": 0,
+     "padded": 256,
+     "grouped_mm": 0,
+     "padded_bucketed": 0
+    },
+    "PREFILL_BM_STATS": {
+     "16": 4,
+     "32": 236,
+     "64": 16,
+     "128": 0
+    },
+    "ROUTE_STATS": {
+     "fwd": 0,
+     "dgrad": 0,
+     "dense_fwd": 0,
+     "dense_dgrad": 0,
+     "decoded_fwd": 0,
+     "decoded_dgrad": 0
+    },
+    "FAST_TRAIN_STATS": {
+     "det_gather": 0
+    }
+   },
+   "losses": [
+    2.1219775676727295,
+    0.3601083755493164,
+    1.1339631080627441,
+    0.6694648861885071
+   ],
+   "losses_hex": [
+    "0x1.0f9cf60000000p+1",
+    "0x1.70c0400000000p-2",
+    "0x1.224b680000000p+0",
+    "0x1.56c41a0000000p-1"
+   ]
+  },
+  {
+   "step": 18,
+   "wall_s": 0.3995005289907567,
+   "loss": 0.5702128410339355,
+   "stagings": 31,
+   "peak_alloc": 2074561536,
+   "xmb": {
+    "dispatches": 0,
+    "micro_batches": 0
+   },
+   "kernel": {
+    "LORA_PATH_STATS": {
+     "loop": 0,
+     "padded": 256,
+     "grouped_mm": 0,
+     "padded_bucketed": 0
+    },
+    "PREFILL_BM_STATS": {
+     "16": 0,
+     "32": 160,
+     "64": 96,
+     "128": 0
+    },
+    "ROUTE_STATS": {
+     "fwd": 0,
+     "dgrad": 0,
+     "dense_fwd": 0,
+     "dense_dgrad": 0,
+     "decoded_fwd": 0,
+     "decoded_dgrad": 0
+    },
+    "FAST_TRAIN_STATS": {
+     "det_gather": 0
+    }
+   },
+   "losses": [
+    0.9058196544647217,
+    0.2882481515407562,
+    0.49051007628440857,
+    0.5962734818458557
+   ],
+   "losses_hex": [
+    "0x1.cfc7980000000p-1",
+    "0x1.272a860000000p-2",
+    "0x1.f648460000000p-2",
+    "0x1.314ac20000000p-1"
+   ]
+  },
+  {
+   "step": 19,
+   "wall_s": 0.42714638100005686,
+   "loss": 1.263666883111,
+   "stagings": 31,
+   "peak_alloc": 2108633600,
+   "xmb": {
+    "dispatches": 0,
+    "micro_batches": 0
+   },
+   "kernel": {
+    "LORA_PATH_STATS": {
+     "loop": 0,
+     "padded": 256,
+     "grouped_mm": 0,
+     "padded_bucketed": 0
+    },
+    "PREFILL_BM_STATS": {
+     "16": 0,
+     "32": 64,
+     "64": 192,
+     "128": 0
+    },
+    "ROUTE_STATS": {
+     "fwd": 0,
+     "dgrad": 0,
+     "dense_fwd": 0,
+     "dense_dgrad": 0,
+     "decoded_fwd": 0,
+     "decoded_dgrad": 0
+    },
+    "FAST_TRAIN_STATS": {
+     "det_gather": 0
+    }
+   },
+   "losses": [
+    0.46610385179519653,
+    2.5315005779266357,
+    0.5708614587783813,
+    1.4862016439437866
+   ],
+   "losses_hex": [
+    "0x1.dd4a540000000p-2",
+    "0x1.4408360000000p+1",
+    "0x1.2447f40000000p-1",
+    "0x1.7c77b60000000p+0"
+   ]
+  },
+  {
+   "step": 20,
+   "wall_s": 0.46514395899430383,
+   "loss": 1.6040933728218079,
+   "stagings": 31,
+   "peak_alloc": 2197497344,
+   "xmb": {
+    "dispatches": 0,
+    "micro_batches": 0
+   },
+   "kernel": {
+    "LORA_PATH_STATS": {
+     "loop": 0,
+     "padded": 256,
+     "grouped_mm": 0,
+     "padded_bucketed": 0
+    },
+    "PREFILL_BM_STATS": {
+     "16": 0,
+     "32": 4,
+     "64": 252,
+     "128": 0
+    },
+    "ROUTE_STATS": {
+     "fwd": 0,
+     "dgrad": 0,
+     "dense_fwd": 0,
+     "dense_dgrad": 0,
+     "decoded_fwd": 0,
+     "decoded_dgrad": 0
+    },
+    "FAST_TRAIN_STATS": {
+     "det_gather": 0
+    }
+   },
+   "losses": [
+    1.6290972232818604,
+    1.6655058860778809,
+    1.6046968698501587,
+    1.5170735120773315
+   ],
+   "losses_hex": [
+    "0x1.a10c840000000p+0",
+    "0x1.aa5e980000000p+0",
+    "0x1.9acd6a0000000p+0",
+    "0x1.845eee0000000p+0"
+   ]
+  },
+  {
+   "step": 21,
+   "wall_s": 0.43068994498753455,
+   "loss": 1.395337924361229,
+   "stagings": 31,
+   "peak_alloc": 2107194880,
+   "xmb": {
+    "dispatches": 0,
+    "micro_batches": 0
+   },
+   "kernel": {
+    "LORA_PATH_STATS": {
+     "loop": 0,
+     "padded": 256,
+     "grouped_mm": 0,
+     "padded_bucketed": 0
+    },
+    "PREFILL_BM_STATS": {
+     "16": 0,
+     "32": 128,
+     "64": 128,
+     "128": 0
+    },
+    "ROUTE_STATS": {
+     "fwd": 0,
+     "dgrad": 0,
+     "dense_fwd": 0,
+     "dense_dgrad": 0,
+     "decoded_fwd": 0,
+     "decoded_dgrad": 0
+    },
+    "FAST_TRAIN_STATS": {
+     "det_gather": 0
+    }
+   },
+   "losses": [
+    0.9856207966804504,
+    1.5221590995788574,
+    1.4975016117095947,
+    1.5760701894760132
+   ],
+   "losses_hex": [
+    "0x1.f8a34a0000000p-1",
+    "0x1.85ac380000000p+0",
+    "0x1.7f5c440000000p+0",
+    "0x1.9379560000000p+0"
+   ]
+  },
+  {
+   "step": 22,
+   "wall_s": 0.43487875899882056,
+   "loss": 1.5014727711677551,
+   "stagings": 31,
+   "peak_alloc": 2066424832,
+   "xmb": {
+    "dispatches": 0,
+    "micro_batches": 0
+   },
+   "kernel": {
+    "LORA_PATH_STATS": {
+     "loop": 0,
+     "padded": 256,
+     "grouped_mm": 0,
+     "padded_bucketed": 0
+    },
+    "PREFILL_BM_STATS": {
+     "16": 0,
+     "32": 204,
+     "64": 52,
+     "128": 0
+    },
+    "ROUTE_STATS": {
+     "fwd": 0,
+     "dgrad": 0,
+     "dense_fwd": 0,
+     "dense_dgrad": 0,
+     "decoded_fwd": 0,
+     "decoded_dgrad": 0
+    },
+    "FAST_TRAIN_STATS": {
+     "det_gather": 0
+    }
+   },
+   "losses": [
+    1.5349940061569214,
+    1.3354136943817139,
+    1.9083120822906494,
+    1.2271713018417358
+   ],
+   "losses_hex": [
+    "0x1.88f55e0000000p+0",
+    "0x1.55ddac0000000p+0",
+    "0x1.e887240000000p+0",
+    "0x1.3a27e60000000p+0"
+   ]
+  },
+  {
+   "step": 23,
+   "wall_s": 0.43496856099227443,
+   "loss": 1.2580482363700867,
+   "stagings": 31,
+   "peak_alloc": 2138217472,
+   "xmb": {
+    "dispatches": 0,
+    "micro_batches": 0
+   },
+   "kernel": {
+    "LORA_PATH_STATS": {
+     "loop": 0,
+     "padded": 256,
+     "grouped_mm": 0,
+     "padded_bucketed": 0
+    },
+    "PREFILL_BM_STATS": {
+     "16": 0,
+     "32": 188,
+     "64": 68,
+     "128": 0
+    },
+    "ROUTE_STATS": {
+     "fwd": 0,
+     "dgrad": 0,
+     "dense_fwd": 0,
+     "dense_dgrad": 0,
+     "decoded_fwd": 0,
+     "decoded_dgrad": 0
+    },
+    "FAST_TRAIN_STATS": {
+     "det_gather": 0
+    }
+   },
+   "losses": [
+    1.4785716533660889,
+    1.3063316345214844,
+    0.5301007032394409,
+    1.7171889543533325
+   ],
+   "losses_hex": [
+    "0x1.7a83ac0000000p+0",
+    "0x1.4e6bc00000000p+0",
+    "0x1.0f695c0000000p-1",
+    "0x1.b799b20000000p+0"
+   ]
+  },
+  {
+   "step": 24,
+   "wall_s": 0.42311063001397997,
+   "loss": 1.009228840470314,
+   "stagings": 31,
+   "peak_alloc": 2091371008,
+   "xmb": {
+    "dispatches": 0,
+    "micro_batches": 0
+   },
+   "kernel": {
+    "LORA_PATH_STATS": {
+     "loop": 0,
+     "padded": 256,
+     "grouped_mm": 0,
+     "padded_bucketed": 0
+    },
+    "PREFILL_BM_STATS": {
+     "16": 0,
+     "32": 144,
+     "64": 112,
+     "128": 0
+    },
+    "ROUTE_STATS": {
+     "fwd": 0,
+     "dgrad": 0,
+     "dense_fwd": 0,
+     "dense_dgrad": 0,
+     "decoded_fwd": 0,
+     "decoded_dgrad": 0
+    },
+    "FAST_TRAIN_STATS": {
+     "det_gather": 0
+    }
+   },
+   "losses": [
+    0.28596270084381104,
+    0.924655020236969,
+    1.2820409536361694,
+    1.5442566871643066
+   ],
+   "losses_hex": [
+    "0x1.24d3680000000p-2",
+    "0x1.d96c620000000p-1",
+    "0x1.4833d60000000p+0",
+    "0x1.8b54680000000p+0"
+   ]
+  },
+  {
+   "step": 25,
+   "wall_s": 0.4856689070002176,
+   "loss": 1.652837187051773,
+   "stagings": 31,
+   "peak_alloc": 2169431552,
+   "xmb": {
+    "dispatches": 0,
+    "micro_batches": 0
+   },
+   "kernel": {
+    "LORA_PATH_STATS": {
+     "loop": 0,
+     "padded": 256,
+     "grouped_mm": 0,
+     "padded_bucketed": 0
+    },
+    "PREFILL_BM_STATS": {
+     "16": 0,
+     "32": 0,
+     "64": 256,
+     "128": 0
+    },
+    "ROUTE_STATS": {
+     "fwd": 0,
+     "dgrad": 0,
+     "dense_fwd": 0,
+     "dense_dgrad": 0,
+     "decoded_fwd": 0,
+     "decoded_dgrad": 0
+    },
+    "FAST_TRAIN_STATS": {
+     "det_gather": 0
+    }
+   },
+   "losses": [
+    1.2280974388122559,
+    2.418950319290161,
+    1.6622563600540161,
+    1.3020446300506592
+   ],
+   "losses_hex": [
+    "0x1.3a64980000000p+0",
+    "0x1.35a02a0000000p+1",
+    "0x1.a989a20000000p+0",
+    "0x1.4d52cc0000000p+0"
+   ]
+  },
+  {
+   "step": 26,
+   "wall_s": 0.4352986740123015,
+   "loss": 1.5866091847419739,
+   "stagings": 31,
+   "peak_alloc": 2139256832,
+   "xmb": {
+    "dispatches": 0,
+    "micro_batches": 0
+   },
+   "kernel": {
+    "LORA_PATH_STATS": {
+     "loop": 0,
+     "padded": 256,
+     "grouped_mm": 0,
+     "padded_bucketed": 0
+    },
+    "PREFILL_BM_STATS": {
+     "16": 0,
+     "32": 140,
+     "64": 116,
+     "128": 0
+    },
+    "ROUTE_STATS": {
+     "fwd": 0,
+     "dgrad": 0,
+     "dense_fwd": 0,
+     "dense_dgrad": 0,
+     "decoded_fwd": 0,
+     "decoded_dgrad": 0
+    },
+    "FAST_TRAIN_STATS": {
+     "det_gather": 0
+    }
+   },
+   "losses": [
+    1.715736746788025,
+    1.6118189096450806,
+    1.6177897453308105,
+    1.4010913372039795
+   ],
+   "losses_hex": [
+    "0x1.b73a860000000p+0",
+    "0x1.9ca02a0000000p+0",
+    "0x1.9e27780000000p+0",
+    "0x1.66adec0000000p+0"
+   ]
+  },
+  {
+   "step": 27,
+   "wall_s": 0.442871223014663,
+   "loss": 1.372421681880951,
+   "stagings": 31,
+   "peak_alloc": 2110398464,
+   "xmb": {
+    "dispatches": 0,
+    "micro_batches": 0
+   },
+   "kernel": {
+    "LORA_PATH_STATS": {
+     "loop": 0,
+     "padded": 256,
+     "grouped_mm": 0,
+     "padded_bucketed": 0
+    },
+    "PREFILL_BM_STATS": {
+     "16": 0,
+     "32": 100,
+     "64": 156,
+     "128": 0
+    },
+    "ROUTE_STATS": {
+     "fwd": 0,
+     "dgrad": 0,
+     "dense_fwd": 0,
+     "dense_dgrad": 0,
+     "decoded_fwd": 0,
+     "decoded_dgrad": 0
+    },
+    "FAST_TRAIN_STATS": {
+     "det_gather": 0
+    }
+   },
+   "losses": [
+    0.8004614114761353,
+    1.7292530536651611,
+    1.7954109907150269,
+    1.1645612716674805
+   ],
+   "losses_hex": [
+    "0x1.99d6140000000p-1",
+    "0x1.bab0540000000p+0",
+    "0x1.cba00e0000000p+0",
+    "0x1.2a20b00000000p+0"
+   ]
+  },
+  {
+   "step": 28,
+   "wall_s": 0.410533962000045,
+   "loss": 1.4853675812482834,
+   "stagings": 31,
+   "peak_alloc": 2044054528,
+   "xmb": {
+    "dispatches": 0,
+    "micro_batches": 0
+   },
+   "kernel": {
+    "LORA_PATH_STATS": {
+     "loop": 0,
+     "padded": 256,
+     "grouped_mm": 0,
+     "padded_bucketed": 0
+    },
+    "PREFILL_BM_STATS": {
+     "16": 8,
+     "32": 232,
+     "64": 16,
+     "128": 0
+    },
+    "ROUTE_STATS": {
+     "fwd": 0,
+     "dgrad": 0,
+     "dense_fwd": 0,
+     "dense_dgrad": 0,
+     "decoded_fwd": 0,
+     "decoded_dgrad": 0
+    },
+    "FAST_TRAIN_STATS": {
+     "det_gather": 0
+    }
+   },
+   "losses": [
+    0.5752895474433899,
+    1.6712630987167358,
+    1.2654361724853516,
+    2.4294815063476562
+   ],
+   "losses_hex": [
+    "0x1.268c5a0000000p-1",
+    "0x1.abd7e60000000p+0",
+    "0x1.43f3a00000000p+0",
+    "0x1.36f9400000000p+1"
+   ]
+  },
+  {
+   "step": 29,
+   "wall_s": 0.41958293299830984,
+   "loss": 0.8922760188579559,
+   "stagings": 31,
+   "peak_alloc": 2052196864,
+   "xmb": {
+    "dispatches": 0,
+    "micro_batches": 0
+   },
+   "kernel": {
+    "LORA_PATH_STATS": {
+     "loop": 0,
+     "padded": 256,
+     "grouped_mm": 0,
+     "padded_bucketed": 0
+    },
+    "PREFILL_BM_STATS": {
+     "16": 0,
+     "32": 256,
+     "64": 0,
+     "128": 0
+    },
+    "ROUTE_STATS": {
+     "fwd": 0,
+     "dgrad": 0,
+     "dense_fwd": 0,
+     "dense_dgrad": 0,
+     "decoded_fwd": 0,
+     "decoded_dgrad": 0
+    },
+    "FAST_TRAIN_STATS": {
+     "det_gather": 0
+    }
+   },
+   "losses": [
+    0.9020348191261292,
+    0.9758533239364624,
+    0.529130756855011,
+    1.1620851755142212
+   ],
+   "losses_hex": [
+    "0x1.cdd7820000000p-1",
+    "0x1.f3a30c0000000p-1",
+    "0x1.0eea3a0000000p-1",
+    "0x1.297e6a0000000p+0"
+   ]
+  },
+  {
+   "step": 30,
+   "wall_s": 0.4173289600003045,
+   "loss": 1.2575886398553848,
+   "stagings": 31,
+   "peak_alloc": 2041290240,
+   "xmb": {
+    "dispatches": 0,
+    "micro_batches": 0
+   },
+   "kernel": {
+    "LORA_PATH_STATS": {
+     "loop": 0,
+     "padded": 256,
+     "grouped_mm": 0,
+     "padded_bucketed": 0
+    },
+    "PREFILL_BM_STATS": {
+     "16": 4,
+     "32": 228,
+     "64": 24,
+     "128": 0
+    },
+    "ROUTE_STATS": {
+     "fwd": 0,
+     "dgrad": 0,
+     "dense_fwd": 0,
+     "dense_dgrad": 0,
+     "decoded_fwd": 0,
+     "decoded_dgrad": 0
+    },
+    "FAST_TRAIN_STATS": {
+     "det_gather": 0
+    }
+   },
+   "losses": [
+    1.772448182106018,
+    1.3189507722854614,
+    0.5703946948051453,
+    1.3685609102249146
+   ],
+   "losses_hex": [
+    "0x1.c5bf2a0000000p+0",
+    "0x1.51a6c20000000p+0",
+    "0x1.240ac60000000p-1",
+    "0x1.5e5a020000000p+0"
+   ]
+  },
+  {
+   "step": 31,
+   "wall_s": 0.4322488309990149,
+   "loss": 0.9807978942990303,
+   "stagings": 31,
+   "peak_alloc": 2096461824,
+   "xmb": {
+    "dispatches": 0,
+    "micro_batches": 0
+   },
+   "kernel": {
+    "LORA_PATH_STATS": {
+     "loop": 0,
+     "padded": 256,
+     "grouped_mm": 0,
+     "padded_bucketed": 0
+    },
+    "PREFILL_BM_STATS": {
+     "16": 4,
+     "32": 124,
+     "64": 128,
+     "128": 0
+    },
+    "ROUTE_STATS": {
+     "fwd": 0,
+     "dgrad": 0,
+     "dense_fwd": 0,
+     "dense_dgrad": 0,
+     "decoded_fwd": 0,
+     "decoded_dgrad": 0
+    },
+    "FAST_TRAIN_STATS": {
+     "det_gather": 0
+    }
+   },
+   "losses": [
+    0.2898564636707306,
+    1.1294476985931396,
+    1.1548527479171753,
+    1.3490346670150757
+   ],
+   "losses_hex": [
+    "0x1.28d0220000000p-2",
+    "0x1.21237c0000000p+0",
+    "0x1.27a46e0000000p+0",
+    "0x1.595a560000000p+0"
+   ]
+  },
+  {
+   "step": 32,
+   "wall_s": 0.44285615801345557,
+   "loss": 1.347113847732544,
+   "stagings": 31,
+   "peak_alloc": 2099422720,
+   "xmb": {
+    "dispatches": 0,
+    "micro_batches": 0
+   },
+   "kernel": {
+    "LORA_PATH_STATS": {
+     "loop": 0,
+     "padded": 256,
+     "grouped_mm": 0,
+     "padded_bucketed": 0
+    },
+    "PREFILL_BM_STATS": {
+     "16": 0,
+     "32": 56,
+     "64": 200,
+     "128": 0
+    },
+    "ROUTE_STATS": {
+     "fwd": 0,
+     "dgrad": 0,
+     "dense_fwd": 0,
+     "dense_dgrad": 0,
+     "decoded_fwd": 0,
+     "decoded_dgrad": 0
+    },
+    "FAST_TRAIN_STATS": {
+     "det_gather": 0
+    }
+   },
+   "losses": [
+    1.3617829084396362,
+    1.6673022508621216,
+    1.1973742246627808,
+    1.1619960069656372
+   ],
+   "losses_hex": [
+    "0x1.5c9dce0000000p+0",
+    "0x1.aad4520000000p+0",
+    "0x1.32871e0000000p+0",
+    "0x1.2978920000000p+0"
+   ]
+  },
+  {
+   "step": 33,
+   "wall_s": 0.5478913750121137,
+   "loss": 1.707193911075592,
+   "stagings": 31,
+   "peak_alloc": 2434549248,
+   "xmb": {
+    "dispatches": 0,
+    "micro_batches": 0
+   },
+   "kernel": {
+    "LORA_PATH_STATS": {
+     "loop": 0,
+     "padded": 256,
+     "grouped_mm": 0,
+     "padded_bucketed": 0
+    },
+    "PREFILL_BM_STATS": {
+     "16": 0,
+     "32": 92,
+     "64": 100,
+     "128": 64
+    },
+    "ROUTE_STATS": {
+     "fwd": 0,
+     "dgrad": 0,
+     "dense_fwd": 0,
+     "dense_dgrad": 0,
+     "decoded_fwd": 0,
+     "decoded_dgrad": 0
+    },
+    "FAST_TRAIN_STATS": {
+     "det_gather": 0
+    }
+   },
+   "losses": [
+    1.6951287984848022,
+    1.725351095199585,
+    2.050644874572754,
+    1.357650876045227
+   ],
+   "losses_hex": [
+    "0x1.b1f3f60000000p+0",
+    "0x1.b9b09c0000000p+0",
+    "0x1.067b880000000p+1",
+    "0x1.5b8f020000000p+0"
+   ]
+  }
+ ],
+ "det_gather_env": null,
+ "step0_losses": [
+  1.2314679622650146,
+  1.750620722770691,
+  1.4086679220199585,
+  1.655953288078308
+ ],
+ "step0_hex": [
+  "0x1.3b417c0000000p+0",
+  "0x1.c028ae0000000p+0",
+  "0x1.689e760000000p+0",
+  "0x1.a7ec8e0000000p+0"
+ ],
+ "heldout": 1.0175688597373664,
+ "heldout_hex": "0x1.047f648e00000p+0",
+ "router_calls": [
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null
+ ]
+}

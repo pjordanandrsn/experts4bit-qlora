@@ -1,0 +1,84 @@
+[21:01:47]   host CPUs: 64 visible, quota 15.36, torch threads 32, OMP_NUM_THREADS=None
+[21:01:47]   checkpoint: local directory /root/.cache/huggingface/hub/models--allenai--OLMoE-1B-7B-0924-Instruct/snapshots/7f1c97f440f06ce36705e4f2b843edb5925f4498
+[21:01:47]   fusing + quantizing experts (up to 16x64) to nf4 (streaming)...
+[21:01:47]   host-side fuse: intra-op threads 32 -> 16 (the container's CPU quota / affinity)
+[21:01:52]   quantized experts on 16/16 MoE layers (64 experts each)
+[21:01:52]   offloaded 16 layers' 4-bit experts to pinned CPU RAM (streamed to GPU one layer at a time during train/eval)
+[21:01:52] offload env: PCIe NVIDIA GeForce RTX 5090, 5, 5, 16, 16
+[21:01:52] offload env: pinned H2D ceiling 41.11 GB/s (256 MB x 20)
+[21:01:52] offload env: pageable H2D ceiling 25.45 GB/s (256 MB x 20)
+[21:01:52]   loading non-expert weights (attention/embeddings/router/norms/dense-mlp)...
+FRP_LOAD {"process": "frl", "class": "OlmoeForCausalLM", "seconds": 6.6, "n_fast": 16, "n_offloaded": 16}
+XMB_WARMUP {"moe_group": 1, "losses": [1.2563098669052124, 1.7482417821884155, 1.4099457263946533, 1.6555625200271606], "stagings": 112, "guard": null}
+XMB_WARMUP {"moe_group": 2, "losses": [1.2563098669052124, 1.7482417821884155, 1.4099457263946533, 1.6555625200271606], "stagings": 176, "guard": {"moe_group": 2, "equal": true, "max_abs_diff": 0.0, "max_rel_diff": 0.0, "grouped": [1.2563098669052124, 1.7482417821884155, 1.4099457263946533, 1.6555625200271606], "stock": [1.2563098669052124, 1.7482417821884155, 1.4099457263946533, 1.6555625200271606]}}
+XMB_WARMUP {"moe_group": 4, "losses": [1.2563098669052124, 1.7482417821884155, 1.4099457263946533, 1.6555625200271606], "stagings": 176, "guard": {"moe_group": 4, "equal": true, "max_abs_diff": 0.0, "max_rel_diff": 0.0, "grouped": [1.2563098669052124, 1.7482417821884155, 1.4099457263946533, 1.6555625200271606], "stock": [1.2563098669052124, 1.7482417821884155, 1.4099457263946533, 1.6555625200271606]}}
+XMB_STEP {"step": 0, "wall_s": 0.47768044599797577, "loss": 1.5175149738788605, "stagings": 32, "peak_alloc": 2015405056}
+XMB_STEP {"step": 1, "wall_s": 0.42309921198466327, "loss": 1.3731003403663635, "stagings": 31, "peak_alloc": 2053278720}
+XMB_STEP {"step": 2, "wall_s": 0.569695860001957, "loss": 1.3211172223091125, "stagings": 31, "peak_alloc": 2352283648}
+XMB_STEP {"step": 3, "wall_s": 0.4755134269944392, "loss": 1.4095072448253632, "stagings": 31, "peak_alloc": 2185373696}
+XMB_STEP {"step": 4, "wall_s": 0.44356120900192764, "loss": 1.3234257102012634, "stagings": 31, "peak_alloc": 2142495744}
+XMB_STEP {"step": 5, "wall_s": 0.4504705260042101, "loss": 1.6906972825527191, "stagings": 31, "peak_alloc": 2131390976}
+XMB_STEP {"step": 6, "wall_s": 0.4385074770107167, "loss": 1.0329759828746319, "stagings": 31, "peak_alloc": 2154708992}
+XMB_STEP {"step": 7, "wall_s": 0.43143932599923573, "loss": 0.6774124205112457, "stagings": 31, "peak_alloc": 2002733056}
+XMB_STEP {"step": 8, "wall_s": 0.451055280995206, "loss": 0.9653070271015167, "stagings": 31, "peak_alloc": 2134236672}
+XMB_STEP {"step": 9, "wall_s": 0.4809224820055533, "loss": 1.2176132798194885, "stagings": 31, "peak_alloc": 2247937536}
+XMB_STEP {"step": 10, "wall_s": 0.5526243779895594, "loss": 1.290174126625061, "stagings": 31, "peak_alloc": 2239765504}
+XMB_STEP {"step": 11, "wall_s": 0.49860516100306995, "loss": 1.3539546877145767, "stagings": 31, "peak_alloc": 2260211200}
+XMB_STEP {"step": 12, "wall_s": 0.4342012589913793, "loss": 0.9970474690198898, "stagings": 31, "peak_alloc": 2067544576}
+XMB_STEP {"step": 13, "wall_s": 0.43094661500072107, "loss": 1.220394566655159, "stagings": 31, "peak_alloc": 2075116032}
+XMB_STEP {"step": 14, "wall_s": 0.4321045260003302, "loss": 0.5510191693902016, "stagings": 31, "peak_alloc": 2081910272}
+XMB_STEP {"step": 15, "wall_s": 0.4433354560023872, "loss": 1.2167177647352219, "stagings": 31, "peak_alloc": 2141195264}
+XMB_STEP {"step": 16, "wall_s": 0.4261928730120417, "loss": 1.1099939793348312, "stagings": 31, "peak_alloc": 2009099776}
+XMB_STEP {"step": 17, "wall_s": 0.42962974299734924, "loss": 1.062155358493328, "stagings": 31, "peak_alloc": 2072581632}
+XMB_STEP {"step": 18, "wall_s": 0.43443897599354386, "loss": 0.5723055452108383, "stagings": 31, "peak_alloc": 2082345472}
+XMB_STEP {"step": 19, "wall_s": 0.4498173900065012, "loss": 1.2978203371167183, "stagings": 31, "peak_alloc": 2117067264}
+XMB_STEP {"step": 20, "wall_s": 0.47573636801098473, "loss": 1.6050245761871338, "stagings": 31, "peak_alloc": 2205952000}
+XMB_STEP {"step": 21, "wall_s": 0.4441808720002882, "loss": 1.3907727301120758, "stagings": 31, "peak_alloc": 2116278272}
+XMB_STEP {"step": 22, "wall_s": 0.4358448499988299, "loss": 1.5253449380397797, "stagings": 31, "peak_alloc": 2070953472}
+XMB_STEP {"step": 23, "wall_s": 0.44857806198706385, "loss": 1.2626907378435135, "stagings": 31, "peak_alloc": 2146656256}
+XMB_STEP {"step": 24, "wall_s": 0.4360819220019039, "loss": 1.0119558945298195, "stagings": 31, "peak_alloc": 2099799040}
+XMB_STEP {"step": 25, "wall_s": 0.48763561599480454, "loss": 1.6553912162780762, "stagings": 31, "peak_alloc": 2178523648}
+XMB_STEP {"step": 26, "wall_s": 0.4441225979971932, "loss": 1.6159727275371552, "stagings": 31, "peak_alloc": 2147699712}
+XMB_STEP {"step": 27, "wall_s": 0.44754713799920864, "loss": 1.376380816102028, "stagings": 31, "peak_alloc": 2116191744}
+XMB_STEP {"step": 28, "wall_s": 0.43019462199299596, "loss": 1.4636071622371674, "stagings": 31, "peak_alloc": 2052474368}
+XMB_STEP {"step": 29, "wall_s": 0.42844828400120605, "loss": 0.9007362425327301, "stagings": 31, "peak_alloc": 2060618240}
+XMB_STEP {"step": 30, "wall_s": 0.4327923649980221, "loss": 1.2517124265432358, "stagings": 31, "peak_alloc": 2049711616}
+XMB_STEP {"step": 31, "wall_s": 0.43747476700809784, "loss": 0.9827804863452911, "stagings": 31, "peak_alloc": 2104890368}
+XMB_STEP {"step": 32, "wall_s": 0.4470376280078199, "loss": 1.3473618030548096, "stagings": 31, "peak_alloc": 2107851264}
+XMB_STEP {"step": 33, "wall_s": 0.5509898949967464, "loss": 1.699565440416336, "stagings": 31, "peak_alloc": 2453749248}
+FRP_ARM {"tag": "F1-01", "moe_group": 1, "option": true, "heldout": 1.025687170214951, "oom": null, "error": null}
+XMB_STEP {"step": 0, "wall_s": 0.3948229069937952, "loss": 1.5175149738788605, "stagings": 32, "peak_alloc": 2433860608}
+XMB_STEP {"step": 1, "wall_s": 0.3120881850045407, "loss": 1.37362639605999, "stagings": 31, "peak_alloc": 2325231616}
+XMB_STEP {"step": 2, "wall_s": 0.4747321659961017, "loss": 1.3217800855636597, "stagings": 31, "peak_alloc": 2883739136}
+XMB_STEP {"step": 3, "wall_s": 0.4116660509898793, "loss": 1.4120870530605316, "stagings": 31, "peak_alloc": 2704803328}
+XMB_STEP {"step": 4, "wall_s": 0.36664588801795617, "loss": 1.3247763812541962, "stagings": 31, "peak_alloc": 2627512832}
+XMB_STEP {"step": 5, "wall_s": 0.37635703600244597, "loss": 1.6911689043045044, "stagings": 31, "peak_alloc": 2656878592}
+XMB_STEP {"step": 6, "wall_s": 0.33116540001356043, "loss": 1.0333641916513443, "stagings": 31, "peak_alloc": 2467485696}
+XMB_STEP {"step": 7, "wall_s": 0.27291906300524715, "loss": 0.668163537979126, "stagings": 31, "peak_alloc": 2152842240}
+XMB_STEP {"step": 8, "wall_s": 0.3401185459952103, "loss": 0.9691092222929001, "stagings": 31, "peak_alloc": 2500183552}
+XMB_STEP {"step": 9, "wall_s": 0.35429642999952193, "loss": 1.2192243039608002, "stagings": 31, "peak_alloc": 2571140096}
+XMB_STEP {"step": 10, "wall_s": 0.45715716399718076, "loss": 1.2905223220586777, "stagings": 31, "peak_alloc": 2915613184}
+XMB_STEP {"step": 11, "wall_s": 0.3916127639968181, "loss": 1.3538112491369247, "stagings": 31, "peak_alloc": 2653016576}
+XMB_STEP {"step": 12, "wall_s": 0.2902497069881065, "loss": 0.9960014298558235, "stagings": 31, "peak_alloc": 2330455552}
+XMB_STEP {"step": 13, "wall_s": 0.30613536600139923, "loss": 1.2203520387411118, "stagings": 31, "peak_alloc": 2364276224}
+XMB_STEP {"step": 14, "wall_s": 0.2773711179906968, "loss": 0.5424834415316582, "stagings": 31, "peak_alloc": 2293837824}
+XMB_STEP {"step": 15, "wall_s": 0.2907437550020404, "loss": 1.2468935549259186, "stagings": 31, "peak_alloc": 2321632256}
+XMB_STEP {"step": 16, "wall_s": 0.2731093459879048, "loss": 1.1156440675258636, "stagings": 31, "peak_alloc": 2216551424}
+XMB_STEP {"step": 17, "wall_s": 0.2737113649782259, "loss": 1.0602151304483414, "stagings": 31, "peak_alloc": 2251971072}
+XMB_STEP {"step": 18, "wall_s": 0.30342613700486254, "loss": 0.5674592703580856, "stagings": 31, "peak_alloc": 2353409536}
+XMB_STEP {"step": 19, "wall_s": 0.35399443298229016, "loss": 1.3178734853863716, "stagings": 31, "peak_alloc": 2473398272}
+XMB_STEP {"step": 20, "wall_s": 0.38931717198283877, "loss": 1.5999109148979187, "stagings": 31, "peak_alloc": 2551189504}
+XMB_STEP {"step": 21, "wall_s": 0.3326074650103692, "loss": 1.392519235610962, "stagings": 31, "peak_alloc": 2452950016}
+XMB_STEP {"step": 22, "wall_s": 0.3156141689833021, "loss": 1.523707240819931, "stagings": 31, "peak_alloc": 2384692736}
+XMB_STEP {"step": 23, "wall_s": 0.322786766992067, "loss": 1.2460743188858032, "stagings": 31, "peak_alloc": 2429026304}
+XMB_STEP {"step": 24, "wall_s": 0.3156921419868013, "loss": 1.0092442780733109, "stagings": 31, "peak_alloc": 2402244608}
+XMB_STEP {"step": 25, "wall_s": 0.4098747579846531, "loss": 1.6560486853122711, "stagings": 31, "peak_alloc": 2811886080}
+XMB_STEP {"step": 26, "wall_s": 0.3236920750059653, "loss": 1.5998745262622833, "stagings": 31, "peak_alloc": 2403600384}
+XMB_STEP {"step": 27, "wall_s": 0.34697250499448273, "loss": 1.3765445798635483, "stagings": 31, "peak_alloc": 2502320128}
+XMB_STEP {"step": 28, "wall_s": 0.2727552559954347, "loss": 1.4856688529253006, "stagings": 31, "peak_alloc": 2253206016}
+XMB_STEP {"step": 29, "wall_s": 0.3084884499985492, "loss": 0.8965489417314529, "stagings": 31, "peak_alloc": 2387189248}
+XMB_STEP {"step": 30, "wall_s": 0.26779404398985207, "loss": 1.252196729183197, "stagings": 31, "peak_alloc": 2265603072}
+XMB_STEP {"step": 31, "wall_s": 0.32226813600573223, "loss": 0.9784989282488823, "stagings": 31, "peak_alloc": 2430465024}
+XMB_STEP {"step": 32, "wall_s": 0.3489266319957096, "loss": 1.3479490280151367, "stagings": 31, "peak_alloc": 2539832320}
+XMB_STEP {"step": 33, "wall_s": 0.42956559800950345, "loss": 1.707685261964798, "stagings": 31, "peak_alloc": 2787190784}
+FRP_ARM {"tag": "F4-01", "moe_group": 4, "option": true, "heldout": 1.0186125482432544, "oom": null, "error": null}

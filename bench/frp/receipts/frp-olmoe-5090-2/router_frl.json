@@ -1,0 +1,327 @@
+{
+ "variant": "frl",
+ "rounds_run": 2,
+ "stopped_by_deadline": false,
+ "deadline_epoch": 1797634660.0,
+ "receipt": {
+  "router": "fp32",
+  "FRL_ROUTER": null,
+  "probe_dtype": "torch.bfloat16",
+  "switch": {
+   "router": "fp32",
+   "probe": {
+    "weights_dtype": "torch.bfloat16",
+    "logits_dtype": "torch.bfloat16",
+    "indices_dtype": "torch.int64",
+    "tokens": 64,
+    "seed": 2224,
+    "layers": 16
+   },
+   "gradient_checkpointing_at_switch": false,
+   "router_hooks_at_switch": 0
+  },
+  "tf32_at_start": {
+   "allow_tf32": false,
+   "float32_matmul_precision": "highest"
+  },
+  "tf32_at_receipt": {
+   "allow_tf32": false,
+   "float32_matmul_precision": "highest"
+  },
+  "copies": {
+   "xfr_box.py": "eda30bfff5c4a56a0bd5d7bddce50483f9b9b74dd209cdd67223abc3d538b64e",
+   "frl_router.py": "d7626f7760fd7a8fdf17f2a14120f930ddf80514c97b68bede4062f6738b8d7d",
+   "p140_box.py": "47e887de17a3827e503199a4fba18464f7012290d23e81d0a5ed2b82cde7368a"
+  },
+  "evidence": [
+   {
+    "layer": 0,
+    "rebound": true,
+    "calls": 403,
+    "logits": 8553088,
+    "bf16_exact": 158,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.olmoe.modeling_olmoe:OlmoeTopKRouter",
+    "router_class": "transformers.models.olmoe.modeling_olmoe:OlmoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 1,
+    "rebound": true,
+    "calls": 403,
+    "logits": 8553088,
+    "bf16_exact": 149,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.olmoe.modeling_olmoe:OlmoeTopKRouter",
+    "router_class": "transformers.models.olmoe.modeling_olmoe:OlmoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 2,
+    "rebound": true,
+    "calls": 403,
+    "logits": 8553088,
+    "bf16_exact": 169,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.olmoe.modeling_olmoe:OlmoeTopKRouter",
+    "router_class": "transformers.models.olmoe.modeling_olmoe:OlmoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 3,
+    "rebound": true,
+    "calls": 403,
+    "logits": 8553088,
+    "bf16_exact": 149,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.olmoe.modeling_olmoe:OlmoeTopKRouter",
+    "router_class": "transformers.models.olmoe.modeling_olmoe:OlmoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 4,
+    "rebound": true,
+    "calls": 403,
+    "logits": 8553088,
+    "bf16_exact": 165,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.olmoe.modeling_olmoe:OlmoeTopKRouter",
+    "router_class": "transformers.models.olmoe.modeling_olmoe:OlmoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 5,
+    "rebound": true,
+    "calls": 403,
+    "logits": 8553088,
+    "bf16_exact": 186,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.olmoe.modeling_olmoe:OlmoeTopKRouter",
+    "router_class": "transformers.models.olmoe.modeling_olmoe:OlmoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 6,
+    "rebound": true,
+    "calls": 403,
+    "logits": 8553088,
+    "bf16_exact": 156,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.olmoe.modeling_olmoe:OlmoeTopKRouter",
+    "router_class": "transformers.models.olmoe.modeling_olmoe:OlmoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 7,
+    "rebound": true,
+    "calls": 403,
+    "logits": 8553088,
+    "bf16_exact": 205,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.olmoe.modeling_olmoe:OlmoeTopKRouter",
+    "router_class": "transformers.models.olmoe.modeling_olmoe:OlmoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 8,
+    "rebound": true,
+    "calls": 403,
+    "logits": 8553088,
+    "bf16_exact": 179,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.olmoe.modeling_olmoe:OlmoeTopKRouter",
+    "router_class": "transformers.models.olmoe.modeling_olmoe:OlmoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 9,
+    "rebound": true,
+    "calls": 403,
+    "logits": 8553088,
+    "bf16_exact": 195,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.olmoe.modeling_olmoe:OlmoeTopKRouter",
+    "router_class": "transformers.models.olmoe.modeling_olmoe:OlmoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 10,
+    "rebound": true,
+    "calls": 403,
+    "logits": 8553088,
+    "bf16_exact": 194,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.olmoe.modeling_olmoe:OlmoeTopKRouter",
+    "router_class": "transformers.models.olmoe.modeling_olmoe:OlmoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 11,
+    "rebound": true,
+    "calls": 403,
+    "logits": 8553088,
+    "bf16_exact": 169,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.olmoe.modeling_olmoe:OlmoeTopKRouter",
+    "router_class": "transformers.models.olmoe.modeling_olmoe:OlmoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 12,
+    "rebound": true,
+    "calls": 403,
+    "logits": 8553088,
+    "bf16_exact": 194,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.olmoe.modeling_olmoe:OlmoeTopKRouter",
+    "router_class": "transformers.models.olmoe.modeling_olmoe:OlmoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 13,
+    "rebound": true,
+    "calls": 403,
+    "logits": 8553088,
+    "bf16_exact": 172,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.olmoe.modeling_olmoe:OlmoeTopKRouter",
+    "router_class": "transformers.models.olmoe.modeling_olmoe:OlmoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 14,
+    "rebound": true,
+    "calls": 403,
+    "logits": 8553088,
+    "bf16_exact": 134,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.olmoe.modeling_olmoe:OlmoeTopKRouter",
+    "router_class": "transformers.models.olmoe.modeling_olmoe:OlmoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   },
+   {
+    "layer": 15,
+    "rebound": true,
+    "calls": 403,
+    "logits": 8553088,
+    "bf16_exact": 183,
+    "logits_dtypes": [
+     "torch.float32"
+    ],
+    "weights_dtypes": [
+     "torch.bfloat16"
+    ],
+    "copy_class": "transformers.models.olmoe.modeling_olmoe:OlmoeTopKRouter",
+    "router_class": "transformers.models.olmoe.modeling_olmoe:OlmoeTopKRouter",
+    "copy_weight_dtype": "torch.float32",
+    "copy_weight_requires_grad": false,
+    "weight_bits_equal": true
+   }
+  ]
+ }
+}
