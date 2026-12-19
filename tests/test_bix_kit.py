@@ -185,7 +185,7 @@ def test_the_speed_run_and_the_busy_times_never_enter_the_site_reader():
         assert "with site_reader() as reading:" in body, fn
 
 
-def test_the_site_reader_names_the_grouped_nf4_gemm_caller(tmp_path, monkeypatch):
+def test_the_site_reader_names_the_grouped_nf4_gemm_caller(tmp_path):
     """Amendment 2, A2.5: upload_site walks past the upload machinery to the kernel package's caller; build_group_tiles
     carries its tile height. Run on a stand-in module file named nf4_grouped.py."""
     box = _box()
@@ -197,14 +197,15 @@ def test_the_site_reader_names_the_grouped_nf4_gemm_caller(tmp_path, monkeypatch
         "def to_device_i32(n): return _to_device_i32(n)\n"
         "def build_group_tiles(sizes, block_m, device): return to_device_i32(3)\n"
         "def gemm_4bit_grouped(): return to_device_i32(1)\n")
-    monkeypatch.syspath_prepend(str(tmp_path))
-    monkeypatch.delitem(sys.modules, "nf4_grouped", raising=False)
-    import nf4_grouped as fake
+    import importlib.util                               # loaded under another name: sys.modules and sys.path untouched
+    spec = importlib.util.spec_from_file_location("bix_stand_in_nf4_grouped", tmp_path / "nf4_grouped.py")
+    fake = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fake)
     fake.SITE = box.upload_site
     assert fake.build_group_tiles([3], 32, "cuda") == "nf4_grouped.build_group_tiles@32"
     assert fake.gemm_4bit_grouped() == "nf4_grouped.gemm_4bit_grouped"
     assert box.upload_site(sys._getframe()) == "unknown"
-    monkeypatch.delitem(sys.modules, "nf4_grouped")
+    assert "bix_stand_in_nf4_grouped" not in sys.modules
 
 
 def _floor_code():
