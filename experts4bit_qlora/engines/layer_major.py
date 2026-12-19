@@ -73,6 +73,7 @@ import torch
 
 import weakref
 
+from . import index_cache
 from .offload import hold_forward_residency, offload_handles
 
 #: Causal-LM classes whose decoder forward this module reproduces (read in transformers' source, test-pinned).
@@ -349,6 +350,10 @@ def layer_major_step(model, batches, weights, handles=None, moe_group=1):
     and the split with each micro-batch alone, ``2M + 1`` extra forwards, once. Refused: not an integer from 1 to
     ``len(batches)``, a class outside :data:`XMB_SUPPORTED`, dense offload, no layer with an expert block to defer, and
     forward hooks on a decoder layer or its MoE block.
+
+    ``E4B_BACKWARD_INDEX_CACHE=1`` (opt-in, read when the step starts; ``engines/index_cache.py``): grouped-nf4-gemm's
+    upload memo is widened for the step, so the backward reuses the forward's device index tensors instead of uploading
+    them again. The same bytes; off, the step is the path above, call for call.
     """
     _refuse(model)
     if len(batches) != len(weights):
@@ -359,7 +364,14 @@ def layer_major_step(model, batches, weights, handles=None, moe_group=1):
     if g > 1:
         _refuse_xmb(model, inner.layers[: cfg.num_hidden_layers])
     handles = offload_handles(model) if handles is None else list(handles)
+    if index_cache.requested():          # E4B_BACKWARD_INDEX_CACHE=1: the step's device indices kept for its backward
+        with index_cache.held(index_cache.capacity(cfg.num_hidden_layers, len(batches), g)):
+            return _step(model, inner, cfg, batches, weights, handles, g)
+    return _step(model, inner, cfg, batches, weights, handles, g)
 
+
+def _step(model, inner, cfg, batches, weights, handles, g):
+    """``layer_major_step`` after its refusals: the forward, the first step's guards, the backward."""
     losses = _forward(model, inner, cfg, batches, handles, g, g > 1)
     if model not in _VERIFIED or (g > 1 and model not in _XMB_VERIFIED):
         with torch.enable_grad():
