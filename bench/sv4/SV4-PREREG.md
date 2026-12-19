@@ -1,7 +1,7 @@
 # SV4 — the serve estimate and the planner's tiers on a real RTX 4090 (Qwen3-30B-A3B)
 
 Work item: experts4bit-qlora#1236 (the owner-authorization permalink; $10 cap within an owner-approved $50). Registered
-2026-10-06 before any box, for one RTX 4090 (Vast, verified-secure) through `bench/tc1/tc1_drive.sh`
+2026-10-06 before any box, for one RTX 4090 (a rented host, verified-secure) through `bench/tc1/tc1_drive.sh`
 (`TC1_RUNNER=sv4_run.sh`).
 
 **Question.** Does `estimate_serve_footprint` hold for Qwen3-30B-A3B on a 24 GB card, at all-VRAM and on the solver's
@@ -74,3 +74,5 @@ above its peak.
 
 Estimate: about 1.5 h on one RTX 4090 at the policy rate. That covers a ~57 GB download, one ~16 GB bake (133 s on
 SV2's box) and three builds. Ceiling: wallclock 2.5 h, spend $10 (#1236), within the owner's $50 approval.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

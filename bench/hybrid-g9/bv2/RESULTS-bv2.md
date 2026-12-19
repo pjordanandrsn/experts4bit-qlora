@@ -3,7 +3,7 @@
 Measured 2026-08-25 under PREREG-bv2-curve. Receipts in
 `receipts-bv2/` (box 13, anchor-compliant at 7.34 ms; box 12's
 attempt is preserved as the anchor-gate REFUSAL it was; both
-instances destroyed, vast zero).
+instances destroyed, none left running).
 
 ```
 BV2: CURVE

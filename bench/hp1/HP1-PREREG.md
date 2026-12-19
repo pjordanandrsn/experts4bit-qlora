@@ -262,13 +262,13 @@ evaluator. It runs before any scored arm (~10 min, inside the cap), and a failur
 **Envelope (for the maintainer's ACK; nothing rents before it):**
 - **Run id:** `hp1-5090-1`. Token `qwen3hp1`, staged from main after this registration merges (with `bench/hp1/*` via
   TC1_EXTRA_STAGE).
-- **Host rule:** one RTX 5090 32 GB on RunPod secure or Vast verified-secure. Driver ≥ 580 (the cu130 venvs), host RAM ≥ 98 GB,
+- **Host rule:** one RTX 5090 32 GB on a rented host of either registered class (A or B). Driver ≥ 580 (the cu130 venvs), host RAM ≥ 98 GB,
   free disk ≥ 300 GB. The disk holds the 57 GB checkpoint, about 20 GB of venvs, the base exports (about 17 GB each; one when
   the digests match), about 2.6 GB per canonical adapter × 27, and receipts.
-- **Spend:** cap $15 (the owner's), guard 10 h, teardown by explicit pod id with a heartbeat watch. The worst case per provider
+- **Spend:** cap $15 (the owner's), guard 10 h, teardown by explicit pod id with a heartbeat watch. The worst case per host class
   at the guard:
-  - RunPod secure: 10 h × $1.10/h = **$11.00** (no download billing);
-  - Vast verified-secure: 10 h × $0.85/h + about 72 GB of downloads (the 57 GB checkpoint plus wheels) × $0.011/GB ≈ $9.29.
+  - class A: 10 h × $1.10/h = **$11.00** (no download billing);
+  - class B: 10 h × $0.85/h + about 72 GB of downloads (the 57 GB checkpoint plus wheels) × $0.011/GB ≈ $9.29.
   The run's worst case is the larger, **$11.00**, inside the $15 cap. The live list is posted
   after, and the spend is disclosed on the bus.
 - **Two strikes:** two consecutive HARNESS_ERROR / VOID / NOT_RUN draws stop the lane.
@@ -276,7 +276,7 @@ evaluator. It runs before any scored arm (~10 min, inside the cap), and a failur
 The re-estimate below adds the evaluator's eager forward (a per-expert dequant + matmul on every forward), measured on no 30B
 yet; the A2000 cut gives no 30B timing.
 
-One RTX 5090, RunPod secure (the 5090 row, $1.10/h) or Vast verified-secure. Estimate:
+One RTX 5090, class A (the 5090 row, $1.10/h) or class B. Estimate:
 - e4b: up to 18 runs (12 K, 3 E, 3 K00) × ~13 min (TC1b: 3.16 s/step plus prologue), ≈ 3.9 h
 - Unsloth: 3 × ~17 min, ≈ 0.85 h
 - axolotl: 3 × ~19 min, ≈ 0.95 h
@@ -347,7 +347,7 @@ higher cap or this split. The cut falls on the line the registration already dra
 - A box-to-box shift can move σ_seed only through the pooled K groups, never a paired difference.
 - σ_seed is REPORTED per block (per box) beside the pooled value the verdict uses (`sigma_seed_by_block`).
 
-**Spend.** Each box's worst at its 6 h guard is 6 × $0.85 + about 72 GB × $0.011 ≈ $5.89 on Vast, or 6 × $1.10 = $6.60 on RunPod.
+**Spend.** Each box's worst at its 6 h guard is 6 × $0.85 + about 72 GB × $0.011 ≈ $5.89 on a rented host, or 6 × $1.10 = $6.60 on a rented host.
 Both boxes together come to $11.78 / $13.20, under the owner's $15. The disk is about 140 GB needed on box 1 (vast_disk_gb 250)
 and about 175 GB on box 2 (vast_disk_gb 300).
 
@@ -440,3 +440,5 @@ HP1's only datum is e4b K00's single in-loop curve (`hp1k-5090-9`: 1.91403 → 0
 with no competitor comparison. Total spend: $3.898. The record is `bench/hp1/RESULTS-HP1.md`.
 
 **Lesson, recorded verbatim:** the tolerance used per-row |gap| while the comparisons are of means; the signed mean gap was −0.0013.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

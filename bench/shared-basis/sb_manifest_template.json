@@ -8,7 +8,7 @@
   "expected_result": "receipts .../__SB_RUN_ID__/tc1/: the sb tripwire line, receipts/train_{Q1,Q2}.json with their snapshot lists, reading/{Q1_early,Q1_mid,Q1,Q2}.json, reading/verdicts.json, frag/, summary.txt, versions.txt, forensics.txt, logs/. Never the adapter snapshots.",
   "success_criteria": "the tripwire passes, both runs train and snapshot, the four readings merge, the reducer writes reading/verdicts.json; the receipts are fetched and the box is torn down.",
   "failure_criteria": "a pin other than Amendment 2's or a staged file other than its pinned bytes (box rc 9); the disk floor (13); the model fetch (10), the bake (31), the dataset (33), run Q1 failing (34), no verdict (35) or fewer than four readings (11), which the driver reports as 26; dud box; the deadline.",
-  "provider": "vast:verified-secure",
+  "provider": "__FILLED_AT_LAUNCH__ (the provider and any host pins or exclusions are private: the launch manifest, never committed)",
   "gpu": "RTX 5090",
   "image": "pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel",
   "usd_per_hour": 1.0,

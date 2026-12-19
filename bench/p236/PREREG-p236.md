@@ -128,7 +128,7 @@ passed, immediately before the first install. The first READ ends the lane; at m
 
 ## Budget
 
-- **One RTX 5090** (Vast verified/secure, cc 12.0, at least 160 SMs, VRAM at least 30,000 MiB, host RAM at least
+- **One RTX 5090** (rented, cc 12.0, at least 160 SMs, VRAM at least 30,000 MiB, host RAM at least
   16 GiB, disk at least 20 GB), at most USD 1.05/h, download at most USD 0.02/GB. No power floor (the read is a ratio
   inside one box; the limit is recorded). No model is downloaded.
 - **The needs:** the installs, the tripwire and the self-tests 600 s; the bench 600 s (about 2 minutes by its call
@@ -221,3 +221,5 @@ edited.
   unchanged (USD 2.81375). The launch commit is this amendment's merge. The staged files change, so the reading kit
   is re-cut (a new staged pin), reviewed, dry-run and validated at $0, and a NEW Approved names the merge and the new
   kit hash. The first Approved does not carry.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

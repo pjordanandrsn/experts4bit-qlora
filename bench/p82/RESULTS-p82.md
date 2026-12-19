@@ -19,14 +19,14 @@ Read 2026-09-29 from `p82-5090-3`. Registration: `bench/p82/PREREG-p82.md` (#783
 | **lane** | | **$2.0438** |
 
 Every teardown is proven (`vast-destroy`, HTTP 200, instance absent). The lane stayed under its $2.75 ceiling. The
-ledger prices every Vast receipt as `dph_total × measured runtime`, and the receipts themselves say "not an invoice".
+ledger prices every the provider receipt as `dph_total × measured runtime`, and the receipts themselves say "not an invoice".
 
 - **`p82-prove-2` ALARM.** The proof itself passed: rc 0 and PROVED. The tripwire passed on sm_120 (#777's routing,
   #413's append, `CAST_WEIGHTS False`), as did the 21-case reducer self-test. That host's pip install took ~9 minutes,
   so the 0.2 h wallclock guard fired at 12:48:16Z, while the controller was fetching. All 18 entries were fetched and
   nonce-checked. The registration's condition, "a proof returns rc 0 with its receipts fetched", was met.
 - **`p82-5090-2`.**
-  - From 13:03Z every ssh to the box was refused, and Vast listed the instance `exited` / `intended_status: stopped`.
+  - From 13:03Z every ssh to the box was refused, and the provider listed the instance `exited` / `intended_status: stopped`.
   - The driver's lane-dead check needs an answering box, so it would have waited out the full 3 h guard.
   - The owner killed the idle driver at ~14:42Z. The launcher then tore the box down and recorded the window at the
     running rate.
@@ -164,6 +164,6 @@ This read supersedes P81's register row with
     `build_ppl_wikitext.json`; `verdict.json`, `summary.txt`, `versions.txt`, `forensics.txt` and `packs.json`;
     both pack manifests; and `SHA256SUMS` of every file as the run wrote it.
   - [`receipts/p82-prove-2/`](receipts/p82-prove-2/): the proof's summary, versions and forensics.
-- **In the adertha receipt store:** `receipts/experts4bit-qlora/2026-09-29/p82-{prove-1,prove-2,5090-1,5090-2,5090-3}/`
+- **In the receipt store:** `receipts/experts4bit-qlora/2026-09-29/p82-{prove-1,prove-2,5090-1,5090-2,5090-3}/`
   (commits `a8f6406`, `7e8d0fc`, `de6963c`, `b23533c`, `1b5c356`), with each run's `receipt.json` and
   `teardown-proof.json`, and the fetched runs with `logs/`.

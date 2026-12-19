@@ -309,7 +309,7 @@ them; nothing else changes.
 ## Amendment 2 (pre-data): the boot allowance
 
 The guard's boot term was 300 s: launch to the runner's pre-install fit check could take at most about 314 s (the
-wallclock, 5.74 h, less the fit's need). The launcher alone may wait 420 s for ssh on Vast (the manifest's
+wallclock, 5.74 h, less the fit's need). The launcher alone may wait 420 s for ssh on a rented host (the manifest's
 `ssh_ready_s`) before it stages the kit. `p225-5090-r1` took 443 s from launch to the check and refused at the fit
 (rc 41, PRE_INSTALL_HALT, no strike; it is recorded under that row and halted the lane, as registered). Measured launch
 to check: 103 s (P226's reading), 184 s (`p225-5090-2`, which passed the fit), 443 s (`r1`).
@@ -341,3 +341,5 @@ boxes fetch cleanly, and others die at the fetch (another lane's explore box, rc
 - Nothing for other models, cards or adapter shapes. One RTX 5090, Qwen3-30B-A3B, a rank-r attention LoRA on q, k, v
   and o.
 - No default changes.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

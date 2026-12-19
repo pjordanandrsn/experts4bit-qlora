@@ -73,7 +73,7 @@ and 0.9991 (7/6); B 0.9840 (3/2) and 1.0028 (8/5); C 0.9873 and 0.9997; D 0.9903
 
 ## The box
 
-One RTX 5090 on an AMD EPYC 7742 host, vast machine 34351 (the host of XN3's and XNF's boxes). experts4bit-qlora
+One RTX 5090 on an AMD EPYC 7742 host, a rented host (the host of XN3's and XNF's boxes). experts4bit-qlora
 0.58.1 and 0.59.0 from their PyPI wheels, each proven by its bytes before and after the run; grouped-nf4-gemm 0.51.0,
 torch 2.8.0+cu128, transformers 5.18.0 and bitsandbytes 0.50.2 in both venvs. Launch commit
 `958f803b3f866842fe308888cfeebd39a71a2371` (`registration/rdh`). USD 1.582, against a worst case of USD 3.82. Records:

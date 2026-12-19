@@ -3,7 +3,7 @@
 Issue: experts4bit-qlora#916. Follows lane SC1's box B reading (#846).
 
 **Why.**
-- SC1 box B (`sc1b-5090-1`, adertha-receipts `cabef5a`, `sc1/ttft_e4b_{512,4096}.json`, e4b `3db414e`) served
+- SC1 box B (`sc1b-5090-1`, the receipt store `cabef5a`, `sc1/ttft_e4b_{512,4096}.json`, e4b `3db414e`) served
   Qwen3-30B-A3B on one RTX 5090 through `serve_paged.build_engine` and `ContinuousScheduler`. The stack was all-VRAM,
   int4 experts, int4 attention and fused q/k/v, at `E4B_PAGED_CHUNK_TOKENS=512`, `max_seqs=1`.
 - The TTFT of a `max_new_tokens=1` request was **2.08 s at 512 tokens and 16.6 s at 4096 tokens**: about 2.07 s per
@@ -199,3 +199,5 @@ gate_up 1536×2048, down 2048×768), with skewed top-8 routing.
   0.0048. That is the int8 activations, as expected.
 
 Amendments, dated, go below this line before any data is read.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

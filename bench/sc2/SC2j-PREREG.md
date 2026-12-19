@@ -251,7 +251,7 @@ kernel pin against the read's merge commit (`SC2J_FROZEN`), never the live tree.
 
 ### Amendment 1 (registered before any SC2j reading, after the proof `sc2j-r3`): QUALITY at box Q's stack constants
 
-**Why.** The proof `sc2j-r3` (machine 52780, 2026-10-23, $0.235) started and was NOT PROVED, on QUALITY alone. Everything
+**Why.** The proof `sc2j-r3` (two hosts-10-23, $0.235) started and was NOT PROVED, on QUALITY alone. Everything
 else passed: the installs and tripwires, every self-test, CONTRACT OK (shared IDENTICAL to claim-all, 96 requests and
 79,313 tokens at 32 slots, `sh` waits 0, the floor identical), both servers' ROUTES, POOL, EARLY and BURST, the Q3 smokes
 VALID, and the serial identity. QUALITY read VOID because `bench/p117/p117_reduce.py` holds two constants that name
@@ -338,3 +338,5 @@ matter to serving, the stack is pinned exactly, as SC2f, SC2h and SC2i pin their
 
 **Unchanged:** every arm, gate, threshold, rate, guard, cap and cost; strike 1 of 2; proofs started 1 of 2; the next
 proof `sc2j-prove-2`.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

@@ -267,7 +267,7 @@ difference there is not covered. B=16 batched decode (sixteen sequences, one row
 
 ## Box, cost, receipts, exit codes
 
-- **Box:** one RTX 5090 on Vast verified/secure, image `pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel`. The runner refuses
+- **Box:** one RTX 5090 on rented, image `pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel`. The runner refuses
   any other class (rc 15) and a dud box (rc 10).
 - **Download:** Qwen3-30B-A3B at the pinned revision (~61 GB bf16, the HF token staged from `~/.config/hf/token`,
   never on a command line), baked to an NF4 arena on the box (P39's `k8_bake.py`); nothing else.
@@ -301,3 +301,5 @@ difference there is not covered. B=16 batched decode (sixteen sequences, one row
   read from the reducer's JSON, never from the exit code.
 
 Amendments, dated, go below this line before any data is read.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

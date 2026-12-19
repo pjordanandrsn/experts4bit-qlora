@@ -6,8 +6,8 @@ once, verifies the replay bitwise against eager at startup (logits and every lay
 
 | run (receipt) | e4b | host (driver; board power limit) | outcome | $ |
 |---|---|---|---|---|
-| `sc2b-prove-1` (adertha-receipts `b4f13d8b`) | `f8c9dde` | AMD EPYC 7C13, 256 vCPU (595.71.05; **400 W**, 3090 MHz), machine 45511 | **PROVED box=F**: routes, engagement and identity on Granite NF4, every smoke request VALID | 0.240 |
-| `sc2b-5090-1` (`93d86fb5`) | `f8c9dde` | same machine, 45511 | OK: four servers (draw 1 OFF→ON, draw 2 ON→OFF), every gate passed | 1.326 |
+| `sc2b-prove-1` (the receipt store `b4f13d8b`) | `f8c9dde` | AMD EPYC 7C13, 256 vCPU (595.71.05; **400 W**, 3090 MHz), a host | **PROVED box=F**: routes, engagement and identity on Granite NF4, every smoke request VALID | 0.240 |
+| `sc2b-5090-1` (`93d86fb5`) | `f8c9dde` | same machine, a host | OK: four servers (draw 1 OFF→ON, draw 2 ON→OFF), every gate passed | 1.326 |
 
 SC2b total: **$1.566 across 2 receipts**. Both runs came in under their registered guards, which now include download
 charges (proof ≤ $0.85, reading ≤ $2.43).
@@ -19,7 +19,7 @@ charges (proof ≤ $0.85, reading ≤ $2.43).
   pin was in any server's environment.
 - **The arm:** e4b_int4 with SC2's levers on Qwen3-30B-A3B. The knob was the only difference between the arms.
 
-**The board.** Same board as SC2's reading (machine 45511, capped at 400 W), so absolute times are a 400 W 5090's.
+**The board.** Same board as SC2's reading (capped at 400 W), so absolute times are a 400 W 5090's.
 
 **What the OFF arm is.** It is today's default server, **not** a re-read of SC2's registered configuration (main's
 defaults at `887940e` with v0.34.1). It is reported beside SC2's e4b-as-run as a description only.

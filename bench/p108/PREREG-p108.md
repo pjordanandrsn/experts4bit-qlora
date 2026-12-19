@@ -110,7 +110,7 @@ X minus under R.
 ## Box and cost
 
 - **`p108-prove-<n>`:** one RTX 5090, 0.5 h guard at ≤ $0.75/h (≤ $0.375). `P108_PROVE=1`, no model.
-- **`p108-5090-<n>`:** one RTX 5090 (adertha's Vast filter: ≥ 98 GB host RAM, ≥ 320 GB disk). **Guard 2 h at ≤ $0.75/h
+- **`p108-5090-<n>`:** one RTX 5090 (the launcher's provider filter: ≥ 98 GB host RAM, ≥ 320 GB disk). **Guard 2 h at ≤ $0.75/h
   (≤ $1.50).**
 - **Lane ceiling $3.50; hard stop $4.50.**
 
@@ -211,3 +211,5 @@ sync):
 - **This is the lane's last attempt.** If it fails, P108 closes with NO_READING, and #359 records why.
 
 **What does not change:** the windows, arms, floor, rule, premise, predictions and consequence.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

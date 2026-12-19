@@ -6,8 +6,8 @@ UNREAD by design.
 
 | run (receipt) | e4b | host | outcome | $ |
 |---|---|---|---|---|
-| `sc1g-diag-1` (adertha-receipts `a6a16350`) | `3e133cf7` | machine 145701 | OK. A2's arms; 15 of 20 ran (the deadline dropped j16–j20) | 0.709 |
-| `sc1g-diag-2` (`28cd4d15`) | `a7891300` | machine 145701 | OK. A3's arms; 10 of 19 ran (the deadline dropped k11–k19); attention check INERT | 0.726 |
+| `sc1g-diag-1` (the receipt store `a6a16350`) | `3e133cf7` | A host | OK. A2's arms; 15 of 20 ran (the deadline dropped j16–j20) | 0.709 |
+| `sc1g-diag-2` (`28cd4d15`) | `a7891300` | A host | OK. A3's arms; 10 of 19 ran (the deadline dropped k11–k19); attention check INERT | 0.726 |
 
 **What is committed.**
 - Per run: `summary.txt`, `versions.txt`, `box.json`, `forensics.txt`, `kernel_classes.json`, `quiesce_arms.json`,
@@ -35,16 +35,16 @@ kernel, the fp8 KV pack, the NF4 M-tile at large M, and the served loop's KV wri
 **Launches.** R launched from `8a1513a4` (#1198), then from `9dc7b59a` (#1217, which made the egress probe log why it
 refused). The registered rule is identical at both: `test_box_r_rule_is_the_registered_one` digest `ee122b74…`.
 
-| attempt | receipt (adertha-receipts) | outcome | $ |
+| attempt | receipt (the receipt store) | outcome | $ |
 |---|---|---|---|
 | `sc1g-r-1` | none written | REFUSED[97]: the CTO daily ceiling ($50, the manifests' base; the $100 figure is the training campaign's) | 0 |
 | `sc1g-r-2` | `f6ec2329` | REFUSED: the store HEAD was ahead of its upstream (the mini's https push failed) | 0 |
 | `sc1g-r-3` | `f483ad41` | REFUSED: the same window, ~30 s | 0 |
 | `sc1g-r-4` | `6859a12d` | REFUSED: the manifest carried RTX 5090 exclusion receipts (an H100 NVL launch accepts only same-class ones) | 0 |
-| `sc1g-r-5` | `1dac8166` | REFUSED: no Vast H100 NVL offer with ≥ 320 GB disk and ≥ 98 GB RAM | 0 |
-| `sc1g-r-6` | `ae253242` | HARNESS_ERROR: RunPod; the curl egress probe read 0.0 MB/s with its stderr discarded (fixed by #1217) | 0.1348 |
+| `sc1g-r-5` | `1dac8166` | REFUSED: no rented H100 NVL offer with ≥ 320 GB disk and ≥ 98 GB RAM | 0 |
+| `sc1g-r-6` | `ae253242` | HARNESS_ERROR: a rented host; the curl egress probe read 0.0 MB/s with its stderr discarded (fixed by #1217) | 0.1348 |
 | `sc1g-r-7` | none written | REFUSED[97]: a live peer run's nested `receipt.json` failed the store reconciler | 0 |
-| `sc1g-r-8` | `2c49f7d5` | **ran to its verdict: `R_NOT_OK`** (rc 31; the launcher records HARNESS_ERROR); RunPod, from `9dc7b59a` | 0.5556 |
+| `sc1g-r-8` | `2c49f7d5` | **ran to its verdict: `R_NOT_OK`** (rc 31; the launcher records HARNESS_ERROR); a rented host, from `9dc7b59a` | 0.5556 |
 
 Box R total **$0.6904**; the lane is at **$4.482**.
 
@@ -63,10 +63,10 @@ recorded. The artifacts are kept as receipts only: R is not OK, so they grade no
 **The box.** The same class, rate and guard as A4: one H100 NVL, declared $3.50/h, guard 1.0 h. It launched from A5's merge,
 `dfc5bdaf` (#1223), with the registered rule digest `7f307c39…` and `staged-r.sha256` re-checked at that SHA.
 
-| attempt | receipt (adertha-receipts) | outcome | $ |
+| attempt | receipt (the receipt store) | outcome | $ |
 |---|---|---|---|
-| `sc1g-r5-1` | `49b14848` | REFUSED at the provider: no RunPod Secure H100 NVL stock (no instance) | 0 |
-| `sc1g-r5-2` | `fde4f454` | **`R_OK`** (rc 0); Vast verified, machine 141791, $2.07/h; teardown proven | 0.826 |
+| `sc1g-r5-1` | `49b14848` | REFUSED at the provider: no rented H100 NVL stock (no instance) | 0 |
+| `sc1g-r5-2` | `fde4f454` | **`R_OK`** (rc 0); a rented host, a host, $2.07/h; teardown proven | 0.826 |
 
 - **Box R's total** is now **$1.5164**: $0.6904 under A4 plus $0.826 here. The lane is at **$5.308**.
 - **The run took 22 min:** from 02:12:59Z to TP_DONE at 02:26:38Z, then about 8 min fetching the ~4.1 GB of full rows.
@@ -93,10 +93,10 @@ It reads `R_OK rule=A5 ... matches_recorded=True`. The full rows are re-hashed t
 
 ## Box I (amendment A5): the proof and the reading, K-A REFUTED, L1 HOLDS, L2 HOLDS
 
-Both runs are from `5d794520` (#1248), on Vast RTX 5090 machine 145701, from the adertha controller at `5037a602`
-(adertha#182: each receipt records `environment.prereg_on_main` and `lane_commit_sha`).
+Both runs are from `5d794520` (#1248), on two rented RTX 5090 hosts, from the controller at `5037a602`
+(a control-plane change: each receipt records `environment.prereg_on_main` and `lane_commit_sha`).
 
-| run | receipt (adertha-receipts) | outcome | $ |
+| run | receipt (the receipt store) | outcome | $ |
 |---|---|---|---|
 | `sc1g-prove-a5-8` | `e0b46a90` | PROVED: e4b served, vLLM served and llama.cpp q8 conv1 rows VALID; zero masked reference mass on all three | 0.955 |
 | `sc1g-5090-a5-1` | `1ac9c0ff` | the reading: K-A REFUTED, L1 HOLDS, L2 HOLDS (`SC1G_A5_*` in `summary.txt`) | 1.557 |
@@ -119,10 +119,10 @@ It reproduces the box's `verdict_sc1g.json` A5 section: every verdict, key and f
 
 ## Box J (amendment A6): the prompt route, P1 PARTIAL, P2 FALSIFIED, P3 HELD
 
-| run | receipt (adertha-receipts) | outcome | $ |
+| run | receipt (the receipt store) | outcome | $ |
 |---|---|---|---|
-| `sc1g-diag-a6-1` | `04e7678f` | A6 reading: P1 PARTIAL, P2 FALSIFIED, P3 UNREAD (the deadline dropped the (c) arms and conv4's (a)); Vast 152440, from `1825cf02` (#1254) | 0.532 |
-| `sc1g-diag-a6-2` | `2f93f90d` | A6 continuation: **P3 HELD** ((c)/(b) median 1.019 / 0.920 / 0.912 on conv1–conv3; conv4's (c) dropped by `can_run`'s reserve); (b) bit-identical to A5's and A6-1's; Vast 145701, from `993103b8` (#1256) | 0.753 |
+| `sc1g-diag-a6-1` | `04e7678f` | A6 reading: P1 PARTIAL, P2 FALSIFIED, P3 UNREAD (the deadline dropped the (c) arms and conv4's (a)); a rented host, from `1825cf02` (#1254) | 0.532 |
+| `sc1g-diag-a6-2` | `2f93f90d` | A6 continuation: **P3 HELD** ((c)/(b) median 1.019 / 0.920 / 0.912 on conv1–conv3; conv4's (c) dropped by `can_run`'s reserve); (b) bit-identical to A5's and A6-1's; a rented host, from `993103b8` (#1256) | 0.753 |
 
 The committed layout is the diag runs': `summary.txt`, `versions.txt`, `box.json`, `forensics.txt`, `logs/` and `sc1g/`.
 
@@ -132,12 +132,12 @@ the same with `sc1g-diag-a6-2`. Every verdict is identical, and every number agr
 
 ## Box J (amendment A7): the router-flip instrument, FRAGILE_POSITIONS
 
-| run | receipt (adertha-receipts) | outcome | $ |
+| run | receipt (the receipt store) | outcome | $ |
 |---|---|---|---|
-| `sc1g-diag-a7-1` | `b655ab99` | NOT_RUN: pre-flight SSH banner timeout on Vast 151350 during the disk check (machine evidence; a pair class since adertha#183) | 0.007 |
+| `sc1g-diag-a7-1` | `b655ab99` | NOT_RUN: pre-flight SSH banner timeout on a rented host during the disk check (machine evidence; a pair class since a control-plane change) | 0.007 |
 | `sc1g-diag-a7-2` | `2889ce90` | REFUSED: the exclusion was passed as a run id, not a receipt path (self-inflicted; no instance) | 0 |
 | `sc1g-diag-a7-3` | `74a00b5f` | REFUSED: that pre-flight was not yet a class `rent.py` admits for exclusion (no instance) | 0 |
-| `sc1g-diag-a7-4` | `42e404dd` | A7 reading: **FRAGILE_POSITIONS**. conv2's (a)-top and (b)-top 1 % KL positions are both 21/21 flipped against 0.706 (p 6.4e-4); the perturbation control is BIT_IDENTICAL; Vast 145701, from `f008f6d7` (#1261) | 0.701 |
+| `sc1g-diag-a7-4` | `42e404dd` | A7 reading: **FRAGILE_POSITIONS**. conv2's (a)-top and (b)-top 1 % KL positions are both 21/21 flipped against 0.706 (p 6.4e-4); the perturbation control is BIT_IDENTICAL; a rented host, from `f008f6d7` (#1261) | 0.701 |
 
 `sc1g/rid_*.npz` (1.6 MB each) are the capture's per-call expert ids, kept byte-identical because the reading
 re-derives from them.

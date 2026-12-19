@@ -19,7 +19,7 @@ Issue: #770. Code under test:
 
 ## The reading (`p109-5090-2`)
 
-**Host:** one RTX 5090 (sm_120, driver 580.95.05) on an AMD EPYC 7C13 (256 threads, 818 GiB RAM), Vast instance
+**Host:** one RTX 5090 (sm_120, driver 580.95.05) on an AMD EPYC 7C13 (256 threads, 818 GiB RAM), rented instance
 redacted-e97bfa83 at $0.58/h. **Cost:** $0.2926. Teardown was proven at 21:46:43Z.
 
 **Timeline (the box's own log):**
@@ -121,5 +121,5 @@ W1, a single request, is identical across all six arms.
 - the install, premise, fetch, bake, prompts and arm logs;
 - the teardown proof.
 
-The launcher's receipts and ledger rows are in the receipt store: adertha-receipts `5809721` (`p109-prove-1`),
+The launcher's receipts and ledger rows are in the receipt store: at `5809721` (`p109-prove-1`),
 `45517df` (`p109-prove-2`), `af87536` (`p109-5090-1`), `a9650bc` (`p109-prove-3`) and `b987e65` (`p109-5090-2`).

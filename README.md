@@ -108,7 +108,7 @@ The offload row uses a different training setup.
 <details>
 <summary>How the two Unsloth rows were measured</summary>
 
-- **Hardware:** one rented RTX 5090 per reading (a Vast.ai verified host). The field-recipe row ran on an AMD EPYC 7713
+- **Hardware:** one rented RTX 5090 per reading (a rented host). The field-recipe row ran on an AMD EPYC 7713
   host; the packed row on an AMD engineering-sample CPU with a 30.7-CPU quota.
 - **Software:** torch 2.12.1+cu130 for both frameworks; Unsloth 2026.9.14; e4b and grouped-nf4-gemm at the commits in each
   run record.

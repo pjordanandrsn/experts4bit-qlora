@@ -20,7 +20,7 @@ every STRICT term is P137's.
   Gradient checkpointing is enabled first, then routed by `enable_fast_train` through e4b's reentrant checkpoint on all
   32 layers. Seq 2048, micro-batch 2 × accum 4, r 16 / α 16, AdamW 8-bit, lr 2e-4, seed 3407. ABBA in one process after
   one load and an untimed warm-up of both loops; 2 warm and 32 timed steps per arm.
-- **Box:** one rented RTX 4090 (sm_89, 24 GB, driver 615.71.09) on a Vast.ai verified/secure host: machine 11541, AMD
+- **Box:** one rented RTX 4090 (sm_89, 24 GB, driver 615.71.09) on a rented host: AMD
   EPYC 7B13 (256 CPUs, a 61.2-CPU container quota), pinned host-to-device ceiling 17.57 GB/s. The 93 GB
   checkpoint loaded in 64.8 s. Cost $1.167, of which $0.816 was the 94.9 GB download.
 

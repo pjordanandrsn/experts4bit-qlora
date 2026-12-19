@@ -19,11 +19,11 @@ PASSES tp1's loss-parity verdict against its reference arm on the same box.
 | run | box | outcome | cost |
 |---|---|---|---|
 | `mg1-prove-1` | RTX 5090 | **proving run OK.** `MG1_PROVE=1`: install at the pinned commits, mamba-ssm / causal-conv1d / flash-linear-attention importable, tripwire OK; 207 s ([summary](../mg1-prove-1/summary.txt)) | $0.044 |
-| `mg1-5090-1` | RTX 5090, machine 145701 (EPYC 7B13) | **box refused by the train anchor** (exit 12). `h2d.self_pair` 1.0321 > 1.03 ([gate log](../mg1-5090-1/logs/anchor_gate.log)); no arm ran | $0.048 |
-| `mg1-5090-2` | RTX 5090, machine 151350 (Core Ultra 9 285K, PCIe gen5 x16) | **the reading.** Anchor accepted, class `pcie-full/launch-fast`: FLOPs 181.35 TFLOP/s = 0.979× the reference, `h2d.self_pair` 1.0066, `launch.self_pair` 1.002 ([gate log](logs/anchor_gate.log)); 2.07 h | $1.79 |
+| `mg1-5090-1` | RTX 5090, a host (EPYC 7B13) | **box refused by the train anchor** (exit 12). `h2d.self_pair` 1.0321 > 1.03 ([gate log](../mg1-5090-1/logs/anchor_gate.log)); no arm ran | $0.048 |
+| `mg1-5090-2` | RTX 5090, a host (Core Ultra 9 285K, PCIe gen5 x16) | **the reading.** Anchor accepted, class `pcie-full/launch-fast`: FLOPs 181.35 TFLOP/s = 0.979× the reference, `h2d.self_pair` 1.0066, `launch.self_pair` 1.002 ([gate log](logs/anchor_gate.log)); 2.07 h | $1.79 |
 
 The launcher's machine ranking does not count an exit-12 refusal against a host, so draw 2 was steered by its ranking:
-machine 151350 (rank 2, the fastest CPU probe) was on the market ahead of 145701 (rank 11).
+A host (rank 2, the fastest CPU probe) was on the market ahead of a host (rank 11).
 
 ## Verdicts (tp1_reduce v2.1's `verdict()`, band 0.05)
 

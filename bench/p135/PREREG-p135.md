@@ -80,7 +80,7 @@ part (the folds change arithmetic, which FAM's quality read licensed), the GPU c
 - **Run ids:** `p135-5090-1`, the reading. `-2` and `-3` are spares, used only after a refusal before create or a host
   fault. No proof run: P136's Mixtral box on the same class sizes the guard, and the CPU tests cover the swap and the
   rule.
-- **The card:** one RTX 5090 on Vast verified-secure, direct SSH, reliability2 ≥ 0.98. Host RAM at the launcher's floor
+- **The card:** one RTX 5090 on a rented host, direct SSH, reliability2 ≥ 0.98. Host RAM at the launcher's floor
   (98 GB). Disk ordered at 250 GB (the box's floor 220 + 30). Download ≤ 100 GB at ≤ $0.011/GB.
 - **Guard 2 h.** The box's time-left checks (fetch 3,000 s, bake 1,500 s, speed 1,200 s with an 1,800 s alarm), each
   plus 600 s of fetch-back, fit inside it (tests/test_p135_staged_pin.py). Expected about 1 h.
@@ -125,3 +125,5 @@ registered. The failing case exercises a q/k-norm model. Mixtral has no `q_norm`
 **The run ids** (the maintainer's ruling, as for P136, P138 and HP1). `p135-5090-1` is strike 1: a box-started failure,
 before any data. The reading runs as `p135-5090-2`, P135's **last** box-started attempt. `-3` stays a spare for a refusal
 before create only.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

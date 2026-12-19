@@ -20,7 +20,7 @@ landed -- and NOT a measured end-to-end decode speed.** Phase 1 builds and measu
 - **The head:** `RedHatAI/Qwen3-30B-A3B-speculator.eagle3` at `6afc5aa2` (apache-2.0, verifier `Qwen/Qwen3-30B-A3B`),
   `model.safetensors` sha256 `d2d6e2e6…`, checked on the box. Its draft runs in `sd1_eagle3.py` (vLLM's EAGLE-3
   inference semantics).
-- **The card:** one RTX 5090 (vast machine 53317, cc 12.0), on harness `e29c1af3`.
+- **The card:** one RTX 5090 (a rented host, cc 12.0), on harness `e29c1af3`.
 
 **Captures:**
 - R: 16 rows × (512 + 160);
@@ -120,5 +120,5 @@ In this repository, each with its `SHA256SUMS`, byte-identical to the private re
   `summary.txt`, `versions.txt`, `forensics.txt`, `staged.sha256` and the logs.
 - **`receipts/sd1-5090-1/`:** the harness error.
 
-In the private store (adertha-receipts) are `receipt.json` and `teardown-proof.json` for each run: `sd1-5090-1` is
+In the private store (the receipt store) are `receipt.json` and `teardown-proof.json` for each run: `sd1-5090-1` is
 `ae152849`, and `sd1-5090-2` is `5d07e055`.

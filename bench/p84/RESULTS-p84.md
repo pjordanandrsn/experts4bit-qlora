@@ -24,7 +24,7 @@ path, and the test that would measure it is proposed, not run.
 | `p84-prove-2` | **PROVED**, lane rc 0: both stacks installed on an EPYC 7C13; each harness imports under its stack; both stamps fp32 | $0.0382 |
 | `p84-5090-1` | **NOT_RUN**: ssh did not authenticate (publickey). An ssh-readiness failure, so its machine (145142) is excluded from then on | $0.0377 |
 | `p84-5090-2` | **reading 1: VOID**. The control failed on an Intel host (below), and the lane stopped after it, as registered | $0.5356 |
-| `p84-prove-3` | **NOT_RUN**: ssh refused for 180 s, on machine 146028, reading 1's Intel host. An ssh-readiness failure, so that machine is excluded too. It was the third and last registered proof attempt; the lane's proof stands on `p84-prove-2` (amendment 1 changes only the preflight vendor check, which the A2000 rehearsal exercised) | $0.0358 |
+| `p84-prove-3` | **NOT_RUN**: ssh refused for 180 s, on a host, reading 1's Intel host. An ssh-readiness failure, so that machine is excluded too. It was the third and last registered proof attempt; the lane's proof stands on `p84-prove-2` (amendment 1 changes only the preflight vendor check, which the A2000 rehearsal exercised) | $0.0358 |
 | `p84-5090-3` | **reading 2: KERNEL** | $1.0928 |
 | **total** | | **$1.8328** of the $4.00 ceiling |
 
@@ -189,6 +189,6 @@ rehearsal of the amended runner is in [`rehearsal-a2000-amendment1/`](rehearsal-
     `verdict.json`, `packs.json`, `summary.txt`, `forensics.txt`, both C pack manifests, and `SHA256SUMS`. All 12 files
     are byte-identical to the store's.
   - [`receipts/p84-prove-2/`](receipts/p84-prove-2/): the proof's summary, versions, stamps and forensics.
-- **In the adertha receipt store:** `receipts/experts4bit-qlora/2026-09-30/p84-{prove-1,prove-2,5090-1,5090-2,prove-3,5090-3}/`
+- **In the receipt store:** `receipts/experts4bit-qlora/2026-09-30/p84-{prove-1,prove-2,5090-1,5090-2,prove-3,5090-3}/`
   (commits `8f34950`, `86deca6`, `cb293d5`, `55302d8`, `8ef0f43`, `8f6f884`). `p84-5090-3` also holds the run's logs,
   both harness copies, `outer.log`, `receipt.json` and `teardown-proof.json`.

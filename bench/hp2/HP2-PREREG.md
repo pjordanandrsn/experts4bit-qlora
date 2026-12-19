@@ -144,7 +144,7 @@ One RTX 5090, under the registered host rule (driver ≥ 580, RAM ≥ 98 GB, dis
 That totals about 3.85 h. If G1 closes or stops in phase B, the driver ends the draw and the **box tears down** there, at about
 1.65 h.
 
-Worst at the guard: 6 h × $0.85/h + 90 GB × $0.011 download = **$6.09** on Vast (RunPod: 6 × $1.10 = $6.60). The $0.85/h cap is
+Worst at the guard: 6 h × $0.85/h + 90 GB × $0.011 download = **$6.09** on host class B (class A: 6 × $1.10 = $6.60). The $0.85/h cap is
 on the offer's total hourly price, which **includes storage at the 220 GB disk** (the launcher pins `vast_disk_gb` and prices the
 offer at it), so the worst case carries storage. The manifest sets `lane_record.min_disk_gb` = 200 (the harness floor) with
 `vast_disk_gb` = 220. One box-started attempt and one pre-create spare. HP1's billed total so far is $3.898.
@@ -175,3 +175,5 @@ offer at it), so the worst case carries storage. The manifest sets `lane_record.
 - `bench/hp1/hp1_eval.py`: `--roundtrip-zero-centred` (6(b) on the adapter round trip only), `--zero-report-only`.
 - `bench/tc1/tc1_run.sh`: the `qwen3hp2` token, the `hp2cal` recipe and `tc1_hp2_family` (phases A–D). `tc1_drive.sh` stages
   `hp2_reduce.py`.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

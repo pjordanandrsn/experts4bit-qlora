@@ -1,7 +1,7 @@
 # RESULTS — B1d device-driven decode loop: CERTIFIED-WITH-OPEN-MECHANISM
 
 Run 2026-08-24 against `PREREG-b1d-decode-graph.md` (#227) +
-`AMENDMENT-b1d-capture.md`, on an EPYC 9655 + RTX 5090 (vast, NUMA
+`AMENDMENT-b1d-capture.md`, on an EPYC 9655 + RTX 5090 (a rented host, NUMA
 pre-gate 178.7 GB/s — one earlier slice was auto-refused at 138.8;
 destroyed + verified zero). Receipts in `receipts-b1d/`; verdict by
 `b1d_verdict.py` (self-tested, 8 branches).

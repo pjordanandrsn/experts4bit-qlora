@@ -163,7 +163,7 @@ The first rung that applies decides.
 
 ## Budget and the fit
 
-- **One RTX 5090 on Vast,** rented through pod-launch, at most **$1.05/h** with a **150 GB** disk (the checkpoint, the
+- **One RTX 5090 on a rented host,** rented through pod-launch, at most **$1.05/h** with a **150 GB** disk (the checkpoint, the
   NF4 arena and the NVMe tier's files). Host RAM at least **60 GiB** (the checkpoint's load plus the DRAM tier's 3 GiB).
   **No power floor:** this is a quality read, and the power limit is recorded, not ruled.
 - **The work, every term conservative:** install 600 s; fetch 1,500 s (57 GB at the 40 MB/s floor); bake 400 s; phase A
@@ -345,3 +345,5 @@ group size, window count or cap moves. Each item fixes something the registratio
   - The runner's `NEED_A` becomes 1,026, and `staged-p233.sha256` is re-pinned.
 - **The reading:** it launches from this amendment's merge, after an Approved on the launch commit with the kit's
   sha256.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

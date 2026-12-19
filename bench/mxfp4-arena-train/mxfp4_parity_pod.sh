@@ -30,7 +30,7 @@ PYEOF
 }
 
 say "=== interpreter discovery ==="
-# `python3` is NOT necessarily the interpreter that owns torch: a RunPod pytorch
+# `python3` is NOT necessarily the interpreter that owns torch: a rented pytorch
 # image ships it inside a venv, and a non-interactive `ssh host cmd` never sources
 # the profile that puts that venv on PATH. Assuming `python3` cost one pod
 # (2.5 min, ~$0.02) and reported "torch missing in the image", which was false —

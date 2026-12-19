@@ -123,7 +123,7 @@ The deadline drops arms from the end (llama.cpp first).
 
 ## Amendment A1 (2026-10-05): the proof died in the harness; three fixes, no change to the design
 
-**`sc2g-prove-1`** (adertha-receipts `ae066e41`, machine 26157, **$0.848**, HARNESS_ERROR). The run reached box G's install
+**`sc2g-prove-1`** (the receipt store `ae066e41`, a host, **$0.848**, HARNESS_ERROR). The run reached box G's install
 after e4b's and gnf4's installs and tripwires passed (e4b 0.48.0 @ `e8892972`, gnf4 0.41.0 @ `dc8f94ab`). It died at
 06:21Z: `/root/sc1/sc2g_box_g.sh: line 20: FOLDS: unbound variable`. Nothing on e4b's gpt-oss path ran.
 
@@ -151,3 +151,5 @@ guard. Spend so far: $0.848, which is inside the lane's ~$3.4.
 - gpt-oss-120b (no 5090 path; `finding_e4b_no_5090_path_for_120b_moe_serving`).
 - Speculative decoding.
 - The EAGLE GGUFs.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

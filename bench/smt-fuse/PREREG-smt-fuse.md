@@ -54,7 +54,7 @@ server-class SMT host.
 
 ## The host and the run
 
-- **Host:** a rented Vast.ai verified/secure single-GPU box on a **server-class SMT CPU** (AMD EPYC or Intel Xeon), any
+- **Host:** a rented single-GPU box on a **server-class SMT CPU** (AMD EPYC or Intel Xeon), any
   CUDA card. The box refuses (rc 16) unless it has 2 threads per core, at least 32 CPUs in the affinity and a quota of at
   least 24. A host whose high arm P would be under 24 is refused before the install (NOT_RUN, $0), since a 16-vs-under-24
   ratio is too weak to read. It records the quota and P.
@@ -191,12 +191,12 @@ summary or by any decision. On `smt-sib-2`, one wall-clock window across three p
 **Why.** The slab-residency registration (P159, `bench/p159/`) proposed that `smt-sib-2`'s fast fuse state is the fault
 cost of fresh anonymous memory, switched by whether huge pages are available. That state was one window: 49 consecutive
 timed blocks, across processes 11 to 14, at a median fuse of 0.43 s against the run's 7.47 s.
-- `p159-2` read machine 11541, the host `smt-sib-2` ran on, as THP `madvise` with `THP_MEM_ALLOC_ENABLE` unset. It was
+- `p159-2` read a host, the host `smt-sib-2` ran on, as THP `madvise` with `THP_MEM_ALLOC_ENABLE` unset. It was
   NOT_RUN at P159's pre-flight (`p159-2` in the private receipt store).
 - This lane's kit never sets that switch either. Under `madvise` without it, torch's CPU allocations get no huge pages.
 - `smt-sib-2` recorded no THP facts, so it cannot answer the question itself.
 
-If the fast state appears again on 11541 under that condition, huge pages are not its mechanism.
+If the fast state appears again on a host under that condition, huge pages are not its mechanism.
 
 **What runs.** `smt_sib_box.py` as `smt-sib-2` ran it: the same arms, pools, block, repeats, plan and timed intervals.
 Added, all reported only and never part of the SIB/PHYS reading:
@@ -217,7 +217,7 @@ Added, all reported only and never part of the SIB/PHYS reading:
 2. **VOID_PREMISE** if any record shows huge pages were possible for torch's allocations, by P159 Amendment 2's rule:
    THP enabled `always`, or `madvise` with `THP_MEM_ALLOC_ENABLE` = `1`. `madvise` without the switch, `never` and
    `absent` all leave huge pages impossible, which is the condition the question needs; the mode read is reported. The
-   read is also VOID if the box is not machine 11541, or if `bytes_identical` is false.
+   read is also VOID if the box is not a host, or if `bytes_identical` is false.
 3. **NO_RECURRENCE**: no window. Inconclusive, and said so: `smt-sib-2` showed one window in 24 processes. P159's THP arm
    then closes as "premise unverifiable".
 4. **FAST_RECURS_UNRECORDED**: a window with a block whose `AnonHugePages` ends, or whose host THP fault deltas
@@ -238,10 +238,12 @@ If a window does recur, FAST_RECURS_NO_THP: under `madvise` without the switch, 
 pages at all, and nothing on the host should fault one in.
 
 **Run id, host and cost.**
-- `smt-sib-9` is the reading. It is pinned to machine 11541 only, by inclusion, with the pin posted on the bus before
+- `smt-sib-9` is the reading. It is pinned to a host only, by inclusion, with the pin posted on the bus before
   create. `smt-sib-3..8` keep Amendment 1a's pre-create scope.
 - The guard and fit are Amendment 1b's: 4.0 h. A snapshot is a few small `/proc` and `/sys` reads, outside the timed
   wall, per block.
-- Rate cap $0.60/h. The worst case is Amendment 1b's $2.43 per created box; at 11541's last quote ($0.5833/h incl. disk)
+- Rate cap $0.60/h. The worst case is Amendment 1b's $2.43 per created box; at a host's last quote ($0.5833/h incl. disk)
   a full run is about $2.
 - It runs under the slab-residency lane's standing per-lane authority.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

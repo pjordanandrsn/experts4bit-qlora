@@ -24,7 +24,7 @@ byte-identical to the box's `verdict.json`: **FASTER**, reasons `[]`.
 - **The software:** torch 2.8.0+cu128, triton 3.4.0, transformers 5.17.0, bitsandbytes 0.50.2, huggingface_hub
   1.33.0.
 - **The model:** `Qwen/Qwen3-30B-A3B` at `ad44e77`, its NF4 arena baked on the box.
-- **The card:** one RTX 5090 (cc 12.0, driver 595.91.07, 32607 MiB), on a rented Vast.ai host (machine 153193, Ryzen
+- **The card:** one RTX 5090 (cc 12.0, driver 595.91.07, 32607 MiB), on a rented host (Ryzen
   9 9950X, 32 threads, 123 GB RAM).
 
 **Subject:** the shipped default `serve_paged`, with every serving lever and engine knob unset except the two the
@@ -108,7 +108,7 @@ a fresh process.
 | run | outcome | actual | what it found |
 |---|---|---|---|
 | `p127-prove-1` | HARNESS_ERROR, rc 27 | $0.827 | B1, B2 and M1 died in `build_engine`: #1477 passed `residual=` to `_HybridTier.forward`, which did not take it. Fixed by #1482; Amendment 1. |
-| `p127-prove-2` | HARNESS_ERROR, no exit code | $0.966 | The host rebooted 7.5 minutes into the model fetch, after the audit, tripwire, self-tests and premise had passed. A box fault, with no P127 finding. It led to Amendment 2 (B pinned; the fetch watchdog), #1512 (the driver's dead-lane detection) and adertha-agents#199. |
+| `p127-prove-2` | HARNESS_ERROR, no exit code | $0.966 | The host rebooted 7.5 minutes into the model fetch, after the audit, tripwire, self-tests and premise had passed. A box fault, with no P127 finding. It led to Amendment 2 (B pinned; the fetch watchdog), #1512 (the driver's dead-lane detection) and a control-plane change. |
 | `p127-prove-3` | **PROVED** | $0.893 | Every check on the 5090; the maintainer re-derived it clean. |
 | `p127-5090-1` | **FASTER** (the reading) | $0.940 | This document. |
 
@@ -140,7 +140,7 @@ In this repository, each with its `SHA256SUMS`, byte-identical to the private re
 - **`receipts/p127-prove-3/`:** the proof, with the same set.
 - **`receipts/p127-prove-1/` and `receipts/p127-prove-2/`:** the two harness errors, with what they wrote.
 
-In the private store (adertha-receipts) are `receipt.json` and `teardown-proof.json` for each run:
+In the private store (the receipt store) are `receipt.json` and `teardown-proof.json` for each run:
 - `p127-prove-1`: `0627cbd5`;
 - `p127-prove-2`: `b04735a3`;
 - `p127-prove-3`: `e4c788ff`;

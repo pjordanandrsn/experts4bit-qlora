@@ -20,7 +20,7 @@ Per Q4: the red is committed before the fix. This is the red.
 ## rev2 — ALSO FAILED (distinct bug: network-FS memmap page-cache charged to cgroup)
 
 Leg A completed and wrote its full 14.6 GB fp32 memmap (`snaps_A_resident.npy`), but the
-process died at leg B's model load. On the RunPod network volume (mfs), the 14.6 GB of
+process died at leg B's model load. On the provider network volume (mfs), the 14.6 GB of
 memmap page cache from leg A is charged to the 25 GB container cgroup and was not reclaimed
 before leg B's bf16 load needed it → OOM at leg B. Moving the snapshots to disk removed the
 Python-object RAM but not the page-cache charge. No curve produced (leg A's raw memmap is not

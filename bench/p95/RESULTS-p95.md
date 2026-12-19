@@ -82,7 +82,7 @@ Under the registered consequence:
   - `p95-prove-3`: NOT_RUN at the bandwidth pre-flight, 2.3 MB/s, $0.0359.
   - `p95-prove-4`: OK, `PROVED` on sm_120, $0.0422.
 - **`p95-5090-1`:**
-  - **Box:** one RTX 5090 (driver 580.178.04, power limit 400 W) on a Vast.ai verified host (machine 29048, AMD
+  - **Box:** one RTX 5090 (driver 580.178.04, power limit 400 W) on a rented host (AMD
     Ryzen Threadripper PRO 7975WX).
   - **Software:** e4b at `7b8bbbd`, grouped-nf4-gemm at `908a2ca`, torch 2.8.0+cu128, triton 3.4.0, transformers
     5.16.1.

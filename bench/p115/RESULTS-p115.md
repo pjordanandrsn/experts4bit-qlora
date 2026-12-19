@@ -22,7 +22,7 @@ Code under test:
 ## The reading (`p115-5090-8`)
 
 **Host:** one RTX 5090 (sm_120, driver 610.57.04) on an AMD engineering-sample CPU (100-000000897-03, 64 threads,
-251 GiB RAM). It was Vast instance redacted-f7ed5a78 on machine 13828, at $0.736/h. **Cost:** $0.496.
+251 GiB RAM). It was rented instance redacted-f7ed5a78 on a host, at $0.736/h. **Cost:** $0.496.
 
 **Timeline (the box's own log):**
 - install at 19:09:47Z;
@@ -94,14 +94,14 @@ This read registers two rows:
 |---|---|---:|---|
 | `p115-prove-1` | REFUSED | $0 | the launcher's live provider was not armed (`E4B_RENT_LIVE` unset) |
 | `p115-prove-2` | OK, PROVED | $0.172 | Granite; premise 14 passed; its verdict (not a reading) DEFAULT_AUTO |
-| `p115-5090-1` | HARNESS_ERROR | $0.044 | Vast machine 34887: the image's torch could not use the GPU (rc 10; #1317 made this exit 18) |
+| `p115-5090-1` | HARNESS_ERROR | $0.044 | A rented host: the image's torch could not use the GPU (rc 10; #1317 made this exit 18) |
 | `p115-5090-2` | REFUSED | $0 | the launcher timed out reading `origin/main` over HTTPS |
-| `p115-5090-3` | NOT_RUN | $0.035 | ssh refused for 180 s (machine 140083) |
-| `p115-5090-4` | NOT_RUN | $0.014 | stuck loading for 600 s (machine 151044) |
-| `p115-5090-5` | NOT_RUN | $0.032 | ssh refused for 180 s (machine 153193) |
-| `p115-5090-6` | NOT_RUN | $0.036 | ssh refused for 180 s (machine 36544) |
-| `p115-5090-7` | NOT_RUN | $0.123 | HF CDN 4.7 MB/s < 20 MB/s (machine 36544) |
-| `p115-5090-8` | **OK, DEFAULT_AUTO** | $0.496 | the reading; 140083 and 36544 excluded, ssh-ready 300 s |
+| `p115-5090-3` | NOT_RUN | $0.035 | ssh refused for 180 s |
+| `p115-5090-4` | NOT_RUN | $0.014 | stuck loading for 600 s |
+| `p115-5090-5` | NOT_RUN | $0.032 | ssh refused for 180 s |
+| `p115-5090-6` | NOT_RUN | $0.036 | ssh refused for 180 s |
+| `p115-5090-7` | NOT_RUN | $0.123 | HF CDN 4.7 MB/s < 20 MB/s |
+| `p115-5090-8` | **OK, DEFAULT_AUTO** | $0.496 | the reading; two hosts excluded, ssh-ready 300 s |
 
 **Phases A and B cost $0.952**, inside their $5.00 ceiling. Draws 1–7 failed before any lane work, on the host or the
 launcher, and none of them is a reading.
@@ -111,7 +111,7 @@ launcher, and none of them is a reading.
 - `summary.txt`, `forensics.txt`, `versions.txt`, `prompts.json`, `bake.json`;
 - the arm, quality, premise, bake and prompt logs, and the teardown proof.
 
-The launcher's receipts and ledger rows are in the receipt store. This reading's is adertha-receipts `fc99e88f`, and
+The launcher's receipts and ledger rows are in the receipt store. This reading's is the receipt store `fc99e88f`, and
 `p115-prove-2`'s is `47eac5a4`.
 
 ## Phase C (`p115c-5090-1`): **FLIP_HELD**; Granite **GRANITE_LICENSED**
@@ -149,7 +149,7 @@ floor drawn from `half` and `chunk`.
 ### The reading (`p115c-5090-1`)
 
 **Host:** one RTX 5090 (sm_120, driver 595.84) on an AMD EPYC 7B13 host (256 threads, ~2 TB RAM), 320 GB free. It was
-Vast instance redacted-c3ca3617 ("verified-secure"). **Cost:** $1.345, about 44 minutes from start to teardown.
+Rented instance redacted-c3ca3617 ("verified-secure"). **Cost:** $1.345, about 44 minutes from start to teardown.
 
 **Timeline (the box's own log, UTC):**
 - the premise passed by 03:48 (48 passed, none skipped);
@@ -211,7 +211,7 @@ This read registers two rows:
 - `summary.txt`, `forensics.txt`, `versions.txt`, the three prompt files and the three bakes;
 - the logs and the teardown proof.
 
-The launcher's receipts and ledger rows are in the receipt store. The reading's is adertha-receipts `58f25d67`, and the
+The launcher's receipts and ledger rows are in the receipt store. The reading's is the receipt store `58f25d67`, and the
 proof's is `07b05b78`.
 
 ## Phase D (`p115d-5090-1`): **COMBINED_SANE**
@@ -256,7 +256,7 @@ Code under test:
 ### The reading (`p115d-5090-1`)
 
 **Host:** one RTX 5090 (sm_120, driver 595.71.05, 170 SMs, **power limit 450 W**) on an AMD EPYC 7C13 host (256
-threads, ~1 TB RAM), 320 GB free. It was Vast instance redacted-aa873fa9. P118's 5090 ran at 575 W. Speed is reported here,
+threads, ~1 TB RAM), 320 GB free. It was rented instance redacted-aa873fa9. P118's 5090 ran at 575 W. Speed is reported here,
 and every arm ran on this one host.
 
 **Cost:** $0.882, 20 minutes from launch to teardown (19:35:59–19:56:01).
@@ -310,5 +310,5 @@ the claim text carries the argmax agreement, g1 and g16.
 - `summary.txt`, `forensics.txt`, `versions.txt`, `prompts.json`, `bake.json` and the logs.
 
 `p115d-prove-2`'s records are in `receipts/p115d-prove-2/` (Amendment 4). The launcher's receipts and ledger rows are in
-the receipt store: the reading's is adertha-receipts `b07d47c2`, and the proofs' are `2ef73398`, `6938da3a` and
+The receipt store: the reading's is the receipt store `b07d47c2`, and the proofs' are `2ef73398`, `6938da3a` and
 `deaf7733`.

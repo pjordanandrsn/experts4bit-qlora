@@ -120,7 +120,7 @@ eager. So these run for the first time in this lane on the proof:
 
 ## Budget, host and STOP
 
-- **Host, by the ACK's rule:** Vast verified-secure, reliability2 ≥ 0.98, direct SSH, ≤ $0.011/GB download, one RTX 4090
+- **Host, by the ACK's rule:** a rented host, reliability2 ≥ 0.98, direct SSH, ≤ $0.011/GB download, one RTX 4090
   at ≤ $0.49/h, RAM ≥ 60 GiB, disk ≥ 150 GB. The pin is the cheapest passing offer, held 40 s (three GETs 20 s apart),
   posted on this PR and the bus, then launched within the minute with `--validate`. The re-quoted worst must not exceed
   this page's.
@@ -171,7 +171,7 @@ eager. So these run for the first time in this lane on the proof:
 
 ## Amendment 1 (2026-10-17, after `p133-4090-prove-1` VOIDed on a defect in the reducer)
 
-**What happened.** `p133-4090-prove-1` ($0.17, Vast contract instance-redacted-559bc5df on machine 51612) ran every registered box step:
+**What happened.** `p133-4090-prove-1` ($0.17, the provider contract instance-redacted-559bc5df on a host) ran every registered box step:
 - refusals passed (`cc=8.9 sms=128`, torch 2.8.0+cu128); the tripwire and self-tests passed;
 - the premise read 33 + 2 and 18 + 0, by id;
 - the fit check passed (`max_seqs` auto 64, buckets 1–64, graphs on);
@@ -209,7 +209,7 @@ ratios at the proof's lengths, were seen. They are noise diagnostics, per the ru
 
 ## Amendment 2 (2026-10-17, after `p133-4090-1` was ABORTED ahead of the registered time-left check; nothing read)
 
-**What happened.** `p133-4090-1` ($0.50 billed, Vast instance redacted-2cef3d86 on machine 51617) passed its refusals and premise.
+**What happened.** `p133-4090-1` ($0.50 billed, rented instance redacted-2cef3d86 on a host) passed its refusals and premise.
 The 61.1 GB fetch then took about 17 min (23:02:47Z to 23:19:56Z), and the NF4 bake was still running at 23:35Z (about 0.65–1
 GB of arena a minute). At the earliest quality-OFF check the box would have had about 1,900 s left, below `NEED_QOFF` 1500 +
 600, so STOP-2 would have skipped quality and the lane would have exited 40 with no verdict. On the maintainer's ruling it was
@@ -217,7 +217,7 @@ aborted before any arm ran; teardown is verified. No arm or quality record exist
 
 **The correction** (the reading only; the proof is done):
 - **Guard:** the reading's guard goes from 1.25 h to **2.0 h**. The time-left checks (`NEED_*`) are unchanged: they worked.
-- **Pin rule:** it adds Vast **`inet_down >= 1000` Mbps**. This fetch ran at about 480 Mbps effective; P116's 6–10 min
+- **Pin rule:** it adds the provider **`inet_down >= 1000` Mbps**. This fetch ran at about 480 Mbps effective; P116's 6–10 min
   implies about 1 Gbps. Everything else in the host rule is unchanged.
 - **Staged files:** nothing staged changes. The guard is the launcher's wall clock (`wallclock_h`), not a constant in the
   box, so `staged.sha256` is unchanged.
@@ -239,3 +239,5 @@ That is about 95 min, so quality OFF starts with about an hour left; the check n
 **Budget:** the reading's worst is 0.49 × 2.0 + 61.1 × 0.011 = **$1.65**. The lane has billed **$0.67** (the proof $0.17,
 `p133-4090-1` $0.50), so with the rerun **`p133-4090-2`** it is at most **$2.32**, inside the $3.75 ceiling (hard stop $4.50).
 `p133-4090-2` is the last declared id. It launches only after the maintainer's ACK Amendment 2 on #1695.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

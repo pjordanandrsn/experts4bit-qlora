@@ -29,7 +29,7 @@ echo "RD1 SHAPE: seqs $SEQS; families $FAMS" | tee -a summary.txt
 
 # ---------------------------------------------------------------- install + tripwire
 # amendment 2: rsync too -- tc1_drive stages with scp but FETCHES with rsync, which needs it on the box; the pytorch image
-# ships neither (Vast's runtime layer adds them; RunPod's does not: tc1c-h100-19 fetched zero files, exit 22)
+# ships neither (one provider's runtime layer adds them; the other's does not: tc1c-h100-19 fetched zero files, exit 22)
 echo "RSYNC before install: $(command -v rsync || echo MISSING)" | tee -a summary.txt     # experts4bit-qlora#1180
 command -v rsync >/dev/null 2>&1 || perl -e 'alarm 600; exec @ARGV' sh -c 'apt-get update -qq && apt-get install -y -qq rsync' > logs/apt_rsync.log 2>&1 \
   || { tail -3 logs/apt_rsync.log; echo "RSYNC INSTALL FAIL" | tee -a summary.txt; finish 9; }
@@ -56,7 +56,7 @@ nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader | 
 
 # ---------------------------------------------------------------- box class (bench/train-anchor), strict as tp1, load-gated
 # Amendment 1 sampled host load and gated the anchor on it; amendment 3 (RD1-PREREG.md) keeps the sampler but drops the gate:
-# across five anchored boxes, host load1 did not predict the anchor (Vast 145701 failed at 12-31 on 256 threads; RunPod passed
+# across five anchored boxes, host load1 did not predict the anchor (a rented host failed at 12-31 on 256 threads; another provider's host passed
 # at 19.6 on 120). The anchor runs at most ANCHOR_TRIES times before the probe (the last attempt stands), and a POST-probe
 # anchor re-measures the box after it: rd_table.py takes a decision only when that post-probe anchor passed, so a box picked in
 # a quiet moment cannot license a reading it did not hold through. Host load is recorded beside the probe, informational.

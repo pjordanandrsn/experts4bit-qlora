@@ -42,10 +42,10 @@ reserved figure, though. A follow-up should measure the largest model that actua
 
 | | |
 |---|---|
-| box | RTX 5090 (driver 595.84, 575 W), **PCIe gen 5 x16** (Vast `pcie_bw` 53.9 GB/s), AMD Ryzen 9 9950X, machine 151044, Thailand |
+| box | RTX 5090 (driver 595.84, 575 W), **PCIe gen 5 x16** (the provider `pcie_bw` 53.9 GB/s), AMD Ryzen 9 9950X, a host, Thailand |
 | subject | Qwen3-32B architecture, 64 layers, random NF4 (bnb, blocksize 64, double-quant), PEFT LoRA r16/α32 on all seven projections (448 `peft.tuners.lora.bnb.Linear4bit`, fp32 adapters), non-reentrant checkpointing, 2048 tokens, AdamW |
 | software | torch 2.8.0+cu128, bitsandbytes 0.50.2, transformers 5.18.0, peft 0.21.2 (tripwire: e4b `0bf98cf3`) |
-| launch | e4b `0bf98cf3` (contains #1167, #1171, #1173, #1183, #1185), adertha `56a229d1` |
+| launch | e4b `0bf98cf3` (contains #1167, #1171, #1173, #1183, #1185), the launcher `56a229d1` |
 | pre-checks on the box | link gen 5 x16; VRAM probe 29.5 GiB; egress probe 3.16 MB/s |
 | cost | $0.282; teardown proven (`vast-destroy`, instance absent) |
 | evidence | [`receipts/dq3-5090-5/`](receipts/dq3-5090-5/) (`SHA256SUMS`); launcher receipt and ledger row in the store, commit `9ecbf055` |
@@ -88,17 +88,17 @@ commit, at R 5.820 / S 5.366 / S0 4.912 GiB.
 
 | run | machine / host | outcome | cause | fix | cost |
 |---|---|---|---|---|---|
-| `dq3-5090-1` | machine 139937, host 564677 (Ryzen 9 9950X, driver 595.84, BG) | HARNESS_ERROR, rc 11 | the host refused the subject's first 2.90 GiB allocation with 30.85 GiB free | #1171: VRAM probe, rc 18, before any install | $0.058 |
-| `dq3-5090-2` | machine 147454 (Ryzen 7 7800X3D, Shanghai) | HARNESS_ERROR, rc 9 | GitHub egress ~33 KB/s; the install could not finish inside pip's alarm (the stuck pip was killed at ~9.5 min) | #1173: egress probe, rc 14 | $0.203 |
-| `dq3-5090-3` | machine 37087, host 223199 (Ryzen 9 9950X, driver 595.84, SE) | HARNESS_ERROR, rc 11 | arm S out of memory: **bnb pins every weight on ctx** (above) | #1183: late-bound backward; Amendment 3 (#1185) | $0.068 |
-| `dq3-5090-4` | machine 147454 again | NOT_RUN | stuck `loading` 600 s; not machine evidence (adertha#164) | relaunch | $0.014 |
-| `dq3-5090-5` | machine 151044, host 681936 (Ryzen 9 9950X, driver 595.84, TH) | **OK — PROTO_PASS** | — | — | $0.282 |
+| `dq3-5090-1` | A host (Ryzen 9 9950X, driver 595.84, BG) | HARNESS_ERROR, rc 11 | The host refused the subject's first 2.90 GiB allocation with 30.85 GiB free | #1171: VRAM probe, rc 18, before any install | $0.058 |
+| `dq3-5090-2` | A host (Ryzen 7 7800X3D, Shanghai) | HARNESS_ERROR, rc 9 | GitHub egress ~33 KB/s; the install could not finish inside pip's alarm (the stuck pip was killed at ~9.5 min) | #1173: egress probe, rc 14 | $0.203 |
+| `dq3-5090-3` | A host (Ryzen 9 9950X, driver 595.84, SE) | HARNESS_ERROR, rc 11 | arm S out of memory: **bnb pins every weight on ctx** (above) | #1183: late-bound backward; Amendment 3 (#1185) | $0.068 |
+| `dq3-5090-4` | A host again | NOT_RUN | stuck `loading` 600 s; not machine evidence (a control-plane change) | relaunch | $0.014 |
+| `dq3-5090-5` | A host (Ryzen 9 9950X, driver 595.84, TH) | **OK — PROTO_PASS** | — | — | $0.282 |
 
-**Host notes for adertha#164's pair work:**
-- Machine 151044 loaded and ran cleanly here. Its stuck load on `dq2-5090-1` stays a single.
+**Host notes for a control-plane change's pair work:**
+- A host loaded and ran cleanly here. Its stuck load on `dq2-5090-1` stays a single.
 - Runs 1, 3 and 5 all drew the same class: Ryzen 9 9950X, driver 595.84. Run 3's host allocated the subject normally,
-  and run 5 completed. So run 1's refusal of a large allocation was specific to host 564677, not to the class.
-- Machine 147454 has now been drawn twice. It failed both times, once on egress and once stuck loading, and no receipt
+  and run 5 completed. So run 1's refusal of a large allocation was specific to a host, not to the class.
+- A host has now been drawn twice. It failed both times, once on egress and once stuck loading, and no receipt
   class can exclude it.
 
 ## Independent review (before the PR)
@@ -140,7 +140,7 @@ commit, at R 5.820 / S 5.366 / S0 4.912 GiB.
 
 ## Scope: what this does and does not show
 
-- **One card, one host, one link:** an RTX 5090 on PCIe gen 5 x16 (53.9 GB/s measured by Vast).
+- **One card, one host, one link:** an RTX 5090 on PCIe gen 5 x16 (53.9 GB/s measured by the provider).
   - DQ2 put the break-even near 1024 tokens on this link. At 2048 tokens the copy hides behind compute with margin.
   - On **gen 4 x16 (~27 GB/s)**, DQ2's ratio predicts the copy no longer fully hides at 2048. That needs its own read;
     nothing here generalises past gen 5.

@@ -169,7 +169,7 @@ contradicted rule 3, the governing rule.)
 
 ## Budget
 
-- **One RTX 5090** (Vast verified/secure), at most USD 1.05/h including a 180 GB disk. No power floor: the read is a
+- **One RTX 5090** (rented), at most USD 1.05/h including a 180 GB disk. No power floor: the read is a
   ratio inside one box, and the power limit is recorded.
 - **The needs** (the runner's named constants): the fetch 1,210 s and the bake 550 s (the slowest measured, 806 s and
   362 s, x 1.5), each arm 600 s (P113's), install and premise 450 s, and a 600 s reserve. **The fit is 5,210 s**, and
@@ -217,3 +217,5 @@ Fetched to the run directory's `p230/` and committed to `bench/p230/receipts/<ru
   store.
 
 `RESULTS-p230.md` is written from those files.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

@@ -5,11 +5,11 @@ registered). The code under test: #1319 (`a99b857e`, `experts4bit_qlora/` tree `
 `E4B_PAGED_BUCKETS=auto` capture decode-graph buckets up to `max_seqs`, opt-in. The box ran the registration's merge
 commit `3bbcb01b`, whose package tree is the same `4d96736c`.
 
-| run (adertha-receipts commit) | e4b | host (driver; board power limit) | outcome | $ |
+| run (the receipt store commit) | e4b | host (driver; board power limit) | outcome | $ |
 |---|---|---|---|---|
 | `sc2e-prove-1` (`a573f575`) | — | — | REFUSED by the launcher before any box: the launch script did not set `E4B_RENT_LIVE=1` | 0.000 |
 | `sc2e-prove-2` (`7069bae1`) | `3bbcb01b` | one RTX 5090 | **PROVED box=L** on Granite: all four arms on the registered routes and slots, every bucket captured, the burst replayed each arm's widest bucket with no eager step, serial smokes IDENTICAL against s16, the wide steps in every step trace | 0.245 |
-| `sc2e-5090-1` (`e9db4ebf`) | `3bbcb01b` | AMD EPYC 7352, 48 threads (610.43.02; **575 W**, 3105 MHz), machine 58411 | **OK**: eight servers (draw 1 s16 → s32a → s64c → s64a, draw 2 reversed), every gate passed | 1.017 |
+| `sc2e-5090-1` (`e9db4ebf`) | `3bbcb01b` | AMD EPYC 7352, 48 threads (610.43.02; **575 W**, 3105 MHz), a host | **OK**: eight servers (draw 1 s16 → s32a → s64c → s64a, draw 2 reversed), every gate passed | 1.017 |
 
 SC2e total: **$1.262 across 3 receipts**, against the registered guards (proof ≤ $0.85, reading ≤ $3.18) and the lane
 ceiling of $8. Every run sat under #846's standing no-ask tier.

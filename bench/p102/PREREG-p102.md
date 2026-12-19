@@ -152,7 +152,7 @@ Amendments, dated, go below this line before any data is read.
 
 ### A1 (2026-10-03, before any data was read)
 
-`p102-5090-1` (adertha-receipts `139544a`, $0.0303) stopped at the premise, rc 25, before anything was fetched:
+`p102-5090-1` (the receipt store `139544a`, $0.0303) stopped at the premise, rc 25, before anything was fetched:
 `/opt/conda/bin/python: No module named pytest`. The runner was derived from P100's, whose install line has no pytest
 (P100 ran no test on the box). P99's runner, which also runs a premise, installs it. The A2000 rehearsal of the premise
 ran in a container where pytest had been installed by hand, so it could not catch this.
@@ -165,7 +165,7 @@ ran in a container where pytest had been installed by hand, so it could not catc
 
 ### A2 (2026-10-03, after a VOID draw; the registered consequence of VOID is "fix the defect it names and redraw once")
 
-`p102-5090-5` (adertha-receipts `796486c`, $0.3466) ran every arm and wrote every record. The reducer voided it on one
+`p102-5090-5` (the receipt store `796486c`, $0.3466) ran every arm and wrote every record. The reducer voided it on one
 reason: `loop` "did not run as registered", because its 512-token census had 8,390 reference decodes, under the 9,600
 the reducer required. That threshold came from a uniform-routing guess (~128 distinct experts per layer). P100 had
 already measured 8,390 (87 per layer) before this lane was registered, and the threshold was not updated. The loop ran
@@ -180,3 +180,5 @@ exactly as registered: 48 loop calls, two decodes per distinct expert, no device
 - **Checked, not read:** the fixed reducer, run on the void draw's files, raises no other VOID reason. Its output on
   those files is not this lane's reading; the redraw is.
 - The redraw is `p102-5090-6`, at this amendment's merge commit.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

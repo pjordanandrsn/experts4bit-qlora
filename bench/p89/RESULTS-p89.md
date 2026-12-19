@@ -19,9 +19,9 @@ P89_VERDICT LICENSED B=16 9.805 vs 10.321 ms (x0.950); tokens identical in both 
 
 | run | outcome | cost (ledger) |
 |---|---|---:|
-| `p89-prove-1` | HARNESS_ERROR: the guard did not arm (Vast API HTTP 429) | $0.0005 |
-| `p89-prove-2` | NOT_RUN at the pre-flight: download bandwidth 25.4 MB/s < 40 on machine 147733 | $0.0165 |
-| `p89-prove-3` | NOT_RUN: ssh did not authenticate on machine 147733 (its exclusion evidence from then on) | $0.0326 |
+| `p89-prove-1` | HARNESS_ERROR: the guard did not arm (the provider API HTTP 429) | $0.0005 |
+| `p89-prove-2` | NOT_RUN at the pre-flight: download bandwidth 25.4 MB/s < 40 on a host | $0.0165 |
+| `p89-prove-3` | NOT_RUN: ssh did not authenticate on a host (its exclusion evidence from then on) | $0.0326 |
 | `p89-prove-4` | **PROVED** on sm_120: premise 6 passed, K19 + K16 contracts 31 passed and K23's builder 17 passed, compiled on the card | $0.0607 |
 | `p89-5090-3` | **VOID** on the registered engagement clause (below); recorded descriptively | $0.1703 |
 | `p89-5090-4` | **the reading: LICENSED** under amendment 1 | $0.2029 |
@@ -54,7 +54,7 @@ The per-launch mapping is read from the counts. Only the total is gated.
 
 ## The reading (`p89-5090-4`)
 
-- **Host.** One RTX 5090 (driver 580.119.02, power.limit 475 W) on an AMD EPYC 9655 (machine 150710), image
+- **Host.** One RTX 5090 (driver 580.119.02, power.limit 475 W) on an AMD EPYC 9655, image
   `pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel`. Software: e4b 0.37.8 at `2a623fd`, grouped-nf4-gemm 0.33.8 at `3990dbc`,
   torch 2.8.0+cu128, triton 3.4.0, transformers 5.16.1.
 - **Timeline (UTC).** Rented 13:46:53. Premise passed 13:51. Arms ran 14:03–14:07. Destroyed 14:07:25.

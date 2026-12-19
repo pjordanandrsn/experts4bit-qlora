@@ -10,7 +10,7 @@ namespace.
 - P132 (bench/p132/PREREG-p132.md) asked this question against `sd2-5090-3`'s card. Its rule compared absolute
   milliseconds with that card's (verify within 5 %, the increment within 10 % of the desk's target), and Amendment 2
   refused every other card.
-- That card (machine 55913, offer 40421555, GPU-redacted-efc7954e) did not return: **0 listings in about 4,050 reads over
+- That card (an offer, GPU-redacted-efc7954e) did not return: **0 listings in about 4,050 reads over
   34.5 h** (2026-10-16 18:52Z to 10-18 05:20Z). The machine's other card was listed 71 times.
 - **P132 closes "not run: the reference card was unavailable".** That is not a strike.
 
@@ -203,7 +203,7 @@ timing passes, the census and need(n) come from the box that runs it, and the re
 These are reads of the offer market, not of the subject. The risk the bar guarded against remains: an instance lost
 mid-run leaves records missing, which VOIDs, and VOID is a strike. The terms below screen it.
 
-**The card terms** (they replace the Card line's bar). One RTX 5090 (sm_120) on Vast that is:
+**The card terms** (they replace the Card line's bar). One RTX 5090 (sm_120) on the provider that is:
 - verified-secure, with direct SSH;
 - reliability2 ≥ 0.98;
 - inet_down ≥ 1000 Mbps;
@@ -260,3 +260,5 @@ identical on the committed records (`receipts/vsplit-5090-3/`, `RESULTS-vsplit.m
 As registered, the B = 1 multi-token lane closes for Qwen3-30B-A3B on this stack. The attempts: `vsplit-5090-1` was
 refused before create ($0); `vsplit-5090-2` was strike 1 (the canary check, fixed by Fix 1, $0.417);
 `vsplit-5090-3` was the READ ($0.367). The lane spent $0.784 of its $5.60 ceiling.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

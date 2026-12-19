@@ -214,7 +214,7 @@ borrowed files are unchanged.
 
 ## Amendment 2 (2026-10-08, after `p123-prove-1`; the class map names `torch.cat`; before `p123-prove-2`)
 
-**What happened.** `p123-prove-1` VOIDed (rc 27, $0.189; adertha-receipts `d41435c4`) on one reason:
+**What happened.** `p123-prove-1` VOIDed (rc 27, $0.189; the receipt store `d41435c4`) on one reason:
 `census_b1: CLASS_MAP_INCOMPLETE`.
 - **The gate:** the B = 1 census left 0.022 of the step unnamed, against SC1b's 2 % gate (`G_MAP`).
 - **The kernels:** both unnamed kernels were `torch.cat`'s: `CatArrayBatchedCopy` (64 per step, two per layer on
@@ -253,3 +253,5 @@ behind v1 had the kernel; the map was checked against the NF4 expert names only.
 census short of 48. The proof's verdict is still not a reading. `p123-prove-2` launches from this amendment's merge
 under the same relay, and the reading waits for PROVED and the maintainer's look at the proof's receipts. Lane spend:
 $0.189 of the $3.00 ceiling.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

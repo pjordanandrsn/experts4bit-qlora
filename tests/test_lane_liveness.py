@@ -237,7 +237,7 @@ box(){{ bash -c "$1"; }}
 
 
 def test_host_fault_marker_is_well_formed_json_the_launcher_accepts(tmp_path):
-    """adertha-agents#204's contract: kind in reboot / unreachable / gpu-lost and non-empty evidence text; quotes,
+    """the launcher's reboot-evidence contract: kind in reboot / unreachable / gpu-lost and non-empty evidence text; quotes,
     backslashes and control characters cannot break the JSON."""
     out = bash(f'lane_write_host_fault "{tmp_path}" reboot "$(printf \'boot_id a -> b; "quoted" \\\\ x\\tz\')"')
     assert out.returncode == 0, out.stderr
@@ -259,7 +259,7 @@ def test_reboot_evidence_names_both_boot_ids_and_the_uptimes():
 
 
 def test_command_error_line_carries_the_rc_the_drive_and_the_box(tmp_path):
-    """adertha-agents#209: one line for the receipt's notes; control characters dropped (the launcher cleans it again)."""
+    """the launcher's exit-reason contract: one line for the receipt's notes; control characters dropped (the launcher cleans it again)."""
     out = bash(f'lane_write_command_error "{tmp_path}" 3 "lane exit rc=3 without success marker" "$(printf \'OOM\\033[0m here\')"')
     assert out.returncode == 0, out.stderr
     line = (tmp_path / "command-error.txt").read_text()

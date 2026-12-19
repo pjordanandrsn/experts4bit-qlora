@@ -151,7 +151,7 @@ It is **PROVED** iff the lane exits 0 with a verdict other than VOID. Its number
 
 ## Budget and STOP rules
 
-- **Proof:** one RTX 5090 (Vast verified/secure), guard 0.75 h at ≤ $0.75/h, estimate $0.5625.
+- **Proof:** one RTX 5090 (rented), guard 0.75 h at ≤ $0.75/h, estimate $0.5625.
 - **Reading:** one RTX 5090, guard 2.0 h at ≤ $0.75/h, estimate $1.50. Expected 45–70 minutes:
   - the 61 GB fetch (4–28 min on recent hosts);
   - four speed arms at about 3 min each;
@@ -186,3 +186,5 @@ Fetched to the run directory's `p121/` and committed to `bench/p121/receipts/<ru
 - `SHA256SUMS`.
 
 The reference log-probs stay on the box. `RESULTS-p121.md` is written from those files.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

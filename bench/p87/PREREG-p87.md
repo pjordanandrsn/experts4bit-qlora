@@ -57,7 +57,7 @@ lane stops (rc 25), and the reducer VOIDs any reading without it.**
 
 ## Instrument
 
-**The box:** one RTX 5090, Vast verified/secure, `pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel`, ≥ 200 GB of disk.
+**The box:** one RTX 5090, rented, `pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel`, ≥ 200 GB of disk.
 - Any driver the image runs on. This lane installs no vLLM, so P86's ≥ 580 requirement does not apply.
 - Any CPU vendor. Every comparison is ON against OFF on the same box. The licensed float is read on AMD hosts (P84
   amendment 1), so the OFF K8 is compared with it only as a report, never a gate.
@@ -198,3 +198,5 @@ Also the CI tests (`tests/test_p87_staged_pin.py`), which pin:
   and added the premise test.
 - **The quality arms moved to the licensed recipe**, as the lane was first described to the owner. The speed arms stay
   on P86's RTN recipe, so their numbers sit beside P86's and P58's.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

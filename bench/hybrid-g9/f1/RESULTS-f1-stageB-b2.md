@@ -4,7 +4,7 @@ Measured 2026-08-25 under PREREG-f1-stageB + AMENDMENT-f1-stageB-b2 +
 AMENDMENT-f1-stageB-b2-frame. Receipts in `receipts-f1/stageB-b2/`
 (box 5: RTX 5090, driver 595.71, torch 2.13.0+cu130 / triton 3.7.1;
 e4b `812b6e0`, gnf4 `4f685c0`, clean merged-main trees; instance
-destroyed, vast verified zero).
+destroyed, rented zero).
 
 ```
 F1 STAGE B VERDICT: PASS

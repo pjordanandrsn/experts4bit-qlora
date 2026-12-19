@@ -101,7 +101,7 @@ It is **PROVED** iff the lane exits 0 with a verdict other than VOID. The proof'
 
 ## Budget and STOP rules
 
-- **Proof:** one RTX 5090 (Vast verified/secure), guard 0.75 h at ≤ $0.75/h, estimate $0.5625.
+- **Proof:** one RTX 5090 (rented), guard 0.75 h at ≤ $0.75/h, estimate $0.5625.
 - **Reading:** one RTX 5090, guard 1.25 h at ≤ $0.75/h, estimate $0.9375. The expected time is about 25 minutes: fetch
   6, bake 2, four graph arms of about 2.5 minutes each.
 - **Lane ceiling:** $2.50, inside the owner's $15 no-ask tier.
@@ -127,3 +127,5 @@ Fetched to the run directory's `p111/` and committed to `bench/p111/receipts/<ru
 - `SHA256SUMS`.
 
 `RESULTS-p111.md` is written from those files.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.
