@@ -11,13 +11,13 @@ named beside it.
 
 ## Runs
 
-| run | what | outcome | cost | receipt (adertha-receipts) |
+| run | what | outcome | cost | receipt (the receipt store) |
 |---|---|---|---|---|
 | `p66-prove-1` | proof | refused at the provider: cheapest verified 5090 $0.7237/h, above the registered $0.65/h | $0 | `426446b` |
 | `p66-prove-2` | proof | refused: $0.6604/h above $0.65/h | $0 | `04b97f5` |
 | — | **Amendment 1** (#732): $0.75/h, 0.2 h proof guard | | | |
 | `p66-prove-3` | proof | refused: $0.8141/h above $0.75/h | $0 | `1e58bd8` |
-| `p66-prove-4` | proof | NOT_RUN: the launcher's pre-flight hit an SSL handshake timeout on the Vast API; nothing ran | $0.0195 | `827686c` |
+| `p66-prove-4` | proof | NOT_RUN: the launcher's pre-flight hit an SSL handshake timeout on the provider API; nothing ran | $0.0195 | `827686c` |
 | `p66-prove-5` | proof | refused at validation: `p66-prove-4` was named as a machine exclusion, but its failure was the API, not ssh readiness; the run id is burned | $0 | `8d63453` |
 | `p66-prove-6` | **proof** | **PASS** rc 0 with `P66_PROVED`; install, tripwire, pin; 8-stream egress 80.1 MB/s recorded | $0.0674 | `864e837` |
 | `p66-5090-1` | reading | refused by the runner (rc 14): 8-stream egress 68.5 MB/s against the 80 MB/s floor, before any data | $0.0664 | `b2ddbfe` |
@@ -26,7 +26,7 @@ named beside it.
 - **Lane total:** $0.5285 against the $2 ceiling. Every rental's teardown is proven.
 - **Box.** One RTX 5090 (32,607 MiB, driver 580.95.05, 600 W, 3,135 MHz, 170 SMs; PCIe gen 4 × 16 — `nvidia-smi` read
   gen 1 *current* at the pre-run forensics, the idle link state) on an AMD EPYC 7C13 (256 CPUs, 2 NUMA nodes, 818 GB
-  RAM; cgroup 377 GB, 49 cores). Vast verified/secure instance redacted-8024795d. 8-stream egress 224.0 MB/s.
+  RAM; cgroup 377 GB, 49 cores). rented instance redacted-8024795d. 8-stream egress 224.0 MB/s.
   - Calibration (`bench/calibrate.py`): device triad 1,568.3 GB/s; link H2D 23.07 / D2H 28.65 GB/s; NVMe sequential
     5.69 GB/s.
   - Unit host costs: aten launch 6.42 µs, Triton launch 13.17 µs, idle `cudaStreamSynchronize` 4.57 µs, `.item()`

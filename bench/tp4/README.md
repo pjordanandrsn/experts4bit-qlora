@@ -11,11 +11,11 @@ Pre-registration: [`TP4-PREREG.md`](TP4-PREREG.md) (read it first; the harness r
 | `tp4_reduce.py` | the per-family support / validity / position / quality table, the anchor and the P1–P9 scoring (stdlib only) |
 | `../../tests/test_tp4_arm.py` | CI: the selftest end to end, the `--prereg` refusal, the dataset builder's refusal path |
 
-Boxes (one RTX 5090 each, launched in parallel through `adertha-agents/tools/pod-launch.sh`):
+Boxes (one RTX 5090 each, launched in parallel through the launcher):
 `TP4_BOX=A` granite · olmoe · gpt-oss + the Qwen3 anchor pair (tp2's fixture) + the two NOT_RUN rows;
 `TP4_BOX=B` qwen3 · qwen3_5 (Qwen3.6-35B-A3B); `TP4_BOX=C` gemma4 · mixtral.
 
-Receipts land privately first (the adertha receipt store), then the curated bundle is committed here as
+Receipts land privately first (the receipt store), then the curated bundle is committed here as
 `bench/h2h-<date>/tp4/` exactly as tp2's was.
 
 ## Where an arm's time goes before step 1 (e4b#548)

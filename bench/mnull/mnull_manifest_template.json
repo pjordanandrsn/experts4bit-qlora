@@ -8,7 +8,7 @@
   "expected_result": "receipts .../mnull-step-mixtral-l40s-1/tc1/: the mnull tripwire line, the fetch decoder line, receipts/step_{A,B,N}_{1689,2711,3733}_1.json and step_{A,B,N}_1689_2.json, htg_family.env, mnull_verdict.json, summary.txt, versions.txt, forensics.txt, logs/.",
   "success_criteria": "the tripwire passes, the twelve processes run, the reducer writes mnull_verdict.json; the receipts are fetched and the box is torn down.",
   "failure_criteria": "a staged family file other than mixtral's, a grouped-nf4-gemm commit other than the pin, an e4b commit other than the launch commit, gather code other than the registration's bytes or an unpatchable _train_forward, another transformers or bitsandbytes, a router other than the cited lines, the kernels package importable, or a missing CPU kernel (box rc 9); less than 160 GB free (13); the br decoder check, or the model fetch after 3 attempts (10), the bake (31), a failed first step (32) or fewer than twelve receipts (11), which the driver reports as 26; dud box; the deadline.",
-  "provider": "vast:verified-secure",
+  "provider": "__FILLED_AT_LAUNCH__ (the provider and any host pins or exclusions are private: the launch manifest, never committed)",
   "gpu": "L40S",
   "image": "pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel",
   "usd_per_hour": 1.0,

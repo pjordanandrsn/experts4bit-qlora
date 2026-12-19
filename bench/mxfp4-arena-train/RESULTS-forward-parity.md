@@ -119,7 +119,7 @@ Three attempts did not measure anything, and each was infrastructure or harness,
 never the code under test:
 
 1. **3090, ENV_BROKEN** — the payload assumed `python3` owned torch. It does not
-   on a RunPod pytorch image, and a non-interactive `ssh host cmd` never sources
+   on a rented pytorch image, and a non-interactive `ssh host cmd` never sources
    the profile that puts the venv on PATH. Reported "torch missing in the image",
    which was false. Fixed by *probing* for the interpreter and recording what was
    probed.

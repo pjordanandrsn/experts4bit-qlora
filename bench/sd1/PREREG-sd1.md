@@ -197,7 +197,7 @@ The box recomputes it on its own B = 1 R tokens, and on C-think and C-nothink.
 ## Amendment 1 (2026-10-10, after `sd1-5090-1`): the head's size check follows the cache symlink; the box's attention is shared
 
 **What `sd1-5090-1` found.** The run was HARNESS_ERROR, lane rc 11, actual $0.751, mostly its 62.5 GB download. The
-receipts are in adertha-receipts `ae152849` (vast machine 45511).
+receipts are in the receipt store `ae152849` (a rented host).
 - **What passed first:** the tripwire, all three self-tests, and the target at `7f044dd9` + `d769d502`. The model fetch
   took about 5 minutes under the watchdog.
 - **The defect.** The head check printed `HEAD MISMATCH: 76 B, d2d6e2e63e09dc75`. The sha256 matched the registered value,
@@ -227,3 +227,5 @@ predictions.
 
 **The rerun.** `sd1-5090-2` is the same single run: one RTX 5090 at ≤ $0.85/h, guard 1.25 h, about $1.75 all in. SD1's
 spend is then at most about $2.50, against $0.751 so far.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

@@ -4,7 +4,7 @@
 
 Measured 2026-08-26 under PREREG-sv2-device-census. Receipts in
 `receipts-sv2/` (instance redacted-73da45b1: RTX 5090, gnf4 `1384feb` + e4b
-`d5e530f`; destroyed, vast zero, by-id and list both checked).
+`d5e530f`; destroyed, none left running, by-id and list both checked).
 
 ```
 SV2 CENSUS: OK  (knob 6.462 ms, A/A 0.08%, census reconciles at 1.00x)

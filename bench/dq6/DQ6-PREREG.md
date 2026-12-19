@@ -29,7 +29,7 @@ The S arm calls `enable_dense_offload(train_prefetch=True)` explicitly. #1269's 
 `tests/test_dq6_lane.py` pins them):
 
 1. **The card gate.** `nvidia-smi` must read the name `NVIDIA GeForce RTX 4090` with `memory.total` between 23000 and
-   24999 MiB. Anything else exits **rc 19** before any install. That code is not one adertha admits as machine evidence
+   24999 MiB. Anything else exits **rc 19** before any install. That code is not one the launcher admits as machine evidence
    (#1216).
    - The memory check exists because a 48 GB-modified 4090 reports the same name.
    - "RTX 4090 D" is a different card and is out of band.
@@ -104,7 +104,7 @@ blocks before it raises, so the binding gap may be smaller than the 5090's 6.2 G
 
 ## Budget, guard, rehearsal
 
-- **Run:** one RTX 4090 on `vast:verified-secure`, gen ≥ 4 / x16, no bandwidth floor, `preflight_bandwidth: none` (no
+- **Run:** one RTX 4090 on the lane's host class, gen ≥ 4 / x16, no bandwidth floor, `preflight_bandwidth: none` (no
   download). Declared at **$0.60/h**, SV6's 4090 rate (#1268). Guard **2.0 h**, estimated **≤ $1.20**, inside the
   standing no-ask tier for a single run under $15 (#564).
 - **Time estimate:**
@@ -125,3 +125,5 @@ blocks before it raises, so the binding gap may be smaller than the 5090's 6.2 G
 - A model other than Qwen3-32B's architecture.
 - Any 4090 variant other than the 24 GB RTX 4090, or a different allocator than the two named.
 - Step time as anything but descriptive.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

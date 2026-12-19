@@ -149,7 +149,7 @@ The first rung that applies decides.
 
 ## Budget and the fit
 
-- **One RTX 5090 on Vast,** rented directly through pod-launch: a host whose latest recorded power cap is 575 W or more
+- **One RTX 5090 on a rented host,** rented directly through pod-launch: a host whose latest recorded power cap is 575 W or more
   (or none), read again on the box (rc 17 below it); at most **$1.05/h** with a 150 GB disk.
 - **The work, every term conservative:** install 600 s; fetch 1,500 s (57 GB at the probe's 40 MB/s floor); bake 400 s;
   the warm-up and eight speed arms, about 120 s each, 1,080 s; three quality phases at three group sizes, about 700 s
@@ -242,3 +242,5 @@ count, arm or threshold moves; each item says what the registration left open or
   - Its staged sha256 moves from `74e3d168...` to `86abd61b...`.
   - No rule, constant, case or output changes; the self-test reads the same 114 cases.
   - The reading launches from this amendment's merge.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

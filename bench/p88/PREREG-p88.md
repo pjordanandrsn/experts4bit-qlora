@@ -39,7 +39,7 @@ Rule: the owner's standing no-ask tier for a single run under $15 (2026-09-26), 
 1. **The kernel pin:** grouped-nf4-gemm at #421's merge, where K19 defaults to BLOCK_N 32 / KC 256 / 4 warps /
    2 stages. The tripwire refuses an install whose K19 default is anything else.
 2. **A host CPU floor.** The runner refuses a host whose CPU vendor is not `AuthenticAMD` with **rc 18**, before any
-   install. That is a host-floor refusal the launcher excludes the machine on (adertha#131), so a relaunch cannot
+   install. That is a host-floor refusal the launcher excludes the machine on (a control-plane change), so a relaunch cannot
    rebuy it.
    - Why AMD: P87's build needed 1,120 s per calibration chunk on an Intel Xeon E5-2698 v4. P85's AMD host needed
      360 s.
@@ -89,3 +89,5 @@ The CI tests (`tests/test_p88_staged_pin.py`) pin:
 - the premise before any fetch;
 - the arm order and settings;
 - the driver's dry run.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

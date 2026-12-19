@@ -6,12 +6,12 @@ before one independent review and the maintainer's final pass; a $0 A2000 wiring
 
 ## Why
 
-- **The 17x state.** On `smt-sib-2` (the private receipt store; machine 11541, AMD EPYC 7B13, 2 sockets, 503 GB), the
+- **The 17x state.** On `smt-sib-2` (the private receipt store; a host, AMD EPYC 7B13, 2 sockets, 503 GB), the
   registered block's `fuse` segment ran at **6.4-11.2 s** a layer in 311 of 360 timed blocks and at **0.35-0.5 s** in
   49. The fast blocks form one wall-clock window: rep 11 from its block 6, all of reps 12 and 13, and rep 14 to its
   block 9. That is four consecutive processes, across all three of that run's arms (PHYS, SIB, WIDE), with the same
   slab and identical bytes. Then the host went slow again. `read` was a flat 0.01 s in both states.
-- **The fast host.** `smt-fuse-2` (machine 10447, AMD EPYC 7V13) ran the same block fast in all 16 blocks (0.21-0.85 s,
+- **The fast host.** `smt-fuse-2` (AMD EPYC 7V13) ran the same block fast in all 16 blocks (0.21-0.85 s,
   median 0.35 s), with the same fused and nf4 bytes.
 - **Headroom does not fit the fuse state on its face.** At start, `smt-sib-2`'s host had 438 GB available of 503 (87 %)
   and `smt-fuse-2`'s had 264 of 1007 (26 %). The slow host had more headroom. These are single start snapshots, and
@@ -210,7 +210,7 @@ and `fuse` include disk reads. `offload` copies tensors already in memory, so RE
 
 | prediction | band |
 |---|---|
-| on machine 11541, both a SLOW and a FAST window occur among the 13 M processes | yes |
+| on a host, both a SLOW and a FAST window occur among the 13 M processes | yes |
 | fuse minor faults, SLOW blocks | 0.8-2.4 M (closed form 2.04 M at fresh pages; the wiring run measured 42-95 % of it) |
 | fuse minor faults, FAST blocks | 0.05-0.4 M |
 | `thp_fault_alloc` over `fuse`, FAST / SLOW | at most 3,840 (every fuse page fresh; reuse lowers it, to roughly 1,600-3,650 at the wiring run's 42-95 %) / about 0 per block (host-wide counters) |
@@ -241,7 +241,7 @@ experts, all 25 processes, rc 0, bytes identical throughout: wiring only, never 
 ## Floors, fit and guard
 
 - **The host:**
-  - the market rule's PIN, with **machine 11541 first** (the only host with a recorded slow window);
+  - the market rule's PIN, with **a host first** (the only host with a recorded slow window);
   - any CUDA card with at least 16 GB;
   - MemTotal at least 64 GiB;
   - MemAvailable at least 32 GiB at start. That is about 1.3x the predicted process VmHWM of about 21 GB: the 7.5 GiB
@@ -279,17 +279,17 @@ experts, all 25 processes, rc 0, bytes identical throughout: wiring only, never 
 
 ## Amendment 2 (2026-10-20, before p159-2; the maintainer's ruling, recorded before any p159-2 data)
 
-**Why.** `p159-1` ran on Vast machine 13450, under the host-order ruling, and read **VOID_BYTES**:
+**Why.** `p159-1` ran on a rented host, under the host-order ruling, and read **VOID_BYTES**:
 
 - the fused bytes equalled `FUSED_SHA` in all 315 blocks;
 - the NF4 bytes differed in every block (315 distinct digests, none equal to `NF4_SHA`).
 
-The same torch 2.11.0+cu128 and bitsandbytes 0.50.2 gave the registered NF4 bytes in every block on machines 11541 and
-10447, and on the A2000 wiring run. The cause is not established. That host's THP mode was also `madvise`, which bounds
+The same torch 2.11.0+cu128 and bitsandbytes 0.50.2 gave the registered NF4 bytes in every block on a host and
+A host, and on the A2000 wiring run. The cause is not established. That host's THP mode was also `madvise`, which bounds
 READ-1 (see "The THP mode bounds what READ-1 can say"). `p159-1`'s `result.json` is kept, copied unchanged from the
 store, at `receipts/p159-1/result.json` (sha256 `d3c8b16b…`).
 
-1. **Eligibility.** `p159-2`, on machine 11541, runs after `p159-1` reads NOT_READ **or any VOID_\***.
+1. **Eligibility.** `p159-2`, on a host, runs after `p159-1` reads NOT_READ **or any VOID_\***.
    - An instrument void is neither a reading nor a strike.
    - No new id: `p159-2` is the rerun. `p159-3` and `p159-4` keep their pre-create and pre-flight scope.
 2. **The THP pre-flight refusal.** `p159_box.py --plan` refuses unless torch's allocations can get huge pages: THP
@@ -316,3 +316,5 @@ store, at `receipts/p159-1/result.json` (sha256 `d3c8b16b…`).
 
 **Unchanged:** the reads, the floors and the fit (the gate only ends a box earlier), the caps and the ids. The lane
 worst stays $12.13; `p159-1` spent $1.163 of it.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

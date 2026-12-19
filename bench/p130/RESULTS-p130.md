@@ -29,7 +29,7 @@ Code under test:
 
 ## The reading (`p130-5090-1`)
 
-**Host:** one RTX 5090 (sm_120, driver 595.91.07) on an AMD Ryzen 9 9950X (32 threads, 123 GiB RAM), Vast instance
+**Host:** one RTX 5090 (sm_120, driver 595.91.07) on an AMD Ryzen 9 9950X (32 threads, 123 GiB RAM), rented instance
 redacted-aa4dfbd0. **Cost:** $1.094. Teardown proven at 18:15:54Z.
 
 **Timeline:**

@@ -20,9 +20,9 @@ So the P84 KERNEL step is exactly #413. P84 inferred it from the code; this read
 | run | outcome | cost (ledger) |
 |---|---|---:|
 | `p85-prove-1` | **PROVED**, lane rc 0 on an AMD EPYC 9655: both stacks installed with a pre-#413 `fp8_kv`; the append stamps read on by default and off under the knob | $0.0573 |
-| `p85-5090-1` | **refused**, rc 16, before any install: an Intel Core Ultra 9 285K (machine 56343). No data | $0.0251 |
-| `p85-5090-2` | **refused**, rc 16, before any install: an Intel Xeon E5-2698 v4 (machine 96642), when the cheapest offer a minute earlier (an AMD 7950X) was no longer listed. No data | $0.0148 |
-| `p85-5090-3` | **not run**: the launcher's deadline guard did not arm, because Vast answered its auth probe with HTTP 429 (rate-limited). The box (machine 37958) was destroyed before the command ran | $0.0004 |
+| `p85-5090-1` | **refused**, rc 16, before any install: an Intel Core Ultra 9 285K. No data | $0.0251 |
+| `p85-5090-2` | **refused**, rc 16, before any install: an Intel Xeon E5-2698 v4, when the cheapest offer a minute earlier (an AMD 7950X) was no longer listed. No data | $0.0148 |
+| `p85-5090-3` | **not run**: the launcher's deadline guard did not arm, because the provider answered its auth probe with HTTP 429 (rate-limited). The box was destroyed before the command ran | $0.0004 |
 | `p85-5090-4` | **the reading: CONFIRMED** | $0.6386 |
 | **total** | | **$0.7362** of the $4.00 ceiling |
 
@@ -36,7 +36,7 @@ offer list once.
 
 ## The reading (`p85-5090-4`)
 
-- **Host.** One RTX 5090 (driver 575.57.08, 600 W) on an **AMD Ryzen 9 7950X** (machine 37958;
+- **Host.** One RTX 5090 (driver 575.57.08, 600 W) on an **AMD Ryzen 9 7950X** (a host;
   [`forensics.txt`](receipts/p85-5090-4/forensics.txt)). Its GPU UUID is `7a6634c6…`, the card in P55x's, P70's and
   P84's (`p84-5090-3`) forensics.
 - **Timeline (UTC, from the run's log):**
@@ -104,6 +104,6 @@ the old number exactly. The e4b release and the harness moved nothing (P84).
   - [`receipts/p85-prove-1/`](receipts/p85-prove-1/): the proof's summary, forensics, versions and stamps.
   - [`receipts/p85-5090-1/`](receipts/p85-5090-1/) and [`receipts/p85-5090-2/`](receipts/p85-5090-2/): each refusal's
     summary, forensics and `REFUSAL`.
-- **In the adertha receipt store:** `receipts/experts4bit-qlora/2026-09-30/p85-{prove-1,5090-1,5090-2,5090-3,5090-4}/`
+- **In the receipt store:** `receipts/experts4bit-qlora/2026-09-30/p85-{prove-1,5090-1,5090-2,5090-3,5090-4}/`
   (commits `bd9a968`, `3ed6f17`, `254463c`, `1dd6b21`, `cf5f81e`). `p85-5090-4` also holds the run's logs, the harness
   copy, `outer.log`, `receipt.json` and `teardown-proof.json`.

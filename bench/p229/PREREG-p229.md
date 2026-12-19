@@ -92,7 +92,7 @@ head. K2b routes 2..N rows to K37's `linear_i8` over the same codes.
 
 ## Budget and the fit
 
-- **One RTX 5090 on Vast**, rented directly.
+- **One RTX 5090 on the provider**, rented directly.
   - A host with a recorded power cap of at least 575 W, read again on the box (rc 17 below it).
   - The pin and the expected and worst cost go on the bus before the create.
   - rent-watch is armed at the create (`--until`), and teardown is verified.
@@ -289,7 +289,7 @@ head. K2b routes 2..N rows to K37's `linear_i8` over the same codes.
   staged kit files. Their admission change gets its own review (the diff posted on the bus) and is installed only
   after this amendment merges. No staged pin moves and no runner byte changes. Until then, both run as they are.
 - Decided pre-data: no P229 box has read. `p229-5090-1` was a host with no record that read 525 W
-  (rc 17); the registry now records its cap (machine 140733, 525 W).
+  (rc 17); the registry now records its cap (525 W).
 
 ## Amendment 6 (2026-10-23, before any reading): the fetch never imports a link
 
@@ -311,3 +311,5 @@ head. K2b routes 2..N rows to K37's `linear_i8` over the same codes.
   rsync fails. Where rsync is installed, the test also runs the drive's own flags on a tree holding a file link and a
   directory link, and asserts that neither arrives.
 - Decided pre-data: no P229 box has read.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

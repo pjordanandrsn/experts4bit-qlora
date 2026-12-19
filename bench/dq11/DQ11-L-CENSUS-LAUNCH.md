@@ -17,7 +17,7 @@ Loggetta `34ecb6cec6f43a6f8607ff9f192749fdc7b587e9`, and the existing
 `science.sha256` closure `4691e7329f12ad2f4b7518b75c4d3e351207fc4e5220aee514fdd42c429fef01`.
 The instrument was reviewed and merged in e4b `6e197a3f42599c8d10667a4c133627496e40f28f`.
 The paid controller must bind its own clean, merged e4b amendment source and
-the merged `adertha-agents` controller source in the manifest; those final
+the merged controller source in the manifest; those final
 source SHA-256 values are **UNKNOWN before this amendment merges**. It must
 stage and hash the three instrument Python files separately from the sealed
 13b science files and verify both closures on the box. A science source change
@@ -35,7 +35,7 @@ Neither line measures a 5090 ceiling or proves sm_120/cu130 profiler support.
 
 ## One-draw resource and transport ceiling
 
-One normal 32 GB RTX 5090 on one physical verified-secure Vast host, driver
+One normal 32 GB RTX 5090 on one physical verified-secure rented host, driver
 at least 580, 320 GB ordered storage, at least 98 GB host RAM. The box must
 prove exact card, driver, CUDA/Torch and CUPTI correlation before collection.
 The hard paid wall clock is 30 minutes **from instance creation**. At least
@@ -157,7 +157,7 @@ A stall no longer stops the envelope, under three bounds read from the journal f
   the final quote admit only offers whose reservation fits what is left, and the envelope stops once nothing is left.
 - **No repeat host.** Every machine an earlier attempt of the same envelope stalled on is excluded from discovery,
   binding and the quote, alongside the registered exclusion. A journal covers only its own envelope, so a machine
-  that stalls across envelopes joins the registered list (`EXCLUDED_MACHINES`): 147454, after census-7 and census-8.
+  that stalls across envelopes joins the registered list (`EXCLUDED_MACHINES`): a host, after census-7 and census-8.
 
 `--run-id next` takes the first declared ID the journal has not used, so the executor's loop continues without
 picking IDs. Counted receipts and the ledger must be tracked and clean at the receipt repository HEAD, including the

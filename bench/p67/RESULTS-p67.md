@@ -12,14 +12,14 @@ below is from those files or from the arm receipts they read.
 
 ## Runs
 
-| run | what | outcome | cost | receipt (adertha-receipts) |
+| run | what | outcome | cost | receipt (the receipt store) |
 |---|---|---|---|---|
 | `p67-prove-1` | the proof (`bench/p56/p56_prove.sh`) | OK: path proven, `cuda_ok`, **GO-CLASS** — 120 GiB effective host RAM against the 49.9 GiB shard | $0.0097 | `2b5a031` |
 | **`p67-gemma4-floor-1`** | **the draw** | **rc 0**, `TP4_SUCCESS`; every run arm OK · VALID | **$1.4426** | `f44c594` |
 
 - **Lane total:** $1.4523 against the $2.625 line. Both teardowns proven.
 - **Box.** One RTX 5090 (32,607 MiB, driver 580.105.08, 520 W, 3,105 MHz) on an AMD EPYC 7302 (64 CPUs, 504 GiB;
-  cgroup 242 GiB, so **241 GiB effective**, above the 96 GiB floor `p67_run.sh` enforces). Vast verified/secure
+  cgroup 242 GiB, so **241 GiB effective**, above the 96 GiB floor `p67_run.sh` enforces). rented
   instance redacted-52344539. 2 h 22 min from launch to teardown, inside the 3 h guard.
 - **Software.** e4b 0.37.3 at `cd2716d` (this lane's amendment commit), grouped-nf4-gemm 0.32.1 at `9206352f`
   (the registered pin), torch 2.8.0+cu128, transformers 5.17.0, bitsandbytes 0.50.2, peft 0.20.0.

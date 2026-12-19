@@ -69,7 +69,7 @@ to `auto`. That covers rows above T == 1 only; T == 1 stays on the GEMV.
   - The first attempt was REFUSED at $0: all three account rental slots were held by lane TC's runs.
   - The relaunch went through a slot watcher: OK, `PROVED` on sm_120, $0.0626.
 - **`p96-5090-1`:**
-  - **Box:** one RTX 5090 (driver 595.71.05, power limit 500 W) on a Vast.ai verified host (machine 45501, AMD Ryzen 9
+  - **Box:** one RTX 5090 (driver 595.71.05, power limit 500 W) on a rented host (AMD Ryzen 9
     3900X).
   - **Software:** e4b at `c46f72a`, grouped-nf4-gemm at `908a2ca`, torch 2.8.0+cu128.
   - **Timeline (UTC):** launched 05:30:54, lane started 05:31:50, lane complete 06:39:04, destroyed 06:39:05 and

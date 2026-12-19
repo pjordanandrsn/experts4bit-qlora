@@ -199,7 +199,7 @@ from those files.
 
 ## Amendment 1 (2026-10-07T23:45Z, after `p116-5090-1` VOIDed on a defect in the reducer; its speed and quality numbers not read)
 
-**What happened.** `p116-5090-1` ($0.853, adertha-receipts `683ea367`) ran end to end as registered:
+**What happened.** `p116-5090-1` ($0.853, the receipt store `683ea367`) ran end to end as registered:
 - the premise passed, 27 + 18;
 - the four arms ran;
 - both quality phases ran at **24 windows per text**, the number this page registers.
@@ -221,3 +221,5 @@ main commit that carries this amendment. A rerun before the fix would VOID the s
   looks at it.
 - **Spend:** $1.064 so far (the proof $0.211, `p116-5090-1` $0.853) of the $3.00 ceiling. The rerun is about $0.85 at
   today's rates (the launcher's estimate is $1.95), inside it.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

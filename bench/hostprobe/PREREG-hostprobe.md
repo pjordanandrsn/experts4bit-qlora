@@ -13,7 +13,7 @@ cheaply, when a decision needs them.
 
 ## Run ids and scope
 
-- **`hostprobe-<machine>-<n>`**: one Vast machine id, and n counts from 1 per machine. The drive refuses any other id.
+- **`hostprobe-<machine>-<n>`**: one rented machine id, and n counts from 1 per machine. The drive refuses any other id.
 - **The launch pins that machine.** The pin follows the market rule (first posted owns it, posted on the bus before
   create).
 - **The scope is reading host facts.** A box that does anything else is outside this registration.
@@ -46,7 +46,7 @@ printed: the receipt's machine id already names the host.
 ## Cost and guard
 
 - **Guard:** 0.25 h.
-- **Rate cap:** $0.60/h, GPU plus disk, at Vast's quote. That covers the RTX 4090 class this probe was first wanted
+- **Rate cap:** $0.60/h, GPU plus disk, at the provider's quote. That covers the RTX 4090 class this probe was first wanted
   for; a host above the cap needs its own amendment.
 - **Image:** `pytorch/pytorch:2.8.0-cuda12.8-cudnn9-runtime` pinned by digest
   (`sha256:417bd75df6365104c283ea4c1651fb3530d9eb5a4c2fafa51943cff2a94e6385`, 4.29 GB compressed as read from the
@@ -120,3 +120,5 @@ It then exits through `drive_finish` (`bench/common/drive_tail.sh`):
 $0.20 worst case. It is still never a reading.
 
 **Applies to** every probe launched from a commit that contains this amendment. No probe has run.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

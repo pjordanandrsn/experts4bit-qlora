@@ -2,7 +2,7 @@
 
 Pre-registration: [DQ5-PREREG.md](DQ5-PREREG.md) (DQ3's lane and rule, on PCIe gen 4 x16). Work item: #1083.
 
-**Scope:** one RTX 5090 on a **PCIe gen 4 x16** link (machine 145701, AMD EPYC 7B13), e4b `3db3fd46`, adertha `86f114e0`,
+**Scope:** one RTX 5090 on a **PCIe gen 4 x16** link (AMD EPYC 7B13), e4b `3db3fd46`, the launcher `86f114e0`,
 and DQ3's registered subject and recipe.
 
 ## Verdict — `dq5-5090-1`, 2026-10-06: **PROTO_PASS** (step PASS, coverage PASS, capacity PASS)
@@ -35,7 +35,7 @@ No VOID cause, no FUNCTION_FAIL, not NOISY.
 
 ## The host, and how much of 1.0050 is noise
 
-**The host.** Machine 145701 (AMD EPYC 7B13, 256 vCPU) is the host on which TC1 amendment 45 recorded:
+**The host.** a host (AMD EPYC 7B13, 256 vCPU) is the host on which TC1 amendment 45 recorded:
 - a container cgroup quota of **31 CPUs**;
 - host load1 medians of **4–75** over its arms ([TC1 README, amendment 45](../h2h-2026-10-02/tc1/README.md)).
 
@@ -67,7 +67,7 @@ found **no defect that changes the verdict**. It confirmed:
 - S and S0 stream 64 layers / 448 tensors, with `late_bound_4bit` 448;
 - independently recomputed: T(S)/T(R) 1.00503 (the median of steps gives 1.0024), S0/R 1.5125, R self-pair 0.99625, the
   saving, parity (all 896 grad hashes and the loss bits, both steps), and the counters on all 12 steady steps;
-- the link evidence: the max gate, `['16, 4']` ×3 under load, idle 1/16, and Vast's 4.0 / 16 / 21.8;
+- the link evidence: the max gate, `['16, 4']` ×3 under load, idle 1/16, and the provider's 4.0 / 16 / 21.8;
 - the H2D probe cannot refuse;
 - teardown is proven.
 
@@ -98,7 +98,7 @@ training, consistent with the probe. So the copies really crossed a gen 4 link, 
 | `nvidia-smi pcie.link.gen.max,width.max` (box gate, part 1) | **4, 16** |
 | `pcie.link.width.current` and `gen.current` under a pinned copy (box gate, part 2, `dq5_link_gate.py`) | **16, 4** (×3) |
 | the same, at idle (H2D probe) | **1, 16**: the generation idles at 1, which is why the generation is gated on its maximum and the width under load |
-| Vast's offer (`pci_gen`, `gpu_lanes`, `pcie_bw`) | 4.0, 16, 21.8 GB/s |
+| The provider's offer (`pci_gen`, `gpu_lanes`, `pcie_bw`) | 4.0, 16, 21.8 GB/s |
 | pinned H2D, **descriptive only, no bandwidth claim** (`h2d.json`): single 64 MiB / 40 back-to-back 64 MiB / single 243.8 MB layer | **21.71 / 22.46 / 20.94 GB/s**, single over back-to-back 0.967 |
 
 **The width gate was added during this lane, before any 5090 data.** The A2000 rehearsal read `width.max` = 16 while its
@@ -108,9 +108,9 @@ stands.
 
 | | |
 |---|---|
-| box | RTX 5090 (driver 595.84), **PCIe gen 4 x16**, AMD EPYC 7B13, machine 145701, Italy |
+| box | RTX 5090 (driver 595.84), **PCIe gen 4 x16**, AMD EPYC 7B13, a host, Italy |
 | software | torch 2.8.0+cu128, bitsandbytes 0.50.2, transformers 5.18.0, peft 0.21.2 (tripwire: e4b `3db3fd46`) |
-| offer search | `vast_pcie {min_gen 4, min_lanes 16, max_gen 4}`, the new ceiling from adertha-agents#177 |
+| offer search | `vast_pcie {min_gen 4, min_lanes 16, max_gen 4}`, the new ceiling from a control-plane change |
 | cost | $0.401; teardown proven |
 | evidence | [`receipts/dq5-5090-1/`](receipts/dq5-5090-1/) (`SHA256SUMS`); launcher receipt and ledger row in the store, commit `ae253242`, which the SC1g session committed as-is alongside its own receipt and pushed |
 

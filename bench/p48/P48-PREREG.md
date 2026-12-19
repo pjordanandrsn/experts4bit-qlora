@@ -1,6 +1,6 @@
 # P48 — WHICH LAYERS: one NF4 layer at a time on Gemma-4-26B-A4B-it, and whether the weights predict it (pre-registered 2026-09-19 ~09:00Z, before any box is rented)
 
-Work item: adertha-agents#110; defect [#597](https://github.com/pjordanandrsn/experts4bit-qlora/issues/597). Lineage: P47 (`bench/p47/RESULTS-p47.md`, run `p47-gemma4diag`): the served stack is innocent (training loader 1.084 vs served 1.077 nats from the bf16 checkpoint), and the cost sits in depth — NF4 experts in layers 0–14 alone read **1.058**, in layers 15–29 alone **0.133**, the halves additive. P47's bf16-experts arm was refused by the loader (amendment 1), so e4b's Gemma-4 modelling cost is not yet bounded.
+Work item: a control-plane change; defect [#597](https://github.com/pjordanandrsn/experts4bit-qlora/issues/597). Lineage: P47 (`bench/p47/RESULTS-p47.md`, run `p47-gemma4diag`): the served stack is innocent (training loader 1.084 vs served 1.077 nats from the bf16 checkpoint), and the cost sits in depth — NF4 experts in layers 0–14 alone read **1.058**, in layers 15–29 alone **0.133**, the halves additive. P47's bf16-experts arm was refused by the loader (amendment 1), so e4b's Gemma-4 modelling cost is not yet bounded.
 
 ## Registered input: the weight probe (free, CPU, LAN copy of the checkpoint — read BEFORE this prereg was written)
 
@@ -51,3 +51,5 @@ Run `p48-gemma4layer` (H100 NVL, instance redacted-fd41b02e): K0 passed, then th
 
 `RESULTS-p48.md`: **P3 HOLDS (0.0056 at layer 27 — e4b's Gemma-4 modelling is faithful)**; **P2/P2b HOLD (layers 0–4 = 52 %, layers 0–14 = 96 %; layer 0 alone = 0.89 of the 1.08)**; P1 REFUTED (singles sum 7.6 — sub-additive); P4 REFUTED by its rank statistic, and the registered per-block re-probe is flat (p50 0.092 / p99 0.113 in layers 0, 1, 7, 14, 21, 29) — the weights do not explain it; the mechanism is activation-side. Next: P49 (expert-format arms on layer 0 + activation-scale probe).
 
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

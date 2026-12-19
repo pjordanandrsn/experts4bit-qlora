@@ -5,10 +5,10 @@ Pre-registration: [`../../tc1/TC2-PREREG.md`](../../tc1/TC2-PREREG.md) (with its
 tokens per family, validity predicates, verdicts, two draws for a quoted position, within-box ratios only). Receipts under `receipts/<run id>/`
 (private store `receipts/experts4bit-qlora/2026-10-02/<run id>/tc1/`).
 
-| box | token | host (Vast verified-secure) | families | cost |
+| box | token | host (rented ) | families | cost |
 |---|---|---|---|---|
 | `tc1-5090-17` | `tc2small` (N = 60, 48 held-out rows every 20 steps) | instance redacted-58d152e7, AMD EPYC 9755, driver 580.119.02 | granite, olmoe, gptoss | $0.90 |
-| `tc1-5090-22` (box B) | `tc2big` (the field recipe, N = 20) | instance redacted-83274ac7, machine 117847 — **stopped by its host at 11:41Z** with the run's receipts unfetched (below) | qwen3_5, mixtral | $2.42 (`tc1-5090-18` and `-21` before it failed pre-flight on one dead machine, $0.03) |
+| `tc1-5090-22` (box B) | `tc2big` (the field recipe, N = 20) | instance redacted-83274ac7, a host — **stopped by its host at 11:41Z** with the run's receipts unfetched (below) | qwen3_5, mixtral | $2.42 (`tc1-5090-18` and `-21` before it failed pre-flight on one dead machine, $0.03) |
 
 ## What the small families say
 
@@ -190,9 +190,9 @@ nats under e4b's, COMPARABLE, just outside the equivalence band.
 
 ## Both big families with e4b RESIDENT (`tc1-5090-53`, TC2 amendment 6, $3.03 invoiced)
 
-One RTX 5090 (Vast instance redacted-e09d9c69, AMD EPYC 7C13, 1.06 TB RAM, driver 595.71.05), token `tc2resident`, e4b `4ea0b48` (the amendment's merge),
+One RTX 5090 (rented instance redacted-e09d9c69, AMD EPYC 7C13, 1.06 TB RAM, driver 595.71.05), token `tc2resident`, e4b `4ea0b48` (the amendment's merge),
 grouped-nf4-gemm `34a0881`. Every e4b arm ran with `--offload 0`, after TC1 amendments 10–15 and the memory changes since 2026-10-02
-(the lean LoRA delta on by default; the combine saving bf16, not fp32). Vast invoiced $3.03: GPU $0.98, storage $0.19, and $1.87 for
+(the lean LoRA delta on by default; the combine saving bf16, not fp32). The provider invoiced $3.03: GPU $0.98, storage $0.19, and $1.87 for
 179 GB of checkpoint download. Receipts: [`receipts/tc1-5090-53/`](receipts/tc1-5090-53/).
 
 ### Mixtral-8x7B: e4b now fits resident, and Unsloth is 1.43× faster per step
@@ -353,7 +353,7 @@ Pre-registration: [`../../tc1/TC2-PREREG.md`](../../tc1/TC2-PREREG.md), amendmen
 ## TC2 amendment 9 (2026-10-05): on one stack e4b is faster on Mixtral too, 1.144
 
 Pre-registration: [`../../tc1/TC2-PREREG.md`](../../tc1/TC2-PREREG.md), amendment 9. One RTX 5090 (`tc1-5090-84`, instance redacted-d046f31b, AMD
-EPYC 7B13, Vast machine 145701, $1.59): TC1 amendment 25's same-stack family on Mixtral-8x7B-Instruct at TC2's pin and field recipe,
+EPYC 7B13, a rented host, $1.59): TC1 amendment 25's same-stack family on Mixtral-8x7B-Instruct at TC2's pin and field recipe,
 resident, e4b `63400e1` at default settings (grouped-nf4-gemm `9622144`, `auto` on the dense route, the prebound launches on, the absmax
 fp32), 60 steps, no reference arm, load-gated draws (none voided). Receipts: [`receipts/tc1-5090-84/`](receipts/tc1-5090-84/); read:
 [`RESULTS-tc2-mixtral-samestack.md`](RESULTS-tc2-mixtral-samestack.md).

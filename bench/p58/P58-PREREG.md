@@ -17,7 +17,7 @@ The register's only current-vs-current comparison against a production engine is
 
 ## Fixture (P37's, unchanged where not stated)
 
-- **Box class:** one Vast.ai RTX 5090 (verified/secure), image `pytorch/pytorch:2.8.0-cuda12.9-cudnn9-devel` (vLLM on sm_120 needs a ≥ 12.9 toolkit in the container — P37), ≥ 320 GB disk, ≥ 98 GB host RAM.
+- **Box class:** one rented RTX 5090 (verified/secure), image `pytorch/pytorch:2.8.0-cuda12.9-cudnn9-devel` (vLLM on sm_120 needs a ≥ 12.9 toolkit in the container — P37), ≥ 320 GB disk, ≥ 98 GB host RAM.
 - **Cut:** e4b `heads.e4b` of the launch manifest (this PR's merge commit or later) + grouped-nf4-gemm **65cb104** (the K17 merge; `GNF4_GEMV_FUSED_REDUCE` unset → the two-launch default, asserted by the tripwire); transformers 5.16.1, bitsandbytes 0.50.1 (P37's pins); the P42 hook, P39's `step_decomp.py`/`k8_bake.py`/`calib.json` byte-identical (staged.sha256).
 - **Model, both engines:** Qwen3-30B-A3B. e4b: `Qwen/Qwen3-30B-A3B` @ `ad44e777…` (bf16 → NF4 arena by `k8_bake.py`; int4 packs built at arm start, RTN, no Hessian pass). vLLM: `Qwen/Qwen3-30B-A3B-GPTQ-Int4` @ `9b534e43…` (Qwen's official GPTQ 4-bit g128, P37's comparator checkpoint — same 4-bit class, different quantiser; disclosed, never equated).
 - **Prompts:** ONE file per batch size, both engines, identical token ids — `step_decomp._k8_window` (wikitext-2 test, 512-token rows, distinct) dumped to `prompts_b{1,16}.json`; every receipt carries `prompts_sha256`; the reducer refuses to divide receipts that disagree on it.
@@ -69,3 +69,5 @@ One RTX 5090 (verified/secure, ≤ $1.20/h), **≤ 3.0 h guard**, estimate **≤
 No K8/logprob scoring of the vLLM checkpoint; no OpenAI-server/concurrency measurement (TTFT informational only); no other batch sizes, prompt or context lengths; no other checkpoints (AWQ/FP8/bf16); no `GNF4_GEMV_FUSED_REDUCE=1` arm (K17 read: opt-in, not a default at any R; P57 carries the consumer-side read); no fp8-KV vLLM arm (P37: within 5 %).
 
 Amendments, dated, go below this line before any data is read.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

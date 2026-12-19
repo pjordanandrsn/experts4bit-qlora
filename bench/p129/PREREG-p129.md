@@ -304,8 +304,8 @@ learn, so Phase 2 also carries TC1's held-out bars on the field recipe, where le
 
 **The host.** One RTX 5090 at the policy rate, 4 h guard, TC1's 98 GB host floor.
 - The launcher's machine ranking is off (`ADERTHA_PREFER_MACHINES=0`). It ranks fast host CPUs first, and those run the field recipe
-  GPU-bound: amendment 72's machine 18967 had the matched arm busy 0.884 of its step.
-- The box avoids 18967 and TC1's standing exclusions.
+  GPU-bound: amendment 72's a host had the matched arm busy 0.884 of its step.
+- The box avoids a host and TC1's standing exclusions.
 
 **Budget.** Eight profiled 60-step e4b arms come to about $1–3 a box with the download (amendments 71 and 72 billed $2.75 and $0.80). Two
 boxes at most keep it under $6, and the lane stays under $15.
@@ -329,7 +329,7 @@ Self-test case 125 reads GAIN on the host-bound fixture, and checks the other br
 ## Phase 2 read (`tc1-5090-146`, 2026-10-09): QUALITY_FAIL, as registered
 
 **The box.**
-- **Host:** machine 152440 (AMD EPYC 7K62, RTX 5090) at $0.659/h; $1.874. All eight arms are VALID.
+- **Host:** a host (AMD EPYC 7K62, RTX 5090) at $0.659/h; $1.874. All eight arms are VALID.
 - **e4b `be7a88d`:** Amendment 2's harness at its merge, plus the fetch guards (#1471). Its package code differs from Amendment 2's
   pin `fc99614` only in `experts4bit_qlora/recipe.py` (#1467, a footprint-estimate constant that no measured path calls), as the
   manifest recorded.
@@ -404,7 +404,7 @@ This amendment registers a step-0 clause that a rounding-class change can pass o
 re-read box 146. A fresh box reads it.
 
 **The box** (token `qwen3fqkv3`): Amendment 2's box unchanged, with the same arms, order, steps, load gate, profiling, host rule (ranking
-off, machine 18967 avoided) and policy rate. Each q0 arm also runs the step-0 floor (`TC1_QKV_FLOOR=1`), in the same process before any
+off, a host avoided) and policy rate. Each q0 arm also runs the step-0 floor (`TC1_QKV_FLOOR=1`), in the same process before any
 training step. The build is e4b main carrying the harness (`tc1_arm.qkv_floor_rows`, `tc1_reduce.py`'s `qwen3fqkv3`) and this page,
 with grouped-nf4-gemm v0.44.0 `d1f64ba`. The manifest pins both.
 
@@ -467,7 +467,7 @@ q0 arm before training, seconds per pass. The lane has spent $2.085 so far and s
 ## Amendment 3 read (`tc1-5090-147`, 2026-10-10): GAIN
 
 **The box.**
-- **Host:** machine 27708 (AMD EPYC 7B13, RTX 5090) at $0.689/h; $2.759. All eight arms are VALID.
+- **Host:** a host (AMD EPYC 7B13, RTX 5090) at $0.689/h; $2.759. All eight arms are VALID.
 - **Build:** e4b `51e5ae1` (Amendment 3 and its harness on main), grouped-nf4-gemm v0.44.0 `d1f64ba`.
 - **Floor:** both q0 arms carry the full record. Every mode covers every row, A0 equals the stock rows, D3 shared on 384 of 384 calls
   (48 layers × 8 rows), and 48 attention modules were hooked.
@@ -538,8 +538,8 @@ The replication therefore moves to a build that carries that driver. Its kernel 
 
 The manifest's preregistration text records the audit's `git diff --stat` and this reason.
 
-**The host.** Avoid machine 27708, box 147's, under the replication rule. Avoid machine 46990, which restarted box 148's container. Also
-avoid 18967 and TC1's standing lists, with the launcher's ranking off, at the $0.85/h policy rate.
+**The host.** Avoid a host, box 147's, under the replication rule. Avoid a host, which restarted box 148's container. Also
+avoid a host and TC1's standing lists, with the launcher's ranking off, at the $0.85/h policy rate.
 
 **Everything else as Amendment 3:** the token `qwen3fqkv3`, the arms, the floor, the clauses, the predictions and the decision rules.
 DEFAULT_ON needs this box at GAIN, or GPU-bound with the recount and quality held and both wall ratios at most 1.01. If every standing
@@ -551,7 +551,7 @@ the $15 cap. This box is about $2–3.
 ## Amendment 4 read (`tc1-5090-150`, 2026-10-10): GAIN on a second host, so DEFAULT_ON
 
 **The box.**
-- **Host:** machine 152440 (AMD EPYC 7K62, RTX 5090) at $0.659/h; $1.326.
+- **Host:** a host (AMD EPYC 7K62, RTX 5090) at $0.659/h; $1.326.
 - **Build:** e4b `2d0ed91` (main with Amendment 4; its package diff against `51e5ae1` is the seven cleared files), grouped-nf4-gemm
   v0.44.0 `d1f64ba`.
 - **Validity:** all eight arms are VALID, and both q0 floors are complete.
@@ -572,8 +572,8 @@ the $15 cap. This box is about $2–3.
 The step-0 numbers equal box 147's bit for bit on another host. D2 again reproduced the stock rows.
 
 **DEFAULT_ON.** By Amendment 2's decision rules:
-- box 147 read GAIN on machine 27708;
-- this box reads GAIN on a second host, 152440.
+- box 147 read GAIN on a host;
+- this box reads GAIN on a second host, a host.
 
 DEFAULT_ON does not rest on contention. This box ran with no load voids, and its wall ratios agree with box 147's under heavy load
 (0.895 / 0.868) and box 146's (0.896 / 0.879). As the rule states, e4b makes the fused projection its default in its own PR: unset means
@@ -583,7 +583,7 @@ on, and `0` keeps today's path.
 
 - **`tc1-5090-142`** (2026-10-09, $0): refused before any instance existed. The cheapest eligible RTX 5090 billed $0.93/h with storage,
   above the $0.85/h policy rate.
-- **`tc1-5090-143`** (2026-10-09, $0.211, machine 19317): a harness failure, not a reading; no arm ran and nothing is reduced.
+- **`tc1-5090-143`** (2026-10-09, $0.211, a host): a harness failure, not a reading; no arm ran and nothing is reduced.
   - The model fetch failed in venv-e4b's hub client (`process() takes no keyword arguments`): a brotli older than 1.2 under
     huggingface_hub 2.x's httpx2.
   - Every arm was written as a `not_run` stub, and the box ended OK.
@@ -596,11 +596,13 @@ on, and `0` keeps today's path.
   left billed $0.93/h.
 - A $0.95/h ceiling for box 1 was set after those refusals and then found not to apply: the launcher's policy fixes RTX 5090s at
   $0.85/h whatever a manifest declares. Box 1 ran inside the policy rate.
-- **`tc1-5090-146`** (2026-10-09, $1.874, machine 152440 at $0.659/h): the Phase 2 read above.
-- **`tc1-5090-147`** (2026-10-10, $2.759, machine 27708 at $0.689/h): the Amendment 3 read above.
-- **`tc1-5090-148`** (2026-10-10, $1.809, machine 46990): DEFAULT_ON's second-host box, a harness failure with nothing measured. The
+- **`tc1-5090-146`** (2026-10-09, $1.874, a host at $0.659/h): the Phase 2 read above.
+- **`tc1-5090-147`** (2026-10-10, $2.759, a host at $0.689/h): the Amendment 3 read above.
+- **`tc1-5090-148`** (2026-10-10, $1.809, a host): DEFAULT_ON's second-host box, a harness failure with nothing measured. The
   container restarted about three minutes in. The driver at `51e5ae1` did not see the lane die, so the box was stopped by hand after
   2.3 h. Amendment 4 reruns it.
 - **`tc1-5090-149`** (2026-10-10, $0): refused before any instance existed. The launcher takes only completed same-class runs as avoid
-  receipts, and box 148's ended as a harness error. Machine 46990 was kept out by the offer filter instead.
-- **`tc1-5090-150`** (2026-10-10, $1.326, machine 152440 at $0.659/h): the Amendment 4 read above.
+  receipts, and box 148's ended as a harness error. A host was kept out by the offer filter instead.
+- **`tc1-5090-150`** (2026-10-10, $1.326, a host at $0.659/h): the Amendment 4 read above.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

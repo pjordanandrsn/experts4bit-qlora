@@ -183,7 +183,7 @@ written in below.
 
 ### Why
 
-`sc1g-prove-1` is PROVED (adertha-receipts, OK, **$1.051**). Its own rows refute the registration's premise that the chat
+`sc1g-prove-1` is PROVED (the receipt store, OK, **$1.051**). Its own rows refute the registration's premise that the chat
 frame makes wikitext in distribution for gpt-oss. Every proof row scored the same ids, sha `506d7ca8`; mean NLL (top-1):
 
 | row | activations | NLL (top-1) |
@@ -277,7 +277,7 @@ Registered after `sc1g-prove-2` and before any further run.
 
 ### Why
 
-**`sc1g-prove-2` ended HARNESS_ERROR ($1.306).** Its 1.25 h guard ran out on a slow host (machine 145701; the first e4b arm
+**`sc1g-prove-2` ended HARNESS_ERROR ($1.306).** Its 1.25 h guard ran out on a slow host (a host; the first e4b arm
 started 72 min in):
 
 | step | prove-2 | prove-1 |
@@ -370,7 +370,7 @@ read as in A1.
 
 - **The reduction** is `sc1g_reduce.py`. G1–G5 read UNREAD here by design: the comparator rows are absent.
 - **Cost:** ≤ $0.75 + about $0.15 download (no comparator wheels or GGUF). Lane spend so far is $2.357.
-- **Host:** prove-2's slow host (145701) cannot be excluded through the anchor class: its HARNESS_ERROR is a guard timeout,
+- **Host:** prove-2's slow host cannot be excluded through the anchor class: its HARNESS_ERROR is a guard timeout,
   not a strict-anchor refusal. Box J's e4b-only installs fit 1 h even on that host, so none is applied. The later full
   reading's proof gets a 2.0 h guard.
 
@@ -385,7 +385,7 @@ read as in A1.
 
 Registered after `sc1g-diag-1` and before any further run.
 
-### What box J read (`sc1g-diag-1`: adertha-receipts `a6a16350`, OK, **$0.709**; e4b `3e133cf7`, gnf4 `dc8f94ab`)
+### What box J read (`sc1g-diag-1`: the receipt store `a6a16350`, OK, **$0.709**; e4b `3e133cf7`, gnf4 `dc8f94ab`)
 
 | row (`conv1`) | NLL |
 |---|---|
@@ -500,9 +500,9 @@ unchanged. Box I keeps two.
 
 ## A3 read (2026-10-05): the cost is the MXFP4 weights, not e4b's route, and it does not replicate across windows
 
-`sc1g-diag-2` (adertha-receipts `28cd4d15`, OK, **$0.726**; e4b `a7891300`, gnf4 `dc8f94ab`). Its receipts are committed
+`sc1g-diag-2` (the receipt store `28cd4d15`, OK, **$0.726**; e4b `a7891300`, gnf4 `dc8f94ab`). Its receipts are committed
 at `bench/h2h-2026-10-02/sc1g/receipts/` with `sc1g-diag-1`'s, and the lines below re-derive from them
-(`python bench/sc2/sc1g_reduce.py --dir bench/h2h-2026-10-02/sc1g/receipts/sc1g-diag-2/sc1g`). The host was 145701 again: its
+(`python bench/sc2/sc1g_reduce.py --dir bench/h2h-2026-10-02/sc1g/receipts/sc1g-diag-2/sc1g`). The host was a host again: its
 install took 24 min, so 10 of the 19 arms ran and the deadline dropped k11–k19 (conv3's GEMV=0 row, conv4, kvg4, folds-off,
 PDL=0, conv2's K1 pair).
 
@@ -716,7 +716,7 @@ Each run stays under the $15 no-ask tier. The lane is at **$3.792**.
 
 ## A4 box R read (2026-10-06): `R_NOT_OK`, so A4's KL grading is UNREAD
 
-**The run.** `sc1g-r-8` (adertha-receipts `2c49f7d5`, $0.5556; runpod:secure H100 NVL; from `9dc7b59a`) ran to its verdict.
+**The run.** `sc1g-r-8` (the receipt store `2c49f7d5`, $0.5556; the lane's host class H100 NVL; from `9dc7b59a`) ran to its verdict.
 The registered rule is unchanged from `8a1513a4`: digest `ee122b74…`, `test_box_r_rule_is_the_registered_one`. The verdict
 re-derives from the committed receipt (`sc1g_ref.py --reverdict`, see the receipts README, which lists every attempt, r-1 to
 r-8; box R total $0.6904). By the registration, **R is not re-run to get a pass**.
@@ -972,10 +972,10 @@ Each run stays under the $15 no-ask tier. The lane is at **$4.482**.
 
 ## A5 box R read (2026-10-06): `R_OK`, four conv windows gradable
 
-**The run.** `sc1g-r5-2` (adertha-receipts `fde4f454`, $0.826) ran on a Vast verified H100 NVL, machine 141791, at $2.07/h,
+**The run.** `sc1g-r5-2` (the receipt store `fde4f454`, $0.826) ran on a rented H100 NVL, a host, at $2.07/h,
 under the declared $3.50. It launched from A5's merge `dfc5bdaf`.
 - The rule digest `7f307c39…` and `staged-r.sha256` were re-checked at that SHA before launch.
-- `sc1g-r5-1` was refused at the provider first: no RunPod Secure stock, no instance, $0.
+- `sc1g-r5-1` was refused at the provider first: no rented stock, no instance, $0.
 - The verdict re-derives from the committed receipt (`sc1g_ref.py --reverdict`, pinned by
   `test_the_a5_read_rederives_and_the_registered_shas_are_rs`).
 
@@ -1001,7 +1001,7 @@ under the declared $3.50. It launched from A5's merge `dfc5bdaf`.
 bit-identical: per window, F, the reference NLL (decode and prefill), the NF4 fake-quant's NLL and its full KL, which is
 25 of 25 values. The two runs differ in:
 - the H100 NVL card;
-- the provider (RunPod, then Vast);
+- The provider (a rented host, then the provider);
 - the driver (580.126.09, then 595.71.05).
 
 So the floor F is the reference's own decode-vs-prefill arithmetic, not run-to-run noise. Box I's engines are graded
@@ -1018,16 +1018,16 @@ The proof prints each engine's masked reference mass:
 Box I's proof reads three conv1 rows (`--prove-a5`). These are the attempts, each launched from a merged SHA after the
 pre-launch re-checks and the store probe:
 
-| attempt | receipt (adertha-receipts) | outcome | $ |
+| attempt | receipt (the receipt store) | outcome | $ |
 |---|---|---|---|
 | `sc1g-prove-a5-1` | `9db5ce6f` | disk 317 < 320: the lane's staged rows; fetch pulled them back → #1231. `host_evidence: false` | 0.241 |
 | `sc1g-prove-a5-2` | `419c000e` | disk 317 < 320 again: the launcher orders a fixed 320 GB disk → #1235. `host_evidence: false` | 0.107 |
-| `sc1g-prove-a5-3` | `4987fd57` | NOT_RUN: Vast 152169 never accepted the ssh key (host evidence) | 0.026 |
-| `sc1g-prove-a5-4` | `81b7b16e` | the disk floor passed (317 + 4 staged); driver 570 < R580 on Vast 40093 (host evidence) | 0.058 |
+| `sc1g-prove-a5-3` | `4987fd57` | NOT_RUN: a rented host never accepted the ssh key (host evidence) | 0.026 |
+| `sc1g-prove-a5-4` | `81b7b16e` | the disk floor passed (317 + 4 staged); driver 570 < R580 on a rented host (host evidence) | 0.058 |
 | `sc1g-prove-a5-5` | `584188ca` | REFUSED at $0: an rc-18 receipt cited in the wrong exclusion class | 0 |
 | `sc1g-prove-a5-6` | `24ca184e` | **ran: NOT PROVED (rc 23)**. e4b served and llama.cpp q8 VALID; vLLM VOID on the verification below | 0.598 |
-| `sc1g-prove-a5-7` | none written | REFUSED[97] at $0, before `rent.py`: `pod-launch.sh` read `ADERTHA_REPO` (default `adertha-main`), not the checkout the kit had changed into | 0 |
-| `sc1g-prove-a5-8` | `e0b46a90` | **PROVED**: all three rows VALID, zero masked reference mass on each; from `5d794520` (#1248), Vast 145701 | 0.955 |
+| `sc1g-prove-a5-7` | none written | REFUSED[97] at $0, before `rent.py`: the launcher read its own checkout variable (default: its main checkout), not the checkout the kit had changed into | 0 |
+| `sc1g-prove-a5-8` | `e0b46a90` | **PROVED**: all three rows VALID, zero masked reference mass on each; from `5d794520` (#1248), a rented host | 0.955 |
 
 **The support numbers, which are what the support rule is decided on.** In `sc1g-prove-a5-6`, both e4b served and
 llama.cpp q8 decode read, on all 2,048 positions:
@@ -1052,7 +1052,7 @@ common-support rule.
 
 ## A5 box I reading (2026-10-06): K-A REFUTED, L1 HOLDS, L2 HOLDS
 
-**The run.** `sc1g-5090-a5-1` (adertha-receipts `1ac9c0ff`) ran on a Vast RTX 5090, machine 145701, the same host as the
+**The run.** `sc1g-5090-a5-1` (the receipt store `1ac9c0ff`) ran on a rented RTX 5090, a host, the same host as the
 proof. It cost **$1.557**, ran for 90 minutes against its 2.5 h guard, and teardown is proven. It launched from `5d794520`,
 the proof's commit, behind a gate requiring the PROVED proof receipt at that commit.
 - Every KL row is VALID: no void positions, and zero masked reference mass on every row.
@@ -1103,7 +1103,7 @@ compresses the ratio.
 
 ### Descriptive, not graded
 
-**vLLM's served output is not deterministic run to run, even on one host.** On conv1 on Vast 145701, vLLM read:
+**vLLM's served output is not deterministic run to run, even on one host.** On conv1 on a rented host, vLLM read:
 
 | run | KL | NLL |
 |---|---|---|
@@ -1234,7 +1234,7 @@ guard is ≤ 1 h, so the proof is local and costs $0:
   recomputed from the committed npz by a test. This is subject to the noise caveat above.
 - the means.
 - **(b) against A5's reading**, as an integrity check: bit-identical, or the max |diff| per window. Bit-identity held on
-  one host, 145701; another host's driver or cuBLAS heuristics can change bits.
+  one host, a host; another host's driver or cuBLAS heuristics can change bits.
 
 ### Consequences (registered before data)
 
@@ -1266,7 +1266,7 @@ The lane is at **$8.850**.
 
 ## A6 box J reading (2026-10-06): P1 PARTIAL, P2 FALSIFIED, P3 UNREAD
 
-**The run.** `sc1g-diag-a6-1` (adertha-receipts `04e7678f`) ran on a Vast RTX 5090, machine 152440, from `1825cf02`
+**The run.** `sc1g-diag-a6-1` (the receipt store `04e7678f`) ran on a rented RTX 5090, a host, from `1825cf02`
 (#1254). It cost **$0.532**, teardown is proven, and the reading re-derives from the committed receipt (pinned by
 `test_the_a6_reading_rederives_from_its_committed_receipt`).
 - **Arms run:** (b) on all four windows, (a) on conv1–conv3, and (b') on conv1.
@@ -1276,8 +1276,8 @@ The lane is at **$8.850**.
 
 **Determinism and integrity.**
 - (b') is **BIT_IDENTICAL** to (b).
-- (b) is **bit-identical to A5's reading** on all four windows (max |diff| 0.0), on a different host (152440 against
-  145701). e4b's served rows reproduce across these two hosts.
+- (b) is **bit-identical to A5's reading** on all four windows (max |diff| 0.0), on a different host (a host against
+  A host). e4b's served rows reproduce across these two hosts.
 
 ### The predictions, by the registered rules
 
@@ -1563,7 +1563,7 @@ and both arms against the first A6 box's uncaptured rows (bit-identical, or the 
 
 ### Cost and order
 
-- **Time depends on the host.** Arms took about 2.2 min each on Vast 152440 (`sc1g-diag-a6-1`). On
+- **Time depends on the host.** Arms took about 2.2 min each on a rented host (`sc1g-diag-a6-1`). On
   `sc1g-diag-a6-2`'s host they took 3.2–5.4 min, with the GPU only 4–14 % busy, so that host was host-bound. Setup takes
   19–24 min.
   - On a fast host, all 9 arms fit (about 43 min).
@@ -1576,7 +1576,7 @@ and both arms against the first A6 box's uncaptured rows (bit-identical, or the 
 
 ## A6 continuation reading (2026-10-06): P3 HELD -- bf16 decode activations move e4b's median KL by at most 9 %
 
-**The run.** `sc1g-diag-a6-2` (adertha-receipts `2f93f90d`) ran on a Vast RTX 5090, machine 145701, from `993103b8`
+**The run.** `sc1g-diag-a6-2` (the receipt store `2f93f90d`) ran on a rented RTX 5090, a host, from `993103b8`
 (#1256). It cost **$0.753**, and teardown is proven. The reading re-derives from the committed receipt, pinned by
 `test_the_a6_continuation_reading_rederives_from_its_committed_receipt`.
 - **Arms run:** 8 of 9. That is (b), (c) and (b') on conv1; (b) and (c) on conv2 and conv3; and (b) on conv4.
@@ -1585,7 +1585,7 @@ and both arms against the first A6 box's uncaptured rows (bit-identical, or the 
 
 **Determinism and integrity.**
 - (b') is **BIT_IDENTICAL** to (b) on conv1.
-- (b) is **bit-identical** to A5's reading (machine 145701) and to A6-1's (machine 152440) on all four windows, with a
+- (b) is **bit-identical** to A5's reading and to A6-1's on all four windows, with a
   max |diff| of 0.0.
 - e4b's served rows have now reproduced across three runs on two hosts.
 
@@ -1612,7 +1612,7 @@ and both arms against the first A6 box's uncaptured rows (bit-identical, or the 
 | (b) | conv4 | 2.10 | 24.3 |
 
 - **The load average is host-wide.** The 256-thread host is shared, and the box's cgroup is capped at 30.7 cores. On
-  A6-1's host (152440), the arms started at load 1–4 and took about 2.2 min each.
+  A6-1's host, the arms started at load 1–4 and took about 2.2 min each.
 - **GPU busy does not separate the hosts.** It reads 4–14 % on both. A7's registration called this host "host-bound"
   from that GPU reading alone. The better description is a shared host whose neighbours were busy during the first three
   arms.
@@ -1641,13 +1641,13 @@ and both arms against the first A6 box's uncaptured rows (bit-identical, or the 
 
 ## A7 box J reading (2026-10-06): FRAGILE_POSITIONS -- e4b's worst positions are router-flip positions in both arms, so the rule cannot attribute (a)'s excess to them
 
-**The run.** `sc1g-diag-a7-4` (adertha-receipts `42e404dd`) ran on a Vast RTX 5090, machine 145701, from `f008f6d7`
+**The run.** `sc1g-diag-a7-4` (the receipt store `42e404dd`) ran on a rented RTX 5090, a host, from `f008f6d7`
 (#1261). It cost **$0.701**, and teardown is proven. All 9 arms ran, each in 2.05–2.43 min. The reading re-derives from
 the committed receipt, pinned by `test_the_a7_reading_rederives_from_its_committed_receipt`.
 
 **Launch history** (receipts committed, my rows only):
-- `sc1g-diag-a7-1` was NOT_RUN at $0.007. Vast 151350 authenticated, then the pre-flight's disk check timed out in the
-  SSH banner exchange. That is machine evidence, and since adertha#183 it is a *pair* class: one such failure does not
+- `sc1g-diag-a7-1` was NOT_RUN at $0.007. A rented host authenticated, then the pre-flight's disk check timed out in the
+  SSH banner exchange. That is machine evidence, and since a control-plane change it is a *pair* class: one such failure does not
   exclude a machine.
 - `sc1g-diag-a7-2` and `sc1g-diag-a7-3` were REFUSED at $0 by my own exclusion entry. The first passed a bare run id,
   not a receipt path. The second passed a pre-flight class `rent.py` did not then admit.
@@ -1708,7 +1708,7 @@ decided on the descriptive numbers.
 
 ### A correction to the A6 continuation reading's timing paragraph
 
-`sc1g-diag-a7-4` ran on the **same host** as `sc1g-diag-a6-2` (machine 145701), at a host-wide load of 13–55, and every
+`sc1g-diag-a7-4` ran on the **same host** as `sc1g-diag-a6-2`, at a host-wide load of 13–55, and every
 arm took 2.05–2.43 min. So the "busy neighbours" explanation that reading gave for `sc1g-diag-a6-2`'s slow conv1 arms
 (3.6–5.2 min, at load 17–33) does not hold, and their cause is **unknown**. The values are unaffected either way, since
 the rows are bit-identical across runs.
@@ -1729,3 +1729,5 @@ the rows are bit-identical across runs.
 - Bare-text (non-chat) windows.
 - Why the chunk-free full forward reads +0.075 on `conv1` (A3: not the NF4 M-tile; the router-flip floor and transformers' full-forward
   attention remain candidates).
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

@@ -8,7 +8,7 @@
   "expected_result": "receipts .../__POS78_RUN_ID__/tc1/: GPU_MEMORY_TOTAL, PRECHECK, PADBUCKETS_PROBE and TOKENS MATCH lines, the pb1cl256 cell (trained, or an OOM row with oom_path) with step_mem and mem_census, summary.txt, logs/.",
   "success_criteria": "the gates pass and the arm reaches a trained row or a bound OOM; the receipts are fetched and the box is torn down.",
   "failure_criteria": "a card outside 23,500-24,600 MiB (rc 18, a host floor), a pre-check or probe refusal, a tokens mismatch, dud box, install/tripwire, dataset, driver floor, the deadline.",
-  "provider": "vast:verified-secure",
+  "provider": "__FILLED_AT_LAUNCH__ (the provider and any host pins or exclusions are private: the launch manifest, never committed)",
   "gpu": "RTX 4090",
   "image": "pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel",
   "usd_per_hour": 1.0,

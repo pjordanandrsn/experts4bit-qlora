@@ -99,7 +99,7 @@ The kit is P149's box Q+S kit (`p149_box.py`, `p149_run.sh`, `p149_reduce.py`), 
 
 ## Budget and sequencing
 
-- **Host:** one RTX 5090 on Vast, under the market rule, at most $1.05/h including the disk, the 575 W floor checked on
+- **Host:** one RTX 5090 on a rented host, under the market rule, at most $1.05/h including the disk, the 575 W floor checked on
   the box, and the launcher's stale-ask rules.
 - **Pins:** e4b at the kit's merge, with grouped-nf4-gemm at that commit's CI pin; torch 2.8.0+cu128, triton 3.4.0,
   transformers 5.17.0; Mixtral at `eba92302` (P141's lock).
@@ -248,3 +248,5 @@ fault). Three things change before the reading, none of them a term of the read:
 
 Nothing else changes: the arms, the read, the rule, the predictions, the fit table and the 3.5 h guard are as
 registered. The launch commit becomes this amendment's merge.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

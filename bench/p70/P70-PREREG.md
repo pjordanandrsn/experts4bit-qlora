@@ -130,7 +130,7 @@ either; else INDISTINGUISHABLE. A floor that reads exactly 0 is replaced by the 
    original forward in both states; the fraction of weights bit-equal to upstream's with the cast on is reported. It
    exits 0 with `PROVED`; no model, no pack, no KL. At most three attempts (≤ $0.45).
 2. **`p70-5090-<n>`, the reading:** launched only after a proof returns rc 0 with its receipts fetched. One RTX 5090,
-   Vast verified/secure, image `pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel`. **Guard 2.5 h at ≤ $0.75/h (≤ $1.875).**
+   rented, image `pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel`. **Guard 2.5 h at ≤ $0.75/h (≤ $1.875).**
    Estimate from P64's reading on the same stack: fetch + bake ~15 min, pack build 30–67 min (P64's box was
    host-limited at 67), the six passes on two texts ~50 min (every pass is P64's `a8` arithmetic, ~0.10 s per decode
    step; P64's twelve passes including the heavier `a16` took 57 min), reduce < 1 min: **~1.6–2.2 h, ≈ $1.2–1.65.**
@@ -173,7 +173,7 @@ What the rehearsal's numbers show, on a pack and row count the reading does not 
 
 ## Receipts and exit codes
 
-Receipts: `receipts/experts4bit-qlora/<date>/p70-{prove,5090}-<n>/` in the adertha receipt store (the launcher's
+Receipts: `receipts/experts4bit-qlora/<date>/p70-{prove,5090}-<n>/` in the receipt store (the launcher's
 `receipt.json`, `teardown-proof.json`, and the fetched `p70/`: every pass's census, the prompt rows, `pack.json`, the
 pack's manifest, `build.json`, `summary.txt`, `versions.txt`, `forensics.txt`, `k0.json`, logs, and the reducer's
 `RESULTS-p70-generated.md` + `p70_rep.json`). The logits (~0.6 GB per pass and text) stay on the box, as P64's did;
@@ -223,3 +223,5 @@ passes, the predictions or the reading's arithmetic changes. Every pass of the r
 forwards through the same kernel, so any effect of the slot layout is common to the reference, the lever and the floor.
 Whether a consumer's accumulation order depends on the layout is not claimed. The next proving attempt is `p70-prove-3`. Two of the registered three attempts remain,
 since `p70-prove-1` was refused at $0 before any rental, and the lane has spent $0.0345 of its $2.50.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

@@ -16,10 +16,10 @@ reconciled to their own step time.
 
 | run | outcome | cost (ledger) |
 |---|---|---:|
-| `p86-prove-1` | **NOT_RUN** at the launcher's pre-flight: download bandwidth 38.0 MB/s, under its 40 MB/s floor (machine 37675, which had reappeared as the cheapest offer after the readiness check) | $0.0221 |
+| `p86-prove-1` | **NOT_RUN** at the launcher's pre-flight: download bandwidth 38.0 MB/s, under its 40 MB/s floor (which had reappeared as the cheapest offer after the readiness check) | $0.0221 |
 | `p86-prove-2` | **the proof caught a defect**, rc 23: vLLM 0.30.0 installed, then its warmup died in FlashInfer's JIT (`requires GPUs with sm75 or higher`) under the registered CUDA 12.8 image. That led to amendment 1 | $0.0935 |
 | `p86-prove-3` | **PROVED** under the CUDA 12.9 image: the census arm ran on vLLM 0.30.0 in-process with full CUDA graphs and recorded 33 decode kernels, 7 of them once per layer per step | $0.1686 |
-| `p86-5090-2` | **NOT_RUN**: ssh did not authenticate (machine 37675 again). That receipt is the machine's exclusion evidence from then on | $0.0549 |
+| `p86-5090-2` | **NOT_RUN**: ssh did not authenticate (a host again). That receipt is the machine's exclusion evidence from then on | $0.0549 |
 | `p86-5090-3` | **the reading: READ** | $0.5170 |
 | **total** | | **$0.8561** of the $2.50 ceiling |
 
@@ -28,7 +28,7 @@ its runtime, not from an invoice.
 
 ## The reading (`p86-5090-3`)
 
-- **Host.** One RTX 5090 (driver 595.71.05) on an Intel Xeon E5-2698 v4 (machine 96642;
+- **Host.** One RTX 5090 (driver 595.71.05) on an Intel Xeon E5-2698 v4 (a host;
   [`forensics.txt`](receipts/p86-5090-3/forensics.txt)), image `pytorch/pytorch:2.8.0-cuda12.9-cudnn9-devel`.
   - vLLM 0.30.0 ran on torch 2.13.0+cu130 in its own venv; e4b 0.37.8 at `db527f9` with grouped-nf4-gemm 0.33.7.
   - The prompt rows reproduced P37/P54/P57/P58's digest `f67e7e4d…`.
@@ -117,5 +117,5 @@ started.
   - [`receipts/p86-prove-2/`](receipts/p86-prove-2/): the summary and forensics of the attempt that caught the image
     defect. `run_vllm_census_prove_tail.txt` is the last 30 lines of its census log, an excerpt kept for the
     traceback and not in `SHA256SUMS`.
-- **In the adertha receipt store:** `receipts/experts4bit-qlora/2026-10-01/p86-{prove-1,prove-2,prove-3,5090-2,5090-3}/`
+- **In the receipt store:** `receipts/experts4bit-qlora/2026-10-01/p86-{prove-1,prove-2,prove-3,5090-2,5090-3}/`
   (commits `2b4e401`, `88627b6`, `8599a7e`, `3a1e20e`, `0c757b6`).

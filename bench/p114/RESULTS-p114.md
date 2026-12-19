@@ -12,7 +12,7 @@ Authorization: #1133 issuecomment-6001804551.
 
 ## The run
 
-- **`p114-5090-1`:** one NVIDIA GeForce RTX 5090 on `vast:verified-secure`.
+- **`p114-5090-1`:** one NVIDIA GeForce RTX 5090 on the lane's host class.
   - power limit **500 W** (max 600 W), driver **570.133.07**, PCIe gen 4 x16;
   - an AMD EPYC 7B12 host, 503 GB RAM.
 - **Stack:** experts4bit-qlora 0.48.0 @ `726aed43`, bitsandbytes 0.50.2, torch 2.8.0+cu128 (`versions.txt`).

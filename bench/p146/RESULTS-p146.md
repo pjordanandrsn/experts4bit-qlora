@@ -24,7 +24,7 @@ guard (#1775).
 - **The lane set only** `STEPS=34` (2 warm + 32 timed), `DO_GEN=0` and its two instruments: `train.py`'s step clock
   and the staging counter.
 - **Arms:** A0 is `OFFLOAD_EXPERTS=1 FAST_TRAIN=1`; L1 is `OFFLOAD_EXPERTS=1 LAYER_MAJOR=1`. ABBA, A0a L1a L1b A0b.
-- **Box:** one rented RTX 4090 (sm_89, 24 GB, driver 595.71.05) on a Vast.ai verified/secure host: machine 8024, AMD
+- **Box:** one rented RTX 4090 (sm_89, 24 GB, driver 595.71.05) on a rented host: AMD
   EPYC 7B13 (128 CPUs, a 30.72-CPU container quota, threads capped 64 → 31). Pinned host-to-device ceiling
   26.60 GB/s. Loads took 47–55 s per process. Cost $0.819.
 

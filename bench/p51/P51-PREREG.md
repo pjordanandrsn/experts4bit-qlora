@@ -1,6 +1,6 @@
 # P51 — A GRADED STORE MAP FOR GEMMA-4: keep the sensitive layers high-precision, crush the rest (pre-registered 2026-09-19 ~12:10Z, before any box is rented)
 
-Work item: adertha-agents#110; [#597](https://github.com/pjordanandrsn/experts4bit-qlora/issues/597) (closed as explained). **Owner directive, 2026-09-19:** for Gemma-4, keep the first N expert layers at high precision and quantise the rest as hard as possible. P50 recommended shipping no Gemma-4 default; the owner's call is to ship the hybrid, so this lane picks its shape with numbers rather than assuming one.
+Work item: a control-plane change; [#597](https://github.com/pjordanandrsn/experts4bit-qlora/issues/597) (closed as explained). **Owner directive, 2026-09-19:** for Gemma-4, keep the first N expert layers at high precision and quantise the rest as hard as possible. P50 recommended shipping no Gemma-4 default; the owner's call is to ship the hybrid, so this lane picks its shape with numbers rather than assuming one.
 
 Lineage, all measured this morning on the same instrument: e4b's Gemma-4 modelling is faithful (P48: 0.0056 nats with 29 of 30 expert stacks bf16); per-layer sensitivity spans **159×** (P48: NF4 on layer 0 alone 0.892, on layer 27 alone 0.0056); **no store rescues layer 0** (P49: int8 0.693, fp8 0.774, NF4 0.892, FP4 1.051) because the sensitivity is positional, not magnitudinal; and a uniform bf16 head reaches the 0.05 fidelity floor only at N = 20, costing 32.35 GB of expert store against 12.0 GB all-NF4 and 42.5 GB all-bf16 (P50).
 
@@ -98,3 +98,5 @@ P50 and P51 both say the graded map ships "behind its own K8 two-text gate (a se
 
 **Decision, unchanged from what already ships:** the graded map is a **documented option, not a default**. `quantize_layers` takes it, `RESULTS-p51.md` publishes the curve and the bytes, and a user chooses with the numbers in front of them. **No Gemma-4 position is quoted.** Two scope boundaries belong beside the recommendation wherever it appears: it applies to the **loader path only** (the arena and hybrid-tier serving stack refuse per-layer maps), and its quality is materially below every other family's shipped quantisation.
 
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

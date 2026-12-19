@@ -1,6 +1,6 @@
 # P44 — SERVING QUALITY INSTRUMENTS: what would license the measured-but-unlicensed levers on OLMoE, Gemma-4, gpt-oss and Mixtral (pre-registered 2026-09-19, before any box is rented)
 
-Work item: adertha-agents#110 (throughput + training campaign). Lineage: bo7 (`e4b.serve.census.bo7.*`) measured every family's fastest arm but could license only Qwen3's and Granite's positions; the register's own reading of the gap (`finding_throughput_census_bo7`): *speed parity is measured everywhere, licensing lags — the next levers are quality instruments, not kernels.* This lane builds the instruments and runs the gates. It changes no kernel and no default.
+Work item: a control-plane change (throughput + training campaign). Lineage: bo7 (`e4b.serve.census.bo7.*`) measured every family's fastest arm but could license only Qwen3's and Granite's positions; the register's own reading of the gap (`finding_throughput_census_bo7`): *speed parity is measured everywhere, licensing lags — the next levers are quality instruments, not kernels.* This lane builds the instruments and runs the gates. It changes no kernel and no default.
 
 ## What is measured but unlicensed, and why (from the register)
 
@@ -173,3 +173,5 @@ stated on every row. gpt-oss goes through the same control. Nothing else moves.
 ## Read (2026-09-19, after runs p44-a-olmoe-2, p44-a-census, p44-b-kl80-5)
 
 `RESULTS-p44.md`. P1 holds (int4all FAILS c4val1 +0.255); **P2 REFUTED** (calibexp_all c4val1 +0.443 — the Qwen3 recipe does not transfer; OLMoE stays NF4); P3 HOLDS on Granite by 0.08 points and is REFUTED on Mixtral's measured half (16/32 layers); P4 NOT READ (Gemma-4's decode scorer refused by control (i) at 0.279 nats); **P5 REFUTED and the Gemma-4 NF4 control itself is 1.077 nats from bf16 — defect #597**; **P6 not met literally (0.0019 vs < 1e-3) but gpt-oss `store_r12` LICENSES under the reading rule** (`licensed_by: kl-vs-bf16`). Register rows `e4b.serve.p44.*` (four).
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

@@ -131,7 +131,8 @@ def test_manifest_template():
     worst = m["usd_per_hour"] * m["wallclock_h"] + m["download_gb"] * m["max_download_usd_per_gb"]
     assert abs(worst - m["lane_record"]["worst_usd"]) < 1e-9 and worst <= 6.0
     assert re.search(r"^MIN_DISK_GB=(\d+);", run, re.M).group(1) == str(m["lane_record"]["min_disk_gb"])
-    assert [x["machine_id"] for x in m["exclude_vast_machines"]] == ["56838", "34917"]
+    # host choices are private: the template names no provider, pin or exclusion (the launch manifest does)
+    assert m["exclude_vast_machines"] == [] and m["provider"].startswith("__FILLED_AT_LAUNCH__")
     for g in m["guards"]:
         assert g["repo"] == "e4b" and g["pattern"] in _read(g["path"]), g
     staged = re.search(r'TC1_EXTRA_STAGE=\\?"([^"\\]+)', m["command"]).group(1).split()

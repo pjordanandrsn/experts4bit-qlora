@@ -72,7 +72,7 @@ No ratio is quoted: the lane timed no GEMV arm on this host.
 
 - **`p94-5090-1`:** NOT_RUN at the pre-flight (download bandwidth 21.8 MB/s, below 40), $0.0164, destroyed.
 - **`p94-5090-2`:**
-  - **Box:** one RTX 5090 (driver 575.57.08, power limit 600 W) on a Vast.ai verified host (machine 37958, AMD Ryzen 9
+  - **Box:** one RTX 5090 (driver 575.57.08, power limit 600 W) on a rented host (AMD Ryzen 9
     7950X).
   - **Software:** e4b at `966a95e`, grouped-nf4-gemm at `908a2ca`, torch 2.8.0+cu128, triton 3.4.0, transformers
     5.16.1, bitsandbytes 0.50.1.

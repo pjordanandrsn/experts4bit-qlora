@@ -83,7 +83,7 @@ made the bucket step decode differently from the eager step, and #413 removes it
 ## Box and cost
 
 - **One rental, `b771-5090-<n>`.**
-  - One RTX 5090, Vast verified/secure, image `pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel`, ≥ 130 GB of disk.
+  - One RTX 5090, rented, image `pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel`, ≥ 130 GB of disk.
   - e4b at the launch commit (a `main` containing this page).
   - **Guard 1.0 h at ≤ $0.75/h (≤ $0.75).**
 - **Expected about 40 min:** install, ~1 min per byte stage, a ~12 min fetch and ~2 min bake (P80's), and four arms of
@@ -110,9 +110,11 @@ It is not a reading.
 
 ## Receipts
 
-`receipts/experts4bit-qlora/<date>/b771-5090-<n>/` in the adertha receipt store:
+`receipts/experts4bit-qlora/<date>/b771-5090-<n>/` in the receipt store:
 - the launcher's `receipt.json` and `teardown-proof.json`;
 - the fetched `b771/`: `bytes_{old,new}.json`, `b771_{A_old,P_old,P_new,A_new}.json`, `verdict.json`, `summary.txt`,
   `versions.txt`, `forensics.txt`, `logs/`, `work/bake.json`.
 
 The read lands as `bench/b771/RESULTS-b771.md` with the small receipts.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

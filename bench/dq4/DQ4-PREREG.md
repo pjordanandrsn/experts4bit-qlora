@@ -127,7 +127,7 @@ The usable budget is 31.36 GiB total, less about 0.5 GiB of CUDA context:
 
 ## Budget, guard, rehearsal
 
-- **Run:** one RTX 5090 on `vast:verified-secure`, restricted to gen ≥ 5 / x16 / ≥ 40 GB/s, with
+- **Run:** one RTX 5090 on the lane's host class, restricted to gen ≥ 5 / x16 / ≥ 40 GB/s, with
   `preflight_bandwidth: none`. Guard **1.5 h** at $0.85/h, estimated **≤ $1.28**. This is inside the standing no-ask tier
   for a single run under $15 (#564).
 - **Pre-launch gate** (the DQ3 lesson): an A2000 rehearsal, correctness and memory only, never timing, at a reduced
@@ -140,3 +140,5 @@ The usable budget is 31.36 GiB total, less about 0.5 GiB of CUDA context:
 - A boundary for real weights. Values don't change bytes.
 - A micro-batch above 1.
 - A model larger than Qwen3-32B: a 72B does not build resident, so it has no R to compare against.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

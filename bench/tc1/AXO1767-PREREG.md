@@ -71,7 +71,7 @@ is −0.0012 (MATCH), and the evaluator's zero adapter is −0.0044 (MATCH).
 ## Box and budget
 
 - **Box:** token `qwen3axo1767` on `TC1_BOX=A`; ids `axo1767-5090-1` (first attempt) and `-2`/`-3` (spares, each needing a new
-  box-started reason); one RTX 5090, any verified host with direct ports except machine 151831 (HP1's).
+  box-started reason); one RTX 5090, any verified host with direct ports except a host (HP1's).
 - **Time:** about 45 min expected (installs, the model fetch, two arms, two rescores, the evaluator); guard 1.5 h.
 - **PyPI floor (a feasibility term, added 2026-10-19 after `axo1767-5090-2`, before any reading).** That box's host fetched from
   files.pythonhosted.org at 0.88 MB/s, against 23-66 MB/s from download.pytorch.org, so its venv-axolotl install took 31 of
@@ -136,8 +136,10 @@ NOT_APPLICABLE. With E = (5) − (3) and L = (6) − (3):
 INCONCLUSIVE on E or L reads INCONCLUSIVE. E + L − ((4) − (3)), the additivity residual, is reported and gates nothing.
 
 **Box and budget.** One RTX 5090 under the standing rule. Ids `axo1767b-5090-1` to `-3`. Guard 1.5 h, worst ≤ $2.50. The same disk
-floor (min_disk_gb 200) and the same PyPI floor (10 MB/s) apply. Machine 143500 is excluded, after its 0.88 MB/s PyPI path. The
+floor (min_disk_gb 200) and the same PyPI floor (10 MB/s) apply. A host is excluded, after its 0.88 MB/s PyPI path. The
 adapter is retrained on the box: the launcher stages no model weights, so `axo1767-5090-2`'s adapter cannot be carried over. The split
 therefore reads within its own box, and the main reading on that box must reproduce KERNELS for the split to apply.
 
 **Unchanged:** scores (1)–(4), the bands, the instrument checks, the main 2×2 table, and the fixture.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

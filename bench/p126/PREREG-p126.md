@@ -134,7 +134,7 @@ does not apply to the proof's model; its numbers are not a reading.
 
 ## Budget and STOP rules
 
-- **Proof:** one RTX 5090 (Vast verified/secure), guard 0.75 h at ≤ $0.75/h, estimate $0.5625.
+- **Proof:** one RTX 5090 (rented), guard 0.75 h at ≤ $0.75/h, estimate $0.5625.
 - **Reading:** one RTX 5090, guard 1.5 h at ≤ $0.75/h, estimate $1.125. Expected about 40 minutes, most of it the
   61 GB fetch; the box itself about 10.
 - **Lane ceiling:** $3.00, inside the campaign's $15 no-ask tier. A pre-flight NOT_RUN is retried under the maintainer's
@@ -192,7 +192,7 @@ The maintainer approved it before attempt 2.
    - The verdict is **NOISY** only when no candidate is eligible.
    - A noisy candidate is never selected, even when its mean is lower.
 2. **Another host, recorded.**
-   - Attempt 2 (`p126-5090-2`) may not run on attempt 1's machine (Vast 37367). The launch cites attempt 1's committed
+   - Attempt 2 (`p126-5090-2`) may not run on attempt 1's machine (a rented host). The launch cites attempt 1's committed
      receipt with the launcher's `--avoid-vast-machine-receipt`.
    - The box writes `"amendment": 1` and `host.start` / `host.end` into `box.json`. Each holds the card's power cap and
      maximum, the host's RAM total and available, its CPU count, the GPU's compute processes and the load average.
@@ -239,3 +239,5 @@ The expected verdict is **DEFAULT_ON_8**.
   estimate is $1.940 (1.5 h × $0.85 plus 61 GB × $0.0109). A launch whose estimate would exceed the remainder is not
   made.
 - **If attempt 2 reads NOISY or VOID, the lane stops:** no default, and no attempt 3 without a new decision.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

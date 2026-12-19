@@ -1,6 +1,6 @@
 # P129 Amendment 2, box 1 (`tc1-5090-146`): the reduction by main's `tc1_reduce.py` at `d14bcb1`
 
-Machine 152440 (AMD EPYC 7K62, RTX 5090), e4b `be7a88d`, grouped-nf4-gemm `d1f64ba`, 60 load-gated steps. The rows below are the
+A host (AMD EPYC 7K62, RTX 5090), e4b `be7a88d`, grouped-nf4-gemm `d1f64ba`, 60 load-gated steps. The rows below are the
 reducer's own output, unedited.
 
 ## P129 Amendment 2: E4B_TRAIN_FUSE_QKV 0 vs 1 at the field recipe (descriptive)

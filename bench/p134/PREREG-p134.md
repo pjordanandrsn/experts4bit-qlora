@@ -104,7 +104,7 @@ run. Evidence is below.
 
 ## Budget, host and STOP
 
-- **Host, by the ACK's rule:** Vast verified-secure, reliability2 ≥ 0.98, direct SSH, ≤ $0.011/GB download, one RTX 5090
+- **Host, by the ACK's rule:** a rented host, reliability2 ≥ 0.98, direct SSH, ≤ $0.011/GB download, one RTX 5090
   at ≤ $0.85/h, RAM ≥ 60 GiB, disk ≥ 100 GB. The pin is the cheapest passing offer, held 40 s (three GETs 20 s apart),
   posted on this PR and the bus, then launched within the minute with `--validate`. The re-quoted worst must not exceed
   this page's.
@@ -159,3 +159,5 @@ amendment restores P116's rule, as P133 Amendment 1 does:
   mutant.
 
 No rule, bar, prediction, size or budget changes.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

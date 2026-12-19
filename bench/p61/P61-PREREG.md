@@ -79,7 +79,7 @@ Amendments, dated, go below this line before any data is read.
 
 ## Amendment 1 (2026-09-22, after run 1's P0 gate, before any P1–P4 read)
 
-**Run 1: gate failed.** Run `p61-5090-1` (receipt in adertha-receipts `56c5170`, $0.0436) completed with rc 0 but **failed P0**:
+**Run 1: gate failed.** Run `p61-5090-1` (receipt in the receipt store `56c5170`, $0.0436) completed with rc 0 but **failed P0**:
 - shared-store served read **7.253 ms/step** against P60's 6.479 (**+11.9 %**, band ± 5 %);
 - the lighter dedup arm read 5.513, within 1.5 % of P60's 5.560;
 - its card's `power.limit` was **450 W**. P60's was 600 W, and K18's was 575 W, where served read 6.520.
@@ -92,11 +92,13 @@ Amendments, dated, go below this line before any data is read.
 
 ## Amendment 2 (2026-09-22, still before any P1–P4 read)
 
-**Run 2 refused.** Run `p61-5090-2` (receipt in adertha-receipts, $0.026) took machine 53098 and refused it before any install: `power.limit` **520 W**. It measured nothing, so Amendment 1's single re-run is **not** spent.
+**Run 2 refused.** Run `p61-5090-2` (receipt in the receipt store, $0.026) took a host and refused it before any install: `power.limit` **520 W**. It measured nothing, so Amendment 1's single re-run is **not** spent.
 
-**Why a new exit code.** The launcher picks the cheapest verified offer, which is still machine 34261, run 1's 450 W box. Its lane-refusal machine exclusion accepted only 13 (disk) and 14 (egress), so a relaunch would buy the capped box again. adertha-agents #128 registers **17** (power cap below the lane's floor) as a host-limited code; 15 stays out because lanes use it for other things.
+**Why a new exit code.** The launcher picks the cheapest verified offer, which is still a host, run 1's 450 W box. Its lane-refusal machine exclusion accepted only 13 (disk) and 14 (egress), so a relaunch would buy the capped box again. A control-plane change registers **17** (power cap below the lane's floor) as a host-limited code; 15 stays out because lanes use it for other things.
 
 **Change:** `p61_run.sh`'s power refusal now exits **17** (an unreadable limit stays 15). Nothing about the measurement changes.
 
 **How the re-run proceeds:** each ≥ 575 W attempt cites every earlier rc-17 receipt in `exclude_vast_lane_receipts`. Refusals cost cents, and all of them count toward the lane's $1 ceiling. The **first box that passes the power check is the one re-run**; a P0 failure there stops the lane, per Amendment 1.
 
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

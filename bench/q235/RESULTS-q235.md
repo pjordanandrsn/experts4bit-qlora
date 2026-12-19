@@ -15,23 +15,23 @@ Edition, the registered host class.
 | run | what spent it | cost | outcome |
 |---|---|---|---|
 | [`q235-pro6000-1`](receipts/q235-pro6000-1/README.md) | the launcher: the manifest's 8.54 h wall clock exceeded the 6.0 h teardown cap | $0 | refused before launch; no instance |
-| [`q235-pro6000-2`](receipts/q235-pro6000-2/README.md) | the first box (Shape A), machine 8652, e4b `c7a40682` | $4.954 | **PASS**, rules 1-7 |
-| [`q235-pro6000-3`](receipts/q235-pro6000-3/README.md) | the Shape B box (Amendment 6), machine 8652, e4b `13c05fce` | $5.534 | **PASS**, rules 1-8 |
+| [`q235-pro6000-2`](receipts/q235-pro6000-2/README.md) | the first box (Shape A), a host, e4b `c7a40682` | $4.954 | **PASS**, rules 1-7 |
+| [`q235-pro6000-3`](receipts/q235-pro6000-3/README.md) | the Shape B box (Amendment 6), a host, e4b `13c05fce` | $5.534 | **PASS**, rules 1-8 |
 | [`q235-pro6000-4`](receipts/q235-pro6000-4/README.md) | the provider: the offer was taken before the create (`no_such_ask`) | $0 | refused before any instance |
 | [`q235-pro6000-5`](receipts/q235-pro6000-5/README.md) | the box's host-rate check: the link or host-copy rate was below the fit's floor | $0.104 | refused before the fetch; not a strike |
 | [`q235-pro6000-6`](receipts/q235-pro6000-6/README.md) | the repeat's time-left guard (rc 142) | $3.848 | VOID, strike one |
 | [`q235-pro6000-7`](receipts/q235-pro6000-7/README.md) | the box's time-left guard (rc 142), on a 16-core host | $4.299 | VOID, strike two: the lane stopped for a simplification |
-| [`q235-pro6000-8`](receipts/q235-pro6000-8/README.md) | the box under Amendment 16, machine 141671, e4b `27200917` | $4.567 | **PASS**, rules 1-10 |
+| [`q235-pro6000-8`](receipts/q235-pro6000-8/README.md) | the box under Amendment 16, a host, e4b `27200917` | $4.567 | **PASS**, rules 1-10 |
 
-Total $23.306. Runs 2 and 3 read the milestone's rules as they stood then, on one host (machine 8652). Amendment 8 added
-rules 9 (the dX record) and 10 (the held-out read) and required the next box to run off machine 8652. After strike two,
+Total $23.306. Runs 2 and 3 read the milestone's rules as they stood then, on one host. Amendment 8 added
+rules 9 (the dX record) and 10 (the held-out read) and required the next box to run off a host. After strike two,
 Amendment 16 sized the box's cap on the box (half the time left), recorded the CPU topology and made a host-bound load
 `VOID_BY_HOST`, not a strike. Strikes restarted at 0. `q235-pro6000-8` is the first box under those rules, and it read
 PASS on all ten.
 
 ## The milestone read (`q235-pro6000-8`)
 
-- **The box:** machine 141671, the host the load and CPU records below describe, 2026-10-19 07:11-09:03Z on the box, $4.567.
+- **The box:** a host, the host the load and CPU records below describe, 2026-10-19 07:11-09:03Z on the box, $4.567.
   - The card: an RTX PRO 6000 Blackwell Workstation Edition (97,887 MiB, cc 12.0, driver 595.71.05, power limit 400 W).
   - The host: an Intel Xeon Gold 6330 (56 physical cores, 112 logical, CPU quota 53.76) and 503.5 GiB of RAM.
 - **Code:** e4b `27200917` (Amendment 16's merge) and grouped-nf4-gemm `724ccc45`. The box recorded torch 2.11.0+cu128,

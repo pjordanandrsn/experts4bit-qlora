@@ -134,7 +134,7 @@ The lane spent USD 2.889 in all.
 - **Each box's `registration.json`** names `bench/rpr/RPR-PREREG.md` as `pushed` on that branch, with the lane head and
   its package tree. `rpr-5090-1`'s record is store-only, because its package tree `2a2dc6fa` was never on `main` and
   `scripts/check_premerge_receipts.py` would refuse it, rightly, for good.
-- **Amendment 1** excluded one host, machine 34917 (`rpr-5090-2`'s), for the last spare, and changed nothing else.
+- **Amendment 1** excluded one host, a host (`rpr-5090-2`'s), for the last spare, and changed nothing else.
 - **The kit, as it ran and as it is now.** The kit was the same on all three lane heads, and this pull request first
   carries it byte for byte (its kit commit). A later commit here then changes two of its scripts. That commit brings
   them under three repository-wide rules that the kit predates and that CI applies to any new kit:

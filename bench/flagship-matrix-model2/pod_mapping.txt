@@ -1,5 +1,5 @@
 # pod_id <-> container_host <-> gpu_uuid mapping
-# The container cannot learn its RunPod pod id (no RUNPOD_* env on this
+# The container cannot learn its rented pod id (no RUNPOD_* env on this
 # image), so receipts carry container_host while telemetry keys on pod_id.
 # This file is the join. Captured while both were observable -- pod A was
 # deleted before anyone thought to write its mapping down.

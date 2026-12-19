@@ -8,7 +8,7 @@
   "expected_result": "receipts .../__HTG_RUN_ID__/tc1/: the htg tripwire line, capture_{A,B}.json, standalone_{A,B}_{R,T}.json, step_{R,T}_{1,2}.json, htg_verdict.json, summary.txt, versions.txt, forensics.txt, logs/.",
   "success_criteria": "the tripwire passes, the ten processes run, the reducer writes htg_verdict.json; the receipts are fetched and the box is torn down.",
   "failure_criteria": "a staged family or fixture file the kit refuses, a pin other than the launch commit or a missing CPU kernel (box rc 9); less free disk than the family's floor (13); the model fetch (box rc 10), the bake (31), a failed first capture (32) or fewer than eight measurement receipts (11), which the driver reports as 26; dud box; the deadline.",
-  "provider": "vast:verified-secure",
+  "provider": "__FILLED_AT_LAUNCH__ (the provider and any host pins or exclusions are private: the launch manifest, never committed)",
   "gpu": "L40S",
   "image": "pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel",
   "usd_per_hour": 1.0,

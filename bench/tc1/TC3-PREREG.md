@@ -24,7 +24,7 @@ peak it reached; a lever arm whose loop raises a non-OOM exception is a `refused
 
 ## Arms, in this order
 
-**24 GB box** (`qwen3frontier`; one RTX 4090, Vast verified-secure, host RAM >= 98 GB, driver >= 580 — a lower driver is TC1 amendment 1's code-18
+**24 GB box** (`qwen3frontier`; one RTX 4090, a rented host, host RAM >= 98 GB, driver >= 580 — a lower driver is TC1 amendment 1's code-18
 lane refusal and a redraw). Alarms in seconds after each arm.
 1. `e4b/fused_attn4_m` resident (1200; expected OOM).
 2. `e4b/fused_attn4_m_offload` — `--offload 1`: the frozen 4-bit expert stacks in pinned host RAM, streamed per layer (3600). **The box's anchor.**
@@ -106,7 +106,7 @@ NOT_RUN); "completed" = status OK whatever the validity; OOM and UNSUPPORTED are
 
 ## Budget and stop rules
 
-24 GB: one RTX 4090, Vast verified-secure, ceiling $0.49/h, guard 5 h, estimate $2.45 (< $15; the standing no-ask tier for a single run, set
+24 GB: one RTX 4090, a rented host, ceiling $0.49/h, guard 5 h, estimate $2.45 (< $15; the standing no-ask tier for a single run, set
 2026-09-26). 12 GB: the owned card, $0. TC1's pre-flight and STOP rules; a draw that cannot hold the plan before its deadline marks the
 remaining arms `not_run` host-limited.
 
@@ -215,3 +215,5 @@ compression in e4b (#1040, 2026-10-04) and reads as fp32. It applies from this c
 2026-10-02, before any compression path existed, and neither carries the field: both fp32, matched. Its verdict stands, not confounded.
 The other frontier reads were not scored: `tc3-a2000-vs-tc1` read N-A (no OK anchor), and `local-20261002T052229Z`, `tc3-4090-1` and
 `tc3-4090-8`'s own RESULTS read UNTESTED (no `--tc1-dir`). Nothing in the arms, the alarms or the other readings moves. Cost $0.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

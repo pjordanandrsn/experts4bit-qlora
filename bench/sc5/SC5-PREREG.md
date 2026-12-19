@@ -216,7 +216,7 @@ blocks first (they run last).
 ## The reference amendment (2026-10-10): the bf16 reference, committed
 
 sc5-ref-1 computed the reference once, as registered:
-- the run: `SC1_SC5_PHASE=ref` from main `d7ba80da` on one RTX 5090 (machine 13828); rc 0, $0.367;
+- the run: `SC1_SC5_PHASE=ref` from main `d7ba80da` on one RTX 5090; rc 0, $0.367;
 - the receipt: committed in the lane's private receipt store.
 
 Each pass covers the committed 64 windows (sha256 `5f6e00d8`), each with 512 prompt tokens and 128 scored positions,
@@ -293,3 +293,5 @@ None of these changes an arm, a cell, a metric, a noise bound, a VOID rule or a 
 - whether e4b's server replays its first prefill piece through the same kernels as the eager scoring pass. It is
   expected, because the prefill graph replays the captured forward, but this registration does not measure it;
 - e4b's NF4 out-of-box serving.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

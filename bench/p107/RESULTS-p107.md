@@ -80,7 +80,7 @@ commit). Code under test: `E4B_PAGED_PREFILL_ATTN` (#963). Receipts: `bench/p107
 
 ## Box and cost
 
-| run | outcome | cost (`cost_usd.actual`) | receipt (adertha-receipts) |
+| run | outcome | cost (`cost_usd.actual`) | receipt (the receipt store) |
 |---|---|---:|---|
 | `p107-5090-1` | REFUSED by the launcher: an exclusion receipt failed on `stuck loading`, which it does not accept (my list) | $0 | `1e4be8f` |
 | `p107-5090-2` | REFUSED by the launcher: single bandwidth refusals do not name a machine (my list) | $0 | `5594556` |

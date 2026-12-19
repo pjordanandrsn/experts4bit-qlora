@@ -359,8 +359,8 @@ SC2f indefinitely, although P131 has no host-quality bar of its own.
   - there is no per-run ACK. This replaces "the maintainer ACKs the launch. The ACK names the host" above, and its
     new-ACK clause.
 - **No competition with SC2f.** While SC2f's proof loop is live, P131's pins exclude SC2f's ten bar machines. These are
-  the SC2f loop's screen set from its 2026-10-19 00:00Z bar snapshot under SC2f-PREREG Amendment 2: 138786, 149299,
-  150136, 150710, 151163, 151972, 40549, 53317, 55583 and 55913. P131 takes any other RTX 5090 at ≤ $0.85/h.
+  the SC2f loop's screen set from its 2026-10-19 00:00Z bar snapshot under SC2f-PREREG Amendment 2: two hosts,
+  Two hosts, 151163, five hosts. P131 takes any other RTX 5090 at ≤ $0.85/h.
   - "Live" ends when SC2f posts on the bus either its proof run CREATED or its loop stopped. Until then, every P131 pin
     post can be audited against the ten ids above.
 - **The stack.** Launch commit `c7a40682` (e4b 0.54.0, which carries #1608, #1615 and #1625; the same stack as SC2f),
@@ -445,3 +445,5 @@ at that commit.
 
 **Unchanged:** the arms, the sizes, the bars and the default's rule; Phase B's arms and P117's rule; the cost model;
 STOP-0 to STOP-4; pricing; the lane ceiling; the two-strikes rule.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

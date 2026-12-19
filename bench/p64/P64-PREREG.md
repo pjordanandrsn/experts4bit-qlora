@@ -306,7 +306,7 @@ What follows:
    but 0) stops the lane before the reading rents anything.
 2. **`p64-5090-1`, the reading:** launched only after `p64-prove-1` returns rc 0 with its receipts fetched.
 
-- **Box:** one RTX 5090, Vast verified/secure, image `pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel`. No power floor:
+- **Box:** one RTX 5090, rented, image `pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel`. No power floor:
   nothing is timed.
 - **Guard: 2.5 h**, above the 2 h default because the evidence says so. Estimate ≈ 2.0 h, **≈ $1.35 at $0.66/h**,
   ≤ $1.65 at the guard. With the proving rental (≤ $0.15), the lane ceiling is $2 and the hard stop $3, both under
@@ -388,3 +388,5 @@ second box on a disappointing result.
   `P64_SUCCESS.<nonce>` only at rc 0.
 
 Amendments, dated, go below this line before any data they touch.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

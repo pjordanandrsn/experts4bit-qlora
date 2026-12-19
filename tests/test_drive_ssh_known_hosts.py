@@ -3,7 +3,7 @@
 Vast reuses proxy endpoints (`sshN.vast.ai:PORT`) across instances. With `StrictHostKeyChecking=accept-new` against
 the controller's shared ~/.ssh/known_hosts, a key an earlier box pinned there for the same endpoint refuses the next
 box to draw it -- sc1a-prove-4 and p68-5090-1 each paid for a box and ended NOT_RUN on `Host key ... has changed`.
-The launcher (adertha-agents `rent.py`) now pins the box's key in `<run dir>/known_hosts` during the pre-flight and
+The launcher (its rent module) now pins the box's key in `<run dir>/known_hosts` during the pre-flight and
 hands `--command` the options that trust that file and nothing else, as `E4B_RENT_SSH_OPTS`. A driver that kept its
 own options would stage, poll and fetch against the shared file again -- the pre-flight would pass and the lane would
 then be refused, later and dearer -- so the options are the launcher's to give and the driver's to splice in, never
