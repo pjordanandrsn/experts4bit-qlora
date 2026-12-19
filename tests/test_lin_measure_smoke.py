@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
-"""Lane LIN's kit, rehearsed on a CPU before any paid run (bench/lin/LIN-PREREG.md and its Amendment 1, #2242).
+"""Lane LIN's kit, rehearsed on a CPU before any paid run (bench/lin/LIN-PREREG.md and its Amendments 1 to 3, #2242).
 
 Two rehearsals, both through the REAL package trainer: ``experts4bit_qlora/train.py``'s ``main()``, unchanged, with
 ``bench/lin/lin_measure.py``'s recorders around it, on a tiny Qwen3.5-MoE (transformers' ``Qwen3_5MoeForCausalLM``: two
@@ -13,12 +13,19 @@ layers, one Gated DeltaNet and one full attention, 8 experts, top-2, hidden and 
   processes in the registered rotated order, then the real reducer. They run as a rehearsal (``LIN_REHEARSAL=1``:
   ``STEPS`` 4, ``EVAL_EVERY`` 2, ``N_TRAIN`` 64, ``TOKEN_BUDGET`` 256), which the receipts and the verdict say. The
   reducer reads every arm; a later failed process leaves a VOID row, and a NaN loss a DIVERGED one. The same script
-  also runs as Amendment 1's pre-flight (``lin-pre-1``: one process, then lin_plan.py's plan) and as a split box
+  also runs as Amendment 1's pre-flight (``lin-pre-<n>``, Amendment 3's ``lin-pre-2``: one process, then lin_plan.py's plan) and as a split box
   (``lin-s<seed>-r816-...``: ranks 8 and 16 only).
 
-The trainer cannot run on a CPU unchanged (``DEVICE = "cuda"``, ``torch.cuda.synchronize()`` and the peak-memory calls),
-so these are stood in for, in the measuring processes only: the trainer's ``DEVICE`` (``cpu``), ``torch.cuda``'s
-synchronize, memory and device calls (fixed figures), and the ``datasets`` package (Alpaca-shaped rows made here). On the
+Every process runs Amendment 3's fused expert path: ``lin_run.sh`` sets ``FAST_TRAIN=1`` and ``lin_measure.py`` carries
+it, so the real trainer calls the real ``enable_fast_train(model, dgrad=True, absmax_dq=False)``, every ``ExpertsLoRA``
+forward is fast.py's real ``fused_experts_train_forward``, and its adapters go through grouped-nf4-gemm's real
+``nf4_qlora.fused_grouped_lora`` and ``lora_delta_grouped``. THE ONE KERNEL STAND-IN is the frozen projection those call,
+``nf4_qlora.gemm_4bit_grouped_train`` (Triton on CUDA), behind its own signature: per group, bitsandbytes' NF4
+dequantize of that expert to fp32, an fp32 GEMM, the result in the activation's dtype, and the backward's dL/dx through
+the same weights (tests/test_rlg_stage0.py's decode). The trainer cannot run on a CPU unchanged otherwise either
+(``DEVICE = "cuda"``, ``torch.cuda.synchronize()`` and the peak-memory calls), so these are stood in for, in the
+measuring processes only: the trainer's ``DEVICE`` (``cpu``), ``torch.cuda``'s synchronize, memory and device calls
+(fixed figures), and the ``datasets`` package (Alpaca-shaped rows made here). On the
 box's side: ``pip``, ``git`` (the lane head's checkout is a copy of this tree's package), ``nvidia-smi``, ``lscpu``,
 ``df`` and ``/proc/meminfo``, the CUDA probe, the installed packages' metadata in the tripwire, the fetch (the tiny
 checkpoint in a snapshot directory named for the pinned revision, with a byte-level tokenizer), the Alpaca fetch, and
@@ -194,6 +201,95 @@ def install_standins(mp, *, tripwire=False):
         mp.setattr(transformers, "__version__", "5.18.0")
 
 
+def _decode(packed_e, absmax_e, n, k):
+    """One expert's NF4 bytes to fp32 [n, k], with bitsandbytes' own dequantize (tests/test_rlg_stage0.py's)."""
+    import bitsandbytes.functional as F
+    import torch
+    from bitsandbytes.functional import QuantState
+    state = QuantState(absmax=absmax_e.reshape(-1).float(), shape=torch.Size((n, k)), blocksize=64, quant_type="nf4",
+                       code=F.get_4bit_type("nf4", device=packed_e.device), dtype=torch.float32)
+    return F.dequantize_4bit(packed_e.reshape(-1, 1), quant_state=state)
+
+
+def install_fused_standin(mp):
+    """The frozen grouped GEMM on the CPU, behind ``nf4_qlora.gemm_4bit_grouped_train``'s signature; the fused LoRA
+    entry (``fused_grouped_lora``) and its delta (``lora_delta_grouped``) stay grouped-nf4-gemm's own. With
+    ``LIN_SMOKE_EVIDENCE`` set, also records which adapter tensors the fused path was handed, written at exit."""
+    import atexit
+    import inspect
+
+    import nf4_qlora
+    import torch
+
+    from experts4bit_qlora.engines import fast
+
+    class FrozenGrouped(torch.autograd.Function):
+        @staticmethod
+        def forward(ctx, a_cat, packed, absmax, sizes, expert_ids, weights_fn, dgrad_kernel):
+            n, half = packed.shape[1], packed.shape[2]
+            ws, outs, row = [], [], 0
+            for rows, e in zip(sizes, expert_ids):
+                w = _decode(packed[int(e)], absmax[int(e)], n, 2 * half)
+                ws.append(w)
+                outs.append(a_cat[row:row + rows].float() @ w.t())
+                row += rows
+            assert row == a_cat.shape[0], (row, a_cat.shape)
+            ctx.ws, ctx.sizes, ctx.dtype = ws, [int(s) for s in sizes], a_cat.dtype
+            return torch.cat(outs).to(a_cat.dtype)
+
+        @staticmethod
+        def backward(ctx, g):
+            outs, row = [], 0
+            for rows, w in zip(ctx.sizes, ctx.ws):
+                outs.append(g[row:row + rows].float() @ w)
+                row += rows
+            return torch.cat(outs).to(ctx.dtype), None, None, None, None, None, None
+
+    ev = {"frozen_calls": 0, "dgrad_kernel": set(), "lora_calls": 0, "lora_grad": 0, "lora_nograd": 0, "a_ids": set(),
+          "b_ids": set(), "module_a_ids": set(), "module_b_ids": set(), "modules": set(), "lora_init": set()}
+
+    def gemm_4bit_grouped_train(a_cat, packed, absmax, sizes, expert_ids, weights_fn=None, dgrad_kernel=True):
+        ev["frozen_calls"] += 1
+        ev["dgrad_kernel"].add(bool(dgrad_kernel))
+        return FrozenGrouped.apply(a_cat, packed, absmax, sizes, expert_ids, weights_fn, dgrad_kernel)
+
+    real = inspect.signature(nf4_qlora.gemm_4bit_grouped_train)
+    assert inspect.signature(gemm_4bit_grouped_train) == real, (inspect.signature(gemm_4bit_grouped_train), real)
+    mp.setattr(nf4_qlora, "gemm_4bit_grouped_train", gemm_4bit_grouped_train)
+    out = os.environ.get("LIN_SMOKE_EVIDENCE")
+    if not out:
+        return
+    real_lora, real_fwd = nf4_qlora.fused_grouped_lora, fast.fused_experts_train_forward
+
+    def fused_grouped_lora(a_cat, packed, absmax, sizes, expert_ids, lora_A=None, lora_B=None, weights_fn=None,
+                           scaling=1.0, dgrad_kernel=True):
+        ev["lora_calls"] += 1
+        ev["lora_grad" if torch.is_grad_enabled() else "lora_nograd"] += 1
+        ev["a_ids"].add(id(lora_A))
+        ev["b_ids"].add(id(lora_B))
+        return real_lora(a_cat, packed, absmax, sizes, expert_ids, lora_A, lora_B, weights_fn, scaling, dgrad_kernel)
+
+    def fused_experts_train_forward(mod, hs, idx, w):
+        ev["modules"].add(id(mod))
+        ev["lora_init"].add(mod.lora_init)
+        ev["module_a_ids"].update({id(mod.gate_up_lora_A), id(mod.down_lora_A)})
+        ev["module_b_ids"].update({id(mod.gate_up_lora_B), id(mod.down_lora_B)})
+        return real_fwd(mod, hs, idx, w)
+
+    assert inspect.signature(fused_grouped_lora) == inspect.signature(real_lora)
+    mp.setattr(nf4_qlora, "fused_grouped_lora", fused_grouped_lora)
+    mp.setattr(fast, "fused_experts_train_forward", fused_experts_train_forward)
+
+    def write():
+        doc = {k: (len(v) if k.endswith("_ids") or k == "modules" else sorted(v)) if isinstance(v, set) else v
+               for k, v in ev.items()}
+        doc.update(a_ids_are_the_modules=ev["a_ids"] == ev["module_a_ids"] and bool(ev["a_ids"]),
+                   b_ids_are_the_modules=ev["b_ids"] == ev["module_b_ids"] and bool(ev["b_ids"]))
+        Path(out).write_text(json.dumps(doc, sort_keys=True))
+
+    atexit.register(write)
+
+
 def run_measure(argv):
     """One ``python lin_measure.py ...`` call: the trainer's environment as lin_measure sets it, the trainer imported and
     its DEVICE set to the CPU, the stand-ins, then lin_measure.py itself as ``__main__``."""
@@ -204,6 +300,7 @@ def run_measure(argv):
     args = lm._parser().parse_args(argv[1:])
     os.environ.update(lm.trainer_env(args.draw, args.rank, args.seed, args.model, args.adapters, args.preflight))
     install_standins(mp)
+    install_fused_standin(mp)
     import experts4bit_qlora.train as train
     mp.setattr(train, "DEVICE", "cpu")
     sys.argv = list(argv)
@@ -253,6 +350,11 @@ def _box_python(argv):
         return 0
     if kind == "tripwire":
         install_standins(mp, tripwire=True)
+        if os.environ.get("LIN_SMOKE_NO_DGRAD") == "1":        # a kernel package whose fused LoRA entry has no dgrad argument
+            import nf4_qlora
+            mp.setattr(nf4_qlora, "fused_grouped_lora",
+                       lambda a_cat, packed, absmax, sizes, expert_ids, lora_A=None, lora_B=None, weights_fn=None,
+                       scaling=1.0: None)
         sys.path.insert(0, os.getcwd())                     # `python -` reads the working directory first
         exec(compile(stdin, "<lin_run.sh tripwire>", "exec"), {"__name__": "__main__"})
         return 0
@@ -345,7 +447,7 @@ exit 0
 '''
 
 
-def _stage(root, manifest=TEMPLATE, **more_env):
+def _stage(root, manifest=TEMPLATE, *, runner_edit=None, measure_edit=None, **more_env):
     env, driver = _command(manifest)
     assert driver == ["bash", "bench/tc1/tc1_drive.sh"], driver
     w = root / "tc1"
@@ -358,7 +460,11 @@ def _stage(root, manifest=TEMPLATE, **more_env):
     runner = w / env["TC1_RUNNER"]
     text = runner.read_text()
     assert text.count("W=/root/tc1;") == 1 and text.count("/proc/meminfo") == 2 and " " not in str(root)
-    runner.write_text(text.replace("/root/", f"{root}/").replace("/proc/meminfo", f"{root}/meminfo"))
+    text = text.replace("/root/", f"{root}/").replace("/proc/meminfo", f"{root}/meminfo")
+    runner.write_text(runner_edit(text) if runner_edit else text)
+    if measure_edit:                                    # a mutant of the staged lin_measure.py (the box's own copy)
+        staged = w / "lin_measure.py"
+        staged.write_text(measure_edit(staged.read_text()))
     (root / "meminfo").write_text(f"MemTotal: {int(more_env.get('LIN_SMOKE_RAM_GB', '128')) * 1048576} kB\n")
     me = shlex.quote(str(Path(__file__).resolve()))
     shims = {"python": f'#!/bin/sh\nexec {shlex.quote(sys.executable)} {me} --box-python "$@"\n',
@@ -397,6 +503,12 @@ def _rehearse(root, manifest=TEMPLATE, **more_env):
     return _run(root, *_stage(root, manifest, **more_env))
 
 
+def _without(text, line):
+    """``text`` with ``line`` (a whole line, asserted present once) removed: a mutant of a staged file."""
+    assert text.count(line + "\n") == 1, line
+    return text.replace(line + "\n", "")
+
+
 def _evidence(w):
     logs = "".join(f"\n--- logs/{p.name} (tail)\n" + "\n".join(p.read_text(errors="replace").splitlines()[-15:])
                    for p in sorted((w / "logs").glob("*.log")))
@@ -431,6 +543,7 @@ def tiny(tmp_path_factory):
     pytest.importorskip("transformers.models.qwen3_5_moe", reason="needs transformers with Qwen3.5-MoE")
     pytest.importorskip("bitsandbytes")
     pytest.importorskip("tokenizers")
+    pytest.importorskip("nf4_qlora", reason="Amendment 3's fused path runs grouped-nf4-gemm's nf4_qlora (its GEMM stood in)")
     snap = build_tiny(tmp_path_factory.mktemp("lin_tiny"))
     os.environ["LIN_SMOKE_TINY"] = str(snap)
     return snap
@@ -547,7 +660,7 @@ def test_every_receipt_binds_and_the_step_hook_finds_the_second_step(box):
         own = launches[origin[(0, r, d)]]
         assert red.void_reasons((0, r, d), rec, own, E4B_SHA, TREE, rehearsal=True) == [], (r, d)
         assert red.void_reasons((0, r, d), rec, own, E4B_SHA, TREE)                  # a rehearsal is never a reading
-        assert rec["schema"] == "lin-receipt/2" and rec["preflight"] is False
+        assert rec["schema"] == "lin-receipt/3" and rec["preflight"] is False
         assert set(rec["clip"]) == {"1", "2", "k"} and rec["clip"]["1"]["norm"] == rec["steps"][0]["grad_norm"]
         assert rec["clip"]["2"]["a"] == min(1.0, 1.0 / rec["steps"][1]["grad_norm"])
         timing = rec["timing"]
@@ -555,7 +668,18 @@ def test_every_receipt_binds_and_the_step_hook_finds_the_second_step(box):
         assert math.isclose(timing["load_s"] + timing["steps_s"] + timing["evals_s"], timing["process_s"])
         assert rec["first_nonzero_lr"]["step"] == 2 and rec["steps"][0]["lr"] == 0.0 < rec["steps"][1]["lr"]
         assert rec["draw_check"]["lora_init"] == [d] and rec["draw_check"]["rank"] == r
-        assert rec["path"]["fast_train"] is False and rec["path"]["offload_experts"] is False
+        assert rec["path"]["fast_train"] is True and rec["path"]["offload_experts"] is False
+        assert rec["path"]["layer_major"] is False and rec["env"]["FAST_TRAIN"] == "1" == rec["path"]["fast_train_env"]
+        assert rec["path"]["fused"] == {"patched": 2, "rebound": 2, "skipped": {}, "dgrad": [True],
+                                        "recurrent_fallbacks": rec["path"]["fused"]["recurrent_fallbacks"]}
+        for flag in ("backward_prefetch", "backward_index_cache"):
+            blk = rec["path"][flag]
+            assert blk["engaged"] is False and blk["env"] is None and blk["state"] == "default", (flag, blk)
+            assert blk["on_at_first_forward"] is False and blk["on_at_first_backward"] is False, (flag, blk)
+            assert set(blk["stats"].values()) == {0}, (flag, blk)
+        assert red.fused_path_problems(rec["path"]) == []
+        assert rec["kernels"]["lora_path"]["padded"] + rec["kernels"]["lora_path"]["padded_bucketed"] > 0
+        assert rec["draw_check"]["attention_lora_init"] == [d]
         assert rec["path"]["attention_adapters"] == 4 and rec["path"]["expert_modules"] == 2
         assert rec["package"]["package_tree"] == TREE and rec["package"]["e4b_commit"] == E4B_SHA
         assert rec["model"]["revision"] == rec["model"]["snapshot"] == REV
@@ -629,13 +753,17 @@ def test_a_failed_later_process_does_not_stop_the_box_and_leaves_a_void_row(box,
     ({"TC1_RUN_ID": "lin-s0-r48-cpu-1"}, 78, "RUN ID REFUSED: lin-s0-r48-cpu-1 names a rank set other than r24, r816, r2, "
                                              "r4, r8 or r16"),
     ({"FAST_TRAIN": "1"}, 9, "ENV REFUSED: lever or trainer variable(s) set: FAST_TRAIN"),
+    ({"FAST_TRAIN": "0"}, 9, "ENV REFUSED: lever or trainer variable(s) set: FAST_TRAIN"),
+    ({"E4B_BACKWARD_PREFETCH": "1"}, 9, "ENV REFUSED: lever or trainer variable(s) set: E4B_BACKWARD_PREFETCH"),
+    ({"E4B_BACKWARD_INDEX_CACHE": "0"}, 9, "ENV REFUSED: lever or trainer variable(s) set: E4B_BACKWARD_INDEX_CACHE"),
     ({"E4B_LORA_INIT": "fanin_normal"}, 9, "ENV REFUSED: lever or trainer variable(s) set: E4B_LORA_INIT"),
     ({"LIN_SMOKE_PROBE": "ok torch=2.8.0+cu128 cc=8.9 name=NVIDIA_L40S"}, 15, "refused: card"),
     ({"LIN_SMOKE_PROBE": "ok torch=2.9.0+cu128 cc=12.0 name=NVIDIA_GeForce_RTX_5090"}, 28, "refused: torch"),
     ({"LIN_SMOKE_PROBE": "no-cuda torch 2.8.0+cu128"}, 18, "BOX_REFUSED cuda=unusable"),
     ({"LIN_SMOKE_FREE_GB": "119"}, 13, "BOX REFUSED: 119 GB free"),
     ({"LIN_SMOKE_RAM_GB": "63"}, 16, "BOX REFUSED: 63 GiB host RAM"),
-], ids=["gnf4-pin", "run-id", "rank-set", "lever", "draw-from-outside", "card", "torch", "cuda", "disk", "ram"])
+], ids=["gnf4-pin", "run-id", "rank-set", "lever", "fast-train-off", "prefetch", "index-cache", "draw-from-outside", "card",
+        "torch", "cuda", "disk", "ram"])
 def test_a_refusal_before_the_install_costs_nothing(tiny, tmp_path, env, code, needle):
     bad = _rehearse(tmp_path, **env)
     summary = _exit_files(bad, code)
@@ -668,6 +796,89 @@ def test_an_installed_package_that_is_not_the_lane_heads_fails_the_tripwire(tiny
     assert not any(c["kind"] in ("fetch", "measure") for c in bad.calls)
 
 
+# --------------------------------------------------------------------------- #
+# Amendment 3: the fused expert path, and its mutants
+# --------------------------------------------------------------------------- #
+
+def _measure_alone(tiny, tmp_path, draw, rank, *, lin_measure=LIN / "lin_measure.py", **env_more):
+    """One lin_measure.py process through the sandbox's python (the stand-ins and the frozen-GEMM stand-in), as a rehearsal
+    of 4 steps; returns (CompletedProcess, receipt path)."""
+    out = tmp_path / "receipts" / f"lin_s0_r{rank}_{draw}.json"
+    env = {**os.environ, "PYTHONPATH": str(REPO), **REHEARSAL_ENV, "LIN_SMOKE_LOG": str(tmp_path / "calls.jsonl"),
+           "E4B_SHA": E4B_SHA, **env_more}
+    for k in list(env):
+        if k.startswith(("E4B_", "GNF4_")) and k != "E4B_SHA" or k in ("MODEL", "SEED", "R", "ALPHA", "STEPS", "OUT",
+                                                                         "FAST_TRAIN"):
+            env.pop(k)
+    env.update({k: v for k, v in env_more.items()})
+    done = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--box-python", str(lin_measure),
+                           "--draw", draw, "--rank", str(rank), "--seed", "0", "--model", str(tiny), "--revision", REV,
+                           "--adapters", str(tmp_path / "adapters"), "--out", str(out)],
+                          cwd=tmp_path, env=env, capture_output=True, text=True, timeout=900)
+    return done, out
+
+
+@pytest.mark.parametrize("draw", ["normal", "fanin_normal"])
+def test_the_fused_path_trains_the_arms_own_adapters(tiny, tmp_path, draw):
+    """Amendment 3, section 3: on the fused path every call into grouped-nf4-gemm's fused LoRA entry is handed the
+    ExpertsLoRA modules' own A and B (the arm's draw), in training forwards (the checkpoint's recompute) and in no-grad
+    ones (the first checkpointed forward, the evaluations, the generations), with the dgrad backward requested; the
+    receipt says the trainer took the path, every module patched and rebound, none skipped."""
+    evidence = tmp_path / "evidence.json"
+    done, out = _measure_alone(tiny, tmp_path, draw, 2, LIN_SMOKE_EVIDENCE=str(evidence))
+    assert done.returncode == 0 and out.exists(), done.stdout[-3000:] + done.stderr[-3000:]
+    ev = json.loads(evidence.read_text())
+    assert ev["a_ids_are_the_modules"] and ev["b_ids_are_the_modules"], ev
+    assert ev["modules"] == 2 and ev["a_ids"] == 4 and ev["b_ids"] == 4 and ev["lora_init"] == [draw], ev
+    assert ev["lora_grad"] > 0 and ev["lora_nograd"] > 0 and ev["lora_calls"] == ev["lora_grad"] + ev["lora_nograd"]
+    assert ev["frozen_calls"] == ev["lora_calls"] and ev["dgrad_kernel"] == [True], ev
+    rec = json.loads(out.read_text())
+    assert rec["path"]["fast_train"] is True and rec["summary"]["fast_train"] is True
+    assert rec["path"]["fused"]["patched"] == rec["path"]["fused"]["rebound"] == rec["path"]["expert_modules"] == 2
+    assert rec["draw_check"]["lora_init"] == [draw] == rec["draw_check"]["attention_lora_init"]
+    assert "[fast-train] 2 ExpertsLoRA wrapper(s) on the fused path (dgrad=True)" in done.stdout + done.stderr
+
+
+def test_a_process_whose_trainer_would_not_take_the_fused_path_refuses(tiny, tmp_path):
+    """lin_measure.py's own guard (Amendment 3, section 7): its trainer environment without FAST_TRAIN (the mutant copy
+    below) leaves the trainer on the reference loop, and the process refuses before the model load."""
+    mutant = tmp_path / "lin_measure.py"
+    text = (LIN / "lin_measure.py").read_text()
+    line = 'PATH_ENV = {"FAST_TRAIN": "1"}'
+    assert text.count(line) == 1
+    mutant.write_text(text.replace(line, "PATH_ENV = {}"))
+    done, out = _measure_alone(tiny, tmp_path, "normal", 2, lin_measure=mutant)
+    assert done.returncode != 0 and not out.exists()
+    assert "LIN REFUSED: the trainer would not take the fused expert path (FAST_TRAIN=False" in done.stdout + done.stderr
+    assert "loading " not in done.stdout, "refused before the model load"
+
+
+def test_a_box_that_does_not_set_fast_train_fails_the_tripwire(tiny, tmp_path):
+    """The mutant runner without ``export FAST_TRAIN=1``: the tripwire refuses (9) before the download."""
+    bad = _rehearse(tmp_path, runner_edit=lambda text: _without(text, "export FAST_TRAIN=1"))
+    assert "TRIPWIRE FAIL" in _exit_files(bad, 9)
+    assert "FAST_TRAIN=None: the box sets 1" in (bad.w / "logs" / "tripwire.log").read_text()
+    assert not any(c["kind"] in ("fetch", "measure") for c in bad.calls)
+
+
+def test_a_kernel_package_without_the_dgrad_argument_fails_the_tripwire(tiny, tmp_path):
+    bad = _rehearse(tmp_path, LIN_SMOKE_NO_DGRAD="1")
+    assert "TRIPWIRE FAIL" in _exit_files(bad, 9)
+    assert "no dgrad argument" in (bad.w / "logs" / "tripwire.log").read_text()
+    assert not any(c["kind"] in ("fetch", "measure") for c in bad.calls)
+
+
+def test_a_box_whose_processes_drop_the_fused_path_stops_at_its_first(tiny, tmp_path):
+    """The mutant lin_measure.py staged without FAST_TRAIN in its trainer environment: the box exports 1, the process
+    refuses the variable as set from outside, and the box stops at its first process (32), with no receipt."""
+    bad = _rehearse(tmp_path, measure_edit=lambda text: text.replace('PATH_ENV = {"FAST_TRAIN": "1"}', "PATH_ENV = {}"))
+    summary = _exit_files(bad, 32)
+    assert "FIRST PROCESS FAILED: stopping" in summary and _measured(bad) == [_tag(0, 2, "normal")]
+    assert "trainer variables or levers set from outside: FAST_TRAIN" in (bad.w / "logs" /
+                                                                        f"{_tag(0, 2, 'normal')}.log").read_text()
+    assert list((bad.w / "receipts").iterdir()) == []
+
+
 def test_a_failed_fetch_is_10(tiny, tmp_path):
     bad = _rehearse(tmp_path, LIN_SMOKE_FAIL="fetch")
     assert "qwen36: FETCH FAILED" in _exit_files(bad, 10) and _measured(bad) == []
@@ -687,7 +898,7 @@ def test_the_box_codes_are_the_documented_ones():
 # --------------------------------------------------------------------------- #
 
 def test_the_pre_flight_box_runs_one_process_and_writes_the_plan(tiny, tmp_path):
-    run = _rehearse(tmp_path, PREFLIGHT_MANIFEST, TC1_RUN_ID="lin-pre-1", LIN_REHEARSAL_STEPS="6",
+    run = _rehearse(tmp_path, PREFLIGHT_MANIFEST, TC1_RUN_ID="lin-pre-2", LIN_REHEARSAL_STEPS="6",
                     LIN_REHEARSAL_EVAL_EVERY="3")
     summary = _exit_files(run, 0)
     assert "LIN pre-flight done: its receipt and lin_plan.json" in summary and "plan rc=0 LIN_PLAN {" in summary
@@ -699,7 +910,9 @@ def test_the_pre_flight_box_runs_one_process_and_writes_the_plan(tiny, tmp_path)
     assert not any(c["kind"] == "reduce" and "--self-test" not in c["argv"] for c in run.calls), "no reducer reads it"
     assert os.listdir(run.w / "receipts") == ["lin_pre_s0_r16_normal.json"]
     rec = json.loads((run.w / "receipts" / "lin_pre_s0_r16_normal.json").read_text())
-    assert rec["schema"] == "lin-preflight/1" and rec["preflight"] is True and rec["env"]["R"] == "16"
+    assert rec["schema"] == "lin-preflight/2" and rec["preflight"] is True and rec["env"]["R"] == "16"
+    assert rec["path"]["fast_train"] is True and rec["env"]["FAST_TRAIN"] == "1" and "fast_train=1" in summary
+    assert json.loads((run.w / "launch.json").read_text())["fused_path"]["fast_train"] is True
     assert len(rec["steps"]) == 6 and rec["timing"]["evals"] == 4 and rec["timing"]["box_setup_s"] > 0
     launch = json.loads((run.w / "launch.json").read_text())
     assert launch["preflight"] is True and launch["ranks"] == [16] and launch["seed"] == 0
@@ -711,6 +924,15 @@ def test_the_pre_flight_box_runs_one_process_and_writes_the_plan(tiny, tmp_path)
     red = _load("lin_reduce_preflight", run.w / "lin_reduce.py")
     doc = red.reduce_dirs([run.w], E4B_SHA, TREE, rehearsal=True)
     assert {v["why"][0] for v in doc["runs"].values()} == {"receipt missing"}, "the reducer never reads the pre-flight"
+    # Amendment 3, section 7: the plan refuses this receipt off the fused path, or partly on it
+    lp = _load("lin_plan_preflight", run.w / "lin_plan.py")
+    assert lp.refusals(rec, rehearsal=True) == []
+    for edit in (lambda r: r["path"].update(fast_train=False), lambda r: r["env"].pop("FAST_TRAIN"),
+                 lambda r: r["path"]["fused"].update(skipped={"K not divisible by 64": 1}, patched=1),
+                 lambda r: r["path"]["backward_prefetch"].update(engaged=True)):
+        bad = json.loads(json.dumps(rec))
+        edit(bad)
+        assert lp.refusals(bad, rehearsal=True), bad["path"]
 
 
 def test_a_split_box_runs_its_two_ranks_in_the_registered_order(tiny, tmp_path):

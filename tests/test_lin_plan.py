@@ -1,5 +1,6 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
-"""Lane LIN's box plan (bench/lin/lin_plan.py; LIN-PREREG-AMENDMENT-2.md, section 2) on synthetic pre-flight receipts:
+"""Lane LIN's box plan (bench/lin/lin_plan.py; LIN-PREREG-AMENDMENT-2.md, section 2, and Amendment 3's fused-path rule)
+on synthetic pre-flight receipts:
 the four outcomes at their edges, the one-rank split, T with the trainer's six evaluations, each box's deadline under
 the 6 h cap and the 15 USD rail, the lane's total worst case, the receipts it refuses, and mutants (five evaluations,
 another factor, cap or rail, a missing tier) that turn a case red.
@@ -29,9 +30,17 @@ def lp():
     return _load()
 
 
+def _fused_path():
+    spec = importlib.util.spec_from_file_location("lin_reduce_for_plan", LIN / "lin_reduce.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.fused_path_block()
+
+
 def preflight(load, step=3.0, ev=10.0, setup=SETUP, **over):
-    rec = {"schema": "lin-preflight/1", "preflight": True, "arm": {"rank": 16, "draw": "normal", "seed": 0},
-           "env": {"STEPS": "20", "EVAL_EVERY": "10", "R": "16"}, "rehearsal": None, "error": None,
+    rec = {"schema": "lin-preflight/2", "preflight": True, "arm": {"rank": 16, "draw": "normal", "seed": 0},
+           "env": {"STEPS": "20", "EVAL_EVERY": "10", "R": "16", "FAST_TRAIN": "1"}, "rehearsal": None, "error": None,
+           "path": _fused_path(),
            "timing": {"load_s": load, "step_mean_s": step, "eval_mean_s": ev, "box_setup_s": setup}}
     rec.update(over)
     return rec
@@ -120,16 +129,17 @@ def test_the_lane_total_and_the_checks_beside_the_plan(lp, tmp_path, capsys):
     assert json.loads((tmp_path / "lin_plan.json").read_text())["outcome"] == "SIX"
     rec.write_text(json.dumps(preflight(60.0, step=1.0, ev=5.0, setup=600.0)))
     assert lp.main([str(rec)]) == 0 and "LIN_PLAN FIT: the deadline" in capsys.readouterr().out
-    rec.write_text(json.dumps(preflight(73.0, schema="lin-receipt/2", preflight=False)))
+    rec.write_text(json.dumps(preflight(73.0, schema="lin-receipt/3", preflight=False)))
     assert lp.main([str(rec)]) == 2 and "LIN_PLAN REFUSED" in capsys.readouterr().err
 
 
 def test_the_receipt_must_be_the_pre_flights(lp):
     assert lp.refusals(preflight(73.0)) == []
     bad = {
-        "a run's receipt": preflight(73.0, schema="lin-receipt/2", preflight=False),
+        "a run's receipt": preflight(73.0, schema="lin-receipt/3", preflight=False),
         "another arm": preflight(73.0, arm={"rank": 2, "draw": "normal", "seed": 0}),
-        "200 steps": preflight(73.0, env={"STEPS": "200", "EVAL_EVERY": "50"}),
+        "200 steps": preflight(73.0, env={"STEPS": "200", "EVAL_EVERY": "50", "FAST_TRAIN": "1"}),
+        "lin-pre-1's schema": preflight(73.0, schema="lin-preflight/1"),
         "a rehearsal": preflight(73.0, rehearsal={"LIN_REHEARSAL_STEPS": "4"}),
         "failed": preflight(73.0, error="OutOfMemoryError: x"),
         "no timing": preflight(73.0, step=None),
@@ -137,6 +147,41 @@ def test_the_receipt_must_be_the_pre_flights(lp):
     for name, rec in bad.items():
         assert lp.refusals(rec), name
     assert lp.refusals(bad["a rehearsal"], rehearsal=True) == []
+
+
+def _off_path(edit):
+    rec = preflight(73.0)
+    edit(rec)
+    return rec
+
+
+OFF_PATH = {      # Amendment 3, section 7: a receipt off the fused path is VOID for the plan, rehearsal or not
+    "the reference loop": (lambda r: r["path"].update(fast_train=False), "fast_train is False"),
+    "no path block": (lambda r: r.pop("path"), "fast_train is None"),
+    "FAST_TRAIN not 1": (lambda r: r["env"].update(FAST_TRAIN="0"), "FAST_TRAIN='0'"),
+    "FAST_TRAIN unset": (lambda r: r["env"].pop("FAST_TRAIN"), "FAST_TRAIN=None"),
+    "one module skipped": (lambda r: r["path"]["fused"].update(patched=39, skipped={"K not divisible by 64": 1}),
+                           "patched 39"),
+    "a module not rebound": (lambda r: r["path"]["fused"].update(rebound=39), "rebound 39"),
+    "no dgrad backward": (lambda r: r["path"]["fused"].update(dgrad=[False]), "dgrad"),
+    "layer-major": (lambda r: r["path"].update(layer_major=True), "layer-major"),
+    "offloaded": (lambda r: r["path"].update(offload_experts=True), "offloaded"),
+    "prefetch engaged": (lambda r: r["path"]["backward_prefetch"].update(engaged=True), "backward_prefetch engaged"),
+    "index cache unrecorded": (lambda r: r["path"].pop("backward_index_cache"), "backward_index_cache engaged or not"),
+}
+
+
+@pytest.mark.parametrize("case", sorted(OFF_PATH))
+def test_a_receipt_off_the_fused_path_is_refused(lp, case, tmp_path, capsys):
+    edit, why = OFF_PATH[case]
+    rec = _off_path(edit)
+    for rehearsal in (False, True):
+        got = lp.refusals(rec, rehearsal=rehearsal)
+        assert any(why in w for w in got), (case, got)
+    path = tmp_path / "lin_pre_s0_r16_normal.json"
+    path.write_text(json.dumps(rec))
+    assert lp.main([str(path), "--out", str(tmp_path / "plan.json")]) == 2 and not (tmp_path / "plan.json").exists()
+    assert "LIN_PLAN REFUSED" in capsys.readouterr().err
 
 
 # --------------------------------------------------------------------------- #

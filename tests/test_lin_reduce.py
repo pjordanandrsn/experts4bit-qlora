@@ -1,6 +1,7 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
-"""Lane LIN's reducer (bench/lin/lin_reduce.py, LIN-PREREG.md as Amendment 1 amends it) on synthetic receipts: every
-verdict path, the bars at their edges, Amendment 1's clip-factor gate, data digests, DIVERGED rule and boxes, and mutants
+"""Lane LIN's reducer (bench/lin/lin_reduce.py, LIN-PREREG.md as Amendments 1 to 3 amend it) on synthetic receipts: every
+verdict path, the bars at their edges, Amendment 1's clip-factor gate, data digests, DIVERGED rule and boxes, Amendment
+3's fused-path rule, and mutants
 (a wrong bar, a swapped ratio, a swapped width, another statistic, a wrong k tolerance) that the edge cases turn red.
 
 The synthetic receipts (``lin_reduce.synthetic``) obey the registration's mechanism: against ``fanin_normal`` the first
@@ -98,6 +99,7 @@ def test_the_registered_widths_and_bars():
     assert lr.REVISION == "995ad96eacd98c81ed38be0c5b274b04031597b0"
     assert lr.REGISTERED_ENV == {"LR": "2e-4", "STEPS": "200", "GRAD_ACCUM": "4", "SEQ": "192", "N_TRAIN": "2000",
                                  "EVAL_EVERY": "50"}
+    assert lr.PATH_ENV == {"FAST_TRAIN": "1"} and (lr.SCHEMA, lr.PREFLIGHT_SCHEMA) == ("lin-receipt/3", "lin-preflight/2")
     text = (LIN / "LIN-PREREG.md").read_text(encoding="utf-8")
     for row in ("| P1 | first-backward `B`-gradient RMS, `normal` over `fanin_normal` | √(3·d_in)/r within 1%, per rank, "
                 "gate/up and down | STRICT |",
@@ -282,6 +284,18 @@ VOIDS = {
     "a rehearsal": (lambda r, la: r[(1, 4, "normal")].update(rehearsal={"LIN_REHEARSAL_STEPS": "4"}), "a rehearsal"),
     "a failed process": (lambda r, la: r[(1, 4, "normal")].update(error="OutOfMemoryError: x"), "the process failed"),
     "short run": (lambda r, la: r[(1, 4, "normal")]["steps"].pop(), "optimizer steps recorded"),
+    # Amendment 3, section 7: off the fused expert path, or partly on it
+    "the reference loop": (lambda r, la: r[(1, 4, "normal")]["path"].update(fast_train=False), "fast_train is False"),
+    "FAST_TRAIN not in the env": (lambda r, la: r[(1, 4, "normal")]["env"].pop("FAST_TRAIN"),
+                                  "not the registered configuration: ['FAST_TRAIN']"),
+    "a module skipped": (lambda r, la: r[(1, 4, "normal")]["path"]["fused"].update(patched=39, skipped={"x": 1}),
+                         "the fused path patched 39"),
+    "no dgrad": (lambda r, la: r[(1, 4, "normal")]["path"]["fused"].update(dgrad=[False, True]), "dgrad reads"),
+    "layer-major": (lambda r, la: r[(1, 4, "normal")]["path"].update(layer_major=True), "layer-major"),
+    "prefetch engaged": (lambda r, la: r[(1, 4, "normal")]["path"]["backward_prefetch"].update(engaged=True),
+                         "backward_prefetch engaged"),
+    "index cache engaged": (lambda r, la: r[(1, 4, "normal")]["path"]["backward_index_cache"].update(engaged=True),
+                            "backward_index_cache engaged"),
 }
 
 
@@ -399,6 +413,20 @@ def test_the_command_line_writes_the_verdict_byte_for_byte(lr, tmp_path, capsys)
     assert sorted(doc["launches"]) == ["lin-s0-h100nvl-1", "lin-s1-h100nvl-1", "lin-s2-h100nvl-1"], "boxes by run id"
     again = lr.reduce_dirs(dirs, lr.HEAD, lr.TREE)
     assert lr.canonical(again) == outs[0].decode()
+
+
+def test_a_whole_box_on_the_reference_loop_is_void(lr):
+    """Amendment 3: a box whose processes ran FAST_TRAIN unset (lin-pre-1's path) voids every run it made."""
+    receipts, launches = _runs(lr)
+    for k, rec in receipts.items():
+        if k[0] == 2:
+            rec["path"].update(fast_train=False, fused={"patched": 0, "rebound": 0, "skipped": {}, "dgrad": [False],
+                                                       "recurrent_fallbacks": []})
+            rec["env"].pop("FAST_TRAIN")
+    doc = _reduce(lr, receipts, launches)
+    assert {k for k, v in doc["runs"].items() if v["status"] == "VOID"} == {lr.tag(2, r, d) for r in lr.RANKS
+                                                                             for d in lr.DRAWS}
+    assert set(doc["verdicts"].values()) == {"UNTESTED"}
 
 
 def test_the_verdict_reports_what_is_not_graded(lr):
@@ -663,7 +691,7 @@ def test_the_conjunction(lr):
 def test_the_pre_flight_receipt_is_refused(lr, tmp_path):
     receipts, launches = _runs(lr)
     pre = copy.deepcopy(receipts[(0, 16, "normal")])
-    pre.update(schema="lin-preflight/1", preflight=True)
+    pre.update(schema="lin-preflight/2", preflight=True)
     receipts[(0, 16, "normal")] = pre
     doc = _reduce(lr, receipts, launches)
     assert doc["runs"]["lin_s0_r16_normal"]["status"] == "VOID"

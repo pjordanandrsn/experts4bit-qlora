@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
-"""Lane LIN's kit, statically (bench/lin/LIN-PREREG.md and its Amendment 1, #2242): the manifest template and the
+"""Lane LIN's kit, statically (bench/lin/LIN-PREREG.md and its Amendments 1 to 3, #2242): the manifest template and the
 pre-flight's manifest, how tc1_drive.sh stages and starts
 the box script, the house guards every new runner carries (tests/test_lane_guard_fit.py's pre-install fit check,
 tests/test_fetch_no_links.py's rule 8, tests/test_drive_tail_codes.py's driver tail through tc1_drive.sh), and
@@ -65,12 +65,15 @@ def test_the_template_is_an_h100_nvl_box_named_by_the_plan():
     for form in ("lin-s<seed>-h100nvl-<n>", "lin-s<seed>-r24-h100nvl-<n>", "lin-s<seed>-r816-h100nvl-<n>",
                  "lin-s<seed>-r2-h100nvl-<n>, -r4-, -r8- and -r16-", "TWELVE", "STOP", "total worst case"):
         assert form in m["lane_record"]["plan"]
-    assert m["work_id"] == "experts4bit-qlora#2242" and "LIN-PREREG-AMENDMENT-{1,2}.md" in m["preregistration"]
+    assert m["work_id"] == "experts4bit-qlora#2242" and "LIN-PREREG-AMENDMENT-{1,2,3}.md" in m["preregistration"]
+    assert "FAST_TRAIN=1" in m["hypothesis"] and "fused expert path" in m["hypothesis"]
 
 
 def test_the_pre_flight_manifest_is_one_process_on_the_same_card():
     m, main = _manifest("pre"), _manifest()
-    assert m["run_id"] == "lin-pre-1" and m["gpu"] == "H100 NVL" == main["gpu"]
+    assert m["run_id"] == "lin-pre-2" and m["gpu"] == "H100 NVL" == main["gpu"]
+    assert "LIN-PREREG-AMENDMENT-{1,2,3}.md" in m["preregistration"] and "LIN-PREREG-AMENDMENT-3.md, section 8" in m["hypothesis"]
+    assert "FAST_TRAIN=1" in m["hypothesis"] and "fused expert path" in m["hypothesis"]
     assert m["exclude_vast_machines"] == main["exclude_vast_machines"] and m["image"] == main["image"]
     env, driver = _command("pre")
     assert driver == ["bash", "bench/tc1/tc1_drive.sh"] and env["TC1_RUNNER"] == "lin_run.sh"
@@ -101,11 +104,12 @@ def test_the_main_box_wallclock_is_the_most_the_rail_allows():
     assert m["wallclock_h"] <= rail < m["wallclock_h"] + 0.1 and m["wallclock_h"] < 6
 
 
-def test_the_pre_flight_is_within_amendment_2s_eight_dollars():
+def test_the_pre_flight_is_within_amendment_3s_eight_dollars():
     m = _manifest("pre")
     lr = m["lane_record"]
     assert lr["amendment_worst_usd_cap"] == 8 and lr["within_amendment_cap"] is (lr["worst_usd"] <= 8) is True
-    assert lr["amendment_worst_usd_cap_source"] == "LIN-PREREG-AMENDMENT-2.md, section 1" and lr["worst_usd"] == 7.9
+    assert lr["amendment_worst_usd_cap_source"] == "LIN-PREREG-AMENDMENT-3.md, section 8" and lr["worst_usd"] == 7.9
+    assert "8 USD in total" in (LIN / "LIN-PREREG-AMENDMENT-3.md").read_text()
     fit_h = (int(_const("INSTALL_TO_GATE_S")) + int(_const("NEED_PROC")) + int(_const("RESERVE"))) \
         * int(_const("FIT_HEADROOM_PCT")) / 100 / 3600
     assert fit_h <= m["wallclock_h"] < fit_h + 0.1, "the shortest deadline the box's own guard fit accepts"
@@ -132,6 +136,11 @@ def test_the_command_stages_the_kit_flat_and_starts_the_runner():
 def test_every_guard_pattern_is_in_its_file():
     for g in _manifest()["guards"] + _manifest("pre")["guards"]:
         assert g["pattern"] in (REPO / g["path"]).read_text(encoding="utf-8"), f"{g['path']}: {g['pattern']!r}"
+        assert "\n" not in g["pattern"] and g["pattern"].strip(), "the launcher greps each pattern with grep -F, one line"
+    for which in MANIFESTS:                              # Amendment 3: each manifest guards the fused path's pieces
+        pats = {g["pattern"] for g in _manifest(which)["guards"]}
+        assert {"export FAST_TRAIN=1", 'PATH_ENV = {"FAST_TRAIN": "1"}', "def fused_path_problems(path):",
+                "n_fast = enable_fast_train(model, dgrad=True, absmax_dq=False)"} <= pats, which
 
 
 @pytest.mark.parametrize("which,run_id", [("main", "lin-s1-r816-h100nvl-1"), ("pre", "lin-pre-1")])
@@ -224,8 +233,11 @@ def test_the_registered_environment_and_arms(lm):
     import experts4bit_qlora.lora as lora
     assert lora.LORA_INITS == lm.DRAWS
     env = lm.trainer_env("fanin_uniform", 4, 1, "/m/" + lm.REVISION, "/root/lin-adapters")
-    assert env == {**lm.REGISTERED, "MODEL": "/m/" + lm.REVISION, "E4B_LORA_INIT": "fanin_uniform", "R": "4", "ALPHA": "8",
-                   "SEED": "1", "OUT": "/root/lin-adapters"}
+    assert lm.PATH_ENV == {"FAST_TRAIN": "1"}, "Amendment 3, section 2: every arm on the fused expert path"
+    assert env == {**lm.REGISTERED, "FAST_TRAIN": "1", "MODEL": "/m/" + lm.REVISION, "E4B_LORA_INIT": "fanin_uniform",
+                   "R": "4", "ALPHA": "8", "SEED": "1", "OUT": "/root/lin-adapters"}
+    red = _load("lin_reduce_for_env", LIN / "lin_reduce.py")
+    assert red.PATH_ENV == lm.PATH_ENV and red.SCHEMA == lm.SCHEMA and red.PREFLIGHT_SCHEMA == lm.PREFLIGHT_SCHEMA
 
 
 def test_every_variable_the_trainer_reads_is_set_by_the_arm_or_refused(lm):
@@ -242,7 +254,11 @@ def test_every_variable_the_trainer_reads_is_set_by_the_arm_or_refused(lm):
 def test_foreign_variables_are_refused_and_the_arms_own_are_not(lm):
     want = lm.trainer_env("normal", 2, 0, "/m/x", "/o")
     assert lm.foreign_env(want, {**want, "E4B_SHA": "a", "GNF4_SHA": "b", "HF_HUB_OFFLINE": "1"}) == []
-    assert lm.foreign_env(want, {**want, "FAST_TRAIN": "1"}) == ["FAST_TRAIN"]
+    assert lm.foreign_env(want, {**want, "FAST_TRAIN": "1"}) == [], "the box's own FAST_TRAIN=1 (Amendment 3)"
+    assert lm.foreign_env(want, {**want, "FAST_TRAIN": "0"}) == ["FAST_TRAIN"]
+    assert lm.foreign_env(want, {k: v for k, v in want.items() if k != "FAST_TRAIN"}) == [], "lin_measure sets it"
+    assert lm.foreign_env(want, {**want, "E4B_BACKWARD_PREFETCH": "0", "E4B_BACKWARD_INDEX_CACHE": "1"}) == \
+        ["E4B_BACKWARD_INDEX_CACHE", "E4B_BACKWARD_PREFETCH"]
     assert lm.foreign_env(want, {**want, "E4B_LORA_INIT": "fanin_normal"}) == ["E4B_LORA_INIT"]
     assert lm.foreign_env(want, {**want, "E4B_CHUNKED_LM_LOSS": "0", "GNF4_TRAIN_GEMM": "x"}) == \
         ["E4B_CHUNKED_LM_LOSS", "GNF4_TRAIN_GEMM"]
@@ -315,6 +331,26 @@ def test_the_trainers_evaluations_are_keyed_by_the_step_they_follow(lm):
 def test_non_finite_numbers_are_written_as_strings(lm):
     doc = lm.clean({"a": float("nan"), "b": [float("inf"), -float("inf"), 1.5], "c": {"d": None}})
     assert json.dumps(doc, allow_nan=False) == '{"a": "nan", "b": ["inf", "-inf", 1.5], "c": {"d": null}}'
+
+
+def test_the_runner_sets_fast_train_after_the_lever_check_and_before_the_tripwire():
+    """Amendment 3, section 7: ``export FAST_TRAIN=1`` once, after the check that refuses it set from outside and before
+    the tripwire, which asserts the trainer reads it, the fused block, the kernel's dgrad entry and the 0.60.0 defaults off."""
+    text = RUNNER.read_text()
+    assert text.count("\nexport FAST_TRAIN=1\n") == 1 and len(re.findall(r"\bFAST_TRAIN=[^$1]", text.split("PYT")[0])) == 0
+    assert text.index('[ -z "$BAD" ] || {') < text.index("export FAST_TRAIN=1") < text.index("# lin: tripwire")
+    trip = text[text.index("# lin: tripwire"):text.index("\nPYT\n")]
+    for needle in ('assert os.environ.get("FAST_TRAIN") == "1"',
+                   "assert (train.FAST_TRAIN, train.LAYER_MAJOR, train.OFFLOAD_EXPERTS) == (True, False, False)",
+                   "'n_fast = enable_fast_train(model, dgrad=True, absmax_dq=False)'",
+                   'assert "dgrad_kernel" in inspect.signature(nf4_qlora.fused_grouped_lora).parameters',
+                   "assert fast._dgrad_supported()", "assert fast.fast_available()",
+                   "assert offload.backward_prefetch_requested() is False",
+                   'assert index_cache.mode() == "default" and index_cache.HELD["ng"] is None', '"fused_path": fused_path'):
+        assert needle in trip, needle
+    assert trip.index("assert (train.FAST_TRAIN") < trip.index('Path("launch.json").write_text(')
+    src = (REPO / "experts4bit_qlora" / "train.py").read_text()
+    assert src.count("n_fast = enable_fast_train(model, dgrad=True, absmax_dq=False)") == 1
 
 
 def test_the_run_id_names_the_box():
