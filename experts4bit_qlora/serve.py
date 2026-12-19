@@ -81,7 +81,7 @@ testbed, so its step times are not speed evidence. What it does establish is mem
 So on the offload path ``E4B_HOT_PER_LAYER=0`` rests on memory alone (1.02 GB cheaper);
 on other hosts the informed-hot-set gain is a property of the link
 (``bench/RESULTS-informed-hotsets.md``: +56 % / +120 % at K=4 / K=8 on a bandwidth-limited
-RunPod A5000, about 0 % on a fat-PCIe L40S), so measure your own host before raising K. The
+rented A5000, about 0 % on a fat-PCIe L40S), so measure your own host before raising K. The
 profile is still required at K=0 — it is what proves a hot set would have been
 frequency-ranked.
 
