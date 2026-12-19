@@ -1,5 +1,6 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
-"""Device-resident backward indices for the layer-major step (``E4B_BACKWARD_INDEX_CACHE=1``; opt-in, default off).
+"""Device-resident backward indices for the layer-major step (``E4B_BACKWARD_INDEX_CACHE``; on by default when the step's
+experts are offloaded, ``0`` turns it off).
 
 Each MoE layer's fused training call hands grouped-nf4-gemm its routing as host integer lists (the group sizes and
 expert ids that size the launch grid; ``engines/fast.py``, ``fused_experts_train_forward``). grouped-nf4-gemm turns the
@@ -50,20 +51,23 @@ its guards' dispatches (at ``moe_group=4``, the stock forward's: up to 8,060,928
 **Where it applies.** ``layer_major_step`` only (``engines/layer_major.py``), and the tiles only on the ``fused`` route
 (without the dgrad kernel, ``enable_fast_train(dgrad=False)``, the backward builds no tiles and the ones built ahead go
 unused: one upload per dispatch). The flag is read when a step starts, so a process can turn it on
-and off between steps. It needs grouped-nf4-gemm's upload memo and tile builder: a grouped-nf4-gemm without
-``_UPLOAD_MEMO_SIZE``, ``_UPLOAD_MEMO``, ``build_group_tiles`` or ``_DGRAD_DEFAULT``, or ``GNF4_HOST_REUSE=0`` (the memo
-off), refuses with :class:`IndexCacheUnavailableError` rather than running a step the flag cannot change.
+and off between steps. Unset, it is on for a step whose experts are offloaded and off for a resident one (the default
+since lanes BIX, #2303, and BXS, #2307). It needs grouped-nf4-gemm's upload memo and tile builder (``_UPLOAD_MEMO_SIZE``,
+``_UPLOAD_MEMO``, ``build_group_tiles``, ``_DGRAD_DEFAULT``, and not ``GNF4_HOST_REUSE=0``): set explicitly on and
+missing one, a step is refused with :class:`IndexCacheUnavailableError`; at the default it runs without the cache, with
+a warning.
 
 **Measured** (lane BIX, ``bench/bix/RESULTS-bix.md``): on one GPU-bound RTX 5090 host, P140's layer-major step with
 ``E4B_BACKWARD_PREFETCH=1`` and this flag ran 1.16-1.17x faster than with neither at ``moe_group=1`` (about 1.12x at
 ``moe_group=4``), with the backward making no index upload and every identity check held; either flag alone changed
-nothing. One host only: the flag stays opt-in and no default uses it.
+nothing. Lane BXS repeated it on a slow-CPU host (1.008x and 1.067x, every check held), its registered gate for the
+pair's default.
 """
 from __future__ import annotations
 
 import collections
 import contextlib
-import os
+import warnings
 
 ENV = "E4B_BACKWARD_INDEX_CACHE"
 
@@ -85,9 +89,22 @@ class IndexCacheUnavailableError(RuntimeError):
     """``E4B_BACKWARD_INDEX_CACHE=1`` but grouped-nf4-gemm's upload memo is missing or turned off."""
 
 
+def mode() -> str:
+    """The flag as ``layer_major_step`` reads it when a step starts (``offload.flag_state``): ``"explicit"`` when set on
+    (``1`` / ``true`` / ``on`` / ``yes``: on, and a missing memo is refused); ``"default"`` when unset, empty or an
+    unrecognised value (on for an offloaded step since lanes BIX, #2303, and BXS, #2307; a missing memo skips the
+    cache for that step, with a warning); ``"off"`` when set off (``0`` / ``false`` / ``off`` / ``no``)."""
+    from .offload import flag_state
+    return {"on": "explicit", "off": "off", "default": "default"}[flag_state(ENV)]
+
+
 def requested() -> bool:
-    """``E4B_BACKWARD_INDEX_CACHE=1``. Anything else is off."""
-    return os.environ.get(ENV, "0").strip() == "1"
+    """Not off: set on, or the default. (Whether the default applies to a step is :func:`step_scope`'s call.)"""
+    return mode() != "off"
+
+
+#: Set once a defaulted step found no usable memo and warned, so the warning is not repeated every step.
+_WARNED = {"default_unavailable": False}
 
 
 def capacity(n_layers: int, micro_batches: int, moe_group: int) -> int:
@@ -101,22 +118,24 @@ def capacity(n_layers: int, micro_batches: int, moe_group: int) -> int:
     return PER_DISPATCH * n_layers * per_layer
 
 
-def _memo():
+def _memo(who: str = f"{ENV}=1"):
+    """grouped-nf4-gemm, if its upload memo and tile builder can carry the cache; else :class:`IndexCacheUnavailableError`
+    whose message starts with ``who`` (the explicit flag, or the default's own wording)."""
     try:
         import nf4_grouped as ng
     except ImportError as e:
         raise IndexCacheUnavailableError(
-            f"{ENV}=1 needs grouped-nf4-gemm (the [fast] extra): its upload memo is what holds the indices") from e
+            f"{who} needs grouped-nf4-gemm (the [fast] extra): its upload memo is what holds the indices") from e
     if not isinstance(getattr(ng, "_UPLOAD_MEMO_SIZE", None), int) or \
             not isinstance(getattr(ng, "_UPLOAD_MEMO", None), collections.OrderedDict):
         raise IndexCacheUnavailableError(
-            f"{ENV}=1: this grouped-nf4-gemm has no _UPLOAD_MEMO_SIZE / _UPLOAD_MEMO upload memo to widen")
+            f"{who}: this grouped-nf4-gemm has no _UPLOAD_MEMO_SIZE / _UPLOAD_MEMO upload memo to widen")
     dg = getattr(ng, "_DGRAD_DEFAULT", None)
     if not callable(getattr(ng, "build_group_tiles", None)) or not (isinstance(dg, tuple) and dg and isinstance(dg[0], int)):
         raise IndexCacheUnavailableError(
-            f"{ENV}=1: this grouped-nf4-gemm has no build_group_tiles / _DGRAD_DEFAULT to build the dgrad's tiles with")
+            f"{who}: this grouped-nf4-gemm has no build_group_tiles / _DGRAD_DEFAULT to build the dgrad's tiles with")
     if not ng._host_reuse_enabled():
-        raise IndexCacheUnavailableError(f"{ENV}=1 needs grouped-nf4-gemm's upload memo, which GNF4_HOST_REUSE=0 turns off")
+        raise IndexCacheUnavailableError(f"{who} needs grouped-nf4-gemm's upload memo, which GNF4_HOST_REUSE=0 turns off")
     return ng
 
 
@@ -143,6 +162,35 @@ def held(entries: int):
         HELD["ng"] = outer
         ng._UPLOAD_MEMO_SIZE = shipped
         _trim(ng._UPLOAD_MEMO, shipped)
+
+
+@contextlib.contextmanager
+def step_scope(n_layers: int, micro_batches: int, moe_group: int, default_on: bool = True):
+    """The flag's decision for one layer-major step, its memo sized by :func:`capacity` (computed only when the cache is
+    on). Off: nothing, not even the size. Explicit: :func:`held`, refusing a missing memo with
+    :class:`IndexCacheUnavailableError`. Default: off when ``default_on`` is false (``layer_major_step`` passes whether
+    its experts are offloaded); otherwise :func:`held` when grouped-nf4-gemm's memo is there, and when it is not (no
+    [fast] extra, an older grouped-nf4-gemm, ``GNF4_HOST_REUSE=0``) the step runs without the cache, after a warning given
+    once per process: a default never fails a run the old default would have run. Checked again at every step. Yields
+    the memo size, or None when the cache is off."""
+    m = mode()
+    if m == "default" and not default_on:
+        m = "off"
+    if m == "default":
+        try:
+            _memo("the backward index cache (on by default for an offloaded layer_major_step)")
+        except IndexCacheUnavailableError as e:
+            if not _WARNED["default_unavailable"]:
+                _WARNED["default_unavailable"] = True
+                warnings.warn(f"{e}; the step runs without it, and so does every step while that holds (checked again "
+                              f"each step, warned once). Backward prefetch is not affected. Set {ENV}=0 to silence "
+                              f"this, or {ENV}=1 to make it an error.", RuntimeWarning, stacklevel=3)
+            m = "off"
+    if m == "off":
+        yield None
+        return
+    with held(capacity(n_layers, micro_batches, moe_group)) as n:
+        yield n
 
 
 def stage_dgrad_tiles(sizes, device) -> bool:

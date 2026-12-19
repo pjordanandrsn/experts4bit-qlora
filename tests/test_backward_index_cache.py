@@ -35,6 +35,7 @@ import json
 import os
 import sys
 import types
+import warnings
 from unittest import mock
 
 import pytest
@@ -204,6 +205,10 @@ def _env(monkeypatch):
                 "E4B_TRAIN_DET_GATHER", "E4B_TRAIN_DETERMINISTIC", "E4B_ABSMAX_DQ", "E4B_OFFLOAD_STATS",
                 "GNF4_HOST_REUSE", "GNF4_PINNED_RING"):
         monkeypatch.delenv(var, raising=False)
+    # both on by default inside layer_major_step since BIX/BXS: these tests set each one themselves, from off
+    monkeypatch.setenv(ENV, "0")
+    monkeypatch.setenv(BPF_ENV, "0")
+    monkeypatch.setitem(index_cache._WARNED, "default_unavailable", False)
     monkeypatch.setenv("GNF4_TRAIN_GEMM", "fused")      # the route the stand-in models (and an RTX 5090 takes)
     route_plan.reset_route_plan_reuse()
     index_cache.reset_index_cache_stats()
@@ -427,11 +432,18 @@ def test_a_mutant_that_does_not_trim_leaks_into_the_next_flag_off_step(ckpt, mon
 # --------------------------------------------------------------------------- #
 
 @pytest.mark.parametrize("value", ["0", "", "true", "yes", "2"])
-def test_only_one_turns_it_on(monkeypatch, value):
+def test_only_one_is_explicit_and_unset_is_the_default(monkeypatch, value):
+    """0 is off; empty and unrecognised values are the default; true / yes are explicit, as 1 is
+    (tests/test_backward_defaults.py covers every class)."""
+    monkeypatch.setattr(offload, "_FLAG_WARNED", set())
     monkeypatch.setenv(ENV, value)
-    assert not index_cache.requested()
+    want = {"0": "off", "": "default", "true": "explicit", "yes": "explicit", "2": "default"}[value]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)       # "2" warns: an unrecognised value
+        assert index_cache.mode() == want
+    assert index_cache.requested() is (want != "off")
     monkeypatch.setenv(ENV, " 1 ")
-    assert index_cache.requested()
+    assert index_cache.mode() == "explicit" and index_cache.requested()
 
 
 def test_flag_off_never_reaches_the_new_path(ckpt, monkeypatch, fake):
@@ -564,4 +576,3 @@ def test_p140_memory_bound():
     # the steady step's entries fit the capacity at both moe_group values
     assert 192 * index_cache.PER_DISPATCH <= index_cache.capacity(48, 4, 1)
     assert (48 + 192) * 4 < index_cache.capacity(48, 4, 4)   # the first step's guards too, with room to spare
-

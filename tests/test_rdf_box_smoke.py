@@ -20,6 +20,14 @@ RDF = REPO / "bench" / "rdf"
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_rdh_box_smoke import STEPS, cpu_box  # noqa: E402,F401  (the fixture, reused as RDH's smoke test defines it)
 
+
+@pytest.fixture(autouse=True)
+def _the_synchronous_staging_path(monkeypatch):
+    """This lane's registered stagings are the synchronous path's: backward prefetch and the backward index cache, on by
+    default in layer_major_step since lanes BIX (#2303) and BXS (#2307), are set off here."""
+    monkeypatch.setenv("E4B_BACKWARD_PREFETCH", "0")
+    monkeypatch.setenv("E4B_BACKWARD_INDEX_CACHE", "0")
+
 Q5_VERDICTS = {"SAME", "SMALLER", "LARGER", "INCONCLUSIVE", "UNTESTED (self-pairs)"}
 
 

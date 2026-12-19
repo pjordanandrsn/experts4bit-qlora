@@ -77,7 +77,7 @@ import torch
 import weakref
 
 from . import index_cache
-from .offload import hold_forward_residency, offload_handles
+from .offload import backward_prefetch_default_scope, hold_forward_residency, offload_handles
 
 #: Causal-LM classes whose decoder forward this module reproduces (read in transformers' source, test-pinned).
 SUPPORTED = ("Qwen3MoeForCausalLM", "MixtralForCausalLM", "OlmoeForCausalLM", "Gemma4ForCausalLM")
@@ -354,9 +354,14 @@ def layer_major_step(model, batches, weights, handles=None, moe_group=1):
     ``len(batches)``, a class outside :data:`XMB_SUPPORTED`, dense offload, no layer with an expert block to defer, and
     forward hooks on a decoder layer or its MoE block.
 
-    ``E4B_BACKWARD_INDEX_CACHE=1`` (opt-in, read when the step starts; ``engines/index_cache.py``): grouped-nf4-gemm's
-    upload memo is widened for the step, so the backward reuses the forward's device index tensors instead of uploading
-    them again. The same bytes; off, the step is the path above, call for call.
+    Backward prefetch (``E4B_BACKWARD_PREFETCH``, ``engines/offload.py``) and the backward index cache
+    (``E4B_BACKWARD_INDEX_CACHE``, read when the step starts; ``engines/index_cache.py``) are on by default for a step
+    whose experts are offloaded (a resident step keeps the path above):
+    the next layer's experts are copied while this layer's backward runs, and grouped-nf4-gemm's upload memo is widened
+    so the backward reuses the forward's device index tensors instead of uploading them behind that copy. The same
+    bytes, and in the backward about one layer's expert stack more peak memory (two layers resident instead of one).
+    Either flag set off (``0`` / ``false`` / ``off`` / ``no``) is the path above, call for call; set on, prefetch runs
+    everywhere and the cache refuses a missing upload memo. Measured: lanes BIX (#2303) and BXS (#2307).
     """
     _refuse(model)
     if len(batches) != len(weights):
@@ -367,10 +372,13 @@ def layer_major_step(model, batches, weights, handles=None, moe_group=1):
     if g > 1:
         _refuse_xmb(model, inner.layers[: cfg.num_hidden_layers])
     handles = offload_handles(model) if handles is None else list(handles)
-    if index_cache.requested():          # E4B_BACKWARD_INDEX_CACHE=1: the step's device indices kept for its backward
-        with index_cache.held(index_cache.capacity(cfg.num_hidden_layers, len(batches), g)):
-            return _step(model, inner, cfg, batches, weights, handles, g)
-    return _step(model, inner, cfg, batches, weights, handles, g)
+    # Backward prefetch and the backward index cache are on by default for a step whose experts are offloaded (lanes
+    # BIX #2303, BXS #2307); a resident step keeps its old path at the default, and each flag set off is the path as it
+    # was, call for call (engines/offload.py, engines/index_cache.py).
+    offloaded = bool(handles)
+    with (backward_prefetch_default_scope() if offloaded else contextlib.nullcontext()), \
+            index_cache.step_scope(cfg.num_hidden_layers, len(batches), g, default_on=offloaded):
+        return _step(model, inner, cfg, batches, weights, handles, g)
 
 
 def _step(model, inner, cfg, batches, weights, handles, g):

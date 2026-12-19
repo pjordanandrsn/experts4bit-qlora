@@ -99,7 +99,7 @@ its forward. Training forwards keep the single-slot synchronous path — the pre
 checkpointing runs the initial *training* forward under ``no_grad``, so grad mode alone would
 misclassify it), and a training staging sweeps out any prefetch leftovers.
 
-Backward prefetch in training (``E4B_BACKWARD_PREFETCH=1``; opt-in, default off) -- :meth:`_ExpertOffload._stage_bpf`:
+Backward prefetch in training (``E4B_BACKWARD_PREFETCH``; on by default in ``layer_major_step``, ``0`` turns it off) -- :meth:`_ExpertOffload._stage_bpf`:
 
 A training stage copies the layer's whole expert stack, synchronously on the compute stream, so in a checkpointed
 backward each layer's recompute first waits for its own copy. The layers' order in a backward is fixed (the reverse of
@@ -128,6 +128,7 @@ import mmap
 import os
 
 import time
+import warnings
 import weakref
 
 import torch
@@ -378,8 +379,10 @@ def _prefetch_stream(device: torch.device) -> "torch.cuda.Stream":
 
 
 # ------------------------------------------------------------------------------------------------ backward prefetch --
-#: The opt-in switch for backward prefetch ("BPF"; default off). Read at every training ``stage()``, so a process can turn
-#: it on and off between steps; anything but ``1`` is off.
+#: The switch for backward prefetch ("BPF"). Read at every training ``stage()``, so a process can turn it on and off
+#: between steps (:func:`flag_state`): unset or empty is the default, on inside a ``layer_major_step`` whose experts are
+#: offloaded and off elsewhere (since lanes BIX, #2303, and BXS, #2307); ``1`` / ``true`` / ``on`` / ``yes``: on
+#: everywhere; ``0`` / ``false`` / ``off`` / ``no``: off, the path as it was, call for call.
 BPF_ENV = "E4B_BACKWARD_PREFETCH"
 
 #: Backward-prefetch counters, cumulative over the process (:func:`reset_backward_prefetch_stats` zeroes them).
@@ -394,12 +397,59 @@ BPF_ENV = "E4B_BACKWARD_PREFETCH"
 #: and every layer of a backward that is still learning its links).
 BPF_STATS = {"linked": 0, "issued": 0, "consumed": 0, "ready": 0, "in_flight": 0, "unused": 0, "backward_sync": 0}
 
+#: The values a default-on flag reads, as the repo's other default-on flags do (``train_qkv_fuse.TRAIN_FUSE_QKV_OFF``):
+#: compared stripped and lower-cased.
+FLAG_OFF = frozenset({"0", "false", "off", "no"})
+FLAG_ON = frozenset({"1", "true", "on", "yes"})
+_FLAG_WARNED: set = set()
+
+#: How many ``layer_major_step`` calls with offloaded experts are running (:func:`backward_prefetch_default_scope`);
+#: while one is, an unset ``E4B_BACKWARD_PREFETCH`` reads as on. A plain process-global counter, not a context variable,
+#: because the backward's stagings run on autograd's device thread; its ``+=`` is not atomic, which is acceptable
+#: because ``layer_major_step`` is not run from two threads at once.
+_BPF_DEFAULT_SCOPE = {"depth": 0}
+
+
+def flag_state(env: str) -> str:
+    """A default-on flag as set in the environment: ``"on"`` (:data:`FLAG_ON`), ``"off"`` (:data:`FLAG_OFF`) or
+    ``"default"`` (unset or empty). Any other value warns once per value, naming the flag and the value, and reads as
+    the default."""
+    v = os.environ.get(env)
+    if v is None or not v.strip():
+        return "default"
+    s = v.strip().lower()
+    if s in FLAG_ON:
+        return "on"
+    if s in FLAG_OFF:
+        return "off"
+    if (env, v) not in _FLAG_WARNED:
+        _FLAG_WARNED.add((env, v))
+        warnings.warn(f"{env}={v!r} is not one of {sorted(FLAG_ON)} or {sorted(FLAG_OFF)}: using the default",
+                      RuntimeWarning, stacklevel=3)
+    return "default"
+
 
 def backward_prefetch_requested() -> bool:
-    """``E4B_BACKWARD_PREFETCH=1``: while a backward stages a layer's experts, copy the layer that backward stages next
-    on a side stream, so its copy overlaps this layer's compute. Anything but ``1`` is off, and off is the path as it
-    was, call for call (see :meth:`_ExpertOffload.stage`)."""
-    return os.environ.get(BPF_ENV, "0").strip() == "1"
+    """Backward prefetch: while a backward stages a layer's experts, copy the layer that backward stages next on a side
+    stream, so its copy overlaps this layer's compute. ``E4B_BACKWARD_PREFETCH`` on (:func:`flag_state`) turns it on
+    everywhere; off is the path as it was, call for call (see :meth:`_ExpertOffload.stage`). The default (unset) is on
+    while a :func:`backward_prefetch_default_scope` is open (``layer_major_step`` opens one when its experts are
+    offloaded) and off otherwise."""
+    state = flag_state(BPF_ENV)
+    if state == "default":
+        return _BPF_DEFAULT_SCOPE["depth"] > 0
+    return state == "on"
+
+
+@contextlib.contextmanager
+def backward_prefetch_default_scope():
+    """While open, an unset ``E4B_BACKWARD_PREFETCH`` reads as on. ``layer_major_step`` holds it for a step whose
+    experts are offloaded (its forward, its first step's guards and its backward); a set value is read as before."""
+    _BPF_DEFAULT_SCOPE["depth"] += 1
+    try:
+        yield
+    finally:
+        _BPF_DEFAULT_SCOPE["depth"] -= 1
 
 
 def reset_backward_prefetch_stats() -> None:
@@ -713,7 +763,7 @@ class _ExpertOffload:
         self._copy_home_to_device("sync")
         _ExpertOffload._resident = self
 
-    # Backward prefetch (E4B_BACKWARD_PREFETCH=1). Class-level, like _resident: the handle the running backward staged
+    # Backward prefetch (E4B_BACKWARD_PREFETCH; backward_prefetch_requested). Class-level, like _resident: the handle the running backward staged
     # last, and that backward's graph-task id, so a link is learned only between two stagings of ONE backward.
     _bpf_tail = None
     _bpf_tail_task = -1
@@ -724,7 +774,7 @@ class _ExpertOffload:
     _bpf_dst = None
 
     def _stage_bpf(self) -> None:
-        """:meth:`stage` under ``E4B_BACKWARD_PREFETCH=1``. Outside a backward it is :meth:`stage` as it was, plus one
+        """:meth:`stage` while backward prefetch is on (:func:`backward_prefetch_requested`). Outside a backward it is :meth:`stage` as it was, plus one
         case: consuming a backward prefetch makes this handle the resident (evicting the previous one first, as a
         synchronous stage would). Inside a backward:
 
