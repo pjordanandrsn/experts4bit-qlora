@@ -1570,7 +1570,7 @@ def load_moe_4bit_streaming(
     stage_on_host = _stage_expert_rows_on_host(device, offload)
     # The host-side stack/cat of every layer's expert rows runs on torch's intra-op pool, which torch sizes to the CPUs it can
     # SEE. A rented container can see a 256-thread host and hold a CFS quota of about 31 CPUs; the pool then spins through the
-    # quota and is throttled every period (the only slow offloaded loads in the receipt store, machine 51612, ~35x). For the
+    # quota and is throttled every period (the only slow offloaded loads in the receipt store, on one rented host, ~35x). For the
     # staged loop, cap the pool at the quota (and the affinity); restored after. Bytes are unchanged, only speed.
     from .util import capped_intra_op_threads, host_thread_cap
     _cap = host_thread_cap(_cpu) if stage_on_host else None

@@ -24,6 +24,11 @@ it (lane XMF). It is not free everywhere: on Qwen3-30B-A3B the fp32 router's own
 +0.0119 above the bf16 router's (lane XNF), and on Mixtral-8x7B it removed few of grouping's flips (lane XFF). No default
 uses it.
 
+**On OLMoE, ``moe_group > 1`` wants this option** (lane FRP, ``bench/frp/RESULTS-frp.md``): with it on, ``moe_group=4``
+passed XMF's held-out check against ``moe_group=1`` (20 draws an arm, gap +0.00127 against the 0.02 bar), and its step-0
+losses equal the bench switch's byte for byte, so lane XOF's reading carries to it. Its step-time cost was not read (FRP's
+speed question was UNTESTED: an arm kind drifted between the run's halves).
+
 **Frozen routers only.** The copy is taken once, at enable. The option refuses a router whose weight requires a gradient
 (``TRAIN_ROUTER=1`` training: the copy would give the weight none), and the rebound forward raises
 :class:`Fp32RouterError` if the router's weight has changed since enable: its version counter (an in-place write such as
