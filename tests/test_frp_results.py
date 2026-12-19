@@ -36,7 +36,6 @@ KIT_SHA256 = {
 }
 # the option's module as the launch commit shipped it (the box hashed what it installed; this pull request merges those
 # bytes unchanged, and the consequence's docstring lines follow in their own pull request)
-LAYER_MAJOR_AT_LAUNCH = "a0c91cf36a8f1087268d36b4faba8a9e6b35724fd7f1d3414380d25e40378684"
 FP32_ROUTER_AT_LAUNCH = "1f3b19d1a7fd7d033b0748352c5a472a718a3a06df3db0f67c8712f0bebff942"
 # staged copies of committed code outside the kit, by the tree path whose bytes they hold
 STAGED_CODE = {
@@ -213,11 +212,6 @@ def test_every_record_names_the_launch_commit_and_the_registered_stack():
         assert (ver["gpu"], ver["cc"]) == ("NVIDIA GeForce RTX 5090", [12, 0]), name
 
 
-def test_this_pull_request_merges_the_package_the_box_installed():
-    """AGENTS.md, merge before citation: the feature pull request merges the package exactly as the box ran it; the
-    registered consequence's docstring lines follow in their own pull request (scripts/check_premerge_receipts.py
-    checks the whole package tree)."""
-    import hashlib
-    eng = REPO / "experts4bit_qlora" / "engines"
-    assert hashlib.sha256((eng / "fp32_router.py").read_bytes()).hexdigest() == FP32_ROUTER_AT_LAUNCH
-    assert hashlib.sha256((eng / "layer_major.py").read_bytes()).hexdigest() == LAYER_MAJOR_AT_LAUNCH
+# Merge before citation (AGENTS.md): that FRP's pull request merged the package the box installed is checked on main by
+# scripts/check_premerge_receipts.py (the box's package tree on main's first-parent history) and above by the staged
+# copies' bytes. The live package files move on after the merge (lane BIX changes layer_major.py), so nothing pins them.
