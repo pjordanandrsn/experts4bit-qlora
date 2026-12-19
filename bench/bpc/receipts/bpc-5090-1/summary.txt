@@ -1,0 +1,16 @@
+KNOBS e4b=04973cd1790723f84e7ea41359f663b694e142b9 gnf4=30adb1bfa76f95f9ce4a4c29734b8f36de907eca model=Qwen/Qwen3-30B-A3B@ad44e777bcd18fa416d9da3bd8f70d33ebb85d39 min_disk_gb=120 min_ram_gb=56 cublas=:4096:8
+CPU_LOOP python=311 mops=37.86 floor=26.00
+CUDA_PROBE ok torch=2.8.0+cu128 cc=12.0 name=NVIDIA_GeForce_RTX_5090
+BPC_DATA staged, sha256 68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5 (registered)
+bpc tripwire OK 0.59.0 0.51.0 2.8.0+cu128 5.18.0 NVIDIA GeForce RTX 5090 (12, 0)
+bph_reduce self-test OK (66 cases)
+bph_box self-test OK (8 cases)
+bpc_micro self-test OK (12 cases)
+bpc_reduce self-test OK (10 cases)
+premise rc=0: 218 passed in 73.14s (0:01:13)
+premise ok (218 passed, none skipped)
+micro rc=0
+BPC_MICRO_VERDICT {"A1": "FALSIFIED", "A2": "HELD", "A3": "HELD", "A1k": "HELD", "A3k": "FALSIFIED"}
+BPC_GATE {"run": false, "why": "Part A gate closed: A1 FALSIFIED, A3 HELD (Part B runs only on A1 HELD and A3 HELD)", "model": null}
+PART B NOT RUN (Part A gate): finished after Part A, nothing fetched
+BPC_VERDICT {"verdict": "READ", "reasons": [], "A": {"A1": "FALSIFIED", "A2": "HELD", "A3": "HELD", "A1k": "HELD", "A3k": "FALSIFIED"}, "Q1": "NOT RUN (Part A gate)", "P5": "NOT RUN (Part A gate)"}
