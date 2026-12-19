@@ -1,0 +1,25 @@
+[S3D] layer 0: gu_in=NOT_DETECTED gu_out=NOT_DETECTED dn_in=NOT_DETECTED dn_out=NOT_DETECTED
+[S3D] layer 1: gu_in=NOT_DETECTED gu_out=NOT_DETECTED dn_in=NOT_DETECTED dn_out=NOT_DETECTED
+[S3D] layer 2: gu_in=NOT_DETECTED gu_out=NOT_DETECTED dn_in=NOT_DETECTED dn_out=NOT_DETECTED
+[S3D] layer 3: gu_in=NOT_DETECTED gu_out=NOT_DETECTED dn_in=NOT_DETECTED dn_out=NOT_DETECTED
+[S3D] layer 4: gu_in=NOT_DETECTED gu_out=NOT_DETECTED dn_in=NOT_DETECTED dn_out=NOT_DETECTED
+[S3D] layer 5: gu_in=NOT_DETECTED gu_out=NOT_DETECTED dn_in=NOT_DETECTED dn_out=NOT_DETECTED
+[S3D] layer 6: gu_in=NOT_DETECTED gu_out=NOT_DETECTED dn_in=NOT_DETECTED dn_out=NOT_DETECTED
+[S3D] layer 7: gu_in=NOT_DETECTED gu_out=NOT_DETECTED dn_in=NOT_DETECTED dn_out=NOT_DETECTED
+[S3D] layer 8: gu_in=NOT_DETECTED gu_out=NOT_DETECTED dn_in=NOT_DETECTED dn_out=NOT_DETECTED
+[S3D] layer 9: gu_in=NOT_DETECTED gu_out=NOT_DETECTED dn_in=NOT_DETECTED dn_out=NOT_DETECTED
+[S3D] layer 10: gu_in=NOT_DETECTED gu_out=NOT_DETECTED dn_in=NOT_DETECTED dn_out=NOT_DETECTED
+[S3D] layer 11: gu_in=NOT_DETECTED gu_out=NOT_DETECTED dn_in=NOT_DETECTED dn_out=NOT_DETECTED
+[S3D] layer 12: gu_in=NOT_DETECTED gu_out=NOT_DETECTED dn_in=NOT_DETECTED dn_out=NOT_DETECTED
+[S3D] layer 13: gu_in=NOT_DETECTED gu_out=NOT_DETECTED dn_in=NOT_DETECTED dn_out=NOT_DETECTED
+[S3D] layer 14: gu_in=NOT_DETECTED gu_out=NOT_DETECTED dn_in=NOT_DETECTED dn_out=DETECTED
+[S3D] layer 15: gu_in=NOT_DETECTED gu_out=NOT_DETECTED dn_in=NOT_DETECTED dn_out=DETECTED
+NOT a reading (synthetic, partial or unregistered settings)
+P1 FALSIFIED
+P2 VOID
+P3 VOID
+P4 VOID
+P5 VOID
+P6 VOID
+outcome dn_out NONE
+outcome gu_in_delta NONE

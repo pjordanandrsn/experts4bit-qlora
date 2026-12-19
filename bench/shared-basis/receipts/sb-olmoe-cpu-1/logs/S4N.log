@@ -1,0 +1,25 @@
+[S4N] layer 0: gu_in=NOT_DETECTED gu_out=NOT_DETECTED dn_in=NOT_DETECTED dn_out=NOT_DETECTED
+[S4N] layer 1: gu_in=NOT_DETECTED gu_out=NOT_DETECTED dn_in=NOT_DETECTED dn_out=NOT_DETECTED
+[S4N] layer 2: gu_in=NOT_DETECTED gu_out=NOT_DETECTED dn_in=NOT_DETECTED dn_out=NOT_DETECTED
+[S4N] layer 3: gu_in=NOT_DETECTED gu_out=NOT_DETECTED dn_in=NOT_DETECTED dn_out=NOT_DETECTED
+[S4N] layer 4: gu_in=NOT_DETECTED gu_out=NOT_DETECTED dn_in=NOT_DETECTED dn_out=NOT_DETECTED
+[S4N] layer 5: gu_in=NOT_DETECTED gu_out=NOT_DETECTED dn_in=NOT_DETECTED dn_out=NOT_DETECTED
+[S4N] layer 6: gu_in=NOT_DETECTED gu_out=NOT_DETECTED dn_in=NOT_DETECTED dn_out=NOT_DETECTED
+[S4N] layer 7: gu_in=NOT_DETECTED gu_out=NOT_DETECTED dn_in=NOT_DETECTED dn_out=NOT_DETECTED
+[S4N] layer 8: gu_in=NOT_DETECTED gu_out=NOT_DETECTED dn_in=NOT_DETECTED dn_out=NOT_DETECTED
+[S4N] layer 9: gu_in=NOT_DETECTED gu_out=NOT_DETECTED dn_in=NOT_DETECTED dn_out=NOT_DETECTED
+[S4N] layer 10: gu_in=NOT_DETECTED gu_out=NOT_DETECTED dn_in=NOT_DETECTED dn_out=NOT_DETECTED
+[S4N] layer 11: gu_in=NOT_DETECTED gu_out=NOT_DETECTED dn_in=NOT_DETECTED dn_out=NOT_DETECTED
+[S4N] layer 12: gu_in=NOT_DETECTED gu_out=NOT_DETECTED dn_in=NOT_DETECTED dn_out=NOT_DETECTED
+[S4N] layer 13: gu_in=NOT_DETECTED gu_out=NOT_DETECTED dn_in=NOT_DETECTED dn_out=NOT_DETECTED
+[S4N] layer 14: gu_in=NOT_DETECTED gu_out=NOT_DETECTED dn_in=NOT_DETECTED dn_out=NOT_DETECTED
+[S4N] layer 15: gu_in=NOT_DETECTED gu_out=NOT_DETECTED dn_in=NOT_DETECTED dn_out=DETECTED
+NOT a reading (synthetic, partial or unregistered settings)
+P1 VOID
+P2 VOID
+P3 VOID
+P4 VOID
+P5 VOID
+P6 VOID
+outcome dn_out NONE
+outcome gu_in_delta NONE
