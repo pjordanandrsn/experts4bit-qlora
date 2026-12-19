@@ -8,7 +8,7 @@
   "expected_result": "receipts .../frl-preflight-5090-1/tc1/: the frl preflight tripwire line, the fetch decoder line, pf/routes-{qwen3,olmoe,qwen36,mixtral}/receipts/route_{R,C}_{1,2}_{b,f}.json, pf/steps-mixtral/receipts/step_*.json, each directory's frl_verdict.json and frl_verdict_standin.json, pf/preflight.json, summary.txt (each process's rc and seconds, the PREFLIGHT lines, the box's peak GPU memory), versions.txt, forensics.txt, logs/.",
   "success_criteria": "the tripwire passes, every process of the four route families and the step stage exits 0, every receipt binds (PREFLIGHT ALL OK); the receipts are fetched and the box is torn down.",
   "failure_criteria": "a grouped-nf4-gemm commit other than the pin, an e4b commit other than the launch commit, another transformers or bitsandbytes, a router other than the cited lines, the kernels package importable, a missing CPU kernel or no CUDA (box rc 9); less than 60 GB free (13); the br decoder check (10); the dataset (30); any process, stand-in build or bake that fails, or a receipt that does not bind (11), which the driver reports as 26; dud box; the deadline.",
-  "provider": "vast:verified-secure",
+  "provider": "__FILLED_AT_LAUNCH__ (the provider and any host pins or exclusions are private: the launch manifest, never committed)",
   "gpu": "RTX 5090",
   "image": "pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel",
   "usd_per_hour": 1.0,

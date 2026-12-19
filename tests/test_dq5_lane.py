@@ -61,7 +61,7 @@ def test_a_host_outside_gen4_x16_is_out_of_band_at_19_before_any_install(tmp_pat
         assert (w / "TC1_EXIT_CODE.n").read_text().strip() == "19" and (w / "TP_DONE.n").exists()
 
 
-def test_19_is_not_a_code_adertha_admits_as_machine_evidence():
+def test_19_is_not_a_code_the_launcher_admits_as_machine_evidence():
     assert "finish 13" not in RUN.split("# Host floor")[0], "the link gate must not use an admitted code"
 
 

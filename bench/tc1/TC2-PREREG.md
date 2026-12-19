@@ -76,7 +76,7 @@ A family whose only VALID comparator is HF carries an HF position; a family wher
 4-bit MoE regime carries a coverage statement, not a ratio; gpt-oss's row enters STATUS as an e4b limitation beside the
 wins. Nothing licenses; `training_support` cells move only through the read PR.
 
-## Budget: two RTX 5090 boxes on Vast verified-secure, $0.54/h ceilings, 4.5 h + 5.5 h, estimates $2.43 + $2.97, each run < $15; a host below driver 580 refuses with code 18 (TC1 amendment 1) and the lane redraws once with it excluded.
+## Budget: two RTX 5090 boxes on a rented host, $0.54/h ceilings, 4.5 h + 5.5 h, estimates $2.43 + $2.97, each run < $15; a host below driver 580 refuses with code 18 (TC1 amendment 1) and the lane redraws once with it excluded.
 
 ## Amendments
 
@@ -336,7 +336,7 @@ the standing no-ask tier; the campaign's daily cap is $100, counted 9 am to 9 am
   Qwen3-30B-A3B, TC1 amendments 33 and 34 found e4b's step 0.90–0.91× as long on torch 2.12, and TC1 amendment 25's same-stack position
   became that family's quoted one.
 - **The host.** Box M ran on an Intel Core Ultra 9 285K. Its own row records Unsloth's Mixtral step at 3.0 s there, 3.7 s on an EPYC 7B13
-  and 4.1 s on an EPYC 7C13, while e4b's moved much less. Vast machine 151350, a 285K, also lost speed pairs at low load for no cause found.
+  and 4.1 s on an EPYC 7C13, while e4b's moved much less. A rented host, a 285K, also lost speed pairs at low load for no cause found.
 
 **The box** (token `mixtralsamestack`). TC1 amendment 25's same-stack family on Mixtral-8x7B-Instruct at TC2's pin and field recipe, as
 TC1 amendment 33 ran it on Qwen3-30B-A3B:
@@ -345,8 +345,8 @@ TC1 amendment 33 ran it on Qwen3-30B-A3B:
   launches on, the expert absmax fp32);
 - e4b's matched arm in venv-unsloth (two draws), Unsloth 2026.9.14 grouped_mm with TC2's seven targets (two draws), e4b's matched arm in
   venv-e4b (`_t28`, two draws), in amendment 25's order; e4b's reference arm not run;
-- `TC1_STEPS=60`, load-gated draws (`TC1_LOAD_GATE=6.0`, `TC1_LOAD_RETRIES=2`), a 192 GB host floor, avoiding machines 151350, 45511 and
-  138786.
+- `TC1_STEPS=60`, load-gated draws (`TC1_LOAD_GATE=6.0`, `TC1_LOAD_RETRIES=2`), a 192 GB host floor, avoiding two hosts and
+  A host.
 
 Engagement: TC1 amendment 25's (each e4b receipt records the torch its tag names), plus the dense route on every fused e4b arm that ran
 (`route_ab` counts dense forward and dense dgrad calls and no fused ones, with `GNF4_TRAIN_GEMM` unset).
@@ -373,3 +373,5 @@ reading is the reducer's (QUALITY_FAIL at |Δ held-out| > 0.05 blocks the positi
 
 **Budget.** One RTX 5090 at the policy rate ($0.85/h), 4 h guard, a 192 GB host floor, venv-unsloth built for e4b's same-stack arms and
 Unsloth. About $2.50 with Mixtral's download and the gate's possible re-runs; this is in the standing no-ask tier.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

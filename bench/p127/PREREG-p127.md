@@ -208,7 +208,7 @@ sized from SC1-era fetch times on this checkpoint, about 15 minutes for the 61 G
 
 **Pricing.** Each rental is priced at the launcher's policy rate, ≤ $0.85/h (5090 supply on 2026-10-09 was $0.85–0.95/h),
 plus the checkpoint download: about $0.67 for 61 GB at about $0.011/GB, paid by every Qwen3-30B-A3B rental.
-- **Proof:** one RTX 5090 (Vast verified/secure), guard 1.25 h. Estimate 1.25 × $0.85 + $0.67 ≈ **$1.73**. It is
+- **Proof:** one RTX 5090 (rented), guard 1.25 h. Estimate 1.25 × $0.85 + $0.67 ≈ **$1.73**. It is
   mostly the 61 GB fetch and the bake.
 - **Reading:** one RTX 5090, guard 2.5 h. Estimate 2.5 × $0.85 + $0.67 ≈ **$2.80**. The expected time is about
   90 min: install 10, fetch 15, bake 15, five arms of 6–10 min each.
@@ -229,7 +229,7 @@ plus the checkpoint download: about $0.67 for 61 GB at about $0.011/GB, paid by 
 
 ## Amendment 1 (2026-10-09, after `p127-prove-1`, before `p127-prove-2`): #1482 joins the audit as P127
 
-**What `p127-prove-1` found.** The run was HARNESS_ERROR, lane rc 27, actual $0.827; receipts are in adertha-receipts
+**What `p127-prove-1` found.** The run was HARNESS_ERROR, lane rc 27, actual $0.827; receipts are in the receipt store
 `0627cbd5`.
 - **What ran.** Everything up to the arms passed: the refusals, both installs, the diff audit, the tripwire, both
   self-tests, the premise, the fetch, the bake and the prompts. Arms **A1 and A2** ran.
@@ -275,7 +275,7 @@ knobs 0. No GPU we own runs the sm_89+ decode-graph path; `p127-prove-2` is that
 ## Amendment 2 (2026-10-09, after `p127-prove-2`): B is pinned at `7f044dd9`; the fetch runs under a watchdog
 
 **What `p127-prove-2` found.** The run was HARNESS_ERROR with no lane exit code, actual $0.966; receipts are in
-adertha-receipts `b04735a3`.
+The receipt store `b04735a3`.
 - **Before the fetch, everything passed** on the RTX 5090 (cc 12.0): the audit, the tripwire at B, both self-tests and
   the premise.
 - **The host rebooted** at about 20:49:33Z, 7.5 minutes into the model fetch. The kernel's uptime was 3,125 s at
@@ -313,3 +313,5 @@ requires #1477's licence step and #1482's fix in B.
 - **Spend.** P127's spend is $1.793 before `p127-prove-3`; at most $3.52 of the $6.00 ceiling after it.
 - **The reading** still waits for PROVED and the maintainer's re-derivation with main's `p127_reduce.py`.
 - **The driver's dead-lane detection**, which let `p127-prove-2` idle to its deadline, is a separate harness fix.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

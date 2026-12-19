@@ -2,7 +2,7 @@
 
 Registered 2026-10-04, before any box. Lane name claimed by `prereg/dq1`. Work item: the experts4bit-qlora issue linked
 in this lane's PR, which carries the owner's directive and the research note
-([NOTE-dense-qlora-primitive.md](NOTE-dense-qlora-primitive.md)). One RTX 5090 (Vast, verified-secure) through
+([NOTE-dense-qlora-primitive.md](NOTE-dense-qlora-primitive.md)). One RTX 5090 (a rented host, verified-secure) through
 `bench/tc1/tc1_drive.sh` with `TC1_RUNNER=dq1_run.sh`.
 
 ## Question
@@ -178,3 +178,5 @@ The warm-up and end rates are recorded for the read; they are not graded.
 
 **Run 2** is the registered "one re-run on another host". `avoid_vast_machine_receipts` carries run 1's receipt so the
 launcher does not re-buy its machine. A second VOID or NOISY stops the lane as an instrument finding, as registered.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

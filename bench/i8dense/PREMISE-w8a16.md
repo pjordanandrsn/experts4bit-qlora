@@ -52,7 +52,7 @@ both arms.
 ## The box
 
 - **Run ids:** `w8a16-premise-5090-1`, with `-2` as a pre-create spare.
-- **Host:** one RTX 5090 on Vast, verified-secure with direct SSH. The market-rule pin needs:
+- **Host:** one RTX 5090 on a rented host, verified-secure with direct SSH. The market-rule pin needs:
   - reliability2 ≥ 0.98 and inet_down ≥ 1000 Mbps;
   - a container disk ordered ≥ 170 GB (the runner's 150 GB floor + 20) and host RAM ≥ 60 GiB;
   - no failed most-recent host outcome in the receipts;

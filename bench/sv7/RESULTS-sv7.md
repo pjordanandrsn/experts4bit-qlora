@@ -7,9 +7,9 @@ within the owner's $50.
 **The runs.** Both launched through the launcher's prereg check (on-main) and finished `TC1_SUCCESS` with two receipts.
 Both read through the merged `sv7_reduce.py`, and both had integrity clean in both arms.
 
-| run | from | Vast instance / machine | driver | spend |
+| run | from | Rented instance / machine | driver | spend |
 |---|---|---|---|---|
-| `sv7-4090-1` | `7431a8ed` (#1297) | instance-redacted-b710e370 / 51613 | 580.95.05 | $0.611 |
+| `sv7-4090-1` | `7431a8ed` (#1297) | instance-redacted-b710e370 / a host | 580.95.05 | $0.611 |
 | `sv7-4090-2` | `35c8b7ba` (#1308) | instance-redacted-59e29afb / 145317 | 595.84 | $0.408 |
 
 - Lane total: **$1.019** of $5. Teardown was proven for both.

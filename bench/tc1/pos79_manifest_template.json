@@ -8,7 +8,7 @@
   "expected_result": "receipts .../__POS79_RUN_ID__/tc1/: POS79_PINS and RELEASE_PROOF OK lines, release_proof_unsloth.json, the four qwen3pos79 cells (fd fv fv fd, profiled), versions.txt with the t212 commits, summary.txt, logs/.",
   "success_criteria": "the pins and the release proof pass, the four arms run and are read by the rule; the receipts are fetched and the box is torn down.",
   "failure_criteria": "a pin other than the kit's (rc 78), a release proof refusal (rc 9), a card outside the 5090 band or a driver below 580 (rc 18, a host floor), dud box, install/tripwire, dataset, the deadline.",
-  "provider": "vast:verified-secure",
+  "provider": "__FILLED_AT_LAUNCH__ (the provider and any host pins or exclusions are private: the launch manifest, never committed)",
   "gpu": "RTX 5090",
   "image": "pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel",
   "usd_per_hour": 1.0,

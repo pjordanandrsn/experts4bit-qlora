@@ -60,13 +60,13 @@ stack; Qwen3.6 with K25 off; and Qwen3.6 with a single bucket.
 ## Box and cost
 
 - **`p98-prove-1`:** OK, PROVED, **$0.018**; destroyed at 2026-10-03T00:06:41Z.
-- **`p98-5090-1`:** REFUSED at **$0**. The controller's PUT to Vast timed out in the TLS handshake before any instance
+- **`p98-5090-1`:** REFUSED at **$0**. The controller's PUT to the provider timed out in the TLS handshake before any instance
   existed.
-- **`p98-5090-2`:** HARNESS_ERROR (lane rc ≠ 0), **$0.135**, 859 s. One RTX 5090 (sm_120, driver 580.95.05), Vast
-  machine 142284, instance redacted-d4f479ee, AMD EPYC 7663. Destroyed at 2026-10-03T00:23:29Z, instance absent.
+- **`p98-5090-2`:** HARNESS_ERROR (lane rc ≠ 0), **$0.135**, 859 s. One RTX 5090 (sm_120, driver 580.95.05), a rented host
+  A host, instance redacted-d4f479ee, AMD EPYC 7663. Destroyed at 2026-10-03T00:23:29Z, instance absent.
 - **The lane: $0.153** of a $2.50 ceiling.
 
 Receipts (`receipts/p98-5090-2/`): the two eager records, `verdict.json`, `summary.txt`, `forensics.txt`,
 `versions.txt`, the premise, fetch, bake and arm logs (arm g's crash included), `work/bake.json`, the teardown proof,
 and `SHA256SUMS` over every file the box wrote. The launcher's receipts and ledger rows are in the receipt store
-(adertha-receipts `ac6e0d3`, `dbbc894`, `2f16f03`).
+(the receipt store `ac6e0d3`, `dbbc894`, `2f16f03`).

@@ -25,7 +25,7 @@ captured, device grouping was on, and the four fusion knobs were at `0` in every
 ## The reading (`p118-5090-2`)
 
 **Host:** one RTX 5090 (sm_120, driver 595.84, 575 W, 170 SMs) on an AMD EPYC 7B13 host (256 threads, ~2 TB RAM),
-320 GB free. It was Vast instance redacted-8187e3cb. **Cost:** $0.914, 37 minutes from launch to teardown.
+320 GB free. It was rented instance redacted-8187e3cb. **Cost:** $0.914, 37 minutes from launch to teardown.
 
 **Timeline (the box's own log, UTC):**
 - the premise passed by 08:01:49: 16 + 18 passed, none skipped;
@@ -98,5 +98,5 @@ saving in the claim text).
 - `summary.txt`, `forensics.txt`, `versions.txt`, `prompts.json`, `bake.json`;
 - the logs and the teardown proof.
 
-The launcher's receipts and ledger rows are in the receipt store: the reading's is adertha-receipts `70ec84e8`, the
+The launcher's receipts and ledger rows are in the receipt store: the reading's is the receipt store `70ec84e8`, the
 proof's is `c5e69167`, and `p118-5090-1`'s is `93a2dc5b`.

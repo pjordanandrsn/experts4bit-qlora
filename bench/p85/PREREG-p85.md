@@ -129,7 +129,7 @@ Two rentals, in order. The guard exceeds one hour, so the compute rule requires 
    - the reducer self-test and an egress probe.
 
    No model. At most three attempts.
-2. **`p85-5090-<n>`**: only after a proof returns rc 0 with its receipts fetched. One RTX 5090, Vast verified/secure,
+2. **`p85-5090-<n>`**: only after a proof returns rc 0 with its receipts fetched. One RTX 5090, rented,
    `pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel`, ≥ 200 GB of disk. **Guard 3.0 h at ≤ $0.75/h (≤ $2.25).**
    - One fetch, two bakes, one build (31 min on P84's host) and five lic-arm readings (5.7–6.7 min each there): about
      1.4 h on a fast host.
@@ -162,7 +162,7 @@ The rehearsal also includes the driver's dry run and the CI tests (`tests/test_p
 
 **What happened.**
 - `p85-prove-1` PROVED on an AMD EPYC 9655 host ($0.0573, teardown proven).
-- The first reading, `p85-5090-1`, landed on an Intel Core Ultra 9 285K (machine 56343). The runner refused it at
+- The first reading, `p85-5090-1`, landed on an Intel Core Ultra 9 285K. The runner refused it at
   preflight, rc 16, before any install or fetch ($0.0251, teardown proven). No data exists.
 
 **Why the rental rules change.** Re-rolling showed a gap:
@@ -170,8 +170,8 @@ The rehearsal also includes the driver's dry run and the CI tests (`tests/test_p
   power cap).
 - A lane's rc 16 (CPU vendor) or rc 30 (the first-chunk watchdog) cannot exclude one. So a refusal on the cheapest
   offer is followed by a re-roll onto the same offer.
-- Right after the refusal, the cheapest verified 5090 was an AMD **EPYC 7K62** (Zen 2, machine 34181, $0.509/h).
-  That CPU class took **1,121 s** to its first calibration chunk in P81 (machine 37675). The 900 s watchdog would kill
+- Right after the refusal, the cheapest verified 5090 was an AMD **EPYC 7K62** (Zen 2, a host, $0.509/h).
+  That CPU class took **1,121 s** to its first calibration chunk in P81. The 900 s watchdog would kill
   it (rc 30), and every re-roll would buy it again.
 
 The first-chunk times of every rented build with a recorded chunk (from the receipt store) track the CPU generation:
@@ -197,3 +197,5 @@ The first-chunk times of every rented build with a recorded chunk (from the rece
 
 **The proof stands.** `p85-prove-1`'s path (refusals, both installs, tripwires, stamps) is unchanged: the watchdog runs
 only after the proving run's exit. The A2000 rehearsal ran that path, and the CI tests pin the new default.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

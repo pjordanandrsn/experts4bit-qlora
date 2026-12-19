@@ -8,7 +8,7 @@
   "expected_result": "Registered prediction: H 0.02-0.05, so NO_GAIN is the likelier outcome; (b) PASS on every tensor with k >= 9; 0:out_down RANK1_UNRESOLVED again.",
   "success_criteria": "Exact 5090/driver, the sealed science closure, inputs and wheels; the Phase 2 instrument's stage hashes; engagement (96 adapters, nothing refused, fallback 0, no PEFT MLP LoRA forward in F1); the (b) part, eight timed arms ABBA twice and the reduce, with section 7's outcome; hashes, invoice and authenticated teardown with an empty list.",
   "failure_criteria": "A missing source/input/driver/offer identity, the guard fit, timeout or tariff yields PHASE2_REFUSAL; engagement or a harness check yields VOID; a NOISY self-pair is a VOID and a strike; no retry or new paid draw without the maintainer.",
-  "provider": "vast:verified-secure",
+  "provider": "__FILLED_AT_LAUNCH__ (the provider and any host pins or exclusions are private: the launch manifest, never committed)",
   "vast_direct_ssh": true,
   "gpu": "RTX 5090",
   "image": "pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel",

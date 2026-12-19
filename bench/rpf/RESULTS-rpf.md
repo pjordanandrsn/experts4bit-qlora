@@ -106,10 +106,10 @@ and RPR's, with no verdict." It is stated as seen. It is not attributed, and it 
 - **RPR's Qwen3-30B-A3B** (n = 48, 191 reads; [`RESULTS-rpr.md`](../rpr/RESULTS-rpr.md)) also read far above its
   arithmetic: S_L 1.08 to 1.26 against its band [1.0029, 1.012], about 0.58 s saved on steps of about 2.8 to 3.1 s and
   0.13 s on a step of about 1.7 s. Its speed is P2 UNTESTED there; it is context here, not a result.
-- **One host ran both a Qwen and a Mixtral box.** Amendment 2's table places `rpr-5090-3` on vast machine 153193, and
+- **One host ran both a Qwen and a Mixtral box.** Amendment 2's table places `rpr-5090-3` on a rented host, and
   the launcher placed `rpf-mixtral-5090-r1` there too. On it RPR's Qwen step (about 1.7 s) saved about 0.13 s, and
   Mixtral's longer step (about 3.2 s) saved 12 ms. So on one host the gain did not follow the step's length.
-- **The OLMoE boxes** ran on vast machines 152440 and 34351, the Mixtral box on 153193.
+- **The OLMoE boxes** ran on two rented hosts, the Mixtral box on a host.
 - **The registration's words for a reading outside the band:** "RPR records a reading outside its band as outside it,
   not attributed." It names one unpriced candidate (with no host read in the backward, the host can queue a layer's
   backward work while that layer's staging copy runs). This lane has no instrument that separates that, or anything
@@ -237,7 +237,7 @@ beside RPR's, citing S and the band", and "The flag stays opt-in."
 - **The hosts:**
   - CPU, logical CPUs and quota, PCIe link and pinned H2D ceiling: `logs/run.log`;
   - driver and RAM: the store-only `forensics.txt`;
-  - the vast machine: the launcher's receipt, in the receipt store only.
+  - the rented machine: the launcher's receipt, in the receipt store only.
 - **Push times:** GitHub's record of `registration/rpf`. **The owner lines and the maintainer's notes:** #2258.
 - **Cost, launch-to-finish times, the NOT_RUN and the refusal, and teardown:** the launcher's receipts, which are only
   in the receipt store.

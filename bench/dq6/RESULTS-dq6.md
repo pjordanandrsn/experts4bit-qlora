@@ -2,8 +2,8 @@
 
 Pre-registration: [DQ6-PREREG.md](DQ6-PREREG.md) (DQ4's capacity read on a 24 GB RTX 4090). Work item: #1083.
 
-**Scope:** one RTX 4090 with 24 GB (Vast machine 51610, instance redacted-e3ac1512; AMD EPYC 7742; PCIe gen 4 x16; driver 580.95.05), e4b
-`1f4f639b`, adertha `7566b18a`, DQ3's subject and DQ4's recipe.
+**Scope:** one RTX 4090 with 24 GB (a rented host, instance redacted-e3ac1512; AMD EPYC 7742; PCIe gen 4 x16; driver 580.95.05), e4b
+`1f4f639b`, the launcher `7566b18a`, DQ3's subject and DQ4's recipe.
 
 ## Verdict — `dq6-4090-1`, 2026-10-06: **CAP_REAL**, G = **4.75** (graded configuration c_def)
 
@@ -92,7 +92,7 @@ it: 1.34 GiB at L\*, and L\*_S rises from 9728 to 13312.
 | staged files | all eight box files (`dq6_run.sh`, `dq6_vram_probe.py`, `dq6_reduce.py`, `dq4_cap.py`, `dq4_reduce.py`, `dq3_arm.py`, `dq3_vram_probe.py`, `dq3_egress_probe.py`) match `1f4f639b` by sha256. Checked against the copies the launcher fetched back; the tripwire on the box records the e4b commit |
 | pre-launch gate | A2000 at `1f4f639b`, all four PASS: runner rc 19; probe rc 3; rehearsal L\*_S 6656 > L\*_R 5120, `late_bound_4bit` 56; reducer self-test and 12 lane tests. Its summary is committed as `prelaunch-a2000-1f4f639b.txt` |
 | cost | **$0.802**, against the registered ≤ $1.20. Billed at $0.362/h (`vast_dph_total`) over 6,489 s, plus disk and egress. The launcher's estimate of $2.30 includes a 100 GB download allowance. Teardown proven (`teardown-proof.json`) |
-| evidence | [`receipts/dq6-4090-1/`](receipts/dq6-4090-1/) (`SHA256SUMS`). The launcher receipt (adertha `7566b18a`, lane commit `1f4f639b`) and its ledger row are in the adertha-agents receipt store, branch `cdo/state-2026-09-06-1720`, commit `c28182c8` |
+| evidence | [`receipts/dq6-4090-1/`](receipts/dq6-4090-1/) (`SHA256SUMS`). The launcher receipt (the launcher `7566b18a`, lane commit `1f4f639b`) and its ledger row are in the receipt store, commit `c28182c8` |
 
 ## Not shown
 

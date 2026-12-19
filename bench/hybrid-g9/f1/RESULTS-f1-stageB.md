@@ -3,7 +3,7 @@
 Measured 2026-08-25 under PREREG-f1-stageB. Receipts in
 `receipts-f1/stageB/` (RTX 5090, driver 580.119, torch 2.13.0+cu130 /
 triton 3.7.1; e4b `e6554fd`, gnf4 `1517955`; every arm run from a
-verified-clean merged-main tree; instance destroyed, vast and DO both
+verified-clean merged-main tree; instance destroyed, the provider and DO both
 verified zero).
 
 ```

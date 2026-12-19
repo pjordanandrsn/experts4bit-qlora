@@ -112,7 +112,7 @@ k8_arm(){ local NAME=$1 KIND=$2 SRC=$3; shift 3; local EXP=1 CA=1 G=1 R=1 E=1; [
       --batch 1 --prompt-len 512 --gen-tokens 16 --ppl-steps 2048 --b1d-loop eager --no-fuse-qkv --ppl-source $SRC --out $W/qwen3_ppl_${NAME}_$SRC.json >> logs/run_${NAME}_$SRC.log 2>&1 &
   local pid=$! rc=0
   # box 2's calibrated arms run HERE, not through speed_arm: the watchdog was added to speed_arm only,
-  # so p39-box2-2's honoured build sat 1h51m on a latency-bound host (machine 36493, 100% util at 108 W,
+  # so p39-box2-2's honoured build sat 1h51m on a latency-bound host (100% util at 108 W,
   # zero chunks) with the deadline-derived alarm giving it five hours. A guard that covers one of two
   # call sites is not a guard.
   first_chunk_watchdog "$pid" "${NAME}_$SRC" || rc=$?

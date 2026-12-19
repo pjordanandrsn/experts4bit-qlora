@@ -1,8 +1,8 @@
 # Pre-registration — lane P42: where the B=16 decode step actually goes
 
 Registered 2026-09-11, before any rental. One box, one RTX 5090
-(`vast:verified-secure`, the class P37 and P39 measured on), launched from the mini
-through `adertha-agents/tools/pod-launch.sh`.
+(the lane's host class, the class P37 and P39 measured on), launched from the mini
+through the launcher.
 
 **Owner authorisation.** Working session 2026-09-10, approving five decisions,
 the fifth of which was: *the B=16 levers before an MXFP4-specific plan.* That is the
@@ -146,3 +146,5 @@ carried over from `p42-census-2`, so the 2×2 comes from one box.
 
 **Budget.** `p42-census-2` spent $0.4853 of the lane's $3 ceiling. The re-run is estimated
 at $0.60, for about $1.09 against that ceiling and the $5 hard stop.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

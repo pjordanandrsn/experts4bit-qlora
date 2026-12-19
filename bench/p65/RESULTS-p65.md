@@ -14,10 +14,10 @@ the table.
 
 ## Runs
 
-| run | what | outcome | cost | receipt (adertha-receipts) |
+| run | what | outcome | cost | receipt (the receipt store) |
 |---|---|---|---|---|
 | `p65-prove-1` | proof | host refusal rc 13: scale-and-add 0.152 s against 0.15 | $0.0419 | `a458e40` |
-| `p65-prove-2` | proof | refused by the launcher before renting (wrong exclusion class; run id burned, adertha-agents#112) | $0 | `d249c87` |
+| `p65-prove-2` | proof | refused by the launcher before renting (wrong exclusion class; run id burned, a control-plane change) | $0 | `d249c87` |
 | `p65-prove-3` | proof | host refusal rc 14: egress 97.8 MB/s against 100 | $0.0590 | `c3725bd` |
 | `p65-prove-4` | proof under Amendment 1 | **PASS** rc 0 | $0.0577 | `8028a1f` |
 | `p65-5090-1` | reading | host refusal rc 14: single-stream egress 21.8 MB/s | $0.0648 | `21a5dae` |

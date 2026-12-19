@@ -145,7 +145,7 @@ reading box, where engagement and FUNCTION gate them.
 
 ## Budget and STOP rules
 
-- **Proof:** one RTX 5090 (Vast verified/secure), guard 0.75 h at ≤ $0.75/h, estimate $0.5625.
+- **Proof:** one RTX 5090 (rented), guard 0.75 h at ≤ $0.75/h, estimate $0.5625.
 - **Reading:** one RTX 5090, guard 1.5 h at ≤ $0.75/h, estimate $1.125. Expected about 45 minutes: install, fetch
   ~10, bake ~5, the box ~25 (the int4 repack at load ~8, ten passes ~10).
 - **Lane ceiling:** $3.00, inside the owner's $15 no-ask tier.
@@ -171,3 +171,5 @@ Fetched to the run directory's `p117/` and committed to `bench/p117/receipts/<ru
 - `SHA256SUMS`.
 
 `RESULTS-p117.md` is written from those files.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

@@ -1,7 +1,7 @@
 # SV2 — `estimate_serve_footprint` with the int4 serving levers, Qwen3-30B-A3B, decode graphs on
 
 Work item: experts4bit-qlora#1207 (the owner-authorization permalink; $5 cap). Registered 2026-10-05 before any box, for
-one RTX 5090 (Vast, verified-secure) through `bench/tc1/tc1_drive.sh` (`TC1_RUNNER=sv2_run.sh`).
+one RTX 5090 (a rented host, verified-secure) through `bench/tc1/tc1_drive.sh` (`TC1_RUNNER=sv2_run.sh`).
 
 **Question.** How close is `estimate_serve_footprint`'s device total, and its host repack term, to what
 `serve_paged.build_engine` holds with the int4 levers on, at 30B and with decode graphs?
@@ -84,3 +84,5 @@ Every arm's total includes prefill staging at its ceiling. That ceiling is 4,608
 Estimate: about 1.5–2 h on one RTX 5090 at the policy rate. That covers a ~57 GB download, one ~16 GB arena bake
 (260 s in SV1), one NF4 build and three builds with the int4 repack (the whole bf16 checkpoint read at each). Ceiling:
 wallclock 2.5 h, spend $5 (#1207).
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

@@ -1,7 +1,7 @@
 # P319 — does grouped-nf4-gemm#319 reproduce on sm_120, and what fixes it
 
 **Lane:** P319 · **Work:** grouped-nf4-gemm#319 (with the coverage half of #324)
-**Registered:** 2026-09-21 · **Box:** one RTX 5090, vast verified-secure
+**Registered:** 2026-09-21 · **Box:** one RTX 5090, a rented host
 **Estimate:** 0.75 h × $0.66/h = **$0.495** · **Guard:** 0.75 h (under the
 one-hour line, so no proving run is registered)
 
@@ -89,3 +89,5 @@ Widen a tolerance. The tolerance is the property; a number chosen to make a red
 suite green records nothing. If the f32 modes cannot meet it on sm_120 and no
 precision fixes them, they refuse there with the numbers, and the register row
 says so.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

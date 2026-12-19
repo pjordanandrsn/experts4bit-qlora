@@ -1,9 +1,9 @@
-# Host threads and a CPU quota: the slow offloaded load (machine 51612)
+# Host threads and a CPU quota: the slow offloaded load
 
 **What happened.** `p137-4090-4` and `p137-4090-7` loaded Qwen3-30B-A3B with expert offload in 1,957 s and 2,059 s on
-Vast machine 51612 (AMD EPYC 7742, 256 CPUs visible). Across the receipt store, the same offloaded load took 40–61 s on
-nine other hosts, 224- and 256-thread EPYCs among them. The same machine 51612 loaded the model resident in 35–58 s across
-nine loads, and a resident load skips the host-side stack/cat. So on 51612 the reads were fast and the CPU-side fuse was
+A rented host (AMD EPYC 7742, 256 CPUs visible). Across the receipt store, the same offloaded load took 40–61 s on
+nine other hosts, 224- and 256-thread EPYCs among them. The same a host loaded the model resident in 35–58 s across
+nine loads, and a resident load skips the host-side stack/cat. So on a host the reads were fast and the CPU-side fuse was
 slow: its container held about 1/8 of the machine, consistent with a CFS quota of about 31 CPUs. P137's receipts recorded
 neither the quota nor the thread count.
 

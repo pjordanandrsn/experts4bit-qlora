@@ -15,7 +15,7 @@ CPU-MoE mode, on the model the hybrid was built for. Driver: `bench/gptoss_ab_po
 
 ## Box
 
-RunPod SECURE RTX 4090 24 GB (driver 580.159.04), AMD EPYC 7532 (64 threads),
+Rented RTX 4090 24 GB (driver 580.159.04), AMD EPYC 7532 (64 threads),
 503 GB RAM. torch 2.8.0+cu128, transformers 5.14.1, bitsandbytes 0.49.2,
 experts4bit-qlora @ `6f4ab48` (feat/hot-residency-gptoss) + grouped-nf4-gemm
 (PyPI). llama.cpp master (depth-1, 2026-07-20), CUDA build, official
@@ -80,7 +80,7 @@ the offload+hot compose increment lands; that attempt OOM'd on the dev box
 
 First hybrid receipts on **real gated Gemma-4 weights** (HF token landed
 2026-07-20; the 49 GB download + 26B streaming NF4 load ran in ~16 min
-end-to-end on the pod). Box: RunPod SECURE RTX A5000 24 GB (driver
+end-to-end on the pod). Box: rented RTX A5000 24 GB (driver
 580.159.04), e4b @ `cfc65a1`. Receipts: `bench/receipts-gemma-gate-20260720/`.
 
 | cell | decode tok/s | prefill s | peak GPU GB | patched |

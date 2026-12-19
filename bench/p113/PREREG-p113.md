@@ -137,7 +137,7 @@ proof would be the reading's cost. The reading's guard is 1.0 h.
 
 ## Budget and STOP rules
 
-- **Reading:** one RTX 5090 (Vast verified/secure), **guard 1.0 h** at ≤ $0.75/h. **Each run is priced at about $1.95:**
+- **Reading:** one RTX 5090 (rented), **guard 1.0 h** at ≤ $0.75/h. **Each run is priced at about $1.95:**
   the launcher's own estimate, the hourly rate plus the checkpoint download at about $0.011/GB. P112's registration
   omitted the download, and the invoice for its run 2 showed $0.649.
 - **Expected time:** about 45 minutes. That is install and premise 3 minutes, fetch 6–10, bake 2, and six arms of
@@ -173,3 +173,5 @@ Fetched to the run directory's `p113/` and committed to `bench/p113/receipts/<ru
 - `SHA256SUMS`.
 
 `RESULTS-p113.md` is written from those files.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

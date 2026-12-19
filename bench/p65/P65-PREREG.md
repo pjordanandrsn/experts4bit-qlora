@@ -299,7 +299,7 @@ a kernel or a stored format.
 
 ## Box and cost
 
-- **Box:** one RTX 5090 (Vast verified/secure).
+- **Box:** one RTX 5090 (rented).
   - `$/h` ceiling 0.65 (P44-a's);
   - ≥ 64 GB available RAM (refused rc 13 below it): Mixtral's per-layer Hessians are 7.1 GB and the chunk's weights
     5.6 GB, with the Hessian budget scaled to 40 % of RAM (16–64 GB);
@@ -407,7 +407,7 @@ Amendments, dated, go below this line before any data is read.
 | run | outcome | cost |
 |---|---|---|
 | `p65-prove-1` | refused rc 13, host scale-and-add **0.152 s** against the 0.15 s floor | $0.0419 |
-| `p65-prove-2` | refused by the launcher before renting: my manifest named the first receipt in the wrong exclusion class, and the run id was burned (adertha-agents#112) | $0.00 |
+| `p65-prove-2` | refused by the launcher before renting: my manifest named the first receipt in the wrong exclusion class, and the run id was burned (a control-plane change) | $0.00 |
 | `p65-prove-3` | refused rc 14, egress **97.8 MB/s** against the 100 MB/s floor | $0.0590 |
 
 Proof spend was **$0.1009** against this registration's "all proving attempts together ≤ $0.15". No reading was rented.
@@ -461,7 +461,7 @@ refused a box that could fetch.
 - **The probe measures the fetch's own path.** It makes four parallel 50 MB byte-range requests of one HF CDN file, and
   the rate is total bytes over the wall time of all four, with a 30 s cap per stream. It is implemented in Python
   (`urllib`, four threads), because the image does not ship `curl`: the stock `pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel`
-  has none, and it was present only on the Vast boxes. Checked from the NAS: 136.1 MB/s. It is recorded as
+  has none, and it was present only on the rented boxes. Checked from the NAS: 136.1 MB/s. It is recorded as
   `hf_cdn_mbps_4x`.
 - **The floor is 80 MB/s on that aggregate,** down from 100 on a single stream. At 80 MB/s Mixtral's 93.4 GB takes
   ~19.5 min against the registered 7–16. That moves the estimate's upper end from ~135 to ~139 min, still under what the
@@ -477,3 +477,5 @@ refused a box that could fetch.
 
 Because the runner changed, the reading needs a fresh passing proof at the new commit, as the prereg's same-SHA rule
 requires.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

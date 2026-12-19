@@ -191,10 +191,10 @@ grouped-nf4-gemm's `kernel/` at `41ef086e` (its three files at the pinned hashes
 
 ## Budget and sequencing
 
-- **One RTX 5090 on Vast,** its own box: a short single read, so it takes per-second billing, not a whole-hour provider.
+- **One RTX 5090 on a rented host,** its own box: a short single read, so it takes per-second billing, not a whole-hour provider.
   Hosts with a recorded power cap of at least 575 W (`vast_min_power_limit_w: 575`, `vast_power_limit_unknown:
   exclude`), read within the last 3 days. Declared at $1.05/h, **guard 1.0 h**, at most 10 GB at <= $0.011/GB:
-  worst case 1.0 x $1.05 + 10 x $0.011 = **$1.16**, under the standing rule. Vast bills per second, so the guard
+  worst case 1.0 x $1.05 + 10 x $0.011 = **$1.16**, under the standing rule. The provider bills per second, so the guard
   costs nothing unless the run runs long; it is wide enough that a slow boot cannot push the runner's fit check into a
   refusal (below). Disk 60 GB (the box's floor 20 GB free).
   Nothing is fetched from a hub.
@@ -249,3 +249,5 @@ instance id and no host name; the bench reads no GPU UUID. `RESULTS-p160.md` is 
 - **Nothing that depends on weight values:** the bytes are random, and outputs are compared decode against decode.
 
 **Review:** one independent reviewer, then the maintainer's pass.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

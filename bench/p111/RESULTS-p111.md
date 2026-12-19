@@ -19,7 +19,7 @@ Code under test:
 
 ## The reading (`p111-5090-1`)
 
-**Host:** one RTX 5090 (sm_120, driver 610.57.04) on an AMD Ryzen 9 9950X3D (32 threads, 123 GiB RAM), Vast instance
+**Host:** one RTX 5090 (sm_120, driver 610.57.04) on an AMD Ryzen 9 9950X3D (32 threads, 123 GiB RAM), rented instance
 redacted-5be19943 at $0.576/h. **Cost:** $0.1586. Teardown was proven at 00:42:26Z.
 
 **Timeline (the box's own log):**
@@ -78,5 +78,5 @@ redacted-5be19943 at $0.576/h. **Cost:** $0.1586. Teardown was proven at 00:42:2
 - the four arm receipts, `verdict.json`, `summary.txt`, `forensics.txt`, `versions.txt`, `prompts.json`, `bake.json`;
 - the logs and the teardown proof.
 
-The launcher's receipts and ledger rows are in the receipt store, adertha-receipts `5c83e40` (`p111-prove-1`) and
+The launcher's receipts and ledger rows are in the receipt store, at `5c83e40` (`p111-prove-1`) and
 `42e459d` (`p111-5090-1`).

@@ -13,7 +13,7 @@ The reducer ran on the box. Its output is the record, and every number below is 
 
 ## Runs
 
-| run | what | outcome | cost | receipt (adertha-receipts) |
+| run | what | outcome | cost | receipt (the receipt store) |
 |---|---|---|---|---|
 | `p70-prove-1` | proving rental | REFUSED before any rental: the approval evidence was a blob URL | $0 | `9751a87` |
 | `p70-prove-2` | proving rental at `a37e95a` | rc 27: the cast check failed on an instrument defect (amendment 1) | $0.0345 | `6b3a192` |
@@ -25,7 +25,7 @@ The reducer ran on the box. Its output is the record, and every number below is 
 - **Lane total:** $0.8156 against a $2.50 ceiling. Teardown is proven on every rented run
   ([`receipts/teardown-proof.json`](receipts/teardown-proof.json) for the reading).
 - **The launcher defect.** `p70-prove-1` exposed a defect: a refused launch left a receipt that its own ledger check
-  rejected, which blocked every later launch. It was fixed in adertha-agents#129 before `p70-prove-2`.
+  rejected, which blocked every later launch. It was fixed in a control-plane change before `p70-prove-2`.
 - **The proof** ([`receipts/proof/prove_cast.json`](receipts/proof/prove_cast.json)). It ran on an RTX 5090, on the
   real `int4_b32.router_epilogue`, at Qwen3's router shape.
   - With the switch off, the weights are fp32 at ≤ 64 rows. With it on, they are bf16.

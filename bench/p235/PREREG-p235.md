@@ -173,7 +173,7 @@ term is P58's PREREG estimate with margin, or stated arithmetic:
 
 **FIT = 6,060 s, x 1.25 = 7,575 s.** The setup terms alone (4,560 s) are 1.8 x P58's whole measured run. With the
 300 s boot: (300 + 6,060) x 1.25 = 7,950 s <= the 3.0 h guard (10,800 s). The guard keeps 10,800 - 7,575 = 3,225 s over
-the check's need, more than the 540 s boot slack (Vast's 420 s ssh wait plus 120 s of staging). A fit refusal (rc 41)
+the check's need, more than the 540 s boot slack (the provider's 420 s ssh wait plus 120 s of staging). A fit refusal (rc 41)
 comes before the install and costs cents. It is not a strike, and the box did not start, so the next id follows; two
 consecutive fit refusals count as one strike.
 
@@ -186,3 +186,5 @@ $4.95 worst case. grouped-nf4-gemm 0.51.0 and both vLLM builds read RECORD equal
 experts4bit-qlora 0.58.0 was not yet published, so its wheel is first proven on the box.
 
 Amendments, dated, go below this line before any data is read.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

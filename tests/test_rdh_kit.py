@@ -120,7 +120,8 @@ def test_the_manifest_template():
     assert f"**Worst case: {worst:.2f} USD**" in PRE
     assert m["usd_per_hour"] <= 1.0 and m["gpu"] == "RTX 5090" and m["wallclock_h"] == 2.5
     assert m["lane_record"]["min_disk_gb"] == 120
-    assert [x["machine_id"] for x in m["exclude_vast_machines"]] == ["56838", "34917"]
+    # host choices are private: the template names no provider, pin or exclusion (the launch manifest does)
+    assert m["exclude_vast_machines"] == [] and m["provider"].startswith("__FILLED_AT_LAUNCH__")
     assert "machines **56838** and **34917** excluded" in PRE
     assert m["command"].startswith("RDH_NEW_VERSION=0.59.0 ") and m["command"].endswith("bash bench/rdh/rdh_drive.sh")
     for g in m["guards"]:

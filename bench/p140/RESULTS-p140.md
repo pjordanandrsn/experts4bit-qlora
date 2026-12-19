@@ -20,7 +20,7 @@ every STRICT term is P137's.
   checkpointing is enabled first, then routed by `enable_fast_train` through e4b's reentrant checkpoint on all 48
   layers. Seq 2048, micro-batch 2 × accum 4, r 16 / α 16, AdamW 8-bit, lr 2e-4, seed 3407. ABBA in one process after
   one load and an untimed warm-up of both loops; 2 warm and 32 timed steps per arm.
-- **Box:** one rented RTX 5090 (sm_120, 32 GB, driver 615.71.09) on a Vast.ai verified/secure host: machine 34018,
+- **Box:** one rented RTX 5090 (sm_120, 32 GB, driver 615.71.09) on a rented host: a host,
   AMD Ryzen 7 5700X3D, 16 threads, pinned host-to-device ceiling 22.80 GB/s. The load took 65.1 s. Cost $0.489.
 
 ## Numbers

@@ -1,7 +1,7 @@
 # P80 — does bucketed CUDA-graph decode beat the eager `PagedModelRunner` on a changing active set, NF4 Qwen3-30B-A3B, one RTX 5090? (registered 2026-09-28, before any run)
 
 Issue: experts4bit-qlora#511 (closed by #757, which shipped the mechanism; B511 verified it on a tiny model). Origin: the
-Q2 research memo (adertha-agents#62, `research/memos/2026-09-07-q2-…md`, "Recommendation"), which registered this
+Q2 research memo (a control-plane change, `research/memos/2026-09-07-q2-…md`, "Recommendation"), which registered this
 experiment's claim, intervention and criteria before the mechanism existed. This page adopts them, and states below the
 two places where it departs and why. Rule: the owner's standing no-ask tier for a single run under $15 (2026-09-26),
 with the usual mechanics: this page merged before the launch, a proving rental before a guard over 1 h, receipts and
@@ -87,7 +87,7 @@ Two rentals, in order. The guard exceeds one hour, so the compute rule requires 
 
 1. **`p80-prove-<n>`**: one RTX 5090, **0.2 h guard at ≤ $0.75/h (≤ $0.15)**. `P80_PROVE=1`: the refusals, the install at
    the pins, the tripwire, the reducer self-test and an egress probe; no model. At most three attempts (≤ $0.45).
-2. **`p80-5090-<n>`**: only after a proof returns rc 0 with its receipts fetched. One RTX 5090, Vast verified/secure,
+2. **`p80-5090-<n>`**: only after a proof returns rc 0 with its receipts fetched. One RTX 5090, rented,
    image `pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel`, ≥ 130 GB of disk. grouped-nf4-gemm at
    **`fb15cf5f5b9f2fb107fa1a39218fd9d910b34d94`** (v0.33.5); e4b at the launch commit (a `main` that contains this page and
    `#757`). **Guard 1.5 h at ≤ $0.75/h (≤ $1.125).** Expected about 45 min: a ~15 min fetch, a ~1 min bake, then five
@@ -109,7 +109,9 @@ B = 1 decode is host-bound and 5090 hosts disperse about 8.5 %. So no absolute t
 
 ## Receipts
 
-`receipts/experts4bit-qlora/<date>/p80-{prove,5090}-<n>/` in the adertha receipt store: the launcher's `receipt.json`
+`receipts/experts4bit-qlora/<date>/p80-{prove,5090}-<n>/` in the receipt store: the launcher's `receipt.json`
 and `teardown-proof.json`, and the fetched `p80/` (`p80_{A1,B1,B2,A2,P}.json`, `verdict.json`, `summary.txt`,
 `versions.txt`, `forensics.txt`, `logs/`, `work/bake.json`). The read lands as `bench/p80/RESULTS-p80.md` with the small
 receipts.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

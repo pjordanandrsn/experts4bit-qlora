@@ -46,7 +46,7 @@ Two things the read showed beyond the verdict (reported, never ruling):
   so in the microbench the configuration hardly matters. Quality is the next question, and the served read still owes
   the speed.
 
-**The host.** Machine 40521 runs its 5090 at a 400 W power limit. P148 registered no power term. The verdict is ratios
+**The host.** a host runs its 5090 at a 400 W power limit. P148 registered no power term. The verdict is ratios
 on one host projected onto P142's in-situ times, and these GEMVs are DRAM-bound, so a power cap should move them least
 of anything in the step. The served reads below carry a power term in their registrations.
 

@@ -59,7 +59,7 @@ count, so a difference there is not a finding about the graphs.
 
 ## Box and cost
 
-One rental, **`b511-5090-<n>`**: one RTX 5090, Vast verified/secure, image
+One rental, **`b511-5090-<n>`**: one RTX 5090, rented, image
 `pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel` (it has gcc, which the native CPU kernels and Triton need). No model
 download. **Guard 1 h at ≤ $0.75/h (≤ $0.75).** The guard does not exceed one hour, so no proving rental precedes it.
 The whole lane is expected to take about 20 minutes on the box (install, arm A, arm M). **Lane ceiling $1.50** (two
@@ -79,6 +79,8 @@ registration.
 
 ## Receipts
 
-`receipts/experts4bit-qlora/<date>/b511-5090-<n>/` in the adertha receipt store: the launcher's `receipt.json` and
+`receipts/experts4bit-qlora/<date>/b511-5090-<n>/` in the receipt store: the launcher's `receipt.json` and
 `teardown-proof.json`, plus the fetched `b511/` directory (`forensics.txt`, `versions.txt`, `constraints.txt`,
 `armA.{xml,txt}`, `armM.{xml,txt}`, `summary.txt`, `logs/`).
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

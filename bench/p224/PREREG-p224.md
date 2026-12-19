@@ -207,7 +207,7 @@ none exists. The shakedown box already holds OLMoE and Loggetta, so it trains tw
 
 ## Budget and sequencing
 
-- **Host:** one RTX 5090 on Vast, under the market rule, at most $1.05/h including the disk, never a cautioned or
+- **Host:** one RTX 5090 on a rented host, under the market rule, at most $1.05/h including the disk, never a cautioned or
   retired host. The read is relative (PA against P0 on one box), so no power floor is registered. The power limit is
   recorded.
 - **Pins:** e4b at the kit's merge (after the schema v2 PR), grouped-nf4-gemm at that commit's CI pin; torch
@@ -711,3 +711,5 @@ reading alone. A VOID spends no test, so the next reading at a judgeable N is a 
 
 The weighting is not changed and the rows are not stratified. Those were fixed before data, and changing them now
 would be choosing the analysis after seeing it.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

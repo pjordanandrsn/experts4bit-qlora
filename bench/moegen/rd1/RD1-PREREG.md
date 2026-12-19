@@ -132,12 +132,12 @@ band). That is the anchor working, and no reading was taken:
 
 | run | machine | launch.self_pair | cost |
 |---|---|---|---|
-| `rd1-5090-1` | 145701 (EPYC 7B13) | 1.0421 > 1.03 | $0.024 |
-| `rd1-5090-2` | 145701 again (the ranking re-picked it) | refused | $0.026 |
-| `rd1-5090-4` | 36544 (Xeon Platinum 8347C) | 1.0602 > 1.03 | $0.018 |
+| `rd1-5090-1` | A host (EPYC 7B13) | 1.0421 > 1.03 | $0.024 |
+| `rd1-5090-2` | A host again (the ranking re-picked it) | refused | $0.026 |
+| `rd1-5090-4` | A host (Xeon Platinum 8347C) | 1.0602 > 1.03 | $0.018 |
 
-`rd1-5090-3` was refused at $0 before any rental: adertha's anchor-exclusion class accepts only P41-layout receipts
-(adertha-agents#166).
+`rd1-5090-3` was refused at $0 before any rental: the launcher's anchor-exclusion class accepts only P41-layout receipts
+(a control-plane change).
 
 **Why load.** TC1 amendment 33 measured, on these multi-tenant 5090 hosts, the host's load average following the unstable
 draws, with stable readings at a median load1 of about 5 or below. Launch timing is the most host-sensitive thing the anchor
@@ -159,41 +159,41 @@ checks.
 - **Budget.** The guard goes from 0.75 h to 1.0 h for up to three waits, at about $0.85. That is not over one hour, so no
   proving run is required.
 
-## Amendment 2 (2026-10-05, after amendment 1's first box, before its own): RunPod Secure, with a proving run first
+## Amendment 2 (2026-10-05, after amendment 1's first box, before its own): a rented host, with a proving run first
 
-**What happened.** Under amendment 1, `rd1-5090-5` drew machine 145701 a third time ($0.362).
+**What happened.** Under amendment 1, `rd1-5090-5` drew a host a third time ($0.362).
 - Its host load1 never fell to the 5.0 gate in 35 minutes: minimum 6.5, median 20, maximum 47, on a 256-thread host. All
   three anchor attempts ran after their waits timed out.
 - Each attempt failed `launch.self_pair` (1.052–1.115) *and* `h2d.self_pair` (1.044–1.063), even at load 12.
-- Four Vast draws, $0.43, no reading. Vast's ranking keeps choosing 145701, and adertha cannot exclude it (its anchor
+- Four rented draws, $0.43, no reading. The provider's ranking keeps choosing a host, and the launcher cannot exclude it (its anchor
   exclusion reads P41-layout receipts only).
 
 **The change.**
-- **Provider: RunPod Secure Cloud (`runpod:secure`), one RTX 5090.** The compute policy's RTX 5090 ceiling ($0.85/h, any
-  provider) was below RunPod's only 5090 offer ($0.99/h GPU, $1.03/h with 320 GB disk). adertha-agents#173 adds an
-  owner-approved provider row: runpod:secure RTX 5090 at $1.10/h, with Vast's rate unchanged.
+- **Provider: rented Cloud (the lane's host class), one RTX 5090.** The compute policy's RTX 5090 ceiling ($0.85/h, any
+  provider) was below the provider's only 5090 offer ($0.99/h GPU, $1.03/h with 320 GB disk). A control-plane change adds an
+  owner-approved provider row: the lane's host class RTX 5090 at $1.10/h, with the provider's rate unchanged.
 - **`rd1_run.sh` installs `rsync` when it is missing**, before anything else, and exits 9 if it cannot. `tc1_drive.sh`
-  stages with scp but fetches with rsync, which must exist on the box. The pytorch image ships without it; on Vast the
-  provider's runtime layer adds it. The one TC run on RunPod so far (`tc1c-h100-19`) fetched zero files (exit 22).
+  stages with scp but fetches with rsync, which must exist on the box. The pytorch image ships without it; on the provider the
+  provider's runtime layer adds it. The one TC run on the provider so far (`tc1c-h100-19`) fetched zero files (exit 22).
 - **A proving run first, `RD1_PROVE=1`** (forwarded by `tc1_drive.sh`; `RD1_REHEARSAL` still never is). It runs install
   (rsync included), the tripwire, the load-gated anchor with all its attempts, and the load sampler for one more minute,
   then finishes clean with no probe. It reports the run's host load1 profile, `nproc` and the container's CPU count. It reads:
   1. **the fetch path:** its own files come back;
-  2. **the anchor on RunPod's RTX 5090:** passes or not, and at what load;
-  3. **whether the absolute 5.0 load gate is reachable** on RunPod's hosts.
+  2. **the anchor on the provider's RTX 5090:** passes or not, and at what load;
+  3. **whether the absolute 5.0 load gate is reachable** on the provider's hosts.
 - **The draw (`RD1_PROVE` unset) proceeds only if the proof shows all of the following:** the fetch worked, an anchor
   attempt passed, and host load1 was at or under 5.0 for at least one minute.
   - If load never reached 5.0, an amendment 3 redesigns the gate before any draw.
-  - If the anchor failed at low load, RunPod's 5090 class is not anchor-stable for this lane, and RD1 is parked.
+  - If the anchor failed at low load, a rented host class is not anchor-stable for this lane, and RD1 is parked.
   - A failed proof is a row, never a retry of the same thing.
 - **Budget.** The proof is one RTX 5090 at $1.10/h under a 1.0 h guard (up to three 600 s waits), about $1.10 at most.
   The draw is the same, about $1.10. Both are in the no-ask tier.
 
 ## Amendment 3 (2026-10-05, after amendment 2's proving run, before the draw): a post-probe anchor licenses the reading; host load is informational
 
-**The proof** (`rd1-rp-prove-1`, RunPod Secure RTX 5090, $0.23) read two of amendment 2's three conditions:
+**The proof** (`rd1-rp-prove-1`, rented RTX 5090, $0.23) read two of amendment 2's three conditions:
 - **The fetch worked.** Every file came back. rsync was present on the pod (`/usr/bin/rsync`) before the runner's own
-  install step. The pod launched after adertha-agents#169 (16:34Z), whose RunPod start script installs rsync at container
+  install step. The pod launched after a control-plane change (16:34Z), whose the provider start script installs rsync at container
   start, so this is most likely #169 at work, not the image. #169's PR records `rsync: command not found` on tc1c-h100-19
   (see experts4bit-qlora#1180).
 - **The anchor passed on its first attempt**, class `pcie-full/launch-fast`, at host load1 19.58.
@@ -202,8 +202,8 @@ checks.
 By amendment 2's rule, the gate is redesigned before any draw.
 
 **Why load is the wrong licence.** Across five anchored boxes, host load1 did not predict the anchor:
-- Vast 145701 failed at 12–31 on a 256-thread host, on launch and H2D.
-- RunPod passed at 19.6 on 120 CPUs.
+- A rented host failed at 12–31 on a 256-thread host, on launch and H2D.
+- The provider passed at 19.6 on 120 CPUs.
 - Load average is a host-wide count of runnable threads. The anchor measures the box's launch, transfer and FLOP stability
   directly, which is what the probe's event times depend on.
 
@@ -214,7 +214,7 @@ By amendment 2's rule, the gate is redesigned before any draw.
 - **`rd_table.py` takes a decision only when the post-probe anchor passed (rc 0).** A box selected in a quiet moment by
   pre-probe retries therefore cannot license a reading it did not hold through. A failed or missing post-probe anchor is NOT
   A DECISION.
-- **The draw runs on RunPod Secure's RTX 5090**, as amendment 2 set, at the 1.0 h guard (about $1.10).
+- **The draw runs on rented 's RTX 5090**, as amendment 2 set, at the 1.0 h guard (about $1.10).
 
 ## The A2000 correctness rehearsal (`a2000/`; correctness only, never speed)
 
@@ -248,7 +248,9 @@ what remains. The result is recorded in [`a2000/RESULTS-rd-a2000-correctness.txt
 
 ## Read (2026-10-05)
 
-Read from `rd1-rp-5090-2` (RunPod Secure RTX 5090, post-probe anchor rc 0): **DECODED HELD (4/7), V3 NOT HELD (0/7)**, and the
+Read from `rd1-rp-5090-2` (rented RTX 5090, post-probe anchor rc 0): **DECODED HELD (4/7), V3 NOT HELD (0/7)**, and the
 decision is an opt-in decoded route in grouped-nf4-gemm, then a TC1 full-step A/B.
 - P0, P3 and P4 HELD. P1 and P5 REFUTED, each scored on its text above.
 - The details are in [`RESULTS-rd1.md`](RESULTS-rd1.md). Nothing above this section was changed by the read.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

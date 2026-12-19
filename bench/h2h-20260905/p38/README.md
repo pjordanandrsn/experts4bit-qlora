@@ -26,7 +26,7 @@ True by the tripwire). **The transformers / peft version difference between the 
 difference, not a workload difference** (amendment 1). Every version is in [`versions.txt`](versions.txt) and in each
 receipt's `env`.
 
-**Box:** Vast.ai instance **redacted-4f9ef08b**, RTX 5090 (sm_120, driver 595.84, 32607 MiB, power limit 600 W, PCIe gen 5 ×16)
+**Box:** rented instance **redacted-4f9ef08b**, RTX 5090 (sm_120, driver 595.84, 32607 MiB, power limit 600 W, PCIe gen 5 ×16)
 on an Intel Core i9-14900K host (32 threads, 188.6 GiB; [`forensics.txt`](forensics.txt) is the lane script's probe at
 install; each receipt's `env.host` carries the GPU UUID, bus id, VBIOS and the instance id). **Train-anchor class
 `pcie-full/launch-fast`** ([`anchor.json`](anchor.json), gate log [`logs/anchor_gate.log`](logs/anchor_gate.log): FLOPs

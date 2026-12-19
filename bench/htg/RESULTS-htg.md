@@ -107,7 +107,7 @@ registers one more RTX 5090 box. It was pushed on the protected branch `registra
   amendment was written on. Its package and its `bench/htg/` kit are byte-identical to `575fa66b`'s. The kernel
   package, the model revision, the fixture, the ten processes and the reducer are the same.
 - **Another machine.** An AMD EPYC 7K62 host on driver 595.91.07, where box 1 was an AMD Ryzen 7 5700X3D on
-  615.71.09. The launcher's receipt records this box on machine 152440 and box 1 on machine 34018, and that this
+  615.71.09. The launcher's receipt records this box on a host and box 1 on a host, and that this
   launch excluded box 1's machine.
 - **P1 to P5 all HELD, with no VOID.** Binding is clean, as on box 1.
 - **USD 0.525**, which with box 1 is USD 0.998 of the USD 5 owner line on #2191.
@@ -142,7 +142,7 @@ placements A and B.
 | registered by | the registration, Amendment 1 | Amendment 3 | Amendment 4 | Amendment 4 |
 | GPU | RTX 5090 | RTX 5090 | H100 NVL | L40S |
 | architecture | Blackwell, sm_120 | Blackwell, sm_120 | Hopper, sm_90 | Ada, sm_89 |
-| host | AMD Ryzen 7 5700X3D, machine 34018 | AMD EPYC 7K62, machine 152440 | AMD EPYC 9V84 | Intel Xeon w9-3595X |
+| host | AMD Ryzen 7 5700X3D, a host | AMD EPYC 7K62, a host | AMD EPYC 9V84 | Intel Xeon w9-3595X |
 | driver | 615.71.09 | 595.91.07 | 620.70.06 | 595.99.02 |
 | P1, forward bytes, 8 comparisons | equal | equal | equal | equal |
 | P2, adapter gradient bytes, 16 cells | equal | equal | equal | equal |

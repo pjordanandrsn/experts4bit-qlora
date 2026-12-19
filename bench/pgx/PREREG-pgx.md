@@ -329,7 +329,7 @@ covers E-hyb's: NLL +0.0021 against all-VRAM).
 ## Budget (INFERRED estimates, all to be refit from the shakedown)
 
 **The card and host floors:**
-- **Card:** one RTX 4090 on Vast, verified/secure, direct SSH, cc 8.9, ≥ 128 SMs, VRAM ≥ 24,000 MiB.
+- **Card:** one RTX 4090 on a rented host, verified/secure, direct SSH, cc 8.9, ≥ 128 SMs, VRAM ≥ 24,000 MiB.
 - **CPU:** a fast-class CPU (`p237_host.vast_cpu_class`), and no narrower bound: a desktop-only or server-only floor on
   top of the others risks an empty market (P237). E-hyb's DRAM tier computes on the host CPU, so its numbers depend on
   the CPU. The CPU is a recorded, scoped condition: the box's `calibrate.py` blob (scatter GB/s, cores, model) and the
@@ -849,3 +849,5 @@ Code mutants of the classifier were also run. Each of these fails at least one t
 - any exit outside the five classes stops for a person.
 
 Nothing staged to the box changes: `staged-pgx.sha256` is unchanged.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

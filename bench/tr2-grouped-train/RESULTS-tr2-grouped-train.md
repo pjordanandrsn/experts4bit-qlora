@@ -79,7 +79,7 @@ budget knob re-opens on top of this step mechanics as its own cycle.
 Appended, not edited: the original verdict is left intact because it is
 correct for the stack it was measured on.
 
-**The treatment did not regress.** Re-run on a fresh RTX 5090 (vast redacted-97d65e06,
+**The treatment did not regress.** Re-run on a fresh RTX 5090 (host redacted-97d65e06,
 driver 595.84) with transformers 5.5.0, bnb 0.50.1, gnf4 0.16.0, the TR1
 recipe verbatim:
 

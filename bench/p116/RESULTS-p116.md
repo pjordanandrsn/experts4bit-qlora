@@ -21,8 +21,8 @@ Code under test:
 
 ## The reading (`p116-5090-2`)
 
-**Host:** one RTX 5090 (sm_120, driver 580.126.09, 575 W) on an AMD host with 128 threads. It was Vast instance redacted-0a9141d3
-on machine 55913, at $0.565/h. **Cost:** $1.078.
+**Host:** one RTX 5090 (sm_120, driver 580.126.09, 575 W) on an AMD host with 128 threads. It was rented instance redacted-0a9141d3
+on a host, at $0.565/h. **Cost:** $1.078.
 
 **Timeline (the box's own log):**
 - install at 23:46:55Z;
@@ -118,4 +118,4 @@ looks at it.
 - the logs and the teardown proof.
 
 The logs keep the box's own carriage returns. The launcher's receipts and ledger rows are in the receipt store:
-adertha-receipts `831f2655` (`p116-prove-1`), `683ea367` (`p116-5090-1`) and `fa6d880b` (`p116-5090-2`).
+The receipt store `831f2655` (`p116-prove-1`), `683ea367` (`p116-5090-1`) and `fa6d880b` (`p116-5090-2`).

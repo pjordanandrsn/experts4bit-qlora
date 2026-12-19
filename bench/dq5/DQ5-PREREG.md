@@ -29,7 +29,7 @@ neither, so the loss path is DQ3's.
   - `bench/dq5/dq5_link_gate.py` must then read `pcie.link.width.current` = **16** *while a pinned copy is in flight*.
     `width.max` is only what the GPU and slot can negotiate: the A2000 rehearsal read max 16 while its link ran x8
     under load, so a 5090 negotiated at x8 would otherwise pass the gate and quietly halve the lane's bandwidth. Anything else exits **rc 19**, "out of
-  band". That code is deliberately not one adertha admits as machine evidence (13/14/17/18): a gen 5 host is a good
+  band". That code is deliberately not one the launcher admits as machine evidence (13/14/17/18): a gen 5 host is a good
   host and must not be excluded from other lanes' searches.
 - **A descriptive pinned-H2D probe** (`bench/dq5/dq5_h2d_probe.py`, receipt `h2d.json`). It records:
   - a single synchronized 64 MiB copy;
@@ -41,7 +41,7 @@ neither, so the loss path is DQ3's.
   **It never gates.** Two gen 4 5090 hosts have read single/back-to-back efficiencies of 0.64 and 0.87–0.96, so which
   probe "is the link" is itself a reading, and a slow-but-gen-4 host is in band.
 - **The offer search:** `vast_pcie = {"min_gen": 4, "min_lanes": 16, "max_gen": 4}`, with no bandwidth floor
-  (adertha-agents#177 adds the ceiling) and `preflight_bandwidth: none`.
+  (a control-plane change adds the ceiling) and `preflight_bandwidth: none`.
 
 ## The rule
 
@@ -86,7 +86,7 @@ output on the six arm receipts of a box that passed that gate.
 
 ## Budget, guard, rehearsal
 
-- **Run:** one RTX 5090 on `vast:verified-secure`, gen 4 x16 by the band above. The guard is 1.0 h (DQ3's), at
+- **Run:** one RTX 5090 on the lane's host class, gen 4 x16 by the band above. The guard is 1.0 h (DQ3's), at
   $0.85/h, estimated **≤ $0.85**. This is the standing no-ask tier for a single run under $15 (#564).
 - **Pre-launch gate** (A2000, correctness and memory only, never timing). The first rehearsal (`dq5-a2000-rehearse-1`)
   found the width.max weakness above. The gate was added before any 5090 data existed.
@@ -100,3 +100,5 @@ output on the six arm receipts of a box that passed that gate.
 - Another card.
 - A capacity (sequence-length) boundary at gen 4. DQ4's bytes do not depend on the link.
 - Which H2D probe is "right".
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

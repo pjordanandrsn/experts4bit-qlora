@@ -48,8 +48,8 @@ autotuning in the scattermoe kernels. The cause is still not measured. This is o
 ## P15 on `tc1-5090-36`: the steady-state ordering replicates on a second host
 
 Amendment 9 asked P14 again on a different machine, with the harness and package byte-identical to `tc1-5090-35`'s (e4b pinned at
-`7c31b88`). The box was instance redacted-4341f727 on Vast machine 45501, an AMD Ryzen 9 3900X with driver 595.71.05; `tc1-5090-35` ran on
-machine 96642, an Intel Xeon E5-2698 v4. It cost $0.93, with receipts in [`receipts/tc1-5090-36/`](receipts/tc1-5090-36/). Every arm is
+`7c31b88`). The box was instance redacted-4341f727 on a rented host, an AMD Ryzen 9 3900X with driver 595.71.05; `tc1-5090-35` ran on
+A host, an Intel Xeon E5-2698 v4. It cost $0.93, with receipts in [`receipts/tc1-5090-36/`](receipts/tc1-5090-36/). Every arm is
 VALID.
 
 | arm | late window, median of steps 101..200 (s) | median of steps 11..200 (s) | sum of all 200 steps (s) | held-out at 200 |
@@ -59,7 +59,7 @@ VALID.
 | e4b matched fused (anchor, one draw) | 4.465 | 4.617 | 938 | 0.7675 |
 
 - **P15 is HELD.** The box's P14 line reads **0.901 [0.892, 0.910]**. That is inside [0.90, 1.10], the whole interval lies below 1.0,
-  and the machine differs from 96642. The late medians agree within 1.5 % (e4b) and 0.5 % (axolotl).
+  and the machine differs from a host. The late medians agree within 1.5 % (e4b) and 0.5 % (axolotl).
 - **The ordering holds on two hosts, and the size sits at the band's edge.** axolotl's scattermoe steps about 10 % faster than e4b as
   shipped here, against 9 % on the Xeon. The point ratio is 0.001 above the band's lower bound: a slightly larger axolotl lead would have
   left the band and FALSIFIED P15, with axolotl still faster. The 11..200 medians read 0.900 [0.890, 0.911].
