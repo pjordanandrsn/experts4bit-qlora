@@ -9,7 +9,8 @@
     OLMoE reading carries to the option.
   - **Q3 UNTESTED:** the option-on `g = 1` arms drifted 3.4 % between the run's halves (Amendment 1's self-pair bound is
     2 %), so the option's step-time cost and `moe_group=4`'s speed-up under it are not read.
-- **Docs, as the registration's consequence grants:** the option's docstring and the layer-major docstring now say that
-  `moe_group > 1` on OLMoE wants the fp32 router, with its cost not read. No default changes; no claim row.
+- **Docs, as the registration's consequence grants:** the option's docstring and the layer-major docstring will say that
+  `moe_group > 1` on OLMoE wants the fp32 router, with its cost not read, in a pull request right after this one (this
+  one merges the package exactly as the box installed it). No default changes; no claim row.
 - **The first box, `frp-olmoe-5090-1`,** stopped before any measurement: its package install did not finish within the
   runner's 2,400 s alarm. USD 0.701; the lane's spend is USD 1.234.

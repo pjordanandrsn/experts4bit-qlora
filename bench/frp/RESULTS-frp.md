@@ -92,7 +92,8 @@ As the registration's licence table words each reading (Amendment 1's rows where
 docstring (`experts4bit_qlora/engines/fp32_router.py`) and the layer-major docstring
 (`experts4bit_qlora/engines/layer_major.py`) say that `moe_group > 1` on OLMoE wants the option, that its step-time cost
 was not read, and that on Qwen3-30B-A3B the fp32 router costs held-out loss of its own (lane XNF). No default changes; no
-claim row.
+claim row. The two docstring edits land in their own pull request right after this one merges: this pull request merges
+exactly the package tree the box installed (`85278f28`), as AGENTS.md's merge-before-citation rule requires.
 
 ## What it does not show
 

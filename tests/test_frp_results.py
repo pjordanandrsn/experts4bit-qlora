@@ -34,8 +34,9 @@ KIT_SHA256 = {
     "bench/frp/frp_manifest_template.json": "fe820f31f07be0de3cec70be347412e4e689d4fe9b465c0e4935ec969d6ce898",
     "tests/test_frp_kit.py": "57b737904d2c227e0a2734fa5222a6da4f365b0cad526bd0e8a0f4a69e0556c9",
 }
-# the option's module as the launch commit shipped it (the box hashed what it installed; this tree's copy has since
-# gained the docstring lines the registration's consequence asks for)
+# the option's module as the launch commit shipped it (the box hashed what it installed; this pull request merges those
+# bytes unchanged, and the consequence's docstring lines follow in their own pull request)
+LAYER_MAJOR_AT_LAUNCH = "a0c91cf36a8f1087268d36b4faba8a9e6b35724fd7f1d3414380d25e40378684"
 FP32_ROUTER_AT_LAUNCH = "1f3b19d1a7fd7d033b0748352c5a472a718a3a06df3db0f67c8712f0bebff942"
 # staged copies of committed code outside the kit, by the tree path whose bytes they hold
 STAGED_CODE = {
@@ -212,8 +213,11 @@ def test_every_record_names_the_launch_commit_and_the_registered_stack():
         assert (ver["gpu"], ver["cc"]) == ("NVIDIA GeForce RTX 5090", [12, 0]), name
 
 
-def test_the_docstrings_carry_the_registered_consequence():
-    router = (REPO / "experts4bit_qlora" / "engines" / "fp32_router.py").read_text()
-    layer_major = (REPO / "experts4bit_qlora" / "engines" / "layer_major.py").read_text()
-    assert "On OLMoE, ``moe_group > 1`` wants this option" in router and "bench/frp/RESULTS-frp.md" in router
-    assert "``g > 1`` wants the fp32 router" in layer_major and "lane FRP" in layer_major and "lane XNF" in layer_major
+def test_this_pull_request_merges_the_package_the_box_installed():
+    """AGENTS.md, merge before citation: the feature pull request merges the package exactly as the box ran it; the
+    registered consequence's docstring lines follow in their own pull request (scripts/check_premerge_receipts.py
+    checks the whole package tree)."""
+    import hashlib
+    eng = REPO / "experts4bit_qlora" / "engines"
+    assert hashlib.sha256((eng / "fp32_router.py").read_bytes()).hexdigest() == FP32_ROUTER_AT_LAUNCH
+    assert hashlib.sha256((eng / "layer_major.py").read_bytes()).hexdigest() == LAYER_MAJOR_AT_LAUNCH
