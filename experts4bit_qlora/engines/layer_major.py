@@ -57,6 +57,9 @@ that holds an MoE block runs every group of g consecutive micro-batches as one u
   last-bit change in a router score near a top-k tie changes that token's experts. At ``g > 1`` the losses are therefore
   the model's own to rounding, not the stock forward's bytes, and the first-step guard records their difference in
   :data:`XMB_STATS` rather than refusing on it (it warns past :data:`XMB_WARN_REL`, a gross check).
+- Router precision. On OLMoE-1B-7B, ``g > 1`` wants the fp32 router (:mod:`experts4bit_qlora.engines.fp32_router`, opt-in):
+  under the stock bf16 router ``g = 4`` failed that gross check (lane XMF); under the option it passed the held-out check
+  (lane FRP), with its step-time cost not read. On Qwen3-30B-A3B the fp32 router costs held-out loss of its own (lane XNF).
 - Supported for the classes in :data:`XMB_SUPPORTED` (their decoder layers end ``residual + block(norm(residual))``); a layer
   with no expert block (a dense layer) runs per micro-batch as before. Refused: another class; dense offload (its per-layer
   hooks would close before the deferred block runs); a model with no expert block to defer; forward hooks on a decoder

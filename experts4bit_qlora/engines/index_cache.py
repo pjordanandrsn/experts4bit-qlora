@@ -53,6 +53,11 @@ unused: one upload per dispatch). The flag is read when a step starts, so a proc
 and off between steps. It needs grouped-nf4-gemm's upload memo and tile builder: a grouped-nf4-gemm without
 ``_UPLOAD_MEMO_SIZE``, ``_UPLOAD_MEMO``, ``build_group_tiles`` or ``_DGRAD_DEFAULT``, or ``GNF4_HOST_REUSE=0`` (the memo
 off), refuses with :class:`IndexCacheUnavailableError` rather than running a step the flag cannot change.
+
+**Measured** (lane BIX, ``bench/bix/RESULTS-bix.md``): on one GPU-bound RTX 5090 host, P140's layer-major step with
+``E4B_BACKWARD_PREFETCH=1`` and this flag ran 1.16-1.17x faster than with neither at ``moe_group=1`` (about 1.12x at
+``moe_group=4``), with the backward making no index upload and every identity check held; either flag alone changed
+nothing. One host only: the flag stays opt-in and no default uses it.
 """
 from __future__ import annotations
 
