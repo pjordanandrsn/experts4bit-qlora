@@ -91,7 +91,7 @@
   {
    "repo": "e4b",
    "path": "experts4bit_qlora/engines/layer_major.py",
-   "pattern": "index_cache.held(index_cache.capacity(cfg.num_hidden_layers, len(batches), g))"
+   "pattern": "index_cache.step_scope(cfg.num_hidden_layers, len(batches), g)"
   },
   {
    "repo": "e4b",

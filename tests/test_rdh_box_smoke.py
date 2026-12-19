@@ -32,6 +32,14 @@ RDH = REPO / "bench" / "rdh"
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_down_skip as tds  # noqa: E402
 
+
+@pytest.fixture(autouse=True)
+def _the_synchronous_staging_path(monkeypatch):
+    """This lane's registered stagings are the synchronous path's: backward prefetch and the backward index cache, on by
+    default in layer_major_step since lanes BIX (#2303) and BXS (#2307), are set off here."""
+    monkeypatch.setenv("E4B_BACKWARD_PREFETCH", "0")
+    monkeypatch.setenv("E4B_BACKWARD_INDEX_CACHE", "0")
+
 VOCAB = 97
 STEPS = 4
 
