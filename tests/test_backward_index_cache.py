@@ -35,6 +35,7 @@ import json
 import os
 import sys
 import types
+import warnings
 from unittest import mock
 
 import pytest
@@ -432,10 +433,15 @@ def test_a_mutant_that_does_not_trim_leaks_into_the_next_flag_off_step(ckpt, mon
 
 @pytest.mark.parametrize("value", ["0", "", "true", "yes", "2"])
 def test_only_one_is_explicit_and_unset_is_the_default(monkeypatch, value):
-    """Any set value but 1 is off; empty reads as unset, the default (tests/test_backward_defaults.py covers it)."""
+    """0 is off; empty and unrecognised values are the default; true / yes are explicit, as 1 is
+    (tests/test_backward_defaults.py covers every class)."""
+    monkeypatch.setattr(offload, "_FLAG_WARNED", set())
     monkeypatch.setenv(ENV, value)
-    assert index_cache.mode() == ("default" if not value.strip() else "off")
-    assert index_cache.requested() is (not value.strip())
+    want = {"0": "off", "": "default", "true": "explicit", "yes": "explicit", "2": "default"}[value]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)       # "2" warns: an unrecognised value
+        assert index_cache.mode() == want
+    assert index_cache.requested() is (want != "off")
     monkeypatch.setenv(ENV, " 1 ")
     assert index_cache.mode() == "explicit" and index_cache.requested()
 
@@ -570,5 +576,3 @@ def test_p140_memory_bound():
     # the steady step's entries fit the capacity at both moe_group values
     assert 192 * index_cache.PER_DISPATCH <= index_cache.capacity(48, 4, 1)
     assert (48 + 192) * 4 < index_cache.capacity(48, 4, 4)   # the first step's guards too, with room to spare
-
-

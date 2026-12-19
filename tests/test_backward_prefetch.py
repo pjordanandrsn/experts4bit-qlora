@@ -26,6 +26,7 @@ import json
 import os
 import sys
 import types
+import warnings
 
 import pytest
 import torch
@@ -524,11 +525,16 @@ def test_a_flag_turned_off_mid_run_leaves_nothing_in_flight(ckpt, monkeypatch):
 
 @pytest.mark.parametrize("value", [None, "0", "", "true", "yes", " 2"])
 def test_only_one_turns_it_on(monkeypatch, value):
+    """Outside a layer-major step: set on (1 / true / on / yes) is on; off, unset, empty or unrecognised is off (the
+    default is on only inside an offloaded layer_major_step; tests/test_backward_defaults.py covers the classes)."""
+    monkeypatch.setattr(offload, "_FLAG_WARNED", set())
     if value is None:
         monkeypatch.delenv(BPF_ENV, raising=False)
     else:
         monkeypatch.setenv(BPF_ENV, value)
-    assert not offload.backward_prefetch_requested()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)       # " 2" warns: an unrecognised value
+        assert offload.backward_prefetch_requested() is (value in ("true", "yes"))
     monkeypatch.setenv(BPF_ENV, " 1 ")
     assert offload.backward_prefetch_requested()
 
