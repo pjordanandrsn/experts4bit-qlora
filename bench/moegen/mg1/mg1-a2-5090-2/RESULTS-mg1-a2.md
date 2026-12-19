@@ -16,10 +16,10 @@ registered in #1075 before its box). Work item experts4bit-qlora#1049. Read 2026
 
 | run | box | outcome | cost |
 |---|---|---|---|
-| `mg1-a2-5090-1` | RTX 5090, machine 152169 (Ryzen 9 7900) | **refused at pre-flight before any work.** HF CDN 2.4 MB/s against the 20 MB/s floor, and the generic endpoints read 2.0 MB/s, so the host's network was slow, not only its route to Hugging Face. Nothing was staged ([launch.json](../mg1-a2-5090-1/launch.json)) | $0.069 |
-| `mg1-a2-5090-2` | RTX 5090, machine 151350 (Core Ultra 9 285K) | **the reading: ladder OOM.** The install, the tripwire, the recurrent kernels and the 67 GB fetch were all OK, and the runner printed `AMENDMENT 2 SHAPE (registered)`. The ladder then exited 1 with 0 rungs summarised ([summary](summary.txt), [ladder log](logs/ladder_qwen3_5.log), [launch.json](launch.json)) | $0.288 |
+| `mg1-a2-5090-1` | RTX 5090, a host (Ryzen 9 7900) | **refused at pre-flight before any work.** HF CDN 2.4 MB/s against the 20 MB/s floor, and the generic endpoints read 2.0 MB/s, so the host's network was slow, not only its route to Hugging Face. Nothing was staged ([launch.json](../mg1-a2-5090-1/launch.json)) | $0.069 |
+| `mg1-a2-5090-2` | RTX 5090, a host (Core Ultra 9 285K) | **the reading: ladder OOM.** The install, the tripwire, the recurrent kernels and the 67 GB fetch were all OK, and the runner printed `AMENDMENT 2 SHAPE (registered)`. The ladder then exited 1 with 0 rungs summarised ([summary](summary.txt), [ladder log](logs/ladder_qwen3_5.log), [launch.json](launch.json)) | $0.288 |
 
-Machine 151350 is the box that read MG1's PASS (`mg1-5090-2`), where tp1's fused arm trained Qwen3.6 resident.
+A host is the box that read MG1's PASS (`mg1-5090-2`), where tp1's fused arm trained Qwen3.6 resident.
 
 ## What ran before the OOM
 

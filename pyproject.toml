@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "experts4bit-qlora"
-version = "0.59.0"
+version = "0.60.0"
 description = "Fine-tune and serve large Mixture-of-Experts models on one GPU, with 4-bit experts in GPU memory, RAM or SSD."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -94,6 +94,12 @@ train = [
     "accelerate>=0.30",
     "safetensors>=0.4",
     "huggingface_hub>=0.23",
+    # The backward index cache (engines/index_cache.py) widens grouped-nf4-gemm's
+    # upload memo; without the package an offloaded layer_major_step runs without
+    # the cache. Same floor as [fast], held equal by
+    # tests/test_check_system_manifest_pin.py. Its wheel is pure Python and marks
+    # its triton dependency Linux-only, so [train] still installs on macOS.
+    "grouped-nf4-gemm>=0.43.0",
 ]
 # The HTTP serving shim (experts4bit_qlora.serve) — loader deps included so it installs without [train].
 serve = [

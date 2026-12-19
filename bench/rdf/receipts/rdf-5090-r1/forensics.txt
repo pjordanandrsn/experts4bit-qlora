@@ -1,0 +1,7 @@
+NVIDIA GeForce RTX 5090, 32607 MiB, 595.99.02, 12.0, 5, 16
+CPU(s):                                  64
+Vendor ID:                               GenuineIntel
+Model name:                              Intel(R) Xeon(R) 676X
+               total        used        free      shared  buff/cache   available
+Mem:             754           5         673           0          75         745
+overlay         200G  1.7M  200G   1% /

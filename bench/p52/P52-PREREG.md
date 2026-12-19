@@ -1,6 +1,6 @@
 # P52 — THE GEMMA-4 GATE, RUN PROPERLY: the bar fixed first, measured on held-out prompts (pre-registered 2026-09-19 ~14:50Z, before any box is rented)
 
-Work item: adertha-agents#110. Owner instruction, 2026-09-19: re-run the gate without the two contaminations below.
+Work item: a control-plane change. Owner instruction, 2026-09-19: re-run the gate without the two contaminations below.
 
 ## Why this lane exists
 
@@ -63,3 +63,5 @@ Two families, two fetches (49 GB + 13 GB), four arms, two reference passes over 
 
 `RESULTS-p52.md`: **G2 HOLDS** (gpt-oss 0.0217 vs 0.0222, -2.1 % — the bar transfers, so the rest is readable); **G1 REFUTED** (the Gemma anchor moved -19.8 % while gpt-oss moved 2 % — the family is the unstable thing, not the sets — so everything is read on held-out alone); **G3 THE GATE FAILS** (0.1319 nats / top-1 0.874 against ≤ 0.10 and ≥ 0.93, missing on both axes and on the more favourable set); **G4 HOLDS** (1.39× at matched bytes, against 1.44× on the committed set). **Decision: documented option, no default, no quoted position — the gate is now RUN AND NOT PASSED.**
 
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

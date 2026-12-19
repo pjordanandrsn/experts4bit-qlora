@@ -8,7 +8,7 @@
   "expected_result": "receipts .../__TPEAK_RUN_ID__/tc1/: the two tripwire lines, tokens.json, receipts/{fd8,pre8,fd32,pre32,cd8,cl8,f32a8,keep8,ref8}.json, tpeak_verdict.json, summary.txt, versions.txt, forensics.txt, logs/.",
   "success_criteria": "both tripwires pass, the nine arms run, the reducer writes tpeak_verdict.json; the receipts are fetched and the box is torn down.",
   "failure_criteria": "a pin other than the registered one or a failed tripwire (box rc 9); the model fetch (10), the dataset (30), the packing (31), a first arm that leaves no receipt (32) or fewer than nine arm receipts (11), which the driver reports as 26; a box under the disk floor (13); dud box; the deadline.",
-  "provider": "vast:verified-secure",
+  "provider": "__FILLED_AT_LAUNCH__ (the provider and any host pins or exclusions are private: the launch manifest, never committed)",
   "gpu": "RTX 5090",
   "image": "pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel",
   "usd_per_hour": 1.0,

@@ -57,7 +57,7 @@ A MoE's weights are mostly experts, and each token touches only its top-k of the
 ## Install
 
 ```bash
-pip install "experts4bit-qlora[train]"   # host-RAM training route: loader + pinned-host expert streaming; no kernel package needed
+pip install "experts4bit-qlora[train]"   # host-RAM training route: loader + pinned-host expert streaming (+ grouped-nf4-gemm for the backward index cache)
 pip install "experts4bit-qlora[fast]"    # residency/NVMe/fast-kernel route: + grouped-nf4-gemm for the residency engines and NVMe arenas
 ```
 

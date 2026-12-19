@@ -8,7 +8,7 @@ Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendmen
 grouped-nf4-gemm at `b670e61`, the merge of grouped-nf4-gemm#438. It cost $0.42, and teardown is complete. The receipt reads ALARM
 for one reason: the provider's instance listing answered HTTP 429 at teardown, so the launcher retried until the box was proven
 gone. The workload finished, and all eight arms were fetched. An earlier draw, `tc1-5090-37`, failed pre-flight (10 MB/s
-download on machine 136851) for $0.02 and ran nothing.
+download on a host) for $0.02 and ran nothing.
 
 **What differs between the two sides.** Each arm is Qwen3-30B-A3B at the field recipe, N = 20, and the sides differ only in two
 environment variables:

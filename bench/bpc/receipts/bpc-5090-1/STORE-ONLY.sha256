@@ -1,0 +1,54 @@
+# bpc-5090-1: kept only in the private receipt store, byte-exact; receipts are never rewritten.
+# sha256, then the file's path within this run's receipt.
+
+# the launcher's record of what this box installed. Its package tree, 29dffcf6 (main's with the change), was never on
+# main's first-parent history: the results took the change out, and main's package moved after the launch (#2296,
+# #2304, #2308), so scripts/check_premerge_receipts.py refuses it, as it should: this run is void for citation
+# (AGENTS.md section 10). RESULTS-bpc.md reports its readings as observations and cites none of them.
+425df7fdb1f05ce8cd5ba9e7e7dd49d203e7c9b21a9c9b4596d9c17a406e999a  registration.json
+
+# the installed-package list (pip freeze): its numpy line carries a conda build path under a home directory, which
+# the public tree's path rule refuses on an added line
+0daf02232cf5d7f411e0f944d5edcbcc6f196cbda3737f2ef31d5f18c2196bb8  versions.txt
+
+# the run's markers
+9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa  TC1_EXIT_CODE.972d57f359c2ea9688afe5eeb485b28fdc0801aeb0b16537badfc926be3ce4d8
+d3ffd3d513bf3e35ac7fede5b8202f42e72ea2caec179a6551c477e752ca70f5  TC1_RUN_NONCE
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  TC1_SUCCESS.972d57f359c2ea9688afe5eeb485b28fdc0801aeb0b16537badfc926be3ce4d8
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  TP_DONE.972d57f359c2ea9688afe5eeb485b28fdc0801aeb0b16537badfc926be3ce4d8
+
+# the shared driver's manifest of the five domain datasets: this lane reads none of them
+38b3508f2d0bb51c7217cfd6768a4866a5b300a158631a7803016c1f9883a9e3  ds_manifest.json
+
+# the staged data slice, alpaca train[:400]: its sha256 is the registration's, and the box checked it (summary.txt's
+# BPC_DATA line); Part B, which would read it, did not run
+68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5  data.json
+
+# Python's bytecode cache of staged code, written on the box when the runner imported it
+3eadf4bd60046eec03e45092a7b298cf76103c5207a730dd079d3f9566e5ac7d  __pycache__/bpc_micro.cpython-311.pyc
+78a678b3041a4eda2995c438d49f9563b07f6e31fd268e4e7b5cc46a3e6897a3  __pycache__/host_facts.cpython-311.pyc
+5658bc09c5246ca6a820283dc647b656e97a027ffb79597121b3695753575cb2  __pycache__/p140_box.cpython-311.pyc
+
+# staged copies of committed code, each with the bytes of its file at the launch commit 04973cd1
+# same bytes: bench/common/host_facts.py
+a7acfa7ed6425b5f0dd0c30ad1f4e43701ac9cb6969668dc7fa38ab01bbe1077  host_facts.py
+# same bytes: bench/flagship-matrix/drivers/n9_datasets.py
+7c6653bf6dd94c307112567638f2dcc0905b71cbde5667cf3ca859f5f6793544  n9_datasets.py
+# same bytes: bench/p140/p140_box.py
+47e887de17a3827e503199a4fba18464f7012290d23e81d0a5ed2b82cde7368a  p140_box.py
+# same bytes: bench/tc1/tc1_arm.py
+434c77c17720944e5564706f4615742f9fdc675e1a9ac57b51c3e2efbffe17c0  tc1_arm.py
+# same bytes: bench/tc1/tc1_reduce.py
+81d4f25c117016a8f205f52718bc34fd249559b95c7724bd6ebc216d517259ea  tc1_reduce.py
+# same bytes: bench/tc1/tc1_run.sh
+7f00c93dbc74953fa7ae105945705947efaa77ba782943d9f4f3c486f4de86ba  tc1_run.sh
+# same bytes: bench/tp4/tp4_alpaca.py
+34761911c2a6986bffbcb72d3ebb5ce56d54834bb2285fec8a6f0b996562535d  tp4_alpaca.py
+
+# staged copies of this lane's kit: each is the file of that name in bench/bpc/ of this tree, byte for byte, as at
+# the launch commit 04973cd1 (registration/bpc); tests/test_bpc_results.py checks them against the tree
+22304fd01eb72eb6575f848e7fa4d1da0cf2595de9f56f1dd9ede5bfdec47a59  bpc_micro.py
+fcb41c485bdb764abcb84e29108608d81079afa6a520aa6cb16353a23aed419c  bpc_reduce.py
+85529303a841dbda471c29a147fb25cfddfc828ccc67bfaf903246edc3fd5c46  bpc_run.sh
+ec3ff9e0965f1d3367bfbbca9e215eb1384d95ea778854455a8580506f6a3cfb  bph_box.py
+829cc6f3da94bcad876981ff4a1a7f4019343088e095cedc5e22c1dbe775f79d  bph_reduce.py

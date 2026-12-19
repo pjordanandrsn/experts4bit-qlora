@@ -106,5 +106,5 @@ hook v6 → v7) and the kernels (grouped-nf4-gemm 0.33.0 → 0.33.7).
     manifests; and `SHA256SUMS`. All 19 files are byte-identical to the store's, and re-running `p83_reduce.py` over
     them gives the run's `verdict.json` exactly.
   - [`receipts/p83-prove-1/`](receipts/p83-prove-1/): the proof's summary, versions, stamps and forensics.
-- **In the adertha receipt store:** `receipts/experts4bit-qlora/2026-09-29/p83-{prove-1,5090-1}/` (commits `ed6045f`,
+- **In the receipt store:** `receipts/experts4bit-qlora/2026-09-29/p83-{prove-1,5090-1}/` (commits `ed6045f`,
   `16da612`), with each run's `receipt.json` and `teardown-proof.json`, and the fetched runs with `logs/`.

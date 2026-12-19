@@ -8,7 +8,7 @@
   "expected_result": "receipts .../frl-step-mixtral-h100nvl-1/tc1/: the frl tripwire line, the fetch decoder line, receipts/step_{R,T}_{b,f}_{1689,2711,3733}_1.json and step_{R,T}_{b,f}_1689_2.json, htg_family.env, frl_verdict.json, summary.txt, versions.txt, forensics.txt, logs/.",
   "success_criteria": "the tripwire passes, the sixteen processes run, the reducer writes frl_verdict.json; the receipts are fetched and the box is torn down.",
   "failure_criteria": "a staged family file other than mixtral's, a grouped-nf4-gemm commit other than the pin, an e4b commit other than the launch commit, another transformers or bitsandbytes, a router other than the cited lines, the kernels package importable, or a missing CPU kernel (box rc 9); less than 160 GB free (13); the br decoder check, or the model fetch after 3 attempts (10), the bake (31), a failed first step (32) or fewer than sixteen receipts (11), which the driver reports as 26; dud box; the deadline.",
-  "provider": "vast:verified-secure",
+  "provider": "__FILLED_AT_LAUNCH__ (the provider and any host pins or exclusions are private: the launch manifest, never committed)",
   "gpu": "H100 NVL",
   "image": "pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel",
   "usd_per_hour": 3.5,

@@ -11,7 +11,7 @@ grouped-nf4-gemm at `34da93d`, `flash-linear-attention==0.5.2`, `causal-conv1d==
 
 ## The reading (`p105-5090-1`)
 
-One RTX 5090 (sm_120, driver 595.91.07) on an Intel Xeon E5-2696 v4, Vast machine 152323 (pre-flight 112.4 MB/s).
+One RTX 5090 (sm_120, driver 595.91.07) on an Intel Xeon E5-2696 v4, a rented host (pre-flight 112.4 MB/s).
 $0.3686, 2,478 s; destroyed and proven absent at 2026-10-03T07:26:57Z.
 
 **Premise per phase (the registered sets):**
@@ -82,8 +82,8 @@ DeltaNet saving is 3.3 ms of a 26.7 ms step.
 
 | run | status | machine | cost | note |
 |---|---|---:|---:|---|
-| `p105-prove-1` | OK, PROVED | 96642 | $0.0594 | premise t 11, f 9, fc 9 |
-| `p105-5090-1` | **OK, SUPPORTED** | 152323 | $0.3686 | the reading, 2,478 s |
+| `p105-prove-1` | OK, PROVED | A host | $0.0594 | premise t 11, f 9, fc 9 |
+| `p105-5090-1` | **OK, SUPPORTED** | A host | $0.3686 | the reading, 2,478 s |
 
 - **The lane: $0.4280.**
 - **The kernel question across its three lanes: $0.6137** (P103 $0.1330, P104 $0.0527, P105 $0.4280).
@@ -95,4 +95,4 @@ Receipts (`receipts/p105-5090-1/`):
 - `work/bake.json` and the teardown proof;
 - `SHA256SUMS` over every file the box wrote.
 
-The launcher's receipts and ledger rows are in the receipt store (adertha-receipts `72d2e50`, `1386fff`).
+The launcher's receipts and ledger rows are in the receipt store (the receipt store `72d2e50`, `1386fff`).

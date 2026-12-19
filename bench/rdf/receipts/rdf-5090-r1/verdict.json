@@ -1,0 +1,753 @@
+{
+ "Q": {
+  "Q1": {
+   "S": [
+    1.0023400709174843,
+    0.9972870772184366
+   ],
+   "arm": "B",
+   "band": "IN_BAND",
+   "band_range": [
+    0.97,
+    1.03
+   ],
+   "direction": "SAME"
+  },
+  "Q2": {
+   "S": [
+    1.3130464134247906,
+    1.3004150506396077
+   ],
+   "arm": "C",
+   "band": "IN_BAND",
+   "band_range": [
+    1.281,
+    1.361
+   ],
+   "direction": "FASTER"
+  },
+  "Q3": {
+   "S": [
+    1.3323647575372717,
+    1.3175896591615712
+   ],
+   "arm": "D",
+   "band": "BELOW",
+   "band_range": [
+    1.374,
+    1.46
+   ],
+   "direction": "FASTER"
+  },
+  "Q4": {
+   "S": [
+    1.0583733923673702,
+    1.0496203130994295
+   ],
+   "arm": "E",
+   "band": "IN_BAND",
+   "band_range": [
+    1.048,
+    1.114
+   ],
+   "direction": "FASTER"
+  }
+ },
+ "Q5": {
+  "B": {
+   "R": [
+    1.0092525119035447,
+    1.0003178134670834
+   ],
+   "S_RDH": [
+    0.9931509301145827,
+    0.9969702266541248
+   ],
+   "bar": [
+    0.9417475728155339,
+    1.0618556701030928
+   ],
+   "verdict": "SAME"
+  },
+  "C": {
+   "R": [
+    0.941622346552471,
+    0.9325189104187789
+   ],
+   "S_RDH": [
+    1.3944512024722029,
+    1.3945186913749692
+   ],
+   "bar": [
+    0.9417475728155339,
+    1.0618556701030928
+   ],
+   "verdict": "SMALLER"
+  },
+  "D": {
+   "R": [
+    0.8552622258429614,
+    0.8481243885272745
+   ],
+   "S_RDH": [
+    1.5578435680636658,
+    1.5535335111038366
+   ],
+   "bar": [
+    0.9417475728155339,
+    1.0618556701030928
+   ],
+   "verdict": "SMALLER"
+  },
+  "E": {
+   "R": [
+    0.8576377622567957,
+    0.8481320003907
+   ],
+   "S_RDH": [
+    1.2340564267860092,
+    1.2375671624415916
+   ],
+   "bar": [
+    0.9417475728155339,
+    1.0618556701030928
+   ],
+   "verdict": "SMALLER"
+  }
+ },
+ "cpu_loop": {
+  "floor": 30.0,
+  "mops": 40.49,
+  "python": 311,
+  "reads": [
+   34.37,
+   36.57,
+   40.49
+  ]
+ },
+ "cpu_loop_post": {
+  "floor": 30.0,
+  "mops": 41.57,
+  "python": 311,
+  "reads": [
+   35.43,
+   38.16,
+   41.57
+  ]
+ },
+ "lane": "RDF",
+ "n_layers": 48,
+ "new_version": "0.59.0",
+ "reasons": [],
+ "rehearsal": false,
+ "reporting": {
+  "S_B_position1": {
+   "1": 1.0346579460867793,
+   "2": 1.0241707594636476,
+   "both": 1.0304159538539497
+  },
+  "heldout": {
+   "1": 1.108026242814958,
+   "2": 1.1074457131326199,
+   "3": 1.1075878646224737,
+   "4": 1.1000967845320702,
+   "5": 1.102017104625702,
+   "6": 1.0969248916953802,
+   "7": 1.1076464261859655,
+   "8": 1.114683285355568
+  },
+  "peak": {
+   "A": {
+    "max": 9242309632,
+    "max_without_stash": 7984018432
+   },
+   "B": {
+    "max": 7785894400,
+    "max_without_stash": 7785894400
+   },
+   "B_minus_A_MiB": -1388.94580078125,
+   "B_minus_A_without_stash_MiB": -188.94580078125,
+   "C": {
+    "max": 9317154816,
+    "max_without_stash": 8512538112
+   },
+   "D": {
+    "max": 9317154816,
+    "max_without_stash": 8512993792
+   },
+   "E": {
+    "max": 8866924544,
+    "max_without_stash": 7796929024
+   }
+  },
+  "rdh_M": {
+   "A": {
+    "1": 2.9394775815017056,
+    "2": 2.9297301225014962
+   },
+   "B": {
+    "1": 2.959749109999393,
+    "2": 2.9386335160015733
+   },
+   "C": {
+    "1": 2.107981675006158,
+    "2": 2.100889819994336
+   },
+   "D": {
+    "1": 1.8868888004944893,
+    "2": 1.8858493244988495
+   },
+   "E": {
+    "1": 2.381963674997678,
+    "2": 2.36733020349493
+   }
+  },
+  "segments": {
+   "1": {
+    "adapter_sha_snapshot": "505f1b1c45517969cd7f5c7536a901dd2f11fec47570ef5a836d235bfbb625ca",
+    "h2d": {
+     "ceiling_pageable_gbps": 25.13403360957952,
+     "ceiling_pinned_gbps": 30.641991075067555,
+     "pcie": "NVIDIA GeForce RTX 5090, 5, 5, 16, 16"
+    },
+    "hybrid_train_imported": false,
+    "load_s": 26.6,
+    "qkv_fused": 0,
+    "release": "A",
+    "xmb_guard_max_rel_diff": null
+   },
+   "2": {
+    "adapter_sha_snapshot": "505f1b1c45517969cd7f5c7536a901dd2f11fec47570ef5a836d235bfbb625ca",
+    "h2d": {
+     "ceiling_pageable_gbps": 25.298732846892012,
+     "ceiling_pinned_gbps": 32.013207755033854,
+     "pcie": "NVIDIA GeForce RTX 5090, 5, 5, 16, 16"
+    },
+    "hybrid_train_imported": false,
+    "load_s": 30.5,
+    "qkv_fused": 0,
+    "release": "N",
+    "xmb_guard_max_rel_diff": 0.009420458309198486
+   },
+   "3": {
+    "adapter_sha_snapshot": "505f1b1c45517969cd7f5c7536a901dd2f11fec47570ef5a836d235bfbb625ca",
+    "h2d": {
+     "ceiling_pageable_gbps": 24.32220111437694,
+     "ceiling_pinned_gbps": 34.70759044808758,
+     "pcie": "NVIDIA GeForce RTX 5090, 5, 5, 16, 16"
+    },
+    "hybrid_train_imported": false,
+    "load_s": 26.1,
+    "qkv_fused": 0,
+    "release": "N",
+    "xmb_guard_max_rel_diff": 0.009420458309198486
+   },
+   "4": {
+    "adapter_sha_snapshot": "505f1b1c45517969cd7f5c7536a901dd2f11fec47570ef5a836d235bfbb625ca",
+    "h2d": {
+     "ceiling_pageable_gbps": 25.20205308092772,
+     "ceiling_pinned_gbps": 33.025650447341526,
+     "pcie": "NVIDIA GeForce RTX 5090, 5, 5, 16, 16"
+    },
+    "hybrid_train_imported": false,
+    "load_s": 25.1,
+    "qkv_fused": 0,
+    "release": "A",
+    "xmb_guard_max_rel_diff": null
+   },
+   "5": {
+    "adapter_sha_snapshot": "505f1b1c45517969cd7f5c7536a901dd2f11fec47570ef5a836d235bfbb625ca",
+    "h2d": {
+     "ceiling_pageable_gbps": 25.184491837410572,
+     "ceiling_pinned_gbps": 32.58485047267352,
+     "pcie": "NVIDIA GeForce RTX 5090, 5, 5, 16, 16"
+    },
+    "hybrid_train_imported": false,
+    "load_s": 25.7,
+    "qkv_fused": 0,
+    "release": "N",
+    "xmb_guard_max_rel_diff": 0.009420458309198486
+   },
+   "6": {
+    "adapter_sha_snapshot": "505f1b1c45517969cd7f5c7536a901dd2f11fec47570ef5a836d235bfbb625ca",
+    "h2d": {
+     "ceiling_pageable_gbps": 23.94237076287464,
+     "ceiling_pinned_gbps": 34.162490022289276,
+     "pcie": "NVIDIA GeForce RTX 5090, 5, 5, 16, 16"
+    },
+    "hybrid_train_imported": false,
+    "load_s": 25.6,
+    "qkv_fused": 0,
+    "release": "A",
+    "xmb_guard_max_rel_diff": null
+   },
+   "7": {
+    "adapter_sha_snapshot": "505f1b1c45517969cd7f5c7536a901dd2f11fec47570ef5a836d235bfbb625ca",
+    "h2d": {
+     "ceiling_pageable_gbps": 24.320054230736424,
+     "ceiling_pinned_gbps": 30.61601024354368,
+     "pcie": "NVIDIA GeForce RTX 5090, 5, 5, 16, 16"
+    },
+    "hybrid_train_imported": false,
+    "load_s": 30.7,
+    "qkv_fused": 0,
+    "release": "A",
+    "xmb_guard_max_rel_diff": null
+   },
+   "8": {
+    "adapter_sha_snapshot": "505f1b1c45517969cd7f5c7536a901dd2f11fec47570ef5a836d235bfbb625ca",
+    "h2d": {
+     "ceiling_pageable_gbps": 25.634597545906676,
+     "ceiling_pinned_gbps": 41.08252438236982,
+     "pcie": "NVIDIA GeForce RTX 5090, 5, 5, 16, 16"
+    },
+    "hybrid_train_imported": false,
+    "load_s": 27.0,
+    "qkv_fused": 0,
+    "release": "N",
+    "xmb_guard_max_rel_diff": 0.009420458309198486
+   }
+  },
+  "snapshot_equal_across_releases": true,
+  "step0": {
+   "A_equals_B": true,
+   "C_equals_B": false
+  },
+  "within_release": {
+   "1": {
+    "B/C": 1.3191855560872163,
+    "B/D": 1.331562611010837,
+    "B/E": 1.0555419941315214,
+    "C/D": 1.0147334725615318
+   },
+   "2": {
+    "B/C": 1.3116322002215035,
+    "B/D": 1.3366553983351677,
+    "B/E": 1.0616478485007645,
+    "C/D": 1.0154703961996363
+   },
+   "both": {
+    "B/C": 1.3183117233675912,
+    "B/D": 1.3354607975386044,
+    "B/E": 1.0591916371165249,
+    "C/D": 1.0148547306438647
+   },
+   "rpx": {
+    "B/C": 1.4252,
+    "B/D": 1.7708,
+    "B/E": 1.2399,
+    "C/D": 1.2383
+   }
+  }
+ },
+ "rss": {
+  "1": {
+   "outcome": "returned 0",
+   "release": "A",
+   "ru_maxrss_kib": 85300804,
+   "segment": 1,
+   "status": {
+    "RssAnon": 3552956416,
+    "RssFile": 530579456,
+    "RssShmem": 22129741824,
+    "VmHWM": 87348023296,
+    "VmRSS": 26213277696
+   }
+  },
+  "2": {
+   "outcome": "returned 0",
+   "release": "N",
+   "ru_maxrss_kib": 84961244,
+   "segment": 2,
+   "status": {
+    "RssAnon": 3878711296,
+    "RssFile": 531361792,
+    "RssShmem": 22129741824,
+    "VmHWM": 87000313856,
+    "VmRSS": 26539814912
+   }
+  },
+  "3": {
+   "outcome": "returned 0",
+   "release": "N",
+   "ru_maxrss_kib": 85124860,
+   "segment": 3,
+   "status": {
+    "RssAnon": 3315621888,
+    "RssFile": 499359744,
+    "RssShmem": 22129741824,
+    "VmHWM": 87167856640,
+    "VmRSS": 25944723456
+   }
+  },
+  "4": {
+   "outcome": "returned 0",
+   "release": "A",
+   "ru_maxrss_kib": 85666252,
+   "segment": 4,
+   "status": {
+    "RssAnon": 3894185984,
+    "RssFile": 497152000,
+    "RssShmem": 22129741824,
+    "VmHWM": 87722242048,
+    "VmRSS": 26521079808
+   }
+  },
+  "5": {
+   "outcome": "returned 0",
+   "release": "N",
+   "ru_maxrss_kib": 85330404,
+   "segment": 5,
+   "status": {
+    "RssAnon": 3504988160,
+    "RssFile": 499707904,
+    "RssShmem": 22129741824,
+    "VmHWM": 87378333696,
+    "VmRSS": 26134437888
+   }
+  },
+  "6": {
+   "outcome": "returned 0",
+   "release": "A",
+   "ru_maxrss_kib": 85695500,
+   "segment": 6,
+   "status": {
+    "RssAnon": 3866128384,
+    "RssFile": 496926720,
+    "RssShmem": 22129741824,
+    "VmHWM": 87752192000,
+    "VmRSS": 26492796928
+   }
+  },
+  "7": {
+   "outcome": "returned 0",
+   "release": "A",
+   "ru_maxrss_kib": 84827132,
+   "segment": 7,
+   "status": {
+    "RssAnon": 3689078784,
+    "RssFile": 496996352,
+    "RssShmem": 22129741824,
+    "VmHWM": 86862983168,
+    "VmRSS": 26315816960
+   }
+  },
+  "8": {
+   "outcome": "returned 0",
+   "release": "N",
+   "ru_maxrss_kib": 85507344,
+   "segment": 8,
+   "status": {
+    "RssAnon": 3652644864,
+    "RssFile": 499367936,
+    "RssShmem": 22129741824,
+    "VmHWM": 87559520256,
+    "VmRSS": 26281754624
+   }
+  }
+ },
+ "rss_peak": {
+  "1": {
+   "ended": "process gone",
+   "interval_s": 5.0,
+   "last_vmhwm": 87348023296,
+   "peak": {
+    "RssAnon": 2776367104,
+    "RssFile": 54781308928,
+    "RssShmem": 20026298368,
+    "VmHWM": 78623215616,
+    "VmRSS": 77583974400,
+    "t_s": 25.0
+   },
+   "pid": 1429,
+   "samples": 29,
+   "segment": 1
+  },
+  "2": {
+   "ended": "process gone",
+   "interval_s": 5.0,
+   "last_vmhwm": 87000313856,
+   "peak": {
+    "RssAnon": 2602106880,
+    "RssFile": 57197027328,
+    "RssShmem": 21277523968,
+    "VmHWM": 81607987200,
+    "VmRSS": 81076658176,
+    "t_s": 30.0
+   },
+   "pid": 2185,
+   "samples": 28,
+   "segment": 2
+  },
+  "3": {
+   "ended": "process gone",
+   "interval_s": 5.0,
+   "last_vmhwm": 87167856640,
+   "peak": {
+    "RssAnon": 2528894976,
+    "RssFile": 55989194752,
+    "RssShmem": 20479283200,
+    "VmHWM": 80133472256,
+    "VmRSS": 78997372928,
+    "t_s": 25.0
+   },
+   "pid": 2635,
+   "samples": 26,
+   "segment": 3
+  },
+  "4": {
+   "ended": "process exited",
+   "interval_s": 5.0,
+   "last_vmhwm": 87722242048,
+   "peak": {
+    "RssAnon": 3457884160,
+    "RssFile": 58405236736,
+    "RssShmem": 21385252864,
+    "VmHWM": 84026163200,
+    "VmRSS": 83248373760,
+    "t_s": 25.0
+   },
+   "pid": 3029,
+   "samples": 26,
+   "segment": 4
+  },
+  "5": {
+   "ended": "process gone",
+   "interval_s": 5.0,
+   "last_vmhwm": 87378333696,
+   "peak": {
+    "RssAnon": 2966081536,
+    "RssFile": 56803110912,
+    "RssShmem": 20932268032,
+    "VmHWM": 80701460480,
+    "VmRSS": 80701460480,
+    "t_s": 25.0
+   },
+   "pid": 3427,
+   "samples": 26,
+   "segment": 5
+  },
+  "6": {
+   "ended": "process exited",
+   "interval_s": 5.0,
+   "last_vmhwm": 87752192000,
+   "peak": {
+    "RssAnon": 3189399552,
+    "RssFile": 57197211648,
+    "RssShmem": 20932268032,
+    "VmHWM": 82369228800,
+    "VmRSS": 81318879232,
+    "t_s": 25.0
+   },
+   "pid": 3821,
+   "samples": 26,
+   "segment": 6
+  },
+  "7": {
+   "ended": "process exited",
+   "interval_s": 5.0,
+   "last_vmhwm": 86862983168,
+   "peak": {
+    "RssAnon": 2254962688,
+    "RssFile": 57197088768,
+    "RssShmem": 20932268032,
+    "VmHWM": 81486106624,
+    "VmRSS": 80384319488,
+    "t_s": 30.0
+   },
+   "pid": 4213,
+   "samples": 27,
+   "segment": 7
+  },
+  "8": {
+   "ended": "process gone",
+   "interval_s": 5.0,
+   "last_vmhwm": 87559520256,
+   "peak": {
+    "RssAnon": 3209388032,
+    "RssFile": 54780985344,
+    "RssShmem": 20026298368,
+    "VmHWM": 78792146944,
+    "VmRSS": 78016671744,
+    "t_s": 25.0
+   },
+   "pid": 4605,
+   "samples": 26,
+   "segment": 8
+  }
+ },
+ "speed": {
+  "M": {
+   "A": {
+    "1": 1.5577807284935261,
+    "2": 1.5431139029969927
+   },
+   "B": {
+    "1": 1.554143921501236,
+    "2": 1.5473116399953142
+   },
+   "C": {
+    "1": 1.1863866444982705,
+    "2": 1.1866318389947992
+   },
+   "D": {
+    "1": 1.1691848795016995,
+    "2": 1.171164248495188
+   },
+   "E": {
+    "1": 1.471863087004749,
+    "2": 1.4701639095001156
+   }
+  },
+  "S": {
+   "B": {
+    "1": 1.0023400709174843,
+    "2": 0.9972870772184366
+   },
+   "C": {
+    "1": 1.3130464134247906,
+    "2": 1.3004150506396077
+   },
+   "D": {
+    "1": 1.3323647575372717,
+    "2": 1.3175896591615712
+   },
+   "E": {
+    "1": 1.0583733923673702,
+    "2": 1.0496203130994295
+   }
+  },
+  "segment_medians": {
+   "1": {
+    "A": 1.5667867544907494
+   },
+   "2": {
+    "B": 1.5525439220073167,
+    "C": 1.184183170000324,
+    "D": 1.1687649084997247,
+    "E": 1.4722059564955998
+   },
+   "3": {
+    "B": 1.5571625130032771,
+    "C": 1.1891033424981288,
+    "D": 1.1710775020037545,
+    "E": 1.471182987501379
+   },
+   "4": {
+    "A": 1.5441123975033406
+   },
+   "5": {
+    "B": 1.555541373003507,
+    "C": 1.1885328339994885,
+    "D": 1.173883682495216,
+    "E": 1.4711678765015677
+   },
+   "6": {
+    "A": 1.5469441144960001
+   },
+   "7": {
+    "A": 1.5404710340008023
+   },
+   "8": {
+    "B": 1.5451859114982653,
+    "C": 1.182051520991081,
+    "D": 1.163765739504015,
+    "E": 1.4659176190034486
+   }
+  },
+  "self_pairs": [
+   {
+    "arm": "A",
+    "inside": true,
+    "ratio": 0.9855281154742856,
+    "segments": [
+     4,
+     1
+    ]
+   },
+   {
+    "arm": "A",
+    "inside": true,
+    "ratio": 0.9958155692668272,
+    "segments": [
+     7,
+     6
+    ]
+   },
+   {
+    "arm": "B",
+    "inside": true,
+    "ratio": 1.0029748536775622,
+    "segments": [
+     3,
+     2
+    ]
+   },
+   {
+    "arm": "B",
+    "inside": true,
+    "ratio": 0.9933428569082371,
+    "segments": [
+     8,
+     5
+    ]
+   },
+   {
+    "arm": "C",
+    "inside": true,
+    "ratio": 1.0041549083135537,
+    "segments": [
+     3,
+     2
+    ]
+   },
+   {
+    "arm": "C",
+    "inside": true,
+    "ratio": 0.9945467951553365,
+    "segments": [
+     8,
+     5
+    ]
+   },
+   {
+    "arm": "D",
+    "inside": true,
+    "ratio": 1.0019786643894009,
+    "segments": [
+     3,
+     2
+    ]
+   },
+   {
+    "arm": "D",
+    "inside": true,
+    "ratio": 0.9913807959493107,
+    "segments": [
+     8,
+     5
+    ]
+   },
+   {
+    "arm": "E",
+    "inside": true,
+    "ratio": 0.9993051454589575,
+    "segments": [
+     3,
+     2
+    ]
+   },
+   {
+    "arm": "E",
+    "inside": true,
+    "ratio": 0.9964312315528503,
+    "segments": [
+     8,
+     5
+    ]
+   }
+  ],
+  "self_pairs_inside": true
+ },
+ "verdict": "VALID"
+}

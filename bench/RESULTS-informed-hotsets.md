@@ -10,7 +10,7 @@ tokens, greedy-deterministic). Pod driver: `bench/informed_hotsets_pod.sh`.
 
 ## Informed vs naive — decode scales with coverage on every model tried here (thin-link hosts)
 
-**gpt-oss-20b** (RunPod A5000, dual Xeon Gold 6342; receipts
+**gpt-oss-20b** (rented A5000, dual Xeon Gold 6342; receipts
 `bench/receipts-informed-20260720/`):
 
 | cell | coverage of routed selections | decode tok/s | vs cold floor |
@@ -20,7 +20,7 @@ tokens, greedy-deterministic). Pod driver: `bench/informed_hotsets_pod.sh`.
 | K=4 **informed** | 42.9 % | 0.805 | **+56 %** |
 | K=8 **informed** | 66.7 % | 1.135 | **+120 %** |
 
-**Gemma-4-26B-A4B** (RunPod L40S, EPYC 9354, same-box pair; receipts
+**Gemma-4-26B-A4B** (rented L40S, EPYC 9354, same-box pair; receipts
 `bench/receipts-gemma-informed-20260720/`):
 
 | cell | coverage | decode tok/s |

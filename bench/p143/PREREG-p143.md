@@ -67,7 +67,7 @@ W16 graphs untouched. Step 2 still measures W16, as asked. The serve-throughput 
 
 ## Amendment 1 (2026-10-18, after `p143-5090-1`)
 
-**What happened.** `p143-5090-1` (machine 40521) read HARNESS_ERROR, rc 34, $0.008. The refusals, install, tripwire and
+**What happened.** `p143-5090-1` read HARNESS_ERROR, rc 34, $0.008. The refusals, install, tripwire and
 premise passed (19 passed). `p143_bench.py` stopped before timing any arm. `Fp8PagedKV.rewind` only moves a sequence
 back and refuses a forward move (`rewind forward (layer 0: 256 -> 640)`), and the bench took its contexts ascending
 after filling slot 0 to 4096. No arm was timed, so no data was seen. It is the lane's **strike 1**: one more paid
@@ -382,3 +382,5 @@ The reducer's self-test (33 cases) includes **A2's real first block**, which rea
   - It no longer uses A2's self-matching `pgrep`.
   - `tests/test_lane_liveness.py` runs its real poll loop and launch handshake.
 - **Approval:** the standing rule. Review by planner-incubation or serve-throughput, then the maintainer's final pass.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

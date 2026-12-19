@@ -19,15 +19,15 @@ holds. The key that cut the first attempt is retired, since that attempt's head 
 | `GPU-<8-4-4-4-12 hex>` (nvidia-smi's uuid), or its first 8 hex | `GPU-redacted-<8 hex>` |
 | `"uuid": "<8-4-4-4-12 hex>"` (torch's form) | `"uuid": "redacted-<8 hex>"` |
 | `"vast_instance_id": <digits>` | `"vast_instance_id": "instance-redacted-<8 hex>"` |
-| `Vast instance <digits>`, `box <digits>`, `vast <digits>` | `Vast instance redacted-<8 hex>`, `box redacted-<8 hex>`, ... |
+| `rented instance <digits>`, `box <digits>`, `the provider <digits>` | `rented instance redacted-<8 hex>`, `box redacted-<8 hex>`, ... |
 | `instance<digits>`, `box<digits>` (glued) | `instance-redacted-<8 hex>`, `box-redacted-<8 hex>` |
-| `sshN.vast.ai:<port>` | `ssh-redacted-<8 hex>` |
+| `sshN.<provider domain>:<port>` | `ssh-redacted-<8 hex>` |
 | a rented box's public IPv4 | `ip-redacted-<8 hex>` |
 | a home directory, an agent's scratch directory | `<home>`, `<scratch>` |
 
 - **Values, not shapes.** The transform (`scripts/redact_receipt_ids.py`) takes the private store's token map: every
   value the store records for every box it rented, plus the few that only the public tree ever recorded. It replaces
-  each value where it is unambiguous: a GPU UUID anywhere, an instance id only after an id word (instance, vast, box,
+  each value where it is unambiguous: a GPU UUID anywhere, an instance id only after an id word (instance, a rented host, box,
   contract, container, provider, list_after) within 48 characters. Seven files name ids without the word, in tables
   and lists, so the word is not required there (`ID_FILES`: CHANGELOG.md, docs/claims.json, the P40 and P55
   registrations, and three RESULTS files). A number inside a longer number or a float is never touched.

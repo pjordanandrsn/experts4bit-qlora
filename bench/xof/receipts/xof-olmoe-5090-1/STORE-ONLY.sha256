@@ -1,0 +1,61 @@
+# xof-olmoe-5090-1: kept only in the private receipt store, byte-exact; receipts are never rewritten.
+# sha256, then the file's path within this run's receipt.
+
+# the installed-package list (pip freeze): its numpy line carries a conda build path under a home directory, which
+# the public tree's path rule refuses on an added line
+c8414c0fa80cb247a340f83e0ed1fa5ab9cabe2a434c9c9f579146eed8a79863  versions.txt
+
+# carries carriage returns from the download's progress output
+235b2d8da25c07cbda8f265f98516aa8df9d1d65b60890a741fe14b98ddf8fbb  logs/fetch.log
+
+# the run's markers
+9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa  TC1_EXIT_CODE.5f5d71fc29dcd1ac4b94c76d0e1840d38531a5f0f4ece5d01fa919df51847f5f
+7a35d9e1cd59d85d7a2ddb744c8175b080a9bfa6d3fc5aebb856bb52d6ff8bfe  TC1_RUN_NONCE
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  TC1_SUCCESS.5f5d71fc29dcd1ac4b94c76d0e1840d38531a5f0f4ece5d01fa919df51847f5f
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  TP_DONE.5f5d71fc29dcd1ac4b94c76d0e1840d38531a5f0f4ece5d01fa919df51847f5f
+
+# the shared driver's manifest of the five domain datasets: this lane reads none of them
+38b3508f2d0bb51c7217cfd6768a4866a5b300a158631a7803016c1f9883a9e3  ds_manifest.json
+
+# the staged data slice, alpaca train[:400]: its sha256 is the registration's, and the box checked it before the
+# fetch (summary.txt's XOF_DATA line)
+68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5  data.json
+
+# Python's bytecode cache of staged code, written on the box when the processes imported it
+77cd510d36ea3eb3f0a4100511a2926ef42f61d2ec163b3589953fdc5fda978d  __pycache__/frl_router.cpython-311.pyc
+53430ebd5eb9e7049e16bc433662492e41292015d8bc24d22eb0896571e5445e  __pycache__/p140_box.cpython-311.pyc
+6a03f7c8ca1b258abdcbd0bdae1205fb553729af1593fa6f84110d31f354c479  __pycache__/xfr_box.cpython-311.pyc
+29b261e68041ee389462ca6f8a1d415706e38c25db42305bc7abbb82a88f1af5  __pycache__/xmb_box.cpython-311.pyc
+35c6fc401e82fb5e832ff0633a0e04b06bf01eda88779d8cf57e270e150717f4  __pycache__/xnf_box.cpython-311.pyc
+f1d0d766d2afc42057f80500321719f0597d90d3df16d21e29c4fb98f03ad9f5  __pycache__/xnf_reduce.cpython-311.pyc
+d2eb979192a30b2943272d63b75bc99260e0503d97af3d862d6e7b180c3550ed  __pycache__/xof_reduce.cpython-311.pyc
+
+# staged copies of committed code, each with the bytes of its file on main at this pull request's base
+# same bytes: bench/frl/frl_router.py
+d7626f7760fd7a8fdf17f2a14120f930ddf80514c97b68bede4062f6738b8d7d  frl_router.py
+# same bytes: bench/flagship-matrix/drivers/n9_datasets.py
+7c6653bf6dd94c307112567638f2dcc0905b71cbde5667cf3ca859f5f6793544  n9_datasets.py
+# same bytes: bench/p140/p140_box.py
+47e887de17a3827e503199a4fba18464f7012290d23e81d0a5ed2b82cde7368a  p140_box.py
+# same bytes: bench/tc1/tc1_arm.py
+434c77c17720944e5564706f4615742f9fdc675e1a9ac57b51c3e2efbffe17c0  tc1_arm.py
+# same bytes: bench/tc1/tc1_reduce.py
+81d4f25c117016a8f205f52718bc34fd249559b95c7724bd6ebc216d517259ea  tc1_reduce.py
+# same bytes: bench/tc1/tc1_run.sh
+7f00c93dbc74953fa7ae105945705947efaa77ba782943d9f4f3c486f4de86ba  tc1_run.sh
+# same bytes: bench/tp4/tp4_alpaca.py
+34761911c2a6986bffbcb72d3ebb5ce56d54834bb2285fec8a6f0b996562535d  tp4_alpaca.py
+# same bytes: bench/xfr/xfr_box.py
+eda30bfff5c4a56a0bd5d7bddce50483f9b9b74dd209cdd67223abc3d538b64e  xfr_box.py
+# same bytes: bench/xmb/xmb_box.py
+ca889a865a149f7175f6a127320bea49a9fa84ea5a6c7868d9efde6de975dfd2  xmb_box.py
+# same bytes: bench/xnf/xnf_box.py
+5e0f89ae56f384504db50f4f3426fd31164b16d5ed65435a508e0048b1acfcfd  xnf_box.py
+# same bytes: bench/xnf/xnf_reduce.py
+219302d3e5dbc5be63494533054c0181e0c76d881c38e97705977fbdd6ea4e4d  xnf_reduce.py
+
+# staged copies of this lane's kit: each is the file of that name in bench/xof/ of this tree, byte for byte, as at
+# the launch commit 121d5536 (registration/xof); tests/test_xof_results.py checks them against the tree
+2e041d319517724a90b2c5c603f5802efebc360bea61786de634e44b87e05077  xof_box.py
+33f083e494ad49f78e469f39dac7a1fcc82df468f970097d843647a71bf4306c  xof_reduce.py
+80f4dcd862e5b3f417c9129eec1632e938b9d82f320a2f84d93d078654a744bf  xof_run.sh

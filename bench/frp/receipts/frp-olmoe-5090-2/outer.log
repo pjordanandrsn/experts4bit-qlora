@@ -1,0 +1,92 @@
+KNOBS e4b=5da94d9917e026baeb411fa3025584a771f94e36 gnf4=30adb1bfa76f95f9ce4a4c29734b8f36de907eca model=allenai/OLMoE-1B-7B-0924-Instruct@7f1c97f440f06ce36705e4f2b843edb5925f4498 min_disk_gb=60 min_ram_gb=64
+CUDA_PROBE ok torch=2.8.0+cu128 cc=12.0 name=NVIDIA_GeForce_RTX_5090
+FRP_DATA staged, sha256 68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5 (registered)
+NVIDIA GeForce RTX 5090, 32607 MiB, 595.99.02, 5, 16
+CPU(s):                                  64
+Model name:                              Intel(R) Xeon(R) 676X
+MemTotal:       791325236 kB
+MemAvailable:   780161912 kB
+overlay         100G  3.6M  100G   1% /
+[2026-12-18T20:43:49Z] frp: install: gnf4 @30adb1bfa76f95f9ce4a4c29734b8f36de907eca + e4b @5da94d9917e026baeb411fa3025584a771f94e36, transformers 5.18.0, bitsandbytes 0.50.2, huggingface_hub < 2
+frp tripwire OK 0.59.0 0.51.0 2.8.0+cu128 5.18.0 NVIDIA GeForce RTX 5090 (12, 0)
+frp_reduce self-test OK (32 cases)
+frp_box self-test OK (4 cases)
+premise rc=0: 109 passed in 19.47s
+premise ok (109 passed, none skipped)
+[2026-12-18T20:45:06Z] frp: fetch allenai/OLMoE-1B-7B-0924-Instruct @7f1c97f440f06ce36705e4f2b843edb5925f4498
+FETCH allenai/OLMoE-1B-7B-0924-Instruct@7f1c97f440f06ce36705e4f2b843edb5925f4498 13G
+[2026-12-18T20:46:18Z] frp: the pkg process: the load, the warm-up and its arms
+box pkg rc=0
+FRP_LOAD {"process": "pkg", "class": "OlmoeForCausalLM", "seconds": 6.2, "n_fast": 16, "n_offloaded": 16}
+XMB_WARMUP {"moe_group": 1, "losses": [1.2563098669052124, 1.7482417821884155, 1.4099457263946533, 1.6555625200271606], "stagings": 112, "guard": null}
+XMB_WARMUP {"moe_group": 2, "losses": [1.2563098669052124, 1.7482417821884155, 1.4099457263946533, 1.6555625200271606], "stagings": 176, "guard": {"moe_group": 2, "equal": true, "max_abs_diff": 0.0, "max_rel_diff": 0.0, "grouped": [1.2563098669052124, 1.7482417821884155, 1.4099457263946533, 1.6555625200271606], "stock": [1.2563098669052124, 1.7482417821884155, 1.4099457263946533, 1.655562520027160
+XMB_WARMUP {"moe_group": 4, "losses": [1.2563098669052124, 1.7482417821884155, 1.4099457263946533, 1.6555625200271606], "stagings": 176, "guard": {"moe_group": 4, "equal": true, "max_abs_diff": 0.0, "max_rel_diff": 0.0, "grouped": [1.2563098669052124, 1.7482417821884155, 1.4099457263946533, 1.6555625200271606], "stock": [1.2563098669052124, 1.7482417821884155, 1.4099457263946533, 1.655562520027160
+FRP_ARM {"tag": "P1-01", "moe_group": 1, "option": true, "heldout": 1.0213848664425313, "oom": null, "error": null}
+FRP_ARM {"tag": "P4-01", "moe_group": 4, "option": true, "heldout": 1.0270449123345315, "oom": null, "error": null}
+FRP_ARM {"tag": "B1-01", "moe_group": 1, "option": false, "heldout": 1.0183617626316845, "oom": null, "error": null}
+FRP_ARM {"tag": "B1-02", "moe_group": 1, "option": false, "heldout": 1.0175982844084501, "oom": null, "error": null}
+FRP_ARM {"tag": "P4-02", "moe_group": 4, "option": true, "heldout": 1.0190069335512817, "oom": null, "error": null}
+FRP_ARM {"tag": "P1-02", "moe_group": 1, "option": true, "heldout": 1.0230751540511847, "oom": null, "error": null}
+FRP_ARM {"tag": "P1-03", "moe_group": 1, "option": true, "heldout": 1.0349425305612385, "oom": null, "error": null}
+FRP_ARM {"tag": "P4-03", "moe_group": 4, "option": true, "heldout": 1.0177994892001152, "oom": null, "error": null}
+FRP_ARM {"tag": "B1-03", "moe_group": 1, "option": false, "heldout": 1.0271875984035432, "oom": null, "error": null}
+FRP_ARM {"tag": "B1-04", "moe_group": 1, "option": false, "heldout": 1.0206461949273944, "oom": null, "error": null}
+FRP_ARM {"tag": "P4-04", "moe_group": 4, "option": true, "heldout": 1.0209615058265626, "oom": null, "error": null}
+FRP_ARM {"tag": "P1-04", "moe_group": 1, "option": true, "heldout": 1.0186320394277573, "oom": null, "error": null}
+FRP_ARM {"tag": "P1-05", "moe_group": 1, "option": true, "heldout": 1.0275345388799906, "oom": null, "error": null}
+FRP_ARM {"tag": "P4-05", "moe_group": 4, "option": true, "heldout": 1.0248330221511424, "oom": null, "error": null}
+FRP_ARM {"tag": "B1-05", "moe_group": 1, "option": false, "heldout": 1.0216677631251514, "oom": null, "error": null}
+FRP_ARM {"tag": "B1-06", "moe_group": 1, "option": false, "heldout": 1.0179072665050626, "oom": null, "error": null}
+FRP_ARM {"tag": "P4-06", "moe_group": 4, "option": true, "heldout": 1.0278226360678673, "oom": null, "error": null}
+FRP_ARM {"tag": "P1-06", "moe_group": 1, "option": true, "heldout": 1.015680257230997, "oom": null, "error": null}
+FRP_ARM {"tag": "P1-07", "moe_group": 1, "option": true, "heldout": 1.0229445043951273, "oom": null, "error": null}
+FRP_ARM {"tag": "P4-07", "moe_group": 4, "option": true, "heldout": 1.024570144712925, "oom": null, "error": null}
+FRP_ARM {"tag": "B1-07", "moe_group": 1, "option": false, "heldout": 1.016845850739628, "oom": null, "error": null}
+FRP_ARM {"tag": "B1-08", "moe_group": 1, "option": false, "heldout": 1.0183531516231596, "oom": null, "error": null}
+FRP_ARM {"tag": "P4-08", "moe_group": 4, "option": true, "heldout": 1.0247573186643422, "oom": null, "error": null}
+FRP_ARM {"tag": "P1-08", "moe_group": 1, "option": true, "heldout": 1.014188404660672, "oom": null, "error": null}
+FRP_ARM {"tag": "P1-09", "moe_group": 1, "option": true, "heldout": 1.0234550256282091, "oom": null, "error": null}
+FRP_ARM {"tag": "P4-09", "moe_group": 4, "option": true, "heldout": 1.0238296152092516, "oom": null, "error": null}
+FRP_ARM {"tag": "B1-09", "moe_group": 1, "option": false, "heldout": 1.0185919511131942, "oom": null, "error": null}
+FRP_ARM {"tag": "B1-10", "moe_group": 1, "option": false, "heldout": 1.0175688597373664, "oom": null, "error": null}
+FRP_ARM {"tag": "P4-10", "moe_group": 4, "option": true, "heldout": 1.0173155018128455, "oom": null, "error": null}
+FRP_ARM {"tag": "P1-10", "moe_group": 1, "option": true, "heldout": 1.0184414722025394, "oom": null, "error": null}
+FRP_ARM {"tag": "P1-11", "moe_group": 1, "option": true, "heldout": 1.0184577889740467, "oom": null, "error": null}
+FRP_ARM {"tag": "P4-11", "moe_group": 4, "option": true, "heldout": 1.0249460800550878, "oom": null, "error": null}
+FRP_ARM {"tag": "B1-11", "moe_group": 1, "option": false, "heldout": 1.019466470927, "oom": null, "error": null}
+FRP_ARM {"tag": "B1-12", "moe_group": 1, "option": false, "heldout": 1.0204061712138355, "oom": null, "error": null}
+FRP_ARM {"tag": "P4-12", "moe_group": 4, "option": true, "heldout": 1.0197252719663084, "oom": null, "error": null}
+FRP_ARM {"tag": "P1-12", "moe_group": 1, "option": true, "heldout": 1.0172693822532892, "oom": null, "error": null}
+FRP_ARM {"tag": "P1-13", "moe_group": 1, "option": true, "heldout": 1.0192806962877512, "oom": null, "error": null}
+FRP_ARM {"tag": "P4-13", "moe_group": 4, "option": true, "heldout": 1.0160042964853346, "oom": null, "error": null}
+FRP_ARM {"tag": "B1-13", "moe_group": 1, "option": false, "heldout": 1.0247811507433653, "oom": null, "error": null}
+FRP_ARM {"tag": "B1-14", "moe_group": 1, "option": false, "heldout": 1.0225256402045488, "oom": null, "error": null}
+FRP_ARM {"tag": "P4-14", "moe_group": 4, "option": true, "heldout": 1.031959445681423, "oom": null, "error": null}
+FRP_ARM {"tag": "P1-14", "moe_group": 1, "option": true, "heldout": 1.0145936966873705, "oom": null, "error": null}
+FRP_ARM {"tag": "P1-15", "moe_group": 1, "option": true, "heldout": 1.0269804545678198, "oom": null, "error": null}
+FRP_ARM {"tag": "P4-15", "moe_group": 4, "option": true, "heldout": 1.0195647762157023, "oom": null, "error": null}
+FRP_ARM {"tag": "B1-15", "moe_group": 1, "option": false, "heldout": 1.0123576438054442, "oom": null, "error": null}
+FRP_ARM {"tag": "B1-16", "moe_group": 1, "option": false, "heldout": 1.0252538942731917, "oom": null, "error": null}
+FRP_ARM {"tag": "P4-16", "moe_group": 4, "option": true, "heldout": 1.025126185733825, "oom": null, "error": null}
+FRP_ARM {"tag": "P1-16", "moe_group": 1, "option": true, "heldout": 1.0242138504981995, "oom": null, "error": null}
+FRP_ARM {"tag": "P1-17", "moe_group": 1, "option": true, "heldout": 1.0216823522932827, "oom": null, "error": null}
+FRP_ARM {"tag": "P4-17", "moe_group": 4, "option": true, "heldout": 1.0211161230690777, "oom": null, "error": null}
+FRP_ARM {"tag": "B1-17", "moe_group": 1, "option": false, "heldout": 1.0153629635460675, "oom": null, "error": null}
+FRP_ARM {"tag": "B1-18", "moe_group": 1, "option": false, "heldout": 1.018218123819679, "oom": null, "error": null}
+FRP_ARM {"tag": "P4-18", "moe_group": 4, "option": true, "heldout": 1.0271774702705443, "oom": null, "error": null}
+FRP_ARM {"tag": "P1-18", "moe_group": 1, "option": true, "heldout": 1.0288347825407982, "oom": null, "error": null}
+FRP_ARM {"tag": "P1-19", "moe_group": 1, "option": true, "heldout": 1.0181904970668256, "oom": null, "error": null}
+FRP_ARM {"tag": "P4-19", "moe_group": 4, "option": true, "heldout": 1.01979394024238, "oom": null, "error": null}
+FRP_ARM {"tag": "B1-19", "moe_group": 1, "option": false, "heldout": 1.0177003657445312, "oom": null, "error": null}
+FRP_ARM {"tag": "B1-20", "moe_group": 1, "option": false, "heldout": 1.0174438655376434, "oom": null, "error": null}
+FRP_ARM {"tag": "P4-20", "moe_group": 4, "option": true, "heldout": 1.0191475339233875, "oom": null, "error": null}
+FRP_ARM {"tag": "P1-20", "moe_group": 1, "option": true, "heldout": 1.0173788503743708, "oom": null, "error": null}
+[2026-12-18T21:01:44Z] frp: the frl process: the load, the warm-up and its arms
+box frl rc=0
+FRP_LOAD {"process": "frl", "class": "OlmoeForCausalLM", "seconds": 6.6, "n_fast": 16, "n_offloaded": 16}
+XMB_WARMUP {"moe_group": 1, "losses": [1.2563098669052124, 1.7482417821884155, 1.4099457263946533, 1.6555625200271606], "stagings": 112, "guard": null}
+XMB_WARMUP {"moe_group": 2, "losses": [1.2563098669052124, 1.7482417821884155, 1.4099457263946533, 1.6555625200271606], "stagings": 176, "guard": {"moe_group": 2, "equal": true, "max_abs_diff": 0.0, "max_rel_diff": 0.0, "grouped": [1.2563098669052124, 1.7482417821884155, 1.4099457263946533, 1.6555625200271606], "stock": [1.2563098669052124, 1.7482417821884155, 1.4099457263946533, 1.655562520027160
+XMB_WARMUP {"moe_group": 4, "losses": [1.2563098669052124, 1.7482417821884155, 1.4099457263946533, 1.6555625200271606], "stagings": 176, "guard": {"moe_group": 4, "equal": true, "max_abs_diff": 0.0, "max_rel_diff": 0.0, "grouped": [1.2563098669052124, 1.7482417821884155, 1.4099457263946533, 1.6555625200271606], "stock": [1.2563098669052124, 1.7482417821884155, 1.4099457263946533, 1.655562520027160
+FRP_ARM {"tag": "F1-01", "moe_group": 1, "option": true, "heldout": 1.025687170214951, "oom": null, "error": null}
+FRP_ARM {"tag": "F4-01", "moe_group": 4, "option": true, "heldout": 1.0186125482432544, "oom": null, "error": null}
+FRP_VERDICT {"verdict": "READ", "q1": "PASSES", "q2": "BYTE_EQUAL", "q3_cost": "UNTESTED", "q3_g4": "UNTESTED", "reasons": []}

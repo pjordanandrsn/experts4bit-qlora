@@ -37,7 +37,7 @@ python bench/hybrid-g9/step_decomp.py --model /root/qwen3-30b \
 ```
 
 Batched KV append rides the flipped default (#220); nothing may pass
-`--kv-per-seq`. Host: the reference EPYC + RTX 5090 vast class, NUMA
+`--kv-per-seq`. Host: the reference EPYC + RTX 5090 rented class, NUMA
 pre-gate (triad ≥ 150 GB/s) as before.
 
 ## Gates (before any attribution number is read)
@@ -80,3 +80,5 @@ B arms). The BAR FORMULA is fixed now, before attribution:
 `t5b_verdict.py`, self-tested both directions per phase, committed
 with the instruments before the box is rented. Receipts in
 `receipts-t5b/`.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

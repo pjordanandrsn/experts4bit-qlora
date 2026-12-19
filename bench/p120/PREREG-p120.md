@@ -112,7 +112,7 @@ does not apply to the proof's model; its timings are not a reading.
 
 ## Budget and STOP rules
 
-- **Proof:** one RTX 5090 (Vast verified/secure), guard 0.75 h at ≤ $0.75/h, estimate $0.5625.
+- **Proof:** one RTX 5090 (rented), guard 0.75 h at ≤ $0.75/h, estimate $0.5625.
 - **Reading:** one RTX 5090, guard 1.5 h at ≤ $0.75/h, estimate $1.125. Expected about 40 minutes, most of it the
   61 GB fetch; the box itself about 8.
 - **Lane ceiling:** $3.00, inside the owner's $15 no-ask tier.
@@ -146,3 +146,5 @@ Fetched to the run directory's `p120/` and committed to `bench/p120/receipts/<ru
 - `SHA256SUMS`.
 
 `RESULTS-p120.md` is written from those files.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

@@ -163,7 +163,11 @@ def cpu_box(monkeypatch, tmp_path):
     torch.use_deterministic_algorithms(False)
 
 
-def test_the_box_and_the_reducer_end_to_end(cpu_box):
+def test_the_box_and_the_reducer_end_to_end(cpu_box, monkeypatch):
+    # DSK registers the synchronous path's stagings: backward prefetch and the backward index cache, on by default in an
+    # offloaded layer_major_step since lanes BIX (#2303) and BXS (#2307), are set off for this test
+    monkeypatch.setenv("E4B_BACKWARD_PREFETCH", "0")
+    monkeypatch.setenv("E4B_BACKWARD_INDEX_CACHE", "0")
     box, red, model, tmp = cpu_box
     out = tmp / "out"
     out.mkdir()

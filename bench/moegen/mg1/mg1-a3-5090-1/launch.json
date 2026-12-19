@@ -16,5 +16,5 @@
  "vast_hf_cdn_mb_s": "93.2",
  "notes": "guard pid 32442 armed at 2026-10-05T00:47:01Z",
  "teardown_reason": "completion",
- "source": "adertha receipts store, receipts/experts4bit-qlora/2026-10-05/mg1-a3-5090-1/receipt.json (fields copied verbatim)"
+ "source": "the receipt store, receipts/experts4bit-qlora/2026-10-05/mg1-a3-5090-1/receipt.json (fields copied verbatim)"
 }

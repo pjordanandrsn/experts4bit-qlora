@@ -20,7 +20,7 @@ with SC1's int4_sched levers, on `Qwen/Qwen3-30B-A3B` @ `ad44e77`.
 
 ## The reading (`p113-5090-1`)
 
-**Host:** one RTX 5090 (sm_120, driver 580.178.04) on an AMD Ryzen 9 7900 (124 GiB RAM), Vast instance redacted-ea888163 (machine 152169).
+**Host:** one RTX 5090 (sm_120, driver 580.178.04) on an AMD Ryzen 9 7900 (124 GiB RAM), rented instance redacted-ea888163.
 **Cost:** $0.4710 by the provider's invoice, including the 64.8 GB checkpoint download. Teardown was proven at
 09:56:34Z.
 
@@ -88,4 +88,4 @@ $1.8130 in all.
 
 **Receipts** are in `receipts/p113-5090-1/`, with `SHA256SUMS`: the six arm receipts, `verdict.json`, `summary.txt`,
 `forensics.txt`, `versions.txt`, `prompts.json`, `bake.json`, the logs (force-added) and the teardown proof. The
-launcher's receipt is in adertha-receipts `6a6f632`; its ledger row landed with `35e7d00`.
+launcher's receipt is in the receipt store `6a6f632`; its ledger row landed with `35e7d00`.

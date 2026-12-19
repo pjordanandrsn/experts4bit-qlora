@@ -148,7 +148,7 @@ It does not compare against bo6c's pack, which does not exist.
 
 ## Budget and STOP rules
 
-- **One box, RTX 5090 (Vast verified/secure), ≤ 5 h wallclock, estimate ≤ $3.30 at $0.66/h; lane ceiling $6,
+- **One box, RTX 5090 (rented), ≤ 5 h wallclock, estimate ≤ $3.30 at $0.66/h; lane ceiling $6,
   hard stop $8** (the owner's figure). Expected shape, from P37's and P39's timings: install ~8 min, bf16 fetch
   ~15, bake ~5, the two NF4 arms ~8, `build1` + dump ~60, the four candidate arms ~45, `build2` ~55, reduce ~2
   — about 3.2 h, with the artifact fetch overlapped.
@@ -160,10 +160,10 @@ It does not compare against bo6c's pack, which does not exist.
   `P55X_DRIVE_DRYRUN=1` run of the driver before launch. This is a deliberate, stated deviation, not an
   oversight.
 - **STOP-0 (K0, before any fetch)** — a GPU that is not a 5090, free disk on `/root` under
-  `P55X_MIN_DISK_GB` (200; the working set is ~110 GB and a Vast instance's container overlay is not the
+  `P55X_MIN_DISK_GB` (200; the working set is ~110 GB and a rented instance's container overlay is not the
   machine disk it was ordered on), or an **upload probe under `P55X_MIN_UP_MBS` (8 MB/s)**: refuse with rc 13
   before anything is fetched. The upload floor is this lane's own, and it exists because the lane's product is
-  15.2 GiB of bytes that have to leave the box: consumer-hosted Vast boxes have been measured at 0.2–0.5 MB/s
+  15.2 GiB of bytes that have to leave the box: consumer-hosted rented boxes have been measured at 0.2–0.5 MB/s
   in the push direction, at which rate the artifact would need 11 hours. 8 MB/s is a disaster detector — 32 min
   for the artifact — not a throughput estimate, and the probe's own reading is recorded whatever it says.
 - **STOP-1** — arms 1–2 outside 0.01 ppl of bo6c's box: recorded, the lane continues, within-box deltas only.
@@ -212,7 +212,7 @@ pre-registration that quietly acquires a better story after the fact is not a pr
 
 **What the section above said.** That `p54-fqkv-1` had proven the path that morning, so a separate proving
 run "adds nothing". **That was wrong when written and I did not check it.** Two launcher commits landed
-*after* p54 ran — adertha#125 (the pre-flight now measures free disk with a real `df -Pk` on the box, and
+*after* p54 ran — a control-plane change (the pre-flight now measures free disk with a real `df -Pk` on the box, and
 probes the **Hugging Face CDN** specifically at a 20 MB/s floor) and #124 (host-limited refusals name the
 machine). Both touch the rental path. "P54 proved it" had stopped being true of the code that would run,
 and the standing rule wanted a proving run on its own terms anyway.
@@ -230,8 +230,8 @@ both invisible to `bash -n` and to every test that existed:
    rejects `--no-compress` with a usage error. The probe's transfer never ran, and the lane reported
    **`upload 0.00 MB/s`** on a box with 99.3 MB/s of measured CDN egress. Under STOP-0 as written, that
    reading would have **refused a perfectly good box** — a floor that can only say no.
-2. The Vast image prints a two-line login banner ahead of the command's output, so values read by line
-   number came back as `"Welcome to vast.ai..."` and `0`. Same family as the ssh banner fused to a curl
+2. The the provider image prints a two-line login banner ahead of the command's output, so values read by line
+   number came back as `"Welcome to a rented host..."` and `0`. Same family as the ssh banner fused to a curl
    HTTP status.
 
 And a third, in the proving script itself: it ended in `exit 0` regardless, so the receipt recorded
@@ -264,7 +264,7 @@ registered run, and written plainly because it is a change made *after* seeing a
 that lets my run proceed — the shape of an amendment that deserves suspicion.
 
 **The measurement.** `p55x-prove-2` (RTX 5090, $0.0143, torn down with proof): rsync rc 0, the full
-268,435,456 bytes, **6.40 MB/s**, 320 GB free, and the marker parsing returning real values through the Vast
+268,435,456 bytes, **6.40 MB/s**, 320 GB free, and the marker parsing returning real values through a rented host
 banner. At that rate the 15.2 GiB pack takes **~41 minutes**, which is comfortable inside a 5 h guard and
 overlaps the gate arms. The house WAN is 2.5 Gbps, so this is the **box's egress**, not the controller's
 downlink.
@@ -301,3 +301,5 @@ from it rather than from a probe.
 **What does not change.** The 200 GB disk floor, every arm, every prediction, the K8 budget, `min_rows`,
 damping, and the decision rule. STOP-0 still refuses before any checkpoint is fetched; it refuses at a
 defensible place now.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

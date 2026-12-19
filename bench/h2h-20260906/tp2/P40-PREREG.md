@@ -44,7 +44,7 @@ P1 Granite & OLMoE: both frameworks train; ratio in [0.9, 1.3] (host-bound at �
 200-step curves beyond P38; time-to-target (no per-family target is registrable without data); Unsloth expert offload (does not exist); any change to tp1 verdicts; serving.
 
 ### Box, order, cost, failure classes
-One Vast.ai RTX 5090 (tp1's spec: ≥ 320 GB disk, ≥ 98 GB host RAM, ≥ 40 MB/s pre-flight; cuda-12.8 image; hard-kill guard 10 h; HARD $35 cap, expected ≈ 6–7 h ≈ $5). Downloads per family, freed after the family (tp1's pattern). Failure classes write stubs with the vocabulary above; the lane never coerces a refusal. Amendments are dated entries below, before the data they touch.
+One rented RTX 5090 (tp1's spec: ≥ 320 GB disk, ≥ 98 GB host RAM, ≥ 40 MB/s pre-flight; cuda-12.8 image; hard-kill guard 10 h; HARD $35 cap, expected ≈ 6–7 h ≈ $5). Downloads per family, freed after the family (tp1's pattern). Failure classes write stubs with the vocabulary above; the lane never coerces a refusal. Amendments are dated entries below, before the data they touch.
 
 ### Amendments
 - **Amendment 1 (2026-09-05 23:00Z, before any box is rented):** the Fixture line above wrote `AdamW lr 2e-4, batch 1 × accum 4, bf16 autocast`; P38 as run (and its pre-registration) used **lr 1e-4, batch 1, accum 1, bf16 compute with no autocast context**. tp2's fixture is P38's exactly, for every family (`tp2_run.sh` defaults `TP2_LR=1e-4 TP2_ACCUM=1 TP2_AUTOCAST=0`), so the Qwen3 anchor is a same-fixture repeat and P2 reads against 1.413 as registered. Wall estimate drops to ≈ 2 h (one row per step). No other line changes.
@@ -52,3 +52,5 @@ One Vast.ai RTX 5090 (tp1's spec: ≥ 320 GB disk, ≥ 98 GB host RAM, ≥ 40 MB
 ### Launch log
 - 22:33Z launched from the mini (`/tmp/tp2`, queue → `tp2_all.sh`). First box **redacted-b53d1d77** (ip-redacted-fe8fb0de): pre-flight 41 MB/s on the first sample, **39 MB/s on the run-length sample → SLOW BOX, destroyed (teardown proven, remaining = [])**; the launcher exits after a re-roll (rc=1) rather than looping, so the queue was re-run by hand at 22:40Z: box **redacted-58fcc395** rented. No amendment (nothing in the lane changed).
 - 22:45Z box **redacted-58fcc395** (ip-redacted-f63465dd, 56 MB/s): **BOX REFUSED by the train anchor (rc=3)** — `h2d.self_pair 1.0985 > 1.03` (host-to-device bandwidth not repeatable within the strict tolerance); flops 191.56 TFLOPS (1.034× ref), launch self-pair 1.0069, class `pcie-full/launch-fast`. The registered anchor-strict rule refused it; box destroyed (proven), guard killed; anchor receipts kept as `refused-instance-redacted-58fcc395.*`. Re-rolled (attempt 3). If a third box is refused, the next step is an amendment decision (relax the h2d self-pair tolerance for a TRAINING lane, where H2D is not on the measured path) — not a silent retry loop.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

@@ -2,7 +2,7 @@
 # bench/dq3/dq3_run.sh -- lane DQ3, BOX side (bench/dq3/DQ3-PREREG.md, Amendments 0-3). Started by bench/tc1/tc1_drive.sh as its
 # TC1_RUNNER (TC1_EXTRA_STAGE carries this file, bench/dq5/dq5_link_gate.py, dq3_vram_probe.py, dq3_egress_probe.py, dq3_arm.py and
 # dq3_reduce.py; #1216: the link gate reads the WIDTH negotiated under load, and an out-of-band host is rc 19 -- not 13, which
-# adertha admits as machine evidence and would exclude a good gen-4 5090 from other lanes), so it speaks tc1_drive's contract: the nonce
+# the launcher admits as machine evidence and would exclude a good gen-4 5090 from other lanes), so it speaks tc1_drive's contract: the nonce
 # handshake (TC1_RUN_NONCE within 30 s), summary.txt one line per step, TC1_EXIT_CODE.<nonce> / TC1_SUCCESS.<nonce> /
 # TP_DONE.<nonce> at the end -- a refusal writes them too. No checkpoint download: the subject is Qwen3-32B's architecture
 # with random NF4 weights (Amendment 1). Six arms, one process each, palindrome R S S0 S0 S R. Nothing here creates,

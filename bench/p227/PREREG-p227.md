@@ -180,7 +180,7 @@ P222's, with the arms above. Everything not named here is P222's.
 
 ## Budget and the fit
 
-- **One RTX 5090 on Vast**, rented directly (the owner's direct-API rule, 2026-10-22).
+- **One RTX 5090 on the provider**, rented directly (the owner's direct-API rule, 2026-10-22).
   - Per-second billing.
   - A host with a recorded power cap of at least 575 W, read again on the box (rc 17 below it).
   - **The pin and the expected and worst cost go on the bus before the create.** rent-watch holds the deadline from
@@ -336,3 +336,5 @@ P222's, with the arms above. Everything not named here is P222's.
 - Pre-data: no reading exists. The runner's bytes change (the id case only), so its staged pin moves. A box launched
   before this amendment merges uses `-1` to `-3` from the earlier commit; a box launched after it launches from its
   merge commit.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

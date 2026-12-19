@@ -32,7 +32,7 @@ with no speed claim. The SD2 lane closes.
 - **The head:** `RedHatAI/Qwen3-30B-A3B-speculator.eagle3` at `6afc5aa2`, `model.safetensors` sha256 `d2d6e2e6…`,
   checked on the box.
 - **The model:** `Qwen/Qwen3-30B-A3B` at `ad44e77`, NF4 arena baked on the box.
-- **The card:** one RTX 5090 (vast machine 55913), on harness `af924eab`. The target's GPU tests passed 123 / 0 / 0.
+- **The card:** one RTX 5090 (a rented host), on harness `af924eab`. The target's GPU tests passed 123 / 0 / 0.
 
 ### Stage V
 

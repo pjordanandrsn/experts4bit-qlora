@@ -18,9 +18,9 @@ everything.
 
 | run (receipt) | e4b | host (driver; board power limit) | outcome | $ |
 |---|---|---|---|---|
-| `sc2-prove-1` (adertha-receipts `d29277e`) | `887940e` | AMD EPYC 7B13, 256 vCPU (595.84; 575 W), machine 145701 | HARNESS_ERROR, NOT PROVED: e4b's web stack missing; llama.cpp keep-alive → amendment A1 | 0.922 |
-| `sc2-prove-2` (`0eaf6fb4`) | `b7e41a7` (A1) | same machine, 145701 | **PROVED box=E**: four servers, eight smokes, every request VALID | 0.954 |
-| `sc2-5090-1` (`ed2a6068`) | `b7e41a7` | AMD EPYC 7C13, 256 vCPU (595.71.05; **400 W**, 3090 MHz), machine 45511 | OK: all five engines driven, **5,060 requests, every one VALID** | 2.349 |
+| `sc2-prove-1` (the receipt store `d29277e`) | `887940e` | AMD EPYC 7B13, 256 vCPU (595.84; 575 W), a host | HARNESS_ERROR, NOT PROVED: e4b's web stack missing; llama.cpp keep-alive → amendment A1 | 0.922 |
+| `sc2-prove-2` (`0eaf6fb4`) | `b7e41a7` (A1) | same machine, a host | **PROVED box=E**: four servers, eight smokes, every request VALID | 0.954 |
+| `sc2-5090-1` (`ed2a6068`) | `b7e41a7` | AMD EPYC 7C13, 256 vCPU (595.71.05; **400 W**, 3090 MHz), a host | OK: all five engines driven, **5,060 requests, every one VALID** | 2.349 |
 
 SC2 total: **$4.225 across 3 receipts**. Every run is under the $15 no-ask tier.
 

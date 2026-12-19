@@ -8,7 +8,7 @@
   "expected_result": "receipts .../rlg-olmoe-5090-1/tc1/: the rlg tripwire and family lines, the fetch decoder line, receipts/capture_R0.json, receipts/step_{R,C,F}_A_{1,2}.json, step_{R,C,F}_B_1.json, step_FS_A_1.json, each with its family block (and swaps_{C,F}.json after a gate failure, step_FS_A_1_off*.json when the shipped defaults are beyond the envelope), rlg_family.env, rlg_verdict.json, summary.txt, versions.txt, forensics.txt, logs/.",
   "success_criteria": "the tripwire passes, the eleven registered processes run, the reducer writes rlg_verdict.json; the receipts are fetched and the box is torn down.",
   "failure_criteria": "a staged family file the kit refuses, a GNF4_SHA other than the pin, an e4b or grouped-nf4-gemm commit other than the launch's, another transformers or bitsandbytes, or a router, MoE block or fused forward other than the cited lines (box rc 9); less than 100 GB free (13); the br decoder check, or the model fetch after 3 attempts (10), the dataset (30), a failed R0 or R1 (32) or fewer than eleven receipts (11), which the driver reports as 26; dud box; the deadline.",
-  "provider": "vast:verified-secure",
+  "provider": "__FILLED_AT_LAUNCH__ (the provider and any host pins or exclusions are private: the launch manifest, never committed)",
   "gpu": "RTX 5090",
   "image": "pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel",
   "usd_per_hour": 1.0,

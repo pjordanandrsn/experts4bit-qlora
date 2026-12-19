@@ -87,24 +87,24 @@ Seven rentals, two that ran:
 
 | run | status | machine | cost | why |
 |---|---|---:|---:|---|
-| `p101-prove-1` | NOT_RUN | 96642 | $0.0192 | pre-flight download bandwidth 10.3 MB/s < 40 |
-| `p101-prove-2` | OK, PROVED | 36204 | $0.0258 | install tripwire, reducer self-test (19), premise |
-| `p101-5090-1` | NOT_RUN | 136851 | $0.0223 | pre-flight bandwidth 10.0 MB/s |
-| `p101-5090-2` | NOT_RUN | 136851 | $0.0238 | pre-flight bandwidth 9.9 MB/s (with -1, the pair that excluded 136851) |
-| `p101-5090-3` | ALARM | 96642 | $0.0249 | pre-flight bandwidth 13.4 MB/s; teardown through the emergency retry loop, instance absent |
-| `p101-5090-4` | NOT_RUN | 36204 | $0.0095 | the launcher's Vast API call timed out in the TLS handshake |
-| `p101-5090-5` | **OK, SUPPORTED** | 36204 | **$0.1937** | the reading, 1,302 s |
+| `p101-prove-1` | NOT_RUN | A host | $0.0192 | pre-flight download bandwidth 10.3 MB/s < 40 |
+| `p101-prove-2` | OK, PROVED | A host | $0.0258 | install tripwire, reducer self-test (19), premise |
+| `p101-5090-1` | NOT_RUN | A host | $0.0223 | pre-flight bandwidth 10.0 MB/s |
+| `p101-5090-2` | NOT_RUN | A host | $0.0238 | pre-flight bandwidth 9.9 MB/s (with -1, the pair that excluded a host) |
+| `p101-5090-3` | ALARM | A host | $0.0249 | pre-flight bandwidth 13.4 MB/s; teardown through the emergency retry loop, instance absent |
+| `p101-5090-4` | NOT_RUN | A host | $0.0095 | The launcher's provider API call timed out in the TLS handshake |
+| `p101-5090-5` | **OK, SUPPORTED** | A host | **$0.1937** | the reading, 1,302 s |
 
-- **The reading:** one RTX 5090 (sm_120, driver 580.95.05) on an AMD Ryzen 9 7950X, Vast instance redacted-0addf2db.
+- **The reading:** one RTX 5090 (sm_120, driver 580.95.05) on an AMD Ryzen 9 7950X, rented instance redacted-0addf2db.
   - Pre-flight 111.6 MB/s; the snapshot fetch took 16 min.
   - Destroyed at 2026-10-03T03:46:40Z, instance absent.
 - **The lane: $0.3192** of a $2.50 ceiling.
 - **Every refusal was destroyed and proven absent.** The ALARM and the API timeout were each also checked against a
   live v1 instance listing.
-- **Two slow hosts, 136851 and 96642, refused seven launches across three lanes this morning (four and three).** They were the cheapest
+- **Two slow hosts, two hosts, refused seven launches across three lanes this morning (four and three).** They were the cheapest
   verified 5090 offers.
-  - 136851 was excluded here by its same-lane pair.
-  - 96642 could not be: adertha admits only NOT_RUN receipts as exclusion evidence, and its second P101 refusal is an
+  - A host was excluded here by its same-lane pair.
+  - A host could not be: the launcher admits only NOT_RUN receipts as exclusion evidence, and its second P101 refusal is an
     ALARM.
 
 Receipts (`receipts/p101-5090-5/`):
@@ -113,5 +113,5 @@ Receipts (`receipts/p101-5090-5/`):
 - `work/bake.json` and the teardown proof;
 - `SHA256SUMS` over every file the box wrote.
 
-The launcher's receipts and ledger rows are in the receipt store (adertha-receipts `5208003`, `1268b67`, `df62316`,
+The launcher's receipts and ledger rows are in the receipt store (the receipt store `5208003`, `1268b67`, `df62316`,
 `fe06fb8`, `64d02ff`, `6ec654e`, `493a7cd`).

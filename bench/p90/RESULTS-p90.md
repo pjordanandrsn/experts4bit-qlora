@@ -49,7 +49,7 @@ descriptively only (×0.584 at B=16, ×1.074 at B=1). The two readings below are
 
 ## Speed (`p90-5090-2`)
 
-- **Host.** One RTX 5090 (driver 580.173.02, power.limit 575 W) on an Intel Xeon E5-2680 v4 (machine 149299). Image
+- **Host.** One RTX 5090 (driver 580.173.02, power.limit 575 W) on an Intel Xeon E5-2680 v4. Image
   `pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel`.
 - **Software.** e4b 0.37.8 at `147a9c6` and grouped-nf4-gemm at `4cc831c`, with torch 2.8.0, triton 3.4.0 and
   transformers 5.16.1.
@@ -71,7 +71,7 @@ descriptively only (×0.584 at B=16, ×1.074 at B=1). The two readings below are
 
 ## Quality (`p90-h100-1`)
 
-- **Host.** One H100 NVL (driver 595.71.05, 400 W) on an AMD EPYC 9V84 (machine 145679), same image and software.
+- **Host.** One H100 NVL (driver 595.71.05, 400 W) on an AMD EPYC 9V84, same image and software.
 - **Premise and K0.** The premise passed 3 of 3 on the card. K0's controls all passed. The reference agreed with
   itself decode-vs-prefill at 0.00051 nats, so control (i) chose decode on both sides.
 - **The rows** (store_r12, 200 committed prompts, 5,757 scored tokens each):

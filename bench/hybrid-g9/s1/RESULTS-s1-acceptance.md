@@ -2,7 +2,7 @@
 
 Measured 2026-08-25 under PREREG-s1-acceptance. Receipts in
 `receipts-s1/stageA/` (RTX 5090, driver 595.58, torch 2.13/triton 3.7,
-e4b `b63b02f`, gnf4 `4f685c0`; instance destroyed, vast zero).
+e4b `b63b02f`, gnf4 `4f685c0`; instance destroyed, none left running).
 
 ```
 S1 VERDICT: MARGINAL

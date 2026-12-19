@@ -183,7 +183,7 @@ inherited where named above: see `bench/p137/PREREG-p137.md`.
 
 ## Amendment A1 (after `p146-4090-5`, VOID, strike 1): a host-quiet guard
 
-**What happened.** `p146-4090-5` ran on an RTX 4090 for $0.489. The box was machine 10384, an EPYC host with 192 CPUs
+**What happened.** `p146-4090-5` ran on an RTX 4090 for $0.489. The box was a host, an EPYC host with 192 CPUs
 under a 23.04-CPU container quota and a pinned H2D ceiling of 20.28 GB/s.
 - It VOIDed on the self-pairs alone: A0b/A0a 1.0457 and L1b/L1a 1.0967, against [0.97, 1.03] (Q6, the registered main
   risk).
@@ -245,3 +245,5 @@ $2.92 per box.
 **Order.** This amendment's review, a $0 dry run on the A2000 that shows both signals recorded, then one box on a spare
 (`p146-4090-6` or `-7`). A second box-started VOID or harness error stops P146 until a simplification lands; a
 VOID_BY_HOST is neither.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

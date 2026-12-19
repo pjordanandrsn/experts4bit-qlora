@@ -127,7 +127,7 @@ a calibrated pack needs either a host-speed floor or a pack built once and reuse
 ## Receipts
 
 [`receipts/p87-prove-1/`](receipts/p87-prove-1/) and [`receipts/p87-5090-2/`](receipts/p87-5090-2/), byte-identical to
-the receipt store's (`adertha-agents` receipts store `21616a2`). For each run:
+The receipt store's (the receipt store `21616a2`). For each run:
 - summary, forensics, versions, the premise result;
 - for the reading, also: the eight step receipts, the four censuses, `verdict.json`, the build's log (the calibration
   chunks, then the alarm) and `verify_artifact`'s refusal (no manifest);

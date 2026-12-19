@@ -7,7 +7,7 @@ cross-box reading. Each box's own on-box reduction is kept beside it as `RESULTS
 
 | box | run (receipt) | e4b | engines | host (driver; board power limit, max clock) | $ |
 |---|---|---|---|---|---|
-| A | `sc1a-5090-2` (adertha-receipts `db915fc`) | `32d424e` (before A10) | e4b licensed pack (window + scheduler), vLLM 0.30.0 | AMD EPYC 7663, 224 vCPU (580.95.05; 600 W, 3210 MHz) | 2.9558 |
+| A | `sc1a-5090-2` (the receipt store `db915fc`) | `32d424e` (before A10) | e4b licensed pack (window + scheduler), vLLM 0.30.0 | AMD EPYC 7663, 224 vCPU (580.95.05; 600 W, 3210 MHz) | 2.9558 |
 | B | `sc1b-5090-3` (`8b4e2c9`) | `9dd712b` (A10) | e4b RTN anchors, vLLM, llama.cpp `552f18f`, ExLlamaV3 1.5.3 cu128, LMDeploy 0.18.0 (UNSUPPORTED) | AMD EPYC 7663, 224 vCPU (580.95.05; 600 W, 3210 MHz) | 0.9034 |
 | C | `sc1c-5090-5` (`94a8f5e`) | `9dd712b` (A10) | e4b RTN anchors, vLLM, SGLang 0.5.20, ExLlamaV3 1.5.3 cu132 (labelled native row) | Intel Xeon E5-2698 v4, 40 vCPU (595.71.05; 575 W, 3090 MHz) | 1.2626 |
 | A, third draw | `sc1a-5090-4` (`c4915d3`) | `c19dd52` (A13) | as box A; the int4 prefill route pinned to `loop` | AMD Ryzen 9 7950X, 32 vCPU (580.159.03; 500 W, 3105 MHz) | 1.9335 |

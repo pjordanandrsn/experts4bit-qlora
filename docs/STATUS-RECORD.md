@@ -236,7 +236,7 @@ With the opt-in chunked LM loss (`E4B_CHUNKED_LM_LOSS=1`, TC1 amendment 40) e4b 
 UNTESTED: grouped-nf4-gemm's `auto` route took its per-expert LoRA loop for ~1.5 % of delta calls, which TC1's field-recipe rule VOIDs.
 Read again with that loop as a recorded route (TC1 amendment 43, another host), e4b with the flag steps those rows at 11.20 s against
 Unsloth's 14.32 on one stack: Unsloth/e4b **1.278** [1.271, 1.284] (`e4b.train.h2h.unsloth.qwen3.5090.2026-10-05.packed-4k-chunked`, a
-LABELLED position: the flag is opt-in), with e4b at 32.5 GB against Unsloth's 24.86. Read with caveats: three of the six standing attempts ran above the 6.0 load gate on a shared host, both of e4b's quoted draws among them (machine 145701; standing load1 e4b 8.0 / 52.2, Unsloth 4.7 / 18.2, venv-e4b 5.7 / 3.6; the draws stayed within 0.3 % and 0.7 %), and amendment 43's bands were set with amendment 40's 1.43 in view, so this is a replication, not a blind test.
+LABELLED position: the flag is opt-in), with e4b at 32.5 GB against Unsloth's 24.86. Read with caveats: three of the six standing attempts ran above the 6.0 load gate on a shared host, both of e4b's quoted draws among them (a host; standing load1 e4b 8.0 / 52.2, Unsloth 4.7 / 18.2, venv-e4b 5.7 / 3.6; the draws stayed within 0.3 % and 0.7 %), and amendment 43's bands were set with amendment 40's 1.43 in view, so this is a replication, not a blind test.
 At the field recipe the same flag costs e4b's shipped arm 4.9 % of its step (1.049 [1.017, 1.082]) for 1.17 GB of peak
 (`e4b.train.chunked-lm-loss.default-decision.5090.2026-10-05`, TC1 amendment 41), so it stays opt-in. Amendment 41's box ran every attempt
 above its 6.0 load gate on a shared host, so the decision stands but the 4.9 % is not a clean magnitude. `E4B_CHUNKED_LM_LOSS=auto` chunks
@@ -293,7 +293,7 @@ autograd node with the same bytes, and TC1 amendment 66 read it on packed rows
 at most 1.0, FALSIFIED narrowly), and steps 8.97 s against Unsloth's 11.54 on that host. TC1 amendment 67 read the new default-settings
 position (`e4b.train.memory.packed-4k-position-defaults.5090.2026-10-07`). Memory: e4b's training phase peaks 25.90 GB, 1.04 GB above
 Unsloth's 24.86, and 0.30 GB above with `E4B_CKPT_OFFLOAD=1`, which costs 4 % of the step on that host. Speed: Unsloth / e4b read 1.773,
-outside the registered [1.15, 1.45]. No e4b default moved it. That box ran on a Vast machine where Unsloth's packed step is 16.0–16.3 s
+outside the registered [1.15, 1.45]. No e4b default moved it. That box ran on a rented machine where Unsloth's packed step is 16.0–16.3 s
 on three boxes, against 11.1–11.7 s on four other machines, with e4b at 9.04 s.
 **The packed-row position is a device-time ratio** (`e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.packed-4k-device-ratio`, TC1
 amendment 68, every arm profiled): Unsloth spends **1.160×** e4b's GPU time per step, against 1.141 on amendment 66's host. Unsloth also
@@ -543,7 +543,7 @@ speed claim, nothing licensed, and the 2026-08-26 "1.17× ahead" memory
 (never a claim) is disqualified as a comparison.
 
 **tp2 / P40 (2026-09-06): the Unsloth head-to-head now covers all six
-families, one box, one fixture** (one rented RTX 5090, Vast box redacted-7b32a0b8 on
+families, one box, one fixture** (one rented RTX 5090, rented box redacted-7b32a0b8 on
 a Ryzen 7 5700X3D host, train-anchor class `pcie-full/launch-fast`;
 **measured** — receipt [`bench/h2h-20260906/tp2/`](../bench/h2h-20260906/tp2/README.md),
 reducer table in its [`RESULTS-tp2.md`](../bench/h2h-20260906/tp2/RESULTS-tp2.md),
@@ -912,7 +912,7 @@ RTN-int4 class later FAILED the registered gate on its second text** (bo5,
 configuration's speed on its box, never as the position.
 
 **Against vLLM, same box, same session, identical prompt token ids — CURRENT vs
-CURRENT (lane P58, 2026-09-22, Vast redacted-0aaa17b2, an RTX 5090 on an EPYC 9655 host;
+CURRENT (lane P58, 2026-09-22, host redacted-0aaa17b2, an RTX 5090 on an EPYC 9655 host;
 **measured** — [`bench/p58/RESULTS-p58.md`](../bench/p58/RESULTS-p58.md), register
 `e4b.serve.h2h.vllm-0.30.0.p58.qwen3.b1.5090.2026-09-22` /
 `e4b.serve.h2h.vllm-0.30.0.p58.qwen3.b16.5090.2026-09-22` /
@@ -934,7 +934,7 @@ stays as measured history. **B=16 gap (P86, same box, both censused):** the expe
 0.905× (`e4b.serve.p88.qwen3.int4.k19-b16.5090.2026-10-01`), K23's lean glue a further 0.950×
 (`e4b.serve.p89.qwen3.int4.k23-lean-glue-b16.5090.2026-10-01`).
 
-**Against vLLM 0.28.0 (history, lane p37, 2026-09-05;** one RTX 5090 box, Vast
+**Against vLLM 0.28.0 (history, lane p37, 2026-09-05;** one RTX 5090 box, a rented host
 redacted-aa0f9391; **measured** — [`RESULTS-p37.md`](../bench/h2h-20260905/p37/RESULTS-p37.md),
 register `e4b.serve.h2h.vllm-0.28.0.qwen3.5090.2026-09-05`, its `.gate` row
 and one row per arm): vLLM 286.0 / 2030.0 tok/s against the NF4 control's

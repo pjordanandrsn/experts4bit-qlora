@@ -1,7 +1,7 @@
 # SV1 — `estimate_serve_footprint` with decode graphs and the prefill graph on
 
 Work item: experts4bit-qlora#1152 (the owner-authorization permalink). Registered 2026-10-05 before any box, for one
-RTX 5090 (Vast, verified-secure) through `bench/tc1/tc1_drive.sh` (`TC1_RUNNER=sv1_run.sh`).
+RTX 5090 (a rented host, verified-secure) through `bench/tc1/tc1_drive.sh` (`TC1_RUNNER=sv1_run.sh`).
 
 **Question.** How close is `estimate_serve_footprint`'s device total to what `serve_paged.build_engine` holds once the
 server runs its graphs? It lists two pools as not modelled:
@@ -64,3 +64,5 @@ environment `ServeSetup.to_env()` gives, and writes `receipts/<arm>.json` (`sv1-
 
 Estimate: about 1.5 h on one RTX 5090 at the policy rate. That covers ~14 GB + ~57 GB of downloads, two arena bakes
 (3.6 GB, ~16 GB) and five builds. Ceiling: wallclock 2.5 h, spend $5 (#1152).
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

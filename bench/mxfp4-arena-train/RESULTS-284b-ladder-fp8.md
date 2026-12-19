@@ -102,7 +102,7 @@ The **pod-side** artifacts are in this directory and are the reproducible part:
 (the arms and their receipts). Neither references anything outside the pod.
 
 The **operator-side** launcher is deliberately **not** published. It reads the
-RunPod key and SSH private key from the operator's home, drives teardown from a
+The provider key and SSH private key from the operator's home, drives teardown from a
 specific always-on machine, and mails results through a specific host — publishing
 it would hand a reader a map of where those credentials live for no reproducibility
 gain. What it *does* is described in full above and in the amendments: secure

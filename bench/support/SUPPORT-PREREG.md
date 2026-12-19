@@ -91,8 +91,10 @@ one-of band; owner already authorised.
 
 ## Launcher
 
-Through `adertha-agents/tools/pod-launch.sh` with a reviewed manifest — the
+Through the launcher with a reviewed manifest — the
 replacement written today, whose refusal paths are tested but which has **never
 launched a rental**. Its first real launch is this lane, and that is itself a
 result worth recording: if it refuses wrongly, the refusal is the finding and no
 money is spent.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

@@ -102,7 +102,7 @@ Two rentals, in order. The guard exceeds one hour, so the compute rule requires 
    - both stamps, the reducer self-test and an egress probe.
 
    No model. At most three attempts.
-2. **`p84-5090-<n>`**: only after a proof returns rc 0 with its receipts fetched. One RTX 5090, Vast verified/secure,
+2. **`p84-5090-<n>`**: only after a proof returns rc 0 with its receipts fetched. One RTX 5090, rented,
    `pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel`, ≥ 200 GB of disk. **Guard 4.5 h at ≤ $0.75/h (≤ $3.375).**
    - Three builds of 30–64 min under the 900 s watchdog, three repeats of 5–8 min, one fetch, two bakes and two
      installs: about 2 h on a fast host and 3.8 h on the slowest the watchdog admits.
@@ -132,7 +132,7 @@ It is not a reading.
 
 ## Receipts
 
-`receipts/experts4bit-qlora/<date>/p84-{prove,5090}-<n>/` in the adertha receipt store:
+`receipts/experts4bit-qlora/<date>/p84-{prove,5090}-<n>/` in the receipt store:
 
 - The launcher's `receipt.json` and `teardown-proof.json`.
 - The fetched `p84/`:
@@ -169,3 +169,5 @@ machine is now excluded), p84-5090-2 $0.5356 (VOID). That is $0.7042, leaving $3
 A re-roll can land on the same Intel machine again. The launcher accepts only ssh-readiness failures as machine
 exclusions, so the rc 16 refusal is the protection. The Intel reading itself is a finding for #674, reported in
 `RESULTS-p84.md`, not a P84 result.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

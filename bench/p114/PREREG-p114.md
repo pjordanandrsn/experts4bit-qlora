@@ -41,7 +41,7 @@ other tenants' load reaches it the way it reaches a timing.
 - **`bench/bench_energy_excluded.py`**: Part A, the memory wall (allocation results only), and Part B, the J/token of the
   fused 4-bit MoE forward at batch 64, 256, 1024 and 4096. Part B is the basis of the scoped row's "up to 4.4×".
 
-**Card.** One NVIDIA GeForce RTX 5090 on `vast:verified-secure`, the project's reference rented class. The policy confirms
+**Card.** One NVIDIA GeForce RTX 5090 on the lane's host class, the project's reference rented class. The policy confirms
 its rate, and its launch path is proven. The card's `power.limit` is recorded in `forensics.txt` and quoted with the
 reading, because the J/op of a power-capped part depends on its cap.
 
@@ -152,7 +152,7 @@ No A2000 number is quoted anywhere, and its pass files are not committed as rece
 
 ## Budget and launch
 
-- **Run.** `p114-5090-<n>`: one RTX 5090 on `vast:verified-secure` at the policy's $0.85/h ceiling, under a guard **1.0 h**
+- **Run.** `p114-5090-<n>`: one RTX 5090 on the lane's host class at the policy's $0.85/h ceiling, under a guard **1.0 h**
   (expected ~20 minutes):
   - install and gate about 4 minutes;
   - six passes of 1–2 minutes, each after 60 s of rest.
@@ -175,3 +175,5 @@ No A2000 number is quoted anywhere, and its pass files are not committed as rece
 4. **Any teardown that cannot be proven stops the lane.**
 
 Amendments, dated, go below this line before any data is read.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

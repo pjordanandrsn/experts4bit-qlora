@@ -202,7 +202,7 @@ the three folds (Granite has no Qwen3-MoE attention, so `E4B_PAGED_FUSE_QKV=1` w
 
 ## Budget and STOP rules
 
-- **Proof:** one RTX 5090 (Vast verified/secure), **guard 0.75 h** at ≤ $0.75/h, about $0.6 with its download.
+- **Proof:** one RTX 5090 (rented), **guard 0.75 h** at ≤ $0.75/h, about $0.6 with its download.
 - **Reading:** one RTX 5090, **guard 1.5 h** at ≤ $0.75/h, about $1.8 with the checkpoint download at about $0.011/GB
   (P113's pricing). Expected time about 50 minutes: install and premise 4, fetch 6–10, bake 2, prompts 1, four speed
   arms about 12, quality about 25.
@@ -248,7 +248,7 @@ The reference log-probs (`work/ref`) stay on the box. `RESULTS-p115.md` is writt
 
 ## Amendment 1 (2026-10-07T18:02Z, after `p115-5090-1` refused before any reading, before any reading box ran)
 
-**STOP-1's dud-box refusal becomes the registered host floor.** `p115-5090-1` drew Vast machine 34887, whose image torch
+**STOP-1's dud-box refusal becomes the registered host floor.** `p115-5090-1` drew a rented host, whose image torch
 could not use the GPU. The runner exited 10 ("DUD BOX"), a code that names no machine, so the launcher recorded
 HARNESS_ERROR and a relaunch could buy the same host. That is the machine TC1's `tc1-5090-119` hit, which led TC1 to
 amendment 61. `p115_run.sh` now probes as TC1 does:
@@ -513,7 +513,7 @@ The reference log-probs and the arena stay on the box.
 
 ## Amendment 4 (2026-10-08, after `p115d-prove-2`; W1's GEMV engagement read at the capture; before any further Phase D box)
 
-**What happened.** `p115d-prove-2` VOIDed (rc 27, $0.076; adertha-receipts `6938da3a`). Every speed arm's W1 GEMV tally
+**What happened.** `p115d-prove-2` VOIDed (rc 27, $0.076; the receipt store `6938da3a`). Every speed arm's W1 GEMV tally
 read zero, and nothing else in the rule failed.
 
 **Why.** The speed arms run the default graph server. Every W1 step replays the bucket-1 graph captured at the build,
@@ -556,3 +556,5 @@ tally and `graph_stats` as the box writes them. New cases:
 
 Phase D has spent $0.138 of its $4.00 ceiling (`p115d-prove-1` NOT_RUN on a box whose SSH never came up, $0.062; and
 `p115d-prove-2`, $0.076).
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

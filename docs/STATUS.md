@@ -1,6 +1,6 @@
 # Status — what this package does, what is current, what is open
 
-**As of 2026-12-18, version 0.59.0** (the version of record is `pyproject.toml`'s). This page states the current
+**As of 2026-12-19, version 0.60.0** (the version of record is `pyproject.toml`'s). This page states the current
 position in each area, with the claim id behind each number; [`docs/claims.json`](claims.json) holds every claim's full
 text and evidence. The dated narrative behind these positions, with the readings they replaced and why, is
 [`STATUS-RECORD.md`](STATUS-RECORD.md).
@@ -263,6 +263,17 @@ host reuse) each stepped the field recipe at 0.847–0.968 of the code before, h
 `e4b.train.host-syncs.qwen3.5090.2026-10-03`, `e4b.train.lora-delta-lean.qwen3.5090.2026-10-03`,
 `e4b.train.prefill-tile-rule.qwen3.5090.2026-10-03`, `e4b.train.fused-rmsnorm.qwen3.5090.2026-10-03`,
 `e4b.train.host-reuse.qwen3.5090.2026-10-04`.
+
+**Backward prefetch and the backward index cache are on by default in `layer_major_step` with experts offloaded**
+(`E4B_BACKWARD_PREFETCH`, `E4B_BACKWARD_INDEX_CACHE`; each set to `0`, `false`, `off` or `no` turns it off). The next
+layer's experts are copied while this layer's backward runs, and the backward reuses the forward's device index tensors
+instead of uploading them behind that copy; the bytes are the same. The cost is about one layer's expert stack more peak
+memory in the backward (261.4 MiB on P140, lane BPF, [results](../bench/bpf/RESULTS-bpf.md));
+`E4B_BACKWARD_PREFETCH=0` restores single-slot residency. On P140's layer-major step on one RTX 5090 the pair ran
+1.16-1.17x as fast at `moe_group=1` (about 1.12x at `moe_group=4`) on a GPU-bound host (lane BIX,
+[results](../bench/bix/RESULTS-bix.md)), and 1.008x and 1.067x on a slow-CPU host, every identity check held (lane
+BXS, #2307); either alone changed nothing. A resident step, the stock loop and serving are unchanged. No claim row: the
+default rests on BXS's registered gate, not on a speed claim.
 
 **Opt-ins, each read and left off:**
 - `E4B_CKPT_OFFLOAD=1`: 0.74 GB off the packed-row training peak for 1.023 of the step.

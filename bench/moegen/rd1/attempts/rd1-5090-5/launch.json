@@ -15,5 +15,5 @@
  "notes": "command exited 12",
  "vast_machine_id": "145701",
  "cost_actual_method": "provider invoice lines for instance redacted-57692ce1 (download $0.0040 + gpu $0.3100 + storage $0.0480 + upload $0.0000; 0.6 GB downloaded)",
- "source": "adertha receipts store, receipts/experts4bit-qlora/2026-10-05/rd1-5090-5/receipt.json (fields copied verbatim)"
+ "source": "the receipt store, receipts/experts4bit-qlora/2026-10-05/rd1-5090-5/receipt.json (fields copied verbatim)"
 }

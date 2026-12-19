@@ -2,7 +2,7 @@
 
 Pre-registration: [DQ4-PREREG.md](DQ4-PREREG.md). Work item: #1083.
 
-**Scope:** one RTX 5090 (PCIe gen 5 x16, machine 37087), e4b `3f5a8bc9`, and the registered model and recipe (DQ3's
+**Scope:** one RTX 5090 (PCIe gen 5 x16, a host), e4b `3f5a8bc9`, and the registered model and recipe (DQ3's
 Qwen3-32B-architecture subject, PEFT + bnb QLoRA, micro-batch 1, two AdamW steps per rung).
 
 ## Verdict — `dq4-5090-2`, 2026-10-05: **CAP_REAL**, G = **2.00** (graded configuration c_def)
@@ -62,7 +62,7 @@ recommendation to change e4b's allocator default; that would need its own regist
 
 | | |
 |---|---|
-| box | RTX 5090 (driver 595.84, 450 W), **PCIe gen 5 x16**, AMD Ryzen 9 9950X, machine 37087 |
+| box | RTX 5090 (driver 595.84, 450 W), **PCIe gen 5 x16**, AMD Ryzen 9 9950X, a host |
 | software | torch 2.8.0+cu128, bitsandbytes 0.50.2, transformers 5.18.0, peft 0.21.2 (tripwire: e4b `3f5a8bc9`, `_bnb_mirror_mismatches() == []`, `Qwen3ForCausalLM` in the chunked-loss table) |
 | on-box checks | link gen 5 x16; VRAM probe 29.5 GiB; egress probe passed |
 | engagement | every receipt: 448 `peft.tuners.lora.bnb.Linear4bit`, fp32 adapters, checkpointing; chunked loss patched (c_*); S arms offload 64 layers with `late_bound_4bit` 448 |
@@ -73,8 +73,8 @@ recommendation to change e4b's allocator default; that would need its own regist
 
 | run | machine | outcome | cost |
 |---|---|---|---|
-| `dq4-5090-1` | 147454 (Shanghai) | NOT_RUN: stuck `loading` 600 s. This was the machine's third failed draw today (also `dq3-5090-2` egress and `dq3-5090-4` stuck loading). A stuck load is not machine evidence (adertha#164). | $0.014 |
-| `dq4-5090-2` | 37087 | **OK: CAP_REAL** | $0.689 |
+| `dq4-5090-1` | A host (Shanghai) | NOT_RUN: stuck `loading` 600 s. This was the machine's third failed draw today (also `dq3-5090-2` egress and `dq3-5090-4` stuck loading). A stuck load is not machine evidence (a control-plane change). | $0.014 |
+| `dq4-5090-2` | A host | **OK: CAP_REAL** | $0.689 |
 
 **The pre-launch gate** was an A2000 rehearsal, correctness and memory only (`dq4_rehearsal_check.py`: L\*_S > L\*_R,
 `late_bound_4bit` 56, chunked loss engaged).

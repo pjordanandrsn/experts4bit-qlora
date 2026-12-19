@@ -65,7 +65,7 @@ gen-3 control and the schema-/2 round-trip, run before this registration; it is 
 
 ## Cost, guard, receipts
 
-One RTX 5090 (Vast, verified/secure), **≤ $0.75/h, guard 0.25 h → approval line $0.1875**, expected ~4 min of
+One RTX 5090 (a rented host, verified/secure), **≤ $0.75/h, guard 0.25 h → approval line $0.1875**, expected ~4 min of
 runtime. The guard is under one hour, so the compute rule needs no proving rental. Receipts:
 `receipts/experts4bit-qlora/<date>/p69-5090-<n>/` (the launcher's `receipt.json`, `teardown-proof.json`, and
 `p69/`). Refusals: 15 (card class) and the launcher's own; a refused box is redrawn under a new run id, at most
@@ -76,3 +76,5 @@ three attempts (≤ $0.5625 together).
 fetch-back failed; 0 both runs completed and both blobs are in the run dir.
 
 Amendments, dated, go below this line before any data is read.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

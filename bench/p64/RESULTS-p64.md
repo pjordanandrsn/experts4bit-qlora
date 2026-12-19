@@ -11,7 +11,7 @@ prompt rows, the pack's identity and the build's K8.
 
 ## Runs
 
-| run | what | outcome | cost | receipt (adertha-receipts) |
+| run | what | outcome | cost | receipt (the receipt store) |
 |---|---|---|---|---|
 | `p64-prove-1` | the proving rental: install, tripwire, scorer self-test, K0, `kl_a16.py --prove-flag` on sm_120 | PASS rc 0 (`PROVEFLAG all_passed`) | $0.0201 | `0fd7f97` |
 | **`p64-5090-1`** | **the reading**, same e4b commit `75c83bd` | **rc 0, VALID** | **$1.4193** | `33a7a0d` |

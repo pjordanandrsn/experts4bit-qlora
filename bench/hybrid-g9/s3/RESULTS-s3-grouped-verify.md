@@ -2,7 +2,7 @@
 
 Measured 2026-08-25 under PREREG-s3-grouped-verify. Receipts in
 `receipts-s3/stageA/` (box 10: RTX 5090, e4b `28a9fac` + gnf4
-`73652c2` mains; instance destroyed, vast zero).
+`73652c2` mains; instance destroyed, none left running).
 
 ```
 S3 VERDICT: REFUTED
