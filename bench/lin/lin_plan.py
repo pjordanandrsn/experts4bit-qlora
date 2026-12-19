@@ -1,10 +1,10 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
 """Lane LIN's box plan (bench/lin/LIN-PREREG-AMENDMENT-1.md, section 5, as Amendment 2, section 2, replaces it), from
-the pre-flight's receipt.
+the pre-flight's receipt (Amendment 3, section 8: ``lin-pre-2``, on the fused expert path).
 
     python lin_plan.py receipts/lin_pre_s0_r16_normal.json [--out lin_plan.json] [--usd-per-hour 3.5] [--download-gb 80]
 
-The pre-flight (``lin-pre-1``: one process at r = 16, ``normal``, ``SEED`` 0, ``STEPS`` 20, ``EVAL_EVERY`` 10) measures,
+The pre-flight (``lin-pre-<n>``: one process at r = 16, ``normal``, ``SEED`` 0, ``STEPS`` 20, ``EVAL_EVERY`` 10) measures,
 in lin_measure.py's ``timing``: ``load_s``, the process's time that is neither a training step nor an evaluation; the
 mean step and evaluation times; and ``box_setup_s``, the box's time before its first process (install, tripwire,
 download). Amendment 2's terms:
@@ -22,7 +22,9 @@ amendment before any box. All three draws of a rank stay on one box in every tie
 of its boxes') is printed with the plan. The test ``setup + n T <= C`` is evaluated as 1.3 (setup + n T) <= min(6 h,
 the rail's time), the same inequality without dividing by 1.3. Two checks are printed beside the plan and change nothing
 in it: each box's worst case against the 15 USD rail, and whether its deadline leaves lin_run.sh's pre-install guard fit
-room (a box with less refuses with 41). Standard library only; nothing here reads a prediction's number.
+room (a box with less refuses with 41). A receipt whose path block is not Amendment 3's fused expert path is refused
+(section 7; the rule is lin_reduce.py's ``fused_path_problems``, beside this file on the box), rehearsal or not.
+Standard library only; nothing here reads a prediction's number.
 """
 import argparse
 import json
@@ -32,6 +34,9 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+from lin_reduce import fused_path_problems  # noqa: E402  (Amendment 3, section 7: one rule for the plan and the reducer)
+
 STEPS, EVALS = 200, 6                     # T = load + 200 x step + 6 x eval (Amendment 2, section 2)
 FACTOR, CAP_S = 1.3, 6 * 3600             # a box's deadline: 1.3 x projected, at most 6 h, at most the rail's time
 RAIL_USD = 15.0
@@ -44,7 +49,7 @@ TIERS = (
     ("SIX", 6, (("-r24", (2, 4)), ("-r816", (8, 16)))),
     ("TWELVE", 3, (("-r2", (2,)), ("-r4", (4,)), ("-r8", (8,)), ("-r16", (16,)))),
 )
-PREFLIGHT = {"schema": "lin-preflight/1", "rank": 16, "draw": "normal", "seed": 0, "STEPS": "20", "EVAL_EVERY": "10"}
+PREFLIGHT = {"schema": "lin-preflight/2", "rank": 16, "draw": "normal", "seed": 0, "STEPS": "20", "EVAL_EVERY": "10"}
 
 
 def refusals(rec, rehearsal=False):
@@ -62,6 +67,9 @@ def refusals(rec, rehearsal=False):
         why.append("a rehearsal's receipt")
     if rec.get("error"):
         why.append(f"the process failed: {rec['error'][:120]}")
+    if (rec.get("env") or {}).get("FAST_TRAIN") != "1":
+        why.append(f"the process ran with FAST_TRAIN={(rec.get('env') or {}).get('FAST_TRAIN')!r}, not 1 (Amendment 3)")
+    why += fused_path_problems(rec.get("path"))
     t = rec.get("timing") or {}
     for k in ("load_s", "step_mean_s", "eval_mean_s"):
         v = t.get(k)

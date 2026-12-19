@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
-"""Lane LIN's reducer (bench/lin/LIN-PREREG.md, "The rule", as Amendments 1 and 2 amend it): the boxes' receipts -> the
+"""Lane LIN's reducer (bench/lin/LIN-PREREG.md, "The rule", as Amendments 1 to 3 amend it): the boxes' receipts -> the
 verdict.
 
     python lin_reduce.py --lane-head <sha> --lane-tree <tree id> --out lin_verdict.json <box dir> [<box dir> ...]
@@ -9,7 +9,7 @@ Each box directory holds its ``launch.json`` (written by lin_run.sh's tripwire: 
 installed files' sha256, whether the lane head held current ``main`` at launch, the seed and the ranks the box ran) and
 ``receipts/lin_s<seed>_r<rank>_<draw>.json`` (lin_measure.py). A box runs this over its own directory, so its verdict is
 one box's; the reading is this run over every box's directory (three boxes, six when each seed splits into ranks
-{2, 4} and {8, 16}, or twelve with one rank per box; Amendment 2, section 2). The pre-flight's receipt (``lin_pre_...``, ``lin-preflight/1``) is never read for a prediction: its
+{2, 4} and {8, 16}, or twelve with one rank per box; Amendment 2, section 2). The pre-flight's receipt (``lin_pre_...``, ``lin-preflight/2``) is never read for a prediction: its
 name is not a run's, and under a run's name it is VOID. Standard library only. The verdict is JSON with sorted keys and
 floats in Python's shortest round-trip form (non-finite ones as strings), written byte for byte the same from the same
 receipts.
@@ -21,7 +21,10 @@ Runs:
   not the lane head's (the receipt's VCS commit, its package tree and its installed files' sha256 against
   ``--lane-head``, ``--lane-tree`` and the box's launch record); the lane head was not current ``main`` merged with this
   branch at launch (the launch record's ``main_merged``); its model revision is not the registration's; its training or
-  held-out data digests differ from its box's first process (Amendment 1, section 2).
+  held-out data digests differ from its box's first process (Amendment 1, section 2); its path block is not
+  Amendment 3's fused expert path (section 7: ``fast_train`` true, every ``ExpertsLoRA`` module patched with the dgrad
+  backward and none skipped, neither 0.60.0 default -- backward prefetch, the backward index cache -- engaged), or its
+  environment does not carry ``FAST_TRAIN=1``.
 * **DIVERGED**: a training loss is NaN. A result, not a void.
 
 Predictions (d_in is 2,048 for gate/up and 512 for down, alpha / r is 2), graded per seed x projection x rank:
@@ -72,8 +75,9 @@ PROJ = ("gate_up", "down")
 D_IN = {"gate_up": 2048, "down": 512}              # Qwen3.6-35B-A3B: hidden 2048, expert intermediate 512
 REVISION = "995ad96eacd98c81ed38be0c5b274b04031597b0"
 REGISTERED_ENV = {"LR": "2e-4", "STEPS": "200", "GRAD_ACCUM": "4", "SEQ": "192", "N_TRAIN": "2000", "EVAL_EVERY": "50"}
-SCHEMA = "lin-receipt/2"
-PREFLIGHT_SCHEMA = "lin-preflight/1"
+PATH_ENV = {"FAST_TRAIN": "1"}                     # Amendment 3: every arm on the fused expert path
+SCHEMA = "lin-receipt/3"
+PREFLIGHT_SCHEMA = "lin-preflight/2"
 FIRST_NONZERO_STEP = 2                             # the registration's count; reported, the reading takes the receipt's
 MIN_SEEDS = 3
 
@@ -107,6 +111,33 @@ NAME = re.compile(r"lin_s(\d+)_r(\d+)_([a-z_]+)\.json")
 
 def tag(seed, rank, draw):
     return f"lin_s{seed}_r{rank}_{draw}"
+
+
+def fused_path_problems(path):
+    """Why a receipt's path block is not Amendment 3's fused expert path (empty: it is; section 7's rule, which
+    lin_plan.py applies to the pre-flight's receipt too): ``fast_train`` true; every ``ExpertsLoRA`` module patched and
+    rebound, with the dgrad backward, none skipped; resident experts and the plain loop; neither 0.60.0 default engaged
+    (section 5)."""
+    path = path if isinstance(path, dict) else {}
+    why = []
+    if path.get("fast_train") is not True:
+        why.append(f"fast_train is {path.get('fast_train')!r}, not true (Amendment 3: the fused expert path)")
+    fused = path.get("fused") if isinstance(path.get("fused"), dict) else {}
+    n = path.get("expert_modules")
+    if not (isinstance(n, int) and n > 0 and fused.get("patched") == n and fused.get("rebound") == n):
+        why.append(f"the fused path patched {fused.get('patched')!r} and rebound {fused.get('rebound')!r} of {n!r} "
+                   "ExpertsLoRA modules")
+    if fused.get("skipped") != {}:
+        why.append(f"the fused path skipped modules: {fused.get('skipped')!r}")
+    if fused.get("dgrad") != [True]:
+        why.append(f"the fused backward's dgrad reads {fused.get('dgrad')!r}, not [true]")
+    if path.get("layer_major") is not False or path.get("offload_experts") is not False:
+        why.append("the step is layer-major or the experts are offloaded (Amendment 3, section 2)")
+    for flag in ("backward_prefetch", "backward_index_cache"):
+        blk = path.get(flag)
+        if not isinstance(blk, dict) or blk.get("engaged") is not False:
+            why.append(f"{flag} engaged or not recorded: {blk!r} (Amendment 3, section 5)")
+    return why
 
 
 def box_order(seed):
@@ -210,7 +241,7 @@ def void_reasons(key, rec, launch, lane_head, lane_tree, rehearsal=False):
         why.append(f"not this arm's receipt: {arm}")
     env = rec.get("env", {})
     want = dict(REGISTERED_ENV) if not rehearsal else {k: env.get(k) for k in REGISTERED_ENV}
-    want.update(R=str(rank), ALPHA=str(2 * rank), SEED=str(seed), E4B_LORA_INIT=draw)
+    want.update(R=str(rank), ALPHA=str(2 * rank), SEED=str(seed), E4B_LORA_INIT=draw, **PATH_ENV)
     got = {k: env.get(k) for k in want}
     if got != want:
         why.append(f"not the registered configuration: {sorted(k for k in want if got[k] != want[k])}")
@@ -218,6 +249,7 @@ def void_reasons(key, rec, launch, lane_head, lane_tree, rehearsal=False):
         why.append("a rehearsal's receipt")
     if rec.get("error"):
         why.append(f"the process failed: {rec['error'][:120]}")
+    why += fused_path_problems(rec.get("path"))
     if rec.get("draw_check", {}).get("lora_init") != [draw]:
         why.append(f"the adapters drew {rec.get('draw_check', {}).get('lora_init')}, not {draw}")
     steps = rec.get("steps") or []
@@ -667,12 +699,12 @@ def synthetic(seed, rank, draw, *, delta=None, clip=None, uniform_dev=0.02, wall
         "schema": SCHEMA,
         "preflight": False,
         "arm": {"draw": draw, "rank": rank, "seed": seed, "alpha": 2 * rank, "tag": tag(seed, rank, draw)},
-        "env": {**REGISTERED_ENV, "R": str(rank), "ALPHA": str(2 * rank), "SEED": str(seed), "E4B_LORA_INIT": draw,
-                "MODEL": f"/root/hf/snapshots/{REVISION}"},
+        "env": {**REGISTERED_ENV, **PATH_ENV, "R": str(rank), "ALPHA": str(2 * rank), "SEED": str(seed),
+                "E4B_LORA_INIT": draw, "MODEL": f"/root/hf/snapshots/{REVISION}"},
         "rehearsal": None,
         "package": {"e4b_commit": HEAD, "package_tree": TREE, "package_files_sha256": FILES},
         "model": {"revision": REVISION, "snapshot": REVISION},
-        "path": {"fast_train": False, "offload_experts": False},
+        "path": fused_path_block(),
         "draw_check": {"lora_init": [draw], "d_in": dict(D_IN)},
         "steps": steps,
         "clip": blk,
@@ -691,6 +723,14 @@ def synthetic(seed, rank, draw, *, delta=None, clip=None, uniform_dev=0.02, wall
     }
 
 
+def fused_path_block(n=40):
+    """The path block of a receipt on Amendment 3's fused expert path (the shape lin_measure.py writes)."""
+    off = {"engaged": False, "env": None, "state": "default", "on_at_first_forward": False, "on_at_first_backward": False}
+    return {"fast_train": True, "fast_train_env": "1", "layer_major": False, "offload_experts": False, "expert_modules": n,
+            "fused": {"patched": n, "rebound": n, "skipped": {}, "dgrad": [True], "recurrent_fallbacks": []},
+            "backward_prefetch": dict(off), "backward_index_cache": dict(off)}
+
+
 def synthetic_runs(**kw):
     receipts = {(s, r, d): synthetic(s, r, d, **kw) for s in SEEDS for r in RANKS for d in DRAWS}
     launches = {s: launch_record(s) for s in SEEDS}
@@ -706,6 +746,9 @@ def self_test():
     assert canonical(doc) == canonical(reduce(receipts, launches, HEAD, TREE)), "not byte-reproducible"
     receipts[(1, 2, "normal")] = None
     assert reduce(receipts, launches, HEAD, TREE)["verdicts"]["P1"] == "UNTESTED"
+    receipts, launches = synthetic_runs()
+    receipts[(2, 16, "fanin_normal")]["path"]["fast_train"] = False         # Amendment 3: the reference loop is VOID
+    assert reduce(receipts, launches, HEAD, TREE)["runs"][tag(2, 16, "fanin_normal")]["status"] == "VOID"
     print("lin_reduce self-test OK: " + json.dumps(doc["verdicts"], sort_keys=True))
     return 0
 

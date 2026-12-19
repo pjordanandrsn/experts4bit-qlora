@@ -1,5 +1,5 @@
 #!/bin/bash
-# bench/lin/lin_run.sh -- lane LIN, BOX side (bench/lin/LIN-PREREG.md, Amendments 1 and 2; #2242). Started by
+# bench/lin/lin_run.sh -- lane LIN, BOX side (bench/lin/LIN-PREREG.md, Amendments 1 to 3; #2242). Started by
 # bench/tc1/tc1_drive.sh as its TC1_RUNNER (TC1_EXTRA_STAGE carries this file, lin_measure.py and lin_reduce.py, and on
 # the pre-flight lin_plan.py), so it speaks tc1_drive's contract: the nonce handshake (TC1_RUN_NONCE within 30 s),
 # summary.txt one line per finished phase, TC1_EXIT_CODE.<nonce> / TC1_SUCCESS.<nonce> / TP_DONE.<nonce> at the end -- a
@@ -22,9 +22,12 @@
 # each rank the draws rotated by the seed (seed 0: normal, fanin_uniform, fanin_normal; seed 1: fanin_uniform,
 # fanin_normal, normal; seed 2: fanin_normal, normal, fanin_uniform); the reducer over this box (or, on the pre-flight,
 # lin_plan.py). LIN_BOX_STARTED (this script's start) lets each receipt record the box's time before its process.
-# The training path, the same in every process: the trainer's defaults for this model -- resident experts (OFFLOAD_EXPERTS
-# unset), the per-expert reference loop (FAST_TRAIN and LAYER_MAJOR unset), the expert absmax double-quantized (the
-# resident default), attention adapters on the full-attention layers (TRAIN_ATTENTION's default), TOKEN_BUDGET 2048,
+# The training path, the same in every process: the fused expert path (Amendment 3: FAST_TRAIN=1, set below after the
+# lever check and nowhere else, which runs enable_fast_train(dgrad=True) with the defaults that ride on it) over the
+# trainer's defaults for this model -- resident experts (OFFLOAD_EXPERTS unset), the plain loop over micro-batches
+# (LAYER_MAJOR unset, so 0.60.0's backward prefetch and backward index cache stay off: Amendment 3, section 5), the
+# expert absmax double-quantized (the resident default), attention adapters on the full-attention layers (TRAIN_ATTENTION's
+# default), TOKEN_BUDGET 2048,
 # DO_GEN 1, the chunked LM loss where its default engages, transformers' torch path for the Gated DeltaNet layers (no fla or
 # causal_conv1d is installed; the tripwire records what imports); PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True; the
 # hub and datasets offline after the fetch; each process's adapters (the trainer's OUT) outside $W, removed after it.
@@ -76,8 +79,12 @@ NPROC=$(( $(echo $RANKS | wc -w) * 3 )); [ "$PREFLIGHT" = 1 ] && NPROC=1
 BAD=$(env | cut -d= -f1 | grep -E '^(E4B_|GNF4_|NF4_QLORA_)|^(MODEL|SEQ|STEPS|GRAD_ACCUM|TOKEN_BUDGET|LR|R|ALPHA|N_TRAIN|EVAL_EVERY|TRAIN_EXPERTS|TRAIN_ATTENTION|TRAIN_ATTN_4BIT|TRAIN_ROUTER|DO_GEN|OFFLOAD_EXPERTS|OFFLOAD_PIN|LAYER_MAJOR|FAST_TRAIN|QUANT_TYPE|OUT|SEED|TRAIN_ARENA|TRAIN_VRAM_FRAC|TR1_PROFILE_OUT|TR1_CENSUS_OUT|TRITON_INTERPRET)$' \
       | grep -v -x -E 'E4B_SHA|GNF4_SHA' | tr '\n' ' ')
 [ -z "$BAD" ] || { echo "ENV REFUSED: lever or trainer variable(s) set: $BAD" | tee -a summary.txt; finish 9; }
+# ---- the training path (Amendment 3, sections 2 and 7): the fused expert path in every process. The trainer's own
+# variable, set here (the check above refuses it set from outside) and by lin_measure.py's trainer environment (which
+# refuses any other value); the tripwire refuses a trainer that would not take the path.
+export FAST_TRAIN=1
 export HF_HUB_DISABLE_XET=1 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True TOKENIZERS_PARALLELISM=false
-echo "KNOBS run=$RUN_ID seed=$SEED ranks=${RANKS// /,} preflight=$PREFLIGHT processes=$NPROC e4b=$E4B_SHA gnf4=$GNF4_SHA model=$QWEN@$QWEN_REV min_disk_gb=$MIN_DISK_GB min_ram_gb=$MIN_RAM_GB alloc=$PYTORCH_CUDA_ALLOC_CONF" | tee -a summary.txt
+echo "KNOBS run=$RUN_ID seed=$SEED ranks=${RANKS// /,} preflight=$PREFLIGHT processes=$NPROC e4b=$E4B_SHA gnf4=$GNF4_SHA model=$QWEN@$QWEN_REV min_disk_gb=$MIN_DISK_GB min_ram_gb=$MIN_RAM_GB alloc=$PYTORCH_CUDA_ALLOC_CONF fast_train=$FAST_TRAIN" | tee -a summary.txt
 [ "$REHEARSAL" = 1 ] && { echo "REHEARSAL -- NOT a reading (LIN_REHEARSAL=1)" | tee -a summary.txt; : > REHEARSAL; }
 STAGED="lin_measure.py lin_reduce.py"; [ "$PREFLIGHT" = 1 ] && STAGED="$STAGED lin_plan.py"
 for f in $STAGED; do [ -s "$W/$f" ] || { echo "STAGE MISSING: $f" | tee -a summary.txt; finish 9; }; done
@@ -186,6 +193,41 @@ for line in ('torch.manual_seed(int(os.environ.get("SEED", "0")))',
              'torch.nn.utils.clip_grad_norm_(trainable, 1.0)'):
     assert src.count(line) == 1, f"the trainer is not the registration's: {line!r}"
 assert 'TRAIN_ATTENTION = os.environ.get("TRAIN_ATTENTION", "1") == "1"' in mod
+# Amendment 3 (sections 2, 5 and 7): the trainer takes the fused expert path -- FAST_TRAIN read as on, the experts resident,
+# the plain loop over micro-batches -- through the block the amendment cites, the kernel package has the fused LoRA
+# entry with its dgrad argument, and neither 0.60.0 default reads as on
+assert os.environ.get("FAST_TRAIN") == "1", f"FAST_TRAIN={os.environ.get('FAST_TRAIN')!r}: the box sets 1"
+assert (train.FAST_TRAIN, train.LAYER_MAJOR, train.OFFLOAD_EXPERTS) == (True, False, False), \
+    f"the trainer would not take the fused expert path: FAST_TRAIN={train.FAST_TRAIN} LAYER_MAJOR={train.LAYER_MAJOR} " \
+    f"OFFLOAD_EXPERTS={train.OFFLOAD_EXPERTS}"
+assert not os.environ.get("TRAIN_ARENA")
+for line in ('n_fast = enable_fast_train(model, dgrad=True, absmax_dq=False)', 'if n_fast <= 0:',
+             'for _ in range(0 if LAYER_MAJOR else GRAD_ACCUM):'):
+    assert src.count(line) == 1, f"the trainer's fused path is not Amendment 3's: {line!r}"
+assert src.index("if FAST_TRAIN:") < src.index("n_fast = enable_fast_train(") < src.index("eval_before = eval_loss(")
+import nf4_qlora
+import nf4_route
+from experts4bit_qlora.engines import fast, index_cache, offload
+assert "dgrad_kernel" in inspect.signature(nf4_qlora.fused_grouped_lora).parameters, "no dgrad argument"
+assert fast._dgrad_supported(), "enable_fast_train would downgrade dgrad=True"
+assert fast.fast_available(), "grouped-nf4-gemm's kernels or CUDA are not usable"
+assert offload.backward_prefetch_requested() is False, "E4B_BACKWARD_PREFETCH reads as on"
+assert index_cache.mode() == "default" and index_cache.HELD["ng"] is None, "E4B_BACKWARD_INDEX_CACHE is set or held"
+try:
+    route = nf4_route.train_gemm_route(torch.device("cuda", 0))
+except Exception as e:                                   # recorded, not required: the card decides the route
+    route = f"unread: {type(e).__name__}: {e}"[:200]
+try:
+    triton_version = md.version("triton")
+except md.PackageNotFoundError:
+    triton_version = None
+fused_path = {"fast_train_env": os.environ["FAST_TRAIN"], "fast_train": train.FAST_TRAIN, "layer_major": train.LAYER_MAJOR,
+              "offload_experts": train.OFFLOAD_EXPERTS, "dgrad_supported": True, "train_gemm_route": route,
+              "triton": triton_version,
+              "backward_prefetch": {"env": os.environ.get(offload.BPF_ENV), "state": offload.flag_state(offload.BPF_ENV),
+                                    "requested": offload.backward_prefetch_requested()},
+              "backward_index_cache": {"env": os.environ.get(index_cache.ENV), "state": index_cache.mode(),
+                                       "held": index_cache.HELD["ng"] is not None}}
 import torch.optim.optimizer as opt_mod
 assert callable(opt_mod.register_optimizer_step_pre_hook) and callable(opt_mod.register_optimizer_step_post_hook)
 assert callable(getattr(torch.Tensor, "register_post_accumulate_grad_hook", None))
@@ -202,13 +244,15 @@ launch = {"seed": int(os.environ["LIN_SEED"]), "run_id": os.environ["LIN_RUN_ID"
           "gnf4": os.environ["GNF4_SHA"], "torch": torch.__version__, "transformers": transformers.__version__,
           "bitsandbytes": md.version("bitsandbytes"), "datasets": md.version("datasets"),
           "card": torch.cuda.get_device_name(), "capability": list(torch.cuda.get_device_capability()),
-          "importable": {p: importlib.util.find_spec(p) is not None for p in ("kernels", "fla", "causal_conv1d")}}
+          "importable": {p: importlib.util.find_spec(p) is not None for p in ("kernels", "fla", "causal_conv1d")},
+          "fused_path": fused_path}
 Path("launch.json").write_text(json.dumps(launch, indent=1, sort_keys=True) + "\n")
 assert launch["main_merged"], (f"the lane head {launch['lane_head']} does not hold current main {launch['main_at_launch']}: "
                                "every run would be VOID (LIN-PREREG.md, The rule)")
 print("lin tripwire OK", md.version("experts4bit-qlora"), md.version("grouped-nf4-gemm"), torch.__version__,
       transformers.__version__, md.version("bitsandbytes"), torch.cuda.get_device_name(), torch.cuda.get_device_capability(),
-      "importable", launch["importable"])
+      "importable", launch["importable"], "fused path: FAST_TRAIN", fused_path["fast_train_env"], "route", route,
+      "triton", triton_version)
 PYT
 cat logs/tripwire.log | tee -a summary.txt
 LIN_PACKAGE_FILES_SHA256=$(python -c "import json; print(json.load(open('launch.json'))['package_files_sha256'])")

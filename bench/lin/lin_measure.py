@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
-"""Lane LIN (bench/lin/LIN-PREREG.md and its Amendment 1, #2242): ONE arm per call -- the package trainer, run
-unchanged, with recorders.
+"""Lane LIN (bench/lin/LIN-PREREG.md and its Amendments 1 to 3, #2242): ONE arm per call -- the package trainer, run
+unchanged, with recorders, on the fused expert path (Amendment 3: ``FAST_TRAIN=1``).
 
     python lin_measure.py --draw normal --rank 2 --seed 0 --model <snapshot dir> --revision <sha> \
         --adapters <scratch dir> --out receipts/lin_s0_r2_normal.json
@@ -8,9 +8,11 @@ unchanged, with recorders.
 
 The process sets the trainer's environment to the registration's (``MODEL`` = the pinned snapshot's directory, whose
 name is its revision; ``E4B_LORA_INIT``, ``R``, ``ALPHA`` = 2 R, ``SEED``; ``LR`` 2e-4, ``STEPS`` 200, ``GRAD_ACCUM`` 4,
-``SEQ`` 192, ``N_TRAIN`` 2000, ``EVAL_EVERY`` 50; ``OUT``, where the trainer saves its adapters, is a scratch directory
-outside the run's), refuses any other variable the trainer reads, imports ``experts4bit_qlora.train`` and runs its
-``main()`` in this process, as ``python -m experts4bit_qlora.train`` would. Before ``main()`` starts it installs these
+``SEQ`` 192, ``N_TRAIN`` 2000, ``EVAL_EVERY`` 50; ``FAST_TRAIN`` 1, Amendment 3's path; ``OUT``, where the trainer saves
+its adapters, is a scratch directory outside the run's), refuses any other variable the trainer reads (a ``FAST_TRAIN``
+other than 1 among them), imports ``experts4bit_qlora.train``, refuses if the trainer would not take the fused expert
+path (``FAST_TRAIN`` read off, ``LAYER_MAJOR`` or ``OFFLOAD_EXPERTS`` on), and runs its ``main()`` in this process, as
+``python -m experts4bit_qlora.train`` would. Before ``main()`` starts it installs these
 recorders; none changes a value the trainer computes:
 
 * ``torch.nn.utils.clip_grad_norm_`` is wrapped: the call is the same, and the global norm it returns (taken before it
@@ -26,29 +28,36 @@ recorders; none changes a value the trainer computes:
   B)(A A^T))`` on the r x r products, are pooled over layers and experts, separately for gate/up and down. After the last
   step: ``||A_T - A_0||_F / ||A_0||_F`` pooled the same way;
 * a forward pre-hook and hook on the model (training forwards only: training mode and grad enabled) for the step's start
-  and each micro-batch's loss;
+  and each micro-batch's loss; at the first training forward, and again at the first ``B`` gradient of the first
+  backward, whether 0.60.0's two defaults read as on (Amendment 3, section 5: ``offload.backward_prefetch_requested()``,
+  and whether the backward index cache holds grouped-nf4-gemm's memo);
 * ``register_post_accumulate_grad_hook`` on every ``ExpertsLoRA`` ``B``: at the first backward, the norm of each ``B``
   gradient (pooled to an RMS over layers and experts, gate/up and down apart); removed before step 1;
 * the trainer's module-level ``load_moe_4bit_streaming`` (to reach the model it returns), ``eval_loss`` (its return value,
   the optimizer step it was taken at and its wall time), ``encode_alpaca`` (a sha256 of the encoded rows) and ``log`` (the OOM back-off
   lines and the peak allocated memory read when the trainer logs "training done", the figure it prints) are wrapped.
 
-One JSON receipt (``lin-receipt/2``): the arm, the environment, the installed package (its VCS commit, the package tree
+One JSON receipt (``lin-receipt/3``): the arm, the environment, the installed package (its VCS commit, the package tree
 id the box's tripwire derived, a sha256 over the installed ``.py`` files), the model's revision and topology, the
-training path the trainer took, every number above, the peak memory, and the process's time split: ``load_s`` is all of
+training path the trainer took (its ``path`` block, Amendment 3, section 7: ``fast_train``; the fused engagement --
+``FAST_TRAIN_STATS``' patched, skipped and recurrent fallbacks, the modules rebound and their dgrad backward; each 0.60.0
+default's environment value, state, reading at the first forward and backward, counters and whether it engaged), the
+kernels' counters beside it (``kernels``: grouped-nf4-gemm's route and LoRA-delta counters and the fused rotary,
+RMSNorm, q/k/v and chunked-loss counters, which depend on the routing), every number above, the peak memory, and the
+process's time split: ``load_s`` is all of
 it that is neither an optimizer step nor an evaluation (start-up, the model load, the generations, the adapter saves),
 with the mean step and evaluation times, and ``box_setup_s``, the box's time before this process (``LIN_BOX_STARTED``,
 set by lin_run.sh). Floats that are not finite are written as the strings ``"nan"``, ``"inf"`` and ``"-inf"``.
 
-Pre-flight (``--preflight``; Amendment 1, section 5): the arm r = 16, ``normal``, ``SEED`` 0 with ``STEPS`` 20 and
-``EVAL_EVERY`` 10, everything else registered. Its receipt (``lin-preflight/1``, named ``lin_pre_s0_r16_normal.json``)
+Pre-flight (``--preflight``; Amendment 1, section 5, and Amendment 3, section 8): the arm r = 16, ``normal``, ``SEED`` 0
+with ``STEPS`` 20 and ``EVAL_EVERY`` 10, everything else registered. Its receipt (``lin-preflight/2``, named ``lin_pre_s0_r16_normal.json``)
 feeds lin_plan.py's box plan and nothing else: lin_reduce.py never reads it.
 
 Rehearsal (never a reading): ``LIN_REHEARSAL=1`` lets ``LIN_REHEARSAL_STEPS``, ``LIN_REHEARSAL_EVAL_EVERY``,
 ``LIN_REHEARSAL_N_TRAIN`` and ``LIN_REHEARSAL_TOKEN_BUDGET`` replace the registered values (the last the trainer's
 default) and lets the revision be any; the receipt says so and the
-reducer voids it unless it runs with ``--rehearsal``. A CPU rehearsal supplies its own stand-ins for CUDA
-(tests/test_lin_measure_smoke.py); this file has none.
+reducer voids it unless it runs with ``--rehearsal``. A CPU rehearsal supplies its own stand-ins for CUDA and for
+grouped-nf4-gemm's frozen grouped GEMM (tests/test_lin_measure_smoke.py); this file has none.
 """
 import argparse
 import hashlib
@@ -65,9 +74,10 @@ SEEDS = (0, 1, 2)
 MODEL_ID = "Qwen/Qwen3.6-35B-A3B"
 REVISION = "995ad96eacd98c81ed38be0c5b274b04031597b0"
 REGISTERED = {"LR": "2e-4", "STEPS": "200", "GRAD_ACCUM": "4", "SEQ": "192", "N_TRAIN": "2000", "EVAL_EVERY": "50"}
+PATH_ENV = {"FAST_TRAIN": "1"}                       # Amendment 3, section 2: every arm on the fused expert path
 PROJ = ("gate_up", "down")
-SCHEMA = "lin-receipt/2"
-PREFLIGHT_SCHEMA = "lin-preflight/1"
+SCHEMA = "lin-receipt/3"
+PREFLIGHT_SCHEMA = "lin-preflight/2"
 PREFLIGHT_ENV = {"STEPS": "20", "EVAL_EVERY": "10"}  # Amendment 1, section 5
 PREFLIGHT_ARM = {"rank": 16, "draw": "normal", "seed": 0}
 CLIP_STEPS = (1, 2)                                  # Amendment 1, section 3: the clip factors at AdamW's two steps
@@ -96,7 +106,7 @@ def rehearsal():
 
 def trainer_env(draw, rank, seed, model, adapters, preflight=False):
     """The trainer's environment for one arm: the registration's (the pre-flight's 20 steps), and only it."""
-    env = dict(REGISTERED)
+    env = {**REGISTERED, **PATH_ENV}
     if preflight:
         env.update(PREFLIGHT_ENV)
     for knob, value in (rehearsal() or {}).items():
@@ -180,6 +190,39 @@ def clip_record(clip):
     return {**{str(s): clip.get(str(s)) for s in CLIP_STEPS}, "k": k}
 
 
+def defaults_060():
+    """Whether 0.60.0's two defaults read as on right now: backward prefetch (``offload.backward_prefetch_requested()``)
+    and the backward index cache (its grouped-nf4-gemm memo held). Absent modules read False: they cannot engage."""
+    out = {"backward_prefetch": False, "backward_index_cache": False}
+    try:
+        from experts4bit_qlora.engines import offload
+        out["backward_prefetch"] = bool(offload.backward_prefetch_requested())
+        from experts4bit_qlora.engines import index_cache
+        out["backward_index_cache"] = index_cache.HELD.get("ng") is not None
+    except ImportError:
+        pass
+    return out
+
+
+def kernel_counters():
+    """The kernels' counters after the run, read only (Amendment 3, section 7: beside the path block, since they depend on
+    the routing): grouped-nf4-gemm's training-GEMM route and LoRA-delta path, and the fusions that ride the fused path."""
+    import importlib
+    out = {}
+    for key, module, attr in (("route", "nf4_route", "ROUTE_STATS"), ("dgrad", "nf4_qlora", "DGRAD_STATS"),
+                              ("lora_path", "nf4_qlora", "LORA_PATH_STATS"),
+                              ("rmsnorm", "experts4bit_qlora.engines.rmsnorm_train", "RMSNORM_TRAIN_STATS"),
+                              ("rope", "experts4bit_qlora.engines.rope_train", "ROPE_TRAIN_STATS"),
+                              ("qkv", "experts4bit_qlora.engines.train_qkv_fuse", "TRAIN_QKV_STATS"),
+                              ("chunked_lm_loss", "experts4bit_qlora.engines.chunked_lm_loss", "CHUNKED_LM_LOSS_STATS")):
+        try:
+            value = getattr(importlib.import_module(module), attr)
+            out[key] = json.loads(json.dumps(value, default=str, sort_keys=True))
+        except Exception as exc:                        # noqa: BLE001  (a counter the installed packages lack)
+            out[key] = f"unread: {type(exc).__name__}"
+    return out
+
+
 def _rows_sha256(ds):
     h, n = hashlib.sha256(), 0
     for ex in ds:
@@ -206,6 +249,7 @@ class Recorder:
         self.b_before_step = None
         self.evals, self.ooms, self.data, self.peak_training_done = [], [], {}, None
         self.eval_walls, self.clip = [], {}
+        self.flags_at = {"forward": None, "backward": None}   # Amendment 3, section 5: the 0.60.0 defaults as they read
         self._undo, self._hooks = [], []
 
     # -- the wrappers ---------------------------------------------------------------------------------------------- #
@@ -275,6 +319,8 @@ class Recorder:
 
         def pre(module, args):
             if module.training and torch.is_grad_enabled() and rec.step_start is None:
+                if rec.flags_at["forward"] is None:
+                    rec.flags_at["forward"] = defaults_060()
                 torch.cuda.synchronize()
                 rec.step_start = time.perf_counter()
 
@@ -298,6 +344,8 @@ class Recorder:
         def hook(p):
             if id(p) in self.fb_seen or p.grad is None:
                 return
+            if self.flags_at["backward"] is None:
+                self.flags_at["backward"] = defaults_060()
             self.fb_seen.add(id(p))
             self.fb_norms[proj].append(torch.linalg.vector_norm(p.grad.detach(), dtype=torch.float32))
             self.fb_n[proj] += p.grad.numel()
@@ -398,8 +446,11 @@ class Recorder:
         return out
 
     def draw_check(self):
+        from experts4bit_qlora.lora import LoRALinear
+        attn = [m for m in self.model.modules() if isinstance(m, LoRALinear)] if self.model is not None else []
         out = {"lora_init": sorted({m.lora_init for _, m in self.experts}), "d_in": {}, "a0_rms": {}, "rank": None,
-               "scaling": sorted({float(m.scaling) for _, m in self.experts})}
+               "scaling": sorted({float(m.scaling) for _, m in self.experts}),
+               "attention_lora_init": sorted({getattr(m, "lora_init", None) or "?" for m in attn})}
         for proj in PROJ:
             if not self.experts:
                 break
@@ -437,7 +488,50 @@ class Recorder:
             "betas": list(groups[0].get("betas", ())) if groups else None,
             "eps": groups[0].get("eps") if groups else None, "weight_decay": groups[0].get("weight_decay") if groups else None,
             "oom_backoffs": len(self.ooms),
+            "fast_train_env": os.environ.get("FAST_TRAIN"),
+            "fused": self.fused(),
+            **self.defaults_record(),
         }
+
+    def fused(self):
+        """What ``enable_fast_train`` did (Amendment 3, section 7): its counters, and the modules it rebound."""
+        try:
+            from experts4bit_qlora.engines.fast import FAST_TRAIN_STATS as st
+        except Exception:                               # noqa: BLE001  (a package without the fused path: nothing engaged)
+            st = {}
+        return {"patched": int(st.get("patched", 0)), "skipped": {str(k): int(v) for k, v in (st.get("skipped") or {}).items()},
+                "recurrent_fallbacks": [str(x) for x in st.get("recurrent_fallbacks") or []],
+                "rebound": sum(1 for _, m in self.experts if hasattr(m, "_e4b_train_ref")),
+                "dgrad": sorted({bool(getattr(m, "_e4b_dgrad", False)) for _, m in self.experts})}
+
+    def defaults_record(self):
+        """0.60.0's backward prefetch and backward index cache as they were in this process (Amendment 3, section 5): the
+        environment's value, the flag's state, its reading at the first training forward and at the first backward, its
+        counters at the end, and whether any of those shows it engaged."""
+        out = {}
+        f, b = self.flags_at["forward"] or {}, self.flags_at["backward"] or {}
+        for name in ("backward_prefetch", "backward_index_cache"):
+            blk = {"env": None, "state": None, "on_at_first_forward": f.get(name), "on_at_first_backward": b.get(name),
+                   "stats": {}}
+            try:
+                from experts4bit_qlora.engines import offload
+                if name == "backward_prefetch":
+                    blk.update(env=os.environ.get(offload.BPF_ENV), state=offload.flag_state(offload.BPF_ENV),
+                               stats={k: int(v) for k, v in offload.BPF_STATS.items()})
+                else:
+                    from experts4bit_qlora.engines import index_cache
+                    blk.update(env=os.environ.get(index_cache.ENV), state=index_cache.mode(),
+                               stats={k: int(v) for k, v in index_cache.STATS.items()})
+            except ImportError:                         # a package before 0.60.0: the default does not exist
+                blk["state"] = "absent"
+            except Exception as exc:                    # noqa: BLE001  (unread is not "off": the path rule refuses it)
+                blk["state"] = f"unread: {type(exc).__name__}"
+                blk["engaged"] = None
+                out[name] = blk
+                continue
+            blk["engaged"] = bool(blk["on_at_first_forward"] or blk["on_at_first_backward"] or any(blk["stats"].values()))
+            out[name] = blk
+        return out
 
 
 def _model_block(model_dir, revision, cfg):
@@ -515,6 +609,9 @@ def main(argv=None):
             raise SystemExit(f"LIN REFUSED: the trainer read {k}={v}, the arm sets {want[k]}")
     if float(train.LR) != float(want["LR"]) or train.MODEL != want["MODEL"] or train.OUT != want["OUT"]:
         raise SystemExit("LIN REFUSED: the trainer did not read the arm's LR, MODEL or OUT")
+    if not (train.FAST_TRAIN is True and train.LAYER_MAJOR is False and train.OFFLOAD_EXPERTS is False):
+        raise SystemExit(f"LIN REFUSED: the trainer would not take the fused expert path (FAST_TRAIN={train.FAST_TRAIN}, "
+                         f"LAYER_MAJOR={train.LAYER_MAJOR}, OFFLOAD_EXPERTS={train.OFFLOAD_EXPERTS}; Amendment 3)")
     rec = Recorder(torch, train).install()
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -594,6 +691,7 @@ def receipt(args, want, ident, rec, wall, error, torch, process_s=None, started=
         "model": _model_block(args.model, args.revision, rec.cfg) if rec.cfg is not None else {"revision": args.revision,
                                                                                             "path": args.model},
         "path": rec.path(),
+        "kernels": kernel_counters(),
         "draw_check": rec.draw_check(),
         "steps": steps,
         "first_backward": rec.first_backward(),
@@ -613,7 +711,7 @@ def receipt(args, want, ident, rec, wall, error, torch, process_s=None, started=
                     "clip_share": (sum(clipped) / len(clipped)) if clipped else None, "median_step_s": median,
                     "eval_final": at.get(str(rec.total_steps)),
                     "diverged": any(isinstance(s["loss"], float) and math.isnan(s["loss"]) for s in steps),
-                    "clip_k": clip_record(rec.clip)["k"]},
+                    "clip_k": clip_record(rec.clip)["k"], "fast_train": bool(rec.train.FAST_TRAIN)},
     }
 
 
