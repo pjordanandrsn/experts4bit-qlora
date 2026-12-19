@@ -177,7 +177,7 @@ The memory term was then set to read the timed steps only. `p137-dry-4` is that 
 
 ## Amendment 1 (after `p137-4090-1`, before any measurement)
 
-**What happened.** `p137-4090-1` (RTX 4090, machine 51617) ended HARNESS_ERROR at $0.028, before any arm. Everything up to
+**What happened.** `p137-4090-1` (RTX 4090, a host) ended HARNESS_ERROR at $0.028, before any arm. Everything up to
 the data step passed on sm_89 for the first time:
 - the refusals (cc 8.9, 128 SMs);
 - the pinned install and its tripwire (torch 2.8.0+cu128, transformers 5.18.0, grouped-nf4-gemm 0.46.0, bitsandbytes
@@ -220,7 +220,7 @@ one more HARNESS_ERROR or VOID stops the lane for a root-cause and simplificatio
 
 ## Amendment 2 (after `p137-4090-2`, strike 2): one load per box
 
-**What happened.** `p137-4090-2` (RTX 4090, machine 51612) proved Amendment 1 on the rented image:
+**What happened.** `p137-4090-2` (RTX 4090, a host) proved Amendment 1 on the rented image:
 - hub 1.33.0 on `httpx` 0.28.1, no `httpx2`;
 - the 61.1 GB fetch in about 7 m 46 s;
 - premise 47 passed, none skipped.
@@ -285,7 +285,7 @@ destroys the box.
 
 ## Amendment 3 (after `p137-4090-4`, VOID, strike 1): 32 timed steps, and a layer-major warm-up
 
-**What happened.** `p137-4090-4` (RTX 4090, machine 51612, $0.630) ran Amendment 2 end to end: one load (1,974 s), then
+**What happened.** `p137-4090-4` (RTX 4090, a host, $0.630) ran Amendment 2 end to end: one load (1,974 s), then
 A0a L1a L1b A0b in one process. Every STRICT rung passed except one: the L1 self-pair `L1b/L1a = 0.8996`, outside
 [0.97, 1.03]. The stock self-pair was 0.9876. The reviewer re-derived the verdict from the records and got the same JSON.
 
@@ -338,3 +338,5 @@ per arm add about 24 × (7.5 + 3.5 + 3.5 + 7.5) ≈ 528 s, and the layer-major w
 **Run ids.** `p137-4090-5` to `p137-4090-8` are added. `-5` is the reading; `-6` to `-8` are spares under the flicker rule
 (an id refused before the create is consumed). `p137-4090-1` to `-4` are spent. The two-strikes rule counts from this
 amendment: `p137-4090-4` is strike 1.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

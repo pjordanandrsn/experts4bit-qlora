@@ -3,7 +3,7 @@
 Registered in `bench/sv2/SV2-PREREG.md` (#1208) before the box; work item #1207 (owner-authorized, $5 cap).
 
 **The run.**
-- One RTX 5090: Vast instance redacted-0786562f, driver 595.91.07, AMD EPYC 7K62, 504 GB RAM, 320 GB disk.
+- One RTX 5090: rented instance redacted-0786562f, driver 595.91.07, AMD EPYC 7K62, 504 GB RAM, 320 GB disk.
 - **$0.45**; teardown proven (destroy HTTP 200, instance absent from the list after).
 - experts4bit-qlora `467f25d` (#1208's head, 0.48.0, including #1182), grouped-nf4-gemm 0.41.0 (`dc8f94a`),
   torch 2.8.0+cu128, transformers 5.18.0.
@@ -86,5 +86,5 @@ But no consequence was registered for any reading, and no reducer existed before
 - the V table above was computed by hand from the committed receipts; it has no registered reducer behind it;
 - V3 is scored against the number as registered ("+571 MiB ± 64"): 585.2 MiB is inside it, as it is inside the corrected
   +585 MiB;
-- `sv2_run.sh` still maps a bake failure to exit 13, which adertha admits as machine evidence; do not reuse the runner
+- `sv2_run.sh` still maps a bake failure to exit 13, which the launcher admits as machine evidence; do not reuse the runner
   until a bake failure has its own non-machine code.

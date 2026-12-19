@@ -15,7 +15,7 @@ Registration: `bench/p108/PREREG-p108.md` (#974, `dfaf88e`; Amendments 1–3: #9
 
 ## The reading (`p108-5090-3`)
 
-One RTX 5090 (sm_120, driver 610.57.04) on an AMD Ryzen 9 9950X3D, Vast machine 151972 (pre-flight 112.5 MB/s).
+One RTX 5090 (sm_120, driver 610.57.04) on an AMD Ryzen 9 9950X3D, a rented host (pre-flight 112.5 MB/s).
 $0.5181. The lane started at 18:10:04Z. The box was destroyed and proven absent at 2026-10-03T18:57:42Z.
 - **Premise:** 2 passed. The tiny Gemma-4's binding window stays within 2× its control, stand-in and real fp8 kernel.
 - **The box:** load 10 s (the checkpoint was cached by the fetch). The groups finished at 645, 1,180, 1,722 and
@@ -82,10 +82,10 @@ arm that stands apart.
 
 | run | status | machine | cost | note |
 |---|---|---:|---:|---|
-| `p108-prove-1` | OK, PROVED | 142284 | $0.0336 | premise 2 passed on sm_120 |
-| `p108-5090-1` | HARNESS_ERROR | 142284 | $0.8047 | the box's 75-min alarm, after 2 of 4 groups (Amendment 1, then 2) |
-| `p108-5090-2` | HARNESS_ERROR | 142284 | $1.0068 | CUDA out-of-memory in group 3: a reference-cycle leak (Amendment 3) |
-| `p108-5090-3` | **OK, AT_PARITY** | 151972 | $0.5181 | the reading |
+| `p108-prove-1` | OK, PROVED | A host | $0.0336 | premise 2 passed on sm_120 |
+| `p108-5090-1` | HARNESS_ERROR | A host | $0.8047 | the box's 75-min alarm, after 2 of 4 groups (Amendment 1, then 2) |
+| `p108-5090-2` | HARNESS_ERROR | A host | $1.0068 | CUDA out-of-memory in group 3: a reference-cycle leak (Amendment 3) |
+| `p108-5090-3` | **OK, AT_PARITY** | A host | $0.5181 | the reading |
 
 - **The lane: $2.3632**, within its amended $4.30 ceiling.
 - **Two fixes shipped in 0.41.1 came from preparing it:** #964, `serve_paged` on Gemma-4, and #966, the unbound
@@ -98,5 +98,5 @@ Receipts (`receipts/p108-5090-3/`), with `SHA256SUMS`:
 - the install, premise, fetch and box logs;
 - the teardown proof.
 
-The launcher's receipts and ledger rows are in the receipt store (adertha-receipts `5f86b74`, `bdc1b6d`, `7aad017`,
+The launcher's receipts and ledger rows are in the receipt store (the receipt store `5f86b74`, `bdc1b6d`, `7aad017`,
 `5aebcba`).

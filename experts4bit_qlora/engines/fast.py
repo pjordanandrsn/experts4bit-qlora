@@ -66,7 +66,7 @@ import os
 import torch
 
 from ..absmax_dq import expert_absmax_fp32
-from . import down_skip
+from . import down_skip, index_cache
 from .batched import _GatherTokenRows
 from .route_plan import dispatch_plan
 
@@ -850,6 +850,10 @@ def fused_experts_train_forward(lora_mod, hidden_states, top_k_index, top_k_weig
         **_dgrad_kwarg(lora_mod),
     )
     down_skip.note_forward(lora_mod, down)   # in a checkpoint's first call under E4B_DOWN_SKIP=1: recorded for its recompute
+    if index_cache.HELD["ng"] is not None:
+        # E4B_BACKWARD_INDEX_CACHE=1 (engines/index_cache.py): the dgrad's tiles built now, in the forward, into the widened
+        # upload memo, so the backward uploads nothing. Only inside layer_major_step's held memo; never in a recompute.
+        index_cache.stage_dgrad_tiles(sizes, hidden_states.device)
 
     # `order` is a permutation of the [tokens, k] slots, so this is the old `top_k_weights[token_rows, top_pos]`
     # gather -- same elements -- with a scatter backward instead of a sorted one (see _PermGather).

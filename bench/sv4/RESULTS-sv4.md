@@ -4,7 +4,7 @@ Registered in `bench/sv4/SV4-PREREG.md` (#1239) before the box; work item #1236 
 owner-approved $50).
 
 **The run.**
-- One RTX 4090 (sm_89): Vast instance redacted-25b35a34, driver 595.84, Intel i9-10980XE, 125 GB RAM, 320 GB disk.
+- One RTX 4090 (sm_89): rented instance redacted-25b35a34, driver 595.84, Intel i9-10980XE, 125 GB RAM, 320 GB disk.
 - **$0.153**; teardown proven (destroy HTTP 200, instance absent from the list after).
 - experts4bit-qlora `e80b04a` (#1239's head, 0.48.0, including #1228/#1229/#1233), grouped-nf4-gemm 0.41.0 (`dc8f94a`),
   torch 2.8.0+cu128, transformers 5.18.0.
@@ -71,5 +71,5 @@ But no consequence was registered and no reducer existed before the data, so:
   source on its own A2000 probe), not a re-price;
 - "HELD" above means "inside the registered expectation", not a registered verdict with a consequence;
 - the X table has no registered reducer behind it;
-- `sv4_run.sh` maps a bake failure to exit 13 and a RAM floor to 13 (adertha's host-floor code is 18); do not reuse the
+- `sv4_run.sh` maps a bake failure to exit 13 and a RAM floor to 13 (the launcher's host-floor code is 18); do not reuse the
   runner until both are fixed.

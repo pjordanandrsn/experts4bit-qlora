@@ -22,7 +22,7 @@ spread ≤ 2 × S_floor = 0.0296). No VOID condition fired:
 
 ## The reading (`p117-5090-1`)
 
-**Host:** one RTX 5090 (sm_120, driver 595.91.07) on an AMD Ryzen 9 9950X (32 threads, 123 GiB RAM), Vast instance
+**Host:** one RTX 5090 (sm_120, driver 595.91.07) on an AMD Ryzen 9 9950X (32 threads, 123 GiB RAM), rented instance
 redacted-9fbb6fd2. **Cost:** $0.914. Teardown proven at 05:32:21Z.
 
 **Timeline:** install and tripwire from 04:55:46Z; premise 7 passed, none skipped (04:57:55Z); fetch until 05:25:53Z;
@@ -93,5 +93,5 @@ What follows, in a separate PR:
 - the install, premise, fetch, bake and box logs;
 - the teardown proof.
 
-The launcher's receipts and ledger rows are in the receipt store, adertha-receipts `19d91e4` (`p117-prove-1`) and
+The launcher's receipts and ledger rows are in the receipt store, at `19d91e4` (`p117-prove-1`) and
 `2bb857e` (`p117-5090-1`).

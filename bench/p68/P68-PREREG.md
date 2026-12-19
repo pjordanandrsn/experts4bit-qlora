@@ -196,7 +196,7 @@ any cell that misses either.
 
 ## Box, cost, receipts, exit codes
 
-- **Box:** one RTX 5090 on Vast verified/secure, image `pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel`. The runner refuses
+- **Box:** one RTX 5090 on rented, image `pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel`. The runner refuses
   another class (rc 15) and a dud box (rc 10).
 - **Egress.** Measured before the install the way the fetch runs: four parallel 50 MB ranges, in Python, because the
   fetch uses `max_workers=4` and the image ships no `curl` (P65 Amendment 2). Below 80 MB/s the reading refuses (rc 13):
@@ -270,3 +270,5 @@ Under the registered tables, the rehearsal reads 27 predictions held and 1 refut
 (`rehearsal-a2000/read-registered.md`).
 
 Amendments, dated, go below this line before any data is read.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

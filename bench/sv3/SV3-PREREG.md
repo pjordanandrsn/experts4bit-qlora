@@ -1,7 +1,7 @@
 # SV3 — the hybrid model's linear-attention state pool and the decode-bucket cap, beside the estimate (+ gpt-oss)
 
 Work item: experts4bit-qlora#1224 (the owner-authorization permalink; $10 cap). Registered 2026-10-06 before any box,
-for one RTX 5090 (Vast, verified-secure) through `bench/tc1/tc1_drive.sh` (`TC1_RUNNER=sv3_run.sh`).
+for one RTX 5090 (a rented host, verified-secure) through `bench/tc1/tc1_drive.sh` (`TC1_RUNNER=sv3_run.sh`).
 
 **Question.** Two things are priced but have not been measured on a full model.
 - **The state pool.** #1219 priced the paged server's per-slot linear-attention state pool for the hybrid models
@@ -82,3 +82,5 @@ sequence), so each estimate is expected to sit a little above its peak.
 
 Estimate: about 1.5 h on one RTX 5090 at the policy rate. That covers a ~72 GB and a ~13 GB download, two loader bakes
 and five builds. Ceiling: wallclock 2.5 h, spend $10 (#1224), within the owner's $50 approval for this stretch.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

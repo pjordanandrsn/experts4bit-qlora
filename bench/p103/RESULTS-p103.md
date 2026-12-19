@@ -41,7 +41,7 @@ echo in `docs/SERVING.md`, corrected in the same PR as this section).
 
 ## The proving rental (`p103-prove-2`)
 
-One RTX 5090 (sm_120, driver 580.95.05) on an AMD EPYC 7663, Vast machine 142284. $0.0426, 271 s; destroyed and proven
+One RTX 5090 (sm_120, driver 580.95.05) on an AMD EPYC 7663, a rented host. $0.0426, 271 s; destroyed and proven
 absent at 2026-10-03T04:45:12Z.
 - **Install and tripwire held:** e4b `d1554ea`, gnf4 `34da93d`, torch 2.8.0+cu128, transformers 5.17.0. Phase t is
   kernel-free. The reducer's self-test passed 20 cases.
@@ -58,7 +58,7 @@ absent at 2026-10-03T04:45:12Z.
 
 - **The other three premise tests pass in every phase:** hybrid bucket-graph replay against the padded eager step,
   and the linear state under real capture. **Decode graphs replay exactly on the kernels.**
-- **`p103-prove-1`** (machine 152323) stayed `loading` for 600 s and was destroyed before any lane code ran: $0.0904.
+- **`p103-prove-1`** stayed `loading` for 600 s and was destroyed before any lane code ran: $0.0904.
 - **The lane: $0.1330.**
 
 ## Isolation at $0 (NAS RTX A2000, sm_86; scripts in `a2000/`)
@@ -115,4 +115,4 @@ Receipts (`receipts/p103-prove-2/`):
 - the teardown proof;
 - `SHA256SUMS` over every file the box wrote.
 
-The launcher's receipts and ledger rows are in the receipt store (adertha-receipts `5c42544`, `e2a5be9`).
+The launcher's receipts and ledger rows are in the receipt store (the receipt store `5c42544`, `e2a5be9`).

@@ -4,11 +4,11 @@ Pre-registrations, read first: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.
 [`../../tc1/TC1B-PREREG.md`](../../tc1/TC1B-PREREG.md). The harness is `bench/tc1/` at e4b `079a422` (0.38.0; the boxes'
 `versions.txt`), grouped-nf4-gemm `846b512` (0.34.0). Upstream facts read from source: [`../../tc1/UPSTREAM-NOTES.md`](../../tc1/UPSTREAM-NOTES.md).
 Design review and its disposition: [`../../tc1/DESIGN-REVIEW.md`](../../tc1/DESIGN-REVIEW.md). Receipts landed privately first (the
-adertha receipt store, `receipts/experts4bit-qlora/2026-10-0{1,2}/<run id>/tc1/`) and are copied here under `receipts/<run id>/`
+The receipt store, `receipts/experts4bit-qlora/2026-10-0{1,2}/<run id>/tc1/`) and are copied here under `receipts/<run id>/`
 (the per-arm JSONs, `box.json`, `summary.txt`, `versions.txt`, the box-side `RESULTS-tc1.md`, `outer.log`, `logs/`; the tokenised
 fixtures and the Unsloth compile cache are left in the private store).
 
-| box | token | host (Vast verified-secure) | what | cost |
+| box | token | host (rented ) | what | cost |
 |---|---|---|---|---|
 | `tc1-5090-16` | `qwen3` | instance redacted-3a751047, AMD Threadripper PRO 3975WX, driver 580.178.04 | the matched set, two interleaved draws, HF, the profiled pair, the mb1 secondary | $1.27 |
 | `tc1-5090-14` | `qwen3native` | instance redacted-2950b23f, Xeon E5-2698 v4, driver 595.71.05 | the labelled / native-best rows against the box's own e4b matched arm | $0.93 |
@@ -17,17 +17,17 @@ fixtures and the Unsloth compile cache are left in the private store).
 | `tc1-5090-33` | `qwen3nativebest` (amendment 5) | instance redacted-79966154, AMD EPYC 7663 56-Core Processor, driver 580.95.05 | each framework's native-best, two draws each, e4b's matched arm as the anchor; P13 UNTESTED (a refused scattermoe second draw, e4b's pair 6.1 % apart) | $0.51 |
 | `tc1-5090-34` | `qwen3nativebest` (amendment 7) | instance redacted-e51d74b4, AMD EPYC 9334 32-Core Processor, driver 590.48.01 | the same token again, with clocks recorded; P13 scored here | $0.44 |
 | `tc1-5090-35` | `qwen3nativebest200` (amendment 8) | instance redacted-6ced1998, Intel Xeon E5-2698 v4, driver 595.71.05 | e4b shipped vs axolotl scattermoe over 200 steps, two draws each, the 200-step matched anchor; P14 HELD, axolotl faster at steady state | $1.76 |
-| `tc1-5090-36` | `qwen3nativebest200` (amendment 9) | instance redacted-4341f727, AMD Ryzen 9 3900X 12-Core Processor, driver 595.71.05 (machine 45501) | P14's box again on a second host, e4b pinned at 7c31b88; P15 HELD (0.901 [0.892, 0.910]) | $0.93 |
+| `tc1-5090-36` | `qwen3nativebest200` (amendment 9) | instance redacted-4341f727, AMD Ryzen 9 3900X 12-Core Processor, driver 595.71.05 | P14's box again on a second host, e4b pinned at 7c31b88; P15 HELD (0.901 [0.892, 0.910]) | $0.93 |
 | `tc1-5090-38` | `qwen3syncab` (amendment 10, #945) | instance redacted-d29fea89, AMD EPYC 7663 56-Core Processor, driver 580.95.05 | e4b against itself: 13 host syncs per MoE layer pass vs 1; P16 0.866, P17 0.847, both HELD | $0.42 |
 | `tc1-5090-40` | `qwen3nativebest200` (amendment 11, #945) | instance redacted-5d54ddc2, Intel Xeon E5-2696 v4 @ 2.20GHz, driver 595.91.07 | e4b shipped vs axolotl scattermoe over 200 steps after the sync fix; P18 UNTESTED (both pairs unstable, 12.0 % / 9.1 %); [read](RESULTS-tc1-steady945.md) | $1.50 |
 | `tc1-5090-41` | `qwen3prof945` (amendment 12, #945) | instance redacted-9a73468a, Intel Core Ultra 9 285K, driver 595.91.07 | e4b profiled after the sync fix, the legacy path as the before-picture; P19 HELD (matched device busy 0.595 → 0.740); [read](RESULTS-tc1-prof945.md) | $0.27 |
 | `tc1-5090-42` | `qwen3leanab` (amendment 13, #945) | instance redacted-4dbaf7c3, AMD Ryzen 9 7900 12-Core Processor, driver 580.178.04 | e4b against itself: gnf4's previous padded LoRA delta vs its trimmed body (#440); P20 0.939, P21 0.911, both HELD; [read](RESULTS-tc1-leanab.md) | $0.33 |
 | `tc1-5090-43` | `qwen3tileab` (amendment 14, #945) | instance redacted-9eba24b4, AMD Ryzen 9 7950X 16-Core Processor, driver 580.159.03 | e4b against itself: gnf4's max-keyed prefill M-tile vs the cost rule (#441); P22 0.924, P23 0.968, both HELD; [read](RESULTS-tc1-tileab.md) | $0.41 |
-| `tc1-5090-44` | `qwen3rmsab` (amendment 15, #945) | instance redacted-c24f83a7 | HARNESS_ERROR before the command ran: the guard's Vast auth probe got one HTTP 429 (the control plane's issue #138) | $0.00 |
+| `tc1-5090-44` | `qwen3rmsab` (amendment 15, #945) | instance redacted-c24f83a7 | HARNESS_ERROR before the command ran: the guard's provider auth probe got one HTTP 429 (the control plane's issue #138) | $0.00 |
 | `tc1-5090-45` | `qwen3rmsab` (amendment 15, #945) | instance redacted-828beb47, AMD EPYC 7663 56-Core Processor, driver 580.95.05 | e4b against itself: the HF RMSNorm composite vs e4b's fused training RMSNorm (#961); P24 0.924, P25 0.959, P26 held-out within 0.0021, all HELD; [read](RESULTS-tc1-rmsab.md) | $0.39 |
 | `tc1-5090-46` | `qwen3nativebest200` (amendment 16) | instance redacted-107aa14e, AMD EPYC 7663 56-Core Processor, driver 580.95.05 | e4b shipped (after amendments 10-15) vs axolotl scattermoe over 200 steps; P27 HELD, axolotl / e4b 1.238 [1.231, 1.246], e4b faster at steady state; [read](RESULTS-tc1-steady16.md) | $0.99 |
-| `tc1-5090-47` | `qwen3nativebest200` (amendment 17) | instance redacted-0a6a5823, machine 142284 again (AMD EPYC 7663) | the same box; a same-machine repeat, P28 UNTESTED by rule; reads 1.253 [1.248, 1.258]; [read](RESULTS-tc1-steady18.md) | $0.98 |
-| `tc1-5090-48` | `qwen3nativebest200` (amendment 18) | instance redacted-92073d69, machine 150527, AMD EPYC 7C13 64-Core Processor, driver 580.95.05 | the same box with machine 142284 excluded by evidence; P29 HELD, 1.146 [1.129, 1.164]: e4b faster at steady state on a second host; [read](RESULTS-tc1-steady18.md) | $1.23 |
+| `tc1-5090-47` | `qwen3nativebest200` (amendment 17) | instance redacted-0a6a5823, a host again (AMD EPYC 7663) | the same box; a same-machine repeat, P28 UNTESTED by rule; reads 1.253 [1.248, 1.258]; [read](RESULTS-tc1-steady18.md) | $0.98 |
+| `tc1-5090-48` | `qwen3nativebest200` (amendment 18) | instance redacted-92073d69, a host, AMD EPYC 7C13 64-Core Processor, driver 580.95.05 | the same box with a host excluded by evidence; P29 HELD, 1.146 [1.129, 1.164]: e4b faster at steady state on a second host; [read](RESULTS-tc1-steady18.md) | $1.23 |
 | `tc1-5090-49` | `qwen3` (amendment 19) | instance redacted-8fa6233a, AMD EPYC 7C13 64-Core Processor, driver 580.95.05 | the matched set again with e4b after amendments 10-15: Unsloth/e4b 1.997 (P30 HELD), matched set inside the draw noise (P31 HELD); [read](RESULTS-tc1-matched19.md) | $1.15 |
 | `tc1-5090-50` | `qwen3axolotl` (amendment 19) | instance redacted-95827efe, AMD Ryzen 9 9950X3D 16-Core Processor, driver 610.57.04 | the axolotl matched rows again: axolotl/e4b 2.775 (P32 HELD); [read](RESULTS-tc1-matched19.md) | $0.33 |
 | `tc1-5090-59` | `qwen3denseab` (amendment 22) | instance redacted-ae0c9b30, AMD EPYC 9454P | e4b against itself: grouped-nf4-gemm's fused kernels vs its dense route: dense/fused 2.947, far slower (P39 FALSIFIED); [read](RESULTS-tc1-denseab.md) | $0.45 |
@@ -37,21 +37,21 @@ fixtures and the Unsloth compile cache are left in the private store).
 | `tc1-5090-67` | `qwen3samestack` (amendment 25) | instance redacted-9e3b660b, Intel Core Ultra 9 285K | both frameworks on one stack: the matched set EQUIVALENT, parity PASS (P52 HELD); Unsloth's draws 18.2 % apart and e4b's field-image draws 8.4 % apart, so no ratio is read (P50, P51 UNTESTED); one re-draw registered (amendment 27); [read](RESULTS-tc1-samestack-box1.md) | $0.61 |
 | `tc1-5090-68` | `qwen3samestack` (amendment 27, the re-draw) | instance redacted-07783cf9, AMD EPYC 7663 | the matched set INSIDE-DRAW-NOISE, parity PASS (P52 HELD again); e4b's same-stack draws 7.8 % apart, so no ratio is read (P50, P51 UNTESTED, final); amendment 29 re-asks them over 60 steps; [read](RESULTS-tc1-samestack-box2.md) | $1.86 |
 | `tc1-5090-69` | `qwen3prebindab` (amendment 26) | instance redacted-f749e505, Intel Core Ultra 9 285K | e4b against itself, prebound Triton launches off vs on: matched arm 0.973 (P54 HELD); the shipped arm's flags-off draws 8.3 % apart (P53, P55 UNTESTED); the flags stay opt-in; amendment 30 re-asks the shipped pair over 60 steps; [read](RESULTS-tc1-prebindab.md) | $0.43 |
-| `tc1-5090-70` | `qwen3dqab` (amendment 28) | instance redacted-00dcd719, AMD EPYC 7C13 (Vast machine 45511) | e4b against itself, the expert absmax fp32 vs double-quantized: peak 27.15 → 25.82 GB and held-out +0.0026, but both speed pairs unstable under host load (P56 UNTESTED); amendment 31 re-asks it over 60 steps; [read](RESULTS-tc1-dqab.md) | $1.13 |
-| `tc1-5090-71` | `mixtraldqab` (amendment 28) | instance redacted-a4a2c992, AMD EPYC 7B13 (Vast machine 145701) | the same on Mixtral-8x7B resident: dq1/dq0 1.023, peak 31.07 → 29.03 GB, held-out −0.0028 (P57 HELD); [read](RESULTS-tc1-dqab.md) | $1.27 |
-| `tc1-5090-72` | `qwen3samestack` (amendment 29, 60 steps) | instance redacted-725ca5e1, AMD EPYC 7C13 (Vast machine 45511) | the same-stack pair over 60 steps: e4b's same-stack draws 13.1 % apart and its field-image draws 6.4 %, host load1 6–23, so no ratio is read (P50, P51 UNTESTED, final); amendment 33 re-asks with load-gated draws; [read](RESULTS-tc1-samestack-box3.md) | $1.75 |
-| `tc1-5090-73` | `qwen3prebindab` (amendment 30, 60 steps) | instance redacted-46e6d516, AMD EPYC 7B13 (Vast machine 145701) | the shipped arm's prebind pair over 60 steps: `_pb1`/`_pb0` 0.980 [0.957, 1.003] (P53 HELD), held-out +0.0011; with amendment 26's P54 the prebound launches become the default |
-| `tc1-5090-75` | `qwen3dqab` (amendment 31, 60 steps) | instance redacted-31410909, AMD EPYC 7B13 (Vast machine 145701) | Qwen3-30B-A3B's absmax pair over 60 steps on a quiet host: dq1/dq0 1.014, peak 27.44 → 26.10 GB, held-out −0.0021 (P56 HELD; with P57 and P58, amendment 28's rule makes the double-quantized absmax the default); [read](RESULTS-tc1-dqab-qwen3-60.md) | $1.03 |
-| `tc1-5090-74` | `qwen3tritonab` (amendment 32, 60 steps) | instance redacted-9f78eeb2, AMD EPYC 7B13 (Vast machine 145701) | one variable, triton 3.4 vs 3.7.1 in venv-e4b: matched arm 0.992 (P59 FALSIFIED), shipped arm 0.971 (P60 HELD), held-out within 0.001 (P61 HELD); the environment gain is not triton's on this host-bound step; amendment 34 splits it; [read](RESULTS-tc1-tritonab.md) | $1.28 |
-| `tc1-5090-76` | `qwen3samestack` (amendment 33, 60 steps, load-gated) | instance redacted-21de4633, AMD EPYC 7B13 (Vast machine 145701) | both frameworks on one stack, every pair stable: Unsloth/e4b 2.352 (P50 HELD), e4b same-stack / field-image 0.900 (P51 HELD); three draws voided for host load and run again; by amendment 25's rule 2.352 becomes the quoted Qwen3-30B-A3B position; [read](RESULTS-tc1-samestack-box4.md) | $1.76 |
-| `tc1-5090-78` | `qwen3envsplit` (amendment 34, 60 steps, load-gated) | instance redacted-3d3b17f5, AMD EPYC 7B13 (Vast machine 145701) | e4b's matched arm in three environments: transformers 5.5 vs 5.18 on torch 2.8 1.005 (P62 FALSIFIED), torch 2.12 + triton 3.7 vs torch 2.8 + triton 3.4 0.905 (P63 HELD), the whole environment 0.909 (P64 HELD); the environment gain is torch's; [read](RESULTS-tc1-envsplit.md) | $1.73 |
-| `tc1-5090-79` | `qwen3prebind37` (amendment 35, 60 steps, load-gated) | instance redacted-b5b2dce9, AMD EPYC 7B13 (Vast machine 145701) | amendment 26's prebind A/B under triton 3.7.1 in venv-unsloth: shipped 0.996 (P66 HELD), matched 0.986 (P67 HELD), held-out within 0.003 (P68 HELD); triton 3.7 stays in the prebound path's supported versions; [read](RESULTS-tc1-prebind37.md) | $1.68 |
-| `tc1-5090-80` | `qwen3compactab` (amendment 36, 60 steps, load-gated) | instance redacted-2e2976d0, AMD EPYC 7B13 (Vast machine 145701) | grouped-nf4-gemm's compact padded LoRA delta off vs on in venv-unsloth: the matched peak ROSE 0.23 GB (P69 FALSIFIED), and the step got faster than registered, matched 0.969 and shipped 0.970 (P70, P71 FALSIFIED); held-out within 0.001 (P72 HELD); it stays opt-in; [read](RESULTS-tc1-compactab.md) | $1.48 |
-| `tc1-5090-83` | `qwen3compactab2` (amendment 37, 60 steps, load-gated) | instance redacted-80dc1690, AMD EPYC 7702P (Vast machine 45379) | the compact delta again with grouped-nf4-gemm#473's backward, on another host: matched peak −0.288 GB (P73 HELD), matched 0.967 (P74 HELD), shipped 0.948, faster than its band (P75 FALSIFIED), held-out within 0.003 (P76 HELD); by the rule it stays opt-in pending its own registration; [read](RESULTS-tc1-compactab2.md) | $0.78 |
-| `tc1-5090-85` | `qwen3compactab3` + `mixtralcompactab` (amendment 38, 60 steps, load-gated) | instance redacted-2375bc93, AMD EPYC 9655 (Vast machine 150700) | the compact delta's default decision on a fast host: slower on every arm, Qwen3 matched 1.016 and shipped 1.013, Mixtral 1.013 (P77, P78, P80 FALSIFIED), while the peaks held (Qwen3 −0.312 GB, Mixtral −0.037; P79, P81 HELD); it stays opt-in; [read](RESULTS-tc1-compact-default.md) | $2.64 |
-| `tc1-5090-86` | `qwen3samestack4k` (amendment 39, packed 4,096-token rows, 30 steps, load-gated) | instance redacted-38600f71, AMD EPYC 7B13 (Vast machine 145701) | the packed regime on one stack: every e4b arm OOMed at step 1 allocating 2.32 GiB, the fp32 copy of the full-vocabulary logits (P86 FALSIFIED), while Unsloth trained at 24.86 GB (its draws 7.7 % apart; P84, P85 UNTESTED); an e4b loss in that regime; [read](RESULTS-tc1-packed4k.md) | $1.37 |
-| `tc1-5090-91` | `qwen3samestack4kce` (amendment 40, packed 4,096-token rows, e4b with `E4B_CHUNKED_LM_LOSS=1`, 40 steps) | instance redacted-34d48467, AMD EPYC 7K62 (Vast machine 152440) | with the chunked loss every e4b arm trained the packed rows (peak 32.44–32.57 GB, no OOM), but each is VOID under TC1's no-loop rule: grouped-nf4-gemm's `auto` took the per-expert LoRA loop on ~1.5 % of its delta calls (padded blocks over its 2 GiB limit); P87–P89 UNTESTED; the unquotable readings say Unsloth/e4b 1.43; [read](RESULTS-tc1-packed4k-chunked.md) | $1.43 |
-| `tc1-5090-94` | `qwen3samestackh2` (amendment 42, 60 steps, load-gated) | instance redacted-8aa7d116, AMD EPYC 7K62 (Vast machine 152440) | amendment 33's same-stack box on a second host, the current code: Unsloth/e4b 2.468 (P94 HELD) and the environment 0.870 (P95 HELD); 2.352 stays the position to quote, now read on two hosts; [read](RESULTS-tc1-samestack-host2.md) | $1.25 |
+| `tc1-5090-70` | `qwen3dqab` (amendment 28) | instance redacted-00dcd719, AMD EPYC 7C13 (a rented host) | e4b against itself, the expert absmax fp32 vs double-quantized: peak 27.15 → 25.82 GB and held-out +0.0026, but both speed pairs unstable under host load (P56 UNTESTED); amendment 31 re-asks it over 60 steps; [read](RESULTS-tc1-dqab.md) | $1.13 |
+| `tc1-5090-71` | `mixtraldqab` (amendment 28) | instance redacted-a4a2c992, AMD EPYC 7B13 (a rented host) | the same on Mixtral-8x7B resident: dq1/dq0 1.023, peak 31.07 → 29.03 GB, held-out −0.0028 (P57 HELD); [read](RESULTS-tc1-dqab.md) | $1.27 |
+| `tc1-5090-72` | `qwen3samestack` (amendment 29, 60 steps) | instance redacted-725ca5e1, AMD EPYC 7C13 (a rented host) | the same-stack pair over 60 steps: e4b's same-stack draws 13.1 % apart and its field-image draws 6.4 %, host load1 6–23, so no ratio is read (P50, P51 UNTESTED, final); amendment 33 re-asks with load-gated draws; [read](RESULTS-tc1-samestack-box3.md) | $1.75 |
+| `tc1-5090-73` | `qwen3prebindab` (amendment 30, 60 steps) | instance redacted-46e6d516, AMD EPYC 7B13 (a rented host) | the shipped arm's prebind pair over 60 steps: `_pb1`/`_pb0` 0.980 [0.957, 1.003] (P53 HELD), held-out +0.0011; with amendment 26's P54 the prebound launches become the default |
+| `tc1-5090-75` | `qwen3dqab` (amendment 31, 60 steps) | instance redacted-31410909, AMD EPYC 7B13 (a rented host) | Qwen3-30B-A3B's absmax pair over 60 steps on a quiet host: dq1/dq0 1.014, peak 27.44 → 26.10 GB, held-out −0.0021 (P56 HELD; with P57 and P58, amendment 28's rule makes the double-quantized absmax the default); [read](RESULTS-tc1-dqab-qwen3-60.md) | $1.03 |
+| `tc1-5090-74` | `qwen3tritonab` (amendment 32, 60 steps) | instance redacted-9f78eeb2, AMD EPYC 7B13 (a rented host) | one variable, triton 3.4 vs 3.7.1 in venv-e4b: matched arm 0.992 (P59 FALSIFIED), shipped arm 0.971 (P60 HELD), held-out within 0.001 (P61 HELD); the environment gain is not triton's on this host-bound step; amendment 34 splits it; [read](RESULTS-tc1-tritonab.md) | $1.28 |
+| `tc1-5090-76` | `qwen3samestack` (amendment 33, 60 steps, load-gated) | instance redacted-21de4633, AMD EPYC 7B13 (a rented host) | both frameworks on one stack, every pair stable: Unsloth/e4b 2.352 (P50 HELD), e4b same-stack / field-image 0.900 (P51 HELD); three draws voided for host load and run again; by amendment 25's rule 2.352 becomes the quoted Qwen3-30B-A3B position; [read](RESULTS-tc1-samestack-box4.md) | $1.76 |
+| `tc1-5090-78` | `qwen3envsplit` (amendment 34, 60 steps, load-gated) | instance redacted-3d3b17f5, AMD EPYC 7B13 (a rented host) | e4b's matched arm in three environments: transformers 5.5 vs 5.18 on torch 2.8 1.005 (P62 FALSIFIED), torch 2.12 + triton 3.7 vs torch 2.8 + triton 3.4 0.905 (P63 HELD), the whole environment 0.909 (P64 HELD); the environment gain is torch's; [read](RESULTS-tc1-envsplit.md) | $1.73 |
+| `tc1-5090-79` | `qwen3prebind37` (amendment 35, 60 steps, load-gated) | instance redacted-b5b2dce9, AMD EPYC 7B13 (a rented host) | amendment 26's prebind A/B under triton 3.7.1 in venv-unsloth: shipped 0.996 (P66 HELD), matched 0.986 (P67 HELD), held-out within 0.003 (P68 HELD); triton 3.7 stays in the prebound path's supported versions; [read](RESULTS-tc1-prebind37.md) | $1.68 |
+| `tc1-5090-80` | `qwen3compactab` (amendment 36, 60 steps, load-gated) | instance redacted-2e2976d0, AMD EPYC 7B13 (a rented host) | grouped-nf4-gemm's compact padded LoRA delta off vs on in venv-unsloth: the matched peak ROSE 0.23 GB (P69 FALSIFIED), and the step got faster than registered, matched 0.969 and shipped 0.970 (P70, P71 FALSIFIED); held-out within 0.001 (P72 HELD); it stays opt-in; [read](RESULTS-tc1-compactab.md) | $1.48 |
+| `tc1-5090-83` | `qwen3compactab2` (amendment 37, 60 steps, load-gated) | instance redacted-80dc1690, AMD EPYC 7702P (a rented host) | the compact delta again with grouped-nf4-gemm#473's backward, on another host: matched peak −0.288 GB (P73 HELD), matched 0.967 (P74 HELD), shipped 0.948, faster than its band (P75 FALSIFIED), held-out within 0.003 (P76 HELD); by the rule it stays opt-in pending its own registration; [read](RESULTS-tc1-compactab2.md) | $0.78 |
+| `tc1-5090-85` | `qwen3compactab3` + `mixtralcompactab` (amendment 38, 60 steps, load-gated) | instance redacted-2375bc93, AMD EPYC 9655 (a rented host) | the compact delta's default decision on a fast host: slower on every arm, Qwen3 matched 1.016 and shipped 1.013, Mixtral 1.013 (P77, P78, P80 FALSIFIED), while the peaks held (Qwen3 −0.312 GB, Mixtral −0.037; P79, P81 HELD); it stays opt-in; [read](RESULTS-tc1-compact-default.md) | $2.64 |
+| `tc1-5090-86` | `qwen3samestack4k` (amendment 39, packed 4,096-token rows, 30 steps, load-gated) | instance redacted-38600f71, AMD EPYC 7B13 (a rented host) | the packed regime on one stack: every e4b arm OOMed at step 1 allocating 2.32 GiB, the fp32 copy of the full-vocabulary logits (P86 FALSIFIED), while Unsloth trained at 24.86 GB (its draws 7.7 % apart; P84, P85 UNTESTED); an e4b loss in that regime; [read](RESULTS-tc1-packed4k.md) | $1.37 |
+| `tc1-5090-91` | `qwen3samestack4kce` (amendment 40, packed 4,096-token rows, e4b with `E4B_CHUNKED_LM_LOSS=1`, 40 steps) | instance redacted-34d48467, AMD EPYC 7K62 (a rented host) | with the chunked loss every e4b arm trained the packed rows (peak 32.44–32.57 GB, no OOM), but each is VOID under TC1's no-loop rule: grouped-nf4-gemm's `auto` took the per-expert LoRA loop on ~1.5 % of its delta calls (padded blocks over its 2 GiB limit); P87–P89 UNTESTED; the unquotable readings say Unsloth/e4b 1.43; [read](RESULTS-tc1-packed4k-chunked.md) | $1.43 |
+| `tc1-5090-94` | `qwen3samestackh2` (amendment 42, 60 steps, load-gated) | instance redacted-8aa7d116, AMD EPYC 7K62 (a rented host) | amendment 33's same-stack box on a second host, the current code: Unsloth/e4b 2.468 (P94 HELD) and the environment 0.870 (P95 HELD); 2.352 stays the position to quote, now read on two hosts; [read](RESULTS-tc1-samestack-host2.md) | $1.25 |
 
 Thirteen earlier draws were refused or stopped before producing a row (driver floor, pre-flight bandwidth, a controller-slot
 race, the cu130 pip resolver — TC1 amendments 1 and 2) for about $0.57 in total, and the first axolotl box (`tc1-5090-19`) was
@@ -65,7 +65,7 @@ loss; about $0.14, no receipt); every one is a receipt or a guard record in the 
 
 Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 46, after lane RD1's per-call read
 ([`../../moegen/rd1/RESULTS-rd1.md`](../../moegen/rd1/RESULTS-rd1.md)).
-- **The box:** one RTX 5090 (`tc1dec-5090-4`, AMD EPYC 7713, Vast machine 55913).
+- **The box:** one RTX 5090 (`tc1dec-5090-4`, AMD EPYC 7713, a rented host).
 - **Software:** venv-e4b (torch 2.8.0+cu128, triton 3.4.0, RD1's software), with e4b `ac3adf9` and grouped-nf4-gemm `aaefbf8` (#487's merge).
 - **Steps:** 60 load-gated steps on a quiet host. Every arm ran on its first attempt, at load1 medians of 1.9–3.1.
 - **Arms:** `_dec0` is the fused kernels (`GNF4_TRAIN_GEMM=fused`); `_dec1` is the decoded route (`=decoded`, 256 MiB cap).
@@ -93,15 +93,15 @@ Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendmen
   - `tc1dec-5090-1` and `-2` were refused at $0 by the receipt store, with no box.
     - `-1`: SV2's receipt commit was unpushed because the mini's GitHub https credentials had failed.
     - `-2`: this lane's own commit was briefly unpushed.
-  - `-3` was NOT_RUN ($0.007): a Vast API SSL timeout in pre-flight.
+  - `-3` was NOT_RUN ($0.007): a rented API SSL timeout in pre-flight.
   - `-4` is the reading: $1.07 invoiced, of which $0.52 was the 80 GB download.
   - While `-4` ran, its gate checkout's nested `receipt.json` reached the receipt store and refused other launches. #1220 keeps the
-    checkout off every fetch, and adertha#178 makes the reconciler read only `<date>/<run>/receipt.json`.
+    checkout off every fetch, and a control-plane change makes the reconciler read only `<date>/<run>/receipt.json`.
 
 ## Amendment 58 (2026-10-07): checkpoint inputs in host memory take 0.74 GB off e4b's packed-row training peak for 0.3 % of the step; with them e4b trains within 1 GB of Unsloth (P153–P155, P157 HELD; P156 FALSIFIED)
 
 Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 58. One RTX 5090 (`tc1-5090-115`, AMD Ryzen 9 7900, a
-23-CPU quota, Vast machine 152169). e4b `666b775` (with #1296 and #1298), grouped-nf4-gemm `0e6bff3`, Unsloth 2026.9.14, every arm in
+23-CPU quota, a rented host). e4b `666b775` (with #1296 and #1298), grouped-nf4-gemm `0e6bff3`, Unsloth 2026.9.14, every arm in
 venv-unsloth (torch 2.12.1). Packed 4,096-token rows, 40 load-gated steps, every attempt first time at load1 1.2–1.3, peaks split by phase.
 e4b ran at its defaults (the double-quantized absmax, buckets `auto`, the chunked loss), with `E4B_CKPT_OFFLOAD` 0 (`o0`) or 1 (`o1`:
 all 48 decoder layers routed). Read: [`RESULTS-tc1-ckptoff.md`](RESULTS-tc1-ckptoff.md).
@@ -127,8 +127,8 @@ all 48 decoder layers routed). Read: [`RESULTS-tc1-ckptoff.md`](RESULTS-tc1-ckpt
 
 ## Amendment 57 (2026-10-07): e4b's 1.92 GB training-phase excess on packed rows is checkpoint activations kept on the GPU, the combine backward's fp32 temporaries and the bucketed delta's block (P149–P152 HELD)
 
-Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 57. One RTX 5090 (`tc1-5090-114`, AMD EPYC 7713, Vast
-machine 55913). e4b `c07ea7f`, grouped-nf4-gemm `0e6bff3`, Unsloth 2026.9.14, every arm in venv-unsloth (torch 2.12.1). This is amendment
+Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 57. One RTX 5090 (`tc1-5090-114`, AMD EPYC 7713, a rented host
+A host). e4b `c07ea7f`, grouped-nf4-gemm `0e6bff3`, Unsloth 2026.9.14, every arm in venv-unsloth (torch 2.12.1). This is amendment
 47's census on packed 4,096-token rows with no evaluation inside the census window. Read: [`RESULTS-tc1-memc4kt.md`](RESULTS-tc1-memc4kt.md).
 
 | arm | training-phase peak | where | e4b − Unsloth at the peak, by class |
@@ -156,7 +156,7 @@ machine 55913). e4b `c07ea7f`, grouped-nf4-gemm `0e6bff3`, Unsloth 2026.9.14, ev
 ## Amendment 56 (2026-10-07): the double-quantized absmax costs packed rows 0.2 % for 1.35 GB; e4b's training phase peaks 1.92 GB above Unsloth's with it (P144–P146, P148 HELD; P147 FALSIFIED)
 
 Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 56. One RTX 5090 (`tc1-5090-113`, AMD EPYC 7713, a 61-CPU
-quota, Vast machine 19317). e4b `52acaa3`, grouped-nf4-gemm `0e6bff3`, Unsloth 2026.9.14, every arm in venv-unsloth (torch 2.12.1, triton
+quota, a rented host). e4b `52acaa3`, grouped-nf4-gemm `0e6bff3`, Unsloth 2026.9.14, every arm in venv-unsloth (torch 2.12.1, triton
 3.7.1). Packed 4,096-token rows, 40 load-gated steps, every attempt first time at load1 1.3–1.4. Each arm's peak was split by phase
 (`--phase-peaks 1`). Read: [`RESULTS-tc1-dqpack.md`](RESULTS-tc1-dqpack.md).
 
@@ -183,7 +183,7 @@ quota, Vast machine 19317). e4b `52acaa3`, grouped-nf4-gemm `0e6bff3`, Unsloth 2
 ## Amendment 55 (2026-10-06): on packed rows e4b's run peak is its held-out evaluation, not its training step; with the double-quantized absmax the gap to Unsloth is 2.01 GB (P141–P143 HELD)
 
 Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 55. One RTX 5090 (`tc1-5090-112`, AMD EPYC 7K62, a 23-CPU
-quota, Vast machine 152440). e4b `dde06a9`, grouped-nf4-gemm `71847e5`, Unsloth 2026.9.14, every arm in venv-unsloth (torch 2.12.1).
+quota, a rented host). e4b `dde06a9`, grouped-nf4-gemm `71847e5`, Unsloth 2026.9.14, every arm in venv-unsloth (torch 2.12.1).
 Amendment 47's census box at the current defaults: packed 4,096-token rows, 20 steps, one draw per arm, `--mem-census 1`. Read:
 [`RESULTS-tc1-memc4kb.md`](RESULTS-tc1-memc4kb.md).
 
@@ -210,7 +210,7 @@ Amendment 47's census box at the current defaults: packed 4,096-token rows, 20 s
 ## Amendment 54 (2026-10-06): neither remedy moves the step on a host where torch 2.8 is not host-bound (P137, P138 FALSIFIED); the ladder does remove `bmm`'s per-shape host cost
 
 Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 54. One RTX 5090 (`tc1-5090-111`, AMD Ryzen Threadripper
-PRO 7965WX, a 23-CPU quota, Vast machine 151831). e4b `aeb5bd6`, grouped-nf4-gemm `71847e5` (#498, the ladder), packed 4,096-token rows,
+PRO 7965WX, a 23-CPU quota, a rented host). e4b `aeb5bd6`, grouped-nf4-gemm `71847e5` (#498, the ladder), packed 4,096-token rows,
 40 load-gated steps, every attempt first time at load1 3.2–4.6. It ran e4b's matched arm in venv-e4b (torch 2.8.0, triton 3.4.0) at its
 defaults, profiled on steps 3–5. Read: [`RESULTS-tc1-ladder28.md`](RESULTS-tc1-ladder28.md).
 
@@ -240,7 +240,7 @@ defaults, profiled on steps 3–5. Read: [`RESULTS-tc1-ladder28.md`](RESULTS-tc1
 ## Amendment 53 (2026-10-06): 60 % of torch 2.8's extra time at e4b's defaults is not device time, most visibly in the bucketed delta's batched matmuls; 40 % is grouped-nf4-gemm's own kernels
 
 Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 53. One RTX 5090 (`tc1-5090-110`, AMD Ryzen Threadripper
-PRO 3955WX, a 15-CPU quota, Vast machine 26157). e4b `3c8793f`, grouped-nf4-gemm 0.42.0 (`427a771`), packed 4,096-token rows, 40 load-gated
+PRO 3955WX, a 15-CPU quota, a rented host). e4b `3c8793f`, grouped-nf4-gemm 0.42.0 (`427a771`), packed 4,096-token rows, 40 load-gated
 steps, every attempt first time at load1 1.9–2.2. It ran e4b's matched arm at its defaults with the profile instrument (steps 3–5) in
 three environments. Read: [`RESULTS-tc1-prof28.md`](RESULTS-tc1-prof28.md).
 
@@ -286,7 +286,7 @@ three environments. Read: [`RESULTS-tc1-prof28.md`](RESULTS-tc1-prof28.md).
 ## Amendment 52 (2026-10-06): bucketed padding costs torch 2.8 nothing on packed rows; P127's gap lies elsewhere
 
 Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 52. One RTX 5090 (`tc1-5090-109`, AMD EPYC 7713, no CPU
-quota, Vast machine 55913), amendment 48's packed box in the field image's venv-e4b (torch 2.8.0+cu128, triton 3.4.0). e4b `a41c857`,
+quota, a rented host), amendment 48's packed box in the field image's venv-e4b (torch 2.8.0+cu128, triton 3.4.0). e4b `a41c857`,
 grouped-nf4-gemm 0.42.0 (`b4f93f1`), packed 4,096-token rows, 40 load-gated steps, e4b's defaults otherwise (the chunked loss `auto`),
 `NF4_QLORA_PAD_BUCKETS=0` (`_k0`) against `=1` (`_k1`), two draws a side in ABBA order. Read:
 [`RESULTS-tc1-padbk28.md`](RESULTS-tc1-padbk28.md).
@@ -315,7 +315,7 @@ grouped-nf4-gemm 0.42.0 (`b4f93f1`), packed 4,096-token rows, 40 load-gated step
 ## Amendment 51 (2026-10-06): at e4b's defaults the packed position is Unsloth/e4b 1.453 on one stack -- the regime amendment 39 lost
 
 Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 51. One RTX 5090 (`tc1-5090-108`, Intel Xeon W-2145, a
-15-CPU quota, Vast machine 36546), amendment 43's packed same-stack box with nothing set. e4b `7c4bdd7`, grouped-nf4-gemm `1cea661` (#492),
+15-CPU quota, a rented host), amendment 43's packed same-stack box with nothing set. e4b `7c4bdd7`, grouped-nf4-gemm `1cea661` (#492),
 Unsloth 2026.9.14, packed 4,096-token rows, 40 load-gated steps, every attempt first time at load1 1.3–1.5. Read:
 [`RESULTS-tc1-packed4k-defaults.md`](RESULTS-tc1-packed4k-defaults.md).
 
@@ -343,7 +343,7 @@ Unsloth 2026.9.14, packed 4,096-token rows, 40 load-gated steps, every attempt f
 ## Amendment 50 (2026-10-06): under `auto` the field recipe never buckets; `auto` becomes grouped-nf4-gemm's default
 
 Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 50. One RTX 5090 (`tc1-5090-107`, AMD Ryzen Threadripper
-PRO 3955WX, a 15-CPU quota, Vast machine 26157), TC1's field recipe, e4b `9d3732a` with grouped-nf4-gemm `706d84f` (#491), venv-unsloth,
+PRO 3955WX, a 15-CPU quota, a rented host), TC1's field recipe, e4b `9d3732a` with grouped-nf4-gemm `706d84f` (#491), venv-unsloth,
 e4b's defaults, `NF4_QLORA_PAD_BUCKETS=0` against `auto` (buckets only where a call carries at least 16,384 routed rows). Read:
 [`RESULTS-tc1-fieldauto.md`](RESULTS-tc1-fieldauto.md).
 
@@ -361,7 +361,7 @@ e4b's defaults, `NF4_QLORA_PAD_BUCKETS=0` against `auto` (buckets only where a c
 ## Amendment 49, re-ask (2026-10-06): UNTESTED again; the census places the field recipe's delta calls at 9,040 routed rows at most
 
 Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 49 and its re-ask note. One RTX 5090 (`tc1-5090-106`,
-Intel Xeon Platinum 8347C, no CPU quota, Vast machine 36544), the first box's design with `TC1_PAD_CENSUS=1` on every arm, e4b `3556f46`,
+Intel Xeon Platinum 8347C, no CPU quota, a rented host), the first box's design with `TC1_PAD_CENSUS=1` on every arm, e4b `3556f46`,
 grouped-nf4-gemm `d3e7788`. Two earlier draws failed on the provider's side: one host stuck `loading`, one network error ($0.03). Read:
 [`RESULTS-tc1-fieldbk2.md`](RESULTS-tc1-fieldbk2.md).
 
@@ -380,7 +380,7 @@ grouped-nf4-gemm `d3e7788`. Two earlier draws failed on the provider's side: one
 ## Amendment 49 (2026-10-06): buckets at the field recipe read UNTESTED -- the single block's own draws came 12-21 % apart
 
 Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 49. One RTX 5090 (`tc1-5090-103`, AMD Ryzen Threadripper
-3990X, a 61-CPU quota, Vast machine 55583), TC1's field recipe, e4b `9170c92` with grouped-nf4-gemm `d3e7788` (#490), venv-unsloth, e4b's
+3990X, a 61-CPU quota, a rented host), TC1's field recipe, e4b `9170c92` with grouped-nf4-gemm `d3e7788` (#490), venv-unsloth, e4b's
 defaults, `NF4_QLORA_PAD_BUCKETS=0` against `=1`. Read: [`RESULTS-tc1-fieldbk.md`](RESULTS-tc1-fieldbk.md).
 
 - **P119–P122 UNTESTED.** The single block's draws were unstable on both arms: matched 3.524 / 4.342 s/step (20.8 % apart), shipped 2.970 /
@@ -400,7 +400,7 @@ defaults, `NF4_QLORA_PAD_BUCKETS=0` against `=1`. Read: [`RESULTS-tc1-fieldbk.md
 ## Amendment 48, re-ask (2026-10-06): bucketed padding takes 4.29 GB off e4b's packed-row peak and makes the step 11 % faster
 
 Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 48 and its re-ask note. One RTX 5090 (`tc1-5090-102`, Intel
-Xeon W-2145, Vast machine 36546), the first box's design on the fixed arm (`_lora_loop_share` counts every path), e4b `0afa032` with
+Xeon W-2145, a rented host), the first box's design on the fixed arm (`_lora_loop_share` counts every path), e4b `0afa032` with
 grouped-nf4-gemm `d3e7788` (#490), packed 4,096-token rows, venv-unsloth, e4b's defaults. Read: [`RESULTS-tc1-padbk2.md`](RESULTS-tc1-padbk2.md).
 
 | arm | one block s/step | buckets s/step | buckets / one block | peak one block → buckets | prediction |
@@ -421,8 +421,8 @@ grouped-nf4-gemm `d3e7788` (#490), packed 4,096-token rows, venv-unsloth, e4b's 
 
 ## Amendment 48, first box (2026-10-06): UNTESTED -- the arm's loop share did not count grouped-nf4-gemm's new bucketed calls
 
-Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 48. One RTX 5090 (`tc1-5090-101`, AMD Ryzen 9 7950X, Vast
-machine 130223), packed 4,096-token rows, e4b `087e045` with grouped-nf4-gemm `d3e7788` (#490), `NF4_QLORA_PAD_BUCKETS=0` against `=1`. Read:
+Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 48. One RTX 5090 (`tc1-5090-101`, AMD Ryzen 9 7950X, a rented host
+A host), packed 4,096-token rows, e4b `087e045` with grouped-nf4-gemm `d3e7788` (#490), `NF4_QLORA_PAD_BUCKETS=0` against `=1`. Read:
 [`RESULTS-tc1-padbk.md`](RESULTS-tc1-padbk.md).
 
 - **Every `_pk1` arm reads VOID, so P115–P118 are UNTESTED.** The reducer applied amendment 43's rule, a per-expert loop above 5 % of a step's
@@ -440,8 +440,8 @@ machine 130223), packed 4,096-token rows, e4b `087e045` with grouped-nf4-gemm `d
 
 ## Amendment 47 (2026-10-06): on packed rows e4b's peak is 7.47 GB above Unsloth's, and 6.1 GB of it is the padded LoRA delta padding every expert to the hottest
 
-Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 47. One RTX 5090 (`tc1-5090-100`, AMD EPYC 7B13, Vast
-machine 145701), amendment 23's census (`--mem-census 1`) on amendment 39's packed rows (4,096 real tokens, micro-batch 1 × accum 4), 20
+Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 47. One RTX 5090 (`tc1-5090-100`, AMD EPYC 7B13, a rented host
+A host), amendment 23's census (`--mem-census 1`) on amendment 39's packed rows (4,096 real tokens, micro-batch 1 × accum 4), 20
 steps, one draw per arm in venv-unsloth (e4b `dfc5bda`, grouped-nf4-gemm `a93b80c`). No speed is read. Read:
 [`RESULTS-tc1-memc4k.md`](RESULTS-tc1-memc4k.md). The first draw, `tc1-5090-99`, was refused before any rental: another run's partial
 copy of grouped-nf4-gemm's source held a `receipt.json` the store could not reconcile.
@@ -469,8 +469,8 @@ copy of grouped-nf4-gemm's source held a `receipt.json` the store could not reco
 
 ## Amendment 45 (2026-10-05): the container held to 31 CPUs ran 128 threads, but the threads A/B reads UNTESTED on the busiest host
 
-Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 45. One RTX 5090 (`tc1-5090-98`, AMD EPYC 7B13, Vast
-machine 145701). e4b's and Unsloth's matched arms run in venv-unsloth (e4b `ee9d179`, grouped-nf4-gemm `054be19`), 60 load-gated steps:
+Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 45. One RTX 5090 (`tc1-5090-98`, AMD EPYC 7B13, a rented host
+A host). e4b's and Unsloth's matched arms run in venv-unsloth (e4b `ee9d179`, grouped-nf4-gemm `054be19`), 60 load-gated steps:
 `OMP_NUM_THREADS` at the host's physical cores (`_om0`) against the container's CPU allotment (`_om1`). Read:
 [`RESULTS-tc1-ompab.md`](RESULTS-tc1-ompab.md).
 
@@ -489,7 +489,7 @@ machine 145701). e4b's and Unsloth's matched arms run in venv-unsloth (e4b `ee9d
 ## Amendment 44 (2026-10-05): `E4B_CHUNKED_LM_LOSS=auto` costs the field recipe nothing (0.992 / 0.999) and its gate never fired; it becomes e4b's default
 
 Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 44. One RTX 5090 (`tc1-5090-97`, AMD Ryzen Threadripper PRO
-3955WX, 32 CPUs, Vast machine 26157), every arm in venv-unsloth (torch 2.12.1+cu130, triton 3.7.1) with e4b `298224f` (#1178's `auto`) and
+3955WX, 32 CPUs, a rented host), every arm in venv-unsloth (torch 2.12.1+cu130, triton 3.7.1) with e4b `298224f` (#1178's `auto`) and
 grouped-nf4-gemm `f127981` (0.41.0), TC1's Qwen3-30B-A3B tokens and field recipe, 60 load-gated steps. `_ca0` is the stock loss, and `_ca1`
 sets `E4B_CHUNKED_LM_LOSS=auto` (chunk a training forward only when its stock fp32 logits would reach 1 GiB). Read:
 [`RESULTS-tc1-chunkauto.md`](RESULTS-tc1-chunkauto.md). The first draw, `tc1-5090-96`, refused on a host whose driver was below the lane's
@@ -511,8 +511,8 @@ floor ($0.007).
 
 ## Amendment 43 (2026-10-05): on packed 4,096-token rows, with its chunked loss, e4b is 1.278× Unsloth's speed on one stack (labelled, opt-in)
 
-Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 43. One RTX 5090 (`tc1-5090-95`, AMD EPYC 7B13, Vast
-machine 145701): amendment 40's box again. Both frameworks run on torch 2.12.1+cu130 / transformers 5.5.0 on packed rows of exactly
+Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 43. One RTX 5090 (`tc1-5090-95`, AMD EPYC 7B13, a rented host
+A host): amendment 40's box again. Both frameworks run on torch 2.12.1+cu130 / transformers 5.5.0 on packed rows of exactly
 4,096 real tokens (micro-batch 1 × accum 4, `TC1_FREE_OUTPUTS=1`), 40 load-gated steps. e4b @ `da897e3` with `E4B_CHUNKED_LM_LOSS=1`
 on every e4b arm and grouped-nf4-gemm `f127981` (0.41.0); grouped-nf4-gemm's per-expert LoRA loop is read as a recorded route up to 5 %
 of a step's delta calls. Read: [`RESULTS-tc1-packed4k-chunked2.md`](RESULTS-tc1-packed4k-chunked2.md).
@@ -539,8 +539,8 @@ of a step's delta calls. Read: [`RESULTS-tc1-packed4k-chunked2.md`](RESULTS-tc1-
 
 ## Amendment 41 (2026-10-05): at the field recipe e4b's chunked LM loss costs the shipped arm 4.9 % of its step; it stays opt-in
 
-Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 41. One RTX 5090 (`tc1-5090-89`, AMD EPYC 7B13, Vast
-machine 145701), every arm in venv-unsloth (torch 2.12.1+cu130, triton 3.7.1, transformers 5.5.0) with e4b `054cb8c` and
+Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 41. One RTX 5090 (`tc1-5090-89`, AMD EPYC 7B13, a rented host
+A host), every arm in venv-unsloth (torch 2.12.1+cu130, triton 3.7.1, transformers 5.5.0) with e4b `054cb8c` and
 grouped-nf4-gemm `ccf4de9` (0.41.0), TC1's Qwen3-30B-A3B tokens and field recipe, 60 steps, load-gated draws. `_ce0` is the default,
 `_ce1` sets `E4B_CHUNKED_LM_LOSS=1` (512-token chunks). Read: [`RESULTS-tc1-chunkab.md`](RESULTS-tc1-chunkab.md).
 
@@ -554,7 +554,7 @@ grouped-nf4-gemm `ccf4de9` (0.41.0), TC1's Qwen3-30B-A3B tokens and field recipe
   because its matched side is unstable.
 - **By amendment 41's rule `E4B_CHUNKED_LM_LOSS` stays opt-in.** P91 fell on the slow side of its bound on the shipped arm. The
   default decision needed P90–P93 all HELD, so no re-draw of the matched pair can change it, and none is registered.
-- **The host was loaded throughout.** Machine 145701 carried other sessions' boxes; every attempt of every arm ran above the 6.0 load
+- **The host was loaded throughout.** a host carried other sessions' boxes; every attempt of every arm ran above the 6.0 load
   gate (load1 medians 7.0–32.9), so each arm's retries ran out and its last attempt stands, as registered (standing attempts at
   7.0–22.5). The cost does not come from the load alone: the least-loaded cross pair, `_ce1` at load 7.0 against `_ce0` at 8.3, still
   reads 1.017.
@@ -565,8 +565,8 @@ grouped-nf4-gemm `ccf4de9` (0.41.0), TC1's Qwen3-30B-A3B tokens and field recipe
 
 ## Amendment 40 (2026-10-05): with its chunked loss e4b trains the packed 4,096-token rows, but the box reads UNTESTED on TC1's no-loop rule
 
-Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 40. One RTX 5090 (`tc1-5090-91`, AMD EPYC 7K62, Vast
-machine 152440; three earlier launches died on their hosts for $0.24: one went offline, one never authenticated ssh, one had a driver below
+Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 40. One RTX 5090 (`tc1-5090-91`, AMD EPYC 7K62, a rented host
+A host; three earlier launches died on their hosts for $0.24: one went offline, one never authenticated ssh, one had a driver below
 the harness's floor): amendment 39's box with `E4B_CHUNKED_LM_LOSS=1` on every e4b arm, 40 steps. Read:
 [`RESULTS-tc1-packed4k-chunked.md`](RESULTS-tc1-packed4k-chunked.md).
 
@@ -591,8 +591,8 @@ the harness's floor): amendment 39's box with `E4B_CHUNKED_LM_LOSS=1` on every e
 
 ## Amendment 42 (2026-10-05): the same-stack position replicates on a second host, 2.468
 
-Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 42. One RTX 5090 (`tc1-5090-94`, AMD EPYC 7K62, Vast
-machine 152440; earlier launches cost $0.006 and $0: a host below the driver floor, and a receipts-store race): amendment 33's box on the
+Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 42. One RTX 5090 (`tc1-5090-94`, AMD EPYC 7K62, a rented host
+A host; earlier launches cost $0.006 and $0: a host below the driver floor, and a receipts-store race): amendment 33's box on the
 current code (e4b `5c90886`, grouped-nf4-gemm `ccf4de9`), off amendment 33's machine. Read:
 [`RESULTS-tc1-samestack-host2.md`](RESULTS-tc1-samestack-host2.md).
 
@@ -615,8 +615,8 @@ current code (e4b `5c90886`, grouped-nf4-gemm `ccf4de9`), off amendment 33's mac
 
 ## Amendment 39 (2026-10-05): on packed 4,096-token rows e4b at its defaults runs out of memory where Unsloth trains
 
-Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 39. One RTX 5090 (`tc1-5090-86`, AMD EPYC 7B13, Vast
-machine 145701): the token `qwen3samestack4k`, amendment 25's same-stack family on packed rows of exactly 4,096 real tokens (tokens sha
+Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 39. One RTX 5090 (`tc1-5090-86`, AMD EPYC 7B13, a rented host
+A host): the token `qwen3samestack4k`, amendment 25's same-stack family on packed rows of exactly 4,096 real tokens (tokens sha
 `d2a501eba57d`, the same as the harness PR's local build), micro-batch 1 × accum 4, 30 steps, `TC1_FREE_OUTPUTS=1`, load-gated draws.
 Read: [`RESULTS-tc1-packed4k.md`](RESULTS-tc1-packed4k.md).
 
@@ -639,8 +639,8 @@ Read: [`RESULTS-tc1-packed4k.md`](RESULTS-tc1-packed4k.md).
 
 ## Amendment 38 (2026-10-05): on a fast host the compact delta is 1.3–1.6 % slower; it stays opt-in
 
-Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 38. One RTX 5090 (`tc1-5090-85`, AMD EPYC 9655, Vast
-machine 150700), every arm in venv-unsloth with e4b `e1faf47` and grouped-nf4-gemm `0e393f0` (after #473), 60 steps, load-gated draws
+Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 38. One RTX 5090 (`tc1-5090-85`, AMD EPYC 9655, a rented host
+A host), every arm in venv-unsloth with e4b `e1faf47` and grouped-nf4-gemm `0e393f0` (after #473), 60 steps, load-gated draws
 (none voided). Read: [`RESULTS-tc1-compact-default.md`](RESULTS-tc1-compact-default.md).
 
 | family, arm | `_cd0` s/step | `_cd1` s/step | `_cd1` / `_cd0` | peak `_cd0` → `_cd1` | prediction |
@@ -669,8 +669,8 @@ machine 150700), every arm in venv-unsloth with e4b `e1faf47` and grouped-nf4-ge
 
 ## Amendment 37 (2026-10-05): with its backward releasing early, the compact delta lowers the matched peak 0.29 GB and is 3–5 % faster on another host
 
-Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 37. One RTX 5090 (`tc1-5090-83`, AMD EPYC 7702P, Vast
-machine 45379; two earlier launches cost $0.007 and $0: a host below the harness's driver floor, then an avoid receipt the launcher does not
+Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 37. One RTX 5090 (`tc1-5090-83`, AMD EPYC 7702P, a rented host
+A host; two earlier launches cost $0.007 and $0: a host below the harness's driver floor, then an avoid receipt the launcher does not
 accept): amendment 36's box, `NF4_QLORA_COMPACT_DELTA` 0 vs 1, every arm in venv-unsloth with e4b `64afc6d` and grouped-nf4-gemm `9622144`
 (after #473), 60 steps, load-gated draws (none voided). Read: [`RESULTS-tc1-compactab2.md`](RESULTS-tc1-compactab2.md).
 
@@ -691,8 +691,8 @@ accept): amendment 36's box, `NF4_QLORA_COMPACT_DELTA` 0 vs 1, every arm in venv
 
 ## Amendment 36 (2026-10-05): the compact padded LoRA delta is 3 % faster, not lighter — the matched peak rose 0.23 GB
 
-Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 36. One RTX 5090 (`tc1-5090-80`, AMD EPYC 7B13, Vast
-machine 145701): the token `qwen3compactab`, `NF4_QLORA_COMPACT_DELTA=0` (`_cd0`) against `=1` (`_cd1`) on the shipped and the matched
+Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 36. One RTX 5090 (`tc1-5090-80`, AMD EPYC 7B13, a rented host
+A host): the token `qwen3compactab`, `NF4_QLORA_COMPACT_DELTA=0` (`_cd0`) against `=1` (`_cd1`) on the shipped and the matched
 arm, two draws a side in ABBA order, every arm in venv-unsloth with e4b `23edeff` and grouped-nf4-gemm `c4a683b`, 60 steps, load-gated
 draws. Read: [`RESULTS-tc1-compactab.md`](RESULTS-tc1-compactab.md).
 
@@ -721,8 +721,8 @@ draws. Read: [`RESULTS-tc1-compactab.md`](RESULTS-tc1-compactab.md).
 
 ## Amendment 35 (2026-10-05): under triton 3.7.1 the prebound launches take 1.4 % off the matched arm and 0.4 % off the shipped arm
 
-Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 35. One RTX 5090 (`tc1-5090-79`, AMD EPYC 7B13, Vast
-machine 145701): the token `qwen3prebind37`, amendment 26's eight arms in its ABBA order, every one in venv-unsloth (torch 2.12.1+cu130,
+Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 35. One RTX 5090 (`tc1-5090-79`, AMD EPYC 7B13, a rented host
+A host): the token `qwen3prebind37`, amendment 26's eight arms in its ABBA order, every one in venv-unsloth (torch 2.12.1+cu130,
 transformers 5.5.0, triton 3.7.1) with e4b `3cc7f10` and grouped-nf4-gemm `c4a683b` (both after #1108 / #471), 60 steps, load-gated
 draws. Read: [`RESULTS-tc1-prebind37.md`](RESULTS-tc1-prebind37.md).
 
@@ -747,8 +747,8 @@ draws. Read: [`RESULTS-tc1-prebind37.md`](RESULTS-tc1-prebind37.md).
 
 ## Amendment 34 (2026-10-05): the 5090's environment gain is torch 2.12's, not transformers 5.5's
 
-Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 34. One RTX 5090 (`tc1-5090-78`, AMD EPYC 7B13, Vast
-machine 145701): the token `qwen3envsplit`, the matched arm in three environments, two draws each in ABC CBA order, 60 steps, load-gated
+Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 34. One RTX 5090 (`tc1-5090-78`, AMD EPYC 7B13, a rented host
+A host): the token `qwen3envsplit`, the matched arm in three environments, two draws each in ABC CBA order, 60 steps, load-gated
 draws, the prebound launches off everywhere. Read: [`RESULTS-tc1-envsplit.md`](RESULTS-tc1-envsplit.md).
 
 | side | torch | transformers | triton | s/step (two draws) | stable |
@@ -770,7 +770,7 @@ draws, the prebound launches off everywhere. Read: [`RESULTS-tc1-envsplit.md`](R
   no verdict changes. `_e0`'s second draw stood on its third attempt at a median load1 of 9.15 (the last attempt stands whatever its
   load); it read 3.816 against its first draw's 3.840 at 4.2.
 - **The host was shared with this campaign's own boxes.** From 04:45Z and 05:11Z, `tc1-5090-79` and `tc1-5090-80` ran on the same machine
-  (145701). Their steps are host-bound too, so part of the load the gate saw was this campaign's. The ABC CBA order puts each side's draws
+ . Their steps are host-bound too, so part of the load the gate saw was this campaign's. The ABC CBA order puts each side's draws
   on both halves of the run.
 - **Not registered, recorded.** Step-0 held-out on `_e1` (torch 2.8, transformers 5.5) is 1.9733 against `_e0`'s 1.9441 and `_e2`'s
   1.9478 (NEAR, 0.029). The same transformers on torch 2.12 does not move it, so it is the combination, not transformers 5.5 alone. At N=60 the
@@ -779,7 +779,7 @@ draws, the prebound launches off everywhere. Read: [`RESULTS-tc1-envsplit.md`](R
 ## Amendment 30 (2026-10-05): the shipped prebind pair over 60 steps (P53 HELD); with P54 and P55 HELD the prebound launches become the default
 
 Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendments 26 and 30.
-- **The box.** One RTX 5090 (`tc1-5090-73`, AMD EPYC 7B13, Vast machine 145701, not machine 151350 as the amendment
+- **The box.** One RTX 5090 (`tc1-5090-73`, AMD EPYC 7B13, a rented host, not a host as the amendment
   requires; $0.97 invoiced): the token `qwen3prebindab` with `TC1_STEPS=60`, the shipped arm only, two draws a side in ABBA
   order; e4b `306dfa9c`, grouped-nf4-gemm `f0c1ece`, triton 3.4.0.
 - **Read:** [`RESULTS-tc1-prebindab-60.md`](RESULTS-tc1-prebindab-60.md), the box's own mechanically scored file.
@@ -804,7 +804,7 @@ Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendmen
 ## Amendment 33 (2026-10-05): on one stack, with load-gated draws, Unsloth/e4b 2.352 and the environment gain 0.900 (P50, P51 HELD)
 
 Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendments 25, 29 and 33. One RTX 5090 (`tc1-5090-76`, AMD EPYC
-7B13, Vast machine 145701): the token `qwen3samestack` with `TC1_STEPS=60`, no reference arm, `TC1_LOAD_GATE=6.0` and
+7B13, a rented host): the token `qwen3samestack` with `TC1_STEPS=60`, no reference arm, `TC1_LOAD_GATE=6.0` and
 `TC1_LOAD_RETRIES=2`. Read: [`RESULTS-tc1-samestack-box4.md`](RESULTS-tc1-samestack-box4.md).
 
 | arm | s/step (two draws, 60 steps) | stable | host load1 median per standing draw |
@@ -836,7 +836,7 @@ Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendmen
 ## Amendment 32 (2026-10-05): triton 3.7.1 alone is not the 5090's environment gain on the matched arm (0.992), and is 2.9 % on the shipped arm
 
 Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendments 32 and 34. One RTX 5090 (`tc1-5090-74`, AMD EPYC 7B13,
-Vast machine 145701, host load1 3.0–9.4). venv-e4b (torch 2.8.0) with its own triton 3.4 (`_tr0`) against triton 3.7.1 put first on the
+A rented host, host load1 3.0–9.4). venv-e4b (torch 2.8.0) with its own triton 3.4 (`_tr0`) against triton 3.7.1 put first on the
 arm's `PYTHONPATH` (`_tr1`), 60-step runs, prebound launches off. Read: [`RESULTS-tc1-tritonab.md`](RESULTS-tc1-tritonab.md).
 
 | arm | `_tr0` s/step | `_tr1` s/step | `_tr1`/`_tr0` | prediction |
@@ -856,7 +856,7 @@ arm's `PYTHONPATH` (`_tr1`), 60-step runs, prebound launches off. Read: [`RESULT
 ## Amendment 31 (2026-10-05): Qwen3-30B-A3B's absmax pair, read over 60 steps; the double-quantized absmax becomes the default
 
 Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendments 28 and 31. One RTX 5090 (`tc1-5090-75`, AMD EPYC 7B13,
-Vast machine 145701; host load1 3.8–4.9 throughout): the token `qwen3dqab` with `TC1_STEPS=60`. Read:
+A rented host; host load1 3.8–4.9 throughout): the token `qwen3dqab` with `TC1_STEPS=60`. Read:
 [`RESULTS-tc1-dqab-qwen3-60.md`](RESULTS-tc1-dqab-qwen3-60.md).
 
 | | `_dq0` (fp32 absmax) | `_dq1` (double-quantized) |
@@ -875,7 +875,7 @@ Vast machine 145701; host load1 3.8–4.9 throughout): the token `qwen3dqab` wit
 ## Amendment 29 (2026-10-05): the same-stack pair over 60 steps, unstable again on a busy host; amendment 33 gates the draws on host load
 
 Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendments 29 and 33. One RTX 5090 (`tc1-5090-72`, AMD EPYC 7C13,
-Vast machine 45511): the token `qwen3samestack` with `TC1_STEPS=60` and no reference arm. Read:
+A rented host): the token `qwen3samestack` with `TC1_STEPS=60` and no reference arm. Read:
 [`RESULTS-tc1-samestack-box3.md`](RESULTS-tc1-samestack-box3.md).
 
 | arm | s/step (two draws, 60 steps) | stable | host load1 median per draw |
@@ -915,12 +915,12 @@ matched arm, resident, `E4B_ABSMAX_DQ=0` (`_dq0`) against `=1` (`_dq1`), two dra
   - `tc1-5090-66`'s shipped pair (load 4 vs 19);
   - `tc1-5090-68` (load 30–37 throughout).
 
-  Machine 151350 is the exception: it lost pairs at a load near 1.
+  A host is the exception: it lost pairs at a load near 1.
 
 ## Amendment 26 (2026-10-05): prebound Triton launches take 2.7 % off the matched arm's step; the shipped pair was unstable, so the flags stay opt-in
 
 Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendments 26 and 30. One RTX 5090 (`tc1-5090-69`, Intel Core
-Ultra 9 285K, Vast machine 151350). The box ran e4b against itself in venv-e4b (triton 3.4), comparing `E4B_TRITON_PREBIND` and
+Ultra 9 285K, a rented host). The box ran e4b against itself in venv-e4b (triton 3.4), comparing `E4B_TRITON_PREBIND` and
 `GNF4_TRITON_PREBIND` both 0 (`_pb0`) against both 1 (`_pb1`), two draws a side in ABBA order. Read: [`RESULTS-tc1-prebindab.md`](RESULTS-tc1-prebindab.md).
 
 | arm | `_pb0` s/step | `_pb1` s/step | `_pb1`/`_pb0` | held-out at N, `_pb0` / `_pb1` |
@@ -1181,7 +1181,7 @@ re-ask box: P5 HELD. No HF position exists on this card at this recipe.
 > [0.902, 0.921]**: P14 HELD, and axolotl is faster at steady state (register `.native-steady-state`). e4b still finishes the 200-step run
 > first, because of axolotl's warm-up, and axolotl's held-out matches the matched curve while e4b as shipped sits 0.024-0.027 above it.
 >
-> **P15 (`tc1-5090-36`, amendment 9).** The same box on a second host (Ryzen 9 3900X, machine 45501): **0.901 [0.892, 0.910]**, P15 HELD.
+> **P15 (`tc1-5090-36`, amendment 9).** The same box on a second host (Ryzen 9 3900X, a host): **0.901 [0.892, 0.910]**, P15 HELD.
 > axolotl's steady-state lead over e4b as shipped holds on two hosts with different CPU classes, and e4b again finishes the 200-step run first.
 
 **axolotl 0.20.0 on Qwen3-30B-A3B at its pins (torch 2.14.0+cu130, transformers 5.17.0, peft 0.21.0) does not train** (box `tc1-5090-20`,
@@ -1254,7 +1254,7 @@ GEMM is not one launch per call.
 ## Amendment 60 (2026-10-07): the held-out loss from the logits in chunks takes 4.37 GB off e4b's packed-row evaluation peak, and the run peak becomes the training phase's (P162–P165 HELD)
 
 Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 60. One RTX 5090 (`tc1-5090-121`, AMD EPYC 9755, a
-46-CPU quota, Vast machine 114283). e4b `5f35306` (with #1302), grouped-nf4-gemm `0e6bff3`, Unsloth 2026.9.14, every arm in venv-unsloth
+46-CPU quota, a rented host). e4b `5f35306` (with #1302), grouped-nf4-gemm `0e6bff3`, Unsloth 2026.9.14, every arm in venv-unsloth
 (torch 2.12.1). Packed 4,096-token rows, 40 load-gated steps, held-out at 0 and 40 over 8 rows, every attempt first time at load1
 1.1–1.3, peaks split by phase. e4b ran with `E4B_CKPT_OFFLOAD=1` and its defaults otherwise, with `E4B_CHUNKED_EVAL_LOSS` 0 (`e0`) or 1
 (`e1`: all 16 held-out forwards through it). Read: [`RESULTS-tc1-evalce.md`](RESULTS-tc1-evalce.md).
@@ -1280,7 +1280,7 @@ Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendmen
 ## Amendment 59 (2026-10-07): checkpoint inputs in host memory make the field recipe's step faster, 0.948 (matched) and 0.916 (shipped), and take 0.17 GB off its training peak (P158–P161 HELD)
 
 Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 59. One RTX 5090 (`tc1-5090-120`, AMD Ryzen 9 9950X, a
-30-CPU quota, Vast machine 153193), after two failed draws (`-116`: pre-flight HF bandwidth 13.0 MB/s; `-119`: the image's torch could not
+30-CPU quota, a rented host), after two failed draws (`-116`: pre-flight HF bandwidth 13.0 MB/s; `-119`: the image's torch could not
 use the GPU, CUDA error 803, which amendment 61 made a host floor). e4b `655f626`, grouped-nf4-gemm `0e6bff3`, every arm in venv-unsloth
 (torch 2.12.1). TC1's field recipe, 60 load-gated steps, every attempt first time at load1 0.9–1.8, peaks split by phase. e4b at its
 defaults otherwise, with `E4B_CKPT_OFFLOAD` 0 (`f0`) or 1 (`f1`: all 48 decoder layers routed). Read: [`RESULTS-tc1-ckptofff.md`](RESULTS-tc1-ckptofff.md).
@@ -1302,7 +1302,7 @@ defaults otherwise, with `E4B_CKPT_OFFLOAD` 0 (`f0`) or 1 (`f1`: all 48 decoder 
 
 ## Amendment 61 (2026-10-07): the combine over row chunks steps 0.978 of the whole-tensor combine on packed rows, but leaves the training peak where it was (P167, P168 HELD; P166, P169 FALSIFIED)
 
-Pre-registration: amendment 61. One RTX 5090 (`tc1-5090-122`, AMD EPYC 9655, a 46-CPU quota, Vast machine 150333). e4b `faf65ae`
+Pre-registration: amendment 61. One RTX 5090 (`tc1-5090-122`, AMD EPYC 9655, a 46-CPU quota, a rented host). e4b `faf65ae`
 (with #1304), grouped-nf4-gemm `0e6bff3`, Unsloth 2026.9.14, every arm in venv-unsloth (torch 2.12.1). Packed 4,096-token rows, 40
 load-gated steps, every attempt first time at load1 1.1–1.2, peaks split by phase. e4b with `E4B_CKPT_OFFLOAD=1` and `E4B_COMBINE_CHUNK`
 0 (`c0`) or the default (`c1`: 16,128 chunked forwards and 7,680 chunked backwards a run). Read: [`RESULTS-tc1-combck.md`](RESULTS-tc1-combck.md).
@@ -1324,8 +1324,8 @@ load-gated steps, every attempt first time at load1 1.1–1.2, peaks split by ph
 ## Amendment 62 (2026-10-07): the field recipe's speed-up is the reentrant checkpoint, not the host-memory copies (P170–P173 HELD)
 
 Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 62. One RTX 5090 (`tc1-5090-127`, AMD EPYC 9655, a
-46-CPU quota, Vast machine 150337), after two draws that never ran: `-123` was stuck loading on machine 142281, and `-126` failed the
-pre-flight on HF bandwidth (13.8 MB/s on machine 34887). e4b `53b3fb3`, grouped-nf4-gemm `0e6bff3`, every arm in venv-unsloth (torch
+46-CPU quota, a rented host), after two draws that never ran: `-123` was stuck loading on a host, and `-126` failed the
+pre-flight on HF bandwidth (13.8 MB/s on a host). e4b `53b3fb3`, grouped-nf4-gemm `0e6bff3`, every arm in venv-unsloth (torch
 2.12.1). The shipped arm at TC1's field recipe, 60 load-gated steps, every attempt first time at load1 1.0–2.2. Read:
 [`RESULTS-tc1-ckptre.md`](RESULTS-tc1-ckptre.md).
 
@@ -1345,7 +1345,7 @@ pre-flight on HF bandwidth (13.8 MB/s on machine 34887). e4b `53b3fb3`, grouped-
 
 ## Amendment 63 (2026-10-07): in torch 2.8 on a host-bound box the offload never slows the field recipe, and still takes 0.18 GB off (P174–P177 HELD)
 
-Pre-registration: amendment 63. One RTX 5090 (`tc1-5090-125`, AMD Ryzen 9 9950X, a 30-CPU quota, Vast machine 153193, the same machine
+Pre-registration: amendment 63. One RTX 5090 (`tc1-5090-125`, AMD Ryzen 9 9950X, a 30-CPU quota, a rented host, the same machine
 as amendment 59's box). The first draw, `-124`, was refused at the new CUDA host floor (code 18): its image's torch could not use the GPU
 under driver 610.57. e4b `53b3fb3`, grouped-nf4-gemm `0e6bff3`, every arm in venv-e4b (torch 2.8.0), profiled, 60 load-gated steps,
 every attempt first time at load1 1.0–1.3. Read: [`RESULTS-tc1-ckptoff28.md`](RESULTS-tc1-ckptoff28.md).
@@ -1372,7 +1372,7 @@ notes added in review). Two RTX 5090 boxes, each running Hugging Face's checkpoi
 reentrant checkpoint with its inputs in host memory (`r1`), two draws a side, grouped-nf4-gemm `0e6bff3`; e4b `2b8c1d4` (packed) and
 `434db5f` (field), both carrying amendment 64 as merged.
 
-**Packed rows, torch 2.12** (`tc1-5090-129`: AMD Ryzen 9 5900XT, a 30-CPU quota, Vast machine 94700; the matched arm, 40 load-gated
+**Packed rows, torch 2.12** (`tc1-5090-129`: AMD Ryzen 9 5900XT, a 30-CPU quota, a rented host; the matched arm, 40 load-gated
 steps, every attempt first time at load1 1.2–1.3). Read: [`RESULTS-tc1-ckptre64-packed.md`](RESULTS-tc1-ckptre64-packed.md).
 
 | side | s/step (two draws) | training-phase peak | held-out at N (mean) |
@@ -1381,7 +1381,7 @@ steps, every attempt first time at load1 1.2–1.3). Read: [`RESULTS-tc1-ckptre6
 | `rr` reentrant alone | 9.421 / 9.430 | 26.58 GB | 0.95453 |
 | `r1` reentrant + host memory | 9.645 / 9.637 | 25.84 GB | 0.95434 |
 
-**Field recipe, torch 2.8** (`tc1-5090-128`: AMD EPYC 7K62, a 23-CPU quota, Vast machine 152440; the shipped arm, every arm profiled,
+**Field recipe, torch 2.8** (`tc1-5090-128`: AMD EPYC 7K62, a 23-CPU quota, a rented host; the shipped arm, every arm profiled,
 60 load-gated steps, three draws voided for host load and re-run; the last attempt of `r1_d2` stands at load1 10.1). Read:
 [`RESULTS-tc1-ckptre64-field28.md`](RESULTS-tc1-ckptre64-field28.md).
 
@@ -1406,7 +1406,7 @@ steps, every attempt first time at load1 1.2–1.3). Read: [`RESULTS-tc1-ckptre6
 ## Amendment 65 (2026-10-07): at the new defaults e4b's packed-row gap to Unsloth is all transient, and grouped-nf4-gemm's bucketed delta holds it (P184–P188 HELD)
 
 Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 65. One RTX 5090 (`tc1-5090-130`, AMD Ryzen 9 9950X, a
-30-CPU quota, Vast machine 153193). e4b `e4c8842` (the reentrant checkpoint by default), grouped-nf4-gemm `0e6bff3`, Unsloth 2026.9.14,
+30-CPU quota, a rented host). e4b `e4c8842` (the reentrant checkpoint by default), grouped-nf4-gemm `0e6bff3`, Unsloth 2026.9.14,
 every arm in venv-unsloth (torch 2.12.1). Amendment 57's training-phase census on packed 4,096-token rows: 20 steps, no evaluation
 inside the census window, one draw per arm. Read: [`RESULTS-tc1-memc4kr.md`](RESULTS-tc1-memc4kr.md).
 
@@ -1431,8 +1431,8 @@ inside the census window, one draw per arm. Read: [`RESULTS-tc1-memc4kr.md`](RES
 ## Amendment 66 (2026-10-07): grouped-nf4-gemm's compact bucketed delta takes 0.65 GB off the packed-row training peak and steps faster (P189–P192, P194 HELD; P193 FALSIFIED narrowly)
 
 Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 66, with every arm profiled and P194 added in review.
-One RTX 5090 (`tc1-5090-133`, Intel Core i9-14900K, a 30-CPU quota, Vast machine 139369), after two draws whose SSH never came up during
-a Vast proxy blip (`-131`, `-132`). e4b `82ec6f1`, grouped-nf4-gemm `ab1a342` (#505), Unsloth 2026.9.14, every arm in venv-unsloth (torch
+One RTX 5090 (`tc1-5090-133`, Intel Core i9-14900K, a 30-CPU quota, a rented host), after two draws whose SSH never came up during
+a rented proxy blip (`-131`, `-132`). e4b `82ec6f1`, grouped-nf4-gemm `ab1a342` (#505), Unsloth 2026.9.14, every arm in venv-unsloth (torch
 2.12.1). Packed 4,096-token rows, 40 load-gated steps, every attempt first time at load1 1.1–1.3. Read: [`RESULTS-tc1-cbk.md`](RESULTS-tc1-cbk.md).
 
 | arm | s/step `k0` → `k1` (two draws) | training peak `k0` → `k1` | device ms / profiled step `k0` → `k1` | held-out step 0 / N |
@@ -1454,7 +1454,7 @@ a Vast proxy blip (`-131`, `-132`). e4b `82ec6f1`, grouped-nf4-gemm `ab1a342` (#
 ## Amendment 67 (2026-10-07): at the new defaults, Unsloth / e4b reads 1.773 on packed rows, all of it on the host (P195 FALSIFIED, high); e4b's memory within 1.04 GB / 0.30 GB of Unsloth's (P196, P197 HELD)
 
 Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 67. One RTX 5090 (`tc1-5090-135`, AMD EPYC 7K62, a
-23-CPU quota, Vast machine 152440), after one draw refused at pre-flight for Hugging Face bandwidth (`-134`, 13.0 MB/s, $0.08). e4b
+23-CPU quota, a rented host), after one draw refused at pre-flight for Hugging Face bandwidth (`-134`, 13.0 MB/s, $0.08). e4b
 `08ff61c`, grouped-nf4-gemm `9953bab` (#508, the compact bucketed delta on by default), Unsloth 2026.9.14, every arm in venv-unsloth (torch
 2.12.1). Packed 4,096-token rows, 40 load-gated steps; one draw (`pd_d2`) was voided at load1 12.85 and run again. Read:
 [`RESULTS-tc1-pos67.md`](RESULTS-tc1-pos67.md).
@@ -1474,20 +1474,20 @@ Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendmen
 **What moved the ratio** (P195's rule). No e4b default did: e4b stepped 9.04 s here against 8.97 s on amendment 66's i9-14900K. Unsloth
 stepped 16.03 s against 11.54 there. Unsloth's packed step by machine, every VALID draw on file:
 
-| box | Vast machine | CPU | Unsloth s/step |
+| box | rented machine | CPU | Unsloth s/step |
 |---|---|---|---|
-| `tc1-5090-91` | 152440 | AMD EPYC 7K62 | 16.027 / 16.030 |
-| `tc1-5090-112` | 152440 | AMD EPYC 7K62 | 16.296 |
-| `tc1-5090-135` | 152440 | AMD EPYC 7K62 | 16.014 / 16.036 |
-| `tc1-5090-115` | 152169 | AMD Ryzen 9 7900 | 11.300 |
-| `tc1-5090-122` | 150333 | AMD EPYC 9655 | 11.651 |
-| `tc1-5090-130` | 153193 | AMD Ryzen 9 9950X | 11.144 |
-| `tc1-5090-133` | 139369 | Intel Core i9-14900K | 11.542 |
+| `tc1-5090-91` | A host | AMD EPYC 7K62 | 16.027 / 16.030 |
+| `tc1-5090-112` | A host | AMD EPYC 7K62 | 16.296 |
+| `tc1-5090-135` | A host | AMD EPYC 7K62 | 16.014 / 16.036 |
+| `tc1-5090-115` | A host | AMD Ryzen 9 7900 | 11.300 |
+| `tc1-5090-122` | A host | AMD EPYC 9655 | 11.651 |
+| `tc1-5090-130` | A host | AMD Ryzen 9 9950X | 11.144 |
+| `tc1-5090-133` | A host | Intel Core i9-14900K | 11.542 |
 
-On machine 152440 e4b's matched arm went 11.20 s (`-91`) to 10.41 s (`-112`, its defaults then) to 9.04 s, while Unsloth's stayed at
+On a host e4b's matched arm went 11.20 s (`-91`) to 10.41 s (`-112`, its defaults then) to 9.04 s, while Unsloth's stayed at
 16.0–16.3 s. The 1.773 is that machine's. Amendment 66's profile suggests why: per profiled step Unsloth ran 7.66 M CPU ops and 759 k
 device events against e4b's 1.08 M and 161 k. Its device time was 0.880 of its timed step, against e4b's 0.992. No Unsloth arm on machine
-152440 has been profiled, so the host explanation is a hypothesis. Amendment 68 tests it. No packed speed position is quoted from this box.
+A host has been profiled, so the host explanation is a hypothesis. Amendment 68 tests it. No packed speed position is quoted from this box.
 
 ## Amendment 68 registered: the packed-row position profiled
 
@@ -1504,7 +1504,7 @@ If P200–P202 hold, STATUS quotes the device-time ratio as the packed position,
 ## Amendment 68 (2026-10-08): the packed-row position is a device-time ratio, 1.160 (P200–P202, P204 HELD; P203 FALSIFIED)
 
 Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 68. One RTX 5090 (`tc1-5090-136`, an AMD engineering-sample
-CPU, a 30.7-CPU quota, Vast machine 13828). e4b `0b29952`, grouped-nf4-gemm `8944aa8`, Unsloth 2026.9.14, every arm in venv-unsloth (torch
+CPU, a 30.7-CPU quota, a rented host). e4b `0b29952`, grouped-nf4-gemm `8944aa8`, Unsloth 2026.9.14, every arm in venv-unsloth (torch
 2.12.1) and profiled. Packed 4,096-token rows, 40 load-gated steps, every attempt first time. Read: [`RESULTS-tc1-pos68.md`](RESULTS-tc1-pos68.md).
 
 | arm | s/step (two draws) | device ms / profiled step | GPU busy share of the step | CPU ops / step |
@@ -1525,7 +1525,7 @@ Wall ratio on this host: 1.472. The quotable packed position is the device ratio
 ## Amendment 69 (2026-10-08): at the field recipe Unsloth spends 1.92× e4b's GPU time per step; wall-clock 2.80× on this host (P205–P209 HELD)
 
 Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 69, with its decision rule amended in review. One RTX 5090
-(`tc1-5090-137`, AMD EPYC 7713, Vast machine 55913). e4b `737f02f` at every default, grouped-nf4-gemm `8371c38`, Unsloth 2026.9.14, both in
+(`tc1-5090-137`, AMD EPYC 7713, a rented host). e4b `737f02f` at every default, grouped-nf4-gemm `8371c38`, Unsloth 2026.9.14, both in
 venv-unsloth (torch 2.12.1), every arm profiled. TC1's field recipe over 60 load-gated steps, every attempt first time. Read:
 [`RESULTS-tc1-pos69.md`](RESULTS-tc1-pos69.md).
 
@@ -1553,7 +1553,7 @@ No change is registered against it yet.
 ## Amendment 70 (2026-10-08): the single-block ladder steps the fp32-adapter arm 0.797 and leaves the bf16 arm unhelped (P210, P212–P214 HELD; P211 FALSIFIED)
 
 Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 70. One RTX 5090 (`tc1-5090-138`, AMD EPYC 7K62, a 23-CPU
-quota, Vast machine 152440). e4b `822884d`, grouped-nf4-gemm `f8b4a0a` (#513), venv-unsloth (torch 2.12.1), every arm profiled. TC1's
+quota, a rented host). e4b `822884d`, grouped-nf4-gemm `f8b4a0a` (#513), venv-unsloth (torch 2.12.1), every arm profiled. TC1's
 field recipe over 60 load-gated steps; one shipped `l1` draw was voided twice for host load, and its last attempt stands. Read:
 [`RESULTS-tc1-sladder.md`](RESULTS-tc1-sladder.md).
 
@@ -1581,7 +1581,7 @@ reads `NF4_QLORA_SINGLE_LADDER=auto` (grouped-nf4-gemm#514), the ladder exactly 
 ## Amendment 71 (2026-10-08): `auto` engages only on fp32 adapters and holds its mechanism; the step times went unread on a loaded host (P217–P219 HELD; P215, P216 UNTESTED)
 
 Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 71. One RTX 5090 (`tc1-5090-139`, AMD EPYC 7763, a 61-CPU
-quota, Vast machine 150670). e4b `d0ae243`, grouped-nf4-gemm `3ce2ecd` (#514), venv-unsloth (torch 2.12.1), every arm profiled, $2.75.
+quota, a rented host). e4b `d0ae243`, grouped-nf4-gemm `3ce2ecd` (#514), venv-unsloth (torch 2.12.1), every arm profiled, $2.75.
 Read: [`RESULTS-tc1-slauto.md`](RESULTS-tc1-slauto.md), re-derived byte for byte from the receipts with main's reducer.
 
 | arm | s/step `l0` → `la` (two draws) | `aten::bmm` CPU / call | device ms / profiled step | peak |
@@ -1602,7 +1602,7 @@ rule `auto` stays opt-in; amendment 72 reads the same box on a third host.
 ## Amendment 72 (2026-10-08): on a GPU-bound third host `auto` holds every prediction, so it becomes grouped-nf4-gemm's default (P215–P219 HELD; P220, P221 HELD)
 
 Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 72: amendment 71's box unchanged. One RTX 5090
-(`tc1-5090-141`, AMD Ryzen 9 9950X3D, Vast machine 18967). e4b `9629874`, grouped-nf4-gemm `3ce2ecd` (pinned, amendment 71's),
+(`tc1-5090-141`, AMD Ryzen 9 9950X3D, a rented host). e4b `9629874`, grouped-nf4-gemm `3ce2ecd` (pinned, amendment 71's),
 venv-unsloth (torch 2.12.1), every arm profiled, $0.80. No draw was voided for host load (load1 about 1.1–1.2). Read:
 [`RESULTS-tc1-slauto-h3.md`](RESULTS-tc1-slauto-h3.md), re-derived byte for byte from the receipts with main's reducer.
 

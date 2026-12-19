@@ -411,7 +411,7 @@ attention-only training (except the stated e4b property), other ranks, other mod
 
 ## Budget
 
-- **One RTX 5090 per box** (Vast verified/secure, cc 12.0, >= 160 SMs, VRAM >= 30,000 MiB; host RAM and disk at TC1 amendment 80's
+- **One RTX 5090 per box** (rented, cc 12.0, >= 160 SMs, VRAM >= 30,000 MiB; host RAM and disk at TC1 amendment 80's
   Qwen3.6 floors), at most **USD 1.05/h** (the program's 5090 policy rate on 2026-10-23), downloads at most USD 0.02/GB (about 72 GB of model plus
   about 10 GB of installs per box).
 - **Shakedown:** about 1.5 h; its guard is its own fit (7 processes at the registered default 900 s: 4.9 h, under the policy's
@@ -940,3 +940,5 @@ heartbeat's last write was 11:59:57Z; the launcher then began its own teardown, 
 fired on the stale heartbeat at 12:02:32Z and completed that teardown at 12:03:32Z. The box was healthy throughout. The five
 conditions, the classifier and every rule of this amendment are unchanged. `p238_drive.sh` had the same start form; a kit cut
 at a launch commit after e4b#2181's merge starts the run detached, so an outage like this one no longer ends the driver.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

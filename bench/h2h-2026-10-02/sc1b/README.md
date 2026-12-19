@@ -6,11 +6,11 @@ Each (engine, B) gets SC1's own unprofiled arm, a graph-mode capture and a node-
 
 | run (receipt) | e4b | host (driver; board power limit, max clock) | outcome | $ |
 |---|---|---|---|---|
-| `sc1d-prove-1` (adertha-receipts `3cb8581`) | `36e0344` | AMD EPYC 7663, 224 vCPU (580.95.05; 600 W, 3210 MHz) | HARNESS_ERROR on proof item 3 alone → amendment A2 | 0.4124 |
-| `sc1d-prove-2` (`b6ff13d`) | `77469c1` (A1, A2) | same machine, 142284 | **PROVED box=D**: the toy plus four captures, each reduced | 0.3738 |
-| `sc1d-5090-1` (`659607f`) | `77469c1` | machine 142284 | NOT_RUN: instance stuck `created` for 600 s; pre-flight refused it | 0.0890 |
-| `sc1d-5090-2` (`b23f9d6`) | `77469c1` | AMD EPYC 7C13, 256 vCPU (595.71.05; **400 W**, 3090 MHz), machine 45511 | OK, 24/24 passes exit 0; read under A1 (below) | 0.7788 |
-| `sc1d-5090-3` (`8b3c6a2`) | `48c5d17` (A3) | same machine, 45511 | OK, 24/24 passes exit 0; read under A3 (below), **confirmatory** | 1.3860 |
+| `sc1d-prove-1` (the receipt store `3cb8581`) | `36e0344` | AMD EPYC 7663, 224 vCPU (580.95.05; 600 W, 3210 MHz) | HARNESS_ERROR on proof item 3 alone → amendment A2 | 0.4124 |
+| `sc1d-prove-2` (`b6ff13d`) | `77469c1` (A1, A2) | same machine, a host | **PROVED box=D**: the toy plus four captures, each reduced | 0.3738 |
+| `sc1d-5090-1` (`659607f`) | `77469c1` | A host | NOT_RUN: instance stuck `created` for 600 s; pre-flight refused it | 0.0890 |
+| `sc1d-5090-2` (`b23f9d6`) | `77469c1` | AMD EPYC 7C13, 256 vCPU (595.71.05; **400 W**, 3090 MHz), a host | OK, 24/24 passes exit 0; read under A1 (below) | 0.7788 |
+| `sc1d-5090-3` (`8b3c6a2`) | `48c5d17` (A3) | same machine, a host | OK, 24/24 passes exit 0; read under A3 (below), **confirmatory** | 1.3860 |
 
 SC1b total: **$3.0400 across 5 receipts**, inside the registered $4.13 (proof + box), with every run under the $15 no-ask
 tier.

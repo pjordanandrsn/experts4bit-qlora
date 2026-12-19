@@ -6,10 +6,10 @@ here is **ARITH_MISMATCH**: the engines serve the same checkpoint's MXFP4 expert
 
 | run (receipt) | e4b | host (driver; board power limit) | outcome | $ |
 |---|---|---|---|---|
-| `sc2g-prove-1` (adertha-receipts `ae066e41`) | `e8892972` | machine 26157 | **HARNESS_ERROR**: box G died sourcing its own script under `set -u` (`FOLDS: unbound variable`); fixed by A1 | 0.848 |
-| `sc2g-prove-2` (`8c13ef70`) | `eaf3e5b4` | AMD EPYC 7C13, 256 vCPU (400 W, 3090 MHz), machine 45511 | **PROVED box=G**: e4b check ok; four servers on gpt-oss, all 8 smokes VALID | 1.245 |
-| `sc2g-5090-1` (`dcd6740d`) | `eaf3e5b4` | machine 45511 | NOT_RUN: the launcher's pre-flight could not reach the box (ssh refused); nothing ran | 0.000 |
-| `sc2g-5090-2` (`2f70d89a`) | `eaf3e5b4` | AMD Ryzen Threadripper PRO 3955WX, 32 threads (590.48.01; **575 W**, 3090 MHz), machine 26157 | OK: four engines, both draws, every arm | 0.959 |
+| `sc2g-prove-1` (the receipt store `ae066e41`) | `e8892972` | A host | **HARNESS_ERROR**: box G died sourcing its own script under `set -u` (`FOLDS: unbound variable`); fixed by A1 | 0.848 |
+| `sc2g-prove-2` (`8c13ef70`) | `eaf3e5b4` | AMD EPYC 7C13, 256 vCPU (400 W, 3090 MHz), a host | **PROVED box=G**: e4b check ok; four servers on gpt-oss, all 8 smokes VALID | 1.245 |
+| `sc2g-5090-1` (`dcd6740d`) | `eaf3e5b4` | A host | NOT_RUN: the launcher's pre-flight could not reach the box (ssh refused); nothing ran | 0.000 |
+| `sc2g-5090-2` (`2f70d89a`) | `eaf3e5b4` | AMD Ryzen Threadripper PRO 3955WX, 32 threads (590.48.01; **575 W**, 3090 MHz), a host | OK: four engines, both draws, every arm | 0.959 |
 
 SC2g total: **$3.052 across 4 receipts**, inside the registered ~$3.4. The A1 re-proof is part of that.
 
@@ -20,7 +20,7 @@ SC2g total: **$3.052 across 4 receipts**, inside the registered ~$3.4. The A1 re
 - vLLM 0.30.0, SGLang 0.5.20, llama.cpp `552f18f`.
 - One CUDA 13 image. 512-token prompts from gpt-oss's own tokenizer: all 1,012 of e4b's requests reported 512.
 
-**The board.** The reading ran on a 575 W board, not SC2's and SC2b's 400 W one (machine 45511). Absolute times are not
+**The board.** The reading ran on a 575 W board, not SC2's and SC2b's 400 W one. Absolute times are not
 comparable across the two. Everything below compares engines within this run.
 
 ## What e4b ran, and how that is known

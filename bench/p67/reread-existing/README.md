@@ -8,13 +8,13 @@ moves no status: no existing session holds an admissible floor draw, so every ro
 |---|---|
 | `reread.md` | `p67_reduce.py --reread` rendered: every same-session judged pair, then every cross-session same-arm pair (disclosed, never admitted) |
 | `reread.json` | the same, machine-readable, plus `inputs`: the sha256 of every receipt read (72 files, 14 sessions incl. tp1) |
-| `sessions.txt` | the 13 tp4-shaped sessions, as paths inside the adertha receipt store (`receipts/experts4bit-qlora/`) |
+| `sessions.txt` | the 13 tp4-shaped sessions, as paths inside the receipt store (`receipts/experts4bit-qlora/`) |
 
-The tp4-shaped receipts are private (the adertha receipt store, as P56's are); tp1's bundle is committed at
+The tp4-shaped receipts are private (the receipt store, as P56's are); tp1's bundle is committed at
 `bench/train-parity-20260905/tp1/`. Nothing here copies a receipt; the table is the reducer's output.
 
 Reproduce, from a checkout of this repository and a checkout of the receipt store at `$STORE`
-(`.../adertha-receipts/receipts/experts4bit-qlora`):
+(`.../the receipt store/receipts/experts4bit-qlora`):
 
 ```sh
 python3 bench/p67/p67_reduce.py --reread $(sed "s|^|$STORE/|" bench/p67/reread-existing/sessions.txt) \

@@ -8,13 +8,13 @@ was registered). These are the two engagement reads SC2c registered for its flip
 
 Engagement is read with #1174's `flush_bulk_fallback`. It counts what *ran*, not what was called.
 
-| run (adertha-receipts commit) | host (driver; board power limit) | outcome | $ |
+| run (the receipt store commit) | host (driver; board power limit) | outcome | $ |
 |---|---|---|---|
-| `sc2d-prove-1` (`1c4fa968`) | AMD EPYC 7702P, 126 vCPU (595.71.05; 575 W), machine 45379 | **PROVED box=K**: the #1174 tripwire, self-tests, Granite smokes, and box K's whole flow on Granite read ENGAGED_IDENTICAL | 0.121 |
-| `sc2d-5090-1` (`6894127e`) | machine 46782 | NOT_RUN: pre-flight ssh never authenticated (a dud host); nothing ran | 0.002 |
-| `sc2d-5090-2` (`b1d83845`) | machine 40093 (570.133.07) | HARNESS_ERROR: the box refused at rc 18, driver < R580, before any workload | 0.025 |
+| `sc2d-prove-1` (`1c4fa968`) | AMD EPYC 7702P, 126 vCPU (595.71.05; 575 W), a host | **PROVED box=K**: the #1174 tripwire, self-tests, Granite smokes, and box K's whole flow on Granite read ENGAGED_IDENTICAL | 0.121 |
+| `sc2d-5090-1` (`6894127e`) | A host | NOT_RUN: pre-flight ssh never authenticated (a dud host); nothing ran | 0.002 |
+| `sc2d-5090-2` (`b1d83845`) | A host (570.133.07) | HARNESS_ERROR: the box refused at rc 18, driver < R580, before any workload | 0.025 |
 | `sc2d-5090-3` (`ade38b20`) | — | REFUSED by the launcher (an exclusion flag that takes NOT_RUN receipts only); no box | 0.000 |
-| `sc2d-5090-4` (`f650e0e5`) | AMD Threadripper PRO 3955WX, 32 vCPU (590.48.01; 575 W, 3090 MHz), machine 26157 | **OK**: four servers, every gate passed on both models | 0.739 |
+| `sc2d-5090-4` (`f650e0e5`) | AMD Threadripper PRO 3955WX, 32 vCPU (590.48.01; 575 W, 3090 MHz), a host | **OK**: four servers, every gate passed on both models | 0.739 |
 
 SC2d total: **$0.887 across 5 receipts.**
 - Every run came in under its guard (proof ≤ $1.95, reading ≤ $3.44), and each sat under #846's standing no-ask tier.

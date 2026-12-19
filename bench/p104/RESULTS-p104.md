@@ -11,7 +11,7 @@ grouped-nf4-gemm at `34da93d`, `flash-linear-attention==0.5.2`, `causal-conv1d==
 
 ## The proving rental (`p104-prove-1`)
 
-One RTX 5090 (sm_120, driver 595.71.05) on an Intel Xeon E5-2698 v4, Vast machine 96642 (pre-flight 53.1 MB/s). $0.0527,
+One RTX 5090 (sm_120, driver 595.71.05) on an Intel Xeon E5-2698 v4, a rented host (pre-flight 53.1 MB/s). $0.0527,
 346 s; destroyed and proven absent at 2026-10-03T05:54:14Z.
 
 | phase | premise | chunk-matched fp8 hybrid test (gating) | P103's single-call check (reported) |
@@ -80,4 +80,4 @@ Receipts (`receipts/p104-prove-1/`):
 - the teardown proof;
 - `SHA256SUMS` over every file the box wrote.
 
-The launcher's receipt and ledger row are in the receipt store (adertha-receipts `d489322`). **The lane: $0.0527.**
+The launcher's receipt and ledger row are in the receipt store (the receipt store `d489322`). **The lane: $0.0527.**

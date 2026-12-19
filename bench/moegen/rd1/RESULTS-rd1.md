@@ -18,9 +18,9 @@ That command prints `RESULTS-rd1.txt` byte for byte. Every line the box's own re
 **DECODED HELD (4/7). V3 NOT HELD (0/7). DECISION: an opt-in decoded route in grouped-nf4-gemm, then a TC1 full-step A/B.**
 
 - **The box.**
-  - RunPod Secure RTX 5090, machine `t1upvpp9ld3m`, pod `mtjtv4yp67jjlg`, AMD EPYC 7543, driver 570.195.03.
+  - Rented RTX 5090, AMD EPYC 7543, driver 570.195.03.
   - e4b `298224fd`, grouped-nf4-gemm `9622144c` (tripwire OK), torch 2.8.0+cu128, Triton 3.4.0.
-  - $0.12. That is adertha's estimate: RunPod returned no billing record for the pod.
+  - $0.12. That is the launcher's estimate: the provider returned no billing record for the pod.
 - **The licence (amendment 3).**
   - The pre-probe anchor was refused on attempt 1: `launch.self_pair` 1.148 > 1.03, at load1 11.1.
   - It passed on attempt 2 (`pcie-full/launch-fast`).
@@ -91,20 +91,20 @@ default is not taken up.
 
 ## Attempts
 
-Eight draws for one reading. They total **$0.85**: Vast costs are receipt actuals, and RunPod costs are adertha estimates
-because RunPod returned no billing records. Each draw's adertha receipt fields are copied verbatim into
+Eight draws for one reading. They total **$0.85**: the provider costs are receipt actuals, and the provider costs are the launcher estimates
+because the provider returned no billing records. Each draw's the receipt store fields are copied verbatim into
 [`attempts/<run>/launch.json`](attempts/) and [`rd1-rp-5090-2/launch.json`](rd1-rp-5090-2/launch.json).
 
 | run | provider · machine | outcome | lane exit | $ |
 |---|---|---|---|---|
-| `rd1-5090-1` | Vast · 145701 | anchor REFUSED (rc 3) | 12 | 0.024 |
-| `rd1-5090-2` | Vast · 145701 | anchor REFUSED (rc 3) | 12 | 0.026 |
-| `rd1-5090-3` | Vast · — | refused before launch: the anchor-exclusion evidence was not tracked at the receipt store's HEAD | — | 0 |
-| `rd1-5090-4` | Vast · 36544 | anchor REFUSED (rc 3) | 12 | 0.018 |
-| `rd1-5090-5` | Vast · 145701 | anchor REFUSED on all 3 attempts (amendment 1), load1 31.2 / 31.3 / 12.0 | 12 | 0.362 |
-| `rd1-rp-prove-1` | RunPod · cs1jece2h1bz | proving run (amendment 2): the fetch worked, and the anchor passed on attempt 1 | 0 | 0.232 |
-| `rd1-rp-5090-1` | RunPod · 8wlfk5lvja1v | **anchor CRASHED, a harness or host error, not a refusal**: see below | 12 (now 9) | 0.064 |
-| `rd1-rp-5090-2` | RunPod · t1upvpp9ld3m | **the reading** | 0 | 0.120 |
+| `rd1-5090-1` | The provider · a host | anchor REFUSED (rc 3) | 12 | 0.024 |
+| `rd1-5090-2` | The provider · a host | anchor REFUSED (rc 3) | 12 | 0.026 |
+| `rd1-5090-3` | The provider · — | refused before launch: the anchor-exclusion evidence was not tracked at the receipt store's HEAD | — | 0 |
+| `rd1-5090-4` | The provider · a host | anchor REFUSED (rc 3) | 12 | 0.018 |
+| `rd1-5090-5` | The provider · a host | anchor REFUSED on all 3 attempts (amendment 1), load1 31.2 / 31.3 / 12.0 | 12 | 0.362 |
+| `rd1-rp-prove-1` | The provider · cs1jece2h1bz | proving run (amendment 2): the fetch worked, and the anchor passed on attempt 1 | 0 | 0.232 |
+| `rd1-rp-5090-1` | The provider · 8wlfk5lvja1v | **anchor CRASHED, a harness or host error, not a refusal**: see below | 12 (now 9) | 0.064 |
+| `rd1-rp-5090-2` | The provider · t1upvpp9ld3m | **the reading** | 0 | 0.120 |
 
 **`rd1-rp-5090-1` was a crash, not a refusal.**
 - What happened:
@@ -116,11 +116,11 @@ because RunPod returned no billing records. Each draw's adertha receipt fields a
 - **Fixed in this change.** `train_anchor_gate.py` exits 0 (accepted) or 3 (REFUSED), and `rd1_run.sh` now finishes any other
   rc as exit 9, a harness error, before the refusal branch can see it.
 - **It could not have excluded the machine.**
-  - adertha's lane-refusal exclusion admits only the registered host-limited exits: 13 disk, 14 egress, 17 power cap and 18
+  - The launcher's lane-refusal exclusion admits only the registered host-limited exits: 13 disk, 14 egress, 17 power cap and 18
     host floor.
   - Exit 12 is admitted only by the strict-anchor validator, and that reads the P41 layout (`P41_EXIT_CODE`, `BOX_REFUSED`)
-    on `vast:verified-secure`.
-  - A RunPod tc1-layout receipt, under either exit, names no machine.
+    on the lane's host class.
+  - A the provider tc1-layout receipt, under either exit, names no machine.
 
 ## Next
 

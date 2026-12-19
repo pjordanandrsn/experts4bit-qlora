@@ -138,7 +138,7 @@ reason. It is reported and not served. The read is still read for the other cell
 
 ## Budget and STOP rules
 
-- **One RTX 4090 on Vast** (24 GB; OLMoE-1B-7B in NF4 is about 4 GB), rented through pod-launch at a declared
+- **One RTX 4090 on the provider** (24 GB; OLMoE-1B-7B in NF4 is about 4 GB), rented through pod-launch at a declared
   **USD 0.85/h** (the card has no policy class row), with a download rate of at most USD 0.04/GB at the pin. The
   runner refuses a disk under 60 GB and host RAM under 30 GiB before the install.
 - **The work, every term conservative:** install 600 s; checkpoint fetch 350 s (14 GB at the 40 MB/s floor); the GPU
@@ -182,3 +182,5 @@ The receipt lands in the store and is committed within minutes of teardown:
 - the reducer's output.
 
 The public results PR copies the receipt without tensors, after the maintainer's re-derivation.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

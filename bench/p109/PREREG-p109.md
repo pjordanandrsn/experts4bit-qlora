@@ -148,7 +148,7 @@ none skipped. That means a bucket replay decodes exactly as the padded eager ste
 
 ## Budget and STOP rules
 
-- **Proof:** one RTX 5090 (Vast verified/secure), guard 0.75 h at ≤ $0.75/h, estimate $0.5625.
+- **Proof:** one RTX 5090 (rented), guard 0.75 h at ≤ $0.75/h, estimate $0.5625.
 - **Reading:** one RTX 5090, guard 2.5 h at ≤ $0.75/h, estimate $1.875. The expected time is about 75 min: install
   10, fetch 15, bake 10–20, five arms of about 6 min each.
 - **Lane ceiling:** $3.50, inside the owner's $15 no-ask tier.
@@ -171,7 +171,7 @@ none skipped. That means a bucket replay decodes exactly as the padded eager ste
 
 ## Amendment 1 (2026-10-03, after `p109-prove-1`, before any reading data): the proof's own time-left checks
 
-`p109-prove-1` (adertha-receipts `5809721`, $0.0207) got through everything up to the fetch, on an RTX 5090 (sm_120):
+`p109-prove-1` (the receipt store `5809721`, $0.0207) got through everything up to the fetch, on an RTX 5090 (sm_120):
 - the refusals and the install;
 - the tripwire: e4b 0.42.0 at `b27b73f` and grouped-nf4-gemm 0.35.0 at `51a4916`;
 - both self-tests;
@@ -194,7 +194,7 @@ after 15 minutes of install. It also asserts that each reading need fits inside 
 
 ## Amendment 2 (2026-10-03, after `p109-prove-2`, before any reading data): the replay's oracle is the PADDED eager step
 
-**What `p109-prove-2` showed.** `p109-prove-2` (adertha-receipts `45517df`, $0.057) ran the whole box on Granite at 8 / 24
+**What `p109-prove-2` showed.** `p109-prove-2` (the receipt store `45517df`, $0.057) ran the whole box on Granite at 8 / 24
 tokens and was PROVED: lane rc 0, a verdict other than VOID, every bucket captured in G. Its verdict, which is not a
 reading, was FUNCTION_FAIL:
 - G1 and G2 were identical to each other;
@@ -209,7 +209,7 @@ the unpadded eager step equal to the replay, but their traces held 16, 8, 4, 2 a
 so no step was padded. The registration's D arm is that unpadded step. It was the wrong oracle for this workload.
 
 **The reading that was stopped.** `p109-5090-1` was launched before this was seen. The executing agent stopped it 27 s
-into staging, before any data: adertha-receipts `af87536`, $0.015, teardown proven.
+into staging, before any data: the receipt store `af87536`, $0.015, teardown proven.
 
 **The change.**
 - **A sixth arm, P1, runs last.** It sets `E4B_PAGED_GRAPHS=1` and runs every bucket eagerly on the same padded layout:
@@ -244,3 +244,5 @@ Fetched to the run directory's `p109/` and committed to `bench/p109/receipts/<ru
 - `SHA256SUMS`.
 
 `RESULTS-p109.md` is written from those files.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

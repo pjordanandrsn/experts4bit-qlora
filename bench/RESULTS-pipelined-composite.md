@@ -6,7 +6,7 @@ gather + device-id GEMV) with **routing-informed hot sets** and **NUMA
 affinity pinning** (`taskset -c 0-3`). Driver: `bench/bench_gptoss_hybrid.py
 ENGINE=pipelined HOT_MODE=informed`; receipts in `bench/receipts-pipelined-20260720/`.
 
-Box: RunPod SECURE **L40S** 46 GB, AMD EPYC 9354, e4b @ the
+Box: rented **L40S** 46 GB, AMD EPYC 9354, e4b @ the
 `bench/pipelined-composite-4090` tip. gpt-oss-20b, routed k=4 (`K_SLOTS=4`),
 128-token greedy decode, all cells `taskset -c 0-3`.
 
@@ -61,7 +61,7 @@ in `RESULTS-informed-hotsets.md` / `RESULTS-gptoss-hybrid-ab.md`.
 
 Independent re-run of all three cells, same recipe (ENGINE=pipelined,
 K_SLOTS=4, 128-token greedy, `taskset -c 0-3`, gpt-oss-20b), e4b @ the same
-tip (`dc20c71`), on a fresh RunPod SECURE L40S pod — the **first composite
+tip (`dc20c71`), on a fresh rented L40S pod — the **first composite
 run on the released bitsandbytes 0.50.0** (the 2026-07-20 cells ran bnb
 0.49.2). Receipts in `bench/receipts-pipelined-20260725/`.
 

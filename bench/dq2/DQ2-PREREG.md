@@ -2,7 +2,7 @@
 
 Registered 2026-10-05, before any box. Lane name claimed by `prereg/dq2`. Work item: #1083. The owner's instruction is
 "register DQ2 and launch it on a PCIe 5.0 box" (Claude Code desktop chat, 2026-10-05; relayed on #1083). One RTX 5090
-on Vast verified-secure, PCIe gen 5 x16, through `bench/tc1/tc1_drive.sh` with `TC1_RUNNER=dq2_run.sh`.
+on a rented host, PCIe gen 5 x16, through `bench/tc1/tc1_drive.sh` with `TC1_RUNNER=dq2_run.sh`.
 
 ## Why this lane
 
@@ -83,7 +83,7 @@ The bases:
 - **Linear times.** DQ1 run 2 measured the layer's linears with bnb: forward 9.66 ms and dgrad ≈ 9.9 ms at 2048, and
   LoRA (2 × fwd + bwd) ≈ 3.0 ms.
 - **Layer bytes.** 251.5 MB.
-- **Link bandwidth.** Vast's own `pcie_bw` for gen 5 x16 RTX 5090 offers is 41.6–54.3 GB/s (read-only search,
+- **Link bandwidth.** the provider's own `pcie_bw` for gen 5 x16 RTX 5090 offers is 41.6–54.3 GB/s (read-only search,
   2026-10-05).
 
 | reading | band |
@@ -118,8 +118,8 @@ About 15 min of box time, mostly install. The registered rows need under 5 min o
 
 ## Launch requirement
 
-The Vast offer search must be restricted to PCIe gen ≥ 5 and x16 lanes. The launcher gains that as an opt-in manifest
-field (`vast_pcie`, adertha-agents). Without it, DQ1's runs drew gen 4 hosts twice; with it, the box's rc 13 stays a
+The rented offer search must be restricted to PCIe gen ≥ 5 and x16 lanes. The launcher gains that as an opt-in manifest
+field (`vast_pcie`, the control plane). Without it, DQ1's runs drew gen 4 hosts twice; with it, the box's rc 13 stays a
 backstop rather than the expected path.
 
 ## Rehearsal
@@ -147,3 +147,5 @@ run 1, is unchanged. The receipt carries `"amendment": 1`.
 
 **Run 2** is the registered single re-run on another gen 5 x16 host. A second C_UNCOVERED, VOID or NOISY stops the
 lane as an instrument finding.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

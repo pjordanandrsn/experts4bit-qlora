@@ -8,7 +8,7 @@ Two consecutive definite missing observations end the wait. A changed boot ID, u
 
 `tests/test_lane_liveness.py` executes the probe against synthetic `/proc` files and all four actual polling loops with fake SSH. It covers self-matching `pgrep`, PID reuse, zombies, rebooted hosts, partial output from failed transport and healthy long runs. Existing lanes keep the driver they started with; adoption takes effect at the next launch.
 
-On a reboot verdict the driver also writes `host-fault.json` into the launcher's run directory (`E4B_RENT_RUN_DIR`): `kind` reboot, the old and new boot IDs and the uptimes as `evidence`, and the time. The rental launcher copies it into the receipt as `environment.host_fault`, and a committed HARNESS_ERROR receipt that carries it can exclude the machine from later launches (`--exclude-vast-host-fault-receipt`, adertha-agents#204). Without a run directory nothing is written and the driver says so.
+On a reboot verdict the driver also writes `host-fault.json` into the launcher's run directory (`E4B_RENT_RUN_DIR`): `kind` reboot, the old and new boot IDs and the uptimes as `evidence`, and the time. The rental launcher copies it into the receipt as `environment.host_fault`, and a committed HARNESS_ERROR receipt that carries it can exclude the machine from later launches (`--exclude-vast-host-fault-receipt`, a control-plane change). Without a run directory nothing is written and the driver says so.
 
 The heartbeat's `unknown_probes` counts consecutive unverified probes and resets on a definite observation. It is diagnostic only and never controls lane termination.
 
@@ -99,8 +99,8 @@ hit one of these gaps.
      the box rate (at most rule 5's boot term, plus the fit check), plus any download before it. A NOT_RUN or rc 17/41
      box costs its time to the refusal.
 5. **Boot slack.** A box's deadline runs from the create, and the launcher alone may wait `ssh_ready_s` (420 s on
-   Vast) for ssh before it stages the kit. So the boot term in Guard fit's static check is at least `ssh_ready_s` plus
-   a staging margin of 120 s or more: guard - FIT_NEED >= 540 s on Vast. The lane's test asserts it. A boot term below
+   The provider) for ssh before it stages the kit. So the boot term in Guard fit's static check is at least `ssh_ready_s` plus
+   a staging margin of 120 s or more: guard - FIT_NEED >= 540 s on a rented host. The lane's test asserts it. A boot term below
    the launcher's own ssh wait halts the lane on any slow-ssh host. P225's 300 s term did, at 443 s from launch.
 6. **Pins at the frozen commit, once closed.** When a lane records its verdict, its tests assert its own literal pins
    (staged hashes, the runner's kernel pin against CI's) against its FROZEN commit, never the live tree:
@@ -141,7 +141,7 @@ hit one of these gaps.
 
 `host_facts.py OUT` writes the box's own measured host facts as `host_facts.json`, for the host registry. A runner calls it once on the box and leaves the file beside its receipt: `python3 host_facts.py "$OUT_DIR/host_facts.json"`. With `-` instead of a path it prints one `HOST_FACTS_JSON {...}` line.
 
-**It is a byte-identical copy** of adertha-agents' `adertha/compute/host_probe.py`, the source of record beside the registry that reads its keys. Edit it there first, then copy it here byte for byte; adertha-agents' CI reports any drift. The launcher also runs the same probe on every rented box after its pre-flight and writes `host_facts.json` beside the receipt, so a lane need not call it for the registry to see its box.
+**It is a byte-identical copy** of the control plane's the launcher's host probe, the source of record beside the registry that reads its keys. Edit it there first, then copy it here byte for byte; the control plane's CI reports any drift. The launcher also runs the same probe on every rented box after its pre-flight and writes `host_facts.json` beside the receipt, so a lane need not call it for the registry to see its box.
 
 It records only what the box measures itself, from `/proc`, `/sys` and `nvidia-smi`:
 - the host's logical CPUs, physical cores, threads per core and NUMA nodes (`host_*`). Inside a container these

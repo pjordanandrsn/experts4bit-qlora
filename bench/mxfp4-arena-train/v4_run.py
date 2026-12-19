@@ -163,7 +163,7 @@ def stage_arena(steps=3, tokens=1, seqlen=256):
     # showed 256 cores and 1 TB against real limits of 27.2 CPUs and 125 GB), and
     # both cgroup versions count reclaimable page cache as USED -- straight after
     # the 138 GiB bake that made `limit - current` read 18.3 MB. The helper reads
-    # v2 AND v1 (RunPod pods are v1, which is why the first fix measured nothing)
+    # v2 AND v1 (rented pods are v1, which is why the first fix measured nothing)
     # and adds the cache back.
     from experts4bit_qlora.util import container_free_bytes
     measured, mem = container_free_bytes()

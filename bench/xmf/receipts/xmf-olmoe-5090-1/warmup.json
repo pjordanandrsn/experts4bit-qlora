@@ -1,0 +1,199 @@
+{
+ "family": "olmoe",
+ "model": "/root/.cache/huggingface/hub/models--allenai--OLMoE-1B-7B-0924-Instruct/snapshots/7f1c97f440f06ce36705e4f2b843edb5925f4498",
+ "model_class": "OlmoeForCausalLM",
+ "versions": {
+  "torch": "2.8.0+cu128",
+  "transformers": "5.18.0",
+  "bitsandbytes": "0.50.2",
+  "gnf4": "0.51.0",
+  "gnf4_commit": "30adb1bfa76f95f9ce4a4c29734b8f36de907eca",
+  "e4b": "0.59.0",
+  "e4b_commit": "93e2dfaa65ccec2c4156b5b7232bd9f4ae532cfc",
+  "e4b_sha_env": "93e2dfaa65ccec2c4156b5b7232bd9f4ae532cfc",
+  "gpu": "NVIDIA GeForce RTX 5090",
+  "cc": [
+   12,
+   0
+  ],
+  "model_revision": "7f1c97f440f06ce36705e4f2b843edb5925f4498"
+ },
+ "cublas_workspace_config": null,
+ "recipe": {
+  "family": "olmoe",
+  "seq": 2048,
+  "mb_rows": 2,
+  "accum": 4,
+  "warm": 2,
+  "timed": 32,
+  "seed": 3407,
+  "lr": 0.0002,
+  "r": 16,
+  "alpha": 16,
+  "held_rows": 16,
+  "k": 20,
+  "k_min": 12,
+  "groups": [
+   1,
+   2,
+   4
+  ],
+  "speed_arms": [
+   "G1",
+   "G4"
+  ],
+  "tags": [
+   "G1-01",
+   "G2-01",
+   "G4-01",
+   "G4-02",
+   "G2-02",
+   "G1-02",
+   "G1-03",
+   "G2-03",
+   "G4-03",
+   "G4-04",
+   "G2-04",
+   "G1-04",
+   "G1-05",
+   "G2-05",
+   "G4-05",
+   "G4-06",
+   "G2-06",
+   "G1-06",
+   "G1-07",
+   "G2-07",
+   "G4-07",
+   "G4-08",
+   "G2-08",
+   "G1-08",
+   "G1-09",
+   "G2-09",
+   "G4-09",
+   "G4-10",
+   "G2-10",
+   "G1-10",
+   "G1-11",
+   "G2-11",
+   "G4-11",
+   "G4-12",
+   "G2-12",
+   "G1-12",
+   "G1-13",
+   "G2-13",
+   "G4-13",
+   "G4-14",
+   "G2-14",
+   "G1-14",
+   "G1-15",
+   "G2-15",
+   "G4-15",
+   "G4-16",
+   "G2-16",
+   "G1-16",
+   "G1-17",
+   "G2-17",
+   "G4-17",
+   "G4-18",
+   "G2-18",
+   "G1-18",
+   "G1-19",
+   "G2-19",
+   "G4-19",
+   "G4-20",
+   "G2-20",
+   "G1-20"
+  ]
+ },
+ "n_fast": 16,
+ "n_offloaded": 16,
+ "ckpt": {
+  "layers": 16,
+  "skipped": null,
+  "mode": "reentrant"
+ },
+ "load_s": 14.3,
+ "smoke": false,
+ "heldout_untrained": 1.5290559083223343,
+ "calls": [
+  {
+   "moe_group": 1,
+   "losses": [
+    1.2314679622650146,
+    1.750620722770691,
+    1.4086679220199585,
+    1.655953288078308
+   ],
+   "stagings": 112,
+   "guard": null
+  },
+  {
+   "moe_group": 2,
+   "losses": [
+    1.240729570388794,
+    1.7461886405944824,
+    1.405462384223938,
+    1.653390884399414
+   ],
+   "stagings": 176,
+   "guard": {
+    "moe_group": 2,
+    "equal": false,
+    "max_abs_diff": 0.009261608123779297,
+    "max_rel_diff": 0.007520786904390598,
+    "grouped": [
+     1.240729570388794,
+     1.7461886405944824,
+     1.405462384223938,
+     1.653390884399414
+    ],
+    "stock": [
+     1.2314679622650146,
+     1.750620722770691,
+     1.4086679220199585,
+     1.655953288078308
+    ]
+   }
+  },
+  {
+   "moe_group": 4,
+   "losses": [
+    1.2572757005691528,
+    1.7528800964355469,
+    1.4016201496124268,
+    1.6543595790863037
+   ],
+   "stagings": 176,
+   "guard": {
+    "moe_group": 4,
+    "equal": false,
+    "max_abs_diff": 0.025807738304138184,
+    "max_rel_diff": 0.02095688974049355,
+    "grouped": [
+     1.2572757005691528,
+     1.7528800964355469,
+     1.4016201496124268,
+     1.6543595790863037
+    ],
+    "stock": [
+     1.2314679622650146,
+     1.750620722770691,
+     1.4086679220199585,
+     1.655953288078308
+    ]
+   }
+  }
+ ],
+ "error": null,
+ "stock_stagings": 32,
+ "self_compare": {
+  "cosine": 1.0,
+  "max_rel": 0.0,
+  "median_rel": 0.0,
+  "n_tensors": 64,
+  "n_zero_ref": 32,
+  "zero_ref_max_norm": 0.0
+ },
+ "mem_baseline": 1205445120,
+ "adapter_sha_snapshot": "17908404fd463c0013aa43d615ecf647a1255ded1c61c103b1aed15c1e1a7566"
+}

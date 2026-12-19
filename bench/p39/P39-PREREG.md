@@ -1,8 +1,8 @@
 # Pre-registration — lane P39: the step-level effect of gnf4#357, and the recorded assignment on a second box (#530)
 
 Registered 2026-09-10, before any rental. Two boxes, one RTX 5090 each
-(`vast:verified-secure`, the class P37 measured on), launched from the mini through
-`adertha-agents/tools/pod-launch.sh`. Owner authorisation: the working session on
+(the lane's host class, the class P37 measured on), launched from the mini through
+The launcher. Owner authorisation: the working session on
 2026-09-10, given three times, the last two in reply to exactly this plan: the step-level
 B=16 effect of #357 and the #530 second-box gate, ~$3–5 each, both pre-registered first.
 That authorisation is the top of the approval band, not a
@@ -99,7 +99,7 @@ recipe. A run whose pins differ from its receipt is VOID, not adjusted.
    deadline** (`E4B_RENT_DEADLINE_EPOCH`); a skipped arm is a `host-limited` row.
 3. **Two consecutive VOIDs on one box stop that box.**
 4. **Any teardown that cannot be proven stops the whole lane.**
-5. **No result is reported before its receipt exists** in `~/adertha-receipts`.
+5. **No result is reported before its receipt exists** in `~/the receipt store`.
 6. **Box 2 does not launch until box 1's `assignment.json` and fingerprint are in the
    receipt store** — the second box is meaningless without the first's record.
 
@@ -110,24 +110,24 @@ recipe. A run whose pins differ from its receipt is VOID, not adjusted.
 | 1 | install, fetch 61 GB, bake, 1 calibration + dump, 2 controls, 6 load-arms + 3 kernel switches | 6 h | ≤ $0.75/h | ~$2.6 (3.5 h) | $4.50 |
 | 2 | install, fetch, bake, 2 NF4 K8 runs, 1 honoured calibration + dump + K8, 1 K8 load-arm, optional recipe arm | 6 h | ≤ $0.75/h | ~$2.6 (3.5 h) | $4.50 |
 
-Vast verified-secure RTX 5090 offers on 2026-09-10 started at $0.54/h (19 listed);
+Rented RTX 5090 offers on 2026-09-10 started at $0.54/h (19 listed);
 $0.75 is the manifest's rate ceiling, not the expected price.
 
 ## Launcher
 
-`adertha-agents/tools/pod-launch.sh` with tracked manifests `tools/manifests/p39-box1.json`
+The launcher with tracked manifests `tools/manifests/p39-box1.json`
 and `p39-box2.json`. Preparing this launch found that the launcher's reconcile step
 refused by construction (`ledger_check.py` read `policy.json` relative to a cwd that is
 the receipt repository) and that #95's checker still validated Slack-only approvals;
-both fixed and tested in adertha-agents#96 before any money was spent — which is the
+both fixed and tested in a control-plane change before any money was spent — which is the
 "refusal is the finding" the support prereg anticipated.
 
 ---
 
 ## Amendment 1 — 2026-09-10, after two pre-flight VOIDs on box 1 (registered before any further rental)
 
-**What happened.** `p39-box1` (11:33Z) and `p39-box1-2` (11:42Z) both bought Vast offer
-`46672417` on **machine `59164`** — the cheapest verified RTX 5090, $0.5378/h — and both
+**What happened.** `p39-box1` (11:33Z) and `p39-box1-2` (11:42Z) both bought rented offer
+`46672417` on **a host — the cheapest verified RTX 5090, $0.5378/h — and both
 died identically in pre-flight: ssh `Permission denied (publickey)` for the whole 180 s
 readiness budget (33 attempts each). Both boxes were destroyed with proof; $0.0487 +
 $0.0319 = **$0.0806 spent**. The workload never ran, so nothing bears on H1. Receipts:
@@ -141,7 +141,7 @@ strict-anchor `BOX_REFUSED` receipt shape, so a pre-flight `NOT_RUN` could not e
 anything, and `rent.py` orders offers by price — a third launch would have bought the same
 host a third time. That is "a third attempt after two instrument failures", which is not
 evidence-gathering. The instrument was changed first, as its own reviewed change:
-**adertha-agents#99** (merged `406f5ca`) — a committed pre-flight ssh-readiness refusal on
+**A control-plane change** (merged `406f5ca`) — a committed pre-flight ssh-readiness refusal on
 the same provider and GPU class now excludes its machine (`--exclude-vast-machine-receipt`,
 forwarded from the manifest as `exclude_vast_machine_receipts`), and the ssh-readiness
 budget has a surface (`--ssh-ready-s`, manifest `ssh_ready_s`; default unchanged).
@@ -150,9 +150,9 @@ budget has a surface (`--ssh-ready-s`, manifest `ssh_ready_s`; default unchanged
 
 | | attempts 1–2 | attempt 3 (`p39-box1-3`) |
 |---|---|---|
-| machine exclusions | none expressible | `59164`, by the two committed receipts above |
+| machine exclusions | none expressible | A host, by the two committed receipts above |
 | ssh readiness budget | 180 s (default) | **600 s** (matches the `running` wait) |
-| adertha pin | `950d5dc` | `406f5ca` |
+| The launcher pin | `950d5dc` | `406f5ca` |
 | everything else (e4b pin, image, rate ceiling, wallclock, arms, bands, guards) | — | **unchanged** |
 
 **STOP-3 counter.** Reset to zero for box 1 *because the instrument changed*, and **capped
@@ -164,8 +164,8 @@ toward the $6 estimate, $12 ceiling, $20 hard stop.
 
 ## Amendment 2 — 2026-09-10, before box 2 launches
 
-Box 2 launches with **attempt 3's instrument**: machine `59164` excluded by the same two
-committed receipts, `ssh_ready_s: 600`, adertha pin `406f5ca`. Amendment 1 said box 2
+Box 2 launches with **attempt 3's instrument**: a host excluded by the same two
+committed receipts, `ssh_ready_s: 600`, the launcher pin `406f5ca`. Amendment 1 said box 2
 was unchanged; leaving it on the original instrument would knowingly risk buying the
 host that refused the key twice, so this is said here rather than done silently.
 Nothing about box 2's hypotheses, arms, bands, e4b workload pin or STOP rules changes.
@@ -173,7 +173,7 @@ Nothing about box 2's hypotheses, arms, bands, e4b workload pin or STOP rules ch
 
 ## Amendment 3 — 2026-09-10, after box 2 refused an incomplete record
 
-**What happened.** Box 2 (`p39-box2`, machine 45511) ran the two NF4 gate arms (wikitext 6.41984 /
+**What happened.** Box 2 (`p39-box2`, a host) ran the two NF4 gate arms (wikitext 6.41984 /
 c4val1 16.49703 — P37's instrument to five digits) and then the honoured build **refused**:
 `layer 0 expert 0 gu: not named by the assignment`. The refusal was right. Box 1's dumped
 `assignment.json` covered **8 of 48 layers**: streamed calibration enables the pack one layer
@@ -255,3 +255,5 @@ than none.
 
 **Cost.** One box, one `NSEQ=128` calibration, ~1.2 h, ≤ $1.0. Spend so far $6.19; ceiling $12,
 hard stop $20 unchanged. Cap: one box.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

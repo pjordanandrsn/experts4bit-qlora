@@ -91,7 +91,7 @@ permalink is posted on #771 before the launch.
 ## Box and cost
 
 - **One rental, `b771b-5090-<n>`.**
-  - One RTX 5090, Vast verified/secure, image `pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel`, ≥ 130 GB of disk.
+  - One RTX 5090, rented, image `pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel`, ≥ 130 GB of disk.
   - **Guard 1.0 h at ≤ $0.75/h (≤ $0.75).**
 - **Expected about 40 min:** install ~3 min, tests ~5 min, fetch ~12 min, bake ~2 min, six arms of ~3.5 min.
 - **Lane ceiling $1.50; hard stop $2.** A bandwidth NOT_RUN is re-launched, never added to the machine exclusions.
@@ -113,9 +113,11 @@ The A2000 (sm_86) cannot run the fp8 paged KV, so no test in arm T and no arm ca
 
 ## Receipts
 
-`receipts/experts4bit-qlora/<date>/b771b-5090-<n>/` in the adertha receipt store:
+`receipts/experts4bit-qlora/<date>/b771b-5090-<n>/` in the receipt store:
 - the launcher's `receipt.json` and `teardown-proof.json`;
 - the fetched `b771b/`: `armT.xml`, `armT_{e4b,gnf4}.{xml,txt}`, `armM.{xml,txt}`, `b771b_{A1,B1,B2,A2,P,Ad}.json`,
   `verdict.json`, `summary.txt`, `versions.txt`, `forensics.txt`, `constraints.txt`, `logs/`, `work/bake.json`.
 
 The read lands as `bench/b771b/RESULTS-b771b.md` with the small receipts.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

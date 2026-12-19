@@ -18,7 +18,7 @@ None of the VOID conditions fired:
 
 ## The reading (`p106-5090-1`)
 
-One RTX 5090 (sm_120, driver 595.91.07) on an Intel Core Ultra 9 285K, Vast machine 151350 (pre-flight 94.7 MB/s).
+One RTX 5090 (sm_120, driver 595.91.07) on an Intel Core Ultra 9 285K, a rented host (pre-flight 94.7 MB/s).
 $0.2559. The lane started at 09:10:45Z and reported `TP_DONE` at 09:33:25Z. The box was destroyed and proven absent
 at 2026-10-03T09:34:04Z.
 - **Premise fc:** 9 passed.
@@ -99,8 +99,8 @@ what share of the step they are. On this stack that share is about 10 % of prefi
 
 | run | status | machine | cost | note |
 |---|---|---:|---:|---|
-| `p106-prove-1` | OK, PROVED | 40549 | $0.0913 | premise 9; toggle check exact on sm_120 |
-| `p106-5090-1` | **OK, NEUTRAL** | 151350 | $0.2559 | the reading |
+| `p106-prove-1` | OK, PROVED | A host | $0.0913 | premise 9; toggle check exact on sm_120 |
+| `p106-5090-1` | **OK, NEUTRAL** | A host | $0.2559 | the reading |
 
 - **The lane: $0.3472.**
 - **The Gated DeltaNet kernel question across its four lanes: $0.9609** (P103 $0.1330, P104 $0.0527, P105 $0.4280,
@@ -113,4 +113,4 @@ Receipts (`receipts/p106-5090-1/`), with `SHA256SUMS` over every file copied:
 - `work/bake.json` and the teardown proof.
 
 The toggle check's reference tensor (`work/toggle_ref.pt`) stayed on the box. The launcher's receipts and ledger rows
-are in the receipt store (adertha-receipts `19d98d7`, `66c69d5`).
+are in the receipt store (the receipt store `19d98d7`, `66c69d5`).

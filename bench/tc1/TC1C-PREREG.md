@@ -27,7 +27,7 @@ was measured on; an engagement or tripwire failure on this class is a row).
 
 ## Budget
 
-One H100 NVL on Vast verified-secure (2026-10-02T00:26Z: two verified offers, $2.67/h and $3.54/h, 188 GB RAM),
+One H100 NVL on a rented host (2026-10-02T00:26Z: two verified offers, $2.67/h and $3.54/h, 188 GB RAM),
 ceiling $2.80/h, guard 3 h, estimate $8.40 (< $15, the owner's standing tier). Pre-flight as TC1 (>= 320 GB disk,
 >= 98 GB RAM, >= 40 MB/s); the driver floor (TC1 amendment 1) and the cu130 index (amendment 2) apply unchanged.
 
@@ -73,7 +73,7 @@ receipt.
 and STATUS quotes it with its ordering. The 2026-10-02 row stays active, labelled as the code before #945. P6 FALSIFIED blocks quoting
 the box's position.
 
-**Budget.** One H100 NVL on Vast verified-secure, ceiling $2.80/h, guard 3 h, estimate $8.40 (under $15, the owner's standing tier),
+**Budget.** One H100 NVL on a rented host, ceiling $2.80/h, guard 3 h, estimate $8.40 (under $15, the owner's standing tier),
 as TC1c's original box.
 
 ### Amendment 2 (2026-10-04T03:41Z, after amendment 1's read, before any box): the H100 position with e4b keeping its MoE activations (P7, P8)
@@ -119,7 +119,7 @@ P7, not predicted.
 `e4b.train.h2h.unsloth.qwen3.h100.2026-10-04.moe-keep`. It is e4b with an opt-in setting, quoted beside amendment 1's default-settings
 position and never in place of it. STATUS states both and names the setting. P8 FALSIFIED blocks quoting the box's position.
 
-**Budget.** One H100 NVL on Vast verified-secure, $2.80/h GPU ceiling (disk billed on top, as on every box), 2.5 h guard, estimate
+**Budget.** One H100 NVL on a rented host, $2.80/h GPU ceiling (disk billed on top, as on every box), 2.5 h guard, estimate
 about $4–5 with the HF arm skipped; the owner's standing tier (a single run under $15). The box launches only after TC1 amendment 21's
 5090 box has produced a VALID keep arm, so a broken path is found on the cheaper card.
 
@@ -168,7 +168,7 @@ the gap.
 
 This box quotes no position and changes no register row.
 
-**Budget.** One H100 NVL on Vast verified-secure, $2.80/h GPU ceiling (disk billed on top), 1.0 h guard, estimate about $1.50–2.70;
+**Budget.** One H100 NVL on a rented host, $2.80/h GPU ceiling (disk billed on top), 1.0 h guard, estimate about $1.50–2.70;
 the owner's standing tier (a single run under $15).
 
 ### Amendment 4 (2026-10-04T06:19Z, after amendment 3's read, before any box): the H100 position with grouped-nf4-gemm's grouped_mm route, two boxes (P12, P13, P14)
@@ -395,3 +395,5 @@ the reducer's (QUALITY_FAIL at |Δ held-out| > 0.05 blocks the position).
 
 **Budget.** One H100 NVL, $2.80/h GPU ceiling (disk billed on top), 3 h guard (a voided draw adds up to one arm's time), venv-unsloth
 built for e4b's same-stack arms. About $4 invoiced; this is in the standing no-ask tier.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

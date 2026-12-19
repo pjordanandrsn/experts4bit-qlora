@@ -78,7 +78,8 @@ def test_the_manifest_template():
     assert worst <= 6.0 and abs(worst - m["lane_record"]["worst_usd"]) < 0.005
     assert m["usd_per_hour"] <= 1.0 and m["gpu"] == "RTX 5090"
     assert m["lane_record"]["min_disk_gb"] == 120
-    assert [x["machine_id"] for x in m["exclude_vast_machines"]] == ["56838", "34917"]
+    # host choices are private: the template names no provider, pin or exclusion (the launch manifest does)
+    assert m["exclude_vast_machines"] == [] and m["provider"].startswith("__FILLED_AT_LAUNCH__")
     pre = (DSK / "DSK-PREREG.md").read_text()
     assert "Vast machine 56838" in pre and "Vast machine 34917" in pre and f"**Worst case: {worst:.2f} USD.**" in pre
     for g in m["guards"]:

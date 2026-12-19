@@ -1,6 +1,6 @@
 # P50 — WHAT THE REMEDY COSTS: the bf16-early-layers curve for Gemma-4 (pre-registered 2026-09-19 ~11:20Z, before any box is rented)
 
-Work item: adertha-agents#110; defect [#597](https://github.com/pjordanandrsn/experts4bit-qlora/issues/597). Lineage: P47 → P48 → P49. e4b's Gemma-4 modelling is faithful (P48 P3: 29 of 30 expert stacks in bf16 reads 0.0056 nats from the checkpoint); the whole gap is NF4 on the EARLY expert layers (P48: layer 0 alone 0.892 of the all-layers 1.084, monotone to 0.006 at layer 27); and **no store e4b ships rescues layer 0** (P49 P1 refuted: int8 0.693, fp8 0.774, NF4-b32 0.868, NF4 0.892, FP4 1.051). The registered decision rule for a refuted P1 names the remedy: **keep the first k expert layers in bf16**. This lane measures what that costs, in quality and in bytes, before any default is proposed.
+Work item: a control-plane change; defect [#597](https://github.com/pjordanandrsn/experts4bit-qlora/issues/597). Lineage: P47 → P48 → P49. e4b's Gemma-4 modelling is faithful (P48 P3: 29 of 30 expert stacks in bf16 reads 0.0056 nats from the checkpoint); the whole gap is NF4 on the EARLY expert layers (P48: layer 0 alone 0.892 of the all-layers 1.084, monotone to 0.006 at layer 27); and **no store e4b ships rescues layer 0** (P49 P1 refuted: int8 0.693, fp8 0.774, NF4-b32 0.868, NF4 0.892, FP4 1.051). The registered decision rule for a refuted P1 names the remedy: **keep the first k expert layers in bf16**. This lane measures what that costs, in quality and in bytes, before any default is proposed.
 
 ## Instrument and arms
 
@@ -48,3 +48,5 @@ Timing basis (P48/P49): fetch ~7 min, K0 < 2 min, reference pass 40 s, five load
 
 P50's decision rules say a per-family default ships "only after the **K8 two-text gate** passes on the served stack". P51 amendment 3 records why that gate cannot be built on Gemma-4: K8 is unreadable here (the family's own NLL moves 0.4 nats with batch shape against a 0.05 budget — `e4b.parity.gemma4.no-reference`), and the K8 runner requires the arena path, which refuses per-layer store maps by design. The replacement is the KL-from-checkpoint instrument these lanes already use, with a bar derived from shipped configurations (≤ 0.10 nats, top-1 ≥ 0.93). Neither the uniform curve here nor P51's graded map clears it, so the conclusion of both lanes is unchanged: **documented option, no default, no quoted position.**
 
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

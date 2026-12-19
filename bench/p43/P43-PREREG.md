@@ -1,6 +1,6 @@
 # P43 — TRAINING CORRECTNESS, TWO LANES: the Qwen3 field-recipe step-degradation DIAGNOSIS (T1) and the Gemma-4 fused/reference LAYER-1 ADJUDICATION with the bf16 oracle resident (T2) — pre-registered 2026-09-18, before any box is rented
 
-Work item: adertha-agents#110 (owner directive 2026-09-18: start the throughput and training work for every supported model). Lineage: tp4 (`bench/tp4/TP4-PREREG.md`, 2026-09-10) left two OPEN correctness items on the training side, both of which block any training claim for their family. Nothing here is an optimisation; the phase rule (2026-09-05: correctness before optimisation) puts these first.
+Work item: a control-plane change (owner directive 2026-09-18: start the throughput and training work for every supported model). Lineage: tp4 (`bench/tp4/TP4-PREREG.md`, 2026-09-10) left two OPEN correctness items on the training side, both of which block any training claim for their family. Nothing here is an optimisation; the phase rule (2026-09-05: correctness before optimisation) puts these first.
 
 ## Claim under test
 
@@ -24,7 +24,7 @@ An arm that alarms is a ROW with its partial curve (`step_ms`, `microbatch_ms`, 
 
 ## T2 — design
 
-One 80 GB-class card (policy allowlist: `H100 NVL` 94 GB is what the market offers today; `A100 80GB PCIe` / `H100 PCIE` accepted if offered), `vast:verified-secure`. `bench/p43/g4/p43_g4_drive.sh` (controller) stages `gemma4_layer1_probe.py`, `p43_g4_run.sh` and the registered tokens file; the box script refuses BEFORE any download when (a) the card holds < 80 GB (exit 15) or (b) HF CDN egress < 20 MB/s over a 50 MB range (exit 14) — each a refusal row naming its reason, never a 90-minute stall. Then: the tp4 e4b venv recipe at the pinned heads; fetch `google/gemma-4-26B-A4B-it` @ `4d7ae4984b7db7de8f8457170b3f1a419ee76d52` (pin asserted, never coerced); the probe over **128 rows in chunks of 8** (real positions only; ids sha recorded): e4b 4-bit reference sweep → `enable_fast_train` fused sweep → free → bf16 oracle (`experts_implementation="eager"` where the class accepts it) sweep, all capturing decoder layer 0's output (= layer 1's input) and decoder layer 1's output through an early-exit hook. Output `gemma4_layer1_probe.json`: `layer0_sanity` (reference vs oracle, fused vs reference — must be ≈ 0), `layer1` rms / max / mean_abs for reference-vs-oracle, fused-vs-oracle, fused-vs-reference, the verdict and the fused/reference rms ratio, load timings, peak VRAM.
+One 80 GB-class card (policy allowlist: `H100 NVL` 94 GB is what the market offers today; `A100 80GB PCIe` / `H100 PCIE` accepted if offered), the lane's host class. `bench/p43/g4/p43_g4_drive.sh` (controller) stages `gemma4_layer1_probe.py`, `p43_g4_run.sh` and the registered tokens file; the box script refuses BEFORE any download when (a) the card holds < 80 GB (exit 15) or (b) HF CDN egress < 20 MB/s over a 50 MB range (exit 14) — each a refusal row naming its reason, never a 90-minute stall. Then: the tp4 e4b venv recipe at the pinned heads; fetch `google/gemma-4-26B-A4B-it` @ `4d7ae4984b7db7de8f8457170b3f1a419ee76d52` (pin asserted, never coerced); the probe over **128 rows in chunks of 8** (real positions only; ids sha recorded): e4b 4-bit reference sweep → `enable_fast_train` fused sweep → free → bf16 oracle (`experts_implementation="eager"` where the class accepts it) sweep, all capturing decoder layer 0's output (= layer 1's input) and decoder layer 1's output through an early-exit hook. Output `gemma4_layer1_probe.json`: `layer0_sanity` (reference vs oracle, fused vs reference — must be ≈ 0), `layer1` rms / max / mean_abs for reference-vs-oracle, fused-vs-oracle, fused-vs-reference, the verdict and the fused/reference rms ratio, load timings, peak VRAM.
 
 Tokens: `tokens_gemma4.json` from receipt `2026-09-10/tp4-c-4` (the tp4 Gemma-4 tokenisation of the registered Alpaca subset with this revision's tokenizer): file sha256 **`4a1e8bf309b2654ca5ae0b56315bc6c37ee104cd524fc0bbf75c845a19684333`**, inner `sha256` field **`f758d35ebff378dc06af031f03003dc73877eec1e8b2b45234ed98bb76da1821`**; the driver refuses any other bytes.
 
@@ -62,7 +62,7 @@ Ratios and curve shapes only within a box. No training THROUGHPUT position is qu
 
 ## Receipts
 
-`receipts/experts4bit-qlora/2026-09-18/<run_id>/` in adertha-receipts (the launcher's receipt + `tp4/` or `probe/` work dirs). Results memo `bench/p43/RESULTS-p43.md` after both lanes, quoting only what the rows carry.
+`receipts/experts4bit-qlora/2026-09-18/<run_id>/` in the receipt store (the launcher's receipt + `tp4/` or `probe/` work dirs). Results memo `bench/p43/RESULTS-p43.md` after both lanes, quoting only what the rows carry.
 
 ## Amendments
 
@@ -90,7 +90,7 @@ reading rules are unchanged; the redraw is `p43-t2b-g4sweep-2`.
 
 ## Read (2026-09-19, after both lanes; the rows are the receipts, this section only reads them)
 
-### T1 — Qwen3 field-recipe diagnosis (`p43-t1-qwen3-2`, RTX 5090, vast redacted-52c13a71; run 1 `p43-t1-qwen3` never authenticated ssh, NOT_RUN, $0.13)
+### T1 — Qwen3 field-recipe diagnosis (`p43-t1-qwen3-2`, RTX 5090, host redacted-52c13a71; run 1 `p43-t1-qwen3` never authenticated ssh, NOT_RUN, $0.13)
 
 Three arms, N=20 at the registered field fixture (alpaca, seq 2048, mb2 × accum 4, r 16, adamw_8bit), all `CELL OK`,
 VALID; e4b `ec22050` + gnf4 v0.31.0; receipts `2026-09-19/p43-t1-qwen3-2/tp4/`:
@@ -166,3 +166,5 @@ derivation fixed before the number is read; no Gemma-4 training position is quot
 
 T1: `p43-t1-qwen3` NOT_RUN $0.13, `p43-t1-qwen3-2` ≈ $0.62 (≈ 57 min box). T2: $0.61. T2b: run 1 HARNESS_ERROR ≈ $0.35,
 run 2 ≈ $0.45. Proving runs ≤ $0.15 each. Lane total under $3; every rental torn down with proof.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

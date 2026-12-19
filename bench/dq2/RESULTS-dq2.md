@@ -4,16 +4,16 @@ Pre-registration: [DQ2-PREREG.md](DQ2-PREREG.md). Work item: #1083.
 
 ## Launch attempts before the first read (host failures, no lane data)
 
-The launcher's opt-in PCIe band (adertha-agents#162) did select gen 5 x16 offers. Five attempts died at its pre-flight or
+The launcher's opt-in PCIe band (a control-plane change) did select gen 5 x16 offers. Five attempts died at its pre-flight or
 were refused before a rental. Each has a committed receipt and ledger row in the store.
 
 | run | machine | outcome | cost |
 |---|---|---|---|
-| `dq2-5090-1` | 151044 (Ryzen 9 9950X, gen 5 x16, Vast pcie_bw 53.8) | NOT_RUN: instance stuck `loading` for 600 s | $0.014 |
-| `dq2-5090-2` | — | REFUSED before rental: a stuck-loading receipt cannot exclude a machine (filed as adertha-agents#164) | $0 |
-| `dq2-5090-3` | 151044 again | NOT_RUN: HF-CDN probe 13.0 MB/s < 20 | $0.076 |
+| `dq2-5090-1` | A host (Ryzen 9 9950X, gen 5 x16, the provider pcie_bw 53.8) | NOT_RUN: instance stuck `loading` for 600 s | $0.014 |
+| `dq2-5090-2` | — | REFUSED before rental: a stuck-loading receipt cannot exclude a machine (filed as a control-plane change) | $0 |
+| `dq2-5090-3` | A host again | NOT_RUN: HF-CDN probe 13.0 MB/s < 20 | $0.076 |
 | `dq2-5090-4` | — | REFUSED before rental: one bandwidth refusal does not name a machine (pair rule) | $0 |
-| `dq2-5090-5` | 147454 | NOT_RUN: HF-CDN probe 0.0 MB/s (timeout); generic endpoints 22.7 | $0.038 |
+| `dq2-5090-5` | A host | NOT_RUN: HF-CDN probe 0.0 MB/s (timeout); generic endpoints 22.7 | $0.038 |
 
 None of them is a lane read. DQ2's box downloads no checkpoint, so the HF-CDN floor tests a path the lane never uses.
 Making that gate optional for such lanes has been proposed to the launcher's owner; it is not changed here.
@@ -22,9 +22,9 @@ Making that gate optional for such lanes has been proposed to the launcher's own
 
 | | |
 |---|---|
-| box | RTX 5090 (driver 595.91.07, 500 W), **PCIe gen max 5, width 16**, AMD Ryzen Threadripper PRO 7965WX, machine 151831 |
+| box | RTX 5090 (driver 595.91.07, 500 W), **PCIe gen max 5, width 16**, AMD Ryzen Threadripper PRO 7965WX, a host |
 | software | torch 2.8.0+cu128, CUDA 12.8, bitsandbytes 0.50.2, transformers 5.18.0, peft 0.21.2 (tripwire) |
-| launch | e4b `de7faf46` (#1135's merge), adertha `af56983f` |
+| launch | e4b `de7faf46` (#1135's merge), the launcher `af56983f` |
 | cost | $0.034 actual; teardown proven (`vast-destroy` HTTP 200, instance absent) |
 | evidence | [`receipts/dq2-5090-6/`](receipts/dq2-5090-6/) (`SHA256SUMS`); launcher receipt and ledger row in the store, commit `bc718597` |
 
@@ -62,9 +62,9 @@ are enqueued, then the remaining forwards. The rule (`dq2_reduce.py`) is byte-id
 
 | | |
 |---|---|
-| box | RTX 5090 (driver 595.91.07, 470 W), **PCIe gen max 5, width 16**, Intel Core Ultra 9 285K, machine 151350. A different host from run 1. |
+| box | RTX 5090 (driver 595.91.07, 470 W), **PCIe gen max 5, width 16**, Intel Core Ultra 9 285K, a host. A different host from run 1. |
 | software | torch 2.8.0+cu128, bitsandbytes 0.50.2, transformers 5.18.0, peft 0.21.2 (tripwire) |
-| launch | e4b `93e6725e` (#1144's merge), adertha `8fbaf56d`; Vast search banded to gen ≥ 5 / x16 / ≥ 40 GB/s, with the pre-flight's HF-CDN gate off (`preflight_bandwidth: none`; this lane pulls no checkpoint) |
+| launch | e4b `93e6725e` (#1144's merge), the launcher `8fbaf56d`; the provider search banded to gen ≥ 5 / x16 / ≥ 40 GB/s, with the pre-flight's HF-CDN gate off (`preflight_bandwidth: none`; this lane pulls no checkpoint) |
 | cost | $0.032 actual; teardown proven (`vast-destroy` HTTP 200, instance absent) |
 | evidence | [`receipts/dq2-5090-7/`](receipts/dq2-5090-7/) (`SHA256SUMS`); launcher receipt and ledger row in the store, commit `b194aa62` |
 | instrument | Self-pairs **0 / 10** out of band (worst 1.002); **25 / 25** streaming draws covered, including M = 512 (Amendment 1); every warm-up steady (179.5–180.0 TF/s, end within 0.5%). Engagement: `lora.bnb.Linear4bit` ×7, fp32. Integrity: finite, 7/7 LoRA-B gradients nonzero, frozen sha256 unchanged. |
@@ -115,7 +115,7 @@ giving R_fwd ≈ 2.79 at 2048, 1.40 at 1024 and 0.82 at 512. No verdict changes.
      layer class on an RTX 5090.
    - DQ1's linears-only rule (0.26·F/B with F = 207 TF/s) is conservative by ~1.6×, because attention, norms, RoPE and
      LoRA add ~55% to the linears' time.
-   - At the low end of Vast's gen 5 band (~41.6 GB/s), R_fwd(1024) ≈ 1.27, so 1024 is marginal there and 2048 is not.
+   - At the low end of the provider's gen 5 band (~41.6 GB/s), R_fwd(1024) ≈ 1.27, so 1024 is marginal there and 2048 is not.
 4. **Scope.** This is one layer, on gen 5 x16 hosts with ≥ ~45 GB/s, at ≥ ~1024 tokens a micro-batch. Not measured, in
    order of risk:
    - whole-model overlap: the prefetch scheduler's hooks and recompute trigger, host-launch bubbles at M ≤ 1024, and

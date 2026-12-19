@@ -25,7 +25,7 @@ left(){ if [ -n "${TC1_DEADLINE_EPOCH:-}" ]; then echo $(( TC1_DEADLINE_EPOCH - 
 link=$(nvidia-smi --query-gpu=name,memory.total,pcie.link.gen.max,pcie.link.width.max --format=csv,noheader,nounits 2>&1 | head -1)
 echo "link: $link" | tee -a summary.txt
 # The CARD, not the link: capacity does not depend on the link (DQ4/DQ5), which is recorded, not gated. Exactly a 24 GB
-# 4090 (memory.total 23000-24999 MiB): a 48 GB-modded 4090 also reports "RTX 4090". Out of band -> rc 19, a code adertha
+# 4090 (memory.total 23000-24999 MiB): a 48 GB-modded 4090 also reports "RTX 4090". Out of band -> rc 19, a code the launcher
 # does not admit as machine evidence (#1216): a good host for another lane must not be excluded by this one.
 case "$link" in "NVIDIA GeForce RTX 4090, 2"[34][0-9][0-9][0-9]", "*) ;; *) echo "OUT OF BAND: not a 24 GB RTX 4090 ($link)" | tee -a summary.txt; finish 19;; esac
 # Host floor (rc 18) and egress (rc 14): DQ3's probes, unchanged (#1171, #1173). Only exit 3 / 4 name the host.

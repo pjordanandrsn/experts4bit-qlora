@@ -4,16 +4,16 @@ Pre-registration: [`P61-PREREG.md`](P61-PREREG.md) (#689, merged before the firs
 
 ## Six attempts, one read
 
-| run | machine | card | outcome | cost | receipt (adertha-receipts) |
+| run | machine | card | outcome | cost | receipt (the receipt store) |
 |---|---|---|---|---|---|
-| `p61-5090-1` | 34261 | 5090, **450 W** | rc 0; **P0 FAILS**: served 7.253 vs 6.479 ms/step (+11.9 %), dedup within 1.5 %; not read | $0.0436 | `56c5170` |
-| `p61-5090-2` | 53098 | 5090, **520 W** | refused before install (Amendment 1: power.limit < 575 W) | $0.026 | `25b8ba6` |
-| `p61-5090-3` | 147454 | — | NOT_RUN: pre-flight, instance stuck `loading` 600 s | $0.0909 | `9763c2a` |
-| `p61-5090-4` | 112352 | — | NOT_RUN: pre-flight, ssh key refused 180 s | $0.055 | `1b5478d` |
+| `p61-5090-1` | A host | 5090, **450 W** | rc 0; **P0 FAILS**: served 7.253 vs 6.479 ms/step (+11.9 %), dedup within 1.5 %; not read | $0.0436 | `56c5170` |
+| `p61-5090-2` | A host | 5090, **520 W** | refused before install (Amendment 1: power.limit < 575 W) | $0.026 | `25b8ba6` |
+| `p61-5090-3` | A host | — | NOT_RUN: pre-flight, instance stuck `loading` 600 s | $0.0909 | `9763c2a` |
+| `p61-5090-4` | A host | — | NOT_RUN: pre-flight, ssh key refused 180 s | $0.055 | `1b5478d` |
 | `p61-5090-5` | — | — | refused by the launcher before renting (machine exclusion needs the receipt store at its pushed upstream) | $0 | `561bc21` |
 | **`p61-5090-6`** | 137563 | 5090, **575 W**, driver 580.119.02 | **rc 0; P0 HOLDS: the read** | **$0.0632** | `4a07e46` |
 
-The lane cost **$0.2787** in total, against its $1 ceiling. On the way it fixed a launcher gap: adertha-agents #128 lets a lane's power-cap refusal (exit 17) exclude its machine. The receipts branch was pushed so exclusions could run.
+The lane cost **$0.2787** in total, against its $1 ceiling. On the way it fixed a launcher gap: a control-plane change lets a lane's power-cap refusal (exit 17) exclude its machine. The receipts branch was pushed so exclusions could run.
 
 ## The read (`p61_reduce.py`, unedited)
 

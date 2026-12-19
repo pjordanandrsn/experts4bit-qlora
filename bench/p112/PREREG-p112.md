@@ -136,7 +136,7 @@ under a **1.0 h guard**, about twice its expected time, so the lane rule asks fo
 
 ## Budget and STOP rules
 
-- **Reading:** one RTX 5090 (Vast verified/secure), **guard 1.0 h** at ≤ $0.75/h, estimate $0.75. There is no proving
+- **Reading:** one RTX 5090 (rented), **guard 1.0 h** at ≤ $0.75/h, estimate $0.75. There is no proving
   rental (above). The expected time is about 35 minutes:
   - install and premise 3 minutes, fetch 6–10 and bake 2;
   - four arms of about 4 minutes each, since RTN packs the int4 stores at each arm's start (SC1's `load_s` was
@@ -182,7 +182,7 @@ Fetched to the run directory's `p112/` and committed to `bench/p112/receipts/<ru
 
 ## Amendment 1 (2026-10-04, after `p112-5090-1`, written after seeing its arms): the launch accounting's compile launches
 
-`p112-5090-1` ran on one RTX 5090 (Vast redacted-21dd2909, machine 37958, AMD Ryzen 9 7950X), cost $0.3210, and is in the private receipt store
+`p112-5090-1` ran on one RTX 5090 (host redacted-21dd2909, a host, AMD Ryzen 9 7950X), cost $0.3210, and is in the private receipt store
 `a88df20`. Teardown was proven at 07:31:36Z. Everything before the verdict passed:
 - the tripwire and both self-tests;
 - the premise: 7 + 23 passed, none skipped;
@@ -229,7 +229,7 @@ checks the match directly.
   - **In P0:** no variant and no launch carries PDL.
   - The other engagement conditions are unchanged. `p112_reduce.py` self-tests on 21 cases.
 - **The fetch.** The driver no longer fetches the box's grouped-nf4-gemm clone. `p112-5090-1`'s store commit had picked
-  it up as a gitlink, which adertha-receipts `551651d` removed.
+  it up as a gitlink, which the receipt store `551651d` removed.
 - **The rerun.** `p112-5090-2` runs under the same relay, guard (1.0 h) and ceiling ($2.00; $0.3210 spent).
 
 **Predictions for the rerun.** These were written after seeing `p112-5090-1`'s arms, so they are not blind:
@@ -243,8 +243,8 @@ checks the match directly.
 
 ## Amendment 2 (2026-10-04, after `p112-5090-2`): the lane closes VOID
 
-`p112-5090-2` ran on Vast redacted-b3279fdb (machine 45511, EPYC 7C13, a shared host with 762 of its 1,007 GB of RAM in use),
-cost $1.0210 by its invoice, and is in adertha-receipts `19fb230`. It ran under Amendment 1. Its amended accounting
+`p112-5090-2` ran on host redacted-b3279fdb (EPYC 7C13, a shared host with 762 of its 1,007 GB of RAM in use),
+cost $1.0210 by its invoice, and is in the receipt store `19fb230`. It ran under Amendment 1. Its amended accounting
 passed and confirms that amendment's cause directly: every kernel's compile launches equal its compiled variants, and
 in P1 every variant and every handled launch carried PDL. Tokens were identical in every arm.
 
@@ -264,3 +264,5 @@ slope was void, and another read 6,459 tok/s.
 **The consequence.** None: a VOID registers none, and `GNF4_PDL` stays opt-in. A new lane carries the question with
 decode-only timing and three arms: off, PDL on every switched launch, and PDL on small row counts only.
 `RESULTS-p112.md` records both runs.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

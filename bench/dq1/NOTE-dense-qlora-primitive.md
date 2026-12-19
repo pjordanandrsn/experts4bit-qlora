@@ -8,7 +8,7 @@ Sources read:
 - grouped-nf4-gemm `origin/main` 91ff8da (0.39.0 + #467);
 - bitsandbytes `main` (0.50.0.dev0, `autograd/_functions.py`, `backends/cuda/ops.py`);
 - Loggetta bc3e228;
-- adertha-agents 876c7c1d.
+- The control plane 876c7c1d.
 
 File references are to those heads.
 
@@ -143,7 +143,7 @@ prototype and its matched-work result clear the eleven-point gate in the brief, 
 
 - a tensor-level API (pinned host weight + quant metadata + stream + layer schedule in; a device view out);
 - no notion of experts or model families;
-- no dependency on e4b, Loggetta or Adertha;
+- no dependency on e4b, Loggetta or the launcher;
 - more than one plausible caller;
 - a measured win at matched work.
 
@@ -161,7 +161,7 @@ tensor-level and works for any pinned row stack (`host_gather.py:73`). The candi
 
 ## 9. Delegation
 
-Three archaeology agents, run in parallel and read-only, covered e4b, gnf4, and Loggetta + adertha-agents. Their
+Three archaeology agents, run in parallel and read-only, covered e4b, gnf4, and Loggetta + the control plane. Their
 reports are the file references above. Two more:
 
 - One reviews DQ1's harness and pre-registration before the box.
@@ -186,7 +186,7 @@ Each of these must exist first:
 ## 11. Resources
 
 - **Rehearsal:** the local pool's `qnap-gpu` slot (exclusive `gpu:a2000`), about 20 min.
-- **Decisive run:** one RTX 5090 on `vast:verified-secure` at the policy rate of $0.85/h, with a 0.75 h guard. The
+- **Decisive run:** one RTX 5090 on the lane's host class at the policy rate of $0.85/h, with a 0.75 h guard. The
   estimate is about 25 min of box time, under $0.50 actual. No proving rental is needed, since the guard is under 1 h.
 
 ## 12. Stop conditions by phase

@@ -204,11 +204,11 @@ loss.)
 - more than one device;
 - time beyond the link floor.
 
-**Cost per class: an estimate, not a quote.** It uses Vast's verified on-demand single-GPU offers at 2026-10-10 13:24 UTC, filtered to at
+**Cost per class: an estimate, not a quote.** It uses the provider's verified on-demand single-GPU offers at 2026-10-10 13:24 UTC, filtered to at
 least 192 GB of host RAM and enough disk. The time model:
 - about 1 h of install, load, hashing and a fresh-process repeat, which the rehearsal must replace with measured parts;
 - plus the 470 GB fetch at the offer's listed download bandwidth;
-- plus the offer's per-GB download charge (RunPod bills none).
+- plus the offer's per-GB download charge (the provider bills none).
 
 | class | fitting offers, $/h | PCIe generation offered | ≈ $ per box, over those offers |
 |---|---|---|---|
@@ -867,7 +867,7 @@ after, one real optimizer update, a held-out check".
   2. no receipt holds a held-out check: this registration scoped one out ("What this registration cannot say").
 - Everything else is met on both runs. Reproduction stands as rule 6 (both runs, gap 0.0) plus the bitwise cross-run forward (all 94
   layer outputs and the step-0 loss equal).
-- Both boxes ran on Vast machine 8652. That is a stated limitation, not a blocker.
+- Both boxes ran on a rented host. That is a stated limitation, not a blocker.
 
 **1. The dX record** (`q235_box.py`, every stepped run).
 - **What.** Each step records `dx`: every decoder layer's output gradient dL/dh_i, i = 0 … n−1, as its fp32 norm. It is taken once per
@@ -943,7 +943,7 @@ after, one real optimizer update, a held-out check".
       - Held-out loss read 1.7656 → 1.2280 → 1.0851 (−30.4 %, −38.5 %), all finite. The step's own rows read 1.8592 → 0.6075.
       - Under rule 10 as ruled, it reads PASS: every held-out read fell.
 
-**3. Host independence.** Per the ruling, the next Q235 box runs on a Vast machine other than 8652. Its envelope or packet names its
+**3. Host independence.** Per the ruling, the next Q235 box runs on a rented machine other than 8652. Its envelope or packet names its
 host by inclusion, and 8652 is not among them. That records the reproduction across hosts, the gate's stated limitation.
 
 **4. Cost.** Six no-gradient forwards at shape A on 8 rows are added to the box phase: three on the held-out rows and three on the
@@ -1385,3 +1385,5 @@ Amendment 1's experts/LoRA-kernels split; default-off switches). The re-seal her
 - The load profile writes one flushed line per layer and an end line only when the load returns, and nothing without a path.
 - The CPU record follows the install and never finishes the run.
 - The fit's box has no sealed cap, fits the Amendment 12 leg and refuses a box budget above its half-cap.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

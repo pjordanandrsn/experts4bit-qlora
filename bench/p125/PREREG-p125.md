@@ -260,7 +260,7 @@ The reference log-probs stay on the box.
 
 ## Amendment 1 (2026-10-09, after `p125-prove-1`; the int4 head's build fix, the measured calibration time and the reading's guard; before any further box)
 
-**What happened.** `p125-prove-1` VOIDed (rc 27, $0.402; adertha-receipts `454b44ea`) on one reason: the speed arms C1
+**What happened.** `p125-prove-1` VOIDed (rc 27, $0.402; the receipt store `454b44ea`) on one reason: the speed arms C1
 and C2 never built.
 - **The crash:** with the calibrated int4 lm_head, `build_engine` engages the default's prefill graph, and
   `PagedModelRunner.enable_prefill_graph` read `get_output_embeddings().weight.shape[0]`. The int4 head is an
@@ -307,7 +307,7 @@ The bound was 0.0075, and every arm FAILed. The instrument orders them calibrate
 
 ## Amendment 2 (2026-10-09, after `p125-prove-2`; the gate record keeps the box's own count; before `p125-prove-3`)
 
-**What happened.** `p125-prove-2` VOIDed (rc 27, $0.295; adertha-receipts `8e86a2fd`; the maintainer re-derived it
+**What happened.** `p125-prove-2` VOIDed (rc 27, $0.295; the receipt store `8e86a2fd`; the maintainer re-derived it
 byte-identical). All 15 reasons were one fault in my box:
 - `quality_main` built each gate record as `{text, group, windows: n, routes, dispatch, **r}`;
 - `measure_phase`'s result `r` carries a `windows` of its own, `{text: count}`, which, merged last, overwrote the count.
@@ -345,7 +345,7 @@ arm and rung is unchanged.
 
 ## Amendment 3 (2026-10-09, after `p125-5090-1`; the windows fit their corpus; before the rerun reading)
 
-**What happened.** `p125-5090-1` VOIDed (OK rc 0, $1.067; adertha-receipts `560a2a00`; the maintainer re-derived it
+**What happened.** `p125-5090-1` VOIDed (OK rc 0, $1.067; the receipt store `560a2a00`; the maintainer re-derived it
 byte-identical).
 - **The cause:** quality arm A refused at its window load, because `p97_box.wikitext_windows` asserted
   `window 73 has 0 tokens`.
@@ -383,3 +383,5 @@ byte-identical).
 
 **Re-pinned:** `p125_box.py` (the loader, preflight and self-test, now 18 cases) and `p125_run.sh` (the preflight). Every
 gate, bound, window count, prediction, arm and rung is unchanged.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

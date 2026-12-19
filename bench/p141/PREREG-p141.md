@@ -152,9 +152,9 @@ quality phase on Mixtral, and the card and configuration refusal.
 
 ## Budget, host and STOP
 
-- **Authority:** the lane's standing authority (worst ≤ $15, adertha-agents#220), inside this registration once it
+- **Authority:** the lane's standing authority (worst ≤ $15, a control-plane change), inside this registration once it
   merges. One review pass.
-- **Host, by the market rule:** Vast verified-secure, reliability2 ≥ 0.98, direct SSH, one RTX 5090 at ≤ $0.85/h
+- **Host, by the market rule:** a rented host, reliability2 ≥ 0.98, direct SSH, one RTX 5090 at ≤ $0.85/h
   including 250 GB of disk (the box's floor is 220 GB), host RAM at the launcher's floor, download ≤ $0.011/GB, and
   inet_down ≥ 800 Mbps (the 93 GB fetch). The pin is the cheapest passing offer not pinned by another lane, stable in 6
   machine-filtered reads, held through the re-read rule, and posted on the bus first.
@@ -169,3 +169,5 @@ quality phase on Mixtral, and the card and configuration refusal.
 - **STOP-4:** the driver refuses an undeclared run id, a dirty checkout, or a staged file that differs from
   `staged.sha256`.
 - **STOP-5:** no quality phase after a failed speed arm.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

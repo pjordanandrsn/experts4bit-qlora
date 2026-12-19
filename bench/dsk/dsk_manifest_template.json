@@ -8,7 +8,7 @@
   "expected_result": "receipts .../__DSK_RUN_ID__/dsk/: census.json, arm_{L,A}_{off,on}_{a,b}.json, probe_P{L,A}_{off,on}_{1,2}.json, verdict.json, summary.txt, versions.txt, forensics.txt, logs/.",
   "success_criteria": "the tripwire and the premise pass, the one process runs the warm-up, the census, the eight speed arms and the probe, the reducer writes verdict.json; the receipts are fetched and the box is torn down.",
   "failure_criteria": "a card other than the RTX 5090 class (15), the image's torch not 2.8.0+cu128 (28), less than 120 GB free (13), less than 64 GiB host RAM (16), CUDA unusable (18); an install, pin or tripwire failure (9); a staged data slice other than the registered one (19); the premise (25); the fetch (11); the deadline (40); dud box.",
-  "provider": "vast:verified-secure",
+  "provider": "__FILLED_AT_LAUNCH__ (the provider and any host pins or exclusions are private: the launch manifest, never committed)",
   "gpu": "RTX 5090",
   "image": "pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel",
   "usd_per_hour": 1.0,
@@ -21,16 +21,7 @@
   "download_gb": 64,
   "max_download_usd_per_gb": 0.02,
   "ssh_ready_s": 420,
-  "exclude_vast_machines": [
-    {
-      "machine_id": "56838",
-      "reason": "a slow RTX 5090: excluded by the maintainer for lane RPR's timing, and for DSK's"
-    },
-    {
-      "machine_id": "34917",
-      "reason": "did not hold a self-pair band on 2026-12-17 (rpr-5090-2, xmb-5090-1): RPR Amendment 1's exclusion, registered for DSK"
-    }
-  ],
+  "exclude_vast_machines": [],
   "command": "bash bench/dsk/dsk_drive.sh",
   "command_cwd": "e4b",
   "guards": [

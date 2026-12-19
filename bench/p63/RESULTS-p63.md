@@ -11,7 +11,7 @@ that JSON.
 
 ## Runs
 
-| run | what | outcome | cost | receipt (adertha-receipts) |
+| run | what | outcome | cost | receipt (the receipt store) |
 |---|---|---|---|---|
 | `p63-prove-1` | the proving rental: attach, `nvidia-smi`, receipt, ledger, teardown | OK, RTX 5090, driver 580.95.05 | $0.0115 | `9904ceb` |
 | **`p63-5090-1`** | **the reading**, same e4b commit `75c83bd`, nothing merged between | **rc 0**, instance redacted-6222217b | **$0.2881** | `33a7a0d` |

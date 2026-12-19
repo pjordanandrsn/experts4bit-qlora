@@ -19,7 +19,7 @@ OLMoE (16 layers). The B=1 kernel is `_gemv_nf4_grouped`, at the same counts. Ev
 
 ## The run
 
-- **`p91-5090-1`:** one RTX 5090 (driver 580.119.02, power.limit 475 W) on an AMD EPYC 9655 (machine 150710, also
+- **`p91-5090-1`:** one RTX 5090 (driver 580.119.02, power.limit 475 W) on an AMD EPYC 9655 (also
   P89's reading box). e4b 0.37.8 at `facf8da`, grouped-nf4-gemm at `4cc831c`, torch 2.8.0, triton 3.4.0, transformers
   5.16.1.
 - **Timeline (UTC).** Rented 15:43:18; destroyed 15:51:47, absent.

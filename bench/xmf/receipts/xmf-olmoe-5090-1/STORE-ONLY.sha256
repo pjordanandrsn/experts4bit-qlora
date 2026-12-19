@@ -1,0 +1,49 @@
+# xmf-olmoe-5090-1: kept only in the private receipt store, byte-exact; receipts are never rewritten.
+# sha256, then the file's path within this run's receipt.
+
+# the installed-package list (pip freeze): its numpy line carries a conda build path under a home directory, which
+# the public tree's path rule refuses on an added line
+9cc0c428b8619ec392ef5829395144e4f5ee2a17e7aed860fc2af5ffeedb2083  versions.txt
+
+# carries carriage returns from the download's progress output
+9d6fb078c451ffed57bd4022a2acd3e1cff26847c1ba5f2a34b9b5dd4bc483d7  logs/fetch.log
+
+# the run's markers
+9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa  TC1_EXIT_CODE.6fabd7f25caa7aa948b1a8907fec7643ef620f0403e09ac3a9d87144ae97d2c9
+d9697487209b283dfcdf13b05e201ac63035b483e09d10bffa4d73ddf38d0852  TC1_RUN_NONCE
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  TC1_SUCCESS.6fabd7f25caa7aa948b1a8907fec7643ef620f0403e09ac3a9d87144ae97d2c9
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  TP_DONE.6fabd7f25caa7aa948b1a8907fec7643ef620f0403e09ac3a9d87144ae97d2c9
+
+# the shared driver's manifest of the five domain datasets: this lane reads none of them
+38b3508f2d0bb51c7217cfd6768a4866a5b300a158631a7803016c1f9883a9e3  ds_manifest.json
+
+# the staged data slice, alpaca train[:400]: its sha256 is the registration's, and the box checked it before the
+# fetch (summary.txt's XMF_DATA line)
+68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5  data.json
+
+# Python's bytecode cache of staged code, written on the box when the process imported it
+f835c80acb7d2a31459699418fdd1e99c44dc66ff919a8f89125f78c2f880888  __pycache__/p140_box.cpython-311.pyc
+bf3903aa413ffbe8cf981dd216014a3253415beab7d73f78521e726ac66a4faa  __pycache__/xmb_box.cpython-311.pyc
+4791f11fec75746b8477d1f333a345340cfb2cc0e8d891ad26a5af6930a0bd2f  __pycache__/xmf_reduce.cpython-311.pyc
+
+# staged copies of committed code, each with the bytes of its file at the launch commit 93e2dfaa and in this tree
+# same bytes: bench/flagship-matrix/drivers/n9_datasets.py
+7c6653bf6dd94c307112567638f2dcc0905b71cbde5667cf3ca859f5f6793544  n9_datasets.py
+# same bytes: bench/p140/p140_box.py
+47e887de17a3827e503199a4fba18464f7012290d23e81d0a5ed2b82cde7368a  p140_box.py
+# same bytes: bench/tc1/tc1_arm.py
+434c77c17720944e5564706f4615742f9fdc675e1a9ac57b51c3e2efbffe17c0  tc1_arm.py
+# same bytes: bench/tc1/tc1_reduce.py
+81d4f25c117016a8f205f52718bc34fd249559b95c7724bd6ebc216d517259ea  tc1_reduce.py
+# same bytes: bench/tc1/tc1_run.sh
+7f00c93dbc74953fa7ae105945705947efaa77ba782943d9f4f3c486f4de86ba  tc1_run.sh
+# same bytes: bench/tp4/tp4_alpaca.py
+34761911c2a6986bffbcb72d3ebb5ce56d54834bb2285fec8a6f0b996562535d  tp4_alpaca.py
+# same bytes: bench/xmb/xmb_box.py
+ca889a865a149f7175f6a127320bea49a9fa84ea5a6c7868d9efde6de975dfd2  xmb_box.py
+
+# staged copies of this lane's kit: each is the file of that name in bench/xmf/ of this tree, byte for byte, as at
+# the launch commit 93e2dfaa (registration/xmf); tests/test_xmf_results.py checks them against the tree
+d9aa27fe67f789c4bc5fe08637da2397c69e7ad84e3a39fb031ebb92fd6cc83f  xmf_box.py
+fa1a0c4ed8476f7e4eb1335bd185c5a0029e2d10a43ca1e31282bd0a04938ee2  xmf_reduce.py
+6a45b90fa2afc35817362aa5f0bcaf9d62a15a14582577718853fc46725f335e  xmf_run.sh

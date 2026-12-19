@@ -34,7 +34,7 @@ selection, asserted in every log), `dtype auto` → float16, `max_model_len 2048
 receipt. **Quality is quoted, never equated** (pre-registered rule 5): e4b's arm carries — was meant to carry — the
 register's two-text K8 licence; vLLM's checkpoint carries its author's evaluation; this lane scores neither.
 
-**Box:** Vast.ai instance **redacted-aa0f9391**, RTX 5090 (sm_120, driver 595.84, 32607 MiB) on an AMD EPYC 7Q83 64-core host
+**Box:** rented instance **redacted-aa0f9391**, RTX 5090 (sm_120, driver 595.84, 32607 MiB) on an AMD EPYC 7Q83 64-core host
 (251 GiB, container cgroup `memory.max` 183,318,347,776 B = 170.7 GiB; [`forensics.txt`](forensics.txt)) — the same host
 class as bo7 and tp1; image `pytorch/pytorch:2.8.0-cuda12.9-cudnn9-devel` (vLLM on sm_120 needs a ≥ 12.9 toolkit in the
 container); pre-flight 42 MB/s against the 40 MB/s floor. B=1 is host-bound and the 5090 class carries ~8.5 %
