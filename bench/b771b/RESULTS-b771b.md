@@ -5,7 +5,7 @@ Read 2026-09-29 from `b771b-5090-1`. Registration: `bench/b771b/PREREG-b771b.md`
 
 ## Run and cost
 
-- `b771b-5090-1`: one RTX 5090 (sm_120, driver 570.169), Vast verified/secure, AMD EPYC 7K62 (Zen 2).
+- `b771b-5090-1`: one RTX 5090 (sm_120, driver 570.169), rented, AMD EPYC 7K62 (Zen 2).
 - **Cost $0.2475**, a 1,749 s lifetime against a 1.0 h guard. Lane rc 0; teardown proven (`vast-destroy` HTTP 200, instance
   absent afterwards).
 - e4b at `46d6991` (a `main` with #777), installed editable from the clone under torch 2.8.0+cu128 / triton 3.4.0 constraints;
@@ -74,5 +74,5 @@ Mean ms per decode step, timed pass:
 
 - **In this repo:** [`receipts/b771b-5090-1/`](receipts/b771b-5090-1/): both junit files and their text, the six arm receipts,
   `verdict.json`, `summary.txt`, `versions.txt`, `forensics.txt` and `constraints.txt`, all byte-identical to the store's.
-- **In the adertha receipt store:** `receipts/experts4bit-qlora/2026-09-29/b771b-5090-1/` (commit `8a96b30`), with the
+- **In the receipt store:** `receipts/experts4bit-qlora/2026-09-29/b771b-5090-1/` (commit `8a96b30`), with the
   launcher's `receipt.json` and `teardown-proof.json`, and `logs/`.

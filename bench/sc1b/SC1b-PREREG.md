@@ -280,7 +280,7 @@ Coverage families (their own lane), gpt-oss (SC1g), prefill/TTFT (#916's P100/P1
   Each prediction reads HOLDS, REFUTED or UNREAD. A prediction on an unread gap is UNREAD. The read's tables
   (`RESULTS-sc1b.md`) come from the same script. Box D's code is unchanged: A1 runs at read time only.
 - **A2 (after `sc1d-prove-1`, before box D): the proof's e4b capture gets its own Granite rows.** `sc1d-prove-1`
-  (Vast machine 142284, $0.4124, 47 min) read HARNESS_ERROR on proof item 3 alone.
+  (a rented host, $0.4124, 47 min) read HARNESS_ERROR on proof item 3 alone.
   - The e4b Granite B=16 capture read the lane's `prompts_b16.json` before item 4 had written it
     (`FileNotFoundError`; nsys wrote no report).
   - That file carries Qwen3 token ids, which are beyond Granite's 49,155-token vocabulary anyway.
@@ -301,7 +301,7 @@ Coverage families (their own lane), gpt-oss (SC1g), prefill/TTFT (#916's P100/P1
 - **A3 (written AFTER box D's first run `sc1d-5090-2`, and disclosed as such): the instrument fixes that run showed, and a
   confirmatory re-run.**
 
-  `sc1d-5090-2`: machine 45511, $0.7788, 74 min. Every one of its 24 passes exited 0. **Its registered reading stands
+  `sc1d-5090-2`: a host, $0.7788, 74 min. Every one of its 24 passes exited 0. **Its registered reading stands
   as recorded:**
   - Q2 is REFUTED: e4b runs 1,550 in-graph kernels per B=1 step against llama.cpp's 1,110, a ratio of 1.396 (≥ 1.5 was
     predicted).
@@ -356,3 +356,5 @@ Coverage families (their own lane), gpt-oss (SC1g), prefill/TTFT (#916's P100/P1
   - Every capture path (`sc1b_box_d.sh`, the three bracket/client scripts, the toy, the class map and SC1's scripts) is
     byte-identical to `77469c1`. That is the commit `sc1d-prove-2` PROVED on, so no new proof is run. The launch chain
     refuses if any of those files differs.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

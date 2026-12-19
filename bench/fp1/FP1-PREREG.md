@@ -1,6 +1,6 @@
 # FP1 — `estimate_qlora_footprint` against a measured Qwen3-30B-A3B run
 
-Work item: experts4bit-qlora#1064 (the owner-authorization permalink). Lane registered 2026-10-04 before any box, on one RTX 5090 (Vast, verified-secure) through `bench/tc1/tc1_drive.sh`
+Work item: experts4bit-qlora#1064 (the owner-authorization permalink). Lane registered 2026-10-04 before any box, on one RTX 5090 (a rented host, verified-secure) through `bench/tc1/tc1_drive.sh`
 (`TC1_RUNNER=fp1_run.sh`).
 
 **Question.** How close is `estimate_qlora_footprint`'s device total to what the allocator holds on a 30B-class MoE?
@@ -55,3 +55,5 @@ Every reading so far comes from OLMoE-sized runs on an RTX A2000. Carrying those
 
 Estimate: about 1 h on one RTX 5090 at the policy rate. That covers the ~71 GB checkpoint download, three loads and
 36 steps. Ceiling: wallclock 2 h.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

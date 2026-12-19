@@ -1,7 +1,7 @@
 # SV5 — the planner's all-VRAM 8 × 8192 plan for Qwen3-30B-A3B on a 24 GB RTX 4090, at the longest prompts
 
 Work item: experts4bit-qlora#1242 (the owner-authorization permalink; $5 cap within an owner-approved $50). For one
-RTX 4090 (Vast, verified-secure) through `bench/tc1/tc1_drive.sh` (`TC1_RUNNER=sv5_run.sh`).
+RTX 4090 (a rented host, verified-secure) through `bench/tc1/tc1_drive.sh` (`TC1_RUNNER=sv5_run.sh`).
 
 ## How this ran (dated note, 2026-10-06)
 
@@ -17,7 +17,7 @@ This file is **not a pre-registration for `sv5-4090-1`**. That box ran before th
 | 05:10:43 | box finished, $0.128; `a5_short` OK, `a5_long` OOM |
 
 - The launch receipt's `commit_sha` (`db1abf96`) and `branch main` are the launcher's own checkout
-  (adertha-agents `main`), not experts4bit-qlora's. The e4b code that ran was `f49006f5`, which is not on main.
+  (the control plane `main`), not experts4bit-qlora's. The e4b code that ran was `f49006f5`, which is not on main.
 - Its `preregistration` text says "registered before this launch". That wording was the session's, and it is wrong:
   the PR had been open for 37 s, unreviewed.
 - The receipt was committed at 05:12:40 and left unpushed, which blocks every lane's launches. It was pushed over
@@ -160,3 +160,5 @@ The read PR carries a Reproduce line that runs this reducer from main on the com
 
 Estimate: about 1 h on one RTX 4090 at the declared $0.60/h: a ~57 GB download, one ~16 GB bake and two builds.
 Ceiling: wallclock 2.5 h, spend $5 (#1242), within the owner's $50 approval.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

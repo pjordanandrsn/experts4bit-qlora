@@ -1,0 +1,7 @@
+[2026-12-19T00:37:00Z] rdh_venv N: install experts4bit-qlora==0.59.0 + transformers 5.18.0, bitsandbytes 0.50.2, huggingface_hub < 2 (torch held at 2.8.0)
+PROVENANCE OK: experts4bit-qlora 0.59.0 pypi
+PROVENANCE OK: grouped-nf4-gemm 0.51.0 pypi
+RELEASE PROOF OK: experts4bit-qlora 0.59.0 experts4bit_qlora-0.59.0-py3-none-any.whl sha256 5f5ecf8fd9d7f172188a21881ae871ecbc90a5d4415ff2ba820482e2359b6dba (106 files, filename)
+RELEASE PROOF OK: grouped-nf4-gemm 0.51.0 grouped_nf4_gemm-0.51.0-py3-none-any.whl sha256 1bf4906dea6e577e60afb434a9431f9750a8ed47e920c9f0e48471b732586d8d (49 files, filename)
+RDH_TRIPWIRE {"tag": "N", "e4b": "0.59.0", "gnf4": "0.51.0", "torch": "2.8.0+cu128", "transformers": "5.18.0", "bitsandbytes": "0.50.2", "moe_group": true, "hybrid_train_gather_default": "tokens"}
+[2026-12-19T00:37:09Z] rdh_venv N: venv-N built and proven: experts4bit-qlora 0.59.0, grouped-nf4-gemm 0.51.0

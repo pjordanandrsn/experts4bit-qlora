@@ -1,0 +1,23 @@
+{
+ "after": {
+  "events": {
+   "oom_kill": 0,
+   "oom_kill_disable": 0,
+   "under_oom": 0
+  },
+  "events_source": "v1",
+  "pgmajfault": 104724
+ },
+ "before": {
+  "events": {
+   "oom_kill": 0,
+   "oom_kill_disable": 0,
+   "under_oom": 0
+  },
+  "events_source": "v1",
+  "pgmajfault": 104719
+ },
+ "oom_delta": null,
+ "oom_kill_delta": 0,
+ "pgmajfault_delta": 5
+}

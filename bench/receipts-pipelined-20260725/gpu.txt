@@ -1,1 +1,1 @@
-NVIDIA L40S, 46068 MiB (RunPod SECURE, machine vuau6mpe4t2s; driver version not captured on-pod)
+NVIDIA L40S, 46068 MiB (a rented host, a host; driver version not captured on-pod)

@@ -7,7 +7,7 @@ P88_VERDICT LICENSED B=16 10.140 vs 11.200 ms (x0.905); K8 +0.00623 nats; B=1 SL
 ```
 
 **The setup:**
-- **Box:** one RTX 5090 (sm_120, driver 590.48, 600 W) on an AMD EPYC 9334 host, Vast machine 41531.
+- **Box:** one RTX 5090 (sm_120, driver 590.48, 600 W) on an AMD EPYC 9334 host, a rented host.
 - **Code:** e4b at the registration's merge, `b848089`. grouped-nf4-gemm `7b7e6b1`, where K19 defaults to K20's plan, BLOCK_N 32 / KC 256.
 - **Opt-in:** `E4B_INT4_GROUPED_SMALLM` on against off.
 
@@ -23,8 +23,8 @@ P88_VERDICT LICENSED B=16 10.140 vs 11.200 ms (x0.905); K8 +0.00623 nats; B=1 SL
 | run | outcome | cost (ledger) |
 |---|---|---|
 | `p88-prove-1` | **PROVED**. RTX 5090, AMD Ryzen 9 7950X. Tripwire OK, including K19's default plan; premise 3 passed; K19 + K16 contracts compiled, 22 passed, including plan bit-identity | $0.0406 |
-| `p88-5090-1` | **NOT_RUN** at the launcher's pre-flight: ssh never authenticated (machine 34181). Now excluded | $0.0308 |
-| `p88-5090-2` | **NOT_RUN** at pre-flight: download bandwidth 24.8 MB/s < 40 (machine 147733) | $0.0148 |
+| `p88-5090-1` | **NOT_RUN** at the launcher's pre-flight: ssh never authenticated. Now excluded | $0.0308 |
+| `p88-5090-2` | **NOT_RUN** at pre-flight: download bandwidth 24.8 MB/s < 40 | $0.0148 |
 | `p88-5090-3` | **NOT_RUN** at pre-flight: 25.1 MB/s, the same machine. Bandwidth NOT_RUNs are not exclusion evidence, so the launcher rebought it. The next launch waited for the market | $0.0182 |
 | `p88-5090-4` | **the reading: LICENSED.** Destroyed 09:26:54Z, absent | $0.5538 |
 | **total** | | **$0.6582** of the $3.50 ceiling |

@@ -304,7 +304,7 @@ against, and the floor draws are five more VALID runs of it — and stays put on
 
 ## The draw
 
-One RTX 5090 (Vast, verified/secure; the Vast provider's default offer filter already asks for ≥ 98 GB host RAM,
+One RTX 5090 (a rented host, verified/secure; the provider's default offer filter already asks for ≥ 98 GB host RAM,
 which is the host's figure, not the container's), one session, tp4's machinery
 unchanged: `bench/p67/p67_drive.sh` checks the pins and execs `bench/tp4/tp4_drive.sh`, which stages the tp4 pieces
 plus P67's guard and starts the guard on the box; `bench/p67/p67_run.sh` re-checks the pins, sets and verifies the
@@ -379,7 +379,7 @@ launched only if the proving run completed with a teardown proof and printed `GO
 down and never reused, and the draw's own box is re-checked by `p67_run.sh` (exit 18 below 96 GiB). Receipts:
 `receipts/experts4bit-qlora/<date>/p67-prove-<n>/`.
 
-**Receipts:** `receipts/experts4bit-qlora/<date>/p67-gemma4-floor-<n>/` in the adertha receipt store (the
+**Receipts:** `receipts/experts4bit-qlora/<date>/p67-gemma4-floor-<n>/` in the receipt store (the
 launcher's `receipt.json`, `teardown-proof.json`, and the fetched box tree `tp4/`, which holds every arm's JSON,
 `summary.txt`, `versions.txt`, `box.json`, `forensics.txt`, `p67_guard.txt`, `logs/`). Read by `p67_reduce.py`
 under its own rules; nothing in a results page is hand-transcribed.
@@ -463,7 +463,7 @@ Amendments, dated, go below this line before any data is read.
 ## Amendment 1 (2026-09-24 16:21Z, before any rental in this lane)
 
 **What changed since registration.** The registration priced the draw at the then-standing $0.69/h ceiling. Since
-then the verified-5090 floor on Vast moved between $0.66 and $0.81/h within one day (2026-09-24), and P66 lost three
+then the verified-5090 floor on the provider moved between $0.66 and $0.81/h within one day (2026-09-24), and P66 lost three
 proof launches to provider refusals at $0.65/h before amending (P66-PREREG Amendment 1). A ceiling the market floor
 crosses gives a refusal, not a measurement, and burns a run id each time. The owner authorised this lane's rental on
 2026-09-24, together with every pending rental, relayed on #713.
@@ -482,3 +482,5 @@ crosses gives a refusal, not a measurement, and burns a run id each time. The ow
 
 **Unchanged:** the question, arms, fixture, registered knobs, predictions, decision rule, exit codes, receipts and
 the go/no-go reading of the proof (`GO-CLASS` printed and a teardown proof).
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

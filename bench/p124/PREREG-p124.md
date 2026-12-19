@@ -170,7 +170,7 @@ the proof's model; its numbers are not a reading.
 
 ## Budget and STOP rules
 
-- **Proof:** one RTX 5090 (Vast verified/secure), guard 0.75 h at ≤ $0.75/h, estimate $0.5625.
+- **Proof:** one RTX 5090 (rented), guard 0.75 h at ≤ $0.75/h, estimate $0.5625.
 - **Reading:** one RTX 5090, guard 2.0 h at ≤ $0.75/h, estimate $1.50. Expected 50–75 minutes: the 61 GB fetch,
   the bake, the int4 repack at load (about 8 minutes), eight served arms and four profiles (about 10), nine quality
   passes (about 12).
@@ -266,3 +266,5 @@ so it is tempting to read DEFAULT_ON_32 from that box. The registered rule read 
 - A second 64-slot pool adds about 2.5 GB to attempt 1's 22.6 GB peak on a 32 GB card.
 - The lane has spent $1.178 so far (`p124-prove-1` $0.175, `p124-5090-1` $1.003). With attempt 2 it comes to about
   $2.4, inside the $3.00 ceiling.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

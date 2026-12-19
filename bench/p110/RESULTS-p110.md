@@ -21,7 +21,7 @@ Code under test:
 
 ## The reading (`p110-5090-1`)
 
-**Host:** one RTX 5090 (sm_120, driver 580.95.05) on an AMD EPYC 7C13 (256 threads, 818 GiB RAM), Vast instance
+**Host:** one RTX 5090 (sm_120, driver 580.95.05) on an AMD EPYC 7C13 (256 threads, 818 GiB RAM), rented instance
 redacted-ff40af5f. **Cost:** $0.1904. Teardown was proven at 22:46:27Z.
 
 **Timeline (the box's own log):**
@@ -105,5 +105,5 @@ $0.7054 to license.
 - the install, premise, fetch, bake and box logs;
 - the teardown proof.
 
-The launcher's receipts and ledger rows are in the receipt store, adertha-receipts `4dce812` (`p110-prove-1`) and
+The launcher's receipts and ledger rows are in the receipt store, at `4dce812` (`p110-prove-1`) and
 `776eed5` (`p110-5090-1`).

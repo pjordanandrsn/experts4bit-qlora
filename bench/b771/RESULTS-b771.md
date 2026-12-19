@@ -6,7 +6,7 @@ not.
 
 ## Run and cost
 
-- `b771-5090-1`: one RTX 5090 (sm_120, driver 580.173.02, 575 W), Vast verified/secure, AMD Ryzen Threadripper PRO 3955WX.
+- `b771-5090-1`: one RTX 5090 (sm_120, driver 580.173.02, 575 W), rented, AMD Ryzen Threadripper PRO 3955WX.
 - **Cost $0.1515**, a 1,158 s lifetime against a 1.0 h guard. Lane rc 0; teardown proven (`vast-destroy` HTTP 200,
   instance absent afterwards).
 - The GPU showed **7,979 MiB in use and 100% utilization before the lane touched it**, as the driver's heartbeats
@@ -74,5 +74,5 @@ wrong about the order.
 - **In this repo:** [`receipts/b771-5090-1/`](receipts/b771-5090-1/): `bytes_{old,new}.json`,
   `b771_{A_old,P_old,P_new,A_new}.json`, `verdict.json`, `summary.txt`, `versions.txt` and `forensics.txt`,
   byte-identical to the store's.
-- **In the adertha receipt store:** `receipts/experts4bit-qlora/2026-09-29/b771-5090-1/` (commit `41899fe`), with the
+- **In the receipt store:** `receipts/experts4bit-qlora/2026-09-29/b771-5090-1/` (commit `41899fe`), with the
   launcher's `receipt.json` and `teardown-proof.json` and the run's `logs/`.

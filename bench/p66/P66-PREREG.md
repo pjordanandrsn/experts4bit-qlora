@@ -147,7 +147,7 @@ swaps the pipelined arm's all-hot sets for a hot fraction's sets, the same seede
 
 ## Box, cost, receipts
 
-- **Box.** One RTX 5090 32 GB on Vast verified/secure, image `pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel`
+- **Box.** One RTX 5090 32 GB on rented, image `pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel`
   (Triton and gnf4_native need a C compiler).
   - In a reading, the runner refuses anything else before any install: the card class (15), VRAM free < 30000
     MiB (15), free disk on `/root` < 180 GB (13), host RAM available < 64 GiB or a cgroup limit below it (13),
@@ -162,7 +162,7 @@ swaps the pipelined arm's all-hot sets for a hot fraction's sets, the same seede
   - Why these minimums: the pipelined arm pins a 15.2 GiB arena beside 15.2 GiB of materialized experts.
     Disk holds two checkpoints (~61 + 14 GB), a 16.3 GB NF4 arena plus its transient 16 GB snapshot, and a
     10.2 GB MXFP4 arena. The launcher's offer filter already asks ≥ 320 GB disk and ≥ 98 GB RAM
-    (adertha `compute/vast_provider.py`).
+    (the launcher `compute/vast_provider.py`).
   - The earlier residency lanes ran on a 251 GB-RAM host for the hybrid tier's DRAM bus
     (`bench/hybrid-g9/box/`). This lane's hybrid arms use no DRAM tier, so they do not need that host class.
   - Power limit and PCIe link are recorded, not gated. Counts are structural, and the transfer ratio is
@@ -465,7 +465,7 @@ It changed six more things:
     experts) makes 64 rows unsafe on a 128-expert family, so that context arm gets 256. Level L's arms are
     decode-only and keep 64.
 12. **The stock devel image has no `git`**, and every install is a git URL. The runner installs git when it is
-    missing. The proven Vast lanes did not need this, but the NAS image does.
+    missing. The proven the provider lanes did not need this, but the NAS image does.
 
 **Not explained by the rehearsal (context only).** The served hybrid arm showed 2 `nonzero` per layer, so most of its
 layer-steps took no cold branch, although the solver placed 512 of 1024 experts in VRAM. This is recorded, not
@@ -523,7 +523,7 @@ Amendments, dated, go below this line before any data is read.
 
 **What happened.** Both proof launches were refused by the launcher before any instance existed, at $0 each:
 
-| run | refusal | receipt (adertha-receipts) |
+| run | refusal | receipt (the receipt store) |
 |---|---|---|
 | `p66-prove-1` | the cheapest verified RTX 5090 was $0.7237/h, above the manifest's $0.65/h | `426446b` |
 | `p66-prove-2` | the cheapest was $0.6604/h, above $0.65/h | `04b97f5` |
@@ -545,3 +545,5 @@ A ceiling the market floor crosses gives a refusal, not a measurement. It also b
 **Unchanged:** the question, instrument, families, predictions, gates, decision rule, floors and the runner. No staged
 file changes, so `staged.sha256` and the round-8 rehearsal still describe the tree the box installs.
 
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

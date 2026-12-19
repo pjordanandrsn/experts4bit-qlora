@@ -13,7 +13,7 @@ changes. The licence, if earned, covers the RTX 5090 class (sm_120) at this reci
 
 ## Seen data, disclosed (sets no bar)
 
-`p137-4090-7` (RTX 4090, machine 51612):
+`p137-4090-7` (RTX 4090, a host):
 
 | | median s/step |
 |---|---|
@@ -138,3 +138,5 @@ never used to re-band.
 
 P137's own history (P137 Amendment 1: staged data; Amendment 2: one process; Amendment 3: 32 timed steps and both
 warm-ups) is inherited, not re-registered: see `bench/p137/PREREG-p137.md`.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

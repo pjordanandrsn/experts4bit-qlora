@@ -106,7 +106,7 @@ Two rentals, in order. The guard exceeds one hour, so the compute rule requires 
    install at the pins, the tripwire (the #754 dump/load entry points, the #405 knobs, the hook importable as
    `usercustomize`), the reducer self-test and an egress probe, with no model. At most three attempts (≤ $0.45).
 2. **`p81-5090-<n>`**: only after a proof returns rc 0 with its receipts fetched.
-   - One RTX 5090, Vast verified/secure, image `pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel`, ≥ 200 GB of disk (P70's
+   - One RTX 5090, rented, image `pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel`, ≥ 200 GB of disk (P70's
      floor).
    - grouped-nf4-gemm at **`fb15cf5f5b9f2fb107fa1a39218fd9d910b34d94`** (v0.33.5, P80's); e4b at the launch commit (a
      `main` that contains this page).
@@ -137,7 +137,7 @@ packs in the arms' load env, and the trace. It is not a reading.
 
 ## Receipts
 
-`receipts/experts4bit-qlora/<date>/p81-{prove,5090}-<n>/` in the adertha receipt store:
+`receipts/experts4bit-qlora/<date>/p81-{prove,5090}-<n>/` in the receipt store:
 
 - The launcher's `receipt.json` and `teardown-proof.json`.
 - The fetched `p81/`: `p81_{A1,B1,B2,A2,P}.json`, `verdict.json`, `packs.json`, `build_ppl_wikitext.json`,
@@ -145,3 +145,5 @@ packs in the arms' load env, and the trace. It is not a reading.
   `work/bake.json`.
 
 The read lands as `bench/p81/RESULTS-p81.md` with the small receipts.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

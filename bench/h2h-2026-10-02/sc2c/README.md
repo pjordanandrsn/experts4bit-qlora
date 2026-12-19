@@ -11,12 +11,12 @@ Per request on Qwen3-30B-A3B that takes ~13.5k launches issued by the engine thr
 block table and length identical. The census behind the lane is
 [`../../stall-census-2026-10-05/README.md`](../../stall-census-2026-10-05/README.md).
 
-| run (adertha-receipts commit) | e4b | host (driver; board power limit) | outcome | $ |
+| run (the receipt store commit) | e4b | host (driver; board power limit) | outcome | $ |
 |---|---|---|---|---|
 | `sc2c-prove-1` (`1f518e20`) | — | — | REFUSED by the launcher before any box (`E4B_RENT_LIVE` unset) | 0.000 |
 | `sc2c-prove-2` (`e9e69f0f`) | `1249cc45` | Intel Core Ultra 9 285K, 24 threads (595.91.07) | PROVED box=H, but on torch **2.14.1**+cu130: box H was missing from the harness's torch pin. Per A1 this proves the code on a newer stack, not the registered one | 0.082 |
 | `sc2c-prove-3` (`3185e8aa`) | `ecf84a95` | same host class (595.91.07) | **PROVED box=H** on the registered stack: routes (incl. `seen`), both knobs engaged, OFF/ON serial smokes identical, each step trace decomposes | 0.106 |
-| `sc2c-5090-1` (`ffa52ab4`) | `ecf84a95` | AMD EPYC 7B13, 256 vCPU (595.84; **575 W**, 3135 MHz), machine 145701 | **OK**: four servers (draw 1 OFF→ON, draw 2 ON→OFF), every gate passed | 1.270 |
+| `sc2c-5090-1` (`ffa52ab4`) | `ecf84a95` | AMD EPYC 7B13, 256 vCPU (595.84; **575 W**, 3135 MHz), a host | **OK**: four servers (draw 1 OFF→ON, draw 2 ON→OFF), every gate passed | 1.270 |
 
 SC2c total: **$1.458 across 4 receipts**, all under the registered guards (proof ≤ $1.95, reading ≤ $3.23). Every run
 sat under #846's standing no-ask tier.
@@ -34,7 +34,7 @@ sat under #846's standing no-ask tier.
 - **The arm.** Both arms ran e4b_int4 with SC2's levers on Qwen3-30B-A3B, and both had the first-chunk prefill graph at
   `auto` (SC2b's licensed default, engaged on every server). `E4B_PAGED_BULK_KV` was the only difference.
 
-**The board is not SC2b's.** This 5090 runs uncapped at 575 W. SC2 and SC2b ran on machine 45511, capped at 400 W. So
+**The board is not SC2b's.** This 5090 runs uncapped at 575 W. SC2 and SC2b ran on a host, capped at 400 W. So
 absolute times here are not comparable across lanes, and **the OFF arm is not a re-read of SC2b's ON arm.** It runs the
 same configuration on a faster board.
 

@@ -87,10 +87,12 @@ C1, tokens sha, trainable count 642,514,944 on arms 1-3 and 321,257,472 on the a
 
 ## Budget and stop rules
 
-One RTX 5090, Vast verified-secure, ceiling $0.69/h, guard 5.5 h, estimate $3.80 (< $15). Same pre-flight and STOP rules
+One RTX 5090, a rented host, ceiling $0.69/h, guard 5.5 h, estimate $3.80 (< $15). Same pre-flight and STOP rules
 as TC1. The 200-step Unsloth arm is the long pole; if a draw cannot hold it before the deadline it is `not_run`
 host-limited and the lane is redrawn once with the anchor pair dropped (an amendment, dated).
 
 ## Amendments
 
 (none yet)
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

@@ -31,7 +31,7 @@ AVAIL_GB=$(awk '/MemAvailable/ {print int($2/1048576)}' /proc/meminfo)
 CG=$(cat /sys/fs/cgroup/memory.max 2>/dev/null || echo max); CG_GB=$([ "$CG" = max ] && echo 99999 || echo $(( CG / 1073741824 )))
 [ "${AVAIL_GB:-0}" -ge "$MIN_RAM_GB" ] && [ "$CG_GB" -ge "$MIN_RAM_GB" ] || { echo "BOX_REFUSED ram: available ${AVAIL_GB:-?} GB, cgroup ${CG_GB} GB < $MIN_RAM_GB GB" | tee -a summary.txt; finish 18; }
 # A registered driver floor (SV6 amendment 1). The image's torch 2.8+cu128 needs NVIDIA driver >= 570 on a GeForce card, which
-# has no CUDA forward compatibility: sv6-4090-2 (Vast machine 29956, driver 535.146.02) failed CUDA init with error 804.
+# has no CUDA forward compatibility: sv6-4090-2 (a rented host, driver 535.146.02) failed CUDA init with error 804.
 # The driver is a property of the host, so 18, checked before anything is installed.
 MIN_DRIVER_MAJOR=570
 DRV=$(nvidia-smi --query-gpu=driver_version --format=csv,noheader 2>/dev/null | head -1 | tr -d ' ')

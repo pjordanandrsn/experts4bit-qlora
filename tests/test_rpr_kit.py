@@ -71,7 +71,8 @@ def test_the_manifest_template():
     assert worst <= 4.0 and abs(worst - m["lane_record"]["worst_usd"]) < 0.005
     assert m["usd_per_hour"] <= 1.0 and m["gpu"] == "RTX 5090"
     assert m["lane_record"]["min_disk_gb"] == 120
-    assert [x["machine_id"] for x in m["exclude_vast_machines"]] == ["56838"]
+    # host choices are private: the template names no provider, pin or exclusion (the launch manifest does)
+    assert m["exclude_vast_machines"] == [] and m["provider"].startswith("__FILLED_AT_LAUNCH__")
     for g in m["guards"]:
         assert g["pattern"] in (REPO / g["path"]).read_text(), g
 

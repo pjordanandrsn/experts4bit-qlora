@@ -17,5 +17,5 @@
  "vast_bandwidth_mb_s": "87.8",
  "notes": "guard pid 57907 armed at 2026-10-04T22:52:23Z",
  "teardown_reason": "completion",
- "source": "adertha receipts store, receipts/experts4bit-qlora/2026-10-04/mg1-a2-5090-2/receipt.json (fields copied verbatim)"
+ "source": "the receipt store, receipts/experts4bit-qlora/2026-10-04/mg1-a2-5090-2/receipt.json (fields copied verbatim)"
 }

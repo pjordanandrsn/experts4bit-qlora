@@ -41,7 +41,7 @@ The roles:
 
 ## Instrument
 
-**The box:** one RTX 5090, Vast verified/secure, `pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel`, ≥ 200 GB of disk.
+**The box:** one RTX 5090, rented, `pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel`, ≥ 200 GB of disk.
 - **The driver must be ≥ 580.** vLLM 0.30.0's wheels are torch 2.13 on CUDA 13.0, which P58 ran on driver 580.119.
   The runner refuses an older driver with rc 18, before any install.
 - Any CPU vendor: both engines run on the same box, so this lane compares no float with another machine's.
@@ -169,7 +169,7 @@ Also: the driver's dry run, and the CI tests (`tests/test_p86_staged_pin.py`), w
 
 **What happened.**
 - `p86-prove-1` was **NOT_RUN** at the launcher's pre-flight: download bandwidth 38.0 MB/s, under its 40 MB/s floor
-  ($0.0221). Machine 37675 had reappeared as the cheapest offer between the read-only readiness check and the launch.
+  ($0.0221). A host had reappeared as the cheapest offer between the read-only readiness check and the launch.
   It runs driver 570, so P86's runner would have refused it anyway (rc 18).
 - `p86-prove-2` (Intel Xeon E5-2698 v4, driver 595.71) **caught a real defect**, as a proof should ($0.0935).
   - Both installs and tripwires passed: e4b, and vLLM 0.30.0 on torch 2.13.0+cu130.
@@ -189,3 +189,5 @@ Also: the driver's dry run, and the CI tests (`tests/test_p86_staged_pin.py`), w
 
 **Unchanged:** the question, the arms, the rule, the predictions, the guard (2.0 h) and the ceiling ($2.50). The lane
 has spent $0.1156 so far.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

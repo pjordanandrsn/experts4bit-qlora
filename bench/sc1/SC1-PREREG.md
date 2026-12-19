@@ -30,7 +30,7 @@ One 5090 cannot hold six engines, ~60 timed arms, ten quality scorings and a 61 
 
 ## Fixture
 
-- **Box:** Vast.ai RTX 5090 verified/secure, image `pytorch/pytorch:2.8.0-cuda12.9-cudnn9-devel`, >= 320 GB disk, >= 98 GB host RAM, >= 40 MB/s pre-flight, **NVIDIA driver >= 580** (the CUDA 13 wheels vLLM 0.30.0 and SGLang 0.5.20 ship; a pre-flight refusal, lane rc 18, the launcher excludes the machine); box A additionally **AuthenticAMD** (the pack's calibration build is CPU-bound; P87/P88). Vast machine 147733 is excluded by receipt (two bandwidth refusals 2026-10-01).
+- **Box:** rented RTX 5090 verified/secure, image `pytorch/pytorch:2.8.0-cuda12.9-cudnn9-devel`, >= 320 GB disk, >= 98 GB host RAM, >= 40 MB/s pre-flight, **NVIDIA driver >= 580** (the CUDA 13 wheels vLLM 0.30.0 and SGLang 0.5.20 ship; a pre-flight refusal, lane rc 18, the launcher excludes the machine); box A additionally **AuthenticAMD** (the pack's calibration build is CPU-bound; P87/P88). A rented host is excluded by receipt (two bandwidth refusals 2026-10-01).
 - **Cut:** e4b `heads.e4b` = this registration's merge commit or later (must include `experts4bit_qlora.serve_paged`, e4b#848's scheduler stop set and e4b#853 the server and e4b#854 its fusion fix); grouped-nf4-gemm **v0.34.1 = `34da93d6fe8d2a401b7001705658ce00b2b18213`**; transformers 5.16.1 / bitsandbytes 0.50.1 in the e4b venv (P58's pins); the P42 hook, P39's `step_decomp.py` / `k8_bake.py` / `calib.json` byte-identical (`staged.sha256`). **Every e4b arm names its route knobs explicitly** — `E4B_INT4_GROUPED_SMALLM`, `E4B_INT4_LEAN_GLUE`, `E4B_NF4_GROUPED_SMALLM`, `E4B_MXFP4_GROUPED_SMALLM` — at the pinned main's default (auto / auto / 0 / auto as of 2026-10-02, P94 read QUALITY_FAIL so the NF4 default stays 0), never inherited.
 - **Fusion sets, per arm, named.** `qkv_fuse.fuse_qkv()` applies the three env-gated folds ITSELF after fusing q/k/v (`qkv_fuse.py:141-151`); the harness's `--no-fuse-qkv` branch calls them directly for the families it cannot fuse. So the registered Qwen3 B=1 serving stack (P54/P58/P88: `--fuse-qkv` with the three fold flags set) is **fused q/k/v WITH the folds**, and that is SC1's `lic_b1`. Its licence is the K8 rows (`--no-fuse-qkv` + folds, P88's `K8ARGS`), bridged by one documented fact: the fusion is byte-identical at B=1 (independent per-row dot products, P54) and KL-exactly-zero through the K16 small-M route at B=16 (P59) — stated in one sentence beside the row. The B=16 arms run the same fused set. The sched arms mirror it through `serve_paged` (`E4B_PAGED_FUSE_QKV=1` + the fold flags; the server's refusal of that combination was a defect found by the round-2 review and fixed in e4b#854 before this registration; its census now reports the fold counts `fuse_qkv` captured, never a literal zero). The window-vs-sched "same stack" predicate is concrete and has a side on BOTH arms: (i) `fuse_qkv_n == 48` and equal `INT4EXP` layer / `ATTNINT4` projection counts (both arms print them); (ii) the pack fingerprint (both); (iii) the fold counts the sched census captures through `fuse_qkv` must meet the structural minimums for Qwen3-30B-A3B (router epilogue 48, round-2 attentions 48, round-1 norms > 0) and be identical across every sched arm — the window arm prints no fold counts (`step_decomp` and `fuse_qkv` discard the returns; the fold modules log nothing), so the window side of (iii) is read from the KERNEL profile: the fold kernels named in `glue_fuse.py` / `glue_r2.py` / `router_epilogue.py` must appear with equal per-step counts in the window arm's `--replay-profile-out` and in an 8-step profile of the sched engine taken the same way; (iv) a tripwire before Phase 0 that `serve_paged._apply_fusions` ACCEPTS `E4B_PAGED_FUSE_QKV=1` with the fold flags (the e4b#854 fix) so the Phase-0 smoke is not its first test. `DECODE_GRAPH` lines belong to the sched engine only (the window arm captures its own single-step graph and prints its own banner).
 - **Model, e4b:** `Qwen/Qwen3-30B-A3B` @ `ad44e777bcd18fa416d9da3bd8f70d33ebb85d39` (bf16 → NF4 arena by `k8_bake.py`; packs built at arm start). The licensed recipe is P88's `LICENV` (calibrated experts, `E4B_CALIB_SOURCE=c4`, `E4B_CALIB_NSEQ` as P88, calibrated int4 attention, the three folds) built ONCE on box A with `E4B_INT4_DUMP_ARTIFACT_DIR`, `verify_artifact`, the fingerprint recorded; every later `lic` arm loads it by `E4B_INT4_ARTIFACT_DIR` + `E4B_INT4_EXPECTED_FINGERPRINT`. The RTN recipe is P88's `SPEEDENV`.
@@ -113,7 +113,7 @@ Request-level serving (SC2); gpt-oss-20b on identical MXFP4 bytes (SC1g); covera
 
 ## Amendments (each dated, each with the receipt that forced it; nothing above is rewritten silently)
 
-- **A1 (2026-10-02T03:20Z, before any box ran; receipts `sc1a-prove-1` and `sc1a-prove-2`, adertha-receipts `21b2b93` / `cd980fe`).**
+- **A1 (2026-10-02T03:20Z, before any box ran; receipts `sc1a-prove-1` and `sc1a-prove-2`, the receipt store `21b2b93` / `cd980fe`).**
   The proving budget as first registered — "≤ 10 min, ≤ $0.15 each" (0.2 h at $0.75/h) — counted only the box's work. It did
   not count instance acquisition (measured 6.4 min on `sc1a-prove-2`: launch 03:07:08Z, box staged and pin-verified
   03:13:32Z) nor the box script's own admission rule (`can_run need+600 s`: a Granite smoke declared at 600 s is admitted only
@@ -123,7 +123,7 @@ Request-level serving (SC2); gpt-oss-20b on identical MXFP4 bytes (SC1g); covera
   SGLang JIT after the Granite smokes)**. Proofs total ≤ $1.875; the lane's three boxes are unchanged (their guards already carry the
   600 s tail and ~30 min of slack each). `sc1a-prove-1` ($0.072) was the registered rc-18 host-vendor refusal (Intel host), not a
   budget fault; its machine is a lane exclusion on every later manifest. Both receipts count toward the lane's spend.
-- **A2 (2026-10-02T04:06Z, before any box ran; receipt `sc1a-prove-3`, adertha-receipts `c31437f`).** The third box-A proof returned rc 0 and
+- **A2 (2026-10-02T04:06Z, before any box ran; receipt `sc1a-prove-3`, the receipt store `c31437f`).** The third box-A proof returned rc 0 and
   wrote `PROVED` — and proved nothing it exists to prove: both Granite `serve_paged` smokes were SKIPPED by the deadline guard. Two
   defects in the registered box script, both fixed here (the script, its pin, the README and three CPU tests change):
   1. `quiesce` counted busy processes with `pgrep -fc … || echo 0`. procps `pgrep -c` prints `0` AND exits 1 when nothing matches, so
@@ -137,7 +137,7 @@ Request-level serving (SC2); gpt-oss-20b on identical MXFP4 bytes (SC1g); covera
   Box B's proof guard rises to 1.0 h (it builds llama.cpp before its smokes, and each smoke needs 20 min left to be admitted).
   Every proof guard stays ≤ 1 h. The receipt's launcher status reads OK / pass because the lane exited 0. The lane's reading is
   NOT PROVED, and it counts toward the lane's spend ($0.2343). The tests that pin both fixes fail on the registered script.
-- **A3 (2026-10-02T06:46Z, before any box B or C ran; receipt `sc1b-prove-5`, adertha-receipts `9b44903`).** Box B's proof was NOT
+- **A3 (2026-10-02T06:46Z, before any box B or C ran; receipt `sc1b-prove-5`, the receipt store `9b44903`).** Box B's proof was NOT
   PROVED, correctly. It found three defects in SC1's own driver scripts, not in the engines. All three are fixed here: the two
   drivers, the pin and three CPU tests change, and every new test fails on the registered drivers.
   1. llama.cpp b11327 **built** in 2 min 15 s; then `llamacpp_box.sh` refused it, grepping the 8-character commit `552f18f9`
@@ -175,7 +175,7 @@ Request-level serving (SC2); gpt-oss-20b on identical MXFP4 bytes (SC1g); covera
   Its other arms are a valid first draw, recorded as such. Box A is re-proved and re-run at A4's merge, with boxes B and C, so the
   registered scheduler-slope ratio is measured on one box with its vLLM anchor. Stopping the running box was not possible from
   this session.
-- **A5 (2026-10-02T12:31Z; the box-A first draw `sc1a-5090-1`, adertha-receipts `636c321`).** The first draw ran every phase and exposed
+- **A5 (2026-10-02T12:31Z; the box-A first draw `sc1a-5090-1`, the receipt store `636c321`).** The first draw ran every phase and exposed
   three instrument defects. All three are fixed here, each with a CPU test that fails on the registered code.
   1. **Every vLLM arm at B=1 died at engine initialisation** (matched, fp8-KV, nodetok, the NLL scorer, TTFT) with an illegal
      memory access, after vLLM 0.30's own warning "max_num_batched_tokens (8192) exceeds max_num_seqs * max_model_len
@@ -195,7 +195,7 @@ Request-level serving (SC2); gpt-oss-20b on identical MXFP4 bytes (SC1g); covera
   predicted). P12 HOLDS (lic / rtn within 0.2 % at both B). P14 is REFUTED (vLLM nodetok / matched 0.968 at B=16, 3.2 %
   against 1 %). The degraded control PASSES (×1.181, K19 absent). The re-run of all three boxes reads these again at the A5
   merge.
-- **A6 (2026-10-02T13:39Z; receipt `sc1b-prove-8`, adertha-receipts `c9ba997`).** Box B's proof at e4b `0d66170` refused at its e4b
+- **A6 (2026-10-02T13:39Z; receipt `sc1b-prove-8`, the receipt store `c9ba997`).** Box B's proof at e4b `0d66170` refused at its e4b
   tripwire: "E4B_NF4_GROUPED_SMALLM is not read with the registered default '0'". Release 0.40.0 (#878) had moved that default to
   `auto`. The check worked as designed, but it guarded the wrong property. Every e4b arm pins all four route knobs explicitly
   through `ROUTEENV`, and `E4B_NF4_GROUPED_SMALLM=0` is registered there (the A3 erratum explains why the arms' arithmetic is
@@ -203,7 +203,7 @@ Request-level serving (SC2); gpt-oss-20b on identical MXFP4 bytes (SC1g); covera
   and logs each observed default as a `ROUTE_DEFAULT` line, so drift is recorded instead of refused. A shape test runs the
   tripwire's own loop on stand-in sources: main's, `0a2a0c8`'s, and one where a knob is no longer read. It fails on the
   registered loop.
-- **A7 (2026-10-02T16:09Z; receipt `sc1c-prove-12`, adertha-receipts `6ac47a8`).** Box C's proof at e4b `32d424e` installed and tripwired
+- **A7 (2026-10-02T16:09Z; receipt `sc1c-prove-12`, the receipt store `6ac47a8`).** Box C's proof at e4b `32d424e` installed and tripwired
   vLLM, ExLlamaV3 (cu132; the A3 fixes held) and SGLang 0.5.20. It is NOT PROVED for two box-C causes.
   1. Both Granite smokes died in Triton's driver build: gcc reported "fatal error: Python.h: No such file or directory". The
      CUDA-13 image's apt step installed `python3` without `python3-dev`; the PyTorch images of boxes A and B ship the headers.
@@ -216,7 +216,7 @@ Request-level serving (SC2); gpt-oss-20b on identical MXFP4 bytes (SC1g); covera
      1.0 h guard. "The proof fetches no Qwen3" now reads: no bf16 Qwen3.
   Box A's re-proof `sc1a-prove-11` launched at `32d424e` before A7. A7 does not touch box A's path (its PyTorch image never runs
   the apt step), so box A runs at `32d424e`, its proof's commit, and boxes B and C run at A7's merge.
-- **A8 (2026-10-02T16:55Z; receipt `sc1c-prove-13`, adertha-receipts `aff68b9`).** Box C's proof at A7's merge (`3db414e`) passed both Granite
+- **A8 (2026-10-02T16:55Z; receipt `sc1c-prove-13`, the receipt store `aff68b9`).** Box C's proof at A7's merge (`3db414e`) passed both Granite
   smokes: A7's `python3-dev` held, and the B=16 smoke captured buckets 1–16. It is NOT PROVED on its SGLang JIT + `/health` check
   (rc 45 after 339 s). SGLang loaded the lane's GPTQ checkpoint (15.71 GB, upgraded to gptq_marlin) and then refused to size its
   KV pool: "Loaded weights leave no GPU memory for the KV cache under --mem-fraction-static=0.226. Raise --mem-fraction-static
@@ -242,7 +242,7 @@ Request-level serving (SC2); gpt-oss-20b on identical MXFP4 bytes (SC1g); covera
   - Four CPU tests. One reproduces SGLang's 0.226 from its rule; the other three fail on the registered `server.sh`.
   - **Boxes.** Box C re-proves at A8's merge and runs there. A8 touches only box C's SGLang wrapper, so boxes A and B keep the
     commits their proofs ran on (`32d424e`, `3db414e`).
-- **A9 (2026-10-02T17:41Z; receipt `sc1c-prove-14`, adertha-receipts `4cd4854`).** Box C's re-proof at A8's merge (`cb9e18f`) passed both Granite
+- **A9 (2026-10-02T17:41Z; receipt `sc1c-prove-14`, the receipt store `4cd4854`).** Box C's re-proof at A8's merge (`cb9e18f`) passed both Granite
   smokes, and A8 held: SGLang sized a KV pool of 79,560 tokens against the 79,800 predicted. It is NOT PROVED on the next step
   (rc 45 after 819 s). While capturing the decode CUDA graphs, SGLang's Marlin MoE asserted "moe_wna16_marlin_gemm assumes
   hidden_states.dtype (torch.bfloat16) == w1_scale.dtype (torch.float16)".
@@ -259,7 +259,7 @@ Request-level serving (SC2); gpt-oss-20b on identical MXFP4 bytes (SC1g); covera
     bf16 one.
   - **Boxes.** Box C re-proves at A9's merge and runs there. A9 touches only box C's SGLang wrappers, so boxes A and B keep the
     commits their proofs ran on (`32d424e`, `3db414e`).
-- **A10 (2026-10-02T21:20Z; receipts `sc1b-5090-1`, adertha-receipts `cabef5a`, and `sc1c-5090-1`, adertha-receipts `711a2d9`).** Box B's first full run at
+- **A10 (2026-10-02T21:20Z; receipts `sc1b-5090-1`, the receipt store `cabef5a`, and `sc1c-5090-1`, the receipt store `711a2d9`).** Box B's first full run at
   A7's merge (`3db414e`) ran 1 h 54 min of its 5 h guard and ended rc 134. Its e4b window, vLLM, oracle and ExLlamaV3 B=1
   rows read VALID. Every llama.cpp server, every LMDeploy arm and every ExLlamaV3 quality scoring failed. The e4b scheduler
   arms read VOID on a reducer rule that measured the wrong quantity. Box B's proof (`sc1b-prove-10`) had installed and
@@ -341,7 +341,7 @@ Request-level serving (SC2); gpt-oss-20b on identical MXFP4 bytes (SC1g); covera
        test runs the driver's own `pull_box` under the system bash.
   CPU tests: `tests/test_sc1_a10.py` (13, with the scheduler driver's own self-test now 25 cases; every test of a fix fails on the registered drivers, and the 48/49-offload control passes on both), four new reducer self-test cases on the corrected fixture (which VOIDs under the registered rule), and the amended proof-needs test. Box B re-proves at A10's merge and re-runs there (`sc1b-5090-2`). Box A (`sc1a-5090-2`, at
   `32d424e`, launched before A10) runs none of items 1–3, 5, 6 or 8 (its controller started on the registered driver); item 4 applies when its receipts are reduced; its scheduler reading is the registered wall slope, labelled (item 7). Box C re-proves at A10's merge and re-runs there (`sc1c-5090-2`): its first draw returned nothing.
-- **A11 (2026-10-03T03:50Z; read-time, the reducer only; receipts `sc1b-5090-3` (adertha-receipts `8b4e2c9`) and `sc1a-5090-2` (`db915fc`)).**
+- **A11 (2026-10-03T03:50Z; read-time, the reducer only; receipts `sc1b-5090-3` (the receipt store `8b4e2c9`) and `sc1a-5090-2` (`db915fc`)).**
   Box B's run at A10's merge started every llama.cpp server through the registered checks. Its scheduler arms read STABLE
   with A10's decode-only estimator. Reducing it alongside box A exposed four places where the reducer read differently from
   the registration. Each change has a self-test case that fails when the change is reverted. No box re-runs.
@@ -369,7 +369,7 @@ Request-level serving (SC2); gpt-oss-20b on identical MXFP4 bytes (SC1g); covera
      QUALITY_FAIL made it unreadable by construction. P13 now reads the measured ratios, with the quotation flag beside.
      *This reading of P13 is a judgment under the owner's delegation; it is flagged for review.*
 
-- **A12 (2026-10-03; the scorer only; receipt `sc1c-5090-5`, adertha-receipts `94a8f5e`). No box re-runs.**
+- **A12 (2026-10-03; the scorer only; receipt `sc1c-5090-5`, the receipt store `94a8f5e`). No box re-runs.**
   Box C's run at A10's merge (`9dd712b`) read every speed arm VALID: SGLang matched and native, vLLM, both e4b anchors and
   ExLlamaV3 cu13. Its exit code 1 came from two rows only: `nll_sglang_prefill_wikitext` and `nll_sglang_prefill_c4val1`
   each died on `assert lps[0] is None` in `score_prefill`. Both served-shape scorings on the same server read VALID, CLOSE
@@ -433,3 +433,5 @@ Request-level serving (SC2); gpt-oss-20b on identical MXFP4 bytes (SC1g); covera
   - CPU tests: `tests/test_sc1_a13.py` (6). Three fail on the registered script: the export, its place between the
     scrub and the tripwire, and the tripwire's checks. Three controls pass on both: no arm sets another route,
     `ROUTEENV` and `FOLDS` are untouched, and `auto` would take K19 where `loop` holds. `staged.sha256` is re-pinned.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

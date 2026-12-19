@@ -468,7 +468,7 @@ ACK and the relay on #1313.
 
 ## Amendment 1b (2026-10-10): the proof's time budget, after `sd2-prove-1`
 
-**What happened.** `sd2-prove-1` (vast instance redacted-1534b1b3, **$0.046**, teardown complete) ended as **HARNESS_ERROR, rc
+**What happened.** `sd2-prove-1` (rented instance redacted-1534b1b3, **$0.046**, teardown complete) ended as **HARNESS_ERROR, rc
 40**: STOP-2 before the fetch.
 - **The box was healthy.** The tripwire passed, so the target imported with SD2's build (e4b 0.52.0 at `539a2d26`).
   All four self-tests passed.
@@ -505,7 +505,7 @@ rule. The next run is `sd2-prove-2`, and it launches on the maintainer's ACK and
 
 ## Amendment 2 (2026-10-10): V0's addressing gate is a logit gate, after `sd2-prove-2`
 
-**What happened.** `sd2-prove-2` (vast instance redacted-03030a30, **$0.66**, teardown complete) ran in full. Under Amendment 1's
+**What happened.** `sd2-prove-2` (rented instance redacted-03030a30, **$0.66**, teardown complete) ran in full. Under Amendment 1's
 rule its verdict is **FAILED** with one item, `GATE_TOO_WEAK:c`. The maintainer re-derived it with main's reducer and got
 the box's verdict exactly. That verdict stands.
 - **Every other item held:**
@@ -817,7 +817,7 @@ real-build records fail the key-row gate, and every one of them is inside the lo
 - **Everything else held:**
   - the GPU tests (123 passed, none skipped), the census and the capture;
   - the draft (766 of 768) and the transition.
-- **The logit numbers reproduce `sd2-prove-3`'s bit for bit** on the same host (machine 145701) in 11 of 12 records. That
+- **The logit numbers reproduce `sd2-prove-3`'s bit for bit** on the same host in 11 of 12 records. That
   covers the six real-build records, (a), (c), the capture, the draft and the transition, so the key capture leaves the
   real verify unchanged.
   - **A note on (b):** it differs between the two runs (row-0 mean |Δ log p| 2.41 → 1.00). It writes each verify row one
@@ -932,3 +932,5 @@ $3.87 = $7.32, under the tier.
 - the reducer's self-test.
 
 Then the read reruns as `sd2-5090-3` on the maintainer's ACK.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

@@ -36,8 +36,8 @@ def container_free_bytes(root: str = "/sys/fs/cgroup") -> tuple[int | None, dict
       ``limit - current`` read **18.3 MB** — and a caller that believed it fell
       back to an unvalidated floor. The cache is reclaimable, so it is added back.
 
-    Both v2 and v1 are handled because both turn up in practice: RunPod's
-    `runpod/pytorch` pods and QNAP's Container Station are **v1**, while most
+    Both v2 and v1 are handled because both turn up in practice: some rented
+    GPU containers and QNAP's Container Station are **v1**, while most
     modern hosts are v2. A v2-only reader silently measures nothing on either.
 
     ``root`` is a parameter so this is testable without a container.
@@ -101,7 +101,7 @@ def container_cpu_quota(root: str = "/sys/fs/cgroup") -> tuple[float | None, dic
 def host_cpu_report(root: str = "/sys/fs/cgroup") -> dict:
     """What the process can actually run on, for a load log: the visible CPUs (affinity), the cgroup quota, torch's
     intra-op threads and ``OMP_NUM_THREADS``. A thread count far above the quota is the first suspect for a slow
-    host-side load (P137's machine 51612)."""
+    host-side load (lane P137's slow loads on a rented host)."""
     import torch
     quota, detail = container_cpu_quota(root)
     visible = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count()

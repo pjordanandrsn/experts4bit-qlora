@@ -1,0 +1,67 @@
+KNOBS lane=RDF run=rdf-5090-r1 kit=1c11507d8a46aa46818e8d9ffbc224efcc0be79c old=0.58.1 new=0.59.0 new_wheel=5f5ecf8fd9d7f172188a21881ae871ecbc90a5d4415ff2ba820482e2359b6dba new_tag=40fe40169f7f5a3dd93bbef988fd74c5e4de6bfd gnf4=0.51.0 model=Qwen/Qwen3-30B-A3B@ad44e777bcd18fa416d9da3bd8f70d33ebb85d39 segments='A N N A N A A N' min_disk_gb=120 min_ram_gb=96 mops_floor=30.00
+CPU_LOOP python=311 mops=40.49 floor=30.00
+CUDA_PROBE ok torch=2.8.0+cu128 cc=12.0 sms=170
+GUARD_FIT fit=6600s need=8250s left=8925s
+RDH_TAG v0.58.1 605d21e67958fa94d5e73fc3a95ffcb5c8eae02d
+RDH_TAG v0.59.0 40fe40169f7f5a3dd93bbef988fd74c5e4de6bfd
+PROVENANCE OK: experts4bit-qlora 0.58.1 pypi
+PROVENANCE OK: grouped-nf4-gemm 0.51.0 pypi
+RELEASE PROOF OK: experts4bit-qlora 0.58.1 experts4bit_qlora-0.58.1-py3-none-any.whl sha256 325fd8727b8191c8e53e45d0bc322720a090d2c5a780fa2f34e7681a9760000a (102 files, filename)
+RELEASE PROOF OK: grouped-nf4-gemm 0.51.0 grouped_nf4_gemm-0.51.0-py3-none-any.whl sha256 1bf4906dea6e577e60afb434a9431f9750a8ed47e920c9f0e48471b732586d8d (49 files, filename)
+RDH_TRIPWIRE {"tag": "A", "e4b": "0.58.1", "gnf4": "0.51.0", "torch": "2.8.0+cu128", "transformers": "5.18.0", "bitsandbytes": "0.50.2", "moe_group": false}
+PROVENANCE OK: experts4bit-qlora 0.59.0 pypi
+PROVENANCE OK: grouped-nf4-gemm 0.51.0 pypi
+RELEASE PROOF OK: experts4bit-qlora 0.59.0 experts4bit_qlora-0.59.0-py3-none-any.whl sha256 5f5ecf8fd9d7f172188a21881ae871ecbc90a5d4415ff2ba820482e2359b6dba (106 files, filename)
+RELEASE PROOF OK: grouped-nf4-gemm 0.51.0 grouped_nf4_gemm-0.51.0-py3-none-any.whl sha256 1bf4906dea6e577e60afb434a9431f9750a8ed47e920c9f0e48471b732586d8d (49 files, filename)
+RDH_TRIPWIRE {"tag": "N", "e4b": "0.59.0", "gnf4": "0.51.0", "torch": "2.8.0+cu128", "transformers": "5.18.0", "bitsandbytes": "0.50.2", "moe_group": true, "hybrid_train_gather_default": "tokens"}
+RDH_VERDICT {"verdict": "VALID", "reasons": [], "Q": {"Q1": {"arm": "B", "S": [1.0, 1.0], "direction": "SAME", "band": "IN_BAND", "band_range": [0.97, 1.03]}, "Q2": {"arm": "C", "S": [1.4000000000000001, 1.4000000000000001], "direction": "FASTER", "band": "IN_BAND", "band_range": [1.281, 1.469]}, "Q3": {"arm": "D", "S": [1.6, 1.6], "direction": "FASTER", "band": "IN_BAND", "band_range": [1.374, 1.836]}, "Q4": {"arm": "E", "S": [1.2, 1.2], "direction": "FASTER", "band": "IN_BAND", "band_range": [1.048, 1.297]}}, "self_pairs_inside": true}
+rdh_reduce self-test OK (9 cases)
+RDF_VERDICT {"verdict": "VALID", "reasons": [], "Q": {"Q1": {"arm": "B", "S": [1.0, 1.0], "direction": "SAME", "band": "IN_BAND", "band_range": [0.97, 1.03]}, "Q2": {"arm": "C", "S": [1.3211, 1.3211], "direction": "FASTER", "band": "IN_BAND", "band_range": [1.281, 1.361]}, "Q3": {"arm": "D", "S": [1.4168, 1.4168], "direction": "FASTER", "band": "IN_BAND", "band_range": [1.374, 1.46]}, "Q4": {"arm": "E", "S": [1.0809, 1.0809], "direction": "FASTER", "band": "IN_BAND", "band_range": [1.048, 1.114]}}, "Q5": {"B": {"R": [1.0068963031476263, 1.0030389807688072], "verdict": "SAME", "bar": [0.9417475728155339, 1.0618556701030928], "S_RDH": [0.9931509301145827, 0.9969702266541248]}, "C": {"R": [0.9473977989748514, 0.9473519488630304], "verdict": "SAME", "bar": [0.9417475728155339, 1.0618556701030928], "S_RDH": [1.3944512024722029, 1.3945186913749692]}, "D": {"R": [0.9094623035617261, 0.9119854768973198], "verdict": "SMALLER", "bar": [0.9417475728155339, 1.0618556701030928], "S_RDH": [1.5578435680636658, 1.5535335111038366]}, "E": {"R": [0.8758918770149825, 0.8734071433080823], "verdict": "SMALLER", "bar": [0.9417475728155339, 1.0618556701030928], "S_RDH": [1.2340564267860092, 1.2375671624415916]}}, "cpu_loop": 38.0, "self_pairs_inside": true}
+rdf_reduce self-test OK (8 cases)
+rdh_box self-test OK (6 cases)
+RDF_DATA staged, sha256 68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5 (registered)
+FETCH Qwen/Qwen3-30B-A3B@ad44e777bcd18fa416d9da3bd8f70d33ebb85d39
+segment 1 (A) rc=0
+RDH_LOAD {"segment": 1, "release": "A", "seconds": 26.6, "n_fast": 48, "n_offloaded": 48}
+RDH_SEGMENT {"segment": 1, "release": "A", "error": null, "heldout": 1.108026242814958}
+RDF_RSS {"outcome": "returned 0", "release": "A", "ru_maxrss_kib": 85300804, "segment": 1, "status": {"RssAnon": 3552956416, "RssFile": 530579456, "RssShmem": 22129741824, "VmHWM": 87348023296, "VmRSS": 26213277696}}
+RDF_RSS_PEAK {"ended": "process gone", "interval_s": 5.0, "last_vmhwm": 87348023296, "peak": {"RssAnon": 2776367104, "RssFile": 54781308928, "RssShmem": 20026298368, "VmHWM": 78623215616, "VmRSS": 77583974400, "t_s": 25.0}, "pid": 1429, "samples": 29, "segment": 1}
+segment 2 (N) rc=0
+RDH_LOAD {"segment": 2, "release": "N", "seconds": 30.5, "n_fast": 48, "n_offloaded": 48}
+RDH_SEGMENT {"segment": 2, "release": "N", "error": null, "heldout": 1.1074457131326199}
+RDF_RSS {"outcome": "returned 0", "release": "N", "ru_maxrss_kib": 84961244, "segment": 2, "status": {"RssAnon": 3878711296, "RssFile": 531361792, "RssShmem": 22129741824, "VmHWM": 87000313856, "VmRSS": 26539814912}}
+RDF_RSS_PEAK {"ended": "process gone", "interval_s": 5.0, "last_vmhwm": 87000313856, "peak": {"RssAnon": 2602106880, "RssFile": 57197027328, "RssShmem": 21277523968, "VmHWM": 81607987200, "VmRSS": 81076658176, "t_s": 30.0}, "pid": 2185, "samples": 28, "segment": 2}
+segment 3 (N) rc=0
+RDH_LOAD {"segment": 3, "release": "N", "seconds": 26.1, "n_fast": 48, "n_offloaded": 48}
+RDH_SEGMENT {"segment": 3, "release": "N", "error": null, "heldout": 1.1075878646224737}
+RDF_RSS {"outcome": "returned 0", "release": "N", "ru_maxrss_kib": 85124860, "segment": 3, "status": {"RssAnon": 3315621888, "RssFile": 499359744, "RssShmem": 22129741824, "VmHWM": 87167856640, "VmRSS": 25944723456}}
+RDF_RSS_PEAK {"ended": "process gone", "interval_s": 5.0, "last_vmhwm": 87167856640, "peak": {"RssAnon": 2528894976, "RssFile": 55989194752, "RssShmem": 20479283200, "VmHWM": 80133472256, "VmRSS": 78997372928, "t_s": 25.0}, "pid": 2635, "samples": 26, "segment": 3}
+segment 4 (A) rc=0
+RDH_LOAD {"segment": 4, "release": "A", "seconds": 25.1, "n_fast": 48, "n_offloaded": 48}
+RDH_SEGMENT {"segment": 4, "release": "A", "error": null, "heldout": 1.1000967845320702}
+RDF_RSS {"outcome": "returned 0", "release": "A", "ru_maxrss_kib": 85666252, "segment": 4, "status": {"RssAnon": 3894185984, "RssFile": 497152000, "RssShmem": 22129741824, "VmHWM": 87722242048, "VmRSS": 26521079808}}
+RDF_RSS_PEAK {"ended": "process exited", "interval_s": 5.0, "last_vmhwm": 87722242048, "peak": {"RssAnon": 3457884160, "RssFile": 58405236736, "RssShmem": 21385252864, "VmHWM": 84026163200, "VmRSS": 83248373760, "t_s": 25.0}, "pid": 3029, "samples": 26, "segment": 4}
+segment 5 (N) rc=0
+RDH_LOAD {"segment": 5, "release": "N", "seconds": 25.7, "n_fast": 48, "n_offloaded": 48}
+RDH_SEGMENT {"segment": 5, "release": "N", "error": null, "heldout": 1.102017104625702}
+RDF_RSS {"outcome": "returned 0", "release": "N", "ru_maxrss_kib": 85330404, "segment": 5, "status": {"RssAnon": 3504988160, "RssFile": 499707904, "RssShmem": 22129741824, "VmHWM": 87378333696, "VmRSS": 26134437888}}
+RDF_RSS_PEAK {"ended": "process gone", "interval_s": 5.0, "last_vmhwm": 87378333696, "peak": {"RssAnon": 2966081536, "RssFile": 56803110912, "RssShmem": 20932268032, "VmHWM": 80701460480, "VmRSS": 80701460480, "t_s": 25.0}, "pid": 3427, "samples": 26, "segment": 5}
+segment 6 (A) rc=0
+RDH_LOAD {"segment": 6, "release": "A", "seconds": 25.6, "n_fast": 48, "n_offloaded": 48}
+RDH_SEGMENT {"segment": 6, "release": "A", "error": null, "heldout": 1.0969248916953802}
+RDF_RSS {"outcome": "returned 0", "release": "A", "ru_maxrss_kib": 85695500, "segment": 6, "status": {"RssAnon": 3866128384, "RssFile": 496926720, "RssShmem": 22129741824, "VmHWM": 87752192000, "VmRSS": 26492796928}}
+RDF_RSS_PEAK {"ended": "process exited", "interval_s": 5.0, "last_vmhwm": 87752192000, "peak": {"RssAnon": 3189399552, "RssFile": 57197211648, "RssShmem": 20932268032, "VmHWM": 82369228800, "VmRSS": 81318879232, "t_s": 25.0}, "pid": 3821, "samples": 26, "segment": 6}
+segment 7 (A) rc=0
+RDH_LOAD {"segment": 7, "release": "A", "seconds": 30.7, "n_fast": 48, "n_offloaded": 48}
+RDH_SEGMENT {"segment": 7, "release": "A", "error": null, "heldout": 1.1076464261859655}
+RDF_RSS {"outcome": "returned 0", "release": "A", "ru_maxrss_kib": 84827132, "segment": 7, "status": {"RssAnon": 3689078784, "RssFile": 496996352, "RssShmem": 22129741824, "VmHWM": 86862983168, "VmRSS": 26315816960}}
+RDF_RSS_PEAK {"ended": "process exited", "interval_s": 5.0, "last_vmhwm": 86862983168, "peak": {"RssAnon": 2254962688, "RssFile": 57197088768, "RssShmem": 20932268032, "VmHWM": 81486106624, "VmRSS": 80384319488, "t_s": 30.0}, "pid": 4213, "samples": 27, "segment": 7}
+segment 8 (N) rc=0
+RDH_LOAD {"segment": 8, "release": "N", "seconds": 27.0, "n_fast": 48, "n_offloaded": 48}
+RDH_SEGMENT {"segment": 8, "release": "N", "error": null, "heldout": 1.114683285355568}
+RDF_RSS {"outcome": "returned 0", "release": "N", "ru_maxrss_kib": 85507344, "segment": 8, "status": {"RssAnon": 3652644864, "RssFile": 499367936, "RssShmem": 22129741824, "VmHWM": 87559520256, "VmRSS": 26281754624}}
+RDF_RSS_PEAK {"ended": "process gone", "interval_s": 5.0, "last_vmhwm": 87559520256, "peak": {"RssAnon": 3209388032, "RssFile": 54780985344, "RssShmem": 20026298368, "VmHWM": 78792146944, "VmRSS": 78016671744, "t_s": 25.0}, "pid": 4605, "samples": 26, "segment": 8}
+CPU_LOOP_POST 311 41.57
+RELEASE PROOF (post) OK venv-A
+RELEASE PROOF (post) OK venv-N
+RDF_VERDICT {"verdict": "VALID", "reasons": [], "Q": {"Q1": {"arm": "B", "S": [1.0023400709174843, 0.9972870772184366], "direction": "SAME", "band": "IN_BAND", "band_range": [0.97, 1.03]}, "Q2": {"arm": "C", "S": [1.3130464134247906, 1.3004150506396077], "direction": "FASTER", "band": "IN_BAND", "band_range": [1.281, 1.361]}, "Q3": {"arm": "D", "S": [1.3323647575372717, 1.3175896591615712], "direction": "FASTER", "band": "BELOW", "band_range": [1.374, 1.46]}, "Q4": {"arm": "E", "S": [1.0583733923673702, 1.0496203130994295], "direction": "FASTER", "band": "IN_BAND", "band_range": [1.048, 1.114]}}, "Q5": {"B": {"R": [1.0092525119035447, 1.0003178134670834], "verdict": "SAME", "bar": [0.9417475728155339, 1.0618556701030928], "S_RDH": [0.9931509301145827, 0.9969702266541248]}, "C": {"R": [0.941622346552471, 0.9325189104187789], "verdict": "SMALLER", "bar": [0.9417475728155339, 1.0618556701030928], "S_RDH": [1.3944512024722029, 1.3945186913749692]}, "D": {"R": [0.8552622258429614, 0.8481243885272745], "verdict": "SMALLER", "bar": [0.9417475728155339, 1.0618556701030928], "S_RDH": [1.5578435680636658, 1.5535335111038366]}, "E": {"R": [0.8576377622567957, 0.8481320003907], "verdict": "SMALLER", "bar": [0.9417475728155339, 1.0618556701030928], "S_RDH": [1.2340564267860092, 1.2375671624415916]}}, "cpu_loop": 40.49, "self_pairs_inside": true}

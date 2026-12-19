@@ -1,6 +1,6 @@
 # P49 — WHICH STORE SURVIVES LAYER 0, AND WHY LAYER 0: expert-format arms on Gemma-4's first layer, and the activation probe (pre-registered 2026-09-19 ~11:00Z, before any box is rented)
 
-Work item: adertha-agents#110; defect [#597](https://github.com/pjordanandrsn/experts4bit-qlora/issues/597). Lineage: P48 (`bench/p48/RESULTS-p48.md`): NF4 experts in layer 0 ALONE put the model 0.892 nats from the bf16 checkpoint (all 30 layers: 1.084); the profile is monotone in depth (0.10 at layer 14, 0.0056 at layer 27); e4b's Gemma-4 modelling is faithful (P3); and two weight-space probes are flat — block-64 NF4 does the same ~9 % relative damage (per expert and per block) in every layer. So the question is no longer WHERE but (a) **which store survives the early layers** and (b) **what turns a uniform 9 % weight error into 0.9 nats in layer 0 and 0.006 in layer 27.**
+Work item: a control-plane change; defect [#597](https://github.com/pjordanandrsn/experts4bit-qlora/issues/597). Lineage: P48 (`bench/p48/RESULTS-p48.md`): NF4 experts in layer 0 ALONE put the model 0.892 nats from the bf16 checkpoint (all 30 layers: 1.084); the profile is monotone in depth (0.10 at layer 14, 0.0056 at layer 27); e4b's Gemma-4 modelling is faithful (P3); and two weight-space probes are flat — block-64 NF4 does the same ~9 % relative damage (per expert and per block) in every layer. So the question is no longer WHERE but (a) **which store survives the early layers** and (b) **what turns a uniform 9 % weight error into 0.9 nats in layer 0 and 0.006 in layer 27.**
 
 ## Instrument and arms
 
@@ -74,3 +74,5 @@ probe ALONE (`P47_KL_SKIP=1`, new): the KL rows of run 1 stand and need no secon
 
 `p49-gemma4fmt-2` produced the probe cleanly. P5 predicted a flat raw error (true: 1.21× spread across depth, inside the registered 2×) with the POST-NORM error tracking the KL; the rank correlation is −0.90, i.e. backwards, and the registered alternative (the raw error spreads and tracks the KL) reads −0.10. **Neither registered reading survives**; the rows say the sensitivity is positional — the same 8–10 % branch damage costs 0.892 nats at layer 0 and 0.0056 at layer 27, while an 8.5× SMALLER damage at layer 0 (int8) buys 22 %. That third reading is recorded in `RESULTS-p49.md` as an observation, explicitly not as a tested prediction, and no lane is registered from it without its own pre-registration.
 
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

@@ -188,7 +188,7 @@ def host_fingerprint():
         out["host_error"] = f"{type(e).__name__}: {e}"
     # Two DIFFERENT identifiers, recorded under honest names.
     #
-    # `pod_id` is the RunPod id (l4c2838z20o6va) and is what external telemetry
+    # `pod_id` is the provider's pod id (an alphanumeric string) and is what external telemetry
     # and the bill cap key on -- but the container has NO way to learn it: this
     # image sets no RUNPOD_* env var at all, and HOSTNAME is unset in a
     # non-interactive shell, so it is usually None and the CONTROLLER has to

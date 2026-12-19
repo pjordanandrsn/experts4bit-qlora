@@ -11,10 +11,10 @@ those files.
 
 ## Runs
 
-| run | what | outcome | cost | receipt (adertha-receipts) |
+| run | what | outcome | cost | receipt (the receipt store) |
 |---|---|---|---|---|
 | `p68-prove-1` | the proof: the launcher's `nvidia-smi`, e4b `df0dc06` | OK | $0.0102 | `0df099f` |
-| `p68-5090-1` | reading | NOT_RUN: pre-flight ssh rejected by a stale `known_hosts` key for a reused Vast proxy port | $0.0311 | `f028ca8` |
+| `p68-5090-1` | reading | NOT_RUN: pre-flight ssh rejected by a stale `known_hosts` key for a reused the provider proxy port | $0.0311 | `f028ca8` |
 | **`p68-5090-2`** | **the reading**, same commit | **rc 0** | **$0.2386** | `d60e376` |
 
 - **Lane total:** $0.2799 against the $2 ceiling. Every run's teardown is proven.

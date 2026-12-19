@@ -88,7 +88,7 @@ VALID — OK, validity holds, quality COMPARABLE · VOID — OK, a validity pred
 
 ## Budget and stop rules
 
-Two RTX 5090 draws on Vast verified-secure, rate ceiling $0.69/h, guard 4.5 h each, estimate $3.11 each (< $15). Pre-flight: >= 320 GB disk, >= 98 GB host RAM, >= 40 MB/s. STOP: not a 5090 (refused); a second consecutive pre-flight refusal ends the day's attempts; an arm past its alarm is a row; no relaunch changes the fixture; a cu130 driver gate failure is rows, not a relaunch.
+Two RTX 5090 draws on a rented host, rate ceiling $0.69/h, guard 4.5 h each, estimate $3.11 each (< $15). Pre-flight: >= 320 GB disk, >= 98 GB host RAM, >= 40 MB/s. STOP: not a 5090 (refused); a second consecutive pre-flight refusal ends the day's attempts; an arm past its alarm is a row; no relaunch changes the fixture; a cu130 driver gate failure is rows, not a relaunch.
 
 ## Out of scope (stated, not hidden)
 
@@ -104,11 +104,11 @@ Unsloth's and axolotl's own trainer loops with packing/padding-free (a different
 
 **What the first draws showed.** `tc1-5090-1` / `-2` (22:52Z) were refused by `tc1_drive.sh` before any work: the launch
 command lacked `TC1_BOX=A` (a launch defect, not a harness one; $0.0201 + $0.0120). `tc1-5090-3` (22:55Z, the matched
-box) drew machine 37958 at driver 575.57, the host P86 had already met below the cu130 floor; the run script's gate
+box) drew a host at driver 575.57, the host P86 had already met below the cu130 floor; the run script's gate
 correctly marked `cu130_ok=0` and then continued into the fetch, which under the registration would have produced
 refused rows for the comparator (`ckpt_unsloth_m`), its second draw and both axolotl arms -- a box with no position. It
 was stopped by the operator at 22:58Z ($0.0297, rc 143, teardown proven). `tc1-5090-4` (the native box) failed its
-pre-flight on download bandwidth (19.7 MB/s on machine 147733, $0.0154, teardown proven after a provider 429).
+pre-flight on download bandwidth (19.7 MB/s on a host, $0.0154, teardown proven after a provider 429).
 
 **What was wrong.** The registration's stop rule read "a cu130 driver gate failure is rows, not a relaunch". That is the
 right rule for an arm, and the wrong rule for a floor every judged arm depends on: the launcher already classifies a
@@ -320,21 +320,21 @@ Budget: one RTX 5090, $0.69/h ceiling, 4.5 h cap, under $3.20 (about 2 h of box 
 
 ### Amendment 9 (2026-10-03T05:31Z, after the P14 read, before any box): P14 on a second host
 
-**Why.** P14 was read on one host, `tc1-5090-35` (Vast machine 96642, Intel Xeon E5-2698 v4). TC1's within-box ratios have moved
+**Why.** P14 was read on one host, `tc1-5090-35` (a rented host, Intel Xeon E5-2698 v4). TC1's within-box ratios have moved
 between hosts before. On `tc1-5090-34`'s AMD EPYC 9334, the scattermoe arm's warm steps 14-16 ran at 0.94-0.99 of e4b shipped, nearer
 parity than `tc1-5090-35`'s 0.911. The steady-state ordering is the campaign's main counterexample to e4b, so it is asked once more on
 a different host before the register treats it as more than one host's reading.
 
 **The box.** The `qwen3nativebest200` token, unchanged: the same five arms and order, the 200-step curve recipe, and the same pins. The
 e4b head is `7c31b88`, the commit `tc1-5090-35` ran, so the harness and the package are byte-identical to that box. A box that lands
-on machine 96642 is a repeat of the same host, not a second host. That leaves P15 UNTESTED and allows one relaunch under this amendment.
+on a host is a repeat of the same host, not a second host. That leaves P15 UNTESTED and allows one relaunch under this amendment.
 
 **Prediction P15**, read off the box's own P14 line, with no new reducer code: the second host replicates P14's ordering. That needs
 three things on two stable pairs:
 
 1. the late-window ratio, axolotl scattermoe / e4b shipped over steps 101..200, lies in [0.90, 1.10];
 2. its whole cross-draw interval lies below 1.0;
-3. the box ran on a machine other than 96642.
+3. the box ran on a machine other than a host.
 
 P15 is FALSIFIED if the ratio leaves the band, or if the interval reaches or crosses 1.0. An unstable or missing pair, or a repeat of
 the same machine, leaves P15 UNTESTED.
@@ -609,7 +609,7 @@ another's.
 
 **The box.** The `qwen3nativebest200` token, unchanged (amendment 8's arms, order and 200-step recipe). e4b is pinned at the main
 commit that carries amendment 15's decision, and grouped-nf4-gemm at the main commit carrying #442. No environment variables are
-set: this measures e4b as a user installs it then. The launcher's machine ranking (adertha-agents#137, deployed) orders the offers.
+set: this measures e4b as a user installs it then. The launcher's machine ranking (a control-plane change, deployed) orders the offers.
 
 **Prediction P27** (registered before the box), read off the box's own P14 line with no new reducer code: the late-window ratio,
 axolotl scattermoe / e4b shipped over steps 101..200, lies in **[1.05, 1.50]** on two stable pairs.
@@ -634,20 +634,20 @@ Budget: one RTX 5090, $0.69/h ceiling, 4.5 h cap, under $3.20; the standing no-a
 
 ### Amendment 17 (2026-10-03T16:35Z, after amendment 16's read, before any box): P27's ordering on a second host (P28)
 
-**Why.** Amendment 16's box (`tc1-5090-46`, Vast machine 142284, AMD EPYC 7663) read P27 HELD: axolotl scattermoe / e4b shipped over
+**Why.** Amendment 16's box (`tc1-5090-46`, a rented host, AMD EPYC 7663) read P27 HELD: axolotl scattermoe / e4b shipped over
 steps 101..200 at **1.238** [1.231, 1.246], e4b faster at steady state. That reverses P14 and P15 for the new code, but on one host.
 The campaign's rule is counterexamples before a broad claim, and the 5090 step is host-launch-bound (the same e4b arm has measured
 3.2–5.9 s on different hosts). So the ordering is re-asked on a second host, as amendment 9 did for P14.
 
 **The box.** Byte-identical to `tc1-5090-46`: the `qwen3nativebest200` token, e4b pinned at `e5859e9`, grouped-nf4-gemm at
 `00929a4`, no environment set. The launcher's machine preference is switched off for this launch (`ADERTHA_PREFER_MACHINES=0`):
-with it on, the offer order puts machine 142284 first again.
+with it on, the offer order puts a host first again.
 
-**Prediction P28** (registered before the box), read off the box's own P14 line: on a machine other than 142284, the late-window
+**Prediction P28** (registered before the box), read off the box's own P14 line: on a machine other than a host, the late-window
 ratio axolotl scattermoe / e4b shipped over steps 101..200 lies in **[1.05, 1.50]**, with its whole cross-draw interval above 1.0.
 That replicates the ordering.
 
-- A box on machine 142284 is a repeat: P28 UNTESTED.
+- A box on a host is a repeat: P28 UNTESTED.
 - FALSIFIED outside the band, or with an interval that reaches 1.0.
 - UNTESTED on an unstable or missing pair.
 
@@ -661,15 +661,15 @@ Budget: one RTX 5090, $0.69/h ceiling, 4.5 h cap, under $3.20; the standing no-a
 
 ### Amendment 18 (2026-10-03T17:12Z, before any box): P27's ordering on a second host, with the machine excluded by evidence (P29)
 
-**Why.** Amendment 17's box (`tc1-5090-47`) landed on Vast machine 142284 again, the same machine as `tc1-5090-46`. With the
+**Why.** Amendment 17's box (`tc1-5090-47`) landed on a rented host again, the same machine as `tc1-5090-46`. With the
 launcher's machine preference off, that machine was still the cheapest RTX 5090 offer. By amendment 17's rule the box is a repeat
-and P28 is UNTESTED, and the rule forbids re-running inside that amendment. adertha-agents#139 adds the missing mechanism: a launch
+and P28 is UNTESTED, and the rule forbids re-running inside that amendment. A control-plane change adds the missing mechanism: a launch
 can cite a COMPLETED receipt whose machine it must not reuse (`--avoid-vast-machine-receipt`; manifest field
 `avoid_vast_machine_receipts`). The exclusion and its reason are recorded in the new receipt.
 
 **The box.** Byte-identical to `tc1-5090-46`: the `qwen3nativebest200` token, e4b pinned at `e5859e9`, grouped-nf4-gemm at
 `00929a4`, no environment set. The manifest cites `receipts/experts4bit-qlora/2026-10-03/tc1-5090-46/receipt.json` in
-`avoid_vast_machine_receipts`, so machine 142284 is out of the offer search. The launcher's adertha head carries #139.
+`avoid_vast_machine_receipts`, so a host is out of the offer search. The launcher's the launcher head carries #139.
 
 **Prediction P29** (registered before the box), read off the box's own P14 line: the late-window ratio axolotl scattermoe / e4b
 shipped over steps 101..200 lies in **[1.05, 1.50]**, with its whole cross-draw interval above 1.0. That replicates P27's ordering
@@ -677,7 +677,7 @@ on a second host.
 
 - FALSIFIED outside the band, or with an interval that reaches 1.0.
 - UNTESTED on an unstable or missing pair.
-- UNTESTED if the receipt does not show machine 142284 excluded and a different machine bought.
+- UNTESTED if the receipt does not show a host excluded and a different machine bought.
 
 **Decision rules.**
 
@@ -1194,7 +1194,7 @@ standing no-ask tier.
 
 ### Amendment 30 (2026-10-05T00:52Z, after amendment 26's read): the shipped arm's prebind pair over 60 steps (P53, P55 re-asked)
 
-**Why.** Amendment 26's box (`tc1-5090-69`, Intel Core Ultra 9 285K, Vast machine 151350) read P54 HELD: the matched arm stepped 0.973×
+**Why.** Amendment 26's box (`tc1-5090-69`, Intel Core Ultra 9 285K, a rented host) read P54 HELD: the matched arm stepped 0.973×
 with the prebound launches. P53 went UNTESTED because the shipped arm's flags-off draws were 8.3 % apart (1.926 / 1.772 s/step). The
 shipped arm's flags-on draws were stable (1.972 / 1.970) and slower than both, so the unread pair points against P53. The 20-step window
 takes its median over 10 steps. Two of the last three boxes on that machine lost a pair to instability.
@@ -1204,7 +1204,7 @@ takes its median over 10 steps. Two of the last three boxes on that machine lost
 
 - `TC1_STEPS=60`, so each median covers steps 11..60;
 - the shipped arm only, `_pb0` / `_pb1`, two draws a side in ABBA order, venv-e4b, every other setting as amendment 26's box;
-- on a machine other than 151350.
+- on a machine other than a host.
 
 **Its reading is final.** The decision rule is amendment 26's: P53, P54 (HELD on amendment 26's box) and P55 HELD turn both flags on by
 default for the Triton versions they cover. Otherwise they stay opt-in, and a FALSIFIED P53 is quoted as the prebound launches' cost on
@@ -1216,7 +1216,7 @@ standing no-ask tier.
 ### Amendment 31 (2026-10-05T01:00Z, after amendment 28's read): Qwen3-30B-A3B's absmax pair over 60 steps (P56, P58 re-asked)
 
 **Why.** Amendment 28 read P57 HELD on Mixtral (`tc1-5090-71`): the double-quantized absmax costs 2.3 % of the step for 2.04 GB.
-Qwen3-30B-A3B's box (`tc1-5090-70`, Vast machine 45511) lost both speed pairs to instability (5.6 % and 23.8 % apart), and its step times
+Qwen3-30B-A3B's box (`tc1-5090-70`, a rented host) lost both speed pairs to instability (5.6 % and 23.8 % apart), and its step times
 followed the host's load average (6.6 to 19.4). Its peak drop (1.33 GB) and held-out move (+0.0026) were inside their bands, but P56 is
 one prediction and stays UNTESTED.
 
@@ -1225,7 +1225,7 @@ one prediction and stays UNTESTED.
 
 - `TC1_STEPS=60`, so each median covers steps 11..60;
 - the token `qwen3dqab` otherwise as amendment 28's box;
-- on a machine other than 45511, 138786 (amendment 27's, load 30–37) and 151350.
+- on a machine other than two hosts (amendment 27's, load 30–37) and a host.
 
 **Its reading is final.** The decision rule is amendment 28's: P56, P57 (HELD) and P58 HELD make `E4B_ABSMAX_DQ` the default for the
 resident fused path. Otherwise it stays opt-in.
@@ -1252,7 +1252,7 @@ box reads the one variable on the 5090.
 (50-step medians). Each of the matched and the shipped arm runs `_tr0` (venv-e4b's own triton 3.4) against `_tr1` (triton 3.7.1
 installed alone into the box's work dir and put first on the arm's `PYTHONPATH`), two draws a side in ABBA order. The prebound launches
 are off on both sides (`E4B_TRITON_PREBIND=0 GNF4_TRITON_PREBIND=0`): they cover triton 3.4 / 3.6, and on `_tr0` alone they would be a
-second variable. The box avoids machines 45511, 138786 and 151350.
+second variable. The box avoids three hosts.
 
 Engagement: each receipt's `env.triton` reads 3.4.* on `_tr0` and 3.7.* on `_tr1`, and its `prebind_ab` shows both flags off. A failed
 triton 3.7.1 install leaves every `_tr1` arm an `install_failed` row.
@@ -1288,7 +1288,7 @@ the download; this is in the standing no-ask tier.
 |---|---|---|
 | `tc1-5090-67` | Core Ultra 9 285K | Unsloth 18 %; e4b's field-image arm 8 % |
 | `tc1-5090-68` | EPYC 7663 | e4b's same-stack arm 8 % |
-| `tc1-5090-72` | EPYC 7C13, machine 45511, 60-step runs | e4b's same-stack arm 13 %; field-image arm 6 % |
+| `tc1-5090-72` | EPYC 7C13, a host, 60-step runs | e4b's same-stack arm 13 %; field-image arm 6 % |
 
 The samplers TC1 amendment 7 put beside every arm show why, on all but the 285K. The step is host-bound, and on these multi-tenant hosts
 the host's load average follows the slow draws:
@@ -1298,7 +1298,7 @@ the host's load average follows the slow draws:
 - `tc1-5090-66`'s shipped pair: 4.0 against 19.0;
 - `tc1-5090-68`: 30–37 throughout.
 
-Pairs read stable at a median load1 of about 5 or below. Machine 151350, the 285K, lost pairs at a load near 1, a different and unexplained
+Pairs read stable at a median load1 of about 5 or below. A host, the 285K, lost pairs at a load near 1, a different and unexplained
 cause, so it is avoided.
 
 **The instrument.** `tc1_run.sh` now runs each arm through a gate.
@@ -1312,7 +1312,7 @@ cause, so it is avoided.
 
 - `TC1_STEPS=60`, no reference arm;
 - `TC1_LOAD_GATE=6.0` and `TC1_LOAD_RETRIES=2`;
-- on a machine other than 45511, 138786 and 151350.
+- on a machine other than three hosts.
 
 P50 (Unsloth/e4b on one stack in **[1.9, 2.9]**) and P51 (e4b venv-unsloth / venv-e4b in **[0.80, 0.95]**) are re-asked with their bands
 unchanged, read as before: two stable VALID draws a side.
@@ -1338,7 +1338,7 @@ The A2000 profile points at host work in both:
 On a 48-layer host-bound step those could matter.
 
 **The box** (token `qwen3envsplit`). One RTX 5090, TC1's qwen3 tokens and field recipe, `TC1_STEPS=60`, load-gated draws
-(`TC1_LOAD_GATE=6.0`, `TC1_LOAD_RETRIES=2`), avoiding machines 45511, 138786 and 151350. The matched arm in three environments, two
+(`TC1_LOAD_GATE=6.0`, `TC1_LOAD_RETRIES=2`), avoiding three hosts. The matched arm in three environments, two
 draws each in ABC CBA order:
 
 | side | venv | torch | transformers | triton |
@@ -1383,7 +1383,7 @@ Amendment 33's same-stack position ran e4b under triton 3.7.1 before #1108, so w
 takes the prebound path.
 
 **The box** (token `qwen3prebind37`). One RTX 5090, TC1's qwen3 tokens and field recipe, `TC1_STEPS=60`, load-gated draws
-(`TC1_LOAD_GATE=6.0`, `TC1_LOAD_RETRIES=2`), avoiding machines 45511, 138786 and 151350.
+(`TC1_LOAD_GATE=6.0`, `TC1_LOAD_RETRIES=2`), avoiding three hosts.
 
 - Amendment 26's eight arms in its ABBA order: the shipped arm and the matched arm, each `_pb0` (both flags 0) against `_pb1` (both
   flags 1), two draws a side.
@@ -1429,7 +1429,7 @@ added about 0.7 ms (+3.5 %) to a layer's backward device time. Under whole-layer
 blocks, so the expected effect is a lower backward peak, not a lower static footprint. No 5090 step has measured it at TC1's defaults.
 
 **The box** (token `qwen3compactab`). One RTX 5090, TC1's qwen3 tokens and field recipe, `TC1_STEPS=60`, load-gated draws
-(`TC1_LOAD_GATE=6.0`, `TC1_LOAD_RETRIES=2`), avoiding machines 45511, 138786 and 151350.
+(`TC1_LOAD_GATE=6.0`, `TC1_LOAD_RETRIES=2`), avoiding three hosts.
 
 - The shipped and the matched arm, each `_cd0` (`NF4_QLORA_COMPACT_DELTA=0`, the default) against `_cd1` (`=1`), two draws a side in
   amendment 26's ABBA order. Every other setting is the default.
@@ -1474,7 +1474,7 @@ reading; the training step's peak is this box's question. A speed default also n
 
 **The box** (token `qwen3compactab2`). Amendment 36's box unchanged (the shipped and the matched arm, `_cd0` vs `_cd1`, two draws a side
 in ABBA order, every arm in venv-unsloth, 60 steps, load-gated draws, `TC1_LOAD_GATE=6.0`, `TC1_LOAD_RETRIES=2`), with grouped-nf4-gemm
-pinned at or after #473's merge, on a machine other than 145701 (amendment 36's) and the three avoided before (45511, 138786, 151350).
+pinned at or after #473's merge, on a machine other than a host (amendment 36's) and the three avoided before (three hosts).
 Engagement is amendment 36's.
 
 **Predictions** (registered before the box):
@@ -1515,7 +1515,7 @@ LoRA path too (TC2 amendment 8's box: 11,264 padded calls), and at default setti
 
 **The box** (tokens `qwen3compactab3` and `mixtralcompactab`, in that order). One RTX 5090, every arm in venv-unsloth with e4b and
 grouped-nf4-gemm at the box's pins (grouped-nf4-gemm at or after #473), 60 steps, load-gated draws (`TC1_LOAD_GATE=6.0`,
-`TC1_LOAD_RETRIES=2`), a 192 GB host floor, on a machine other than 145701 and 45379 (amendments 36 and 37's) and 151350, 45511 and 138786.
+`TC1_LOAD_RETRIES=2`), a 192 GB host floor, on a machine other than two hosts (amendments 36 and 37's) and three hosts.
 
 - `qwen3compactab3`: amendment 36's box unchanged, the shipped and the matched arm, `_cd0` vs `_cd1`, two draws a side in ABBA order.
 - `mixtralcompactab`: Mixtral-8x7B-Instruct at TC2's pin and field recipe, resident at default settings (the dense route), the matched arm
@@ -1578,7 +1578,7 @@ and puts about 12× the real tokens through each step. The device then does most
   (`TC1_EVAL_EVERY=30`, 8 rows of 4,096 tokens), e4b's reference arm not run;
 - e4b's matched arm in venv-unsloth (two draws), Unsloth 2026.9.14 grouped_mm (two draws), e4b's matched arm in venv-e4b (`_t28`, two
   draws), every e4b arm resident at default settings;
-- load-gated draws (`TC1_LOAD_GATE=6.0`, `TC1_LOAD_RETRIES=2`), avoiding machines 151350, 45511 and 138786.
+- load-gated draws (`TC1_LOAD_GATE=6.0`, `TC1_LOAD_RETRIES=2`), avoiding three hosts.
 
 **Predictions** (registered before the box):
 
@@ -1617,7 +1617,7 @@ TC1_ACCUM=4 TC1_FREE_OUTPUTS=1`), amendment 25's same-stack arms, e4b's referenc
 - `TC1_E4B_ENV="E4B_CHUNKED_LM_LOSS=1"` on every e4b arm (512-token chunks), e4b's other settings at their defaults;
 - `TC1_STEPS=40`, held-out at 0 and 40 only (`TC1_EVAL_EVERY=40`): amendment 39's Unsloth draws were 7.7 % apart over 20 median steps on a
   busy host;
-- load-gated draws, avoiding machines 151350, 45511 and 138786;
+- load-gated draws, avoiding three hosts;
 - grouped-nf4-gemm at main, e4b at this amendment's merge (after #1142).
 
 Engagement: amendment 39's packed fixture on every arm, and on every e4b arm the receipt's `chunked_lm_loss` record (new in `tc1_arm.py`:
@@ -1653,7 +1653,7 @@ share of the step, the chunked loss cost 2–6 %; on the 48-layer step the head 
 backward, and finding the supervised tokens costs one host sync per training forward.
 
 **The box** (token `qwen3chunkab`). One RTX 5090, TC1's qwen3 tokens and field recipe, 60 steps, load-gated draws (`TC1_LOAD_GATE=6.0`,
-`TC1_LOAD_RETRIES=2`), avoiding machines 151350, 45511 and 138786:
+`TC1_LOAD_RETRIES=2`), avoiding three hosts:
 
 - the shipped and the matched arm, each `_ce0` (`E4B_CHUNKED_LM_LOSS=0`, the default) against `_ce1` (`=1`, 512-token chunks), two draws a
   side in ABBA order;
@@ -1699,7 +1699,7 @@ Positions are within-box readings of their host, but a quoted number should surv
 
 **The box** (token `qwen3samestackh2`). Amendment 33's box unchanged — amendment 25's same-stack family, `TC1_STEPS=60`, no reference arm,
 load-gated draws (`TC1_LOAD_GATE=6.0`, `TC1_LOAD_RETRIES=2`) — on the current code (e4b at this amendment's merge, grouped-nf4-gemm at
-main), on a machine other than 145701 (amendment 33's) and 151350, 45511 and 138786. Nothing else is set.
+main), on a machine other than a host (amendment 33's) and three hosts. Nothing else is set.
 
 **Predictions** (registered before the box):
 
@@ -1738,8 +1738,8 @@ them.
 
 **The box** (token `qwen3samestack4kce2`). Amendment 40's box unchanged — packed rows of exactly 4,096 real tokens (`TC1_PACK=1
 TC1_SEQ=4096 TC1_MB=1 TC1_ACCUM=4 TC1_FREE_OUTPUTS=1`), `TC1_E4B_ENV="E4B_CHUNKED_LM_LOSS=1"`, 40 steps, held-out at 0 and 40, amendment
-25's same-stack arms, e4b's reference not run, load-gated draws — on a machine other than 152440 (amendment 40's), 151350, 45511, 138786,
-40093 and 57910.
+25's same-stack arms, e4b's reference not run, load-gated draws — on a machine other than a host (amendment 40's), three hosts,
+A host and 57910.
 
 **Predictions** (registered before the box):
 
@@ -1773,8 +1773,8 @@ it is `=1`'s path exactly: every packed forward is 4,096 positions over the gate
 the field side. Amendment 43's box, running `=1` on packed rows, reads the packed side (its P98).
 
 **The box** (token `qwen3chunkauto`). Amendment 41's box with `auto` in place of `1`. One RTX 5090, TC1's qwen3 tokens and field recipe,
-60 steps, load-gated draws (`TC1_LOAD_GATE=6.0`, `TC1_LOAD_RETRIES=2`), avoiding machine 145701 (amendment 41's host, where every attempt
-ran above the gate) and machines 151350, 45511 and 138786:
+60 steps, load-gated draws (`TC1_LOAD_GATE=6.0`, `TC1_LOAD_RETRIES=2`), avoiding a host (amendment 41's host, where every attempt
+ran above the gate) and three hosts:
 
 - the shipped and the matched arm, each `_ca0` (`E4B_CHUNKED_LM_LOSS=0`, the default) against `_ca1` (`=auto`), two draws a side in ABBA
   order;
@@ -1820,9 +1820,9 @@ $2.5 with the download; this is in the standing no-ask tier.
 ### Amendment 45 (2026-10-05T19:17Z, after TC1c amendment 9's read, before any box): OMP_NUM_THREADS at the host's physical cores against the container's CPU allotment (P104, P105, P106)
 
 **Why.** Since phase 3 (F19) every TC1 arm has run with `OMP_NUM_THREADS` set to the host's physical cores, and a rented container can be
-held to far fewer. TC1c amendment 9's RunPod H100 pod was allotted 18 vCPUs and ran 72 threads. e4b's draws there came 18 % and 29 %
-apart while Unsloth's held. Vast lists a 5090 rental's share of its host in `cpu_cores_effective` (for example 24 of 96 cores on machine
-152440), and the busiest host this campaign used, 145701, shows 256 CPUs to a one-GPU container that ran 128 threads. If the allotment is
+held to far fewer. TC1c amendment 9's rented H100 pod was allotted 18 vCPUs and ran 72 threads. e4b's draws there came 18 % and 29 %
+apart while Unsloth's held. The provider lists a 5090 rental's share of its host in `cpu_cores_effective` (for example 24 of 96 cores on machine
+A host), and the busiest host this campaign used, a host, shows 256 CPUs to a one-GPU container that ran 128 threads. If the allotment is
 enforced as a CFS quota, idle OpenMP workers spin into it and the main thread is throttled. e4b's step is the host-bound one, so that would
 cost e4b most. It would also be one cause of TC1 amendment 38's unread lead: e4b's step was 37–44 % shorter on a host whose container saw
 48 CPUs than on the 256-CPU host. No box has recorded the allotment (#1196 adds it), so this registration is also the probe.
@@ -1858,7 +1858,7 @@ not engaged or without contrast.
   stays unexplained.
 - **P104 HELD, P105 FALSIFIED:** the harness keeps the physical cores (a policy must hold for both frameworks), and the read reports both.
 - **Any UNTESTED, none FALSIFIED:** a re-ask is allowed.
-- **Three draws in a row refused for no contrast** (each on a new machine): the read records that those Vast containers carried no CPU quota
+- **Three draws in a row refused for no contrast** (each on a new machine): the read records that those provider containers carried no CPU quota
   below their physical cores, and this amendment closes without a box.
 - No position against another framework is read here.
 
@@ -1886,7 +1886,7 @@ a refused draw costs about a cent. This is in the standing no-ask tier.
   none of those tests, and `-k` alone would then select only the dequant tests and pass. That was rehearsed at gnf4 `054be19`, from before #487.
 - **A failure refuses the box before any timing.** That covers a failed or missing test and a gate that cannot run: `BOX_REFUSED
   decoded-gate`, exit 19.
-  - 19 is not one of the host-limited codes adertha admits as machine evidence (13, 14, 17, 18), because a kernel defect names no machine.
+  - 19 is not one of the host-limited codes the launcher admits as machine evidence (13, 14, 17, 18), because a kernel defect names no machine.
   - `decgate.json` is the record.
 - **Rehearsed on the seat's RTX A2000** (correctness only, no timing):
   - #487's head passed (24 + 38 tests);
@@ -1894,7 +1894,7 @@ a refused draw costs about a cent. This is in the standing no-ask tier.
   - a SHA that cannot be checked out was refused.
 
 **The box.** One RTX 5090, venv-e4b (torch 2.8.0+cu128, triton 3.4.0, the software RD1 measured), `TC1_STEPS=60`.
-- **Draws:** load-gated (`TC1_LOAD_GATE=6.0`, `TC1_LOAD_RETRIES=2`), avoiding machines 145701, 151350, 45511 and 138786.
+- **Draws:** load-gated (`TC1_LOAD_GATE=6.0`, `TC1_LOAD_RETRIES=2`), avoiding four hosts.
 - **Pins:** grouped-nf4-gemm at #487's merge; e4b at a main that carries this amendment.
 - **Two families:** each runs the fused kernels (`_dec0`, `GNF4_TRAIN_GEMM=fused`) against the decoded route (`_dec1`, `=decoded`,
   `GNF4_DECODED_MAX_BYTES` at its 256 MiB default).
@@ -2039,7 +2039,7 @@ this is in the standing no-ask tier.
 arm's `lora_loop_share` divided the loop's calls by the sum of loop, padded and grouped_mm calls, and grouped-nf4-gemm#490's `padded_bucketed`
 calls were not in that sum, so the loop read 1.000 where it served 1.5 % of calls. `tc1_arm.py` now sums every `lora_path_*` counter. The
 re-ask is the same box (token, arms, order, steps, gate, predictions and decision rules unchanged) on the fixed arm, on a host other than
-130223.
+A host.
 
 ### Amendment 49 (2026-10-06T07:21Z, after amendment 48's re-ask read, before any box): grouped-nf4-gemm's bucketed padding at the field recipe (P119–P122)
 
@@ -2052,7 +2052,7 @@ nothing, and the default needs none. If they do, the gate is registered next as 
 
 **The box** (token `qwen3fieldbk`). Amendment 41's box design with buckets in place of the chunked loss. One RTX 5090, TC1's qwen3 tokens and
 field recipe (seq 2,048, micro-batch 2 × accum 4), 60 load-gated steps (`TC1_LOAD_GATE=6.0`, `TC1_LOAD_RETRIES=2`), every arm in
-venv-unsloth at e4b's defaults, grouped-nf4-gemm at a main that has #490, avoiding machine 145701:
+venv-unsloth at e4b's defaults, grouped-nf4-gemm at a main that has #490, avoiding a host:
 
 - the shipped and the matched arm, each `_fb0` (`NF4_QLORA_PAD_BUCKETS=0`) against `_fb1` (`=1`), two draws a side in ABBA order.
 
@@ -2101,8 +2101,8 @@ field recipe runs the single block op for op (#491's tests pin a call under the 
 the buckets amendment 48 measured. This box reads the field side's structure.
 
 **The box** (token `qwen3fieldauto`). Amendment 49's box with `auto` in place of `1`. One RTX 5090, TC1's qwen3 tokens and field recipe, 60
-load-gated steps, every arm in venv-unsloth at e4b's defaults, grouped-nf4-gemm at a main that has #491, avoiding machines 145701, 130223 and
-55583:
+load-gated steps, every arm in venv-unsloth at e4b's defaults, grouped-nf4-gemm at a main that has #491, avoiding two hosts and
+A host:
 
 - the shipped and the matched arm, each `_fa0` (`NF4_QLORA_PAD_BUCKETS=0`) against `_fa1` (`=auto`), two draws a side in ABBA order.
 
@@ -2157,7 +2157,7 @@ position at e4b's defaults.
 **The box** (token `qwen3samestack4kd`). Amendment 43's box with nothing set (no `TC1_E4B_ENV`). One RTX 5090, amendment 39's packed rows
 (`TC1_PACK=1`, seq 4,096, micro-batch 1 × accum 4, `TC1_FREE_OUTPUTS=1`), 40 load-gated steps, TC1 amendment 25's same-stack arms: e4b's
 matched arm in venv-unsloth and in venv-e4b (`_t28`), Unsloth's matched arm, two draws each, e4b's reference skipped, e4b and
-grouped-nf4-gemm at mains that have #1203 and #492, avoiding machines 145701, 130223 and 55583.
+grouped-nf4-gemm at mains that have #1203 and #492, avoiding three hosts.
 
 Engagement on every e4b arm: both defaults served the rows by themselves. The chunked loss ran with `E4B_CHUNKED_LM_LOSS` unset (chunked
 forwards, no fallback). Bucketed padding ran with `NF4_QLORA_PAD_BUCKETS` unset, grouped-nf4-gemm resolved `auto`, and every padded call
@@ -2203,7 +2203,7 @@ in torch 2.8 slower. They ran on different hosts, so that comparison is a lead, 
 `auto` by default since #492) is what changed. Amendments 48 and 50 read it in torch 2.12 only, and the default applies to every torch.
 
 **The box** (token `qwen3padbk28`). Amendment 48's box in venv-e4b. One RTX 5090, packed 4,096-token rows, 40 load-gated steps, e4b's
-defaults otherwise (the chunked loss `auto`), grouped-nf4-gemm at the box's pin, avoiding machines 145701, 130223 and 55583:
+defaults otherwise (the chunked loss `auto`), grouped-nf4-gemm at the box's pin, avoiding three hosts:
 
 - the shipped and the matched arm, each `_k0` (`NF4_QLORA_PAD_BUCKETS=0`) against `_k1` (`=1`), two draws a side in ABBA order, every arm in
   venv-e4b.
@@ -2254,7 +2254,7 @@ A diagnostic count on an RTX A2000 (sm_86; it counts, it does not time) found:
 So the idle time is not an extra launch, sync or allocation that sm_86 shows. This box asks the 5090 where torch 2.8's added time goes.
 
 **The box** (token `qwen3prof28`). One RTX 5090, packed 4,096-token rows, 40 load-gated steps. The matched arm (fp32 adapters, matched
-init) with e4b's defaults otherwise, avoiding machines 145701, 130223 and 55583. Three sides, two draws each, in A B C C B A order:
+init) with e4b's defaults otherwise, avoiding three hosts. Three sides, two draws each, in A B C C B A order:
 
 - `q212`: venv-unsloth (torch 2.12), buckets `auto`;
 - `q28`: venv-e4b (torch 2.8), buckets `auto`;
@@ -2339,7 +2339,7 @@ against the defaults, one per reading, without settling the mechanism first:
   become 41.
 
 **The box** (token `qwen3ladder28`). One RTX 5090, packed 4,096-token rows, 40 load-gated steps. The matched arm (fp32 adapters, matched
-init) in venv-e4b (torch 2.8), e4b's defaults otherwise, avoiding machines 145701, 130223 and 55583. Three sides, two draws each, in
+init) in venv-e4b (torch 2.8), e4b's defaults otherwise, avoiding three hosts. Three sides, two draws each, in
 A B C C B A order:
 
 - `c0`: the defaults;
@@ -2457,7 +2457,7 @@ At each boundary the allocator's max is folded into its phase and reset, so each
 run's max. The receipt field is `peak_vram_gb_phases`. The flag is refused with `--mem-census 1`, whose snapshots read that max.
 
 **The box** (token `qwen3dqpack`). One RTX 5090, packed 4,096-token rows, 40 load-gated steps, held-out at steps 0 and 40. The matched
-arm in venv-unsloth (torch 2.12), with e4b's defaults otherwise, avoiding machines 145701, 130223 and 55583. In this order:
+arm in venv-unsloth (torch 2.12), with e4b's defaults otherwise, avoiding three hosts. In this order:
 
 - e4b `fused_attn4_m_a0`: the fp32 expert absmax (the library's default);
 - e4b `fused_attn4_m_a1`: `E4B_ABSMAX_DQ=1`;
@@ -2548,7 +2548,7 @@ main for this box, so the read also says what the combine change did to the trai
 
 **The box** (token `qwen3ckptoff`). One RTX 5090, packed 4,096-token rows, 40 load-gated steps, held-out at 0 and 40. The matched arm in
 venv-unsloth (torch 2.12), at e4b's defaults otherwise: the double-quantized absmax, buckets `auto`, the chunked loss `auto`. Avoiding
-machines 145701, 130223 and 55583. In this order:
+Three hosts. In this order:
 - e4b `fused_attn4_m_o0`: `E4B_CKPT_OFFLOAD=0`;
 - e4b `fused_attn4_m_o1`: `E4B_CKPT_OFFLOAD=1`;
 - their second draws, `_o1_d2` then `_o0_d2` (A B B A);
@@ -2590,8 +2590,8 @@ across a step at the longest micro-batch are 2 × 565 × 2,048 × 2 bytes = 4.6 
 
 **The box** (token `qwen3ckptofff`). One RTX 5090 at TC1's field recipe: Qwen3-30B-A3B, seq 2048, micro-batch 2 × accum 4, 60
 load-gated steps, held-out every 20. Every arm in venv-unsloth (torch 2.12), at e4b's defaults otherwise: the double-quantized absmax,
-buckets `auto`, the chunked loss `auto` (both stay stock at this recipe, amendments 44 and 50). Avoiding machines 145701, 130223 and
-55583. In this order:
+buckets `auto`, the chunked loss `auto` (both stay stock at this recipe, amendments 44 and 50). Avoiding two hosts and
+A host. In this order:
 - e4b `fused_attn4_shipped_f0` then `_f1`: the shipped arm, `E4B_CKPT_OFFLOAD=0` then `=1`;
 - e4b `fused_attn4_m_f0` then `_f1`: the matched arm, the same pair;
 - their second draws, `m_f1_d2`, `m_f0_d2`, `shipped_f1_d2`, `shipped_f0_d2` (A B B A on each arm).
@@ -2635,7 +2635,7 @@ bit-identical at 2,048 and 4,096 tokens there (`bench/chunked-lm-loss/receipts/e
 
 **The box** (token `qwen3evalce`). One RTX 5090, packed 4,096-token rows, 40 load-gated steps, held-out at 0 and 40 (amendment 58's
 command). e4b's matched arm in venv-unsloth with `E4B_CKPT_OFFLOAD=1` and its defaults otherwise: the double-quantized absmax, buckets
-`auto`, the chunked training loss `auto`. Avoiding machines 145701, 130223 and 55583. In this order:
+`auto`, the chunked training loss `auto`. Avoiding three hosts. In this order:
 - e4b `fused_attn4_m_e0`: `E4B_CHUNKED_EVAL_LOSS=0`;
 - e4b `fused_attn4_m_e1`: `E4B_CHUNKED_EVAL_LOSS=1`;
 - their second draws, `_e1_d2` then `_e0_d2` (A B B A);
@@ -2680,8 +2680,8 @@ reach 128 MiB, at least 16 rows a chunk. On an RTX A2000 at the packed shape it 
 768 to 320 MiB. It is on by default above the gate, so this box reads a shipped default: what it does to the training peak and the step.
 
 **The box** (token `qwen3combck`). One RTX 5090, packed 4,096-token rows, 40 load-gated steps, held-out at 0 and 40 (amendment 58's
-command). e4b's matched arm in venv-unsloth with `E4B_CKPT_OFFLOAD=1` and its defaults otherwise. Avoiding machines 145701, 130223 and
-55583. In this order:
+command). e4b's matched arm in venv-unsloth with `E4B_CKPT_OFFLOAD=1` and its defaults otherwise. Avoiding two hosts and
+A host. In this order:
 - e4b `fused_attn4_m_c0`: `E4B_COMBINE_CHUNK=0` (the whole-tensor combine);
 - e4b `fused_attn4_m_c1`: the default (row chunks);
 - their second draws, `_c1_d2` then `_c0_d2` (A B B A);
@@ -2707,7 +2707,7 @@ with none.
 - **P166 FALSIFIED:** the read says what holds the training peak instead.
 - **Any UNTESTED, none FALSIFIED:** a re-ask is allowed.
 
-**A CUDA host floor (harness).** `tc1-5090-119` drew machine 34887 (driver 595.58). It passed the driver gate, then the image's torch
+**A CUDA host floor (harness).** `tc1-5090-119` drew a host (driver 595.58). It passed the driver gate, then the image's torch
 raised CUDA error 803 ("system has unsupported display driver / cuda driver combination"). Every venv inherits that torch, so the e4b
 tripwire failed with rc 9, a harness code that names no machine, and the next draw could land on it again. `tc1_run.sh` now probes the
 image's torch right after the driver gate. When torch imports but cannot use the GPU, the box refuses with code 18 (`BOX_REFUSED
@@ -2732,7 +2732,7 @@ the inputs left on the GPU.
 
 **The box** (token `qwen3ckptre`). One RTX 5090 at TC1's field recipe (seq 2048, micro-batch 2 × accum 4, 60 load-gated steps,
 held-out every 20). The shipped arm, the larger effect, in venv-unsloth (torch 2.12) at e4b's defaults otherwise, with `--phase-peaks 1`.
-Avoiding machines 145701, 130223 and 55583. In this order:
+Avoiding three hosts. In this order:
 - `fused_attn4_shipped_r0`: `E4B_CKPT_OFFLOAD=0` (Hugging Face's checkpoint);
 - `_rr`: `=reentrant` (the reentrant checkpoint, inputs on the GPU);
 - `_r1`: `=1` (the reentrant checkpoint, inputs in host memory);
@@ -2772,7 +2772,7 @@ gate the rule names. A flip pushed earlier was withdrawn in review for exactly t
 
 **The box** (token `qwen3ckptoff28`). One RTX 5090 at TC1's field recipe (seq 2048, micro-batch 2 × accum 4, 60 load-gated steps,
 held-out every 20). Every arm runs in venv-e4b (torch 2.8) at e4b's defaults otherwise, with `--phase-peaks 1` and amendment 53's profile
-instrument (`--profile-steps 3 --profile-warm 3`, outside the timed steps). Avoiding machines 145701, 130223 and 55583. In amendment 59's
+instrument (`--profile-steps 3 --profile-warm 3`, outside the timed steps). Avoiding three hosts. In amendment 59's
 order:
 - the shipped arm `fused_attn4_shipped_g0` (`E4B_CKPT_OFFLOAD=0`) then `_g1` (`=1`);
 - the matched arm `fused_attn4_m_g0` then `_g1`;
@@ -2813,7 +2813,7 @@ registration reads the reentrant checkpoint's own default case before any defaul
 - the field recipe in torch 2.8.
 
 **The boxes.** Two RTX 5090 boxes, each running amendment 62's three sides with two draws a side (`r0 rr r1 r1 rr r0`) and
-`--phase-peaks 1`, avoiding machines 145701, 130223 and 55583. The sides are:
+`--phase-peaks 1`, avoiding three hosts. The sides are:
 - `r0`: `E4B_CKPT_OFFLOAD=0`, Hugging Face's checkpoint;
 - `rr`: `=reentrant`, the reentrant checkpoint alone;
 - `r1`: `=1`, the reentrant checkpoint with its inputs in host memory.
@@ -2915,7 +2915,7 @@ bucket and rebuilds the block once in backward, so its step cost is for this box
 **The box** (token `qwen3cbk`). One RTX 5090, packed 4,096-token rows, 40 load-gated steps, held-out at 0 and 40 (amendment 58's
 command). Every arm runs in venv-unsloth (torch 2.12) at e4b's defaults (the reentrant checkpoint, the double-quantized absmax, buckets
 `auto`, the chunked loss, the combine over row chunks) with `--phase-peaks 1` and the profile instrument (3 warm and 3 profiled steps,
-before the timed window), avoiding machines 145701, 130223 and 55583. In order:
+before the timed window), avoiding three hosts. In order:
 - the shipped arm `fused_attn4_shipped_k0` (`NF4_QLORA_COMPACT_BUCKETS=0`) then `_k1` (`=1`);
 - the matched arm `fused_attn4_m_k0` then `_k1`;
 - the second draws `m_k1_d2`, `m_k0_d2`, `shipped_k1_d2`, `shipped_k0_d2`;
@@ -2965,7 +2965,7 @@ peak 1.04 GB above Unsloth's. This box reads the position the way a quotable pos
 as the memory lever.
 
 **The box** (token `qwen3pos67`). One RTX 5090, packed 4,096-token rows, 40 load-gated steps, held-out at 0 and 40 (amendment 58's
-command), every arm in venv-unsloth (torch 2.12) with `--phase-peaks 1`, avoiding machines 145701, 130223 and 55583. In order:
+command), every arm in venv-unsloth (torch 2.12) with `--phase-peaks 1`, avoiding three hosts. In order:
 - e4b `fused_attn4_m_pd` (the defaults);
 - Unsloth `ckpt_unsloth_m_pv`;
 - e4b `fused_attn4_m_po` (`E4B_CKPT_OFFLOAD=1`) and its second draw;
@@ -3000,19 +3000,19 @@ FALSIFIED). By its rule, the read names what moved the ratio. No e4b default did
 - e4b stepped 9.04 s, against 8.97 s on amendment 66's box.
 - Unsloth stepped 16.03 s, against 11.54 s there.
 
-The box ran on Vast machine 152440 (AMD EPYC 7K62), which also ran `tc1-5090-91` and `tc1-5090-112`. Unsloth's packed step was
+The box ran on a rented host (AMD EPYC 7K62), which also ran `tc1-5090-91` and `tc1-5090-112`. Unsloth's packed step was
 16.03, 16.30 and 16.03 s on those three boxes. On four other machines it was 11.14–11.65 s (`tc1-5090-115`, `-122`, `-130`, `-133`).
 On the same machine, e4b's matched arm went 11.20 (box 91) → 10.41 (box 112, its defaults then) → 9.04 s as defaults landed.
 
 Amendment 66's profile (`tc1-5090-133`, i9-14900K) gives a mechanism. Per profiled step, Unsloth ran 7.66 M CPU ops and 759 k device
 events, against e4b's 1.08 M and 161 k. Its device time was 0.880 of its timed step, against e4b's 0.992. A step carrying about 7× the
-host work should lengthen on a host with slower cores while its GPU work stays put. That is untested on machine 152440 itself, because no
+host work should lengthen on a host with slower cores while its GPU work stays put. That is untested on a host itself, because no
 Unsloth arm there was profiled. This box reads the position with both frameworks profiled, so the GPU-side ratio is separated from the host.
 
 **The box** (token `qwen3pos68`). Amendment 67's packed command and arms, without the offload arm: e4b `fused_attn4_m_pd` (the
 defaults) and Unsloth `ckpt_unsloth_m_pv`, two draws each in ABBA order (pd pv pv pd). Every arm is profiled
 (`--profile-steps 3 --profile-warm 3`) with `--phase-peaks 1`. One RTX 5090, venv-unsloth (torch 2.12), 40 load-gated steps,
-avoiding machines 145701, 130223 and 55583. No machine is chosen: the launcher's ranking picks the host.
+avoiding three hosts. No machine is chosen: the launcher's ranking picks the host.
 
 Validity (`pos68_why`): amendment 67's predicates on `pd`, plus a profile with CPU ops on every arm, Unsloth's included.
 
@@ -3023,7 +3023,7 @@ Validity (`pos68_why`): amendment 67's predicates on `pd`, plus a profile with C
   GPU-side ratio should not depend on the host.
 - **P201:** e4b's `busy_t` exceeds Unsloth's by at least **0.08**. Amendment 66's box read 0.992 against 0.880.
 - **P202:** Unsloth's CPU ops per profiled step are at least **5×** e4b's. Amendment 66's box read 7.07×.
-- **P203** (read only if Unsloth's s/step is at least **14.0**, a slow host for Unsloth as on machine 152440): Unsloth's `busy_t` is at
+- **P203** (read only if Unsloth's s/step is at least **14.0**, a slow host for Unsloth as on a host): Unsloth's `busy_t` is at
   most **0.75**, and its device ms per profiled step is within **8 %** of amendment 66's 10152. Below 14.0 s, P203 is UNTESTED.
 - **P204:** |mean held-out at N, e4b defaults − Unsloth| ≤ **0.01**.
 
@@ -3033,7 +3033,7 @@ The s/step ratio is descriptive and quoted with its host.
 - **P200, P201 and P202 all HELD:**
   - STATUS quotes the packed-row position as the device-time ratio, Unsloth's GPU work per step over e4b's, with no host attached.
   - Beside it, STATUS gives the wall-clock ratio per measured host: 1.287 on the i9-14900K (amendment 66, one Unsloth draw), 1.773 on
-    machine 152440 (amendment 67), and this box's.
+    A host (amendment 67), and this box's.
   - STATUS says Unsloth's packed step carries several times e4b's host work, so its wall time depends on the host.
 - **P203 HELD:** STATUS attributes amendment 67's ratio to host time.
 - **P203 FALSIFIED:** the read says Unsloth's GPU work itself grew on the slow host, and the host explanation is withdrawn.
@@ -3058,7 +3058,7 @@ more host-sensitive still. `tc1-5090-16` profiled Unsloth there with its GPU bus
 **The box** (token `qwen3pos69`). TC1's field recipe and tokens (alpaca, seq 2048, micro-batch 2 × accum 4) over 60 steps, both frameworks
 in venv-unsloth (torch 2.12): e4b `fused_attn4_m_fd` (matched set, every default unset) and Unsloth `ckpt_unsloth_m_fv` (matched set,
 grouped_mm), two draws each in ABBA order (fd fv fv fd). Every arm is profiled (`--profile-steps 3 --profile-warm 3`). One RTX 5090,
-`TC1_LOAD_GATE=6.0`, `TC1_LOAD_RETRIES=2`, avoiding machines 145701, 130223 and 55583. The launcher's ranking picks the host.
+`TC1_LOAD_GATE=6.0`, `TC1_LOAD_RETRIES=2`, avoiding three hosts. The launcher's ranking picks the host.
 
 Validity (`pos69_why`): torch 2.12; on e4b every default present and unset as recorded. That covers the double-quantized absmax, the
 reentrant checkpoint on all 48 layers, the chunked losses, the combine chunks, grouped-nf4-gemm's bucket mode and its compact bucketed delta.
@@ -3100,7 +3100,7 @@ padded groups take zero adapters and zero rows, and values and gradients equal t
 
 **The box** (token `qwen3sladder`). TC1's field recipe and tokens over 60 load-gated steps, e4b at its defaults in venv-unsloth (torch 2.12),
 `NF4_QLORA_SINGLE_LADDER` 0 (`l0`) against 1 (`l1`). It runs the shipped and the matched arm, two draws a side in ABBA order, every arm
-profiled with `--phase-peaks 1`, and no Unsloth arm. One RTX 5090, avoiding machines 145701, 130223 and 55583.
+profiled with `--phase-peaks 1`, and no Unsloth arm. One RTX 5090, avoiding three hosts.
 
 Validity (`sladder_why`):
 - torch 2.12;
@@ -3128,7 +3128,7 @@ arms: about $1.5 with the download.
 
 ### Amendment 71 (2026-10-08T16:08Z, after amendment 70's read, before any box): `NF4_QLORA_SINGLE_LADDER=auto` at the field recipe (P215–P219)
 
-**Why.** Amendment 70 (`tc1-5090-138`, Vast machine 152440, host-bound: the matched arm's GPU busy for 0.417 of its step) read
+**Why.** Amendment 70 (`tc1-5090-138`, a rented host, host-bound: the matched arm's GPU busy for 0.417 of its step) read
 `NF4_QLORA_SINGLE_LADDER=1` at TC1's field recipe:
 - **The fp32-adapter (matched) arm** stepped **0.797** (P210 HELD). `aten::bmm`'s CPU self time per call fell from 305 µs to 24.5 µs (P212
   HELD), for 4.1 % more device time and 0.33 GB more peak.
@@ -3142,7 +3142,7 @@ on another host, including a GPU-bound one, where the ladder's device cost is no
 **The box** (token `qwen3slauto`). Amendment 70's design with `l1` replaced by `la` (`NF4_QLORA_SINGLE_LADDER=auto`). TC1's field
 recipe over 60 load-gated steps, e4b at its defaults in venv-unsloth (torch 2.12), `=0` (`l0`) against `=auto` (`la`). It runs the
 shipped arm (bf16 adapters) and the matched arm (fp32 adapters), two draws a side in ABBA order, every arm profiled with `--phase-peaks 1`.
-One RTX 5090, avoiding machines 145701, 130223 and 55583, and amendment 70's machine 152440, so it reads a second host.
+One RTX 5090, avoiding three hosts, and amendment 70's a host, so it reads a second host.
 
 Validity (`slauto_why`): amendment 70's predicates, plus the setting the side names. `l0` must show no laddered call. `la` must show
 laddered calls on the matched arm and none on the shipped arm.
@@ -3167,13 +3167,13 @@ arms: about $1.7 with the download.
 
 ### Amendment 72 (2026-10-08T21:18Z, after amendment 71's read, before any box): amendment 71's box on a third host (P220, P221)
 
-**Why.** Amendment 71 (`tc1-5090-139`, Vast machine 150670, host-bound: the matched `l0`'s GPU busy 0.475 of its step) held P217
+**Why.** Amendment 71 (`tc1-5090-139`, a rented host, host-bound: the matched `l0`'s GPU busy 0.475 of its step) held P217
 (`bmm` CPU per call 0.120), P218 (device 1.043 matched, 1.002 shipped) and P219 (held-out unchanged). P215 and P216 went UNTESTED. The
 host's load rose through the box: seven draws were voided, three second draws stood at load1 13.0–14.1, and three arms' draws differed
 by 7.1–9.5 %, over the 5 % rule. So `auto` stays opt-in, and the speed question is still open.
 
 **The box.** Amendment 71's token `qwen3slauto`, unchanged: same arms, order, steps, load gate (6.0, two retries) and profiling. It runs
-on a third host, off machines 152440 (amendment 70) and 150670 (amendment 71) on top of amendment 71's lists. grouped-nf4-gemm is pinned
+on a third host, off a host (amendment 70) and a host (amendment 71) on top of amendment 71's lists. grouped-nf4-gemm is pinned
 at amendment 71's `3ce2ecd`. e4b is main at launch; its package changes since amendment 71's `d0ae243` are on the serving path only
 (the decode folds' guards and the router epilogue's probe). No new reducer code.
 
@@ -3227,7 +3227,7 @@ on other rows. It is a reason to split allocated from reserved here.
 - The libraries are the claim's: `E4B_SHA=737f02ff45319f06116f75c6d4e5ed29970e5c5e` and
   `GNF4_SHA=8371c38dc6a4ebfbf54c850bf9cbb53a4120a258` (0.49.0 / 0.43.0), plus Unsloth 2026.9.14 with unsloth_zoo 2026.9.9 as `tc1_run.sh`
   pins them. The harness is main's at this amendment's merge.
-- One RTX 5090 by the launcher's ranking, avoiding machines 145701, 130223 and 55583 (amendment 69's list). `TC1_LOAD_GATE=6.0`,
+- One RTX 5090 by the launcher's ranking, avoiding three hosts (amendment 69's list). `TC1_LOAD_GATE=6.0`,
   `TC1_LOAD_RETRIES=2`.
 
 No shakedown is needed. Amendment 23's instrument has recorded real censuses on this harness and card (`tc1-5090-65`, `-100`, `-112`,
@@ -3261,7 +3261,7 @@ loss unchanged, on one box.
 **Budget.** One RTX 5090 at the policy rate ($0.85/h, GPU plus storage, the launcher's ceiling), a 2 h guard, TC1's 98 GB host floor.
 - **Time.** `tc1-5090-137` spent 5 min on venvs, 6 min on the fetch and 8.7 min on an e4b arm. The Unsloth arm without its profiler is
   about 14 min. The census adds 6–19 s an arm (`tc1-5090-65`, `-130`). About 50 min in all: about $0.7.
-- **Download.** Vast bills it per GB, on top of the hourly rate. The box pulls Qwen3-30B-A3B (about 61 GB) plus its venvs; TC1 boxes have
+- **Download.** the provider bills it per GB, on top of the hourly rate. The box pulls Qwen3-30B-A3B (about 61 GB) plus its venvs; TC1 boxes have
   pulled 60–90 GB each. The launcher buys only offers at or under $0.011/GB and reserves its default 100 GB: + 100 GB × $0.011 = $1.10
   at most, about $0.8 expected.
 - **Worst case:** 2 h × $0.85 + 100 GB × $0.011 = **$2.80**. Expected about $1.5.
@@ -4021,7 +4021,7 @@ The table holds 16 register rows and 34 document lines. Each line was read by ha
 
 **The register** (`docs/claims-schema.md`'s successor and notes rules):
 - **13 rows** quote a moved figure in their claim. Each gets a successor `<id>.am81` with the kernels-only figures, its evidence
-  (the receipt, then `bench/tc1/am81-rederive/<run>/rederive.json` and the report) and `supersedes`. Successors drop Vast machine
+  (the receipt, then `bench/tc1/am81-rederive/<run>/rederive.json` and the report) and `supersedes`. Successors drop rented machine
   ids. The predecessor changes only `status` (superseded) and `superseded_by`:
   `h2h.unsloth.qwen3.5090.2026-10-02.host-variance`, `h2h.unsloth.qwen3.h100.2026-10-02.dispatch-profile`,
   `env-gap.torch28.profile.qwen3.5090.2026-10-06`, `ckpt-offload.field-torch28.5090.2026-10-07`,
@@ -4185,3 +4185,5 @@ Every launch gated by the card floor was held until its kit re-pins.
 P238's two shakedown refusals, which are host refusals with no strike. TC1 boxes from here on run under this rule.
 
 **Budget.** $0.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

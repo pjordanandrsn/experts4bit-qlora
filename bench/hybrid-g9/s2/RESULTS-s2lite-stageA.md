@@ -3,7 +3,7 @@
 Measured 2026-08-25 under PREREG-s2lite (+ the capture amendments in
 this PR). Receipts in `receipts-s2/stageA/` (RTX 5090, e4b `1b483d1`
 plus this PR's harness fixes — the timing instrument iterated live and
-its final form is what this PR merges; instance destroyed, vast zero).
+its final form is what this PR merges; instance destroyed, none left running).
 
 ```
 S2-LITE STAGE A VERDICT: REFUTED-FOR-CELL

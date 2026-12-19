@@ -257,7 +257,7 @@ verdict is not a reading. A REFUSED in the proof goes to the maintainer before a
 
 **Pricing.** The launcher's policy rate is at most $0.85/h, plus about $0.67 to download the 61 GB checkpoint (P127's
 pricing).
-- **Proof:** one RTX 5090 (Vast verified/secure), **guard 1.25 h**, about $1.73. It is mostly the fetch and the bake.
+- **Proof:** one RTX 5090 (rented), **guard 1.25 h**, about $1.73. It is mostly the fetch and the bake.
 - **Reading:** one RTX 5090, **guard 2.0 h**, about $2.37. Expected about 75 minutes: install 10, fetch 15, bake 15,
   eight processes about 25, Phase B about 10.
 - **Lane ceiling:** **$5.50**, covering the proof and the reading (about $4.10) with room for one pre-flight retry.
@@ -355,3 +355,5 @@ stated in the read. Its self-test grows from 40 to 42 cases.
 
 Nothing else changes: no arm, gate, bar, prediction, size, budget or sequencing rule. `staged.sha256` is re-pinned for
 the runner, the box and the reducer.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

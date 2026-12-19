@@ -82,7 +82,7 @@ Time-to-target; longer curves; a bf16-LoRA (non-4-bit) Unsloth arm; Axolotl (no 
 
 ## Boxes, cost, stop rules
 
-Three **RTX 5090** boxes (Vast verified, on-demand; the launcher's pre-flight: ≥ 320 GB disk, ≥ 98 GB host RAM, ≥ 40 MB/s), launched **in parallel** from the mini through `adertha-agents/tools/pod-launch.sh` → `adertha.compute.rent` (adertha-agents#101: three live controllers, each reserving its estimate; #102: a live peer's in-progress receipt directory and `reservations.jsonl` are not dirt). Rate ceiling **$0.85/h** each (23 qualifying offers at $0.61–0.94 on 2026-09-10). Wall-clock guards and estimates: **box A 3.5 h ($2.98)**, **box B 5 h ($4.25)**, **box C 5 h ($4.25)** — each in the (2, 20] band (`one-of:CTO,CSO`; the owner's authorization is the top of every band), total ≈ $11.5 against the $35/run cap, $50 CTO daily ceiling and $100 global budget. The box is refused unless `nvidia-smi` names the registered class. Failure classes write stubs in the vocabulary; **STOP rules**: an arm that cannot fit before the deadline is skipped `host-limited`; a second consecutive pre-flight refusal on the same box role ends that box's attempts for the day (a row and a defect, not a retry loop); no relaunch changes the fixture. Every relaunch of this registered lane after a fixed defect is routine (owner's seventh directive) and is logged as an amendment below.
+Three **RTX 5090** boxes (a rented host, on-demand; the launcher's pre-flight: ≥ 320 GB disk, ≥ 98 GB host RAM, ≥ 40 MB/s), launched **in parallel** from the mini through the launcher → the launcher's compute module (a control-plane change: three live controllers, each reserving its estimate; #102: a live peer's in-progress receipt directory and `reservations.jsonl` are not dirt). Rate ceiling **$0.85/h** each (23 qualifying offers at $0.61–0.94 on 2026-09-10). Wall-clock guards and estimates: **box A 3.5 h ($2.98)**, **box B 5 h ($4.25)**, **box C 5 h ($4.25)** — each in the (2, 20] band (`one-of:CTO,CSO`; the owner's authorization is the top of every band), total ≈ $11.5 against the $35/run cap, $50 CTO daily ceiling and $100 global budget. The box is refused unless `nvidia-smi` names the registered class. Failure classes write stubs in the vocabulary; **STOP rules**: an arm that cannot fit before the deadline is skipped `host-limited`; a second consecutive pre-flight refusal on the same box role ends that box's attempts for the day (a row and a defect, not a retry loop); no relaunch changes the fixture. Every relaunch of this registered lane after a fixed defect is routine (owner's seventh directive) and is logged as an amendment below.
 
 ## Amendments (dated entries, before the data they touch)
 
@@ -90,13 +90,13 @@ Three **RTX 5090** boxes (Vast verified, on-demand; the launcher's pre-flight: �
 
 Box C's first attempt (`tp4-c`, committed receipt `receipts/experts4bit-qlora/2026-09-10/tp4-c/receipt.json`, $0.0294,
 teardown proven) was **refused by the pre-flight at 39.0 MB/s against the registered 40 MB/s floor** on machine
-145701 — the cheapest qualifying offer, and the lowest-advertised link (657 Mbit/s) of the 21–23 offers that clear
+A host — the cheapest qualifying offer, and the lowest-advertised link (657 Mbit/s) of the 21–23 offers that clear
 the disk and RAM minimums. Box C carries the lane's two heaviest downloads (Gemma-4 51.6 GB, Mixtral 93.4 GB), so
 the floor refused the host whose link would have consumed a large share of the 5 h guard fetching. **The floor is
 not touched.**
 
 Two facts force the re-draw to be re-aimed rather than simply repeated: the offer search is `dph_total` ascending,
-so an unchanged relaunch buys machine 145701 again; and the launcher's machine-exclusion class cannot express this
+so an unchanged relaunch buys a host again; and the launcher's machine-exclusion class cannot express this
 refusal (`rent.py`: *"bandwidth or `loading` failures are not this class"* — it is bound to the ssh-readiness shape
 P39 needed). So the re-draw:
 
@@ -105,7 +105,7 @@ P39 needed). So the re-draw:
   launcher refuses **before creating anything** (`VastRefused`, $0), which is the outcome to prefer over another
   rental at a known-slow host.
 - **The four committed ssh-readiness refusals this account already owns are passed as
-  `exclude_vast_machine_receipts`** — `p39-box1` and `p39-box1-2` (machine 59164, the current cheapest offer at
+  `exclude_vast_machine_receipts`** — `p39-box1` and `p39-box1-2` (the current cheapest offer at
   $0.538, which failed to attach twice after 33 attempts each), `p39-box1b-2` (136897) and `p39-box1b` (147546).
   This is the mechanism used exactly as designed, on receipts that already satisfy its class.
 - Run id **`tp4-c-2`** (the ledger holds a row for `tp4-c` and refuses a repeat).
@@ -290,3 +290,5 @@ coverage limit of the framework under test. Either outcome is a row.
 **Why an erratum and not an edit.** Amendment 5 is registered and the draw it authorises (`tp4-c-parity-1`) was launched at 20:23:16Z against it. Silently renumbering a registered document after its run has started is exactly the move that makes a register worthless -- the point of registration is that what it said is fixed and checkable. The original numbering stands in the text above; this erratum is what a reader follows, and both are timestamped.
 
 **Caught by the reducer, not by review.** Box C's own output printed a `P7 | gptoss` row beside the numbers I had just registered, which is how the collision surfaced. Worth recording: **a register is checked by running the thing that reads it**, not by reading it. Related: amendment 3, an erratum of the same shape.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

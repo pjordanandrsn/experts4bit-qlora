@@ -96,8 +96,8 @@ What happened against that:
 ## Box and cost
 
 - **`p99-5090-1`:** OK, LOCALISED, **$0.196** of a $0.75 guard, 1,247 s.
-  - One RTX 5090 (sm_120, driver 580.95.05), Vast instance redacted-c1a7aac0, on an AMD EPYC 7663.
-  - Launched 2026-10-03T02:19:41Z by adertha `898c8f6`.
+  - One RTX 5090 (sm_120, driver 580.95.05), rented instance redacted-c1a7aac0, on an AMD EPYC 7663.
+  - Launched 2026-10-03T02:19:41Z by the launcher `898c8f6`.
   - Destroyed at 02:40:27Z, instance absent.
 - **One launch attempt before it was refused by the controller's own guard, at $0.**
   - At 02:06:49Z, the launch script's `grep` for the registered arm list was written inside a double-quoted `ssh`
@@ -112,4 +112,4 @@ Receipts (`receipts/p99-5090-1/`):
 - the teardown proof;
 - `SHA256SUMS` over every file the box wrote.
 
-The launcher's receipt and ledger row are in the receipt store (adertha-receipts `da36945`).
+The launcher's receipt and ledger row are in the receipt store (the receipt store `da36945`).

@@ -6,9 +6,9 @@ Pre-registration: [DQ1-PREREG.md](DQ1-PREREG.md). Work item: #1083.
 
 | | |
 |---|---|
-| box | RTX 5090 (driver 595.71.05, PCIe gen max 4, width 16), AMD EPYC 7C13, Vast verified-secure, instance redacted-69913267 |
+| box | RTX 5090 (driver 595.71.05, PCIe gen max 4, width 16), AMD EPYC 7C13, a rented host, instance redacted-69913267 |
 | software | torch 2.8.0+cu128, CUDA 12.8, triton 3.4, bitsandbytes 0.50.2, grouped-nf4-gemm 0.39.0 `a5edec87` (tripwire) |
-| launch | e4b `5ed6ba45` (#1084's merge), adertha `abb8b907`, `bench/tc1/tc1_drive.sh` + `dq1_run.sh` |
+| launch | e4b `5ed6ba45` (#1084's merge), the launcher `abb8b907`, `bench/tc1/tc1_drive.sh` + `dq1_run.sh` |
 | cost / wall | $0.067 actual (receipt `cost_usd.actual`); allocation 03:05:19Z → destroy 03:11:00Z; census ≈ 3 min |
 | teardown | `vast-destroy` HTTP 200, instance absent from the listing afterwards (`teardown-proof.json`) |
 | evidence | [`receipts/dq1-5090-1/`](receipts/dq1-5090-1/) (`SHA256SUMS`); launcher receipt + ledger row in the receipt store, commit `aae1719c` |
@@ -64,7 +64,7 @@ warm-up, and nothing else, before run 2:
 |---|---|
 | box | RTX 5090 (driver 595.84, power limit 575 W, PCIe gen max 4, width 16), AMD EPYC 7B13. A different machine from run 1 (`avoid_vast_machine_receipts`). |
 | software | torch 2.8.0+cu128, CUDA 12.8, triton 3.4, bitsandbytes 0.50.2, grouped-nf4-gemm 0.39.0 `a5edec87` (tripwire) |
-| launch | e4b `b99ebefd` (#1103's merge), adertha `abb8b907` |
+| launch | e4b `b99ebefd` (#1103's merge), the launcher `abb8b907` |
 | cost / wall | $0.102 actual; allocation 07:37:03Z → destroy 07:47:38Z |
 | teardown | `vast-destroy` HTTP 200, instance absent from the listing afterwards |
 | evidence | [`receipts/dq1-5090-2/`](receipts/dq1-5090-2/) (`SHA256SUMS`); launcher receipt + ledger row in the store, commit `a737cf91` |

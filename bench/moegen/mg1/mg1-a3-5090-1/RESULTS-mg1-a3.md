@@ -18,9 +18,9 @@ registered in #1085 before its box). Work item experts4bit-qlora#1049. Read 2026
 
 | run | box | outcome | cost |
 |---|---|---|---|
-| `mg1-a3-5090-1` | RTX 5090, machine 145701 (EPYC 7B13) | **the reading.** Install, tripwire, the recurrent kernels (mamba-ssm, causal-conv1d, flash-linear-attention) and the 67 GB fetch were OK. The runner printed `AMENDMENT 3 SHAPE (registered)`, the fused arm exited 0, and the `P2 census` line is in [`summary.txt`](summary.txt) ([census](receipts/qwen3_5_p2_dgrad.json), [arm receipt](receipts/qwen3_5_train_fused.json), [arm log](logs/run_qwen3_5_fused.log), [launch.json](launch.json)) | $0.803 |
+| `mg1-a3-5090-1` | RTX 5090, a host (EPYC 7B13) | **the reading.** Install, tripwire, the recurrent kernels (mamba-ssm, causal-conv1d, flash-linear-attention) and the 67 GB fetch were OK. The runner printed `AMENDMENT 3 SHAPE (registered)`, the fused arm exited 0, and the `P2 census` line is in [`summary.txt`](summary.txt) ([census](receipts/qwen3_5_p2_dgrad.json), [arm receipt](receipts/qwen3_5_train_fused.json), [arm log](logs/run_qwen3_5_fused.log), [launch.json](launch.json)) | $0.803 |
 
-Machine 145701 is the host that MG1's train anchor refused on the reading's first draw (`h2d.self_pair` 1.0321). Amendment 3
+The host is the one that MG1's train anchor refused on the reading's first draw (`h2d.self_pair` 1.0321). Amendment 3
 skips the anchor by registration, because P8 is an engagement count, not a timing, so the refusal does not bear on this
 reading. It does mean the arm's time below is not comparable with anything.
 
@@ -37,7 +37,7 @@ reading. It does mean the arm's time below is not comparable with anything.
 ## The arm's other numbers (informational, never a verdict)
 
 This box has no anchor and no reference arm, so nothing here is a parity verdict, a timing position or a cross-box ratio.
-- **Same as the reading's fused arm on machine 151350:** `init_sha` `e140b408…`, 463,093,760 trainable parameters and a peak of
+- **Same as the reading's fused arm on a host:** `init_sha` `e140b408…`, 463,093,760 trainable parameters and a peak of
   27.73 GB.
 - **Different:** 1.187 s/step against 0.377 (a different host, outside the anchor band). Train loss 3.0123 → 0.2496 against
   3.0071 → 0.2538; held-out eval 3.0009 → 0.3129 against 2.9995 → 0.2751.

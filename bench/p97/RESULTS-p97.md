@@ -93,9 +93,9 @@ why it was replaced before any data.
 
 ## Box and cost
 
-- **`p97-prove-1`:** one RTX 5090 (sm_120), Vast instance redacted-35b6b0ea, **$0.0221**, OK, PROVED; destroyed at
+- **`p97-prove-1`:** one RTX 5090 (sm_120), rented instance redacted-35b6b0ea, **$0.0221**, OK, PROVED; destroyed at
   2026-10-02T21:47:25Z, instance absent.
-- **`p97-5090-1`:** one RTX 5090 (sm_120, driver 580.95.05, 32,607 MiB), Vast machine 142284, instance redacted-1d1ad3cc, AMD
+- **`p97-5090-1`:** one RTX 5090 (sm_120, driver 580.95.05, 32,607 MiB), a rented host, instance redacted-1d1ad3cc, AMD
   EPYC 7663; image `pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel`. **$0.2489**, 1,583 s, OK.
   - The fetch ran about 240 MB/s (authenticated, 8 workers) against the single-stream probe's 38.6 MB/s.
   - Destroyed at 2026-10-02T22:15:43Z, instance absent.
@@ -103,4 +103,4 @@ why it was replaced before any data.
 
 Receipts (`receipts/p97-5090-1/`): the two records, `verdict.json`, `summary.txt`, `forensics.txt`, `versions.txt`,
 the premise, box and fetch logs, the teardown proof, and `SHA256SUMS` over every file the box wrote. The launcher's
-`receipt.json` files and the ledger rows are in the receipt store (adertha-receipts `3574dce`, `b7f7102`).
+`receipt.json` files and the ledger rows are in the receipt store (the receipt store `3574dce`, `b7f7102`).

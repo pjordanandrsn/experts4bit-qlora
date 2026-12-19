@@ -231,7 +231,7 @@ toward nothing.
 
 ## Budget
 
-- **One RTX 5090** (Vast verified/secure, cc 12.0, at least 160 SMs), at most USD 1.05/h including a 250 GB disk (the
+- **One RTX 5090** (rented, cc 12.0, at least 160 SMs), at most USD 1.05/h including a 250 GB disk (the
   box's floor is 220 GB: the 93 GB checkpoint, its NF4 snapshot and arena, the reference log-probs), host RAM at least
   60 GiB, download at most USD 0.011/GB. No power floor: the read is a ratio inside one box, and the power limit is
   recorded. The pin is the cheapest passing offer not pinned by another lane (the market rule), with the download
@@ -395,3 +395,5 @@ Fetched to the run directory's `p231/` and committed to `bench/p231/receipts/<ru
   store.
 
 `RESULTS-p231.md` is written from those files.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

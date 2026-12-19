@@ -4,27 +4,27 @@ Pre-registration: [`../../tc1/TC1C-PREREG.md`](../../tc1/TC1C-PREREG.md) — TC1
 (`TC1_GPU_CLASS="H100 NVL"`), the same harness at e4b `09b0f6a` (0.38.1; `experts4bit/` byte-identical to TC1's 079a422),
 grouped-nf4-gemm `846b512`, the same tokens (sha `bfc742f67e37`), the same per-slot init (`f7832488926eda91`), fp32 adapters in both
 frameworks, Unsloth 2026.9.14 on torch 2.12.1+cu130 with `grouped_mm` engaged on every step. Receipts: `receipts/tc1c-h100-2/`
-(private store `receipts/experts4bit-qlora/2026-10-02/tc1c-h100-2/tc1/`); one box, Vast verified-secure instance redacted-cb233151
+(private store `receipts/experts4bit-qlora/2026-10-02/tc1c-h100-2/tc1/`); one box, rented instance redacted-cb233151
 (AMD EPYC 9534, 224 vCPU, 1.58 TB host RAM, driver 595.71.05), $4.88. The first draw (`tc1c-h100-1`) was refused at $0 before any
 instance existed (its manifest carried the 5090 pre-flight exclusion receipts, not same-class for an H100).
 
-## Amendment 9 (2026-10-05): the same-stack H100 box reads UNTESTED: e4b's draws 18 % and 29 % apart on a RunPod container given 18 vCPUs and run with 72 threads
+## Amendment 9 (2026-10-05): the same-stack H100 box reads UNTESTED: e4b's draws 18 % and 29 % apart on a rented container given 18 vCPUs and run with 72 threads
 
 Pre-registration: [`../../tc1/TC1C-PREREG.md`](../../tc1/TC1C-PREREG.md), amendment 9. TC1 amendment 25's same-stack family on one H100 NVL.
 Both frameworks run on torch 2.12.1+cu130 / transformers 5.5.0, 60 load-gated steps, e4b @ `1607441` (0.48.0), grouped-nf4-gemm `f127981`
 (0.41.0), Unsloth 2026.9.14. Read: [`RESULTS-tc1c-samestack-h100.md`](RESULTS-tc1c-samestack-h100.md); receipts
 [`receipts/tc1c-h100-22/`](receipts/tc1c-h100-22/).
 
-**The box.** `tc1c-h100-22` ran on **RunPod Secure**, not Vast: pod `lj6bxnvudzxiv7`, H100 NVL, Intel Xeon Platinum 8452Y (144 host CPUs, 18
-vCPUs allotted to the pod), driver 580.159.04, 141 GB RAM. It was the first lane to complete on the launcher's RunPod adapter.
+**The box.** `tc1c-h100-22` ran on a different provider's host: one pod, H100 NVL, Intel Xeon Platinum 8452Y (144 host CPUs, 18
+vCPUs allotted to the pod), driver 580.159.04, 141 GB RAM. It was the first lane to complete on the launcher's provider adapter.
 
-- No Vast H100 NVL qualified when it launched. `tc1c-h100-18` (Vast) failed pre-flight on a 150 GB overlay for a 320 GB order ($0.008).
-- `-19` and `-20` (RunPod) stopped because the image lacked `rsync` and then `git` (adertha-agents #169, #171; $0.29).
+- No rented H100 NVL qualified when it launched. `tc1c-h100-18` (the provider) failed pre-flight on a 150 GB overlay for a 320 GB order ($0.008).
+- `-19` and `-20` (the provider) stopped because the image lacked `rsync` and then `git` (a control-plane change, #171; $0.29).
 - `-21` was refused at $0 for lack of stock.
 - **Budget, disclosed:** the amendment registered a $2.80/h GPU ceiling. This pod's GPU rate was $3.19/h, run on the owner's direct go for
   the H100.
 - **Spend, disclosed:** the launcher booked $3.48 from billing records that covered 3,869 of the pod's 7,548 s. At its own rate the box cost
-  about $6.78. adertha-agents #174 makes such partial records book the estimate.
+  about $6.78. A control-plane change makes such partial records book the estimate.
 
 | arm | s/step, two draws | peak |
 |---|---|---|
@@ -36,10 +36,10 @@ vCPUs allotted to the pod), driver 580.159.04, 141 GB RAM. It was the first lane
   unset on every e4b receipt. Every arm is VALID.
 - **By amendment 9's rule nothing is quoted.** Amendment 8's 1.061 stays the H100 position of record.
 - **Why the e4b draws moved (a candidate, not a reading).** The lane sets `OMP_NUM_THREADS` to the host's physical cores. That was 72 here,
-  for a pod RunPod allotted 18 vCPUs (`runpod_vcpu_count` on the receipt), four threads per vCPU. Its load gate also read the host's load
+  for a pod the provider allotted 18 vCPUs (`runpod_vcpu_count` on the receipt), four threads per vCPU. Its load gate also read the host's load
   average, 7.5–42 over the standing attempts, where the gate is 6.0. e4b's step is host-bound and Unsloth's less so, and only e4b's draws
-  came apart. Both frameworks also stepped slower than amendment 8's Vast host (2.43 / 2.55 s): 2.6–3.6 s here. A lane that sizes its
-  threads to the container's allotment would separate the two causes. Whether Vast containers carry a CPU quota is not recorded on any box
+  came apart. Both frameworks also stepped slower than amendment 8's rented host (2.43 / 2.55 s): 2.6–3.6 s here. A lane that sizes its
+  threads to the container's allotment would separate the two causes. Whether the provider containers carry a CPU quota is not recorded on any box
   yet.
 
 ## Amendment 8 (2026-10-04): the H100 at default settings on 0.45.0 — e4b faster per step, Unsloth/e4b 1.061 (P24, P25, P26 HELD): the H100 position of record
@@ -47,7 +47,7 @@ vCPUs allotted to the pod), driver 580.159.04, 141 GB RAM. It was the first lane
 Pre-registration: [`../../tc1/TC1C-PREREG.md`](../../tc1/TC1C-PREREG.md), amendment 8. Amendment 7's box once more, the last re-ask under these rules.
 
 **The box.** `tc1c-h100-15`: an H100 NVL (instance redacted-ebee6820, AMD EPYC 9V84, driver 580.159.03), e4b 0.45.0's code (`3888fca`), grouped-nf4-gemm v0.37.0,
-nothing set, HF and axolotl skipped. Vast invoiced $2.44. Receipts: [`receipts/tc1c-h100-15/`](receipts/tc1c-h100-15/). Three earlier draws produced no box:
+nothing set, HF and axolotl skipped. The provider invoiced $2.44. Receipts: [`receipts/tc1c-h100-15/`](receipts/tc1c-h100-15/). Three earlier draws produced no box:
 `tc1c-h100-12` and `-14` were refused before any rental ($0; the first at a price that had risen to $3.01/h, the second on an exclusion
 receipt the launcher does not accept), and `-13` failed pre-flight on a 60 GB disk ($0.008). The guard ceiling was raised from $2.80/h to
 $3.10/h, a budget change, not a change to the box.
@@ -73,7 +73,7 @@ Unsloth with nothing set, at 2.93 GB more peak VRAM and about ×1.23 Unsloth's e
 Pre-registration: [`../../tc1/TC1C-PREREG.md`](../../tc1/TC1C-PREREG.md), amendment 7.
 
 **The box.** `tc1c-h100-11`: an H100 NVL (instance redacted-15f61771, AMD EPYC 9534, driver 595.71.05), e4b 0.45.0's code (`3171621`), grouped-nf4-gemm
-v0.37.0 (`71185d6`), nothing set: no `TC1_E4B_ENV`, `GNF4_TRAIN_GEMM` unset. HF and axolotl were skipped. Vast invoiced $2.15. Receipts:
+v0.37.0 (`71185d6`), nothing set: no `TC1_E4B_ENV`, `GNF4_TRAIN_GEMM` unset. HF and axolotl were skipped. The provider invoiced $2.15. Receipts:
 [`receipts/tc1c-h100-11/`](receipts/tc1c-h100-11/).
 
 | | e4b `fused_attn4_m` (default) | Unsloth `ckpt_unsloth_m` |
@@ -149,7 +149,7 @@ draw noise and Unsloth is EQUIVALENT. Held-out losses at N = 20: box R e4b 0.846
 
 Pre-registration: [`../../tc1/TC1C-PREREG.md`](../../tc1/TC1C-PREREG.md), amendment 5.
 
-**The box.** `tc1c-h100-8`: Vast instance redacted-60121085, H100 NVL (capability 9.0), torch 2.8.0+cu128. Vast invoiced $0.33: GPU $0.324,
+**The box.** `tc1c-h100-8`: rented instance redacted-60121085, H100 NVL (capability 9.0), torch 2.8.0+cu128. The provider invoiced $0.33: GPU $0.324,
 storage $0.007, download $0.001 for 4.4 GB. Receipts are in [`receipts/tc1c-h100-8/`](receipts/tc1c-h100-8/), with the per-config table
 in `FUSEDSWEEP.json`. The code was e4b `4ce22eb` and grouped-nf4-gemm `951a97f`. Token `fusedsweep`, with no model:
 [`../../tc1/fused_sweep.py`](../../tc1/fused_sweep.py) ran the same 128 unique recorded calls as amendment 3.
@@ -224,7 +224,7 @@ take about 0.8 s per step against the fused kernels' 1.42 s.
 
 Pre-registration: [`../../tc1/TC1C-PREREG.md`](../../tc1/TC1C-PREREG.md), amendment 3.
 
-**The box.** `tc1c-h100-5`: Vast instance redacted-0960c3cd, H100 NVL (capability 9.0), driver 595.71.05, torch 2.8.0+cu128, bitsandbytes 0.50.2,
+**The box.** `tc1c-h100-5`: rented instance redacted-0960c3cd, H100 NVL (capability 9.0), driver 595.71.05, torch 2.8.0+cu128, bitsandbytes 0.50.2,
 $0.31 invoiced: GPU $0.305, storage $0.007 (corrected 2026-10-04; the receipt's GPU-time figure was $0.21). Receipts in [`receipts/tc1c-h100-5/`](receipts/tc1c-h100-5/), with the per-call table in `ROUTEBENCH.json`. The code was e4b
 `69e7962` and grouped-nf4-gemm `4509307`. Token `routebench`: no model, no Unsloth venv.
 [`../../tc1/route_bench.py`](../../tc1/route_bench.py) replays the 128 unique fused-GEMM calls of e4b's training step from
@@ -260,7 +260,7 @@ it. This box quotes no position and changes no register row.
 
 Pre-registration: [`../../tc1/TC1C-PREREG.md`](../../tc1/TC1C-PREREG.md), amendment 2.
 
-**The box.** `tc1c-h100-4`: Vast instance redacted-11c38cfc on the same machine as amendment 1's box (AMD EPYC 9534, H100 NVL, driver
+**The box.** `tc1c-h100-4`: rented instance redacted-11c38cfc on the same machine as amendment 1's box (AMD EPYC 9534, H100 NVL, driver
 595.71.05), $2.97 invoiced: GPU $2.89, storage $0.07, download $0.02 for 73.6 GB (corrected 2026-10-04; the receipt's GPU-time figure was $2.80). Receipts in [`receipts/tc1c-h100-4/`](receipts/tc1c-h100-4/). It used TC1c's token. Every e4b arm ran with
 `TC1_E4B_ENV="E4B_MOE_KEEP_LAYERS=all NF4_QLORA_COMPACT_DELTA=1 GNF4_HOST_REUSE=1"`. In each of the 48 decoder layers attention alone
 is checkpointed, and the MoE activations are kept rather than recomputed; gradients are identical by construction. HF and axolotl
@@ -292,7 +292,7 @@ peak memory: e4b keeps 34.08 GB here against Unsloth's 24.27 GB. The 5090 measur
 
 Pre-registration: [`../../tc1/TC1C-PREREG.md`](../../tc1/TC1C-PREREG.md), amendment 1.
 
-**The box.** `tc1c-h100-3`: Vast instance redacted-f05760d7, AMD EPYC 9534, H100 NVL, driver 595.71.05, $4.42 invoiced: GPU $4.30, storage $0.10, download $0.02 for 73.6 GB (corrected 2026-10-04; the receipt's GPU-time figure was $4.33). Receipts in
+**The box.** `tc1c-h100-3`: rented instance redacted-f05760d7, AMD EPYC 9534, H100 NVL, driver 595.71.05, $4.42 invoiced: GPU $4.30, storage $0.10, download $0.02 for 73.6 GB (corrected 2026-10-04; the receipt's GPU-time figure was $4.33). Receipts in
 [`receipts/tc1c-h100-3/`](receipts/tc1c-h100-3/). The token is the same as before. e4b `e1837cf` carries every default from TC1
 amendments 10–15 (#945's single-read grouping and pinned ring, the trimmed LoRA delta, the cost tile rule, the fused RMSNorm and rotary),
 and grouped-nf4-gemm is at `00929a4`. No environment variables were set. The comparator was unchanged: Unsloth 2026.9.14, torch

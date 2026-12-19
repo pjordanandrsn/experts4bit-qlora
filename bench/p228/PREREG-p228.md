@@ -114,7 +114,7 @@ called through `router_linear`. The bench therefore times e4b's real pinned path
 
 ## Budget and the fit
 
-- **One RTX 5090 on Vast**, rented directly.
+- **One RTX 5090 on the provider**, rented directly.
   - A host with a recorded power cap of at least 575 W, read again on the box (rc 17 below it).
   - The pin and the expected and worst cost go on the bus before the create.
   - rent-watch is armed at the create (`--until`), and teardown is verified.
@@ -317,3 +317,5 @@ P227's and P229's Amendment 4, in its final form, for this lane.
   rsync fails. Where rsync is installed, the test also runs the drive's own flags on a tree holding a file link and a
   directory link, and asserts that neither arrives.
 - Decided pre-data: no P228 box has read.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

@@ -6,7 +6,7 @@
 # / TP_DONE.<nonce> at the end -- a refusal writes them too. Six arms, one process each, palindrome R S S0 S0 S R; the
 # rule is DQ3's reducer. The link gate reads nvidia-smi's pcie.link.gen.max / width.max (the negotiated maximum; the
 # CURRENT generation idles at 1), then dq5_link_gate.py reads the width actually negotiated under a pinned copy
-# (width.max is only what the slot CAN do); anything but gen 4 / x16 is rc 19 -- deliberately NOT one of the codes adertha
+# (width.max is only what the slot CAN do); anything but gen 4 / x16 is rc 19 -- deliberately NOT one of the codes the launcher
 # admits as machine evidence (13/14/17/18): a gen-5 host is a good host, just outside this lane's band. The pinned-H2D
 # probe is descriptive and never refuses. Nothing here creates, destroys or approves compute.
 set -uo pipefail

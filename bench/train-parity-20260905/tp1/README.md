@@ -24,7 +24,7 @@ keyed by model_type: quantize / reference_train / fast_train / batched_train / n
 `model_families` is exactly the families whose `fast_train` is `supported`. (3) `granitemoe.fast_train` is decided by
 the tp1b re-run only; `batched_train` is `supported` (PASS). No gate, threshold or fixture text changed.
 
-**Box:** Vast.ai instance **redacted-0cc9db7c**, RTX 5090 (sm_120, driver 595.84, 32607 MiB, power limit 550 W, PCIe gen 4 ×16)
+**Box:** rented instance **redacted-0cc9db7c**, RTX 5090 (sm_120, driver 595.84, 32607 MiB, power limit 550 W, PCIe gen 4 ×16)
 on an AMD EPYC 7Q83 64-core host (128 CPUs, 251.5 GiB; [`forensics.txt`](forensics.txt) is the lane script's probe at
 install; the per-receipt `env.host` block carries the GPU UUID, bus id, VBIOS and the instance id). **Train-anchor class
 `pcie-full/launch-fast`** ([`anchor.json`](anchor.json), gate log [`logs/anchor_gate.log`](logs/anchor_gate.log):
@@ -97,7 +97,7 @@ families.
 ## The five amendments, and why (each dated in the private record before the data it touches)
 
 1. **Amendment 1 (07:05Z, before any data) — the first box's link.** The queue fired on bo7's `TP_DONE` at 07:00:27Z
-   and rented Vast **redacted-23746f9b** (machine 37675). It passed the renter's 15-s pre-flight at 20 MB/s (bo7's 15 MB/s floor)
+   and rented the provider **redacted-23746f9b**. It passed the renter's 15-s pre-flight at 20 MB/s (bo7's 15 MB/s floor)
    but sustained **10.4 MB/s** on a 20-s range read of a Qwen3 shard while the install ran: at that rate Qwen3 (60 GB),
    Gemma-4 (52 GB) and Mixtral (93 GB) would have died by their fetch alarms — three of six families lost before a step.
    Decision at install time, nothing measured: lane stopped, instance destroyed by the label-guarded teardown (proven

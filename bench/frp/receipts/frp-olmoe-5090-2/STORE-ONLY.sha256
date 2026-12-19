@@ -1,0 +1,49 @@
+# frp-olmoe-5090-2: kept only in the private receipt store, byte-exact; receipts are never rewritten.
+# sha256, then the file's path within this run's receipt.
+
+# the installed-package list (pip freeze): kept with the receipt, not in the public tree
+524d34306bf2cb876f1e6d5ea569b7aa221a676751bb1031123e5a59bb953983  versions.txt
+
+# carries carriage returns from the download's progress output
+f38a9c7ab112d47db903321efc71c99dc70f9bea8566fe7dc5b74bdf13001849  logs/fetch.log
+
+# the run's markers
+9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa  TC1_EXIT_CODE.fef63431d6d8d6eca3d429f2ada7643525cd08f663fe746b239b1ef8a2ffcdfa
+ff3c0c68ae47c4c16fc37aecc616e8f66d04d371129152d54c5cb1bb9f9220c2  TC1_RUN_NONCE
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  TC1_SUCCESS.fef63431d6d8d6eca3d429f2ada7643525cd08f663fe746b239b1ef8a2ffcdfa
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  TP_DONE.fef63431d6d8d6eca3d429f2ada7643525cd08f663fe746b239b1ef8a2ffcdfa
+
+# the shared driver's manifest of the five domain datasets: this lane reads none of them
+38b3508f2d0bb51c7217cfd6768a4866a5b300a158631a7803016c1f9883a9e3  ds_manifest.json
+
+# the staged data slice, alpaca train[:400]: its sha256 is the registration's, and the box checked it before the
+# fetch (summary.txt's FRP_DATA line)
+68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5  data.json
+
+# Python's bytecode cache of staged code, written on the box when the processes imported it
+3cbb8bfab21c6309fc159c816ea0ee78c44ef66c6dc0e4d5bc6b931898b9065a  __pycache__/frl_router.cpython-311.pyc
+da754860b1d91afbe2af7554b2ec6361b4160a49bc3d01d653981a6c7372cb99  __pycache__/frp_reduce.cpython-311.pyc
+47cbf577601f3cba72b0b105fdc0d5902fb330513b079f943992ecaa2bc12256  __pycache__/p140_box.cpython-311.pyc
+4ead96fb7b70df29dfccc07e7e7ef65f079f7069e78b2ad8255039de6bf35ffb  __pycache__/xfr_box.cpython-311.pyc
+f4af5373fcca6803acb414fa21f9f88be01cf77a0e203318a8b380cfb5dbbb9d  __pycache__/xmb_box.cpython-311.pyc
+b8c9143bb201fffccf142093f101467d360669edeb2afa2604530d7149e39263  __pycache__/xnf_box.cpython-311.pyc
+c30d197cbc81f965f4df8190b6a8996392f1e120882f22a06398676d44418c1a  __pycache__/xnf_reduce.cpython-311.pyc
+
+# staged copies of committed code, each with the bytes of its file at the launch commit 5da94d99 and in this tree
+d7626f7760fd7a8fdf17f2a14120f930ddf80514c97b68bede4062f6738b8d7d  frl_router.py
+7c6653bf6dd94c307112567638f2dcc0905b71cbde5667cf3ca859f5f6793544  n9_datasets.py
+47e887de17a3827e503199a4fba18464f7012290d23e81d0a5ed2b82cde7368a  p140_box.py
+434c77c17720944e5564706f4615742f9fdc675e1a9ac57b51c3e2efbffe17c0  tc1_arm.py
+81d4f25c117016a8f205f52718bc34fd249559b95c7724bd6ebc216d517259ea  tc1_reduce.py
+7f00c93dbc74953fa7ae105945705947efaa77ba782943d9f4f3c486f4de86ba  tc1_run.sh
+34761911c2a6986bffbcb72d3ebb5ce56d54834bb2285fec8a6f0b996562535d  tp4_alpaca.py
+eda30bfff5c4a56a0bd5d7bddce50483f9b9b74dd209cdd67223abc3d538b64e  xfr_box.py
+ca889a865a149f7175f6a127320bea49a9fa84ea5a6c7868d9efde6de975dfd2  xmb_box.py
+5e0f89ae56f384504db50f4f3426fd31164b16d5ed65435a508e0048b1acfcfd  xnf_box.py
+219302d3e5dbc5be63494533054c0181e0c76d881c38e97705977fbdd6ea4e4d  xnf_reduce.py
+
+# staged copies of this lane's kit: each is the file of that name in bench/frp/ of this tree, byte for byte, as at
+# the launch commit 5da94d99 (registration/frp); tests/test_frp_results.py checks them against the tree
+48e66d3d73260f474ae203f58e90392d716bfc1266b6636205e29b8f28df0a96  frp_box.py
+48b3c78fd9a03733adc8b5cd9a002bf1cf22b2e924bf43418cc1e2c577418085  frp_reduce.py
+38c7071a98c4aa9f2464d6b12040263cd05ffbe0bb26d23cda47ad54715ded11  frp_run.sh

@@ -151,7 +151,7 @@ Two rentals, in order. The guard exceeds one hour, so the compute rule requires 
 
    No model. At most three attempts (≤ $0.45).
 2. **`p82-5090-<n>`**: only after a proof returns rc 0 with its receipts fetched.
-   - One RTX 5090, Vast verified/secure, image `pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel`, ≥ 200 GB of disk.
+   - One RTX 5090, rented, image `pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel`, ≥ 200 GB of disk.
    - **Guard 3.0 h at ≤ $0.75/h (≤ $2.25).**
    - P81 used 2.23 h of 2.5 on a slow host: its build took 97 min against P70's 29. This lane adds two K8 arms of about
      5–8 min each. The 1,500 s first-calibration-chunk watchdog still ends a host that cannot build (rc 30).
@@ -183,7 +183,7 @@ It is not a reading.
 
 ## Receipts
 
-`receipts/experts4bit-qlora/<date>/p82-{prove,5090}-<n>/` in the adertha receipt store:
+`receipts/experts4bit-qlora/<date>/p82-{prove,5090}-<n>/` in the receipt store:
 
 - The launcher's `receipt.json` and `teardown-proof.json`.
 - The fetched `p82/`: `p82_{A1,B1,B2,A2,P}.json`, `k8_{K32,K16}.json`, every `*.router.json`, `verdict.json`,
@@ -191,3 +191,5 @@ It is not a reading.
   `logs/` and `work/bake.json`.
 
 The read lands as `bench/p82/RESULTS-p82.md` with the small receipts.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

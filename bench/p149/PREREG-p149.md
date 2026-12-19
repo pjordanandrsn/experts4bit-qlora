@@ -80,7 +80,7 @@ not run.
   host-limited power-cap code, P61's pattern) before the install. An unreadable limit refuses (15). Within-host ratios
   partly cancel a cap, but nothing else would carry that confound into a FLIP, and a host refusal costs cents.
   - Every record carries `power.limit`, `clocks.max.sm` and the enforced limit.
-  - At the pin, the host registry's caution machines are skipped (machine 40521 is marked for a 400 W cap).
+  - At the pin, the host registry's caution machines are skipped (a host is marked for a 400 W cap).
 
 ### Box K (`p149k-5090-N`): the kernel premise, P148's form at Mixtral's shapes
 
@@ -322,7 +322,7 @@ VOIDs the reading: strike two, which stops the lane.
   reduce report and go on, so one dry finds every fault. rc 0 when there is none, else 29.
 - **An INSTRUMENT run: never a reading and never a strike.** If it finds a fault, the fix is checked at USD 0 where
   possible, then the next dry id runs.
-- **Host and cost:** ONE Vast RTX 5090 (per-second billing) at the box's floors, except a 60 GB disk, at Amendment 2's
+- **Host and cost:** ONE rented RTX 5090 (per-second billing) at the box's floors, except a 60 GB disk, at Amendment 2's
   rate form, from main after this kit merges.
 - **The dry table (s):**
 
@@ -413,7 +413,7 @@ A NO_FLIP keeps the lever opt-in.
 
 ## The boxes and the run
 
-- **Host:** one RTX 5090 per box, Vast verified/secure, at most $0.85/h including the disk, under the market rule's pin
+- **Host:** one RTX 5090 per box, rented, at most $0.85/h including the disk, under the market rule's pin
   (up to three stable machines, walked on `no_such_ask`). Caution machines are skipped at the pin, and the power floor is
   checked on the box.
 - **Pins:** e4b at each kit's merge; torch 2.8.0+cu128, triton 3.4.0, transformers 5.17.0, bitsandbytes 0.50.2.
@@ -470,3 +470,5 @@ A NO_FLIP keeps the lever opt-in.
    compares the arms at the same slots. Prefill TTFT is reported, never ruled.
 4. **Q is ruled at decode,** through the served KV path with graphs on, at the kernels that make the speed, with
    engagement asserted. Prefill-Q is reported as continuity, and SANE stays the function check.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

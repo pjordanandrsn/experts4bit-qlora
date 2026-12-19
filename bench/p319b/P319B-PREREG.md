@@ -1,7 +1,7 @@
 # P319b — where the sm_120 divergence is, given that it is not the dot
 
 **Lane:** P319b · **Work:** grouped-nf4-gemm#319 · **Registered:** 2026-09-21
-**Box:** one RTX 5090, vast verified-secure · **Estimate:** 0.5 h × $0.66/h =
+**Box:** one RTX 5090, rented · **Estimate:** 0.5 h × $0.66/h =
 **$0.33** · **Guard:** 0.5 h (under the one-hour line; no proving run)
 **Prior spend on this work item today:** p319-f32prec-1, **$0.0669 actual**.
 
@@ -77,3 +77,5 @@ tensor-core dot).
 
 Change a default, widen a tolerance, or publish a claim about the fp8 serving
 path that rests on round 1's probe rather than on C1.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

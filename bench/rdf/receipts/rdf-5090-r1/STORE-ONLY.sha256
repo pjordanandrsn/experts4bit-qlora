@@ -1,0 +1,49 @@
+# rdf-5090-r1: kept only in the private receipt store, byte-exact; receipts are never rewritten.
+# sha256, then the file's path within this run's receipt.
+
+# the instance's id at the provider: an identifier, never in the public tree
+6e99b4cb6a514a68c75d862e630d01a5d2235acf03900993d21598139d4baed4  INSTANCE_ID
+
+# the installed-package list of both venvs (pip freeze): its numpy lines carry a conda build path under a home
+# directory, which the public tree's path rule refuses on an added line. The versions that matter are in every
+# segment record's `versions` and in the two tripwire lines
+dcd20d9b7f88a6f5356a522a77d7b5fad735b47114d9317022034fd13e180f8e  versions.txt
+
+# carries carriage returns from the download's progress output
+f8a79e13a44d16371e77a1c81fef203ed32213bf7a494c27884850ba8a8d972c  logs/fetch.log
+
+# the run's markers
+209e2c13aa061363ee44b0234b8ff692427c8d692fda62f705abc43fb4004653  RDF_RUN_NONCE
+9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa  RDF_EXIT_CODE.9b54f8385e6b9574fb73a6b6e0ecb48756e3e796da4a8b7725c2b5d78dc05ce4
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  RDF_SUCCESS.9b54f8385e6b9574fb73a6b6e0ecb48756e3e796da4a8b7725c2b5d78dc05ce4
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  TP_DONE.9b54f8385e6b9574fb73a6b6e0ecb48756e3e796da4a8b7725c2b5d78dc05ce4
+
+# the staged data slice, alpaca train[:400]: its sha256 is the registration's, and the box checked it before the
+# fetch (summary.txt's RDF_DATA line)
+68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5  data.json
+
+# staged copies of committed code, each with the bytes of its file in this tree; tests/test_rdf_results.py checks them
+# same bytes: bench/p140/p140_box.py
+47e887de17a3827e503199a4fba18464f7012290d23e81d0a5ed2b82cde7368a  p140_box.py
+# same bytes: bench/common/host_facts.py
+a7acfa7ed6425b5f0dd0c30ad1f4e43701ac9cb6969668dc7fa38ab01bbe1077  host_facts.py
+# same bytes: bench/rdh/provenance.py
+dc82cf9fecd01c4875d6302fa73c98bb770ef58829a1e0c7f22b819454750216  provenance.py
+# same bytes: bench/rdh/rdh_box.py
+7e6eb733e34dcbb1b88d6ea513e0ac777f42b7ca913ffa6711aca29c0c080997  rdh_box.py
+# same bytes: bench/rdh/rdh_reduce.py
+3a485426f5e0dd693b9f427c4a9bfca6e61d5464c43f55c6f0e5e909bd3aa34d  rdh_reduce.py
+# same bytes: bench/rdh/rdh_venv.sh
+d94f90853b339fa585683ad76322af15c66a3fc07d84439ee2a68d12a53aa536  rdh_venv.sh
+# same bytes: bench/rdh/release_proof.py
+aff3fc80db8d35bbf94a9aaeed125c9d424cfe93bf16eb0e6868b6f9d03f13e0  release_proof.py
+# same bytes: bench/rdf/rdf_reduce.py
+9ba1ee16f432ef7680c7cc1c98a3c19def6f3769b39d37b861a10980e9de817d  rdf_reduce.py
+# same bytes: bench/rdf/rdf_rss_sampler.py
+6c7e918fd0fab669a832fa0d81bf89bbc328174245a3f066bec51cd4d0efe91b  rdf_rss_sampler.py
+# same bytes: bench/rdf/rdf_run.sh
+26e5bb24ade4b4d01f2c57a21e52edbc1047f31cf6d49a2d91a36e8fdc2aa102  rdf_run.sh
+# same bytes: bench/rdf/rdf_seg.py
+c494ac40b031cc6c956102147746bc1fe08407f550db0ce7d54d22953b4cccfa  rdf_seg.py
+# same bytes: bench/rdf/staged.sha256
+bbc38c5c163ef9ec201828bd44376f344f74afe37c6d5facf3769d6728a81746  staged.sha256

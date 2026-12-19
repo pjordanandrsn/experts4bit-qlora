@@ -8,7 +8,7 @@
   "expected_result": "receipts .../rfm-qwen36-5090-1/tc1/: the rfm tripwire and family lines, the fetch decoder line, receipts/route_{R,C}_{1,2}.json each with its family block, rfm_family.env, rfm_verdict.json, summary.txt, versions.txt, forensics.txt, logs/.",
   "success_criteria": "the tripwire passes, the four processes run, the reducer writes rfm_verdict.json; the receipts are fetched and the box is torn down.",
   "failure_criteria": "a staged family file the kit refuses, an e4b commit other than the launch commit, another transformers or bitsandbytes, or a router other than the family table's lines (box rc 9); less than 110 GB free (13); the br decoder check, or the model fetch after 3 attempts (10), the dataset (30), a failed R1 (32) or fewer than four receipts (11), which the driver reports as 26; dud box; the deadline.",
-  "provider": "vast:verified-secure",
+  "provider": "__FILLED_AT_LAUNCH__ (the provider and any host pins or exclusions are private: the launch manifest, never committed)",
   "gpu": "RTX 5090",
   "image": "pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel",
   "usd_per_hour": 1.0,

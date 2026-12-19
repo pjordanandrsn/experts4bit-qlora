@@ -262,7 +262,7 @@ uses one id under the current launcher (bench/common rule 3), and counts toward 
 ## Budget
 
 As P231's registration.
-- **One RTX 5090** (Vast verified/secure, cc 12.0, at least 160 SMs), at most USD 1.05/h including a 250 GB disk (the
+- **One RTX 5090** (rented, cc 12.0, at least 160 SMs), at most USD 1.05/h including a 250 GB disk (the
   box's floor is 220 GB), host RAM at least 60 GiB, download at most USD 0.011/GB. No power floor: the read is a ratio
   inside one box, and the power limit is recorded. The pin is the cheapest passing offer not pinned by another lane
   (the market rule), with the download screen's registry readings as the tie-breaker.
@@ -348,3 +348,5 @@ Fetched to the run directory's `p234/` and committed to `bench/p234/receipts/<ru
   carry the card's identity).
 
 `RESULTS-p234.md` is written from those files.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

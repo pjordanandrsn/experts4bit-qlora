@@ -180,7 +180,7 @@ def test_the_rehearsal_gate_asserts_the_lanes_memory_direction():
 
 
 def test_an_out_of_band_link_is_rc_19_not_an_admitted_code(tmp_path):
-    """#1216: a gen-4 5090 is a good host outside this lane's band; 13 is admitted as machine evidence by adertha and
+    """#1216: a gen-4 5090 is a good host outside this lane's band; 13 is admitted as machine evidence by the launcher and
     would exclude it from other lanes' searches, so out of band is 19, before any install."""
     rc, w = _run_box(tmp_path, "NVIDIA GeForce RTX 5090, 4, 16", probe_rc=0)
     assert rc == 19 and not (w / "reached").exists() and not (w / "REFUSAL").exists()

@@ -171,7 +171,7 @@ comparable and LARGE regardless of the ladder.
 - **P3b — a third outcome, registered because the reducer must not fold it into
   either of the two above.** Every rung may land INSIDE the band, i.e. the standing
   0.08257 does not reproduce on this box at all. The standing row was measured on
-  one rented box (Vast redacted-11ed5d06) and this is a different draw. **That reading is a
+  one rented box (host redacted-11ed5d06) and this is a different draw. **That reading is a
   result about the standing row's reproducibility and is NOT evidence that anything
   was fixed**; it would leave #558 open and needing a third draw. The reducer
   reports it as `DID-NOT-REPRODUCE`, separately from `MIXED`.
@@ -246,7 +246,7 @@ nuisance, and its number would have been uninterpretable.
 
 ## Cost, caps and authorization
 
-One RTX 5090, Vast verified/secure, at the standing $0.69/h ceiling. Four arms plus
+One RTX 5090, rented, at the standing $0.69/h ceiling. Four arms plus
 their prologues (e4b#548 is open about the ~30-minute prologue, which dominates:
 the training itself is roughly 1 + 14 + 3 + 14 minutes) ≈ **3.5 h ≈ $2.42**,
 inside the ≤$3 authorised for this lane and well inside the $35/run cap. Guard 4 h,
@@ -276,7 +276,7 @@ The go/no-go on the registered draw is a reading of the printed number. Both bra
 of that reading were driven on CPU against synthetic 188 / 64 / 30 GiB boxes before
 this merged.
 Authorization: the owner's standing directive for the training/throughput campaign
-(adertha-agents#110), which covers rented pods within the caps.
+(a control-plane change), which covers rented pods within the caps.
 
 Teardown proven by the launcher; receipts under
 `receipts/experts4bit-qlora/2026-09-21/<run-id>/`, read by `bench/p56/p56_reduce.py`
@@ -352,3 +352,5 @@ stand unscored. Draw 2 runs the same registered arms on the fixed harness.
 
 **Spend:** $0.0086 (proving) + $0.2863 (this draw) = $0.2949 against the ≤$3 authorised
 for the lane, leaving the redraw inside it.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.

@@ -1,6 +1,6 @@
 # P45 — WHERE A TRAINING STEP'S TIME GOES: the host-side census of e4b's Qwen3 field-recipe step, beside Unsloth's (pre-registered 2026-09-19, before any box is rented)
 
-Work item: adertha-agents#110 (throughput + training campaign). Lineage: P43 T1 (`bench/p43/P43-PREREG.md`, read of 2026-09-19): at the field fixture (Qwen3-30B-A3B, alpaca, seq 2048, mb2 × accum 4, r 16, adamw_8bit) e4b's `fused_attn4` arm trains at **29.30 s/step with the GPU 16 % busy at 113 W from step 0 to 19** (`p43-t1-qwen3-2`); the int4 attention is not the tier (P2), nothing autotunes (P3), and neither the RAMP nor the CLIFF the T1 rule was written for appeared. The curve asks a question the rule did not: **what is the host doing for the other 84 % of the step?** This lane instruments that and nothing else. No kernel, default, gate or registered number changes.
+Work item: a control-plane change (throughput + training campaign). Lineage: P43 T1 (`bench/p43/P43-PREREG.md`, read of 2026-09-19): at the field fixture (Qwen3-30B-A3B, alpaca, seq 2048, mb2 × accum 4, r 16, adamw_8bit) e4b's `fused_attn4` arm trains at **29.30 s/step with the GPU 16 % busy at 113 W from step 0 to 19** (`p43-t1-qwen3-2`); the int4 attention is not the tier (P2), nothing autotunes (P3), and neither the RAMP nor the CLIFF the T1 rule was written for appeared. The curve asks a question the rule did not: **what is the host doing for the other 84 % of the step?** This lane instruments that and nothing else. No kernel, default, gate or registered number changes.
 
 ## Instrument
 
@@ -51,3 +51,5 @@ recorded, not repaired after the fact).
 ### Amendment 2 (2026-09-19 ~07:20Z) — P4 stopped under the STOP rule
 
 The Unsloth comparator's redraw `p45-unsloth` was NOT_RUN (the box never reached the lane) and its second draw `p45-unsloth-2` again NOT_RUN: two host draws on the same lane → stop and report, as registered. **P4 is NOT READ**; P1, P3, P5 hold and P2's read stands (`RESULTS-p45.md`). The comparator question rides on the tp4 H2H re-run that P46's decision rule already requires; it is not redrawn here.
+
+2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.
