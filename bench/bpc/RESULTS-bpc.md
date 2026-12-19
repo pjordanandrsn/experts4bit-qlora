@@ -1,4 +1,4 @@
-# BPC read: a 512 B upload does not wait for the expert prefetch copy (A1 FALSIFIED), but a 64 KiB one waits for all of it, and 16 MiB pieces do not let it in
+# BPC, void for citation: a 512 B upload did not wait for the expert prefetch copy (A1 FALSIFIED), but a 64 KiB one waited for all of it, and 16 MiB pieces did not let it in
 
 Registered in [`BPC-PREREG.md`](BPC-PREREG.md), with [Amendment 1](BPC-PREREG-AMENDMENT-1.md); the work item is #2298. The
 registration was pushed alone on the protected branch `registration/bpc` (`d4d09380`) before the kit and any box, and
@@ -14,13 +14,17 @@ for the whole 340 MB copy, so compute stalls for the copy anyway. BPC asks, on o
 - **Part B** (P140's step, two processes): does BPF with 16 MiB pieces (the new opt-in `E4B_BACKWARD_PREFETCH_CHUNK_MB`)
   speed the step up (Q1), with the same bytes (P5)? Amendment 1 runs Part B only if A1 and A3 both hold.
 
-**The reading is `bpc-5090-1`'s: READ.**
-- **A1 FALSIFIED.** The 512 B upload's median wait was 0.015 ms, against 5.23 ms of copy still to run: below the
-  registered 0.2 x `remaining`. Licensed: "on this card the upload does not wait for the whole copy: H1 is not the reason
-  prefetch did not overlap", at the registered upload size.
-- **A2 HELD.** Without the upload, the matmuls overlapped the copy: the span exceeded the matmuls alone by 0.016 ms, below
-  0.25 x the 6.02 ms copy.
-- **A3 HELD.** With the copy in 21 pieces of 16 MiB (0.29 ms each), the 512 B upload waited 0.013 ms.
+**`bpc-5090-1` read READ, but its readings are void for citation.** Its package tree, `29dffcf6` (`main`'s plus the
+knob), was never on `main`'s first-parent history: the knob was not merged, and `main`'s package moved after the launch
+(#2296, #2304, #2308). By AGENTS.md §10 the run is void, so its `registration.json` is store-only and
+`scripts/check_premerge_receipts.py` refuses it for good. The readings below are recorded as observations only; no claim,
+STATUS clause or licence rests on them.
+- **A1 FALSIFIED (observation).** The 512 B upload's median wait was 0.015 ms, against 5.23 ms of copy still to run:
+  below the registered 0.2 x `remaining`. The registration's licence for this outcome ("on this card the upload does not
+  wait for the whole copy: H1 is not the reason prefetch did not overlap") is not taken: the run is void.
+- **A2 HELD (observation).** Without the upload, the matmuls overlapped the copy: the span exceeded the matmuls alone by
+  0.016 ms, below 0.25 x the 6.02 ms copy.
+- **A3 HELD (observation).** With the copy in 21 pieces of 16 MiB (0.29 ms each), the 512 B upload waited 0.013 ms.
 - **The gate closed** (A1 FALSIFIED), so Part B did not run: Q1 and P5 read **NOT RUN (Part A gate)**, and nothing was
   fetched. The box cost USD 0.072.
 - **The reducer reproduces the verdict.** `bench/bpc/bpc_reduce.py`, the copy the box staged, writes `verdict.json` from the
@@ -52,8 +56,8 @@ rotated each round; none was dropped (each had at least 1.0 ms of copy left when
 
 ## What it means (REPORTING, beyond the registered verdicts)
 
-The registered verdicts are A1 FALSIFIED, A2 HELD and A3 HELD, and A1's licence stands as written: at 512 B, H1 is not the
-reason. The two 64 KiB arms were registered as REPORTING only, and they say something the registered size could not:
+The run's verdicts, A1 FALSIFIED, A2 HELD and A3 HELD, are void for citation, and so is everything here: these are
+observations. The two 64 KiB arms were registered as REPORTING only, and they show what the registered size could not:
 
 - **A 64 KiB upload waits for the whole copy, and 16 MiB pieces do not let it in.** At that size the copies behave as one
   in-order queue: the registration's H1-FIFO model (Amendment 1). The 512 B upload very likely goes by a different,
@@ -67,12 +71,13 @@ reason. The two 64 KiB arms were registered as REPORTING only, and they say some
   Either way the gate saved Part B's cost.
 - **Pieces are not the fix.** The knob this pull request added does not change what a 64 KiB upload waits for, so no
   consequence of the registration licenses it to merge (that needs Q1 LICENSED, or Q1 NO_GAIN with A3 HELD). The knob is
-  taken out of this pull request; it stays on `registration/bpc` as the code the box ran.
+  taken out of this pull request and was not merged; it stays on `registration/bpc` as the code the box ran.
 
 ## Consequence, as registered
 
-**A1 FALSIFIED:** "An issue records the measured upload wait, and the next lane reads a per-stream trace first." That is
-#2301. It records both sizes and names the fixes that work with one in-order queue, smallest first: keep the backward's
+The registration's consequence for A1 FALSIFIED is "An issue records the measured upload wait, and the next lane reads a
+per-stream trace first." The run is void, so no consequence binds; the observed waits are recorded anyway, as observations,
+in #2301. It records both sizes and names the fixes that work with one in-order queue, smallest first: keep the backward's
 index tensors on the device so no upload is made while a prefetch is in flight (a grouped-nf4-gemm change), or issue each
 layer's prefetch only after its recompute has made its uploads. The next lane reads a per-stream trace of the backward
 itself before testing either.

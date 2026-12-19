@@ -1,6 +1,12 @@
 # bpc-5090-1: kept only in the private receipt store, byte-exact; receipts are never rewritten.
 # sha256, then the file's path within this run's receipt.
 
+# the launcher's record of what this box installed. Its package tree, 29dffcf6 (main's with the change), was never on
+# main's first-parent history: the results took the change out, and main's package moved after the launch (#2296,
+# #2304, #2308), so scripts/check_premerge_receipts.py refuses it, as it should: this run is void for citation
+# (AGENTS.md section 10). RESULTS-bpc.md reports its readings as observations and cites none of them.
+425df7fdb1f05ce8cd5ba9e7e7dd49d203e7c9b21a9c9b4596d9c17a406e999a  registration.json
+
 # the installed-package list (pip freeze): its numpy line carries a conda build path under a home directory, which
 # the public tree's path rule refuses on an added line
 0daf02232cf5d7f411e0f944d5edcbcc6f196cbda3737f2ef31d5f18c2196bb8  versions.txt
