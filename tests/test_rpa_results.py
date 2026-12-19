@@ -30,7 +30,7 @@ KIT_SHA256 = {
     "bench/rpa/rpa_reduce.py": "9dc6d947544d4fc76c5c1a589c0670b2bf9e748aa2ff3f42bf409661862c092b",
     "bench/rpa/rpa_run.sh": "0fb3d66a26a172f1d4a91e733a328443094e30b785696823681a90bae9b20d19",
     "tests/test_rpa_kit.py": "db5a11e1a8492d30c21ef070231af94b385e4f803aa4d841781c70e4da41c662",
-    "changelog.d/rpa-registered-2271.md": "f043f8980b86749ff67fc9863bc7b80cc38e96240a95ecd701ea7c8326f99666",
+    # "changelog.d/rpa-registered-2271.md" was folded into CHANGELOG.md by release 0.60.0 (no longer a file).
 }
 # staged copies of committed code, by the tree path whose bytes they hold
 STAGED_CODE = {

@@ -37,7 +37,7 @@ KIT_SHA256 = {
     "bench/xof/xof_power.py": "a2511f0b48cabb674decc67ba721af5c27a012425161f4736a20912c454cc595",
     "bench/xof/xof_manifest_template.json": "7ce6d102a03c80019b293b104413d755f95a40231e6bea293acf48a247a6a8e1",
     "tests/test_xof_kit.py": "d0191da6b4f707180a12c585b7ac3684a041f16eae75a3603a755170cd9b0204",
-    "changelog.d/xof-registered-2292.md": "5f391be65fdd09ef4fdfdaaeb79b36ce67cd98c0cb3fd21093bd7ef5e990c53b",
+    # "changelog.d/xof-registered-2292.md" was folded into CHANGELOG.md by release 0.60.0 (no longer a file).
 }
 # staged copies of committed code, by the tree path whose bytes they hold
 STAGED_CODE = {
@@ -210,12 +210,23 @@ def test_every_licence_quote_is_the_registrations_text():
     assert '"a process or order effect is not separated from the router\'s."' in _ws(licenses)
 
 
+def _folded_entry(title: str) -> str:
+    """A changelog entry release 0.60.0 folded into CHANGELOG.md: from its ``### `` title to the next heading."""
+    text = (REPO / "CHANGELOG.md").read_text()
+    start = text.index(title)
+    return text[start:min(i for i in (text.find("\n### ", start), text.find("\n## ", start), len(text)) if i != -1)]
+
+
 def test_no_infrastructure_detail_in_the_public_text():
-    """Which provider or machine ran the box is the private record's, not this tree's."""
-    for path in (XOF / "RESULTS-xof.md", BOX / "README.md", REPO / "changelog.d" / "xof-results-2292.md"):
-        body = path.read_text().lower()
+    """Which provider or machine ran the box is the private record's, not this tree's. The changelog entry is read where
+    release 0.60.0 folded the lane's results fragment, in CHANGELOG.md."""
+    bodies = {p.name: p.read_text() for p in (XOF / "RESULTS-xof.md", BOX / "README.md")}
+    bodies["CHANGELOG.md"] = _folded_entry("### XOF results (#2292):")
+    assert "Question 3 reads NOISE" in bodies["CHANGELOG.md"]
+    for name, body in bodies.items():
+        body = body.lower()
         for word in ("vast", "runpod", "arrakis", "machine 5", "instance"):
-            assert word not in body, (path.name, word)
+            assert word not in body, (name, word)
 
 
 def test_no_claim_row_and_no_status_clause_from_xof():
