@@ -1,0 +1,113 @@
+{
+  "run_id": "__LIN_RUN_ID__",
+  "work_id": "experts4bit-qlora#2242",
+  "role": "CTO",
+  "agent_env": "POD_LAUNCH_AGENT",
+  "preregistration": "experts4bit-qlora bench/lin/LIN-PREREG.md with Amendments 1 and 2 (bench/lin/LIN-PREREG-AMENDMENT-{1,2}.md), at the launch commit",
+  "hypothesis": "Registered rule (LIN-PREREG.md): Qwen/Qwen3.6-35B-A3B at 995ad96e, the package trainer (experts4bit_qlora/train.py) unchanged, LR 2e-4, 200 steps, GRAD_ACCUM 4, SEQ 192, N_TRAIN 2000, EVAL_EVERY 50, ALPHA = 2 R; one box per seed (0, 1, 2) runs the twelve arms E4B_LORA_INIT in {normal, fanin_uniform, fanin_normal} x R in {2, 4, 8, 16}. P1/P1u: the first backward's B-gradient RMS, normal over fanin_normal (fanin_uniform), within 1 % (5 %) of sqrt(3 d_in)/r; P2/P2u: B's update RMS at the first non-zero-learning-rate step, the same ratio in [0.99, 1.01] ([0.90, 1.10]); P3: ||dW||_F at that step within 2 % of sqrt(3 d_in)/r (P3u 25 %, REPORTING); P2 and P3 against fanin_normal STRICT only in the (seed, rank) cells whose clip-factor ratios k = a1/a2 agree within 0.1 % (Amendment 1), REPORTING elsewhere, UNTESTED where no cell is; P4 (REPORTING): at r = 2 normal clips at least as often as each fan-in draw; P5: held-out loss at step 200, fan-in minus normal over seeds, DIFFERENT iff |Delta| > max(0.01, 3 SE), HELD iff both fan-in draws read DIFFERENT with Delta > 0 at r = 2 and |Delta| at r = 16 < at r = 2, each half a conjunction (FALSIFIED if a tested comparison fails, UNTESTED if none fails and one is untested; Amendment 2); P6: peak memory within 0.5 % and median step time within 3 % across the draws at each rank; P7 reported. VOID: a missing receipt, a package tree other than the lane head's, a lane head not holding current main at launch, another model revision, data digests other than its box's first process's; DIVERGED: a NaN training loss (its P5 comparisons UNTESTED); UNTESTED: fewer than three seeds for an arm, and P5 unless the seeds' data digests agree.",
+  "expected_result": "receipts .../__LIN_RUN_ID__/tc1/: launch.json, receipts/lin_s<seed>_r<the box's ranks>_{normal,fanin_uniform,fanin_normal}.json, lin_verdict.json (this box), summary.txt, versions.txt, forensics.txt, logs/; the lane's verdict is lin_reduce.py over every box's directory.",
+  "success_criteria": "the tripwire passes (the installed package is the lane head's, the lane head holds current main), the model and Alpaca fetch, the box's processes (12, or 6 on a split box) write their receipts, the reducer writes lin_verdict.json; the receipts are fetched and the box is torn down.",
+  "failure_criteria": "a pin, a lever variable, the install, the checkout or the tripwire, or a lane head that does not hold current main (box rc 9); a dud box, the model or the dataset fetch (10); fewer receipts than the box's processes (11); less than 120 GB free (13); a card other than an RTX 5090 or an H100 NVL (15); less than 64 GiB host RAM (16); CUDA unusable (18); the reducer's self-test (21) or the reducer (22); the image's torch not 2.8.0+cu128 (28); the first process (32); the guard fit (41); a run id that names no box (78). The driver hands 9, 13, 15, 18 and 78 to the launcher as they are and the others as 26; the deadline.",
+  "provider": "vast:verified-secure",
+  "gpu": "H100 NVL",
+  "image": "pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel",
+  "usd_per_hour": 3.5,
+  "wallclock_h": 3.8,
+  "est_usd": 10.5,
+  "role_daily_ceiling": 100,
+  "storage": 160,
+  "vast_disk_gb": 160,
+  "ram": 64,
+  "download_gb": 80,
+  "max_download_usd_per_gb": 0.02,
+  "ssh_ready_s": 420,
+  "exclude_vast_machines": [
+    {
+      "machine_id": "34917",
+      "reason": "its timing pairs left the band on xmb-5090-1 and rpr-5090-2 (LIN-PREREG.md, Runs, cost and the guards)"
+    }
+  ],
+  "command": "GNF4_SHA=30adb1bfa76f95f9ce4a4c29734b8f36de907eca TC1_BOX=A TC1_RUNNER=lin_run.sh TC1_EXTRA_STAGE=\"bench/lin/lin_run.sh bench/lin/lin_measure.py bench/lin/lin_reduce.py\" bash bench/tc1/tc1_drive.sh",
+  "command_cwd": "e4b",
+  "guards": [
+    {
+      "repo": "e4b",
+      "path": "bench/tc1/tc1_drive.sh",
+      "pattern": "lane TC1, CONTROLLER side"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/lin/lin_run.sh",
+      "pattern": "lane LIN, BOX side"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/lin/lin_run.sh",
+      "pattern": "GNF4_PIN=30adb1bfa76f95f9ce4a4c29734b8f36de907eca"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/lin/lin_run.sh",
+      "pattern": "QWEN=Qwen/Qwen3.6-35B-A3B; QWEN_REV=995ad96eacd98c81ed38be0c5b274b04031597b0; TAG=qwen36"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/lin/lin_run.sh",
+      "pattern": "\"brotli>=1.2.0\""
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/lin/lin_run.sh",
+      "pattern": "for attempt in (1, 2, 3):"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/lin/lin_measure.py",
+      "pattern": "REGISTERED = {\"LR\": \"2e-4\", \"STEPS\": \"200\", \"GRAD_ACCUM\": \"4\", \"SEQ\": \"192\", \"N_TRAIN\": \"2000\", \"EVAL_EVERY\": \"50\"}"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/lin/lin_reduce.py",
+      "pattern": "P1_TOL = 0.01"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/lin/lin_reduce.py",
+      "pattern": "P5_FLOOR = 0.01"
+    },
+    {
+      "repo": "e4b",
+      "path": "bench/lin/LIN-PREREG.md",
+      "pattern": "| P1 | first-backward `B`-gradient RMS, `normal` over `fanin_normal` | √(3·d_in)/r within 1%, per rank, gate/up and down | STRICT |"
+    },
+    {
+      "repo": "e4b",
+      "path": "experts4bit_qlora/lora.py",
+      "pattern": "LORA_INITS = (\"normal\", \"fanin_uniform\", \"fanin_normal\")"
+    },
+    {
+      "repo": "e4b",
+      "path": "experts4bit_qlora/train.py",
+      "pattern": "torch.nn.utils.clip_grad_norm_(trainable, 1.0)"
+    }
+  ],
+  "lane_record": {
+    "status": "TEMPLATE_NO_PAID_GO",
+    "card": "H100 NVL for every box (LIN-PREREG-AMENDMENT-1.md, section 1)",
+    "plan": "after the pre-flight (lin_preflight_manifest.json), lin_plan.py on its receipt names the boxes (Amendment 2, section 2): THREE, run ids lin-s<seed>-h100nvl-<n>; SIX, lin-s<seed>-r24-h100nvl-<n> and lin-s<seed>-r816-h100nvl-<n>; TWELVE, lin-s<seed>-r2-h100nvl-<n>, -r4-, -r8- and -r16-; or STOP. Each box's wallclock_h is the smallest of 1.3 x its projected time, 6 h and the 15 USD rail's time after the download, and lin_plan.py prints the lane's total worst case",
+    "wallclock_note": "wallclock_h here is the most the 15 USD rail allows at 3.50 USD/h with the 80 GB download, 3.8 h (Amendment 2's cap); lin_plan.py's deadline for a box is never longer",
+    "min_disk_gb": 120,
+    "filled_at_launch": [
+      "run_id (lin_plan.py)",
+      "wallclock_h (lin_plan.py's deadline for the box, at most 3.8 h)",
+      "heads (the launcher's: launcher_head below; e4b: the launch commit, the lane head with current main merged)",
+      "the launcher's own guards",
+      "the owner line"
+    ],
+    "launcher_head": "9c918090918e02c5eb20c43a65efb9006274568a",
+    "worst_usd": 14.9,
+    "worst_basis": "3.8 h x 3.50 USD/h (GPU + 160 GB storage) + 80 GB x 0.02 USD/GB download (the 67 GB checkpoint and the install)",
+    "worst_usd_rail": 15,
+    "owner_line": "UNKNOWN until the owner line for these boxes is posted on experts4bit-qlora#2242"
+  }
+}
