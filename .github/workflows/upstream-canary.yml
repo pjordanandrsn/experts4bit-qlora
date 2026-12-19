@@ -11,6 +11,18 @@ name: Upstream canary
 #
 # A red run auto-opens (or updates) an 'upstream-canary' issue with the versions
 # manifest. Wall budget <= 10 min is asserted — a slow canary is a failed canary.
+#
+# Second job, `released-suite` (added 2026-11-30): CI's own install and CI's own
+# pytest line, on the schedule. The probes above cover the fused-expert surface and
+# nothing else, and CI itself runs only on a labelled pull request. So when
+# transformers 5.24.0 (2026-11-21) and 5.24.1 (2026-11-24) moved 42 tests of the
+# suite, the 2026-11-25 canary installed a transformers@main that already held
+# those changes, ran its three probes, and went green; the suite stayed unrun until
+# the next pull request on 2026-11-30. This job is that missing run: it resolves the
+# dependencies exactly as CI's lint-and-test job does (the newest RELEASED
+# transformers, the kernel package at the commit ci.yml pins, read from ci.yml so
+# there is one pin) and runs the same pytest command, read from ci.yml too. It has
+# its own time limit and stays out of the probe job's 10-minute budget.
 
 on:
   schedule:
@@ -141,4 +153,67 @@ jobs:
           else
             gh issue create --repo "$GITHUB_REPOSITORY" --label upstream-canary \
               --title "Upstream canary failed $(date -u +%F)" --body "$BODY"
+          fi
+
+  released-suite:
+    # CI's lint-and-test install and test command, on the schedule (see the header).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install as CI's lint-and-test job does (CPU torch, the pinned kernel commit, .[test] unpinned)
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          # One pin, CI's: the kernel requirement is read from ci.yml, never restated here.
+          KERNEL=$(grep -oE 'grouped-nf4-gemm @ git\+https://[^"]+' .github/workflows/ci.yml | sort -u)
+          test "$(printf '%s\n' "$KERNEL" | grep -c .)" = 1 || { echo "::error::expected exactly one kernel pin in ci.yml, got: $KERNEL"; exit 1; }
+          pip install "$KERNEL"
+          pip install -e ".[test]"
+
+      - name: Versions manifest
+        if: always()
+        run: pip freeze | tee versions-suite.txt
+
+      - name: Run CI's test command
+        # The command is ci.yml's own line, so the two cannot drift; pipefail for the same reason as the probe job.
+        run: |
+          set -euo pipefail
+          SUITE=$(grep -E '^ +run: pytest tests/ ' .github/workflows/ci.yml | sed -E 's/^ +run: //')
+          test "$(printf '%s\n' "$SUITE" | grep -c .)" = 1 || { echo "::error::expected exactly one suite command in ci.yml, got: $SUITE"; exit 1; }
+          echo "suite command: $SUITE"
+          $SUITE -rf 2>&1 | tee suite.log
+
+      - name: Upload manifest + log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: canary-suite-${{ github.run_id }}
+          path: |
+            versions-suite.txt
+            suite.log
+
+      - name: Open or update failure issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh label create upstream-canary --repo "$GITHUB_REPOSITORY" \
+            --description "Weekly transformers/bnb main canary" --color D93F0B 2>/dev/null || true
+          BODY=$(printf 'Upstream canary, released-suite job, failed: %s\n\nCI would be red on main today with the dependencies it resolves.\n\nRun: %s/%s/actions/runs/%s\n\n### Versions\n```\n%s\n```\n\n### Failed tests (first 60)\n```\n%s\n```\n\n### Log tail\n```\n%s\n```\n' \
+            "$(date -u +%F)" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" \
+            "$(grep -iE '^(torch|transformers|bitsandbytes|experts4bit|grouped)' versions-suite.txt | head -12 || true)" \
+            "$(grep -E '^(FAILED|ERROR) ' suite.log 2>/dev/null | cut -c1-200 | head -60 || echo 'none listed')" \
+            "$(tail -5 suite.log 2>/dev/null || echo 'no log')")
+          EXISTING=$(gh issue list --repo "$GITHUB_REPOSITORY" --label upstream-canary --state open --json number --jq '.[0].number // empty')
+          if [ -n "$EXISTING" ]; then
+            gh issue comment "$EXISTING" --repo "$GITHUB_REPOSITORY" --body "$BODY"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --label upstream-canary \
+              --title "Upstream canary (released-suite) failed $(date -u +%F)" --body "$BODY"
           fi
