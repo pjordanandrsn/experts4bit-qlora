@@ -26,6 +26,15 @@ from experts4bit_qlora.engines import layer_major as lm  # noqa: E402
 from experts4bit_qlora.engines.layer_major import LayerMajorDriftError, layer_major_step  # noqa: E402
 from experts4bit_qlora.engines.offload import _ExpertOffload  # noqa: E402
 
+
+@pytest.fixture(autouse=True)
+def _the_synchronous_staging_path(monkeypatch):
+    """These tests count the synchronous path's stagings: backward prefetch and the backward index cache, on by default
+    in layer_major_step since lanes BIX (#2303) and BXS (#2307), are set off here (tests/test_backward_prefetch.py and
+    tests/test_backward_index_cache.py cover them)."""
+    monkeypatch.setenv("E4B_BACKWARD_PREFETCH", "0")
+    monkeypatch.setenv("E4B_BACKWARD_INDEX_CACHE", "0")
+
 VOCAB, M = 97, 3
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 WIDTHS = (9, 14, 6)                   # unequal micro-batches, the second row of each right-padded

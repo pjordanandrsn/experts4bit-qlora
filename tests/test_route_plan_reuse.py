@@ -42,6 +42,15 @@ from experts4bit_qlora.engines import ckpt_offload, fast, route_plan  # noqa: E4
 from experts4bit_qlora.engines.layer_major import layer_major_step  # noqa: E402
 from experts4bit_qlora.engines.offload import _ExpertOffload, offload_handles  # noqa: E402
 
+
+@pytest.fixture(autouse=True)
+def _the_synchronous_staging_path(monkeypatch):
+    """These tests count the synchronous path's stagings: backward prefetch and the backward index cache, on by default
+    in layer_major_step since lanes BIX (#2303) and BXS (#2307), are set off here (tests/test_backward_prefetch.py and
+    tests/test_backward_index_cache.py cover them)."""
+    monkeypatch.setenv("E4B_BACKWARD_PREFETCH", "0")
+    monkeypatch.setenv("E4B_BACKWARD_INDEX_CACHE", "0")
+
 N_LAYERS, E, TOP_K, VOCAB, M = 3, 8, 2, 97, 3
 WIDTHS = (9, 14, 6)
 WEIGHTS = [1.0 / M] * M

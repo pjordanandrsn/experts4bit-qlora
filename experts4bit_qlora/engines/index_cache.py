@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
-"""Device-resident backward indices for the layer-major step (``E4B_BACKWARD_INDEX_CACHE=1``; opt-in, default off).
+"""Device-resident backward indices for the layer-major step (``E4B_BACKWARD_INDEX_CACHE``; on by default, ``0`` turns it off).
 
 Each MoE layer's fused training call hands grouped-nf4-gemm its routing as host integer lists (the group sizes and
 expert ids that size the launch grid; ``engines/fast.py``, ``fused_experts_train_forward``). grouped-nf4-gemm turns the
@@ -64,6 +64,7 @@ from __future__ import annotations
 import collections
 import contextlib
 import os
+import warnings
 
 ENV = "E4B_BACKWARD_INDEX_CACHE"
 
@@ -85,9 +86,23 @@ class IndexCacheUnavailableError(RuntimeError):
     """``E4B_BACKWARD_INDEX_CACHE=1`` but grouped-nf4-gemm's upload memo is missing or turned off."""
 
 
+def mode() -> str:
+    """The flag as ``layer_major_step`` reads it when a step starts: ``"explicit"`` for ``E4B_BACKWARD_INDEX_CACHE=1``
+    (on, and a missing memo is refused); ``"default"`` when it is unset or empty (on since lanes BIX, #2303, and BXS,
+    #2307; a missing memo turns it off for the step with one warning); ``"off"`` for any other value (``0``)."""
+    v = os.environ.get(ENV)
+    if v is None or not v.strip():
+        return "default"
+    return "explicit" if v.strip() == "1" else "off"
+
+
 def requested() -> bool:
-    """``E4B_BACKWARD_INDEX_CACHE=1``. Anything else is off."""
-    return os.environ.get(ENV, "0").strip() == "1"
+    """On for a layer-major step: ``E4B_BACKWARD_INDEX_CACHE=1``, or unset (the default). ``0`` (any other value) is off."""
+    return mode() != "off"
+
+
+#: Set once a defaulted-on step found no usable memo and warned, so the warning is not repeated every step.
+_WARNED = {"default_unavailable": False}
 
 
 def capacity(n_layers: int, micro_batches: int, moe_group: int) -> int:
@@ -143,6 +158,32 @@ def held(entries: int):
         HELD["ng"] = outer
         ng._UPLOAD_MEMO_SIZE = shipped
         _trim(ng._UPLOAD_MEMO, shipped)
+
+
+@contextlib.contextmanager
+def step_scope(n_layers: int, micro_batches: int, moe_group: int):
+    """The flag's decision for one layer-major step, its memo sized by :func:`capacity` (computed only when the cache is
+    on). Off (``0``): nothing, not even the size. Explicit (``1``): :func:`held`, refusing a
+    missing memo with :class:`IndexCacheUnavailableError`. Default (unset): :func:`held` when grouped-nf4-gemm's memo is
+    there; when it is not (no [fast] extra, an older grouped-nf4-gemm, ``GNF4_HOST_REUSE=0``), the step runs without the
+    cache after one warning: a default never fails a run the old default would have run. Yields the memo size, or
+    None when the cache is off."""
+    m = mode()
+    if m == "default":
+        try:
+            _memo()
+        except IndexCacheUnavailableError as e:
+            if not _WARNED["default_unavailable"]:
+                _WARNED["default_unavailable"] = True
+                warnings.warn(f"the backward index cache (on by default) is off for this process: {e}. "
+                              f"Set {ENV}=0 to silence this, or {ENV}=1 to make it an error.", RuntimeWarning,
+                              stacklevel=3)
+            m = "off"
+    if m == "off":
+        yield None
+        return
+    with held(capacity(n_layers, micro_batches, moe_group)) as n:
+        yield n
 
 
 def stage_dgrad_tiles(sizes, device) -> bool:

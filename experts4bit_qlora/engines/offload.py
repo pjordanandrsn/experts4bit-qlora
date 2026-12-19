@@ -99,7 +99,7 @@ its forward. Training forwards keep the single-slot synchronous path — the pre
 checkpointing runs the initial *training* forward under ``no_grad``, so grad mode alone would
 misclassify it), and a training staging sweeps out any prefetch leftovers.
 
-Backward prefetch in training (``E4B_BACKWARD_PREFETCH=1``; opt-in, default off) -- :meth:`_ExpertOffload._stage_bpf`:
+Backward prefetch in training (``E4B_BACKWARD_PREFETCH``; on by default in ``layer_major_step``, ``0`` turns it off) -- :meth:`_ExpertOffload._stage_bpf`:
 
 A training stage copies the layer's whole expert stack, synchronously on the compute stream, so in a checkpointed
 backward each layer's recompute first waits for its own copy. The layers' order in a backward is fixed (the reverse of
@@ -378,9 +378,16 @@ def _prefetch_stream(device: torch.device) -> "torch.cuda.Stream":
 
 
 # ------------------------------------------------------------------------------------------------ backward prefetch --
-#: The opt-in switch for backward prefetch ("BPF"; default off). Read at every training ``stage()``, so a process can turn
-#: it on and off between steps; anything but ``1`` is off.
+#: The switch for backward prefetch ("BPF"). Read at every training ``stage()``, so a process can turn it on and off
+#: between steps. Unset (or empty): on inside :func:`~experts4bit_qlora.engines.layer_major.layer_major_step` and off
+#: elsewhere (the default since lanes BIX, #2303, and BXS, #2307). ``1``: on everywhere. Any other value (``0``): off,
+#: the path as it was, call for call.
 BPF_ENV = "E4B_BACKWARD_PREFETCH"
+
+#: How many ``layer_major_step`` calls are running (:func:`backward_prefetch_default_scope`); while one is, an unset
+#: ``E4B_BACKWARD_PREFETCH`` reads as on. A plain counter, not a context variable: the backward's stagings run on
+#: autograd's device thread.
+_BPF_DEFAULT_SCOPE = {"depth": 0}
 
 #: Backward-prefetch counters, cumulative over the process (:func:`reset_backward_prefetch_stats` zeroes them).
 #: ``linked``: links learned (a backward staged handle B right after handle A, so A's next is B);
@@ -396,10 +403,26 @@ BPF_STATS = {"linked": 0, "issued": 0, "consumed": 0, "ready": 0, "in_flight": 0
 
 
 def backward_prefetch_requested() -> bool:
-    """``E4B_BACKWARD_PREFETCH=1``: while a backward stages a layer's experts, copy the layer that backward stages next
-    on a side stream, so its copy overlaps this layer's compute. Anything but ``1`` is off, and off is the path as it
-    was, call for call (see :meth:`_ExpertOffload.stage`)."""
-    return os.environ.get(BPF_ENV, "0").strip() == "1"
+    """Backward prefetch: while a backward stages a layer's experts, copy the layer that backward stages next on a side
+    stream, so its copy overlaps this layer's compute. ``E4B_BACKWARD_PREFETCH=1`` turns it on; any other set value
+    (``0``) turns it off, and off is the path as it was, call for call (see :meth:`_ExpertOffload.stage`). Unset or
+    empty, it is on while a :func:`backward_prefetch_default_scope` is open (``layer_major_step`` opens one) and off
+    otherwise."""
+    v = os.environ.get(BPF_ENV)
+    if v is None or not v.strip():
+        return _BPF_DEFAULT_SCOPE["depth"] > 0
+    return v.strip() == "1"
+
+
+@contextlib.contextmanager
+def backward_prefetch_default_scope():
+    """While open, an unset ``E4B_BACKWARD_PREFETCH`` reads as on. ``layer_major_step`` holds it for the step (its
+    forward, its first step's guards and its backward); an explicit value is read as before."""
+    _BPF_DEFAULT_SCOPE["depth"] += 1
+    try:
+        yield
+    finally:
+        _BPF_DEFAULT_SCOPE["depth"] -= 1
 
 
 def reset_backward_prefetch_stats() -> None:

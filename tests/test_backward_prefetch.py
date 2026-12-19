@@ -112,6 +112,9 @@ def _env(monkeypatch):
     for var in (BPF_ENV, "E4B_ROUTE_PLAN_REUSE", "E4B_CKPT_OFFLOAD", "E4B_MOE_KEEP_LAYERS", "E4B_GROUPING",
                 "E4B_TRAIN_DET_GATHER", "E4B_TRAIN_DETERMINISTIC", "E4B_ABSMAX_DQ", "E4B_OFFLOAD_STATS"):
         monkeypatch.delenv(var, raising=False)
+    # both on by default inside layer_major_step since BIX/BXS: these tests set each one themselves, from off
+    monkeypatch.setenv(BPF_ENV, "0")
+    monkeypatch.setenv("E4B_BACKWARD_INDEX_CACHE", "0")
     route_plan.reset_route_plan_reuse()
     _reset_offload_state()
     HOLD["compute_cycles"] = 0
@@ -520,7 +523,7 @@ def test_a_flag_turned_off_mid_run_leaves_nothing_in_flight(ckpt, monkeypatch):
 # --------------------------------------------------------------------------- #
 
 @pytest.mark.parametrize("value", [None, "0", "", "true", "yes", " 2"])
-def test_only_one_turns_it_on(monkeypatch, value):
+def test_only_one_turns_it_on_outside_a_layer_major_step(monkeypatch, value):
     if value is None:
         monkeypatch.delenv(BPF_ENV, raising=False)
     else:
@@ -528,6 +531,30 @@ def test_only_one_turns_it_on(monkeypatch, value):
     assert not offload.backward_prefetch_requested()
     monkeypatch.setenv(BPF_ENV, " 1 ")
     assert offload.backward_prefetch_requested()
+
+
+@pytest.mark.parametrize("value,on", [(None, True), ("", True), ("  ", True), ("1", True), ("0", False),
+                                      ("true", False), (" 2", False)])
+def test_unset_is_on_inside_the_default_scope_and_a_set_value_wins(monkeypatch, value, on):
+    if value is None:
+        monkeypatch.delenv(BPF_ENV, raising=False)
+    else:
+        monkeypatch.setenv(BPF_ENV, value)
+    with offload.backward_prefetch_default_scope():
+        assert offload.backward_prefetch_requested() is on
+        with offload.backward_prefetch_default_scope():       # nested steps
+            assert offload.backward_prefetch_requested() is on
+        assert offload.backward_prefetch_requested() is on
+    assert offload.backward_prefetch_requested() is (value is not None and value.strip() == "1")
+    assert offload._BPF_DEFAULT_SCOPE["depth"] == 0
+
+
+def test_the_default_scope_closes_on_a_raise(monkeypatch):
+    monkeypatch.delenv(BPF_ENV, raising=False)
+    with pytest.raises(ZeroDivisionError):
+        with offload.backward_prefetch_default_scope():
+            1 / 0
+    assert offload._BPF_DEFAULT_SCOPE["depth"] == 0 and not offload.backward_prefetch_requested()
 
 
 @pytest.mark.parametrize("loop,group", CASES, ids=CASE_IDS)
