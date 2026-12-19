@@ -1,0 +1,11 @@
+{
+ "blob_sha256": "0b33a1b7d96d837c25d3ff9cab075d7ea162e99231bc5998502d7ea207901b59",
+ "checked_at": "2026-12-18T17:28:41Z",
+ "commit": "121d5536cf6425affe2b8bc29da520a8a6e5b963",
+ "package_tree": "7105ac5b0e6b8b018879e207627d736bd61899cd",
+ "path": "bench/xof/XOF-PREREG.md",
+ "ref": "refs/heads/registration/xof",
+ "repo": "experts4bit-qlora",
+ "schema": "registration-state/1",
+ "state": "pushed"
+}
