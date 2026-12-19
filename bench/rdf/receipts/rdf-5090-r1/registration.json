@@ -1,0 +1,11 @@
+{
+ "blob_sha256": "05a16371d5ee4a6f611cf58901873a2197b32e6b2c88b505fc13fbe63b84ef77",
+ "checked_at": "2026-12-19T00:35:24Z",
+ "commit": "1c11507d8a46aa46818e8d9ffbc224efcc0be79c",
+ "package_tree": "85278f28cd1a3e99111aae926af775b40231b60f",
+ "path": "bench/rdf/RDF-PREREG.md",
+ "ref": "refs/heads/registration/rdf",
+ "repo": "experts4bit-qlora",
+ "schema": "registration-state/1",
+ "state": "pushed"
+}

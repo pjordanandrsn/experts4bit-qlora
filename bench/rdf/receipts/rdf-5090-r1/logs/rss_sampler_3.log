@@ -1,0 +1,1 @@
+RDF_RSS_PEAK {"ended": "process gone", "interval_s": 5.0, "last_vmhwm": 87167856640, "peak": {"RssAnon": 2528894976, "RssFile": 55989194752, "RssShmem": 20479283200, "VmHWM": 80133472256, "VmRSS": 78997372928, "t_s": 25.0}, "pid": 2635, "samples": 26, "segment": 3}
