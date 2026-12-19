@@ -1,0 +1,1 @@
+{"ended": "process gone", "interval_s": 5.0, "last_vmhwm": 87378333696, "peak": {"RssAnon": 2966081536, "RssFile": 56803110912, "RssShmem": 20932268032, "VmHWM": 80701460480, "VmRSS": 80701460480, "t_s": 25.0}, "pid": 3427, "samples": 26, "segment": 5}

@@ -1,0 +1,28 @@
+[00:52:48]   host CPUs: 64 visible, quota 15.36, torch threads 32, OMP_NUM_THREADS=None
+[00:52:48]   checkpoint: local directory /root/.cache/huggingface/hub/models--Qwen--Qwen3-30B-A3B/snapshots/ad44e777bcd18fa416d9da3bd8f70d33ebb85d39
+[00:52:48]   fusing + quantizing experts (up to 48x128) to nf4 (streaming)...
+[00:52:48]   host-side fuse: intra-op threads 32 -> 16 (the container's CPU quota / affinity)
+[00:53:11]   quantized experts on 48/48 MoE layers (128 experts each)
+[00:53:11]   offloaded 48 layers' 4-bit experts to pinned CPU RAM (streamed to GPU one layer at a time during train/eval)
+[00:53:11] offload env: PCIe NVIDIA GeForce RTX 5090, 5, 5, 16, 16
+[00:53:11] offload env: pinned H2D ceiling 38.71 GB/s (256 MB x 20)
+[00:53:11] offload env: pageable H2D ceiling 24.17 GB/s (256 MB x 20)
+[00:53:11]   loading non-expert weights (attention/embeddings/router/norms/dense-mlp)...
+RDH_LOAD {"segment": 6, "release": "A", "seconds": 25.6, "n_fast": 48, "n_offloaded": 48}
+RDH_WARMUP {"arm": "A", "wall_s": 3.5354585779859917, "stagings": 336, "rpr": null, "xmb": null, "error": null}
+RDH_STEP {"step": 0, "walls": [1.6446, 1.6249, 1.6276, 1.6227], "order": ["A", "A", "A", "A"]}
+RDH_STEP {"step": 1, "walls": [1.4932, 1.4775, 1.4784, 1.4874], "order": ["A", "A", "A", "A"]}
+RDH_STEP {"step": 2, "walls": [1.9035, 1.9553, 1.9058, 1.8983], "order": ["A", "A", "A", "A"]}
+RDH_STEP {"step": 3, "walls": [1.6916, 1.6901, 1.6913, 1.6895], "order": ["A", "A", "A", "A"]}
+RDH_STEP {"step": 4, "walls": [1.5383, 1.5297, 1.5414, 1.5403], "order": ["A", "A", "A", "A"]}
+RDH_STEP {"step": 5, "walls": [1.5644, 1.5669, 1.5908, 1.5594], "order": ["A", "A", "A", "A"]}
+RDH_STEP {"step": 6, "walls": [1.5312, 1.522, 1.5212, 1.5215], "order": ["A", "A", "A", "A"]}
+RDH_STEP {"step": 7, "walls": [1.4656, 1.4962, 1.4638, 1.495], "order": ["A", "A", "A", "A"]}
+RDH_STEP {"step": 8, "walls": [1.5159, 1.5093, 1.5117, 1.506], "order": ["A", "A", "A", "A"]}
+RDH_STEP {"step": 9, "walls": [1.5582, 1.5675, 1.5525, 1.5556], "order": ["A", "A", "A", "A"]}
+RDH_STEP {"step": 10, "walls": [1.7562, 1.7562, 1.756, 1.7562], "order": ["A", "A", "A", "A"]}
+RDH_STEP {"step": 11, "walls": [1.5831, 1.5794, 1.5838, 1.5844], "order": ["A", "A", "A", "A"]}
+RDH_STEP {"step": 12, "walls": [1.4643, 1.4611, 1.4595, 1.4586], "order": ["A", "A", "A", "A"]}
+RDH_STEP {"step": 13, "walls": [1.4662, 1.4547, 1.4563, 1.4526], "order": ["A", "A", "A", "A"]}
+RDH_SEGMENT {"segment": 6, "release": "A", "error": null, "heldout": 1.0969248916953802}
+RDF_RSS {"outcome": "returned 0", "release": "A", "ru_maxrss_kib": 85695500, "segment": 6, "status": {"RssAnon": 3866128384, "RssFile": 496926720, "RssShmem": 22129741824, "VmHWM": 87752192000, "VmRSS": 26492796928}}

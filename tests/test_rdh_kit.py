@@ -203,10 +203,11 @@ _T = "1111111111111111111111111111111111111111"
     (f"{_T}\trefs/tags/v0.59.01\n", ""),                                                # a longer name is not the tag
     ("", ""),                                                                           # no such tag
 ])
-def test_the_driver_reads_the_release_tag_lightweight_or_annotated(tmp_path, listing, want):
-    """The function is run as rdh_drive.sh holds it, with a stand-in git that prints what ls-remote would."""
-    fn = _TAG_FN.search((RDH / "rdh_drive.sh").read_text())
-    assert fn, "rdh_drive.sh no longer defines tag_commit(){ ...; } on its own lines"
+@pytest.mark.parametrize("driver", ["rdh/rdh_drive.sh", "rdf/rdf_drive.sh"])      # lane RDF's driver carries the same function
+def test_the_driver_reads_the_release_tag_lightweight_or_annotated(tmp_path, listing, want, driver):
+    """The function is run as the driver holds it, with a stand-in git that prints what ls-remote would."""
+    fn = _TAG_FN.search((REPO / "bench" / driver).read_text())
+    assert fn, f"{driver} no longer defines tag_commit(){{ ...; }} on its own lines"
     bindir = tmp_path / "bin"
     bindir.mkdir()
     (tmp_path / "listing").write_text(listing)
@@ -219,7 +220,8 @@ def test_the_driver_reads_the_release_tag_lightweight_or_annotated(tmp_path, lis
     assert out.stdout.strip() == want
 
 
-def test_the_driver_compares_the_tag_through_that_function():
-    drive = (RDH / "rdh_drive.sh").read_text()
+@pytest.mark.parametrize("driver", ["rdh/rdh_drive.sh", "rdf/rdf_drive.sh"])
+def test_the_driver_compares_the_tag_through_that_function(driver):
+    drive = (REPO / "bench" / driver).read_text()
     assert 'got=$(tag_commit "$RDH_NEW_VERSION")' in drive
     assert 'refs/tags/v$RDH_NEW_VERSION^{}" 2>/dev/null | cut -f1' not in drive

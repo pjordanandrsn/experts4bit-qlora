@@ -1,0 +1,1 @@
+RDH_TRIPWIRE {"tag": "N", "e4b": "0.59.0", "gnf4": "0.51.0", "torch": "2.8.0+cu128", "transformers": "5.18.0", "bitsandbytes": "0.50.2", "moe_group": true, "hybrid_train_gather_default": "tokens"}
