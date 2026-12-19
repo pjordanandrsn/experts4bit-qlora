@@ -1,0 +1,11 @@
+{
+ "blob_sha256": "21ee186025f1fa457358a6a230a768046bc1c58527499eec6afcf9875e5d042a",
+ "checked_at": "2026-12-18T20:42:40Z",
+ "commit": "5da94d9917e026baeb411fa3025584a771f94e36",
+ "package_tree": "85278f28cd1a3e99111aae926af775b40231b60f",
+ "path": "bench/frp/FRP-PREREG.md",
+ "ref": "refs/heads/registration/frp",
+ "repo": "experts4bit-qlora",
+ "schema": "registration-state/1",
+ "state": "pushed"
+}

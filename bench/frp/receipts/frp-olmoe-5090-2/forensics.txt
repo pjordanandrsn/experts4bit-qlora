@@ -1,0 +1,6 @@
+NVIDIA GeForce RTX 5090, 32607 MiB, 595.99.02, 5, 16
+CPU(s):                                  64
+Model name:                              Intel(R) Xeon(R) 676X
+MemTotal:       791325236 kB
+MemAvailable:   780161912 kB
+overlay         100G  3.6M  100G   1% /
