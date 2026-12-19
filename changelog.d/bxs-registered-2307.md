@@ -13,3 +13,9 @@ and 22.00, and registers the default decision. No run has happened; none is auth
   the band's edges, the RAM floor, the refusal order, the driver's codes and token refusal, the premise count, and a CPU
   rehearsal through BXS's path (flat staging checked by `sha256sum`, BIX's box script and reducer, the gate: UNTESTED on
   the rehearsal's VOID).
+- **Amendment 1** (`bench/bxs/BXS-PREREG-AMENDMENT-1.md`, pushed alone before any box, after an independent review):
+  RDF's memory ranges cited in full, and that no P140 step has run on a host below its peak; the cgroup's out-of-memory
+  events and the major-fault count recorded around the box script, an `oom_kill` voiding the reading; the CPU loop after
+  the run; the gate reads only finite positive numbers, Q1 only as LICENSED, NO_GAIN or SLOWER, and Q1's own
+  self-pairs; licence rows for Q1 LICENSED without a default and for a REFUSED_MEMORY verdict; coherent predictions
+  (66 / 19 / 15 %); the four additions to BIX's runner named; the cap raised to 3.0 h (4.45 USD a box).

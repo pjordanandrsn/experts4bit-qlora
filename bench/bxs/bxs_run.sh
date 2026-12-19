@@ -1,8 +1,9 @@
 #!/bin/bash
 # bench/bxs/bxs_run.sh -- lane BXS, BOX side (bench/bxs/BXS-PREREG.md; #2307). BIX's runner (bench/bix/bix_run.sh) by
 # named substitution: the host's single-thread loop in a band (12.00 to 22.00, rc 33 outside it) in place of BIX's floor,
-# host RAM at 60 GiB (rc 16), the staged files checked against staged.sha256 (rc 9), BXS's gate after BIX's reducer, and
-# BXS's names. BIX's box script and reducer run unchanged. Started by
+# host RAM at 60 GiB (rc 16), BXS's names; plus four additions (Amendment 1, A1.6): the staged files checked against
+# staged.sha256 (rc 9), the gate's self-test (rc 21) and run after BIX's reducer (rc 22), the memory forensics around the
+# box script and the CPU loop after the run (REPORTING). BIX's box script and reducer run unchanged. Started by
 # bench/tc1/tc1_drive.sh as its TC1_RUNNER (TC1_EXTRA_STAGE carries this file, staged.sha256, bix_box.py, bix_reduce.py,
 # bxs_gate.py, bench/p140/p140_box.py, bench/common/host_facts.py and the data slice data.json), so it speaks tc1_drive's contract: the
 # nonce handshake
@@ -178,14 +179,68 @@ print(snapshot_download('$QWEN', revision='$QWEN_REV', allow_patterns=['*.json',
 echo "FETCH $QWEN@$QWEN_REV $(du -shL "$snap" | cut -f1)" | tee -a summary.txt
 # ---- one process: the load, the warm-up, the census, the speed run, the probe
 say "the warm-up, the census, the speed run, the busy times and the probe, one process"
+# ---- memory forensics around the box script (Amendment 1, A1.1; REPORTING, but an oom_kill makes the reading VOID):
+# the memory cgroup's events (v2 memory.events, else v1 memory.oom_control) and /proc/vmstat's pgmajfault, before and after
+mem_snap(){ python - "$1" <<'PYM' 2>/dev/null
+import json, sys
+def rd(p):
+    try:
+        with open(p) as f:
+            return f.read()
+    except OSError:
+        return None
+def kv(text):
+    out = {}
+    for ln in (text or "").splitlines():
+        k, _, v = ln.strip().partition(" ")
+        if v.strip().lstrip("-").isdigit():
+            out[k] = int(v)
+    return out
+v2, v1 = rd("/sys/fs/cgroup/memory.events"), rd("/sys/fs/cgroup/memory/memory.oom_control")
+src = "v2" if v2 is not None else ("v1" if v1 is not None else None)
+json.dump({"events_source": src, "events": kv(v2 if v2 is not None else v1),
+           "pgmajfault": kv(rd("/proc/vmstat")).get("pgmajfault")}, open(sys.argv[1], "w"))
+PYM
+}
+mem_snap "$W/mem_before.json"
 perl -e 'alarm 7200; exec @ARGV' python bix_box.py --model "$snap" --revision "$QWEN_REV" --data data.json --outdir "$W" > logs/box.log 2>&1
 rc=$?
+mem_snap "$W/mem_after.json"
+python - "$W" <<'PYF' 2>/dev/null | tee -a summary.txt
+import json, os, sys
+W = sys.argv[1]
+def ld(n):
+    try:
+        with open(os.path.join(W, n)) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+b, a = ld("mem_before.json"), ld("mem_after.json")
+def delta(k, get):
+    x, y = (get(b) if b else None), (get(a) if a else None)
+    return y - x if isinstance(x, int) and isinstance(y, int) else None
+out = {"before": b, "after": a,
+       "oom_delta": delta("oom", lambda d: (d.get("events") or {}).get("oom")),
+       "oom_kill_delta": delta("oom_kill", lambda d: (d.get("events") or {}).get("oom_kill")),
+       "pgmajfault_delta": delta("pgmajfault", lambda d: d.get("pgmajfault"))}
+with open(os.path.join(W, "mem_forensics.json"), "w") as f:
+    json.dump(out, f, indent=1, sort_keys=True)
+print("MEM_FORENSICS " + json.dumps({k: out[k] for k in ("oom_delta", "oom_kill_delta", "pgmajfault_delta")}))
+PYF
 { echo "box rc=$rc"; grep -a "^BIX_LOAD" logs/box.log | tail -1; } | tee -a summary.txt
 grep -a "^BIX_WARMUP\|^BIX_CENSUS\|^BIX_STOP\|^BIX_BUSY\|^BIX_RSS\|^BIX_PROBE" logs/box.log | cut -c1-400 | tee -a summary.txt
 grep -a "^BIX_STEP" logs/box.log | tail -3 | cut -c1-600 | tee -a summary.txt
 [ "$rc" = 0 ] || { tail -8 logs/box.log | cut -c1-300 | tee -a summary.txt; echo "THE BOX SCRIPT FAILED (rc=$rc): the reducer reads what exists" | tee -a summary.txt; }
 python bix_reduce.py --dir "$W" --out "$W/verdict.json" 2>&1 | tee -a summary.txt
 [ "${PIPESTATUS[0]}" = 0 ] && [ -s verdict.json ] || { echo "REDUCER FAILED" | tee -a summary.txt; finish 22; }
-python bxs_gate.py --verdict "$W/verdict.json" --out "$W/gate.json" 2>&1 | tee -a summary.txt
+python bxs_gate.py --verdict "$W/verdict.json" --forensics "$W/mem_forensics.json" --out "$W/gate.json" 2>&1 | tee -a summary.txt
 [ "${PIPESTATUS[0]}" = 0 ] && [ -s gate.json ] || { echo "GATE FAILED" | tee -a summary.txt; finish 22; }
+# ---- the CPU loop after the run (Amendment 1, A1.2; REPORTING: a failure here is recorded only)
+CPU_POST=$(cd "$W" && python - <<'PYC' 2>/dev/null | tail -1
+import sys
+import host_facts
+print(f"{sys.version_info[0]}{sys.version_info[1]} {max(host_facts.cpu_loop_mops() for _ in range(3)):.2f}")
+PYC
+)
+echo "CPU_LOOP_POST ${CPU_POST:-unread}" | tee -a summary.txt
 finish 0
