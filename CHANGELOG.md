@@ -4,6 +4,646 @@
 
 Changes merged since the last release are one file each in [`changelog.d/`](changelog.d/); the release moves them into its section here. To add an entry, add `changelog.d/<pr-or-slug>.md`; never edit this section by hand.
 
+## 0.60.0 — 2026-12-19 — backward prefetch and the backward index cache on by default in an offloaded layer-major training step; an opt-in fp32 MoE router
+
+**0.60.0.** A `layer_major_step` whose experts are offloaded now runs with backward prefetch and the backward index
+cache by default: while one layer's backward runs, the next offloaded layer's experts are copied on a side stream, and
+the backward reuses the forward's device index tensors instead of uploading them again behind that copy. Every loss and
+gradient is the same bytes. P140's layer-major step (Qwen3-30B-A3B, experts offloaded, one RTX 5090) ran 1.16x as fast
+at `moe_group=1` on a fast, GPU-bound host (lane BIX). On a slow-CPU host (lane BXS) it ran 1.008x as fast at
+`moe_group=1`, no gain by the lane's 1.05 bar, and 1.066x at `moe_group=4` (each figure the smaller of two draws), with
+every identity, memory and upload check held: the step was slower on neither host. The cost is about one layer's expert
+stack more peak memory in the backward (261.4 MiB on P140, lane BPF). `E4B_BACKWARD_PREFETCH=0` and
+`E4B_BACKWARD_INDEX_CACHE=0` restore 0.59.0's behaviour. A resident step, the stock training loop and serving are
+unchanged. Upgrade if you train with experts offloaded under `layer_major_step`; if your card has no room for one more
+layer's experts, set `E4B_BACKWARD_PREFETCH=0`. `[train]` now installs grouped-nf4-gemm (`>=0.43.0`, the `[fast]`
+floor), which needs torch 2.8 or newer. The `[fast]` floor is unchanged (CI installs the 0.51.0 release), and no kernel
+release is needed.
+
+- **Both flags are new since 0.59.0.** `E4B_BACKWARD_PREFETCH` and `E4B_BACKWARD_INDEX_CACHE` each take `0`, `false`,
+  `off` or `no` for off and `1`, `true`, `on` or `yes` for on, in any case, as the package's other default-on flags do;
+  unset or empty is the default, and any other value warns once, naming the flag and the value, and keeps the default.
+  Set on, backward prefetch runs everywhere it applies, not only in `layer_major_step`, and the cache refuses a missing
+  upload memo.
+- **Without grouped-nf4-gemm's upload memo** (neither `[fast]` nor `[train]` installed, or `GNF4_HOST_REUSE=0`), the
+  default step warns once (`RuntimeWarning`) and runs without the cache instead of failing; backward prefetch is not
+  affected.
+- **`[train]` installs grouped-nf4-gemm** (`>=0.43.0`, #2312), so training gets the cache. grouped-nf4-gemm requires
+  torch 2.8 or newer, so installing `[train]` now upgrades a torch 2.6 or 2.7; install a CUDA torch at 2.8 or newer
+  first to keep the build you chose. Its wheel is pure Python and marks `triton` Linux-only, so `[train]` still installs
+  on macOS.
+- **No claim row for the default.** BXS's registered gate licensed the default (DEFAULT_ON), not a speed claim: its
+  `moe_group=1` reading is NO_GAIN by the bar, and BIX's licensed reading is one host's, which grants no claim row.
+- **The MoE router in fp32, opt-in** (`experts4bit_qlora.engines.fp32_router`: `enable_fp32_router(model)`,
+  `disable_fp32_router`, `fp32_router_calls`; #2299). It rebinds each layer's frozen router to a frozen fp32 copy of
+  itself; parameters, `state_dict` and adapters are unchanged, and nothing in the package turns it on. On OLMoE-1B-7B,
+  `moe_group=4` passes the held-out check under it (lanes XOF and FRP), where under the stock bf16 router it failed lane
+  XMF's gross check; its step-time cost is not read (FRP's Q3 UNTESTED). On Qwen3-30B-A3B the fp32 router has a held-out
+  cost of its own (lane XNF).
+- **`moe_group=4` on Mixtral-8x7B** steps 1.5128x as fast in P140's configuration on one RTX 5090, with the held-out
+  loss within the 0.02 bar over 20 draws an arm (lane XMF,
+  `e4b.train.xmf.moe-group-4.layer-major-offload.mixtral.5090.2026-12-18`). `moe_group` stays opt-in, default 1.
+- **Also:** CI's full test suite runs in four shards at once, and the public docs, registrations and results name no
+  hosting provider or machine.
+- **Results merged since 0.59.0, each with its receipts:** BPF, BIX, BXS, XMF, XOF and FRP above; XFF (the fp32 router
+  removes every route flip grouping causes on OLMoE, and almost none on Mixtral); RPA (route-plan reuse's gain is the
+  host read of the plan's sizes, not the plan build); RDH and RDF (0.59.0 against 0.58.1 on P140's layer-major step:
+  SAME at the defaults on both hosts, `moe_group=4` 1.39x and 1.31x, and every lever's gain smaller on the faster host);
+  BPC (void for citation: a 64 KiB index upload was seen waiting behind a whole expert copy). No default moves on any of
+  them beyond the one above.
+
+### Default change: backward prefetch and the backward index cache are on in `layer_major_step` with experts offloaded (`E4B_BACKWARD_PREFETCH`, `E4B_BACKWARD_INDEX_CACHE`)
+
+- **What changes.** With both variables unset, a `layer_major_step` whose experts are offloaded now runs with backward
+  prefetch (the next offloaded layer's experts copied on a side stream while this layer's backward runs) and the
+  backward index cache (grouped-nf4-gemm's upload memo widened for the step, so the backward reuses the forward's
+  device index tensors). The same bytes: neither changes a loss or a gradient.
+- **Memory.** About one layer's expert stack more peak memory in the backward, since two layers' experts are resident
+  there instead of one (261.4 MiB on P140, lane BPF). `E4B_BACKWARD_PREFETCH=0` restores single-slot residency.
+- **Why.** Lane BIX (#2303, #2304) read the pair at 1.16-1.17x at `moe_group=1` and about 1.12x at `moe_group=4` on a
+  GPU-bound RTX 5090 host; lane BXS (#2307) repeated it on a slow-CPU host (single-thread loop 17.44) at 1.008x and
+  1.067x with every identity, memory and upload check held, which is its registered gate for this default. Either
+  flag alone changed nothing. No claim row (BXS's Q1 read NO_GAIN at `moe_group=1`).
+- **Opting out, and the values each flag reads** (as the repo's other default-on flags do, case-insensitive): `0`,
+  `false`, `off`, `no` give the old path, call for call. `1`, `true`, `on`, `yes` keep the old explicit meaning:
+  prefetch on everywhere, not only in `layer_major_step`, and the cache refusing a missing upload memo. Unset or empty
+  is the default; any other value warns once, naming the flag and the value, and reads as the default.
+- **Where it applies.** Only inside a `layer_major_step` with offloaded experts. A resident step, the stock training
+  loop and serving are unchanged. At the default with grouped-nf4-gemm's memo unavailable (no [fast] extra,
+  `GNF4_HOST_REUSE=0`), the step runs without the cache after a `RuntimeWarning` (once per process; checked again
+  every step) instead of failing the run; backward prefetch is not affected. Without a CUDA device the prefetch copies
+  run inline, with the same bytes.
+
+### `[train]` installs grouped-nf4-gemm, so training gets the backward index cache
+
+`pip install "experts4bit-qlora[train]"` now also installs `grouped-nf4-gemm>=0.43.0`, the same floor as `[fast]`.
+The backward index cache (`engines/index_cache.py`, `E4B_BACKWARD_INDEX_CACHE`) keeps a layer-major step's routing
+indices in grouped-nf4-gemm's upload memo; with only `[train]` installed the package was absent, so the cache could not
+engage (and with #2310 making it the default for an offloaded `layer_major_step`, the step would warn and run without it).
+
+- grouped-nf4-gemm ships one pure-Python wheel (`py3-none-any`) with no compiled extension; its `triton` dependency is
+  marked Linux-only, so `[train]` still installs on macOS. On a Linux install with a CPU-only torch it adds `triton`.
+- grouped-nf4-gemm requires `torch>=2.8.0.dev0` (dev and nightly builds accepted). `[train]` already raised torch past
+  the base package's 2.2 through `accelerate`; an environment holding torch 2.6 or 2.7 will now have it upgraded. Install
+  a CUDA torch at 2.8 or newer first to keep the build you chose.
+- `tests/test_check_system_manifest_pin.py` fails if `[train]`'s grouped-nf4-gemm floor differs from `[fast]`'s.
+
+### BPC results (#2298): void for citation; a 64 KiB index upload was seen waiting behind the whole expert prefetch copy, and the knob was not merged
+
+- **`bench/bpc/RESULTS-bpc.md` reports lane BPC's box, `bpc-5090-1`** (one RTX 5090, a microbenchmark with no model). It
+  read A1 FALSIFIED, A2 HELD and A3 HELD, with Q1 and P5 NOT RUN (Part A gate), but it is **void for citation**: its
+  package tree (`main`'s plus the knob) was never on `main`, because the knob was not merged and `main`'s package moved
+  after the launch (AGENTS.md §10). Its readings are recorded as observations only.
+- **Observed:** a 512 B pinned upload queued after a 340 MB host-to-device copy on another stream waited 0.015 ms. A
+  64 KiB upload, the size of grouped-nf4-gemm's index ring slots, waited 5.23 ms, the whole copy, and 16 MiB pieces still
+  made it wait for every piece (5.17 ms). The profiler traces agree with the events in every arm.
+- **The opt-in `E4B_BACKWARD_PREFETCH_CHUNK_MB` was not merged:** no consequence of the registration licenses it. #2301
+  records the observed waits and the fixes that fit one queue.
+- **The box's directory, byte-identical to the receipt store**, is under `bench/bpc/receipts/`. Its store-only files are
+  listed in `STORE-ONLY.sha256`. The launcher's `registration.json` is among them, because the merge-before-citation
+  check refuses it for good.
+- **`tests/test_bpc_results.py` re-derives the verdict** byte for byte from the committed receipts.
+
+### BPC registered (#2298): backward prefetch's copy in pieces, the copy engine's queue, and P140's step
+
+- **Where it lives:** `bench/bpc/BPC-PREREG.md`, pushed alone on `registration/bpc` before the change and the kit.
+- **Part A:** a microbenchmark on one RTX 5090. Does a small pinned upload wait for a whole 340 MB copy issued earlier on
+  another stream (A1)? Do the matmuls overlap the copy without it (A2)? Do 16 MiB pieces bound the wait to about one
+  piece (A3)?
+- **Part B:** lane BPH's box and reducer, vendored byte for byte, run twice on P140's step: without the knob and with 16
+  MiB pieces.
+  - **Q1:** do pieces make backward prefetch pay, by BPF's bars? It is UNTESTED unless process C shows its pieces in
+    the profiler's device records.
+  - **P5:** BPH's identity checks hold in each process, and the probe's bytes are equal across the two processes, with
+    the flag-off arm as the control.
+- **Amendment 1** (`bench/bpc/BPC-PREREG-AMENDMENT-1.md`, before any box): names the two queue models Part A tells apart
+  (one in-order copy queue, or one per stream), runs Part B only if A1 and A3 both hold, adds a trace cross-check and a
+  64 KiB upload arm, and records why when the box finishes after Part A.
+- **The kit:** `bench/bpc/bpc_micro.py`, `bpc_reduce.py`, `bpc_run.sh`, `bpc_drive.sh` and the template, with
+  `tests/test_bpc_kit.py`.
+
+### XOF results (#2292): under the fp32 router, `moe_group = 4` and `2` pass the held-out check on OLMoE, and the router costs nothing measurable at `g = 1` (bench and tests only)
+
+- **`bench/xof/RESULTS-xof.md` reads lane XOF's box `xof-olmoe-5090-1`** (one RTX 5090, P140's recipe on
+  OLMoE-1B-7B-0924-Instruct, 20 draws an arm). It answers #2286, which lane XMF opened when `moe_group = 4` failed XMB's
+  gross check there under the stock bf16 router.
+  - **Questions 1 and 2 PASS.** Under lane FRL's fp32 router the warm-up guard reads 0.0 at `g = 2` and `g = 4`, and the
+    held-out loss against `g = 1` reads NOISE at both: gap +0.00015 at `g = 4` (95% interval -0.0034 to 0.0037) and
+    +0.00023 at `g = 2` (-0.0032 to 0.0036), inside the 0.02 bar.
+  - **Question 3 reads NOISE.** The fp32 router's `g = 1` held-out loss against the bf16 router's on the same box: gap
+    +0.0021 (95% interval -0.0015 to 0.0056). On Qwen3-30B-A3B lane XNF had reported +0.0119.
+  - Reported only: under the fp32 router `S_4` = 1.320 and `S_2` = 1.182 on this box.
+- No claim row, no STATUS clause and no default change. A package option for the fp32 router with `moe_group > 1` is
+  proposed in its own issue, as the registration allows.
+
+### XOF registered (#2292): on OLMoE, `moe_group = 4` under the fp32 router, and that router's held-out cost at `g = 1`
+
+- **`bench/xof/XOF-PREREG.md`**, pushed alone on the protected branch `registration/xof` before the kit and any box, with
+  Amendment 1 (`XOF-PREREG-AMENDMENT-1.md`), also pushed alone before the kit's changes.
+- **Why, on OLMoE-1B-7B-0924-Instruct with P140's recipe** (it answers #2286):
+  - lane XMF read `moe_group = 4` 1.395x as fast, but GROSS_FAIL on XMB's warm-up guard, at a relative step-0 loss
+    difference of 0.02096;
+  - lane XFF counted grouping's accumulated route flips at `g = 4`: 603 under the bf16 router and 0 under FRL's fp32
+    router, where the same guard read 0.
+- **The questions, on one RTX 5090:**
+  1. Under the fp32 router, does `g = 4` (and `g = 2`) pass XMF's held-out check, at 20 draws an arm against the 0.02 bar?
+  2. What is the fp32 router's held-out difference at `g = 1`, against 20 bf16-router draws on the same box?
+- **The kit** (`bench/xof/`):
+  - It imports lane XNF's arm, receipt and statistics code and XFR's load unchanged.
+  - It re-types the record checks for OLMoE's counts.
+  - `tests/test_xof_kit.py` pins the imported sources by sha256 and rehearses both processes, the deadline and the
+    reducer on CPU.
+- No package change, no default, no claim row. Worst case 2.90 USD a box; lane ceiling 8 USD.
+
+### BXS results (#2307): on a slow-CPU host, backward prefetch with the index cache slows neither `moe_group`, so the gate reads DEFAULT_ON
+
+Lane BXS read `bxs-5090-1` (`bench/bxs/RESULTS-bxs.md`, receipts in `bench/bxs/receipts/bxs-5090-1/`): VALID, on a host
+whose single-thread CPU loop read 17.44 (BIX's read 29.96).
+- **The gate, DEFAULT_ON:** `E4B_BACKWARD_PREFETCH=1` with `E4B_BACKWARD_INDEX_CACHE=1` ran P140's layer-major step at
+  S = 1.0075 / 1.0085 of both off at `moe_group=1` and 1.0661 / 1.0672 at `moe_group=4`, and every identity, memory and
+  upload check held. With BIX's reading, the pair may become the default (a separate package pull request, then 0.60.0).
+- **Q1 NO_GAIN** on this host (the bar is 1.05): at `moe_group=1` the step here is not bound by the device. **Q2
+  FALSIFIED:** the busy-time drop was 0.2878 s against the bar 0.2929 s. **P2 HELD:** no backward index upload with the
+  cache.
+- No claim row (Q1 is not LICENSED).
+
+### BXS registered (#2307): BIX on a slow-CPU host, the gate for making backward prefetch with the backward index cache the default (bench and tests only)
+
+Lane BXS repeats lane BIX (#2303, #2304) unchanged on one RTX 5090 whose host's single-thread CPU loop reads between 12.00
+and 22.00, and registers the default decision. No run has happened; none is authorized until #2307 carries an owner line.
+- **The registration** (`bench/bxs/BXS-PREREG.md`, committed alone on `registration/bxs` before the kit): BIX's
+  questions, bars and checks unchanged; the CPU band and a 60 GiB host RAM floor resting on `rdf-5090-r1`'s and
+  `bix-5090-1`'s measured memory; the gate G: the pair becomes the default only if both `moe_group` readings are at least
+  1.00 with their self-pairs held and every identity, memory and upload check holds, else it stays opt-in.
+- **The kit** (`bench/bxs/`): `bxs_run.sh` and `bxs_drive.sh` are BIX's by named substitution (the CPU band, the 60 GiB
+  floor, the staged files checked against `staged.sha256`, BXS's gate after BIX's reducer); `bxs_gate.py` writes
+  `gate.json` from BIX's `verdict.json` and never edits it. BIX's box script and reducer run unchanged.
+- **Tests** (`tests/test_bxs_kit.py`): the gate's rule and self-test, BIX's own reading through the gate (DEFAULT_ON),
+  the band's edges, the RAM floor, the refusal order, the driver's codes and token refusal, the premise count, and a CPU
+  rehearsal through BXS's path (flat staging checked by `sha256sum`, BIX's box script and reducer, the gate: UNTESTED on
+  the rehearsal's VOID).
+- **Amendment 1** (`bench/bxs/BXS-PREREG-AMENDMENT-1.md`, pushed alone before any box, after an independent review):
+  RDF's memory ranges cited in full, and that no P140 step has run on a host below its peak; the cgroup's out-of-memory
+  events and the major-fault count recorded around the box script, an `oom_kill` voiding the reading; the CPU loop after
+  the run; the gate reads only finite positive numbers, Q1 only as LICENSED, NO_GAIN or SLOWER, and Q1's own
+  self-pairs; licence rows for Q1 LICENSED without a default and for a REFUSED_MEMORY verdict; coherent predictions
+  (66 / 19 / 15 %); the four additions to BIX's runner named; the cap raised to 3.0 h (4.45 USD a box).
+
+### Docs: the FRP and BIX readings in their modules' docstrings; package comments name no hosting provider or machine
+
+- `engines/fp32_router.py` and `engines/layer_major.py` now say what lane FRP read (#2297): on OLMoE, `moe_group > 1`
+  wants the fp32 router option; its step-time cost was not read; on Qwen3-30B-A3B the fp32 router costs held-out loss of
+  its own (lane XNF). These are the registered consequence's docstring lines, kept out of #2299 so that pull request
+  merged the package exactly as its box installed it.
+- `engines/index_cache.py` cites lane BIX (#2303): with `E4B_BACKWARD_PREFETCH=1`, the cache gave 1.16-1.17x at
+  `moe_group=1` and about 1.12x at `moe_group=4` on one GPU-bound host; opt-in, no default.
+- Four package comments in `loader.py`, `util.py` and `serve.py` no longer name a hosting provider or a machine id.
+- Docstrings and comments only: every changed module's syntax tree, docstrings aside, is unchanged.
+
+### BIX results (#2303): with the backward's index tensors kept on the device, backward prefetch makes P140's layer-major step 1.16x faster on one RTX 5090 (Q1 LICENSED; Q2, P2 and every identity check HELD)
+
+Lane BIX read `bix-5090-1` (`bench/bix/RESULTS-bix.md`, receipts in `bench/bix/receipts/bix-5090-1/`): VALID.
+- **Q1 LICENSED:** at `moe_group=1`, `E4B_BACKWARD_PREFETCH=1` with `E4B_BACKWARD_INDEX_CACHE=1` ran the step at S =
+  1.1636 and 1.1740 of both flags off (bar 1.05; self-pairs 1.0029 and 0.9982), on a GPU-bound host. Either flag alone
+  stayed within 1 % of off. At `moe_group=4` (REPORTING) the pair read 1.1161 and 1.1145.
+- **Q2 HELD:** the device's busy time fell by 0.5905 s, more than half the prefetch copies' 1.1253 s: the copies now
+  overlap the backward's kernels. With the prefetch alone they overlapped none.
+- **P2 HELD:** with the change the backward made no pinned index upload in any timed presentation; without it, about
+  637 a step at `moe_group=1`.
+- P1, P1x, P4, P1g, P1s and P3 HELD: the same bytes in every arm, and at most 790,016 B more peak memory.
+- As registered, one host grants no claim row and no default: both flags stay opt-in. The change's docstring may cite
+  this reading in its own pull request after this one merges.
+
+### BIX registered (#2303): backward prefetch with the backward's index tensors kept on the device (`E4B_BACKWARD_INDEX_CACHE`) on P140's layer-major step, one RTX 5090, with its kit (bench and tests only)
+
+Lane BIX asks whether keeping the backward's index tensors on the device makes backward prefetch's expert copy overlap
+the backward on P140's configuration (Qwen3-30B-A3B, experts offloaded, `enable_fast_train(dgrad=True)`, P140's recipe
+and data, route-plan reuse on in every arm), and so speeds up `layer_major_step`, byte for byte. No run has happened; none
+is authorized until #2303 carries an owner line.
+- **The registration** (`bench/bix/BIX-PREREG.md`, committed alone on `registration/bix` before the change was merged
+  there and before the kit), **Amendment 1** (the box reports its anonymous and file-backed resident memory, after a BPH
+  box's peak resident set read 81.7 GiB) and **Amendment 2** (the fused route's uploads, which the change now covers by
+  building the dgrad's tiles ahead; the memory bound; the host RAM floor at 88 GiB of what the box may use; no
+  credentials; uploads by site) and **Amendment 3** (upload sites read only in the census and the probe, never in a timed
+  presentation; one spare memo entry per dispatch; two more token variables refused).
+- **The arms:** `off`, `bpf` (prefetch), `bpfx` (prefetch and the change) and `idx` (the change alone), at `moe_group` 1
+  and 4, sixteen presentations a training step in a Williams-square order.
+- **The questions:** Q1, `bpfx1` against `off1` at BPF's bar (1.05, with self-pairs); Q2, the device's busy time drops by
+  at least half the prefetch copies' time; P2, the change leaves the backward with no pinned index upload; BPH's identity
+  checks over four arms and a 16 MiB memory bar. REPORTING: every other pair, the `moe_group=4` block, an upload trace
+  from the profiler (bytes, waits, uploads that started only after a prefetch copy ended), upload counts per arm, and the
+  host's class.
+- **The kit** (`bench/bix/`): `bix_box.py`, `bix_reduce.py`, `bix_run.sh`, `bix_drive.sh` and the manifest template,
+  BPH's by named substitution, with `tests/test_bix_kit.py` (self-tests, the bars against the text, the box's backward
+  reader, the driver's codes, and a CPU rehearsal of the real box script and reducer).
+
+### Device-resident backward indices for the layer-major step (`E4B_BACKWARD_INDEX_CACHE=1`, opt-in, default off)
+
+grouped-nf4-gemm uploads each MoE call's routing integers (the group sizes and expert ids, the LoRA bucket plan) to the
+device through a value-keyed memo of 8 entries. In `layer_major_step`'s single backward every other layer's forward has
+gone through that memo before a layer's recompute, so the recompute and the backward upload their indices again, on the
+compute stream, right where backward prefetch has just queued a layer's expert copy. With `E4B_BACKWARD_INDEX_CACHE=1`
+(`engines/index_cache.py`) the step widens the memo to enough entries for every distinct upload it makes
+(`capacity()`: 5 per MoE dispatch per layer: the expert ids, the forward's M-tiles, the LoRA bucket plan, the dgrad's
+M-tiles, and a spare), and on the `fused` route each forward also builds the dgrad's 32-row tiles ahead (`stage_dgrad_tiles`, after
+the down projection, never in a recompute), so the backward takes back every device index tensor and uploads nothing;
+when the step ends the memo goes back to its own size and is trimmed to it.
+- **Values do not change.** A hit returns a tensor holding the integers the upload would have carried (the key is those
+  integers and the stream), so every kernel reads the same values.
+- **Memory:** at most four entries per dispatch: at most 8,060,928 B on P140's step at `moe_group=1` (7,323,648 B at 4),
+  freed when the step ends.
+- **Refuses** (`IndexCacheUnavailableError`) when grouped-nf4-gemm has no such memo or tile builder, or
+  `GNF4_HOST_REUSE=0` turns the memo off.
+- **With the flag off** the step is the path as it was, call for call. The flag is read when a step starts.
+- **Tests** (`tests/test_backward_index_cache.py`, with a stand-in for the grouped kernel that makes the fused route's
+  uploads, built by grouped-nf4-gemm's own functions and sent through its real memo; CPU, and CUDA where available): at
+  `moe_group` 1 and 3, with route-plan reuse and backward prefetch each off and on, the backward makes no pinned index
+  upload with the flag on (and some with it off), every loss and adapter gradient is the same bytes, and the memo ends
+  the step at its own size; mutants that do not widen the memo, do not build the dgrad's tiles ahead, or do not trim it,
+  fail.
+
+### RDF results (#2302): 0.59.0 against 0.58.1 on P140's layer-major step on a fast host: SAME at the defaults; `moe_group=4` 1.31x, with route-plan reuse 1.33x, reuse alone 1.05x; every lever's gain smaller than on RDH's host
+
+- **Lane RDF is registered and read** (`bench/rdf/RDF-PREREG.md`, two amendments, each pushed alone before any box). It
+  runs lane RDH's box and reducer, unchanged, on a host whose CPU loop reads at least 30.00, and adds Q5: each lever's
+  speed-up against RDH's on its slower host.
+- **`bench/rdf/RESULTS-rdf.md` reads `rdf-5090-r1`** (one RTX 5090, CPU loop 40.49, VALID, all ten self-pairs inside
+  [0.97, 1.03]). S is 0.58.1's step time over 0.59.0's, once per half of the run:
+  - **At the defaults: SAME** (1.0023 and 0.9973), inside the ±3 % band.
+  - **`moe_group=4`: FASTER**, 1.3130 and 1.3004, inside its band [1.281, 1.361].
+  - **`moe_group=4` with `E4B_ROUTE_PLAN_REUSE=1`: FASTER**, 1.3324 and 1.3176, BELOW its band [1.374, 1.460].
+  - **Route-plan reuse alone: FASTER**, 1.0584 and 1.0496, inside [1.048, 1.114].
+  - **Q5: every lever's gain is SMALLER than on RDH's host** (`moe_group=4` R 0.9416 / 0.9325, with reuse
+    0.8553 / 0.8481, reuse alone 0.8576 / 0.8481); the defaults read SAME. The hosts differ in more than their CPU, so
+    no cause is claimed.
+- **Host memory, REPORTING:** each segment's high-water mark read about 87 GB; the 5-second sampler's largest sample
+  split it into 2.3 to 3.5 GB anonymous, 54.8 to 58.4 GB file-backed (the memory-mapped checkpoint) and 20.0 to 21.4 GB
+  shared.
+- **`docs/REPRODUCE.md`'s release-day table** gains the row and the Q5 sentence the registration grants. No claim row,
+  no default change.
+- **The id before it, `rdf-5090-1`, measured nothing:** the CPU floor refused its host (17.48) before any install, USD
+  0.009, not a strike. The lane spent USD 1.463.
+- **Receipts** are under `bench/rdf/receipts/rdf-5090-r1/` (74 files committed, 20 kept only in the receipt store,
+  `SHA256SUMS` over all 94). `tests/test_rdf_results.py` re-derives the verdict byte for byte and checks every quoted
+  number against it.
+
+### Public text names no hosting provider or machine
+
+The public docs, registrations, results and bench manifest templates no longer name the hosting provider a box was rented
+from, its machine, offer or instance ids, host pin and exclusion lists, or the private control plane's own name. A
+host is now "a rented host" (or "two hosts", "the lane's host class"); the launcher, the receipt store and the message bus
+are named by what they do. Each edited registration or amendment ends with a dated line saying so; the record is kept
+privately. No number, verdict or claim changed.
+
+Left as they were, because their bytes are pinned (receipts, files a results test or a `staged.sha256` hashes, timestamp
+anchored documents), released (`CHANGELOG.md`'s released sections are append-only), or functional (the launcher's manifest
+field names, environment variables, module paths, and the private-marker guard's own patterns and canaries): those carry
+the old wording.
+
+### FRP results (#2297): under the fp32 router option, `moe_group=4` passes the held-out check on OLMoE-1B-7B, and the option is the bench switch byte for byte; its speed not read
+
+- **`bench/frp/RESULTS-frp.md` reads lane FRP's box `frp-olmoe-5090-2`** (one RTX 5090, P140's recipe under expert
+  offload, `layer_major_step`, 20 draws an arm; READ).
+  - **Q1 PASSES:** with `enable_fp32_router` on, `moe_group=4` against `moe_group=1` reads NOISE: gap +0.00127, 90%
+    interval -0.00127 to 0.00380, inside the 0.02 bar; the gross checks held (the warm-up guard's grouped step-0 losses
+    equal the stock forward's at `g` = 2 and 4).
+  - **Q2 BYTE_EQUAL:** the option's step-0 losses equal lane FRL's bench switch's at `g = 1` and `g = 4`, so lane XOF's
+    OLMoE reading carries to the option.
+  - **Q3 UNTESTED:** the option-on `g = 1` arms drifted 3.4 % between the run's halves (Amendment 1's self-pair bound is
+    2 %), so the option's step-time cost and `moe_group=4`'s speed-up under it are not read.
+- **Docs, as the registration's consequence grants:** the option's docstring and the layer-major docstring will say that
+  `moe_group > 1` on OLMoE wants the fp32 router, with its cost not read, in a pull request right after this one (this
+  one merges the package exactly as the box installed it). No default changes; no claim row.
+- **The first box, `frp-olmoe-5090-1`,** stopped before any measurement: its package install did not finish within the
+  runner's 2,400 s alarm. USD 0.701; the lane's spend is USD 1.234.
+
+### FRP registered (#2297): the fp32 MoE router option measured on OLMoE with `moe_group` grouping
+
+- **`bench/frp/FRP-PREREG.md`** registers lane FRP for the package option #2296 proposes. On OLMoE-1B-7B, P140's
+  recipe, one RTX 5090: one process runs 20 rounds of the option on at `g = 1` and `g = 4` and the option off at `g = 1`,
+  toggling the option between arms; a second process runs lane FRL's bench switch at `g = 1` and `g = 4`.
+  - Q1: XMF's held-out check of `g = 4` against `g = 1` under the option (lane XOF's rule).
+  - Q2: the option's step-0 losses against the bench switch's, byte for byte.
+  - Q3: the option's step-time cost at `g = 1` (bar 1.03) and `moe_group = 4`'s speed-up under it (bar 1.20).
+- **The kit:** `bench/frp/frp_box.py` (XFR's load with the option at the router step; XNF's arm with the router's call
+  counter as a parameter), `frp_reduce.py` (XNF's statistics unchanged), `frp_run.sh` (XOF's runner by named
+  substitution; premise 109 tests, host RAM floor 64 GiB, no credentials staged), the manifest template, and
+  `tests/test_frp_kit.py` (self-tests, the premise count against the collection, and a CPU rehearsal of both processes and
+  the reducer).
+- **Amendment 1** (`FRP-PREREG-AMENDMENT-1.md`, before any box). Q2's licence is limited to OLMoE at this recipe. Q2
+  needs every option-on draw to repeat its first draw's step-0 bytes, and a failed bench-switch process makes Q2 UNTESTED
+  rather than VOIDing the reading. Q3 needs each arm kind to agree with itself across the halves (within 2%). New record
+  checks: the option off differs from the option on at step 0; `B1` start memory is checked net of the fp32 copies; and the
+  package process hashes the files it runs. The host RAM floor returns to 64 GiB.
+
+### The MoE router in fp32 as a package option (`experts4bit_qlora.engines.fp32_router`, #2296)
+
+- **`enable_fp32_router(model)`** rebinds every decoder layer's router (`layer.mlp.gate`) to a frozen fp32 copy of itself:
+  the hidden state is upcast, the copy (the family's own router code, its weight the bf16 weight upcast exactly) computes
+  the logits, routing weights and indices, and the routing weights go back to the dtype the stock router returns. The
+  copy is held outside the module tree, so parameters, `state_dict` and adapters are unchanged.
+  **`disable_fp32_router(model)`** restores the stock forward; **`fp32_router_calls(model)`** counts calls per layer.
+- **Off unless called.** Nothing in the package enables it; every default path is unchanged.
+- **Why:** with `layer_major_step(..., moe_group=g > 1)` grouping changes the bf16 router's near-tie decisions. On
+  OLMoE-1B-7B the fp32 router removed every route flip grouping caused (lane XFF) and grouped training passed the
+  held-out check (lane XOF) where the stock router failed it (lane XMF). On Qwen3-30B-A3B the fp32 router has a held-out
+  cost of its own (lane XNF). Lane FRP (#2297) measures the option itself on OLMoE.
+- It is lane FRL's bench switch (`bench/frl/frl_router.py`) as a package function, without the switch's per-call evidence.
+  Unlike the switch, importing the `kernels` package alone is not refused. A router with a hub kernel is refused, whether
+  installed on the class forward or per instance.
+- **Frozen routers only.** It refuses a router whose weight requires a gradient (`TRAIN_ROUTER=1`), since the frozen copy
+  would give it none. The rebound forward raises if the router weight has been written in place, re-stored, moved or cast
+  since enable (`load_state_dict`, `model.to(...)`): disable, change, enable again.
+- Enable is atomic. Disable removes only the forward the option installed, and raises if another forward has replaced it.
+  The call counter raises on such a router and on a `copy.deepcopy` of an enabled model, which would share the original's
+  copies; disable before copying.
+
+### XMF results (#2277): `moe_group=4` steps 1.51× as fast on Mixtral-8x7B within the held-out bar (LICENSED); on OLMoE-1B-7B 1.39× but past the gross bar (NUMERICS_FALSIFIED)
+
+- **`bench/xmf/RESULTS-xmf.md` reads lane XMF's two boxes** (each one RTX 5090, P140's recipe under expert offload,
+  `layer_major_step` at `moe_group` 1 against 4, 20 held-out draws an arm).
+  - **Mixtral-8x7B-Instruct-v0.1 (`xmf-mixtral-5090-r1`): LICENSED.** S_4 = 1.5128 (draws 1.5140 and 1.5128), a saving of
+    1.350 s a step against the 0.686 s bar; the held-out loss after 34 steps is 0.009 lower at `moe_group=4` (95% interval
+    of the gap -0.0123 to -0.0057, inside the 0.02 bar: WITHIN_BAR_SHIFT); the gross checks held; 453 MiB more peak.
+  - **OLMoE-1B-7B-0924-Instruct (`xmf-olmoe-5090-1`): NUMERICS_FALSIFIED.** The speed reads 1.3947, above its band, but the
+    warm-up guard's grouped losses at `g = 4` depart from the stock forward's by a relative 0.02096 against 0.01, so the
+    lever is not recommended for OLMoE. #2286 asks about the grouped path there; lane XOF (#2292) tests it under the fp32
+    router. `g = 2` reads NOISE.
+- **One claim row** (`e4b.train.xmf.moe-group-4.layer-major-offload.mixtral.5090.2026-12-18`), a STATUS clause and a
+  README sentence, as the registration grants for Mixtral. `moe_group` stays opt-in, default 1.
+- **The first Mixtral box, `xmf-mixtral-5090-1`, refused before its install** (no Hugging Face token staged: the
+  controller's token check failed closed on a new field in the Hub's answer; fixed in #2285; Amendment 1). USD 0.055.
+
+### XMF registered (#2277): does `moe_group = 4` speed up the layer-major step on OLMoE and Mixtral, and at what held-out cost? (bench and tests only)
+
+Lane XMF measures `layer_major_step(..., moe_group=g)` (lane XMB, #2246) on two more MoE families, OLMoE-1B-7B-Instruct and
+Mixtral-8x7B-Instruct, in P140's configuration on one RTX 5090 each. No run has happened; none is authorized until #2277
+carries an owner line for the box.
+- **The registration** (`bench/xmf/XMF-PREREG.md`, committed alone on `registration/xmf` before the kit): the speed reading,
+  interleaved inside each step as lane RPX's (`G1` and `G4`, two draws each, self-pairs within [0.98, 1.02]), licensed at
+  S_4 of at least 1.05 and a per-step saving of at least the dispatch arithmetic's low end for the family (0.044 s on OLMoE,
+  whose calls take grouped-nf4-gemm's fused kernels; 0.686 s on Mixtral, whose calls take its dense route); the held-out
+  reading, lane XN3's contrast against the 0.02 bar at K = 20 rounds (fewer only by a time-only deadline rule, at least 12);
+  XMB's gross checks; the predictions and the consequences.
+- **The kit** (`bench/xmf/`): `xmf_box.py` (XMB's box by import: its warm-up, then the interleaved speed run and the held-out
+  rounds), `xmf_reduce.py` (the rule; XN3's statistics block copied byte for byte), `xmf_census.py` and `xmf_positions.json`
+  (the dispatch arithmetic), `xmf_power.py` (the power table and K), `xmf_run.sh` (XMB's runner by named substitution, with
+  the family table and the guard fit) and the two manifest templates.
+- **Tests** (`tests/test_xmf_kit.py`): the self-tests; the rule, the arithmetic and the power table against the
+  registration; the borrowed files and the copied block pinned by bytes; the runner as XMB's by substitution; the guard fit;
+  the manifest templates; and a CPU rehearsal of the real box script and reducer on a tiny OLMoE and a tiny Mixtral (the
+  reducer VOIDs it, as it must).
+
+### BPF results (#2273): the backward prefetch keeps every byte (P1, P1x, P1g, P1s, P3 and P4 HELD), but does not speed up P140's step by the bar (P2 NO_GAIN)
+
+- **`bench/bpf/RESULTS-bpf.md` reads lane BPF's one RTX 5090 reading, `bpf-5090-4`.** It ran P140's configuration
+  (Qwen3-30B-A3B under expert offload, `enable_fast_train(dgrad=True)`, P140's recipe, `layer_major_step` at
+  `moe_group=1`, route-plan reuse on) with `E4B_BACKWARD_PREFETCH` off and on. It installed the lane head, whose package
+  tree is `main`'s at the 0.59.0 release plus this change, and its reading is VALID.
+  - **P2 NO_GAIN:** S 0.9946 and 0.9959 against the licence bar of 1.05, with both self-pairs inside [0.98, 1.02] (1.0012
+    and 1.0019). The design's band of [1.10, 1.40] did not appear. The prefetch did run: every timed flag-on step issued
+    and consumed all 47 prefetches, the device waited on none of them (median stall 0.0 ms), and the hidden fraction read
+    -0.0231 and -0.0176 against the box's own 0.5755 s of staging.
+  - **Reported:** a prefetched copy took as long as a synchronous one (about 12.25 ms), about 577 ms of copy per step
+    left the compute stream with a median of 608.3 ms of slack, and the wall did not move (2.4478 s off, 2.4629 s on).
+    On this host the step reads as host-bound, an outcome the registration's design named. No other host was measured.
+  - **P1, P1x and P4 HELD:** under e4b's deterministic mode the losses, adapter gradients, adapters and held-out loss are
+    the flag-off arms' bytes, at `moe_group=1` and at `moe_group=4`.
+  - **P1g and P1s HELD:** outside it, the speed run's step-0 gradients show no gross difference (0.0211 against the bar
+    0.0617), and every speed-run loss is the flag-off arm's bits.
+  - **P3 HELD:** the timed-step peak is 274,143,232 B higher with the flag on, under the bar of one staging plus 16 MiB
+    (356,515,840 B).
+- **Three earlier ids measured nothing** (`bpf-5090-1` refused at its premise, fixed by Amendment 1; `bpf-5090-2` and
+  `bpf-5090-3` never started on their hosts, Amendments 2 and 3). The lane spent USD 1.32.
+- **No claim row and no STATUS clause.** The registration grants them only to P2 LICENSED; for P2 NO_GAIN it grants a
+  RESULTS note, and the change may merge opt-in with it. `E4B_BACKWARD_PREFETCH` stays opt-in, default off.
+- **The box's directory, byte-identical to the receipt store** with no links, is under `bench/bpf/receipts/bpf-5090-4/`.
+  Its store-only files are listed in `STORE-ONLY.sha256`. `tests/test_bpf_results.py` re-derives the verdict byte for
+  byte from the committed receipts, and checks the licence quotes against the registration and the staged kit copies
+  against the tree.
+
+### BPF registered (#2273): backward prefetch (`E4B_BACKWARD_PREFETCH`) on P140's layer-major step, one RTX 5090, with its kit (bench and tests only)
+
+Lane BPF asks whether prefetching the next layer's offloaded experts in the backward (#2274) makes `layer_major_step`
+faster on P140's configuration (Qwen3-30B-A3B, experts offloaded, `enable_fast_train(dgrad=True)`, P140's recipe and data,
+route-plan reuse on in both arms), byte for byte. No run has happened; none is authorized until #2273 carries an owner
+line.
+- **The registration** (`bench/bpf/BPF-PREREG.md`, committed alone on `registration/bpf` before the change was merged
+  there and before the kit):
+  - the design numbers: 339,738,624 B per layer, 47 of a backward's 48 stagings prefetched, why they sit on the critical
+    path (borrowed box records), and what can hide;
+  - the arms `off` and `on`, interleaved four presentations a training step (RPX's design, two arms);
+  - the rule: VOID, REFUSED_MEMORY, and exact bindings of the copies by policy and the prefetch counters;
+  - the predictions: identity under the deterministic mode at `moe_group` 1 and 4 (P1, P1x); gross gradient (P1g) and
+    loss (P1s) checks on the speed run; speed P2 at RPX's bar 1.05, with a band [1.10, 1.40] and the hidden fraction of
+    the box's own measured staging time; memory at most one staging plus 16 MiB (P3); held-out bits (P4).
+- **The kit** (`bench/bpf/`, RPX's by named substitution):
+  - `bpf_run.sh`: the box side under `bench/tc1/tc1_drive.sh`, with pins, lever and card refusals, the tripwire and a
+    181-test premise on the card;
+  - `bpf_box.py`: one process. The warm-up, the census, 34 steps of four presentations, and the probe with held-out
+    losses; every call's copies by policy, copy times, prefetch stall and slack, and counters;
+  - `bpf_reduce.py`: the rule, with 55 self-test cases;
+  - `bpf_manifest_template.json`.
+- **Tests** (`tests/test_bpf_kit.py`):
+  - the two self-tests;
+  - the bars, counts and premise against the registration and the runner, and the premise against the collected count;
+  - the manifest template and its guards;
+  - a CPU rehearsal that runs the real box script and reducer as processes on a tiny Qwen3-MoE. The change's counters
+    bind on every call there, and the reducer VOIDs the rehearsal, as it must.
+- **Amendment 1** (`bench/bpf/BPF-PREREG-AMENDMENT-1.md`, pushed alone): `bpf-5090-1` refused at its premise (USD
+  0.117). Two layer-major cases of the side-stream stream-order test found no copy in flight, because the host outran a
+  timed sleep, and failed before their byte check. The test now gates each copy until its layer is staged and always
+  checks the bytes. `bench/bpf/bpf_drive.sh` hands the box's exit code to the launcher under BPF's own registered codes,
+  so a premise refusal no longer reads as a harness error. Nothing else changes; `bpf-5090-2` is the reading.
+
+### Backward prefetch of offloaded experts (`E4B_BACKWARD_PREFETCH=1`, opt-in, default off)
+
+Under expert offload a training stage copies a layer's whole expert stack synchronously on the compute stream, so in a
+checkpointed backward each layer's recompute first waits for its own copy. With `E4B_BACKWARD_PREFETCH=1`
+(`engines/offload.py`, `_ExpertOffload._stage_bpf`), a backward learns the order it stages its layers in (layer A staged,
+then B, in the same backward: A's next is B), and from then on, while it stages layer L, it starts the copy of the layer
+it will stage next, so that copy overlaps L's recompute and backward. The flag is read at every stage, so it can be turned
+on and off between steps.
+- **No router output is needed.** A training stage is the whole stack, and the backward's layer order is fixed (the
+  reverse of the forward's, for the stock loop and `layer_major_step` at any `moe_group`). The first backward of a process
+  only learns.
+- **Values do not change.** The same bytes land in the same parameters; the compute stream waits on the copy's event
+  before it reads the layer. The destinations are allocated on the compute stream, the pool every synchronous stage uses,
+  and the copy runs on the prefetch side stream after waiting for the compute stream's work so far, so device memory
+  stays at two layers inside a backward (one outside it) however far the host runs ahead.
+- **A link that does not hold** costs one unused copy, evicted when the layer that is actually staged is copied.
+  Routed, speculative and NVMe-arena handles and inference policies are never prefetched.
+- **Counters:** `engines.offload.BPF_STATS` (`linked`, `issued`, `consumed`, `ready`, `in_flight`, `unused`,
+  `backward_sync`); `reset_backward_prefetch_stats()` zeroes them. With `E4B_OFFLOAD_STATS=1` the copies report as the
+  `prefetch` policy, and the compute stream's waits as prefetch stall and slack.
+- **With the flag off** `stage()` is the path as it was, call for call: nothing is learned and every copy is synchronous.
+- **Tests** (`tests/test_backward_prefetch.py`, with a stand-in for the grouped kernel; CPU, and CUDA where available):
+  every loss and adapter gradient is the same bytes with the flag on as off, under the stock loop and `layer_major_step`
+  (`moe_group` 1 and 3), with route-plan reuse off and on, and with arena homes; after one learning backward every layer
+  but the backward's first arrives by prefetch and is used, and the number of copies is unchanged; at most two layers are
+  staged inside a backward and one outside (a mutant that keeps the previous layer breaks it); a wrong link costs exactly
+  one unused copy and is relearned; a routed handle is never prefetched; an issued copy is not bound before its layer is
+  staged; flag off never reaches the new path. On CUDA, with every prefetch destination poisoned, a side stream held
+  back (the compute stream's wait on the copy) and a compute stream held back (the side stream's wait before it copies)
+  leave the bytes unchanged.
+- No speed is claimed. Lane BPF measured it on an RTX 5090 against P140's layer-major configuration: the bytes held and
+  the step was not faster by the bar (P2 NO_GAIN, `bench/bpf/RESULTS-bpf.md`).
+
+### RDH results (#2278): 0.59.0 against 0.58.1 on P140's layer-major step: SAME at the defaults; `moe_group=4` 1.39x, with route-plan reuse 1.56x, reuse alone 1.23x
+
+- **`bench/rdh/RESULTS-rdh.md` reads lane RDH's box `rdh-5090-2`** (one RTX 5090, VALID, all ten self-pairs inside
+  [0.97, 1.03]). It installed experts4bit-qlora 0.58.1 and 0.59.0 from their PyPI wheels, proved each by its bytes before
+  and after the run, and ran eight processes in the order `A N N A N A A N` on P140's configuration (Qwen3-30B-A3B,
+  experts offloaded, `enable_fast_train(dgrad=True)`, `layer_major_step`). S is 0.58.1's step time over 0.59.0's, once
+  per half of the run:
+  - **At the defaults: SAME** (0.9932 and 0.9970), inside the ±3 % band.
+  - **`moe_group=4`: FASTER**, 1.3945 and 1.3945, inside its band [1.281, 1.469].
+  - **`moe_group=4` with `E4B_ROUTE_PLAN_REUSE=1`: FASTER**, 1.5578 and 1.5535, inside [1.374, 1.836].
+  - **Route-plan reuse alone: FASTER**, 1.2341 and 1.2376, inside [1.048, 1.297].
+- **`docs/REPRODUCE.md`'s release-day table** gains the row the registration grants. There is no claim row and no
+  default change. RDH times the levers; `moe_group`'s held-out cost stays lane XN3's reading.
+- **The first id, `rdh-5090-1`, measured nothing.** The controller refused before staging, because `v0.59.0` is a
+  lightweight tag and the driver asked only for an annotated tag's peeled line (USD 0.014). Amendment 1 records it,
+  fixes the lookup with a test against both tag forms, and lists the launch-time package diff, which is off the step's
+  path. The lane spent USD 1.596.
+- **Receipts** are under `bench/rdh/receipts/rdh-5090-2/` (46 files committed, 16 kept only in the receipt store,
+  `SHA256SUMS` over all 62). `tests/test_rdh_results.py` re-derives the verdict byte for byte and checks every quoted
+  number against it.
+
+### RDH registered (#2278): the release-day head-to-head of 0.58.1 against 0.59.0 on P140's layer-major step (bench and prereg only)
+
+- **`bench/rdh/RDH-PREREG.md`** registers lane RDH before any run: on P140's configuration (Qwen3-30B-A3B under expert
+  offload, `enable_fast_train(dgrad=True)`, `layer_major_step`, one RTX 5090), how long a training step takes on
+  0.58.1 at defaults (A) and on 0.59.0 at defaults (B), with `moe_group=4` (C), with `moe_group=4` and
+  `E4B_ROUTE_PLAN_REUSE=1` (D), and with the reuse alone (E). Both releases run on grouped-nf4-gemm 0.51.0.
+  - Each release is its published wheel, installed into its own venv and proven by its bytes with P235's release proof.
+    0.59.0's tag commit and wheel digest are launch parameters.
+  - Eight processes in the order A N N A N A A N; inside a 0.59.0 process the four arms are paired inside each step.
+    Ten cross-process self-pairs inside [0.97, 1.03] bound the drift between releases.
+  - B against A reads against a ±3 % band, with no speedup predicted. The token-gather default of #2205 is not on this
+    path, so no memory difference is predicted either. C, D and E read against bands from XMB's, RPR's and RPX's
+    readings. Held-out loss and peak memory are reporting only.
+- **The kit** (`bench/rdh/`): the driver, the runner, the venv builder, the box script, the reducer, P235's provenance
+  check by named substitution and its release proof byte-identical, and a manifest template.
+- **Tests:** `tests/test_rdh_kit.py` (the constants against the registration, the staged checksums, the borrowed pieces,
+  the driver's and the runner's refusals) and `tests/test_rdh_box_smoke.py` (the real box script for all eight segments
+  and the reducer on a CPU, with stand-in kernels).
+- No package code changes and no default moves.
+
+### RPA results (#2271): route-plan reuse's gain is the host read of the plan's sizes, not the plan build (P2 and P3 FALSIFIED, P1, P4 and P5 HELD; bench and tests only)
+
+- **`bench/rpa/RESULTS-rpa.md` reads lane RPA's one box, `rpa-5090-1`** (one RTX 5090). On P140's configuration
+  (Qwen3-30B-A3B under expert offload, `enable_fast_train(dgrad=True)`, `layer_major_step` at `moe_group=1`), it split
+  RPR's step-time saving (`E4B_ROUTE_PLAN_REUSE=1`, #2248; S 1.234 on this box) between the two things reuse removes
+  from each checkpoint recompute, with four arms interleaved inside every training step.
+  - **Removing only the host read** of the plan's group sizes recovered 96.8% and 95.7% of the saving (P3 FALSIFIED).
+  - **Removing only the argsort and the division** recovered none of it (-1.0% and -0.1%; P2 FALSIFIED).
+  - **The two add up** (95.7% and 95.6%; P4 HELD); the rest, about 4%, is in neither single removal.
+  - Every arm, reuse included, left the losses and adapter gradients byte-identical under the deterministic mode (P1
+    HELD), and the route check stayed silent (P5 HELD).
+  - Reported only: on an idle device the read alone costs about 31 us of device time, against about 3.3 ms saved per
+    recompute pass by removing it, which fits the registration's stall model. The registration does not license that
+    mechanism, only the share.
+- **No claim row, no STATUS clause and no default move:** the registration grants none (RPA says where RPR's gain comes
+  from on this box; RPR's lane owns its speed). `E4B_ROUTE_PLAN_REUSE` stays opt-in. The follow-up the registration names
+  for this outcome, a read of the sizes that does not stall the host, is #2287.
+- **The box's directory**, byte-identical to the receipt store, is under `bench/rpa/receipts/rpa-5090-1/`. Its
+  store-only files are listed in `STORE-ONLY.sha256`.
+- **`tests/test_rpa_results.py` re-derives the verdict** from the committed receipts byte for byte on any platform, and
+  checks the licence rows and every quotation against the registration, the kit and the staged copies against the tree,
+  and that no claim row or STATUS clause names RPA.
+- **This pull request also carries the lane's registration, Amendment 1 and kit**, byte-identical to `registration/rpa`
+  at `0fd9fd7c`.
+
+### RPA registered (#2271): where does route-plan reuse's gain come from, the host read or the device-side plan build? With its kit (bench and tests only)
+
+Lane RPA splits RPR's step-time gain (`E4B_ROUTE_PLAN_REUSE=1`, #2248) on P140's configuration (Qwen3-30B-A3B, experts
+offloaded, `enable_fast_train(dgrad=True)`, `layer_major_step`, one RTX 5090) between the two things reuse removes from
+each checkpoint recompute: the device-side plan build (the stable argsort, `order // k` and the per-expert count) and the
+host read of the group sizes. No package code changes. No run has happened; none is authorized until #2271 carries an
+owner line.
+- **The registration** (`bench/rpa/RPA-PREREG.md`, committed alone before the kit on `registration/rpa`): four arms
+  (`off`; `read_only`, where the recompute still builds the plan on the device and discards it; `build_only`, where it
+  still reads fresh sizes and discards them; `on`), made in the box script by binding `fast.dispatch_plan` to a wrapper,
+  never in the package; RPX's interleaved design; the shares of RPR's saving that each single removal recovers (P2 and
+  P3, bars 0.50 and 0.25 on both draws), their additivity (P4, [0.80, 1.20]), byte identity of every arm under the
+  deterministic mode (P1), and an in-box microbenchmark of the plan build at the real shapes (P7, REPORTING).
+- **Amendment 1** (`bench/rpa/RPA-PREREG-AMENDMENT-1.md`, pushed alone after it): the base commit and package tree the
+  registration names are not a pin; the box installs the lane head with current `main` merged in at launch.
+- **The kit** (`bench/rpa/`): `rpa_run.sh` (RPX's runner with RPR's 92-test premise and a tripwire on the code the
+  variants wrap), `rpa_box.py`, `rpa_reduce.py` (the rule, with self-tests), `rpa_manifest_template.json`, and
+  `rpa_cpu_standin.py` (the CPU stand-in for grouped-nf4-gemm the tests use; never staged to a box).
+- **Tests** (`tests/test_rpa_kit.py`): the self-tests; the bars, counts and order against the registration and the
+  runner; the manifest template; every arm on e4b's shipped fused path on a CPU (the registered counts and work, and
+  `off`'s bytes), three mutants, the source binding; and a CPU rehearsal of the real box script and reducer as processes
+  (the reducer VOIDs it, as it must).
+
+### XFF results (#2275): the fp32 router removes every route flip grouping causes on OLMoE, and almost none on Mixtral (bench and tests only)
+
+- **`bench/xff/RESULTS-xff.md` reads lane XFF's two boxes** (one RTX 5090 each). At step 0 of P140's fixture, under
+  expert offload and `layer_major_step`, each counted the routing decisions that `moe_group` changes under the stock bf16
+  router and under lane FRL's fp32 router, on one family.
+  - **OLMoE-1B-7B-0924-Instruct (`xff-olmoe-5090-1`): P2, P4 and P5 HELD.** Grouping's accumulated flips at `g = 4` fall
+    from 603 (bf16) to 0 (fp32), and the loss gap from 0.02096 to 0: lane XFR's reading carries to OLMoE.
+  - **Mixtral-8x7B-Instruct-v0.1 (`xff-mixtral-5090-2`): P2 and P5 FALSIFIED, P4 HELD.** The fp32 router leaves 232 of
+    257 (r = 0.9027, 95% interval 0.7526 to 1.0823), with no local flip, yet the `g = 4` loss gap halves (0.00687 to
+    0.00328): XFR's reading does not carry to Mixtral.
+  - `xff-mixtral-5090-1` measured nothing: the token check had called the Hugging Face token unverified (Amendment 2, the
+    same fix as #2285).
+- **No claim row, no STATUS clause and no default move:** the registration grants none. `moe_group` stays opt-in, and the
+  fp32 router stays a bench switch.
+- **Each box's directory**, byte-identical to the receipt store, is under `bench/xff/receipts/`. Its store-only files are
+  listed in `STORE-ONLY.sha256`.
+- **`tests/test_xff_results.py` re-derives each verdict** from the committed receipts: byte for byte on Linux, and off
+  Linux only the interval ends may differ, within 1e-12. It also checks the licence rows and every quotation against the
+  registration, the kit and the staged copies against the tree, and that no claim row or STATUS clause names XFF.
+- **This pull request also carries the lane's registration, both amendments and its kit**, byte-identical to
+  `registration/xff` at `3b0458bd`.
+
+### XFF registered (#2275): grouped MoE dispatch's route flips under the bf16 and the fp32 router on OLMoE and Mixtral, with its kit (bench and tests only)
+
+Lane XFF asks whether lane XFR's reading on Qwen3-30B-A3B (#2255: the fp32 router removed most of the route flips that
+grouping micro-batches into one MoE dispatch causes) carries to OLMoE-1B-7B-0924-Instruct and Mixtral-8x7B-Instruct-v0.1,
+one RTX 5090 each, at step 0 of P140's fixture. Qwen3.6-35B-A3B is dropped: `layer_major_step` refuses its class. No run has
+happened; none is authorized until #2275 carries an owner line per box. No package change.
+- **The registration** (`bench/xff/XFF-PREREG.md`, committed alone before the kit on `registration/xff`): per family, XFR's
+  two processes (bf16, then fp32), bindings and repeats, and the predictions: the bf16 flip fraction at `g = 4` (reported),
+  P2 by XFR's rule (OLMoE r about 0.2, Mixtral about 0.9), the tie shares, P4 (the fp32 `g = 4` loss gap at most 0.8 of the
+  box's own bf16 gap) and P5 (no flip at all).
+- **The kit** (`bench/xff/`): `xff_family.py` (the family table, RFM's rows), `xff_run.sh` (XFR's runner by named
+  substitution), `xff_box.py` (XFR's box helpers by import, with the family's checks), `xff_reduce.py` (XFR's reducer
+  re-typed per family; FRL's rule by import) and a manifest per family.
+- **Tests** (`tests/test_xff_kit.py`): the self-tests, the family table against RFM's and the registration, the manifests
+  against the runner, and a CPU rehearsal of the real box script under both routers and the real reducer on tiny OLMoE and
+  Mixtral checkpoints, which the reducer must VOID.
+
+### The controller's token check reads the Hub's new `canReadGatedRepos` flag
+
+- **Hugging Face's `whoami-v2` now lists a boolean `canReadGatedRepos`** beside `global` and `scoped` in a fine-grained
+  token's metadata. `bench/common/token_scope.py` required exactly those two keys, so it called every fine-grained read
+  token unverified and the drivers staged none: on 2026-12-18 the gated Mixtral boxes `xmf-mixtral-5090-1` and
+  `xff-mixtral-5090-1` refused before their paid installs (no measurement, a few cents each).
+- The flag may now be present when it is a boolean; it widens nothing beyond reading, and the permission checks are
+  unchanged (a write permission beside it is still unsafe). Any other new key, or a non-boolean value, stays unverified,
+  so the check still fails closed on a shape it does not know (`tests/test_token_scope.py`).
+
+### CI's full test suite runs in four shards at once
+
+- **The full path of `lint-and-test` now splits `tests/` four ways by test file** (`scripts/ci_shard.py`): shard 1 runs in
+  `lint-and-test`, shards 2 to 4 in a new `test-shard` matrix job at the same time, and `lint-and-test`'s last step fails
+  unless all three `test-shard` jobs finished and passed. The suite took about 67 minutes in one process on one runner;
+  split this way, a main push or a package pull request waits for the slowest shard instead.
+- **Whole files, in name order, one process per shard.** Some tests still read state an earlier file left (#2283), so
+  nothing runs files in parallel inside a process or splits a file across shards. The split balances by the per-file
+  seconds in `scripts/ci_test_durations.json`; a file with no entry costs the median and a stale entry is ignored, so
+  the durations file can only cost time, never drop a file (`tests/test_ci_shard.py` checks every test file lands in
+  exactly one shard).
+- **The required checks are unchanged.** `lint-and-test`, `wheel-smoke` and `discoverability` keep their names and their
+  gate; `test-shard` is not required, because `lint-and-test` carries its result (a required job may not `needs:`
+  another, since a skipped dependency would pass it). `test-shard` installs the same kernel pin and torch as
+  `lint-and-test` (held equal by `tests/test_ci_workflow_shape.py`). The fast path for bench-only pull requests is
+  unchanged.
+
 ## 0.59.0 — 2026-12-18 — hybrid training gathers the gate_up input from the token rows by default; three opt-in levers for the checkpointed MoE training step
 
 **0.59.0.** Hybrid QLoRA training (`enable_hybrid_train`, the trainer's `TRAIN_ARENA` path) now gathers each bus's
