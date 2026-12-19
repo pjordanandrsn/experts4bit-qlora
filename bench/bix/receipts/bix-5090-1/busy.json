@@ -1,0 +1,1863 @@
+{
+ "model": "/root/.cache/huggingface/hub/models--Qwen--Qwen3-30B-A3B/snapshots/ad44e777bcd18fa416d9da3bd8f70d33ebb85d39",
+ "versions": {
+  "torch": "2.8.0+cu128",
+  "transformers": "5.18.0",
+  "bitsandbytes": "0.50.2",
+  "gnf4": "0.51.0",
+  "gnf4_commit": "30adb1bfa76f95f9ce4a4c29734b8f36de907eca",
+  "e4b": "0.59.0",
+  "e4b_commit": "429807bfdf68b3e613b864fa58385309fdb2ff1f",
+  "e4b_sha_env": "429807bfdf68b3e613b864fa58385309fdb2ff1f",
+  "gpu": "NVIDIA GeForce RTX 5090",
+  "cc": [
+   12,
+   0
+  ],
+  "model_revision": "ad44e777bcd18fa416d9da3bd8f70d33ebb85d39",
+  "cublas_workspace_config": ":4096:8"
+ },
+ "recipe": {
+  "seq": 2048,
+  "mb_rows": 2,
+  "accum": 4,
+  "warm": 2,
+  "timed": 32,
+  "seed": 3407,
+  "lr": 0.0002,
+  "r": 16,
+  "alpha": 16,
+  "arms": [
+   "off1",
+   "bpf1",
+   "bpfx1",
+   "idx1",
+   "off4",
+   "bpf4",
+   "bpfx4",
+   "idx4"
+  ],
+  "blocks": [
+   [
+    1,
+    [
+     "off1",
+     "bpf1",
+     "bpfx1",
+     "idx1"
+    ]
+   ],
+   [
+    4,
+    [
+     "off4",
+     "bpf4",
+     "bpfx4",
+     "idx4"
+    ]
+   ]
+  ],
+  "rows": [
+   [
+    0,
+    1,
+    3,
+    2
+   ],
+   [
+    1,
+    2,
+    0,
+    3
+   ],
+   [
+    2,
+    3,
+    1,
+    0
+   ],
+   [
+    3,
+    0,
+    2,
+    1
+   ]
+  ],
+  "probe_tags": [
+   "P4_off_1",
+   "P4_bpf_1",
+   "P4_bpfx_1",
+   "P4_idx_1",
+   "P4_off_2",
+   "P4_bpfx_2",
+   "P1_off_1",
+   "P1_bpf_1",
+   "P1_bpfx_1",
+   "P1_idx_1",
+   "P1_off_2",
+   "P1_bpfx_2"
+  ],
+  "probe_steps": 3,
+  "profiled": 3
+ },
+ "n_fast": 48,
+ "n_offloaded": 48,
+ "ckpt": {
+  "layers": 48,
+  "skipped": null,
+  "mode": "reentrant"
+ },
+ "load_s": 29.6,
+ "smoke": false,
+ "adapter_sha_snapshot": "505f1b1c45517969cd7f5c7536a901dd2f11fec47570ef5a836d235bfbb625ca",
+ "arms": {
+  "off1": [
+   {
+    "wall_s": 3.383366695023142,
+    "source": "kineto_results",
+    "n_device_records": 52549,
+    "n_kernels": 48400,
+    "busy_s": 3.165740098,
+    "compute_s": 0.89541809,
+    "span_s": 3.382358867,
+    "busy_share": 0.9356775021332255,
+    "compute_share": 0.26465298346677596,
+    "by_policy": {
+     "sync": 95
+    },
+    "bpf": {
+     "linked": 0,
+     "issued": 0,
+     "consumed": 0,
+     "ready": 0,
+     "in_flight": 0,
+     "unused": 0,
+     "backward_sync": 0
+    },
+    "uploads": {
+     "backward": {
+      "staged": 665,
+      "overflow": 0,
+      "hits": 580,
+      "misses": 665
+     },
+     "forward": {
+      "staged": 570,
+      "overflow": 0,
+      "hits": 197,
+      "misses": 570
+     },
+     "n_backward": 1
+    },
+    "prefetch_copy_s": null,
+    "trace": {
+     "n_small": 1235,
+     "n_matched": 1235,
+     "n_prefetch_copies": 0,
+     "bytes": {
+      "min": 272,
+      "median": 736,
+      "max": 2328
+     },
+     "wait_ms": {
+      "median": 39.261436462402344,
+      "max": 62.90262508392334,
+      "total": 34551.247091293335,
+      "over_1ms": 665
+     },
+     "issued_while_prefetch_ran": 0,
+     "behind_a_prefetch": 0,
+     "by_size": {
+      "512": {
+       "n": 380,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      },
+      "4096": {
+       "n": 855,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      }
+     }
+    }
+   },
+   {
+    "wall_s": 3.37428672198439,
+    "source": "kineto_results",
+    "n_device_records": 52032,
+    "n_kernels": 47926,
+    "busy_s": 3.168350368,
+    "compute_s": 0.890175533,
+    "span_s": 3.374015675,
+    "busy_share": 0.9389689226340313,
+    "compute_share": 0.26381146782822745,
+    "by_policy": {
+     "sync": 95
+    },
+    "bpf": {
+     "linked": 0,
+     "issued": 0,
+     "consumed": 0,
+     "ready": 0,
+     "in_flight": 0,
+     "unused": 0,
+     "backward_sync": 0
+    },
+    "uploads": {
+     "backward": {
+      "staged": 665,
+      "overflow": 0,
+      "hits": 580,
+      "misses": 665
+     },
+     "forward": {
+      "staged": 570,
+      "overflow": 0,
+      "hits": 197,
+      "misses": 570
+     },
+     "n_backward": 1
+    },
+    "prefetch_copy_s": null,
+    "trace": {
+     "n_small": 1227,
+     "n_matched": 1227,
+     "n_prefetch_copies": 0,
+     "bytes": {
+      "min": 272,
+      "median": 736,
+      "max": 2328
+     },
+     "wait_ms": {
+      "median": 44.186469078063965,
+      "max": 75.90507793426514,
+      "total": 39280.10336494446,
+      "over_1ms": 779
+     },
+     "issued_while_prefetch_ran": 0,
+     "behind_a_prefetch": 0,
+     "by_size": {
+      "512": {
+       "n": 378,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      },
+      "4096": {
+       "n": 849,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      }
+     }
+    }
+   },
+   {
+    "wall_s": 3.376611317973584,
+    "source": "kineto_results",
+    "n_device_records": 52396,
+    "n_kernels": 48266,
+    "busy_s": 3.168661109,
+    "compute_s": 0.894240875,
+    "span_s": 3.376854669,
+    "busy_share": 0.9384145258689762,
+    "compute_share": 0.26483382029787883,
+    "by_policy": {
+     "sync": 95
+    },
+    "bpf": {
+     "linked": 0,
+     "issued": 0,
+     "consumed": 0,
+     "ready": 0,
+     "in_flight": 0,
+     "unused": 0,
+     "backward_sync": 0
+    },
+    "uploads": {
+     "backward": {
+      "staged": 665,
+      "overflow": 0,
+      "hits": 580,
+      "misses": 665
+     },
+     "forward": {
+      "staged": 570,
+      "overflow": 0,
+      "hits": 197,
+      "misses": 570
+     },
+     "n_backward": 1
+    },
+    "prefetch_copy_s": null,
+    "trace": {
+     "n_small": 1233,
+     "n_matched": 1233,
+     "n_prefetch_copies": 0,
+     "bytes": {
+      "min": 272,
+      "median": 736,
+      "max": 2328
+     },
+     "wait_ms": {
+      "median": 41.80567741394043,
+      "max": 69.34406089782715,
+      "total": 36698.93972682953,
+      "over_1ms": 726
+     },
+     "issued_while_prefetch_ran": 0,
+     "behind_a_prefetch": 0,
+     "by_size": {
+      "512": {
+       "n": 380,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      },
+      "4096": {
+       "n": 853,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      }
+     }
+    }
+   }
+  ],
+  "bpf1": [
+   {
+    "wall_s": 3.4077871610061266,
+    "source": "kineto_results",
+    "n_device_records": 52547,
+    "n_kernels": 48398,
+    "busy_s": 3.162640416,
+    "compute_s": 0.895014966,
+    "span_s": 3.405432124,
+    "busy_share": 0.9280627769799601,
+    "compute_share": 0.26263816480127616,
+    "by_policy": {
+     "sync": 48,
+     "prefetch": 47
+    },
+    "bpf": {
+     "linked": 0,
+     "issued": 47,
+     "consumed": 47,
+     "ready": 0,
+     "in_flight": 47,
+     "unused": 0,
+     "backward_sync": 1
+    },
+    "uploads": {
+     "backward": {
+      "staged": 665,
+      "overflow": 0,
+      "hits": 580,
+      "misses": 665
+     },
+     "forward": {
+      "staged": 570,
+      "overflow": 0,
+      "hits": 197,
+      "misses": 570
+     },
+     "n_backward": 1
+    },
+    "prefetch_copy_s": 1.1220818843841553,
+    "trace": {
+     "n_small": 1235,
+     "n_matched": 1235,
+     "n_prefetch_copies": 0,
+     "bytes": {
+      "min": 272,
+      "median": 736,
+      "max": 2328
+     },
+     "wait_ms": {
+      "median": 37.381940841674805,
+      "max": 68.78641128540039,
+      "total": 33076.39893913269,
+      "over_1ms": 665
+     },
+     "issued_while_prefetch_ran": 0,
+     "behind_a_prefetch": 0,
+     "by_size": {
+      "512": {
+       "n": 380,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      },
+      "4096": {
+       "n": 855,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      }
+     }
+    }
+   },
+   {
+    "wall_s": 3.3812549560097978,
+    "source": "kineto_results",
+    "n_device_records": 52547,
+    "n_kernels": 48398,
+    "busy_s": 3.159930947,
+    "compute_s": 0.894161828,
+    "span_s": 3.377329966,
+    "busy_share": 0.934543827102887,
+    "compute_share": 0.2644467334268091,
+    "by_policy": {
+     "sync": 48,
+     "prefetch": 47
+    },
+    "bpf": {
+     "linked": 0,
+     "issued": 47,
+     "consumed": 47,
+     "ready": 0,
+     "in_flight": 47,
+     "unused": 0,
+     "backward_sync": 1
+    },
+    "uploads": {
+     "backward": {
+      "staged": 665,
+      "overflow": 0,
+      "hits": 580,
+      "misses": 665
+     },
+     "forward": {
+      "staged": 570,
+      "overflow": 0,
+      "hits": 197,
+      "misses": 570
+     },
+     "n_backward": 1
+    },
+    "prefetch_copy_s": 1.1214365100860595,
+    "trace": {
+     "n_small": 1235,
+     "n_matched": 1235,
+     "n_prefetch_copies": 0,
+     "bytes": {
+      "min": 272,
+      "median": 736,
+      "max": 2328
+     },
+     "wait_ms": {
+      "median": 36.44530773162842,
+      "max": 68.04550552368164,
+      "total": 32585.002093315125,
+      "over_1ms": 665
+     },
+     "issued_while_prefetch_ran": 0,
+     "behind_a_prefetch": 0,
+     "by_size": {
+      "512": {
+       "n": 380,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      },
+      "4096": {
+       "n": 855,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      }
+     }
+    }
+   },
+   {
+    "wall_s": 3.410798884986434,
+    "source": "kineto_results",
+    "n_device_records": 52547,
+    "n_kernels": 48398,
+    "busy_s": 3.162187323,
+    "compute_s": 0.89471483,
+    "span_s": 3.409410993,
+    "busy_share": 0.9271104599333705,
+    "compute_share": 0.26231826037540135,
+    "by_policy": {
+     "sync": 48,
+     "prefetch": 47
+    },
+    "bpf": {
+     "linked": 0,
+     "issued": 47,
+     "consumed": 47,
+     "ready": 0,
+     "in_flight": 47,
+     "unused": 0,
+     "backward_sync": 1
+    },
+    "uploads": {
+     "backward": {
+      "staged": 665,
+      "overflow": 0,
+      "hits": 580,
+      "misses": 665
+     },
+     "forward": {
+      "staged": 570,
+      "overflow": 0,
+      "hits": 197,
+      "misses": 570
+     },
+     "n_backward": 1
+    },
+    "prefetch_copy_s": 1.1214604148864746,
+    "trace": {
+     "n_small": 1235,
+     "n_matched": 1235,
+     "n_prefetch_copies": 0,
+     "bytes": {
+      "min": 272,
+      "median": 736,
+      "max": 2328
+     },
+     "wait_ms": {
+      "median": 37.82364559173584,
+      "max": 62.86021709442139,
+      "total": 33524.96823883057,
+      "over_1ms": 665
+     },
+     "issued_while_prefetch_ran": 0,
+     "behind_a_prefetch": 0,
+     "by_size": {
+      "512": {
+       "n": 380,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      },
+      "4096": {
+       "n": 855,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      }
+     }
+    }
+   }
+  ],
+  "bpfx1": [
+   {
+    "wall_s": 2.804909461992793,
+    "source": "kineto_results",
+    "n_device_records": 51977,
+    "n_kernels": 48400,
+    "busy_s": 2.579128698,
+    "compute_s": 0.904419631,
+    "span_s": 2.803863786,
+    "busy_share": 0.9195051508605975,
+    "compute_share": 0.32244164856481344,
+    "by_policy": {
+     "sync": 48,
+     "prefetch": 47
+    },
+    "bpf": {
+     "linked": 0,
+     "issued": 47,
+     "consumed": 47,
+     "ready": 0,
+     "in_flight": 47,
+     "unused": 0,
+     "backward_sync": 1
+    },
+    "uploads": {
+     "backward": {
+      "staged": 0,
+      "overflow": 0,
+      "hits": 1246,
+      "misses": 0
+     },
+     "forward": {
+      "staged": 663,
+      "overflow": 0,
+      "hits": 199,
+      "misses": 663
+     },
+     "n_backward": 1
+    },
+    "prefetch_copy_s": 1.1258918743133546,
+    "trace": {
+     "n_small": 663,
+     "n_matched": 663,
+     "n_prefetch_copies": 0,
+     "bytes": {
+      "min": 272,
+      "median": 776,
+      "max": 2328
+     },
+     "wait_ms": {
+      "median": 0.0008373260498046875,
+      "max": 0.8626279830932617,
+      "total": 158.60837841033936,
+      "over_1ms": 0
+     },
+     "issued_while_prefetch_ran": 0,
+     "behind_a_prefetch": 0,
+     "by_size": {
+      "512": {
+       "n": 190,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      },
+      "4096": {
+       "n": 473,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      }
+     }
+    }
+   },
+   {
+    "wall_s": 3.0870204080129042,
+    "source": "kineto_results",
+    "n_device_records": 51974,
+    "n_kernels": 48397,
+    "busy_s": 2.577354337,
+    "compute_s": 0.903251785,
+    "span_s": 3.084106527,
+    "busy_share": 0.8349003234024704,
+    "compute_share": 0.29259663546617676,
+    "by_policy": {
+     "sync": 48,
+     "prefetch": 47
+    },
+    "bpf": {
+     "linked": 0,
+     "issued": 47,
+     "consumed": 47,
+     "ready": 0,
+     "in_flight": 47,
+     "unused": 0,
+     "backward_sync": 1
+    },
+    "uploads": {
+     "backward": {
+      "staged": 0,
+      "overflow": 0,
+      "hits": 1246,
+      "misses": 0
+     },
+     "forward": {
+      "staged": 663,
+      "overflow": 0,
+      "hits": 199,
+      "misses": 663
+     },
+     "n_backward": 1
+    },
+    "prefetch_copy_s": 1.1252804851531983,
+    "trace": {
+     "n_small": 663,
+     "n_matched": 663,
+     "n_prefetch_copies": 0,
+     "bytes": {
+      "min": 272,
+      "median": 776,
+      "max": 2328
+     },
+     "wait_ms": {
+      "median": 0.0013208389282226562,
+      "max": 0.8416948318481445,
+      "total": 138.18099212646484,
+      "over_1ms": 0
+     },
+     "issued_while_prefetch_ran": 0,
+     "behind_a_prefetch": 0,
+     "by_size": {
+      "512": {
+       "n": 190,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      },
+      "4096": {
+       "n": 473,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      }
+     }
+    }
+   },
+   {
+    "wall_s": 2.8106609680107795,
+    "source": "kineto_results",
+    "n_device_records": 51977,
+    "n_kernels": 48400,
+    "busy_s": 2.577900278,
+    "compute_s": 0.903501361,
+    "span_s": 2.809555832,
+    "busy_share": 0.917186493618434,
+    "compute_share": 0.3214551208000889,
+    "by_policy": {
+     "sync": 48,
+     "prefetch": 47
+    },
+    "bpf": {
+     "linked": 0,
+     "issued": 47,
+     "consumed": 47,
+     "ready": 0,
+     "in_flight": 47,
+     "unused": 0,
+     "backward_sync": 1
+    },
+    "uploads": {
+     "backward": {
+      "staged": 0,
+      "overflow": 0,
+      "hits": 1246,
+      "misses": 0
+     },
+     "forward": {
+      "staged": 663,
+      "overflow": 0,
+      "hits": 199,
+      "misses": 663
+     },
+     "n_backward": 1
+    },
+    "prefetch_copy_s": 1.1251696701049805,
+    "trace": {
+     "n_small": 663,
+     "n_matched": 663,
+     "n_prefetch_copies": 0,
+     "bytes": {
+      "min": 272,
+      "median": 776,
+      "max": 2328
+     },
+     "wait_ms": {
+      "median": 0.000904083251953125,
+      "max": 0.8603000640869141,
+      "total": 153.42893028259277,
+      "over_1ms": 0
+     },
+     "issued_while_prefetch_ran": 0,
+     "behind_a_prefetch": 0,
+     "by_size": {
+      "512": {
+       "n": 190,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      },
+      "4096": {
+       "n": 473,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      }
+     }
+    }
+   }
+  ],
+  "idx1": [
+   {
+    "wall_s": 3.416066862992011,
+    "source": "kineto_results",
+    "n_device_records": 51973,
+    "n_kernels": 48396,
+    "busy_s": 3.164670465,
+    "compute_s": 0.895298462,
+    "span_s": 3.414280634,
+    "busy_share": 0.9264076471349212,
+    "compute_share": 0.2620845837940772,
+    "by_policy": {
+     "sync": 95
+    },
+    "bpf": {
+     "linked": 0,
+     "issued": 0,
+     "consumed": 0,
+     "ready": 0,
+     "in_flight": 0,
+     "unused": 0,
+     "backward_sync": 0
+    },
+    "uploads": {
+     "backward": {
+      "staged": 0,
+      "overflow": 0,
+      "hits": 1246,
+      "misses": 0
+     },
+     "forward": {
+      "staged": 663,
+      "overflow": 0,
+      "hits": 199,
+      "misses": 663
+     },
+     "n_backward": 1
+    },
+    "prefetch_copy_s": null,
+    "trace": {
+     "n_small": 663,
+     "n_matched": 663,
+     "n_prefetch_copies": 0,
+     "bytes": {
+      "min": 272,
+      "median": 776,
+      "max": 2328
+     },
+     "wait_ms": {
+      "median": 0.0013093948364257812,
+      "max": 0.8617429733276367,
+      "total": 155.21582317352295,
+      "over_1ms": 0
+     },
+     "issued_while_prefetch_ran": 0,
+     "behind_a_prefetch": 0,
+     "by_size": {
+      "512": {
+       "n": 190,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      },
+      "4096": {
+       "n": 473,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      }
+     }
+    }
+   },
+   {
+    "wall_s": 3.398811230028514,
+    "source": "kineto_results",
+    "n_device_records": 51964,
+    "n_kernels": 48395,
+    "busy_s": 3.167240678,
+    "compute_s": 0.896199424,
+    "span_s": 3.394816193,
+    "busy_share": 0.9318671922751735,
+    "compute_share": 0.26368025858043354,
+    "by_policy": {
+     "sync": 95
+    },
+    "bpf": {
+     "linked": 0,
+     "issued": 0,
+     "consumed": 0,
+     "ready": 0,
+     "in_flight": 0,
+     "unused": 0,
+     "backward_sync": 0
+    },
+    "uploads": {
+     "backward": {
+      "staged": 0,
+      "overflow": 0,
+      "hits": 1246,
+      "misses": 0
+     },
+     "forward": {
+      "staged": 663,
+      "overflow": 0,
+      "hits": 199,
+      "misses": 663
+     },
+     "n_backward": 1
+    },
+    "prefetch_copy_s": null,
+    "trace": {
+     "n_small": 663,
+     "n_matched": 663,
+     "n_prefetch_copies": 0,
+     "bytes": {
+      "min": 272,
+      "median": 776,
+      "max": 2328
+     },
+     "wait_ms": {
+      "median": 0.2370004653930664,
+      "max": 1.271256446838379,
+      "total": 205.72704219818115,
+      "over_1ms": 14
+     },
+     "issued_while_prefetch_ran": 0,
+     "behind_a_prefetch": 0,
+     "by_size": {
+      "512": {
+       "n": 190,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      },
+      "4096": {
+       "n": 473,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      }
+     }
+    }
+   },
+   {
+    "wall_s": 3.4130567309912294,
+    "source": "kineto_results",
+    "n_device_records": 51972,
+    "n_kernels": 48395,
+    "busy_s": 3.164154336,
+    "compute_s": 0.894914886,
+    "span_s": 3.411558463,
+    "busy_share": 0.9270734668043614,
+    "compute_share": 0.2622033433766266,
+    "by_policy": {
+     "sync": 95
+    },
+    "bpf": {
+     "linked": 0,
+     "issued": 0,
+     "consumed": 0,
+     "ready": 0,
+     "in_flight": 0,
+     "unused": 0,
+     "backward_sync": 0
+    },
+    "uploads": {
+     "backward": {
+      "staged": 0,
+      "overflow": 0,
+      "hits": 1246,
+      "misses": 0
+     },
+     "forward": {
+      "staged": 663,
+      "overflow": 0,
+      "hits": 199,
+      "misses": 663
+     },
+     "n_backward": 1
+    },
+    "prefetch_copy_s": null,
+    "trace": {
+     "n_small": 663,
+     "n_matched": 663,
+     "n_prefetch_copies": 0,
+     "bytes": {
+      "min": 272,
+      "median": 776,
+      "max": 2328
+     },
+     "wait_ms": {
+      "median": 0.02381420135498047,
+      "max": 0.8498630523681641,
+      "total": 157.0283317565918,
+      "over_1ms": 0
+     },
+     "issued_while_prefetch_ran": 0,
+     "behind_a_prefetch": 0,
+     "by_size": {
+      "512": {
+       "n": 190,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      },
+      "4096": {
+       "n": 473,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      }
+     }
+    }
+   }
+  ],
+  "off4": [
+   {
+    "wall_s": 3.031398224993609,
+    "source": "kineto_results",
+    "n_device_records": 27680,
+    "n_kernels": 24586,
+    "busy_s": 2.97159635,
+    "compute_s": 0.701918644,
+    "span_s": 3.027153959,
+    "busy_share": 0.9802725110476915,
+    "compute_share": 0.23154946724344666,
+    "by_policy": {
+     "sync": 95
+    },
+    "bpf": {
+     "linked": 0,
+     "issued": 0,
+     "consumed": 0,
+     "ready": 0,
+     "in_flight": 0,
+     "unused": 0,
+     "backward_sync": 0
+    },
+    "uploads": {
+     "backward": {
+      "staged": 186,
+      "overflow": 0,
+      "hits": 148,
+      "misses": 186
+     },
+     "forward": {
+      "staged": 138,
+      "overflow": 0,
+      "hits": 53,
+      "misses": 138
+     },
+     "n_backward": 1
+    },
+    "prefetch_copy_s": null,
+    "trace": {
+     "n_small": 324,
+     "n_matched": 324,
+     "n_prefetch_copies": 0,
+     "bytes": {
+      "min": 408,
+      "median": 920,
+      "max": 4176
+     },
+     "wait_ms": {
+      "median": 91.89813327789307,
+      "max": 96.80627918243408,
+      "total": 17275.834615707397,
+      "over_1ms": 232
+     },
+     "issued_while_prefetch_ran": 0,
+     "behind_a_prefetch": 0,
+     "by_size": {
+      "512": {
+       "n": 92,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      },
+      "4096": {
+       "n": 212,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      },
+      "16384": {
+       "n": 20,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      }
+     }
+    }
+   },
+   {
+    "wall_s": 3.030988112965133,
+    "source": "kineto_results",
+    "n_device_records": 27686,
+    "n_kernels": 24592,
+    "busy_s": 2.97269814,
+    "compute_s": 0.702190439,
+    "span_s": 3.027139357,
+    "busy_share": 0.9807686566912631,
+    "compute_share": 0.23167046944076142,
+    "by_policy": {
+     "sync": 95
+    },
+    "bpf": {
+     "linked": 0,
+     "issued": 0,
+     "consumed": 0,
+     "ready": 0,
+     "in_flight": 0,
+     "unused": 0,
+     "backward_sync": 0
+    },
+    "uploads": {
+     "backward": {
+      "staged": 186,
+      "overflow": 0,
+      "hits": 148,
+      "misses": 186
+     },
+     "forward": {
+      "staged": 138,
+      "overflow": 0,
+      "hits": 53,
+      "misses": 138
+     },
+     "n_backward": 1
+    },
+    "prefetch_copy_s": null,
+    "trace": {
+     "n_small": 324,
+     "n_matched": 324,
+     "n_prefetch_copies": 0,
+     "bytes": {
+      "min": 408,
+      "median": 920,
+      "max": 4176
+     },
+     "wait_ms": {
+      "median": 92.25675964355469,
+      "max": 96.59215927124023,
+      "total": 17315.901390075684,
+      "over_1ms": 232
+     },
+     "issued_while_prefetch_ran": 0,
+     "behind_a_prefetch": 0,
+     "by_size": {
+      "512": {
+       "n": 92,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      },
+      "4096": {
+       "n": 212,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      },
+      "16384": {
+       "n": 20,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      }
+     }
+    }
+   },
+   {
+    "wall_s": 3.0244495520018972,
+    "source": "kineto_results",
+    "n_device_records": 27686,
+    "n_kernels": 24592,
+    "busy_s": 2.971234248,
+    "compute_s": 0.702107253,
+    "span_s": 3.021014229,
+    "busy_share": 0.982404962262745,
+    "compute_share": 0.23214381358593728,
+    "by_policy": {
+     "sync": 95
+    },
+    "bpf": {
+     "linked": 0,
+     "issued": 0,
+     "consumed": 0,
+     "ready": 0,
+     "in_flight": 0,
+     "unused": 0,
+     "backward_sync": 0
+    },
+    "uploads": {
+     "backward": {
+      "staged": 186,
+      "overflow": 0,
+      "hits": 148,
+      "misses": 186
+     },
+     "forward": {
+      "staged": 138,
+      "overflow": 0,
+      "hits": 53,
+      "misses": 138
+     },
+     "n_backward": 1
+    },
+    "prefetch_copy_s": null,
+    "trace": {
+     "n_small": 324,
+     "n_matched": 324,
+     "n_prefetch_copies": 0,
+     "bytes": {
+      "min": 408,
+      "median": 920,
+      "max": 4176
+     },
+     "wait_ms": {
+      "median": 92.29657554626465,
+      "max": 96.40608978271484,
+      "total": 17322.754725456238,
+      "over_1ms": 232
+     },
+     "issued_while_prefetch_ran": 0,
+     "behind_a_prefetch": 0,
+     "by_size": {
+      "512": {
+       "n": 92,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      },
+      "4096": {
+       "n": 212,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      },
+      "16384": {
+       "n": 20,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      }
+     }
+    }
+   }
+  ],
+  "bpf4": [
+   {
+    "wall_s": 3.01762369700009,
+    "source": "kineto_results",
+    "n_device_records": 27679,
+    "n_kernels": 24586,
+    "busy_s": 2.95983638,
+    "compute_s": 0.701649418,
+    "span_s": 3.012854788,
+    "busy_share": 0.9808500585883063,
+    "compute_share": 0.23251720176294038,
+    "by_policy": {
+     "sync": 48,
+     "prefetch": 47
+    },
+    "bpf": {
+     "linked": 0,
+     "issued": 47,
+     "consumed": 47,
+     "ready": 0,
+     "in_flight": 47,
+     "unused": 0,
+     "backward_sync": 1
+    },
+    "uploads": {
+     "backward": {
+      "staged": 186,
+      "overflow": 0,
+      "hits": 148,
+      "misses": 186
+     },
+     "forward": {
+      "staged": 138,
+      "overflow": 0,
+      "hits": 53,
+      "misses": 138
+     },
+     "n_backward": 1
+    },
+    "prefetch_copy_s": 1.1215317783355714,
+    "trace": {
+     "n_small": 324,
+     "n_matched": 324,
+     "n_prefetch_copies": 0,
+     "bytes": {
+      "min": 408,
+      "median": 920,
+      "max": 4176
+     },
+     "wait_ms": {
+      "median": 68.0526123046875,
+      "max": 96.38697338104248,
+      "total": 16092.514442443848,
+      "over_1ms": 232
+     },
+     "issued_while_prefetch_ran": 0,
+     "behind_a_prefetch": 0,
+     "by_size": {
+      "512": {
+       "n": 92,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      },
+      "4096": {
+       "n": 212,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      },
+      "16384": {
+       "n": 20,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      }
+     }
+    }
+   },
+   {
+    "wall_s": 3.016983232984785,
+    "source": "kineto_results",
+    "n_device_records": 27686,
+    "n_kernels": 24592,
+    "busy_s": 2.960698132,
+    "compute_s": 0.701982513,
+    "span_s": 3.013368477,
+    "busy_share": 0.9813439132278171,
+    "compute_share": 0.23267696861063072,
+    "by_policy": {
+     "sync": 48,
+     "prefetch": 47
+    },
+    "bpf": {
+     "linked": 0,
+     "issued": 47,
+     "consumed": 47,
+     "ready": 0,
+     "in_flight": 47,
+     "unused": 0,
+     "backward_sync": 1
+    },
+    "uploads": {
+     "backward": {
+      "staged": 186,
+      "overflow": 0,
+      "hits": 148,
+      "misses": 186
+     },
+     "forward": {
+      "staged": 138,
+      "overflow": 0,
+      "hits": 53,
+      "misses": 138
+     },
+     "n_backward": 1
+    },
+    "prefetch_copy_s": 1.1213752937316894,
+    "trace": {
+     "n_small": 324,
+     "n_matched": 324,
+     "n_prefetch_copies": 0,
+     "bytes": {
+      "min": 408,
+      "median": 920,
+      "max": 4176
+     },
+     "wait_ms": {
+      "median": 68.58972644805908,
+      "max": 96.42720317840576,
+      "total": 16201.960885047913,
+      "over_1ms": 232
+     },
+     "issued_while_prefetch_ran": 0,
+     "behind_a_prefetch": 0,
+     "by_size": {
+      "512": {
+       "n": 92,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      },
+      "4096": {
+       "n": 212,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      },
+      "16384": {
+       "n": 20,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      }
+     }
+    }
+   },
+   {
+    "wall_s": 3.007751281023957,
+    "source": "kineto_results",
+    "n_device_records": 27686,
+    "n_kernels": 24592,
+    "busy_s": 2.961477343,
+    "compute_s": 0.70209561,
+    "span_s": 3.004090954,
+    "busy_share": 0.9846151048738966,
+    "compute_share": 0.23342874606339759,
+    "by_policy": {
+     "sync": 48,
+     "prefetch": 47
+    },
+    "bpf": {
+     "linked": 0,
+     "issued": 47,
+     "consumed": 47,
+     "ready": 0,
+     "in_flight": 47,
+     "unused": 0,
+     "backward_sync": 1
+    },
+    "uploads": {
+     "backward": {
+      "staged": 186,
+      "overflow": 0,
+      "hits": 148,
+      "misses": 186
+     },
+     "forward": {
+      "staged": 138,
+      "overflow": 0,
+      "hits": 53,
+      "misses": 138
+     },
+     "n_backward": 1
+    },
+    "prefetch_copy_s": 1.121504159927368,
+    "trace": {
+     "n_small": 324,
+     "n_matched": 324,
+     "n_prefetch_copies": 0,
+     "bytes": {
+      "min": 408,
+      "median": 920,
+      "max": 4176
+     },
+     "wait_ms": {
+      "median": 68.58393478393555,
+      "max": 96.22597122192383,
+      "total": 16183.862252235413,
+      "over_1ms": 232
+     },
+     "issued_while_prefetch_ran": 0,
+     "behind_a_prefetch": 0,
+     "by_size": {
+      "512": {
+       "n": 92,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      },
+      "4096": {
+       "n": 212,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      },
+      "16384": {
+       "n": 20,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      }
+     }
+    }
+   }
+  ],
+  "bpfx4": [
+   {
+    "wall_s": 2.581068717991002,
+    "source": "kineto_results",
+    "n_device_records": 27538,
+    "n_kernels": 24585,
+    "busy_s": 2.510823066,
+    "compute_s": 0.708142551,
+    "span_s": 2.576898559,
+    "busy_share": 0.9727842767217455,
+    "compute_share": 0.27436020825946433,
+    "by_policy": {
+     "sync": 48,
+     "prefetch": 47
+    },
+    "bpf": {
+     "linked": 0,
+     "issued": 47,
+     "consumed": 47,
+     "ready": 0,
+     "in_flight": 47,
+     "unused": 0,
+     "backward_sync": 1
+    },
+    "uploads": {
+     "backward": {
+      "staged": 0,
+      "overflow": 0,
+      "hits": 335,
+      "misses": 0
+     },
+     "forward": {
+      "staged": 184,
+      "overflow": 0,
+      "hits": 55,
+      "misses": 184
+     },
+     "n_backward": 1
+    },
+    "prefetch_copy_s": 1.1229870414733887,
+    "trace": {
+     "n_small": 184,
+     "n_matched": 184,
+     "n_prefetch_copies": 0,
+     "bytes": {
+      "min": 408,
+      "median": 1608,
+      "max": 4176
+     },
+     "wait_ms": {
+      "median": 1.1886615753173828,
+      "max": 2.715630531311035,
+      "total": 179.26920318603516,
+      "over_1ms": 92
+     },
+     "issued_while_prefetch_ran": 0,
+     "behind_a_prefetch": 0,
+     "by_size": {
+      "512": {
+       "n": 46,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      },
+      "4096": {
+       "n": 119,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      },
+      "16384": {
+       "n": 19,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      }
+     }
+    }
+   },
+   {
+    "wall_s": 2.5618680500192568,
+    "source": "kineto_results",
+    "n_device_records": 27538,
+    "n_kernels": 24585,
+    "busy_s": 2.508793288,
+    "compute_s": 0.707038818,
+    "span_s": 2.554999612,
+    "busy_share": 0.9792827885812239,
+    "compute_share": 0.2759856496101294,
+    "by_policy": {
+     "sync": 48,
+     "prefetch": 47
+    },
+    "bpf": {
+     "linked": 0,
+     "issued": 47,
+     "consumed": 47,
+     "ready": 0,
+     "in_flight": 47,
+     "unused": 0,
+     "backward_sync": 1
+    },
+    "uploads": {
+     "backward": {
+      "staged": 0,
+      "overflow": 0,
+      "hits": 335,
+      "misses": 0
+     },
+     "forward": {
+      "staged": 184,
+      "overflow": 0,
+      "hits": 55,
+      "misses": 184
+     },
+     "n_backward": 1
+    },
+    "prefetch_copy_s": 1.1229308109283447,
+    "trace": {
+     "n_small": 184,
+     "n_matched": 184,
+     "n_prefetch_copies": 0,
+     "bytes": {
+      "min": 408,
+      "median": 1608,
+      "max": 4176
+     },
+     "wait_ms": {
+      "median": 1.2245159149169922,
+      "max": 2.6197729110717773,
+      "total": 186.7313051223755,
+      "over_1ms": 92
+     },
+     "issued_while_prefetch_ran": 0,
+     "behind_a_prefetch": 0,
+     "by_size": {
+      "512": {
+       "n": 46,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      },
+      "4096": {
+       "n": 119,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      },
+      "16384": {
+       "n": 19,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      }
+     }
+    }
+   },
+   {
+    "wall_s": 2.565625058952719,
+    "source": "kineto_results",
+    "n_device_records": 27538,
+    "n_kernels": 24585,
+    "busy_s": 2.510800064,
+    "compute_s": 0.707944165,
+    "span_s": 2.560517651,
+    "busy_share": 0.9786309403389215,
+    "compute_share": 0.2759343819665454,
+    "by_policy": {
+     "sync": 48,
+     "prefetch": 47
+    },
+    "bpf": {
+     "linked": 0,
+     "issued": 47,
+     "consumed": 47,
+     "ready": 0,
+     "in_flight": 47,
+     "unused": 0,
+     "backward_sync": 1
+    },
+    "uploads": {
+     "backward": {
+      "staged": 0,
+      "overflow": 0,
+      "hits": 335,
+      "misses": 0
+     },
+     "forward": {
+      "staged": 184,
+      "overflow": 0,
+      "hits": 55,
+      "misses": 184
+     },
+     "n_backward": 1
+    },
+    "prefetch_copy_s": 1.1229112644195556,
+    "trace": {
+     "n_small": 184,
+     "n_matched": 184,
+     "n_prefetch_copies": 0,
+     "bytes": {
+      "min": 408,
+      "median": 1608,
+      "max": 4176
+     },
+     "wait_ms": {
+      "median": 1.1960325241088867,
+      "max": 2.839798927307129,
+      "total": 186.20623111724854,
+      "over_1ms": 92
+     },
+     "issued_while_prefetch_ran": 0,
+     "behind_a_prefetch": 0,
+     "by_size": {
+      "512": {
+       "n": 46,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      },
+      "4096": {
+       "n": 119,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      },
+      "16384": {
+       "n": 19,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      }
+     }
+    }
+   }
+  ],
+  "idx4": [
+   {
+    "wall_s": 3.0141496299766004,
+    "source": "kineto_results",
+    "n_device_records": 27538,
+    "n_kernels": 24585,
+    "busy_s": 2.971664317,
+    "compute_s": 0.702326351,
+    "span_s": 3.010455715,
+    "busy_share": 0.9859047100535183,
+    "compute_share": 0.2330097829302032,
+    "by_policy": {
+     "sync": 95
+    },
+    "bpf": {
+     "linked": 0,
+     "issued": 0,
+     "consumed": 0,
+     "ready": 0,
+     "in_flight": 0,
+     "unused": 0,
+     "backward_sync": 0
+    },
+    "uploads": {
+     "backward": {
+      "staged": 0,
+      "overflow": 0,
+      "hits": 335,
+      "misses": 0
+     },
+     "forward": {
+      "staged": 184,
+      "overflow": 0,
+      "hits": 55,
+      "misses": 184
+     },
+     "n_backward": 1
+    },
+    "prefetch_copy_s": null,
+    "trace": {
+     "n_small": 184,
+     "n_matched": 184,
+     "n_prefetch_copies": 0,
+     "bytes": {
+      "min": 408,
+      "median": 1608,
+      "max": 4176
+     },
+     "wait_ms": {
+      "median": 1.2291059494018555,
+      "max": 3.034653663635254,
+      "total": 196.71438026428223,
+      "over_1ms": 92
+     },
+     "issued_while_prefetch_ran": 0,
+     "behind_a_prefetch": 0,
+     "by_size": {
+      "512": {
+       "n": 46,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      },
+      "4096": {
+       "n": 119,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      },
+      "16384": {
+       "n": 19,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      }
+     }
+    }
+   },
+   {
+    "wall_s": 3.0181664709816687,
+    "source": "kineto_results",
+    "n_device_records": 27546,
+    "n_kernels": 24592,
+    "busy_s": 2.972388305,
+    "compute_s": 0.702491382,
+    "span_s": 3.014550646,
+    "busy_share": 0.9848324582418481,
+    "compute_share": 0.23275435227120272,
+    "by_policy": {
+     "sync": 95
+    },
+    "bpf": {
+     "linked": 0,
+     "issued": 0,
+     "consumed": 0,
+     "ready": 0,
+     "in_flight": 0,
+     "unused": 0,
+     "backward_sync": 0
+    },
+    "uploads": {
+     "backward": {
+      "staged": 0,
+      "overflow": 0,
+      "hits": 335,
+      "misses": 0
+     },
+     "forward": {
+      "staged": 184,
+      "overflow": 0,
+      "hits": 55,
+      "misses": 184
+     },
+     "n_backward": 1
+    },
+    "prefetch_copy_s": null,
+    "trace": {
+     "n_small": 184,
+     "n_matched": 184,
+     "n_prefetch_copies": 0,
+     "bytes": {
+      "min": 408,
+      "median": 1608,
+      "max": 4176
+     },
+     "wait_ms": {
+      "median": 1.2284278869628906,
+      "max": 2.9889678955078125,
+      "total": 193.30536365509033,
+      "over_1ms": 92
+     },
+     "issued_while_prefetch_ran": 0,
+     "behind_a_prefetch": 0,
+     "by_size": {
+      "512": {
+       "n": 46,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      },
+      "4096": {
+       "n": 119,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      },
+      "16384": {
+       "n": 19,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      }
+     }
+    }
+   },
+   {
+    "wall_s": 3.0192192990216427,
+    "source": "kineto_results",
+    "n_device_records": 27537,
+    "n_kernels": 24584,
+    "busy_s": 2.961343302,
+    "compute_s": 0.6989841,
+    "span_s": 3.003163252,
+    "busy_share": 0.9808308071426289,
+    "compute_share": 0.23151153684878106,
+    "by_policy": {
+     "sync": 95
+    },
+    "bpf": {
+     "linked": 0,
+     "issued": 0,
+     "consumed": 0,
+     "ready": 0,
+     "in_flight": 0,
+     "unused": 0,
+     "backward_sync": 0
+    },
+    "uploads": {
+     "backward": {
+      "staged": 0,
+      "overflow": 0,
+      "hits": 335,
+      "misses": 0
+     },
+     "forward": {
+      "staged": 184,
+      "overflow": 0,
+      "hits": 55,
+      "misses": 184
+     },
+     "n_backward": 1
+    },
+    "prefetch_copy_s": null,
+    "trace": {
+     "n_small": 184,
+     "n_matched": 184,
+     "n_prefetch_copies": 0,
+     "bytes": {
+      "min": 408,
+      "median": 1608,
+      "max": 4176
+     },
+     "wait_ms": {
+      "median": 1.2204809188842773,
+      "max": 2.9170961380004883,
+      "total": 192.98371601104736,
+      "over_1ms": 92
+     },
+     "issued_while_prefetch_ran": 0,
+     "behind_a_prefetch": 0,
+     "by_size": {
+      "512": {
+       "n": 46,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      },
+      "4096": {
+       "n": 119,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      },
+      "16384": {
+       "n": 19,
+       "issued_while_prefetch_ran": 0,
+       "behind_a_prefetch": 0
+      }
+     }
+    }
+   }
+  ]
+ },
+ "error": null,
+ "warm_profiler": {
+  "error": null
+ }
+}

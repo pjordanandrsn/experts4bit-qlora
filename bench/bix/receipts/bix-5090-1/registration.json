@@ -1,0 +1,11 @@
+{
+ "blob_sha256": "99de5ffefa0286e149d2f898e067bc7dccfd4802df5a1b04a932c8c19373f8c4",
+ "checked_at": "2026-12-19T00:32:08Z",
+ "commit": "429807bfdf68b3e613b864fa58385309fdb2ff1f",
+ "package_tree": "8c21b781d6a9f79674f96bb3ca5ed9337eda94d6",
+ "path": "bench/bix/BIX-PREREG.md",
+ "ref": "refs/heads/registration/bix",
+ "repo": "experts4bit-qlora",
+ "schema": "registration-state/1",
+ "state": "pushed"
+}
