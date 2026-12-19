@@ -1,4 +1,5 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
+# ruff: noqa: F811  -- pytest fixtures imported from tests/test_backward_index_cache.py are used as arguments
 """The default since lanes BIX (#2303) and BXS (#2307): with ``E4B_BACKWARD_PREFETCH`` and ``E4B_BACKWARD_INDEX_CACHE``
 unset, ``layer_major_step`` runs with backward prefetch and the backward index cache; ``0`` is the old path, call for
 call; ``1`` is what it was. Kept apart from tests/test_backward_prefetch.py and tests/test_backward_index_cache.py,
