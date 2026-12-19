@@ -69,6 +69,16 @@ def test_the_repository_extras_are_at_or_above_the_fast_floor():
         assert csm.parse_version(fl) >= csm.parse_version(fast), f"extra {extra!r} floors {fl} below fast's {fast}"
 
 
+
+def test_the_train_extra_pins_the_kernel_at_exactly_the_fast_floor():
+    """[train] carries grouped-nf4-gemm for the backward index cache's upload memo: a floor below [fast]'s would let a
+    training install resolve a kernel [fast] refuses, and one above it would make [train,fast] stricter than [fast]."""
+    py = csm.load_pyproject(ROOT)
+    fast = csm.fast_requirement(py)
+    train = csm.fast_requirement(py, csm.KERNEL_PACKAGE, "train")
+    assert fast is not None and train is not None, "both [fast] and [train] must pin grouped-nf4-gemm"
+    assert csm._pin_text(train[0]) == csm._pin_text(fast[0]), f"[train] pins {train[0]!r}, [fast] pins {fast[0]!r}"
+
 # ------------------------------------------------- the review of #406: what the first version let through --
 
 def test_ci_kernel_pin_skips_comments_and_lines_that_do_not_pip_install():
