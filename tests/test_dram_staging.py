@@ -101,11 +101,12 @@ def _run(st, T, seed=1, E=12):
         return st.forward(x, idx, w)
 
 
+@pytest.mark.parametrize("mode", ds.MODES)
 @pytest.mark.parametrize("diet", [True, False])
 @pytest.mark.parametrize("T", [1, 2, 5, 17])
-def test_the_staged_route_is_bitwise_the_stock_route(kernel, diet, T):
+def test_the_staged_route_is_bitwise_the_stock_route(kernel, mode, diet, T):
     stock, staged = _tier(diet=diet), _tier(diet=diet)
-    info = ds.enable_dram_staging(_model(staged))
+    info = ds.enable_dram_staging(_model(staged), mode)
     assert info["layers"] == 1 and info["stages"] == 1
     a, b = _run(stock, T), _run(staged, T)
     assert torch.equal(a, b)
@@ -115,6 +116,7 @@ def test_the_staged_route_is_bitwise_the_stock_route(kernel, diet, T):
     assert cold or T == 1, "the case must route a cold expert"
     assert s["staged"] == s["gathered"] == (1 if cold else 0)
     assert s["copies"] == 4 * s["staged"] and sum(s["skipped"].values()) == 0
+    assert s["early"] == (s["staged"] if mode == "early" else 0)
     # the staged call read compute-dtype absmax from the device slot, as the stock route does
     assert all(e["absmax_dtype"] == torch.bfloat16 for e in kernel)
 
@@ -145,11 +147,12 @@ def test_an_all_resident_call_never_calls_the_hook(kernel):
     assert calls == []
 
 
-def test_one_stage_serves_every_layer_and_chunk_size_in_turn(kernel):
+@pytest.mark.parametrize("mode", ds.MODES)
+def test_one_stage_serves_every_layer_and_chunk_size_in_turn(kernel, mode):
     stock = [_tier(seed=s) for s in (3, 4, 5)]
     staged = [_tier(seed=s) for s in (3, 4, 5)]
     m = _model(*staged)
-    info = ds.enable_dram_staging(m)
+    info = ds.enable_dram_staging(m, mode)
     assert info["layers"] == 3 and info["stages"] == 1
     assert len({id(st._dram_stage) for st in staged}) == 1
     calls = 0
@@ -317,7 +320,7 @@ def test_disable_restores_the_stock_route(kernel):
 def test_unknown_modes_and_caps_are_refused():
     st = _tier()
     with pytest.raises(ValueError, match="mode"):
-        ds.enable_dram_staging(_model(st), mode="early")
+        ds.enable_dram_staging(_model(st), mode="after_tiles")
     with pytest.raises(ValueError, match="max_experts"):
         ds.enable_dram_staging(_model(st), max_experts=0)
 
@@ -341,12 +344,15 @@ class _Stream:
     def wait_event(self, ev):
         self.log.append(("stream_wait", self.name, ev.name))
 
+    def wait_stream(self, other):
+        self.log.append(("stream_wait_stream", self.name, other.name))
+
 
 def _as_cuda(stage):
     """Allocate the slots as a CPU stage would, then run the stage's CUDA protocol against the recording CUDA."""
     stage._allocate()
     stage.cuda = True
-    stage.landed, stage.consumed = stage._event(), stage._event()
+    stage._make_guards()
     return stage
 
 
@@ -363,7 +369,16 @@ def fake_cuda(monkeypatch):
         assert device is not None and torch.device(device) == torch.device("cpu"), device
         return compute
     monkeypatch.setattr(torch.cuda, "current_stream", current_stream)
-    monkeypatch.setattr(torch.cuda, "stream", lambda s: contextlib.nullcontext())
+    monkeypatch.setattr(ds.DramStage, "_new_stream", staticmethod(lambda device: _Stream("side", log)))
+
+    @contextlib.contextmanager
+    def on_stream(st):
+        log.append(("on", st.name))
+        try:
+            yield
+        finally:
+            log.append(("off", st.name))
+    monkeypatch.setattr(torch.cuda, "stream", on_stream)
     monkeypatch.setattr(torch.cuda, "device", lambda d: contextlib.nullcontext())
     real_index_select, real_copy = torch.index_select, torch.Tensor.copy_
 
@@ -376,6 +391,8 @@ def fake_cuda(monkeypatch):
         return real_copy(self, *a, **kw)
     monkeypatch.setattr(torch, "index_select", index_select)
     monkeypatch.setattr(torch.Tensor, "copy_", copy_)
+    monkeypatch.setattr(torch.Tensor, "record_stream", lambda self, st: log.append(("record_stream", st.name)),
+                        raising=False)
     return log
 
 
@@ -396,7 +413,8 @@ def test_the_slot_guards_run_in_the_order_that_keeps_both_slots_safe(fake_cuda):
         assert torch.equal(p, st.d_gu_p[routed]) and torch.equal(q, st.d_dn_p[routed])
         assert torch.equal(a, st.d_gu_a[routed].to(torch.bfloat16))
         assert torch.equal(b, st.d_dn_a[routed].to(torch.bfloat16))
-    gather, copy = [("gather_seg",)] * 4, [("copy_seg",)] * 4
+    gather = [("gather_seg",)] * 4
+    copy = [("on", "compute")] + [("copy_seg",)] * 4 + [("off", "compute")]
     assert log == (gather + copy + [("record", "landed", "compute"), ("stream_wait", "compute", "landed"),
                                      ("kernel",), ("record", "consumed", "compute"),
                                      ("host_wait", "landed")] + gather
@@ -523,3 +541,47 @@ def test_disabling_the_hybrid_tier_detaches_the_staging(monkeypatch):
     m = torch.nn.Sequential()
     hybrid.disable_hybrid_tier(m)
     assert seen == [m]
+
+
+def test_early_copies_on_the_side_stream_before_the_resident_kernel(kernel, fake_cuda, monkeypatch):
+    """Mode "early", through the real forward: the copy is issued on the side stream (after it waits for the last
+    kernel's reads of the slot) BEFORE the resident kernel, the compute stream waits for it only at the cold kernel,
+    and no kernel runs on the side stream (so a kernel package whose tile cache is not stream-aware is unaffected)."""
+    log = fake_cuda
+    st = _tier()
+    ds.enable_dram_staging(_model(st), "early")
+    _as_cuda(st._dram_stage)
+    assert log == [("record_stream", "side")] * 4, "each device slot tensor is marked as the side stream's too"
+    stub = hrm._fused_over_stack
+
+    def kernel_marked(*a, **kw):
+        log.append(("kernel",))
+        return stub(*a, **kw)
+    marks = []
+    for seed in (1, 2):
+        monkeypatch.setattr(hrm, "_fused_over_stack", stub)
+        want = _run(_tier(), 9, seed)
+        log.clear()
+        monkeypatch.setattr(hrm, "_fused_over_stack", kernel_marked)
+        assert torch.equal(want, _run(st, 9, seed))
+        marks.append(list(log))
+    gather = [("gather_seg",)] * 4
+    side_copy = [("on", "side")] + [("copy_seg",)] * 4 + [("off", "side")]
+    first, second = marks
+    after = ("stream_wait_stream", "side", "compute")      # ordered after the compute stream as it stands
+    assert first == gather + [after] + side_copy + [("record", "landed", "side"), ("kernel",),
+                                                    ("stream_wait", "compute", "landed"), ("kernel",),
+                                                    ("record", "consumed", "compute")], first
+    assert second == [("host_wait", "landed")] + gather + [after, ("stream_wait", "side", "consumed")] + side_copy + [
+        ("record", "landed", "side"), ("kernel",), ("stream_wait", "compute", "landed"), ("kernel",),
+        ("record", "consumed", "compute")], second
+    assert st._dram_stage.stats["early"] == 2
+
+
+def test_early_leaves_the_resident_dispatch_unchanged_when_it_stands_down(kernel):
+    """A stand-down in "early" issues nothing: the stock route runs, bitwise."""
+    stock, staged = _tier(), _tier()
+    ds.enable_dram_staging(_model(staged), "early", max_experts=1)
+    assert torch.equal(_run(stock, 9), _run(staged, 9))
+    s = staged._dram_stage.stats
+    assert s["early"] == 0 and s["copies"] == 0 and s["skipped"]["oversize"] == 1

@@ -28,7 +28,14 @@ those layers can route at once, and reused for every layer and chunk:
 
 Mode ``"serial"`` issues the copy on the compute stream, after the resident
 experts' work: the staging changes and nothing overlaps. It is the control
-for any later mode that overlaps the copy with the resident compute.
+for ``"early"``.
+
+Mode ``"early"`` issues the same copy on a side stream (one per stage) right
+after the gather, BEFORE the resident experts are dispatched, so the copy runs
+while they compute; the compute stream waits on ``landed`` only at the cold
+kernel, the first use of the slot. The side stream only copies: every kernel
+stays on the compute stream. Whole-layer prefetch (``_submit_prefetch``) is
+unchanged.
 
 OFF by default; nothing changes unless :func:`enable_dram_staging` is called
 after ``enable_hybrid_tier`` (no server switch reads it yet). Every GNF4 kernel
@@ -71,7 +78,7 @@ import contextlib
 
 import torch
 
-MODES = ("serial",)
+MODES = ("serial", "early")
 REFUSALS = ("not_gpu_route", "nvme_rows", "grad", "capture", "gptoss", "amort", "oversize", "stale")
 _SEGMENTS = ("d_gu_p", "d_gu_a", "d_dn_p", "d_dn_a")
 
@@ -91,6 +98,7 @@ class DramStage:
     turns on the GPU prefill route never holds them."""
 
     _event = staticmethod(lambda: torch.cuda.Event())     # tests swap in a recording event
+    _new_stream = staticmethod(lambda device: torch.cuda.Stream(device=device))   # and a recording stream
 
     def __init__(self, geometry, capacity: int, device, mode: str = "serial"):
         if mode not in MODES:
@@ -102,11 +110,12 @@ class DramStage:
         self.geometry = tuple((tuple(shape), dtype) for shape, dtype in geometry)
         self.host = self.slot = None
         self.landed = self.consumed = None
+        self.side = None                # "early": the copy stream, made with the slots
         self._copied = False            # `landed` has been recorded at least once
         self._read = False              # `consumed` has been recorded at least once
         self.n = 0
         self.pending = False            # gathered on the host, not yet copied
-        self.stats = {"gathered": 0, "staged": 0, "copies": 0, "bytes": 0, "experts": 0,
+        self.stats = {"gathered": 0, "staged": 0, "early": 0, "copies": 0, "bytes": 0, "experts": 0,
                       "skipped": {r: 0 for r in REFUSALS}}
 
     @property
@@ -135,8 +144,20 @@ class DramStage:
         self.host = [torch.empty((self.capacity,) + shape, dtype=dtype, pin_memory=self.cuda)
                      for shape, dtype in self.geometry]
         self.slot = [torch.empty_like(h, device=self.device) for h in self.host]
+        self._make_guards()
+
+    def _make_guards(self) -> None:
+        """The two events, and in ``"early"`` the side stream. The device slot
+        came from the compute stream's pool and the side stream writes it, so
+        each slot tensor is marked as used by the side stream: if the stage is
+        ever freed with a side copy still queued (a call abandoned after its
+        early issue), the allocator waits for that copy before reusing it."""
         if self.cuda:
             self.landed, self.consumed = self._event(), self._event()
+            if self.mode == "early":
+                self.side = self._new_stream(self.device)
+                for t in self.slot:
+                    t.record_stream(self.side)
 
     def skip(self, why: str) -> None:
         self.stats["skipped"][why] += 1
@@ -183,6 +204,19 @@ class DramStage:
                 if self.cuda:
                     self.landed.record(cs)
                     self._copied = True
+
+    def issue_early(self) -> None:
+        """``"early"``: copy on the side stream now, before the resident experts
+        are dispatched (on the CPU, where there are no streams, a plain copy).
+        The side stream first waits for the compute stream as it stands, which
+        holds no work of this layer yet: it orders the copy after everything
+        that came before it (the slot's first allocation included) without
+        waiting for the resident experts it is meant to overlap."""
+        if self.cuda:
+            with self._on_device():
+                self.side.wait_stream(self._stream())
+        self.issue(self.side if self.cuda else None)
+        self.stats["early"] += 1
 
     def use(self, compute_dtype):
         """The four device segments of this call, absmax in the compute dtype;
@@ -288,14 +322,15 @@ def disable_dram_staging(model) -> int:
 def dram_staging_stats(model) -> dict:
     """Cumulative counters over the model's stages: ``staged`` counts calls
     computed from the slot, ``gathered`` host gathers (a gather whose call
-    never used it is also a ``"stale"`` stand-down), then copies, bytes
+    never used it is also a ``"stale"`` stand-down), ``early`` copies issued
+    on the side stream before the resident dispatch, then copies, bytes
     copied, experts gathered, and the stand-downs by reason."""
-    out = {"stages": 0, "allocated": 0, "gathered": 0, "staged": 0, "copies": 0, "bytes": 0, "experts": 0,
+    out = {"stages": 0, "allocated": 0, "gathered": 0, "staged": 0, "early": 0, "copies": 0, "bytes": 0, "experts": 0,
            "skipped": {r: 0 for r in REFUSALS}}
     for s in getattr(model, "_e4b_dram_stages", ()):
         out["stages"] += 1
         out["allocated"] += int(s.allocated)
-        for k in ("gathered", "staged", "copies", "bytes", "experts"):
+        for k in ("gathered", "staged", "early", "copies", "bytes", "experts"):
             out[k] += s.stats[k]
         for r, v in s.stats["skipped"].items():
             out["skipped"][r] += v

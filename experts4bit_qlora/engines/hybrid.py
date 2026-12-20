@@ -630,10 +630,11 @@ class _HybridTier(_NvmeResidency):
             if pre[0] is flat and pre[1] == dr.numel():
                 if stage.pending:
                     stage.issue()                      # "serial": on the compute stream, after the resident work
+                # "early" issued its copy on the side stream before the resident dispatch; `use` waits for it here
                 try:
                     gu_p, gu_a, dn_p, dn_a = stage.use(x.dtype)
                     xr = x.index_select(0, row_token.index_select(0, dr))
-                    dn = _fused_over_stack(xr, pre[2].to(dev), gu_p, gu_a, dn_p, dn_a,
+                    dn = _fused_over_stack(xr, pre[2], gu_p, gu_a, dn_p, dn_a,
                                            self.shapes, self.has_gate, self.act_fn,
                                            gptoss=None, clamp_limit=self.clamp_limit)
                 finally:
@@ -711,7 +712,11 @@ class _HybridTier(_NvmeResidency):
         if routed.numel() > stage.capacity:
             return stage.skip("oversize")
         stage.gather((self.d_gu_p, self.d_gu_a, self.d_dn_p, self.d_dn_a), routed)
-        self._staged = (flat, int(cr.numel()), compact)
+        # the compact ids go up here, while the host is already synchronous with the device (the read above), not at
+        # the cold kernel, where a pageable upload would hold the host until the resident work and the copy are done
+        self._staged = (flat, int(cr.numel()), compact.to(dev))
+        if stage.mode == "early":
+            stage.issue_early()                        # the copy runs while the resident experts compute
 
     # ------------------------------------------------------------------ #
     # T5 dispatch diet: the DRAM/NVMe destination of a cold row is a fact
