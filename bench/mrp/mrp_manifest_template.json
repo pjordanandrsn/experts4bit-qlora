@@ -1,0 +1,232 @@
+{
+ "run_id": "__MRP_RUN_ID__",
+ "work_id": "experts4bit-qlora#2314",
+ "role": "CTO",
+ "agent_env": "POD_LAUNCH_AGENT",
+ "preregistration": "experts4bit-qlora bench/mrp/MRP-PREREG.md, at the launch commit",
+ "hypothesis": "Registered rule (MRP-PREREG.md). Qwen3-30B-A3B (bf16 activations, NF4 from an arena baked on the box), every layer's 128 experts placed 96 in VRAM and 32 in DRAM by random.Random(12192026), the DRAM experts computed on the GPU at every call (prefill_gpu_only), one RTX 5090; arms stock (disable_dram_staging), serial and early (enable_dram_staging(model, mode, allocate=True)) in blocks D0 (dispatch_diet=False) and D1 (on); the wall is one request's time to the first token; cases A and B at 2,048 tokens, C 512, D 4,096, E 2,048 + 257; 12 rounds per case in the registered block and arm order. Out of memory decides first (REFUSED_MEMORY in a staged arm, VOID in stock); VOID (STRICT) on a pin, the premise, a binding check, a raise, the staging counters or fewer than 12 rounds. Q1 (D0, A and B): serial and early self-pairs in [0.98, 1.02], g = R(serial / early) LICENSED iff min >= 1.05, SLOWER iff max <= 0.98, else NO_GAIN. Q2: stock and serial self-pairs in [0.95, 1.05], s = R(stock / serial) LICENSED iff min >= 1.10, SLOWER iff max <= 0.98, else NO_GAIN. Q1d, Q2d: the same in D1. P1: stock reproducible (else UNTESTED), then every staged validation's routing, four logits and four tokens and every staged timed request's first token and last-logits sha256 equal stock's: HELD, else FALSIFIED. P3: per case and block the staged arms' largest allocated peak at most stock's plus the stage's device_bytes and 16 MiB. REPORTING: every other pair and case, the block order, the staging counters, the slots' bytes, the DRAM share, the peaks, RSS, the profiled pass (copies, overlap, small-upload waits, gather times), the host.",
+ "expected_result": "receipts .../__MRP_RUN_ID__/tc1/: the CUDA_PROBE, GUARD_FIT and mrp tripwire lines, the premise line (58 passed), premise.json, versions.json, setup.json, placement.json, validation.json, timed.json, profile.json, host.json, host_facts.json, host_facts_end.json, verdict.json, phases.jsonl, summary.txt, versions.txt, forensics.txt, logs/ (the checkpoint, the arena and the premise's checkout live outside the run directory and never travel back; the profiled pass's traces are parsed on the box and deleted).",
+ "success_criteria": "the box passes the card, driver, RAM, disk and guard-fit refusals, the torch pin, the install, the tripwire and the premise (58 passed, none skipped), fetches and bakes, the box script writes its records, the reducer writes verdict.json; the receipts are fetched and the box is torn down.",
+ "failure_criteria": "a refusal before the install: the card (box rc 15), the driver or CUDA (18), host RAM under 48 GiB of min(MemTotal, the cgroup limit) (16), under 120 GB free disk (13), the guard fit (41); torch not 2.8.0+cu128 (28); a lever variable, a pin other than the registered ones or the launch commit, the install or the tripwire (9); the premise (25); the fetch (10); the bake (12); the reducer (22), which the driver (bench/mrp/mrp_drive.sh) reports; a token file staged (the driver's 78); refused at create; the deadline.",
+ "provider": "__FILLED_AT_LAUNCH__",
+ "gpu": "RTX 5090",
+ "image": "pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel",
+ "usd_per_hour": 1.05,
+ "wallclock_h": 2,
+ "est_usd": 0.875,
+ "role_daily_ceiling": 100,
+ "storage": 200,
+ "ram": 58,
+ "download_gb": 65,
+ "max_download_usd_per_gb": 0.02,
+ "ssh_ready_s": 420,
+ "command": "HF_TOKEN_FILE=/dev/null GNF4_SHA=5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d TC1_BOX=A TC1_RUNNER=mrp_run.sh TC1_EXTRA_STAGE=\"bench/mrp/mrp_run.sh bench/mrp/mrp_box.py bench/mrp/mrp_reduce.py bench/common/host_facts.py bench/common/phases.sh\" bash bench/mrp/mrp_drive.sh",
+ "command_cwd": "e4b",
+ "guards": [
+  {
+   "repo": "e4b",
+   "path": "bench/tc1/tc1_drive.sh",
+   "pattern": "lane TC1, CONTROLLER side"
+  },
+  {
+   "repo": "e4b",
+   "path": "bench/mrp/mrp_drive.sh",
+   "pattern": "drive_finish \"$RUN_DIR/tc1\" \"$NONCE\" TC1 \"9 10 12 15 16 22 25 28 41 130\""
+  },
+  {
+   "repo": "e4b",
+   "path": "bench/mrp/mrp_drive.sh",
+   "pattern": "[ \"${HF_TOKEN_FILE:-}\" = /dev/null ] ||"
+  },
+  {
+   "repo": "e4b",
+   "path": "bench/mrp/mrp_run.sh",
+   "pattern": "lane MRP, BOX side"
+  },
+  {
+   "repo": "e4b",
+   "path": "bench/mrp/mrp_run.sh",
+   "pattern": "GNF4_PIN=5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d; GNF4_VERSION=0.52.0"
+  },
+  {
+   "repo": "e4b",
+   "path": "bench/mrp/mrp_run.sh",
+   "pattern": "TORCH_WANT=2.8.0+cu128"
+  },
+  {
+   "repo": "e4b",
+   "path": "bench/mrp/mrp_run.sh",
+   "pattern": "QWEN=Qwen/Qwen3-30B-A3B; QWEN_REV=ad44e777bcd18fa416d9da3bd8f70d33ebb85d39"
+  },
+  {
+   "repo": "e4b",
+   "path": "bench/mrp/mrp_run.sh",
+   "pattern": "PREMISE_PASSED=58"
+  },
+  {
+   "repo": "e4b",
+   "path": "bench/mrp/mrp_run.sh",
+   "pattern": "PREMISE_TESTS=\"tests/test_dram_staging.py tests/test_dispatch_diet.py tests/test_serve_hybrid_compose.py\""
+  },
+  {
+   "repo": "e4b",
+   "path": "bench/mrp/mrp_run.sh",
+   "pattern": "CARD=\"RTX 5090\"; CARD_CC=12.0; MIN_DRIVER=570"
+  },
+  {
+   "repo": "e4b",
+   "path": "bench/mrp/mrp_run.sh",
+   "pattern": "MIN_RAM_GB=48; MIN_DISK_GB=120"
+  },
+  {
+   "repo": "e4b",
+   "path": "bench/mrp/mrp_run.sh",
+   "pattern": "FIT_HEADROOM_PCT=150"
+  },
+  {
+   "repo": "e4b",
+   "path": "bench/mrp/mrp_run.sh",
+   "pattern": "export HF_HUB_DISABLE_XET=1 TOKENIZERS_PARALLELISM=false CUBLAS_WORKSPACE_CONFIG=:4096:8"
+  },
+  {
+   "repo": "e4b",
+   "path": "bench/mrp/mrp_run.sh",
+   "pattern": "unset PYTORCH_CUDA_ALLOC_CONF OMP_NUM_THREADS MKL_NUM_THREADS"
+  },
+  {
+   "repo": "e4b",
+   "path": "bench/mrp/mrp_box.py",
+   "pattern": "SEED = 12192026"
+  },
+  {
+   "repo": "e4b",
+   "path": "bench/mrp/mrp_box.py",
+   "pattern": "LOAD_KW = {\"r\": 8, \"alpha\": 16, \"quant_type\": \"nf4\"}"
+  },
+  {
+   "repo": "e4b",
+   "path": "bench/mrp/mrp_box.py",
+   "pattern": "ENABLE_KW = {\"hot_rows\": 64, \"threads\": 4, \"pool\": False, \"dispatch_diet\": False, \"collapse_resident\": True}"
+  },
+  {
+   "repo": "e4b",
+   "path": "bench/mrp/mrp_box.py",
+   "pattern": "PROMPT_BASE = 410"
+  },
+  {
+   "repo": "e4b",
+   "path": "bench/mrp/mrp_box.py",
+   "pattern": "ROUNDS = 12"
+  },
+  {
+   "repo": "e4b",
+   "path": "bench/mrp/mrp_reduce.py",
+   "pattern": "Q1_BAND, Q1_BAR = (0.98, 1.02), 1.05"
+  },
+  {
+   "repo": "e4b",
+   "path": "bench/mrp/mrp_reduce.py",
+   "pattern": "Q2_BAND, Q2_BAR = (0.95, 1.05), 1.10"
+  },
+  {
+   "repo": "e4b",
+   "path": "bench/mrp/mrp_reduce.py",
+   "pattern": "SLOWER = 0.98"
+  },
+  {
+   "repo": "e4b",
+   "path": "bench/mrp/mrp_reduce.py",
+   "pattern": "MEM_BAR = 16 * 2 ** 20"
+  },
+  {
+   "repo": "e4b",
+   "path": "experts4bit_qlora/engines/dram_staging.py",
+   "pattern": "MODES = (\"serial\", \"early\")"
+  },
+  {
+   "repo": "e4b",
+   "path": "experts4bit_qlora/engines/dram_staging.py",
+   "pattern": "allocate: bool = False) -> dict:"
+  },
+  {
+   "repo": "e4b",
+   "path": "experts4bit_qlora/engines/dram_staging.py",
+   "pattern": "            stage._allocate()"
+  },
+  {
+   "repo": "e4b",
+   "path": "experts4bit_qlora/engines/dram_staging.py",
+   "pattern": "\"device_bytes\": sum(s.slot_bytes for s in stages)}"
+  },
+  {
+   "repo": "e4b",
+   "path": "experts4bit_qlora/engines/hybrid.py",
+   "pattern": "    def _stage_cold_early(self, x, flat, cr, dev):"
+  },
+  {
+   "repo": "e4b",
+   "path": "experts4bit_qlora/engines/hybrid.py",
+   "pattern": "stage.issue()                      # \"serial\": on the compute stream, after the resident work"
+  },
+  {
+   "repo": "e4b",
+   "path": "experts4bit_qlora/engines/hybrid.py",
+   "pattern": "stage.issue_early()                        # the copy runs while the resident experts compute"
+  },
+  {
+   "repo": "e4b",
+   "path": "experts4bit_qlora/engines/hybrid.py",
+   "pattern": "        self._gpu_only = bool(on)"
+  },
+  {
+   "repo": "e4b",
+   "path": "experts4bit_qlora/engines/hot_residency.py",
+   "pattern": "    _cold_early = None"
+  },
+  {
+   "repo": "e4b",
+   "path": "experts4bit_qlora/engines/hot_residency.py",
+   "pattern": "        key = (int(T), int(k), str(dev))"
+  },
+  {
+   "repo": "e4b",
+   "path": "experts4bit_qlora/engines/hot_residency.py",
+   "pattern": "        if n_cold and self._cold_early is not None:"
+  }
+ ],
+ "lane_record": {
+  "status": "TEMPLATE_NO_PAID_GO",
+  "min_disk_gb": 120,
+  "min_ram_gib": 48,
+  "ram_basis": "the order's ram (GB) is the 48 GiB floor (51.5 GB) with room: a host sells RAM in GB and MemTotal reads about 3 to 8 % under it, so a 52 GB order could land under the floor; the box itself refuses under the floor (rc 16)",
+  "storage_basis": "the order's storage is the kits' 200 GB above the 120 GB free-disk floor (rc 13)",
+  "filled_at_launch": [
+   "run_id",
+   "heads",
+   "provider and any host terms (kept out of the public tree)",
+   "the owner line"
+  ],
+  "worst_usd": 3.40,
+  "worst_basis": "2 h x 1.05 USD/h + 65 GB x 0.02 USD/GB download",
+  "not_started_worst_usd": 0.20,
+  "lane_worst_usd": 8.60,
+  "lane_worst_basis": "2 started boxes x 3.40 USD + 9 boxes that do not start x 0.20 USD",
+  "started_box_cap": 2,
+  "strikes_to_stop": 2,
+  "lane_ceiling_usd": 10,
+  "fit": {
+   "fit_s": 3600,
+   "headroom_pct": 150,
+   "fit_need_s": 5400,
+   "guard_s": 7200,
+   "boot_slack_s": 1800
+  },
+  "run_ids": [
+   "mrp-5090-1",
+   "mrp-5090-2",
+   "mrp-5090-3"
+  ],
+  "retry_ids": "mrp-5090-r1 to -r8, after a box that was created but did not start (MRP-PREREG.md, Runs)",
+  "owner_line": "experts4bit-qlora#2314: none recorded yet; a run needs an owner line there naming the box class and a spend ceiling"
+ }
+}
