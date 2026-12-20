@@ -2017,15 +2017,15 @@ class _HotResidency:
         # transient (fp32); trivial at decode, bounded at prefill.
         out = torch.zeros(T, k, H, dtype=torch.float32, device=dev)
 
-        # the cold rows early, only for a `_cold_early` hook (the same nonzero, read before the hot branch, not after)
+        # --- HOT: resident GPU stack, zero transfer ---
+        hr = hot_row.nonzero(as_tuple=False).view(-1)
+        # the cold rows early, only for a `_cold_early` hook (the same nonzero, read before the hot branch, not after;
+        # after the first sync above, so every tiered call still syncs before any branch)
         cr = None
         if self._cold_early is not None:
             cr = (~hot_row).nonzero(as_tuple=False).view(-1)
             if cr.numel():
                 self._cold_early(x, flat, cr, dev)
-
-        # --- HOT: resident GPU stack, zero transfer ---
-        hr = hot_row.nonzero(as_tuple=False).view(-1)
         # per-bus probe (hybrid Phase 8): armed only when a subclass is
         # counting, and it brackets ONLY the hot branch — the GPU bus's
         # completion time is measured, never inferred by subtracting arms
