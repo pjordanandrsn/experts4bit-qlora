@@ -72,6 +72,16 @@ def _load(name, path):
     return mod
 
 
+def _inherited_env():
+    """This test process's environment, less every trainer variable and lever the kit refuses (lin_measure.py's
+    TRAINER_VARS and LEVER_PREFIXES; the launcher's two pins are kept). Another file in the same pytest process can leave
+    one behind -- the interpreter suites set TRITON_INTERPRET=1 in os.environ -- and the kit would then refuse a box it
+    should run. The kit is not touched: a box's environment carries none of these, and the refusal stays tested."""
+    lm = _load("lin_measure_vars", LIN / "lin_measure.py")
+    return {k: v for k, v in os.environ.items()
+            if k in lm.PASSED_THROUGH or not (k in lm.TRAINER_VARS or k.startswith(lm.LEVER_PREFIXES))}
+
+
 def order(seed):
     """The registration's order for one box: ranks 2, 4, 8, 16; within each the draws rotated by the seed."""
     return [(r, ROT[(i + seed) % 3]) for r in (2, 4, 8, 16) for i in range(3)]
@@ -571,7 +581,7 @@ def test_the_first_step_with_a_nonzero_learning_rate_is_the_second(tiny, tmp_pat
     trainer at STEPS 200 (warmup max(5, 200 // 10) = 20): step 1 at 0, step 2 at LR / 20, the hook's update record at
     step 2, every evaluation the registration names, and the end-of-run drift."""
     out = tmp_path / "receipts" / "lin_s0_r2_fanin_normal.json"
-    env = {**os.environ, "PYTHONPATH": str(REPO), "LIN_REHEARSAL": "1", "LIN_REHEARSAL_TOKEN_BUDGET": "256",
+    env = {**_inherited_env(), "PYTHONPATH": str(REPO), "LIN_REHEARSAL": "1", "LIN_REHEARSAL_TOKEN_BUDGET": "256",
            "LIN_SMOKE_LOG": str(tmp_path / "calls.jsonl"), "E4B_SHA": E4B_SHA}
     for k in list(env):
         if k.startswith(("E4B_", "GNF4_")) and k != "E4B_SHA" or k in ("MODEL", "SEED", "R", "ALPHA", "STEPS", "OUT"):
@@ -804,7 +814,7 @@ def _measure_alone(tiny, tmp_path, draw, rank, *, lin_measure=LIN / "lin_measure
     """One lin_measure.py process through the sandbox's python (the stand-ins and the frozen-GEMM stand-in), as a rehearsal
     of 4 steps; returns (CompletedProcess, receipt path)."""
     out = tmp_path / "receipts" / f"lin_s0_r{rank}_{draw}.json"
-    env = {**os.environ, "PYTHONPATH": str(REPO), **REHEARSAL_ENV, "LIN_SMOKE_LOG": str(tmp_path / "calls.jsonl"),
+    env = {**_inherited_env(), "PYTHONPATH": str(REPO), **REHEARSAL_ENV, "LIN_SMOKE_LOG": str(tmp_path / "calls.jsonl"),
            "E4B_SHA": E4B_SHA, **env_more}
     for k in list(env):
         if k.startswith(("E4B_", "GNF4_")) and k != "E4B_SHA" or k in ("MODEL", "SEED", "R", "ALPHA", "STEPS", "OUT",
