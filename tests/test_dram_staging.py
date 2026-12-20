@@ -513,6 +513,17 @@ def test_the_slots_are_allocated_by_the_first_call_that_stages(kernel):
     assert sum(h.numel() * h.element_size() for h in st._dram_stage.host) == 8 * per
 
 
+def test_allocate_true_holds_the_slots_from_enable(kernel):
+    """`allocate=True` allocates at enable (a shortage raises there), and the first call allocates nothing new."""
+    stock, st = _tier(), _tier()
+    m = _model(st)
+    ds.enable_dram_staging(m, allocate=True)
+    assert ds.dram_staging_stats(m)["allocated"] == 1
+    host = [h.data_ptr() for h in st._dram_stage.host]
+    assert torch.equal(_run(stock, 9), _run(st, 9))
+    assert [h.data_ptr() for h in st._dram_stage.host] == host
+
+
 def test_a_capturing_stream_stands_down(kernel, monkeypatch):
     st = _tier()
     ds.enable_dram_staging(_model(st))

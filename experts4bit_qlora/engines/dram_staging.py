@@ -261,15 +261,18 @@ def _tiers(model) -> list:
             if isinstance(getattr(m, "_hot_residency", None), _HybridTier)]
 
 
-def enable_dram_staging(model, mode: str = "serial", *, max_experts: int | None = None) -> dict:
+def enable_dram_staging(model, mode: str = "serial", *, max_experts: int | None = None,
+                        allocate: bool = False) -> dict:
     """Attach the staging route to every hybrid-tier layer with a DRAM tier.
 
     One stage per (device, stack geometry), sized for the largest routable
     DRAM set among its layers, capped by ``max_experts`` when given (a call
     that routes more stands down to the stock route as ``"oversize"``).
     Returns ``{"layers", "stages", "host_bytes", "device_bytes", "mode"}``:
-    the bytes the slots WILL hold once a call stages (they are allocated
-    then, and held until :func:`disable_dram_staging`). ``layers`` 0 means
+    the bytes the slots hold, allocated at the first call that stages, or
+    here with ``allocate=True`` (so a shortage of pinned or device memory
+    raises now, and no call pays the allocation), and held until
+    :func:`disable_dram_staging`. ``layers`` 0 means
     nothing was attached (no hybrid tier, or no DRAM experts anywhere):
     record it, never infer it from timings."""
     if mode not in MODES:
@@ -297,6 +300,9 @@ def enable_dram_staging(model, mode: str = "serial", *, max_experts: int | None 
             st._cold_early = st._stage_cold_early
             layers += 1
     model._e4b_dram_stages = stages
+    if allocate:
+        for stage in stages:
+            stage._allocate()
     return {"layers": layers, "stages": len(stages), "mode": mode,
             "host_bytes": sum(s.slot_bytes for s in stages),
             "device_bytes": sum(s.slot_bytes for s in stages)}

@@ -21,7 +21,7 @@ whole-layer prefetch is unchanged.
   earlier call that gathered and never computed (`stale`).
 - **Memory**: each stage holds its capacity's NF4 and fp32 absmax twice, pinned on the host and on the device, from
   the first call that stages until `disable_dram_staging` (which `disable_hybrid_tier` now calls);
-  `enable_dram_staging` returns the bytes. The paged server's footprint estimate does not price them yet.
+  `enable_dram_staging` returns the bytes; `allocate=True` allocates them there, so a shortage raises at enable. The paged server's footprint estimate does not price them yet.
 - Every GNF4 kernel still runs on the compute stream, so nothing new is needed from grouped-nf4-gemm.
 - Off unless called; `disable_dram_staging` detaches it. No server switch reads it yet, and no speed is claimed: a
   registered lane measures it.
