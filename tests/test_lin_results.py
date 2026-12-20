@@ -110,9 +110,16 @@ def test_the_staged_kit_copies_are_the_launch_commits_files(run):
     assert blobs
     for name, data in blobs.items():
         assert _sha(data) == store_only[name], name
-    if run != "lin-pre-1":                       # the lane head's kit is the kit this tree carries
-        for name in blobs:
-            assert _sha((REPO / STAGED[name]).read_bytes()) == store_only[name], name
+
+
+@pytest.mark.parametrize("run", ["lin-pre-2"] + STUDY)
+def test_the_lane_heads_staged_kit_is_the_kit_this_tree_carries(run):
+    """No git history needed: the store's sha256 of each staged copy equals this tree's file."""
+    store_only = _sums(R / run / "STORE-ONLY.sha256")
+    staged = [name for name in STAGED if name in store_only]
+    assert len(staged) == (9 if run == "lin-pre-2" else 8)
+    for name in staged:
+        assert _sha((REPO / STAGED[name]).read_bytes()) == store_only[name], name
 
 
 def test_the_reading_re_derives_byte_for_byte(tmp_path):
@@ -160,39 +167,139 @@ def test_the_first_preflight_ran_the_reference_loop_and_planned_stop():
     assert plan["outcome"] == "SIX" and [b["run_id"] for b in plan["boxes"]] == STUDY
 
 
-def test_the_reading_is_the_one_results_states():
+def _clip_shares():
+    out = {}
+    for rec in R.glob("lin-s*-h100nvl-1/receipts/*.json"):
+        _, _seed, r, *draw = rec.stem.split("_")
+        out.setdefault((int(r[1:]), "_".join(draw)), []).append(_json(rec)["summary"]["clip_share"])
+    return out
+
+
+def _pct(x, nd=2):
+    return f"{x * 100:.{nd}f} %"
+
+
+def test_the_summary_table_is_the_verdict():
     v = _json(R / "lin_verdict.json")
-    text = _results()
+    rows = re.findall(r"^\| (P\d+u?) \| (STRICT|REPORTING) \| ([^|]+) \|", _results(), re.MULTILINE)
+    assert [r[0] for r in rows] == ["P1", "P1u", "P2", "P2u", "P3", "P3u", "P4", "P5", "P6", "P7"]
+    assert {p: kind for p, kind, _ in rows} == v["kinds"]
+    assert {p: cell.strip().strip("*").split(",")[0].strip("*") for p, _, cell in rows} == v["verdicts"]
     assert v["verdicts"] == {"P1": "HELD", "P1u": "FALSIFIED", "P2": "UNTESTED", "P2u": "HELD", "P3": "UNTESTED",
                              "P3u": "REPORTED", "P4": "REPORTED", "P5": "FALSIFIED", "P6": "HELD", "P7": "REPORTED"}
     assert {s: sum(1 for r in v["runs"].values() if r["status"] == s) for s in ("OK", "VOID", "DIVERGED")} == {
         "OK": 36, "VOID": 0, "DIVERGED": 0}
+
+
+def test_every_number_results_quotes_is_the_verdicts_in_its_phrase():
+    v = _json(R / "lin_verdict.json")
     n = v["numbers"]
-    assert max(abs(c["deviation"]) for c in n["P1"]["cells"]) < 0.000635
-    assert sorted(round(c["deviation"] * 100, 2) for c in n["P1u"]["cells"] if not c["ok"]) == [-8.3, -5.32, 5.1]
+    text = " ".join(_results().split())
+    p1 = max(abs(c["deviation"]) for c in n["P1"]["cells"])
+    assert f"the largest deviation {p1 * 100:.3f} %" in text
+    misses = sorted((c for c in n["P1u"]["cells"] if not c["ok"]), key=lambda c: c["deviation"])
+    assert [f"{c['deviation'] * 100:+.2f}".replace("-", "−") for c in misses] == ["−8.30", "−5.32", "+5.10"]
+    for c in misses:
+        assert f"({c['deviation'] * 100:+.2f} %)".replace("-", "−") in text
+    p2 = [c["ratio"] for c in n["P2"]["cells"]]
+    assert f"the 24 REPORTING cells read {min(p2):.4f} to {max(p2):.4f}" in text
+    p2u = [c["ratio"] for c in n["P2u"]["cells"]]
+    assert f"24 of 24 in [0.90, 1.10] ({min(p2u):.4f} to {max(p2u):.4f})" in text
+    p3 = max(abs(c["deviation"]) for c in n["P3"]["cells"])
+    assert f"the 24 REPORTING cells sit within {p3 * 100:.2f} % of" in text
+    assert f"‖ΔW‖_F's ratio sits within {p3 * 100:.2f} % of the scale" in text
+    p3u = max(abs(c["deviation"]) for c in n["P3u"]["cells"])
+    assert f"24 of 24 within {p3u * 100:.3f} % (bar 25 %)" in text
     assert n["P2"]["graded_cells"] == 0 and n["P3"]["graded_cells"] == 0
-    p5 = n["P5"]
-    assert p5["first_half"] is False and p5["second_half"] is True and p5["data_equal"] is True
-    for key, delta, bar, reading in (
-            ("r2 fanin_normal", "−0.3168", "0.0871", "DIFFERENT"), ("r2 fanin_uniform", "−0.3222", "0.0992", "DIFFERENT"),
-            ("r4 fanin_normal", "−0.0484", "0.1546", "NO DIFFERENCE DETECTED"),
-            ("r4 fanin_uniform", "−0.0556", "0.1560", "NO DIFFERENCE DETECTED"),
-            ("r8 fanin_normal", "+0.1075", "0.0747", "DIFFERENT"), ("r8 fanin_uniform", "+0.1075", "0.0336", "DIFFERENT"),
-            ("r16 fanin_normal", "+0.1120", "0.0790", "DIFFERENT"), ("r16 fanin_uniform", "+0.1165", "0.0854", "DIFFERENT")):
-        cell = p5["cells"][key]
-        assert f"{cell['delta']:+.4f}".replace("-", "−") == delta and f"{cell['bar']:.4f}" == bar, key
-        assert cell["reading"] == reading, key
-        assert delta in text and bar in text, key
-    p4 = n["P4"]["mean_share"]
-    assert [round(p4[d] * 100, 1) for d in ("normal", "fanin_uniform", "fanin_normal")] == [71.8, 2.2, 2.3]
+    k = {r: [max(c["k_normal"], c["k_fanin_normal"]) / min(c["k_normal"], c["k_fanin_normal"]) - 1
+             for c in n["P2"]["cells"] if c["rank"] == r] for r in (2, 4, 8, 16)}
+    hi = [x for r in (4, 8, 16) for x in k[r]]
+    assert f"differ by {min(hi) * 100:.1f} % to {max(hi) * 100:.1f} % at r ≥ 4" in text
+    assert f"by {min(k[2]) * 100:.1f} % to {max(k[2]) * 100:.0f} % at r = 2" in text
+    assert f"(they differ by {min(hi + k[2]) * 100:.1f} % to {max(hi + k[2]) * 100:.0f} %)" in text
     p6 = n["P6"]["cells"]
     assert len(p6) == 12 and all(c["ok"] for c in p6)
-    assert max(c["memory_spread"] for c in p6) < 0.0018 and max(c["time_spread"] for c in p6) < 0.009
-    for number in ("0.063", "5.32", "5.10", "8.30", "0.9937", "1.0067", "0.9932", "1.0061", "0.68", "1.42", "71.8",
-                   "0.18", "0.90", "1.5552", "32.00", "36.18", HEAD, TREE):
-        assert number in text, number
+    mem, tim = max(c["memory_spread"] for c in p6), max(c["time_spread"] for c in p6)
+    assert f"peak memory within {_pct(mem)} (bar 0.5 %), median step within {_pct(tim)} (bar 3 %)" in text
+    assert f"peak allocated memory agrees within {_pct(mem)} and their median step time within {_pct(tim)}" in text
+    peaks = {}
+    for c in p6:
+        peaks.setdefault(c["rank"], []).extend(c["peak_alloc_bytes"].values())
+    lo = min(x for xs in peaks.values() for x in xs) / 2 ** 30
+    hi_mem = max(x for xs in peaks.values() for x in xs) / 2 ** 30
+    assert min(peaks[2]) / 2 ** 30 == lo and max(peaks[16]) / 2 ** 30 == hi_mem
+    assert f"Peak memory runs from {lo:.1f} GiB at r = 2 to {hi_mem:.1f} GiB at r = 16" in text
+    steps = [x for c in p6 for x in c["median_step_s"].values()]
+    assert f"The median step runs from {min(steps):.2f} s to {max(steps):.2f} s" in text
+    p4 = n["P4"]["mean_share"]
+    assert (f"at r = 2 `normal` clips {p4['normal'] * 100:.1f} % of steps, `fanin_uniform` {p4['fanin_uniform'] * 100:.1f} %, "
+            f"`fanin_normal` {p4['fanin_normal'] * 100:.1f} %") in text
+    p5 = n["P5"]
+    assert p5["first_half"] is False and p5["second_half"] is True and p5["data_equal"] is True
+    for r in (2, 4, 8, 16):
+        fn, fu = p5["cells"][f"r{r} fanin_normal"], p5["cells"][f"r{r} fanin_uniform"]
+        assert fn["reading"] == fu["reading"] and fn["reading"] in ("DIFFERENT", "NO DIFFERENCE DETECTED")
+        row = (f"| {r} | {fn['delta']:+.4f} | {fu['delta']:+.4f} | {fn['bar']:.4f} / {fu['bar']:.4f} | ").replace("-", "−")
+        assert row in _results(), r
+        tail = _results().split(row, 1)[1].split("|", 1)[0].strip()
+        assert tail.startswith(fn["reading"]), r
+        if fn["reading"] == "DIFFERENT":
+            assert ("better" in tail) == (fn["delta"] < 0) and ("worse" in tail) == (fn["delta"] > 0), r
+    for usd, phrase in (("32.00", "They cost USD 32.00 of the owner's 54 USD"), ("36.18", "USD 36.18")):
+        assert phrase in text, usd
     for run, usd in COST.items():
         assert usd in text, run
+    assert HEAD in text and TREE in text
+
+
+def test_the_r2_per_seed_sentence_is_the_verdicts():
+    cells = _json(R / "lin_verdict.json")["numbers"]["P5"]["cells"]
+    fn, fu = cells["r2 fanin_normal"], cells["r2 fanin_uniform"]
+    assert fn["normal"] == fu["normal"]
+
+    def three(xs):
+        return f"{xs[0]:.3f}, {xs[1]:.3f} and {xs[2]:.3f}"
+    want = (f"Per seed, the step-200 held-out losses at r = 2 are {three(fn['normal'])} under `normal`, against "
+            f"{three(fn['fanin'])} (`fanin_normal`) and {three(fu['fanin'])} (`fanin_uniform`).")
+    assert want in " ".join(_results().split())
+
+
+def test_the_p4_table_is_the_receipts_clip_shares():
+    shares = _clip_shares()
+    text = _results()
+    for r in (2, 4, 8, 16):
+        means = [sum(shares[(r, d)]) / 3 for d in ("normal", "fanin_uniform", "fanin_normal")]
+        assert all(len(shares[(r, d)]) == 3 for d in ("normal", "fanin_uniform", "fanin_normal"))
+        assert f"| {r} | " + " | ".join(f"{m:.3f}" for m in means) + " |" in text, r
+    p4 = _json(R / "lin_verdict.json")["numbers"]["P4"]["mean_share"]
+    for d in p4:
+        assert abs(sum(shares[(2, d)]) / 3 - p4[d]) < 1e-12, d
+
+
+def test_the_preclip_norm_ratio_sentence_is_the_receipts():
+    ratios = []
+    for s in (0, 1, 2):
+        norm = {d: _json(R / f"lin-s{s}-r24-h100nvl-1" / "receipts" / f"lin_s{s}_r2_{d}.json")["clip"]["1"]["norm"]
+                for d in ("normal", "fanin_uniform", "fanin_normal")}
+        ratios += [norm["normal"] / norm["fanin_uniform"], norm["normal"] / norm["fanin_normal"]]
+    assert f"pre-clip gradient norm is {min(ratios):.1f} to {max(ratios):.1f} times" in " ".join(_results().split())
+
+
+def test_the_p7_table_and_its_one_over_c_sentence_are_the_verdicts():
+    cells = _json(R / "lin_verdict.json")["numbers"]["P7"]["cells"]
+    text = _results()
+    for r in (2, 4, 8, 16):
+        row = f"| {r} | " + " | ".join(
+            f"{cells[f'r{r} gate_up {d}']['of_means']:.1f}, {cells[f'r{r} down {d}']['of_means']:.1f}"
+            for d in ("fanin_normal", "fanin_uniform")) + " |"
+        assert row in text, r
+    d_in = {"gate_up": 2048, "down": 512}
+    over = {k: c["of_means"] / ((3 * d_in[k.split()[1]]) ** 0.5 / int(k.split()[0][1:])) for k, c in cells.items()}
+    assert all(x > 1 for x in over.values())
+    top, low = max(over, key=over.get), min(over, key=over.get)
+    assert top == "r2 gate_up fanin_normal" and low == "r16 down fanin_uniform"
+    flat = " ".join(text.split())
+    assert f"{over[top]:.1f} times 1/c at r = 2 gate/up (`fanin_normal`), falling to {over[low]:.1f} times at r = 16 down" in flat
 
 
 def test_the_curves_table_is_the_verdicts_reported_evaluations():
@@ -202,7 +309,18 @@ def test_the_curves_table_is_the_verdicts_reported_evaluations():
         for d in ("normal", "fanin_uniform", "fanin_normal"):
             means = [sum(e[f"lin_s{s}_r{r}_{d}"]["at"][step] for s in (0, 1, 2)) / 3 for step in ("0", "50", "100", "150", "200")]
             assert f"| {r} | `{d}` | " + " | ".join(f"{m:.3f}" for m in means) + " |" in text, (r, d)
-    assert all(min(v["at"], key=lambda k: v["at"][k]) == "50" for v in e.values())
+    steps = ("0", "50", "100", "150", "200")
+    for run, v in e.items():
+        at = [v["at"][s] for s in steps]
+        assert min(range(5), key=lambda i: at[i]) == 1, run
+        assert all(at[i] < at[i + 1] for i in range(1, 4)), run
+    base = {round(v["at"]["0"], 12) for v in e.values()}
+    assert len(base) == 1
+    flat = " ".join(text.split())
+    assert f"At step 0 all 36 runs read the same held-out loss ({next(iter(base)):.4f})" in flat
+    above = [k for k, v in e.items() if v["at"]["200"] > v["at"]["0"]]
+    assert f"At step 200, {len(above)} of the 36 runs sit above the untrained step-0 held-out loss" in flat
+    assert not [k for k in e if ("_r8_" in k or "_r16_" in k or k.endswith("_r2_normal")) and k not in above]
 
 
 def test_the_two_claim_rows_land_with_the_readings_numbers():
@@ -213,7 +331,8 @@ def test_the_two_claim_rows_land_with_the_readings_numbers():
         assert row["evidence"][0].startswith("bench/lin/RESULTS-lin.md")
         assert "bench/lin/receipts/lin_verdict.json" in row["evidence"]
         assert "licensed" not in (row["claim"] + row["notes"]).replace("not licensed", "")
-    assert scale["value"] == 0.0634 and "P1 HELD" in scale["claim"] and "P1u FALSIFIED" in scale["claim"]
-    assert heldout["value"] == -0.3168 and "FALSIFIED" in heldout["claim"]
-    v = _json(R / "lin_verdict.json")["numbers"]["P5"]["cells"]
-    assert round(v["r2 fanin_normal"]["delta"], 4) == heldout["value"]
+        assert "four rented hosts" in row["hardware"] and "experts4bit_qlora.train.main()" in row["conditions"]
+    v = _json(R / "lin_verdict.json")["numbers"]
+    assert scale["value"] == round(max(abs(c["deviation"]) for c in v["P1"]["cells"]) * 100, 4)
+    assert "P1 HELD" in scale["claim"] and "P1u FALSIFIED" in scale["claim"] and "UNTESTED" in scale["claim"]
+    assert heldout["value"] == round(v["P5"]["cells"]["r2 fanin_normal"]["delta"], 4) and "FALSIFIED" in heldout["claim"]
