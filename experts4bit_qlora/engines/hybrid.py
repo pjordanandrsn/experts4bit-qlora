@@ -619,6 +619,33 @@ class _HybridTier(_NvmeResidency):
         """DRAM experts, computed on the GPU from the host stacks."""
         from .hot_residency import _fused_over_stack
 
+        # DRAM staging (engines/dram_staging.py): this call's routed experts were indexed and gathered into the
+        # shared pinned slot before the resident experts ran. `flat` is this call's own tensor and, under the "dram"
+        # placement the staging requires, `dr` holds every cold row in `cr`'s order (diet: `cr` itself; baseline:
+        # `cr[dmask]` with every mask bit set), so the count names the same rows.
+        pre = self.__dict__.get("_staged")
+        if pre is not None:
+            self._staged = None
+            stage = self._dram_stage
+            if pre[0] is flat and pre[1] == dr.numel():
+                if stage.pending:
+                    stage.issue()                      # "serial": on the compute stream, after the resident work
+                try:
+                    gu_p, gu_a, dn_p, dn_a = stage.use(x.dtype)
+                    xr = x.index_select(0, row_token.index_select(0, dr))
+                    dn = _fused_over_stack(xr, pre[2].to(dev), gu_p, gu_a, dn_p, dn_a,
+                                           self.shapes, self.has_gate, self.act_fn,
+                                           gptoss=None, clamp_limit=self.clamp_limit)
+                finally:
+                    stage.finish()
+                w = top_k_weights[row_token.index_select(0, dr),
+                                  row_slot.index_select(0, dr)].to(torch.float32)
+                out.index_put_((row_token.index_select(0, dr),
+                                row_slot.index_select(0, dr)),
+                               dn.to(torch.float32) * w[:, None])
+                return
+            stage.skip("stale")
+
         glob = flat.index_select(0, dr).cpu()
         local_full = self.g2d_cpu.index_select(0, glob)
         routed, compact = torch.unique(local_full, return_inverse=True)
@@ -652,6 +679,39 @@ class _HybridTier(_NvmeResidency):
         out.index_put_((row_token.index_select(0, dr),
                         row_slot.index_select(0, dr)),
                        dn.to(torch.float32) * w[:, None])
+
+    def _stage_cold_early(self, x, flat, cr, dev):
+        """The `_cold_early` hook under DRAM staging (engines/dram_staging.py): read this call's routed DRAM experts
+        and gather them into the shared pinned slot before the resident experts are dispatched; `_dram_on_gpu` copies
+        and computes them. Stands down (and counts why) whenever the staged route could not hold its guarantees."""
+        stage = self._dram_stage
+        if self.__dict__.get("_staged") is not None:
+            stage.skip("stale")                        # an earlier call gathered and never computed (it raised)
+        self._staged = None
+        # the checks that touch no device first; the placement's cold split last (its first call may sync)
+        if not getattr(self, "_gpu_only", False):
+            return stage.skip("not_gpu_route")
+        if torch.is_grad_enabled():
+            return stage.skip("grad")
+        if self.gptoss:
+            return stage.skip("gptoss")
+        if getattr(self, "amort", None) is not None:
+            return stage.skip("amort")
+        if dev.type == "cuda":
+            with torch.cuda.device(dev):
+                if torch.cuda.is_current_stream_capturing():
+                    return stage.skip("capture")
+        if self._cold_static is None:
+            self._split_cold_diet(flat, cr)            # settles the placement-static cold split once
+        if self._cold_static != "dram":
+            return stage.skip("nvme_rows")
+        glob = flat.index_select(0, cr).cpu()
+        local_full = self.g2d_cpu.index_select(0, glob)
+        routed, compact = torch.unique(local_full, return_inverse=True)
+        if routed.numel() > stage.capacity:
+            return stage.skip("oversize")
+        stage.gather((self.d_gu_p, self.d_gu_a, self.d_dn_p, self.d_dn_a), routed)
+        self._staged = (flat, int(cr.numel()), compact)
 
     # ------------------------------------------------------------------ #
     # T5 dispatch diet: the DRAM/NVMe destination of a cold row is a fact
@@ -1455,6 +1515,9 @@ def disable_hybrid_tier(model) -> int:
     set_prefetch(model, False)
     if _PF_POOL is not None:
         _PF_POOL.submit(lambda: None).result()    # barrier: queue drained
+
+    from .dram_staging import disable_dram_staging
+    disable_dram_staging(model)                   # its slots, after every queued use of them
 
     owns_pool = False
     n = disable_hot_residency(model)

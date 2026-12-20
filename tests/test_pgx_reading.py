@@ -190,13 +190,16 @@ def test_a_hook_missing_any_route_fails(tmp_path, route):
 def test_the_route_list_is_pinned_to_the_hybrid_tier_at_this_commit():
     """Every _HybridTier method at this commit, by inspection: the five that take a routed row (the per-layer entry, the
     non-VRAM dispatcher, both DRAM routes, the host NVMe route) are the hook's ROUTES; the rest compute no routed row
-    (helpers inside those five, construction, accounting, prefetch, swaps). A new method fails this until inspected."""
+    (helpers inside those five, construction, accounting, prefetch, swaps). `_stage_cold_early` (DRAM staging) reads
+    a call's cold rows inside the wrapped `forward` and computes none: the same rows are counted when `_cold_contrib`
+    and `_dram_on_gpu` compute them. A new method fails this until inspected."""
     src = (REPO / "experts4bit_qlora" / "engines" / "hybrid.py").read_text()
     body = src[src.index("class _HybridTier(_NvmeResidency):"):]
     body = body[:re.search(r"\n(class |def )", body[1:]).start() + 1]
     methods = re.findall(r"\n    def (\w+)\(", body)
     assert methods == ["__init__", "swap_expert", "expert_bytes", "arm_amortization", "_count_amortization", "forward",
-                       "_submit_prefetch", "prefill_gpu_only", "_dram_on_gpu", "_split_cold_diet", "_cold_contrib",
+                       "_submit_prefetch", "prefill_gpu_only", "_dram_on_gpu", "_stage_cold_early", "_split_cold_diet",
+                       "_cold_contrib",
                        "_dram_contrib", "_dram_contrib_inner", "_cold_to_cpu", "_group", "_cold_to_cpu_deadline",
                        "_cold_on_cpu", "_cpu_over_stacks"], methods
     hook = (PGX / "hook_e4b" / "sitecustomize.py").read_text()

@@ -1814,6 +1814,10 @@ class _HotResidency:
     # untouched when this is False.
     dispatch_diet = False
     _rt_cache = None                # {(T, k, device): (row_token, row_slot)}; see _row_index
+    # Called with ``(x, flat, cr, dev)`` once a call's cold rows are known and BEFORE its resident experts are
+    # dispatched, when set on the instance (hybrid's DRAM staging, engines/dram_staging.py). None: no call, and both
+    # forward bodies run exactly as before.
+    _cold_early = None
 
     def _row_index(self, T, k, dev):
         """``(row_token, row_slot)`` for ``T`` tokens of ``k`` experts: built once per (T, k, device) and KEPT for the
@@ -2013,6 +2017,13 @@ class _HotResidency:
         # transient (fp32); trivial at decode, bounded at prefill.
         out = torch.zeros(T, k, H, dtype=torch.float32, device=dev)
 
+        # the cold rows early, only for a `_cold_early` hook (the same nonzero, read before the hot branch, not after)
+        cr = None
+        if self._cold_early is not None:
+            cr = (~hot_row).nonzero(as_tuple=False).view(-1)
+            if cr.numel():
+                self._cold_early(x, flat, cr, dev)
+
         # --- HOT: resident GPU stack, zero transfer ---
         hr = hot_row.nonzero(as_tuple=False).view(-1)
         # per-bus probe (hybrid Phase 8): armed only when a subclass is
@@ -2050,7 +2061,8 @@ class _HotResidency:
             _amort["gpu_ns"] += int(_ev[0].elapsed_time(_ev[1]) * 1e6)
 
         # --- COLD: stream ONLY the routed cold experts from pinned host RAM ---
-        cr = (~hot_row).nonzero(as_tuple=False).view(-1)
+        if cr is None:
+            cr = (~hot_row).nonzero(as_tuple=False).view(-1)
         if cr.numel():
             self._cold_contrib(x, flat, row_token, row_slot, cr, top_k_weights, out, dev)
 
@@ -2107,6 +2119,8 @@ class _HotResidency:
         row_token, row_slot = self._row_index(T, k, dev)
         hot_row = self.is_hot[flat]                            # [T*k] bool
         n_cold, cr, hr = _partition_by_mask(hot_row)
+        if n_cold and self._cold_early is not None:
+            self._cold_early(x, flat, cr, dev)
 
         _amort = getattr(self, "amort", None)
         _ev = None
