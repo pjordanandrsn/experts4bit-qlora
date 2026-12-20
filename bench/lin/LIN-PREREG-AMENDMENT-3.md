@@ -170,3 +170,24 @@ path changes how a step is computed, the same in every arm.
   3,085 s in it (load, 20 steps, four evaluations). If the fused path is slower than that, the process's alarm and the
   deadline stop it, and the box reports what it reached.
 - **The registration's host exclusion still applies.**
+
+## Erratum, before lin-pre-2 (pushed alone, before any box)
+
+An independent review of the kit at `5a921f66`, made before money was spent, found that section 8's deadline left too
+little room. Four corrections; nothing graded changes, and the kit is unchanged.
+
+1. **The deadline is 1.82 h, not 1.8 h; the worst case is 7.97 USD, not 7.90 USD** (3.50 USD/h × 1.82 h + the 1.60 USD
+   download allowance), still within the owner's 8 USD cap. The guard fit at `bench/lin/lin_run.sh:126-133` needs 6,375 s
+   left before the deadline when the runner reaches it, and the deadline counts from the launch. At 1.8 h (6,480 s) only
+   105 s would cover box creation, ssh, the launcher's pre-flight, staging and the CUDA probe. lin-pre-1 used 98 s of it
+   (its summary reads `need=6375s left=6382s`), so an ordinary slower start would refuse the box with exit 41 and end
+   the read. 1.82 h leaves 177 s.
+2. **"The shortest deadline the box accepts"** in section 8 is not 6,375 s: it is 6,375 s plus the time from the launch
+   to the runner's guard check, about 6,473 s on lin-pre-1's timing.
+3. **If the process runs past its alarm**, it does not report what it reached. The alarm (`bench/lin/lin_run.sh:327`)
+   ends the Python process without running its `finally`, so no receipt is written, the box ends with exit 32 and only
+   the process log is kept. Section 8's sentence saying otherwise is wrong. The alarm is 3,600 s; lin-pre-1's process
+   took 3,085 s on the reference loop.
+4. **Section 2's kernel.** On an H100 the fused path's backward through the frozen experts takes grouped-nf4-gemm's
+   `grouped_mm` route, where `dgrad=True` runs `grouped_mm_dgrad`, not the dgrad kernel named in section 2. This is
+   descriptive only; the receipt's kernel counters record which one ran.
