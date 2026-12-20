@@ -2470,6 +2470,19 @@ of peak. `e4b.parity.frl.fp32-router-local-flips.qwen3.5090.2026-12-16`,
 `e4b.train.frl.fp32-router-cost.mixtral.l40s.2026-12-16`, `e4b.train.frl.fp32-router-cost.mixtral.h100nvl.2026-12-16`
 ([results](../bench/frl/RESULTS-frl.md))
 
+**LoRA's `A` draw is selectable (`init=` / `E4B_LORA_INIT`); the default stays `normal`.** Lane LIN trained
+Qwen3.6-35B-A3B on the fused expert path on H100 NVL cards for 200 steps at learning rate 2e-4, under `normal` and two
+fan-in draws, at ranks 2 to 16 over three seeds. The first backward's `B`-gradient RMS, `normal` over `fanin_normal`, is
+√(3·d_in)/r, as predicted (the largest deviation 0.063 %; P1 HELD). Against `fanin_uniform` it misses the 5 % bar in 3
+of 24 cells (P1u FALSIFIED), and P2 and P3 (the first update and ‖ΔW‖, `normal` over `fanin_normal`) are UNTESTED: the
+two arms' clip-factor ratio k never agreed within the registered 0.1 %. At step 200 the fan-in draws' held-out loss is
+0.32 lower than `normal`'s at r = 2, no difference is detected at r = 4, and it is about 0.11 higher at r = 8 and 16;
+the registration predicted them worse at r = 2, so P5 reads FALSIFIED. By then 27 of the 36 runs sit above the untrained
+held-out loss, so these are gaps between runs past their best reading, not a ranking of trained quality. The reading
+holds only for this learning rate, schedule, budget, path and model, and no default moves.
+`e4b.train.lin.init-scale.qwen36.h100nvl.2026-12-20`, `e4b.train.lin.init-heldout.qwen36.h100nvl.2026-12-20`
+([results](../bench/lin/RESULTS-lin.md))
+
 ### Serving
 
 **`serve_paged` decodes under bucketed CUDA graphs by default:** 5.597× the eager server with 16 requests (the smaller
@@ -3966,6 +3979,8 @@ Active claims (projection of docs/claims.json, each quoted up to 320 characters;
 - e4b.parity.rlg.fused-train-grad-locked.olmoe.5090.2026-12-17 [measured]: Lane RLG (Amendment 4), one RTX 5090, OLMoE-1B-7B-0924-Instruct with every layer's routing locked to the reference's own top-8 choice and bf16 weights: one step-0 training step of e4b's fused path (enable_fast_train, the MoE fusion alone) is within twice the fp32-expert envelope of the per-expert reference on all 113 …
 - e4b.parity.rlg.fused-train-grad-locked.mixtral.l40s.2026-12-17 [measured]: Lane RLG (Amendment 4), one L40S, Mixtral-8x7B-Instruct-v0.1 with every layer's routing locked to the reference's own top-2 choice and fp32 weights: one step-0 training step of e4b's fused path (enable_fast_train, the MoE fusion alone) is within twice the fp32-expert envelope of the per-expert reference on all 225 …
 - e4b.parity.rlg.fused-train-grad-locked.qwen36.l40s.2026-12-17 [measured]: Lane RLG (Amendment 4), one L40S, Qwen3.6-35B-A3B with every MoE layer's routing locked to the reference's own top-8 choice and bf16 weights: one step-0 training step of e4b's fused path (enable_fast_train, the MoE fusion alone) is within twice the fp32-expert envelope of the per-expert reference on all 281 gated …
+- e4b.train.lin.init-scale.qwen36.h100nvl.2026-12-20 [measured]: Lane LIN, Qwen3.6-35B-A3B on e4b's fused expert path on H100 NVL cards: LoRA's A draw sets the first backward's B-gradient scale exactly as sqrt(3 d_in)/r says, normal over fanin_normal at most 0.064% from it (the largest deviation 0.0634%) in all 24 rank x projection x seed cells (P1 HELD, bar 1%), and the RMS of B's …
+- e4b.train.lin.init-heldout.qwen36.h100nvl.2026-12-20 [measured]: Lane LIN, Qwen3.6-35B-A3B on e4b's fused expert path on H100 NVL cards, at lr 2e-4 and 200 steps: against the default normal A draw, the fan-in draws end with a held-out loss 0.32 lower at r = 2 (fanin_normal -0.3168, fanin_uniform -0.3222, mean over three seeds …
 
 Open items (no evidence either way):
 
@@ -3973,4 +3988,4 @@ Open items (no evidence either way):
 - e4b.open.tr2-repro-gap [open]: OPEN: no shipped tool bakes the arena. TRAIN_ARENA takes a path to a pre-baked arena, is undocumented in train.py --help, and nvme_arena.bake_expert_tensors only RELOCATES pre-quantised tensors, so reproducing the TR2 training receipt from published artifacts requires writing a quantise-and-emit step yourself (~60 …
 - e4b.open.int8-offload-confounded [open]: OPEN/DOWNGRADED: 'int8-offload posts the best training eval' is confounded. The audit found an evaluator offset (0.0026-0.0054) the same order as the placement gaps being claimed (0.0015-0.0108), and the bundle's consolidated CSV mislabels host for 6 of 12 repeat jobs.
 
-(541 active claims listed, 3 open, 0 projected; retired and superseded claims are omitted on purpose.)
+(543 active claims listed, 3 open, 0 projected; retired and superseded claims are omitted on purpose.)

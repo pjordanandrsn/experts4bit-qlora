@@ -15659,6 +15659,70 @@
         "the private receipt store, run rlg-qwen36-l40s-1 (the launcher's receipt and its teardown proof)"
       ],
       "notes": "Pre-registered in #2217 (RLG-PREREG.md) with Amendment 1 (#2222) and Amendment 4, which was pushed alone on the protected branch registration/rlg-a4 before its kit, its GPU pre-flight and this box, and reaches main with these receipts; work item #2211. The box ran from that branch's head; its registration.json is checked against main by scripts/check_premerge_receipts.py. Amendment 4 asks rlg-5090-2's question (e4b.parity.rlg.fused-train-grad-locked.qwen3.5090.2026-12-16) of Qwen3.6; the box is read alone, against its own reference and lock, and Qwen3-30B-A3B's readings stand on their own. Each step hashes the routed experts' output and its two gradients per layer besides the block's tensors, and R1's replay equals its step's routed-experts values byte for byte at all 40 layers. R2 and C2 repeat R1 and C1 byte for byte through the DeltaNet layers' torch functions. End to end the envelopes are wide: arm C's gradients sit at a median of 0.26 to 0.27 (relative) from R1's on every gradient statistic, so twice that admits a candidate up to about 0.5 away; the replay's envelopes, 4.45e-3 to 7.83e-3, carry the sharp reading. e4b against itself under a forced routing, at step 0: not training quality over steps, not the live routing (the arms' own routers would have chosen otherwise on 15.60% (C1) and 16.33% (F1) of the decisions, P4), not other fixtures, cards or families, and not a defect smaller than the rule resolves. The median statistic reads 0.974 times its envelope end to end and 1.090 in the replay; rho (d(F, C1) / d(C1, R1)) is above 1 on 134 of the 281, at most 1.381: inside the bar a rho above 1 passes, as registered. The unrouted-slice check read something at all 40 layers (1,766 unrouted experts), and no unrouted slice had a gradient. The loss is reported beside the gate, never gated: 0.418 times its envelope, rho 0.582. Arm C repeats itself byte for byte too; F2 repeated F1 byte for byte (not registered). Under Variant B, reported without a bar, the largest is 1.937. The shipped defaults (arm FS, P6) are reported, not gated: 0 of 281 beyond the same envelope, at most 1.067; in FS the fused RMSNorm ran (201 calls, no fallback), the fused rotary was patched but ran no call (Qwen3.6 rotates 64 of each head's 256 dimensions, outside its shapes), the q/k/v fusion neither fused nor refused a module, and the chunked loss ran the stock loss. By Amendment 4, P1 HELD licenses on Qwen3.6 that the fused path is within twice the fp32-expert envelope on every registered statistic, end to end and layer by layer, at this fixture, step 0, on this card; this row moves no gate. USD 1.361."
+    },
+    {
+      "id": "e4b.train.lin.init-scale.qwen36.h100nvl.2026-12-20",
+      "package": "experts4bit-qlora",
+      "area": "train",
+      "model": "Qwen/Qwen3.6-35B-A3B @ 995ad96eacd9",
+      "claim": "Lane LIN, Qwen3.6-35B-A3B on e4b's fused expert path on H100 NVL cards: LoRA's A draw sets the first backward's B-gradient scale exactly as sqrt(3 d_in)/r says, normal over fanin_normal at most 0.064% from it (the largest deviation 0.0634%) in all 24 rank x projection x seed cells (P1 HELD, bar 1%), and the RMS of B's update at the first non-zero step, normal over fanin_uniform, reads 0.9932 to 1.0061 (P2u HELD, band 0.90 to 1.10); against fanin_uniform the gradient ratio misses its 5% bar in 3 of 24 cells (P1u FALSIFIED), and P2 and P3 against fanin_normal read UNTESTED because the two arms' k = a1/a2 (the clip factors at steps 1 and 2) never agree within 0.1%.",
+      "value": 0.0634,
+      "unit": "%, the largest |ratio / (sqrt(3 d_in)/r) - 1| over 24 cells (r 2, 4, 8, 16 x gate/up, down x seeds 0, 1, 2) of the first backward's B-gradient RMS, normal over fanin_normal, pooled over layers and experts; HELD if every cell is within 1%",
+      "hardware": "H100 NVL (sm_90, 95830 MiB), six boxes on four rented hosts: one AMD Ryzen 9 9900X (driver 570.133.07, one box), one AMD EPYC 9534 (595.91.07, three boxes) and two AMD EPYC 9V84 (620.70.06, one box each)",
+      "conditions": "LIN-PREREG.md and Amendments 1 to 3 (with the erratum), each pushed alone on registration/lin before any box; six boxes, one per seed and rank pair, ran from that branch's head 07552833 (main 2d22a5ba merged in; package tree 7d4379a9, the one this pull request merges), whose bench/lin/ kit this pull request carries unchanged; e4b 0.60.0 at 07552833 + grouped-nf4-gemm @30adb1bf (0.51.0); torch 2.8.0+cu128, transformers 5.18.0, bitsandbytes 0.50.2; Qwen/Qwen3.6-35B-A3B @995ad96e (40 layers of 256 experts, top-8, hidden 2,048, expert intermediate 512); each arm runs the package trainer's experts4bit_qlora.train.main() unchanged in its own process, under bench/lin/lin_measure.py's read-only wrappers and hooks (Amendment 1, section 2), with FAST_TRAIN=1: every ExpertsLoRA module (40) patched with the dgrad backward, none skipped, the expert route grouped_mm, experts resident, not layer-major, neither 0.60.0 backward default engaged; Alpaca with a response-only loss, train[:2000] for training (the receipts record 1,999 encoded rows) and the 64 rows after it held out (equal digests on every seed); AdamW lr 2e-4, cosine schedule with 20 warmup steps, gradient clipping at 1.0, SEQ 192, GRAD_ACCUM 4, STEPS 200, EVAL_EVERY 50, ALPHA = 2r; draws normal N(0, (1/r)^2), fanin_uniform U(+-1/sqrt(d_in)) and fanin_normal N(0, 1/(3 d_in)) on every adapter, with B zero; three draws x r in 2, 4, 8, 16 x seeds 0, 1, 2 = 36 processes, all OK, none void or diverged; verdict by bench/lin/lin_reduce.py over the six boxes' receipts",
+      "measured_on": "2026-12-20",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/lin/RESULTS-lin.md#the-scale-p1-to-p3",
+        "bench/lin/LIN-PREREG.md",
+        "bench/lin/LIN-PREREG-AMENDMENT-1.md",
+        "bench/lin/LIN-PREREG-AMENDMENT-2.md",
+        "bench/lin/LIN-PREREG-AMENDMENT-3.md",
+        "bench/lin/lin_reduce.py",
+        "bench/lin/lin_measure.py",
+        "bench/lin/receipts/lin_verdict.json",
+        "bench/lin/receipts/lin-s0-r24-h100nvl-1/receipts/lin_s0_r2_normal.json",
+        "bench/lin/receipts/lin-s0-r24-h100nvl-1/receipts/lin_s0_r2_fanin_normal.json",
+        "bench/lin/receipts/lin-s0-r24-h100nvl-1/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, runs lin-s0-r24-h100nvl-1, lin-s0-r816-h100nvl-1, lin-s1-r24-h100nvl-1, lin-s1-r816-h100nvl-1, lin-s2-r24-h100nvl-1 and lin-s2-r816-h100nvl-1 (the launcher's receipts and teardown proofs)"
+      ],
+      "notes": "Pre-registered in LIN-PREREG.md (work item #2242) with Amendments 1 to 3; the boxes ran from the pushed registration/lin head, and each receipt's registration.json is checked against main by scripts/check_premerge_receipts.py. The scale sqrt(3 d_in)/r per rank (gate/up, down): 39.19 and 19.60 at r = 2, 19.60 and 9.80 at r = 4, 9.80 and 4.90 at r = 8, 4.90 and 2.45 at r = 16. P1u's misses: seed 1 gate/up r = 2 (-5.32%), seed 0 down r = 2 (+5.10%), seed 2 down r = 4 (-8.30%); from r = 8 every cell is within 4.9%. P2 and P3 are STRICT only where the two arms' k = a1/a2 agree within 0.1% (Amendment 1, section 3), a1 and a2 being the clip factors at steps 1 and 2. Every arm clips at step 2 and normal also at step 1; the fan-in draws clip at step 1 from r = 4 up but not at r = 2. So the two arms' k differ by 1.2% to 2.4% at r >= 4 and by 4.6% to 12% at r = 2, and no cell is gradeable; both k values of every cell are in the verdict's numbers.P2.cells (k_normal, k_fanin_normal). Reported, not graded: B's update RMS ratio 0.9937 to 1.0067 (P2's band 0.99 to 1.01), within +-0.7% of 1 while k differs by up to 12%; ||dW||_F's ratio within 0.68% of the scale (P3's bar 2%); and P3u within 1.421% (bar 25%). The fused expert path only (Amendment 3), at the settings stated; no other learning rate, schedule, budget, path or model. This row moves no default: normal stays the default draw. USD 32.00 for the six boxes (shared with e4b.train.lin.init-heldout.qwen36.h100nvl.2026-12-20); the lane with its two pre-flights USD 36.18."
+    },
+    {
+      "id": "e4b.train.lin.init-heldout.qwen36.h100nvl.2026-12-20",
+      "package": "experts4bit-qlora",
+      "area": "train",
+      "model": "Qwen/Qwen3.6-35B-A3B @ 995ad96eacd9",
+      "claim": "Lane LIN, Qwen3.6-35B-A3B on e4b's fused expert path on H100 NVL cards, at lr 2e-4 and 200 steps: against the default normal A draw, the fan-in draws end with a held-out loss 0.32 lower at r = 2 (fanin_normal -0.3168, fanin_uniform -0.3222, mean over three seeds; DIFFERENT), no difference detected at r = 4 (-0.048, -0.056), and about 0.11 higher at r = 8 (+0.1075, +0.1075) and r = 16 (+0.1120, +0.1165; DIFFERENT), so LIN's P5, which predicted the fan-in draws worse at r = 2, reads FALSIFIED on direction, while its second half (|delta| smaller at r = 16 than at r = 2) holds.",
+      "value": -0.3168,
+      "unit": "nats: delta at r = 2, the held-out loss at step 200 under fanin_normal minus under normal, mean over seeds 0, 1, 2 (fanin_uniform -0.3222); DIFFERENT if |delta| > max(0.01, 3 SE), SE = sqrt(s_f^2/3 + s_n^2/3)",
+      "hardware": "H100 NVL (sm_90, 95830 MiB), six boxes on four rented hosts: one AMD Ryzen 9 9900X (driver 570.133.07, one box), one AMD EPYC 9534 (595.91.07, three boxes) and two AMD EPYC 9V84 (620.70.06, one box each)",
+      "conditions": "LIN-PREREG.md and Amendments 1 to 3 (with the erratum), each pushed alone on registration/lin before any box; six boxes, one per seed and rank pair, ran from that branch's head 07552833 (main 2d22a5ba merged in; package tree 7d4379a9, the one this pull request merges), whose bench/lin/ kit this pull request carries unchanged; e4b 0.60.0 at 07552833 + grouped-nf4-gemm @30adb1bf (0.51.0); torch 2.8.0+cu128, transformers 5.18.0, bitsandbytes 0.50.2; Qwen/Qwen3.6-35B-A3B @995ad96e (40 layers of 256 experts, top-8, hidden 2,048, expert intermediate 512); each arm runs the package trainer's experts4bit_qlora.train.main() unchanged in its own process, under bench/lin/lin_measure.py's read-only wrappers and hooks (Amendment 1, section 2), with FAST_TRAIN=1: every ExpertsLoRA module (40) patched with the dgrad backward, none skipped, the expert route grouped_mm, experts resident, not layer-major, neither 0.60.0 backward default engaged; Alpaca with a response-only loss, train[:2000] for training (the receipts record 1,999 encoded rows) and the 64 rows after it held out (equal digests on every seed); AdamW lr 2e-4, cosine schedule with 20 warmup steps, gradient clipping at 1.0, SEQ 192, GRAD_ACCUM 4, STEPS 200, EVAL_EVERY 50, ALPHA = 2r; draws normal N(0, (1/r)^2), fanin_uniform U(+-1/sqrt(d_in)) and fanin_normal N(0, 1/(3 d_in)) on every adapter, with B zero; three draws x r in 2, 4, 8, 16 x seeds 0, 1, 2 = 36 processes, all OK, none void or diverged; verdict by bench/lin/lin_reduce.py over the six boxes' receipts",
+      "measured_on": "2026-12-20",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/lin/RESULTS-lin.md#the-held-out-loss-p5",
+        "bench/lin/LIN-PREREG.md",
+        "bench/lin/LIN-PREREG-AMENDMENT-1.md",
+        "bench/lin/LIN-PREREG-AMENDMENT-2.md",
+        "bench/lin/LIN-PREREG-AMENDMENT-3.md",
+        "bench/lin/lin_reduce.py",
+        "bench/lin/lin_measure.py",
+        "bench/lin/receipts/lin_verdict.json",
+        "bench/lin/receipts/lin-s0-r24-h100nvl-1/receipts/lin_s0_r2_normal.json",
+        "bench/lin/receipts/lin-s0-r24-h100nvl-1/receipts/lin_s0_r2_fanin_normal.json",
+        "bench/lin/receipts/lin-s0-r24-h100nvl-1/receipts/lin_s0_r2_fanin_uniform.json",
+        "bench/lin/receipts/lin-s0-r816-h100nvl-1/SHA256SUMS",
+        "bench/lin/receipts/lin-s0-r24-h100nvl-1/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, runs lin-s0-r24-h100nvl-1, lin-s0-r816-h100nvl-1, lin-s1-r24-h100nvl-1, lin-s1-r816-h100nvl-1, lin-s2-r24-h100nvl-1 and lin-s2-r816-h100nvl-1 (the launcher's receipts and teardown proofs)"
+      ],
+      "notes": "Pre-registered in LIN-PREREG.md (work item #2242) with Amendments 1 to 3; the boxes ran from the pushed registration/lin head, and each receipt's registration.json is checked against main by scripts/check_premerge_receipts.py. 3 SE per rank (fanin_normal, fanin_uniform): r = 2 0.0871, 0.0992; r = 4 0.1546, 0.1560; r = 8 0.0747, 0.0336; r = 16 0.0790, 0.0854. Per seed at r = 2: normal 1.684, 1.586, 1.652; fanin_normal 1.327, 1.316, 1.328; fanin_uniform 1.328, 1.287, 1.340. Reported, not graded: in all 36 runs the held-out loss is lowest at step 50 and rises at every reading after it, so step 200 comes after each run's lowest held-out loss, and at step 200, 27 of the 36 runs sit above the untrained step-0 held-out loss (1.5552): every run at r = 8 and 16, every normal run at r = 2 and six of the nine at r = 4, so each delta is the gap between two runs past their lowest held-out loss, not a ranking of trained quality; at step 50 the fan-in draws read 0.946 to 0.980 and normal 1.094 to 1.114 (means over seeds). At r = 2 normal clips 71.8% of steps and the fan-in draws 2.2% and 2.3% (P4). One learning rate (2e-4), one schedule, 200 steps, the fused expert path and this model only: not another learning rate, schedule, budget, path or model, and not a claim about why. By the registration's Consequence, the default stays normal; that the fan-in draws are better at r = 2 allows a separate issue to propose another default with its own registration, and nothing here changes it. USD 32.00 for the six boxes (shared with e4b.train.lin.init-scale.qwen36.h100nvl.2026-12-20)."
     }
   ]
 }

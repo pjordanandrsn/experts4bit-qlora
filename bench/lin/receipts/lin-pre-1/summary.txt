@@ -1,0 +1,15 @@
+KNOBS run=lin-pre-1 seed=0 ranks=16 preflight=1 processes=1 e4b=93b611c7b40a3ff0563c830ecb579c571ae44cec gnf4=30adb1bfa76f95f9ce4a4c29734b8f36de907eca model=Qwen/Qwen3.6-35B-A3B@995ad96eacd98c81ed38be0c5b274b04031597b0 min_disk_gb=120 min_ram_gb=64 alloc=expandable_segments:True
+CUDA_PROBE ok torch=2.8.0+cu128 cc=9.0 name=NVIDIA_H100_NVL
+GUARD_FIT fit=5100s need=6375s left=6382s
+lane head 93b611c7b40a3ff0563c830ecb579c571ae44cec: package tree d3db5b60aaeb916f2784a9dfd6ec6af1c286dfa6; main at launch 3599af930f564b8e91fc20330aa241ba58c07f9b; main merged 1
+lin tripwire OK 0.59.0 0.51.0 2.8.0+cu128 5.18.0 0.50.2 NVIDIA H100 NVL (9, 0) importable {'kernels': False, 'fla': False, 'causal_conv1d': False}
+lin_reduce self-test OK: {"P1": "HELD", "P1u": "HELD", "P2": "HELD", "P2u": "HELD", "P3": "HELD", "P3u": "REPORTED", "P4": "REPORTED", "P5": "HELD", "P6": "HELD", "P7": "REPORTED"}
+fetch decoder OK: brotli 1.2.1 httpx2 2.18.1 huggingface_hub 2.8.0
+qwen36: fetched 67G on attempt 1 of 3
+MODEL Qwen/Qwen3.6-35B-A3B@995ad96eacd98c81ed38be0c5b274b04031597b0 config.json 93a4693fa9d8392fbfccd4b3c9873f4bfdcb14fdede978b123d07d19675efe99 (pinned)
+alpaca fetched: 52002 rows
+alpaca offline: 2000 train rows, 64 held-out rows
+lin_pre_s0_r16_normal rc=0 {"clip_k": 1.727891156462585, "clip_share": 0.45, "diverged": false, "eval_final": 0.9766224406885158, "first_nonzero_lr_step": 2, "median_step_s": 112.90100558649283, "steps": 20, "tag": "lin_pre_s0_r16_normal"}
+plan rc=0 LIN_PLAN {"C_s": 10602.197802197801, "T_s": 23844.231146655162, "boxes": 0, "fit_ok": null, "lane_worst_usd": 0.0, "outcome": "STOP", "rail_ok": null, "wallclock_h": null}
+LIN_PLAN TOTAL: the lane's worst case is 0.0 USD over 0 boxes at 3.5 USD/h
+LIN pre-flight done: its receipt and lin_plan.json

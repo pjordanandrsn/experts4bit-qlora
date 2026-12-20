@@ -1,0 +1,109 @@
+{
+ "C_s": 10602.197802197801,
+ "T_s": 837.8431700300425,
+ "boxes": [
+  {
+   "deadline_s": 7610.383584130183,
+   "processes": 6,
+   "projected_s": 5854.141218561679,
+   "ranks": [
+    2,
+    4
+   ],
+   "run_id": "lin-s0-r24-h100nvl-1",
+   "seed": 0,
+   "wallclock_h": 2.1139954400361622,
+   "worst_usd": 9.0
+  },
+  {
+   "deadline_s": 7610.383584130183,
+   "processes": 6,
+   "projected_s": 5854.141218561679,
+   "ranks": [
+    8,
+    16
+   ],
+   "run_id": "lin-s0-r816-h100nvl-1",
+   "seed": 0,
+   "wallclock_h": 2.1139954400361622,
+   "worst_usd": 9.0
+  },
+  {
+   "deadline_s": 7610.383584130183,
+   "processes": 6,
+   "projected_s": 5854.141218561679,
+   "ranks": [
+    2,
+    4
+   ],
+   "run_id": "lin-s1-r24-h100nvl-1",
+   "seed": 1,
+   "wallclock_h": 2.1139954400361622,
+   "worst_usd": 9.0
+  },
+  {
+   "deadline_s": 7610.383584130183,
+   "processes": 6,
+   "projected_s": 5854.141218561679,
+   "ranks": [
+    8,
+    16
+   ],
+   "run_id": "lin-s1-r816-h100nvl-1",
+   "seed": 1,
+   "wallclock_h": 2.1139954400361622,
+   "worst_usd": 9.0
+  },
+  {
+   "deadline_s": 7610.383584130183,
+   "processes": 6,
+   "projected_s": 5854.141218561679,
+   "ranks": [
+    2,
+    4
+   ],
+   "run_id": "lin-s2-r24-h100nvl-1",
+   "seed": 2,
+   "wallclock_h": 2.1139954400361622,
+   "worst_usd": 9.0
+  },
+  {
+   "deadline_s": 7610.383584130183,
+   "processes": 6,
+   "projected_s": 5854.141218561679,
+   "ranks": [
+    8,
+    16
+   ],
+   "run_id": "lin-s2-r816-h100nvl-1",
+   "seed": 2,
+   "wallclock_h": 2.1139954400361622,
+   "worst_usd": 9.0
+  }
+ ],
+ "eval_s": 5.167629265459254,
+ "evals": 6,
+ "guard_fit": {
+  "fit_need_s": 6375,
+  "ok": true
+ },
+ "lane_worst_usd": 54.0,
+ "load_s": 32.84774979529902,
+ "outcome": "SIX",
+ "rail": {
+  "download_gb": 80,
+  "ok": true,
+  "rail_usd": 15.0,
+  "usd_per_hour": 3.5,
+  "worst_usd": 9.0
+ },
+ "rail_s": 13782.857142857143,
+ "rehearsal": false,
+ "setup_s": 827.082198381424,
+ "step_s": 3.86994822320994,
+ "tiers": {
+  "SIX": 5854.141218561679,
+  "THREE": 10881.200238741934,
+  "TWELVE": 3340.6117084715515
+ }
+}

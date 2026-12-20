@@ -1,0 +1,2 @@
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+fetch decoder OK: brotli 1.2.1 httpx2 2.18.1 huggingface_hub 2.8.0

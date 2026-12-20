@@ -1,0 +1,34 @@
+KNOBS run=lin-s0-r24-h100nvl-1 seed=0 ranks=2,4 preflight=0 processes=6 e4b=075528334c9935ea9b22d648ce0d9a690c0af6ed gnf4=30adb1bfa76f95f9ce4a4c29734b8f36de907eca model=Qwen/Qwen3.6-35B-A3B@995ad96eacd98c81ed38be0c5b274b04031597b0 min_disk_gb=120 min_ram_gb=64 alloc=expandable_segments:True fast_train=1
+CUDA_PROBE ok torch=2.8.0+cu128 cc=9.0 name=NVIDIA_H100_NVL
+GUARD_FIT fit=5100s need=6375s left=7557s
+NVIDIA H100 NVL, 95830 MiB, 570.133.07, 5, 16
+CPU(s):                               24
+Model name:                           AMD Ryzen 9 9900X 12-Core Processor
+MemTotal:       129430524 kB
+MemAvailable:   126226788 kB
+overlay         160G   95M  160G   1% /
+[2026-12-20T00:47:44Z] lin: install: gnf4 @30adb1bfa76f95f9ce4a4c29734b8f36de907eca + e4b @075528334c9935ea9b22d648ce0d9a690c0af6ed, transformers 5.18.0, bitsandbytes 0.50.2, datasets
+lane head 075528334c9935ea9b22d648ce0d9a690c0af6ed: package tree 7d4379a916d31797d58f73e5c00b138d503358a3; main at launch 2d22a5ba2fef978e969d9cb404265eb9e41e8484; main merged 1
+lin tripwire OK 0.60.0 0.51.0 2.8.0+cu128 5.18.0 0.50.2 NVIDIA H100 NVL (9, 0) importable {'kernels': False, 'fla': False, 'causal_conv1d': False} fused path: FAST_TRAIN 1 route grouped_mm triton 3.4.0
+lin_reduce self-test OK: {"P1": "HELD", "P1u": "HELD", "P2": "HELD", "P2u": "HELD", "P3": "HELD", "P3u": "REPORTED", "P4": "REPORTED", "P5": "HELD", "P6": "HELD", "P7": "REPORTED"}
+fetch decoder OK: brotli 1.2.1 httpx2 2.18.1 huggingface_hub 2.8.0
+[2026-12-20T00:48:34Z] lin: fetch Qwen/Qwen3.6-35B-A3B @995ad96eacd98c81ed38be0c5b274b04031597b0
+qwen36: fetched 67G on attempt 1 of 3
+MODEL Qwen/Qwen3.6-35B-A3B@995ad96eacd98c81ed38be0c5b274b04031597b0 config.json 93a4693fa9d8392fbfccd4b3c9873f4bfdcb14fdede978b123d07d19675efe99 (pinned)
+[2026-12-20T00:59:48Z] lin: fetch tatsu-lab/alpaca
+alpaca fetched: 52002 rows
+alpaca offline: 2000 train rows, 64 held-out rows
+[2026-12-20T00:59:51Z] lin: process lin_s0_r2_normal (E4B_LORA_INIT=normal R=2 ALPHA=4 SEED=0)
+lin_s0_r2_normal rc=0 {"clip_k": 1.7100000000000002, "clip_share": 0.72, "diverged": false, "eval_final": 1.6838266071584087, "fast_train": true, "first_nonzero_lr_step": 2, "median_step_s": 4.129417437594384, "steps": 200, "tag": "lin_s0_r2_normal"}
+[2026-12-20T01:14:30Z] lin: process lin_s0_r2_fanin_uniform (E4B_LORA_INIT=fanin_uniform R=2 ALPHA=4 SEED=0)
+lin_s0_r2_fanin_uniform rc=0 {"clip_k": 1.5390625000000002, "clip_share": 0.02, "diverged": false, "eval_final": 1.3282282713775544, "fast_train": true, "first_nonzero_lr_step": 2, "median_step_s": 4.127006130758673, "steps": 200, "tag": "lin_s0_r2_fanin_uniform"}
+[2026-12-20T01:29:08Z] lin: process lin_s0_r2_fanin_normal (E4B_LORA_INIT=fanin_normal R=2 ALPHA=4 SEED=0)
+lin_s0_r2_fanin_normal rc=0 {"clip_k": 1.5859375, "clip_share": 0.025, "diverged": false, "eval_final": 1.3273877529750706, "fast_train": true, "first_nonzero_lr_step": 2, "median_step_s": 4.099404098466039, "steps": 200, "tag": "lin_s0_r2_fanin_normal"}
+[2026-12-20T01:43:39Z] lin: process lin_s0_r4_normal (E4B_LORA_INIT=normal R=4 ALPHA=8 SEED=0)
+lin_s0_r4_normal rc=0 {"clip_k": 1.7071428571428573, "clip_share": 0.595, "diverged": false, "eval_final": 1.7135111462841905, "fast_train": true, "first_nonzero_lr_step": 2, "median_step_s": 4.147207314148545, "steps": 200, "tag": "lin_s0_r4_normal"}
+[2026-12-20T01:58:19Z] lin: process lin_s0_r4_fanin_uniform (E4B_LORA_INIT=fanin_uniform R=4 ALPHA=8 SEED=0)
+lin_s0_r4_fanin_uniform rc=0 {"clip_k": 1.7530864197530862, "clip_share": 0.045, "diverged": false, "eval_final": 1.5507111590122946, "fast_train": true, "first_nonzero_lr_step": 2, "median_step_s": 4.136039042379707, "steps": 200, "tag": "lin_s0_r4_fanin_uniform"}
+[2026-12-20T02:12:57Z] lin: process lin_s0_r4_fanin_normal (E4B_LORA_INIT=fanin_normal R=4 ALPHA=8 SEED=0)
+lin_s0_r4_fanin_normal rc=0 {"clip_k": 1.748427672955975, "clip_share": 0.05, "diverged": false, "eval_final": 1.5574444441205344, "fast_train": true, "first_nonzero_lr_step": 2, "median_step_s": 4.134423051029444, "steps": 200, "tag": "lin_s0_r4_fanin_normal"}
+reduce rc=0 LIN_VERDICT {"runs": {"DIVERGED": 0, "OK": 6, "VOID": 30}, "verdicts": {"P1": "UNTESTED", "P1u": "UNTESTED", "P2": "UNTESTED", "P2u": "UNTESTED", "P3": "UNTESTED", "P3u": "UNTESTED", "P4": "UNTESTED", "P5": "UNTESTED", "P6": "UNTESTED", "P7": "UNTESTED"}}
+LIN seed 0 done: 6 of 6 receipts

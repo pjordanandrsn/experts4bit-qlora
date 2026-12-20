@@ -1,0 +1,6 @@
+NVIDIA H100 NVL, 95830 MiB, 570.133.07, 5, 16
+CPU(s):                               24
+Model name:                           AMD Ryzen 9 9900X 12-Core Processor
+MemTotal:       129430524 kB
+MemAvailable:   126226788 kB
+overlay         160G   95M  160G   1% /
