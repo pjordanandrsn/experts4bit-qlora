@@ -2473,9 +2473,9 @@ of peak. `e4b.parity.frl.fp32-router-local-flips.qwen3.5090.2026-12-16`,
 **LoRA's `A` draw is selectable (`init=` / `E4B_LORA_INIT`); the default stays `normal`.** Lane LIN trained
 Qwen3.6-35B-A3B on the fused expert path on H100 NVL cards for 200 steps at learning rate 2e-4, under `normal` and two
 fan-in draws, at ranks 2 to 16 over three seeds. The first backward's `B` gradient scales by √(3·d_in)/r, as predicted
-(within 0.063 %). At step 200 the fan-in draws' held-out loss is 0.32 lower than `normal`'s at r = 2, no different at
-r = 4, and about 0.11 higher at r = 8 and 16; the registration predicted them worse at r = 2, so P5 reads FALSIFIED. The
-reading holds only for this learning rate, schedule, budget, path and model, and no default moves.
+(within 0.063 %). At step 200 the fan-in draws' held-out loss is 0.32 lower than `normal`'s at r = 2, no difference is
+detected at r = 4, and it is about 0.11 higher at r = 8 and 16; the registration predicted them worse at r = 2, so P5
+reads FALSIFIED. The reading holds only for this learning rate, schedule, budget, path and model, and no default moves.
 `e4b.train.lin.init-scale.qwen36.h100nvl.2026-12-20`, `e4b.train.lin.init-heldout.qwen36.h100nvl.2026-12-20`
 ([results](../bench/lin/RESULTS-lin.md))
 
@@ -3975,7 +3975,7 @@ Active claims (projection of docs/claims.json, each quoted up to 320 characters;
 - e4b.parity.rlg.fused-train-grad-locked.olmoe.5090.2026-12-17 [measured]: Lane RLG (Amendment 4), one RTX 5090, OLMoE-1B-7B-0924-Instruct with every layer's routing locked to the reference's own top-8 choice and bf16 weights: one step-0 training step of e4b's fused path (enable_fast_train, the MoE fusion alone) is within twice the fp32-expert envelope of the per-expert reference on all 113 …
 - e4b.parity.rlg.fused-train-grad-locked.mixtral.l40s.2026-12-17 [measured]: Lane RLG (Amendment 4), one L40S, Mixtral-8x7B-Instruct-v0.1 with every layer's routing locked to the reference's own top-2 choice and fp32 weights: one step-0 training step of e4b's fused path (enable_fast_train, the MoE fusion alone) is within twice the fp32-expert envelope of the per-expert reference on all 225 …
 - e4b.parity.rlg.fused-train-grad-locked.qwen36.l40s.2026-12-17 [measured]: Lane RLG (Amendment 4), one L40S, Qwen3.6-35B-A3B with every MoE layer's routing locked to the reference's own top-8 choice and bf16 weights: one step-0 training step of e4b's fused path (enable_fast_train, the MoE fusion alone) is within twice the fp32-expert envelope of the per-expert reference on all 281 gated …
-- e4b.train.lin.init-scale.qwen36.h100nvl.2026-12-20 [measured]: Lane LIN, Qwen3.6-35B-A3B on e4b's fused expert path on H100 NVL cards: LoRA's A draw sets the first backward's B-gradient scale exactly as sqrt(3 d_in)/r says, normal over fanin_normal within 0.063% of it in all 24 rank x projection x seed cells (P1 HELD, bar 1%), and B's first non-zero update under normal and …
+- e4b.train.lin.init-scale.qwen36.h100nvl.2026-12-20 [measured]: Lane LIN, Qwen3.6-35B-A3B on e4b's fused expert path on H100 NVL cards: LoRA's A draw sets the first backward's B-gradient scale exactly as sqrt(3 d_in)/r says, normal over fanin_normal within 0.063% of it in all 24 rank x projection x seed cells (P1 HELD, bar 1%), and the RMS of B's update at the first non-zero step …
 - e4b.train.lin.init-heldout.qwen36.h100nvl.2026-12-20 [measured]: Lane LIN, Qwen3.6-35B-A3B on e4b's fused expert path on H100 NVL cards, at lr 2e-4 and 200 steps: against the default normal A draw, the fan-in draws end with a held-out loss 0.32 lower at r = 2 (fanin_normal -0.3168, fanin_uniform -0.3222, mean over three seeds …
 
 Open items (no evidence either way):
