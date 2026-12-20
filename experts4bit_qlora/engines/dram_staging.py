@@ -18,8 +18,8 @@ those layers can route at once, and reused for every layer and chunk:
   (early cold indexing);
 * the copy to the device slot is one ``non_blocking`` copy per segment out of
   pinned memory; the absmax segments cross in fp32 and are cast to the
-  compute dtype on the device, where the stock route casts on the transfer
-  (round to nearest even either way: the same bits);
+  compute dtype on the device; the stock route's ``.to(device, dtype)``
+  rounds the same way, to nearest even, so the bits are the same;
 * two events guard the two slots. The host slot is refilled only after the
   previous copy out of it has landed (a host wait on ``landed``); the device
   slot is overwritten only after the previous layer's kernel has read it (the
