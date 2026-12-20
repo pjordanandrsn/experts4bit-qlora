@@ -1,0 +1,2 @@
+LIN_PLAN {"C_s": 10602.197802197801, "T_s": 23844.231146655162, "boxes": 0, "fit_ok": null, "lane_worst_usd": 0.0, "outcome": "STOP", "rail_ok": null, "wallclock_h": null}
+LIN_PLAN TOTAL: the lane's worst case is 0.0 USD over 0 boxes at 3.5 USD/h

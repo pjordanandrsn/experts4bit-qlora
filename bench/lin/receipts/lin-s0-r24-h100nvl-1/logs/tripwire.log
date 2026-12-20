@@ -1,0 +1,1 @@
+lin tripwire OK 0.60.0 0.51.0 2.8.0+cu128 5.18.0 0.50.2 NVIDIA H100 NVL (9, 0) importable {'kernels': False, 'fla': False, 'causal_conv1d': False} fused path: FAST_TRAIN 1 route grouped_mm triton 3.4.0

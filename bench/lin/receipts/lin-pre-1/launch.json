@@ -1,0 +1,29 @@
+{
+ "bitsandbytes": "0.50.2",
+ "capability": [
+  9,
+  0
+ ],
+ "card": "NVIDIA H100 NVL",
+ "datasets": "5.2.0",
+ "gnf4": "30adb1bfa76f95f9ce4a4c29734b8f36de907eca",
+ "importable": {
+  "causal_conv1d": false,
+  "fla": false,
+  "kernels": false
+ },
+ "lane_head": "93b611c7b40a3ff0563c830ecb579c571ae44cec",
+ "main_at_launch": "3599af930f564b8e91fc20330aa241ba58c07f9b",
+ "main_merged": true,
+ "package_files_sha256": "eb5b0c5f47e56d29eb263fc217f9273136208d2bccbfac6196d00506eacad9c0",
+ "package_py_files": 99,
+ "package_tree": "d3db5b60aaeb916f2784a9dfd6ec6af1c286dfa6",
+ "preflight": true,
+ "ranks": [
+  16
+ ],
+ "run_id": "lin-pre-1",
+ "seed": 0,
+ "torch": "2.8.0+cu128",
+ "transformers": "5.18.0"
+}

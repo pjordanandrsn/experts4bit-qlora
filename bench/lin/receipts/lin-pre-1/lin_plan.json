@@ -1,0 +1,20 @@
+{
+ "C_s": 10602.197802197801,
+ "T_s": 23844.231146655162,
+ "boxes": [],
+ "eval_s": 182.24475576676195,
+ "evals": 6,
+ "lane_worst_usd": 0.0,
+ "load_s": 89.38913397118449,
+ "outcome": "STOP",
+ "rail_s": 13782.857142857143,
+ "rehearsal": false,
+ "setup_s": 546.2387290000916,
+ "step_s": 113.30686739041703,
+ "tiers": {
+  "SIX": 143611.62560893106,
+  "THREE": 286677.01248886203,
+  "TWELVE": 72078.93216896558
+ },
+ "why": "setup + 3 T > C: a further amendment before any box (Amendment 2, section 2)"
+}
