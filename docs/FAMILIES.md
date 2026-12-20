@@ -68,7 +68,7 @@ From `docs/claims.json`. Each cell counts the current claims for that family and
 | `granitemoehybrid` | - | - | - | - | - | 3 | 2026-10-04 |
 | `ernie4_5_moe` | - | - | - | - | - | 3 | 2026-10-04 |
 | `nemotron_h` | - | - | - | - | - | 3 | 2026-10-04 |
-| `qwen3_5_moe` | - | - | 8 | - | 7 | 15 | 2026-12-17 |
+| `qwen3_5_moe` | - | - | 8 | - | 7 | 17 | 2026-12-20 |
 
 ## Claims not mapped to a family
 

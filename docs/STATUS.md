@@ -363,6 +363,15 @@ of peak. `e4b.parity.frl.fp32-router-local-flips.qwen3.5090.2026-12-16`,
 `e4b.train.frl.fp32-router-cost.mixtral.l40s.2026-12-16`, `e4b.train.frl.fp32-router-cost.mixtral.h100nvl.2026-12-16`
 ([results](../bench/frl/RESULTS-frl.md))
 
+**LoRA's `A` draw is selectable (`init=` / `E4B_LORA_INIT`); the default stays `normal`.** Lane LIN trained
+Qwen3.6-35B-A3B on the fused expert path on H100 NVL cards for 200 steps at learning rate 2e-4, under `normal` and two
+fan-in draws, at ranks 2 to 16 over three seeds. The first backward's `B` gradient scales by √(3·d_in)/r, as predicted
+(within 0.063 %). At step 200 the fan-in draws' held-out loss is 0.32 lower than `normal`'s at r = 2, no different at
+r = 4, and about 0.11 higher at r = 8 and 16; the registration predicted them worse at r = 2, so P5 reads FALSIFIED. The
+reading holds only for this learning rate, schedule, budget, path and model, and no default moves.
+`e4b.train.lin.init-scale.qwen36.h100nvl.2026-12-20`, `e4b.train.lin.init-heldout.qwen36.h100nvl.2026-12-20`
+([results](../bench/lin/RESULTS-lin.md))
+
 ### Serving
 
 **`serve_paged` decodes under bucketed CUDA graphs by default:** 5.597× the eager server with 16 requests (the smaller
