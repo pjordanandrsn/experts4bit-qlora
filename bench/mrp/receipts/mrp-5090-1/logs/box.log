@@ -1,0 +1,103 @@
+[16:18:51]   host CPUs: 24 visible, quota 23.04, torch threads 24, OMP_NUM_THREADS=None
+[16:18:51]   checkpoint: local directory /root/.cache/huggingface/hub/models--Qwen--Qwen3-30B-A3B/snapshots/ad44e777bcd18fa416d9da3bd8f70d33ebb85d39
+[16:18:51]   fusing + quantizing experts (up to 48x128) to nf4 (streaming)...
+[16:18:51]   quantized experts on 48/48 MoE layers (128 experts each)
+[16:18:51]   loading non-expert weights (attention/embeddings/router/norms/dense-mlp)...
+[16:18:51]   experts deferred to the arena: 48 module(s), 240 unmaterialized buffer(s) — call nvme_experts.enable_nvme_residency() before running this model
+MRP_LOAD {"seconds": 0.9, "arena_index_sha256": "aca4d32b93843a6d2f136189f9410934f7c10bbc4c59a7819c206fac801b237f", "top_k": 8, "layers": 48, "experts": 128}
+[16:19:19]   hybrid tier active on 48 module(s): vram/dram/nvme masses 0.75/0.25/0.00
+MRP_PLACEMENT {"enabled": 48, "targets": 48, "manifest_sha256": "6cded4d856f801c674f025e8bea88c96a2d923a35bd93e2355f08a44ffe01547", "binding": true}
+MRP_VALIDATION {"case": "A", "block": "D0", "arm": "stock", "wall_ms": 8374.01, "tokens": [16, 16, 17, 50122], "routing": "1aed8f62a3099f2f", "staged": 0}
+MRP_VALIDATION {"case": "A", "block": "D0", "arm": "serial", "wall_ms": 2043.81, "tokens": [16, 16, 17, 50122], "routing": "1aed8f62a3099f2f", "staged": 187}
+MRP_VALIDATION {"case": "A", "block": "D0", "arm": "early", "wall_ms": 2090.97, "tokens": [16, 16, 17, 50122], "routing": "1aed8f62a3099f2f", "staged": 187}
+MRP_VALIDATION {"case": "A", "block": "D1", "arm": "stock", "wall_ms": 2583.1, "tokens": [16, 16, 17, 50122], "routing": "1aed8f62a3099f2f", "staged": 0}
+MRP_VALIDATION {"case": "A", "block": "D1", "arm": "serial", "wall_ms": 2514.01, "tokens": [16, 16, 17, 50122], "routing": "1aed8f62a3099f2f", "staged": 187}
+MRP_VALIDATION {"case": "A", "block": "D1", "arm": "early", "wall_ms": 2586.96, "tokens": [16, 16, 17, 50122], "routing": "1aed8f62a3099f2f", "staged": 187}
+MRP_VALIDATION {"case": "B", "block": "D0", "arm": "stock", "wall_ms": 3033.88, "tokens": [12002, 13, 576, 2524], "routing": "31c64b12cece3a27", "staged": 0}
+MRP_VALIDATION {"case": "B", "block": "D0", "arm": "serial", "wall_ms": 2117.0, "tokens": [12002, 13, 576, 2524], "routing": "31c64b12cece3a27", "staged": 187}
+MRP_VALIDATION {"case": "B", "block": "D0", "arm": "early", "wall_ms": 1712.81, "tokens": [12002, 13, 576, 2524], "routing": "31c64b12cece3a27", "staged": 187}
+MRP_VALIDATION {"case": "B", "block": "D1", "arm": "stock", "wall_ms": 3114.28, "tokens": [12002, 13, 576, 2524], "routing": "31c64b12cece3a27", "staged": 0}
+MRP_VALIDATION {"case": "B", "block": "D1", "arm": "serial", "wall_ms": 1918.89, "tokens": [12002, 13, 576, 2524], "routing": "31c64b12cece3a27", "staged": 187}
+MRP_VALIDATION {"case": "B", "block": "D1", "arm": "early", "wall_ms": 2267.67, "tokens": [12002, 13, 576, 2524], "routing": "31c64b12cece3a27", "staged": 187}
+MRP_VALIDATION {"case": "C", "block": "D0", "arm": "stock", "wall_ms": 4360.74, "tokens": [3054, 12433, 220, 17], "routing": "93a1d42ba18e555d", "staged": 0}
+MRP_VALIDATION {"case": "C", "block": "D0", "arm": "serial", "wall_ms": 1313.69, "tokens": [3054, 12433, 220, 17], "routing": "93a1d42ba18e555d", "staged": 174}
+MRP_VALIDATION {"case": "C", "block": "D0", "arm": "early", "wall_ms": 1227.03, "tokens": [3054, 12433, 220, 17], "routing": "93a1d42ba18e555d", "staged": 174}
+MRP_VALIDATION {"case": "C", "block": "D1", "arm": "stock", "wall_ms": 2143.34, "tokens": [3054, 12433, 220, 17], "routing": "93a1d42ba18e555d", "staged": 0}
+MRP_VALIDATION {"case": "C", "block": "D1", "arm": "serial", "wall_ms": 2283.89, "tokens": [3054, 12433, 220, 17], "routing": "93a1d42ba18e555d", "staged": 174}
+MRP_VALIDATION {"case": "C", "block": "D1", "arm": "early", "wall_ms": 1690.6, "tokens": [3054, 12433, 220, 17], "routing": "93a1d42ba18e555d", "staged": 174}
+MRP_VALIDATION {"case": "D", "block": "D0", "arm": "stock", "wall_ms": 3187.49, "tokens": [15, 38026, 624, 1925], "routing": "097f873a2aa44be6", "staged": 0}
+MRP_VALIDATION {"case": "D", "block": "D0", "arm": "serial", "wall_ms": 2694.7, "tokens": [15, 38026, 624, 1925], "routing": "097f873a2aa44be6", "staged": 185}
+MRP_VALIDATION {"case": "D", "block": "D0", "arm": "early", "wall_ms": 2272.27, "tokens": [15, 38026, 624, 1925], "routing": "097f873a2aa44be6", "staged": 185}
+MRP_VALIDATION {"case": "D", "block": "D1", "arm": "stock", "wall_ms": 2747.64, "tokens": [15, 38026, 624, 1925], "routing": "097f873a2aa44be6", "staged": 0}
+MRP_VALIDATION {"case": "D", "block": "D1", "arm": "serial", "wall_ms": 2800.04, "tokens": [15, 38026, 624, 1925], "routing": "097f873a2aa44be6", "staged": 185}
+MRP_VALIDATION {"case": "D", "block": "D1", "arm": "early", "wall_ms": 2566.02, "tokens": [15, 38026, 624, 1925], "routing": "097f873a2aa44be6", "staged": 185}
+MRP_VALIDATION {"case": "E", "block": "D0", "arm": "stock", "wall_ms": 5732.23, "tokens": [38026, 624, 1925, 1899], "routing": "67511d757999ec66", "staged": 0}
+MRP_VALIDATION {"case": "E", "block": "D0", "arm": "serial", "wall_ms": 3556.49, "tokens": [38026, 624, 1925, 1899], "routing": "67511d757999ec66", "staged": 234}
+MRP_VALIDATION {"case": "E", "block": "D0", "arm": "early", "wall_ms": 2226.83, "tokens": [38026, 624, 1925, 1899], "routing": "67511d757999ec66", "staged": 234}
+MRP_VALIDATION {"case": "E", "block": "D1", "arm": "stock", "wall_ms": 3531.26, "tokens": [38026, 624, 1925, 1899], "routing": "67511d757999ec66", "staged": 0}
+MRP_VALIDATION {"case": "E", "block": "D1", "arm": "serial", "wall_ms": 3407.94, "tokens": [38026, 624, 1925, 1899], "routing": "67511d757999ec66", "staged": 234}
+MRP_VALIDATION {"case": "E", "block": "D1", "arm": "early", "wall_ms": 2670.4, "tokens": [38026, 624, 1925, 1899], "routing": "67511d757999ec66", "staged": 234}
+MRP_ROUND {"case": "A", "round": 0, "walls": {"D0:stock": 2499.79, "D0:serial": 1903.93, "D0:early": 2402.95, "D1:stock": 2595.86, "D1:serial": 1511.67, "D1:early": 1874.57}}
+MRP_ROUND {"case": "A", "round": 1, "walls": {"D1:stock": 2345.93, "D1:early": 1680.58, "D1:serial": 2457.36, "D0:stock": 2918.11, "D0:early": 1647.89, "D0:serial": 1751.6}}
+MRP_ROUND {"case": "A", "round": 2, "walls": {"D0:serial": 1769.59, "D0:stock": 2626.79, "D0:early": 1925.39, "D1:serial": 3076.83, "D1:stock": 3527.17, "D1:early": 2675.44}}
+MRP_ROUND {"case": "A", "round": 3, "walls": {"D1:serial": 2346.67, "D1:early": 2530.87, "D1:stock": 2695.02, "D0:serial": 1468.31, "D0:early": 2057.82, "D0:stock": 2399.87}}
+MRP_ROUND {"case": "A", "round": 4, "walls": {"D0:early": 1746.19, "D0:stock": 2326.6, "D0:serial": 2101.92, "D1:early": 2219.35, "D1:stock": 2614.17, "D1:serial": 1837.99}}
+MRP_ROUND {"case": "A", "round": 5, "walls": {"D1:early": 1908.22, "D1:serial": 2213.08, "D1:stock": 2085.29, "D0:early": 1970.85, "D0:serial": 2010.61, "D0:stock": 2212.41}}
+MRP_ROUND {"case": "A", "round": 6, "walls": {"D1:stock": 1815.0, "D1:serial": 2149.7, "D1:early": 1566.61, "D0:stock": 2177.55, "D0:serial": 2361.94, "D0:early": 2030.39}}
+MRP_ROUND {"case": "A", "round": 7, "walls": {"D0:stock": 2386.11, "D0:early": 2874.74, "D0:serial": 2633.35, "D1:stock": 3123.78, "D1:early": 3044.34, "D1:serial": 2867.52}}
+MRP_ROUND {"case": "A", "round": 8, "walls": {"D1:serial": 2873.63, "D1:stock": 3928.67, "D1:early": 2927.1, "D0:serial": 2141.5, "D0:stock": 2583.6, "D0:early": 1954.28}}
+MRP_ROUND {"case": "A", "round": 9, "walls": {"D0:serial": 1989.16, "D0:early": 2536.18, "D0:stock": 2761.76, "D1:serial": 1884.4, "D1:early": 2432.21, "D1:stock": 3292.32}}
+MRP_ROUND {"case": "A", "round": 10, "walls": {"D1:early": 2266.94, "D1:stock": 2570.12, "D1:serial": 1621.85, "D0:early": 2039.27, "D0:stock": 2372.52, "D0:serial": 2200.23}}
+MRP_ROUND {"case": "A", "round": 11, "walls": {"D0:early": 1744.63, "D0:serial": 2109.53, "D0:stock": 2717.59, "D1:early": 2346.34, "D1:serial": 2113.43, "D1:stock": 2909.78}}
+MRP_ROUND {"case": "B", "round": 0, "walls": {"D0:stock": 2662.84, "D0:serial": 2207.35, "D0:early": 1808.57, "D1:stock": 2377.57, "D1:serial": 1912.0, "D1:early": 1827.72}}
+MRP_ROUND {"case": "B", "round": 1, "walls": {"D1:stock": 2173.76, "D1:early": 1787.98, "D1:serial": 1637.36, "D0:stock": 2181.52, "D0:early": 2065.12, "D0:serial": 1986.87}}
+MRP_ROUND {"case": "B", "round": 2, "walls": {"D0:serial": 2265.54, "D0:stock": 3592.15, "D0:early": 2474.06, "D1:serial": 2570.61, "D1:stock": 4480.28, "D1:early": 3032.05}}
+MRP_ROUND {"case": "B", "round": 3, "walls": {"D1:serial": 2686.07, "D1:early": 2660.13, "D1:stock": 3383.34, "D0:serial": 2339.93, "D0:early": 2184.83, "D0:stock": 3228.66}}
+MRP_ROUND {"case": "B", "round": 4, "walls": {"D0:early": 2503.74, "D0:stock": 2667.43, "D0:serial": 2537.93, "D1:early": 1911.49, "D1:stock": 2970.15, "D1:serial": 2144.15}}
+MRP_ROUND {"case": "B", "round": 5, "walls": {"D1:early": 2437.62, "D1:serial": 2168.74, "D1:stock": 2713.46, "D0:early": 1616.86, "D0:serial": 2005.26, "D0:stock": 3276.56}}
+MRP_ROUND {"case": "B", "round": 6, "walls": {"D1:stock": 2716.48, "D1:serial": 1846.09, "D1:early": 2298.47, "D0:stock": 2604.16, "D0:serial": 1878.68, "D0:early": 2141.43}}
+MRP_ROUND {"case": "B", "round": 7, "walls": {"D0:stock": 2464.94, "D0:early": 1688.6, "D0:serial": 1895.27, "D1:stock": 2856.82, "D1:early": 2682.65, "D1:serial": 3058.75}}
+MRP_ROUND {"case": "B", "round": 8, "walls": {"D1:serial": 2571.04, "D1:stock": 2941.67, "D1:early": 2090.82, "D0:serial": 2421.37, "D0:stock": 2680.67, "D0:early": 2297.65}}
+MRP_ROUND {"case": "B", "round": 9, "walls": {"D0:serial": 2634.14, "D0:early": 2491.61, "D0:stock": 3446.23, "D1:serial": 2407.54, "D1:early": 2417.12, "D1:stock": 2382.89}}
+MRP_ROUND {"case": "B", "round": 10, "walls": {"D1:early": 2214.97, "D1:stock": 2736.64, "D1:serial": 2276.37, "D0:early": 2258.42, "D0:stock": 2783.22, "D0:serial": 2222.85}}
+MRP_ROUND {"case": "B", "round": 11, "walls": {"D0:early": 1298.07, "D0:serial": 2224.76, "D0:stock": 2505.37, "D1:early": 2126.33, "D1:serial": 2290.63, "D1:stock": 3433.57}}
+MRP_ROUND {"case": "C", "round": 0, "walls": {"D0:stock": 1977.08, "D0:serial": 1491.95, "D0:early": 849.18, "D1:stock": 1390.24, "D1:serial": 1263.81, "D1:early": 544.28}}
+MRP_ROUND {"case": "C", "round": 1, "walls": {"D1:stock": 1542.9, "D1:early": 861.12, "D1:serial": 963.95, "D0:stock": 1378.75, "D0:early": 939.39, "D0:serial": 1099.77}}
+MRP_ROUND {"case": "C", "round": 2, "walls": {"D0:serial": 1353.82, "D0:stock": 1071.95, "D0:early": 1013.47, "D1:serial": 1814.85, "D1:stock": 1964.37, "D1:early": 1210.79}}
+MRP_ROUND {"case": "C", "round": 3, "walls": {"D1:serial": 1475.92, "D1:early": 1089.45, "D1:stock": 1582.34, "D0:serial": 1268.25, "D0:early": 1216.62, "D0:stock": 1456.72}}
+MRP_ROUND {"case": "C", "round": 4, "walls": {"D0:early": 990.31, "D0:stock": 1315.54, "D0:serial": 1355.61, "D1:early": 911.39, "D1:stock": 1388.24, "D1:serial": 1346.86}}
+MRP_ROUND {"case": "C", "round": 5, "walls": {"D1:early": 811.98, "D1:serial": 1307.28, "D1:stock": 1324.66, "D0:early": 831.66, "D0:serial": 1097.56, "D0:stock": 1524.31}}
+MRP_ROUND {"case": "C", "round": 6, "walls": {"D1:stock": 1656.67, "D1:serial": 3209.51, "D1:early": 1903.89, "D0:stock": 2667.84, "D0:serial": 2089.15, "D0:early": 1248.11}}
+MRP_ROUND {"case": "C", "round": 7, "walls": {"D0:stock": 1955.39, "D0:early": 981.97, "D0:serial": 1478.65, "D1:stock": 1786.19, "D1:early": 776.38, "D1:serial": 1585.59}}
+MRP_ROUND {"case": "C", "round": 8, "walls": {"D1:serial": 1119.05, "D1:stock": 1232.53, "D1:early": 835.09, "D0:serial": 1383.63, "D0:stock": 2153.35, "D0:early": 1136.24}}
+MRP_ROUND {"case": "C", "round": 9, "walls": {"D0:serial": 2475.19, "D0:early": 1123.53, "D0:stock": 1730.19, "D1:serial": 1515.46, "D1:early": 921.07, "D1:stock": 1748.82}}
+MRP_ROUND {"case": "C", "round": 10, "walls": {"D1:early": 1047.59, "D1:stock": 1524.53, "D1:serial": 1439.4, "D0:early": 913.39, "D0:stock": 1456.7, "D0:serial": 1206.93}}
+MRP_ROUND {"case": "C", "round": 11, "walls": {"D0:early": 925.08, "D0:serial": 1286.69, "D0:stock": 1617.65, "D1:early": 960.41, "D1:serial": 961.98, "D1:stock": 1301.2}}
+MRP_ROUND {"case": "D", "round": 0, "walls": {"D0:stock": 2044.46, "D0:serial": 2421.08, "D0:early": 2554.79, "D1:stock": 2749.08, "D1:serial": 2420.29, "D1:early": 2206.36}}
+MRP_ROUND {"case": "D", "round": 1, "walls": {"D1:stock": 2224.69, "D1:early": 2479.91, "D1:serial": 2266.29, "D0:stock": 2282.64, "D0:early": 1910.69, "D0:serial": 2046.08}}
+MRP_ROUND {"case": "D", "round": 2, "walls": {"D0:serial": 2121.38, "D0:stock": 1910.72, "D0:early": 2269.22, "D1:serial": 2779.02, "D1:stock": 2519.78, "D1:early": 2189.58}}
+MRP_ROUND {"case": "D", "round": 3, "walls": {"D1:serial": 2380.39, "D1:early": 2260.09, "D1:stock": 1682.2, "D0:serial": 2679.71, "D0:early": 2747.78, "D0:stock": 3272.78}}
+MRP_ROUND {"case": "D", "round": 4, "walls": {"D0:early": 2290.96, "D0:stock": 3700.04, "D0:serial": 3217.22, "D1:early": 3071.76, "D1:stock": 2705.28, "D1:serial": 2565.84}}
+MRP_ROUND {"case": "D", "round": 5, "walls": {"D1:early": 2447.5, "D1:serial": 2720.94, "D1:stock": 3112.49, "D0:early": 2766.47, "D0:serial": 2874.32, "D0:stock": 2412.94}}
+MRP_ROUND {"case": "D", "round": 6, "walls": {"D1:stock": 2126.39, "D1:serial": 1767.26, "D1:early": 2018.61, "D0:stock": 2047.02, "D0:serial": 2368.95, "D0:early": 2204.2}}
+MRP_ROUND {"case": "D", "round": 7, "walls": {"D0:stock": 2933.07, "D0:early": 2717.08, "D0:serial": 3612.73, "D1:stock": 4439.9, "D1:early": 3434.73, "D1:serial": 3227.19}}
+MRP_ROUND {"case": "D", "round": 8, "walls": {"D1:serial": 2633.42, "D1:stock": 3727.03, "D1:early": 3603.73, "D0:serial": 2638.19, "D0:stock": 3816.69, "D0:early": 3157.3}}
+MRP_ROUND {"case": "D", "round": 9, "walls": {"D0:serial": 2371.06, "D0:early": 2722.08, "D0:stock": 3332.43, "D1:serial": 2631.44, "D1:early": 2528.88, "D1:stock": 3180.3}}
+MRP_ROUND {"case": "D", "round": 10, "walls": {"D1:early": 2134.94, "D1:stock": 2996.8, "D1:serial": 2187.02, "D0:early": 2607.33, "D0:stock": 2891.39, "D0:serial": 2370.33}}
+MRP_ROUND {"case": "D", "round": 11, "walls": {"D0:early": 1762.79, "D0:serial": 2680.48, "D0:stock": 2958.1, "D1:early": 2322.82, "D1:serial": 2535.94, "D1:stock": 2457.73}}
+MRP_ROUND {"case": "E", "round": 0, "walls": {"D0:stock": 3148.81, "D0:serial": 3090.83, "D0:early": 2483.7, "D1:stock": 3412.55, "D1:serial": 4257.43, "D1:early": 3566.8}}
+MRP_ROUND {"case": "E", "round": 1, "walls": {"D1:stock": 4284.15, "D1:early": 3188.19, "D1:serial": 3803.15, "D0:stock": 3172.37, "D0:early": 2526.27, "D0:serial": 3229.76}}
+MRP_ROUND {"case": "E", "round": 2, "walls": {"D0:serial": 2992.72, "D0:stock": 3299.02, "D0:early": 2678.18, "D1:serial": 3394.94, "D1:stock": 3759.96, "D1:early": 2407.01}}
+MRP_ROUND {"case": "E", "round": 3, "walls": {"D1:serial": 3183.37, "D1:early": 2570.1, "D1:stock": 3232.48, "D0:serial": 3096.59, "D0:early": 2796.89, "D0:stock": 2344.11}}
+MRP_ROUND {"case": "E", "round": 4, "walls": {"D0:early": 2360.86, "D0:stock": 2387.38, "D0:serial": 2741.31, "D1:early": 2890.89, "D1:stock": 2954.17, "D1:serial": 3436.01}}
+MRP_ROUND {"case": "E", "round": 5, "walls": {"D1:early": 2722.19, "D1:serial": 2657.78, "D1:stock": 3081.88, "D0:early": 2730.7, "D0:serial": 2644.36, "D0:stock": 4802.55}}
+MRP_ROUND {"case": "E", "round": 6, "walls": {"D1:stock": 3683.64, "D1:serial": 5166.59, "D1:early": 3871.78, "D0:stock": 2692.89, "D0:serial": 3483.9, "D0:early": 2758.95}}
+MRP_ROUND {"case": "E", "round": 7, "walls": {"D0:stock": 2395.87, "D0:early": 2237.45, "D0:serial": 2793.52, "D1:stock": 2580.75, "D1:early": 2316.49, "D1:serial": 4295.36}}
+MRP_ROUND {"case": "E", "round": 8, "walls": {"D1:serial": 3871.43, "D1:stock": 3859.56, "D1:early": 3032.44, "D0:serial": 3622.7, "D0:stock": 3362.74, "D0:early": 2534.03}}
+MRP_ROUND {"case": "E", "round": 9, "walls": {"D0:serial": 2438.45, "D0:early": 2029.67, "D0:stock": 3213.21, "D1:serial": 3271.74, "D1:early": 2229.34, "D1:stock": 3441.18}}
+MRP_ROUND {"case": "E", "round": 10, "walls": {"D1:early": 2344.24, "D1:stock": 4506.3, "D1:serial": 3503.02, "D0:early": 2744.98, "D0:stock": 3688.98, "D0:serial": 2981.87}}
+MRP_ROUND {"case": "E", "round": 11, "walls": {"D0:early": 2685.61, "D0:serial": 3288.44, "D0:stock": 4006.84, "D1:early": 2559.91, "D1:serial": 3628.03, "D1:stock": 5144.9}}
+MRP_PROFILE {"arm": "stock", "wall_ms": 2915.873102, "error": null, "gathers": 0, "side": {"n": 0, "bytes": 0, "us": 0, "overlap_us": 0}}
+MRP_PROFILE {"arm": "serial", "wall_ms": 2505.836786, "error": null, "gathers": 48, "side": {"n": 0, "bytes": 0, "us": 0, "overlap_us": 0}}
+MRP_PROFILE {"arm": "early", "wall_ms": 2259.035133, "error": null, "gathers": 48, "side": {"n": 192, "bytes": 3240787968, "us": 77119.89599999998, "overlap_us": 51749.2626953125}}
+MRP_DONE {"validations": 30}

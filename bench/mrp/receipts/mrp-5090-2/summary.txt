@@ -1,0 +1,22 @@
+KNOBS e4b=af48aa9e2ddbc6bdd2f773726b964f0a749a2296 gnf4=5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d model=Qwen/Qwen3-30B-A3B@ad44e777bcd18fa416d9da3bd8f70d33ebb85d39 min_ram_gib=48 min_disk_gb=120 cublas=:4096:8
+CARD visible=1 name=NVIDIA GeForce RTX 5090 cc=12.0 driver=615.71.09
+CUDA_PROBE ok torch=2.8.0+cu128 count=1 cc=12.0 name=NVIDIA_GeForce_RTX_5090
+HOST ram_gib=170 free_gb=214
+GUARD_FIT fit=3600s need=5400s left=7081s
+mrp tripwire OK 0.60.0 0.52.0 2.8.0+cu128 5.18.0 0.50.2 1.33.0 0.168.4 NVIDIA GeForce RTX 5090 (12, 0)
+mrp_reduce self-test OK (109 cases)
+premise rc=0: 58 passed in 4.30s
+premise ok (58 passed, none skipped)
+FETCH Qwen/Qwen3-30B-A3B@ad44e777bcd18fa416d9da3bd8f70d33ebb85d39 57G
+bake rc=0 16G nf4 bake complete: 6144 rows (16.3 GB) in 75s
+box rc=0
+MRP_LOAD {"seconds": 2.6, "arena_index_sha256": "aca4d32b93843a6d2f136189f9410934f7c10bbc4c59a7819c206fac801b237f", "top_k": 8, "layers": 48, "experts": 128}
+MRP_PLACEMENT {"enabled": 48, "targets": 48, "manifest_sha256": "6cded4d856f801c674f025e8bea88c96a2d923a35bd93e2355f08a44ffe01547", "binding": true}
+MRP_PROFILE {"arm": "stock", "wall_ms": 1203.082106, "error": null, "gathers": 0, "side": {"n": 0, "bytes": 0, "us": 0, "overlap_us": 0}}
+MRP_PROFILE {"arm": "serial", "wall_ms": 632.224124, "error": null, "gathers": 48, "side": {"n": 0, "bytes": 0, "us": 0, "overlap_us": 0}}
+MRP_PROFILE {"arm": "early", "wall_ms": 539.972766, "error": null, "gathers": 48, "side": {"n": 192, "bytes": 3240787968, "us": 121744.52800000006, "overlap_us": 66402.0166015625}}
+MRP_DONE {"validations": 30}
+MRP_ROUND {"case": "E", "round": 9, "walls": {"D0:serial": 948.48, "D0:early": 770.63, "D0:stock": 1772.84, "D1:serial": 910.13, "D1:early": 749.78, "D1:stock": 1754.35}}
+MRP_ROUND {"case": "E", "round": 10, "walls": {"D1:early": 774.72, "D1:stock": 1761.26, "D1:serial": 926.19, "D0:early": 774.81, "D0:stock": 1780.4, "D0:serial": 962.14}}
+MRP_ROUND {"case": "E", "round": 11, "walls": {"D0:early": 791.5, "D0:serial": 940.43, "D0:stock": 1867.44, "D1:early": 783.6, "D1:serial": 956.11, "D1:stock": 1743.08}}
+MRP_VERDICT {"verdict": "VALID", "Q1": "LICENSED", "Q2": "LICENSED", "Q1d": "LICENSED", "Q2d": "LICENSED", "P1": "HELD", "P3": "HELD", "reasons": []}
