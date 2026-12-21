@@ -1,0 +1,12 @@
+{"phase": "install", "event": "start", "kind": "setup", "t": 1797869675}
+{"phase": "install", "event": "end", "t": 1797869714}
+{"phase": "premise", "event": "start", "kind": "setup", "t": 1797869720}
+{"phase": "premise", "event": "end", "t": 1797869736}
+{"phase": "fetch", "event": "start", "kind": "setup", "t": 1797869737}
+{"phase": "fetch", "event": "end", "t": 1797869846}
+{"phase": "bake", "event": "start", "kind": "setup", "t": 1797869846}
+{"phase": "bake", "event": "end", "t": 1797869928}
+{"phase": "box", "event": "start", "kind": "measure", "t": 1797869928}
+{"phase": "box", "event": "end", "t": 1797870924}
+{"phase": "reduce", "event": "start", "kind": "reduce", "t": 1797870924}
+{"phase": "reduce", "event": "end", "t": 1797870924}

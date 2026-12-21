@@ -1,0 +1,50 @@
+{
+ "cpu_loop_mops": 45.65,
+ "cpu_loop_python": "311",
+ "os_cpu_count": 24,
+ "torch_threads": 24,
+ "affinity_cpus": 24,
+ "status_after_load": {
+  "VmHWM": 5201776640,
+  "RssAnon": 602677248,
+  "RssFile": 409227264,
+  "RssShmem": 8388608
+ },
+ "status_end": {
+  "VmHWM": 7972823040,
+  "RssAnon": 7023046656,
+  "RssFile": 521986048,
+  "RssShmem": 427790336
+ },
+ "memory": {
+  "mem_total": 201952800768,
+  "cgroup_limit": 193874362368
+ },
+ "nvidia_smi": {
+  "query": "name,driver_version,pcie.link.gen.current,pcie.link.gen.max,pcie.link.width.current,pcie.link.width.max,memory.total",
+  "rc": 0,
+  "lines": [
+   "NVIDIA GeForce RTX 5090, 595.91.07, 5, 5, 16, 16, 32607 MiB"
+  ]
+ },
+ "versions": {
+  "torch": "2.8.0+cu128",
+  "cuda": "12.8",
+  "transformers": "5.18.0",
+  "bitsandbytes": "0.50.2",
+  "huggingface_hub": "1.33.0",
+  "fastapi": "0.168.4",
+  "gnf4": "0.52.0",
+  "gnf4_commit": "5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d",
+  "e4b": "0.60.0",
+  "e4b_commit": "af48aa9e2ddbc6bdd2f773726b964f0a749a2296",
+  "e4b_sha_env": "af48aa9e2ddbc6bdd2f773726b964f0a749a2296",
+  "gnf4_sha_env": "5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d",
+  "gpu": "NVIDIA GeForce RTX 5090",
+  "cc": [
+   12,
+   0
+  ],
+  "model_revision": "ad44e777bcd18fa416d9da3bd8f70d33ebb85d39"
+ }
+}

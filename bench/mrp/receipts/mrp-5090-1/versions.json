@@ -1,0 +1,20 @@
+{
+ "torch": "2.8.0+cu128",
+ "cuda": "12.8",
+ "transformers": "5.18.0",
+ "bitsandbytes": "0.50.2",
+ "huggingface_hub": "1.33.0",
+ "fastapi": "0.168.4",
+ "gnf4": "0.52.0",
+ "gnf4_commit": "5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d",
+ "e4b": "0.60.0",
+ "e4b_commit": "af48aa9e2ddbc6bdd2f773726b964f0a749a2296",
+ "e4b_sha_env": "af48aa9e2ddbc6bdd2f773726b964f0a749a2296",
+ "gnf4_sha_env": "5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d",
+ "gpu": "NVIDIA GeForce RTX 5090",
+ "cc": [
+  12,
+  0
+ ],
+ "model_revision": "ad44e777bcd18fa416d9da3bd8f70d33ebb85d39"
+}

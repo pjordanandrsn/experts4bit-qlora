@@ -1,0 +1,11 @@
+{
+ "blob_sha256": "375aadaa51bcd1352e1abb5171da36115fc3b3e0f7081b0779a773bc45308fa9",
+ "checked_at": "2026-12-21T16:37:15Z",
+ "commit": "af48aa9e2ddbc6bdd2f773726b964f0a749a2296",
+ "package_tree": "38b158a972dcd2d2c6982ec18da8c70c769a6b50",
+ "path": "bench/mrp/MRP-PREREG.md",
+ "ref": "refs/heads/registration/mrp",
+ "repo": "experts4bit-qlora",
+ "schema": "registration-state/1",
+ "state": "pushed"
+}

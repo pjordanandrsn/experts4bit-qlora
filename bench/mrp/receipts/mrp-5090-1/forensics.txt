@@ -1,0 +1,6 @@
+NVIDIA GeForce RTX 5090, 32607 MiB, 595.91.07, 5, 5, 16, 16
+CPU(s):                                  24
+Model name:                              Intel(R) Core(TM) Ultra 9 285K
+MemTotal:       197219532 kB
+MemAvailable:   193599664 kB
+overlay         200G  3.2M  200G   1% /

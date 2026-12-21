@@ -1,0 +1,8549 @@
+{
+ "requests": [
+  {
+   "phase": "profile",
+   "case": "A",
+   "block": "D0",
+   "arm": "stock",
+   "round": null,
+   "switch": {
+    "arm": "stock",
+    "disabled": 0
+   },
+   "before": {
+    "tiers": 48,
+    "diet": 48,
+    "gpu_only": 48,
+    "cold_early": 0,
+    "stages": 0,
+    "allocated": 0,
+    "hooks": 0
+   },
+   "error": null,
+   "trace": {
+    "compute_stream": 7,
+    "kernel_us_by_stream": {
+     "7": 286231.4580078125
+    },
+    "h2d": [
+     {
+      "bytes": 1680,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 37748736,
+      "stream": 7,
+      "us": 3180.534,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 4718592,
+      "stream": 7,
+      "us": 286.879,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 18874368,
+      "stream": 7,
+      "us": 1496.155,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 2359296,
+      "stream": 7,
+      "us": 138.143,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 29472,
+      "stream": 7,
+      "us": 1.12,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 480,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1632,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 40894464,
+      "stream": 7,
+      "us": 3467.285,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 5111808,
+      "stream": 7,
+      "us": 315.775,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 20447232,
+      "stream": 7,
+      "us": 1622.17,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 2555904,
+      "stream": 7,
+      "us": 151.359,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 35808,
+      "stream": 7,
+      "us": 1.28,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 600,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1680,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 39321600,
+      "stream": 7,
+      "us": 3293.909,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 4915200,
+      "stream": 7,
+      "us": 290.431,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 19660800,
+      "stream": 7,
+      "us": 1538.747,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 2457600,
+      "stream": 7,
+      "us": 156.288,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 31664,
+      "stream": 7,
+      "us": 1.216,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 564,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1704,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 40894464,
+      "stream": 7,
+      "us": 3467.669,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 5111808,
+      "stream": 7,
+      "us": 306.111,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 20447232,
+      "stream": 7,
+      "us": 1637.979,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 2555904,
+      "stream": 7,
+      "us": 152.543,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 29064,
+      "stream": 7,
+      "us": 1.088,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 516,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1812,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 39321600,
+      "stream": 7,
+      "us": 3298.677,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 4915200,
+      "stream": 7,
+      "us": 296.255,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 19660800,
+      "stream": 7,
+      "us": 1550.491,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 2457600,
+      "stream": 7,
+      "us": 149.599,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 20752,
+      "stream": 7,
+      "us": 0.864,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 444,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1692,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 42467328,
+      "stream": 7,
+      "us": 3581.301,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 5308416,
+      "stream": 7,
+      "us": 324.159,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 21233664,
+      "stream": 7,
+      "us": 1712.347,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 2654208,
+      "stream": 7,
+      "us": 169.279,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 34696,
+      "stream": 7,
+      "us": 1.28,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 588,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1488,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 42467328,
+      "stream": 7,
+      "us": 3568.948,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 5308416,
+      "stream": 7,
+      "us": 319.582,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 21233664,
+      "stream": 7,
+      "us": 1693.467,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 2654208,
+      "stream": 7,
+      "us": 162.527,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 45344,
+      "stream": 7,
+      "us": 1.568,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 744,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1584,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 29884416,
+      "stream": 7,
+      "us": 2469.464,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 3735552,
+      "stream": 7,
+      "us": 213.663,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 14942208,
+      "stream": 7,
+      "us": 1178.908,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1867776,
+      "stream": 7,
+      "us": 99.68,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 45584,
+      "stream": 7,
+      "us": 1.568,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 684,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1740,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 36175872,
+      "stream": 7,
+      "us": 3035.126,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 4521984,
+      "stream": 7,
+      "us": 263.359,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 18087936,
+      "stream": 7,
+      "us": 1399.548,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 2260992,
+      "stream": 7,
+      "us": 133.44,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 29392,
+      "stream": 7,
+      "us": 1.12,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 516,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1416,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 40894464,
+      "stream": 7,
+      "us": 3481.428,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 5111808,
+      "stream": 7,
+      "us": 313.919,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 20447232,
+      "stream": 7,
+      "us": 1644.538,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 2555904,
+      "stream": 7,
+      "us": 152.032,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 54856,
+      "stream": 7,
+      "us": 1.856,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 804,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1752,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 40894464,
+      "stream": 7,
+      "us": 3489.332,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 5111808,
+      "stream": 7,
+      "us": 311.199,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 20447232,
+      "stream": 7,
+      "us": 1627.098,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 2555904,
+      "stream": 7,
+      "us": 157.055,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 29376,
+      "stream": 7,
+      "us": 1.12,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 564,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1620,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 42467328,
+      "stream": 7,
+      "us": 3582.26,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 5308416,
+      "stream": 7,
+      "us": 325.791,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 21233664,
+      "stream": 7,
+      "us": 1728.058,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 2654208,
+      "stream": 7,
+      "us": 162.912,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 39184,
+      "stream": 7,
+      "us": 1.408,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 684,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1764,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 37748736,
+      "stream": 7,
+      "us": 3200.406,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 4718592,
+      "stream": 7,
+      "us": 274.047,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 18874368,
+      "stream": 7,
+      "us": 1494.651,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 2359296,
+      "stream": 7,
+      "us": 137.983,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 32760,
+      "stream": 7,
+      "us": 1.216,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 576,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1524,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 39321600,
+      "stream": 7,
+      "us": 3347.573,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 4915200,
+      "stream": 7,
+      "us": 300.159,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 19660800,
+      "stream": 7,
+      "us": 1591.515,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 2457600,
+      "stream": 7,
+      "us": 151.2,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 44760,
+      "stream": 7,
+      "us": 1.568,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 696,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1740,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 42467328,
+      "stream": 7,
+      "us": 3560.916,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 5308416,
+      "stream": 7,
+      "us": 328.095,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 21233664,
+      "stream": 7,
+      "us": 1690.874,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 2654208,
+      "stream": 7,
+      "us": 163.424,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 30440,
+      "stream": 7,
+      "us": 1.184,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 588,
+      "stream": 7,
+      "us": 0.287,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1572,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 40894464,
+      "stream": 7,
+      "us": 3460.629,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 5111808,
+      "stream": 7,
+      "us": 280.095,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 20447232,
+      "stream": 7,
+      "us": 2310.104,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 2555904,
+      "stream": 7,
+      "us": 146.816,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 44184,
+      "stream": 7,
+      "us": 1.568,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 708,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1836,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 37748736,
+      "stream": 7,
+      "us": 3174.965,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 4718592,
+      "stream": 7,
+      "us": 269.439,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 18874368,
+      "stream": 7,
+      "us": 1480.571,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 2359296,
+      "stream": 7,
+      "us": 136.672,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 23160,
+      "stream": 7,
+      "us": 0.928,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 468,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1632,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 39321600,
+      "stream": 7,
+      "us": 3286.997,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 4915200,
+      "stream": 7,
+      "us": 298.815,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 19660800,
+      "stream": 7,
+      "us": 1561.051,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 2457600,
+      "stream": 7,
+      "us": 135.68,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 43032,
+      "stream": 7,
+      "us": 1.536,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 696,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1440,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 37748736,
+      "stream": 7,
+      "us": 3159.029,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 4718592,
+      "stream": 7,
+      "us": 270.143,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 18874368,
+      "stream": 7,
+      "us": 1499.995,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 2359296,
+      "stream": 7,
+      "us": 134.624,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 47448,
+      "stream": 7,
+      "us": 1.599,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 732,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1608,
+      "stream": 7,
+      "us": 0.289,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 36175872,
+      "stream": 7,
+      "us": 3016.918,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 4521984,
+      "stream": 7,
+      "us": 266.719,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 18087936,
+      "stream": 7,
+      "us": 1397.787,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 2260992,
+      "stream": 7,
+      "us": 130.624,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 37016,
+      "stream": 7,
+      "us": 1.345,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 612,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1800,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 39321600,
+      "stream": 7,
+      "us": 3284.629,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 4915200,
+      "stream": 7,
+      "us": 287.327,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 19660800,
+      "stream": 7,
+      "us": 1554.331,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 2457600,
+      "stream": 7,
+      "us": 135.84,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 27472,
+      "stream": 7,
+      "us": 1.056,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 540,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1764,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 40894464,
+      "stream": 7,
+      "us": 3600.565,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 5111808,
+      "stream": 7,
+      "us": 297.727,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 20447232,
+      "stream": 7,
+      "us": 1628.347,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 2555904,
+      "stream": 7,
+      "us": 139.264,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 26320,
+      "stream": 7,
+      "us": 1.024,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 552,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1764,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 39321600,
+      "stream": 7,
+      "us": 3291.317,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 4915200,
+      "stream": 7,
+      "us": 286.015,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 19660800,
+      "stream": 7,
+      "us": 1551.323,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 2457600,
+      "stream": 7,
+      "us": 132.095,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 34288,
+      "stream": 7,
+      "us": 1.248,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 600,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1956,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 36175872,
+      "stream": 7,
+      "us": 3050.998,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 4521984,
+      "stream": 7,
+      "us": 259.424,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 18087936,
+      "stream": 7,
+      "us": 1414.171,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 2260992,
+      "stream": 7,
+      "us": 128.064,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 16928,
+      "stream": 7,
+      "us": 0.768,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 372,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1932,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 47185920,
+      "stream": 7,
+      "us": 3975.411,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 5898240,
+      "stream": 7,
+      "us": 341.855,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 23592960,
+      "stream": 7,
+      "us": 1889.946,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 2949120,
+      "stream": 7,
+      "us": 180.959,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 24888,
+      "stream": 7,
+      "us": 0.992,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 540,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1668,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 34603008,
+      "stream": 7,
+      "us": 2873.367,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 4325376,
+      "stream": 7,
+      "us": 252.031,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 17301504,
+      "stream": 7,
+      "us": 1344.412,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 2162688,
+      "stream": 7,
+      "us": 127.071,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 39648,
+      "stream": 7,
+      "us": 1.408,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 588,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1800,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 45613056,
+      "stream": 7,
+      "us": 3790.964,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 5701632,
+      "stream": 7,
+      "us": 338.558,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 22806528,
+      "stream": 7,
+      "us": 1820.794,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 2850816,
+      "stream": 7,
+      "us": 173.504,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 28784,
+      "stream": 7,
+      "us": 1.088,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 540,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1776,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 39321600,
+      "stream": 7,
+      "us": 3283.317,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 4915200,
+      "stream": 7,
+      "us": 282.239,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 19660800,
+      "stream": 7,
+      "us": 1525.915,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 2457600,
+      "stream": 7,
+      "us": 133.087,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 33960,
+      "stream": 7,
+      "us": 1.248,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 576,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1704,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 40894464,
+      "stream": 7,
+      "us": 3433.237,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 5111808,
+      "stream": 7,
+      "us": 306.751,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 20447232,
+      "stream": 7,
+      "us": 1604.539,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 2555904,
+      "stream": 7,
+      "us": 143.903,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 30624,
+      "stream": 7,
+      "us": 1.152,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 540,
+      "stream": 7,
+      "us": 0.256,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1728,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 40894464,
+      "stream": 7,
+      "us": 3434.517,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 5111808,
+      "stream": 7,
+      "us": 322.751,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 20447232,
+      "stream": 7,
+      "us": 1671.899,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 2555904,
+      "stream": 7,
+      "us": 154.271,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 29272,
+      "stream": 7,
+      "us": 1.12,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 564,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1644,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 37748736,
+      "stream": 7,
+      "us": 3183.157,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 4718592,
+      "stream": 7,
+      "us": 279.775,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 18874368,
+      "stream": 7,
+      "us": 1528.027,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 2359296,
+      "stream": 7,
+      "us": 140.224,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 40096,
+      "stream": 7,
+      "us": 1.441,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 672,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1800,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 37748736,
+      "stream": 7,
+      "us": 3167.99,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 4718592,
+      "stream": 7,
+      "us": 276.031,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 18874368,
+      "stream": 7,
+      "us": 1545.884,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 2359296,
+      "stream": 7,
+      "us": 136.255,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 28256,
+      "stream": 7,
+      "us": 1.056,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 516,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1800,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 39321600,
+      "stream": 7,
+      "us": 3322.709,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 4915200,
+      "stream": 7,
+      "us": 296.575,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 19660800,
+      "stream": 7,
+      "us": 1585.434,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 2457600,
+      "stream": 7,
+      "us": 140.512,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 27656,
+      "stream": 7,
+      "us": 1.055,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 480,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1728,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 34603008,
+      "stream": 7,
+      "us": 2901.91,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 4325376,
+      "stream": 7,
+      "us": 272.511,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 17301504,
+      "stream": 7,
+      "us": 1372.22,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 2162688,
+      "stream": 7,
+      "us": 128.16,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 39152,
+      "stream": 7,
+      "us": 1.408,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 612,
+      "stream": 7,
+      "us": 0.256,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1788,
+      "stream": 7,
+      "us": 0.352,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 45613056,
+      "stream": 7,
+      "us": 3832.115,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 5701632,
+      "stream": 7,
+      "us": 348.638,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 22806528,
+      "stream": 7,
+      "us": 1935.034,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 2850816,
+      "stream": 7,
+      "us": 193.247,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 29792,
+      "stream": 7,
+      "us": 1.12,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 576,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1668,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 44040192,
+      "stream": 7,
+      "us": 3748.724,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 5505024,
+      "stream": 7,
+      "us": 331.551,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 22020096,
+      "stream": 7,
+      "us": 1950.137,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 2752512,
+      "stream": 7,
+      "us": 178.368,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 39376,
+      "stream": 7,
+      "us": 1.407,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 708,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1860,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 45613056,
+      "stream": 7,
+      "us": 3846.419,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 5701632,
+      "stream": 7,
+      "us": 345.151,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 22806528,
+      "stream": 7,
+      "us": 1951.546,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 2850816,
+      "stream": 7,
+      "us": 194.591,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 29576,
+      "stream": 7,
+      "us": 1.12,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 564,
+      "stream": 7,
+      "us": 0.256,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1716,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 40894464,
+      "stream": 7,
+      "us": 3500.085,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 5111808,
+      "stream": 7,
+      "us": 312.383,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 20447232,
+      "stream": 7,
+      "us": 2711.671,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 2555904,
+      "stream": 7,
+      "us": 156.672,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 34832,
+      "stream": 7,
+      "us": 1.248,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 624,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1716,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 42467328,
+      "stream": 7,
+      "us": 3578.485,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 5308416,
+      "stream": 7,
+      "us": 328.031,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 21233664,
+      "stream": 7,
+      "us": 2550.552,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 2654208,
+      "stream": 7,
+      "us": 164.608,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 36816,
+      "stream": 7,
+      "us": 1.344,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 660,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1572,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 42467328,
+      "stream": 7,
+      "us": 3595.476,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 5308416,
+      "stream": 7,
+      "us": 326.463,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 21233664,
+      "stream": 7,
+      "us": 1789.018,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 2654208,
+      "stream": 7,
+      "us": 165.152,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 46392,
+      "stream": 7,
+      "us": 1.6,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 756,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1512,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 45613056,
+      "stream": 7,
+      "us": 3955.187,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 5701632,
+      "stream": 7,
+      "us": 339.359,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 22806528,
+      "stream": 7,
+      "us": 2183.161,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 2850816,
+      "stream": 7,
+      "us": 192.351,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 48040,
+      "stream": 7,
+      "us": 1.664,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 780,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1692,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 39321600,
+      "stream": 7,
+      "us": 3314.037,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 4915200,
+      "stream": 7,
+      "us": 291.263,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 19660800,
+      "stream": 7,
+      "us": 2447.255,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 2457600,
+      "stream": 7,
+      "us": 140.191,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 28192,
+      "stream": 7,
+      "us": 1.088,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 516,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1632,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 37748736,
+      "stream": 7,
+      "us": 3185.845,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 4718592,
+      "stream": 7,
+      "us": 273.919,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 18874368,
+      "stream": 7,
+      "us": 1553.179,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 2359296,
+      "stream": 7,
+      "us": 140.671,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 33752,
+      "stream": 7,
+      "us": 1.248,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 588,
+      "stream": 7,
+      "us": 0.287,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1572,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 37748736,
+      "stream": 7,
+      "us": 3200.726,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 4718592,
+      "stream": 7,
+      "us": 273.631,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 18874368,
+      "stream": 7,
+      "us": 1574.203,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 2359296,
+      "stream": 7,
+      "us": 143.36,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 35296,
+      "stream": 7,
+      "us": 1.248,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 576,
+      "stream": 7,
+      "us": 0.256,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1512,
+      "stream": 7,
+      "us": 0.321,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 37748736,
+      "stream": 7,
+      "us": 3202.165,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 4718592,
+      "stream": 7,
+      "us": 280.351,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 18874368,
+      "stream": 7,
+      "us": 1532.827,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 2359296,
+      "stream": 7,
+      "us": 148.96,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 43528,
+      "stream": 7,
+      "us": 1.536,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 672,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1704,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 39321600,
+      "stream": 7,
+      "us": 3297.11,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 4915200,
+      "stream": 7,
+      "us": 292.479,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 19660800,
+      "stream": 7,
+      "us": 1641.722,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 2457600,
+      "stream": 7,
+      "us": 140.031,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 30104,
+      "stream": 7,
+      "us": 1.152,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 516,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1680,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 42467328,
+      "stream": 7,
+      "us": 3578.1,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 5308416,
+      "stream": 7,
+      "us": 320.639,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 21233664,
+      "stream": 7,
+      "us": 2709.175,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 2654208,
+      "stream": 7,
+      "us": 163.008,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 28632,
+      "stream": 7,
+      "us": 1.088,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 516,
+      "stream": 7,
+      "us": 0.256,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1488,
+      "stream": 7,
+      "us": 0.321,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 40894464,
+      "stream": 7,
+      "us": 3468.66,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 5111808,
+      "stream": 7,
+      "us": 309.31,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 20447232,
+      "stream": 7,
+      "us": 2031.545,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 2555904,
+      "stream": 7,
+      "us": 153.984,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 47184,
+      "stream": 7,
+      "us": 1.6,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 732,
+      "stream": 7,
+      "us": 0.352,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     }
+    ],
+    "side": {
+     "n": 0,
+     "bytes": 0,
+     "us": 0,
+     "overlap_us": 0
+    },
+    "small": [
+     {
+      "bytes": 1680,
+      "us": 0.32,
+      "wait_us": 1.650390625
+     },
+     {
+      "bytes": 29472,
+      "us": 1.12,
+      "wait_us": 2.6162109375
+     },
+     {
+      "bytes": 480,
+      "us": 0.288,
+      "wait_us": 0.822265625
+     },
+     {
+      "bytes": 1632,
+      "us": 0.32,
+      "wait_us": 1.4541015625
+     },
+     {
+      "bytes": 35808,
+      "us": 1.28,
+      "wait_us": 2.8125
+     },
+     {
+      "bytes": 600,
+      "us": 0.288,
+      "wait_us": -6.0947265625
+     },
+     {
+      "bytes": 1680,
+      "us": 0.288,
+      "wait_us": 1.576171875
+     },
+     {
+      "bytes": 31664,
+      "us": 1.216,
+      "wait_us": 2.48828125
+     },
+     {
+      "bytes": 564,
+      "us": 0.288,
+      "wait_us": 1.01953125
+     },
+     {
+      "bytes": 1704,
+      "us": 0.288,
+      "wait_us": 1.408203125
+     },
+     {
+      "bytes": 29064,
+      "us": 1.088,
+      "wait_us": 2.203125
+     },
+     {
+      "bytes": 516,
+      "us": 0.288,
+      "wait_us": 0.818359375
+     },
+     {
+      "bytes": 1812,
+      "us": 0.32,
+      "wait_us": 1.599609375
+     },
+     {
+      "bytes": 20752,
+      "us": 0.864,
+      "wait_us": 2.1455078125
+     },
+     {
+      "bytes": 444,
+      "us": 0.288,
+      "wait_us": 1.22265625
+     },
+     {
+      "bytes": 1692,
+      "us": 0.288,
+      "wait_us": 1.6923828125
+     },
+     {
+      "bytes": 34696,
+      "us": 1.28,
+      "wait_us": 2.6767578125
+     },
+     {
+      "bytes": 588,
+      "us": 0.288,
+      "wait_us": 1.201171875
+     },
+     {
+      "bytes": 1488,
+      "us": 0.32,
+      "wait_us": 1.380859375
+     },
+     {
+      "bytes": 45344,
+      "us": 1.568,
+      "wait_us": 2.8291015625
+     },
+     {
+      "bytes": 744,
+      "us": 0.288,
+      "wait_us": 1.1650390625
+     },
+     {
+      "bytes": 1584,
+      "us": 0.32,
+      "wait_us": 1.171875
+     },
+     {
+      "bytes": 45584,
+      "us": 1.568,
+      "wait_us": 3.3564453125
+     },
+     {
+      "bytes": 684,
+      "us": 0.288,
+      "wait_us": 1.240234375
+     },
+     {
+      "bytes": 1740,
+      "us": 0.32,
+      "wait_us": 1.548828125
+     },
+     {
+      "bytes": 29392,
+      "us": 1.12,
+      "wait_us": 2.33203125
+     },
+     {
+      "bytes": 516,
+      "us": 0.288,
+      "wait_us": 1.052734375
+     },
+     {
+      "bytes": 1416,
+      "us": 0.32,
+      "wait_us": 1.4189453125
+     },
+     {
+      "bytes": 54856,
+      "us": 1.856,
+      "wait_us": 2.98046875
+     },
+     {
+      "bytes": 804,
+      "us": 0.32,
+      "wait_us": 1.1806640625
+     },
+     {
+      "bytes": 1752,
+      "us": 0.32,
+      "wait_us": 1.6455078125
+     },
+     {
+      "bytes": 29376,
+      "us": 1.12,
+      "wait_us": 2.67578125
+     },
+     {
+      "bytes": 564,
+      "us": 0.288,
+      "wait_us": 1.201171875
+     },
+     {
+      "bytes": 1620,
+      "us": 0.288,
+      "wait_us": 1.2998046875
+     },
+     {
+      "bytes": 39184,
+      "us": 1.408,
+      "wait_us": 2.2890625
+     },
+     {
+      "bytes": 684,
+      "us": 0.32,
+      "wait_us": 1.234375
+     },
+     {
+      "bytes": 1764,
+      "us": 0.32,
+      "wait_us": 1.5615234375
+     },
+     {
+      "bytes": 32760,
+      "us": 1.216,
+      "wait_us": 2.7626953125
+     },
+     {
+      "bytes": 576,
+      "us": 0.288,
+      "wait_us": 1.515625
+     },
+     {
+      "bytes": 1524,
+      "us": 0.32,
+      "wait_us": 1.1982421875
+     },
+     {
+      "bytes": 44760,
+      "us": 1.568,
+      "wait_us": 3.091796875
+     },
+     {
+      "bytes": 696,
+      "us": 0.288,
+      "wait_us": 1.2724609375
+     },
+     {
+      "bytes": 1740,
+      "us": 0.32,
+      "wait_us": 1.6962890625
+     },
+     {
+      "bytes": 30440,
+      "us": 1.184,
+      "wait_us": 2.583984375
+     },
+     {
+      "bytes": 588,
+      "us": 0.287,
+      "wait_us": 1.28515625
+     },
+     {
+      "bytes": 1572,
+      "us": 0.32,
+      "wait_us": 1.19921875
+     },
+     {
+      "bytes": 44184,
+      "us": 1.568,
+      "wait_us": 3.162109375
+     },
+     {
+      "bytes": 708,
+      "us": 0.288,
+      "wait_us": 1.1787109375
+     },
+     {
+      "bytes": 1836,
+      "us": 0.32,
+      "wait_us": 1.5810546875
+     },
+     {
+      "bytes": 23160,
+      "us": 0.928,
+      "wait_us": 2.27734375
+     },
+     {
+      "bytes": 468,
+      "us": 0.288,
+      "wait_us": 1.080078125
+     },
+     {
+      "bytes": 1632,
+      "us": 0.32,
+      "wait_us": 1.9033203125
+     },
+     {
+      "bytes": 43032,
+      "us": 1.536,
+      "wait_us": 3.2666015625
+     },
+     {
+      "bytes": 696,
+      "us": 0.288,
+      "wait_us": 1.0791015625
+     },
+     {
+      "bytes": 1440,
+      "us": 0.32,
+      "wait_us": 1.2705078125
+     },
+     {
+      "bytes": 47448,
+      "us": 1.599,
+      "wait_us": 2.826171875
+     },
+     {
+      "bytes": 732,
+      "us": 0.288,
+      "wait_us": 1.544921875
+     },
+     {
+      "bytes": 1608,
+      "us": 0.289,
+      "wait_us": 1.541015625
+     },
+     {
+      "bytes": 37016,
+      "us": 1.345,
+      "wait_us": 3.0322265625
+     },
+     {
+      "bytes": 612,
+      "us": 0.288,
+      "wait_us": 1.2451171875
+     },
+     {
+      "bytes": 1800,
+      "us": 0.32,
+      "wait_us": 1.6611328125
+     },
+     {
+      "bytes": 27472,
+      "us": 1.056,
+      "wait_us": 2.392578125
+     },
+     {
+      "bytes": 540,
+      "us": 0.288,
+      "wait_us": 1.03515625
+     },
+     {
+      "bytes": 1764,
+      "us": 0.32,
+      "wait_us": 1.607421875
+     },
+     {
+      "bytes": 26320,
+      "us": 1.024,
+      "wait_us": 2.20703125
+     },
+     {
+      "bytes": 552,
+      "us": 0.288,
+      "wait_us": 1.1220703125
+     },
+     {
+      "bytes": 1764,
+      "us": 0.32,
+      "wait_us": 1.4033203125
+     },
+     {
+      "bytes": 34288,
+      "us": 1.248,
+      "wait_us": 2.8369140625
+     },
+     {
+      "bytes": 600,
+      "us": 0.288,
+      "wait_us": 1.0849609375
+     },
+     {
+      "bytes": 1956,
+      "us": 0.32,
+      "wait_us": 1.4775390625
+     },
+     {
+      "bytes": 16928,
+      "us": 0.768,
+      "wait_us": 2.65234375
+     },
+     {
+      "bytes": 372,
+      "us": 0.288,
+      "wait_us": 1.3720703125
+     },
+     {
+      "bytes": 1932,
+      "us": 0.32,
+      "wait_us": 0.7392578125
+     },
+     {
+      "bytes": 24888,
+      "us": 0.992,
+      "wait_us": 2.3896484375
+     },
+     {
+      "bytes": 540,
+      "us": 0.288,
+      "wait_us": 0.8779296875
+     },
+     {
+      "bytes": 1668,
+      "us": 0.32,
+      "wait_us": 1.4091796875
+     },
+     {
+      "bytes": 39648,
+      "us": 1.408,
+      "wait_us": 2.9951171875
+     },
+     {
+      "bytes": 588,
+      "us": 0.288,
+      "wait_us": 1.2744140625
+     },
+     {
+      "bytes": 1800,
+      "us": 0.32,
+      "wait_us": 1.6259765625
+     },
+     {
+      "bytes": 28784,
+      "us": 1.088,
+      "wait_us": 2.4306640625
+     },
+     {
+      "bytes": 540,
+      "us": 0.32,
+      "wait_us": 1.0830078125
+     },
+     {
+      "bytes": 1776,
+      "us": 0.32,
+      "wait_us": 1.228515625
+     },
+     {
+      "bytes": 33960,
+      "us": 1.248,
+      "wait_us": 2.748046875
+     },
+     {
+      "bytes": 576,
+      "us": 0.32,
+      "wait_us": 1.0869140625
+     },
+     {
+      "bytes": 1704,
+      "us": 0.32,
+      "wait_us": 1.7841796875
+     },
+     {
+      "bytes": 30624,
+      "us": 1.152,
+      "wait_us": 2.75
+     },
+     {
+      "bytes": 540,
+      "us": 0.256,
+      "wait_us": 1.4365234375
+     },
+     {
+      "bytes": 1728,
+      "us": 0.32,
+      "wait_us": 1.5400390625
+     },
+     {
+      "bytes": 29272,
+      "us": 1.12,
+      "wait_us": 3.091796875
+     },
+     {
+      "bytes": 564,
+      "us": 0.288,
+      "wait_us": 1.1630859375
+     },
+     {
+      "bytes": 1644,
+      "us": 0.32,
+      "wait_us": 1.7138671875
+     },
+     {
+      "bytes": 40096,
+      "us": 1.441,
+      "wait_us": 2.94140625
+     },
+     {
+      "bytes": 672,
+      "us": 0.288,
+      "wait_us": 1.166015625
+     },
+     {
+      "bytes": 1800,
+      "us": 0.32,
+      "wait_us": 1.0947265625
+     },
+     {
+      "bytes": 28256,
+      "us": 1.056,
+      "wait_us": 2.4140625
+     },
+     {
+      "bytes": 516,
+      "us": 0.288,
+      "wait_us": 1.1689453125
+     },
+     {
+      "bytes": 1800,
+      "us": 0.32,
+      "wait_us": 1.640625
+     },
+     {
+      "bytes": 27656,
+      "us": 1.055,
+      "wait_us": 2.5517578125
+     },
+     {
+      "bytes": 480,
+      "us": 0.288,
+      "wait_us": 1.208984375
+     },
+     {
+      "bytes": 1728,
+      "us": 0.32,
+      "wait_us": 1.572265625
+     },
+     {
+      "bytes": 39152,
+      "us": 1.408,
+      "wait_us": 2.5712890625
+     },
+     {
+      "bytes": 612,
+      "us": 0.256,
+      "wait_us": 1.478515625
+     },
+     {
+      "bytes": 1788,
+      "us": 0.352,
+      "wait_us": 1.638671875
+     },
+     {
+      "bytes": 29792,
+      "us": 1.12,
+      "wait_us": 2.375
+     },
+     {
+      "bytes": 576,
+      "us": 0.288,
+      "wait_us": 1.1142578125
+     },
+     {
+      "bytes": 1668,
+      "us": 0.32,
+      "wait_us": 1.466796875
+     },
+     {
+      "bytes": 39376,
+      "us": 1.407,
+      "wait_us": 2.98046875
+     },
+     {
+      "bytes": 708,
+      "us": 0.32,
+      "wait_us": 1.2744140625
+     },
+     {
+      "bytes": 1860,
+      "us": 0.32,
+      "wait_us": 1.669921875
+     },
+     {
+      "bytes": 29576,
+      "us": 1.12,
+      "wait_us": 2.6787109375
+     },
+     {
+      "bytes": 564,
+      "us": 0.256,
+      "wait_us": 1.2744140625
+     },
+     {
+      "bytes": 1716,
+      "us": 0.32,
+      "wait_us": 1.6337890625
+     },
+     {
+      "bytes": 34832,
+      "us": 1.248,
+      "wait_us": 2.294921875
+     },
+     {
+      "bytes": 624,
+      "us": 0.288,
+      "wait_us": 1.1337890625
+     },
+     {
+      "bytes": 1716,
+      "us": 0.288,
+      "wait_us": 1.5634765625
+     },
+     {
+      "bytes": 36816,
+      "us": 1.344,
+      "wait_us": 2.7802734375
+     },
+     {
+      "bytes": 660,
+      "us": 0.288,
+      "wait_us": 1.138671875
+     },
+     {
+      "bytes": 1572,
+      "us": 0.32,
+      "wait_us": 1.0498046875
+     },
+     {
+      "bytes": 46392,
+      "us": 1.6,
+      "wait_us": 3.0703125
+     },
+     {
+      "bytes": 756,
+      "us": 0.288,
+      "wait_us": 1.3125
+     },
+     {
+      "bytes": 1512,
+      "us": 0.32,
+      "wait_us": 1.28125
+     },
+     {
+      "bytes": 48040,
+      "us": 1.664,
+      "wait_us": 2.962890625
+     },
+     {
+      "bytes": 780,
+      "us": 0.32,
+      "wait_us": 1.1728515625
+     },
+     {
+      "bytes": 1692,
+      "us": 0.32,
+      "wait_us": 1.6298828125
+     },
+     {
+      "bytes": 28192,
+      "us": 1.088,
+      "wait_us": 2.6533203125
+     },
+     {
+      "bytes": 516,
+      "us": 0.288,
+      "wait_us": 0.671875
+     },
+     {
+      "bytes": 1632,
+      "us": 0.32,
+      "wait_us": 1.25
+     },
+     {
+      "bytes": 33752,
+      "us": 1.248,
+      "wait_us": 2.6845703125
+     },
+     {
+      "bytes": 588,
+      "us": 0.287,
+      "wait_us": 1.216796875
+     },
+     {
+      "bytes": 1572,
+      "us": 0.32,
+      "wait_us": 1.26171875
+     },
+     {
+      "bytes": 35296,
+      "us": 1.248,
+      "wait_us": 2.8603515625
+     },
+     {
+      "bytes": 576,
+      "us": 0.256,
+      "wait_us": 1.3095703125
+     },
+     {
+      "bytes": 1512,
+      "us": 0.321,
+      "wait_us": 1.2587890625
+     },
+     {
+      "bytes": 43528,
+      "us": 1.536,
+      "wait_us": 3.0205078125
+     },
+     {
+      "bytes": 672,
+      "us": 0.288,
+      "wait_us": 1.3115234375
+     },
+     {
+      "bytes": 1704,
+      "us": 0.32,
+      "wait_us": 1.626953125
+     },
+     {
+      "bytes": 30104,
+      "us": 1.152,
+      "wait_us": 2.3564453125
+     },
+     {
+      "bytes": 516,
+      "us": 0.288,
+      "wait_us": 1.349609375
+     },
+     {
+      "bytes": 1680,
+      "us": 0.32,
+      "wait_us": 1.6630859375
+     },
+     {
+      "bytes": 28632,
+      "us": 1.088,
+      "wait_us": 2.5986328125
+     },
+     {
+      "bytes": 516,
+      "us": 0.256,
+      "wait_us": 1.2568359375
+     },
+     {
+      "bytes": 1488,
+      "us": 0.321,
+      "wait_us": 1.4345703125
+     },
+     {
+      "bytes": 47184,
+      "us": 1.6,
+      "wait_us": 3.1484375
+     },
+     {
+      "bytes": 732,
+      "us": 0.352,
+      "wait_us": 1.4267578125
+     }
+    ],
+    "small_waits_us": {
+     "n": 144,
+     "matched": 144,
+     "median": 1.546875,
+     "max": 3.3564453125,
+     "total": 250.357421875
+    }
+   },
+   "wall_ms": 1203.082106,
+   "peak_allocated": 16072290816,
+   "first_token": 16,
+   "logits_sha256": "9376daf799df7556de8e275ba15a387fc1b7554045b6d5f16851eac9e8b0a31e",
+   "logits_dtype": "torch.bfloat16",
+   "seq_len": 2048,
+   "after": {
+    "held": 48,
+    "gained": 0
+   },
+   "staging": {
+    "gathered": 0,
+    "staged": 0,
+    "early": 0,
+    "copies": 0,
+    "bytes": 0,
+    "experts": 0,
+    "skipped": {
+     "not_gpu_route": 0,
+     "nvme_rows": 0,
+     "grad": 0,
+     "capture": 0,
+     "gptoss": 0,
+     "amort": 0,
+     "oversize": 0,
+     "stale": 0
+    },
+    "stages": 0,
+    "allocated": 0
+   },
+   "gather_ns": []
+  },
+  {
+   "phase": "profile",
+   "case": "A",
+   "block": "D0",
+   "arm": "serial",
+   "round": null,
+   "switch": {
+    "arm": "serial",
+    "enable": {
+     "layers": 48,
+     "stages": 1,
+     "mode": "serial",
+     "host_bytes": 84934656,
+     "device_bytes": 84934656
+    }
+   },
+   "before": {
+    "tiers": 48,
+    "diet": 48,
+    "gpu_only": 48,
+    "cold_early": 48,
+    "stages": 1,
+    "allocated": 1,
+    "hooks": 0
+   },
+   "error": null,
+   "trace": {
+    "compute_stream": 7,
+    "kernel_us_by_stream": {
+     "7": 286305.2578125
+    },
+    "h2d": [
+     {
+      "bytes": 29472,
+      "stream": 7,
+      "us": 1.248,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1680,
+      "stream": 7,
+      "us": 0.352,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 37748736,
+      "stream": 7,
+      "us": 1710.906,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4718592,
+      "stream": 7,
+      "us": 179.103,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 18874368,
+      "stream": 7,
+      "us": 754.238,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2359296,
+      "stream": 7,
+      "us": 98.719,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 480,
+      "stream": 7,
+      "us": 0.256,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 35808,
+      "stream": 7,
+      "us": 1.44,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1632,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 40894464,
+      "stream": 7,
+      "us": 1482.748,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 5111808,
+      "stream": 7,
+      "us": 188.96,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 20447232,
+      "stream": 7,
+      "us": 793.501,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2555904,
+      "stream": 7,
+      "us": 105.6,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 600,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 31664,
+      "stream": 7,
+      "us": 1.344,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1680,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 39321600,
+      "stream": 7,
+      "us": 1428.091,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4915200,
+      "stream": 7,
+      "us": 181.759,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 19660800,
+      "stream": 7,
+      "us": 769.758,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2457600,
+      "stream": 7,
+      "us": 102.368,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 564,
+      "stream": 7,
+      "us": 0.321,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 29064,
+      "stream": 7,
+      "us": 1.216,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1704,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 40894464,
+      "stream": 7,
+      "us": 1473.308,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 5111808,
+      "stream": 7,
+      "us": 205.055,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 20447232,
+      "stream": 7,
+      "us": 798.653,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2555904,
+      "stream": 7,
+      "us": 115.008,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 516,
+      "stream": 7,
+      "us": 0.256,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 20752,
+      "stream": 7,
+      "us": 0.992,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1812,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 39321600,
+      "stream": 7,
+      "us": 1406.011,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4915200,
+      "stream": 7,
+      "us": 182.047,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 19660800,
+      "stream": 7,
+      "us": 790.237,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2457600,
+      "stream": 7,
+      "us": 104.032,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 444,
+      "stream": 7,
+      "us": 0.256,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 34696,
+      "stream": 7,
+      "us": 1.408,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1692,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 42467328,
+      "stream": 7,
+      "us": 1525.467,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 5308416,
+      "stream": 7,
+      "us": 195.199,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 21233664,
+      "stream": 7,
+      "us": 818.942,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2654208,
+      "stream": 7,
+      "us": 109.407,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 588,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 45344,
+      "stream": 7,
+      "us": 1.76,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1488,
+      "stream": 7,
+      "us": 0.321,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 42467328,
+      "stream": 7,
+      "us": 1531.995,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 5308416,
+      "stream": 7,
+      "us": 196.415,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 21233664,
+      "stream": 7,
+      "us": 832.382,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2654208,
+      "stream": 7,
+      "us": 111.167,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 744,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 45584,
+      "stream": 7,
+      "us": 1.792,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1584,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 29884416,
+      "stream": 7,
+      "us": 1121.693,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 3735552,
+      "stream": 7,
+      "us": 146.079,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 14942208,
+      "stream": 7,
+      "us": 594.558,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1867776,
+      "stream": 7,
+      "us": 78.592,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 684,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 29392,
+      "stream": 7,
+      "us": 1.248,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1740,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 36175872,
+      "stream": 7,
+      "us": 1308.444,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4521984,
+      "stream": 7,
+      "us": 171.967,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 18087936,
+      "stream": 7,
+      "us": 721.981,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2260992,
+      "stream": 7,
+      "us": 94.656,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 516,
+      "stream": 7,
+      "us": 0.256,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 54856,
+      "stream": 7,
+      "us": 2.08,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1416,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 40894464,
+      "stream": 7,
+      "us": 1464.891,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 5111808,
+      "stream": 7,
+      "us": 189.151,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 20447232,
+      "stream": 7,
+      "us": 794.653,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2555904,
+      "stream": 7,
+      "us": 106.4,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 804,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 29376,
+      "stream": 7,
+      "us": 1.12,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1752,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 40894464,
+      "stream": 7,
+      "us": 1459.771,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 5111808,
+      "stream": 7,
+      "us": 191.999,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 20447232,
+      "stream": 7,
+      "us": 812.958,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2555904,
+      "stream": 7,
+      "us": 107.744,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 564,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 39184,
+      "stream": 7,
+      "us": 1.408,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1620,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 42467328,
+      "stream": 7,
+      "us": 1507.067,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 5308416,
+      "stream": 7,
+      "us": 194.463,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 21233664,
+      "stream": 7,
+      "us": 820.894,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2654208,
+      "stream": 7,
+      "us": 109.504,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 684,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 32760,
+      "stream": 7,
+      "us": 1.216,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1764,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 37748736,
+      "stream": 7,
+      "us": 1342.236,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4718592,
+      "stream": 7,
+      "us": 170.943,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 18874368,
+      "stream": 7,
+      "us": 742.366,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2359296,
+      "stream": 7,
+      "us": 97.44,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 576,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 44760,
+      "stream": 7,
+      "us": 1.568,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1524,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 39321600,
+      "stream": 7,
+      "us": 1418.267,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4915200,
+      "stream": 7,
+      "us": 176.383,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 19660800,
+      "stream": 7,
+      "us": 771.454,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2457600,
+      "stream": 7,
+      "us": 102.303,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 696,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 30440,
+      "stream": 7,
+      "us": 1.152,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1740,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 42467328,
+      "stream": 7,
+      "us": 1501.499,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 5308416,
+      "stream": 7,
+      "us": 189.791,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 21233664,
+      "stream": 7,
+      "us": 831.934,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2654208,
+      "stream": 7,
+      "us": 111.68,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 588,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 44184,
+      "stream": 7,
+      "us": 1.536,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1572,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 40894464,
+      "stream": 7,
+      "us": 1449.66,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 5111808,
+      "stream": 7,
+      "us": 187.712,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 20447232,
+      "stream": 7,
+      "us": 797.821,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2555904,
+      "stream": 7,
+      "us": 107.04,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 708,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 23160,
+      "stream": 7,
+      "us": 0.929,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1836,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 37748736,
+      "stream": 7,
+      "us": 1362.524,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4718592,
+      "stream": 7,
+      "us": 170.239,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 18874368,
+      "stream": 7,
+      "us": 740.19,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2359296,
+      "stream": 7,
+      "us": 107.327,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 468,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 43032,
+      "stream": 7,
+      "us": 1.505,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1632,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 39321600,
+      "stream": 7,
+      "us": 1396.252,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4915200,
+      "stream": 7,
+      "us": 175.647,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 19660800,
+      "stream": 7,
+      "us": 768.222,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2457600,
+      "stream": 7,
+      "us": 101.535,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 696,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 47448,
+      "stream": 7,
+      "us": 1.632,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1440,
+      "stream": 7,
+      "us": 0.321,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 37748736,
+      "stream": 7,
+      "us": 1349.148,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4718592,
+      "stream": 7,
+      "us": 170.08,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 18874368,
+      "stream": 7,
+      "us": 749.054,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2359296,
+      "stream": 7,
+      "us": 98.56,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 732,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 37016,
+      "stream": 7,
+      "us": 1.312,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1608,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 36175872,
+      "stream": 7,
+      "us": 1300.092,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4521984,
+      "stream": 7,
+      "us": 186.911,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 18087936,
+      "stream": 7,
+      "us": 698.43,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2260992,
+      "stream": 7,
+      "us": 93.568,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 612,
+      "stream": 7,
+      "us": 0.287,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 27472,
+      "stream": 7,
+      "us": 1.056,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1800,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 39321600,
+      "stream": 7,
+      "us": 1403.388,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4915200,
+      "stream": 7,
+      "us": 194.944,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 19660800,
+      "stream": 7,
+      "us": 766.557,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2457600,
+      "stream": 7,
+      "us": 123.552,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 540,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 26320,
+      "stream": 7,
+      "us": 1.024,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1764,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 40894464,
+      "stream": 7,
+      "us": 1466.971,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 5111808,
+      "stream": 7,
+      "us": 183.135,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 20447232,
+      "stream": 7,
+      "us": 806.462,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2555904,
+      "stream": 7,
+      "us": 106.847,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 552,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 34288,
+      "stream": 7,
+      "us": 1.248,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1764,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 39321600,
+      "stream": 7,
+      "us": 1420.699,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4915200,
+      "stream": 7,
+      "us": 176.159,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 19660800,
+      "stream": 7,
+      "us": 785.886,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2457600,
+      "stream": 7,
+      "us": 106.784,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 600,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 16928,
+      "stream": 7,
+      "us": 0.768,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1956,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 36175872,
+      "stream": 7,
+      "us": 1298.46,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4521984,
+      "stream": 7,
+      "us": 160.767,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 18087936,
+      "stream": 7,
+      "us": 698.558,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2260992,
+      "stream": 7,
+      "us": 93.152,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 372,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 24888,
+      "stream": 7,
+      "us": 0.992,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1932,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 47185920,
+      "stream": 7,
+      "us": 1678.395,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 5898240,
+      "stream": 7,
+      "us": 209.119,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 23592960,
+      "stream": 7,
+      "us": 881.981,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2949120,
+      "stream": 7,
+      "us": 120.768,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 540,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 39648,
+      "stream": 7,
+      "us": 1.408,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1668,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 34603008,
+      "stream": 7,
+      "us": 1242.78,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4325376,
+      "stream": 7,
+      "us": 175.551,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 17301504,
+      "stream": 7,
+      "us": 671.358,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2162688,
+      "stream": 7,
+      "us": 88.671,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 588,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 28784,
+      "stream": 7,
+      "us": 1.088,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1800,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 45613056,
+      "stream": 7,
+      "us": 1614.619,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 5701632,
+      "stream": 7,
+      "us": 220.255,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 22806528,
+      "stream": 7,
+      "us": 888.03,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2850816,
+      "stream": 7,
+      "us": 131.199,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 540,
+      "stream": 7,
+      "us": 0.287,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 33960,
+      "stream": 7,
+      "us": 1.248,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1776,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 39321600,
+      "stream": 7,
+      "us": 1402.844,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4915200,
+      "stream": 7,
+      "us": 179.071,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 19660800,
+      "stream": 7,
+      "us": 780.446,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2457600,
+      "stream": 7,
+      "us": 103.392,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 576,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 30624,
+      "stream": 7,
+      "us": 1.152,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1704,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 40894464,
+      "stream": 7,
+      "us": 1455.995,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 5111808,
+      "stream": 7,
+      "us": 188.607,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 20447232,
+      "stream": 7,
+      "us": 800.83,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2555904,
+      "stream": 7,
+      "us": 106.399,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 540,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 29272,
+      "stream": 7,
+      "us": 1.12,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1728,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 40894464,
+      "stream": 7,
+      "us": 1469.915,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 5111808,
+      "stream": 7,
+      "us": 184.352,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 20447232,
+      "stream": 7,
+      "us": 800.926,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2555904,
+      "stream": 7,
+      "us": 106.752,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 564,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 40096,
+      "stream": 7,
+      "us": 1.408,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1644,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 37748736,
+      "stream": 7,
+      "us": 1363.003,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4718592,
+      "stream": 7,
+      "us": 185.279,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 18874368,
+      "stream": 7,
+      "us": 730.334,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2359296,
+      "stream": 7,
+      "us": 96.192,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 672,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 28256,
+      "stream": 7,
+      "us": 1.087,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1800,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 37748736,
+      "stream": 7,
+      "us": 1348.891,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4718592,
+      "stream": 7,
+      "us": 173.024,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 18874368,
+      "stream": 7,
+      "us": 750.686,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2359296,
+      "stream": 7,
+      "us": 98.016,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 516,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 27656,
+      "stream": 7,
+      "us": 1.056,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1800,
+      "stream": 7,
+      "us": 0.319,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 39321600,
+      "stream": 7,
+      "us": 1403.963,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4915200,
+      "stream": 7,
+      "us": 195.328,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 19660800,
+      "stream": 7,
+      "us": 769.182,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2457600,
+      "stream": 7,
+      "us": 101.536,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 480,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 39152,
+      "stream": 7,
+      "us": 1.408,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1728,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 34603008,
+      "stream": 7,
+      "us": 1263.708,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4325376,
+      "stream": 7,
+      "us": 163.519,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 17301504,
+      "stream": 7,
+      "us": 690.142,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2162688,
+      "stream": 7,
+      "us": 89.312,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 612,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 29792,
+      "stream": 7,
+      "us": 1.152,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1788,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 45613056,
+      "stream": 7,
+      "us": 1621.275,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 5701632,
+      "stream": 7,
+      "us": 204.255,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 22806528,
+      "stream": 7,
+      "us": 881.213,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2850816,
+      "stream": 7,
+      "us": 117.952,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 576,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 39376,
+      "stream": 7,
+      "us": 1.408,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1668,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 44040192,
+      "stream": 7,
+      "us": 1562.139,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 5505024,
+      "stream": 7,
+      "us": 197.919,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 22020096,
+      "stream": 7,
+      "us": 843.741,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2752512,
+      "stream": 7,
+      "us": 132.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 708,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 29576,
+      "stream": 7,
+      "us": 1.151,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1860,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 45613056,
+      "stream": 7,
+      "us": 1623.483,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 5701632,
+      "stream": 7,
+      "us": 204.671,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 22806528,
+      "stream": 7,
+      "us": 894.749,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2850816,
+      "stream": 7,
+      "us": 118.432,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 564,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 34832,
+      "stream": 7,
+      "us": 1.28,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1716,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 40894464,
+      "stream": 7,
+      "us": 1447.739,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 5111808,
+      "stream": 7,
+      "us": 200.192,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 20447232,
+      "stream": 7,
+      "us": 795.645,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2555904,
+      "stream": 7,
+      "us": 106.56,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 624,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 36816,
+      "stream": 7,
+      "us": 1.312,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1716,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 42467328,
+      "stream": 7,
+      "us": 1507.707,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 5308416,
+      "stream": 7,
+      "us": 189.664,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 21233664,
+      "stream": 7,
+      "us": 837.405,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2654208,
+      "stream": 7,
+      "us": 110.08,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 660,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 46392,
+      "stream": 7,
+      "us": 1.6,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1572,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 42467328,
+      "stream": 7,
+      "us": 1503.899,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 5308416,
+      "stream": 7,
+      "us": 205.247,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 21233664,
+      "stream": 7,
+      "us": 820.733,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2654208,
+      "stream": 7,
+      "us": 109.952,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 756,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 48040,
+      "stream": 7,
+      "us": 1.664,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1512,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 45613056,
+      "stream": 7,
+      "us": 1614.587,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 5701632,
+      "stream": 7,
+      "us": 206.687,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 22806528,
+      "stream": 7,
+      "us": 890.845,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2850816,
+      "stream": 7,
+      "us": 119.04,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 780,
+      "stream": 7,
+      "us": 0.287,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 28192,
+      "stream": 7,
+      "us": 1.088,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1692,
+      "stream": 7,
+      "us": 0.319,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 39321600,
+      "stream": 7,
+      "us": 1413.788,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4915200,
+      "stream": 7,
+      "us": 178.655,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 19660800,
+      "stream": 7,
+      "us": 774.622,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2457600,
+      "stream": 7,
+      "us": 102.719,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 516,
+      "stream": 7,
+      "us": 0.289,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 33752,
+      "stream": 7,
+      "us": 1.248,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1632,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 37748736,
+      "stream": 7,
+      "us": 1367.291,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4718592,
+      "stream": 7,
+      "us": 175.104,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 18874368,
+      "stream": 7,
+      "us": 734.685,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2359296,
+      "stream": 7,
+      "us": 95.776,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 588,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 35296,
+      "stream": 7,
+      "us": 1.28,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1572,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 37748736,
+      "stream": 7,
+      "us": 1377.435,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4718592,
+      "stream": 7,
+      "us": 173.728,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 18874368,
+      "stream": 7,
+      "us": 750.205,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2359296,
+      "stream": 7,
+      "us": 96.736,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 576,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 43528,
+      "stream": 7,
+      "us": 1.536,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1512,
+      "stream": 7,
+      "us": 0.289,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 37748736,
+      "stream": 7,
+      "us": 1359.611,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4718592,
+      "stream": 7,
+      "us": 176.224,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 18874368,
+      "stream": 7,
+      "us": 733.245,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2359296,
+      "stream": 7,
+      "us": 97.76,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 672,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 30104,
+      "stream": 7,
+      "us": 1.153,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1704,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 39321600,
+      "stream": 7,
+      "us": 1420.443,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4915200,
+      "stream": 7,
+      "us": 177.952,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 19660800,
+      "stream": 7,
+      "us": 774.781,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2457600,
+      "stream": 7,
+      "us": 101.12,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 516,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 28632,
+      "stream": 7,
+      "us": 1.088,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1680,
+      "stream": 7,
+      "us": 0.352,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 42467328,
+      "stream": 7,
+      "us": 1518.299,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 5308416,
+      "stream": 7,
+      "us": 197.759,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 21233664,
+      "stream": 7,
+      "us": 822.685,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2654208,
+      "stream": 7,
+      "us": 116.736,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 516,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 47184,
+      "stream": 7,
+      "us": 1.632,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 1488,
+      "stream": 7,
+      "us": 0.319,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 40894464,
+      "stream": 7,
+      "us": 1467.035,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 5111808,
+      "stream": 7,
+      "us": 187.999,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 20447232,
+      "stream": 7,
+      "us": 792.382,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2555904,
+      "stream": 7,
+      "us": 106.368,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 732,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     }
+    ],
+    "side": {
+     "n": 0,
+     "bytes": 0,
+     "us": 0,
+     "overlap_us": 0
+    },
+    "small": [
+     {
+      "bytes": 29472,
+      "us": 1.248,
+      "wait_us": 0.26953125
+     },
+     {
+      "bytes": 1680,
+      "us": 0.352,
+      "wait_us": 1.3759765625
+     },
+     {
+      "bytes": 480,
+      "us": 0.256,
+      "wait_us": 1.6845703125
+     },
+     {
+      "bytes": 35808,
+      "us": 1.44,
+      "wait_us": -0.0244140625
+     },
+     {
+      "bytes": 1632,
+      "us": 0.32,
+      "wait_us": 1.1572265625
+     },
+     {
+      "bytes": 600,
+      "us": 0.288,
+      "wait_us": 1.697265625
+     },
+     {
+      "bytes": 31664,
+      "us": 1.344,
+      "wait_us": 0.35546875
+     },
+     {
+      "bytes": 1680,
+      "us": 0.32,
+      "wait_us": 0.998046875
+     },
+     {
+      "bytes": 564,
+      "us": 0.321,
+      "wait_us": 1.66796875
+     },
+     {
+      "bytes": 29064,
+      "us": 1.216,
+      "wait_us": -0.5400390625
+     },
+     {
+      "bytes": 1704,
+      "us": 0.32,
+      "wait_us": 1.3583984375
+     },
+     {
+      "bytes": 516,
+      "us": 0.256,
+      "wait_us": 1.6953125
+     },
+     {
+      "bytes": 20752,
+      "us": 0.992,
+      "wait_us": -0.40625
+     },
+     {
+      "bytes": 1812,
+      "us": 0.288,
+      "wait_us": 1.0361328125
+     },
+     {
+      "bytes": 444,
+      "us": 0.256,
+      "wait_us": 1.705078125
+     },
+     {
+      "bytes": 34696,
+      "us": 1.408,
+      "wait_us": -0.4677734375
+     },
+     {
+      "bytes": 1692,
+      "us": 0.32,
+      "wait_us": 0.337890625
+     },
+     {
+      "bytes": 588,
+      "us": 0.288,
+      "wait_us": 1.2138671875
+     },
+     {
+      "bytes": 45344,
+      "us": 1.76,
+      "wait_us": 0.3955078125
+     },
+     {
+      "bytes": 1488,
+      "us": 0.321,
+      "wait_us": 1.1962890625
+     },
+     {
+      "bytes": 744,
+      "us": 0.288,
+      "wait_us": 1.6552734375
+     },
+     {
+      "bytes": 45584,
+      "us": 1.792,
+      "wait_us": 1.283203125
+     },
+     {
+      "bytes": 1584,
+      "us": 0.32,
+      "wait_us": 1.2529296875
+     },
+     {
+      "bytes": 684,
+      "us": 0.288,
+      "wait_us": 1.716796875
+     },
+     {
+      "bytes": 29392,
+      "us": 1.248,
+      "wait_us": 0.2802734375
+     },
+     {
+      "bytes": 1740,
+      "us": 0.32,
+      "wait_us": 1.26953125
+     },
+     {
+      "bytes": 516,
+      "us": 0.256,
+      "wait_us": 1.6806640625
+     },
+     {
+      "bytes": 54856,
+      "us": 2.08,
+      "wait_us": 0.74609375
+     },
+     {
+      "bytes": 1416,
+      "us": 0.32,
+      "wait_us": 1.029296875
+     },
+     {
+      "bytes": 804,
+      "us": 0.288,
+      "wait_us": 1.5732421875
+     },
+     {
+      "bytes": 29376,
+      "us": 1.12,
+      "wait_us": -1.0771484375
+     },
+     {
+      "bytes": 1752,
+      "us": 0.32,
+      "wait_us": 1.3369140625
+     },
+     {
+      "bytes": 564,
+      "us": 0.288,
+      "wait_us": 1.5693359375
+     },
+     {
+      "bytes": 39184,
+      "us": 1.408,
+      "wait_us": -0.4443359375
+     },
+     {
+      "bytes": 1620,
+      "us": 0.32,
+      "wait_us": 1.2548828125
+     },
+     {
+      "bytes": 684,
+      "us": 0.288,
+      "wait_us": 1.412109375
+     },
+     {
+      "bytes": 32760,
+      "us": 1.216,
+      "wait_us": -1.82421875
+     },
+     {
+      "bytes": 1764,
+      "us": 0.32,
+      "wait_us": 0.7177734375
+     },
+     {
+      "bytes": 576,
+      "us": 0.288,
+      "wait_us": 1.4404296875
+     },
+     {
+      "bytes": 44760,
+      "us": 1.568,
+      "wait_us": -1.4990234375
+     },
+     {
+      "bytes": 1524,
+      "us": 0.32,
+      "wait_us": 0.8369140625
+     },
+     {
+      "bytes": 696,
+      "us": 0.288,
+      "wait_us": 1.65625
+     },
+     {
+      "bytes": 30440,
+      "us": 1.152,
+      "wait_us": -2.8251953125
+     },
+     {
+      "bytes": 1740,
+      "us": 0.32,
+      "wait_us": 1.337890625
+     },
+     {
+      "bytes": 588,
+      "us": 0.288,
+      "wait_us": 1.78125
+     },
+     {
+      "bytes": 44184,
+      "us": 1.536,
+      "wait_us": -1.2783203125
+     },
+     {
+      "bytes": 1572,
+      "us": 0.32,
+      "wait_us": 0.939453125
+     },
+     {
+      "bytes": 708,
+      "us": 0.288,
+      "wait_us": 1.564453125
+     },
+     {
+      "bytes": 23160,
+      "us": 0.929,
+      "wait_us": -2.1796875
+     },
+     {
+      "bytes": 1836,
+      "us": 0.32,
+      "wait_us": 0.8427734375
+     },
+     {
+      "bytes": 468,
+      "us": 0.288,
+      "wait_us": 1.63671875
+     },
+     {
+      "bytes": 43032,
+      "us": 1.505,
+      "wait_us": -2.9345703125
+     },
+     {
+      "bytes": 1632,
+      "us": 0.32,
+      "wait_us": 0.76171875
+     },
+     {
+      "bytes": 696,
+      "us": 0.288,
+      "wait_us": 1.6220703125
+     },
+     {
+      "bytes": 47448,
+      "us": 1.632,
+      "wait_us": -1.166015625
+     },
+     {
+      "bytes": 1440,
+      "us": 0.321,
+      "wait_us": 0.73828125
+     },
+     {
+      "bytes": 732,
+      "us": 0.288,
+      "wait_us": 1.7099609375
+     },
+     {
+      "bytes": 37016,
+      "us": 1.312,
+      "wait_us": -1.673828125
+     },
+     {
+      "bytes": 1608,
+      "us": 0.288,
+      "wait_us": 0.8115234375
+     },
+     {
+      "bytes": 612,
+      "us": 0.287,
+      "wait_us": 1.7197265625
+     },
+     {
+      "bytes": 27472,
+      "us": 1.056,
+      "wait_us": -1.5029296875
+     },
+     {
+      "bytes": 1800,
+      "us": 0.288,
+      "wait_us": 1.0888671875
+     },
+     {
+      "bytes": 540,
+      "us": 0.288,
+      "wait_us": 1.4716796875
+     },
+     {
+      "bytes": 26320,
+      "us": 1.024,
+      "wait_us": -1.7392578125
+     },
+     {
+      "bytes": 1764,
+      "us": 0.32,
+      "wait_us": 0.8330078125
+     },
+     {
+      "bytes": 552,
+      "us": 0.288,
+      "wait_us": 1.5078125
+     },
+     {
+      "bytes": 34288,
+      "us": 1.248,
+      "wait_us": -0.96484375
+     },
+     {
+      "bytes": 1764,
+      "us": 0.32,
+      "wait_us": 1.1279296875
+     },
+     {
+      "bytes": 600,
+      "us": 0.288,
+      "wait_us": 1.619140625
+     },
+     {
+      "bytes": 16928,
+      "us": 0.768,
+      "wait_us": -1.6171875
+     },
+     {
+      "bytes": 1956,
+      "us": 0.32,
+      "wait_us": 0.8076171875
+     },
+     {
+      "bytes": 372,
+      "us": 0.288,
+      "wait_us": 1.5830078125
+     },
+     {
+      "bytes": 24888,
+      "us": 0.992,
+      "wait_us": -1.1220703125
+     },
+     {
+      "bytes": 1932,
+      "us": 0.32,
+      "wait_us": 0.494140625
+     },
+     {
+      "bytes": 540,
+      "us": 0.288,
+      "wait_us": 1.1474609375
+     },
+     {
+      "bytes": 39648,
+      "us": 1.408,
+      "wait_us": -0.2861328125
+     },
+     {
+      "bytes": 1668,
+      "us": 0.32,
+      "wait_us": 0.9814453125
+     },
+     {
+      "bytes": 588,
+      "us": 0.288,
+      "wait_us": 1.640625
+     },
+     {
+      "bytes": 28784,
+      "us": 1.088,
+      "wait_us": -1.89453125
+     },
+     {
+      "bytes": 1800,
+      "us": 0.32,
+      "wait_us": 0.9423828125
+     },
+     {
+      "bytes": 540,
+      "us": 0.287,
+      "wait_us": 1.669921875
+     },
+     {
+      "bytes": 33960,
+      "us": 1.248,
+      "wait_us": -1.0927734375
+     },
+     {
+      "bytes": 1776,
+      "us": 0.32,
+      "wait_us": 1.125
+     },
+     {
+      "bytes": 576,
+      "us": 0.288,
+      "wait_us": 1.6064453125
+     },
+     {
+      "bytes": 30624,
+      "us": 1.152,
+      "wait_us": -2.015625
+     },
+     {
+      "bytes": 1704,
+      "us": 0.32,
+      "wait_us": 0.7880859375
+     },
+     {
+      "bytes": 540,
+      "us": 0.288,
+      "wait_us": 1.625
+     },
+     {
+      "bytes": 29272,
+      "us": 1.12,
+      "wait_us": -2.2578125
+     },
+     {
+      "bytes": 1728,
+      "us": 0.32,
+      "wait_us": 0.849609375
+     },
+     {
+      "bytes": 564,
+      "us": 0.288,
+      "wait_us": 1.4833984375
+     },
+     {
+      "bytes": 40096,
+      "us": 1.408,
+      "wait_us": -1.2958984375
+     },
+     {
+      "bytes": 1644,
+      "us": 0.32,
+      "wait_us": 0.962890625
+     },
+     {
+      "bytes": 672,
+      "us": 0.288,
+      "wait_us": 1.470703125
+     },
+     {
+      "bytes": 28256,
+      "us": 1.087,
+      "wait_us": -0.962890625
+     },
+     {
+      "bytes": 1800,
+      "us": 0.32,
+      "wait_us": 0.9951171875
+     },
+     {
+      "bytes": 516,
+      "us": 0.288,
+      "wait_us": 1.640625
+     },
+     {
+      "bytes": 27656,
+      "us": 1.056,
+      "wait_us": -0.921875
+     },
+     {
+      "bytes": 1800,
+      "us": 0.319,
+      "wait_us": 0.986328125
+     },
+     {
+      "bytes": 480,
+      "us": 0.288,
+      "wait_us": 1.595703125
+     },
+     {
+      "bytes": 39152,
+      "us": 1.408,
+      "wait_us": -0.9169921875
+     },
+     {
+      "bytes": 1728,
+      "us": 0.32,
+      "wait_us": 0.986328125
+     },
+     {
+      "bytes": 612,
+      "us": 0.288,
+      "wait_us": 1.630859375
+     },
+     {
+      "bytes": 29792,
+      "us": 1.152,
+      "wait_us": -1.4697265625
+     },
+     {
+      "bytes": 1788,
+      "us": 0.32,
+      "wait_us": 0.6240234375
+     },
+     {
+      "bytes": 576,
+      "us": 0.288,
+      "wait_us": 1.5703125
+     },
+     {
+      "bytes": 39376,
+      "us": 1.408,
+      "wait_us": -1.912109375
+     },
+     {
+      "bytes": 1668,
+      "us": 0.32,
+      "wait_us": 1.0302734375
+     },
+     {
+      "bytes": 708,
+      "us": 0.288,
+      "wait_us": 1.7265625
+     },
+     {
+      "bytes": 29576,
+      "us": 1.151,
+      "wait_us": -1.748046875
+     },
+     {
+      "bytes": 1860,
+      "us": 0.32,
+      "wait_us": 1.052734375
+     },
+     {
+      "bytes": 564,
+      "us": 0.288,
+      "wait_us": 1.59375
+     },
+     {
+      "bytes": 34832,
+      "us": 1.28,
+      "wait_us": -2.353515625
+     },
+     {
+      "bytes": 1716,
+      "us": 0.32,
+      "wait_us": 1.1337890625
+     },
+     {
+      "bytes": 624,
+      "us": 0.288,
+      "wait_us": 1.5859375
+     },
+     {
+      "bytes": 36816,
+      "us": 1.312,
+      "wait_us": -0.5009765625
+     },
+     {
+      "bytes": 1716,
+      "us": 0.32,
+      "wait_us": 0.2099609375
+     },
+     {
+      "bytes": 660,
+      "us": 0.288,
+      "wait_us": 1.6435546875
+     },
+     {
+      "bytes": 46392,
+      "us": 1.6,
+      "wait_us": -1.5048828125
+     },
+     {
+      "bytes": 1572,
+      "us": 0.32,
+      "wait_us": 0.9267578125
+     },
+     {
+      "bytes": 756,
+      "us": 0.32,
+      "wait_us": 1.6259765625
+     },
+     {
+      "bytes": 48040,
+      "us": 1.664,
+      "wait_us": -1.09765625
+     },
+     {
+      "bytes": 1512,
+      "us": 0.32,
+      "wait_us": 0.6630859375
+     },
+     {
+      "bytes": 780,
+      "us": 0.287,
+      "wait_us": 1.654296875
+     },
+     {
+      "bytes": 28192,
+      "us": 1.088,
+      "wait_us": -2.404296875
+     },
+     {
+      "bytes": 1692,
+      "us": 0.319,
+      "wait_us": 0.86328125
+     },
+     {
+      "bytes": 516,
+      "us": 0.289,
+      "wait_us": 1.669921875
+     },
+     {
+      "bytes": 33752,
+      "us": 1.248,
+      "wait_us": -1.66015625
+     },
+     {
+      "bytes": 1632,
+      "us": 0.32,
+      "wait_us": 0.7529296875
+     },
+     {
+      "bytes": 588,
+      "us": 0.288,
+      "wait_us": 1.5712890625
+     },
+     {
+      "bytes": 35296,
+      "us": 1.28,
+      "wait_us": -0.21875
+     },
+     {
+      "bytes": 1572,
+      "us": 0.32,
+      "wait_us": 0.951171875
+     },
+     {
+      "bytes": 576,
+      "us": 0.288,
+      "wait_us": 1.6171875
+     },
+     {
+      "bytes": 43528,
+      "us": 1.536,
+      "wait_us": -1.6748046875
+     },
+     {
+      "bytes": 1512,
+      "us": 0.289,
+      "wait_us": 0.9306640625
+     },
+     {
+      "bytes": 672,
+      "us": 0.32,
+      "wait_us": 1.556640625
+     },
+     {
+      "bytes": 30104,
+      "us": 1.153,
+      "wait_us": -1.552734375
+     },
+     {
+      "bytes": 1704,
+      "us": 0.288,
+      "wait_us": 0.7939453125
+     },
+     {
+      "bytes": 516,
+      "us": 0.288,
+      "wait_us": 1.599609375
+     },
+     {
+      "bytes": 28632,
+      "us": 1.088,
+      "wait_us": -0.95703125
+     },
+     {
+      "bytes": 1680,
+      "us": 0.352,
+      "wait_us": 0.939453125
+     },
+     {
+      "bytes": 516,
+      "us": 0.288,
+      "wait_us": 1.5595703125
+     },
+     {
+      "bytes": 47184,
+      "us": 1.632,
+      "wait_us": -1.0771484375
+     },
+     {
+      "bytes": 1488,
+      "us": 0.319,
+      "wait_us": 1.0126953125
+     },
+     {
+      "bytes": 732,
+      "us": 0.32,
+      "wait_us": 1.5986328125
+     }
+    ],
+    "small_waits_us": {
+     "n": 144,
+     "matched": 144,
+     "median": 0.97216796875,
+     "max": 1.78125,
+     "total": 68.3779296875
+    }
+   },
+   "wall_ms": 632.224124,
+   "peak_allocated": 16158331392,
+   "first_token": 16,
+   "logits_sha256": "9376daf799df7556de8e275ba15a387fc1b7554045b6d5f16851eac9e8b0a31e",
+   "logits_dtype": "torch.bfloat16",
+   "seq_len": 2048,
+   "after": {
+    "held": 48,
+    "gained": 0
+   },
+   "staging": {
+    "gathered": 48,
+    "staged": 48,
+    "early": 0,
+    "copies": 192,
+    "bytes": 3240787968,
+    "experts": 1221,
+    "skipped": {
+     "not_gpu_route": 0,
+     "nvme_rows": 0,
+     "grad": 0,
+     "capture": 0,
+     "gptoss": 0,
+     "amort": 0,
+     "oversize": 0,
+     "stale": 0
+    },
+    "stages": 1,
+    "allocated": 1
+   },
+   "gather_ns": [
+    3042204,
+    2796266,
+    2460017,
+    2560848,
+    2422014,
+    2732384,
+    2746131,
+    1967190,
+    2187208,
+    2522696,
+    2622305,
+    2677590,
+    2808199,
+    2612015,
+    2775697,
+    2770176,
+    2502397,
+    2535209,
+    2408990,
+    2329679,
+    2581818,
+    2721694,
+    2578351,
+    2479694,
+    3141102,
+    2482339,
+    3247303,
+    2951751,
+    2918889,
+    2875757,
+    2578893,
+    2502918,
+    2628427,
+    2327595,
+    3171109,
+    3180196,
+    3303059,
+    2965788,
+    2989313,
+    2954707,
+    3206245,
+    2794693,
+    2588831,
+    2495825,
+    2477741,
+    2584804,
+    2874976,
+    2815913
+   ]
+  },
+  {
+   "phase": "profile",
+   "case": "A",
+   "block": "D0",
+   "arm": "early",
+   "round": null,
+   "switch": {
+    "arm": "early",
+    "enable": {
+     "layers": 48,
+     "stages": 1,
+     "mode": "early",
+     "host_bytes": 84934656,
+     "device_bytes": 84934656
+    }
+   },
+   "before": {
+    "tiers": 48,
+    "diet": 48,
+    "gpu_only": 48,
+    "cold_early": 48,
+    "stages": 1,
+    "allocated": 1,
+    "hooks": 0
+   },
+   "error": null,
+   "trace": {
+    "compute_stream": 7,
+    "kernel_us_by_stream": {
+     "7": 285998.5234375
+    },
+    "h2d": [
+     {
+      "bytes": 29472,
+      "stream": 7,
+      "us": 1.12,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 37748736,
+      "stream": 21,
+      "us": 1807.418,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4718592,
+      "stream": 21,
+      "us": 179.679,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 18874368,
+      "stream": 21,
+      "us": 755.038,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2359296,
+      "stream": 21,
+      "us": 97.119,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1680,
+      "stream": 7,
+      "us": 6.752,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 480,
+      "stream": 7,
+      "us": 0.256,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 35808,
+      "stream": 7,
+      "us": 1.312,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 40894464,
+      "stream": 21,
+      "us": 1473.82,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 5111808,
+      "stream": 21,
+      "us": 193.343,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 20447232,
+      "stream": 21,
+      "us": 793.917,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2555904,
+      "stream": 21,
+      "us": 105.407,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1632,
+      "stream": 7,
+      "us": 6.176,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 600,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 31664,
+      "stream": 7,
+      "us": 1.184,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 39321600,
+      "stream": 21,
+      "us": 1435.163,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4915200,
+      "stream": 21,
+      "us": 195.679,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 19660800,
+      "stream": 21,
+      "us": 779.006,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2457600,
+      "stream": 21,
+      "us": 104.0,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1680,
+      "stream": 7,
+      "us": 6.304,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 564,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 29064,
+      "stream": 7,
+      "us": 1.089,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 40894464,
+      "stream": 21,
+      "us": 1473.979,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 5111808,
+      "stream": 21,
+      "us": 202.463,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 20447232,
+      "stream": 21,
+      "us": 805.502,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2555904,
+      "stream": 21,
+      "us": 109.056,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1704,
+      "stream": 7,
+      "us": 6.432,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 516,
+      "stream": 7,
+      "us": 0.289,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 20752,
+      "stream": 7,
+      "us": 0.864,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 39321600,
+      "stream": 21,
+      "us": 1440.091,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4915200,
+      "stream": 21,
+      "us": 199.744,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 19660800,
+      "stream": 21,
+      "us": 782.717,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2457600,
+      "stream": 21,
+      "us": 104.16,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1812,
+      "stream": 7,
+      "us": 6.976,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 444,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 34696,
+      "stream": 7,
+      "us": 1.28,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 42467328,
+      "stream": 21,
+      "us": 1534.683,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 5308416,
+      "stream": 21,
+      "us": 202.879,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 21233664,
+      "stream": 21,
+      "us": 840.925,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2654208,
+      "stream": 21,
+      "us": 112.256,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1692,
+      "stream": 7,
+      "us": 6.465,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 588,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 45344,
+      "stream": 7,
+      "us": 1.6,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 42467328,
+      "stream": 21,
+      "us": 1528.955,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 5308416,
+      "stream": 21,
+      "us": 205.823,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 21233664,
+      "stream": 21,
+      "us": 838.045,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2654208,
+      "stream": 21,
+      "us": 108.992,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1488,
+      "stream": 7,
+      "us": 6.656,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 744,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 45584,
+      "stream": 7,
+      "us": 1.6,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 29884416,
+      "stream": 21,
+      "us": 1133.436,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 3735552,
+      "stream": 21,
+      "us": 154.368,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 14942208,
+      "stream": 21,
+      "us": 593.726,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1867776,
+      "stream": 21,
+      "us": 77.12,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1584,
+      "stream": 7,
+      "us": 6.209,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 684,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 29392,
+      "stream": 7,
+      "us": 1.12,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 36175872,
+      "stream": 21,
+      "us": 1338.012,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4521984,
+      "stream": 21,
+      "us": 183.488,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 18087936,
+      "stream": 21,
+      "us": 699.613,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2260992,
+      "stream": 21,
+      "us": 92.864,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1740,
+      "stream": 7,
+      "us": 6.144,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 516,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 54856,
+      "stream": 7,
+      "us": 1.824,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 40894464,
+      "stream": 21,
+      "us": 1484.283,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 5111808,
+      "stream": 21,
+      "us": 191.2,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 20447232,
+      "stream": 21,
+      "us": 797.182,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2555904,
+      "stream": 21,
+      "us": 105.408,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1416,
+      "stream": 7,
+      "us": 7.36,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 804,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 29376,
+      "stream": 7,
+      "us": 1.12,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 40894464,
+      "stream": 21,
+      "us": 1473.243,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 5111808,
+      "stream": 21,
+      "us": 195.071,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 20447232,
+      "stream": 21,
+      "us": 787.678,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2555904,
+      "stream": 21,
+      "us": 109.695,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1752,
+      "stream": 7,
+      "us": 6.048,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 564,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 39184,
+      "stream": 7,
+      "us": 1.376,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 42467328,
+      "stream": 21,
+      "us": 1514.299,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 5308416,
+      "stream": 21,
+      "us": 194.943,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 21233664,
+      "stream": 21,
+      "us": 823.933,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2654208,
+      "stream": 21,
+      "us": 109.312,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1620,
+      "stream": 7,
+      "us": 6.144,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 684,
+      "stream": 7,
+      "us": 0.256,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 32760,
+      "stream": 7,
+      "us": 1.216,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 37748736,
+      "stream": 21,
+      "us": 1384.603,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4718592,
+      "stream": 21,
+      "us": 181.12,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 18874368,
+      "stream": 21,
+      "us": 754.397,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2359296,
+      "stream": 21,
+      "us": 96.192,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1764,
+      "stream": 7,
+      "us": 6.72,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 576,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 44760,
+      "stream": 7,
+      "us": 1.568,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 39321600,
+      "stream": 21,
+      "us": 1437.467,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4915200,
+      "stream": 21,
+      "us": 185.792,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 19660800,
+      "stream": 21,
+      "us": 763.453,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2457600,
+      "stream": 21,
+      "us": 100.768,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1524,
+      "stream": 7,
+      "us": 6.144,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 696,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 30440,
+      "stream": 7,
+      "us": 1.152,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 42467328,
+      "stream": 21,
+      "us": 1521.019,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 5308416,
+      "stream": 21,
+      "us": 196.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 21233664,
+      "stream": 21,
+      "us": 825.534,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2654208,
+      "stream": 21,
+      "us": 109.376,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1740,
+      "stream": 7,
+      "us": 6.144,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 588,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 44184,
+      "stream": 7,
+      "us": 1.568,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 40894464,
+      "stream": 21,
+      "us": 1475.259,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 5111808,
+      "stream": 21,
+      "us": 186.464,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 20447232,
+      "stream": 21,
+      "us": 790.173,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2555904,
+      "stream": 21,
+      "us": 107.968,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1572,
+      "stream": 7,
+      "us": 6.112,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 708,
+      "stream": 7,
+      "us": 0.287,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 23160,
+      "stream": 7,
+      "us": 0.96,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 37748736,
+      "stream": 21,
+      "us": 1383.291,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4718592,
+      "stream": 21,
+      "us": 191.711,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 18874368,
+      "stream": 21,
+      "us": 733.277,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2359296,
+      "stream": 21,
+      "us": 95.776,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1836,
+      "stream": 7,
+      "us": 6.72,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 468,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 43032,
+      "stream": 7,
+      "us": 1.504,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 39321600,
+      "stream": 21,
+      "us": 1424.667,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4915200,
+      "stream": 21,
+      "us": 186.751,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 19660800,
+      "stream": 21,
+      "us": 752.03,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2457600,
+      "stream": 21,
+      "us": 101.183,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1632,
+      "stream": 7,
+      "us": 7.328,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 696,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 47448,
+      "stream": 7,
+      "us": 1.664,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 37748736,
+      "stream": 21,
+      "us": 1386.716,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4718592,
+      "stream": 21,
+      "us": 181.919,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 18874368,
+      "stream": 21,
+      "us": 727.198,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2359296,
+      "stream": 21,
+      "us": 103.008,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1440,
+      "stream": 7,
+      "us": 6.367,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 732,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 37016,
+      "stream": 7,
+      "us": 1.312,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 36175872,
+      "stream": 21,
+      "us": 1329.34,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4521984,
+      "stream": 21,
+      "us": 182.431,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 18087936,
+      "stream": 21,
+      "us": 708.51,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2260992,
+      "stream": 21,
+      "us": 93.087,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1608,
+      "stream": 7,
+      "us": 6.752,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 612,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 27472,
+      "stream": 7,
+      "us": 1.056,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 39321600,
+      "stream": 21,
+      "us": 1424.444,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4915200,
+      "stream": 21,
+      "us": 188.639,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 19660800,
+      "stream": 21,
+      "us": 772.958,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2457600,
+      "stream": 21,
+      "us": 101.855,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1800,
+      "stream": 7,
+      "us": 6.368,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 540,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 26320,
+      "stream": 7,
+      "us": 1.024,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 40894464,
+      "stream": 21,
+      "us": 1486.011,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 5111808,
+      "stream": 21,
+      "us": 197.151,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 20447232,
+      "stream": 21,
+      "us": 783.39,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2555904,
+      "stream": 21,
+      "us": 105.76,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1764,
+      "stream": 7,
+      "us": 6.112,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 552,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 34288,
+      "stream": 7,
+      "us": 1.248,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 39321600,
+      "stream": 21,
+      "us": 1416.731,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4915200,
+      "stream": 21,
+      "us": 205.376,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 19660800,
+      "stream": 21,
+      "us": 763.326,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2457600,
+      "stream": 21,
+      "us": 108.928,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1764,
+      "stream": 7,
+      "us": 6.56,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 600,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 16928,
+      "stream": 7,
+      "us": 0.768,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 36175872,
+      "stream": 21,
+      "us": 1324.348,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4521984,
+      "stream": 21,
+      "us": 179.839,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 18087936,
+      "stream": 21,
+      "us": 707.134,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2260992,
+      "stream": 21,
+      "us": 92.0,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1956,
+      "stream": 7,
+      "us": 6.848,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 372,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 24888,
+      "stream": 7,
+      "us": 0.992,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 47185920,
+      "stream": 21,
+      "us": 1684.891,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 5898240,
+      "stream": 21,
+      "us": 211.936,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 23592960,
+      "stream": 21,
+      "us": 926.781,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2949120,
+      "stream": 21,
+      "us": 122.015,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1932,
+      "stream": 7,
+      "us": 6.176,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 540,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 39648,
+      "stream": 7,
+      "us": 1.44,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 34603008,
+      "stream": 21,
+      "us": 1307.324,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4325376,
+      "stream": 21,
+      "us": 174.431,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 17301504,
+      "stream": 21,
+      "us": 675.902,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2162688,
+      "stream": 21,
+      "us": 89.056,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1668,
+      "stream": 7,
+      "us": 6.688,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 588,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 28784,
+      "stream": 7,
+      "us": 1.087,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 45613056,
+      "stream": 21,
+      "us": 1624.027,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 5701632,
+      "stream": 21,
+      "us": 207.455,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 22806528,
+      "stream": 21,
+      "us": 869.533,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2850816,
+      "stream": 21,
+      "us": 118.592,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1800,
+      "stream": 7,
+      "us": 6.144,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 540,
+      "stream": 7,
+      "us": 0.256,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 33960,
+      "stream": 7,
+      "us": 1.248,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 39321600,
+      "stream": 21,
+      "us": 1420.284,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4915200,
+      "stream": 21,
+      "us": 184.255,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 19660800,
+      "stream": 21,
+      "us": 764.798,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2457600,
+      "stream": 21,
+      "us": 103.455,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1776,
+      "stream": 7,
+      "us": 6.272,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 576,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 30624,
+      "stream": 7,
+      "us": 1.152,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 40894464,
+      "stream": 21,
+      "us": 1479.548,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 5111808,
+      "stream": 21,
+      "us": 191.647,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 20447232,
+      "stream": 21,
+      "us": 790.525,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2555904,
+      "stream": 21,
+      "us": 105.76,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1704,
+      "stream": 7,
+      "us": 6.111,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 540,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 29272,
+      "stream": 7,
+      "us": 1.119,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 40894464,
+      "stream": 21,
+      "us": 1491.099,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 5111808,
+      "stream": 21,
+      "us": 188.191,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 20447232,
+      "stream": 21,
+      "us": 803.645,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2555904,
+      "stream": 21,
+      "us": 107.008,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1728,
+      "stream": 7,
+      "us": 6.08,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 564,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 40096,
+      "stream": 7,
+      "us": 1.44,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 37748736,
+      "stream": 21,
+      "us": 1372.604,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4718592,
+      "stream": 21,
+      "us": 184.735,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 18874368,
+      "stream": 21,
+      "us": 735.486,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2359296,
+      "stream": 21,
+      "us": 96.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1644,
+      "stream": 7,
+      "us": 6.112,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 672,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 28256,
+      "stream": 7,
+      "us": 1.088,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 37748736,
+      "stream": 21,
+      "us": 1370.588,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4718592,
+      "stream": 21,
+      "us": 183.583,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 18874368,
+      "stream": 21,
+      "us": 753.63,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2359296,
+      "stream": 21,
+      "us": 96.671,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1800,
+      "stream": 7,
+      "us": 6.688,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 516,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 27656,
+      "stream": 7,
+      "us": 1.056,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 39321600,
+      "stream": 21,
+      "us": 1431.483,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4915200,
+      "stream": 21,
+      "us": 181.599,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 19660800,
+      "stream": 21,
+      "us": 771.933,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2457600,
+      "stream": 21,
+      "us": 101.248,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1800,
+      "stream": 7,
+      "us": 7.072,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 480,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 39152,
+      "stream": 7,
+      "us": 1.408,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 34603008,
+      "stream": 21,
+      "us": 1269.467,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4325376,
+      "stream": 21,
+      "us": 174.879,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 17301504,
+      "stream": 21,
+      "us": 679.422,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2162688,
+      "stream": 21,
+      "us": 88.543,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1728,
+      "stream": 7,
+      "us": 6.08,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 612,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 29792,
+      "stream": 7,
+      "us": 1.12,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 45613056,
+      "stream": 21,
+      "us": 1628.379,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 5701632,
+      "stream": 21,
+      "us": 207.615,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 22806528,
+      "stream": 21,
+      "us": 875.293,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2850816,
+      "stream": 21,
+      "us": 117.024,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1788,
+      "stream": 7,
+      "us": 6.144,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 576,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 39376,
+      "stream": 7,
+      "us": 1.408,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 44040192,
+      "stream": 21,
+      "us": 1599.098,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 5505024,
+      "stream": 21,
+      "us": 203.264,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 22020096,
+      "stream": 21,
+      "us": 852.797,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2752512,
+      "stream": 21,
+      "us": 114.272,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1668,
+      "stream": 7,
+      "us": 6.08,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 708,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 29576,
+      "stream": 7,
+      "us": 1.12,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 45613056,
+      "stream": 21,
+      "us": 1627.706,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 5701632,
+      "stream": 21,
+      "us": 213.12,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 22806528,
+      "stream": 21,
+      "us": 880.381,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2850816,
+      "stream": 21,
+      "us": 118.943,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1860,
+      "stream": 7,
+      "us": 6.111,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 564,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 34832,
+      "stream": 7,
+      "us": 1.28,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 40894464,
+      "stream": 21,
+      "us": 1474.683,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 5111808,
+      "stream": 21,
+      "us": 194.752,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 20447232,
+      "stream": 21,
+      "us": 792.253,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2555904,
+      "stream": 21,
+      "us": 105.824,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1716,
+      "stream": 7,
+      "us": 6.496,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 624,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 36816,
+      "stream": 7,
+      "us": 1.344,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 42467328,
+      "stream": 21,
+      "us": 1522.939,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 5308416,
+      "stream": 21,
+      "us": 198.592,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 21233664,
+      "stream": 21,
+      "us": 812.765,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2654208,
+      "stream": 21,
+      "us": 110.56,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1716,
+      "stream": 7,
+      "us": 6.175,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 660,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 46392,
+      "stream": 7,
+      "us": 1.6,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 42467328,
+      "stream": 21,
+      "us": 1539.067,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 5308416,
+      "stream": 21,
+      "us": 195.456,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 21233664,
+      "stream": 21,
+      "us": 819.101,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2654208,
+      "stream": 21,
+      "us": 108.543,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1572,
+      "stream": 7,
+      "us": 6.688,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 756,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 48040,
+      "stream": 7,
+      "us": 1.632,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 45613056,
+      "stream": 21,
+      "us": 1632.027,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 5701632,
+      "stream": 21,
+      "us": 210.751,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 22806528,
+      "stream": 21,
+      "us": 892.605,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2850816,
+      "stream": 21,
+      "us": 118.272,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1512,
+      "stream": 7,
+      "us": 6.496,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 780,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 28192,
+      "stream": 7,
+      "us": 1.088,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 39321600,
+      "stream": 21,
+      "us": 1433.948,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4915200,
+      "stream": 21,
+      "us": 196.607,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 19660800,
+      "stream": 21,
+      "us": 756.926,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2457600,
+      "stream": 21,
+      "us": 102.303,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1692,
+      "stream": 7,
+      "us": 6.913,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 516,
+      "stream": 7,
+      "us": 0.256,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 33752,
+      "stream": 7,
+      "us": 1.248,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 37748736,
+      "stream": 21,
+      "us": 1383.195,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4718592,
+      "stream": 21,
+      "us": 182.303,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 18874368,
+      "stream": 21,
+      "us": 735.998,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2359296,
+      "stream": 21,
+      "us": 96.767,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1632,
+      "stream": 7,
+      "us": 6.112,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 588,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 35296,
+      "stream": 7,
+      "us": 1.28,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 37748736,
+      "stream": 21,
+      "us": 1375.035,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4718592,
+      "stream": 21,
+      "us": 181.855,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 18874368,
+      "stream": 21,
+      "us": 747.485,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2359296,
+      "stream": 21,
+      "us": 95.935,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1572,
+      "stream": 7,
+      "us": 6.272,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 576,
+      "stream": 7,
+      "us": 0.32,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 43528,
+      "stream": 7,
+      "us": 1.536,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 37748736,
+      "stream": 21,
+      "us": 1401.468,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4718592,
+      "stream": 21,
+      "us": 182.751,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 18874368,
+      "stream": 21,
+      "us": 733.79,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2359296,
+      "stream": 21,
+      "us": 96.895,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1512,
+      "stream": 7,
+      "us": 6.528,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 672,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 30104,
+      "stream": 7,
+      "us": 1.152,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 39321600,
+      "stream": 21,
+      "us": 1427.227,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 4915200,
+      "stream": 21,
+      "us": 188.927,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 19660800,
+      "stream": 21,
+      "us": 759.134,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2457600,
+      "stream": 21,
+      "us": 101.375,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1704,
+      "stream": 7,
+      "us": 6.784,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 516,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 28632,
+      "stream": 7,
+      "us": 1.12,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 42467328,
+      "stream": 21,
+      "us": 1527.035,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 5308416,
+      "stream": 21,
+      "us": 197.023,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 21233664,
+      "stream": 21,
+      "us": 836.541,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2654208,
+      "stream": 21,
+      "us": 111.68,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1680,
+      "stream": 7,
+      "us": 6.08,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 516,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 47184,
+      "stream": 7,
+      "us": 1.632,
+      "name": "Memcpy HtoD (Pageable -> Device)"
+     },
+     {
+      "bytes": 40894464,
+      "stream": 21,
+      "us": 1466.811,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 5111808,
+      "stream": 21,
+      "us": 192.191,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 20447232,
+      "stream": 21,
+      "us": 803.645,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 2555904,
+      "stream": 21,
+      "us": 105.856,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 1488,
+      "stream": 7,
+      "us": 6.656,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     },
+     {
+      "bytes": 732,
+      "stream": 7,
+      "us": 0.288,
+      "name": "Memcpy HtoD (Pinned -> Device)"
+     }
+    ],
+    "side": {
+     "n": 192,
+     "bytes": 3240787968,
+     "us": 121744.52800000006,
+     "overlap_us": 66402.0166015625
+    },
+    "small": [
+     {
+      "bytes": 29472,
+      "us": 1.12,
+      "wait_us": -0.6455078125
+     },
+     {
+      "bytes": 1680,
+      "us": 6.752,
+      "wait_us": 14.12890625
+     },
+     {
+      "bytes": 480,
+      "us": 0.256,
+      "wait_us": 1.2333984375
+     },
+     {
+      "bytes": 35808,
+      "us": 1.312,
+      "wait_us": -1.412109375
+     },
+     {
+      "bytes": 1632,
+      "us": 6.176,
+      "wait_us": 13.5048828125
+     },
+     {
+      "bytes": 600,
+      "us": 0.288,
+      "wait_us": 1.2451171875
+     },
+     {
+      "bytes": 31664,
+      "us": 1.184,
+      "wait_us": -1.2578125
+     },
+     {
+      "bytes": 1680,
+      "us": 6.304,
+      "wait_us": 14.3515625
+     },
+     {
+      "bytes": 564,
+      "us": 0.288,
+      "wait_us": 1.0087890625
+     },
+     {
+      "bytes": 29064,
+      "us": 1.089,
+      "wait_us": -2.2041015625
+     },
+     {
+      "bytes": 1704,
+      "us": 6.432,
+      "wait_us": 14.0234375
+     },
+     {
+      "bytes": 516,
+      "us": 0.289,
+      "wait_us": 1.271484375
+     },
+     {
+      "bytes": 20752,
+      "us": 0.864,
+      "wait_us": -1.80078125
+     },
+     {
+      "bytes": 1812,
+      "us": 6.976,
+      "wait_us": 13.728515625
+     },
+     {
+      "bytes": 444,
+      "us": 0.288,
+      "wait_us": 0.9775390625
+     },
+     {
+      "bytes": 34696,
+      "us": 1.28,
+      "wait_us": -0.99609375
+     },
+     {
+      "bytes": 1692,
+      "us": 6.465,
+      "wait_us": 13.89453125
+     },
+     {
+      "bytes": 588,
+      "us": 0.288,
+      "wait_us": 1.2001953125
+     },
+     {
+      "bytes": 45344,
+      "us": 1.6,
+      "wait_us": -0.9814453125
+     },
+     {
+      "bytes": 1488,
+      "us": 6.656,
+      "wait_us": 13.6611328125
+     },
+     {
+      "bytes": 744,
+      "us": 0.288,
+      "wait_us": 1.21875
+     },
+     {
+      "bytes": 45584,
+      "us": 1.6,
+      "wait_us": -0.439453125
+     },
+     {
+      "bytes": 1584,
+      "us": 6.209,
+      "wait_us": 7.8818359375
+     },
+     {
+      "bytes": 684,
+      "us": 0.288,
+      "wait_us": 1.4609375
+     },
+     {
+      "bytes": 29392,
+      "us": 1.12,
+      "wait_us": -1.7119140625
+     },
+     {
+      "bytes": 1740,
+      "us": 6.144,
+      "wait_us": 13.728515625
+     },
+     {
+      "bytes": 516,
+      "us": 0.288,
+      "wait_us": 1.2041015625
+     },
+     {
+      "bytes": 54856,
+      "us": 1.824,
+      "wait_us": -0.4970703125
+     },
+     {
+      "bytes": 1416,
+      "us": 7.36,
+      "wait_us": 14.2470703125
+     },
+     {
+      "bytes": 804,
+      "us": 0.288,
+      "wait_us": 1.2109375
+     },
+     {
+      "bytes": 29376,
+      "us": 1.12,
+      "wait_us": -2.2958984375
+     },
+     {
+      "bytes": 1752,
+      "us": 6.048,
+      "wait_us": 13.998046875
+     },
+     {
+      "bytes": 564,
+      "us": 0.288,
+      "wait_us": 1.0439453125
+     },
+     {
+      "bytes": 39184,
+      "us": 1.376,
+      "wait_us": -1.6611328125
+     },
+     {
+      "bytes": 1620,
+      "us": 6.144,
+      "wait_us": 12.8662109375
+     },
+     {
+      "bytes": 684,
+      "us": 0.256,
+      "wait_us": 1.1396484375
+     },
+     {
+      "bytes": 32760,
+      "us": 1.216,
+      "wait_us": -1.4775390625
+     },
+     {
+      "bytes": 1764,
+      "us": 6.72,
+      "wait_us": 14.361328125
+     },
+     {
+      "bytes": 576,
+      "us": 0.288,
+      "wait_us": 1.392578125
+     },
+     {
+      "bytes": 44760,
+      "us": 1.568,
+      "wait_us": -1.54296875
+     },
+     {
+      "bytes": 1524,
+      "us": 6.144,
+      "wait_us": 14.083984375
+     },
+     {
+      "bytes": 696,
+      "us": 0.288,
+      "wait_us": 1.212890625
+     },
+     {
+      "bytes": 30440,
+      "us": 1.152,
+      "wait_us": -1.52734375
+     },
+     {
+      "bytes": 1740,
+      "us": 6.144,
+      "wait_us": 13.53515625
+     },
+     {
+      "bytes": 588,
+      "us": 0.288,
+      "wait_us": 1.1484375
+     },
+     {
+      "bytes": 44184,
+      "us": 1.568,
+      "wait_us": -1.26953125
+     },
+     {
+      "bytes": 1572,
+      "us": 6.112,
+      "wait_us": 13.482421875
+     },
+     {
+      "bytes": 708,
+      "us": 0.287,
+      "wait_us": 1.322265625
+     },
+     {
+      "bytes": 23160,
+      "us": 0.96,
+      "wait_us": -0.9111328125
+     },
+     {
+      "bytes": 1836,
+      "us": 6.72,
+      "wait_us": 14.5908203125
+     },
+     {
+      "bytes": 468,
+      "us": 0.288,
+      "wait_us": 1.1376953125
+     },
+     {
+      "bytes": 43032,
+      "us": 1.504,
+      "wait_us": -0.916015625
+     },
+     {
+      "bytes": 1632,
+      "us": 7.328,
+      "wait_us": 13.357421875
+     },
+     {
+      "bytes": 696,
+      "us": 0.288,
+      "wait_us": 1.18359375
+     },
+     {
+      "bytes": 47448,
+      "us": 1.664,
+      "wait_us": -1.0703125
+     },
+     {
+      "bytes": 1440,
+      "us": 6.367,
+      "wait_us": 14.2548828125
+     },
+     {
+      "bytes": 732,
+      "us": 0.288,
+      "wait_us": 1.3828125
+     },
+     {
+      "bytes": 37016,
+      "us": 1.312,
+      "wait_us": 0.0615234375
+     },
+     {
+      "bytes": 1608,
+      "us": 6.752,
+      "wait_us": 14.2978515625
+     },
+     {
+      "bytes": 612,
+      "us": 0.288,
+      "wait_us": 1.197265625
+     },
+     {
+      "bytes": 27472,
+      "us": 1.056,
+      "wait_us": -1.4931640625
+     },
+     {
+      "bytes": 1800,
+      "us": 6.368,
+      "wait_us": 14.0869140625
+     },
+     {
+      "bytes": 540,
+      "us": 0.288,
+      "wait_us": 1.2607421875
+     },
+     {
+      "bytes": 26320,
+      "us": 1.024,
+      "wait_us": -2.0556640625
+     },
+     {
+      "bytes": 1764,
+      "us": 6.112,
+      "wait_us": 13.2265625
+     },
+     {
+      "bytes": 552,
+      "us": 0.288,
+      "wait_us": 1.076171875
+     },
+     {
+      "bytes": 34288,
+      "us": 1.248,
+      "wait_us": -0.5869140625
+     },
+     {
+      "bytes": 1764,
+      "us": 6.56,
+      "wait_us": 13.5283203125
+     },
+     {
+      "bytes": 600,
+      "us": 0.288,
+      "wait_us": 1.029296875
+     },
+     {
+      "bytes": 16928,
+      "us": 0.768,
+      "wait_us": -2.26171875
+     },
+     {
+      "bytes": 1956,
+      "us": 6.848,
+      "wait_us": 14.662109375
+     },
+     {
+      "bytes": 372,
+      "us": 0.288,
+      "wait_us": 0.587890625
+     },
+     {
+      "bytes": 24888,
+      "us": 0.992,
+      "wait_us": -12.6005859375
+     },
+     {
+      "bytes": 1932,
+      "us": 6.176,
+      "wait_us": 13.189453125
+     },
+     {
+      "bytes": 540,
+      "us": 0.288,
+      "wait_us": 1.615234375
+     },
+     {
+      "bytes": 39648,
+      "us": 1.44,
+      "wait_us": -0.921875
+     },
+     {
+      "bytes": 1668,
+      "us": 6.688,
+      "wait_us": 13.91796875
+     },
+     {
+      "bytes": 588,
+      "us": 0.288,
+      "wait_us": 1.2333984375
+     },
+     {
+      "bytes": 28784,
+      "us": 1.087,
+      "wait_us": -1.3369140625
+     },
+     {
+      "bytes": 1800,
+      "us": 6.144,
+      "wait_us": 12.009765625
+     },
+     {
+      "bytes": 540,
+      "us": 0.256,
+      "wait_us": 0.8349609375
+     },
+     {
+      "bytes": 33960,
+      "us": 1.248,
+      "wait_us": -1.23046875
+     },
+     {
+      "bytes": 1776,
+      "us": 6.272,
+      "wait_us": 14.3671875
+     },
+     {
+      "bytes": 576,
+      "us": 0.288,
+      "wait_us": 1.234375
+     },
+     {
+      "bytes": 30624,
+      "us": 1.152,
+      "wait_us": -1.5791015625
+     },
+     {
+      "bytes": 1704,
+      "us": 6.111,
+      "wait_us": 13.138671875
+     },
+     {
+      "bytes": 540,
+      "us": 0.288,
+      "wait_us": 1.294921875
+     },
+     {
+      "bytes": 29272,
+      "us": 1.119,
+      "wait_us": -1.4375
+     },
+     {
+      "bytes": 1728,
+      "us": 6.08,
+      "wait_us": 13.2451171875
+     },
+     {
+      "bytes": 564,
+      "us": 0.288,
+      "wait_us": 1.0869140625
+     },
+     {
+      "bytes": 40096,
+      "us": 1.44,
+      "wait_us": 0.0322265625
+     },
+     {
+      "bytes": 1644,
+      "us": 6.112,
+      "wait_us": 13.8427734375
+     },
+     {
+      "bytes": 672,
+      "us": 0.288,
+      "wait_us": 1.203125
+     },
+     {
+      "bytes": 28256,
+      "us": 1.088,
+      "wait_us": -1.6201171875
+     },
+     {
+      "bytes": 1800,
+      "us": 6.688,
+      "wait_us": 13.3671875
+     },
+     {
+      "bytes": 516,
+      "us": 0.288,
+      "wait_us": 1.19921875
+     },
+     {
+      "bytes": 27656,
+      "us": 1.056,
+      "wait_us": -0.9267578125
+     },
+     {
+      "bytes": 1800,
+      "us": 7.072,
+      "wait_us": 14.5537109375
+     },
+     {
+      "bytes": 480,
+      "us": 0.288,
+      "wait_us": 1.3330078125
+     },
+     {
+      "bytes": 39152,
+      "us": 1.408,
+      "wait_us": -0.23828125
+     },
+     {
+      "bytes": 1728,
+      "us": 6.08,
+      "wait_us": 13.16796875
+     },
+     {
+      "bytes": 612,
+      "us": 0.32,
+      "wait_us": 1.3515625
+     },
+     {
+      "bytes": 29792,
+      "us": 1.12,
+      "wait_us": -2.130859375
+     },
+     {
+      "bytes": 1788,
+      "us": 6.144,
+      "wait_us": 13.0654296875
+     },
+     {
+      "bytes": 576,
+      "us": 0.288,
+      "wait_us": 1.0888671875
+     },
+     {
+      "bytes": 39376,
+      "us": 1.408,
+      "wait_us": -0.546875
+     },
+     {
+      "bytes": 1668,
+      "us": 6.08,
+      "wait_us": 13.076171875
+     },
+     {
+      "bytes": 708,
+      "us": 0.288,
+      "wait_us": 1.193359375
+     },
+     {
+      "bytes": 29576,
+      "us": 1.12,
+      "wait_us": -2.0693359375
+     },
+     {
+      "bytes": 1860,
+      "us": 6.111,
+      "wait_us": 13.505859375
+     },
+     {
+      "bytes": 564,
+      "us": 0.288,
+      "wait_us": 1.1513671875
+     },
+     {
+      "bytes": 34832,
+      "us": 1.28,
+      "wait_us": -1.94921875
+     },
+     {
+      "bytes": 1716,
+      "us": 6.496,
+      "wait_us": 13.64453125
+     },
+     {
+      "bytes": 624,
+      "us": 0.288,
+      "wait_us": 1.349609375
+     },
+     {
+      "bytes": 36816,
+      "us": 1.344,
+      "wait_us": -1.041015625
+     },
+     {
+      "bytes": 1716,
+      "us": 6.175,
+      "wait_us": 13.3701171875
+     },
+     {
+      "bytes": 660,
+      "us": 0.32,
+      "wait_us": 1.2763671875
+     },
+     {
+      "bytes": 46392,
+      "us": 1.6,
+      "wait_us": -1.1884765625
+     },
+     {
+      "bytes": 1572,
+      "us": 6.688,
+      "wait_us": 13.306640625
+     },
+     {
+      "bytes": 756,
+      "us": 0.288,
+      "wait_us": 1.3173828125
+     },
+     {
+      "bytes": 48040,
+      "us": 1.632,
+      "wait_us": -0.4248046875
+     },
+     {
+      "bytes": 1512,
+      "us": 6.496,
+      "wait_us": 13.4755859375
+     },
+     {
+      "bytes": 780,
+      "us": 0.288,
+      "wait_us": 1.11328125
+     },
+     {
+      "bytes": 28192,
+      "us": 1.088,
+      "wait_us": -0.9482421875
+     },
+     {
+      "bytes": 1692,
+      "us": 6.913,
+      "wait_us": 13.3798828125
+     },
+     {
+      "bytes": 516,
+      "us": 0.256,
+      "wait_us": 1.669921875
+     },
+     {
+      "bytes": 33752,
+      "us": 1.248,
+      "wait_us": -0.3818359375
+     },
+     {
+      "bytes": 1632,
+      "us": 6.112,
+      "wait_us": 14.0908203125
+     },
+     {
+      "bytes": 588,
+      "us": 0.288,
+      "wait_us": 1.474609375
+     },
+     {
+      "bytes": 35296,
+      "us": 1.28,
+      "wait_us": -0.6376953125
+     },
+     {
+      "bytes": 1572,
+      "us": 6.272,
+      "wait_us": 14.05859375
+     },
+     {
+      "bytes": 576,
+      "us": 0.32,
+      "wait_us": 1.50390625
+     },
+     {
+      "bytes": 43528,
+      "us": 1.536,
+      "wait_us": -0.94140625
+     },
+     {
+      "bytes": 1512,
+      "us": 6.528,
+      "wait_us": 17.1796875
+     },
+     {
+      "bytes": 672,
+      "us": 0.288,
+      "wait_us": 1.421875
+     },
+     {
+      "bytes": 30104,
+      "us": 1.152,
+      "wait_us": -0.4169921875
+     },
+     {
+      "bytes": 1704,
+      "us": 6.784,
+      "wait_us": 13.1923828125
+     },
+     {
+      "bytes": 516,
+      "us": 0.288,
+      "wait_us": 1.37109375
+     },
+     {
+      "bytes": 28632,
+      "us": 1.12,
+      "wait_us": -1.931640625
+     },
+     {
+      "bytes": 1680,
+      "us": 6.08,
+      "wait_us": 14.130859375
+     },
+     {
+      "bytes": 516,
+      "us": 0.288,
+      "wait_us": 1.1796875
+     },
+     {
+      "bytes": 47184,
+      "us": 1.632,
+      "wait_us": 0.0751953125
+     },
+     {
+      "bytes": 1488,
+      "us": 6.656,
+      "wait_us": 13.1552734375
+     },
+     {
+      "bytes": 732,
+      "us": 0.288,
+      "wait_us": 1.2138671875
+     }
+    ],
+    "small_waits_us": {
+     "n": 144,
+     "matched": 144,
+     "median": 1.21337890625,
+     "max": 17.1796875,
+     "total": 646.42578125
+    }
+   },
+   "wall_ms": 539.972766,
+   "peak_allocated": 16158331392,
+   "first_token": 16,
+   "logits_sha256": "9376daf799df7556de8e275ba15a387fc1b7554045b6d5f16851eac9e8b0a31e",
+   "logits_dtype": "torch.bfloat16",
+   "seq_len": 2048,
+   "after": {
+    "held": 48,
+    "gained": 0
+   },
+   "staging": {
+    "gathered": 48,
+    "staged": 48,
+    "early": 48,
+    "copies": 192,
+    "bytes": 3240787968,
+    "experts": 1221,
+    "skipped": {
+     "not_gpu_route": 0,
+     "nvme_rows": 0,
+     "grad": 0,
+     "capture": 0,
+     "gptoss": 0,
+     "amort": 0,
+     "oversize": 0,
+     "stale": 0
+    },
+    "stages": 1,
+    "allocated": 1
+   },
+   "gather_ns": [
+    3304061,
+    2904121,
+    2689964,
+    2779053,
+    2666780,
+    2891797,
+    2931483,
+    2017506,
+    2343907,
+    2732414,
+    2784012,
+    2925571,
+    2638306,
+    2709301,
+    2873302,
+    2797227,
+    2545078,
+    2589102,
+    2491867,
+    2376498,
+    2598210,
+    2739518,
+    2639368,
+    2423567,
+    3238858,
+    2461429,
+    3137084,
+    2746942,
+    2765547,
+    2773202,
+    2556570,
+    2484032,
+    2610723,
+    2318658,
+    3129480,
+    3125422,
+    3208851,
+    2887310,
+    2930241,
+    2903049,
+    3166811,
+    2758854,
+    2569926,
+    2468192,
+    2455669,
+    2587359,
+    2876318,
+    2963554
+   ]
+  }
+ ],
+ "error": null,
+ "activity": "cuda"
+}
