@@ -357,7 +357,7 @@ def enable_batched_train(model, verbose: bool = False) -> int:
 
     patched = 0
     for mod in model.modules():
-        if not isinstance(mod, ExpertsLoRA) or hasattr(mod, "_e4b_batched_ref"):
+        if not isinstance(mod, ExpertsLoRA) or not mod.r or hasattr(mod, "_e4b_batched_ref"):
             continue
         # Mutual exclusion with the fused training patch: wrapping it would leave this
         # path's fallbacks pointing at the fused forward rather than the reference.

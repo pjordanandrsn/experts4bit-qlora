@@ -481,6 +481,7 @@ class ExpertsLoRA(nn.Module):
         r: int = 8,
         alpha: int = 16,
         dtype: torch.dtype = torch.float32, init: str | None = None,
+        *, _adapter_free: bool = False,
     ):
         super().__init__()
         # Before anything else: the wrapper is only faithful for the stock epilogue
@@ -506,6 +507,13 @@ class ExpertsLoRA(nn.Module):
         self.scaling = alpha / r
         # None = undecided; see _delegate_to_base(). Invalidated on train()/load.
         self._delegate_ok = None
+
+        # An explicit no-adapter load. Frozen trained adapters must still contribute.
+        if _adapter_free:
+            self.r, self.scaling = 0, 0.0
+            for name in ("gate_up_lora_A", "gate_up_lora_B", "down_lora_A", "down_lora_B"):
+                self.register_parameter(name, None)
+            return
 
         num_experts = base.num_experts
         gate_up_out, hidden = base._gate_up_shape  # [2*intermediate (or intermediate), hidden]
@@ -581,6 +589,11 @@ class ExpertsLoRA(nn.Module):
         return cached
 
     def _load_from_state_dict(self, *args, **kwargs):
+        if not self.r:
+            state = args[0] if args else kwargs["state_dict"]
+            prefix = args[1] if len(args) > 1 else kwargs.get("prefix", "")
+            if any(prefix + key in state for key in ("gate_up_lora_A", "gate_up_lora_B", "down_lora_A", "down_lora_B")):
+                raise RuntimeError("cannot load expert LoRA into an adapter-free stack")
         # A trained adapter arriving after a delegating forward would otherwise keep the
         # stale "adapter is zero" verdict and silently drop the LoRA. Invalidate on load.
         self._delegate_ok = None
@@ -742,7 +755,8 @@ class ExpertsLoRA(nn.Module):
             )
             if gate_up_bias is not None:
                 proj = proj + gate_up_bias[expert_idx]
-            proj = proj + self._lora(x, self.gate_up_lora_A[expert_idx], self.gate_up_lora_B[expert_idx])
+            if self.r:
+                proj = proj + self._lora(x, self.gate_up_lora_A[expert_idx], self.gate_up_lora_B[expert_idx])
 
             gated = _epilogue(base, proj)
 
@@ -757,11 +771,12 @@ class ExpertsLoRA(nn.Module):
             )
             if down_bias is not None:
                 current_hidden = current_hidden + down_bias[expert_idx]
-            current_hidden = current_hidden + self._lora(
-                gated,
-                self.down_lora_A[expert_idx],
-                self.down_lora_B[expert_idx],
-            )
+            if self.r:
+                current_hidden = current_hidden + self._lora(
+                    gated,
+                    self.down_lora_A[expert_idx],
+                    self.down_lora_B[expert_idx],
+                )
 
             current_hidden = current_hidden * top_k_weights[token_idx, top_k_pos, None]
             final_hidden_states.index_add_(0, token_idx, current_hidden.to(final_hidden_states.dtype))
@@ -809,7 +824,8 @@ class ExpertsLoRA(nn.Module):
             )
             if gate_up_bias is not None:
                 proj = proj + gate_up_bias[expert_idx]
-            proj = proj + self._lora(hidden_states, self.gate_up_lora_A[expert_idx], self.gate_up_lora_B[expert_idx])
+            if self.r:
+                proj = proj + self._lora(hidden_states, self.gate_up_lora_A[expert_idx], self.gate_up_lora_B[expert_idx])
 
             gated = _epilogue(base, proj)
 
@@ -824,7 +840,8 @@ class ExpertsLoRA(nn.Module):
             )
             if down_bias is not None:
                 current_hidden = current_hidden + down_bias[expert_idx]
-            current_hidden = current_hidden + self._lora(gated, self.down_lora_A[expert_idx], self.down_lora_B[expert_idx])
+            if self.r:
+                current_hidden = current_hidden + self._lora(gated, self.down_lora_A[expert_idx], self.down_lora_B[expert_idx])
 
             final_hidden_states += (current_hidden * top_k_weights[0, j]).to(final_hidden_states.dtype)
 

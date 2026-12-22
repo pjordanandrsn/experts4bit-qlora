@@ -109,6 +109,11 @@ The shipped trainer provides dataset training (tatsu-lab/alpaca, response-only l
 STEPS=150 R=8 TRAIN_EXPERTS=1 OFFLOAD_EXPERTS=1 OUT=./out python -m experts4bit_qlora.train
 ```
 
+For attention-only training, use `QLoRASetup(train_experts=False)` or pass
+`expert_adapters=False` to `load_moe_4bit_streaming`. The frozen NF4 experts
+still propagate input and routing gradients without allocating expert adapter
+parameters. Keep the default when loading a trained expert adapter.
+
 ## Expected result
 
 `verify_moe_4bit(model, strict=True)` returns without raising. `enable_fast_train` returns the number of `ExpertsLoRA` modules patched — one per MoE layer — and `0` means you are silently on the reference loop ([`../../CONTRIBUTING.md`](../../CONTRIBUTING.md) explains why every enabler returns a count). The trainer writes the adapter (`adapter_best.pt`) under `OUT`; `python -m experts4bit_qlora.infer` serves it over the same NF4 base with `ADAPTER=./out/adapter_best.pt`.

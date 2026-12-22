@@ -128,9 +128,8 @@ def setup_refusals(topology, setup: QLoRASetup) -> tuple:
                    "behind E4B_GPTOSS_EXPERT_LORA=1, which this recipe does not plan)")
     if setup.expert_kernel == "grouped_nf4" and setup.quant_type != "nf4":
         out.append(f"expert_kernel='grouped_nf4' reads NF4 stacks only; quant_type is {setup.quant_type!r}")
-    if setup.expert_kernel == "grouped_nf4" and not setup.train_experts:
-        out.append("expert_kernel='grouped_nf4' patches the ExpertsLoRA wrappers; with train_experts=False "
-                   "there is nothing for it to train through")
+    if setup.expert_kernel == "grouped_nf4" and not setup.train_experts and topology.expert_bias_tensors:
+        out.append("grouped_nf4 adapter-free training requires bias-free expert projections")
     if setup.train_attention or setup.attn_4bit:
         what = [n for n, on in (("train_attention", setup.train_attention), ("attn_4bit", setup.attn_4bit)) if on]
         if topology.attention is None:
@@ -916,6 +915,11 @@ def estimate_qlora_footprint(topology, setup: QLoRASetup, *, tokens_per_microbat
     attn_lora = setup.r * attn.in_plus_out if (setup.train_attention and attn is not None) else 0
     attn_dtype = _attention_adapter_dtype(setup)
     aab = _ADAPTER_BYTES[attn_dtype]
+    if not setup.train_experts and setup.quant_type != "nf4" and not topology.expert_bias_tensors:
+        frozen = sum(sum(p.numel() for p in _stack_modules(st, setup)[1].parameters(recurse=False))
+                     for st in topology.expert_stacks)
+        items.append(FootprintItem("frozen expert LoRA adapters", "device", 2 * frozen, "derived",
+                                   "streaming reference loader retains BF16 expert adapters"))
     if lora_numel:
         items.append(FootprintItem("expert LoRA adapters", "device", lora_numel * ab, "derived",
                                    f"ExpertsLoRA r={setup.r}, {setup.adapter_dtype}"))
@@ -1063,7 +1067,8 @@ def prepare_qlora_training(model_id, setup: QLoRASetup, *, device="cuda", revisi
     host = setup.expert_residency == "host"
     model, config = load_moe_4bit_streaming(model_id, device, torch.bfloat16, setup.r, setup.alpha, offload=host,
                                             pin=setup.pin, quant_type=setup.quant_type, revision=revision,
-                                            blocksize=setup.blocksize)
+                                            blocksize=setup.blocksize,
+                                            expert_adapters=setup.train_experts or setup.quant_type != "nf4")
     why = vocab_width_refusal(topology, model)
     if why:
         raise ValueError("QLoRASetup refused for this model: " + why)
