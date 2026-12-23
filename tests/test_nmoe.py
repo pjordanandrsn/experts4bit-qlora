@@ -4,11 +4,14 @@
 import copy
 import json
 import subprocess
+import sys
 import time
 import types
+from pathlib import Path
 
 import pytest
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from bench.nmoe import nmoe_reduce as R
 from bench.sapi import sapi_reduce as base
 

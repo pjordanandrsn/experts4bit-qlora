@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 TINY = dict(MODULES=2, EXPERTS={"orig256": 8, "rec128": 4, "razor128": 4, "rec256": 8}, BATCHES=(4, 2), REPEAT=2, MIN_BASE=-1.0,
             MAX_FLIPS=1.0)
 ORDER = [[5, 0, 7, 2, 1, 3, 4, 6], [3, 6, 1, 0, 2, 4, 5, 7]]
