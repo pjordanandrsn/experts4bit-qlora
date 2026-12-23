@@ -1,7 +1,6 @@
-"""Lane RGP's kit (bench/rgp/, #2333): the reducer's and the box's self-tests; the box, the reducer, the runner and the
-registration agree; the staged files are the ones the runner checks; and a CPU rehearsal of the real box script and the real
-reducer, each as a process, on a tiny offloaded bf16 Qwen3-MoE through the shipped fused training forward (a stand-in frozen
-product), so the plan and share counters are the package's own. Never a reading: the reducer VOIDs it and says why.
+"""Lane RGP's kit (bench/rgp/, #2333), kept as the record of the run: the reducer's and the box's self-tests; the box, the
+reducer, the runner and the registration agree; the staged files are the ones the runner checks. The option the lane measured,
+``route_group``, is no longer in the package, so the box script itself runs only at the commit it ran at (``RESULTS-rgp.md``).
 """
 import hashlib
 import json
@@ -17,7 +16,6 @@ RGP = os.path.join(ROOT, "bench", "rgp")
 sys.path[:0] = [RGP, os.path.join(ROOT, "bench", "rpx"), os.path.join(ROOT, "bench", "p140")]
 
 import rgp_reduce  # noqa: E402
-from test_rpx_kit import _tiny_checkpoint  # noqa: E402
 
 STAGED = {"rgp_box.py": "rgp", "rgp_reduce.py": "rgp", "mechanism_cpu.py": "rgp", "rpx_box.py": "rpx", "p140_box.py": "p140",
           "host_facts.py": "common"}
@@ -84,31 +82,3 @@ def test_the_runner_stages_and_pins_what_is_registered():
         env = {a: b for a, b in {**good, k: v}.items() if b is not None}
         r = subprocess.run(["bash", os.path.join(RGP, "rgp_drive.sh")], capture_output=True, text=True, env={"PATH": os.environ["PATH"], **env})
         assert r.returncode == 78 and f"[rgp_drive] refusing: {k}" in r.stderr, (env, r.stderr)
-
-
-def test_cpu_rehearsal_of_the_box_and_the_reducer(tmp_path):
-    pytest.importorskip("torch")
-    pytest.importorskip("bitsandbytes")
-    (tmp_path / "tiny").mkdir()
-    _tiny_checkpoint(str(tmp_path / "tiny"))
-    rows = [{"instruction": f"say {i % 7} " * 20, "input": "", "output": f"ok {i} " * 20} for i in range(200)]     # as long as real ones
-    (tmp_path / "data.json").write_text(json.dumps(rows))
-    r = subprocess.run([sys.executable, os.path.join(RGP, "rgp_box.py"), "--smoke", "--model", str(tmp_path / "tiny"), "--data",
-                        str(tmp_path / "data.json"), "--outdir", str(tmp_path)], capture_output=True, text=True, timeout=1500, env=_env())
-    assert r.returncode == 0, (r.stdout[-3000:], r.stderr[-3000:])
-    v = subprocess.run([sys.executable, os.path.join(RGP, "rgp_reduce.py"), "--dir", str(tmp_path), "--out",
-                        str(tmp_path / "verdict.json")], capture_output=True, text=True, timeout=300)
-    assert v.returncode == 0, v.stderr
-    out = json.loads((tmp_path / "verdict.json").read_text())
-    assert out["verdict"] == "VOID" and any("rehearsal" in x for x in out["reasons"]) and any("n_fast is 3" in x for x in out["reasons"])
-    # The same record read at its own size: the registered counters hold at every presentation and every probe step.
-    rec = json.loads((tmp_path / "reading.json").read_text())
-    assert rec["n_fast"] == rec["n_offloaded"] == 3 and rec["warm"]["error"] is rec["speed"]["error"] is rec["probe"]["error"] is None
-    assert rgp_reduce.identity(rec["probe"], ("D_1", "D_2", "N_1"), n=3) == ("HELD", "")
-    assert all(s["routes"]["decisions"] == 0 for t in ("A_2", "D_1", "D_2", "N_1") for s in rec["probe"]["arms"][t]["steps"])
-    p4 = rgp_reduce.attribution(rec["probe"], n=3)
-    assert p4["verdict"] in ("NOTHING_TO_ATTRIBUTE", "ROUTER_AND_ADAPTERS", "ROUTER_ONLY") and p4["C_step0_losses_equal"], p4
-    speed = rgp_reduce.speed(rec, n=3)
-    assert "S_D" in speed["P2"] or "self-pair" in speed["P2"]["reason"], speed["P2"]     # a busy machine's walls; never "counters"
-    assert speed["P6"]["verdict"] == "UNTESTED" and "medians_s" in speed                # no card, no peak: P6 alone goes without
-    assert all(speed["same_losses_steps"])                       # 1off, 1on and Ron: the same bytes at every step
