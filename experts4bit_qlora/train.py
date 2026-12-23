@@ -447,7 +447,14 @@ def main():
         raise SystemExit("SAVE_EVERY / RESUME_FROM do not cover TRAIN_ARENA: the snapshot cannot say which arena it trained on.")
     if SAVE_EVERY < 0:
         raise SystemExit(f"SAVE_EVERY={SAVE_EVERY}: a number of steps, or 0 for never")
-    snapshot = resume.read(RESUME_FROM) if RESUME_FROM else None        # an unreadable one is refused before the load
+    snapshot, ident = resume.read(RESUME_FROM) if RESUME_FROM else None, {}     # an unreadable one is refused before the load
+    if SAVE_EVERY or snapshot:
+        ident = resume.before_load({k: globals()[k] for k in (
+            "QUANT_TYPE", "ABSMAX_DQ", "R", "ALPHA", "LR", "STEPS", "GRAD_ACCUM", "SEQ", "N_TRAIN", "TOKEN_BUDGET",
+            "EVAL_EVERY", "TRAIN_EXPERTS", "TRAIN_ATTENTION", "TRAIN_ATTN_4BIT", "TRAIN_ROUTER", "FAST_TRAIN", "LAYER_MAJOR",
+        )}, MODEL)
+    if snapshot:
+        resume.check(snapshot, ident)
     log(f"loading {MODEL} via streaming 4-bit loader (CPU-RAM-light)...")
     from transformers import AutoTokenizer, get_cosine_schedule_with_warmup
 
@@ -471,8 +478,7 @@ def main():
                              "-- refusing a vacuous arm")
         log(f"[attn-4bit] {n_q4} projections stored in NF4 (frozen base); "
             f"expected {expected_attn4}")
-    if ABSMAX_DQ:
-        apply_absmax_dq(model, required=ABSMAX_DQ_REQUIRED)
+    absmax_stacks = apply_absmax_dq(model, required=ABSMAX_DQ_REQUIRED) if ABSMAX_DQ else 0
     n_attn = add_attention_lora(model, R, ALPHA, DTYPE) if TRAIN_ATTENTION else 0
     log(f"attn LoRA {n_attn} projs | train experts={TRAIN_EXPERTS} attn={TRAIN_ATTENTION} router={TRAIN_ROUTER}")
 
@@ -662,13 +668,13 @@ def main():
     stream, t0, ema, best = _BatchStream(data, budget, _PAD_ID, DEVICE), time.time(), None, float("inf")
     tok_seen, step = 0, 0
     if SAVE_EVERY or snapshot:
-        ident = resume.identity(model, opt, {k: globals()[k] for k in (
-            "MODEL", "QUANT_TYPE", "ABSMAX_DQ", "R", "ALPHA", "LR", "STEPS", "GRAD_ACCUM", "SEQ", "N_TRAIN", "TOKEN_BUDGET",
-            "EVAL_EVERY", "TRAIN_EXPERTS", "TRAIN_ATTENTION", "TRAIN_ATTN_4BIT", "TRAIN_ROUTER", "FAST_TRAIN", "LAYER_MAJOR",
-        )}, data, eval_data)
+        after = resume.after_load(model, opt, data, eval_data, absmax_stacks)
+        ident.update(after)
     if snapshot:
-        done = resume.restore(snapshot, model, opt, sched, ident, eval_before, OUT)
+        resume.check(snapshot, after)
+        done = resume.restore(snapshot, model, opt, sched, OUT, log)
         step, budget, tok_seen, ema, best = (done[k] for k in ("step", "budget", "tokens", "ema", "best"))
+        log(f"held-out loss before training: {done['eval_before']:.4f} in the first run, {eval_before:.4f} here (not compared)")
         eval_before, t0 = done["eval_before"], time.time() - done["seconds"]
         stream.budget = budget
         stream.skip(done["rows"])
@@ -813,7 +819,7 @@ def main():
             resume.save(os.path.join(OUT, "resume.pt"), model, opt, sched, ident, {
                 "step": step, "budget": budget, "rows": stream.trained, "tokens": tok_seen, "ema": ema, "best": best,
                 "eval_before": eval_before, "seconds": time.time() - t0,
-            }, [best_path, extra_path(best_path)] if best < float("inf") else [])
+            }, [best_path, extra_path(best_path)] if best < float("inf") else [], log)
     log(
         f"training done in {time.time() - t0:.0f}s "
         f"| peak GPU mem: {torch.cuda.max_memory_allocated() / 1e9:.2f} GB (offload={'on' if OFFLOAD_EXPERTS else 'off'})"

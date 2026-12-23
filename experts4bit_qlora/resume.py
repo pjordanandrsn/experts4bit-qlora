@@ -6,10 +6,11 @@
 every trained tensor, the optimizer, the schedule, the random states, the place in the data, the token budget in force and the
 best adapter so far, and not the frozen base, which is loaded and quantized again.
 
-What must match is compared field by field and named when it differs: the settings, the training and evaluation rows, and the
-name, shape and dtype of every trained tensor in the optimizer's own order (PyTorch keys optimizer state by position alone, so
-two swapped tensors of one shape would load without an error). The base is checked by its config, by its revision where the
-model came from the Hub, and by the held-out loss before training, which a fresh adapter leaves to the base alone.
+What must match is compared field by field and named when it differs. Before the model loads: the settings, the environment
+variables that change the arithmetic (``MATH_ENV``) and the base, by a fingerprint of its files, so the same weights in another
+folder or on another card are the same base. After it: the rows, and the name, shape and dtype of every trained tensor in the
+optimizer's own order (PyTorch keys optimizer state by position alone, so two swapped tensors of one shape would load without
+an error). Other ``E4B_`` / ``GNF4_`` / ``NF4_`` variables are only recorded, and a difference is logged.
 
 On one machine with deterministic kernels a resumed run is bit for bit the uninterrupted one. On CUDA it is as close as two
 runs of the same command are.
@@ -21,7 +22,9 @@ import os
 import torch
 
 SCHEMA = "e4b-train-resume/1"
-MAX_BASE_DRIFT = 0.005      # held-out loss of the untrained model, then and now: same base, possibly another card
+# Environment variables outside the trainer's own settings that change what a run computes, with their defaults.
+MATH_ENV = {"SEED": "0", "E4B_LORA_INIT": "normal", "E4B_REFERENCE_EXPERT_ORDER": "ascending", "E4B_CHUNKED_LM_LOSS": "auto",
+            "E4B_TRAIN_DETERMINISTIC": "0", "E4B_TRAIN_DET_GATHER": "0"}
 
 
 def rows_digest(*datasets):
@@ -39,17 +42,39 @@ def trained(model, opt):
     return [(names[id(p)], p) for g in opt.param_groups for p in g["params"]]
 
 
-def identity(model, opt, settings, data, eval_data):
-    """Everything that must be equal for a snapshot to continue this run."""
-    config = model.config.to_dict() if hasattr(model.config, "to_dict") else dict(vars(model.config))
-    config = {k: v for k, v in config.items() if k not in ("_name_or_path", "transformers_version", "use_cache")}
-    return {
-        **{f"setting {k}": v for k, v in settings.items()},
-        "base config": hashlib.sha256(json.dumps(config, sort_keys=True, default=str).encode()).hexdigest(),
-        "base revision": getattr(model.config, "_commit_hash", None),
-        "data": rows_digest(data, eval_data),
-        "trained tensors": [[n, list(p.shape), str(p.dtype)] for n, p in trained(model, opt)],
-    }
+def base_fingerprint(model_id):
+    """The checkpoint's identity from its safetensors files: every tensor's name, dtype and shape and 256 bytes from its middle,
+    in name order. How it is sharded, where it lies and what card loads it do not enter."""
+    from .loader import _resolve_snapshot
+
+    snap, seen = _resolve_snapshot(model_id, None), []
+    for name in sorted(f for f in os.listdir(snap) if f.endswith(".safetensors")):
+        with open(os.path.join(snap, name), "rb") as f:
+            start = 8 + int.from_bytes(f.read(8), "little")
+            for tensor, t in json.loads(f.read(start - 8)).items():
+                if tensor != "__metadata__":
+                    a, b = t["data_offsets"]
+                    f.seek(start + a + max(0, (b - a - 256) // 2))
+                    seen.append((tensor, t["dtype"], t["shape"], hashlib.sha256(f.read(min(256, b - a))).hexdigest()))
+    if not seen:
+        raise SystemExit(f"SAVE_EVERY / RESUME_FROM: no safetensors files for {model_id} to identify the base by")
+    return hashlib.sha256(json.dumps(sorted(seen)).encode()).hexdigest()
+
+
+def before_load(settings, model_id):
+    """The part of the identity that is known before the model is loaded."""
+    return {**{f"setting {k}": v for k, v in settings.items()},
+            **{f"environment {k}": os.environ.get(k, "").strip() or default for k, default in MATH_ENV.items()},
+            "base model": base_fingerprint(model_id)}
+
+
+def after_load(model, opt, data, eval_data, absmax_stacks):
+    return {"data": rows_digest(data, eval_data), "expert stacks with double-quantized absmax": absmax_stacks,
+            "trained tensors": [[n, list(p.shape), str(p.dtype)] for n, p in trained(model, opt)]}
+
+
+def other_env():
+    return {k: v for k, v in os.environ.items() if k.startswith(("E4B_", "GNF4_", "NF4_")) and k not in MATH_ENV}
 
 
 def _files(paths):
@@ -58,28 +83,36 @@ def _files(paths):
             for p in paths if os.path.exists(p)}
 
 
-def save(path, model, opt, sched, ident, progress, best_files):
-    """Write the snapshot whole or not at all: a crash while writing leaves the previous file."""
+def save(path, model, opt, sched, ident, progress, best_files, log=print):
+    """Write the snapshot whole or not at all: a crash or an error while writing leaves the previous file. Returns whether it
+    was written; a full disk costs the snapshot, not the run."""
     doc = {
         "schema": SCHEMA, "identity": ident, "progress": progress,
         "weights": {n: p.detach().cpu() for n, p in trained(model, opt)},
         "optimizer": opt.state_dict(), "schedule": sched.state_dict(),
         "rng": {"cpu": torch.get_rng_state(), "cuda": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else []},
         "best_files": _files(best_files),
-        "written_with": {"torch": str(torch.__version__)},              # recorded, not compared
+        "written_with": {"torch": str(torch.__version__), "env": other_env()},      # recorded, not compared
     }
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     tmp = f"{path}.tmp"
-    with open(tmp, "wb") as f:
-        torch.save(doc, f)
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(tmp, path)
+    try:
+        with open(tmp, "wb") as f:
+            torch.save(doc, f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except (OSError, RuntimeError) as e:                                 # torch's zip writer raises RuntimeError on a full disk
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        log(f"[resume] step {progress['step']}: snapshot not written ({type(e).__name__}: {e}); the previous one is kept")
+        return False
+    return True
 
 
 def read(path):
     try:
-        doc = torch.load(path, map_location="cpu", weights_only=True)
+        doc = torch.load(path, map_location="cpu", weights_only=True, mmap=True)
     except FileNotFoundError:
         raise SystemExit(f"RESUME_FROM={path}: no such file") from None
     except Exception as e:                                               # truncated or not a torch file: many exception types
@@ -91,7 +124,7 @@ def read(path):
 
 def differences(saved, now):
     out = []
-    for k in sorted({*saved, *now}):
+    for k in now:
         a, b = saved.get(k), now.get(k)
         if a == b:
             continue
@@ -102,22 +135,26 @@ def differences(saved, now):
     return out
 
 
-def restore(doc, model, opt, sched, ident, eval_before, out):
-    """Check, then load, everything; returns the saved progress. Nothing is changed when a check fails."""
-    diff = differences(doc["identity"], ident)
-    then = doc["progress"]["eval_before"]
-    if not abs(then - eval_before) <= MAX_BASE_DRIFT:                    # also when either is NaN
-        diff.append(f"held-out loss before training: snapshot {then:.4f}, this run {eval_before:.4f} (another base?)")
+def check(doc, now):
+    """Refuse a snapshot that differs from this run in any field of ``now``, naming each."""
+    diff = differences(doc["identity"], now)
+    if any(d.startswith("setting ABSMAX_DQ") for d in diff):
+        diff.append("(the expert absmax is double-quantized by default in resident training and never under OFFLOAD_EXPERTS=1: "
+                    "to move between them, start with E4B_ABSMAX_DQ=0)")
     if diff:
         raise SystemExit("RESUME_FROM is from a different run:\n  " + "\n  ".join(diff))
+
+
+def restore(doc, model, opt, sched, out, log=print):
+    """Load everything from a snapshot that ``check`` passed; returns the saved progress."""
     with torch.no_grad():
         for n, p in trained(model, opt):
             p.copy_(doc["weights"][n])
     opt.load_state_dict(doc["optimizer"])
     sched.load_state_dict(doc["schedule"])
-    torch.set_rng_state(doc["rng"]["cpu"])
+    torch.set_rng_state(doc["rng"]["cpu"].clone())
     if torch.cuda.is_available() and len(doc["rng"]["cuda"]) == torch.cuda.device_count():
-        torch.cuda.set_rng_state_all(doc["rng"]["cuda"])
+        torch.cuda.set_rng_state_all([s.clone() for s in doc["rng"]["cuda"]])
     os.makedirs(out, exist_ok=True)
     for name in ("adapter_best.pt", "adapter_best.extra.pt"):            # the best so far, not one of steps that are run again
         path = os.path.join(out, name)
@@ -126,4 +163,9 @@ def restore(doc, model, opt, sched, ident, eval_before, out):
                 f.write(doc["best_files"][name].numpy().tobytes())
         elif os.path.exists(path):
             os.remove(path)
+    if doc["progress"]["best"] < float("inf") and "adapter_best.pt" not in doc["best_files"]:
+        log("[resume] adapter_best.pt was gone when the snapshot was written: only a later, better one will be saved")
+    then, now = doc["written_with"]["env"], other_env()
+    for k in sorted(k for k in {*then, *now} if then.get(k) != now.get(k)):
+        log(f"[resume] not compared: {k} was {then.get(k)!r}, now {now.get(k)!r}")
     return doc["progress"]

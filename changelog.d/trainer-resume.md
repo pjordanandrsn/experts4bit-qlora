@@ -5,6 +5,8 @@ previous one only once the new file is whole. The same command with `RESUME_FROM
 weights, optimizer, learning-rate schedule, random state, place in the data, token budget and best adapter. The frozen base is
 not in the file; it is loaded and quantized again. Off by default.
 
-A file from a different run is refused, and the message names what differs: a setting, the data, the trained tensors or the base
-model. `TRAIN_ARENA` runs are not covered and are refused. On CPU a resumed run ends bit for bit as the uninterrupted one; on
+A file from a different run is refused, and the message names what differs. Settings, seed and base model are compared before the
+model loads, the data and the trained tensors after it. The base is recognised by its files' contents, so the same weights in another
+folder or on another card go on. `TRAIN_ARENA` runs are not covered and are refused. If a snapshot cannot be written, on a full
+disk say, the run goes on and keeps the previous one. On CPU a resumed run ends bit for bit as the uninterrupted one; on
 CUDA the kernels are not deterministic, so expect it to be as close as two runs of the same command are. That was not measured.

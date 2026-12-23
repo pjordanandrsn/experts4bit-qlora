@@ -5,6 +5,8 @@ CPU only, through the shipped ``train.main()`` on the stand-in model of ``test_o
 random term in its loss so that a lost random state shows. Every run is interrupted by an exception in the middle of a step and
 resumed with a new model, optimizer and stream. Nothing here says how close a resumed run is on CUDA.
 """
+from types import SimpleNamespace
+
 import pytest
 
 torch = pytest.importorskip("torch")
@@ -42,15 +44,26 @@ class _Swapped(_Model):
         self._parameters["lora_A"] = a
 
 
-class _OtherBase(_Model):
-    def __init__(self):
-        super().__init__()
-        with torch.no_grad():
-            self.base.weight += 1
+def _checkpoint(folder, shards=1, change=None, extra=()):
+    """Six small tensors in safetensors files; ``change`` moves one value of one of them by one."""
+    save_file = pytest.importorskip("safetensors.torch").save_file
+    folder.mkdir(parents=True, exist_ok=True)
+    tensors = {f"model.layers.{i}.w": torch.arange(400, dtype=torch.float32).view(20, 20) + i for i in range(6)}
+    if change:
+        tensors[change][10, 5] += 1
+    names = sorted(tensors)
+    for i in range(shards):
+        save_file({k: tensors[k] for k in names[i::shards]}, str(folder / f"model-{i}.safetensors"), metadata={"format": "pt"})
+    return str(folder)
 
 
-def _go(monkeypatch, out, model=_Model, die_at=0, fail_at=(), data=ROWS, **settings):
+def _go(monkeypatch, out, model=_Model, die_at=0, fail_at=(), data=ROWS, env=(), **settings):
+    settings.setdefault("MODEL", _checkpoint(out / "base"))
     with monkeypatch.context() as m:
+        for k in resume.MATH_ENV:
+            m.delenv(k, raising=False)
+        for k, v in dict(env).items():
+            m.setenv(k, v)
         m.setattr(base, "_Model", model)
         m.setattr(model, "die_at", die_at)
         for k, v in {"SAVE_EVERY": 1, **settings}.items():
@@ -135,15 +148,93 @@ def _interrupted(monkeypatch, tmp_path):
     (dict(LR=1e-3), "setting LR"), (dict(STEPS=20), "setting STEPS"), (dict(R=4), "setting R:"),
     (dict(TOKEN_BUDGET=512), "setting TOKEN_BUDGET"), (dict(data=ROWS[:-1]), "data: "),
     (dict(data=[dict(ROWS[0], labels=[-100] * len(ROWS[0]["labels"]))] + ROWS[1:]), "data: "),
-    (dict(model=_Swapped), "trained tensors: "), (dict(model=_OtherBase), "another base"),
-], ids=["lr", "steps", "rank", "budget", "rows", "labels", "swapped-tensors", "base"])
+    (dict(model=_Swapped), "trained tensors: "),
+    *[({k: v}, f"setting {k}:") for k, v in dict(
+        QUANT_TYPE="fp4", ALPHA=99, GRAD_ACCUM=2, SEQ=77, N_TRAIN=5, EVAL_EVERY=3, TRAIN_EXPERTS=True, TRAIN_ATTENTION=False,
+        TRAIN_ATTN_4BIT=True).items()],
+    (dict(LAYER_MAJOR=True, OFFLOAD_EXPERTS=True), "setting LAYER_MAJOR:"),
+    *[(dict(env={k: v}), f"environment {k}:") for k, v in dict(
+        SEED="7", E4B_LORA_INIT="fanin_uniform", E4B_REFERENCE_EXPERT_ORDER="descending", E4B_TRAIN_DET_GATHER="1").items()],
+])
 def test_another_run_is_refused_by_name_and_nothing_is_touched(monkeypatch, tmp_path, change, says):
     path = _interrupted(monkeypatch, tmp_path)
+    if says.startswith(("setting", "environment")):                                     # before anything is loaded
+        change = dict(change, load_moe_4bit_streaming=lambda *a, **k: pytest.fail("loaded a model"))
     before = {p.name: p.read_bytes() for p in path.parent.iterdir()}
     with pytest.raises(SystemExit) as e:
         _go(monkeypatch, tmp_path, RESUME_FROM=str(path), **change)
     assert says in str(e.value) and len(str(e.value).splitlines()) == 2                 # that field, and no other
     assert {p.name: p.read_bytes() for p in path.parent.iterdir()} == before
+
+
+@pytest.mark.parametrize("change", [f"model.layers.{i}.w" for i in (0, 3, 5)])
+def test_another_base_is_refused_before_it_loads(monkeypatch, tmp_path, change):
+    path = _interrupted(monkeypatch, tmp_path)
+    other = _checkpoint(tmp_path / "other", change=change)
+    with pytest.raises(SystemExit, match="base model: "):
+        _go(monkeypatch, tmp_path, RESUME_FROM=str(path), MODEL=other,
+            load_moe_4bit_streaming=lambda *a, **k: pytest.fail("loaded a model"))
+
+
+def test_the_same_base_in_another_folder_and_other_shards_goes_on(monkeypatch, tmp_path):
+    path = _interrupted(monkeypatch, tmp_path)
+    got = _go(monkeypatch, tmp_path, RESUME_FROM=str(path), MODEL=_checkpoint(tmp_path / "moved", shards=3))
+    assert len(got.steps) == base.STEPS - 6
+
+
+def test_the_fingerprint_reads_names_types_and_shapes(tmp_path):
+    save_file = pytest.importorskip("safetensors.torch").save_file
+    seen = set()
+    for i, t in enumerate([{"a": torch.zeros(4, 2)}, {"b": torch.zeros(4, 2)}, {"a": torch.zeros(2, 4)},
+                           {"a": torch.zeros(4, 2, dtype=torch.int32)}, {"a": torch.zeros(4, 2), "b": torch.zeros(1)}]):
+        (tmp_path / str(i)).mkdir()
+        save_file(t, str(tmp_path / str(i) / "model.safetensors"))
+        seen.add(resume.base_fingerprint(str(tmp_path / str(i))))
+    assert len(seen) == 5
+    (tmp_path / "none").mkdir()
+    with pytest.raises(SystemExit, match="no safetensors files"):
+        resume.base_fingerprint(str(tmp_path / "none"))
+
+
+def test_a_trained_tensor_of_another_dtype_or_another_absmax_is_refused():
+    model = _Model()
+    opt = SimpleNamespace(param_groups=[{"params": [model.lora_A, model.lora_B]}])
+    ident = resume.after_load(model, opt, ROWS, ROWS[:2], 0)
+    resume.check({"identity": ident}, ident)
+    with pytest.raises(SystemExit, match="double-quantized absmax: snapshot 0, this run 48"):
+        resume.check({"identity": ident}, resume.after_load(model, opt, ROWS, ROWS[:2], 48))
+    model.lora_A.data = model.lora_A.data.double()
+    with pytest.raises(SystemExit, match="trained tensors: .*float64"):
+        resume.check({"identity": ident}, resume.after_load(model, opt, ROWS, ROWS[:2], 0))
+
+
+def test_a_move_to_offload_says_why_the_base_differs(monkeypatch, tmp_path):
+    path = _interrupted(monkeypatch, tmp_path)
+    with pytest.raises(SystemExit, match="start with E4B_ABSMAX_DQ=0"):
+        _go(monkeypatch, tmp_path, RESUME_FROM=str(path), ABSMAX_DQ=True)
+
+
+def test_other_kernel_switches_are_logged_not_refused(monkeypatch, tmp_path):
+    path = _interrupted(monkeypatch, tmp_path)
+    got = _go(monkeypatch, tmp_path, RESUME_FROM=str(path), env={"E4B_BACKWARD_PREFETCH": "0"})
+    assert any("not compared: E4B_BACKWARD_PREFETCH was None, now '0'" in x for x in got.lines)
+
+
+def test_a_snapshot_of_a_finished_run_only_finishes(monkeypatch, tmp_path):
+    _go(monkeypatch, tmp_path)
+    last = tmp_path / "out" / "adapter_last.pt"
+    want = torch.load(last, weights_only=True)
+    last.unlink()
+    got = _go(monkeypatch, tmp_path, RESUME_FROM=str(tmp_path / "out" / "resume.pt"))
+    assert got.steps == []
+    _same(want, torch.load(last, weights_only=True))
+
+
+def test_it_saves_every_nth_step_only(monkeypatch, tmp_path):
+    seen, real = [], resume.save
+    monkeypatch.setattr(resume, "save", lambda *a: (seen.append(a[5]["step"]), real(*a))[1])
+    _go(monkeypatch, tmp_path, SAVE_EVERY=4)
+    assert seen == [n for n in range(1, base.STEPS + 1) if n % 4 == 0]
 
 
 @pytest.mark.parametrize("damage", ["cut", "empty", "missing", "adapter"])
@@ -162,21 +253,23 @@ def test_an_unreadable_snapshot_is_refused_before_the_model_loads(monkeypatch, t
             load_moe_4bit_streaming=lambda *a, **k: pytest.fail("loaded a model"))
 
 
-def test_a_crash_while_writing_leaves_the_previous_snapshot(monkeypatch, tmp_path):
+@pytest.mark.parametrize("error", [OSError("disk full"), RuntimeError("[enforce fail at inline_container.cc] . unexpected pos")])
+def test_a_full_disk_costs_the_snapshot_not_the_run(monkeypatch, tmp_path, error):
     path = _interrupted(monkeypatch, tmp_path)
     good = path.read_bytes()
 
     def cut(doc, f):
         f.write(b"half")
-        raise OSError("disk full")
+        raise error
 
+    lines, model = [], _Model()
+    opt = torch.optim.AdamW([model.lora_A])
     with monkeypatch.context() as m:
         m.setattr(resume.torch, "save", cut)
-        with pytest.raises(OSError):
-            model = _Model()
-            opt = torch.optim.AdamW([model.lora_A])
-            resume.save(str(path), model, opt, torch.optim.lr_scheduler.LambdaLR(opt, lambda s: 1.0), {}, {}, [])
-    assert path.read_bytes() == good
+        assert not resume.save(str(path), model, opt, torch.optim.lr_scheduler.LambdaLR(opt, lambda s: 1.0), {}, {"step": 7}, [],
+                               lines.append)
+    assert path.read_bytes() == good and not path.with_name("resume.pt.tmp").exists()
+    assert "step 7: snapshot not written" in lines[0]
 
 
 def test_the_best_adapter_comes_from_the_snapshot_not_from_steps_that_are_run_again(monkeypatch, tmp_path):
@@ -189,6 +282,25 @@ def test_the_best_adapter_comes_from_the_snapshot_not_from_steps_that_are_run_ag
     monkeypatch.setattr(resume, "restore", lambda *a: (real(*a), seen.append(best.read_bytes()))[0])
     _go(monkeypatch, tmp_path, RESUME_FROM=str(path))
     assert seen == [mine]
+
+
+def test_a_best_adapter_newer_than_a_snapshot_without_one_is_removed(monkeypatch, tmp_path):
+    with pytest.raises(_Killed):
+        _go(monkeypatch, tmp_path, die_at=6)                            # one step done, no evaluation yet
+    best = tmp_path / "out" / "adapter_best.pt"
+    best.write_bytes(b"from a step after the snapshot")
+    seen, real = [], resume.restore
+    monkeypatch.setattr(resume, "restore", lambda *a: (real(*a), seen.append(best.exists()))[0])
+    _go(monkeypatch, tmp_path, RESUME_FROM=str(tmp_path / "out" / "resume.pt"))
+    assert seen == [False]
+
+
+def test_a_best_adapter_moved_away_is_said(monkeypatch, tmp_path):
+    with monkeypatch.context() as m:
+        m.setattr(resume, "_files", lambda paths: {})
+        path = _interrupted(m, tmp_path)
+    got = _go(monkeypatch, tmp_path, RESUME_FROM=str(path))
+    assert any("adapter_best.pt was gone when the snapshot was written" in x for x in got.lines)
 
 
 def test_it_is_off_by_default_and_refuses_an_arena(monkeypatch, tmp_path):
