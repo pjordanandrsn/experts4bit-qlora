@@ -1,8 +1,8 @@
 # NMOE: do 128 recovered experts answer like the original 256 on Qwen3.6-35B-A3B?
 
-**Draft. Nothing here is registered** until this document is pushed alone on `registration/nmoe`. Work item and owner
-line: UNKNOWN until the maintainer files the issue. The box is launched only after SAPI, whose items these are, has
-reported.
+Work item and owner line: issue #2331. This document is a draft until it is pushed on `registration/nmoe`, before any
+measurement. The harness follows on the same branch, and the box runs that branch's head. SAPI, whose items these are,
+has already reported.
 
 Nested-MoE (arXiv 2612.37744) ranks the experts of each layer and distils the model at several sizes together, so that
 its first 128 of 256 experts per layer can be exported as a smaller model. If that model answers as well as the
@@ -103,8 +103,8 @@ half to three standard errors. A cut that loses nothing fails a given task less 
 truly loses 2 points up to once in ten, and one that truly loses 6 points passes that task about once in ten. For both
 tasks together the standard error is 15 to 18 of 1,600 items, so 32 is about two of them, and PASS asks for both. A
 cut no better than the control then passes for better less than once in forty runs, and one that is truly 2 points
-better is recognised only about half the time. The bars are engineering bars; the result reports the measured standard
-errors beside them, the lead's included.
+better is recognised only about half the time, so a miss is not evidence against it. The bars are engineering bars;
+the result reports the measured standard errors beside them, the lead's included.
 
 ## What NMOE cannot say
 
