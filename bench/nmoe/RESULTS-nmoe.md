@@ -1,7 +1,7 @@
 # NMOE read: UNKNOWN (UNKNOWN)
 
 Registered in [`NMOE-PREREG.md`](NMOE-PREREG.md) and [Amendment 1](NMOE-PREREG-AMENDMENT-1.md) (#2331) and run once, on one RTX 5090:
-[`receipts/nmoe-5090-1/`](receipts/nmoe-5090-1/README.md). Qwen3.6-35B-A3B in NF4, greedy, chat prompt with thinking off, no training.
+[`receipts/nmoe-5090-1-r1/`](receipts/nmoe-5090-1-r1/README.md). Qwen3.6-35B-A3B in NF4, greedy, chat prompt with thinking off, no training.
 
 **Verdict: UNKNOWN.** UNKNOWN
 

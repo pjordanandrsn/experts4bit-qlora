@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
-"""NMOE's published reading recomputes from its receipts (bench/nmoe/receipts/nmoe-5090-1)."""
+"""NMOE's published reading recomputes from its receipts (bench/nmoe/receipts/nmoe-5090-1-r1)."""
 
 import gzip
 import hashlib
@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from bench.nmoe import nmoe_reduce as R
 
 NMOE = Path(R.__file__).parent
-BOX = NMOE / "receipts" / "nmoe-5090-1"
+BOX = NMOE / "receipts" / "nmoe-5090-1-r1"
 ROWS = {"orig256": "original (`orig256`)", "rec128": "(`rec128`)", "razor128": "(`razor128`)", "rec256": "(`rec256`)"}
 PAIRS = (("rec128", "orig256"), ("razor128", "orig256"), ("rec256", "orig256"), ("rec128", "razor128"))
 
