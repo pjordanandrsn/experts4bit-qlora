@@ -3,10 +3,12 @@
 
 import json
 import re
+import sys
 from pathlib import Path
 
 import pytest
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from bench.sapi import sapi_data as D
 from bench.sapi import sapi_reduce as R
 
