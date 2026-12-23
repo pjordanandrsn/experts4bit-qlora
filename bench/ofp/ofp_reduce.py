@@ -20,9 +20,10 @@ LAYER = 339_738_624                     # Q2: one staged layer in bytes; a step 
 ESTIMATES = ("shipped", "terms", "group")
 SPLIT = ("kernel_s", "copy_only_s", "idle_s")
 #: the estimates registered in OFP-PREREG.md, bytes, by tokens: shipped (every arm), terms (lm1, lm4), group (lm4); lm1's group is
-#: its terms. Computed with CUBLAS_WORKSPACE_CONFIG=:4096:8, which the estimator reads and ofp_run.sh sets.
+#: its terms. Computed with PR 2319 on grouped-nf4-gemm 0.52.0 (ofp_common.release_priced) and CUBLAS_WORKSPACE_CONFIG=:4096:8,
+#: which the estimator reads and ofp_run.sh sets.
 FROZEN = {512: (8_479_600_704, 9_121_329_280, 9_121_329_280), 1024: (9_669_341_248, 10_613_059_712, 10_613_059_712),
-          2048: (8_634_396_736, 10_182_094_976, 12_381_745_280), 4096: (9_665_933_376, 12_421_591_168, 17_133_891_712)}
+          2048: (8_634_396_736, 10_182_094_976, 11_979_092_096), 4096: (9_464_606_784, 12_220_264_576, 16_328_585_344)}
 WARMUP_S = 0.10                         # Q3: a full expert cache must save at least this over the first eight tokens
 FIRST_TOKENS = 8
 

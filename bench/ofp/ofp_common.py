@@ -40,6 +40,13 @@ def exact_available():
     return EXACT in inspect.getsource(offload)
 
 
+def release_priced():
+    """Whether the estimator prices the gradient grouped-nf4-gemm 0.52.0 releases earlier (PR 2319, with that kernel installed). It
+    lowers the estimate at 4,096 tokens a micro-batch, so the registered estimates hold only where this is True."""
+    from experts4bit_qlora import recipe
+    return getattr(recipe, "_compact_grad_released", bool)() is True
+
+
 def arms_here(names):
     """``(runnable, unavailable)``: an arm whose feature is not installed is named as such, never run as another arm."""
     have = exact_available()
@@ -210,7 +217,7 @@ def versions(revision=None):
     out = {"e4b_file": experts4bit_qlora.__file__, "torch": torch.__version__, "transformers": transformers.__version__,
            "e4b_sha": os.environ.get("E4B_SHA"), "gnf4_sha": os.environ.get("GNF4_SHA"),
            "alloc_conf": os.environ.get("PYTORCH_CUDA_ALLOC_CONF"), "cublas_workspace": os.environ.get("CUBLAS_WORKSPACE_CONFIG"),
-           "model_revision": revision, "exact_rows": exact_available(),
+           "model_revision": revision, "exact_rows": exact_available(), "release_priced": release_priced(),
            "gpu": torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
            "cc": list(torch.cuda.get_device_capability(0)) if torch.cuda.is_available() else None}
     for k in ("experts4bit-qlora", "grouped-nf4-gemm", "bitsandbytes", "triton", "flash-linear-attention", "causal-conv1d"):

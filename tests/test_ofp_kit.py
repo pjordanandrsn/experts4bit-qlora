@@ -290,8 +290,13 @@ def test_the_estimator_reads_the_boxs_setting(monkeypatch):
     topo = describe_moe(AutoConfig.from_pretrained(os.path.join(ROOT, "tests", "fixtures", "topology_controls", "qwen3-30b-a3b")))
     kw = {"cc": (12, 0), "torch_version": "2.8.0"}
     monkeypatch.setenv("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
+    for k in ("NF4_QLORA_COMPACT_BUCKETS", "NF4_QLORA_PAD_BUCKETS_LADDER"):
+        monkeypatch.delenv(k, raising=False)
     ofp_peak._ESTIMATES.clear()
     assert ofp_peak.predict(topo, 512, "lm1", **kw) == R.frozen("lm1", 512)
+    # what the plan says of the kernel: the registered figure with 0.52.0 priced, this much more without
+    more = {"shipped": 0, "terms": 0, "group": 0} if C.release_priced() else {"shipped": 201_326_592, "terms": 201_326_592, "group": 805_306_368}
+    assert ofp_peak.predict(topo, 4096, "lm4", **kw) == {k: v + more[k] for k, v in R.frozen("lm4", 4096).items()}
     monkeypatch.delenv("CUBLAS_WORKSPACE_CONFIG")
     ofp_peak._ESTIMATES.clear()
     assert R.FROZEN[512][0] - ofp_peak.predict(topo, 512, "stock_full", **kw)["shipped"] == 50_069_504
@@ -349,6 +354,15 @@ def test_binding_against_committed_records(lane):
                 n[p["arm"][:-1]] += 1
                 assert bound("lm" + p["arm"][-1], p["by_policy"], p["bpf"]["consumed"]) == p["arm"].startswith("bpfx"), p["arm"]
     assert n == {"bpfx": 136, "off": 136}
+
+
+def test_release_priced(monkeypatch):
+    recipe = pytest.importorskip("experts4bit_qlora.recipe")
+    for x, want in ((lambda: True, True), (lambda: False, False), (lambda: None, False)):
+        monkeypatch.setattr(recipe, "_compact_grad_released", x, raising=False)
+        assert C.release_priced() is want
+    monkeypatch.delattr(recipe, "_compact_grad_released")
+    assert C.release_priced() is False                           # a package from before #2319
 
 
 def test_levers_and_arms(monkeypatch):

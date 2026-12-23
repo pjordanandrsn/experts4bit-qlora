@@ -27,7 +27,8 @@ picked, not a test of them.
   largest micro-batch: short in 0 of 64 presentations for `off1`, 20 for `bpfx1`, 2 for `off4`, 54 for `bpfx4`; worst
   178 MB (`bpfx1`), 5 MB (`off4`, within the block rounding below) and 345 MB (`bpfx4`). BXS repeats the counts. The estimates
   are for those boxes' own setting, `CUBLAS_WORKSPACE_CONFIG=:4096:8`; a first version of these figures left it out, which made
-  every estimate 50,069,504 B lower and the counts 24, 10 and 56 (corrected on #2327).
+  every estimate 50,069,504 B lower and the counts 24, 10 and 56 (corrected on #2327). Both lanes ran `grouped-nf4-gemm`
+  0.51.0; this one runs 0.52.0.
 - Those peaks are allocated, not requested. Lane TPEAK read 0.43 to 0.59 % of block rounding, which the estimate says it
   leaves out. Part P reads the requested peak, so rounding is not counted as a shortfall.
 - P140's micro-batches hold at most 800 padded tokens on Qwen3's tokenizer (926 on Mixtral's), not the 2,048-token row cap.
@@ -109,18 +110,23 @@ recorded and only the cells from it on unread. Otherwise the box stops with code
 There is no tolerance: requested bytes hold no rounding, and the estimate is documented as covering what it names. The four
 `stock_exact` cells are read in the same pass and are REPORTING; they move no verdict.
 
-Estimates fixed now, in GB, for compute capability 12.0, torch 2.8.0 and `CUBLAS_WORKSPACE_CONFIG=:4096:8`, from this base with
-`grouped-nf4-gemm` 0.51.0 (#2319's head `5e4c1003` gives the same). `ofp_reduce.py` holds them in bytes (`FROZEN`) and reports
-whether the box computed the same; the verdicts use the box's own:
+Estimates fixed now, in GB, for compute capability 12.0, torch 2.8.0 and `CUBLAS_WORKSPACE_CONFIG=:4096:8`, computed on CPU from
+#2319's head `6ba012e3` with `grouped-nf4-gemm` 0.52.0. `ofp_reduce.py` holds them in bytes (`FROZEN`) and reports whether the box
+computed the same; the verdicts use the box's own:
 
 | Tokens a micro-batch | `shipped`, every arm | `terms`, `lm1` and `lm4` | `group`, `lm4` |
 |---|---|---|---|
 | 512 | 8.480 | 9.121 | 9.121 |
 | 1,024 | 9.669 | 10.613 | 10.613 |
-| 2,048 | 8.634 | 10.182 | 12.382 |
-| 4,096 | 9.666 | 12.422 | 17.134 |
+| 2,048 | 8.634 | 10.182 | 11.979 |
+| 4,096 | 9.465 | 12.220 | 16.329 |
 
 (The shipped estimate falls between 1,024 and 2,048 tokens because the chunked loss starts there.)
+
+**These estimates belong to that kernel.** 0.52.0 frees one padded gradient earlier in the expert backward, and #2319 prices that
+when it finds 0.52.0 installed. Without #2319, or on 0.51.0, every arm's `shipped` and `terms` at 4,096 tokens are 201,326,592 B
+higher, `group` for `lm4` is 805,306,368 B higher there and 402,653,184 B higher at 2,048 tokens, and nothing else changes. The
+lower figures have not been compared with a card: this lane does that for the offloaded step.
 
 **Predictions.** P1: `shipped` is SHORT, in an `lm4` cell at least. P2: `shipped` covers every `stock_full` cell. P3: `group`
 COVERS. No prediction for `terms`: on the recorded steps, memory at `moe_group` 4 grew faster with tokens than its two terms
@@ -190,9 +196,10 @@ kernel can drop), so about 23 GB must stay in memory. Planned time about one hou
 
 - **Ids** `ofp-5090-1`, then `-2` and `-3` for a rerun after UNTESTED or a refused box; at most three. A rerun after VOID needs an
   amendment first. The first run whose part completes is that part's reading; a later one never replaces it.
-- **Commits.** `grouped-nf4-gemm` `30adb1bfa76f95f9ce4a4c29734b8f36de907eca` (0.51.0, the commit e4b's CI installs) and the head of
+- **Commits.** `grouped-nf4-gemm` `5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d` (0.52.0, the release pip installs) and the head of
   `registration/ofp`, whose package tree must be one that was on `main` after #2319 merged. Its tripwire refuses a package
-  without exact-row staging. transformers 5.18.0, bitsandbytes 0.50.2, torch 2.8.0+cu128.
+  without exact-row staging, or one whose estimator does not price 0.52.0's earlier release. e4b's CI installs 0.51.0, and the
+  premise's tests have not run on a card with 0.52.0 before; if one fails or skips, the box stops at 34. transformers 5.18.0, bitsandbytes 0.50.2, torch 2.8.0+cu128.
 - **Order on the box** (`ofp_run.sh`): refusals that need nothing installed; the install and its tripwire; the premise (e4b's
   offload, hold, layer-major, prefetch and index-cache tests on this card, none failing and none skipped); the checkpoint; part P
   and its reduction; part S and its reduction.
@@ -202,7 +209,7 @@ kernel can drop), so about 23 GB must stay in memory. Planned time about one hou
 - **Launch**, from the lane's head, with the data slice (never committed; the box checks its sha256) at `$OFP_DATA/data.json`:
 
   ```bash
-  HF_TOKEN_FILE=/dev/null GNF4_SHA=30adb1bfa76f95f9ce4a4c29734b8f36de907eca TC1_BOX=A TC1_RUNNER=ofp_run.sh \
+  HF_TOKEN_FILE=/dev/null GNF4_SHA=5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d TC1_BOX=A TC1_RUNNER=ofp_run.sh \
   TC1_EXTRA_STAGE="bench/ofp/ofp_run.sh bench/ofp/ofp_common.py bench/ofp/ofp_peak.py bench/ofp/ofp_sustain.py bench/ofp/ofp_reduce.py bench/bix/bix_box.py bench/p140/p140_box.py $OFP_DATA/data.json" \
   bash bench/ofp/ofp_drive.sh
   ```

@@ -226,7 +226,7 @@ def test_a_cpu_record_stops_the_box(tmp_path):
 
 # ------------------------------------------------------------------------------------- the tripwire and the driver --
 
-@pytest.mark.parametrize("broken", [None, "e4b", "gnf4", "transformers", "bnb", "torch", "tree", "exact"])
+@pytest.mark.parametrize("broken", [None, "e4b", "gnf4", "transformers", "bnb", "torch", "tree", "exact", "price"])
 def test_tripwire(monkeypatch, broken):
     """The box's own tripwire text, against a stand-in install: it passes when all pins hold, and each broken one stops it."""
     torch, tr = pytest.importorskip("torch"), pytest.importorskip("transformers")
@@ -251,6 +251,7 @@ def test_tripwire(monkeypatch, broken):
     if broken != "tree":
         monkeypatch.setattr(experts4bit_qlora, "__file__", "/x/site-packages/experts4bit_qlora/__init__.py")
     monkeypatch.setattr(ofp_common, "exact_available", lambda: broken != "exact")
+    monkeypatch.setattr(ofp_common, "release_priced", lambda: broken != "price")
     for k in [k for k in os.environ if k.startswith(("E4B_", "GNF4_", "NF4_QLORA_"))]:
         monkeypatch.delenv(k)
     monkeypatch.setenv("E4B_SHA", e4b)

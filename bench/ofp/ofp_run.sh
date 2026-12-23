@@ -21,7 +21,7 @@ lim(){ local n=$1 left=$((BUDGET_S - SECONDS)); shift; [ "$left" -ge "$n" ] || n
   perl -e 'alarm shift; exec @ARGV or exit 127' "$n" "$@"; }
 : > summary.txt; mkdir -p logs
 export E4B_SHA=${E4B_SHA:?} GNF4_SHA=${GNF4_SHA:?}
-GNF4_PIN=30adb1bfa76f95f9ce4a4c29734b8f36de907eca                    # grouped-nf4-gemm 0.51.0, the commit e4b's CI installs
+GNF4_PIN=5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d                    # grouped-nf4-gemm 0.52.0, the release pip installs
 TORCH_WANT=2.8.0+cu128
 QWEN=Qwen/Qwen3-30B-A3B; QWEN_REV=ad44e777bcd18fa416d9da3bd8f70d33ebb85d39
 DATA_SHA=68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5
@@ -93,6 +93,7 @@ import experts4bit_qlora
 assert "site-packages" in experts4bit_qlora.__file__, f"not the installed package: {experts4bit_qlora.__file__}"
 import ofp_common as C
 assert C.exact_available(), "this e4b has no exact-row staging (#2319)"
+assert C.release_priced(), "this e4b does not price the gradient this gnf4 releases earlier (#2319): not the registered estimates"
 from experts4bit_qlora.engines import index_cache, offload
 assert offload.BPF_ENV == "E4B_BACKWARD_PREFETCH" and index_cache.ENV == "E4B_BACKWARD_INDEX_CACHE"
 assert not C.refuse_levers(), C.refuse_levers()
