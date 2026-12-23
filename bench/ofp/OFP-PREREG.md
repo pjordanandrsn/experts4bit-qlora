@@ -96,8 +96,11 @@ three estimates gets its own verdict over the same twelve:
 - **VOID**, for all three, if any of the twelve has a binding error.
 
 A cell is read only if it is recorded once, under one arm name and one length throughout, with a binding record, and its three
-peaks (requested, allocated, reserved) are positive whole numbers in that order, the requested one above one staged layer
-(339,738,624 B) and at least 0.9 of the allocated one. An estimate is read only if it is a positive whole number.
+peaks (requested, allocated, reserved) are positive whole numbers in that order, none above the card's memory, the requested one
+above one staged layer (339,738,624 B) and at least 0.9 of the allocated one. An estimate is read only if it is a positive whole
+number. A cell holds exactly one of a measurement, the text of an out-of-memory error, or the reason it was skipped; if anything
+is skipped before the first such error, or anything but skipped after it, or a record with one does not list every cell in the
+script's order, no cell is read.
 
 **Part S starts only if part P is whole**: every registered cell read with its three estimates, or an out-of-memory error
 recorded and only the cells from it on unread. Otherwise the box stops with code 30.

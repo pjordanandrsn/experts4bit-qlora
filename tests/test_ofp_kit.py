@@ -63,7 +63,7 @@ def _retime(size):
     _cut(479), _cut(12 * 16), _cut(0), lambda r: r["long"].extend(r["long"][:16]), lambda r: r.pop("long"), lambda r: r.pop("binding"),
     lambda r: r.update(binding=None), lambda r: r.pop("smoke"), _retime(8), _retime(4), lambda r: r.update(cycle=8), _step(7, wall_s=-2.0), _step(7, wall_s=0),
     _step(7, wall_s=NAN), _step(7, wall_s=INF), _step(7, wall_s=True), _step(7, wall_s="2"), _step(7, wall_s=None),
-    _step(300, arm="lm4"), _step(300, step=299), _step(300, pos=0), _step(300, cycle=2)])
+    lambda r: r["long"].__setitem__(7, None), _step(300, arm="lm4"), _step(300, step=299), _step(300, pos=0), _step(300, cycle=2)])
 def test_q1_damaged_or_short_runs_are_not_read(damage):
     rec = long_record()
     damage(rec)
@@ -93,6 +93,14 @@ def test_q1_where_leaves_out_rows_that_were_not_their_arm():
         t = R.q1_where({"where": rows + [{**rows[1], "wall_s": 99.0, **kw}]})
         assert t["packed"]["exact_over_full"]["wall_s"] == 0.75 and len(t["dropped"]) == 1
     assert len(R.q1_where({"where": [{k: v for k, v in rows[0].items() if k != "binding"}]})["dropped"]) == 1
+    split = {"kernel_s": 1.0, "copy_only_s": 1.0, "idle_s": 0.0}
+    prof = {**rows[0], "kind": "profiled", **split}
+    assert R.q1_where({"where": rows + [prof]})["packed"]["stock_full"]["idle_s"] == 0.0
+    for r in (None, "x", [], {}, {**rows[0], "arm": 3}, {**rows[0], "shape": None}, {**rows[0], "kind": "x"}, {**rows[0], "staged_bytes": NAN},
+              {**rows[0], "staged_bytes": "5"}, {**prof, "kernel_s": NAN}, {k: v for k, v in prof.items() if k != "idle_s"}):
+        t = R.q1_where({"where": rows + [r]})
+        assert len(t["dropped"]) == 1 and t["packed"]["stock_full"]["n"] == 1, r
+    assert R.q1_where({"where": "x"}) == {"dropped": []} == R.q1_where(None)
     # a wrong exact-row row never voids the long run, which it does not enter
     assert R.reduce({"sustain": {**long_record(), "where": [{**rows[1], "binding": "wrong"}]}})["gate"]["S"] == "OK"
 
@@ -151,6 +159,11 @@ def _cell(**kw):
     return lambda r: r["cells"][-1].update(kw)
 
 
+def _only(key, value):
+    """The last cell without a measurement, and with ``key`` in its place."""
+    return lambda r: (r["cells"][-1].pop("measured"), r["cells"][-1].pop("binding"), r["cells"][-1].update({key: value}))
+
+
 @pytest.mark.parametrize("damage", [
     *(_peak(x) for x in (NAN, INF, -INF, -8 * GB, 0, True, 1, None, "8", 8e9, 20 * GB)), _peak(NAN, "peak_alloc"), _peak(1, "peak_alloc"),
     _peak(None, "peak_reserved"), _peak(1, "peak_reserved"), _peak(9 * GB, "peak_alloc"), _peak(5 * GB),
@@ -160,7 +173,11 @@ def _cell(**kw):
     _cell(row_tokens=2048.0), _cell(tokens=2048), _cell(tokens=4096.0), _cell(arm="lm1"), _cell(measured=None), _cell(measured=[]),
     lambda r: r["cells"][-1].pop("binding"), lambda r: r["cells"][-1].pop("measured"), lambda r: r["cells"].append(dict(r["cells"][-1])),
     lambda r: r["cells"].append({**r["cells"][-1], "measured": {**r["cells"][-1]["measured"], "peak_requested": 9 * GB + 1}}),
-    _cell(skipped="after an out-of-memory error"), lambda r: r.pop("cells"), lambda r: r.update(cells=[]), lambda r: r.pop("smoke"),
+    _cell(skipped="after an out-of-memory error"), _cell(oom=None), _cell(oom="out of memory"), _cell(oom=""), _only("oom", None),
+    _only("oom", " "), _only("oom", True), _only("skipped", "after an out-of-memory error"), _cell(tokens="4096"), _cell(arm=["lm4"]),
+    lambda r: r["cells"][-2].update(tokens="4096", arm="lm4") or r["cells"].pop(), _peak(33 * GB, "peak_reserved"),
+    lambda r: r.pop("cells"), lambda r: r.update(cells=[]), lambda r: r.update(cells={"a": 1}), lambda r: r.update(cells=5), lambda r: r["cells"].append(None),
+    lambda r: r["cells"].append("x"), lambda r: r.pop("device_total"), lambda r: r.update(device_total=NAN), lambda r: r.pop("smoke"),
     lambda r: r.update(smoke=True)])
 def test_q2_a_damaged_cell_is_unread(damage):
     """Neither COVERS nor SHORT, for any of the three estimates, and the box does not go on."""
@@ -183,8 +200,51 @@ def test_q2_a_damaged_estimate_is_unread(x):
         rec = peak_record(peak=8 * GB)
         rec["cells"][-1]["estimate"][n] = x
         assert verdicts(rec) == {**dict.fromkeys(ALL, "COVERS"), n: "UNTESTED"} and p_gate(rec).startswith("INCOMPLETE")
+    for whole in ("bad", ["shipped"], None, 9 * GB, x):
+        rec["cells"][-1]["estimate"] = whole
+        assert verdicts(rec) == dict.fromkeys(ALL, "UNTESTED") and p_gate(rec).startswith("INCOMPLETE")
     rec["cells"][-1].pop("estimate")
     assert verdicts(rec) == dict.fromkeys(ALL, "UNTESTED") and p_gate(rec).startswith("INCOMPLETE")
+
+
+@pytest.mark.parametrize("kw", [{"estimate": "bad"}, {"estimate": None}, {"tokens": "4096"}, {"tokens": None}, {"arm": None}, {"measured": "x"},
+                                {"oom": None}, {"row_tokens": "2048"}])
+def test_q2_a_damaged_reporting_cell_moves_no_verdict(kw):
+    rec = peak_record(peak=8 * GB)
+    rec["cells"][-3].update(kw)
+    v = R.q2_peak(rec)
+    assert verdicts(rec) == dict.fromkeys(ALL, "COVERS") and p_gate(rec) == "OK" and type(v["reporting"]["stock_exact@4096"]) is str
+
+
+def test_q2_an_out_of_memory_error_ends_the_part():
+    """Only a real one, once, and with everything after it skipped: anything else is no record of this script's."""
+    skip = {"skipped": "after an out-of-memory error"}
+
+    def rec(states):
+        r = peak_record(peak=8 * GB)
+        for c, s in zip(r["cells"][-len(states):], states):
+            if s != "read":
+                del c["measured"], c["binding"]
+                c.update({"oom": "CUDA out of memory"} if s == "oom" else skip)
+        return r
+    for ok in (["oom"], ["oom", "skip"], ["oom", "skip", "skip", "skip"], ["read", "oom", "skip"]):
+        assert p_gate(rec(ok)) == "OK" and verdicts(rec(ok))["shipped"] == "SHORT", ok
+    for bad in (["oom", "read"], ["oom", "read", "skip"], ["skip"], ["skip", "oom"], ["oom", "oom"], ["skip", "read"], ["oom", "skip", "read"]):
+        assert p_gate(rec(bad)).startswith("INCOMPLETE") and verdicts(rec(bad)) == dict.fromkeys(ALL, "UNTESTED"), bad
+    for damage in (lambda c: c.insert(-1, {"oom": "CUDA out of memory"}), lambda c: c.insert(-1, {**c[-2], "arm": "other"}),
+                   lambda c: c[-2].update(arm="other"), lambda c: c[-2].update(tokens="4096"), lambda c: c[-2].update(row_tokens=2048.0),
+                   lambda c: c[-2].update(row_tokens=1024), lambda c: c[-2].update(tokens=8192, row_tokens=4096), lambda c: c.pop(-2),
+                   lambda c: c[-3].update(tokens=4096.0), lambda c: c[-3].pop("arm"), lambda c: c.pop(1), lambda c: c.pop(),
+                   lambda c: c.append(dict(c[-1])), lambda c: c.reverse(), lambda c: c.insert(0, c.pop(1))):
+        r = rec(["oom", "skip"])                                 # the error must be a known cell's, in the script's own list
+        damage(r["cells"])
+        assert p_gate(r).startswith("INCOMPLETE") and verdicts(r) == dict.fromkeys(ALL, "UNTESTED")
+    r = rec(["oom", "skip"])                                     # the same without #2319: no exact-row cells, and none missing
+    r["cells"] = [c for c in r["cells"] if c["arm"] != "stock_exact"]
+    assert p_gate(r) == "OK" and verdicts(r)["shipped"] == "SHORT"
+    r = rec(["read", "read", "skip"])                            # a made-up error on a measured reporting cell admits no skipped one
+    r["cells"][-3]["oom"] = None
+    assert p_gate(r).startswith("INCOMPLETE") and verdicts(r) == dict.fromkeys(ALL, "UNTESTED")
 
 
 def test_q2_out_of_memory_and_binding():
@@ -194,11 +254,12 @@ def test_q2_out_of_memory_and_binding():
     last["oom"] = "out of memory"                                # 9 and 12 of 32 GB said it fits; 30 did not
     assert verdicts(rec) == {"shipped": "SHORT", "terms": "SHORT", "group": "UNTESTED"} and p_gate(rec) == "OK"
     before = rec["cells"][-2]
-    del before["measured"]
+    del before["measured"], before["binding"]
     before["skipped"] = "after an out-of-memory error"
     assert p_gate(rec).startswith("INCOMPLETE")                  # skipped before the error: not what the script does
+    last["arm"], before["arm"] = before["arm"], last["arm"]
     rec["cells"][-2:] = [last, before]
-    assert p_gate(rec) == "OK" and "lm1@4096" in R.q2_peak(rec)["shipped"]["unread"]
+    assert p_gate(rec) == "OK" and R.q2_peak(rec)["shipped"]["unread"] == ["lm4@4096"]
     for total in (NAN, None, 0, True):                           # no card size: an out-of-memory error reads nothing
         assert verdicts({**rec, "device_total": total}) == dict.fromkeys(ALL, "UNTESTED")
     rec["cells"][0]["binding"] = "stock_full: copies by policy {'routed': 3}"

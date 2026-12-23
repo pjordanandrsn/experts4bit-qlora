@@ -18,6 +18,7 @@ P_ARMS, P_TOKENS = ("stock_full", "lm1", "lm4"), (512, 1024, 2048, 4096)        
 MB_ROWS = 2                             # Q2: rows a micro-batch
 LAYER = 339_738_624                     # Q2: one staged layer in bytes; a step that staged one peaked at more than this
 ESTIMATES = ("shipped", "terms", "group")
+SPLIT = ("kernel_s", "copy_only_s", "idle_s")
 #: the estimates registered in OFP-PREREG.md, bytes, by tokens: shipped (every arm), terms (lm1, lm4), group (lm4); lm1's group is
 #: its terms. Computed with CUBLAS_WORKSPACE_CONFIG=:4096:8, which the estimator reads and ofp_run.sh sets.
 FROZEN = {512: (8_479_600_704, 9_121_329_280, 9_121_329_280), 1024: (9_669_341_248, 10_613_059_712, 10_613_059_712),
@@ -54,7 +55,7 @@ def long_problem(rec):
     if type(rec.get("binding")) is not list:
         return "no binding record"
     for i, r in enumerate(steps):
-        if r.get("arm") != "lm1" or [r.get("step"), r.get("pos"), r.get("cycle")] != [i, i % LONG_CYCLE, i // LONG_CYCLE]:
+        if type(r) is not dict or r.get("arm") != "lm1" or [r.get("step"), r.get("pos"), r.get("cycle")] != [i, i % LONG_CYCLE, i // LONG_CYCLE]:
             return f"step {i} is not step {i} of lm1"
         if not real(r.get("wall_s")):
             return f"step {i} has no wall time ({r.get('wall_s')!r})"
@@ -76,8 +77,8 @@ def q1_sustained(rec):
     own = ratio(steps, [c for c in mid if c % 2], [c for c in mid if not c % 2])
     clock = []
     for block in (early, late):
-        mhz = [(r.get("gpu") or {}).get("sm_mhz") for r in steps if r["cycle"] in block]
-        mhz = [x for x in mhz if real(x)]
+        gpu = [r.get("gpu") for r in steps if r["cycle"] in block]
+        mhz = [g["sm_mhz"] for g in gpu if type(g) is dict and real(g.get("sm_mhz"))]
         clock.append(st.median(mhz) if mhz else None)
     out = {"complete": True, "late_over_early": d, "self_ratio": own, "clock_mhz": clock, "cycles": n}
     dev = [[r.get("allocated_after") for r in part] for part in (steps[size:2 * size], steps[-size:])]
@@ -95,13 +96,27 @@ def q1_sustained(rec):
     return {**out, "verdict": v}
 
 
+def row_problem(r):
+    """Why a row of the ``where`` table is left out, or None."""
+    if type(r) is not dict or type(r.get("arm")) is not str or type(r.get("shape")) is not str or r.get("kind") not in ("timed", "profiled"):
+        return "not a row"
+    name = f"{r['arm']} {r['shape']} {r['kind']}"
+    if "binding" not in r or r["binding"] is not None:
+        return f"{name}: {r.get('binding', 'no binding record')}"
+    split = [r.get(k) for k in SPLIT] if r["kind"] == "profiled" else []
+    if not real(r.get("wall_s")) or not all(x == 0 or real(x) for x in split) or not (r.get("staged_bytes") == 0 or real(r.get("staged_bytes"), whole=True)):
+        return f"{name}: a time or a byte count is unread"
+    return None
+
+
 def q1_where(rec):
     """REPORTING: each arm's wall and its split, by shape; exact rows against whole layers in bytes and in seconds. A row that
-    was not its arm, or has no wall, is left out and named under ``dropped``."""
-    out, dropped = {}, []
-    for r in (rec or {}).get("where") or []:
-        if "binding" not in r or r["binding"] is not None or not real(r.get("wall_s")):
-            dropped.append(f"{r.get('arm')} {r.get('shape')} {r.get('kind')}: {r.get('binding', 'no binding record')}")
+    was not its arm, or holds an unread number, is left out and named under ``dropped``."""
+    out, dropped, rows = {}, [], (rec or {}).get("where")
+    for r in rows if type(rows) is list else []:
+        why = row_problem(r)
+        if why:
+            dropped.append(why)
         else:
             out.setdefault(r["shape"], {}).setdefault(r["arm"], []).append(r)
     tab = {}
@@ -112,31 +127,57 @@ def q1_where(rec):
             if t:
                 tab[shape][a] = {"wall_s": st.median(r["wall_s"] for r in t), "staged_bytes": st.median(r["staged_bytes"] for r in t),
                                  "n": len(t),
-                                 **{k: st.median(r[k] for r in p) if p else None for k in ("kernel_s", "copy_only_s", "idle_s")}}
+                                 **{k: st.median(r[k] for r in p) if p else None for k in SPLIT}}
         f, e = tab[shape].get("stock_full"), tab[shape].get("stock_exact")
         if f and e and f["staged_bytes"]:
             tab[shape]["exact_over_full"] = {k: e[k] / f[k] for k in ("wall_s", "staged_bytes")}
     return {**tab, "dropped": dropped}
 
 
-def cell_peak(same, arm, tokens):
+def state(c):
+    """What became of a cell: exactly one of ``measured``, ``oom`` (the allocator's text) and ``skipped`` (why), else None."""
+    has = [k for k in ("measured", "oom", "skipped") if k in c]
+    return has[0] if len(has) == 1 and (has[0] == "measured" or (type(c[has[0]]) is str and c[has[0]].strip())) else None
+
+
+def cells_problem(rec):
+    """Why part P's record cannot be one ``ofp_peak.py`` wrote on a card, or None. An out-of-memory error ends that script's run:
+    nothing is skipped before it, everything after it is, and every cell is still listed, by name and in order."""
+    cells = rec.get("cells")
+    if rec.get("smoke") is not False or type(cells) is not list or not cells or not all(type(c) is dict for c in cells):
+        return "no cells read on a card"
+    if not real(rec.get("device_total"), whole=True):
+        return f"the card's memory reads {rec.get('device_total')!r}"
+    states = [state(c) for c in cells]
+    end = states.index("oom") if "oom" in states else len(states)
+    if "skipped" in states[:end] or any(s != "skipped" for s in states[end + 1:]):
+        return "cells skipped without an out-of-memory error before them, or read after one"
+    listed = [tuple(x if type(x) in (str, int) else None for x in (c.get("arm"), c.get("tokens"), c.get("row_tokens"))) for c in cells]
+    arms = ("stock_full", "stock_exact", "lm1", "lm4")
+    full = [[(a, t, t // MB_ROWS) for t in P_TOKENS for a in some] for some in (arms, P_ARMS)]      # with #2319 installed, without
+    if "oom" in states and listed not in full:
+        return "an out-of-memory error in a record that does not list every cell in order"
+    return None
+
+
+def cell_peak(same, arm, tokens, total):
     """``(requested peak, None)`` of a cell, or ``(None, why)``. ``same`` is every record that claims to be this cell."""
     if len(same) != 1:
         return None, "missing" if not same else f"recorded {len(same)} times"
     c = same[0]
     if type(c.get("row_tokens")) is not int or c["row_tokens"] * MB_ROWS != tokens:
         return None, f"row_tokens {c.get('row_tokens')!r}"
-    if "oom" in c or "skipped" in c:
-        return None, "out of memory" if "oom" in c else "skipped"
+    if state(c) in ("oom", "skipped"):
+        return None, "out of memory" if state(c) == "oom" else "skipped"
     m = c.get("measured")
-    if type(m) is not dict or m.get("arm") != arm:
+    if state(c) is None or type(m) is not dict or m.get("arm") != arm:
         return None, "no measurement of this arm"
     if "binding" not in c:
         return None, "no binding record"
     req, alloc, reserved = (m.get(k) for k in ("peak_requested", "peak_alloc", "peak_reserved"))
     if not all(real(x, whole=True) for x in (req, alloc, reserved)):
         return None, f"peaks {req!r}, {alloc!r}, {reserved!r}"
-    if not (LAYER < req <= alloc <= reserved and req >= 0.9 * alloc):         # what the allocator's counters must satisfy
+    if not (LAYER < req <= alloc <= reserved <= total and req >= 0.9 * alloc):         # what the allocator's counters must satisfy
         return None, f"peaks that cannot be: requested {req}, allocated {alloc}, reserved {reserved}"
     return req, None
 
@@ -150,18 +191,23 @@ def q2_peak(rec):
     """Over the twelve registered cells. COVERS: at every one the estimate is at least the requested peak. SHORT: at one it is
     not. UNTESTED: a cell is missing or unread and none is short. VOID: a registered cell was not its arm. The exact-row cells are
     REPORTING. ``complete``: every registered cell was read, or an out-of-memory error ended the part."""
-    if not rec or rec.get("smoke") is not False or not rec.get("cells"):
-        return {**{n: {"verdict": "UNTESTED"} for n in ESTIMATES}, "complete": False, "unread": {"all": "no cells read on a card"}}
-    by = {}
+    why = cells_problem(rec or {})
+    if why:
+        return {**{n: {"verdict": "UNTESTED"} for n in ESTIMATES}, "complete": False, "unread": {"all": why}}
+    by, total = {}, rec["device_total"]
     for c in rec["cells"]:
-        by.setdefault(f"{c.get('arm')}@{c.get('tokens')}", []).append(c)
+        if type(c.get("arm")) is str and type(c.get("tokens")) is int:
+            by.setdefault(f"{c['arm']}@{c['tokens']}", []).append(c)
+
+    def estimate(k):
+        e = by[k][0].get("estimate") if len(by.get(k, [])) == 1 else None
+        return e if type(e) is dict else {}
     keys = [(f"{a}@{t}", a, t) for a in P_ARMS for t in P_TOKENS]
     bad = [str(c["binding"]) for k, _, _ in keys for c in by.get(k, []) if c.get("binding") is not None]
     if bad:
         return {**{n: {"verdict": "VOID", "why": bad[:3]} for n in ESTIMATES}, "complete": False, "unread": {}}
-    peaks = {k: cell_peak(by.get(k, []), a, t) for k, a, t in keys}
-    est = {k: (by[k][0].get("estimate") or {}) if len(by.get(k, [])) == 1 else {} for k, _, _ in keys}
-    out, total = {}, rec.get("device_total")
+    peaks = {k: cell_peak(by.get(k, []), a, t, total) for k, a, t in keys}
+    est, out = {k: estimate(k) for k, _, _ in keys}, {}
     for n in ESTIMATES:
         margins, short, blind = {}, [], []
         for k, _, _ in keys:
@@ -172,25 +218,22 @@ def q2_peak(rec):
                 margins[k] = e - peak
                 if e < peak:
                     short.append(k)
-            elif why == "out of memory" and real(total, whole=True) and e < 0.9 * total:
+            elif why == "out of memory" and e < 0.9 * total:
                 short.append(k + " (out of memory)")        # the estimate said it fits, with a tenth of the card to spare
             else:
                 blind.append(k)
         out[n] = {"verdict": "SHORT" if short else "UNTESTED" if blind else "COVERS", "short": short, "unread": blind,
                   "margin_bytes": margins}
     out["unread"] = {k: why for k, (_, why) in peaks.items() if why}
-    end = next((i for i, c in enumerate(rec["cells"]) if "oom" in c), len(rec["cells"]))      # the cells after it were skipped
-    after = {f"{c.get('arm')}@{c.get('tokens')}" for c in rec["cells"][end:]}
     out["complete"] = all(real(est[k].get(n), whole=True) for k, _, _ in keys for n in ESTIMATES) and all(
-        why is None or (k in after and why in ("out of memory", "skipped")) for k, (_, why) in peaks.items())
+        why in (None, "out of memory", "skipped") for _, why in peaks.values())
     out["estimates_as_registered"] = all(est[k] == frozen(a, t) for k, a, t in keys)
     out["reporting"] = {}
     for t in P_TOKENS:
-        same = by.get(f"stock_exact@{t}", [])
-        peak, why = cell_peak(same, "stock_exact", t)
-        why = why or same[0]["binding"]
-        e = (same[0].get("estimate") or {}).get("shipped") if same else None
-        out["reporting"][f"stock_exact@{t}"] = e - peak if why is None and real(e, whole=True) else why or "no estimate"
+        k = f"stock_exact@{t}"
+        peak, why = cell_peak(by.get(k, []), "stock_exact", t, total)
+        why, e = why or by[k][0]["binding"], estimate(k).get("shipped")
+        out["reporting"][k] = e - peak if why is None and real(e, whole=True) else why or "no estimate"
     return out
 
 
@@ -245,6 +288,7 @@ def gate(v):
 
 
 def reduce(recs):
+    recs = {k: r for k, r in recs.items() if type(r) is dict}
     v = {"q1_sustained": q1_sustained(recs.get("sustain")), "q1_where": q1_where(recs.get("sustain")),
          "q2": q2_peak(recs.get("peak")), "q3": q3_cold(recs.get("cold")), "q4": q4_gdn(recs.get("gdn"))}
     return {**v, "gate": gate(v)}
