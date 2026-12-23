@@ -1,0 +1,3 @@
+### Tests: an adapter's life does not depend on where the expert rows sit
+
+An expert's packed rows can be stored away from their logical id: in an arena's file order, or in a tier's slot order after `swap_expert`. The adapter is always indexed by logical id. `tests/test_physical_row_order.py` trains the same adapter over the same weights placed in different orders and compares the saved file, the PEFT export, the merged arena, its manifest and fingerprint, and the reloaded function byte for byte. It also checks that wrong mappings (slot tables, codes without their scales, gate and up exchanged, a stale offset table, factors saved in slot order) fail. Tests only: nothing in the package changes. (#2323)
