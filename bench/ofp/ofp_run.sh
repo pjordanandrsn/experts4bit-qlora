@@ -5,7 +5,7 @@
 # Part P (ofp_peak.py) runs first and is reduced at once; part S (ofp_sustain.py) starts only when P was read whole and is not void.
 # Codes: 9 a lever, a pin, a credential, a missing file, the install or the tripwire; 10 a dud box or the fetch; 13 disk; 15 card;
 # 16 host RAM; 18 CUDA unusable; 19 the data slice; 28 torch; 30 part P failed, void or not whole; 31 the same of part S;
-# 32 the reducer; 34 the premise; 130 interrupted. None is a code tc1_drive.sh itself exits with (20 to 26, 78).
+# 32 the reducer; 33 the estimates are not the registered ones; 34 the premise; 130 interrupted. None is a code tc1_drive.sh itself exits with (20 to 26, 78).
 # Nothing here creates, destroys or approves compute.
 set -uo pipefail
 W=/root/tc1; cd "$W" || exit 9
@@ -101,6 +101,14 @@ print("ofp tripwire OK", md.version("experts4bit-qlora"), md.version("grouped-nf
 PYT
 tail -1 logs/tripwire.log | tee -a summary.txt
 lim 60 pip freeze 2>/dev/null | grep -i -E "^(torch|triton|transformers|bitsandbytes|huggingface.hub|accelerate|safetensors|numpy|grouped-nf4-gemm|experts4bit-qlora)[= @]" > versions.txt
+# ---- the registered estimates, on this card and install, from the model's config alone: another one leaves part P unread
+SNAPSHOT="import sys; from huggingface_hub import snapshot_download
+print(snapshot_download('$QWEN', revision='$QWEN_REV', allow_patterns=sys.argv[1:], max_workers=8))"
+cfg=$(lim 120 python -c "$SNAPSHOT" config.json 2> logs/fetch_config.log | tail -1)
+[ -s "$cfg/config.json" ] || refuse 10 "fetch failed (config.json)"
+lim 300 python -c "import sys, ofp_peak; ofp_peak.check(sys.argv[1])" "$cfg" > logs/estimates.log 2>&1
+rc=$?; tail -1 logs/estimates.log | cut -c1-300 | tee -a summary.txt
+[ "$rc" = 0 ] || refuse 33 "the estimates are not the registered ones (exit $rc)"
 # ---- the premise, on this card, before the checkpoint: the offload, hold, layer-major, prefetch and index-cache tests, none skipped
 lim 180 git clone -q https://github.com/pjordanandrsn/experts4bit-qlora.git "$SRC" > logs/clone.log 2>&1 \
   && lim 60 git -C "$SRC" checkout -q "$E4B_SHA" || refuse 9 "clone failed (the premise's tests)"
@@ -109,9 +117,7 @@ rc=$?; last=$(tail -1 logs/premise.log); echo "premise rc=$rc: $last" | tee -a s
 { [ "$rc" = 0 ] && echo "$last" | grep -Eq "^=* ?[1-9][0-9]* passed(, [0-9]+ warnings?)? in "; } || refuse 34 "premise: $last"
 # ---- the checkpoint
 say "fetch $QWEN @$QWEN_REV"
-snap=$(lim 2400 python -c "
-from huggingface_hub import snapshot_download
-print(snapshot_download('$QWEN', revision='$QWEN_REV', allow_patterns=['*.json','*.safetensors','tokenizer*','*.txt'], max_workers=8))" 2> logs/fetch.log | tail -1)
+snap=$(lim 2400 python -c "$SNAPSHOT" '*.json' '*.safetensors' 'tokenizer*' '*.txt' 2> logs/fetch.log | tail -1)
 [ -d "$snap" ] || refuse 10 "fetch failed"
 echo "FETCH $QWEN@$QWEN_REV $(du -shL "$snap" | cut -f1)" | tee -a summary.txt
 gate(){ lim 60 python -c "import json,sys; print(json.load(open('verdict.json'))['gate'][sys.argv[1]][:300])" "$1" 2>/dev/null; }

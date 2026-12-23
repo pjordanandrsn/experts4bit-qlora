@@ -102,7 +102,8 @@ three estimates gets its own verdict over the same twelve:
 - **COVERS** if all twelve cells were read and the estimate is at or above the requested peak in each. Equal counts as covered.
 - **UNTESTED** if an out-of-memory error left a cell unread and none is short. It ends the part, so later cells are unread.
 - **UNTESTED**, for all three, if the part is not whole, whatever the cells that were read say.
-- **VOID**, for all three, if any of the twelve has a binding error.
+- **VOID**, for all three, if any of the twelve has a binding error. This is read first: it holds whatever else of the part could
+  not be read.
 
 The part is **whole** if every one of the twelve was read, or an out-of-memory error was recorded and only the cells from it on are
 unread, and in each of the twelve the box computed the registered estimates below. Card, torch and kernel are pinned, so another
@@ -158,12 +159,13 @@ wall over its median early wall.
 - **HOLDS** if D <= 1.02, **SLOWS** if D >= 1.05, else **UNCLEAR**.
 - **UNTESTED** if the middle block's odd cycles over its even cycles leave [0.98, 1.02] (a noisy host), or if D >= 1.05 while
   the card's median clock fell by more than 5 % or was not read.
-- **UNTESTED**, and the box exits 31, unless the record holds exactly steps 0 to 479 in order, 16 positions a cycle, all `lm1`, each
-  with a finite positive wall, a finite loss and counters that give the binding errors the script listed. The record is written after every cycle, so a run cut short leaves its steps, but no verdict.
-- **VOID** if any of the 480 steps has a binding error.
+- **UNTESTED**, and the box exits 31, unless the record holds exactly steps 0 to 479 in order, 16 positions a cycle, all `lm1`,
+  each with a finite positive wall, a finite loss and counters that give the binding errors the script listed. The record is
+  written after every cycle, so a run cut short leaves its steps, but no verdict.
+- **VOID** if any of the 480 steps has a binding error. This too is read first, whatever else could not be read.
 - Memory: **GROWS** if the device bytes held after a step rose by more than 16 MiB, or the process's anonymous host memory by
-  more than 256 MiB, from cycle 1 to the last; else **FLAT**; **UNTESTED** if any of the byte counts it compares is not a positive whole number
-  (without `/proc`, for one).
+  more than 256 MiB, from cycle 1 to the last; else **FLAT**; **UNTESTED** if any of the byte counts it compares is not a positive
+  whole number (without `/proc`, for one).
 
 The 0.98 to 1.02 window is BIX's self-pair window, borrowed as a number. 1.05 is BIX's bar for a difference worth acting on.
 Prediction: HOLDS and FLAT.
@@ -190,7 +192,8 @@ a Gated DeltaNet quantizes its input, else **BOUNDARY_EXISTS**; the shares are R
 | S: FLAT | the two bounds, for these 480 steps | "no leak" |
 | `where` table | the split and the exact-row ratios as REPORTING rows | a speed claim for #2319, which needs its own lane and bars |
 | any verdict of a part that is not whole | nothing: it does not count, and the reducer says UNTESTED | reading the cells or steps that were read |
-| any UNTESTED | a rerun under a new run id; nothing about the code | a pass |
+| UNTESTED in a whole part | a rerun under a new run id, to fill that verdict only; nothing about the code | a pass; replacing another verdict |
+| UNTESTED because the part is not whole | a rerun of the part under a new run id; nothing about the code | a pass |
 | any VOID | a fix to the kit, by amendment before another box | any reading from that part |
 
 ## What voids or stops the lane
@@ -210,18 +213,24 @@ kernel can drop), so about 23 GB must stay in memory. Planned time about one hou
 `ofp_run.sh` gives all of them together 6,300 s from its start, so the box ends itself inside two hours.
 
 - **Ids** `ofp-5090-1`, then `-2` and `-3` for a rerun after UNTESTED or a refused box; at most three. A rerun after VOID needs an
-  amendment first. The first run whose part completes is that part's reading; a later one never replaces it.
+  amendment first.
+- **What a rerun may fill.** Every verdict of a whole part other than UNTESTED stands and is never replaced. A whole part can still
+  leave one UNTESTED: a candidate estimate after an out-of-memory error, or part S's step time on a noisy host. A rerun fills only the
+  estimates or arms left UNTESTED, and its other readings are reported only.
 - **Commits.** `grouped-nf4-gemm` `5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d` (0.52.0, the release pip installs) and the head of
   `registration/ofp`, whose package tree must be one that was on `main` after #2319 merged. Its tripwire refuses a package
   without exact-row staging, or one whose estimator does not price 0.52.0's earlier release. transformers 5.18.0, bitsandbytes
   0.50.2, torch 2.8.0+cu128. e4b's CI installs 0.51.0, and no committed receipt shows the premise's six test files on a card with
   0.52.0 and #2319 together: if one test fails or skips there, the box stops at 34, before the checkpoint.
-- **Order on the box** (`ofp_run.sh`): refusals that need nothing installed; the install and its tripwire; the premise (e4b's
-  offload, hold, layer-major, prefetch and index-cache tests on this card, none failing and none skipped); the checkpoint; part P
-  and its reduction; part S and its reduction.
+- **Order on the box** (`ofp_run.sh`): refusals that need nothing installed; the install and its tripwire; the registered estimates
+  (below); the premise (e4b's offload, hold, layer-major, prefetch and index-cache tests on this card, none failing and none
+  skipped); the checkpoint; part P and its reduction; part S and its reduction.
+- **The estimates are compared before the premise and the weights.** From the model's `config.json` alone, `ofp_peak.py`'s own
+  estimate for this card and torch must equal the table in all sixteen cells, the exact-row ones included; otherwise the box stops at
+  33, since part P could not be whole. The reducer still compares what part P recorded.
 - **Exit codes:** 9 a lever, pin, credential, staged file, install or tripwire; 10 a dud box or the fetch; 13 disk; 15 card; 16 host
-  memory; 18 CUDA; 19 the data slice; 28 torch; 30 part P failed, void or not whole; 31 the same of part S; 32 the reducer; 34 the
-  premise; 130 interrupted. None of them is a code `tc1_drive.sh` itself exits with.
+  memory; 18 CUDA; 19 the data slice; 28 torch; 30 part P failed, void or not whole; 31 the same of part S; 32 the reducer; 33 the
+  estimates; 34 the premise; 130 interrupted. None of them is a code `tc1_drive.sh` itself exits with.
 - **Launch**, from the lane's head, with the data slice (never committed; the box checks its sha256) at `$OFP_DATA/data.json`:
 
   ```bash
@@ -244,8 +253,9 @@ reducer's and the estimator's; runs the measurement scripts as real processes on
 stuck at 1, then at 4, where the arm that asked for the other must say so.
 `tests/test_ofp_box.py` runs `ofp_run.sh` in a sandbox through every exit code but the ones only a driver can produce, checks that a
 part P that is void, failed or not whole never starts part S, hangs a step under each kind of limit, runs the tripwire's own text
-against each broken pin, and runs the whole box once with the real scripts. The card probe, the install, the premise's result and
-the download are stand-ins there. `--smoke` uses fp32 with nothing pinned and no fused path, records zero peaks, and never passes
+against each broken pin, runs the box's estimate check on the pinned revision's own `config.json` with only the card's and torch's
+names made up, and runs the whole box once with the real scripts. The card probe, the install, the premise's result and the
+download are stand-ins there. `--smoke` uses fp32 with nothing pinned and no fused path, records zero peaks, and never passes
 for a reading: the whole-box rehearsal gives those records a card's fields (peaks, copy counts, the registered depth, lengths and
 estimates) before the reducer sees them. Nothing here has run on
 CUDA.

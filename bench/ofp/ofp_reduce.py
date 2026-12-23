@@ -129,19 +129,18 @@ def long_problem(rec):
 
 
 def long_binding(rec):
-    """``(binding errors, None)`` of the steps that are there, or ``(None, why)`` when the counters or the script's own list of
-    errors cannot be read, or the two disagree."""
+    """``(errors, why)`` over the steps that are there: the binding errors that a step's counters give and the script listed, whatever
+    else cannot be read; and why the steps cannot all be read, or None."""
     if type(rec.get("long")) is not list or type(rec.get("binding")) is not list:
-        return None, "no list of steps" if type(rec.get("long")) is not list else UNREAD
-    errors = []
+        return [], "no list of steps" if type(rec.get("long")) is not list else UNREAD
+    errors, unread = [], []
     for i, r in enumerate(rec["long"]):
         err, why = recount(r)
-        if why:
-            return None, f"step {i}: {why}"
         errors += [err] if err else []
+        unread += [f"step {i}: {why}"] if why else []
     if rec["binding"] != errors:
-        return None, f"{len(rec['binding'])} binding errors stated, by the counters {len(errors)}: {errors[:1] or rec['binding'][:1]}"
-    return errors, None
+        unread.append(f"{len(rec['binding'])} binding errors stated, by the counters {len(errors)}: {errors[:1] or rec['binding'][:1]}")
+    return [e for e in errors if e in rec["binding"]], unread[0] if unread else None
 
 
 def q1_sustained(rec):
@@ -282,6 +281,16 @@ def cell_peak(same, arm, tokens, total):
     return req, None
 
 
+def cell_binding(rec):
+    """The binding errors of the registered cells that are there, each stated by the script and given by the cell's own counters,
+    whatever else of the record cannot be read."""
+    cells, names = rec.get("cells"), [(a, t) for a in P_ARMS for t in P_TOKENS]
+    if rec.get("smoke") is not False or type(cells) is not list:
+        return []
+    mine = [c for c in cells if type(c) is dict and (c.get("arm"), c.get("tokens")) in names]
+    return [err for c in mine for err in [bound(c.get("measured"), c.get("binding", UNREAD))[0]] if err]
+
+
 def frozen(arm, tokens):
     shipped, terms, group = FROZEN[tokens]
     return dict(zip(ESTIMATES, (shipped,) * 3 if arm.startswith("stock") else (shipped, terms, group if arm == "lm4" else terms)))
@@ -289,9 +298,12 @@ def frozen(arm, tokens):
 
 def q2_peak(rec):
     """Over the twelve registered cells. COVERS: at every one the estimate is at least the requested peak. SHORT: at one it is
-    not. UNTESTED: the part is not whole, or an out-of-memory error left a cell unread and none is short. VOID: a registered cell was
-    not its arm. ``complete``, whole: every registered cell was read, or PyTorch ran out of memory and only the cells from there on
+    not. UNTESTED: the part is not whole, or an out-of-memory error left a cell unread and none is short. VOID, before either: a
+    registered cell was not its arm. ``complete``, whole: every registered cell was read, or PyTorch ran out of memory and only the cells from there on
     are not, and the box computed the registered estimates. The exact-row cells are REPORTING."""
+    bad = cell_binding(rec or {})
+    if bad:
+        return {**{n: {"verdict": "VOID", "why": bad[:3]} for n in ESTIMATES}, "complete": False, "unread": {}}
     why = cells_problem(rec or {})
     if why:
         return {**{n: {"verdict": "UNTESTED"} for n in ESTIMATES}, "complete": False, "unread": {"all": why}}
@@ -307,9 +319,6 @@ def q2_peak(rec):
             return None, "the estimates are not the registered ones"
         return peak, no
     keys = [(f"{a}@{t}", a, t) for a in P_ARMS for t in P_TOKENS]
-    bad = [err for k, _, _ in keys for c in by.get(k, []) if "measured" in c for err in [bound(c["measured"], c.get("binding", UNREAD))[0]] if err]
-    if bad:
-        return {**{n: {"verdict": "VOID", "why": bad[:3]} for n in ESTIMATES}, "complete": False, "unread": {}}
     cells = {k: read(k, a, t) for k, a, t in keys}
     out = {"unread": {k: no for k, (_, no) in cells.items() if no}, "reporting": {}}
     for t in P_TOKENS:

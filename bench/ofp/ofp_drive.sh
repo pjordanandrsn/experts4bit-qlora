@@ -12,4 +12,4 @@ RUN_DIR=${E4B_RENT_RUN_DIR:?}
 NONCE=$(cat "$RUN_DIR/tc1/TC1_RUN_NONCE" 2>/dev/null)
 echo "[ofp_drive] tc1_drive.sh exited 26: reading the box's exit code again under OFP's registered codes" >&2
 . "$REPO/bench/common/drive_tail.sh"
-drive_finish "$RUN_DIR/tc1" "$NONCE" TC1 "9 10 15 16 19 28 30 31 32 34 130"
+drive_finish "$RUN_DIR/tc1" "$NONCE" TC1 "9 10 15 16 19 28 30 31 32 33 34 130"

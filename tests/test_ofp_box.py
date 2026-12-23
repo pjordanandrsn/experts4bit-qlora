@@ -21,6 +21,7 @@ DRIVE = open(os.path.join(OFP, "ofp_drive.sh")).read()
 PIN = re.search(r"^GNF4_PIN=([0-9a-f]{40})", RUN, re.M).group(1)
 NONCE = "ab" * 32
 CARD = "ok torch=2.8.0+cu128 cc=12.0 name=NVIDIA_GeForce_RTX_5090"
+CONFIG = os.path.join(ROOT, "tests", "fixtures", "topology_controls", "qwen3-30b-a3b")      # the pinned revision's own config.json
 STAGED = re.search(r'^FILES="([^"]+)"', RUN, re.M).group(1).split()
 
 PYTHON = """#!{exe}
@@ -39,7 +40,12 @@ if a[:2] == ["-m", "pip"]:
 if a[:2] == ["-m", "pytest"]:
     print(f["premise"]); sys.exit(f["premise_rc"])
 if a[0] == "-c" and "snapshot_download" in a[1]:
-    print(f["snap"]); sys.exit(0)
+    print(f["cfg"] if a[2:] == ["config.json"] else f["snap"]); sys.exit(0)
+if a[0] == "-c" and "ofp_peak.check" in a[1]:
+    if f["estimates"] != "real":
+        print("ofp estimates stand-in"); sys.exit(f["estimates"])
+    card = "import torch; torch.cuda.get_device_capability = lambda *_: (12, 0); torch.__version__ = torch.torch_version.TorchVersion('2.8.0+cu128'); "
+    sys.exit(subprocess.run([sys.executable, "-W", "ignore", "-c", card + a[1]] + a[2:]).returncode)
 if a[0] in f["canned"] and a[0] not in f["hang"]:
     rc, name, rec = f["canned"][a[0]]
     if name:
@@ -102,7 +108,7 @@ def sandbox(tmp, *, data="[]", registered=None, mem_kb=100 << 20, cgroup="max", 
         if f not in omit:
             (w / f).write_text(data if f == "data.json" else open(src).read())
     f = {"probe": CARD, "trip_rc": 0, "pip_rc": 0, "premise": "240 passed, 3 warnings in 61.20s (0:01:01)", "premise_rc": 0,
-         "snap": str(tmp), "clone_rc": 0, "extra": {}, "hang": [], "dress": [],
+         "snap": str(tmp), "cfg": CONFIG, "estimates": 0, "clone_rc": 0, "extra": {}, "hang": [], "dress": [],
          "canned": {"ofp_peak.py": [0, "peak.json", peak_record()], "ofp_sustain.py": [0, "sustain.json", long_record()]}, **fakes}
     (tmp / "fakes.json").write_text(json.dumps(f))
     tools = {"python": PYTHON.format(exe=sys.executable, fakes=str(tmp / "fakes.json"), calls=str(tmp / "calls")),
@@ -154,10 +160,30 @@ def test_refusals_before_the_install(tmp_path, rc, kw):
 
 @pytest.mark.parametrize("rc,kw", [
     (9, {"pip_rc": 1}), (9, {"trip_rc": 1}), (9, {"clone_rc": 1}), (34, {"premise_rc": 1, "premise": "1 failed, 239 passed in 60s"}),
-    (34, {"premise": "239 passed, 1 skipped in 60.00s"}), (34, {"premise": "no tests ran in 0.01s"}), (10, {"snap": "/nowhere/at/all"})])
+    (34, {"premise": "239 passed, 1 skipped in 60.00s"}), (34, {"premise": "no tests ran in 0.01s"}), (10, {"snap": "/nowhere/at/all"}),
+    (10, {"cfg": "/nowhere/at/all"}), (10, {"cfg": ""}), (33, {"estimates": 1})])
 def test_refusals_before_a_measurement(tmp_path, rc, kw):
     got, _, calls, text = sandbox(tmp_path, **kw)
     assert got == rc and f"REFUSED rc={rc}" in text and "ofp_peak.py" not in calls
+
+
+@pytest.mark.parametrize("change,ok", [((), True), ([(" CUBLAS_WORKSPACE_CONFIG=:4096:8\n", " CUBLAS_WORKSPACE_CONFIG=\n")], False), (None, False)])
+def test_the_estimates_are_checked_before_the_premise_and_the_weights(tmp_path, tiny, change, ok):  # noqa: F811
+    """The real check on the pinned model's own config, with the card's and torch's names made up: it passes where this install prices
+    that kernel's release, and refuses another setting, and another model (None)."""
+    pytest.importorskip("transformers")
+    kw = {"cfg": str(tiny / "tiny")} if change is None else {"change": change}
+    got, w, calls, text = sandbox(tmp_path, estimates="real", snap="/nowhere/at/all", **kw)
+    log = (w / "logs" / "estimates.log").read_text()
+    if ok and C.release_priced():
+        assert got == 10 and "OFP_ESTIMATES as registered, 16 cells" in text and "-m pytest" in calls      # and only then the weights
+    else:
+        assert got == 33 and "REFUSED rc=33" in text and "OFP REFUSED" in text and "-m pytest" not in calls, log
+        assert calls.count("snapshot_download") == 1 and "clone" not in "".join(os.listdir(w / "logs"))
+    if ok and not C.release_priced():                            # the plan's own list of what differs without #2319 on 0.52.0
+        wrong = json.loads(log[log.index("{"):])
+        assert wrong == {"lm4@2048": {"group": 402653184}, **{f"{a}@4096": {"shipped": 201326592, "terms": 201326592, "group": 805306368 if a == "lm4" else 201326592}
+                                                              for a in ("stock_full", "stock_exact", "lm1", "lm4")}}
 
 
 @pytest.mark.parametrize("rc,peak", [

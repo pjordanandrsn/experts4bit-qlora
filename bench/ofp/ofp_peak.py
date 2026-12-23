@@ -10,11 +10,13 @@ the estimate does not price (the other micro-batches' layer inputs, a second res
 one micro-batch of ``moe_group`` times the tokens, plus the terms (never below ``terms``). Writes ``peak.json``.
 
     python ofp_peak.py --model DIR --data data.json --outdir DIR [--smoke]
+    python -c "import ofp_peak; ofp_peak.check(DIR)"        # the registered estimates alone, from DIR/config.json: no weights
 """
 import argparse
 import json
 
 import ofp_common as C
+from ofp_reduce import P_TOKENS, frozen
 
 ROW_TOKENS = (256, 512, 1024, 2048)
 PEAK_ARMS = ("stock_full", "stock_exact", "lm1", "lm4")
@@ -48,6 +50,30 @@ def predict(topology, tokens, arm, accum=C.P.ACCUM, cc=None, torch_version=None,
     # the loss is still taken a micro-batch at a time, so the grouped price never goes below ``terms``
     grouped = est(group * tokens).device_bytes + (accum - group) * inputs + layer
     return {"shipped": shipped.device_bytes, "terms": terms, "group": max(terms, grouped)}
+
+
+def off_table(topology, cc, torch_version):
+    """The registered cells, the exact-row ones included, whose estimates this install does not compute, with the difference in bytes."""
+    out = {}
+    for tokens in P_TOKENS:
+        for arm in PEAK_ARMS:
+            got, want = predict(topology, tokens, arm, cc=cc, torch_version=torch_version), frozen(arm, tokens)
+            if got != want:
+                out[f"{arm}@{tokens}"] = {k: got[k] - v for k, v in want.items() if got[k] != v}
+    return out
+
+
+def check(model_dir):
+    """Refuse, before the weights are fetched, an install that prices this model otherwise than the plan's table: part P would be
+    unread. It is ``main``'s own estimate, for the card and the torch it runs on, from the model's config alone."""
+    import torch
+    from transformers import AutoConfig
+
+    from experts4bit_qlora.arch.topology import describe_moe
+    wrong = off_table(describe_moe(AutoConfig.from_pretrained(model_dir)), tuple(torch.cuda.get_device_capability(0)), torch.__version__)
+    if wrong:
+        raise SystemExit(f"OFP REFUSED: {len(wrong)} of {len(P_TOKENS) * len(PEAK_ARMS)} cells off the registered estimates, bytes: {json.dumps(wrong)}")
+    print(f"OFP_ESTIMATES as registered, {len(P_TOKENS) * len(PEAK_ARMS)} cells", flush=True)
 
 
 def main(argv=None):

@@ -337,6 +337,15 @@ def test_q2_out_of_memory():
     assert R.oom_bytes(OOM.format("1.00", "25.00", "900.00 MiB"), 32 * GB) == 26 * (1 << 30)
 
 
+def test_what_a_whole_part_leaves_untested():
+    """Out of memory at 12 GiB asked for, 18.5 GiB in scraps: ``shipped`` is SHORT and stands, the part is whole, and a rerun may fill
+    only the two estimates above that."""
+    rec = peak_record(peak=8 * GB)
+    del rec["cells"][-1]["measured"], rec["cells"][-1]["binding"]
+    rec["cells"][-1]["oom"] = OOM.format("2.00", "10.00", "18.50 GiB")
+    assert verdicts(rec) == {"shipped": "SHORT", "terms": "UNTESTED", "group": "UNTESTED"} and p_gate(rec) == "OK"
+
+
 def test_the_allocators_message():
     """Every whole message on record in bench/ is read, and says that PyTorch had the card; cut short, none is."""
     found = {}
@@ -364,6 +373,52 @@ def test_a_cell_that_was_another_arm_voids_the_part(ran):
         for stated in (None, "lm1: something else", True):
             rec["cells"][i]["binding"] = stated
             assert verdicts(rec) == dict.fromkeys(ALL, "UNTESTED") and "by its counters" in p_gate(rec)
+
+
+def test_a_binding_error_is_void_whatever_else_is_unread():
+    """The binding errors come first: a rejected out-of-memory error, a lost cell or a lost step beside one leaves VOID, not UNTESTED."""
+    def part(*harm):
+        rec = peak_record()
+        c = next(c for c in rec["cells"] if (c["arm"], c["tokens"]) == ("lm1", 512))
+        c["binding"] = as_arm(c["measured"], "lm4")
+        for f in harm:
+            f(rec)
+        return rec
+
+    def rejected_oom(rec):                                      # lm1 at 4,096 tokens, and lm4 skipped after it
+        for c, kw in zip(rec["cells"][-2:], ({"oom": OURS.replace("29.80 GiB", "79.00 GiB")}, {"skipped": "after an out-of-memory error"})):
+            del c["measured"], c["binding"]
+            c.update(kw)
+    harms = [(), (rejected_oom,), (lambda r: r["cells"].pop(),), (lambda r: r.update(device_total=None),), (lambda r: r["cells"].append("x"),),
+             (lambda r: r["cells"][0].update(estimate={}),), (lambda r: r["cells"][0].update(binding=True),), (lambda r: r["cells"][0]["measured"].clear(),)]
+    for harm in harms:
+        v = R.q2_peak(part(*harm))
+        assert {v[n]["verdict"] for n in ALL} == {"VOID"} and "grouped expert calls" in v["shipped"]["why"][0]
+        assert p_gate(part(*harm)).startswith("VOID")
+    for harm in (lambda r: r.update(smoke=True), lambda r: r.update(cells=None), lambda r: r["cells"][2].update(binding=None),
+                 lambda r: r["cells"][2].update(tokens=1024 + 1)):      # no card record, or no binding error of a registered cell
+        assert verdicts(part(harm)) == dict.fromkeys(ALL, "UNTESTED")
+    for i, c in enumerate(peak_record()["cells"]):              # each of the twelve, beside a record with no card size
+        if c["arm"] != "stock_exact":
+            rec = peak_record()
+            rec["cells"][i]["binding"] = as_arm(rec["cells"][i]["measured"], "lm1" if c["arm"] == "lm4" else "lm4")
+            assert verdicts({**rec, "device_total": None}) == dict.fromkeys(ALL, "VOID"), (c["arm"], c["tokens"])
+    exact = peak_record()                                       # and the REPORTING arm's error stays out of the verdict
+    exact["cells"][1]["binding"] = as_arm(exact["cells"][1]["measured"], "stock_full")
+    assert verdicts(exact)["shipped"] == "SHORT" and p_gate(exact) == "OK"
+
+    def run(*harm):
+        rec = long_record()
+        rec["binding"] = [as_arm(rec["long"][20], "lm4"), as_arm(rec["long"][400], "lm4")]
+        for f in harm:
+            f(rec)
+        return rec
+    for harm in ((), (lambda r: r["long"][7].clear(),), (lambda r: r["long"].__setitem__(450, None),), (lambda r: r["long"][7].update(loss=NAN),),
+                 (lambda r: r["binding"].pop(),), (lambda r: r.update(cycle=8),), (lambda r: r.update(long=r["long"][:100]),)):
+        v = R.reduce({"sustain": run(*harm)})
+        assert v["q1_sustained"]["verdict"] == "VOID" and v["gate"]["S"].startswith("VOID") and "grouped expert calls" in v["q1_sustained"]["why"][0]
+    for harm in (lambda r: r.update(smoke=True), lambda r: r.update(binding=None), lambda r: r["binding"].clear(), lambda r: r.update(binding=["lm1: other"])):
+        assert R.q1_sustained(run(harm))["verdict"] == "UNTESTED"
 
 
 def test_the_registered_estimates():
