@@ -3382,6 +3382,9 @@ host-bound: absolutes do not travel between hosts, ratios do.
   full path, which lints only the bench files its own steps name: a new bench
   file must pass ruff. One exception: a bench file that already had findings at
   the base is left as it was.
+- A bench-only change whose picked tests would run longer than one shard of the
+  full suite takes the full path. Its changed Python files are still linted as
+  above.
 - Public text never names the private control plane, its repositories or its
   store. Say what the tool does instead: "the launcher", "the launcher's host
   probe", "the receipt store", "the message bus". `.github/private-markers.txt`
