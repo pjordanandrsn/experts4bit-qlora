@@ -25,7 +25,7 @@ is served concurrently over the same NF4 base: adapters live in pinned CPU RAM a
 the live LoRA parameters per request (~tens of ms against a multi-second generation), validated
 at startup against the model's LoRA key-set — so N fine-tunes cost the VRAM of one. All adapters
 must share the server's `R`/`ALPHA` (R is checked structurally; ALPHA is invisible in a `.pt`).
-An adapter whose run also trained the router (an `adapter_best.extra.pt` beside it) is refused: the
+An adapter whose run also trained the router (`TRAIN_ROUTER=1`) is refused: the
 server swaps LoRA tensors only, and the LoRA part alone is not the model that was evaluated.
 
 - `POST /generate` — `{prompt, adapter?, max_new_tokens?, temperature?, top_p?,

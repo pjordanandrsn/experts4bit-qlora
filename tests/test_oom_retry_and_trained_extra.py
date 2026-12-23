@@ -6,6 +6,7 @@ CPU only. The trainer tests run the shipped ``train.main()`` on a stand-in model
 forward and raises ``torch.cuda.OutOfMemoryError`` where told; under ``LAYER_MAJOR=1`` a stand-in step runs the micro-batches'
 forwards and then one backward, as ``layer_major_step`` does. What a real card holds after a real failure is not tested here.
 """
+import os
 import random
 import weakref
 from types import SimpleNamespace
@@ -16,7 +17,7 @@ torch = pytest.importorskip("torch")
 pytest.importorskip("transformers")
 
 import experts4bit_qlora.train as train  # noqa: E402
-from experts4bit_qlora.trained_extra import _sha256, extra_path, load_extra, save_extra  # noqa: E402
+from experts4bit_qlora.trained_extra import EXTRA_KEY, extra_path, load_extra, read_adapter, save_adapter_files  # noqa: E402
 
 STEPS, ACCUM = 10, 4
 _OVER = {}
@@ -138,7 +139,7 @@ class _Model(torch.nn.Module):
         self.gate = torch.nn.Linear(2, 3, bias=False)
         self.base = torch.nn.Linear(2, 2, bias=False)
         self.config = SimpleNamespace(use_cache=False)
-        self.fail_at, self.forwards, self.step_rows, self.backward_fails, self.losses = set(), 0, [], False, []
+        self.fail_at, self.forwards, self.step_rows, self.backward_fails, self.held = set(), 0, [], False, []
 
     def gradient_checkpointing_enable(self, **kw):
         pass
@@ -148,6 +149,7 @@ class _Model(torch.nn.Module):
     def forward(self, input_ids, labels=None, attention_mask=None):
         if self.training:
             self.forwards += 1
+            self.held += [weakref.ref(t) for t in (input_ids, labels, attention_mask)]
             if self.forwards in self.fail_at and not self.backward_fails:
                 raise torch.cuda.OutOfMemoryError("stand-in")
             self.step_rows.append(([int(x) for x in input_ids[:, 0]], int(attention_mask.sum())))
@@ -155,7 +157,7 @@ class _Model(torch.nn.Module):
         loss = x * (self.lora_A.sum() + self.lora_B.sum()) + self.gate.weight.sum() + self.base.weight.sum()
         if self.training:
             loss = _Backward.apply(loss) if self.forwards in self.fail_at else loss
-            self.losses.append(weakref.ref(loss))
+            self.held.append(weakref.ref(loss))
         return SimpleNamespace(loss=loss)
 
 
@@ -191,7 +193,7 @@ def _run_once(monkeypatch, tmp_path, data, fail_at=(), layer_major=False, router
     monkeypatch.setattr(transformers.AutoTokenizer, "from_pretrained", lambda *a, **kw: SimpleNamespace(pad_token_id=0))
     for k in ("synchronize", "reset_peak_memory_stats"):
         monkeypatch.setattr(torch.cuda, k, lambda *a, **kw: None)
-    monkeypatch.setattr(torch.cuda, "empty_cache", lambda: alive.append(sum(r() is not None for r in model.losses)))
+    monkeypatch.setattr(torch.cuda, "empty_cache", lambda: alive.append(sum(r() is not None for r in model.held)))
     pad = train._pad_batch
     monkeypatch.setattr(train, "_pad_batch", lambda rows, *a: (sizes.append(
         (sum(x.startswith("rewind") for x in lines), len(rows), max(len(r["input_ids"]) for r in rows))), pad(rows, *a))[1])
@@ -235,7 +237,7 @@ def test_a_retry_neither_repeats_nor_skips_a_row(monkeypatch, tmp_path, fail_at,
     assert tokens == sum(k for mbs, _ in got.steps for _, k in mbs)
     last = next(x for x in got.lines if f"step {STEPS}/{STEPS}" in x)
     assert int(last.split("(")[1].split(", ")[1].split()[0]) == round(tokens / 1e-9)   # the failed steps' tokens are not counted
-    assert got.alive == [0] * len(fail_at)                                          # nothing of the failed step is held
+    assert got.alive == [0] * len(fail_at)                                          # no loss or input of the failed step is held
     assert all(k * w <= 1024 >> tries or k == 1 for tries, k, w in got.sizes)       # each retry runs at half the budget
     assert any(k * w > 512 for tries, k, w in got.sizes if tries == 0)
     clean = _run(monkeypatch, tmp_path / "clean", data)
@@ -256,9 +258,8 @@ def test_a_trained_router_is_saved_beside_a_lora_only_adapter(monkeypatch, tmp_p
     got = _run(monkeypatch, tmp_path, _rows(90), router=True)
     lora = torch.load(got.out / f"adapter_{tag}.pt", weights_only=True)
     extra = torch.load(got.out / f"adapter_{tag}.extra.pt", weights_only=True)
-    assert extra["adapter_sha256"] == _sha256(got.out / f"adapter_{tag}.pt")
-    extra = extra["weights"]
-    assert set(lora) == {"lora_A", "lora_B"} and set(extra) == {"gate.weight"}      # no frozen weight in either
+    assert set(lora) == {"lora_A", "lora_B", EXTRA_KEY} and set(extra) == {"gate.weight"}       # no frozen weight in either
+    assert _Model().load_state_dict(lora, strict=False).unexpected_keys == [EXTRA_KEY]          # what a LoRA-only tool sees
     if tag == "last":
         assert torch.equal(extra["gate.weight"], got.model.gate.weight)
     torch.manual_seed(0)
@@ -269,7 +270,7 @@ def test_a_run_that_trains_only_lora_writes_the_file_it_always_wrote_and_clears_
     out = tmp_path / "out"
     out.mkdir()
     for tag in ("best", "last"):
-        torch.save({"adapter_sha256": "0", "weights": {}}, out / f"adapter_{tag}.extra.pt")     # an earlier run's, here
+        torch.save({"gate.weight": torch.zeros(3, 2)}, out / f"adapter_{tag}.extra.pt")     # an earlier run's, here
     got = _run(monkeypatch, tmp_path, _rows(90))
     assert sorted(p.name for p in got.out.iterdir()) == ["adapter_best.pt", "adapter_last.pt"]
     assert list(torch.load(out / "adapter_last.pt", weights_only=True)) == [k for k in got.model.state_dict() if "lora" in k]
@@ -294,26 +295,55 @@ def test_inference_gets_back_every_trained_weight(monkeypatch, tmp_path, router)
         assert torch.equal(v, trained.state_dict()[k] if back else before[k]), k
 
 
-def test_the_extra_file_must_fit_the_model(tmp_path):
-    model, path = _Model(), tmp_path / "adapter_best.pt"
-    torch.save({}, path)
-    assert load_extra(model, path) == 0
-    for bad in ({"gate.other": torch.zeros(3, 2)}, {"gate.weight": torch.zeros(1, 2)}):     # the second would broadcast
-        torch.save({"adapter_sha256": _sha256(path), "weights": bad}, extra_path(path))
+def test_the_extra_weights_must_fit_the_model():
+    model = _Model()
+    before = model.gate.weight.clone()
+    for bad in ({"gate.other": torch.zeros(3, 2)}, {"gate.weight": torch.zeros(1, 2)}):         # the second would broadcast
         with pytest.raises(RuntimeError, match="do not match the model"):
-            load_extra(model, path)
+            load_extra(model, {"gate.weight": torch.zeros(3, 2), **bad})
+    assert torch.equal(model.gate.weight, before)
 
 
-def test_an_extra_file_of_another_save_is_refused_and_a_link_finds_its_own(tmp_path):
-    model, path, link = _Model(), tmp_path / "adapter_best.pt", tmp_path / "link" / "a.pt"
-    torch.save({"lora_A": torch.zeros(1)}, path)
-    assert save_extra(model, {"lora_A", "lora_B", "base.weight"}, path) == 1
-    link.parent.mkdir()
-    link.symlink_to(path)
-    assert load_extra(model, path) == load_extra(model, link) == 1
-    torch.save({"lora_A": torch.ones(1)}, path)                                     # the adapter saved, its extra file not
+def _saved(folder, fill, lora=()):
+    """A router-only save: the LoRA part is the same (here empty) whatever the router holds."""
+    folder.mkdir(parents=True, exist_ok=True)
+    model = _Model().requires_grad_(False)
+    model.gate.weight.requires_grad_(True).data.fill_(fill)
+    save_adapter_files(model, dict(lora), folder / "adapter_last.pt")
+    return folder / "adapter_last.pt"
+
+
+def test_an_adapter_takes_only_the_router_it_was_trained_with(tmp_path):
+    one, two = _saved(tmp_path / "1", 1.0), _saved(tmp_path / "2", 2.0)
+    assert read_adapter(two)[0] == {} and float(read_adapter(two)[1]["gate.weight"][0, 0]) == 2.0
+    good = open(extra_path(two), "rb").read()
+    with open(extra_path(two), "wb") as f:                                          # equal LoRA parts, the other run's router
+        f.write(open(extra_path(one), "rb").read())
     with pytest.raises(RuntimeError, match="different saves"):
-        load_extra(model, path)
+        read_adapter(two)
+    os.remove(extra_path(two))                                                      # moved without it
+    with pytest.raises(RuntimeError, match="is missing"):
+        read_adapter(two)
+    with open(extra_path(two), "wb") as f:
+        f.write(good)
+    link = tmp_path / "link" / "a.pt"
+    link.parent.mkdir()
+    link.symlink_to(two)
+    assert set(read_adapter(link)[1]) == {"gate.weight"}
+    torch.save({"lora_A": torch.zeros(1)}, two)                                     # an ordinary adapter saved over it
+    with pytest.raises(RuntimeError, match="different saves"):
+        read_adapter(two)
+    os.remove(extra_path(two))
+    assert set(read_adapter(two)[0]) == {"lora_A"} and read_adapter(two)[1] == {}   # and every adapter from before this change
+
+
+def test_a_crash_between_the_two_files_leaves_a_pair_that_is_refused(monkeypatch, tmp_path):
+    path, real = _saved(tmp_path, 1.0), torch.save
+    monkeypatch.setattr(torch, "save", lambda obj, p: real(obj, p) if str(p).endswith(".extra.pt") else (_ for _ in ()).throw(OSError))
+    with pytest.raises(OSError):
+        _saved(tmp_path, 2.0)
+    with pytest.raises(RuntimeError, match="different saves"):
+        read_adapter(path)
 
 
 def test_the_last_line_names_a_best_adapter_only_when_there_is_one(monkeypatch, tmp_path):
@@ -321,14 +351,6 @@ def test_the_last_line_names_a_best_adapter_only_when_there_is_one(monkeypatch, 
     monkeypatch.setitem(_OVER, "EVAL_EVERY", 50)
     got = _run(monkeypatch, tmp_path / "b", _rows(90))
     assert "adapter_best" not in got.lines[-1] and not (got.out / "adapter_best.pt").exists()
-
-
-def test_nothing_frozen_is_written(tmp_path):
-    model = _Model().requires_grad_(False)
-    model.gate.weight.requires_grad_(True)
-    torch.save({}, tmp_path / "a.pt")
-    assert save_extra(model, {}, tmp_path / "a.pt") == 1
-    assert set(torch.load(tmp_path / "a.extra.pt", weights_only=True)["weights"]) == {"gate.weight"}
 
 
 def test_the_server_refuses_an_adapter_whose_router_it_would_drop(monkeypatch, tmp_path):
@@ -343,7 +365,11 @@ def test_the_server_refuses_an_adapter_whose_router_it_would_drop(monkeypatch, t
                                              offload=False, prefetch=False))
     with pytest.raises(KeyError, match="past the check"):                           # a LoRA-only adapter loads as before
         engine._load(me)
+    _saved(tmp_path, 1.0).rename(path)                                              # moved here without its router file
+    with pytest.raises(ValueError, match="also trained weights besides LoRA"):
+        engine._load(me)
+    torch.save({"lora_A": torch.zeros(1)}, path)                                    # or beside a router file it does not name
     torch.save({"gate.weight": torch.zeros(3, 2)}, extra_path(path))
-    with pytest.raises(ValueError, match="trained besides LoRA"):
+    with pytest.raises(ValueError, match="also trained weights besides LoRA"):
         engine._load(me)
     assert not loaded

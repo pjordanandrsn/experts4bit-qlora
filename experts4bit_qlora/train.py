@@ -26,7 +26,7 @@ import torch
 from .loader import load_moe_4bit_streaming
 from .lora import (add_attention_lora, detect_attention_projections, quantize_attention_projections_4bit, router_param_ids,
                    trainable_lora_param_ids)
-from .trained_extra import save_extra
+from .trained_extra import save_adapter_files
 from .util import log
 
 MODEL = os.environ.get("MODEL", "allenai/OLMoE-1B-7B-0924")
@@ -106,9 +106,7 @@ def save_adapter(model, out, tag):
     ``TRAIN_ROUTER=1``) to ``adapter_<tag>.extra.pt`` beside it; returns the number of tensors in the two files."""
     os.makedirs(out, exist_ok=True)
     sd = {k: v.detach().cpu() for k, v in model.state_dict().items() if "lora" in k}
-    path = os.path.join(out, f"adapter_{tag}.pt")
-    torch.save(sd, path)
-    return len(sd) + save_extra(model, sd, path)
+    return save_adapter_files(model, sd, os.path.join(out, f"adapter_{tag}.pt"))
 
 
 @torch.no_grad()
@@ -736,9 +734,9 @@ def main():
                 raise
             failed = True
         if failed:
-            # Outside the handler: the exception's traceback holds the failed forward's tensors, and `out` the graph of the
-            # last loss. Both are gone before the cache is emptied, so the retry has the whole card.
-            out = None
+            # Outside the handler: the exception's traceback holds the failed forward's tensors, `out` the graph of the last
+            # loss, and the rest its inputs. All are gone before the cache is emptied, so the retry has the whole card.
+            out = ids = lbl = att = mbs = losses = None
             opt.zero_grad(set_to_none=True)
             torch.cuda.empty_cache()
             budget = max(budget // 2, _MIN_TOKEN_BUDGET)

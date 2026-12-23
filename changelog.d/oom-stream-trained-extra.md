@@ -6,8 +6,8 @@ still. It now retries the failed step from that step's own first row: no row rep
 a failed attempt no longer count in the logged tokens per second, and its memory is released before the retry. A run that never ran out of memory trains on the same
 batches as before.
 
-`TRAIN_ROUTER=1` trained the router weights and did not save them. They are now written to `adapter_<tag>.extra.pt`,
-beside `adapter_<tag>.pt`, which still holds LoRA tensors only. `experts4bit_qlora.infer` loads the second file when it is
-there and refuses one written for another adapter, and the server refuses an adapter that has one. Move the two files together: an
-adapter alone loads without its trained router. Adapters from earlier `TRAIN_ROUTER=1` runs do not contain the
+`TRAIN_ROUTER=1` trained the router weights and did not save them. They are now written to `adapter_<tag>.extra.pt`, beside
+`adapter_<tag>.pt`, and the adapter file then holds one entry besides its LoRA tensors: the digest of those weights.
+`experts4bit_qlora.infer` loads both files, and refuses an adapter whose second file is missing or belongs to another save. The
+server refuses such an adapter, since it swaps LoRA tensors only. Adapters from earlier `TRAIN_ROUTER=1` runs do not contain the
 trained router and cannot be repaired. Runs with the default `TRAIN_ROUTER=0` write the same file as before.
