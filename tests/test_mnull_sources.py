@@ -3,8 +3,8 @@
 code is the registration's bytes, arm N's source and patch hashes are the ones the registration and the reducer name,
 and the reducer's FRL constants give the numbers the registration declares.
 
-The gather code is read as registered: hybrid_train.py from tests/fixtures/mnull (the shipped file moved after the
-registration; see mnull_registered.py), batched.py as shipped."""
+The two gather modules are read as registered from tests/fixtures/mnull. Both shipped files have changed since
+the registration. See mnull_registered.py."""
 import hashlib
 import importlib.util
 import inspect
@@ -45,8 +45,7 @@ def test_the_staged_frl_files_are_frls_registered_copies():
 
 def test_the_gather_code_is_the_registrations_bytes():
     script = (MNULL / "mnull_run_steps.sh").read_text()
-    engines = REPO / "experts4bit_qlora" / "engines"
-    for name, path in (("hybrid_train.py", reg.REGISTERED), ("batched.py", engines / "batched.py")):
+    for name, path in (("hybrid_train.py", reg.REGISTERED), ("batched.py", reg.BATCHED)):
         want = re.search(rf'\("{re.escape(name)}", "([0-9a-f]{{64}})"\)', script).group(1)
         assert _sha(path) == want, f"{path.name} is not the registration's {name}"
         assert f"`{want}`" in PREREG

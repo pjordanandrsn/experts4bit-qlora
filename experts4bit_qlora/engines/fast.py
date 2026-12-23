@@ -573,9 +573,9 @@ def enable_fast(model, verbose: bool = False) -> int:
     mods = list(model.modules()) if hasattr(model, "modules") else [model]
     patched = 0
 
-    wrapped_bases = {id(m.base) for m in mods if isinstance(m, ExpertsLoRA)}
+    wrapped_bases = {id(m.base) for m in mods if isinstance(m, ExpertsLoRA) and m.r}
     for mod in mods:
-        if not isinstance(mod, ExpertsLoRA):
+        if not isinstance(mod, ExpertsLoRA) or not mod.r:
             continue
         if type(mod).forward is not ExpertsLoRA.forward:
             if verbose:
@@ -833,7 +833,7 @@ def fused_experts_train_forward(lora_mod, hidden_states, top_k_index, top_k_weig
     # E4B_DOWN_SKIP=1 (engines/down_skip.py): in e4b's checkpoint recompute the down projection's frozen GEMM, the
     # `out + delta` add and the combine's forward are skipped, and the backward rebuilds what it read from them. None
     # everywhere else, and always with the flag off.
-    skip = down_skip.recompute_record(lora_mod)
+    skip = down_skip.recompute_record(lora_mod) if lora_mod.r else None
     if skip is not None:
         w = _PermGather.apply(top_k_weights, order).to(torch.float32)
         return down_skip.skip_down_combine(skip, lora_mod, h, compute_dtype, (E, n2, k2 // 2), sizes, expert_ids,
@@ -849,7 +849,8 @@ def fused_experts_train_forward(lora_mod, hidden_states, top_k_index, top_k_weig
         scaling=lora_mod.scaling,
         **_dgrad_kwarg(lora_mod),
     )
-    down_skip.note_forward(lora_mod, down)   # in a checkpoint's first call under E4B_DOWN_SKIP=1: recorded for its recompute
+    if lora_mod.r:
+        down_skip.note_forward(lora_mod, down)   # in a checkpoint's first call under E4B_DOWN_SKIP=1: recorded for its recompute
     if index_cache.HELD["ng"] is not None:
         # E4B_BACKWARD_INDEX_CACHE=1 (engines/index_cache.py): the dgrad's tiles built now, in the forward, into the widened
         # upload memo, so the backward uploads nothing. Only inside layer_major_step's held memo; never in a recompute.

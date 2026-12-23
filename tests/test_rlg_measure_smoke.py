@@ -1196,7 +1196,8 @@ def test_the_fixture_is_the_first_512_ids_of_rfm_s_rendered_rows(tmp_path):
 # --------------------------------------------------------------------------- #
 
 def test_the_loader_stand_in_builds_the_experts_as_the_resident_load_does():
-    loader = (REPO / "experts4bit_qlora" / "loader.py").read_text().splitlines()
+    from rlg_registered import training_source
+    loader = training_source("loader.py")
     assert "base = base_cls.from_float(" in loader[1877] and "compute_dtype=dtype, blocksize=layer_blocksize," in loader[1879]
     assert "experts = ExpertsLoRA(base, r=r, alpha=alpha, dtype=dtype).to(device)" in loader[1881]
 
@@ -1216,7 +1217,8 @@ def test_the_fused_path_and_the_reference_are_the_lines_the_registration_cites()
     assert "return _ScatterCombine.apply(down, w, order, tokens, k, input_dtype)" in fast[835]
     assert "mod.forward = types.MethodType(" in fast[958] and fast[154].startswith("FAST_TRAIN_STATS = ")
     assert "Needs a CUDA device with Triton on sm_80+" in fast[869]
-    lora = (REPO / "experts4bit_qlora" / "lora.py").read_text().splitlines()
+    from rlg_registered import training_source
+    lora = training_source("lora.py")
     assert "self.gate_up_lora_B = nn.Parameter(torch.zeros(" in lora[514] and "self.down_lora_B = nn.Parameter(torch.zeros(" in lora[516]
     prereg = (RLG / "RLG-PREREG.md").read_text()
     for cite in ("726", "760-763", "834-836", "957-961", "155-156", "515", "517", "1878-1882"):

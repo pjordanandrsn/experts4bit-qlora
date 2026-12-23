@@ -19,6 +19,7 @@ REPO = Path(__file__).resolve().parents[1]
 #: git's object id of ``engines/hybrid_train.py`` at MNULL's registration (MNULL-PREREG.md, mnull_null.py).
 BLOB = "ce918a13a4edd7d627d706fd3bfc0ba0d12753ea"
 REGISTERED = REPO / "tests" / "fixtures" / "mnull" / f"hybrid_train.py.{BLOB[:8]}"
+BATCHED = REGISTERED.with_name("batched.py.4ec103b9")
 NAME = "experts4bit_qlora.engines.hybrid_train"
 
 
@@ -58,4 +59,9 @@ def package_copy(root: Path) -> Path:
     shutil.copytree(REPO / "experts4bit_qlora", root / "experts4bit_qlora",
                     ignore=shutil.ignore_patterns("__pycache__"))
     (root / "experts4bit_qlora" / "engines" / "hybrid_train.py").write_bytes(registered_bytes())
+    # The historical rehearsal pins both gathers. Check the original blob
+    # before handing it to the kit, which independently checks its SHA-256.
+    batched = BATCHED.read_bytes()
+    assert blob_id(batched) == "4ec103b918666d6ed6f3648ba9c0eb5c1a478fc0"
+    (root / "experts4bit_qlora" / "engines" / "batched.py").write_bytes(batched)
     return root

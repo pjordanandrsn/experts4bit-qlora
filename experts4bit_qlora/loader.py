@@ -1270,9 +1270,13 @@ def _release_cached_pinned_blocks(device) -> int | None:
 def load_moe_4bit_streaming(
     model_id, device, dtype, r, alpha, offload=False, pin=True, prefetch=False, quant_type="nf4",
     trust_remote_code=None, arena=None, quantize_layers=None, arena_train=False,
-    revision=None, blocksize=64, merged_arena=None,
+    revision=None, blocksize=64, merged_arena=None, expert_adapters=True,
 ):
     """Stream the checkpoint onto the GPU, quantizing fused experts to Experts4bit on the way.
+
+    Set ``expert_adapters=False`` when training only attention or routers on ordinary
+    NF4 stacks. This omits both low-rank matrices at construction and preserves dX.
+    Use the default for loading any trained expert delta, including a frozen one.
 
     Peak memory stays low: the model is built on ``meta`` (no allocation), then each tensor is read
     one at a time directly to the GPU. The big fused-expert stacks are quantized to NF4 (~3.5x
@@ -1329,6 +1333,10 @@ def load_moe_4bit_streaming(
     # below must only ever see canonical names (an unnormalized alias would silently pick the
     # wrong class).
     quant_type = normalize_quant_type(quant_type)
+    if type(expert_adapters) is not bool:
+        raise TypeError("expert_adapters must be a boolean")
+    if not expert_adapters and (arena is not None or quantize_layers is not None or quant_type != "nf4"):
+        raise ValueError("adapter-free training needs a uniform streaming NF4 load")
     from .util import host_cpu_report
     _cpu = host_cpu_report()
     log(f"  host CPUs: {_cpu['visible_cpus']} visible, quota {_cpu['cpu_quota'] if _cpu['cpu_quota'] is not None else 'none'}, "
@@ -1869,7 +1877,7 @@ def load_moe_4bit_streaming(
                     limit=float(getattr(lm_config, "swiglu_limit", DEFAULT_SWIGLU_LIMIT)),
                     quant_type=quant_type, compute_dtype=dtype,
                 )
-                experts = ExpertsLoRA(base, r=r, alpha=alpha, dtype=dtype).to(device)
+                experts = ExpertsLoRA(base, r=r, alpha=alpha, dtype=dtype, _adapter_free=not expert_adapters).to(device)
             else:
                 # Instantiate the most-specific class for the scheme: 4-bit loads stay `Experts4bit`
                 # instances, so downstream `isinstance(x, Experts4bit)` checks keep working exactly as
@@ -1879,7 +1887,7 @@ def load_moe_4bit_streaming(
                     gate_up, down, has_gate=has_gate, activation=activation, quant_type=layer_quant_type,
                     compute_dtype=dtype, blocksize=layer_blocksize,
                 )
-                experts = ExpertsLoRA(base, r=r, alpha=alpha, dtype=dtype).to(device)
+                experts = ExpertsLoRA(base, r=r, alpha=alpha, dtype=dtype, _adapter_free=not expert_adapters).to(device)
             if offload:
                 # Move this layer's packed experts to (pinned) CPU now, before the next layer is built,
                 # so the GPU never holds more than one layer's experts at a time during load.
@@ -2031,6 +2039,8 @@ def load_moe_4bit_streaming(
             f"{deferred} unmaterialized buffer(s) — call "
             f"nvme_experts.{_enabler}() before running this model")
     trace.sync("tie output head + final checks")
+    if not expert_adapters and any(isinstance(m, ExpertsLoRA) and m.r for m in model.modules()):
+        raise ValueError("this model cannot omit its expert adapters")
     _release_cached_pinned_blocks(device)
     return model, config
 

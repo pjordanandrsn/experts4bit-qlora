@@ -395,7 +395,8 @@ def main():
     # choice is inert -- eos is the conventional fallback when a model ships no pad token.
     _PAD_ID = tok.pad_token_id if tok.pad_token_id is not None else tok.eos_token_id
     model, _ = load_moe_4bit_streaming(
-        MODEL, DEVICE, DTYPE, R, ALPHA, offload=OFFLOAD_EXPERTS, pin=OFFLOAD_PIN, quant_type=QUANT_TYPE
+        MODEL, DEVICE, DTYPE, R, ALPHA, offload=OFFLOAD_EXPERTS, pin=OFFLOAD_PIN, quant_type=QUANT_TYPE,
+        expert_adapters=TRAIN_EXPERTS or QUANT_TYPE != "nf4" or bool(os.environ.get("TRAIN_ARENA")),
     )
     # The loader already placed every module; under offload the experts live in pinned CPU RAM by
     # design, so a blanket model.to(DEVICE) would drag them back onto the GPU and defeat offloading.
