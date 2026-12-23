@@ -1,0 +1,3 @@
+### Stream only the experts selected by the router
+
+Pinned host NF4 training with grouped input gradients and uncompressed scales uses exact rows by default. Adjacent expert rows share a transfer. Backward verifies coverage before each frozen projection reads its weights. Set `E4B_TRAIN_EXACT_ROWS=0` for whole-layer transfers. Inference and specialized staging policies keep their existing behavior.
