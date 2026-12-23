@@ -29,8 +29,8 @@ We found no fault of ours that explains the loss, but one is not excluded: see [
   The original's lower share is 69.4%, against a floor of 50%.
 - **Answers that did not run or parse** (SQL, API): `orig256` 0.4%, 1.5%; `razor128` 0.6%, 3.6%; `rec128` 48.4%, 15.8%; `rec256` 0.5%, 1.6%.
 - **Memory:** the expert modules hold 15.48 GiB with 256 experts and 7.74 GiB with 128, a difference of 7.74 GiB (the plan's
-  formula: 7.74 GiB, and 7.76 with the routers). Peak allocated while
-  answering, batches of 32: `orig256` 28.73 GiB; `razor128` 20.86 GiB; `rec128` 20.86 GiB; `rec256` 28.73 GiB.
+  formula: 7.74 GiB, and 7.76 with the routers).
+  Peak allocated while answering, batches of 32: `orig256` 28.73 GiB; `razor128` 20.86 GiB; `rec128` 20.86 GiB; `rec256` 28.73 GiB.
 
 ## Is the loss ours?
 
@@ -46,8 +46,9 @@ Ruled out:
 - **A bad cut or load.** All 1,026 tensors of the cut were read back and compared with their source. The loader starts from empty tensors,
   stops if one is left empty and reports any it skips; it reported none (`rec128.log`). `razor128` went through the same cutter and loader
   and holds the same number of bytes. The release's own weights read well uncut (`rec256`).
-- **Prompt, batching or scoring.** Every arm got the same token ids in the same batches, and the same scorer. Prompts that needed no
-  padding failed about as often as the rest.
+- **Prompt, batching or scoring.** Every arm got the same token ids in the same batches (`prompts_sha256` in `arm-*.json`), and the same
+  scorer. SQL prompts that needed no padding failed about as often as the rest: 38 of 83, against 349 of 717. That count was made after the
+  run from the public tokenizer and is not in the receipts.
 
 Not ruled out:
 
