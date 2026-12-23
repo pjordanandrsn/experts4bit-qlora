@@ -1058,8 +1058,10 @@ def prepare_qlora_training(model_id, setup: QLoRASetup, *, device="cuda", revisi
     """
     from .arch.topology import describe_moe
     from .loader import load_moe_4bit_streaming
-    from .lora import ExpertsLoRA, LoRALinear, add_attention_lora, quantize_attention_projections_4bit
+    from .lora import (ExpertsLoRA, LoRALinear, add_attention_lora, quantize_attention_projections_4bit,
+                       refuse_expert_adapter_design)
 
+    refuse_expert_adapter_design("prepare_qlora_training")    # E4B_EXPERT_ADAPTER: the adapter manifest cannot say it
     topology = describe_moe(model_id, revision=revision)
     refusals = setup_refusals(topology, setup)
     if refusals:
