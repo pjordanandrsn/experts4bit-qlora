@@ -452,6 +452,28 @@ def test_the_estimator_reads_the_boxs_setting(monkeypatch):
     assert R.FROZEN[512][0] - ofp_peak.predict(topo, 512, "stock_full", **kw)["shipped"] == 50_069_504
 
 
+def test_the_early_check_prices_this_card_in_every_cell(monkeypatch, capsys):
+    """``ofp_peak.check`` asks for this card's and this torch's estimate of each of the sixteen cells, and one byte in one of them stops it."""
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("transformers")
+    import ofp_peak
+    asked, off = [], None
+
+    def predict(topology, tokens, arm, cc=None, torch_version=None):
+        asked.append((arm, tokens, cc, torch_version, topology.n_layers))
+        return {k: v + (k == "group" and (arm, tokens) == off) for k, v in R.frozen(arm, tokens).items()}
+    monkeypatch.setattr(ofp_peak, "predict", predict)
+    monkeypatch.setattr(torch.cuda, "get_device_capability", lambda *_: (7, 5))
+    monkeypatch.setattr(torch, "__version__", "2.8.0+made.up")
+    model = os.path.join(ROOT, "tests", "fixtures", "topology_controls", "qwen3-30b-a3b")
+    ofp_peak.check(model)
+    cells = [(a, t) for t in R.P_TOKENS for a in C.ARMS]
+    assert asked == [(a, t, (7, 5), "2.8.0+made.up", 48) for a, t in cells] and "as registered, 16 cells" in capsys.readouterr().out
+    for off in cells:
+        with pytest.raises(SystemExit, match=f'OFP REFUSED: 1 of 16 cells .*"{off[0]}@{off[1]}": {{"group": 1}}'):
+            ofp_peak.check(model)
+
+
 def decode_child(saving, tokens=(1, 2), miss=5):
     def run(name, first, m, tk=tokens):
         return {"name": name, "prompt_s": 1.0, "token_s": [0.1 + first / 8] * 8 + [0.1] * 4, "misses": m, "tokens": list(tk)}

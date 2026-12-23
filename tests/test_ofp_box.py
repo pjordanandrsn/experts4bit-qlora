@@ -180,6 +180,7 @@ def test_the_estimates_are_checked_before_the_premise_and_the_weights(tmp_path, 
     else:
         assert got == 33 and "REFUSED rc=33" in text and "OFP REFUSED" in text and "-m pytest" not in calls, log
         assert calls.count("snapshot_download") == 1 and "clone" not in "".join(os.listdir(w / "logs"))
+    assert ok or "16 of 16 cells off" in log                     # another setting or model moves every cell
     if ok and not C.release_priced():                            # the plan's own list of what differs without #2319 on 0.52.0
         wrong = json.loads(log[log.index("{"):])
         assert wrong == {"lm4@2048": {"group": 402653184}, **{f"{a}@4096": {"shipped": 201326592, "terms": 201326592, "group": 805306368 if a == "lm4" else 201326592}
