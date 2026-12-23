@@ -5,6 +5,7 @@ the last group holds the workflow and the always-run list to what the classifier
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -21,6 +22,7 @@ WF = ROOT / ".github" / "workflows"
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import ci_scope as cs  # noqa: E402
+import ci_shard  # noqa: E402
 
 # The six checks branch protection requires, by the workflow file that reports each.
 REQUIRED = {"ci.yml": ("lint-and-test", "wheel-smoke", "discoverability"), "maintainer-hold.yml": ("maintainer-hold",),
@@ -180,6 +182,8 @@ TREE = {
     # a receipt's STORE-ONLY list names files that are not in the tree: it is not a pin on anything here
     "bench/sigma/receipts/r1/STORE-ONLY.sha256": "0000  model_a.json\n0000  alpha_box.py\n0000  kit.json\n",
     "tests/test_sigma.py": 'RECEIPT = ROOT / "bench" / "sigma" / "receipts" / "r1"\n',
+    # one long test, so that what these small changes select is well under a quarter of the suite; the median is 1 s
+    ci_shard.DURATIONS: '{"seconds": {"tests/test_unrelated.py": 1000, "tests/test_alpha.py": 1, "tests/test_beta.py": 1}}\n',
 }
 
 
@@ -374,6 +378,90 @@ def test_any_exception_is_full(repo, monkeypatch):
     assert cs.decide(repo, "main", "pull_request", "main") == ("full", "could not classify the change (RuntimeError: anything at all)")
 
 
+# ---- the size limit: past one shard's time the full path is the quicker one ----------------------------------------
+
+def _record(root: Path, **seconds: float) -> None:
+    """Record these seconds, by the test's bare name, and 0 for every other test file of the repository."""
+    every = {f: 0.0 for f in ci_shard.test_files(root)}
+    every.update({f"tests/{name}.py": s for name, s in seconds.items()})
+    _write(root, ci_shard.DURATIONS, json.dumps({"seconds": every}))
+
+
+def _change_alpha(repo: Path) -> None:
+    _write(repo, "bench/alpha/alpha_box.py", "print('alpha 2')\n")
+    _git(repo, "add", "bench")
+    _git(repo, "commit", "-q", "-m", "alpha: bench only")
+
+
+def test_the_seconds_are_the_picked_files_against_one_shard_of_the_suite(tmp_path):
+    for name in "abcd":
+        _write(tmp_path, f"tests/test_{name}.py")
+    _write(tmp_path, cs.RUN_ELSEWHERE[0])                            # no shard runs it, so it costs nothing here
+    seconds = {"tests/test_a.py": 10, "tests/test_b.py": 20, "tests/test_c.py": 60, "tests/test_gone.py": 9000,
+               cs.RUN_ELSEWHERE[0]: 9000}
+    _write(tmp_path, ci_shard.DURATIONS, json.dumps({"seconds": seconds}))
+    # test_d has no record: the median of the recorded files that exist, 20. The suite is 110 s, a shard 27.5.
+    assert cs.suite_seconds(tmp_path, ["tests/test_a.py", "tests/test_d.py"]) == (30.0, 27.5)
+
+
+@pytest.mark.parametrize("alpha,scope", [(10.0, "fast"), (10.5, "full")])
+def test_a_selection_longer_than_one_shard_is_full(repo, tmp_path, alpha, scope):
+    """At exactly one shard's time (10 s of 40) it is still fast; half a second more is full."""
+    _change_alpha(repo)
+    _record(repo, test_alpha=alpha, test_unrelated=30.0)
+    tests_out, lint_out = tmp_path / "tests.txt", tmp_path / "lint.txt"
+    out = _cli(repo, *MAIN, "--tests-out", str(tests_out), "--lint-out", str(lint_out))
+    assert out.stdout == scope + "\n", out.stderr
+    assert f"{alpha:.1f} s in one process against {(alpha + 30) / 4:.1f} s for a full-suite shard" in out.stderr
+    assert ("but the full path is quicker" in out.stderr) == (scope == "full") and out.stderr.count("\n") == 1
+    assert tests_out.exists() == (scope == "fast")
+    # The full path does not lint bench files, so the size of the selection must not take the lint away.
+    assert lint_out.read_text() == "bench/alpha/alpha_box.py\n"
+
+
+@pytest.mark.parametrize("text", [
+    None, "", "{", "[]", "{}", '{"seconds": {}}', '{"seconds": []}', '{"seconds": {"tests/test_gone.py": 5}}',
+    '{"seconds": {"tests/test_unrelated.py": "long"}}', '{"seconds": {"tests/test_unrelated.py": null}}',
+    '{"seconds": {"tests/test_unrelated.py": 1000, "tests/test_alpha.py": NaN}}',
+    '{"seconds": {"tests/test_unrelated.py": Infinity, "tests/test_alpha.py": 1}}',
+    '{"seconds": {"tests/test_unrelated.py": 1000, "tests/test_alpha.py": -5000}}',
+])
+def test_durations_that_cannot_be_read_are_full(repo, text):
+    _change_alpha(repo)
+    assert _cli(repo, *MAIN).stdout == "fast\n"
+    if text is None:
+        (repo / ci_shard.DURATIONS).unlink()
+    else:
+        _write(repo, ci_shard.DURATIONS, text)
+    out = _cli(repo, *MAIN)
+    assert out.returncode == 0 and out.stdout == "full\n" and "could not classify the change" in out.stderr, out.stderr
+
+
+@pytest.mark.parametrize("alpha,scope", [(1.0, "fast"), (500.0, "full")])
+def test_both_jobs_reach_the_same_answer(repo, tmp_path, alpha, scope):
+    """lint-and-test and test-shard decide on their own. If only one said full, its shards would be waited for in vain or
+    run for nothing. This runs each job's own step text on one change."""
+    for name in ("ci_scope.py", "ci_shard.py"):
+        _write(repo, f"scripts/{name}", (ROOT / "scripts" / name).read_text(encoding="utf-8"))
+    _commit(repo, "the scripts")
+    _git(repo, "branch", "-f", "main")
+    _change_alpha(repo)
+    _record(repo, test_alpha=alpha, test_unrelated=1000.0)
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "bin" / "python").symlink_to(sys.executable)
+    outputs = {}
+    for job in ("lint-and-test", "test-shard"):
+        step = next(st for st in _steps(job) if st.get("id") == "scope")
+        temp = tmp_path / job
+        temp.mkdir()
+        env = {**ENV, "PATH": f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}", "RUNNER_TEMP": str(temp),
+               "GITHUB_OUTPUT": str(temp / "out"), "BASE": "main", "BASE_REF": "main", "EVENT": "pull_request"}
+        done = subprocess.run(["bash", "-e", "-c", step["run"]], cwd=repo, env=env, capture_output=True, text=True)
+        assert done.returncode == 0, done.stderr
+        outputs[job] = (temp / "out").read_text().splitlines()
+    assert outputs == {"lint-and-test": [f"scope={scope}", "lint=yes"], "test-shard": [f"scope={scope}"]}
+
+
 # ---- this repository: the workflow and the lists the classifier leans on -------------------------------------------
 
 def _load(name: str) -> dict:
@@ -425,21 +513,23 @@ def test_exactly_one_suite_step_runs_and_the_default_is_the_full_one():
     fast = next(st for st in steps if st.get("name", "").startswith("Test (fast path"))
     # An empty or missing output is not 'fast', so anything but an explicit fast runs the whole suite.
     assert full["if"] == "steps.scope.outputs.scope != 'fast'" and fast["if"] == "steps.scope.outputs.scope == 'fast'"
-    assert "scripts/ci_shard.py --shards 4 --index 1" in full["run"] and "ci-scope-tests.txt" in fast["run"]
+    assert f"scripts/ci_shard.py --shards {cs.FULL_SHARDS} --index 1" in full["run"] and "ci-scope-tests.txt" in fast["run"]
     assert 'pytest "${TESTS[@]}" -q' in full["run"]
     assert steps.index(scope) < steps.index(full) < steps.index(fast)
     shards = next(st for st in steps if st.get("name", "").startswith("the other test shards passed"))
     timings = next(st for st in steps if st.get("name", "").startswith("keep shard 1's timings"))
     assert timings["if"] == "always() && " + full["if"] and "continue-on-error" not in timings
+    lint = next(st for st in steps if st.get("name", "").startswith("Lint the changed Python files"))
+    assert lint["if"] == fast["if"] + " || steps.scope.outputs.lint == 'yes'"      # every bench-only change, on either path
     conditional = [st.get("name") for st in steps[1:] if "if" in st]
-    assert conditional == ["Lint the changed Python files (fast path)", full["name"], timings["name"], fast["name"],
+    assert conditional == [lint["name"], full["name"], timings["name"], fast["name"],
                            shards["name"]], \
         "another step became conditional: on the fast path only the suite is narrowed (and its shards not awaited)"
     assert shards["if"] == full["if"]
 
 
 def test_the_full_suite_ignores_exactly_the_tests_the_selection_leaves_out():
-    import ci_shard   # scripts/ is on sys.path above; the full suite's file list is its split (2026-12-18)
+    # the full suite's file list is ci_shard's split (2026-12-18)
     assert sorted(ci_shard.IGNORED) == sorted(cs.RUN_ELSEWHERE)
     assert not set(ci_shard.IGNORED) & set(ci_shard.test_files())
     own_step = "\n".join(st.get("run", "") for st in _steps("lint-and-test") if "if" not in st)
@@ -488,8 +578,34 @@ def test_the_bench_exceptions_exist_and_are_directories():
         assert prefix.startswith("bench/") and prefix.endswith("/") and (ROOT / prefix).is_dir(), prefix
 
 
-def test_a_new_lane_in_this_repository_runs_only_the_always_run_tests():
+@pytest.fixture(scope="module")
+def corpus():
+    return cs._corpus(ROOT)
+
+
+def _decide_here(monkeypatch, corpus, entries):
+    """``decide`` on this repository's real tests and durations, for a pull request with these changes."""
+    monkeypatch.setattr(cs, "_corpus", lambda root: corpus)
+    monkeypatch.setattr(cs, "read_diff", lambda root, base: entries)
+    return cs.decide(ROOT, "main", "pull_request", "main")
+
+
+def test_a_new_lane_in_this_repository_runs_only_the_always_run_tests(monkeypatch, corpus):
     """Against the real tree: nothing mentions a lane that does not exist yet, so its pull request stays small."""
     entries = A("bench/zz-not-a-lane/ZZ-PREREG.md", "bench/zz-not-a-lane/zz_not_a_lane_box.py", "changelog.d/zz.md")
     assert cs.classify(entries)[0] == "fast"
-    assert cs.select_tests(ROOT, entries) == sorted(cs.ALWAYS)
+    assert cs.select_tests(ROOT, entries, corpus) == sorted(cs.ALWAYS)
+    scope, reason = _decide_here(monkeypatch, corpus, entries)
+    assert scope == "fast" and f"; {len(cs.ALWAYS)} test file(s) selected" in reason, reason
+
+
+def test_a_change_to_a_hub_lane_in_this_repository_is_full(monkeypatch, corpus):
+    """The diff that showed the need, #2335: seven files, 590 of 827 test files picked, 4,862 s of tests in one process
+    against 1,280 s for a shard."""
+    entries = [("M", (p,)) for p in ("bench/tc1/TC1-PREREG.md", "bench/tc1/pos80_manifest_template.json",
+                                     "bench/tc1/tc1_reduce.py", "bench/tc1/tc1_run.sh", "tests/test_tc1_pos80.py")]
+    entries += A("changelog.d/tc1-amendment-84-pos80-launchable.md", "tests/test_tc1_am84.py")
+    assert cs.classify(entries)[0] == "fast"
+    assert set(cs.select_tests(ROOT, entries, corpus)) <= set(ci_shard.test_files())     # full runs all of them too
+    scope, reason = _decide_here(monkeypatch, corpus, entries)
+    assert scope == "full" and "but the full path is quicker" in reason, reason
