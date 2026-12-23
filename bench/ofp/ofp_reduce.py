@@ -9,14 +9,26 @@ import os
 import statistics as st
 import sys
 
+LONG_STEPS, LONG_CYCLE = 480, 16        # Q1: the registered run, whole or not at all
 HOLDS, SLOWS = 1.02, 1.05               # Q1: late over early step time at equal content
 SELF = (0.98, 1.02)                     # Q1: odd against even cycles of the middle third; outside, the host is too noisy
-MIN_CYCLES = 12
 CLOCK_DROP = 0.05                       # Q1: a median SM clock this much lower late in the run is the card's, not e4b's
 LEAK_DEVICE, LEAK_HOST = 16 << 20, 256 << 20
 P_ARMS, P_TOKENS = ("stock_full", "lm1", "lm4"), (512, 1024, 2048, 4096)        # Q2: the twelve registered cells
+MB_ROWS = 2                             # Q2: rows a micro-batch
+LAYER = 339_738_624                     # Q2: one staged layer in bytes; a step that staged one peaked at more than this
+ESTIMATES = ("shipped", "terms", "group")
+#: the estimates registered in OFP-PREREG.md, bytes, by tokens: shipped (every arm), terms (lm1, lm4), group (lm4); lm1's group is
+#: its terms. Computed with CUBLAS_WORKSPACE_CONFIG=:4096:8, which the estimator reads and ofp_run.sh sets.
+FROZEN = {512: (8_479_600_704, 9_121_329_280, 9_121_329_280), 1024: (9_669_341_248, 10_613_059_712, 10_613_059_712),
+          2048: (8_634_396_736, 10_182_094_976, 12_381_745_280), 4096: (9_665_933_376, 12_421_591_168, 17_133_891_712)}
 WARMUP_S = 0.10                         # Q3: a full expert cache must save at least this over the first eight tokens
 FIRST_TOKENS = 8
+
+
+def real(x, whole=False):
+    """A finite positive number: not a bool, a string, a NaN or an infinity. ``whole``: an int, as every byte count is."""
+    return type(x) in ((int,) if whole else (int, float)) and 0 < x < float("inf")
 
 
 def _by_pos(steps, cycles):
@@ -33,83 +45,152 @@ def ratio(steps, late, early):
     return st.median(a[k] / b[k] for k in a if k in b)
 
 
+def long_problem(rec):
+    """Why the long run is not the registered one, or None: every step there, in order, of arm lm1, with a wall."""
+    steps = rec.get("long")
+    if type(steps) is not list or len(steps) != LONG_STEPS or rec.get("cycle") != LONG_CYCLE:
+        n = len(steps) if type(steps) is list else 0
+        return f"{n} steps in cycles of {rec.get('cycle')}, registered {LONG_STEPS} in cycles of {LONG_CYCLE}"
+    if type(rec.get("binding")) is not list:
+        return "no binding record"
+    for i, r in enumerate(steps):
+        if r.get("arm") != "lm1" or [r.get("step"), r.get("pos"), r.get("cycle")] != [i, i % LONG_CYCLE, i // LONG_CYCLE]:
+            return f"step {i} is not step {i} of lm1"
+        if not real(r.get("wall_s")):
+            return f"step {i} has no wall time ({r.get('wall_s')!r})"
+    return None
+
+
 def q1_sustained(rec):
-    if not rec or rec.get("smoke") or not rec.get("long"):
+    if not rec or rec.get("smoke") is not False:
         return {"verdict": "UNTESTED", "why": "no long run on a card"}
     if rec.get("binding"):
         return {"verdict": "VOID", "why": rec["binding"][:3]}
-    steps = rec["long"]
-    size = rec["cycle"]
-    n = len(steps) // size
-    if n < MIN_CYCLES or len(steps) % size:
-        return {"verdict": "UNTESTED", "why": f"{len(steps)} steps, not {MIN_CYCLES} whole cycles"}
+    bad = long_problem(rec)
+    if bad:
+        return {"verdict": "UNTESTED", "why": bad}
+    steps, size, n = rec["long"], LONG_CYCLE, LONG_STEPS // LONG_CYCLE
     third = (n - 1) // 3                                    # cycle 0 is the warm-up
     early, mid, late = range(1, 1 + third), range(1 + third, n - third), range(n - third, n)
     d = ratio(steps, late, early)
     own = ratio(steps, [c for c in mid if c % 2], [c for c in mid if not c % 2])
-    clock = [st.median(r["gpu"]["sm_mhz"] for r in steps if r.get("gpu") and r["cycle"] in c) if any(
-        r.get("gpu") and r["cycle"] in c for r in steps) else None for c in (early, late)]
-    out = {"late_over_early": d, "self_ratio": own, "clock_mhz": clock, "cycles": n}
-    dev = max(r["allocated_after"] for r in steps[-size:]) - max(r["allocated_after"] for r in steps[size:2 * size])
-    host = [r.get("rss_anon_bytes") for r in (steps[2 * size - 1], steps[-1])]
-    grow = None if None in host else host[1] - host[0]
-    out["device_growth"], out["host_growth"] = dev, grow
-    out["memory"] = "UNTESTED" if grow is None else "GROWS" if dev > LEAK_DEVICE or grow > LEAK_HOST else "FLAT"
+    clock = []
+    for block in (early, late):
+        mhz = [(r.get("gpu") or {}).get("sm_mhz") for r in steps if r["cycle"] in block]
+        mhz = [x for x in mhz if real(x)]
+        clock.append(st.median(mhz) if mhz else None)
+    out = {"complete": True, "late_over_early": d, "self_ratio": own, "clock_mhz": clock, "cycles": n}
+    dev = [[r.get("allocated_after") for r in part] for part in (steps[size:2 * size], steps[-size:])]
+    host = [steps[2 * size - 1].get("rss_anon_bytes"), steps[-1].get("rss_anon_bytes")]
+    if all(real(x, whole=True) for x in dev[0] + dev[1] + host):
+        out["device_growth"], out["host_growth"] = max(dev[1]) - max(dev[0]), host[1] - host[0]
+        out["memory"] = "GROWS" if out["device_growth"] > LEAK_DEVICE or out["host_growth"] > LEAK_HOST else "FLAT"
+    else:
+        out["memory"] = "UNTESTED"
     if not SELF[0] <= own <= SELF[1]:
         return {**out, "verdict": "UNTESTED", "why": "odd and even cycles disagree: the host is too noisy"}
     v = "HOLDS" if d <= HOLDS else "SLOWS" if d >= SLOWS else "UNCLEAR"
-    if v == "SLOWS" and None not in clock and clock[1] < clock[0] * (1 - CLOCK_DROP):
-        return {**out, "verdict": "UNTESTED", "why": "the card's clock fell with the step time"}
+    if v == "SLOWS" and (None in clock or clock[1] < clock[0] * (1 - CLOCK_DROP)):
+        return {**out, "verdict": "UNTESTED", "why": "the card's clock fell with the step time, or was not read"}
     return {**out, "verdict": v}
 
 
 def q1_where(rec):
-    """REPORTING: each arm's wall and its split, by shape; exact rows against whole layers in bytes and in seconds."""
-    out = {}
+    """REPORTING: each arm's wall and its split, by shape; exact rows against whole layers in bytes and in seconds. A row that
+    was not its arm, or has no wall, is left out and named under ``dropped``."""
+    out, dropped = {}, []
     for r in (rec or {}).get("where") or []:
-        out.setdefault(r["shape"], {}).setdefault(r["arm"], []).append(r)
+        if "binding" not in r or r["binding"] is not None or not real(r.get("wall_s")):
+            dropped.append(f"{r.get('arm')} {r.get('shape')} {r.get('kind')}: {r.get('binding', 'no binding record')}")
+        else:
+            out.setdefault(r["shape"], {}).setdefault(r["arm"], []).append(r)
     tab = {}
     for shape, arms in out.items():
         tab[shape] = {}
         for a, rs in arms.items():
             t, p = [r for r in rs if r["kind"] == "timed"], [r for r in rs if r["kind"] == "profiled"]
-            tab[shape][a] = {"wall_s": st.median(r["wall_s"] for r in t), "staged_bytes": st.median(r["staged_bytes"] for r in t),
-                             **{k: st.median(r[k] for r in p) if p else None for k in ("kernel_s", "copy_only_s", "idle_s")}}
+            if t:
+                tab[shape][a] = {"wall_s": st.median(r["wall_s"] for r in t), "staged_bytes": st.median(r["staged_bytes"] for r in t),
+                                 "n": len(t),
+                                 **{k: st.median(r[k] for r in p) if p else None for k in ("kernel_s", "copy_only_s", "idle_s")}}
         f, e = tab[shape].get("stock_full"), tab[shape].get("stock_exact")
         if f and e and f["staged_bytes"]:
             tab[shape]["exact_over_full"] = {k: e[k] / f[k] for k in ("wall_s", "staged_bytes")}
-    return tab
+    return {**tab, "dropped": dropped}
+
+
+def cell_peak(same, arm, tokens):
+    """``(requested peak, None)`` of a cell, or ``(None, why)``. ``same`` is every record that claims to be this cell."""
+    if len(same) != 1:
+        return None, "missing" if not same else f"recorded {len(same)} times"
+    c = same[0]
+    if type(c.get("row_tokens")) is not int or c["row_tokens"] * MB_ROWS != tokens:
+        return None, f"row_tokens {c.get('row_tokens')!r}"
+    if "oom" in c or "skipped" in c:
+        return None, "out of memory" if "oom" in c else "skipped"
+    m = c.get("measured")
+    if type(m) is not dict or m.get("arm") != arm:
+        return None, "no measurement of this arm"
+    if "binding" not in c:
+        return None, "no binding record"
+    req, alloc, reserved = (m.get(k) for k in ("peak_requested", "peak_alloc", "peak_reserved"))
+    if not all(real(x, whole=True) for x in (req, alloc, reserved)):
+        return None, f"peaks {req!r}, {alloc!r}, {reserved!r}"
+    if not (LAYER < req <= alloc <= reserved and req >= 0.9 * alloc):         # what the allocator's counters must satisfy
+        return None, f"peaks that cannot be: requested {req}, allocated {alloc}, reserved {reserved}"
+    return req, None
+
+
+def frozen(arm, tokens):
+    shipped, terms, group = FROZEN[tokens]
+    return dict(zip(ESTIMATES, (shipped,) * 3 if arm.startswith("stock") else (shipped, terms, group if arm == "lm4" else terms)))
 
 
 def q2_peak(rec):
     """Over the twelve registered cells. COVERS: at every one the estimate is at least the requested peak. SHORT: at one it is
-    not. UNTESTED: a cell is missing or unread and none is short. The exact-row cells are returned as REPORTING."""
-    names = ("shipped", "terms", "group")
-    if not rec or rec.get("smoke") or not rec.get("cells"):
-        return {n: {"verdict": "UNTESTED"} for n in names}
-    bad = [c["binding"] for c in rec["cells"] if c.get("binding")]
+    not. UNTESTED: a cell is missing or unread and none is short. VOID: a registered cell was not its arm. The exact-row cells are
+    REPORTING. ``complete``: every registered cell was read, or an out-of-memory error ended the part."""
+    if not rec or rec.get("smoke") is not False or not rec.get("cells"):
+        return {**{n: {"verdict": "UNTESTED"} for n in ESTIMATES}, "complete": False, "unread": {"all": "no cells read on a card"}}
+    by = {}
+    for c in rec["cells"]:
+        by.setdefault(f"{c.get('arm')}@{c.get('tokens')}", []).append(c)
+    keys = [(f"{a}@{t}", a, t) for a in P_ARMS for t in P_TOKENS]
+    bad = [str(c["binding"]) for k, _, _ in keys for c in by.get(k, []) if c.get("binding") is not None]
     if bad:
-        return {n: {"verdict": "VOID", "why": bad[:3]} for n in names}
-    cells = {(c["arm"], c["tokens"]): c for c in rec["cells"]}
-    out = {}
-    for n in names:
+        return {**{n: {"verdict": "VOID", "why": bad[:3]} for n in ESTIMATES}, "complete": False, "unread": {}}
+    peaks = {k: cell_peak(by.get(k, []), a, t) for k, a, t in keys}
+    est = {k: (by[k][0].get("estimate") or {}) if len(by.get(k, [])) == 1 else {} for k, _, _ in keys}
+    out, total = {}, rec.get("device_total")
+    for n in ESTIMATES:
         margins, short, blind = {}, [], []
-        for arm in P_ARMS:
-            for tokens in P_TOKENS:
-                k, c = f"{arm}@{tokens}", cells.get((arm, tokens), {})
-                est, peak = (c.get("estimate") or {}).get(n), (c.get("measured") or {}).get("peak_requested")
-                if est is not None and peak:
-                    margins[k] = est - peak
-                    if est < peak:
-                        short.append(k)
-                elif est is not None and "oom" in c and est < 0.9 * rec["device_total"]:
-                    short.append(k + " (out of memory)")    # the estimate said it fits, with a tenth of the card to spare
-                else:
-                    blind.append(k)
+        for k, _, _ in keys:
+            e, (peak, why) = est[k].get(n), peaks[k]
+            if not real(e, whole=True):
+                blind.append(k)
+            elif peak is not None:
+                margins[k] = e - peak
+                if e < peak:
+                    short.append(k)
+            elif why == "out of memory" and real(total, whole=True) and e < 0.9 * total:
+                short.append(k + " (out of memory)")        # the estimate said it fits, with a tenth of the card to spare
+            else:
+                blind.append(k)
         out[n] = {"verdict": "SHORT" if short else "UNTESTED" if blind else "COVERS", "short": short, "unread": blind,
                   "margin_bytes": margins}
-    out["reporting"] = {f"{a}@{t}": c["estimate"]["shipped"] - c["measured"]["peak_requested"] for (a, t), c in cells.items()
-                        if a not in P_ARMS and (c.get("measured") or {}).get("peak_requested")}
+    out["unread"] = {k: why for k, (_, why) in peaks.items() if why}
+    end = next((i for i, c in enumerate(rec["cells"]) if "oom" in c), len(rec["cells"]))      # the cells after it were skipped
+    after = {f"{c.get('arm')}@{c.get('tokens')}" for c in rec["cells"][end:]}
+    out["complete"] = all(real(est[k].get(n), whole=True) for k, _, _ in keys for n in ESTIMATES) and all(
+        why is None or (k in after and why in ("out of memory", "skipped")) for k, (_, why) in peaks.items())
+    out["estimates_as_registered"] = all(est[k] == frozen(a, t) for k, a, t in keys)
+    out["reporting"] = {}
+    for t in P_TOKENS:
+        same = by.get(f"stock_exact@{t}", [])
+        peak, why = cell_peak(same, "stock_exact", t)
+        why = why or same[0]["binding"]
+        e = (same[0].get("estimate") or {}).get("shipped") if same else None
+        out["reporting"][f"stock_exact@{t}"] = e - peak if why is None and real(e, whole=True) else why or "no estimate"
     return out
 
 
@@ -155,9 +236,18 @@ def q4_gdn(rec):
                        for c in rec["cells"]]}
 
 
+def gate(v):
+    """Whether the box may go on, by part: ``OK``, else why not. A part that was not read whole never passes for one that was."""
+    p, s = v["q2"], v["q1_sustained"]
+    return {"P": "VOID: " + str(p["shipped"]["why"]) if p["shipped"]["verdict"] == "VOID"
+            else "OK" if p["complete"] else f"INCOMPLETE: {p['unread'] or 'an estimate is missing'}",
+            "S": "VOID: " + str(s["why"]) if s["verdict"] == "VOID" else "OK" if s.get("complete") else f"INCOMPLETE: {s['why']}"}
+
+
 def reduce(recs):
-    return {"q1_sustained": q1_sustained(recs.get("sustain")), "q1_where": q1_where(recs.get("sustain")),
-            "q2": q2_peak(recs.get("peak")), "q3": q3_cold(recs.get("cold")), "q4": q4_gdn(recs.get("gdn"))}
+    v = {"q1_sustained": q1_sustained(recs.get("sustain")), "q1_where": q1_where(recs.get("sustain")),
+         "q2": q2_peak(recs.get("peak")), "q3": q3_cold(recs.get("cold")), "q4": q4_gdn(recs.get("gdn"))}
+    return {**v, "gate": gate(v)}
 
 
 def main(argv=None):
@@ -168,10 +258,11 @@ def main(argv=None):
             with open(os.path.join(d, n + ".json")) as f:
                 recs[n] = json.load(f)
     v = reduce(recs)
-    with open(os.path.join(d, "verdict.json"), "w") as f:
+    tmp = os.path.join(d, "verdict.json.tmp")
+    with open(tmp, "w") as f:
         json.dump(v, f, indent=1)
-    print(json.dumps({"q1": v["q1_sustained"]["verdict"], "q2": {k: x["verdict"] for k, x in v["q2"].items() if k != "reporting"},
-                      "q3": v["q3"]["warmup"]["verdict"], "q4": v["q4"]["verdict"]}))
+    os.replace(tmp, os.path.join(d, "verdict.json"))
+    print(json.dumps({"q1": v["q1_sustained"]["verdict"], "q2": {k: v["q2"][k]["verdict"] for k in ESTIMATES}, "gate": v["gate"]})[:600])
     return 0
 
 

@@ -2,10 +2,11 @@
 # bench/ofp/ofp_run.sh -- lane OFP, BOX side (bench/ofp/OFP-PREREG.md). Started by bench/tc1/tc1_drive.sh as its TC1_RUNNER, so it
 # speaks that driver's contract: the nonce handshake, summary.txt one line a finished phase, and TC1_EXIT_CODE.<nonce> /
 # TC1_SUCCESS.<nonce> / TP_DONE.<nonce> at the end, a refusal included. After BIX's runner (bench/bix/bix_run.sh).
-# Part P (ofp_peak.py) runs first and is reduced at once; part S (ofp_sustain.py) starts only when P is not void.
+# Part P (ofp_peak.py) runs first and is reduced at once; part S (ofp_sustain.py) starts only when P was read whole and is not void.
 # Codes: 9 a lever, a pin, a credential, a missing file, the install or the tripwire; 10 a dud box or the fetch; 13 disk; 15 card;
-# 16 host RAM; 18 CUDA unusable; 19 the data slice; 22 the reducer; 25 the premise; 28 torch; 30 part P failed or void;
-# 31 part S failed or void; 130 interrupted. Nothing here creates, destroys or approves compute.
+# 16 host RAM; 18 CUDA unusable; 19 the data slice; 28 torch; 30 part P failed, void or not whole; 31 the same of part S;
+# 32 the reducer; 34 the premise; 130 interrupted. None is a code tc1_drive.sh itself exits with (20 to 26, 78).
+# Nothing here creates, destroys or approves compute.
 set -uo pipefail
 W=/root/tc1; cd "$W" || exit 9
 NONCE=${TC1_RUN_NONCE:?}; printf '%s\n' "$NONCE" > TC1_RUN_NONCE
@@ -14,6 +15,10 @@ say(){ echo "[$(date -u +%FT%TZ)] ofp: $*"; }
 finish(){ local rc=$1; rm -rf "$SRC"; printf '%s\n' "$rc" > "TC1_EXIT_CODE.$NONCE"; [ "$rc" = 0 ] && : > "TC1_SUCCESS.$NONCE"; : > "TP_DONE.$NONCE"; exit "$rc"; }
 refuse(){ echo "REFUSED rc=$1: $2" | tee -a summary.txt | tee REFUSAL; finish "$1"; }
 trap 'finish 130' INT TERM
+# Every step that could hang has a limit, and all of them together end within BUDGET_S of the start.
+BUDGET_S=6300
+lim(){ local n=$1 left=$((BUDGET_S - SECONDS)); shift; [ "$left" -ge "$n" ] || n=$left; [ "$n" -gt 0 ] || return 142
+  perl -e 'alarm shift; exec @ARGV or exit 127' "$n" "$@"; }
 : > summary.txt; mkdir -p logs
 export E4B_SHA=${E4B_SHA:?} GNF4_SHA=${GNF4_SHA:?}
 GNF4_PIN=30adb1bfa76f95f9ce4a4c29734b8f36de907eca                    # grouped-nf4-gemm 0.51.0, the commit e4b's CI installs
@@ -33,7 +38,7 @@ BAD=$(env | cut -d= -f1 | grep -E '^(E4B_|GNF4_|NF4_QLORA_)|^(LAYER_MAJOR|OFFLOA
 for f in $FILES; do [ -s "$W/$f" ] || refuse 9 "stage missing: $f"; done
 export HF_HUB_DISABLE_XET=1 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True TOKENIZERS_PARALLELISM=false CUBLAS_WORKSPACE_CONFIG=:4096:8
 echo "KNOBS e4b=$E4B_SHA gnf4=$GNF4_SHA model=$QWEN@$QWEN_REV alloc=$PYTORCH_CUDA_ALLOC_CONF cublas=$CUBLAS_WORKSPACE_CONFIG" | tee -a summary.txt
-CUDA_PROBE=$(python - <<'PYC' 2>/dev/null | tail -1
+CUDA_PROBE=$(lim 120 python - <<'PYC' 2>/dev/null | tail -1
 # ofp cuda probe
 import sys
 try:
@@ -63,19 +68,19 @@ ram_gb=$(host_ram_gib /proc/meminfo /sys/fs/cgroup/memory.max /sys/fs/cgroup/mem
 [ "${ram_gb:-0}" -ge "$MIN_RAM_GB" ] || refuse 16 "${ram_gb:-?} GiB host RAM, under $MIN_RAM_GB"
 got=$(sha256sum "$W/data.json" | cut -d" " -f1)
 [ "$got" = "$DATA_SHA" ] || refuse 19 "data.json is $got, registered $DATA_SHA"
-nvidia-smi --query-gpu=name,memory.total,driver_version,pcie.link.gen.max,pcie.link.width.max --format=csv,noheader | tee forensics.txt
+lim 30 nvidia-smi --query-gpu=name,memory.total,driver_version,pcie.link.gen.max,pcie.link.width.max --format=csv,noheader | tee forensics.txt
 { lscpu | grep -E "Model name|^CPU\(s\)"; grep -E "MemTotal|MemAvailable" /proc/meminfo; echo "ram_gib $ram_gb free_gb $free_gb"; } | tee -a forensics.txt
 # ---- install
-command -v git >/dev/null 2>&1 || perl -e 'alarm 600; exec @ARGV' sh -c 'apt-get update -qq && apt-get install -y -qq git' > logs/apt_git.log 2>&1 \
+command -v git >/dev/null 2>&1 || lim 300 sh -c 'apt-get update -qq && apt-get install -y -qq git' > logs/apt_git.log 2>&1 \
   || refuse 9 "git install failed"
 echo "torch==${TORCH_WANT%%+*}" > constraints.txt
 say "install"
-perl -e 'alarm 2400; exec @ARGV' python -m pip install -q --no-input --prefer-binary -c constraints.txt \
+lim 900 python -m pip install -q --no-input --prefer-binary -c constraints.txt \
   "git+https://github.com/pjordanandrsn/grouped-nf4-gemm.git@$GNF4_SHA" \
   "git+https://github.com/pjordanandrsn/experts4bit-qlora.git@$E4B_SHA" \
   "transformers==5.18.0" "bitsandbytes==0.50.2" accelerate safetensors sentencepiece "huggingface_hub>=0.23,<2" pytest numpy > logs/pip.log 2>&1 \
   || { tail -5 logs/pip.log; refuse 9 "pip install failed"; }
-python - <<'PYT' > logs/tripwire.log 2>&1 || { cat logs/tripwire.log; refuse 9 "tripwire: $(tail -1 logs/tripwire.log | cut -c1-200)"; }
+lim 180 python - <<'PYT' > logs/tripwire.log 2>&1 || { cat logs/tripwire.log; refuse 9 "tripwire: $(tail -1 logs/tripwire.log | cut -c1-200)"; }
 # ofp tripwire
 import importlib.metadata as md, json, os
 import torch, transformers
@@ -94,33 +99,34 @@ assert not C.refuse_levers(), C.refuse_levers()
 print("ofp tripwire OK", md.version("experts4bit-qlora"), md.version("grouped-nf4-gemm"), torch.__version__, transformers.__version__)
 PYT
 tail -1 logs/tripwire.log | tee -a summary.txt
-pip freeze 2>/dev/null | grep -i -E "^(torch|triton|transformers|bitsandbytes|huggingface.hub|accelerate|safetensors|numpy|grouped-nf4-gemm|experts4bit-qlora)[= @]" > versions.txt
+lim 60 pip freeze 2>/dev/null | grep -i -E "^(torch|triton|transformers|bitsandbytes|huggingface.hub|accelerate|safetensors|numpy|grouped-nf4-gemm|experts4bit-qlora)[= @]" > versions.txt
 # ---- the premise, on this card, before the checkpoint: the offload, hold, layer-major, prefetch and index-cache tests, none skipped
-perl -e 'alarm 600; exec @ARGV' git clone -q https://github.com/pjordanandrsn/experts4bit-qlora.git "$SRC" > logs/clone.log 2>&1 \
-  && git -C "$SRC" checkout -q "$E4B_SHA" || refuse 9 "clone failed (the premise's tests)"
-(cd "$SRC" && perl -e 'alarm 1200; exec @ARGV' python -m pytest $PREMISE -q -rs -p no:cacheprovider) > logs/premise.log 2>&1
+lim 180 git clone -q https://github.com/pjordanandrsn/experts4bit-qlora.git "$SRC" > logs/clone.log 2>&1 \
+  && lim 60 git -C "$SRC" checkout -q "$E4B_SHA" || refuse 9 "clone failed (the premise's tests)"
+(cd "$SRC" && lim 900 python -m pytest $PREMISE -q -rs -p no:cacheprovider) > logs/premise.log 2>&1
 rc=$?; last=$(tail -1 logs/premise.log); echo "premise rc=$rc: $last" | tee -a summary.txt
-{ [ "$rc" = 0 ] && echo "$last" | grep -Eq "^=* ?[1-9][0-9]* passed(, [0-9]+ warnings?)? in "; } || refuse 25 "premise: $last"
+{ [ "$rc" = 0 ] && echo "$last" | grep -Eq "^=* ?[1-9][0-9]* passed(, [0-9]+ warnings?)? in "; } || refuse 34 "premise: $last"
 # ---- the checkpoint
 say "fetch $QWEN @$QWEN_REV"
-snap=$(perl -e 'alarm 3600; exec @ARGV' python -c "
+snap=$(lim 2400 python -c "
 from huggingface_hub import snapshot_download
 print(snapshot_download('$QWEN', revision='$QWEN_REV', allow_patterns=['*.json','*.safetensors','tokenizer*','*.txt'], max_workers=8))" 2> logs/fetch.log | tail -1)
 [ -d "$snap" ] || refuse 10 "fetch failed"
 echo "FETCH $QWEN@$QWEN_REV $(du -shL "$snap" | cut -f1)" | tee -a summary.txt
-verdict(){ python -c "import json,sys; v=json.load(open('verdict.json')); print(v['q1_sustained']['verdict'] if sys.argv[1] == 'S' else v['q2']['shipped']['verdict'])" "$1" 2>/dev/null; }
-reduce(){ python ofp_reduce.py "$W" 2>&1 | tail -1 | tee -a summary.txt; [ "${PIPESTATUS[0]}" = 0 ] && [ -s verdict.json ] || refuse 22 "the reducer failed"; }
+gate(){ lim 60 python -c "import json,sys; print(json.load(open('verdict.json'))['gate'][sys.argv[1]][:300])" "$1" 2>/dev/null; }
+reduce(){ local rc; lim 60 python ofp_reduce.py "$W" 2>&1 | tail -1 | tee -a summary.txt; rc=${PIPESTATUS[0]}
+  [ "$rc" = 0 ] && [ -s verdict.json ] || refuse 32 "the reducer exited $rc"; }
 # ---- part P, then part S
 say "part P"
-perl -e 'alarm 1800; exec @ARGV' python ofp_peak.py --model "$snap" --revision "$QWEN_REV" --data data.json --data-sha "$DATA_SHA" --outdir "$W" > logs/peak.log 2>&1
+lim 1200 python ofp_peak.py --model "$snap" --revision "$QWEN_REV" --data data.json --data-sha "$DATA_SHA" --outdir "$W" > logs/peak.log 2>&1
 rc=$?; echo "peak rc=$rc" | tee -a summary.txt; grep -a "^OFP_PEAK" logs/peak.log | cut -c1-300 | tee -a summary.txt
 [ "$rc" = 0 ] || { tail -5 logs/peak.log | cut -c1-300 | tee -a summary.txt; refuse 30 "part P exited $rc"; }
-reduce; [ "$(verdict P)" != VOID ] || refuse 30 "part P is void: part S is not started"
+reduce; g=$(gate P); [ "$g" = OK ] || refuse 30 "part P is ${g:-unread}; part S is not started"
 say "part S"
-perl -e 'alarm 5400; exec @ARGV' python ofp_sustain.py --model "$snap" --revision "$QWEN_REV" --data data.json --data-sha "$DATA_SHA" --outdir "$W" > logs/sustain.log 2>&1
+lim 3600 python ofp_sustain.py --model "$snap" --revision "$QWEN_REV" --data data.json --data-sha "$DATA_SHA" --outdir "$W" > logs/sustain.log 2>&1
 rc=$?; echo "sustain rc=$rc steps=$(grep -a -c '^OFP_LONG' logs/sustain.log)" | tee -a summary.txt
 [ "$rc" = 0 ] || tail -5 logs/sustain.log | cut -c1-300 | tee -a summary.txt
 reduce
 [ "$rc" = 0 ] || refuse 31 "part S exited $rc"
-[ "$(verdict S)" != VOID ] || refuse 31 "part S is void"
+g=$(gate S); [ "$g" = OK ] || refuse 31 "part S is ${g:-unread}"
 finish 0

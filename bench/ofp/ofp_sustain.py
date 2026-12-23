@@ -25,7 +25,8 @@ def split_wall(intervals, wall_s):
     return {"kernel_s": kern, "copy_only_s": busy - kern, "idle_s": wall_s - busy}
 
 
-def long_run(model, plan, pad_id, dev, handles, opt, steps, smoke):
+def long_run(model, plan, pad_id, dev, handles, opt, steps, smoke, save):
+    """``save`` keeps what is read so far after each cycle, between two walls: a run cut short leaves its steps."""
     out = []
     for s in range(steps):
         batches = [C.P.pad(mb, pad_id, dev) for mb in plan[s % len(plan)]]
@@ -34,6 +35,8 @@ def long_run(model, plan, pad_id, dev, handles, opt, steps, smoke):
         if (s + 1) % len(plan) == 0 and not smoke:
             rec["gpu"] = C.gpu_health()
         out.append(rec)
+        if (s + 1) % len(plan) == 0:
+            save(out)
         print("OFP_LONG " + json.dumps({k: rec[k] for k in ("step", "wall_s", "loss", "peak_alloc")}), flush=True)
     return out
 
@@ -88,10 +91,15 @@ def main(argv=None):
     out = {"script": "ofp_sustain", "smoke": a.smoke, "versions": C.versions(a.revision), "data_sha256": sha,
            "cycle": a.cycle, "unavailable": missing}
     out["where"] = where(model, shapes, pad_id, dev, handles, opt, arms, 2)      # first: the adapters are still the load's
+    for r in out["where"]:
+        r["binding"] = C.binding_error(r, not a.smoke)
     C.dump(a.outdir, "sustain.json", out)
-    out["long"] = long_run(model, plan, pad_id, dev, handles, opt, a.steps, a.smoke)
-    out["binding"] = [e for e in (C.binding_error(r, not a.smoke) for r in out["where"] + out["long"]) if e]
-    C.dump(a.outdir, "sustain.json", out)
+
+    def save(steps):
+        out["long"] = steps
+        out["binding"] = [e for e in (C.binding_error(r, not a.smoke) for r in steps) if e]
+        C.dump(a.outdir, "sustain.json", out)
+    long_run(model, plan, pad_id, dev, handles, opt, a.steps, a.smoke, save)
     return 0
 
 

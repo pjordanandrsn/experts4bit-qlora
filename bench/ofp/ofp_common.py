@@ -82,8 +82,8 @@ def load_offloaded(model_dir, smoke):
     else:
         from experts4bit_qlora.engines.fast import enable_fast_train
         n = enable_fast_train(model, dgrad=True)
-        if n <= 0:
-            raise SystemExit(f"OFP REFUSED: enable_fast_train patched {n} modules")
+        if n != len(off.offload_handles(model)):
+            raise SystemExit(f"OFP REFUSED: enable_fast_train patched {n} of {len(off.offload_handles(model))} offloaded layers")
     return tok, pad_id, model, off.offload_handles(model)
 
 
@@ -136,6 +136,7 @@ def step(model, batches, arm, handles, opt, update=True):
     loop, group, _ = ARMS[arm]
     w = P.weights_of(batches)
     off.reset_offload_stats()
+    off.reset_backward_prefetch_stats()
     B._reset_peak()
     with arm_env(arm):
         B._sync()
@@ -155,23 +156,33 @@ def step(model, batches, arm, handles, opt, update=True):
         wall = time.perf_counter() - t0
     st = off._STATS
     rec = {"arm": arm, "wall_s": wall, "loss": sum(float(x) * wk for x, wk in zip(losses, w)), **memory(),
-           "staged_bytes": sum(c[2] for c in st.copies) if st is not None else 0}
+           "staged_bytes": sum(c[2] for c in st.copies) if st is not None else 0, "layers": len(handles),
+           "micro_batches": len(batches), "bpf": dict(off.BPF_STATS)}
     rec.update(B.staging_record())
     return rec
 
 
 def binding_error(rec, on_cuda):
-    """Why a step was not the arm it is named for, or None. Exact-row copies are recorded under policy ``routed``."""
+    """Why a step was not the arm it is named for, or None. For an arm's second and later steps: the first one also runs the
+    one-time guards and learns the prefetch links. With L layers and M micro-batches (exact-row copies are recorded as ``routed``):
+
+    - ``lm1``/``lm4``: L-1 prefetch copies, L or L+1 blocking ones (one more when no layer was resident at the start), no other;
+    - ``stock_full``: blocking copies only, from 2L-1 to 2L a micro-batch;
+    - ``stock_exact``: routed copies only, at least L a micro-batch.
+    A CPU step records no copies; there only the prefetch counter is checked."""
+    arm, n, m, by = rec["arm"], rec["layers"], rec["micro_batches"], rec["by_policy"] or {}
+    major = ARMS[arm][0] == "layer_major"
+    if rec["bpf"]["consumed"] != (n - 1 if major else 0):
+        return f"{arm}: {rec['bpf']['consumed']} prefetched layers used, of {n} layers"
     if not on_cuda:
         return None
-    n = (rec["by_policy"] or {}).get("routed", 0)
-    if rec["arm"] == "stock_exact" and n == 0:
-        return "stock_exact made no exact-row copy"
-    if rec["arm"] != "stock_exact" and n:
-        return f"{rec['arm']} made {n} exact-row copies"
-    if rec["stagings"] == 0:
-        return "no staging recorded"
-    return None
+    if major:
+        ok = set(by) == {"sync", "prefetch"} and by["prefetch"] == n - 1 and by["sync"] in (n, n + 1)
+    elif arm == "stock_full":
+        ok = set(by) == {"sync"} and (2 * n - 1) * m <= by["sync"] <= 2 * n * m
+    else:
+        ok = set(by) == {"routed"} and by["routed"] >= n * m
+    return None if ok else f"{arm}: copies by policy {by} over {n} layers and {m} micro-batches"
 
 
 def gpu_health():
@@ -192,8 +203,9 @@ def versions(revision=None):
     import torch
     import transformers
     import experts4bit_qlora
-    out = {"e4b_file": experts4bit_qlora.__file__, "torch": torch.__version__, "transformers": transformers.__version__, "e4b_sha": os.environ.get("E4B_SHA"), "gnf4_sha": os.environ.get("GNF4_SHA"),
-           "alloc_conf": os.environ.get("PYTORCH_CUDA_ALLOC_CONF"),
+    out = {"e4b_file": experts4bit_qlora.__file__, "torch": torch.__version__, "transformers": transformers.__version__,
+           "e4b_sha": os.environ.get("E4B_SHA"), "gnf4_sha": os.environ.get("GNF4_SHA"),
+           "alloc_conf": os.environ.get("PYTORCH_CUDA_ALLOC_CONF"), "cublas_workspace": os.environ.get("CUBLAS_WORKSPACE_CONFIG"),
            "model_revision": revision, "exact_rows": exact_available(),
            "gpu": torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
            "cc": list(torch.cuda.get_device_capability(0)) if torch.cuda.is_available() else None}

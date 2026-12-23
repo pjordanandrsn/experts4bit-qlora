@@ -23,7 +23,7 @@ CARD = "ok torch=2.8.0+cu128 cc=12.0 name=NVIDIA_GeForce_RTX_5090"
 STAGED = re.search(r'^FILES="([^"]+)"', RUN, re.M).group(1).split()
 
 PYTHON = """#!{exe}
-import json, os, signal, sys
+import json, os, signal, subprocess, sys, time
 a, f = sys.argv[1:], json.load(open({fakes!r}))
 open({calls!r}, "a").write(" ".join(a)[:80].replace("\\n", " ") + "\\n")
 if a[0] == "-":
@@ -39,18 +39,34 @@ if a[:2] == ["-m", "pytest"]:
     print(f["premise"]); sys.exit(f["premise_rc"])
 if a[0] == "-c" and "snapshot_download" in a[1]:
     print(f["snap"]); sys.exit(0)
-if a[0] in f["canned"]:
+if a[0] in f["canned"] and a[0] not in f["hang"]:
     rc, name, rec = f["canned"][a[0]]
     if name:
         open(os.path.join(a[a.index("--outdir") + 1], name), "w").write(rec if isinstance(rec, str) else json.dumps(rec))
     if rc == "TERM":
         os.kill(os.getppid(), signal.SIGTERM); sys.exit(0)
     sys.exit(rc)
-os.execv(sys.executable, [sys.executable] + a + f["extra"].get(a[0], []))
+if a[0] in f["hang"]:
+    time.sleep(30)
+rc = subprocess.run([sys.executable] + a + f["extra"].get(a[0], [])).returncode
+if rc == 0 and a[0] in f["dress"]:                      # a CPU record given a card's fields, so the box's own gate is exercised
+    path = os.path.join(a[a.index("--outdir") + 1], {{"ofp_peak.py": "peak.json", "ofp_sustain.py": "sustain.json"}}[a[0]])
+    d = json.load(open(path))
+    d["smoke"] = False
+    if a[0] == "ofp_peak.py":
+        d["device_total"] = 32 * 10 ** 9
+        for c in d["cells"]:
+            c["estimate"] = {{k: v + 10 ** 9 for k, v in c["estimate"].items()}}
+            c["measured"].update(peak_requested=9 * 10 ** 8, peak_alloc=9 * 10 ** 8 + 4096, peak_reserved=10 ** 9)
+    else:
+        n = len(d["long"])
+        d["long"] = [{{**d["long"][i % n], "step": i, "cycle": i // d["cycle"]}} for i in range(480)]
+    json.dump(d, open(path, "w"))
+sys.exit(rc)
 """
 
 
-def sandbox(tmp, *, data="[]", registered=None, mem_kb=100 << 20, cgroup="max", disk=300, env=None, omit=(), **fakes):
+def sandbox(tmp, *, data="[]", registered=None, mem_kb=100 << 20, cgroup="max", disk=300, env=None, omit=(), change=(), **fakes):
     """Run ofp_run.sh with its fixed paths moved under ``tmp`` and the box's tools replaced; returns (rc, dir, calls, text)."""
     import hashlib
     root, bin_ = tmp / "root", tmp / "bin"
@@ -66,6 +82,9 @@ def sandbox(tmp, *, data="[]", registered=None, mem_kb=100 << 20, cgroup="max", 
                      (re.search(r"^DATA_SHA=([0-9a-f]{64})", RUN, re.M).group(1), want)):
         assert old in text
         text = text.replace(old, new)
+    for old, new in change:
+        assert text.count(old) == 1, old
+        text = text.replace(old, new)
     (w / "ofp_run.sh").write_text(text)
     for f in STAGED:
         src = next((p for p in (os.path.join(OFP, f), os.path.join(ROOT, "bench", "bix", f), os.path.join(ROOT, "bench", "p140", f))
@@ -73,7 +92,7 @@ def sandbox(tmp, *, data="[]", registered=None, mem_kb=100 << 20, cgroup="max", 
         if f not in omit:
             (w / f).write_text(data if f == "data.json" else open(src).read())
     f = {"probe": CARD, "trip_rc": 0, "pip_rc": 0, "premise": "240 passed, 3 warnings in 61.20s (0:01:01)", "premise_rc": 0,
-         "snap": str(tmp), "clone_rc": 0, "extra": {},
+         "snap": str(tmp), "clone_rc": 0, "extra": {}, "hang": [], "dress": [],
          "canned": {"ofp_peak.py": [0, "peak.json", peak_record()], "ofp_sustain.py": [0, "sustain.json", long_record()]}, **fakes}
     (tmp / "fakes.json").write_text(json.dumps(f))
     tools = {"python": PYTHON.format(exe=sys.executable, fakes=str(tmp / "fakes.json"), calls=str(tmp / "calls")),
@@ -83,7 +102,7 @@ def sandbox(tmp, *, data="[]", registered=None, mem_kb=100 << 20, cgroup="max", 
     for name, body in tools.items():
         (bin_ / name).write_text(body)
         (bin_ / name).chmod(0o755)
-    e = {"PATH": f"{bin_}{os.pathsep}{os.environ['PATH']}", "HOME": str(tmp), "PYTHONPATH": ROOT, "OMP_NUM_THREADS": "2",
+    e = {"PATH": f"{bin_}{os.pathsep}{os.environ['PATH']}", "HOME": str(tmp), "PYTHONPATH": ROOT, "OMP_NUM_THREADS": "1",
          "HF_HUB_OFFLINE": "1", "TC1_RUN_NONCE": NONCE, "E4B_SHA": "1" * 40, "GNF4_SHA": PIN, **(env or {})}
     r = subprocess.run(["bash", str(w / "ofp_run.sh")], env=e, capture_output=True, text=True, timeout=600)
     calls = (tmp / "calls").read_text() if (tmp / "calls").exists() else ""
@@ -93,11 +112,9 @@ def sandbox(tmp, *, data="[]", registered=None, mem_kb=100 << 20, cgroup="max", 
     return r.returncode, w, calls, (w / "summary.txt").read_text()
 
 
-def void(rec, key):
-    if key == "cells":
-        rec["cells"][0]["binding"] = "stock_full made 3 exact-row copies"
-    else:
-        rec["binding"] = ["lm1 staged nothing"]
+def spoil(rec, key, **kw):
+    """The record with one cell (``cells``), one step (``long``) or its top level (None) changed."""
+    (rec if key is None else rec[key][0]).update(kw)
     return rec
 
 
@@ -117,47 +134,91 @@ def test_refusals_before_the_install(tmp_path, rc, kw):
 
 
 @pytest.mark.parametrize("rc,kw", [
-    (9, {"pip_rc": 1}), (9, {"trip_rc": 1}), (9, {"clone_rc": 1}), (25, {"premise_rc": 1, "premise": "1 failed, 239 passed in 60s"}),
-    (25, {"premise": "239 passed, 1 skipped in 60.00s"}), (25, {"premise": "no tests ran in 0.01s"}), (10, {"snap": "/nowhere/at/all"})])
+    (9, {"pip_rc": 1}), (9, {"trip_rc": 1}), (9, {"clone_rc": 1}), (34, {"premise_rc": 1, "premise": "1 failed, 239 passed in 60s"}),
+    (34, {"premise": "239 passed, 1 skipped in 60.00s"}), (34, {"premise": "no tests ran in 0.01s"}), (10, {"snap": "/nowhere/at/all"})])
 def test_refusals_before_a_measurement(tmp_path, rc, kw):
     got, _, calls, text = sandbox(tmp_path, **kw)
     assert got == rc and f"REFUSED rc={rc}" in text and "ofp_peak.py" not in calls
 
 
-def test_part_p_gates_part_s(tmp_path):
-    ok = long_record()
-    for i, (rc, peak) in enumerate([(30, [1, None, None]), (30, [0, "peak.json", void(peak_record(), "cells")]),
-                                    (22, [0, "peak.json", "{not json"]), (130, ["TERM", "peak.json", peak_record()])]):
-        d = tmp_path / str(i)
-        d.mkdir()
-        got, _, calls, _ = sandbox(d, canned={"ofp_peak.py": peak, "ofp_sustain.py": [0, "sustain.json", ok]})
-        assert got == rc and "ofp_peak.py" in calls and "ofp_sustain.py" not in calls
+PEAKS = {"peak_requested": 8 * 10 ** 9, "peak_alloc": 81 * 10 ** 8, "peak_reserved": 82 * 10 ** 8, "arm": "stock_full"}
 
 
-def test_part_s_failing_keeps_part_p(tmp_path):
-    for i, sustain in enumerate([[1, None, None], [0, "sustain.json", void(long_record(), "binding")]]):
-        d = tmp_path / str(i)
-        d.mkdir()
-        got, w, _, _ = sandbox(d, canned={"ofp_peak.py": [0, "peak.json", peak_record()], "ofp_sustain.py": sustain})
-        assert got == 31 and json.loads((w / "verdict.json").read_text())["q2"]["shipped"]["verdict"] == "SHORT"
+@pytest.mark.parametrize("rc,peak", [
+    (30, lambda: [1, None, None]), (30, lambda: [0, None, None]), (30, lambda: [0, "peak.json", {}]),               # failed; wrote nothing
+    (30, lambda: [0, "peak.json", {**peak_record(), "cells": []}]), (30, lambda: [0, "peak.json", {**peak_record(), "smoke": True}]),
+    (30, lambda: [0, "peak.json", spoil(peak_record(), "cells", binding="stock_full: copies by policy {'routed': 3}")]),       # void
+    (30, lambda: [0, "peak.json", spoil(peak_record(), "cells", measured={**PEAKS, "peak_requested": float("nan")})]),
+    (30, lambda: [0, "peak.json", spoil(peak_record(), "cells", tokens=1)]),
+    (32, lambda: [0, "peak.json", "{not json"]), (130, lambda: ["TERM", "peak.json", peak_record()])])
+def test_part_p_gates_part_s(tmp_path, rc, peak):
+    got, _, calls, text = sandbox(tmp_path, canned={"ofp_peak.py": peak(), "ofp_sustain.py": [0, "sustain.json", long_record()]})
+    assert got == rc and "ofp_peak.py" in calls and "ofp_sustain.py" not in calls, text
+
+
+def test_an_out_of_memory_error_ends_part_p_and_not_the_box(tmp_path):
+    rec = peak_record()
+    for i, c in enumerate(rec["cells"][-3:]):
+        del c["measured"]
+        c.update({"oom": "out of memory"} if i == 0 else {"skipped": "after an out-of-memory error"})
+    got, w, calls, _ = sandbox(tmp_path, canned={"ofp_peak.py": [0, "peak.json", rec], "ofp_sustain.py": [0, "sustain.json", long_record()]})
+    assert got == 0 and "ofp_sustain.py" in calls
+    assert json.loads((w / "verdict.json").read_text())["q2"]["shipped"]["verdict"] == "SHORT"
+
+
+@pytest.mark.parametrize("sustain", [
+    lambda: [1, None, None], lambda: [0, None, None], lambda: [0, "sustain.json", {**long_record(), "binding": ["lm1: copies"]}],
+    lambda: [0, "sustain.json", {**long_record(), "long": long_record()["long"][:192]}],
+    lambda: [0, "sustain.json", spoil(long_record(), "long", wall_s=-1.0)]])
+def test_part_s_failing_keeps_part_p(tmp_path, sustain):
+    got, w, _, text = sandbox(tmp_path, canned={"ofp_peak.py": [0, "peak.json", peak_record()], "ofp_sustain.py": sustain()})
+    assert got == 31 and json.loads((w / "verdict.json").read_text())["q2"]["shipped"]["verdict"] == "SHORT", text
+
+
+@pytest.mark.parametrize("rc,says,change,hang", [
+    (30, "part P exited 142", ("lim 1200 python ofp_peak.py", "lim 1 python ofp_peak.py"), ["ofp_peak.py"]),
+    (31, "part S exited 142", ("lim 3600 python ofp_sustain.py", "lim 1 python ofp_sustain.py"), ["ofp_sustain.py"]),
+    (32, "the reducer exited 142", ("lim 60 python ofp_reduce.py", "lim 1 python ofp_reduce.py"), ["ofp_reduce.py"]),
+    (10, "no probe output", ("BUDGET_S=6300", "BUDGET_S=0"), [])])
+def test_a_step_that_hangs_is_cut(tmp_path, rc, says, change, hang):
+    """142 is a kill by the step's own limit: a step that merely failed, or ended late, exits otherwise."""
+    got, _, _, text = sandbox(tmp_path, change=[change], hang=hang)
+    assert got == rc and says in text, text
+
+
+def test_every_slow_step_has_a_limit():
+    """The box ends itself within its budget, inside the two hours the plan allows."""
+    assert int(re.search(r"^BUDGET_S=(\d+)", RUN, re.M).group(1)) <= 6600
+    body = "\n".join(x for x in RUN.splitlines() if not x.lstrip().startswith("#"))
+    body = re.sub(r"<<'(PY[A-Z])'.*?\n\1\n", "\n", body, flags=re.S)
+    for tool in (r"python(?: -m| -c| -| \w+\.py)", r"pip freeze", r"nvidia-smi --", r"git (?:clone|-C)", r"sh -c 'apt"):
+        found = [m.start() for m in re.finditer(tool, body)]
+        assert found and all(re.search(r"lim \d+ $", body[:i]) for i in found), tool
 
 
 def test_a_clean_run(tmp_path):
     got, w, calls, text = sandbox(tmp_path, cgroup=str(70 << 30))
     v = json.loads((w / "verdict.json").read_text())
-    assert got == 0 and "REFUSED" not in text and not (w / "REFUSAL").exists()
+    assert got == 0 and "REFUSED" not in text and not (w / "REFUSAL").exists() and v["gate"] == {"P": "OK", "S": "OK"}
     assert v["q1_sustained"]["verdict"] == "HOLDS" and calls.index("ofp_peak.py") < calls.index("ofp_sustain.py")
 
 
 def test_rehearse_the_whole_box(tmp_path, tiny):  # noqa: F811
-    """The real scripts and the real reducer from the box's flat folder; a CPU run always reduces to UNTESTED."""
-    got, w, _, text = sandbox(tmp_path, data=(tiny / "data.json").read_text(), snap=str(tiny / "tiny"), canned={}, extra={
-        "ofp_peak.py": ["--smoke", "--rows", "32"], "ofp_sustain.py": ["--smoke", "--steps", "8", "--cycle", "4", "--packed-row", "32"]})
+    """The real scripts and the real reducer from the box's flat folder. Part P runs at its registered lengths. The CPU records
+    are then given a card's fields, so that they pass the gate; without that the box stops after part P."""
+    scripts = {"ofp_peak.py": ["--smoke"], "ofp_sustain.py": ["--smoke", "--steps", "16", "--packed-row", "32"]}
+    kw = {"data": (tiny / "data.json").read_text(), "snap": str(tiny / "tiny"), "canned": {}, "extra": scripts}
+    got, w, _, text = sandbox(tmp_path, dress=list(scripts), **kw)
     assert got == 0, text + (w / "logs" / "peak.log").read_text()[-2000:]
-    v = json.loads((w / "verdict.json").read_text())
-    assert v["q2"]["shipped"]["verdict"] == v["q1_sustained"]["verdict"] == "UNTESTED"
-    assert "OFP_PEAK" in text and "steps=8" in text
-    assert json.loads((w / "peak.json").read_text())["versions"]["gnf4_sha"] == PIN
+    v, peak = json.loads((w / "verdict.json").read_text()), json.loads((w / "peak.json").read_text())
+    assert {k: v["q2"][k]["verdict"] for k in ("shipped", "terms", "group")} == dict.fromkeys(("shipped", "terms", "group"), "COVERS")
+    assert v["q1_sustained"]["complete"] is True and "OFP_PEAK" in text and "steps=16" in text
+    assert peak["versions"]["gnf4_sha"] == PIN and peak["versions"]["cublas_workspace"] == ":4096:8"
+
+
+def test_a_cpu_record_stops_the_box(tmp_path):
+    got, _, calls, _ = sandbox(tmp_path, canned={"ofp_peak.py": [0, "peak.json", {**peak_record(peak=0), "smoke": True}]})
+    assert got == 30 and "ofp_sustain.py" not in calls
 
 
 # ------------------------------------------------------------------------------------- the tripwire and the driver --
@@ -202,6 +263,8 @@ def test_driver_registers_every_box_code(tmp_path):
     codes = {int(c) for c in re.findall(r"(?:refuse|finish) (\d+)", RUN)} - {0}
     listed = {int(c) for c in re.search(r'TC1 "([\d ]+)"', DRIVE).group(1).split()} | {13, 14, 17, 18}
     assert codes <= listed and listed - codes == {14, 17}
+    own = {int(c) for c in re.findall(r"\bexit (\d+)", open(os.path.join(ROOT, "bench/tc1/tc1_drive.sh")).read())} - {0}
+    assert {22, 25} <= own and not own & codes                   # a box code never reads as the driver's own failure
     repo = tmp_path / "repo"
     for d in ("bench/ofp", "bench/tc1", "bench/common"):
         (repo / d).mkdir(parents=True)

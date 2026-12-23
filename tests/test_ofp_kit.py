@@ -4,6 +4,7 @@ import copy
 import json
 import os
 import random
+import re
 import subprocess
 import sys
 
@@ -17,91 +18,222 @@ import ofp_reduce as R  # noqa: E402
 import ofp_sustain  # noqa: E402
 
 GB = 10 ** 9
+NAN, INF = float("nan"), float("inf")
 
 
-def long_record(slope=0.0, cycles=30, size=4, noise=0.0, clock_late=2500, leak=0, rss=0):
+def long_record(slope=0.0, noise=0.0, clock_late=2500, leak=0, rss=0):
+    """A made-up run of the registered 480 steps; positions differ 2.5-fold in time, as real micro-batches do."""
     steps = []
-    for s in range(cycles * size):
-        c = s // size
-        wall = (2.0 + s % size) * (1 + slope * c / cycles) * (1 + (noise if c % 2 else 0))
-        r = {"wall_s": wall, "pos": s % size, "cycle": c, "allocated_after": GB + leak * c, "rss_anon_bytes": GB + rss * c}
-        if s % size == size - 1:
-            r["gpu"] = {"sm_mhz": 2500 if c < cycles // 2 else clock_late}
+    for s in range(480):
+        c, pos = s // 16, s % 16
+        wall = (2.0 + pos / 5) * (1 + slope * c / 30) * (1 + (noise if c % 2 else 0))
+        r = {"arm": "lm1", "step": s, "pos": pos, "cycle": c, "wall_s": wall, "allocated_after": GB + leak * c,
+             "rss_anon_bytes": GB + rss * c}
+        if pos == 15:
+            r["gpu"] = {"sm_mhz": 2500 if c < 15 else clock_late}
         steps.append(r)
-    return {"smoke": False, "cycle": size, "long": steps, "binding": []}
+    return {"smoke": False, "cycle": 16, "long": steps, "binding": []}
 
 
 @pytest.mark.parametrize("kw,verdict", [
     ({}, "HOLDS"), ({"slope": 0.012}, "HOLDS"), ({"slope": 0.05}, "UNCLEAR"), ({"slope": 0.12}, "SLOWS"),
-    ({"slope": 0.12, "clock_late": 2200}, "UNTESTED"), ({"noise": 0.05}, "UNTESTED"), ({"cycles": 8}, "UNTESTED")])
+    ({"slope": 0.12, "clock_late": 2200}, "UNTESTED"), ({"slope": 0.12, "clock_late": NAN}, "UNTESTED"), ({"noise": 0.05}, "UNTESTED")])
 def test_q1_sustained(kw, verdict):
-    assert R.q1_sustained(long_record(**kw))["verdict"] == verdict
+    v = R.reduce({"sustain": long_record(**kw)})
+    assert v["q1_sustained"]["verdict"] == verdict and v["gate"]["S"] == "OK"         # read whole, whatever the verdict
 
 
-def test_q1_compares_equal_content():
-    """Positions differ 2.5-fold in time. A cut inside a cycle would mix them; whole cycles are required."""
+def _cut(n):
+    return lambda r: r.update(long=r["long"][:n])
+
+
+def _step(i, **kw):
+    return lambda r: r["long"][i].update(kw)
+
+
+def _retime(size):
+    def f(r):
+        r["cycle"] = size
+        for x in r["long"]:
+            x.update(pos=x["step"] % size, cycle=x["step"] // size)
+    return f
+
+
+@pytest.mark.parametrize("damage", [
+    _cut(479), _cut(12 * 16), _cut(0), lambda r: r["long"].extend(r["long"][:16]), lambda r: r.pop("long"), lambda r: r.pop("binding"),
+    lambda r: r.update(binding=None), lambda r: r.pop("smoke"), _retime(8), _retime(4), lambda r: r.update(cycle=8), _step(7, wall_s=-2.0), _step(7, wall_s=0),
+    _step(7, wall_s=NAN), _step(7, wall_s=INF), _step(7, wall_s=True), _step(7, wall_s="2"), _step(7, wall_s=None),
+    _step(300, arm="lm4"), _step(300, step=299), _step(300, pos=0), _step(300, cycle=2)])
+def test_q1_damaged_or_short_runs_are_not_read(damage):
     rec = long_record()
-    rec["long"] = rec["long"][:-1]
-    assert R.q1_sustained(rec)["verdict"] == "UNTESTED"
+    damage(rec)
+    v = R.reduce({"sustain": rec})
+    assert v["q1_sustained"]["verdict"] == "UNTESTED" and v["gate"]["S"].startswith("INCOMPLETE")
 
 
-def test_q1_memory_binding_and_smoke():
-    assert R.q1_sustained(long_record())["memory"] == "FLAT"
-    assert R.q1_sustained(long_record(leak=1 << 20))["memory"] == "GROWS"
-    assert R.q1_sustained(long_record(rss=16 << 20))["memory"] == "GROWS"
-    assert R.q1_sustained({**long_record(), "binding": ["lm1 made 3 exact-row copies"]})["verdict"] == "VOID"
-    assert R.q1_sustained({**long_record(), "smoke": True})["verdict"] == "UNTESTED"
-    assert R.q1_sustained(None)["verdict"] == "UNTESTED"
+def test_q1_memory_and_binding():
+    mem = lambda rec: R.q1_sustained(rec)["memory"]  # noqa: E731
+    assert mem(long_record()) == "FLAT" and mem(long_record(leak=1 << 20)) == "GROWS" == mem(long_record(rss=16 << 20))
+    for i, key in ((479, "allocated_after"), (20, "allocated_after"), (479, "rss_anon_bytes"), (31, "rss_anon_bytes")):
+        for x in (NAN, -1, 0, None, True, INF):
+            rec = long_record()
+            rec["long"][i][key] = x
+            assert mem(rec) == "UNTESTED" and R.q1_sustained(rec)["verdict"] == "HOLDS", (i, key, x)
+    v = R.reduce({"sustain": {**long_record(), "binding": ["lm1: copies by policy {}"]}})
+    assert v["q1_sustained"]["verdict"] == "VOID" and v["gate"]["S"].startswith("VOID")
+    for rec in ({**long_record(), "smoke": True}, None):
+        assert R.reduce({"sustain": rec})["gate"]["S"].startswith("INCOMPLETE")
+
+
+def test_q1_where_leaves_out_rows_that_were_not_their_arm():
+    row = {"shape": "packed", "kind": "timed", "staged_bytes": 100, "binding": None}
+    rows = [{**row, "arm": "stock_full", "wall_s": 4.0}, {**row, "arm": "stock_exact", "wall_s": 3.0, "staged_bytes": 40}]
+    assert R.q1_where({"where": rows})["packed"]["exact_over_full"] == {"wall_s": 0.75, "staged_bytes": 0.4}
+    for kw in ({"binding": "stock_exact: copies by policy"}, {"wall_s": NAN}, {"wall_s": -1.0}):
+        t = R.q1_where({"where": rows + [{**rows[1], "wall_s": 99.0, **kw}]})
+        assert t["packed"]["exact_over_full"]["wall_s"] == 0.75 and len(t["dropped"]) == 1
+    assert len(R.q1_where({"where": [{k: v for k, v in rows[0].items() if k != "binding"}]})["dropped"]) == 1
+    # a wrong exact-row row never voids the long run, which it does not enter
+    assert R.reduce({"sustain": {**long_record(), "where": [{**rows[1], "binding": "wrong"}]}})["gate"]["S"] == "OK"
 
 
 def peak_record(peak=10 * GB, shipped=9 * GB, terms=12 * GB, group=17 * GB, **kw):
     """The twelve registered cells, all alike, plus the exact-row ones; the shipped estimate is short in each."""
-    cells = [{"arm": a, "tokens": t, "estimate": {"shipped": shipped, "terms": terms, "group": group},
-              "measured": {"peak_requested": peak}, "binding": None}
-             for t in R.P_TOKENS for a in ("stock_full", "stock_exact", "lm1", "lm4")]
+    cells = [{"arm": a, "row_tokens": t // 2, "tokens": t, "estimate": {"shipped": shipped, "terms": terms, "group": group},
+              "measured": {"arm": a, "peak_requested": peak, "peak_alloc": peak + 10 ** 7, "peak_reserved": peak + 10 ** 8},
+              "binding": None} for t in R.P_TOKENS for a in ("stock_full", "stock_exact", "lm1", "lm4")]
     return {"smoke": False, "device_total": 32 * GB, "cells": cells, **kw}
 
 
 def verdicts(rec):
-    return {k: v["verdict"] for k, v in R.q2_peak(rec).items() if k != "reporting"}
+    v = R.q2_peak(rec)
+    return {k: v[k]["verdict"] for k in R.ESTIMATES}
+
+
+def p_gate(rec):
+    return R.reduce({"peak": rec})["gate"]["P"]
+
+
+ALL = dict.fromkeys(("shipped", "terms", "group"))
 
 
 def test_q2_peak():
-    assert verdicts(peak_record()) == {"shipped": "SHORT", "terms": "COVERS", "group": "COVERS"}
+    assert verdicts(peak_record()) == {"shipped": "SHORT", "terms": "COVERS", "group": "COVERS"} and p_gate(peak_record()) == "OK"
     assert verdicts(peak_record(peak=9 * GB))["shipped"] == "COVERS"                        # equal is covered
     rec = peak_record(peak=8 * GB)
-    assert set(verdicts(rec).values()) == {"COVERS"}
+    assert verdicts(rec) == dict.fromkeys(ALL, "COVERS")
     rec["cells"][-1]["measured"]["peak_requested"] = 9 * GB + 1                             # one short cell decides
+    rec["cells"][-1]["measured"]["peak_alloc"] = rec["cells"][-1]["measured"]["peak_reserved"] = 9 * GB + 2
     assert R.q2_peak(rec)["shipped"]["short"] == ["lm4@4096"] and verdicts(rec)["terms"] == "COVERS"
-    assert set(verdicts(peak_record(peak=0)).values()) == {"UNTESTED"}                      # a CPU's zero peak never covers
-    assert set(verdicts({**peak_record(), "smoke": True}).values()) == {"UNTESTED"} == set(verdicts(None).values())
 
 
 def test_q2_only_the_registered_cells_decide():
     rec = peak_record(peak=8 * GB)
-    exact = [c for c in rec["cells"] if c["arm"] == "stock_exact"]
-    for c in exact:
-        c["measured"]["peak_requested"] = 20 * GB                                           # REPORTING: no verdict moves
-    assert set(verdicts(rec).values()) == {"COVERS"}
+    for c in rec["cells"]:
+        if c["arm"] == "stock_exact":
+            c["measured"] = {"arm": "stock_exact", "peak_requested": 20 * GB, "peak_alloc": 20 * GB, "peak_reserved": 20 * GB}
+    assert verdicts(rec) == dict.fromkeys(ALL, "COVERS") and p_gate(rec) == "OK"            # REPORTING: no verdict moves
     assert R.q2_peak(rec)["reporting"] == {f"stock_exact@{t}": -11 * GB for t in R.P_TOKENS}
+    rec["cells"][1]["binding"] = "stock_exact: copies by policy {'sync': 383, 'routed': 1}"
+    assert p_gate(rec) == "OK" and R.q2_peak(rec)["reporting"]["stock_exact@512"].startswith("stock_exact: copies")
     without = {**rec, "cells": [c for c in rec["cells"] if c["arm"] != "stock_exact"]}
-    assert set(verdicts(without).values()) == {"COVERS"}
+    assert verdicts(without) == dict.fromkeys(ALL, "COVERS") and p_gate(without) == "OK"
     for drop in range(12):                                                                  # every registered cell is needed
-        cells = without["cells"][:drop] + without["cells"][drop + 1:]
-        assert set(verdicts({**without, "cells": cells}).values()) == {"UNTESTED"}
+        r = {**without, "cells": without["cells"][:drop] + without["cells"][drop + 1:]}
+        assert verdicts(r) == dict.fromkeys(ALL, "UNTESTED") and "missing" in p_gate(r)
+
+
+def _peak(x, key="peak_requested"):
+    return lambda r: r["cells"][-1]["measured"].update({key: x})
+
+
+def _cell(**kw):
+    return lambda r: r["cells"][-1].update(kw)
+
+
+@pytest.mark.parametrize("damage", [
+    *(_peak(x) for x in (NAN, INF, -INF, -8 * GB, 0, True, 1, None, "8", 8e9, 20 * GB)), _peak(NAN, "peak_alloc"), _peak(1, "peak_alloc"),
+    _peak(None, "peak_reserved"), _peak(1, "peak_reserved"), _peak(9 * GB, "peak_alloc"), _peak(5 * GB),
+    lambda r: r["cells"][-1]["measured"].update(dict.fromkeys(("peak_requested", "peak_alloc", "peak_reserved"), 10 ** 6)),
+    lambda r: r["cells"][-1]["measured"].pop("peak_requested"),
+    _peak("lm1", "arm"), lambda r: r["cells"][-1]["measured"].pop("arm"), _cell(row_tokens=1024), _cell(row_tokens=None),
+    _cell(row_tokens=2048.0), _cell(tokens=2048), _cell(tokens=4096.0), _cell(arm="lm1"), _cell(measured=None), _cell(measured=[]),
+    lambda r: r["cells"][-1].pop("binding"), lambda r: r["cells"][-1].pop("measured"), lambda r: r["cells"].append(dict(r["cells"][-1])),
+    lambda r: r["cells"].append({**r["cells"][-1], "measured": {**r["cells"][-1]["measured"], "peak_requested": 9 * GB + 1}}),
+    _cell(skipped="after an out-of-memory error"), lambda r: r.pop("cells"), lambda r: r.update(cells=[]), lambda r: r.pop("smoke"),
+    lambda r: r.update(smoke=True)])
+def test_q2_a_damaged_cell_is_unread(damage):
+    """Neither COVERS nor SHORT, for any of the three estimates, and the box does not go on."""
+    rec = peak_record(peak=8 * GB)
+    damage(rec)
+    assert verdicts(rec) == dict.fromkeys(ALL, "UNTESTED") and p_gate(rec).startswith("INCOMPLETE")
+
+
+@pytest.mark.parametrize("arm", ["lm4", "stock_exact"])
+def test_q2_a_cell_recorded_twice_is_named(arm):
+    rec = peak_record(peak=8 * GB)
+    rec["cells"].append(dict(next(c for c in rec["cells"] if c["arm"] == arm and c["tokens"] == 4096)))
+    v = R.q2_peak(rec)
+    assert {**v["unread"], **v["reporting"]}[f"{arm}@4096"] == "recorded 2 times"
+
+
+@pytest.mark.parametrize("x", [NAN, INF, -INF, 0, -1, True, None, "9", 9e9])
+def test_q2_a_damaged_estimate_is_unread(x):
+    for n in ALL:
+        rec = peak_record(peak=8 * GB)
+        rec["cells"][-1]["estimate"][n] = x
+        assert verdicts(rec) == {**dict.fromkeys(ALL, "COVERS"), n: "UNTESTED"} and p_gate(rec).startswith("INCOMPLETE")
+    rec["cells"][-1].pop("estimate")
+    assert verdicts(rec) == dict.fromkeys(ALL, "UNTESTED") and p_gate(rec).startswith("INCOMPLETE")
 
 
 def test_q2_out_of_memory_and_binding():
     rec = peak_record(peak=8 * GB, group=30 * GB)
     last = rec["cells"][-1]
-    del last["measured"]
+    del last["measured"], last["binding"]
     last["oom"] = "out of memory"                                # 9 and 12 of 32 GB said it fits; 30 did not
-    assert verdicts(rec) == {"shipped": "SHORT", "terms": "SHORT", "group": "UNTESTED"}
-    del last["oom"]
-    last["skipped"] = "after an out-of-memory error"
-    assert set(verdicts(rec).values()) == {"UNTESTED"}
-    rec["cells"][0]["binding"] = "stock_full made 3 exact-row copies"
-    assert set(verdicts(rec).values()) == {"VOID"}
+    assert verdicts(rec) == {"shipped": "SHORT", "terms": "SHORT", "group": "UNTESTED"} and p_gate(rec) == "OK"
+    before = rec["cells"][-2]
+    del before["measured"]
+    before["skipped"] = "after an out-of-memory error"
+    assert p_gate(rec).startswith("INCOMPLETE")                  # skipped before the error: not what the script does
+    rec["cells"][-2:] = [last, before]
+    assert p_gate(rec) == "OK" and "lm1@4096" in R.q2_peak(rec)["shipped"]["unread"]
+    for total in (NAN, None, 0, True):                           # no card size: an out-of-memory error reads nothing
+        assert verdicts({**rec, "device_total": total}) == dict.fromkeys(ALL, "UNTESTED")
+    rec["cells"][0]["binding"] = "stock_full: copies by policy {'routed': 3}"
+    assert verdicts(rec) == dict.fromkeys(ALL, "VOID") and p_gate(rec).startswith("VOID")
+
+
+def test_the_registered_estimates():
+    """The plan's table, the reducer's copy and the estimator agree, under the setting the box runs with."""
+    text = open(os.path.join(OFP, "OFP-PREREG.md")).read()
+    rows = {int(m[0].replace(",", "")): m[1:] for m in re.findall(r"^\| ([\d,]+) \| ([\d.]+) \| ([\d.]+) \| ([\d.]+) \|$", text, re.M)}
+    assert rows == {t: tuple(f"{x / 1e9:.3f}" for x in v) for t, v in R.FROZEN.items()}
+    setting = re.search(r"CUBLAS_WORKSPACE_CONFIG=(\S+)", open(os.path.join(OFP, "ofp_run.sh")).read()).group(1)
+    assert setting == ":4096:8" and f"`CUBLAS_WORKSPACE_CONFIG={setting}`" in text
+    rec = peak_record(peak=8 * GB)
+    for c in rec["cells"]:
+        c["estimate"] = R.frozen(c["arm"], c["tokens"])
+    assert R.q2_peak(rec)["estimates_as_registered"] is True
+    rec["cells"][0]["estimate"]["shipped"] -= 50_069_504
+    assert R.q2_peak(rec)["estimates_as_registered"] is False
+
+
+def test_the_estimator_reads_the_boxs_setting(monkeypatch):
+    pytest.importorskip("transformers")
+    from transformers import AutoConfig
+
+    from experts4bit_qlora.arch.topology import describe_moe
+    import ofp_peak
+    topo = describe_moe(AutoConfig.from_pretrained(os.path.join(ROOT, "tests", "fixtures", "topology_controls", "qwen3-30b-a3b")))
+    kw = {"cc": (12, 0), "torch_version": "2.8.0"}
+    monkeypatch.setenv("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
+    ofp_peak._ESTIMATES.clear()
+    assert ofp_peak.predict(topo, 512, "lm1", **kw) == R.frozen("lm1", 512)
+    monkeypatch.delenv("CUBLAS_WORKSPACE_CONFIG")
+    ofp_peak._ESTIMATES.clear()
+    assert R.FROZEN[512][0] - ofp_peak.predict(topo, 512, "stock_full", **kw)["shipped"] == 50_069_504
 
 
 def decode_child(saving, tokens=(1, 2), miss=5):
@@ -124,11 +256,41 @@ def test_q4():
     assert R.q4_gdn({"smoke": False, "quantized_in_mixer": 30, "cells": [c]})["verdict"] == "BOUNDARY_EXISTS"
 
 
-def test_bindings_and_levers(monkeypatch):
-    r = {"arm": "stock_exact", "by_policy": {"sync": 4}, "stagings": 4}
-    assert C.binding_error(r, True) and not C.binding_error({**r, "by_policy": {"routed": 4}}, True)
-    assert C.binding_error({**r, "arm": "stock_full", "by_policy": {"routed": 1}}, True)
-    assert not C.binding_error({**r, "arm": "lm1"}, True) and C.binding_error({**r, "arm": "lm1", "stagings": 0}, True)
+def bound(arm, by, consumed=None, on_cuda=True):
+    links = 47 if arm.startswith("lm") else 0
+    return C.binding_error({"arm": arm, "layers": 48, "micro_batches": 4, "by_policy": by,
+                            "bpf": {"consumed": links if consumed is None else consumed}}, on_cuda) is None
+
+
+def test_binding():
+    for arm in ("lm1", "lm4"):
+        assert bound(arm, {"sync": 48, "prefetch": 47}) and bound(arm, {"sync": 49, "prefetch": 47})
+        for by in ({"sync": 96}, {"sync": 95}, {}, None, {"prefetch": 95}, {"sync": 49, "prefetch": 46}, {"sync": 47, "prefetch": 47},
+                   {"sync": 336, "prefetch": 47}, {"sync": 48, "prefetch": 47, "routed": 1}):
+            assert not bound(arm, by), (arm, by)
+        assert not bound(arm, {"sync": 48, "prefetch": 47}, consumed=0) and not bound(arm, {}, consumed=0, on_cuda=False)
+    assert bound("stock_full", {"sync": 380}) and bound("stock_full", {"sync": 381})
+    for by in ({"sync": 379}, {"sync": 385}, {"sync": 380, "routed": 1}, {"sync": 192, "prefetch": 188}, {}, {"routed": 380}):
+        assert not bound("stock_full", by), by
+    assert bound("stock_exact", {"routed": 380}) and not bound("stock_exact", {"routed": 1, "sync": 383})
+    assert not bound("stock_exact", {"sync": 380}) and not bound("stock_exact", {"routed": 191}) and not bound("stock_exact", {})
+    assert not bound("stock_full", {"sync": 380}, consumed=47)
+
+
+@pytest.mark.parametrize("lane", ["bix", "bxs"])
+def test_binding_against_committed_records(lane):
+    """Every recorded presentation of the default step passes as lm1 / lm4; every one with prefetch off fails."""
+    d = json.load(open(os.path.join(ROOT, "bench", lane, "receipts", f"{lane}-5090-1", "speed.json")))
+    n = {"bpfx": 0, "off": 0}
+    for s in d["steps"]:
+        for p in s["presentations"]:
+            if p["arm"][:-1] in n:
+                n[p["arm"][:-1]] += 1
+                assert bound("lm" + p["arm"][-1], p["by_policy"], p["bpf"]["consumed"]) == p["arm"].startswith("bpfx"), p["arm"]
+    assert n == {"bpfx": 136, "off": 136}
+
+
+def test_levers_and_arms(monkeypatch):
     assert C.refuse_levers({"E4B_BACKWARD_PREFETCH": "0", "E4B_OFFLOAD_STATS": "1", "PATH": ""}) == ["E4B_BACKWARD_PREFETCH"]
     monkeypatch.setenv(C.EXACT, "1")
     with C.arm_env("stock_full"):
@@ -180,6 +342,8 @@ def test_rehearse_sustain(tiny):
     assert {r["shape"] for r in d["where"]} == {"fixture", "packed"} and d["where"][-1]["tokens"] == [64] * 4
     losses = {(r["shape"], r["arm"]): r["loss"] for r in d["where"]}                  # every arm trains the same step
     assert losses["packed", "stock_full"] == pytest.approx(losses["packed", "lm1"], rel=1e-6)
+    assert d["binding"] == [] and {r["binding"] for r in d["where"]} == {None}                 # the prefetch counter is read on a CPU too
+    assert {r["bpf"]["consumed"] for r in d["long"]} == {d["long"][0]["layers"] - 1}
 
 
 def test_rehearse_peak(tiny):
@@ -191,6 +355,10 @@ def test_rehearse_peak(tiny):
         assert e["shipped"] == e["terms"] == e["group"] if c["arm"].startswith("stock") else e["shipped"] < e["terms"] <= e["group"]
     v = copy.deepcopy(R.reduce({"peak": d}))
     assert v["q2"]["shipped"]["verdict"] == "UNTESTED"
+    assert v["gate"]["P"].startswith("INCOMPLETE")                                              # a CPU run never passes for a reading
+    for c in d["cells"]:
+        m = c["measured"]
+        assert c["binding"] is None and m["bpf"]["consumed"] == (m["layers"] - 1 if c["arm"].startswith("lm") else 0)
 
 
 @pytest.mark.parametrize("kind,args", [("train", ("--steps", "4")), ("decode", ("--new-tokens", "6", "--prompt-tokens", "24"))])

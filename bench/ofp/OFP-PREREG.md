@@ -24,8 +24,10 @@ part P. The two candidate corrections were also chosen after looking at those st
 picked, not a test of them.
 
 - BIX (`bench/bix/receipts/bix-5090-1/speed.json`), steps 2 to 33, allocated peak against the estimate for that step's
-  largest micro-batch: short in 0 of 64 presentations for `off1`, 24 for `bpfx1`, 10 for `off4`, 56 for `bpfx4`; worst
-  228 MB (`bpfx1`) and 395 MB (`bpfx4`). BXS repeats the counts.
+  largest micro-batch: short in 0 of 64 presentations for `off1`, 20 for `bpfx1`, 2 for `off4`, 54 for `bpfx4`; worst
+  178 MB (`bpfx1`), 5 MB (`off4`, within the block rounding below) and 345 MB (`bpfx4`). BXS repeats the counts. The estimates
+  are for those boxes' own setting, `CUBLAS_WORKSPACE_CONFIG=:4096:8`; a first version of these figures left it out, which made
+  every estimate 50,069,504 B lower and the counts 24, 10 and 56 (corrected on #2327).
 - Those peaks are allocated, not requested. Lane TPEAK read 0.43 to 0.59 % of block rounding, which the estimate says it
   leaves out. Part P reads the requested peak, so rounding is not counted as a shortfall.
 - P140's micro-batches hold at most 800 padded tokens on Qwen3's tokenizer (926 on Mixtral's), not the 2,048-token row cap.
@@ -43,7 +45,10 @@ two rows a micro-batch, four micro-batches a step, seed 3407. Data slice sha256
 `68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5`. One RTX 5090, torch 2.8.0+cu128.
 
 Every `E4B_`, `GNF4_` and `NF4_QLORA_` variable is unset, and a script refuses to start if one is set (`E4B_OFFLOAD_STATS`, the
-instrument, and the commit records `E4B_SHA` and `GNF4_SHA`, excepted). So the shipped defaults are what is read.
+instrument, and the commit records `E4B_SHA` and `GNF4_SHA`, excepted). So every e4b and gnf4 lever is at its default. The
+process environment is not a fresh shell's: `ofp_run.sh` sets `CUBLAS_WORKSPACE_CONFIG=:4096:8` and
+`PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`, as BIX's and BXS's boxes did. The estimator reads the first: unset, each
+estimate is 50,069,504 B lower, and so is the workspace torch draws.
 
 | Arm | Loop | `moe_group` | `E4B_TRAIN_EXACT_ROWS` |
 |---|---|---|---|
@@ -52,9 +57,19 @@ instrument, and the commit records `E4B_SHA` and `GNF4_SHA`, excepted). So the s
 | `lm1` | `layer_major_step` | 1 | unset (does not apply: layer-major holds its layers) |
 | `lm4` | `layer_major_step` | 4 | unset (as `lm1`) |
 
-**Binding.** The offload statistics record exact-row copies under policy `routed`. A `stock_exact` step without one, any other
-arm with one, or a step with no staging at all is a binding error and voids its part. Where the installed package has no
-exact-row staging, `stock_exact` is listed as unavailable and not run; it is never run as another arm.
+**Binding.** Each step records its copies by policy and how many prefetched layers were used. With L = 48 layers and M = 4
+micro-batches, a step after its arm's first is its arm only if:
+
+- `lm1`, `lm4`: L-1 prefetched layers used, L-1 `prefetch` copies, L or L+1 `sync` ones (one more when no layer was resident at
+  the start) and no other kind. In each of BIX's and BXS's `speed.json` all 136 default-arm presentations pass this, and none of
+  the 136 with prefetch off does.
+- `stock_full`: `sync` copies only, from (2L-1)M = 380 to 2LM = 384, and no prefetched layer.
+- `stock_exact`: `routed` copies only (#2319's policy name), at least LM = 192, and no prefetched layer. One whole-layer fallback
+  makes the step not this arm.
+
+A step that fails is a binding error. It voids the part when the step carries a verdict: a registered cell of part P, or one of
+part S's 480 steps. A REPORTING step that fails is left out and named. Where the installed package has no exact-row staging,
+`stock_exact` is listed as unavailable and not run; it is never run as another arm.
 
 ## Part P: procedure and rule
 
@@ -78,19 +93,28 @@ three estimates gets its own verdict over the same twelve:
   was under 0.9 of the card's memory.
 - **COVERS** if all twelve cells were read and the estimate is at or above the requested peak in each. Equal counts as covered.
 - **UNTESTED** if a cell is missing or unread and none is short. An out-of-memory error ends the part, so later cells are unread.
-- **VOID**, for all three, if any cell has a binding error.
+- **VOID**, for all three, if any of the twelve has a binding error.
+
+A cell is read only if it is recorded once, under one arm name and one length throughout, with a binding record, and its three
+peaks (requested, allocated, reserved) are positive whole numbers in that order, the requested one above one staged layer
+(339,738,624 B) and at least 0.9 of the allocated one. An estimate is read only if it is a positive whole number.
+
+**Part S starts only if part P is whole**: every registered cell read with its three estimates, or an out-of-memory error
+recorded and only the cells from it on unread. Otherwise the box stops with code 30.
 
 There is no tolerance: requested bytes hold no rounding, and the estimate is documented as covering what it names. The four
 `stock_exact` cells are read in the same pass and are REPORTING; they move no verdict.
 
-Estimates fixed now, in GB, from this base for compute capability 12.0 and torch 2.8.0:
+Estimates fixed now, in GB, for compute capability 12.0, torch 2.8.0 and `CUBLAS_WORKSPACE_CONFIG=:4096:8`, from this base with
+`grouped-nf4-gemm` 0.51.0 (#2319's head `5e4c1003` gives the same). `ofp_reduce.py` holds them in bytes (`FROZEN`) and reports
+whether the box computed the same; the verdicts use the box's own:
 
 | Tokens a micro-batch | `shipped`, every arm | `terms`, `lm1` and `lm4` | `group`, `lm4` |
 |---|---|---|---|
-| 512 | 8.430 | 9.071 | 9.071 |
-| 1,024 | 9.619 | 10.563 | 10.563 |
-| 2,048 | 8.584 | 10.132 | 12.332 |
-| 4,096 | 9.616 | 12.372 | 17.084 |
+| 512 | 8.480 | 9.121 | 9.121 |
+| 1,024 | 9.669 | 10.613 | 10.613 |
+| 2,048 | 8.634 | 10.182 | 12.382 |
+| 4,096 | 9.666 | 12.422 | 17.134 |
 
 (The shipped estimate falls between 1,024 and 2,048 tokens because the chunked loss starts there.)
 
@@ -111,9 +135,13 @@ wall over its median early wall.
 
 - **HOLDS** if D <= 1.02, **SLOWS** if D >= 1.05, else **UNCLEAR**.
 - **UNTESTED** if the middle block's odd cycles over its even cycles leave [0.98, 1.02] (a noisy host), or if D >= 1.05 while
-  the card's median clock fell by more than 5 %.
+  the card's median clock fell by more than 5 % or was not read.
+- **UNTESTED**, and the box exits 31, unless the record holds exactly steps 0 to 479 in order, 16 positions a cycle, all `lm1`, each
+  with a finite positive wall. The record is written after every cycle, so a run cut short leaves its steps, but no verdict.
+- **VOID** if any of the 480 steps has a binding error.
 - Memory: **GROWS** if the device bytes held after a step rose by more than 16 MiB, or the process's anonymous host memory by
-  more than 256 MiB, from cycle 1 to the last; else **FLAT**; **UNTESTED** without `/proc`.
+  more than 256 MiB, from cycle 1 to the last; else **FLAT**; **UNTESTED** if any of the byte counts it compares is not a positive whole number
+  (without `/proc`, for one).
 
 The 0.98 to 1.02 window is BIX's self-pair window, borrowed as a number. 1.05 is BIX's bar for a difference worth acting on.
 Prediction: HOLDS and FLAT.
@@ -144,8 +172,8 @@ a Gated DeltaNet quantizes its input, else **BOUNDARY_EXISTS**; the shares are R
 
 ## What voids or stops the lane
 
-- A binding error, as defined under Fixture, voids its part. Part P void or failed: the box stops and part S is not started.
-- Part S void or failed: part P's verdict stands, since it was reduced before S began.
+- A binding error, as defined under Fixture, voids its part. Part P void, failed or not whole: the box stops, part S is not started.
+- Part S void, failed or not whole: part P's verdict stands, since it was reduced before S began.
 - A run whose installed commits, torch, card or data slice are not the registered ones never reaches a measurement (Runs).
 - A change to a rule, a cell or an estimate after any cell has been read makes that reading exploratory.
 
@@ -153,7 +181,8 @@ a Gated DeltaNet quantizes its input, else **BOUNDARY_EXISTS**; the shares are R
 
 One RTX 5090 (compute capability 12.0) with at least 60 GiB of host memory the box may use and 120 GB of free disk. In lane RDF's
 `rdf-5090-r1` this step's sampled peak was 77.6 GB resident, of it 54.8 GB file-backed (the memory-mapped checkpoint, which the
-kernel can drop), so about 23 GB must stay in memory. Planned time about one hour, at most two.
+kernel can drop), so about 23 GB must stay in memory. Planned time about one hour. Every step that could hang has a limit, and
+`ofp_run.sh` gives all of them together 6,300 s from its start, so the box ends itself inside two hours.
 
 - **Ids** `ofp-5090-1`, then `-2` and `-3` for a rerun after UNTESTED or a refused box; at most three. A rerun after VOID needs an
   amendment first. The first run whose part completes is that part's reading; a later one never replaces it.
@@ -164,7 +193,15 @@ kernel can drop), so about 23 GB must stay in memory. Planned time about one hou
   offload, hold, layer-major, prefetch and index-cache tests on this card, none failing and none skipped); the checkpoint; part P
   and its reduction; part S and its reduction.
 - **Exit codes:** 9 a lever, pin, credential, staged file, install or tripwire; 10 a dud box or the fetch; 13 disk; 15 card; 16 host
-  memory; 18 CUDA; 19 the data slice; 22 the reducer; 25 the premise; 28 torch; 30 part P; 31 part S; 130 interrupted.
+  memory; 18 CUDA; 19 the data slice; 28 torch; 30 part P failed, void or not whole; 31 the same of part S; 32 the reducer; 34 the
+  premise; 130 interrupted. None of them is a code `tc1_drive.sh` itself exits with.
+- **Launch**, from the lane's head, with the data slice (never committed; the box checks its sha256) at `$OFP_DATA/data.json`:
+
+  ```bash
+  HF_TOKEN_FILE=/dev/null GNF4_SHA=30adb1bfa76f95f9ce4a4c29734b8f36de907eca TC1_BOX=A TC1_RUNNER=ofp_run.sh \
+  TC1_EXTRA_STAGE="bench/ofp/ofp_run.sh bench/ofp/ofp_common.py bench/ofp/ofp_peak.py bench/ofp/ofp_sustain.py bench/ofp/ofp_reduce.py bench/bix/bix_box.py bench/p140/p140_box.py $OFP_DATA/data.json" \
+  bash bench/ofp/ofp_drive.sh
+  ```
 
 ## Not covered
 
@@ -173,9 +210,12 @@ more or fewer than four micro-batches, the allocator's rounding and fragmentatio
 
 ## Rehearsal
 
-`tests/test_ofp_kit.py` checks the reducer's rules on made-up records, each beside a change that must flip it, and runs the
-measurement scripts as real processes on tiny CPU models. `tests/test_ofp_box.py` runs `ofp_run.sh` in a sandbox through every exit
-code but the ones only a driver can produce, checks that a void or failed part P never starts part S, runs the tripwire's own text
+`tests/test_ofp_kit.py` checks the reducer's rules on made-up records, each beside a change that must flip it, with one case for
+each kind of damaged input; checks the binding rule against every presentation in BIX's and BXS's records; checks this document's
+table against the reducer's and the estimator's; and runs the measurement scripts as real processes on tiny CPU models.
+`tests/test_ofp_box.py` runs `ofp_run.sh` in a sandbox through every exit code but the ones only a driver can produce, checks that a
+part P that is void, failed or not whole never starts part S, hangs a step under each kind of limit, runs the tripwire's own text
 against each broken pin, and runs the whole box once with the real scripts. The card probe, the install, the premise's result and
-the download are stand-ins there. `--smoke` uses fp32 with nothing pinned and no fused path, records zero peaks, and always reduces
-to UNTESTED. Nothing here has run on CUDA.
+the download are stand-ins there. `--smoke` uses fp32 with nothing pinned and no fused path, records zero peaks, and never passes
+for a reading: the whole-box rehearsal gives those records a card's fields before the reducer sees them. Nothing here has run on
+CUDA.
