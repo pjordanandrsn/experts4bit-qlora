@@ -63,7 +63,7 @@ on Qwen3-30B-A3B, OLMoE-1B-7B and Mixtral-8x7B; the fp32 router removes all of t
 are read in [XMB](../xmb/RESULTS-xmb.md), [XMF](../xmf/RESULTS-xmf.md), [XN3](../xn3/RESULTS-xn3.md) and [XNF](../xnf/RESULTS-xnf.md). None of that is
 repeated here. Those lanes license no attribution to a channel.
 
-Open, and only a card can answer: whether `route_group` is byte-identical there (its tests bind the operations, not a GPU's
+Open when this was written, and since read on one card by lane RGP ([`RESULTS-rgp.md`](RESULTS-rgp.md)): whether `route_group` is byte-identical there (its tests bind the operations, not a GPU's
 kernels), how much of `moe_group`'s speed it keeps, and the size of each channel after the first step.
 
 Scope of the counts: one tiny model, one set of batches, three emulated shape rules. They show that a route can move, not how

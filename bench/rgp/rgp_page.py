@@ -20,6 +20,7 @@ BEGIN, END = "<!-- rgp_page.py: begin -->", "<!-- rgp_page.py: end -->"
 NOT_RUN = "**Not run.** No box has reported, so this page holds no number and no verdict."
 READ = {"HELD", "LICENSED", "FALSIFIED", "INCONCLUSIVE", "REPORTED", "NOTHING_TO_ATTRIBUTE", "FORWARD_PRODUCT_TOO", "ROUTER_AND_ADAPTERS",
         "ROUTER_ONLY"}
+OTHERS = {"BXS": "bxs/receipts/bxs-5090-1", "RDF": "rdf/receipts/rdf-5090-r1"}
 NAMES = {"P1": "identity", "P2": "speed, S_D", "P3": "share kept", "P4": "attribution", "P5": "reads", "P6": "memory"}
 
 
@@ -101,6 +102,10 @@ def headline(vs, taken, by, loops):
         return (f"**Claim, from `{by}`: S_D = {min(s.values()):.4f}**, the smaller of two draws ({ab(s)}), on a host whose single-thread loop "
                 f"read {loops[by]}. The same box read `route_group=4` byte-identical to `moe_group=1`.")
     out = "**No speed is claimed.** A claim needs P1 HELD and P2 LICENSED on one box, and no box with P1 FALSIFIED."
+    if taken["P2"][1] == "FALSIFIED":
+        b = taken["P2"][0]
+        out += (f" **No useful gain on this host: S_D = {ab(vs[b]['P2']['S_D'])}.** Its single-thread loop read {loops[b]}; for scale, the same loop read "
+                + " and ".join(f"{loop(HERE.parent / p)} on {n}'s box" for n, p in OTHERS.items()) + ". This says nothing about another host.")
     if taken["P2"][1] == "LICENSED":
         out += " The S_D below is the speed of an unproven step and licenses nothing."
     return out
@@ -115,8 +120,9 @@ def box_section(d):
     out += [f"| **{p}** {NAMES[p]} | {v[p]['verdict']} | {said(p, v[p])} |" for p in NAMES]
     if "medians_s" in v:
         m, s = v["medians_s"], v["self_pairs"]
-        out += ["", "| arm | median step, draw a (s) | draw b (s) | self-pair b/a |", "|---|---|---|---|"]
-        out += [f"| `{a}` | {m[a + '_a']:.4f} | {m[a + '_b']:.4f} | {s[a]:.4f} |" for a in R.ARMS]
+        syncs = v["P5"].get("syncs", {})
+        out += ["", "| arm | median step, draw a (s) | draw b (s) | self-pair b/a | flagged syncs a step |", "|---|---|---|---|---|"]
+        out += [f"| `{a}` | {m[a + '_a']:.4f} | {m[a + '_b']:.4f} | {s[a]:.4f} | {syncs.get(a, 'not read')} |" for a in R.ARMS]
         same = v["same_losses_steps"]
         out += ["", f"In the default mode, which P1 does not cover, `1off`, `1on` and `Ron` gave the same loss bytes in {sum(same)} of {len(same)} steps."]
     if "decisions" in v["P4"]:

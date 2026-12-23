@@ -65,6 +65,26 @@ def test_the_page_is_what_the_receipts_give(capsys):
     assert (page.NOT_RUN in text) == (not page.boxes())
 
 
+def test_the_prose_types_no_measurement_and_no_claim_row_lands():
+    text = (RGP / "RESULTS-rgp.md").read_text()
+    prose = text.split(page.BEGIN)[0] + text.split(page.END)[1]
+    assert re.findall(r"\S*(?:\d+\.\d|\d,\d{3})\S*", prose) == ["$1.08"]              # the lane's spend is in no committed receipt
+    assert "bench/rgp/" not in (REPO / "docs" / "claims.json").read_text()          # no box's ``claim`` is S_D
+
+
+def test_what_the_page_says_it_means_is_in_the_verdict():
+    """The sentences under "What it means", as conditions on the box's numbers."""
+    v = page.verdict(RGP / "receipts" / "rgp-5090-1")
+    m, syncs, c, b = v["medians_s"], v["P5"]["syncs"], v["P4"]["decisions"]["C_1"], v["P4"]["decisions"]["B_1"]
+    assert [d.name for d in page.boxes()] == ["rgp-5090-1"] and v["P1"]["verdict"] == "HELD" and v["claim"] is None
+    assert syncs["Ron"] == syncs["4on"] < syncs["1on"] < syncs["1off"]
+    for d in "ab":
+        assert m[f"1on_{d}"] / m[f"4on_{d}"] >= reducer.S_LICENSED
+        assert m[f"1on_{d}"] / m[f"Ron_{d}"] < reducer.S_FALSIFIED and m[f"1off_{d}"] / m[f"1on_{d}"] < reducer.S_FALSIFIED
+    assert v["P4"]["C_step0_losses_equal"] and v["P4"]["C_step0_rows_moved"] == c[0] == 0 and min(c[1:]) > 0 and min(b) > 0
+    assert v["P6"]["delta_mib"] == 0
+
+
 def _box(root, name="rgp-5090-1", change=lambda r: None, reading=True):
     """A made-up receipt: the reducer's own healthy record, changed, with the files a run leaves."""
     d = root / name
@@ -165,7 +185,7 @@ UNPROVEN = "the speed of an unproven step and licenses nothing"
     ((_inexact,), [NO, UNPROVEN, "| **P1** identity | FALSIFIED |", "['D_1'] differ from A_1"], ["**Claim"]),
     ((_no_reference,), [NO, UNPROVEN, "| **P1** identity | UNTESTED |"], ["**Claim", "P1** identity | HELD"]),
     ((_wall("Ron", 1.07),), [NO, "| INCONCLUSIVE |", "too small to call on this host"], ["**Claim", UNPROVEN]),
-    ((_wall("Ron", 1.09),), [NO, "| FALSIFIED |", "no useful gain on this host"], ["**Claim", UNPROVEN]),
+    ((_wall("Ron", 1.09),), [NO, "| FALSIFIED |", "No useful gain on this host: S_D = 0.9939 / 0.9939.** Its single-thread loop read 16.18"], ["**Claim", UNPROVEN]),
     ((_void,), [NO, "VOID | no box |", "Void because: n_fast is 47"], ["**Claim", "| HELD |", "1.0833"]),
     ((_void, lambda r: None), ["**Claim, from `rgp-5090-2`"], [NO]),                          # a VOID box, then its spare
     ((_no_reference, _wall("Ron", 1.07)), [NO, UNPROVEN, "P2: `rgp-5090-1` LICENSED, `rgp-5090-2` INCONCLUSIVE"], ["**Claim"]),
