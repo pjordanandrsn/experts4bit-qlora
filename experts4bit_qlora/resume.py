@@ -100,18 +100,18 @@ def save(path, model, opt, sched, ident, progress, best_files, log=print):
         "weights": {n: p.detach().cpu() for n, p in trained(model, opt)},
         "optimizer": opt.state_dict(), "schedule": sched.state_dict(),
         "rng": {"cpu": torch.get_rng_state(), "cuda": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else []},
-        "best_files": _files(best_files),
         "written_with": {"torch": str(torch.__version__), "env": other_env()},      # recorded, not compared
     }
-    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     tmp = f"{path}.tmp"
     try:
+        doc["best_files"] = _files(best_files)
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
         with open(tmp, "wb") as f:
             torch.save(doc, f)
             f.flush()
             os.fsync(f.fileno())
         os.replace(tmp, path)
-    except (OSError, RuntimeError) as e:                                 # torch's zip writer raises RuntimeError on a full disk
+    except (OSError, RuntimeError, ValueError) as e:                     # torch's zip writer: RuntimeError on a full disk; an empty best file: ValueError
         if os.path.exists(tmp):
             os.remove(tmp)
         log(f"[resume] step {progress['step']}: snapshot not written ({type(e).__name__}: {e}); the previous one is kept")
@@ -174,12 +174,15 @@ def restore(doc, model, opt, sched, out, log=print):
     for name in ("adapter_best.pt", "adapter_best.extra.pt"):            # the best so far, not one of steps that are run again
         path = os.path.join(out, name)
         if name in doc["best_files"]:
-            with open(path, "wb") as f:
+            with open(f"{path}.tmp", "wb") as f:
                 f.write(doc["best_files"][name].numpy().tobytes())
+            os.replace(f"{path}.tmp", path)                              # a kill here leaves a whole file
         elif os.path.exists(path):
             os.remove(path)
     if doc["progress"]["best"] < float("inf") and "adapter_best.pt" not in doc["best_files"]:
         log("[resume] adapter_best.pt was gone when the snapshot was written: only a later, better one will be saved")
+    if doc["written_with"]["torch"] != str(torch.__version__):
+        log(f"[resume] the snapshot was written with torch {doc['written_with']['torch']}, this is {torch.__version__}; that is not compared")
     then, now = doc["written_with"]["env"], other_env()
     for k in sorted(k for k in {*then, *now} if then.get(k) != now.get(k)):
         log(f"[resume] {k} is set differently than in the first run; that is not compared")

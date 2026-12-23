@@ -327,6 +327,40 @@ def test_a_full_disk_costs_the_snapshot_not_the_run(monkeypatch, tmp_path, error
     assert "step 7: snapshot not written" in lines[0]
 
 
+@pytest.mark.parametrize("bad", ["folder", "empty"])
+def test_a_best_adapter_that_cannot_be_read_costs_the_snapshot_not_the_run(tmp_path, bad):
+    best, path = tmp_path / "adapter_best.pt", tmp_path / "resume.pt"
+    best.mkdir() if bad == "folder" else best.write_bytes(b"")
+    path.write_bytes(b"the previous one")
+    lines, model = [], _Model()
+    opt = torch.optim.AdamW([model.lora_A])
+    assert not resume.save(str(path), model, opt, torch.optim.lr_scheduler.LambdaLR(opt, lambda s: 1.0), {}, {"step": 7}, [str(best)],
+                           lines.append)
+    assert path.read_bytes() == b"the previous one" and "step 7: snapshot not written" in lines[0]
+
+
+def test_a_kill_while_the_best_adapter_is_put_back_leaves_a_whole_one(monkeypatch, tmp_path):
+    path = _interrupted(monkeypatch, tmp_path)
+    best = path.with_name("adapter_best.pt")
+    best.write_bytes(b"a whole file")
+
+    def killed(src, dst):
+        raise _Killed
+    with monkeypatch.context() as m, pytest.raises(_Killed):
+        m.setattr(resume.os, "replace", killed)
+        _go(m, tmp_path, RESUME_FROM=str(path))
+    assert best.read_bytes() == b"a whole file"
+
+
+def test_another_torch_is_said_not_refused(monkeypatch, tmp_path):
+    path = _interrupted(monkeypatch, tmp_path)
+    doc = torch.load(path, weights_only=True)
+    doc["written_with"]["torch"] = "2.0.0"
+    torch.save(doc, path)
+    got = _go(monkeypatch, tmp_path, RESUME_FROM=str(path))
+    assert any("written with torch 2.0.0" in x for x in got.lines)
+
+
 def test_the_best_adapter_comes_from_the_snapshot_not_from_steps_that_are_run_again(monkeypatch, tmp_path):
     path = _interrupted(monkeypatch, tmp_path)
     best = path.with_name("adapter_best.pt")
