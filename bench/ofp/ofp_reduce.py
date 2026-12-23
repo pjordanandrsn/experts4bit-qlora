@@ -6,6 +6,7 @@ a missing record makes its verdicts UNTESTED, never a pass. Writes ``verdict.jso
 """
 import json
 import os
+import re
 import statistics as st
 import sys
 
@@ -19,6 +20,16 @@ MB_ROWS = 2                             # Q2: rows a micro-batch
 LAYER = 339_738_624                     # Q2: one staged layer in bytes; a step that staged one peaked at more than this
 ESTIMATES = ("shipped", "terms", "group")
 SPLIT = ("kernel_s", "copy_only_s", "idle_s")
+#: micro-batches an expert call may take, by arm; 0 is the stock loop. ofp_common.ARMS holds the same.
+GROUP = {"stock_full": 0, "stock_exact": 0, "lm1": 1, "lm4": 4}
+SHAPE = (48, 4)                         # offloaded layers and micro-batches of every step on the card
+UNREAD = "no binding record"
+#: a step's requested bytes are at least this share of its allocated ones, and an allocator that ran out had at least this share of the card
+SHARE = 0.9
+UNITS = {"bytes": 1, "KiB": 1 << 10, "MiB": 1 << 20, "GiB": 1 << 30}
+_SIZE = r"(\d+(?:\.\d+)?) (bytes|KiB|MiB|GiB)"
+OOM = re.compile(rf"CUDA out of memory\. Tried to allocate {_SIZE}\. .*Of the allocated memory {_SIZE} is allocated by PyTorch, "
+                 rf".*?and {_SIZE} is reserved by PyTorch but unallocated", re.S)
 #: the estimates registered in OFP-PREREG.md, bytes, by tokens: shipped (every arm), terms (lm1, lm4), group (lm4); lm1's group is
 #: its terms. Computed with PR 2319 on grouped-nf4-gemm 0.52.0 (ofp_common.release_priced) and CUBLAS_WORKSPACE_CONFIG=:4096:8,
 #: which the estimator reads and ofp_run.sh sets.
@@ -31,6 +42,60 @@ FIRST_TOKENS = 8
 def real(x, whole=False):
     """A finite positive number: not a bool, a string, a NaN or an infinity. ``whole``: an int, as every byte count is."""
     return type(x) in ((int,) if whole else (int, float)) and 0 < x < float("inf")
+
+
+def finite(x):
+    """Zero or :func:`real`: what a loss, a time share or a byte count of nothing may read."""
+    return real(x) or (type(x) in (int, float) and x == 0)
+
+
+def binding_error(rec, on_cuda):
+    """Why a step was not the arm it is named for, or None. For an arm's second and later steps: the first one also runs the
+    one-time guards and learns the prefetch links. With L layers and M micro-batches (exact-row copies are recorded as ``routed``):
+
+    - ``lm1``/``lm4``: L-1 prefetch copies, L or L+1 blocking ones (one more when no layer was resident at the start), no other;
+    - ``lm4`` also: 2L grouped expert calls over 2LM micro-batches, one in the forward and one in the recompute a layer; every
+      other arm none, since layer-major counts them only when it groups;
+    - ``stock_full``: blocking copies only, from 2L-1 to 2L a micro-batch;
+    - ``stock_exact``: routed copies only, at least L a micro-batch.
+    A CPU step records no copies; there only the prefetch and grouping counters are checked."""
+    arm, n, m, by = rec["arm"], rec["layers"], rec["micro_batches"], rec["by_policy"] or {}
+    group = min(GROUP[arm], m)
+    if rec["bpf"]["consumed"] != (n - 1 if group else 0):
+        return f"{arm}: {rec['bpf']['consumed']} prefetched layers used, of {n} layers"
+    calls = {"dispatches": 2 * n * -(-m // group), "micro_batches": 2 * n * m} if group > 1 else {"dispatches": 0, "micro_batches": 0}
+    if rec["xmb"] != calls:
+        return f"{arm}: grouped expert calls {rec['xmb']}, not {calls}"
+    if not on_cuda:
+        return None
+    if group:
+        ok = set(by) == {"sync", "prefetch"} and by["prefetch"] == n - 1 and by["sync"] in (n, n + 1)
+    elif arm == "stock_full":
+        ok = set(by) == {"sync"} and (2 * n - 1) * m <= by["sync"] <= 2 * n * m
+    else:
+        ok = set(by) == {"routed"} and by["routed"] >= n * m
+    return None if ok else f"{arm}: copies by policy {by} over {n} layers and {m} micro-batches"
+
+
+def recount(rec):
+    """``(binding error, None)`` of a registered step on a card, worked out again from its raw counters, or ``(None, why)`` it cannot
+    be."""
+    try:
+        shape = (rec["layers"], rec["micro_batches"])
+        counts = [*shape, rec["bpf"]["consumed"], *rec["xmb"].values(), *rec["by_policy"].values()]
+        if all(type(x) is int for x in counts):
+            return (binding_error(rec, True), None) if shape == SHAPE else (None, f"{shape} layers and micro-batches, registered {SHAPE}")
+    except (KeyError, TypeError, AttributeError):
+        pass
+    return None, "raw counters missing or not counts"
+
+
+def bound(rec, stated):
+    """:func:`recount`, refused where the binding the script ``stated`` beside the counters is not the one they give."""
+    err, why = recount(rec)
+    if not why and (type(stated) is not type(err) or stated != err):
+        return None, f"binding stated {stated!r}, by its counters {err!r}"
+    return err, why
 
 
 def _by_pos(steps, cycles):
@@ -48,27 +113,43 @@ def ratio(steps, late, early):
 
 
 def long_problem(rec):
-    """Why the long run is not the registered one, or None: every step there, in order, of arm lm1, with a wall."""
-    steps = rec.get("long")
-    if type(steps) is not list or len(steps) != LONG_STEPS or rec.get("cycle") != LONG_CYCLE:
-        n = len(steps) if type(steps) is list else 0
-        return f"{n} steps in cycles of {rec.get('cycle')}, registered {LONG_STEPS} in cycles of {LONG_CYCLE}"
-    if type(rec.get("binding")) is not list:
-        return "no binding record"
+    """Why the long run is not the registered one, or None: every step there, in order, of arm lm1, with a wall and a loss."""
+    steps = rec["long"]
+    if len(steps) != LONG_STEPS or rec.get("cycle") != LONG_CYCLE:
+        return f"{len(steps)} steps in cycles of {rec.get('cycle')}, registered {LONG_STEPS} in cycles of {LONG_CYCLE}"
     for i, r in enumerate(steps):
         if type(r) is not dict or r.get("arm") != "lm1" or [r.get("step"), r.get("pos"), r.get("cycle")] != [i, i % LONG_CYCLE, i // LONG_CYCLE]:
             return f"step {i} is not step {i} of lm1"
         if not real(r.get("wall_s")):
             return f"step {i} has no wall time ({r.get('wall_s')!r})"
+        if not finite(r.get("loss")):
+            return f"step {i} has no finite loss ({r.get('loss')!r})"
     return None
+
+
+def long_binding(rec):
+    """``(binding errors, None)`` of the steps that are there, or ``(None, why)`` when the counters or the script's own list of
+    errors cannot be read, or the two disagree."""
+    if type(rec.get("long")) is not list or type(rec.get("binding")) is not list:
+        return None, "no list of steps" if type(rec.get("long")) is not list else UNREAD
+    errors = []
+    for i, r in enumerate(rec["long"]):
+        err, why = recount(r)
+        if why:
+            return None, f"step {i}: {why}"
+        errors += [err] if err else []
+    if rec["binding"] != errors:
+        return None, f"{len(rec['binding'])} binding errors stated, by the counters {len(errors)}: {errors[:1] or rec['binding'][:1]}"
+    return errors, None
 
 
 def q1_sustained(rec):
     if not rec or rec.get("smoke") is not False:
         return {"verdict": "UNTESTED", "why": "no long run on a card"}
-    if rec.get("binding"):
-        return {"verdict": "VOID", "why": rec["binding"][:3]}
-    bad = long_problem(rec)
+    errors, bad = long_binding(rec)
+    if errors:
+        return {"verdict": "VOID", "why": errors[:3]}
+    bad = bad or long_problem(rec)
     if bad:
         return {"verdict": "UNTESTED", "why": bad}
     steps, size, n = rec["long"], LONG_CYCLE, LONG_STEPS // LONG_CYCLE
@@ -102,11 +183,12 @@ def row_problem(r):
     if type(r) is not dict or type(r.get("arm")) is not str or type(r.get("shape")) is not str or r.get("kind") not in ("timed", "profiled"):
         return "not a row"
     name = f"{r['arm']} {r['shape']} {r['kind']}"
-    if "binding" not in r or r["binding"] is not None:
-        return f"{name}: {r.get('binding', 'no binding record')}"
-    split = [r.get(k) for k in SPLIT] if r["kind"] == "profiled" else []
-    if not real(r.get("wall_s")) or not all(x == 0 or real(x) for x in split) or not (r.get("staged_bytes") == 0 or real(r.get("staged_bytes"), whole=True)):
-        return f"{name}: a time or a byte count is unread"
+    err, why = bound(r, r.get("binding", UNREAD))
+    if err or why:
+        return f"{name}: {err or why}"
+    nums = [r.get("staged_bytes"), r.get("loss"), *([r.get(k) for k in SPLIT] if r["kind"] == "profiled" else [])]
+    if not real(r.get("wall_s")) or not all(finite(x) for x in nums):
+        return f"{name}: a time, a loss or a byte count is unread"
     return None
 
 
@@ -135,10 +217,23 @@ def q1_where(rec):
     return {**tab, "dropped": dropped}
 
 
-def state(c):
-    """What became of a cell: exactly one of ``measured``, ``oom`` (the allocator's text) and ``skipped`` (why), else None."""
+def oom_bytes(text, total):
+    """What PyTorch had allocated plus the request that failed, from the allocator's own message. None for any other text, for one
+    about a smaller or larger card, and when those two and what PyTorch held unused come to under ``SHARE`` of it: something else
+    had the rest."""
+    m = OOM.match(text) if type(text) is str else None
+    if not m:
+        return None
+    tried, held, unused = (float(m[i]) * UNITS[m[i + 1]] for i in (1, 3, 5))
+    return tried + held if held + unused <= total and tried + held + unused >= SHARE * total else None
+
+
+def state(c, total):
+    """What became of a cell: exactly one of ``measured``, ``oom`` (the allocator's message, the card PyTorch's own) and
+    ``skipped`` (why), else None."""
     has = [k for k in ("measured", "oom", "skipped") if k in c]
-    return has[0] if len(has) == 1 and (has[0] == "measured" or (type(c[has[0]]) is str and c[has[0]].strip())) else None
+    ok = {"measured": lambda x: True, "oom": lambda x: oom_bytes(x, total), "skipped": lambda x: type(x) is str and x.strip()}
+    return has[0] if len(has) == 1 and ok[has[0]](c[has[0]]) else None
 
 
 def cells_problem(rec):
@@ -149,10 +244,10 @@ def cells_problem(rec):
         return "no cells read on a card"
     if not real(rec.get("device_total"), whole=True):
         return f"the card's memory reads {rec.get('device_total')!r}"
-    states = [state(c) for c in cells]
+    states = [state(c, rec["device_total"]) for c in cells]
     end = states.index("oom") if "oom" in states else len(states)
     if "skipped" in states[:end] or any(s != "skipped" for s in states[end + 1:]):
-        return "cells skipped without an out-of-memory error before them, or read after one"
+        return "cells skipped with no out-of-memory error of PyTorch's own before them, or read after one"
     listed = [tuple(x if type(x) in (str, int) else None for x in (c.get("arm"), c.get("tokens"), c.get("row_tokens"))) for c in cells]
     arms = ("stock_full", "stock_exact", "lm1", "lm4")
     full = [[(a, t, t // MB_ROWS) for t in P_TOKENS for a in some] for some in (arms, P_ARMS)]      # with #2319 installed, without
@@ -168,17 +263,20 @@ def cell_peak(same, arm, tokens, total):
     c = same[0]
     if type(c.get("row_tokens")) is not int or c["row_tokens"] * MB_ROWS != tokens:
         return None, f"row_tokens {c.get('row_tokens')!r}"
-    if state(c) in ("oom", "skipped"):
-        return None, "out of memory" if state(c) == "oom" else "skipped"
+    if state(c, total) in ("oom", "skipped"):
+        return None, "out of memory" if state(c, total) == "oom" else "skipped"
     m = c.get("measured")
-    if state(c) is None or type(m) is not dict or m.get("arm") != arm:
+    if state(c, total) is None or type(m) is not dict or m.get("arm") != arm:
         return None, "no measurement of this arm"
-    if "binding" not in c:
-        return None, "no binding record"
+    err, why = bound(m, c.get("binding", UNREAD))
+    if err or why:
+        return None, err or why
+    if not finite(m.get("loss")):
+        return None, f"loss {m.get('loss')!r}"
     req, alloc, reserved = (m.get(k) for k in ("peak_requested", "peak_alloc", "peak_reserved"))
     if not all(real(x, whole=True) for x in (req, alloc, reserved)):
         return None, f"peaks {req!r}, {alloc!r}, {reserved!r}"
-    if not (LAYER < req <= alloc <= reserved <= total and req >= 0.9 * alloc):         # what the allocator's counters must satisfy
+    if not (LAYER < req <= alloc <= reserved <= total and req >= SHARE * alloc):       # what the allocator's counters must satisfy
         return None, f"peaks that cannot be: requested {req}, allocated {alloc}, reserved {reserved}"
     return req, None
 
@@ -190,51 +288,47 @@ def frozen(arm, tokens):
 
 def q2_peak(rec):
     """Over the twelve registered cells. COVERS: at every one the estimate is at least the requested peak. SHORT: at one it is
-    not. UNTESTED: a cell is missing or unread and none is short. VOID: a registered cell was not its arm. The exact-row cells are
-    REPORTING. ``complete``: every registered cell was read, or an out-of-memory error ended the part."""
+    not. UNTESTED: the part is not whole, or an out-of-memory error left a cell unread and none is short. VOID: a registered cell was
+    not its arm. ``complete``, whole: every registered cell was read, or PyTorch ran out of memory and only the cells from there on
+    are not, and the box computed the registered estimates. The exact-row cells are REPORTING."""
     why = cells_problem(rec or {})
     if why:
         return {**{n: {"verdict": "UNTESTED"} for n in ESTIMATES}, "complete": False, "unread": {"all": why}}
     by, total = {}, rec["device_total"]
     for c in rec["cells"]:
-        if type(c.get("arm")) is str and type(c.get("tokens")) is int:
-            by.setdefault(f"{c['arm']}@{c['tokens']}", []).append(c)
+        if type(c.get("tokens")) is int:
+            by.setdefault(f"{c.get('arm')}@{c['tokens']}", []).append(c)
 
-    def estimate(k):
-        e = by[k][0].get("estimate") if len(by.get(k, [])) == 1 else None
-        return e if type(e) is dict else {}
+    def read(k, arm, tokens):
+        """The cell's peak, or why it is not read; a wrong estimate means that something else was priced."""
+        peak, no = cell_peak(by.get(k, []), arm, tokens, total)
+        if no in (None, "out of memory", "skipped") and by[k][0].get("estimate") != frozen(arm, tokens):
+            return None, "the estimates are not the registered ones"
+        return peak, no
     keys = [(f"{a}@{t}", a, t) for a in P_ARMS for t in P_TOKENS]
-    bad = [str(c["binding"]) for k, _, _ in keys for c in by.get(k, []) if c.get("binding") is not None]
+    bad = [err for k, _, _ in keys for c in by.get(k, []) if "measured" in c for err in [bound(c["measured"], c.get("binding", UNREAD))[0]] if err]
     if bad:
         return {**{n: {"verdict": "VOID", "why": bad[:3]} for n in ESTIMATES}, "complete": False, "unread": {}}
-    peaks = {k: cell_peak(by.get(k, []), a, t, total) for k, a, t in keys}
-    est, out = {k: estimate(k) for k, _, _ in keys}, {}
+    cells = {k: read(k, a, t) for k, a, t in keys}
+    out = {"unread": {k: no for k, (_, no) in cells.items() if no}, "reporting": {}}
+    for t in P_TOKENS:
+        peak, no = read(f"stock_exact@{t}", "stock_exact", t)
+        out["reporting"][f"stock_exact@{t}"] = no or frozen("stock_exact", t)["shipped"] - peak
+    out["complete"] = set(out["unread"].values()) <= {"out of memory", "skipped"}
     for n in ESTIMATES:
         margins, short, blind = {}, [], []
-        for k, _, _ in keys:
-            e, (peak, why) = est[k].get(n), peaks[k]
-            if not real(e, whole=True):
-                blind.append(k)
-            elif peak is not None:
+        for k, a, t in keys:
+            e, (peak, no) = frozen(a, t)[n], cells[k]
+            if peak is not None:
                 margins[k] = e - peak
-                if e < peak:
-                    short.append(k)
-            elif why == "out of memory" and e < 0.9 * total:
-                short.append(k + " (out of memory)")        # the estimate said it fits, with a tenth of the card to spare
-            else:
+            if peak is not None and e < peak:
+                short.append(k)
+            elif no == "out of memory" and e < SHARE * oom_bytes(by[k][0]["oom"], total):
+                short.append(k + " (out of memory)")        # PyTorch asked for more than the estimate, rounding set aside
+            elif no:
                 blind.append(k)
-        out[n] = {"verdict": "SHORT" if short else "UNTESTED" if blind else "COVERS", "short": short, "unread": blind,
-                  "margin_bytes": margins}
-    out["unread"] = {k: why for k, (_, why) in peaks.items() if why}
-    out["complete"] = all(real(est[k].get(n), whole=True) for k, _, _ in keys for n in ESTIMATES) and all(
-        why in (None, "out of memory", "skipped") for _, why in peaks.values())
-    out["estimates_as_registered"] = all(est[k] == frozen(a, t) for k, a, t in keys)
-    out["reporting"] = {}
-    for t in P_TOKENS:
-        k = f"stock_exact@{t}"
-        peak, why = cell_peak(by.get(k, []), "stock_exact", t, total)
-        why, e = why or by[k][0]["binding"], estimate(k).get("shipped")
-        out["reporting"][k] = e - peak if why is None and real(e, whole=True) else why or "no estimate"
+        out[n] = {"verdict": "UNTESTED" if not out["complete"] or (blind and not short) else "SHORT" if short else "COVERS",
+                  "short": short, "unread": blind, "margin_bytes": margins}
     return out
 
 
@@ -284,7 +378,7 @@ def gate(v):
     """Whether the box may go on, by part: ``OK``, else why not. A part that was not read whole never passes for one that was."""
     p, s = v["q2"], v["q1_sustained"]
     return {"P": "VOID: " + str(p["shipped"]["why"]) if p["shipped"]["verdict"] == "VOID"
-            else "OK" if p["complete"] else f"INCOMPLETE: {p['unread'] or 'an estimate is missing'}",
+            else "OK" if p["complete"] else f"INCOMPLETE: {p['unread']}",
             "S": "VOID: " + str(s["why"]) if s["verdict"] == "VOID" else "OK" if s.get("complete") else f"INCOMPLETE: {s['why']}"}
 
 

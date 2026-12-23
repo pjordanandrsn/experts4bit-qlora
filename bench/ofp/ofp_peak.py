@@ -100,7 +100,7 @@ def main(argv=None):
                     cell["measured"] = C.step(model, batches, arm, handles, opt)
                     cell["binding"] = C.binding_error(cell["measured"], not a.smoke)
                 except torch.cuda.OutOfMemoryError as e:
-                    cell["oom"] = str(e)[:300]
+                    cell["oom"] = str(e)[:2000]        # whole: what PyTorch held is said near its end
                     dead = True
             out["cells"].append(cell)
             print("OFP_PEAK " + json.dumps({"arm": arm, "tokens": tokens, "est": cell["estimate"]["shipped"],

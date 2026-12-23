@@ -19,6 +19,7 @@ for _d in (HERE, os.path.join(HERE, "..", "p140"), os.path.join(HERE, "..", "bix
         sys.path.insert(0, _d)
 import bix_box as B  # noqa: E402
 import p140_box as P  # noqa: E402
+from ofp_reduce import binding_error  # noqa: E402,F401  (the scripts record it, and the reducer works it out again)
 
 EXACT = "E4B_TRAIN_EXACT_ROWS"          # PR 2319's flag: on when unset
 #: arm -> (loop, moe_group, environment). A value of None means "unset": the shipped default.
@@ -143,12 +144,13 @@ def memory():
 def step(model, batches, arm, handles, opt, update=True):
     """One accumulation step of ``arm``, CUDA-synchronised at both ends; the copy records are read after the wall."""
     from experts4bit_qlora.engines import offload as off
-    from experts4bit_qlora.engines.layer_major import layer_major_step
+    from experts4bit_qlora.engines.layer_major import XMB_STATS, layer_major_step
     loop, group, _ = ARMS[arm]
     w = P.weights_of(batches)
     off.reset_offload_stats()
     off.reset_backward_prefetch_stats()
     B._reset_peak()
+    xmb = {k: XMB_STATS[k] for k in ("dispatches", "micro_batches")}
     with arm_env(arm):
         B._sync()
         t0 = time.perf_counter()
@@ -168,32 +170,9 @@ def step(model, batches, arm, handles, opt, update=True):
     st = off._STATS
     rec = {"arm": arm, "wall_s": wall, "loss": sum(float(x) * wk for x, wk in zip(losses, w)), **memory(),
            "staged_bytes": sum(c[2] for c in st.copies) if st is not None else 0, "layers": len(handles),
-           "micro_batches": len(batches), "bpf": dict(off.BPF_STATS)}
+           "micro_batches": len(batches), "bpf": dict(off.BPF_STATS), "xmb": {k: XMB_STATS[k] - v for k, v in xmb.items()}}
     rec.update(B.staging_record())
     return rec
-
-
-def binding_error(rec, on_cuda):
-    """Why a step was not the arm it is named for, or None. For an arm's second and later steps: the first one also runs the
-    one-time guards and learns the prefetch links. With L layers and M micro-batches (exact-row copies are recorded as ``routed``):
-
-    - ``lm1``/``lm4``: L-1 prefetch copies, L or L+1 blocking ones (one more when no layer was resident at the start), no other;
-    - ``stock_full``: blocking copies only, from 2L-1 to 2L a micro-batch;
-    - ``stock_exact``: routed copies only, at least L a micro-batch.
-    A CPU step records no copies; there only the prefetch counter is checked."""
-    arm, n, m, by = rec["arm"], rec["layers"], rec["micro_batches"], rec["by_policy"] or {}
-    major = ARMS[arm][0] == "layer_major"
-    if rec["bpf"]["consumed"] != (n - 1 if major else 0):
-        return f"{arm}: {rec['bpf']['consumed']} prefetched layers used, of {n} layers"
-    if not on_cuda:
-        return None
-    if major:
-        ok = set(by) == {"sync", "prefetch"} and by["prefetch"] == n - 1 and by["sync"] in (n, n + 1)
-    elif arm == "stock_full":
-        ok = set(by) == {"sync"} and (2 * n - 1) * m <= by["sync"] <= 2 * n * m
-    else:
-        ok = set(by) == {"routed"} and by["routed"] >= n * m
-    return None if ok else f"{arm}: copies by policy {by} over {n} layers and {m} micro-batches"
 
 
 def gpu_health():

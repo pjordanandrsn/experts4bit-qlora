@@ -13,7 +13,8 @@ import pytest
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 OFP = os.path.join(ROOT, "bench", "ofp")
 sys.path.insert(0, OFP)
-from test_ofp_kit import long_record, peak_record, tiny  # noqa: E402,F401  (the fixture and the made-up records)
+import ofp_common as C  # noqa: E402
+from test_ofp_kit import OURS, as_arm, long_record, peak_record, tiny  # noqa: E402,F401  (the fixture and the made-up records)
 
 RUN = open(os.path.join(OFP, "ofp_run.sh")).read()
 DRIVE = open(os.path.join(OFP, "ofp_drive.sh")).read()
@@ -53,11 +54,19 @@ if rc == 0 and a[0] in f["dress"]:                      # a CPU record given a c
     path = os.path.join(a[a.index("--outdir") + 1], {{"ofp_peak.py": "peak.json", "ofp_sustain.py": "sustain.json"}}[a[0]])
     d = json.load(open(path))
     d["smoke"] = False
+    sys.path.insert(0, os.getcwd())
+    from ofp_reduce import frozen
+    for m in [c["measured"] for c in d.get("cells", [])] + d.get("where", []) + d.get("long", []):      # the copies a CPU does not record
+        n, mb, tiny = 48, m["micro_batches"], m["layers"]                                                  # and the registered depth
+        m.update(layers=n, bpf={{"consumed": m["bpf"]["consumed"] + n - tiny if m["bpf"]["consumed"] else 0}},
+                 xmb={{k: v * n // tiny for k, v in m["xmb"].items()}})
+        m["by_policy"] = ({{"sync": n, "prefetch": n - 1}} if m["arm"][:2] == "lm" else {{"sync": 2 * n * mb}} if m["arm"] == "stock_full"
+                          else {{"routed": 2 * n * mb}})
     if a[0] == "ofp_peak.py":
         d["device_total"] = 32 * 10 ** 9
         for c in d["cells"]:                            # run at an eighth of the registered lengths, to be quick on a CPU
             c["tokens"], c["row_tokens"] = 8 * c["tokens"], 8 * c["row_tokens"]
-            c["estimate"] = {{k: v + 10 ** 9 for k, v in c["estimate"].items()}}
+            c["estimate"] = frozen(c["arm"], c["tokens"])
             c["measured"].update(peak_requested=9 * 10 ** 8, peak_alloc=9 * 10 ** 8 + 4096, peak_reserved=10 ** 9)
     else:
         n = len(d["long"])
@@ -113,6 +122,15 @@ def sandbox(tmp, *, data="[]", registered=None, mem_kb=100 << 20, cgroup="max", 
     return r.returncode, w, calls, (w / "summary.txt").read_text()
 
 
+def void(rec, key):
+    """The record whose first cell or step ran as another arm, as the script would have written it."""
+    if key == "cells":
+        rec[key][0]["binding"] = as_arm(rec[key][0]["measured"], "lm1")
+    else:
+        rec["binding"] = [as_arm(rec[key][0], "lm4")]
+    return rec
+
+
 def spoil(rec, key, **kw):
     """The record with one cell (``cells``), one step (``long``) or its top level (None) changed."""
     (rec if key is None else rec[key][0]).update(kw)
@@ -142,15 +160,13 @@ def test_refusals_before_a_measurement(tmp_path, rc, kw):
     assert got == rc and f"REFUSED rc={rc}" in text and "ofp_peak.py" not in calls
 
 
-PEAKS = {"peak_requested": 8 * 10 ** 9, "peak_alloc": 81 * 10 ** 8, "peak_reserved": 82 * 10 ** 8, "arm": "stock_full"}
-
-
 @pytest.mark.parametrize("rc,peak", [
     (30, lambda: [1, None, None]), (30, lambda: [0, None, None]), (30, lambda: [0, "peak.json", {}]),               # failed; wrote nothing
     (30, lambda: [1, "peak.json", peak_record()]),                                                     # failed after a whole record
     (30, lambda: [0, "peak.json", {**peak_record(), "cells": []}]), (30, lambda: [0, "peak.json", {**peak_record(), "smoke": True}]),
-    (30, lambda: [0, "peak.json", spoil(peak_record(), "cells", binding="stock_full: copies by policy {'routed': 3}")]),       # void
-    (30, lambda: [0, "peak.json", spoil(peak_record(), "cells", measured={**PEAKS, "peak_requested": float("nan")})]),
+    (30, lambda: [0, "peak.json", void(peak_record(), "cells")]),
+    (30, lambda: [0, "peak.json", spoil(peak_record(), "cells", binding=True)]), (30, lambda: [0, "peak.json", spoil(peak_record(), "cells", estimate={})]),
+    (30, lambda: [0, "peak.json", spoil(peak_record(), "cells", measured={**peak_record()["cells"][0]["measured"], "peak_requested": float("nan")})]),
     (30, lambda: [0, "peak.json", spoil(peak_record(), "cells", tokens=1)]),
     (32, lambda: [0, "peak.json", "{not json"]), (130, lambda: ["TERM", "peak.json", peak_record()])])
 def test_part_p_gates_part_s(tmp_path, rc, peak):
@@ -160,9 +176,10 @@ def test_part_p_gates_part_s(tmp_path, rc, peak):
 
 def test_an_out_of_memory_error_ends_part_p_and_not_the_box(tmp_path):
     rec = peak_record()
-    for i, c in enumerate(rec["cells"][-3:]):
+    for i, c in enumerate(rec["cells"][-2:]):
         del c["measured"]
-        c.update({"oom": "out of memory"} if i == 0 else {"skipped": "after an out-of-memory error"})
+        c.pop("binding")
+        c.update({"oom": OURS} if i == 0 else {"skipped": "after an out-of-memory error"})
     got, w, calls, _ = sandbox(tmp_path, canned={"ofp_peak.py": [0, "peak.json", rec], "ofp_sustain.py": [0, "sustain.json", long_record()]})
     assert got == 0 and "ofp_sustain.py" in calls
     assert json.loads((w / "verdict.json").read_text())["q2"]["shipped"]["verdict"] == "SHORT"
@@ -170,7 +187,8 @@ def test_an_out_of_memory_error_ends_part_p_and_not_the_box(tmp_path):
 
 @pytest.mark.parametrize("sustain", [
     lambda: [1, None, None], lambda: [0, None, None], lambda: [1, "sustain.json", long_record()],
-    lambda: [0, "sustain.json", {**long_record(), "binding": ["lm1: copies"]}],
+    lambda: [0, "sustain.json", void(long_record(), "long")], *(lambda x=x: [0, "sustain.json", {**long_record(), "binding": x}] for x in (True, 5, {"a": 1})),
+    lambda: [0, "sustain.json", spoil(long_record(), "long", loss=float("nan"))],
     lambda: [0, "sustain.json", {**long_record(), "long": long_record()["long"][:192]}],
     lambda: [0, "sustain.json", spoil(long_record(), "long", wall_s=-1.0)]])
 def test_part_s_failing_keeps_part_p(tmp_path, sustain):
@@ -216,6 +234,7 @@ def test_rehearse_the_whole_box(tmp_path, tiny):  # noqa: F811
     v, peak = json.loads((w / "verdict.json").read_text()), json.loads((w / "peak.json").read_text())
     assert {k: v["q2"][k]["verdict"] for k in ("shipped", "terms", "group")} == dict.fromkeys(("shipped", "terms", "group"), "COVERS")
     assert v["q1_sustained"]["complete"] is True and "OFP_PEAK" in text and "steps=16" in text
+    assert v["q1_where"]["dropped"] == [] and all(type(x) is int for x in v["q2"]["reporting"].values()) == C.exact_available()
     assert peak["versions"]["gnf4_sha"] == PIN and peak["versions"]["cublas_workspace"] == ":4096:8"
 
 

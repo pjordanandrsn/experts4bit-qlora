@@ -58,19 +58,24 @@ estimate is 50,069,504 B lower, and so is the workspace torch draws.
 | `lm1` | `layer_major_step` | 1 | unset (does not apply: layer-major holds its layers) |
 | `lm4` | `layer_major_step` | 4 | unset (as `lm1`) |
 
-**Binding.** Each step records its copies by policy and how many prefetched layers were used. With L = 48 layers and M = 4
-micro-batches, a step after its arm's first is its arm only if:
+**Binding.** Each step records its copies by policy, how many prefetched layers were used, and the change over the step of
+layer-major's two counters of grouped expert calls. With L = 48 layers and M = 4 micro-batches, a step after its arm's first is its
+arm only if:
 
 - `lm1`, `lm4`: L-1 prefetched layers used, L-1 `prefetch` copies, L or L+1 `sync` ones (one more when no layer was resident at
-  the start) and no other kind. In each of BIX's and BXS's `speed.json` all 136 default-arm presentations pass this, and none of
-  the 136 with prefetch off does.
+  the start) and no other kind. `lm4` alone also makes 2L = 96 grouped expert calls over 2LM = 384 micro-batches, a call a layer
+  in the forward and one in the recompute; every other arm makes none. Lane FRP recorded the same counters on a card: over 700
+  steps at `moe_group` 4, each 2L and 2LM for its 16 layers, and none at `moe_group` 1. BIX and BXS did not record them; by the other
+  counters all 136 default-arm presentations in each lane's `speed.json` pass, and none of the 136 with prefetch off does.
 - `stock_full`: `sync` copies only, from (2L-1)M = 380 to 2LM = 384, and no prefetched layer.
 - `stock_exact`: `routed` copies only (#2319's policy name), at least LM = 192, and no prefetched layer. One whole-layer fallback
   makes the step not this arm.
 
 A step that fails is a binding error. It voids the part when the step carries a verdict: a registered cell of part P, or one of
-part S's 480 steps. A REPORTING step that fails is left out and named. Where the installed package has no exact-row staging,
-`stock_exact` is listed as unavailable and not run; it is never run as another arm.
+part S's 480 steps. A REPORTING step that fails is left out and named. The reducer works each binding out again from the raw
+counters beside it. Counters that are missing, or not those of 48 layers and 4 micro-batches, and a stated binding that the counters
+do not give, make the step unread. Where the installed package has no exact-row staging, `stock_exact` is listed as unavailable and
+not run; it is never run as another arm.
 
 ## Part P: procedure and rule
 
@@ -91,28 +96,35 @@ Three estimates are compared with `requested_bytes.all.peak`:
 **The twelve registered cells** are `stock_full`, `lm1` and `lm4` at 512, 1,024, 2,048 and 4,096 tokens a micro-batch. Each of the
 three estimates gets its own verdict over the same twelve:
 
-- **SHORT** if, in at least one cell, the estimate is below the requested peak, or the step ran out of memory while the estimate
-  was under 0.9 of the card's memory.
+- **SHORT** if, in at least one cell, the estimate is below the requested peak, or the step ran out of memory and the estimate is
+  below 0.9 of what PyTorch had allocated plus the request that failed (allocated bytes are rounded up; a cell is read only if its
+  requested bytes are at least 0.9 of them, so this much was requested).
 - **COVERS** if all twelve cells were read and the estimate is at or above the requested peak in each. Equal counts as covered.
-- **UNTESTED** if a cell is missing or unread and none is short. An out-of-memory error ends the part, so later cells are unread.
+- **UNTESTED** if an out-of-memory error left a cell unread and none is short. It ends the part, so later cells are unread.
+- **UNTESTED**, for all three, if the part is not whole, whatever the cells that were read say.
 - **VOID**, for all three, if any of the twelve has a binding error.
 
-A cell is read only if it is recorded once, under one arm name and one length throughout, with a binding record, and its three
-peaks (requested, allocated, reserved) are positive whole numbers in that order, none above the card's memory, the requested one
-above one staged layer (339,738,624 B) and at least 0.9 of the allocated one. An estimate is read only if it is a positive whole
-number. A cell holds exactly one of a measurement, the text of an out-of-memory error, or the reason it was skipped; if anything
-is skipped before the first such error, or anything but skipped after it, or a record with one does not list every cell in the
+The part is **whole** if every one of the twelve was read, or an out-of-memory error was recorded and only the cells from it on are
+unread, and in each of the twelve the box computed the registered estimates below. Card, torch and kernel are pinned, so another
+estimate means that something else was priced.
+
+A cell is read only if it is recorded once, under one arm name and one length throughout, with a binding that its counters give
+and a finite loss, and its three peaks (requested, allocated, reserved) are positive whole numbers in that order, none above the
+card's memory, the requested one above one staged layer (339,738,624 B) and at least 0.9 of the allocated one. A cell holds
+exactly one of a measurement, an out-of-memory error, or the reason it was skipped. The error counts only as PyTorch's own whole
+message, with the size it tried to allocate, the size it had allocated and the size it held unused, and only if the three come to
+at least 0.9 of the card's memory: otherwise something else had the rest, and nothing is said about the estimate. If anything is
+skipped before the first such error, or anything but skipped after it, or a record with one does not list every cell in the
 script's order, no cell is read.
 
-**Part S starts only if part P is whole**: every registered cell read with its three estimates, or an out-of-memory error
-recorded and only the cells from it on unread. Otherwise the box stops with code 30.
+**Part S starts only if part P is whole.** Otherwise the box stops with code 30.
 
 There is no tolerance: requested bytes hold no rounding, and the estimate is documented as covering what it names. The four
 `stock_exact` cells are read in the same pass and are REPORTING; they move no verdict.
 
 Estimates fixed now, in GB, for compute capability 12.0, torch 2.8.0 and `CUBLAS_WORKSPACE_CONFIG=:4096:8`, computed on CPU from
-#2319's head `6ba012e3` with `grouped-nf4-gemm` 0.52.0. `ofp_reduce.py` holds them in bytes (`FROZEN`) and reports whether the box
-computed the same; the verdicts use the box's own:
+#2319's head `6ba012e3` with `grouped-nf4-gemm` 0.52.0. `ofp_reduce.py` holds them in bytes (`FROZEN`), and the box must compute the
+same:
 
 | Tokens a micro-batch | `shipped`, every arm | `terms`, `lm1` and `lm4` | `group`, `lm4` |
 |---|---|---|---|
@@ -147,7 +159,7 @@ wall over its median early wall.
 - **UNTESTED** if the middle block's odd cycles over its even cycles leave [0.98, 1.02] (a noisy host), or if D >= 1.05 while
   the card's median clock fell by more than 5 % or was not read.
 - **UNTESTED**, and the box exits 31, unless the record holds exactly steps 0 to 479 in order, 16 positions a cycle, all `lm1`, each
-  with a finite positive wall. The record is written after every cycle, so a run cut short leaves its steps, but no verdict.
+  with a finite positive wall, a finite loss and counters that give the binding errors the script listed. The record is written after every cycle, so a run cut short leaves its steps, but no verdict.
 - **VOID** if any of the 480 steps has a binding error.
 - Memory: **GROWS** if the device bytes held after a step rose by more than 16 MiB, or the process's anonymous host memory by
   more than 256 MiB, from cycle 1 to the last; else **FLAT**; **UNTESTED** if any of the byte counts it compares is not a positive whole number
@@ -177,6 +189,7 @@ a Gated DeltaNet quantizes its input, else **BOUNDARY_EXISTS**; the shares are R
 | S: GROWS | an issue with the growth per cycle | a cause |
 | S: FLAT | the two bounds, for these 480 steps | "no leak" |
 | `where` table | the split and the exact-row ratios as REPORTING rows | a speed claim for #2319, which needs its own lane and bars |
+| any verdict of a part that is not whole | nothing: it does not count, and the reducer says UNTESTED | reading the cells or steps that were read |
 | any UNTESTED | a rerun under a new run id; nothing about the code | a pass |
 | any VOID | a fix to the kit, by amendment before another box | any reading from that part |
 
@@ -184,6 +197,8 @@ a Gated DeltaNet quantizes its input, else **BOUNDARY_EXISTS**; the shares are R
 
 - A binding error, as defined under Fixture, voids its part. Part P void, failed or not whole: the box stops, part S is not started.
 - Part S void, failed or not whole: part P's verdict stands, since it was reduced before S began.
+- **A verdict counts only if the box passed its part.** After exit 30 no part P verdict counts, and after exit 31 no part S one,
+  whatever a file says: a script that failed after writing a whole record has still failed.
 - A run whose installed commits, torch, card or data slice are not the registered ones never reaches a measurement (Runs).
 - A change to a rule, a cell or an estimate after any cell has been read makes that reading exploratory.
 
@@ -199,8 +214,8 @@ kernel can drop), so about 23 GB must stay in memory. Planned time about one hou
 - **Commits.** `grouped-nf4-gemm` `5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d` (0.52.0, the release pip installs) and the head of
   `registration/ofp`, whose package tree must be one that was on `main` after #2319 merged. Its tripwire refuses a package
   without exact-row staging, or one whose estimator does not price 0.52.0's earlier release. transformers 5.18.0, bitsandbytes
-  0.50.2, torch 2.8.0+cu128. e4b's CI installs 0.51.0, and no committed receipt shows the premise's tests on a card with 0.52.0:
-  if one fails or skips there, the box stops at 34, before the checkpoint.
+  0.50.2, torch 2.8.0+cu128. e4b's CI installs 0.51.0, and no committed receipt shows the premise's six test files on a card with
+  0.52.0 and #2319 together: if one test fails or skips there, the box stops at 34, before the checkpoint.
 - **Order on the box** (`ofp_run.sh`): refusals that need nothing installed; the install and its tripwire; the premise (e4b's
   offload, hold, layer-major, prefetch and index-cache tests on this card, none failing and none skipped); the checkpoint; part P
   and its reduction; part S and its reduction.
@@ -223,11 +238,14 @@ more or fewer than four micro-batches, the allocator's rounding and fragmentatio
 ## Rehearsal
 
 `tests/test_ofp_kit.py` checks the reducer's rules on made-up records, each beside a change that must flip it, with one case for
-each kind of damaged input; checks the binding rule against every presentation in BIX's and BXS's records; checks this document's
-table against the reducer's and the estimator's; and runs the measurement scripts as real processes on tiny CPU models.
+each kind of damaged input; checks the binding rule against every presentation in BIX's and BXS's records, and the grouped calls
+against every step in FRP's; reads every whole out-of-memory message on record in `bench/`; checks this document's table against the
+reducer's and the estimator's; runs the measurement scripts as real processes on tiny CPU models; and runs part P with `moe_group`
+stuck at 1, then at 4, where the arm that asked for the other must say so.
 `tests/test_ofp_box.py` runs `ofp_run.sh` in a sandbox through every exit code but the ones only a driver can produce, checks that a
 part P that is void, failed or not whole never starts part S, hangs a step under each kind of limit, runs the tripwire's own text
 against each broken pin, and runs the whole box once with the real scripts. The card probe, the install, the premise's result and
 the download are stand-ins there. `--smoke` uses fp32 with nothing pinned and no fused path, records zero peaks, and never passes
-for a reading: the whole-box rehearsal gives those records a card's fields before the reducer sees them. Nothing here has run on
+for a reading: the whole-box rehearsal gives those records a card's fields (peaks, copy counts, the registered depth, lengths and
+estimates) before the reducer sees them. Nothing here has run on
 CUDA.

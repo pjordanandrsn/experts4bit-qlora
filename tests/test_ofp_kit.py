@@ -19,6 +19,26 @@ import ofp_sustain  # noqa: E402
 
 GB = 10 ** 9
 NAN, INF = float("nan"), float("inf")
+#: the allocator's message (torch 2.8), with room for its sizes; test_the_allocators_message reads the real ones on record
+OOM = ("CUDA out of memory. Tried to allocate {} GiB. GPU 0 has a total capacity of 29.80 GiB of which 1.17 GiB is free. Including non-PyTorch "
+       "memory, this process has 28.18 GiB memory in use. Of the allocated memory {} GiB is allocated by PyTorch, and {} is reserved by "
+       "PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True")
+OURS = OOM.format("2.50", "26.10", "412.00 MiB")
+
+
+def counters(arm, n=48, m=4):
+    """The raw counters of a healthy step of ``arm`` on a card."""
+    major, split = arm.startswith("lm"), arm == "lm4"
+    by = {"sync": n, "prefetch": n - 1} if major else {"sync": 2 * n * m - 1} if arm == "stock_full" else {"routed": 2 * n * m}
+    return {"arm": arm, "layers": n, "micro_batches": m, "by_policy": by, "bpf": {"consumed": n - 1 if major else 0},
+            "xmb": {"dispatches": 2 * n * split, "micro_batches": 2 * n * m * split}, "loss": 1.25}
+
+
+def as_arm(rec, arm):
+    """A record changed, with its stated binding, into a step that ran as another arm: what the script itself would write."""
+    kept = rec["arm"]
+    rec.update({**counters(arm), "arm": kept})
+    return C.binding_error(rec, True)
 
 
 def long_record(slope=0.0, noise=0.0, clock_late=2500, leak=0, rss=0):
@@ -27,7 +47,7 @@ def long_record(slope=0.0, noise=0.0, clock_late=2500, leak=0, rss=0):
     for s in range(480):
         c, pos = s // 16, s % 16
         wall = (2.0 + pos / 5) * (1 + slope * c / 30) * (1 + (noise if c % 2 else 0))
-        r = {"arm": "lm1", "step": s, "pos": pos, "cycle": c, "wall_s": wall, "allocated_after": GB + leak * c,
+        r = {**counters("lm1"), "step": s, "pos": pos, "cycle": c, "wall_s": wall, "allocated_after": GB + leak * c,
              "rss_anon_bytes": GB + rss * c}
         if pos == 15:
             r["gpu"] = {"sm_mhz": 2500 if c < 15 else clock_late}
@@ -61,9 +81,13 @@ def _retime(size):
 
 @pytest.mark.parametrize("damage", [
     _cut(479), _cut(12 * 16), _cut(0), lambda r: r["long"].extend(r["long"][:16]), lambda r: r.pop("long"), lambda r: r.pop("binding"),
-    lambda r: r.update(binding=None), lambda r: r.pop("smoke"), _retime(8), _retime(4), lambda r: r.update(cycle=8), _step(7, wall_s=-2.0), _step(7, wall_s=0),
+    *(lambda r, x=x: r.update(binding=x) for x in (None, True, 5, {}, "x", ["lm1: copies by policy {}"])), lambda r: r.pop("smoke"),
+    *(_step(7, loss=x) for x in (NAN, INF, -INF, -1.0, None, "1.2", True, False)), lambda r: r["long"][7].pop("loss"), lambda r: r.update(long="x"),
+    *(_step(7, **{k: x}) for k in ("layers", "micro_batches", "by_policy", "bpf", "xmb") for x in (None, "x", 0, NAN)), _step(7, layers=True), _step(7, **counters("lm1", n=24)), _step(7, **counters("lm1", m=3)),
+    _step(7, xmb={"dispatches": 0}), _step(7, xmb={"dispatches": 0, "micro_batches": 0.0}), _step(7, bpf={"consumed": 47.0}), _step(7, by_policy={"sync": 48, "prefetch": "47"}), _step(7, layers=2),
+    _step(7, by_policy=counters("stock_full")["by_policy"]), _step(7, xmb=counters("lm4")["xmb"]), _retime(8), _retime(4), lambda r: r.update(cycle=8), _step(7, wall_s=-2.0), _step(7, wall_s=0),
     _step(7, wall_s=NAN), _step(7, wall_s=INF), _step(7, wall_s=True), _step(7, wall_s="2"), _step(7, wall_s=None),
-    lambda r: r["long"].__setitem__(7, None), _step(300, arm="lm4"), _step(300, step=299), _step(300, pos=0), _step(300, cycle=2)])
+    lambda r: r["long"].__setitem__(7, None), _step(300, arm="lm4"), _step(300, **counters("lm4")), _step(300, **counters("stock_full")), _step(300, step=299), _step(300, pos=0), _step(300, cycle=2)])
 def test_q1_damaged_or_short_runs_are_not_read(damage):
     rec = long_record()
     damage(rec)
@@ -79,17 +103,25 @@ def test_q1_memory_and_binding():
             rec = long_record()
             rec["long"][i][key] = x
             assert mem(rec) == "UNTESTED" and R.q1_sustained(rec)["verdict"] == "HOLDS", (i, key, x)
-    v = R.reduce({"sustain": {**long_record(), "binding": ["lm1: copies by policy {}"]}})
-    assert v["q1_sustained"]["verdict"] == "VOID" and v["gate"]["S"].startswith("VOID")
+    for arm in ("lm4", "stock_full", "stock_exact"):                # one step that ran as another arm, and the script said so
+        for cut in (480, 32):
+            rec = long_record()
+            rec["binding"] = [as_arm(rec["long"][20], arm)]
+            rec["long"] = rec["long"][:cut]
+            v = R.reduce({"sustain": rec})
+            assert v["q1_sustained"] == {"verdict": "VOID", "why": rec["binding"]} and v["gate"]["S"].startswith("VOID")
     for rec in ({**long_record(), "smoke": True}, None):
         assert R.reduce({"sustain": rec})["gate"]["S"].startswith("INCOMPLETE")
 
 
 def test_q1_where_leaves_out_rows_that_were_not_their_arm():
     row = {"shape": "packed", "kind": "timed", "staged_bytes": 100, "binding": None}
-    rows = [{**row, "arm": "stock_full", "wall_s": 4.0}, {**row, "arm": "stock_exact", "wall_s": 3.0, "staged_bytes": 40}]
+    rows = [{**row, **counters("stock_full"), "wall_s": 4.0}, {**row, **counters("stock_exact"), "wall_s": 3.0, "staged_bytes": 40}]
+    wrong = {**rows[1], "by_policy": {"routed": 383, "sync": 1}}
+    wrong["binding"] = C.binding_error(wrong, True)
     assert R.q1_where({"where": rows})["packed"]["exact_over_full"] == {"wall_s": 0.75, "staged_bytes": 0.4}
-    for kw in ({"binding": "stock_exact: copies by policy"}, {"wall_s": NAN}, {"wall_s": -1.0}):
+    for kw in (wrong, {**wrong, "binding": None}, {"binding": "stock_exact: copies by policy"}, {"binding": True}, {"xmb": None}, {"loss": NAN},
+               {"wall_s": NAN}, {"wall_s": -1.0}):
         t = R.q1_where({"where": rows + [{**rows[1], "wall_s": 99.0, **kw}]})
         assert t["packed"]["exact_over_full"]["wall_s"] == 0.75 and len(t["dropped"]) == 1
     assert len(R.q1_where({"where": [{k: v for k, v in rows[0].items() if k != "binding"}]})["dropped"]) == 1
@@ -102,14 +134,18 @@ def test_q1_where_leaves_out_rows_that_were_not_their_arm():
         assert len(t["dropped"]) == 1 and t["packed"]["stock_full"]["n"] == 1, r
     assert R.q1_where({"where": "x"}) == {"dropped": []} == R.q1_where(None)
     # a wrong exact-row row never voids the long run, which it does not enter
-    assert R.reduce({"sustain": {**long_record(), "where": [{**rows[1], "binding": "wrong"}]}})["gate"]["S"] == "OK"
+    assert R.reduce({"sustain": {**long_record(), "where": [{**wrong, "wall_s": 1.0}]}})["gate"]["S"] == "OK"
 
 
-def peak_record(peak=10 * GB, shipped=9 * GB, terms=12 * GB, group=17 * GB, **kw):
-    """The twelve registered cells, all alike, plus the exact-row ones; the shipped estimate is short in each."""
-    cells = [{"arm": a, "row_tokens": t // 2, "tokens": t, "estimate": {"shipped": shipped, "terms": terms, "group": group},
-              "measured": {"arm": a, "peak_requested": peak, "peak_alloc": peak + 10 ** 7, "peak_reserved": peak + 10 ** 8},
-              "binding": None} for t in R.P_TOKENS for a in ("stock_full", "stock_exact", "lm1", "lm4")]
+def peak_record(peak=None, **kw):
+    """The twelve registered cells and the exact-row ones, with the registered estimates. All peak at ``peak``; by default at 8 GB,
+    below every estimate, but for the last cell, lm4 at 4,096 tokens, whose 10 GB only ``shipped`` is short of."""
+    cells = []
+    for t in R.P_TOKENS:
+        for a in ("stock_full", "stock_exact", "lm1", "lm4"):
+            x = peak or (10 * GB if (a, t) == ("lm4", 4096) else 8 * GB)
+            cells.append({"arm": a, "row_tokens": t // 2, "tokens": t, "estimate": R.frozen(a, t), "binding": None,
+                          "measured": {**counters(a), "peak_requested": x, "peak_alloc": x + 10 ** 7, "peak_reserved": x + 10 ** 8}})
     return {"smoke": False, "device_total": 32 * GB, "cells": cells, **kw}
 
 
@@ -127,22 +163,25 @@ ALL = dict.fromkeys(("shipped", "terms", "group"))
 
 def test_q2_peak():
     assert verdicts(peak_record()) == {"shipped": "SHORT", "terms": "COVERS", "group": "COVERS"} and p_gate(peak_record()) == "OK"
-    assert verdicts(peak_record(peak=9 * GB))["shipped"] == "COVERS"                        # equal is covered
     rec = peak_record(peak=8 * GB)
     assert verdicts(rec) == dict.fromkeys(ALL, "COVERS")
-    rec["cells"][-1]["measured"]["peak_requested"] = 9 * GB + 1                             # one short cell decides
-    rec["cells"][-1]["measured"]["peak_alloc"] = rec["cells"][-1]["measured"]["peak_reserved"] = 9 * GB + 2
-    assert R.q2_peak(rec)["shipped"]["short"] == ["lm4@4096"] and verdicts(rec)["terms"] == "COVERS"
+    m, e = rec["cells"][-1]["measured"], R.frozen("lm4", 4096)
+    for n, short in (("shipped", {"shipped"}), ("terms", {"shipped", "terms"}), ("group", set(ALL))):
+        for over in (0, 1):                                                     # equal is covered; one byte more in one cell is short
+            m.update(peak_requested=e[n] + over, peak_alloc=e[n] + 2, peak_reserved=e[n] + 2)
+            got = {k for k, v in verdicts(rec).items() if v == "SHORT"}
+            assert got == (short if over else short - {n}) and p_gate(rec) == "OK"
+    assert R.q2_peak(rec)["shipped"]["short"] == ["lm4@4096"] and R.q2_peak(rec)["group"]["margin_bytes"]["lm4@4096"] == -1
 
 
 def test_q2_only_the_registered_cells_decide():
     rec = peak_record(peak=8 * GB)
     for c in rec["cells"]:
         if c["arm"] == "stock_exact":
-            c["measured"] = {"arm": "stock_exact", "peak_requested": 20 * GB, "peak_alloc": 20 * GB, "peak_reserved": 20 * GB}
+            c["measured"].update(dict.fromkeys(("peak_requested", "peak_alloc", "peak_reserved"), 20 * GB))
     assert verdicts(rec) == dict.fromkeys(ALL, "COVERS") and p_gate(rec) == "OK"            # REPORTING: no verdict moves
-    assert R.q2_peak(rec)["reporting"] == {f"stock_exact@{t}": -11 * GB for t in R.P_TOKENS}
-    rec["cells"][1]["binding"] = "stock_exact: copies by policy {'sync': 383, 'routed': 1}"
+    assert R.q2_peak(rec)["reporting"] == {f"stock_exact@{t}": R.FROZEN[t][0] - 20 * GB for t in R.P_TOKENS}
+    rec["cells"][1]["binding"] = as_arm(rec["cells"][1]["measured"], "stock_full")
     assert p_gate(rec) == "OK" and R.q2_peak(rec)["reporting"]["stock_exact@512"].startswith("stock_exact: copies")
     without = {**rec, "cells": [c for c in rec["cells"] if c["arm"] != "stock_exact"]}
     assert verdicts(without) == dict.fromkeys(ALL, "COVERS") and p_gate(without) == "OK"
@@ -151,12 +190,24 @@ def test_q2_only_the_registered_cells_decide():
         assert verdicts(r) == dict.fromkeys(ALL, "UNTESTED") and "missing" in p_gate(r)
 
 
+def test_a_part_that_is_not_whole_has_no_verdict():
+    """A cell that is short decides nothing while another is unread."""
+    rec = peak_record()
+    assert verdicts(rec)["shipped"] == "SHORT"
+    rec["cells"][0]["measured"]["peak_requested"] = NAN
+    assert verdicts(rec) == dict.fromkeys(ALL, "UNTESTED") and p_gate(rec).startswith("INCOMPLETE")
+
+
 def _peak(x, key="peak_requested"):
     return lambda r: r["cells"][-1]["measured"].update({key: x})
 
 
 def _cell(**kw):
     return lambda r: r["cells"][-1].update(kw)
+
+
+def _measured(**kw):
+    return lambda r: r["cells"][-1]["measured"].update(kw)
 
 
 def _only(key, value):
@@ -173,8 +224,15 @@ def _only(key, value):
     _cell(row_tokens=2048.0), _cell(tokens=2048), _cell(tokens=4096.0), _cell(arm="lm1"), _cell(measured=None), _cell(measured=[]),
     lambda r: r["cells"][-1].pop("binding"), lambda r: r["cells"][-1].pop("measured"), lambda r: r["cells"].append(dict(r["cells"][-1])),
     lambda r: r["cells"].append({**r["cells"][-1], "measured": {**r["cells"][-1]["measured"], "peak_requested": 9 * GB + 1}}),
-    _cell(skipped="after an out-of-memory error"), _cell(oom=None), _cell(oom="out of memory"), _cell(oom=""), _only("oom", None),
-    _only("oom", " "), _only("oom", True), _only("skipped", "after an out-of-memory error"), _cell(tokens="4096"), _cell(arm=["lm4"]),
+    *(_measured(loss=x) for x in (NAN, INF, -1.0, None, "1.2", True)), lambda r: r["cells"][-1]["measured"].pop("loss"),
+    *(_measured(**{k: x}) for k in ("layers", "micro_batches", "by_policy", "bpf", "xmb") for x in (None, "x", 0, NAN)),
+    *(_cell(binding=x) for x in (True, 5, {}, [], "", "lm4: copies by policy {}")),                     # stated, and the counters disagree
+    *(_measured(**counters(a)) for a in ("lm1", "stock_full", "stock_exact")),                          # another arm's whole reading
+    _measured(xmb=counters("lm1")["xmb"]), _measured(xmb={"dispatches": 96.0, "micro_batches": 384}), _measured(by_policy={"sync": 380}), _measured(bpf={"consumed": 0}), _measured(layers=47),
+    _measured(**{**counters("lm1", m=1), "arm": "lm4"}), _measured(**counters("lm4", m=3)), _measured(**counters("lm4", n=36)),
+    _cell(skipped="after an out-of-memory error"), _cell(oom=None), _cell(oom=OURS), _cell(oom=""), _only("oom", None), _only("oom", " "), _only("oom", True),
+    *(_only("oom", x) for x in ("out of memory", "CUDA out of memory", "CUDA error: out of memory", OURS[:250], OURS[5:], "RuntimeError: " + OURS, OURS.replace("26.10 GiB", "all"),
+                                OOM.format("2.50", "14.10", "412.00 MiB"), OOM.format("2.50", "41.90", "412.00 MiB"))), _only("skipped", "after an out-of-memory error"), _cell(tokens="4096"), _cell(arm=["lm4"]),
     lambda r: r["cells"][-2].update(tokens="4096", arm="lm4") or r["cells"].pop(), _peak(33 * GB, "peak_reserved"),
     lambda r: r.pop("cells"), lambda r: r.update(cells=[]), lambda r: r.update(cells={"a": 1}), lambda r: r.update(cells=5), lambda r: r["cells"].append(None),
     lambda r: r["cells"].append("x"), lambda r: r.pop("device_total"), lambda r: r.update(device_total=NAN), lambda r: r.pop("smoke"),
@@ -195,20 +253,26 @@ def test_q2_a_cell_recorded_twice_is_named(arm):
 
 
 @pytest.mark.parametrize("x", [NAN, INF, -INF, 0, -1, True, None, "9", 9e9])
-def test_q2_a_damaged_estimate_is_unread(x):
-    for n in ALL:
-        rec = peak_record(peak=8 * GB)
-        rec["cells"][-1]["estimate"][n] = x
-        assert verdicts(rec) == {**dict.fromkeys(ALL, "COVERS"), n: "UNTESTED"} and p_gate(rec).startswith("INCOMPLETE")
-    for whole in ("bad", ["shipped"], None, 9 * GB, x):
-        rec["cells"][-1]["estimate"] = whole
-        assert verdicts(rec) == dict.fromkeys(ALL, "UNTESTED") and p_gate(rec).startswith("INCOMPLETE")
-    rec["cells"][-1].pop("estimate")
-    assert verdicts(rec) == dict.fromkeys(ALL, "UNTESTED") and p_gate(rec).startswith("INCOMPLETE")
+def test_an_estimate_that_is_not_the_registered_one_reads_nothing(x):
+    """Card, torch and kernel are pinned, so another number means that something else was priced: no verdict, for any estimate."""
+    def unread(rec):
+        return verdicts(rec) == dict.fromkeys(ALL, "UNTESTED") and p_gate(rec).startswith("INCOMPLETE") and "registered" in p_gate(rec)
+    for i in (0, -1, -2):
+        for n in ALL:
+            for y in (x, peak_record()["cells"][i]["estimate"][n] + 1):
+                rec = peak_record()                                             # one whose last cell is short, were it read
+                rec["cells"][i]["estimate"][n] = y
+                assert unread(rec), (i, n, y)
+        for whole in ("bad", ["shipped"], None, 9 * GB, x, {}, {"shipped": R.FROZEN[4096][0]}):
+            rec = peak_record()
+            rec["cells"][i]["estimate"] = whole
+            assert unread(rec), (i, whole)
+        rec["cells"][i].pop("estimate")
+        assert unread(rec)
 
 
 @pytest.mark.parametrize("kw", [{"estimate": "bad"}, {"estimate": None}, {"tokens": "4096"}, {"tokens": None}, {"arm": None}, {"measured": "x"},
-                                {"oom": None}, {"row_tokens": "2048"}])
+                                {"oom": None}, {"row_tokens": "2048"}, {"binding": True}, {"binding": "stock_exact: copies"}, {"measured": {}}])
 def test_q2_a_damaged_reporting_cell_moves_no_verdict(kw):
     rec = peak_record(peak=8 * GB)
     rec["cells"][-3].update(kw)
@@ -225,17 +289,17 @@ def test_q2_an_out_of_memory_error_ends_the_part():
         for c, s in zip(r["cells"][-len(states):], states):
             if s != "read":
                 del c["measured"], c["binding"]
-                c.update({"oom": "CUDA out of memory"} if s == "oom" else skip)
+                c.update({"oom": OURS} if s == "oom" else skip)
         return r
     for ok in (["oom"], ["oom", "skip"], ["oom", "skip", "skip", "skip"], ["read", "oom", "skip"]):
         assert p_gate(rec(ok)) == "OK" and verdicts(rec(ok))["shipped"] == "SHORT", ok
     for bad in (["oom", "read"], ["oom", "read", "skip"], ["skip"], ["skip", "oom"], ["oom", "oom"], ["skip", "read"], ["oom", "skip", "read"]):
         assert p_gate(rec(bad)).startswith("INCOMPLETE") and verdicts(rec(bad)) == dict.fromkeys(ALL, "UNTESTED"), bad
-    for damage in (lambda c: c.insert(-1, {"oom": "CUDA out of memory"}), lambda c: c.insert(-1, {**c[-2], "arm": "other"}),
+    for damage in (lambda c: c.insert(-1, {"oom": OURS}), lambda c: c.insert(-1, {**c[-2], "arm": "other"}),
                    lambda c: c[-2].update(arm="other"), lambda c: c[-2].update(tokens="4096"), lambda c: c[-2].update(row_tokens=2048.0),
                    lambda c: c[-2].update(row_tokens=1024), lambda c: c[-2].update(tokens=8192, row_tokens=4096), lambda c: c.pop(-2),
                    lambda c: c[-3].update(tokens=4096.0), lambda c: c[-3].pop("arm"), lambda c: c.pop(1), lambda c: c.pop(),
-                   lambda c: c.append(dict(c[-1])), lambda c: c.reverse(), lambda c: c.insert(0, c.pop(1))):
+                   lambda c: c[-2].update(oom="CUDA out of memory"), lambda c: c[-1].update(estimate=None), lambda c: c.append(dict(c[-1])), lambda c: c.reverse(), lambda c: c.insert(0, c.pop(1))):
         r = rec(["oom", "skip"])                                 # the error must be a known cell's, in the script's own list
         damage(r["cells"])
         assert p_gate(r).startswith("INCOMPLETE") and verdicts(r) == dict.fromkeys(ALL, "UNTESTED")
@@ -247,23 +311,55 @@ def test_q2_an_out_of_memory_error_ends_the_part():
     assert p_gate(r).startswith("INCOMPLETE") and verdicts(r) == dict.fromkeys(ALL, "UNTESTED")
 
 
-def test_q2_out_of_memory_and_binding():
-    rec = peak_record(peak=8 * GB, group=30 * GB)
-    last = rec["cells"][-1]
-    del last["measured"], last["binding"]
-    last["oom"] = "out of memory"                                # 9 and 12 of 32 GB said it fits; 30 did not
-    assert verdicts(rec) == {"shipped": "SHORT", "terms": "SHORT", "group": "UNTESTED"} and p_gate(rec) == "OK"
-    before = rec["cells"][-2]
-    del before["measured"], before["binding"]
-    before["skipped"] = "after an out-of-memory error"
-    assert p_gate(rec).startswith("INCOMPLETE")                  # skipped before the error: not what the script does
-    last["arm"], before["arm"] = before["arm"], last["arm"]
-    rec["cells"][-2:] = [last, before]
-    assert p_gate(rec) == "OK" and R.q2_peak(rec)["shipped"]["unread"] == ["lm4@4096"]
-    for total in (NAN, None, 0, True):                           # no card size: an out-of-memory error reads nothing
-        assert verdicts({**rec, "device_total": total}) == dict.fromkeys(ALL, "UNTESTED")
-    rec["cells"][0]["binding"] = "stock_full: copies by policy {'routed': 3}"
-    assert verdicts(rec) == dict.fromkeys(ALL, "VOID") and p_gate(rec).startswith("VOID")
+def test_q2_out_of_memory():
+    """SHORT needs the allocator to say that PyTorch itself asked for more than the estimate."""
+    def rec(text, i=-1):
+        r = peak_record(peak=8 * GB)
+        del r["cells"][i]["measured"], r["cells"][i]["binding"]
+        r["cells"][i]["oom"] = text
+        return r
+    assert verdicts(rec(OURS)) == dict.fromkeys(ALL, "SHORT") and p_gate(rec(OURS)) == "OK"         # 28.6 GiB asked for
+    assert R.q2_peak(rec(OURS))["shipped"]["short"] == ["lm4@4096 (out of memory)"]
+    scraps = rec(OOM.format("2.50", "9.50", "16.50 GiB"))                                          # 12 GiB asked for, the rest in scraps
+    assert verdicts(scraps) == {"shipped": "SHORT", "terms": "UNTESTED", "group": "UNTESTED"} and p_gate(scraps) == "OK"
+    assert R.q2_peak(scraps)["terms"]["unread"] == ["lm4@4096"]
+    others = OOM.format("2.00", "10.00", "1.00 GiB").replace("Including", "Process 77 has 14.62 GiB memory in use. Including")
+    for text in (others, "out of memory", OURS[:250]):
+        assert verdicts(rec(text)) == dict.fromkeys(ALL, "UNTESTED") and p_gate(rec(text)).startswith("INCOMPLETE"), text
+    for total in (NAN, None, 0, True, 48 * GB, 24 * GB):         # no card size, or another card's
+        assert verdicts({**rec(OURS), "device_total": total}) == dict.fromkeys(ALL, "UNTESTED"), total
+    low, high = (next(t for t in range(100) if R.oom_bytes(OOM.format("1.00", t, "0 bytes"), x * GB)) for x in (24, 32))
+    assert (low, high) == (20, 26)                               # 0.9 of the card, the request included
+    assert R.oom_bytes(OOM.format("1.00", "25.00", "900.00 MiB"), 32 * GB) == 26 * (1 << 30)
+
+
+def test_the_allocators_message():
+    """Every whole message on record in bench/ is read, and says that PyTorch had the card; cut short, none is."""
+    found = {}
+    names = subprocess.run(["git", "grep", "-lE", "Tried to allocate.*reserved by PyTorch but unallocated", "--", "bench"], cwd=ROOT, capture_output=True, text=True).stdout.split()
+    for f in names:
+        for m in re.finditer(r"CUDA out of memory\. Tried to allocate.*?reserved by PyTorch but unallocated", open(os.path.join(ROOT, f)).read()):
+            found[m.group()] = float(re.search(r"total capacity of ([\d.]+) GiB", m.group()).group(1)) * (1 << 30)
+    if not names:
+        pytest.skip("not a git checkout")
+    assert len(found) > 30 and any("private pools" in x for x in found)
+    for text, total in found.items():
+        held = R.oom_bytes(text, total)
+        assert 0.5 * total < held < 1.2 * total and not R.oom_bytes(text[:200], total) and not R.oom_bytes(text, 2 * total), text
+
+
+@pytest.mark.parametrize("ran", ["stock_full", "stock_exact", "lm1", "lm4"])
+def test_a_cell_that_was_another_arm_voids_the_part(ran):
+    """Whatever arm ran in its place, lm1 for lm4 included; and saying nothing of it is a record nobody can read."""
+    for i, c in enumerate(peak_record()["cells"][:4]):
+        if c["arm"] in (ran, "stock_exact"):
+            continue
+        rec = peak_record()
+        rec["cells"][i]["binding"] = as_arm(rec["cells"][i]["measured"], ran)
+        assert verdicts(rec) == dict.fromkeys(ALL, "VOID") and p_gate(rec).startswith("VOID: " + str([rec["cells"][i]["binding"]])[:40])
+        for stated in (None, "lm1: something else", True):
+            rec["cells"][i]["binding"] = stated
+            assert verdicts(rec) == dict.fromkeys(ALL, "UNTESTED") and "by its counters" in p_gate(rec)
 
 
 def test_the_registered_estimates():
@@ -273,12 +369,6 @@ def test_the_registered_estimates():
     assert rows == {t: tuple(f"{x / 1e9:.3f}" for x in v) for t, v in R.FROZEN.items()}
     setting = re.search(r"CUBLAS_WORKSPACE_CONFIG=(\S+)", open(os.path.join(OFP, "ofp_run.sh")).read()).group(1)
     assert setting == ":4096:8" and f"`CUBLAS_WORKSPACE_CONFIG={setting}`" in text
-    rec = peak_record(peak=8 * GB)
-    for c in rec["cells"]:
-        c["estimate"] = R.frozen(c["arm"], c["tokens"])
-    assert R.q2_peak(rec)["estimates_as_registered"] is True
-    rec["cells"][0]["estimate"]["shipped"] -= 50_069_504
-    assert R.q2_peak(rec)["estimates_as_registered"] is False
 
 
 def test_the_estimator_reads_the_boxs_setting(monkeypatch):
@@ -324,9 +414,8 @@ def test_q4():
 
 
 def bound(arm, by, consumed=None, on_cuda=True):
-    links = 47 if arm.startswith("lm") else 0
-    return C.binding_error({"arm": arm, "layers": 48, "micro_batches": 4, "by_policy": by,
-                            "bpf": {"consumed": links if consumed is None else consumed}}, on_cuda) is None
+    rec = {**counters(arm), "by_policy": by}
+    return C.binding_error(rec if consumed is None else {**rec, "bpf": {"consumed": consumed}}, on_cuda) is None
 
 
 def test_binding():
@@ -342,6 +431,31 @@ def test_binding():
     assert bound("stock_exact", {"routed": 380}) and not bound("stock_exact", {"routed": 1, "sync": 383})
     assert not bound("stock_exact", {"sync": 380}) and not bound("stock_exact", {"routed": 191}) and not bound("stock_exact", {})
     assert not bound("stock_full", {"sync": 380}, consumed=47)
+
+
+def test_binding_tells_the_arms_apart():
+    """A step's own counters pass under its own name and no other, on a card and, for lm1 and lm4, on a CPU."""
+    for ran in C.ARMS:
+        for name in C.ARMS:
+            assert (C.binding_error({**counters(ran), "arm": name}, True) is None) == (ran == name), (ran, name)
+    for ran, name in (("lm1", "lm4"), ("lm4", "lm1")):
+        assert "grouped expert calls" in C.binding_error({**counters(ran), "arm": name}, False)
+    for n, m in ((96, 383), (95, 384), (48, 192), (192, 384), (0, 384)):          # a recompute missing, or groups of two
+        assert C.binding_error({**counters("lm4"), "xmb": {"dispatches": n, "micro_batches": m}}, True)
+    assert R.SHAPE == (48, C.P.ACCUM) and R.GROUP == {a: (group if loop == "layer_major" else 0) for a, (loop, group, _) in C.ARMS.items()}
+
+
+def test_grouped_calls_against_committed_records():
+    """Lane FRP recorded the same counter, a step at a time, on a card: 16 layers, at ``moe_group`` 1 and 4."""
+    d, seen = os.path.join(ROOT, "bench", "frp", "receipts", "frp-olmoe-5090-2"), {"lm1": 0, "lm4": 0}
+    for f in sorted(os.listdir(d)):
+        if f.startswith("arm_"):
+            rec = json.load(open(os.path.join(d, f)))
+            arm = f"lm{rec['moe_group']}"
+            for step in rec["steps"]:
+                seen[arm] += 1
+                assert step["xmb"] == counters(arm, n=16)["xmb"]
+    assert min(seen.values()) > 600
 
 
 @pytest.mark.parametrize("lane", ["bix", "bxs"])
@@ -419,10 +533,12 @@ def tiny(tmp_path_factory):
     return d
 
 
-def box(tiny, script, *args):
+def box(tiny, script, *args, code=None):
+    """One of the scripts as its own process; ``code`` runs in place of the script, with the same arguments."""
     env = {k: v for k, v in os.environ.items() if not k.startswith(("E4B_", "GNF4_", "NF4_QLORA_"))}
     env.update(PYTHONPATH=ROOT, OMP_NUM_THREADS="2", MKL_NUM_THREADS="2")
-    r = subprocess.run([sys.executable, os.path.join(OFP, script), "--smoke", "--model", str(tiny / "tiny"), "--data",
+    head = [os.path.join(OFP, script)] if code is None else ["-c", code]
+    r = subprocess.run([sys.executable, *head, "--smoke", "--model", str(tiny / "tiny"), "--data",
                         str(tiny / "data.json"), "--outdir", str(tiny / "out"), *args], env=env, capture_output=True, text=True)
     assert r.returncode == 0, r.stderr[-3000:]
 
@@ -436,6 +552,7 @@ def test_rehearse_sustain(tiny):
     assert losses["packed", "stock_full"] == pytest.approx(losses["packed", "lm1"], rel=1e-6)
     assert d["binding"] == [] and {r["binding"] for r in d["where"]} == {None}                 # the prefetch counter is read on a CPU too
     assert {r["bpf"]["consumed"] for r in d["long"]} == {d["long"][0]["layers"] - 1}
+    assert all(r["xmb"] == {"dispatches": 0, "micro_batches": 0} for r in d["long"] + d["where"])
 
 
 def test_rehearse_peak(tiny):
@@ -451,6 +568,23 @@ def test_rehearse_peak(tiny):
     for c in d["cells"]:
         m = c["measured"]
         assert c["binding"] is None and m["bpf"]["consumed"] == (m["layers"] - 1 if c["arm"].startswith("lm") else 0)
+        n = m["layers"] if c["arm"] == "lm4" else 0                    # one grouped call a layer in the forward, one in the recompute
+        assert m["xmb"] == {"dispatches": 2 * n, "micro_batches": 2 * n * m["micro_batches"]} and m["micro_batches"] == 4
+
+
+@pytest.mark.parametrize("group,wrong", [(1, "lm4"), (4, "lm1")])
+def test_a_wrong_group_is_caught(tiny, group, wrong):
+    """The kit with ``moe_group`` stuck at one value: the arm that asked for the other says it is not itself."""
+    box(tiny, "ofp_peak.py", "--rows", "32", code=f"""
+import sys
+sys.path.insert(0, {OFP!r})
+import experts4bit_qlora.engines.layer_major as L
+real = L.layer_major_step
+L.layer_major_step = lambda *a, **k: real(*a, **{{**k, "moe_group": {group}}})
+import ofp_peak
+ofp_peak.main(sys.argv[1:])""")
+    said = {c["arm"]: c["binding"] for c in json.loads((tiny / "out" / "peak.json").read_text())["cells"]}
+    assert "grouped expert calls" in said.pop(wrong) and len(said) >= 2 and set(said.values()) == {None}
 
 
 @pytest.mark.parametrize("kind,args", [("train", ("--steps", "4")), ("decode", ("--new-tokens", "6", "--prompt-tokens", "24"))])
