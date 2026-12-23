@@ -28,6 +28,7 @@ Rows are written once, at process exit (atexit) or an explicit :func:`flush`.
 import atexit
 import json
 import os
+from collections import Counter
 from datetime import datetime, timezone
 
 import torch
@@ -84,8 +85,14 @@ class _LayerProbe:
         self.copies = []  # (start_evt, end_evt, nbytes, policy) — CUDA path only
         self.copy_count_no_cuda = 0
         self.h2d_bytes = 0
+        self.whole_copies = 0
+        self.row_copies = Counter()
 
-    def record_copy(self, start, end, nbytes, policy):
+    def record_copy(self, start, end, nbytes, policy, rows=None):
+        if rows is None:
+            self.whole_copies += 1
+        else:
+            self.row_copies.update(rows)  # distinct IDs already available on the host
         if start is None:
             self.copy_count_no_cuda += 1
         else:
@@ -229,6 +236,7 @@ def flush() -> None:
                     "layer_id": p.layer_id,
                     "expert_id": e,
                     "hits": hits[e],
+                    "stage_copies": p.whole_copies + p.row_copies[e],
                     "tokens_routed": tokens[e],
                     "cache_hit": False,  # no cache exists in this pass, by design
                 }, sort_keys=True) + "\n")

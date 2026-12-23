@@ -916,11 +916,11 @@ def estimate_qlora_footprint(topology, setup: QLoRASetup, *, tokens_per_microbat
                                    host_pinned, "derived",
                                    f"{slab / 1e9:.2f} GB of {qdesc}"
                                    + (", each pinned tensor rounded up to a power of two" if setup.pin else "")))
-        # engines/offload.py: the pre-hook stages a layer's stack for its forward and again for the checkpoint
-        # recompute in backward (single resident slot), so every micro-batch moves the whole slab twice
+        # A config alone cannot predict which rows the router will select.
         items.append(FootprintItem("expert staging, host to device per micro-batch", "link", 2 * slab, "derived",
-                                   "each layer's stack is copied once for its forward and once for the "
-                                   "checkpoint recompute (engines/offload.py)"))
+                                   "whole stacks for one forward and one checkpoint recompute per layer "
+                                   "(engines/offload.py), an upper bound for exact rows with stable routes. "
+                                   "Changed routes can require extra transfers."))
         if setup.expert_kernel == "reference":
             # docs/OFFLOAD_MEMORY_FACTS.md: a constant ~0.64 GB over the shape model on OLMoE (reference loop,
             # every quantized scheme), ~79% of one layer's bf16 dequantized stack. Its mechanism is open.

@@ -600,7 +600,7 @@ class _ExpertOffload:
         if stats is not None:
             stats.record_copy(begin, end, self._last_stage_nbytes, len(spans) * len(dest), "routed")
         if probe is not None and rows:
-            probe.record_copy(begin, end, self._last_stage_nbytes, "exact")
+            probe.record_copy(begin, end, self._last_stage_nbytes, "exact", rows=rows)
 
     def __init__(self, base, device, pin: bool = True):
         self.base = base

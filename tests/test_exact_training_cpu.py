@@ -71,6 +71,7 @@ def test_expert_profile_counts_exact_transfers_once_per_miss(ckpt, monkeypatch, 
     if stats:
         monkeypatch.setenv("E4B_OFFLOAD_STATS", "1")
     assert expert_profile.attach(model)
+    expert_profile._STATE["probes"][0].record_routing(torch.tensor([0, 1, 4, 1, 4, 2, 3]))
     handle._require_exact([0, 1, 4])
     handle._require_exact([1, 4])  # covered, no transfer
     handle._require_exact([2, 3])
@@ -81,6 +82,8 @@ def test_expert_profile_counts_exact_transfers_once_per_miss(ckpt, monkeypatch, 
     row_bytes = handle._stage_nbytes // E
     assert layers[0]["h2d_bytes"] == 5 * row_bytes
     assert layers[0]["stage_copies"] == 2
+    counts = {r["expert_id"]: r["stage_copies"] for r in rows if r["row"] == "expert"}
+    assert counts == {i: 1 for i in range(5)}
     assert layers[1]["h2d_bytes"] == bulk._stage_nbytes
     assert layers[1]["stage_copies"] == 1
     if stats:
