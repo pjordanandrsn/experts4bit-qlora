@@ -14,6 +14,7 @@ SELF = (0.98, 1.02)                     # Q1: odd against even cycles of the mid
 MIN_CYCLES = 12
 CLOCK_DROP = 0.05                       # Q1: a median SM clock this much lower late in the run is the card's, not e4b's
 LEAK_DEVICE, LEAK_HOST = 16 << 20, 256 << 20
+P_ARMS, P_TOKENS = ("stock_full", "lm1", "lm4"), (512, 1024, 2048, 4096)        # Q2: the twelve registered cells
 WARMUP_S = 0.10                         # Q3: a full expert cache must save at least this over the first eight tokens
 FIRST_TOKENS = 8
 
@@ -81,29 +82,34 @@ def q1_where(rec):
 
 
 def q2_peak(rec):
-    """COVERS: at every cell the estimate is at least the requested peak. SHORT: some cell's is not."""
+    """Over the twelve registered cells. COVERS: at every one the estimate is at least the requested peak. SHORT: at one it is
+    not. UNTESTED: a cell is missing or unread and none is short. The exact-row cells are returned as REPORTING."""
     names = ("shipped", "terms", "group")
     if not rec or rec.get("smoke") or not rec.get("cells"):
         return {n: {"verdict": "UNTESTED"} for n in names}
     bad = [c["binding"] for c in rec["cells"] if c.get("binding")]
     if bad:
         return {n: {"verdict": "VOID", "why": bad[:3]} for n in names}
+    cells = {(c["arm"], c["tokens"]): c for c in rec["cells"]}
     out = {}
     for n in names:
         margins, short, blind = {}, [], []
-        for c in rec["cells"]:
-            k, est = f"{c['arm']}@{c['tokens']}", c["estimate"][n]
-            peak = (c.get("measured") or {}).get("peak_requested")
-            if peak:
-                margins[k] = est - peak
-                if est < peak:
-                    short.append(k)
-            elif "oom" in c and est < 0.9 * rec["device_total"]:
-                short.append(k + " (out of memory)")        # the estimate said it fits, with a tenth of the card to spare
-            else:
-                blind.append(k)
-        v = "SHORT" if short else "UNTESTED" if blind or not margins else "COVERS"
-        out[n] = {"verdict": v, "short": short, "unread": blind, "margin_bytes": margins}
+        for arm in P_ARMS:
+            for tokens in P_TOKENS:
+                k, c = f"{arm}@{tokens}", cells.get((arm, tokens), {})
+                est, peak = (c.get("estimate") or {}).get(n), (c.get("measured") or {}).get("peak_requested")
+                if est is not None and peak:
+                    margins[k] = est - peak
+                    if est < peak:
+                        short.append(k)
+                elif est is not None and "oom" in c and est < 0.9 * rec["device_total"]:
+                    short.append(k + " (out of memory)")    # the estimate said it fits, with a tenth of the card to spare
+                else:
+                    blind.append(k)
+        out[n] = {"verdict": "SHORT" if short else "UNTESTED" if blind else "COVERS", "short": short, "unread": blind,
+                  "margin_bytes": margins}
+    out["reporting"] = {f"{a}@{t}": c["estimate"]["shipped"] - c["measured"]["peak_requested"] for (a, t), c in cells.items()
+                        if a not in P_ARMS and (c.get("measured") or {}).get("peak_requested")}
     return out
 
 
@@ -164,7 +170,7 @@ def main(argv=None):
     v = reduce(recs)
     with open(os.path.join(d, "verdict.json"), "w") as f:
         json.dump(v, f, indent=1)
-    print(json.dumps({"q1": v["q1_sustained"]["verdict"], "q2": {k: x["verdict"] for k, x in v["q2"].items()},
+    print(json.dumps({"q1": v["q1_sustained"]["verdict"], "q2": {k: x["verdict"] for k, x in v["q2"].items() if k != "reporting"},
                       "q3": v["q3"]["warmup"]["verdict"], "q4": v["q4"]["verdict"]}))
     return 0
 

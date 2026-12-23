@@ -54,25 +54,54 @@ def test_q1_memory_binding_and_smoke():
     assert R.q1_sustained(None)["verdict"] == "UNTESTED"
 
 
-def cell(arm="lm1", tokens=4096, shipped=9 * GB, terms=12 * GB, group=17 * GB, peak=10 * GB, **kw):
-    c = {"arm": arm, "tokens": tokens, "estimate": {"shipped": shipped, "terms": terms, "group": group}, **kw}
-    if peak:
-        c["measured"] = {"peak_requested": peak}
-    return c
+def peak_record(peak=10 * GB, shipped=9 * GB, terms=12 * GB, group=17 * GB, **kw):
+    """The twelve registered cells, all alike, plus the exact-row ones; the shipped estimate is short in each."""
+    cells = [{"arm": a, "tokens": t, "estimate": {"shipped": shipped, "terms": terms, "group": group},
+              "measured": {"peak_requested": peak}, "binding": None}
+             for t in R.P_TOKENS for a in ("stock_full", "stock_exact", "lm1", "lm4")]
+    return {"smoke": False, "device_total": 32 * GB, "cells": cells, **kw}
 
 
-def verdicts(cells):
-    return {k: v["verdict"] for k, v in R.q2_peak({"smoke": False, "cells": cells, "device_total": 32 * GB}).items()}
+def verdicts(rec):
+    return {k: v["verdict"] for k, v in R.q2_peak(rec).items() if k != "reporting"}
 
 
 def test_q2_peak():
-    assert verdicts([cell()]) == {"shipped": "SHORT", "terms": "COVERS", "group": "COVERS"}
-    assert verdicts([cell(peak=8 * GB), cell(peak=13 * GB)]) == {"shipped": "SHORT", "terms": "SHORT", "group": "COVERS"}
-    assert verdicts([cell(peak=8 * GB)]) == dict.fromkeys(("shipped", "terms", "group"), "COVERS")
-    assert set(verdicts([cell(peak=0)]).values()) == {"UNTESTED"}                      # a CPU's zero peak never covers
-    assert set(verdicts([cell(peak=8 * GB), cell(peak=None, oom="x")]).values()) == {"SHORT"}
-    assert verdicts([cell(peak=8 * GB), cell(peak=None, oom="x", group=31 * GB)])["group"] == "UNTESTED"
-    assert set(verdicts([cell(binding="no staging recorded")]).values()) == {"VOID"}
+    assert verdicts(peak_record()) == {"shipped": "SHORT", "terms": "COVERS", "group": "COVERS"}
+    assert verdicts(peak_record(peak=9 * GB))["shipped"] == "COVERS"                        # equal is covered
+    rec = peak_record(peak=8 * GB)
+    assert set(verdicts(rec).values()) == {"COVERS"}
+    rec["cells"][-1]["measured"]["peak_requested"] = 9 * GB + 1                             # one short cell decides
+    assert R.q2_peak(rec)["shipped"]["short"] == ["lm4@4096"] and verdicts(rec)["terms"] == "COVERS"
+    assert set(verdicts(peak_record(peak=0)).values()) == {"UNTESTED"}                      # a CPU's zero peak never covers
+    assert set(verdicts({**peak_record(), "smoke": True}).values()) == {"UNTESTED"} == set(verdicts(None).values())
+
+
+def test_q2_only_the_registered_cells_decide():
+    rec = peak_record(peak=8 * GB)
+    exact = [c for c in rec["cells"] if c["arm"] == "stock_exact"]
+    for c in exact:
+        c["measured"]["peak_requested"] = 20 * GB                                           # REPORTING: no verdict moves
+    assert set(verdicts(rec).values()) == {"COVERS"}
+    assert R.q2_peak(rec)["reporting"] == {f"stock_exact@{t}": -11 * GB for t in R.P_TOKENS}
+    without = {**rec, "cells": [c for c in rec["cells"] if c["arm"] != "stock_exact"]}
+    assert set(verdicts(without).values()) == {"COVERS"}
+    for drop in range(12):                                                                  # every registered cell is needed
+        cells = without["cells"][:drop] + without["cells"][drop + 1:]
+        assert set(verdicts({**without, "cells": cells}).values()) == {"UNTESTED"}
+
+
+def test_q2_out_of_memory_and_binding():
+    rec = peak_record(peak=8 * GB, group=30 * GB)
+    last = rec["cells"][-1]
+    del last["measured"]
+    last["oom"] = "out of memory"                                # 9 and 12 of 32 GB said it fits; 30 did not
+    assert verdicts(rec) == {"shipped": "SHORT", "terms": "SHORT", "group": "UNTESTED"}
+    del last["oom"]
+    last["skipped"] = "after an out-of-memory error"
+    assert set(verdicts(rec).values()) == {"UNTESTED"}
+    rec["cells"][0]["binding"] = "stock_full made 3 exact-row copies"
+    assert set(verdicts(rec).values()) == {"VOID"}
 
 
 def decode_child(saving, tokens=(1, 2), miss=5):
@@ -173,3 +202,30 @@ def test_rehearse_cold_child(tiny, kind, args):
     else:
         r = {x["name"]: x for x in d["runs"]}
         assert r["same_prompt"]["misses"] < r["empty"]["misses"] and r["same_prompt"]["tokens"] == r["empty"]["tokens"]
+
+
+def test_rehearse_gdn(tiny):
+    """A tiny Qwen3.6-class model with one linear and one full-attention layer: every phase is timed, nothing quantizes there."""
+    from hybrid_reference import reference_modeling
+    from safetensors.torch import save_file
+    from transformers.models.qwen3_5_moe.configuration_qwen3_5_moe import Qwen3_5MoeTextConfig
+    torch, d = pytest.importorskip("torch"), tiny / "tiny36"
+    d.mkdir()
+    cfg = Qwen3_5MoeTextConfig(
+        vocab_size=97, hidden_size=64, num_hidden_layers=2, num_attention_heads=4, num_key_value_heads=2, head_dim=16,
+        num_experts=8, num_experts_per_tok=2, moe_intermediate_size=64, shared_expert_intermediate_size=64,
+        linear_num_value_heads=4, linear_num_key_heads=2, linear_key_head_dim=16, linear_value_head_dim=16,
+        layer_types=["linear_attention", "full_attention"], max_position_embeddings=512, eos_token_id=1, bos_token_id=1)
+    torch.manual_seed(0)
+    m = reference_modeling("qwen3_5_moe").Qwen3_5MoeForCausalLM(cfg).to(torch.bfloat16)
+    sd = {k: v.contiguous().clone() for k, v in m.state_dict().items()}
+    save_file(sd, str(d / "model.safetensors"))
+    (d / "model.safetensors.index.json").write_text(json.dumps({"weight_map": dict.fromkeys(sd, "model.safetensors")}))
+    cfg.save_pretrained(str(d))
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("E4B_", "GNF4_", "NF4_QLORA_"))}
+    r = subprocess.run([sys.executable, os.path.join(OFP, "ofp_gdn.py"), "--smoke", "--model", str(d), "--outdir", str(tiny / "out"),
+                        "--rows", "1", "--prompt-tokens", "16", "--new-tokens", "4", "--reps", "1"], capture_output=True, text=True,
+                       env={**env, "PYTHONPATH": ROOT, "OMP_NUM_THREADS": "2"})
+    assert r.returncode == 0, r.stderr[-3000:]
+    rec = json.loads((tiny / "out" / "gdn.json").read_text())
+    assert rec["quantized_in_mixer"] == 0 and rec["smoke"] is True

@@ -24,8 +24,8 @@ EXACT = "E4B_TRAIN_EXACT_ROWS"          # PR 2319's flag: on when unset
 #: arm -> (loop, moe_group, environment). A value of None means "unset": the shipped default.
 ARMS = {"stock_full": ("stock", 1, {EXACT: "0"}), "stock_exact": ("stock", 1, {EXACT: None}),
         "lm1": ("layer_major", 1, {EXACT: None}), "lm4": ("layer_major", 4, {EXACT: None})}
-#: names a run may carry without being a lever: E4B_OFFLOAD_STATS is the instrument, E4B_SHA a record
-ALLOWED = {"E4B_OFFLOAD_STATS", "E4B_SHA"}
+#: names a run may carry without being a lever: E4B_OFFLOAD_STATS is the instrument, the two commits are records
+ALLOWED = {"E4B_OFFLOAD_STATS", "E4B_SHA", "GNF4_SHA"}
 
 
 def refuse_levers(environ=None):
@@ -192,7 +192,8 @@ def versions(revision=None):
     import torch
     import transformers
     import experts4bit_qlora
-    out = {"e4b_file": experts4bit_qlora.__file__, "torch": torch.__version__, "transformers": transformers.__version__, "e4b_sha": os.environ.get("E4B_SHA"),
+    out = {"e4b_file": experts4bit_qlora.__file__, "torch": torch.__version__, "transformers": transformers.__version__, "e4b_sha": os.environ.get("E4B_SHA"), "gnf4_sha": os.environ.get("GNF4_SHA"),
+           "alloc_conf": os.environ.get("PYTORCH_CUDA_ALLOC_CONF"),
            "model_revision": revision, "exact_rows": exact_available(),
            "gpu": torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
            "cc": list(torch.cuda.get_device_capability(0)) if torch.cuda.is_available() else None}

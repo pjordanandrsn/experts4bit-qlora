@@ -1,0 +1,181 @@
+# Lane OFP: offloaded training past the short run, and the memory estimate against it
+
+**Status: draft for review; no box has run.** It becomes the registration when the maintainer pushes it to `registration/ofp`.
+Base: experts4bit-qlora `main` at `99e470bf7cbd5f3462516efa9c3db7183d432d5b`. The box installs a later head: this lane plus #2319 once
+that is merged (see Runs). Cheapest part first: P takes minutes, S about half an hour.
+
+## Questions
+
+1. **Peak (part P, `ofp_peak.py`).** Does `estimate_qlora_footprint` cover the peak of an offloaded training step on packed
+   rows, for the stock accumulation loop and for `layer_major_step` at `moe_group` 1 and 4?
+2. **Sustained (part S, `ofp_sustain.py`).** Does the shipped offloaded layer-major step hold its time over 480 steps, and
+   where does a step's time go, with and without exact-row staging (#2319)?
+3. **Cold start (part C, `ofp_cold.py`).** What do the first steps and first tokens cost, and how much of that could an
+   expert-cache warm-up remove?
+4. **Linear attention (part G, `ofp_gdn.py`, #2244).** What share of Qwen3.6's time is in its Gated DeltaNet layers?
+
+Parts C and G are not proposed for a box: receipts and source already settle the decisions they were for (below).
+
+## Known before the run, and not evidence for it
+
+The first three points were read before this document was written, and they are why it exists. **The shortfall on BIX's and BXS's
+recorded steps was known, so those steps are not evidence for this lane's verdict**, which rests only on the twelve cells of
+part P. The two candidate corrections were also chosen after looking at those steps: that they cover them is how they were
+picked, not a test of them.
+
+- BIX (`bench/bix/receipts/bix-5090-1/speed.json`), steps 2 to 33, allocated peak against the estimate for that step's
+  largest micro-batch: short in 0 of 64 presentations for `off1`, 24 for `bpfx1`, 10 for `off4`, 56 for `bpfx4`; worst
+  228 MB (`bpfx1`) and 395 MB (`bpfx4`). BXS repeats the counts.
+- Those peaks are allocated, not requested. Lane TPEAK read 0.43 to 0.59 % of block rounding, which the estimate says it
+  leaves out. Part P reads the requested peak, so rounding is not counted as a shortfall.
+- P140's micro-batches hold at most 800 padded tokens on Qwen3's tokenizer (926 on Mixtral's), not the 2,048-token row cap.
+- Within 32 timed steps the late half's median step time is 0.987 to 1.003 of the early half's in every BIX and BXS arm.
+- The offload decode stack's default expert cache holds `top_k` experts a layer: 48 x 8 x 2,654,208 = 1,019,215,872 B on
+  Qwen3-30B-A3B. At the median prefetch copy rates of BIX (14.19 GB/s) and BXS (27.7 GB/s) that is 0.072 s and 0.037 s.
+- `attention_linears`, which both quantized-attention levers use, yields 40 projections on Qwen3.6-35B-A3B's config, all in
+  `Qwen3_5MoeAttention`. A Gated DeltaNet's projections stay `nn.Linear`, so no input is quantized after its gated norm.
+
+## Fixture
+
+P140's (`bench/p140/p140_box.py`): Qwen3-30B-A3B at `ad44e777bcd18fa416d9da3bd8f70d33ebb85d39`, NF4 experts offloaded and
+pinned, expert adapters r 16 / alpha 16 in bf16, no attention adapters, `enable_fast_train(dgrad=True)`, AdamW8bit at 2e-4,
+two rows a micro-batch, four micro-batches a step, seed 3407. Data slice sha256
+`68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5`. One RTX 5090, torch 2.8.0+cu128.
+
+Every `E4B_`, `GNF4_` and `NF4_QLORA_` variable is unset, and a script refuses to start if one is set (`E4B_OFFLOAD_STATS`, the
+instrument, and the commit records `E4B_SHA` and `GNF4_SHA`, excepted). So the shipped defaults are what is read.
+
+| Arm | Loop | `moe_group` | `E4B_TRAIN_EXACT_ROWS` |
+|---|---|---|---|
+| `stock_full` | one backward a micro-batch | 1 | `0` |
+| `stock_exact` | one backward a micro-batch | 1 | unset (on, once #2319 is installed) |
+| `lm1` | `layer_major_step` | 1 | unset (does not apply: layer-major holds its layers) |
+| `lm4` | `layer_major_step` | 4 | unset (as `lm1`) |
+
+**Binding.** The offload statistics record exact-row copies under policy `routed`. A `stock_exact` step without one, any other
+arm with one, or a step with no staging at all is a binding error and voids its part. Where the installed package has no
+exact-row staging, `stock_exact` is listed as unavailable and not run; it is never run as another arm.
+
+## Part P: procedure and rule
+
+One process, one load. One step of each arm at the shortest length, with the optimizer, so its state, layer-major's two
+one-time guards and the lazy workspaces exist before any cell. Then, for 256, 512, 1,024 and 2,048 tokens a row (512 to 4,096 a
+micro-batch) in ascending order, and for each arm in the table's order: evict every layer, empty the allocator's cache, reset
+the peak counters, one step with its optimizer update. Rows are the data slice's encoded rows laid end to end and cut to exact
+length, so there is no padding. The estimate is computed before the step, for the card's compute capability and torch release.
+
+Three estimates are compared with `requested_bytes.all.peak`:
+
+- `shipped`: `estimate_qlora_footprint` as installed.
+- `terms`: `shipped` plus, for layer-major, the layer inputs of the other three micro-batches (layers x hidden x 2 B x tokens
+  each) and one more staged layer.
+- `group`: the larger of `terms` and the estimate at `moe_group` x tokens, plus the inputs outside the group and one layer.
+
+**The twelve registered cells** are `stock_full`, `lm1` and `lm4` at 512, 1,024, 2,048 and 4,096 tokens a micro-batch. Each of the
+three estimates gets its own verdict over the same twelve:
+
+- **SHORT** if, in at least one cell, the estimate is below the requested peak, or the step ran out of memory while the estimate
+  was under 0.9 of the card's memory.
+- **COVERS** if all twelve cells were read and the estimate is at or above the requested peak in each. Equal counts as covered.
+- **UNTESTED** if a cell is missing or unread and none is short. An out-of-memory error ends the part, so later cells are unread.
+- **VOID**, for all three, if any cell has a binding error.
+
+There is no tolerance: requested bytes hold no rounding, and the estimate is documented as covering what it names. The four
+`stock_exact` cells are read in the same pass and are REPORTING; they move no verdict.
+
+Estimates fixed now, in GB, from this base for compute capability 12.0 and torch 2.8.0:
+
+| Tokens a micro-batch | `shipped`, every arm | `terms`, `lm1` and `lm4` | `group`, `lm4` |
+|---|---|---|---|
+| 512 | 8.430 | 9.071 | 9.071 |
+| 1,024 | 9.619 | 10.563 | 10.563 |
+| 2,048 | 8.584 | 10.132 | 12.332 |
+| 4,096 | 9.616 | 12.372 | 17.084 |
+
+(The shipped estimate falls between 1,024 and 2,048 tokens because the chunked loss starts there.)
+
+**Predictions.** P1: `shipped` is SHORT, in an `lm4` cell at least. P2: `shipped` covers every `stock_full` cell. P3: `group`
+COVERS. No prediction for `terms`: on the recorded steps, memory at `moe_group` 4 grew faster with tokens than its two terms
+do, and how far that carries past 926 tokens is what the cells read.
+
+## Part S: procedure and rule
+
+`where` first, on the loaded adapters: `stock_full`, `stock_exact`, `lm1` on one fixture step and on one step of packed
+2,048-token rows; one unread step an arm, then the arms in order, reversed, in order, reversed, with no optimizer update; then
+two presentations an arm under the profiler, whose device records split the wall into kernels running, copies only, and idle.
+REPORTING only.
+
+Then 480 `lm1` steps with their optimizer updates: 16 fixed steps repeated 30 times. Cycle 0 is the warm-up; the other 29 are
+split into an early and a late block of 9 and a middle of 11. D is the median, over the 16 positions, of a position's median late
+wall over its median early wall.
+
+- **HOLDS** if D <= 1.02, **SLOWS** if D >= 1.05, else **UNCLEAR**.
+- **UNTESTED** if the middle block's odd cycles over its even cycles leave [0.98, 1.02] (a noisy host), or if D >= 1.05 while
+  the card's median clock fell by more than 5 %.
+- Memory: **GROWS** if the device bytes held after a step rose by more than 16 MiB, or the process's anonymous host memory by
+  more than 256 MiB, from cycle 1 to the last; else **FLAT**; **UNTESTED** without `/proc`.
+
+The 0.98 to 1.02 window is BIX's self-pair window, borrowed as a number. 1.05 is BIX's bar for a difference worth acting on.
+Prediction: HOLDS and FLAT.
+
+## Parts C and G, if they are ever run
+
+C: children in the order cold, warm, warm, cold (an empty or a filled Triton cache). A warm-up is **WORTH_BUILDING** if a cache
+filled by the same prompt saves at least 0.10 s over the prompt and first eight tokens, else **NOT_WORTH_BUILDING**; **VOID** if the
+cache's state changes a token or a filled cache misses as often as an empty one. G: **NOTHING_TO_FUSE** if no projection inside
+a Gated DeltaNet quantizes its input, else **BOUNDARY_EXISTS**; the shares are REPORTING.
+
+## Licence
+
+| Verdict | Licenses | Does not license |
+|---|---|---|
+| P: `shipped` SHORT | a change that prices layer-major, and a claim row naming the short cells | any statement about other families, cards or adapter dtypes |
+| P: `shipped` COVERS | saying so for these twelve cells | calling the estimate a bound elsewhere |
+| P: `terms` or `group` COVERS | that candidate as the starting point of the change | shipping it without its own tests |
+| P: both candidates SHORT | nothing but the residuals, as input to a new formula | either candidate |
+| S: HOLDS | "no slowdown over 480 steps on this box" | longer runs, other hosts, the stock loop |
+| S: SLOWS | an issue, with the positions and the split | a cause |
+| S: UNCLEAR | the number, as a report | either word |
+| S: GROWS | an issue with the growth per cycle | a cause |
+| S: FLAT | the two bounds, for these 480 steps | "no leak" |
+| `where` table | the split and the exact-row ratios as REPORTING rows | a speed claim for #2319, which needs its own lane and bars |
+| any UNTESTED | a rerun under a new run id; nothing about the code | a pass |
+| any VOID | a fix to the kit, by amendment before another box | any reading from that part |
+
+## What voids or stops the lane
+
+- A binding error, as defined under Fixture, voids its part. Part P void or failed: the box stops and part S is not started.
+- Part S void or failed: part P's verdict stands, since it was reduced before S began.
+- A run whose installed commits, torch, card or data slice are not the registered ones never reaches a measurement (Runs).
+- A change to a rule, a cell or an estimate after any cell has been read makes that reading exploratory.
+
+## Runs
+
+One RTX 5090 (compute capability 12.0) with at least 60 GiB of host memory the box may use and 120 GB of free disk. In lane RDF's
+`rdf-5090-r1` this step's sampled peak was 77.6 GB resident, of it 54.8 GB file-backed (the memory-mapped checkpoint, which the
+kernel can drop), so about 23 GB must stay in memory. Planned time about one hour, at most two.
+
+- **Ids** `ofp-5090-1`, then `-2` and `-3` for a rerun after UNTESTED or a refused box; at most three. A rerun after VOID needs an
+  amendment first. The first run whose part completes is that part's reading; a later one never replaces it.
+- **Commits.** `grouped-nf4-gemm` `30adb1bfa76f95f9ce4a4c29734b8f36de907eca` (0.51.0, the commit e4b's CI installs) and the head of
+  `registration/ofp`, whose package tree must be one that was on `main` after #2319 merged. Its tripwire refuses a package
+  without exact-row staging. transformers 5.18.0, bitsandbytes 0.50.2, torch 2.8.0+cu128.
+- **Order on the box** (`ofp_run.sh`): refusals that need nothing installed; the install and its tripwire; the premise (e4b's
+  offload, hold, layer-major, prefetch and index-cache tests on this card, none failing and none skipped); the checkpoint; part P
+  and its reduction; part S and its reduction.
+- **Exit codes:** 9 a lever, pin, credential, staged file, install or tripwire; 10 a dud box or the fetch; 13 disk; 15 card; 16 host
+  memory; 18 CUDA; 19 the data slice; 22 the reducer; 25 the premise; 28 torch; 30 part P; 31 part S; 130 interrupted.
+
+## Not covered
+
+Fp32 or attention adapters, `keep_moe_layers`, compressed absmax, families other than Qwen3-MoE, `moe_group` 2,
+more or fewer than four micro-batches, the allocator's rounding and fragmentation, and a second card class.
+
+## Rehearsal
+
+`tests/test_ofp_kit.py` checks the reducer's rules on made-up records, each beside a change that must flip it, and runs the
+measurement scripts as real processes on tiny CPU models. `tests/test_ofp_box.py` runs `ofp_run.sh` in a sandbox through every exit
+code but the ones only a driver can produce, checks that a void or failed part P never starts part S, runs the tripwire's own text
+against each broken pin, and runs the whole box once with the real scripts. The card probe, the install, the premise's result and
+the download are stand-ins there. `--smoke` uses fp32 with nothing pinned and no fused path, records zero peaks, and always reduces
+to UNTESTED. Nothing here has run on CUDA.
