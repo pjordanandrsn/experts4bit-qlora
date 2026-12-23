@@ -241,6 +241,7 @@ esac
 POS80_E4B_SHA=605d21e67958fa94d5e73fc3a95ffcb5c8eae02d     # v0.58.1's peeled tag commit
 POS80_GNF4_SHA=30adb1bfa76f95f9ce4a4c29734b8f36de907eca     # v0.51.0's peeled tag commit
 POS80_E4B=0.58.1; POS80_GNF4=0.51.0; POS80_UNSLOTH=2026.10.8; POS80_UNSLOTH_ZOO=2026.10.8
+POS80_BNB=0.50.2; POS80_PEFT=0.21.2; POS80_ACCELERATE=1.15.0; POS80_TRANSFORMERS=5.17.0     # amendment 84: the shared stack amendment 79's box ran
 POS80_CLOCK_FLOOR=2700     # MHz: the burn's busy SM median on the RTX 5090 (59 of TC1's 76 committed 5090 training medians clear it)
 POS80_PROFILE_WARM=20      # warm is a 0-based loop index: the profiled steps are 21..23 (counting from 1), past Unsloth's compile transient
                            # (amendment 79's draw 1 compiled and saved its Mega-cache bundle and draw 2 loaded it, and its steps 4..6 differed
@@ -536,8 +537,10 @@ if [ "$CU130_OK" = 1 ] && [ "$NEED_UNSLOTH" = 1 ] && [ "$SKIP_UNS_CU130" != 1 ];
   UNS_OK=1; say "venv-unsloth: unsloth[cu130-torch2121]==$UNS_VER unsloth_zoo==$ZOO_VER (torch 2.12.1+cu130)"
   # TC1-PREREG amendment 2 (2026-10-01): the cu130 extra pins torch==2.12.1+cu130 / torchvision+cu130, which live on PyTorch's cu130
   # index, not PyPI -- without the index pip's resolver backtracks for the whole 2,700 s alarm (tc1-5090-7, 30 min at 99 % CPU, 0 sockets).
+  # TC1 amendment 84: the qwen3pos80 box pins the shared training stack; every other token resolves it as before.
+  UNS_PINS=(); [ "$FAMILIES" = qwen3pos80 ] && UNS_PINS=("bitsandbytes==$POS80_BNB" "peft==$POS80_PEFT" "accelerate==$POS80_ACCELERATE" "transformers==$POS80_TRANSFORMERS")
   $PY_BASE -m venv $W/venv-unsloth && pip_fresh $PY_UNS unsloth && perl -e 'alarm 2700; exec @ARGV' $PY_UNS -m pip install -q --no-input --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cu130 \
-    "unsloth[cu130-torch2121]==$UNS_VER" ${ZOO_VER:+"unsloth_zoo==$ZOO_VER"} datasets safetensors "huggingface_hub>=0.23" > logs/pip_unsloth.log 2>&1
+    "unsloth[cu130-torch2121]==$UNS_VER" ${ZOO_VER:+"unsloth_zoo==$ZOO_VER"} ${UNS_PINS[@]+"${UNS_PINS[@]}"} datasets safetensors "huggingface_hub>=0.23" > logs/pip_unsloth.log 2>&1
   rc=$?; echo "pip(unsloth) rc=$rc"; [ $rc -ne 0 ] && { tail -6 logs/pip_unsloth.log; echo "PIP FAIL (unsloth cu130) -- its rows = install_failed"; UNS_OK=0; }
 elif [ "$NEED_UNSLOTH" != 1 ]; then
   say "venv-unsloth (cu130) SKIPPED: the $FAMILIES token runs no Unsloth arm (TC1-PREREG amendment 3)"
@@ -590,11 +593,11 @@ if [ "$UNS_OK" = 1 ] && [ "$FAMILIES" = qwen3pos80 ]; then
   say "venv-unsloth + experts4bit-qlora==$POS80_E4B + grouped-nf4-gemm==$POS80_GNF4 from PyPI (amendment 80)"
   perl -e 'alarm 2400; exec @ARGV' $PY_UNS -m pip install -q --no-input --prefer-binary --index-url https://pypi.org/simple \
     --extra-index-url https://download.pytorch.org/whl/cu130 --only-binary experts4bit-qlora,grouped-nf4-gemm \
-    "experts4bit-qlora==$POS80_E4B" "grouped-nf4-gemm==$POS80_GNF4" > logs/pip_e4b_t212.log 2>&1
+    "experts4bit-qlora==$POS80_E4B" "grouped-nf4-gemm==$POS80_GNF4" "${UNS_PINS[@]}" > logs/pip_e4b_t212.log 2>&1
   rc=$?; echo "pip(e4b-t212, PyPI) rc=$rc"
   if [ $rc -ne 0 ]; then tail -6 logs/pip_e4b_t212.log; T212_REASON="e4b/gnf4 install from PyPI into venv-unsloth failed rc=$rc (logs/pip_e4b_t212.log): $(tail -3 logs/pip_e4b_t212.log | tr '\n' ' ' | cut -c1-300)"
   else
-    POS80_E4B="$POS80_E4B" POS80_GNF4="$POS80_GNF4" $PY_UNS - <<'PYT80' > logs/tripwire_e4b_t212.log 2>&1; trc=$?
+    POS80_E4B="$POS80_E4B" POS80_GNF4="$POS80_GNF4" POS80_STACK="bitsandbytes=$POS80_BNB peft=$POS80_PEFT accelerate=$POS80_ACCELERATE transformers=$POS80_TRANSFORMERS" $PY_UNS - <<'PYT80' > logs/tripwire_e4b_t212.log 2>&1; trc=$?
 import importlib.metadata as md, inspect, os
 import experts4bit_qlora as e, torch
 from experts4bit_qlora import enable_fast_train, load_moe_4bit_streaming
@@ -604,12 +607,17 @@ for dist, want in (("experts4bit-qlora", os.environ["POS80_E4B"]), ("grouped-nf4
     d = md.distribution(dist)
     assert d.version == want, (dist, d.version, want)
     assert d.read_text("direct_url.json") is None, (dist, "not an index install", d.read_text("direct_url.json"))
+stack = dict(x.split("=") for x in os.environ["POS80_STACK"].split())      # amendment 84: installed exactly as pinned, after both installs
+assert len(stack) == 4 and {k: md.version(k) for k in stack} == stack, ({k: md.version(k) for k in stack}, stack)
 assert torch.cuda.is_available()
 print("tc1 tripwire OK (e4b-t212, PyPI):", e.__version__, "gnf4", md.version("grouped-nf4-gemm"), "torch", torch.__version__)
-open(os.path.join(os.environ.get("TC1_W", "/root/tc1"), "versions.txt"), "a").write(f"e4b(t212) {e.__version__} (PyPI)\ngnf4(t212) {md.version('grouped-nf4-gemm')} (PyPI)\ntorch(e4b-t212) {torch.__version__}\n")
+open(os.path.join(os.environ.get("TC1_W", "/root/tc1"), "versions.txt"), "a").write(f"e4b(t212) {e.__version__} (PyPI)\ngnf4(t212) {md.version('grouped-nf4-gemm')} (PyPI)\ntorch(e4b-t212) {torch.__version__}\n"
+                                          + "".join(f"{k}(t212) {md.version(k)}\n" for k in stack))
 PYT80
     if [ $trc -ne 0 ]; then tail -4 logs/tripwire_e4b_t212.log; T212_REASON="e4b-t212 (PyPI) tripwire failed (logs/tripwire_e4b_t212.log): $(tail -2 logs/tripwire_e4b_t212.log | tr '\n' ' ' | cut -c1-300)"; else T212_OK=1; tail -1 logs/tripwire_e4b_t212.log; fi
   fi
+  # TC1 amendment 84: every version this box resolved. pip runs -q, so its own logs name none, and amendment 79's accelerate was lost that way.
+  $PY_UNS -m pip freeze --all > logs/pip_freeze_unsloth.txt 2> logs/pip_freeze_unsloth.err || echo "PIP_FREEZE FAILED (recorded, never ruled)" | tee -a summary.txt
   [ "$T212_OK" = 1 ] && { pos80_release_proof fastcheck || T212_OK=0; }   # the fail-fast copy, right after the installs
 elif [ "$UNS_OK" = 1 ]; then
   say "venv-unsloth + e4b @$E4B_SHA + gnf4 @$GNF4_SHA (the t212 row)"
