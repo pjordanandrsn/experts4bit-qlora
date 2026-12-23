@@ -91,6 +91,9 @@ def test_the_page_states_what_the_receipts_say(evidence):
             assert cell == f"{sum(d):+d} ({sum(d) / 8:+.1f}, {100 * se:.1f}; {d.count(1)} / {d.count(-1)})"
     if "lead_over_control" in doc:
         lead = doc["lead_over_control"]
+        lost, control = doc["lost"]["rec128"], doc["lost"]["razor128"]
+        assert f"on both tasks: {lost['sql']} items on SQL and {lost['api']} on API calls, against {R.MAX_LOST} allowed" in " ".join(page.split())
+        assert f"on both ({control['sql']} and {control['api']})" in page and f"trails it by {-lead['items']} items" in page
         assert f"{lead['items']:+d} of 1,600 items ({100 * lead['gain']:+.2f} points, standard error {100 * lead['se']:.2f})" in page
         assert f"on both tasks:** {'yes' if doc['control_within_bar'] else 'no'}." in page
     if "readable" in doc:
