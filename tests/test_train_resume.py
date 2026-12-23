@@ -234,6 +234,30 @@ def test_other_kernel_switches_are_logged_not_refused(monkeypatch, tmp_path):
     assert b"E4B_LATER" in written and b"swordfish" not in written and b"hunter2hunter2" not in written
 
 
+@pytest.mark.parametrize("saved,now", [(1, 1), (2, 2), (0, 0), (2, 1), (1, 2), (0, 1), (1, 0)])
+def test_cuda_random_states_come_back_or_their_absence_is_said(monkeypatch, tmp_path, saved, now):
+    model = torch.nn.Linear(2, 2)
+    opt = torch.optim.AdamW(model.parameters())
+    sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda step: 1.0)
+    states, path, given, said = [torch.full((16,), i, dtype=torch.uint8) for i in range(saved)], str(tmp_path / "r.pt"), [], []
+
+    def devices(n):
+        monkeypatch.setattr(torch.cuda, "is_available", lambda: n > 0)
+        monkeypatch.setattr(torch.cuda, "device_count", lambda: n)
+    monkeypatch.setattr(torch.cuda, "get_rng_state_all", lambda: states)
+    monkeypatch.setattr(torch.cuda, "set_rng_state_all", given.append)
+    devices(saved)
+    assert resume.save(path, model, opt, sched, {}, {"step": 1, "best": float("inf")}, [], said.append)
+    devices(now)
+    assert resume.restore(resume.read(path), model, opt, sched, str(tmp_path), said.append)["step"] == 1      # it goes on either way
+    if saved == now:
+        assert said == [] and [[s.tolist() for s in g] for g in given] == ([[s.tolist() for s in states]] if saved else [])
+    else:
+        assert given == [] and len(said) == 1 and "\n" not in said[0]
+        assert "CUDA random states were not restored" in said[0] and "dropout will not repeat the original run" in said[0]
+        assert f"has {saved}, this machine {now}" in said[0]
+
+
 def test_nothing_of_the_run_stays_in_the_snapshot_file(monkeypatch, tmp_path):
     path = _interrupted(monkeypatch, tmp_path)
     doc, seen, real = resume.read(str(path)), [], torch.optim.AdamW.load_state_dict

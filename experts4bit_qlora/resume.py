@@ -164,8 +164,12 @@ def restore(doc, model, opt, sched, out, log=print):
                                                        for i, s in doc["optimizer"]["state"].items()}})
     sched.load_state_dict(doc["schedule"])
     torch.set_rng_state(doc["rng"]["cpu"].clone())
-    if torch.cuda.is_available() and len(doc["rng"]["cuda"]) == torch.cuda.device_count():
-        torch.cuda.set_rng_state_all([s.clone() for s in doc["rng"]["cuda"]])
+    cuda, devices = doc["rng"]["cuda"], torch.cuda.device_count() if torch.cuda.is_available() else 0
+    if len(cuda) != devices:
+        log(f"[resume] WARNING: the CUDA random states were not restored (the snapshot has {len(cuda)}, this machine {devices} CUDA "
+            "devices): a model with dropout will not repeat the original run")
+    elif cuda:
+        torch.cuda.set_rng_state_all([s.clone() for s in cuda])
     os.makedirs(out, exist_ok=True)
     for name in ("adapter_best.pt", "adapter_best.extra.pt"):            # the best so far, not one of steps that are run again
         path = os.path.join(out, name)

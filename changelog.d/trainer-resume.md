@@ -3,7 +3,8 @@
 `python -m experts4bit_qlora.train` with `SAVE_EVERY=N` writes `OUT/resume.pt` after every N completed steps, replacing the
 previous one only once the new file is whole. The same command with `RESUME_FROM=OUT/resume.pt` goes on from there: trained
 weights, optimizer, learning-rate schedule, random state, place in the data, token budget and best adapter. The frozen base is
-not in the file; it is loaded and quantized again. Off by default.
+not in the file; it is loaded and quantized again. The CUDA random states come back only on a machine with as many CUDA devices;
+otherwise the run says so and goes on. Off by default.
 
 A file from a different run is refused, and the message names what differs. Settings, seed and base model are compared before the
 model loads, the data and the trained tensors after it. The base is recognised by its config and a sample of every tensor's
