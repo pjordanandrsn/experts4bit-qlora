@@ -64,6 +64,28 @@ that holds an MoE block runs every group of g consecutive micro-batches as one u
   with no expert block (a dense layer) runs per micro-batch as before. Refused: another class; dense offload (its per-layer
   hooks would close before the deferred block runs); a model with no expert block to defer; forward hooks on a decoder
   layer or its MoE block (a layer hook would see the output without the block's, a block hook one call per group).
+
+Shared route plans (``route_group``; opt-in, default 1 = off): grouping without arithmetic. The fused expert forward starts
+by reading its routing counts back to the host (``fast._group_by_expert``), which waits for the device: one read per layer
+per micro-batch in the forward. With ``route_group = g > 1``, each layer that holds an MoE block takes ``g`` consecutive
+micro-batches at a time:
+- the layer's own forward runs once per micro-batch with only its EXPERTS deferred (the router runs, in the block, on that
+  micro-batch's rows alone), so the ``g`` micro-batches' routes are all known;
+- then, micro-batch by micro-batch, the expert module runs on its own rows, exactly as at ``route_group = 1``, except that
+  the fused forward's dispatch plans are built together, with one host read (``route_plan.shared_builds``).
+- Numerics. No product changes its shape, its operands or its order: what is shared is integers. Each micro-batch keeps
+  its own checkpoint (the layer's own call, with its first run answered from the pass above and its recompute untouched),
+  so the backward is ``route_group = 1``'s graph, node for node, and the losses and gradients are its bytes wherever that
+  path reproduces itself. The first step of a model checks its losses against the stock forward's (``torch.equal``) and
+  refuses otherwise, as at 1. This is what ``moe_group`` does not promise: there the router, the experts and the adapters
+  run at the group's row count, and rounding moves routes.
+- What it saves: ``g - 1`` of every ``g`` forward reads. The recompute's reads stay, one per micro-batch, unless
+  ``E4B_ROUTE_PLAN_REUSE=1`` takes them too; the two compose. No kernel launch is saved, where ``moe_group`` merges them.
+- What it holds: one layer's ``g`` residuals, block inputs and routes during the forward. The backward's working set is
+  unchanged (one micro-batch's), where ``moe_group``'s is the group's.
+- Supported and refused as ``moe_group``, plus: a block whose experts are not one child module; a checkpointed layer whose
+  checkpoint function is not reentrant (its first run builds the graph the backward uses; e4b's own, the default under
+  ``enable_fast_train``, is reentrant). Not combined with ``moe_group > 1``.
 """
 from __future__ import annotations
 
@@ -78,6 +100,7 @@ import weakref
 
 from . import index_cache
 from .offload import backward_prefetch_default_scope, hold_forward_residency, offload_handles
+from .route_plan import SHARED_STATS, shared_builds
 
 #: Causal-LM classes whose decoder forward this module reproduces (read in transformers' source, test-pinned).
 SUPPORTED = ("Qwen3MoeForCausalLM", "MixtralForCausalLM", "OlmoeForCausalLM", "Gemma4ForCausalLM")
@@ -92,6 +115,9 @@ _VERIFIED: "weakref.WeakSet" = weakref.WeakSet()
 #: Models whose first ``moe_group > 1`` step matched the stock forward with one micro-batch per group (the split's guard).
 _XMB_VERIFIED: "weakref.WeakSet" = weakref.WeakSet()
 
+#: Models whose first ``route_group > 1`` step matched the stock forward.
+_ROUTE_VERIFIED: "weakref.WeakSet" = weakref.WeakSet()
+
 #: ``moe_group > 1`` counters. ``guard``: what the last split guard read, ``{"moe_group", "equal", "max_abs_diff",
 #: "grouped", "stock"}`` -- the grouped losses against the stock forward's, recorded, not required equal. ``dispatches``:
 #: every call of a deferred block, a checkpoint recompute's included; ``micro_batches``: the micro-batches those calls carried.
@@ -101,6 +127,10 @@ XMB_STATS = {"guard": None, "dispatches": 0, "micro_batches": 0}
 #: forward's: a gross check for a split or a block that is wrong, not a bound on rounding. Rounding in the router is not
 #: measured against it.
 XMB_WARN_REL = 1e-2
+
+
+#: :func:`_layers`'s ``split`` under ``route_group > 1``.
+ROUTES = "routes"
 
 
 class LayerMajorDriftError(RuntimeError):
@@ -193,16 +223,17 @@ def _preamble(model, inner, cfg, b):
     return emb, call
 
 
-def _moe_group(moe_group, n):
-    """``moe_group`` checked: an integer (not a bool) from 1 to the number of micro-batches; 1 is accepted as it is."""
+def _moe_group(moe_group, n, what="moe_group"):
+    """``moe_group`` (or ``route_group``) checked: an integer (not a bool) from 1 to the number of micro-batches; 1 is
+    accepted as it is."""
     if isinstance(moe_group, bool):
-        raise TypeError("layer_major_step: moe_group must be an int, got bool")
+        raise TypeError(f"layer_major_step: {what} must be an int, got bool")
     try:
         g = operator.index(moe_group)
     except TypeError:
-        raise TypeError(f"layer_major_step: moe_group must be an int, got {type(moe_group).__name__}") from None
+        raise TypeError(f"layer_major_step: {what} must be an int, got {type(moe_group).__name__}") from None
     if g != 1 and not 1 <= g <= n:
-        raise ValueError(f"layer_major_step: moe_group={g}, but it must be from 1 to the {n} micro-batches")
+        raise ValueError(f"layer_major_step: {what}={g}, but it must be from 1 to the {n} micro-batches")
     return g
 
 
@@ -210,31 +241,38 @@ def _hooked(module) -> bool:
     return bool(module._forward_hooks or module._forward_pre_hooks)
 
 
-def _refuse_xmb(model, layers) -> None:
+def _refuse_xmb(model, layers, what="moe_group") -> None:
     name = type(model).__name__
     if name not in XMB_SUPPORTED:
         raise NotImplementedError(
-            f"layer_major_step: moe_group > 1 does not support {name} (supported: {', '.join(XMB_SUPPORTED)}); use moe_group=1"
+            f"layer_major_step: {what} > 1 does not support {name} (supported: {', '.join(XMB_SUPPORTED)}); use {what}=1"
         )
     if any(getattr(m, "_dense_offload", None) is not None for m in model.modules()):
         raise NotImplementedError(
-            "layer_major_step: moe_group > 1 with dense offload: its per-layer hooks would close before the deferred MoE "
-            "block runs; use moe_group=1"
+            f"layer_major_step: {what} > 1 with dense offload: its per-layer hooks would close before the deferred MoE "
+            f"block runs; use {what}=1"
         )
     blocks = [(i, layer, _moe_child(layer)) for i, layer in enumerate(layers)]
     blocks = [(i, layer, child) for i, layer, child in blocks if child is not None]
     if not blocks:
         raise NotImplementedError(
-            "layer_major_step: moe_group > 1, but no decoder layer holds an expert block it can defer (an ExpertsLoRA or a "
-            "fused expert stack); use moe_group=1"
+            f"layer_major_step: {what} > 1, but no decoder layer holds an expert block it can defer (an ExpertsLoRA or a "
+            f"fused expert stack); use {what}=1"
         )
     hooked = [i for i, layer, child in blocks if _hooked(layer) or _hooked(layer._modules[child])]
     if hooked:
         raise NotImplementedError(
-            f"layer_major_step: moe_group > 1 with forward hooks on decoder layer(s) {hooked} or their MoE block: under the "
+            f"layer_major_step: {what} > 1 with forward hooks on decoder layer(s) {hooked} or their MoE block: under the "
             "split a layer hook sees the layer's output without the block's, and a block hook sees one call per group; "
-            "use moe_group=1"
+            f"use {what}=1"
         )
+    if what == "route_group":
+        whole = [i for i, layer, child in blocks if _moe_child(layer._modules[child]) is None]
+        if whole:
+            raise NotImplementedError(
+                f"layer_major_step: route_group > 1: the MoE block of decoder layer(s) {whole} holds its expert stack itself, "
+                "not in a child module, so its router cannot run apart from its experts; use route_group=1"
+            )
 
 
 def _moe_child(layer):
@@ -309,9 +347,90 @@ def _grouped(layer, i, group, child):
     return (outs,) if torch.is_tensor(outs) else tuple(outs)
 
 
+class _DeferredExperts(torch.nn.Module):
+    """Stands in for an MoE block's experts while the layer runs one micro-batch: records the call (the block's rows, their
+    routes and weights) and returns negative zeros, so the layer returns its residual bit for bit."""
+
+    def __init__(self):
+        super().__init__()
+        self.calls = []
+
+    def forward(self, hidden_states, top_k_index, top_k_weights):
+        self.calls.append((hidden_states, top_k_index, top_k_weights))
+        return torch.full_like(hidden_states, -0.0)
+
+
+def _checkpoint_answered(layer, i, state, first):
+    """Micro-batch ``state`` through ``layer``'s own checkpointed call, whose first run returns ``first()`` instead of
+    running the layer; its recompute is the layer's, untouched. The graph is the one the plain call makes."""
+    ckpt = layer._gradient_checkpointing_func
+
+    def answered(run, *args, **kwargs):
+        done = []
+
+        def unit(*a, **k):
+            if done:
+                return run(*a, **k)
+            done.append(True)
+            if torch.is_grad_enabled():
+                raise NotImplementedError(
+                    f"layer_major_step: route_group > 1: layer {i}'s gradient checkpoint is not reentrant, so its first run "
+                    "builds the graph its backward uses and cannot be answered from the shared pass. e4b's own checkpoint "
+                    "(E4B_CKPT_OFFLOAD unset, reentrant or 1, under enable_fast_train) is; or use route_group=1"
+                )
+            return first()
+        return ckpt(unit, *args, **kwargs)
+
+    layer._gradient_checkpointing_func = answered
+    try:
+        return state[1](layer, i, state[0])
+    finally:
+        layer._gradient_checkpointing_func = ckpt
+
+
+def _shared_routes(layer, i, group, child):
+    """One ``route_group`` of micro-batches through layer ``i``: each one's layer forward with its experts deferred, then
+    each one's experts on its own rows, their dispatch plans built together. Returns the group's outputs."""
+    block = layer._modules[child]
+    name, stub = _moe_child(block), _DeferredExperts()
+    experts = block._modules[name]
+    ckpt = bool(getattr(layer, "gradient_checkpointing", False) and layer.training and torch.is_grad_enabled())
+    had = "gradient_checkpointing" in layer.__dict__
+    saved = layer.__dict__.get("gradient_checkpointing")
+    block._modules[name] = stub
+    layer.gradient_checkpointing = False          # the checkpoint is taken below, around the layer's own call
+    try:
+        with torch.no_grad() if ckpt else contextlib.nullcontext():      # as a reentrant checkpoint's first run
+            mids = [call(layer, i, h) for h, call in group]
+    finally:
+        block._modules[name] = experts
+        if had:
+            layer.gradient_checkpointing = saved
+        else:
+            del layer.gradient_checkpointing
+    calls = stub.calls
+    if len(calls) != len(group):
+        raise LayerMajorDriftError(
+            f"layer_major_step: route_group > 1: layer {i}'s forward called its experts {len(calls)} time(s) for "
+            f"{len(group)} micro-batch(es), not once each; this transformers version's MoE block is not the one the split reads"
+        )
+
+    def finish(m):
+        (rows, routes, weights), mid = calls[m], mids[m]
+        calls[m] = mids[m] = None                 # the group's tensors go one micro-batch at a time
+        return mid + experts(rows, routes, weights).view(mid.shape)      # the layer's own `residual + block(...)`
+
+    with shared_builds([c[1] for c in calls]):
+        if not ckpt:
+            return [finish(m) for m in range(len(group))]
+        return [_checkpoint_answered(layer, i, s, functools.partial(finish, m)) for m, s in enumerate(group)]
+
+
 def _layers(inner, cfg, states, group, split):
     """Every micro-batch through every decoder layer, layer by layer. ``split`` False: each micro-batch's layer call, as the
-    model's forward makes it. ``split`` True: a layer with an expert block runs groups of ``group`` micro-batches."""
+    model's forward makes it. ``split`` True: a layer with an expert block runs groups of ``group`` micro-batches
+    (``moe_group``); ``split`` :data:`ROUTES`: it shares their route plans only (``route_group``)."""
+    run = _shared_routes if split == ROUTES else _grouped
     for i, layer in enumerate(inner.layers[: cfg.num_hidden_layers]):
         child = _moe_child(layer) if split else None
         if child is None:
@@ -320,7 +439,7 @@ def _layers(inner, cfg, states, group, split):
             continue
         for j in range(0, len(states), group):
             grp = states[j:j + group]
-            for s, out in zip(grp, _grouped(layer, i, grp, child)):
+            for s, out in zip(grp, run(layer, i, grp, child)):
                 s[0] = out
 
 
@@ -338,7 +457,7 @@ def _forward(model, inner, cfg, batches, handles, group, split):
     return losses
 
 
-def layer_major_step(model, batches, weights, handles=None, moe_group=1):
+def layer_major_step(model, batches, weights, handles=None, moe_group=1, route_group=1):
     """One accumulation step, layer-major. Returns the micro-batch losses (detached), after the backward.
 
     ``batches``: one dict per micro-batch with ``input_ids``, ``labels`` and optionally ``attention_mask`` (as the stock
@@ -354,6 +473,13 @@ def layer_major_step(model, batches, weights, handles=None, moe_group=1):
     ``len(batches)``, a class outside :data:`XMB_SUPPORTED`, dense offload, no layer with an expert block to defer, and
     forward hooks on a decoder layer or its MoE block.
 
+    ``route_group``: micro-batches per routing read (shared route plans; module docstring). ``1``, the default, is the path
+    above, call for call. ``g > 1`` keeps every product of ``moe_group=1`` as it is and builds ``g`` micro-batches' expert
+    dispatch plans together, so its losses and gradients are ``moe_group=1``'s bytes; it does nothing for experts that are
+    not under ``enable_fast_train`` (it warns). The first such step of a model runs ``M + 1`` extra forwards, once. Refused:
+    what ``moe_group`` refuses, ``moe_group > 1`` beside it, a block that is not a router beside one expert module, and a
+    layer whose gradient checkpoint is not reentrant.
+
     Backward prefetch (``E4B_BACKWARD_PREFETCH``, ``engines/offload.py``) and the backward index cache
     (``E4B_BACKWARD_INDEX_CACHE``, read when the step starts; ``engines/index_cache.py``) are on by default for a step
     whose experts are offloaded (a resident step keeps the path above):
@@ -367,10 +493,16 @@ def layer_major_step(model, batches, weights, handles=None, moe_group=1):
     if len(batches) != len(weights):
         raise ValueError(f"layer_major_step: {len(batches)} micro-batches but {len(weights)} weights")
     g = _moe_group(moe_group, len(batches))
+    routes = _moe_group(route_group, len(batches), "route_group")
     inner = model.model
     cfg = inner.config
+    if g > 1 and routes > 1:
+        raise ValueError(f"layer_major_step: moe_group={g} with route_group={routes}: a grouped dispatch already builds one "
+                         "plan per group; set one of them")
     if g > 1:
         _refuse_xmb(model, inner.layers[: cfg.num_hidden_layers])
+    if routes > 1:
+        _refuse_xmb(model, inner.layers[: cfg.num_hidden_layers], "route_group")
     handles = offload_handles(model) if handles is None else list(handles)
     # Backward prefetch and the backward index cache are on by default for a step whose experts are offloaded (lanes
     # BIX #2303, BXS #2307); a resident step keeps its old path at the default, and each flag set off is the path as it
@@ -378,13 +510,15 @@ def layer_major_step(model, batches, weights, handles=None, moe_group=1):
     offloaded = bool(handles)
     with (backward_prefetch_default_scope() if offloaded else contextlib.nullcontext()), \
             index_cache.step_scope(cfg.num_hidden_layers, len(batches), g, default_on=offloaded):
-        return _step(model, inner, cfg, batches, weights, handles, g)
+        return _step(model, inner, cfg, batches, weights, handles, g, routes)
 
 
-def _step(model, inner, cfg, batches, weights, handles, g):
+def _step(model, inner, cfg, batches, weights, handles, g, routes=1):
     """``layer_major_step`` after its refusals: the forward, the first step's guards, the backward."""
-    losses = _forward(model, inner, cfg, batches, handles, g, g > 1)
-    if model not in _VERIFIED or (g > 1 and model not in _XMB_VERIFIED):
+    shared = SHARED_STATS["plans"]
+    losses = (_forward(model, inner, cfg, batches, handles, routes, ROUTES) if routes > 1
+              else _forward(model, inner, cfg, batches, handles, g, g > 1))
+    if model not in _VERIFIED or (g > 1 and model not in _XMB_VERIFIED) or (routes > 1 and model not in _ROUTE_VERIFIED):
         with torch.enable_grad():
             stock = [model(**b, use_cache=False).loss.detach() for b in batches]
             again = model(**batches[0], use_cache=False).loss.detach()
@@ -406,6 +540,9 @@ def _step(model, inner, cfg, batches, weights, handles, g):
         else:
             ref = [loss.detach() for loss in losses]
             what = "the reproduced decoder preamble has drifted from this transformers version"
+            if routes > 1:
+                what += (", or route_group's split (the experts deferred, then run per micro-batch) does not match its decoder "
+                         "layer or MoE block")
         bad = [k for k, (got, want) in enumerate(zip(ref, stock)) if not torch.equal(got, want)]
         if bad:
             raise LayerMajorDriftError(
@@ -426,6 +563,12 @@ def _step(model, inner, cfg, batches, weights, handles, g):
                     f"forward's, past the {XMB_WARN_REL:g} at which this warns; rounding in the router moves them far less "
                     "than that on a healthy run. XMB_STATS['guard'] has both", RuntimeWarning, stacklevel=2)
             _XMB_VERIFIED.add(model)
+        if routes > 1:
+            if SHARED_STATS["plans"] == shared:
+                warnings.warn(f"layer_major_step: route_group={routes} shared no dispatch plan: the experts are not on the fused "
+                              "training forward (enable_fast_train), the only one that builds plans, so it saves nothing here",
+                              RuntimeWarning, stacklevel=2)
+            _ROUTE_VERIFIED.add(model)
         _VERIFIED.add(model)
     from .train_determinism import deterministic_backward
     with deterministic_backward():                          # E4B_TRAIN_DETERMINISTIC=1: strict mode for the backward only
