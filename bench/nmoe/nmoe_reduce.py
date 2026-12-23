@@ -25,8 +25,11 @@ MIN_CARD = 30e9             # bytes
 RESERVE, FIRST_S, CUT_S, SLOWER = 300, 1500, 400, 1.5
 FAULTS = (LookupError, TypeError, ValueError, AttributeError, ArithmeticError, OSError)
 
-# The stack SAPI ran on. ``main`` itself is recorded, not pinned: the package tree and its digest are.
-PINS = {k: base.PINS[k] for k in ("tree", "package_sha256", "kernel", "versions")}
+# SAPI's stack, with the package on ``main`` after #2321 (Amendment 1). ``main`` itself is recorded, not pinned: the
+# package tree and its digest are.
+PINS = {"tree": "95f35d24363353ac4e74d829f3c0d3f00df58cfd",
+        "package_sha256": "8b0da24d2bad3b3eaa59a31ea79f9dea1569ae5e73ca63648e841c056af1a462",
+        "kernel": base.PINS["kernel"], "versions": base.PINS["versions"]}
 ORIGINAL = {"revision": base.PINS["revision"], "config_sha256": base.PINS["config_sha256"]}
 NESTED = {"revision": "35e0a8a96bf752ec1561c733b9957d01b01a6b6b",
           "config_sha256": "391def4a2c1a1c348eb9d2022871eac50e1d2f8c4025598a7b55acbeb0258d3c"}
