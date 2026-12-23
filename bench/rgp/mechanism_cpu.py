@@ -295,6 +295,8 @@ def against(ref, got):
         res.append({"decisions": dec, "slots": slots, "own": own,
                     "losses_equal": a["losses"] == b["losses"], "max_loss_gap": max(abs(x - y) for x, y in zip(a["losses"], b["losses"])),
                     "grads_equal": all(torch.equal(a["grads"][n], b["grads"][n]) for n in a["grads"]),
+                    "grads_differ": {k: sum(k in n and not torch.equal(a["grads"][n], b["grads"][n]) for n in a["grads"])
+                                     for k in ("lora_A", "lora_B")},
                     "adapters_equal": a["adapters"] == b["adapters"],
                     "products_equal": all([p for p in a["products"] if p[0] == f] == [p for p in b["products"] if p[0] == f]
                                           for f in FAMILIES)})
@@ -348,6 +350,8 @@ def main():
         for k in ("decisions", "slots", "own"):
             c[k + "_by_step"] = [[s[k] for s in r] for r in runs]
         c["max_loss_gap"] = max(s["max_loss_gap"] for r in runs for s in r)
+        c["step0_losses_equal"] = [r[0]["losses_equal"] for r in runs]      # the first step, before any update: what differs there
+        c["step0_grads_differ"] = [r[0]["grads_differ"] for r in runs]      # is the cause of everything after it
         for k in ("losses_equal", "grads_equal", "adapters_equal", "products_equal"):
             c[k] = all(s[k] for r in runs for s in r)
         rep["cells"].append(c)

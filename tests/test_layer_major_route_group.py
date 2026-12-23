@@ -136,6 +136,60 @@ def test_a_second_step_into_live_gradients_is_the_same_bytes(ckpt):  # noqa: F81
     tds._same_bytes(_step(model, zero=False, route_group=M), want)
 
 
+@pytest.mark.parametrize("opts", [(), ("reuse",)], ids="+".join)
+def test_backward_prefetch_at_its_default_copies_the_same_layers(ckpt, monkeypatch, opts):  # noqa: F811
+    """Backward prefetch as it ships (on; this file's fixture sets it off elsewhere): the same host-to-device copies, of the
+    same layers in the same order, forward and backward. The index cache's default: tests/test_route_group_index_cache.py."""
+    from experts4bit_qlora.engines import offload
+    monkeypatch.delenv("E4B_BACKWARD_PREFETCH")
+    copies, real = [], offload._ExpertOffload._copy_home_to_device
+
+    def copied(self, policy="sync"):
+        copies.append((id(self), policy, torch.is_grad_enabled()))
+        return real(self, policy)
+    monkeypatch.setattr(offload._ExpertOffload, "_copy_home_to_device", copied)
+    if opts:
+        monkeypatch.setenv("E4B_ROUTE_PLAN_REUSE", "1")
+    model = tds._load(ckpt)
+    _step(model), _step(model, route_group=M)
+    offload.reset_backward_prefetch_stats(), copies.clear()
+    want, one, plain = _step(model), dict(offload.BPF_STATS), list(copies)
+    offload.reset_backward_prefetch_stats(), copies.clear()
+    tds._same_bytes(_step(model, route_group=M), want)
+    assert dict(offload.BPF_STATS) == one and one["consumed"] > 0
+    assert copies == plain and {grad for *_, grad in plain} == {False, True}
+
+
+@pytest.mark.parametrize("reuse", [False, True])
+def test_a_backward_on_another_thread_is_the_same_bytes(ckpt, monkeypatch, reads, reuse):  # noqa: F811
+    """On a card the engine runs the backward, and so every recompute, on the device's thread; a CPU's runs on the caller's.
+    The share is the forward thread's own state, so the recompute must build or reuse its plans without it."""
+    import threading
+    if reuse:
+        monkeypatch.setenv("E4B_ROUTE_PLAN_REUSE", "1")
+    model = tds._load(ckpt)
+    _step(model), _step(model, route_group=M)
+    want, real, ran = _step(model), torch.Tensor.backward, []
+
+    def on_a_thread(self, *a, **kw):
+        def run():
+            try:
+                ran.append(real(self, *a, **kw))
+            except BaseException as e:                                # the thread's own; raised again below
+                ran.append(e)
+        t = threading.Thread(target=run)
+        t.start()
+        t.join()
+        if isinstance(ran[-1], BaseException):
+            raise ran[-1]
+    monkeypatch.setattr(torch.Tensor, "backward", on_a_thread)
+    reads.clear()
+    route_plan.reset_route_plan_reuse()
+    tds._same_bytes(_step(model, route_group=M), want)
+    assert ran == [None] and len(reads) == N_LAYERS + (0 if reuse else N_LAYERS * M)
+    assert route_plan.SHARED_STATS == {"builds": N_LAYERS, "plans": N_LAYERS * M} and route_plan.live_plan_count() == 0
+
+
 @pytest.mark.parametrize("family", ["qwen3", "olmoe", "mixtral"])
 @pytest.mark.parametrize("kind", ["reentrant", "nockpt"])
 def test_other_families_and_no_checkpoint(family, kind):

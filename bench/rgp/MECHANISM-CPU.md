@@ -6,10 +6,12 @@ of the speed can be had without it. **It is a mechanism check on a tiny model on
 
 ## The finding
 
-1. **Any grouping that merges the experts' products changes a training run, even if every kernel gave a row the same bits at
+1. **In this model, merging the experts' products changes the training run even where every kernel gives a row the same bits at
    every batch size.** The adapters' gradient becomes one sum over the group's rows instead of `g` partial sums added in turn,
-   and those round differently. The first step's routes agree; from the second step the adapters differ and routes follow.
-2. **Routing each micro-batch on its own (arm C), or an fp32 router (arm E), removes the router's share only.** Neither makes a
+   and those round differently. The first step's routes and losses agree and every `lora_B` gradient differs (`lora_A`'s are zero
+   until `lora_B` moves; `step0_grads_differ` in the JSON). From the second step the adapters differ and routes follow. Any such
+   grouping merges that sum, but how far it moves a run was read here only.
+2. **Routing each micro-batch on its own (arm C), or an fp32 router (arm E), removes the router's share only.** Neither made the
    merged dispatch exact.
 3. **Sharing only the routing read (arm D) changes nothing.** Every loss, gradient, adapter and matrix product was the same
    bytes as the ungrouped run's in every cell, with 15 host reads a step in place of 24 on this three-layer model.
@@ -64,6 +66,9 @@ repeated here. Those lanes license no attribution to a channel.
 Open, and only a card can answer: whether `route_group` is byte-identical there (its tests bind the operations, not a GPU's
 kernels), how much of `moe_group`'s speed it keeps, and the size of each channel after the first step.
 
+Scope of the counts: one tiny model, one set of batches, three emulated shape rules. They show that a route can move, not how
+often one does.
+
 ## Reproduce
 
 ```bash
@@ -71,4 +76,4 @@ python bench/rgp/mechanism_cpu.py --steps 4 --seeds 3 --out mechanism_cpu.json
 ```
 
 `mechanism_cpu.json` beside this file is that run (torch 2.16.0 CPU, transformers 5.27.1, Linux aarch64; about 4 minutes on
-two cores).
+two idle cores).

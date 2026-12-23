@@ -86,6 +86,9 @@ micro-batches at a time:
 - Supported and refused as ``moe_group``, plus: a block whose experts are not one child module; a checkpointed layer whose
   checkpoint function is not reentrant (its first run builds the graph the backward uses; e4b's own, the default under
   ``enable_fast_train``, is reentrant). Not combined with ``moe_group > 1``.
+- Random draws inside a layer: dropout and router jitter are refused. A layer that draws some other way recomputes with other
+  numbers than its forward used, here as under ``moe_group``, because the forward no longer runs inside the checkpoint that
+  would replay them. The first step's guard refuses such a model; one changed after that step is not checked again.
 """
 from __future__ import annotations
 
@@ -281,7 +284,7 @@ def _moe_child(layer):
     from .moe_keep import _holds_experts
     names = [n for n, c in layer.named_children() if _holds_experts(c)]
     if len(names) > 1:
-        raise NotImplementedError(f"layer_major_step: moe_group > 1 found {len(names)} expert blocks in one layer ({names})")
+        raise NotImplementedError(f"layer_major_step: moe_group or route_group > 1 found {len(names)} expert blocks in one layer ({names})")
     return names[0] if names else None
 
 

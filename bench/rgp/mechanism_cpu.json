@@ -40,6 +40,15 @@
     ]
    ],
    "max_loss_gap": 0.0,
+   "step0_losses_equal": [
+    true
+   ],
+   "step0_grads_differ": [
+    {
+     "lora_A": 0,
+     "lora_B": 0
+    }
+   ],
    "losses_equal": true,
    "grads_equal": true,
    "adapters_equal": true,
@@ -75,6 +84,15 @@
     ]
    ],
    "max_loss_gap": 0.0006656646728515625,
+   "step0_losses_equal": [
+    true
+   ],
+   "step0_grads_differ": [
+    {
+     "lora_A": 0,
+     "lora_B": 6
+    }
+   ],
    "losses_equal": false,
    "grads_equal": false,
    "adapters_equal": false,
@@ -110,6 +128,15 @@
     ]
    ],
    "max_loss_gap": 0.0006656646728515625,
+   "step0_losses_equal": [
+    true
+   ],
+   "step0_grads_differ": [
+    {
+     "lora_A": 0,
+     "lora_B": 6
+    }
+   ],
    "losses_equal": false,
    "grads_equal": false,
    "adapters_equal": false,
@@ -145,6 +172,15 @@
     ]
    ],
    "max_loss_gap": 0.0,
+   "step0_losses_equal": [
+    true
+   ],
+   "step0_grads_differ": [
+    {
+     "lora_A": 0,
+     "lora_B": 0
+    }
+   ],
    "losses_equal": true,
    "grads_equal": true,
    "adapters_equal": true,
@@ -180,6 +216,15 @@
     ]
    ],
    "max_loss_gap": 0.0,
+   "step0_losses_equal": [
+    true
+   ],
+   "step0_grads_differ": [
+    {
+     "lora_A": 0,
+     "lora_B": 0
+    }
+   ],
    "losses_equal": true,
    "grads_equal": true,
    "adapters_equal": true,
@@ -215,6 +260,15 @@
     ]
    ],
    "max_loss_gap": 0.000759124755859375,
+   "step0_losses_equal": [
+    true
+   ],
+   "step0_grads_differ": [
+    {
+     "lora_A": 0,
+     "lora_B": 6
+    }
+   ],
    "losses_equal": false,
    "grads_equal": false,
    "adapters_equal": false,
@@ -250,6 +304,15 @@
     ]
    ],
    "max_loss_gap": 0.000759124755859375,
+   "step0_losses_equal": [
+    true
+   ],
+   "step0_grads_differ": [
+    {
+     "lora_A": 0,
+     "lora_B": 6
+    }
+   ],
    "losses_equal": false,
    "grads_equal": false,
    "adapters_equal": false,
@@ -285,6 +348,15 @@
     ]
    ],
    "max_loss_gap": 0.0,
+   "step0_losses_equal": [
+    true
+   ],
+   "step0_grads_differ": [
+    {
+     "lora_A": 0,
+     "lora_B": 0
+    }
+   ],
    "losses_equal": true,
    "grads_equal": true,
    "adapters_equal": true,
@@ -356,6 +428,25 @@
     ]
    ],
    "max_loss_gap": 0.0,
+   "step0_losses_equal": [
+    true,
+    true,
+    true
+   ],
+   "step0_grads_differ": [
+    {
+     "lora_A": 0,
+     "lora_B": 0
+    },
+    {
+     "lora_A": 0,
+     "lora_B": 0
+    },
+    {
+     "lora_A": 0,
+     "lora_B": 0
+    }
+   ],
    "losses_equal": true,
    "grads_equal": true,
    "adapters_equal": true,
@@ -427,6 +518,25 @@
     ]
    ],
    "max_loss_gap": 0.0027146339416503906,
+   "step0_losses_equal": [
+    false,
+    false,
+    false
+   ],
+   "step0_grads_differ": [
+    {
+     "lora_A": 0,
+     "lora_B": 6
+    },
+    {
+     "lora_A": 0,
+     "lora_B": 6
+    },
+    {
+     "lora_A": 0,
+     "lora_B": 6
+    }
+   ],
    "losses_equal": false,
    "grads_equal": false,
    "adapters_equal": false,
@@ -498,6 +608,25 @@
     ]
    ],
    "max_loss_gap": 0.0021882057189941406,
+   "step0_losses_equal": [
+    false,
+    false,
+    false
+   ],
+   "step0_grads_differ": [
+    {
+     "lora_A": 0,
+     "lora_B": 6
+    },
+    {
+     "lora_A": 0,
+     "lora_B": 6
+    },
+    {
+     "lora_A": 0,
+     "lora_B": 6
+    }
+   ],
    "losses_equal": false,
    "grads_equal": false,
    "adapters_equal": false,
@@ -569,6 +698,25 @@
     ]
    ],
    "max_loss_gap": 0.0,
+   "step0_losses_equal": [
+    true,
+    true,
+    true
+   ],
+   "step0_grads_differ": [
+    {
+     "lora_A": 0,
+     "lora_B": 0
+    },
+    {
+     "lora_A": 0,
+     "lora_B": 0
+    },
+    {
+     "lora_A": 0,
+     "lora_B": 0
+    }
+   ],
    "losses_equal": true,
    "grads_equal": true,
    "adapters_equal": true,
@@ -640,6 +788,25 @@
     ]
    ],
    "max_loss_gap": 0.0,
+   "step0_losses_equal": [
+    true,
+    true,
+    true
+   ],
+   "step0_grads_differ": [
+    {
+     "lora_A": 0,
+     "lora_B": 0
+    },
+    {
+     "lora_A": 0,
+     "lora_B": 0
+    },
+    {
+     "lora_A": 0,
+     "lora_B": 0
+    }
+   ],
    "losses_equal": true,
    "grads_equal": true,
    "adapters_equal": true,
@@ -711,6 +878,25 @@
     ]
    ],
    "max_loss_gap": 0.001140594482421875,
+   "step0_losses_equal": [
+    false,
+    false,
+    false
+   ],
+   "step0_grads_differ": [
+    {
+     "lora_A": 0,
+     "lora_B": 6
+    },
+    {
+     "lora_A": 0,
+     "lora_B": 6
+    },
+    {
+     "lora_A": 0,
+     "lora_B": 6
+    }
+   ],
    "losses_equal": false,
    "grads_equal": false,
    "adapters_equal": false,
@@ -782,6 +968,25 @@
     ]
    ],
    "max_loss_gap": 0.001140594482421875,
+   "step0_losses_equal": [
+    false,
+    false,
+    false
+   ],
+   "step0_grads_differ": [
+    {
+     "lora_A": 0,
+     "lora_B": 6
+    },
+    {
+     "lora_A": 0,
+     "lora_B": 6
+    },
+    {
+     "lora_A": 0,
+     "lora_B": 6
+    }
+   ],
    "losses_equal": false,
    "grads_equal": false,
    "adapters_equal": false,
@@ -853,6 +1058,25 @@
     ]
    ],
    "max_loss_gap": 0.0,
+   "step0_losses_equal": [
+    true,
+    true,
+    true
+   ],
+   "step0_grads_differ": [
+    {
+     "lora_A": 0,
+     "lora_B": 0
+    },
+    {
+     "lora_A": 0,
+     "lora_B": 0
+    },
+    {
+     "lora_A": 0,
+     "lora_B": 0
+    }
+   ],
    "losses_equal": true,
    "grads_equal": true,
    "adapters_equal": true,
@@ -924,6 +1148,25 @@
     ]
    ],
    "max_loss_gap": 0.002560138702392578,
+   "step0_losses_equal": [
+    false,
+    false,
+    false
+   ],
+   "step0_grads_differ": [
+    {
+     "lora_A": 0,
+     "lora_B": 6
+    },
+    {
+     "lora_A": 0,
+     "lora_B": 6
+    },
+    {
+     "lora_A": 0,
+     "lora_B": 6
+    }
+   ],
    "losses_equal": false,
    "grads_equal": false,
    "adapters_equal": false,
@@ -995,6 +1238,25 @@
     ]
    ],
    "max_loss_gap": 0.0018758773803710938,
+   "step0_losses_equal": [
+    true,
+    true,
+    true
+   ],
+   "step0_grads_differ": [
+    {
+     "lora_A": 0,
+     "lora_B": 6
+    },
+    {
+     "lora_A": 0,
+     "lora_B": 6
+    },
+    {
+     "lora_A": 0,
+     "lora_B": 6
+    }
+   ],
    "losses_equal": false,
    "grads_equal": false,
    "adapters_equal": false,
@@ -1066,6 +1328,25 @@
     ]
    ],
    "max_loss_gap": 0.0009899139404296875,
+   "step0_losses_equal": [
+    true,
+    true,
+    true
+   ],
+   "step0_grads_differ": [
+    {
+     "lora_A": 0,
+     "lora_B": 6
+    },
+    {
+     "lora_A": 0,
+     "lora_B": 6
+    },
+    {
+     "lora_A": 0,
+     "lora_B": 6
+    }
+   ],
    "losses_equal": false,
    "grads_equal": false,
    "adapters_equal": false,
@@ -1137,6 +1418,25 @@
     ]
    ],
    "max_loss_gap": 0.0009899139404296875,
+   "step0_losses_equal": [
+    true,
+    true,
+    true
+   ],
+   "step0_grads_differ": [
+    {
+     "lora_A": 0,
+     "lora_B": 6
+    },
+    {
+     "lora_A": 0,
+     "lora_B": 6
+    },
+    {
+     "lora_A": 0,
+     "lora_B": 6
+    }
+   ],
    "losses_equal": false,
    "grads_equal": false,
    "adapters_equal": false,
@@ -1208,6 +1508,25 @@
     ]
    ],
    "max_loss_gap": 0.0013918876647949219,
+   "step0_losses_equal": [
+    false,
+    false,
+    false
+   ],
+   "step0_grads_differ": [
+    {
+     "lora_A": 0,
+     "lora_B": 6
+    },
+    {
+     "lora_A": 0,
+     "lora_B": 6
+    },
+    {
+     "lora_A": 0,
+     "lora_B": 6
+    }
+   ],
    "losses_equal": false,
    "grads_equal": false,
    "adapters_equal": false,
@@ -1279,6 +1598,25 @@
     ]
    ],
    "max_loss_gap": 0.0013918876647949219,
+   "step0_losses_equal": [
+    false,
+    false,
+    false
+   ],
+   "step0_grads_differ": [
+    {
+     "lora_A": 0,
+     "lora_B": 6
+    },
+    {
+     "lora_A": 0,
+     "lora_B": 6
+    },
+    {
+     "lora_A": 0,
+     "lora_B": 6
+    }
+   ],
    "losses_equal": false,
    "grads_equal": false,
    "adapters_equal": false,
@@ -1350,6 +1688,25 @@
     ]
    ],
    "max_loss_gap": 0.00133514404296875,
+   "step0_losses_equal": [
+    false,
+    false,
+    false
+   ],
+   "step0_grads_differ": [
+    {
+     "lora_A": 0,
+     "lora_B": 6
+    },
+    {
+     "lora_A": 0,
+     "lora_B": 6
+    },
+    {
+     "lora_A": 0,
+     "lora_B": 6
+    }
+   ],
    "losses_equal": false,
    "grads_equal": false,
    "adapters_equal": false,
@@ -1421,11 +1778,30 @@
     ]
    ],
    "max_loss_gap": 0.00133514404296875,
+   "step0_losses_equal": [
+    false,
+    false,
+    false
+   ],
+   "step0_grads_differ": [
+    {
+     "lora_A": 0,
+     "lora_B": 6
+    },
+    {
+     "lora_A": 0,
+     "lora_B": 6
+    },
+    {
+     "lora_A": 0,
+     "lora_B": 6
+    }
+   ],
    "losses_equal": false,
    "grads_equal": false,
    "adapters_equal": false,
    "products_equal": false
   }
  ],
- "seconds": 254.3
+ "seconds": 373.5
 }
