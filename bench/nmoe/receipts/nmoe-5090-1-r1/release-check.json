@@ -1,0 +1,17 @@
+{
+ "authors_kept_ids_sha256": "2536bcacab8ff01ef632899aaaf94dfd197bcc08196db05b2c91b863a8a91ce0",
+ "kept_ids_sha256": "2536bcacab8ff01ef632899aaaf94dfd197bcc08196db05b2c91b863a8a91ce0",
+ "layers": 40,
+ "lowest_router_cosine": 0.9994465708732605,
+ "most_an_expert_slice_moved": 0.014936420135200024,
+ "order_sha256": "b8761b9bfcae0899f6cfef09bb6ebd6d957d15727e9ff62b743dbb7479c51468",
+ "published": {
+  "different": [],
+  "files": 53,
+  "revision": "35e0a8a96bf752ec1561c733b9957d01b01a6b6b",
+  "weights": 42,
+  "weights_missing": []
+ },
+ "router_rows": 10240,
+ "router_rows_nearest_same_row": 10240
+}
