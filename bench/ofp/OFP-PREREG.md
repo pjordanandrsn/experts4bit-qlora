@@ -77,7 +77,8 @@ One process, one load. One step of each arm at the shortest length, with the opt
 one-time guards and the lazy workspaces exist before any cell. Then, for 256, 512, 1,024 and 2,048 tokens a row (512 to 4,096 a
 micro-batch) in ascending order, and for each arm in the table's order: evict every layer, empty the allocator's cache, reset
 the peak counters, one step with its optimizer update. Rows are the data slice's encoded rows laid end to end and cut to exact
-length, so there is no padding. The estimate is computed before the step, for the card's compute capability and torch release.
+length, so there is no padding, and part P repeats none; with the registered tokenizer each micro-batch holds at least 380
+supervised tokens. The estimate is computed before the step, for the card's compute capability and torch release.
 
 Three estimates are compared with `requested_bytes.all.peak`:
 

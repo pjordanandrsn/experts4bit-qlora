@@ -105,14 +105,18 @@ def read_rows(path, want_sha=None):
 
 def packed(encoded, row_tokens, n_batches, mb_rows=P.MB_ROWS):
     """``n_batches`` micro-batches of ``mb_rows`` rows of exactly ``row_tokens`` tokens: the encoded rows laid end to end
-    (their labels with them), repeated when the slice is shorter. No padding, so tokens per micro-batch is exact."""
+    (their labels with them), repeated when the slice is shorter. No padding, so tokens per micro-batch is exact. A micro-batch
+    without a supervised token would have a NaN loss, so it is refused."""
     ids = [t for r in encoded for t in r[0]]
     lbl = [t for r in encoded for t in r[1]]
     need = row_tokens * mb_rows * n_batches
     k = -(-need // len(ids))
     ids, lbl = (ids * k)[:need], (lbl * k)[:need]
     rows = [(ids[i:i + row_tokens], lbl[i:i + row_tokens]) for i in range(0, need, row_tokens)]
-    return [rows[i:i + mb_rows] for i in range(0, len(rows), mb_rows)]
+    out = [rows[i:i + mb_rows] for i in range(0, len(rows), mb_rows)]
+    if not all(any(t != -100 for _, labels in mb for t in labels[1:]) for mb in out):
+        raise SystemExit(f"OFP REFUSED: a packed micro-batch of {row_tokens}-token rows has no supervised token")
+    return out
 
 
 def tokens_of(mbs):

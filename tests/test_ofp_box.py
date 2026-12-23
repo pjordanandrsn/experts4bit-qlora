@@ -55,7 +55,8 @@ if rc == 0 and a[0] in f["dress"]:                      # a CPU record given a c
     d["smoke"] = False
     if a[0] == "ofp_peak.py":
         d["device_total"] = 32 * 10 ** 9
-        for c in d["cells"]:
+        for c in d["cells"]:                            # run at an eighth of the registered lengths, to be quick on a CPU
+            c["tokens"], c["row_tokens"] = 8 * c["tokens"], 8 * c["row_tokens"]
             c["estimate"] = {{k: v + 10 ** 9 for k, v in c["estimate"].items()}}
             c["measured"].update(peak_requested=9 * 10 ** 8, peak_alloc=9 * 10 ** 8 + 4096, peak_reserved=10 ** 9)
     else:
@@ -206,9 +207,9 @@ def test_a_clean_run(tmp_path):
 
 
 def test_rehearse_the_whole_box(tmp_path, tiny):  # noqa: F811
-    """The real scripts and the real reducer from the box's flat folder. Part P runs at its registered lengths. The CPU records
-    are then given a card's fields, so that they pass the gate; without that the box stops after part P."""
-    scripts = {"ofp_peak.py": ["--smoke"], "ofp_sustain.py": ["--smoke", "--steps", "16", "--packed-row", "32"]}
+    """The real scripts and the real reducer from the box's flat folder, at short lengths. The CPU records are then given a
+    card's fields and the registered lengths, so that they pass the gate; without that the box stops after part P."""
+    scripts = {"ofp_peak.py": ["--smoke", "--rows", "32", "64", "128", "256"], "ofp_sustain.py": ["--smoke", "--steps", "16", "--packed-row", "32"]}
     kw = {"data": (tiny / "data.json").read_text(), "snap": str(tiny / "tiny"), "canned": {}, "extra": scripts}
     got, w, _, text = sandbox(tmp_path, dress=list(scripts), **kw)
     assert got == 0, text + (w / "logs" / "peak.log").read_text()[-2000:]

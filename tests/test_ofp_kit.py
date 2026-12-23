@@ -363,11 +363,27 @@ def test_levers_and_arms(monkeypatch):
     assert C.arms_here(("stock_full", "stock_exact")) == (["stock_full"], ["stock_exact"])
 
 
+def test_the_box_runs_the_registered_sizes():
+    """The box script passes no size, so the scripts' defaults are what runs; they are the reducer's."""
+    import ofp_peak
+    import ofp_sustain
+    run, long = (open(os.path.join(OFP, f)).read() for f in ("ofp_run.sh", "ofp_sustain.py"))
+    assert not re.search(r"--(rows|steps|cycle|packed-row|smoke)\b", run)
+    assert tuple(R.MB_ROWS * r for r in ofp_peak.ROW_TOKENS) == R.P_TOKENS and C.P.MB_ROWS == R.MB_ROWS
+    assert set(R.P_ARMS) == set(ofp_peak.PEAK_ARMS) - {"stock_exact"} and ofp_sustain.CYCLE == R.LONG_CYCLE
+    assert f'"--steps", type=int, default={R.LONG_STEPS})' in long
+
+
 def test_split_wall_and_packing():
     iv = [(0, 4 * GB, False), (2 * GB, 6 * GB, True)]                                  # a copy overlapped by a kernel
     assert ofp_sustain.split_wall(iv, 10.0) == {"kernel_s": 4.0, "copy_only_s": 2.0, "idle_s": 4.0}
     mbs = C.packed([([1, 2, 3], [-100, 2, 3])], 4, 3)
     assert C.tokens_of(mbs) == [8, 8, 8] and mbs[0][0] == ([1, 2, 3, 1], [-100, 2, 3, -100])
+    prompt = [([1] * 40, [-100] * 40), ([2] * 8, [2] * 8)]
+    assert len(C.packed(prompt, 24, 1)) == 1
+    for rows, n in ((prompt, 8), ([([1, 2], [1, -100])], 1)):       # all prompt; and a label only where no token predicts it
+        with pytest.raises(SystemExit, match="no supervised token"):
+            C.packed(rows, n, 1)
 
 
 # ------------------------------------------------------------------------------------------------- the rehearsal --
@@ -384,7 +400,7 @@ def tiny(tmp_path_factory):
     r, w = random.Random(3), "the cat sat on a mat and ran to town for some bread".split()
     (d / "data.json").write_text(json.dumps([{"instruction": " ".join(r.choice(w) for _ in range(r.randint(3, 9))), "input": "",
                                               "output": " ".join(r.choice(w) for _ in range(r.randint(3, 14)))}
-                                             for _ in range(60)]))
+                                             for _ in range(140)]))          # 128 fill the 16 steps
     return d
 
 
