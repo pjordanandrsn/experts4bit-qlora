@@ -112,10 +112,10 @@ A cell is read only if it is recorded once, under one arm name and one length th
 and a finite loss, and its three peaks (requested, allocated, reserved) are positive whole numbers in that order, none above the
 card's memory, the requested one above one staged layer (339,738,624 B) and at least 0.9 of the allocated one. A cell holds
 exactly one of a measurement, an out-of-memory error, or the reason it was skipped. The error counts only as PyTorch's own whole
-message, with the size it tried to allocate, the size it had allocated and the size it held unused, and only if the three come to
-at least 0.9 of the card's memory: otherwise something else had the rest, and nothing is said about the estimate. If anything is
-skipped before the first such error, or anything but skipped after it, or a record with one does not list every cell in the
-script's order, no cell is read.
+message about this card (its stated capacity is the recorded one, to the message's two decimals), with the size it tried to
+allocate, the size it had allocated and the size it held unused, and only if the three come to at least 0.9 of the card's memory:
+otherwise something else had the rest, and nothing is said about the estimate. If anything is skipped before the first such error,
+or anything but skipped after it, or a record with one does not list every cell in the script's order, no cell is read.
 
 **Part S starts only if part P is whole.** Otherwise the box stops with code 30.
 

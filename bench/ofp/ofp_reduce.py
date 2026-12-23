@@ -28,7 +28,8 @@ UNREAD = "no binding record"
 SHARE = 0.9
 UNITS = {"bytes": 1, "KiB": 1 << 10, "MiB": 1 << 20, "GiB": 1 << 30}
 _SIZE = r"(\d+(?:\.\d+)?) (bytes|KiB|MiB|GiB)"
-OOM = re.compile(rf"CUDA out of memory\. Tried to allocate {_SIZE}\. .*Of the allocated memory {_SIZE} is allocated by PyTorch, "
+OOM = re.compile(rf"CUDA out of memory\. Tried to allocate {_SIZE}\. GPU 0 has a total capacity of {_SIZE} of which "
+                 rf".*Of the allocated memory {_SIZE} is allocated by PyTorch, "
                  rf".*?and {_SIZE} is reserved by PyTorch but unallocated", re.S)
 #: the estimates registered in OFP-PREREG.md, bytes, by tokens: shipped (every arm), terms (lm1, lm4), group (lm4); lm1's group is
 #: its terms. Computed with PR 2319 on grouped-nf4-gemm 0.52.0 (ofp_common.release_priced) and CUBLAS_WORKSPACE_CONFIG=:4096:8,
@@ -219,13 +220,13 @@ def q1_where(rec):
 
 def oom_bytes(text, total):
     """What PyTorch had allocated plus the request that failed, from the allocator's own message. None for any other text, for one
-    about a smaller or larger card, and when those two and what PyTorch held unused come to under ``SHARE`` of it: something else
-    had the rest."""
+    about a card of another size (the message rounds it to two decimals), and when those two and what PyTorch held unused come to
+    under ``SHARE`` of the card: something else had the rest."""
     m = OOM.match(text) if type(text) is str else None
     if not m:
         return None
-    tried, held, unused = (float(m[i]) * UNITS[m[i + 1]] for i in (1, 3, 5))
-    return tried + held if held + unused <= total and tried + held + unused >= SHARE * total else None
+    tried, card, held, unused = (float(m[i]) * UNITS[m[i + 1]] for i in (1, 3, 5, 7))
+    return tried + held if abs(card - total) < 0.01 * UNITS[m[4]] and held + unused <= total and tried + held + unused >= SHARE * total else None
 
 
 def state(c, total):

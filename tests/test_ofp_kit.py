@@ -324,11 +324,15 @@ def test_q2_out_of_memory():
     assert verdicts(scraps) == {"shipped": "SHORT", "terms": "UNTESTED", "group": "UNTESTED"} and p_gate(scraps) == "OK"
     assert R.q2_peak(scraps)["terms"]["unread"] == ["lm4@4096"]
     others = OOM.format("2.00", "10.00", "1.00 GiB").replace("Including", "Process 77 has 14.62 GiB memory in use. Including")
-    for text in (others, "out of memory", OURS[:250]):
+    other_card = [OURS.replace("29.80 GiB", x) for x in ("79.00 GiB", "23.52 GiB", "29.82 GiB", "29.78 GiB", "29.80 MiB")]
+    for text in (others, "out of memory", OURS[:250], OURS.replace("GPU 0", "GPU 1"), *other_card):
         assert verdicts(rec(text)) == dict.fromkeys(ALL, "UNTESTED") and p_gate(rec(text)).startswith("INCOMPLETE"), text
     for total in (NAN, None, 0, True, 48 * GB, 24 * GB):         # no card size, or another card's
         assert verdicts({**rec(OURS), "device_total": total}) == dict.fromkeys(ALL, "UNTESTED"), total
-    low, high = (next(t for t in range(100) if R.oom_bytes(OOM.format("1.00", t, "0 bytes"), x * GB)) for x in (24, 32))
+    for x in (29.7951, 29.8049):                                # the message rounds the card's size to two decimals
+        assert R.oom_bytes(OURS, round(x * (1 << 30)))
+    low, high = (next(t for t in range(100) if R.oom_bytes(OOM.format("1.00", t, "0 bytes").replace("29.80", f"{x * GB / (1 << 30):.2f}"), x * GB))
+                 for x in (24, 32))
     assert (low, high) == (20, 26)                               # 0.9 of the card, the request included
     assert R.oom_bytes(OOM.format("1.00", "25.00", "900.00 MiB"), 32 * GB) == 26 * (1 << 30)
 
