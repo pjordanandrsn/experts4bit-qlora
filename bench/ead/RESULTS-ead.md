@@ -1,6 +1,7 @@
 # EAD read: with no expert adapter at all, held-out loss was only 0.010 nats worse, so the designs cannot be compared (CANNOT_TELL)
 
-Registered in [`EAD-PREREG.md`](EAD-PREREG.md) (#2242) and run once, on one H100: [`receipts/ead-h100-1-r1/`](receipts/ead-h100-1-r1/README.md).
+Registered in [`EAD-PREREG.md`](EAD-PREREG.md) (#2242) and run once, on one H100: [`receipts/ead-h100-1-r1/`](receipts/ead-h100-1-r1/README.md),
+which also describes the first attempt, a box that never started.
 
 **small: CANNOT_TELL** Expert adapters add too little here to compare them.
 
@@ -17,11 +18,24 @@ Test loss minus own's, on the same 1,024 held-out rows, each at its own best ste
 |---|---|---|---|---|---|---|
 | none | 256 | +0.0100 | not run | not run | +0.0100 | 0.0023 |
 
-- **The control trains 430,080 parameters and own 115,773,440**, 269 times as many. The adapter files are 0.9 MB and 231.6 MB.
+- **Most of what training gains here needs no expert adapter.** Validation loss started at 1.554. Own brought it to 0.949 and the control to
+  0.959, with 269 times fewer trained parameters.
 - **The control needed a large step.** At today's setting for rank 2 (step size 4) its loss on the choice rows was 1.0648. At 256, the
-  largest tried, it was 0.9492, level with own's best of 0.9505. It was still improving there, so its best step may lie beyond 256. On the
+  largest tried, it was 0.9492, level with own's best of 0.9505. It was still improving there, so 0.0100 may even overstate the gap. On the
   test rows it was closer at 64 (+0.0056) than at 256, but the step is chosen on the choice rows alone.
-- **Own's best step size was 16**, inside the grid. Its validation loss fell from 1.554 to 0.949.
+- **Own's best step size was 16**, inside the grid.
+
+## Size and memory
+
+Recorded for each run, at step size 16 here. They decide nothing, and they say nothing about quality.
+
+| design | trained parameters | adapter file, MB | peak memory, GB |
+|---|---|---|---|
+| own | 115,773,440 | 231.6 | 27.1 |
+| small | 7,639,040 | 15.5 | 24.2 |
+| none | 430,080 | 0.9 | 24.1 |
+
+This is why the option stays, opt-in: a shared adapter takes less memory and a smaller file. Its quality is not settled.
 
 ## Every run
 
@@ -49,7 +63,17 @@ attention adapters. "Not scored": a step size that did not beat an earlier one o
 - **That training experts is pointless.** This is loss on short instructions, one model, 50 steps, one draw of the adapters, one learning
   rate. The standard error covers the test rows, not the draw. No task score was read.
 
+## What a later test would need (a note for a proposal, not a claim)
+
+Rule 1 passes only on a task where own clearly beats the control. At this test's standard error the gap must exceed about 0.025 nats.
+
+- **Read own and the control first, and nothing else.** That was 7 of the 8 runs here. If the gap is too small, no design is worth a run.
+- **Give both the same freedom.** Sweep the attention adapters' step size for own too, and go beyond 256 for the control.
+- **Pick a task that attention adapters cannot learn alone.** Short instructions are not one. The SQL and API-call data of
+  [lane SAPI](../sapi/RESULTS-sapi.md) are candidates: held-out loss fell by 0.44 and 0.23 nats there in 200 steps. That lane trained no
+  control, so whether they would pass is unknown.
+
 ## Checked
 
-The verdict and every number in the tables recompute from the receipts (`tests/test_ead_results.py`). A second calculation, sharing no code
+`verdict.json` recomputes from the receipts byte for byte, and so does every number in the tables (`tests/test_ead_results.py`). A second calculation, sharing no code
 with the reducer, gave the same difference and standard error. No default or claim changes.

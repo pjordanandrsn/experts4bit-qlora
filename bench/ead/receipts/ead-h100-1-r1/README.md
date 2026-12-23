@@ -6,7 +6,7 @@ box read. The box ran 8 training runs, read its verdict and exited 0. It stayed 
 proven.
 
 The first id, `ead-h100-1`, was created and did not start: the launch script compared the time limit with a rounded copy of itself and
-refused before anything was installed. It measured nothing. The registration allows this retry.
+refused before anything was installed. It measured nothing. The registration allows this retry. The two boxes together cost USD 3.58.
 
 - `runs/*.json`: every training run with its settings, its steps and the loss of each scored row.
 - `verdict.json`: the box's reading. `stop.json`: why the second question was not started.

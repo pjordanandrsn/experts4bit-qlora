@@ -6,8 +6,6 @@ import json
 import sys
 from pathlib import Path
 
-import pytest
-
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from bench.ead import ead_reduce as R
 
@@ -40,17 +38,10 @@ def run_rows(doc):
     return out
 
 
-def _close(got, want):
-    if isinstance(want, dict):
-        assert got.keys() == want.keys()
-        for k in want:
-            _close(got[k], want[k])
-    elif isinstance(want, list):
-        assert len(got) == len(want)
-        for g, w in zip(got, want, strict=True):
-            _close(g, w)
-    else:
-        assert got == (pytest.approx(want, abs=1e-12) if isinstance(want, float) else want)
+def size_rows(doc):
+    """One row for each design: what it trains, stores and holds in memory, at the first step size."""
+    runs = [(d, doc["runs"].get(R.name(d, R.GRID[0], 1))) for d in ("own", "small", "none")]
+    return [f"| {d} | {R.trained_parameters(d):,} | {r['adapter_mb']:.1f} | {r['peak_gb']:.1f} |" for d, r in runs]
 
 
 def test_the_digests_are_the_files():
@@ -61,9 +52,9 @@ def test_the_digests_are_the_files():
     assert here and sums == here
 
 
-def test_the_verdict_recomputes():
-    want = json.loads((BOX / "verdict.json").read_text())
-    _close(json.loads(json.dumps(R.reduce_dir(BOX))), want)
+def test_the_verdict_recomputes_byte_for_byte():
+    again = json.dumps(R.reduce_dir(BOX), sort_keys=True, indent=1, allow_nan=False) + "\n"     # as ead_run.write does
+    assert again.encode() == (BOX / "verdict.json").read_bytes()
 
 
 def test_the_box_ran_the_registered_commit():
@@ -75,7 +66,7 @@ def test_the_box_ran_the_registered_commit():
 
 def test_the_page_states_the_receipts():
     doc, page = json.loads((BOX / "verdict.json").read_text()), PAGE.read_text()
-    rows = difference_rows(doc) + run_rows(doc)
+    rows = difference_rows(doc) + size_rows(doc) + run_rows(doc)
     assert rows and [r for r in rows if r not in page] == []
     assert page.count("\n| own |") + page.count("\n| small |") + page.count("\n| fixed |") + page.count("\n| none |") == len(rows)
     for q, a in doc["answers"].items():
