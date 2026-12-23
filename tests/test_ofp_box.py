@@ -146,6 +146,7 @@ PEAKS = {"peak_requested": 8 * 10 ** 9, "peak_alloc": 81 * 10 ** 8, "peak_reserv
 
 @pytest.mark.parametrize("rc,peak", [
     (30, lambda: [1, None, None]), (30, lambda: [0, None, None]), (30, lambda: [0, "peak.json", {}]),               # failed; wrote nothing
+    (30, lambda: [1, "peak.json", peak_record()]),                                                     # failed after a whole record
     (30, lambda: [0, "peak.json", {**peak_record(), "cells": []}]), (30, lambda: [0, "peak.json", {**peak_record(), "smoke": True}]),
     (30, lambda: [0, "peak.json", spoil(peak_record(), "cells", binding="stock_full: copies by policy {'routed': 3}")]),       # void
     (30, lambda: [0, "peak.json", spoil(peak_record(), "cells", measured={**PEAKS, "peak_requested": float("nan")})]),
@@ -167,7 +168,8 @@ def test_an_out_of_memory_error_ends_part_p_and_not_the_box(tmp_path):
 
 
 @pytest.mark.parametrize("sustain", [
-    lambda: [1, None, None], lambda: [0, None, None], lambda: [0, "sustain.json", {**long_record(), "binding": ["lm1: copies"]}],
+    lambda: [1, None, None], lambda: [0, None, None], lambda: [1, "sustain.json", long_record()],
+    lambda: [0, "sustain.json", {**long_record(), "binding": ["lm1: copies"]}],
     lambda: [0, "sustain.json", {**long_record(), "long": long_record()["long"][:192]}],
     lambda: [0, "sustain.json", spoil(long_record(), "long", wall_s=-1.0)]])
 def test_part_s_failing_keeps_part_p(tmp_path, sustain):
