@@ -34,13 +34,9 @@ import tempfile
 import time
 import types
 
-os.environ.setdefault("E4B_CHUNKED_LM_LOSS", "0")
-for _v in ("E4B_FUSED_ROPE", "E4B_FUSED_RMSNORM", "E4B_TRAIN_FUSE_QKV"):
-    os.environ.setdefault(_v, "0")
-
-import torch  # noqa: E402
-import transformers as tr  # noqa: E402
-from torch.utils._python_dispatch import TorchDispatchMode  # noqa: E402
+import torch
+import transformers as tr
+from torch.utils._python_dispatch import TorchDispatchMode
 
 N_LAYERS, E, TOP_K, VOCAB, M = 3, 20, 4, 97, 4          # E and R are no other dimension of the model: they name the router's
 R = 6                                                   # and the expert adapters' products in the backward too
@@ -140,7 +136,11 @@ class FrozenCPU(torch.autograd.Function):
 
 
 def install_kernel():
-    """grouped-nf4-gemm's own module with its frozen product replaced; without the package, a per-expert delta loop."""
+    """grouped-nf4-gemm's own module with its frozen product replaced; without the package, a per-expert delta loop. The
+    fused paths that need a card (attention, norm, loss) are set off. Called by a CPU process only: importing this file for
+    :func:`c_unit` changes nothing."""
+    for v in ("E4B_CHUNKED_LM_LOSS", "E4B_FUSED_ROPE", "E4B_FUSED_RMSNORM", "E4B_TRAIN_FUSE_QKV"):
+        os.environ.setdefault(v, "0")
     def gemm(a_cat, packed, absmax, sizes, expert_ids, weights_fn=None, **_):
         return FrozenCPU.apply(a_cat, packed, absmax, sizes, expert_ids, weights_fn)
     try:

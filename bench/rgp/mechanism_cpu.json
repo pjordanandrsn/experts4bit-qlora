@@ -1,0 +1,1431 @@
+{
+ "what": "mechanism check on a CPU; the shape rule is an emulation, so no count is a card's rate",
+ "torch": "2.16.0+cpu",
+ "transformers": "5.27.1",
+ "machine": "aarch64",
+ "adapter_delta": "grouped-nf4-gemm 0.51.0 lora_delta_grouped",
+ "frozen_product": "CPU stand-in",
+ "decisions_per_step": 1248,
+ "slots_per_step": 4992,
+ "steps": 4,
+ "shape_rules": 3,
+ "cells": [
+  {
+   "rule": "native",
+   "router": "bf16",
+   "arm": "A",
+   "host_reads_per_step": 24,
+   "decisions_by_step": [
+    [
+     0,
+     0,
+     0,
+     0
+    ]
+   ],
+   "slots_by_step": [
+    [
+     0,
+     0,
+     0,
+     0
+    ]
+   ],
+   "own_by_step": [
+    [
+     0,
+     0,
+     0,
+     0
+    ]
+   ],
+   "max_loss_gap": 0.0,
+   "losses_equal": true,
+   "grads_equal": true,
+   "adapters_equal": true,
+   "products_equal": true
+  },
+  {
+   "rule": "native",
+   "router": "bf16",
+   "arm": "B",
+   "host_reads_per_step": 6,
+   "decisions_by_step": [
+    [
+     0,
+     16,
+     11,
+     15
+    ]
+   ],
+   "slots_by_step": [
+    [
+     0,
+     16,
+     11,
+     15
+    ]
+   ],
+   "own_by_step": [
+    [
+     0,
+     0,
+     0,
+     0
+    ]
+   ],
+   "max_loss_gap": 0.0006656646728515625,
+   "losses_equal": false,
+   "grads_equal": false,
+   "adapters_equal": false,
+   "products_equal": false
+  },
+  {
+   "rule": "native",
+   "router": "bf16",
+   "arm": "C",
+   "host_reads_per_step": 6,
+   "decisions_by_step": [
+    [
+     0,
+     16,
+     11,
+     15
+    ]
+   ],
+   "slots_by_step": [
+    [
+     0,
+     16,
+     11,
+     15
+    ]
+   ],
+   "own_by_step": [
+    [
+     0,
+     0,
+     0,
+     0
+    ]
+   ],
+   "max_loss_gap": 0.0006656646728515625,
+   "losses_equal": false,
+   "grads_equal": false,
+   "adapters_equal": false,
+   "products_equal": false
+  },
+  {
+   "rule": "native",
+   "router": "bf16",
+   "arm": "D",
+   "host_reads_per_step": 15,
+   "decisions_by_step": [
+    [
+     0,
+     0,
+     0,
+     0
+    ]
+   ],
+   "slots_by_step": [
+    [
+     0,
+     0,
+     0,
+     0
+    ]
+   ],
+   "own_by_step": [
+    [
+     0,
+     0,
+     0,
+     0
+    ]
+   ],
+   "max_loss_gap": 0.0,
+   "losses_equal": true,
+   "grads_equal": true,
+   "adapters_equal": true,
+   "products_equal": true
+  },
+  {
+   "rule": "native",
+   "router": "fp32",
+   "arm": "A",
+   "host_reads_per_step": 24,
+   "decisions_by_step": [
+    [
+     0,
+     0,
+     0,
+     0
+    ]
+   ],
+   "slots_by_step": [
+    [
+     0,
+     0,
+     0,
+     0
+    ]
+   ],
+   "own_by_step": [
+    [
+     0,
+     0,
+     0,
+     0
+    ]
+   ],
+   "max_loss_gap": 0.0,
+   "losses_equal": true,
+   "grads_equal": true,
+   "adapters_equal": true,
+   "products_equal": true
+  },
+  {
+   "rule": "native",
+   "router": "fp32",
+   "arm": "B",
+   "host_reads_per_step": 6,
+   "decisions_by_step": [
+    [
+     0,
+     7,
+     15,
+     13
+    ]
+   ],
+   "slots_by_step": [
+    [
+     0,
+     7,
+     15,
+     13
+    ]
+   ],
+   "own_by_step": [
+    [
+     0,
+     0,
+     0,
+     0
+    ]
+   ],
+   "max_loss_gap": 0.000759124755859375,
+   "losses_equal": false,
+   "grads_equal": false,
+   "adapters_equal": false,
+   "products_equal": false
+  },
+  {
+   "rule": "native",
+   "router": "fp32",
+   "arm": "C",
+   "host_reads_per_step": 6,
+   "decisions_by_step": [
+    [
+     0,
+     7,
+     15,
+     13
+    ]
+   ],
+   "slots_by_step": [
+    [
+     0,
+     7,
+     15,
+     13
+    ]
+   ],
+   "own_by_step": [
+    [
+     0,
+     0,
+     0,
+     0
+    ]
+   ],
+   "max_loss_gap": 0.000759124755859375,
+   "losses_equal": false,
+   "grads_equal": false,
+   "adapters_equal": false,
+   "products_equal": false
+  },
+  {
+   "rule": "native",
+   "router": "fp32",
+   "arm": "D",
+   "host_reads_per_step": 15,
+   "decisions_by_step": [
+    [
+     0,
+     0,
+     0,
+     0
+    ]
+   ],
+   "slots_by_step": [
+    [
+     0,
+     0,
+     0,
+     0
+    ]
+   ],
+   "own_by_step": [
+    [
+     0,
+     0,
+     0,
+     0
+    ]
+   ],
+   "max_loss_gap": 0.0,
+   "losses_equal": true,
+   "grads_equal": true,
+   "adapters_equal": true,
+   "products_equal": true
+  },
+  {
+   "rule": "all",
+   "router": "bf16",
+   "arm": "A",
+   "host_reads_per_step": 24,
+   "decisions_by_step": [
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ]
+   ],
+   "slots_by_step": [
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ]
+   ],
+   "own_by_step": [
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ]
+   ],
+   "max_loss_gap": 0.0,
+   "losses_equal": true,
+   "grads_equal": true,
+   "adapters_equal": true,
+   "products_equal": true
+  },
+  {
+   "rule": "all",
+   "router": "bf16",
+   "arm": "B",
+   "host_reads_per_step": 6,
+   "decisions_by_step": [
+    [
+     24,
+     21,
+     37,
+     47
+    ],
+    [
+     28,
+     25,
+     52,
+     74
+    ],
+    [
+     20,
+     24,
+     36,
+     38
+    ]
+   ],
+   "slots_by_step": [
+    [
+     25,
+     21,
+     37,
+     47
+    ],
+    [
+     29,
+     25,
+     52,
+     74
+    ],
+    [
+     21,
+     24,
+     36,
+     38
+    ]
+   ],
+   "own_by_step": [
+    [
+     3,
+     3,
+     3,
+     3
+    ],
+    [
+     7,
+     7,
+     7,
+     7
+    ],
+    [
+     2,
+     2,
+     2,
+     2
+    ]
+   ],
+   "max_loss_gap": 0.0027146339416503906,
+   "losses_equal": false,
+   "grads_equal": false,
+   "adapters_equal": false,
+   "products_equal": false
+  },
+  {
+   "rule": "all",
+   "router": "bf16",
+   "arm": "C",
+   "host_reads_per_step": 6,
+   "decisions_by_step": [
+    [
+     4,
+     12,
+     19,
+     20
+    ],
+    [
+     1,
+     13,
+     18,
+     23
+    ],
+    [
+     3,
+     14,
+     21,
+     24
+    ]
+   ],
+   "slots_by_step": [
+    [
+     4,
+     12,
+     19,
+     20
+    ],
+    [
+     1,
+     13,
+     18,
+     23
+    ],
+    [
+     3,
+     14,
+     21,
+     24
+    ]
+   ],
+   "own_by_step": [
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ]
+   ],
+   "max_loss_gap": 0.0021882057189941406,
+   "losses_equal": false,
+   "grads_equal": false,
+   "adapters_equal": false,
+   "products_equal": false
+  },
+  {
+   "rule": "all",
+   "router": "bf16",
+   "arm": "D",
+   "host_reads_per_step": 15,
+   "decisions_by_step": [
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ]
+   ],
+   "slots_by_step": [
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ]
+   ],
+   "own_by_step": [
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ]
+   ],
+   "max_loss_gap": 0.0,
+   "losses_equal": true,
+   "grads_equal": true,
+   "adapters_equal": true,
+   "products_equal": true
+  },
+  {
+   "rule": "all",
+   "router": "fp32",
+   "arm": "A",
+   "host_reads_per_step": 24,
+   "decisions_by_step": [
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ]
+   ],
+   "slots_by_step": [
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ]
+   ],
+   "own_by_step": [
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ]
+   ],
+   "max_loss_gap": 0.0,
+   "losses_equal": true,
+   "grads_equal": true,
+   "adapters_equal": true,
+   "products_equal": true
+  },
+  {
+   "rule": "all",
+   "router": "fp32",
+   "arm": "B",
+   "host_reads_per_step": 6,
+   "decisions_by_step": [
+    [
+     1,
+     7,
+     23,
+     23
+    ],
+    [
+     1,
+     8,
+     19,
+     21
+    ],
+    [
+     0,
+     11,
+     21,
+     20
+    ]
+   ],
+   "slots_by_step": [
+    [
+     1,
+     7,
+     23,
+     23
+    ],
+    [
+     1,
+     8,
+     19,
+     21
+    ],
+    [
+     0,
+     11,
+     21,
+     20
+    ]
+   ],
+   "own_by_step": [
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ]
+   ],
+   "max_loss_gap": 0.001140594482421875,
+   "losses_equal": false,
+   "grads_equal": false,
+   "adapters_equal": false,
+   "products_equal": false
+  },
+  {
+   "rule": "all",
+   "router": "fp32",
+   "arm": "C",
+   "host_reads_per_step": 6,
+   "decisions_by_step": [
+    [
+     1,
+     7,
+     23,
+     22
+    ],
+    [
+     1,
+     8,
+     19,
+     21
+    ],
+    [
+     0,
+     11,
+     21,
+     20
+    ]
+   ],
+   "slots_by_step": [
+    [
+     1,
+     7,
+     23,
+     22
+    ],
+    [
+     1,
+     8,
+     19,
+     21
+    ],
+    [
+     0,
+     11,
+     21,
+     20
+    ]
+   ],
+   "own_by_step": [
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ]
+   ],
+   "max_loss_gap": 0.001140594482421875,
+   "losses_equal": false,
+   "grads_equal": false,
+   "adapters_equal": false,
+   "products_equal": false
+  },
+  {
+   "rule": "all",
+   "router": "fp32",
+   "arm": "D",
+   "host_reads_per_step": 15,
+   "decisions_by_step": [
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ]
+   ],
+   "slots_by_step": [
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ]
+   ],
+   "own_by_step": [
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ]
+   ],
+   "max_loss_gap": 0.0,
+   "losses_equal": true,
+   "grads_equal": true,
+   "adapters_equal": true,
+   "products_equal": true
+  },
+  {
+   "rule": "router",
+   "router": "bf16",
+   "arm": "B",
+   "host_reads_per_step": 6,
+   "decisions_by_step": [
+    [
+     23,
+     28,
+     32,
+     48
+    ],
+    [
+     29,
+     27,
+     56,
+     63
+    ],
+    [
+     21,
+     22,
+     35,
+     44
+    ]
+   ],
+   "slots_by_step": [
+    [
+     24,
+     28,
+     32,
+     48
+    ],
+    [
+     30,
+     27,
+     56,
+     63
+    ],
+    [
+     22,
+     22,
+     35,
+     44
+    ]
+   ],
+   "own_by_step": [
+    [
+     3,
+     3,
+     3,
+     3
+    ],
+    [
+     7,
+     7,
+     7,
+     7
+    ],
+    [
+     2,
+     2,
+     2,
+     2
+    ]
+   ],
+   "max_loss_gap": 0.002560138702392578,
+   "losses_equal": false,
+   "grads_equal": false,
+   "adapters_equal": false,
+   "products_equal": false
+  },
+  {
+   "rule": "router",
+   "router": "bf16",
+   "arm": "C",
+   "host_reads_per_step": 6,
+   "decisions_by_step": [
+    [
+     0,
+     12,
+     23,
+     15
+    ],
+    [
+     0,
+     13,
+     24,
+     19
+    ],
+    [
+     0,
+     12,
+     17,
+     18
+    ]
+   ],
+   "slots_by_step": [
+    [
+     0,
+     12,
+     23,
+     15
+    ],
+    [
+     0,
+     13,
+     24,
+     19
+    ],
+    [
+     0,
+     12,
+     17,
+     18
+    ]
+   ],
+   "own_by_step": [
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ]
+   ],
+   "max_loss_gap": 0.0018758773803710938,
+   "losses_equal": false,
+   "grads_equal": false,
+   "adapters_equal": false,
+   "products_equal": false
+  },
+  {
+   "rule": "delta",
+   "router": "bf16",
+   "arm": "B",
+   "host_reads_per_step": 6,
+   "decisions_by_step": [
+    [
+     0,
+     13,
+     15,
+     21
+    ],
+    [
+     0,
+     11,
+     14,
+     18
+    ],
+    [
+     0,
+     11,
+     13,
+     19
+    ]
+   ],
+   "slots_by_step": [
+    [
+     0,
+     13,
+     15,
+     21
+    ],
+    [
+     0,
+     11,
+     14,
+     18
+    ],
+    [
+     0,
+     11,
+     13,
+     19
+    ]
+   ],
+   "own_by_step": [
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ]
+   ],
+   "max_loss_gap": 0.0009899139404296875,
+   "losses_equal": false,
+   "grads_equal": false,
+   "adapters_equal": false,
+   "products_equal": false
+  },
+  {
+   "rule": "delta",
+   "router": "bf16",
+   "arm": "C",
+   "host_reads_per_step": 6,
+   "decisions_by_step": [
+    [
+     0,
+     13,
+     15,
+     21
+    ],
+    [
+     0,
+     11,
+     14,
+     18
+    ],
+    [
+     0,
+     11,
+     13,
+     19
+    ]
+   ],
+   "slots_by_step": [
+    [
+     0,
+     13,
+     15,
+     21
+    ],
+    [
+     0,
+     11,
+     14,
+     18
+    ],
+    [
+     0,
+     11,
+     13,
+     19
+    ]
+   ],
+   "own_by_step": [
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ]
+   ],
+   "max_loss_gap": 0.0009899139404296875,
+   "losses_equal": false,
+   "grads_equal": false,
+   "adapters_equal": false,
+   "products_equal": false
+  },
+  {
+   "rule": "frozen",
+   "router": "bf16",
+   "arm": "B",
+   "host_reads_per_step": 6,
+   "decisions_by_step": [
+    [
+     3,
+     8,
+     20,
+     26
+    ],
+    [
+     4,
+     15,
+     17,
+     25
+    ],
+    [
+     1,
+     13,
+     17,
+     9
+    ]
+   ],
+   "slots_by_step": [
+    [
+     3,
+     8,
+     20,
+     26
+    ],
+    [
+     4,
+     15,
+     17,
+     25
+    ],
+    [
+     1,
+     13,
+     17,
+     9
+    ]
+   ],
+   "own_by_step": [
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ]
+   ],
+   "max_loss_gap": 0.0013918876647949219,
+   "losses_equal": false,
+   "grads_equal": false,
+   "adapters_equal": false,
+   "products_equal": false
+  },
+  {
+   "rule": "frozen",
+   "router": "bf16",
+   "arm": "C",
+   "host_reads_per_step": 6,
+   "decisions_by_step": [
+    [
+     3,
+     8,
+     20,
+     26
+    ],
+    [
+     4,
+     15,
+     17,
+     25
+    ],
+    [
+     1,
+     13,
+     17,
+     9
+    ]
+   ],
+   "slots_by_step": [
+    [
+     3,
+     8,
+     20,
+     26
+    ],
+    [
+     4,
+     15,
+     17,
+     25
+    ],
+    [
+     1,
+     13,
+     17,
+     9
+    ]
+   ],
+   "own_by_step": [
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ]
+   ],
+   "max_loss_gap": 0.0013918876647949219,
+   "losses_equal": false,
+   "grads_equal": false,
+   "adapters_equal": false,
+   "products_equal": false
+  },
+  {
+   "rule": "fine",
+   "router": "bf16",
+   "arm": "B",
+   "host_reads_per_step": 6,
+   "decisions_by_step": [
+    [
+     3,
+     4,
+     21,
+     19
+    ],
+    [
+     4,
+     11,
+     12,
+     25
+    ],
+    [
+     1,
+     6,
+     17,
+     17
+    ]
+   ],
+   "slots_by_step": [
+    [
+     3,
+     4,
+     21,
+     19
+    ],
+    [
+     4,
+     11,
+     12,
+     25
+    ],
+    [
+     1,
+     6,
+     17,
+     17
+    ]
+   ],
+   "own_by_step": [
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ]
+   ],
+   "max_loss_gap": 0.00133514404296875,
+   "losses_equal": false,
+   "grads_equal": false,
+   "adapters_equal": false,
+   "products_equal": false
+  },
+  {
+   "rule": "fine",
+   "router": "bf16",
+   "arm": "C",
+   "host_reads_per_step": 6,
+   "decisions_by_step": [
+    [
+     3,
+     4,
+     21,
+     19
+    ],
+    [
+     4,
+     11,
+     12,
+     25
+    ],
+    [
+     1,
+     6,
+     17,
+     17
+    ]
+   ],
+   "slots_by_step": [
+    [
+     3,
+     4,
+     21,
+     19
+    ],
+    [
+     4,
+     11,
+     12,
+     25
+    ],
+    [
+     1,
+     6,
+     17,
+     17
+    ]
+   ],
+   "own_by_step": [
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0
+    ]
+   ],
+   "max_loss_gap": 0.00133514404296875,
+   "losses_equal": false,
+   "grads_equal": false,
+   "adapters_equal": false,
+   "products_equal": false
+  }
+ ],
+ "seconds": 254.3
+}
