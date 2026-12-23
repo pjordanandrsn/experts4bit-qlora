@@ -457,7 +457,7 @@ def enable_hybrid_train(model, arena_path: str, manifest, **kw) -> int:
     requiring grad) pass through untouched. Returns the tier patch count.
 
     It does not install the chunked LM loss: a direct caller also calls ``chunked_lm_loss.enable_chunked_lm_loss(model)``
-    (the command-line trainer does it itself), or long rows build Hugging Face's full fp32 logits.
+    (the command-line trainer does it itself), or a large micro-batch builds Hugging Face's full fp32 logits.
 
     ``E4B_HYBRID_TRAIN_GATHER`` is read here, once: ``tokens`` (the default: the gate_up input is gathered from the
     token rows and its ``[t * k, K]`` fp32 copy is never built) or ``rows`` (the previous default, which builds the

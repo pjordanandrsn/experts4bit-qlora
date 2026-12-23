@@ -169,10 +169,10 @@ same package tree and kit. This pull request brings Amendment 9 to `main`, byte-
   Each process had 30.2 GiB of the card's 31.36 GiB in use. So no draw recorded eight losses, and the reducer reads P5
   VOID: `M4: not two draws per arm of 8 losses each`. For scale, M4's training-phase peak on the H100 NVL was 29.88 GiB
   allocated in arm R and 29.62 GiB in arm T (`htg4k-h100nvl-2`).
-- **Correction, 2026-12-23 (#2329): M4 ran Hugging Face's stock loss, so arm T's out-of-memory error is the harness's,
-  not the default training path's.** `htg_measure.py` calls `enable_hybrid_train` and never installs the chunked loss
-  (`engines/chunked_lm_loss.py`), which the command-line trainer and `enable_fast_train` install by default wherever
-  the fp32 logits would reach 1 GiB. By arithmetic and elimination, not measured:
+- **Correction, 2026-12-23 (#2329): M4 ran Hugging Face's stock loss. By arithmetic and elimination, not measured, arm
+  T's out-of-memory error is that loss's, so the harness's and not the default training path's.** `htg_measure.py`
+  calls `enable_hybrid_train` and never installs the chunked loss (`engines/chunked_lm_loss.py`), which the
+  command-line trainer and `enable_fast_train` install by default wherever the fp32 logits would reach 1 GiB.
   - Arm T's 2.32 GiB is the stock loss's fp32 logits block: 4,096 tokens x 151,936 vocabulary entries x 4 B =
     2,489,319,424 B. No padded adapter block can be that large here. The adapters are bf16, so the largest possible is
     128 experts x 4,096 rows x 2,048 x 2 B = 2.00 GiB.

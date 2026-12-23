@@ -16,7 +16,7 @@ from torch.utils._python_dispatch import TorchDispatchMode
 from torch.utils.checkpoint import checkpoint
 
 from experts4bit_qlora.engines import hybrid_train as ht
-from experts4bit_qlora.engines.batched import _GatherTokenRows, _lora_delta_padded
+from experts4bit_qlora.engines.batched import _GatherTokenRows
 
 N, IN, OUT, R, K = 12, 40, 56, 4, 2
 DTYPES = (torch.bfloat16, torch.float16, torch.float32)
@@ -26,7 +26,8 @@ ROUTES = ("balanced", "skewed", "one_expert", "one_row_each", "every_expert")
 
 
 def _scale_then_gather(x_rows, flat, lora_A, lora_B, scaling, token_k=0):
-    """The body ``_lora_delta`` replaced: the padded block scaled and cast whole, then indexed."""
+    """The body ``_lora_delta`` replaced: the padded block scaled and cast whole, then indexed. The two products and the
+    scale are written out here: through the shipped helpers, a fault inside one would change both sides alike."""
     order = torch.argsort(flat)
     sf = flat.index_select(0, order)
     uniq, counts = torch.unique_consecutive(sf, return_counts=True)
@@ -38,7 +39,9 @@ def _scale_then_gather(x_rows, flat, lora_A, lora_B, scaling, token_k=0):
     seg = torch.repeat_interleave(torch.arange(g), counts)
     off = torch.arange(sf.numel()) - starts.index_select(0, seg)
     x_pad[seg, off] = xs
-    ds = _lora_delta_padded(x_pad, lora_A, lora_B, uniq, scaling)[seg, off]
+    A, B = lora_A[uniq], lora_B[uniq]
+    block = torch.bmm(torch.bmm(x_pad.to(A.dtype), A.transpose(1, 2)), B.transpose(1, 2))
+    ds = (scaling * block).to(x_pad.dtype)[seg, off]
     d = torch.empty_like(ds)
     d.index_copy_(0, order, ds)
     return d

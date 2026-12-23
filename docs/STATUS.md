@@ -339,7 +339,8 @@ Lane HTG read `E4B_HYBRID_TRAIN_GATHER=tokens` against `rows` again at four time
 4,096 random token ids), on the CPU fix of #2207. On an H100 NVL and an L40S, one layer's forward allocates 257.00 and
 256.53 MiB less (bar 224 MiB), the output and adapter gradients are the same bytes, the input gradient moves by at most
 4.76e-3, and eight steps' losses stay within 0.0023 (bar 0.01). On an RTX 5090 the forward reads the same (255.01 MiB
-less), but eight training steps do not fit in its 32 GB in either arm, so no loss was compared there.
+less), but eight training steps do not fit in its 32 GB in either arm under Hugging Face's stock loss, which the harness
+runs in place of the trainer's chunked one, so no loss was compared there.
 `e4b.train.htg.token-gather.qwen3.h100nvl.4k.2026-12-16`, `e4b.train.htg.token-gather.qwen3.l40s.4k.2026-12-16`,
 `e4b.train.htg.token-gather.qwen3.5090.4k.2026-12-16` ([results](../bench/htg/RESULTS-htg-4k.md)).
 
