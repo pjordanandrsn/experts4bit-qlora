@@ -198,8 +198,9 @@ kernel can drop), so about 23 GB must stay in memory. Planned time about one hou
   amendment first. The first run whose part completes is that part's reading; a later one never replaces it.
 - **Commits.** `grouped-nf4-gemm` `5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d` (0.52.0, the release pip installs) and the head of
   `registration/ofp`, whose package tree must be one that was on `main` after #2319 merged. Its tripwire refuses a package
-  without exact-row staging, or one whose estimator does not price 0.52.0's earlier release. e4b's CI installs 0.51.0, and the
-  premise's tests have not run on a card with 0.52.0 before; if one fails or skips, the box stops at 34. transformers 5.18.0, bitsandbytes 0.50.2, torch 2.8.0+cu128.
+  without exact-row staging, or one whose estimator does not price 0.52.0's earlier release. transformers 5.18.0, bitsandbytes
+  0.50.2, torch 2.8.0+cu128. e4b's CI installs 0.51.0, and no committed receipt shows the premise's tests on a card with 0.52.0:
+  if one fails or skips there, the box stops at 34, before the checkpoint.
 - **Order on the box** (`ofp_run.sh`): refusals that need nothing installed; the install and its tripwire; the premise (e4b's
   offload, hold, layer-major, prefetch and index-cache tests on this card, none failing and none skipped); the checkpoint; part P
   and its reduction; part S and its reduction.
