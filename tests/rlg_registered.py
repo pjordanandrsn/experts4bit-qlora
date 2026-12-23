@@ -22,6 +22,17 @@ def blob_id(data: bytes) -> str:
     return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
 
 
+def training_source(name: str) -> list[str]:
+    """Original source lines cited by RFM and RLG before optional expert allocation."""
+    digest = {
+        "loader.py": "fd16b2020fae02ad739f77b5c1cd78a552f81c09",
+        "lora.py": "c87d439ee1223dea0d8610bb4ae406a8f0bca3ff",
+    }[name]
+    data = REGISTERED.with_name(f"{name}.{digest[:8]}").read_bytes()
+    assert blob_id(data) == digest
+    return data.decode().splitlines()
+
+
 def registered_bytes() -> bytes:
     data = REGISTERED.read_bytes()
     assert blob_id(data) == BLOB, f"{REGISTERED.name} is not blob {BLOB}"

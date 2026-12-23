@@ -510,7 +510,7 @@ class ExpertsLoRA(nn.Module):
 
         # An explicit no-adapter load. Frozen trained adapters must still contribute.
         if _adapter_free:
-            self.r, self.scaling = 0, 0.0
+            self.r = 0
             for name in ("gate_up_lora_A", "gate_up_lora_B", "down_lora_A", "down_lora_B"):
                 self.register_parameter(name, None)
             return

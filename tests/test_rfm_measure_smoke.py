@@ -825,7 +825,8 @@ def test_the_fixture_is_the_first_2048_ids_of_the_rendered_rows_with_eos_after_e
 # --------------------------------------------------------------------------- #
 
 def test_the_loader_stand_in_builds_the_experts_as_the_resident_load_does():
-    loader = (REPO / "experts4bit_qlora" / "loader.py").read_text().splitlines()
+    from rlg_registered import training_source
+    loader = training_source("loader.py")
     assert "base = base_cls.from_float(" in loader[1877] and "compute_dtype=dtype, blocksize=layer_blocksize," in loader[1879]
     assert "experts = ExpertsLoRA(base, r=r, alpha=alpha, dtype=dtype).to(device)" in loader[1881]
     assert "setattr(model.get_submodule(parent), leaf, experts)" in "\n".join(loader[1880:1900])
@@ -833,7 +834,7 @@ def test_the_loader_stand_in_builds_the_experts_as_the_resident_load_does():
 
 def test_the_router_and_the_stack_are_called_as_the_hooks_assume():
     """The router hook reads (logits, scores, indices) and its first input; the layer pre-hook replaces the first positional
-    argument; the arm is read on every call. The cited lines, in the box's transformers and in this tree."""
+    argument; the arm is read on every call. The cited lines, in the box's transformers and its preserved training sources."""
     transformers = pytest.importorskip("transformers")
     if transformers.__version__ != BOX_PINS["transformers"]:
         pytest.skip(f"the box installs transformers {BOX_PINS['transformers']}; this is {transformers.__version__}")
@@ -845,7 +846,8 @@ def test_the_router_and_the_stack_are_called_as_the_hooks_assume():
     assert "self.gate(hidden_states_reshaped)" in src[278] and "self.experts(hidden_states_reshaped" in src[279]
     assert src[494].strip().startswith("for decoder_layer in self.layers") and src[495].strip() == "hidden_states = decoder_layer("
     assert src[496].strip() == "hidden_states,"
-    lora = (REPO / "experts4bit_qlora" / "lora.py").read_text().splitlines()
+    from rlg_registered import training_source
+    lora = training_source("lora.py")
     assert "compute_dtype = base.compute_dtype if base.compute_dtype is not None" in lora[678]
     assert "return self.base._project(packed, absmax, shape, expert_idx, x, compute_dtype)" in lora[668]
     assert 'os.environ.get("E4B_INFER_GEMV", "1") != "0"' in lora[104]
