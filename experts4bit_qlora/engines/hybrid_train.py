@@ -364,8 +364,12 @@ def _lora_delta(x_rows, flat, lora_A, lora_B, scaling, token_k: int = 0):
     (per-row adapter gathers at hidden width would cost [R, r, in]).
 
     ``token_k`` > 0: ``x_rows`` is the ``[t, K]`` TOKEN rows and each sorted row is gathered from its token
-    (``_GatherTokenRows``, the gather with the fixed-axis backward) -- the same rows as the ``rows`` form."""
-    from .batched import _lora_delta_padded
+    (``_GatherTokenRows``, the gather with the fixed-axis backward) -- the same rows as the ``rows`` form.
+
+    The routed rows leave the ``[g, maxn, out]`` product before the scale and the cast. Both are elementwise, so the
+    values and the gradients are the same bytes, and they and their backwards run on the rows, never on the padding."""
+    from ..lora import _scaled
+    from .batched import _lora_product_padded
     order = torch.argsort(flat)
     sf = flat.index_select(0, order)
     uniq, counts = torch.unique_consecutive(sf, return_counts=True)
@@ -383,8 +387,7 @@ def _lora_delta(x_rows, flat, lora_A, lora_B, scaling, token_k: int = 0):
         torch.arange(g, device=x_rows.device), counts.to(x_rows.device))
     off = pos - starts.to(x_rows.device).index_select(0, seg)
     x_pad[seg, off] = xs
-    d_pad = _lora_delta_padded(x_pad, lora_A, lora_B, uniq, scaling)
-    ds = d_pad[seg, off]
+    ds = _scaled(_lora_product_padded(x_pad, lora_A, lora_B, uniq)[seg, off], scaling).to(x_rows.dtype)
     d = torch.empty_like(ds)
     d.index_copy_(0, order, ds)
     return d
