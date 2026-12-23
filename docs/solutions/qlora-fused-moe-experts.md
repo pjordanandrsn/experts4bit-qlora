@@ -139,6 +139,7 @@ parameters. Keep the default when loading a trained expert adapter.
 
 ## Limitations
 
+- `TRAIN_ROUTER=1` writes the router weights to `adapter_<tag>.extra.pt` beside `adapter_<tag>.pt`, which then also holds their digest. `python -m experts4bit_qlora.infer` loads both and refuses a missing or foreign router file; the server refuses such an adapter. Through 0.60.0 the trained router was not saved at all, so such an adapter runs with the original router.
 - `enable_fast_train` returns `0` rather than raising when `nf4_qlora` is missing; `dgrad=True` on a kernel cut older than grouped-nf4-gemm 0.7.0 is turned off with a `RuntimeWarning`. Assert the count.
 - `train.main()` does not enable the fast path for you ([`../../CONTRIBUTING.md`](../../CONTRIBUTING.md)).
 - The fused path changes the expert summation order (opt-in on purpose) and its model-level accuracy is measured, not assumed (`engines/fast.py` docstring).
