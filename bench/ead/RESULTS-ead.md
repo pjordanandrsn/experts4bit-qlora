@@ -36,9 +36,8 @@ Test loss minus own's, on the same 1,024 held-out rows, each at its own best ste
 | none | 64 | 1 | 0.9545 | 1.0291 | 50 | 24.1 | 0.9 | 356 |
 | none | 256 | 1 | 0.9492 | 1.0336 | 50 | 24.1 | 0.9 | 355 |
 
-"own" is one adapter per expert, "small" one per 16 experts, "none" the attention adapters alone, whose step size
-it is. "Not scored": a step size that did not
-beat an earlier one on the choice rows is never scored on the test rows.
+"own" is one adapter per expert, "small" one per 16 experts, "none" the attention adapters alone; for "none" the step size is that of the
+attention adapters. "Not scored": a step size that did not beat an earlier one on the choice rows is never scored on the test rows.
 
 ## What it does not show
 
