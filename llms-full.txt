@@ -462,8 +462,15 @@ by default with the settings above. This uses the IDs from grouped dispatch,
 coalesces adjacent rows and checks coverage again in backward. The GPU buffer
 still has the full layer shape. Set `E4B_TRAIN_EXACT_ROWS=0` to use whole-layer
 transfers, for example to compare a workload that routes nearly every expert.
-Serving, compressed scales, NVMe, prefetch, route reuse, arena and layer-major
-policies retain their existing behavior.
+An offloaded `layer_major_step` keeps whole-layer staging through backward,
+even with `E4B_BACKWARD_PREFETCH=0`. Its forward can share a stack across
+micro-batches, and recomputation can select different rows. Serving,
+compressed scales, NVMe, prefetch, route reuse and arena policies are unchanged.
+
+With `E4B_EXPERT_PROFILE`, a transfer of exact rows contributes the bytes
+actually copied to that layer. Reusing rows already on the device adds
+no transfer. The profiler groups timing under `exact`. The separate
+`E4B_OFFLOAD_STATS` report keeps the `routed` label.
 
 - For attention-only training, pass `expert_adapters=False` to
   `load_moe_4bit_streaming`, then add the attention adapters. Keep the default

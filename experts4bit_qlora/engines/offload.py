@@ -530,6 +530,11 @@ class _ExpertOffload:
     def _can_defer_exact(self, module):
         from .route_plan import reuse_requested
 
+        # A layer-major forward holds whole stacks. Its non-reentrant graph
+        # reads those rows even if the recompute routes elsewhere. The hold
+        # ends before backward, but this scope spans both, even with BPF off.
+        if _BPF_DEFAULT_SCOPE["depth"]:
+            return False
         return (type(self) is _ExpertOffload and module.training
                 and getattr(module, "_e4b_dgrad", False)
                 and getattr(module.forward, "__func__", None) is getattr(module, "_e4b_grouped_fn", False)
@@ -571,8 +576,12 @@ class _ExpertOffload:
                 spans[-1] = (spans[-1][0], i + 1)
             else:
                 spans.append((i, i + 1))
+        # A coverage hit above is not a transfer. Give the layer probe and
+        # the global stats the same event pair when both are enabled.
+        probe = getattr(self, "_expert_probe", None)
         stats = _stats() if _stats_enabled() else None
-        if stats is not None:
+        begin = end = None
+        if stats is not None or (probe is not None and self.device.type == "cuda"):
             begin = torch.cuda.Event(enable_timing=True)
             begin.record(stream)
         dest = self._alloc_dest()
@@ -585,10 +594,13 @@ class _ExpertOffload:
         self._last_stage_policy = "exact"
         self._last_stage_nbytes = self._stage_nbytes * len(rows) // width
         _ExpertOffload._resident = self
-        if stats is not None:
+        if begin is not None:
             end = torch.cuda.Event(enable_timing=True)
             end.record(stream)
+        if stats is not None:
             stats.record_copy(begin, end, self._last_stage_nbytes, len(spans) * len(dest), "routed")
+        if probe is not None and rows:
+            probe.record_copy(begin, end, self._last_stage_nbytes, "exact")
 
     def __init__(self, base, device, pin: bool = True):
         self.base = base
