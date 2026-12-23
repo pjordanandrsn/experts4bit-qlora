@@ -215,8 +215,9 @@ kernel can drop), so about 23 GB must stay in memory. Planned time about one hou
 - **Ids** `ofp-5090-1`, then `-2` and `-3` for a rerun after UNTESTED or a refused box; at most three. A rerun after VOID needs an
   amendment first.
 - **What a rerun may fill.** Every verdict of a whole part other than UNTESTED stands and is never replaced. A whole part can still
-  leave one UNTESTED: a candidate estimate after an out-of-memory error, or part S's step time on a noisy host. A rerun fills only the
-  estimates or arms left UNTESTED, and its other readings are reported only.
+  leave one UNTESTED: an estimate after an out-of-memory error, part S's step time on a noisy host, or its memory where a byte count
+  was not read. A rerun fills only the estimates or arms left UNTESTED (in part S, the time or the memory of `lm1`), and its other
+  readings are reported only.
 - **Commits.** `grouped-nf4-gemm` `5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d` (0.52.0, the release pip installs) and the head of
   `registration/ofp`, whose package tree must be one that was on `main` after #2319 merged. Its tripwire refuses a package
   without exact-row staging, or one whose estimator does not price 0.52.0's earlier release. transformers 5.18.0, bitsandbytes
