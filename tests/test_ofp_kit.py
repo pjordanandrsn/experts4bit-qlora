@@ -295,8 +295,9 @@ def test_the_estimator_reads_the_boxs_setting(monkeypatch):
     ofp_peak._ESTIMATES.clear()
     assert ofp_peak.predict(topo, 512, "lm1", **kw) == R.frozen("lm1", 512)
     # what the plan says of the kernel: the registered figure with 0.52.0 priced, this much more without
-    more = {"shipped": 0, "terms": 0, "group": 0} if C.release_priced() else {"shipped": 201_326_592, "terms": 201_326_592, "group": 805_306_368}
-    assert ofp_peak.predict(topo, 4096, "lm4", **kw) == {k: v + more[k] for k, v in R.frozen("lm4", 4096).items()}
+    for tokens, more in ((2048, (0, 0, 402_653_184)), (4096, (201_326_592, 201_326_592, 805_306_368))):
+        more = dict(zip(("shipped", "terms", "group"), (0, 0, 0) if C.release_priced() else more))
+        assert ofp_peak.predict(topo, tokens, "lm4", **kw) == {k: v + more[k] for k, v in R.frozen("lm4", tokens).items()}
     monkeypatch.delenv("CUBLAS_WORKSPACE_CONFIG")
     ofp_peak._ESTIMATES.clear()
     assert R.FROZEN[512][0] - ofp_peak.predict(topo, 512, "stock_full", **kw)["shipped"] == 50_069_504
