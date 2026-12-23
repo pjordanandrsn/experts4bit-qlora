@@ -1,0 +1,10 @@
+### An interrupted training run can be continued
+
+`python -m experts4bit_qlora.train` with `SAVE_EVERY=N` writes `OUT/resume.pt` after every N completed steps, replacing the
+previous one only once the new file is whole. The same command with `RESUME_FROM=OUT/resume.pt` goes on from there: trained
+weights, optimizer, learning-rate schedule, random state, place in the data, token budget and best adapter. The frozen base is
+not in the file; it is loaded and quantized again. Off by default.
+
+A file from a different run is refused, and the message names what differs: a setting, the data, the trained tensors or the base
+model. `TRAIN_ARENA` runs are not covered and are refused. On CPU a resumed run ends bit for bit as the uninterrupted one; on
+CUDA the kernels are not deterministic, so expect it to be as close as two runs of the same command are. That was not measured.
