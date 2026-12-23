@@ -11,7 +11,8 @@ CPU only, through the shipped classes and entry points. What is checked:
 - the fused training path (``enable_fast_train``) and the fused inference forward (``fused_experts_lora_forward``) against that
   same loop, and that equal blocks reach the kernel as one run of rows per group;
 - the frozen ``A``: no gradient, not selected for training, and the first step's ``B`` gradients unchanged;
-- adapter files: a map travels with its tensors and is never read under another map;
+- adapter files: a map and a scale travel with the tensors and are never read under another; the server and the arena writer
+  refuse a file that holds one;
 - refusals by name on every path that reads one adapter per expert, or records one r and alpha;
 - the trainer's own path: a tiny Qwen3-MoE through the real loader with the variable set, attention adapters untouched.
 
@@ -145,7 +146,7 @@ def _step(m, inputs=None):
 
 
 def _bytes_equal(a, b):
-    return a.dtype == b.dtype and a.shape == b.shape and torch.equal(a.contiguous().view(torch.uint8), b.contiguous().view(torch.uint8))
+    return a.dtype == b.dtype and a.shape == b.shape and torch.equal(a.reshape(-1).view(torch.uint8), b.reshape(-1).view(torch.uint8))
 
 
 def _close(a, b, rel=1e-5):
@@ -362,13 +363,60 @@ def test_an_adapter_file_is_never_read_under_another_map():
     plain.load_state_dict(_file(_wrapped(seed=5)), strict=False)                  # the default still loads the default
 
 
-def test_the_server_refuses_a_group_adapter():
-    from experts4bit_qlora.serve import validate_adapter
+def test_an_adapter_file_is_never_read_under_another_scale():
+    """``r=2,scale=0.25`` writes the names and shapes of an ordinary rank-2 adapter, which runs at alpha / r = 2."""
+    m, plain = _wrapped("r=2,scale=0.25"), _wrapped()
+    sd = _file(m)
+    assert set(sd) == set(_file(plain)) | {"lora_scale"} and float(sd["lora_scale"]) == 0.25
+    for saved, into, told in ((sd, plain, "holds scale 0.25, this model no scale"), (sd, _wrapped("scale=0.5"), "this model scale 0.5"),
+                              (_file(plain), m, "holds no scale"), ({"lora_scale": sd["lora_scale"]}, plain, "scale 0.25"),
+                              (_file(_wrapped("scale=0.5,groups=4")), _wrapped("scale=0.25,groups=4"), "holds scale 0.5")):
+        before = _file(into)
+        with pytest.raises(RuntimeError, match=told):
+            into.load_state_dict(saved, strict=False)
+        assert all(_bytes_equal(before[k], v) for k, v in _file(into).items())
+    for text in ("scale=0.7", "r=3,scale=0.1", "groups=4,r=6,scale=0.3"):           # none is a float32, nor r * scale / r exact
+        trained, back = _wrapped(text), _wrapped(text, seed=99)
+        back.load_state_dict(_file(trained), strict=False)
+        assert _bytes_equal(_step(back)[0], _step(trained)[0])
+        back.to(torch.bfloat16).load_state_dict(_file(trained), strict=False)       # the module's copy was rounded by a cast
+        trained.load_state_dict({k: v.to(torch.bfloat16) if v.is_floating_point() else v for k, v in _file(trained).items()}, strict=False)
+    # A frozen A changes how an adapter was trained, not what it computes: no record, and it loads as any other
+    assert set(_file(_wrapped("freeze_a=1"))) == set(_file(plain))
+
+
+def test_the_server_refuses_a_design(monkeypatch, tmp_path):
+    from experts4bit_qlora import loader, serve
 
     plain = {k: v for k, v in _wrapped().named_parameters() if "lora" in k}
-    validate_adapter("plain", _file(_wrapped()), plain)
-    with pytest.raises(ValueError, match="lora_group_of"):
-        validate_adapter("grouped", _file(_wrapped("groups=4")), plain)
+    serve.validate_adapter("plain", _file(_wrapped()), plain)
+    for text, record in (("groups=4", "lora_group_of"), ("scale=0.25", "lora_scale")):
+        with pytest.raises(ValueError, match=record):
+            serve.validate_adapter("designed", _file(_wrapped(text)), plain)
+    monkeypatch.setattr(loader, "load_moe_4bit_streaming", lambda *a, **k: pytest.fail("the model was loaded"))
+    monkeypatch.setenv("E4B_EXPERT_ADAPTER", "scale=0.25")
+    engine = object.__new__(serve.Engine)
+    engine.cfg = types.SimpleNamespace(adapters={})
+    with pytest.raises(ValueError, match="the adapter server does not support"):
+        engine._load()
+
+
+@pytest.mark.parametrize("text", [f"groups={E}", "scale=0.25"])
+def test_the_arena_writer_refuses_a_design(text):
+    """Both write tensors of exactly the shapes the writer reads by expert at alpha / r."""
+    from experts4bit_qlora import merged_arena as MA
+
+    geo = {"gate_up": {"shape": (2 * INTER, HIDDEN)}, "down": {"shape": (HIDDEN, INTER)}}
+    for m, refused in ((_wrapped(), False), (_wrapped(text), True)):
+        tensors = {f"layers.0.mlp.experts.{k}": v for k, v in _file(m).items()}
+        lora = tuple(k for k in tensors if k.endswith(("_A", "_B")))
+        ad = types.SimpleNamespace(setup={"r": 2}, tensors=tensors, expert_tensors=lora,
+                                   other_tensors=tuple(k for k in tensors if k not in lora))
+        if refused:
+            with pytest.raises(MA.MergeRefused, match="expert adapter design"):
+                MA._check_tensors(ad, {"0": "layers.0.mlp.experts"}, geo, E)
+        else:
+            MA._check_tensors(ad, {"0": "layers.0.mlp.experts"}, geo, E)
 
 
 # --------------------------------------------------------------------------- refusals
@@ -511,5 +559,8 @@ def test_the_variable_reaches_a_loaded_model_and_only_its_experts(tmp_path, monk
             for n in B_NAMES:
                 getattr(m, n).data.zero_()
     assert not fresh.load_state_dict(sd, strict=False).unexpected_keys
+    assert sum(k.endswith("lora_scale") for k in sd) == sum(k.endswith("lora_group_of") for k in sd) == 2
+    with pytest.raises(RuntimeError, match="holds scale 0.5, this model no scale"):
+        plain.load_state_dict(sd, strict=False)
     with torch.no_grad():
         assert torch.equal(fresh.eval()(input_ids=ids).logits, grouped.eval()(input_ids=ids).logits)

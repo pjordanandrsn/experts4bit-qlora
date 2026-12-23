@@ -514,11 +514,9 @@ class ExpertsLoRA(nn.Module):
         design = expert_adapter_design(design)
         if design is not None and _adapter_free:
             raise ValueError(f"an adapter-free expert stack has no adapter to design (the design= argument or {_EXPERT_ADAPTER_ENV})")
+        if design is not None:
+            r, alpha = design.rank_and_alpha(r, alpha)
         self.scaling = alpha / r
-        if design is not None and design.r is not None:
-            r = design.r
-        if design is not None and design.scale is not None:
-            self.scaling = design.scale
         self.r, self.lora_init = r, lora_init_name(init)    # the A draw: see LORA_INITS
         # None = undecided; see _delegate_to_base(). Invalidated on train()/load.
         self._delegate_ok = None
@@ -534,8 +532,10 @@ class ExpertsLoRA(nn.Module):
         if design is not None:
             self.adapter_design = design
             self.lora_groups = design.group_ids(num_experts)
+            # Saved with the adapter ("lora" is in their names): a file is never read under another map or scale.
+            if design.scale is not None:
+                self.register_buffer("lora_scale", torch.tensor(self.scaling, dtype=torch.float32))
         if self.lora_groups is not None:
-            # Saved with the adapter ("lora" is in its name): a file is never read under another map.
             self.register_buffer("lora_group_of", torch.tensor(self.lora_groups, dtype=torch.int64))
             num_experts = max(self.lora_groups) + 1   # one adapter per group from here on
         gate_up_out, hidden = base._gate_up_shape  # [2*intermediate (or intermediate), hidden]
@@ -626,8 +626,8 @@ class ExpertsLoRA(nn.Module):
         has_lora = any(prefix + key in state for key in ("gate_up_lora_A", "gate_up_lora_B", "down_lora_A", "down_lora_B"))
         if not self.r and has_lora:
             raise RuntimeError("cannot load expert LoRA into an adapter-free stack")
-        if has_lora or prefix + "lora_group_of" in state:
-            check_group_map(prefix, state.get(prefix + "lora_group_of"), self.lora_groups)
+        if has_lora or any(prefix + key in state for key in DESIGN_RECORDS):
+            check_design_records(prefix, state, self)
         # A trained adapter arriving after a delegating forward would otherwise keep the
         # stale "adapter is zero" verdict and silently drop the LoRA. Invalidate on load.
         self._delegate_ok = None
@@ -931,8 +931,11 @@ class ExpertAdapterDesign:
       untouched: expert ``e`` still computes ``W_e x + scale * B_g A_g x`` with ``g`` its group.
     * ``r``: the expert adapters' rank, apart from the attention adapters'. It needs ``scale``: ``alpha / r`` would not say
       which rank it means.
-    * ``scale``: the expert adapters' multiplier, in place of ``alpha / r``.
-    * ``freeze_a``: ``A`` stays as drawn and only ``B`` trains (LoRA-FA)."""
+    * ``scale``: the expert adapters' multiplier, in place of the caller's ``alpha / r``.
+    * ``freeze_a``: ``A`` stays as drawn and only ``B`` trains (LoRA-FA).
+
+    A map and a scale change what the saved tensors mean, not their names, so they are saved beside them
+    (:data:`DESIGN_RECORDS`) and a file is refused under any other."""
 
     r: int | None = None
     groups: int | tuple[int, ...] | None = None
@@ -956,6 +959,11 @@ class ExpertAdapterDesign:
             raise ValueError(f"expert adapter design: r={self.r} needs scale= beside it (alpha / r would not say which rank)")
         if (self.r, self.groups, self.scale, self.freeze_a) == (None, None, None, False):
             raise ValueError("expert adapter design: it asks for nothing; leave it out for the shipped adapter")
+
+    def rank_and_alpha(self, r: int, alpha: float) -> tuple[int, float]:
+        """The expert adapters' own rank and alpha, whose ratio is ``scale``; the caller's where the design sets neither."""
+        r = self.r or r
+        return r, alpha if self.scale is None else self.scale * r
 
     def group_ids(self, num_experts: int) -> tuple[int, ...] | None:
         """Each expert's group, ``num_experts`` long; None when no groups were asked for."""
@@ -1003,11 +1011,24 @@ def refuse_expert_adapter_design(entry: str, mod=None, *, only_groups: bool = Fa
         return
     raise ValueError(f"{entry} does not support this expert adapter design ({design}): "
                      + ("it reads one adapter per expert. " if only_groups else "its records hold one r and alpha for every adapter. ")
-                     + f"Unset {_EXPERT_ADAPTER_ENV}, or train through the reference loop or enable_fast_train.")
+                     + f"Unset {_EXPERT_ADAPTER_ENV}; the reference loop, enable_fast_train and enable_fast run one.")
 
 
-def check_group_map(prefix: str, saved: torch.Tensor | None, groups: tuple[int, ...] | None) -> None:
-    """Refuse an adapter file whose expert-to-group map is not this module's (either may be None: one adapter per expert)."""
+#: What a design writes beside an :class:`ExpertsLoRA`'s adapters: the expert-to-group map and the scale, each only when set.
+DESIGN_RECORDS = ("lora_group_of", "lora_scale")
+
+
+def check_design_records(prefix: str, state, mod) -> None:
+    """Refuse an adapter file whose expert-to-group map or saved scale is not this module's. A file without one was trained
+    with one adapter per expert, or at ``alpha / r``."""
+    # The module's scale is compared in the file's dtype: a cast of the model rounds its buffer, never ``mod.scaling``.
+    saved, held = state.get(prefix + "lora_scale"), mod.scaling if hasattr(mod, "lora_scale") else None
+    if (saved is None) != (held is None) or (saved is not None and float(saved) != float(torch.tensor(held, dtype=saved.dtype))):
+        def told(s):
+            return "no scale of its own (alpha / r)" if s is None else f"scale {float(s):g}"
+        raise RuntimeError(f"{prefix or 'ExpertsLoRA'}: the adapter file holds {told(saved)}, this model {told(held)}; "
+                           f"load it under the {_EXPERT_ADAPTER_ENV} it was trained with")
+    saved, groups = state.get(prefix + "lora_group_of"), mod.lora_groups
     have = None if saved is None else tuple(int(g) for g in saved.tolist())
     if have != groups:
         def say(g):
