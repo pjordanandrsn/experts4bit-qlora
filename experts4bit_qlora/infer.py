@@ -30,6 +30,7 @@ import torch
 
 from .loader import load_moe_4bit_streaming
 from .lora import _gemv_4bit_matches_dequant, add_attention_lora
+from .trained_extra import find_extra, load_extra
 from .util import log
 
 MODEL = os.environ.get("MODEL", "allenai/OLMoE-1B-7B-0924")
@@ -80,7 +81,9 @@ def load_for_inference():
                 f"adapter {ADAPTER}: {len(unexpected)} tensors did not match the model "
                 f"(first: {unexpected[0]}) — check MODEL/R/ALPHA against the training run"
             )
-        log(f"  adapter: {len(sd)} tensors loaded from {ADAPTER}")
+        n_extra = load_extra(model, ADAPTER)        # what the run trained besides LoRA (TRAIN_ROUTER=1), if anything
+        log(f"  adapter: {len(sd)} tensors loaded from {ADAPTER}"
+            + (f", {n_extra} more from {find_extra(ADAPTER)}" if n_extra else ""))
 
     for p in model.parameters():
         p.requires_grad_(False)

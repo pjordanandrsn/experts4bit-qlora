@@ -119,6 +119,7 @@ from typing import Dict, Optional
 
 import torch
 
+from .trained_extra import find_extra
 from .util import log
 
 _SENTINEL = object()
@@ -360,6 +361,11 @@ class Engine:
         for name, path in cfg.adapters.items():
             if not os.path.isfile(path):
                 raise FileNotFoundError(f"adapter {name!r}: no file at {path}")
+            if find_extra(path):
+                raise ValueError(
+                    f"adapter {name!r}: {find_extra(path)} holds weights this run trained besides LoRA (its router). The "
+                    "server swaps LoRA tensors only, so it would answer from a model that was never trained or evaluated. "
+                    "Use experts4bit_qlora.infer, or move that file away to serve the LoRA part alone")
             files[name] = torch.load(path, map_location="cpu", weights_only=True)
 
         if cfg.vram_fraction:

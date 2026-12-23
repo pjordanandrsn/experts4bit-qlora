@@ -13,6 +13,10 @@ ADAPTER=./out/adapter_best.pt python -m experts4bit_qlora.infer          # gener
 OFFLOAD_EXPERTS=1 BENCH_TOKENS=128 python -m experts4bit_qlora.infer     # timed decode bench
 ```
 
+A run that trained the router (`TRAIN_ROUTER=1`) also writes `adapter_best.extra.pt`: every weight it
+trained that is not a LoRA tensor. `infer` loads it by itself and refuses one written for
+another adapter. Keep the two files together: an adapter moved alone loads without its trained router.
+
 ## What inference mode adds
 
 All `no_grad`-only; training paths are untouched.

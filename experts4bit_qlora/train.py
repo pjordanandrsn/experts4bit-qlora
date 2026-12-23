@@ -17,6 +17,7 @@ Requires (beyond this package): a CUDA GPU, transformers>=5.0, datasets, acceler
 
 import os
 import time
+from itertools import islice
 
 import sys
 
@@ -25,6 +26,7 @@ import torch
 from .loader import load_moe_4bit_streaming
 from .lora import (add_attention_lora, detect_attention_projections, quantize_attention_projections_4bit, router_param_ids,
                    trainable_lora_param_ids)
+from .trained_extra import save_extra
 from .util import log
 
 MODEL = os.environ.get("MODEL", "allenai/OLMoE-1B-7B-0924")
@@ -100,10 +102,13 @@ EVAL_PROMPTS = [
 
 
 def save_adapter(model, out, tag):
+    """Write every LoRA tensor to ``adapter_<tag>.pt`` and every other trained parameter (the router weights under
+    ``TRAIN_ROUTER=1``) to ``adapter_<tag>.extra.pt`` beside it; returns the number of tensors in the two files."""
     os.makedirs(out, exist_ok=True)
     sd = {k: v.detach().cpu() for k, v in model.state_dict().items() if "lora" in k}
-    torch.save(sd, os.path.join(out, f"adapter_{tag}.pt"))
-    return len(sd)
+    path = os.path.join(out, f"adapter_{tag}.pt")
+    torch.save(sd, path)
+    return len(sd) + save_extra(model, sd, path)
 
 
 @torch.no_grad()
@@ -164,8 +169,8 @@ def _pad_batch(rows, pad_id, device):
     return t(ids), t(lbl), t(att)
 
 
-def _token_budget_batches(data, budget, pad_id, device, bucket=64):
-    """Yield micro-batches sized by TOKEN COUNT, not row count.
+class _BatchStream:
+    """Micro-batches sized by TOKEN COUNT, not row count, over the training rows, pass after pass.
 
     A fused-MoE step pays a cost that is fixed per active expert -- the reference path
     dequantizes each routed expert once, the fused path launches one grouped GEMM per
@@ -179,28 +184,66 @@ def _token_budget_batches(data, budget, pad_id, device, bucket=64):
     length-sorted bucket so a batch's rows are similar lengths and padding waste stays
     small; ``bucket`` rows are buffered and sorted at a time, which keeps the stream
     order shuffled between buckets rather than globally sorted by length.
+
+    A budget of 0 gives one row per forward in the data's own order, the historical path
+    the v0.2.0 convergence receipts used.
+
+    The rows handed out since the last ``commit()`` are remembered. ``rewind(budget)`` puts
+    them back at the front, in order, so a step that ran out of memory is retried from its
+    own first row: no row that already trained comes again, and none is skipped. A None among
+    them marks where a pass ended; no micro-batch holds rows of two passes.
     """
-    buf, rows, width = [], [], 0
-    it = iter(data)
-    while True:
-        if not buf:
-            for _ in range(bucket):
-                try:
-                    buf.append(next(it))
-                except StopIteration:
-                    break
-            if not buf:
-                break
-            buf.sort(key=lambda r: len(r["input_ids"]))
-        r = buf.pop(0)
-        w = max(width, len(r["input_ids"]))
-        if rows and (len(rows) + 1) * w > budget:
-            yield _pad_batch(rows, pad_id, device)
-            rows, width = [], 0
-            w = len(r["input_ids"])
-        rows.append(r)
-        width = w
-    if rows:
+
+    def __init__(self, data, budget, pad_id, device, bucket=64):
+        self.data, self.budget, self.pad_id, self.device, self.bucket = data, budget, pad_id, device, bucket
+        self.it, self.buf, self.out = iter(data), [], []
+
+    def rows(self):
+        """The next micro-batch's rows; [] at the end of a pass."""
+        if self.budget <= 0:
+            return list(islice(self.it, 1))
+        rows, width = [], 0
+        while True:
+            if not self.buf:
+                self.buf = sorted(islice(self.it, self.bucket), key=lambda r: len(r["input_ids"]))
+                if not self.buf:
+                    return rows
+            if self.buf[0] is None:
+                if rows:
+                    return rows
+                self.out.append(self.buf.pop(0))
+                continue
+            w = max(width, len(self.buf[0]["input_ids"]))
+            if rows and (len(rows) + 1) * w > self.budget:
+                return rows
+            rows.append(self.buf.pop(0))
+            width = w
+
+    def next(self):
+        """The next micro-batch as (ids, labels, attention mask), starting another pass when one ends."""
+        rows = self.rows()
+        if not rows:
+            self.it = iter(self.data)
+            self.out.append(None)
+            rows = self.rows()
+            if not rows:
+                raise ValueError("no training rows")
+        self.out += rows                            # before the tensors: moving them to the device can run out of memory too
+        return _pad_batch(rows, self.pad_id, self.device)
+
+    def commit(self):
+        """The step that used the rows handed out so far is done with them."""
+        self.out = []
+
+    def rewind(self, budget):
+        """Take back every row handed out since the last commit and go on under ``budget``."""
+        self.buf, self.out, self.budget = self.out + self.buf, [], budget
+
+
+def _token_budget_batches(data, budget, pad_id, device, bucket=64):
+    """One pass of :class:`_BatchStream` over ``data``."""
+    stream = _BatchStream(data, budget, pad_id, device, bucket)
+    while rows := stream.rows():
         yield _pad_batch(rows, pad_id, device)
 
 
@@ -597,17 +640,8 @@ def main():
     log(
         f"training: {STEPS} steps x grad_accum {GRAD_ACCUM} (seq<= {SEQ}), lr={LR}, cosine+warmup, eval every {EVAL_EVERY}"
     )
-    def _batch_stream(budget):
-        if budget <= 0:            # 0 restores the historical one-row-per-forward path,
-            for ex in data:        # which is what the v0.2.0 convergence receipts used
-                yield (torch.tensor([ex["input_ids"]], device=DEVICE),
-                       torch.tensor([ex["labels"]], device=DEVICE),
-                       torch.ones(1, len(ex["input_ids"]), dtype=torch.long, device=DEVICE))
-        else:
-            yield from _token_budget_batches(data, budget, _PAD_ID, DEVICE)
-
     budget = TOKEN_BUDGET
-    it, t0, ema, best = _batch_stream(budget), time.time(), None, float("inf")
+    stream, t0, ema, best = _BatchStream(data, budget, _PAD_ID, DEVICE), time.time(), None, float("inf")
     tok_seen = 0
     from . import census as _census
     _clock = _census.PhaseClock() if _census.enabled() else None
@@ -647,7 +681,7 @@ def main():
         opt.zero_grad()
         if _clock:
             _clock.stop()
-        loss_acc = 0.0
+        loss_acc, step_tok, out, failed = 0.0, 0, None, False
         try:
             if LAYER_MAJOR:
                 from .engines.layer_major import layer_major_step
@@ -656,11 +690,7 @@ def main():
                     _clock.start("data")
                 mbs = []
                 for _ in range(GRAD_ACCUM):
-                    try:
-                        ids, lbl, att = next(it)
-                    except StopIteration:
-                        it = _batch_stream(budget)
-                        ids, lbl, att = next(it)
+                    ids, lbl, att = stream.next()
                     mbs.append({"input_ids": ids, "labels": lbl, "attention_mask": att})
                 if _clock:
                     _clock.stop()
@@ -670,17 +700,13 @@ def main():
                     _clock.stop()
                     _clock.start("loss_sync")
                 loss_acc = sum(float(x) for x in losses) / GRAD_ACCUM
-                tok_seen += sum(int(b["attention_mask"].sum()) for b in mbs)
+                step_tok = sum(int(b["attention_mask"].sum()) for b in mbs)
                 if _clock:
                     _clock.stop()
             for _ in range(0 if LAYER_MAJOR else GRAD_ACCUM):
                 if _clock:
                     _clock.start("data")
-                try:
-                    ids, lbl, att = next(it)
-                except StopIteration:
-                    it = _batch_stream(budget)
-                    ids, lbl, att = next(it)
+                ids, lbl, att = stream.next()
                 if _clock:
                     _clock.stop()
                     _clock.start("forward")
@@ -694,7 +720,7 @@ def main():
                     _clock.stop()
                     _clock.start("loss_sync")
                 loss_acc += out.loss.item() / GRAD_ACCUM
-                tok_seen += int(att.sum())
+                step_tok += int(att.sum())
                 if _clock:
                     _clock.stop()
         except torch.cuda.OutOfMemoryError:
@@ -704,16 +730,24 @@ def main():
             # model-specific -- 2048 fits OLMoE on a 12 GB card, a 30B offloaded model is
             # a different profile entirely. Dying on a default is a bad way to learn that,
             # so back off and keep training. The whole step is discarded (a partial
-            # backward has already accumulated some grads) and retried at half the budget.
+            # backward has already accumulated some grads) and retried at half the budget, from
+            # its own first row: the rows of the steps already taken do not come again.
             if budget <= _MIN_TOKEN_BUDGET:
                 raise
+            failed = True
+        if failed:
+            # Outside the handler: the exception's traceback holds the failed forward's tensors, and `out` the graph of the
+            # last loss. Both are gone before the cache is emptied, so the retry has the whole card.
+            out = None
             opt.zero_grad(set_to_none=True)
             torch.cuda.empty_cache()
             budget = max(budget // 2, _MIN_TOKEN_BUDGET)
-            it = _batch_stream(budget)
+            stream.rewind(budget)
             log(f"  [oom] step {step + 1}: halving TOKEN_BUDGET -> {budget} and retrying "
                 f"(set TOKEN_BUDGET explicitly to skip this search)")
             continue
+        stream.commit()
+        tok_seen += step_tok
         step += 1
         if _clock:
             _clock.start("optim")
@@ -793,7 +827,9 @@ def main():
             log(f"  Q: {q}\n     BEFORE: {before.get(q, '')}\n     AFTER : {after}")
 
     n = save_adapter(model, OUT, "last")
-    log(f"saved final adapter ({n} tensors) -> {OUT}/adapter_last.pt ; best kept at adapter_best.pt")
+    log(f"saved final adapter ({n} tensors) -> {OUT}/adapter_last.pt"
+        + (" ; best kept at adapter_best.pt" if best < float("inf") else "")
+        + (" ; the router weights are in the .extra.pt file beside it" if router_params else ""))
 
 
 if __name__ == "__main__":
