@@ -227,10 +227,11 @@ def test_a_move_to_offload_says_why_the_base_differs(monkeypatch, tmp_path):
 
 def test_other_kernel_switches_are_logged_not_refused(monkeypatch, tmp_path):
     path = _interrupted(monkeypatch, tmp_path)
-    got = _go(monkeypatch, tmp_path, RESUME_FROM=str(path), env={"E4B_BACKWARD_PREFETCH": "0", "E4B_TOKEN": "hunter2hunter2"})
+    got = _go(monkeypatch, tmp_path, RESUME_FROM=str(path), env={"E4B_BACKWARD_PREFETCH": "0", "E4B_TOKEN": "hunter2hunter2", "E4B_LATER": "swordfish"})
     assert any("E4B_BACKWARD_PREFETCH is set differently" in x for x in got.lines)
     assert not any("E4B_TOKEN" in x for x in got.lines)
-    assert b"hunter2hunter2" not in (tmp_path / "out" / "resume.pt").read_bytes()
+    written = (tmp_path / "out" / "resume.pt").read_bytes()
+    assert b"E4B_LATER" in written and b"swordfish" not in written and b"hunter2hunter2" not in written
 
 
 def test_nothing_of_the_run_stays_in_the_snapshot_file(monkeypatch, tmp_path):
