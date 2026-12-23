@@ -5,6 +5,7 @@ CPU only, through the shipped ``train.main()`` on the stand-in model of ``test_o
 random term in its loss so that a lost random state shows. Every run is interrupted by an exception in the middle of a step and
 resumed with a new model, optimizer and stream. Nothing here says how close a resumed run is on CUDA.
 """
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -44,7 +45,7 @@ class _Swapped(_Model):
         self._parameters["lora_A"] = a
 
 
-def _checkpoint(folder, shards=1, change=None, extra=()):
+def _checkpoint(folder, shards=1, change=None, config=None):
     """Six small tensors in safetensors files; ``change`` moves one value of one of them by one."""
     save_file = pytest.importorskip("safetensors.torch").save_file
     folder.mkdir(parents=True, exist_ok=True)
@@ -52,9 +53,20 @@ def _checkpoint(folder, shards=1, change=None, extra=()):
     if change:
         tensors[change][10, 5] += 1
     names = sorted(tensors)
+    config = {"num_experts_per_tok": 2, "rope": {"theta": 1e4}, "transformers_version": folder.name, **(config or {})}
+    (folder / "config.json").write_text(json.dumps(config))
+    (folder / "model.safetensors.index.json").write_text(json.dumps(
+        {"weight_map": {k: f"model-{i % shards}.safetensors" for i, k in enumerate(names)}}))
+    (folder / "consolidated.safetensors").write_bytes(b"not one of the index's files")
     for i in range(shards):
         save_file({k: tensors[k] for k in names[i::shards]}, str(folder / f"model-{i}.safetensors"), metadata={"format": "pt"})
     return str(folder)
+
+
+def _groups(doc, model):
+    """The parameters the snapshot's optimizer held, in its groups."""
+    names, params = list(doc["weights"]), dict(model.named_parameters())
+    return [[params[names[i]] for i in g["params"]] for g in doc["optimizer"]["param_groups"]]
 
 
 def _go(monkeypatch, out, model=_Model, die_at=0, fail_at=(), data=ROWS, env=(), **settings):
@@ -167,10 +179,11 @@ def test_another_run_is_refused_by_name_and_nothing_is_touched(monkeypatch, tmp_
     assert {p.name: p.read_bytes() for p in path.parent.iterdir()} == before
 
 
-@pytest.mark.parametrize("change", [f"model.layers.{i}.w" for i in (0, 3, 5)])
+@pytest.mark.parametrize("change", [*({"change": f"model.layers.{i}.w"} for i in (0, 3, 5)),
+                                    {"config": {"num_experts_per_tok": 1}}, {"config": {"rope": {"theta": 1e6}}}], ids=str)
 def test_another_base_is_refused_before_it_loads(monkeypatch, tmp_path, change):
     path = _interrupted(monkeypatch, tmp_path)
-    other = _checkpoint(tmp_path / "other", change=change)
+    other = _checkpoint(tmp_path / "other", **change)
     with pytest.raises(SystemExit, match="base model: "):
         _go(monkeypatch, tmp_path, RESUME_FROM=str(path), MODEL=other,
             load_moe_4bit_streaming=lambda *a, **k: pytest.fail("loaded a model"))
@@ -189,11 +202,9 @@ def test_the_fingerprint_reads_names_types_and_shapes(tmp_path):
                            {"a": torch.zeros(4, 2, dtype=torch.int32)}, {"a": torch.zeros(4, 2), "b": torch.zeros(1)}]):
         (tmp_path / str(i)).mkdir()
         save_file(t, str(tmp_path / str(i) / "model.safetensors"))
+        (tmp_path / str(i) / "config.json").write_text("{}")
         seen.add(resume.base_fingerprint(str(tmp_path / str(i))))
     assert len(seen) == 5
-    (tmp_path / "none").mkdir()
-    with pytest.raises(SystemExit, match="no safetensors files"):
-        resume.base_fingerprint(str(tmp_path / "none"))
 
 
 def test_a_trained_tensor_of_another_dtype_or_another_absmax_is_refused():
@@ -216,8 +227,27 @@ def test_a_move_to_offload_says_why_the_base_differs(monkeypatch, tmp_path):
 
 def test_other_kernel_switches_are_logged_not_refused(monkeypatch, tmp_path):
     path = _interrupted(monkeypatch, tmp_path)
-    got = _go(monkeypatch, tmp_path, RESUME_FROM=str(path), env={"E4B_BACKWARD_PREFETCH": "0"})
-    assert any("not compared: E4B_BACKWARD_PREFETCH was None, now '0'" in x for x in got.lines)
+    got = _go(monkeypatch, tmp_path, RESUME_FROM=str(path), env={"E4B_BACKWARD_PREFETCH": "0", "E4B_TOKEN": "hunter2hunter2"})
+    assert any("E4B_BACKWARD_PREFETCH is set differently" in x for x in got.lines)
+    assert not any("E4B_TOKEN" in x for x in got.lines)
+    assert b"hunter2hunter2" not in (tmp_path / "out" / "resume.pt").read_bytes()
+
+
+def test_nothing_of_the_run_stays_in_the_snapshot_file(monkeypatch, tmp_path):
+    path = _interrupted(monkeypatch, tmp_path)
+    doc, seen, real = resume.read(str(path)), [], torch.optim.AdamW.load_state_dict
+
+    def spy(self, state):
+        real(self, state)
+        seen.extend(t.untyped_storage().data_ptr() for s in self.state.values() for t in s.values() if torch.is_tensor(t))
+    model = _Model()
+    opt = torch.optim.AdamW([{"params": g} for g in _groups(doc, model)])
+    monkeypatch.setattr(torch.optim.AdamW, "load_state_dict", spy)
+    resume.restore(doc, model, opt, torch.optim.lr_scheduler.LambdaLR(opt, lambda s: 1.0), str(tmp_path / "out"))
+    mapped = {t.untyped_storage().data_ptr() for s in doc["optimizer"]["state"].values() for t in s.values()}
+    mapped |= {t.untyped_storage().data_ptr() for t in doc["weights"].values()}
+    seen += [p.untyped_storage().data_ptr() for p in model.parameters()]
+    assert len(seen) > 3 and not mapped & set(seen)
 
 
 def test_a_snapshot_of_a_finished_run_only_finishes(monkeypatch, tmp_path):

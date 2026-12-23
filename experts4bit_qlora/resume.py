@@ -43,12 +43,21 @@ def trained(model, opt):
 
 
 def base_fingerprint(model_id):
-    """The checkpoint's identity from its safetensors files: every tensor's name, dtype and shape and 256 bytes from its middle,
-    in name order. How it is sharded, where it lies and what card loads it do not enter."""
+    """The checkpoint's identity from the files the loader reads: ``config.json``, and every tensor's name, dtype and shape and
+    256 bytes from its middle, in name order. How it is sharded, where it lies and what card loads it do not enter. A change to
+    a weight outside those bytes is not seen."""
     from .loader import _resolve_snapshot
 
     snap, seen = _resolve_snapshot(model_id, None), []
-    for name in sorted(f for f in os.listdir(snap) if f.endswith(".safetensors")):
+    index = os.path.join(snap, "model.safetensors.index.json")
+    if os.path.exists(index):
+        with open(index) as f:
+            names = set(json.load(f)["weight_map"].values())
+    else:
+        names = {"model.safetensors"}
+    with open(os.path.join(snap, "config.json")) as f:
+        config = {k: v for k, v in json.load(f).items() if k not in ("_name_or_path", "transformers_version", "use_cache")}
+    for name in sorted(names):
         with open(os.path.join(snap, name), "rb") as f:
             start = 8 + int.from_bytes(f.read(8), "little")
             for tensor, t in json.loads(f.read(start - 8)).items():
@@ -56,9 +65,7 @@ def base_fingerprint(model_id):
                     a, b = t["data_offsets"]
                     f.seek(start + a + max(0, (b - a - 256) // 2))
                     seen.append((tensor, t["dtype"], t["shape"], hashlib.sha256(f.read(min(256, b - a))).hexdigest()))
-    if not seen:
-        raise SystemExit(f"SAVE_EVERY / RESUME_FROM: no safetensors files for {model_id} to identify the base by")
-    return hashlib.sha256(json.dumps(sorted(seen)).encode()).hexdigest()
+    return hashlib.sha256(json.dumps([config, sorted(seen)], sort_keys=True).encode()).hexdigest()
 
 
 def before_load(settings, model_id):
@@ -74,7 +81,9 @@ def after_load(model, opt, data, eval_data, absmax_stacks):
 
 
 def other_env():
-    return {k: v for k, v in os.environ.items() if k.startswith(("E4B_", "GNF4_", "NF4_")) and k not in MATH_ENV}
+    """The library's other variables, by a digest of the value: a snapshot travels, and ``E4B_TOKEN`` is a server's password."""
+    return {k: hashlib.sha256(v.encode()).hexdigest()[:12] for k, v in os.environ.items()
+            if k.startswith(("E4B_", "GNF4_", "NF4_")) and k not in MATH_ENV and k != "E4B_TOKEN"}
 
 
 def _files(paths):
@@ -150,7 +159,9 @@ def restore(doc, model, opt, sched, out, log=print):
     with torch.no_grad():
         for n, p in trained(model, opt):
             p.copy_(doc["weights"][n])
-    opt.load_state_dict(doc["optimizer"])
+    # cloned: PyTorch keeps what it is given, and that is the mapped file, whose disk space would stay taken for the whole run
+    opt.load_state_dict({**doc["optimizer"], "state": {i: {k: v.clone() if torch.is_tensor(v) else v for k, v in s.items()}
+                                                       for i, s in doc["optimizer"]["state"].items()}})
     sched.load_state_dict(doc["schedule"])
     torch.set_rng_state(doc["rng"]["cpu"].clone())
     if torch.cuda.is_available() and len(doc["rng"]["cuda"]) == torch.cuda.device_count():
@@ -167,5 +178,5 @@ def restore(doc, model, opt, sched, out, log=print):
         log("[resume] adapter_best.pt was gone when the snapshot was written: only a later, better one will be saved")
     then, now = doc["written_with"]["env"], other_env()
     for k in sorted(k for k in {*then, *now} if then.get(k) != now.get(k)):
-        log(f"[resume] not compared: {k} was {then.get(k)!r}, now {now.get(k)!r}")
+        log(f"[resume] {k} is set differently than in the first run; that is not compared")
     return doc["progress"]
