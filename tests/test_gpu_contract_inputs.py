@@ -34,6 +34,12 @@ def _drive(tmp_path, **env):
     ({"GC_E4B_TESTS": "tests/../evil.py"}, "is not tests/test_<name>.py"),
     ({"GC_E4B_TESTS": "   "}, "names no file"),
     ({"GC_E4B_TESTS": "tests/test_epilogue_contract.py\ntests/test_fast_v4.py"}, "holds a newline"),
+    ({"GC_E4B_TESTS": "@card tests/test_epilogue_contract.py"}, "is not tests/test_<name>.py"),
+    ({"GC_GNF4_TESTS": "test_*.py"}, "is not test_<name>.py"),
+    ({"GC_GNF4_TESTS": "../test_evil.py"}, "is not test_<name>.py"),
+    ({"GC_GNF4_TESTS": "  "}, "names no file"),
+    ({"GC_GNF4_TESTS": "test_a.py\ntest_b.py"}, "holds a newline"),
+    ({"GC_BASE_SHA": "v0.60.0"}, "is not a full 40-character commit sha"),
     ({"GC_NEED_E4B_S": "0900"}, "without a leading zero"),
     ({"GC_NEED_E4B_S": "1801"}, "without a leading zero"),
     ({"GC_NEED_E4B_S": "6O0"}, "without a leading zero"),
@@ -51,3 +57,12 @@ def test_a_valid_list_reaches_the_box_escaped(tmp_path):
     assert rc == 0, out
     assert r"GC_E4B_TESTS=tests/test_gpu_contract_inputs.py\ tests/test_epilogue_contract.py" in out
     assert "GC_NEED_E4B_S=1200" in out
+
+
+def test_a_release_s_check_reaches_the_box(tmp_path):
+    rc, out = _drive(tmp_path, GC_E4B_TESTS="@card", GC_GNF4_TESTS="test_prefill_tile_rule.py test_dispatch_counts.py", GC_BASE_SHA="c" * 40)
+    if "launch tree" in out and "dirty" in out:
+        pytest.skip("the working tree is dirty; the driver refuses before printing the start command")
+    assert rc == 0, out
+    assert "GC_E4B_TESTS=@card " in out and f"GC_BASE_SHA={'c' * 40} " in out
+    assert r"GC_GNF4_TESTS=test_prefill_tile_rule.py\ test_dispatch_counts.py " in out

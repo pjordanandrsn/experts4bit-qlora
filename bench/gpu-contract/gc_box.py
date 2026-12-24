@@ -4,6 +4,9 @@
     python gc_box.py --card "ok torch=2.8.0+cu128 cc=8.9 sms=128" --declared 8.9/128   (exit 15 outside the class)
     python gc_box.py --junit report.xml --suite gnf4                                    (one JSON line; exit 30 on a failure)
     python gc_box.py --require "mod::test ..." --junits a.xml b.xml                     (exit 30 unless every one PASSED)
+    python gc_box.py --card-tests e4bsrc --require "mod::test ..."                      (every test file that can use a card, grouped)
+    python gc_box.py --failures a.xml b.xml --root e4bsrc                               (the failed tests' pytest ids, one a line)
+    python gc_box.py --against a.xml b.xml --again c.xml --base d.xml                   (exit 30 if one of them passes at the base)
     python gc_box.py --self-test
 
 A declared card class is ``MAJOR.MINOR/SMS``, where SMS is an exact count (``128``) or a floor (``>=160``). The class is the
@@ -47,6 +50,10 @@ def junit_summary(path: str, suite: str) -> dict:
     """Pass, fail, error and skip counts from a pytest junit report, with every skipped test's id and reason."""
     root = ET.parse(path).getroot()
     out = {"suite": suite, "passed": 0, "failed": 0, "errors": 0, "skipped": 0, "skips": [], "failures": []}
+    notes = {f"{tc.get('classname', '')}::{tc.get('name', '')}": {p.get("name"): p.get("value") for p in tc.iter("property")}
+             for tc in root.iter("testcase") if tc.find("properties") is not None}
+    if notes:
+        out["notes"] = notes                             # what a test recorded with record_property
     for tc in root.iter("testcase"):
         tid = f"{tc.get('classname', '')}::{tc.get('name', '')}"
         kinds = {child.tag for child in tc}
@@ -104,6 +111,71 @@ def required_status_text(xml: str, ids: list) -> dict:
         os.unlink(p)
 
 
+USES_A_CARD = re.compile(r"\b\w*available\(\)")               # torch.cuda.is_available(), hybrid_available()
+IMPORTS_A_TEST = re.compile(r"^\s*(?:from|import)\s+(?:tests\.)?(test_\w+)", re.M)
+GROUP = 30
+
+
+def card_tests(root: str) -> list:
+    """Every ``tests/test_*.py`` under ``root`` that asks whether there is a card, or that imports from one that does (a shared
+    ``DEVICE``). Read from the text, so a file is never missed because its import fails."""
+    text = {}
+    for name in sorted(os.listdir(os.path.join(root, "tests"))):
+        if re.fullmatch(r"test_\w+\.py", name):
+            with open(os.path.join(root, "tests", name), encoding="utf-8") as f:
+                text[name[:-3]] = f.read()
+    picked = {n for n, t in text.items() if USES_A_CARD.search(t)}
+    while True:
+        more = {n for n, t in text.items() if n not in picked and picked & set(IMPORTS_A_TEST.findall(t))}
+        if not more:
+            return [f"tests/{n}.py" for n in sorted(picked)]
+        picked |= more
+
+
+def groups(files: list, required: list) -> list:
+    """One pytest process each: a file that holds a required test runs alone, the others thirty at a time. A process that dies
+    writes no report, and then only its own files are lost."""
+    alone = {"/".join(i.split("::")[0].split(".")[:2]) + ".py" for i in required}
+    rest = [f for f in files if f not in alone]
+    return [[f] for f in files if f in alone] + [rest[i:i + GROUP] for i in range(0, len(rest), GROUP)]
+
+
+def outcomes(paths: list) -> dict:
+    """``{(classname, name): outcome}`` over several reports, the worst one when a test is in them twice."""
+    seen = {}
+    for path in paths:
+        for tc in ET.parse(path).getroot().iter("testcase"):
+            kinds, tid = {child.tag for child in tc}, (tc.get("classname", ""), tc.get("name", ""))
+            got = "FAILED" if "failure" in kinds else "ERROR" if "error" in kinds else "SKIPPED" if "skipped" in kinds else "PASSED"
+            if seen.get(tid, "PASSED") == "PASSED":
+                seen[tid] = got
+    return seen
+
+
+def failed(paths: list) -> list:
+    return [tid for tid, got in outcomes(paths).items() if got in ("FAILED", "ERROR")]
+
+
+def pytest_id(tid: tuple, root: str) -> str:
+    """``("tests.test_a.TestB", "test_c[1]")`` as ``tests/test_a.py::TestB::test_c[1]``. A file that could not be collected has no
+    classname, and its id is the file."""
+    parts, name = (tid[0].split("."), [tid[1]]) if tid[0] else (tid[1].split("."), [])
+    for i in range(len(parts), 0, -1):
+        path = "/".join(parts[:i]) + ".py"
+        if os.path.isfile(os.path.join(root, path)):
+            return "::".join([path, *parts[i:], *name])
+    raise ValueError(f"no test file for {tid}")
+
+
+def against(first: list, again: list, base: list) -> dict:
+    """What became of each failed test when it was run again alone, and what it does at the base commit. ``ok`` only if every one
+    fails there too, so that nothing here is new. Absent, skipped or passed at the base: new."""
+    a, b = outcomes(again), outcomes(base)
+    rows = [{"id": "::".join(t).lstrip(":"), "again": a.get(t, "NOT_RUN"), "base": b.get(t, "ABSENT")} for t in failed(first)]
+    old = [r for r in rows if r["base"] in ("FAILED", "ERROR")]
+    return {"failed": len(rows), "also_at_base": len(old), "new": len(rows) - len(old), "tests": rows, "ok": len(old) == len(rows)}
+
+
 def self_test() -> int:
     good = "ok torch=2.8.0+cu128 cc=8.9 sms=128"
     assert card_ok(good, "8.9/128")[0]
@@ -150,6 +222,8 @@ def self_test() -> int:
         except ValueError:
             continue
         raise AssertionError(f"accepted {bad!r}")
+    assert groups(["tests/test_a.py", "tests/test_b.py", "tests/test_c.py"], ["tests.test_b::t"]) == [
+        ["tests/test_b.py"], ["tests/test_a.py", "tests/test_c.py"]]
     print("gc_box self-test OK")
     return 0
 
@@ -157,17 +231,35 @@ def self_test() -> int:
 def main(argv=None) -> int:
     import argparse
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    g = ap.add_mutually_exclusive_group(required=True)
+    g = ap.add_mutually_exclusive_group()
     g.add_argument("--card")
     g.add_argument("--junit")
     g.add_argument("--self-test", action="store_true")
-    g.add_argument("--require")
+    g.add_argument("--card-tests", metavar="DIR")
+    g.add_argument("--failures", nargs="+", metavar="XML")
+    g.add_argument("--against", nargs="+", metavar="XML")
+    ap.add_argument("--require")                          # alone: check it; with --card-tests: whose files run by themselves
     ap.add_argument("--junits", nargs="*", default=[])
+    ap.add_argument("--again", nargs="*", default=[])
+    ap.add_argument("--base", nargs="*", default=[])
+    ap.add_argument("--root", default=".")
     ap.add_argument("--declared")
     ap.add_argument("--suite", default="suite")
     a = ap.parse_args(argv)
     if a.self_test:
         return self_test()
+    if a.card_tests:
+        files = card_tests(a.card_tests)
+        for group in groups(files, parse_required(a.require)):
+            print(" ".join(group))
+        return 0 if files else 9
+    if a.failures:
+        print("\n".join(pytest_id(t, a.root) for t in failed([p for p in a.failures if os.path.exists(p)])))
+        return 0
+    if a.against:
+        r = against(*([p for p in ps if os.path.exists(p)] for ps in (a.against, a.again, a.base)))
+        print("GC_BASE " + json.dumps(r))
+        return 0 if r["ok"] else 30
     if a.require is not None:
         try:
             ids = parse_required(a.require)
@@ -185,6 +277,8 @@ def main(argv=None) -> int:
             return 78
         print(f"GC_CARD {'ok' if ok else 'REFUSED'}: {why}")
         return 0 if ok else 15
+    if not a.junit:
+        ap.error("nothing to do")
     s = junit_summary(a.junit, a.suite)
     print("GC_SUITE " + json.dumps(s))
     return 0 if s["ok"] else 30
