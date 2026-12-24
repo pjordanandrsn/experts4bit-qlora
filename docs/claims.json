@@ -14539,7 +14539,7 @@
       "measured_on": "2026-12-18",
       "status": "retired",
       "retired_on": "2026-12-24",
-      "retired_reason": "Void for citation by the lane's own rule; the numbers are not shown to be wrong. XMF-PREREG.md voids a box's run when main's package tree at the lane's merge is not the tree the box installed. xmf-mixtral-5090-r1 installed c21188d6; main's tree was 7105ac5b when the lane merged (3599af93), after #2274 added 218 lines to engines/offload.py for the opt-in E4B_BACKWARD_PREFETCH. No spare ran, and the row was granted without saying so. Whether that change would have moved the numbers is not known. A new reading needs a new registration, since main's defaults on this path have changed since (#2310). Correction: #2340.",
+      "retired_reason": "Withdrawn because the lane's registration voids the run; the number is not shown to be wrong. XMF-PREREG.md voids a box's run when main's package tree at the lane's merge is not the tree the box installed. xmf-mixtral-5090-r1 installed c21188d6; main's tree was 7105ac5b when the lane merged (3599af93), after #2274 added 218 lines to engines/offload.py for the opt-in E4B_BACKWARD_PREFETCH. No spare ran, and the row was granted without saying so. Whether that change would have moved the numbers is not known. A new reading needs a new registration, since main's defaults on this path have changed since (#2310). Correction: #2340.",
       "published_on": {
         "date": "2026-12-18",
         "evidence": "3599af930f564b8e91fc20330aa241ba58c07f9b:docs/claims.json"

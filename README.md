@@ -163,8 +163,7 @@ The offload row uses a different training setup.
     `g = 2` failed its held-out bar. Lane XN3's 12-draw re-reading of that check reads `g = 2` SHIFT_UNSIZED and `g = 4`
     UNRESOLVED.
   - `E4B_ROUTE_PLAN_REUSE=1`: the checkpoint recompute reuses each MoE layer's dispatch plan, with the same bytes under
-    the deterministic mode. Its speed is not read on Qwen3-30B-A3B; lane RPF read it faster under `layer_major_step` on
-    OLMoE-1B-7B and Mixtral-8x7B on one RTX 5090, with no claim row.
+    the deterministic mode. Its speed is not read on Qwen3-30B-A3B.
   - `E4B_DOWN_SKIP=1`: the recompute skips the down projection's forward. It lowers the layer-major peak by 15.81 MiB
     and gives no speed gain.
 - **Also new:** `python -m experts4bit_qlora.adapter_peft` exports a verified adapter to the PEFT layout SGLang's MoE
