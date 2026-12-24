@@ -314,3 +314,14 @@ def test_the_controller_refuses_before_a_box_is_rented(repo, tmp_path, what):
         assert p.returncode == 78 and "refusing" in p.stdout and "DRYRUN stage" not in p.stdout
     finally:
         extra.unlink(missing_ok=True)
+
+
+def test_the_manifest_templates_worst_case_and_guards_hold():
+    t = json.loads((FULL / "fullpass_manifest_template.json").read_text())
+    rec = t["lane_record"]
+    worst = t["wallclock_h"] * t["usd_per_hour"] + t["download_gb"] * t["max_download_usd_per_gb"]
+    nonstart = 1470 / 3600 * t["usd_per_hour"] + 1.17 * t["max_download_usd_per_gb"]
+    assert worst <= rec["worst_usd"] < worst + 0.01 and rec["worst_usd"] <= rec["ceiling_usd"] == 5.00 and nonstart <= rec["nonstart_usd"] < nonstart + 0.01
+    assert t["command"].split()[-1] == str(DRIVE.relative_to(ROOT)) and t["ram"] >= 110 and t["storage"] >= rec["min_disk_gb"] == 200
+    for g in t["guards"]:
+        assert g["pattern"] in (ROOT / g["path"]).read_text(), g
