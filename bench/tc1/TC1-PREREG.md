@@ -4187,3 +4187,100 @@ P238's two shakedown refusals, which are host refusals with no strike. TC1 boxes
 **Budget.** $0.
 
 2026-12-18: infrastructure detail (hosting provider, machine ids) removed from this public copy; the record is kept privately.
+
+### Amendment 84 (2026-12-23T19:10Z, $0, no box; before any qwen3pos80 box): amendment 80's box can be launched from today's `main` -- its rule reads the at-source device time, its shared stack is pinned, and it names a new launch commit (one fixed rule)
+
+**Why.** Amendment 80's box has never run, and no commit on `main` can both run it and read it:
+- **Amendment 80's own launch commit, its merge `b8f618b1`,** carries the card rule that amendment 83 replaced. Amendment 83 records that
+  the first healthy card ever burned failed that rule, and that every kit staging `card_clock.py` must re-pin before it launches.
+- **Every later commit** carries amendment 81's arm, which writes `device_ms` kernels-only and says so
+  (`device_ms_method` = `kernels_only_at_source`). Amendment 80's rule refuses that mark, so that nothing is subtracted twice. All four
+  draws would be VOID and the box NOT_READ, whatever it measured.
+- **The shared training stack was never pinned.** The kit pins the four distributions under test and leaves the rest to the resolver. The
+  same install line gives bitsandbytes 0.51.0, peft 0.22.0 and accelerate 1.16.0 today. bitsandbytes 0.51.0's release notes list a
+  behaviour change in this recipe's optimizer: the order in which the CUDA AdamW, 8-bit included, applies decoupled weight decay.
+
+**The rule.** It adds to amendment 80 as amended by 82 and 83, whose texts above are unchanged. The four arms, their order, every recipe
+term, the four pinned distributions, the bars, P225 and P226 are amendment 80's.
+
+1. **Device time** (this supersedes amendment 80's paragraph "Device time, kernels only"). This family's device time is the profile's
+   `device_ms` over its profiled steps, **as the arm recorded it**, with nothing subtracted (`tc1_reduce.py`, `_pos80_device_ms`). A draw
+   is VOID unless all of these hold:
+   - `device_ms_method` is exactly `kernels_only_at_source`. A missing field, `all_cuda`, `no_device_rows` and `kernels_only_rederived`
+     are all refused, so two draws can never be read by two methods;
+   - the profile is whole (a summary over a whole number of profiled steps, and both kernel lists), and `device_ms` is a finite number
+     above 0;
+   - the kept rows hold exactly one `Optimizer.step#` row, counted once a profiled step. Every row whose name marks an annotation carries
+     the arm's `user_annotation` flag, since an unflagged one is still inside `device_ms`;
+   - `user_annotation_ms` is the flagged rows' own time, to 0.06 ms;
+   - the profile is **the draw's own**. The arm writes one summary twice, into `_profile.json` and into its receipt, and the two agree in
+     every field. The receipt names that file, stands under its own arm's file name (else it is unreadable), and the window is amendment
+     80's: 3 profiled steps after 20. P225 is not scored from a profile this clause refuses.
+
+   The figure is held to the receipt, not added up again from the rows: an e4b profile that lost its kernel rows but still matches its
+   receipt is read.
+   `f15v2.py` is not edited: its digest stands, and its refusal of an at-source profile still protects every other caller.
+2. **Finite figures.** A draw whose s/step median, held-out loss or device time is missing, NaN or infinite is VOID (s/step and device time
+   must also be above 0). JSON receipts can carry NaN, and every comparison with NaN is false. Without this clause a NaN draw passes the
+   stability and quality bars and the box is quoted. If the device time is the NaN, the quote's last line reads "e4b ahead".
+3. **The shared stack is amendment 79's:** `bitsandbytes` **0.50.2**, `peft` **0.21.2**, `accelerate` **1.15.0**, `transformers` **5.17.0**, all
+   four in venv-unsloth, the one environment all four arms run in, so e4b and Unsloth share them by construction. `transformers` has not
+   moved since: today's resolve still gives 5.17.0. It is pinned because it decides the model code both frameworks train, and without a pin
+   a box that resolved a later major version would still have been quoted.
+   - Both installs into that environment carry the four pins, and the tripwire after the second asserts them and writes them to
+     `versions.txt`. A miss is an install failure, and the box ends before any arm (rc 9).
+   - The box fact: `versions.txt` has the lines `bitsandbytes(t212) 0.50.2`, `peft(t212) 0.21.2`, `accelerate(t212) 1.15.0` and
+     `transformers(t212) 5.17.0`, else NOT_READ.
+   - Per draw: the bitsandbytes, peft and transformers the arm recorded are these, else VOID. The arm does not record accelerate.
+4. **The card floor** is amendment 83's, in amendment 80's place: `card_clock.py` at sha256
+   `14494c6d045f5840457fb26477c83435f17ecfdf35438a0cfcbd703d6547eba8`, its `clock` mode, on the burn and on every draw.
+5. **A dataset refusal is rc 29** (amendment 82), a lane code. It is not a host refusal, and it excludes no host.
+6. **Launch commit:** this amendment's merge, in place of amendment 80's. The arms' distributions stay PyPI's wheels, so the launch commit
+   fixes the kit, not the code under test.
+7. **Peak memory** gets no bar. Each draw's `peak_vram_gb` is printed beside its row and is never ruled.
+
+**The evidence** ($0; no box):
+- **What this torch writes.** The receipt store holds seven profiles written after amendment 81, from P238's two shakedown boxes
+  (`p238-shake-r5`, `-r6`) on torch 2.12.1+cu130 and unsloth_zoo 2026.10.8, both frameworks. All seven say `kernels_only_at_source`, and
+  each has exactly one flagged annotation row, `Optimizer.step#AdamW8bit.step`, counted 3 in 3 profiled steps.
+- **The two readings are one figure.** Amendment 79's four real profiles, read by amendment 80's subtraction as recorded, and by this rule
+  once marked as amendment 81's arm marks them. Device ms per profiled step:
+
+  | draw | subtraction | as recorded at source |
+  |---|---|---|
+  | e4b `fd` | 1979.485 | 1979.500 |
+  | Unsloth `fv` | 1670.206 | 1670.200 |
+  | Unsloth `fv_d2` | 1416.981 | 1416.967 |
+  | e4b `fd_d2` | 1971.779 | 1971.767 |
+
+  The differences, at most 0.016 ms, are the arm's rounding to 0.1 ms. These rows stay VOID, as amendment 79 read them: they show that two
+  methods agree, and no position is read from them. `tests/test_tc1_am84.py` also feeds the same rows to the arm's own
+  `summarize_profile` and requires what it writes to read the same.
+- **Amendment 79's accelerate.** That box did not record it. Its Unsloth install line, resolved for Linux x86_64 and Python 3.11 with PyPI
+  limited to files uploaded before 2026-10-24, gives all seven versions the box did record (torch 2.12.1+cu130, triton 3.7.1,
+  transformers 5.17.0, bitsandbytes 0.50.2, peft 0.21.2, torchao 0.18.0+cu130, huggingface_hub 1.33.0), and accelerate 1.15.0. So 1.15.0 is
+  a reconstruction, not a reading.
+- **What else has moved since.** Between that resolve and today's, torch, triton, transformers, tokenizers, trl, datasets, safetensors,
+  numpy and torchao are the same. Besides the four pinned here, the packages that differ are helpers (download, console, parsing,
+  data-frame). They are not pinned. pip runs quietly here, so its log names no version, which is how amendment 79's accelerate was lost.
+  This box writes every installed version to `logs/pip_freeze_unsloth.txt`.
+
+**What the new launch commit changes on the measured path** (bench/common rule 1: every change since `b8f618b1` to the files the box
+stages, and why the reading stands):
+- **amendment 81:** `device_ms` leaves out the annotation span. Rule 1 above reads it.
+- **amendment 82:** the dataset refusals' exit code. No arm has started by then.
+- **amendment 83:** the card floor.
+- **e4b#2146**, the harness extension: an observe-only hook and three options, none set here. The step body builds its micro-batches in one
+  shared function, from the same rows in the same order, and an unset hook costs one call that returns at once at each step's edge, on
+  both frameworks' arms alike.
+- **e4b#1610:** the frozen-base probe of an offloaded expert stack. No arm offloads.
+- **On the controller, never on the box:** the driver tail (e4b#2141, and #2146's use of it), the token check's reading of one new Hub field
+  (e4b#2285), and a fault classifier the driver does not call (e4b#2179).
+- **this amendment:** the reducer, the four pins, the tripwire's four lines and the version list. `tc1_arm.py` is not touched. The reducer's
+  report also prints when an Unsloth arm was skipped, failed or timed out. Before, that row's stub ended the report with an error.
+
+**Scope.** No reading changes: no qwen3pos80 box has run. Amendment 80's quote scope stands, with the shared stack above added to its pins.
+unsloth 2026.10.8 is no longer that project's newest release; the quote covers it and no other. The run ids, outcome classes, cap, guard
+and budget are amendment 80's.
+
+**Budget.** $0.

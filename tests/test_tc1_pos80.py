@@ -401,9 +401,22 @@ def test_a_helper_off_its_digest_is_never_executed(tmp_path, monkeypatch):
 
 
 # ------------------------------------------------------------------ the reducer, end to end on a run built from the real receipts
+def at_source(prof):
+    """A real legacy profile as amendment 81's arm writes it: the annotation rows flagged, their time out of device_ms and recorded apart,
+    the method stated (tests/test_tc1_am84.py holds this equal to tc1_arm.summarize_profile's own output)."""
+    p = copy.deepcopy(prof)
+    ann = [r for r in p["top_device"] if F2.ANNOTATION_RE.match(r["name"])]
+    for r in ann:
+        r["user_annotation"] = True
+    ms = sum(r["self_device_ms"] for r in ann)
+    p["summary"].update(device_ms=round(p["summary"]["device_ms"] - ms, 1), user_annotation_ms=round(ms, 1), device_ms_method="kernels_only_at_source")
+    return p
+
+
 def _run_dir(tmp: Path, clocks: str = "clean", pins: bool = True, burn: bool = True, mutate=None):
     """A qwen3pos80 run directory derived from amendment 79's committed receipt copy:
     - the four arms' cells (public/) and full profiles, renamed and re-pinned to amendment 80's distributions;
+    - the profiles marked as amendment 81's arm marks them, each with its summary in the receipt as the arm writes it (amendment 84);
     - each arm's clock log: its own (capped) or amendment 69's same arm (clean);
     - the summary and proof records the box writes."""
     d = tmp / "tc1"
@@ -419,10 +432,13 @@ def _run_dir(tmp: Path, clocks: str = "clean", pins: bool = True, burn: bool = T
         cell["fam"] = "qwen3pos80"
         if pins:
             cell["env"].update({"experts4bit-qlora": "0.58.1", "grouped-nf4-gemm": "0.51.0"})
+        prof = at_source(json.loads((P79 / "tc1" / f"{src}_profile.json").read_text()))
+        cell["profile"] = {**prof["summary"], "path": f"{dst}_profile.json", "top_device": prof["top_device"][:40], "top_cpu": prof["top_cpu"][:40]}   # as the arm returns it
+        cell["profile_warm"] = 20                                                  # amendment 80's window; amendment 79 profiled after 3
         if mutate:
             cell = mutate(fw, tag, cell)
         (d / f"{dst}.json").write_text(json.dumps(cell))
-        shutil.copy(P79 / "tc1" / f"{src}_profile.json", d / f"{dst}_profile.json")
+        (d / f"{dst}_profile.json").write_text(json.dumps(prof))
         clock = P79 / "tc1" / f"gpuclk_{src}.txt" if clocks == "capped" else P69 / f"gpuclk_qwen3pos69_{fw}_{tag}.txt"
         shutil.copy(clock, d / f"gpuclk_{dst}.txt")
         lg = P79 / "tc1" / "logs" / f"run_{src}.log"
@@ -446,7 +462,8 @@ def _run_dir(tmp: Path, clocks: str = "clean", pins: bool = True, burn: bool = T
              "first_diff": None, "imports": {own[k]: "/v"}, "pycache_prefix": pfx, "pycache_fresh": True} for k, v in RED.POS80_PINS.items()]
     (d / "release_proof_pos80_binding.json").write_text("".join(json.dumps(r) + "\n" for r in recs))
     vt = (d / "versions.txt").read_text()
-    (d / "versions.txt").write_text(vt + "e4b(t212) 0.58.1 (PyPI)\ngnf4(t212) 0.51.0 (PyPI)\n")
+    (d / "versions.txt").write_text(vt + "e4b(t212) 0.58.1 (PyPI)\ngnf4(t212) 0.51.0 (PyPI)\n"
+                                    + "".join(f"{k}(t212) {v}\n" for k, v in RED.POS80_STACK.items()))
     return d
 
 
