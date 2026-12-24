@@ -2,59 +2,115 @@
 # ruff: noqa: F811  -- pytest fixtures imported below are used as arguments
 """Exact-row staging on the CPU stand-in. Keep the registered BPF test count unchanged."""
 import json
+import os
 from unittest.mock import patch
 
 import pytest
 import torch
 
 from experts4bit_qlora.engines import expert_profile, fast, offload
-from experts4bit_qlora.engines.offload import _ExpertOffload, offload_handles
-from test_backward_prefetch import E, N_LAYERS, TOP_K, _env, _load, _same_bytes, _step, ckpt  # noqa: F401
+from experts4bit_qlora.engines.offload import _ExpertOffload, hold_forward_residency, offload_handles
+from test_backward_prefetch import E, N_LAYERS, TOP_K, WEIGHTS, _batches, _env, _load, _same_bytes, _step, ckpt  # noqa: F401
 from test_offload_stats_arena import _install_fake_events
 
 
-def test_layer_major_recompute_cannot_replace_a_held_stack_with_partial_rows(ckpt, monkeypatch):
-    """Non-reentrant backward reads the original graph's rows even when recompute routes elsewhere."""
-    monkeypatch.setenv("E4B_OFFLOAD_ARENA", "0")
-    model = _load(ckpt)
-    assert fast.disable_fast_train(model) == N_LAYERS
-    monkeypatch.setenv("E4B_CKPT_OFFLOAD", "0")
-    monkeypatch.setenv("E4B_DOWN_SKIP", "0")
-    assert fast.enable_fast_train(model, dgrad=True, absmax_dq=False) == N_LAYERS
-
-    # Simulate only eligibility and stream identity. Keep the real row selection,
-    # copies, checkpoint, and both frozen projections on the CPU stand-in.
-    eligible = _ExpertOffload._can_defer_exact
-    allocated = []
+@pytest.fixture
+def exact(monkeypatch):
+    """Let exact-row staging run on the CPU: only eligibility and stream identity are simulated. The row selection, the copies,
+    the checkpoint and both frozen projections are the shipped code on the stand-in kernel, and a row nobody copied reads as
+    nan. The list says for each exact copy whether a backward made it."""
+    eligible, copies = _ExpertOffload._can_defer_exact, []
 
     def can_defer(handle, mod):
         with patch.object(handle, "device", torch.device("cuda")), patch.object(handle, "pinned", True):
             return eligible(handle, mod)
 
     def poisoned(handle):
-        allocated.append(offload._in_backward())
+        copies.append(offload._in_backward())
         return {n: torch.full_like(t, float("nan") if t.is_floating_point() else 0) for n, t in handle.home.items()}
-
-    def reroute(mod, args):
-        x, ids, weights = args
-        start = TOP_K if offload._in_backward() else 0
-        return x, torch.arange(start, start + TOP_K, dtype=ids.dtype).expand_as(ids), weights
 
     monkeypatch.setattr(torch.cuda, "is_current_stream_capturing", lambda: False)
     monkeypatch.setattr(torch.cuda, "current_stream", lambda device=None: None)
     monkeypatch.setattr(_ExpertOffload, "_can_defer_exact", can_defer)
     monkeypatch.setattr(_ExpertOffload, "_alloc_dest", poisoned)
-    for layer in model.model.layers:
-        layer.mlp.experts.register_forward_pre_hook(reroute)
+    return copies
+
+
+def _model(ckpt, monkeypatch, *, reentrant=True, reroute=False):
+    """The tiny model on the fused training path; ``reroute``: a recompute asks for other experts than its forward did."""
+    monkeypatch.setenv("E4B_OFFLOAD_ARENA", "0")
+    monkeypatch.setenv("E4B_DOWN_SKIP", "0")
+    model = _load(ckpt)
+    assert fast.disable_fast_train(model) == N_LAYERS
+    monkeypatch.setenv("E4B_CKPT_OFFLOAD", "1" if reentrant else "0")
+    assert fast.enable_fast_train(model, dgrad=True, absmax_dq=False) == N_LAYERS
+
+    def other_experts(mod, args):
+        x, ids, weights = args
+        start = TOP_K if offload._in_backward() else 0
+        return x, torch.arange(start, start + TOP_K, dtype=ids.dtype).expand_as(ids), weights
+
+    if reroute:
+        for layer in model.model.layers:
+            layer.mlp.experts.register_forward_pre_hook(other_experts)
+    return model
+
+
+def test_layer_major_recompute_cannot_replace_a_held_stack_with_partial_rows(ckpt, monkeypatch, exact):
+    """Non-reentrant backward reads the original graph's rows even when recompute routes elsewhere."""
+    model = _model(ckpt, monkeypatch, reentrant=False, reroute=True)
     monkeypatch.setenv("E4B_TRAIN_EXACT_ROWS", "0")
     stock = _step(model, "stock")
     ref = _step(model, "layer_major")
     assert all(torch.isfinite(g).all() for g in ref[1].values())
     monkeypatch.delenv("E4B_TRAIN_EXACT_ROWS")
     _same_bytes(ref, _step(model, "layer_major"))
-    assert not allocated
+    assert not exact
     _same_bytes(stock, _step(model, "stock"))
-    assert set(allocated) == {True, False}  # the same model can still stage exact rows outside layer-major
+    assert set(exact) == {True, False}  # the same model can still stage exact rows outside layer-major
+
+
+def _hold(model, monkeypatch):
+    """A loop of one's own: every micro-batch's forward under one hold, the backward after it."""
+    with hold_forward_residency(offload_handles(model)):
+        losses = [model(**b).loss * w for b, w in zip(_batches(), WEIGHTS)]
+    sum(losses).backward()
+    return losses
+
+
+def _prefetch_off_between(model, monkeypatch):
+    """Backward prefetch on while the forward runs (it stages whole layers), off again before the backward."""
+    monkeypatch.setenv("E4B_BACKWARD_PREFETCH", "1")
+    loss = model(**_batches()[0]).loss
+    monkeypatch.setenv("E4B_BACKWARD_PREFETCH", "0")
+    loss.backward()
+    return [loss]
+
+
+def _switch_on_between(model, monkeypatch):
+    """Whole layers asked for in the forward, exact rows again before the backward."""
+    now = os.environ.get("E4B_TRAIN_EXACT_ROWS")
+    monkeypatch.setenv("E4B_TRAIN_EXACT_ROWS", "0")
+    loss = model(**_batches()[0]).loss
+    monkeypatch.setenv("E4B_TRAIN_EXACT_ROWS", now or "1")
+    loss.backward()
+    return [loss]
+
+
+@pytest.mark.parametrize("step", [_hold, _prefetch_off_between, _switch_on_between])
+def test_a_forward_staged_whole_still_checks_its_rows_in_backward(ckpt, monkeypatch, exact, step):
+    """The forward staged the whole layer, the recompute only its own rows, and it routed elsewhere. The first graph's backward
+    must fetch its rows, not read what was never copied."""
+    model, out = _model(ckpt, monkeypatch, reentrant=False, reroute=True), []
+    for rows in ("0", "1"):
+        monkeypatch.setenv("E4B_TRAIN_EXACT_ROWS", rows)
+        model.zero_grad(set_to_none=True)
+        losses = [x.detach() for x in step(model, monkeypatch)]
+        out.append((losses, {n: p.grad.clone() for n, p in model.named_parameters() if p.grad is not None}))
+        assert bool(exact) == (rows == "1")
+    assert set(exact) == {True}          # exact rows in the backward alone
+    assert all(torch.isfinite(g).all() for g in out[1][1].values())
+    _same_bytes(*out)
 
 
 @pytest.mark.parametrize("stats", [False, True])

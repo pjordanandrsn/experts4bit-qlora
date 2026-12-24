@@ -802,6 +802,12 @@ def fused_experts_train_forward(lora_mod, hidden_states, top_k_index, top_k_weig
         handle._defer_exact = False
         guard = handle._require_exact
         guard(expert_ids)
+    elif guard is None and handle is not None:
+        # This forward's stack was staged whole, but its backward may meet a stack that holds only the rows a recompute asked
+        # for: a forward hold or the backward prefetch ended in between, or a switch changed. Then the rows are checked too.
+        def guard(ids):
+            if getattr(handle, "_exact_rows", None) is not None:
+                handle._require_exact(ids)
 
     # Every token is copied to its k expert rows. index_select's own backward scatters the k gradient copies back with
     # index_add_ -- CUDA float atomics -- so dL/dx changes in its last bits call to call on identical inputs.
