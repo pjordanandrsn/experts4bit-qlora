@@ -34,9 +34,17 @@ layer's device copy alive, which is how holding weights on the autograd context 
 ``reentrant`` or ``1``). Hugging Face's non-reentrant checkpoint (``E4B_CKPT_OFFLOAD=0``), layers that
 ``E4B_MOE_KEEP_LAYERS`` keeps out of checkpointing, and every non-training path build their plans as before. The flag is
 read when a checkpoint is entered, so a process can turn it on and off between steps.
+
+**Shared builds** (:func:`shared_builds`; used by ``layer_major_step(..., route_group=g)``, never on by itself). Several
+micro-batches' top-k tensors for one layer, known before any of its expert calls, can have their plans built together:
+one stable sort of the slots keyed by (micro-batch, expert), one host read of the counts, then each micro-batch's own
+order, token rows, sizes and expert ids cut out of the result. Every value is the integer its own build would have
+returned, so nothing downstream can tell; ``g`` host reads become one. The merged build runs on the first request, and a
+call that never asks (a recompute that reuses its plan, an expert module that is not the fused one) costs nothing.
 """
 from __future__ import annotations
 
+import contextlib
 import os
 import threading
 import weakref
@@ -54,6 +62,11 @@ STATS = {"built": 0, "recorded": 0, "reused": 0, "fresh": 0, "shape_fallback": 0
          "disabled": None}
 
 
+#: :func:`shared_builds` counters, cumulative over the process. ``builds``: merged builds, one host read each; ``plans``:
+#: plans handed out of them, each a build (and a read) its own call did not make.
+SHARED_STATS = {"builds": 0, "plans": 0}
+
+
 class RoutePlanMismatchError(RuntimeError):
     """A checkpoint recompute routed differently from its forward while a recorded plan was reused: this backward's
     gradients are not valid. Discard them and run the step again; reuse is off for the rest of the process."""
@@ -68,6 +81,8 @@ def reset_route_plan_reuse() -> None:
     """Zero :data:`STATS` and clear a mismatch's turn-off (for tests and harnesses that measure several arms)."""
     for k in STATS:
         STATS[k] = None if k == "disabled" else 0
+    for k in SHARED_STATS:
+        SHARED_STATS[k] = 0
     for flag in _FLAGS.values():
         flag.zero_()
     _DIRTY.clear()
@@ -140,9 +155,74 @@ def scoped(fn):
     return run
 
 
+class _Shared:
+    """The plans of several top-k tensors, built together on the first request and handed out once each."""
+
+    __slots__ = ("indices", "plans", "experts")
+
+    def __init__(self, indices):
+        self.indices = list(indices)
+        self.plans = None
+        self.experts = None
+
+    def _build(self, experts):
+        from .fast import _dispatch_plan
+        k = self.indices[0].shape[1]
+        merged = torch.cat([idx.to(torch.int64) + m * experts for m, idx in enumerate(self.indices)])
+        order, token_rows, sizes, ids = _dispatch_plan(merged, k, len(self.indices) * experts)
+        SHARED_STATS["builds"] += 1
+        # The sort is stable and its key orders by micro-batch first, so micro-batch m's slots are one run of the order, in
+        # the order its own sort gives them; the ids are ascending, so its groups are one run of the lists too.
+        self.plans, self.experts, at, t0 = [], experts, 0, 0
+        for m, idx in enumerate(self.indices):
+            t = idx.shape[0]
+            mine = [(n, e - m * experts) for n, e in zip(sizes[at:], ids[at:]) if e < (m + 1) * experts]
+            at += len(mine)
+            self.plans.append((order[t0 * k:(t0 + t) * k] - t0 * k, token_rows[t0 * k:(t0 + t) * k] - t0,
+                               [n for n, _ in mine], [e for _, e in mine]))
+            t0 += t
+
+    def take(self, top_k_index, experts):
+        """The plan of ``top_k_index`` if it is one of these tensors (the object, not its values) and not yet taken."""
+        m = next((m for m, idx in enumerate(self.indices) if idx is top_k_index), None)
+        if m is None:
+            return None
+        if self.plans is None:
+            self._build(experts)
+        plan, self.plans[m] = self.plans[m], None
+        if plan is None or self.experts != experts:
+            return None
+        SHARED_STATS["plans"] += 1
+        return plan
+
+
+@contextlib.contextmanager
+def shared_builds(indices):
+    """Inside the block, :func:`dispatch_plan` builds the plans of ``indices`` (the ``[tokens, k]`` top-k tensors of one
+    layer's coming expert calls, matched by identity) together, with one host read (module docstring). One tensor, or
+    tensors that differ in ``k``, dtype or device, are left to their own builds. Not nested."""
+    indices = list(indices)
+    if getattr(_TLS, "shared", None) is not None:
+        raise RuntimeError("shared_builds: already inside one")
+    alike = {(i.shape[1], i.dtype, i.device) for i in indices}
+    _TLS.shared = _Shared(indices) if len(indices) > 1 and len(alike) == 1 else None
+    try:
+        yield
+    finally:
+        _TLS.shared = None
+
+
 def dispatch_plan(top_k_index, experts: int, build):
     """The dispatch plan ``build()`` returns -- or, in a checkpoint recompute under ``E4B_ROUTE_PLAN_REUSE=1``, the plan
-    the same call recorded in the checkpointed forward, its routes checked on the device (see the module docstring)."""
+    the same call recorded in the checkpointed forward, its routes checked on the device (see the module docstring).
+    Inside :func:`shared_builds`, ``build`` is a share of one merged build."""
+    shared = getattr(_TLS, "shared", None)
+    if shared is not None:
+        own = build
+
+        def build():
+            plan = shared.take(top_k_index, experts)
+            return own() if plan is None else plan
     stack = getattr(_TLS, "stack", None)
     if not stack:
         STATS["built"] += 1

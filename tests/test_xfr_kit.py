@@ -16,6 +16,7 @@ XFR = os.path.join(ROOT, "bench", "xfr")
 sys.path.insert(0, XFR)
 
 import xfr_reduce  # noqa: E402
+from manifest_guard import holds  # noqa: E402
 
 
 def _read(*p):
@@ -65,7 +66,7 @@ def test_manifest_template():
     assert re.search(r"^MIN_DISK_GB=(\d+);", run, re.M).group(1) == str(m["lane_record"]["min_disk_gb"])
     assert [x["machine_id"] for x in m["exclude_vast_machines"]] == ["56838"]
     for g in m["guards"]:
-        assert g["repo"] == "e4b" and g["pattern"] in _read(g["path"]), g
+        assert g["repo"] == "e4b" and holds(g["pattern"], _read(g["path"])), g
     staged = re.search(r'TC1_EXTRA_STAGE=\\?"([^"\\]+)', m["command"]).group(1).split()
     for f in staged:
         if not f.startswith("$HOME"):
