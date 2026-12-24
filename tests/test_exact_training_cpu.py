@@ -9,6 +9,7 @@ from unittest.mock import patch
 import pytest
 import torch
 
+from experts4bit_qlora import lora
 from experts4bit_qlora.engines import expert_profile, fast, offload, row_staging
 from experts4bit_qlora.engines.offload import _ExpertOffload, hold_forward_residency, offload_handles
 from test_backward_prefetch import E, N_LAYERS, TOP_K, WEIGHTS, _batches, _env, _load, _same_bytes, _step, ckpt  # noqa: F401
@@ -149,6 +150,72 @@ def test_expert_profile_counts_exact_transfers_once_per_miss(ckpt, monkeypatch, 
             ("routed", 3 * row_bytes), ("routed", 2 * row_bytes), ("sync", bulk._stage_nbytes)]
     else:
         assert offload._STATS is None
+
+
+def _is_whole(handle):
+    """Every tensor on the device holds the complete host copy: nothing missing, nothing poisoned."""
+    return handle.staged and all(torch.equal(getattr(handle.base, n), t) for n, t in handle.home.items())
+
+
+def test_a_partial_buffer_is_never_taken_for_a_whole_layer(ckpt, monkeypatch, exact):
+    """What an exact stage leaves behind: gone with an evict, replaced by a whole-layer stage, and never in a ``state_dict``."""
+    model = _model(ckpt, monkeypatch)
+    handle, mod = offload_handles(model)[0], model.model.layers[0].mlp.experts
+    handle._require_exact([0, 1])
+    assert handle.staged and not _is_whole(handle) and handle._exact_rows == {0, 1}
+    saved = mod.state_dict()
+    assert all(saved["base." + n] is t for n, t in handle.home.items())
+    handle.stage()
+    assert _is_whole(handle) and handle._exact_rows is None
+    handle._require_exact([2])
+    handle.evict()
+    assert not handle.staged and handle._exact_rows is None
+    handle._require_exact([2])                             # an evaluation right after a backward left its rows staged
+    model.eval()
+    seen = []
+    hook = mod.register_forward_pre_hook(lambda m, args: seen.append(_is_whole(handle)))
+    with torch.no_grad():
+        model(**_batches()[0])
+    hook.remove()
+    assert seen == [True]
+
+
+@pytest.mark.parametrize("before", ["exact", "whole"])
+def test_an_exact_stage_frees_the_layer_before_it(ckpt, monkeypatch, exact, before):
+    """One layer's experts on the device at a time, however the previous layer got there."""
+    first, second = offload_handles(_model(ckpt, monkeypatch))[:2]
+    first._require_exact([0]) if before == "exact" else first.stage()
+    second._require_exact([1])
+    assert not first.staged and second.staged and _ExpertOffload._resident is second
+
+
+def test_a_held_layer_is_staged_whole(ckpt, monkeypatch, exact):
+    """Micro-batches share a held layer and route differently, so a hold never defers to one micro-batch's rows."""
+    model = _model(ckpt, monkeypatch)
+    handles = offload_handles(model)
+    with hold_forward_residency(handles):
+        for b in _batches():
+            model(**b)
+            assert _is_whole(handles[-1])
+    assert not exact
+
+
+@pytest.mark.parametrize("reentrant", [True, False])
+def test_each_projection_checks_its_rows_in_backward(ckpt, monkeypatch, exact, reentrant):
+    """Every layer is dropped between the two reads of its backward, after down's and before gate and up's, as a stage of another
+    model would: the second read must fetch the rows again."""
+    model, drops, epilogue = _model(ckpt, monkeypatch, reentrant=reentrant), [], lora._epilogue
+    ref, once = _step(model, "stock"), len(exact)
+
+    def dropped_after_down(base, proj):
+        h = epilogue(base, proj)
+        if h.requires_grad:            # its gradient is complete once down's backward has run
+            h.register_hook(lambda g: drops.append(_ExpertOffload._resident.evict()))
+        return h
+
+    monkeypatch.setattr(lora, "_epilogue", dropped_after_down)
+    _same_bytes(ref, _step(model, "stock"))
+    assert len(drops) == N_LAYERS * len(WEIGHTS) and len(exact) == 2 * once + len(drops)
 
 
 def test_training_says_once_which_staging_it_took_and_why(ckpt, monkeypatch, exact, capsys):
