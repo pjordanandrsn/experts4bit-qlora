@@ -101,8 +101,33 @@ def test_the_aim_cuts_a_fixed_order_and_too_few_freeze_nothing(world):
     assert doc is None and counts["new"] == 12
 
 
-def test_an_item_that_is_too_long_is_no_candidate(world, monkeypatch):
-    monkeypatch.setattr(S, "MAX_REFERENCE", 5)
+def test_the_order_is_the_hash_of_the_id_and_nothing_about_the_item(world):
+    held = freeze(world)[0]["held"]["ids"]
+    assert held == sorted(held, key=lambda i: hashlib.sha256(f"fullpass/1:{i}".encode()).digest()) != sorted(held)
+
+
+@pytest.mark.parametrize("at", [0, USED - 1])
+def test_a_near_copy_goes_at_the_bar_of_six_tenths_whichever_used_item_it_copies(world, at):
+    used = [world.items[f"api-{i}"] for i in range(USED)]
+    grams = D._grams(used[at]["question"])
+    share = {q: len(D._grams(q) & grams) / len(D._grams(q) | grams) for q in (used[at]["question"][:k] for k in range(8, 40))}
+    over, under = min((q for q in share if share[q] >= 0.6), key=share.get), max((q for q in share if share[q] < 0.6), key=share.get)
+    assert 0.5 < share[under] < 0.6 <= share[over] < 0.7
+    pool = [dict(used[0], id=k, question=q, tools=json.dumps([{"name": f"no_{k}"}])) for k, q in (("over", over), ("under", under))]
+    kept, why = F.fresh(pool, used)
+    assert [it["id"] for it in kept] == ["under"] and why == {"near copy of a used question": 1}
+
+
+@pytest.mark.parametrize("score", [lambda it, t: (0, ""), lambda it, t: (1, "")], ids=["never right", "always right"])
+def test_nothing_is_frozen_when_a_reference_scores_wrong_or_an_empty_answer_right(world, monkeypatch, score):
+    monkeypatch.setattr(D, "score_api", score)
+    with pytest.raises(F.Refused, match="reference"):
+        freeze(world)
+
+
+@pytest.mark.parametrize("limit", ["MAX_REFERENCE", "MAX_PROMPT"])
+def test_an_item_that_is_too_long_is_no_candidate(world, monkeypatch, limit):
+    monkeypatch.setattr(S, limit, 5)
     doc, counts = freeze(world)
     assert doc is None and counts["within_length"] == counts["new"] == 0
 
@@ -237,6 +262,20 @@ def test_the_command_writes_once_and_only_when_told(world, monkeypatch, tmp_path
     assert "16 rows, 2 updates, 12 test items, all as frozen" in capsys.readouterr().out
 
 
+def test_the_frozen_file_says_what_the_code_does(tmp_path):
+    """A changed cap, batch, model or prompt has to fail here, not on the paid box."""
+    (tmp_path / "tokenizer_config.json").write_text(json.dumps({"eos_token": F.END}))
+    (tmp_path / "tokenizer.json").write_text("{}")
+    doc = json.loads(F.SET.read_text())
+    want = F.rules("raw", tmp_path)
+    assert {k: doc[k] for k in want if k != "tokenizer"} == {k: v for k, v in want.items() if k != "tokenizer"}
+    assert set(doc["tokenizer"]) == set(F.TOKENIZER_FILES) and (doc["updates"]["rows"], doc["updates"]["micro_batches"]) == (F.MICRO, F.ACCUM)
+    assert (F.MICRO, F.ACCUM, F.MAX_ROW, F.AIM, F.LEAST, F.BATCH, F.CAP, F.BAR, F.GAIN) == (2, 4, 1088, 2000, 600, 32, 320, 2, 5)
+    held = doc["held"]["ids"]
+    assert held == sorted(held, key=lambda i: hashlib.sha256(f"fullpass/1:{i}".encode()).digest())
+    assert len(F.CLOSE) == len(set(F.CLOSE)) == 5 and set(F.CLOSE) <= set(held)
+
+
 def test_the_frozen_set_is_the_one_both_comparisons_name():
     """Without the data file: its hash, SAPI's training rows in their order, and no id in two places."""
     assert S.sha(F.SET) == "e76510db2a8a12fbd9df23f8944bbfe94f5ad558ba1d4ead83dfa9e8c243f5f6"
@@ -257,6 +296,17 @@ def test_an_answer_is_scored_by_the_one_scorer_and_its_form_is_kept_apart(world)
     rows = [F.score_row(it, t) for t in ("[used_3(x=3)]", "Here it is:\n```python\n[used_3(x=3)]\n```", "[used_3(x=4)]", "I can't do that.")]
     assert [(r["ok"], r["form"]) for r in rows] == [(1, "direct"), (1, "fenced"), (0, "direct"), (0, None)]
     assert F.format_counts(rows) == {"right": 2, "right_as_written": 1, "taken_out_of_a_block": 1, "did_not_parse": 1}
+
+
+@pytest.mark.parametrize("answer", ["[used_3(x={[1]})]", "[used_3(x={{}})]", "[used_3(x=[{[]}])]", "```\n[used_3(x={[1]})]\n```"])
+def test_a_list_or_dict_in_a_set_is_a_wrong_answer_and_stops_nothing(world, answer):
+    it = world.items["api-3"]
+    with pytest.raises(TypeError):
+        D.score_api(it, answer)                                                         # the frozen scorer's own behaviour
+    row = F.score_row(it, answer)
+    assert row["ok"] == 0 and type(row["ok"]) is int and F.format_counts([row])["did_not_parse"] == 1
+    with pytest.raises(F.Refused, match="the item itself"):
+        F.score_row(dict(it, reference="[used_3(x=1"), answer)
 
 
 def passes(a, b, groups=None):
@@ -282,6 +332,64 @@ def test_items_that_share_functions_widen_the_interval():
     assert together["half_width_items"] == apart["half_width"] < together["half_width"] == pytest.approx(196 * math.sqrt(2 * 3 ** 2) / 12)
     doc["held"]["groups"] = [0] * 12                                                    # one group alone would claim certainty: the wider one counts
     assert F.compare(a, b, doc)["half_width"] == apart["half_width"]
+
+
+def rows_for(doc, right):
+    """A pass that answers the first ``right`` items; ``right`` may also be the set of positions."""
+    right = right if isinstance(right, set) else set(range(right))
+    return [{"id": i, "ok": int(k in right)} for k, i in enumerate(doc["held"]["ids"])]
+
+
+def ruled(n=100, groups=None):
+    return {"held": {"ids": [f"i{k}" for k in range(n)], "groups": groups or list(range(n))}, "template": {"form": "raw"}, "untrained_also": {"form": "chat"}}
+
+
+@pytest.mark.parametrize("ours, theirs, within, out, words", [
+    (set(range(70)), set(range(68)), True, False, "Inside the 2-point bar, which does not show that the two are equal."),
+    (set(range(68)), set(range(70)), True, False, "Inside the 2-point bar, which does not show that the two are equal."),
+    (set(range(50)), set(range(47)), False, False, "Outside the 2-point bar, and not shown to be a difference: the interval holds zero."),
+    (set(range(70)), set(range(50)), False, True, "Outside the 2-point bar, and a difference: the interval leaves out zero."),
+    (set(range(50)), set(range(70)), False, True, "Outside the 2-point bar, and a difference: the interval leaves out zero.")])
+def test_the_difference_and_its_interval_come_first_and_then_the_bar(ours, theirs, within, out, words):
+    doc = ruled()
+    got = F.reading(rows_for(doc, ours), rows_for(doc, theirs), rows_for(doc, 5), rows_for(doc, 60), doc, ("e4b", "other"))
+    d, half = len(ours) - len(theirs), got["sides"]["half_width"]
+    assert (got["within_bar"], got["sides"]["leaves_out_zero"]) == (within, out) and got["sides"]["interval"] == pytest.approx([d - half, d + half])
+    assert got["text"] == f"e4b minus other: {d:+.1f} points, 95 % interval {d - half:+.1f} to {d + half:+.1f}. {words}"
+
+
+def test_a_pass_whose_interval_leaves_out_zero_says_so_and_is_still_not_equal():
+    doc = ruled(1000)
+    got = F.reading(rows_for(doc, 720), rows_for(doc, 700), rows_for(doc, 50), rows_for(doc, 700), doc, ("e4b", "other"))
+    assert got["within_bar"] and got["sides"]["leaves_out_zero"]                        # exactly 2 points, 20 to 0
+    assert got["text"].endswith("which does not show that the two are equal; the interval leaves out zero.")
+    more = F.reading(rows_for(doc, 721), rows_for(doc, 700), rows_for(doc, 50), rows_for(doc, 700), doc, ("e4b", "other"))
+    assert not more["within_bar"] and not more["time_claim"]
+
+
+def test_the_gain_is_judged_on_the_raw_prompt_and_shown_against_both_forms():
+    doc = ruled()
+    got = F.reading(rows_for(doc, 70), rows_for(doc, 69), rows_for(doc, 65), rows_for(doc, 72), doc, ("e4b", "other"))
+    assert got["useful"] == {"e4b": True, "other": False} and got["within_bar"] and not got["time_claim"]            # 5 points and 4
+    assert [round(got["gains"]["e4b"][k]["difference"]) for k in ("over_raw", "over_chat")] == [5, -2]
+    assert F.reading(rows_for(doc, 70), rows_for(doc, 70), rows_for(doc, 65), rows_for(doc, 72), doc, ("e4b", "other"))["time_claim"]
+    with pytest.raises(F.Refused, match="raw prompt"):
+        F.reading(*[rows_for(doc, 1)] * 4, {**doc, "template": {"form": "chat"}}, ("e4b", "other"))
+
+
+def test_the_bars_limits_are_those_of_the_plan():
+    got = F.limits(2.65)
+    assert got["equal_sides_miss"] == pytest.approx(0.139, abs=0.001) and got["3_points_apart_pass"] == pytest.approx(0.230, abs=0.001)
+    assert F.limits(0.0) is None
+
+
+def test_the_close_items_are_left_out_of_a_second_difference_only():
+    doc = ruled()
+    doc["held"]["ids"][:5] = F.CLOSE
+    a, b = rows_for(doc, 50), rows_for(doc, set(range(5, 50)))                          # all of the difference sits in the five
+    got = F.compare(a, b, doc)
+    assert (got["items"], got["difference"]) == (100, 5.0) and (got["without_close"]["items"], got["without_close"]["difference"]) == (95, 0.0)
+    assert F.reading(a, b, rows_for(doc, 5), rows_for(doc, 60), doc, ("e4b", "other"))["within_bar"] is False
 
 
 @pytest.mark.parametrize("change", [lambda r: r.pop(), lambda r: r.append({"id": "x", "ok": 1}), lambda r: r.append(dict(r[0])), lambda r: r.__setitem__(1, dict(r[0])),

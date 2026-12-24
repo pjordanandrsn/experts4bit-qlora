@@ -5,8 +5,8 @@
     python -m bench.fullpass.fullpass_set build DATA TOKENIZER --out SET.json
 
 ``freeze`` chooses the items once, before any score, and prints the counts; ``--write`` also writes ``fullpass_set.json``,
-which holds ids and digests only. ``build`` makes the rows again on a box and refuses any difference. ``score_row`` and
-``compare`` are the scoring that both comparisons use. Training rows are SAPI's 3,000 tool-calling items in their frozen
+which holds ids and digests only. ``build`` makes the rows again on a box and refuses any difference. ``score_row``,
+``compare`` and ``reading`` are the scoring and the rule that both comparisons use. Training rows are SAPI's 3,000 tool-calling items in their frozen
 order, and the scorer is SAPI's. Nothing here needs torch."""
 
 import argparse
@@ -31,6 +31,10 @@ MICRO, ACCUM = 2, 4
 MAX_ROW = 1088                  # tokens. No row is ever cut, and a longer one refuses the set
 AIM, LEAST = 2000, 600          # test items: the aim, and the count below which nothing is frozen
 BATCH, CAP = 32, 320            # test prompts decoded together, and the most new tokens each
+BAR, GAIN = 2, 5                # points: the most that two sides may be apart, and the least that each must gain over the untrained model
+#: test items that a review after the freeze found close to a used question: the first asks what a training row asks, in other
+#: words. The set's rule allows them, so they stay, and the difference is reported once more without them
+CLOSE = ("api-9960", "api-10412", "api-5209", "api-2337", "api-2886")
 
 
 class Refused(ValueError):
@@ -222,7 +226,11 @@ def build(folder, tokenizer, doc, *, tk, frozen=None):
 # ---- scoring ------------------------------------------------------------------------------------------------------------
 def score_row(item, text):
     """``ok``: right by the one scorer. ``form``: 'direct', or 'fenced' when the answer had to be taken out of a block, or None."""
-    ok, why = D.score_api(item, text)
+    try:
+        ok, why = D.score_api(item, text)
+    except TypeError as e:                                          # a list or a dict in a set, "{[1]}": SAPI's frozen scorer raises on it
+        require(D.score_api(item, item["reference"])[0] == 1, f"{item['id']}: the item itself doesn't score")
+        ok, why = 0, f"parse: {e}"
     return {"id": item["id"], "ok": ok, "why": why, "form": D._body(text, D.API_STARTS)[1]}
 
 
@@ -234,20 +242,56 @@ def by_item(rows, want, name):
     return out
 
 
-def compare(a, b, doc, names=("a", "b")):
-    """Two passes over the same test items, joined by id. Shares and differences are in points, a minus b. The interval is
-    95 %, once with every item on its own and once with items that share functions kept together; the wider one counts."""
-    want = doc["held"]["ids"]
-    x, y = by_item(a, want, names[0]), by_item(b, want, names[1])
-    n, d = len(want), [x[i] - y[i] for i in want]
-    mean = sum(d) / n
-    together = Counter()
-    for g, v in zip(doc["held"]["groups"], d, strict=True):
+def spread(d, group):
+    """The mean of ``d`` in points and the half-width of its 95 % interval: each item on its own, items of one group together, the wider."""
+    n, mean, together = len(d), sum(d) / len(d), Counter()
+    for g, v in zip(group, d, strict=True):
         together[g] += v - mean
     half = [196 * math.sqrt(sum(v * v for v in part)) / n for part in ([v - mean for v in d], together.values())]
-    return {"items": n, names[0]: 100 * sum(x.values()) / n, names[1]: 100 * sum(y.values()) / n, "difference": 100 * mean,
+    return {"items": n, "difference": 100 * mean, "half_width_items": half[0], "half_width_groups": half[1], "half_width": max(half)}
+
+
+def compare(a, b, doc, names=("a", "b")):
+    """Two passes over the same test items, joined by id. Shares and differences are in points, a minus b. The wider of the two
+    intervals counts. ``without_close`` is the same difference without the ``CLOSE`` items, and decides nothing."""
+    want, group = doc["held"]["ids"], doc["held"]["groups"]
+    x, y = by_item(a, want, names[0]), by_item(b, want, names[1])
+    n, d = len(want), [x[i] - y[i] for i in want]
+    out = spread(d, group)
+    rest = [(v, g) for i, v, g in zip(want, d, group, strict=True) if i not in CLOSE]
+    return {**out, names[0]: 100 * sum(x.values()) / n, names[1]: 100 * sum(y.values()) / n,
             "both": sum(x[i] and y[i] for i in want), f"only_{names[0]}": d.count(1), f"only_{names[1]}": d.count(-1),
-            "neither": sum(not x[i] and not y[i] for i in want), "half_width_items": half[0], "half_width_groups": half[1], "half_width": max(half)}
+            "neither": sum(not x[i] and not y[i] for i in want),
+            "interval": [out["difference"] - out["half_width"], out["difference"] + out["half_width"]],
+            "leaves_out_zero": abs(out["difference"]) > out["half_width"], "without_close": spread(*zip(*rest)) if rest else None}
+
+
+def limits(half):
+    """What the bar can't do at this half-width (normal approximation): how often two equal sides would miss it, and how often
+    sides that are 3 points apart would pass it."""
+    def below(v):
+        return (1 + math.erf(v * 1.96 / half / math.sqrt(2))) / 2
+    return {"equal_sides_miss": 2 * below(-BAR), "3_points_apart_pass": below(BAR - 3) - below(-BAR - 3)} if half else None
+
+
+def reading(a, b, raw, chat, doc, names):
+    """The registered rule for two trained sides. ``raw`` and ``chat`` are the untrained model's passes in the two prompt forms.
+    The difference and its interval come first, then the bar. A miss is called a difference only when the interval leaves out
+    zero, and a pass is never called equal. The gain is judged on the prompt both sides trained on; the chat form is shown."""
+    require(doc["template"]["form"] == "raw" and doc["untrained_also"]["form"] == "chat", "the rule is for sides trained on the raw prompt")
+    both = compare(a, b, doc, names)
+    only = both[f"only_{names[0]}"] - both[f"only_{names[1]}"]
+    within = 100 * abs(only) <= BAR * both["items"]                                       # in whole items, so that a tie is a tie
+    gains = {name: {f"over_{how}": compare(side, base, doc, ("trained", "untrained")) for how, base in (("raw", raw), ("chat", chat))}
+             for name, side in zip(names, (a, b), strict=True)}
+    useful = {name: 100 * (g["over_raw"]["only_trained"] - g["over_raw"]["only_untrained"]) >= GAIN * both["items"] for name, g in gains.items()}
+    low, high = both["interval"]
+    text = (f"{names[0]} minus {names[1]}: {both['difference']:+.1f} points, 95 % interval {low:+.1f} to {high:+.1f}. " +
+            (f"Inside the {BAR}-point bar, which does not show that the two are equal" + ("; the interval leaves out zero." if both["leaves_out_zero"] else ".")
+             if within else f"Outside the {BAR}-point bar" + (", and a difference: the interval leaves out zero." if both["leaves_out_zero"]
+                                                               else ", and not shown to be a difference: the interval holds zero.")))
+    return {"sides": both, "within_bar": within, "limits": limits(both["half_width"]), "gains": gains, "useful": useful,
+            "time_claim": within and all(useful.values()), "text": text}
 
 
 def format_counts(rows):
