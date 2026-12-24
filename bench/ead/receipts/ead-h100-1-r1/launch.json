@@ -1,0 +1,19 @@
+{
+ "config_sha256": "93a4693fa9d8392fbfccd4b3c9873f4bfdcb14fdede978b123d07d19675efe99",
+ "gpu": "NVIDIA H100 PCIe",
+ "gpu_bytes": 85009367040,
+ "head": "47aec150c81ef657d2d07e97349ea0657587305e",
+ "kernel": "5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d",
+ "main": "398b62bed9b8f26dc00672b09e94c5ce977a6ba4",
+ "package_sha256": "317652768014a35c1a70be4b1c49a627bb4dc7311d21eb25f4ed20c93ee05db8",
+ "revision": "995ad96eacd98c81ed38be0c5b274b04031597b0",
+ "schema": "ead/1",
+ "tree": "c2847d53f7a0786837421ace1c8e5841955f8578",
+ "versions": {
+  "bitsandbytes": "0.50.2",
+  "datasets": "5.2.0",
+  "torch": "2.8.0+cu128",
+  "transformers": "5.18.0",
+  "triton": "3.4.0"
+ }
+}
