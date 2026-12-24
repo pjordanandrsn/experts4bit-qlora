@@ -9,7 +9,7 @@ def pair_by_length(groups):
 
     ``groups`` holds one list of rows (``input_ids``, ``labels``) per micro-batch. The longest rows go to the micro-batch that held the
     longest one, the next longest to the next, and each keeps its number of rows. So the step trains the same rows, and no micro-batch
-    is wider than it was.
+    is wider than it was. Where that would leave a micro-batch without a trained token, whose loss is nan, the groups stay as they came.
 
     **Use the weights.** ``weights`` is each micro-batch's share of the step's trained tokens: ``(loss * weight).backward()``, or the
     ``weights`` of :func:`~experts4bit_qlora.engines.layer_major.layer_major_step`. A micro-batch's loss is the mean over its own trained
@@ -26,7 +26,10 @@ def pair_by_length(groups):
     left, out = sorted((r for g in groups for r in g), key=lambda r: len(r["input_ids"]), reverse=True), [None] * len(groups)
     for i in sorted(range(len(groups)), key=lambda i: width(groups[i]), reverse=True):
         out[i], left = left[:len(groups[i])], left[len(groups[i]):]
-    trained = [sum(t != -100 for r in rows for t in r["labels"][1:]) for rows in out]
+    count = lambda groups: [sum(t != -100 for r in rows for t in r["labels"][1:]) for rows in groups]  # noqa: E731
+    trained = count(out)
+    if not all(trained):
+        out, trained = [list(g) for g in groups], count(groups)
     if not sum(trained):
         raise ValueError("pair_by_length: no row of this step has a label to train on")
     return out, [n / sum(trained) for n in trained]

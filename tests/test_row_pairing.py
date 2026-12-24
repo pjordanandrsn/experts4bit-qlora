@@ -33,13 +33,16 @@ def test_by_hand():
 @pytest.mark.parametrize("seed", range(40))
 def test_the_same_rows_and_no_micro_batch_grows(seed):
     r = random.Random(seed)
-    groups = [[_row(n := r.randint(2, 200), r.randint(1, n), seed) for _ in range(r.randint(1, 6))] for _ in range(r.randint(1, 6))]
+    groups = [[_row(n := r.randint(2, 200), r.choice((0, r.randint(1, n))), seed) for _ in range(r.randint(1, 6))]
+              for _ in range(r.randint(1, 6))]
+    groups[0].append(_row(50, 9, seed))
     before = [list(g) for g in groups]
     out, weights = pair_by_length(groups)
     assert groups == before                                           # the caller's lists are left alone
     assert sorted(id(x) for g in out for x in g) == sorted(id(x) for g in groups for x in g)
     assert [len(g) for g in out] == [len(g) for g in groups] and all(_slots(n) <= _slots(o) for n, o in zip(out, groups))
     assert sum(weights) == pytest.approx(1)
+    assert all(weights) or not all(_share(groups))                    # a micro-batch without an answer only where the caller had one
     assert sum(map(_slots, pair_by_length(out)[0])) == sum(map(_slots, out))   # nothing left to gain by pairing again
 
 
@@ -102,3 +105,14 @@ def test_the_gradient_is_the_unpaired_one(model, layer_major):
         assert max(_apart(grad, want)) < 1e-6, name
     _, equal = _step(model, paired, [1 / 3] * 3, layer_major)         # what the weights are for
     assert min(_apart(equal, grad)) > 0.05
+
+
+@pytest.mark.parametrize("layer_major", [False, True], ids=["standard", "layer-major"])
+def test_no_micro_batch_is_left_without_an_answer(model, layer_major):
+    """By length alone the two rows without an answer would share one, and its loss would be nan."""
+    step = [[_row(30, 0), _row(5, 3)], [_row(28, 0), _row(6, 3)]]
+    groups, weights = pair_by_length(step)
+    assert groups == step and weights == [0.5, 0.5]
+    loss, grad = _step(model, groups, weights, layer_major)
+    want_loss, want = _step(model, [step[0][1:], step[1][1:]], weights, layer_major)      # a row without an answer adds nothing
+    assert loss == pytest.approx(want_loss, rel=1e-6) and max(_apart(grad, want)) < 1e-6
