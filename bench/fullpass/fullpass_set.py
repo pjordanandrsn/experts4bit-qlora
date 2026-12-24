@@ -180,12 +180,15 @@ def rules(form, tokenizer):
 
 
 def freeze(folder, tokenizer, form, lists, *, tk, frozen=None, aim=AIM, least=LEAST):
-    """(the set file's content, or None when too few items are new; the counts)."""
+    """(the set file's content, or None when too few items are new; the counts). ``lists`` are exclusion lists, as paths."""
     frozen = frozen or json.loads(S.IDS.read_text())
     by_id, parts = load(folder, frozen)
     used = {it["id"]: it for p in ("train", "val", "test") for it in parts[p]}
-    for doc in lists:
-        used.update((it["id"], it) for it in listed(doc, by_id, frozen["sources"]["api"]))
+    excluded = []
+    for path in lists:
+        items = listed(json.loads(Path(path).read_text()), by_id, frozen["sources"]["api"])
+        used.update((it["id"], it) for it in items)
+        excluded.append({"items": len(items), "sha256": S.sha(path)})                          # the list's hash and no name
     short = [it for it in by_id.values() if len(ids(tk, D.prompt(it))) <= S.MAX_PROMPT and len(ids(tk, it["reference"])) <= S.MAX_REFERENCE]
     kept, why = fresh(short, list(used.values()))
     held = kept[:aim]
@@ -196,7 +199,7 @@ def freeze(folder, tokenizer, form, lists, *, tk, frozen=None, aim=AIM, least=LE
         return None, counts
     made, _ = describe(tk, form, parts["train"], held, parts["val"])
     return {**rules(form, tokenizer), "source": frozen["sources"]["api"], "counts": counts,
-            "excluded": [{"by": d["by"], "sha256": digest([d])} for d in lists], **made}, counts
+            "excluded": excluded, **made}, counts
 
 
 def build(folder, tokenizer, doc, *, tk, frozen=None):
@@ -270,7 +273,7 @@ def main(argv=None):
         print(f"{len(made['train'])} rows, {len(made['updates'])} updates, {len(made['held'])} test items, all as frozen")
         return 0
     require(a.form is not None, "freeze needs --form")
-    doc, counts = freeze(a.data, a.tokenizer, a.form, [json.loads(f.read_text()) for f in a.exclude], tk=tk)
+    doc, counts = freeze(a.data, a.tokenizer, a.form, a.exclude, tk=tk)
     print(json.dumps(counts, indent=1))
     if doc is None:
         print(f"NOTHING FROZEN: fewer than {LEAST} new items")

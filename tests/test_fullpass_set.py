@@ -67,6 +67,12 @@ def freeze(w, form="raw", lists=(), tk=None, **kw):
     return F.freeze(w.folder, w.tok, form, list(lists), tk=tk or w.tk, frozen=w.frozen, **{"least": 3, **kw})
 
 
+def put(w, doc):
+    path = w.tok / "list.json"
+    path.write_text(json.dumps(doc))
+    return path
+
+
 def a_list(w, ids):
     items = [w.items[i] for i in ids]
     return {"by": "another test", "source": {"sha256": w.frozen["sources"]["api"]["sha256"]}, "ids": {"screen": ids[:2], "scored": ids[1:]},
@@ -103,9 +109,9 @@ def test_an_item_that_is_too_long_is_no_candidate(world, monkeypatch):
 
 def test_another_tests_items_are_left_out_too(world):
     ids = [f"api-{USED + k}" for k in (1, 2, 3)]
-    doc, counts = freeze(world, lists=[a_list(world, ids)])
+    doc, counts = freeze(world, lists=[put(world, a_list(world, ids))])
     assert not set(ids) & set(doc["held"]["ids"]) and counts["used_before"] == USED + 3 and counts["taken"] == 9
-    assert [d["by"] for d in doc["excluded"]] == ["another test"]
+    assert doc["excluded"] == [{"items": 3, "sha256": S.sha(world.tok / "list.json")}] and "another test" not in json.dumps(doc)     # its hash, never whose it is
 
 
 @pytest.mark.parametrize("change, why", [
@@ -117,7 +123,7 @@ def test_an_exclusion_list_that_does_not_fit_the_data_refuses(world, change, why
     doc = a_list(world, [f"api-{USED + k}" for k in (1, 2, 3)])
     change(doc)
     with pytest.raises(F.Refused, match=why):
-        freeze(world, lists=[doc])
+        freeze(world, lists=[put(world, doc)])
 
 
 def test_items_joined_by_a_function_share_a_group_also_through_others():
@@ -219,6 +225,19 @@ def test_the_command_writes_once_and_only_when_told(world, monkeypatch, tmp_path
         F.main([*args, "--write"])
     assert F.main(["build", str(world.folder), str(world.tok), "--out", str(tmp_path / "rows.json")]) == 0
     assert "16 rows, 2 updates, 12 test items, all as frozen" in capsys.readouterr().out
+
+
+def test_the_frozen_set_is_the_one_both_comparisons_name():
+    """Without the data file: its hash, SAPI's training rows in their order, and no id in two places."""
+    assert S.sha(F.SET) == "1f64dcd0cb6dffa4fbbe725312918b39f06c1693adc31cf822b9d9a02c6c956c"
+    doc, sapi = json.loads(F.SET.read_text()), json.loads(S.IDS.read_text())
+    api = sapi["items"]["api"]
+    assert doc["source"] == sapi["sources"]["api"] and doc["scorer"]["sha256"] == S.sha(D.__file__) and doc["template"]["form"] == "raw"
+    assert doc["train"]["ids"] == api["train"]["ids"] and doc["calibration"]["ids"] == api["val"]["ids"] and doc["updates"]["steps"] == 375
+    held = doc["held"]["ids"]
+    assert len(held) == len(set(held)) == len(doc["held"]["groups"]) == doc["counts"]["taken"] == 821
+    assert not set(held) & {i for p in api.values() for i in p["ids"]} and doc["train"]["longest"] <= F.MAX_ROW
+    assert set(doc["excluded"][0]) == {"items", "sha256"}
 
 
 # ---- scoring ----------------------------------------------------------------------------------------------------------------
