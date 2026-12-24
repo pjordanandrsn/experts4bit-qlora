@@ -1,0 +1,236 @@
+[
+ {
+  "seed": 0,
+  "learning_rate": 3e-06,
+  "steps": 200,
+  "expert_change_over_weight": 0.004039329514110441,
+  "attention_change_over_weight": 0.0052305325601836004,
+  "saved_and_loaded_is_identical": true,
+  "facts_recalled_live": 0,
+  "arms": {
+   "no adapter": {
+    "kl": 0.0008583756280131638,
+    "facts_recalled": 0
+   },
+   "expert change left out": {
+    "kl": 0.00014971203927416354,
+    "facts_recalled": 0
+   },
+   "experts merged, source=arena": {
+    "kl": 0.00014700889005325735,
+    "facts_recalled": 0,
+    "kept": 0.017284624564658298
+   },
+   "experts merged, source=checkpoint": {
+    "kl": 0.00030956807313486934,
+    "facts_recalled": 0,
+    "kept": 1.0057655944509456
+   },
+   "experts merged by chance": {
+    "kl": 0.0002968983317259699,
+    "facts_recalled": 0,
+    "kept": 0.9899160315042184
+   },
+   "attention merged into bf16": {
+    "kl": 1.1815064681286458e-05,
+    "facts_recalled": 0,
+    "kept": 0.9886263075427658
+   }
+  }
+ },
+ {
+  "seed": 0,
+  "learning_rate": 1e-05,
+  "steps": 200,
+  "expert_change_over_weight": 0.013629972455013578,
+  "attention_change_over_weight": 0.01796282420278213,
+  "saved_and_loaded_is_identical": true,
+  "facts_recalled_live": 0,
+  "arms": {
+   "no adapter": {
+    "kl": 0.004386833868920803,
+    "facts_recalled": 0
+   },
+   "expert change left out": {
+    "kl": 0.0007336420239880681,
+    "facts_recalled": 0
+   },
+   "experts merged, source=arena": {
+    "kl": 0.0006918782601132989,
+    "facts_recalled": 0,
+    "kept": 0.01729752189632882
+   },
+   "experts merged, source=checkpoint": {
+    "kl": 0.0010104747489094734,
+    "facts_recalled": 0,
+    "kept": 0.9818609853901875
+   },
+   "experts merged by chance": {
+    "kl": 0.0009083214099518955,
+    "facts_recalled": 0,
+    "kept": 0.968099276525788
+   },
+   "attention merged into bf16": {
+    "kl": 5.7184301113011315e-05,
+    "facts_recalled": 0,
+    "kept": 0.9997169250695206
+   }
+  }
+ },
+ {
+  "seed": 0,
+  "learning_rate": 3e-05,
+  "steps": 200,
+  "expert_change_over_weight": 0.04242935734988609,
+  "attention_change_over_weight": 0.058240753493950644,
+  "saved_and_loaded_is_identical": true,
+  "facts_recalled_live": 0,
+  "arms": {
+   "no adapter": {
+    "kl": 0.043902672827243805,
+    "facts_recalled": 0
+   },
+   "expert change left out": {
+    "kl": 0.00855749286711216,
+    "facts_recalled": 0
+   },
+   "experts merged, source=arena": {
+    "kl": 0.005817273166030645,
+    "facts_recalled": 0,
+    "kept": 0.2004034084003313
+   },
+   "experts merged, source=checkpoint": {
+    "kl": 0.0037209060974419117,
+    "facts_recalled": 0,
+    "kept": 0.9853223949843568
+   },
+   "experts merged by chance": {
+    "kl": 0.003435526741668582,
+    "facts_recalled": 0,
+    "kept": 0.9833920897148117
+   },
+   "attention merged into bf16": {
+    "kl": 3.721390385180712e-05,
+    "facts_recalled": 0,
+    "kept": 0.9999853168871904
+   }
+  }
+ },
+ {
+  "seed": 0,
+  "learning_rate": 6e-05,
+  "steps": 200,
+  "expert_change_over_weight": 0.08606160486472629,
+  "attention_change_over_weight": 0.12201342718313016,
+  "saved_and_loaded_is_identical": true,
+  "facts_recalled_live": 0,
+  "arms": {
+   "no adapter": {
+    "kl": 0.3350904583930969,
+    "facts_recalled": 0
+   },
+   "expert change left out": {
+    "kl": 0.050422150641679764,
+    "facts_recalled": 0
+   },
+   "experts merged, source=arena": {
+    "kl": 0.0052760206162929535,
+    "facts_recalled": 0,
+    "kept": 0.7589905106938635
+   },
+   "experts merged, source=checkpoint": {
+    "kl": 0.004515913315117359,
+    "facts_recalled": 0,
+    "kept": 0.9914701308969658
+   },
+   "experts merged by chance": {
+    "kl": 0.006512717343866825,
+    "facts_recalled": 0,
+    "kept": 0.980528912216068
+   },
+   "attention merged into bf16": {
+    "kl": 0.00011995729437330738,
+    "facts_recalled": 0,
+    "kept": 1.000046003163921
+   }
+  }
+ },
+ {
+  "seed": 0,
+  "learning_rate": 0.0001,
+  "steps": 200,
+  "expert_change_over_weight": 0.13662563825146265,
+  "attention_change_over_weight": 0.1785624794493206,
+  "saved_and_loaded_is_identical": true,
+  "facts_recalled_live": 0,
+  "arms": {
+   "no adapter": {
+    "kl": 0.760471761226654,
+    "facts_recalled": 0
+   },
+   "expert change left out": {
+    "kl": 0.13024775683879852,
+    "facts_recalled": 0
+   },
+   "experts merged, source=arena": {
+    "kl": 0.004179882816970348,
+    "facts_recalled": 0,
+    "kept": 0.9397044584913216
+   },
+   "experts merged, source=checkpoint": {
+    "kl": 0.005846615880727768,
+    "facts_recalled": 0,
+    "kept": 0.9902710180670578
+   },
+   "experts merged by chance": {
+    "kl": 0.006392062641680241,
+    "facts_recalled": 0,
+    "kept": 0.9808469298149373
+   },
+   "attention merged into bf16": {
+    "kl": 3.1634550396120176e-05,
+    "facts_recalled": 0,
+    "kept": 1.0000043032911652
+   }
+  }
+ },
+ {
+  "seed": 0,
+  "learning_rate": 0.0003,
+  "steps": 200,
+  "expert_change_over_weight": 0.3489377170873916,
+  "attention_change_over_weight": 0.335481127317785,
+  "saved_and_loaded_is_identical": true,
+  "facts_recalled_live": 27,
+  "arms": {
+   "no adapter": {
+    "kl": 2.2857346534729004,
+    "facts_recalled": 0
+   },
+   "expert change left out": {
+    "kl": 1.4414777755737305,
+    "facts_recalled": 0
+   },
+   "experts merged, source=arena": {
+    "kl": 0.008941343985497952,
+    "facts_recalled": 27,
+    "kept": 0.9945757318962865
+   },
+   "experts merged, source=checkpoint": {
+    "kl": 0.01439573336392641,
+    "facts_recalled": 27,
+    "kept": 0.9946176204176909
+   },
+   "experts merged by chance": {
+    "kl": 0.017192495986819267,
+    "facts_recalled": 27,
+    "kept": 0.9773763990707653
+   },
+   "attention merged into bf16": {
+    "kl": 0.00011649933730950579,
+    "facts_recalled": 27,
+    "kept": 0.9999685145580285
+   }
+  }
+ }
+]

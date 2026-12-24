@@ -423,7 +423,7 @@ def enable_nvme_residency(model, arena_path: str, hot_sets: Sequence,
     """
     # A merged arena (bench/d0/ARENA-DESIGN.md) is never read as a base: refused before any tier opens it.
     from ..merged_arena import refuse_merged_path
-    refuse_merged_path(arena_path)
+    arena_index = refuse_merged_path(arena_path)
     # Reads the fp32 expert absmax: a double-quantized one (E4B_ABSMAX_DQ=1) is refused by name.
     from ..absmax_dq import refuse_compressed_absmax
     refuse_compressed_absmax(model, "enable_nvme_residency")
@@ -465,6 +465,8 @@ def enable_nvme_residency(model, arena_path: str, hot_sets: Sequence,
             f"hot_sets has {len(hot_sets)} entries but the model exposes "
             f"{len(mods)} targetable MoE module(s) — refusing to stamp a partial "
             f"set, which would serve some layers from the wrong arena rows")
+    from ..expert_count import refuse_arena_count
+    refuse_arena_count(arena_index, mods[:len(hot_sets)], arena_path)
 
     tier = ColdTier(arena_path, hot_rows=hot_rows, pinned=pinned, qd=qd)
     idx = tier.reader.index
@@ -667,6 +669,8 @@ def enable_mxfp4_nvme_residency(model, arena_path: str, *, k_slots: int,
                 "`enable_nvme_residency` (the residency state carries the biases) or "
                 "from VRAM through the paged engine's native MXFP4 store "
                 "(`enable_serve_experts_int4`).")
+    from ..expert_count import refuse_arena_count
+    refuse_arena_count(index, mods, arena_path)
 
     engines = []
     for i, mod in enumerate(mods):

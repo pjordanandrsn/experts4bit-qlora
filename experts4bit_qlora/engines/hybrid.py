@@ -1181,10 +1181,12 @@ def enable_hybrid_tier(model, arena_path: str, manifest, *,
     # A merged arena (bench/d0/ARENA-DESIGN.md) is never read as a base: refused before any tier opens it, unless
     # `merged_arena` is the paged server's verified merge block (refusal 13 passed) for this very arena.
     from ..merged_arena import refuse_merged_path
-    refuse_merged_path(arena_path, merged_arena)
+    arena_index = refuse_merged_path(arena_path, merged_arena)
     # Reads the fp32 expert absmax: a double-quantized one (E4B_ABSMAX_DQ=1) is refused by name.
     from ..absmax_dq import refuse_compressed_absmax
     refuse_compressed_absmax(model, "enable_hybrid_tier")
+    from ..expert_count import refuse_arena_count
+    refuse_arena_count(arena_index, target_modules(model), arena_path)
     try:
         from nvme_residency import ColdTier
     except ImportError as exc:                        # pragma: no cover

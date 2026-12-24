@@ -1,0 +1,3 @@
+### Loading: weights with another number of experts than the model are refused
+
+A checkpoint whose expert tensors did not match its config, for example a cut model's config beside the whole model's weights, could load without an error and send tokens to the wrong experts (#2325). The loader now compares the two counts for every layer before it reads a weight, and the error names both numbers. The same check covers the arena at load and at all three serving attaches (NVMe, MXFP4 on NVMe, hybrid), and the int4 repack. An arena baked with `limit_experts` holds only part of a model and is now refused when it is loaded or attached, not at the first missing expert.

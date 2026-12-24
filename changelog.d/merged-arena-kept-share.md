@@ -1,0 +1,3 @@
+### Merging an adapter into 4 bits: the writer warns when little of the training is left
+
+`merged_arena.write` now warns when rounding leaves less than half of the trained change in the merged arena. The warning gives the share that is left and names the two other ways: `source="checkpoint"`, which merges into the original weights, and `loggetta.load_adapter`, which loads the adapter without merging. The arena is still written. On the one real adapter measured, 72 % of the change is left at full strength and 18 % when the same change is half as strong ([bench/d0/strength](bench/d0/strength/README.md)).
