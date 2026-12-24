@@ -1,0 +1,148 @@
+{
+ "source": "the private receipt store's TC1 RTX 5090 training logs",
+ "floor_mhz": 2700,
+ "min_samples": 20,
+ "under_load": "GPU use >= 50 % in the same second (a stand-in: these logs carry no step stamps)",
+ "logs": 480,
+ "boxes": 85,
+ "logs_with_under_20_loaded_samples": 55,
+ "e4b": {
+  "logs": 420,
+  "refused_whole_log": 122,
+  "refused_under_load": 16,
+  "refused_whole_only": 106,
+  "refused_under_load_only": 0
+ },
+ "unsloth": {
+  "logs": 60,
+  "refused_whole_log": 12,
+  "refused_under_load": 2,
+  "refused_whole_only": 10,
+  "refused_under_load_only": 0
+ },
+ "boxes_with_both_frameworks": 28,
+ "one_sided_whole_log": {
+  "tc1-5090-113": {
+   "refused": "e4b",
+   "e4b_mhz": 2658,
+   "unsloth_mhz": 2835
+  },
+  "tc1-5090-34": {
+   "refused": "e4b",
+   "e4b_mhz": 2542,
+   "unsloth_mhz": 2928
+  },
+  "tc1-5090-49": {
+   "refused": "e4b",
+   "e4b_mhz": 2595,
+   "unsloth_mhz": 2985
+  },
+  "tc1-5090-53": {
+   "refused": "e4b",
+   "e4b_mhz": 2407,
+   "unsloth_mhz": 2850
+  },
+  "tc1-5090-56": {
+   "refused": "e4b",
+   "e4b_mhz": 2512,
+   "unsloth_mhz": 2925
+  },
+  "tc1-5090-67": {
+   "refused": "e4b",
+   "e4b_mhz": 2441,
+   "unsloth_mhz": 2865
+  },
+  "tc1-5090-pos80": {
+   "refused": "unsloth",
+   "e4b_mhz": 2872,
+   "unsloth_mhz": 2424
+  }
+ },
+ "one_sided_under_load": {
+  "tc1-5090-113": {
+   "refused": "e4b",
+   "e4b_mhz": 2696,
+   "unsloth_mhz": 2835
+  }
+ },
+ "one_sided_every_draw": {
+  "whole_log": [
+   "tc1-5090-113",
+   "tc1-5090-34",
+   "tc1-5090-49",
+   "tc1-5090-67",
+   "tc1-5090-pos80"
+  ],
+  "under_load": [
+   "tc1-5090-113"
+  ]
+ },
+ "refused_under_load_by_box": {
+  "tc1-5090-113": {
+   "logs": 2,
+   "of": 5,
+   "limit_w": 450.0,
+   "mhz": 2688
+  },
+  "tc1-5090-136": {
+   "logs": 4,
+   "of": 4,
+   "limit_w": 575.0,
+   "mhz": 2377
+  },
+  "tc1-5090-141": {
+   "logs": 8,
+   "of": 8,
+   "limit_w": 400.0,
+   "mhz": 2512
+  },
+  "tc1-5090-155": {
+   "logs": 1,
+   "of": 4,
+   "limit_w": 400.0,
+   "mhz": 2644
+  },
+  "tc1-5090-35": {
+   "logs": 3,
+   "of": 3,
+   "limit_w": 575.0,
+   "mhz": 2407
+  }
+ },
+ "boxes_below_stock_limit": {
+  "tc1-5090-102": 500.0,
+  "tc1-5090-106": 400.0,
+  "tc1-5090-108": 500.0,
+  "tc1-5090-113": 450.0,
+  "tc1-5090-121": 475.0,
+  "tc1-5090-122": 475.0,
+  "tc1-5090-127": 475.0,
+  "tc1-5090-129": 530.0,
+  "tc1-5090-141": 400.0,
+  "tc1-5090-147": 470.0,
+  "tc1-5090-152": 475.0,
+  "tc1-5090-154": 500.0,
+  "tc1-5090-155": 400.0,
+  "tc1-5090-36": 500.0,
+  "tc1-5090-41": 470.0,
+  "tc1-5090-43": 500.0,
+  "tc1-5090-53": 400.0,
+  "tc1-5090-54": 400.0,
+  "tc1-5090-55": 470.0,
+  "tc1-5090-59": 500.0,
+  "tc1-5090-62": 470.0,
+  "tc1-5090-63": 470.0,
+  "tc1-5090-65": 500.0,
+  "tc1-5090-67": 470.0,
+  "tc1-5090-69": 470.0,
+  "tc1-5090-70": 400.0,
+  "tc1-5090-72": 400.0,
+  "tc1-5090-85": 475.0
+ },
+ "boxes_below_stock_limit_that_passed_every_draw_under_load": 25,
+ "boxes_without_a_recorded_limit": 0,
+ "amendment_79_box_apart": {
+  "refused_under_load": 4,
+  "refused_whole": 4
+ }
+}

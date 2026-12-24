@@ -1,0 +1,11 @@
+{
+ "blob_sha256": "2e8ec41cb5f75baccf8f0195b6dfe8f44ad7f96a55e7730410023fcca33d7e50",
+ "checked_at": "2026-12-24T14:34:05Z",
+ "commit": "5fd5ca1ca9a079c6a957b20ba462ecfff3add6cd",
+ "package_tree": "95f35d24363353ac4e74d829f3c0d3f00df58cfd",
+ "path": "bench/rct/RCT-PREREG.md",
+ "ref": "refs/heads/registration/rct",
+ "repo": "experts4bit-qlora",
+ "schema": "registration-state/1",
+ "state": "pushed"
+}

@@ -1,0 +1,89 @@
+{"kind": "start", "name": "X", "token": "2c26f0ee28b785f7929539e74adfc922", "resumes": true, "settings": {"SEED": "0", "STEPS": "24", "GRAD_ACCUM": "2", "SAVE_EVERY": "4", "N_TRAIN": "160", "SEQ": "192", "TOKEN_BUDGET": "1024", "EVAL_EVERY": "8", "LR": "2e-4", "R": "8", "ALPHA": "16", "DO_GEN": "0"}, "code": {"train.py": "ae82a3d01b783a960a908b3a0680a18418c6752f7fe49c687c2aaddc91a72937", "resume.py": "f689e620a7c110e0dc9ada72f611dde0f30fc8650823541c09ea3163678060c1"}}
+{"kind": "restore", "state": {"weights": "f7f2210f8ff86d6997ff28f0787d235629ee4e1fe127c83b977b87c8b88f1bab", "optimizer": "5d85c206b092fcfe57e0132eddfc5bd8f2a2be838ef738abd4ea7c93d772a505", "schedule": "aae31e848fa5fbbdc5eecb54f540fb0385406f235ec5eaf5bd370609a235e1b4", "rng_cpu": "bee7b0e890cc2d51e999fdda884bac866158a6fb85414ae48e886a4b71671617", "rng_cuda": "126a916c2a0a6cf13796fc4d50b363c8f85efa6e074e3644c5ca3f110f55b937", "step": 4, "rows": 0, "budget": 1024, "tokens": 6568, "ema": 1.5126321026086806, "eval_before": 1.714675173163414, "best": null}}
+{"kind": "begin", "state": {"weights": "f7f2210f8ff86d6997ff28f0787d235629ee4e1fe127c83b977b87c8b88f1bab", "optimizer": "5d85c206b092fcfe57e0132eddfc5bd8f2a2be838ef738abd4ea7c93d772a505", "schedule": "aae31e848fa5fbbdc5eecb54f540fb0385406f235ec5eaf5bd370609a235e1b4", "rng_cpu": "bee7b0e890cc2d51e999fdda884bac866158a6fb85414ae48e886a4b71671617", "rng_cuda": "126a916c2a0a6cf13796fc4d50b363c8f85efa6e074e3644c5ca3f110f55b937", "step": 4, "rows": 0, "budget": 1024, "tokens": 6568, "ema": 1.5126321026086806, "best": null, "eval_before": 1.714675173163414}, "base": "244578771dc2bbc4c9b6857d84c85ccfe23ea06ebf7d2690434b1127e7ddcfa2", "dropout": 0.1, "tensors": 192, "cuda_states": 1, "train_rows": 160}
+{"kind": "batch", "i": 0, "step": 5, "rows": 21, "sha256": "ec8fcce94c0ee5a9c1fa4b08c20aab2f8b65f932f9416b93f0c31909f1f62e3f"}
+{"kind": "loss", "loss": 0.684099018573761}
+{"kind": "batch", "i": 1, "step": 5, "rows": 11, "sha256": "eb274048567c939703ccf3d9a29a3f5ffa21bdd1d176948f689da958176ab07d"}
+{"kind": "loss", "loss": 1.255129098892212}
+{"kind": "batch", "i": 2, "step": 6, "rows": 9, "sha256": "9c6555c14512bf0ec276669fd22f43596d3ad9edcf54e3b156650138f2ee9374"}
+{"kind": "loss", "loss": 0.7984341979026794}
+{"kind": "batch", "i": 3, "step": 6, "rows": 8, "sha256": "63496351c288e2033e40cd5718033e2cc6b527010df4f5790859f5129a917b19"}
+{"kind": "loss", "loss": 0.9998787641525269}
+{"kind": "batch", "i": 4, "step": 7, "rows": 6, "sha256": "e57762dbd1ceef8da6bb25ac81272eb9e0621dd86d363a0474e8570b3e235b4e"}
+{"kind": "loss", "loss": 1.1124976873397827}
+{"kind": "batch", "i": 5, "step": 7, "rows": 5, "sha256": "7fb8a589572402e1b0c9955a4a46b8692a535df74a187f6ab0ebe1ee8fc0e8d0"}
+{"kind": "loss", "loss": 1.115684986114502}
+{"kind": "batch", "i": 6, "step": 8, "rows": 5, "sha256": "e02de7377fc576c80eeabbbc1e5af3c875f2db82d865a19953414497615f2e14"}
+{"kind": "loss", "loss": 0.786623477935791}
+{"kind": "batch", "i": 7, "step": 8, "rows": 23, "sha256": "08ca216f8ea0b9fc9f33b05f3eda5a80f93190fcaa751ac434c3e0e1fe11808d"}
+{"kind": "loss", "loss": 0.6113385558128357}
+{"kind": "save", "state": {"weights": "d0f2b608f43e4134d734b4d5c23834c8effd8d66caab4223716dff6f89fca29b", "optimizer": "14973df9971122507fa06e7c19f1eccface54b909dc6a66277a4be527e9c028c", "schedule": "cb39bb4289f61614eb23854f0e7181b7d6fd77978433e9560e395b099d6b6578", "rng_cpu": "bee7b0e890cc2d51e999fdda884bac866158a6fb85414ae48e886a4b71671617", "rng_cuda": "2fbeaee467e475010159759e6382fc5e6356d3c3434609ccbebe7c9dc2bcfd09", "step": 8, "rows": 88, "budget": 1024, "tokens": 13136, "ema": 1.3061207843593003, "best": 1.410667147487402, "eval_before": 1.714675173163414}, "written": true, "seconds": 0.7205306570976973, "bytes": 486862137, "peak_before": 5553995776, "peak_after": 5553995776}
+{"kind": "batch", "i": 8, "step": 9, "rows": 14, "sha256": "3834df188a52af8a0c1e75d9e3d74c9974043d8d648353d640e2aa12da856086"}
+{"kind": "loss", "loss": 1.2890244722366333}
+{"kind": "batch", "i": 9, "step": 9, "rows": 10, "sha256": "689c49d8eaf154e82143abb3f66f6566d7f237ad17d438602f6ec1124a46ee8f"}
+{"kind": "loss", "loss": 1.1840808391571045}
+{"kind": "batch", "i": 10, "step": 10, "rows": 7, "sha256": "45703843d66dd59f2e1595e486d7908a6184a259fb397ddeb77e7d121455d2cb"}
+{"kind": "loss", "loss": 1.2891626358032227}
+{"kind": "batch", "i": 11, "step": 10, "rows": 5, "sha256": "ee1edfdb39bb1dc5c3b88ab64e6ac1c9f150f54b7f4656c012abc37c214a34fa"}
+{"kind": "loss", "loss": 1.4720653295516968}
+{"kind": "batch", "i": 12, "step": 11, "rows": 5, "sha256": "404aee8179105e03fea8ad495c0f2febd769318e6ac36ab49b43fc7979d5963a"}
+{"kind": "loss", "loss": 1.6570050716400146}
+{"kind": "batch", "i": 13, "step": 11, "rows": 18, "sha256": "2019bfd73389b1f808c046bcf437e838130e706498e351690553210cba4d3db5"}
+{"kind": "loss", "loss": 0.8958704471588135}
+{"kind": "batch", "i": 14, "step": 12, "rows": 9, "sha256": "0c27d51da9b691bcd81ab6d978d2326e63536e9cdabf9931582777a83803b17f"}
+{"kind": "loss", "loss": 1.1910344362258911}
+{"kind": "batch", "i": 15, "step": 12, "rows": 4, "sha256": "cfae7987a5869cdcb41ab06189d56069fe52d446ce5a9d058b64c88d6ed570f2"}
+{"kind": "loss", "loss": 1.1727828979492188}
+{"kind": "save", "state": {"weights": "874d200508a4dd41b0ed275fd8eb296cbc954d40ffa4de21b7306b45db1d2616", "optimizer": "fd4e1fc72f3c5f6685bd903d1dfc541086475c301e5624c1035ff3a6ad0728ab", "schedule": "9646c1715b338583cb909a4b22edf1ce7e3f317484329eb1edbb83bee77f2bf8", "rng_cpu": "bee7b0e890cc2d51e999fdda884bac866158a6fb85414ae48e886a4b71671617", "rng_cuda": "c86b704a17534d8209ab49d39d6dbb452c330b8a32e21d67383495be36faa096", "step": 12, "rows": 160, "budget": 1024, "tokens": 19050, "ema": 1.2919905328700159, "best": 1.410667147487402, "eval_before": 1.714675173163414}, "written": true, "seconds": 0.5991704929620028, "bytes": 486862137, "peak_before": 5553995776, "peak_after": 5553995776}
+{"kind": "batch", "i": 16, "step": 13, "rows": 21, "sha256": "ec8fcce94c0ee5a9c1fa4b08c20aab2f8b65f932f9416b93f0c31909f1f62e3f"}
+{"kind": "loss", "loss": 0.26042598485946655}
+{"kind": "batch", "i": 17, "step": 13, "rows": 11, "sha256": "eb274048567c939703ccf3d9a29a3f5ffa21bdd1d176948f689da958176ab07d"}
+{"kind": "loss", "loss": 0.6860727071762085}
+{"kind": "batch", "i": 18, "step": 14, "rows": 9, "sha256": "9c6555c14512bf0ec276669fd22f43596d3ad9edcf54e3b156650138f2ee9374"}
+{"kind": "loss", "loss": 0.37840861082077026}
+{"kind": "batch", "i": 19, "step": 14, "rows": 8, "sha256": "63496351c288e2033e40cd5718033e2cc6b527010df4f5790859f5129a917b19"}
+{"kind": "loss", "loss": 0.4731328785419464}
+{"kind": "batch", "i": 20, "step": 15, "rows": 6, "sha256": "e57762dbd1ceef8da6bb25ac81272eb9e0621dd86d363a0474e8570b3e235b4e"}
+{"kind": "loss", "loss": 0.5360228419303894}
+{"kind": "batch", "i": 21, "step": 15, "rows": 5, "sha256": "7fb8a589572402e1b0c9955a4a46b8692a535df74a187f6ab0ebe1ee8fc0e8d0"}
+{"kind": "loss", "loss": 0.5598084330558777}
+{"kind": "batch", "i": 22, "step": 16, "rows": 5, "sha256": "e02de7377fc576c80eeabbbc1e5af3c875f2db82d865a19953414497615f2e14"}
+{"kind": "loss", "loss": 0.4289131760597229}
+{"kind": "batch", "i": 23, "step": 16, "rows": 23, "sha256": "08ca216f8ea0b9fc9f33b05f3eda5a80f93190fcaa751ac434c3e0e1fe11808d"}
+{"kind": "loss", "loss": 0.21300983428955078}
+{"kind": "save", "state": {"weights": "f8c14900e17fee0a953608f3b3c788b7b240e4076d15dc49f57195de73876a16", "optimizer": "fcdd16a94eba86931ec0af9b5d6a91c074568feec38a513d37146464830b2b4e", "schedule": "77f239c7339eacdf3eacfd4238f34c5c0c3be3b5c0856df08f1d0460f379db96", "rng_cpu": "bee7b0e890cc2d51e999fdda884bac866158a6fb85414ae48e886a4b71671617", "rng_cuda": "0a48838ff0a7ad3dc753a7cc1f0b32ace9060b781df79ff0068f4737b431f42e", "step": 16, "rows": 248, "budget": 1024, "tokens": 25618, "ema": 0.9980708541517533, "best": 1.3863387778401375, "eval_before": 1.714675173163414}, "written": true, "seconds": 0.6199169680476189, "bytes": 486862137, "peak_before": 5553995776, "peak_after": 5553995776}
+{"kind": "batch", "i": 24, "step": 17, "rows": 14, "sha256": "3834df188a52af8a0c1e75d9e3d74c9974043d8d648353d640e2aa12da856086"}
+{"kind": "loss", "loss": 0.575189471244812}
+{"kind": "batch", "i": 25, "step": 17, "rows": 10, "sha256": "689c49d8eaf154e82143abb3f66f6566d7f237ad17d438602f6ec1124a46ee8f"}
+{"kind": "loss", "loss": 0.741237223148346}
+{"kind": "batch", "i": 26, "step": 18, "rows": 7, "sha256": "45703843d66dd59f2e1595e486d7908a6184a259fb397ddeb77e7d121455d2cb"}
+{"kind": "loss", "loss": 0.5967703461647034}
+{"kind": "batch", "i": 27, "step": 18, "rows": 5, "sha256": "ee1edfdb39bb1dc5c3b88ab64e6ac1c9f150f54b7f4656c012abc37c214a34fa"}
+{"kind": "loss", "loss": 0.8014578819274902}
+{"kind": "batch", "i": 28, "step": 19, "rows": 5, "sha256": "404aee8179105e03fea8ad495c0f2febd769318e6ac36ab49b43fc7979d5963a"}
+{"kind": "loss", "loss": 1.1751744747161865}
+{"kind": "batch", "i": 29, "step": 19, "rows": 18, "sha256": "2019bfd73389b1f808c046bcf437e838130e706498e351690553210cba4d3db5"}
+{"kind": "loss", "loss": 0.32907938957214355}
+{"kind": "batch", "i": 30, "step": 20, "rows": 9, "sha256": "0c27d51da9b691bcd81ab6d978d2326e63536e9cdabf9931582777a83803b17f"}
+{"kind": "loss", "loss": 0.7253589034080505}
+{"kind": "batch", "i": 31, "step": 20, "rows": 4, "sha256": "cfae7987a5869cdcb41ab06189d56069fe52d446ce5a9d058b64c88d6ed570f2"}
+{"kind": "loss", "loss": 0.6431850790977478}
+{"kind": "save", "state": {"weights": "7c873800ac26ba073965d7aef9e67cc16b54a8f1e5929a2f48f85b231b070364", "optimizer": "1105f8008b8a31392d9d7cc93d7724e3e0cd67b5a98e9625273d2982a4e08a17", "schedule": "b061118692cd484e9bb0a9a32f5902b945217b7355ccc148c7ad0940b06fa4bb", "rng_cpu": "bee7b0e890cc2d51e999fdda884bac866158a6fb85414ae48e886a4b71671617", "rng_cuda": "7e3bff7d4480cbed08aea7aa7c682fd9476a2a8b028be5113686d68427f20c30", "step": 20, "rows": 320, "budget": 1024, "tokens": 31532, "ema": 0.8955649066755946, "best": 1.3863387778401375, "eval_before": 1.714675173163414}, "written": true, "seconds": 0.5961908688768744, "bytes": 486862137, "peak_before": 5555078144, "peak_after": 5555078144}
+{"kind": "batch", "i": 32, "step": 21, "rows": 21, "sha256": "ec8fcce94c0ee5a9c1fa4b08c20aab2f8b65f932f9416b93f0c31909f1f62e3f"}
+{"kind": "loss", "loss": 0.07409343868494034}
+{"kind": "batch", "i": 33, "step": 21, "rows": 11, "sha256": "eb274048567c939703ccf3d9a29a3f5ffa21bdd1d176948f689da958176ab07d"}
+{"kind": "loss", "loss": 0.517254114151001}
+{"kind": "batch", "i": 34, "step": 22, "rows": 9, "sha256": "9c6555c14512bf0ec276669fd22f43596d3ad9edcf54e3b156650138f2ee9374"}
+{"kind": "loss", "loss": 0.16361874341964722}
+{"kind": "batch", "i": 35, "step": 22, "rows": 8, "sha256": "63496351c288e2033e40cd5718033e2cc6b527010df4f5790859f5129a917b19"}
+{"kind": "loss", "loss": 0.20428942143917084}
+{"kind": "batch", "i": 36, "step": 23, "rows": 6, "sha256": "e57762dbd1ceef8da6bb25ac81272eb9e0621dd86d363a0474e8570b3e235b4e"}
+{"kind": "loss", "loss": 0.30873918533325195}
+{"kind": "batch", "i": 37, "step": 23, "rows": 5, "sha256": "7fb8a589572402e1b0c9955a4a46b8692a535df74a187f6ab0ebe1ee8fc0e8d0"}
+{"kind": "loss", "loss": 0.3112278878688812}
+{"kind": "batch", "i": 38, "step": 24, "rows": 5, "sha256": "e02de7377fc576c80eeabbbc1e5af3c875f2db82d865a19953414497615f2e14"}
+{"kind": "loss", "loss": 0.2338298112154007}
+{"kind": "batch", "i": 39, "step": 24, "rows": 23, "sha256": "08ca216f8ea0b9fc9f33b05f3eda5a80f93190fcaa751ac434c3e0e1fe11808d"}
+{"kind": "loss", "loss": 0.09942422807216644}
+{"kind": "save", "state": {"weights": "717d408205e80fce8dec87630721e203c320322cf30618ff47589bcd99f1579a", "optimizer": "bb4e6283301b90a3b0963c73ea42e98d5f5857cb6ef2d9826549059e74ae96b0", "schedule": "bdb734313d9a5e1d97a26c275a9de4cb68f546347685d17f2510e80b10cb3233", "rng_cpu": "bee7b0e890cc2d51e999fdda884bac866158a6fb85414ae48e886a4b71671617", "rng_cuda": "6999dedb7246c1f099b3f714ca59a8b4e262fc2eacab1accd4ea6d3cc0031e8d", "step": 24, "rows": 408, "budget": 1024, "tokens": 38100, "ema": 0.6685962545059843, "best": 1.3863387778401375, "eval_before": 1.714675173163414}, "written": true, "seconds": 0.6076397728174925, "bytes": 486862137, "peak_before": 5555105792, "peak_after": 5555105792}
+{"kind": "end", "adapter": "717d408205e80fce8dec87630721e203c320322cf30618ff47589bcd99f1579a", "seconds": 249.3131817933172, "peak": 5555105792}

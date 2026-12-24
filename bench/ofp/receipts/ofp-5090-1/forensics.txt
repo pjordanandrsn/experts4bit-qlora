@@ -1,0 +1,6 @@
+NVIDIA GeForce RTX 5090, 32607 MiB, 615.71.09, 4, 16
+CPU(s):                                  128
+Model name:                              AMD EPYC 7543 32-Core Processor
+MemTotal:       528178312 kB
+MemAvailable:   370131272 kB
+ram_gib 241 free_gb 200

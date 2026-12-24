@@ -51,6 +51,11 @@ FIT=$((INSTALL_TO_GATE_S + NEED_X + RESERVE)); FIT_NEED=$((FIT * FIT_HEADROOM_PC
   only boot + fit x 1.25 <= guard (300 s + 4937 s = 5237 s for P155); the static form is the stricter of the two,
   keeping the headroom on the boot as well, since the boot varies by host. No PREREG is parsed.
 
+## Download pace
+
+A runner that polls its own fetch can give up a hopeless one: `fetch_pace.can_finish(done, total, spent_s, left_s)` is false when the
+average since the fetch began is too slow for the time left. `hf_fetch_watchdog.py` is for a fetch that stops altogether.
+
 ## Registration rules (new lanes)
 
 Each rule below was added to a lane by a pre-data amendment on 2026-10-23, after a box hit the gap it closes. Every
@@ -167,6 +172,22 @@ It records only what the box measures itself, from `/proc`, `/sys` and `nvidia-s
 Every value is a number or a small enum, and `sources` names where each one came from. It writes no identifiers: no hostname, container id, serial, UUID or CPU model string. A fact it cannot read is left out, and the helper always exits 0, so it never costs a run.
 
 `measured_at` stamps the reading. The registry rejects a file whose stamp falls outside the run's own window, so a copy shipped with a kit is never taken for a reading. `tests/test_host_facts.py` runs it against a synthetic `/proc` and `/sys` and a stub `nvidia-smi`.
+
+## The card clock, over the timed steps
+
+A lane that compares speed checks that the rented card runs at full clock. `card_clock.py` (TC1 amendment 83) takes the median over the whole log. A card drops its clock while it waits, so an arm that finishes sooner is judged more by its waiting. **A new registration uses `card_clock_timed.py` instead.** Lanes already registered keep the rule they registered, and past verdicts are not re-scored. The evidence and the rows it touches are in `bench/h2h-2026-10-02/tc1/NOTE-card-clock-2026-12-24.md`.
+
+- **Before install:** `python3 card_clock_timed.py burn --floor 2700 --stock-watts 575 --out card_clock.json` reads the enforced power limit, then runs `card_clock.py`'s burn. Exit 18 is a host floor. A card whose limit is under stock is refused before the burn. In TC1's stored logs that is 28 of 85 RTX 5090 boxes, and 25 of those 28 held the floor under load in every counted draw, so expect more refused hosts.
+- **The stamps:** run `tc1_arm.py` with `TC1_ARM_HOOK=card_clock_timed:make` and `TC1_ARM_HOOK_SHA256=<its sha256>`. A lane with its own hook records the same `edges`: one `{"i": i, "t": time.time()}` before each step and one after the last.
+- **Each draw:** `python3 card_clock_timed.py check-draw GPUCLK_TXT ARM_RECEIPT_JSON --floor 2700` prints the verdict. It is `card_clock.py`'s own `clock` rule on the samples inside the timed steps. Exit 0 is PASS and 1 is REFUSE. Exit 2 is UNREAD: fewer than 20 samples, or no usable stamps. UNREAD is never a pass, and it says nothing about the card.
+- **Short arms:** the sampler writes about one row per second or more, and a row counts only when its whole second is inside the steps. Plan at least 40 seconds of timed steps per draw.
+- **Pin both files** in the kit's `staged-<slug>.sha256`: `card_clock_timed.py` loads `card_clock.py` from the same directory.
+
+Kits registered before this section, as of 2026-12-24:
+- **P238** already judges first step to last step (its amendment 6). Nothing to change.
+- **P237** judges each draw's whole log, and its hook writes no time stamps. It has not run. It needs an amendment before it does.
+- **SC2** judges its runs at a floor of 0 MHz, so waiting cannot fail an arm. Nothing to change in its verdicts.
+- P238 and SC2 also read old whole logs when they pick hosts. That can only turn a good host away.
 
 ## THP window records
 

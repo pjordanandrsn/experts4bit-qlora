@@ -474,8 +474,11 @@ def enable_hybrid_train(model, arena_path: str, manifest, **kw) -> int:
     from ..absmax_dq import refuse_compressed_absmax
     refuse_compressed_absmax(model, "enable_hybrid_train")
     from .hybrid import enable_hybrid_tier
-    from ..lora import EpilogueContractError, ExpertsLoRA, assert_stock_epilogue
+    from ..lora import EpilogueContractError, ExpertsLoRA, assert_stock_epilogue, refuse_expert_adapter_design
 
+    for m in model.modules():
+        if isinstance(m, ExpertsLoRA):
+            refuse_expert_adapter_design("enable_hybrid_train", m, only_groups=True)
     n = enable_hybrid_tier(model, arena_path, manifest, **kw)
     targets = set(map(id, target_modules(model)))
     lora_of = {id(m.base): m for _, m in model.named_modules()

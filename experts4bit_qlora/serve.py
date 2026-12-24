@@ -119,6 +119,7 @@ from typing import Dict, Optional
 
 import torch
 
+from .trained_extra import EXTRA_KEY, find_extra
 from .util import log
 
 _SENTINEL = object()
@@ -352,15 +353,20 @@ class Engine:
         4-bit GEMV probe and allocator pools are lazy — without warmup the first request pays)."""
         from transformers import AutoTokenizer
 
-        from .lora import ExpertsLoRA, add_attention_lora
+        from .lora import ExpertsLoRA, add_attention_lora, refuse_expert_adapter_design
         from .loader import load_moe_4bit_streaming
 
+        refuse_expert_adapter_design("the adapter server")   # its registry swaps parameters, and holds neither a map nor a scale
         cfg = self.cfg
         files: Dict[str, Dict[str, torch.Tensor]] = {}
         for name, path in cfg.adapters.items():
             if not os.path.isfile(path):
                 raise FileNotFoundError(f"adapter {name!r}: no file at {path}")
             files[name] = torch.load(path, map_location="cpu", weights_only=True)
+            if EXTRA_KEY in files[name] or find_extra(path):
+                raise ValueError(
+                    f"adapter {name!r}: this run also trained weights besides LoRA (its router). The server swaps LoRA tensors "
+                    "only, so it would answer from a model that was never trained or evaluated. Use experts4bit_qlora.infer")
 
         if cfg.vram_fraction:
             torch.cuda.set_per_process_memory_fraction(cfg.vram_fraction)

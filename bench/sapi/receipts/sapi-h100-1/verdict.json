@@ -1,0 +1,96 @@
+{
+ "base": {
+  "chat-api": {
+   "invalid": 0.01875,
+   "share": 0.695,
+   "steps": 1437,
+   "wall_s": 284.01651113992557
+  },
+  "chat-sql": {
+   "invalid": 0.005,
+   "share": 0.71,
+   "steps": 658,
+   "wall_s": 116.44012014381588
+  },
+  "raw-api": {
+   "invalid": 0.7175,
+   "share": 0.05,
+   "steps": 2240,
+   "wall_s": 459.0402488941327
+  },
+  "raw-sql": {
+   "invalid": 0.00375,
+   "share": 0.6925,
+   "steps": 924,
+   "wall_s": 161.84742295905016
+  }
+ },
+ "flips": 0.03125,
+ "launch": {
+  "gpu": "NVIDIA H100 PCIe",
+  "head": "5d969cce54d0437b2c3c0e90a10ba5292e00a3c9"
+ },
+ "pass_s": 460.7954028910026,
+ "schema": "sapi/1",
+ "specialists": {
+  "api": {
+   "api": {
+    "against": "chat",
+    "gain": 0.01375,
+    "se": 0.013863311694502235,
+    "share": 0.70875,
+    "steps": 1377,
+    "tokens": 36889,
+    "wall_s": 273.03472931310534
+   },
+   "peak_bytes": 27076558336,
+   "selected_step": 150,
+   "sql": {
+    "against": "chat",
+    "gain": -0.0125,
+    "se": 0.010895093681695382,
+    "share": 0.6975,
+    "steps": 537,
+    "tokens": 17638,
+    "wall_s": 96.7854967659805
+   },
+   "train_s": 1159.5502895200625
+  },
+  "sql": {
+   "api": {
+    "against": "chat",
+    "gain": -0.335,
+    "se": 0.017874370377596302,
+    "share": 0.36,
+    "steps": 1963,
+    "tokens": 49456,
+    "wall_s": 371.0097955670208
+   },
+   "peak_bytes": 58153228288,
+   "selected_step": 200,
+   "sql": {
+    "against": "chat",
+    "gain": 0.025,
+    "se": 0.012724824220369354,
+    "share": 0.735,
+    "steps": 488,
+    "tokens": 17302,
+    "wall_s": 89.78560732398182
+   },
+   "train_s": 1180.0695908870548
+  }
+ },
+ "stack": {
+  "api_half_vs_single": 0.04655572176950814,
+  "control_drop_api": 0.6694482006256651,
+  "control_drop_sql": 0.4692127032345981,
+  "fused_vs_reference": 0.05230817551665683,
+  "modules": 40,
+  "probes": 8,
+  "read": "FAIL",
+  "schema": "sapi/1",
+  "sql_half_vs_single": 0.031211684469948837,
+  "worst": 0.05230817551665683
+ },
+ "verdict": "STOP_NO_GAIN"
+}

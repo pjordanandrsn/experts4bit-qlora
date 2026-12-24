@@ -341,7 +341,7 @@ def fused_experts_lora_forward(mod, hidden_states, top_k_index, top_k_weights):
     off = 0
     for e, n in zip(expert_ids, sizes):
         up[off:off + n] += mod._lora(
-            a_cat[off:off + n], mod.gate_up_lora_A[e], mod.gate_up_lora_B[e])
+            a_cat[off:off + n], mod.gate_up_lora_A[mod._slot(e)], mod.gate_up_lora_B[mod._slot(e)])
         off += n
 
     # The base's OWN epilogue, not an assumed SwiGLU: `_epilogue` is the same hook
@@ -361,7 +361,7 @@ def fused_experts_lora_forward(mod, hidden_states, top_k_index, top_k_weights):
     off = 0
     for e, n in zip(expert_ids, sizes):
         down[off:off + n] += mod._lora(
-            h[off:off + n], mod.down_lora_A[e], mod.down_lora_B[e])
+            h[off:off + n], mod.down_lora_A[mod._slot(e)], mod.down_lora_B[mod._slot(e)])
         off += n
 
     w = top_k_weights[token_rows, top_pos].to(torch.float32)
@@ -725,6 +725,21 @@ def _dgrad_kwarg(lora_mod) -> dict:
     return {}
 
 
+def _group_shared_lora(fused_grouped_lora, groups):
+    """``fused_grouped_lora`` for adapters that a group of experts shares (``ExpertsLoRA.lora_groups``): the same composition,
+    the frozen projection by expert plus the delta by group, summed at the same place. The rows are sorted by expert, so
+    neighbouring experts of one group are one contiguous run, and equal blocks of experts give each group one run."""
+    from nf4_qlora import lora_delta_grouped
+    from ..lora import group_runs
+
+    def call(a_cat, packed, absmax, sizes, expert_ids, lora_A, lora_B, *, scaling, **kw):
+        out = fused_grouped_lora(a_cat, packed, absmax, sizes, expert_ids, **kw)
+        run_sizes, slots = group_runs(sizes, expert_ids, groups)
+        delta = lora_delta_grouped(a_cat, lora_A, lora_B, run_sizes, slots, scaling)
+        return out + delta.to(out.dtype)
+    return call
+
+
 def _dispatch_plan(top_k_index, k, E):
     """The fused training forward's dispatch plan: the expert-grouped order of the ``[tokens, k]`` slots (a stable sort),
     the source token of each sorted row, and the host-side group sizes and expert ids (one device-to-host read)."""
@@ -758,6 +773,8 @@ def fused_experts_train_forward(lora_mod, hidden_states, top_k_index, top_k_weig
     from nf4_qlora import fused_grouped_lora
     from ..lora import _epilogue
 
+    if getattr(lora_mod, "lora_groups", None) is not None:   # E4B_EXPERT_ADAPTER groups=: one adapter per group of experts
+        fused_grouped_lora = _group_shared_lora(fused_grouped_lora, lora_mod.lora_groups)
     base = lora_mod.base
     input_dtype = hidden_states.dtype
     compute_dtype = base.compute_dtype if base.compute_dtype is not None else input_dtype

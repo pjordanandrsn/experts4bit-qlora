@@ -1,0 +1,18 @@
+{
+ "box": "A",
+ "run_id": "tc1-5090-pos80",
+ "gpu": "NVIDIA GeForce RTX 5090",
+ "driver": "595.99.02",
+ "cpu": "Intel(R) Xeon(R) 676X",
+ "nproc": 64,
+ "mem_total_kb": "791325096",
+ "cgroup_memory_max": "347888156672",
+ "disk_root": "overlay         220G   71M  220G   1% /",
+ "cgroup_cpu_max": "1228800 100000",
+ "affinity_cpus": 64,
+ "cgroup_cpuset_effective": "0-63",
+ "registered_gpu_class": "5090",
+ "prereg": "tc1/TC1-PREREG.md",
+ "local_box": null,
+ "local_snapshot": null
+}

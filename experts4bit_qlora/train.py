@@ -17,14 +17,17 @@ Requires (beyond this package): a CUDA GPU, transformers>=5.0, datasets, acceler
 
 import os
 import time
+from itertools import islice
 
 import sys
 
 import torch
 
+from . import resume
 from .loader import load_moe_4bit_streaming
 from .lora import (add_attention_lora, detect_attention_projections, quantize_attention_projections_4bit, router_param_ids,
                    trainable_lora_param_ids)
+from .trained_extra import extra_path, save_adapter_files
 from .util import log
 
 MODEL = os.environ.get("MODEL", "allenai/OLMoE-1B-7B-0924")
@@ -92,6 +95,9 @@ ABSMAX_DQ_REQUIRED = _ABSMAX_DQ_ENV == "1"
 ABSMAX_DQ = ABSMAX_DQ_REQUIRED or (_ABSMAX_DQ_ENV == "" and not OFFLOAD_EXPERTS and not os.environ.get("TRAIN_ARENA"))
 QUANT_TYPE = os.environ.get("QUANT_TYPE", "nf4")  # nf4/fp4 (4-bit), int8/fp8 (8-bit), bf16/fp16 (passthrough)
 OUT = os.environ.get("OUT", "./experts4bit-lora-out")
+# Interrupted runs (resume.py): SAVE_EVERY=N writes OUT/resume.pt after every N completed steps, 0 never; RESUME_FROM continues.
+SAVE_EVERY = int(os.environ.get("SAVE_EVERY", "0"))
+RESUME_FROM = os.environ.get("RESUME_FROM", "")
 
 EVAL_PROMPTS = [
     "List three tips for staying focused while working from home.",
@@ -100,10 +106,11 @@ EVAL_PROMPTS = [
 
 
 def save_adapter(model, out, tag):
+    """Write every LoRA tensor to ``adapter_<tag>.pt`` and every other trained parameter (the router weights under
+    ``TRAIN_ROUTER=1``) to ``adapter_<tag>.extra.pt`` beside it; returns the number of tensors in the two files."""
     os.makedirs(out, exist_ok=True)
     sd = {k: v.detach().cpu() for k, v in model.state_dict().items() if "lora" in k}
-    torch.save(sd, os.path.join(out, f"adapter_{tag}.pt"))
-    return len(sd)
+    return save_adapter_files(model, sd, os.path.join(out, f"adapter_{tag}.pt"))
 
 
 @torch.no_grad()
@@ -164,8 +171,8 @@ def _pad_batch(rows, pad_id, device):
     return t(ids), t(lbl), t(att)
 
 
-def _token_budget_batches(data, budget, pad_id, device, bucket=64):
-    """Yield micro-batches sized by TOKEN COUNT, not row count.
+class _BatchStream:
+    """Micro-batches sized by TOKEN COUNT, not row count, over the training rows, pass after pass.
 
     A fused-MoE step pays a cost that is fixed per active expert -- the reference path
     dequantizes each routed expert once, the fused path launches one grouped GEMM per
@@ -179,28 +186,75 @@ def _token_budget_batches(data, budget, pad_id, device, bucket=64):
     length-sorted bucket so a batch's rows are similar lengths and padding waste stays
     small; ``bucket`` rows are buffered and sorted at a time, which keeps the stream
     order shuffled between buckets rather than globally sorted by length.
+
+    A budget of 0 gives one row per forward in the data's own order, the historical path
+    the v0.2.0 convergence receipts used.
+
+    The rows handed out since the last ``commit()`` are remembered. ``rewind(budget)`` puts
+    them back at the front, in order, so a step that ran out of memory is retried from its
+    own first row: no row that already trained comes again, and none is skipped. A None among
+    them marks where a pass ended; no micro-batch holds rows of two passes.
     """
-    buf, rows, width = [], [], 0
-    it = iter(data)
-    while True:
-        if not buf:
-            for _ in range(bucket):
-                try:
-                    buf.append(next(it))
-                except StopIteration:
-                    break
-            if not buf:
-                break
-            buf.sort(key=lambda r: len(r["input_ids"]))
-        r = buf.pop(0)
-        w = max(width, len(r["input_ids"]))
-        if rows and (len(rows) + 1) * w > budget:
-            yield _pad_batch(rows, pad_id, device)
-            rows, width = [], 0
-            w = len(r["input_ids"])
-        rows.append(r)
-        width = w
-    if rows:
+
+    def __init__(self, data, budget, pad_id, device, bucket=64):
+        self.data, self.budget, self.pad_id, self.device, self.bucket = data, budget, pad_id, device, bucket
+        self.it, self.buf, self.out, self.trained = iter(data), [], [], 0
+
+    def rows(self):
+        """The next micro-batch's rows; [] at the end of a pass."""
+        if self.budget <= 0:
+            return list(islice(self.it, 1))
+        rows, width = [], 0
+        while True:
+            if not self.buf:
+                self.buf = sorted(islice(self.it, self.bucket), key=lambda r: len(r["input_ids"]))
+                if not self.buf:
+                    return rows
+            if self.buf[0] is None:
+                if rows:
+                    return rows
+                self.out.append(self.buf.pop(0))
+                continue
+            w = max(width, len(self.buf[0]["input_ids"]))
+            if rows and (len(rows) + 1) * w > self.budget:
+                return rows
+            rows.append(self.buf.pop(0))
+            width = w
+
+    def next(self):
+        """The next micro-batch as (ids, labels, attention mask), starting another pass when one ends."""
+        rows = self.rows()
+        if not rows:
+            self.it = iter(self.data)
+            self.out.append(None)
+            rows = self.rows()
+            if not rows:
+                raise ValueError("no training rows")
+        self.out += rows                            # before the tensors: moving them to the device can run out of memory too
+        return _pad_batch(rows, self.pad_id, self.device)
+
+    def commit(self):
+        """The step that used the rows handed out so far is done with them."""
+        self.trained += sum(r is not None for r in self.out)
+        self.out = []
+
+    def skip(self, trained):
+        """Take a fresh stream to where one that has committed ``trained`` rows stands. The order of the rows does not depend
+        on the budgets they were batched under, so their number is the whole position."""
+        budget, self.budget = self.budget, min(self.budget, 1)      # one row per batch
+        for _ in range(trained % len(self.data)):
+            self.rows()
+        self.budget, self.trained = budget, trained
+
+    def rewind(self, budget):
+        """Take back every row handed out since the last commit and go on under ``budget``."""
+        self.buf, self.out, self.budget = self.out + self.buf, [], budget
+
+
+def _token_budget_batches(data, budget, pad_id, device, bucket=64):
+    """One pass of :class:`_BatchStream` over ``data``."""
+    stream = _BatchStream(data, budget, pad_id, device, bucket)
+    while rows := stream.rows():
         yield _pad_batch(rows, pad_id, device)
 
 
@@ -262,6 +316,8 @@ def _print_env_help(which: str) -> None:
         ("DO_GEN", "1", "sample generations during training"),
         ("SEED", "0", "torch manual seed"),
         ("OUT", "./experts4bit-lora-out", "adapter output dir"),
+        ("SAVE_EVERY", "0", "write OUT/resume.pt after every N completed steps (0 = never)"),
+        ("RESUME_FROM", "", "PATH to a resume.pt: continue that run, with the same settings"),
     ]
     for k, d, h in rows:
         cur = _os.environ.get(k.split(" /")[0])
@@ -387,6 +443,18 @@ def main():
                          + " cannot be combined with TRAIN_ARENA (both route the ExpertsLoRA wrappers). Unset one of them.")
     if LAYER_MAJOR and not OFFLOAD_EXPERTS:
         raise SystemExit("LAYER_MAJOR=1 needs OFFLOAD_EXPERTS=1: it saves expert stagings, and resident training stages none.")
+    if (SAVE_EVERY or RESUME_FROM) and os.environ.get("TRAIN_ARENA"):
+        raise SystemExit("SAVE_EVERY / RESUME_FROM do not cover TRAIN_ARENA: the snapshot cannot say which arena it trained on.")
+    if SAVE_EVERY < 0:
+        raise SystemExit(f"SAVE_EVERY={SAVE_EVERY}: a number of steps, or 0 for never")
+    snapshot, ident = resume.read(RESUME_FROM) if RESUME_FROM else None, {}     # an unreadable one is refused before the load
+    if SAVE_EVERY or snapshot:
+        ident = resume.before_load({k: globals()[k] for k in (
+            "QUANT_TYPE", "ABSMAX_DQ", "R", "ALPHA", "LR", "STEPS", "GRAD_ACCUM", "SEQ", "N_TRAIN", "TOKEN_BUDGET",
+            "EVAL_EVERY", "TRAIN_EXPERTS", "TRAIN_ATTENTION", "TRAIN_ATTN_4BIT", "TRAIN_ROUTER", "FAST_TRAIN", "LAYER_MAJOR",
+        )}, MODEL)
+    if snapshot:
+        resume.check(snapshot, ident)
     log(f"loading {MODEL} via streaming 4-bit loader (CPU-RAM-light)...")
     from transformers import AutoTokenizer, get_cosine_schedule_with_warmup
 
@@ -410,8 +478,7 @@ def main():
                              "-- refusing a vacuous arm")
         log(f"[attn-4bit] {n_q4} projections stored in NF4 (frozen base); "
             f"expected {expected_attn4}")
-    if ABSMAX_DQ:
-        apply_absmax_dq(model, required=ABSMAX_DQ_REQUIRED)
+    absmax_stacks = apply_absmax_dq(model, required=ABSMAX_DQ_REQUIRED) if ABSMAX_DQ else 0
     n_attn = add_attention_lora(model, R, ALPHA, DTYPE) if TRAIN_ATTENTION else 0
     log(f"attn LoRA {n_attn} projs | train experts={TRAIN_EXPERTS} attn={TRAIN_ATTENTION} router={TRAIN_ROUTER}")
 
@@ -597,18 +664,22 @@ def main():
     log(
         f"training: {STEPS} steps x grad_accum {GRAD_ACCUM} (seq<= {SEQ}), lr={LR}, cosine+warmup, eval every {EVAL_EVERY}"
     )
-    def _batch_stream(budget):
-        if budget <= 0:            # 0 restores the historical one-row-per-forward path,
-            for ex in data:        # which is what the v0.2.0 convergence receipts used
-                yield (torch.tensor([ex["input_ids"]], device=DEVICE),
-                       torch.tensor([ex["labels"]], device=DEVICE),
-                       torch.ones(1, len(ex["input_ids"]), dtype=torch.long, device=DEVICE))
-        else:
-            yield from _token_budget_batches(data, budget, _PAD_ID, DEVICE)
-
     budget = TOKEN_BUDGET
-    it, t0, ema, best = _batch_stream(budget), time.time(), None, float("inf")
-    tok_seen = 0
+    stream, t0, ema, best = _BatchStream(data, budget, _PAD_ID, DEVICE), time.time(), None, float("inf")
+    tok_seen, step = 0, 0
+    if SAVE_EVERY or snapshot:
+        after = resume.after_load(model, opt, data, eval_data, absmax_stacks)
+        ident.update(after)
+    if snapshot:
+        resume.check(snapshot, after)
+        done = resume.restore(snapshot, model, opt, sched, OUT, log)
+        step, budget, tok_seen, ema, best = (done[k] for k in ("step", "budget", "tokens", "ema", "best"))
+        log(f"held-out loss before training: {done['eval_before']:.4f} in the first run, {eval_before:.4f} here (not compared)")
+        eval_before, t0 = done["eval_before"], time.time() - done["seconds"]
+        stream.budget = budget
+        stream.skip(done["rows"])
+        snapshot = None
+        log(f"resumed from {RESUME_FROM} after step {step}/{STEPS} ({done['rows']} rows trained, TOKEN_BUDGET {budget})")
     from . import census as _census
     _clock = _census.PhaseClock() if _census.enabled() else None
     _tprof, _tprof_steps = None, [0]
@@ -639,7 +710,6 @@ def main():
     from .engines.offload import offload_stats_report, reset_offload_stats
 
     reset_offload_stats()  # measure the training loop only (drop load/BEFORE-eval transfers)
-    step = 0
     while step < STEPS:
         if _clock:
             _clock.step_start()
@@ -647,7 +717,7 @@ def main():
         opt.zero_grad()
         if _clock:
             _clock.stop()
-        loss_acc = 0.0
+        loss_acc, step_tok, out, failed = 0.0, 0, None, False
         try:
             if LAYER_MAJOR:
                 from .engines.layer_major import layer_major_step
@@ -656,11 +726,7 @@ def main():
                     _clock.start("data")
                 mbs = []
                 for _ in range(GRAD_ACCUM):
-                    try:
-                        ids, lbl, att = next(it)
-                    except StopIteration:
-                        it = _batch_stream(budget)
-                        ids, lbl, att = next(it)
+                    ids, lbl, att = stream.next()
                     mbs.append({"input_ids": ids, "labels": lbl, "attention_mask": att})
                 if _clock:
                     _clock.stop()
@@ -670,17 +736,13 @@ def main():
                     _clock.stop()
                     _clock.start("loss_sync")
                 loss_acc = sum(float(x) for x in losses) / GRAD_ACCUM
-                tok_seen += sum(int(b["attention_mask"].sum()) for b in mbs)
+                step_tok = sum(int(b["attention_mask"].sum()) for b in mbs)
                 if _clock:
                     _clock.stop()
             for _ in range(0 if LAYER_MAJOR else GRAD_ACCUM):
                 if _clock:
                     _clock.start("data")
-                try:
-                    ids, lbl, att = next(it)
-                except StopIteration:
-                    it = _batch_stream(budget)
-                    ids, lbl, att = next(it)
+                ids, lbl, att = stream.next()
                 if _clock:
                     _clock.stop()
                     _clock.start("forward")
@@ -694,7 +756,7 @@ def main():
                     _clock.stop()
                     _clock.start("loss_sync")
                 loss_acc += out.loss.item() / GRAD_ACCUM
-                tok_seen += int(att.sum())
+                step_tok += int(att.sum())
                 if _clock:
                     _clock.stop()
         except torch.cuda.OutOfMemoryError:
@@ -704,16 +766,24 @@ def main():
             # model-specific -- 2048 fits OLMoE on a 12 GB card, a 30B offloaded model is
             # a different profile entirely. Dying on a default is a bad way to learn that,
             # so back off and keep training. The whole step is discarded (a partial
-            # backward has already accumulated some grads) and retried at half the budget.
+            # backward has already accumulated some grads) and retried at half the budget, from
+            # its own first row: the rows of the steps already taken do not come again.
             if budget <= _MIN_TOKEN_BUDGET:
                 raise
+            failed = True
+        if failed:
+            # Outside the handler: the exception's traceback holds the failed forward's tensors, `out` the graph of the last
+            # loss, and the rest its inputs. All are gone before the cache is emptied, so the retry has the whole card.
+            out = ids = lbl = att = mbs = losses = None
             opt.zero_grad(set_to_none=True)
             torch.cuda.empty_cache()
             budget = max(budget // 2, _MIN_TOKEN_BUDGET)
-            it = _batch_stream(budget)
+            stream.rewind(budget)
             log(f"  [oom] step {step + 1}: halving TOKEN_BUDGET -> {budget} and retrying "
                 f"(set TOKEN_BUDGET explicitly to skip this search)")
             continue
+        stream.commit()
+        tok_seen += step_tok
         step += 1
         if _clock:
             _clock.start("optim")
@@ -744,6 +814,12 @@ def main():
                 marker = "  *new best -> saved"
             log(f"  [eval] step {step}: held-out loss {el:.4f} (best {best:.4f}){marker}")
             model.train()
+        if SAVE_EVERY and step % SAVE_EVERY == 0:
+            best_path = os.path.join(OUT, "adapter_best.pt")
+            resume.save(os.path.join(OUT, "resume.pt"), model, opt, sched, ident, {
+                "step": step, "budget": budget, "rows": stream.trained, "tokens": tok_seen, "ema": ema, "best": best,
+                "eval_before": eval_before, "seconds": time.time() - t0,
+            }, [best_path, extra_path(best_path)] if best < float("inf") else [], log)
     log(
         f"training done in {time.time() - t0:.0f}s "
         f"| peak GPU mem: {torch.cuda.max_memory_allocated() / 1e9:.2f} GB (offload={'on' if OFFLOAD_EXPERTS else 'off'})"
@@ -793,7 +869,9 @@ def main():
             log(f"  Q: {q}\n     BEFORE: {before.get(q, '')}\n     AFTER : {after}")
 
     n = save_adapter(model, OUT, "last")
-    log(f"saved final adapter ({n} tensors) -> {OUT}/adapter_last.pt ; best kept at adapter_best.pt")
+    log(f"saved final adapter ({n} tensors) -> {OUT}/adapter_last.pt"
+        + (" ; best kept at adapter_best.pt" if best < float("inf") else "")
+        + (" ; the router weights are in the .extra.pt file beside it" if router_params else ""))
 
 
 if __name__ == "__main__":

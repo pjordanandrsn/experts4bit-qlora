@@ -29,6 +29,10 @@ STAGED = {"lin_measure.py": "bench/lin/lin_measure.py", "lin_reduce.py": "bench/
           "tc1_arm.py": "bench/tc1/tc1_arm.py", "tc1_reduce.py": "bench/tc1/tc1_reduce.py",
           "tc1_run.sh": "bench/tc1/tc1_run.sh", "tp4_alpaca.py": "bench/tp4/tp4_alpaca.py",
           "n9_datasets.py": "bench/h2h-20260906/tp2/n9_datasets.py"}
+# bench/tc1's reducer and box script are shared, and TC1 amendment 84 changed both after this lane had been read. Its boxes' copies are held to
+# the bytes they were launched with (4d58d3ee's, bench/common/README.md rule 6), never to the tree's later ones.
+AT_LAUNCH = {"tc1_reduce.py": "81d4f25c117016a8f205f52718bc34fd249559b95c7724bd6ebc216d517259ea",
+             "tc1_run.sh": "7f00c93dbc74953fa7ae105945705947efaa77ba782943d9f4f3c486f4de86ba"}
 COST = {"lin-pre-1": "3.386", "lin-pre-2": "0.797", "lin-s0-r24-h100nvl-1": "4.581", "lin-s0-r816-h100nvl-1": "5.446",
         "lin-s1-r24-h100nvl-1": "5.555", "lin-s1-r816-h100nvl-1": "5.489", "lin-s2-r24-h100nvl-1": "5.547",
         "lin-s2-r816-h100nvl-1": "5.378"}
@@ -119,7 +123,7 @@ def test_the_lane_heads_staged_kit_is_the_kit_this_tree_carries(run):
     staged = [name for name in STAGED if name in store_only]
     assert len(staged) == (9 if run == "lin-pre-2" else 8)
     for name in staged:
-        assert _sha((REPO / STAGED[name]).read_bytes()) == store_only[name], name
+        assert (AT_LAUNCH.get(name) or _sha((REPO / STAGED[name]).read_bytes())) == store_only[name], name
 
 
 def test_the_reading_re_derives_byte_for_byte(tmp_path):

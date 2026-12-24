@@ -1,0 +1,14 @@
+[13:32:42] fetch
+[13:38:31] W1 rc=0 in 291s, 3006s left
+[13:43:22] W2 rc=0 in 291s, 2715s left
+[13:44:54] A1 rc=137 in 92s, 2623s left
+[13:45:04] REFUSE rc=1 in 10s, 2613s left
+[13:49:23] A2 rc=0 in 256s, 2354s left
+[13:53:41] X rc=0 in 258s, 2096s left
+[13:57:33] B1 rc=137 in 232s, 1864s left
+[13:59:33] B2 rc=0 in 120s, 1744s left
+[14:00:38] D1 rc=0 in 65s, 1679s left
+[14:01:25] D2 rc=0 in 47s, 1632s left
+[14:01:58] E1 rc=137 in 33s, 1599s left
+[14:02:35] E2 rc=0 in 37s, 1562s left
+[14:02:46] VERDICT RESUMES IDENTICAL IDENTICAL

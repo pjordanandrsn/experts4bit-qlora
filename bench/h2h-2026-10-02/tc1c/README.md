@@ -6,7 +6,8 @@ grouped-nf4-gemm `846b512`, the same tokens (sha `bfc742f67e37`), the same per-s
 frameworks, Unsloth 2026.9.14 on torch 2.12.1+cu130 with `grouped_mm` engaged on every step. Receipts: `receipts/tc1c-h100-2/`
 (private store `receipts/experts4bit-qlora/2026-10-02/tc1c-h100-2/tc1/`); one box, rented instance redacted-cb233151
 (AMD EPYC 9534, 224 vCPU, 1.58 TB host RAM, driver 595.71.05), $4.88. The first draw (`tc1c-h100-1`) was refused at $0 before any
-instance existed (its manifest carried the 5090 pre-flight exclusion receipts, not same-class for an H100).
+instance existed (its manifest carried the 5090 pre-flight exclusion receipts, not same-class for an H100). Both frameworks ran in a training
+loop of ours, not under Unsloth's own trainer.
 
 ## Amendment 9 (2026-10-05): the same-stack H100 box reads UNTESTED: e4b's draws 18 % and 29 % apart on a rented container given 18 vCPUs and run with 72 threads
 

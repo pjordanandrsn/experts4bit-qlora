@@ -1,0 +1,21 @@
+{
+ "card": "NVIDIA GeForce RTX 5090",
+ "card_gib": 31.44757080078125,
+ "code": {
+  "resume.py": "f689e620a7c110e0dc9ada72f611dde0f30fc8650823541c09ea3163678060c1",
+  "train.py": "ae82a3d01b783a960a908b3a0680a18418c6752f7fe49c687c2aaddc91a72937"
+ },
+ "config_sha256": "3643aa880d2f1c9b418156269ae791c73e5612d6b6b6fde0724d927cf89b6335",
+ "data_sha256": "06391b656a06fd3fb9d213160ef2398796c3b7f3dc75ef1e3ced30d461517073",
+ "e4b": "69a88744f4fbf0ef9bc8dc700b15c35df7f4430a",
+ "e4b_asked": "69a88744f4fbf0ef9bc8dc700b15c35df7f4430a",
+ "gnf4": "5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d",
+ "python": "3.11.13",
+ "revision": "6d84c48581ece794365f2b8e9cfb043c68ade9c5",
+ "versions": {
+  "bitsandbytes": "0.50.2",
+  "datasets": "5.2.0",
+  "torch": "2.8.0+cu128",
+  "transformers": "5.18.0"
+ }
+}
