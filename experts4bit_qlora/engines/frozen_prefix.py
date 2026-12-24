@@ -49,6 +49,12 @@ class FrozenPrefix:
     ``train_routers``. Everything else is frozen. Pass ``cache=False``
     to execute the complete model for validation. Cache hits do not run prefix
     layers. Labels deliberately stay outside the cache and can change per step.
+
+    A new config value, a weight changed in place and ``eval()`` empty the
+    cache by themselves. It cannot see a change made on a prefix module: another
+    ``top_k`` on a gate, ``attention_dropout`` on an attention layer, a hook that
+    was added, or a replaced forward. Call ``clear()`` after one of these, or the
+    old hidden states are used again.
     """
 
     def __init__(self, model, start, *, train_routers=False, max_bytes=256 << 20):

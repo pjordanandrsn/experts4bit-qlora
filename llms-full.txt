@@ -482,8 +482,12 @@ no transfer. The profiler groups timing under `exact`. The separate
   the fixed prefix on CPU by exact input IDs, mask and positions.
   `cache=False` runs the full model for comparison. Only repeat inputs can hit.
   The byte limit covers hidden states. Rebuild on placement or code changes
-  and call `split.clear()` after out-of-band data writes. Leave dropout,
-  auxiliary router losses, autocast and prefix gradients off.
+  and call `split.clear()` after out-of-band data writes. The cache also cannot
+  see a change on a prefix module: another `top_k` on a gate,
+  `attention_dropout` on an attention layer, a hook or a replaced forward. Call
+  `split.clear()` after one of these. Leave dropout, auxiliary router losses,
+  autocast and prefix gradients off. An adapter tensor that is frozen when the
+  prefix is built stays frozen.
 - `resident_layers` copies whole banks. Its byte ceiling covers the selected
   weights and scales. Reserve additional memory for staging, activations,
   gradients and other processes. The check samples current device headroom.

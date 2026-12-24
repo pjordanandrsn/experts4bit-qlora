@@ -1,9 +1,13 @@
+from pathlib import Path
+
 import pytest
 import torch
 from transformers import Qwen3MoeConfig, Qwen3MoeForCausalLM
 from experts4bit_qlora import load_moe_4bit_streaming
 from experts4bit_qlora.engines.frozen_prefix import FrozenPrefix
 from experts4bit_qlora.lora import ExpertsLoRA
+
+SOLUTION = Path(__file__).resolve().parents[1] / "docs" / "solutions" / "offload-moe-experts-to-cpu-or-nvme.md"
 
 
 def _tiny(tmp_path, layers):
@@ -76,3 +80,39 @@ def test_qwen_layer_selection_and_exact_reuse(tmp_path):
     model.model.embed_tokens.weight.requires_grad_(True)
     with pytest.raises(RuntimeError, match="became trainable"):
         split(ids, labels=ids)
+
+
+@pytest.mark.parametrize("change", ["top_k", "attention_dropout", "hook", "forward"])
+def test_a_change_the_cache_cannot_see_needs_clear(tmp_path, change):
+    """What the documentation says of these four: the cached prefix is reused after the change, and ``clear()`` is the remedy."""
+    model = _tiny(tmp_path, [2])
+    split, ids = FrozenPrefix(model, 2), torch.arange(12).unsqueeze(0)
+    layer = model.model.layers[0]
+
+    def logits(**kw):
+        torch.manual_seed(5)
+        with torch.no_grad():
+            return split(ids, labels=ids, **kw).logits
+
+    before = logits()
+    if change == "top_k":
+        layer.mlp.gate.top_k = 1
+    elif change == "attention_dropout":
+        layer.self_attn.attention_dropout = 0.5
+    elif change == "hook":
+        layer.mlp.register_forward_hook(lambda mod, args, out: jump(out))
+    else:
+        old = layer.input_layernorm.forward
+        layer.input_layernorm.forward = lambda x: old(x) * 2
+    assert torch.equal(logits(), before) and split.hits == 1
+    split.clear()
+    after = logits()
+    assert split.misses == 2 and not torch.equal(after, before)
+    for text in (FrozenPrefix.__doc__, SOLUTION.read_text()):
+        said = " ".join(text.split())
+        assert "clear()" in said and all(w in said for w in ("top_k", "attention_dropout", "a hook", "a replaced forward")), said[:60]
+
+
+def jump(out):
+    """A forward hook's changed output, for a block that returns a tensor or a tuple."""
+    return (out[0] * 2, *out[1:]) if isinstance(out, tuple) else out * 2
