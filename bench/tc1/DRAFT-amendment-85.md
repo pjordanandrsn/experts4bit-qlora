@@ -31,7 +31,8 @@ Token `qwen3pos85`. Amendment 80's box as amended by 82 and 84, with four change
 | `unsloth` | 2026.12.16 (2026-12-24) | OPEN |
 | `unsloth_zoo` | 2026.12.13 (2026-12-24) | OPEN |
 
-- **torch:** 2.12.1+cu130, as in amendments 79 and 80. Unsloth's newest release still offers it. It also offers builds up to 2.14.1, which the kit's checks have never run on. The reading is limited to 2.12.1.
+- **torch:** 2.12.1+cu130, as in amendments 79 and 80. Unsloth's newest release still offers it, and every check in the kit was made on it. The reading is limited to 2.12.1.
+- **What a plain install picks:** Unsloth's own install line, with no torch named, picks torch OPEN on the day of registration. The results page states it beside 2.12.1. On 2026-12-24 `unsloth` 2026.12.16 requires `torch<2.15.0,>=2.4.0`, and the newest torch on PyPI under that limit is 2.14.1. That is read from PyPI's metadata, not from an install.
 - **bitsandbytes, peft, accelerate, transformers, trl, triton, torchao:** what pip resolves from Unsloth's own install line for these versions on the day of registration, then pinned exactly. OPEN: this draft has not resolved them. Two limits are known today: `unsloth` 2026.12.16 accepts transformers up to 5.18.0 and trl up to 1.20.0, while transformers' newest is 5.27.1.
 - `release_proof.py` proves the four distributions in the table against PyPI's wheels, as in amendment 80.
 
@@ -111,7 +112,7 @@ If e4b is slower, or uses more memory, that is the first line of the results pag
 ## bench/common's registration rules, stated
 
 1. **Launch commit:** this amendment's merge.
-2. **Run ids:** `tc1-5090-pos85` for the started box. `-r1`, `-r2` and `-r3` are for boxes that do not start. The power limit makes refusals common: of the 85 RTX 5090 boxes in `clock_window_scan.json`, 30 would fail the new card rule (28 on power limit, 2 more on clock under load). At that rate a single retry leaves about a 12 % chance that no box starts. Three leave about 2 %.
+2. **Run ids:** `tc1-5090-pos85` for the started box. `-r1`, `-r2` and `-r3` are for boxes that do not start. The power limit makes refusals common: of the 85 RTX 5090 boxes in `clock_window_scan.json`, 30 would fail the new card rule (28 on power limit, 2 more on clock under load). At that rate a single retry leaves about a 12 % chance that no box starts. Three leave about 2 %. Offers that list a lower power limit are left out before renting, and the box's own check stays, since a listing can be wrong.
 3. **Outcome classes:** as bench/common's table. Pins are rc 78, proofs and install rc 9, host floors rc 18, a dataset refusal rc 29.
 4. **The cap:** at most one box STARTS. A started box that is not read leaves the row NOT_READ, and another attempt needs its own amendment.
 5. **Boot slack:** amendment 80's 3.5 h guard. Two gate arms of 24 steps are added to its four draws.
@@ -119,7 +120,7 @@ If e4b is slower, or uses more memory, that is the first line of the results pag
 7. **Fail closed:** every gate fails closed, and the kit's tests remove each piece in turn.
 8. **The fetch imports no links.**
 
-**Budget.** OPEN, set by the maintainer.
+**Budget.** A ceiling of USD 7.00 in total for all four run ids, refused hosts included.
 
 ## The kit, not built
 
@@ -129,9 +130,6 @@ If e4b is slower, or uses more memory, that is the first line of the results pag
 - The drive, the staged pins and the lane-queue file.
 - Tests: amendment 80's and 84's cases carried over; the swap test on every measure; each result reached from both directions with made-up figures; an UNREAD, a REFUSE and a gate failure each giving NOT_READ with no side named; a CPU rehearsal of the box script with every exit code.
 
-## Open, for the maintainer
+## Decided by the maintainer on 2026-12-24
 
-1. **torch 2.12.1 or Unsloth's newest build (2.14.1).** I propose 2.12.1: every check in the kit was made on it, both sides share it, and the limit is stated.
-2. **The bars:** 5 %, 5 % and 1 %.
-3. **Three retry ids** instead of one.
-4. **The budget.**
+torch 2.12.1+cu130, the bars (5 %, 5 % and 1 %), three retry ids, and the ceiling above. The rows marked OPEN are read on the day of registration.
