@@ -23,10 +23,11 @@ import sys
 
 import torch
 
+from . import resume
 from .loader import load_moe_4bit_streaming
 from .lora import (add_attention_lora, detect_attention_projections, quantize_attention_projections_4bit, router_param_ids,
                    trainable_lora_param_ids)
-from .trained_extra import save_adapter_files
+from .trained_extra import extra_path, save_adapter_files
 from .util import log
 
 MODEL = os.environ.get("MODEL", "allenai/OLMoE-1B-7B-0924")
@@ -94,6 +95,9 @@ ABSMAX_DQ_REQUIRED = _ABSMAX_DQ_ENV == "1"
 ABSMAX_DQ = ABSMAX_DQ_REQUIRED or (_ABSMAX_DQ_ENV == "" and not OFFLOAD_EXPERTS and not os.environ.get("TRAIN_ARENA"))
 QUANT_TYPE = os.environ.get("QUANT_TYPE", "nf4")  # nf4/fp4 (4-bit), int8/fp8 (8-bit), bf16/fp16 (passthrough)
 OUT = os.environ.get("OUT", "./experts4bit-lora-out")
+# Interrupted runs (resume.py): SAVE_EVERY=N writes OUT/resume.pt after every N completed steps, 0 never; RESUME_FROM continues.
+SAVE_EVERY = int(os.environ.get("SAVE_EVERY", "0"))
+RESUME_FROM = os.environ.get("RESUME_FROM", "")
 
 EVAL_PROMPTS = [
     "List three tips for staying focused while working from home.",
@@ -194,7 +198,7 @@ class _BatchStream:
 
     def __init__(self, data, budget, pad_id, device, bucket=64):
         self.data, self.budget, self.pad_id, self.device, self.bucket = data, budget, pad_id, device, bucket
-        self.it, self.buf, self.out = iter(data), [], []
+        self.it, self.buf, self.out, self.trained = iter(data), [], [], 0
 
     def rows(self):
         """The next micro-batch's rows; [] at the end of a pass."""
@@ -231,7 +235,16 @@ class _BatchStream:
 
     def commit(self):
         """The step that used the rows handed out so far is done with them."""
+        self.trained += sum(r is not None for r in self.out)
         self.out = []
+
+    def skip(self, trained):
+        """Take a fresh stream to where one that has committed ``trained`` rows stands. The order of the rows does not depend
+        on the budgets they were batched under, so their number is the whole position."""
+        budget, self.budget = self.budget, min(self.budget, 1)      # one row per batch
+        for _ in range(trained % len(self.data)):
+            self.rows()
+        self.budget, self.trained = budget, trained
 
     def rewind(self, budget):
         """Take back every row handed out since the last commit and go on under ``budget``."""
@@ -303,6 +316,8 @@ def _print_env_help(which: str) -> None:
         ("DO_GEN", "1", "sample generations during training"),
         ("SEED", "0", "torch manual seed"),
         ("OUT", "./experts4bit-lora-out", "adapter output dir"),
+        ("SAVE_EVERY", "0", "write OUT/resume.pt after every N completed steps (0 = never)"),
+        ("RESUME_FROM", "", "PATH to a resume.pt: continue that run, with the same settings"),
     ]
     for k, d, h in rows:
         cur = _os.environ.get(k.split(" /")[0])
@@ -428,6 +443,18 @@ def main():
                          + " cannot be combined with TRAIN_ARENA (both route the ExpertsLoRA wrappers). Unset one of them.")
     if LAYER_MAJOR and not OFFLOAD_EXPERTS:
         raise SystemExit("LAYER_MAJOR=1 needs OFFLOAD_EXPERTS=1: it saves expert stagings, and resident training stages none.")
+    if (SAVE_EVERY or RESUME_FROM) and os.environ.get("TRAIN_ARENA"):
+        raise SystemExit("SAVE_EVERY / RESUME_FROM do not cover TRAIN_ARENA: the snapshot cannot say which arena it trained on.")
+    if SAVE_EVERY < 0:
+        raise SystemExit(f"SAVE_EVERY={SAVE_EVERY}: a number of steps, or 0 for never")
+    snapshot, ident = resume.read(RESUME_FROM) if RESUME_FROM else None, {}     # an unreadable one is refused before the load
+    if SAVE_EVERY or snapshot:
+        ident = resume.before_load({k: globals()[k] for k in (
+            "QUANT_TYPE", "ABSMAX_DQ", "R", "ALPHA", "LR", "STEPS", "GRAD_ACCUM", "SEQ", "N_TRAIN", "TOKEN_BUDGET",
+            "EVAL_EVERY", "TRAIN_EXPERTS", "TRAIN_ATTENTION", "TRAIN_ATTN_4BIT", "TRAIN_ROUTER", "FAST_TRAIN", "LAYER_MAJOR",
+        )}, MODEL)
+    if snapshot:
+        resume.check(snapshot, ident)
     log(f"loading {MODEL} via streaming 4-bit loader (CPU-RAM-light)...")
     from transformers import AutoTokenizer, get_cosine_schedule_with_warmup
 
@@ -451,8 +478,7 @@ def main():
                              "-- refusing a vacuous arm")
         log(f"[attn-4bit] {n_q4} projections stored in NF4 (frozen base); "
             f"expected {expected_attn4}")
-    if ABSMAX_DQ:
-        apply_absmax_dq(model, required=ABSMAX_DQ_REQUIRED)
+    absmax_stacks = apply_absmax_dq(model, required=ABSMAX_DQ_REQUIRED) if ABSMAX_DQ else 0
     n_attn = add_attention_lora(model, R, ALPHA, DTYPE) if TRAIN_ATTENTION else 0
     log(f"attn LoRA {n_attn} projs | train experts={TRAIN_EXPERTS} attn={TRAIN_ATTENTION} router={TRAIN_ROUTER}")
 
@@ -640,7 +666,20 @@ def main():
     )
     budget = TOKEN_BUDGET
     stream, t0, ema, best = _BatchStream(data, budget, _PAD_ID, DEVICE), time.time(), None, float("inf")
-    tok_seen = 0
+    tok_seen, step = 0, 0
+    if SAVE_EVERY or snapshot:
+        after = resume.after_load(model, opt, data, eval_data, absmax_stacks)
+        ident.update(after)
+    if snapshot:
+        resume.check(snapshot, after)
+        done = resume.restore(snapshot, model, opt, sched, OUT, log)
+        step, budget, tok_seen, ema, best = (done[k] for k in ("step", "budget", "tokens", "ema", "best"))
+        log(f"held-out loss before training: {done['eval_before']:.4f} in the first run, {eval_before:.4f} here (not compared)")
+        eval_before, t0 = done["eval_before"], time.time() - done["seconds"]
+        stream.budget = budget
+        stream.skip(done["rows"])
+        snapshot = None
+        log(f"resumed from {RESUME_FROM} after step {step}/{STEPS} ({done['rows']} rows trained, TOKEN_BUDGET {budget})")
     from . import census as _census
     _clock = _census.PhaseClock() if _census.enabled() else None
     _tprof, _tprof_steps = None, [0]
@@ -671,7 +710,6 @@ def main():
     from .engines.offload import offload_stats_report, reset_offload_stats
 
     reset_offload_stats()  # measure the training loop only (drop load/BEFORE-eval transfers)
-    step = 0
     while step < STEPS:
         if _clock:
             _clock.step_start()
@@ -776,6 +814,12 @@ def main():
                 marker = "  *new best -> saved"
             log(f"  [eval] step {step}: held-out loss {el:.4f} (best {best:.4f}){marker}")
             model.train()
+        if SAVE_EVERY and step % SAVE_EVERY == 0:
+            best_path = os.path.join(OUT, "adapter_best.pt")
+            resume.save(os.path.join(OUT, "resume.pt"), model, opt, sched, ident, {
+                "step": step, "budget": budget, "rows": stream.trained, "tokens": tok_seen, "ema": ema, "best": best,
+                "eval_before": eval_before, "seconds": time.time() - t0,
+            }, [best_path, extra_path(best_path)] if best < float("inf") else [], log)
     log(
         f"training done in {time.time() - t0:.0f}s "
         f"| peak GPU mem: {torch.cuda.max_memory_allocated() / 1e9:.2f} GB (offload={'on' if OFFLOAD_EXPERTS else 'off'})"

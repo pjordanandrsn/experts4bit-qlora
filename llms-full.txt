@@ -623,6 +623,7 @@ parameters. Keep the default when loading a trained expert adapter.
 
 ## Limitations
 
+- A run that is killed loses everything after its last best adapter, unless it was started with `SAVE_EVERY=N`. That writes `OUT/resume.pt` every N steps, and the same command with `RESUME_FROM=./out/resume.pt` goes on from it. Every setting, the data and the base model must be the same; it refuses otherwise and names what differs. It holds the optimizer state, so it is about three times the adapter's size or more; it is not an adapter and nothing serves it.
 - `TRAIN_ROUTER=1` writes the router weights to `adapter_<tag>.extra.pt` beside `adapter_<tag>.pt`, which then also holds their digest. `python -m experts4bit_qlora.infer` loads both and refuses a missing or foreign router file; the server refuses such an adapter. Through 0.60.0 the trained router was not saved at all, so such an adapter runs with the original router.
 - `enable_fast_train` returns `0` rather than raising when `nf4_qlora` is missing; `dgrad=True` on a kernel cut older than grouped-nf4-gemm 0.7.0 is turned off with a `RuntimeWarning`. Assert the count.
 - `train.main()` does not enable the fast path for you ([`../../CONTRIBUTING.md`](../../CONTRIBUTING.md)).
