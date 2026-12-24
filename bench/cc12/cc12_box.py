@@ -51,8 +51,9 @@ def pins(args):
     commit = {n: json.loads(md.distribution(n).read_text("direct_url.json"))["vcs_info"]["commit_id"]
               for n in ("experts4bit-qlora", "grouped-nf4-gemm")}
     idle, total = card_line(), torch.cuda.get_device_properties(0).total_memory
-    doc = {"versions": {n: torch.__version__ if n == "torch" else md.version(n) for n in R.VERSIONS}, "e4b": commit["experts4bit-qlora"],
-           "gnf4": commit["grouped-nf4-gemm"], "package_sha256": R.package_digest(Path(experts4bit_qlora.__file__).parent),
+    doc = {"run_id": os.environ["TC1_RUN_ID"], "versions": {n: torch.__version__ if n == "torch" else md.version(n) for n in R.VERSIONS},
+           "e4b": commit["experts4bit-qlora"], "gnf4": commit["grouped-nf4-gemm"],
+           "package_sha256": R.package_digest(Path(experts4bit_qlora.__file__).parent),
            "card": torch.cuda.get_device_name(0), "cards": torch.cuda.device_count(), "card_bytes": total,
            "idle_mib": int(idle[4]) if idle else None, "link_gbps": h2d_pinned_gbps(), "smi": smi(HOST), "python": sys.version.split()[0]}
     print(json.dumps(doc))
@@ -139,13 +140,16 @@ def staged_rows(work, rows):
 
 
 def micro_batches(train, data, budget, accum, run):
-    """Every micro-batch of a run as the trainer's own stream makes it: [[rows, width], ...] a step, and the rows trained before it."""
-    stream, steps, before = train._BatchStream(data, budget, 0, "cpu"), [], []
+    """Every micro-batch of a run as the trainer's own stream makes it: [[rows, width], ...] a step, the rows trained before it, and each
+    micro-batch's answer tokens."""
+    stream, steps, before, answers = train._BatchStream(data, budget, 0, "cpu"), [], [], []
     while len(steps) < run if run else stream.trained < len(data):
         before.append(stream.trained)
-        steps.append([list(stream.next()[0].shape) for _ in range(accum)])
+        made = [stream.next() for _ in range(accum)]
+        steps.append([list(ids.shape) for ids, _, _ in made])
+        answers.append([int((labels != -100).sum()) for _, labels, _ in made])
         stream.commit()
-    return steps, before
+    return steps, before, answers
 
 
 def plan(args):
@@ -163,13 +167,14 @@ def plan(args):
             train.SEQ = s["SEQ"]
             staged_rows(args.work, R.ARMS[name]["rows"])
             data = [dict(r) for r in train.encode_alpaca(tok, f"train[:{s['N_TRAIN']}]")]
-            steps, before = micro_batches(train, data, budget, s["GRAD_ACCUM"], R.ARMS[name]["run"])
-            first, _ = micro_batches(train, data, budget, s["GRAD_ACCUM"], R.WARM + R.TIMED)     # the timed ones, past the end of a short run too
+            steps, before, answers = micro_batches(train, data, budget, s["GRAD_ACCUM"], R.ARMS[name]["run"])
+            first, _, _ = micro_batches(train, data, budget, s["GRAD_ACCUM"], R.WARM + R.TIMED)     # the timed ones, past the end of a short run too
             out[R.key(name, budget)] = {
                 "train_rows": len(data), "tokens_sha256": R.digest([r["input_ids"] for r in data]), "steps": len(steps), "sha256": R.digest(steps),
                 "rows_a_step": round(sum(r for x in steps for r, _ in x) / len(steps), 3), "padded_a_step": round(R.padded(steps), 1),
                 "first": first,
-                "worst": {str(g): [{"step": i, "before": before[i], "micro_batches": steps[i]} for i in R.worst(steps, g)] for g in sorted(gates)}}
+                "worst": {str(g): [{"step": i, "before": before[i], "micro_batches": steps[i]} for i in R.worst(steps, g, answers)]
+                           for g in sorted(gates)}}
     text = json.dumps(out, sort_keys=True).replace('}, "', '},\n "').replace('], "', '],\n  "') + "\n"
     if args.freeze:
         STEPS_FILE.write_text(text)
@@ -247,7 +252,7 @@ def arm(args):
             raise
 
     def step_start(self):
-        if not state["n"]:
+        if "epoch" not in state:                                      # once, also when the first step runs out of memory and is tried again
             emit("ready")
         if state["n"] == R.WARM:
             state["host"] = host_snapshot(psi_path=state["psi"])

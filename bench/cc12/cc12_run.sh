@@ -18,7 +18,7 @@ stop(){ local rc=$1; shift; log "REFUSED: $*"; finish "$rc"; }
 left(){ echo $((TC1_DEADLINE_EPOCH - $(date +%s))); }
 RESERVE=${CC12_RESERVE_S:-420}                                        # kept for the verdict and the copy back
 # Every setting of the trainer comes from cc12_recipes.py; one that is already here would be another run.
-BAD=$(env | cut -d= -f1 | grep -E '^(E4B_|GNF4_|NF4_|TRAIN_|OFFLOAD_|TR1_)|^(MODEL|SEQ|STEPS|GRAD_ACCUM|TOKEN_BUDGET|LR|R|ALPHA|N_TRAIN|EVAL_EVERY|DO_GEN|SEED|OUT|SAVE_EVERY|RESUME_FROM|QUANT_TYPE|FAST_TRAIN|LAYER_MAJOR|TRITON_INTERPRET|CUBLAS_WORKSPACE_CONFIG|PYTORCH_CUDA_ALLOC_CONF|PYTORCH_ALLOC_CONF)$' | grep -v -x -E 'E4B_SHA|GNF4_SHA' | tr '\n' ' ')
+BAD=$(env | cut -d= -f1 | grep -E '^(E4B_|GNF4_|NF4_|TRAIN_|OFFLOAD_|TR1_)|^(MODEL|SEQ|STEPS|GRAD_ACCUM|TOKEN_BUDGET|LR|R|ALPHA|N_TRAIN|EVAL_EVERY|DO_GEN|SEED|OUT|SAVE_EVERY|RESUME_FROM|QUANT_TYPE|FAST_TRAIN|LAYER_MAJOR|TRITON_INTERPRET|CUBLAS_WORKSPACE_CONFIG|PYTORCH_CUDA_ALLOC_CONF|PYTORCH_ALLOC_CONF|PYTORCH_NO_CUDA_MEMORY_CACHING|CUDA_LAUNCH_BLOCKING)$' | grep -v -x -E 'E4B_SHA|GNF4_SHA' | tr '\n' ' ')
 [ -z "$BAD" ] || stop 9 "settings already in the environment: $BAD"
 export HF_HUB_DISABLE_XET=1 TOKENIZERS_PARALLELISM=false PYTHONUNBUFFERED=1
 floor(){ python -c "import cc12_recipes as R; print(R.$1)"; }

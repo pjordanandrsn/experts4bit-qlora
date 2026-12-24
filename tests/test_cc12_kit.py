@@ -1,5 +1,7 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
-"""bench/cc12: the rule that picks the worst steps, the plan against the constants, and the reducer on made-up evidence. No torch."""
+"""bench/cc12: the rule that picks the worst steps, the plan against the constants, and the reducer on made-up evidence. No torch, except in
+the check of the memory bound."""
+import ast
 import copy
 import importlib.util
 import json
@@ -49,9 +51,10 @@ def test_the_rule_picks_by_whole_logits_then_place_then_size(rule):
              [(1, 100), (4, 101)],        # 3: the most under the gate in the second place
              [(2, 300), (2, 100)],        # 4: the longest rows
              [(12, 10), (8, 10)]]         # 5: the most rows
-    assert rule.worst(steps, 500) == [2, 3, 1, 4, 5]
-    assert rule.worst(steps, 0) == [1, 4, 5]                          # every loss chunked: the first two rules have nothing to rank
-    assert rule.worst([steps[0]] * 3, 500) == [0]                     # ties go to the earliest
+    answers = [[90, 20], [30, 10], [99, 99], [99, 100], [31, 40], [50, 40]]
+    assert rule.worst(steps, 500, answers) == [2, 3, 1, 4, 5]         # answers count only where the loss is chunked: 30 in step 1, 31 in step 4
+    assert rule.worst(steps, 0, answers) == [1, 4, 5, 3]              # every loss chunked: nothing to rank by whole logits, all answers count
+    assert rule.worst([steps[0]] * 3, 500, answers) == [0]            # ties go to the earliest
 
 
 def test_the_rule_finds_the_step_that_peaked_in_p146(rule):
@@ -59,7 +62,21 @@ def test_the_rule_finds_the_step_that_peaked_in_p146(rule):
     peaks = [s["peak_alloc"] for s in json.loads((REPO / "bench/p146/receipts/p146-4090-6/arm_L1a.json").read_text())["steps"]]
     first = TABLE[rule.key("default")]["first"]
     assert len(peaks) == len(first) == 34
-    assert peaks.index(max(peaks)) in rule.worst(first, rule.CHUNK_FROM)
+    assert peaks.index(max(peaks)) in rule.worst(first, rule.CHUNK_FROM, [[0] * 4] * 34)
+
+
+def test_the_bound_is_the_packages(rule, tmp_path, monkeypatch):
+    """BOUND_GB is what cc12_bound.py makes of the package's estimate, here from the model's published sizes."""
+    pytest.importorskip("bitsandbytes")
+    config = pytest.importorskip("transformers").Qwen3MoeConfig(
+        vocab_size=rule.VOCAB, hidden_size=2048, intermediate_size=6144, moe_intermediate_size=768, num_hidden_layers=rule.LAYERS, head_dim=128,
+        num_attention_heads=32, num_key_value_heads=4, num_experts=128, num_experts_per_tok=8, architectures=["Qwen3MoeForCausalLM"])
+    config.save_pretrained(tmp_path)
+    for name in ("E4B_CHUNKED_LM_LOSS", "E4B_CHUNKED_EVAL_LOSS"):
+        monkeypatch.setenv(name, "1")                                 # the script sets them: put back afterwards
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    monkeypatch.setitem(sys.modules, "cc12_recipes", rule)
+    assert _load("cc12_bound").bounds(tmp_path, (8, 6)) == rule.BOUND_GB
 
 
 def test_the_gate_is_the_packages(rule):
@@ -88,8 +105,11 @@ def test_the_plan_says_what_the_constants_say(rule):
     for s in (rule.REVISION, rule.GNF4_SHA, rule.ALPACA["revision"], rule.TOOLS["revision"], "11.0 GB", "8 hours", "under 5 GB/s",
               "under 40 GiB of host memory or 90 GB of disk", "less than 11.0 or more than 12.1 GiB", "more than 600 MiB", "below 1,767 padded"):
         assert s in text, s
-    assert (rule.MAX_ALLOCATED, rule.MAX_HOURS, rule.MIN_LINK_GBPS, rule.MIN_RAM_GIB, rule.MIN_DISK_GB, rule.MAX_USED_MIB) == (
-        11 * 10**9, 8.0, 5.0, 40, 90, 600)
+    assert (rule.MAX_ALLOCATED, rule.MAX_HOURS, rule.MIN_LINK_GBPS, rule.MIN_RAM_GIB, rule.MIN_DISK_GB, rule.MAX_USED_MIB, rule.DESKTOP) == (
+        11 * 10**9, 8.0, 5.0, 40, 90, 600, 8 * 10**8)
+    b = rule.BOUND_GB
+    assert f"{b['default']}, {b['long']} and {b['long_auto']} GB" in text and f"and {b['stock']} for `stock`" in text
+    assert f"MODEL={rule.MODEL} OFFLOAD_EXPERTS=1 LAYER_MAJOR=1 python -m experts4bit_qlora.train" in text
     for name, a in rule.ARMS.items():
         row = next(x for x in text.split(" | | ") if x.startswith(f"`{name}` ") or f"| `{name}` |" in x)
         n = len(TABLE[rule.key(name)]["worst"][str(rule.chunk_from(name))])
@@ -109,6 +129,21 @@ def test_every_exit_code_is_one_the_driver_hands_on():
     assert codes <= passed, codes - passed
 
 
+def test_nothing_the_trainer_reads_can_come_from_outside():
+    """Each setting train.py takes from the environment is one the box script refuses to find there."""
+    refused = re.search(r"grep -E '([^']+)'", (KIT / "cc12_run.sh").read_text())[1]
+    calls = [c for c in ast.walk(ast.parse((REPO / "experts4bit_qlora/train.py").read_text())) if isinstance(c, (ast.Call, ast.Subscript))]
+    read = {n.value for c in calls if "environ" in ast.unparse(c).split("(")[0] for n in ast.walk(c)
+            if isinstance(n, ast.Constant) and isinstance(n.value, str) and re.fullmatch(r"[A-Z][A-Z0-9_]+|R", n.value)}
+    assert {"MODEL", "LAYER_MAJOR", "OFFLOAD_EXPERTS", "SEQ", "R", "SAVE_EVERY"} <= read
+    assert [n for n in sorted(read) if not re.search(refused, n)] == []
+
+
+def test_the_required_arms_run_first(rule):
+    order = re.findall(r"^arm (\w+)|; arm (\w+)", (KIT / "cc12_run.sh").read_text(), re.M)
+    assert [a or b for a, b in order] == list(rule.ARMS) and tuple(rule.ARMS)[:2] == rule.REQUIRED
+
+
 # ---- the reducer ----------------------------------------------------------------------------------------------------
 def evidence(rule, name, budget=2048, peak=9.0e9):
     """One arm's events and process row, as a run that fits leaves them."""
@@ -123,33 +158,38 @@ def evidence(rule, name, budget=2048, peak=9.0e9):
            "chunk": [512, None if gate == 0 else 1 << 30]},
           {"kind": "fast", "t": 90.0, "patched": 48, "offloaded": 48, "adapters": {"torch.bfloat16": 9}}, {"kind": "reset", "t": 91.0, **mem},
           {"kind": "eval", "t": 120.0, "loss": 1.5, "seconds": 20.0, "rows": 64, **mem}, {"kind": "ready", "t": 120.0}]
-    clock = 120.0
+    clock = 120.0                                                     # the warm-up steps take 99 s, the timed ones 9.9, every eighth 19.9
     passes = 1 if env.get("LAYER_MAJOR") == "1" else 4
     for i, (of, m) in enumerate(steps):
+        wall = 99.0 if i < rule.WARM else 19.9 if i % 8 == 2 else 9.9
         chunked = sum(r * w >= gate for r, w in m)
-        ev.append({"kind": "step", "t": clock + 10, "i": i, "of": of, "epoch": 1.8e9 + clock, "began": clock, "wall_s": 9.9, "loss": 1.0,
-                   "micro_batches": m, "tokens": sum(r * w for r, w in m), "answer_tokens": 99, "budget": budget, "copies": {"sync": 95 * passes if i else 336},
+        ev.append({"kind": "step", "t": clock + wall + 0.1, "i": i, "of": of, "epoch": 1.8e9 + clock, "began": clock, "wall_s": wall, "loss": 1.0,
+                   "micro_batches": m, "tokens": sum(r * w for r, w in m), "answer_tokens": 99, "budget": budget,
+                   "copies": {"sync": 95 * passes if i else 336},
                    "losses": {"chunked_calls": chunked, "small_calls": 4 - chunked, "stock_calls": 0}, "padding": 5.5, **mem})
-        clock += 10
+        clock += wall + 0.1
         if i == timed - 1 > rule.WARM:
             ev.append({"kind": "host", "t": clock, "wall_s": 320.0})
     ev += [{"kind": "eval", "t": clock + 20, "loss": 1.2, "seconds": 20.0, "rows": 64, **mem}, {"kind": "end", "t": clock + 21, **mem}]
-    return ev, {"name": name, "rc": 0, "seconds": clock + 25, "idle_mib": 3, "device_mib": 10900, "device_samples": 400, "host": {"VmHWM": 3 * 10**10}}
+    return ev, {"name": name, "rc": 0, "seconds": clock + 25, "idle_mib": 3, "device_mib": 10900, "device_samples": 400,
+                "host": {"VmHWM": 3 * 10**10}}
 
 
 @pytest.fixture
 def read(rule, red, tmp_path, monkeypatch):
     monkeypatch.setattr(rule, "PACKAGE_SHA256", "p" * 64)
 
-    def go(change=lambda arms, box: None, only=tuple(rule.ARMS)):
+    def go(change=lambda arms, box: None, only=tuple(rule.ARMS), more=False):
         arms = {n: list(copy.deepcopy(evidence(rule, n))) for n in only}
-        box = {"versions": rule.VERSIONS, "gnf4": rule.GNF4_SHA, "e4b": "e" * 40, "package_sha256": "p" * 64, "card": rule.CARDS["3060"],
+        box = {"run_id": "cc12-3060-1", "cards": 1, "versions": rule.VERSIONS, "gnf4": rule.GNF4_SHA, "e4b": "e" * 40, "package_sha256": "p" * 64,
+               "card": rule.CARDS["3060"],
                "card_bytes": int(11.8 * 2**30), "idle_mib": 3, "link_gbps": 11.0, "smi": []}
-        change(arms, box)
+        plans = copy.deepcopy(TABLE)
+        change(arms, box, plans) if more else change(arms, box)
         w = tmp_path
         (w / "events").mkdir(exist_ok=True)
         (w / "pins.json").write_text(json.dumps(box))
-        (w / "plan.json").write_text((KIT / "cc12_steps.json").read_text())
+        (w / "plan.json").write_text(json.dumps(plans))
         (w / "processes.jsonl").write_text("".join(json.dumps(p) + "\n" for _, p in arms.values()))
         for n, (ev, _) in arms.items():
             (w / "events" / f"{n}.jsonl").write_text("".join(json.dumps(e) + "\n" for e in ev))
@@ -165,15 +205,39 @@ def steps_of(ev):
 def test_a_run_that_fits(read, rule):
     v = read()
     assert v["verdict"] == "READ" and {a["verdict"] for a in v["arms"].values()} == {"FITS"}, v
-    t = v["arms"]["default"]["time"]
-    assert t["step_s_median"] == 9.9 and t["timed_steps"] == 32 and t["load_and_setup_s"] == 100.0 and t["run_evals"] == 22
+    a, long = v["arms"]["default"], v["arms"]["long"]["time"]
+    t = a["time"]
+    assert t["step_s_median"] == 9.9 and t["step_s_mean"] == pytest.approx(11.15) and t["step_s_range"] == [9.9, 19.9] and t["timed_steps"] == 32
+    assert t["load_and_setup_s"] == 100.0 and t["run_evals"] == 22 and a["time_verdict"] == "WITHIN_8_H"
     scale = max(1, TABLE[rule.key("default")]["padded_a_step"] / rule.padded(TABLE[rule.key("default")]["first"][2:34]))
-    assert t["run_hours"] == pytest.approx((120 + 1000 * 9.9 * scale + 21 * 20) / 3600) and v["arms"]["default"]["within_8_h"]
-    assert t["answer_tokens_a_s"] == pytest.approx(10.0) and v["arms"]["default"]["padding_timed"] == 5.5
-    long = v["arms"]["long"]["time"]
+    assert t["run_hours"] == pytest.approx((120 + 1000 * 11.15 * scale + 21 * 20) / 3600)
+    assert t["answer_tokens_a_s"] == pytest.approx(99 / 11.15) and a["padding_timed"] == 5.5
     assert (long["run_steps"], long["run_evals"], long["run_rows"], long["distinct_rows"]) == (190, 5, 3014, 3000)
     assert t["clock"]["read"] and t["clock"]["reasons_seen"] == "0x4" and t["clock"]["watts_median"] == 165.5
-    assert v["stock_over_default"] == 1.0 and "time" not in v["arms"]["long_auto"]
+    assert v["stock_over_default"] == 1.0 and not {"time", "time_verdict"} & set(v["arms"]["long_auto"])
+    whole = 10900 * 2**20
+    assert a["peak"] == {"allocated": 9 * 10**9, "reserved": 10**10, "requested": 9 * 10**9 - 5, "whole_card_at_least": whole}
+    assert a["with_a_desktop"] == {"needs_at_least": whole + 8 * 10**8, "card": int(11.8 * 2**30), "room": True} and a["bound_gb"] == 11.61
+
+
+def test_the_projection_by_hand(red):
+    """Steps of 10 and 20 s (mean 15), 100 padded tokens where the run has 150: 22.5 s each. 100 steps, 3 evaluations of 6 s after the first."""
+    plan = {"padded_a_step": 150.0, "steps": 100, "rows_a_step": 2.0, "train_rows": 180}
+    got = red.project(200.0, [10.0, 20.0, 10.0, 20.0], [5.0, 7.0], 100.0, plan)
+    assert got["run_hours"] == pytest.approx((200 + 100 * 22.5 + 3 * 6) / 3600) and got["scaled_by"] == 1.5 and got["run_evals"] == 4
+    assert got["rows_in_8_h"] == round(2 * (28800 - 200 - 6) / (22.5 + 6 / 50)) and (got["run_rows"], got["distinct_rows"]) == (200, 180)
+    assert red.project(200.0, [10.0, 20.0], [6.0], 300.0, plan)["run_hours"] == pytest.approx((200 + 100 * 15 + 3 * 6) / 3600)    # never faster
+
+
+def test_a_slow_card_can_fit_and_still_be_over_the_hours(read):
+    def change(arms, box):
+        for s in steps_of(arms["default"][0]):
+            s["wall_s"] = 60.0
+        arms["default"][1]["device_mib"] = 11500
+    v = read(change)
+    a = v["arms"]["default"]
+    assert (a["verdict"], a["time_verdict"], v["verdict"]) == ("FITS", "OVER_8_H", "READ") and a["time"]["run_hours"] > 16
+    assert a["with_a_desktop"]["room"] is False and v["arms"]["long"]["time_verdict"] == "WITHIN_8_H"
 
 
 def back_off(at):
@@ -212,13 +276,61 @@ def test_a_run_that_died_of_memory_does_not_fit(read, keep):
 @pytest.mark.parametrize("kind", ["reset", "eval", "step", "end"])
 def test_the_bar_is_on_every_moment_of_the_process(read, kind):
     def change(arms, box):
-        next(e for e in reversed(arms["long"][0]) if e["kind"] == kind)["allocated"] = 11_000_000_001
+        next(e for e in reversed(arms["long"][0]) if e["kind"] == kind).update(allocated=11_000_000_001, reserved=12 * 10**9)
     a = read(change)["arms"]["long"]
     assert a["verdict"] == "DOES_NOT_FIT" and a["how"] == "held more than the bar" and a["peak"]["allocated"] == 11_000_000_001
+    assert a["time_verdict"] == "WITHIN_8_H"                          # its steps were the ones asked for
+
+
+@pytest.mark.parametrize("over", [0, 1])
+def test_the_bar_itself_still_fits(read, over):
+    def change(arms, box):
+        steps_of(arms["long"][0])[35].update(allocated=11_000_000_000 + over, reserved=12_000_000_000)
+    assert read(change)["arms"]["long"]["verdict"] == ("DOES_NOT_FIT" if over else "FITS")
 
 
 def _set(kind, which=0, **fields):
     return lambda ev, p: [e for e in ev if e["kind"] == kind][which].update(fields)
+
+
+def _drop(kind, which=0, field=None):
+    def change(ev, p):
+        e = [e for e in ev if e["kind"] == kind][which]
+        e.pop(field) if field else ev.remove(e)
+    return change
+
+
+def _again(kind):
+    return lambda ev, p: ev.insert(3, dict(next(e for e in ev if e["kind"] == kind)))
+
+
+def _every(**fields):
+    return lambda ev, p: [e.update(fields) for e in ev if "allocated" in e]
+
+
+def _nan_first(ev, p):
+    _every(allocated=11_500_000_000, reserved=12_000_000_000)(ev, p)
+    _set("reset", allocated=float("nan"))(ev, p)
+
+
+@pytest.mark.parametrize("change,why", [
+    (lambda ev, p: ev.insert(9, {"kind": "allocator", "t": 1.0, "message": "CUDA out of memory"}), "did not answer"),
+    (_drop("reset"), "one whole process"), (_drop("eval", 1), "one whole process"), (_again("reset"), "one whole process"),
+    (_again("eval"), "one whole process"), (_again("end"), "did not end"), (_again("fast"), "one whole process"),
+    (_drop("reset", 0, "allocated"), "unreadable"), (_drop("eval", 1, "allocated"), "unreadable"), (_drop("end", 0, "allocated"), "unreadable"),
+    (_drop("step", 36, "allocated"), "unreadable"), (_nan_first, "no card can have had"), (_set("step", 36, allocated=float("nan")), "no card"),
+    (_every(allocated=0), "no card can have had"), (_every(allocated=11500, reserved=11600), "no card can have had"),
+    (_every(reserved=1), "no card can have had"), (_set("step", 9, reserved=13 * 10**9), "no card can have had"),
+    (_set("eval", 1, requested=float("inf")), "requested peak"), (_set("eval", 1, loss=float("nan")), "held-out loss"),
+    (lambda ev, p: p.update(device_mib=20000), "in use on the card"), (lambda ev, p: p.pop("seconds"), "unreadable"),
+    (lambda ev, p: [s.update(wall_s=0.0) for s in steps_of(ev)], "no time"), (_set("step", 5, wall_s=-5.0), "no time"),
+    (_set("step", 5, wall_s=float("inf")), "no time"), (_set("eval", 1, seconds=-1e4), "no time"), (_set("ready", t=0.0), "no time")])
+def test_a_lost_or_broken_reading_is_never_a_fit(read, change, why):
+    v = read(lambda arms, box: change(*arms["default"]))
+    a = v["arms"]["default"]
+    assert a["verdict"] == "VOID" and why in a["why"], a
+    assert v["arms"]["long"]["verdict"] == "FITS" and v["verdict"] == "PART"
+    json.dumps(v, allow_nan=False)
 
 
 @pytest.mark.parametrize("change,why", [
@@ -227,7 +339,8 @@ def _set(kind, which=0, **fields):
     (lambda ev, p: ev.pop(), "did not end by itself"), (lambda ev, p: ev.remove(steps_of(ev)[-1]), "steps, not"),
     (lambda ev, p: steps_of(ev)[36].update(micro_batches=[[1, 9]] * 4), "not the registered one"),
     (lambda ev, p: steps_of(ev)[35].update(of=1), "not the registered one"), (_set("step", 9, loss=float("nan")), "the loss is"),
-    (_set("step", 9, copies={"sync": 380}), "stagings"), (_set("step", 9, losses={"chunked_calls": 0, "small_calls": 4, "stock_calls": 0}), "losses"),
+    (_set("step", 9, copies={"sync": 380}), "stagings"), (_set("step", 9, copies={"sync": 97}), "stagings"),
+    (_set("step", 9, copies={"sync": 93}), "stagings"), (_set("step", 9, copies={}), "stagings"), (_set("step", 9, losses={"chunked_calls": 0, "small_calls": 4, "stock_calls": 0}), "losses"),
     (_set("start", allocator="expandable_segments:True"), "another recipe"), (_set("start", layer_major=False), "another recipe"),
     (_set("start", chunk=[512, 1 << 30]), "another recipe"), (_set("start", steps=9), "other settings"),
     (_set("fast", adapters={"torch.float32": 9}), "not bf16"), (_set("fast", offloaded=47), "not every layer"),
@@ -245,10 +358,15 @@ def test_an_arm_without_time_is_not_run(read):
 
 
 @pytest.mark.parametrize("box", [dict(package_sha256="q" * 64), dict(gnf4="0" * 40), dict(card="NVIDIA GeForce RTX 5090"), dict(card_bytes=8 << 30),
-                                 dict(versions={})])
+                                 dict(versions={}), dict(run_id="cc12-5070-1"), dict(cards=2), dict(link_gbps=1.0), dict(idle_mib=5000)])
 def test_another_box_is_void(read, box):
     v = read(lambda arms, b: b.update(box))
     assert v["verdict"] == "VOID" and not v["arms"]
+
+
+def test_other_micro_batches_than_the_registered_ones_are_void(read, rule):
+    v = read(lambda arms, box, plans: plans[rule.key("long")]["first"][40 % 34][0].__setitem__(0, 99), more=True)
+    assert v["verdict"] == "VOID" and "other micro-batches" in v["why"] and not v["arms"]
 
 
 def test_a_missing_card_log_costs_only_the_clock(read, monkeypatch, tmp_path, red):

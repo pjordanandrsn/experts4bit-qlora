@@ -116,7 +116,37 @@ def _stand_in_datasets(mp):
     mp.setitem(sys.modules, "datasets", types.SimpleNamespace(load_dataset=load_dataset))
 
 
-def _stand_in_cuda(mp, torch, peak):
+HELD, LOAD, EVAL, A_TOKEN, CACHE, ROUNDING = 2 * GB, 3 * GB, 4 * GB, 400_000, 700_000_000, 5
+
+
+def _step_peak(base, micro_batches):
+    """What the stand-in allocator holds at most in a step: more for every padded token."""
+    return int(base * GB) + A_TOKEN * sum(r * w for r, w in micro_batches)
+
+
+def _stand_in_cuda(mp, torch, train, base):
+    """An allocator whose peak rises with what is run, goes back to what is held when it is reset, and is never what is held now."""
+    mem = {"peak": LOAD, "tokens": 0}
+
+    def rise(to):
+        mem["peak"] = max(mem["peak"], to)
+
+    def reset(*a, **k):
+        mem.update(peak=HELD, tokens=0)
+    real_batch, real_eval = train._pad_batch, train.eval_loss
+
+    def pad_batch(rows, *a, **k):
+        out = real_batch(rows, *a, **k)
+        mem["tokens"] += out[0].numel()
+        rise(_step_peak(base, [(1, mem["tokens"])]))
+        return out
+
+    def eval_loss(*a, **k):
+        rise(EVAL)
+        return real_eval(*a, **k)
+    mp.setattr(train, "_pad_batch", pad_batch)
+    mp.setattr(train, "eval_loss", eval_loss)
+
     class Event:
         def __init__(self, *a, **k):
             pass
@@ -126,11 +156,14 @@ def _stand_in_cuda(mp, torch, peak):
 
         def elapsed_time(self, other):
             return 0.01
-    for name in ("synchronize", "reset_peak_memory_stats", "empty_cache"):
+    for name in ("synchronize", "empty_cache"):
         mp.setattr(torch.cuda, name, lambda *a, **k: None)
-    for name in ("memory_allocated", "max_memory_allocated", "max_memory_reserved"):
-        mp.setattr(torch.cuda, name, lambda *a, **k: int(peak * GB))
-    mp.setattr(torch.cuda, "memory_stats", lambda *a, **k: {"requested_bytes.all.peak": int(peak * GB) - 5})
+    mp.setattr(torch.cuda, "reset_peak_memory_stats", reset)
+    mp.setattr(torch.cuda, "memory_allocated", lambda *a, **k: HELD)
+    mp.setattr(torch.cuda, "memory_reserved", lambda *a, **k: HELD + CACHE)
+    mp.setattr(torch.cuda, "max_memory_allocated", lambda *a, **k: mem["peak"])
+    mp.setattr(torch.cuda, "max_memory_reserved", lambda *a, **k: mem["peak"] + CACHE)
+    mp.setattr(torch.cuda, "memory_stats", lambda *a, **k: {"requested_bytes.all.peak": mem["peak"] - ROUNDING})
     mp.setattr(torch.cuda, "mem_get_info", lambda *a, **k: (11 * GB, 12 * GB))
     mp.setattr(torch.cuda, "current_stream", lambda *a, **k: None)
     mp.setattr(torch.cuda, "Event", Event)
@@ -217,7 +250,7 @@ def _box_python(argv):
         box = _load("cc12_box_env", Path("cc12_box.py"))
         os.environ.update(box.environment(name, Path(argv[argv.index("--work") + 1])))   # as cc12_box sets it, before the import
         import experts4bit_qlora.train as train
-        _stand_in_cuda(mp, torch, say.get("peak", {}).get(name, 9.5))
+        _stand_in_cuda(mp, torch, train, say.get("base", {}).get(name, 5.0))
         mp.setattr(train, "DEVICE", "cpu")
         _load("lin_standins", REPO / "tests" / "test_lin_measure_smoke.py").install_fused_standin(mp)
         _fault(mp, torch, name, say.get("fault", {}).get(name))
@@ -307,8 +340,20 @@ def rehearsals(tiny, tmp_path_factory):
     """The two long rehearsals, at the same time: each has its own folder and processes, and shares only what it reads."""
     with ThreadPoolExecutor(2) as pool:
         yield {"whole": pool.submit(rehearse, tmp_path_factory.mktemp("whole"), tiny),
-               "short": pool.submit(rehearse, tmp_path_factory.mktemp("short"), tiny, peak={"long": 11.2, "long_auto": 10.9},
+               "short": pool.submit(rehearse, tmp_path_factory.mktemp("short"), tiny, base={"long": 8.5},
                                     fault={"default": "optimizer", "long_auto": "step", "stock": "crash"})}
+
+
+def _peaks_are_the_allocators(w, name, base):
+    """Every peak the arm wrote down is the one the stand-in allocator had there: the load's, the evaluations' and each step's own."""
+    events = [json.loads(x) for x in (w / "events" / f"{name}.jsonl").read_text().splitlines()]
+    for e in events:
+        want = {"reset": LOAD, "eval": EVAL, "end": HELD}.get(e["kind"])
+        if e["kind"] == "step":
+            want = _step_peak(base, e["micro_batches"])
+        if want is not None:
+            assert (e["allocated"], e["reserved"], e["requested"]) == (want, want + CACHE, want - ROUNDING), (name, e)
+    return [e for e in events if e["kind"] == "step"]
 
 
 def test_the_whole_box_run(rehearsals):
@@ -318,6 +363,14 @@ def test_the_whole_box_run(rehearsals):
     assert rc == 0 and v["verdict"] == "READ", (said, v)
     assert {n: a["verdict"] for n, a in v["arms"].items()} == dict.fromkeys(("default", "long", "long_auto", "stock"), "FITS"), v
     assert v["stock_over_default"] > 0 and v["arms"]["default"]["time"]["timed_steps"] == 8
+    for name, a in v["arms"].items():
+        steps = _peaks_are_the_allocators(w, name, 5.0)
+        timed = 0 if name == "long_auto" else 8
+        parts = {"load": LOAD, "evaluations": EVAL, "timed_steps": max(s["allocated"] for s in steps[:2 + timed]),
+                 "worst_steps": max(s["allocated"] for s in steps[2 + timed:])}
+        assert a["peak_by_part"] == parts and a["peak"]["allocated"] == max(parts.values()), (name, a)
+        assert a["peak"]["reserved"] == a["peak"]["allocated"] + CACHE and a["peak"]["whole_card_at_least"] == 12 * 2**20
+        assert ("time_verdict" in a) == bool(timed) and a["with_a_desktop"]["room"]
     watched = (w / "card_default.txt").read_text().splitlines()       # as tests/test_cc12_kit.py gives them to the reducer
     assert watched and all(re.fullmatch(r"\d{10} 1777, 7300, 61, 0x0000000000000004, 12, 165\.5", x) for x in watched), watched[:3]
     if sys.platform.startswith("linux"):
@@ -337,12 +390,14 @@ def test_running_out_of_memory_is_a_reading_and_the_later_arms_still_run(rehears
         "default": ("DOES_NOT_FIT", "ran out of memory and died"), "long": ("DOES_NOT_FIT", "held more than the bar"),
         "long_auto": ("DOES_NOT_FIT", "backed off to a smaller token budget"), "stock": ("VOID", None)}
     assert "ZeroDivisionError" in a["stock"]["why"]
+    assert max(s["allocated"] for s in _peaks_are_the_allocators(w, "long", 8.5)) == a["long"]["peak"]["allocated"] > 11 * GB
     assert a["long_auto"]["token_budget"] == {"asked": 2048, "settled": 1024} and a["long_auto"]["ran_out"]["backed_off_to"] == [1024]
     assert "time" not in a["default"] and "time" not in a["long_auto"] and "stock_over_default" not in v
 
 
 @pytest.mark.parametrize("more,code,why", [
     ({"env": {"SEQ": "64"}}, 9, "settings already in the environment: SEQ"),
+    ({"env": {"LAYER_MAJOR": "0"}}, 9, "settings already in the environment: LAYER_MAJOR"),
     ({"env": {"PYTORCH_CUDA_ALLOC_CONF": "x"}}, 9, "PYTORCH_CUDA_ALLOC_CONF"),
     ({"free_gb": 80}, 13, "90 GB"),
     ({"ram_gib": 32}, 18, "32 GiB of host memory"),

@@ -2,9 +2,13 @@
 
 Work item: #2352. It is registered when this file is on `registration/cc12`, before any box runs.
 
-The question is whether `python -m experts4bit_qlora.train` with `OFFLOAD_EXPERTS=1 LAYER_MAJOR=1` fits on a 12 GB card with room to
-spare, and how many seconds a step takes. This is a fit and speed reading. It scores nothing, says nothing about quality, and compares no
-other framework.
+The question is whether this command trains the model on a 12 GB desktop card, and how many seconds a step takes:
+
+```bash
+MODEL=Qwen/Qwen3-30B-A3B OFFLOAD_EXPERTS=1 LAYER_MAJOR=1 python -m experts4bit_qlora.train
+```
+
+This is a fit and speed reading. It scores nothing, says nothing about quality, and compares no other framework.
 
 ## What runs
 
@@ -15,11 +19,11 @@ enough host memory. Kit: `cc12_run.sh` (order and exit codes), `cc12_box.py` (ea
 
 Each arm is the package trainer's own `main()` in a fresh process, in this order:
 
-| arm | settings beside `OFFLOAD_EXPERTS=1` | rows | steps |
+| arm | settings beside `MODEL` and `OFFLOAD_EXPERTS=1` | rows | steps |
 |---|---|---|---|
 | `default` | `LAYER_MAJOR=1` | Alpaca, 2,000 | 2 warm-up, 32 timed, 8 worst |
-| `long` | `LAYER_MAJOR=1 SEQ=1024 TOKEN_BUDGET=2048 GRAD_ACCUM=4 N_TRAIN=3000 E4B_CHUNKED_LM_LOSS=1` | tool calling, 3,000 | 2 warm-up, 32 timed, 4 worst |
-| `long_auto` | as `long`, without `E4B_CHUNKED_LM_LOSS` | the same | 2 warm-up, 9 worst, 6 more |
+| `long` | `LAYER_MAJOR=1 SEQ=1024 TOKEN_BUDGET=2048 GRAD_ACCUM=4 N_TRAIN=3000 E4B_CHUNKED_LM_LOSS=1` | tool calling, 3,000 | 2 warm-up, 32 timed, 5 worst |
+| `long_auto` | as `long`, without `E4B_CHUNKED_LM_LOSS` | the same | 2 warm-up, 10 worst, 6 more |
 | `stock` | `FAST_TRAIN=1`, for the ratio to `default` | Alpaca, 2,000 | 2 warm-up, 32 timed, 8 worst |
 
 - Everything else is the trainer's default: rank 8, alpha 16, bf16 adapters on the experts and the attention, AdamW, `SEQ` 192,
@@ -31,9 +35,9 @@ Each arm is the package trainer's own `main()` in a fresh process, in this order
   `4b5619af9ab60fe433d5105046df1e04c9818566e02daf05997a5ca63a31ab73`), request as instruction, functions as input, calls as output, and
   SAPI's 64 validation rows as the held-out set. They come from `Team-ACE/ToolACE` at `6bda777c88d21e5a204703c1ee45597a8fa4f734`. None is
   cut at 1,024 tokens. The prompt is the trainer's, not SAPI's.
-- Software: this repository's package tree `c161040fff18edcb67432476d5b610216771c160` (`main`'s), grouped-nf4-gemm 0.52.0
-  (`5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d`, what pip installs), torch 2.8.0+cu128, transformers 5.18.0, bitsandbytes 0.50.2, datasets
-  5.2.0. `SAVE_EVERY` and `RESUME_FROM` stay off.
+- Software: this repository's package tree `c161040fff18edcb67432476d5b610216771c160` (`main`'s, newer than release 0.60.0),
+  grouped-nf4-gemm 0.52.0 (`5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d`; PyPI's build record names that commit for the released wheel), torch
+  2.8.0+cu128, transformers 5.18.0, bitsandbytes 0.50.2, datasets 5.2.0. `SAVE_EVERY` and `RESUME_FROM` stay off.
 - The trainer gives `layer_major_step` only `input_ids`, `labels` and `attention_mask`, so its handling of `position_ids` is not in play.
 
 ## The worst steps
@@ -45,7 +49,8 @@ fetched. The steps to measure are those that rank first by:
 
 1. most tokens in micro-batches whose loss keeps whole logits: under `auto`, those below 1,767 padded tokens;
 2. the same, for each of the four places in the step;
-3. most padded tokens; 4. largest micro-batch; 5. longest row; 6. most rows.
+3. most padded tokens; 4. largest micro-batch; 5. longest row; 6. most rows;
+7. most answer tokens in a micro-batch whose loss is taken in chunks.
 
 After the timed steps the same process moves the row stream to each of them in turn. That move is the only change to the trainer's path. If
 the trainer halves its token budget there, the worst steps of the smaller budget follow. This finds the worst micro-batches by size, not by
@@ -60,45 +65,56 @@ settled at.
 - It never ran out of memory. The trainer halves `TOKEN_BUDGET` and goes on, so a run that finishes is not yet a fit.
 - The most memory PyTorch had allocated at any moment, loading, evaluations and worst steps included, is at most 11.0 GB (10⁹ bytes).
 
-**Time.** For an arm that never backed off: median seconds a step over the 32 timed steps, and this sum against 8 hours:
-`set-up + steps × mean step × (mean padded tokens of the run ÷ of the timed steps, if above 1) + evaluations`, with one evaluation before,
-one after and one every 50 steps. The run is those 1,000 steps for `default` and those 190 for `long`. Rows trained in 8 hours are
-given beside it, because 1,000 default steps pass over the 2,000 Alpaca rows 35 times.
+**Time** is judged apart and never changes the fit: WITHIN_8_H or OVER_8_H, for an arm that never backed off. The seconds a step are the
+median of the 32 timed steps. The hours are
+`set-up + steps × mean step × (mean padded tokens of the run ÷ of the timed steps, if above 1) + evaluations`,
+with one evaluation before, one after and one every 50 steps. The run is those 1,000 steps for `default` and those 190 for `long`. Rows
+trained in 8 hours are given beside it, because 1,000 default steps pass over the 2,000 Alpaca rows 35 times. Not in the sum: sample texts
+(`DO_GEN=0` here) and saving the adapter at each new best, which a reader's run also does.
 
 **Reported, with no bar:**
 
-- Card memory: allocated while loading, in evaluations, in the timed and in the worst steps, each apart; reserved, requested, and in use on
-  the whole card.
+- Card memory: allocated while loading, in evaluations, in the timed and in the worst steps, each apart. Beside each arm's peak: reserved, and
+  in use on the whole card, seen once a second and so "at least".
+- For a desktop: that whole-card use plus 0.8 GB, against the card's size, yes or no. The 0.8 GB is an allowance, not a measurement.
 - Host memory at its highest, the part of it the system cannot drop, and swap. The page names the host memory of the boxes. Whether 32 GB
   would do is then arithmetic from that part, not a test.
 - Tokens a second without padding, and those of the answers, which alone carry the loss; the load; the ratio `stock` ÷ `default`.
 - The card's clocks, power, temperature and slow-down reasons, in the samples `bench/common/card_clock_timed.py` takes for its rule. The
   rule's bar is left out: its floor was set for a server's RTX 5090, and a desktop card is slowed by its own limits in a reader's machine too.
 
-An arm's step times are never read after it backed off.
+## What each outcome allows
 
-| verdict of an arm | what it allows |
+| outcome | what may be said, and what follows |
 |---|---|
-| FITS | "this recipe trained on this card within 11.0 GB", with the peak, the seconds a step and the rows |
-| DOES_NOT_FIT | "this recipe does not fit on this card as asked", with the budget it settled at, if any |
-| VOID | nothing: the evidence does not show the registered run |
-| NOT_RUN | nothing: no time was left |
+| an arm FITS | "its first 34 steps and its largest micro-batches stayed within 11.0 GB on this card" (`long_auto`: its first 2), with the peak and the upper bound below. Not that a full run fits: none was made |
+| an arm DOES_NOT_FIT | "this recipe does not fit on this card as asked", with the budget it settled at, if any. Final for that card: never repeated |
+| WITHIN_8_H, OVER_8_H | "a full run is worked out at N hours on this card", never "took" |
+| an arm VOID or NOT_RUN | nothing about that arm |
+| box READ: `default` and `long` both read | all of the above |
+| box PART: one of the two read | that one stands, the other stays unread. Not repeated |
+| `default` fits and `long` does not, or the other way | both are published, and a sentence names only the recipe that fits |
+| the two cards disagree | both are published, and a sentence names only the card that fits |
+| box VOID, refused after its start (exit 9 to 19), or never started | no reading: published as such. One repeat per card, as a new run id, inside the budget |
 
-A box counts as read when `default` and `long` are. A reading of one card says nothing about another. That faster 12 GB cards also fit is
-an expectation, not a result. A repeat after VOID, or after a box that did not start, is a new run under this registration, and both are reported.
+A reading of one card says nothing about another. That faster 12 GB cards also fit is an expectation, not a result.
 
-**Expected.** `default` fits: on an RTX 4090 (lane P146) its first 34 steps peaked at 10.13 GB. `long` fits. `long_auto` does not: lane
-OFP's layer-major points, extended, give about 12.9 GB for its worst step. An upper bound worked out from the recipes before any box ran,
-which assumes the most crowded routing, gives 11.6, 10.8 and 12.7 GB for the three, so `default` may miss the bar. The seconds a step are
-not predicted.
+**Upper bound.** The package's own memory estimate, with one more staged expert layer for the layer-major arms (`cc12_bound.py`), assumes
+the most crowded routing and gives 11.61, 10.83 and 12.67 GB for the measured steps of `default`, `long` and `long_auto`, and 10.11 for
+`stock`.
+
+**Expected.** `default` fits, though its bound is over the bar: on an RTX 4090 (lane P146) its first 34 steps peaked at 10.13 GB. `long`
+fits. `long_auto` does not: lane OFP's layer-major points, extended, give about 12.9 GB for its worst step. The seconds a step are not
+predicted.
 
 ## Refused before anything is measured
 
-Another card, less than 11.0 or more than 12.1 GiB of memory, more than 600 MiB already in use, a pinned host-to-card link under 5 GB/s, under
-40 GiB of host memory or 90 GB of disk, any trainer setting already in the environment, another install, other rows or micro-batches.
+Another card, less than 11.0 or more than 12.1 GiB of memory, more than 600 MiB already in use, a pinned host-to-card link under 5 GB/s,
+under 40 GiB of host memory or 90 GB of disk, any trainer or allocator setting already in the environment, another install, other rows or
+micro-batches.
 
 ## Limits
 
-One box per card, one model, one seed, minutes of training per arm. The boxes are servers without a screen: a desktop session takes some of
-a reader's 12 GB. `tests/test_cc12_box.py` rehearses the kit on a CPU, where memory, kernels and time are not real. Budget: at most $3 for
-all boxes, repeats included.
+One box per card, one model, one seed, minutes of training per arm: fragmentation over a full run is not covered. The boxes are servers
+without a screen. The command needs a release that holds this package tree. `tests/test_cc12_box.py` rehearses the kit on a CPU, where
+memory, kernels and time are not real. Budget: at most $3 for all boxes, repeats included.

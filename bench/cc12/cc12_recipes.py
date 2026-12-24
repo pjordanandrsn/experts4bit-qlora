@@ -31,7 +31,9 @@ TOOL_PARTS = (("train", 3000), ("val", 64))
 WARM, TIMED = 2, 32
 EVAL_EVERY = 50                         # the trainer's default
 MAX_ALLOCATED = 11_000_000_000          # bytes, the highest at any moment of the process
+MIN_ALLOCATED = 1_000_000_000           # no part of this model's run holds less: a smaller peak is not in bytes, or not this run
 MAX_HOURS = 8.0
+DESKTOP = 800_000_000                   # bytes: what a desktop session is taken to need beside the run. Reported with, never judged
 
 # What a reader types, plus DO_GEN=0: no sample texts before and after. "run" is the training run the time bar is worked out for:
 # a number of steps, or None for the first that cover all the rows (the last one also takes some of the next pass). "spare" steps show where a run settles after it ran out of memory.
@@ -42,6 +44,8 @@ ARMS = {
     "long_auto": {"rows": "tools", "timed": 0, "spare": 6, "run": None, "env": _LONG},
     "stock": {"rows": "alpaca", "timed": TIMED, "spare": 0, "run": 1000, "env": {"OFFLOAD_EXPERTS": "1", "FAST_TRAIN": "1"}},
 }
+#: GB: what the package's own estimate allows each arm's measured steps at most, by cc12_bound.py, the same for the three cards
+BOUND_GB = {"default": 11.61, "long": 10.83, "long_auto": 12.67, "stock": 10.11}
 REQUIRED = ("default", "long")          # a run that reads both is read; the others are read too if they ran
 DEFAULTS = {"SEQ": 192, "TOKEN_BUDGET": 2048, "GRAD_ACCUM": 4, "N_TRAIN": 2000, "R": 8, "ALPHA": 16, "LR": 2e-4}
 VOCAB = 151_936
@@ -71,25 +75,28 @@ def key(arm, budget=None):
     return f"{ARMS[arm]['rows']}/{s['N_TRAIN']}/{s['SEQ']}/{budget or s['TOKEN_BUDGET']}/{s['GRAD_ACCUM']}"
 
 
-def worst(steps, chunked_from):
+def worst(steps, chunked_from, answers):
     """The steps of a run to measure after the timed ones: the numbers of those that rank first by one of these, in this order.
-    ``steps`` holds one list of (rows, width) a step. A micro-batch below ``chunked_from`` padded tokens keeps its whole logits.
+    ``steps`` holds one list of (rows, width) a step, ``answers`` the answer tokens of the same micro-batches. A micro-batch below
+    ``chunked_from`` padded tokens keeps its whole logits.
 
     1. the most tokens with whole logits; 2. the same by place in the step, since the last loss is computed on top of the others';
-    3. the most padded tokens; 4. the largest micro-batch; 5. the longest row; 6. the most rows. Ties go to the step with more tokens,
-    then to the earlier one."""
+    3. the most padded tokens; 4. the largest micro-batch; 5. the longest row; 6. the most rows; 7. the most answer tokens in a micro-batch
+    whose loss is taken in chunks, since a chunk holds answers only. Ties go to the step with more tokens, then to the earlier one."""
     def whole(m):
         return m[0] * m[1] if m[0] * m[1] < chunked_from else 0
 
     def total(s):
         return sum(r * w for r, w in s)
-    ranks = [lambda s: sum(map(whole, s))]
-    ranks += [lambda s, i=i: whole(s[i]) for i in range(len(steps[0]))]
-    ranks += [total, lambda s: max(r * w for r, w in s), lambda s: max(w for _, w in s), lambda s: sum(r for r, _ in s)]
+    ranks = [[sum(map(whole, s)) for s in steps]]
+    ranks += [[whole(s[i]) for s in steps] for i in range(len(steps[0]))]
+    ranks += [[total(s) for s in steps], [max(r * w for r, w in s) for s in steps], [max(w for _, w in s) for s in steps],
+              [sum(r for r, _ in s) for s in steps],
+              [max(0 if whole(m) else n for m, n in zip(s, a)) for s, a in zip(steps, answers)]]
     out = []
     for rank in ranks:
-        best = max(range(len(steps)), key=lambda i: (rank(steps[i]), total(steps[i]), -i))
-        if rank(steps[best]) > 0 and best not in out:
+        best = max(range(len(steps)), key=lambda i: (rank[i], total(steps[i]), -i))
+        if rank[best] > 0 and best not in out:
             out.append(best)
     return out
 

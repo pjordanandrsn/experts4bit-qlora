@@ -2,8 +2,8 @@
 """CC12's verdict from one box's evidence folder (CC12-PREREG.md): python cc12_reduce.py DIR > verdict.json. Standard library only.
 
 Each arm is read alone. FITS: it finished at the token budget it was asked for, with no out-of-memory, and never held more than
-MAX_ALLOCATED. DOES_NOT_FIT says which of the three it was, and its step times are then not read. VOID: the evidence does not show the
-registered run, and nothing is concluded. NOT_RUN: the box had no time for it."""
+MAX_ALLOCATED. DOES_NOT_FIT says which of the three it was. VOID: the evidence does not show the registered run, and nothing is concluded.
+NOT_RUN: the box had no time for it. Time has its own verdict, WITHIN_8_H or OVER_8_H, unless the arm backed off or died."""
 import json
 import math
 import statistics as st
@@ -25,6 +25,10 @@ def need(ok, why):
         raise Void(why)
 
 
+def finite(*xs):
+    return all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) for x in xs)
+
+
 def loads(path):
     return json.loads(path.read_text())
 
@@ -36,9 +40,22 @@ def lines(path):
 def pins(w):
     d = loads(w / "pins.json")
     need(d["versions"] == R.VERSIONS and d["gnf4"] == R.GNF4_SHA and d["package_sha256"] == R.PACKAGE_SHA256, "another install")
-    need(d["card"] in R.CARDS.values() and R.MIN_CARD_GIB <= d["card_bytes"] / 2**30 <= R.MAX_CARD_GIB, "another card")
+    need(d["card"] == R.card_of(d["run_id"]) and d["cards"] == 1 and R.MIN_CARD_GIB <= d["card_bytes"] / 2**30 <= R.MAX_CARD_GIB, "another card")
+    need(finite(d["link_gbps"], d["idle_mib"]) and d["link_gbps"] >= R.MIN_LINK_GBPS and d["idle_mib"] <= R.MAX_USED_MIB, "a host the box refuses")
     need(loads(w / "plan.json") == loads(HERE / "cc12_steps.json"), "other micro-batches than the registered ones")
-    return {k: d[k] for k in ("card", "card_bytes", "idle_mib", "link_gbps", "smi", "e4b", "gnf4", "package_sha256")}
+    return {k: d[k] for k in ("run_id", "card", "card_bytes", "idle_mib", "link_gbps", "smi", "e4b", "gnf4", "package_sha256")}
+
+
+def check_memory(by, card, finished):
+    """Every peak is there and is one a card can have had. A lost or broken one must never read as a small one."""
+    seen = {k: len(by[k]) for k in ("fast", "ready", "reset", "eval", "end")}
+    need(not finished or seen == {"fast": 1, "ready": 1, "reset": 1, "eval": 2, "end": 1}, f"not one whole process: {seen}")
+    for kind in ("reset", "eval", "step", "end", "oom", "died"):
+        least = 0 if kind in ("oom", "died") else R.MIN_ALLOCATED
+        for e in by[kind]:
+            a, r = e["allocated"], e["reserved"]
+            need(finite(a, r) and least < a <= r <= card, f"a peak no card can have had, in {kind}: allocated {a}, reserved {r}")
+            need(e["requested"] is None or finite(e["requested"]), f"a requested peak of {e['requested']}")
 
 
 def check_steps(name, steps, plan, whole_run):
@@ -50,7 +67,7 @@ def check_steps(name, steps, plan, whole_run):
     need([[s["of"], s["micro_batches"]] for s in steps[:len(want)]] == want[:len(steps)], "a step is not the registered one")
     need(not whole_run or len(steps) == len(want) + R.ARMS[name]["spare"], f"{len(steps)} steps, not {len(want) + R.ARMS[name]['spare']}")
     for s in steps:
-        need(math.isfinite(s["loss"]), f"step {s['i']}: the loss is {s['loss']}")
+        need(finite(s["loss"], s["padding"]), f"step {s['i']}: the loss is {s['loss']}, the padding {s['padding']}")
         if not s["i"]:
             continue                                                  # layer_major_step's first call also checks itself against the stock forward
         chunked = sum(r * w >= gate for r, w in s["micro_batches"])
@@ -83,36 +100,41 @@ def clock(w, name, steps):
             "temperature_max": max(r[3] for r in rows), "watts_median": st.median(r[5] for r in rows), "reasons_seen": hex(seen)}
 
 
+def project(ready, wall, evals, padded, plan):
+    """The arithmetic of a whole run: the start (its first evaluation included), every step at the mean of the timed ones, and an evaluation
+    every EVAL_EVERY steps and at the end. ``padded`` is the timed steps' mean of padded tokens. Not in it: sample texts, saving adapters."""
+    scale = max(1.0, plan["padded_a_step"] / padded)                  # the run's steps are larger: slower, never taken as faster
+    step, a_eval, n = st.mean(wall) * scale, st.mean(evals), plan["steps"]
+    later = n // R.EVAL_EVERY + 1
+    rows = plan["rows_a_step"] * (R.MAX_HOURS * 3600 - ready - a_eval) / (step + a_eval / R.EVAL_EVERY)
+    return {"run_steps": n, "scaled_by": scale, "run_rows": round(plan["rows_a_step"] * n), "distinct_rows": plan["train_rows"],
+            "run_evals": later + 1, "run_hours": (ready + n * step + later * a_eval) / 3600, "rows_in_8_h": round(rows)}
+
+
 def times(w, name, steps, events, plan):
-    """Seconds a step over the timed steps, and the arithmetic of a whole run."""
+    """Seconds a step over the timed steps, and what they make of a whole run."""
     cfg = R.ARMS[name]
     timed = steps[R.WARM:R.WARM + cfg["timed"]]
     wall = [s["wall_s"] for s in timed]
     ready = next(e["t"] for e in events if e["kind"] == "ready")
     ev = [e["seconds"] for e in events if e["kind"] == "eval"]
     need(len(ev) == 2 and len(timed) == cfg["timed"], "not two evaluations around all the timed steps")
-    scale = max(1.0, plan["padded_a_step"] / R.padded([s["micro_batches"] for s in timed]))      # the run's steps are larger: slower, never faster
-    step, a_eval, n = st.mean(wall) * scale, st.mean(ev), plan["steps"]
-    later = n // R.EVAL_EVERY + 1                                      # the evaluation before training is inside `ready`
-    hours = (ready + n * step + later * a_eval) / 3600
-    rows = plan["rows_a_step"] * (R.MAX_HOURS * 3600 - ready - a_eval) / (step + a_eval / R.EVAL_EVERY)
+    need(finite(ready, *ev, *wall) and min(ev + wall) > 0 and ready > ev[0], "a time that is no time")
     return {"step_s_median": st.median(wall), "step_s_mean": st.mean(wall), "step_s_range": [min(wall), max(wall)], "timed_steps": len(wall),
-            "load_and_setup_s": ready - ev[0], "eval_s": a_eval, "run_steps": n, "scaled_by": scale,
-            "run_rows": round(plan["rows_a_step"] * n), "distinct_rows": plan["train_rows"],
-            "run_evals": later + 1, "run_hours": hours, "rows_in_8_h": round(rows),
+            "load_and_setup_s": ready - ev[0], "eval_s": st.mean(ev), **project(ready, wall, ev, R.padded([s["micro_batches"] for s in timed]), plan),
             "tokens_a_s": sum(s["tokens"] for s in timed) / sum(wall), "answer_tokens_a_s": sum(s["answer_tokens"] for s in timed) / sum(wall),
             "host": next((e for e in events if e["kind"] == "host"), None),
             "clock": clock(w, name, steps[R.WARM:R.WARM + cfg["timed"] + 1])}
 
 
-def arm(w, name, procs, plans):
+def arm(w, name, procs, plans, card):
     env, plan = R.ARMS[name]["env"], plans[R.key(name)]
     need(len(procs) == 1, f"{len(procs)} processes")
     proc = procs[0]
     need(proc["idle_mib"] is not None and proc["idle_mib"] <= R.MAX_USED_MIB, f"{proc['idle_mib']} MiB of the card in use before the start")
     need(proc["rc"] != 124, "cut at its time limit")
     events = lines(w / "events" / f"{name}.jsonl")
-    by = {k: [e for e in events if e["kind"] == k] for k in ("start", "fast", "ready", "step", "oom", "died", "end")}
+    by = {k: [e for e in events if e["kind"] == k] for k in ("start", "fast", "reset", "eval", "ready", "step", "allocator", "oom", "died", "end")}
     need(len(by["start"]) == 1, "no single start")
     s = by["start"][0]
     chunk = None if env.get("E4B_CHUNKED_LM_LOSS") == "1" else 1 << 30
@@ -124,19 +146,24 @@ def arm(w, name, procs, plans):
     need(memory or (proc["rc"] == 0 and died is None and len(by["end"]) == 1), "the process did not end by itself (exit "
          f"{proc['rc']}{': ' + died['type'] + ': ' + died['message'][:200] if died else ''})")
     need(not by["fast"] or (by["fast"][0]["patched"], by["fast"][0]["offloaded"]) == (R.LAYERS, R.LAYERS), "not every layer is offloaded and fused")
-    need(memory or by["fast"], "the fused path was not installed")
     adapters = by["fast"][0]["adapters"] if by["fast"] else None
     need(adapters is None or list(adapters) == ["torch.bfloat16"], f"the adapters are {adapters}, not bf16")
+    need(len(by["allocator"]) <= len(by["oom"]) + memory, "an out-of-memory the trainer did not answer")
+    check_memory(by, card, finished=not memory)
+    need(finite(*(e["loss"] for e in by["eval"])), "a held-out loss is not a number")
     steps, budget = by["step"], R.settings(name)["TOKEN_BUDGET"]
     asked = [x for x in steps if x["budget"] == budget]
     check_steps(name, asked, plan, whole_run=not memory and not by["oom"])
-    held = [e for e in events if "allocated" in e]
-    timed = R.WARM + R.ARMS[name]["timed"]
+    held, timed = [e for e in events if "allocated" in e], R.WARM + R.ARMS[name]["timed"]
+    whole = None if proc["device_mib"] is None else proc["device_mib"] * 2**20                                 # seen once a second
+    need(whole is None or 0 < whole <= R.MAX_CARD_GIB * 2**30, f"{proc['device_mib']} MiB in use on the card")
     peak = {"allocated": max(e["allocated"] for e in held), "reserved": max(e["reserved"] for e in held),
-            "requested": max((e["requested"] or 0) for e in held) or None, "device": proc["device_mib"] * 2**20 if proc["device_mib"] else None}
+            "requested": max((e["requested"] or 0) for e in held) or None, "whole_card_at_least": whole}
     parts = {"load": [e for e in held if e["kind"] == "reset"], "evaluations": [e for e in held if e["kind"] == "eval"],
              "timed_steps": [x for x in asked if x["i"] < timed], "worst_steps": [x for x in asked if x["i"] >= timed]}
+    desktop = whole and {"needs_at_least": whole + R.DESKTOP, "card": card, "room": whole + R.DESKTOP <= card}
     out = {"peak": peak, "peak_by_part": {k: max((e["allocated"] for e in v), default=None) for k, v in parts.items()},
+           "bound_gb": R.BOUND_GB[name], "with_a_desktop": desktop,
            "worst": [{"step": x["of"], "micro_batches": x["micro_batches"], "allocated": x["allocated"], "wall_s": x["wall_s"],
                     "padding": x["padding"]}
                      for x in asked if x["i"] >= timed and x["of"] is not None],
@@ -148,11 +175,11 @@ def arm(w, name, procs, plans):
         out["token_budget"]["settled"] = None if memory else steps[-1]["budget"]
         out["ran_out"] = {"times": len(by["oom"]) + memory, "after_steps": sum(x["t"] < first["t"] for x in steps), "of": first.get("of"),
                           "micro_batches": first.get("micro_batches"), "backed_off_to": [x["budget"] for x in by["oom"]],
-                          "message": next((e["message"] for e in events if e["kind"] == "allocator"), died and died["message"])}
+                          "message": next((e["message"] for e in by["allocator"]), died and died["message"])}
         return {"verdict": "DOES_NOT_FIT", "how": "ran out of memory and died" if memory else "backed off to a smaller token budget", **out}
     if R.ARMS[name]["timed"]:
         out["time"] = times(w, name, steps, events, plan)
-        out["within_8_h"] = out["time"]["run_hours"] <= R.MAX_HOURS
+        out["time_verdict"] = "WITHIN_8_H" if out["time"]["run_hours"] <= R.MAX_HOURS else "OVER_8_H"
     if peak["allocated"] > R.MAX_ALLOCATED:
         return {"verdict": "DOES_NOT_FIT", "how": "held more than the bar", **out}
     return {"verdict": "FITS", **out}
@@ -168,10 +195,10 @@ def reduce(w):
     for name in R.ARMS:
         mine = [p for p in procs if p["name"] == name]
         try:
-            doc["arms"][name] = arm(w, name, mine, plans) if mine else {"verdict": "NOT_RUN"}
+            doc["arms"][name] = arm(w, name, mine, plans, doc["box"]["card_bytes"]) if mine else {"verdict": "NOT_RUN"}
         except Void as e:
             doc["arms"][name] = {"verdict": "VOID", "why": str(e)}
-        except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError) as e:
+        except (OSError, ArithmeticError, ValueError, KeyError, TypeError, IndexError, AttributeError, StopIteration) as e:
             doc["arms"][name] = {"verdict": "VOID", "why": f"unreadable evidence: {type(e).__name__}: {e}"[:300]}
     t = {n: a.get("time") for n, a in doc["arms"].items()}
     if t["default"] and t["stock"]:
