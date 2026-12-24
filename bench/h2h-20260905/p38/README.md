@@ -9,7 +9,8 @@ Eight registered arms, eight VALID rows; every earlier attempt is a line in [`su
 [`attempts/`](attempts/) or an error tail in [`outer.log`](outer.log). No arm alarm fired, no OOM, no refusal, no C1
 failure. Four amendments, all environment or instrument; **no workload, fixture, threshold or knob changed.**
 
-**What was compared.** The same training problem through two frameworks on one box, one session: `Qwen/Qwen3-30B-A3B`
+**What was compared.** The same training problem through two frameworks on one box, one session, both in a training loop of ours, not under
+Unsloth's own trainer: `Qwen/Qwen3-30B-A3B`
 at revision `ad44e777bcd18fa416d9da3bd8f70d33ebb85d39` (bf16, the serving lanes' bytes; both frameworks quantise from
 these bytes on load), the registered `clinical` set tokenised **once** into [`tokens_clinical.json`](tokens_clinical.json)
 (sha256 `81dc24c3c195667fd7d0829a5f73f401e91708bd911ef21cb89794515cd1e583`; every arm of either framework loads that
