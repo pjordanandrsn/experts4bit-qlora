@@ -3,7 +3,7 @@
 
 An adapter belongs to a base with as many experts per layer as the one it was trained on. Expert LoRA and a trained router
 show that number in their shapes, and their files stay as they always were. Attention LoRA fits any base, so its file
-records the number. The models are tiny real ones of 4 and 8 experts, loaded as ``train`` loads them."""
+records the number, as an attribute of the saved dict: the names in the file stay the LoRA tensors alone. The models are tiny real ones of 4 and 8 experts, loaded as ``train`` loads them."""
 from pathlib import Path
 
 import pytest
@@ -13,7 +13,7 @@ transformers = pytest.importorskip("transformers")
 pytest.importorskip("bitsandbytes")
 
 from experts4bit_qlora import infer, load_moe_4bit_streaming, serve  # noqa: E402
-from experts4bit_qlora.expert_count import BASE_EXPERTS_KEY, ExpertCountError, model_experts  # noqa: E402
+from experts4bit_qlora.expert_count import BASE_EXPERTS, ExpertCountError, model_experts  # noqa: E402
 from experts4bit_qlora.lora import add_attention_lora, router_param_ids  # noqa: E402
 from experts4bit_qlora.trained_extra import EXTRA_KEY, extra_path, read_adapter, save_adapter_files  # noqa: E402
 
@@ -93,10 +93,8 @@ def _serve(monkeypatch, base, adapter, registry=_reached):
 def test_only_a_file_whose_shapes_do_not_show_the_count_records_it(kind, bases, adapters):
     for n in bases:
         saved = torch.load(adapters[n, kind], weights_only=True)
-        entries = {k for k in saved if "lora" not in k}
-        assert entries == ({BASE_EXPERTS_KEY} if kind == "attention" else {EXTRA_KEY} if "router" in kind else set())
-        if kind == "attention":
-            assert int(saved[BASE_EXPERTS_KEY]) == n
+        assert {k for k in saved if "lora" not in k} == ({EXTRA_KEY} if "router" in kind else set())
+        assert getattr(saved, BASE_EXPERTS, None) == (n if kind == "attention" else None)
 
 
 @pytest.mark.parametrize("kind", ("experts", "experts and attention"))
@@ -131,8 +129,8 @@ def test_the_server_takes_an_adapter_on_its_own_base_only(kind, bases, adapters,
         _serve(monkeypatch, bases[4], adapters[4, kind])
 
 
-def test_the_server_registers_an_attention_adapter_without_the_entry(bases, adapters, monkeypatch):
-    """The registry takes LoRA tensors only, so the entry must be gone before it is built."""
+def test_the_server_registers_an_attention_adapter_that_records_its_base(bases, adapters, monkeypatch):
+    """The registry takes LoRA tensors only, and the record is not one of the names it reads."""
     seen = {}
 
     def registry(files, init_state, pin):
@@ -146,10 +144,8 @@ def test_the_server_registers_an_attention_adapter_without_the_entry(bases, adap
 
 
 def _older(path, new):
-    """The same adapter as an older package wrote it: attention LoRA and no entry."""
-    sd = torch.load(path, weights_only=True)
-    del sd[BASE_EXPERTS_KEY]
-    torch.save(sd, new)
+    """The same adapter as an older package wrote it: a plain dict of attention LoRA."""
+    torch.save(dict(torch.load(path, weights_only=True)), new)
     return new
 
 
@@ -164,9 +160,11 @@ def test_an_older_file_loads_with_one_line_that_says_it_cannot_be_checked(bases,
     assert "cannot be checked" not in capsys.readouterr().out
 
 
-def test_reading_without_a_model_leaves_the_entry_for_the_caller(adapters):
-    lora, extra = read_adapter(adapters[4, "attention"])
-    assert int(lora[BASE_EXPERTS_KEY]) == 4 and not extra
+def test_the_record_adds_no_name_to_the_file(bases, adapters, tmp_path):
+    """Older packages and strict readers compare the names in the file, so those are what they always were, in order."""
+    lora = _save(tmp_path / "a.pt", bases[4], "attention")
+    new, (read, extra) = torch.load(tmp_path / "a.pt", weights_only=True), read_adapter(adapters[4, "attention"])
+    assert list(new) == list(read) == list(lora) and not extra and all(torch.equal(new[k], lora[k]) for k in lora)
     assert not Path(extra_path(adapters[4, "attention"])).exists()
 
 

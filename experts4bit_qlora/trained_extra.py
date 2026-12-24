@@ -7,15 +7,15 @@ held-out loss measured, with both, so its file then holds one more entry, ``trai
 tensors. An adapter whose extra file is missing, or is another run's, is refused; a tool that knows only LoRA tensors meets a
 name the model does not have.
 
-A file with attention LoRA alone fits a base of any number of experts, so it holds ``base_experts_per_layer`` as well: the
-experts per layer of the model it was trained on. Expert LoRA and a router show that number in their shapes and need no entry.
+A file with attention LoRA alone fits a base of any number of experts, so the dict in it carries that number as its attribute
+``base_experts_per_layer``. Expert LoRA and a router show it in their shapes, and their files carry nothing more.
 """
 import hashlib
 import os
 
 import torch
 
-from .expert_count import base_experts_entry, refuse_adapter_count
+from .expert_count import record_base_experts, refuse_adapter_count
 
 EXTRA_KEY = "trained_extra_sha256"
 
@@ -54,15 +54,14 @@ def save_adapter_files(model, lora, path):
         torch.save(extra, beside)
     elif os.path.exists(beside):
         os.remove(beside)
-    entries = {**({EXTRA_KEY: _digest(extra)} if extra else {}), **base_experts_entry(model, lora, extra)}
-    torch.save({**lora, **entries} if entries else lora, path)
+    torch.save({**lora, EXTRA_KEY: _digest(extra)} if extra else record_base_experts(model, lora, extra), path)
     return len(lora) + len(extra)
 
 
 def read_adapter(adapter_path, map_location="cpu", *, model=None):
     """``(lora, extra)`` of a saved adapter; ``extra`` is empty for one that holds LoRA only. A missing extra file, or one of
     another save, raises, and so does an adapter whose base had another number of experts than ``model``. Without ``model``
-    that is not checked, and an entry that says so stays in ``lora``."""
+    that is not checked."""
     lora, extra = _read(adapter_path, map_location)
     if model is not None:
         refuse_adapter_count(model, lora, f"adapter {adapter_path}", extra)

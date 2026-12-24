@@ -43,7 +43,7 @@ missed its bar, because its held-out loss fell 80% as far as the whole model's w
 ## An adapter belongs to its base
 
 An adapter trained on 128 experts is refused on the 256-expert model, and the reverse, by inference and by the server. An
-adapter file with attention LoRA alone records the number, because its shapes do not show it. Files from before that
-record load as they did, with a log line that says the base's size cannot be checked.
+adapter file with attention LoRA alone records the number, because its shapes do not show it. Files without that record, as
+older releases wrote them, load as they did, with a log line that says the base's size cannot be checked.
 
 A folder whose config and weights disagree on the number of experts is refused at load.

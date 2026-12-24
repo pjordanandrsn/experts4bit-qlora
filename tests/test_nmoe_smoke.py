@@ -165,7 +165,7 @@ def test_a_cut_is_the_same_model_with_fewer_experts_to_pick(tiny):
     assert got["experts"] == [4, 4] and got["nf4_equal"] and got["router_equal"], got
     assert got["against_restricted"] == 0 < got["against_whole"], got            # routing the whole model over the kept rows is the cut
     assert "checkpoint holds (8, 64) but the model declares (4, 64)" in got["config_only"], got
-    assert "not the arm's expert count" in got["router_only"], got              # whole stacks behind a cut router: only the kit sees it
+    assert "has 8 experts per layer, but the model has 4" in got["router_only"], got    # whole stacks behind a cut router
 
 
 def logits(root):
@@ -208,7 +208,7 @@ def logits(root):
         g.register_forward_hook(only(k))
     out.update(against_restricted=float((run(whole) - got).abs().max()), against_whole=float((plain - got).abs().max()))
 
-    # A config that disagrees with the tensors: the loader refuses the router; with only the stacks wrong, the kit has to.
+    # A config that disagrees with the tensors: the loader refuses the router, and with only the stacks wrong it refuses them.
     from safetensors.torch import load_file, save_file
     good = json.loads((src / "config.json").read_text())
     bad = json.loads((root / "cut" / "config.json").read_text())
