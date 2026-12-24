@@ -16,7 +16,8 @@ of the speed can be had without it. **It is a mechanism check on a tiny model on
 3. **Sharing only the routing read (arm D) changes nothing.** Every loss, gradient, adapter and matrix product was the same
    bytes as the ungrouped run's in every cell, with 15 host reads a step in place of 24 on this three-layer model.
 
-Arm D is `layer_major_step(..., route_group=g)`, in this pull request, off by default.
+Arm D is `layer_major_step(..., route_group=g)`. It was removed after its reading on a card showed no gain
+([`RESULTS-rgp.md`](RESULTS-rgp.md)); the code is at commit `fbac22e5949362c03eddb688698def4e2d271b32`.
 
 ## The arms, and what each isolates
 
@@ -70,6 +71,8 @@ Scope of the counts: one tiny model, one set of batches, three emulated shape ru
 often one does.
 
 ## Reproduce
+
+At that commit, not on a later `main`:
 
 ```bash
 python bench/rgp/mechanism_cpu.py --steps 4 --seeds 3 --out mechanism_cpu.json

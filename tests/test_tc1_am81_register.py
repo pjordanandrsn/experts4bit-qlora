@@ -61,6 +61,9 @@ DOC_KEEPS = {      # path -> (why, a regex the matched line must satisfy, so a r
     "docs/capabilities.json": ("a version string, release-0.45.0", r"0\.45\.0"),
     "docs/solutions/qlora-fused-moe-experts.md": ("a version string, release-0.45.0", r"0\.45\.0"),
     "docs/REPRODUCE.md": ("a version string, e4b 0.49.0", r"0\.49\.0"),
+    "README.md": ("a version string, e4b 0.49.0", r"0\.49\.0"),
+    "docs/STATUS.md": ("a version string, e4b 0.49.0", r"0\.49\.0"),
+    "docs/CHOOSING.md": ("a version string, e4b 0.49.0 or 0.45.0", r"0\.4[59]\.0"),
 }
 
 
@@ -161,6 +164,8 @@ def test_every_old_figure_left_in_the_register_or_the_docs_is_meant_to_be_there(
         assert why is not None, f"{d['path']}:{d['line']} quotes {d['old']} -> {d['new']} as {d['form']!r}: {d['text'][:120]}"
         line = (REPO / d["path"]).read_text(encoding="utf-8").splitlines()[d["line"] - 1]
         assert re.search(must, line), f"{d['path']}:{d['line']} is excused as {why!r}, but the line does not show it"
+        if "a version string" in why:              # a real quote of the old figure on the same line is not excused by the version beside it
+            assert d["form"] not in re.sub(r"\d+\.\d+\.\d+", "", line), f"{d['path']}:{d['line']} still quotes {d['old']} as {d['form']!r}"
 
 
 def test_mutant_a_quote_left_behind_is_caught(registers, tmp_path):

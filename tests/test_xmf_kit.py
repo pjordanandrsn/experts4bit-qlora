@@ -20,7 +20,6 @@ sys.path.insert(0, XMF)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import xmf_reduce  # noqa: E402
-from manifest_guard import holds  # noqa: E402
 
 
 def _read(*p):
@@ -271,7 +270,7 @@ def test_manifest_templates():
         assert m["storage"] > tab[f]["MIN_DISK_GB"] and m["lane_record"]["started_box_cap"] == 2
         assert [x["machine_id"] for x in m["exclude_vast_machines"]] == ["56838", "34917"]
         for g in m["guards"]:
-            assert g["repo"] == "e4b" and holds(g["pattern"], _read(g["path"])), g
+            assert g["repo"] == "e4b" and g["pattern"] in _read(g["path"]), g
         staged = re.search(r'TC1_EXTRA_STAGE=\\?"([^"\\]+)', m["command"]).group(1).split()
         for p in staged:
             if not p.startswith("$HOME"):

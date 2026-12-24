@@ -351,7 +351,7 @@ def enable_batched_train(model, verbose: bool = False) -> int:
     # Reads the fp32 expert absmax: a double-quantized one (E4B_ABSMAX_DQ=1) is refused by name.
     from ..absmax_dq import refuse_compressed_absmax
     refuse_compressed_absmax(model, "enable_batched_train")
-    from experts4bit_qlora.lora import ExpertsLoRA
+    from experts4bit_qlora.lora import ExpertsLoRA, refuse_expert_adapter_design
 
     from .fast import _refuse_wrapped
 
@@ -373,6 +373,7 @@ def enable_batched_train(model, verbose: bool = False) -> int:
         # REFUSED, never skipped -- the wrapper's reference forward is the same
         # re-implementation and would be just as wrong (#397).
         _refuse_wrapped(mod, "enable_batched_train")
+        refuse_expert_adapter_design("enable_batched_train", mod, only_groups=True)
         if getattr(base, "bits", None) != 4:
             if verbose:
                 print(f"[e4b.batched] skip: {getattr(base, 'bits', '?')}-bit storage, "
