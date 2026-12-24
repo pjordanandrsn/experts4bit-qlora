@@ -49,6 +49,14 @@ path from pieces no search can see is missed; ``main`` always runs the full
 suite, so such a miss shows there. ``tests/test_ci_scope.py`` keeps rule 3's
 list honest.
 
+A fast change that picks too many tests is ``full`` after all. The fast path runs
+its tests in one process and the full path runs the suite in ``FULL_SHARDS``
+jobs at once, so past one shard's time the "fast" path is the slow one. The
+seconds are ``scripts/ci_test_durations.json``'s, counted as ``ci_shard.plan``
+counts them, and a durations file that cannot be read is ``full``. The full path
+does not lint bench files, so the list of changed Python files is written for
+every change that touches only the paths above, whichever path it then takes.
+
 Usage::
 
     python scripts/ci_scope.py --base origin/main --base-ref main      # prints fast or full
@@ -57,8 +65,10 @@ Usage::
 from __future__ import annotations
 
 import argparse
+import math
 import os
 import re
+import statistics
 import subprocess
 import sys
 from pathlib import Path, PurePosixPath
@@ -68,6 +78,9 @@ FULL = "full"
 
 #: The only base branch a fast pull request may have (the workflow's push trigger names the same branch).
 DEFAULT_BRANCH = "main"
+
+#: How many jobs share the full suite (ci.yml's ``--shards``; tests/test_ci_scope.py holds the two equal).
+FULL_SHARDS = 4
 
 #: Paths under ``bench/`` that are never fast. A prefix ends with ``/``.
 #: * ``bench/common/``: shared lane tooling. Many lanes stage these files and pin
@@ -339,6 +352,23 @@ def select_tests(root: Path, entries: list[tuple[str, tuple[str, ...]]],
     return sorted(p for p in chosen if (root / p).is_file())
 
 
+def suite_seconds(root: Path, tests: list[str]) -> tuple[float, float]:
+    """``(the seconds these test files take, the seconds of one shard of the full suite)``, both from the recorded
+    durations. As in ``ci_shard.plan``, a file with no record costs the median of the recorded ones."""
+    import ci_shard   # beside this file; imported here so that a failure is caught by decide() and says full
+
+    durations = ci_shard.load_durations(root)
+    files = ci_shard.test_files(root)
+    known = [durations[f] for f in files if f in durations]
+    if not known:
+        raise ScopeError("no recorded test durations")
+    if any(not math.isfinite(s) or s < 0 for s in durations.values()):
+        raise ScopeError("a recorded test duration is not a number of seconds")
+    usual = statistics.median(known)
+    cost = {f: durations.get(f, usual) for f in files}
+    return sum(cost[f] for f in tests), sum(cost.values()) / FULL_SHARDS
+
+
 def changed_python(root: Path, entries: list[tuple[str, tuple[str, ...]]]) -> list[str]:
     """The changed ``.py`` files that still exist, for ruff."""
     changed = {p for _status, paths in entries for p in paths if p.endswith(".py")}
@@ -358,7 +388,8 @@ def read_diff(root: Path, base: str) -> list[tuple[str, tuple[str, ...]]]:
 
 def decide(root: Path, base: str, event: str, base_ref: str, tests_out: Path | None = None,
            lint_out: Path | None = None) -> tuple[str, str]:
-    """``(scope, reason)``; writes the two lists only when the answer is ``fast``."""
+    """``(scope, reason)``. ``tests_out`` is written only when the answer is ``fast``; ``lint_out`` also when only the
+    size of the selection made it ``full``, because the full path does not lint bench files."""
     try:
         if event != "pull_request":
             return FULL, f"a {event or 'run with no event name'} always runs the full suite; only a pull request can be fast"
@@ -375,11 +406,15 @@ def decide(root: Path, base: str, event: str, base_ref: str, tests_out: Path | N
             return FULL, "no test was selected"
         if any("\n" in p or "\r" in p for p in tests + lint):
             return FULL, "a selected path holds a line break"
-        if tests_out is not None:
-            tests_out.write_text("".join(p + "\n" for p in tests), encoding="utf-8")
         if lint_out is not None:
             lint_out.write_text("".join(p + "\n" for p in lint), encoding="utf-8")
-        return FAST, f"{reason}; {len(tests)} test file(s) selected"
+        picked, shard = suite_seconds(root, tests)
+        size = f"{len(tests)} test file(s) selected, {picked:.1f} s in one process against {shard:.1f} s for a full-suite shard"
+        if picked > shard:
+            return FULL, f"{reason}, but the full path is quicker: {size}"
+        if tests_out is not None:
+            tests_out.write_text("".join(p + "\n" for p in tests), encoding="utf-8")
+        return FAST, f"{reason}; {size}"
     except Exception as error:   # noqa: BLE001 -- fail closed: whatever went wrong, the full suite runs
         detail = (str(error).splitlines() or [""])[0][:200]
         return FULL, f"could not classify the change ({type(error).__name__}: {detail})"
@@ -393,7 +428,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--job", default="lint-and-test", help="the CI job asking; a job with no fast path is always full")
     parser.add_argument("--root", type=Path, default=Path.cwd())
     parser.add_argument("--tests-out", type=Path, help="write the selected test files here, one per line (fast only)")
-    parser.add_argument("--lint-out", type=Path, help="write the changed Python files here, one per line (fast only)")
+    parser.add_argument("--lint-out", type=Path, help="write the changed Python files here, one per line (bench-only changes, on either path)")
     job = "ci"
     try:
         args = parser.parse_args(argv)
