@@ -177,7 +177,7 @@ def _box_python(argv):
         import torch
 
         import experts4bit_qlora  # noqa: F401  (bitsandbytes asks for CUDA at import: before the stand-in)
-        commit = {"experts4bit-qlora": say.get("installed", E4B), "grouped-nf4-gemm": rule.GNF4_SHA}
+        commit = {"experts4bit-qlora": say.get("installed", os.environ["E4B_SHA"]), "grouped-nf4-gemm": os.environ["GNF4_SHA"]}     # pip records what it was asked for
         distribution, version = md.distribution, md.version
         mp.setattr(md, "distribution", lambda n: types.SimpleNamespace(
             read_text=lambda f: json.dumps({"vcs_info": {"commit_id": commit[n]}})) if n in commit else distribution(n))
