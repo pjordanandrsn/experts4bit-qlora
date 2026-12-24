@@ -100,6 +100,9 @@ MLP-adapter fusion build closed at NO_GAIN (Phase 2, 2026-10-20; [results](../be
 
 ### Training against other frameworks
 
+Every training comparison with another framework on this page ran in a training loop of ours, not under that framework's
+own trainer.
+
 **Qwen3-30B-A3B, read 2026-10-08: Unsloth 2026.9.14 spent 1.95× the GPU time per step of e4b 0.49.0 (medians of two
 draws); wall-clock 2.80× on an AMD EPYC 7713.** This does not describe newer Unsloth releases: we have no valid
 reading of one. In our last attempt, whose Unsloth draws our own rules voided, Unsloth 2026.10.8 was faster and used
@@ -110,7 +113,7 @@ its GPU busy for 0.33 of its step against e4b's 0.47, so a slower host stretches
 agrees within 0.0012; e4b peaks 1.89 GB higher (26.16 against 24.27 GB). HF + PEFT runs out of memory on the 32 GB
 card. Both libraries ran in one training loop of ours, not under the Trainer, so Unsloth was not at its
 full defaults: its `SFTTrainer` batches without padding, and 26 % of the positions here were padding, on both sides.
-What that would change was not measured.
+The effect was not measured; it probably favours e4b.
 `e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.field-device-ratio.am81`, `e4b.train.h2h.unsloth.qwen3.5090.2026-10-02.hf-oom`
 ([results](../bench/h2h-2026-10-02/tc1/RESULTS-tc1-pos69.md)).
 

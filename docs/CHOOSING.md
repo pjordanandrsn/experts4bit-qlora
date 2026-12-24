@@ -233,5 +233,6 @@ seq 2048, micro-batch 2 × accum 4, rank 16, fp32 adapters) unless the row says 
 | RTX 4090, 24 GB | Qwen3-30B-A3B | serve | The default `serve_paged` server; grouped-nf4-gemm 0.47.0 or later picks the bandwidth GEMV at this model's expert shapes on sm_89 cards with exactly 128 SMs | One request decodes 1.5145× as fast as the scalar GEMV (the smaller of two ABBA pairs) | `e4b.serve.p133.gemv-bw.qwen3.4090.2026-10-18` |
 | RTX 5090, 32 GB | Mixtral-8x7B | serve | The default `serve_paged` server. `E4B_SERVE_ATTN_INT8=1` stays opt-in until a routing-matched read | With it on, one request decodes 1.1608× as fast (the smallest of four ABBA pairs) | `e4b.serve.p149.int8-attn.mixtral.5090.2026-10-20` |
 
+Every training comparison with another framework on this page ran in a training loop of ours, not under that framework's own trainer.
 Ratios are within-box readings on one rented host per row. They carry that host, so read them as the direction and
 rough size of the gap, not as a number your box will reproduce.

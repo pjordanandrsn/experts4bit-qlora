@@ -2,8 +2,10 @@
 
 Pre-registrations, read first: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md) (with its three dated amendments) and
 [`../../tc1/TC1B-PREREG.md`](../../tc1/TC1B-PREREG.md). The harness is `bench/tc1/` at e4b `079a422` (0.38.0; the boxes'
-`versions.txt`), grouped-nf4-gemm `846b512` (0.34.0). e4b, Unsloth and HF + PEFT all ran in this harness's own training loop, not under the Trainer. Unsloth was therefore not
-at its full defaults at the field recipe: its `SFTTrainer` batches without padding, and 26 % of the positions there were padding. Upstream facts read from source: [`../../tc1/UPSTREAM-NOTES.md`](../../tc1/UPSTREAM-NOTES.md).
+`versions.txt`), grouped-nf4-gemm `846b512` (0.34.0). Every framework ran in this harness, a training loop of ours, not under its own trainer. At the field recipe
+Unsloth was therefore not at its full defaults: its `SFTTrainer` batches without padding, and 26 % of the positions there were padding. The
+effect was not measured; it probably favours e4b. This holds for the results pages linked below too; those of amendments 68 and 69 are kept
+as their boxes wrote them. Upstream facts read from source: [`../../tc1/UPSTREAM-NOTES.md`](../../tc1/UPSTREAM-NOTES.md).
 Design review and its disposition: [`../../tc1/DESIGN-REVIEW.md`](../../tc1/DESIGN-REVIEW.md). Receipts landed privately first (the
 The receipt store, `receipts/experts4bit-qlora/2026-10-0{1,2}/<run id>/tc1/`) and are copied here under `receipts/<run id>/`
 (the per-arm JSONs, `box.json`, `summary.txt`, `versions.txt`, the box-side `RESULTS-tc1.md`, `outer.log`, `logs/`; the tokenised

@@ -13,7 +13,8 @@ match, byte for byte, the wheel PyPI publishes, or that it was installed from gi
 refuses anything else before it times or scores anything. A row uses its harness's own bars. Its previous reading stands
 beside it, so you can see what moved, and the losses stand with the wins. A row that no lane registered reads "not read
 today". A row registered but not yet read when 0.58.1 shipped reads "not read at 0.58.1" and names its registration; it
-is filled in the next release. No older number fills either.
+is filled in the next release. No older number fills either. Every training comparison with another framework on this
+page ran in a training loop of ours, not under that framework's own trainer.
 
 | Piece | Against | At 0.58.0 | Before (claim, release) |
 |---|---|---|---|
