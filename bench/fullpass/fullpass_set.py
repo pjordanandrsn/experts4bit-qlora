@@ -234,8 +234,18 @@ def score_row(item, text):
     return {"id": item["id"], "ok": ok, "why": why, "form": D._body(text, D.API_STARTS)[1]}
 
 
+def answered(one, doc, part, name, adapter):
+    """The rows of one pass, after a look at which prompts it answered and with which adapter. ``part`` is where the set file names the
+    prompts. ``one`` holds ``rows``; ``prompts_sha256``, the digest of the token ids the program really gave the model, in the frozen
+    order of the items; and ``adapter``, the digest of the adapter file it had loaded, or None for the untrained model."""
+    require(isinstance(one, dict) and one.get("prompts_sha256") == doc[part]["prompts_sha256"], f"{name}: not a pass over the {doc[part].get('form', 'raw')} prompts")
+    require("adapter" in one and one["adapter"] == adapter, f"{name}: answered with another adapter")
+    return one.get("rows")
+
+
 def by_item(rows, want, name):
     """{id: right}. A row that is missing, extra, doubled or not scored refuses the whole pass."""
+    require(isinstance(rows, list), f"{name}: no rows")
     out = {r["id"]: r["ok"] for r in rows}
     require(len(rows) == len(out) == len(want) and set(out) == set(want), f"{name}: not exactly one row for each item")
     require(all(type(v) is int and v in (0, 1) for v in out.values()), f"{name}: a row without a score")
@@ -259,11 +269,12 @@ def compare(a, b, doc, names=("a", "b")):
     n, d = len(want), [x[i] - y[i] for i in want]
     out = spread(d, group)
     rest = [(v, g) for i, v, g in zip(want, d, group, strict=True) if i not in CLOSE]
-    return {**out, names[0]: 100 * sum(x.values()) / n, names[1]: 100 * sum(y.values()) / n,
-            "both": sum(x[i] and y[i] for i in want), f"only_{names[0]}": d.count(1), f"only_{names[1]}": d.count(-1),
-            "neither": sum(not x[i] and not y[i] for i in want),
-            "interval": [out["difference"] - out["half_width"], out["difference"] + out["half_width"]],
-            "leaves_out_zero": abs(out["difference"]) > out["half_width"], "without_close": spread(*zip(*rest)) if rest else None}
+    out.update({"both": sum(x[i] and y[i] for i in want), "neither": sum(not x[i] and not y[i] for i in want),
+                "interval": [out["difference"] - out["half_width"], out["difference"] + out["half_width"]],
+                "leaves_out_zero": abs(out["difference"]) > out["half_width"], "without_close": spread(*zip(*rest)) if rest else None})
+    sides = [(names[0], 100 * sum(x.values()) / n), (names[1], 100 * sum(y.values()) / n), (f"only_{names[0]}", d.count(1)), (f"only_{names[1]}", d.count(-1))]
+    require(len({k for k, _ in sides} - set(out)) == len(sides), f"the names {names} would overwrite a result")
+    return {**out, **dict(sides)}
 
 
 def limits(half):
@@ -274,24 +285,36 @@ def limits(half):
     return {"equal_sides_miss": 2 * below(-BAR), "3_points_apart_pass": below(BAR - 3) - below(-BAR - 3)} if half else None
 
 
-def reading(a, b, raw, chat, doc, names):
-    """The registered rule for two trained sides. ``raw`` and ``chat`` are the untrained model's passes in the two prompt forms.
-    The difference and its interval come first, then the bar. A miss is called a difference only when the interval leaves out
-    zero, and a pass is never called equal. The gain is judged on the prompt both sides trained on; the chat form is shown."""
+def reading(a, b, raw, chat, doc, sides):
+    """The registered rule for two trained sides, over four passes (see ``answered``). ``sides`` names them with their adapters'
+    digests, in the order of ``a`` and ``b``. ``raw`` and ``chat`` are the untrained model's in the two prompt forms. The difference and its interval come first, then the bar. A miss is called a difference only when the interval
+    leaves out zero, and a pass is never called equal. The gain is judged on the prompt both sides trained on; the chat form is shown.
+
+    ``not_behind``: a side gained enough and scored no more than the bar below the other one on these items. It does not mean as good. A
+    side that took less time may say so in any case; only the words about its score need this. ``format_share``: how much of a side's gain
+    the untrained model gets from the chat form alone, and None without a gain. It can be below 0 or above 1."""
+    names = tuple(sides)
+    require(len(set(sides.values()) - {None}) == len(sides) == 2, "two sides need two adapters")
     require(doc["template"]["form"] == "raw" and doc["untrained_also"]["form"] == "chat", "the rule is for sides trained on the raw prompt")
+    a, b = (answered(p, doc, "held", name, sides[name]) for p, name in zip((a, b), names, strict=True))
+    raw, chat = answered(raw, doc, "held", "untrained", None), answered(chat, doc, "untrained_also", "untrained, chat form", None)
     both = compare(a, b, doc, names)
-    only = both[f"only_{names[0]}"] - both[f"only_{names[1]}"]
-    within = 100 * abs(only) <= BAR * both["items"]                                       # in whole items, so that a tie is a tie
+    lead = both[f"only_{names[0]}"] - both[f"only_{names[1]}"]                             # in whole items, so that a tie is a tie
+    n = both["items"]
     gains = {name: {f"over_{how}": compare(side, base, doc, ("trained", "untrained")) for how, base in (("raw", raw), ("chat", chat))}
              for name, side in zip(names, (a, b), strict=True)}
-    useful = {name: 100 * (g["over_raw"]["only_trained"] - g["over_raw"]["only_untrained"]) >= GAIN * both["items"] for name, g in gains.items()}
-    low, high = both["interval"]
+    items = {name: {how: g[how]["only_trained"] - g[how]["only_untrained"] for how in g} for name, g in gains.items()}
+    useful = {name: 100 * g["over_raw"] >= GAIN * n for name, g in items.items()}
+    share = {name: (g["over_raw"] - g["over_chat"]) / g["over_raw"] if g["over_raw"] > 0 else None for name, g in items.items()}
+    within, (low, high) = 100 * abs(lead) <= BAR * n, both["interval"]
     text = (f"{names[0]} minus {names[1]}: {both['difference']:+.1f} points, 95 % interval {low:+.1f} to {high:+.1f}. " +
             (f"Inside the {BAR}-point bar, which does not show that the two are equal" + ("; the interval leaves out zero." if both["leaves_out_zero"] else ".")
              if within else f"Outside the {BAR}-point bar" + (", and a difference: the interval leaves out zero." if both["leaves_out_zero"]
-                                                               else ", and not shown to be a difference: the interval holds zero.")))
+                                                               else ", and not shown to be a difference: the interval holds zero.")) +
+            " The interval covers these test items, not a second training run.")
     return {"sides": both, "within_bar": within, "limits": limits(both["half_width"]), "gains": gains, "useful": useful,
-            "time_claim": within and all(useful.values()), "text": text}
+            "not_behind": {name: useful[name] and 100 * ahead >= -BAR * n for name, ahead in zip(names, (lead, -lead), strict=True)},
+            "format_share": share, "mostly_format": {name: v is not None and v > 0.5 for name, v in share.items()}, "text": text}
 
 
 def format_counts(rows):
