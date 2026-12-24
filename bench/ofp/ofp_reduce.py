@@ -18,10 +18,11 @@ LEAK_DEVICE, LEAK_HOST = 16 << 20, 256 << 20
 P_ARMS, P_TOKENS = ("stock_full", "lm1", "lm4"), (512, 1024, 2048, 4096)        # Q2: the twelve registered cells
 MB_ROWS = 2                             # Q2: rows a micro-batch
 LAYER = 339_738_624                     # Q2: one staged layer in bytes; a step that staged one peaked at more than this
-ESTIMATES = ("shipped", "terms", "group")
+MAIN = ("shipped", "terms", "group")     # Q2: what the box computes, with the installed package's estimator
+ESTIMATES = MAIN + tuple(n + "_2319" for n in MAIN)      # and what is graded: the same three as PR 2319 prices them
 SPLIT = ("kernel_s", "copy_only_s", "idle_s")
 #: micro-batches an expert call may take, by arm; 0 is the stock loop. ofp_common.ARMS holds the same.
-GROUP = {"stock_full": 0, "stock_exact": 0, "lm1": 1, "lm4": 4}
+GROUP = {"stock_full": 0, "lm1": 1, "lm4": 4}
 SHAPE = (48, 4)                         # offloaded layers and micro-batches of every step on the card
 UNREAD = "no binding record"
 #: a step's requested bytes are at least this share of its allocated ones, and an allocator that ran out had at least this share of the card
@@ -32,10 +33,11 @@ OOM = re.compile(rf"CUDA out of memory\. Tried to allocate {_SIZE}\. GPU 0 has a
                  rf".*Of the allocated memory {_SIZE} is allocated by PyTorch, "
                  rf".*?and {_SIZE} is reserved by PyTorch but unallocated", re.S)
 #: the estimates registered in OFP-PREREG.md, bytes, by tokens: shipped (every arm), terms (lm1, lm4), group (lm4); lm1's group is
-#: its terms. Computed with PR 2319 on grouped-nf4-gemm 0.52.0 (ofp_common.release_priced) and CUBLAS_WORKSPACE_CONFIG=:4096:8,
-#: which the estimator reads and ofp_run.sh sets.
+#: its terms. For CUBLAS_WORKSPACE_CONFIG=:4096:8, which the estimator reads and ofp_run.sh sets.
 FROZEN = {512: (8_479_600_704, 9_121_329_280, 9_121_329_280), 1024: (9_669_341_248, 10_613_059_712, 10_613_059_712),
-          2048: (8_634_396_736, 10_182_094_976, 11_979_092_096), 4096: (9_464_606_784, 12_220_264_576, 16_328_585_344)}
+          2048: (8_634_396_736, 10_182_094_976, 12_381_745_280), 4096: (9_665_933_376, 12_421_591_168, 17_133_891_712)}
+#: the same from PR 2319's estimator, which prices the gradient grouped-nf4-gemm 0.52.0 frees earlier: lower at the two longest lengths
+FROZEN_2319 = {**FROZEN, 2048: (8_634_396_736, 10_182_094_976, 11_979_092_096), 4096: (9_464_606_784, 12_220_264_576, 16_328_585_344)}
 WARMUP_S = 0.10                         # Q3: a full expert cache must save at least this over the first eight tokens
 FIRST_TOKENS = 8
 
@@ -52,13 +54,12 @@ def finite(x):
 
 def binding_error(rec, on_cuda):
     """Why a step was not the arm it is named for, or None. For an arm's second and later steps: the first one also runs the
-    one-time guards and learns the prefetch links. With L layers and M micro-batches (exact-row copies are recorded as ``routed``):
+    one-time guards and learns the prefetch links. With L layers and M micro-batches:
 
     - ``lm1``/``lm4``: L-1 prefetch copies, L or L+1 blocking ones (one more when no layer was resident at the start), no other;
     - ``lm4`` also: 2L grouped expert calls over 2LM micro-batches, one in the forward and one in the recompute a layer; every
       other arm none, since layer-major counts them only when it groups;
-    - ``stock_full``: blocking copies only, from 2L-1 to 2L a micro-batch;
-    - ``stock_exact``: routed copies only, at least L a micro-batch.
+    - ``stock_full``: blocking copies only, from 2L-1 to 2L a micro-batch.
     A CPU step records no copies; there only the prefetch and grouping counters are checked."""
     arm, n, m, by = rec["arm"], rec["layers"], rec["micro_batches"], rec["by_policy"] or {}
     group = min(GROUP[arm], m)
@@ -71,10 +72,8 @@ def binding_error(rec, on_cuda):
         return None
     if group:
         ok = set(by) == {"sync", "prefetch"} and by["prefetch"] == n - 1 and by["sync"] in (n, n + 1)
-    elif arm == "stock_full":
-        ok = set(by) == {"sync"} and (2 * n - 1) * m <= by["sync"] <= 2 * n * m
     else:
-        ok = set(by) == {"routed"} and by["routed"] >= n * m
+        ok = set(by) == {"sync"} and (2 * n - 1) * m <= by["sync"] <= 2 * n * m
     return None if ok else f"{arm}: copies by policy {by} over {n} layers and {m} micro-batches"
 
 
@@ -193,8 +192,8 @@ def row_problem(r):
 
 
 def q1_where(rec):
-    """REPORTING: each arm's wall and its split, by shape; exact rows against whole layers in bytes and in seconds. A row that
-    was not its arm, or holds an unread number, is left out and named under ``dropped``."""
+    """REPORTING: each arm's wall and its split, by shape. A row that was not its arm, or holds an unread number, is left out and
+    named under ``dropped``."""
     out, dropped, rows = {}, [], (rec or {}).get("where")
     for r in rows if type(rows) is list else []:
         why = row_problem(r)
@@ -211,9 +210,6 @@ def q1_where(rec):
                 tab[shape][a] = {"wall_s": st.median(r["wall_s"] for r in t), "staged_bytes": st.median(r["staged_bytes"] for r in t),
                                  "n": len(t),
                                  **{k: st.median(r[k] for r in p) if p else None for k in SPLIT}}
-        f, e = tab[shape].get("stock_full"), tab[shape].get("stock_exact")
-        if f and e and f["staged_bytes"]:
-            tab[shape]["exact_over_full"] = {k: e[k] / f[k] for k in ("wall_s", "staged_bytes")}
     return {**tab, "dropped": dropped}
 
 
@@ -249,9 +245,7 @@ def cells_problem(rec):
     if "skipped" in states[:end] or any(s != "skipped" for s in states[end + 1:]):
         return "cells skipped with no out-of-memory error of PyTorch's own before them, or read after one"
     listed = [tuple(x if type(x) in (str, int) else None for x in (c.get("arm"), c.get("tokens"), c.get("row_tokens"))) for c in cells]
-    arms = ("stock_full", "stock_exact", "lm1", "lm4")
-    full = [[(a, t, t // MB_ROWS) for t in P_TOKENS for a in some] for some in (arms, P_ARMS)]      # with #2319 installed, without
-    if "oom" in states and listed not in full:
+    if "oom" in states and listed != [(a, t, t // MB_ROWS) for t in P_TOKENS for a in P_ARMS]:
         return "an out-of-memory error in a record that does not list every cell in order"
     return None
 
@@ -291,16 +285,22 @@ def cell_binding(rec):
     return [err for c in mine for err in [bound(c.get("measured"), c.get("binding", UNREAD))[0]] if err]
 
 
-def frozen(arm, tokens):
-    shipped, terms, group = FROZEN[tokens]
-    return dict(zip(ESTIMATES, (shipped,) * 3 if arm.startswith("stock") else (shipped, terms, group if arm == "lm4" else terms)))
+def frozen(arm, tokens, table=None):
+    """A cell's three estimates from one table: ``FROZEN``, what the box itself must compute, unless another is given."""
+    shipped, terms, group = (table or FROZEN)[tokens]
+    return dict(zip(MAIN, (shipped,) * 3 if arm.startswith("stock") else (shipped, terms, group if arm == "lm4" else terms)))
+
+
+def graded(arm, tokens):
+    """The six estimates a cell's peak is compared with."""
+    return dict(zip(ESTIMATES, (*frozen(arm, tokens).values(), *frozen(arm, tokens, FROZEN_2319).values())))
 
 
 def q2_peak(rec):
-    """Over the twelve registered cells. COVERS: at every one the estimate is at least the requested peak. SHORT: at one it is
+    """Over the twelve registered cells, for each of the six estimates. COVERS: at every one it is at least the requested peak. SHORT: at one it is
     not. UNTESTED: the part is not whole, or an out-of-memory error left a cell unread and none is short. VOID, before either: a
     registered cell was not its arm. ``complete``, whole: every registered cell was read, or PyTorch ran out of memory and only the cells from there on
-    are not, and the box computed the registered estimates. The exact-row cells are REPORTING."""
+    are not, and the box computed the registered estimates of ``FROZEN``."""
     bad = cell_binding(rec or {})
     if bad:
         return {**{n: {"verdict": "VOID", "why": bad[:3]} for n in ESTIMATES}, "complete": False, "unread": {}}
@@ -320,15 +320,12 @@ def q2_peak(rec):
         return peak, no
     keys = [(f"{a}@{t}", a, t) for a in P_ARMS for t in P_TOKENS]
     cells = {k: read(k, a, t) for k, a, t in keys}
-    out = {"unread": {k: no for k, (_, no) in cells.items() if no}, "reporting": {}}
-    for t in P_TOKENS:
-        peak, no = read(f"stock_exact@{t}", "stock_exact", t)
-        out["reporting"][f"stock_exact@{t}"] = no or frozen("stock_exact", t)["shipped"] - peak
+    out = {"unread": {k: no for k, (_, no) in cells.items() if no}}
     out["complete"] = set(out["unread"].values()) <= {"out of memory", "skipped"}
     for n in ESTIMATES:
         margins, short, blind = {}, [], []
         for k, a, t in keys:
-            e, (peak, no) = frozen(a, t)[n], cells[k]
+            e, (peak, no) = graded(a, t)[n], cells[k]
             if peak is not None:
                 margins[k] = e - peak
             if peak is not None and e < peak:

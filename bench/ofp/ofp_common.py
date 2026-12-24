@@ -1,12 +1,10 @@
 """ofp_common.py -- what lane OFP's four measurement scripts share (bench/ofp/OFP-PREREG.md).
 
 P140's fixture (bench/p140/p140_box.py) and BIX's device readers (bench/bix/bix_box.py) are imported unchanged. An arm is
-a training loop plus the one flag that makes it that arm; every other lever stays at the shipped default, and
-``refuse_levers`` stops a run that inherits one from its shell.
+a training loop and its ``moe_group``; every lever stays at the shipped default, and ``refuse_levers`` stops a run that
+inherits one from its shell.
 """
-import contextlib
 import hashlib
-import inspect
 import json
 import os
 import subprocess
@@ -21,10 +19,8 @@ import bix_box as B  # noqa: E402
 import p140_box as P  # noqa: E402
 from ofp_reduce import binding_error  # noqa: E402,F401  (the scripts record it, and the reducer works it out again)
 
-EXACT = "E4B_TRAIN_EXACT_ROWS"          # PR 2319's flag: on when unset
-#: arm -> (loop, moe_group, environment). A value of None means "unset": the shipped default.
-ARMS = {"stock_full": ("stock", 1, {EXACT: "0"}), "stock_exact": ("stock", 1, {EXACT: None}),
-        "lm1": ("layer_major", 1, {EXACT: None}), "lm4": ("layer_major", 4, {EXACT: None})}
+#: arm -> (loop, moe_group)
+ARMS = {"stock_full": ("stock", 1), "lm1": ("layer_major", 1), "lm4": ("layer_major", 4)}
 #: names a run may carry without being a lever: E4B_OFFLOAD_STATS is the instrument, the two commits are records
 ALLOWED = {"E4B_OFFLOAD_STATS", "E4B_SHA", "GNF4_SHA"}
 
@@ -33,37 +29,6 @@ def refuse_levers(environ=None):
     """The levers set in the environment, sorted; the caller refuses when there are any (the defaults are what is measured)."""
     env = os.environ if environ is None else environ
     return sorted(k for k in env if k.startswith(("E4B_", "GNF4_", "NF4_QLORA_")) and k not in ALLOWED)
-
-
-def exact_available():
-    """Whether the installed package has PR 2319's exact-row staging. Read from its source: the flag is not a public name."""
-    from experts4bit_qlora.engines import offload
-    return EXACT in inspect.getsource(offload)
-
-
-def release_priced():
-    """Whether the estimator prices the gradient grouped-nf4-gemm 0.52.0 releases earlier (PR 2319, with that kernel installed). It
-    lowers the estimate at 4,096 tokens a micro-batch, so the registered estimates hold only where this is True."""
-    from experts4bit_qlora import recipe
-    return getattr(recipe, "_compact_grad_released", bool)() is True
-
-
-def arms_here(names):
-    """``(runnable, unavailable)``: an arm whose feature is not installed is named as such, never run as another arm."""
-    have = exact_available()
-    return [a for a in names if a != "stock_exact" or have], [a for a in names if a == "stock_exact" and not have]
-
-
-@contextlib.contextmanager
-def arm_env(arm):
-    old = {k: os.environ.get(k) for k in ARMS[arm][2]}
-    try:
-        for k, v in ARMS[arm][2].items():
-            os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
-        yield
-    finally:
-        for k, v in old.items():
-            os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
 
 
 def load_offloaded(model_dir, smoke):
@@ -145,28 +110,27 @@ def step(model, batches, arm, handles, opt, update=True):
     """One accumulation step of ``arm``, CUDA-synchronised at both ends; the copy records are read after the wall."""
     from experts4bit_qlora.engines import offload as off
     from experts4bit_qlora.engines.layer_major import XMB_STATS, layer_major_step
-    loop, group, _ = ARMS[arm]
+    loop, group = ARMS[arm]
     w = P.weights_of(batches)
     off.reset_offload_stats()
     off.reset_backward_prefetch_stats()
     B._reset_peak()
     xmb = {k: XMB_STATS[k] for k in ("dispatches", "micro_batches")}
-    with arm_env(arm):
-        B._sync()
-        t0 = time.perf_counter()
-        opt.zero_grad(set_to_none=True)
-        if loop == "stock":
-            losses = []
-            for b, wk in zip(batches, w):
-                out = model(**b)
-                (out.loss * wk).backward()
-                losses.append(out.loss.detach())
-        else:
-            losses = layer_major_step(model, batches, w, handles=handles, moe_group=min(group, len(batches)))
-        if update:
-            opt.step()
-        B._sync()
-        wall = time.perf_counter() - t0
+    B._sync()
+    t0 = time.perf_counter()
+    opt.zero_grad(set_to_none=True)
+    if loop == "stock":
+        losses = []
+        for b, wk in zip(batches, w):
+            out = model(**b)
+            (out.loss * wk).backward()
+            losses.append(out.loss.detach())
+    else:
+        losses = layer_major_step(model, batches, w, handles=handles, moe_group=min(group, len(batches)))
+    if update:
+        opt.step()
+    B._sync()
+    wall = time.perf_counter() - t0
     st = off._STATS
     rec = {"arm": arm, "wall_s": wall, "loss": sum(float(x) * wk for x, wk in zip(losses, w)), **memory(),
            "staged_bytes": sum(c[2] for c in st.copies) if st is not None else 0, "layers": len(handles),
@@ -196,7 +160,7 @@ def versions(revision=None):
     out = {"e4b_file": experts4bit_qlora.__file__, "torch": torch.__version__, "transformers": transformers.__version__,
            "e4b_sha": os.environ.get("E4B_SHA"), "gnf4_sha": os.environ.get("GNF4_SHA"),
            "alloc_conf": os.environ.get("PYTORCH_CUDA_ALLOC_CONF"), "cublas_workspace": os.environ.get("CUBLAS_WORKSPACE_CONFIG"),
-           "model_revision": revision, "exact_rows": exact_available(), "release_priced": release_priced(),
+           "model_revision": revision,
            "gpu": torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
            "cc": list(torch.cuda.get_device_capability(0)) if torch.cuda.is_available() else None}
     for k in ("experts4bit-qlora", "grouped-nf4-gemm", "bitsandbytes", "triton", "flash-linear-attention", "causal-conv1d"):

@@ -13,7 +13,6 @@ import pytest
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 OFP = os.path.join(ROOT, "bench", "ofp")
 sys.path.insert(0, OFP)
-import ofp_common as C  # noqa: E402
 from test_ofp_kit import OURS, as_arm, long_record, peak_record, tiny  # noqa: E402,F401  (the fixture and the made-up records)
 
 RUN = open(os.path.join(OFP, "ofp_run.sh")).read()
@@ -66,8 +65,7 @@ if rc == 0 and a[0] in f["dress"]:                      # a CPU record given a c
         n, mb, tiny = 48, m["micro_batches"], m["layers"]                                                  # and the registered depth
         m.update(layers=n, bpf={{"consumed": m["bpf"]["consumed"] + n - tiny if m["bpf"]["consumed"] else 0}},
                  xmb={{k: v * n // tiny for k, v in m["xmb"].items()}})
-        m["by_policy"] = ({{"sync": n, "prefetch": n - 1}} if m["arm"][:2] == "lm" else {{"sync": 2 * n * mb}} if m["arm"] == "stock_full"
-                          else {{"routed": 2 * n * mb}})
+        m["by_policy"] = {{"sync": n, "prefetch": n - 1}} if m["arm"][:2] == "lm" else {{"sync": 2 * n * mb}}
     if a[0] == "ofp_peak.py":
         d["device_total"] = 32 * 10 ** 9
         for c in d["cells"]:                            # run at an eighth of the registered lengths, to be quick on a CPU
@@ -169,22 +167,24 @@ def test_refusals_before_a_measurement(tmp_path, rc, kw):
 
 @pytest.mark.parametrize("change,ok", [((), True), ([(" CUBLAS_WORKSPACE_CONFIG=:4096:8\n", " CUBLAS_WORKSPACE_CONFIG=\n")], False), (None, False)])
 def test_the_estimates_are_checked_before_the_premise_and_the_weights(tmp_path, tiny, change, ok):  # noqa: F811
-    """The real check on the pinned model's own config, with the card's and torch's names made up: it passes where this install prices
-    that kernel's release, and refuses another setting, and another model (None)."""
+    """The real check on the pinned model's own config, with the card's and torch's names made up: it passes on main's estimator, and
+    refuses another setting, another model (None), and #2319's estimator with that kernel."""
     pytest.importorskip("transformers")
+    from experts4bit_qlora import recipe
+    released = getattr(recipe, "_compact_grad_released", bool)() is True        # #2319 is in this tree, and prices that kernel's release
     kw = {"cfg": str(tiny / "tiny")} if change is None else {"change": change}
     got, w, calls, text = sandbox(tmp_path, estimates="real", snap="/nowhere/at/all", **kw)
     log = (w / "logs" / "estimates.log").read_text()
-    if ok and C.release_priced():
-        assert got == 10 and "OFP_ESTIMATES as registered, 16 cells" in text and "-m pytest" in calls      # and only then the weights
+    if ok and not released:
+        assert got == 10 and "OFP_ESTIMATES as registered, 12 cells" in text and "-m pytest" in calls      # and only then the weights
     else:
         assert got == 33 and "REFUSED rc=33" in text and "OFP REFUSED" in text and "-m pytest" not in calls, log
         assert calls.count("snapshot_download") == 1 and "clone" not in "".join(os.listdir(w / "logs"))
-    assert ok or "16 of 16 cells off" in log                     # another setting or model moves every cell
-    if ok and not C.release_priced():                            # the plan's own list of what differs without #2319 on 0.52.0
+    assert ok or "12 of 12 cells off" in log                     # another setting or model moves every cell
+    if ok and released:                                          # the plan's own list of where the two prices part
         wrong = json.loads(log[log.index("{"):])
-        assert wrong == {"lm4@2048": {"group": 402653184}, **{f"{a}@4096": {"shipped": 201326592, "terms": 201326592, "group": 805306368 if a == "lm4" else 201326592}
-                                                              for a in ("stock_full", "stock_exact", "lm1", "lm4")}}
+        assert wrong == {"lm4@2048": {"group": -402653184}, **{f"{a}@4096": {"shipped": -201326592, "terms": -201326592, "group": -805306368 if a == "lm4" else -201326592}
+                                                               for a in ("stock_full", "lm1", "lm4")}}
 
 
 @pytest.mark.parametrize("rc,peak", [
@@ -259,9 +259,10 @@ def test_rehearse_the_whole_box(tmp_path, tiny):  # noqa: F811
     got, w, _, text = sandbox(tmp_path, dress=list(scripts), **kw)
     assert got == 0, text + (w / "logs" / "peak.log").read_text()[-2000:]
     v, peak = json.loads((w / "verdict.json").read_text()), json.loads((w / "peak.json").read_text())
-    assert {k: v["q2"][k]["verdict"] for k in ("shipped", "terms", "group")} == dict.fromkeys(("shipped", "terms", "group"), "COVERS")
+    six = [n + s for s in ("", "_2319") for n in ("shipped", "terms", "group")]
+    assert {k: v["q2"][k]["verdict"] for k in six} == dict.fromkeys(six, "COVERS")
     assert v["q1_sustained"]["complete"] is True and "OFP_PEAK" in text and "steps=16" in text
-    assert v["q1_where"]["dropped"] == [] and all(type(x) is int for x in v["q2"]["reporting"].values()) == C.exact_available()
+    assert v["q1_where"]["dropped"] == [] and set(v["q1_where"]["packed"]) == {"stock_full", "lm1"}
     assert peak["versions"]["gnf4_sha"] == PIN and peak["versions"]["cublas_workspace"] == ":4096:8"
 
 
@@ -272,14 +273,13 @@ def test_a_cpu_record_stops_the_box(tmp_path):
 
 # ------------------------------------------------------------------------------------- the tripwire and the driver --
 
-@pytest.mark.parametrize("broken", [None, "e4b", "gnf4", "transformers", "bnb", "torch", "tree", "exact", "price"])
+@pytest.mark.parametrize("broken", [None, "e4b", "gnf4", "transformers", "bnb", "torch", "tree"])
 def test_tripwire(monkeypatch, broken):
     """The box's own tripwire text, against a stand-in install: it passes when all pins hold, and each broken one stops it."""
     torch, tr = pytest.importorskip("torch"), pytest.importorskip("transformers")
     import importlib.metadata as md
 
     import experts4bit_qlora
-    import ofp_common
     code = re.search(r"<<'PYT'[^\n]*\n(.*?)\nPYT\n", RUN, re.S).group(1)
     e4b, gnf4 = "1" * 40, PIN
     got = {"experts4bit-qlora": "3" * 40 if broken == "e4b" else e4b, "grouped-nf4-gemm": "3" * 40 if broken == "gnf4" else gnf4}
@@ -296,8 +296,6 @@ def test_tripwire(monkeypatch, broken):
     monkeypatch.setattr(torch, "__version__", "2.9.0" if broken == "torch" else "2.8.0+cu128")
     if broken != "tree":
         monkeypatch.setattr(experts4bit_qlora, "__file__", "/x/site-packages/experts4bit_qlora/__init__.py")
-    monkeypatch.setattr(ofp_common, "exact_available", lambda: broken != "exact")
-    monkeypatch.setattr(ofp_common, "release_priced", lambda: broken != "price")
     for k in [k for k in os.environ if k.startswith(("E4B_", "GNF4_", "NF4_QLORA_"))]:
         monkeypatch.delenv(k)
     monkeypatch.setenv("E4B_SHA", e4b)

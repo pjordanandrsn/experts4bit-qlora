@@ -15,7 +15,7 @@ import json
 import ofp_common as C
 
 CYCLE = 16
-WHERE_ARMS = ("stock_full", "stock_exact", "lm1")
+WHERE_ARMS = ("stock_full", "lm1")
 
 
 def split_wall(intervals, wall_s):
@@ -86,11 +86,10 @@ def main(argv=None):
     rows = [C.P.encode(tok, ex) for ex in data]
     plan = C.P.micro_batches(rows, a.cycle)
     opt = C.optimizer([q for q in model.parameters() if q.requires_grad], a.smoke)
-    arms, missing = C.arms_here(WHERE_ARMS)
     shapes = {"fixture": plan[5 % len(plan)], "packed": C.packed(rows, a.packed_row, C.P.ACCUM)}
     out = {"script": "ofp_sustain", "smoke": a.smoke, "versions": C.versions(a.revision), "data_sha256": sha,
-           "cycle": a.cycle, "unavailable": missing}
-    out["where"] = where(model, shapes, pad_id, dev, handles, opt, arms, 2)      # first: the adapters are still the load's
+           "cycle": a.cycle}
+    out["where"] = where(model, shapes, pad_id, dev, handles, opt, WHERE_ARMS, 2)      # first: the adapters are still the load's
     for r in out["where"]:
         r["binding"] = C.binding_error(r, not a.smoke)
     C.dump(a.outdir, "sustain.json", out)

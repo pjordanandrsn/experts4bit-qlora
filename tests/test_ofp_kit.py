@@ -29,7 +29,7 @@ OURS = OOM.format("2.50", "26.10", "412.00 MiB")
 def counters(arm, n=48, m=4):
     """The raw counters of a healthy step of ``arm`` on a card."""
     major, split = arm.startswith("lm"), arm == "lm4"
-    by = {"sync": n, "prefetch": n - 1} if major else {"sync": 2 * n * m - 1} if arm == "stock_full" else {"routed": 2 * n * m}
+    by = {"sync": n, "prefetch": n - 1} if major else {"sync": 2 * n * m - 1}
     return {"arm": arm, "layers": n, "micro_batches": m, "by_policy": by, "bpf": {"consumed": n - 1 if major else 0},
             "xmb": {"dispatches": 2 * n * split, "micro_batches": 2 * n * m * split}, "loss": 1.25}
 
@@ -103,7 +103,7 @@ def test_q1_memory_and_binding():
             rec = long_record()
             rec["long"][i][key] = x
             assert mem(rec) == "UNTESTED" and R.q1_sustained(rec)["verdict"] == "HOLDS", (i, key, x)
-    for arm in ("lm4", "stock_full", "stock_exact"):                # one step that ran as another arm, and the script said so
+    for arm in ("lm4", "stock_full"):                               # one step that ran as another arm, and the script said so
         for cut in (480, 32):
             rec = long_record()
             rec["binding"] = [as_arm(rec["long"][20], arm)]
@@ -116,14 +116,16 @@ def test_q1_memory_and_binding():
 
 def test_q1_where_leaves_out_rows_that_were_not_their_arm():
     row = {"shape": "packed", "kind": "timed", "staged_bytes": 100, "binding": None}
-    rows = [{**row, **counters("stock_full"), "wall_s": 4.0}, {**row, **counters("stock_exact"), "wall_s": 3.0, "staged_bytes": 40}]
-    wrong = {**rows[1], "by_policy": {"routed": 383, "sync": 1}}
+    rows = [{**row, **counters("stock_full"), "wall_s": 4.0}, {**row, **counters("lm1"), "wall_s": 3.0, "staged_bytes": 40}]
+    wrong = {**rows[1], "by_policy": {"sync": 95}}
     wrong["binding"] = C.binding_error(wrong, True)
-    assert R.q1_where({"where": rows})["packed"]["exact_over_full"] == {"wall_s": 0.75, "staged_bytes": 0.4}
-    for kw in (wrong, {**wrong, "binding": None}, {"binding": "stock_exact: copies by policy"}, {"binding": True}, {"xmb": None}, {"loss": NAN},
+    blank = dict.fromkeys(R.SPLIT)
+    assert R.q1_where({"where": rows}) == {"packed": {"stock_full": {"wall_s": 4.0, "staged_bytes": 100, "n": 1, **blank},
+                                                      "lm1": {"wall_s": 3.0, "staged_bytes": 40, "n": 1, **blank}}, "dropped": []}
+    for kw in (wrong, {**wrong, "binding": None}, {"binding": "lm1: copies by policy"}, {"binding": True}, {"xmb": None}, {"loss": NAN},
                {"wall_s": NAN}, {"wall_s": -1.0}):
         t = R.q1_where({"where": rows + [{**rows[1], "wall_s": 99.0, **kw}]})
-        assert t["packed"]["exact_over_full"]["wall_s"] == 0.75 and len(t["dropped"]) == 1
+        assert t["packed"]["lm1"]["wall_s"] == 3.0 and len(t["dropped"]) == 1
     assert len(R.q1_where({"where": [{k: v for k, v in rows[0].items() if k != "binding"}]})["dropped"]) == 1
     split = {"kernel_s": 1.0, "copy_only_s": 1.0, "idle_s": 0.0}
     prof = {**rows[0], "kind": "profiled", **split}
@@ -133,16 +135,16 @@ def test_q1_where_leaves_out_rows_that_were_not_their_arm():
         t = R.q1_where({"where": rows + [r]})
         assert len(t["dropped"]) == 1 and t["packed"]["stock_full"]["n"] == 1, r
     assert R.q1_where({"where": "x"}) == {"dropped": []} == R.q1_where(None)
-    # a wrong exact-row row never voids the long run, which it does not enter
+    # a wrong row here never voids the long run, which it does not enter
     assert R.reduce({"sustain": {**long_record(), "where": [{**wrong, "wall_s": 1.0}]}})["gate"]["S"] == "OK"
 
 
 def peak_record(peak=None, **kw):
-    """The twelve registered cells and the exact-row ones, with the registered estimates. All peak at ``peak``; by default at 8 GB,
-    below every estimate, but for the last cell, lm4 at 4,096 tokens, whose 10 GB only ``shipped`` is short of."""
+    """The twelve registered cells, with the registered estimates. All peak at ``peak``; by default at 8 GB, below every estimate, but
+    for the last cell, lm4 at 4,096 tokens, whose 10 GB only ``shipped`` is short of, at either price."""
     cells = []
     for t in R.P_TOKENS:
-        for a in ("stock_full", "stock_exact", "lm1", "lm4"):
+        for a in R.P_ARMS:
             x = peak or (10 * GB if (a, t) == ("lm4", 4096) else 8 * GB)
             cells.append({"arm": a, "row_tokens": t // 2, "tokens": t, "estimate": R.frozen(a, t), "binding": None,
                           "measured": {**counters(a), "peak_requested": x, "peak_alloc": x + 10 ** 7, "peak_reserved": x + 10 ** 8}})
@@ -158,35 +160,56 @@ def p_gate(rec):
     return R.reduce({"peak": rec})["gate"]["P"]
 
 
-ALL = dict.fromkeys(("shipped", "terms", "group"))
+ALL = dict.fromkeys(("shipped", "terms", "group", "shipped_2319", "terms_2319", "group_2319"))
+SHIPPED_SHORT = {k: "SHORT" if k.startswith("shipped") else "COVERS" for k in ALL}
 
 
 def test_q2_peak():
-    assert verdicts(peak_record()) == {"shipped": "SHORT", "terms": "COVERS", "group": "COVERS"} and p_gate(peak_record()) == "OK"
+    assert tuple(ALL) == R.ESTIMATES and verdicts(peak_record()) == SHIPPED_SHORT and p_gate(peak_record()) == "OK"
     rec = peak_record(peak=8 * GB)
-    assert verdicts(rec) == dict.fromkeys(ALL, "COVERS")
-    m, e = rec["cells"][-1]["measured"], R.frozen("lm4", 4096)
-    for n, short in (("shipped", {"shipped"}), ("terms", {"shipped", "terms"}), ("group", set(ALL))):
+    assert verdicts(rec) == dict.fromkeys(ALL, "COVERS") and all(len(R.q2_peak(rec)[n]["margin_bytes"]) == 12 for n in ALL)
+    m, e = rec["cells"][-1]["measured"], R.graded("lm4", 4096)
+    rising = sorted(ALL, key=e.get)
+    assert rising == ["shipped_2319", "shipped", "terms_2319", "terms", "group_2319", "group"] and len(set(e.values())) == 6
+    for i, n in enumerate(rising):
         for over in (0, 1):                                                     # equal is covered; one byte more in one cell is short
             m.update(peak_requested=e[n] + over, peak_alloc=e[n] + 2, peak_reserved=e[n] + 2)
             got = {k for k, v in verdicts(rec).items() if v == "SHORT"}
-            assert got == (short if over else short - {n}) and p_gate(rec) == "OK"
+            assert got == set(rising[:i + over]) and p_gate(rec) == "OK"
     assert R.q2_peak(rec)["shipped"]["short"] == ["lm4@4096"] and R.q2_peak(rec)["group"]["margin_bytes"]["lm4@4096"] == -1
 
 
-def test_q2_only_the_registered_cells_decide():
+def test_the_two_prices_part_only_where_the_plan_says():
+    """A peak between them turns the lower one's verdict alone, in the stock loop too; everywhere else they are one number."""
+    apart = {}
+    for a in R.P_ARMS:
+        for t in R.P_TOKENS:
+            e = R.graded(a, t)
+            assert {n: e[n] for n in R.MAIN} == R.frozen(a, t)
+            apart.update({(a, t, n): e[n] - e[n + "_2319"] for n in R.MAIN if e[n] != e[n + "_2319"]})
+    one = 201_326_592
+    assert apart == {("lm4", 2048, "group"): 2 * one, ("lm4", 4096, "group"): 4 * one, ("lm1", 4096, "group"): one, ("stock_full", 4096, "group"): one,
+                     **{(a, 4096, n): one for a in R.P_ARMS for n in ("shipped", "terms")}}
     rec = peak_record(peak=8 * GB)
-    for c in rec["cells"]:
-        if c["arm"] == "stock_exact":
-            c["measured"].update(dict.fromkeys(("peak_requested", "peak_alloc", "peak_reserved"), 20 * GB))
-    assert verdicts(rec) == dict.fromkeys(ALL, "COVERS") and p_gate(rec) == "OK"            # REPORTING: no verdict moves
-    assert R.q2_peak(rec)["reporting"] == {f"stock_exact@{t}": R.FROZEN[t][0] - 20 * GB for t in R.P_TOKENS}
-    rec["cells"][1]["binding"] = as_arm(rec["cells"][1]["measured"], "stock_full")
-    assert p_gate(rec) == "OK" and R.q2_peak(rec)["reporting"]["stock_exact@512"].startswith("stock_exact: copies")
-    without = {**rec, "cells": [c for c in rec["cells"] if c["arm"] != "stock_exact"]}
-    assert verdicts(without) == dict.fromkeys(ALL, "COVERS") and p_gate(without) == "OK"
-    for drop in range(12):                                                                  # every registered cell is needed
-        r = {**without, "cells": without["cells"][:drop] + without["cells"][drop + 1:]}
+    c = next(c for c in rec["cells"] if (c["arm"], c["tokens"]) == ("stock_full", 4096))
+    x = R.frozen("stock_full", 4096)["shipped"] - 1
+    c["measured"].update(peak_requested=x, peak_alloc=x, peak_reserved=x)
+    v = R.q2_peak(rec)
+    assert verdicts(rec) == {n: "SHORT" if n.endswith("_2319") else "COVERS" for n in ALL} and v["shipped"]["margin_bytes"]["stock_full@4096"] == 1
+    assert v["shipped_2319"]["short"] == ["stock_full@4096"] and v["shipped_2319"]["margin_bytes"]["stock_full@4096"] == 1 - one
+
+
+def test_the_box_must_compute_mains_table():
+    """A cell priced as #2319 prices it is not the registered estimate, though it is one of the six."""
+    rec = peak_record(peak=8 * GB)
+    rec["cells"][-1]["estimate"] = R.frozen("lm4", 4096, R.FROZEN_2319)
+    assert verdicts(rec) == dict.fromkeys(ALL, "UNTESTED") and "registered" in p_gate(rec)
+
+
+def test_q2_every_registered_cell_is_needed():
+    rec = peak_record(peak=8 * GB)
+    for drop in range(12):
+        r = {**rec, "cells": rec["cells"][:drop] + rec["cells"][drop + 1:]}
         assert verdicts(r) == dict.fromkeys(ALL, "UNTESTED") and "missing" in p_gate(r)
 
 
@@ -227,7 +250,7 @@ def _only(key, value):
     *(_measured(loss=x) for x in (NAN, INF, -1.0, None, "1.2", True)), lambda r: r["cells"][-1]["measured"].pop("loss"),
     *(_measured(**{k: x}) for k in ("layers", "micro_batches", "by_policy", "bpf", "xmb") for x in (None, "x", 0, NAN)),
     *(_cell(binding=x) for x in (True, 5, {}, [], "", "lm4: copies by policy {}")),                     # stated, and the counters disagree
-    *(_measured(**counters(a)) for a in ("lm1", "stock_full", "stock_exact")),                          # another arm's whole reading
+    *(_measured(**counters(a)) for a in ("lm1", "stock_full")),                                         # another arm's whole reading
     _measured(xmb=counters("lm1")["xmb"]), _measured(xmb={"dispatches": 96.0, "micro_batches": 384}), _measured(by_policy={"sync": 380}), _measured(bpf={"consumed": 0}), _measured(layers=47),
     _measured(**{**counters("lm1", m=1), "arm": "lm4"}), _measured(**counters("lm4", m=3)), _measured(**counters("lm4", n=36)),
     _cell(skipped="after an out-of-memory error"), _cell(oom=None), _cell(oom=OURS), _cell(oom=""), _only("oom", None), _only("oom", " "), _only("oom", True),
@@ -238,18 +261,16 @@ def _only(key, value):
     lambda r: r["cells"].append("x"), lambda r: r.pop("device_total"), lambda r: r.update(device_total=NAN), lambda r: r.pop("smoke"),
     lambda r: r.update(smoke=True)])
 def test_q2_a_damaged_cell_is_unread(damage):
-    """Neither COVERS nor SHORT, for any of the three estimates, and the box does not go on."""
+    """Neither COVERS nor SHORT, for any of the six estimates, and the box does not go on."""
     rec = peak_record(peak=8 * GB)
     damage(rec)
     assert verdicts(rec) == dict.fromkeys(ALL, "UNTESTED") and p_gate(rec).startswith("INCOMPLETE")
 
 
-@pytest.mark.parametrize("arm", ["lm4", "stock_exact"])
-def test_q2_a_cell_recorded_twice_is_named(arm):
+def test_q2_a_cell_recorded_twice_is_named():
     rec = peak_record(peak=8 * GB)
-    rec["cells"].append(dict(next(c for c in rec["cells"] if c["arm"] == arm and c["tokens"] == 4096)))
-    v = R.q2_peak(rec)
-    assert {**v["unread"], **v["reporting"]}[f"{arm}@4096"] == "recorded 2 times"
+    rec["cells"].append(dict(rec["cells"][-1]))
+    assert R.q2_peak(rec)["unread"] == {"lm4@4096": "recorded 2 times"}
 
 
 @pytest.mark.parametrize("x", [NAN, INF, -INF, 0, -1, True, None, "9", 9e9])
@@ -258,7 +279,7 @@ def test_an_estimate_that_is_not_the_registered_one_reads_nothing(x):
     def unread(rec):
         return verdicts(rec) == dict.fromkeys(ALL, "UNTESTED") and p_gate(rec).startswith("INCOMPLETE") and "registered" in p_gate(rec)
     for i in (0, -1, -2):
-        for n in ALL:
+        for n in R.MAIN:
             for y in (x, peak_record()["cells"][i]["estimate"][n] + 1):
                 rec = peak_record()                                             # one whose last cell is short, were it read
                 rec["cells"][i]["estimate"][n] = y
@@ -269,15 +290,6 @@ def test_an_estimate_that_is_not_the_registered_one_reads_nothing(x):
             assert unread(rec), (i, whole)
         rec["cells"][i].pop("estimate")
         assert unread(rec)
-
-
-@pytest.mark.parametrize("kw", [{"estimate": "bad"}, {"estimate": None}, {"tokens": "4096"}, {"tokens": None}, {"arm": None}, {"measured": "x"},
-                                {"oom": None}, {"row_tokens": "2048"}, {"binding": True}, {"binding": "stock_exact: copies"}, {"measured": {}}])
-def test_q2_a_damaged_reporting_cell_moves_no_verdict(kw):
-    rec = peak_record(peak=8 * GB)
-    rec["cells"][-3].update(kw)
-    v = R.q2_peak(rec)
-    assert verdicts(rec) == dict.fromkeys(ALL, "COVERS") and p_gate(rec) == "OK" and type(v["reporting"]["stock_exact@4096"]) is str
 
 
 def test_q2_an_out_of_memory_error_ends_the_part():
@@ -303,12 +315,12 @@ def test_q2_an_out_of_memory_error_ends_the_part():
         r = rec(["oom", "skip"])                                 # the error must be a known cell's, in the script's own list
         damage(r["cells"])
         assert p_gate(r).startswith("INCOMPLETE") and verdicts(r) == dict.fromkeys(ALL, "UNTESTED")
-    r = rec(["oom", "skip"])                                     # the same without #2319: no exact-row cells, and none missing
-    r["cells"] = [c for c in r["cells"] if c["arm"] != "stock_exact"]
-    assert p_gate(r) == "OK" and verdicts(r)["shipped"] == "SHORT"
-    r = rec(["read", "read", "skip"])                            # a made-up error on a measured reporting cell admits no skipped one
+    r = rec(["read", "read", "skip"])                            # a made-up error on a measured cell admits no skipped one
     r["cells"][-3]["oom"] = None
     assert p_gate(r).startswith("INCOMPLETE") and verdicts(r) == dict.fromkeys(ALL, "UNTESTED")
+
+
+LEFT = {k: "SHORT" if k.startswith("shipped") else "UNTESTED" for k in ALL}
 
 
 def test_q2_out_of_memory():
@@ -321,7 +333,7 @@ def test_q2_out_of_memory():
     assert verdicts(rec(OURS)) == dict.fromkeys(ALL, "SHORT") and p_gate(rec(OURS)) == "OK"         # 28.6 GiB asked for
     assert R.q2_peak(rec(OURS))["shipped"]["short"] == ["lm4@4096 (out of memory)"]
     scraps = rec(OOM.format("2.50", "9.50", "16.50 GiB"))                                          # 12 GiB asked for, the rest in scraps
-    assert verdicts(scraps) == {"shipped": "SHORT", "terms": "UNTESTED", "group": "UNTESTED"} and p_gate(scraps) == "OK"
+    assert verdicts(scraps) == LEFT and p_gate(scraps) == "OK"
     assert R.q2_peak(scraps)["terms"]["unread"] == ["lm4@4096"]
     others = OOM.format("2.00", "10.00", "1.00 GiB").replace("Including", "Process 77 has 14.62 GiB memory in use. Including")
     other_card = [OURS.replace("29.80 GiB", x) for x in ("79.00 GiB", "23.52 GiB", "29.82 GiB", "29.78 GiB", "29.80 MiB")]
@@ -339,11 +351,11 @@ def test_q2_out_of_memory():
 
 def test_what_a_whole_part_leaves_untested():
     """Out of memory at 12 GiB asked for, 18.5 GiB in scraps: ``shipped`` is SHORT and stands, the part is whole, and a rerun may fill
-    only the two estimates above that."""
+    only the estimates above that, at either price."""
     rec = peak_record(peak=8 * GB)
     del rec["cells"][-1]["measured"], rec["cells"][-1]["binding"]
     rec["cells"][-1]["oom"] = OOM.format("2.00", "10.00", "18.50 GiB")
-    assert verdicts(rec) == {"shipped": "SHORT", "terms": "UNTESTED", "group": "UNTESTED"} and p_gate(rec) == "OK"
+    assert verdicts(rec) == LEFT and p_gate(rec) == "OK"
 
 
 def test_the_allocators_message():
@@ -361,11 +373,11 @@ def test_the_allocators_message():
         assert 0.5 * total < held < 1.2 * total and not R.oom_bytes(text[:200], total) and not R.oom_bytes(text, 2 * total), text
 
 
-@pytest.mark.parametrize("ran", ["stock_full", "stock_exact", "lm1", "lm4"])
+@pytest.mark.parametrize("ran", ["stock_full", "lm1", "lm4"])
 def test_a_cell_that_was_another_arm_voids_the_part(ran):
     """Whatever arm ran in its place, lm1 for lm4 included; and saying nothing of it is a record nobody can read."""
-    for i, c in enumerate(peak_record()["cells"][:4]):
-        if c["arm"] in (ran, "stock_exact"):
+    for i, c in enumerate(peak_record()["cells"][:3]):
+        if c["arm"] == ran:
             continue
         rec = peak_record()
         rec["cells"][i]["binding"] = as_arm(rec["cells"][i]["measured"], ran)
@@ -395,17 +407,13 @@ def test_a_binding_error_is_void_whatever_else_is_unread():
         v = R.q2_peak(part(*harm))
         assert {v[n]["verdict"] for n in ALL} == {"VOID"} and "grouped expert calls" in v["shipped"]["why"][0]
         assert p_gate(part(*harm)).startswith("VOID")
-    for harm in (lambda r: r.update(smoke=True), lambda r: r.update(cells=None), lambda r: r["cells"][2].update(binding=None),
-                 lambda r: r["cells"][2].update(tokens=1024 + 1)):      # no card record, or no binding error of a registered cell
+    for harm in (lambda r: r.update(smoke=True), lambda r: r.update(cells=None), lambda r: r["cells"][1].update(binding=None),
+                 lambda r: r["cells"][1].update(tokens=1024 + 1)):      # no card record, or no binding error of a registered cell
         assert verdicts(part(harm)) == dict.fromkeys(ALL, "UNTESTED")
     for i, c in enumerate(peak_record()["cells"]):              # each of the twelve, beside a record with no card size
-        if c["arm"] != "stock_exact":
-            rec = peak_record()
-            rec["cells"][i]["binding"] = as_arm(rec["cells"][i]["measured"], "lm1" if c["arm"] == "lm4" else "lm4")
-            assert verdicts({**rec, "device_total": None}) == dict.fromkeys(ALL, "VOID"), (c["arm"], c["tokens"])
-    exact = peak_record()                                       # and the REPORTING arm's error stays out of the verdict
-    exact["cells"][1]["binding"] = as_arm(exact["cells"][1]["measured"], "stock_full")
-    assert verdicts(exact)["shipped"] == "SHORT" and p_gate(exact) == "OK"
+        rec = peak_record()
+        rec["cells"][i]["binding"] = as_arm(rec["cells"][i]["measured"], "lm1" if c["arm"] == "lm4" else "lm4")
+        assert verdicts({**rec, "device_total": None}) == dict.fromkeys(ALL, "VOID"), (c["arm"], c["tokens"])
 
     def run(*harm):
         rec = long_record()
@@ -426,34 +434,49 @@ def test_the_registered_estimates():
     text = open(os.path.join(OFP, "OFP-PREREG.md")).read()
     rows = {int(m[0].replace(",", "")): m[1:] for m in re.findall(r"^\| ([\d,]+) \| ([\d.]+) \| ([\d.]+) \| ([\d.]+) \|$", text, re.M)}
     assert rows == {t: tuple(f"{x / 1e9:.3f}" for x in v) for t, v in R.FROZEN.items()}
+    gb = {n: f"{x / 1e9:.3f}" for n, x in R.graded("lm4", 4096).items()}
+    said = " ".join(text.split())                               # the second table, in words
+    assert f"`shipped_2319` is {gb['shipped_2319']} and `terms_2319` {gb['terms_2319']} (each 201,326,592 B lower)" in said
+    assert (f"`group_2319` for `lm4` is {gb['group_2319']} there (805,306,368 B lower) and {R.graded('lm4', 2048)['group_2319'] / 1e9:.3f} at 2,048 "
+            "(402,653,184 B lower)") in said
     setting = re.search(r"CUBLAS_WORKSPACE_CONFIG=(\S+)", open(os.path.join(OFP, "ofp_run.sh")).read()).group(1)
     assert setting == ":4096:8" and f"`CUBLAS_WORKSPACE_CONFIG={setting}`" in text
 
 
-def test_the_estimator_reads_the_boxs_setting(monkeypatch):
+#: the padded columns of the bucketed path, as main prices them and as #2319 does where the kernel frees the output gradient first
+WIDTH = {"FROZEN": lambda h, fo, i: max(fo + 2 * h, h + 2 * i), "FROZEN_2319": lambda h, fo, i: max(h + fo, i + h, 2 * h, 2 * i)}
+
+
+@pytest.mark.parametrize("table", list(WIDTH))
+def test_where_each_table_comes_from(monkeypatch, table):
+    """Both tables are this estimator's, at main's price and at #2319's, whichever of the two is installed; and the first reads the
+    box's setting."""
     pytest.importorskip("transformers")
     from transformers import AutoConfig
 
+    from experts4bit_qlora import recipe
     from experts4bit_qlora.arch.topology import describe_moe
     import ofp_peak
+    whole = recipe.grouped_nf4_padded_width
+    monkeypatch.setattr(recipe, "grouped_nf4_padded_width", lambda *, hidden, first_out, intermediate, bucketed: (
+        WIDTH[table](hidden, first_out, intermediate), "as registered") if bucketed else whole(
+        hidden=hidden, first_out=first_out, intermediate=intermediate, bucketed=False))
     topo = describe_moe(AutoConfig.from_pretrained(os.path.join(ROOT, "tests", "fixtures", "topology_controls", "qwen3-30b-a3b")))
     kw = {"cc": (12, 0), "torch_version": "2.8.0"}
     monkeypatch.setenv("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
     for k in ("NF4_QLORA_COMPACT_BUCKETS", "NF4_QLORA_PAD_BUCKETS_LADDER"):
         monkeypatch.delenv(k, raising=False)
     ofp_peak._ESTIMATES.clear()
-    assert ofp_peak.predict(topo, 512, "lm1", **kw) == R.frozen("lm1", 512)
-    # what the plan says of the kernel: the registered figure with 0.52.0 priced, this much more without
-    for tokens, more in ((2048, (0, 0, 402_653_184)), (4096, (201_326_592, 201_326_592, 805_306_368))):
-        more = dict(zip(("shipped", "terms", "group"), (0, 0, 0) if C.release_priced() else more))
-        assert ofp_peak.predict(topo, tokens, "lm4", **kw) == {k: v + more[k] for k, v in R.frozen("lm4", tokens).items()}
+    for tokens in R.P_TOKENS:
+        for arm in R.P_ARMS:
+            assert ofp_peak.predict(topo, tokens, arm, **kw) == R.frozen(arm, tokens, getattr(R, table)), (arm, tokens)
     monkeypatch.delenv("CUBLAS_WORKSPACE_CONFIG")
     ofp_peak._ESTIMATES.clear()
     assert R.FROZEN[512][0] - ofp_peak.predict(topo, 512, "stock_full", **kw)["shipped"] == 50_069_504
 
 
 def test_the_early_check_prices_this_card_in_every_cell(monkeypatch, capsys):
-    """``ofp_peak.check`` asks for this card's and this torch's estimate of each of the sixteen cells, and one byte in one of them stops it."""
+    """``ofp_peak.check`` asks for this card's and this torch's estimate of each of the twelve cells, and one byte in one of them stops it."""
     torch = pytest.importorskip("torch")
     pytest.importorskip("transformers")
     import ofp_peak
@@ -468,9 +491,9 @@ def test_the_early_check_prices_this_card_in_every_cell(monkeypatch, capsys):
     model = os.path.join(ROOT, "tests", "fixtures", "topology_controls", "qwen3-30b-a3b")
     ofp_peak.check(model)
     cells = [(a, t) for t in R.P_TOKENS for a in C.ARMS]
-    assert asked == [(a, t, (7, 5), "2.8.0+made.up", 48) for a, t in cells] and "as registered, 16 cells" in capsys.readouterr().out
+    assert asked == [(a, t, (7, 5), "2.8.0+made.up", 48) for a, t in cells] and "as registered, 12 cells" in capsys.readouterr().out
     for off in cells:
-        with pytest.raises(SystemExit, match=f'OFP REFUSED: 1 of 16 cells .*"{off[0]}@{off[1]}": {{"group": 1}}'):
+        with pytest.raises(SystemExit, match=f'OFP REFUSED: 1 of 12 cells .*"{off[0]}@{off[1]}": {{"group": 1}}'):
             ofp_peak.check(model)
 
 
@@ -509,8 +532,6 @@ def test_binding():
     assert bound("stock_full", {"sync": 380}) and bound("stock_full", {"sync": 381})
     for by in ({"sync": 379}, {"sync": 385}, {"sync": 380, "routed": 1}, {"sync": 192, "prefetch": 188}, {}, {"routed": 380}):
         assert not bound("stock_full", by), by
-    assert bound("stock_exact", {"routed": 380}) and not bound("stock_exact", {"routed": 1, "sync": 383})
-    assert not bound("stock_exact", {"sync": 380}) and not bound("stock_exact", {"routed": 191}) and not bound("stock_exact", {})
     assert not bound("stock_full", {"sync": 380}, consumed=47)
 
 
@@ -523,7 +544,7 @@ def test_binding_tells_the_arms_apart():
         assert "grouped expert calls" in C.binding_error({**counters(ran), "arm": name}, False)
     for n, m in ((96, 383), (95, 384), (48, 192), (192, 384), (0, 384)):          # a recompute missing, or groups of two
         assert C.binding_error({**counters("lm4"), "xmb": {"dispatches": n, "micro_batches": m}}, True)
-    assert R.SHAPE == (48, C.P.ACCUM) and R.GROUP == {a: (group if loop == "layer_major" else 0) for a, (loop, group, _) in C.ARMS.items()}
+    assert R.SHAPE == (48, C.P.ACCUM) and R.GROUP == {a: (group if loop == "layer_major" else 0) for a, (loop, group) in C.ARMS.items()}
 
 
 def test_grouped_calls_against_committed_records():
@@ -552,25 +573,9 @@ def test_binding_against_committed_records(lane):
     assert n == {"bpfx": 136, "off": 136}
 
 
-def test_release_priced(monkeypatch):
-    recipe = pytest.importorskip("experts4bit_qlora.recipe")
-    for x, want in ((lambda: True, True), (lambda: False, False), (lambda: None, False)):
-        monkeypatch.setattr(recipe, "_compact_grad_released", x, raising=False)
-        assert C.release_priced() is want
-    monkeypatch.delattr(recipe, "_compact_grad_released")
-    assert C.release_priced() is False                           # a package from before #2319
-
-
-def test_levers_and_arms(monkeypatch):
+def test_levers():
     assert C.refuse_levers({"E4B_BACKWARD_PREFETCH": "0", "E4B_OFFLOAD_STATS": "1", "PATH": ""}) == ["E4B_BACKWARD_PREFETCH"]
-    monkeypatch.setenv(C.EXACT, "1")
-    with C.arm_env("stock_full"):
-        assert os.environ[C.EXACT] == "0"
-    with C.arm_env("stock_exact"):
-        assert C.EXACT not in os.environ
-    assert os.environ[C.EXACT] == "1"
-    monkeypatch.setattr(C, "exact_available", lambda: False)
-    assert C.arms_here(("stock_full", "stock_exact")) == (["stock_full"], ["stock_exact"])
+    assert C.refuse_levers({"E4B_TRAIN_EXACT_ROWS": "0"}) and set(ofp_sustain.WHERE_ARMS) < set(C.ARMS)
 
 
 def test_the_box_runs_the_registered_sizes():
@@ -580,7 +585,7 @@ def test_the_box_runs_the_registered_sizes():
     run, long = (open(os.path.join(OFP, f)).read() for f in ("ofp_run.sh", "ofp_sustain.py"))
     assert not re.search(r"--(rows|steps|cycle|packed-row|smoke)\b", run)
     assert tuple(R.MB_ROWS * r for r in ofp_peak.ROW_TOKENS) == R.P_TOKENS and C.P.MB_ROWS == R.MB_ROWS
-    assert set(R.P_ARMS) == set(ofp_peak.PEAK_ARMS) - {"stock_exact"} and ofp_sustain.CYCLE == R.LONG_CYCLE
+    assert R.P_ARMS == tuple(C.ARMS) and ofp_sustain.CYCLE == R.LONG_CYCLE
     assert f'"--steps", type=int, default={R.LONG_STEPS})' in long
 
 

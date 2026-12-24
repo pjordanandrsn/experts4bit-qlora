@@ -92,8 +92,6 @@ assert torch.__version__ == "2.8.0+cu128", torch.__version__
 import experts4bit_qlora
 assert "site-packages" in experts4bit_qlora.__file__, f"not the installed package: {experts4bit_qlora.__file__}"
 import ofp_common as C
-assert C.exact_available(), "this e4b has no exact-row staging (#2319)"
-assert C.release_priced(), "this e4b does not price the gradient this gnf4 releases earlier (#2319): not the registered estimates"
 from experts4bit_qlora.engines import index_cache, offload
 assert offload.BPF_ENV == "E4B_BACKWARD_PREFETCH" and index_cache.ENV == "E4B_BACKWARD_INDEX_CACHE"
 assert not C.refuse_levers(), C.refuse_levers()

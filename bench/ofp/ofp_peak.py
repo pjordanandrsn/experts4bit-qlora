@@ -16,10 +16,9 @@ import argparse
 import json
 
 import ofp_common as C
-from ofp_reduce import P_TOKENS, frozen
+from ofp_reduce import P_ARMS, P_TOKENS, frozen
 
 ROW_TOKENS = (256, 512, 1024, 2048)
-PEAK_ARMS = ("stock_full", "stock_exact", "lm1", "lm4")
 _ESTIMATES = {}
 
 
@@ -39,7 +38,7 @@ def predict(topology, tokens, arm, accum=C.P.ACCUM, cc=None, torch_version=None,
             raise SystemExit(f"OFP REFUSED: the estimator refused the setup: {f.refusals}")
         _ESTIMATES[key] = f
         return f
-    loop, group, _ = C.ARMS[arm]
+    loop, group = C.ARMS[arm]
     group = min(group, accum)
     shipped = est(tokens)
     layer = next(i.bytes for i in shipped.items if i.name == "frozen expert stacks, one layer staged")
@@ -53,10 +52,10 @@ def predict(topology, tokens, arm, accum=C.P.ACCUM, cc=None, torch_version=None,
 
 
 def off_table(topology, cc, torch_version):
-    """The registered cells, the exact-row ones included, whose estimates this install does not compute, with the difference in bytes."""
+    """The registered cells whose estimates this install does not compute, with the difference in bytes."""
     out = {}
     for tokens in P_TOKENS:
-        for arm in PEAK_ARMS:
+        for arm in P_ARMS:
             got, want = predict(topology, tokens, arm, cc=cc, torch_version=torch_version), frozen(arm, tokens)
             if got != want:
                 out[f"{arm}@{tokens}"] = {k: got[k] - v for k, v in want.items() if got[k] != v}
@@ -72,8 +71,8 @@ def check(model_dir):
     from experts4bit_qlora.arch.topology import describe_moe
     wrong = off_table(describe_moe(AutoConfig.from_pretrained(model_dir)), tuple(torch.cuda.get_device_capability(0)), torch.__version__)
     if wrong:
-        raise SystemExit(f"OFP REFUSED: {len(wrong)} of {len(P_TOKENS) * len(PEAK_ARMS)} cells off the registered estimates, bytes: {json.dumps(wrong)}")
-    print(f"OFP_ESTIMATES as registered, {len(P_TOKENS) * len(PEAK_ARMS)} cells", flush=True)
+        raise SystemExit(f"OFP REFUSED: {len(wrong)} of {len(P_TOKENS) * len(P_ARMS)} cells off the registered estimates, bytes: {json.dumps(wrong)}")
+    print(f"OFP_ESTIMATES as registered, {len(P_TOKENS) * len(P_ARMS)} cells", flush=True)
 
 
 def main(argv=None):
@@ -101,18 +100,17 @@ def main(argv=None):
     enc = [C.P.encode(tok, ex) for ex in data]
     params = [q for q in model.parameters() if q.requires_grad]
     opt = C.optimizer(params, a.smoke)
-    arms, missing = C.arms_here(PEAK_ARMS)
     out = {"script": "ofp_peak", "smoke": a.smoke, "versions": C.versions(a.revision), "data_sha256": sha, "cells": [],
-           "unavailable": missing, "device_total": None if a.smoke else torch.cuda.get_device_properties(0).total_memory}
+           "device_total": None if a.smoke else torch.cuda.get_device_properties(0).total_memory}
     first = [C.P.pad(mb, pad_id, dev) for mb in C.packed(enc, min(a.rows), C.P.ACCUM)]
-    for arm in arms:                        # the optimizer's state, both guards and every lazy workspace, before any cell
+    for arm in P_ARMS:                      # the optimizer's state, both guards and every lazy workspace, before any cell
         C.step(model, first, arm, handles, opt)
     dead = False
     for row in sorted(a.rows):
         mbs = C.packed(enc, row, C.P.ACCUM)
         batches = [C.P.pad(mb, pad_id, dev) for mb in mbs]
         tokens = max(C.tokens_of(mbs))
-        for arm in arms:
+        for arm in P_ARMS:
             cell = {"arm": arm, "row_tokens": row, "tokens": tokens,
                     "estimate": predict(topo, tokens, arm, cc=cc, torch_version=torch.__version__, smoke=a.smoke)}
             if dead:

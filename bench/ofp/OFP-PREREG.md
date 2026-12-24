@@ -1,15 +1,14 @@
 # Lane OFP: offloaded training past the short run, and the memory estimate against it
 
 **Status: draft for review; no box has run.** It becomes the registration when the maintainer pushes it to `registration/ofp`.
-Base: experts4bit-qlora `main` at `99e470bf7cbd5f3462516efa9c3db7183d432d5b`. The box installs a later head: this lane plus #2319 once
-that is merged (see Runs). Cheapest part first: P takes minutes, S about half an hour.
+Base: experts4bit-qlora `main` at `d793b6890e98899002ea5109e4c10ab01c199a81`, whose package tree is the one the box installs (see Runs). Cheapest part first: P takes minutes, S about half an hour.
 
 ## Questions
 
 1. **Peak (part P, `ofp_peak.py`).** Does `estimate_qlora_footprint` cover the peak of an offloaded training step on packed
    rows, for the stock accumulation loop and for `layer_major_step` at `moe_group` 1 and 4?
 2. **Sustained (part S, `ofp_sustain.py`).** Does the shipped offloaded layer-major step hold its time over 480 steps, and
-   where does a step's time go, with and without exact-row staging (#2319)?
+   where does a step's time go?
 3. **Cold start (part C, `ofp_cold.py`).** What do the first steps and first tokens cost, and how much of that could an
    expert-cache warm-up remove?
 4. **Linear attention (part G, `ofp_gdn.py`, #2244).** What share of Qwen3.6's time is in its Gated DeltaNet layers?
@@ -51,12 +50,16 @@ process environment is not a fresh shell's: `ofp_run.sh` sets `CUBLAS_WORKSPACE_
 `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`, as BIX's and BXS's boxes did. The estimator reads the first: unset, each
 estimate is 50,069,504 B lower, and so is the workspace torch draws.
 
-| Arm | Loop | `moe_group` | `E4B_TRAIN_EXACT_ROWS` |
-|---|---|---|---|
-| `stock_full` | one backward a micro-batch | 1 | `0` |
-| `stock_exact` | one backward a micro-batch | 1 | unset (on, once #2319 is installed) |
-| `lm1` | `layer_major_step` | 1 | unset (does not apply: layer-major holds its layers) |
-| `lm4` | `layer_major_step` | 4 | unset (as `lm1`) |
+| Arm | Loop | `moe_group` |
+|---|---|---|
+| `stock_full` | one backward a micro-batch, a whole layer's experts staged at a time | 1 |
+| `lm1` | `layer_major_step` | 1 |
+| `lm4` | `layer_major_step` | 4 |
+
+Exact-row staging (#2319) is not in the installed package and not measured: its own lane compares it with whole layers. Read from
+#2319's head `ab6e32a8ebca04e0f829e9e1d50987e5769b4412`, it does not touch what these three arms stage: it stands aside while a
+layer-major step runs, and for the stock loop when its flag is off. So `stock_full` is what `main` does, and what #2319 does with that flag
+off, not #2319's default stock loop.
 
 **Binding.** Each step records its copies by policy, how many prefetched layers were used, and the change over the step of
 layer-major's two counters of grouped expert calls. With L = 48 layers and M = 4 micro-batches, a step after its arm's first is its
@@ -68,14 +71,11 @@ arm only if:
   steps at `moe_group` 4, each 2L and 2LM for its 16 layers, and none at `moe_group` 1. BIX and BXS did not record them; by the other
   counters all 136 default-arm presentations in each lane's `speed.json` pass, and none of the 136 with prefetch off does.
 - `stock_full`: `sync` copies only, from (2L-1)M = 380 to 2LM = 384, and no prefetched layer.
-- `stock_exact`: `routed` copies only (#2319's policy name), at least LM = 192, and no prefetched layer. One whole-layer fallback
-  makes the step not this arm.
 
 A step that fails is a binding error. It voids the part when the step carries a verdict: a registered cell of part P, or one of
 part S's 480 steps. A REPORTING step that fails is left out and named. The reducer works each binding out again from the raw
 counters beside it. Counters that are missing, or not those of 48 layers and 4 micro-batches, and a stated binding that the counters
-do not give, make the step unread. Where the installed package has no exact-row staging, `stock_exact` is listed as unavailable and
-not run; it is never run as another arm.
+do not give, make the step unread.
 
 ## Part P: procedure and rule
 
@@ -86,7 +86,7 @@ the peak counters, one step with its optimizer update. Rows are the data slice's
 length, so there is no padding, and part P repeats none; with the registered tokenizer each micro-batch holds at least 380
 supervised tokens. The estimate is computed before the step, for the card's compute capability and torch release.
 
-Three estimates are compared with `requested_bytes.all.peak`:
+Three estimates are compared with `requested_bytes.all.peak`, each at two prices (below), so six in all:
 
 - `shipped`: `estimate_qlora_footprint` as installed.
 - `terms`: `shipped` plus, for layer-major, the layer inputs of the other three micro-batches (layers x hidden x 2 B x tokens
@@ -94,15 +94,15 @@ Three estimates are compared with `requested_bytes.all.peak`:
 - `group`: the larger of `terms` and the estimate at `moe_group` x tokens, plus the inputs outside the group and one layer.
 
 **The twelve registered cells** are `stock_full`, `lm1` and `lm4` at 512, 1,024, 2,048 and 4,096 tokens a micro-batch. Each of the
-three estimates gets its own verdict over the same twelve:
+six gets its own verdict over the same twelve, by the same rule:
 
 - **SHORT** if, in at least one cell, the estimate is below the requested peak, or the step ran out of memory and the estimate is
   below 0.9 of what PyTorch had allocated plus the request that failed (allocated bytes are rounded up; a cell is read only if its
   requested bytes are at least 0.9 of them, so this much was requested).
 - **COVERS** if all twelve cells were read and the estimate is at or above the requested peak in each. Equal counts as covered.
 - **UNTESTED** if an out-of-memory error left a cell unread and none is short. It ends the part, so later cells are unread.
-- **UNTESTED**, for all three, if the part is not whole, whatever the cells that were read say.
-- **VOID**, for all three, if any of the twelve has a binding error. This is read first: it holds whatever else of the part could
+- **UNTESTED**, for all six, if the part is not whole, whatever the cells that were read say.
+- **VOID**, for all six, if any of the twelve has a binding error. This is read first: it holds whatever else of the part could
   not be read.
 
 The part is **whole** if every one of the twelve was read, or an out-of-memory error was recorded and only the cells from it on are
@@ -120,34 +120,45 @@ or anything but skipped after it, or a record with one does not list every cell 
 
 **Part S starts only if part P is whole.** Otherwise the box stops with code 30.
 
-There is no tolerance: requested bytes hold no rounding, and the estimate is documented as covering what it names. The four
-`stock_exact` cells are read in the same pass and are REPORTING; they move no verdict.
+There is no tolerance: requested bytes hold no rounding, and the estimate is documented as covering what it names.
 
-Estimates fixed now, in GB, for compute capability 12.0, torch 2.8.0 and `CUBLAS_WORKSPACE_CONFIG=:4096:8`, computed on CPU from
-#2319's head `6ba012e3` with `grouped-nf4-gemm` 0.52.0. `ofp_reduce.py` holds them in bytes (`FROZEN`), and the box must compute the
-same:
+**Two estimators, one set of peaks.** The same twelve peaks are compared with two tables, both fixed now:
+
+- **`main`'s, the primary one**: `shipped`, `terms` and `group` as the installed package prices them. The box computes this table itself.
+- **#2319's**: `shipped_2319`, `terms_2319` and `group_2319`, the same three as #2319's head `ab6e32a8` prices them. It counts one padded
+  gradient less, which 0.52.0 frees earlier in the expert backward. The box does not compute it; the reducer holds it.
+
+**The lane's answer to question 1 is the verdict on `main`'s `shipped`, and no other.** `terms` and `group` are candidates for a
+correction, and the three `_2319` verdicts say how #2319's price fares on the same peaks. Six verdicts are therefore not six chances:
+none of the other five can turn the primary one, stand in for it, or be reported without it.
+
+Estimates in GB, for compute capability 12.0, torch 2.8.0 and `CUBLAS_WORKSPACE_CONFIG=:4096:8`, computed on CPU. `ofp_reduce.py` holds
+them in bytes (`FROZEN`, `FROZEN_2319`), and the box must compute the first table to the byte:
 
 | Tokens a micro-batch | `shipped`, every arm | `terms`, `lm1` and `lm4` | `group`, `lm4` |
 |---|---|---|---|
 | 512 | 8.480 | 9.121 | 9.121 |
 | 1,024 | 9.669 | 10.613 | 10.613 |
-| 2,048 | 8.634 | 10.182 | 11.979 |
-| 4,096 | 9.465 | 12.220 | 16.329 |
+| 2,048 | 8.634 | 10.182 | 12.382 |
+| 4,096 | 9.666 | 12.422 | 17.134 |
 
 (The shipped estimate falls between 1,024 and 2,048 tokens because the chunked loss starts there.)
 
-**These estimates belong to that kernel.** 0.52.0 frees one padded gradient earlier in the expert backward, and #2319 prices that
-when it finds 0.52.0 installed. Without #2319, or on 0.51.0, every arm's `shipped` and `terms` at 4,096 tokens are 201,326,592 B
-higher, `group` for `lm4` is 805,306,368 B higher there and 402,653,184 B higher at 2,048 tokens, and nothing else changes. The
-lower figures have not been compared with a card: this lane does that for the offloaded step.
+#2319's table is the same but for four numbers: at 4,096 tokens `shipped_2319` is 9.465 and `terms_2319` 12.220 (each 201,326,592 B lower),
+and `group_2319` for `lm4` is 16.329 there (805,306,368 B lower) and 11.979 at 2,048 (402,653,184 B lower). So the two sets of verdicts can
+differ only in those cells.
 
-**Predictions.** P1: `shipped` is SHORT, in an `lm4` cell at least. P2: `shipped` covers every `stock_full` cell. P3: `group`
-COVERS. No prediction for `terms`: on the recorded steps, memory at `moe_group` 4 grew faster with tokens than its two terms
+**A table recomputed after the read is labelled so.** The verdicts are taken against the bytes fixed here. If #2319's estimator, or
+`main`'s, changes later, any comparison of the new one with these peaks is reported as "recomputed after the read" and is exploratory; it
+replaces no verdict.
+
+**Predictions**, the same for both tables. P1: `shipped` is SHORT, in an `lm4` cell at least. P2: `shipped` covers every `stock_full` cell.
+P3: `group` COVERS. No prediction for `terms`: on the recorded steps, memory at `moe_group` 4 grew faster with tokens than its two terms
 do, and how far that carries past 926 tokens is what the cells read.
 
 ## Part S: procedure and rule
 
-`where` first, on the loaded adapters: `stock_full`, `stock_exact`, `lm1` on one fixture step and on one step of packed
+`where` first, on the loaded adapters: `stock_full` and `lm1` on one fixture step and on one step of packed
 2,048-token rows; one unread step an arm, then the arms in order, reversed, in order, reversed, with no optimizer update; then
 two presentations an arm under the profiler, whose device records split the wall into kernels running, copies only, and idle.
 REPORTING only.
@@ -190,7 +201,8 @@ a Gated DeltaNet quantizes its input, else **BOUNDARY_EXISTS**; the shares are R
 | S: UNCLEAR | the number, as a report | either word |
 | S: GROWS | an issue with the growth per cycle | a cause |
 | S: FLAT | the two bounds, for these 480 steps | "no leak" |
-| `where` table | the split and the exact-row ratios as REPORTING rows | a speed claim for #2319, which needs its own lane and bars |
+| P: any `_2319` verdict | saying on #2319 which cells that price covers or is short of | a statement about `main`, a later estimator, or a step that stages exact rows |
+| `where` table | the split, as REPORTING rows | a speed claim for either loop |
 | any verdict of a part that is not whole | nothing: it does not count, and the reducer says UNTESTED | reading the cells or steps that were read |
 | UNTESTED in a whole part | a rerun under a new run id, to fill that verdict only; nothing about the code | a pass; replacing another verdict |
 | UNTESTED because the part is not whole | a rerun of the part under a new run id; nothing about the code | a pass |
@@ -219,16 +231,15 @@ kernel can drop), so about 23 GB must stay in memory. Planned time about one hou
   was not read. A rerun fills only the estimates or arms left UNTESTED (in part S, the time or the memory of `lm1`), and its other
   readings are reported only.
 - **Commits.** `grouped-nf4-gemm` `5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d` (0.52.0, the release pip installs) and the head of
-  `registration/ofp`, whose package tree must be one that was on `main` after #2319 merged. Its tripwire refuses a package
-  without exact-row staging, or one whose estimator does not price 0.52.0's earlier release. transformers 5.18.0, bitsandbytes
-  0.50.2, torch 2.8.0+cu128. e4b's CI installs 0.51.0, and no committed receipt shows the premise's six test files on a card with
-  0.52.0 and #2319 together: if one test fails or skips there, the box stops at 34, before the checkpoint.
+  `registration/ofp`, whose package tree is `main`'s at the base, `95f35d24363353ac4e74d829f3c0d3f00df58cfd`: this lane changes no package
+  file. transformers 5.18.0, bitsandbytes 0.50.2, torch 2.8.0+cu128. e4b's CI installs 0.51.0, and no committed receipt shows the
+  premise's six test files on a card with 0.52.0: if one test fails or skips there, the box stops at 34, before the checkpoint.
 - **Order on the box** (`ofp_run.sh`): refusals that need nothing installed; the install and its tripwire; the registered estimates
   (below); the premise (e4b's offload, hold, layer-major, prefetch and index-cache tests on this card, none failing and none
   skipped); the checkpoint; part P and its reduction; part S and its reduction.
 - **The estimates are compared before the premise and the weights.** From the model's `config.json` alone, `ofp_peak.py`'s own
-  estimate for this card and torch must equal the table in all sixteen cells, the exact-row ones included; otherwise the box stops at
-  33, since part P could not be whole. The reducer still compares what part P recorded.
+  estimate for this card and torch must equal `main`'s table in all twelve cells; otherwise the box stops at 33, since part P could not
+  be whole. A package that prices them otherwise, #2319's among them, is stopped there. The reducer still compares what part P recorded.
 - **Exit codes:** 9 a lever, pin, credential, staged file, install or tripwire; 10 a dud box or the fetch; 13 disk; 15 card; 16 host
   memory; 18 CUDA; 19 the data slice; 28 torch; 30 part P failed, void or not whole; 31 the same of part S; 32 the reducer; 33 the
   estimates; 34 the premise; 130 interrupted. None of them is a code `tc1_drive.sh` itself exits with.
