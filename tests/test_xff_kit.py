@@ -22,7 +22,6 @@ for _p in (XFF, os.path.join(ROOT, "bench", "rfm")):
 import rfm_family  # noqa: E402
 import xff_family  # noqa: E402
 import xff_reduce  # noqa: E402
-from manifest_guard import holds  # noqa: E402
 
 FAMILIES = ("olmoe", "mixtral")
 
@@ -112,7 +111,7 @@ def test_manifest(fam):
     assert f"| `{fam}` | {row['min_disk_gb']} GB / {m['storage']} GB | {row['min_ram_gb']} GiB ({m['ram']} GB) |" in prereg
     assert [x["machine_id"] for x in m["exclude_vast_machines"]] == ["56838", "34917"]
     for g in m["guards"]:
-        assert g["repo"] == "e4b" and holds(g["pattern"], _read(g["path"])), g
+        assert g["repo"] == "e4b" and g["pattern"] in _read(g["path"]), g
     staged = re.search(r'TC1_EXTRA_STAGE=\\?"([^"\\]+)', m["command"]).group(1).split()
     for f in staged:
         if not f.startswith("$HOME"):

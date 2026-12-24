@@ -20,7 +20,6 @@ import sys
 from pathlib import Path
 
 import pytest
-from manifest_guard import sha_as_registered
 
 REPO = Path(__file__).resolve().parents[1]
 XFR = REPO / "bench" / "xfr"
@@ -243,9 +242,8 @@ def test_every_licence_quote_is_the_registrations_text():
 
 
 def test_the_kit_is_registration_branchs_bytes():
-    # The kit test reads its guards with manifest_guard.holds since #2326; it is hashed with those two lines put back.
     for path, digest in KIT_SHA256.items():
-        assert sha_as_registered(REPO / path) == digest, path
+        assert _sha(REPO / path) == digest, path
 
 
 def test_the_staged_copies_are_this_trees_files():
