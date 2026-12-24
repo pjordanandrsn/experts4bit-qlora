@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import os
 import re
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 
 import torch
 
@@ -822,10 +822,39 @@ def _card(compute_capability, torch_version):
     return cap, version
 
 
+def _accumulation(microbatches, moe_group) -> tuple:
+    """``(micro-batches of a layer-major step, moe_group)`` checked, the first ``None`` for the stock loop."""
+    if microbatches is None:
+        if isinstance(moe_group, bool) or moe_group != 1:
+            raise ValueError(f"moe_group={moe_group!r} is layer_major_step's argument: pass layer_major_microbatches with it")
+        return None, 1
+    if isinstance(microbatches, bool) or not isinstance(microbatches, int) or microbatches < 1:
+        raise ValueError(f"layer_major_microbatches={microbatches!r}: it must be an int of at least 1, or None for the stock loop")
+    from .engines.layer_major import _moe_group
+
+    return microbatches, _moe_group(moe_group, microbatches)
+
+
 def estimate_qlora_footprint(topology, setup: QLoRASetup, *, tokens_per_microbatch: int,
-                             optimizer: str = "adamw", compute_capability=None, torch_version=None) -> Footprint:
+                             optimizer: str = "adamw", compute_capability=None, torch_version=None,
+                             layer_major_microbatches: int | None = None, moe_group: int = 1) -> Footprint:
     """Price ``setup`` on ``topology`` for micro-batches of ``tokens_per_microbatch`` tokens (padding included),
     trained with ``optimizer`` (a key of :data:`OPTIMIZERS`).
+
+    **The loop.** By default the price is the stock accumulation loop's, one micro-batch's forward and backward at a time. A
+    :func:`~experts4bit_qlora.engines.layer_major.layer_major_step` holds more, because its one backward comes after every
+    micro-batch's forward. ``layer_major_microbatches`` is the number of micro-batches such a step takes and ``moe_group`` the
+    step's own argument; the item "layer-major accumulation, above one micro-batch" is then what the largest of three bounds adds:
+
+    * the stock price, plus the other micro-batches' saved layer inputs, plus a second staged layer (backward prefetch);
+    * the same with ``moe_group`` micro-batches' tokens priced as one micro-batch, plus the inputs of those outside the group;
+    * under the stock LM loss, the moment before the backward: every micro-batch's saved fp32 log-probabilities
+      (``T x V x 4`` bytes each) and layer inputs at once, before any adapter gradient exists.
+
+    It is meant to err high, and it does. Lane OFP read eight such steps (Qwen3-30B-A3B, experts offloaded, four micro-batches of
+    512 to 4,096 tokens, ``moe_group`` 1 and 4, one RTX 5090): the default price is below the peak in five of them, this one above
+    it in all eight, by 0.36 to 2.76 GB, the most at ``moe_group`` 4 and 4,096 tokens. The first two bounds were chosen before that
+    read. The third was added after it, from the code: it is the largest of the three at none of the eight, and is unmeasured where it is.
 
     **The card** (optional; the estimate touches no device, so the caller names it). ``compute_capability`` is the NVIDIA
     card's ``(major, minor)``, e.g. ``torch.cuda.get_device_capability(device)``; ``torch_version`` is the torch release the
@@ -868,6 +897,7 @@ def estimate_qlora_footprint(topology, setup: QLoRASetup, *, tokens_per_microbat
     another prices the planning process's setting. The card-aware switches (``GNF4_TRAIN_GEMM``, ``GNF4_DECODED_MAX_BYTES``,
     ``CUBLAS_WORKSPACE_CONFIG``, ``CUBLASLT_WORKSPACE_SIZE``) are read the same way, and only when a card is named.
     """
+    m, g = _accumulation(layer_major_microbatches, moe_group)
     card = _card(compute_capability, torch_version)
     refusals = setup_refusals(topology, setup)
     routes, routes_how = {}, None
@@ -1055,6 +1085,24 @@ def estimate_qlora_footprint(topology, setup: QLoRASetup, *, tokens_per_microbat
                        + "and the caching allocator's block rounding and fragmentation (the caller's to add; lane TPEAK read "
                        "0.43-0.59 % of the allocated peak as rounding)"]
     unmodelled += ["load-time transients (the streaming loader's per-tensor quantize; host page cache)"]
+    if m:
+        # What a micro-batch leaves on the device while the others run, and the layer that backward prefetch stages beside the current one.
+        saved = boundaries + min(setup.keep_moe_layers or 0, len(topology.expert_stacks)) * keep_bytes_per_layer
+        second = slab_max_layer if setup.expert_residency == "host" else 0
+        stock = sum(i.bytes for i in items if i.where == "device")
+        pooled = stock if g == 1 else estimate_qlora_footprint(
+            topology, setup, tokens_per_microbatch=g * T, optimizer=optimizer, compute_capability=compute_capability,
+            torch_version=torch_version).device_bytes
+        bounds = {"each alone": stock + (m - 1) * saved + second, f"{g} pooled": pooled + (m - g) * saved + second,
+                  "every loss at once": 0 if chunk else held + m * saved + (m - 1) * T * V * 4 + logits}
+        binds = max(bounds, key=bounds.get)
+        items.append(FootprintItem("layer-major accumulation, above one micro-batch", "device", bounds[binds] - stock, "heuristic",
+                                   f"{m} micro-batches a step, moe_group {g}: " + ", ".join(f"{k} {b / 1e9:.2f} GB" for k, b in bounds.items() if b)
+                                   + f" on the device; the largest is '{binds}'"))
+        # A step stages each layer at most twice, whatever the number of micro-batches (the link item is per micro-batch).
+        items = [replace(i, bytes=-(-i.bytes // m), detail=i.detail + f" Layer-major: once per step, shared by its {m} micro-batches.")
+                 if i.where == "link" else i for i in items]
+        unmodelled.append("the first layer-major step's drift guard: stock forwards, one at a time, beside the step's own saved state")
     return Footprint(items=tuple(items), unmodelled=tuple(unmodelled))
 
 
