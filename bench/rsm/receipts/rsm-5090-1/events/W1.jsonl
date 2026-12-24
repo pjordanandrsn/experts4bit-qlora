@@ -1,0 +1,105 @@
+{"kind": "start", "name": "W1", "token": "21537dedba9b07c20a891e88419677e6", "resumes": false, "settings": {"SEED": "0", "STEPS": "24", "GRAD_ACCUM": "2", "SAVE_EVERY": "4", "N_TRAIN": "160", "SEQ": "192", "TOKEN_BUDGET": "1024", "EVAL_EVERY": "8", "LR": "2e-4", "R": "8", "ALPHA": "16", "DO_GEN": "0"}, "code": {"train.py": "ae82a3d01b783a960a908b3a0680a18418c6752f7fe49c687c2aaddc91a72937", "resume.py": "f689e620a7c110e0dc9ada72f611dde0f30fc8650823541c09ea3163678060c1"}}
+{"kind": "begin", "state": {"weights": "de983e0d62842b28fef3e268be672e0e8b2c6389461a6eebcd9d238f0fc951bb", "optimizer": "66d8cb4e42b720a3ab5b1c54d77e58c5fe9ea6d794dea837403931e13d2e349c", "schedule": "1544c4af9a3cc5d9de62dbae721360fd9e7bdec5f14cd589ff5e0382b3570a1d", "rng_cpu": "bee7b0e890cc2d51e999fdda884bac866158a6fb85414ae48e886a4b71671617", "rng_cuda": "90177951c4d50f75861f9823bae923c1be13c2e34e8e47f54c97c8a3f87547eb", "step": 0, "rows": 0, "budget": 1024, "tokens": 0, "ema": null, "best": null, "eval_before": 1.714675173163414}, "base": "244578771dc2bbc4c9b6857d84c85ccfe23ea06ebf7d2690434b1127e7ddcfa2", "dropout": 0.1, "tensors": 192, "cuda_states": 1, "train_rows": 160}
+{"kind": "batch", "i": 0, "step": 1, "rows": 21, "sha256": "ec8fcce94c0ee5a9c1fa4b08c20aab2f8b65f932f9416b93f0c31909f1f62e3f"}
+{"kind": "loss", "loss": 1.344637393951416}
+{"kind": "batch", "i": 1, "step": 1, "rows": 11, "sha256": "eb274048567c939703ccf3d9a29a3f5ffa21bdd1d176948f689da958176ab07d"}
+{"kind": "loss", "loss": 1.695408821105957}
+{"kind": "batch", "i": 2, "step": 2, "rows": 9, "sha256": "9c6555c14512bf0ec276669fd22f43596d3ad9edcf54e3b156650138f2ee9374"}
+{"kind": "loss", "loss": 1.3945972919464111}
+{"kind": "batch", "i": 3, "step": 2, "rows": 8, "sha256": "63496351c288e2033e40cd5718033e2cc6b527010df4f5790859f5129a917b19"}
+{"kind": "loss", "loss": 1.5840303897857666}
+{"kind": "batch", "i": 4, "step": 3, "rows": 6, "sha256": "e57762dbd1ceef8da6bb25ac81272eb9e0621dd86d363a0474e8570b3e235b4e"}
+{"kind": "loss", "loss": 1.731648325920105}
+{"kind": "batch", "i": 5, "step": 3, "rows": 5, "sha256": "7fb8a589572402e1b0c9955a4a46b8692a535df74a187f6ab0ebe1ee8fc0e8d0"}
+{"kind": "loss", "loss": 1.724661111831665}
+{"kind": "batch", "i": 6, "step": 4, "rows": 5, "sha256": "e02de7377fc576c80eeabbbc1e5af3c875f2db82d865a19953414497615f2e14"}
+{"kind": "loss", "loss": 1.3621119260787964}
+{"kind": "batch", "i": 7, "step": 4, "rows": 23, "sha256": "08ca216f8ea0b9fc9f33b05f3eda5a80f93190fcaa751ac434c3e0e1fe11808d"}
+{"kind": "loss", "loss": 1.2052263021469116}
+{"kind": "save", "state": {"weights": "f7f2210f8ff86d6997ff28f0787d235629ee4e1fe127c83b977b87c8b88f1bab", "optimizer": "5d85c206b092fcfe57e0132eddfc5bd8f2a2be838ef738abd4ea7c93d772a505", "schedule": "aae31e848fa5fbbdc5eecb54f540fb0385406f235ec5eaf5bd370609a235e1b4", "rng_cpu": "bee7b0e890cc2d51e999fdda884bac866158a6fb85414ae48e886a4b71671617", "rng_cuda": "126a916c2a0a6cf13796fc4d50b363c8f85efa6e074e3644c5ca3f110f55b937", "step": 4, "rows": 88, "budget": 1024, "tokens": 6568, "ema": 1.5126321026086806, "best": null, "eval_before": 1.714675173163414}, "written": true, "seconds": 0.40404568053781986, "bytes": 365164283, "peak_before": 5557047296, "peak_after": 5557047296}
+{"kind": "batch", "i": 8, "step": 5, "rows": 14, "sha256": "3834df188a52af8a0c1e75d9e3d74c9974043d8d648353d640e2aa12da856086"}
+{"kind": "loss", "loss": 1.3072993755340576}
+{"kind": "batch", "i": 9, "step": 5, "rows": 10, "sha256": "689c49d8eaf154e82143abb3f66f6566d7f237ad17d438602f6ec1124a46ee8f"}
+{"kind": "loss", "loss": 1.2418121099472046}
+{"kind": "batch", "i": 10, "step": 6, "rows": 7, "sha256": "45703843d66dd59f2e1595e486d7908a6184a259fb397ddeb77e7d121455d2cb"}
+{"kind": "loss", "loss": 1.2799642086029053}
+{"kind": "batch", "i": 11, "step": 6, "rows": 5, "sha256": "ee1edfdb39bb1dc5c3b88ab64e6ac1c9f150f54b7f4656c012abc37c214a34fa"}
+{"kind": "loss", "loss": 1.4913480281829834}
+{"kind": "batch", "i": 12, "step": 7, "rows": 5, "sha256": "404aee8179105e03fea8ad495c0f2febd769318e6ac36ab49b43fc7979d5963a"}
+{"kind": "loss", "loss": 1.7147282361984253}
+{"kind": "batch", "i": 13, "step": 7, "rows": 18, "sha256": "2019bfd73389b1f808c046bcf437e838130e706498e351690553210cba4d3db5"}
+{"kind": "loss", "loss": 0.8658438920974731}
+{"kind": "batch", "i": 14, "step": 8, "rows": 9, "sha256": "0c27d51da9b691bcd81ab6d978d2326e63536e9cdabf9931582777a83803b17f"}
+{"kind": "loss", "loss": 1.2010815143585205}
+{"kind": "batch", "i": 15, "step": 8, "rows": 4, "sha256": "cfae7987a5869cdcb41ab06189d56069fe52d446ce5a9d058b64c88d6ed570f2"}
+{"kind": "loss", "loss": 1.1628262996673584}
+{"kind": "save", "state": {"weights": "4a7c571ae1c3c3ae631a1777bd506cfc2a338db5bca26dbcce42e6440f4dd10f", "optimizer": "211dfe46d1cc191e61067f8835b7695ec4bc9d452f65a053cf0d81d8e6cbd738", "schedule": "cb39bb4289f61614eb23854f0e7181b7d6fd77978433e9560e395b099d6b6578", "rng_cpu": "bee7b0e890cc2d51e999fdda884bac866158a6fb85414ae48e886a4b71671617", "rng_cuda": "dd3a6adfc182b2c1bb821cfaf1cb3f7388911458ab8617be24ac01b7fef7cbf3", "step": 8, "rows": 160, "budget": 1024, "tokens": 12482, "ema": 1.4319123182317854, "best": 1.4384521469473839, "eval_before": 1.714675173163414}, "written": true, "seconds": 0.6354279816150665, "bytes": 486862137, "peak_before": 5557047296, "peak_after": 5557047296}
+{"kind": "batch", "i": 16, "step": 9, "rows": 21, "sha256": "ec8fcce94c0ee5a9c1fa4b08c20aab2f8b65f932f9416b93f0c31909f1f62e3f"}
+{"kind": "loss", "loss": 0.5910731554031372}
+{"kind": "batch", "i": 17, "step": 9, "rows": 11, "sha256": "eb274048567c939703ccf3d9a29a3f5ffa21bdd1d176948f689da958176ab07d"}
+{"kind": "loss", "loss": 1.0962340831756592}
+{"kind": "batch", "i": 18, "step": 10, "rows": 9, "sha256": "9c6555c14512bf0ec276669fd22f43596d3ad9edcf54e3b156650138f2ee9374"}
+{"kind": "loss", "loss": 0.6302605867385864}
+{"kind": "batch", "i": 19, "step": 10, "rows": 8, "sha256": "63496351c288e2033e40cd5718033e2cc6b527010df4f5790859f5129a917b19"}
+{"kind": "loss", "loss": 0.8264855742454529}
+{"kind": "batch", "i": 20, "step": 11, "rows": 6, "sha256": "e57762dbd1ceef8da6bb25ac81272eb9e0621dd86d363a0474e8570b3e235b4e"}
+{"kind": "loss", "loss": 0.9339935779571533}
+{"kind": "batch", "i": 21, "step": 11, "rows": 5, "sha256": "7fb8a589572402e1b0c9955a4a46b8692a535df74a187f6ab0ebe1ee8fc0e8d0"}
+{"kind": "loss", "loss": 0.9972507953643799}
+{"kind": "batch", "i": 22, "step": 12, "rows": 5, "sha256": "e02de7377fc576c80eeabbbc1e5af3c875f2db82d865a19953414497615f2e14"}
+{"kind": "loss", "loss": 0.7094751000404358}
+{"kind": "batch", "i": 23, "step": 12, "rows": 23, "sha256": "08ca216f8ea0b9fc9f33b05f3eda5a80f93190fcaa751ac434c3e0e1fe11808d"}
+{"kind": "loss", "loss": 0.40385788679122925}
+{"kind": "save", "state": {"weights": "773de3e4b5df78475fcb5dbc45631c0484b83ba2fda110db215d462595f216bc", "optimizer": "ac709286bf1d550aa6fa973ad2e1ecaaa84606f593bd313bf3f5858b0d60f03a", "schedule": "9646c1715b338583cb909a4b22edf1ce7e3f317484329eb1edbb83bee77f2bf8", "rng_cpu": "bee7b0e890cc2d51e999fdda884bac866158a6fb85414ae48e886a4b71671617", "rng_cuda": "c86b704a17534d8209ab49d39d6dbb452c330b8a32e21d67383495be36faa096", "step": 12, "rows": 248, "budget": 1024, "tokens": 19050, "ema": 1.2025508864989773, "best": 1.4384521469473839, "eval_before": 1.714675173163414}, "written": true, "seconds": 0.638860703445971, "bytes": 486862137, "peak_before": 5557047296, "peak_after": 5557047296}
+{"kind": "batch", "i": 24, "step": 13, "rows": 14, "sha256": "3834df188a52af8a0c1e75d9e3d74c9974043d8d648353d640e2aa12da856086"}
+{"kind": "loss", "loss": 0.5144920945167542}
+{"kind": "batch", "i": 25, "step": 13, "rows": 10, "sha256": "689c49d8eaf154e82143abb3f66f6566d7f237ad17d438602f6ec1124a46ee8f"}
+{"kind": "loss", "loss": 0.6395112872123718}
+{"kind": "batch", "i": 26, "step": 14, "rows": 7, "sha256": "45703843d66dd59f2e1595e486d7908a6184a259fb397ddeb77e7d121455d2cb"}
+{"kind": "loss", "loss": 0.5150693655014038}
+{"kind": "batch", "i": 27, "step": 14, "rows": 5, "sha256": "ee1edfdb39bb1dc5c3b88ab64e6ac1c9f150f54b7f4656c012abc37c214a34fa"}
+{"kind": "loss", "loss": 0.7017427682876587}
+{"kind": "batch", "i": 28, "step": 15, "rows": 5, "sha256": "404aee8179105e03fea8ad495c0f2febd769318e6ac36ab49b43fc7979d5963a"}
+{"kind": "loss", "loss": 1.0041327476501465}
+{"kind": "batch", "i": 29, "step": 15, "rows": 18, "sha256": "2019bfd73389b1f808c046bcf437e838130e706498e351690553210cba4d3db5"}
+{"kind": "loss", "loss": 0.25694066286087036}
+{"kind": "batch", "i": 30, "step": 16, "rows": 9, "sha256": "0c27d51da9b691bcd81ab6d978d2326e63536e9cdabf9931582777a83803b17f"}
+{"kind": "loss", "loss": 0.5548054575920105}
+{"kind": "batch", "i": 31, "step": 16, "rows": 4, "sha256": "cfae7987a5869cdcb41ab06189d56069fe52d446ce5a9d058b64c88d6ed570f2"}
+{"kind": "loss", "loss": 0.4726426899433136}
+{"kind": "save", "state": {"weights": "1d9fb04a1fe3d84563de7ee8da4bf0ded2b8661f3ad8d949c1aa1db5464150d7", "optimizer": "24dd9df6693875887cfc50683cfd2f18739f5264ab0ac25b01db8be633a47729", "schedule": "77f239c7339eacdf3eacfd4238f34c5c0c3be3b5c0856df08f1d0460f379db96", "rng_cpu": "bee7b0e890cc2d51e999fdda884bac866158a6fb85414ae48e886a4b71671617", "rng_cuda": "58ae48158bac9bff1c4569fa6587418987a64b7790cdcddb6c986a847b99275b", "step": 16, "rows": 320, "budget": 1024, "tokens": 24964, "ema": 0.9884586621642247, "best": 1.4162528403103352, "eval_before": 1.714675173163414}, "written": true, "seconds": 0.7262238655239344, "bytes": 486862137, "peak_before": 5557285888, "peak_after": 5557285888}
+{"kind": "batch", "i": 32, "step": 17, "rows": 21, "sha256": "ec8fcce94c0ee5a9c1fa4b08c20aab2f8b65f932f9416b93f0c31909f1f62e3f"}
+{"kind": "loss", "loss": 0.1445188820362091}
+{"kind": "batch", "i": 33, "step": 17, "rows": 11, "sha256": "eb274048567c939703ccf3d9a29a3f5ffa21bdd1d176948f689da958176ab07d"}
+{"kind": "loss", "loss": 0.6956407427787781}
+{"kind": "batch", "i": 34, "step": 18, "rows": 9, "sha256": "9c6555c14512bf0ec276669fd22f43596d3ad9edcf54e3b156650138f2ee9374"}
+{"kind": "loss", "loss": 0.274129182100296}
+{"kind": "batch", "i": 35, "step": 18, "rows": 8, "sha256": "63496351c288e2033e40cd5718033e2cc6b527010df4f5790859f5129a917b19"}
+{"kind": "loss", "loss": 0.3876549303531647}
+{"kind": "batch", "i": 36, "step": 19, "rows": 6, "sha256": "e57762dbd1ceef8da6bb25ac81272eb9e0621dd86d363a0474e8570b3e235b4e"}
+{"kind": "loss", "loss": 0.512491762638092}
+{"kind": "batch", "i": 37, "step": 19, "rows": 5, "sha256": "7fb8a589572402e1b0c9955a4a46b8692a535df74a187f6ab0ebe1ee8fc0e8d0"}
+{"kind": "loss", "loss": 0.5043046474456787}
+{"kind": "batch", "i": 38, "step": 20, "rows": 5, "sha256": "e02de7377fc576c80eeabbbc1e5af3c875f2db82d865a19953414497615f2e14"}
+{"kind": "loss", "loss": 0.36584463715553284}
+{"kind": "batch", "i": 39, "step": 20, "rows": 23, "sha256": "08ca216f8ea0b9fc9f33b05f3eda5a80f93190fcaa751ac434c3e0e1fe11808d"}
+{"kind": "loss", "loss": 0.19523493945598602}
+{"kind": "save", "state": {"weights": "5ad24dec2afbc5963d03a07510a82a325f7c45deff4564a6f7af3a949b23f56d", "optimizer": "8806deabb693ff241ca4921bc478d580365faaee0d32e5712f8da9ac6249f0f3", "schedule": "b061118692cd484e9bb0a9a32f5902b945217b7355ccc148c7ad0940b06fa4bb", "rng_cpu": "bee7b0e890cc2d51e999fdda884bac866158a6fb85414ae48e886a4b71671617", "rng_cuda": "7e3bff7d4480cbed08aea7aa7c682fd9476a2a8b028be5113686d68427f20c30", "step": 20, "rows": 408, "budget": 1024, "tokens": 31532, "ema": 0.779763620409165, "best": 1.4162528403103352, "eval_before": 1.714675173163414}, "written": true, "seconds": 0.7443102849647403, "bytes": 486862137, "peak_before": 5557285888, "peak_after": 5557285888}
+{"kind": "batch", "i": 40, "step": 21, "rows": 14, "sha256": "3834df188a52af8a0c1e75d9e3d74c9974043d8d648353d640e2aa12da856086"}
+{"kind": "loss", "loss": 0.33710330724716187}
+{"kind": "batch", "i": 41, "step": 21, "rows": 10, "sha256": "689c49d8eaf154e82143abb3f66f6566d7f237ad17d438602f6ec1124a46ee8f"}
+{"kind": "loss", "loss": 0.3150876462459564}
+{"kind": "batch", "i": 42, "step": 22, "rows": 7, "sha256": "45703843d66dd59f2e1595e486d7908a6184a259fb397ddeb77e7d121455d2cb"}
+{"kind": "loss", "loss": 0.2321143001317978}
+{"kind": "batch", "i": 43, "step": 22, "rows": 5, "sha256": "ee1edfdb39bb1dc5c3b88ab64e6ac1c9f150f54b7f4656c012abc37c214a34fa"}
+{"kind": "loss", "loss": 0.36315280199050903}
+{"kind": "batch", "i": 44, "step": 23, "rows": 5, "sha256": "404aee8179105e03fea8ad495c0f2febd769318e6ac36ab49b43fc7979d5963a"}
+{"kind": "loss", "loss": 0.6925114989280701}
+{"kind": "batch", "i": 45, "step": 23, "rows": 18, "sha256": "2019bfd73389b1f808c046bcf437e838130e706498e351690553210cba4d3db5"}
+{"kind": "loss", "loss": 0.09825502336025238}
+{"kind": "batch", "i": 46, "step": 24, "rows": 9, "sha256": "0c27d51da9b691bcd81ab6d978d2326e63536e9cdabf9931582777a83803b17f"}
+{"kind": "loss", "loss": 0.3803987503051758}
+{"kind": "batch", "i": 47, "step": 24, "rows": 4, "sha256": "cfae7987a5869cdcb41ab06189d56069fe52d446ce5a9d058b64c88d6ed570f2"}
+{"kind": "loss", "loss": 0.29464292526245117}
+{"kind": "save", "state": {"weights": "4bb2e96f1e06de4810bd78bfe71ba285b00937da07d7cea4a0faf3c343211d8d", "optimizer": "3a4b2ca01bad5d31772cc1d06c4dca134c052cd171b503b9fa565c44c8cbae4d", "schedule": "bdb734313d9a5e1d97a26c275a9de4cb68f546347685d17f2510e80b10cb3233", "rng_cpu": "bee7b0e890cc2d51e999fdda884bac866158a6fb85414ae48e886a4b71671617", "rng_cuda": "cedc16d4b026e5a4b44e195a3b76d8ea3f60061e0977a65eb8725270752b65c9", "step": 24, "rows": 480, "budget": 1024, "tokens": 37446, "ema": 0.6288201665225867, "best": 1.4162528403103352, "eval_before": 1.714675173163414}, "written": true, "seconds": 0.7455852711573243, "bytes": 486862137, "peak_before": 5558182912, "peak_after": 5558182912}
+{"kind": "end", "adapter": "4bb2e96f1e06de4810bd78bfe71ba285b00937da07d7cea4a0faf3c343211d8d", "seconds": 282.98404450621456, "peak": 5558182912}

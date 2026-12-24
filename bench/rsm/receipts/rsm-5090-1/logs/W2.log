@@ -1,0 +1,23 @@
+[13:38:38] loading /root/rsm-work/model via streaming 4-bit loader (CPU-RAM-light)...
+[13:38:38]   host CPUs: 128 visible, quota 30.72, torch threads 64, OMP_NUM_THREADS=None
+[13:38:38]   checkpoint: local directory /root/rsm-work/model
+[13:38:38]   fusing + quantizing experts (up to 16x64) to nf4 (streaming)...
+[13:38:41]   quantized experts on 16/16 MoE layers (64 experts each)
+[13:38:41]   loading non-expert weights (attention/embeddings/router/norms/dense-mlp)...
+[13:38:43] [absmax-dq] 16 expert stacks: absmax 0.403 GB -> 0.102 GB (3.937x, bitsandbytes nested statistics)
+[13:38:43] attn LoRA 64 projs | train experts=True attn=True router=False
+[e4b.chunked_lm_loss] chunked LM loss on OlmoeForCausalLM (512-token chunks): training forwards with labels never materialise the [tokens, 50304] logits; only where the stock fp32 logits would reach 1.00 GiB, smaller ones run stock
+[e4b.chunked_lm_loss] held-out loss (E4B_CHUNKED_EVAL_LOSS, default on): no-grad forwards with labels whose fp32 logits reach 1.00 GiB take their loss from the logits in 512-token chunks
+[13:38:43] loaded. trainable: 60,817,408 (lora 60,817,408 + router 0) | offload=off | GPU mem: 4.40 GB
+[13:38:43] preparing dataset (alpaca, response-only loss)...
+[13:39:07] held-out eval loss BEFORE: 1.7147
+[13:39:07] training: 24 steps x grad_accum 2 (seq<= 192), lr=0.0002, cosine+warmup, eval every 8
+[13:39:22]   step 1/24  loss 1.520  ema 1.520  (14.8s/step, 101 tok/s)
+[13:40:32]   [eval] step 8: held-out loss 1.4385 (best 1.4385)  *new best -> saved
+[13:40:50]   step 10/24  loss 0.728  ema 1.309  (10.3s/step, 152 tok/s)
+[13:41:51]   [eval] step 16: held-out loss 1.4163 (best 1.4163)  *new best -> saved
+[13:42:28]   step 20/24  loss 0.281  ema 0.780  (10.1s/step, 157 tok/s)
+[13:43:11]   [eval] step 24: held-out loss 1.4573 (best 1.4163)
+[13:43:12] training done in 245s | peak GPU mem: 5.56 GB (offload=off)
+[13:43:19] held-out eval loss: BEFORE 1.7147 -> AFTER 1.4573 (delta -0.2574) | best 1.4163
+[13:43:19] saved final adapter (192 tensors) -> /root/rsm-work/runs/W2/adapter_last.pt ; best kept at adapter_best.pt

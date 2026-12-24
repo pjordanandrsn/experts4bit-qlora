@@ -1,0 +1,15 @@
+[13:43:28] loading /root/rsm-work/model via streaming 4-bit loader (CPU-RAM-light)...
+[13:43:29]   host CPUs: 128 visible, quota 30.72, torch threads 64, OMP_NUM_THREADS=None
+[13:43:29]   checkpoint: local directory /root/rsm-work/model
+[13:43:29]   fusing + quantizing experts (up to 16x64) to nf4 (streaming)...
+[13:43:32]   quantized experts on 16/16 MoE layers (64 experts each)
+[13:43:32]   loading non-expert weights (attention/embeddings/router/norms/dense-mlp)...
+[13:43:34] [absmax-dq] 16 expert stacks: absmax 0.403 GB -> 0.102 GB (3.937x, bitsandbytes nested statistics)
+[13:43:34] attn LoRA 64 projs | train experts=True attn=True router=False
+[e4b.chunked_lm_loss] chunked LM loss on OlmoeForCausalLM (512-token chunks): training forwards with labels never materialise the [tokens, 50304] logits; only where the stock fp32 logits would reach 1.00 GiB, smaller ones run stock
+[e4b.chunked_lm_loss] held-out loss (E4B_CHUNKED_EVAL_LOSS, default on): no-grad forwards with labels whose fp32 logits reach 1.00 GiB take their loss from the logits in 512-token chunks
+[13:43:34] loaded. trainable: 60,817,408 (lora 60,817,408 + router 0) | offload=off | GPU mem: 4.40 GB
+[13:43:34] preparing dataset (alpaca, response-only loss)...
+[13:43:58] held-out eval loss BEFORE: 1.7147
+[13:43:58] training: 24 steps x grad_accum 2 (seq<= 192), lr=0.0002, cosine+warmup, eval every 8
+[13:44:12]   step 1/24  loss 1.520  ema 1.520  (14.7s/step, 101 tok/s)

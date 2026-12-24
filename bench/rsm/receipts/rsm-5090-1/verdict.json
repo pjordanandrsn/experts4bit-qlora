@@ -1,0 +1,80 @@
+{
+ "det": {
+  "distance": {
+   "D1-D2": 0.0,
+   "D1-E2": 0.0,
+   "D2-E2": 0.0
+  },
+  "first_difference": null,
+  "peak_bytes": {
+   "D1": 5705799168,
+   "D2": 5705799168,
+   "E2": 5670427136
+  },
+  "read": "IDENTICAL",
+  "rows_into_the_pass": {
+   "E2": 88
+  },
+  "seconds": {
+   "D1": 65,
+   "D2": 47,
+   "E1": 33,
+   "E2": 37
+  },
+  "snapshot": {
+   "max_bytes": 486862137,
+   "max_peak_rise": 0,
+   "max_s": 0.6691632112488151,
+   "median_s": 0.5874668722972274
+  }
+ },
+ "run": {
+  "card": "NVIDIA GeForce RTX 5090",
+  "e4b": "69a88744f4fbf0ef9bc8dc700b15c35df7f4430a"
+ },
+ "schema": "rsm/1",
+ "stock": {
+  "distance": {
+   "A2-B2": 0.0,
+   "A2-X": 0.7386164755812792,
+   "B2-X": 0.7386164755812792,
+   "W1-A2": 0.0,
+   "W1-B2": 0.0,
+   "W1-W2": 0.0,
+   "W1-X": 0.7386164755812792,
+   "W2-A2": 0.0,
+   "W2-B2": 0.0,
+   "W2-X": 0.7386164755812792
+  },
+  "first_difference": null,
+  "peak_bytes": {
+   "A2": 5554816000,
+   "B2": 5554233344,
+   "W1": 5558182912,
+   "W2": 5558182912,
+   "X": 5555105792
+  },
+  "read": "IDENTICAL",
+  "rows_into_the_pass": {
+   "A2": 88,
+   "B2": 0
+  },
+  "seconds": {
+   "A1": 92,
+   "A2": 256,
+   "B1": 232,
+   "B2": 120,
+   "REFUSE": 10,
+   "W1": 291,
+   "W2": 291,
+   "X": 258
+  },
+  "snapshot": {
+   "max_bytes": 486862137,
+   "max_peak_rise": 0,
+   "max_s": 0.7455852711573243,
+   "median_s": 0.6404602034017444
+  }
+ },
+ "verdict": "RESUMES"
+}
