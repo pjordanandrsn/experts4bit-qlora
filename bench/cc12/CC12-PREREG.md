@@ -13,8 +13,7 @@ This is a fit and speed reading. It scores nothing, says nothing about quality, 
 ## What runs
 
 Two boxes, each one card and one run id: first an RTX 3060 12 GB (`cc12-3060-*`), then, once that evidence reads whole, an RTX 5070
-(`cc12-5070-*`). An RTX 4070 Super (`cc12-4070s-*`) was the first choice for the second card, but on 2026-12-24 none was to be had with
-enough host memory. Kit: `cc12_run.sh` (order and exit codes), `cc12_box.py` (each process), `cc12_reduce.py` (the verdict), and
+(`cc12-5070-*`). Kit: `cc12_run.sh` (order and exit codes), `cc12_box.py` (each process), `cc12_reduce.py` (the verdict), and
 `cc12_recipes.py`, which holds every constant and the one table of arms.
 
 Each arm is the package trainer's own `main()` in a fresh process, in this order:
@@ -76,7 +75,7 @@ trained in 8 hours are given beside it, because 1,000 default steps pass over th
 
 - Card memory: allocated while loading, in evaluations, in the timed and in the worst steps, each apart. Beside each arm's peak: reserved, and
   in use on the whole card, seen once a second and so "at least".
-- For a desktop: that whole-card use plus 0.8 GB, against the card's size, yes or no. The 0.8 GB is an allowance, not a measurement.
+- For a desktop: the larger of the two plus 0.8 GB, against the card's size, yes or no. The 0.8 GB is an allowance, not a measurement.
 - Host memory at its highest, the part of it the system cannot drop, and swap. The page names the host memory of the boxes. Whether 32 GB
   would do is then arithmetic from that part, not a test.
 - Tokens a second without padding, and those of the answers, which alone carry the loss; the load; the ratio `stock` ÷ `default`.
@@ -87,15 +86,15 @@ trained in 8 hours are given beside it, because 1,000 default steps pass over th
 
 | outcome | what may be said, and what follows |
 |---|---|
-| an arm FITS | "its first 34 steps and its largest micro-batches stayed within 11.0 GB on this card" (`long_auto`: its first 2), with the peak and the upper bound below. Not that a full run fits: none was made |
+| an arm FITS | "its first 34 steps and its largest micro-batches stayed within 11.0 GB on this card" (`long_auto`: its first 2), with the peak and, for the measured steps, the upper bound below. Not that a full run fits: none was made |
 | an arm DOES_NOT_FIT | "this recipe does not fit on this card as asked", with the budget it settled at, if any. Final for that card: never repeated |
 | WITHIN_8_H, OVER_8_H | "a full run is worked out at N hours on this card", never "took" |
-| an arm VOID or NOT_RUN | nothing about that arm |
+| an arm VOID (its evidence is cut, broken or contradicts itself) or NOT_RUN | nothing about that arm |
 | box READ: `default` and `long` both read | all of the above |
 | box PART: one of the two read | that one stands, the other stays unread. Not repeated |
 | `default` fits and `long` does not, or the other way | both are published, and a sentence names only the recipe that fits |
 | the two cards disagree | both are published, and a sentence names only the card that fits |
-| box VOID, refused after its start (exit 9 to 19), or never started | no reading: published as such. One repeat per card, as a new run id, inside the budget |
+| box VOID, refused after its start (exit 9 to 19), interrupted (130), or never started | no reading: published as such. One repeat per card, as a new run id, inside the budget |
 
 A reading of one card says nothing about another. That faster 12 GB cards also fit is an expectation, not a result.
 

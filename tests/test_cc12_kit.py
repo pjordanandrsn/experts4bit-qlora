@@ -163,11 +163,12 @@ def evidence(rule, name, budget=2048, peak=9.0e9):
     for i, (of, m) in enumerate(steps):
         wall = 99.0 if i < rule.WARM else 19.9 if i % 8 == 2 else 9.9
         chunked = sum(r * w >= gate for r, w in m)
-        ev.append({"kind": "step", "t": clock + wall + 0.1, "i": i, "of": of, "epoch": 1.8e9 + clock, "began": clock, "wall_s": wall, "loss": 1.0,
+        done = clock + (wall + 0.1)
+        ev.append({"kind": "step", "t": done, "i": i, "of": of, "epoch": 1.8e9 + clock, "began": clock, "wall_s": wall, "loss": 1.0,
                    "micro_batches": m, "tokens": sum(r * w for r, w in m), "answer_tokens": 99, "budget": budget,
                    "copies": {"sync": 95 * passes if i else 336},
                    "losses": {"chunked_calls": chunked, "small_calls": 4 - chunked, "stock_calls": 0}, "padding": 5.5, **mem})
-        clock += wall + 0.1
+        clock = done
         if i == timed - 1 > rule.WARM:
             ev.append({"kind": "host", "t": clock, "wall_s": 320.0})
     ev += [{"kind": "eval", "t": clock + 20, "loss": 1.2, "seconds": 20.0, "rows": 64, **mem}, {"kind": "end", "t": clock + 21, **mem}]
@@ -217,7 +218,7 @@ def test_a_run_that_fits(read, rule):
     assert v["stock_over_default"] == 1.0 and not {"time", "time_verdict"} & set(v["arms"]["long_auto"])
     whole = 10900 * 2**20
     assert a["peak"] == {"allocated": 9 * 10**9, "reserved": 10**10, "requested": 9 * 10**9 - 5, "whole_card_at_least": whole}
-    assert a["with_a_desktop"] == {"needs_at_least": whole + 8 * 10**8, "card": int(11.8 * 2**30), "room": True} and a["bound_gb"] == 11.61
+    assert a["with_a_desktop"] == {"needs_at_least": whole + 8 * 10**8, "card": int(11.8 * 2**30), "room": True} and a["bound_gb_of_the_measured_steps"] == 11.61
 
 
 def test_the_projection_by_hand(red):
@@ -229,10 +230,20 @@ def test_the_projection_by_hand(red):
     assert red.project(200.0, [10.0, 20.0], [6.0], 300.0, plan)["run_hours"] == pytest.approx((200 + 100 * 15 + 3 * 6) / 3600)    # never faster
 
 
+def slowly(ev, p, longer=50.0):
+    """The same process with every step ``longer`` seconds slower, and every stamp after it that much later."""
+    late = 0.0
+    for e in ev:
+        if e["kind"] == "step":
+            e.update(began=e["began"] + late, epoch=e["epoch"] + late, wall_s=e["wall_s"] + longer)
+            late += longer
+        e["t"] += late
+    p["seconds"] += late
+
+
 def test_a_slow_card_can_fit_and_still_be_over_the_hours(read):
     def change(arms, box):
-        for s in steps_of(arms["default"][0]):
-            s["wall_s"] = 60.0
+        slowly(*arms["default"])
         arms["default"][1]["device_mib"] = 11500
     v = read(change)
     a = v["arms"]["default"]
@@ -245,10 +256,11 @@ def back_off(at):
     def change(arms, box):
         ev = arms["long"][0]
         s = steps_of(ev)
-        ev.insert(ev.index(s[at]), {"kind": "oom", "t": s[at]["t"] - 5, "step": at, "of": s[at]["of"], "micro_batches": s[at]["micro_batches"],
+        ev.insert(ev.index(s[at]), {"kind": "oom", "t": s[at]["began"] + 1, "step": at, "of": s[at]["of"], "micro_batches": s[at]["micro_batches"],
                                     "was": 2048, "budget": 1024, "allocated": 1, "reserved": 1, "requested": 1})
         for x in s[at:]:
             x.update(budget=1024, micro_batches=[[1, 9]] * 4, of=None)
+        s[at].update(began=s[at]["began"] + 1, wall_s=s[at]["wall_s"] - 1)
     return change
 
 
@@ -282,6 +294,47 @@ def test_the_bar_is_on_every_moment_of_the_process(read, kind):
     assert a["time_verdict"] == "WITHIN_8_H"                          # its steps were the ones asked for
 
 
+@pytest.mark.parametrize("seen", [4000, None])
+@pytest.mark.parametrize("held,room", [(11_000_000_000, True), (11_871_000_000, False)])
+def test_the_desktops_room_is_never_taken_from_a_smaller_look(read, seen, held, room):
+    """The card is looked at once a second, or not at all; what the allocator reserved is known."""
+    def change(arms, box):
+        ev, p = arms["default"]
+        steps_of(ev)[9].update(reserved=held)
+        p["device_mib"] = seen
+    a = read(change)["arms"]["default"]
+    assert a["verdict"] == "FITS" and a["peak"]["whole_card_at_least"] == (seen and seen * 2**20)
+    assert a["with_a_desktop"] == {"needs_at_least": held + 8 * 10**8, "card": int(11.8 * 2**30), "room": room}
+
+
+def test_running_out_twice_is_followed_down_to_the_budget_it_settled_at(read):
+    def change(arms, box):
+        back_off(5)(arms, box)
+        ev = arms["long"][0]
+        s = steps_of(ev)[20]
+        ev.insert(ev.index(s), {"kind": "oom", "t": s["began"], "step": 20, "of": None, "micro_batches": s["micro_batches"], "was": 1024, "budget": 512,
+                                "allocated": 1, "reserved": 1, "requested": 1})
+        for x in steps_of(ev)[20:]:
+            x["budget"] = 512
+    a = read(change)["arms"]["long"]
+    assert a["token_budget"] == {"asked": 2048, "settled": 512} and a["ran_out"]["backed_off_to"] == [1024, 512]
+
+    def lost(arms, box):                                              # the second one's record is missing
+        change(arms, box)
+        ev = arms["long"][0]
+        ev.remove([e for e in ev if e["kind"] == "oom"][1])
+    assert "without an out-of-memory" in read(lost)["arms"]["long"]["why"]
+
+
+@pytest.mark.parametrize("wrong", [dict(was=1024), dict(budget=2048), dict(budget=512)])
+def test_a_back_off_that_contradicts_the_budget_in_force_is_void(read, wrong):
+    def change(arms, box):
+        back_off(5)(arms, box)
+        _set("oom", **wrong)(*arms["long"])
+    a = read(change)["arms"]["long"]
+    assert a["verdict"] == "VOID" and "token budget of" in a["why"], a
+
+
 @pytest.mark.parametrize("over", [0, 1])
 def test_the_bar_itself_still_fits(read, over):
     def change(arms, box):
@@ -308,6 +361,26 @@ def _every(**fields):
     return lambda ev, p: [e.update(fields) for e in ev if "allocated" in e]
 
 
+def _no_work(ev, p):
+    s = steps_of(ev)[5]
+    s.update(wall_s=0.0, t=s["began"] + 0.5)
+
+
+def _overlap(ev, p):
+    """A step as long as its own stamps say, that began before the one before it was done."""
+    s = steps_of(ev)[5]
+    s.update(began=s["began"] - 5, wall_s=s["wall_s"] + 5)
+
+
+def _half_unasked(ev, p):
+    """One more step than the run has, at half the token budget, and nothing that says why."""
+    last = steps_of(ev)[-1]
+    more = dict(last, i=last["i"] + 1, budget=1024, began=last["t"], t=last["t"] + 1.0, wall_s=0.9)
+    ev.insert(ev.index(last) + 1, more)
+    for e in ev[ev.index(more) + 1:]:
+        e["t"] += 1.0
+
+
 def _nan_first(ev, p):
     _every(allocated=11_500_000_000, reserved=12_000_000_000)(ev, p)
     _set("reset", allocated=float("nan"))(ev, p)
@@ -323,8 +396,15 @@ def _nan_first(ev, p):
     (_every(reserved=1), "no card can have had"), (_set("step", 9, reserved=13 * 10**9), "no card can have had"),
     (_set("eval", 1, requested=float("inf")), "requested peak"), (_set("eval", 1, loss=float("nan")), "held-out loss"),
     (lambda ev, p: p.update(device_mib=20000), "in use on the card"), (lambda ev, p: p.pop("seconds"), "unreadable"),
-    (lambda ev, p: [s.update(wall_s=0.0) for s in steps_of(ev)], "no time"), (_set("step", 5, wall_s=-5.0), "no time"),
-    (_set("step", 5, wall_s=float("inf")), "no time"), (_set("eval", 1, seconds=-1e4), "no time"), (_set("ready", t=0.0), "no time")])
+    (lambda ev, p: [s.update(wall_s=0.01) for s in steps_of(ev)], "s of work"), (_set("step", 5, wall_s=-5.0), "s of work"),
+    (_set("step", 5, wall_s=float("inf")), "s of work"), (_set("step", 5, wall_s=8.9), "s of work"), (_set("step", 5, wall_s=11.1), "s of work"),
+    (_set("step", 5, began=0.0), "s of work"), (_overlap, "s of work"), (_no_work, "no time"), (_set("eval", 0, seconds=-1e4), "no time"),
+    (_set("eval", 1, seconds=0.01), "an evaluation of"), (_set("eval", 1, seconds=500.0), "an evaluation of"),
+    (_set("eval", 0, seconds=60.0), "an evaluation of"), (_set("eval", 0, seconds=float("nan")), "an evaluation of"),
+    (_set("ready", t=0.0), "out of order"), (_set("step", 9, t=float("nan")), "out of order"),
+    (lambda ev, p: ev.insert(5, ev.pop(-2)), "out of order"), (lambda ev, p: ev.insert(0, ev.pop()), "out of order"),
+    (lambda ev, p: ev.append(dict(steps_of(ev)[-1], i=99)), "out of order"), (_half_unasked, "without an out-of-memory"),
+    (lambda ev, p: p.update(seconds=5), "a process of 5 s"), (lambda ev, p: p.update(seconds=float("nan")), "a process of")])
 def test_a_lost_or_broken_reading_is_never_a_fit(read, change, why):
     v = read(lambda arms, box: change(*arms["default"]))
     a = v["arms"]["default"]

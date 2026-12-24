@@ -6,6 +6,7 @@ MAX_ALLOCATED. DOES_NOT_FIT says which of the three it was. VOID: the evidence d
 NOT_RUN: the box had no time for it. Time has its own verdict, WITHIN_8_H or OVER_8_H, unless the arm backed off or died."""
 import json
 import math
+import re
 import statistics as st
 import sys
 from pathlib import Path
@@ -56,6 +57,33 @@ def check_memory(by, card, finished):
             a, r = e["allocated"], e["reserved"]
             need(finite(a, r) and least < a <= r <= card, f"a peak no card can have had, in {kind}: allocated {a}, reserved {r}")
             need(e["requested"] is None or finite(e["requested"]), f"a requested peak of {e['requested']}")
+
+
+LETTERS = {"start": "S", "fast": "F", "reset": "R", "eval": "V", "ready": "Y", "step": "P", "host": "H", "allocator": "A", "oom": "O", "died": "D",
+           "end": "E"}
+
+
+def check_story(events, seconds, budget):
+    """One process as its own stamps tell it: the events in the trainer's order, every time as long as the stamps around it, and a smaller
+    token budget only after an out-of-memory."""
+    told = "".join(LETTERS.get(e["kind"], "?") for e in events)
+    need(re.fullmatch("SFRVY(PH?|A?O)*(VE|V?D|AD)|S(F(R(V)?)?)?D", told), f"events out of order: {told}")
+    last = 0.0
+    for i, e in enumerate(events):
+        need(finite(e["t"]) and e["t"] >= last, f"events out of order: {e['kind']} at {e['t']} s, after {last} s")
+        if e["kind"] == "step":
+            need(finite(e["began"], e["wall_s"]) and e["began"] >= last and abs(e["t"] - e["began"] - e["wall_s"]) <= 1,
+                 f"step {e['i']}: {e['wall_s']} s of work, begun at {e['began']} s and done at {e['t']} s")
+            need(e["budget"] == budget, f"step {e['i']}: a token budget of {e['budget']}, not {budget}, without an out-of-memory")
+        elif e["kind"] == "oom":
+            need(e["was"] == budget > e["budget"], f"backed off from {e['was']} to {e['budget']} at a token budget of {budget}")
+            budget = e["budget"]
+        elif e["kind"] == "eval":
+            gap = e["t"] - last
+            need(finite(e["seconds"]) and e["seconds"] <= gap + 1, f"an evaluation of {e['seconds']} s in {gap} s")
+            need(i == 3 or e["seconds"] >= gap - 10, f"an evaluation of {e['seconds']} s in {gap} s")     # the rows are made before the first
+        last = e["t"]
+    need(finite(seconds) and seconds >= last - 1, f"a process of {seconds} s with an event at {last} s")
 
 
 def check_steps(name, steps, plan, whole_run):
@@ -152,6 +180,7 @@ def arm(w, name, procs, plans, card):
     check_memory(by, card, finished=not memory)
     need(finite(*(e["loss"] for e in by["eval"])), "a held-out loss is not a number")
     steps, budget = by["step"], R.settings(name)["TOKEN_BUDGET"]
+    check_story(events, proc["seconds"], budget)
     asked = [x for x in steps if x["budget"] == budget]
     check_steps(name, asked, plan, whole_run=not memory and not by["oom"])
     held, timed = [e for e in events if "allocated" in e], R.WARM + R.ARMS[name]["timed"]
@@ -161,9 +190,10 @@ def arm(w, name, procs, plans, card):
             "requested": max((e["requested"] or 0) for e in held) or None, "whole_card_at_least": whole}
     parts = {"load": [e for e in held if e["kind"] == "reset"], "evaluations": [e for e in held if e["kind"] == "eval"],
              "timed_steps": [x for x in asked if x["i"] < timed], "worst_steps": [x for x in asked if x["i"] >= timed]}
-    desktop = whole and {"needs_at_least": whole + R.DESKTOP, "card": card, "room": whole + R.DESKTOP <= card}
+    least = max(whole or 0, peak["reserved"]) + R.DESKTOP              # a look once a second can miss a peak the allocator held
+    desktop = {"needs_at_least": least, "card": card, "room": least <= card}
     out = {"peak": peak, "peak_by_part": {k: max((e["allocated"] for e in v), default=None) for k, v in parts.items()},
-           "bound_gb": R.BOUND_GB[name], "with_a_desktop": desktop,
+           "bound_gb_of_the_measured_steps": R.BOUND_GB[name], "with_a_desktop": desktop,
            "worst": [{"step": x["of"], "micro_batches": x["micro_batches"], "allocated": x["allocated"], "wall_s": x["wall_s"],
                     "padding": x["padding"]}
                      for x in asked if x["i"] >= timed and x["of"] is not None],
