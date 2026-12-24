@@ -1,0 +1,24 @@
+[13:49:30] loading /root/rsm-work/model via streaming 4-bit loader (CPU-RAM-light)...
+[13:49:30]   host CPUs: 128 visible, quota 30.72, torch threads 64, OMP_NUM_THREADS=None
+[13:49:30]   checkpoint: local directory /root/rsm-work/model
+[13:49:30]   fusing + quantizing experts (up to 16x64) to nf4 (streaming)...
+[13:49:33]   quantized experts on 16/16 MoE layers (64 experts each)
+[13:49:33]   loading non-expert weights (attention/embeddings/router/norms/dense-mlp)...
+[13:49:35] [absmax-dq] 16 expert stacks: absmax 0.403 GB -> 0.102 GB (3.937x, bitsandbytes nested statistics)
+[13:49:35] attn LoRA 64 projs | train experts=True attn=True router=False
+[e4b.chunked_lm_loss] chunked LM loss on OlmoeForCausalLM (512-token chunks): training forwards with labels never materialise the [tokens, 50304] logits; only where the stock fp32 logits would reach 1.00 GiB, smaller ones run stock
+[e4b.chunked_lm_loss] held-out loss (E4B_CHUNKED_EVAL_LOSS, default on): no-grad forwards with labels whose fp32 logits reach 1.00 GiB take their loss from the logits in 512-token chunks
+[13:49:35] loaded. trainable: 60,817,408 (lora 60,817,408 + router 0) | offload=off | GPU mem: 4.40 GB
+[13:49:35] preparing dataset (alpaca, response-only loss)...
+[13:49:48] held-out eval loss BEFORE: 1.7147
+[13:49:48] training: 24 steps x grad_accum 2 (seq<= 192), lr=0.0002, cosine+warmup, eval every 8
+[13:49:49] held-out loss before training: 1.7147 in the first run, 1.7147 here (not compared)
+[13:49:49] resumed from /root/rsm-work/control.pt after step 4/24 (0 rows trained, TOKEN_BUDGET 1024)
+[13:50:49]   [eval] step 8: held-out loss 1.4107 (best 1.4107)  *new best -> saved
+[13:51:08]   step 10/24  loss 1.381  ema 1.307  (12.1s/step, 135 tok/s)
+[13:52:10]   [eval] step 16: held-out loss 1.3863 (best 1.3863)  *new best -> saved
+[13:52:46]   step 20/24  loss 0.684  ema 0.896  (10.9s/step, 144 tok/s)
+[13:53:30]   [eval] step 24: held-out loss 1.3896 (best 1.3863)
+[13:53:31] training done in 263s | peak GPU mem: 5.56 GB (offload=off)
+[13:53:38] held-out eval loss: BEFORE 1.7147 -> AFTER 1.3896 (delta -0.3251) | best 1.3863
+[13:53:38] saved final adapter (192 tensors) -> /root/rsm-work/runs/X/adapter_last.pt ; best kept at adapter_best.pt

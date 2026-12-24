@@ -43,8 +43,6 @@ def _load(name, path):
 # ---- the tiny checkpoint and rows -----------------------------------------------------------------------------------
 def build(root):
     """A tiny OLMoE with one tensor per expert, as the real checkpoint names them, a byte tokenizer, and Alpaca-shaped rows."""
-    import pyarrow as pa
-    import pyarrow.parquet as pq
     import torch
     from safetensors.torch import save_file
     from tokenizers import Tokenizer, decoders, models, pre_tokenizers
@@ -75,7 +73,12 @@ def build(root):
     r = random.Random(1223)
     rows = [{"instruction": f"List {r.choice(WORDS)} things.", "input": "" if i % 3 else "now", "text": "",
              "output": " ".join(r.choice(WORDS) for _ in range(r.randint(3, 18)))} for i in range(400)]
-    pq.write_table(pa.Table.from_pylist(rows), root / "rows.parquet")
+    if importlib.util.find_spec("datasets"):
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+        pq.write_table(pa.Table.from_pylist(rows), root / "rows.parquet")
+    else:                                                             # CI has neither package; the stand-in below reads this back
+        (root / "rows.parquet").write_text(json.dumps(rows))
 
 
 # ---- the sandbox's python -------------------------------------------------------------------------------------------
@@ -92,10 +95,9 @@ def _stand_in_datasets(mp):
         return
 
     def load_dataset(kind, data_files, split):
-        import pyarrow.parquet as pq
         assert kind == "parquet"
         a, b = re.fullmatch(r"train\[(\d*):(\d+)\]", split).groups()
-        return _load("lin_rows", REPO / "tests" / "test_lin_measure_smoke.py")._Rows(pq.read_table(data_files).to_pylist()[int(a or 0):int(b)])
+        return _load("lin_rows", REPO / "tests" / "test_lin_measure_smoke.py")._Rows(json.loads(Path(data_files).read_text())[int(a or 0):int(b)])
     mp.setitem(sys.modules, "datasets", types.SimpleNamespace(load_dataset=load_dataset))
 
 
