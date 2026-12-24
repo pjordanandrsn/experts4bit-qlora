@@ -1,15 +1,17 @@
 # RCT: does a frozen 128-expert cut of Qwen3.6-35B-A3B train as well as the whole model?
 
-Work item and owner line: issue #ISSUE. This document is a draft until its commit is pushed on `registration/rct`, before
+Work item and owner line: issue #2341. This document is a draft until its commit is pushed on `registration/rct`, before
 any measurement. The box runs that branch's head.
 
 RAZOR's authors (arXiv 2609.30465) publish Qwen3.6-35B-A3B with 128 of 256 experts per layer, chosen once and not
 retrained. Lane NMOE read a cut made from their list, untrained and with the chat prompt: 1.4 points below the original on
-800 SQL items and 2.1 below on 800 API-call items. The cut is 7.76 GiB smaller in NF4. SAPI's training recipe peaked at
-27.08 GB with the whole model on the API task, so it should fit a 24 GB budget with the cut. (The counter of its SQL run
-also held answers in batches of 128, so that task's training peak is not known.) RCT asks what that costs after training: with SAPI's recipe and rows, does the
-cut end up within 4.5 points of the whole model? SAPI has already trained and scored the whole model, item by item. Its
-receipts are the other arm, so only the cut is run.
+800 SQL items and 2.1 below on 800 API-call items.
+
+In NF4 the cut is 7.76 GiB smaller. SAPI's training recipe peaked at 27.08 GB with the whole model on the API task, so with
+the cut it should fit a 24 GB budget. (On the SQL task the same counter also held answers in batches of 128, so that
+training peak is not known.) RCT asks what this costs after training: with SAPI's recipe and rows, does the cut end up
+within 4.5 points of the whole model? SAPI has already trained and scored the whole model, item by item. Its receipts are
+the other arm, so only the cut is run.
 
 ## Model, stack and path
 
@@ -89,8 +91,9 @@ the way to fit the whole model on a small card without a cut. No other verdict a
 starts a second run.
 
 **Why 4.5 points, and what it can see.** The margin is an engineering bar. It was chosen so that a cut that loses after
-training what it loses untrained reads WITHIN in 94 / 82 / 70% of cases at 10 / 15 / 20% flips. `rct_power.py` simulates the reducer's own rule (20,000 runs a cell; the same true loss
-on both tasks; "flips" is the share of items on which the two models differ, 7 and 9% for NMOE's untrained arms):
+training what it loses untrained reads WITHIN in 94 / 82 / 70% of cases at 10 / 15 / 20% flips. "Flips" is the share of
+items on which the two models differ: 7 and 9% for NMOE's untrained arms, not known for trained ones. `rct_power.py`
+simulates the reducer's own rule (20,000 runs a cell, the same true loss on both tasks):
 
 | true loss, points | WITHIN at 10 / 15 / 20% flips | OUTSIDE | STOP_SQL |
 |---|---|---|---|
@@ -100,10 +103,11 @@ on both tasks; "flips" is the share of items on which the two models differ, 7 a
 | 4.5 | 2 / 2 / 1% | under 0.5% | 48% |
 | 6 | under 0.5% | under 0.5% | 85 to 91% |
 
-The rest is UNRESOLVED. A bad cut therefore mostly ends as STOP_SQL. OUTSIDE needs a cut that meets SQL and fails API badly. The table assumes the
-held-out rule is met and leaves out the spread between training runs, which nobody has measured here. As an example: if a
-second run of the same training moved each model's score on each task by 1.5 points (one standard deviation, assumed), a true
-loss of 4.5 points would read WITHIN in about 12% of cases instead of 2%, at 15% flips.
+The rest is UNRESOLVED. A bad cut therefore mostly ends as STOP_SQL. OUTSIDE needs a cut that meets SQL and fails API badly.
+The table assumes the held-out rule is met and leaves out the spread between training runs, which nobody has measured
+here. As an example: if a second run of the same training moved each model's score on each task by 1.5 points (one
+standard deviation, assumed), a true loss of 4.5 points would read WITHIN in about 12% of cases instead of 2%, at 15%
+flips.
 
 ## What RCT cannot say
 
