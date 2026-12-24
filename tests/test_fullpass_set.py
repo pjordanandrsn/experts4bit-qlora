@@ -341,7 +341,17 @@ def rows_for(doc, right):
 
 
 def ruled(n=100, groups=None):
-    return {"held": {"ids": [f"i{k}" for k in range(n)], "groups": groups or list(range(n))}, "template": {"form": "raw"}, "untrained_also": {"form": "chat"}}
+    return {"held": {"ids": [f"i{k}" for k in range(n)], "groups": groups or list(range(n)), "prompts_sha256": "raw"}, "template": {"form": "raw"},
+            "untrained_also": {"form": "chat", "prompts_sha256": "chat"}}
+
+
+def read(doc, ours, theirs, raw, chat, names=("e4b", "other")):
+    """The four passes as the answering program hands them over: the rows, and which prompts they answer."""
+    passes = [{"prompts_sha256": form, "rows": rows_for(doc, right)} for form, right in (("raw", ours), ("raw", theirs), ("raw", raw), ("chat", chat))]
+    return F.reading(*passes, doc, names)
+
+
+COVERS = " The interval covers these test items, not a second training run."
 
 
 @pytest.mark.parametrize("ours, theirs, within, out, words", [
@@ -352,29 +362,56 @@ def ruled(n=100, groups=None):
     (set(range(50)), set(range(70)), False, True, "Outside the 2-point bar, and a difference: the interval leaves out zero.")])
 def test_the_difference_and_its_interval_come_first_and_then_the_bar(ours, theirs, within, out, words):
     doc = ruled()
-    got = F.reading(rows_for(doc, ours), rows_for(doc, theirs), rows_for(doc, 5), rows_for(doc, 60), doc, ("e4b", "other"))
+    got = read(doc, ours, theirs, 5, 60)
     d, half = len(ours) - len(theirs), got["sides"]["half_width"]
     assert (got["within_bar"], got["sides"]["leaves_out_zero"]) == (within, out) and got["sides"]["interval"] == pytest.approx([d - half, d + half])
-    assert got["text"] == f"e4b minus other: {d:+.1f} points, 95 % interval {d - half:+.1f} to {d + half:+.1f}. {words}"
+    assert got["text"] == f"e4b minus other: {d:+.1f} points, 95 % interval {d - half:+.1f} to {d + half:+.1f}. {words}{COVERS}"
 
 
 def test_a_pass_whose_interval_leaves_out_zero_says_so_and_is_still_not_equal():
     doc = ruled(1000)
-    got = F.reading(rows_for(doc, 720), rows_for(doc, 700), rows_for(doc, 50), rows_for(doc, 700), doc, ("e4b", "other"))
+    got = read(doc, 720, 700, 50, 700)
     assert got["within_bar"] and got["sides"]["leaves_out_zero"]                        # exactly 2 points, 20 to 0
-    assert got["text"].endswith("which does not show that the two are equal; the interval leaves out zero.")
-    more = F.reading(rows_for(doc, 721), rows_for(doc, 700), rows_for(doc, 50), rows_for(doc, 700), doc, ("e4b", "other"))
-    assert not more["within_bar"] and not more["time_claim"]
+    assert got["text"].endswith("which does not show that the two are equal; the interval leaves out zero." + COVERS)
+
+
+@pytest.mark.parametrize("ours, theirs, e4b, other", [(720, 700, True, True), (721, 700, True, False), (700, 721, False, True), (60, 700, False, True), (700, 99, True, False)])
+def test_a_side_may_say_as_good_when_it_is_useful_and_not_behind_the_bar(ours, theirs, e4b, other):
+    """The better side keeps its words however far ahead it is, and the rule is the same for both."""
+    got = read(ruled(1000), ours, theirs, 50, 700)
+    assert got["as_good"] == {"e4b": e4b, "other": other} and got["within_bar"] is (abs(ours - theirs) <= 20)
 
 
 def test_the_gain_is_judged_on_the_raw_prompt_and_shown_against_both_forms():
     doc = ruled()
-    got = F.reading(rows_for(doc, 70), rows_for(doc, 69), rows_for(doc, 65), rows_for(doc, 72), doc, ("e4b", "other"))
-    assert got["useful"] == {"e4b": True, "other": False} and got["within_bar"] and not got["time_claim"]            # 5 points and 4
+    got = read(doc, 70, 69, 65, 72)
+    assert got["useful"] == {"e4b": True, "other": False} == got["as_good"] and got["within_bar"]                   # 5 points and 4
     assert [round(got["gains"]["e4b"][k]["difference"]) for k in ("over_raw", "over_chat")] == [5, -2]
-    assert F.reading(rows_for(doc, 70), rows_for(doc, 70), rows_for(doc, 65), rows_for(doc, 72), doc, ("e4b", "other"))["time_claim"]
     with pytest.raises(F.Refused, match="raw prompt"):
-        F.reading(*[rows_for(doc, 1)] * 4, {**doc, "template": {"form": "chat"}}, ("e4b", "other"))
+        read({**doc, "template": {"form": "chat"}}, 1, 1, 1, 1)
+
+
+@pytest.mark.parametrize("ours, raw, chat, share", [(80, 10, 45, 0.5), (80, 10, 46, 36 / 70), (30, 5, 60, 2.2), (80, 10, 5, -5 / 70), (10, 10, 60, None), (8, 10, 60, None)])
+def test_how_much_of_the_gain_the_chat_form_alone_gives(ours, raw, chat, share):
+    got = read(ruled(), ours, 50, raw, chat)
+    assert got["format_share"]["e4b"] == (share if share is None else pytest.approx(share)) and got["mostly_format"]["e4b"] is (share is not None and share > 0.5)
+
+
+@pytest.mark.parametrize("names", [("e4b", "e4b"), ("items", "e4b"), ("e4b", "difference"), ("without_close", "e4b"), ("e4b", "only_e4b")])
+def test_side_names_that_would_overwrite_a_result_are_refused(names):
+    with pytest.raises(F.Refused, match="names"):
+        read(ruled(), 70, 53, 5, 60, names)
+
+
+def test_a_pass_over_the_other_prompts_or_a_missing_one_is_refused():
+    doc = ruled()
+    p = [{"prompts_sha256": form, "rows": rows_for(doc, n)} for form, n in (("raw", 70), ("raw", 69), ("raw", 5), ("chat", 60))]
+    names = ("e4b", "other")
+    assert F.reading(*p, doc, names)["within_bar"]
+    for wrong in ([p[0], p[1], p[3], p[2]], [p[3], p[1], p[2], p[3]], [p[0], p[1], p[2], None], [None, *p[1:]], [p[0], rows_for(doc, 69), p[2], p[3]],
+                  [p[0], p[1], p[2], {**p[3], "rows": None}]):
+        with pytest.raises(F.Refused):
+            F.reading(*wrong, doc, names)
 
 
 def test_the_bars_limits_are_those_of_the_plan():
@@ -389,7 +426,7 @@ def test_the_close_items_are_left_out_of_a_second_difference_only():
     a, b = rows_for(doc, 50), rows_for(doc, set(range(5, 50)))                          # all of the difference sits in the five
     got = F.compare(a, b, doc)
     assert (got["items"], got["difference"]) == (100, 5.0) and (got["without_close"]["items"], got["without_close"]["difference"]) == (95, 0.0)
-    assert F.reading(a, b, rows_for(doc, 5), rows_for(doc, 60), doc, ("e4b", "other"))["within_bar"] is False
+    assert read(doc, 50, set(range(5, 50)), 5, 60)["within_bar"] is False
 
 
 @pytest.mark.parametrize("change", [lambda r: r.pop(), lambda r: r.append({"id": "x", "ok": 1}), lambda r: r.append(dict(r[0])), lambda r: r.__setitem__(1, dict(r[0])),

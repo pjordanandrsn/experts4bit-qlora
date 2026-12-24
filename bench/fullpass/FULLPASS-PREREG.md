@@ -12,7 +12,9 @@ TC1 amendment 85 compares the same two commits over 60 steps. This plan starts o
 
 ## The two sides
 
-Commits, versions, torch, loops, optimizer, rank and starting values are those of amendment 85 (`bench/tc1/TC1-PREREG.md`). Each side keeps its own default adapter precision.
+Commits, versions, torch, loops, optimizer, rank and starting values are those of amendment 85 in `bench/tc1/TC1-PREREG.md`, which lands before this plan. Each side keeps its own default adapter precision.
+
+**Training and answering share one environment on both sides.** The same library decodes one attention weight differently from one torch build to another (`bench/hbd/RESULTS-hbd.md`), so a second environment could change the base weights.
 
 | | Unsloth `551bc0af` | e4b `6923073f` |
 |---|---|---|
@@ -30,56 +32,75 @@ What differs from amendment 85, on both sides alike:
 
 `bench/fullpass/fullpass_set.json`, sha256 `e76510db2a8a12fbd9df23f8944bbfe94f5ad558ba1d4ead83dfa9e8c243f5f6`, is frozen. It names the training rows and their order, 64 calibration rows, 821 test items, the raw prompt, the decoding batches and the scorer. The box makes the rows again from the data file, and any difference stops it.
 
-- The 821 items are all that were left. None was scored before, repeats or nearly repeats a used question, or offers a function that a used item offers.
-- **The untrained model also answers in the chat form.** On another model it got 5.0% right on the raw prompt and 69.5% on the chat prompt (`bench/sapi/RESULTS-sapi.md`). So most of a gain on the raw prompt is the answer's format, and the results page says that first.
+- The 821 items are all that were left. None was scored before, asks a used question word for word, or offers a function that a used item offers. None is a near copy by the set's rule, which is at least 60% of its three-letter groups shared. A reader judged five of them close to used questions all the same.
+- **The untrained model also answers in the chat form.** On another model it got 5.0% right on the raw prompt and 69.5% on the chat prompt (`bench/sapi/RESULTS-sapi.md`). So much of a gain on the raw prompt may be the answer's format. If the chat form alone gives more than half of a side's gain, the results page opens with that.
 
 ## One program answers for both
 
 **The answering program is ours, and the page says so.** It is SAPI's greedy decoder (`bench/sapi/sapi_run.py`, `complete`) on e4b's 4-bit model. It answers for both adapters and for the untrained model, in one process.
 
-- **Why one program:** both adapters then sit on the same base weights and run through the same kernels, so a gap in answers can only come from the training.
+- **Why one program:** both adapters then sit on the same base weights and run through the same kernels, so a gap in answers comes from the two adapters and not from two base models or two decoders. With one run a side, chance in training is part of that gap.
 - **Why it could still be unfair:** our adapter was trained on these kernels and Unsloth's was not. The test in each library's own loader, below, is there to show that.
 - **Adapters go in unrounded.** After its save, each training process writes its adapter once more in one common form (`bench/hp1/hp1_lib.py`, `export_canonical`), in fp32, which holds bf16 values exactly. The program keeps both in fp32.
-- **Batches of 32, at most 320 new tokens,** in the frozen batches. An answer stops early only when its score can't change.
+- **Batches of 32, at most 320 new tokens,** in the frozen batches. An answer stops early once a complete list of calls has been read, for every side alike. Text after that point is never seen.
 
 ### The test in each library's own loader
 
-Each side loads its *saved* adapter in a new process of its own library, the way its user would: `FastLanguageModel.from_pretrained` on the saved folder, and `experts4bit_qlora.infer.load_for_inference`. It answers the **first 32 calibration rows** in their frozen order, as one batch, greedy. No test item is used.
+Each side loads its *saved* adapter in a new process of its own library and answers the **first 32 calibration rows** in their frozen order, as one batch. No test item is used.
+
+- **Unsloth:** `FastLanguageModel.from_pretrained` on the saved folder. The folder names the base by its local path, because a hub name would load another, already quantized copy.
+- **e4b:** the package's own calls, in the order training made them: the 4-bit load, attention to 4 bits, the compressed scale values, attention adapters in fp32, then the saved file. Its one-call `load_for_inference` is not used, because it keeps attention in bf16 and this adapter was trained on 4-bit attention.
+- **Both answer with the common program's decoder settings:** SAPI's `complete`, greedy, the same end tokens, the same early stop and at most 320 new tokens.
 
 The common program answers the same 32 rows twice with each adapter: as one batch of 32, and in batches of 8.
 
-- **Rule, for each side:** let *a* be the rows whose score differs between the common program's two passes, and *b* those whose score differs between the library's own answers and the common program's batch of 32. The side passes if **b is at most a + 3**.
-- **If a side fails, or its library does not load the adapter or finish in 10 minutes, the quality reading is UNRESOLVED.** Both sets of answers are shown.
-- **Why 3 are allowed:** rounding alone changes some scores. In SAPI 4 of 128 did when the batch size changed. At that rate a sound side fails this test 1.7% of the time at most. Without the allowance it would fail about a third of the time.
-- **e4b's test is the easier one,** because the common program runs e4b's model too. The test that matters is Unsloth's.
-- **What it can't see:** if 20% of a library's scores really changed, it would fail at least 91% of the time when a is 0, but a change of 10% passes more often than not. So each library also takes the loss on all 64 calibration rows, and the page prints it beside the common program's. That figure decides nothing.
+- **Rule, for each side:** let *a* be the rows whose score differs between the common program's two passes, and *b* those whose score differs between the library's own answers and the common program's batch of 32. The side passes if **b is at most a + 3**. The page prints *a*, *b* and which rows they share.
+- **If a side fails, or its library does not load the adapter or finish within 10 minutes, loading included, the quality reading is UNRESOLVED.** Both sets of answers are shown. The times stand all the same.
+- **e4b's test is the easier one,** because it shares the common program's kernels. It checks the saved file and little else. The test that matters is Unsloth's.
+- **Why 3 are allowed:** rounding alone can change a score. On an RTX 5090, 1 of 64 tool-call answers changed its score between batches of 32 and 16 (`nmoe-5090-1-r1`: another model, chat prompt, untrained). One count that small allows a true rate up to about 8%.
+
+What the rule does, if rows flip independently and the common program's own two passes agree (*a* = 0). **These are scenarios, not promises:**
+
+| share of scores that change | the side fails |
+|---|---|
+| 1 in 64 | 0.2% of the time |
+| 3% | 1.5% |
+| 5% | 7% |
+| 8% | 25% |
+| 10% | 40% |
+| 20% | 91% |
+
+So a real change of 10% passes more often than not. Each library also takes the loss on all 64 calibration rows, and the page prints it beside the common program's. That can show a shift of about 0.01 and nothing smaller, and it decides nothing.
 
 ## Order on the box
 
 1. Pins, proofs of both installs and the card's checks, as in amendment 85.
-2. The common program answers the first batch of the untrained raw pass. That times a decoding step. **The box stops here if the rest would not fit the time left.**
-3. e4b trains, then Unsloth. Anything the first run leaves warm on the box then helps Unsloth, not us.
+2. The common program answers the first batch of the untrained raw pass. That times a decoding step, and these answers are thrown away. **The box stops here if the rest would not fit the time left.**
+3. e4b trains, then Unsloth. Before each, the card idles for 3 minutes while the model's files are read once, and its temperature is printed. What the first run leaves in the host's memory can then only help Unsloth.
 4. Each library's own loader answers the 32 rows.
 5. The common program answers the 32 rows twice and the 821 items once with each adapter.
 6. The untrained model answers the 821 items on the raw prompt, then on the chat prompt. **The reading needs all four passes.** If the time runs out before the last one ends, the answers are published without a quality reading.
 
+Steps 5 and 6 are one process.
+
 ## Time
 
-**The headline is the time from starting the training process to the closed adapter file**, for each side, on the wall clock. Its parts stand beside it: loading, the first step, the other 374 steps, saving.
+**The headline is the time from starting the training process to the closed adapter file**, for each side, on the wall clock. Its parts stand beside it: starting up, loading, the first step, the other 374 steps, saving.
 
-- **Cold start** means a new process with empty kernel caches. The model's files are read once before each side, so neither waits for the disk.
+- **Cold start** means a new process with empty kernel caches. The model's files are already in memory, so neither side waits for the disk.
 - Our own checks run after the save. Setting the matched starting values has to happen before step 1. It is timed, taken out on both sides, and the page gives the figure with it as well.
-- **One run a side.** The ratio has no interval. A gap under 5% is not called one.
-- **Time is claimed as a gain only if the quality reading allows it:** the two sides within the 2-point bar, and each at least 5 points over the untrained model on the raw prompt. Otherwise both times are printed without a claim.
+- **One run a side.** The ratio has no interval. A gap under 5% of the slower side's time is not called one.
+- **Any larger gap is stated, whichever side it favours and whatever the quality reading says:** this side took so much less time to a saved adapter.
+- **"To an adapter as good" is allowed only with the quality reading.** The faster side must gain at least 5 points over the untrained model on the raw prompt, and must not be more than 2 points behind the other side. The same sentence gives its gain over the chat form.
 
 ## Quality
 
 The rule is code: `reading()` in `fullpass_set.py`, joined by item id.
 
 1. First the difference between the sides in points, with its 95% interval. The wider of two intervals counts: per item, and per group of items that share a function.
-2. Then the 2-point bar. If 15% of the pairs disagree, the interval is about 2.65 points either way. Two equal sides would then miss the bar about 14% of the time, and two sides 3 points apart would pass it about 23% of the time. So **a pass is never called equal**, and a miss is called a difference only when the interval leaves out zero.
+2. Then the 2-point bar. If 15% of the pairs disagree, the interval is about 2.65 points either way. Two equal sides would then miss the bar about 14% of the time, and two sides 3 points apart would pass it about 23% of the time. So **a pass is never called equal**, and a miss is called a difference only when the interval leaves out zero. The interval covers these test items, not a second training run, and the reading says so.
 3. Each side's gain over the untrained model on the raw prompt, with the gain over the chat form beside it.
-4. The difference once more without the five test items closest to used questions. It decides nothing.
+4. The difference once more without the five test items that a reader judged close to used questions. It decides nothing.
 
 ## What must hold
 
@@ -91,10 +112,10 @@ The rule is code: `reading()` in `fullpass_set.py`, joined by item id.
 | adapter types the same before step 1 and after the last step, and e4b's at its default | no reading |
 | **one base:** the digest over every frozen weight, as each library decodes it, is the same after e4b's training, after Unsloth's, and in the common program | no quality reading |
 | the saved file, the common form and what the program loaded hold the same adapter values | no quality reading |
-| both sides pass the test in their own loader | quality UNRESOLVED |
+| both sides pass the test in their own loader | quality UNRESOLVED, times stand |
 | each pass has each of its ids exactly once, in the registered batches | that pass is not read |
 
-- HP1 found one base digest for both libraries on this model, at older versions (`bench/hp1/HP1-PREREG.md`). Amendment 80 found the same bytes in the three weights it compared. The whole digest is not yet known for these commits.
+- **Nobody has yet compared the whole base of these commits.** At older versions both libraries decoded the same bytes on a 2-layer cut of this model, within one torch build (`bench/hbd/RESULTS-hbd.md`). Amendment 80 found the same bytes in the three weights it compared on the full model.
 - **Unsloth's own state is reported and not judged:** layers kept, its cache's counts, whether its graphs switched on. In 60 steps they can't, in 375 they may. Amendment 85's launch formulas don't hold here, because 477 of the 1,500 micro-batches are longer than 1,024 positions, and none are registered in their place.
 
 ## Predictions
@@ -106,7 +127,7 @@ The rule is code: `reading()` in `fullpass_set.py`, joined by item id.
 
 ## What gets published
 
-One results page, whichever way it falls, and a loss for e4b comes first in it. It says in its opening lines that most of the gain is format, that the answering program is ours, and that each side ran once. It is not set beside our older rows as a before and an after.
+One results page, whichever way it falls, and a loss for e4b comes first in it. It says in its opening lines that the answering program is ours, that each side ran once, and how much of each gain the chat form alone gives. It is not set beside our older rows as a before and an after.
 
 - **The set's limits stand on the page:** the dataset's system text was dropped, and with it the date it gave for 615 of the 821 test items. In 55 test items the right answer holds a year that the prompt never shows. Both lower both scores alike.
 - Receipts hold every answer with its score, both sides' step times, every digest above, and no model weights.
@@ -114,12 +135,13 @@ One results page, whichever way it falls, and a loss for e4b comes first in it. 
 ## Running it
 
 - **One box starts at most.** A run that is not read needs an amendment and a new run id.
-- **Before each stage the box works out what the rest needs** at the speeds it has measured, and stops rather than run past its limit. The limits are in the manifest template.
-- **Still to be built and tested before registration:** saving, masked labels and the late checks in the trainer arm; the common program; the two own-loader tests; the reducer; the box script; a CPU rehearsal with both real libraries.
+- **Before each stage the box works out what the rest needs** at the speeds it has measured, and stops rather than run past its limit. The limits come with the kit.
+- **Still to be built and tested before registration:** the training processes; the common program; the two own-loader tests and their rule; the reducer, with the 5% gap, the gates above and the batch check; the box script with its limits; a CPU rehearsal with both real libraries. How fast Unsloth answers a padded batch of 32 is not known, and the 10 minutes are set without it.
 
 ## The later pair from a 12 GB card
 
-Two adapters trained on an RTX 3060 are answered later by the same program and set, on another RTX 5090, under their own plan. Two rules are fixed here, before either box runs:
+Two adapters trained on an RTX 3060 are answered later by the same program and set, on another RTX 5090, under their own plan. Three rules are fixed here, before either box runs:
 
-- **The untrained model answers one batch again:** the first 32 test items of the frozen raw batches, in one batch.
-- **If more than 2 of the 32 change score, this box's untrained scores are not reused there,** and that page says so. This catches a gross difference only: with 10% of all items really changed it would still pass about 37% of the time.
+- **The base weights' digests are compared between the two cards.** If they differ, that pair gets no quality reading.
+- **The untrained model answers one batch again:** the first 32 test items of the frozen chat batches, in one batch. On the raw prompt it is mostly wrong, so its scores could hardly change there.
+- **If more than 2 of the 32 change score, this box's untrained scores are not reused there,** and that page says so. The number of changed texts is printed beside it. This catches a gross difference only: with 10% of all items really changed it would still pass about 37% of the time.
