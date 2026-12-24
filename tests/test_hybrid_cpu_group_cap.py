@@ -16,7 +16,9 @@ they are not installed or did not build; ``tests/test_hybrid_train.py`` carries 
 ``enable_hybrid_train`` and skips without CUDA.
 """
 
+import contextlib
 import sys
+import threading
 import types
 
 import pytest
@@ -345,6 +347,25 @@ def test_mutant_turns_the_over_cap_checks_red(kernels, monkeypatch, name):
 R_HID, R_INTER = 64, 64                   # the real kernels need K % 64 == 0 on both projections
 
 
+@contextlib.contextmanager
+def _thread_count_kept():
+    """A real kernel called with ``threads=n`` and no pool leaves the calling thread at ``n`` OpenMP threads. A thread
+    started later does not inherit that, and an fp32 matmul can give other bytes at another count, so a count left at 1
+    here failed a byte comparison in a later file of the same process."""
+    before = torch.get_num_threads()
+    try:
+        yield
+    finally:
+        if torch.get_num_threads() != before:
+            torch.set_num_threads(before)
+
+
+@pytest.fixture(autouse=True)
+def _every_test_keeps_the_thread_count():
+    with _thread_count_kept():
+        yield
+
+
 def _real_cpu():
     cpu = pytest.importorskip("cpu_grouped", reason="grouped-nf4-gemm is not installed here")
     assert getattr(cpu, "__file__", None), "a stand-in cpu_grouped is in sys.modules: this section needs the real one"
@@ -441,3 +462,17 @@ def test_real_kernels_train_a_dram_bus_over_the_cap(monkeypatch, gather):
         m.setattr(ht, "_CPU_MAX_GROUPS", 64)
         _, cut64 = _real_train(st, is_dram, gather, tokens=513)
     _assert_same_bytes(got, cut64)
+
+
+def test_a_real_kernel_call_does_not_change_the_thread_count_for_later_tests():
+    cpu = _real_cpu()
+    before = torch.get_num_threads()
+    g = torch.Generator().manual_seed(5)
+    packed, absmax = _packed(g, 1, 32, 64)
+    with _thread_count_kept():
+        cpu.gemv_nf4_grouped_cpu(torch.randn(1, 64, generator=g), packed, absmax, [1], [0], threads=1 if before > 1 else 2)
+    seen = []
+    t = threading.Thread(target=lambda: seen.append(torch.get_num_threads()))
+    t.start()
+    t.join()
+    assert (torch.get_num_threads(), seen) == (before, [before])
