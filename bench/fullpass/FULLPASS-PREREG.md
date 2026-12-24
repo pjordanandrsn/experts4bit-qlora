@@ -1,8 +1,8 @@
-# Full pass on one RTX 5090: e4b and Unsloth, from a cold start to scored answers
+# Full pass on one RTX 5090: e4b and Unsloth, from a new process to scored answers
 
 **Draft of 2026-12-24. Not registered, and nothing here has run.** It is registered when its text and kit stand on a `registration/` branch, before any box.
 
-**Question.** Each side trains Qwen3-30B-A3B once over the same 3,000 tool-call examples. How long does that take from a cold start to a saved adapter, and which adapter answers more of 821 new test items right?
+**Question.** Each side trains Qwen3-30B-A3B once over the same 3,000 tool-call examples. How long does that take from starting the process to a saved adapter, and which adapter answers more of 821 new test items right?
 
 **Not claimed, whatever comes out:** that two sides are equal; anything about another model, card, dataset or rank; how fast either library answers; how fast Unsloth is when it packs rows, which is its default for whole epochs and is off here.
 
@@ -55,7 +55,8 @@ Each side loads its *saved* adapter in a new process of its own library and answ
 
 The common program answers the same 32 rows twice with each adapter: as one batch of 32, and in batches of 8.
 
-- **Rule, for each side:** let *a* be the rows whose score differs between the common program's two passes, and *b* those whose score differs between the library's own answers and the common program's batch of 32. The side passes if **b is at most a + 3**. The page prints *a*, *b* and which rows they share.
+- **Rule, for each side:** let *a* be the rows whose score differs between the common program's two passes, and *b* those whose score differs between the library's own answers and the common program's batch of 32. The side passes if **a is at most 3 and b is at most a + 3**. The page prints *a*, *b* and which rows they share.
+- **Why *a* has a limit:** above 3 the common program does not agree with itself. Without the limit the test would get easier the noisier our own program is.
 - **If a side fails, or its library does not load the adapter or finish within 10 minutes, loading included, the quality reading is UNRESOLVED.** Both sets of answers are shown. The times stand all the same.
 - **e4b's test is the easier one,** because it shares the common program's kernels. It checks the saved file and little else. The test that matters is Unsloth's.
 - **Why 3 are allowed:** rounding alone can change a score. On an RTX 5090, 1 of 64 tool-call answers changed its score between batches of 32 and 16 (`nmoe-5090-1-r1`: another model, chat prompt, untrained). One count that small allows a true rate up to about 8%.
@@ -77,7 +78,7 @@ So a real change of 10% passes more often than not. Each library also takes the 
 
 1. Pins, proofs of both installs and the card's checks, as in amendment 85.
 2. The common program answers the first batch of the untrained raw pass. That times a decoding step, and these answers are thrown away. **The box stops here if the rest would not fit the time left.**
-3. e4b trains, then Unsloth. Before each, the card idles for 3 minutes while the model's files are read once, and its temperature is printed. What the first run leaves in the host's memory can then only help Unsloth.
+3. e4b trains, then Unsloth. Before each, the card idles for 3 minutes while the model's files and the packages are read into memory, and its temperature is printed. With the check under *Time*, what the first run leaves in the host's memory can only help Unsloth.
 4. Each library's own loader answers the 32 rows.
 5. The common program answers the 32 rows twice and the 821 items once with each adapter.
 6. The untrained model answers the 821 items on the raw prompt, then on the chat prompt. **The reading needs all four passes.** If the time runs out before the last one ends, the answers are published without a quality reading.
@@ -88,8 +89,9 @@ Steps 5 and 6 are one process.
 
 **The headline is the time from starting the training process to the closed adapter file**, for each side, on the wall clock. Its parts stand beside it: starting up, loading, the first step, the other 374 steps, saving.
 
-- **Cold start** means a new process with empty kernel caches. The model's files are already in memory, so neither side waits for the disk.
-- Our own checks run after the save. Setting the matched starting values has to happen before step 1. It is timed, taken out on both sides, and the page gives the figure with it as well.
+- **The process starts new, but not on a new machine.** Kernel caches are empty. The model's files and the installed packages are already in the host's memory, and a throwaway process has imported each side's code once. So neither side waits for the disk or for Python to compile. **The longer way is not measured:** download, install and the first read from disk.
+- **That the files are in memory is checked.** Right before each start the box prints the share of them that is resident. Under 99% it reads them once more, and it stops if that does not help. The host must have at least 100 GB of memory that the box may use. In TC1's receipts a whole box with this model peaked at 97.6 GB (`tc1-5090-91`).
+- Our own checks run after the save. Setting the matched starting values, and taking their digest, has to happen before step 1. It is timed, taken out on both sides, and the page gives the figure with it as well.
 - **One run a side.** The ratio has no interval. A gap under 5% of the slower side's time is not called one. The 5% is a line for saying it, not a measured spread, and the page says both things together.
 - **Any larger gap is stated, whichever side it favours and whatever the quality reading says:** this side took so much less time to a saved adapter.
 - **One addition needs the quality reading:** "to an adapter that scored no more than 2 points lower on these items", or that scored higher. The faster side must also gain at least 5 points over the untrained model on the raw prompt. The interval and the gain over the chat form stand in the same sentence. It never says "as good".
@@ -108,6 +110,8 @@ The rule is code: `reading()` in `fullpass_set.py`, joined by item id. It is pri
 | check | if it fails |
 |---|---|
 | pins, install proofs, card and clock, as in amendment 85 | no reading |
+| right before each start, at least 99% of the model's files and the packages are in memory | the box stops, no reading |
+| both sides start from the same adapter values, by one digest | no reading |
 | every row once, in its registered step and micro-batch, with the registered labels and loss divisor, as each side really ran it | no reading |
 | 375 steps on both sides, every loss and adapter value finite | no reading |
 | adapter types the same before step 1 and after the last step, and e4b's at its default | no reading |
