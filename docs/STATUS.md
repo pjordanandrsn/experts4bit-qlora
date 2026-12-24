@@ -108,7 +108,9 @@ micro-batch 2 × accum 4, r 16, AdamW-8bit) on one RTX 5090, the work matched, b
 every current default. The wall ratio depends on the host: Unsloth 2026.9.14 ran 14× e4b's CPU ops per step and kept
 its GPU busy for 0.33 of its step against e4b's 0.47, so a slower host stretches Unsloth's step more. Held-out loss
 agrees within 0.0012; e4b peaks 1.89 GB higher (26.16 against 24.27 GB). HF + PEFT runs out of memory on the 32 GB
-card.
+card. Both libraries ran in one training loop of ours, not under the Trainer, so Unsloth was not at its
+full defaults: its `SFTTrainer` batches without padding, and 26 % of the positions here were padding, on both sides.
+What that would change was not measured.
 `e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.field-device-ratio.am81`, `e4b.train.h2h.unsloth.qwen3.5090.2026-10-02.hf-oom`
 ([results](../bench/h2h-2026-10-02/tc1/RESULTS-tc1-pos69.md)).
 
@@ -153,7 +155,7 @@ bracket's peak. R1 and R2 read as on the RTX 5090 on both cards.
 ([results](../bench/tpeak/RESULTS-tpeak-a1.md)).
 
 **On packed 4,096-token rows, read 2026-10-08, Unsloth 2026.9.14 spent 1.161× e4b's GPU time per step (medians of two
-draws).** No newer Unsloth has been read on them. The card ran below our current clock floor (about 2,377 MHz under load
+draws).** Both libraries ran in one training loop of ours, not under the Trainer; these rows hold no padding. No newer Unsloth has been read on them. The card ran below our current clock floor (about 2,377 MHz under load
 on both sides; the floor is 2,700), and whether that moves the ratio is not known. The wall-clock ratio follows the host:
 1.472 on the profiled host, 1.287 and 1.773 on two others. At e4b's defaults its training phase peaks 1.04 GB above Unsloth's 24.86 GB (medians of
 two draws), and 0.30 GB above with the opt-in `E4B_CKPT_OFFLOAD=1`. `e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.packed-4k-device-ratio.am81`,
