@@ -44,7 +44,9 @@ class FrozenPrefix:
     """Train an expert-only suffix of a Qwen3-MoE causal LM.
 
     Pass ``expert_adapters=range(start, depth)`` to the streaming loader.
-    ``parameters`` is the exact list for the optimizer. Pass ``cache=False``
+    ``parameters`` is the exact list for the optimizer: the suffix's expert
+    adapters that require grad when this is built, and the suffix's routers with
+    ``train_routers``. Everything else is frozen. Pass ``cache=False``
     to execute the complete model for validation. Cache hits do not run prefix
     layers. Labels deliberately stay outside the cache and can change per step.
     """
@@ -63,11 +65,16 @@ class FrozenPrefix:
         self._layers = tuple(core.layers)
         tail = self.suffix.model.layers
         chosen = []
-        for layer in tail:
+        for i, layer in enumerate(tail, start):
             stacks = [m for m in layer.modules() if isinstance(m, ExpertsLoRA)]
             if len(stacks) != 1 or not stacks[0].r:
                 raise ValueError("each suffix layer needs one allocated expert adapter")
-            chosen.extend(stacks[0].parameters(recurse=False))
+            # What was frozen stays frozen: the adapter design's fixed A (E4B_EXPERT_ADAPTER freeze_a=1), or the caller's choice.
+            adapter = [p for p in stacks[0].parameters(recurse=False) if p.requires_grad]
+            if not adapter:
+                raise ValueError(f"the expert adapter of suffix layer {i} is frozen (an earlier FrozenPrefix freezes every layer "
+                                 "before its own start): call requires_grad_(True) on what should train, then build the prefix")
+            chosen.extend(adapter)
             if train_routers:
                 ids = router_param_ids(layer)
                 if len(ids) != 1:

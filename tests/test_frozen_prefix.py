@@ -6,15 +6,44 @@ from experts4bit_qlora.engines.frozen_prefix import FrozenPrefix
 from experts4bit_qlora.lora import ExpertsLoRA
 
 
-def test_qwen_layer_selection_and_exact_reuse(tmp_path):
+def _tiny(tmp_path, layers):
+    """A 3-layer Qwen3-MoE with expert adapters on ``layers`` (``True``: on all), in training mode."""
     torch.manual_seed(44)
     cfg = Qwen3MoeConfig(hidden_size=128, intermediate_size=256, moe_intermediate_size=64,
                          num_attention_heads=4, num_key_value_heads=2, head_dim=32, num_hidden_layers=3,
                          num_experts=4, num_experts_per_tok=2, vocab_size=128, attention_dropout=0,
                          use_cache=False, tie_word_embeddings=False)
     Qwen3MoeForCausalLM(cfg).save_pretrained(tmp_path)
-    model, _ = load_moe_4bit_streaming(str(tmp_path), "cpu", torch.float32, 4, 8, expert_adapters=[2])
-    model.train()
+    model, _ = load_moe_4bit_streaming(str(tmp_path), "cpu", torch.float32, 4, 8, expert_adapters=layers)
+    return model.train()
+
+
+def test_a_frozen_adapter_matrix_stays_frozen(tmp_path, monkeypatch):
+    """The design that keeps ``A`` as drawn: the suffix trains ``B`` alone, and ``A`` is not in the optimizer's list."""
+    monkeypatch.setenv("E4B_EXPERT_ADAPTER", "freeze_a=1")
+    model = _tiny(tmp_path, True)            # a design needs an adapter on every layer: the loader refuses a selection
+    split = FrozenPrefix(model, 1, train_routers=True)
+    names = {id(p): n for n, p in model.named_parameters()}
+    want = [f"model.layers.{i}.mlp.{leaf}" for i in (1, 2)
+            for leaf in ("experts.gate_up_lora_B", "experts.down_lora_B", "gate.weight")]
+    assert [names[id(p)] for p in split.parameters] == want
+    assert {n for n, p in model.named_parameters() if p.requires_grad} == set(want)
+
+
+def test_a_suffix_layer_with_nothing_to_train_is_named(tmp_path):
+    """An adapter the caller froze stays frozen, also one that an earlier, shorter suffix froze: said, not undone."""
+    model = _tiny(tmp_path, [1, 2])
+    assert len(FrozenPrefix(model, 2).parameters) == 4
+    with pytest.raises(ValueError, match="suffix layer 1 is frozen"):
+        FrozenPrefix(model, 1)
+    assert not any(p.requires_grad for p in model.model.layers[1].parameters())
+    for p in model.model.layers[1].mlp.experts.parameters(recurse=False):
+        p.requires_grad_(True)
+    assert len(FrozenPrefix(model, 1).parameters) == 8
+
+
+def test_qwen_layer_selection_and_exact_reuse(tmp_path):
+    model = _tiny(tmp_path, [2])
     from experts4bit_qlora.engines.chunked_lm_loss import enable_chunked_lm_loss
     assert enable_chunked_lm_loss(model, chunk=8, min_logits_bytes=1 << 30) == 1
     assert [m.r for m in model.modules() if isinstance(m, ExpertsLoRA)] == [0, 0, 4]
