@@ -35,6 +35,15 @@ rows. The RTX 5070, the plan's second card, is not read yet.
   steps and with the same peak. On an RTX 4090 that ratio was 1.46 ([lane P146](../p146/RESULTS-p146.md)), so the plain command gains less on
   this card and host. Why was not measured.
 
+## Expected of the RTX 5070
+
+Written on 2026-12-24 at 23:20 UTC, while that box was on its first recipe, the plain command.
+
+- **Longer rows without the setting: does not fit, as the plan expected.** The box runs the same package tree as the RTX 3060, from before
+  #2362, on the same rows, and the card has 0.15 GB less memory. So it should run out in the same step.
+- **That will say nothing about #2362**, which by itself splits the loss of that step on a 12 GB card and has not run on one. The nearest
+  reading is the same rows with `E4B_CHUNKED_LM_LOSS=1`, which splits the loss of every step.
+
 ## What it does not show
 
 - That a full run fits. The largest micro-batches were found by size, not by which experts their words crowd. A step that crowds one expert
