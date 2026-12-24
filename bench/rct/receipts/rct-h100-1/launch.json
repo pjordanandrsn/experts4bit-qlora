@@ -1,0 +1,48 @@
+{
+ "cap": {
+  "allowed_below": true,
+  "bytes": 24159191040,
+  "lifted": true,
+  "refused_above": true
+ },
+ "config_sha256": "ff4aec4bf7c997922191e31618d29149d4bec20d1646ee8d126500286dfa67cc",
+ "gpu": "NVIDIA H100 PCIe",
+ "gpu_bytes": 85009367040,
+ "head": "5fd5ca1ca9a079c6a957b20ba462ecfff3add6cd",
+ "ids_sha256": "245d9989e381e6756037ce29468a98d19ab43430a32f6c09e7af35a287236675",
+ "kernel": "5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d",
+ "main": "c1b4992372e697baa62426bc7b7f8b7c3a67fcf8",
+ "package_sha256": "8b0da24d2bad3b3eaa59a31ea79f9dea1569ae5e73ca63648e841c056af1a462",
+ "revision": "d897617a6431c5c8fca70fd646cb14f7632162e8",
+ "rows": {
+  "api": {
+   "train[3000:3064]": {
+    "rows": 64,
+    "sha256": "8d83cb8b32bba120e6cdd5c3e39dfac2693e2114c6a3d79808b670d6b9244f55"
+   },
+   "train[:3000]": {
+    "rows": 3000,
+    "sha256": "4c14ed3fa658583f60f8fd2209af15e3447a652e455835ad21f2da4989f8170f"
+   }
+  },
+  "sql": {
+   "train[8000:8064]": {
+    "rows": 64,
+    "sha256": "86b05bb41abc690df6c10fb072983dd48ba90cfbff4e9b691577817c7f794847"
+   },
+   "train[:8000]": {
+    "rows": 8000,
+    "sha256": "d27d59a70f92f539875c424874a15d029f8a057a7910b32f973a93388a3882c6"
+   }
+  }
+ },
+ "schema": "sapi/1",
+ "tree": "95f35d24363353ac4e74d829f3c0d3f00df58cfd",
+ "versions": {
+  "bitsandbytes": "0.50.2",
+  "datasets": "5.2.0",
+  "torch": "2.8.0+cu128",
+  "transformers": "5.18.0",
+  "triton": "3.4.0"
+ }
+}
