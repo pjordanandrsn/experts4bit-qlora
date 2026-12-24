@@ -184,6 +184,21 @@ def test_one_bad_layer_is_named(tmp_path):
         _load(tmp_path / "ckpt")
 
 
+@pytest.mark.parametrize("said", (2, 8))
+def test_a_router_that_does_not_fit_is_named_first_in_the_loaders_own_words(said, tmp_path):
+    """Only the config is another model's, so the router is wrong too: its older, exact message, then the count and the fix."""
+    path = tmp_path / "ckpt"
+    _smoke("qwen3_5_moe")(path)
+    cfg = json.loads((path / "config.json").read_text())
+    (cfg.get("text_config") or cfg)["num_experts"] = said
+    (path / "config.json").write_text(json.dumps(cfg))
+    with pytest.raises(ExpertCountError) as err:
+        _load(path)
+    router, _, count = str(err.value).partition(" layer 0: the checkpoint (")
+    assert router.startswith("model.layers.0.mlp.gate.weight: checkpoint holds (4, "), router
+    assert f"but the model declares ({said}, " in router and f" has 4 experts per layer, but the model has {said}" in count
+
+
 def _without(path, part, index=True):
     """Take every tensor with ``part`` in its name out of the checkpoint, and out of its index."""
     sd = {k: v for k, v in load_file(path / "model.safetensors").items() if part not in k}
