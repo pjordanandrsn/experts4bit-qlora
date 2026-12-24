@@ -151,8 +151,8 @@ model. No default changed, and grouped-nf4-gemm 0.43.0 is still enough.
 **Corrected**
 
 - `moe_group=4` at 1.51x on Mixtral-8x7B is withdrawn: the run was void.
-- 1.95x against Unsloth holds for 2026.9.14 in our training loop, not its own. No newer release has a valid reading; in a void run,
-  2026.10.8 was faster.
+- 1.95x against Unsloth 2026.9.14 was read in our training loop, not its own. No newer release has a valid reading; in a void run,
+  Unsloth 2026.10.8 was faster.
 
 **What an older script will notice**
 
