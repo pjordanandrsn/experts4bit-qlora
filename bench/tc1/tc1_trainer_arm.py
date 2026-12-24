@@ -14,9 +14,14 @@ side runs more positions for the same trained tokens. Both counts are in the rec
 
 HOW A STEP IS READ, the same code on both sides (``StepWatch``). A step runs from the first forward of one optimizer step to the first forward
 of the next, so it holds everything the loop does between them. The last step ends in its optimizer step. The device is waited for once a
-step, at that edge. The watch is one forward hook on the model and torch's own optimizer hook. IT IS NOT A TRAINER CALLBACK, because Unsloth
-switches its weight cache off when it sees a callback it does not know. It counts the forwards of each step, so a step that ran out of
-memory and was tried again shows as more forwards than micro-batches.
+step, at that edge. The watch is two forward hooks on the whole model and torch's own optimizer hook. IT IS NOT A TRAINER CALLBACK, because
+Unsloth switches its weight cache off when it sees a callback it does not know. It counts the forwards of each step, so a step that ran out
+of memory and was tried again shows as more forwards than micro-batches.
+
+NOTHING OF OURS RUNS INSIDE UNSLOTH'S LAYERS. ``tc1_arm.py`` counts Unsloth's expert calls with an operation on a CPU tensor, and torch does
+not record a compiled block that holds a CPU operation: the counter would switch off the graphs it is there to observe. So the Unsloth arm
+installs no counter. What its layers did is read from Unsloth's own marks and, on the profiled steps, from the launches themselves. e4b's
+arm keeps its counter, one addition in Python a call.
 
 ``tc1_arm.py`` keeps its bytes. Its loaders, its counters, its checks and its receipt fields are used from here.
 
@@ -65,21 +70,21 @@ def sha256_file(path):
 
 # -- what Unsloth's trainer did, read from its own state -----------------------------------------------------------------------------
 class UnslothState:
-    """Unsloth's own record of its four automatic features. Host-side reads of plain Python state: no device work, and nothing is set.
-    A name that this release does not have reads None, and the judge then has no proof."""
+    """Unsloth's own record of its automatic features. Host-side reads of plain Python state: no device work, and nothing is set. A name
+    that this release does not have reads None, and the judge then has no proof."""
 
-    def __init__(self, model):
+    def __init__(self, model, n_layers=None):
         self.model = model
+        lists = [m for m in model.modules() if isinstance(m, torch.nn.ModuleList) and len(m) == n_layers]
+        self.layers = list(lists[0]) if len(lists) == 1 else None      # one list as long as the model is deep, or nothing is read
 
     @staticmethod
     def _module(name):
         return sys.modules.get(name)
 
     def layers_kept(self):
-        """How many decoder layers keep their activations now, or None before the planner has decided."""
-        planner = getattr(self.model, "_unsloth_auto_skip", None)
-        kept = getattr(planner, "kept", None)
-        return None if kept is None else len(kept)
+        """How many decoder layers keep their activations in the forward that just ran: the mark that Unsloth's checkpointing reads."""
+        return None if self.layers is None else sum(1 for m in self.layers if m.__dict__.get("_unsloth_skip_checkpoint"))
 
     def retries(self):
         planner = getattr(self.model, "_unsloth_auto_skip", None)
@@ -110,10 +115,20 @@ class UnslothState:
                 "graphs_recorded": costs.get("graphs"), "recording_s": round(float(costs.get("seconds") or 0.0), 2), "batches_padded": dict(padded)}
 
     def at_edge(self):
-        cache = self.weight_cache() or {}
-        graphs = self.block_graphs() or {}
-        return {"layers_kept": self.layers_kept(), "cache_hits": cache.get("hits"), "cache_misses": cache.get("misses"), "cache_held": cache.get("held_now"),
+        cache, graphs = self.weight_cache() or {}, self.block_graphs() or {}
+        return {"cache_hits": cache.get("hits"), "cache_misses": cache.get("misses"), "cache_held": cache.get("held_now"),
                 "graphs": graphs.get("phase")}
+
+
+class NoCounter:
+    """Unsloth's side: nothing is wrapped and nothing is counted (see the module's text)."""
+    absent = ("not counted: an operation of ours inside a compiled block would stop its graphs",)
+
+    def snapshot(self):
+        return {}
+
+    def uninstall(self):
+        pass
 
 
 # -- one step, read the same way on both sides ---------------------------------------------------------------------------------------
@@ -135,7 +150,8 @@ class StepWatch:
 
     def __enter__(self):
         from torch.optim.optimizer import register_optimizer_step_post_hook
-        self._handles = [self.model.register_forward_pre_hook(self._forward, prepend=True, with_kwargs=True), register_optimizer_step_post_hook(self._stepped)]
+        self._handles = [self.model.register_forward_pre_hook(self._forward, prepend=True, with_kwargs=True), self.model.register_forward_hook(self._forwarded),
+                         register_optimizer_step_post_hook(self._stepped)]
         self.t_open = time.perf_counter()
         return self
 
@@ -156,6 +172,11 @@ class StepWatch:
             self._edge()
         ids = kwargs.get("input_ids", args[0] if args else None)
         self.batches[-1].append({"input_ids": ids, **{k: kwargs.get(k) for k in ("labels", "attention_mask", "packed_seq_lengths")}})
+        return None
+
+    def _forwarded(self, module, args, output):
+        if self.state is not None and not self.closed and module.training and torch.is_grad_enabled():
+            self.batches[-1][-1]["layers_kept"] = self.state.layers_kept()
         return None
 
     def _stepped(self, optimizer, args, kwargs):
@@ -219,9 +240,10 @@ def read_batches(batches, rows, micro_batch, accum):
     """What the model was given, against what it should have been given. Read once, after the last step.
 
     Returns per-step lists: ``forwards``, ``positions`` (every token slot the model ran), ``trained_tokens`` (labels that count after the
-    shift), ``slots`` (positions of each forward), ``packed`` (forwards that came as one row without padding), and ``wrong``: the forwards
+    shift), ``slots`` (positions of each forward), ``packed`` (forwards that came as one row without padding), ``kept`` (layers that kept
+    their activations in each forward; None where the forward did not finish or the side has no such record), and ``wrong``: the forwards
     whose real tokens are not the registered rows, in order. A retried forward repeats the micro-batch before it and is not wrong."""
-    out = {k: [] for k in ("forwards", "positions", "trained_tokens", "slots", "packed", "extra_forwards")}
+    out = {k: [] for k in ("forwards", "positions", "trained_tokens", "slots", "packed", "extra_forwards", "kept")}
     wrong = []
     for i, step in enumerate(batches):
         want = [[rows[((i * accum + j) * micro_batch + k) % len(rows)] for k in range(micro_batch)] for j in range(accum)]
@@ -245,6 +267,7 @@ def read_batches(batches, rows, micro_batch, accum):
         out["slots"].append(slots)
         out["packed"].append(packed)
         out["extra_forwards"].append(extra)
+        out["kept"].append([b.get("layers_kept") for b in step])
     return dict(out, wrong=wrong)
 
 
@@ -321,7 +344,7 @@ def train_unsloth(a, model, rows, pad_id, x):
     data = Dataset.from_dict({"input_ids": [list(rows[k % len(rows)]) for k in range(n)]})
     asked = trainer_settings(a, os.path.join(a.out, f"trainer_{a.fam}_{a.tag}"))
     trainer = SFTTrainer(model=model, processing_class=x.get("tokenizer_obj"), train_dataset=data, args=SFTConfig(**asked))
-    x["watched"].state = UnslothState(trainer.model)
+    x["watched"].state = UnslothState(trainer.model, x.get("n_layers"))
     trainer.train()
     losses = [round(float(e["loss"]), 5) for e in trainer.state.log_history if "loss" in e]
     args = trainer.args
@@ -452,11 +475,9 @@ def run(a, load_fn, train_fn=None, sampler=True):
         print("ENGAGE " + line[:300], flush=True)
 
     with T.PH("counters"):
-        counter = T.Counters()
+        counter = T.Counters() if a.framework == E4B else NoCounter()
         if a.framework == E4B:
             counter.install_e4b()
-        else:
-            counter.install_unsloth(model)
     with T.PH("c1_before"):
         h_before, bytes_before, empties_before, regimes = T.hashes_frozen(model)
         control = T.c1_control(model, h_before)
@@ -510,10 +531,9 @@ def run(a, load_fn, train_fn=None, sampler=True):
     given = read_batches(watch.batches, rows, int(a.micro_batch), int(a.accum))
     watch.batches = []
 
-    key = "fused_grouped_lora" if a.framework == E4B else "moe_bnb4bit_backend"
-    kps, efw = [k[key] for k in watch.kcalls], [k["experts_forward"] for k in watch.kcalls]
-    backends = [k for _, _, k in T.UNSLOTH_BACKEND_FUNCS] if a.framework == UNSLOTH and watch.kcalls else []
-    paths = bool(watch.kcalls) and all(c.get("lora_path_loop") is not None for c in watch.kcalls)
+    key = "fused_grouped_lora" if a.framework == E4B else None
+    kps = [k[key] for k in watch.kcalls] if key else None
+    paths = bool(key and watch.kcalls) and all(c.get("lora_path_loop") is not None for c in watch.kcalls)
     steady = watch.step_ms[10:] if len(watch.step_ms) > 10 else watch.step_ms
     mean_w = statistics.mean(power.samples) if power.samples else None
     curve = [{"step": 0, "heldout_loss": round(ev0, 5), "row_losses": rows0}, {"step": watch.steps_done, "heldout_loss": round(ev1, 5), "row_losses": rows1}]
@@ -529,7 +549,8 @@ def run(a, load_fn, train_fn=None, sampler=True):
         # the loop, and what it gave the model
         "loop": loop, "loop_wall_s": round(loop_s, 2), "first_forward_s": watch.first_forward_s, "forwards_per_step": given["forwards"],
         "extra_forwards_per_step": given["extra_forwards"], "positions_per_step": given["positions"], "trained_tokens_per_step": given["trained_tokens"],
-        "slots_per_forward": given["slots"], "packed_forwards_per_step": given["packed"], "wrong_batches": given["wrong"][:12], "n_wrong_batches": len(given["wrong"]),
+        "slots_per_forward": given["slots"], "packed_forwards_per_step": given["packed"], "layers_kept_per_forward": given["kept"] if state else None,
+        "wrong_batches": given["wrong"][:12], "n_wrong_batches": len(given["wrong"]),
         "other_optimizer_steps": watch.other_optimizer_steps, "unsloth_state": state,
         # the start: the adapters and the frozen weights
         "adapter_dtype": a.adapter_dtype, "lora_init": a.lora_init, "matched_init": matched, "matched_init_sha": slots_sha["sha"],
@@ -541,10 +562,8 @@ def run(a, load_fn, train_fn=None, sampler=True):
         "moe_backend_selected": x.get("moe_backend_selected"), "unsloth_double_quant": x.get("unsloth_double_quant"), "unsloth_targets": x.get("unsloth_targets"),
         "unsloth_load_in_4bit": x.get("unsloth_load_in_4bit"), "unsloth_bnb4bit_modules": T.u8_bnb4bit(model) if a.framework == UNSLOTH else None,
         # the counters, a step at a time
-        "kernel_counter_key": key, "kernel_calls_per_step": kps, "kernel_calls_per_step_min": min(kps, default=0), "kernel_calls_all": watch.kcalls,
-        "experts_forward_calls_per_step_min": min(efw, default=0), "unsloth_backend_absent": counter.absent,
-        "unsloth_backend_calls_per_step_min": {k: min(c.get(k, 0) for c in watch.kcalls) for k in backends} if backends else None,
-        "unsloth_backend_calls_per_step_max": {k: max(c.get(k, 0) for c in watch.kcalls) for k in backends} if backends else None,
+        "kernel_counter_key": key, "kernel_calls_per_step": kps, "kernel_calls_per_step_min": min(kps, default=0) if key else None, "kernel_calls_all": watch.kcalls if key else None,
+        "counter_note": None if key else counter.absent[0],
         "lora_path_present": paths, "lora_loop_share": T._lora_loop_share(watch.kcalls) if paths else None,
         "lora_path_loop_steps": [i + 1 for i, c in enumerate(watch.kcalls) if c.get("lora_path_loop", 0)] if paths else None,
         "chunked_lm_loss": chunked_loss_record() if a.framework == E4B else None,

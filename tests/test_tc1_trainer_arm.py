@@ -182,8 +182,25 @@ def test_the_receipt_says_what_each_side_ran(R, tmp_path):
         assert cell["wrong_batches"] == [] and cell["forwards_per_step"] == [ACCUM] * STEPS and cell["extra_forwards_per_step"] == [0] * STEPS
         assert [sum(s) for s in cell["slots_per_forward"]] == cell["positions_per_step"] and len(cell["step_ms"]) == STEPS
         assert cell["other_optimizer_steps"] == 0 and cell["arm_file"]["name"] == "tc1_trainer_arm.py" and cell["C1_bit_exact"] is True
-    assert ours["kernel_calls_per_step"] == [2 * ACCUM] * STEPS == theirs["kernel_calls_per_step"]
-    assert theirs["unsloth_backend_calls_per_step_min"]["unsloth_grouped_mm"] == 2 * ACCUM and ours["unsloth_backend_calls_per_step_min"] is None
+    assert ours["kernel_calls_per_step"] == [2 * ACCUM] * STEPS and ours["counter_note"] is None and ours["layers_kept_per_forward"] is None
+    assert theirs["kernel_calls_per_step"] is None and "compiled block" in theirs["counter_note"] and theirs["layers_kept_per_forward"] == [[0] * ACCUM] * STEPS
+
+
+def test_nothing_of_ours_is_inside_unsloths_layers(R, tmp_path):
+    """No hook below the top of the model, and none of the backend's functions replaced, in any training forward."""
+    from importlib import import_module
+    names = [(m, f) for m, f, _ in R.T.UNSLOTH_BACKEND_FUNCS]
+    before = {n: getattr(import_module(n[0]), n[1]) for n in names}
+    seen = []
+
+    def alter(model):
+        def look(module, args, kwargs):
+            if module.training:
+                seen.append(({n: getattr(import_module(n[0]), n[1]) for n in names} == before,
+                             [name for name, m in module.named_modules() if name and (m._forward_pre_hooks or m._forward_hooks or m._backward_hooks)]))
+        model.register_forward_pre_hook(look, with_kwargs=True)
+    run(R, tmp_path, "unsloth", alter)
+    assert seen == [(True, [])] * (STEPS * ACCUM)
 
 
 def test_no_callback_of_ours_and_no_setting_beyond_the_recipe(R, tmp_path):
@@ -230,7 +247,7 @@ def test_the_steps_add_up_to_the_loop(R, tmp_path, side):
 def test_the_profiled_steps_are_the_ones_named(R, tmp_path, side):
     cell = run(R, tmp_path, side, profile_steps=2, profile_warm=3)
     assert cell["profile_steps"] == 2 and cell["profile_warm"] == 3 and cell["profile"]
-    assert len(cell["step_ms"]) == STEPS and cell["kernel_calls_per_step"] == [2 * ACCUM] * STEPS
+    assert len(cell["step_ms"]) == STEPS and cell["profile"]["profiled_steps"] == 2
 
 
 def test_a_step_that_was_done_again_reads_as_a_retry(R, tmp_path, monkeypatch):
@@ -352,11 +369,28 @@ def test_the_receipt_carries_unsloths_own_record_of_its_features(R, tmp_path, mo
     features(monkeypatch)
 
     def planner(model):
-        model._unsloth_auto_skip = types.SimpleNamespace(kept=[1], retries=True)
-    state = run(R, tmp_path, "unsloth", planner)["unsloth_state"]
+        model._unsloth_auto_skip = types.SimpleNamespace(retries=True)
+        calls = []
+
+        def plan(module, args):                             # as the planner does it: a new choice before a forward, in force from then on
+            if module.training:
+                calls.append(1)
+                if len(calls) == 2:
+                    module.model.layers[1].__dict__["_unsloth_skip_checkpoint"] = True
+        model.register_forward_pre_hook(plan)
+    cell = run(R, tmp_path, "unsloth", planner)
+    assert cell["layers_kept_per_forward"] == [[0, 1]] + [[1, 1]] * (STEPS - 1)
+    state = cell["unsloth_state"]
     assert state["weight_cache"] == {"hits": 40, "misses": 8, "user_callbacks_off": 0, "held_now": 3} and state["layers_retry_rule"] is True
     assert state["block_graphs"]["phase"] == "off" and state["block_graphs"]["why"] == "bound by the GPU" and state["block_graphs"]["graphs_recorded"] == 2
-    assert state["steps"] == [{"layers_kept": 1, "cache_hits": 40, "cache_misses": 8, "cache_held": 3, "graphs": "off"}] * STEPS
+    assert state["steps"] == [{"cache_hits": 40, "cache_misses": 8, "cache_held": 3, "graphs": "off"}] * STEPS
+
+
+def test_kept_layers_are_not_guessed(R):
+    """Without exactly one list of the model's depth there is no reading, rather than a zero."""
+    two = torch.nn.ModuleDict({"a": torch.nn.ModuleList([torch.nn.Identity()] * 2), "b": torch.nn.ModuleList([torch.nn.Identity()] * 2)})
+    assert R.UnslothState(two, 2).layers_kept() is None and R.UnslothState(two, 3).layers_kept() is None
+    assert R.UnslothState(torch.nn.ModuleDict({"a": two["a"]}), 2).layers_kept() == 0
 
 
 def test_a_release_without_those_features_reads_none(R, tmp_path):
