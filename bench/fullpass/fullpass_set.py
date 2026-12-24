@@ -160,12 +160,16 @@ def describe(tk, form, train, held, calibration):
                      "tokens": sum(len(r["input_ids"]) for r in rows), "trained": sum(s["trained"] for s in steps)},
            "updates": {"steps": len(steps), "rows": MICRO, "micro_batches": ACCUM, "sha256": digest(steps),
                        "loss": "the sum over an update's trained tokens, divided by their number"}}
+    other, = set(FORMS) - {form}
     prompts = {}
-    for part, items in (("held", held), ("calibration", calibration)):
-        prompts[part] = [{"id": it["id"], "input_ids": ids(tk, prompt(form, it))} for it in items]
+    for part, items, how in (("held", held, form), ("calibration", calibration, form), ("untrained_also", held, other)):
+        prompts[part] = [{"id": it["id"], "input_ids": ids(tk, prompt(how, it))} for it in items]
         out[part] = {"ids": [it["id"] for it in items], "items_sha256": D.digest(items), "prompts_sha256": digest([p["input_ids"] for p in prompts[part]]),
                      "batches_sha256": digest(batches(prompts[part])), "longest": max(len(p["input_ids"]) for p in prompts[part])}
     out["held"]["groups"] = groups(held)
+    #: the same test items in the other form, for the untrained model alone and reported only
+    out["untrained_also"] = {"form": other, "before": FORMS[other][0], "after": FORMS[other][1],
+                             **{k: v for k, v in out["untrained_also"].items() if k not in ("ids", "items_sha256")}}
     return out, {"train": rows, "updates": steps, **prompts}
 
 

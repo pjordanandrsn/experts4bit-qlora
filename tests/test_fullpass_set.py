@@ -181,7 +181,8 @@ def test_the_file_holds_ids_and_digests_and_builds_the_same_rows(world):
 @pytest.mark.parametrize("path, value", [
     (("template", "after"), " "), (("template", "prompt"), "x"), (("decoding", "batch"), 1), (("decoding", "max_new_tokens"), 9), (("scorer", "sha256"), "0"),
     (("tokenizer", "tokenizer.json"), "0"), (("model", "revision"), "main"), (("train", "inputs_sha256"), "0"), (("train", "labels_sha256"), "0"),
-    (("updates", "sha256"), "0"), (("held", "prompts_sha256"), "0"), (("held", "batches_sha256"), "0"), (("held", "groups"), []), (("calibration", "items_sha256"), "0")])
+    (("updates", "sha256"), "0"), (("held", "prompts_sha256"), "0"), (("held", "batches_sha256"), "0"), (("held", "groups"), []), (("calibration", "items_sha256"), "0"),
+    (("untrained_also", "prompts_sha256"), "0"), (("untrained_also", "batches_sha256"), "0"), (("untrained_also", "after"), "x")])
 def test_a_box_refuses_a_file_that_differs_in_any_part(world, path, value):
     doc = json.loads(json.dumps(freeze(world)[0]))
     doc[path[0]][path[1]] = value
@@ -202,6 +203,15 @@ def test_a_box_refuses_other_test_items_another_order_and_another_data_file(worl
     path.write_text(path.read_text() + " ")
     with pytest.raises(F.Refused, match="data file differs"):
         F.build(world.folder, world.tok, doc, tk=world.tk, frozen=world.frozen)
+
+
+@pytest.mark.parametrize("form, other", [("raw", "chat"), ("chat", "raw")])
+def test_the_untrained_model_gets_the_same_items_in_the_other_form_too(world, form, other):
+    doc = json.loads(json.dumps(freeze(world, form=form)[0]))
+    made = F.build(world.folder, world.tok, doc, tk=world.tk, frozen=world.frozen)
+    assert doc["template"]["form"] == form and (doc["untrained_also"]["form"], doc["untrained_also"]["after"]) == (other, F.FORMS[other][1])
+    assert [p["id"] for p in made["untrained_also"]] == doc["held"]["ids"]
+    assert all(p["input_ids"] == F.ids(world.tk, F.prompt(other, world.items[p["id"]])) for p in made["untrained_also"])
 
 
 def test_the_training_rows_must_be_sapis(world):
@@ -229,10 +239,11 @@ def test_the_command_writes_once_and_only_when_told(world, monkeypatch, tmp_path
 
 def test_the_frozen_set_is_the_one_both_comparisons_name():
     """Without the data file: its hash, SAPI's training rows in their order, and no id in two places."""
-    assert S.sha(F.SET) == "1f64dcd0cb6dffa4fbbe725312918b39f06c1693adc31cf822b9d9a02c6c956c"
+    assert S.sha(F.SET) == "e76510db2a8a12fbd9df23f8944bbfe94f5ad558ba1d4ead83dfa9e8c243f5f6"
     doc, sapi = json.loads(F.SET.read_text()), json.loads(S.IDS.read_text())
     api = sapi["items"]["api"]
     assert doc["source"] == sapi["sources"]["api"] and doc["scorer"]["sha256"] == S.sha(D.__file__) and doc["template"]["form"] == "raw"
+    assert (doc["untrained_also"]["form"], doc["untrained_also"]["before"], doc["untrained_also"]["after"]) == ("chat", *F.FORMS["chat"])
     assert doc["train"]["ids"] == api["train"]["ids"] and doc["calibration"]["ids"] == api["val"]["ids"] and doc["updates"]["steps"] == 375
     held = doc["held"]["ids"]
     assert len(held) == len(set(held)) == len(doc["held"]["groups"]) == doc["counts"]["taken"] == 821
