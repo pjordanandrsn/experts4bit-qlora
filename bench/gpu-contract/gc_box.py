@@ -7,6 +7,7 @@
     python gc_box.py --card-tests e4bsrc --require "mod::test ..."                      (every test file that can use a card, grouped)
     python gc_box.py --failures a.xml b.xml --root e4bsrc                               (the failed tests' pytest ids, one a line)
     python gc_box.py --against a.xml b.xml --again c.xml --base d.xml                   (exit 30 if one of them passes at the base)
+    python gc_box.py --kernel <sha> --src gnf4src                                       (the installed kernel is that commit's)
     python gc_box.py --self-test
 
 A declared card class is ``MAJOR.MINOR/SMS``, where SMS is an exact count (``128``) or a floor (``>=160``). The class is the
@@ -176,6 +177,24 @@ def against(first: list, again: list, base: list) -> dict:
     return {"failed": len(rows), "also_at_base": len(old), "new": len(rows) - len(old), "tests": rows, "ok": len(old) == len(rows)}
 
 
+def kernel_is(sha: str, src: str) -> str:
+    """The digest of the installed ``nf4_grouped.py``, after checking that the installed grouped-nf4-gemm was built from commit ``sha``
+    and that this file is the one of ``src``, a checkout of that commit."""
+    import hashlib
+    import importlib.metadata as md
+
+    import nf4_grouped
+    built = json.loads(md.distribution("grouped-nf4-gemm").read_text("direct_url.json") or "{}")
+    assert built.get("vcs_info", {}).get("commit_id") == sha, f"the installed gnf4 is not {sha}: {built}"
+
+    def digest(path):
+        with open(path, "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest()
+    inst, want = digest(nf4_grouped.__file__), digest(os.path.join(src, "kernel", "nf4_grouped.py"))
+    assert inst == want, f"the installed nf4_grouped.py ({inst[:12]}) is not the checkout's ({want[:12]})"
+    return inst
+
+
 def self_test() -> int:
     good = "ok torch=2.8.0+cu128 cc=8.9 sms=128"
     assert card_ok(good, "8.9/128")[0]
@@ -236,6 +255,8 @@ def main(argv=None) -> int:
     g.add_argument("--junit")
     g.add_argument("--self-test", action="store_true")
     g.add_argument("--card-tests", metavar="DIR")
+    g.add_argument("--kernel", metavar="SHA")
+    ap.add_argument("--src", metavar="DIR")
     g.add_argument("--failures", nargs="+", metavar="XML")
     g.add_argument("--against", nargs="+", metavar="XML")
     ap.add_argument("--require")                          # alone: check it; with --card-tests: whose files run by themselves
@@ -253,6 +274,13 @@ def main(argv=None) -> int:
         for group in groups(files, parse_required(a.require)):
             print(" ".join(group))
         return 0 if files else 9
+    if a.kernel:
+        import importlib.metadata as md
+        digest = kernel_is(a.kernel, a.src)
+        have = {d.metadata["Name"].lower(): d.version for d in md.distributions()}
+        print(" ".join([f"gnf4 {md.version('grouped-nf4-gemm')} @{a.kernel} nf4_grouped.py {digest[:12]}",
+                        *(f"{n} {have.get(n, 'none')}" for n in ("torch", "transformers", "bitsandbytes"))]))
+        return 0
     if a.failures:
         print("\n".join(pytest_id(t, a.root) for t in failed([p for p in a.failures if os.path.exists(p)])))
         return 0

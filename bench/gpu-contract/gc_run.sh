@@ -31,8 +31,11 @@ if [ -n "${GC_GNF4_TESTS:-}" ]; then
   for t in "${GNF4T[@]}"; do [[ "$t" =~ ^test_[a-z0-9_]+\.py$ ]] || { say "refusing: GC_GNF4_TESTS entry '$t' is not test_<name>.py"; finish 78; }; done
   GNF4_TESTS="${GNF4T[*]}"
 fi
-# GC_BASE_SHA (optional): e4b tests that fail are run again alone, and then at this commit, to tell a new failure from an old one
-[[ "${GC_BASE_SHA:-}" =~ ^([0-9a-f]{40})?$ ]] || { say "refusing: GC_BASE_SHA is not a full lowercase commit sha"; finish 78; }
+# GC_BASE_SHA and GC_BASE_GNF4_SHA (optional, together): e4b tests that fail are run again alone, and then on this pair, e4b and the
+# kernel it was released with, to tell a new failure from an old one. With the kernel under test left in place a fault of that kernel
+# would fail on both and read as an old one.
+for v in GC_BASE_SHA GC_BASE_GNF4_SHA; do [[ "${!v:-}" =~ ^([0-9a-f]{40})?$ ]] || { say "refusing: $v is not a full lowercase commit sha"; finish 78; }; done
+B=${GC_BASE_SHA:-} BK=${GC_BASE_GNF4_SHA:-}; [ ${#B} = ${#BK} ] || { say "refusing: GC_BASE_SHA and GC_BASE_GNF4_SHA go together"; finish 78; }
 # GC_E4B_TESTS (optional) replaces the e4b list for a PR's own GPU smoke: space-separated tests/test_<name>.py paths, or
 # @card for every test file of the checkout that can use a card (a release's check)
 if [ "${GC_E4B_TESTS:-}" = @card ]; then
@@ -95,17 +98,13 @@ checkout(){ local url=$1 sha=$2 dir=$3
 checkout https://github.com/pjordanandrsn/grouped-nf4-gemm.git "$GC_GNF4_SHA" $W/gnf4src || { say "CHECKOUT FAIL (gnf4): not the pin, or dirty"; finish 9; }
 checkout https://github.com/pjordanandrsn/experts4bit-qlora.git "$GC_E4B_SHA" $W/e4bsrc || { say "CHECKOUT FAIL (e4b): not the pin, or dirty"; finish 9; }
 WANT_E4B=$GC_E4B_SHA WANT_GNF4=$GC_GNF4_SHA WANT_TORCH=$TORCH_WANT GNF4_SRC=$W/gnf4src python - <<'PYT' || { say "TRIPWIRE FAIL"; finish 9; }
-import hashlib, importlib.metadata as md, json, os, pathlib
+import importlib.metadata as md, json, os
+from gc_box import kernel_is                              # the digest check, the base's kernel gets the same one below
 d = json.loads(md.distribution("experts4bit-qlora").read_text("direct_url.json") or "{}")
 assert d.get("vcs_info", {}).get("commit_id") == os.environ["WANT_E4B"], f"installed e4b is not the pin: {d}"
-dg = json.loads(md.distribution("grouped-nf4-gemm").read_text("direct_url.json") or "{}")
-assert dg.get("vcs_info", {}).get("commit_id") == os.environ["WANT_GNF4"], f"installed gnf4 is not the pin: {dg}"
+inst = kernel_is(os.environ["WANT_GNF4"], os.environ["GNF4_SRC"])
 import torch, triton, transformers
 assert torch.__version__ == os.environ["WANT_TORCH"], torch.__version__
-import nf4_grouped
-inst = hashlib.sha256(pathlib.Path(nf4_grouped.__file__).read_bytes()).hexdigest()
-src = hashlib.sha256((pathlib.Path(os.environ["GNF4_SRC"]) / "kernel" / "nf4_grouped.py").read_bytes()).hexdigest()
-assert inst == src, f"the installed nf4_grouped.py ({inst[:12]}) is not the checkout's ({src[:12]})"
 import experts4bit_qlora as e
 open("/root/gc/versions.txt", "w").write(
     f"e4b {e.__version__} @{os.environ['WANT_E4B']}\ngnf4 {md.version('grouped-nf4-gemm')} @{os.environ['WANT_GNF4']}\n"
@@ -151,8 +150,15 @@ for s in gnf4 ${E4B_SUITES:-e4b}; do
   # a report without a failed test (every test was skipped) has nothing to compare, and fails as it always did
   if [ $s != gnf4 ] && [ -n "${GC_BASE_SHA:-}" ] && [ -n "$(python $W/gc_box.py --failures logs/$s.xml --root $W/e4bsrc)" ]; then E4B_FAILED="$E4B_FAILED logs/$s.xml"; else rc=30; fi
 done
-# GC_BASE_SHA: each failed e4b test once more by itself, then its whole file at the base commit, from that checkout's own package. A test
-# that fails there too is reported and does not fail the contract; one that is new, skipped or passes there does.
+# GC_BASE_SHA: each failed e4b test once more by itself, then its whole file on the base pair: that checkout's own e4b, and its kernel
+# installed over the one under test (the last thing this script needs that one for is behind it). A test that fails there too is
+# reported and does not fail the contract; one that is new, skipped or passes there does, and so does a base that could not be set up.
+base_pair(){
+  checkout https://github.com/pjordanandrsn/experts4bit-qlora.git "$GC_BASE_SHA" $W/basesrc || { echo "CHECKOUT FAIL (base e4b)"; return 1; }
+  checkout https://github.com/pjordanandrsn/grouped-nf4-gemm.git "$GC_BASE_GNF4_SHA" $W/basegnf4src || { echo "CHECKOUT FAIL (base gnf4)"; return 1; }
+  pipx logs/pip_base.log 240 --force-reinstall --no-deps "git+https://github.com/pjordanandrsn/grouped-nf4-gemm.git@$GC_BASE_GNF4_SHA" || { echo "PIP FAIL (base gnf4)"; return 1; }
+  (cd $W/basesrc && PYTHONPATH= python -c 'import os, sys, experts4bit_qlora as e; assert e.__file__.startswith(os.getcwd() + "/"), e.__file__; print("base: e4b", e.__version__, "@" + sys.argv[1])' "$GC_BASE_SHA") \
+    && python $W/gc_box.py --kernel "$GC_BASE_GNF4_SHA" --src $W/basegnf4src | sed 's/^/base: /'; }
 if [ -n "$E4B_FAILED" ]; then
   python $W/gc_box.py --failures $E4B_FAILED --root $W/e4bsrc > e4b_failed.txt; mapfile -t IDS < <(head -60 e4b_failed.txt)
   if can_run 120 "the failed tests again"; then
@@ -160,13 +166,13 @@ if [ -n "$E4B_FAILED" ]; then
     echo "failed tests again rc=$?: $(tail -1 logs/again_tests.log)" | tee -a summary.txt
   fi
   if can_run 180 "the failed tests at the base"; then
-    if checkout https://github.com/pjordanandrsn/experts4bit-qlora.git "$GC_BASE_SHA" $W/basesrc; then
+    base_pair 2>&1 | tee -a summary.txt
+    if [ "${PIPESTATUS[0]}" = 0 ]; then
       mapfile -t FILES < <(cd $W/basesrc && printf '%s\n' "${IDS[@]%%::*}" | sort -u | while read -r f; do [ ! -f "$f" ] || echo "$f"; done)
-      (cd $W/basesrc && PYTHONPATH= python -c 'import os, experts4bit_qlora as e; assert e.__file__.startswith(os.getcwd() + "/"), e.__file__; print("base package", e.__version__)') | tee -a summary.txt
-      [ "${PIPESTATUS[0]}" = 0 ] && [ ${#FILES[@]} -gt 0 ] &&
+      [ ${#FILES[@]} -gt 0 ] &&
         (cd $W/basesrc && PYTHONPATH= perl -e "alarm $(alarm); exec @ARGV" python -m pytest "${FILES[@]}" -q -p no:cacheprovider --junitxml=$W/logs/base.xml --continue-on-collection-errors) > logs/base_tests.log 2>&1
       echo "their files at the base: $(tail -1 logs/base_tests.log 2>/dev/null)" | tee -a summary.txt
-    else echo "CHECKOUT FAIL (base)" | tee -a summary.txt; fi
+    else echo "NO BASE: every failure counts as new" | tee -a summary.txt; fi
   fi
   python $W/gc_box.py --against $E4B_FAILED --again logs/again.xml --base logs/base.xml | tee -a summary.txt; [ "${PIPESTATUS[0]}" = 0 ] || rc=30
 fi

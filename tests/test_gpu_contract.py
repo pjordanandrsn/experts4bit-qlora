@@ -108,7 +108,7 @@ def test_the_box_refuses_an_unpinned_or_dirty_checkout():
     text = (GC / "gc_run.sh").read_text()
     assert '[ ${#val} -eq 40 ] || { say "refusing: $v is not 40 characters (an unpinned ref)"; finish 78; }' in text
     assert '[ "$(git -C "$dir" rev-parse HEAD)" = "$sha" ] && [ -z "$(git -C "$dir" status --porcelain)" ]; }' in text
-    assert "assert inst == src" in text, "the installed nf4_grouped.py must be the checkout's"
+    assert 'inst = kernel_is(os.environ["WANT_GNF4"], os.environ["GNF4_SRC"])' in text, "the installed nf4_grouped.py must be the checkout's"
 
 
 def test_a_run_dir_that_already_holds_receipts_is_refused_not_deleted(tool, tmp_path):

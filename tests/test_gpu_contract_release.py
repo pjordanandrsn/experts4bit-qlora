@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
 """bench/gpu-contract as a release's check: every test file that can use a card (GC_E4B_TESTS=@card), the kernel files by name
-(GC_GNF4_TESTS), and each failure run again at the last release (GC_BASE_SHA).
+(GC_GNF4_TESTS), and each failure run again on the last release and the kernel it was released with (GC_BASE_SHA, GC_BASE_GNF4_SHA).
 
 The part of ``gc_run.sh`` that runs the suites is run here for real, in bash, on two small git repositories that stand in for the
 checkouts. Only the installs, the refusals before them and the card are left out.
@@ -82,12 +82,26 @@ def _repo(root, files, version):
         subprocess.run(["git", "-C", str(root), *cmd], check=True, env=env, capture_output=True)
 
 
-def _run(tmp_path, pin, base=None, require="", tests="@card"):
+NEW, OLD = "d" * 40, "e" * 40                                  # the kernel under test and the base's
+KERNEL = "def decode(): return 'right'\n"
+
+
+def _kernels(tmp_path, new, old):
+    """Two stand-in kernels, and ``install.sh <commit>``, which puts one in place as pip records it."""
+    for sha, text in ((NEW, new), (OLD, old)):
+        _files(tmp_path / "kernels" / sha, {"nf4_grouped.py": text, "grouped_nf4_gemm-0.1.dist-info/METADATA": f"Name: grouped-nf4-gemm\nVersion: 0.{sha[0]}\n",
+                                            "grouped_nf4_gemm-0.1.dist-info/direct_url.json": json.dumps({"vcs_info": {"commit_id": sha}})})
+    _files(tmp_path, {"install.sh": f"rm -rf {tmp_path}/site; cp -R {tmp_path}/kernels/$1 {tmp_path}/site\n"})
+    subprocess.run([BASH, str(tmp_path / "install.sh"), NEW], check=True)
+
+
+def _run(tmp_path, pin, base=None, require="", tests="@card", new=KERNEL, old=KERNEL, pip="url=${{@: -1}}; bash {0}/install.sh ${{url##*@}}"):
     w = tmp_path / "gc"
     (w / "logs").mkdir(parents=True)
     shutil.copy(GC / "gc_box.py", w)
     _repo(w / "e4bsrc", pin, "pin")
     _files(w / "gnf4src" / "kernel", {"test_tile.py": "def test_k(): pass\n"})
+    _kernels(tmp_path, new, old)
     if base is not None:
         _repo(tmp_path / "base", base, "base")
     text = (GC / "gc_run.sh").read_text()
@@ -96,15 +110,17 @@ def _run(tmp_path, pin, base=None, require="", tests="@card"):
         set -uo pipefail
         W={w}; cd $W
         say(){{ echo "$*"; }}; finish(){{ echo "FINISH $1"; exit "$1"; }}
-        checkout(){{ git clone -q {tmp_path / 'base'} "$3"; }}
+        checkout(){{ case "$1" in *grouped-nf4-gemm*) mkdir -p "$3/kernel" && cp {tmp_path}/kernels/$2/nf4_grouped.py "$3/kernel/";;
+                                 *) git clone -q {tmp_path / 'base'} "$3";; esac; }}
+        pipx(){{ {pip.format(tmp_path)}; }}
         GNF4_TESTS=test_tile.py; E4B_TESTS="{tests}"; GC_REQUIRE="{require}"
-        GC_BASE_SHA={'c' * 40 if base is not None else ''}; GC_DEADLINE_EPOCH={int(time.time()) + 3600}
+        GC_BASE_SHA={'c' * 40 if base is not None else ''}; GC_BASE_GNF4_SHA={OLD if base is not None else ''}
+        GC_DEADLINE_EPOCH={int(time.time()) + 3600}
         date(){{ cat $W/clock 2>/dev/null || command date "$@"; }}     # a test sets the time by writing this file
-        python(){{ "{sys.executable}" "$@"; }}
     """
-    # the suites start python from perl's exec, which knows no shell function
+    # `python` is this one, with the stand-in kernel before the installed packages; a link to it would leave its virtual environment
     (tmp_path / "bin").mkdir()
-    (tmp_path / "bin" / "python").write_text(f'#!/bin/bash\nexec "{sys.executable}" "$@"\n')     # a link would leave its virtual environment
+    (tmp_path / "bin" / "python").write_text(f'#!/bin/bash\nPYTHONPATH={tmp_path}/site exec "{sys.executable}" "$@"\n')
     (tmp_path / "bin" / "python").chmod(0o755)
     env = {k: v for k, v in os.environ.items() if not k.startswith(("GC_", "PYTEST"))}
     env["PATH"] = f"{tmp_path / 'bin'}{os.pathsep}{env['PATH']}"
@@ -132,7 +148,7 @@ def test_a_failure_the_base_has_too_is_named_and_does_not_fail_the_contract(tmp_
     assert rc == 0 and "GC CONTRACT PASSED, but for tests that fail at the base too (GC_BASE)" in out, log
     assert got["GC_BASE"] == [{"failed": 1, "also_at_base": 1, "new": 0, "ok": True,
                                "tests": [{"id": "tests.test_a::test_bad", "again": "FAILED", "base": "FAILED"}]}]
-    assert "base package base" in out                         # the base commit's own package, not the installed one
+    assert f"base: e4b base @{'c' * 40}" in out and re.search(rf"^base: gnf4 0.e @{OLD} nf4_grouped.py [0-9a-f]{{12}} torch \d", out, re.M), out
 
 
 @run_for_real
@@ -141,6 +157,28 @@ def test_the_base_run_uses_the_base_s_own_package(tmp_path):
     asks = ASKS + "import experts4bit_qlora as e\ndef test_bad(): assert e.__version__ == 'base'\n"
     rc, out, got, log = _run(tmp_path, {"tests/test_a.py": asks}, base={"tests/test_a.py": asks})
     assert rc == 30 and got["GC_BASE"][0]["tests"][0]["base"] == "PASSED", log
+
+
+ON_THE_KERNEL = ASKS + "import nf4_grouped\ndef test_bad(): assert nf4_grouped.decode() == 'right'\n"
+
+
+@run_for_real
+@pytest.mark.parametrize("new, old, rc, at_base", [
+    ("def decode(): return 'wrong'\n", KERNEL, 30, "PASSED"),              # the new kernel's fault: it must not read as an old one
+    ("def decode(): return 'wrong'\n", "def decode(): return 'other'\n", 0, "FAILED")])
+def test_a_fault_of_the_new_kernel_is_new_though_the_test_is_old(tmp_path, new, old, rc, at_base):
+    got_rc, out, got, log = _run(tmp_path, {"tests/test_a.py": ON_THE_KERNEL}, base={"tests/test_a.py": ON_THE_KERNEL}, new=new, old=old)
+    assert got_rc == rc and got["GC_BASE"][0]["tests"][0]["base"] == at_base, log
+
+
+@run_for_real
+@pytest.mark.parametrize("pip, says", [("true", "is not " + OLD), ("false", "PIP FAIL (base gnf4)"),
+                                       ("bash {0}/install.sh " + OLD + "; echo >> {0}/site/nf4_grouped.py", "is not the checkout's")])
+def test_a_base_that_could_not_be_set_up_excuses_nothing(tmp_path, pip, says):
+    """pip said yes and left the new kernel in place, pip failed, or the file is another one than the commit's."""
+    rc, out, got, log = _run(tmp_path, {"tests/test_a.py": FAILS}, base={"tests/test_a.py": FAILS}, pip=pip)
+    assert rc == 30 and says in out and "NO BASE: every failure counts as new" in out, log
+    assert got["GC_BASE"][0]["tests"][0]["base"] == "ABSENT", log
 
 
 SOMETIMES = ASKS + """

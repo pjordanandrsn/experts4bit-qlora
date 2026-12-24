@@ -46,15 +46,16 @@ read -r -a E4BT <<< "${GC_E4B_TESTS:-}"
 [ "${GC_E4B_TESTS:-}" = @card ] || for t in ${E4BT[@]+"${E4BT[@]}"}; do
   [[ "$t" =~ ^tests/test_[a-z0-9_]+\.py$ ]] || { say "refusing: GC_E4B_TESTS entry '$t' is not tests/test_<name>.py"; exit 78; }
 done
-# GC_GNF4_TESTS (optional): the kernel's test files instead of the two of the contract; GC_BASE_SHA (optional): the e4b commit at which
-# failed e4b tests are run again
+# GC_GNF4_TESTS (optional): the kernel's test files instead of the two of the contract; GC_BASE_SHA and GC_BASE_GNF4_SHA (optional,
+# together): the e4b commit and the kernel commit it was released with, on which failed e4b tests are run again
 case "${GC_GNF4_TESTS:-}" in *$'\n'*) say "refusing: GC_GNF4_TESTS holds a newline"; exit 78;; esac
 read -r -a GNF4T <<< "${GC_GNF4_TESTS:-}"
 [ -z "${GC_GNF4_TESTS:-}" ] || [ ${#GNF4T[@]} -gt 0 ] || { say "refusing: GC_GNF4_TESTS is set but names no file"; exit 78; }
 for t in ${GNF4T[@]+"${GNF4T[@]}"}; do
   [[ "$t" =~ ^test_[a-z0-9_]+\.py$ ]] || { say "refusing: GC_GNF4_TESTS entry '$t' is not test_<name>.py"; exit 78; }
 done
-[[ "${GC_BASE_SHA:-}" =~ ^([0-9a-f]{40})?$ ]] || { say "refusing: GC_BASE_SHA='$GC_BASE_SHA' is not a full 40-character commit sha"; exit 78; }
+for v in GC_BASE_SHA GC_BASE_GNF4_SHA; do [[ "${!v:-}" =~ ^([0-9a-f]{40})?$ ]] || { say "refusing: $v='${!v}' is not a full 40-character commit sha"; exit 78; }; done
+B=${GC_BASE_SHA:-} BK=${GC_BASE_GNF4_SHA:-}; [ ${#B} = ${#BK} ] || { say "refusing: GC_BASE_SHA and GC_BASE_GNF4_SHA go together (with the new kernel left in place its faults would read as old failures)"; exit 78; }
 # no leading zero (the box's $(( )) would read 0900 as octal and exit without TP_DONE), and at most the 1,800 s per-suite alarm
 NEED=${GC_NEED_E4B_S:-600}
 { [[ "$NEED" =~ ^[1-9][0-9]{0,5}$ ]] && [ "$NEED" -le 1800 ]; } || { say "refusing: GC_NEED_E4B_S='$NEED' is not 1-1800 whole seconds without a leading zero"; exit 78; }
@@ -83,7 +84,7 @@ if [ "$DRY" = 1 ]; then
   box(){ "$GC_BOX_EXEC" "$1"; }
   box_stage(){ local args=() f; for f in $STAGE; do args+=(-C "$(dirname "$f")" "$(basename "$f")"); done
     COPYFILE_DISABLE=1 tar -cf - "${args[@]}" | box "tar -C $W -xf -"; }
-  box_fetch(){ box "cd $W && tar -cf - --exclude=./gnf4src --exclude=./e4bsrc --exclude=./basesrc --exclude=__pycache__ --exclude=./.cache ." | tar -C "$1" -xif -; }
+  box_fetch(){ box "cd $W && tar -cf - --exclude=./gnf4src --exclude=./e4bsrc --exclude=./basesrc --exclude=./basegnf4src --exclude=__pycache__ --exclude=./.cache ." | tar -C "$1" -xif -; }
 else
   HOST=$E4B_RENT_SSH_HOST; PORT=$E4B_RENT_SSH_PORT; WHERE="$HOST:$PORT"
   SSH="ssh -o BatchMode=yes $E4B_RENT_SSH_OPTS -o ConnectTimeout=30 -o ServerAliveInterval=30 -p $PORT root@$HOST"
@@ -91,10 +92,10 @@ else
   box(){ $SSH "$1"; }
   box_stage(){ $SCP $STAGE "root@$HOST:$W/"; }
   box_fetch(){ rsync -az --no-links -e "ssh -o BatchMode=yes $E4B_RENT_SSH_OPTS -p $PORT" \
-      --exclude '__pycache__' --exclude '.cache' --exclude 'gnf4src' --exclude 'e4bsrc' --exclude 'basesrc' "root@$HOST:$W/" "$1/"; }
+      --exclude '__pycache__' --exclude '.cache' --exclude 'gnf4src' --exclude 'e4bsrc' --exclude 'basesrc' --exclude 'basegnf4src' "root@$HOST:$W/" "$1/"; }
 fi
 NONCE=$(python3 -c 'import secrets; print(secrets.token_hex(32))') || { say "refusing: no nonce"; exit 78; }
-PASS="GC_RUN_ID=$RUN_ID GC_RUN_NONCE=$NONCE GC_DEADLINE_EPOCH=$DEADLINE GC_GNF4_SHA=$GC_GNF4_SHA GC_E4B_SHA=$GC_E4B_SHA GC_CARD=$(printf %q "$GC_CARD") GC_REQUIRE=$(printf %q "${GC_REQUIRE:-}") GC_E4B_TESTS=$(printf %q "${E4BT[*]+${E4BT[*]}}") GC_NEED_E4B_S=$NEED GC_GNF4_TESTS=$(printf %q "${GNF4T[*]+${GNF4T[*]}}") GC_BASE_SHA=${GC_BASE_SHA:-}"
+PASS="GC_RUN_ID=$RUN_ID GC_RUN_NONCE=$NONCE GC_DEADLINE_EPOCH=$DEADLINE GC_GNF4_SHA=$GC_GNF4_SHA GC_E4B_SHA=$GC_E4B_SHA GC_CARD=$(printf %q "$GC_CARD") GC_REQUIRE=$(printf %q "${GC_REQUIRE:-}") GC_E4B_TESTS=$(printf %q "${E4BT[*]+${E4BT[*]}}") GC_NEED_E4B_S=$NEED GC_GNF4_TESTS=$(printf %q "${GNF4T[*]+${GNF4T[*]}}") GC_BASE_SHA=$B GC_BASE_GNF4_SHA=$BK"
 if [ "${GC_DRIVE_DRYRUN:-0}" = "1" ]; then echo "DRYRUN tool $TOOL_SHA; stage -> $WHERE:$W ; start: env $PASS bash gc_run.sh ; poll TP_DONE.$NONCE until $DEADLINE ; fetch -> $RUN_DIR/gc"; exit 0; fi
 say "run $RUN_ID nonce=$NONCE -> $WHERE; tool $TOOL_SHA; gnf4 $GC_GNF4_SHA; e4b $GC_E4B_SHA; card $GC_CARD; receipts -> $RUN_DIR/gc; deadline $DEADLINE"
 box "rm -rf -- $W && mkdir -p $W/logs" || { say "stage failed: remote cleanup"; exit 20; }
