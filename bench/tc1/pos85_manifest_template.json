@@ -1,6 +1,6 @@
 {
   "run_id": "__POS85_RUN_ID__",
-  "work_id": "experts4bit-qlora#2282",
+  "work_id": "experts4bit-qlora#835",
   "role": "CTO",
   "agent_env": "POD_LAUNCH_AGENT",
   "preregistration": "experts4bit-qlora bench/tc1/TC1-PREREG.md amendment 85 (the current releases of e4b and Unsloth at TC1's field recipe), at the launch commit, amendment 85's merge",
@@ -20,7 +20,7 @@
   "download_gb": 100,
   "max_download_usd_per_gb": 0.02,
   "ssh_ready_s": 420,
-  "command": "E4B_SHA=2d22a5ba2fef978e969d9cb404265eb9e41e8484 GNF4_SHA=5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d TC1_UNSLOTH_VERSION=2026.12.16 TC1_UNSLOTH_ZOO_VERSION=2026.12.13 TC1_BOX=A TC1_GPU_CLASS=5090 TC1_FAMILIES=qwen3pos85 TC1_STEPS=60 TC1_LOAD_GATE=6.0 TC1_LOAD_RETRIES=2 bash bench/tc1/tc1_drive.sh",
+  "command": "env $(python3 bench/tc1/pos85.py drive-env) TC1_BOX=A TC1_GPU_CLASS=5090 TC1_FAMILIES=qwen3pos85 TC1_STEPS=60 TC1_LOAD_GATE=6.0 TC1_LOAD_RETRIES=2 bash bench/tc1/tc1_drive.sh",
   "command_cwd": "e4b",
   "guards": [
     {"repo": "e4b", "path": "bench/tc1/tc1_drive.sh", "pattern": "lane TC1, CONTROLLER side"},
@@ -29,7 +29,7 @@
     {"repo": "e4b", "path": "bench/tc1/tc1_run.sh", "pattern": "tc1_pos85_family"},
     {"repo": "e4b", "path": "bench/tc1/tc1_run.sh", "pattern": "card_clock_timed.py burn --floor $POS85_CLOCK_FLOOR --stock-watts $POS85_STOCK_WATTS"},
     {"repo": "e4b", "path": "bench/tc1/TC1-PREREG.md", "pattern": "### Amendment 85 "},
-    {"repo": "e4b", "path": "bench/tc1/pos85.py", "pattern": "PINS = {\"experts4bit-qlora\": \"0.60.0\", \"grouped-nf4-gemm\": \"0.52.0\", \"unsloth\": \"2026.12.16\", \"unsloth_zoo\": \"2026.12.13\"}"},
+    {"repo": "e4b", "path": "bench/tc1/pos85.py", "pattern": "def drive_env():"},
     {"repo": "e4b", "path": "bench/common/card_clock_timed.py", "pattern": "HOST_FLOOR_RC = 18"}
   ],
   "lane_record": {

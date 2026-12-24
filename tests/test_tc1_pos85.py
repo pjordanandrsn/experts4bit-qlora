@@ -37,7 +37,10 @@ def _load(path, name):
 
 K = _load(TC1 / "pos85.py", "pos85")
 T = K._reducer()
-E4B_SHA, GNF4_SHA = "2d22a5ba2fef978e969d9cb404265eb9e41e8484", "5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d"
+#: the pins are typed once in the code (pos85.py) and once in the amendment's text, and the last tests hold the two together
+E4B_SHA, GNF4_SHA, STACK = K.E4B_SHA, K.GNF4_SHA, K.STACK
+PIN_ARGS = " ".join(f"{k}=={v}" for k, v in K.PINS.items())
+OURS = " ".join(PIN_ARGS.split()[:2])
 ED, ED2, UV, UV2 = ("e4b", "fused_attn4_m_fd"), ("e4b", "fused_attn4_m_fd_d2"), ("unsloth", "ckpt_unsloth_m_fv"), ("unsloth", "ckpt_unsloth_m_fv_d2")
 DRAWS = [ED, UV, UV2, ED2]
 GATES = [("e4b", "fused_attn4_m_fd_gate"), ("unsloth", "ckpt_unsloth_m_fv_gate")]
@@ -64,8 +67,7 @@ def _arm(side, tag, *, keep=True):
     n = 28 if tag.endswith("_gate") else 22 if tag.endswith("_s22") else 60
     warm, steps = (21, 1) if tag.endswith("_s22") else (22, 3)
     r.update(fam="qwen3pos85", tag=tag, steps=n, profile_steps=steps, profile_warm=warm)
-    r["env"].update({"experts4bit-qlora": "0.60.0", "grouped-nf4-gemm": "0.52.0", "unsloth": "2026.12.16", "unsloth_zoo": "2026.12.13",
-                     "bitsandbytes": "0.51.0", "peft": "0.22.0", "transformers": "5.18.0", "triton": "3.7.1"})
+    r["env"].update({**K.PINS, "torch": K.TORCH, **{k: STACK[k] for k in ("bitsandbytes", "peft", "transformers", "triton")}})
     if side == "unsloth":
         F = [432] + [384 if i + 1 in OVER_CAP or not keep else 296 for i in range(1, 60)]
         if keep:
@@ -111,7 +113,7 @@ def _put(d, r, prof, mhz=2880, mask=0):
 
 def _box(d):
     """The box's own records, as tc1_run.sh writes them."""
-    pins = "experts4bit-qlora==0.60.0 grouped-nf4-gemm==0.52.0 unsloth==2026.12.16 unsloth_zoo==2026.12.13"
+    pins = PIN_ARGS
     burn = {"rule": "timed_steps", "floor_mhz": 2700.0, "stock_watts": 575.0, "mode": "clock", "pass": True, "sm_median": 2872}
     (d / "summary.txt").write_text(
         K.pins_line() + "\nSINGLE_THREAD 29.36 Mops (median of 5; floor 15; amendment 85)\nCARD_CLOCK " + json.dumps(burn) +
@@ -119,10 +121,11 @@ def _box(d):
         "POS85_KNOB_ENV none\n")
     own = {"experts4bit-qlora": "experts4bit_qlora", "grouped-nf4-gemm": "nf4_qlora", "unsloth": "unsloth", "unsloth_zoo": "unsloth_zoo"}
     recs = [{"dist": k, "version": v, "wheel": f"{k.replace('-', '_')}-{v}-py3-none-any.whl", "record": "RECORD equal", "record_equal": True, "first_diff": None,
-             "imports": {own[k]: "/v"}, "pycache_prefix": "/tmp/tc1-pycache-bbbbbb", "pycache_fresh": True} for k, v in (p.split("==") for p in pins.split())]
+             "sha256": K.WHEEL_SHA256[k], "imports": {own[k]: "/v"}, "pycache_prefix": "/tmp/tc1-pycache-bbbbbb", "pycache_fresh": True} for k, v in (p.split("==") for p in pins.split())]
     (d / "release_proof_pos85_binding.json").write_text("".join(json.dumps(r) + "\n" for r in recs))
-    (d / "versions.txt").write_text("e4b(t212) 0.60.0 (PyPI)\ngnf4(t212) 0.52.0 (PyPI)\ntorch(e4b-t212) 2.12.1+cu130\nbitsandbytes(t212) 0.51.0\npeft(t212) 0.22.0\n"
-                                    "accelerate(t212) 1.16.0\ntransformers(t212) 5.18.0\ntrl(t212) 1.20.0\ntriton(t212) 3.7.1\n")
+    e4b, gnf4 = K.PINS["experts4bit-qlora"], K.PINS["grouped-nf4-gemm"]
+    (d / "versions.txt").write_text(f"e4b(t212) {e4b} (PyPI)\ngnf4(t212) {gnf4} (PyPI)\ntorch(e4b-t212) {K.TORCH}\n" +
+                                    "".join(f"{k}(t212) {STACK[k]}\n" for k in ("bitsandbytes", "peft", "accelerate", "transformers", "trl", "triton")))
     (d / "box.json").write_text((P80 / "public" / "box.json").read_text())
 
 
@@ -175,13 +178,23 @@ def _figures(run, gpu, wall):
 def test_every_pinned_digest_is_the_files_and_the_versions_are_the_registered_ones():
     assert K.HELPER_SHA256 == {n: hashlib.sha256((folder / f"{n}.py").read_bytes()).hexdigest()
                                for n, folder in (("release_proof", TC1), ("card_clock", COMMON), ("card_clock_timed", COMMON))}
-    assert (K.E4B_SHA, K.GNF4_SHA) == (E4B_SHA, GNF4_SHA)
-    assert K.PINS == {"experts4bit-qlora": "0.60.0", "grouped-nf4-gemm": "0.52.0", "unsloth": "2026.12.16", "unsloth_zoo": "2026.12.13"}
+    assert set(K.PINS) == set(K.WHEEL_SHA256) == {"experts4bit-qlora", "grouped-nf4-gemm", "unsloth", "unsloth_zoo"}
+    assert all(re.fullmatch(r"[0-9a-f]{64}", x) for x in K.WHEEL_SHA256.values()) and all(re.fullmatch(r"[0-9a-f]{40}", x) for x in (E4B_SHA, GNF4_SHA))
 
 
-GOOD = dict(families="qwen3pos85", e4b_sha=E4B_SHA, gnf4_sha=GNF4_SHA, unsloth="2026.12.16", zoo="2026.12.13")
+def test_the_pins_are_written_nowhere_else_in_the_kits_code():
+    """Another release is one edit of pos85.py's block and of the amendment's tables: no other file of the kit may carry a pin of its own."""
+    code = (TC1 / "pos85.py").read_text()
+    for want in (*K.PINS.values(), *K.WHEEL_SHA256.values(), E4B_SHA, GNF4_SHA):
+        assert code.count(f'"{want}"') == 1, want
+        for other in ("tc1_drive.sh", "pos85_manifest_template.json"):
+            assert want not in (TC1 / other).read_text(), (other, want)
+        assert not [ln for ln in RUN.splitlines() if want in ln and "85" in ln] and want not in Path(__file__).read_text(), want
+
+
+GOOD = dict(families="qwen3pos85", e4b_sha=E4B_SHA, gnf4_sha=GNF4_SHA, unsloth=K.PINS["unsloth"], zoo=K.PINS["unsloth_zoo"])
 WRONG = [({"families": "qwen3pos85 qwen3"}, "runs alone"), ({"families": ""}, "runs alone"), ({"e4b_sha": "cd" * 20}, "E4B_SHA cdcd"), ({"gnf4_sha": ""}, "GNF4_SHA unset"),
-         ({"unsloth": "2026.12.15"}, "TC1_UNSLOTH_VERSION 2026.12.15"), ({"zoo": "2026.12.12"}, "TC1_UNSLOTH_ZOO_VERSION 2026.12.12"),
+         ({"unsloth": "2026.1.1"}, "TC1_UNSLOTH_VERSION 2026.1.1"), ({"zoo": "2026.1.1"}, "TC1_UNSLOTH_ZOO_VERSION 2026.1.1"),
          ({"e4b_env": "E4B_X=1"}, "TC1_E4B_ENV is set"), ({"extra_env": "K=V"}, "TC1_ARM_EXTRA_ENV is set")]
 
 
@@ -391,7 +404,7 @@ DRAW_FAULTS = {
     "an arm that ran out of memory": (lambda r, p: r.update(status="oom", reason="OOM at step 9"), "did not finish"),
     "frozen weights changed": (lambda r, p: r.update(C1_bit_exact=False, status="c1_failed"), "C1 FAILED"),
     "another torch": (lambda r, p: r["env"].update(torch="2.14.1+cu130"), "torch '2.14.1+cu130', not the pinned"),
-    "another release": (lambda r, p: r["env"].update(unsloth="2026.12.17"), "unsloth '2026.12.17', not the pinned"),
+    "another release": (lambda r, p: r["env"].update(unsloth="2026.1.1"), "unsloth '2026.1.1', not the pinned"),
     "another stack": (lambda r, p: r["env"].update(transformers="5.17.0"), "transformers '5.17.0', not the pinned"),
     "a setting in the arm's environment": (lambda r, p: r["env"]["unsloth_env"].update(UNSLOTH_MOE_NF4_AUTOTUNE="1"), "UNSLOTH_MOE_NF4_AUTOTUNE"),
     "no stamps": (_pop("arm_hook"), "step stamps"),
@@ -461,11 +474,11 @@ def test_a_proof_a_version_and_a_knob_off_the_kit_are_box_failures(run):
     p = run.dir / "release_proof_pos85_binding.json"
     p.write_text(p.read_text().replace('"record_equal": true', '"record_equal": false', 1))
     v = run.dir / "versions.txt"
-    v.write_text(v.read_text().replace("triton(t212) 3.7.1", "triton(t212) 3.8.0"))
+    v.write_text(v.read_text().replace(f"triton(t212) {STACK['triton']}", "triton(t212) 0.0.1"))
     s = run.dir / "summary.txt"
     s.write_text(s.read_text().replace("POS85_KNOB_ENV none", "POS85_KNOB_ENV UNSLOTH_MOE_NF4_AUTOTUNE"))
     why = " ".join(K.box_why(str(run.dir))[1])
-    assert "no single proof that experts4bit-qlora 0.60.0" in why and "triton(t212) 3.7.1" in why and "POS85_KNOB_ENV" in why
+    assert f"no single proof that experts4bit-qlora {K.PINS['experts4bit-qlora']}" in why and f"triton(t212) {STACK['triton']}" in why and "POS85_KNOB_ENV" in why
 
 
 # ------------------------------------------------------------------ the gate, and the profiler's own effect
@@ -625,7 +638,7 @@ def test_the_two_proofs_run_at_the_pins_and_only_the_binding_one_is_exported(tmp
     body = f"{SAY}W={w}\nPY_UNS={py}\n{PROOF}pos85_release_proof fastcheck; echo \"RC=$? ${{PYTHONPYCACHEPREFIX:-none}}\"\npos85_release_proof binding; echo \"RC=$? ${{PYTHONPYCACHEPREFIX:-none}}\"\n"
     p = _bash(body, w, E4B_SHA="a", GNF4_SHA="b")
     calls = [ln.split("|") for ln in (tmp_path / "calls").read_text().splitlines()]
-    pins = "experts4bit-qlora==0.60.0 grouped-nf4-gemm==0.52.0 unsloth==2026.12.16 unsloth_zoo==2026.12.13"
+    pins = PIN_ARGS
     assert [c[4] for c in calls] == [f"{w}/release_proof.py {pins}"] * 2 and calls[0][1] != calls[1][1]
     assert all(os.path.realpath(c[0]) == os.path.realpath(w) and c[1] == c[2] and c[1].startswith("/tmp/tc1-pycache-") and c[3] == "0" for c in calls)    # each prefix is empty
     assert re.findall(r"RC=(\d) (\S+)", p.stdout) == [("0", "none"), ("0", calls[1][1])], p.stdout + p.stderr
@@ -656,15 +669,15 @@ def test_the_install_takes_both_of_ours_from_the_index_and_any_failure_leaves_th
     calls = (tmp_path / "calls").read_text().splitlines()
     assert f"T212={ok}" in p.stdout, p.stdout + p.stderr
     pip = calls[0]
-    assert "--index-url https://pypi.org/simple" in pip and "experts4bit-qlora==0.60.0 grouped-nf4-gemm==0.52.0" in pip and "git+" not in pip
-    assert "--only-binary experts4bit-qlora,grouped-nf4-gemm" in pip and "torchao" not in pip and "triton==3.7.1" in pip
+    assert "--index-url https://pypi.org/simple" in pip and OURS in pip and "git+" not in pip
+    assert "--only-binary experts4bit-qlora,grouped-nf4-gemm" in pip and "torchao" not in pip and f"triton=={STACK['triton']}" in pip
     assert ("PROOF fastcheck" in p.stdout) is (fail in ("", "proof"))
 
 
 def test_unsloths_own_install_carries_the_whole_stack():
     line = next(ln for ln in RUN.splitlines() if ln.startswith('  [ "$FAMILIES" = qwen3pos85 ] && UNS_PINS=('))
     p = _bash(f"W={TC1}\nFAMILIES=qwen3pos85\nUNS_PINS=()\n{line}\necho \"${{#UNS_PINS[@]}} ${{UNS_PINS[*]}}\"\n", TC1)
-    assert p.stdout.split() == ["7", "bitsandbytes==0.51.0", "peft==0.22.0", "accelerate==1.16.0", "transformers==5.18.0", "trl==1.20.0", "triton==3.7.1", "torchao==0.18.0"]
+    assert p.stdout.split() == ["7", *(f"{k}=={STACK[k]}" for k in ("bitsandbytes", "peft", "accelerate", "transformers", "trl", "triton", "torchao"))]
 
 
 FAMILY = _cut("tc1_pos85_family(){", "free_family $FAM ${MID//\\//--}; }\n")
@@ -788,12 +801,12 @@ TEMPLATE = json.loads((TC1 / "pos85_manifest_template.json").read_text())
 
 
 def _drive(tmp_path, **override):
-    words = shlex.split(TEMPLATE["command"])
+    """The template's command as the launcher runs it: one shell line, from the e4b checkout. ``override`` replaces an assignment in it."""
     env = {k: v for k, v in os.environ.items() if not k.startswith(("E4B_", "TC1_", "GNF4_"))}
-    env.update(dict(w.split("=", 1) for w in words[:words.index("bash")]), TC1_DRIVE_DRYRUN="1", E4B_RENT_SSH_HOST="fixture.invalid", E4B_RENT_SSH_PORT="22",
-               E4B_RENT_SSH_OPTS="-o BatchMode=yes", E4B_RENT_RUN_DIR=str(tmp_path), E4B_RENT_RUN_ID="tc1-5090-pos85", E4B_RENT_DEADLINE_EPOCH=str(int(time.time()) + 7200),
-               E4B_RENT_INSTANCE_ID="fixture-no-instance", **override)
-    return subprocess.run(["bash", str(TC1 / "tc1_drive.sh")], cwd=REPO, env=env, text=True, capture_output=True, timeout=60)
+    env.update(TC1_DRIVE_DRYRUN="1", E4B_RENT_SSH_HOST="fixture.invalid", E4B_RENT_SSH_PORT="22", E4B_RENT_SSH_OPTS="-o BatchMode=yes", E4B_RENT_RUN_DIR=str(tmp_path),
+               E4B_RENT_RUN_ID="tc1-5090-pos85", E4B_RENT_DEADLINE_EPOCH=str(int(time.time()) + 7200), E4B_RENT_INSTANCE_ID="fixture-no-instance")
+    line = TEMPLATE["command"].replace(" bash ", " " + "".join(f"{k}={shlex.quote(v)} " for k, v in override.items()) + "bash ")
+    return subprocess.run(["sh", "-c", f"cd {shlex.quote(str(REPO))} && {line}"], cwd=tmp_path, env=env, text=True, capture_output=True, timeout=60)
 
 
 def test_the_templates_command_stages_every_file_the_box_opens(tmp_path):
@@ -803,7 +816,7 @@ def test_the_templates_command_stages_every_file_the_box_opens(tmp_path):
     assert {"pos85.py", "release_proof.py", "card_clock.py", "card_clock_timed.py", "tc1_run.sh", "tc1_arm.py", "tc1_reduce.py"} <= staged and "f15v2.py" not in staged
 
 
-@pytest.mark.parametrize("override", [{"E4B_SHA": "cd" * 20}, {"GNF4_SHA": "ef" * 20}, {"TC1_UNSLOTH_VERSION": "2026.12.15"}, {"TC1_UNSLOTH_ZOO_VERSION": "2026.12.12"},
+@pytest.mark.parametrize("override", [{"E4B_SHA": "cd" * 20}, {"GNF4_SHA": "ef" * 20}, {"TC1_UNSLOTH_VERSION": "2026.1.1"}, {"TC1_UNSLOTH_ZOO_VERSION": "2026.1.1"},
                                       {"TC1_E4B_ENV": "E4B_X=1"}, {"TC1_FAMILIES": "qwen3pos85 qwen3"}])
 def test_the_drive_refuses_a_wrong_pin_before_it_stages_anything(tmp_path, override):
     p = _drive(tmp_path, **override)
@@ -833,5 +846,56 @@ def test_the_amendments_text_carries_the_codes_own_numbers():
     assert (K.STEPS, K.WINDOW, K.GATE_STEPS, K.HEAVY_STEPS, K.HEAVY_WINDOW, K.SLOT_CAP, K.HELDOUT_MAX, K.BAR, K.BEFORE_PROFILER) == (60, (3, 22), 28, 22, (1, 21), 1024, 0.01, 0.05, 10)
 
 
+def test_every_wheel_digest_stands_beside_its_own_wheel_in_the_text():
+    for dist, digest in K.WHEEL_SHA256.items():
+        assert f"| `{dist.replace('-', '_')}-{K.PINS[dist]}-py3-none-any.whl` | `{digest}` |" in TEXT, dist
+
+
 def test_the_profiled_steps_hold_no_micro_batch_over_the_cap_and_step_22_holds_one(arms):
     assert K.over_cap(arms[ED][0]) == K.over_cap(arms[UV][0]) == OVER_CAP and not {23, 24, 25} & set(OVER_CAP)
+
+
+# ------------------------------------------------------------------ one test for each break the rest let through
+@pytest.mark.parametrize("f", [191, 385])
+def test_a_forward_count_outside_its_range_is_a_mismatch_even_when_the_launches_agree_with_it(run, f):
+    def fn(r, p):
+        r["kernel_calls_per_step"][23] = f
+        r["kernel_calls_all"][23].update(moe_bnb4bit_backend=f, unsloth_grouped_mm=f, experts_forward=f)
+        total = sum(r["kernel_calls_per_step"][22:25])
+        for x in p["top_device"]:
+            if x["name"] in K.KERNELS:
+                a, b = {"_nf4_grouped_kernel": (2, 384), "_grouped_gemm_kernel": (4, 768), "_grouped_wgrad_kernel": (0, 768)}[x["name"]]
+                x["count"] = a * total + 3 * b
+    run.edit(UV, fn)
+    why = " ".join(_score(run)["why"])
+    assert f"step 24: {f} expert forwards, outside 192 to 384" in why and "launched" not in why
+
+
+def test_a_gate_arm_whose_stamps_cannot_be_used_fails_the_gate(run):
+    """The hook ran at its pin and wrote a stamp too few: UNREAD for a fault of ours, not for a short run."""
+    run.edit(GATES[0], lambda r, p: r["arm_hook"]["record"]["edges"].pop(5))
+    ok, why = K.gate(T, str(run.dir))
+    assert not ok and any("card UNREAD" in w for w in why), why
+
+
+def test_a_receipt_that_names_another_arms_profile_is_refused(run):
+    run.edit(UV2, lambda r, p: r["profile"].update(path="qwen3pos85_unsloth_ckpt_unsloth_m_fv_profile.json"), sync=False)
+    assert any("the receipt's profile was written to" in w for w in _score(run)["why"])
+
+
+def test_a_prediction_is_falsified_when_the_other_side_is_ahead(run):
+    _figures(run, (500, 505, 900, 905), (4.0, 4.02, 7.0, 7.05))
+    res = _score(run)
+    assert res["headline"] and {p: v for p, v, _ in K.predictions(T, str(run.dir), res)} == {"P239": "HELD", "P240": "FALSIFIED", "P241": "FALSIFIED"}
+
+
+def test_a_slow_host_in_the_records_is_a_box_failure(run):
+    p = run.dir / "summary.txt"
+    p.write_text(p.read_text().replace("SINGLE_THREAD 29.36 Mops", "SINGLE_THREAD 14.99 Mops"))
+    assert any("single-thread speed" in w for w in _score(run)["why"])
+
+
+def test_another_wheel_of_the_same_version_is_no_proof(run):
+    p = run.dir / "release_proof_pos85_binding.json"
+    p.write_text(p.read_text().replace(K.WHEEL_SHA256["unsloth"], "0" * 64))
+    assert any("the registered wheel" in w and "unsloth 2026" in w for w in _score(run)["why"])

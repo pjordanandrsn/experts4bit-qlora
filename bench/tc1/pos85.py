@@ -23,6 +23,7 @@ THE COUNTER. F is the arm's own counter of ``forward_moe_backend_bnb4bit``: one 
 tensor inside a compiled block. It never reads the device or waits for it. The step stamps are ``card_clock_timed.py``'s, on both sides.
 
     python3 pos85.py check-pins --families F --e4b-sha S --gnf4-sha S --unsloth V --zoo V [--e4b-env X] [--extra-env X] [--staged DIR]
+    python3 pos85.py drive-env                  # the pins as the drive's environment, for the manifest's command
     python3 pos85.py pip-args stack|release|proof
     python3 pos85.py tripwire VERSIONS_TXT      # in the arms' own environment
     python3 pos85.py knob-env
@@ -45,10 +46,17 @@ from types import SimpleNamespace
 HERE = os.path.dirname(os.path.abspath(__file__))
 FAM = "qwen3pos85"
 
-# -- the pins (read on 2026-12-24; the registration fixes them) ----------------------------------------------------------------------
-E4B_SHA = "2d22a5ba2fef978e969d9cb404265eb9e41e8484"      # v0.60.0's commit: venv-e4b's git install, which no arm uses
-GNF4_SHA = "5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d"     # v0.52.0's commit
+# -- the pins: every version, commit and digest of the kit, here and nowhere else in its code (read on 2026-12-24; the registration fixes
+# them). For another release change this block and the tables of the amendment's text, then run tests/test_tc1_pos85.py. The box script, the
+# drive, the manifest and the tests all read it from here. Unsloth's launch counts (KERNELS, below) are one release's own as well.
 PINS = {"experts4bit-qlora": "0.60.0", "grouped-nf4-gemm": "0.52.0", "unsloth": "2026.12.16", "unsloth_zoo": "2026.12.13"}
+WHEEL_SHA256 = {"experts4bit-qlora": "d665fbc3552b571413349a752fe437fde1e8d3a1d2d319ee2f173bc596b8b18b",
+                "grouped-nf4-gemm": "ae413b1bbcc201c51bcc87a930477ef51f84527f6e1a3a5db989d403afa6db20",
+                "unsloth": "7d963528992447d7ae8c1f0e5480397ac0c9c9ae701d8af115630c5a0e25e5de",
+                "unsloth_zoo": "af170645d342da5f68eae943c431249890690eb8da2db051d49ad6fc3958c403"}
+E4B_SHA = "2d22a5ba2fef978e969d9cb404265eb9e41e8484"      # the release's tag commit: venv-e4b's git install, which no arm uses
+GNF4_SHA = "5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d"     # the release's tag commit
+E4B_CALLS_PER_FORWARD = 2                                  # e4b's counter: one fused call per projection, and an expert forward has two
 TORCH = "2.12.1+cu130"
 #: what Unsloth's own install line for these versions resolved to on 2026-12-24
 STACK = {"bitsandbytes": "0.51.0", "peft": "0.22.0", "accelerate": "1.16.0", "transformers": "5.18.0", "trl": "1.20.0", "triton": "3.7.1",
@@ -153,6 +161,11 @@ def pins_line():
                                      f"unsloth {PINS['unsloth']} unsloth_zoo {PINS['unsloth_zoo']}"] + [f"{k} {v}" for k, v in HELPER_SHA256.items()])
 
 
+def drive_env():
+    """The four assignments the drive and the box check, for the manifest's command."""
+    return f"E4B_SHA={E4B_SHA} GNF4_SHA={GNF4_SHA} TC1_UNSLOTH_VERSION={PINS['unsloth']} TC1_UNSLOTH_ZOO_VERSION={PINS['unsloth_zoo']}"
+
+
 def pip_args(kind):
     """``stack`` goes with Unsloth's install. ``release`` is ours, installed into the same environment afterwards, with every pin but
     torchao's: the box may have removed that by then, and naming it would put it back."""
@@ -237,9 +250,9 @@ def box_why(d):
         got = [x for x in recs if x.get("dist") == dist]
         x = got[0] if len(got) == 1 else {}
         if not (x.get("version") == version and x.get("record_equal") is True and x.get("record") == "RECORD equal" and x.get("first_diff") is None
-                and x.get("pycache_fresh") is True and prefix and x.get("pycache_prefix") == prefix and OWN_IMPORT[dist] in (x.get("imports") or {})
+                and x.get("sha256") == WHEEL_SHA256[dist] and x.get("pycache_fresh") is True and prefix and x.get("pycache_prefix") == prefix and OWN_IMPORT[dist] in (x.get("imports") or {})
                 and str(x.get("wheel") or "").startswith(f"{dist.replace('-', '_')}-{version}-")):
-            bad.append(f"no single proof that {dist} {version} on the box is PyPI's wheel")
+            bad.append(f"no single proof that {dist} {version} on the box is the registered wheel {WHEEL_SHA256[dist][:16]}")
     have = _lines(os.path.join(d, "versions.txt"))
     bad += [f"versions.txt has no line {want!r}" for want in version_lines() if want not in have]
     burn = _as_dict(_one(lines, "CARD_CLOCK "))
@@ -300,15 +313,15 @@ def load_arm(d, side, tag):
 
 
 def forwards(r):
-    """F for every step, or None. Unsloth's is the backend counter itself. e4b's counter runs twice an expert forward (one per projection)."""
+    """F for every step, or None. Unsloth's is the backend counter itself, e4b's is its counter over E4B_CALLS_PER_FORWARD."""
     r = r or {}
     side, kps, n = r.get("framework"), r.get("kernel_calls_per_step"), r.get("steps")
     if type(n) is not int or not _ints(kps, n):
         return None
     if side == UNSLOTH and r.get("kernel_counter_key") == "moe_bnb4bit_backend":
         return list(kps)
-    if side == E4B and r.get("kernel_counter_key") == "fused_grouped_lora" and all(k % 2 == 0 for k in kps):
-        return [k // 2 for k in kps]
+    if side == E4B and r.get("kernel_counter_key") == "fused_grouped_lora" and all(k % E4B_CALLS_PER_FORWARD == 0 for k in kps):
+        return [k // E4B_CALLS_PER_FORWARD for k in kps]
     return None
 
 
@@ -662,6 +675,7 @@ def main(argv=None) -> int:
     sub.add_parser("pip-args").add_argument("kind", choices=("stack", "release", "proof"))
     sub.add_parser("tripwire").add_argument("versions_txt")
     sub.add_parser("knob-env")
+    sub.add_parser("drive-env")
     sub.add_parser("gate").add_argument("dir")
     r = sub.add_parser("reduce")
     r.add_argument("dir")
@@ -675,6 +689,8 @@ def main(argv=None) -> int:
         print(" ".join(pip_args(a.kind)))
     elif a.cmd == "tripwire":
         tripwire(a.versions_txt)
+    elif a.cmd == "drive-env":
+        print(drive_env())
     elif a.cmd == "knob-env":
         print("POS85_KNOB_ENV " + (" ".join(knobs(os.environ)) or "none"))
     elif a.cmd == "gate":
