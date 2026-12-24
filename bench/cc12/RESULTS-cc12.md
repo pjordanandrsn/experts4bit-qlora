@@ -23,8 +23,9 @@ rows. The RTX 5070, the plan's second card, is not read yet.
 | full run, worked out | 10.1 h for 1,000 steps, OVER_8_H | 1.9 h for 190 steps, WITHIN_8_H, one pass over 3,000 rows | not timed | 12.4 h for 1,000 steps, OVER_8_H |
 
 - **For longer rows, set `E4B_CHUNKED_LM_LOSS=1`.** Without it the third step ran out of memory, so this recipe does not fit on this card as
-  asked. The trainer halved its token budget to 1,024 and went on. How much the setting alone saves was not measured: the two arms did not
-  take the same steps.
+  asked. The trainer halved its token budget to 1,024 and went on. The two arms share their first two steps. In the first, where one
+  micro-batch is below the size at which the default starts to split the loss, the peak was 8.70 GB without the setting and 7.19 GB with
+  it. In the second, where none is, the peaks were the same.
 - **Leave the card to the training.** The whole card held at least 11.83 and 12.41 GB of its 12.49. By the plan's rule,
   that plus 0.8 GB for a screen, there is no room for one. Part of it is memory PyTorch keeps for reuse, and a run beside a screen was not
   tried.

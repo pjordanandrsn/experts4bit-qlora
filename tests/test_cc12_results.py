@@ -131,6 +131,16 @@ def test_the_page_states_the_memory_beside_the_card():
     assert f"peaked at {max(h['VmHWM'] for h in host) / 1e9:.1f} GB, of which at most {max(h['RssAnon+RssShmem'] for h in host) / 1e9:.1f} GB cannot be dropped" in text
 
 
+def test_the_page_states_what_the_loss_setting_saves_on_the_steps_both_arms_took():
+    (a0, a1), (b0, b1) = (steps("cc12-3060-1", arm)[:2] for arm in ("long", "long_auto"))
+    for a, b in ((a0, b0), (a1, b1)):
+        assert (a["of"], a["micro_batches"], a["loss"]) == (b["of"], b["micro_batches"], b["loss"])
+    below = [sum(rows * width * 151_936 * 4 < 2**30 for rows, width in s["micro_batches"]) for s in (b0, b1)]     # the default's own limit
+    assert below == [1, 0] and a0["losses"]["small_calls"] == a1["losses"]["small_calls"] == b1["losses"]["small_calls"] == 0 < b0["losses"]["small_calls"]
+    assert f"the peak was {b0['allocated'] / 1e9:.2f} GB without the setting and {a0['allocated'] / 1e9:.2f} GB with it" in page()
+    assert abs(a1["allocated"] - b1["allocated"]) < 0.01e9
+
+
 def test_the_page_compares_the_two_loops_on_the_same_steps():
     doc, a, b = verdict("cc12-3060-1"), steps("cc12-3060-1", "default"), steps("cc12-3060-1", "stock")
     assert [(s["of"], s["micro_batches"]) for s in a] == [(s["of"], s["micro_batches"]) for s in b]
