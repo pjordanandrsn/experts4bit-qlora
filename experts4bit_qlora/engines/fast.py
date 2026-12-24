@@ -341,7 +341,7 @@ def fused_experts_lora_forward(mod, hidden_states, top_k_index, top_k_weights):
     off = 0
     for e, n in zip(expert_ids, sizes):
         up[off:off + n] += mod._lora(
-            a_cat[off:off + n], mod.gate_up_lora_A[e], mod.gate_up_lora_B[e])
+            a_cat[off:off + n], mod.gate_up_lora_A[mod._slot(e)], mod.gate_up_lora_B[mod._slot(e)])
         off += n
 
     # The base's OWN epilogue, not an assumed SwiGLU: `_epilogue` is the same hook
@@ -361,7 +361,7 @@ def fused_experts_lora_forward(mod, hidden_states, top_k_index, top_k_weights):
     off = 0
     for e, n in zip(expert_ids, sizes):
         down[off:off + n] += mod._lora(
-            h[off:off + n], mod.down_lora_A[e], mod.down_lora_B[e])
+            h[off:off + n], mod.down_lora_A[mod._slot(e)], mod.down_lora_B[mod._slot(e)])
         off += n
 
     w = top_k_weights[token_rows, top_pos].to(torch.float32)
@@ -725,6 +725,21 @@ def _dgrad_kwarg(lora_mod) -> dict:
     return {}
 
 
+def _group_shared_lora(fused_grouped_lora, groups):
+    """``fused_grouped_lora`` for adapters that a group of experts shares (``ExpertsLoRA.lora_groups``): the same composition,
+    the frozen projection by expert plus the delta by group, summed at the same place. The rows are sorted by expert, so
+    neighbouring experts of one group are one contiguous run, and equal blocks of experts give each group one run."""
+    from nf4_qlora import lora_delta_grouped
+    from ..lora import group_runs
+
+    def call(a_cat, packed, absmax, sizes, expert_ids, lora_A, lora_B, *, scaling, **kw):
+        out = fused_grouped_lora(a_cat, packed, absmax, sizes, expert_ids, **kw)
+        run_sizes, slots = group_runs(sizes, expert_ids, groups)
+        delta = lora_delta_grouped(a_cat, lora_A, lora_B, run_sizes, slots, scaling)
+        return out + delta.to(out.dtype)
+    return call
+
+
 def _dispatch_plan(top_k_index, k, E):
     """The fused training forward's dispatch plan: the expert-grouped order of the ``[tokens, k]`` slots (a stable sort),
     the source token of each sorted row, and the host-side group sizes and expert ids (one device-to-host read)."""
@@ -758,6 +773,8 @@ def fused_experts_train_forward(lora_mod, hidden_states, top_k_index, top_k_weig
     from nf4_qlora import fused_grouped_lora
     from ..lora import _epilogue
 
+    if getattr(lora_mod, "lora_groups", None) is not None:   # E4B_EXPERT_ADAPTER groups=: one adapter per group of experts
+        fused_grouped_lora = _group_shared_lora(fused_grouped_lora, lora_mod.lora_groups)
     base = lora_mod.base
     input_dtype = hidden_states.dtype
     compute_dtype = base.compute_dtype if base.compute_dtype is not None else input_dtype
@@ -773,6 +790,24 @@ def fused_experts_train_forward(lora_mod, hidden_states, top_k_index, top_k_weig
     # checkpointed forward built, its routes checked on the device; everywhere else, and always with the flag off, built
     # here by _dispatch_plan exactly as before.
     order, token_rows, sizes, expert_ids = dispatch_plan(top_k_index, E, lambda: _dispatch_plan(top_k_index, k, E))
+    physical = {}
+    handle = getattr(lora_mod, "_offload", None)
+    guard = getattr(base, "_e4b_stage_guard", None)
+    policy = getattr(lora_mod, "_profiled_rows", None)
+    if policy is not None:
+        guard = policy.require
+        guard(expert_ids)
+        physical["frozen_expert_ids"] = policy.layout.slots(expert_ids)
+    elif getattr(handle, "_defer_exact", False):
+        handle._defer_exact = False
+        guard = handle._require_exact
+        guard(expert_ids)
+    elif guard is None and handle is not None:
+        # This forward's stack was staged whole, but its backward may meet a stack that holds only the rows a recompute asked
+        # for: a forward hold or the backward prefetch ended in between, or a switch changed. Then the rows are checked too.
+        def guard(ids):
+            if getattr(handle, "_exact_rows", None) is not None:
+                handle._require_exact(ids)
 
     # Every token is copied to its k expert rows. index_select's own backward scatters the k gradient copies back with
     # index_add_ -- CUDA float atomics -- so dL/dx changes in its last bits call to call on identical inputs.
@@ -784,15 +819,8 @@ def fused_experts_train_forward(lora_mod, hidden_states, top_k_index, top_k_weig
     else:
         a_cat = hidden_states.index_select(0, token_rows).contiguous()
 
-    # Set by `nvme_train.enable_nvme_train_residency` when this layer's frozen
-    # experts come off an NVMe arena. Routed staging then fills only the routed
-    # rows of a full-shaped stack, so a backward reading a row the recompute did
-    # not re-stage would get uninitialized memory rather than an error. The
-    # closures below run in BACKWARD, which is the one place that can happen, so
-    # the check belongs here and nowhere else. `None` (the host-RAM home, whose
-    # stage is always the whole layer) costs one attribute lookup per forward.
-    guard = getattr(base, "_e4b_stage_guard", None)
-
+    # NVMe, exact and reordered staging guard every backward read. The
+    # recompute may have routed differently from this autograd graph.
     # weights_fn is load-bearing, not optional: under expert offload the views
     # below are TRANSIENT staged copies. nf4_qlora must not hold them on the
     # autograd ctx (that pinned all 48 layers and OOMed at 22.41 GB); it calls
@@ -816,7 +844,7 @@ def fused_experts_train_forward(lora_mod, hidden_states, top_k_index, top_k_weig
         lora_mod.gate_up_lora_A, lora_mod.gate_up_lora_B,
         weights_fn=_gate_up_now,
         scaling=lora_mod.scaling,     # alpha/r -- the reference applies it too
-        **_dgrad_kwarg(lora_mod),
+        **_dgrad_kwarg(lora_mod), **physical,
     )
     # The base's OWN epilogue, not an assumed SwiGLU: `_epilogue` is the same hook
     # `ExpertsLoRA.forward` uses, so the fused and reference paths cannot drift apart.
@@ -833,7 +861,7 @@ def fused_experts_train_forward(lora_mod, hidden_states, top_k_index, top_k_weig
     # E4B_DOWN_SKIP=1 (engines/down_skip.py): in e4b's checkpoint recompute the down projection's frozen GEMM, the
     # `out + delta` add and the combine's forward are skipped, and the backward rebuilds what it read from them. None
     # everywhere else, and always with the flag off.
-    skip = down_skip.recompute_record(lora_mod) if lora_mod.r else None
+    skip = down_skip.recompute_record(lora_mod) if lora_mod.r and policy is None else None
     if skip is not None:
         w = _PermGather.apply(top_k_weights, order).to(torch.float32)
         return down_skip.skip_down_combine(skip, lora_mod, h, compute_dtype, (E, n2, k2 // 2), sizes, expert_ids,
@@ -847,9 +875,9 @@ def fused_experts_train_forward(lora_mod, hidden_states, top_k_index, top_k_weig
         lora_mod.down_lora_A, lora_mod.down_lora_B,
         weights_fn=_down_now,
         scaling=lora_mod.scaling,
-        **_dgrad_kwarg(lora_mod),
+        **_dgrad_kwarg(lora_mod), **physical,
     )
-    if lora_mod.r:
+    if lora_mod.r and policy is None:
         down_skip.note_forward(lora_mod, down)   # in a checkpoint's first call under E4B_DOWN_SKIP=1: recorded for its recompute
     if index_cache.HELD["ng"] is not None:
         # E4B_BACKWARD_INDEX_CACHE=1 (engines/index_cache.py): the dgrad's tiles built now, in the forward, into the widened
@@ -986,6 +1014,7 @@ def enable_fast_train(model, verbose: bool = False, dgrad: bool = False, absmax_
             mod.forward = types.MethodType(
                 lambda self, hs, tki, tkw: fused_experts_train_forward(self, hs, tki, tkw),
                 mod)
+            mod._e4b_grouped_fn = mod.forward.__func__
             patched += 1
     FAST_TRAIN_STATS["patched"] += patched
     FAST_TRAIN_STATS["recurrent_fallbacks"] = recurrent_kernel_fallbacks(model) if patched else []
@@ -1105,6 +1134,8 @@ def disable_fast_train(model) -> int:
         if ref is not None:
             mod.forward = ref
             del mod._e4b_train_ref
+            if hasattr(mod, "_e4b_grouped_fn"):
+                del mod._e4b_grouped_fn
             FAST_TRAIN_STATS["patched"] = max(0, FAST_TRAIN_STATS["patched"] - 1)
             # Leave nothing behind that a later enable would silently inherit.
             if hasattr(mod, "_e4b_dgrad"):

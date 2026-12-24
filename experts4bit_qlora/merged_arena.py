@@ -15,7 +15,8 @@ computed in fp32 with the scale the trained modules held (``lora_scale_applied.e
 * The quantizer is the bake's call: ``quantize_4bit``, nf4, blocksize 64, no compression, fp32 absmax.
 * The index keeps the base's geometry, sets ``bake_mode`` to :data:`MERGED_BAKE_MODE` and adds a ``merge`` block, the
   record a server's merged-arena rules read, the merged arena's own fingerprint included. A retention receipt (D0's
-  Step-1 sums per layer and projection) is written beside it: a record, never a gate.
+  Step-1 sums per layer and projection) is written beside it: a record, never a gate. When rounding undid more than
+  half of the change, the writer says so in a warning and still writes the arena.
 
 A merged arena is never read as a base. :func:`refuse_merged` runs wherever this package opens an arena (the loader, the
 NF4, MXFP4 and training NVMe residencies, and the hybrid tier). The only reader it lets through is the paged server, and
@@ -32,6 +33,7 @@ import os
 import re
 import time
 import types
+import warnings
 
 MERGED_BAKE_MODE = "nf4-merged"
 BASE_BAKE_MODE = "nf4-quantize"
@@ -42,6 +44,8 @@ SOURCES = ("arena", "checkpoint")
 WHICH = ("gate_up", "down")
 #: the sidecars beside a merged arena, after the bake's two
 RETENTION = ".retention.json"
+#: :func:`write` warns when less than this share of the trained change is left after rounding (bench/d0/strength)
+KEPT_WARN = 0.5
 _LAYER = re.compile(r"(?:^|\.)layers\.(\d+)\.")
 
 
@@ -69,14 +73,17 @@ def refuse_merged(index: dict, arena: str, allow: dict | None = None) -> None:
                      f"E4B_PAGED_MERGED_ARENA=1 (refusal 13; bench/d0/ARENA-DESIGN.md)")
 
 
-def refuse_merged_path(arena: str, allow: dict | None = None) -> None:
+def refuse_merged_path(arena: str, allow: dict | None = None) -> dict | None:
     """:func:`refuse_merged` on the index beside ``arena``, read with the kernel's own ``load_index``: for a reader that
     opens the arena through grouped-nf4-gemm's ``ColdTier`` rather than ``load_index``, called before the tier opens.
-    With no index there is nothing to refuse here: the reader refuses that arena itself, with its own error."""
+    With no index there is nothing to refuse here: the reader refuses that arena itself, with its own error. Returns the
+    index it read, or None, so that a caller's own checks need no second reader."""
     if not os.path.exists(arena + ".index.json"):
-        return
+        return None
     from nvme_arena import load_index
-    refuse_merged(load_index(arena), arena, allow)
+    index = load_index(arena)
+    refuse_merged(index, arena, allow)
+    return index
 
 
 def merged_arena_refusals(ad, index: dict, *, opt_in: bool) -> list:
@@ -192,6 +199,12 @@ def _stack_names(ad, layer_ids) -> dict:
 def _check_tensors(ad, names: dict, geo: dict, n_experts: int) -> None:
     """The adapter's expert LoRA tensors are exactly one A and one B per stack and projection, in ExpertsLoRA's layout
     (``A`` ``[E, r, in]``, ``B`` ``[E, out, r]``), so no delta is dropped and none is read transposed."""
+    from .lora import DESIGN_RECORDS
+
+    designed = [n for n in ad.other_tensors if n.rpartition(".")[2] in DESIGN_RECORDS]
+    if designed:
+        raise MergeRefused(f"the adapter holds {designed[0]}: it was trained under an expert adapter design "
+                           f"(E4B_EXPERT_ADAPTER), and this writer reads one adapter per expert at alpha / r")
     r = int(ad.setup["r"])
     want = {}
     for name in names.values():
@@ -399,6 +412,13 @@ def write(base_arena: str, adapter_dir: str, out: str, *, source: str = "arena",
         os.replace(tmps[i], finals[i])
     log(f"merged arena written: {out} (merged qfp-v1 {block['merged_qfp_v1'][:16]}, rho_bar "
         f"{block['retention_summary']['all']['rho_bar']}, {time.time() - t0:.0f} s)")
+    kept = block["retention_summary"]["all"]["rho_bar"]
+    if kept is not None and kept < KEPT_WARN:
+        other = "" if source == "checkpoint" else ("source='checkpoint' merges into the original weights and keeps the change "
+                                                   "on average, with rounding noise. ")
+        warnings.warn(f"{out}: only {kept:.0%} of the trained change is left in this arena, because most of it is smaller than "
+                      f"half a 4-bit step. {other}To keep all of it, do not merge: loggetta.load_adapter loads this adapter "
+                      f"live (bench/d0/strength)", RuntimeWarning, stacklevel=2)
     return block
 
 

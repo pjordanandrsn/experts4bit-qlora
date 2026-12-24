@@ -1,0 +1,34 @@
+{
+ "gpu": "NVIDIA GeForce RTX 5090",
+ "gpu_bytes": 33670758400,
+ "head": "0831b72d71d9509921b23c93705fec606ed37091",
+ "ids_sha256": "245d9989e381e6756037ce29468a98d19ab43430a32f6c09e7af35a287236675",
+ "keep": {
+  "razor128": "a692647ffa92c3944a60f332ccebfeb6a74403fd5e74727f8dfbe5911f37e306",
+  "rec128": "b8761b9bfcae0899f6cfef09bb6ebd6d957d15727e9ff62b743dbb7479c51468"
+ },
+ "kernel": "5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d",
+ "main": "398b62bed9b8f26dc00672b09e94c5ce977a6ba4",
+ "nested": {
+  "config_sha256": "391def4a2c1a1c348eb9d2022871eac50e1d2f8c4025598a7b55acbeb0258d3c",
+  "revision": "35e0a8a96bf752ec1561c733b9957d01b01a6b6b"
+ },
+ "original": {
+  "config_sha256": "93a4693fa9d8392fbfccd4b3c9873f4bfdcb14fdede978b123d07d19675efe99",
+  "revision": "995ad96eacd98c81ed38be0c5b274b04031597b0"
+ },
+ "package_sha256": "8b0da24d2bad3b3eaa59a31ea79f9dea1569ae5e73ca63648e841c056af1a462",
+ "prompts": {
+  "nested": "df200cc4b82ca526f89b48ac816112cbb01406fb4fbcae7dd22bfe412a633114",
+  "original": "df200cc4b82ca526f89b48ac816112cbb01406fb4fbcae7dd22bfe412a633114"
+ },
+ "schema": "sapi/1",
+ "tree": "95f35d24363353ac4e74d829f3c0d3f00df58cfd",
+ "versions": {
+  "bitsandbytes": "0.50.2",
+  "datasets": "5.2.0",
+  "torch": "2.8.0+cu128",
+  "transformers": "5.18.0",
+  "triton": "3.4.0"
+ }
+}

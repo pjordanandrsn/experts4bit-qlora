@@ -92,12 +92,12 @@ These are specific workloads, with public results and controls. The table is che
 
 | Workload and evidence | Result | Status |
 | :--- | :--- | :--- |
-| Qwen3-30B-A3B QLoRA · RTX 5090 · TC1's field recipe, both frameworks on one stack, e4b at every default (`e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.field-device-ratio.am81`) | Unsloth spends **1.95×** e4b's GPU time per step (medians of two draws); wall-clock **2.80×** on an AMD EPYC 7713. Comparable held-out loss. Peak **26.16 vs 24.27 GB** (Unsloth lower). | measured |
-| Packed 4,096-token Qwen3 training · RTX 5090 · e4b at its defaults (`e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.packed-4k-device-ratio.am81`) | Unsloth spends **1.161×** e4b's GPU time per step (medians of two draws); the wall-clock ratio varies with the host (below). | measured |
+| Qwen3-30B-A3B QLoRA · RTX 5090 · TC1's field recipe, both frameworks on one stack, e4b at every default (`e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.field-device-ratio.am81`) | On 2026-10-08, Unsloth 2026.9.14 spent **1.95×** the GPU time per step of e4b 0.49.0 (medians of two draws; wall-clock **2.80×** on an AMD EPYC 7713), and peaked lower (**24.27 against 26.16 GB**). Comparable held-out loss. Both libraries ran in one training loop of ours, not under the Trainer, so Unsloth was not at its full defaults: its `SFTTrainer` batches without padding, and 26 % of the positions here were padding. The effect was not measured; it probably favours e4b. This does not describe newer Unsloth releases: we have no valid reading of one. In [our last attempt](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/h2h-2026-10-02/tc1/RESULTS-tc1-pos80.md), whose Unsloth draws our own rules voided, Unsloth 2026.10.8 was faster and used less memory. | measured |
+| Packed 4,096-token Qwen3 training · RTX 5090 · e4b at its defaults (`e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.packed-4k-device-ratio.am81`) | On 2026-10-08, Unsloth 2026.9.14 spent **1.161×** the GPU time per step of e4b at `0b29952`, released in 0.49.0 (medians of two draws); the wall-clock ratio varies with the host (below). Both libraries ran in one training loop of ours, not under the Trainer. Not read against a newer Unsloth. On both sides the card ran below our current clock floor (the clocks are in `docs/STATUS.md`), and whether that moves the ratio is not known. | measured |
 | Expert-offload training on a 12 GB card (`e4b.train.frontier.qwen3.a2000-12gb.2026-10-02`) | Qwen3-30B-A3B, TC1's matched set (fp32 adapters) at micro-batch 1 × accum 8: **10.463 GB** peak allocated on an RTX A2000 12 GB, held-out 1.9533 → 0.8483 at N=20. An older, lighter reading gave 7.16 GB, and 8.47 GB for Gemma-4-26B-A4B (`e4b.offload.fits-30b-class`); it was not reproduced ([how to read these](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/docs/STORAGE-MODES.md#reading-the-headline-memory-numbers)). | measured |
 
 The speed rows profile both frameworks on one stack (torch 2.12.1). The GPU-time ratio is the host-independent figure; the
-wall-clock ratio grows on a slower host, because Unsloth runs 14× e4b's CPU ops per step at the field recipe. On packed rows
+wall-clock ratio grows on a slower host, because Unsloth 2026.9.14 ran 14× e4b's CPU ops per step at the field recipe. On packed rows
 the wall ratio read 1.472 (`e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.packed-4k-device-ratio.am81`) and 1.773
 (`e4b.train.memory.packed-4k-position-defaults.5090.2026-10-07`) on two hosts. The earlier field-recipe readings, 2.352 and 2.468, were wall
 ratios from before the reentrant checkpoint.
@@ -139,9 +139,8 @@ The offload row uses a different training setup.
 - **`[train]` installs `grouped-nf4-gemm>=0.43.0`**, so training gets the cache. grouped-nf4-gemm needs torch 2.8 or
   newer: install a CUDA torch at 2.8 or newer first to keep the build you chose.
 - **The MoE router in fp32, opt-in:** `experts4bit_qlora.engines.fp32_router.enable_fp32_router(model)`. Under it,
-  `moe_group=4` passes the held-out check on OLMoE-1B-7B (lanes XOF and FRP), where under the stock router it failed
-  lane XMF's gross check. Its step-time cost is not read, and on Qwen3-30B-A3B it costs held-out loss of its own (lane
-  XNF).
+  `moe_group=4` passes the held-out check on OLMoE-1B-7B, so `moe_group > 1` there wants this option (lane FRP). Its
+  step-time cost is not read, and on Qwen3-30B-A3B it costs held-out loss of its own (lane XNF).
 
 ## New in 0.59.0
 
@@ -164,8 +163,7 @@ The offload row uses a different training setup.
     `g = 2` failed its held-out bar. Lane XN3's 12-draw re-reading of that check reads `g = 2` SHIFT_UNSIZED and `g = 4`
     UNRESOLVED.
   - `E4B_ROUTE_PLAN_REUSE=1`: the checkpoint recompute reuses each MoE layer's dispatch plan, with the same bytes under
-    the deterministic mode. Its speed is not read on Qwen3-30B-A3B; lane RPF read it faster under `layer_major_step` on
-    OLMoE-1B-7B and Mixtral-8x7B on one RTX 5090, with no claim row.
+    the deterministic mode. Its speed is not read on Qwen3-30B-A3B.
   - `E4B_DOWN_SKIP=1`: the recompute skips the down projection's forward. It lowers the layer-major peak by 15.81 MiB
     and gives no speed gain.
 - **Also new:** `python -m experts4bit_qlora.adapter_peft` exports a verified adapter to the PEFT layout SGLang's MoE
@@ -292,9 +290,8 @@ Training, opt-in. Each was measured on the card named, against the baseline its 
   replicates at 2.311× on an RTX 5090 and holds on Mixtral-8x7B at 2.118× on an RTX 4090, each the smaller of two ABBA
   pairs of median step times. Opt-in. On the RTX 5090 at P140's recipe, `layer_major_step(..., moe_group=4)`, a further
   opt-in lever that dispatches each layer's MoE block once for four micro-batches, steps 1.321× as fast as the default
-  `moe_group=1`, with the held-out loss within 0.02 (the smaller of two pairs of median step times). On Mixtral-8x7B in the
-  same configuration it steps 1.513× as fast, with the held-out loss within 0.02 over 20 draws an arm; on OLMoE-1B-7B it
-  failed the lane's gross check and is not recommended.
+  `moe_group=1`, with the held-out loss within 0.02 (the smaller of two pairs of median step times). On
+  OLMoE-1B-7B, `moe_group > 1` wants the opt-in fp32 router.
   ([P137](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/p137/RESULTS-p137.md),
   `e4b.train.p137.layer-major-offload.qwen3.4090.2026-10-18`;
   [P140](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/p140/RESULTS-p140.md),
@@ -303,8 +300,7 @@ Training, opt-in. Each was measured on the card named, against the baseline its 
   `e4b.train.p144.layer-major-offload.mixtral.4090.2026-10-18`;
   [XMB](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/xmb/RESULTS-xmb.md),
   `e4b.train.xmb.moe-group-4.layer-major-offload.qwen3.5090.2026-12-17`;
-  [XMF](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/xmf/RESULTS-xmf.md),
-  `e4b.train.xmf.moe-group-4.layer-major-offload.mixtral.5090.2026-12-18`)
+  [FRP](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/frp/RESULTS-frp.md))
 - **The CLI trainer can take the fused training path.** In 0.55.0, `python -m experts4bit_qlora.train` always ran the
   reference loop. `FAST_TRAIN=1` now puts it on the fused path, and `LAYER_MAJOR=1` implies it. At the CLI's own default
   recipe on Qwen3-30B-A3B with `OFFLOAD_EXPERTS=1`, `LAYER_MAJOR=1` steps 1.455× as fast as `FAST_TRAIN=1` alone on one

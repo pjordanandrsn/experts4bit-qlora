@@ -85,6 +85,7 @@ It licenses nothing and quotes no cross-box number. stdlib only.  Usage: tc1_red
 import argparse
 import glob
 import json
+import math
 import os
 import re
 import statistics
@@ -1134,6 +1135,12 @@ POS80_E4B_SHA = "605d21e67958fa94d5e73fc3a95ffcb5c8eae02d"     # v0.58.1's peele
 POS80_GNF4_SHA = "30adb1bfa76f95f9ce4a4c29734b8f36de907eca"    # v0.51.0's peeled tag commit
 POS80_PINS = {"experts4bit-qlora": "0.58.1", "grouped-nf4-gemm": "0.51.0", "unsloth": "2026.10.8", "unsloth_zoo": "2026.10.8"}
 POS80_PROVEN = tuple(POS80_PINS)                                   # all four are proven on the box
+# TC1 amendment 84: the shared stack amendment 79's box ran, pinned (the kit's POS80_BNB / _PEFT / _ACCELERATE / _TRANSFORMERS must
+# agree). An arm records all but accelerate in its env; the t212 tripwire writes all four to the box's versions.txt.
+POS80_STACK = {"bitsandbytes": "0.50.2", "peft": "0.21.2", "accelerate": "1.15.0", "transformers": "5.17.0"}
+POS80_STACK_IN_ENV = ("bitsandbytes", "peft", "transformers")
+POS80_DEVICE_METHOD = "kernels_only_at_source"                     # tc1_arm.DEVICE_MS_METHOD (amendment 81), the one method read
+POS80_PROFILE_WINDOW = (3, 20)                                     # profiled steps, warm: steps 21..23, on every arm (amendment 80)
 #: the import each proof must show among its origins: the arms' entry module (grouped-nf4-gemm installs flat modules, no package of its name)
 POS80_OWN_IMPORT = {"experts4bit-qlora": "experts4bit_qlora", "grouped-nf4-gemm": "nf4_qlora", "unsloth": "unsloth", "unsloth_zoo": "unsloth_zoo"}
 POS80_HELPER_SHA256 = {"release_proof": "aff3fc80db8d35bbf94a9aaeed125c9d424cfe93bf16eb0e6868b6f9d03f13e0",
@@ -3366,6 +3373,94 @@ def _pos80_helper(name):
     return None
 
 
+def _pos80_num(x, positive=True):
+    """x as a finite float (and > 0, unless positive=False), else None. json reads NaN and Infinity as floats, and every comparison with
+    NaN is False, so a NaN draw would pass each `> bar` test and be quoted."""
+    if isinstance(x, bool) or not isinstance(x, (int, float)):
+        return None
+    try:
+        x = float(x)
+    except OverflowError:                                            # JSON has integers no float holds
+        return None
+    return x if math.isfinite(x) and (x > 0 or not positive) else None
+
+
+def _pos80_profile(r):
+    """The row's full _profile.json, or None unless it is whole: a summary over a whole number of profiled steps, and both kernel lists
+    with a name and a whole count on every row. Every read of this family's profile starts here, so a damaged one is unread everywhere."""
+    prof = (r or {}).get("_profile_file")
+    s = prof.get("summary") if isinstance(prof, dict) else None
+    ps = s.get("profiled_steps") if isinstance(s, dict) else None
+    whole = (isinstance(ps, int) and not isinstance(ps, bool) and ps >= 1
+             and all(isinstance(prof.get(k), list) and all(isinstance(x, dict) and "name" in x and type(x.get("count")) is int for x in prof[k])
+                     for k in ("top_device", "top_cpu")))
+    return prof if whole else None
+
+
+def _pos80_device_ms(prof, f2):
+    """(kernels-only device ms, annotation ms) per profiled step, exactly as the arm recorded them (TC1 amendment 84; it replaces
+    f15v2.kernels_only_device_ms for this family, whose subtraction would correct an at-source figure twice). Raises ValueError unless:
+    - the summary states POS80_DEVICE_METHOD. A missing field, all_cuda, no_device_rows or a re-derived method is not this box's arm;
+    - device_ms is a finite number > 0;
+    - exactly one Optimizer.step# row is kept, counted once a profiled step, and every row an annotation's name marks carries the arm's
+      user_annotation flag (an unflagged one is still inside device_ms);
+    - user_annotation_ms is the flagged rows' own time (0.06 ms: one rounding to 0.1 against rows rounded to 0.001)."""
+    s = prof["summary"]
+    if s.get("device_ms_method") != POS80_DEVICE_METHOD:
+        raise ValueError(f"device_ms_method {s.get('device_ms_method')!r} is not {POS80_DEVICE_METHOD!r}, the one method amendment 84 reads")
+    ps, dev, ann = s["profiled_steps"], _pos80_num(s.get("device_ms")), _pos80_num(s.get("user_annotation_ms"))
+    if dev is None:
+        raise ValueError(f"device_ms {s.get('device_ms')!r} is not a finite figure above 0")
+    rows = prof["top_device"]
+    named = [x for x in rows if f2.ANNOTATION_RE.match(str(x["name"]))]
+    opt = [x for x in named if str(x["name"]).startswith("Optimizer.step#")]
+    if len(opt) != 1 or opt[0].get("count") != ps:
+        raise ValueError(f"{len(opt)} Optimizer.step# rows (counts {[x.get('count') for x in opt]}) where exactly one with count {ps} is required")
+    if any(x.get("user_annotation") is not True for x in named):
+        raise ValueError("an annotation row is not flagged user_annotation, so its span is still inside device_ms")
+    flagged = [_pos80_num(x.get("self_device_ms"), positive=False) for x in rows if x.get("user_annotation") is True]
+    if ann is None or None in flagged or abs(ann - sum(flagged)) > 0.06:
+        raise ValueError(f"user_annotation_ms {s.get('user_annotation_ms')!r} is not its flagged rows' time {flagged}")
+    return dev / ps, ann / ps
+
+
+def _pos80_not_own(fw, tag, r, prof):
+    """Why the _profile.json is not this draw's own, or "" (TC1 amendment 84). The arm writes one summary twice, into that file and into its
+    receipt's ``profile``, which also names the file and holds the head of both kernel lists. So a file from another draw, or one edited
+    afterwards, disagrees with its receipt. (load() refuses a receipt that stands under another arm's file name.)
+    Compared as JSON text: a NaN equals itself here and is refused by the figure's own check."""
+    own, s = r.get("profile"), prof["summary"]
+    if not isinstance(own, dict):
+        return "the receipt carries no profile summary to hold its _profile.json against"
+    keys = set(s) | set(own) - {"path", "top_device", "top_cpu"}
+    off = sorted(k for k in keys if k not in s or k not in own or json.dumps(own[k], sort_keys=True) != json.dumps(s[k], sort_keys=True))
+    if off:
+        return f"the _profile.json is not this receipt's own: {', '.join(off[:4])} differ"
+    if own.get("path") != f"{POS80_FAM}_{fw}_{tag}_profile.json":
+        return f"the receipt's profile was written to {own.get('path')!r}"
+    if (r.get("profile_steps"), r.get("profile_warm")) != POS80_PROFILE_WINDOW or s["profiled_steps"] != POS80_PROFILE_WINDOW[0]:
+        return f"profiled {s['profiled_steps']} steps after {r.get('profile_warm')!r}, not amendment 80's {POS80_PROFILE_WINDOW[0]} after {POS80_PROFILE_WINDOW[1]}"
+    return ""
+
+
+def _pos80_no_counts(r):
+    """Why the row can't say how many calls F15 expects, or "": it never finished (a skip, a failed fetch or an alarm leaves a stub), or a
+    count is gone."""
+    if r.get("status") != "ok":
+        return f"the arm did not finish (status {r.get('status')!r})"
+    gone = [k for k in ("n_layers", "accum") if type(r.get(k)) is not int]
+    return f"the receipt has no whole {' and '.join(gone)}" if gone else ""
+
+
+def _pos80_engagement(r, prof, f2):
+    """f15v2.engagement's (verdict, why), or UNREAD where it can't be asked: no helper, no whole profile, no counts, or a profile that is
+    not this draw's own. The rule, P225 and the report all ask here, so none reads a profile another refuses."""
+    if not f2 or not prof:
+        return "UNREAD", "no profile or no f15v2.py"
+    why = _pos80_no_counts(r) or _pos80_not_own(r.get("framework"), r.get("tag"), r, prof)
+    return ("UNREAD", why) if why else f2.engagement(r, prof)[:2]
+
+
 def pos80_why(tag, r):
     """Amendment 80's predicates on one row, each fail-closed:
     - torch 2.12, and the kit's four pins as the arm recorded them;
@@ -3383,6 +3478,12 @@ def pos80_why(tag, r):
     for pkg, want in POS80_PINS.items():
         if env.get(pkg) != want:
             bad.append(f"env {pkg} {env.get(pkg)!r} != {want}, the kit's pin")
+    for pkg in POS80_STACK_IN_ENV:
+        if env.get(pkg) != POS80_STACK[pkg]:
+            bad.append(f"env {pkg} {env.get(pkg)!r} != {POS80_STACK[pkg]}, amendment 79's version (amendment 84)")
+    for key, positive in (("s_per_step_median_11plus", True), ("eval_loss_final", False)):
+        if _pos80_num(r.get(key), positive) is None:
+            bad.append(f"{key} {r.get(key)!r} is not a finite number the rule can compare (amendment 84)")
     fw = r.get("framework")
     if fw == "e4b":
         cl = r.get("chunked_lm_loss")
@@ -3391,20 +3492,23 @@ def pos80_why(tag, r):
     want = {"e4b": ("fused_attn4_m_fd", "fused_attn4_m_fd_d2"), "unsloth": ("ckpt_unsloth_m_fv", "ckpt_unsloth_m_fv_d2")}.get(fw, ())
     if tag not in want:
         bad.append(f"amendment 80 registers no {fw} arm {tag!r}")
-    prof = r.get("_profile_file")
-    if not isinstance(prof, dict) or not (prof.get("summary") or {}).get("profiled_steps"):
-        bad.append("no _profile.json beside the receipt: amendment 80 reads engagement and device time from it")
+    prof = _pos80_profile(r)
+    if prof is None:
+        bad.append("no whole _profile.json beside the receipt: amendment 80 reads engagement and device time from it")
     else:
         f2 = _pos80_helper("f15v2")
         if f2 is None:
             bad.append("f15v2.py at the kit's digest is not beside the reducer: F15 v2 and the kernels-only device time are unread")
         else:
             try:
-                f2.kernels_only_device_ms(prof)
-            except f2.AnnotationError as e:
+                _pos80_device_ms(prof, f2)
+            except ValueError as e:
                 bad.append(f"kernels-only device time: {e}")
+            not_own = _pos80_not_own(fw, tag, r, prof)
+            if not_own:
+                bad.append(f"profile: {not_own}")
             if fw == "unsloth":
-                v, why, _ = f2.engagement(r, prof)
+                v, why = _pos80_engagement(r, prof, f2)
                 if v != "ENGAGED":
                     bad.append(f"F15 v2: {why}")
     cc = _pos80_helper("card_clock")
@@ -3430,7 +3534,7 @@ def pos80_box(d):
     - the binding proof's JSON: one record per pinned distribution (its version and wheel, RECORD equal, no first_diff, a fresh prefix equal
       to the summary's binding prefix, its own name among the imports);
     - POS80_ARM_ENV empty and POS80_KNOB_ENV naming no e4b or grouped-nf4-gemm knob bar the harness's own;
-    - versions.txt's t212 lines (index installs at the pins);
+    - versions.txt's t212 lines (index installs at the pins, and amendment 84's shared stack);
     - the card burn passed at POS80_CLOCK_FLOOR, and the single-thread floor;
     - the host CPU (box.json)."""
     fx = {"prefix": None, "proofs": {}, "cpu": None, "burn": None, "mops": None}
@@ -3485,7 +3589,8 @@ def pos80_box(d):
             fx["proofs"][dist] = x
     vp = os.path.join(d or "", "versions.txt")
     vt = open(vp, errors="replace").read().splitlines() if d and os.path.exists(vp) else []
-    for ln_want in (f"e4b(t212) {POS80_PINS['experts4bit-qlora']} (PyPI)", f"gnf4(t212) {POS80_PINS['grouped-nf4-gemm']} (PyPI)"):
+    for ln_want in (f"e4b(t212) {POS80_PINS['experts4bit-qlora']} (PyPI)", f"gnf4(t212) {POS80_PINS['grouped-nf4-gemm']} (PyPI)",
+                    *(f"{pkg}(t212) {v}" for pkg, v in POS80_STACK.items())):                    # amendment 84: the shared stack
         if ln_want not in vt:
             bad.append(f"versions.txt has no line {ln_want!r} (the t212 tripwire's)")
     cl = [ln for ln in lines if ln.startswith("CARD_CLOCK ")]
@@ -3517,13 +3622,13 @@ def pos80_box(d):
 
 
 def _pos80_dev(r):
-    """Kernels-only device ms per profiled step (f15v2.kernels_only_device_ms on the full profile), or None."""
-    prof, f2 = (r or {}).get("_profile_file"), _pos80_helper("f15v2")
-    if not (isinstance(prof, dict) and f2):
+    """Kernels-only device ms per profiled step, as the arm recorded it (_pos80_device_ms on the full profile), or None."""
+    prof, f2 = _pos80_profile(r), _pos80_helper("f15v2")
+    if not (prof and f2):
         return None
     try:
-        return f2.kernels_only_device_ms(prof)[0]
-    except f2.AnnotationError:
+        return _pos80_device_ms(prof, f2)[0]
+    except ValueError:
         return None
 
 
@@ -3535,7 +3640,8 @@ def _pos80_sides(R):
         if not all(x.get("verdict") == "VALID" for x in rs):
             return None
         rs = [x.get("r") or {} for x in rs]
-        q = {"dev": [_pos80_dev(x) for x in rs], "s": [x.get("s_per_step_median_11plus") for x in rs], "held": [x.get("eval_loss_final") for x in rs]}
+        q = {"dev": [_pos80_dev(x) for x in rs], "s": [_pos80_num(x.get("s_per_step_median_11plus")) for x in rs],
+             "held": [_pos80_num(x.get("eval_loss_final"), positive=False) for x in rs]}
         return None if any(None in v for v in q.values()) else {"dev": statistics.median(q["dev"]), "s": statistics.median(q["s"]),
                                                                  "held": statistics.mean(q["held"]), "draws": q}
     return side("e4b", "fused_attn4_m_fd"), side("unsloth", "ckpt_unsloth_m_fv")
@@ -3587,8 +3693,8 @@ def score_pos80_predictions(F, d, fam=POS80_FAM):
     reads = []
     for tag in ("ckpt_unsloth_m_fv", "ckpt_unsloth_m_fv_d2"):
         r = (rows.get(("unsloth", tag)) or {}).get("r") or {}
-        prof = r.get("_profile_file")
-        reads.append((tag,) + (f2.engagement(r, prof)[:2] if (f2 and isinstance(prof, dict)) else ("UNREAD", "no profile or no f15v2.py")))
+        prof = _pos80_profile(r)
+        reads.append((tag,) + _pos80_engagement(r, prof, f2))
     if any(v == "UNREAD" for _, v, _ in reads):
         p225 = ("P225", fam, "UNTESTED", "; ".join(f"{t}: {w}" for t, v, w in reads if v == "UNREAD"))
     else:
@@ -4350,9 +4456,13 @@ def load(d):
         fam, fw, tag = m.groups()
         try:
             r = json.load(open(p))
+            if fam == POS80_FAM and not isinstance(r, dict):
+                raise ValueError("the receipt is not a JSON object")
+            if fam == POS80_FAM and (r.get("fam"), r.get("framework"), r.get("tag")) != (fam, fw, tag):     # amendment 84: a draw is read once, as itself
+                raise ValueError(f"the receipt under this name is {r.get('fam')}/{r.get('framework')}/{r.get('tag')}'s")
         except Exception as e:
             r = {"framework": fw, "fam": fam, "tag": tag, "status": "unreadable", "reason": str(e)}
-        if fam == POS80_FAM and isinstance(r, dict):   # amendment 80: F15 v2 and the device time read the full profile, the per-draw floor the clock log
+        if fam == POS80_FAM:   # amendment 80: F15 v2 and the device time read the full profile, the per-draw floor the clock log
             pp = os.path.join(d, base + "_profile.json")
             try:
                 r["_profile_file"] = json.load(open(pp)) if os.path.exists(pp) else None
@@ -8482,17 +8592,19 @@ def render(F, d):
                 "|---|---|---|---|---|---|---|---|---|"]
         for x in F[POS80_FAM]["rows"]:
             r = x.get("r") or {}
-            prof = r.get("_profile_file")
+            prof = _pos80_profile(r)
             try:
-                k = f2.kernels_only_device_ms(prof) if (f2 and isinstance(prof, dict)) else (None, None, [])
-            except f2.AnnotationError:
-                k = (None, None, [])
-            eng = f2.engagement(r, prof)[0] if (f2 and isinstance(prof, dict) and x["fw"] == "unsloth") else "—"
+                k = _pos80_device_ms(prof, f2) if (f2 and prof) else (None, None)
+            except ValueError:
+                k = (None, None)
+            eng = _pos80_engagement(r, prof, f2)[0] if x["fw"] == "unsloth" else "—"
             g = r.get("_gpuclk") or {}
             out.append(f"| {x['fw']}/{x['tag']} | {x['verdict']} | {f(r.get('s_per_step_median_11plus'), 3)} | {f(k[0], 1)} | {f(k[1], 1)} | {eng} | "
                        f"{g.get('sm_median')} / {g.get('busy_clean_fraction')} | {f(r.get('peak_vram_gb'), 3)} | {r.get('eval_loss_final')} |")
-        if f2:
-            out += [f"- {x['fw']}/{x['tag']}: {f2.v1_line(x.get('r') or {})}" for x in F[POS80_FAM]["rows"] if x["fw"] == "unsloth" and x.get("r")]
+        for x in F[POS80_FAM]["rows"]:
+            r = x.get("r") or {}
+            if f2 and r and x["fw"] == "unsloth":                       # a stub has no layer count for F15 v1's figure either
+                out.append(f"- {x['fw']}/{x['tag']}: {'F15 v1 (reported, not binding): unread' if _pos80_no_counts(r) else f2.v1_line(r)}")
         out += [f"- {x['fw']}/{x['tag']} compile cache (reported, never ruled): {'; '.join((x.get('r') or {}).get('_megacache') or []) or 'no Mega-cache line'}"
                 for x in F[POS80_FAM]["rows"] if x["fw"] == "unsloth"]
         v80, ev80, _ = score_pos80(F, d)

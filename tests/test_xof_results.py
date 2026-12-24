@@ -56,6 +56,10 @@ STAGED_CODE = {
     "xof_reduce.py": "bench/xof/xof_reduce.py",
     "xof_run.sh": "bench/xof/xof_run.sh",
 }
+# bench/tc1's reducer and box script are shared, and TC1 amendment 84 changed both after this lane had been read. Its boxes' copies are held to
+# the bytes they were launched with (4d58d3ee's, bench/common/README.md rule 6), never to the tree's later ones.
+AT_LAUNCH = {"tc1_reduce.py": "81d4f25c117016a8f205f52718bc34fd249559b95c7724bd6ebc216d517259ea",
+             "tc1_run.sh": "7f00c93dbc74953fa7ae105945705947efaa77ba782943d9f4f3c486f4de86ba"}
 F_TAGS = [f"F{g}-{r:02d}" for r in range(1, 21) for g in ((1, 2, 4) if r % 2 else (4, 2, 1))]
 B_TAGS = [f"B1-{r:02d}" for r in range(1, 21)]
 ROWS = ("| Q1 PASSES |", "| Q2 (any) |", "| Q3 NOISE |")
@@ -229,6 +233,16 @@ def test_no_infrastructure_detail_in_the_public_text():
             assert word not in body, (name, word)
 
 
+def test_results_says_the_run_is_void_and_names_both_trees():
+    """The registration voids the run (#2340). The note's quote is checked with every other quote, above."""
+    text = _results()
+    assert text.startswith("# XOF, void for citation: ")
+    note = _ws(text.split("**The box's reading is void for citation", 1)[1].split("**The question.**", 1)[0])
+    tree = json.loads((BOX / "registration.json").read_text())["package_tree"][:8]
+    assert tree == "7105ac5b" and f"`{tree}`" in note and "`201cba75`" in note
+    assert "XOF" not in (REPO / "README.md").read_text()
+
+
 def test_no_claim_row_and_no_status_clause_from_xof():
     claims = json.loads((REPO / "docs" / "claims.json").read_text())["claims"]
     assert not [c for c in claims if ".xof." in c["id"]]
@@ -244,7 +258,7 @@ def test_the_kit_is_registration_branchs_bytes():
 def test_the_staged_copies_are_this_trees_files():
     store_only = _sums("STORE-ONLY.sha256")
     for name, path in STAGED_CODE.items():
-        assert _sha(REPO / path) == store_only[name], name
+        assert (AT_LAUNCH.get(name) or _sha(REPO / path)) == store_only[name], name
     rec = json.loads((BOX / "router_fp32.json").read_text())["receipt"]["copies"]
     for name, digest in rec.items():
         assert store_only[name] == digest, name

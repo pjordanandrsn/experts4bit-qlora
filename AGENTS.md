@@ -199,6 +199,9 @@ host-bound: absolutes do not travel between hosts, ratios do.
   full path, which lints only the bench files its own steps name: a new bench
   file must pass ruff. One exception: a bench file that already had findings at
   the base is left as it was.
+- A bench-only change whose picked tests would run longer than one shard of the
+  full suite takes the full path. Its changed Python files are still linted as
+  above.
 - Public text never names the private control plane, its repositories or its
   store. Say what the tool does instead: "the launcher", "the launcher's host
   probe", "the receipt store", "the message bus". `.github/private-markers.txt`
@@ -233,6 +236,20 @@ host-bound: absolutes do not travel between hosts, ratios do.
   request whose boxes have run merges before any other change to the package
   lands on `main`; when one has landed first, merge `main` into the lane head
   and run the lane's spare.
+- A lane whose pull request changes no file under `experts4bit_qlora/` is read
+  for one package tree. Its registration names that tree by id before any data
+  exists, and it is `main`'s own when the registration is pushed. Every box of
+  the lane installs it; a `main` with another package tree is not merged into
+  the lane head before the last run. A package change that lands on `main`
+  before the pull request merges then does not void the run. RESULTS names the
+  installed tree and `main`'s tree at the merge, and lists the package changes
+  between them. A changed file that the lane imports or runs touches the
+  measured path unless RESULTS says why it does not. RESULTS and any claim row
+  name the installed tree and claim nothing about a newer one; if a change
+  touches the measured path, no claim row or document speaks of current `main`
+  from this read. This holds for registrations that say so and are pushed after
+  this rule is on `main`. An earlier registration keeps the rule it was written
+  under.
 - The launcher writes what the box installed into the run's
   `registration.json`. `scripts/check_premerge_receipts.py` requires two things
   of `main`'s first-parent history for it: a commit that had the registration

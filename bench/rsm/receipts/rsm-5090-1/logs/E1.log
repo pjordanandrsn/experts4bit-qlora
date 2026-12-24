@@ -1,0 +1,17 @@
+[determinism] E4B_TRAIN_DETERMINISTIC=1: det gather, strict mode around each backward, CUBLAS_WORKSPACE_CONFIG=:4096:8, no fill of uninitialised memory
+[14:01:31] loading /root/rsm-work/model via streaming 4-bit loader (CPU-RAM-light)...
+[14:01:31]   host CPUs: 128 visible, quota 30.72, torch threads 64, OMP_NUM_THREADS=None
+[14:01:31]   checkpoint: local directory /root/rsm-work/model
+[14:01:31]   fusing + quantizing experts (up to 16x64) to nf4 (streaming)...
+[14:01:34]   quantized experts on 16/16 MoE layers (64 experts each)
+[14:01:34]   loading non-expert weights (attention/embeddings/router/norms/dense-mlp)...
+[14:01:36] [absmax-dq] 16 expert stacks: absmax 0.403 GB -> 0.102 GB (3.937x, bitsandbytes nested statistics)
+[14:01:36] attn LoRA 64 projs | train experts=True attn=True router=False
+[14:01:36] [fast-train] 16 ExpertsLoRA wrapper(s) on the fused path (dgrad=True); chunked LM loss installed by enable_fast_train
+[14:01:36] loaded. trainable: 60,817,408 (lora 60,817,408 + router 0) | offload=off | GPU mem: 4.40 GB
+[14:01:36] preparing dataset (alpaca, response-only loss)...
+[14:01:39] held-out eval loss BEFORE: 1.7132
+[14:01:39] training: 24 steps x grad_accum 2 (seq<= 192), lr=0.0002, cosine+warmup, eval every 8
+[14:01:46]   step 1/24  loss 1.505  ema 1.505  (7.0s/step, 212 tok/s)
+[14:01:52]   [eval] step 8: held-out loss 1.4355 (best 1.4355)  *new best -> saved
+[14:01:54]   step 10/24  loss 0.725  ema 1.307  (1.5s/step, 1040 tok/s)

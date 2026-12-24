@@ -1,0 +1,641 @@
+{
+ "script": "ofp_peak",
+ "smoke": false,
+ "versions": {
+  "e4b_file": "/opt/conda/lib/python3.11/site-packages/experts4bit_qlora/__init__.py",
+  "torch": "2.8.0+cu128",
+  "transformers": "5.18.0",
+  "e4b_sha": "727021eccc24e476488a92cdd801bf8789a64e59",
+  "gnf4_sha": "5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d",
+  "alloc_conf": "expandable_segments:True",
+  "cublas_workspace": ":4096:8",
+  "model_revision": "ad44e777bcd18fa416d9da3bd8f70d33ebb85d39",
+  "gpu": "NVIDIA GeForce RTX 5090",
+  "cc": [
+   12,
+   0
+  ],
+  "experts4bit-qlora": "0.60.0",
+  "grouped-nf4-gemm": "0.52.0",
+  "bitsandbytes": "0.50.2",
+  "triton": "3.4.0",
+  "flash-linear-attention": null,
+  "causal-conv1d": null
+ },
+ "data_sha256": "68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5",
+ "cells": [
+  {
+   "arm": "stock_full",
+   "row_tokens": 256,
+   "tokens": 512,
+   "estimate": {
+    "shipped": 8479600704,
+    "terms": 8479600704,
+    "group": 8479600704
+   },
+   "allocated_before": 6944136704,
+   "measured": {
+    "arm": "stock_full",
+    "wall_s": 6.93616201216355,
+    "loss": 0.760309711098671,
+    "peak_alloc": 8136000512,
+    "peak_requested": 8135948804,
+    "peak_reserved": 8671723520,
+    "allocated_after": 7443677696,
+    "staged_bytes": 129440415744,
+    "layers": 48,
+    "micro_batches": 4,
+    "bpf": {
+     "linked": 0,
+     "issued": 0,
+     "consumed": 0,
+     "ready": 0,
+     "in_flight": 0,
+     "unused": 0,
+     "backward_sync": 0
+    },
+    "xmb": {
+     "dispatches": 0,
+     "micro_batches": 0
+    },
+    "stagings": 381,
+    "by_policy": {
+     "sync": 381
+    },
+    "copy_ms": {
+     "sync": 4585.4926109313965
+    },
+    "mean_copy_ms": {
+     "sync": 12.035413676985293
+    },
+    "stall_ms": 0.0,
+    "slack_ms": 0.0
+   },
+   "binding": null
+  },
+  {
+   "arm": "lm1",
+   "row_tokens": 256,
+   "tokens": 512,
+   "estimate": {
+    "shipped": 8479600704,
+    "terms": 9121329280,
+    "group": 9121329280
+   },
+   "allocated_before": 6944027136,
+   "measured": {
+    "arm": "lm1",
+    "wall_s": 2.9740109709091485,
+    "loss": 0.600254476070404,
+    "peak_alloc": 8008417792,
+    "peak_requested": 8008205400,
+    "peak_reserved": 9198108672,
+    "allocated_after": 7283767296,
+    "staged_bytes": 32614907904,
+    "layers": 48,
+    "micro_batches": 4,
+    "bpf": {
+     "linked": 0,
+     "issued": 47,
+     "consumed": 47,
+     "ready": 47,
+     "in_flight": 0,
+     "unused": 0,
+     "backward_sync": 1
+    },
+    "xmb": {
+     "dispatches": 0,
+     "micro_batches": 0
+    },
+    "stagings": 96,
+    "by_policy": {
+     "sync": 49,
+     "prefetch": 47
+    },
+    "copy_ms": {
+     "prefetch": 568.1162910461426,
+     "sync": 589.4736957550049
+    },
+    "mean_copy_ms": {
+     "prefetch": 12.087580660556226,
+     "sync": 12.030075423571528
+    },
+    "stall_ms": 0.0,
+    "slack_ms": 939.8539905548096
+   },
+   "binding": null
+  },
+  {
+   "arm": "lm4",
+   "row_tokens": 256,
+   "tokens": 512,
+   "estimate": {
+    "shipped": 8479600704,
+    "terms": 9121329280,
+    "group": 9121329280
+   },
+   "allocated_before": 6944026624,
+   "measured": {
+    "arm": "lm4",
+    "wall_s": 2.496917546261102,
+    "loss": 0.4656045362353325,
+    "peak_alloc": 8127902720,
+    "peak_requested": 8127824528,
+    "peak_reserved": 8998879232,
+    "allocated_after": 7283877376,
+    "staged_bytes": 32614907904,
+    "layers": 48,
+    "micro_batches": 4,
+    "bpf": {
+     "linked": 0,
+     "issued": 47,
+     "consumed": 47,
+     "ready": 47,
+     "in_flight": 0,
+     "unused": 0,
+     "backward_sync": 1
+    },
+    "xmb": {
+     "dispatches": 96,
+     "micro_batches": 384
+    },
+    "stagings": 96,
+    "by_policy": {
+     "sync": 49,
+     "prefetch": 47
+    },
+    "copy_ms": {
+     "prefetch": 568.1241617202759,
+     "sync": 592.2767333984375
+    },
+    "mean_copy_ms": {
+     "prefetch": 12.087748121707998,
+     "sync": 12.0872802734375
+    },
+    "stall_ms": 0.0,
+    "slack_ms": 633.1931219100952
+   },
+   "binding": null
+  },
+  {
+   "arm": "stock_full",
+   "row_tokens": 512,
+   "tokens": 1024,
+   "estimate": {
+    "shipped": 9669341248,
+    "terms": 9669341248,
+    "group": 9669341248
+   },
+   "allocated_before": 6944185856,
+   "measured": {
+    "arm": "stock_full",
+    "wall_s": 8.563625098671764,
+    "loss": 0.9460608288645744,
+    "peak_alloc": 9328055808,
+    "peak_requested": 9328005196,
+    "peak_reserved": 10479468544,
+    "allocated_after": 7603672576,
+    "staged_bytes": 129440415744,
+    "layers": 48,
+    "micro_batches": 4,
+    "bpf": {
+     "linked": 0,
+     "issued": 0,
+     "consumed": 0,
+     "ready": 0,
+     "in_flight": 0,
+     "unused": 0,
+     "backward_sync": 0
+    },
+    "xmb": {
+     "dispatches": 0,
+     "micro_batches": 0
+    },
+    "stagings": 381,
+    "by_policy": {
+     "sync": 381
+    },
+    "copy_ms": {
+     "sync": 4590.973821640015
+    },
+    "mean_copy_ms": {
+     "sync": 12.049800056797938
+    },
+    "stall_ms": 0.0,
+    "slack_ms": 0.0
+   },
+   "binding": null
+  },
+  {
+   "arm": "lm1",
+   "row_tokens": 512,
+   "tokens": 1024,
+   "estimate": {
+    "shipped": 9669341248,
+    "terms": 10613059712,
+    "group": 10613059712
+   },
+   "allocated_before": 6944112128,
+   "measured": {
+    "arm": "lm1",
+    "wall_s": 4.488860334735364,
+    "loss": 0.831207849085331,
+    "peak_alloc": 10248699392,
+    "peak_requested": 10248499204,
+    "peak_reserved": 11129585664,
+    "allocated_after": 7283852800,
+    "staged_bytes": 32614907904,
+    "layers": 48,
+    "micro_batches": 4,
+    "bpf": {
+     "linked": 0,
+     "issued": 47,
+     "consumed": 47,
+     "ready": 47,
+     "in_flight": 0,
+     "unused": 0,
+     "backward_sync": 1
+    },
+    "xmb": {
+     "dispatches": 0,
+     "micro_batches": 0
+    },
+    "stagings": 96,
+    "by_policy": {
+     "sync": 49,
+     "prefetch": 47
+    },
+    "copy_ms": {
+     "prefetch": 569.0982398986816,
+     "sync": 589.5008001327515
+    },
+    "mean_copy_ms": {
+     "prefetch": 12.108473189333653,
+     "sync": 12.030628574137785
+    },
+    "stall_ms": 0.0,
+    "slack_ms": 1909.3302001953125
+   },
+   "binding": null
+  },
+  {
+   "arm": "lm4",
+   "row_tokens": 512,
+   "tokens": 1024,
+   "estimate": {
+    "shipped": 9669341248,
+    "terms": 10613059712,
+    "group": 10613059712
+   },
+   "allocated_before": 6944112128,
+   "measured": {
+    "arm": "lm4",
+    "wall_s": 3.6437564101070166,
+    "loss": 0.7092739008367062,
+    "peak_alloc": 10248333824,
+    "peak_requested": 10248254764,
+    "peak_reserved": 11272192000,
+    "allocated_after": 7284072960,
+    "staged_bytes": 32614907904,
+    "layers": 48,
+    "micro_batches": 4,
+    "bpf": {
+     "linked": 0,
+     "issued": 47,
+     "consumed": 47,
+     "ready": 47,
+     "in_flight": 0,
+     "unused": 0,
+     "backward_sync": 1
+    },
+    "xmb": {
+     "dispatches": 96,
+     "micro_batches": 384
+    },
+    "stagings": 96,
+    "by_policy": {
+     "sync": 49,
+     "prefetch": 47
+    },
+    "copy_ms": {
+     "prefetch": 566.3699531555176,
+     "sync": 589.9080629348755
+    },
+    "mean_copy_ms": {
+     "prefetch": 12.050424535223778,
+     "sync": 12.038940059895419
+    },
+    "stall_ms": 0.0,
+    "slack_ms": 1507.8181076049805
+   },
+   "binding": null
+  },
+  {
+   "arm": "stock_full",
+   "row_tokens": 1024,
+   "tokens": 2048,
+   "estimate": {
+    "shipped": 8634396736,
+    "terms": 8634396736,
+    "group": 8634396736
+   },
+   "allocated_before": 6944430592,
+   "measured": {
+    "arm": "stock_full",
+    "wall_s": 10.661182967945933,
+    "loss": 1.071549154818058,
+    "peak_alloc": 8302839808,
+    "peak_requested": 8302787924,
+    "peak_reserved": 9015656448,
+    "allocated_after": 7301334528,
+    "staged_bytes": 129440415744,
+    "layers": 48,
+    "micro_batches": 4,
+    "bpf": {
+     "linked": 0,
+     "issued": 0,
+     "consumed": 0,
+     "ready": 0,
+     "in_flight": 0,
+     "unused": 0,
+     "backward_sync": 0
+    },
+    "xmb": {
+     "dispatches": 0,
+     "micro_batches": 0
+    },
+    "stagings": 381,
+    "by_policy": {
+     "sync": 381
+    },
+    "copy_ms": {
+     "sync": 4591.059489250183
+    },
+    "mean_copy_ms": {
+     "sync": 12.05002490616846
+    },
+    "stall_ms": 0.0,
+    "slack_ms": 0.0
+   },
+   "binding": null
+  },
+  {
+   "arm": "lm1",
+   "row_tokens": 1024,
+   "tokens": 2048,
+   "estimate": {
+    "shipped": 8634396736,
+    "terms": 10182094976,
+    "group": 10182094976
+   },
+   "allocated_before": 6944284160,
+   "measured": {
+    "arm": "lm1",
+    "wall_s": 6.648336804937571,
+    "loss": 0.9895754009485245,
+    "peak_alloc": 8545594880,
+    "peak_requested": 8545424884,
+    "peak_reserved": 9019850752,
+    "allocated_after": 7284024832,
+    "staged_bytes": 32614907904,
+    "layers": 48,
+    "micro_batches": 4,
+    "bpf": {
+     "linked": 0,
+     "issued": 47,
+     "consumed": 47,
+     "ready": 47,
+     "in_flight": 0,
+     "unused": 0,
+     "backward_sync": 1
+    },
+    "xmb": {
+     "dispatches": 0,
+     "micro_batches": 0
+    },
+    "stagings": 96,
+    "by_policy": {
+     "sync": 49,
+     "prefetch": 47
+    },
+    "copy_ms": {
+     "prefetch": 567.6364164352417,
+     "sync": 593.1715841293335
+    },
+    "mean_copy_ms": {
+     "prefetch": 12.077370562451952,
+     "sync": 12.105542533251704
+    },
+    "stall_ms": 0.0,
+    "slack_ms": 3383.043342590332
+   },
+   "binding": null
+  },
+  {
+   "arm": "lm4",
+   "row_tokens": 1024,
+   "tokens": 2048,
+   "estimate": {
+    "shipped": 8634396736,
+    "terms": 10182094976,
+    "group": 12381745280
+   },
+   "allocated_before": 6944284160,
+   "measured": {
+    "arm": "lm4",
+    "wall_s": 10.584747160319239,
+    "loss": 0.8946700226515532,
+    "peak_alloc": 9968101376,
+    "peak_requested": 9968019936,
+    "peak_reserved": 10487857152,
+    "allocated_after": 7284464128,
+    "staged_bytes": 32614907904,
+    "layers": 48,
+    "micro_batches": 4,
+    "bpf": {
+     "linked": 0,
+     "issued": 47,
+     "consumed": 47,
+     "ready": 47,
+     "in_flight": 0,
+     "unused": 0,
+     "backward_sync": 1
+    },
+    "xmb": {
+     "dispatches": 96,
+     "micro_batches": 384
+    },
+    "stagings": 96,
+    "by_policy": {
+     "sync": 49,
+     "prefetch": 47
+    },
+    "copy_ms": {
+     "prefetch": 567.8383350372314,
+     "sync": 590.7322568893433
+    },
+    "mean_copy_ms": {
+     "prefetch": 12.081666702919819,
+     "sync": 12.055760344680476
+    },
+    "stall_ms": 0.0,
+    "slack_ms": 7332.713047027588
+   },
+   "binding": null
+  },
+  {
+   "arm": "stock_full",
+   "row_tokens": 2048,
+   "tokens": 4096,
+   "estimate": {
+    "shipped": 9665933376,
+    "terms": 9665933376,
+    "group": 9665933376
+   },
+   "allocated_before": 6944920064,
+   "measured": {
+    "arm": "stock_full",
+    "wall_s": 17.355481684207916,
+    "loss": 1.0829475671052933,
+    "peak_alloc": 9067828224,
+    "peak_requested": 9067775632,
+    "peak_reserved": 9498001408,
+    "allocated_after": 7318987264,
+    "staged_bytes": 129440415744,
+    "layers": 48,
+    "micro_batches": 4,
+    "bpf": {
+     "linked": 0,
+     "issued": 0,
+     "consumed": 0,
+     "ready": 0,
+     "in_flight": 0,
+     "unused": 0,
+     "backward_sync": 0
+    },
+    "xmb": {
+     "dispatches": 0,
+     "micro_batches": 0
+    },
+    "stagings": 381,
+    "by_policy": {
+     "sync": 381
+    },
+    "copy_ms": {
+     "sync": 4599.388443946838
+    },
+    "mean_copy_ms": {
+     "sync": 12.071885679650494
+    },
+    "stall_ms": 0.0,
+    "slack_ms": 0.0
+   },
+   "binding": null
+  },
+  {
+   "arm": "lm1",
+   "row_tokens": 2048,
+   "tokens": 4096,
+   "estimate": {
+    "shipped": 9665933376,
+    "terms": 12421591168,
+    "group": 12421591168
+   },
+   "allocated_before": 6944627200,
+   "measured": {
+    "arm": "lm1",
+    "wall_s": 13.320478764362633,
+    "loss": 1.0151221379637718,
+    "peak_alloc": 10631827456,
+    "peak_requested": 10631666676,
+    "peak_reserved": 11163140096,
+    "allocated_after": 7284367872,
+    "staged_bytes": 32614907904,
+    "layers": 48,
+    "micro_batches": 4,
+    "bpf": {
+     "linked": 0,
+     "issued": 47,
+     "consumed": 47,
+     "ready": 47,
+     "in_flight": 0,
+     "unused": 0,
+     "backward_sync": 1
+    },
+    "xmb": {
+     "dispatches": 0,
+     "micro_batches": 0
+    },
+    "stagings": 96,
+    "by_policy": {
+     "sync": 49,
+     "prefetch": 47
+    },
+    "copy_ms": {
+     "prefetch": 570.9182395935059,
+     "sync": 589.9504976272583
+    },
+    "mean_copy_ms": {
+     "prefetch": 12.14719658709587,
+     "sync": 12.03980607402568
+    },
+    "stall_ms": 0.0,
+    "slack_ms": 8212.136795043945
+   },
+   "binding": null
+  },
+  {
+   "arm": "lm4",
+   "row_tokens": 2048,
+   "tokens": 4096,
+   "estimate": {
+    "shipped": 9665933376,
+    "terms": 12421591168,
+    "group": 17133891712
+   },
+   "allocated_before": 6944627200,
+   "measured": {
+    "arm": "lm4",
+    "wall_s": 33.74671411793679,
+    "loss": 0.9429187998175621,
+    "peak_alloc": 13567151616,
+    "peak_requested": 13567014528,
+    "peak_reserved": 14103347200,
+    "allocated_after": 7284520448,
+    "staged_bytes": 32614907904,
+    "layers": 48,
+    "micro_batches": 4,
+    "bpf": {
+     "linked": 0,
+     "issued": 47,
+     "consumed": 47,
+     "ready": 47,
+     "in_flight": 0,
+     "unused": 0,
+     "backward_sync": 1
+    },
+    "xmb": {
+     "dispatches": 96,
+     "micro_batches": 384
+    },
+    "stagings": 96,
+    "by_policy": {
+     "sync": 49,
+     "prefetch": 47
+    },
+    "copy_ms": {
+     "prefetch": 572.177791595459,
+     "sync": 591.6805114746094
+    },
+    "mean_copy_ms": {
+     "prefetch": 12.17399556586083,
+     "sync": 12.075112479073661
+    },
+    "stall_ms": 0.0,
+    "slack_ms": 27809.57733154297
+   },
+   "binding": null
+  }
+ ],
+ "device_total": 33766572032
+}

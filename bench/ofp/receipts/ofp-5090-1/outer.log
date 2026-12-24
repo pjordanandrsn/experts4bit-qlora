@@ -1,0 +1,32 @@
+KNOBS e4b=727021eccc24e476488a92cdd801bf8789a64e59 gnf4=5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d model=Qwen/Qwen3-30B-A3B@ad44e777bcd18fa416d9da3bd8f70d33ebb85d39 alloc=expandable_segments:True cublas=:4096:8
+CUDA_PROBE ok torch=2.8.0+cu128 cc=12.0 name=NVIDIA_GeForce_RTX_5090
+NVIDIA GeForce RTX 5090, 32607 MiB, 615.71.09, 4, 16
+CPU(s):                                  128
+Model name:                              AMD EPYC 7543 32-Core Processor
+MemTotal:       528178312 kB
+MemAvailable:   370131272 kB
+ram_gib 241 free_gb 200
+[2026-12-24T14:35:31Z] ofp: install
+ofp tripwire OK 0.60.0 0.52.0 2.8.0+cu128 5.18.0
+OFP_ESTIMATES as registered, 12 cells
+premise rc=0: 177 passed in 192.92s (0:03:12)
+[2026-12-24T14:40:29Z] ofp: fetch Qwen/Qwen3-30B-A3B @ad44e777bcd18fa416d9da3bd8f70d33ebb85d39
+FETCH Qwen/Qwen3-30B-A3B@ad44e777bcd18fa416d9da3bd8f70d33ebb85d39 57G
+[2026-12-24T14:49:20Z] ofp: part P
+peak rc=0
+OFP_PEAK {"arm": "stock_full", "tokens": 512, "est": 8479600704, "peak": 8135948804, "oom": false}
+OFP_PEAK {"arm": "lm1", "tokens": 512, "est": 8479600704, "peak": 8008205400, "oom": false}
+OFP_PEAK {"arm": "lm4", "tokens": 512, "est": 8479600704, "peak": 8127824528, "oom": false}
+OFP_PEAK {"arm": "stock_full", "tokens": 1024, "est": 9669341248, "peak": 9328005196, "oom": false}
+OFP_PEAK {"arm": "lm1", "tokens": 1024, "est": 9669341248, "peak": 10248499204, "oom": false}
+OFP_PEAK {"arm": "lm4", "tokens": 1024, "est": 9669341248, "peak": 10248254764, "oom": false}
+OFP_PEAK {"arm": "stock_full", "tokens": 2048, "est": 8634396736, "peak": 8302787924, "oom": false}
+OFP_PEAK {"arm": "lm1", "tokens": 2048, "est": 8634396736, "peak": 8545424884, "oom": false}
+OFP_PEAK {"arm": "lm4", "tokens": 2048, "est": 8634396736, "peak": 9968019936, "oom": false}
+OFP_PEAK {"arm": "stock_full", "tokens": 4096, "est": 9665933376, "peak": 9067775632, "oom": false}
+OFP_PEAK {"arm": "lm1", "tokens": 4096, "est": 9665933376, "peak": 10631666676, "oom": false}
+OFP_PEAK {"arm": "lm4", "tokens": 4096, "est": 9665933376, "peak": 13567014528, "oom": false}
+{"q1": "UNTESTED", "q2": {"shipped": "SHORT", "terms": "SHORT", "group": "COVERS", "shipped_2319": "SHORT", "terms_2319": "SHORT", "group_2319": "COVERS"}, "gate": {"P": "OK", "S": "INCOMPLETE: no long run on a card"}}
+[2026-12-24T14:54:04Z] ofp: part S
+sustain rc=0 steps=480
+{"q1": "UNTESTED", "q2": {"shipped": "SHORT", "terms": "SHORT", "group": "COVERS", "shipped_2319": "SHORT", "terms_2319": "SHORT", "group_2319": "COVERS"}, "gate": {"P": "OK", "S": "OK"}}

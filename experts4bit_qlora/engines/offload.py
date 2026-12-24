@@ -81,8 +81,15 @@ It is off by default because it changes what crosses the link, and because it
 **cannot be combined with prefetch**: layer ``L+1``'s routing is decided by a router
 reading layer ``L``'s output, so there is nothing to prefetch. That exclusion is
 structural, not a tuning preference, and :func:`enable_routed_staging` raises
-rather than silently degrading. Prefill and training fall back to bulk
-automatically.
+rather than silently degrading. Prefill falls back to bulk automatically. Training from
+pinned host memory never takes this policy; it has its own (next paragraph).
+
+Training: a training forward copies only the rows its tokens were routed to when
+``enable_fast_train(dgrad=True)`` runs on pinned host memory with uncompressed scales
+(:meth:`_ExpertOffload._require_exact`; ``E4B_TRAIN_EXACT_ROWS=0`` turns it off). The rows are
+known from the fused dispatch, after the pre-hook, and every backward read checks them again.
+Any other training forward copies the whole layer, ``layer_major_step``'s among them. The log
+says once per process which of the two ran and why (:meth:`_ExpertOffload._whole_layer_reason`).
 
 Inference (``no_grad``) prefetch — :func:`enable_inference_prefetch`:
 
@@ -94,15 +101,15 @@ off layer ``L+1``'s H2D copy on a dedicated side stream, so the transfer overlap
 instead of serializing in front of ``L+1``. The links are circular — the last MoE layer prefetches
 the first, which is exactly the next token's first need at decode. Residency is bounded at **two**
 layers (the computing one + the one in flight): the post-hook still evicts each layer right after
-its forward. Training forwards keep the single-slot synchronous path — the pre-hook requires both
-``no_grad`` *and* the module in eval mode before taking the prefetch policy (reentrant gradient
+its forward. Training forwards keep the single-slot synchronous path (whole layers or exact
+rows) — the pre-hook requires both ``no_grad`` *and* the module in eval mode before taking the prefetch policy (reentrant gradient
 checkpointing runs the initial *training* forward under ``no_grad``, so grad mode alone would
 misclassify it), and a training staging sweeps out any prefetch leftovers.
 
 Backward prefetch in training (``E4B_BACKWARD_PREFETCH``; on by default in ``layer_major_step``, ``0`` turns it off) -- :meth:`_ExpertOffload._stage_bpf`:
 
-A training stage copies the layer's whole expert stack, synchronously on the compute stream, so in a checkpointed
-backward each layer's recompute first waits for its own copy. The layers' order in a backward is fixed (the reverse of
+With the flag on, training copies whole layers. Without it a training stage copies synchronously on the compute stream, so
+in a checkpointed backward each layer's recompute first waits for its own copy. The layers' order in a backward is fixed (the reverse of
 the forward's, for the stock loop and ``layer_major_step`` at any ``moe_group``), so the next layer's experts are known
 without any router output. With the flag on, a backward learns that order (handle A staged, then B, in the same
 backward: A's next is B), and from then on staging layer L in a backward also starts L's next layer's copy on the side
@@ -132,6 +139,8 @@ import warnings
 import weakref
 
 import torch
+
+from ..util import log
 
 
 def _stats_enabled() -> bool:
@@ -409,6 +418,9 @@ _FLAG_WARNED: set = set()
 #: because ``layer_major_step`` is not run from two threads at once.
 _BPF_DEFAULT_SCOPE = {"depth": 0}
 
+#: What :meth:`_ExpertOffload._can_defer_exact` has logged in this process: each reason once, None for the routed rows.
+_STAGING_SAID: set = set()
+
 
 def flag_state(env: str) -> str:
     """A default-on flag as set in the environment: ``"on"`` (:data:`FLAG_ON`), ``"off"`` (:data:`FLAG_OFF`) or
@@ -522,6 +534,108 @@ class _ExpertOffload:
     # whose bulk path would read the entire layer off the device. See _stage_pre_hook.
     _routed_in_train = False
 
+    # Only enable_fast_train can defer staging until the dispatch has the IDs.
+    # The coverage belongs to this binding, not to a particular autograd graph.
+    _exact_rows = None
+    _defer_exact = False
+
+    def _whole_layer_reason(self, module):
+        """Why this forward must stage the whole layer, in words; None when it can wait for the routed rows."""
+        from .route_plan import reuse_requested
+
+        # A layer-major forward holds whole stacks. Its non-reentrant graph
+        # reads those rows even if the recompute routes elsewhere. The hold
+        # ends before backward, but this scope spans both, even with BPF off.
+        if _BPF_DEFAULT_SCOPE["depth"]:
+            return "a layer-major step shares each layer between its micro-batches"
+        if type(self) is not _ExpertOffload or self._pool is not None or self._routed_only or self._routed_in_train:
+            return "another staging policy is on"
+        if not (module.training and getattr(module, "_e4b_dgrad", False)
+                and getattr(module.forward, "__func__", None) is getattr(module, "_e4b_grouped_fn", False)):
+            return "only enable_fast_train(dgrad=True) knows the rows before it reads them"
+        if self.device.type != "cuda" or not self.pinned:
+            return "it needs pinned host memory and a CUDA device"
+        if self._arena_layout is not None:
+            return "E4B_OFFLOAD_ARENA is on"
+        if self._held:
+            return "a forward hold keeps whole layers"
+        if (self._bpf_pending or self._prefetch_next is not None or self.ready_event is not None or self._spec_dev is not None
+                or getattr(self, "_superseded", False)):
+            return "another staging policy is on"
+        if not all(n in self.home and self.home[n].dtype == torch.float32 for n in ("gate_up_absmax", "down_absmax")):
+            return "the scales are compressed (E4B_ABSMAX_DQ)"
+        if flag_state("E4B_TRAIN_EXACT_ROWS") == "off":
+            return "E4B_TRAIN_EXACT_ROWS is off"
+        if backward_prefetch_requested():
+            return "E4B_BACKWARD_PREFETCH copies the next layer ahead"
+        if reuse_requested():
+            return "E4B_ROUTE_PLAN_REUSE is on"
+        if os.environ.get("E4B_DOWN_SKIP") == "1":
+            return "E4B_DOWN_SKIP is on"
+        if torch.cuda.is_current_stream_capturing():
+            return "a CUDA graph is being captured"
+        return None
+
+    def _can_defer_exact(self, module):
+        why = self._whole_layer_reason(module)
+        if module.training and why not in _STAGING_SAID:
+            _STAGING_SAID.add(why)
+            log("expert staging in training: " + ("only the rows of the routed experts" if why is None else
+                                                  f"whole layers, because {why}"))
+        return why is None
+
+    def _require_exact(self, ids):
+        """Use actual grouped IDs for forward and again for every backward read."""
+        if getattr(self, "_profiled_rows", None) is not None or getattr(self, "_keep_resident", None) is not None:
+            raise RuntimeError("finish backward before changing expert residency")
+        stream = torch.cuda.current_stream(self.device)
+        if self.staged and self._exact_rows is not None and self._exact_stream == stream:
+            if self._exact_rows.issuperset(ids):
+                return
+        if self.staged:
+            self.evict()
+        for other in list(_ExpertOffload._staged_now):
+            other.evict()
+        if _ExpertOffload._resident is not None:
+            _ExpertOffload._resident.evict()
+        # Merge adjacent IDs without bringing any gaps over the link. This is
+        # the grouped dispatch's existing CPU list, with no second GPU sync.
+        width = self.base.num_experts
+        rows = frozenset(ids)
+        spans = []
+        for i in sorted(rows):
+            if not 0 <= i < width:
+                raise ValueError("expert row outside packed stack")
+            if spans and i == spans[-1][1]:
+                spans[-1] = (spans[-1][0], i + 1)
+            else:
+                spans.append((i, i + 1))
+        # A coverage hit above is not a transfer. Give the layer probe and
+        # the global stats the same event pair when both are enabled.
+        probe = getattr(self, "_expert_probe", None)
+        stats = _stats() if _stats_enabled() else None
+        begin = end = None
+        if stats is not None or (probe is not None and self.device.type == "cuda"):
+            begin = torch.cuda.Event(enable_timing=True)
+            begin.record(stream)
+        dest = self._alloc_dest()
+        for name, src in self.home.items():
+            host, device = src.view(width, -1), dest[name].view(width, -1)
+            for start, stop in spans:
+                device[start:stop].copy_(host[start:stop], non_blocking=True)
+        self._bind(dest)
+        self._exact_rows, self._exact_stream = rows, stream
+        self._last_stage_policy = "exact"
+        self._last_stage_nbytes = self._stage_nbytes * len(rows) // width
+        _ExpertOffload._resident = self
+        if begin is not None:
+            end = torch.cuda.Event(enable_timing=True)
+            end.record(stream)
+        if stats is not None:
+            stats.record_copy(begin, end, self._last_stage_nbytes, len(spans) * len(dest), "routed")
+        if probe is not None and rows:
+            probe.record_copy(begin, end, self._last_stage_nbytes, "exact", rows=rows)
+
     def __init__(self, base, device, pin: bool = True):
         self.base = base
         self.device = torch.device(device)
@@ -596,7 +710,8 @@ class _ExpertOffload:
         serialize a model with **no expert weights**. This hook substitutes the (pinned) CPU home
         copies for any placeholder entries — as references, not copies, so adapter-only saves (which
         filter by key name and never match ``base.*``) stay exactly as cheap as before. While
-        *staged* (mid-forward) the entries are the real GPU tensors and the hook is a no-op.
+        *staged* (mid-forward) the entries are normally the real GPU tensors. Partial
+        and reordered layouts serialize the complete, logically ordered host copy.
         Note ``load_state_dict`` onto an evicted model still fails loudly on the placeholder shape
         mismatch — loading into an offloaded model was never supported and is unchanged here."""
 
@@ -604,7 +719,8 @@ class _ExpertOffload:
             for n in self._param_names + self._buffer_names:
                 key = prefix + n
                 t = state_dict.get(key)
-                if t is not None and t.numel() == 0:
+                if t is not None and (t.numel() == 0 or self._exact_rows is not None
+                                      or getattr(self, "_profiled_rows", None) is not None):
                     state_dict[key] = self.home[n]
 
         register = getattr(self.base, "register_state_dict_post_hook", None)
@@ -747,6 +863,8 @@ class _ExpertOffload:
         staged layer so at most one layer's experts are GPU-resident (holds through the backward
         recompute, where the evict post-hook does not fire). The H2D copy is enqueued on the current
         stream, so the immediately-following dequant kernels are correctly ordered after it."""
+        if self._exact_rows is not None:
+            self.evict()
         if backward_prefetch_requested():
             self._stage_bpf()
             return
@@ -839,7 +957,8 @@ class _ExpertOffload:
         nxt = self._bpf_next
         if nxt is None or nxt is self or nxt.staged or nxt._bpf_pending or nxt.device != self.device:
             return
-        if (nxt._routed_only or nxt._routed_in_train or nxt._prefetch_next is not None or nxt._spec_dev is not None
+        if (getattr(nxt, "_profiled_rows", None) is not None or getattr(nxt, "_keep_resident", None) is not None
+                or nxt._routed_only or nxt._routed_in_train or nxt._prefetch_next is not None or nxt._spec_dev is not None
                 or getattr(nxt, "_superseded", False)
                 or type(nxt)._copy_home_to_device is not _ExpertOffload._copy_home_to_device):
             return                       # routed, inference-linked, speculative, taken over, or homes this class did not build
@@ -1102,6 +1221,7 @@ class _ExpertOffload:
         keep each tensor's home dtype (uint8 packed / float32 absmax / bf16-fp16 passthrough). Safe
         even for a still-in-flight prefetch: the dropped tensors were allocated on the side stream,
         so their reuse is stream-ordered after the pending copy."""
+        self._exact_rows = None
         if self._spec_dev is not None and not self.staged:
             # A speculative prefetch for THIS handle is in flight for a layer that
             # has not run yet. Evicting would silently discard it and the guess
@@ -1215,6 +1335,24 @@ def enable_expert_offload(experts_lora, device, pin: bool = True,
         # grad-enabled and non-bf16/fp16 forwards and falls back to the reference forward,
         # which reads the module's tensors — 0-element placeholders while offloaded. So the
         # takeover is CONDITIONAL: skip staging only for the calls the engine will handle.
+        handle._defer_exact = False
+        if getattr(handle, "_exact_rows", None) is not None:
+            handle.evict()
+        owner = getattr(handle, "_keep_resident", None)
+        if owner is not None:
+            if (not handle.staged or torch.cuda.current_stream(handle.device) != owner
+                    or handle._routed_only or handle._prefetch_next is not None or handle._held
+                    or getattr(handle, "_superseded", False) or handle._spec_dev is not None):
+                raise RuntimeError("resident expert layer was evicted or used on another stream")
+            return
+        if getattr(handle, "_profiled_rows", None) is not None:
+            # The fused dispatch already reads the exact expert IDs from the device.
+            # Defer the copy until that point so this hook adds no synchronization.
+            handle._profiled_rows.check()
+            return
+        if type(handle) is _ExpertOffload and handle._can_defer_exact(module):
+            handle._defer_exact = True
+            return
         if getattr(handle, "_superseded", False):
             # Ask the ENGINE whether it will serve this exact call — never re-derive the
             # condition here. Bugbot caught the first cut skipping staging for any T=1 no-grad
@@ -1280,7 +1418,7 @@ def enable_expert_offload(experts_lora, device, pin: bool = True,
         # Inside a backward the single-resident-slot policy already evicts -- staging the next
         # layer to recompute evicts this one -- so skipping here keeps one-layer residency intact.
         # Under hold_forward_residency the forward keeps a held layer too; the next layer's stage() evicts it.
-        if _in_backward() or handle._held:
+        if getattr(handle, "_keep_resident", None) is not None or _in_backward() or handle._held:
             return
         handle.evict()
 
@@ -1318,7 +1456,8 @@ def hold_forward_residency(handles):
     if _in_backward():
         raise RuntimeError("hold_forward_residency: called inside a backward; the hold is for the forward only")
     for h in handles:
-        if h._routed_only or h._routed_in_train:
+        if (h._routed_only or h._routed_in_train or getattr(h, "_profiled_rows", None) is not None
+                or getattr(h, "_keep_resident", None) is not None):
             raise RuntimeError(
                 "hold_forward_residency: a routed offload handle stages only one forward's experts, so holding it "
                 "would serve the next micro-batch's routes from the previous one's rows; use bulk staging"

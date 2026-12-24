@@ -1,0 +1,33 @@
+{
+ "launch": {
+  "gpu": "NVIDIA H100 PCIe",
+  "gpu_bytes": 85009367040,
+  "head": "5fd5ca1ca9a079c6a957b20ba462ecfff3add6cd",
+  "main": "c1b4992372e697baa62426bc7b7f8b7c3a67fcf8"
+ },
+ "schema": "sapi/1",
+ "tasks": {
+  "sql": {
+   "full_right": 588,
+   "learned": 0.798361740409073,
+   "loss": 0.03125,
+   "lost": 25,
+   "memory": {
+    "allocated": 17232460800,
+    "cap": 24159191040,
+    "card": 85009367040,
+    "outside": 720240640,
+    "reserved": 17993564160
+   },
+   "ok": false,
+   "right": 563,
+   "score_s": 86.53245111706201,
+   "se": 0.010178226379890574,
+   "selected_step": 200,
+   "train_s": 972.4494017990073,
+   "untrained_validation": 0.5040207705460489,
+   "validation": 0.1542829638128751
+  }
+ },
+ "verdict": "STOP_SQL"
+}

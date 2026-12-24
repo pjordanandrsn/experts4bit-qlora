@@ -240,11 +240,17 @@ def test_the_registered_environment_and_arms(lm):
     assert red.PATH_ENV == lm.PATH_ENV and red.SCHEMA == lm.SCHEMA and red.PREFLIGHT_SCHEMA == lm.PREFLIGHT_SCHEMA
 
 
+# Trainer variables newer than lane LIN. Its boxes ran before these existed, and its kit is pinned by their receipts, so the
+# kit neither sets nor refuses them. A new run of this kit on a later package needs an amendment that does.
+AFTER_LIN = {"SAVE_EVERY", "RESUME_FROM"}
+
+
 def test_every_variable_the_trainer_reads_is_set_by_the_arm_or_refused(lm):
     src = (REPO / "experts4bit_qlora" / "train.py").read_text()
     read = set(re.findall(r'os\.environ\.get\("([A-Z0-9_]+)"', src))
     assert len(read) >= 25
-    uncovered = [v for v in sorted(read) if v not in lm.TRAINER_VARS and not v.startswith(lm.LEVER_PREFIXES)]
+    assert AFTER_LIN <= read and not AFTER_LIN & set(lm.TRAINER_VARS), "a name the trainer no longer reads, or the kit covers"
+    uncovered = [v for v in sorted(read - AFTER_LIN) if v not in lm.TRAINER_VARS and not v.startswith(lm.LEVER_PREFIXES)]
     assert not uncovered, uncovered
     bad = re.search(r"\^\((?:[A-Z0-9_]+\|)+[A-Z0-9_]+\)\$", RUNNER.read_text()).group(0)
     runner_vars = set(bad[2:-2].split("|"))

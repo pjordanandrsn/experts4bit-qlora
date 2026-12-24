@@ -288,7 +288,7 @@ def test_a_block_called_twice_is_refused(monkeypatch):
         return orig(self, hidden_states, *a, **kw)
 
     monkeypatch.setattr(cls, "forward", twice)
-    with pytest.raises(LayerMajorDriftError, match=r"called its MoE block 4 time\(s\) for 2 micro-batch"):
+    with pytest.raises(LayerMajorDriftError, match=r"called its MoE block 2 time\(s\) for 1 micro-batch"):
         layer_major_step(model, _batches(), WEIGHTS, handles=[], moe_group=2)
     assert all(p.grad is None for p in model.parameters())
 
@@ -357,8 +357,9 @@ def test_a_g1_verified_model_still_checks_the_split(monkeypatch):
 
 
 def test_the_guard_runs_the_split_one_micro_batch_at_a_time(monkeypatch):
-    """The split's check holds one micro-batch's graph at a time beside the step's own (its memory is one micro-batch, not
-    M), and runs only on the first ``g > 1`` step: M stock forwards, one repeat and M one-micro-batch split forwards."""
+    """The split's check holds one micro-batch's graph at a time, before the step's own forward (its memory is one
+    micro-batch, not M), and runs only on the first ``g > 1`` step: M stock forwards, one repeat and M one-micro-batch split
+    forwards."""
     model = _tiny()
     sizes = []
     real = lm._forward
@@ -371,8 +372,8 @@ def test_the_guard_runs_the_split_one_micro_batch_at_a_time(monkeypatch):
     calls = {"n": 0}
     model.register_forward_pre_hook(lambda m, a: calls.__setitem__("n", calls["n"] + 1))
     layer_major_step(model, _batches(), WEIGHTS, handles=[], moe_group=2)
-    assert sizes == [(M, 2, True)] + [(1, 1, True)] * M
-    assert calls["n"] == M + (M + 1) + M            # head calls, the stock guard, the split's head calls
+    assert sizes == [(1, 1, True)] * M + [(M, 2, True)]
+    assert calls["n"] == (M + 1) + M + M            # the stock guard, the split's head calls, the step's head calls
     sizes.clear()
     layer_major_step(model, _batches(), WEIGHTS, handles=[], moe_group=2)
     assert sizes == [(M, 2, True)]

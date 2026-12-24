@@ -216,6 +216,40 @@ def grouped_nf4_bucketed(*, top_k: int, tokens: int) -> bool:
     return tokens * top_k >= GNF4_PAD_BUCKETS_MIN_ROWS
 
 
+def _compact_grad_released():
+    """A kernel capability, plus the one release predating its marker."""
+    from importlib import metadata
+    from pathlib import Path
+
+    try:
+        import nf4_qlora as kernel
+    except ImportError:
+        return False
+    if hasattr(kernel, "COMPACT_BUCKETS_RELEASES_OUTPUT_GRAD"):
+        return kernel.COMPACT_BUCKETS_RELEASES_OUTPUT_GRAD is True
+    # Version 0.52.0 shipped the lifetime change without the marker. Do not
+    # take an unrelated installed wheel's version for a module on PYTHONPATH.
+    source = getattr(kernel, "__file__", None)
+    if not source:
+        return False
+    src = Path(source).resolve()
+    try:
+        dist = metadata.distribution("grouped-nf4-gemm")
+        if Path(dist.locate_file("nf4_qlora.py")).resolve() == src:
+            return dist.version == "0.52.0"
+    except metadata.PackageNotFoundError:
+        pass
+    if src.parent.name == "kernel":
+        try:
+            import tomllib
+            with (src.parent.parent / "pyproject.toml").open("rb") as f:
+                project = tomllib.load(f)["project"]
+            return project["name"] == "grouped-nf4-gemm" and project["version"] == "0.52.0"
+        except (ImportError, OSError, KeyError, ValueError, TypeError):
+            pass
+    return False
+
+
 def grouped_nf4_padded_width(*, hidden: int, first_out: int, intermediate: int, bucketed: bool) -> tuple:
     """``(columns, how)``: the padded LoRA-delta columns live together at the widest moment of one MoE layer's gate_up and
     down calls, recompute and backward, so that the bytes are ``P x columns x`` the adapters' itemsize at ``P`` padded rows.
@@ -231,11 +265,15 @@ def grouped_nf4_padded_width(*, hidden: int, first_out: int, intermediate: int, 
       between the calls; its backward rebuilds a call's block ``[P, K]`` and its gradient ``[P, K]`` while the padded
       output gradient ``[P, N]`` is still pinned by a bucket view: ``max(first_out + 2 H, H + 2 I)``. TPEAK's 32 x 128 arm
       on this kernel read ``P x (H + 2 I)`` live at a down call's backward. grouped-nf4-gemm#594, after 0.51.0, frees
-      that gradient first, which this bound covers.
+      that gradient first. When the installed kernel has that lifetime and the compact path
+      is active, compare each call's forward (K + N) with its backward (2 K).
 
     tests/test_grouped_nf4_backward_estimate.py measures both against the installed package's live storages."""
     hid, fo, inter = int(hidden), int(first_out), int(intermediate)
     if bucketed:
+        if (_compact_grad_released() and os.getenv("NF4_QLORA_COMPACT_BUCKETS", "").strip() != "0"
+                and os.getenv("NF4_QLORA_PAD_BUCKETS_LADDER", "").strip() != "1"):
+            return max(hid + fo, inter + hid, 2 * hid, 2 * inter), "compact bucket forward or rebuilt input and gradient"
         return max(fo + 2 * hid, hid + 2 * inter), "the bucketed node's backward: a block, its gradient and the output gradient"
     return hid + max(fo, hid + inter, 2 * inter), "the single block: gate_up's block held through the down call and its backward"
 
@@ -878,11 +916,11 @@ def estimate_qlora_footprint(topology, setup: QLoRASetup, *, tokens_per_microbat
                                    host_pinned, "derived",
                                    f"{slab / 1e9:.2f} GB of {qdesc}"
                                    + (", each pinned tensor rounded up to a power of two" if setup.pin else "")))
-        # engines/offload.py: the pre-hook stages a layer's stack for its forward and again for the checkpoint
-        # recompute in backward (single resident slot), so every micro-batch moves the whole slab twice
+        # A config alone cannot predict which rows the router will select.
         items.append(FootprintItem("expert staging, host to device per micro-batch", "link", 2 * slab, "derived",
-                                   "each layer's stack is copied once for its forward and once for the "
-                                   "checkpoint recompute (engines/offload.py)"))
+                                   "whole stacks for one forward and one checkpoint recompute per layer "
+                                   "(engines/offload.py), an upper bound for exact rows with stable routes. "
+                                   "Changed routes can require extra transfers."))
         if setup.expert_kernel == "reference":
             # docs/OFFLOAD_MEMORY_FACTS.md: a constant ~0.64 GB over the shape model on OLMoE (reference loop,
             # every quantized scheme), ~79% of one layer's bf16 dequantized stack. Its mechanism is open.
@@ -1058,8 +1096,10 @@ def prepare_qlora_training(model_id, setup: QLoRASetup, *, device="cuda", revisi
     """
     from .arch.topology import describe_moe
     from .loader import load_moe_4bit_streaming
-    from .lora import ExpertsLoRA, LoRALinear, add_attention_lora, quantize_attention_projections_4bit
+    from .lora import (ExpertsLoRA, LoRALinear, add_attention_lora, quantize_attention_projections_4bit,
+                       refuse_expert_adapter_design)
 
+    refuse_expert_adapter_design("prepare_qlora_training")    # E4B_EXPERT_ADAPTER: the adapter manifest cannot say it
     topology = describe_moe(model_id, revision=revision)
     refusals = setup_refusals(topology, setup)
     if refusals:
