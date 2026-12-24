@@ -155,8 +155,9 @@ bracket's peak. R1 and R2 read as on the RTX 5090 on both cards.
 ([results](../bench/tpeak/RESULTS-tpeak-a1.md)).
 
 **On packed 4,096-token rows, read 2026-10-08, Unsloth 2026.9.14 spent 1.161× e4b's GPU time per step (medians of two
-draws).** No newer Unsloth has been read on them. The wall-clock ratio follows the host: 1.472 on the profiled host,
-1.287 and 1.773 on two others. At e4b's defaults its training phase peaks 1.04 GB above Unsloth's 24.86 GB (medians of
+draws).** No newer Unsloth has been read on them. The card ran below our current clock floor (about 2,377 MHz under load
+on both sides; the floor is 2,700), and whether that moves the ratio is not known. The wall-clock ratio follows the host:
+1.472 on the profiled host, 1.287 and 1.773 on two others. At e4b's defaults its training phase peaks 1.04 GB above Unsloth's 24.86 GB (medians of
 two draws), and 0.30 GB above with the opt-in `E4B_CKPT_OFFLOAD=1`. `e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.packed-4k-device-ratio.am81`,
 `e4b.train.memory.packed-4k-position-defaults.5090.2026-10-07`
 ([results](../bench/h2h-2026-10-02/tc1/RESULTS-tc1-pos68.md)).

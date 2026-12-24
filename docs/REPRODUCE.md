@@ -88,7 +88,8 @@ defaults are not the run's settings. The controller reads a Hugging Face token f
 
 - **Claim:** `e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.packed-4k-device-ratio.am81`. Unsloth 2026.9.14 spent **1.161×** e4b's
   GPU time per profiled step (medians of two draws), both frameworks at their defaults on one stack (read 2026-10-08). The
-  wall-clock ratio on that host was 1.472.
+  wall-clock ratio on that host was 1.472. The card ran below our current clock floor (about 2,377 MHz under load on both
+  sides; the floor is 2,700), and whether that moves the ratio is not known.
 - **Beside it, e4b's loss:** `e4b.train.memory.packed-4k-position-defaults.5090.2026-10-07`. At its defaults e4b's
   training phase peaks **1.04 GB above** Unsloth's (25.904 vs 24.864 GB, medians of two draws, read 2026-10-07). The
   opt-in `E4B_CKPT_OFFLOAD=1` brings the gap to 0.303 GB but costs 1.041× the step, so it stays opt-in.
