@@ -19,6 +19,7 @@ for _p in (FRP, XNF, os.path.dirname(os.path.abspath(__file__))):
 
 import frp_reduce  # noqa: E402
 import xnf_reduce  # noqa: E402
+from manifest_guard import holds  # noqa: E402
 
 
 def _read(*p):
@@ -108,7 +109,7 @@ def test_manifest_template():
     assert m["lane_record"]["worst_usd"] == 2.9 and m["lane_record"]["lane_ceiling_usd"] == 8.0
     assert m["lane_record"]["run_ids"] == ["frp-olmoe-5090-1", "frp-olmoe-5090-2", "frp-olmoe-5090-3"]
     for g in m["guards"]:
-        assert g["pattern"] in _read(*g["path"].split("/")), g
+        assert holds(g["pattern"], _read(*g["path"].split("/"))), g
     text = json.dumps(m).lower()
     for word in ("vast", "runpod", "arrakis", "machine", "exclude", "pin_"):
         assert word not in text, word          # host terms live only in the private manifest

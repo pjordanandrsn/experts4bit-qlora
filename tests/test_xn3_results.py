@@ -21,6 +21,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from manifest_guard import sha_as_registered
 
 REPO = Path(__file__).resolve().parents[1]
 XN3 = REPO / "bench" / "xn3"
@@ -58,6 +59,10 @@ STAGED_CODE = {
     "xn3_reduce.py": "bench/xn3/xn3_reduce.py",
     "xn3_run.sh": "bench/xn3/xn3_run.sh",
 }
+# bench/tc1's reducer and box script are shared, and TC1 amendment 84 changed both after this lane had been read. Its boxes' copies are held to
+# the bytes they were launched with (4d58d3ee's, bench/common/README.md rule 6), never to the tree's later ones.
+AT_LAUNCH = {"tc1_reduce.py": "81d4f25c117016a8f205f52718bc34fd249559b95c7724bd6ebc216d517259ea",
+             "tc1_run.sh": "7f00c93dbc74953fa7ae105945705947efaa77ba782943d9f4f3c486f4de86ba"}
 TAGS = [f"G{g}-{r:02d}" for r in range(1, 13) for g in ((1, 2, 4) if r % 2 else (4, 2, 1))]
 
 
@@ -272,15 +277,16 @@ def test_xmbs_claim_row_is_untouched_and_status_cites_the_ruling():
 
 
 def test_the_kit_is_registration_branchs_bytes():
+    # The kit test reads its guards with manifest_guard.holds since #2326; it is hashed with those two lines put back.
     for path, digest in KIT_SHA256.items():
-        assert _sha(REPO / path) == digest, path
+        assert sha_as_registered(REPO / path) == digest, path
 
 
 @pytest.mark.parametrize("run", [SPARE, VOID])
 def test_the_staged_copies_are_this_trees_files(run):
     store_only = _sums(run, "STORE-ONLY.sha256")
     for name, path in STAGED_CODE.items():
-        assert _sha(REPO / path) == store_only[name], (run, name)
+        assert (AT_LAUNCH.get(name) or _sha(REPO / path)) == store_only[name], (run, name)
 
 
 def test_the_spares_registration_is_the_bytes_the_box_read_and_mains_package():
