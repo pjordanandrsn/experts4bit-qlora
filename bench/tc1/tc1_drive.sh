@@ -45,7 +45,7 @@ case " ${TC1_FAMILIES:-} " in *" qwen3pos79 "*) STAGE="$STAGE $HERE/release_proo
 # TC1 amendment 80: the release proof, the version-aware engagement check and the shared card-clock screen
 case " ${TC1_FAMILIES:-} " in *" qwen3pos80 "*) STAGE="$STAGE $HERE/release_proof.py $HERE/f15v2.py $REPO/bench/common/card_clock.py";; esac
 # TC1 amendment 85: its pins, gate and rule in one file, the release proof, and the timed-step card clock with the helper it reads
-case " ${TC1_FAMILIES:-} " in *" qwen3pos85 "*) STAGE="$STAGE $HERE/pos85.py $HERE/release_proof.py $REPO/bench/common/card_clock.py $REPO/bench/common/card_clock_timed.py";; esac
+case " ${TC1_FAMILIES:-} " in *" qwen3pos85 "*) STAGE="$STAGE $HERE/pos85.py $HERE/tc1_trainer_arm.py $HERE/release_proof.py $REPO/bench/common/card_clock.py $REPO/bench/common/card_clock_timed.py";; esac
 STAGE="$STAGE ${TC1_EXTRA_STAGE:-}"; RUNNER=${TC1_RUNNER:-tc1_run.sh}
 case " $STAGE " in *"/$RUNNER "*) ;; *) say "refusing: TC1_RUNNER=$RUNNER is not a staged file"; exit 78;; esac
 for f in $STAGE; do [ -s "$f" ] || { say "refusing: staged piece missing: $f"; exit 78; }; done

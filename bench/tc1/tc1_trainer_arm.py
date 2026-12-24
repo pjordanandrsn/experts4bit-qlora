@@ -117,7 +117,7 @@ class UnslothState:
     def at_edge(self):
         cache, graphs = self.weight_cache() or {}, self.block_graphs() or {}
         return {"cache_hits": cache.get("hits"), "cache_misses": cache.get("misses"), "cache_held": cache.get("held_now"),
-                "graphs": graphs.get("phase")}
+                "graphs": "off" if graphs.get("off") else graphs.get("phase")}
 
 
 class NoCounter:

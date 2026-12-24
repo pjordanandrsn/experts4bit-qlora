@@ -6,25 +6,32 @@ and the drive call it (``check-pins``, ``pip-args``, ``tripwire``, ``knob-env``,
 functions. TC1's general predicates (C1, the adapters, the counts, the step-0 band) are ``tc1_reduce.py``'s, unchanged. Standard library
 only, except ``tripwire``, which imports the installed packages.
 
+THE ARMS. Each side trains as its user would, in ``tc1_trainer_arm.py``: Unsloth in its own trainer, e4b in a plain loop. Two draws a side are
+timed and run no profiler. Two more are profiled and give the GPU time and the launch counts, so no judged second comes from a profiled step.
+The first profiled draw of each side is also the gate. The step stamps are ``card_clock_timed.py``'s, on both sides.
+
 UNSLOTH'S ENGAGEMENT, for ``unsloth`` 2026.12.16 with ``unsloth_zoo`` 2026.12.13 and no other version. Read from the two release wheels;
 no run has confirmed it. This release measures free memory and lets some layers keep their activations, so a step's expert forwards F are
-not fixed (``unsloth/models/_utils.py:15750``, ``:15472``, ``:15376``). F is counted by our arm. With P = layers x accumulation (192 here),
-a layer that is recomputed runs its experts twice a micro-batch and a kept layer once, so P <= F <= 2P, and 2P - F layer-forwards were kept.
-For micro-batches of at most 1,024 token slots, padding included, each step launches exactly:
+not fixed (``unsloth/models/_utils.py:15750``, ``:15472``, ``:15376``). With P = layers x accumulation (192 here), a layer that is recomputed
+runs its experts twice a micro-batch and a kept layer once, so F = 2P - the kept layers summed over the step's micro-batches, and P <= F <= 2P.
+The kept layers are read from the marks Unsloth's own checkpointing obeys (``_utils.py:15821``), after each forward. Nothing of ours runs
+inside its layers. For micro-batches of at most 1,024 positions each step then launches exactly:
 
     _nf4_grouped_kernel     2F + 2P    the 4-bit base weights inside the product (moe_nf4_grouped.py:744, moe_utils.py:7152-7195)
     _grouped_gemm_kernel    4F + 4P    the two LoRA factors                       (moe_utils.py:7348-7374)
     _grouped_wgrad_kernel        4P    their weight gradients                     (moe_utils.py:1061)
 
-and ``torch._grouped_mm`` never runs. The profile is one census over its steps, so the bars are the formulas summed over them. A larger
-micro-batch takes another path, for which nothing is registered: 11 of the 60 steps hold one, and steps 23, 24 and 25 do not.
+and ``torch._grouped_mm`` never runs. The profile is one census over its steps, so the bars are the formulas summed over them. The two
+sources are independent, and a mismatch between them is no answer. A larger micro-batch takes another path, for which nothing is
+registered: without padding only step 27 holds one.
 
-THE COUNTER. F is the arm's own counter of ``forward_moe_backend_bnb4bit``: one Python integer added to per call, or one addition on a CPU
-tensor inside a compiled block. It never reads the device or waits for it. The step stamps are ``card_clock_timed.py``'s, on both sides.
+ITS CUDA GRAPHS. On this torch Unsloth may run its layers as recorded graphs, and decides that by itself in each run. With graphs on, its
+state is the proof and the launches are only reported, but fewer than 4P or more than 6P base launches a step mean that the profiler did not
+see the replayed kernels: the GPU time is then not read. Draws in different states are never averaged.
 
     python3 pos85.py check-pins --families F --e4b-sha S --gnf4-sha S --unsloth V --zoo V [--e4b-env X] [--extra-env X] [--staged DIR]
     python3 pos85.py drive-env                  # the pins as the drive's environment, for the manifest's command
-    python3 pos85.py pip-args stack|release|proof
+    python3 pos85.py pip-args unsloth|stack|release|proof
     python3 pos85.py tripwire VERSIONS_TXT      # in the arms' own environment
     python3 pos85.py knob-env
     python3 pos85.py gate RUN_DIR               # prints POS85_GATE PASS | FAIL why; exit 0 | 1
@@ -57,13 +64,14 @@ WHEEL_SHA256 = {"experts4bit-qlora": "d665fbc3552b571413349a752fe437fde1e8d3a1d2
 E4B_SHA = "2d22a5ba2fef978e969d9cb404265eb9e41e8484"      # the release's tag commit: venv-e4b's git install, which no arm uses
 GNF4_SHA = "5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d"     # the release's tag commit
 E4B_CALLS_PER_FORWARD = 2                                  # e4b's counter: one fused call per projection, and an expert forward has two
-TORCH = "2.12.1+cu130"
+TORCH = "2.14.1+cu130"                                    # on both sides; the older rows of this comparison ran on 2.12.1
+UNSLOTH_EXTRA = "cu130-torch2141"                          # the extra of Unsloth's own install line for that torch
 #: what Unsloth's own install line for these versions resolved to on 2026-12-24
-STACK = {"bitsandbytes": "0.51.0", "peft": "0.22.0", "accelerate": "1.16.0", "transformers": "5.18.0", "trl": "1.20.0", "triton": "3.7.1",
-         "torchao": "0.18.0"}
+STACK = {"bitsandbytes": "0.51.0", "peft": "0.22.0", "accelerate": "1.16.0", "transformers": "5.18.0", "trl": "1.20.0", "triton": "3.8.0",
+         "datasets": "4.8.5", "torchao": "0.18.0"}
 #: the box may remove torchao when its import breaks Unsloth's (P38 amendment 2), so it is pinned at install and not asserted afterwards
 STACK_ASSERTED = tuple(k for k in STACK if k != "torchao")
-STACK_IN_RECEIPT = ("bitsandbytes", "peft", "transformers", "triton")
+STACK_IN_RECEIPT = STACK_ASSERTED
 HELPER_SHA256 = {"release_proof": "aff3fc80db8d35bbf94a9aaeed125c9d424cfe93bf16eb0e6868b6f9d03f13e0",
                  "card_clock": "14494c6d045f5840457fb26477c83435f17ecfdf35438a0cfcbd703d6547eba8",
                  "card_clock_timed": "b1049675e97001ca06e8ead32c57074d6444cfcfcc10098e067507dd75ea23c4"}
@@ -71,19 +79,24 @@ OWN_IMPORT = {"experts4bit-qlora": "experts4bit_qlora", "grouped-nf4-gemm": "nf4
 HARNESS_ENV = ("E4B_SHA", "E4B_VENV", "GNF4_SHA", "GNF4_SHA_B")
 PYCACHE_PREFIX = "/tmp/tc1-pycache-"
 CLOCK_FLOOR, STOCK_WATTS, MIN_MOPS = 2700, 575, 15
+ARM_FILE, HARNESS_FILE = "tc1_trainer_arm.py", "tc1_arm.py"
 
 # -- the arms ------------------------------------------------------------------------------------------------------------------------
 E4B, UNSLOTH = "e4b", "unsloth"
 BASE = {E4B: "fused_attn4_m_fd", UNSLOTH: "ckpt_unsloth_m_fv"}
 NAME = {E4B: "e4b", UNSLOTH: "Unsloth"}
-DRAWS = {side: (tag, tag + "_d2") for side, tag in BASE.items()}
-STEPS, WINDOW = 60, (3, 22)                                # (profiled steps, warm): steps 23..25
-GATE_STEPS, GATE_TAG = 28, "_gate"                         # the gate arms: the draws' flags and window, 28 steps
-HEAVY_TAG, HEAVY_STEPS, HEAVY_WINDOW = "_s22", 22, (1, 21)  # step 22 alone: one of the 11 steps with a micro-batch over the cap
+STEPS, STEADY = 60, 10                                     # every arm runs 60 steps; wall time and Unsloth's state are read after the first ten
+#: a side's judged arms: two that are timed and run no profiler, and two that are profiled and whose wall time is never judged
+SUFFIX = {"timed": "", "profiled": "_prof"}
+DRAWS = {(side, kind): (tag + x, tag + x + "_d2") for side, tag in BASE.items() for kind, x in SUFFIX.items()}
+WINDOW = (3, 27)                                           # (profiled steps, warm): steps 28..30
+HEAVY_TAG, HEAVY_WINDOW = "_s27", (1, 26)                  # step 27 alone: Unsloth's one micro-batch over the cap
 KEEP0_TAG = "_keep0"                                       # Unsloth with UNSLOTH_GC_KEEP_LAYERS=0
-#: the UNSLOTH_* names each arm must have run with, and no other: the harness sets the first on every arm and the second on Unsloth's
-ARM_ENV = {E4B: {"UNSLOTH_ENABLE_LOGGING": "1"}, UNSLOTH: {"UNSLOTH_ENABLE_LOGGING": "1", "UNSLOTH_MOE_BACKEND": "grouped_mm"}}
-KEEP0_ENV = {**ARM_ENV[UNSLOTH], "UNSLOTH_GC_KEEP_LAYERS": "0"}
+OLD_LOOP_TAG = "_oldloop"                                  # Unsloth in tc1_arm.py's loop, as in every older row
+#: the UNSLOTH_* names each arm must have run with, and no other. The harness sets this one on every arm; it only prints
+ARM_ENV = {"UNSLOTH_ENABLE_LOGGING": "1"}
+KEEP0_ENV = {**ARM_ENV, "UNSLOTH_GC_KEEP_LAYERS": "0"}
+BACKEND = "grouped_mm"                                     # what Unsloth picks here by itself; no arm asks for it
 
 # -- the bars ------------------------------------------------------------------------------------------------------------------------
 SLOT_CAP = 1024
@@ -93,8 +106,8 @@ KEPT_ROWS = 80                                             # tc1_arm.summarize_p
 HELDOUT_MAX = 0.01
 BAR = 0.05                                                 # a side's two draws, and the gap between the sides
 ANNOTATION_RE = re.compile(r"^(Optimizer\.step#|ProfilerStep#)")
-OTHER_PATHS = ("torch_grouped_mm", "manual_grouped_mm", "unsloth_loop", "unsloth_triton")     # the arm's counters of every other backend
-BEFORE_PROFILER = 10                                       # steps before the window that show whether the planner was keeping layers
+#: a callback from anywhere else switches Unsloth's weight cache off
+KNOWN_CALLBACKS = ("transformers.", "trl.", "unsloth.", "accelerate.", "peft.")
 
 
 def sha256_file(path):
@@ -132,8 +145,9 @@ def _reducer():
     T.N_LAYERS[FAM], T.ATTN_CENSUS[FAM], T.DENSE_PINS[FAM] = 48, 192, T.DENSE_PINS[T.QDENSE_FAM]
     T.NAMES[FAM] = "Qwen3-30B-A3B (amendment 85)"
     T.FAM_ANCHOR[FAM] = (E4B, BASE[E4B])
-    T.EXPECTED[FAM] = [(side, tag) for side in BASE for tag in DRAWS[side]]
+    T.EXPECTED[FAM] = [(side, tag) for side in BASE for tag in DRAWS[side, "timed"]]
     T.OWN_ENGAGEMENT_FAMS.add(FAM)
+    T.UNCOUNTED_FAMS.add(FAM)
     return T
 
 
@@ -170,6 +184,8 @@ def pip_args(kind):
     """``stack`` goes with Unsloth's install. ``release`` is ours, installed into the same environment afterwards, with every pin but
     torchao's: the box may have removed that by then, and naming it would put it back."""
     ours = {k: PINS[k] for k in ("experts4bit-qlora", "grouped-nf4-gemm")}
+    if kind == "unsloth":
+        return [f"unsloth[{UNSLOTH_EXTRA}]=={PINS['unsloth']}", f"unsloth_zoo=={PINS['unsloth_zoo']}"]
     versions = {"stack": STACK, "release": {**ours, **{k: STACK[k] for k in STACK_ASSERTED}}, "proof": PINS}[kind]
     return [f"{k}=={v}" for k, v in versions.items()]
 
@@ -293,6 +309,19 @@ def _ints(x, n):
     return isinstance(x, list) and len(x) == n and all(type(v) is int and v >= 0 for v in x)
 
 
+def read_clock(clock, path, r):
+    """card_clock_timed.py's own verdict over steps 2 to the last. Step 1 is left out on both sides: it holds Unsloth's compilation, during
+    which the card waits for the CPU. The stamps must still be whole, step 1's included."""
+    edges, ms = _as_dict(_as_dict(r.get("arm_hook")).get("record")).get("edges"), r.get("step_ms")
+    windows, why = clock.step_windows(edges, ms)
+    if windows is None:
+        return {"verdict": "UNREAD", "why": why}
+    rest = dict(r, step_ms=ms[1:], arm_hook={"record": {"edges": [{"i": e["i"] - 1, "t": e["t"]} for e in edges[1:]]}})
+    if r.get("profile_steps"):
+        rest["profile_warm"] = r["profile_warm"] - 1 if type(r.get("profile_warm")) is int else None
+    return clock.read_draw(path, rest, CLOCK_FLOOR)
+
+
 def load_arm(d, side, tag):
     """The arm's receipt with its profile, its clock verdict and its log lines beside it, or None when it left no file. A file that is not
     this arm's own receipt is unreadable: a draw is read once, as itself."""
@@ -306,23 +335,10 @@ def load_arm(d, side, tag):
         r = {"fam": FAM, "framework": side, "tag": tag, "status": "unreadable", "reason": f"the receipt under this name is {who}"}
     r["_profile_file"] = _json(os.path.join(d, base + "_profile.json"))
     clock = _clock()
-    r["_clock"] = clock.read_draw(os.path.join(d, f"gpuclk_{base}.txt"), r, CLOCK_FLOOR) if clock else {"verdict": "UNREAD", "why": "no clock helper at its pin"}
+    r["_clock"] = read_clock(clock, os.path.join(d, f"gpuclk_{base}.txt"), r) if clock else {"verdict": "UNREAD", "why": "no clock helper at its pin"}
     r["_log"] = [re.sub(r"[0-9a-f]{16,}", "<key>", ln.strip())[:200] for ln in _lines(os.path.join(d, "logs", f"run_{base}.log"))
-                 if "Mega-cache" in ln or "checkpoint_skip_layers" in ln]
+                 if "Mega-cache" in ln or "checkpoint_skip_layers" in ln or "CUDA graph" in ln]
     return r
-
-
-def forwards(r):
-    """F for every step, or None. Unsloth's is the backend counter itself, e4b's is its counter over E4B_CALLS_PER_FORWARD."""
-    r = r or {}
-    side, kps, n = r.get("framework"), r.get("kernel_calls_per_step"), r.get("steps")
-    if type(n) is not int or not _ints(kps, n):
-        return None
-    if side == UNSLOTH and r.get("kernel_counter_key") == "moe_bnb4bit_backend":
-        return list(kps)
-    if side == E4B and r.get("kernel_counter_key") == "fused_grouped_lora" and all(k % E4B_CALLS_PER_FORWARD == 0 for k in kps):
-        return [k // E4B_CALLS_PER_FORWARD for k in kps]
-    return None
 
 
 def _layers_x_accum(r):
@@ -330,59 +346,114 @@ def _layers_x_accum(r):
     return L * A if type(L) is int and type(A) is int and L > 0 and A > 0 else None
 
 
-def slots(r):
-    """Per step, the token slots (padding included) of its largest micro-batch, or None."""
-    lens, m, n = (r or {}).get("microbatch_padded_len"), (r or {}).get("micro_batch"), (r or {}).get("steps")
-    if type(m) is not int or type(n) is not int or not isinstance(lens, list) or len(lens) != n or not all(isinstance(s, list) and s and _ints(s, len(s)) for s in lens):
+def kept(r):
+    """Per step, the layers that kept their activations in each micro-batch, as Unsloth's own marks had them, or None for a step that can't
+    be read (a retried step has a forward too many). None altogether when the arm has no such record."""
+    v, n, L, A = r.get("layers_kept_per_forward"), r.get("steps"), r.get("n_layers"), r.get("accum")
+    if type(n) is not int or type(A) is not int or type(L) is not int or not isinstance(v, list) or len(v) != n:
         return None
-    return [max(s) * m for s in lens]
+    return [k if _ints(k, A) and max(k, default=0) <= L else None for k in v]
+
+
+def forwards(r):
+    """F for every step (None for a step that can't be read), or None. e4b's is its counter over E4B_CALLS_PER_FORWARD. Unsloth's follows from
+    its marks: every layer runs its experts once a micro-batch, and once more in the backward pass unless it kept its activations."""
+    r = r or {}
+    side, n, P = r.get("framework"), r.get("steps"), _layers_x_accum(r)
+    if type(n) is not int or P is None:
+        return None
+    if side == UNSLOTH:
+        k = kept(r)
+        return None if k is None else [None if v is None else 2 * P - sum(v) for v in k]
+    kps = r.get("kernel_calls_per_step")
+    if side == E4B and r.get("kernel_counter_key") == "fused_grouped_lora" and _ints(kps, n) and all(k % E4B_CALLS_PER_FORWARD == 0 for k in kps):
+        return [k // E4B_CALLS_PER_FORWARD for k in kps]
+    return None
+
+
+def slots(r):
+    """Per step, the positions of its largest micro-batch as the model was given it, or None."""
+    v, n = (r or {}).get("slots_per_forward"), (r or {}).get("steps")
+    if type(n) is not int or not isinstance(v, list) or len(v) != n or not all(isinstance(s, list) and s and _ints(s, len(s)) for s in v):
+        return None
+    return [max(s) for s in v]
+
+
+def _states(r):
+    v, n = _as_dict((r or {}).get("unsloth_state")).get("steps"), (r or {}).get("steps")
+    return v if type(n) is int and isinstance(v, list) and len(v) == n and all(isinstance(x, dict) for x in v) else None
+
+
+def graph_state(r):
+    """Whether Unsloth ran its decoder blocks as recorded graphs over the steps after the first ten: "on", "off" or "changed", or None when
+    the arm did not record it. While Unsloth is still deciding ("probe") it replays nothing, so that counts as off."""
+    v = [x.get("graphs") for x in (_states(r) or [])[STEADY:]]
+    if not v or any(x not in ("on", "off", "probe") for x in v):
+        return None
+    on = {x == "on" for x in v}
+    return "changed" if len(on) == 2 else "on" if on == {True} else "off"
+
+
+def cache_hits(r):
+    """How often Unsloth's decoded-weight cache served a weight after the first ten steps, or None."""
+    v = [x.get("cache_hits") for x in _states(r) or []]
+    return v[-1] - v[STEADY - 1] if len(v) > STEADY and type(v[-1]) is int and type(v[STEADY - 1]) is int else None
+
+
+def _torch_op(prof):
+    """How often torch's own grouped product ran, or that the list, cut to its top rows, does not say."""
+    op = [x["count"] for x in prof["top_cpu"] if x["name"] == TORCH_OP]
+    return sum(op) if op or len(prof["top_cpu"]) < KEPT_ROWS else "not in the kept rows"
 
 
 def launches(T, r):
     """{name: launches over the profiled steps} for the three kernels and the torch op, or None without a whole profile. The arm keeps the
-    top rows of each list by time, so a kernel that is absent from a full list may have run: that is None as well, never a zero."""
+    top rows of each list by time, so a name that is absent from a full list may have run: a kernel then makes this None, and the torch op
+    reads "not in the kept rows". Neither is ever a zero."""
     prof = T._pos80_profile(r)
     if prof is None or len(prof["top_device"]) >= KEPT_ROWS and not set(KERNELS) <= {x["name"] for x in prof["top_device"]}:
         return None
-    return {name: sum(x["count"] for x in prof["top_cpu" if name == TORCH_OP else "top_device"] if x["name"] == name) for name in (*KERNELS, TORCH_OP)}
+    got = {name: sum(x["count"] for x in prof["top_device"] if x["name"] == name) for name in KERNELS}
+    return {**got, TORCH_OP: _torch_op(prof)}
 
 
 def engagement(T, r, window=WINDOW):
-    """("ENGAGED" | "MISMATCH" | "UNREAD", why, detail) for one Unsloth arm. MISMATCH means that the counts were read and are not the
-    source's: the amendment then has no answer, and publishes the counts. ``detail`` carries them either way."""
+    """("ENGAGED" | "REPLAYED" | "SHORT" | "MISMATCH" | "UNREAD", why, detail) for one profiled Unsloth arm.
+
+    Graphs off: the launches must be exactly what Unsloth's source gives for the forwards its own marks give. MISMATCH means that both were
+    read and disagree: the amendment then has no answer, and publishes the counts. Graphs on: Unsloth's state is the proof and the launches
+    are only reported (REPLAYED), unless they are fewer than any number of kept layers allows. Then the profiler did not see every kernel
+    (SHORT) and its GPU time would be too low. ``detail`` carries the counts either way."""
     n, warm = window
-    F, P, S, got = forwards(r), _layers_x_accum(r or {}), slots(r), launches(T, r)
-    detail = {"F": F[warm:warm + n] if F else None, "P": P, "got": got, "want": None}
-    if F is None or P is None or S is None or got is None or len(F) < warm + n:
-        return "UNREAD", "the forward counts, the micro-batch lengths or the profile are missing or not whole", detail
+    r = r or {}
+    F, P, S, got, graphs = forwards(r), _layers_x_accum(r), slots(r), launches(T, r), graph_state(r)
+    detail = {"F": F[warm:warm + n] if F else None, "P": P, "got": got, "want": None, "graphs": graphs}
+    if F is None or P is None or S is None or got is None or len(F) < warm + n or None in detail["F"]:
+        return "UNREAD", "the kept layers, the micro-batches or the profile are missing or not whole on a profiled step", detail
+    if graphs not in ("on", "off"):
+        return "UNREAD", f"Unsloth's graph state reads {graphs}", detail
     if max(S[warm:warm + n]) > SLOT_CAP:
         return "UNREAD", f"a profiled step holds a micro-batch of {max(S[warm:warm + n])} slots, over {SLOT_CAP}: nothing is registered for that path", detail
+    f = f"F {'/'.join(map(str, detail['F']))} on steps {warm + 1} to {warm + n}"
+    if graphs == "on":
+        low = [f"{k} launched {got[k]} times, not {(a + b) * P * n} to {(2 * a + b) * P * n}" for k, (a, b) in KERNELS.items()
+               if not (a + b) * P * n <= got[k] <= (2 * a + b) * P * n]
+        return ("SHORT", "with graphs on, " + "; ".join(low), detail) if low else ("REPLAYED", f"graphs on, {f}", detail)
     want = {k: a * sum(detail["F"]) + b * P * n for k, (a, b) in KERNELS.items()}
     detail["want"] = {**want, TORCH_OP: 0}
-    why = [f"step {warm + 1 + i}: {f} expert forwards, outside {P} to {2 * P}" for i, f in enumerate(detail["F"]) if not P <= f <= 2 * P]
-    why += [f"{k} launched {got[k]} times, not {w}" for k, w in detail["want"].items() if got[k] != w]
-    per = (r.get("kernel_calls_all") or [])[warm:warm + n]
-    if len(per) != n or any(not isinstance(c, dict) or c.get("unsloth_grouped_mm") != f or any(c.get(k) != 0 for k in OTHER_PATHS)
-                            for c, f in zip(per, detail["F"])):
-        why.append("a profiled step's experts did not all run on the grouped backend (kernel_calls_all)")
-    return ("MISMATCH", "; ".join(why), detail) if why else ("ENGAGED", f"F {'/'.join(map(str, detail['F']))} on steps {warm + 1} to {warm + n}", detail)
+    why = [f"{k} launched {got[k]} times, not {w}" for k, w in detail["want"].items() if got[k] != w and not isinstance(got[k], str)]
+    return ("MISMATCH", "; ".join(why), detail) if why else ("ENGAGED", f"graphs off, {f}", detail)
 
 
-def planner_stopped(r, window=WINDOW):
-    """Why the profiler itself may have changed Unsloth's run, or "". The planner stops keeping layers for good when memory outside torch's
-    allocator grows (``_utils.py:14814-14849``), and the profiler's own buffers are such memory. The sign: layers were kept in the ten steps
-    before the profiler, and in no step after it, although one of those has a micro-batch as short as one that was kept."""
-    n, warm = window
-    F, P, lens = forwards(r), _layers_x_accum(r or {}), (r or {}).get("microbatch_padded_len")
-    if F is None or P is None or slots(r) is None:
-        return "the forward counts are unread"
-    before = [i for i in range(max(1, warm - BEFORE_PROFILER), warm) if F[i] < 2 * P]
-    after = range(warm + n, len(F))
-    if not before or not after or any(F[i] < 2 * P for i in after):
-        return ""
-    if min(min(lens[i]) for i in after) > max(min(lens[i]) for i in before):
-        return ""
-    return f"layers were kept at step {before[-1] + 1} and at no step after the profiled ones: the profiler may have switched that off"
+def profiler_effect(profiled, timed):
+    """Why the profiler itself may have changed Unsloth's run, or "". The planner stops keeping layers when memory outside torch's allocator
+    grows (``_utils.py:14814-14849``), and the profiler's own buffers are such memory. The sign: a profiled draw keeps no layer on the
+    profiled steps, and both timed draws keep some there."""
+    n, warm = WINDOW
+    total = [[sum(sum(s) for s in k[warm:warm + n]) if k and None not in k[warm:warm + n] else None for k in map(kept, rs)] for rs in (profiled, timed)]
+    if any(v == 0 for v in total[0]) and all(total[1]):
+        return "a profiled Unsloth draw kept no layer on the profiled steps, where both timed draws kept some: the profiler may have switched that off"
+    return ""
 
 
 def profile_why(r, window):
@@ -409,67 +480,124 @@ def gpu_ms(T, r):
     return T._pos80_device_ms(prof, SimpleNamespace(ANNOTATION_RE=ANNOTATION_RE))[0]
 
 
-def arm_why(T, r, *, window=WINDOW, gate=False, env=None, bars=True):
+def _arm_files():
+    return {name: sha256_file(os.path.join(HERE, name)) if os.path.exists(os.path.join(HERE, name)) else None for name in (ARM_FILE, HARNESS_FILE)}
+
+
+def loop_why(r):
+    """Each side must have trained the way its user does, on the registered rows in their order: Unsloth in its own trainer without padding,
+    e4b in a plain loop."""
+    side, loop, n, A, why = r.get("framework"), _as_dict(r.get("loop")), r.get("steps"), r.get("accum"), []
+    files, got = _arm_files(), _as_dict(r.get("arm_file"))
+    if None in files.values() or (got.get("name"), got.get("sha256"), got.get("tc1_arm_sha256")) != (ARM_FILE, files[ARM_FILE], files[HARNESS_FILE]):
+        why.append(f"the arm did not run from this kit's {ARM_FILE}")
+    if r.get("n_wrong_batches") != 0:
+        why.append(f"{r.get('n_wrong_batches')} forwards were not the registered rows in their order")
+    if r.get("other_optimizer_steps") != 0:
+        why.append(f"{r.get('other_optimizer_steps')} steps of another optimizer")
+    if not _ints(r.get("trained_tokens_per_step"), n if type(n) is int else -1) or not _ints(r.get("positions_per_step"), n):
+        why.append("the trained tokens or the positions per step are unread")
+    if side == E4B:
+        return why + ([] if loop.get("loop") == "plain" else [f"e4b trained in {loop.get('loop')!r}, not in the plain loop"])
+    if loop.get("loop") != "trainer":
+        why.append(f"Unsloth trained in {loop.get('loop')!r}, not in its own trainer")
+    calls = loop.get("callbacks")
+    if not isinstance(calls, list) or not calls or any(not str(c).startswith(KNOWN_CALLBACKS) for c in calls):
+        why.append(f"the trainer's callbacks are unread or not all its libraries' own ({calls})")
+    packed, total = r.get("packed_forwards_per_step"), r.get("forwards_per_step")
+    if not _ints(packed, n) or packed != total or min(packed, default=0) < (A if type(A) is int else 1):
+        why.append("not every micro-batch came without padding")
+    if r.get("moe_backend_selected") != BACKEND:
+        why.append(f"Unsloth's experts ran on {r.get('moe_backend_selected')!r}, not on {BACKEND}")
+    return why
+
+
+def feature_why(r):
+    """Both features that work only inside Unsloth's trainer must have been active after the first ten steps. With graphs on they are only
+    reported: a replayed graph never asks the cache (``kernels/dequant_cache.py:40-41``) and takes the memory that kept layers would use."""
+    if graph_state(r) == "on":
+        return []
+    k, hits = kept(r), cache_hits(r)
+    why = [] if k and any(sum(s) for s in k[STEADY:] if s) else ["no layer kept its activations after step 10, or that is unread"]
+    return why + ([] if hits else ["the decoded-weight cache served nothing after step 10, or that is unread"])
+
+
+#: the receipt's figures that must be finite, and whether they must be positive as well
+FIGURES = {"s_per_step_median_11plus": True, "peak_vram_gb": True, "eval_loss_final": False}
+
+
+def arm_why(T, r, *, kind, window=WINDOW, env=None, features=True, bars=True):
     """This amendment's own predicates on one finished arm, beside TC1's general ones. An empty list is as registered. ``bars=False`` is for
-    the arm that profiles step 22, for which no launch count is registered."""
+    the arm that profiles step 27, for which no launch count is registered."""
     side, have, why = r.get("framework"), r.get("env") or {}, []
     for pkg, want in {"torch": TORCH, **PINS, **{k: STACK[k] for k in STACK_IN_RECEIPT}}.items():
         if have.get(pkg) != want:
             why.append(f"{pkg} {have.get(pkg)!r}, not the pinned {want}")
-    if have.get("unsloth_env") != (env or ARM_ENV[side]):
-        why.append(f"the arm ran with {have.get('unsloth_env')!r}, not {env or ARM_ENV[side]!r}")
-    hook = r.get("arm_hook") or {}
-    if hook.get("sha256") != HELPER_SHA256["card_clock_timed"]:
+    if have.get("unsloth_env") != (env or ARM_ENV):
+        why.append(f"the arm ran with {have.get('unsloth_env')!r}, not {env or ARM_ENV!r}")
+    if _as_dict(r.get("arm_hook")).get("sha256") != HELPER_SHA256["card_clock_timed"]:
         why.append("the step stamps are not card_clock_timed.py's at its pin")
-    for key, positive in (("s_per_step_median_11plus", True), ("peak_vram_gb", True), ("eval_loss_final", False)):
+    for key, positive in FIGURES.items():
         if _num(r.get(key), positive) is None:
             why.append(f"{key} {r.get(key)!r} is not a finite number")
     chunked = _as_dict(r.get("chunked_lm_loss"))
     if side == E4B and (not chunked or chunked.get("runtime_refusals") or 0):
         why.append("e4b's chunked loss refused at run time, or recorded nothing")
+    why += loop_why(r)
     if forwards(r) is None:
         why.append("the expert forwards per step are unread")
-    try:
-        gpu_ms(T, r)
-        why += [w for w in [profile_why(r, window)] if w]
-        if side == UNSLOTH and bars:
-            verdict, text, _ = engagement(T, r, window)
-            why += [f"engagement {verdict}: {text}"] if verdict != "ENGAGED" else []
-    except ValueError as e:
-        why.append(f"GPU time: {e}")
+    if side == UNSLOTH:
+        if graph_state(r) is None:
+            why.append("Unsloth's graph state is unread")
+        why += feature_why(r) if features else []
+    if kind == "timed":
+        if r.get("profile_steps") != 0 or r.get("profile") is not None or r.get("_profile_file") is not None:
+            why.append("a timed arm ran under the profiler")
+    else:
+        extra = r.get("extra_forwards_per_step")
+        if not _ints(extra, STEPS) or any(extra[window[1]:window[0] + window[1]]):
+            why.append("a profiled step was run again after an out-of-memory error, or that is unread")
+        try:
+            gpu_ms(T, r)
+            why += [w for w in [profile_why(r, window)] if w]
+            if side == UNSLOTH and bars:
+                verdict, text, _ = engagement(T, r, window)
+                why += [f"engagement {verdict}: {text}"] if verdict in ("MISMATCH", "UNREAD") and graph_state(r) != "changed" else []
+        except ValueError as e:
+            why.append(f"GPU time: {e}")
     clock = r.get("_clock") or {}
-    # a 28-step gate arm may hold too few clock samples to judge, which is no fault of the card's; missing stamps are a fault at any length
-    if clock.get("verdict") != "PASS" and not (gate and clock.get("verdict") == "UNREAD" and "busy_samples" in clock):
+    if clock.get("verdict") != "PASS":
         why.append(f"card {clock.get('verdict')}: {clock.get('why')}")
     return why
 
 
-def _rows(T, d, tags, steps, *, gate=False):
-    """[{side, tag, r, status, why}] for the named arms, judged by TC1's general predicates (as this family's registered draws) and by this
-    amendment's own. ``why`` is empty only for a valid arm."""
-    arms = {(side, tag): load_arm(d, side, tag + (GATE_TAG if gate else "")) for side, tag in tags}
-    rcs = T.load_summary(d)
-    rcs = {(FAM, side, tag): rcs.get((FAM, side, tag + (GATE_TAG if gate else ""))) for side, tag in tags}
-    general = T.reduce_family(FAM, {k: r for k, r in arms.items() if r}, rcs, steps)
+def _rows(T, d, kind, draws=(0, 1)):
+    """[{side, tag, kind, r, status, why}] for a kind's arms, judged by TC1's general predicates (as this family's registered draws) and by
+    this amendment's own. ``why`` is empty only for a valid arm."""
+    tags = {(side, DRAWS[side, "timed"][i]): DRAWS[side, kind][i] for side in BASE for i in draws}
+    arms = {(side, slot): load_arm(d, side, tag) for (side, slot), tag in tags.items()}
+    summary = T.load_summary(d)
+    rcs = {(FAM, side, slot): summary.get((FAM, side, tag)) for (side, slot), tag in tags.items()}
+    # a figure the receipt lacks is "not a number" to TC1's reducer, which would else stop on it; arm_why names it
+    whole = {k: {**r, **{f: float("nan") for f in FIGURES if _num(r.get(f), positive=False) is None}} for k, r in arms.items() if r}
+    general = T.reduce_family(FAM, whole, rcs, STEPS)
     by = {(x["fw"], x["tag"]): x for x in general["rows"]}
     out = []
-    for (side, tag), r in arms.items():
-        x = by.get((side, tag)) or {}
+    for (side, slot), r in arms.items():
+        x = by.get((side, slot)) or {}
         if not r or x.get("status") != "OK":
             why = [f"the arm did not finish ({x.get('status') or 'no receipt'}: {str(x.get('reason') or '')[:160]})"]
         else:
-            why = ([] if x.get("validity") == "VALID" else [x.get("why") or f"general validity {x.get('validity')}"]) + arm_why(T, r, gate=gate)
-        out.append({"side": side, "tag": tag, "r": r or {}, "status": x.get("status") or "NOT_RUN", "why": why})
+            why = ([] if x.get("validity") == "VALID" else [x.get("why") or f"general validity {x.get('validity')}"]) + arm_why(T, r, kind=kind)
+        out.append({"side": side, "tag": tags[side, slot], "kind": kind, "r": r or {}, "status": x.get("status") or "NOT_RUN", "why": why})
     return out
 
 
 def gate(T, d):
-    """(passed, [reasons]): the box's own facts, then one short arm a side at the draws' flags and window, judged as the draws are."""
+    """(passed, [reasons]): the box's own facts, then each side's first profiled draw, judged as it is judged at the end."""
     why = box_why(d)[1]
-    for x in _rows(T, d, [(side, tag) for side, tag in BASE.items()], GATE_STEPS, gate=True):
+    for x in _rows(T, d, "profiled", (0,)):
         why += [f"{x['side']}: {w}" for w in x["why"]]
-        if x["side"] == UNSLOTH and not x["why"] and planner_stopped(x["r"]):
-            why.append(f"{x['side']}: {planner_stopped(x['r'])}")
     return not why, why
 
 
@@ -502,35 +630,48 @@ def headline_side(measures):
 
 
 def score(T, d):
-    """The whole reading: {verdict, why, rows, gate, facts, measures, headline, ...}. The first clause that applies is the verdict."""
+    """The whole reading: {verdict, why, rows, gate, facts, measures, headline, ...}. The first clause that applies is the verdict:
+    NOT_READ (the box, the gate or a judged arm is not as registered), STATES_DIFFER (Unsloth's graphs were on in some draws or steps and
+    off in others: nothing is averaged), QUALITY_DIFFERS, WALL_ONLY (the GPU time can't be read, the wall time can), READ."""
     facts, bad = box_why(d)
     passed, gate_why = gate(T, d)
-    rows = _rows(T, d, [(side, tag) for side in BASE for tag in DRAWS[side]], STEPS)
-    out = {"facts": facts, "gate": passed, "gate_why": gate_why, "rows": rows, "measures": {}, "headline": None, "heldout": None}
+    rows = [x for kind in SUFFIX for x in _rows(T, d, kind)]
+    out = {"facts": facts, "gate": passed, "gate_why": gate_why, "rows": rows, "measures": {}, "headline": None, "heldout": None, "graphs": None}
     if bad:
         return dict(out, verdict="NOT_READ", why=bad)
     if not passed:
         return dict(out, verdict="NOT_READ", why=[f"the gate failed: {w}" for w in gate_why])
+    draws = {(side, kind): [x["r"] for x in rows if (x["side"], x["kind"]) == (side, kind)] for side, kind in DRAWS}
     why = [f"{x['side']}/{x['tag']}: {w}" for x in rows for w in x["why"]]
-    why += [f"{x['side']}/{x['tag']}: {planner_stopped(x['r'])}" for x in rows if x["side"] == UNSLOTH and not x["why"] and planner_stopped(x["r"])]
+    if not why and len({json.dumps(x["r"]["trained_tokens_per_step"]) for x in rows}) != 1:
+        why.append("the arms did not train on the same number of tokens in every step")
     if why:
         return dict(out, verdict="NOT_READ", why=why)
-    draws = {side: [x["r"] for x in rows if x["side"] == side] for side in BASE}
-    held = out["heldout"] = {side: statistics.mean(float(r["eval_loss_final"]) for r in rs) for side, rs in draws.items()}
-    out["measures"] = {"gpu": measure(*([gpu_ms(T, r) for r in draws[side]] for side in (E4B, UNSLOTH))),
-                       "wall": measure(*([float(r["s_per_step_median_11plus"]) for r in draws[side]] for side in (E4B, UNSLOTH)))}
+    states = {x["tag"]: graph_state(x["r"]) for x in rows if x["side"] == UNSLOTH}
+    if len(set(states.values())) != 1 or "changed" in states.values():
+        return dict(out, verdict="STATES_DIFFER", why=["Unsloth's graphs after step 10: " + ", ".join(f"{t} {v}" for t, v in states.items())])
+    out["graphs"] = next(iter(states.values()))
+    held = out["heldout"] = {side: statistics.mean(float(x["r"]["eval_loss_final"]) for x in rows if x["side"] == side) for side in BASE}
+    short = [f"{x['tag']}: {text}" for x in rows if (x["side"], x["kind"]) == (UNSLOTH, "profiled") for verdict, text, _ in [engagement(T, x["r"])] if verdict == "SHORT"]
+    effect = profiler_effect(draws[UNSLOTH, "profiled"], draws[UNSLOTH, "timed"])
+    unread = short + ([effect] if effect else [])
+    if not unread:
+        out["measures"]["gpu"] = measure(*([gpu_ms(T, r) for r in draws[side, "profiled"]] for side in (E4B, UNSLOTH)))
+    out["measures"]["wall"] = measure(*([float(r["s_per_step_median_11plus"]) for r in draws[side, "timed"]] for side in (E4B, UNSLOTH)))
     if abs(held[E4B] - held[UNSLOTH]) > HELDOUT_MAX:
-        return dict(out, verdict="QUALITY_DIFFERS", why=[f"mean held-out loss at step {STEPS}: e4b {held[E4B]:.5f}, Unsloth {held[UNSLOTH]:.5f}, more than {HELDOUT_MAX} apart"])
+        return dict(out, verdict="QUALITY_DIFFERS", why=[f"mean held-out loss at step {STEPS}: e4b {held[E4B]:.5f}, Unsloth {held[UNSLOTH]:.5f}, more than {HELDOUT_MAX} apart"] + unread)
+    if unread:
+        return dict(out, verdict="WALL_ONLY", why=unread)
     return dict(out, verdict="READ", why=[], headline=headline_side(out["measures"]))
 
 
 def predictions(T, d, res):
-    """P239 to P241, each as registered: HELD, FALSIFIED or UNTESTED."""
-    reads = [(t, engagement(T, load_arm(d, UNSLOTH, t) or {})) for t in (BASE[UNSLOTH] + GATE_TAG, *DRAWS[UNSLOTH])]
-    state = [v for _, (v, _, _) in reads]
-    out = [("P239", "FALSIFIED" if "MISMATCH" in state else "UNTESTED" if "UNREAD" in state else "HELD", "; ".join(f"{t}: {v} ({w})" for t, (v, w, _) in reads))]
+    """P239 to P241, each as registered: HELD, FALSIFIED or UNTESTED. P239 is about launch counts, so graphs leave it untested."""
+    reads = [(t, engagement(T, load_arm(d, UNSLOTH, t))) for t in DRAWS[UNSLOTH, "profiled"]]
+    state = {v for _, (v, _, _) in reads}
+    out = [("P239", "FALSIFIED" if "MISMATCH" in state else "HELD" if state == {"ENGAGED"} else "UNTESTED", "; ".join(f"{t}: {v} ({w})" for t, (v, w, _) in reads))]
     for pid, key, name in (("P240", "gpu", "GPU time"), ("P241", "wall", "wall time")):
-        m = res["measures"].get(key) if res["verdict"] == "READ" else None
+        m = res["measures"].get(key) if res["verdict"] in ("READ", "WALL_ONLY") else None
         out.append((pid, "UNTESTED" if m is None else "HELD" if m["ahead"] == UNSLOTH else "FALSIFIED",
                     f"the rule read {res['verdict']}" if m is None else f"{name} reads {m['state']}{' for ' + NAME[m['ahead']] if m['ahead'] else ''}"))
     return out
@@ -551,51 +692,88 @@ def over_cap(r):
     return [i + 1 for i, s in enumerate(slots(r) or []) if s > SLOT_CAP]
 
 
+STATES = {"AHEAD": "a gap over our 5 % bar", "NO_DIFFERENCE": "no difference shown at our 5 % bar", "UNSTABLE": "not stable between a side's own two draws"}
+
+
 def sentences(res):
-    """What the results page and the README may say, fixed before the run. Every sentence with a ratio gives GPU time and wall time together.
-    No sentence ranks the two peaks."""
+    """The claim, as the results page and the README may state it, fixed before the run. Every sentence with a ratio gives GPU time and wall
+    time together. No sentence ranks the two peaks."""
     if res["verdict"] == "NOT_READ":
-        return [f"The run of {_date(res['rows'])} gave no valid reading. No side is named, and no ratio is given."]
-    g, w = res["measures"]["gpu"], res["measures"]["wall"]
-    where = (f"On {_date(res['rows'])}, on one RTX 5090 ({res['facts']['cpu']}) at TC1's field recipe, e4b {PINS['experts4bit-qlora']} and Unsloth {PINS['unsloth']} "
-             f"on torch {TORCH}")
-    figures = (f"GPU time a step: e4b {g['median'][E4B]:.0f} ms, Unsloth {g['median'][UNSLOTH]:.0f} ms (steps 23 to 25, kernels only). "
-               f"Wall time a step: e4b {w['median'][E4B]:.3f} s, Unsloth {w['median'][UNSLOTH]:.3f} s (median of steps 11 to 60).")
-    heavy = over_cap(res["rows"][0]["r"])
-    path = (f"{len(heavy)} of the {STEPS} steps hold a micro-batch over {SLOT_CAP:,} token slots, which Unsloth runs on another kernel path. The GPU time leaves "
-            f"those steps out and the wall time includes them.")
+        return [f"The run of {_date(res['rows'])} gave no valid reading, for the reasons listed. No side is named, and no ratio is given."]
+    where = (f"On {_date(res['rows'])}, on one RTX 5090 ({res['facts']['cpu']}) and torch {TORCH}, at TC1's field recipe, e4b {PINS['experts4bit-qlora']} "
+             f"and Unsloth {PINS['unsloth']}")
+    if res["verdict"] == "STATES_DIFFER":
+        return [f"{where} gave no single comparison: Unsloth's automatic graphs were not in one state over all its draws. The draws are listed apart, with no average, side or ratio."]
+    g, w = res["measures"].get("gpu"), res["measures"]["wall"]
+    gpu = (f"GPU time a step: e4b {g['median'][E4B]:.0f} ms, Unsloth {g['median'][UNSLOTH]:.0f} ms (steps {WINDOW[1] + 1} to {sum(WINDOW)}, kernels only). " if g
+           else "The GPU time could not be read. ")
+    figures = gpu + f"Wall time a step: e4b {w['median'][E4B]:.3f} s, Unsloth {w['median'][UNSLOTH]:.3f} s (median of steps 11 to {STEPS})."
     if res["verdict"] == "QUALITY_DIFFERS":
-        return [f"{where} did not reach the same held-out loss, so no side is named. {figures}", path]
+        return [f"{where} did not reach the same held-out loss, so no side is named. {figures}"]
+    if res["verdict"] == "WALL_ONLY":
+        return [f"{where}: no side is named, because only the wall time could be read. It shows {STATES[w['state']]}. {figures}"]
     side = res["headline"]
-    if side:
-        slow = UNSLOTH if side == E4B else E4B
-        ratio = {k: m["median"][slow] / m["median"][side] for k, m in res["measures"].items()}
-        shown = {k: "" if m["state"] == "AHEAD" else ", under our 5 % bar" for k, m in res["measures"].items()}
-        first = (f"{where}: {NAME[slow]} took {ratio['gpu']:.2f}x {NAME[side]}'s GPU time a step{shown['gpu']} and {ratio['wall']:.2f}x its wall time{shown['wall']}. {figures}")
-    else:
-        states = {"AHEAD": "a gap over our 5 % bar", "NO_DIFFERENCE": "no difference shown at our 5 % bar", "UNSTABLE": "not stable between a side's own two draws"}
-        first = f"{where}: no side is named. GPU time reads {states[g['state']]}, wall time {states[w['state']]}. {figures}"
-    return [first, path]
+    if not side:
+        return [f"{where}: no side is named. GPU time shows {STATES[g['state']]}, wall time {STATES[w['state']]}. {figures}"]
+    slow = UNSLOTH if side == E4B else E4B
+    ratio = {k: m["median"][slow] / m["median"][side] for k, m in res["measures"].items()}
+    shown = {k: "" if m["state"] == "AHEAD" else " (under our 5 % bar)" for k, m in res["measures"].items()}
+    return [f"{where}: {NAME[slow]} took {ratio['gpu']:.2f}x {NAME[side]}'s GPU time a step{shown['gpu']} and {ratio['wall']:.2f}x its wall time{shown['wall']}. {figures}"]
 
 
-def _span(r, kept=False):
-    """F, or the kept layer-forwards 2P - F, over the steps the wall time is read on (11 onwards: Unsloth's first step makes a pass more)."""
-    F, P = (forwards(r) or [])[10:], _layers_x_accum(r or {})
-    v = F if not kept else [2 * P - f for f in F] if P else []
-    return "unread" if not v else str(v[0]) if min(v) == max(v) else f"{min(v)} to {max(v)}, median {statistics.median(v):g}"
+def conditions(res):
+    """What a reader must know to use the figures, one short line each. Fixed before the run like the claim; the numbers in them are the run's own."""
+    if res["verdict"] == "NOT_READ":
+        return []
+    first = {side: next(x["r"] for x in res["rows"] if (x["side"], x["kind"]) == (side, "timed")) for side in BASE}
+    pos = {side: r["positions_per_step"] for side, r in first.items()}
+    share = {side: statistics.mean(v[WINDOW[1]:sum(WINDOW)]) / statistics.mean(v[STEADY:]) for side, v in pos.items()}
+    heavy = [i for i in over_cap(first[UNSLOTH]) if i > STEADY]
+    state = {"on": "It ran them in every draw here", "off": "It did not run them here"}.get(res["graphs"], "Its draws here were not in one state")
+    out = ["Each side trained as its user would: Unsloth in its own trainer, e4b in a plain loop, its documented route. Both weight the loss by the step's tokens and clip "
+           "gradients at 1.0. Our older rows did neither, and ran both sides in one shared loop.",
+           f"Both sides trained on the same rows in the same order: {sum(first[E4B]['trained_tokens_per_step']):,} tokens in {STEPS} steps. e4b's batches hold "
+           f"{sum(pos[E4B]):,} positions, with padding, and Unsloth's {sum(pos[UNSLOTH]):,}. A ratio per trained token is therefore the ratio per step.",
+           f"Wall time comes from draws that ran no profiler, GPU time from separate profiled draws. The profiled steps hold {share[E4B]:.1%} (e4b) and {share[UNSLOTH]:.1%} "
+           f"(Unsloth) of the mean positions of steps 11 to {STEPS}.",
+           "With graphs on, Unsloth's own state is the proof of its fast path, and the kernel counts are only reported." if res["graphs"] == "on" else
+           "The kernel counts prove Unsloth's fast path on the profiled steps, not on every step.",
+           f"Both sides ran on torch {TORCH}. Our older rows ran on 2.12.1, so a change from them is not all Unsloth's.",
+           f"Unsloth can run its layers as recorded CUDA graphs. {state}. It decides partly by the steps that are left, so a longer run may differ.",
+           "Unsloth's trainer packs rows by default when a run is set in epochs. A fixed number of steps turns that off. We did not measure it."]
+    if heavy:
+        out.append(f"Step{'s' if len(heavy) > 1 else ''} {', '.join(map(str, heavy))} hold{'' if len(heavy) > 1 else 's'} an Unsloth micro-batch over {SLOT_CAP:,} positions, which takes "
+                   f"another kernel path. The wall time includes {'them' if len(heavy) > 1 else 'it'} and the GPU time does not.")
+    return out
+
+
+def _range(v, nd=0):
+    v = [x for x in v or [] if x is not None]
+    return "unread" if not v else f"{v[0]:.{nd}f}" if min(v) == max(v) else f"{min(v):.{nd}f} to {max(v):.{nd}f}, median {statistics.median(v):g}"
+
+
+def _layers(r):
+    """The kept layers a micro-batch, over the steps after the first ten."""
+    k = kept(r) if (r or {}).get("framework") == UNSLOTH else None
+    return "none by design" if (r or {}).get("framework") == E4B else _range([v for s in (k or [])[STEADY:] if s for v in s])
 
 
 def _f(x, nd):
     return "unread" if _num(x, positive=False) is None else f"{x:.{nd}f}"
 
 
+def _peak(r):
+    """The peak, marked when it was reached while loading and not while training."""
+    return _f(r.get("peak_vram_gb"), 3) + ("" if r.get("peak_is_from_training", True) else " (loading)")
+
+
 def _heavy_counts(T, r):
-    """Step 22's kernels as recorded: every expert kernel among the kept rows, and the torch op."""
+    """Step 27's kernels as recorded: every expert kernel among the kept rows, and the torch op."""
     prof = T._pos80_profile(r)
     if prof is None:
         return None
     return {**{x["name"]: x["count"] for x in prof["top_device"] if x.get("family") == "fused_kernel"},
-            TORCH_OP: sum(x["count"] for x in prof["top_cpu"] if x["name"] == TORCH_OP)}
+            TORCH_OP: _torch_op(prof)}
 
 
 def _counts(c):
@@ -609,58 +787,74 @@ def _gpu_or_none(T, r):
         return None
 
 
+def extras(T, d):
+    """[(side, tag, receipt, why)] for the arms that are reported and never judged."""
+    out = []
+    for side, suffix, kw in ((E4B, HEAVY_TAG, {"kind": "profiled", "window": HEAVY_WINDOW, "bars": False}), (UNSLOTH, HEAVY_TAG, {"kind": "profiled", "window": HEAVY_WINDOW, "bars": False}),
+                             (UNSLOTH, KEEP0_TAG, {"kind": "timed", "env": KEEP0_ENV, "features": False}), (UNSLOTH, OLD_LOOP_TAG, None)):
+        r = load_arm(d, side, BASE[side] + suffix)
+        if not r or r.get("status") != "ok":
+            why = [f"did not finish ({(r or {}).get('status') or 'no receipt'})"]
+        elif kw is None:                                   # the old harness's receipt: its clock and its versions are all this file reads
+            why = [f"{k} {(r.get('env') or {}).get(k)!r}, not the pinned {v}" for k, v in {"torch": TORCH, "unsloth": PINS["unsloth"]}.items() if (r.get("env") or {}).get(k) != v]
+            why += [] if r["_clock"].get("verdict") == "PASS" else [f"card {r['_clock'].get('verdict')}: {r['_clock'].get('why')}"]
+        else:
+            why = arm_why(T, r, **kw)
+        out.append((side, BASE[side] + suffix, r or {}, why))
+    return out
+
+
 def render(T, d):
     res = score(T, d)
     out = [f"## Amendment 85: e4b {PINS['experts4bit-qlora']} and Unsloth {PINS['unsloth']} at TC1's field recipe", "", f"**Rule: {res['verdict']}**"]
     out += [f"- {w}" for w in res["why"]] + [""] + [f"> {s}" for s in sentences(res)]
     if res["measures"]:
-        out += ["", "| measure | e4b draws | Unsloth draws | spread e4b / Unsloth | reads |", "|---|---|---|---|---|"]
-        for key, name, nd in (("gpu", "GPU ms a step, steps 23 to 25", 1), ("wall", "wall s a step, median of 11 to 60", 4)):
-            m = res["measures"][key]
+        out += ["", f"| measure (torch {TORCH}) | e4b draws | Unsloth draws | spread e4b / Unsloth | reads |", "|---|---|---|---|---|"]
+        for key, name, nd in (("gpu", f"GPU ms a step, steps {WINDOW[1] + 1} to {sum(WINDOW)}", 1), ("wall", f"wall s a step, median of 11 to {STEPS}", 4)):
+            m = res["measures"].get(key)
+            if m is None:
+                out.append(f"| {name} | unread | unread | | |")
+                continue
             cells = [" / ".join(f"{v:.{nd}f}" for v in m["draws"][s]) for s in (E4B, UNSLOTH)]
             out.append(f"| {name} | {cells[0]} | {cells[1]} | {m['spread'][E4B]:.2%} / {m['spread'][UNSLOTH]:.2%} | {m['state']}{' ' + NAME[m['ahead']] if m['ahead'] else ''} |")
-    gates = [(side, tag + GATE_TAG, load_arm(d, side, tag + GATE_TAG)) for side, tag in BASE.items()]
-    extras = [(side, tag + HEAVY_TAG, load_arm(d, side, tag + HEAVY_TAG)) for side, tag in BASE.items()]
-    extras.append((UNSLOTH, BASE[UNSLOTH] + KEEP0_TAG, load_arm(d, UNSLOTH, BASE[UNSLOTH] + KEEP0_TAG)))
-    why = {(x["side"], x["tag"]): x["why"] for x in res["rows"]}
-    for side, tag, r in gates + extras:
-        kw = {"window": HEAVY_WINDOW, "bars": False} if tag.endswith(HEAVY_TAG) else {"env": KEEP0_ENV} if tag.endswith(KEEP0_TAG) else {"gate": True}
-        why[(side, tag)] = arm_why(T, r, **kw) if r and r.get("status") == "ok" else [f"did not finish ({(r or {}).get('status') or 'no receipt'})"]
-    arms = [("gate", *a) for a in gates] + [("draw", x["side"], x["tag"], x["r"]) for x in res["rows"]] + [("reported only", *a) for a in extras]
-    out += ["", "Every arm the box ran. Only the four draws are judged.", "",
-            "| arm | use | valid | GPU ms a profiled step | wall s a step | F a step, from step 11 | kept layer-forwards a step, from step 11 | clock MHz in the timed steps | peak GB | last held-out |",
-            "|---|---|---|---|---|---|---|---|---|---|"]
-    for use, side, tag, r in arms:
-        r = r or {}
-        out.append(f"| {side}/{tag} | {use} | {'NO' if why[(side, tag)] else 'yes'} | {_f(_gpu_or_none(T, r), 1)} | {_f(r.get('s_per_step_median_11plus'), 4)} | {_span(r)} | {_span(r, kept=True)} | "
-                   f"{_f((r.get('_clock') or {}).get('sm_median'), 0)} ({(r.get('_clock') or {}).get('verdict', 'unread')}) | {_f(r.get('peak_vram_gb'), 3)} | {_f(r.get('eval_loss_final'), 5)} |")
-    notes = [f"- {side}/{tag} (reported only): {w}" for side, tag, _ in extras for w in why[(side, tag)]]
+    out += ["", *(f"- {c}" for c in conditions(res))]
+    more = extras(T, d)
+    arms = [(x["kind"], x["side"], x["tag"], x["r"], x["why"]) for x in res["rows"]] + [("reported only", *a) for a in more]
+    out += ["", "Every arm the box ran. The timed draws give the wall time, the profiled draws the GPU time. The first profiled draw of each side was also the gate.", "",
+            "| arm | use | valid | GPU ms a profiled step | wall s a step | kept layers a micro-batch, from step 11 | cache hits from step 11 | graphs | clock MHz in steps 2 to 60 | peak GB | last held-out |",
+            "|---|---|---|---|---|---|---|---|---|---|---|"]
+    for use, side, tag, r, why in arms:
+        uns = side == UNSLOTH and not tag.endswith(OLD_LOOP_TAG)
+        clock = _as_dict(r.get("_clock"))
+        hits = cache_hits(r)
+        cells = [_layers(r), "unread" if hits is None else f"{hits:,}", graph_state(r) or "unread"] if uns else ["-"] * 3
+        out.append(f"| {side}/{tag} | {use} | {'NO' if why else 'yes'} | {'-' if not r.get('profile_steps') else _f(_gpu_or_none(T, r), 1)} | {_f(r.get('s_per_step_median_11plus'), 4)} | "
+                   f"{' | '.join(cells)} | {_f(clock.get('sm_median'), 0)} ({clock.get('verdict', 'unread')}) | {_peak(r)} | {_f(r.get('eval_loss_final'), 5)} |")
+    notes = [f"- {side}/{tag} (reported only): {w}" for side, tag, _, why in more for w in why]
+    notes += [f"- {side}/{tag}: {sum(r['extra_forwards_per_step'])} micro-batches were run again after an out-of-memory error" for _, side, tag, r, _ in arms
+              if isinstance(r.get("extra_forwards_per_step"), list) and any(r["extra_forwards_per_step"])]
     out += ["", *notes] if notes else []
-    out += ["", f"Kernel launches over the profiled steps on Unsloth's arms. The bars hold for steps 23 to 25, in the gate arm and the two draws. Step 22 holds a micro-batch over "
-            f"{SLOT_CAP:,} slots: it has no bar, and its kernels are listed as recorded.", "", "| arm | profiled steps | F in them | launches | registered |", "|---|---|---|---|---|"]
-    for use, side, tag, r in arms:
-        if side != UNSLOTH:
+    out += ["", f"Kernel launches over the profiled steps on Unsloth's arms. With graphs off the counts are a bar on steps {WINDOW[1] + 1} to {sum(WINDOW)}. With graphs on they are reported. "
+            f"Step {HEAVY_WINDOW[1] + 1} has no bar.", "", "| arm | profiled steps | expert forwards by its marks | launches | registered |", "|---|---|---|---|---|"]
+    for _, side, tag, r, _ in arms:
+        if side != UNSLOTH or not r.get("profile_steps"):
             continue
         heavy = tag.endswith(HEAVY_TAG)
         window = HEAVY_WINDOW if heavy else WINDOW
-        _, _, x = engagement(T, r or {}, window)
-        out.append(f"| {tag} | {window[1] + 1} to {window[0] + window[1]} | {'/'.join(map(str, x['F'])) if x['F'] else 'unread'} | {_counts(_heavy_counts(T, r) if heavy else x['got'])} | "
-                   f"{'none' if heavy else _counts(x['want'])} |")
-    out += ["", "**Peak memory is reported and not ranked.** Unsloth measures the card's free memory and spends it on speed, by keeping layers it would otherwise recompute, so its peak "
-            "partly shows how large the card is. The `_keep0` arm shows its peak with that turned off (`UNSLOTH_GC_KEEP_LAYERS=0`)."]
-    heavy_rows = []
-    for x in res["rows"]:
-        ms, cap = x["r"].get("step_ms"), set(over_cap(x["r"]))
-        if isinstance(ms, list) and len(ms) == STEPS and all(_num(v) for v in ms):
-            split = [[v for i, v in enumerate(ms, 1) if i >= 11 and (i in cap) is over] for over in (True, False)]
-            if all(split):
-                heavy_rows.append(f"| {x['side']}/{x['tag']} | {statistics.median(split[0]):.0f} | {statistics.median(split[1]):.0f} |")
-    if heavy_rows:
-        steps = over_cap(res["rows"][0]["r"])
-        out += ["", f"Steps with a micro-batch over {SLOT_CAP:,} slots: {', '.join(map(str, steps))}. Median wall ms in steps 11 to 60:", "",
-                "| draw | those steps | the others |", "|---|---|---|", *heavy_rows]
-    notes = [f"- {side}/{tag}: {ln}" for use, side, tag, r in arms if side == UNSLOTH for ln in (r or {}).get("_log") or []]
-    out += ["", "Unsloth's own lines on its compile cache and on kept layers (reported, never judged):", *(notes or ["- none"])]
+        _, _, x = engagement(T, r, window)
+        out.append(f"| {tag} | {window[1] + 1} to {sum(window)} | {'/'.join(map(str, x['F'])) if x['F'] else 'unread'} | {_counts(_heavy_counts(T, r) if heavy else x['got'])} | "
+                   f"{'none' if heavy or not x['want'] else _counts(x['want'])} |")
+    out += ["", "**Peak memory is reported and not ranked.** Unsloth measures the card's free memory and spends it on speed, by keeping layers it would otherwise recompute and weights it would "
+            f"otherwise decode, so its peak partly shows how large the card is. The `{KEEP0_TAG}` arm shows its peak with no layers kept (`UNSLOTH_GC_KEEP_LAYERS=0`). Recorded graphs may add to a peak."]
+    old = next((r for _, tag, r, why in more if tag.endswith(OLD_LOOP_TAG) and not why), None)
+    if old and res["measures"]:
+        mine = res["measures"]["wall"]["median"][UNSLOTH]
+        out += ["", f"The `{OLD_LOOP_TAG}` arm is Unsloth in the shared loop of our older rows, one draw: {_f(old.get('s_per_step_median_11plus'), 3)} s a step, against {mine:.3f} s in its own trainer."]
+    decided = [f"- {tag}: graphs {g.get('phase')}, {g.get('why') or 'no reason recorded'}" for _, side, tag, r, _ in arms if side == UNSLOTH
+               for g in [_as_dict(_as_dict(r.get("unsloth_state")).get("block_graphs"))] if g]
+    out += ["", "Unsloth's own reason for its graph state at the end of each arm:", *(decided or ["- none"])]
+    notes = [f"- {side}/{tag}: {ln}" for _, side, tag, r, _ in arms if side == UNSLOTH for ln in r.get("_log") or []]
+    out += ["", "Unsloth's own lines on its compile cache, kept layers and graphs (reported, never judged):", *(notes or ["- none"])]
     out += ["", "| prediction | reads | evidence |", "|---|---|---|"] + [f"| {p} | **{v}** | {e} |" for p, v, e in predictions(T, d, res)]
     return "\n".join(out)
 
@@ -672,7 +866,7 @@ def main(argv=None) -> int:
     for name in ("families", "e4b-sha", "gnf4-sha", "unsloth", "zoo", "e4b-env", "extra-env"):
         c.add_argument("--" + name, default="")
     c.add_argument("--staged", default=None)
-    sub.add_parser("pip-args").add_argument("kind", choices=("stack", "release", "proof"))
+    sub.add_parser("pip-args").add_argument("kind", choices=("stack", "release", "proof", "unsloth"))
     sub.add_parser("tripwire").add_argument("versions_txt")
     sub.add_parser("knob-env")
     sub.add_parser("drive-env")

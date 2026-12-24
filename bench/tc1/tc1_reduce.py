@@ -1132,6 +1132,7 @@ EXPECTED[POS79_FAM] = [("e4b", "fused_attn4_m_fd"), ("unsloth", "ckpt_unsloth_m_
 # card_clock.py, before install and per draw. The pins are the kit's (tc1_run.sh's POS80_* and these must agree; the tests hold them equal).
 POS80_FAM = "qwen3pos80"
 OWN_ENGAGEMENT_FAMS = {POS80_FAM}     # families whose own predicates read Unsloth's engagement in place of F15 v1 (bench/tc1/pos85.py adds its own)
+UNCOUNTED_FAMS = set()                # families whose Unsloth arm carries no counter, because one would change the run; their own predicates prove engagement (pos85.py)
 POS80_E4B_SHA = "605d21e67958fa94d5e73fc3a95ffcb5c8eae02d"     # v0.58.1's peeled tag commit (venv-e4b's git install; no arm uses it)
 POS80_GNF4_SHA = "30adb1bfa76f95f9ce4a4c29734b8f36de907eca"    # v0.51.0's peeled tag commit
 POS80_PINS = {"experts4bit-qlora": "0.58.1", "grouped-nf4-gemm": "0.51.0", "unsloth": "2026.10.8", "unsloth_zoo": "2026.10.8"}
@@ -4698,7 +4699,7 @@ def validity(fam, r, tokens_sha, e4b_trainable, n_steps, matched=False, ref_step
         c = r.get("census", {}) or {}
         if c.get("Params4bit_expert_stacks", 0) < 2 * L:
             why.append(f"Params4bit expert stacks {c.get('Params4bit_expert_stacks')} < 2*{L}")
-        if r.get("experts_forward_calls_per_step_min", 0) < L * A:
+        if fam not in UNCOUNTED_FAMS and r.get("experts_forward_calls_per_step_min", 0) < L * A:
             why.append(f"experts forward calls/step min {r.get('experts_forward_calls_per_step_min')} < {L}*accum {A}")
         b = r.get("unsloth_bnb4bit_modules")
         nb = b.get("n_bnb4bit_unwrapped") if isinstance(b, dict) else None

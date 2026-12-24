@@ -1,12 +1,14 @@
 """TC1 amendment 85 (qwen3pos85): the current releases of both frameworks at TC1's field recipe.
 
 The fixtures are amendment 80's committed receipts (tc1-5090-pos80: a real box, real arms, real profiles), renamed to this family and its
-pins. What the new releases would record and no box has recorded yet is written here: Unsloth's launch counts, its varying expert forwards,
-and the step stamps. The expected launch counts are typed by hand from amendment 85's text, never computed by the code under test. The
-box-side pieces are cut from tc1_run.sh and run under bash with stubs, so no GPU, network or model is needed.
+pins and cut to the fields that tc1_trainer_arm.py writes. What the new releases would record and no box has recorded yet is written here:
+Unsloth's launch counts, the layers it keeps, its cache and graph state, and the step stamps. The expected launch counts are typed by hand
+from amendment 85's text, never computed by the code under test. The box-side pieces are cut from tc1_run.sh and run under bash with stubs,
+so no GPU, network or model is needed.
 """
 from __future__ import annotations
 
+import ast
 import copy
 import hashlib
 import importlib.util
@@ -42,44 +44,88 @@ E4B_SHA, GNF4_SHA, STACK = K.E4B_SHA, K.GNF4_SHA, K.STACK
 PIN_ARGS = " ".join(f"{k}=={v}" for k, v in K.PINS.items())
 OURS = " ".join(PIN_ARGS.split()[:2])
 ED, ED2, UV, UV2 = ("e4b", "fused_attn4_m_fd"), ("e4b", "fused_attn4_m_fd_d2"), ("unsloth", "ckpt_unsloth_m_fv"), ("unsloth", "ckpt_unsloth_m_fv_d2")
-DRAWS = [ED, UV, UV2, ED2]
-GATES = [("e4b", "fused_attn4_m_fd_gate"), ("unsloth", "ckpt_unsloth_m_fv_gate")]
-EXTRAS = [("e4b", "fused_attn4_m_fd_s22"), ("unsloth", "ckpt_unsloth_m_fv_s22"), ("unsloth", "ckpt_unsloth_m_fv_keep0")]
-#: steps 23, 24, 25 of every Unsloth fixture arm, their sum (898) and what the source says they launch: 2 x 898 + 6 x 192, 4 x 898 + 12 x 192, 12 x 192
-F_WINDOW = (300, 288, 310)
+EP, EP2, UP, UP2 = ("e4b", "fused_attn4_m_fd_prof"), ("e4b", "fused_attn4_m_fd_prof_d2"), ("unsloth", "ckpt_unsloth_m_fv_prof"), ("unsloth", "ckpt_unsloth_m_fv_prof_d2")
+GATES, REST = [EP, UP], [ED, UV, UV2, ED2, UP2, EP2]
+JUDGED = GATES + REST
+ES, US, KEEP0, OLD = ("e4b", "fused_attn4_m_fd_s27"), ("unsloth", "ckpt_unsloth_m_fv_s27"), ("unsloth", "ckpt_unsloth_m_fv_keep0"), ("unsloth", "ckpt_unsloth_m_fv_oldloop")
+EXTRAS = [ES, US, KEEP0, OLD]
+UNS_JUDGED = [UP, UV, UV2, UP2]
+#: the layers kept in each micro-batch of steps 28, 29 and 30 of every Unsloth fixture arm, the F they give (384 less their sum), and what the
+#: source says those launch: 2 x 898 + 6 x 192, 4 x 898 + 12 x 192, 12 x 192
+KEPT_WINDOW = [[21, 21, 21, 21], [24, 24, 24, 24], [18, 18, 19, 19]]
+F_WINDOW = [300, 288, 310]
 LAUNCHES = {"_nf4_grouped_kernel": 2948, "_grouped_gemm_kernel": 5896, "_grouped_wgrad_kernel": 2304}
-OVER_CAP = [6, 18, 22, 27, 32, 36, 38, 40, 52, 54, 58]
+#: the registered rows end to end: the tokens of each micro-batch, four to a step
+PACKED = [127, 254, 482, 151, 451, 613, 245, 123, 431, 129, 461, 182, 420, 310, 187, 411, 404, 242, 536, 369, 125, 255, 603, 686, 198, 742, 520, 144, 256, 203, 448, 225,
+          441, 266, 605, 211, 141, 579, 305, 289, 840, 205, 131, 271, 368, 348, 476, 398, 401, 237, 502, 345, 847, 194, 174, 423, 244, 143, 469, 589, 172, 234, 435, 338,
+          530, 368, 499, 424, 615, 451, 661, 395, 358, 434, 656, 429, 683, 543, 463, 365, 311, 747, 465, 340, 450, 788, 545, 129, 361, 228, 321, 661, 255, 482, 217, 197,
+          361, 484, 425, 245, 278, 377, 193, 502, 1064, 340, 324, 530, 410, 386, 165, 255, 451, 490, 485, 390, 272, 516, 609, 464, 188, 453, 428, 673, 277, 751, 536, 624,
+          138, 456, 332, 275, 415, 336, 168, 446, 539, 546, 567, 473, 636, 338, 462, 415, 312, 259, 538, 421, 144, 636, 245, 231, 699, 218, 230, 175, 212, 237, 692, 442,
+          766, 289, 133, 349, 132, 498, 369, 300, 641, 469, 332, 220, 497, 140, 313, 181, 157, 263, 336, 546, 446, 374, 429, 643, 591, 517, 526, 260, 583, 411, 165, 719,
+          542, 199, 368, 413, 327, 591, 272, 692, 171, 506, 144, 542, 461, 608, 320, 259, 293, 998, 254, 607, 275, 718, 636, 609, 378, 747, 134, 293, 294, 501, 559, 349,
+          165, 265, 230, 653, 476, 868, 398, 182, 565, 292, 313, 309, 136, 466, 262, 143]
+PACKED = [PACKED[i:i + 4] for i in range(0, 240, 4)]
 T0 = 1798200000
+WHY_OFF = "graphs save too little here"
+
+
+def _cell_keys():
+    """The fields tc1_trainer_arm.py writes, read from its source: the receipt's dict, the hook's block and the phase clock's."""
+    tree = ast.parse((TC1 / "tc1_trainer_arm.py").read_text())
+    cell = next(n.value for n in ast.walk(tree) if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "cell" and isinstance(n.value, ast.Dict))
+    return {k.value for k in cell.keys if k is not None} | {"arm_hook", "phase_seconds", "phase_budget_s", "prologue_s", "prologue_unattributed_s"}
+
+
+CELL = _cell_keys()
 
 
 # ------------------------------------------------------------------ a run directory, from amendment 80's receipts
 def _sync(fam_arm, r, prof):
-    """The receipt's profile block is the file's summary, as the arm writes both."""
-    r["profile"] = {**prof["summary"], "path": f"qwen3pos85_{fam_arm}_profile.json", "top_device": prof["top_device"][:40], "top_cpu": prof["top_cpu"][:40]}
+    """The receipt's profile block is the file's summary, as the arm writes both. A timed arm has neither."""
+    if prof is not None:
+        r["profile"] = {**prof["summary"], "path": f"qwen3pos85_{fam_arm}_profile.json", "top_device": prof["top_device"][:40], "top_cpu": prof["top_cpu"][:40]}
 
 
-def _arm(side, tag, *, keep=True):
-    """(receipt, profile) of one arm."""
+def _new_fields(side, r, *, keep, graphs):
+    """What the new arm records and amendment 80's did not."""
+    padded = [[2 * n for n in s] for s in r["microbatch_padded_len"]]
+    slots = padded if side == "e4b" else PACKED
+    new = {"arm_file": {"name": "tc1_trainer_arm.py", "sha256": hashlib.sha256((TC1 / "tc1_trainer_arm.py").read_bytes()).hexdigest(),
+                        "tc1_arm_sha256": hashlib.sha256((TC1 / "tc1_arm.py").read_bytes()).hexdigest()},
+           "forwards_per_step": [4] * 60, "extra_forwards_per_step": [0] * 60, "positions_per_step": [sum(s) for s in slots], "slots_per_forward": copy.deepcopy(slots),
+           "trained_tokens_per_step": [sum(s) - 8 for s in PACKED], "packed_forwards_per_step": [0 if side == "e4b" else 4] * 60, "wrong_batches": [], "n_wrong_batches": 0,
+           "other_optimizer_steps": 0, "layers_kept_per_forward": None, "unsloth_state": None, "loop": {"loop": "plain"}, "peak_is_from_training": True, "counter_note": None}
+    if side == "unsloth":
+        kept = [[0] * 4] + [[22] * 4 for _ in range(59)] if keep else [[0] * 4 for _ in range(60)]
+        if keep:
+            kept[26], kept[27:30] = [0, 22, 22, 22], copy.deepcopy(KEPT_WINDOW)
+        steps = [{"cache_hits": 90 * i, "cache_misses": 7, "cache_held": 30, "graphs": "probe" if i < 3 else graphs} for i in range(60)]
+        new.update(layers_kept_per_forward=kept, counter_note="not counted", moe_backend_selected="grouped_mm",
+                   unsloth_state={"layers_retry_rule": True, "weight_cache": {"hits": 90 * 59}, "block_graphs": {"phase": graphs, "why": WHY_OFF if graphs == "off" else None}, "steps": steps},
+                   loop={"loop": "trainer", "trainer_class": "unsloth.trainer.SFTTrainer", "callbacks": ["transformers.trainer_callback.DefaultFlowCallback", "unsloth.x.Y"]},
+                   kernel_counter_key=None, kernel_calls_per_step=None, kernel_calls_per_step_min=None, kernel_calls_all=None)
+    return new
+
+
+def _arm(side, tag, *, keep=True, graphs="off"):
+    """(receipt, profile) of one arm. The profile is None for a timed one."""
     src = "fused_attn4_m_fd" if side == "e4b" else "ckpt_unsloth_m_fv"
     src += "_d2" if tag.endswith("_d2") else ""
     r = json.loads((P80 / "public" / f"qwen3pos80_{side}_{src}.json").read_text())
     prof = json.loads((P80 / "tc1" / f"qwen3pos80_{side}_{src}_profile.json").read_text())
-    n = 28 if tag.endswith("_gate") else 22 if tag.endswith("_s22") else 60
-    warm, steps = (21, 1) if tag.endswith("_s22") else (22, 3)
-    r.update(fam="qwen3pos85", tag=tag, steps=n, profile_steps=steps, profile_warm=warm)
-    r["env"].update({**K.PINS, "torch": K.TORCH, **{k: STACK[k] for k in ("bitsandbytes", "peft", "transformers", "triton")}})
+    warm, steps = (26, 1) if tag.endswith("_s27") else (27, 3) if "_prof" in tag else (0, 0)
+    r["env"].update({**K.PINS, "torch": K.TORCH, **{k: STACK[k] for k in K.STACK_ASSERTED}, "unsloth_env": {"UNSLOTH_ENABLE_LOGGING": "1"}})
     if side == "unsloth":
-        F = [432] + [384 if i + 1 in OVER_CAP or not keep else 296 for i in range(1, 60)]
-        if keep:
-            F[22:25] = F_WINDOW
-        r["kernel_calls_per_step"] = F
-        r["kernel_calls_all"] = [dict(c, moe_bnb4bit_backend=f, unsloth_grouped_mm=f, experts_forward=f) for c, f in zip(r["kernel_calls_all"], F)]
-        r["kernel_calls_per_step_min"] = r["experts_forward_calls_per_step_min"] = min(F)
-        r["unsloth_backend_calls_per_step_min"].update(unsloth_grouped_mm=min(F), moe_bnb4bit_backend=min(F))
-        if tag.endswith("_keep0"):
-            r["env"]["unsloth_env"]["UNSLOTH_GC_KEEP_LAYERS"] = "0"
-        count = LAUNCHES if keep else {"_nf4_grouped_kernel": 3456, "_grouped_gemm_kernel": 6912, "_grouped_wgrad_kernel": 2304}
-        if steps == 1:                                       # step 22: a micro-batch over the cap takes a path of its own, here an invented count of a real kernel
+        r["unsloth_knobs"].update(moe_backend_requested="default", env_set={})
+    if (side, tag) != OLD:
+        r.update(_new_fields(side, r, keep=keep, graphs=graphs))
+        r = {k: r.get(k) for k in CELL}
+    if tag.endswith("_keep0"):
+        r["env"]["unsloth_env"]["UNSLOTH_GC_KEEP_LAYERS"] = "0"
+    r.update(fam="qwen3pos85", tag=tag, profile_steps=steps, profile_warm=warm)
+    if steps and side == "unsloth":
+        count = LAUNCHES
+        if steps == 1:                                       # step 27: a micro-batch over the cap takes a path of its own, here an invented count of a real kernel
             count = {"_nf4_dequant_kernel": 77, "_grouped_gemm_kernel": 1234}
         rows = [x for x in prof["top_device"] if x["name"] not in (*LAUNCHES, "_nf4_dequant_kernel")]
         prof["top_device"] = [dict(name=k, family="fused_kernel", device=True, count=c, self_cpu_ms=0.0, self_device_ms=900.0) for k, c in count.items()] + rows
@@ -87,28 +133,28 @@ def _arm(side, tag, *, keep=True):
         if x["name"].startswith("Optimizer.step#"):
             x["count"] = steps
     prof["summary"]["profiled_steps"] = steps
-    for key in ("losses", "step_ms", "kernel_calls_per_step", "kernel_calls_all", "microbatch_padded_len", "lr_per_step", "tokens_per_step", "lora_loop_share",
-                "tokens_padded_per_step"):
-        r[key] = r[key][:n]
-    r["eval_curve"] = [e for e in r["eval_curve"] if e["step"] <= n]
     t, edges = T0 + 0.5, []
     for i, ms in enumerate(r["step_ms"]):
         edges.append({"i": i, "t": round(t, 3)})
-        t += ms / 1000 + 0.02 + (6 if (i + 1) % 20 == 0 else 0)
-    edges.append({"i": n, "t": round(t, 3)})
+        t += ms / 1000 + 0.02
+    edges.append({"i": 60, "t": round(t, 3)})
     r["arm_hook"] = {"spec": "card_clock_timed:make", "file": "card_clock_timed.py", "sha256": hashlib.sha256((COMMON / "card_clock_timed.py").read_bytes()).hexdigest(),
-                     "phases": ["step_edge", "record"], "calls": {"step_edge": n + 1, "record": 1}, "seconds": {"step_edge": 0.0002},
+                     "phases": ["step_edge", "record"], "calls": {"step_edge": 61, "record": 1}, "seconds": {"step_edge": 0.0002},
                      "record": {"card_clock_timed": 1, "edges": edges}}
+    r["profile"], prof = None, prof if steps else None
     _sync(f"{side}_{tag}", r, prof)
     return r, prof
 
 
-def _put(d, r, prof, mhz=2880, mask=0):
+def _put(d, r, prof, mhz=2880, mask=0, first=None):
+    """``first``: the clock while the first step runs, when it differs."""
     base = f"qwen3pos85_{r['framework']}_{r['tag']}"
     (d / f"{base}.json").write_text(json.dumps(r))
-    (d / f"{base}_profile.json").write_text(json.dumps(prof))
-    end = int(r["arm_hook"]["record"]["edges"][-1]["t"]) + 5 if "arm_hook" in r else T0 + 300
-    (d / f"gpuclk_{base}.txt").write_text("".join(f"{s} {mhz}, 14001, 50, 0x{mask:016x}\n" for s in range(T0 - 5, end)))
+    if prof is not None:
+        (d / f"{base}_profile.json").write_text(json.dumps(prof))
+    edges = r["arm_hook"]["record"]["edges"] if r.get("arm_hook") else [{"t": T0}, {"t": T0 + 5}, {"t": T0 + 300}]
+    end, second = int(edges[-1]["t"]) + 5, edges[1]["t"]
+    (d / f"gpuclk_{base}.txt").write_text("".join(f"{s} {first if first and s < second else mhz}, 14001, 50, 0x{mask:016x}\n" for s in range(T0 - 5, end)))
 
 
 def _box(d):
@@ -125,13 +171,13 @@ def _box(d):
     (d / "release_proof_pos85_binding.json").write_text("".join(json.dumps(r) + "\n" for r in recs))
     e4b, gnf4 = K.PINS["experts4bit-qlora"], K.PINS["grouped-nf4-gemm"]
     (d / "versions.txt").write_text(f"e4b(t212) {e4b} (PyPI)\ngnf4(t212) {gnf4} (PyPI)\ntorch(e4b-t212) {K.TORCH}\n" +
-                                    "".join(f"{k}(t212) {STACK[k]}\n" for k in ("bitsandbytes", "peft", "accelerate", "transformers", "trl", "triton")))
+                                    "".join(f"{k}(t212) {STACK[k]}\n" for k in ("bitsandbytes", "peft", "accelerate", "transformers", "trl", "triton", "datasets")))
     (d / "box.json").write_text((P80 / "public" / "box.json").read_text())
 
 
 @pytest.fixture(scope="module")
 def arms():
-    return {k: _arm(*k, keep=not k[1].endswith("_keep0")) for k in (*GATES, *DRAWS, *EXTRAS)}
+    return {k: _arm(*k, keep=k != KEEP0) for k in (*JUDGED, *EXTRAS)}
 
 
 @pytest.fixture
@@ -159,6 +205,14 @@ def _score(run):
     return K.score(T, str(run.dir))
 
 
+def _render(run):
+    return K.render(T, str(run.dir))
+
+
+def _predictions(run, res):
+    return {p: v for p, v, _ in K.predictions(T, str(run.dir), res)}
+
+
 def _gpu(x):
     return lambda r, p: p["summary"].update(device_ms=3 * x)
 
@@ -168,10 +222,28 @@ def _wall(x):
 
 
 def _figures(run, gpu, wall):
-    """gpu and wall: two draws a side, (e4b, e4b_d2, unsloth, unsloth_d2)."""
-    for key, g, w in zip((ED, ED2, UV, UV2), gpu, wall):
+    """gpu and wall: two draws a side, (e4b, e4b's second, unsloth, unsloth's second)."""
+    for key, g in zip((EP, EP2, UP, UP2), gpu):
         run.edit(key, _gpu(g))
+    for key, w in zip((ED, ED2, UV, UV2), wall):
         run.edit(key, _wall(w))
+
+
+def _graphs(run, state, keys=UNS_JUDGED, since=3):
+    """Unsloth's recorded graph state from step ``since + 1`` on."""
+    def fn(r, p):
+        for x in r["unsloth_state"]["steps"][since:]:
+            x["graphs"] = state
+        r["unsloth_state"]["block_graphs"].update(phase=state, why=None)
+    for key in keys:
+        run.edit(key, fn)
+
+
+def test_the_fixtures_have_the_fields_the_new_arm_writes_and_the_registered_rows(arms):
+    for key in (*JUDGED, ES, US, KEEP0):
+        assert set(arms[key][0]) == CELL, key
+    assert sum(arms[UV][0]["positions_per_step"]) == 95482 == sum(json.loads((P80 / "public" / "qwen3pos80_e4b_fused_attn4_m_fd.json").read_text())["tokens_per_step"])
+    assert sum(arms[ED][0]["positions_per_step"]) == 129460 and sum(arms[ED][0]["trained_tokens_per_step"]) == 95002
 
 
 # ------------------------------------------------------------------ pins
@@ -180,6 +252,7 @@ def test_every_pinned_digest_is_the_files_and_the_versions_are_the_registered_on
                                for n, folder in (("release_proof", TC1), ("card_clock", COMMON), ("card_clock_timed", COMMON))}
     assert set(K.PINS) == set(K.WHEEL_SHA256) == {"experts4bit-qlora", "grouped-nf4-gemm", "unsloth", "unsloth_zoo"}
     assert all(re.fullmatch(r"[0-9a-f]{64}", x) for x in K.WHEEL_SHA256.values()) and all(re.fullmatch(r"[0-9a-f]{40}", x) for x in (E4B_SHA, GNF4_SHA))
+    assert K.UNSLOTH_EXTRA == "cu130-torch" + K.TORCH.split("+")[0].replace(".", "")
 
 
 def test_the_pins_are_written_nowhere_else_in_the_kits_code():
@@ -187,9 +260,10 @@ def test_the_pins_are_written_nowhere_else_in_the_kits_code():
     code = (TC1 / "pos85.py").read_text()
     for want in (*K.PINS.values(), *K.WHEEL_SHA256.values(), E4B_SHA, GNF4_SHA):
         assert code.count(f'"{want}"') == 1, want
-        for other in ("tc1_drive.sh", "pos85_manifest_template.json"):
+        for other in ("tc1_drive.sh", "tc1_trainer_arm.py", "pos85_manifest_template.json"):
             assert want not in (TC1 / other).read_text(), (other, want)
         assert not [ln for ln in RUN.splitlines() if want in ln and "85" in ln] and want not in Path(__file__).read_text(), want
+    assert K.UNSLOTH_EXTRA not in RUN and "2.14.1" not in "".join(ln for ln in RUN.splitlines() if "85" in ln)
 
 
 GOOD = dict(families="qwen3pos85", e4b_sha=E4B_SHA, gnf4_sha=GNF4_SHA, unsloth=K.PINS["unsloth"], zoo=K.PINS["unsloth_zoo"])
@@ -216,20 +290,40 @@ def test_a_helper_that_is_missing_or_changed_on_the_box_is_refused(tmp_path):
 
 # ------------------------------------------------------------------ Unsloth's engagement
 def test_the_registered_counts_read_engaged_and_the_detail_carries_them(arms):
-    for key in (GATES[1], UV, UV2):
+    for key in (UP, UP2):
         r, prof = copy.deepcopy(arms[key])
         r["_profile_file"] = prof
         v, why, x = K.engagement(T, r)
         assert v == "ENGAGED", why
-        assert x["F"] == [300, 288, 310] and x["P"] == 192 and x["got"] == {**LAUNCHES, "aten::_grouped_mm": 0} == x["want"]
+        assert x["F"] == F_WINDOW and x["P"] == 192 and x["want"] == {**LAUNCHES, "aten::_grouped_mm": 0}
+        assert x["got"] == {**LAUNCHES, "aten::_grouped_mm": "not in the kept rows"}     # amendment 80's list of CPU ops is full, so it can't say zero
 
 
-def test_an_arm_that_keeps_no_layer_has_its_own_exact_counts(arms):
-    """F = 384 on all three steps: 1,152 / 2,304 / 768 a step, amendment 85's worked figures."""
-    r, prof = copy.deepcopy(arms[EXTRAS[2]])
+def _set_counts(p, counts):
+    for x in p["top_device"]:
+        if x["name"] in counts:
+            x["count"] = counts[x["name"]]
+
+
+@pytest.mark.parametrize("kept, f, a_step", [(0, 384, (1152, 2304, 768)), (48, 192, (768, 1536, 768))])
+def test_no_layer_kept_and_every_layer_kept_have_their_own_exact_counts(arms, kept, f, a_step):
+    """Both ends of the range are healthy: amendment 85's worked figures for F = 384, and for F = 192."""
+    r, prof = copy.deepcopy(arms[UP])
+    r["layers_kept_per_forward"][27:30] = [[kept] * 4 for _ in range(3)]
+    want = {k: 3 * n for k, n in zip(LAUNCHES, a_step)}
+    _set_counts(prof, want)
     r["_profile_file"] = prof
-    assert K.engagement(T, r)[0] == "ENGAGED"
-    assert K.engagement(T, r)[2]["want"] == {"_nf4_grouped_kernel": 3 * 1152, "_grouped_gemm_kernel": 3 * 2304, "_grouped_wgrad_kernel": 3 * 768, "aten::_grouped_mm": 0}
+    v, why, x = K.engagement(T, r)
+    assert v == "ENGAGED" and x["F"] == [f] * 3 and x["want"] == {**want, "aten::_grouped_mm": 0}, why
+
+
+def test_a_micro_batch_of_exactly_the_cap_is_under_it(arms):
+    r, prof = copy.deepcopy(arms[UP])
+    r["_profile_file"] = prof
+    r["slots_per_forward"][28][0] = 1024
+    assert K.engagement(T, r)[0] == "ENGAGED" and K.over_cap(r) == [27]
+    r["slots_per_forward"][28][0] = 1025
+    assert K.engagement(T, r)[0] == "UNREAD" and K.over_cap(r) == [27, 29]
 
 
 def _count(name, change):
@@ -252,70 +346,139 @@ def _drop_kernel(r, p):
     p["top_device"] = [x for x in p["top_device"] if x["name"] != "_nf4_grouped_kernel"]
 
 
+def _to_80(rows):
+    rows += [dict(rows[-1], name=f"other {i}") for i in range(80 - len(rows))]
+
+
 def _drop_from_a_full_list(r, p):
     _drop_kernel(r, p)
-    p["top_device"] += [dict(p["top_device"][-1], name=f"other {i}") for i in range(80 - len(p["top_device"]))]
+    _to_80(p["top_device"])
 
 
 def _torch_op(r, p):
     p["top_cpu"][-1].update(name="aten::_grouped_mm", count=1)
 
 
-def _backend(name, n=1):
-    return lambda r, p: r["kernel_calls_all"][23].update({name: n})
+def _kept(step, layers):
+    return lambda r, p: r["layers_kept_per_forward"].__setitem__(step - 1, layers)
 
 
-def _forwards(step, f):
-    def fn(r, p):
-        r["kernel_calls_per_step"][step - 1] = f
-        r["kernel_calls_all"][step - 1].update(moe_bnb4bit_backend=f, unsloth_grouped_mm=f)
-    return fn
-
-
-def _heavy(r, p):
-    r["microbatch_padded_len"][23][0] = 513             # 2 rows x 513 tokens = 1,026 slots
-
-
-MISMATCH = {"one launch more of each": _count("_nf4_grouped_kernel", lambda c: c + 1), "one fewer weight gradient": _count("_grouped_wgrad_kernel", lambda c: c - 1),
+MISMATCH = {"one launch more of one kernel": _count("_nf4_grouped_kernel", lambda c: c + 1), "one fewer weight gradient": _count("_grouped_wgrad_kernel", lambda c: c - 1),
             "twice the launches": _all_kernels(2), "half of them bypassed": _all_kernels(0.5), "the kernel is absent from a short list": _drop_kernel, "the torch op ran": _torch_op,
-            "one more forward than launches": _forwards(24, 289), "fewer forwards than layers": _forwards(23, 191), "more than every layer twice": _forwards(25, 385),
-            "the per-expert loop ran": _backend("unsloth_loop"), "the manual fallback ran": _backend("manual_grouped_mm"), "torch's grouped product ran": _backend("torch_grouped_mm"),
-            "a forward left the grouped backend": _backend("unsloth_grouped_mm", 287)}
-UNREAD = {"the kernel is cut from a full list": _drop_from_a_full_list, "a profiled step is over the slot cap": _heavy,
-          "no forward counts": lambda r, p: r.update(kernel_calls_per_step=None), "another counter": lambda r, p: r.update(kernel_counter_key="experts_forward"),
-          "a boolean count": _count("_nf4_grouped_kernel", lambda c: True), "no lengths": lambda r, p: r.update(microbatch_padded_len=None)}
+            "one kept layer less than the launches show": _kept(29, [24, 24, 24, 23]), "one more": _kept(28, [21, 21, 21, 22])}
+UNREAD = {"the kernel is cut from a full list": _drop_from_a_full_list, "a profiled step is over the slot cap": lambda r, p: r["slots_per_forward"][28].__setitem__(0, 1026),
+          "no record of kept layers": lambda r, p: r.update(layers_kept_per_forward=None), "a forward too many": _kept(29, [24, 24, 24, 24, 24]), "a forward that did not end": _kept(29, [24, 24, None, 24]),
+          "more layers than the model has": _kept(29, [24, 24, 24, 49]), "a boolean count": _count("_nf4_grouped_kernel", lambda c: True), "no slots": lambda r, p: r.update(slots_per_forward=None)}
 
 
 @pytest.mark.parametrize("name", sorted(MISMATCH))
 def test_every_count_off_the_source_is_a_mismatch_and_ends_without_an_answer(run, name):
-    run.edit(UV, MISMATCH[name])
-    v, why, x = K.engagement(T, K.load_arm(str(run.dir), *UV))
+    run.edit(UP2, MISMATCH[name])
+    v, why, x = K.engagement(T, K.load_arm(str(run.dir), *UP2))
     assert v == "MISMATCH" and x["got"], why
     res = _score(run)
     assert res["verdict"] == "NOT_READ" and any("engagement MISMATCH" in w for w in res["why"])
-    text = K.render(T, str(run.dir))
-    assert "gave no valid reading. No side is named, and no ratio is given." in text and not re.search(r"\d+\.\d+x", text)
+    text = _render(run)
+    assert "gave no valid reading, for the reasons listed. No side is named, and no ratio is given." in text and not re.search(r"\d+\.\d+x", text)
     assert f"_grouped_gemm_kernel {x['got']['_grouped_gemm_kernel']}" in text           # the counts are published
-    assert dict((p, v) for p, v, _ in K.predictions(T, str(run.dir), res))["P239"] == "FALSIFIED"
+    assert _predictions(run, res) == {"P239": "FALSIFIED", "P240": "UNTESTED", "P241": "UNTESTED"}
 
 
 @pytest.mark.parametrize("name", sorted(UNREAD))
 def test_a_count_that_cannot_be_read_is_unread_and_never_a_mismatch(run, name):
-    run.edit(UV, UNREAD[name])
-    assert K.engagement(T, K.load_arm(str(run.dir), *UV))[0] == "UNREAD"
+    run.edit(UP2, UNREAD[name])
+    assert K.engagement(T, K.load_arm(str(run.dir), *UP2))[0] == "UNREAD"
     res = _score(run)
-    assert res["verdict"] == "NOT_READ"
-    assert dict((p, v) for p, v, _ in K.predictions(T, str(run.dir), res))["P239"] == "UNTESTED"
+    assert res["verdict"] == "NOT_READ" and _predictions(run, res)["P239"] == "UNTESTED"
+
+
+def test_the_torch_op_reads_zero_only_from_a_list_that_was_not_cut(run):
+    assert _score(run)["verdict"] == "READ" and "aten::_grouped_mm not in the kept rows |" in _render(run)
+    run.edit(UP, lambda r, p: p.update(top_cpu=p["top_cpu"][:79]))
+    run.edit(US, lambda r, p: p.update(top_cpu=p["top_cpu"][:79]))
+    assert K.engagement(T, K.load_arm(str(run.dir), *UP))[2]["got"]["aten::_grouped_mm"] == 0
+    text = _render(run)
+    assert all("aten::_grouped_mm 0 |" in next(ln for ln in text.splitlines() if ln.startswith(f"| {tag} | {steps} |")) for tag, steps in ((UP[1], "28 to 30"), (US[1], "27 to 27")))
+
+
+# ------------------------------------------------------------------ Unsloth's graphs
+def test_with_graphs_on_in_every_draw_its_state_is_the_proof_and_the_launches_are_only_reported(run):
+    _graphs(run, "on")
+    run.edit(UP, _count("_nf4_grouped_kernel", lambda c: c + 1))                         # no formula holds here
+    res = _score(run)
+    assert res["verdict"] == "READ" and res["graphs"] == "on", res["why"]
+    assert K.engagement(T, K.load_arm(str(run.dir), *UP))[0] == "REPLAYED" and _predictions(run, res)["P239"] == "UNTESTED"
+    text = _render(run)
+    assert "It ran them in every draw here." in text and "Unsloth's own state is the proof of its fast path" in text and "The kernel counts prove" not in text
+    row = next(ln for ln in text.splitlines() if ln.startswith("| ckpt_unsloth_m_fv_prof | 28 to 30 |"))
+    assert "_nf4_grouped_kernel 2949" in row and row.endswith("| none |")
+
+
+def test_with_graphs_on_the_kept_layers_and_the_cache_are_reported_and_not_required(run):
+    """A replayed graph never asks the cache, and may take the memory that kept layers would use."""
+    _graphs(run, "on")
+    for key in UNS_JUDGED:
+        run.edit(key, lambda r, p: (UNSLOTH_FAULTS["a cache that stopped after the first ten steps"][0](r, p), UNSLOTH_FAULTS["no layer kept"][0](r, p)))
+    res = _score(run)
+    assert res["verdict"] == "READ", res["why"]
+    assert "| unsloth/ckpt_unsloth_m_fv | timed | yes | - | 1.3303 | 0 | 0 | on |" in _render(run)
+
+
+@pytest.mark.parametrize("counts, ok", [({"_nf4_grouped_kernel": 2304}, True), ({"_nf4_grouped_kernel": 2303}, False), ({"_nf4_grouped_kernel": 3456}, True), ({"_nf4_grouped_kernel": 3457}, False),
+                                        ({"_grouped_wgrad_kernel": 2303}, False), ({"_grouped_gemm_kernel": 4607}, False)])
+def test_replayed_kernels_the_profiler_did_not_see_leave_only_the_wall_time(run, counts, ok):
+    """4P to 6P base launches a step, 12 x 192 to 18 x 192 over three, is all that any number of kept layers allows."""
+    _graphs(run, "on")
+    run.edit(UP2, lambda r, p: _set_counts(p, counts))
+    res = _score(run)
+    assert res["verdict"] == ("READ" if ok else "WALL_ONLY"), res["why"]
+    if not ok:
+        assert set(res["measures"]) == {"wall"} and res["headline"] is None and "launched" in res["why"][0]
+        said = K.sentences(res)
+        assert len(said) == 1 and "no side is named, because only the wall time could be read" in said[0] and "The GPU time could not be read." in said[0]
+        assert not re.search(r"\d+\.\d+x", said[0]) and "| GPU ms a step, steps 28 to 30 | unread | unread |" in _render(run)
+        assert _predictions(run, res) == {"P239": "UNTESTED", "P240": "UNTESTED", "P241": "HELD"}
+
+
+@pytest.mark.parametrize("keys, since", [([UV2], 3), ([UP], 3), ([UP, UP2], 3), (UNS_JUDGED, 20)], ids=["one timed draw", "one profiled draw", "both profiled draws", "every draw from step 21"])
+def test_draws_in_different_graph_states_are_listed_apart_and_never_averaged(run, keys, since):
+    _graphs(run, "on", keys, since)
+    if since == 20:                                                                      # changed within the judged steps
+        assert K.graph_state(K.load_arm(str(run.dir), *UV)) == "changed"
+    res = _score(run)
+    assert res["verdict"] == "STATES_DIFFER" and not res["measures"] and res["headline"] is None and res["graphs"] is None, res["why"]
+    said = K.sentences(res)
+    assert len(said) == 1 and "no average, side or ratio" in said[0]
+    text = _render(run)
+    assert not re.search(r"\d+\.\d+x", text) and "spread e4b" not in text and "| 1.3303 |" in text        # each draw's own figure stays
+    assert set(_predictions(run, res).values()) <= {"UNTESTED", "HELD"} and _predictions(run, res)["P241"] == "UNTESTED"
+
+
+def test_a_draw_that_was_still_deciding_replayed_nothing_and_an_unknown_state_is_unread(arms):
+    r = copy.deepcopy(arms[UV][0])
+    for x in r["unsloth_state"]["steps"]:
+        x["graphs"] = "probe"
+    assert K.graph_state(r) == "off"
+    r["unsloth_state"]["steps"][40]["graphs"] = None
+    assert K.graph_state(r) is None and K.graph_state({}) is None and K.graph_state(arms[ED][0]) is None
 
 
 # ------------------------------------------------------------------ the rule
 def test_a_whole_run_reads_and_the_general_predicates_pass_every_arm(run):
     res = _score(run)
     assert res["verdict"] == "READ", res["why"]
-    assert res["gate"] and [x["why"] for x in res["rows"]] == [[]] * 4
+    assert res["gate"] and [x["why"] for x in res["rows"]] == [[]] * 8 and {(x["side"], x["tag"]) for x in res["rows"]} == set(JUDGED)
     assert res["measures"]["gpu"]["draws"]["e4b"][0] == pytest.approx(5715.8 / 3) and res["measures"]["wall"]["draws"]["unsloth"][0] == 1.3303
-    assert res["headline"] == "unsloth"
-    assert {p: v for p, v, _ in K.predictions(T, str(run.dir), res)} == {"P239": "HELD", "P240": "HELD", "P241": "HELD"}
+    assert res["headline"] == "unsloth" and _predictions(run, res) == {"P239": "HELD", "P240": "HELD", "P241": "HELD"}
+
+
+def test_the_wall_time_is_the_timed_draws_and_the_gpu_time_the_profiled_ones(run):
+    """No judged second comes from an arm that ran the profiler, and no judged GPU time from one that did not."""
+    _figures(run, (1000, 1010, 800, 808), (2.0, 2.02, 1.6, 1.62))
+    for key in (EP, EP2, UP, UP2):
+        run.edit(key, _wall(9.0))
+    m = _score(run)["measures"]
+    assert m["wall"]["draws"] == {"e4b": [2.0, 2.02], "unsloth": [1.6, 1.62]} and m["gpu"]["draws"] == {"e4b": [1000, 1010], "unsloth": [800, 808]}
 
 
 CASES = {   # name: (gpu for A, gpu for B, wall for A, wall for B) -> (gpu state, wall state, is B named)
@@ -347,6 +510,52 @@ def test_every_result_reads_from_both_directions(run, name, b):
         assert f": {slow} took " in text[0]
 
 
+WHERE = (f"On 2026-12-25, on one RTX 5090 ({json.loads((P80 / 'public' / 'box.json').read_text())['cpu']}) and torch {K.TORCH}, at TC1's field recipe, "
+         f"e4b {K.PINS['experts4bit-qlora']} and Unsloth {K.PINS['unsloth']}")
+
+
+@pytest.mark.parametrize("name, b, want", [
+    ("both ahead", "unsloth", ": e4b took 1.25x Unsloth's GPU time a step and 1.25x its wall time. GPU time a step: e4b 1005 ms, Unsloth 804 ms (steps 28 to 30, kernels only). "
+     "Wall time a step: e4b 2.010 s, Unsloth 1.610 s (median of steps 11 to 60)."),
+    ("both ahead", "e4b", ": Unsloth took 1.25x e4b's GPU time a step and 1.25x its wall time. GPU time a step: e4b 804 ms, Unsloth 1005 ms (steps 28 to 30, kernels only). "
+     "Wall time a step: e4b 1.610 s, Unsloth 2.010 s (median of steps 11 to 60)."),
+    ("gpu ahead, wall under the bar the same way", "unsloth", ": e4b took 1.25x Unsloth's GPU time a step and 1.03x its wall time (under our 5 % bar). GPU time a step: e4b 1005 ms, "
+     "Unsloth 804 ms (steps 28 to 30, kernels only). Wall time a step: e4b 2.010 s, Unsloth 1.955 s (median of steps 11 to 60)."),
+    ("gpu ahead, wall under the bar the same way", "e4b", ": Unsloth took 1.25x e4b's GPU time a step and 1.03x its wall time (under our 5 % bar). GPU time a step: e4b 804 ms, "
+     "Unsloth 1005 ms (steps 28 to 30, kernels only). Wall time a step: e4b 1.955 s, Unsloth 2.010 s (median of steps 11 to 60)."),
+    ("gpu one way, wall the other", "unsloth", ": no side is named. GPU time shows a gap over our 5 % bar, wall time a gap over our 5 % bar. GPU time a step: e4b 1005 ms, Unsloth 804 ms "
+     "(steps 28 to 30, kernels only). Wall time a step: e4b 1.610 s, Unsloth 2.010 s (median of steps 11 to 60)."),
+    ("wall draws apart", "e4b", ": no side is named. GPU time shows a gap over our 5 % bar, wall time not stable between a side's own two draws. GPU time a step: e4b 804 ms, Unsloth 1005 ms "
+     "(steps 28 to 30, kernels only). Wall time a step: e4b 1.560 s, Unsloth 2.010 s (median of steps 11 to 60).")])
+def test_the_published_sentence_is_exactly_this(run, name, b, want):
+    ga, gb, wa, wb, *_ = CASES[name]
+    _figures(run, *((*ga, *gb), (*wa, *wb)) if b == "unsloth" else ((*gb, *ga), (*wb, *wa)))
+    res = _score(run)
+    assert K.sentences(res) == [WHERE + want] and f"> {WHERE}{want}" in _render(run)
+
+
+def test_the_conditions_under_the_figures_are_exactly_these(run):
+    assert K.conditions(_score(run)) == [
+        "Each side trained as its user would: Unsloth in its own trainer, e4b in a plain loop, its documented route. Both weight the loss by the step's tokens and clip gradients at 1.0. "
+        "Our older rows did neither, and ran both sides in one shared loop.",
+        "Both sides trained on the same rows in the same order: 95,002 tokens in 60 steps. e4b's batches hold 129,460 positions, with padding, and Unsloth's 95,482. A ratio per trained token "
+        "is therefore the ratio per step.",
+        "Wall time comes from draws that ran no profiler, GPU time from separate profiled draws. The profiled steps hold 100.0% (e4b) and 99.8% (Unsloth) of the mean positions of steps 11 to 60.",
+        "The kernel counts prove Unsloth's fast path on the profiled steps, not on every step.",
+        f"Both sides ran on torch {K.TORCH}. Our older rows ran on 2.12.1, so a change from them is not all Unsloth's.",
+        "Unsloth can run its layers as recorded CUDA graphs. It did not run them here. It decides partly by the steps that are left, so a longer run may differ.",
+        "Unsloth's trainer packs rows by default when a run is set in epochs. A fixed number of steps turns that off. We did not measure it.",
+        "Step 27 holds an Unsloth micro-batch over 1,024 positions, which takes another kernel path. The wall time includes it and the GPU time does not."]
+
+
+def test_the_table_of_measures_has_these_columns_and_rows(run):
+    _figures(run, (1000, 1010, 800, 808), (2.0, 2.02, 1.95, 1.96))
+    text = _render(run)
+    assert f"| measure (torch {K.TORCH}) | e4b draws | Unsloth draws | spread e4b / Unsloth | reads |\n|---|---|---|---|---|\n" in text
+    assert "| GPU ms a step, steps 28 to 30 | 1000.0 / 1010.0 | 800.0 / 808.0 | 1.00% / 1.00% | AHEAD Unsloth |\n" in text
+    assert "| wall s a step, median of 11 to 60 | 2.0000 / 2.0200 | 1.9500 / 1.9600 | 1.00% / 0.51% | NO_DIFFERENCE |\n" in text
+
+
 def test_swapping_the_two_sides_swaps_only_the_names():
     for ga, gb, *_ in CASES.values():
         x, y = K.measure(ga, gb), K.measure(gb, ga)
@@ -357,6 +566,11 @@ def test_swapping_the_two_sides_swaps_only_the_names():
 def test_the_bar_is_five_percent_of_the_slower_side(low, state):
     assert K.measure((1000, 1000), (low, low))["state"] == state
     assert K.measure((low, low), (1000, 1000))["state"] == state
+
+
+@pytest.mark.parametrize("draws, state", [((975, 1025), "AHEAD"), ((974.9, 1025.1), "UNSTABLE")])
+def test_two_draws_exactly_five_percent_apart_are_still_stable(draws, state):
+    assert K.measure(draws, (500, 500))["state"] == state and K.measure((500, 500), draws)["state"] == state
 
 
 def test_a_side_that_reads_ahead_has_both_draws_below_both_of_the_others():
@@ -375,22 +589,30 @@ def test_a_side_that_reads_ahead_has_both_draws_below_both_of_the_others():
 
 @pytest.mark.parametrize("better", ["e4b", "unsloth"])
 def test_a_quality_gap_names_no_side_whichever_is_better(run, better):
-    for key in (ED, ED2) if better == "unsloth" else (UV, UV2):
+    for key in (ED, ED2, EP, EP2) if better == "unsloth" else (UV, UV2, UP, UP2):
         run.edit(key, lambda r, p: r.update(eval_loss_final=r["eval_loss_final"] + 0.02))
     res = _score(run)
     assert res["verdict"] == "QUALITY_DIFFERS" and res["headline"] is None
-    assert "so no side is named" in K.sentences(res)[0] and not re.search(r"\d+\.\d+x", " ".join(K.sentences(res)))
+    assert "so no side is named" in K.sentences(res)[0] and not re.search(r"\d+\.\d+x", _render(run))
 
 
-def test_forwards_that_differ_between_two_draws_are_reported_and_not_void(run):
+@pytest.mark.parametrize("gap, verdict", [(0.0078125, "READ"), (0.01, "READ"), (0.0100001, "QUALITY_DIFFERS")])
+def test_the_held_out_bar_lets_exactly_its_own_figure_pass(run, monkeypatch, gap, verdict):
+    monkeypatch.setattr(K, "HELDOUT_MAX", 0.0078125 if gap == 0.0078125 else 0.01)       # a power of two is exact in floating point, 0.01 is held to its nearest
+    for key in JUDGED:
+        run.edit(key, lambda r, p, k=key: r.update(eval_loss_final=gap if k[0] == "e4b" else 0.0))
+    assert _score(run)["verdict"] == verdict
+
+
+def test_kept_layers_that_differ_between_two_draws_are_reported_and_not_void(run):
     def fn(r, p):
-        _forwards(23, 310)(r, p)
+        _kept(28, [19, 19, 18, 18])(r, p)                                                # 74 kept: ten forwards more
         for name, add in (("_nf4_grouped_kernel", 20), ("_grouped_gemm_kernel", 40)):
             _count(name, lambda c, a=add: c + a)(r, p)
-    run.edit(UV2, fn)
+    run.edit(UP2, fn)
     res = _score(run)
     assert res["verdict"] == "READ", res["why"]
-    assert "| ckpt_unsloth_m_fv | 23 to 25 | 300/288/310 |" in K.render(T, str(run.dir)) and "| ckpt_unsloth_m_fv_d2 | 23 to 25 | 310/288/310 |" in K.render(T, str(run.dir))
+    assert "| ckpt_unsloth_m_fv_prof | 28 to 30 | 300/288/310 |" in _render(run) and "| ckpt_unsloth_m_fv_prof_d2 | 28 to 30 | 310/288/310 |" in _render(run)
 
 
 def _pop(*keys):
@@ -403,31 +625,96 @@ def _pop(*keys):
 DRAW_FAULTS = {
     "an arm that ran out of memory": (lambda r, p: r.update(status="oom", reason="OOM at step 9"), "did not finish"),
     "frozen weights changed": (lambda r, p: r.update(C1_bit_exact=False, status="c1_failed"), "C1 FAILED"),
-    "another torch": (lambda r, p: r["env"].update(torch="2.14.1+cu130"), "torch '2.14.1+cu130', not the pinned"),
+    "another torch": (lambda r, p: r["env"].update(torch="2.12.1+cu130"), "torch '2.12.1+cu130', not the pinned"),
     "another release": (lambda r, p: r["env"].update(unsloth="2026.1.1"), "unsloth '2026.1.1', not the pinned"),
     "another stack": (lambda r, p: r["env"].update(transformers="5.17.0"), "transformers '5.17.0', not the pinned"),
+    "another datasets": (lambda r, p: r["env"].update(datasets="4.0.0"), "datasets '4.0.0', not the pinned"),
     "a setting in the arm's environment": (lambda r, p: r["env"]["unsloth_env"].update(UNSLOTH_MOE_NF4_AUTOTUNE="1"), "UNSLOTH_MOE_NF4_AUTOTUNE"),
     "no stamps": (_pop("arm_hook"), "step stamps"),
     "another hook": (lambda r, p: r["arm_hook"].update(sha256="0" * 64), "step stamps"),
     "a NaN wall time": (lambda r, p: r.update(s_per_step_median_11plus=float("nan")), "s_per_step_median_11plus nan"),
     "an infinite held-out loss": (lambda r, p: r.update(eval_loss_final=float("inf")), "eval_loss_final inf"),
-    "a NaN GPU time": (lambda r, p: p["summary"].update(device_ms=float("nan")), "GPU time"),
-    "a re-derived GPU time": (lambda r, p: p["summary"].update(device_ms_method="kernels_only_derived"), "GPU time"),
-    "another window": (lambda r, p: r.update(profile_warm=20), "not 3 after 22"),
+    "no peak": (_pop("peak_vram_gb"), "peak_vram_gb None"),
     "a short run": (lambda r, p: r.update(steps=59, losses=r["losses"][:59]), "step count"),
     "other tokens": (lambda r, p: r["tokens"].update(sha256="0" * 64), "tokens sha differs"),
+    "another arm file": (lambda r, p: r["arm_file"].update(sha256="0" * 64), "did not run from this kit's tc1_trainer_arm.py"),
+    "the old arm": (lambda r, p: r["arm_file"].update(name="tc1_arm.py"), "did not run from this kit's tc1_trainer_arm.py"),
+    "another harness under it": (lambda r, p: r["arm_file"].update(tc1_arm_sha256="0" * 64), "did not run from this kit's tc1_trainer_arm.py"),
+    "a row out of order": (lambda r, p: r.update(n_wrong_batches=1), "1 forwards were not the registered rows"),
+    "no word on the rows": (_pop("n_wrong_batches"), "None forwards were not the registered rows"),
+    "a second optimizer": (lambda r, p: r.update(other_optimizer_steps=2), "2 steps of another optimizer"),
+    "no token counts": (_pop("trained_tokens_per_step"), "are unread"),
+    "the other side's loop": (lambda r, p: r["loop"].update(loop="trainer" if r["framework"] == "e4b" else "plain"), "trained in"),
 }
 
 
 @pytest.mark.parametrize("name", sorted(DRAW_FAULTS))
-@pytest.mark.parametrize("key", [ED2, UV2], ids=["e4b", "unsloth"])
+@pytest.mark.parametrize("key", [ED2, UV2, EP2, UP2], ids=["e4b timed", "unsloth timed", "e4b profiled", "unsloth profiled"])
 def test_one_faulty_draw_leaves_the_run_without_a_reading(run, name, key):
     fn, want = DRAW_FAULTS[name]
     run.edit(key, fn)
     res = _score(run)
     assert res["verdict"] == "NOT_READ" and any(want in w for w in res["why"]), res["why"]
     assert res["headline"] is None and not res["measures"]
-    K.render(T, str(run.dir))
+    _render(run)
+
+
+PROFILE_FAULTS = {"a NaN GPU time": (lambda r, p: p["summary"].update(device_ms=float("nan")), "GPU time"),
+                  "a re-derived GPU time": (lambda r, p: p["summary"].update(device_ms_method="kernels_only_derived"), "GPU time"),
+                  "another window": (lambda r, p: r.update(profile_warm=20), "not 3 after 27"),
+                  "a profiled step that was run again": (lambda r, p: r["extra_forwards_per_step"].__setitem__(28, 1), "a profiled step was run again")}
+
+
+@pytest.mark.parametrize("name", sorted(PROFILE_FAULTS))
+@pytest.mark.parametrize("key", [EP2, UP2], ids=["e4b", "unsloth"])
+def test_a_faulty_profile_leaves_the_run_without_a_reading(run, name, key):
+    fn, want = PROFILE_FAULTS[name]
+    run.edit(key, fn)
+    res = _score(run)
+    assert res["verdict"] == "NOT_READ" and any(want in w for w in res["why"]), res["why"]
+
+
+@pytest.mark.parametrize("key", [ED, UV])
+def test_a_timed_draw_that_ran_the_profiler_is_no_timed_draw(run, arms, key):
+    prof = copy.deepcopy(arms[(key[0], key[1] + "_prof")][1])
+    (run.dir / f"qwen3pos85_{'_'.join(key)}_profile.json").write_text(json.dumps(prof))
+    assert any("a timed arm ran under the profiler" in w for w in _score(run)["why"])
+
+
+UNSLOTH_FAULTS = {
+    "a padded micro-batch": (lambda r, p: r["packed_forwards_per_step"].__setitem__(40, 3), "not every micro-batch came without padding"),
+    "a callback of ours": (lambda r, p: r["loop"]["callbacks"].append("tc1_trainer_arm.Watch"), "not all its libraries' own"),
+    "no word on the callbacks": (lambda r, p: r["loop"].pop("callbacks"), "the trainer's callbacks are unread"),
+    "another expert backend": (lambda r, p: r.update(moe_backend_selected="native_torch"), "Unsloth's experts ran on 'native_torch'"),
+    "no layer kept": (lambda r, p: r.update(layers_kept_per_forward=[[0] * 4] * 60), "no layer kept its activations"),
+    "layers kept in the first ten steps only": (lambda r, p: r.update(layers_kept_per_forward=[[22] * 4] * 10 + [[0] * 4] * 50), "no layer kept its activations"),
+    "a cache that never served": (lambda r, p: [x.update(cache_hits=0) for x in r["unsloth_state"]["steps"]], "the decoded-weight cache served nothing"),
+    "a cache that stopped after the first ten steps": (lambda r, p: [x.update(cache_hits=500) for x in r["unsloth_state"]["steps"][9:]], "the decoded-weight cache served nothing"),
+    "no record of its state": (lambda r, p: r.update(unsloth_state=None), "Unsloth's graph state is unread"),
+}
+
+
+@pytest.mark.parametrize("name", sorted(UNSLOTH_FAULTS))
+def test_an_unsloth_draw_that_did_not_run_as_its_user_would_is_not_read(run, name):
+    fn, want = UNSLOTH_FAULTS[name]
+    run.edit(UV2, fn)
+    res = _score(run)
+    assert res["verdict"] == "NOT_READ" and any(want in w for w in res["why"]), res["why"]
+
+
+def test_a_micro_batch_run_again_outside_the_profiled_steps_is_reported_and_not_void(run):
+    def fn(r, p):
+        r["extra_forwards_per_step"][39], r["forwards_per_step"][39], r["packed_forwards_per_step"][39] = 1, 5, 5
+        r["layers_kept_per_forward"][39] = [None, 20, 20, 20, 20]
+    run.edit(UV2, fn)
+    res = _score(run)
+    assert res["verdict"] == "READ", res["why"]
+    assert "- unsloth/ckpt_unsloth_m_fv_d2: 1 micro-batches were run again after an out-of-memory error" in _render(run)
+
+
+def test_draws_that_trained_on_different_numbers_of_tokens_are_not_compared(run):
+    run.edit(UV2, lambda r, p: r["trained_tokens_per_step"].__setitem__(3, 1))
+    assert any("the same number of tokens" in w for w in _score(run)["why"])
 
 
 def test_e4b_without_its_chunked_loss_or_with_a_refusal_is_not_read(run):
@@ -442,8 +729,38 @@ def test_a_slow_slowed_or_unread_card_leaves_the_run_without_a_reading(run, cloc
     assert any(want in w for w in _score(run)["why"])
 
 
+def test_the_first_steps_clock_is_left_out_and_no_other_steps(run, arms):
+    """A first step of 200 s of compilation at an idle clock would else outweigh every other sample."""
+    def slow(r, p):
+        r["step_ms"][0] += 200_000
+        for e in r["arm_hook"]["record"]["edges"][1:]:
+            e["t"] += 200
+    run.edit(UV, slow, first=1500)
+    r = K.load_arm(str(run.dir), *UV)
+    assert r["_clock"]["verdict"] == "PASS" and r["_clock"]["sm_median"] == 2880 and r["_clock"]["whole_log_sm_median"] == 1500
+    assert _score(run)["verdict"] == "READ"
+    run.edit(UV, lambda r, p: None, mhz=1500)
+    assert K.load_arm(str(run.dir), *UV)["_clock"]["verdict"] == "REFUSE"
+
+
+def test_the_profilers_first_step_is_still_left_out_after_the_shift(run):
+    seen = {}
+
+    class Clock:
+        step_windows = staticmethod(K._clock().step_windows)
+
+        @staticmethod
+        def read_draw(path, r, floor):
+            seen.update(r)
+            return {}
+    r = json.loads((run.dir / "qwen3pos85_unsloth_ckpt_unsloth_m_fv_prof.json").read_text())
+    K.read_clock(Clock, "x", r)
+    assert seen["profile_warm"] == 26 and seen["step_ms"] == r["step_ms"][1:] and [e["i"] for e in seen["arm_hook"]["record"]["edges"]] == list(range(60))
+    assert seen["arm_hook"]["record"]["edges"][26]["t"] == r["arm_hook"]["record"]["edges"][27]["t"]
+
+
 def test_a_receipt_or_a_profile_under_another_arms_name_is_refused(run):
-    base = run.dir / "qwen3pos85_unsloth_ckpt_unsloth_m_fv"
+    base = run.dir / "qwen3pos85_unsloth_ckpt_unsloth_m_fv_prof"
     base2 = f"{base}_d2"
     Path(f"{base2}_profile.json").write_text(Path(f"{base}_profile.json").read_text())
     assert any("not this receipt's own" in w for w in _score(run)["why"])
@@ -470,30 +787,46 @@ def test_a_burn_of_another_rule_floor_or_limit_is_no_burn(run, change):
     assert any("no single passing burn" in w for w in _score(run)["why"])
 
 
-def test_a_proof_a_version_and_a_knob_off_the_kit_are_box_failures(run):
+@pytest.mark.parametrize("field, value", [("record_equal", False), ("record", "RECORD differs"), ("first_diff", "x.py"), ("pycache_fresh", False), ("pycache_prefix", "/tmp/tc1-pycache-aaaaaa"),
+                                          ("imports", {"other": "/v"}), ("wheel", "unsloth-2026.1.1-py3-none-any.whl"), ("version", "2026.1.1"), ("sha256", "0" * 64)])
+def test_every_field_of_a_wheels_proof_is_held(run, field, value):
     p = run.dir / "release_proof_pos85_binding.json"
-    p.write_text(p.read_text().replace('"record_equal": true', '"record_equal": false', 1))
+    recs = [json.loads(ln) for ln in p.read_text().splitlines()]
+    next(r for r in recs if r["dist"] == "unsloth")[field] = value
+    p.write_text("".join(json.dumps(r) + "\n" for r in recs))
+    assert K.box_why(str(run.dir))[1] == [f"no single proof that unsloth {K.PINS['unsloth']} on the box is the registered wheel {K.WHEEL_SHA256['unsloth'][:16]}"]
+
+
+def test_a_box_without_its_cpu_is_a_box_failure(run):
+    (run.dir / "box.json").write_text("{}")
+    assert K.box_why(str(run.dir))[1] == ["no host CPU in box.json"]
+
+
+def test_a_version_and_a_knob_off_the_kit_are_box_failures(run):
     v = run.dir / "versions.txt"
     v.write_text(v.read_text().replace(f"triton(t212) {STACK['triton']}", "triton(t212) 0.0.1"))
     s = run.dir / "summary.txt"
     s.write_text(s.read_text().replace("POS85_KNOB_ENV none", "POS85_KNOB_ENV UNSLOTH_MOE_NF4_AUTOTUNE"))
     why = " ".join(K.box_why(str(run.dir))[1])
-    assert f"no single proof that experts4bit-qlora {K.PINS['experts4bit-qlora']}" in why and f"triton(t212) {STACK['triton']}" in why and "POS85_KNOB_ENV" in why
+    assert f"triton(t212) {STACK['triton']}" in why and "POS85_KNOB_ENV" in why
 
 
 # ------------------------------------------------------------------ the gate, and the profiler's own effect
-def test_the_gate_passes_a_whole_run_and_reads_a_short_clock_log_as_no_fault(run):
+def test_the_gate_reads_the_first_profiled_draw_of_each_side_alone(run):
     assert K.gate(T, str(run.dir)) == (True, [])
-    log = run.dir / "gpuclk_qwen3pos85_unsloth_ckpt_unsloth_m_fv_gate.txt"
-    log.write_text("".join(log.read_text().splitlines(True)[:18]))                      # under 20 busy samples: too few to judge
-    assert K.gate(T, str(run.dir))[0]
+    for key in REST:
+        (run.dir / f"qwen3pos85_{'_'.join(key)}.json").unlink()
+    assert K.gate(T, str(run.dir)) == (True, [])
 
 
 @pytest.mark.parametrize("key, fn, clock, want", [
-    (GATES[1], MISMATCH["one launch more of each"], {}, "engagement MISMATCH"), (GATES[1], _pop("arm_hook"), {}, "step stamps"),
-    (GATES[0], DRAW_FAULTS["another release"][0], {}, "not the pinned"), (GATES[0], lambda r, p: None, {"mhz": 2400}, "card REFUSE"),
-    (GATES[1], DRAW_FAULTS["an arm that ran out of memory"][0], {}, "did not finish")])
+    (UP, MISMATCH["one launch more of one kernel"], {}, "engagement MISMATCH"), (UP, _pop("arm_hook"), {}, "step stamps"), (UP, UNSLOTH_FAULTS["no layer kept"][0], {}, "no layer kept"),
+    (EP, DRAW_FAULTS["another release"][0], {}, "not the pinned"), (EP, lambda r, p: None, {"mhz": 2400}, "card REFUSE"),
+    (EP, lambda r, p: r.update(lora_path_loop_steps=[3], lora_loop_share=[0.5] * 60), {}, "per-expert LoRA loop ran"),
+    (EP, lambda r, p: r.update(kernel_calls_per_step_min=383), {}, "kernel calls/step min 383"),
+    (UP, DRAW_FAULTS["an arm that ran out of memory"][0], {}, "did not finish")])
 def test_a_gate_arm_that_fails_stops_the_rule_whatever_the_draws_say(run, key, fn, clock, want):
+    """Either side's: our own fast path has no published reading on this torch, so its engagement is checked here too."""
     run.edit(key, fn, **clock)
     passed, why = K.gate(T, str(run.dir))
     assert not passed and any(want in w for w in why), why
@@ -501,57 +834,68 @@ def test_a_gate_arm_that_fails_stops_the_rule_whatever_the_draws_say(run, key, f
     assert res["verdict"] == "NOT_READ" and res["why"][0].startswith("the gate failed") and not res["measures"]
 
 
-def _stop_after(step):
-    def fn(r, p):
-        for i in range(step, len(r["kernel_calls_per_step"])):
-            r["kernel_calls_per_step"][i] = 384
-            r["kernel_calls_all"][i].update(moe_bnb4bit_backend=384, unsloth_grouped_mm=384)
-    return fn
+def _keeps_nothing_there(r, p):
+    r["layers_kept_per_forward"][27:30] = [[0] * 4 for _ in range(3)]
+    if p is not None:
+        _set_counts(p, {"_nf4_grouped_kernel": 3456, "_grouped_gemm_kernel": 6912, "_grouped_wgrad_kernel": 2304})
 
 
-@pytest.mark.parametrize("key", [GATES[1], UV], ids=["gate", "draw"])
-def test_layers_that_stop_being_kept_after_the_profiler_leave_the_run_without_a_reading(run, key):
-    run.edit(key, _stop_after(25))
+def test_a_profiler_that_switched_the_kept_layers_off_leaves_only_the_wall_time(run):
+    run.edit(UP2, _keeps_nothing_there)
     res = _score(run)
-    assert res["verdict"] == "NOT_READ" and any("the profiler may have switched that off" in w for w in res["why"]), res["why"]
+    assert res["verdict"] == "WALL_ONLY" and "the profiler may have switched that off" in res["why"][0] and set(res["measures"]) == {"wall"}
 
 
-def test_an_arm_that_keeps_no_layer_at_all_is_not_blamed_on_the_profiler(arms):
-    assert K.planner_stopped(arms[EXTRAS[2]][0]) == "" and K.planner_stopped(arms[UV][0]) == ""
+def test_steps_on_which_no_draw_keeps_a_layer_are_not_blamed_on_the_profiler(run):
+    for key in UNS_JUDGED:
+        run.edit(key, _keeps_nothing_there)
+    assert _score(run)["verdict"] == "READ"
 
 
 def test_the_gates_command_prints_one_line_and_an_exit_code(run):
     cmd = [sys.executable, str(TC1 / "pos85.py"), "gate", str(run.dir)]
     p = subprocess.run(cmd, capture_output=True, text=True)
     assert (p.returncode, p.stdout) == (0, "POS85_GATE PASS\n"), p.stderr
-    run.edit(GATES[1], MISMATCH["twice the launches"])
+    run.edit(UP, MISMATCH["twice the launches"])
     p = subprocess.run(cmd, capture_output=True, text=True)
     assert p.returncode == 1 and p.stdout.startswith("POS85_GATE FAIL unsloth: engagement MISMATCH") and p.stdout.count("\n") == 1
 
 
 # ------------------------------------------------------------------ the report
 def test_the_report_carries_every_arm_and_never_ranks_the_peaks(run):
-    text = K.render(T, str(run.dir))
-    for key in (*GATES, *DRAWS, *EXTRAS):
+    text = _render(run)
+    for key in (*JUDGED, *EXTRAS):
         assert f"| {'/'.join(key)} |" in text
-    assert "11 of the 60 steps hold a micro-batch over 1,024 token slots" in text and "6, 18, 22, 27, 32, 36, 38, 40, 52, 54, 58" in text
+    assert ("| arm | use | valid | GPU ms a profiled step | wall s a step | kept layers a micro-batch, from step 11 | cache hits from step 11 | graphs | clock MHz in steps 2 to 60 | "
+            "peak GB | last held-out |") in text
     assert "**Peak memory is reported and not ranked.**" in text and "UNSLOTH_GC_KEEP_LAYERS=0" in text
     for s in K.sentences(_score(run)):
         assert "GB" not in s and "peak" not in s.lower() and "memory" not in s.lower()
-    heavy = next(ln for ln in text.splitlines() if ln.startswith("| ckpt_unsloth_m_fv_s22 | 22 to 22 |"))
-    assert "| 384 | _nf4_dequant_kernel 77, _grouped_gemm_kernel 1234, " in heavy and heavy.endswith("aten::_grouped_mm 0 | none |")
-    assert "| 288 to 384, median 296 | 0 to 96, median 88 | 2880 (PASS) |" in text and "| 384 | 0 | 2880 (PASS) |" in text      # no first step in either
+    heavy = next(ln for ln in text.splitlines() if ln.startswith("| ckpt_unsloth_m_fv_s27 | 27 to 27 |"))
+    assert "| 318 | _nf4_dequant_kernel 77, _grouped_gemm_kernel 1234, " in heavy and heavy.endswith("aten::_grouped_mm not in the kept rows | none |")
+    row = next(ln for ln in text.splitlines() if ln.startswith("| unsloth/ckpt_unsloth_m_fv | timed |"))
+    assert "| yes | - | 1.3303 | 0 to 24, median 22 | 4,500 | off | 2880 (PASS) |" in row
+    assert "| unsloth/ckpt_unsloth_m_fv_keep0 | reported only | yes | - | 1.3303 | 0 | 4,500 | off |" in text
+    assert "is Unsloth in the shared loop of our older rows, one draw: 1.330 s a step, against 1.328 s in its own trainer." in text
+    assert f"- ckpt_unsloth_m_fv: graphs off, {WHY_OFF}" in text
+
+
+def test_a_peak_reached_while_loading_is_marked(run):
+    run.edit(ED, lambda r, p: r.update(peak_is_from_training=False))
+    assert re.search(r"^\| e4b/fused_attn4_m_fd \| timed .* \d+\.\d{3} \(loading\) \|", _render(run), re.M)
 
 
 def test_an_extra_arm_that_fails_or_never_ran_changes_nothing(run):
     want = _score(run)
-    run.edit(EXTRAS[1], _all_kernels(3))
-    run.edit(EXTRAS[2], lambda r, p: r.update(status="oom", reason="OOM"))
-    (run.dir / "qwen3pos85_e4b_fused_attn4_m_fd_s22.json").unlink()
+    run.edit(US, _all_kernels(3))
+    run.edit(KEEP0, lambda r, p: r.update(status="oom", reason="OOM"))
+    (run.dir / "qwen3pos85_e4b_fused_attn4_m_fd_s27.json").unlink()
+    (run.dir / "qwen3pos85_unsloth_ckpt_unsloth_m_fv_oldloop.json").unlink()
     got = _score(run)
     assert (got["verdict"], got["headline"], got["measures"]) == (want["verdict"], want["headline"], want["measures"])
-    text = K.render(T, str(run.dir))
-    assert "unsloth/ckpt_unsloth_m_fv_keep0 (reported only): did not finish (oom)" in text and "e4b/fused_attn4_m_fd_s22 (reported only): did not finish (no receipt)" in text
+    text = _render(run)
+    assert "unsloth/ckpt_unsloth_m_fv_keep0 (reported only): did not finish (oom)" in text and "e4b/fused_attn4_m_fd_s27 (reported only): did not finish (no receipt)" in text
+    assert "shared loop of our older rows, one draw" not in text
 
 
 def test_an_empty_run_still_gives_a_report(tmp_path):
@@ -575,7 +919,7 @@ def _bash(script, cwd, **env):
 
 def _stage(w):
     (w / "logs").mkdir(parents=True, exist_ok=True)
-    for src in (TC1 / "pos85.py", TC1 / "tc1_reduce.py", TC1 / "release_proof.py", COMMON / "card_clock.py", COMMON / "card_clock_timed.py"):
+    for src in (TC1 / "pos85.py", TC1 / "tc1_trainer_arm.py", TC1 / "tc1_arm.py", TC1 / "tc1_reduce.py", TC1 / "release_proof.py", COMMON / "card_clock.py", COMMON / "card_clock_timed.py"):
         (w / src.name).write_bytes(src.read_bytes())
     return w
 
@@ -674,10 +1018,21 @@ def test_the_install_takes_both_of_ours_from_the_index_and_any_failure_leaves_th
     assert ("PROOF fastcheck" in p.stdout) is (fail in ("", "proof"))
 
 
-def test_unsloths_own_install_carries_the_whole_stack():
-    line = next(ln for ln in RUN.splitlines() if ln.startswith('  [ "$FAMILIES" = qwen3pos85 ] && UNS_PINS=('))
-    p = _bash(f"W={TC1}\nFAMILIES=qwen3pos85\nUNS_PINS=()\n{line}\necho \"${{#UNS_PINS[@]}} ${{UNS_PINS[*]}}\"\n", TC1)
-    assert p.stdout.split() == ["7", *(f"{k}=={STACK[k]}" for k in ("bitsandbytes", "peft", "accelerate", "transformers", "trl", "triton", "torchao"))]
+UNSLOTH_INSTALL = _cut("  UNS_PINS=();", "> logs/pip_unsloth.log 2>&1\n")
+
+
+@pytest.mark.parametrize("family", ["qwen3pos85", "qwen3"])
+def test_unsloths_own_install_takes_the_kits_torch_and_stack_and_every_other_family_its_old_one(tmp_path, family):
+    w = _stage(tmp_path / "w")
+    (w / "unslothc==1").write_text("")                                                   # the extra's brackets are no file pattern
+    body = f"{SAY}W={w}\nFAMILIES={family}\nUNS_VER={K.PINS['unsloth']} ZOO_VER={K.PINS['unsloth_zoo']}\nPY_BASE=true PY_UNS=UNS\npip_fresh(){{ :; }}\nperl(){{ shift 2; echo \"CALL $*\" >&3; }}\n"
+    p = _bash(body + "exec 3>calls\n" + UNSLOTH_INSTALL, w)
+    call = (w / "calls").read_text().split()
+    want = [f"unsloth[{K.UNSLOTH_EXTRA}]=={K.PINS['unsloth']}", f"unsloth_zoo=={K.PINS['unsloth_zoo']}", *(f"{k}=={v}" for k, v in STACK.items())]
+    if family == "qwen3":
+        want = [f"unsloth[cu130-torch2121]=={K.PINS['unsloth']}", f"unsloth_zoo=={K.PINS['unsloth_zoo']}"]
+    assert call[call.index("https://download.pytorch.org/whl/cu130") + 1:] == [*want, "datasets", "safetensors", "huggingface_hub>=0.23"], p.stdout + p.stderr
+    assert len(STACK) == 8 and list(STACK) == ["bitsandbytes", "peft", "accelerate", "transformers", "trl", "triton", "datasets", "torchao"]
 
 
 FAMILY = _cut("tc1_pos85_family(){", "free_family $FAM ${MID//\\//--}; }\n")
@@ -701,43 +1056,46 @@ def _family(tmp_path, arms, gate="real", spoil=None):
         py.chmod(0o755)
     script = (f"{SAY}W={w}\nPY_E4B={py}\nMATCHED_SEED=3407 UT7=ut7\ntc1_prepare(){{ echo \"ALL $5\"; TOK=tok TS=ts; }}\ncan_run(){{ return 0; }}\nfree_family(){{ :; }}\n"
               "sha256sum(){ shasum -a 256 \"$1\"; }\n"
-              f"arm(){{ echo \"ARM venv=${{E4B_VENV:-}} extra=${{TC1_ARM_EXTRA_ENV:-}} hook=$TC1_ARM_HOOK:$TC1_ARM_HOOK_SHA256 $*\"; cp {src}/*qwen3pos85_$2_$3.* {src}/*qwen3pos85_$2_$3_profile.json $W/; echo \"$1/$2/$3 rc=0 CELL OK\" >> summary.txt; }}\n"
+              f"arm(){{ echo \"ARM venv=${{E4B_VENV:-}} extra=${{TC1_ARM_EXTRA_ENV:-}} file=${{TC1_ARM_FILE:-}} hook=$TC1_ARM_HOOK:$TC1_ARM_HOOK_SHA256 $*\"; cp {src}/*qwen3pos85_$2_$3.* $W/; cp {src}/qwen3pos85_$2_$3_profile.json $W/ 2>/dev/null; echo \"$1/$2/$3 rc=0 CELL OK\" >> summary.txt; }}\n"
               "draw2(){ local f=$1 s=$2 t=$3; shift 3; arm $f $s ${t}_d2 \"$@\"; }\nstubw(){ echo \"STUB $*\"; }\n"
-              + FAMILY + f"cd {w}\ntc1_pos85_family qwen3pos85 M R 1 2 3\necho \"HOOK_AFTER=${{TC1_ARM_HOOK:-none}}\"\n")
+              + FAMILY + f"cd {w}\ntc1_pos85_family qwen3pos85 M R 1 2 3\necho \"HOOK_AFTER=${{TC1_ARM_HOOK:-none}}${{TC1_ARM_FILE:-none}}\"\n")
     return _bash(script, w), w
 
 
 def _arm_lines(out):
-    return [(m.group(1), m.group(2), m.group(3), m.group(4), m.group(5)) for m in re.finditer(r"^ARM venv=(\S*) extra=(\S*) hook=(\S+) qwen3pos85 (\S+ \S+) (.*)$", out, re.M)]
+    return [m.groups() for m in re.finditer(r"^ARM venv=(\S*) extra=(\S*) file=(\S*) hook=(\S+) qwen3pos85 (\S+ \S+) (.*)$", out, re.M)]
 
 
-def test_the_family_runs_the_gate_then_abba_then_the_reported_only_arms(tmp_path, arms):
+def test_the_family_runs_the_gate_then_the_draws_in_abba_order_then_the_reported_only_arms(tmp_path, arms):
     p, w = _family(tmp_path, arms)
     got = _arm_lines(p.stdout)
-    assert [g[3] for g in got] == [" ".join(k) for k in (*GATES, *DRAWS, *EXTRAS)], p.stdout + p.stderr
-    assert "ALL e4b:fused_attn4_m_fd_gate:fused unsloth:ckpt_unsloth_m_fv_gate:unsloth e4b:fused_attn4_m_fd:fused unsloth:ckpt_unsloth_m_fv:unsloth unsloth:ckpt_unsloth_m_fv_d2:unsloth e4b:fused_attn4_m_fd_d2:fused" in p.stdout
+    assert [g[4] for g in got] == [" ".join(k) for k in (*GATES, *REST, *EXTRAS)], p.stdout + p.stderr
+    assert "ALL " + " ".join(f"{s}:{t}:{'fused' if s == 'e4b' else 'unsloth'}" for s, t in JUDGED) + "\n" in p.stdout
     hook = "card_clock_timed:make:" + K.HELPER_SHA256["card_clock_timed"]
-    for venv, extra, h, arm, flags in got:
+    for venv, extra, file, h, arm, flags in got:
         assert h == hook and venv == ("t212" if arm.startswith("e4b") else "")
         assert extra == ("UNSLOTH_GC_KEEP_LAYERS=0" if arm.endswith("_keep0") else "")
-        assert "--adapter-dtype fp32 --lora-init matched:3407" in flags
-        assert (("--attn-4bit 1" in flags) if arm.startswith("e4b") else ("--grad-ckpt unsloth --unsloth-targets ut7 --unsloth-moe-backend grouped_mm" in flags))
-        want = "--profile-steps 1 --profile-warm 21 --steps 22" if arm.endswith("_s22") else "--profile-steps 3 --profile-warm 22" + (" --steps 28" if arm.endswith("_gate") else "")
-        assert flags.endswith(want)
-    # one side's flags are the same in the gate, both draws and the extra arms, but for the window and the length
-    for side in ("e4b", "unsloth"):
-        assert len({re.sub(r" --profile-steps .*", "", g[4]) for g in got if g[3].startswith(side)}) == 1
+        assert file == ("tc1_arm.py" if arm.endswith("_oldloop") else "tc1_trainer_arm.py")
+        want = "--attn-4bit 1 " if arm.startswith("e4b") else "--grad-ckpt unsloth --unsloth-targets ut7 "
+        want += "--adapter-dtype fp32 --lora-init matched:3407"
+        want += " --profile-steps 1 --profile-warm 26" if arm.endswith("_s27") else " --profile-steps 3 --profile-warm 27" if "_prof" in arm else ""
+        assert flags.endswith("tok ts " + want), flags                                   # so one side's arms differ by the profiler alone, and no backend is asked for
     summary = (w / "summary.txt").read_text()
-    assert "POS85_GATE PASS\n" in summary and "QWEN3POS85 DONE" in summary and "STUB" not in p.stdout and "HOOK_AFTER=none" in p.stdout
+    assert "POS85_GATE PASS\n" in summary and "QWEN3POS85 DONE" in summary and "STUB" not in p.stdout and "HOOK_AFTER=nonenone" in p.stdout
     assert K.score(T, str(w))["verdict"] == "READ"
+
+
+def test_the_box_starts_the_arm_file_the_family_names_and_tc1_arm_for_every_other_family():
+    line = next(ln for ln in RUN.splitlines() if "$PY -u $W/${TC1_ARM_FILE:-tc1_arm.py} --framework $FW" in ln)
+    assert RUN.count("TC1_ARM_FILE") == RUN[RUN.index("tc1_pos85_family(){"):RUN.index("tc1_pos69mc_family(){")].count("TC1_ARM_FILE") + line.count("TC1_ARM_FILE")
 
 
 @pytest.mark.parametrize("how", ["a mismatch", "a crash"])
 def test_a_failed_gate_runs_no_draw_and_the_box_still_ends_with_a_reading_of_nothing(tmp_path, arms, how):
-    p, w = _family(tmp_path, arms, gate="crash" if how == "a crash" else "real", spoil=(GATES[1], MISMATCH["one launch more of each"]))
-    assert [g[3] for g in _arm_lines(p.stdout)] == [" ".join(k) for k in GATES], p.stdout + p.stderr
+    p, w = _family(tmp_path, arms, gate="crash" if how == "a crash" else "real", spoil=(UP, MISMATCH["one launch more of one kernel"]))
+    assert [g[4] for g in _arm_lines(p.stdout)] == [" ".join(k) for k in GATES], p.stdout + p.stderr
     stubs = re.findall(r"^STUB qwen3pos85 (\S+) (\S+) (\S+) not_run", p.stdout, re.M)
-    assert stubs == [(s, t, "fused" if s == "e4b" else "unsloth") for s, t in DRAWS]
+    assert stubs == [(s, t, "fused" if s == "e4b" else "unsloth") for s, t in REST]
     assert "QWEN3POS85 DONE" in (w / "summary.txt").read_text() and K.score(T, str(w))["verdict"] == "NOT_READ"
 
 
@@ -757,11 +1115,11 @@ def test_the_dispatch_runs_amendment_80s_model_at_its_pinned_revision():
 
 def test_the_reducer_leaves_every_other_family_as_it_was():
     fresh = _load(TC1 / "tc1_reduce.py", "tc1_reduce_fresh")
-    assert fresh.OWN_ENGAGEMENT_FAMS == {"qwen3pos80"} and "qwen3pos85" not in fresh.EXPECTED and "qwen3pos85" not in fresh.FAMS
+    assert fresh.OWN_ENGAGEMENT_FAMS == {"qwen3pos80"} and fresh.UNCOUNTED_FAMS == set() and "qwen3pos85" not in fresh.EXPECTED and "qwen3pos85" not in fresh.FAMS
 
 
 # ------------------------------------------------------------------ the tripwire over stand-in installs
-def _site(tmp_path, versions, *, direct=(), cuda=True, dgrad=True, torch="2.12.1+cu130"):
+def _site(tmp_path, versions, *, direct=(), cuda=True, dgrad=True, torch=K.TORCH):
     s = tmp_path / "site"
     for dist, v in versions.items():
         info = s / f"{dist.replace('-', '_')}-{v}.dist-info"
@@ -776,7 +1134,7 @@ def _site(tmp_path, versions, *, direct=(), cuda=True, dgrad=True, torch="2.12.1
     return p, ((tmp_path / "versions.txt").read_text() if (tmp_path / "versions.txt").exists() else "")
 
 
-ASSERTED = {**K.PINS, "bitsandbytes": "0.51.0", "peft": "0.22.0", "accelerate": "1.16.0", "transformers": "5.18.0", "trl": "1.20.0", "triton": "3.7.1"}
+ASSERTED = {**K.PINS, "bitsandbytes": "0.51.0", "peft": "0.22.0", "accelerate": "1.16.0", "transformers": "5.18.0", "trl": "1.20.0", "triton": "3.8.0", "datasets": "4.8.5"}
 
 
 def test_the_tripwire_passes_the_pins_and_writes_the_lines_the_rule_reads(tmp_path):
@@ -785,7 +1143,7 @@ def test_the_tripwire_passes_the_pins_and_writes_the_lines_the_rule_reads(tmp_pa
 
 
 @pytest.mark.parametrize("change, kw", [*(({k: "9.9.9"}, {}) for k in sorted(ASSERTED)), ({}, {"direct": ("grouped-nf4-gemm",)}), ({}, {"cuda": False}), ({}, {"dgrad": False}),
-                                        ({}, {"torch": "2.14.1+cu130"})])
+                                        ({}, {"torch": "2.12.1+cu130"})])
 def test_the_tripwire_refuses_every_other_install(tmp_path, change, kw):
     p, versions = _site(tmp_path, {**ASSERTED, **change}, **kw)
     assert p.returncode != 0 and "tripwire:" in p.stderr and versions == ""
@@ -813,7 +1171,7 @@ def test_the_templates_command_stages_every_file_the_box_opens(tmp_path):
     p = _drive(tmp_path)
     assert p.returncode == 0, p.stdout + p.stderr
     staged = set(re.search(r"DRYRUN stage \[(.*?)\]", p.stdout).group(1).split())
-    assert {"pos85.py", "release_proof.py", "card_clock.py", "card_clock_timed.py", "tc1_run.sh", "tc1_arm.py", "tc1_reduce.py"} <= staged and "f15v2.py" not in staged
+    assert {"pos85.py", "release_proof.py", "card_clock.py", "card_clock_timed.py", "tc1_run.sh", "tc1_arm.py", "tc1_trainer_arm.py", "tc1_reduce.py"} <= staged and "f15v2.py" not in staged
 
 
 @pytest.mark.parametrize("override", [{"E4B_SHA": "cd" * 20}, {"GNF4_SHA": "ef" * 20}, {"TC1_UNSLOTH_VERSION": "2026.1.1"}, {"TC1_UNSLOTH_ZOO_VERSION": "2026.1.1"},
@@ -838,12 +1196,12 @@ TEXT = (TC1 / "DRAFT-amendment-85.md").read_text()
 
 
 def test_the_amendments_text_carries_the_codes_own_numbers():
-    for want in (*K.PINS.values(), *K.STACK.values(), K.TORCH, K.E4B_SHA, K.GNF4_SHA, K.HELPER_SHA256["release_proof"], K.HELPER_SHA256["card_clock"],
-                 K.HELPER_SHA256["card_clock_timed"], "**575 W**", "**2700 MHz**", "at most 1,024 token slots", "**192 <= F <= 384**", "steps 23, 24 and 25",
-                 ", ".join(map(str, OVER_CAP)), "differ by more than 0.01", "`_nf4_grouped_kernel` | 2F + 2P | 1,152 |", "`_grouped_gemm_kernel` | 4F + 4P | 2,304 |",
-                 "`_grouped_wgrad_kernel` | 4P | 768 |", "in the ten steps before the profiler"):
+    for want in (*K.PINS.values(), *K.STACK.values(), K.TORCH, K.UNSLOTH_EXTRA, K.E4B_SHA, K.GNF4_SHA, K.HELPER_SHA256["release_proof"], K.HELPER_SHA256["card_clock"],
+                 K.HELPER_SHA256["card_clock_timed"], "**575 W**", "**2700 MHz**", "at most 1,024 positions", "**192 <= F <= 384**", "steps 28, 29 and 30",
+                 "differ by more than 0.01", "`_nf4_grouped_kernel` | 2F + 2P | 1,152 |", "`_grouped_gemm_kernel` | 4F + 4P | 2,304 |",
+                 "`_grouped_wgrad_kernel` | 4P | 768 |", *("`%s`" % v for v in ("NOT_READ", "STATES_DIFFER", "QUALITY_DIFFERS", "WALL_ONLY", "READ"))):
         assert want in TEXT, want
-    assert (K.STEPS, K.WINDOW, K.GATE_STEPS, K.HEAVY_STEPS, K.HEAVY_WINDOW, K.SLOT_CAP, K.HELDOUT_MAX, K.BAR, K.BEFORE_PROFILER) == (60, (3, 22), 28, 22, (1, 21), 1024, 0.01, 0.05, 10)
+    assert (K.STEPS, K.STEADY, K.WINDOW, K.HEAVY_WINDOW, K.SLOT_CAP, K.HELDOUT_MAX, K.BAR) == (60, 10, (3, 27), (1, 26), 1024, 0.01, 0.05)
 
 
 def test_every_wheel_digest_stands_beside_its_own_wheel_in_the_text():
@@ -851,51 +1209,33 @@ def test_every_wheel_digest_stands_beside_its_own_wheel_in_the_text():
         assert f"| `{dist.replace('-', '_')}-{K.PINS[dist]}-py3-none-any.whl` | `{digest}` |" in TEXT, dist
 
 
-def test_the_profiled_steps_hold_no_micro_batch_over_the_cap_and_step_22_holds_one(arms):
-    assert K.over_cap(arms[ED][0]) == K.over_cap(arms[UV][0]) == OVER_CAP and not {23, 24, 25} & set(OVER_CAP)
+def test_step_27_alone_is_over_the_cap_for_unsloth_and_the_profiled_steps_carry_the_mean_work(arms):
+    assert K.over_cap(arms[UV][0]) == [27] == [K.HEAVY_WINDOW[1] + 1]
+    for key in (ED, UV):
+        v = arms[key][0]["positions_per_step"]
+        assert sum(v[27:30]) / 3 / (sum(v[10:]) / 50) == pytest.approx(1, abs=0.002)
 
 
 # ------------------------------------------------------------------ one test for each break the rest let through
-@pytest.mark.parametrize("f", [191, 385])
-def test_a_forward_count_outside_its_range_is_a_mismatch_even_when_the_launches_agree_with_it(run, f):
-    def fn(r, p):
-        r["kernel_calls_per_step"][23] = f
-        r["kernel_calls_all"][23].update(moe_bnb4bit_backend=f, unsloth_grouped_mm=f, experts_forward=f)
-        total = sum(r["kernel_calls_per_step"][22:25])
-        for x in p["top_device"]:
-            if x["name"] in K.KERNELS:
-                a, b = {"_nf4_grouped_kernel": (2, 384), "_grouped_gemm_kernel": (4, 768), "_grouped_wgrad_kernel": (0, 768)}[x["name"]]
-                x["count"] = a * total + 3 * b
-    run.edit(UV, fn)
-    why = " ".join(_score(run)["why"])
-    assert f"step 24: {f} expert forwards, outside 192 to 384" in why and "launched" not in why
-
-
 def test_a_gate_arm_whose_stamps_cannot_be_used_fails_the_gate(run):
-    """The hook ran at its pin and wrote a stamp too few: UNREAD for a fault of ours, not for a short run."""
-    run.edit(GATES[0], lambda r, p: r["arm_hook"]["record"]["edges"].pop(5))
+    """The hook ran at its pin and wrote a stamp too few."""
+    run.edit(EP, lambda r, p: r["arm_hook"]["record"]["edges"].pop(5))
     ok, why = K.gate(T, str(run.dir))
     assert not ok and any("card UNREAD" in w for w in why), why
 
 
 def test_a_receipt_that_names_another_arms_profile_is_refused(run):
-    run.edit(UV2, lambda r, p: r["profile"].update(path="qwen3pos85_unsloth_ckpt_unsloth_m_fv_profile.json"), sync=False)
+    run.edit(UP2, lambda r, p: r["profile"].update(path="qwen3pos85_unsloth_ckpt_unsloth_m_fv_prof_profile.json"), sync=False)
     assert any("the receipt's profile was written to" in w for w in _score(run)["why"])
 
 
 def test_a_prediction_is_falsified_when_the_other_side_is_ahead(run):
     _figures(run, (500, 505, 900, 905), (4.0, 4.02, 7.0, 7.05))
     res = _score(run)
-    assert res["headline"] and {p: v for p, v, _ in K.predictions(T, str(run.dir), res)} == {"P239": "HELD", "P240": "FALSIFIED", "P241": "FALSIFIED"}
+    assert res["headline"] and _predictions(run, res) == {"P239": "HELD", "P240": "FALSIFIED", "P241": "FALSIFIED"}
 
 
 def test_a_slow_host_in_the_records_is_a_box_failure(run):
     p = run.dir / "summary.txt"
     p.write_text(p.read_text().replace("SINGLE_THREAD 29.36 Mops", "SINGLE_THREAD 14.99 Mops"))
     assert any("single-thread speed" in w for w in _score(run)["why"])
-
-
-def test_another_wheel_of_the_same_version_is_no_proof(run):
-    p = run.dir / "release_proof_pos85_binding.json"
-    p.write_text(p.read_text().replace(K.WHEEL_SHA256["unsloth"], "0" * 64))
-    assert any("the registered wheel" in w and "unsloth 2026" in w for w in _score(run)["why"])

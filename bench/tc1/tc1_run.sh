@@ -571,9 +571,13 @@ if [ "$CU130_OK" = 1 ] && [ "$NEED_UNSLOTH" = 1 ] && [ "$SKIP_UNS_CU130" != 1 ];
   # index, not PyPI -- without the index pip's resolver backtracks for the whole 2,700 s alarm (tc1-5090-7, 30 min at 99 % CPU, 0 sockets).
   # TC1 amendment 84: the qwen3pos80 box pins the shared training stack; every other token resolves it as before.
   UNS_PINS=(); [ "$FAMILIES" = qwen3pos80 ] && UNS_PINS=("bitsandbytes==$POS80_BNB" "peft==$POS80_PEFT" "accelerate==$POS80_ACCELERATE" "transformers==$POS80_TRANSFORMERS")
-  [ "$FAMILIES" = qwen3pos85 ] && UNS_PINS=($(python3 $W/pos85.py pip-args stack))     # TC1 amendment 85: the whole stack as it resolved
+  UNS_REQ=("unsloth[cu130-torch2121]==$UNS_VER" ${ZOO_VER:+"unsloth_zoo==$ZOO_VER"})
+  if [ "$FAMILIES" = qwen3pos85 ]; then       # TC1 amendment 85: another torch (the extra is pos85.py's), and the whole stack as it resolved
+    UNS_PINS=($(python3 $W/pos85.py pip-args stack)); read -ra UNS_REQ <<< "$(python3 $W/pos85.py pip-args unsloth)"
+    say "venv-unsloth, amendment 85: ${UNS_REQ[*]} in place of the line above"
+  fi
   $PY_BASE -m venv $W/venv-unsloth && pip_fresh $PY_UNS unsloth && perl -e 'alarm 2700; exec @ARGV' $PY_UNS -m pip install -q --no-input --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cu130 \
-    "unsloth[cu130-torch2121]==$UNS_VER" ${ZOO_VER:+"unsloth_zoo==$ZOO_VER"} ${UNS_PINS[@]+"${UNS_PINS[@]}"} datasets safetensors "huggingface_hub>=0.23" > logs/pip_unsloth.log 2>&1
+    "${UNS_REQ[@]}" ${UNS_PINS[@]+"${UNS_PINS[@]}"} datasets safetensors "huggingface_hub>=0.23" > logs/pip_unsloth.log 2>&1
   rc=$?; echo "pip(unsloth) rc=$rc"; [ $rc -ne 0 ] && { tail -6 logs/pip_unsloth.log; echo "PIP FAIL (unsloth cu130) -- its rows = install_failed"; UNS_OK=0; }
 elif [ "$NEED_UNSLOTH" != 1 ]; then
   say "venv-unsloth (cu130) SKIPPED: the $FAMILIES token runs no Unsloth arm (TC1-PREREG amendment 3)"
@@ -1058,7 +1062,7 @@ arm_once(){ local FAM=$1 FW=$2 TAG=$3 ARM=$4 AL=$5 MID=$6 REV=$7 OFF=$8 RECIPE=$
   [ "$FW" = axolotl ] && case " $* " in *" --axolotl-best 1 "*) OFFL=0;; esac
   # TC1 amendment 45: OMP_NUM_THREADS=$PHYS comes FIRST so a family's per-arm environment can override it (env applies left to right);
   # an arm whose environment does not name it runs exactly as before
-  env OMP_NUM_THREADS=$PHYS $ARM_ENV HF_HUB_OFFLINE=$OFFL UNSLOTH_ENABLE_LOGGING=1 TC1_BOX_CLASS="$BOX_CLASS" TC1_ARM_ALARM_S=$A perl -e "alarm $A; exec @ARGV" $PY -u $W/tc1_arm.py --framework $FW --arm $ARM --tag $TAG --fam $FAM --model "$MID" --revision $REV \
+  env OMP_NUM_THREADS=$PHYS $ARM_ENV HF_HUB_OFFLINE=$OFFL UNSLOTH_ENABLE_LOGGING=1 TC1_BOX_CLASS="$BOX_CLASS" TC1_ARM_ALARM_S=$A perl -e "alarm $A; exec @ARGV" $PY -u $W/${TC1_ARM_FILE:-tc1_arm.py} --framework $FW --arm $ARM --tag $TAG --fam $FAM --model "$MID" --revision $REV \
       --steps $s --seq $q --micro-batch $m --accum $ac --autocast $AUTOCAST --lr $lr --r $r --alpha $al --seed $sd --offload $OFF \
       --optim $op --weight-decay $wd --lr-schedule $sc --warmup-steps $wu \
       --tokens $TOK --tokens-sha $TOK_SHA --eval-every $ee --eval-n $en --unsloth-loader FastLanguageModel $EXPARG \
@@ -2107,34 +2111,40 @@ tc1_pos80_family(){ local FAM=$1 MID=$2 REV=$3 FAL=$4 EAL=$5 UAL=$6
   can_run 600 $FAM/e4b/m_fd_d2      && E4B_VENV=t212 draw2 $FAM e4b fused_attn4_m_fd fused $EAL "$MID" $REV 0 field $TOK $TS --attn-4bit 1 $MATCH $PP
   echo "$(echo $FAM | tr a-z A-Z) DONE" | tee -a summary.txt
   free_family $FAM ${MID//\//--}; }
-# tc1_pos85_family FAM MID REV FETCH_AL E4B_AL UNS_AL -- TC1 amendment 85: one 28-step gate arm a side, judged as the draws are; then the four
-# draws in ABBA order; then three arms that are reported and never judged (step 22 alone on each side, and Unsloth keeping no layers). A failed
-# gate ends the paid work: the draws are stubs, the box completes and the rule reads NOT_READ. Every arm carries the same step stamps.
+# tc1_pos85_family FAM MID REV FETCH_AL E4B_AL UNS_AL -- TC1 amendment 85. Twelve arms of 60 steps: one profiled draw a side, which is also the
+# gate; the four timed draws in ABBA order, with no profiler; the second profiled draw a side; then four arms that are reported and never
+# judged (step 27 alone on each side, Unsloth keeping no layers, and Unsloth in the older rows' shared loop). A failed gate ends the paid work:
+# the draws are stubs, the box completes and the rule reads NOT_READ. Every arm carries the same step stamps, and every arm but the last runs
+# tc1_trainer_arm.py.
 tc1_pos85_family(){ local FAM=$1 MID=$2 REV=$3 FAL=$4 EAL=$5 UAL=$6
   local EB=fused_attn4_m_fd UB=ckpt_unsloth_m_fv
-  local DRAWS="e4b:$EB:fused unsloth:$UB:unsloth unsloth:${UB}_d2:unsloth e4b:${EB}_d2:fused"
+  local GATE="e4b:${EB}_prof:fused unsloth:${UB}_prof:unsloth"
+  local DRAWS="e4b:$EB:fused unsloth:$UB:unsloth unsloth:${UB}_d2:unsloth e4b:${EB}_d2:fused unsloth:${UB}_prof_d2:unsloth e4b:${EB}_prof_d2:fused"
   say "===== CURRENT RELEASES family $FAM ($MID @ $REV; $(python3 $W/pos85.py pip-args proof); amendment 85)"
-  local TOK TS; tc1_prepare $FAM "$MID" $REV $FAL "e4b:${EB}_gate:fused unsloth:${UB}_gate:unsloth $DRAWS" || return 0
+  local TOK TS; tc1_prepare $FAM "$MID" $REV $FAL "$GATE $DRAWS" || return 0
   local MATCH="--adapter-dtype fp32 --lora-init matched:$MATCHED_SEED"
-  local E="--attn-4bit 1 $MATCH" U="--grad-ckpt unsloth --unsloth-targets $UT7 --unsloth-moe-backend grouped_mm $MATCH"
-  local PP="--profile-steps 3 --profile-warm 22" HEAVY="--profile-steps 1 --profile-warm 21 --steps 22"     # steps 23..25; step 22 alone
-  export TC1_ARM_HOOK=card_clock_timed:make TC1_ARM_HOOK_SHA256=$(sha256sum $W/card_clock_timed.py | cut -c1-64)
-  can_run 600 $FAM/e4b/gate         && E4B_VENV=t212 arm $FAM e4b ${EB}_gate fused $EAL "$MID" $REV 0 field $TOK $TS $E $PP --steps 28
-  can_run 600 $FAM/unsloth/gate     && arm   $FAM unsloth ${UB}_gate unsloth $UAL "$MID" $REV 0 field $TOK $TS $U $PP --steps 28
+  local E="--attn-4bit 1 $MATCH" U="--grad-ckpt unsloth --unsloth-targets $UT7 $MATCH"                 # Unsloth picks its expert backend itself
+  local PP="--profile-steps 3 --profile-warm 27" HEAVY="--profile-steps 1 --profile-warm 26"           # steps 28..30; step 27 alone
+  export TC1_ARM_HOOK=card_clock_timed:make TC1_ARM_HOOK_SHA256=$(sha256sum $W/card_clock_timed.py | cut -c1-64) TC1_ARM_FILE=tc1_trainer_arm.py
+  can_run 600 $FAM/e4b/prof         && E4B_VENV=t212 arm $FAM e4b ${EB}_prof fused $EAL "$MID" $REV 0 field $TOK $TS $E $PP
+  can_run 600 $FAM/unsloth/prof     && arm   $FAM unsloth ${UB}_prof unsloth $UAL "$MID" $REV 0 field $TOK $TS $U $PP
   $PY_E4B $W/pos85.py gate $W > logs/pos85_gate.log 2>&1; tail -1 logs/pos85_gate.log | cut -c1-1000 | tee -a summary.txt
   if grep -qx "POS85_GATE PASS" logs/pos85_gate.log; then
-    can_run 600 $FAM/e4b/m_fd         && E4B_VENV=t212 arm $FAM e4b $EB fused $EAL "$MID" $REV 0 field $TOK $TS $E $PP
-    can_run 600 $FAM/unsloth/m_fv     && arm   $FAM unsloth $UB unsloth $UAL "$MID" $REV 0 field $TOK $TS $U $PP
-    can_run 600 $FAM/unsloth/m_fv_d2  && draw2 $FAM unsloth $UB unsloth $UAL "$MID" $REV 0 field $TOK $TS $U $PP
-    can_run 600 $FAM/e4b/m_fd_d2      && E4B_VENV=t212 draw2 $FAM e4b $EB fused $EAL "$MID" $REV 0 field $TOK $TS $E $PP
-    can_run 600 $FAM/e4b/s22          && E4B_VENV=t212 arm $FAM e4b ${EB}_s22 fused $EAL "$MID" $REV 0 field $TOK $TS $E $HEAVY
-    can_run 600 $FAM/unsloth/s22      && arm   $FAM unsloth ${UB}_s22 unsloth $UAL "$MID" $REV 0 field $TOK $TS $U $HEAVY
-    can_run 600 $FAM/unsloth/keep0    && TC1_ARM_EXTRA_ENV="UNSLOTH_GC_KEEP_LAYERS=0" arm $FAM unsloth ${UB}_keep0 unsloth $UAL "$MID" $REV 0 field $TOK $TS $U $PP
+    can_run 600 $FAM/e4b/m_fd         && E4B_VENV=t212 arm $FAM e4b $EB fused $EAL "$MID" $REV 0 field $TOK $TS $E
+    can_run 600 $FAM/unsloth/m_fv     && arm   $FAM unsloth $UB unsloth $UAL "$MID" $REV 0 field $TOK $TS $U
+    can_run 600 $FAM/unsloth/m_fv_d2  && draw2 $FAM unsloth $UB unsloth $UAL "$MID" $REV 0 field $TOK $TS $U
+    can_run 600 $FAM/e4b/m_fd_d2      && E4B_VENV=t212 draw2 $FAM e4b $EB fused $EAL "$MID" $REV 0 field $TOK $TS $E
+    can_run 600 $FAM/unsloth/prof_d2  && draw2 $FAM unsloth ${UB}_prof unsloth $UAL "$MID" $REV 0 field $TOK $TS $U $PP
+    can_run 600 $FAM/e4b/prof_d2      && E4B_VENV=t212 draw2 $FAM e4b ${EB}_prof fused $EAL "$MID" $REV 0 field $TOK $TS $E $PP
+    can_run 600 $FAM/e4b/s27          && E4B_VENV=t212 arm $FAM e4b ${EB}_s27 fused $EAL "$MID" $REV 0 field $TOK $TS $E $HEAVY
+    can_run 600 $FAM/unsloth/s27      && arm   $FAM unsloth ${UB}_s27 unsloth $UAL "$MID" $REV 0 field $TOK $TS $U $HEAVY
+    can_run 600 $FAM/unsloth/keep0    && TC1_ARM_EXTRA_ENV="UNSLOTH_GC_KEEP_LAYERS=0" arm $FAM unsloth ${UB}_keep0 unsloth $UAL "$MID" $REV 0 field $TOK $TS $U
+    can_run 600 $FAM/unsloth/oldloop  && TC1_ARM_FILE=tc1_arm.py arm $FAM unsloth ${UB}_oldloop unsloth $UAL "$MID" $REV 0 field $TOK $TS $U
   else
     say "the gate failed: no draw runs, and the box reads NOT_READ"
     local x; for x in $DRAWS; do stubw $FAM $(echo $x | tr ':' ' ') not_run "amendment 85's gate failed (logs/pos85_gate.log)"; done
   fi
-  unset TC1_ARM_HOOK TC1_ARM_HOOK_SHA256
+  unset TC1_ARM_HOOK TC1_ARM_HOOK_SHA256 TC1_ARM_FILE
   echo "$(echo $FAM | tr a-z A-Z) DONE" | tee -a summary.txt
   free_family $FAM ${MID//\//--}; }
 # tc1_pos69mc_family FAM MID REV FETCH_AL E4B_AL UNS_AL -- TC1 amendment 73 (2026-10-21): amendment 69's field recipe with the memory census --
