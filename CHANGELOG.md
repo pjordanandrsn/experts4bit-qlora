@@ -7,9 +7,8 @@ Changes merged since the last release are one file each in [`changelog.d/`](chan
 ## 0.61.0 — 2026-12-24 — continue an interrupted training run, and three silent errors gone
 
 **0.61.0.** An interrupted training run can be continued, and three silent errors are gone: a trained router that was never saved, packed
-rows that saw each other, and weights with another number of experts than the model. Upgrade if you train with this package or load a cut
-model. One default changed: offloaded training copies only the routed experts to the card, not whole layers (`layer_major_step` still copies
-whole layers); `E4B_TRAIN_EXACT_ROWS=0` is the old way. grouped-nf4-gemm 0.43.0 is still enough.
+rows that saw each other, and weights with a wrong number of experts. Upgrade if you train or load a cut model. One default changed, for
+offloaded training on the fused path (last table row). grouped-nf4-gemm 0.43.0 is still enough.
 
 **Train**
 
@@ -47,6 +46,7 @@ whole layers); `E4B_TRAIN_EXACT_ROWS=0` is the old way. grouped-nf4-gemm 0.43.0 
 | loads an arena baked with `limit_experts` | failed at the first missing expert | refused when it is loaded |
 | packs examples into one row for `layer_major_step` (`position_ids`) | refused them in the first step, ignored the positions in later ones | uses them in every step; a key it does not know is refused |
 | merges with `merged_arena.write` | silent | may raise a `RuntimeWarning`; the arena is written as before |
+| trains offloaded experts on the fused path (`FAST_TRAIN=1`, `enable_fast_train(dgrad=True)`), not layer-major | copied a layer's experts whole | copies only the routed ones from pinned memory, and the log says which; `E4B_TRAIN_EXACT_ROWS=0` copies whole layers |
 
 ### `pair_by_length`: less padding for a loop that takes rows in the data's order
 
