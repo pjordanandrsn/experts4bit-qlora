@@ -21,8 +21,9 @@ What is the same as the stock loop, and what is not:
 - Memory: every micro-batch's checkpointed layer inputs and its loss's saved state are alive until the one backward. With
   e4b's chunked loss engaged (``E4B_CHUNKED_LM_LOSS``) the loss keeps no logits, and Q235's Shape B costs about +0.8 GB
   (``bench/q235/staged-bytes``). Without it (``0``, or ``auto`` under its gate), each micro-batch's stock loss keeps its
-  full fp32 log-probabilities, tokens x vocab x 4 bytes, so M micro-batches hold M of them at once. The per-layer working
-  set is unchanged.
+  full fp32 log-probabilities, tokens x vocab x 4 bytes, so M micro-batches hold M of them at once. ``auto`` therefore adds
+  them up here and chunks the whole update where the sum would pass a fifth of the card
+  (:func:`~experts4bit_qlora.engines.chunked_lm_loss.auto_chunks_update`). The per-layer working set is unchanged.
 - Drift guard: the forward above reproduces the model's own preamble, so a transformers release that changes that
   forward would make it diverge silently. On its first call for a model, the step therefore also runs each micro-batch
   through the stock forward (gradients on, the same path the stock loop takes, its graph discarded) and refuses, before
@@ -87,6 +88,7 @@ import torch
 import weakref
 
 from . import index_cache
+from .chunked_lm_loss import update_loss
 from .offload import backward_prefetch_default_scope, hold_forward_residency, offload_handles
 
 #: Causal-LM classes whose decoder forward this module reproduces (read in transformers' source, test-pinned).
@@ -507,10 +509,11 @@ def _step(model, inner, cfg, batches, weights, handles, g):
     first = model not in _VERIFIED or (split and model not in _XMB_VERIFIED)
     seen, kinds = _VERIFIED_KINDS.setdefault(model, set()), [(split, k) for k in _kinds(cfg, batches)]
     due = [k for k in range(len(batches)) if first or kinds[k] not in seen]
-    if due:
-        stock, ref = _guard_forwards(model, inner, cfg, [batches[k] for k in due], handles, split)
-        _guard_copies(model, inner, cfg, due, batches, kinds, handles, split)
-    losses = _forward(model, inner, cfg, batches, handles, g, split)
+    with update_loss(model, batches):                       # E4B_CHUNKED_LM_LOSS=auto: one choice for the guard and the step
+        if due:
+            stock, ref = _guard_forwards(model, inner, cfg, [batches[k] for k in due], handles, split)
+            _guard_copies(model, inner, cfg, due, batches, kinds, handles, split)
+        losses = _forward(model, inner, cfg, batches, handles, g, split)
     if due:
         _compare(due, stock, ref or [losses[k].detach() for k in due], split)
         if split:

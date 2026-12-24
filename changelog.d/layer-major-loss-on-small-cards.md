@@ -1,0 +1,3 @@
+### A layer-major step no longer fills a small card with logits
+
+`layer_major_step` holds the whole logits of every micro-batch until its one backward, so under `E4B_CHUNKED_LM_LOSS=auto`, the default, four micro-batches that each stay under 1 GiB could together run a 12 GB card out of memory; `auto` now also chunks the whole update where their sum would pass a fifth of the card (2.4 GiB on 12 GB, 4.8 on 24). The stock loop and an explicit `0`, `1` or chunk size are unchanged, and because the choice depends on the card's size, the same recipe can differ in the last digits of its loss between, say, a 16 GB and a 24 GB card.
