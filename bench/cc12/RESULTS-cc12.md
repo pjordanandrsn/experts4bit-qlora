@@ -37,7 +37,7 @@ rows. The RTX 5070, the plan's second card, is not read yet.
 
 ## Expected of the RTX 5070
 
-Written on 2026-12-24 at 23:20 UTC, while that box was on its first recipe, the plain command.
+Written on 2026-12-24 at 23:18 UTC, while that box was on its first recipe, the plain command.
 
 - **Longer rows without the setting: does not fit, as the plan expected.** The box runs the same package tree as the RTX 3060, from before
   #2362, on the same rows, and the card has 0.15 GB less memory. So it should run out in the same step.
