@@ -1,0 +1,11 @@
+{
+ "blob_sha256": "bc22afc4cb580dfaa639668d23260374b404beace8c0a64b57b181d909d302bc",
+ "checked_at": "2026-12-23T21:11:50Z",
+ "commit": "0831b72d71d9509921b23c93705fec606ed37091",
+ "package_tree": "95f35d24363353ac4e74d829f3c0d3f00df58cfd",
+ "path": "bench/nmoe/NMOE-PREREG.md",
+ "ref": "refs/heads/registration/nmoe",
+ "repo": "experts4bit-qlora",
+ "schema": "registration-state/1",
+ "state": "pushed"
+}
