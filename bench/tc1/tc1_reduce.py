@@ -1132,6 +1132,7 @@ EXPECTED[POS79_FAM] = [("e4b", "fused_attn4_m_fd"), ("unsloth", "ckpt_unsloth_m_
 # card_clock.py, before install and per draw. The pins are the kit's (tc1_run.sh's POS80_* and these must agree; the tests hold them equal).
 POS80_FAM = "qwen3pos80"
 OWN_ENGAGEMENT_FAMS = {POS80_FAM}     # families whose own predicates read Unsloth's engagement in place of F15 v1 (bench/tc1/pos85.py adds its own)
+OWN_PRECISION_FAMS = set()            # families in which each side trains its adapters at its own default type; their own predicates read the types and the start (pos85.py)
 UNCOUNTED_FAMS = set()                # families whose Unsloth arm carries no counter, because one would change the run; their own predicates prove engagement (pos85.py)
 POS80_E4B_SHA = "605d21e67958fa94d5e73fc3a95ffcb5c8eae02d"     # v0.58.1's peeled tag commit (venv-e4b's git install; no arm uses it)
 POS80_GNF4_SHA = "30adb1bfa76f95f9ce4a4c29734b8f36de907eca"    # v0.51.0's peeled tag commit
@@ -4975,9 +4976,9 @@ def validity(fam, r, tokens_sha, e4b_trainable, n_steps, matched=False, ref_step
         if not mi.get("complete"):
             why.append(f"matched_init.complete is {mi.get('complete')} (set {mi.get('n_slots_set')} of {mi.get('n_slots_expected')}; unmapped {str((mi.get('unmapped') or [])[:2])[:160]})")
         dts = list((r.get("adapter_dtypes_after") or {}).keys())
-        if dts != ["torch.float32"]:
+        if dts != ["torch.float32"] and fam not in OWN_PRECISION_FAMS:
             why.append(f"adapter_dtypes_after {r.get('adapter_dtypes_after')} is not fp32-only")
-        if anchor_sha is not None:                                   # B [F3]: the name-free slot sha must equal the anchor's
+        if anchor_sha is not None and fam not in OWN_PRECISION_FAMS:   # B [F3]: the name-free slot sha must equal the anchor's
             if not r.get("matched_init_sha"):
                 why.append("no matched_init_sha on the receipt")
             elif r["matched_init_sha"] != anchor_sha and not is_ref:

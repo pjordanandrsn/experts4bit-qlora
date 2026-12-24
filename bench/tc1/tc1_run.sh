@@ -2124,7 +2124,7 @@ tc1_pos85_family(){ local FAM=$1 MID=$2 REV=$3 FAL=$4 EAL=$5 UAL=$6
   local DRAWS="e4b:$EB:fused unsloth:$UB:unsloth unsloth:${UB}_d2:unsloth e4b:${EB}_d2:fused unsloth:${UB}_prof_d2:unsloth e4b:${EB}_prof_d2:fused"
   say "===== MAIN BRANCHES family $FAM ($MID @ $REV; $(python3 $W/pos85.py pip-args proof); amendment 85)"
   local TOK TS; tc1_prepare $FAM "$MID" $REV $FAL "$GATE $DRAWS" || return 0
-  local MATCH="--adapter-dtype fp32 --lora-init matched:$MATCHED_SEED"
+  local MATCH="--adapter-dtype native --lora-init matched:$MATCHED_SEED"                             # the same start, and each side's adapters at its own default precision
   local E="--attn-4bit 1 $MATCH" U="--grad-ckpt unsloth --unsloth-targets $UT7 $MATCH"                 # Unsloth picks its expert backend itself
   local PP="--profile-steps 3 --profile-warm 27" HEAVY="--profile-steps 1 --profile-warm 26"           # steps 28..30; step 27 alone
   export TC1_ARM_HOOK=card_clock_timed:make TC1_ARM_HOOK_SHA256=$(sha256sum $W/card_clock_timed.py | cut -c1-64) TC1_ARM_FILE=tc1_trainer_arm.py

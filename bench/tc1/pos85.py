@@ -29,6 +29,13 @@ WHAT THE ARM MAY NOT HAVE SWITCHED OFF. Kept layers and the cache of decoded wei
 decides from free memory how far each goes. So how much they did is reported and never judged. Judged is only what our own arm could spoil:
 a callback or an optimizer hook of ours that Unsloth answers by switching a feature off (``switched_off_why``).
 
+PRECISION. Each side trains its adapters in its own default type: that is how a reader of either gets it. e4b's are bf16 on the experts and
+fp32 on attention. Unsloth marks its fp32 adapters while it loads, when they would take a large share of the free memory, and its trainer
+then turns them to bf16 and rounds their steps stochastically (``unsloth/models/loader.py:1719-1866``,
+``unsloth/optimizers/bf16_stochastic_rounding.py:2296-2399``). So the types and the rounding are read from every arm before its first step and
+after its last. Unsloth may do either, but all its judged draws must do the same. The rows, the updates, the rank and the starting values are
+matched. The types are not.
+
 ITS CUDA GRAPHS. On this torch Unsloth may run its layers as recorded graphs, and decides that by itself in each run. With graphs on, its
 state is the proof and the launches are only reported, but fewer than 4P or more than 6P base launches a step mean that the profiler did not
 see the replayed kernels: the GPU time is then not read. Draws in different states are never averaged.
@@ -68,10 +75,6 @@ SOURCE = {"experts4bit-qlora": ("https://github.com/pjordanandrsn/experts4bit-ql
           "unsloth_zoo": ("https://github.com/unslothai/unsloth-zoo", "b049e54bb2a1b760dff3165a7b1f4a908c36ae2d")}
 #: what each commit calls itself. It proves nothing: a commit after a release still carries that release's version
 PINS = {"experts4bit-qlora": "0.60.0", "grouped-nf4-gemm": "0.53.0", "unsloth": "2026.12.16", "unsloth_zoo": "2026.12.13"}
-WHEEL_SHA256 = {"experts4bit-qlora": "d665fbc3552b571413349a752fe437fde1e8d3a1d2d319ee2f173bc596b8b18b",
-                "grouped-nf4-gemm": "ae413b1bbcc201c51bcc87a930477ef51f84527f6e1a3a5db989d403afa6db20",
-                "unsloth": "7d963528992447d7ae8c1f0e5480397ac0c9c9ae701d8af115630c5a0e25e5de",
-                "unsloth_zoo": "af170645d342da5f68eae943c431249890690eb8da2db051d49ad6fc3958c403"}
 E4B_SHA, GNF4_SHA = SOURCE["experts4bit-qlora"][1], SOURCE["grouped-nf4-gemm"][1]     # the names the drive and the box script know them by
 E4B_CALLS_PER_FORWARD = 2                                  # e4b's counter: one fused call per projection, and an expert forward has two
 TORCH = "2.14.1+cu130"                                    # on both sides; the older rows of this comparison ran on 2.12.1
@@ -82,7 +85,7 @@ STACK = {"bitsandbytes": "0.51.0", "peft": "0.22.0", "accelerate": "1.16.0", "tr
 #: the box may remove torchao when its import breaks Unsloth's (P38 amendment 2), so it is pinned at install and not asserted afterwards
 STACK_ASSERTED = tuple(k for k in STACK if k != "torchao")
 STACK_IN_RECEIPT = STACK_ASSERTED
-HELPER_SHA256 = {"source_proof": "71c424bc934d6e655c17f57a34ae789f9fe91c2c5b764485df30aa7b81bcb723",
+HELPER_SHA256 = {"source_proof": "fe8811cebed91f86379c5c63777d2a8008bd480e3f1af1bc6ab118a552c2d0b7",
                  "release_proof": "aff3fc80db8d35bbf94a9aaeed125c9d424cfe93bf16eb0e6868b6f9d03f13e0",
                  "card_clock": "14494c6d045f5840457fb26477c83435f17ecfdf35438a0cfcbd703d6547eba8",
                  "card_clock_timed": "b1049675e97001ca06e8ead32c57074d6444cfcfcc10098e067507dd75ea23c4"}
@@ -111,6 +114,11 @@ GRAPH_STEPS = 110
 ARM_ENV = {"UNSLOTH_ENABLE_LOGGING": "1"}
 KEEP0_ENV = {**ARM_ENV, "UNSLOTH_GC_KEEP_LAYERS": "0"}
 BACKEND = "grouped_mm"                                     # what Unsloth picks here by itself; no arm asks for it
+
+#: the trained adapter tensors on each side, and the type e4b gives them when nobody asks for another
+ADAPTERS = {"experts": 192, "attention": 384}
+BF16, FP32 = "torch.bfloat16", "torch.float32"
+E4B_PRECISION = {"experts": BF16, "attention": FP32}
 
 # -- the bars ------------------------------------------------------------------------------------------------------------------------
 SLOT_CAP = 1024
@@ -163,6 +171,7 @@ def _reducer():
     T.EXPECTED[FAM] = [(side, tag) for side in BASE for tag in DRAWS[side, "timed"]]
     T.OWN_ENGAGEMENT_FAMS.add(FAM)
     T.UNCOUNTED_FAMS.add(FAM)
+    T.OWN_PRECISION_FAMS.add(FAM)
     return T
 
 
@@ -413,8 +422,66 @@ def graph_state(r):
     return "changed" if len(on) == 2 else "on" if on == {True} else "off"
 
 
+# -- the adapters' precision -----------------------------------------------------------------------------------------------------------
+def _precision_records(r):
+    v = _as_dict((r or {}).get("adapter_precision"))
+    return [_as_dict(v.get(k)) for k in ("before_step_1", "after_the_last_step")]
+
+
+def precision(r):
+    """{"experts": type, "attention": type} that the adapters trained in, or None: unread, two types in one kind, a tensor too many or too
+    few, or another type before the first step than after the last."""
+    seen = [{k: list(v) for k, v in rec.items() if k != "rounding"} for rec in _precision_records(r)
+            if {k: list(_as_dict(v).values()) for k, v in rec.items() if k != "rounding"} == {k: [n] for k, n in ADAPTERS.items()}]
+    if len(seen) != 2 or seen[0] != seen[1] or not {t for v in seen[0].values() for t in v} <= {BF16, FP32}:
+        return None
+    return {k: seen[0][k][0] for k in ADAPTERS}
+
+
+def rounding(r):
+    """Whether Unsloth's optimizer rounded the steps of its bf16 adapters stochastically: "on" when that was switched on, sat in its own update
+    and covered every one of them, before the first step and after the last; "off" when it covered none; None when it is unread or in between."""
+    states = set()
+    for rec in _precision_records(r):
+        x = _as_dict(rec.get("rounding"))
+        n, covered = x.get("bf16_weights"), x.get("bf16_weights_covered")
+        if type(n) is not int or type(covered) is not int:
+            return None
+        whole = x.get("enabled") is True and x.get("in_the_update") is True and covered == n > 0 and type(x.get("seed")) is int
+        states.add("on" if whole else "off" if covered == 0 else None)
+    return states.pop() if len(states) == 1 else None
+
+
+def _types(p):
+    """A precision in words."""
+    short = {BF16: "bf16", FP32: "fp32"}
+    e, a = (short[p[k]] for k in ADAPTERS)
+    return e if e == a else f"{e} on the experts and {a} on attention"
+
+
+def precision_why(r):
+    """Why the precision of an arm is not one that its side trains in by default, as a list."""
+    p = precision(r)
+    if p is None:
+        return [f"the adapters' types are unread, mixed, or not the same before step 1 and after step {STEPS} ({json.dumps(r.get('adapter_precision'))[:200]})"]
+    why = []
+    if r.get("framework") == E4B and p != E4B_PRECISION:
+        why.append(f"e4b trained its adapters in {_types(p)}, not in its default {_types(E4B_PRECISION)}")
+    if r.get("framework") == UNSLOTH and rounding(r) is None:
+        why.append("how Unsloth's optimizer rounded its bf16 adapters is unread, or it covered only some of them")
+    return why
+
+
+def start_why(receipts):
+    """Why the arms did not all start from the same adapter values, or []. Held in bf16 on both sides, whichever type each trains in."""
+    starts = {str(r.get("start_sha_as_bf16")) for r in receipts}
+    return [] if len(starts) == 1 and re.fullmatch(r"[0-9a-f]{64}", *starts) else ["the arms did not start from the same adapter values, or that is unread"]
+
+
+# -- what Unsloth's memory features and the profiler did -----------------------------------------------------------------------------
 def cache_share(r, first=STEADY + 1, last=STEPS):
-    """The share of the reads in steps ``first`` to ``last`` that Unsloth's cache of decoded weights served, or None. No read at all is 0."""
+    """The share of the reads in steps ``first`` to ``last`` that Unsloth's cache of decoded weights served, or None. No read at all is 0. Its
+    counters miss the reads made while the cache is empty or being dropped, so this is the share of the reads it counted."""
     v = [(x.get("cache_hits"), x.get("cache_misses")) for x in _states(r) or []]
     if len(v) < last or any(type(n) is not int for i in (first - 2, last - 1) for n in v[i]):
         return None
@@ -488,6 +555,25 @@ def profiler_effect(profiled, timed):
         return ""
     return (f"a profiled Unsloth draw ran {off[0]:,} expert forwards on the profiled steps, where the timed draws ran {' and '.join(f'{v:,}' for v in seen)}: "
             "the profiler may have changed how many layers it keeps")
+
+
+def profiler_on_the_cache(profiled, timed):
+    """Why the profiler may have changed what Unsloth's cache of decoded weights did, or "". Unsloth empties that cache when memory outside
+    torch's allocator looks like another process's (``unsloth/kernels/dequant_cache.py:466-477``), and the profiler's buffers may look so.
+    A profiled draw is held against the timed draws up to the last profiled step."""
+    first, last = WINDOW[1] + 1, sum(WINDOW)
+    mine, theirs = ([cache_share(r, first, last) for r in rs] for rs in (profiled, timed))
+    seen = [v for v in theirs if v is not None]
+    if not seen or None in mine:
+        return "what Unsloth's cache served on the profiled steps can't be compared between the profiled and the timed draws"
+    off = [v for v in mine if max(min(seen) - v, v - max(seen)) > BAR + 1e-9]
+    if off:
+        return (f"Unsloth's cache served {off[0]:.0%} of the reads it counted on the profiled steps of a profiled draw, where it served {' and '.join(f'{v:.0%}' for v in seen)} in the "
+                "timed draws: the profiler may have changed what it holds")
+    dropped, usual = ([(_states(r) or [])[last - 1].get("cache_foreign_off") for r in rs] for rs in (profiled, timed))
+    if any(dropped) and not any(usual):
+        return "Unsloth emptied its cache in a profiled draw because of memory it did not know, and in no timed draw: the profiler may be that memory"
+    return ""
 
 
 def profile_why(r, window):
@@ -587,7 +673,7 @@ def arm_why(T, r, *, kind, window=WINDOW, env=None, bars=True):
     chunked = _as_dict(r.get("chunked_lm_loss"))
     if side == E4B and (not chunked or chunked.get("runtime_refusals") or 0):
         why.append("e4b's chunked loss refused at run time, or recorded nothing")
-    why += loop_why(r)
+    why += loop_why(r) + precision_why(r)
     if forwards(r) is None:
         why.append("the expert forwards per step are unread")
     if side == UNSLOTH:
@@ -642,6 +728,7 @@ def gate(T, d):
     why = box_why(d)[1]
     for x in _rows(T, d, "profiled", (0,)):
         why += [f"{x['side']}: {w}" for w in x["why"]]
+    why += [] if why else start_why([load_arm(d, side, DRAWS[side, "profiled"][0]) for side in BASE])
     return not why, why
 
 
@@ -676,11 +763,13 @@ def headline_side(measures):
 def score(T, d):
     """The whole reading: {verdict, why, rows, gate, facts, measures, headline, ...}. The first clause that applies is the verdict:
     NOT_READ (the box, the gate or a judged arm is not as registered), STATES_DIFFER (Unsloth's graphs were on in some draws or steps and
-    off in others: nothing is averaged), QUALITY_DIFFERS, WALL_ONLY (the GPU time can't be read, the wall time can), READ."""
+    off in others, or its adapters did not train in one precision over all its draws: nothing is averaged), QUALITY_DIFFERS, WALL_ONLY (the
+    GPU time can't be read, the wall time can), READ."""
     facts, bad = box_why(d)
     passed, gate_why = gate(T, d)
     rows = [x for kind in SUFFIX for x in _rows(T, d, kind)]
-    out = {"facts": facts, "gate": passed, "gate_why": gate_why, "rows": rows, "measures": {}, "headline": None, "heldout": None, "graphs": None}
+    out = {"facts": facts, "gate": passed, "gate_why": gate_why, "rows": rows, "measures": {}, "headline": None, "heldout": None, "graphs": None,
+           "differ": [], "precision": {}, "rounding": None}
     if bad:
         return dict(out, verdict="NOT_READ", why=bad)
     if not passed:
@@ -689,16 +778,22 @@ def score(T, d):
     why = [f"{x['side']}/{x['tag']}: {w}" for x in rows for w in x["why"]]
     if not why and len({json.dumps(x["r"]["trained_tokens_per_step"]) for x in rows}) != 1:
         why.append("the arms did not train on the same number of tokens in every step")
-    if why:
+    if why or (why := start_why([x["r"] for x in rows])):
         return dict(out, verdict="NOT_READ", why=why)
-    states = {x["tag"]: graph_state(x["r"]) for x in rows if x["side"] == UNSLOTH}
-    if len(set(states.values())) != 1 or "changed" in states.values():
-        return dict(out, verdict="STATES_DIFFER", why=["Unsloth's graphs after step 10: " + ", ".join(f"{t} {v}" for t, v in states.items())])
-    out["graphs"] = next(iter(states.values()))
+    states = {"recorded graphs after step 10": {}, "adapters": {}, "stochastic rounding": {}}
+    for x in rows:
+        if x["side"] == UNSLOTH:
+            for name, v in zip(states, (graph_state(x["r"]), _types(precision(x["r"])), rounding(x["r"]))):
+                states[name][x["tag"]] = v
+    differ = [name for name, v in states.items() if len(set(v.values())) != 1 or "changed" in v.values()]
+    if differ:
+        return dict(out, verdict="STATES_DIFFER", differ=differ, why=[f"Unsloth's {name}: " + ", ".join(f"{t} {v}" for t, v in states[name].items()) for name in differ])
+    out["graphs"], _, out["rounding"] = (next(iter(v.values())) for v in states.values())
+    out["precision"] = {side: precision(draws[side, "timed"][0]) for side in BASE}
     held = out["heldout"] = {side: statistics.mean(float(x["r"]["eval_loss_final"]) for x in rows if x["side"] == side) for side in BASE}
     short = [f"{x['tag']}: {text}" for x in rows if (x["side"], x["kind"]) == (UNSLOTH, "profiled") for verdict, text, _ in [engagement(T, x["r"])] if verdict == "SHORT"]
     effect = profiler_effect(draws[UNSLOTH, "profiled"], draws[UNSLOTH, "timed"])
-    unread = short + ([effect] if effect else [])
+    unread = short + [w for w in (effect, profiler_on_the_cache(draws[UNSLOTH, "profiled"], draws[UNSLOTH, "timed"])) if w]
     if not unread:
         out["measures"]["gpu"] = measure(*([gpu_ms(T, r) for r in draws[side, "profiled"]] for side in (E4B, UNSLOTH)))
     out["measures"]["wall"] = measure(*([float(r["s_per_step_median_11plus"]) for r in draws[side, "timed"]] for side in (E4B, UNSLOTH)))
@@ -747,7 +842,8 @@ def sentences(res):
     where = (f"On {_date(res['rows'])}, on one RTX 5090 ({res['facts']['cpu']}) and torch {TORCH}, at TC1's field recipe, the main branches of e4b (`{E4B_SHA[:8]}`) "
              f"and Unsloth (`{SOURCE['unsloth'][1][:8]}`) of {HEADS_DAY}")
     if res["verdict"] == "STATES_DIFFER":
-        return [f"{where} gave no single comparison: Unsloth's automatic graphs were not in one state over all its draws. The draws are listed apart, with no average, side or ratio."]
+        return [f"{where} gave no single comparison: Unsloth's {' and '.join(res['differ'])} did not stay the same over all its draws. The draws are listed apart, with no average, side or ratio."]
+    where += f", with adapters in {_types(res['precision'][E4B])} (e4b) and in {_types(res['precision'][UNSLOTH])} (Unsloth)"
     g, w = res["measures"].get("gpu"), res["measures"]["wall"]
     gpu = (f"GPU time a step: e4b {g['median'][E4B]:.0f} ms, Unsloth {g['median'][UNSLOTH]:.0f} ms (steps {WINDOW[1] + 1} to {sum(WINDOW)}, kernels only). " if g
            else "The GPU time could not be read. ")
@@ -779,6 +875,7 @@ def conditions(res):
            "Unsloth trained in its own trainer at its defaults. e4b trained in a plain loop around `enable_fast_train`, the fast path its README gives. Its command-line trainer, "
            "which sorts rows by length and pads less, was not used, because both sides had to see the same rows in the same order.",
            "Both weight the loss by the step's tokens and clip gradients at 1.0. Our older rows did neither, and ran both sides in one shared loop.",
+           _precision_line(res),
            f"Both sides trained on the same rows in the same order: {sum(first[E4B]['trained_tokens_per_step']):,} tokens in {STEPS} steps. e4b's batches hold "
            f"{sum(pos[E4B]):,} positions, with padding, and Unsloth's {sum(pos[UNSLOTH]):,}. A ratio per trained token is therefore the ratio per step.",
            f"Wall time comes from draws that ran no profiler, GPU time from separate profiled draws. The profiled steps hold {share[E4B]:.1%} (e4b) and {share[UNSLOTH]:.1%} "
@@ -786,19 +883,50 @@ def conditions(res):
            f"Each figure has two draws a side, on one box. They show that a side repeats itself there, within {BAR:.0%}, and not how boxes differ. A gap under {BAR:.0%} is never called one.",
            "With graphs on, Unsloth's own state is the proof of its fast path, and the kernel counts are only reported." if res["graphs"] == "on" else
            "The kernel counts prove Unsloth's fast path on the profiled steps, not on every step.",
-           f"Both sides ran on torch {TORCH}. Our older rows ran on 2.12.1, so a change from them is not all Unsloth's.",
+           f"Both sides ran on torch {TORCH}. Our older rows ran on 2.12.1. They also differ in the training loop, the loss weighting, the adapters' precision and "
+           "Unsloth's release, so this result and theirs are not a before and an after.",
            "Unsloth can run its layers as recorded CUDA graphs. " + {
                "on": "It ran them in every draw here.",
                "off": f"It did not here. By its own rule, as we read it, a run with these rows needs about {GRAPH_STEPS} steps or more before they can pay, and this one has {STEPS}. "
                       "They may switch on in a full pass over a few thousand rows, which this run doesn't test."}.get(res["graphs"], "Its draws here were not in one state."),
            f"Unsloth's trainer spends free memory on speed. After step {STEADY}, in its first timed draw, it kept the activations of {_f(kept_mean, 1)} of {first[UNSLOTH].get('n_layers')} layers a "
-           f"micro-batch on average, and its cache served {'an unread share' if served is None else f'{served:.0%}'} of the decoded weights it was asked for.",
+           f"micro-batch on average, and its cache of decoded weights served {'an unread share' if served is None else f'{served:.0%}'} of the reads it counted.",
            "This is no test of Unsloth's automatic offloading: the model fits on this card, and nothing asked for it.",
            "Unsloth's trainer packs rows by default when a run is set in epochs. A fixed number of steps turns that off. We did not measure it."]
     if heavy:
         out.append(f"Step{'s' if len(heavy) > 1 else ''} {', '.join(map(str, heavy))} hold{'' if len(heavy) > 1 else 's'} an Unsloth micro-batch over {SLOT_CAP:,} positions, which takes "
                    f"another kernel path. The wall time includes {'them' if len(heavy) > 1 else 'it'} and the GPU time does not.")
     return out
+
+
+def _precision_line(res):
+    """Both precisions as they were read, and who rounded how. "Matched" is said of what was: rows, updates, rank and starting values."""
+    theirs = res["precision"].get(UNSLOTH)
+    if theirs is None:
+        said = "Unsloth's draws were not all alike, and the table gives each one's"
+    else:
+        r = next(x["r"] for x in res["rows"] if x["side"] == UNSLOTH)
+        seed = _as_dict(_precision_records(r)[1].get("rounding")).get("seed")
+        said = f"Unsloth trained {_types(theirs)} adapters" + (
+            f" and rounded their steps stochastically (seed {seed}), which e4b does not do" if res["rounding"] == "on" else ", and nothing was rounded stochastically")
+    return (f"Each side trained its adapters at its own default precision, read before the first step and after the last: e4b trained {_types(E4B_PRECISION)}, and {said}. "
+            "The rows, the updates, the rank and the starting values were matched. Our older rows set both sides to fp32.")
+
+
+def _precision_cell(r):
+    p = precision(r)
+    return "unread" if p is None else " / ".join({BF16: "bf16", FP32: "fp32"}[p[k]] for k in ADAPTERS)
+
+
+def _optimizer_line(r):
+    """What Unsloth's optimizer did beside its update, by its own counters."""
+    state = _as_dict(r.get("unsloth_state"))
+    clip = _as_dict(state.get("clip_folding"))
+    x = _as_dict(_precision_records(r)[1].get("rounding"))
+    hooks = sorted({str(n) for step in _states(r) or [] for n in step.get("foreign_step_hooks") or []})
+    return (f"gradient clips put off to the optimizer step {clip.get('deferred', 'unread')}, folded in there {clip.get('folded', 'unread')}; stochastic rounding {rounding(r) or 'unread'} "
+            f"({x.get('bf16_weights_covered', 'unread')} of {x.get('bf16_weights', 'unread')} bf16 weights, seed {x.get('seed')}, {_counts(x.get('counts')) if x.get('counts') else 'no counters'}); "
+            f"hooks from other libraries: {', '.join(hooks) or 'none'}")
 
 
 def _mean(v):
@@ -880,7 +1008,8 @@ def render(T, d):
     arms = [(x["kind"], x["side"], x["tag"], x["r"], x["why"]) for x in res["rows"]] + [("reported only", *a) for a in more]
     out += ["", "Every arm the box ran. The timed draws give the wall time, the profiled draws the GPU time. The first profiled draw of each side was also the gate.", "",
             "| arm | use | valid | GPU ms a profiled step | wall s a step | kept layers a micro-batch, from step 11 | expert forwards, steps 28 to 30 | cache served, from step 11 | "
-            "cache served, steps 28 to 30 | graphs | clock MHz in steps 2 to 60 | peak GB | last held-out |", "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+            "cache served, steps 28 to 30 | graphs | adapters, experts / attention | clock MHz in steps 2 to 60 | peak GB | last held-out |",
+            "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for use, side, tag, r, why in arms:
         uns = side == UNSLOTH and not tag.endswith(OLD_LOOP_TAG)
         clock = _as_dict(r.get("_clock"))
@@ -888,6 +1017,7 @@ def render(T, d):
         shares = ["unread" if v is None else f"{v:.0%}" for v in (cache_share(r), cache_share(r, warm + 1, warm + n))] if uns else []
         F = window_forwards(r) if uns else None
         cells = [_layers(r), "unread" if F is None else f"{F:,}", *shares, graph_state(r) or "unread"] if uns else ["-"] * 5
+        cells.append("read before training only" if tag.endswith(OLD_LOOP_TAG) else _precision_cell(r))
         out.append(f"| {side}/{tag} | {use} | {'NO' if why else 'yes'} | {'-' if not r.get('profile_steps') else _f(_gpu_or_none(T, r), 1)} | {_f(r.get('s_per_step_median_11plus'), 4)} | "
                    f"{' | '.join(cells)} | {_f(clock.get('sm_median'), 0)} ({clock.get('verdict', 'unread')}) | {_peak(r)} | {_f(r.get('eval_loss_final'), 5)} |")
     notes = [f"- {side}/{tag} (reported only): {w}" for side, tag, _, why in more for w in why]
@@ -909,10 +1039,13 @@ def render(T, d):
     old = next((r for _, tag, r, why in more if tag.endswith(OLD_LOOP_TAG) and not why), None)
     if old and res["measures"]:
         mine = res["measures"]["wall"]["median"][UNSLOTH]
-        out += ["", f"The `{OLD_LOOP_TAG}` arm is Unsloth in the shared loop of our older rows, one draw: {_f(old.get('s_per_step_median_11plus'), 3)} s a step, against {mine:.3f} s in its own trainer."]
+        out += ["", f"The `{OLD_LOOP_TAG}` arm is Unsloth in the shared loop of our older rows, one draw: {_f(old.get('s_per_step_median_11plus'), 3)} s a step, against {mine:.3f} s in its own trainer. That loop never reaches the "
+                "point at which Unsloth's trainer turns its adapters to bf16, so the two may differ in precision as well as in the loop, and this arm explains nothing about the timed draws."]
     decided = [f"- {tag}: graphs {g.get('phase')}, {g.get('why') or 'no reason recorded'}" for _, side, tag, r, _ in arms if side == UNSLOTH
                for g in [_as_dict(_as_dict(r.get("unsloth_state")).get("block_graphs"))] if g]
     out += ["", "Unsloth's own reason for its graph state at the end of each arm:", *(decided or ["- none"])]
+    own = [f"- {tag}: {_optimizer_line(r)}" for _, side, tag, r, _ in arms if side == UNSLOTH and r.get("adapter_precision")]
+    out += ["", "Unsloth's optimizer, by its own counters (reported, never judged but for the rounding):", *(own or ["- none"])]
     notes = [f"- {side}/{tag}: {ln}" for _, side, tag, r, _ in arms if side == UNSLOTH for ln in r.get("_log") or []]
     out += ["", "Unsloth's own lines on its compile cache, kept layers and graphs (reported, never judged):", *(notes or ["- none"])]
     out += T.loadgate_lines(d)

@@ -7,11 +7,13 @@ A commit between two releases carries the last release's version, so the version
 
 (a) pip's own record (``direct_url.json``) names this url and this commit;
 (b) the commit's file list comes from the repository: the 40-hex commit is fetched without its file contents, and git refuses an object
-    whose content does not hash to its name, so the list cannot be another commit's. Every installed file, bar pip's own (the
-    ``.dist-info`` folder, launchers, bytecode), must be in that list under the same path and hash to the blob it names. The disk is
-    read, not the install's ``RECORD``. Line endings are not compared, since a checkout may change them;
+    whose content does not hash to its name, so the list cannot be another commit's. Every file that pip recorded, bar its own (the
+    ``.dist-info`` folder, launchers, bytecode), must be in that list under the same path, and its bytes on disk must hash to the blob it
+    names. The folders of the installed packages may hold no other file but bytecode. Line endings are not compared, since a checkout
+    may change them;
 (c) the reverse: each python file the commit holds in an installed package is installed, bar test folders. Both libraries fall back
-    quietly when a module of theirs is missing, so a missing one refuses. ``left_out`` lists what (c) allows;
+    quietly when a module of theirs is missing, so a missing one refuses. ``left_out`` lists what (c) allows. Not seen: a whole package, a
+    module outside a package or a data file that the project's own packaging leaves out;
 (d) every top-level name imports from the proven install, in this interpreter as it stands (``release_proof.check_imports``).
 
 ``release_proof.py`` proves a published wheel; its reading of ``RECORD``, of imports and of the bytecode prefix is used from there. One JSON
@@ -26,6 +28,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 from importlib import metadata
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -34,6 +37,8 @@ if HERE not in sys.path:
 import release_proof as R  # noqa: E402
 
 TIMEOUT_S = 600
+#: seconds to wait before each new try of the one step that needs the network. A commit's file list cannot change between two tries
+RETRY_AFTER_S = (5, 30)
 #: where a repository keeps a module that installs at the top level: at its root, or (grouped-nf4-gemm) in ``kernel/``
 MODULE_DIRS = ("", "kernel/")
 PIN = re.compile(r"([A-Za-z0-9._-]+)@git\+(\S+)@([0-9a-f]{40})")
@@ -65,7 +70,14 @@ def commit_files(url, commit):
                 raise SourceProofError(f"git {args[0]} of {url} at {commit} failed: {p.stderr.decode(errors='replace').strip()[-200:]}")
             return p.stdout
         git("init", "-q", "--bare")
-        git("fetch", "-q", "--depth", "1", "--filter=blob:none", url, commit)
+        for wait in (*RETRY_AFTER_S, None):
+            try:
+                git("fetch", "-q", "--depth", "1", "--filter=blob:none", url, commit)
+                break
+            except (SourceProofError, subprocess.TimeoutExpired):
+                if wait is None:
+                    raise
+                time.sleep(wait)
         if git("rev-parse", commit + "^{commit}").decode().strip() != commit:
             raise SourceProofError(f"{commit} is not a commit of {url}")
         out = {}
@@ -75,6 +87,15 @@ def commit_files(url, commit):
                 if head.split()[1] == "blob":
                     out[path] = head.split()[2]
     return out
+
+
+def strays(folder, package, known):
+    """Files below ``folder/package`` that are not in ``known``, bar bytecode: python would import one that pip never recorded."""
+    out = []
+    for at, dirs, files in os.walk(os.path.join(folder, package)):
+        dirs[:] = [d for d in dirs if d != "__pycache__"]
+        out += [p for f in files for p in [os.path.relpath(os.path.join(at, f), folder).replace(os.sep, "/")] if p not in known]
+    return sorted(out)
 
 
 def in_tests(path):
@@ -112,6 +133,9 @@ def prove(dist_name, url, commit, files_of=commit_files, distribution=metadata.d
     if not any(p.endswith(".py") for p in proven):
         raise SourceProofError(f"{dist_name} installed no python file")
     packages = {p.split("/")[0] for p in proven if p.count("/") and p.endswith(".py")}
+    extra = [p for name in sorted(packages) for p in strays(str(dist.locate_file("")), name, proven)]
+    if extra:
+        raise SourceProofError(f"{dist_name}: {extra[0]} is on disk but pip did not install it ({len(extra)} such files)", extra[0])
     absent = sorted(p for p in tree if p.endswith(".py") and p.split("/")[0] in packages and p.count("/") and p not in sources)
     missing = [p for p in absent if not in_tests(p)]
     if missing:

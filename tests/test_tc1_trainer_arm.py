@@ -29,7 +29,7 @@ def R(monkeypatch):
     monkeypatch.syspath_prepend(str(TC1))
     for name in ("tc1_arm", "tc1_trainer_arm", "nf4_qlora", "trl", "datasets", "unsloth_zoo", "unsloth_zoo.temporary_patches", "unsloth_zoo.mxfp4_gemm",
                  "unsloth_zoo.temporary_patches.moe_utils", "unsloth_zoo.temporary_patches.moe_utils_bnb4bit", "unsloth.kernels.dequant_cache",
-                 "unsloth.models._block_compile"):
+                 "unsloth.models._block_compile", "unsloth.optimizers.bf16_stochastic_rounding", "unsloth.bnb_shim.bitsandbytes.optim.optimizer"):
         monkeypatch.setitem(sys.modules, name, None)
         monkeypatch.delitem(sys.modules, name)
     import tc1_trainer_arm as arm
@@ -361,9 +361,9 @@ def features(monkeypatch, phase="off", why="bound by the GPU"):
     graphs = types.ModuleType("unsloth.models._block_compile")
     graphs._CUDAGRAPH_STATE = {"auto": {"phase": phase, "why": why, "decision": "eager", "detail": None}, "off": None}
     graphs._CUDAGRAPH_MODE, graphs._GRAPH_COSTS, graphs.BUCKET_STATS = "auto", {"graphs": 2, "seconds": 0.5}, {"batches": 4}
-    optimizer = types.ModuleType("bitsandbytes.optim.optimizer")
+    optimizer = types.ModuleType("unsloth.bnb_shim.bitsandbytes.optim.optimizer")          # its own Adam; bitsandbytes' module of the same tail has no such counts
     optimizer.CLIP_DEFERRED, optimizer.CLIP_FOLDED = [6], [5]
-    monkeypatch.setitem(sys.modules, "bitsandbytes.optim.optimizer", optimizer)
+    monkeypatch.setitem(sys.modules, "unsloth.bnb_shim.bitsandbytes.optim.optimizer", optimizer)
     monkeypatch.setitem(sys.modules, "unsloth.kernels.dequant_cache", cache)
     monkeypatch.setitem(sys.modules, "unsloth.models._block_compile", graphs)
 
@@ -386,8 +386,88 @@ def test_the_receipt_carries_unsloths_own_record_of_its_features(R, tmp_path, mo
     state = cell["unsloth_state"]
     assert state["weight_cache"] == {"hits": 40, "misses": 8, "user_callbacks_off": 0, "held_now": 3} and state["layers_retry_rule"] is True
     assert state["block_graphs"]["phase"] == "off" and state["block_graphs"]["why"] == "bound by the GPU" and state["block_graphs"]["graphs_recorded"] == 2
-    assert state["steps"] == [{"cache_hits": 40, "cache_misses": 8, "cache_held": 3, "graphs": "off", "foreign_step_hooks": []}] * STEPS
+    assert state["steps"] == [{"cache_hits": 40, "cache_misses": 8, "cache_held": 3, "cache_foreign_off": 0, "graphs": "off", "foreign_step_hooks": []}] * STEPS
     assert state["clip_folding"] == {"deferred": 6, "folded": 5}
+
+
+# -- the adapters' precision, and the values they start from ------------------------------------------------------------------------
+def rounding_module(monkeypatch, seed=3407, cover=None):
+    """A stand-in for Unsloth's own step: at the point where its trainer builds the schedule, the fp32 adapters become bf16 and the optimizer
+    is marked, as its source does it. ``cover``: how many of them the rounding covers, all of them when None."""
+    mod = types.ModuleType("unsloth.optimizers.bf16_stochastic_rounding")
+    mod.bf16_stochastic_rounding_enabled = lambda: True
+    monkeypatch.setitem(sys.modules, "unsloth.optimizers.bf16_stochastic_rounding", mod)
+    trainer = sys.modules["trl"].SFTTrainer
+    before = trainer.create_scheduler
+
+    def create_scheduler(self, num_training_steps, optimizer=None):
+        optimizer = inner = optimizer or self.optimizer
+        while hasattr(getattr(inner, "optimizer", None), "param_groups"):
+            inner = inner.optimizer
+        params = [p for g in inner.param_groups for p in g["params"]]
+        for p in params:
+            p.data = p.data.to(torch.bfloat16)
+        inner._unsloth_sr_index = {id(p): i for i, p in enumerate(params[:cover])}
+
+        def update_step(self, *args):
+            pass
+        update_step._unsloth_sr_bnb = True
+        inner.update_step = types.MethodType(update_step, inner)
+        inner.__dict__["_unsloth_sr_seed_for"] = lambda p, step: seed + step
+        inner.__dict__["_unsloth_sr_multi_tensor_steps"] = 4
+        return before(self, num_training_steps, optimizer)
+    monkeypatch.setattr(trainer, "create_scheduler", create_scheduler)
+
+
+def in_type(dtype, only=""):
+    """The adapters as a loader leaves them, before anything trains."""
+    def alter(model):
+        for name, p in model.named_parameters():
+            if p.requires_grad:
+                p.data = p.data.to(dtype if only in name else torch.float32)
+    return alter
+
+
+def kinds(rec):
+    return {k: v for k, v in rec.items() if k != "rounding"}
+
+
+def test_the_types_are_read_before_the_first_step_and_after_the_last_and_not_at_the_load(R, tmp_path, monkeypatch):
+    """Unsloth's trainer changes its adapters after the load, so what the load left says nothing about what was trained."""
+    rounding_module(monkeypatch)
+    cell = run(R, tmp_path, "unsloth", in_type(torch.float32), adapter_dtype="native")
+    n = cell["trainable_tensors"]
+    assert cell["adapter_dtypes_after"] == {"torch.float32": n}
+    first, last = (cell["adapter_precision"][k] for k in ("before_step_1", "after_the_last_step"))
+    assert kinds(first) == kinds(last) and {t for v in kinds(first).values() for t in v} == {"torch.bfloat16"} and sum(sum(v.values()) for v in kinds(first).values()) == n
+    assert "experts" in first and "attention" in first
+    x = dict(last["rounding"])
+    assert x.pop("optimizer_class").endswith(".AdamW")
+    assert x == {"enabled": True, "in_the_update": True, "bf16_weights": n, "bf16_weights_covered": n, "seed": 3407, "counts": {"_unsloth_sr_multi_tensor_steps": 4}}
+
+
+def test_a_rounding_that_covers_only_some_weights_is_counted_as_it_is(R, tmp_path, monkeypatch):
+    rounding_module(monkeypatch, cover=2)
+    x = run(R, tmp_path, "unsloth", in_type(torch.float32), adapter_dtype="native")["adapter_precision"]["after_the_last_step"]["rounding"]
+    assert x["bf16_weights_covered"] == 2 < x["bf16_weights"]
+
+
+def test_each_side_keeps_the_types_it_was_loaded_with_unless_its_own_code_changes_them(R, tmp_path):
+    half = in_type(torch.bfloat16, "experts")              # e4b's own default: the experts in bf16, attention in fp32
+    ours, theirs = run(R, tmp_path, "e4b", half, adapter_dtype="native"), run(R, tmp_path, "unsloth", in_type(torch.float32), adapter_dtype="native")
+    for rec in ours["adapter_precision"].values():
+        assert set(rec["experts"]) == {"torch.bfloat16"} and set(rec["attention"]) == {"torch.float32"} and rec["rounding"] is None
+    for rec in theirs["adapter_precision"].values():
+        assert set(rec["experts"]) == set(rec["attention"]) == {"torch.float32"} and rec["rounding"] is None       # its module is not there: unread, not off
+    assert ours["matched_init_sha"] != theirs["matched_init_sha"] and ours["start_sha_as_bf16"] == theirs["start_sha_as_bf16"]
+    assert run(R, tmp_path, "e4b", half, adapter_dtype="native", lora_init="matched:3408")["start_sha_as_bf16"] != ours["start_sha_as_bf16"]
+
+
+def test_reading_the_types_falls_into_no_step(R, tmp_path, monkeypatch):
+    seen, real = [], R.adapter_types
+    monkeypatch.setattr(R, "adapter_types", lambda model: (seen.append(1), __import__("time").sleep(0.4), real(model))[2])
+    cell = run(R, tmp_path, "e4b")
+    assert len(seen) == 2 and max(cell["step_ms"]) < 400
 
 
 def test_a_count_that_never_moved_is_zero_and_a_missing_cache_is_unread(R, monkeypatch):
@@ -395,9 +475,9 @@ def test_a_count_that_never_moved_is_zero_and_a_missing_cache_is_unread(R, monke
     features(monkeypatch)
     state = R.UnslothState(torch.nn.Linear(1, 1))
     sys.modules["unsloth.kernels.dequant_cache"].STATS = {"safe_points": 2}
-    assert (state.at_edge()["cache_hits"], state.at_edge()["cache_misses"]) == (0, 0)
+    assert [state.at_edge()[k] for k in ("cache_hits", "cache_misses", "cache_foreign_off")] == [0, 0, 0]
     monkeypatch.delitem(sys.modules, "unsloth.kernels.dequant_cache")
-    assert (state.at_edge()["cache_hits"], state.at_edge()["cache_misses"]) == (None, None)
+    assert [state.at_edge()[k] for k in ("cache_hits", "cache_misses", "cache_foreign_off")] == [None] * 3
 
 
 # -- what our own arm must not switch off in Unsloth --------------------------------------------------------------------------------
@@ -577,7 +657,7 @@ def test_the_options_of_the_box_script_are_all_acted_on(R, tmp_path, monkeypatch
     monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
     box = ("--steps 60 --seq 512 --micro-batch 2 --accum 4 --autocast 1 --lr 2e-4 --r 16 --alpha 16 --seed 3407 --offload 0 --optim adamw_8bit --weight-decay 0.001 "
            "--lr-schedule linear --warmup-steps 5 --tokens t.json --tokens-sha x --eval-every 20 --eval-n 48 --unsloth-loader FastLanguageModel --expect-trainable 5 "
-           "--grad-ckpt unsloth --unsloth-moe-backend grouped_mm --adapter-dtype fp32 --lora-init matched:3407 --profile-steps 3 --profile-warm 22").split()
+           "--grad-ckpt unsloth --unsloth-moe-backend grouped_mm --adapter-dtype native --lora-init matched:3407 --profile-steps 3 --profile-warm 22").split()
     with pytest.raises(SystemExit) as e:
         R.main(command(R, tmp_path, *box))
     assert e.value.code == 10 and json.loads(next(tmp_path.glob("*.json")).read_text())["reason"] == "no CUDA device"

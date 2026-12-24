@@ -87,6 +87,21 @@ def _sync(fam_arm, r, prof):
         r["profile"] = {**prof["summary"], "path": f"qwen3pos85_{fam_arm}_profile.json", "top_device": prof["top_device"][:40], "top_cpu": prof["top_cpu"][:40]}
 
 
+BF16, FP32 = "torch.bfloat16", "torch.float32"
+START = "ab" * 32
+
+
+def _trained_in(experts, attention, rounded=True):
+    """An arm's record of its adapters: the types, and Unsloth's rounding when ``rounded`` is not None."""
+    n = {BF16: 0, FP32: 0}
+    n[experts] += 192
+    n[attention] += 384
+    on = bool(rounded and n[BF16])
+    x = None if rounded is None else {"enabled": True, "in_the_update": on, "bf16_weights": n[BF16], "bf16_weights_covered": n[BF16] if on else 0, "seed": 3407 if on else None,
+                                      "optimizer_class": "bitsandbytes.optim.adamw.AdamW8bit", "counts": {"_unsloth_sr_multi_tensor_steps": 60} if on else {}}
+    return {k: {"experts": {experts: 192}, "attention": {attention: 384}, "rounding": copy.deepcopy(x)} for k in ("before_step_1", "after_the_last_step")}
+
+
 def _new_fields(side, r, *, keep, graphs):
     """What the new arm records and amendment 80's did not."""
     padded = [[2 * n for n in s] for s in r["microbatch_padded_len"]]
@@ -95,14 +110,16 @@ def _new_fields(side, r, *, keep, graphs):
                         "tc1_arm_sha256": hashlib.sha256((TC1 / "tc1_arm.py").read_bytes()).hexdigest()},
            "forwards_per_step": [4] * 60, "extra_forwards_per_step": [0] * 60, "positions_per_step": [sum(s) for s in slots], "slots_per_forward": copy.deepcopy(slots),
            "trained_tokens_per_step": [sum(s) - 8 for s in PACKED], "packed_forwards_per_step": [0 if side == "e4b" else 4] * 60, "wrong_batches": [], "n_wrong_batches": 0,
+           "start_sha_as_bf16": START, "adapter_precision": _trained_in(BF16, FP32, None) if side == "e4b" else _trained_in(BF16, BF16), "adapter_dtype": "native",
+           "adapter_dtypes_after": {BF16: 192, FP32: 384} if side == "e4b" else {FP32: 576}, "matched_init_sha": ("e" if side == "e4b" else "f") * 64,
            "other_optimizer_steps": 0, "layers_kept_per_forward": None, "unsloth_state": None, "loop": {"loop": "plain"}, "peak_is_from_training": True, "counter_note": None}
     if side == "unsloth":
         kept = [[0] * 4] + [[22] * 4 for _ in range(59)] if keep else [[0] * 4 for _ in range(60)]
         if keep:
             kept[26], kept[27:30] = [0, 22, 22, 22], copy.deepcopy(KEPT_WINDOW)
-        steps = [{"cache_hits": 90 * i, "cache_misses": 10 * i, "cache_held": 30, "graphs": "probe" if i < 3 else graphs, "foreign_step_hooks": []} for i in range(60)]
+        steps = [{"cache_hits": 90 * i, "cache_misses": 10 * i, "cache_held": 30, "cache_foreign_off": 0, "graphs": "probe" if i < 3 else graphs, "foreign_step_hooks": []} for i in range(60)]
         new.update(layers_kept_per_forward=kept, counter_note="not counted", moe_backend_selected="grouped_mm",
-                   unsloth_state={"layers_retry_rule": True, "weight_cache": {"hits": 90 * 59}, "block_graphs": {"phase": graphs, "why": WHY_OFF if graphs == "off" else None}, "steps": steps},
+                   unsloth_state={"layers_retry_rule": True, "weight_cache": {"hits": 90 * 59}, "clip_folding": {"deferred": 60, "folded": 60}, "block_graphs": {"phase": graphs, "why": WHY_OFF if graphs == "off" else None}, "steps": steps},
                    loop={"loop": "trainer", "trainer_class": "unsloth.trainer.SFTTrainer", "callbacks": ["transformers.trainer_callback.DefaultFlowCallback", "unsloth.x.Y"]},
                    kernel_counter_key=None, kernel_calls_per_step=None, kernel_calls_per_step_min=None, kernel_calls_all=None)
     return new
@@ -465,6 +482,109 @@ def test_a_draw_that_was_still_deciding_replayed_nothing_and_an_unknown_state_is
     assert K.graph_state(r) is None and K.graph_state({}) is None and K.graph_state(arms[ED][0]) is None
 
 
+# ------------------------------------------------------------------ the adapters' precision
+def _in(experts, attention, rounded=True):
+    return lambda r, p: r.update(adapter_precision=_trained_in(experts, attention, rounded))
+
+
+def test_unsloth_that_stays_at_fp32_is_read_and_the_page_says_so(run):
+    """That is its default as well, on a card with more room."""
+    for key in UNS_JUDGED:
+        run.edit(key, _in(FP32, FP32))
+    res = _score(run)
+    assert res["verdict"] == "READ", res["why"]
+    assert res["precision"] == {"e4b": {"experts": BF16, "attention": FP32}, "unsloth": {"experts": FP32, "attention": FP32}} and res["rounding"] == "off"
+    assert "with adapters in bf16 on the experts and fp32 on attention (e4b) and in fp32 (Unsloth): " in K.sentences(res)[0]
+    line = next(c for c in K.conditions(res) if "own default precision" in c)
+    assert "Unsloth trained fp32 adapters, and nothing was rounded stochastically." in line and "seed" not in line
+    assert "stochastic rounding off (0 of 0 bf16 weights, seed None, no counters)" in _render(run)
+
+
+def test_the_page_says_stochastic_only_when_it_was_on(run):
+    for key in UNS_JUDGED:
+        run.edit(key, _in(BF16, BF16, rounded=False))
+    res = _score(run)
+    assert res["verdict"] == "READ" and res["rounding"] == "off", res["why"]
+    assert "Unsloth trained bf16 adapters, and nothing was rounded stochastically." in " ".join(K.conditions(res))
+
+
+@pytest.mark.parametrize("keys, fn, named", [
+    ([UV2], _in(FP32, FP32), "adapters and stochastic rounding"), ([UP], _in(FP32, FP32), "adapters and stochastic rounding"), ([UP, UP2], _in(FP32, FP32), "adapters and stochastic rounding"),
+    ([UV2], _in(BF16, FP32), "adapters"), ([UP2], _in(BF16, BF16, rounded=False), "stochastic rounding")],
+    ids=["one timed draw", "one profiled draw", "both profiled draws", "attention alone", "the rounding alone"])
+def test_unsloth_draws_in_different_precisions_are_listed_apart_and_never_averaged(run, keys, fn, named):
+    for key in keys:
+        run.edit(key, fn)
+    res = _score(run)
+    assert res["verdict"] == "STATES_DIFFER" and not res["measures"] and res["headline"] is None and res["differ"] == named.split(" and "), res["why"]
+    assert f"Unsloth's {named} did not stay the same over all its draws" in K.sentences(res)[0] and "no average, side or ratio" in K.sentences(res)[0]
+    text = _render(run)
+    assert not re.search(r"\d+\.\d+x", text) and "Unsloth's draws were not all alike, and the table gives each one's." in text and "with adapters in" not in K.sentences(res)[0]
+
+
+def _spoil(path, value):
+    def fn(r, p):
+        at = r["adapter_precision"]
+        for k in path[:-1]:
+            at = at[k]
+        at[path[-1]] = value
+    return fn
+
+
+FIRST, LAST = "before_step_1", "after_the_last_step"
+PRECISION_FAULTS = {
+    "no record": (lambda r, p: r.update(adapter_precision=None), "the adapters' types are unread"),
+    "no record before the first step": (lambda r, p: r["adapter_precision"].pop(FIRST), "the adapters' types are unread"),
+    "no record after the last step": (lambda r, p: r["adapter_precision"].pop(LAST), "the adapters' types are unread"),
+    "another type after the last step": (_spoil((LAST, "experts"), {"torch.float16": 192}), "not the same before step 1 and after step 60"),
+    "a third type throughout": (lambda r, p: [x.update(experts={"torch.float16": 192}) for x in r["adapter_precision"].values()], "the adapters' types are unread"),
+    "two types in one kind": (lambda r, p: [x.update(attention={BF16: 1, FP32: 383}) for x in r["adapter_precision"].values()], "the adapters' types are unread, mixed"),
+    "a tensor too few": (lambda r, p: [x.update(attention={FP32: 383}) for x in r["adapter_precision"].values()], "the adapters' types are unread"),
+    "a third kind of tensor": (lambda r, p: [x.update(other={FP32: 1}) for x in r["adapter_precision"].values()], "the adapters' types are unread"),
+}
+
+
+@pytest.mark.parametrize("name", sorted(PRECISION_FAULTS))
+@pytest.mark.parametrize("key", [ED2, UV2, EP2, UP2], ids=["e4b timed", "unsloth timed", "e4b profiled", "unsloth profiled"])
+def test_an_arm_whose_precision_cannot_be_read_leaves_the_run_without_a_reading(run, name, key):
+    fn, want = PRECISION_FAULTS[name]
+    run.edit(key, fn)
+    res = _score(run)
+    assert res["verdict"] == "NOT_READ" and any(want in w for w in res["why"]), res["why"]
+    _render(run)
+
+
+@pytest.mark.parametrize("experts, attention", [(FP32, FP32), (BF16, BF16)])
+def test_e4b_away_from_its_own_default_is_not_read(run, experts, attention):
+    run.edit(ED2, _in(experts, attention, None))
+    assert any("not in its default bf16 on the experts and fp32 on attention" in w for w in _score(run)["why"])
+
+
+@pytest.mark.parametrize("name, fn", [
+    ("no word on it", _in(BF16, BF16, None)), ("some of the weights", _spoil((LAST, "rounding", "bf16_weights_covered"), 575)), ("not in the update", _spoil((LAST, "rounding", "in_the_update"), False)),
+    ("switched off", _spoil((LAST, "rounding", "enabled"), False)), ("no seed", _spoil((LAST, "rounding", "seed"), None)), ("gone after the last step", _spoil((LAST, "rounding", "bf16_weights_covered"), 0)),
+    ("only before the first step", _spoil((FIRST, "rounding", "bf16_weights_covered"), 0))])
+def test_a_rounding_that_is_neither_wholly_on_nor_off_is_not_read(run, name, fn):
+    run.edit(UV2, fn)
+    res = _score(run)
+    assert res["verdict"] == "NOT_READ" and any("how Unsloth's optimizer rounded its bf16 adapters is unread" in w for w in res["why"]), res["why"]
+
+
+@pytest.mark.parametrize("key", JUDGED, ids=["_".join(k) for k in JUDGED])
+@pytest.mark.parametrize("value", ["cd" * 32, None, "x"])
+def test_every_judged_arm_must_start_from_the_same_adapter_values(run, key, value):
+    run.edit(key, lambda r, p: r.update(start_sha_as_bf16=value))
+    res = _score(run)
+    assert res["verdict"] == "NOT_READ" and any("did not start from the same adapter values" in w for w in res["why"]), res["why"]
+    assert res["gate"] is (key not in GATES)
+
+
+def test_the_same_start_must_have_been_read(run):
+    for key in JUDGED:
+        run.edit(key, lambda r, p: r.update(start_sha_as_bf16=None))
+    assert _score(run)["verdict"] == "NOT_READ"
+
+
 # ------------------------------------------------------------------ the rule
 def test_a_whole_run_reads_and_the_general_predicates_pass_every_arm(run):
     res = _score(run)
@@ -513,7 +633,8 @@ def test_every_result_reads_from_both_directions(run, name, b):
 
 
 WHERE = (f"On 2026-12-25, on one RTX 5090 ({json.loads((P80 / 'public' / 'box.json').read_text())['cpu']}) and torch {K.TORCH}, at TC1's field recipe, "
-         f"the main branches of e4b (`{E4B_SHA[:8]}`) and Unsloth (`{COMMITS['unsloth'][:8]}`) of 24 December 2026")
+         f"the main branches of e4b (`{E4B_SHA[:8]}`) and Unsloth (`{COMMITS['unsloth'][:8]}`) of 24 December 2026, "
+         "with adapters in bf16 on the experts and fp32 on attention (e4b) and in bf16 (Unsloth)")
 
 
 @pytest.mark.parametrize("name, b, want", [
@@ -543,16 +664,20 @@ def test_the_conditions_under_the_figures_are_exactly_these(run):
         "Unsloth trained in its own trainer at its defaults. e4b trained in a plain loop around `enable_fast_train`, the fast path its README gives. Its command-line trainer, which sorts rows by "
         "length and pads less, was not used, because both sides had to see the same rows in the same order.",
         "Both weight the loss by the step's tokens and clip gradients at 1.0. Our older rows did neither, and ran both sides in one shared loop.",
+        "Each side trained its adapters at its own default precision, read before the first step and after the last: e4b trained bf16 on the experts and fp32 on attention, and Unsloth trained bf16 "
+        "adapters and rounded their steps stochastically (seed 3407), which e4b does not do. The rows, the updates, the rank and the starting values were matched. Our older rows set both sides "
+        "to fp32.",
         "Both sides trained on the same rows in the same order: 95,002 tokens in 60 steps. e4b's batches hold 129,460 positions, with padding, and Unsloth's 95,482. A ratio per trained token "
         "is therefore the ratio per step.",
         "Wall time comes from draws that ran no profiler, GPU time from separate profiled draws. The profiled steps hold 100.0% (e4b) and 99.8% (Unsloth) of the mean positions of steps 11 to 60.",
         "Each figure has two draws a side, on one box. They show that a side repeats itself there, within 5%, and not how boxes differ. A gap under 5% is never called one.",
         "The kernel counts prove Unsloth's fast path on the profiled steps, not on every step.",
-        f"Both sides ran on torch {K.TORCH}. Our older rows ran on 2.12.1, so a change from them is not all Unsloth's.",
+        f"Both sides ran on torch {K.TORCH}. Our older rows ran on 2.12.1. They also differ in the training loop, the loss weighting, the adapters' precision and "
+        "Unsloth's release, so this result and theirs are not a before and an after.",
         "Unsloth can run its layers as recorded CUDA graphs. It did not here. By its own rule, as we read it, a run with these rows needs about 110 steps or more before they can pay, and this one "
         "has 60. They may switch on in a full pass over a few thousand rows, which this run doesn't test.",
-        "Unsloth's trainer spends free memory on speed. After step 10, in its first timed draw, it kept the activations of 21.8 of 48 layers a micro-batch on average, and its cache served 90% of the "
-        "decoded weights it was asked for.",
+        "Unsloth's trainer spends free memory on speed. After step 10, in its first timed draw, it kept the activations of 21.8 of 48 layers a micro-batch on average, and its cache of decoded weights served "
+        "90% of the reads it counted.",
         "This is no test of Unsloth's automatic offloading: the model fits on this card, and nothing asked for it.",
         "Unsloth's trainer packs rows by default when a run is set in epochs. A fixed number of steps turns that off. We did not measure it.",
         "Step 27 holds an Unsloth micro-batch over 1,024 positions, which takes another kernel path. The wall time includes it and the GPU time does not."]
@@ -871,6 +996,44 @@ def test_profiled_and_timed_draws_must_have_done_the_same_work_on_the_profiled_s
     assert (K.profiler_effect(mine, theirs) == "") is same
 
 
+@pytest.mark.parametrize("mine, theirs, same", [
+    ((0.90, 0.85), (0.90, 0.90), True), ((0.90, 0.84), (0.90, 0.90), False), ((0.95, 0.90), (0.90, 0.90), True), ((0.96, 0.90), (0.90, 0.90), False), ((0.60, 0.60), (0.55, 0.80), True),
+    ((0.0, 0.0), (0.0, 0.0), True), ((0.0, 0.0), (0.0, 0.9), True), ((None, 0.9), (0.9, 0.9), False), ((0.9, 0.9), (None, 0.9), True), ((0.9, 0.9), (None, None), False)])
+def test_the_cache_must_have_served_alike_with_and_without_the_profiler(monkeypatch, mine, theirs, same):
+    """Within five points of the timed draws' own range, on either side."""
+    monkeypatch.setattr(K, "cache_share", lambda r, first, last: r["share"] if (first, last) == (28, 30) else 1 / 0)
+    wrap = lambda v: [{"share": x, "steps": 60, "unsloth_state": {"steps": [{}] * 60}} for x in v]                                    # noqa: E731
+    assert (K.profiler_on_the_cache(wrap(mine), wrap(theirs)) == "") is same
+
+
+def _drops_the_cache(step):
+    def fn(r, p):
+        for x in r["unsloth_state"]["steps"][step - 1:]:
+            x["cache_foreign_off"] = 1
+    return fn
+
+
+@pytest.mark.parametrize("keys, step, verdict", [([UP2], 30, "WALL_ONLY"), ([UP2], 28, "WALL_ONLY"), ([UP2], 31, "READ"), ([UV2], 28, "READ"), ([UP2, UV], 28, "READ")],
+                         ids=["at step 30", "at step 28", "after the profiled steps", "in a timed draw alone", "in both kinds"])
+def test_a_cache_that_only_the_profiled_draws_lost_leaves_only_the_wall_time(run, keys, step, verdict):
+    for key in keys:
+        run.edit(key, _drops_the_cache(step))
+    res = _score(run)
+    assert res["verdict"] == verdict, res["why"]
+    if verdict == "WALL_ONLY":
+        assert "Unsloth emptied its cache in a profiled draw" in res["why"][0] and set(res["measures"]) == {"wall"}
+
+
+def test_a_cache_the_profiler_starved_leaves_only_the_wall_time(run):
+    def starved(r, p):
+        for i, x in enumerate(r["unsloth_state"]["steps"]):
+            if i >= 27:
+                x.update(cache_hits=90 * 26, cache_misses=10 * 26 + 100 * (i - 26))
+    run.edit(UP, starved)
+    res = _score(run)
+    assert res["verdict"] == "WALL_ONLY" and "served 0% of the reads it counted on the profiled steps" in res["why"][0], res["why"]
+
+
 def test_kept_layers_that_fall_partly_are_seen_as_well(run):
     """One of 48 layers kept instead of about 21: the launches match the marks, and the work is still not the timed draws'."""
     def few(r, p):
@@ -896,7 +1059,7 @@ def test_a_draw_in_which_a_memory_feature_did_nothing_is_valid_and_the_page_says
         run.edit(key, lambda r, p: r.update(layers_kept_per_forward=[[22] * 4] * 10 + [[0] * 4] * 50))
     res, text = _score(run), _render(run)
     assert res["verdict"] == "READ", res["why"]
-    assert "it kept the activations of 0.0 of 48 layers a micro-batch on average, and its cache served 0% of the decoded weights" in text
+    assert "it kept the activations of 0.0 of 48 layers a micro-batch on average, and its cache of decoded weights served 0% of the reads it counted" in text
     assert "| yes | - | 1.3303 | 0 | 1,152 | 0% | 0% | off |" in next(ln for ln in text.splitlines() if ln.startswith("| unsloth/ckpt_unsloth_m_fv | timed |"))
 
 
@@ -934,18 +1097,23 @@ def test_the_report_carries_every_arm_and_never_ranks_the_peaks(run):
     for key in (*JUDGED, *EXTRAS):
         assert f"| {'/'.join(key)} |" in text
     assert ("| arm | use | valid | GPU ms a profiled step | wall s a step | kept layers a micro-batch, from step 11 | expert forwards, steps 28 to 30 | cache served, from step 11 | "
-            "cache served, steps 28 to 30 | graphs | clock MHz in steps 2 to 60 | peak GB | last held-out |") in text
+            "cache served, steps 28 to 30 | graphs | adapters, experts / attention | clock MHz in steps 2 to 60 | peak GB | last held-out |") in text
     table = [ln.count("|") for ln in text.splitlines() if ln.startswith(("| arm | use", "| e4b/", "| unsloth/"))]
-    assert len(table) == 13 and set(table) == {14}
+    assert len(table) == 13 and set(table) == {15}
     assert "**Peak memory is reported and not ranked.**" in text and "UNSLOTH_GC_KEEP_LAYERS=0" in text
     for s in K.sentences(_score(run)):
         assert "GB" not in s and "peak" not in s.lower() and "memory" not in s.lower()
     heavy = next(ln for ln in text.splitlines() if ln.startswith("| ckpt_unsloth_m_fv_s27 | 27 to 27 |"))
     assert "| 318 | _nf4_dequant_kernel 77, _grouped_gemm_kernel 1234, " in heavy and heavy.endswith("aten::_grouped_mm not in the kept rows | none |")
     row = next(ln for ln in text.splitlines() if ln.startswith("| unsloth/ckpt_unsloth_m_fv | timed |"))
-    assert "| yes | - | 1.3303 | 0 to 24, median 22 | 898 | 90% | 90% | off | 2880 (PASS) |" in row
+    assert "| yes | - | 1.3303 | 0 to 24, median 22 | 898 | 90% | 90% | off | bf16 / bf16 | 2880 (PASS) |" in row
+    assert "| - | - | - | - | - | bf16 / fp32 | 2880 (PASS) |" in next(ln for ln in text.splitlines() if ln.startswith("| e4b/fused_attn4_m_fd | timed |"))
+    assert "| - | - | - | - | - | read before training only |" in next(ln for ln in text.splitlines() if ln.startswith("| unsloth/ckpt_unsloth_m_fv_oldloop |"))
+    assert ("- ckpt_unsloth_m_fv: gradient clips put off to the optimizer step 60, folded in there 60; stochastic rounding on (576 of 576 bf16 weights, seed 3407, _unsloth_sr_multi_tensor_steps 60); "
+            "hooks from other libraries: none") in text
     assert "| unsloth/ckpt_unsloth_m_fv_keep0 | reported only | yes | - | 1.3303 | 0 | 1,152 | 90% | 90% | off |" in text
-    assert "is Unsloth in the shared loop of our older rows, one draw: 1.330 s a step, against 1.328 s in its own trainer." in text
+    assert ("is Unsloth in the shared loop of our older rows, one draw: 1.330 s a step, against 1.328 s in its own trainer. That loop never reaches the point at which Unsloth's trainer "
+            "turns its adapters to bf16, so the two may differ in precision as well as in the loop, and this arm explains nothing about the timed draws.") in text
     assert f"- ckpt_unsloth_m_fv: graphs off, {WHY_OFF}" in text
 
 
@@ -1157,7 +1325,7 @@ def test_the_family_runs_the_gate_then_the_draws_in_abba_order_then_the_reported
         assert extra == ("UNSLOTH_GC_KEEP_LAYERS=0" if arm.endswith("_keep0") else "")
         assert file == ("tc1_arm.py" if arm.endswith("_oldloop") else "tc1_trainer_arm.py")
         want = "--attn-4bit 1 " if arm.startswith("e4b") else "--grad-ckpt unsloth --unsloth-targets ut7 "
-        want += "--adapter-dtype fp32 --lora-init matched:3407"
+        want += "--adapter-dtype native --lora-init matched:3407"                          # the same start, and nobody's adapters are given another type
         want += " --profile-steps 1 --profile-warm 26" if arm.endswith("_s27") else " --profile-steps 3 --profile-warm 27" if "_prof" in arm else ""
         assert flags.endswith("tok ts " + want), flags                                   # so one side's arms differ by the profiler alone, and no backend is asked for
     summary = (w / "summary.txt").read_text()
@@ -1278,7 +1446,8 @@ TEXT = (TC1 / "DRAFT-amendment-85.md").read_text()
 def test_the_amendments_text_carries_the_codes_own_numbers():
     for want in (*K.PINS.values(), *K.STACK.values(), K.TORCH, K.UNSLOTH_EXTRA, *COMMITS.values(), K.HELPER_SHA256["source_proof"], K.HELPER_SHA256["release_proof"], K.HELPER_SHA256["card_clock"],
                  K.HELPER_SHA256["card_clock_timed"], "**575 W**", "**2700 MHz**", "at most 1,024 positions", "**192 <= F <= 384**", "steps 28, 29 and 30",
-                 "differ by more than 0.01", "`_nf4_grouped_kernel` | 2F + 2P | 1,152 |", "`_grouped_gemm_kernel` | 4F + 4P | 2,304 |",
+                 "differ by more than 0.01", "more than 5 % outside theirs", "more than 5 points outside theirs", "its adapters' precision, or its stochastic rounding", "bf16 on the experts, fp32 on attention",
+                 "`--adapter-dtype native`", "`matched:3407`", "`_nf4_grouped_kernel` | 2F + 2P | 1,152 |", "`_grouped_gemm_kernel` | 4F + 4P | 2,304 |",
                  "`_grouped_wgrad_kernel` | 4P | 768 |", *("`%s`" % v for v in ("NOT_READ", "STATES_DIFFER", "QUALITY_DIFFERS", "WALL_ONLY", "READ"))):
         assert want in TEXT, want
     assert (K.STEPS, K.STEADY, K.WINDOW, K.HEAVY_WINDOW, K.SLOT_CAP, K.HELDOUT_MAX, K.BAR) == (60, 10, (3, 27), (1, 26), 1024, 0.01, 0.05)

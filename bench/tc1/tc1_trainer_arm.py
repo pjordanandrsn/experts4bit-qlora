@@ -25,6 +25,12 @@ not record a compiled block that holds a CPU operation: the counter would switch
 installs no counter. What its layers did is read from Unsloth's own marks and, on the profiled steps, from the launches themselves. e4b's
 arm keeps its counter, one addition in Python a call.
 
+EACH SIDE AT ITS OWN PRECISION. ``--adapter-dtype native`` leaves the adapters as each library makes them. That is not settled when the model
+is loaded: Unsloth may mark its fp32 adapters there, and its trainer then turns them to bf16 when it builds the schedule and rounds their
+steps stochastically. So the types are read from the parameters themselves, before the first step and after the last one, experts and
+attention apart, together with the rounding that Unsloth's optimizer really carries (``adapter_precision``). Both sides start from the same
+values, which ``start_sha_as_bf16`` shows whatever type holds them.
+
 ``tc1_arm.py`` keeps its bytes. Its loaders, its counters, its checks and its receipt fields are used from here.
 
     python3 tc1_trainer_arm.py --framework e4b|unsloth ...      # tc1_arm.py's command line; an option this file does not act on is refused
@@ -37,6 +43,7 @@ import hashlib
 import importlib
 import json
 import os
+import re
 import statistics
 import sys
 import time
@@ -71,13 +78,48 @@ def sha256_file(path):
         return hashlib.sha256(fh.read()).hexdigest()
 
 
+# -- the adapters: their types, and the values they start from ------------------------------------------------------------------------
+def adapter_types(model):
+    """{"experts" | "attention" | "other": {dtype: how many trainable tensors}}, by ``tc1_arm.trainable_census``'s own grouping."""
+    out = {}
+    for name, p in model.named_parameters():
+        if p.requires_grad:
+            attention = "self_attn" in name or re.search(r"\.(q_proj|k_proj|v_proj|o_proj)\.", name)
+            group = "experts" if "experts" in name else "attention" if attention else "other"
+            out.setdefault(group, {})
+            out[group][str(p.dtype)] = out[group].get(str(p.dtype), 0) + 1
+    return out
+
+
+def start_sha_as_bf16(model):
+    """``tc1_arm.lora_slots_sha`` over the same slots, each rounded to bf16 first: equal on two sides that start from the same values, one
+    holding them in bf16 and the other in fp32."""
+    slots, unmapped, _ = T.lora_slots(model, T.hidden_size_of(model)[0])
+    h = hashlib.sha256()
+    for s in sorted(slots, key=lambda s: tuple(s["key"][:3])):
+        how, A = s["sel"], s["A"].data
+        v = A[how[1]:how[2]] if how[0] == "rows" else A[how[1]] if how[0] == "index" else A
+        h.update(v.detach().to("cpu", torch.bfloat16).to(torch.float32).contiguous().numpy().tobytes())
+    return None if unmapped or not slots else h.hexdigest()
+
+
+def innermost(optimizer):
+    """The optimizer inside accelerate's wrapper and Unsloth's own."""
+    for _ in range(8):
+        inner = getattr(optimizer, "optimizer", None)
+        if not hasattr(inner, "param_groups"):
+            break
+        optimizer = inner
+    return optimizer
+
+
 # -- what Unsloth's trainer did, read from its own state -----------------------------------------------------------------------------
 class UnslothState:
     """Unsloth's own record of its automatic features. Host-side reads of plain Python state: no device work, and nothing is set. A name
     that this release does not have reads None, and the judge then has no proof."""
 
-    def __init__(self, model, n_layers=None):
-        self.model = model
+    def __init__(self, model, n_layers=None, trainer=None):
+        self.model, self.trainer = model, trainer
         lists = [m for m in model.modules() if isinstance(m, torch.nn.ModuleList) and len(m) == n_layers]
         self.layers = list(lists[0]) if len(lists) == 1 else None      # one list as long as the model is deep, or nothing is read
 
@@ -107,9 +149,26 @@ class UnslothState:
 
     def clip_folding(self):
         """How many gradient clips Unsloth put off to its optimizer step, and how many that step then took in."""
-        mod = self._module("bitsandbytes.optim.optimizer")    # its stand-in, under the name it is imported by
+        mod = self._module("unsloth.bnb_shim.bitsandbytes.optim.optimizer")    # its own Adam; it never takes bitsandbytes' name
         counts = [getattr(mod, name, None) for name in ("CLIP_DEFERRED", "CLIP_FOLDED")]
         return {"deferred": int(counts[0][0]), "folded": int(counts[1][0])} if all(isinstance(c, list) and c for c in counts) else None
+
+    def rounding(self):
+        """The stochastic rounding of bf16 weights, as Unsloth's optimizer carries it now and not as its settings promise it: how many
+        trained weights it covers, whether the optimizer's own update goes through it, its seed, and its counters. None without its module."""
+        mod = self._module("unsloth.optimizers.bf16_stochastic_rounding")
+        optimizer = innermost(getattr(self.trainer, "optimizer", None))
+        if mod is None or optimizer is None:
+            return None
+        own, covered = vars(optimizer), getattr(optimizer, "_unsloth_sr_index", None) or {}
+        bf16 = [p for group in optimizer.param_groups for p in group["params"] if p.dtype == torch.bfloat16]
+        seed_of = own.get("_unsloth_sr_seed_for")
+        cells = dict(zip(getattr(getattr(seed_of, "__code__", None), "co_freevars", ()), getattr(seed_of, "__closure__", None) or ()))
+        seed = cells["seed"].cell_contents if "seed" in cells else None
+        return {"enabled": bool(mod.bf16_stochastic_rounding_enabled()), "in_the_update": bool(getattr(own.get("update_step"), "_unsloth_sr_bnb", False)),
+                "bf16_weights": len(bf16), "bf16_weights_covered": sum(1 for p in bf16 if id(p) in covered), "seed": _plain(seed),
+                "optimizer_class": f"{type(optimizer).__module__}.{type(optimizer).__name__}",
+                "counts": {k: v for k, v in own.items() if k.startswith("_unsloth_sr_") and type(v) is int}}
 
     @staticmethod
     def foreign_step_hooks():
@@ -134,8 +193,8 @@ class UnslothState:
 
     def at_edge(self):
         cache, graphs = self.weight_cache(), self.block_graphs() or {}
-        hits, misses = (None if cache is None else cache.get(k, 0) for k in ("hits", "misses"))      # a count that never moved has no entry yet
-        return {"cache_hits": hits, "cache_misses": misses, "cache_held": (cache or {}).get("held_now"),
+        hits, misses, dropped = (None if cache is None else cache.get(k, 0) for k in ("hits", "misses", "foreign_off"))   # no entry before the first event
+        return {"cache_hits": hits, "cache_misses": misses, "cache_held": (cache or {}).get("held_now"), "cache_foreign_off": dropped,
                 "graphs": "off" if graphs.get("off") else graphs.get("phase"), "foreign_step_hooks": self.foreign_step_hooks()}
 
 
@@ -165,6 +224,7 @@ class StepWatch:
         self.batches = [[]]                                # per step, per forward: references to the tensors the model was given
         self.prof, self.prof_wall, self.profile_summary = None, 0.0, None
         self.before, self.first_forward_s, self.t_open = None, None, None
+        self.precision = {}                                # the adapters before the first step and after the last
         self._handles = []
 
     def __enter__(self):
@@ -213,6 +273,9 @@ class StepWatch:
             self._edge(last=True)
     _stepped._unsloth_step_observer = True                 # it reads the learning rate and never a gradient (see the module's text)
 
+    def _read_precision(self):
+        return {**adapter_types(self.model), "rounding": self.state.rounding() if self.state is not None else None}
+
     def _edge(self, last=False):
         """Close the step that ended, then open the next. What runs here between the two is in neither."""
         T.cuda_sync()
@@ -236,10 +299,12 @@ class StepWatch:
                 print(f"    step {i}/{a.steps} {self.step_ms[-1]} ms forwards {len(self.batches[-1])}", flush=True)
         else:
             self.first_forward_s = round(now - self.t_open, 3)
+            self.precision["before_step_1"] = self._read_precision()      # the optimizer and the schedule exist, and no step is taken
         self.pending = False
         T.arm_hook_call(self.hook, "step_edge", i)
         if last:
             self.closed = True
+            self.precision["after_the_last_step"] = self._read_precision()
             return
         if self.steps_done:
             self.batches.append([])
@@ -364,7 +429,7 @@ def train_unsloth(a, model, rows, pad_id, x):
     data = Dataset.from_dict({"input_ids": [list(rows[k % len(rows)]) for k in range(n)]})
     asked = trainer_settings(a, os.path.join(a.out, f"trainer_{a.fam}_{a.tag}"))
     trainer = SFTTrainer(model=model, processing_class=x.get("tokenizer_obj"), train_dataset=data, args=SFTConfig(**asked))
-    x["watched"].state = UnslothState(trainer.model, x.get("n_layers"))
+    x["watched"].state = UnslothState(trainer.model, x.get("n_layers"), trainer)
     trainer.train()
     losses = [round(float(e["loss"]), 5) for e in trainer.state.log_history if "loss" in e]
     args = trainer.args
@@ -488,6 +553,7 @@ def run(a, load_fn, train_fn=None, sampler=True):
                 T.stub(a, "harness_error", f"matched init: {len(matched['b_nonzero'])} LoRA B tensor(s) are not zero after construction", {"phase": "census"}, code=18)
         tr, n_trainable, dtypes_after, non_adapter, groups = T.trainable_census(model)
         slots_sha = T.lora_slots_sha(model, trainable_only=False)
+        start_sha = start_sha_as_bf16(model)
         census = T.quant_census(model)
         pad_id = tk.get("pad_id")
         tok = x.get("tokenizer_obj")
@@ -585,6 +651,7 @@ def run(a, load_fn, train_fn=None, sampler=True):
         # the start: the adapters and the frozen weights
         "adapter_dtype": a.adapter_dtype, "lora_init": a.lora_init, "matched_init": matched, "matched_init_sha": slots_sha["sha"],
         "matched_init_sha_slots": slots_sha["n_slots"], "matched_init_sha_unmapped": slots_sha["n_unmapped"], "init_sha": init_sha, "lora_cast_to_fp32": cast,
+        "start_sha_as_bf16": start_sha, "adapter_precision": watch.precision,
         "adapter_dtypes_before": dtypes_before, "adapter_dtypes_after": dtypes_after, "trainable_params": n_trainable, "trainable_tensors": len(tr),
         "trainable_by_group": groups, "expect_trainable": a.expect_trainable, "trainable_mismatch": mismatch, "frozen_base_probe": probe, "census": census,
         "n_patched": x["n_patched"], "enable_reason": x["reason"], "n_attn4": x["n_attn4"], "structural_expected_n_attn4": x.get("structural_expected_n_attn4"),

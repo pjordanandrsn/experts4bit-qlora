@@ -101,6 +101,33 @@ def test_a_recorded_file_that_is_gone_and_a_package_from_elsewhere_are_refused(t
                 find_spec=lambda name: SimpleNamespace(origin=str(tmp_path / "elsewhere.py"), submodule_search_locations=None))
 
 
+def test_a_file_on_disk_that_pip_did_not_record_is_refused_and_bytecode_is_not(tmp_path):
+    (tmp_path / "tiny" / "deep" / "__pycache__").mkdir(parents=True)
+    (tmp_path / "tiny" / "deep" / "__pycache__" / "kernel.cpython-311.pyc").write_bytes(b"\0")
+    assert prove(tmp_path)["files"] == 5
+    for i, name in enumerate(("tiny/late.py", "tiny/deep/_fast.so", "tiny/new/__init__.py")):
+        with pytest.raises(S.SourceProofError) as e:
+            prove(tmp_path / str(i), {**INSTALLED, name: b""}, unrecorded=(name,))
+        assert e.value.first_diff == name and "is on disk but pip did not install it (1 such files)" in str(e.value)
+
+
+def test_a_fetch_that_fails_is_tried_again_and_no_more_than_that(tmp_path, monkeypatch):
+    calls, waits, real = [], [], subprocess.run
+
+    def run(cmd, **kw):
+        if "fetch" not in cmd:
+            return real(cmd, **kw)
+        calls.append(cmd)
+        if len(calls) == 2:
+            raise subprocess.TimeoutExpired(cmd, 1)
+        return SimpleNamespace(returncode=128, stdout=b"", stderr=b"fatal: unable to access")
+    monkeypatch.setattr(S.subprocess, "run", run)
+    monkeypatch.setattr(S.time, "sleep", waits.append)
+    with pytest.raises(S.SourceProofError, match="git fetch of .* failed: fatal: unable to access"):
+        S.commit_files(URL, SHA)
+    assert len(calls) == 3 and waits == list(S.RETRY_AFTER_S)
+
+
 def _git(repo, *args):
     return subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", *args], check=True, capture_output=True, text=True).stdout.strip()
 
