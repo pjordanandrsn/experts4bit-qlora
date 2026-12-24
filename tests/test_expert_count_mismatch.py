@@ -184,16 +184,27 @@ def test_one_bad_layer_is_named(tmp_path):
         _load(tmp_path / "ckpt")
 
 
+def _without(path, part, index=True):
+    """Take every tensor with ``part`` in its name out of the checkpoint, and out of its index."""
+    sd = {k: v for k, v in load_file(path / "model.safetensors").items() if part not in k}
+    save_file(sd, path / "model.safetensors")
+    if index:
+        (path / "model.safetensors.index.json").write_text(json.dumps({"weight_map": dict.fromkeys(sd, "model.safetensors")}))
+
+
 def test_a_gap_between_experts_keeps_its_own_message(tmp_path):
     _smoke("qwen3_moe")(tmp_path / "ckpt")
-    file = tmp_path / "ckpt" / "model.safetensors"
-    sd = {k: v for k, v in load_file(file).items() if ".experts.1." not in k}
-    save_file(sd, file)
-    index = tmp_path / "ckpt" / "model.safetensors.index.json"
-    if index.exists():
-        index.write_text(json.dumps({"weight_map": dict.fromkeys(sd, "model.safetensors")}))
+    _without(tmp_path / "ckpt", ".experts.1.")
     with pytest.raises(ValueError, match="missing expert tensors at indices"):
         _load(tmp_path / "ckpt")
+
+
+def test_a_shard_without_a_listed_stack_still_gets_the_loaders_diagnosis(tmp_path, capsys):
+    _smoke("qwen3_5_moe")(tmp_path / "ckpt")
+    _without(tmp_path / "ckpt", ".experts.", index=False)
+    with pytest.raises(Exception, match="does not contain tensor"):
+        _load(tmp_path / "ckpt")
+    assert "e4b: while reading" in capsys.readouterr().out
 
 
 # --------------------------------------------------------------------------------------- every family's tree --
@@ -322,6 +333,17 @@ def test_the_loader_refuses_an_arena_of_another_count(arena, tmp_path, monkeypat
             _load(tmp_path / "ckpt", arena=arena(stored))
         _both_named(err, stored, 4)
     with pytest.raises(Reached):
+        _load(tmp_path / "ckpt", arena=arena(4))
+
+
+def test_an_arena_is_compared_when_the_folder_holds_no_expert_tensors(arena, tmp_path):
+    """Such a folder cannot load with an arena either: its layers keep no experts, and the loader refuses that."""
+    _smoke("qwen3_5_moe")(tmp_path / "ckpt")
+    _without(tmp_path / "ckpt", ".experts.")
+    with pytest.raises(ExpertCountError) as err:
+        _load(tmp_path / "ckpt", arena=arena(8))
+    _both_named(err, 8, 4)
+    with pytest.raises(RuntimeError, match="no fused expert stacks found"):
         _load(tmp_path / "ckpt", arena=arena(4))
 
 
