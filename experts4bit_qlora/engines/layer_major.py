@@ -27,13 +27,15 @@ What is the same as the stock loop, and what is not:
   forward would make it diverge silently. On its first call for a model, the step therefore also runs each micro-batch
   through the stock forward (gradients on, the same path the stock loop takes, its graph discarded) and refuses, before
   any backward, unless every loss is ``torch.equal``. It first checks that the stock forward is itself reproducible here
-  (one micro-batch twice), so a nondeterministic device path refuses as that, not as drift. M + 1 extra forwards. They run
-  before the step's own forward, each graph dropped before the next, so they never sit on top of the step's saved state.
+  (one micro-batch twice), so a nondeterministic device path refuses as that, not as drift. M + 1 extra forwards, and two
+  for each changed copy (below). They run before the step's own forward, each graph dropped before the next, so they never
+  sit on top of the step's saved state.
   Dropout is refused outright: it would make neither the guard nor the stock-loop equality hold.
-- A passed guard speaks for the KIND of micro-batch it saw (:func:`_kinds`: is there a mask, does it hide a token, are there
-  positions, do they leave 0..T-1, are the rows wider than the sliding window), not for others. A later step that brings a
-  new kind runs the guard again, on those micro-batches alone, so a packed, padded or wide row met first at step 1,000 is
-  compared like the first step's.
+- A passed guard speaks for the KIND of micro-batch it saw (:func:`_kinds`: is there a mask, are there positions, are the
+  rows wider than the sliding window), not for others. A later step that brings a new kind runs the guard again, on those
+  micro-batches alone. What only the values tell apart (a mask that hides a token, positions that start again within a row)
+  is settled in the same guard, on a changed copy of a micro-batch where the real ones do not show it (:func:`_variants`):
+  so a packed or padded row met first at step 1,000 needs no guard then, and no step reads the device to find out.
 - What a micro-batch may hold is :data:`BATCH_KEYS`; any other key is refused by name. ``position_ids`` reach the mask, the
   rotary embedding and every layer as the model's forward passes them, so rows that pack several examples, each from
   position 0 and without an ``attention_mask``, keep them apart as the stock forward does.
@@ -176,20 +178,39 @@ def _refuse_batches(batches) -> None:
 
 
 def _kinds(cfg, batches) -> list:
-    """What decides a micro-batch's path through the preamble, one tuple each: is there a mask, does it hide a token, are
-    there positions, do they leave 0..T-1 (several examples in a row, or an offset), are the rows wider than the model's
-    sliding window (narrower ones never meet it). One host read for the whole step."""
-    window, flags = getattr(cfg, "sliding_window", None), []
-    for b in batches:
-        mask, pos = b.get("attention_mask"), b.get("position_ids")
-        if mask is not None:
-            flags.append((mask == 0).any())
-        if pos is not None:
-            flags.append((pos != torch.arange(pos.shape[-1], device=pos.device)).any())
-    read = iter(torch.stack(flags).tolist() if flags else ())
-    return [(*(x for key in ("attention_mask", "position_ids")
-               for x in ((True, next(read)) if b.get(key) is not None else (False, False))),
+    """What a micro-batch holds that decides its path through the preamble, one tuple each: is there a mask, are there
+    positions, are the rows wider than the model's sliding window (narrower ones never meet it). Nothing is read from the
+    device, since this runs in every step; what the values decide is :func:`_variants`' part."""
+    window = getattr(cfg, "sliding_window", None)
+    return [(b.get("attention_mask") is not None, b.get("position_ids") is not None,
              window is not None and b["input_ids"].shape[-1] > window) for b in batches]
+
+
+def _variants(which, batches, kinds) -> list:
+    """What a kind's values can bring later and none of its micro-batches in this guard shows: a mask that hides a token,
+    positions that start again within a row. One ``(name, micro-batch)`` each, a changed copy of the kind's first. (The other
+    way round needs no copy: a mask that hides nothing and positions 0..T-1 are what the model takes without them.) The
+    change is at every row's second token, so that nearly every loss position depends on it; the last token's output is in no
+    loss, so a change there would prove nothing. Reads the device, so it is for the guard's steps only."""
+    out = []
+    for kind in dict.fromkeys(kinds):
+        same = [(k, b) for k, b, x in zip(which, batches, kinds) if x == kind]
+        k, first = same[0]
+        t = first["input_ids"].shape[-1]
+        for key, plain, name in (
+                ("attention_mask", torch.ones_like, "a mask that hides a token"),
+                ("position_ids", lambda x: torch.arange(t, device=x.device).expand_as(x), "positions that start again")):
+            if first.get(key) is None or first[key].dim() != 2 or t < 3:
+                continue
+            if torch.stack([(b[key] != plain(b[key])).any() for _, b in same]).any().item():
+                continue                                     # a real one shows it
+            changed = plain(first[key]).clone()
+            if key == "attention_mask":
+                changed[:, 1] = 0
+            else:
+                changed[:, 1:] -= 1
+            out.append((f"a copy of {k} with {name}", {**first, key: changed}))
+    return out
 
 
 @contextlib.contextmanager
@@ -443,6 +464,14 @@ def _guard_forwards(model, inner, cfg, batches, handles, split):
         return stock, [_forward(model, inner, cfg, [b], handles, 1, True)[0].detach() for b in batches] if split else None
 
 
+def _guard_copies(model, inner, cfg, due, batches, kinds, handles, split) -> None:
+    """The guard on each of :func:`_variants`' copies; nothing of them outlives this call."""
+    for name, b in _variants(due, [batches[k] for k in due], [kinds[k] for k in due]):
+        with torch.enable_grad():
+            stock = model(**b, use_cache=False).loss.detach()
+        _compare([name], [stock], [_forward(model, inner, cfg, [b], handles, 1, split)[0].detach()], split)
+
+
 def _compare(which, stock, ref, split) -> None:
     bad = [i for i, (got, want) in enumerate(zip(ref, stock)) if not torch.equal(got, want)]
     if bad:
@@ -473,13 +502,14 @@ def _record_grouped(grouped, stock, g) -> None:
 
 def _step(model, inner, cfg, batches, weights, handles, g):
     """``layer_major_step`` after its refusals: the guard's stock forwards when one is due, the forward, the guard's
-    comparison, the backward."""
+    comparison, the backward. The guard's changed copies are compared before the step's forward."""
     split = g > 1
     first = model not in _VERIFIED or (split and model not in _XMB_VERIFIED)
     seen, kinds = _VERIFIED_KINDS.setdefault(model, set()), [(split, k) for k in _kinds(cfg, batches)]
     due = [k for k in range(len(batches)) if first or kinds[k] not in seen]
     if due:
         stock, ref = _guard_forwards(model, inner, cfg, [batches[k] for k in due], handles, split)
+        _guard_copies(model, inner, cfg, due, batches, kinds, handles, split)
     losses = _forward(model, inner, cfg, batches, handles, g, split)
     if due:
         _compare(due, stock, ref or [losses[k].detach() for k in due], split)

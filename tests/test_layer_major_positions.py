@@ -5,12 +5,18 @@ passed the drift guard, which then never ran again, and later rows with two exam
 STRICT, on every supported class, both checkpoint kinds, the first step with one example a row and the second with two:
 - each micro-batch's loss is ``torch.equal`` to the stock forward's;
 - the gradients are the stock loop's weighted sum (fp32: summation order only);
-- with the old behaviour put back, the second step refuses before any backward.
+- with the old behaviour put back, the FIRST step refuses before any backward, though none of its rows shows the fault: the
+  guard compares a changed copy too. The same for a preamble that drops the mask.
 """
+import weakref
+
 import pytest
 
 torch = pytest.importorskip("torch")
 tr = pytest.importorskip("transformers")
+
+from torch.utils._python_dispatch import TorchDispatchMode  # noqa: E402
+from torch.utils._pytree import tree_flatten  # noqa: E402
 
 from experts4bit_qlora.engines import layer_major as lm  # noqa: E402
 from experts4bit_qlora.engines.layer_major import LayerMajorDriftError, layer_major_step  # noqa: E402
@@ -97,19 +103,43 @@ def test_packed_rows_with_moe_group(family, request):
             torch.testing.assert_close(a, b, rtol=1e-6, atol=0)
 
 
+def _masked(seed, hide=()):
+    """Micro-batches with a mask and no positions; ``hide``: those whose second row is two tokens short."""
+    out = _packed(ONE, seed)
+    for k, b in enumerate(out):
+        del b["position_ids"]
+        b["attention_mask"] = torch.ones_like(b["input_ids"])
+        if k in hide:
+            b["attention_mask"][1, T - 2:] = 0
+    return out
+
+
+def _drop(monkeypatch, key):
+    """The fault: a preamble that does not pass ``key`` on."""
+    real = lm._preamble
+    monkeypatch.setattr(lm, "_preamble", lambda m, i, c, b: real(m, i, c, {k: v for k, v in b.items() if k != key}))
+
+
 @pytest.mark.parametrize("group", [1, 2])
+@pytest.mark.parametrize("key,copy", [("position_ids", "positions that start again"), ("attention_mask", "a mask that hides a token")])
 @pytest.mark.parametrize("family", CLASSES)
-def test_the_old_behaviour_is_refused_at_the_later_step(monkeypatch, family, group, request):
-    """The mutant: the preamble drops the batch's positions. The first step cannot tell; the second must."""
+def test_a_dropped_key_is_refused_at_the_first_step(monkeypatch, family, key, copy, group, request):
+    """No row of the step can tell: its positions run 0..T-1 and its mask hides nothing. The changed copy does."""
     if family == "gemma4" and group > 1:
         pytest.skip("moe_group > 1 does not support Gemma-4")
     model = _model(family, False, request)
-    real = lm._preamble
-    monkeypatch.setattr(lm, "_preamble", lambda m, i, c, b: real(m, i, c, {k: v for k, v in b.items() if k != "position_ids"}))
-    layer_major_step(model, _packed(ONE, 1), WEIGHTS, handles=[], moe_group=group)
+    batches = _packed(ONE, 1) if key == "position_ids" else _masked(1)
+    _drop(monkeypatch, key)
+    with monkeypatch.context() as patch:                       # without the copies the fault passes
+        patch.setattr(lm, "_variants", lambda *a: [])
+        layer_major_step(model, batches, WEIGHTS, handles=[], moe_group=group)
     model.zero_grad(set_to_none=True)
-    with pytest.raises(LayerMajorDriftError, match=r"micro-batch\(es\) \[0, 2\] lose torch.equal"):
-        layer_major_step(model, _packed(TWO, 2), WEIGHTS, handles=[], moe_group=group)
+    for known in (lm._VERIFIED, lm._XMB_VERIFIED):
+        known.discard(model)
+    lm._VERIFIED_KINDS.pop(model)
+    for _ in range(2):                                         # a refused kind is not taken as checked
+        with pytest.raises(LayerMajorDriftError, match=f"a copy of 0 with {copy}'\\] lose torch.equal"):
+            layer_major_step(model, batches, WEIGHTS, handles=[], moe_group=group)
     assert all(p.grad is None for p in model.parameters())     # no backward ran
 
 
@@ -121,28 +151,80 @@ def _watch(model):
     return calls
 
 
-def test_the_guard_runs_again_for_a_new_kind_and_for_that_micro_batch_alone(request):
+def test_the_guard_runs_once_for_each_kind_and_never_for_what_only_the_values_say(monkeypatch, request):
     model = _model("qwen3", False, request)
-    calls = _watch(model)
+    calls, reads = _watch(model), []
+    real = torch.Tensor.tolist
+    monkeypatch.setattr(torch.Tensor, "tolist", lambda t: reads.append(1) or real(t))
 
     def step(batches):
         calls.clear()
+        reads.clear()
         layer_major_step(model, batches, WEIGHTS, handles=[])
         return list(calls)
 
+    guard, copy, own = ["stock"] * (M + 1), ["stock", "head"], ["head"] * M
     # the guard's forwards come first, so they never sit on top of the step's saved state
-    assert step(_packed(ONE, 1)) == ["stock"] * (M + 1) + ["head"] * M
-    assert step(_packed(ONE, 2)) == ["head"] * M
-    assert step(_packed((0, 5, 0), 3)) == ["stock"] * 2 + ["head"] * M       # the new micro-batch, twice
-    assert step(_packed(TWO, 4)) == ["head"] * M
-    padded = _packed(ONE, 5)
-    for b in padded:
-        b.pop("position_ids")
-        b["attention_mask"] = torch.ones_like(b["input_ids"])
-    assert step(padded) == ["stock"] * (M + 1) + ["head"] * M                 # a mask that hides nothing: a kind of its own
-    padded[2]["attention_mask"][1, T - 2:] = 0
-    assert step(padded) == ["stock"] * 2 + ["head"] * M
-    assert step(padded) == ["head"] * M
+    assert step(_packed(ONE, 1)) == guard + copy + own
+    for cuts in (ONE, (0, 5, 0), TWO):
+        assert step(_packed(cuts, 2)) == own and not reads       # nothing is run or read to find out what the values say
+    assert step(_masked(5)) == guard + copy + own                 # a mask: a kind of its own
+    for hide in ((2,), (0, 1, 2), ()):
+        assert step(_masked(6, hide)) == own and not reads
+    mixed = _masked(7)[:2] + _packed(TWO, 7)[2:]
+    assert step(mixed) == own
+
+
+@pytest.mark.parametrize("cuts,copies", [((0, 5, 0), []), ((5, 5, 7), []), (ONE, ["a copy of 0 with positions that start again"])])
+def test_a_copy_is_made_only_for_what_the_real_rows_do_not_show(cuts, copies, request):
+    model, batches = _model("qwen3", False, request), _packed(cuts, 1)
+    kinds = lm._kinds(model.config, batches)
+    assert [name for name, _ in lm._variants([0, 1, 2], batches, kinds)] == copies
+    before = [b["position_ids"].clone() for b in batches]
+    layer_major_step(model, batches, WEIGHTS, handles=[])
+    assert all(torch.equal(a, b["position_ids"]) for a, b in zip(before, batches))
+
+
+class _Live(TorchDispatchMode):
+    """The most bytes held at once by tensors made while it is on."""
+
+    def __init__(self):
+        super().__init__()
+        self.now = self.peak = 0
+        self.held = {}
+
+    def __torch_dispatch__(self, func, types, args=(), kwargs=None):
+        out = func(*args, **(kwargs or {}))
+        for x in tree_flatten(out)[0]:
+            if isinstance(x, torch.Tensor):
+                store = x.untyped_storage()
+                if store._cdata not in self.held:
+                    size, at = store.nbytes(), store._cdata
+                    self.held[at] = weakref.ref(store, lambda _, at=at, size=size: self._gone(at, size))
+                    self.now += size
+                    self.peak = max(self.peak, self.now)
+        return out
+
+    def _gone(self, at, size):
+        self.held.pop(at)
+        self.now -= size
+
+
+@pytest.mark.parametrize("group", [1, 2])
+def test_the_guards_copies_do_not_raise_the_first_steps_peak(monkeypatch, group, request):
+    model, peaks = _model("qwen3", False, request), []
+    for copies in (True, False):
+        for known in (lm._VERIFIED, lm._XMB_VERIFIED):
+            known.discard(model)
+        lm._VERIFIED_KINDS.pop(model, None)
+        if not copies:
+            monkeypatch.setattr(lm, "_variants", lambda *a: [])
+        batches = _packed(ONE, 1)
+        with _Live() as live:
+            layer_major_step(model, batches, WEIGHTS, handles=[], moe_group=group)
+        peaks.append(live.peak)
+        model.zero_grad(set_to_none=True)
+    assert peaks[0] == peaks[1] > 0
 
 
 def test_rows_wider_than_the_sliding_window_are_a_kind_of_their_own(monkeypatch, request):
@@ -153,6 +235,7 @@ def test_rows_wider_than_the_sliding_window_are_a_kind_of_their_own(monkeypatch,
     window = model.model.config.sliding_window
     narrow = [{k: v[:, :window] for k, v in b.items()} for b in _packed(ONE, 1)]
     monkeypatch.setattr(lm, "_preamble", _with_full_masks(lm._preamble, mu))
+    monkeypatch.setattr(lm, "_variants", lambda *a: [])        # the real rows' own check is the subject here
     layer_major_step(model, narrow, WEIGHTS, handles=[])
     model.zero_grad(set_to_none=True)
     with pytest.raises(LayerMajorDriftError, match=r"\[0, 1, 2\] lose torch.equal"):
@@ -168,16 +251,6 @@ def _with_full_masks(real, mu):
         finally:
             mu.create_sliding_window_causal_mask = sliding
     return preamble
-
-
-def test_a_refused_kind_is_not_taken_as_checked(monkeypatch, request):
-    model = _model("qwen3", False, request)
-    real = lm._preamble
-    layer_major_step(model, _packed(ONE, 1), WEIGHTS, handles=[])
-    monkeypatch.setattr(lm, "_preamble", lambda m, i, c, b: real(m, i, c, {k: v for k, v in b.items() if k != "position_ids"}))
-    for _ in range(2):
-        with pytest.raises(LayerMajorDriftError):
-            layer_major_step(model, _packed(TWO, 2), WEIGHTS, handles=[])
 
 
 @pytest.mark.parametrize("key", ["token_type_ids", "num_items_in_batch", "inputs_embeds"])
