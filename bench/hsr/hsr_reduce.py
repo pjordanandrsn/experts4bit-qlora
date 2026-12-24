@@ -7,11 +7,13 @@ import hashlib
 import json
 import math
 import re
+import sqlite3
 from pathlib import Path
 from statistics import median, stdev, variance
 
 from bench.nmoe import nmoe_reduce as nmoe
 from bench.sapi import sapi_reduce as base
+from bench.sapi.sapi_data import score_sql
 from bench.sapi.sapi_reduce import number, read, require
 
 SCHEMA, SEEDS, MODELS = base.SCHEMA, (11, 12, 13, 14, 15), ("whole", "cut")
@@ -30,6 +32,7 @@ SEGMENT, ROOM = 20 * 2**20, 4 * 2**30           # one more segment may be mapped
 SAVED, SAVED_RESERVED = 8.3e9, 7.0e9            # bytes
 RESERVE, FIRST_S, SLOWER = 300, 5400, 1.05      # seconds, seconds for the first run pair, allowance on the measured one
 
+SQLITE, BUILT_WITH = "3.54.1", {"ENABLE_MATH_FUNCTIONS", "ENABLE_PERCENTILE"}   # what the test items were frozen with: its scores count
 IDS = Path(__file__).with_name("hsr_ids.json")
 PINS = {"tree": "c161040fff18edcb67432476d5b610216771c160",
         "package_sha256": "77fe0f1a9e1eef6a4ee3ac91e022752742b65d5ad898818d81759f7e0bdada3f",
@@ -126,7 +129,8 @@ def launched(out):
             and CARD_BYTES[0] < doc["gpu_bytes"] < CARD_BYTES[1], "launch: head or card")
     require(doc.get("rows") == {str(s): rows_of(s) for s in SEEDS} and doc.get("first") in SEEDS, "launch: not the registered rows")
     require(doc.get("cap") == {"bytes": CAP_BYTES, "allowed_below": True, "refused_above": True, "lifted": True}, "launch: the memory cap")
-    return {k: doc[k] for k in ("head", "main", "gpu", "gpu_bytes", "first")}
+    require(isinstance(doc.get("sqlite"), str), "launch: which SQLite")
+    return {k: doc[k] for k in ("head", "main", "gpu", "gpu_bytes", "first", "sqlite")}
 
 
 def memory(doc, capped, name):
@@ -176,6 +180,13 @@ def answers(out, who, ids):
     return base.a_pass(out, who, who, "sql", "raw", BATCH, ids)
 
 
+def right(rows, items):
+    """(right or wrong for every answer, how many the box had scored the other way). With the test items every answer is scored again here."""
+    told = [r["ok"] for r in rows]
+    ok = told if items is None else [score_sql(items[r["id"]], r["text"])[0] for r in rows]
+    return ok, sum(a != b for a, b in zip(ok, told))
+
+
 def losses(out, who, ids, value=number_or_not):
     doc = read(out / f"loss-{who}.json")
     require(doc.get("who") == who and doc.get("ids_sha256") == ids_sha() and isinstance(doc.get("rows"), list) and len(doc["rows"]) == len(ids)
@@ -191,16 +202,18 @@ def files(seed):
     return made
 
 
-def a_pair(out, seed, ids):
+def a_pair(out, seed, ids, items=None):
     pair, clock = {}, read(out / f"pair-{seed}.json")
     require(clock.get("seed") == seed and clock.get("order") == list(order(seed)) and number(clock.get("wall_s"), 1)
             and number(clock.get("untrained_s"), 0) and clock["untrained_s"] < clock["wall_s"], f"pair {seed}: order or clock")
     for m in MODELS:
         who = f"{m}-{seed}"
-        pair[m] = dict(trained(out, m, seed), ok=[r["ok"] for r in answers(out, who, ids)["rows"]], loss=losses(out, who, ids))
+        ok, moved = right(answers(out, who, ids)["rows"], items)
+        pair[m] = dict(trained(out, m, seed), ok=ok, moved=moved, loss=losses(out, who, ids))
         if seed == SEEDS[0]:
             free = f"{m}-untrained"
-            pair[m].update(untrained_ok=[r["ok"] for r in answers(out, free, ids[:UNTRAINED])["rows"]], untrained_loss=losses(out, free, ids, lambda x: number(x, 0)))                       # every loss is measured against these
+            ok, moved = right(answers(out, free, ids[:UNTRAINED])["rows"], items)
+            pair[m].update(untrained_ok=ok, moved=pair[m]["moved"] + moved, untrained_loss=losses(out, free, ids, lambda x: number(x, 0)))                       # every loss is measured against these
     require(pair["whole"]["tokens"] == pair["cut"]["tokens"], f"pair {seed}: the models saw different tokens")
     return pair
 
@@ -211,14 +224,14 @@ def need_s(walls, left):
     return FIRST_S if not walls else SLOWER * max(walls) * (left if len(walls) == 1 else 1)
 
 
-def a_box(out, ids):
+def a_box(out, ids, items=None):
     """One box: its launch record, the complete pairs it made, and why it stopped before the last one, if it did."""
     doc, pairs, there = {"launch": launched(out)}, {}, {p.relative_to(out).as_posix() for p in out.rglob("*.json")} - {"verdict.json", "launch.json"}
     todo, walls = SEEDS[SEEDS.index(doc["launch"]["first"]):], []
     for seed in todo:
         if not files(seed) <= there:
             break
-        pairs[seed] = a_pair(out, seed, ids)
+        pairs[seed] = a_pair(out, seed, ids, items)
         clock = read(out / f"pair-{seed}.json")
         walls.append(clock["wall_s"] - clock["untrained_s"])
         there -= files(seed)
@@ -280,11 +293,19 @@ def sentence(doc):
                f"{'more than chance explains' if doc['loss']['higher'] or doc['loss']['lower'] else 'which chance could explain'}." if lost is not None else "Its loss on the test answers is not a number."))
 
 
-def reduce(outs):
+def frozen_sqlite():
+    built = {r[0] for r in sqlite3.connect(":memory:").execute("PRAGMA compile_options")}
+    return sqlite3.sqlite_version == SQLITE and BUILT_WITH <= built
+
+
+def reduce(outs, items=None):
+    """``items`` (id -> test item): score every answer again here, under the SQLite the items were frozen with. That is the lane's score;
+    without them the boxes' own is read."""
     ids, pairs, boxes, seen = frozen()["test"]["ids"], {}, [], []
     require(len(ids) == N_TEST, "ids")
+    require(items is None or (set(ids) == set(items) and frozen_sqlite()), f"scoring again needs every item and SQLite {SQLITE}, not {sqlite3.sqlite_version}")
     for out in outs:
-        box, new = a_box(Path(out), ids)
+        box, new = a_box(Path(out), ids, items)
         require(not any(b.get("stop", {}).get("reason") in ("nofit", "failed") for b in boxes), "a box after a run that did not fit or failed")
         if boxes:                                       # a later box goes on with the first pair that is missing, and repeats none
             require(box["launch"]["head"] == boxes[0]["launch"]["head"], "another commit than the first box's")
@@ -299,6 +320,7 @@ def reduce(outs):
         "right": sum(p[m]["ok"]), "loss": math.fsum(p[m]["loss"]) / N_TEST,
         **{k: p[m][k] for k in ("tokens_s", "away", "finite", "memory", "selected_step", "untrained_validation", "validation", "train_s", "load")}}
         for m in MODELS} for s, p in pairs.items()}}
+    doc["scored_by"] = "the boxes" if items is None else {"sqlite": SQLITE, "moved": sum(p[m]["moved"] for p in pairs.values() for m in MODELS)}
     if SEEDS[0] in pairs:
         doc["untrained"] = {m: {"right": sum(pairs[SEEDS[0]][m]["untrained_ok"]), "of": UNTRAINED,
                                 "loss": math.fsum(pairs[SEEDS[0]][m]["untrained_loss"]) / N_TEST} for m in MODELS}
@@ -313,9 +335,9 @@ def reduce(outs):
     return dict(doc, verdict=verdict(doc["lines"]), sentence=sentence(doc["lines"]))
 
 
-def reduce_dirs(outs):
+def reduce_dirs(outs, items=None):
     try:
-        return reduce([Path(o) for o in outs])
+        return reduce([Path(o) for o in outs], items)
     except FAULTS as e:
         return {"schema": SCHEMA, "verdict": "VOID", "why": f"{type(e).__name__}: {e}"}
 
@@ -323,4 +345,10 @@ def reduce_dirs(outs):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("evidence", type=Path, nargs="+", help="one directory per box, in the order they ran")
-    print(json.dumps(reduce_dirs(p.parse_args().evidence), indent=1, sort_keys=True))
+    p.add_argument("--data", type=Path, help="folder with SAPI's two SQL files: score every answer again under the frozen SQLite (the published verdict)")
+    a, items = p.parse_args(), None
+    if a.data:
+        from bench.hsr.hsr_select import build
+
+        items = {it["id"]: it for it in build(a.data)["test"]}
+    print(json.dumps(reduce_dirs(a.evidence, items), indent=1, sort_keys=True))

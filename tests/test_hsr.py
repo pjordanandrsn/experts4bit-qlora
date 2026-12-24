@@ -31,7 +31,7 @@ def norms(at=(), of=100.0):
 
 
 def launch(first=11):
-    return dict(R.PINS, schema=R.SCHEMA, head="a" * 40, main="b" * 40, gpu=R.CARD, gpu_bytes=33_670_758_400, snapshots=R.SNAPSHOTS, first=first,
+    return dict(R.PINS, sqlite="3.40.1", schema=R.SCHEMA, head="a" * 40, main="b" * 40, gpu=R.CARD, gpu_bytes=33_670_758_400, snapshots=R.SNAPSHOTS, first=first,
                 ids_sha256=R.ids_sha(), rows={str(s): R.rows_of(s) for s in R.SEEDS},
                 cap={"bytes": R.CAP_BYTES, "allowed_below": True, "refused_above": True, "lifted": True})
 
@@ -47,7 +47,7 @@ def train(model, seed, step_s, grad, memory=None):
 
 
 def answered(who, right):
-    rows = [{"id": i, "ok": int(k in right), "why": R.base.GOOD["sql"] if k in right else "differs", "tokens": 20, "text": "x"} for k, i in enumerate(IDS)]
+    rows = [{"id": i, "ok": int(k in right), "why": R.base.GOOD["sql"] if k in right else "differs", "tokens": 20, "text": f"SELECT {int(k in right)}"} for k, i in enumerate(IDS)]
     return {"schema": R.SCHEMA, "model": who, "task": "sql", "form": "raw", "batch": R.BATCH, "cap": 320, "wall_s": 700.0, "steps": 3000, "rows": rows}
 
 
@@ -101,6 +101,8 @@ def test_the_pins_and_the_plan():
     assert [R.order(s)[0] for s in R.SEEDS] == ["whole", "cut", "whole", "cut", "whole"]
     plan = " ".join((Path(R.__file__).parent / "HSR-PREREG.md").read_text().split())
     assert plan.count(R.PINS["tree"]) == 1 and all(s[k] in plan for s in R.SNAPSHOTS.values() for k in s) and f"{R.CAP_BYTES:,} bytes" in plan
+    changed = (Path(R.__file__).parent / "HSR-PREREG-AMENDMENT-1.md").read_text()
+    assert f"SQLite {R.SQLITE} with" in changed and all(f"`{k}`" in changed for k in R.BUILT_WITH)
     frozen = R.frozen()
     assert len(IDS) == len(set(IDS)) == R.N_TEST == hsr_select.N_TEST and hsr_select.SEEDS == R.SEEDS
     old = {i for part in json.loads(hsr_select.S.IDS.read_text())["items"]["sql"].values() for i in part["ids"]}
@@ -433,6 +435,31 @@ def test_the_command_line(tmp_path):
     root = Path(__file__).resolve().parents[1]
     for m in ("hsr_run", "hsr_reduce", "hsr_select", "hsr_power"):
         subprocess.run([sys.executable, "-m", f"bench.hsr.{m}", "--help"], cwd=root, check=True, capture_output=True, timeout=120)
+
+
+def test_the_answers_scored_again(tmp_path, monkeypatch):
+    items = {i: {"id": i, "context": "CREATE TABLE t (a INT)", "reference": "SELECT 1"} for i in IDS}
+    box = evidence()
+    first = box["passes/whole-11.json"]["rows"]
+    wrong = next(r for r in first if not r["ok"])
+    before = verdict(tmp_path / "a", box)
+    again = R.reduce_dirs([tmp_path / "a" / "0"], items)
+    if not R.frozen_sqlite():
+        assert again["verdict"] == "VOID" and "3.54.1" in again["why"]                      # any other SQLite is refused
+        monkeypatch.setattr(R, "frozen_sqlite", lambda: True)
+        again = R.reduce_dirs([tmp_path / "a" / "0"], items)
+    assert before["scored_by"] == "the boxes" and again["scored_by"] == {"sqlite": "3.54.1", "moved": 0}
+    assert {k: v for k, v in again.items() if k != "scored_by"} == {k: v for k, v in before.items() if k != "scored_by"}
+    wrong["text"] = "SELECT 1"                                                                 # the box said wrong, the frozen SQLite says right
+    verdict(tmp_path / "b", box)
+    new = R.reduce_dirs([tmp_path / "b" / "0"], items)
+    assert new["scored_by"]["moved"] == 1 and new["pairs"]["11"]["whole"]["right"] == before["pairs"]["11"]["whole"]["right"] + 1
+    assert R.reduce_dirs([tmp_path / "b" / "0"], dict(list(items.items())[1:]))["verdict"] == "VOID"
+
+
+def test_a_reference_that_does_not_run_is_named(tmp_path):
+    good = {"id": "g", "context": "CREATE TABLE t (a INT); INSERT INTO t VALUES (1), (4)", "reference": "SELECT MEDIAN(a) FROM t"}
+    assert hsr_select.holds(good) and not hsr_select.holds(dict(good, reference="SELECT nope(a) FROM t"))
 
 
 def test_the_order_of_the_rows():

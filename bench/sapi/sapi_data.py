@@ -6,8 +6,10 @@ in-memory SQLite database and their results are compared. API is scored by exact
 multiset of (function, arguments) after JSON-style value normalisation. Neither scorer reads a model or the network."""
 
 import ast
+import bisect
 import hashlib
 import json
+import math
 import re
 import sqlite3
 import time
@@ -45,9 +47,32 @@ def _context_authorizer(action, *_):
     return sqlite3.SQLITE_DENY if action in (sqlite3.SQLITE_ATTACH, sqlite3.SQLITE_DETACH) else sqlite3.SQLITE_OK
 
 
+class _Median:
+    """SQLite's median(), which only builds with ENABLE_PERCENTILE have: NULL is left out, anything else has to be a finite number."""
+    def __init__(self):
+        self.seen = []
+
+    def step(self, x):
+        if x is not None:
+            if not isinstance(x, (int, float)) or math.isinf(x):
+                raise ValueError("not a finite number")
+            bisect.insort(self.seen, float(x))
+
+    def inverse(self, x):
+        if x is not None:
+            self.seen.remove(float(x))
+
+    def value(self):
+        n = len(self.seen)
+        return self.seen[(n - 1) // 2] + (self.seen[n // 2] - self.seen[(n - 1) // 2]) * 0.5 if n else None
+
+    finalize = value
+
+
 def run_sql(context, query, wall=2.0):
     """(rows, None) or (None, reason). A fresh database per call; read-only, step-bounded and wall-bounded."""
     con = sqlite3.connect(":memory:")
+    getattr(con, "create_window_function", con.create_aggregate)("median", 1, _Median)      # Python 3.10 has no window functions
     end = time.monotonic() + wall
     ticks = [0]
 

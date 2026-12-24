@@ -10,6 +10,7 @@ import bisect
 import hashlib
 import json
 import re
+import sqlite3
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -41,9 +42,17 @@ def build(folder, frozen=None):
                           reference=D.sql_answer(raw[i]["sql"])) for i in want["ids"]]
         if D.digest(out[part]) != want["sha256"]:
             raise ValueError(f"items differ from the frozen ones: {part}")
-    if any(D.SCORE["sql"](it, it["reference"])[0] != 1 for it in out["test"]):
-        raise ValueError("a reference does not score as correct here")
+    bad = [it["id"] for it in out["test"] if not holds(it)]
+    if bad:
+        raise ValueError(f"references that do not score as correct under SQLite {sqlite3.sqlite_version}: {bad}")
     return out
+
+
+def holds(it):
+    try:
+        return D.SCORE["sql"](it, it["reference"])[0] == 1
+    except ValueError:
+        return False
 
 
 def shared(items):

@@ -17,6 +17,7 @@ import math
 import os
 import re
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -279,7 +280,7 @@ def stack():
     kernel = json.loads(metadata.distribution("grouped-nf4-gemm").read_text("direct_url.json") or "{}")
     return {"head": git("rev-parse", "HEAD"), "main": git("merge-base", "HEAD", "origin/main"),
             "tree": git("rev-parse", "HEAD:experts4bit_qlora"), "package_sha256": sapi.lin.files_digest(source)[0],
-            "kernel": kernel["vcs_info"]["commit_id"], "versions": versions, "gpu": torch.cuda.get_device_name(0),
+            "kernel": kernel["vcs_info"]["commit_id"], "versions": versions, "sqlite": sqlite3.sqlite_version, "gpu": torch.cuda.get_device_name(0),
             "gpu_bytes": torch.cuda.get_device_properties(0).total_memory}
 
 

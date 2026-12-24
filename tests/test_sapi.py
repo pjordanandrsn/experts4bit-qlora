@@ -3,6 +3,7 @@
 
 import json
 import re
+import sqlite3
 import sys
 from pathlib import Path
 
@@ -16,6 +17,27 @@ SQL = dict(task="sql", id="s", question="q", context="CREATE TABLE t (a INT, b T
            reference="SELECT a FROM t")
 ORDERED = dict(SQL, reference="SELECT a FROM t ORDER BY a")
 API = dict(task="api", id="a", question="q", tools="[]", reference="[get(x=1, y='a'), put(z=[True, 2.0])]")
+
+
+def test_the_median_every_sqlite_gets():
+    """median() is a build option of SQLite. The scorer brings its own, and it says what the built-in one says where there is one."""
+    made = "CREATE TABLE m (g INT, x); INSERT INTO m VALUES (1,3),(1,1),(1,NULL),(2,1),(2,2.5),(2,7),(2,-4),(3,NULL),(4,9007199254740993),(4,2)"
+    asks = {"SELECT g, median(x) FROM m GROUP BY g ORDER BY g": [(1, 2), (2, 1.75), (3, None), (4, 4503599627370497)],
+            "SELECT MEDIAN(x) FROM m WHERE g > 9": [(None,)], "SELECT median(DISTINCT g) FROM m": [(2.5,)]}
+    if sys.version_info >= (3, 11):
+        asks["SELECT median(x) OVER (ORDER BY rowid ROWS 1 PRECEDING) FROM m WHERE g < 3"] = [(3,), (2,), (1,), (1,), (1.75,), (4.75,), (1.5,)]
+    asks["SELECT median('a') FROM m"] = asks["SELECT median(9e999) FROM m"] = None                # refused, not ignored
+    con = sqlite3.connect(":memory:")
+    con.executescript(made)
+    built_in = "ENABLE_PERCENTILE" in {r[0] for r in con.execute("PRAGMA compile_options")}
+    for ask, want in asks.items():
+        rows, why = D.run_sql(made, ask)
+        assert rows == want and (why == "query: OperationalError" if want is None else why is None), ask
+        if built_in and want is not None:
+            assert [tuple(map(D._cell, r)) for r in con.execute(ask)] == want, ask
+        elif built_in:
+            with pytest.raises(sqlite3.OperationalError):
+                con.execute(ask).fetchall()
 
 
 @pytest.mark.parametrize("item,text,ok", [
