@@ -139,9 +139,8 @@ The offload row uses a different training setup.
 - **`[train]` installs `grouped-nf4-gemm>=0.43.0`**, so training gets the cache. grouped-nf4-gemm needs torch 2.8 or
   newer: install a CUDA torch at 2.8 or newer first to keep the build you chose.
 - **The MoE router in fp32, opt-in:** `experts4bit_qlora.engines.fp32_router.enable_fp32_router(model)`. Under it,
-  `moe_group=4` passes the held-out check on OLMoE-1B-7B (lane FRP). Under the stock router its step-0 losses are 2.1%
-  from the stock forward's, past the 1% gross bar (lane XFF). Its step-time cost is not read, and on Qwen3-30B-A3B it
-  costs held-out loss of its own (lane XNF).
+  `moe_group=4` passes the held-out check on OLMoE-1B-7B, so `moe_group > 1` there wants this option (lane FRP). Its
+  step-time cost is not read, and on Qwen3-30B-A3B it costs held-out loss of its own (lane XNF).
 
 ## New in 0.59.0
 
@@ -292,8 +291,8 @@ Training, opt-in. Each was measured on the card named, against the baseline its 
   replicates at 2.311× on an RTX 5090 and holds on Mixtral-8x7B at 2.118× on an RTX 4090, each the smaller of two ABBA
   pairs of median step times. Opt-in. On the RTX 5090 at P140's recipe, `layer_major_step(..., moe_group=4)`, a further
   opt-in lever that dispatches each layer's MoE block once for four micro-batches, steps 1.321× as fast as the default
-  `moe_group=1`, with the held-out loss within 0.02 (the smaller of two pairs of median step times). It is not recommended
-  on OLMoE-1B-7B under the stock router, where its step-0 losses are 2.1% from the stock forward's, past the 1% gross bar.
+  `moe_group=1`, with the held-out loss within 0.02 (the smaller of two pairs of median step times). On
+  OLMoE-1B-7B, `moe_group > 1` wants the opt-in fp32 router.
   ([P137](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/p137/RESULTS-p137.md),
   `e4b.train.p137.layer-major-offload.qwen3.4090.2026-10-18`;
   [P140](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/p140/RESULTS-p140.md),
@@ -302,7 +301,7 @@ Training, opt-in. Each was measured on the card named, against the baseline its 
   `e4b.train.p144.layer-major-offload.mixtral.4090.2026-10-18`;
   [XMB](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/xmb/RESULTS-xmb.md),
   `e4b.train.xmb.moe-group-4.layer-major-offload.qwen3.5090.2026-12-17`;
-  [XFF](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/xff/RESULTS-xff.md))
+  [FRP](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/frp/RESULTS-frp.md))
 - **The CLI trainer can take the fused training path.** In 0.55.0, `python -m experts4bit_qlora.train` always ran the
   reference loop. `FAST_TRAIN=1` now puts it on the fused path, and `LAYER_MAJOR=1` implies it. At the CLI's own default
   recipe on Qwen3-30B-A3B with `OFFLOAD_EXPERTS=1`, `LAYER_MAJOR=1` steps 1.455× as fast as `FAST_TRAIN=1` alone on one

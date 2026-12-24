@@ -127,8 +127,8 @@ and what became of it:
   naming the family beside Qwen3-30B-A3B. No default changes." All three shipped with the lane and were withdrawn on
   2026-12-24: the claim row is retired, and the STATUS clause and the README sentence are gone.
 - **OLMoE, NUMERICS_FALSIFIED:** "an issue on the grouped path for that family, before any further run." It is #2286,
-  filed before any further run. The docs still do not recommend the lever for OLMoE under the stock router, on lane XFF's
-  reading of the same step-0 departure ([XFF](../xff/RESULTS-xff.md)), whose run is not void.
+  filed before any further run. The docs still say that `moe_group > 1` on OLMoE wants the fp32 router, on lane FRP's
+  reading ([FRP](../frp/RESULTS-frp.md)), whose run is not void.
 - **OLMoE `g = 2`:** "reported; BEYOND_BAR or SHIFT_UNSIZED there is added to #2253's record of `g = 2` on
   Qwen3-30B-A3B." It read NOISE, so nothing is added to #2253.
 

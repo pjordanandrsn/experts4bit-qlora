@@ -59,9 +59,9 @@ of two pairs; 1.532 / 1.517 s against 1.146 / 1.148 s), with the held-out loss w
 arm and 0.55 GiB more peak. At 12 draws an arm its held-out shift is +0.011 (standard error 0.007), unresolved against
 that bar ([XN3](../bench/xn3/RESULTS-xn3.md); #2272).
 Its losses and gradients are not the same bytes. `moe_group=2` failed the held-out check (0.0216 against 0.02; #2253).
-On OLMoE-1B-7B under the stock bf16 router, `moe_group=4`'s step-0 losses are a relative 0.021 from the stock forward's,
-past XMB's 0.01 gross bar, so it is not recommended there (#2286; [XFF](../bench/xff/RESULTS-xff.md)). On
-Mixtral-8x7B, `moe_group=4` has no citable reading: lane XMF's boxes are void under their own registration (#2340).
+On OLMoE-1B-7B, `moe_group > 1` wants the opt-in fp32 router, under which `moe_group=4` passes the held-out check
+(#2286; [FRP](../bench/frp/RESULTS-frp.md)). On Mixtral-8x7B, `moe_group=4` has no citable reading: lane XMF's boxes are
+void under their own registration (#2340).
 `e4b.train.p137.layer-major-offload.qwen3.4090.2026-10-18` ([P137](../bench/p137/RESULTS-p137.md)),
 `e4b.train.p140.layer-major-offload.qwen3.5090.2026-10-18` ([P140](../bench/p140/RESULTS-p140.md)),
 `e4b.train.xmb.moe-group-4.layer-major-offload.qwen3.5090.2026-12-17` ([XMB](../bench/xmb/RESULTS-xmb.md)),

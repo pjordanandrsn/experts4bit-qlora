@@ -7,7 +7,6 @@
   (`e4b.train.xmf.moe-group-4.layer-major-offload.mixtral.5090.2026-12-18`, now `retired`), with its README and STATUS
   sentences, and lane XOF's held-out readings on OLMoE-1B-7B. The 0.60.0 release notes quote both and are not edited.
 - **Not shown to be wrong.** Whether the changes in between would have moved any number is not known.
-- **Still standing, on lanes that are not void:** under the fp32 router, `moe_group=4` passes the held-out check on
-  OLMoE-1B-7B (lane FRP). Under the stock router it is not recommended there, because its step-0 losses are past the gross
-  bar (lane XFF's reading; it was cited to XMF).
+- **Still standing, on lane FRP, whose run is not void:** under the opt-in fp32 router, `moe_group=4` passes the held-out
+  check on OLMoE-1B-7B, and `moe_group > 1` there wants that router. README and STATUS now cite FRP for it alone.
 - No package file, registration, receipt or verdict changes.
