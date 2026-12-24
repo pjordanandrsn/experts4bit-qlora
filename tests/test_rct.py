@@ -20,6 +20,7 @@ MEMORY = {"cap": R.CAP_BYTES, "allocated": 18 * 10**9, "reserved": 20 * 10**9, "
 
 def launch():
     return dict(R.PINS, schema=R.SCHEMA, head="a" * 40, main="b" * 40, gpu="NVIDIA H100 PCIe", gpu_bytes=85 * 10**9,
+                rows={t: R.reference(t)[0]["rows"] for t in R.TASKS},
                 cap={"bytes": R.CAP_BYTES, "allowed_below": True, "refused_above": True, "lifted": True})
 
 
@@ -59,6 +60,7 @@ def test_the_reference_is_sapis_reading():
     assert R.TRAINABLE - 128 * 40 * 11264 == R.reference("sql")[0]["path"]["trainable_params"] - 256 * 40 * 11264 == 430080
     assert all(R.PINS[k] != base.PINS[k] for k in ("tree", "package_sha256", "revision", "config_sha256"))      # not SAPI's by mistake
     assert R.PINS["kernel"] == base.PINS["kernel"] and R.CAP_BYTES == 22.5 * 2**30 and R.LOST == R.MARGIN * base.N_TEST
+    assert (R.MARGIN, R.WIDTH, R.LEARNED, R.FIRST_S, R.RESERVE, R.SLOWER, R.ROOM, R.SEGMENT) == (0.045, 2, 0.9, 2000, 300, 1.25, 2**33, 20 * 2**20)
 
 
 @pytest.mark.parametrize("sql, api, want", [
@@ -85,12 +87,15 @@ def test_sql_alone_can_end_the_run(tmp_path, sql):
 
 def test_no_fit(tmp_path):
     said = {"schema": R.SCHEMA, "task": "sql", "said": "NoFit: [oom] step 3", "memory": dict(MEMORY, reserved=R.CAP_BYTES)}
-    assert verdict(tmp_path / "a", {"launch.json": launch(), "nofit.json": said})["verdict"] == "NO_FIT"
+    for k, top in enumerate((R.CAP_BYTES, R.CAP_BYTES + 18 * 2**20)):               # the last segment may reach past the cap
+        assert verdict(tmp_path / f"a{k}", {"launch.json": launch(), "nofit.json": dict(said, memory=dict(MEMORY, reserved=top))})["verdict"] == "NO_FIT"
     first = evidence(api=None)
     doc = verdict(tmp_path / "b", dict(first, **{"nofit.json": dict(said, task="api")}))
     assert doc["verdict"] == "NO_FIT" and doc["tasks"]["sql"]["lost"] == 10
     for k, bad in enumerate((dict(said, task="api"), dict(said, said=""), dict(said, memory=dict(MEMORY, card=R.CAP_BYTES + R.ROOM)),
-                             dict(said, memory=dict(MEMORY, cap=R.CAP_BYTES + 1)), dict(said, memory=None))):
+                             dict(said, memory=dict(MEMORY, cap=R.CAP_BYTES + 1)), dict(said, memory=None),
+                             dict(said, memory=dict(MEMORY, reserved=R.CAP_BYTES + R.SEGMENT + 1)),
+                             dict(said, memory=dict(MEMORY, allocated=2 * 10**9, reserved=2 * 10**9)))):          # refused with the cap nearly empty
         assert verdict(tmp_path / f"bad{k}", {"launch.json": launch(), "nofit.json": bad})["verdict"] == "VOID", bad
     assert verdict(tmp_path / "c", dict(evidence(), **{"nofit.json": said}))["verdict"] == "VOID"
 
@@ -118,11 +123,12 @@ def test_missing_and_junk_files_are_void(tmp_path):
 
 def broken():
     """(file, path, value): one field the verdict reads, broken."""
-    yield from (("launch.json", (k,), "0") for k in (*R.PINS, "head", "gpu"))
+    yield from (("launch.json", (k,), "0") for k in (*R.PINS, "head", "gpu", "rows"))
+    yield from (("launch.json", ("rows", t, split, "sha256"), "0" * 64) for t in R.TASKS for split in R.reference(t)[0]["rows"])
     yield from (("launch.json", ("cap", k), v) for k, v in (("bytes", R.CAP_BYTES * 2), ("allowed_below", False), ("refused_above", False), ("lifted", False)))
     for t in R.TASKS:
         f = f"train-{t}.json"
-        yield from ((f, ("memory", k), v) for k, v in (("cap", R.CAP_BYTES * 4), ("reserved", R.CAP_BYTES + 1), ("reserved", 1), ("allocated", 0),
+        yield from ((f, ("memory", k), v) for k, v in (("cap", R.CAP_BYTES * 4), ("reserved", R.CAP_BYTES + R.SEGMENT + 1), ("reserved", 1), ("allocated", 0),
                                                        ("allocated", 17 * 10**9), ("outside", -1), ("outside", 6 * 10**10), ("card", 0)))
         yield from ((f, p, v) for p, v in ((("experts",), [256] * 40), (("router_rows",), [256] * 40), (("experts",), [128] * 39), (("expert_bytes",), 1),
                                            (("path", "trainable_params"), 115773440), (("path", "oom_backoffs"), 1), (("path", "fast_train"), False),
@@ -157,11 +163,11 @@ def test_the_two_tasks_need_two_adapters_and_an_intact_reference(tmp_path, monke
 def test_the_plans_table_is_the_rules():
     from bench.rct import rct_power
 
-    plan = (Path(R.__file__).parent / "RCT-PREREG.md").read_text()
-    for points, cell in ((2, "| 2 | 88 / 73 / 61% |"), (3, "| 3 | 46 / 31 / 23% |")):
+    plan = " ".join((Path(R.__file__).parent / "RCT-PREREG.md").read_text().split())
+    for sql, api, cell in ((2, 2, "| 2 | 88 / 74 / 60% |"), (3, 3, "| 3 | 45 / 31 / 22% |"), (1.4, 2.1, "WITHIN in 94 / 82 / 70% of cases")):
         assert cell in plan
-        got = [100 * rct_power.share(points / 100, f, runs=4000)["WITHIN"] for f in (0.10, 0.15, 0.20)]
-        assert got == pytest.approx([float(x) for x in cell.split("|")[2].strip(" %").split("/")], abs=3)
+        got = [100 * rct_power.share((sql / 100, api / 100), f, runs=4000)["WITHIN"] for f in (0.10, 0.15, 0.20)]
+        assert got == pytest.approx([float(x) for x in cell.split("%")[0].split("|")[-1].removeprefix("WITHIN in").split("/")], abs=3)
 
 
 # ---- the runner's order and stops, without a model --------------------------------------------------------------------
@@ -191,6 +197,63 @@ def test_the_runner_follows_the_plan(tmp_path):
     slow = evidence()
     slow["train-sql.json"]["train_s"] = 9e4
     assert play(tmp_path / "e", slow) == (["sql"], "REPRICE")
+
+
+@pytest.fixture
+def restored(monkeypatch):
+    """``main`` sets these for the process it is in: here they are put back."""
+    for k in ("HF_HUB_OFFLINE", "HF_DATASETS_OFFLINE", "PYTORCH_CUDA_ALLOC_CONF"):
+        monkeypatch.setenv(k, "")
+
+
+@pytest.fixture
+def started(tmp_path, monkeypatch, restored):
+    """``rct_run.main`` with the processes it starts recorded instead of run; each drops its ready files."""
+    from bench.rct import rct_run
+
+    calls, files = [], evidence()
+
+    def fake(cmd, **k):
+        calls.append((cmd, k))
+        out, process = Path(cmd[cmd.index("--out") + 1]), cmd[cmd.index("--process") + 1]
+        for n in files:
+            if process in n:
+                (out / n).write_text(json.dumps(files[n]))
+    monkeypatch.setattr(rct_run.subprocess, "run", fake)
+
+    def go(left=5000):
+        rct_run.main(["--snapshot", str(tmp_path / "s"), "--items", str(tmp_path / "i"), "--out", str(tmp_path / "out"), "--deadline", str(int(time.time()) + left)])
+        return calls, json.loads((tmp_path / "out" / "verdict.json").read_text())["verdict"]
+    return go, files, calls, rct_run
+
+
+def test_the_processes_it_starts(started, tmp_path):
+    go, _, _, rct_run = started
+    calls, said = go()
+    assert said == "WITHIN" and rct_run.os.environ["PYTORCH_CUDA_ALLOC_CONF"] == "expandable_segments:True"
+    assert rct_run.os.environ["HF_HUB_OFFLINE"] == rct_run.os.environ["HF_DATASETS_OFFLINE"] == "1"
+    for (cmd, k), process in zip(calls, ("launch", "sql", "api"), strict=True):
+        assert cmd == [sys.executable, "-m", "bench.rct.rct_run", "--process", process, "--snapshot", str(tmp_path / "s"), "--items", str(tmp_path / "i"),
+                       "--out", str(tmp_path / "out")]
+        assert k["check"] is True and k["cwd"] == rct_run.ROOT
+        assert k["timeout"] == 300 if process == "launch" else 4600 < k["timeout"] <= 5000 - R.RESERVE           # ended at the reserve
+
+
+def test_nothing_trains_after_a_bad_launch_check(started, tmp_path):
+    go, files, calls, _ = started
+    files["launch.json"]["cap"]["refused_above"] = False
+    with pytest.raises(base.Void, match="the memory cap"):
+        go()
+    assert len(calls) == 1 and json.loads((tmp_path / "out" / "verdict.json").read_text())["verdict"] == "VOID"
+
+
+def test_a_process_gets_sapis_generation_limit_and_the_card(monkeypatch, restored, tmp_path):
+    from bench.rct import rct_run
+
+    seen = []
+    monkeypatch.setattr(rct_run, "worker", seen.append)
+    rct_run.main(["--snapshot", "s", "--items", "i", "--out", str(tmp_path), "--process", "sql"])
+    assert (seen[0].cap, seen[0].device, seen[0].process) == (320, "cuda", "sql") and seen[0].snapshot.is_absolute()
 
 
 def test_a_failed_process_leaves_a_void_verdict(tmp_path, monkeypatch):

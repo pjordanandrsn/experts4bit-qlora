@@ -32,7 +32,7 @@ class NoFit(Exception):
 
 def cap(torch, on):
     """Limit what this process's allocator may reserve to the registered bytes, or give it the whole card again."""
-    total = torch.cuda.get_device_properties(0).total_memory
+    total = torch.cuda.mem_get_info()[1]                                    # what torch multiplies the fraction by
     require(total >= rule.CAP_BYTES + rule.ROOM, "the card is too small to test the cap on")
     torch.cuda.set_per_process_memory_fraction(rule.CAP_BYTES / total if on else 1.0)
 
@@ -63,7 +63,8 @@ def used(torch):
 
 def bound(model, snapshot):
     """What was loaded, read from the modules. A hard stop before the first step unless both stacks and the router of every
-    layer hold 128 experts: the loader does not compare the stacks with the config (#2325)."""
+    layer hold 128 experts, and the frozen bytes and trainable parameters are theirs: the loader does not compare the stacks
+    with the config (#2325)."""
     from experts4bit_qlora.lora import ExpertsLoRA
 
     mods = [m for m in model.modules() if isinstance(m, ExpertsLoRA)]
@@ -72,8 +73,10 @@ def bound(model, snapshot):
     frozen = [t for m in mods for t in chain(m.base.parameters(), m.base.buffers())]
     doc = {"experts": [m.base.gate_up_proj.shape[0] for m in mods], "router_rows": [g.weight.shape[0] for g in gates],
            "expert_bytes": sum(t.numel() * t.element_size() for t in frozen)}
+    trainable = sum(p.numel() for p in sapi.params(model).values())
     require(doc["experts"] == doc["router_rows"] == [rule.EXPERTS] * rule.MODULES and config["text_config"]["num_experts"] == rule.EXPERTS
-            and all(m.base.num_experts == m.base.down_proj.shape[0] == rule.EXPERTS for m in mods), "not the 128-expert model")
+            and all(m.base.num_experts == m.base.down_proj.shape[0] == rule.EXPERTS for m in mods)
+            and doc["expert_bytes"] == rule.nmoe.expert_bytes(rule.EXPERTS) and trainable == rule.TRAINABLE, f"not the 128-expert model: {trainable}")
     return doc
 
 
@@ -132,12 +135,28 @@ def worker(args):
         trial(torch, train, args.process, json.loads(args.items.read_text()), args, directory)
 
 
+def rows(args):
+    """Digests of the encoded training and validation rows, by the trainer's own split names, as SAPI's receipts have them."""
+    from transformers import AutoTokenizer
+
+    tok, items, out = AutoTokenizer.from_pretrained(args.snapshot), json.loads(args.items.read_text()), {}
+    for task in rule.TASKS:
+        want = rule.base.settings(task)
+        require(not sapi.lin.foreign_env(want), "foreign training settings")
+        n = int(want["N_TRAIN"])
+        for split, part in ((f"train[:{n}]", "train"), (f"train[{n}:{n + 64}]", "val")):
+            digest, count = sapi.lin._rows_sha256(sapi.encode(tok, items[task][part], int(want["SEQ"])))
+            out.setdefault(task, {})[split] = {"rows": count, "sha256": digest}
+    return out
+
+
 def launch(args):
-    """This checkout, its stack, the card, the snapshot and the items, and a try of the memory cap."""
+    """What can be known before the weights are paid for: this checkout, its stack, the card, the snapshot, the rows, and a try
+    of the memory cap."""
     import torch
 
     return dict(nmoe.stack(), schema=rule.SCHEMA, ids_sha256=rule.nmoe.ids_sha(), revision=args.snapshot.name,
-                config_sha256=sapi.sha(args.snapshot / "config.json"), cap=cap_holds(torch))
+                config_sha256=sapi.sha(args.snapshot / "config.json"), rows=rows(args), cap=cap_holds(torch))
 
 
 def tasks(args, call):
@@ -186,8 +205,8 @@ def parser():
     return p
 
 
-if __name__ == "__main__":
-    a = parser().parse_args()
+def main(argv=None):
+    a = parser().parse_args(argv)
     for k in ("snapshot", "items", "out"):
         setattr(a, k, getattr(a, k).absolute())
     a.device, a.cap = "cuda", rule.base.CAP
@@ -196,3 +215,7 @@ if __name__ == "__main__":
         sapi.write(a.out / "launch.json", launch(a))
     else:
         worker(a) if a.process else run(a)
+
+
+if __name__ == "__main__":
+    main()

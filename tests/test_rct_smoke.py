@@ -16,6 +16,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 CARD = 85_000_000_000
+TRAINABLE = 0
 
 
 def helper(name):
@@ -33,6 +34,7 @@ def shrink(mp):
         mp.setattr(R.base, k, v)
     mp.setattr(R, "MODULES", 2)
     mp.setattr(R, "EXPERTS", 4)
+    mp.setattr(R, "TRAINABLE", TRAINABLE)
     whole = R.nmoe.expert_bytes
     mp.setattr(R.nmoe, "expert_bytes", lambda n: whole(n, layers=2, hidden=64, inter=64))
     mp.setattr(R.base, "frozen_ids", lambda: {t: [it["id"] for it in p["test"]] for t, p in sapi.tiny_items().items()})
@@ -49,33 +51,39 @@ def child(task, snapshot, out, fault):
     import torch
 
     torch.set_num_threads(2)
-    R, items = shrink(mp)
+    _, items = shrink(mp)
     from bench.rct import rct_run
     from bench.sapi import sapi_run
 
-    directory = out.parent / f"trainer-{task}"
-    directory.mkdir()
-    sapi_run.environment(task, snapshot, directory)
-    fx.install_standins(mp)
-    fx.install_fused_standin(mp)
-    from experts4bit_qlora import train
-    mp.setattr(train, "DEVICE", "cpu")
-    seen = []
-    mp.setattr(torch.cuda, "get_device_properties", lambda i: types.SimpleNamespace(total_memory=CARD))
-    mp.setattr(torch.cuda, "set_per_process_memory_fraction", lambda f: seen.append(f"limit {round(f * CARD)}"))
-    mp.setattr(torch.cuda, "memory_reserved", lambda *a: fx.MEM)
-    mp.setattr(torch.cuda, "mem_get_info", lambda *a: (CARD - fx.MEM - 5 * 10**8, CARD))
-    load, main, answer, bound = train.load_moe_4bit_streaming, train.main, sapi_run.one_pass, rct_run.bound
+    (out.parent / "items.json").write_text(json.dumps(items))
+    seen, environment, answer, bound, reload = [], sapi_run.environment, sapi_run.one_pass, rct_run.bound, sapi_run.load
+    fake_card(mp, torch, seen, fx.MEM)
 
-    def loading(*a, **k):
-        seen.append("load")
-        if fault == "load":
-            raise torch.cuda.OutOfMemoryError("a stand-in for the cap")
-        return load(*a, **k)
+    def prepared(*a):
+        """The real settings, then the trainer with its stand-in kernels, before the worker imports it."""
+        environment(*a)
+        fx.install_standins(mp)
+        fx.install_fused_standin(mp)
+        from experts4bit_qlora import train
+        load, main, loss = train.load_moe_4bit_streaming, train.main, train.eval_loss
 
-    def training():
-        main()
-        seen.append("trained")
+        def loading(*a, **k):
+            seen.append("load")
+            if fault == "load":
+                raise torch.cuda.OutOfMemoryError("a stand-in for the cap")
+            return load(*a, **k)
+
+        def training():
+            main()
+            seen.append("trained")
+
+        def worse_with_every_step(model, data):
+            """The held-out loss plus the adapter's size: the first checkpoint is the best one, so it has to be loaded again."""
+            return loss(model, data) + 1e4 * sum(float(p.detach().square().sum()) for n, p in model.named_parameters() if n.endswith("lora_B"))
+        mp.setattr(train, "DEVICE", "cpu")
+        mp.setattr(train, "load_moe_4bit_streaming", loading)
+        mp.setattr(train, "main", training)
+        mp.setattr(train, "eval_loss", worse_with_every_step)
 
     def answering(*a, **k):
         seen.append("answer")
@@ -90,13 +98,24 @@ def child(task, snapshot, out, fault):
                 if fault == "step" and len(calls) == 6:             # the second micro-batch of the second step
                     raise torch.cuda.OutOfMemoryError("a stand-in for the cap")
         model.register_forward_pre_hook(full, with_kwargs=True)
+        if fault == "router":
+            gate = next(m for n, m in model.named_modules() if n.endswith("mlp.gate"))
+            gate.weight = torch.nn.Parameter(torch.zeros(5, gate.weight.shape[1]), requires_grad=False)
+        if fault == "frozen":
+            next(p for p in model.parameters() if p.requires_grad).requires_grad_(False)
         return bound(model, snap)
-    mp.setattr(train, "load_moe_4bit_streaming", loading)
-    mp.setattr(train, "main", training)
+    mp.setattr(sapi_run, "environment", prepared)
     mp.setattr(sapi_run, "one_pass", answering)
+    mp.setattr(sapi_run, "load", (lambda *a: None) if fault == "reload" else reload)
     mp.setattr(rct_run, "bound", watched)
-    rct_run.trial(torch, train, task, items, types.SimpleNamespace(snapshot=snapshot, out=out, device="cpu", cap=6), directory)
+    rct_run.worker(types.SimpleNamespace(process=task, snapshot=snapshot, items=out.parent / "items.json", out=out, device="cpu", cap=6))
     print("SEEN " + json.dumps(seen))
+
+
+def fake_card(mp, torch, seen, reserved):
+    mp.setattr(torch.cuda, "set_per_process_memory_fraction", lambda f: seen.append(f"limit {round(f * CARD)}"))
+    mp.setattr(torch.cuda, "memory_reserved", lambda *a: reserved)
+    mp.setattr(torch.cuda, "mem_get_info", lambda *a: (CARD - reserved - 5 * 10**8, CARD))
 
 
 def start(*argv):
@@ -125,7 +144,6 @@ def play(tiny, monkeypatch, fault=""):
 
     def record(task):
         docs = [json.loads((out / n).read_text()) for n in (f"train-{task}.json", f"passes/cut-raw-{task}.json")]
-        monkeypatch.setattr(R, "TRAINABLE", docs[0]["path"]["trainable_params"])
         return docs
     monkeypatch.setattr(R, "reference", record)
     (out / "launch.json").write_text("{}")
@@ -145,7 +163,8 @@ def test_the_whole_run(tiny, monkeypatch):
         tr = json.loads((tiny / "out" / f"train-{t}.json").read_text())
         assert [s["step"] for s in tr["steps"]] == [1, 2, 3, 4] and tr["experts"] == tr["router_rows"] == [4, 4]
         assert tr["memory"] == {"cap": R.CAP_BYTES, "allocated": 20 * 2**30, "reserved": 20 * 2**30, "outside": 5 * 10**8, "card": CARD}
-        assert tr["path"]["trainable_params"] - 2 * 4 * 2 * (64 + 128 + 64 + 64) > 0 and tr["path"]["fused"]["patched"] == 2
+        assert tr["path"]["trainable_params"] == TRAINABLE and tr["path"]["fused"]["patched"] == 2
+        assert tr["selected_step"] == 2 and tr["validation"]["2"] < tr["validation"]["4"]
         assert len(json.loads((tiny / "out" / "passes" / f"cut-raw-{t}.json").read_text())["rows"]) == 6
 
 
@@ -157,9 +176,32 @@ def test_a_run_that_does_not_fit_stops_there(tiny, monkeypatch, fault, said):
     assert {p.name for p in (tiny / "out").rglob("*.json")} == {"launch.json", "nofit.json"}
 
 
-def test_a_model_of_another_size_is_refused(tiny):
-    with pytest.raises(AssertionError, match="not the 128-expert model"):
-        start("task", "sql", tiny / "original", tiny / "out", "")
+@pytest.mark.parametrize("model, fault, said", [
+    ("original", "", "not the 128-expert model"), ("cut", "router", "not the 128-expert model"), ("cut", "frozen", "not the 128-expert model"),
+    ("cut", "reload", "the saved adapter is not the selected step")])
+def test_a_wrong_model_or_adapter_is_refused(tiny, model, fault, said):
+    with pytest.raises(AssertionError, match=said):
+        start("task", "sql", tiny / model, tiny / "out", fault)
+    assert not list((tiny / "out").rglob("*.json"))
+
+
+def test_the_launch_check(tiny, monkeypatch):
+    """The real check on the tiny snapshot: the row digests are the ones a training run records, and foreign settings are refused."""
+    import torch
+    R, items = shrink(monkeypatch)
+    from bench.rct import rct_run
+
+    (tiny / "items.json").write_text(json.dumps(items))
+    args = types.SimpleNamespace(snapshot=tiny / "cut", items=tiny / "items.json")
+    monkeypatch.setattr(rct_run.nmoe, "stack", lambda: {"head": "h"})
+    monkeypatch.setattr(rct_run, "cap_holds", lambda t: {"seen": t is torch})
+    doc = rct_run.launch(args)
+    assert doc["head"] == "h" and doc["cap"] == {"seen": True} and doc["revision"] == "cut" and len(doc["config_sha256"]) == 64
+    start("task", "sql", tiny / "cut", tiny / "out", "")
+    assert doc["rows"]["sql"] == json.loads((tiny / "out" / "train-sql.json").read_text())["rows"] and set(doc["rows"]) == set(R.TASKS)
+    monkeypatch.setenv("LR", "1e-3")
+    with pytest.raises(R.base.Void, match="foreign training settings"):
+        rct_run.launch(args)
 
 
 class Card:
@@ -169,8 +211,8 @@ class Card:
     def __init__(self, share=1.0, obeys=True, total=CARD):
         self.cuda, self.limit, self.share, self.obeys, self.total = self, total, share, obeys, total
 
-    def get_device_properties(self, i):
-        return types.SimpleNamespace(total_memory=self.total)
+    def mem_get_info(self):
+        return self.total, self.total
 
     def set_per_process_memory_fraction(self, f):
         self.limit = int(f * self.total * self.share) if self.obeys else self.total

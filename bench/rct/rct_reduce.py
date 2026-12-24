@@ -18,6 +18,7 @@ SCHEMA, TASKS, FORM, WHO = base.SCHEMA, base.TASKS, "raw", "cut"
 EXPERTS, MODULES = 128, base.MODULES
 TRAINABLE = 58_101_760              # rank 2 on 40 x 128 experts (11,264 each) and SAPI's 430,080 on attention
 CAP_BYTES = 45 * 2**29              # 22.5 GiB: what a 24 GB card is taken to leave the allocator
+SEGMENT = 20 * 2**20                # torch 2.8.0 holds the request to the limit, then maps whole segments of this size
 ROOM = 8 * 2**30                    # the card must have had this much more than the cap, or the cap was not what refused
 MARGIN, WIDTH, LEARNED = 0.045, 2, 0.90
 LOST = 36                           # 4.5% of 800
@@ -46,11 +47,12 @@ def reference(task):
 
 
 def launched(out):
-    """The commit, stack, model and card the run recorded, against the pins, and that the memory cap worked: not too early, not too late, and gone
-    once lifted."""
+    """The commit, stack, model and card the run recorded, against the pins; that the box makes SAPI's rows; and that the memory cap
+    worked: not too early, not too late, and gone once lifted."""
     doc = read(out / "launch.json")
     require(all(doc.get(k) == v for k, v in PINS.items()), "launch: a pin differs")
     require(re.fullmatch(r"[0-9a-f]{40}", str(doc.get("head"))) and str(doc.get("gpu")).startswith("NVIDIA H100"), "launch: head or card")
+    require(doc.get("rows") == {t: reference(t)[0]["rows"] for t in TASKS}, "launch: not SAPI's rows")
     require(doc.get("cap") == {"bytes": CAP_BYTES, "allowed_below": True, "refused_above": True, "lifted": True}, "launch: the memory cap")
     return {k: doc[k] for k in ("head", "main", "gpu", "gpu_bytes")}
 
@@ -70,7 +72,7 @@ def memory(doc, name):
     require(isinstance(m, dict) and m.get("cap") == CAP_BYTES and all(type(m.get(k)) is int and m[k] > 0 for k in ("allocated", "reserved", "card")),
             f"{name}: memory")
     require(type(m.get("outside")) is int and m["outside"] >= 0, f"{name}: memory outside the allocator")
-    require(m["allocated"] <= m["reserved"] <= CAP_BYTES and m["card"] - m["outside"] >= CAP_BYTES + ROOM, f"{name}: not under the cap")
+    require(m["allocated"] <= m["reserved"] <= CAP_BYTES + SEGMENT and m["card"] - m["outside"] >= CAP_BYTES + ROOM, f"{name}: not under the cap")
     return m
 
 
@@ -121,7 +123,7 @@ def reduce(out):
         if (out / "nofit.json").exists() and not (out / f"train-{task}.json").exists():
             stop = read(out / "nofit.json")
             require(stop.get("task") == task and isinstance(stop.get("said"), str) and stop["said"], "nofit: record")
-            memory(stop, "nofit")
+            require(memory(stop, "nofit")["reserved"] >= CAP_BYTES / 2, "nofit: refused far below the cap, by one request of over half of it")
             doc["nofit"], verdict = stop, "NO_FIT"
             ran.add("nofit.json")
             break
