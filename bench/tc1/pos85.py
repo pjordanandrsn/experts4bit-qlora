@@ -996,10 +996,10 @@ def _product_lines(T, arms):
     out = ["The loop's autocast and torch's settings for fp32 products in each judged draw (reported, never judged):", *(f"- {arm}: {_settings_line(r)}" for _, arm, r in judged)]
     out += ["", f"Matrix kernels on steps {WINDOW[1] + 1} to {sum(WINDOW)}, with their launches, among the {KEPT_ROWS} rows with the most GPU time (reported, never judged):"]
     out += [f"- {arm}: {_product_kernels(T, r)}" for use, arm, r in judged if use == "profiled"]
-    ours = [_as_dict(r.get("loop")).get("mixed_precision") for _, arm, r in judged if arm.startswith(f"{E4B}/")]
+    ours = [_as_dict(r.get("loop")).get("mixed_precision") == "no" and precision(r) == E4B_PRECISION for _, arm, r in judged if arm.startswith(f"{E4B}/")]
     return out + ["", "**This run does not read the type in which either side multiplies its adapters.** Attention, the experts and the output layer share torch's kernels, so such a name gives a type and not "
                   "whose product it was, and `_gemm_nf4_grouped`, `_dgrad_nf4_grouped` and `_grouped_gemm_kernel` name no operand type. What is known comes from both sources at the pinned commits, as we read them:",
-                  "- **e4b:** " + (OUR_PRODUCTS if ours and set(ours) == {"no"} else "unknown here, because its loop was not read as running without autocast in every judged draw."),
+                  "- **e4b:** " + (OUR_PRODUCTS if ours and all(ours) else "unknown here, because not every judged draw was read as running without autocast and with its adapters at their default types."),
                   "- **Unsloth's experts:** for this model every route to `_grouped_gemm_kernel` takes bf16 or fp16 operands only (`unsloth_zoo/temporary_patches/moe_utils.py:921-932` and `:2303-2309`, "
                   "`moe_lora_fold.py:90-92`), so expert adapters that run in it are multiplied in 16 bits, however they are stored.",
                   "- **Unsloth's other adapter products,** those of attention and any expert product outside that kernel: unknown."]

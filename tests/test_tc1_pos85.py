@@ -1202,11 +1202,18 @@ def test_the_page_gives_both_sides_product_types_as_far_as_their_sources_do(run)
     assert rest.startswith("- **Unsloth's other adapter products,**") and rest.endswith(": unknown.")
 
 
-@pytest.mark.parametrize("cast", ["bf16", None])
-def test_our_product_type_is_unknown_unless_every_draw_ran_without_autocast(run, cast):
-    run.edit(EP, lambda r, p: r["loop"].update(mixed_precision=cast))
+def _fp32_experts(r, p):
+    for when in r["adapter_precision"].values():
+        when["experts"] = {"torch.float32": sum(when["experts"].values())}
+
+
+@pytest.mark.parametrize("damage", [*(lambda r, p, cast=cast: r["loop"].update(mixed_precision=cast) for cast in ("bf16", None, ["no"], {"no": 1})),
+                                    lambda r, p: r.pop("loop"), _fp32_experts, lambda r, p: r.pop("adapter_precision")],
+                         ids=["bf16", "None", "a list", "a dict", "no loop", "fp32 experts", "no precision"])
+def test_our_product_type_is_unknown_unless_every_draw_was_read_as_our_source_has_it(run, damage):
+    run.edit(EP, damage)                                                                                         # one draw of the four is enough
     ours, experts, _ = _product_types(_render(run))
-    assert ours == "- **e4b:** unknown here, because its loop was not read as running without autocast in every judged draw."
+    assert ours == "- **e4b:** unknown here, because not every judged draw was read as running without autocast and with its adapters at their default types."
     assert "16 bits" in experts
 
 
