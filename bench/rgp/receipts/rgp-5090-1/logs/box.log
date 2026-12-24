@@ -1,0 +1,37 @@
+[22:14:25]   host CPUs: 48 visible, quota 46.08, torch threads 48, OMP_NUM_THREADS=None
+[22:14:25]   checkpoint: local directory /root/.cache/huggingface/hub/models--Qwen--Qwen3-30B-A3B/snapshots/ad44e777bcd18fa416d9da3bd8f70d33ebb85d39
+[22:14:25]   fusing + quantizing experts (up to 48x128) to nf4 (streaming)...
+[22:14:25]   host-side fuse: intra-op threads 48 -> 47 (the container's CPU quota / affinity)
+[22:14:56]   quantized experts on 48/48 MoE layers (128 experts each)
+[22:14:56]   offloaded 48 layers' 4-bit experts to pinned CPU RAM (streamed to GPU one layer at a time during train/eval)
+[22:14:56] offload env: PCIe NVIDIA GeForce RTX 5090, 4, 4, 16, 16
+[22:14:57] offload env: pinned H2D ceiling 6.59 GB/s (256 MB x 20)
+[22:14:58] offload env: pageable H2D ceiling 6.61 GB/s (256 MB x 20)
+[22:14:58]   loading non-expert weights (attention/embeddings/router/norms/dense-mlp)...
+RGP_LOAD {"seconds": 38.3, "n_fast": 48, "n_offloaded": 48}
+RGP_WARMUP {"syncs": {"1off": 405, "1on": 213, "Ron": 69, "4on": 69}, "walls": [28.886, 5.539, 18.616, 33.645]}
+RGP_STEP {"step": 0, "walls": {"1off_a": 5.524, "1on_a": 5.4834, "4on_a": 5.2597, "Ron_a": 5.5131, "Ron_b": 5.4892, "4on_b": 5.2174, "1on_b": 5.4817, "1off_b": 5.4974}}
+RGP_STEP {"step": 1, "walls": {"1on_a": 6.5279, "Ron_a": 5.4252, "1off_a": 5.439, "4on_a": 5.215, "4on_b": 5.2071, "1off_b": 5.4854, "Ron_b": 5.4646, "1on_b": 5.4676}}
+RGP_STEP {"step": 2, "walls": {"Ron_a": 5.5457, "4on_a": 5.298, "1on_a": 5.5385, "1off_a": 5.5537, "1off_b": 5.5315, "1on_b": 5.5513, "4on_b": 5.3102, "Ron_b": 5.5021}}
+RGP_STEP {"step": 3, "walls": {"4on_a": 5.2361, "1off_a": 5.5017, "Ron_a": 5.4987, "1on_a": 5.4967, "1on_b": 5.6669, "Ron_b": 5.4887, "1off_b": 5.4635, "4on_b": 5.223}}
+RGP_STEP {"step": 4, "walls": {"1off_b": 5.8037, "1on_b": 5.4952, "4on_b": 5.19, "Ron_b": 5.4822, "Ron_a": 5.4782, "4on_a": 5.2035, "1on_a": 5.5065, "1off_a": 5.495}}
+RGP_STEP {"step": 5, "walls": {"1on_b": 5.4701, "Ron_b": 5.4789, "1off_b": 5.4762, "4on_b": 5.1826, "4on_a": 5.1618, "1off_a": 5.4294, "Ron_a": 5.4135, "1on_a": 5.4642}}
+RGP_STEP {"step": 6, "walls": {"Ron_b": 5.4458, "4on_b": 5.1879, "1on_b": 5.4985, "1off_b": 5.4919, "1off_a": 5.4876, "1on_a": 7.0015, "4on_a": 5.3091, "Ron_a": 5.4567}}
+RGP_STEP {"step": 7, "walls": {"4on_b": 5.1981, "1off_b": 5.4432, "Ron_b": 5.6197, "1on_b": 5.4398, "1on_a": 5.4179, "Ron_a": 5.433, "1off_a": 5.4509, "4on_a": 5.1335}}
+RGP_STEP {"step": 8, "walls": {"1off_a": 5.4375, "1on_a": 5.3608, "4on_a": 5.0926, "Ron_a": 5.355, "Ron_b": 5.3781, "4on_b": 5.0917, "1on_b": 5.339, "1off_b": 5.3697}}
+RGP_STEP {"step": 9, "walls": {"1on_a": 5.3296, "Ron_a": 5.2758, "1off_a": 5.2736, "4on_a": 5.0684, "4on_b": 5.0766, "1off_b": 5.3382, "Ron_b": 5.312, "1on_b": 5.3542}}
+RGP_STEP {"step": 10, "walls": {"Ron_a": 5.3438, "4on_a": 5.0866, "1on_a": 5.3558, "1off_a": 5.3138, "1off_b": 5.2664, "1on_b": 5.2612, "4on_b": 5.8929, "Ron_b": 5.2729}}
+RGP_STEP {"step": 11, "walls": {"4on_a": 4.9809, "1off_a": 5.2152, "Ron_a": 5.3927, "1on_a": 5.1986, "1on_b": 5.159, "Ron_b": 5.1796, "1off_b": 5.1528, "4on_b": 4.898}}
+RGP_STEP {"step": 12, "walls": {"1off_b": 5.1398, "1on_b": 5.118, "4on_b": 5.0002, "Ron_b": 5.1311, "Ron_a": 5.1057, "4on_a": 4.8582, "1on_a": 5.1091, "1off_a": 5.1118}}
+RGP_STEP {"step": 13, "walls": {"1on_b": 5.0996, "Ron_b": 5.1086, "1off_b": 5.1022, "4on_b": 4.8666, "4on_a": 4.8744, "1off_a": 5.0982, "Ron_a": 5.1046, "1on_a": 5.114}}
+RGP_STEP {"step": 14, "walls": {"Ron_b": 5.1136, "4on_b": 4.8767, "1on_b": 5.127, "1off_b": 5.1143, "1off_a": 5.3648, "1on_a": 5.1313, "4on_a": 4.8662, "Ron_a": 5.1569}}
+RGP_STEP {"step": 15, "walls": {"4on_b": 5.2064, "1off_b": 5.7152, "Ron_b": 5.5464, "1on_b": 5.5392, "1on_a": 5.541, "Ron_a": 5.5375, "1off_a": 5.5719, "4on_a": 5.2609}}
+RGP_STEP {"step": 16, "walls": {"1off_a": 5.5008, "1on_a": 5.4719, "4on_a": 5.2252, "Ron_a": 5.4658, "Ron_b": 5.4973, "4on_b": 5.2333, "1on_b": 5.4749, "1off_b": 5.4906}}
+RGP_STEP {"step": 17, "walls": {"1on_a": 5.5008, "Ron_a": 5.4898, "1off_a": 5.518, "4on_a": 5.2009, "4on_b": 5.2281, "1off_b": 5.5115, "Ron_b": 5.4843, "1on_b": 5.4575}}
+RGP_PROBE {"tag": "A_1", "error": null, "end": "9d29ae232f70", "flips": [0, 0, 0, 0]}
+RGP_PROBE {"tag": "D_1", "error": null, "end": "9d29ae232f70", "flips": [0, 0, 0, 0]}
+RGP_PROBE {"tag": "A_2", "error": null, "end": "9d29ae232f70", "flips": [0, 0, 0, 0]}
+RGP_PROBE {"tag": "D_2", "error": null, "end": "9d29ae232f70", "flips": [0, 0, 0, 0]}
+RGP_PROBE {"tag": "N_1", "error": null, "end": "9d29ae232f70", "flips": [0, 0, 0, 0]}
+RGP_PROBE {"tag": "B_1", "error": null, "end": "742123191bd1", "flips": [5925, 5270, 16374, 13446]}
+RGP_PROBE {"tag": "C_1", "error": null, "end": "537e56e7281b", "flips": [0, 4258, 13174, 9509]}

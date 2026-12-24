@@ -1,0 +1,6 @@
+NVIDIA GeForce RTX 5090, 32607 MiB, 610.57.04, 4, 16
+CPU(s):                             48
+Model name:                         AMD EPYC 9474F 48-Core Processor
+MemTotal:       113303348 kB
+MemAvailable:   110900024 kB
+overlay         200G   96M  200G   1% /

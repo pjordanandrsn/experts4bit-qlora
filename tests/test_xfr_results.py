@@ -53,6 +53,10 @@ STAGED_CODE = {
     "xfr_reduce.py": "bench/xfr/xfr_reduce.py",
     "xfr_run.sh": "bench/xfr/xfr_run.sh",
 }
+# bench/tc1's reducer and box script are shared, and TC1 amendment 84 changed both after this lane had been read. Its boxes' copies are held to
+# the bytes they were launched with (4d58d3ee's, bench/common/README.md rule 6), never to the tree's later ones.
+AT_LAUNCH = {"tc1_reduce.py": "81d4f25c117016a8f205f52718bc34fd249559b95c7724bd6ebc216d517259ea",
+             "tc1_run.sh": "7f00c93dbc74953fa7ae105945705947efaa77ba782943d9f4f3c486f4de86ba"}
 # the reported floats the platform's maths library may move (FRL's Clopper-Pearson interval), and nothing else
 LIBM = {("numbers", "P2", "p_interval", 0), ("numbers", "P2", "p_interval", 1), ("numbers", "P2", "r_interval", 0),
         ("numbers", "P2", "r_interval", 1), ("numbers", "P2_g2", "p_interval", 0), ("numbers", "P2_g2", "p_interval", 1),
@@ -245,7 +249,7 @@ def test_the_kit_is_registration_branchs_bytes():
 def test_the_staged_copies_are_this_trees_files():
     store_only = _sums("STORE-ONLY.sha256")
     for name, path in STAGED_CODE.items():
-        assert _sha(REPO / path) == store_only[name], name
+        assert (AT_LAUNCH.get(name) or _sha(REPO / path)) == store_only[name], name
 
 
 def test_the_registration_is_the_bytes_the_box_read_and_mains_package():

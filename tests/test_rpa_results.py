@@ -44,6 +44,10 @@ STAGED_CODE = {
     "tc1_run.sh": "bench/tc1/tc1_run.sh",
     "tp4_alpaca.py": "bench/tp4/tp4_alpaca.py",
 }
+# bench/tc1's reducer and box script are shared, and TC1 amendment 84 changed both after this lane had been read. Its boxes' copies are held to
+# the bytes they were launched with (4d58d3ee's, bench/common/README.md rule 6), never to the tree's later ones.
+AT_LAUNCH = {"tc1_reduce.py": "81d4f25c117016a8f205f52718bc34fd249559b95c7724bd6ebc216d517259ea",
+             "tc1_run.sh": "7f00c93dbc74953fa7ae105945705947efaa77ba782943d9f4f3c486f4de86ba"}
 RECORDS = ("warmup.json", "census.json", "speed.json", "micro.json", "probe.json")
 PROBE_TAGS = ("P_off_1", "P_read_only_1", "P_build_only_1", "P_on_1", "P_off_2", "P_read_only_2", "P_build_only_2",
               "P_on_2")
@@ -208,7 +212,7 @@ def test_the_kit_is_registration_branchs_bytes():
 def test_the_staged_copies_are_this_trees_files():
     store_only = _sums("STORE-ONLY.sha256")
     for name, path in STAGED_CODE.items():
-        assert _sha(REPO / path) == store_only[name], name
+        assert (AT_LAUNCH.get(name) or _sha(REPO / path)) == store_only[name], name
 
 
 def test_the_registration_is_the_bytes_the_box_read_and_mains_package():

@@ -1,0 +1,11 @@
+{
+ "blob_sha256": "e4dbd51625660d3f17c855a0f5d42f0239f4d6557d610b571f70a2898c48e40d",
+ "checked_at": "2026-12-23T22:07:05Z",
+ "commit": "fbac22e5949362c03eddb688698def4e2d271b32",
+ "package_tree": "d278d1eeb740ccbcd37b2827452d9dd5b3973e7c",
+ "path": "bench/rgp/RGP-PREREG.md",
+ "ref": "refs/heads/registration/rgp",
+ "repo": "experts4bit-qlora",
+ "schema": "registration-state/1",
+ "state": "pushed"
+}

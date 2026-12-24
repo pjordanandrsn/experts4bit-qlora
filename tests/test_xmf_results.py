@@ -52,6 +52,10 @@ STAGED_CODE = {
     "tp4_alpaca.py": "bench/tp4/tp4_alpaca.py",
     "xmb_box.py": "bench/xmb/xmb_box.py",
 }
+# bench/tc1's reducer and box script are shared, and TC1 amendment 84 changed both after this lane had been read. Its boxes' copies are held to
+# the bytes they were launched with (4d58d3ee's, bench/common/README.md rule 6), never to the tree's later ones.
+AT_LAUNCH = {"tc1_reduce.py": "81d4f25c117016a8f205f52718bc34fd249559b95c7724bd6ebc216d517259ea",
+             "tc1_run.sh": "7f00c93dbc74953fa7ae105945705947efaa77ba782943d9f4f3c486f4de86ba"}
 CLAIM = "e4b.train.xmf.moe-group-4.layer-major-offload.mixtral.5090.2026-12-18"
 
 
@@ -182,7 +186,7 @@ def test_the_staged_copies_are_this_trees_files(run):
     for name in ("xmf_box.py", "xmf_reduce.py", "xmf_run.sh"):
         assert _sha(XMF / name) == store_only[name], name
     for name, path in STAGED_CODE.items():
-        assert _sha(REPO / path) == store_only[name], name
+        assert (AT_LAUNCH.get(name) or _sha(REPO / path)) == store_only[name], name
 
 
 @pytest.mark.parametrize("run", [OLMOE, MIXTRAL])

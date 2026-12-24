@@ -186,6 +186,7 @@ def _run_once(monkeypatch, tmp_path, data, fail_at=(), layer_major=False, router
         monkeypatch.setattr(train, k, v)
     for k, v in _OVER.items():
         monkeypatch.setattr(train, k, v)
+    monkeypatch.setattr("experts4bit_qlora.lora.ROUTER_AMBIGUOUS", [])       # the faked router_param_ids clears it no longer
     monkeypatch.setattr(train.sys, "argv", ["train"])
     monkeypatch.setenv("E4B_CHUNKED_LM_LOSS", "0")
     for k in ("TRAIN_ARENA", "TR1_PROFILE_OUT", "E4B_TRAIN_DETERMINISTIC"):
