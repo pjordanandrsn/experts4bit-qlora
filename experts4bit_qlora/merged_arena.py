@@ -192,6 +192,12 @@ def _stack_names(ad, layer_ids) -> dict:
 def _check_tensors(ad, names: dict, geo: dict, n_experts: int) -> None:
     """The adapter's expert LoRA tensors are exactly one A and one B per stack and projection, in ExpertsLoRA's layout
     (``A`` ``[E, r, in]``, ``B`` ``[E, out, r]``), so no delta is dropped and none is read transposed."""
+    from .lora import DESIGN_RECORDS
+
+    designed = [n for n in ad.other_tensors if n.rpartition(".")[2] in DESIGN_RECORDS]
+    if designed:
+        raise MergeRefused(f"the adapter holds {designed[0]}: it was trained under an expert adapter design "
+                           f"(E4B_EXPERT_ADAPTER), and this writer reads one adapter per expert at alpha / r")
     r = int(ad.setup["r"])
     want = {}
     for name in names.values():

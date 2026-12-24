@@ -2489,6 +2489,11 @@ holds only for this learning rate, schedule, budget, path and model, and no defa
 `e4b.train.lin.init-scale.qwen36.h100nvl.2026-12-20`, `e4b.train.lin.init-heldout.qwen36.h100nvl.2026-12-20`
 ([results](../bench/lin/RESULTS-lin.md))
 
+**The expert adapters' design is selectable (`design=` / `E4B_EXPERT_ADAPTER`), off by default:** one adapter shared by a
+group of experts, a frozen `A`, or a rank and scale of the experts' own. Sharing takes less memory and gives a smaller
+adapter file. Its quality is not settled: lane EAD could not compare the designs, because on its task the attention
+adapters alone did nearly as well (CANNOT_TELL; [results](../bench/ead/RESULTS-ead.md)).
+
 ### Serving
 
 **`serve_paged` decodes under bucketed CUDA graphs by default:** 5.597× the eager server with 16 requests (the smaller
