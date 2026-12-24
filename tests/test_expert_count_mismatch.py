@@ -197,8 +197,12 @@ def test_a_gap_between_experts_keeps_its_own_message(tmp_path):
 
 
 # --------------------------------------------------------------------------------------- every family's tree --
-#: cannot be built from a default config in the transformers releases this was written on; not covered here
-NOT_BUILT = {"dots1", "glm4v_moe", "hunyuan_v1_moe", "lfm2_moe", "qwen3_omni_moe", "qwen3_omni_moe_thinker"}
+#: The admitted families whose default config builds. On the releases this was written on, six more are admitted and do not
+#: build, so nothing here covers them: dots1, glm4v_moe, hunyuan_v1_moe, lfm2_moe, qwen3_omni_moe, qwen3_omni_moe_thinker.
+BUILT = set("""afmoe axk2 cohere2_moe deepseek_v2 deepseek_v3 deepseek_v32 deepseek_v4 ernie4_5_moe exaone_moe flex_olmo gemma4
+gemma4_text glm4_moe glm4_moe_lite glm_moe_dsa gpt_oss granitemoe granitemoehybrid granitemoeshared jamba kimi_k25 mellum
+mimo_v2_flash minimax minimax_m2 mixtral nemotron_h olmoe phimoe qwen2_moe qwen3_5_moe qwen3_5_moe_text qwen3_moe qwen3_next
+solar_open""".split())
 
 
 def _admitted():
@@ -228,7 +232,7 @@ def test_every_admitted_family_passes_with_its_own_count_and_only_that(model_typ
         with init_empty_weights():
             model = AutoModelForCausalLM.from_config(text, dtype=torch.bfloat16)
     except Exception as exc:
-        if model_type not in NOT_BUILT:
+        if model_type in BUILT:
             raise
         pytest.skip(f"not covered: its default config does not build ({type(exc).__name__})")
     rel, _gated = loader.expert_layout_for(model_type)
