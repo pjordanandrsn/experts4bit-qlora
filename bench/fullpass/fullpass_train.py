@@ -14,11 +14,14 @@ Setting the matched starting values has to happen before the first step. It is a
 """
 
 import argparse
+import hashlib
+import importlib
 import json
 import math
 import os
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -134,6 +137,7 @@ def train_unsloth(A, a, model, rows, x, watch):
 
 
 LOOPS = {"e4b": train_e4b, "unsloth": train_unsloth}
+IMPORTS = {"e4b": ("bitsandbytes", "accelerate", "nf4_qlora", "experts4bit_qlora", "experts4bit_qlora.train"), "unsloth": ("unsloth", "trl", "datasets", "peft", "bitsandbytes", "accelerate")}
 
 
 def watch_class(A):
@@ -143,7 +147,7 @@ def watch_class(A):
 
         def __init__(self, a, model, counter, clock):
             super().__init__(a, model, counter, None)
-            self.clock, self.own_s = clock, 0.0
+            self.clock, self.own_s, self.edges = clock, 0.0, []
 
         def _forward(self, module, args, kwargs):
             seen = sum(map(len, self.batches))
@@ -163,6 +167,7 @@ def watch_class(A):
             if done:
                 self.batches[done - 1] = [{k: A._host(v) for k, v in b.items()} for b in self.batches[done - 1]]
                 self.own_s += time.perf_counter() - t
+            self.edges.append({"i": done, "t": time.time()})    # card_clock_timed.py reads the card between these
             if not last:
                 self.t_step = time.perf_counter()
     return Watch
@@ -278,6 +283,7 @@ def run(A, a, model_of, rows, clock, save_fn=save, loop=None):
     T.cuda_sync()
     clock.close("load")
     matched = T.apply_matched_init(model, a.lora_init, x.get("n_layers"), getattr(model, "config", None), attn_only=False)
+    start = A.start_sha_as_bf16(model)
     T.cuda_sync()
     clock.close("matched_start")
     tok = x.get("tokenizer_obj")
@@ -296,17 +302,52 @@ def run(A, a, model_of, rows, clock, save_fn=save, loop=None):
     why = same_values(torch, saved, live_tensors(a.framework, model))
     doc = {"framework": a.framework, "model": a.model, "revision": a.revision, "steps": watch.steps_done, "clock": times, "step_ms": watch.step_ms,
            "watch_own_s": watch.own_s, "losses": losses, "losses_finite": bool(losses) and all(map(math.isfinite, losses)), "lr_per_step": watch.lr, "loop": how, "given": seen,
-           "other_optimizer_steps": watch.other_optimizer_steps, "matched_start": {k: matched[k] for k in ("n_slots_set", "n_slots_expected", "complete", "b_nonzero")},
+           "other_optimizer_steps": watch.other_optimizer_steps, "start_sha_as_bf16": start, "arm_hook": {"record": {"edges": watch.edges}},
+           "loaded": {k: x.get(k) for k in ("n_layers", "n_patched", "n_attn4", "moe_backend_selected", "unsloth_load_in_4bit", "unsloth_targets")}, "matched_start": {k: matched[k] for k in ("n_slots_set", "n_slots_expected", "complete", "b_nonzero")},
            "adapter_precision": watch.precision, "matmul_settings": watch.matmul, "peak_bytes": int(torch.cuda.max_memory_allocated()) if T.DEV == "cuda" else 0,
            "saved": {"file": path.name, "bytes": path.stat().st_size, "types": sorted({str(v.dtype) for v in saved.values()}), "differs": why},
-           "unsloth_state": {"steps": watch.states, "layers_kept": [[b.get("layers_kept") for b in s] for s in steps]} if watch.state else None}
+           "unsloth_state": {"steps": watch.states, "layers_kept": [[b.get("layers_kept") for b in s] for s in steps],
+                             **{k: getattr(watch.state, k)() for k in ("retries", "weight_cache", "block_graphs", "clip_folding", "packed_rows")}} if watch.state else None}
     del saved
     slots, unmapped, _ = T.lora_slots(model, T.hidden_size_of(model)[0])
     require(not unmapped, f"{len(unmapped)} adapter tensors have no place in the common form")
     import hp1_lib
     doc["common"] = hp1_lib.export_canonical(model, slots, str(folder / "common.safetensors"), {"framework": a.framework})
-    doc["base"] = T.hp1_base_digest(model)
+    doc["base"] = base_weights(T, model)
     return doc
+
+
+def base_weights(T, model, at_once=64):
+    """Every frozen weight as this library decodes it: name, shape, type and the sha256 of its bytes, in the order of the names, folded into one
+    digest. ``parts`` holds the same for each kind of weight in each layer, so that two digests that differ say where."""
+    slots, regimes, layers = T.hp1_base_slots(model)
+    names = {"|".join(map(str, key)): key for key in slots}
+    lines, kinds, size, t0 = {}, {}, 0, time.monotonic()
+
+    def read(name, w):
+        return f"{name}|{'x'.join(map(str, w.shape))}|{w.dtype}|{hashlib.sha256(w.contiguous().view(T.torch.uint8).numpy()).hexdigest()}"
+    order = sorted(names)
+    with ThreadPoolExecutor(8) as pool, T.torch.no_grad():
+        for i in range(0, len(order), at_once):
+            held = [slots[names[n]][1]().detach().cpu() for n in order[i:i + at_once]]
+            size += sum(w.numel() * w.element_size() for w in held)
+            for n, w in zip(order[i:], held):
+                k = kinds.setdefault(str(names[n][1]), {})
+                what = f"{'x'.join(map(str, w.shape))} {w.dtype}"
+                k[what] = k.get(what, 0) + 1
+            lines.update(zip(order[i:], pool.map(read, order[i:], held)))
+            del held
+    parts = {}
+    for n in order:
+        parts.setdefault("|".join(n.split("|")[:2]), []).append(lines[n])
+    marks = T.hp1_base_digest(model, slots)                                # layer 0 again by its stored bytes, against what the library decodes
+    return {"digest": digest_of(lines[n] for n in order), "n_slots": len(order), "n_layers": layers, "bytes": size, "kinds": kinds, "regimes": regimes,
+            "parts": {k: digest_of(v)[:16] for k, v in parts.items()}, "seconds": round(time.monotonic() - t0, 1),
+            "raw_ok": marks["raw_ok"], "raw_checked": marks["raw_checked"], "raw_mismatch": marks["raw_mismatch"]}
+
+
+def digest_of(lines):
+    return hashlib.sha256("\n".join(lines).encode()).hexdigest()
 
 
 def options(A, framework, *, model, revision, out, steps, micro, accum):
@@ -324,9 +365,16 @@ def options(A, framework, *, model, revision, out, steps, micro, accum):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("framework", choices=("e4b", "unsloth"))
-    ap.add_argument("--rows", required=True)
-    ap.add_argument("--out", required=True)
+    ap.add_argument("--rows")
+    ap.add_argument("--out")
+    ap.add_argument("--import-only", action="store_true", help="import what a training imports and stop, so that its bytecode exists")
     o = ap.parse_args(argv)
+    if o.import_only:
+        import tc1_trainer_arm  # noqa: F401
+        for name in IMPORTS[o.framework]:
+            importlib.import_module(name)
+        return
+    require(o.rows and o.out, "a training needs --rows and --out")
     clock = Clock(float(os.environ[STARTED]))
     import tc1_trainer_arm as A
 

@@ -1,0 +1,258 @@
+"""bench/fullpass/fullpass_read.py: one whole run that reads, and for every rule in the plan a run that breaks only that rule.
+
+The runs are written here by hand. What this cannot show: that a real box writes these files, which the CPU rehearsal is for.
+"""
+from __future__ import annotations
+
+import copy
+import json
+
+import pytest
+
+torch = pytest.importorskip("torch")
+pytest.importorskip("transformers")
+
+import test_fullpass_answer as answers  # noqa: E402
+from test_fullpass_answer import made  # noqa: E402, F401
+
+from bench.fullpass import fullpass_read as R  # noqa: E402
+
+SIDES = ("e4b", "unsloth")
+BASE = {"digest": "b" * 64, "raw_ok": True, "n_slots": 12723}
+P = R.P
+CLOCK = {"start": 20.0, "load": 60.0, "matched_start": 5.0, "first_step": 30.0, "other_steps": 1000.0, "save": 5.0}
+
+
+def seconds(clock):
+    whole = sum(clock.values())
+    return {"parts": clock, "with_our_start": whole, "seconds": whole - clock["matched_start"]}
+
+
+def trained(side, **parts):
+    n = 375
+    kinds = {"experts": P.BF16, "attention": P.FP32 if side == "e4b" else P.BF16}
+    rec = {**{k: {t: P.ADAPTERS[k]} for k, t in kinds.items()}, "rounding": None if side == "e4b" else {"enabled": True, "in_the_update": True, "bf16_weights": 576, "bf16_weights_covered": 576, "seed": 1}}
+    env = {"torch": P.TORCH, **P.PINS, **{k: P.STACK[k] for k in P.STACK_IN_RECEIPT}, "commits": {k: c for k, (_, c) in P.SOURCE.items()}, "unsloth_env": dict(P.ARM_ENV)}
+    return {"framework": side, "steps": n, "clock": seconds({**CLOCK, **parts}), "step_ms": [2700.0] * n, "losses": [0.5] * n, "losses_finite": True, "lr_per_step": [1e-4] * n,
+            "loop": {"loop": "plain" if side == "e4b" else "trainer", "callbacks": ["trl.x"], "mixed_precision": "no"}, "other_optimizer_steps": 0,
+            "given": {"wrong": [], "again": 0, "positions": [4000] * n, "in_one_row": 0 if side == "e4b" else 1500},
+            "start_sha_as_bf16": "s" * 64, "matched_start": {"n_slots_set": 9, "n_slots_expected": 9, "complete": True, "b_nonzero": []},
+            "loaded": {"n_layers": 48, "n_patched": 48, "n_attn4": 192, "moe_backend_selected": None if side == "e4b" else "grouped_mm"},
+            "adapter_precision": {"before_step_1": rec, "after_the_last_step": copy.deepcopy(rec)}, "matmul_settings": {}, "peak_bytes": 20 * 10**9, "arm_hook": {"record": {"edges": []}},
+            "saved": {"file": "x", "bytes": 1, "types": [P.BF16], "differs": None}, "unsloth_state": None if side == "e4b" else {"steps": [{"graphs": "off", "foreign_step_hooks": []}] * n, "layers_kept": [[10] * 4] * n, "weight_cache": {}},
+            "common": {"sha256": f"sha-{side}", "n_slots": 9}, "base": dict(BASE), "env": env}
+
+
+class Box:
+    """A box's folder. ``change`` edits one file of it."""
+
+    def __init__(self, tmp_path, made, monkeypatch):  # noqa: F811
+        self.top, self.d, self.made = tmp_path, tmp_path / R.RUNS, made
+        self.d.mkdir()
+        made.doc.update(updates={"steps": 375}, train={"trained": 159760})
+        monkeypatch.setattr(R, "box_why", lambda d: ({"cpu": "a CPU"}, []))
+        monkeypatch.setattr(R, "clock_verdict", lambda d, side, r: {"verdict": "PASS", "why": "", "sm_median": 2800})
+        wrong = {"untrained": [f"i{i}" for i in range(60)], "e4b": ["i1", "i2"], "unsloth": ["i2"]}
+        for side in SIDES:
+            self.put(f"train-{side}", trained(side, other_steps=1000.0 if side == "e4b" else 800.0))
+            self.put(f"files-{side}", {"holds": True, "share": 1.0})
+            for size in (32, 8):
+                self.put(f"{side}-calibration-{size}", self.one("calibration", side, (), first=32, batch=size))
+            self.put(f"{side}-held", self.one("held", side, wrong[side]))
+            self.put(f"own-{side}", {"library": side, "pass": self.one("calibration", side, (), first=32, adapter=None), "loss": {"loss": 0.4}, "loaded": {"differs": None}, "error": None, "seconds": 200.0})
+        self.put("untrained-held", self.one("held", "untrained", wrong["untrained"], adapter=None))
+        self.put("untrained-untrained_also", self.one("untrained_also", "untrained", [f"i{i}" for i in range(50)], adapter=None))
+        self.put("first", {"base": BASE, "step_s": 0.1})
+        self.put("common", {"base": BASE, "stopped": None, "sides": {s: {"adapter": {"sha256": f"sha-{s}", "types": ["torch.float32"], "n_slots": 9}, "loss": {"loss": 0.4}} for s in SIDES}})
+
+    def one(self, part, who, wrong, first=None, adapter="", **k):
+        form = "chat" if part == "untrained_also" else "raw"
+        p = answers.W.one_pass(torch, answers.Scripted(self.made.says(form, wrong)), answers.Tok(), self.made.rows, self.made.doc, part, who, device="cpu", first=first,
+                               adapter=f"sha-{who}" if adapter == "" else adapter, **k)
+        return p
+
+    def put(self, name, d):
+        (self.d / f"{name}.json").write_text(json.dumps(d))
+
+    def change(self, name, edit):
+        d = json.loads((self.d / f"{name}.json").read_text())
+        edit(d)
+        self.put(name, d)
+
+    def gone(self, name):
+        (self.d / f"{name}.json").unlink()
+
+    def read(self):
+        return R.read(str(self.top), self.made.doc)
+
+
+@pytest.fixture()
+def box(tmp_path, made, monkeypatch):  # noqa: F811
+    return Box(tmp_path, made, monkeypatch)
+
+
+# ---- a run that reads -----------------------------------------------------------------------------------------------------
+def test_a_whole_run_gives_the_time_the_scores_and_the_sentence(box):
+    got = box.read()
+    assert got["verdict"] == "READ" and got["why"] == [] and got["time"]["seconds"] == {"e4b": 1115.0, "unsloth": 915.0}
+    assert got["time"]["faster"] == "unsloth" and got["time"]["gap_percent"] == pytest.approx(100 * 200 / 1115, abs=0.01) and got["time"]["called"]
+    q = got["quality"]
+    assert (q["sides"]["only_e4b"], q["sides"]["only_unsloth"]) == (0, 1) and q["within_bar"] and q["not_behind"] == {"e4b": True, "unsloth": True}
+    assert "to an adapter that scored higher on these items (e4b minus Unsloth: -1.4 points" in got["sentence"] and "95 % interval" in got["sentence"] and "Unsloth's adapter +68.6 points over the untrained model in the chat form" in got["sentence"] and "as good" not in got["text"]
+    assert "17.9 % less time" in got["sentence"] and "one run a side" in got["text"].lower()
+    assert got["predictions"] == {"F1": "held", "F2": "held", "F3": "held", "F4": "held"}
+    json.dumps(got)
+
+
+def test_a_faster_side_that_scored_a_little_lower_says_so(box):
+    box.put("unsloth-held", box.one("held", "unsloth", ["i1", "i2", "i3"]))
+    got = box.read()
+    assert got["verdict"] == "READ" and "to an adapter that scored no more than 2 points lower on these items (e4b minus Unsloth: +1.4 points" in got["sentence"]
+    box.put("unsloth-held", box.one("held", "unsloth", ["i1", "i2", "i3", "i4"]))                          # 2 of 70 items are 2.9 points
+    assert "scored" not in box.read()["sentence"]
+
+
+def test_the_page_names_every_figure_it_rests_on(box):
+    text = box.read()["text"]
+    for part in ("**1,115.0** | **915.0**", "| the first step | 30.0 | 30.0 |", "375, 159,760", "| positions the model was given, padding included | 1,500,000 | 1,500,000 |", "right, of 70 | 97.1 % | 98.6 %",
+                 "The interval covers these test items, not a second training run", "The answering program is ours"):
+        assert part in text, part
+    assert "unsloth" not in text
+
+
+def test_the_time_leaves_out_our_start_values_and_shows_them(box):
+    got = box.read()["time"]
+    assert got["with_our_start"] == {"e4b": 1120.0, "unsloth": 920.0} and got["parts"]["e4b"]["matched_start"] == 5.0
+
+
+@pytest.mark.parametrize("ours,called", [(800.0, False), (840.0, False), (860.0, True), (500.0, True)])
+def test_a_gap_under_five_percent_of_the_slower_time_is_not_called_one(box, ours, called):
+    box.change("train-e4b", lambda d: d["clock"].update(seconds({**CLOCK, "other_steps": ours})))
+    got = box.read()
+    assert got["time"]["called"] is called and ("less time" in (got["sentence"] or "")) is called
+    assert got["predictions"]["F3"] == ("held" if ours == 860.0 else "falsified")
+    if ours == 500.0:
+        assert got["time"]["faster"] == "e4b" and got["sentence"].startswith("e4b")
+
+
+def test_a_side_that_gained_too_little_or_scored_lower_gets_no_word_on_its_score(box):
+    box.put("unsloth-held", box.one("held", "unsloth", [f"i{i}" for i in range(10)]))
+    got = box.read()
+    assert got["verdict"] == "READ" and got["time"]["called"] and "less time" in got["sentence"] and "scored" not in got["sentence"] and got["predictions"]["F2"] == "falsified"
+
+
+def test_the_page_opens_with_the_format_when_it_gives_most_of_a_gain(box):
+    assert not box.read()["text"].startswith("Most of")
+    box.put("untrained-untrained_also", box.one("untrained_also", "untrained", ["i1"], adapter=None))
+    assert box.read()["text"].startswith("Most of")
+
+
+def test_a_share_that_makes_no_sense_as_a_number_is_said_in_words():
+    assert [R.format_words(v) for v in (None, -0.2, 0.0, 0.4, 1.0, 1.3)] == ["no gain", "none of it", "0 %", "40 %", "100 %", "more than all of it"]
+
+
+# ---- no reading at all ------------------------------------------------------------------------------------------------------
+def rec(d, when, key, value):
+    d["adapter_precision"][when][key] = value
+
+
+BREAKS = {
+    "a missing run": ("train-unsloth", None, "no receipt"),
+    "a wrong forward": ("train-e4b", lambda d: d["given"].update(wrong=["step 1, forward 1: other tokens than row r0"]), "other tokens"),
+    "too few steps": ("train-e4b", lambda d: d.update(steps=374), "374"),
+    "a step without a loss": ("train-unsloth", lambda d: d["losses"].pop(), "losses"),
+    "a loss that is no number": ("train-unsloth", lambda d: d.update(losses_finite=False), "finite"),
+    "another optimizer": ("train-e4b", lambda d: d.update(other_optimizer_steps=1), "optimizer"),
+    "other start values": ("train-e4b", lambda d: d.update(start_sha_as_bf16="t" * 64), "start"),
+    "start values unread": ("train-e4b", lambda d: d.update(start_sha_as_bf16=None), "start"),
+    "a start left incomplete": ("train-e4b", lambda d: d["matched_start"].update(complete=False), "start"),
+    "a start with a B": ("train-e4b", lambda d: d["matched_start"].update(b_nonzero=["x"]), "start"),
+    "e4b in another precision": ("train-e4b", lambda d: [rec(d, w, "experts", {P.FP32: 192}) for w in d["adapter_precision"]], "default"),
+    "a type that changed": ("train-unsloth", lambda d: rec(d, "after_the_last_step", "experts", {P.FP32: 192}), "types"),
+    "a pin": ("train-unsloth", lambda d: d["env"].update(peft="0.21.0"), "peft"),
+    "a commit": ("train-e4b", lambda d: d["env"]["commits"].update(unsloth="0" * 40), "unsloth"),
+    "a switch of Unsloth's": ("train-unsloth", lambda d: d["env"]["unsloth_env"].update(UNSLOTH_X="1"), "UNSLOTH_X"),
+    "stacks without kernels": ("train-e4b", lambda d: d["loaded"].update(n_patched=47), "47"),
+    "another expert backend": ("train-unsloth", lambda d: d["loaded"].update(moe_backend_selected="native"), "native"),
+    "the plain loop on both": ("train-unsloth", lambda d: d["loop"].update(loop="plain"), "trainer"),
+    "a callback of ours": ("train-unsloth", lambda d: d["loop"]["callbacks"].append("bench.x"), "callbacks"),
+    "a hook of ours": ("train-unsloth", lambda d: d["unsloth_state"]["steps"][7].update(foreign_step_hooks=["fullpass_train.Watch"]), "hook of ours"),
+    "a rounding that covers a part": ("train-unsloth", lambda d: d["adapter_precision"]["before_step_1"]["rounding"].update(bf16_weights_covered=1), "rounded"),
+    "a callback that stops the cache": ("train-unsloth", lambda d: d["unsloth_state"]["weight_cache"].update(user_callbacks_off=1), "callback"),
+    "a cache unread": ("train-unsloth", lambda d: d["unsloth_state"].update(weight_cache=None), "unread"),
+    "files on disk": ("files-unsloth", lambda d: d.update(holds=False, share=0.7), "memory"),
+    "files unchecked": ("files-e4b", None, "memory"),
+    "an open clock": ("train-e4b", lambda d: d["clock"]["parts"].pop("save"), "clock"),
+    "a clock that does not add up": ("train-e4b", lambda d: d["clock"].update(seconds=5.0), "clock"),
+}
+
+
+@pytest.mark.parametrize("what", BREAKS)
+def test_one_broken_rule_of_a_run_leaves_no_reading(box, what):
+    name, edit, word = BREAKS[what]
+    box.gone(name) if edit is None else box.change(name, edit)
+    got = box.read()
+    assert got["verdict"] == "NOT_READ" and len(got["why"]) == 1 and word in got["why"][0], got["why"]
+    assert got["time"] is None and got["quality"] is None and got["sentence"] is None and set(got["predictions"].values()) == {"untested"}
+    assert "less time" not in got["text"] and "points" not in got["text"]
+
+
+def test_a_box_or_a_card_that_fails_leaves_no_reading(box, monkeypatch):
+    monkeypatch.setattr(R, "clock_verdict", lambda d, side, r: {"verdict": "REFUSE" if side == "e4b" else "PASS", "why": "2100 MHz"})
+    assert box.read()["verdict"] == "NOT_READ" and "2100 MHz" in box.read()["why"][0]
+    monkeypatch.setattr(R, "clock_verdict", lambda d, side, r: {"verdict": "PASS", "why": ""})
+    monkeypatch.setattr(R, "box_why", lambda d: ({}, ["no proof"]))
+    assert box.read()["why"] == ["no proof"]
+
+
+# ---- times without a quality reading -------------------------------------------------------------------------------------------
+QUALITY = {
+    "another base after a training": ("train-unsloth", lambda d: d["base"].update(digest="c" * 64), "base"),
+    "another base in the program": ("common", lambda d: d["base"].update(digest="c" * 64), "base"),
+    "a base that reads wrongly": ("train-e4b", lambda d: d["base"].update(raw_ok=False), "base"),
+    "a base whose raw bytes went unread": ("common", lambda d: d["base"].pop("raw_ok"), "base"),
+    "a base with a weight left out": ("train-unsloth", lambda d: d["base"].update(n_slots=12722), "12,723"),
+    "a saved file with other values": ("train-e4b", lambda d: d["saved"].update(differs="x: 1 value"), "saved"),
+    "another adapter in the program": ("common", lambda d: d["sides"]["e4b"]["adapter"].update(sha256="sha-other"), "adapter"),
+    "adapters rounded in the program": ("common", lambda d: d["sides"]["e4b"]["adapter"].update(types=[P.BF16]), "adapter"),
+    "a pass that never ran": ("untrained-untrained_also", None, "untrained_also"),
+    "a pass short of an answer": ("e4b-held", lambda d: d["rows"].pop(), "e4b"),
+    "a pass with the other adapter": ("e4b-held", lambda d: d.update(adapter="sha-unsloth"), "e4b"),
+}
+
+
+@pytest.mark.parametrize("what", QUALITY)
+def test_the_times_stand_without_a_quality_reading(box, what):
+    name, edit, word = QUALITY[what]
+    box.gone(name) if edit is None else box.change(name, edit)
+    got = box.read()
+    assert got["verdict"] == "TIME_ONLY" and len(got["why"]) == 1 and word in got["why"][0], got["why"]
+    assert got["quality"] is None and got["time"]["called"] and "less time" in got["sentence"] and "scored" not in got["sentence"]
+    assert got["predictions"]["F3"] == "held" and got["predictions"]["F1"] == got["predictions"]["F2"] == "untested"
+
+
+@pytest.mark.parametrize("what,edit,why", [
+    ("too slow", lambda d: d.update(seconds=601.0), "10 minutes"),
+    ("no answers", lambda d: d.update({"pass": None, "error": "RuntimeError: x"}), "RuntimeError"),
+    ("gone", None, "did not answer"),
+    ("other scores", lambda d: [r.update(ok=False) for r in d["pass"]["rows"][:4]], "4 scores"),
+])
+def test_a_side_that_fails_in_its_own_loader_leaves_the_quality_unresolved(box, what, edit, why):
+    box.gone("own-unsloth") if edit is None else box.change("own-unsloth", edit)
+    got = box.read()
+    assert got["verdict"] == "UNRESOLVED" and got["quality"] is None and any(why in w and "Unsloth" in w for w in got["why"]), got["why"]
+    assert got["time"]["called"] and "scored" not in got["sentence"] and got["predictions"]["F4"] == ("untested" if edit is None else "falsified") and got["loaders"]["e4b"]["passes"]
+    assert "not_behind" not in json.dumps(got) and "Unresolved" in got["text"]
+
+
+def test_a_common_program_that_disagrees_with_itself_resolves_nothing(box):
+    box.change("e4b-calibration-8", lambda d: [r.update(ok=False) for r in d["rows"][:4]])
+    got = box.read()
+    assert got["verdict"] == "UNRESOLVED" and "its own scores" in got["why"][0]
+
+
+def test_a_missing_base_comes_before_the_loader_test(box):
+    box.gone("own-unsloth")
+    box.change("common", lambda d: d["base"].update(digest="c" * 64))
+    got = box.read()
+    assert got["verdict"] == "TIME_ONLY" and got["predictions"]["F4"] == "untested" and len(got["why"]) == 2

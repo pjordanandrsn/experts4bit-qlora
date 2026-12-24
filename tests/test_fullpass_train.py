@@ -21,6 +21,7 @@ import test_tc1_trainer_arm as arm_tests  # noqa: E402
 from test_tc1_trainer_arm import R  # noqa: E402, F401  (the arm, on a private copy that is set to CPU)
 
 from bench.fullpass import fullpass_train as F  # noqa: E402
+from bench.hp1 import hp1_lib  # noqa: E402
 
 STEPS, ACCUM, MICRO = 6, 2, 2
 M = F.MASKED
@@ -76,7 +77,7 @@ def side(R, monkeypatch, tmp_path):  # noqa: F811
         hp1 = types.ModuleType("hp1_lib")
         hp1.export_canonical = lambda model, slots, path, meta: {"path": path, "n_slots": len(slots), "meta": meta}
         monkeypatch.setitem(sys.modules, "hp1_lib", hp1)
-        monkeypatch.setattr(R.T, "hp1_base_digest", lambda model: {"digest": "d" * 64})
+        monkeypatch.setattr(F, "base_weights", lambda T, model: {"digest": "d" * 64})
         monkeypatch.setattr(F, "live_tensors", lambda framework, model: {k: v for k, v in model.state_dict().items() if "lora" in k})
 
         def keep(framework, model, folder):
@@ -159,6 +160,21 @@ def test_the_first_step_is_one_step(side, monkeypatch):
         return real(*a)
     monkeypatch.setattr(F, "collate", one)
     assert side("e4b", now=now)[0]["clock"]["parts"] == {**dict.fromkeys(F.PARTS, 0), "first_step": ACCUM + 1, "other_steps": (STEPS - 1) * ACCUM - 1}
+
+
+def test_the_card_can_be_read_over_the_steps(side):
+    """Amendment 85's clock rule takes these stamps as they are."""
+    from bench.common import card_clock_timed as C
+    doc, _ = side("e4b")
+    edges = doc["arm_hook"]["record"]["edges"]
+    windows, why = C.step_windows(edges, doc["step_ms"])
+    assert [e["i"] for e in edges] == list(range(STEPS + 1)) and windows and not why
+
+
+def test_both_sides_start_from_the_same_values_and_say_what_was_loaded(side):
+    (ours, _), (theirs, _) = side("e4b"), side("unsloth")
+    assert ours["start_sha_as_bf16"] == theirs["start_sha_as_bf16"] and len(ours["start_sha_as_bf16"]) == 64
+    assert ours["loaded"]["n_patched"] == ours["loaded"]["n_layers"] and "moe_backend_selected" in theirs["loaded"]
 
 
 def test_a_clock_out_of_order_or_open_is_refused():
@@ -292,3 +308,58 @@ def test_the_recipe_is_amendment_85s(R, tmp_path, framework):  # noqa: F811
     recipe = json.loads((arm_tests.REPO / "bench/h2h-2026-10-02/tc1/receipts/tc1-5090-pos80/public/qwen3pos80_e4b_fused_attn4_m_fd.json").read_text())
     assert {k: getattr(a, k) for k in ("lr", "r", "alpha", "seed", "micro_batch", "accum", "seq")} == {k: recipe[k] for k in ("lr", "r", "alpha", "seed", "micro_batch", "accum", "seq")}
     assert f"{a.optim}(lr={a.lr}, weight_decay={a.weight_decay}) schedule={a.lr_schedule} warmup_steps={a.warmup_steps}" == recipe["optimizer"]
+
+
+# ---- the base weights -------------------------------------------------------------------------------------------------------
+class Base:
+    """Weights by name, as ``hp1_base_slots`` hands them over."""
+
+    def __init__(self, raw_ok=True):
+        g = torch.Generator().manual_seed(1)
+        self.w = {(L, kind, e): torch.randn(shape, generator=g).to(torch.bfloat16) for L in (0, 1)
+                  for kind, e, shape in (("gate_up", 0, (4, 6)), ("gate_up", 1, (4, 6)), ("down", 0, (6, 4)), ("norm:input", -1, (6,)))}
+        self.w[(-1, "embed", -1)] = torch.randn(10, 6, generator=g).to(torch.bfloat16)
+        marks = {"raw_ok": raw_ok, "raw_checked": 3, "raw_mismatch": []}
+        self.T = types.SimpleNamespace(torch=torch, hp1_base_slots=lambda model: ({k: (None, lambda k=k: self.w[k]) for k in self.w}, {"expert": "nf4"}, 2),
+                                       hp1_base_digest=lambda model, slots: marks)
+
+    def read(self, **k):
+        return F.base_weights(self.T, None, **k)
+
+
+def test_the_base_digest_covers_every_weight_by_name_shape_type_and_bytes():
+    b = Base()
+    got = b.read()
+    assert (got["n_slots"], got["n_layers"], got["bytes"]) == (9, 2, 2 * (6 * 24 + 2 * 6 + 60)) and got["kinds"]["gate_up"] == {"4x6 torch.bfloat16": 4} and got["raw_ok"] is True
+    assert set(got["parts"]) == {"0|gate_up", "0|down", "0|norm:input", "1|gate_up", "1|down", "1|norm:input", "-1|embed"}
+    assert all(b.read(at_once=n)["digest"] == got["digest"] for n in (1, 2, 9)) and Base(raw_ok=False).read()["raw_ok"] is False
+    b.w = dict(reversed(b.w.items()))
+    assert b.read()["digest"] == got["digest"]                                                 # the order in which a library holds them is nothing
+    json.dumps(got)
+
+
+@pytest.mark.parametrize("what", ["a value", "two values that keep both sums", "a shape", "a type", "a name", "a missing weight", "two weights swapped"])
+def test_any_other_base_has_another_digest(what):
+    b = Base()
+    was, k = b.read(), (1, "gate_up", 1)
+    if what == "a value":
+        b.w[k].view(torch.int16)[3, 5] ^= 1
+    elif what == "two values that keep both sums":                                              # +1 -2 +1 on neighbours: the older fingerprint does not move
+        x = b.w[k].view(torch.int16)
+        old = hp1_lib.slot_fingerprint(b.w[k])
+        x[0, 0] += 1
+        x[0, 1] -= 2
+        x[0, 2] += 1
+        assert hp1_lib.slot_fingerprint(b.w[k]) == old
+    elif what == "a shape":
+        b.w[k] = b.w[k].reshape(6, 4)
+    elif what == "a type":
+        b.w[k] = b.w[k].view(torch.int16)
+    elif what == "a name":
+        b.w[(1, "gate_up", 2)] = b.w.pop(k)
+    elif what == "a missing weight":
+        del b.w[k]
+    else:
+        b.w[k], b.w[(1, "gate_up", 0)] = b.w[(1, "gate_up", 0)], b.w[k]
+    got = b.read()
+    assert got["digest"] != was["digest"] and [p for p in was["parts"] if got["parts"].get(p) != was["parts"][p]] == ["1|gate_up"]

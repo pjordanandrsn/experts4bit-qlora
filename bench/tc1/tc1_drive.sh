@@ -49,6 +49,8 @@ case " ${TC1_FAMILIES:-} " in *" qwen3pos85 "*) STAGE="$STAGE $HERE/pos85.py $HE
 STAGE="$STAGE ${TC1_EXTRA_STAGE:-}"; RUNNER=${TC1_RUNNER:-tc1_run.sh}
 case " $STAGE " in *"/$RUNNER "*) ;; *) say "refusing: TC1_RUNNER=$RUNNER is not a staged file"; exit 78;; esac
 for f in $STAGE; do [ -s "$f" ] || { say "refusing: staged piece missing: $f"; exit 78; }; done
+# another experiment on amendment 85's box (tc1_run.sh, TC1_POS85_BODY): its script has to be among the staged files
+case "${TC1_POS85_BODY:-}:${TC1_FAMILIES:-}:$STAGE " in :*|*:qwen3pos85:*"/${TC1_POS85_BODY:-} "*) ;; *) say "refusing: TC1_POS85_BODY=$TC1_POS85_BODY is not a staged file, or the family is not qwen3pos85"; exit 78;; esac
 # HP1 split box 2 (qwen3hp1p, HP1-PREREG Amendment 2): box 1's carries are checked HERE, before anything is rented, so a mis-pin is a
 # $0 refusal and never a paid box that spends the run id. Three 64-hex pins, and TC1_EXTRA_STAGE files named eval_K.json, select.json and
 # bulk_manifest.json whose sha256 equal them.
@@ -126,7 +128,7 @@ for v in TC1_FAMILIES TC1_SKIP TC1_UNSLOTH_VERSION TC1_UNSLOTH_ZOO_VERSION TC1_P
          TC1_CURVE_STEPS TC1_CURVE_EVAL_EVERY TC1_CURVE_EVAL_N TC1_T1_MB TC1_T1_ACCUM TC1_R64_R TC1_R64_ALPHA \
          TC1_SMALL_STEPS TC1_SMALL_EVAL_N TC1_SMALL_EVAL_EVERY TC1_E4B_ENV TC1_PACK TC1_FREE_OUTPUTS TC1_PAD_CENSUS \
          TC1_HP1_EVAL_N TC1_HP1_EVAL_EVERY TC1_HP1_SEL_SEEDS TC1_HP1_CONF_SEEDS TC1_HP1_SHAKE_LAYERS TC1_HP1_SHAKE_STEPS TC1_HP1_DROP_AXOLOTL TC1_HP1_ZERO_TOL \
-         TC1_HP1_K_EVAL_SHA256 TC1_HP1_K_SELECT_SHA256 TC1_HP1_K_MANIFEST_SHA256 TC1_STEP_MEM \
+         TC1_HP1_K_EVAL_SHA256 TC1_HP1_K_SELECT_SHA256 TC1_HP1_K_MANIFEST_SHA256 TC1_STEP_MEM TC1_POS85_BODY \
          MG1_FAMILIES MG1_STEPS MG1_PROVE MG1_LADDER_ONLY MG1_LADDER_ARGS MG1_P2_ARM RD1_PROVE DQ11_REQUIRED_DRIVER; do   # TC1b (tc1_run.sh's curve / t1 / r64 knobs); TC2 (the small families' instrument); TC1 amendment 39 (TC1_PACK: the packed regime; TC1_FREE_OUTPUTS: each micro-batch's output released); MG1 (bench/moegen/mg1_run.sh; never MG1_REHEARSAL)
   # Quoted: run tp4-b-p46cut-3 passed TC1_FAMILIES='qwen3 qwen3_5' and the remote `env ... bash tc1_run.sh` saw the second
   # word as the COMMAND -- rc=127 before the nonce was bound, a HARNESS_ERROR row. %q survives the remote shell's re-parse.

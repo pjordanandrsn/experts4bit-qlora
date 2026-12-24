@@ -393,6 +393,14 @@ case " $FAMILIES " in *" qwen3pos85 "*)
   grep "^CARD_CLOCK " logs/card_clock_burn.log | tail -1 | tee -a summary.txt
   [ $crc -eq 0 ] || { say "BOX REFUSED: the card fails amendment 85's screen ($POS85_STOCK_WATTS W, $POS85_CLOCK_FLOOR MHz): $(tail -1 logs/card_clock_burn.log | cut -c1-300) (host floor)"; echo "BOX_REFUSED card_clock rc=$crc floor=$POS85_CLOCK_FLOOR watts=$POS85_STOCK_WATTS (amendment 85)" >> summary.txt; finish 18; };;
 esac
+# TC1_POS85_BODY (bench/fullpass/FULLPASS-PREREG.md): another experiment on amendment 85's box. Its pins, card checks, installs and proofs are the ones
+# above and below, unchanged. The staged file it names brings three functions: a floor of its own, called here; what runs in the place of
+# amendment 85's arms; and what reads the run in the place of its rule. Unset, nothing here differs from amendment 85.
+if [ -n "${TC1_POS85_BODY:-}" ]; then
+  { [ "$FAMILIES" = qwen3pos85 ] && [ -s "$W/$TC1_POS85_BODY" ] && bash -n "$W/$TC1_POS85_BODY"; } || { say "refusing: TC1_POS85_BODY=$TC1_POS85_BODY needs the family qwen3pos85 alone and a staged script"; finish 78; }
+  . "$W/$TC1_POS85_BODY"; echo "POS85_BODY $TC1_POS85_BODY sha256 $(sha256sum "$W/$TC1_POS85_BODY" | cut -c1-64)" | tee -a summary.txt
+  body_floor
+fi
 # P48 run 1 (2026-09-19) drew a host whose container overlay was 32 GB and died ENOSPC mid-fetch; box B fetches ~120 GB of
 # checkpoints. The launcher orders machine disk, the instance overlay is what the box gets: refuse here, before any fetch.
 MIN_DISK_DEFAULT=200; [ "$TC1_LOCAL_BOX" = 1 ] && MIN_DISK_DEFAULT=40      # TC3 local box: nothing is fetched; the venvs need ~20 GB
@@ -3695,7 +3703,8 @@ for FAM in $FAMILIES; do case "$FAM" in
   qwen3pos69) tc1_pos69_family qwen3pos69 Qwen/Qwen3-30B-A3B ad44e777bcd18fa416d9da3bd8f70d33ebb85d39 5400 3600 3600;;   # TC1 amendment 69: the field recipe's same-stack position profiled
   qwen3pos79) tc1_pos79_family qwen3pos79 Qwen/Qwen3-30B-A3B ad44e777bcd18fa416d9da3bd8f70d33ebb85d39 5400 3600 3600;;   # TC1 amendment 79: amendment 69's box at the 0.58.0 release vs Unsloth 2026.10.8
   qwen3pos80) tc1_pos80_family qwen3pos80 Qwen/Qwen3-30B-A3B ad44e777bcd18fa416d9da3bd8f70d33ebb85d39 5400 3600 3600;;   # TC1 amendment 80: amendment 79's box at the 0.58.1 release, PyPI wheels, F15 v2, the card floor
-  qwen3pos85) tc1_pos85_family qwen3pos85 Qwen/Qwen3-30B-A3B ad44e777bcd18fa416d9da3bd8f70d33ebb85d39 5400 3600 3600;;   # TC1 amendment 85: the current releases of both, the gate, the timed-step card rule
+  qwen3pos85) if [ -n "${TC1_POS85_BODY:-}" ]; then body_run; continue; fi
+              tc1_pos85_family qwen3pos85 Qwen/Qwen3-30B-A3B ad44e777bcd18fa416d9da3bd8f70d33ebb85d39 5400 3600 3600;;   # TC1 amendment 85: the current releases of both, the gate, the timed-step card rule
   qwen3pos69mc) tc1_pos69mc_family qwen3pos69mc Qwen/Qwen3-30B-A3B ad44e777bcd18fa416d9da3bd8f70d33ebb85d39 5400 3600 3600;;   # TC1 amendment 73: amendment 69's arms with the memory census
   qwen3pos74pd) tc1_pos74_family qwen3pos74pd Qwen/Qwen3-30B-A3B ad44e777bcd18fa416d9da3bd8f70d33ebb85d39 5400 3600;;   # TC1 amendment 74: amendment 73's census at today's pins, one grouped-nf4-gemm switch per arm
   qwen3pos75cl) tc1_pos75_family qwen3pos75cl Qwen/Qwen3-30B-A3B ad44e777bcd18fa416d9da3bd8f70d33ebb85d39 5400 3600;;   # TC1 amendment 75: the 4090-fit read, the compact delta and the chunked LM loss
@@ -3762,7 +3771,8 @@ esac; done
 say "reduce"
 # TC2: the tc2small token's families run SMALL_STEPS, so the reducer reads N per family from the receipts (no --steps); every other token passes the field N
 case " $FAMILIES " in *" tc2small "*) REDUCE_STEPS="";; *) REDUCE_STEPS="--steps $STEPS";; esac
-if [ "$FAMILIES" = qwen3pos85 ]; then $PY_E4B $W/pos85.py reduce $W --md $W/RESULTS-tc1.md > RESULTS.txt 2>&1     # TC1 amendment 85: its own rule and report
+if [ -n "${TC1_POS85_BODY:-}" ]; then body_read
+elif [ "$FAMILIES" = qwen3pos85 ]; then $PY_E4B $W/pos85.py reduce $W --md $W/RESULTS-tc1.md > RESULTS.txt 2>&1     # TC1 amendment 85: its own rule and report
 else $PY_E4B $W/tc1_reduce.py $W --md $W/RESULTS-tc1.md $REDUCE_STEPS > RESULTS.txt 2>&1; fi; tail -40 RESULTS.txt
 echo "----- summary.txt -----"; cat summary.txt; echo "----- versions.txt -----"; cat versions.txt
 [ "$NEED_UNSLOTH" != 1 ] || [ "$SKIP_UNS_CU130" = 1 ] || [ "$UNS_OK" = 1 ] || echo "NO cu130 UNSLOTH COMPARATOR on this box (venv-unsloth: ${CU130_OK:-?} driver gate, install ok=$UNS_OK): its rows are refused/install_failed" | tee -a summary.txt
