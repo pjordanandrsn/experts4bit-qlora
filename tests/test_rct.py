@@ -60,6 +60,9 @@ def test_the_reference_is_sapis_reading():
     assert R.TRAINABLE - 128 * 40 * 11264 == R.reference("sql")[0]["path"]["trainable_params"] - 256 * 40 * 11264 == 430080
     assert all(R.PINS[k] != base.PINS[k] for k in ("tree", "package_sha256", "revision", "config_sha256"))      # not SAPI's by mistake
     assert R.PINS["kernel"] == base.PINS["kernel"] and R.CAP_BYTES == 22.5 * 2**30 and R.LOST == R.MARGIN * base.N_TEST
+    plan = " ".join((Path(R.__file__).parent / "RCT-PREREG.md").read_text().split())
+    assert f"It reads one package tree, `{R.PINS['tree']}`, `main`'s own when this registration is pushed." in plan
+    assert plan.count(R.PINS["tree"]) == 2 and R.PINS["revision"] in plan and R.PINS["config_sha256"] in plan and f"{R.CAP_BYTES:,} bytes" in plan
     assert (R.MARGIN, R.WIDTH, R.LEARNED, R.FIRST_S, R.RESERVE, R.SLOWER, R.ROOM, R.SEGMENT) == (0.045, 2, 0.9, 2000, 300, 1.25, 2**33, 20 * 2**20)
 
 

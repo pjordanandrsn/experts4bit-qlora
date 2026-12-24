@@ -23,7 +23,7 @@ the other arm, so only the cut is run.
   side), expert rows through the published list of kept experts, and every window was equal. All 40 routers had been
   compared whole. So "the original's own weights, cut" is well supported, not proven.
 - Package tree `95f35d24363353ac4e74d829f3c0d3f00df58cfd` and SAPI's kernel and library versions (`rct_reduce.py`,
-  `PINS`). `main` is recorded, not pinned. If the package or the stack moves first, an amendment comes before the launch.
+  `PINS`). If `main`'s package moves before this registration is pushed, the pin and this document change first.
 - One H100, SAPI's card class. The package trainer runs unchanged (`train.main()`, `FAST_TRAIN=1`), experts resident in NF4
   with compressed absmax. Rows, recorder, generation and scoring are SAPI's code, called unchanged.
 - Before the first step the runner stops unless both expert stacks and the router of all 40 layers hold 128 experts and
@@ -125,6 +125,13 @@ flips.
 
 ## Limits and ids
 
+- **Which package this is about.** This lane follows the rule in AGENTS.md section 10 for a lane whose pull request changes
+  no file under `experts4bit_qlora/`. It reads one package tree, `95f35d24363353ac4e74d829f3c0d3f00df58cfd`, `main`'s own
+  when this registration is pushed. Every box of the lane installs it, a retry included (the kit refuses any other), and a
+  `main` with another package tree is not merged into the lane's head before the last run. If `main`'s package changes
+  before this pull request merges, the read stays about the installed tree. RESULTS names both trees and lists the changes
+  between them; a changed file that the lane imports or runs touches the measured path unless RESULTS says why it does
+  not. RESULTS, any claim row and any documentation entry name the installed tree and claim nothing about a newer one.
 - Reading id `rct-h100-1`. One box at most begins its install. Retry ids `rct-h100-1-r1` to `-r8` are only for a box that
   was created and never got that far: it did not start, or its first check refused it (pins, time left, a used host, disk,
   memory). An id is never reused.
