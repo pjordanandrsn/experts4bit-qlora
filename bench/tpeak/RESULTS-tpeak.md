@@ -21,7 +21,8 @@ re-run". The box installed package tree `f71b312b`; #2219 merged the lane's regi
   branch. `tpeak_census.py` removes every `TRAIN_` variable before an arm starts, and no arm's receipt has `TRAIN_ARENA`
   set. Importing the package modules the kit names, from the installed tree, does not load it. This was checked by reading
   the code and by an import trace on CPU, not by a re-run.
-- **The maintainer keeps this box's three claim rows** as a recorded exception under #2340.
+- **The maintainer keeps this box's three claim rows** as a recorded exception under #2340. It is not a
+  precedent: a lane whose changed code is called gets no such exception.
 
 **The run.**
 - One rented RTX 5090 (32,607 MiB, driver 610.57.04, PCIe gen 5 x16) on an AMD EPYC 9755 host with 48 logical CPUs visible

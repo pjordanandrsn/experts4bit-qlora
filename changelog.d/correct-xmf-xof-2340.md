@@ -11,6 +11,7 @@
 - **Still standing, on lane FRP, whose run is not void:** under the opt-in fp32 router, `moe_group=4` passes the held-out
   check on OLMoE-1B-7B, and `moe_group > 1` there wants that router. README and STATUS now cite FRP for it alone.
 - **Two bench files stop carrying a void reading:** FRP's Q2 licence (XOF's) and RDH's note on route-plan reuse (RPF's).
-- **Section 10 reaches three more runs.** Lane TPEAK's first box is kept as a recorded exception, with the reason in its
-  RESULTS; lane RLG's first box read nothing; @@FRL@@
+- **Section 10 reaches three more lanes.** FRL's seven runs and TPEAK's first box keep their claim rows as recorded
+  exceptions, because the package code that changed was never called there; each RESULTS file gives the evidence. RLG's
+  first box read nothing.
 - No package file, registration, receipt or verdict changes.

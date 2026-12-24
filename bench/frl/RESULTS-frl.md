@@ -28,6 +28,21 @@ REPORTED. Nothing is VOID, and no process was refused by a binding check.** `ben
 byte-identical to the copy every box staged, writes each box's `frl_verdict.json` byte for byte from the receipts
 committed here, and its lane reduction over the seven reads the answers above.
 
+**A recorded exception to AGENTS.md section 10 (2026-12-24, #2340).** Section 10, as it stood when this lane merged,
+would void all seven runs: when a lane's change "merges with different package code than the box installed, the run is void
+and is re-run". The boxes installed package tree `03f28da5`; #2228 merged the lane as `e769f814`, on tree `ada07ce5`.
+- **What changed between them:** `recipe.py` only (#2225, the QLoRA footprint estimate). It adds three constants and three
+  functions, and changes three functions: `estimate_qlora_footprint`, `_grouped_nf4_backward` and
+  `grouped_nf4_padded_rows_bound`.
+- **Loaded at import, never called.** The package's `__init__.py` imports `recipe.py`, so every FRL process loaded that
+  file. No changed function ran in any of them: outside `recipe.py` the package only re-exports
+  `estimate_qlora_footprint`, and no file of this lane's kit names any of the six.
+- **No figure here comes from the estimator.** The flips are counted from recorded top-k sets. The losses and step times are
+  recorded by the processes, and the peaks are `torch.cuda.max_memory_allocated()`.
+- **The evidence** is reading the code, and an import trace of both trees on CPU. No box was re-run on the later tree.
+- **The maintainer keeps the lane's eight claim rows** as an exception under #2340. It is not a precedent: a lane whose
+  changed code is called gets no such exception.
+
 ## What it means
 
 - **On three of the four families, fp32 router logits did not bring local route flips under the registered bar.** On
