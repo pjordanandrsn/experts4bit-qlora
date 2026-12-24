@@ -177,7 +177,8 @@ def _box_python(argv):
         import torch
 
         import experts4bit_qlora  # noqa: F401  (bitsandbytes asks for CUDA at import: before the stand-in)
-        commit = {"experts4bit-qlora": say.get("installed", os.environ["E4B_SHA"]), "grouped-nf4-gemm": os.environ["GNF4_SHA"]}     # pip records what it was asked for
+        commit = {"experts4bit-qlora": say.get("installed", os.environ["E4B_SHA"]),         # pip records what it was asked for
+                  "grouped-nf4-gemm": os.environ["GNF4_SHA"]}
         distribution, version = md.distribution, md.version
         mp.setattr(md, "distribution", lambda n: types.SimpleNamespace(
             read_text=lambda f: json.dumps({"vcs_info": {"commit_id": commit[n]}})) if n in commit else distribution(n))
@@ -257,7 +258,8 @@ def stage(w, tiny):
     text, rule = (w / "cc12_recipes.py").read_text(), _load("cc12_recipes", w / "cc12_recipes.py")
     for old, new in ((rule.CONFIG_SHA256, _sha(tiny / "snap" / "config.json")), (rule.ALPACA["sha256"], _sha(tiny / "alpaca.parquet")),
                      (rule.TOOLS["sha256"], _sha(tiny / "data.json")), (rule.PACKAGE_SHA256, rule.package_digest(REPO / "experts4bit_qlora")),
-                     ("LAYERS = 48", "LAYERS = 2"), ("VOCAB = 151_936", "VOCAB = 257"), ('(("train", 3000), ("val", 64))', '(("train", 120), ("val", 8))'),
+                     ("LAYERS = 48", "LAYERS = 2"), ("WARM, TIMED = 2, 32", "WARM, TIMED = 2, 8"),
+                     ("VOCAB = 151_936", "VOCAB = 257"), ('(("train", 3000), ("val", 64))', '(("train", 120), ("val", 8))'),
                      ('"N_TRAIN": "3000"', '"N_TRAIN": "120"')):
         assert text.count(old) == 1, old
         text = text.replace(old, new)
@@ -284,7 +286,8 @@ def rehearse(root, tiny, left=36000, env=None, interrupt=None, **say):
         (root / "bin" / name).chmod(0o755)
     full = {"PATH": f"{root / 'bin'}:/usr/bin:/bin", "HOME": str(root), "PYTHONPATH": PATHS, "CC12_ROOT": str(root), "TC1_RUN_NONCE": NONCE,
             "TC1_DEADLINE_EPOCH": str(int(time.time()) + left), "TC1_RUN_ID": "cc12-3060-1", "TC1_BOX": "A", "E4B_SHA": E4B,
-            "GNF4_SHA": "5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d", "OMP_NUM_THREADS": "1", "CC12_MEMINFO": str(root / "meminfo"), "CC12_CGROUP": str(root / "cgroup"),
+            "GNF4_SHA": "5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d", "OMP_NUM_THREADS": "1", "CC12_MEMINFO": str(root / "meminfo"),
+            "CC12_CGROUP": str(root / "cgroup"),
             "CC12_SMOKE": json.dumps({"tiny": str(tiny), **say}), **(env or {})}
     p = subprocess.Popen([BASH, "cc12_run.sh"], cwd=w, env=full, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                          text=True, start_new_session=True)
@@ -314,7 +317,9 @@ def test_the_whole_box_run(rehearsals):
     v = json.loads((w / "verdict.json").read_text())
     assert rc == 0 and v["verdict"] == "READ", (said, v)
     assert {n: a["verdict"] for n, a in v["arms"].items()} == dict.fromkeys(("default", "long", "long_auto", "stock"), "FITS"), v
-    assert v["stock_over_default"] > 0 and v["arms"]["default"]["time"]["clock"]["sm_mhz_median"] == 1777
+    assert v["stock_over_default"] > 0 and v["arms"]["default"]["time"]["timed_steps"] == 8
+    watched = (w / "card_default.txt").read_text().splitlines()       # as tests/test_cc12_kit.py gives them to the reducer
+    assert watched and all(re.fullmatch(r"\d{10} 1777, 7300, 61, 0x0000000000000004, 12, 165\.5", x) for x in watched), watched[:3]
     if sys.platform.startswith("linux"):
         assert all(v["arms"][n]["host_memory"]["VmHWM"] > 2**27 and "VmSwap" in v["arms"][n]["host_memory"] for n in v["arms"])
     assert v["arms"]["default"]["time"]["run_steps"] == 1000 and v["arms"]["long"]["time"]["run_rows"] == 120
@@ -335,14 +340,26 @@ def test_running_out_of_memory_is_a_reading_and_the_later_arms_still_run(rehears
 
 
 @pytest.mark.parametrize("more,code,why", [
-    ({"env": {"SEQ": "64"}}, 9, "settings already in the environment: SEQ"), ({"env": {"PYTORCH_CUDA_ALLOC_CONF": "x"}}, 9, "PYTORCH_CUDA_ALLOC_CONF"),
-    ({"free_gb": 80}, 13, "90 GB"), ({"ram_gib": 32}, 18, "32 GiB of host memory"),
-    ({"cgroup": {"memory.max": 36}}, 18, "36 GiB of host memory"), ({"cgroup": {"memory/memory.limit_in_bytes": 31}}, 18, "31 GiB of host memory"), ({"pip": 1}, 9, "the install"),
-    ({"installed": "0" * 40}, 9, "the pins"), ({"env": {"GNF4_SHA": "0" * 40}}, 9, "the pins"), ({"cuda": False}, 18, "the pins"),
-    ({"card": "NVIDIA GeForce RTX 5070"}, 12, "the pins"), ({"env": {"TC1_RUN_ID": "cc12-5090-1"}}, 12, "the pins"), ({"gib": 7.8}, 12, "the pins"),
-    ({"gib": 15.7}, 12, "the pins"), ({"link": 3.0}, 18, "the pins"), ({"idle_mib": 900}, 18, "the pins"),
-    ({"fetch_fails": "rows"}, 15, "the rows or the tokenizer"), ({"other_rows": True}, 19, "not the registered ones"),
-    ({"fetch_fails": "fetch"}, 15, "the checkpoint"), ({"left": 500}, 29, "stock not started")])
+    ({"env": {"SEQ": "64"}}, 9, "settings already in the environment: SEQ"),
+    ({"env": {"PYTORCH_CUDA_ALLOC_CONF": "x"}}, 9, "PYTORCH_CUDA_ALLOC_CONF"),
+    ({"free_gb": 80}, 13, "90 GB"),
+    ({"ram_gib": 32}, 18, "32 GiB of host memory"),
+    ({"cgroup": {"memory.max": 36}}, 18, "36 GiB of host memory"),
+    ({"cgroup": {"memory/memory.limit_in_bytes": 31}}, 18, "31 GiB of host memory"),
+    ({"pip": 1}, 9, "the install"),
+    ({"installed": "0" * 40}, 9, "the pins"),
+    ({"env": {"GNF4_SHA": "0" * 40}}, 9, "the pins"),
+    ({"cuda": False}, 18, "the pins"),
+    ({"card": "NVIDIA GeForce RTX 5070"}, 12, "the pins"),
+    ({"env": {"TC1_RUN_ID": "cc12-5090-1"}}, 12, "the pins"),
+    ({"gib": 7.8}, 12, "the pins"),
+    ({"gib": 15.7}, 12, "the pins"),
+    ({"link": 3.0}, 18, "the pins"),
+    ({"idle_mib": 900}, 18, "the pins"),
+    ({"fetch_fails": "rows"}, 15, "the rows or the tokenizer"),
+    ({"other_rows": True}, 19, "not the registered ones"),
+    ({"fetch_fails": "fetch"}, 15, "the checkpoint"),
+    ({"left": 500}, 29, "stock not started")])
 def test_a_box_that_cannot_give_a_reading_says_why(tiny, tmp_path, more, code, why):
     rc, w, said = rehearse(tmp_path, tiny, **more)
     assert rc == code and why in (w / "summary.txt").read_text(), said

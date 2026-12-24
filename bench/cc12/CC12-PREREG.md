@@ -37,7 +37,8 @@ Each arm is the package trainer's own `main()` in a fresh process, in this order
 ## The worst steps
 
 Rows have unequal lengths, so the peak of 32 steps does not bound a run. `cc12_box.py plan` makes every micro-batch of the whole run with the
-trainer's own row stream (1,000 steps for `default`, one full pass of 190 steps for `long`). The table is committed as `cc12_steps.json`, and
+trainer's own row stream: 1,000 steps for `default`, and for `long` 190, the first whole number of steps that covers its 3,000 rows (14
+rows of the next pass fill the last one). The table is committed as `cc12_steps.json`, and
 the box makes it again before the checkpoint is fetched. The steps to measure are those that rank first by:
 
 1. most tokens in micro-batches whose loss keeps whole logits: under `auto`, those below 1,767 padded tokens;
@@ -57,7 +58,7 @@ cover which experts the rows route to.
 
 **Time.** For an arm that never backed off: median seconds a step over the 32 timed steps, and this sum against 8 hours:
 `set-up + steps × mean step × (mean padded tokens of the run ÷ of the timed steps, if above 1) + evaluations`, with one evaluation before,
-one after and one every 50 steps. The run is 1,000 steps for `default`, and one full pass over the 3,000 rows for `long`. Rows trained in 8 hours are
+one after and one every 50 steps. The run is those 1,000 steps for `default` and those 190 for `long`. Rows trained in 8 hours are
 given beside it, because 1,000 default steps pass over the 2,000 Alpaca rows 35 times.
 
 **Reported, with no bar:** memory reserved, requested, and in use on the whole card; host memory at its highest, split into what the system can

@@ -34,7 +34,7 @@ MAX_ALLOCATED = 11_000_000_000          # bytes, the highest at any moment of th
 MAX_HOURS = 8.0
 
 # What a reader types, plus DO_GEN=0: no sample texts before and after. "run" is the training run the time bar is worked out for:
-# a number of steps, or None for one full pass over the rows. "spare" steps show where a run settles after it ran out of memory.
+# a number of steps, or None for the first that cover all the rows (the last one also takes some of the next pass). "spare" steps show where a run settles after it ran out of memory.
 _LONG = {"OFFLOAD_EXPERTS": "1", "LAYER_MAJOR": "1", "SEQ": "1024", "TOKEN_BUDGET": "2048", "GRAD_ACCUM": "4", "N_TRAIN": "3000"}
 ARMS = {
     "default": {"rows": "alpaca", "timed": TIMED, "spare": 0, "run": 1000, "env": {"OFFLOAD_EXPERTS": "1", "LAYER_MAJOR": "1"}},

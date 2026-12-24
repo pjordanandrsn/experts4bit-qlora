@@ -97,7 +97,8 @@ def times(w, name, steps, events, plan):
     hours = (ready + n * step + later * a_eval) / 3600
     rows = plan["rows_a_step"] * (R.MAX_HOURS * 3600 - ready - a_eval) / (step + a_eval / R.EVAL_EVERY)
     return {"step_s_median": st.median(wall), "step_s_mean": st.mean(wall), "step_s_range": [min(wall), max(wall)], "timed_steps": len(wall),
-            "load_and_setup_s": ready - ev[0], "eval_s": a_eval, "run_steps": n, "run_rows": round(plan["rows_a_step"] * n), "scaled_by": scale,
+            "load_and_setup_s": ready - ev[0], "eval_s": a_eval, "run_steps": n, "scaled_by": scale,
+            "run_rows": round(plan["rows_a_step"] * n), "distinct_rows": plan["train_rows"],
             "run_evals": later + 1, "run_hours": hours, "rows_in_8_h": round(rows), "tokens_a_s": sum(s["tokens"] for s in timed) / sum(wall),
             "host": next((e for e in events if e["kind"] == "host"), None),
             "clock": clock(w, name, steps[R.WARM:R.WARM + cfg["timed"] + 1])}

@@ -169,7 +169,8 @@ def test_a_run_that_fits(read, rule):
     assert t["step_s_median"] == 9.9 and t["timed_steps"] == 32 and t["load_and_setup_s"] == 100.0 and t["run_evals"] == 22
     scale = max(1, TABLE[rule.key("default")]["padded_a_step"] / rule.padded(TABLE[rule.key("default")]["first"][2:34]))
     assert t["run_hours"] == pytest.approx((120 + 1000 * 9.9 * scale + 21 * 20) / 3600) and v["arms"]["default"]["within_8_h"]
-    assert v["arms"]["long"]["time"]["run_steps"] == 190 and v["arms"]["long"]["time"]["run_evals"] == 5
+    long = v["arms"]["long"]["time"]
+    assert (long["run_steps"], long["run_evals"], long["run_rows"], long["distinct_rows"]) == (190, 5, 3014, 3000)
     assert t["clock"]["read"] and t["clock"]["reasons_seen"] == "0x4" and t["clock"]["watts_median"] == 165.5
     assert v["stock_over_default"] == 1.0 and "time" not in v["arms"]["long_auto"]
 
