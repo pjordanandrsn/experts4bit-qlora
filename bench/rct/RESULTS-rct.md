@@ -46,13 +46,8 @@ differ. The receipts cannot say how much of the 25 items comes from it.
 ## Which package this is about
 
 The box installed package tree `95f35d24363353ac4e74d829f3c0d3f00df58cfd`, `main`'s own when the registration was pushed. This reading is
-about that tree and claims nothing about a newer one. `main`'s tree at the merge is `d278d1eeb740ccbcd37b2827452d9dd5b3973e7c`. Between them
-is one change, #2326, in two files:
-
-- `engines/layer_major.py`: this lane does not import it. It is loaded only under `LAYER_MAJOR`, which the launch check refuses.
-- `engines/route_plan.py`: this lane runs its `dispatch_plan` in every expert call. The change adds a branch that is taken only inside
-  `shared_builds`, which only `layer_major_step(..., route_group=g)` opens. Without it the function builds the plan as before. So the
-  measured path is untouched. This is from reading the code, not from a second run.
+about that tree and claims nothing about a newer one. `main`'s tree at the merge is the same one: #2326 was added in between and removed
+again (#2344), so no package change separates the two.
 
 ## What it does not show
 

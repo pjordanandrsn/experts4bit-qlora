@@ -113,5 +113,7 @@ def test_the_loader_reported_nothing_left_out():
 
 
 def test_the_page_names_the_installed_package():
+    """Both trees are named, and they are one. What ``main`` holds later is not this page's business, so it is not read here."""
     text = page()
-    assert f"The box installed package tree `{R.PINS['tree']}`" in text and re.search(r"`main`'s tree at the merge is `[0-9a-f]{40}`", text)
+    assert f"The box installed package tree `{R.PINS['tree']}`" in text and "`main`'s tree at the merge is the same one" in text
+    assert set(re.findall(r"`([0-9a-f]{40})`", text)) == {load("registration.json")["package_tree"]} == {R.PINS["tree"]}
