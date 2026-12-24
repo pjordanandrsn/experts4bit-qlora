@@ -20,7 +20,7 @@ MEMORY = {"cap": R.CAP_BYTES, "allocated": 18 * 10**9, "reserved": 20 * 10**9, "
 
 def launch():
     return dict(R.PINS, schema=R.SCHEMA, head="a" * 40, main="b" * 40, gpu="NVIDIA H100 PCIe", gpu_bytes=85 * 10**9,
-                cap={"bytes": R.CAP_BYTES, "refused_above": True, "lifted": True})
+                cap={"bytes": R.CAP_BYTES, "allowed_below": True, "refused_above": True, "lifted": True})
 
 
 def task(name, lost, gained=30, learned=1.0):
@@ -119,7 +119,7 @@ def test_missing_and_junk_files_are_void(tmp_path):
 def broken():
     """(file, path, value): one field the verdict reads, broken."""
     yield from (("launch.json", (k,), "0") for k in (*R.PINS, "head", "gpu"))
-    yield from (("launch.json", ("cap", k), v) for k, v in (("bytes", R.CAP_BYTES * 2), ("refused_above", False), ("lifted", False)))
+    yield from (("launch.json", ("cap", k), v) for k, v in (("bytes", R.CAP_BYTES * 2), ("allowed_below", False), ("refused_above", False), ("lifted", False)))
     for t in R.TASKS:
         f = f"train-{t}.json"
         yield from ((f, ("memory", k), v) for k, v in (("cap", R.CAP_BYTES * 4), ("reserved", R.CAP_BYTES + 1), ("reserved", 1), ("allocated", 0),

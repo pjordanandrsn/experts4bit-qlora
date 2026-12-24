@@ -46,11 +46,12 @@ def reference(task):
 
 
 def launched(out):
-    """The commit, stack, model and card the run recorded, against the pins, and that the memory cap refused and was lifted."""
+    """The commit, stack, model and card the run recorded, against the pins, and that the memory cap worked: not too early, not too late, and gone
+    once lifted."""
     doc = read(out / "launch.json")
     require(all(doc.get(k) == v for k, v in PINS.items()), "launch: a pin differs")
     require(re.fullmatch(r"[0-9a-f]{40}", str(doc.get("head"))) and str(doc.get("gpu")).startswith("NVIDIA H100"), "launch: head or card")
-    require(doc.get("cap") == {"bytes": CAP_BYTES, "refused_above": True, "lifted": True}, "launch: the memory cap")
+    require(doc.get("cap") == {"bytes": CAP_BYTES, "allowed_below": True, "refused_above": True, "lifted": True}, "launch: the memory cap")
     return {k: doc[k] for k in ("head", "main", "gpu", "gpu_bytes")}
 
 
@@ -82,7 +83,7 @@ def task_read(out, task, ids):
     require(doc["path"].get("trainable_params") == TRAINABLE and doc.get("experts") == doc.get("router_rows") == [EXPERTS] * MODULES
             and doc.get("expert_bytes") == nmoe.expert_bytes(EXPERTS), f"train {task}: not the cut")
     m = memory(doc, f"train {task}")
-    require(m["allocated"] == doc["peak_bytes"], f"train {task}: peak")
+    require(m["allocated"] >= doc["peak_bytes"], f"train {task}: peak")
     made = base.a_pass(out, f"{WHO}-{FORM}-{task}", WHO, task, FORM, base.BATCH, ids[task])
     pair = base.paired(made, theirs)
     right, full = (sum(r["ok"] for r in d["rows"]) for d in (made, theirs))

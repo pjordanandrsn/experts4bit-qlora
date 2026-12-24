@@ -166,19 +166,18 @@ class Card:
     """What ``cap_holds`` asks of torch.cuda, with a limit that works, or one that is ignored."""
     uint8, OutOfMemoryError = None, MemoryError
 
-    def __init__(self, obeys=True, total=CARD):
-        self.cuda, self.limit, self.obeys, self.total = self, total, obeys, total
+    def __init__(self, share=1.0, obeys=True, total=CARD):
+        self.cuda, self.limit, self.share, self.obeys, self.total = self, total, share, obeys, total
 
     def get_device_properties(self, i):
         return types.SimpleNamespace(total_memory=self.total)
 
     def set_per_process_memory_fraction(self, f):
-        self.limit = int(f * self.total) if self.obeys else self.total
+        self.limit = int(f * self.total * self.share) if self.obeys else self.total
 
     def empty(self, size, dtype, device=None):
         if size > self.limit:
             raise MemoryError
-        return types.SimpleNamespace(numel=lambda: size)
 
     def empty_cache(self):
         pass
@@ -188,9 +187,10 @@ def test_the_cap_is_tried_before_it_is_trusted():
     from bench.rct import rct_reduce as R
     from bench.rct import rct_run
 
-    fine = {"bytes": R.CAP_BYTES, "refused_above": True, "lifted": True}
+    fine = {"bytes": R.CAP_BYTES, "allowed_below": True, "refused_above": True, "lifted": True}
     assert rct_run.cap_holds(Card()) == fine
     assert rct_run.cap_holds(Card(obeys=False)) == dict(fine, refused_above=False)
+    assert rct_run.cap_holds(Card(share=0.9)) == dict(fine, allowed_below=False)
     with pytest.raises(R.base.Void, match="too small"):
         rct_run.cap_holds(Card(total=R.CAP_BYTES + R.ROOM - 1))
 

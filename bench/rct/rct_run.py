@@ -38,19 +38,20 @@ def cap(torch, on):
 
 
 def cap_holds(torch):
-    """The cap refuses an allocation just above it, and stops refusing once lifted."""
-    size, refused = rule.CAP_BYTES + 2**28, False
+    """The cap lets an allocation just below it through, refuses one just above it, and stops refusing once lifted."""
+    def fits(size):
+        try:
+            torch.empty(size, dtype=torch.uint8, device="cuda")
+        except torch.cuda.OutOfMemoryError:
+            return False
+        finally:
+            torch.cuda.empty_cache()
+        return True
+
     cap(torch, True)
-    try:
-        torch.empty(size, dtype=torch.uint8, device="cuda")
-    except torch.cuda.OutOfMemoryError:
-        refused = True
+    below, above = fits(rule.CAP_BYTES - 2**28), fits(rule.CAP_BYTES + 2**28)
     cap(torch, False)
-    held = torch.empty(size, dtype=torch.uint8, device="cuda")
-    lifted = held.numel() == size
-    del held
-    torch.cuda.empty_cache()
-    return {"bytes": rule.CAP_BYTES, "refused_above": refused, "lifted": lifted}
+    return {"bytes": rule.CAP_BYTES, "allowed_below": below, "refused_above": not above, "lifted": fits(rule.CAP_BYTES + 2**28)}
 
 
 def used(torch):
