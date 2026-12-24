@@ -1564,6 +1564,11 @@ def load_moe_4bit_streaming(
     n_exp = getattr(lm_config, "num_local_experts", None) or getattr(lm_config, "num_experts", None)
     log(f"  fusing + quantizing experts (up to {n_layers}x{n_exp}) to "
         f"{'a per-layer store map' if isinstance(quantize_layers, Mapping) else quant_type} (streaming)...")
+    # Before any weight is read: the stored experts per layer must be the model's (#2325).
+    from .expert_count import refuse_checkpoint_count
+    refuse_checkpoint_count(model, expert_rel, n_layers, weight_map,
+                            lambda name: handles[weight_map[name]].get_slice(orig_key[name]).get_shape(), ckpt_experts,
+                            arena=arena, arena_index=arena_index)
     expert_keys = set()
     narrowed = []                  # tensors `_fit` had to narrow, reported after the walk
     meta_expert_prefixes = []      # arena mode: modules whose buffers stay on meta

@@ -1185,6 +1185,8 @@ def enable_hybrid_tier(model, arena_path: str, manifest, *,
     # Reads the fp32 expert absmax: a double-quantized one (E4B_ABSMAX_DQ=1) is refused by name.
     from ..absmax_dq import refuse_compressed_absmax
     refuse_compressed_absmax(model, "enable_hybrid_tier")
+    from ..expert_count import refuse_arena_count_path
+    refuse_arena_count_path(target_modules(model), arena_path)
     try:
         from nvme_residency import ColdTier
     except ImportError as exc:                        # pragma: no cover

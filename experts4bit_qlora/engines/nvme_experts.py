@@ -465,6 +465,8 @@ def enable_nvme_residency(model, arena_path: str, hot_sets: Sequence,
             f"hot_sets has {len(hot_sets)} entries but the model exposes "
             f"{len(mods)} targetable MoE module(s) — refusing to stamp a partial "
             f"set, which would serve some layers from the wrong arena rows")
+    from ..expert_count import refuse_arena_count_path
+    refuse_arena_count_path(mods[:len(hot_sets)], arena_path)
 
     tier = ColdTier(arena_path, hot_rows=hot_rows, pinned=pinned, qd=qd)
     idx = tier.reader.index
@@ -592,6 +594,8 @@ def enable_mxfp4_nvme_residency(model, arena_path: str, *, k_slots: int,
     lay = list(layers) if layers is not None else list(range(len(mods)))
     if len(lay) < len(mods):
         raise ValueError(f"layers has {len(lay)} entries for {len(mods)} modules")
+    from ..expert_count import refuse_arena_count
+    refuse_arena_count(index, mods, arena_path)
 
     log(f"  mxfp4 nvme residency: arena {arena_path} rows={index['n_layers']}x"
         f"{index['n_experts_per_layer']} row_stride={index['row_stride']} "

@@ -556,6 +556,13 @@ def enable_serve_experts_int4(model, source_dir: str, *,
                             param_shape=_plan_param_shape)
     keep_nf4 = os.environ.get("E4B_INT4_KEEP_NF4", "0") == "1"
 
+    def _refuse_count(layer, name, stored):
+        shape = _plan_param_shape(name)
+        if shape is not None:
+            from ..expert_count import refuse_other_count
+            refuse_other_count(stored, shape[0], source=f"layer {layer}: the checkpoint {source_dir}",
+                               fix="Repack from the checkpoint this model was loaded from.")
+
     prefused = _prefused_layers(plan) if not plan.experts else {}
     # gpt-oss's stacks are MXFP4 with INTERLEAVED gate/up rows and a
     # bias-carrying epilogue. They are served NATIVELY -- the released fp4
@@ -590,6 +597,7 @@ def enable_serve_experts_int4(model, source_dir: str, *,
                 f"layer {layer} is tiered; this lane is the all-VRAM "
                 "collapsed path -- use placement-override all-vram")
         if plan.experts:
+            _refuse_count(layer, first_name, len(plan.experts[layer]["down"]))
             first, down = read_fused_expert_layer(plan, layer, read,
                                                   device="cpu",
                                                   dtype=_torch.float32)
@@ -605,6 +613,7 @@ def enable_serve_experts_int4(model, source_dir: str, *,
                                        f"in this checkpoint ({gkind}/{dkind})")
                 gub, gus, dnb, dns = _mxfp4_store_layout(
                     read_tensor(gblk), read_tensor(gsc), read_tensor(dblk), read_tensor(dsc))
+                _refuse_count(layer, first_name, gub.shape[0])
                 dev = w.h_gu_p.device
                 Ngu, Kgu = gub.shape[1], gub.shape[2] * 2
                 Ndn, Kdn = dnb.shape[1], dnb.shape[2] * 2
@@ -623,6 +632,7 @@ def enable_serve_experts_int4(model, source_dir: str, *,
                 continue
             first = read(gu_key).to(_torch.float32)
             down = read(dn_key).to(_torch.float32)
+            _refuse_count(layer, first_name, first.shape[0])
         dev = w.h_gu_p.device
         E = first.shape[0]
 
