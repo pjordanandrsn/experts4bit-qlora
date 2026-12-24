@@ -3,7 +3,9 @@ generate — on the same small GPU the fine-tune ran on, with no re-quantization
 
 This is the serving side of the package's story: the adapters were trained against *this exact*
 NF4 base (same codebook, same per-expert absmax), so serving them over the same base keeps the
-quantization error identical to what training saw — no NF4->GGUF/AWQ round trip. Decode uses the
+quantization error identical to what training saw — no NF4->GGUF/AWQ round trip. That is so for the
+experts. Attention is loaded in bf16 here, also for an adapter trained over 4-bit attention
+(``TRAIN_ATTN_4BIT=1``); what that changes has not been measured. Decode uses the
 single-token fast-path and (when supported) bnb's fused 4-bit GEMV (:mod:`.lora`); with
 ``OFFLOAD_EXPERTS=1`` the frozen experts stay in pinned CPU RAM and stream in per layer, with the
 next layer prefetched on a side stream (:mod:`.offload`) — the way to *generate* with a fused-MoE
@@ -50,7 +52,10 @@ PROMPT = os.environ.get(
 
 
 def load_for_inference():
-    """Streaming NF4 load + adapter attach + freeze; returns ``(tokenizer, model)`` in eval mode."""
+    """Streaming NF4 load + adapter attach + freeze; returns ``(tokenizer, model)`` in eval mode.
+
+    The experts are the base the adapter was trained over. Attention is bf16, also for an adapter trained over
+    4-bit attention (``TRAIN_ATTN_4BIT=1``), and what that changes has not been measured."""
     from transformers import AutoTokenizer
 
     tok = AutoTokenizer.from_pretrained(MODEL)
