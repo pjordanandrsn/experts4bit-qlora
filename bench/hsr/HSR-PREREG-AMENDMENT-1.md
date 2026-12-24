@@ -12,10 +12,11 @@ frozen under such a build; the box's image has another. The box did not name the
 | SQLite 3.46.1, 3.51.0 | no | 1, `sql-test-1424` |
 | SQLite 3.53.1, 3.54.1 | yes | 0 |
 
-## A1. The scorer brings its own `median()`
+## A1. A build without `median()` gets the scorer's
 
-`bench/sapi/sapi_data.py` gives every connection the same `median()`, whatever the build has. A test compares it with the built-in one.
-All 2,304 references now run under each version above.
+`bench/sapi/sapi_data.py` registers a plain aggregate `median()` where, and only where, SQLite has none. Tests hold both to the same
+results. All 2,304 references now run under each version above. **One difference stays:** as a window function (`median(x) OVER (…)`) the
+added one is refused with an ordinary error, so the box may count such an answer as wrong. The score that decides (A2) uses SQLite's own.
 
 ## A2. The score is SQLite 3.54.1's
 
@@ -30,4 +31,4 @@ By the plan's own rule it is `hsr-5090-2` and starts with seed 11. RESULTS names
 ## Earlier lanes
 
 SAPI and RCT were scored in the same image as the failed box. All 4,064 stored SQL answers of their receipts were scored again under the
-four versions, and under the new scorer with 3.46.1 and 3.54.1: no score and no recorded reason differs.
+four versions, with the scorer as it was and as it is now: no score and no recorded reason differs.

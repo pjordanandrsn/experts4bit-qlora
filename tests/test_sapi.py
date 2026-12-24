@@ -3,7 +3,7 @@
 
 import json
 import re
-import sqlite3
+import subprocess
 import sys
 from pathlib import Path
 
@@ -19,25 +19,29 @@ ORDERED = dict(SQL, reference="SELECT a FROM t ORDER BY a")
 API = dict(task="api", id="a", question="q", tools="[]", reference="[get(x=1, y='a'), put(z=[True, 2.0])]")
 
 
-def test_the_median_every_sqlite_gets():
-    """median() is a build option of SQLite. The scorer brings its own, and it says what the built-in one says where there is one."""
-    made = "CREATE TABLE m (g INT, x); INSERT INTO m VALUES (1,3),(1,1),(1,NULL),(2,1),(2,2.5),(2,7),(2,-4),(3,NULL),(4,9007199254740993),(4,2)"
-    asks = {"SELECT g, median(x) FROM m GROUP BY g ORDER BY g": [(1, 2), (2, 1.75), (3, None), (4, 4503599627370497)],
-            "SELECT MEDIAN(x) FROM m WHERE g > 9": [(None,)], "SELECT median(DISTINCT g) FROM m": [(2.5,)]}
-    if sys.version_info >= (3, 11):
-        asks["SELECT median(x) OVER (ORDER BY rowid ROWS 1 PRECEDING) FROM m WHERE g < 3"] = [(3,), (2,), (1,), (1,), (1.75,), (4.75,), (1.5,)]
-    asks["SELECT median('a') FROM m"] = asks["SELECT median(9e999) FROM m"] = None                # refused, not ignored
-    con = sqlite3.connect(":memory:")
-    con.executescript(made)
-    built_in = "ENABLE_PERCENTILE" in {r[0] for r in con.execute("PRAGMA compile_options")}
-    for ask, want in asks.items():
-        rows, why = D.run_sql(made, ask)
-        assert rows == want and (why == "query: OperationalError" if want is None else why is None), ask
-        if built_in and want is not None:
-            assert [tuple(map(D._cell, r)) for r in con.execute(ask)] == want, ask
-        elif built_in:
-            with pytest.raises(sqlite3.OperationalError):
-                con.execute(ask).fetchall()
+MADE = "CREATE TABLE m (g INT, x); INSERT INTO m VALUES (1,3),(1,1),(1,NULL),(2,1),(2,2.5),(2,7),(2,-4),(3,NULL),(4,9007199254740993),(4,2)"
+FRAMES = {"SELECT median(g) OVER (ORDER BY rowid ROWS BETWEEN 3 PRECEDING AND 1 PRECEDING) FROM m WHERE g < 3": [[None], [1], [1], [1], [1], [2], [2]],
+          "SELECT median(g) FILTER (WHERE g > 1) OVER (ORDER BY rowid) FROM m WHERE g < 3": [[None]] * 3 + [[2]] * 4}
+
+
+@pytest.mark.parametrize("own", [False, True] if D.HAS_MEDIAN else [False])
+def test_median_with_and_without_the_built_in_one(monkeypatch, own):
+    """median() is a build option of SQLite. A build without it gets the scorer's, which says the same."""
+    monkeypatch.setattr(D, "HAS_MEDIAN", own)
+    for ask, want in {"SELECT g, median(x) FROM m GROUP BY g ORDER BY g": [(1, 2), (2, 1.75), (3, None), (4, 4503599627370497)],
+                      "SELECT MEDIAN(x) FROM m WHERE g > 9": [(None,)], "SELECT median(DISTINCT g) FROM m": [(2.5,)],
+                      "SELECT median(x) FILTER (WHERE g = 2) FROM m": [(1.75,)], "SELECT median('a') FROM m": None, "SELECT median(9e999) FROM m": None}.items():
+        assert D.run_sql(MADE, ask) == (want, "query: OperationalError" if want is None else None), ask
+
+
+@pytest.mark.parametrize("own", [False, True] if D.HAS_MEDIAN else [False])
+@pytest.mark.parametrize("ask", FRAMES)
+def test_an_empty_frame_does_not_end_the_process(own, ask):
+    """In a child process, so that a crash is a failure here: Python's own window functions end it. The scorer's median() is refused as one."""
+    code = f"import json; from bench.sapi import sapi_data as D; D.HAS_MEDIAN = {own}; print(json.dumps(D.run_sql({MADE!r}, {ask!r})))"
+    r = subprocess.run([sys.executable, "-c", code], cwd=Path(__file__).resolve().parents[1], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.returncode
+    assert json.loads(r.stdout) == ([FRAMES[ask], None] if own else [None, "query: OperationalError"])
 
 
 @pytest.mark.parametrize("item,text,ok", [

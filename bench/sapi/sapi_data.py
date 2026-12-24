@@ -6,7 +6,6 @@ in-memory SQLite database and their results are compared. API is scored by exact
 multiset of (function, arguments) after JSON-style value normalisation. Neither scorer reads a model or the network."""
 
 import ast
-import bisect
 import hashlib
 import json
 import math
@@ -48,7 +47,8 @@ def _context_authorizer(action, *_):
 
 
 class _Median:
-    """SQLite's median(), which only builds with ENABLE_PERCENTILE have: NULL is left out, anything else has to be a finite number."""
+    """For a build of SQLite without median(), which needs ENABLE_PERCENTILE: NULL is left out, anything else has to be a finite number.
+    A plain aggregate: Python's window functions crash the process when a frame is read before a row has entered it."""
     def __init__(self):
         self.seen = []
 
@@ -56,23 +56,28 @@ class _Median:
         if x is not None:
             if not isinstance(x, (int, float)) or math.isinf(x):
                 raise ValueError("not a finite number")
-            bisect.insort(self.seen, float(x))
+            self.seen.append(float(x))
 
-    def inverse(self, x):
-        if x is not None:
-            self.seen.remove(float(x))
+    def finalize(self):
+        x, n = sorted(self.seen), len(self.seen)
+        return x[(n - 1) // 2] + (x[n // 2] - x[(n - 1) // 2]) * 0.5 if n else None
 
-    def value(self):
-        n = len(self.seen)
-        return self.seen[(n - 1) // 2] + (self.seen[n // 2] - self.seen[(n - 1) // 2]) * 0.5 if n else None
 
-    finalize = value
+def _has_median():
+    try:
+        return bool(sqlite3.connect(":memory:").execute("SELECT median(1)").fetchall())
+    except sqlite3.OperationalError:
+        return False
+
+
+HAS_MEDIAN = _has_median()
 
 
 def run_sql(context, query, wall=2.0):
     """(rows, None) or (None, reason). A fresh database per call; read-only, step-bounded and wall-bounded."""
     con = sqlite3.connect(":memory:")
-    getattr(con, "create_window_function", con.create_aggregate)("median", 1, _Median)      # Python 3.10 has no window functions
+    if not HAS_MEDIAN:
+        con.create_aggregate("median", 1, _Median)
     end = time.monotonic() + wall
     ticks = [0]
 
