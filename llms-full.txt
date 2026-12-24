@@ -450,6 +450,80 @@ Serving a native-MXFP4 arena (DeepSeek-V4) is the other side of the seam — [`m
 - Arena formats: NF4 quantize-at-bake (four segments per expert row) and native MXFP4 relocation (six segments, fused on read). The manifest's `bake_mode` records which provenance claim the arena supports.
 - Environment: Linux, NVIDIA CUDA sm_80 or newer, grouped-nf4-gemm at the `fast` extra's floor in `pyproject.toml` (grouped-nf4-gemm >= 0.43.0 at this commit; validated by CI), Triton (Linux-only), local NVMe or a fast block device, pinned host RAM for the hot tier; CI tests Python 3.11.
 
+## Training with a pinned host copy
+
+These options use a uniform NF4 streaming load. Set `offload=True, pin=True`,
+enable non-reentrant gradient checkpointing, turn off the KV cache and call
+`enable_fast_train(model, dgrad=True, absmax_dq=False)` before applying the
+contexts. Complete forward and backward in the same context and CUDA stream.
+
+Ordinary pinned NF4 layers in training mode now copy only the routed rows
+by default with the settings above. This uses the IDs from grouped dispatch,
+coalesces adjacent rows and checks coverage again in backward. The GPU buffer
+still has the full layer shape. Set `E4B_TRAIN_EXACT_ROWS=0` to use whole-layer
+transfers, for example to compare a workload that routes nearly every expert.
+The log says once which of the two ran and, for whole layers, why.
+An offloaded `layer_major_step` keeps whole-layer staging through backward,
+even with `E4B_BACKWARD_PREFETCH=0`. Its forward can share a stack across
+micro-batches, and recomputation can select different rows. Serving,
+compressed scales, NVMe, prefetch, route reuse and arena policies are unchanged.
+
+With `E4B_EXPERT_PROFILE`, a transfer of exact rows contributes the bytes
+actually copied to that layer. Reusing rows already on the device adds
+no transfer. The profiler groups timing under `exact`. The separate
+`E4B_OFFLOAD_STATS` report keeps the `routed` label.
+
+- For attention-only training, pass `expert_adapters=False` to
+  `load_moe_4bit_streaming`, then add the attention adapters. Keep the default
+  when loading any trained expert deltas. An omitted expert bank cannot
+  accept a trained delta.
+- For a Qwen3-MoE suffix, pass `expert_adapters=range(start, depth)`. Create
+  `split = FrozenPrefix(model, start, max_bytes=budget)` after all patching.
+  Use `split.parameters` for the optimizer. `split(ids, labels=labels)` caches
+  the fixed prefix on CPU by exact input IDs, mask and positions.
+  `cache=False` runs the full model for comparison. Only repeat inputs can hit.
+  The byte limit covers hidden states. Rebuild on placement or code changes
+  and call `split.clear()` after out-of-band data writes. The cache also cannot
+  see a change on a prefix module: another `top_k` on a gate,
+  `attention_dropout` on an attention layer, a hook or a replaced forward. Call
+  `split.clear()` after one of these. Leave dropout, auxiliary router losses,
+  autocast and prefix gradients off. An adapter tensor that is frozen when the
+  prefix is built stays frozen.
+- `resident_layers` copies whole banks. Its byte ceiling covers the selected
+  weights and scales. Reserve additional memory for staging, activations,
+  gradients and other processes. The check samples current device headroom.
+- Optional `profiled_rows` uses `ExpertRowOrder`, introduced in grouped-nf4-gemm 0.53.0.
+  It keeps the logical host original for saving plus a pinned copy for
+  nonidentity orders. `max_host_bytes` is the budget for that copy, per layer. It
+  counts each tensor at the power of two PyTorch pins, for example 432 MiB for a
+  Qwen3-30B-A3B layer of 324 MiB. Use `spans=num_experts` to copy exact rows or a
+  smaller cap to bound launches. Every destination is still full sized.
+
+```python
+# GPU, pinned host weights and a Qwen3-MoE model prepared as above. Supply profile counts and byte budgets.
+from experts4bit_qlora.engines.frozen_prefix import FrozenPrefix
+from experts4bit_qlora.engines.resident_layers import resident_layers
+from experts4bit_qlora.engines.row_staging import profiled_rows
+from nf4_qlora import ExpertRowOrder
+
+# Example for a Qwen3-MoE suffix with two trainable layers.
+split = FrozenPrefix(model, start, max_bytes=cache_budget)
+blocks = model.model.layers
+layout = ExpertRowOrder.from_counts(counts, hits)
+with resident_layers(model, [start + 1], max_bytes=gpu_budget, reserve_bytes=reserve):
+    with profiled_rows(blocks[start].mlp.experts, layout, spans=4, max_host_bytes=ram_budget) as rows:
+        with rows.prefetch_on_recompute(blocks[start + 1].mlp.experts):
+            split(ids, labels=labels).loss.backward()
+```
+
+The hint copies the previous forward's rows on a transfer stream. A custom
+`predict` callable can return a subset or abstain. The dispatcher checks
+the router's requested groups and fills every missing row before use. Inspect
+`rows.stats` for consumed hints, wasted rows, hits, misses, copies and bytes.
+Keep route-plan reuse, layer-major holds, CUDA graph capture and competing
+prefetch modes disabled. Each policy owns its own layer. Exit the contexts
+to return to the default streaming policy.
+
 ## Limitations
 
 - **The training arena is a separate bake, on a GPU**: grouped-nf4-gemm's `nvme_bake_nf4` (`python -m nvme_bake_nf4 --snapshot <local snapshot dir> --out <arena>`) quantises a bf16 checkpoint's experts into the four NF4 segments `enable_nvme_train_residency` stages; the host-RAM ceiling receipts baked theirs with it (`bench/host-ram-ceiling/prep.sh`). `TRAIN_ARENA` in the trainer takes a *path* to such an arena. The register still lists `e4b.open.tr2-repro-gap` (open) for reproducing the TR2 training receipt; no TR2 rerun from an `nvme_bake_nf4` arena is recorded.

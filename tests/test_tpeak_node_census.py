@@ -276,9 +276,10 @@ def test_the_reducers_estimate_bars_are_the_recipes_own(monkeypatch):
     in the reducer; the estimate has since priced what TPEAK's read named, so the shipped estimate is each bar plus exactly
     ADDED_SINCE_THE_BARS and neither number moves unseen. The verdict on the committed receipts reads the frozen bars."""
     import transformers
-    from experts4bit_qlora import QLoRASetup, describe_moe, estimate_qlora_footprint
+    from experts4bit_qlora import QLoRASetup, describe_moe, estimate_qlora_footprint, recipe
     from experts4bit_qlora.engines import fast
     monkeypatch.setattr(fast, "ABSMAX_DQ_DEFAULT", True)
+    monkeypatch.setattr(recipe, "_compact_grad_released", lambda: False)       # as the kernel TPEAK ran (0.51.0); newer ones need less
     for k in ("E4B_CHUNKED_LM_LOSS", "E4B_ABSMAX_DQ", "E4B_CHUNKED_EVAL_LOSS", "E4B_TRAIN_FUSE_QKV", "OFFLOAD_EXPERTS", "TRAIN_ARENA"):
         monkeypatch.delenv(k, raising=False)
     spec = importlib.util.spec_from_file_location("tpeak_reduce", TPEAK / "tpeak_reduce.py")
