@@ -1182,7 +1182,8 @@ def test_the_page_names_the_kernels_and_settings_of_products_and_what_they_do_no
     ours, theirs = (next(ln for ln in text if ln.startswith(f"- {'/'.join(key)}: `")) for key in (EP, UP))
     assert "`_gemm_nf4_grouped` " in ours and "simt_sgemm_64x64_8x5_tn_align1>` " in ours and "tensorop_bf16_s16816gemm" in ours
     assert "`_grouped_gemm_kernel` " in theirs and "tensorop_bf16_s16816gemm" in theirs and "sgemm_" not in theirs
-    assert sum(ln.startswith(f"- {'/'.join(key)}: `") for ln in text for key in JUDGED) == 4                    # the profiled draws alone
+    assert sum(ln.startswith(f"- {'/'.join(key)}: `") for ln in text for key in JUDGED) == 4
+    assert not [key for key in JUDGED if f"- {'/'.join(key)}: unread" in text]                                  # a timed draw has no profile, and no line that says so
     last = next(ln for ln in text if ln.startswith("**This run does not read the type in which either side multiplies its adapters, and with one exception it is unknown.**"))
     assert "takes bf16 or fp16 operands only" in last and "however they are stored" in last
 
@@ -1193,6 +1194,9 @@ def test_a_kernels_launches_are_the_profiles_own(arms):
     rows = [x for x in prof["top_device"] if re.search("gemm|gemv|grouped|matmul", x["name"], re.I)]
     assert sum(int(n.replace(",", "")) for _, n in names) == sum(x["count"] for x in rows) > 0
     assert len({k for k, _ in names}) == len(names) and all(any(x["name"].startswith(k) for x in rows) for k, _ in names)
+    two = [dict(name=f"void magma_sgemmEx_kernel<float, 3, 4>(int, {x})", count=n) for x, n in (("Tensor", 5), ("Batched", 7))]              # one kernel, called in two ways
+    assert K._product_kernels(T, dict(r, _profile_file={**prof, "top_device": [*two, dict(name="Memcpy", count=9)]})) == "`void magma_sgemmEx_kernel<float, 3, 4>` 12"
+    assert K._product_kernels(T, dict(r, _profile_file=None)) == "unread" == K._product_kernels(T, dict(r, _profile_file={**prof, "top_device": [dict(name=None, count=1)]}))
 
 
 @pytest.mark.parametrize("fn, said", [
