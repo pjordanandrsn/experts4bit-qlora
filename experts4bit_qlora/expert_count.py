@@ -46,8 +46,8 @@ def refuse_checkpoint_count(model, expert_rel, n_layers, weight_map, shape_of, c
     ``weight_map`` holds the checkpoint's keys in the model's spelling, ``shape_of(key)`` reads a shape without its
     weights, and ``ckpt_experts`` is the convention's ``{layer: {role: {expert: key}}}``. A stack has one row per expert; a
     checkpoint with one tensor per expert has its highest expert number plus one. A gap below that number stays the
-    fuser's own refusal, which names the missing experts. ``arena``, when the experts come from one, is held to the same
-    layers."""
+    fuser's own refusal, which names the missing experts. ``arena``, when the experts come from one, is compared at
+    every layer that has experts, whatever the checkpoint lists for it."""
     listed = {}
     for key in weight_map:
         head, _, rest = key.partition(f".{expert_rel}.")
@@ -56,15 +56,13 @@ def refuse_checkpoint_count(model, expert_rel, n_layers, weight_map, shape_of, c
             listed.setdefault(int(layer), set()).add(rest)
     for i in range(n_layers):
         path = f"model.layers.{i}.{expert_rel}"
+        have = declared_experts(model, path)
+        if have is None:
+            continue
         rests = listed.get(i, ())
         numbers = {int(r.split(".", 1)[0]) for r in rests if r.split(".", 1)[0].isdigit()}
         numbers |= {e for byidx in ckpt_experts.get(i, {}).values() for e in byidx}
         stacked = [r for r in _STACKED if r in rests]
-        if not (numbers or stacked):
-            continue
-        have = declared_experts(model, path)
-        if have is None:
-            continue
         counts = [(name, shape_of(f"{path}.{name}")[0]) for name in stacked]
         counts += [("its numbered experts", max(numbers) + 1)] if numbers else []
         for name, stored in counts:
