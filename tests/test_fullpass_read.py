@@ -251,6 +251,20 @@ def test_a_common_program_that_disagrees_with_itself_resolves_nothing(box):
     assert got["verdict"] == "UNRESOLVED" and "its own scores" in got["why"][0]
 
 
+@pytest.mark.parametrize("name,edit", [("unsloth-calibration-32", lambda d: d.update(adapter="sha-e4b")), ("unsloth-calibration-8", lambda d: d.update(adapter=None)),
+                                       ("unsloth-calibration-8", lambda d: d.update(batch=32)), ("unsloth-calibration-32", lambda d: d.update(batch=8))])
+def test_a_loader_is_not_judged_by_other_answers_than_its_own_adapters(box, name, edit):
+    box.change(name, edit)
+    got = box.read()
+    assert got["verdict"] == "UNRESOLVED" and "another adapter or in other batches" in got["why"][0] and got["predictions"]["F4"] == "untested"
+
+
+def test_the_first_prediction_needs_the_gain_on_both_sides(box):
+    box.put("e4b-held", box.one("held", "e4b", [f"i{i}" for i in range(1, 60)]))                  # the untrained model has 11 right, e4b has 11
+    got = box.read()
+    assert got["verdict"] == "READ" and got["quality"]["useful"] == {"e4b": False, "unsloth": True} and got["predictions"]["F1"] == "falsified"
+
+
 def test_a_missing_base_comes_before_the_loader_test(box):
     box.gone("own-unsloth")
     box.change("common", lambda d: d["base"].update(digest="c" * 64))
