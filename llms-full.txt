@@ -462,6 +462,7 @@ by default with the settings above. This uses the IDs from grouped dispatch,
 coalesces adjacent rows and checks coverage again in backward. The GPU buffer
 still has the full layer shape. Set `E4B_TRAIN_EXACT_ROWS=0` to use whole-layer
 transfers, for example to compare a workload that routes nearly every expert.
+The log says once which of the two ran and, for whole layers, why.
 An offloaded `layer_major_step` keeps whole-layer staging through backward,
 even with `E4B_BACKWARD_PREFETCH=0`. Its forward can share a stack across
 micro-batches, and recomputation can select different rows. Serving,

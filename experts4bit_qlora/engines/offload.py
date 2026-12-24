@@ -133,6 +133,8 @@ import weakref
 
 import torch
 
+from ..util import log
+
 
 def _stats_enabled() -> bool:
     """Per-copy transfer instrumentation (``E4B_OFFLOAD_STATS=1``, default off). Zero overhead and
@@ -409,6 +411,9 @@ _FLAG_WARNED: set = set()
 #: because ``layer_major_step`` is not run from two threads at once.
 _BPF_DEFAULT_SCOPE = {"depth": 0}
 
+#: What :meth:`_ExpertOffload._can_defer_exact` has logged in this process: each reason once, None for the routed rows.
+_STAGING_SAID: set = set()
+
 
 def flag_state(env: str) -> str:
     """A default-on flag as set in the environment: ``"on"`` (:data:`FLAG_ON`), ``"off"`` (:data:`FLAG_OFF`) or
@@ -527,28 +532,50 @@ class _ExpertOffload:
     _exact_rows = None
     _defer_exact = False
 
-    def _can_defer_exact(self, module):
+    def _whole_layer_reason(self, module):
+        """Why this forward must stage the whole layer, in words; None when it can wait for the routed rows."""
         from .route_plan import reuse_requested
 
         # A layer-major forward holds whole stacks. Its non-reentrant graph
         # reads those rows even if the recompute routes elsewhere. The hold
         # ends before backward, but this scope spans both, even with BPF off.
         if _BPF_DEFAULT_SCOPE["depth"]:
-            return False
-        return (type(self) is _ExpertOffload and module.training
-                and getattr(module, "_e4b_dgrad", False)
-                and getattr(module.forward, "__func__", None) is getattr(module, "_e4b_grouped_fn", False)
-                and self.device.type == "cuda" and self.pinned
-                and self._arena_layout is None and self._pool is None
-                and not (self._held or self._routed_only or self._routed_in_train or self._bpf_pending)
-                and self._prefetch_next is None and self.ready_event is None and self._spec_dev is None
-                and not getattr(self, "_superseded", False)
-                and all(n in self.home and self.home[n].dtype == torch.float32
-                        for n in ("gate_up_absmax", "down_absmax"))
-                and flag_state("E4B_TRAIN_EXACT_ROWS") != "off"
-                and not backward_prefetch_requested() and not reuse_requested()
-                and os.environ.get("E4B_DOWN_SKIP") != "1"
-                and not torch.cuda.is_current_stream_capturing())
+            return "a layer-major step shares each layer between its micro-batches"
+        if type(self) is not _ExpertOffload or self._pool is not None or self._routed_only or self._routed_in_train:
+            return "another staging policy is on"
+        if not (module.training and getattr(module, "_e4b_dgrad", False)
+                and getattr(module.forward, "__func__", None) is getattr(module, "_e4b_grouped_fn", False)):
+            return "only enable_fast_train(dgrad=True) knows the rows before it reads them"
+        if self.device.type != "cuda" or not self.pinned:
+            return "it needs pinned host memory and a CUDA device"
+        if self._arena_layout is not None:
+            return "E4B_OFFLOAD_ARENA is on"
+        if self._held:
+            return "a forward hold keeps whole layers"
+        if (self._bpf_pending or self._prefetch_next is not None or self.ready_event is not None or self._spec_dev is not None
+                or getattr(self, "_superseded", False)):
+            return "another staging policy is on"
+        if not all(n in self.home and self.home[n].dtype == torch.float32 for n in ("gate_up_absmax", "down_absmax")):
+            return "the scales are compressed (E4B_ABSMAX_DQ)"
+        if flag_state("E4B_TRAIN_EXACT_ROWS") == "off":
+            return "E4B_TRAIN_EXACT_ROWS is off"
+        if backward_prefetch_requested():
+            return "E4B_BACKWARD_PREFETCH copies the next layer ahead"
+        if reuse_requested():
+            return "E4B_ROUTE_PLAN_REUSE is on"
+        if os.environ.get("E4B_DOWN_SKIP") == "1":
+            return "E4B_DOWN_SKIP is on"
+        if torch.cuda.is_current_stream_capturing():
+            return "a CUDA graph is being captured"
+        return None
+
+    def _can_defer_exact(self, module):
+        why = self._whole_layer_reason(module)
+        if module.training and why not in _STAGING_SAID:
+            _STAGING_SAID.add(why)
+            log("expert staging in training: " + ("only the rows of the routed experts" if why is None else
+                                                  f"whole layers, because {why}"))
+        return why is None
 
     def _require_exact(self, ids):
         """Use actual grouped IDs for forward and again for every backward read."""

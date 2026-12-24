@@ -151,6 +151,41 @@ def test_expert_profile_counts_exact_transfers_once_per_miss(ckpt, monkeypatch, 
         assert offload._STATS is None
 
 
+def test_training_says_once_which_staging_it_took_and_why(ckpt, monkeypatch, exact, capsys):
+    """One line for each mode and reason in a process, however many layers and steps run; none for an evaluation."""
+    monkeypatch.setattr(offload, "_STAGING_SAID", set())
+    model = _model(ckpt, monkeypatch)
+
+    def said(run):
+        capsys.readouterr()
+        run()
+        return [line.split("] ", 1)[1] for line in capsys.readouterr().out.splitlines() if "expert staging in training" in line]
+
+    def evaluate():
+        model.eval()
+        with torch.no_grad():
+            model(**_batches()[0])
+        model.train()
+
+    rows = "expert staging in training: only the rows of the routed experts"
+    whole = "expert staging in training: whole layers, because "
+    assert said(evaluate) == []
+    assert said(lambda: _step(model, "stock")) == [rows]
+    assert said(lambda: _step(model, "stock")) == []
+    assert said(lambda: _step(model, "layer_major")) == [whole + "a layer-major step shares each layer between its micro-batches"]
+    reasons = {"E4B_TRAIN_EXACT_ROWS": ("0", "E4B_TRAIN_EXACT_ROWS is off"),
+               "E4B_BACKWARD_PREFETCH": ("1", "E4B_BACKWARD_PREFETCH copies the next layer ahead"),
+               "E4B_ROUTE_PLAN_REUSE": ("1", "E4B_ROUTE_PLAN_REUSE is on"),
+               "E4B_DOWN_SKIP": ("1", "E4B_DOWN_SKIP is on")}
+    for name, (value, why) in reasons.items():
+        with monkeypatch.context() as mp:
+            mp.setenv(name, value)
+            assert said(lambda: model(**_batches()[0])) == [whole + why], name
+    assert said(lambda: _step(model, "stock")) == []
+    assert fast.disable_fast_train(model) == N_LAYERS
+    assert said(lambda: model(**_batches()[0])) == [whole + "only enable_fast_train(dgrad=True) knows the rows before it reads them"]
+
+
 def _rows_for(monkeypatch, sizes, budget, *, order=range(8)):
     """A profiled-rows policy over one layer of host tensors ``{name: bytes per expert}``, with the CUDA checks stood in for."""
     home = {n: torch.arange(8 * b // 4, dtype=torch.float32).view(8, -1) for n, b in sizes.items()}
