@@ -3419,6 +3419,14 @@ host-bound: absolutes do not travel between hosts, ratios do.
   request whose boxes have run merges before any other change to the package
   lands on `main`; when one has landed first, merge `main` into the lane head
   and run the lane's spare.
+- A lane that changes no package file is read for the package tree its box
+  installed, and that tree must be on `main`'s first-parent history. Another
+  package change that lands before the lane's pull request merges does not void
+  the run. The RESULTS file then names the installed tree and `main`'s tree at
+  the merge, lists the package changes between them, and says for each whether
+  it touches the measured path; the result claims nothing about the newer tree.
+  This holds for registrations pushed after 2026-12-24 that say so. An earlier
+  registration keeps the rule it was written under.
 - The launcher writes what the box installed into the run's
   `registration.json`. `scripts/check_premerge_receipts.py` requires two things
   of `main`'s first-parent history for it: a commit that had the registration
