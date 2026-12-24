@@ -5,8 +5,8 @@ Registered in [`OFP-PREREG.md`](OFP-PREREG.md) (#2327) and run once, on one RTX 
 micro-batch, four micro-batches a step. GB is 10⁹ bytes.
 
 **The memory estimate: SHORT.** `estimate_qlora_footprint` asks for less memory than the training step used in 5 of the 12 registered
-cells. All five are `layer_major_step`. The worst is 3.90 GB short, at `moe_group` 4 and 4,096 tokens a micro-batch. The stock
-accumulation loop is covered in all four of its cells.
+cells (three loops, each at four row lengths). All five are `layer_major_step`. The worst is 3.90 GB short, at `moe_group` 4 and 4,096
+tokens a micro-batch. The stock accumulation loop is covered in all four of its cells.
 
 **Step time over 480 steps: UNTESTED.** That is neither a pass nor a fail: this host was too uneven to tell. Memory over the same steps
 is **FLAT**.
