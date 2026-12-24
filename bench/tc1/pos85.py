@@ -82,7 +82,7 @@ STACK = {"bitsandbytes": "0.51.0", "peft": "0.22.0", "accelerate": "1.16.0", "tr
 #: the box may remove torchao when its import breaks Unsloth's (P38 amendment 2), so it is pinned at install and not asserted afterwards
 STACK_ASSERTED = tuple(k for k in STACK if k != "torchao")
 STACK_IN_RECEIPT = STACK_ASSERTED
-HELPER_SHA256 = {"source_proof": "86d2880e401ea84356483748074e3497435812727a751ca11129cba8ac091a6a",
+HELPER_SHA256 = {"source_proof": "71c424bc934d6e655c17f57a34ae789f9fe91c2c5b764485df30aa7b81bcb723",
                  "release_proof": "aff3fc80db8d35bbf94a9aaeed125c9d424cfe93bf16eb0e6868b6f9d03f13e0",
                  "card_clock": "14494c6d045f5840457fb26477c83435f17ecfdf35438a0cfcbd703d6547eba8",
                  "card_clock_timed": "b1049675e97001ca06e8ead32c57074d6444cfcfcc10098e067507dd75ea23c4"}

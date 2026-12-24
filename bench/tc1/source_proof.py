@@ -9,8 +9,7 @@ A commit between two releases carries the last release's version, so the version
 (b) the commit's file list comes from the repository: the 40-hex commit is fetched without its file contents, and git refuses an object
     whose content does not hash to its name, so the list cannot be another commit's. Every installed file, bar pip's own (the
     ``.dist-info`` folder, launchers, bytecode), must be in that list under the same path and hash to the blob it names. The disk is
-    read, not the install's ``RECORD``. Line endings are not compared, since a checkout may change them. One kind of file may be outside
-    the list: what a build writes and python cannot run, such as a bundled web page. ``built`` counts those and names the first few;
+    read, not the install's ``RECORD``. Line endings are not compared, since a checkout may change them;
 (c) the reverse: each python file the commit holds in an installed package is installed, bar test folders. Both libraries fall back
     quietly when a module of theirs is missing, so a missing one refuses. ``left_out`` lists what (c) allows;
 (d) every top-level name imports from the proven install, in this interpreter as it stands (``release_proof.check_imports``).
@@ -37,8 +36,6 @@ import release_proof as R  # noqa: E402
 TIMEOUT_S = 600
 #: where a repository keeps a module that installs at the top level: at its root, or (grouped-nf4-gemm) in ``kernel/``
 MODULE_DIRS = ("", "kernel/")
-#: what python can import, load or run by itself: never excused when the commit does not hold it
-RUNS = (".py", ".pyw", ".pyc", ".pyd", ".pyi", ".so", ".dylib", ".dll", ".pth", ".egg-link")
 PIN = re.compile(r"([A-Za-z0-9._-]+)@git\+(\S+)@([0-9a-f]{40})")
 
 
@@ -98,16 +95,13 @@ def prove(dist_name, url, commit, files_of=commit_files, distribution=metadata.d
     tree, record = files_of(url, commit), dist.read_text("RECORD")
     if record is None:
         raise SourceProofError(f"{dist_name} has no installed RECORD")
-    launchers, proven, sources, built = R.launcher_names(dist), {}, set(), []
+    launchers, proven, sources = R.launcher_names(dist), {}, set()
     for p in R._record_paths(record):
         if R.generated_by_pip(p, launchers) or p.split("/")[0].endswith(".dist-info"):
             continue
         source = next((d + p for d in MODULE_DIRS if d + p in tree and (not d or "/" not in p)), None)
         if source is None:
-            if p.lower().endswith(RUNS) or "." not in p.split("/")[-1]:
-                raise SourceProofError(f"{dist_name}: {p} is installed but not in the commit", p)
-            built.append(p)
-            continue
+            raise SourceProofError(f"{dist_name}: {p} is installed but not in the commit", p)
         f = dist.locate_file(p)
         if not os.path.isfile(f):
             raise SourceProofError(f"{dist_name}: {p} is recorded but not on disk", p)
@@ -127,7 +121,7 @@ def prove(dist_name, url, commit, files_of=commit_files, distribution=metadata.d
     except R.ReleaseProofError as e:
         raise SourceProofError(str(e), e.first_diff) from None
     return {"dist": dist_name, "version": dist.version, "url": url, "commit": commit, "files": len(proven), "source": "SOURCE equal", "source_equal": True,
-            "first_diff": None, "left_out": absent, "built": len(built), "built_first": sorted(built)[:5], "imports": imports, "pycache_prefix": sys.pycache_prefix,
+            "first_diff": None, "left_out": absent, "imports": imports, "pycache_prefix": sys.pycache_prefix,
             "pycache_fresh": bool(sys.pycache_prefix) and os.environ.get(R.FRESH_MARK) == sys.pycache_prefix}
 
 

@@ -69,7 +69,7 @@ Both sides are the head of their main branch on 24 December 2026, read at 19:07Z
 | `torch`, with Unsloth's extra `cu130-torch2141` | 2.14.1+cu130 | OPEN |
 | `bitsandbytes`, `peft`, `accelerate`, `transformers`, `trl`, `triton`, `datasets`, `torchao` | 0.51.0, 0.22.0, 1.16.0, 5.18.0, 1.20.0, 3.8.0, 4.8.5, 0.18.0 | OPEN |
 
-- **A version proves nothing here.** Each commit still carries the version of the release before it, or of the one to come. So `source_proof.py` asks git for the commit's file list and compares every installed file with it, before any arm. Only what a build writes and python can't run, such as a bundled web page, is counted instead. All four commits stand in every receipt.
+- **A version proves nothing here.** Each commit still carries the version of the release before it, or of the one to come. So `source_proof.py` asks git for the commit's file list and compares every installed file with it, before any arm. All four commits stand in every receipt.
 - **The package under test is e4b's tree `c161040fff18edcb67432476d5b610216771c160`**, the package at that commit. The results page lists the package changes since then.
 - **torch 2.14.1 on both sides** is what Unsloth's install line picks when no torch is named. TC1's older rows ran on 2.12.1, so a change from them is not all Unsloth's. None of e4b's published readings is on 2.14.1.
 - If either side does not run on it, the box ends without a reading. There is no return to 2.12.1.
@@ -115,7 +115,7 @@ With graphs off, and for micro-batches of at most 1,024 positions, a step launch
 - **Before install:** power limit at least **575 W**, and a busy median of at least **2700 MHz** in the burn. Otherwise rc 18, a host refusal.
 - **Every arm** is judged at 2700 MHz on the clock samples inside steps 2 to 60. Step 1 is left out on both sides, as a precaution: it compiles, and how long that takes on this torch is not known. A REFUSE or UNREAD draw on either side makes the box NOT_READ.
 - **The gate** is arms 1 and 2, judged as they are judged at the end, e4b's own fast path included. If either fails, no other arm runs and the box reads NOT_READ.
-- **Files:** `card_clock_timed.py` at `b1049675e97001ca06e8ead32c57074d6444cfcfcc10098e067507dd75ea23c4`, `card_clock.py` at `14494c6d045f5840457fb26477c83435f17ecfdf35438a0cfcbd703d6547eba8`, `source_proof.py` at `86d2880e401ea84356483748074e3497435812727a751ca11129cba8ac091a6a`, and `release_proof.py`, whose checks it uses, at `aff3fc80db8d35bbf94a9aaeed125c9d424cfe93bf16eb0e6868b6f9d03f13e0`.
+- **Files:** `card_clock_timed.py` at `b1049675e97001ca06e8ead32c57074d6444cfcfcc10098e067507dd75ea23c4`, `card_clock.py` at `14494c6d045f5840457fb26477c83435f17ecfdf35438a0cfcbd703d6547eba8`, `source_proof.py` at `71c424bc934d6e655c17f57a34ae789f9fe91c2c5b764485df30aa7b81bcb723`, and `release_proof.py`, whose checks it uses, at `aff3fc80db8d35bbf94a9aaeed125c9d424cfe93bf16eb0e6868b6f9d03f13e0`.
 
 ## The rule
 
@@ -167,4 +167,4 @@ Every READ result replaces the README's first results row, and the 1.95x row of 
 - **Time and spending limits** for all four ids are in `pos85_manifest_template.json`.
 - Once the row is read, its tests assert these pins at the frozen commit.
 
-**Not tested:** an install of these versions, either framework on a card at this torch, Unsloth's launch counts, and its trainer with this kit's hooks. `tests/test_tc1_trainer_arm.py` runs both loops on a tiny model on a CPU, with a stand-in for Unsloth's trainer. `tests/test_tc1_pos85.py` uses amendment 80's receipts with the new fields written in.
+**Not tested:** either framework on a card at this torch, Unsloth's launch counts, and its trainer with this kit's hooks. **Tried on a CPU:** the four installs by commit, in a throwaway Linux container on torch 2.14.1 without CUDA. pip found no conflict, every installed file was its commit's, and both libraries imported. `tests/test_tc1_trainer_arm.py` runs both loops on a tiny model on a CPU, with a stand-in for Unsloth's trainer. `tests/test_tc1_pos85.py` uses amendment 80's receipts with the new fields written in.

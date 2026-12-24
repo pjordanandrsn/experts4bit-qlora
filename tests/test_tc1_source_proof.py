@@ -53,7 +53,7 @@ def prove(root, files=INSTALLED, commit=COMMIT, **kw):
 
 def test_a_true_install_is_proven_and_the_record_says_what_was_left_out(tmp_path):
     r = prove(tmp_path)
-    assert (r["source"], r["source_equal"], r["first_diff"], r["files"], r["built"]) == ("SOURCE equal", True, None, 5, 0)
+    assert (r["source"], r["source_equal"], r["first_diff"], r["files"]) == ("SOURCE equal", True, None, 5)
     assert (r["dist"], r["version"], r["url"], r["commit"]) == ("tiny", "1.0", URL, SHA) and sorted(r["imports"]) == ["tiny", "tiny_ops"]
     assert r["left_out"] == ["tiny/tests/test_a.py"]
 
@@ -76,7 +76,7 @@ def _without(files, *names):
     ({**INSTALLED, "tiny/extra.py": b""}, COMMIT, {}, "tiny/extra.py is installed but not in the commit", "tiny/extra.py"),
     ({**INSTALLED, "tiny/_c.cpython-311-x86_64-linux-gnu.so": b"\0"}, COMMIT, {}, "is installed but not in the commit", "tiny/_c.cpython-311-x86_64-linux-gnu.so"),
     ({**INSTALLED, "tiny.pth": b"import os\n"}, COMMIT, {}, "tiny.pth is installed but not in the commit", "tiny.pth"),
-    ({**INSTALLED, "tiny/helper": b"\0"}, COMMIT, {}, "tiny/helper is installed but not in the commit", "tiny/helper"),
+    ({**INSTALLED, "tiny/web/page.js": b"//"}, COMMIT, {}, "tiny/web/page.js is installed but not in the commit", "tiny/web/page.js"),
     (_without(INSTALLED, "tiny/deep/kernel.py"), COMMIT, {}, "the commit's tiny/deep/kernel.py is not installed (1 such files)", "tiny/deep/kernel.py"),
     ({"tiny/data.json": b"{}\n"}, COMMIT, {}, "installed no python file", None),
     (INSTALLED, COMMIT, {"origin": None}, "was installed from None at None", None),
@@ -99,12 +99,6 @@ def test_a_recorded_file_that_is_gone_and_a_package_from_elsewhere_are_refused(t
     with pytest.raises(S.SourceProofError, match="imports from .*elsewhere"):
         S.prove("tiny", URL, SHA, files_of=lambda *a: tree, distribution=lambda _: dist,
                 find_spec=lambda name: SimpleNamespace(origin=str(tmp_path / "elsewhere.py"), submodule_search_locations=None))
-
-
-def test_a_built_web_page_is_counted_and_not_refused(tmp_path):
-    pages = {f"tiny/web/{i}.js": b"//" for i in range(7)}
-    r = prove(tmp_path, {**INSTALLED, **pages})
-    assert (r["built"], r["built_first"], r["files"]) == (7, sorted(pages)[:5], 5)
 
 
 def _git(repo, *args):
