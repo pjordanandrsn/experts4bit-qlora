@@ -123,7 +123,7 @@ def reduce(out):
         if (out / "nofit.json").exists() and not (out / f"train-{task}.json").exists():
             stop = read(out / "nofit.json")
             require(stop.get("task") == task and isinstance(stop.get("said"), str) and stop["said"], "nofit: record")
-            require(memory(stop, "nofit")["reserved"] >= CAP_BYTES / 2, "nofit: refused far below the cap, by one request of over half of it")
+            require(memory(stop, "nofit")["reserved"] >= CAP_BYTES / 2, "nofit: refused while loading, with over half of the cap free")
             doc["nofit"], verdict = stop, "NO_FIT"
             ran.add("nofit.json")
             break

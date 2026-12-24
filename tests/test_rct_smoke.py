@@ -101,6 +101,8 @@ def child(task, snapshot, out, fault):
         if fault == "router":
             gate = next(m for n, m in model.named_modules() if n.endswith("mlp.gate"))
             gate.weight = torch.nn.Parameter(torch.zeros(5, gate.weight.shape[1]), requires_grad=False)
+        if fault == "bytes":
+            next(m for m in model.modules() if type(m).__name__ == "ExpertsLoRA").base.register_buffer("more", torch.zeros(1))
         if fault == "frozen":
             next(p for p in model.parameters() if p.requires_grad).requires_grad_(False)
         return bound(model, snap)
@@ -178,6 +180,7 @@ def test_a_run_that_does_not_fit_stops_there(tiny, monkeypatch, fault, said):
 
 @pytest.mark.parametrize("model, fault, said", [
     ("original", "", "not the 128-expert model"), ("cut", "router", "not the 128-expert model"), ("cut", "frozen", "not the 128-expert model"),
+    ("cut", "bytes", "not the 128-expert model"),
     ("cut", "reload", "the saved adapter is not the selected step")])
 def test_a_wrong_model_or_adapter_is_refused(tiny, model, fault, said):
     with pytest.raises(AssertionError, match=said):

@@ -56,7 +56,9 @@ An out-of-memory error under the cap ends the run as NO_FIT: a smaller token bud
 and reserved bytes are recorded from the end of the model load, where the trainer resets the counters (the limit covers the
 load too), and what the card holds outside this allocator. Two cases are VOID, because the error was then not this
 recipe's under the cap: the card did not have 8 GiB more than the cap to give, or less than half of the cap was ever
-reserved, so that a single request asked for more than the other half.
+reserved. The second covers the load only, because the loaded cut alone holds more than half. The size of the refused
+request is not recorded. A NO_FIT is therefore reported with its peak, and if that is far below the cap, the reading says
+that one large request was refused.
 
 ## Runs
 
@@ -91,7 +93,8 @@ the way to fit the whole model on a small card without a cut. No other verdict a
 starts a second run.
 
 **Why 4.5 points, and what it can see.** The margin is an engineering bar. It was chosen so that a cut that loses after
-training what it loses untrained reads WITHIN in 94 / 82 / 70% of cases at 10 / 15 / 20% flips. "Flips" is the share of
+training what it loses untrained reads WITHIN in 94 / 82 / 70% of cases at 10 / 15 / 20% flips, before any spread between
+training runs. "Flips" is the share of
 items on which the two models differ: 7 and 9% for NMOE's untrained arms, not known for trained ones. `rct_power.py`
 simulates the reducer's own rule (20,000 runs a cell, the same true loss on both tasks):
 
@@ -122,9 +125,9 @@ flips.
 
 ## Limits and ids
 
-- Reading id `rct-h100-1`, one started box at most. Retry ids `rct-h100-1-r1` to `-r8` are only for a box that was created
-  and did not begin its install: it did not start, or it started too late for the time check below and refused. An id is
-  never reused.
+- Reading id `rct-h100-1`. One box at most begins its install. Retry ids `rct-h100-1-r1` to `-r8` are only for a box that
+  was created and never got that far: it did not start, or its first check refused it (pins, time left, a used host, disk,
+  memory). An id is never reused.
 - Everything together costs at most the ceiling in the owner line on the issue. A launch that could exceed what is left of
   it is refused.
 - A box runs at most 8,400 s from its creation: 500 s to boot, 3,000 s of set-up, 4,600 s for the run with the runner's
