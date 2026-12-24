@@ -232,6 +232,11 @@ def test_a_file_that_cannot_be_collected_does_not_stop_the_others(tmp_path):
 
 
 @run_for_real
+def test_the_suites_run_with_eight_threads_whatever_the_host_shows(tmp_path):
+    rc, out, got, log = _run(tmp_path, {"tests/test_a.py": ASKS + "import os\ndef test_x(): assert os.environ['OMP_NUM_THREADS'] == '8'\n"})
+    assert rc == 0 and "threads 8, CPUs shown" in out, log
+
+
 def test_what_a_test_records_reaches_the_summary(tmp_path):
     rc, out, got, log = _run(tmp_path, {"tests/test_a.py": ASKS + "def test_x(record_property): record_property('peak', '9.1 GiB')\n"}, base={})
     assert rc == 0 and got["GC_SUITE"][1]["notes"] == {"tests.test_a::test_x": {"peak": "9.1 GiB"}}, log

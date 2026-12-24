@@ -126,6 +126,9 @@ MARGIN_S=300
 can_run(){ local need=$1 now; now=$(date +%s); [ $((now + need + MARGIN_S)) -le "$GC_DEADLINE_EPOCH" ] && return 0
   say "STOP: $2 needs ${need}s, only $((GC_DEADLINE_EPOCH - now))s left -- skipped (host-limited)"; echo "SKIPPED $2 host-limited deadline" | tee -a summary.txt; return 1; }
 alarm(){ local left=$(( GC_DEADLINE_EPOCH - $(date +%s) - MARGIN_S )); [ "$left" -gt 1800 ] && left=1800; [ "$left" -lt 60 ] && left=60; echo "$left"; }
+# Eight threads: a rented host can show 255 CPUs and allow 30, and one thread for each of them makes the small CPU tests slower.
+export OMP_NUM_THREADS=8
+echo "threads $OMP_NUM_THREADS, CPUs shown $(getconf _NPROCESSORS_ONLN)" | tee -a summary.txt
 # ---- the two suites, each with -rs (every skip listed) and a junit report; neither stops the other
 if can_run "${GC_NEED_GNF4_S:-900}" "gnf4 kernel tests"; then
   (cd $W/gnf4src/kernel && PYTHONPATH= perl -e "alarm $(alarm); exec @ARGV" python -m pytest $GNF4_TESTS -q -rs -p no:cacheprovider --junitxml=$W/logs/gnf4.xml) > logs/gnf4_tests.log 2>&1
