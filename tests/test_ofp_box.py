@@ -333,16 +333,18 @@ def test_driver_registers_every_box_code(tmp_path):
     bin_.mkdir()
     (out / "TC1_RUN_NONCE").write_text(NONCE)
 
-    def drive(tc1_rc, box_rc, token="/dev/null", tree=TREE):
-        (bin_ / "git").write_text(f"#!/bin/sh\n[ \"$*\" = '-C {repo} rev-parse HEAD:experts4bit_qlora' ] && echo '{tree}'\n")
+    def drive(tc1_rc, box_rc, token="/dev/null", tree=TREE, sha=None):
+        (bin_ / "git").write_text(f"#!/bin/sh\n[ \"$*\" = '-C {repo} rev-parse {sha or 'HEAD'}:experts4bit_qlora' ] && echo '{tree}'\n")
         (bin_ / "git").chmod(0o755)
         (repo / "bench/tc1/tc1_drive.sh").write_text(f"exit {tc1_rc}\n")
         (out / f"TC1_EXIT_CODE.{NONCE}").write_text(str(box_rc))
         return subprocess.run(["bash", str(repo / "bench/ofp/ofp_drive.sh")], capture_output=True, text=True, env={
-            "PATH": f"{bin_}{os.pathsep}{os.environ['PATH']}", "E4B_RENT_RUN_DIR": str(tmp_path / "run"), "HF_TOKEN_FILE": token}).returncode
+            "PATH": f"{bin_}{os.pathsep}{os.environ['PATH']}", "E4B_RENT_RUN_DIR": str(tmp_path / "run"), "HF_TOKEN_FILE": token,
+            **({"E4B_SHA": sha} if sha else {})}).returncode
     assert [drive(26, c) for c in sorted(codes)] == sorted(codes)
     assert drive(26, 77) == 26 and drive(0, 0) == 0 and drive(23, 0) == 23 and drive(0, 0, token="/x/token") == 78
     assert drive(0, 0, tree="3" * 40) == 78 == drive(0, 0, tree="")
+    assert drive(0, 0, sha="4" * 40) == 0                        # tc1_drive.sh keeps a commit it is given: that one's tree is read, not HEAD's
     (repo / "bench/ofp/ofp_run.sh").write_text("")               # nothing registered never equals nothing read
     assert drive(0, 0, tree="") == 78
     assert signal.SIGTERM and "finish 130" in RUN

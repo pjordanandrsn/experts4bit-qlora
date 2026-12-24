@@ -71,8 +71,9 @@ def shaped(f=None, clock=None, device=0, host=0):
         r["wall_s"] = (2.0 + pos / 5) * (f(c, pos) if f else 1.0)
         if "gpu" in r:
             r["gpu"]["sm_mhz"] = clock(c) if clock else 2500
-        if c == 29:
+        if c == 29 and pos == 7:                    # the largest reading of a cycle counts, wherever it falls
             r["allocated_after"] += device
+        if c == 29:
             r["rss_anon_bytes"] += host
     return rec
 

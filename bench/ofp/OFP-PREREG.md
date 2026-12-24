@@ -82,9 +82,9 @@ do not give, make the step unread.
 One process, one load. One step of each arm at the shortest length, with the optimizer, so its state, layer-major's two
 one-time guards and the lazy workspaces exist before any cell. Then, for 256, 512, 1,024 and 2,048 tokens a row (512 to 4,096 a
 micro-batch) in ascending order, and for each arm in the table's order: evict every layer, collect garbage, empty the allocator's
-cache, record the bytes still held (REPORTING), reset the peak counters, one step with its optimizer update. Rows are the data slice's encoded rows laid end to end and cut to exact
-length, so there is no padding, and part P repeats none; with the registered tokenizer each micro-batch holds at least 380
-supervised tokens. The estimate is computed before the step, for the card's compute capability and torch release.
+cache, record the bytes still held (REPORTING), reset the peak counters, one step with its optimizer update. Rows are the data
+slice's encoded rows laid end to end and cut to exact length, so there is no padding, and part P repeats none; with the registered
+tokenizer each micro-batch holds at least 380 supervised tokens. The estimate is computed before the step, for the card's compute capability and torch release.
 
 Three estimates are compared with `requested_bytes.all.peak`, each at two prices (below), so six in all:
 
@@ -176,8 +176,8 @@ wall over its median early wall.
   each with a finite positive wall, a finite loss and counters that give the binding errors the script listed. The record is
   written after every cycle, so a run cut short leaves its steps, but no verdict.
 - **VOID** if any of the 480 steps has a binding error. This too is read first, whatever else could not be read.
-- Memory: **GROWS** if the device bytes held after a step rose by more than 16 MiB, or the process's anonymous host memory by
-  more than 256 MiB, from cycle 1 to the last; else **FLAT**; **UNTESTED** if any of the byte counts it compares is not a positive
+- Memory: **GROWS** if the device bytes held after a step (the largest in a cycle) rose by more than 16 MiB, or the process's
+  anonymous host memory (at a cycle's end) by more than 256 MiB, from cycle 1 to the last; else **FLAT**; **UNTESTED** if any of the byte counts it compares is not a positive
   whole number (without `/proc`, for one).
 
 The 0.98 to 1.02 window is BIX's self-pair window, borrowed as a number. 1.05 is BIX's bar for a difference worth acting on.
@@ -237,12 +237,11 @@ kernel can drop), so about 23 GB must stay in memory. Planned time about one hou
   file. The driver reads that tree in the checkout it launches from, and the box in the commit it installed; either refuses another
   one. transformers 5.18.0, bitsandbytes 0.50.2, torch 2.8.0+cu128. e4b's CI installs 0.51.0, and no committed receipt shows the
   premise's six test files on a card with 0.52.0: if one test fails or skips there, the box stops at 34, before the checkpoint.
-- **If something else merges first.** "`main`" in this document is that package tree, whatever merges later. The lane measures code that was
-  on `main` before it ran and changes none of it, so a later change to the package, #2319 among them, does not void a run: the verdicts stay
-  verdicts about this tree. (The rule that a run is void when its change merges with other package code is for a lane that measures its own
-  change.) Until the lane's last run, a `main` whose package tree differs is not merged into its head, and a spare installs the same tree.
-  The correction that a SHORT licenses is written after the read, is not what the box installed, and rests on its own tests; comparing it
-  with these peaks is "recomputed after the read" (above).
+- **Launch before merge.** "`main`" in this document is that package tree. The lane is one pull request of its own (registration, kit,
+  receipts, results) and changes no package code. It merges after the read and before any other change to the package, #2319 among them.
+  If `main`'s package tree when it merges is not the one a box installed, that box's run is void (AGENTS.md section 10). A spare then needs
+  an amendment that registers the new tree and its table, since the kit refuses any other. The correction that a SHORT licenses is a later
+  pull request with its own tests; comparing it with these peaks is "recomputed after the read" (above).
 - **Order on the box** (`ofp_run.sh`): refusals that need nothing installed; the install and its tripwire; the registered estimates
   (below); the package tree; the premise (e4b's offload, hold, layer-major, prefetch and index-cache tests on this card, none failing
   and none skipped); the checkpoint; part P and its reduction; part S and its reduction.
