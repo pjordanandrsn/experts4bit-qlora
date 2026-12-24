@@ -159,7 +159,8 @@ def _stack_modules(stack, setup):
     cls = Experts4bit if setup.quant_type in ("nf4", "fp4") else ExpertsNbit
     base = cls(stack.n_experts, stack.hidden, stack.intermediate, has_gate=stack.first_name == "gate_up_proj",
                quant_type=setup.quant_type, blocksize=setup.blocksize, device="meta")
-    lora = ExpertsLoRA(base, r=setup.r, alpha=setup.alpha, dtype=_DTYPES.get(setup.adapter_dtype, torch.bfloat16))
+    with torch.device("meta"):                     # ExpertsLoRA allocates on the default device: a price must not draw real weights
+        lora = ExpertsLoRA(base, r=setup.r, alpha=setup.alpha, dtype=_DTYPES.get(setup.adapter_dtype, torch.bfloat16))
     return base, lora
 
 

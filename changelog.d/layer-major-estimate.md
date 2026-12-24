@@ -14,3 +14,5 @@ was.
   can be too low: the chunked LM loss engages per micro-batch. The estimate says so in `unmodelled`.
 - The expert staging item is shared by the step's micro-batches, since such a step stages each layer at most twice.
 - **Not priced:** the first step's drift guard, which runs stock forwards beside the step's own saved state.
+- **A price draws no random numbers any more.** The adapters were built for real to read their shapes, which moved torch's random state and took
+  seconds. They are now built on the meta device; every price is the same.

@@ -175,3 +175,21 @@ def test_one_micro_batch_adds_the_second_layer_alone(topo):
 def test_what_the_step_would_refuse_is_refused(topo, kw, error):
     with pytest.raises(error):
         _price(topo, 512, **kw)
+
+
+def test_a_price_draws_no_random_number(topo):
+    """The adapters are built for their shapes only. A caller who seeds, prices and then builds gets the adapters of one who did not price."""
+    before = torch.random.get_rng_state()
+    _price(topo, 2048, layer_major_microbatches=4, moe_group=4)
+    assert torch.equal(torch.random.get_rng_state(), before)
+
+
+@pytest.mark.parametrize("dtype,want", [("bf16", torch.bfloat16), ("fp32", torch.float32)])
+def test_the_adapters_of_a_price_are_on_meta_and_as_large_as_real_ones(topo, dtype, want):
+    from experts4bit_qlora.lora import ExpertsLoRA
+
+    base, lora = recipe._stack_modules(topo.expert_stacks[0], QLoRASetup(r=16, alpha=16, adapter_dtype=dtype))
+    adapters = {n: p for n, p in lora.named_parameters() if "lora" in n}
+    assert adapters and all(t.is_meta for t in (*lora.parameters(), *lora.buffers()))
+    real = {n: p for n, p in ExpertsLoRA(base, r=16, alpha=16, dtype=want).named_parameters() if "lora" in n}          # on the default device, as before
+    assert not any(p.is_meta for p in real.values()) and {n: (p.shape, p.dtype) for n, p in adapters.items()} == {n: (p.shape, p.dtype) for n, p in real.items()}
