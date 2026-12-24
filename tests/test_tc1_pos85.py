@@ -1249,6 +1249,8 @@ def test_an_extra_arm_that_fails_or_never_ran_changes_nothing(run):
     assert (got["verdict"], got["headline"], got["measures"]) == (want["verdict"], want["headline"], want["measures"])
     text = _render(run)
     assert "unsloth/ckpt_unsloth_m_fv_keep0 (reported only): did not finish (oom)" in text and "e4b/fused_attn4_m_fd_s27 (reported only): did not finish (no receipt)" in text
+    row = next(ln for ln in text.splitlines() if ln.startswith("| e4b/fused_attn4_m_fd_s27 |"))
+    assert "| - | - | - | - | - | unread | unread |" in row                                                 # an arm that never ran says nothing of its rows
     assert "shared loop of our older rows, one draw" not in text
 
 

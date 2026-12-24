@@ -97,7 +97,7 @@ OWN_IMPORT = {"experts4bit-qlora": "experts4bit_qlora", "grouped-nf4-gemm": "nf4
 HARNESS_ENV = ("E4B_SHA", "E4B_VENV", "GNF4_SHA", "GNF4_SHA_B")
 PYCACHE_PREFIX = "/tmp/tc1-pycache-"
 CLOCK_FLOOR, STOCK_WATTS, MIN_MOPS = 2700, 575, 15
-DRIVER_BELOW = 615     # from 615 on, a card that is not held back by its power limit carries NVML's Reliability flag on every sample, whatever its clock, and the clock rule refuses that
+DRIVER_BELOW = 615     # in our logs from driver 615, NVML's Reliability flag is on every busy sample that the power limit doesn't hold back, and the clock rule refuses that. Newer ones: assumed
 ARM_FILE, HARNESS_FILE = "tc1_trainer_arm.py", "tc1_arm.py"
 
 # -- the arms ------------------------------------------------------------------------------------------------------------------------
@@ -1057,7 +1057,7 @@ def render(T, d):
         shares = ["unread" if v is None else f"{v:.0%}" for v in (cache_share(r), cache_share(r, warm + 1, warm + n))] if uns else []
         F = window_forwards(r) if uns else None
         cells = [_layers(r), "unread" if F is None else f"{F:,}", *shares, graph_state(r) or "unread"] if uns else ["-"] * 5
-        cells.append({"none": "no", "by its own check": "yes, by its own check"}.get(padding(r), "unread") if uns else "yes")       # our own two loops always pad
+        cells.append({"none": "no", "by its own check": "yes, by its own check"}.get(padding(r), "unread") if uns else "yes" if r else "unread")       # our own two loops always pad
         cells.append("read before training only" if tag.endswith(OLD_LOOP_TAG) else _precision_cell(r))
         out.append(f"| {side}/{tag} | {use} | {'NO' if why else 'yes'} | {'-' if not r.get('profile_steps') else _f(_gpu_or_none(T, r), 1)} | {_f(r.get('s_per_step_median_11plus'), 4)} | "
                    f"{' | '.join(cells)} | {_f(clock.get('sm_median'), 0)} ({clock.get('verdict', 'unread')}) | {_peak(r)} | {_f(r.get('eval_loss_final'), 5)} |")
