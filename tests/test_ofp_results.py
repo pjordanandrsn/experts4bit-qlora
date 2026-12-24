@@ -144,6 +144,11 @@ def test_the_page_states_the_verdicts():
     group = v["q2"]["group"]["margin_bytes"]
     assert min(group, key=group.get) == "stock_full@2048" and f"tightest margin is {min(group.values()) / 1e9:.2f} GB, on the stock loop at 2,048" in FLAT
     assert max(group, key=group.get) == "lm4@4096" and f"errs high by up to {max(group.values()) / 1e9:.2f} GB" in FLAT
+    for arm, n in (("lm1", 1), ("lm4", 4)):
+        over = [(group[f"{arm}@{t}"], 100 * group[f"{arm}@{t}"] / peaks()[arm, t]["measured"]["peak_requested"]) for t in LENGTHS]
+        (low, _), (high, _) = min(over), max(over)
+        share = sorted(x[1] for x in over)
+        assert (f"by {low / 1e9:.2f} to {high / 1e9:.2f} GB at `moe_group` {n} ({share[0]:.1f}% to {share[-1]:.1f}%)") in FLAT
     big = peaks()["lm4", 4096]["measured"]
     assert f"asks for {R.FROZEN[4096][2] / 1e9:.2f} GB for a step that used {big['peak_requested'] / 1e9:.2f} GB" in FLAT
     assert f"reserved {big['peak_reserved'] / 1e9:.2f} GB in the largest cell, where the step requested {big['peak_requested'] / 1e9:.2f} GB" in FLAT
@@ -170,6 +175,21 @@ def test_the_page_describes_the_uneven_host():
     assert f"between {min(copies):.1f} and {max(copies):.1f} ms" in FLAT
     clocks = [r["gpu"]["sm_mhz"] for r in steps if r.get("gpu")]
     assert len(clocks) == 30 and set(clocks) == {1815.0} and "1,815 MHz at the end of every cycle" in FLAT
+
+
+def test_the_page_compares_the_host_with_bix():
+    steps = json.loads((OFP.parent / "bix/receipts/bix-5090-1/speed.json").read_text(encoding="utf-8"))["steps"][2:]      # 2 warm
+    pairs = []
+    for s in steps:
+        assert sum(p["wall_s"] for p in s["presentations"]) < 60
+        for arm in {p["arm"] for p in s["presentations"]}:
+            a, b = (p["wall_s"] for p in s["presentations"] if p["arm"] == arm)
+            pairs.append(max(a, b) / min(a, b))
+    minutes = sum(p["wall_s"] for s in steps for p in s["presentations"]) / 60
+    assert f"for {minutes:.0f} minutes on another host" in FLAT and f"in its {len(pairs)} pairs is {100 * (max(pairs) - 1):.1f}%" in FLAT
+    wall = {(r["cycle"], r["pos"]): r["wall_s"] for r in load("sustain.json")["long"]}
+    here = [max(a, b) / min(a, b) for c in range(1, 29, 2) for p in range(16) for a, b in [(wall[c, p], wall[c + 1, p])]]
+    assert f"Here {sum(x > max(pairs) for x in here)} of {len(here)} repeats, one cycle apart, differ by more than that" in FLAT
 
 
 def test_the_page_gives_the_time_split():

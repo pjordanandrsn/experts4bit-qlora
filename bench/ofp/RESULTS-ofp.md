@@ -12,8 +12,8 @@ tokens a micro-batch. The stock accumulation loop is covered in all four of its 
 is **FLAT**.
 
 **What this licenses:** a change that prices the layer-major loop, and a claim row naming the five short cells.
-**Proposed change, not built:** let the caller name the loop and its `moe_group`, price layer-major with the `group` formula below, and
-leave the stock loop's price as it is.
+**Proposed change, not built:** let the caller name the loop, and price layer-major with the `group` formula
+([below](#proposed-change-not-built)).
 
 ## The estimate against the measured peak
 
@@ -37,11 +37,18 @@ negative number is memory the user was not told about. `shipped` is the package'
 | layer-major, `moe_group` 4 | 4,096 | 13.567 | **-3.901** | **-1.145** | +3.567 | 26.3% |
 
 - **`terms`: SHORT**, in one cell.
-- **`group`: COVERS** all twelve. Its tightest margin is 0.33 GB, on the stock loop at 2,048 tokens.
-- **What `group` costs a user:** it errs high by up to 3.57 GB. At `moe_group` 4 and 4,096 tokens it asks for 17.13 GB for a step that
-  used 13.57 GB. Someone who sizes by it would shorten rows, or pass over a card, without needing to. It is a safe place to start, not a
-  close fit.
+- **`group`: COVERS** all twelve. Its tightest margin is 0.33 GB, on the stock loop at 2,048 tokens. It errs high by up to 3.57 GB.
 - **Predictions:** all three held. `shipped` is short in a `moe_group` 4 cell (P1) and covers every stock cell (P2); `group` covers (P3).
+
+### Proposed change, not built
+
+`estimate_qlora_footprint` would take the loop and its `moe_group` as an optional argument. Without it the price stays as it is, which
+covers the stock loop here. With it, layer-major is priced by `group`. That is the larger of two sums: `terms` (the shipped estimate plus
+the other micro-batches' layer inputs and one more staged layer), and the shipped estimate for `moe_group` times the tokens plus the inputs
+outside the group and one staged layer. On these cells it asks for more than the step used by 0.36 to 1.79 GB at `moe_group` 1 (3.6% to
+19.2%) and by 0.36 to 3.57 GB at `moe_group` 4 (3.6% to 26.3%). The worst case is `moe_group` 4 with 4,096 tokens: it asks for 17.13 GB
+for a step that used 13.57 GB. Someone who sizes by it could shorten rows, or pass over a card, without needing to. It is a safe place to
+start, not a close fit.
 
 ### With the price of #2319
 
@@ -67,11 +74,14 @@ Sixteen fixed steps at `moe_group` 1 were repeated 30 times.
   is reported and counts for nothing.
 - **What the unevenness looks like:** ten times after the first cycle, four or five steps in a row took over 1.25 times their usual time,
   at most 1.52 times. These stretches began 41 to 58 steps apart. The time to copy a layer stayed between 12.0 and 13.7 ms, and the card's
-  clock read 1,815 MHz at the end of every cycle. The record does not show the cause.
+  clock read 1,815 MHz at the end of every cycle.
+- **The likelier cause is this host, but that is not proven.** Lane BIX timed the same trainer for 25 minutes on another host and ran every
+  step twice within a minute: the largest gap in its 256 pairs is 10.0%. Here 123 of 224 repeats, one cycle apart, differ by more than that.
+  The record holds nothing that names the cause.
 - **Memory is FLAT:** what the card held after a step did not grow, and the process's own host memory grew by 8,192 bytes. This was
   predicted, and it is for these 480 steps only.
 
-The plan allows a rerun to fill the step-time verdict and nothing else.
+The plan allows a rerun to fill the step-time verdict and nothing else. None is planned.
 
 ### Where a step's time goes (reported, no verdict)
 
