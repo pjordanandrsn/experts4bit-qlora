@@ -14,6 +14,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BPC = ROOT / "bench" / "bpc"
 RUN = BPC / "receipts" / "bpc-5090-1"
+# bench/tc1's reducer and box script are shared, and TC1 amendment 84 changed both after this lane had been read. Its boxes' copies are held to
+# the bytes they were launched with (4d58d3ee's, bench/common/README.md rule 6), never to the tree's later ones.
+AT_LAUNCH = {"tc1_reduce.py": "81d4f25c117016a8f205f52718bc34fd249559b95c7724bd6ebc216d517259ea",
+             "tc1_run.sh": "7f00c93dbc74953fa7ae105945705947efaa77ba782943d9f4f3c486f4de86ba"}
 RESULTS = (BPC / "RESULTS-bpc.md").read_text(encoding="utf-8")
 
 
@@ -77,6 +81,6 @@ def test_staged_copies_are_the_trees_bytes():
     same = dict(re.findall(r"# same bytes: (\S+)\n([0-9a-f]{64})  ", text))
     assert len(same) == 7
     for path, digest in same.items():
-        assert _sha(ROOT / path) == digest, path
+        assert (AT_LAUNCH.get(Path(path).name) or _sha(ROOT / path)) == digest, path
     for name in ("bpc_micro.py", "bpc_reduce.py", "bpc_run.sh", "bph_box.py", "bph_reduce.py"):
         assert store[name] == _sha(BPC / name), name
