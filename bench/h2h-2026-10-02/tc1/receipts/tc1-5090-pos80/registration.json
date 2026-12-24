@@ -1,0 +1,11 @@
+{
+ "blob_sha256": "179b055205ae03db886cffee66f4f65bdb0b2dedc3912cb32ceb1d61b26f3e06",
+ "checked_at": "2026-12-24T14:17:22Z",
+ "commit": "0804ea22ad709b06f5ed0a2066cf3f10ea7b0f33",
+ "package_tree": "95f35d24363353ac4e74d829f3c0d3f00df58cfd",
+ "path": "bench/tc1/TC1-PREREG.md",
+ "ref": "refs/heads/main",
+ "repo": "experts4bit-qlora",
+ "schema": "registration-state/1",
+ "state": "merged"
+}
