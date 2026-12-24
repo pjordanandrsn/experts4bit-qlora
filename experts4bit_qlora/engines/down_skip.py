@@ -175,7 +175,8 @@ def scoped(fn):
 def _would_probe(mod) -> bool:
     """A recompute of ``mod`` would run under the probe: not probed yet, and not refused for another reason."""
     return (mod not in _ELIGIBLE and STATS["disabled"] is None and gnf4_contract() is None
-            and getattr(mod, "down_lora_A", None) is not None and getattr(mod, "down_lora_B", None) is not None)
+            and getattr(mod, "down_lora_A", None) is not None and getattr(mod, "down_lora_B", None) is not None
+            and getattr(mod, "lora_groups", None) is None)
 
 
 def _probed_call(scope, fn, args, kwargs):
@@ -268,6 +269,9 @@ def recompute_record(lora_mod):
         return None
     if getattr(lora_mod, "down_lora_A", None) is None or getattr(lora_mod, "down_lora_B", None) is None:
         _refuse("the module has no down adapter")
+        return None
+    if getattr(lora_mod, "lora_groups", None) is not None:
+        _refuse("the module's experts share adapters (E4B_EXPERT_ADAPTER groups=)")
         return None
     probe = lora_mod not in _ELIGIBLE
     if probe:

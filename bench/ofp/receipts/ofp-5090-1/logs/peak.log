@@ -1,0 +1,22 @@
+[14:49:25]   host CPUs: 128 visible, quota 30.72, torch threads 64, OMP_NUM_THREADS=None
+[14:49:25]   checkpoint: local directory /root/.cache/huggingface/hub/models--Qwen--Qwen3-30B-A3B/snapshots/ad44e777bcd18fa416d9da3bd8f70d33ebb85d39
+[14:49:25]   fusing + quantizing experts (up to 48x128) to nf4 (streaming)...
+[14:49:25]   host-side fuse: intra-op threads 64 -> 31 (the container's CPU quota / affinity)
+[14:50:13]   quantized experts on 48/48 MoE layers (128 experts each)
+[14:50:13]   offloaded 48 layers' 4-bit experts to pinned CPU RAM (streamed to GPU one layer at a time during train/eval)
+[14:50:13] offload env: PCIe NVIDIA GeForce RTX 5090, 4, 4, 16, 16
+[14:50:13] offload env: pinned H2D ceiling 22.51 GB/s (256 MB x 20)
+[14:50:14] offload env: pageable H2D ceiling 23.59 GB/s (256 MB x 20)
+[14:50:14]   loading non-expert weights (attention/embeddings/router/norms/dense-mlp)...
+OFP_PEAK {"arm": "stock_full", "tokens": 512, "est": 8479600704, "peak": 8135948804, "oom": false}
+OFP_PEAK {"arm": "lm1", "tokens": 512, "est": 8479600704, "peak": 8008205400, "oom": false}
+OFP_PEAK {"arm": "lm4", "tokens": 512, "est": 8479600704, "peak": 8127824528, "oom": false}
+OFP_PEAK {"arm": "stock_full", "tokens": 1024, "est": 9669341248, "peak": 9328005196, "oom": false}
+OFP_PEAK {"arm": "lm1", "tokens": 1024, "est": 9669341248, "peak": 10248499204, "oom": false}
+OFP_PEAK {"arm": "lm4", "tokens": 1024, "est": 9669341248, "peak": 10248254764, "oom": false}
+OFP_PEAK {"arm": "stock_full", "tokens": 2048, "est": 8634396736, "peak": 8302787924, "oom": false}
+OFP_PEAK {"arm": "lm1", "tokens": 2048, "est": 8634396736, "peak": 8545424884, "oom": false}
+OFP_PEAK {"arm": "lm4", "tokens": 2048, "est": 8634396736, "peak": 9968019936, "oom": false}
+OFP_PEAK {"arm": "stock_full", "tokens": 4096, "est": 9665933376, "peak": 9067775632, "oom": false}
+OFP_PEAK {"arm": "lm1", "tokens": 4096, "est": 9665933376, "peak": 10631666676, "oom": false}
+OFP_PEAK {"arm": "lm4", "tokens": 4096, "est": 9665933376, "peak": 13567014528, "oom": false}
