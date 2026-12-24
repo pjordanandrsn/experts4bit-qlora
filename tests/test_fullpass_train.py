@@ -338,7 +338,7 @@ def test_the_base_digest_covers_every_weight_by_name_shape_type_and_bytes():
     json.dumps(got)
 
 
-@pytest.mark.parametrize("what", ["a value", "two values that keep both sums", "a shape", "a type", "a name", "a missing weight", "two weights swapped"])
+@pytest.mark.parametrize("what", ["a value", "two values that keep both sums", "two bytes swapped", "a shape", "a type", "a name", "a missing weight", "two weights swapped"])
 def test_any_other_base_has_another_digest(what):
     b = Base()
     was, k = b.read(), (1, "gate_up", 1)
@@ -351,6 +351,10 @@ def test_any_other_base_has_another_digest(what):
         x[0, 1] -= 2
         x[0, 2] += 1
         assert hp1_lib.slot_fingerprint(b.w[k]) == old
+    elif what == "two bytes swapped":
+        x = b.w[k].view(torch.uint8)
+        i = next(i for i in range(1, x.numel()) if x.flatten()[i] != x.flatten()[0])
+        x.view(-1)[[0, i]] = x.view(-1)[[i, 0]]
     elif what == "a shape":
         b.w[k] = b.w[k].reshape(6, 4)
     elif what == "a type":
