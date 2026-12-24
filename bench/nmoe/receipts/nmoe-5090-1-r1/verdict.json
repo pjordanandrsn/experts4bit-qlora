@@ -1,0 +1,142 @@
+{
+ "arms": {
+  "orig256": {
+   "allocated": 21745746944,
+   "api": {
+    "against_original": {
+     "gain": 0.0,
+     "se": 0.0
+    },
+    "invalid": 0.015,
+    "share": 0.69375,
+    "steps": 4504,
+    "wall_s": 753.2432300411165
+   },
+   "expert_bytes": 16617392960,
+   "peak": 30847836160,
+   "sql": {
+    "against_original": {
+     "gain": 0.0,
+     "se": 0.0
+    },
+    "invalid": 0.00375,
+    "share": 0.71,
+    "steps": 1756,
+    "wall_s": 306.98548914678395
+   },
+   "wall_s": 1262.5204747179523
+  },
+  "razor128": {
+   "allocated": 13300777984,
+   "api": {
+    "against_original": {
+     "gain": -0.02125,
+     "se": 0.010512430064324854
+    },
+    "invalid": 0.03625,
+    "share": 0.6725,
+    "steps": 4538,
+    "wall_s": 719.2317553283647
+   },
+   "expert_bytes": 8308738880,
+   "peak": 22402920960,
+   "sql": {
+    "against_original": {
+     "gain": -0.01375,
+     "se": 0.009263284105300798
+    },
+    "invalid": 0.00625,
+    "share": 0.69625,
+    "steps": 2090,
+    "wall_s": 328.86385119799525
+   },
+   "wall_s": 1067.719536850229
+  },
+  "rec128": {
+   "allocated": 13300777984,
+   "api": {
+    "against_original": {
+     "gain": -0.1275,
+     "se": 0.015369611859474108
+    },
+    "invalid": 0.1575,
+    "share": 0.56625,
+    "steps": 4768,
+    "wall_s": 770.3125387001783
+   },
+   "expert_bytes": 8308738880,
+   "peak": 22402920960,
+   "sql": {
+    "against_original": {
+     "gain": -0.42,
+     "se": 0.01875672595259032
+    },
+    "invalid": 0.48375,
+    "share": 0.29,
+    "steps": 1733,
+    "wall_s": 286.7123831678182
+   },
+   "wall_s": 1076.8478873223066
+  },
+  "rec256": {
+   "allocated": 21745746944,
+   "api": {
+    "against_original": {
+     "gain": 0.005,
+     "se": 0.008481371768992062
+    },
+    "invalid": 0.01625,
+    "share": 0.69875,
+    "steps": 4561,
+    "wall_s": 749.3741052662954
+   },
+   "expert_bytes": 16617392960,
+   "peak": 30847836160,
+   "sql": {
+    "against_original": {
+     "gain": 0.01375,
+     "se": 0.005711124499940197
+    },
+    "invalid": 0.005,
+    "share": 0.72375,
+    "steps": 1630,
+    "wall_s": 284.748603486456
+   },
+   "wall_s": 1070.0210812548175
+  }
+ },
+ "batch": 32,
+ "control_within_bar": true,
+ "launch": {
+  "gpu": "NVIDIA GeForce RTX 5090",
+  "gpu_bytes": 33670758400,
+  "head": "0831b72d71d9509921b23c93705fec606ed37091",
+  "main": "398b62bed9b8f26dc00672b09e94c5ce977a6ba4",
+  "prompts": {
+   "nested": "df200cc4b82ca526f89b48ac816112cbb01406fb4fbcae7dd22bfe412a633114",
+   "original": "df200cc4b82ca526f89b48ac816112cbb01406fb4fbcae7dd22bfe412a633114"
+  }
+ },
+ "lead_over_control": {
+  "gain": -0.25625,
+  "items": -410,
+  "se": 0.012428416748165564
+ },
+ "lost": {
+  "razor128": {
+   "api": 17,
+   "sql": 11
+  },
+  "rec128": {
+   "api": 102,
+   "sql": 336
+  }
+ },
+ "readable": {
+  "flips": 0.0078125,
+  "floor": 0.69375,
+  "ok": true
+ },
+ "schema": "sapi/1",
+ "verdict": "DROP_TRAILS"
+}
