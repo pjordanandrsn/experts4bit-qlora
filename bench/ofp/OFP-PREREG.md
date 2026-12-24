@@ -237,10 +237,13 @@ kernel can drop), so about 23 GB must stay in memory. Planned time about one hou
   file. The driver reads that tree in the checkout it launches from, and the box in the commit it installed; either refuses another
   one. transformers 5.18.0, bitsandbytes 0.50.2, torch 2.8.0+cu128. e4b's CI installs 0.51.0, and no committed receipt shows the
   premise's six test files on a card with 0.52.0: if one test fails or skips there, the box stops at 34, before the checkpoint.
-- **Which package this is about.** This lane changes no package file. It reads package tree `95f35d24`, which is on `main`; "`main`" in
-  this document means that tree. If `main`'s package changes before this pull request merges, the read stays about `95f35d24` and RESULTS
-  names both trees and lists those changes, saying which touch the measured path; nothing newer is claimed. Until the lane's last run, a
-  `main` with another package tree is not merged into its head, and a spare installs `95f35d24` too: the kit refuses any other.
+- **Which package this is about.** This lane follows the rule in AGENTS.md section 10 for a lane whose pull request changes no file under
+  `experts4bit_qlora/`. It reads one package tree, `95f35d24363353ac4e74d829f3c0d3f00df58cfd`, `main`'s own when this registration is
+  pushed; "`main`" in this document means that tree. Every box of the lane installs it, a spare included (the kit refuses any other), and
+  a `main` with another package tree is not merged into the lane's head before the last run. If `main`'s package changes before this pull
+  request merges, the read stays about the installed tree. RESULTS names both trees and lists the changes between them; a changed file
+  that the lane imports or runs touches the measured path unless RESULTS says why it does not. RESULTS and any claim row name the
+  installed tree and claim nothing about a newer one.
 - **One pull request:** this registration, the kit, the receipts and the results. The correction that a SHORT licenses is a second pull
   request with its own tests; comparing it with these peaks is "recomputed after the read" (above).
 - **Order on the box** (`ofp_run.sh`): refusals that need nothing installed; the install and its tripwire; the registered estimates
