@@ -46,6 +46,8 @@ three columns are the distance (KL, mean of the seeds) to the adapter served liv
 
 `merged_arena.write` warns when less than half of the change is left.
 
+Two ideas that do not fix the merge are measured in [`../rotation`](../rotation/README.md).
+
 ## Limits
 
 Only one real adapter was measured; the weaker rows are the same adapter scaled down, not lightly trained ones. No loss was read
