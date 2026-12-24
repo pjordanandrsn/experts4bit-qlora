@@ -1,0 +1,11 @@
+{
+ "blob_sha256": "fa66335993926512491baaa09edb69e6db6a319a22612caca1d0dd71220a4ef3",
+ "checked_at": "2026-12-24T14:34:07Z",
+ "commit": "727021eccc24e476488a92cdd801bf8789a64e59",
+ "package_tree": "95f35d24363353ac4e74d829f3c0d3f00df58cfd",
+ "path": "bench/ofp/OFP-PREREG.md",
+ "ref": "refs/heads/registration/ofp",
+ "repo": "experts4bit-qlora",
+ "schema": "registration-state/1",
+ "state": "pushed"
+}
