@@ -63,6 +63,51 @@ def test_q1_sustained(kw, verdict):
     assert v["q1_sustained"]["verdict"] == verdict and v["gate"]["S"] == "OK"         # read whole, whatever the verdict
 
 
+def shaped(f=None, clock=None, device=0, host=0):
+    """The registered run with step times ``f(cycle, position)``, a card clock ``clock(cycle)``, and memory grown by its last cycle."""
+    rec = long_record()
+    for r in rec["long"]:
+        c, pos = r["cycle"], r["pos"]
+        r["wall_s"] = (2.0 + pos / 5) * (f(c, pos) if f else 1.0)
+        if "gpu" in r:
+            r["gpu"]["sm_mhz"] = clock(c) if clock else 2500
+        if c == 29:
+            r["allocated_after"] += device
+            r["rss_anon_bytes"] += host
+    return rec
+
+
+@pytest.mark.parametrize("late,odd,mhz,verdict", [
+    (1.0199, 1, 2500, "HOLDS"), (1.0201, 1, 2500, "UNCLEAR"), (1.0499, 1, 2500, "UNCLEAR"), (1.0501, 1, 2500, "SLOWS"),
+    (1, 1.0199, 2500, "HOLDS"), (1, 1.0201, 2500, "UNTESTED"), (1, 0.9801, 2500, "HOLDS"), (1, 0.9799, 2500, "UNTESTED"),
+    (1.06, 1, 2376, "SLOWS"), (1.06, 1, 2374, "UNTESTED"), (1, 1, 2374, "HOLDS")])
+def test_q1_on_each_side_of_every_bound(late, odd, mhz, verdict):
+    """1.02 and 1.05 for the late block (cycles 21 to 29), 0.98 and 1.02 for the middle's odd cycles, 5 % for the clock."""
+    rec = shaped(lambda c, _: late if c > 20 else odd if c > 9 and c % 2 else 1, clock=lambda c: mhz if c > 20 else 2500)
+    assert R.q1_sustained(rec)["verdict"] == verdict
+
+
+@pytest.mark.parametrize("kw,memory", [
+    ({"device": 16 << 20}, "FLAT"), ({"device": (16 << 20) + 1}, "GROWS"), ({"host": 256 << 20}, "FLAT"), ({"host": (256 << 20) + 1}, "GROWS")])
+def test_q1_memory_on_each_side_of_its_bounds(kw, memory):
+    v = R.q1_sustained(shaped(**kw))
+    assert v["memory"] == memory and v["verdict"] == "HOLDS"
+
+
+def test_q1_is_the_ratio_the_plan_defines():
+    """Uneven steps, so that every median depends on its block: cycle 0 left out, blocks of 9, 11 and 9, and position by position."""
+    r, med = random.Random(5), lambda x: sorted(x)[len(x) // 2]          # 9 or 5 numbers: the middle one; 6 are averaged below
+    f = {(c, p): 1 + r.random() * (3 if c == 0 or p % 3 else 0.2) for c in range(30) for p in range(16)}
+    v = R.q1_sustained(shaped(lambda c, p: f[c, p]))
+
+    def over(late, early):
+        d = sorted(late(p) / early(p) for p in range(16))
+        return (d[7] + d[8]) / 2
+    even = lambda p: sum(sorted(f[c, p] for c in range(10, 21, 2))[2:4]) / 2  # noqa: E731
+    assert v["late_over_early"] == pytest.approx(over(lambda p: med([f[c, p] for c in range(21, 30)]), lambda p: med([f[c, p] for c in range(1, 10)])))
+    assert v["self_ratio"] == pytest.approx(over(lambda p: med([f[c, p] for c in range(11, 20, 2)]), even)) and v["cycles"] == 30
+
+
 def _cut(n):
     return lambda r: r.update(long=r["long"][:n])
 
@@ -587,6 +632,78 @@ def test_the_box_runs_the_registered_sizes():
     assert tuple(R.MB_ROWS * r for r in ofp_peak.ROW_TOKENS) == R.P_TOKENS and C.P.MB_ROWS == R.MB_ROWS
     assert R.P_ARMS == tuple(C.ARMS) and ofp_sustain.CYCLE == R.LONG_CYCLE
     assert f'"--steps", type=int, default={R.LONG_STEPS})' in long
+
+
+def test_what_a_step_reads(monkeypatch):
+    """The peak is reset before the wall and read after it, from the requested bytes; an update is made unless it is told not to."""
+    torch = pytest.importorskip("torch")
+    log, p = [], torch.ones(1, requires_grad=True)
+    note = lambda name, out=None: lambda *a, **k: (log.append(name), out)[1]  # noqa: E731
+    for k, v in {"is_available": True, "memory_stats": {"requested_bytes.all.peak": 1}, "max_memory_allocated": 2, "max_memory_reserved": 3,
+                 "memory_allocated": 4, "synchronize": None}.items():
+        monkeypatch.setattr(torch.cuda, k, lambda *a, v=v: v)
+    want = {"peak_requested": 1, "peak_alloc": 2, "peak_reserved": 3, "allocated_after": 4}
+    assert C.memory() == want
+    monkeypatch.setattr(C, "memory", note("read", want))
+    monkeypatch.setattr(C.B, "_sync", note("sync"))
+    monkeypatch.setattr(torch.cuda, "reset_peak_memory_stats", note("reset"))       # through BIX's own _reset_peak
+    monkeypatch.setattr(C.B, "staging_record", dict)
+    opt = type("Opt", (), {"zero_grad": note("zero"), "step": note("update")})()
+
+    def model(**_):
+        log.append("forward")
+        return type("Out", (), {"loss": (p * 2).sum()})()
+    batches = [{"labels": torch.ones(1, 4, dtype=torch.long)}] * 2
+    for update in (True, False):
+        log.clear()
+        rec = C.step(model, batches, "stock_full", [], opt, **({} if update else {"update": False}))
+        assert log == ["reset", "sync", "zero", "forward", "forward", *["update"] * update, "sync", "read"] and rec["peak_requested"] == 1
+
+
+def test_what_happens_between_cells(monkeypatch, tmp_path):
+    """Part P's own loop on a made-up card: each cell begins with every layer evicted, garbage collected and the cache returned, and is
+    one updating step; an out-of-memory error is kept whole and ends the run."""
+    torch = pytest.importorskip("torch")
+    transformers = pytest.importorskip("transformers")
+    import ofp_peak
+
+    from experts4bit_qlora.arch import topology
+    log, cells = [], [(a, t) for t in R.P_TOKENS for a in R.P_ARMS]
+    note = lambda name, out=None: lambda *a, **k: (log.append(name), out)[1]  # noqa: E731
+    for k, v in {"is_available": True, "get_device_capability": (12, 0), "get_device_name": "made up", "memory_allocated": 7 * GB, "synchronize": None,
+                 "get_device_properties": type("P", (), {"total_memory": 32 * GB})}.items():
+        monkeypatch.setattr(torch.cuda, k, lambda *a, v=v: v)
+    monkeypatch.setattr(torch.cuda, "empty_cache", note("empty"))
+    monkeypatch.setattr(C.gc, "collect", note("collect"))
+    monkeypatch.setattr(transformers.AutoConfig, "from_pretrained", lambda *_: None)
+    monkeypatch.setattr(topology, "describe_moe", lambda *_: None)
+    handles = [type("H", (), {"evict": note(f"evict{i}")})() for i in range(2)]
+    model = type("M", (), {"parameters": lambda self: []})()
+    row = ([1, 2, 3], [1, 2, 3])
+    for k, v in {"read_rows": ([row], "sha"), "load_offloaded": (None, 0, model, handles), "optimizer": None}.items():
+        monkeypatch.setattr(C, k, lambda *a, v=v: v)
+    monkeypatch.setattr(C.P, "encode", lambda tok, ex: ex)
+    monkeypatch.setattr(C.P, "pad", lambda mb, *_: {"tokens": C.tokens_of([mb])[0]})
+    monkeypatch.setattr(ofp_peak, "predict", lambda topo, tokens, arm, **kw: R.frozen(arm, tokens))
+    whole = OURS.replace("Including", "Process 77 has 1.00 MiB memory in use. Including")
+
+    def step(model, batches, arm, handles, opt, update=True):
+        t = batches[0]["tokens"]
+        log.append((arm, t, len(batches), update))
+        if (arm, t) == ("lm1", 4096):
+            raise torch.cuda.OutOfMemoryError(whole)
+        return {**counters(arm), **dict(zip(("peak_requested", "peak_alloc", "peak_reserved"), (GB, GB, GB)))}
+    monkeypatch.setattr(C, "step", step)
+    for k in [k for k in os.environ if k.startswith(("E4B_", "GNF4_", "NF4_QLORA_"))]:
+        monkeypatch.delenv(k)
+    assert ofp_peak.main(["--model", "x", "--data", "x", "--outdir", str(tmp_path)]) == 0
+    first = [(a, 512, 4, True) for a in R.P_ARMS]
+    ready = ["evict0", "evict1", "collect", "empty"]
+    assert log == first + [x for a, t in cells[:-1] for x in (*ready, (a, t, 4, True))]
+    rec = json.loads((tmp_path / "peak.json").read_text())
+    assert [(c["arm"], c["tokens"]) for c in rec["cells"]] == cells and rec["cells"][0]["allocated_before"] == 7 * GB
+    assert rec["cells"][-2]["oom"] == whole and "skipped" in rec["cells"][-1] and p_gate(rec) == "OK"
+    assert verdicts(rec) == dict.fromkeys(ALL, "SHORT")
 
 
 def test_split_wall_and_packing():

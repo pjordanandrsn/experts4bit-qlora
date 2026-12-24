@@ -81,8 +81,8 @@ do not give, make the step unread.
 
 One process, one load. One step of each arm at the shortest length, with the optimizer, so its state, layer-major's two
 one-time guards and the lazy workspaces exist before any cell. Then, for 256, 512, 1,024 and 2,048 tokens a row (512 to 4,096 a
-micro-batch) in ascending order, and for each arm in the table's order: evict every layer, empty the allocator's cache, reset
-the peak counters, one step with its optimizer update. Rows are the data slice's encoded rows laid end to end and cut to exact
+micro-batch) in ascending order, and for each arm in the table's order: evict every layer, collect garbage, empty the allocator's
+cache, record the bytes still held (REPORTING), reset the peak counters, one step with its optimizer update. Rows are the data slice's encoded rows laid end to end and cut to exact
 length, so there is no padding, and part P repeats none; with the registered tokenizer each micro-batch holds at least 380
 supervised tokens. The estimate is computed before the step, for the card's compute capability and torch release.
 
@@ -124,12 +124,14 @@ There is no tolerance: requested bytes hold no rounding, and the estimate is doc
 
 **Two estimators, one set of peaks.** The same twelve peaks are compared with two tables, both fixed now:
 
-- **`main`'s, the primary one**: `shipped`, `terms` and `group` as the installed package prices them. The box computes this table itself.
-- **#2319's**: `shipped_2319`, `terms_2319` and `group_2319`, the same three as #2319's head `ab6e32a8` prices them. It counts one padded
-  gradient less, which 0.52.0 frees earlier in the expert backward. The box does not compute it; the reducer holds it.
+- **`main`'s, the primary one**: `shipped`, `terms` and `group`, from the installed package's estimator. The box computes this table itself.
+- **#2319's**: `shipped_2319`, `terms_2319` and `group_2319`, the same three from the estimator at #2319's head `ab6e32a8`. It counts one
+  padded gradient less, which 0.52.0 frees earlier in the expert backward. The box does not compute it; the reducer holds it.
 
-**The lane's answer to question 1 is the verdict on `main`'s `shipped`, and no other.** `terms` and `group` are candidates for a
-correction, and the three `_2319` verdicts say how #2319's price fares on the same peaks. Six verdicts are therefore not six chances:
+At either price only `shipped` is the package's own estimate; `terms` and `group` are this lane's candidates, built on it.
+
+**The lane's answer to question 1 is the verdict on `main`'s `shipped`, and no other.** `terms` and `group` say what a correction could
+start from, and the three `_2319` verdicts how #2319's price fares on the same peaks. Six verdicts are therefore not six chances:
 none of the other five can turn the primary one, stand in for it, or be reported without it.
 
 Estimates in GB, for compute capability 12.0, torch 2.8.0 and `CUBLAS_WORKSPACE_CONFIG=:4096:8`, computed on CPU. `ofp_reduce.py` holds
@@ -192,10 +194,10 @@ a Gated DeltaNet quantizes its input, else **BOUNDARY_EXISTS**; the shares are R
 
 | Verdict | Licenses | Does not license |
 |---|---|---|
-| P: `shipped` SHORT | a change that prices layer-major, and a claim row naming the short cells | any statement about other families, cards or adapter dtypes |
+| P: `shipped` SHORT | a change that prices the loop whose cells were short, and a claim row naming those cells | any statement about other families, cards or adapter dtypes |
 | P: `shipped` COVERS | saying so for these twelve cells | calling the estimate a bound elsewhere |
 | P: `terms` or `group` COVERS | that candidate as the starting point of the change | shipping it without its own tests |
-| P: both candidates SHORT | nothing but the residuals, as input to a new formula | either candidate |
+| P: `terms` or `group` SHORT | its residuals, as input to a new formula | that candidate; the other keeps its own row |
 | S: HOLDS | "no slowdown over 480 steps on this box" | longer runs, other hosts, the stock loop |
 | S: SLOWS | an issue, with the positions and the split | a cause |
 | S: UNCLEAR | the number, as a report | either word |
@@ -232,15 +234,22 @@ kernel can drop), so about 23 GB must stay in memory. Planned time about one hou
   readings are reported only.
 - **Commits.** `grouped-nf4-gemm` `5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d` (0.52.0, the release pip installs) and the head of
   `registration/ofp`, whose package tree is `main`'s at the base, `95f35d24363353ac4e74d829f3c0d3f00df58cfd`: this lane changes no package
-  file. transformers 5.18.0, bitsandbytes 0.50.2, torch 2.8.0+cu128. e4b's CI installs 0.51.0, and no committed receipt shows the
+  file. The driver reads that tree in the checkout it launches from, and the box in the commit it installed; either refuses another
+  one. transformers 5.18.0, bitsandbytes 0.50.2, torch 2.8.0+cu128. e4b's CI installs 0.51.0, and no committed receipt shows the
   premise's six test files on a card with 0.52.0: if one test fails or skips there, the box stops at 34, before the checkpoint.
+- **If something else merges first.** "`main`" in this document is that package tree, whatever merges later. The lane measures code that was
+  on `main` before it ran and changes none of it, so a later change to the package, #2319 among them, does not void a run: the verdicts stay
+  verdicts about this tree. (The rule that a run is void when its change merges with other package code is for a lane that measures its own
+  change.) Until the lane's last run, a `main` whose package tree differs is not merged into its head, and a spare installs the same tree.
+  The correction that a SHORT licenses is written after the read, is not what the box installed, and rests on its own tests; comparing it
+  with these peaks is "recomputed after the read" (above).
 - **Order on the box** (`ofp_run.sh`): refusals that need nothing installed; the install and its tripwire; the registered estimates
-  (below); the premise (e4b's offload, hold, layer-major, prefetch and index-cache tests on this card, none failing and none
-  skipped); the checkpoint; part P and its reduction; part S and its reduction.
+  (below); the package tree; the premise (e4b's offload, hold, layer-major, prefetch and index-cache tests on this card, none failing
+  and none skipped); the checkpoint; part P and its reduction; part S and its reduction.
 - **The estimates are compared before the premise and the weights.** From the model's `config.json` alone, `ofp_peak.py`'s own
   estimate for this card and torch must equal `main`'s table in all twelve cells; otherwise the box stops at 33, since part P could not
   be whole. A package that prices them otherwise, #2319's among them, is stopped there. The reducer still compares what part P recorded.
-- **Exit codes:** 9 a lever, pin, credential, staged file, install or tripwire; 10 a dud box or the fetch; 13 disk; 15 card; 16 host
+- **Exit codes:** 9 a lever, pin, credential, staged file, install, tripwire or package tree; 10 a dud box or the fetch; 13 disk; 15 card; 16 host
   memory; 18 CUDA; 19 the data slice; 28 torch; 30 part P failed, void or not whole; 31 the same of part S; 32 the reducer; 33 the
   estimates; 34 the premise; 130 interrupted. None of them is a code `tc1_drive.sh` itself exits with.
 - **Launch**, from the lane's head, with the data slice (never committed; the box checks its sha256) at `$OFP_DATA/data.json`:

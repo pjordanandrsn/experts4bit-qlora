@@ -117,10 +117,7 @@ def main(argv=None):
                 cell["skipped"] = "after an out-of-memory error"
             else:
                 try:
-                    for h in handles:
-                        h.evict()
-                    if torch.cuda.is_available():
-                        torch.cuda.empty_cache()
+                    cell["allocated_before"] = C.clean(handles)
                     cell["measured"] = C.step(model, batches, arm, handles, opt)
                     cell["binding"] = C.binding_error(cell["measured"], not a.smoke)
                 except torch.cuda.OutOfMemoryError as e:

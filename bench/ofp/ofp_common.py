@@ -4,6 +4,7 @@ P140's fixture (bench/p140/p140_box.py) and BIX's device readers (bench/bix/bix_
 a training loop and its ``moe_group``; every lever stays at the shipped default, and ``refuse_levers`` stops a run that
 inherits one from its shell.
 """
+import gc
 import hashlib
 import json
 import os
@@ -104,6 +105,20 @@ def memory():
     s = torch.cuda.memory_stats()
     return {"peak_alloc": torch.cuda.max_memory_allocated(), "peak_requested": s.get("requested_bytes.all.peak"),
             "peak_reserved": torch.cuda.max_memory_reserved(), "allocated_after": torch.cuda.memory_allocated()}
+
+
+def clean(handles):
+    """Before a cell: every layer's experts off the device, garbage collected, the allocator's cache returned. What is still held then,
+    in bytes."""
+    import torch
+    for h in handles:
+        h.evict()
+    gc.collect()
+    if not torch.cuda.is_available():
+        return 0
+    B._sync()
+    torch.cuda.empty_cache()
+    return torch.cuda.memory_allocated()
 
 
 def step(model, batches, arm, handles, opt, update=True):

@@ -18,6 +18,7 @@ from test_ofp_kit import OURS, as_arm, long_record, peak_record, tiny  # noqa: E
 RUN = open(os.path.join(OFP, "ofp_run.sh")).read()
 DRIVE = open(os.path.join(OFP, "ofp_drive.sh")).read()
 PIN = re.search(r"^GNF4_PIN=([0-9a-f]{40})", RUN, re.M).group(1)
+TREE = re.search(r"^PKG_TREE=([0-9a-f]{40}) ", RUN, re.M).group(1)
 NONCE = "ab" * 32
 CARD = "ok torch=2.8.0+cu128 cc=12.0 name=NVIDIA_GeForce_RTX_5090"
 CONFIG = os.path.join(ROOT, "tests", "fixtures", "topology_controls", "qwen3-30b-a3b")      # the pinned revision's own config.json
@@ -106,11 +107,11 @@ def sandbox(tmp, *, data="[]", registered=None, mem_kb=100 << 20, cgroup="max", 
         if f not in omit:
             (w / f).write_text(data if f == "data.json" else open(src).read())
     f = {"probe": CARD, "trip_rc": 0, "pip_rc": 0, "premise": "240 passed, 3 warnings in 61.20s (0:01:01)", "premise_rc": 0,
-         "snap": str(tmp), "cfg": CONFIG, "estimates": 0, "clone_rc": 0, "extra": {}, "hang": [], "dress": [],
+         "snap": str(tmp), "cfg": CONFIG, "estimates": 0, "clone_rc": 0, "tree": TREE, "extra": {}, "hang": [], "dress": [],
          "canned": {"ofp_peak.py": [0, "peak.json", peak_record()], "ofp_sustain.py": [0, "sustain.json", long_record()]}, **fakes}
     (tmp / "fakes.json").write_text(json.dumps(f))
     tools = {"python": PYTHON.format(exe=sys.executable, fakes=str(tmp / "fakes.json"), calls=str(tmp / "calls")),
-             "pip": "#!/bin/sh\necho torch==2.8.0\n", "git": f"#!/bin/sh\n[ \"$1\" = clone ] && mkdir -p {root}/ofp-e4bsrc\nexit {f['clone_rc']}\n",
+             "pip": "#!/bin/sh\necho torch==2.8.0\n", "git": f"#!/bin/sh\n[ \"$1\" = clone ] && mkdir -p {root}/ofp-e4bsrc\n[ \"$2 $3 $4\" = '{root}/ofp-e4bsrc rev-parse HEAD:experts4bit_qlora' ] && echo '{f['tree']}'\nexit {f['clone_rc']}\n",
              "df": f"#!/bin/sh\necho Avail\necho ' {disk}G'\n", "nvidia-smi": "#!/bin/sh\necho stand-in\n",
              "lscpu": "#!/bin/sh\necho 'Model name: stand-in'\n"}
     for name, body in tools.items():
@@ -159,10 +160,18 @@ def test_refusals_before_the_install(tmp_path, rc, kw):
 @pytest.mark.parametrize("rc,kw", [
     (9, {"pip_rc": 1}), (9, {"trip_rc": 1}), (9, {"clone_rc": 1}), (34, {"premise_rc": 1, "premise": "1 failed, 239 passed in 60s"}),
     (34, {"premise": "239 passed, 1 skipped in 60.00s"}), (34, {"premise": "no tests ran in 0.01s"}), (10, {"snap": "/nowhere/at/all"}),
-    (10, {"cfg": "/nowhere/at/all"}), (10, {"cfg": ""}), (33, {"estimates": 1})])
+    (10, {"cfg": "/nowhere/at/all"}), (10, {"cfg": ""}), (33, {"estimates": 1}), (9, {"tree": "3" * 40}), (9, {"tree": ""})])
 def test_refusals_before_a_measurement(tmp_path, rc, kw):
     got, _, calls, text = sandbox(tmp_path, **kw)
     assert got == rc and f"REFUSED rc={rc}" in text and "ofp_peak.py" not in calls
+    if "tree" in kw:                                            # another package, even one priced alike: before the premise and the weights
+        assert "the package tree is" in text and "-m pytest" not in calls and calls.count("snapshot_download") == 1
+
+
+def test_the_registered_package_tree():
+    """The plan, the box and the driver mean one tree; the driver reads the box script's."""
+    text = open(os.path.join(OFP, "OFP-PREREG.md")).read()
+    assert re.findall(r"`([0-9a-f]{40})`: this lane changes no package", text) == [TREE] and "PKG_TREE" in DRIVE and TREE not in DRIVE
 
 
 @pytest.mark.parametrize("change,ok", [((), True), ([(" CUBLAS_WORKSPACE_CONFIG=:4096:8\n", " CUBLAS_WORKSPACE_CONFIG=\n")], False), (None, False)])
@@ -318,15 +327,22 @@ def test_driver_registers_every_box_code(tmp_path):
         (repo / d).mkdir(parents=True)
     (repo / "bench/ofp/ofp_drive.sh").write_text(DRIVE)
     (repo / "bench/common/drive_tail.sh").write_text(open(os.path.join(ROOT, "bench/common/drive_tail.sh")).read())
-    out = tmp_path / "run" / "tc1"
+    (repo / "bench/ofp/ofp_run.sh").write_text(RUN)
+    out, bin_ = tmp_path / "run" / "tc1", tmp_path / "bin"
     out.mkdir(parents=True)
+    bin_.mkdir()
     (out / "TC1_RUN_NONCE").write_text(NONCE)
 
-    def drive(tc1_rc, box_rc, token="/dev/null"):
+    def drive(tc1_rc, box_rc, token="/dev/null", tree=TREE):
+        (bin_ / "git").write_text(f"#!/bin/sh\n[ \"$*\" = '-C {repo} rev-parse HEAD:experts4bit_qlora' ] && echo '{tree}'\n")
+        (bin_ / "git").chmod(0o755)
         (repo / "bench/tc1/tc1_drive.sh").write_text(f"exit {tc1_rc}\n")
         (out / f"TC1_EXIT_CODE.{NONCE}").write_text(str(box_rc))
         return subprocess.run(["bash", str(repo / "bench/ofp/ofp_drive.sh")], capture_output=True, text=True, env={
-            "PATH": os.environ["PATH"], "E4B_RENT_RUN_DIR": str(tmp_path / "run"), "HF_TOKEN_FILE": token}).returncode
+            "PATH": f"{bin_}{os.pathsep}{os.environ['PATH']}", "E4B_RENT_RUN_DIR": str(tmp_path / "run"), "HF_TOKEN_FILE": token}).returncode
     assert [drive(26, c) for c in sorted(codes)] == sorted(codes)
     assert drive(26, 77) == 26 and drive(0, 0) == 0 and drive(23, 0) == 23 and drive(0, 0, token="/x/token") == 78
+    assert drive(0, 0, tree="3" * 40) == 78 == drive(0, 0, tree="")
+    (repo / "bench/ofp/ofp_run.sh").write_text("")               # nothing registered never equals nothing read
+    assert drive(0, 0, tree="") == 78
     assert signal.SIGTERM and "finish 130" in RUN

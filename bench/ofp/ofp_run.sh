@@ -3,7 +3,7 @@
 # speaks that driver's contract: the nonce handshake, summary.txt one line a finished phase, and TC1_EXIT_CODE.<nonce> /
 # TC1_SUCCESS.<nonce> / TP_DONE.<nonce> at the end, a refusal included. After BIX's runner (bench/bix/bix_run.sh).
 # Part P (ofp_peak.py) runs first and is reduced at once; part S (ofp_sustain.py) starts only when P was read whole and is not void.
-# Codes: 9 a lever, a pin, a credential, a missing file, the install or the tripwire; 10 a dud box or the fetch; 13 disk; 15 card;
+# Codes: 9 a lever, a pin, a credential, a missing file, the install, the tripwire or another package tree; 10 a dud box or the fetch; 13 disk; 15 card;
 # 16 host RAM; 18 CUDA unusable; 19 the data slice; 28 torch; 30 part P failed, void or not whole; 31 the same of part S;
 # 32 the reducer; 33 the estimates are not the registered ones; 34 the premise; 130 interrupted. None is a code tc1_drive.sh itself exits with (20 to 26, 78).
 # Nothing here creates, destroys or approves compute.
@@ -22,6 +22,7 @@ lim(){ local n=$1 left=$((BUDGET_S - SECONDS)); shift; [ "$left" -ge "$n" ] || n
 : > summary.txt; mkdir -p logs
 export E4B_SHA=${E4B_SHA:?} GNF4_SHA=${GNF4_SHA:?}
 GNF4_PIN=5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d                    # grouped-nf4-gemm 0.52.0, the release pip installs
+PKG_TREE=95f35d24363353ac4e74d829f3c0d3f00df58cfd                    # experts4bit_qlora/ at the plan's base: what it calls main
 TORCH_WANT=2.8.0+cu128
 QWEN=Qwen/Qwen3-30B-A3B; QWEN_REV=ad44e777bcd18fa416d9da3bd8f70d33ebb85d39
 DATA_SHA=68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5
@@ -110,6 +111,8 @@ rc=$?; tail -1 logs/estimates.log | cut -c1-300 | tee -a summary.txt
 # ---- the premise, on this card, before the checkpoint: the offload, hold, layer-major, prefetch and index-cache tests, none skipped
 lim 180 git clone -q https://github.com/pjordanandrsn/experts4bit-qlora.git "$SRC" > logs/clone.log 2>&1 \
   && lim 60 git -C "$SRC" checkout -q "$E4B_SHA" || refuse 9 "clone failed (the premise's tests)"
+got=$(lim 60 git -C "$SRC" rev-parse HEAD:experts4bit_qlora 2>> logs/clone.log)      # the installed commit's: the tripwire read that it is E4B_SHA
+[ "$got" = "$PKG_TREE" ] || refuse 9 "the package tree is ${got:-unread}, registered $PKG_TREE"
 (cd "$SRC" && lim 900 python -m pytest $PREMISE -q -rs -p no:cacheprovider) > logs/premise.log 2>&1
 rc=$?; last=$(tail -1 logs/premise.log); echo "premise rc=$rc: $last" | tee -a summary.txt
 { [ "$rc" = 0 ] && echo "$last" | grep -Eq "^=* ?[1-9][0-9]* passed(, [0-9]+ warnings?)? in "; } || refuse 34 "premise: $last"
