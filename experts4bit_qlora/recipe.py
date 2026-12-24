@@ -218,6 +218,25 @@ def grouped_nf4_bucketed(*, top_k: int, tokens: int) -> bool:
     return tokens * top_k >= GNF4_PAD_BUCKETS_MIN_ROWS
 
 
+def kept_moe_layer_bytes(*, hidden: int, first_out: int, intermediate: int, n_experts: int, top_k: int, tokens: int,
+                         r: int, adapter_dtype: str) -> int:
+    """What one layer whose MoE activations are kept (``keep_moe_layers``) holds from its forward to its backward, with
+    ``NF4_QLORA_COMPACT_DELTA=1``. Tensor by tensor from lane TPEAK's list for ``keep8`` (bench/tpeak/RESULTS-tpeak.md), for the
+    ``tokens x top_k`` routed rows:
+
+    * bf16, per routed row: the gathered input (``hidden``), both projections' outputs (``first_out`` and ``hidden``), and the
+      activation's own (``first_out``: for a gated expert the activated half and its product with the other half);
+    * two of the layer's hidden states (``tokens x hidden``, bf16) and its router's fp32 probabilities (``tokens x n_experts``);
+    * 40 B of indices and routing weights per routed row;
+    * ``A x`` of both adapters over the padded rows, at the bound for the single block without its fp32 ladder, which the
+      compact form does not take."""
+    rows = tokens * top_k
+    padded, _ = grouped_nf4_padded_rows_bound(n_experts=n_experts, top_k=top_k, tokens=tokens, hidden=hidden, first_out=first_out,
+                                              intermediate=intermediate, adapter_dtype="bf16")
+    return (rows * (2 * (2 * hidden + 2 * first_out) + 40) + tokens * (2 * hidden * 2 + n_experts * 4)
+            + 2 * padded * r * _ADAPTER_BYTES[adapter_dtype])
+
+
 def _compact_grad_released():
     """A kernel capability, plus the one release predating its marker."""
     from importlib import metadata
@@ -1025,9 +1044,10 @@ def estimate_qlora_footprint(topology, setup: QLoRASetup, *, tokens_per_microbat
                                if t is not None)
         if setup.train_experts:
             lora_numel += sum(p.numel() for n, p in lora.named_parameters() if "lora" in n)
-        first_out = _first_out(st)
-        keep_bytes_per_layer = max(keep_bytes_per_layer,
-                                   T * (topology.top_k or 0) * (first_out + st.intermediate + st.hidden) * 2)
+        if topology.top_k:
+            keep_bytes_per_layer = max(keep_bytes_per_layer, kept_moe_layer_bytes(
+                hidden=st.hidden, first_out=_first_out(st), intermediate=st.intermediate, n_experts=st.n_experts,
+                top_k=topology.top_k, tokens=T, r=setup.r if setup.train_experts else 0, adapter_dtype=setup.adapter_dtype))
     qdesc = f"{setup.quant_type}, blocksize {setup.blocksize}"
     if setup.expert_residency == "device":
         items.append(FootprintItem("frozen expert stacks", "device", slab, "derived",
@@ -1134,7 +1154,8 @@ def estimate_qlora_footprint(topology, setup: QLoRASetup, *, tokens_per_microbat
     if setup.keep_moe_layers:
         n_keep = min(setup.keep_moe_layers, len(topology.expert_stacks))
         items.append(FootprintItem("kept MoE activations", "device", n_keep * keep_bytes_per_layer, "heuristic",
-                                   f"{n_keep} layers x T x top_k x (first_out + I + H) bf16"))
+                                   f"{n_keep} layers x {keep_bytes_per_layer / 1e6:.1f} MB (kept_moe_layer_bytes), with "
+                                   "NF4_QLORA_COMPACT_DELTA=1; without it a layer holds its padded LoRA blocks as well"))
     # --- the held-out evaluation: a no-grad forward of one micro-batch with labels, after an optimizer step --------------
     # No gradients are live (zeroed to None after the step); everything else is. Its loss buffers can exceed the training
     # step's peak: on TC1's packed 4,096-token Qwen3-30B-A3B rows with stock evaluation they were the run peak.
