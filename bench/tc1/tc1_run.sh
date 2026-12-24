@@ -281,7 +281,7 @@ pos80_release_proof(){ local KIND=$1 PC rc
   return 0; }
 # TC1 amendment 85 -- the current releases of both frameworks, read again. Its pins, its gate and its rule are in pos85.py, staged beside
 # this script; the drive asked the same question before renting. A box that is not the kit's refuses here (rc 78), before any install.
-POS85_CLOCK_FLOOR=2700; POS85_STOCK_WATTS=575     # MHz and W: pos85.py's CLOCK_FLOOR and STOCK_WATTS
+POS85_CLOCK_FLOOR=2700; POS85_STOCK_WATTS=575; POS85_DRIVER_BELOW=615     # MHz, W and driver: pos85.py's CLOCK_FLOOR, STOCK_WATTS and DRIVER_BELOW
 case " $FAMILIES " in *" qwen3pos85 "*)
   why=$(python3 $W/pos85.py check-pins --families "$FAMILIES" --e4b-sha "$E4B_SHA" --gnf4-sha "$GNF4_SHA" --unsloth "${TC1_UNSLOTH_VERSION:-}" \
     --zoo "${TC1_UNSLOTH_ZOO_VERSION:-}" --e4b-env "${TC1_E4B_ENV:-}" --extra-env "${TC1_ARM_EXTRA_ENV:-}" --staged "$W" 2>&1) \
@@ -378,9 +378,13 @@ case " $FAMILIES " in *" qwen3pos80 "*)
   grep "^CARD_CLOCK " logs/card_clock_burn.log | tail -1 | tee -a summary.txt
   [ $crc -eq 0 ] || { say "BOX REFUSED: the card's loaded SM clock fails amendment 83's floor ($POS80_CLOCK_FLOOR MHz, no slowdown bit on any sample, Reliability on < 95 % of busy samples): $(tail -1 logs/card_clock_burn.log | cut -c1-300) (host floor)"; echo "BOX_REFUSED card_clock rc=$crc floor=$POS80_CLOCK_FLOOR (amendment 83)" >> summary.txt; finish 18; };;
 esac
-# TC1 amendment 85's host floors, at the same point: the single-thread floor, then card_clock_timed.py's screen (the enforced power limit is
-# at least the card's stock limit, and the burn clears the clock floor), else rc 18, a host floor.
+# TC1 amendment 85's host floors, at the same point: a driver below 615 (from there on the clock rule refuses a sound card, see pos85.py),
+# the single-thread floor, then card_clock_timed.py's screen (the enforced power limit is at least the card's stock limit, and the burn
+# clears the clock floor), else rc 18, a host floor.
 case " $FAMILIES " in *" qwen3pos85 "*)
+  DRV=$(nvidia-smi --query-gpu=driver_version --format=csv,noheader 2>/dev/null | head -1 | tr -d ' '); DRV_OK=0
+  case "${DRV%%.*}" in ''|*[!0-9]*) ;; *) [ "${DRV%%.*}" -ge "$POS85_DRIVER_BELOW" ] || DRV_OK=1;; esac
+  [ $DRV_OK = 1 ] || { say "BOX REFUSED: driver ${DRV:-unreadable} is not below $POS85_DRIVER_BELOW (host floor)"; echo "BOX_REFUSED driver=${DRV:-unreadable} below=$POS85_DRIVER_BELOW (amendment 85)" >> summary.txt; finish 18; }
   MOPS=$(single_thread_mops)
   echo "SINGLE_THREAD ${MOPS:-unreadable} Mops (median of 5; floor $POS77_MIN_MOPS; amendment 85)" | tee -a summary.txt
   python3 -c "import sys; sys.exit(0 if float(sys.argv[1]) >= float(sys.argv[2]) else 1)" "${MOPS:-0}" "$POS77_MIN_MOPS" 2>/dev/null \

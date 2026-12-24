@@ -182,7 +182,7 @@ def _box(d):
     (d / "summary.txt").write_text(
         K.pins_line() + "\nSINGLE_THREAD 29.36 Mops (median of 5; floor 15; amendment 85)\nCARD_CLOCK " + json.dumps(burn) +
         f"\nSOURCE_PROOF fastcheck OK {pins} pycache_prefix /tmp/tc1-pycache-aaaaaa\nSOURCE_PROOF binding OK {pins} pycache_prefix /tmp/tc1-pycache-bbbbbb\n"
-        "POS85_KNOB_ENV none\n")
+        "POS85_KNOB_ENV none\nDRIVER 595.99.02 cu130_ok=1\n")
     own = {"experts4bit-qlora": "experts4bit_qlora", "grouped-nf4-gemm": "nf4_qlora", "unsloth": "unsloth", "unsloth_zoo": "unsloth_zoo"}
     recs = [{"dist": k, "version": K.PINS[k], "url": url, "commit": commit, "source": "SOURCE equal", "source_equal": True, "first_diff": None,
              "imports": {own[k]: "/v"}, "pycache_prefix": "/tmp/tc1-pycache-bbbbbb", "pycache_fresh": True} for k, (url, commit) in K.SOURCE.items()]
@@ -972,7 +972,7 @@ def test_a_receipt_or_a_profile_under_another_arms_name_is_refused(run):
     assert any("did not finish" in w and "the receipt under this name is" in w for w in _score(run)["why"])
 
 
-@pytest.mark.parametrize("missing", ["POS85_PINS", "SOURCE_PROOF fastcheck", "SOURCE_PROOF binding", "POS85_KNOB_ENV", "CARD_CLOCK", "SINGLE_THREAD"])
+@pytest.mark.parametrize("missing", ["POS85_PINS", "SOURCE_PROOF fastcheck", "SOURCE_PROOF binding", "POS85_KNOB_ENV", "CARD_CLOCK", "SINGLE_THREAD", "DRIVER"])
 @pytest.mark.parametrize("how", ["absent", "twice"])
 def test_every_box_record_must_be_there_once(run, missing, how):
     p = run.dir / "summary.txt"
@@ -1293,21 +1293,26 @@ def test_the_box_refuses_every_wrong_pin_before_any_install(tmp_path):
 FLOORS = _cut("# TC1 amendment 85's host floors", "\nesac\n")
 
 
-@pytest.mark.parametrize("mops, burn, rc", [("29.36", 0, 0), ("12.00", 0, 18), ("", 0, 18), ("29.36", 18, 18), ("29.36", 142, 18)])
-def test_the_host_floors(tmp_path, mops, burn, rc):
+@pytest.mark.parametrize("driver, mops, burn, rc", [
+    ("595.99.02", "29.36", 0, 0), ("595.99.02", "12.00", 0, 18), ("595.99.02", "", 0, 18), ("595.99.02", "29.36", 18, 18), ("595.99.02", "29.36", 142, 18),
+    ("614.10", "29.36", 0, 0), ("615.71", "29.36", 0, 18), ("620.73", "29.36", 0, 18), ("", "29.36", 0, 18), ("[N/A]", "29.36", 0, 18)])
+def test_the_host_floors(tmp_path, driver, mops, burn, rc):
     w = _stage(tmp_path / "w")
     bin_ = tmp_path / "bin"
     bin_.mkdir()
     (bin_ / "python3").write_text(f"#!/usr/bin/env bash\ncase \"$*\" in *card_clock_timed.py*burn*) echo \"ARGS $*\" >> {tmp_path}/args; echo 'CARD_CLOCK {{}}'; exit {burn};; "
                                   f"*) exec {sys.executable} \"$@\";; esac\n")
     (bin_ / "python3").chmod(0o755)
-    consts = re.search(r"^POS85_CLOCK_FLOOR=\d+; POS85_STOCK_WATTS=\d+", RUN, re.M).group(0)
+    (bin_ / "nvidia-smi").write_text(f"#!/usr/bin/env bash\n[ \"$*\" = '--query-gpu=driver_version --format=csv,noheader' ] || exit 2\necho '{driver}'\n")
+    (bin_ / "nvidia-smi").chmod(0o755)
+    consts = re.search(r"^POS85_CLOCK_FLOOR=\d+; POS85_STOCK_WATTS=\d+; POS85_DRIVER_BELOW=\d+", RUN, re.M).group(0)
     p = _bash(f"export PATH={bin_}:$PATH\n{SAY}single_thread_mops(){{ echo '{mops}'; }}\nW={w}\nFAMILIES=qwen3pos85\nPOS77_MIN_MOPS=15\n{consts}\n{FLOORS}echo PASSED\n", w)
     summary = (w / "summary.txt").read_text()
     assert p.returncode == rc and ("PASSED" in p.stdout) is (rc == 0) and ("BOX_REFUSED" in summary) is (rc != 0), p.stdout + p.stderr
     args = (tmp_path / "args").read_text() if (tmp_path / "args").exists() else ""
-    assert ("--floor 2700 --stock-watts 575 --seconds 20" in args) is (mops == "29.36")
-    assert (K.CLOCK_FLOOR, K.STOCK_WATTS, K.MIN_MOPS) == (2700, 575, 15) and re.search(r"POS77_MIN_MOPS=15\b", RUN)
+    sound = driver in ("595.99.02", "614.10")
+    assert ("--floor 2700 --stock-watts 575 --seconds 20" in args) is (mops == "29.36" and sound) and ("BOX_REFUSED driver=" in summary) is not sound
+    assert (K.CLOCK_FLOOR, K.STOCK_WATTS, K.MIN_MOPS, K.DRIVER_BELOW) == (2700, 575, 15, 615) and "POS85_DRIVER_BELOW=615" in consts and re.search(r"POS77_MIN_MOPS=15\b", RUN)
 
 
 PROOF = _cut("pos85_source_proof(){", "\n  return 0; }\n")
@@ -1592,3 +1597,11 @@ def test_a_slow_host_in_the_records_is_a_box_failure(run):
     p = run.dir / "summary.txt"
     p.write_text(p.read_text().replace("SINGLE_THREAD 29.36 Mops", "SINGLE_THREAD 14.99 Mops"))
     assert any("single-thread speed" in w for w in _score(run)["why"])
+
+
+@pytest.mark.parametrize("line, ok", [("614.99.01 cu130_ok=1", True), ("615.00.01 cu130_ok=1", False), ("620.73 cu130_ok=1", False), (" cu130_ok=0", False), ("579.10 cu130_ok=0", False)])
+def test_the_driver_in_the_records_must_be_below_the_first_one_that_the_clock_rule_cannot_read(run, line, ok):
+    p = run.dir / "summary.txt"
+    p.write_text(p.read_text().replace("DRIVER 595.99.02 cu130_ok=1", "DRIVER " + line))
+    assert K.box_why(str(run.dir))[1] == ([] if ok else ["no single driver below 615 in summary.txt"])
+    assert re.search(r'^echo "DRIVER \$DRIVER cu130_ok=\$CU130_OK" \| tee -a summary.txt$', RUN, re.M)

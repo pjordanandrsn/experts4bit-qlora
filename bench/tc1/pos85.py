@@ -97,6 +97,7 @@ OWN_IMPORT = {"experts4bit-qlora": "experts4bit_qlora", "grouped-nf4-gemm": "nf4
 HARNESS_ENV = ("E4B_SHA", "E4B_VENV", "GNF4_SHA", "GNF4_SHA_B")
 PYCACHE_PREFIX = "/tmp/tc1-pycache-"
 CLOCK_FLOOR, STOCK_WATTS, MIN_MOPS = 2700, 575, 15
+DRIVER_BELOW = 615     # from 615 on, a card that is not held back by its power limit carries NVML's Reliability flag on every sample, whatever its clock, and the clock rule refuses that
 ARM_FILE, HARNESS_FILE = "tc1_trainer_arm.py", "tc1_arm.py"
 
 # -- the arms ------------------------------------------------------------------------------------------------------------------------
@@ -310,6 +311,9 @@ def box_why(d):
     m = re.match(r"(\d+(?:\.\d+)?) Mops", _one(lines, "SINGLE_THREAD ") or "")
     if not m or float(m.group(1)) < MIN_MOPS:
         bad.append(f"no single-thread speed of at least {MIN_MOPS} Mops")
+    m = re.match(r"(\d+)\.\S+ cu130_ok=1$", _one(lines, "DRIVER ") or "")
+    if not m or int(m.group(1)) >= DRIVER_BELOW:
+        bad.append(f"no single driver below {DRIVER_BELOW} in summary.txt")
     cpu = _as_dict(_json(os.path.join(d, "box.json"))).get("cpu")
     if not cpu:
         bad.append("no host CPU in box.json")
