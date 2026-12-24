@@ -1,0 +1,11 @@
+{
+ "blob_sha256": "bcb65fc6cc4021e3f45b4f57363aa902a4c6b9fd63805e752937ffb7359340c2",
+ "checked_at": "2026-12-24T13:28:37Z",
+ "commit": "69a88744f4fbf0ef9bc8dc700b15c35df7f4430a",
+ "package_tree": "c161040fff18edcb67432476d5b610216771c160",
+ "path": "bench/rsm/RSM-PREREG.md",
+ "ref": "refs/heads/registration/rsm",
+ "repo": "experts4bit-qlora",
+ "schema": "registration-state/1",
+ "state": "pushed"
+}
