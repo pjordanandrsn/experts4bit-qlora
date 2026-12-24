@@ -29,7 +29,9 @@ EACH SIDE AT ITS OWN PRECISION. ``--adapter-dtype native`` leaves the adapters a
 is loaded: Unsloth may mark its fp32 adapters there, and its trainer then turns them to bf16 when it builds the schedule and rounds their
 steps stochastically. So the types are read from the parameters themselves, before the first step and after the last one, experts and
 attention apart, together with the rounding that Unsloth's optimizer really carries (``adapter_precision``). Both sides start from the same
-values, which ``start_sha_as_bf16`` shows whatever type holds them.
+values, which ``start_sha_as_bf16`` shows whatever type holds them. THE TYPE A PRODUCT RUNS IN IS NOT READ, on either side: that needs an
+operation of ours inside the layers. What bears on it and can be read from outside is in the receipt: the loop's autocast
+(``loop.mixed_precision``) and torch's settings for fp32 products (``matmul_settings``). Nothing here sets either.
 
 ``tc1_arm.py`` keeps its bytes. Its loaders, its counters, its checks and its receipt fields are used from here.
 
@@ -88,6 +90,22 @@ def adapter_types(model):
             group = "experts" if "experts" in name else "attention" if attention else "other"
             out.setdefault(group, {})
             out[group][str(p.dtype)] = out[group].get(str(p.dtype), 0) + 1
+    return out
+
+
+#: torch's settings for products of fp32 numbers on the GPU
+MATMUL_SETTINGS = {"float32_matmul_precision": lambda: torch.get_float32_matmul_precision(), "cuda_fp32_precision": lambda: torch.backends.cuda.matmul.fp32_precision,
+                   "cuda_allow_tf32": lambda: torch.backends.cuda.matmul.allow_tf32}
+
+
+def matmul_settings():
+    """The settings above as this process has them now. They are read and never set. One that this torch lacks or refuses to read says so."""
+    out = {}
+    for name, read in MATMUL_SETTINGS.items():
+        try:
+            out[name] = _plain(read())
+        except Exception as e:                             # torch raises when two of its settings contradict each other
+            out[name] = f"unread: {type(e).__name__}"
     return out
 
 
@@ -231,7 +249,7 @@ class StepWatch:
         self.batches = [[]]                                # per step, per forward: references to the tensors the model was given
         self.prof, self.prof_wall, self.profile_summary = None, 0.0, None
         self.before, self.first_forward_s, self.t_open = None, None, None
-        self.precision = {}                                # the adapters before the first step and after the last
+        self.precision, self.matmul = {}, {}               # the adapters and torch's settings, before the first step and after the last
         self._handles = []
 
     def __enter__(self):
@@ -280,8 +298,9 @@ class StepWatch:
             self._edge(last=True)
     _stepped._unsloth_step_observer = True                 # it reads the learning rate and never a gradient (see the module's text)
 
-    def _read_precision(self):
-        return {**adapter_types(self.model), "rounding": self.state.rounding() if self.state is not None else None}
+    def _read_precision(self, when):
+        self.precision[when] = {**adapter_types(self.model), "rounding": self.state.rounding() if self.state is not None else None}
+        self.matmul[when] = matmul_settings()
 
     def _edge(self, last=False):
         """Close the step that ended, then open the next. What runs here between the two is in neither."""
@@ -306,12 +325,12 @@ class StepWatch:
                 print(f"    step {i}/{a.steps} {self.step_ms[-1]} ms forwards {len(self.batches[-1])}", flush=True)
         else:
             self.first_forward_s = round(now - self.t_open, 3)
-            self.precision["before_step_1"] = self._read_precision()      # the optimizer and the schedule exist, and no step is taken
+            self._read_precision("before_step_1")          # the optimizer and the schedule exist, and no step is taken
         self.pending = False
         T.arm_hook_call(self.hook, "step_edge", i)
         if last:
             self.closed = True
-            self.precision["after_the_last_step"] = self._read_precision()
+            self._read_precision("after_the_last_step")
             return
         if self.steps_done:
             self.batches.append([])
@@ -417,7 +436,8 @@ def train_plain(a, model, rows, pad_id, x):
         opt.zero_grad(set_to_none=True)
         losses.append(round(float(total), 5))
     return losses, {"loop": "plain", "optimizer_class": f"{type(opt).__module__}.{type(opt).__name__}", "max_grad_norm": MAX_GRAD_NORM,
-                    "loss": "sum over the step's trained tokens / their number", "batches": "right-padded to the longest row"}
+                    "loss": "sum over the step's trained tokens / their number", "batches": "right-padded to the longest row",
+                    "mixed_precision": "bf16" if a.autocast else "no"}
 
 
 # -- Unsloth: its own trainer --------------------------------------------------------------------------------------------------------
@@ -443,6 +463,7 @@ def train_unsloth(a, model, rows, pad_id, x):
     return losses, {"loop": "trainer", "trainer_class": f"{type(trainer).__module__}.{type(trainer).__name__}",
                     "asked": {k: v for k, v in asked.items() if k != "output_dir"},
                     "settings": {k: _plain(getattr(args, k)) for k in SETTINGS_KEPT if hasattr(args, k)},
+                    "mixed_precision": _plain(getattr(getattr(trainer, "accelerator", None), "mixed_precision", None)),       # what accelerate runs its forwards under
                     "callbacks": sorted(f"{type(c).__module__}.{type(c).__name__}" for c in trainer.callback_handler.callbacks),
                     "collator": f"{type(trainer.data_collator).__module__}.{type(trainer.data_collator).__name__}",
                     "optimizer_class": (lambda o: f"{type(o).__module__}.{type(o).__name__}")(getattr(trainer.optimizer, "optimizer", trainer.optimizer)),
@@ -644,7 +665,7 @@ def run(a, load_fn, train_fn=None, sampler=True):
         "framework": a.framework, "fam": a.fam, "model": a.model, "revision": a.revision, "arm": a.arm, "tag": a.tag, "status": "ok" if c1_ok else "c1_failed",
         "arm_file": arm_file(), "harness": T.HARNESS, "prereg": a.prereg, "note": getattr(a, "note", None), "env": env,
         "model_type": x.get("model_type"), "n_layers": x.get("n_layers"), "weights_commit": x.get("weights_commit"), "snapshot_dir": x.get("snapshot_dir"),
-        # the recipe
+        # the recipe. ``autocast`` is our own option: e4b's loop and both sides' held-out rows. Unsloth's trainer has its own, in ``loop``
         "steps": a.steps, "seq": a.seq, "accum": a.accum, "micro_batch": int(a.micro_batch), "autocast": bool(a.autocast), "r": a.r, "alpha": a.alpha, "lr": a.lr,
         "seed": a.seed, "offload": bool(a.offload), "grad_ckpt": x["ckpt_mode"], "attn_4bit": bool(a.attn_4bit),
         "optimizer": f"{a.optim}(lr={a.lr}, weight_decay={a.weight_decay}) schedule={a.lr_schedule} warmup_steps={a.warmup_steps}", "template": tk.get("template"),
@@ -658,7 +679,7 @@ def run(a, load_fn, train_fn=None, sampler=True):
         # the start: the adapters and the frozen weights
         "adapter_dtype": a.adapter_dtype, "lora_init": a.lora_init, "matched_init": matched, "matched_init_sha": slots_sha["sha"],
         "matched_init_sha_slots": slots_sha["n_slots"], "matched_init_sha_unmapped": slots_sha["n_unmapped"], "init_sha": init_sha, "lora_cast_to_fp32": cast,
-        "start_sha_as_bf16": start_sha, "adapter_precision": watch.precision,
+        "start_sha_as_bf16": start_sha, "adapter_precision": watch.precision, "matmul_settings": watch.matmul,
         "adapter_dtypes_before": dtypes_before, "adapter_dtypes_after": dtypes_after, "trainable_params": n_trainable, "trainable_tensors": len(tr),
         "trainable_by_group": groups, "expect_trainable": a.expect_trainable, "trainable_mismatch": mismatch, "frozen_base_probe": probe, "census": census,
         "n_patched": x["n_patched"], "enable_reason": x["reason"], "n_attn4": x["n_attn4"], "structural_expected_n_attn4": x.get("structural_expected_n_attn4"),

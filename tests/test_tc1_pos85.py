@@ -88,6 +88,7 @@ def _sync(fam_arm, r, prof):
 
 
 BF16, FP32 = "torch.bfloat16", "torch.float32"
+SETTINGS = {"float32_matmul_precision": "highest", "cuda_fp32_precision": "none", "cuda_allow_tf32": False}
 START = "ab" * 32
 
 
@@ -112,7 +113,8 @@ def _new_fields(side, r, *, keep, graphs):
            "trained_tokens_per_step": [sum(s) - 8 for s in PACKED], "packed_forwards_per_step": [0 if side == "e4b" else 4] * 60, "wrong_batches": [], "n_wrong_batches": 0,
            "start_sha_as_bf16": START, "adapter_precision": _trained_in(BF16, FP32, None) if side == "e4b" else _trained_in(BF16, BF16), "adapter_dtype": "native",
            "adapter_dtypes_after": {BF16: 192, FP32: 384} if side == "e4b" else {FP32: 576}, "matched_init_sha": ("e" if side == "e4b" else "f") * 64,
-           "other_optimizer_steps": 0, "layers_kept_per_forward": None, "unsloth_state": None, "loop": {"loop": "plain"}, "peak_is_from_training": True, "counter_note": None}
+           "matmul_settings": {k: dict(SETTINGS) for k in ("before_step_1", "after_the_last_step")},
+           "other_optimizer_steps": 0, "layers_kept_per_forward": None, "unsloth_state": None, "loop": {"loop": "plain", "mixed_precision": "no"}, "peak_is_from_training": True, "counter_note": None}
     if side == "unsloth":
         kept = [[0] * 4] + [[22] * 4 for _ in range(59)] if keep else [[0] * 4 for _ in range(60)]
         if keep:
@@ -120,7 +122,7 @@ def _new_fields(side, r, *, keep, graphs):
         steps = [{"cache_hits": 90 * i, "cache_misses": 10 * i, "cache_held": 30, "cache_foreign_off": 0, "graphs": "probe" if i < 3 else graphs, "foreign_step_hooks": []} for i in range(60)]
         new.update(layers_kept_per_forward=kept, counter_note="not counted", moe_backend_selected="grouped_mm",
                    unsloth_state={"layers_retry_rule": True, "weight_cache": {"hits": 90 * 59}, "clip_folding": {"deferred": 60, "folded": 60}, "block_graphs": {"phase": graphs, "why": WHY_OFF if graphs == "off" else None}, "packed_rows": "as_is", "steps": steps},
-                   loop={"loop": "trainer", "trainer_class": "unsloth.trainer.SFTTrainer", "callbacks": ["transformers.trainer_callback.DefaultFlowCallback", "unsloth.x.Y"]},
+                   loop={"loop": "trainer", "mixed_precision": "bf16", "trainer_class": "unsloth.trainer.SFTTrainer", "callbacks": ["transformers.trainer_callback.DefaultFlowCallback", "unsloth.x.Y"]},
                    kernel_counter_key=None, kernel_calls_per_step=None, kernel_calls_per_step_min=None, kernel_calls_all=None)
     return new
 
@@ -1170,6 +1172,41 @@ def test_a_draw_in_which_a_memory_feature_did_nothing_is_valid_and_the_page_says
     assert "| yes | - | 1.3303 | 0 | 1,152 | 0% | 0% | off |" in next(ln for ln in text.splitlines() if ln.startswith("| unsloth/ckpt_unsloth_m_fv | timed |"))
 
 
+HAS = "float32_matmul_precision highest, cuda_fp32_precision none, cuda_allow_tf32 False"
+
+
+def test_the_page_names_the_kernels_and_settings_of_products_and_what_they_do_not_say(run):
+    text = _render(run).splitlines()
+    for (side, tag), cast in zip(JUDGED, ["no" if side == "e4b" else "bf16" for side, _ in JUDGED]):
+        assert f"- {side}/{tag}: autocast {cast}; {HAS}" in text
+    ours, theirs = (next(ln for ln in text if ln.startswith(f"- {'/'.join(key)}: `")) for key in (EP, UP))
+    assert "`_gemm_nf4_grouped` " in ours and "simt_sgemm_64x64_8x5_tn_align1>` " in ours and "tensorop_bf16_s16816gemm" in ours
+    assert "`_grouped_gemm_kernel` " in theirs and "tensorop_bf16_s16816gemm" in theirs and "sgemm_" not in theirs
+    assert sum(ln.startswith(f"- {'/'.join(key)}: `") for ln in text for key in JUDGED) == 4                    # the profiled draws alone
+    last = next(ln for ln in text if ln.startswith("**This run does not read the type in which either side multiplies its adapters, and with one exception it is unknown.**"))
+    assert "takes bf16 or fp16 operands only" in last and "however they are stored" in last
+
+
+def test_a_kernels_launches_are_the_profiles_own(arms):
+    r, prof = arms[EP]
+    names = re.findall(r"`([^`]+)` ([\d,]+)", K._product_kernels(T, dict(r, _profile_file=prof)))
+    rows = [x for x in prof["top_device"] if re.search("gemm|gemv|grouped|matmul", x["name"], re.I)]
+    assert sum(int(n.replace(",", "")) for _, n in names) == sum(x["count"] for x in rows) > 0
+    assert len({k for k, _ in names}) == len(names) and all(any(x["name"].startswith(k) for x in rows) for k, _ in names)
+
+
+@pytest.mark.parametrize("fn, said", [
+    (lambda r, p: r.update(matmul_settings=None), "autocast no; unread"), (lambda r, p: r["loop"].pop("mixed_precision"), f"autocast unread; {HAS}"),
+    (lambda r, p: r["matmul_settings"]["after_the_last_step"].update(cuda_allow_tf32=True), f"autocast no; {HAS} before step 1, {HAS[:-5]}True after the last step")],
+    ids=["no settings", "no autocast", "changed on the way"])
+def test_the_settings_of_products_are_reported_and_never_judged(run, fn, said):
+    before = _score(run)
+    run.edit(ED, fn)
+    after = _score(run)
+    assert (after["verdict"], after["measures"], after["headline"]) == (before["verdict"], before["measures"], before["headline"]) and after["verdict"] == "READ", after["why"]
+    assert f"- {'/'.join(ED)}: {said}" in _render(run).splitlines()
+
+
 def test_an_optimizer_hook_of_a_library_is_no_fault_of_the_arm(run):
     run.edit(UV, lambda r, p: [x["foreign_step_hooks"].append("accelerate.x.hook") for x in r["unsloth_state"]["steps"]])
     assert _score(run)["verdict"] == "READ"
@@ -1572,6 +1609,12 @@ def test_the_amendments_text_carries_the_codes_own_numbers():
                  "`_grouped_wgrad_kernel` | 4P | 768 |", *("`%s`" % v for v in ("NOT_READ", "STATES_DIFFER", "QUALITY_DIFFERS", "WALL_ONLY", "READ"))):
         assert want in TEXT, want
     assert (K.STEPS, K.STEADY, K.WINDOW, K.HEAVY_WINDOW, K.SLOT_CAP, K.HELDOUT_MAX, K.BAR) == (60, 10, (3, 27), (1, 26), 1024, 0.01, 0.05)
+
+
+def test_the_amendments_text_is_whole():
+    assert re.findall(r"(?m)^#### (.*)$", TEXT) == ["How each side trains", "The box", "The versions", "What must be on in Unsloth's draws", "Unsloth's kernel launches", "The card and the gate", "The rule",
+                                                   "Predictions", "What gets published", "Running it"]
+    assert TEXT.rstrip().endswith("with the new fields written in.")
 
 
 def test_every_commit_stands_beside_its_own_package_and_version_in_the_text():

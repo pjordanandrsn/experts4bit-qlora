@@ -481,6 +481,44 @@ def test_each_side_keeps_the_types_it_was_loaded_with_unless_its_own_code_change
     assert run(R, tmp_path, "e4b", half, adapter_dtype="native", lora_init="matched:3408")["start_sha_as_bf16"] != ours["start_sha_as_bf16"]
 
 
+def torch_has():
+    m = torch.backends.cuda.matmul
+    return {"float32_matmul_precision": torch.get_float32_matmul_precision(), "cuda_fp32_precision": m.fp32_precision, "cuda_allow_tf32": m.allow_tf32}
+
+
+@pytest.mark.parametrize("side", ["e4b", "unsloth"])
+def test_torchs_settings_for_products_are_read_at_both_ends_and_left_alone(R, tmp_path, side):
+    """A library that changes them while it trains shows in the second reading."""
+    start = torch_has()
+
+    def alter(model):
+        model.register_forward_pre_hook(lambda module, args: torch.set_float32_matmul_precision("medium") if module.training else None)
+    try:
+        assert run(R, tmp_path, side)["matmul_settings"] == {"before_step_1": start, "after_the_last_step": start} and torch_has() == start
+        seen = run(R, tmp_path, side, alter)["matmul_settings"]
+        assert seen == {"before_step_1": start, "after_the_last_step": torch_has()} and seen["after_the_last_step"]["float32_matmul_precision"] == "medium"
+    finally:
+        torch.set_float32_matmul_precision(start["float32_matmul_precision"])
+        torch.backends.cuda.matmul.fp32_precision = start["cuda_fp32_precision"]
+
+
+def test_a_setting_that_torch_will_not_read_says_so_and_stops_nothing(R, monkeypatch):
+    def refuses():
+        raise RuntimeError("mixed")
+    monkeypatch.setattr(torch, "get_float32_matmul_precision", refuses)
+    seen = R.matmul_settings()
+    assert seen.pop("float32_matmul_precision") == "unread: RuntimeError" and seen == {k: v for k, v in zip(("cuda_fp32_precision", "cuda_allow_tf32"), ("none", False))}
+
+
+def test_the_autocast_of_each_loop_is_in_the_receipt(R, tmp_path, monkeypatch):
+    """Ours is our own option. Unsloth's trainer decides for itself, so its is what accelerate runs its forwards under."""
+    accelerate = pytest.importorskip("accelerate")
+    assert run(R, tmp_path, "e4b")["loop"]["mixed_precision"] == "no" == run(R, tmp_path, "unsloth")["loop"]["mixed_precision"]
+    assert run(R, tmp_path, "e4b", autocast=1)["loop"]["mixed_precision"] == "bf16"
+    monkeypatch.setattr(accelerate.Accelerator, "mixed_precision", property(lambda self: "bf16"))
+    assert run(R, tmp_path, "unsloth")["loop"]["mixed_precision"] == "bf16"
+
+
 def test_reading_the_types_falls_into_no_step(R, tmp_path, monkeypatch):
     seen, real = [], R.adapter_types
     monkeypatch.setattr(R, "adapter_types", lambda model: (seen.append(1), __import__("time").sleep(0.4), real(model))[2])

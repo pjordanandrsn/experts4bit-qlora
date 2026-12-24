@@ -969,6 +969,34 @@ def _optimizer_line(r):
             f"hooks from other libraries: {', '.join(hooks) or 'none'}")
 
 
+def _settings_line(r):
+    """The autocast of the draw's loop and torch's settings for fp32 products, before step 1 and after the last step."""
+    s = _as_dict(r.get("matmul_settings"))
+    seen = [", ".join(f"{k} {v}" for k, v in _as_dict(s.get(k)).items()) or "unread" for k in ("before_step_1", "after_the_last_step")]
+    return f"autocast {_as_dict(r.get('loop')).get('mixed_precision') or 'unread'}; " + (seen[0] if seen[0] == seen[1] else f"{seen[0]} before step 1, {seen[1]} after the last step")
+
+
+def _product_kernels(T, r):
+    """The matrix kernels of a profile, by the names the profiler gives them, with their launches."""
+    out = {}
+    for x in (T._pos80_profile(r) or {}).get("top_device") or []:
+        name = re.split(r"(?<=>)\(", str(x["name"]))[0]      # without the arguments
+        if re.search("gemm|gemv|grouped|matmul", name, re.I):
+            out[name] = out.get(name, 0) + x["count"]
+    return ", ".join(f"`{k}` {n:,}" for k, n in out.items()) or "unread"
+
+
+def _product_lines(T, arms):
+    """What this run can say of the type that products run in, and what it can't. Reported, never judged."""
+    judged = [(use, f"{side}/{tag}", r) for use, side, tag, r, _ in arms if use != "reported only"]
+    out = ["The loop's autocast and torch's settings for fp32 products in each judged draw (reported, never judged):", *(f"- {arm}: {_settings_line(r)}" for _, arm, r in judged)]
+    out += ["", f"Matrix kernels on steps {WINDOW[1] + 1} to {sum(WINDOW)}, with their launches, among the {KEPT_ROWS} rows with the most GPU time (reported, never judged):"]
+    out += [f"- {arm}: {_product_kernels(T, r)}" for use, arm, r in judged if use == "profiled"]
+    return out + ["", "**This run does not read the type in which either side multiplies its adapters, and with one exception it is unknown.** Attention, the experts and the output layer share torch's kernels, "
+                  "so such a name gives a type and not whose product it was. The libraries' own kernels name no type. The exception comes from Unsloth's source, as we read it: the route to its "
+                  "`_grouped_gemm_kernel` takes bf16 or fp16 operands only (`unsloth_zoo/temporary_patches/moe_utils.py:921-932`), so expert adapters that run in it are multiplied in 16 bits, however they are stored."]
+
+
 def _mean(v):
     return statistics.mean(v) if v else None
 
@@ -1087,6 +1115,7 @@ def render(T, d):
     out += ["", "Unsloth's own reason for its graph state at the end of each arm:", *(decided or ["- none"])]
     own = [f"- {tag}: {_optimizer_line(r)}" for _, side, tag, r, _ in arms if side == UNSLOTH and r.get("adapter_precision")]
     out += ["", "Unsloth's optimizer, by its own counters (reported, never judged but for the rounding):", *(own or ["- none"])]
+    out += ["", *_product_lines(T, arms)]
     notes = [f"- {side}/{tag}: {ln}" for _, side, tag, r, _ in arms if side == UNSLOTH for ln in r.get("_log") or []]
     out += ["", "Unsloth's own lines on its compile cache, kept layers and graphs (reported, never judged):", *(notes or ["- none"])]
     out += T.loadgate_lines(d)

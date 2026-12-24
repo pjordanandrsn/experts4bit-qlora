@@ -4285,7 +4285,7 @@ and budget are amendment 80's.
 
 **Budget.** $0.
 
-### Amendment 85 (2026-12-24T22:11Z, before any qwen3pos85 box): the main branches of e4b and Unsloth on one RTX 5090, each in its own training loop (one fixed rule)
+### Amendment 85 (2026-12-24T22:25Z, before any qwen3pos85 box): the main branches of e4b and Unsloth on one RTX 5090, each in its own training loop (one fixed rule)
 
 **The question.** At TC1's field recipe on one RTX 5090, how do e4b and Unsloth compare in GPU time and wall time per step, each at the head of its main branch at 19:07 UTC on 24 December 2026 and in its own training loop?
 
@@ -4312,6 +4312,8 @@ Every sentence that quotes the result carries both commits, the torch version an
 - Both train on the same 95,002 tokens in 60 steps. e4b's batches hold 129,460 positions and Unsloth's 95,482, plus some filler that its graph probe adds in the first steps. So a ratio per trained token is the ratio per step.
 - e4b's command-line trainer, `python -m experts4bit_qlora.train`, is not used. It sorts rows by length and so pads less, but then the two sides would not train on the same rows in the same order.
 - **Each side trains its adapters at its own default precision**, because that is what its user gets. Both are read in every arm but the last, before step 1 and after the last step, and the result names both as read. This is the type the adapters are stored in, not the type they are multiplied in or that of their gradients, which this run doesn't read.
+  - What bears on it is recorded in the same arms, reported and never judged: the autocast of each side's loop, torch's three settings for fp32 products before step 1 and after the last step (`float32_matmul_precision`, the GPU's `fp32_precision`, and whether TF32 is allowed), and the names of the matrix kernels in each profile. Neither side's default is changed.
+  - A kernel's name gives a type and not whose product ran in it, so the page calls the type unknown. The one exception comes from source: the route to Unsloth's `_grouped_gemm_kernel` takes bf16 or fp16 operands only (`unsloth_zoo/temporary_patches/moe_utils.py:921-932`).
   - Unsloth turns its adapters to bf16, and rounds their steps stochastically, when fp32 ones and their gradients would take more than a quarter of the card's free memory (`unsloth/models/loader.py:1719-1866`, `unsloth/optimizers/bf16_stochastic_rounding.py:2296-2399`). By that rule we expect bf16 here. If it stays at fp32, that is its default too and is read as such. e4b does not round stochastically.
   - "Matched" is said of the rows, the number of updates, the rank, and the starting values compared as bf16, and of nothing else. TC1's older matched rows set both sides to fp32.
 - **Unsloth tries the model before it lays rows end to end**, with three short forwards on random tokens before step 1. If rows leak into each other, its trainer pads (`unsloth/trainer.py:949-1021`, `unsloth/models/rl.py:6410-6511`). We expect it to pass and can't know that without a card. If it pads, that is its default here: the draws count, the page says so, and the bars below still hold, because no padded micro-batch on steps 28 to 30 is over 1,024 positions.
@@ -4463,7 +4465,9 @@ Every READ result replaces the README's first results row, and the 1.95x row of 
 
 #### Running it
 
-- **Launch commit:** the head of `registration/tc1-am85`, which carries this text and the kit. It is cited only after it is on `main`. **Run ids:** `tc1-5090-pos85`, then `-r1`, `-r2` and `-r3` for boxes that do not start, a host refused by the checks before install included. Offers that list a lower power limit are left out before renting.
+- **Launch commit:** the head of `registration/tc1-am85`, which carries this text and the kit. No result is cited until this pull request is on `main` with green CI. **Run ids:** `tc1-5090-pos85`, then `-r1`, `-r2` and `-r3` for boxes that do not start, a host refused by the checks before install included. Offers that list a lower power limit are left out before renting.
+- **The package-tree rule** (AGENTS.md section 10) does not void this run when `main`'s package differs from the registered tree, now or at the merge. Both sides were fixed at the same moment, e4b's commit is on `main`'s own first-parent history, and the box installs e4b by that commit and no package code from the launch commit. The results page names the installed tree and `main`'s tree at the merge, lists the package changes between them, says of each whether it touches the measured path, and claims nothing about a newer e4b.
+- **`registration.json`** records the launch commit's package tree, `c5d14b1581b3e2a8acf4d615c3d2076304c434ed`, which the box does not install.
 - **One box starts at most.** If it is not read, another attempt needs its own amendment. A box whose gate fails ends rc 0.
 - **Exit codes:** pins 78, proofs and install 9, host floors 18, dataset 29.
 - **Time and spending limits** for all four ids are in `pos85_manifest_template.json`.
