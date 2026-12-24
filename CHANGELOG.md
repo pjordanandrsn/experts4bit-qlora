@@ -8,7 +8,8 @@ Changes merged since the last release are one file each in [`changelog.d/`](chan
 
 **0.61.0.** An interrupted training run can be continued, and three silent errors are gone: a trained router that was never saved, packed
 rows that saw each other, and weights with another number of experts than the model. Upgrade if you train with this package or load a cut
-model. No default changed, and grouped-nf4-gemm 0.43.0 is still enough.
+model. One default changed: offloaded training copies only the routed experts to the card, not whole layers (`layer_major_step` still copies
+whole layers); `E4B_TRAIN_EXACT_ROWS=0` is the old way. grouped-nf4-gemm 0.43.0 is still enough.
 
 **Train**
 
