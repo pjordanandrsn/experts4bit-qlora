@@ -200,6 +200,13 @@ def test_what_is_alive_when_the_backward_starts(card, monkeypatch, gib, held):
     assert alive == [held]
 
 
+def test_the_limit_a_snapshot_records(card):
+    for gib, want in ((None, None), (12, 12 * 2**30 // 5), (24, 24 * 2**30 // 5)):
+        card(gib)
+        assert C.update_logits_limit(_model()) == want
+        assert C.update_logits_limit(_model("1")) is None and C.update_logits_limit(_model("0")) is None
+
+
 def test_the_gate_comes_back_when_a_step_fails(card):
     card(12)
     m = _model()

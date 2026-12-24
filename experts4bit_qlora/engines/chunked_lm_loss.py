@@ -104,6 +104,7 @@ __all__ = [
     "chunked_lm_loss_requested",
     "disable_chunked_lm_loss",
     "enable_chunked_lm_loss",
+    "update_logits_limit",
 ]
 
 #: Tokens per chunk when ``E4B_CHUNKED_LM_LOSS=1``. On an RTX A2000 at Qwen3's vocabulary (151,936) and hidden 2048 the loss's
@@ -257,17 +258,33 @@ def _card_bytes(device):
     return torch.cuda.get_device_properties(device).total_memory if device.type == "cuda" else None
 
 
+def _auto_on_a_card(model):
+    """``(state, gate, the card's bytes)`` where ``auto`` decides for ``model``'s updates; ``None`` under an explicit setting, with the stock
+    loss, or without a card."""
+    st = _target(model).__dict__.get("_e4b_chunked_lm_loss")
+    if st is None or st.refused is not None or st.min_bytes is None:
+        return None
+    card = _card_bytes(st.head.weight.device)
+    return None if card is None else (st, st.min_bytes, card)
+
+
+def update_logits_limit(model):
+    """The bytes of whole logits one update of ``model`` may hold on its card before ``auto`` chunks it, or ``None`` where ``auto`` does not
+    decide. A snapshot records it: with another limit a resumed run may choose the other loss."""
+    auto = _auto_on_a_card(model)
+    return None if auto is None else _update_limit(auto[2], auto[1])[0]
+
+
 @contextlib.contextmanager
 def update_loss(model, batches):
     """The loss of ``batches``, whose graphs one backward holds together (``layer_major_step``): inside, ``auto`` chunks every one of them when
     :func:`auto_chunks_update` says so. An explicit setting, the stock loss and a model without a card are left as they are. Every forward of
     the step belongs inside, its first-step guard's too: pieces add up in another order than whole logits, and the guard compares bits."""
-    st = _target(model).__dict__.get("_e4b_chunked_lm_loss")
-    gate = None if st is None or st.refused is not None else st.min_bytes
-    card = None if gate is None else _card_bytes(st.head.weight.device)
-    if card is None:
+    auto = _auto_on_a_card(model)
+    if auto is None:
         yield
         return
+    st, gate, card = auto
     tokens = [b["labels"].numel() for b in batches]
     over = auto_chunks_update(tokens, st.vocab, card, gate)
     CHUNKED_LM_LOSS_STATS["updates_chunked" if over else "updates_whole"] += 1

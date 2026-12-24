@@ -413,6 +413,9 @@ def test_the_registration_and_the_kit_say_the_same():
     assert order == [(n, "137" if a[3] else "1" if n == "REFUSE" else "0") for n, a in R.ARMS.items()]
 
 
-def test_the_code_under_test_is_the_registered_one():
-    for name, want in R.CODE.items():
-        assert hashlib.sha256((REPO / "experts4bit_qlora" / name).read_bytes()).hexdigest() == want, name
+def test_the_code_the_lane_ran_is_the_registered_one():
+    """By the digests its receipts recorded, on the box and in every process. Today's files go on changing."""
+    box = REPO / "bench" / "rsm" / "receipts" / "rsm-5090-1"
+    assert json.loads((box / "pins.json").read_text())["code"] == R.CODE
+    ran = [d["code"] for f in sorted((box / "events").glob("*.jsonl")) for d in map(json.loads, f.read_text().splitlines()) if d["kind"] == "start"]
+    assert len(ran) == len(R.ARMS) and all(c == R.CODE for c in ran)

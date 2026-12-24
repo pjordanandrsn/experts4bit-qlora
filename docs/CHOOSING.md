@@ -77,7 +77,7 @@ sum would pass a fifth of the card: 2.4 GiB on 12 GB, 3.2 on 16, 4.8 on 24, 6.4 
 measured. A run prints which loss it took and why, once for each. The choice depends on the card's size and not on its free memory: two equal
 runs on one kind of card choose alike. Between, say, a 16 GB and a 24 GB card the same recipe can choose differently: the loss then differs in
 its last digits and bf16 gradients by up to about 0.5 % (cuBLAS's shape-dependent reduction, above), so the two runs drift apart. A
-run whose digits must not depend on this choice sets `0` or `1` by hand from its start.
+run whose digits must not depend on this choice sets `0` or `1` by hand from its start; one resumed on a card with another limit says so.
 
 **It trains, but each step is slow — and `[fast]` will not build.**
 `enable_batched_train(model)` (no extra: stock torch + bitsandbytes). The kernel-free lane:
