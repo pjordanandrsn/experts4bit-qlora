@@ -114,13 +114,14 @@ The rule is code: `reading()` in `fullpass_set.py`, joined by item id. It is pri
 | both sides start from the same adapter values, by one digest | no reading |
 | every row once, in its registered step and micro-batch, with the registered labels and loss divisor, as each side really ran it | no reading |
 | 375 steps on both sides, every loss and adapter value finite | no reading |
+| each side in its own loop, on its own fast path: e4b's kernels on all 48 expert stacks, Unsloth's trainer with the expert backend amendment 85 requires (`grouped_mm`), and no callback or hook of ours that turns part of Unsloth off | no reading |
 | adapter types the same before step 1 and after the last step, and e4b's at its default | no reading |
-| **one base:** the digest over every frozen weight, as each library decodes it, is the same after e4b's training, after Unsloth's, and in the common program | no quality reading |
+| **one base:** one digest over all 12,723 frozen weights as each library decodes them (name, shape, type and bytes of each) is the same after e4b's training, after Unsloth's, and in the common program | no quality reading |
 | the saved file, the common form and what the program loaded hold the same adapter values | no quality reading |
 | both sides pass the test in their own loader | quality UNRESOLVED, times stand |
 | each pass has each of its ids exactly once, in the registered batches, and names the adapter file it loaded by its digest, or none | that pass is not read |
 
-- **Nobody has yet compared the whole base of these commits.** At older versions both libraries decoded the same bytes on cuts of 2, 4 and 8 layers of this model, within one torch build (`bench/hbd/RESULTS-hbd.md`). Amendment 80 found the same bytes in the three weights it compared on the full model.
+- **Nobody has yet compared the whole base of these commits.** At older versions their decoded fingerprints matched on cuts of 2, 4 and 8 layers of this model, within one torch build (`bench/hbd/RESULTS-hbd.md`). A fingerprint there is two sums per weight, not a digest of its bytes. Amendment 80 found the same bytes in the three weights of layer 0 that it compared on the full model.
 - **Unsloth's own state is reported and not judged:** layers kept, its cache's counts, whether its graphs switched on. In 60 steps they can't, in 375 they may. Amendment 85's launch formulas don't hold here, because 477 of the 1,500 micro-batches are longer than 1,024 positions, and none are registered in their place.
 
 ## Predictions
@@ -140,7 +141,7 @@ One results page, whichever way it falls, and a loss for e4b comes first in it. 
 ## Running it
 
 - **One box starts at most.** A run that is not read needs an amendment and a new run id.
-- **Before each stage the box works out what the rest needs** at the speeds it has measured, and stops rather than run past its limit. The limits come with the kit.
+- **Before each stage the box works out what the rest needs**, the passes at the speed of the first batch, and stops rather than run past its limit. A training that has begun is stopped only when going on would cost the passes after it. The limits come with the kit.
 - **Still to be built and tested before registration:** the training processes; the common program; the two own-loader tests and their rule; the reducer, with the 5% gap, the gates above and the batch check; the box script with its limits; a CPU rehearsal with both real libraries. How fast Unsloth answers a padded batch of 32 is not known, and the 10 minutes are set without it.
 
 ## The later pair from a 12 GB card
