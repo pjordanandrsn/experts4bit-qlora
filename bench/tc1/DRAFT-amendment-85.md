@@ -42,6 +42,17 @@ Token `qwen3pos85`. Amendment 80's box as amended by 82 and 84, with four change
 2. **e4b's standing predicates are checked against 0.60.0** in the same way: the fused path, the chunked LM loss and the matched adapters. The arm's flags must mean in 0.60.0 what they meant in 0.58.1.
 3. The resolved environment installs, and both frameworks import, on a CPU machine.
 
+### Read from the wheels on 2026-12-24
+
+| wheel | sha256, equal to PyPI's |
+|---|---|
+| `unsloth-2026.12.16-py3-none-any.whl` | `7d963528992447d7ae8c1f0e5480397ac0c9c9ae701d8af115630c5a0e25e5de` |
+| `unsloth_zoo-2026.12.13-py3-none-any.whl` | `af170645d342da5f68eae943c431249890690eb8da2db051d49ad6fc3958c403` |
+| `experts4bit_qlora-0.60.0-py3-none-any.whl` | `d665fbc3552b571413349a752fe437fde1e8d3a1d2d319ee2f173bc596b8b18b` |
+| `grouped_nf4_gemm-0.52.0-py3-none-any.whl` | `ae413b1bbcc201c51bcc87a930477ef51f84527f6e1a3a5db989d403afa6db20` |
+
+**Item 1 stopped here: this release has no fixed count.** With nothing set, `unsloth` 2026.12.16 decides from free memory, again before each training forward, how many layers keep their activations and skip the recompute (`unsloth/models/_utils.py:15750`, `:15472`). The expert forwards a step are then not fixed at 2 x layers x accumulation. Under item 1's own rule this amendment is not registered until the maintainer decides what replaces the fixed bar. The profiled steps are open for the same reason: step 22 holds one micro-batch that takes a different kernel path from the rest.
+
 ## The card
 
 `bench/common/card_clock_timed.py`, pinned by sha256 at registration, with `card_clock.py` at `14494c6d045f5840457fb26477c83435f17ecfdf35438a0cfcbd703d6547eba8`.
