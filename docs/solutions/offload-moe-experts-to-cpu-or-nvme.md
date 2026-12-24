@@ -101,7 +101,9 @@ no transfer. The profiler groups timing under `exact`. The separate
   gradients and other processes. The check samples current device headroom.
 - Optional `profiled_rows` uses `ExpertRowOrder`, introduced in grouped-nf4-gemm 0.53.0.
   It keeps the logical host original for saving plus a pinned copy for
-  nonidentity orders. Use `spans=num_experts` to copy exact rows or a
+  nonidentity orders. `max_host_bytes` is the budget for that copy, per layer. It
+  counts each tensor at the power of two PyTorch pins, for example 432 MiB for a
+  Qwen3-30B-A3B layer of 324 MiB. Use `spans=num_experts` to copy exact rows or a
   smaller cap to bound launches. Every destination is still full sized.
 
 ```python

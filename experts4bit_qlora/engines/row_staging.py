@@ -5,6 +5,7 @@ import torch
 
 from .route_plan import reuse_requested
 from .offload import _ExpertOffload, _in_backward, backward_prefetch_requested
+from ..recipe import _pinned_cost
 
 
 def _check_plain(module):
@@ -45,15 +46,17 @@ class _Rows:
         self.pending = None
         self.side = None
         if layout.order != tuple(range(self.E)):
-            if h._stage_nbytes > max_host_bytes:
-                raise MemoryError("profiled staging exceeds the supplied additional pinned-memory budget")
+            # What the second copy takes: PyTorch's pinned allocator rounds each tensor up to a power of two.
+            need = sum(_pinned_cost(t.numel() * t.element_size()) for t in h.home.values())
+            if need > max_host_bytes:
+                raise MemoryError(f"profiled staging needs {need} bytes of additional pinned memory, max_host_bytes is {max_host_bytes}")
             self.host = {}
             indices = torch.tensor(layout.order, dtype=torch.long)
             for name, src in h.home.items():
                 target = torch.empty_like(src, device="cpu", pin_memory=True)
                 torch.index_select(src.view(self.E, -1), 0, indices, out=target.view(self.E, -1))
                 self.host[name] = target
-            self.stats["host_bytes"] = h._stage_nbytes
+            self.stats["host_bytes"] = need
 
     def _version(self):
         return tuple((id(t), t._version, t.data_ptr()) for t in self.h.home.values())
@@ -174,6 +177,10 @@ def profiled_rows(module, order, *, spans=4, max_host_bytes):
     Own the complete forward and backward inside this context. Combine layers with
     ExitStack. Disable backward prefetch, layer-major holds and other staging modes.
     The original host copy is retained for model saves and for restoring native order.
+
+    ``max_host_bytes`` is this layer's budget for the second, reordered copy. It counts the
+    pinned blocks PyTorch takes, each tensor rounded up to a power of two, not the rows' own
+    bytes: 432 MiB for the 324 MiB of a Qwen3-30B-A3B layer. Several layers add up.
     """
     try:
         from nf4_qlora import ExpertRowOrder

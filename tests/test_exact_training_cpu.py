@@ -3,12 +3,13 @@
 """Exact-row staging on the CPU stand-in. Keep the registered BPF test count unchanged."""
 import json
 import os
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
 import torch
 
-from experts4bit_qlora.engines import expert_profile, fast, offload
+from experts4bit_qlora.engines import expert_profile, fast, offload, row_staging
 from experts4bit_qlora.engines.offload import _ExpertOffload, hold_forward_residency, offload_handles
 from test_backward_prefetch import E, N_LAYERS, TOP_K, WEIGHTS, _batches, _env, _load, _same_bytes, _step, ckpt  # noqa: F401
 from test_offload_stats_arena import _install_fake_events
@@ -148,3 +149,35 @@ def test_expert_profile_counts_exact_transfers_once_per_miss(ckpt, monkeypatch, 
             ("routed", 3 * row_bytes), ("routed", 2 * row_bytes), ("sync", bulk._stage_nbytes)]
     else:
         assert offload._STATS is None
+
+
+def _rows_for(monkeypatch, sizes, budget, *, order=range(8)):
+    """A profiled-rows policy over one layer of host tensors ``{name: bytes per expert}``, with the CUDA checks stood in for."""
+    home = {n: torch.arange(8 * b // 4, dtype=torch.float32).view(8, -1) for n, b in sizes.items()}
+    handle = SimpleNamespace(home=home, base=SimpleNamespace(num_experts=8), device=torch.device("cpu"),
+                             _stage_nbytes=8 * sum(sizes.values()))
+    layout, plain, pinned = SimpleNamespace(order=tuple(order), plan=lambda ids, spans: []), torch.empty_like, []
+
+    def pin(t, *, pin_memory=False, **kw):
+        if pin_memory:
+            pinned.append(t.numel() * t.element_size())
+        return plain(t, **kw)
+
+    monkeypatch.setattr(row_staging, "_check_plain", lambda module: handle)
+    monkeypatch.setattr(torch.cuda, "current_stream", lambda device=None: None)
+    monkeypatch.setattr(torch, "empty_like", pin)
+    return row_staging._Rows(None, layout, 4, budget), pinned
+
+
+def test_the_host_budget_counts_the_pinned_blocks_not_the_payload(monkeypatch):
+    """PyTorch pins in powers of two, tensor by tensor. Qwen3-30B-A3B's layer in KiB for MiB: 324 of rows take 432."""
+    sizes = {"gate_up_proj": 192 << 7, "down_proj": 96 << 7, "gate_up_absmax": 24 << 7, "down_absmax": 12 << 7}
+    payload, blocks = 324 << 10, 432 << 10
+    for budget in (payload, blocks - 1):
+        with pytest.raises(MemoryError, match=str(blocks)):
+            _rows_for(monkeypatch, sizes, budget, order=reversed(range(8)))
+    rows, pinned = _rows_for(monkeypatch, sizes, blocks, order=reversed(range(8)))
+    assert sum(pinned) == payload and rows.stats["host_bytes"] == blocks
+    assert all(torch.equal(rows.host[n], rows.h.home[n].flip(0)) for n in sizes)
+    rows, pinned = _rows_for(monkeypatch, sizes, 0)                  # the stored order needs no second copy
+    assert not pinned and rows.stats["host_bytes"] == 0
