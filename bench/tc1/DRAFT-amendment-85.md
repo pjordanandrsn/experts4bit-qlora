@@ -1,31 +1,34 @@
-# DRAFT of TC1 amendment 85: the current releases of e4b and Unsloth on one RTX 5090
+# DRAFT of TC1 amendment 85: the main branches of e4b and Unsloth on one RTX 5090
 
 > **Not registered.** Nothing here binds a run and no box may launch from it. It becomes amendment 85 when the maintainer moves it into `TC1-PREREG.md` with every OPEN item filled.
 
-**The question.** At TC1's field recipe on one RTX 5090, how do the newest releases of e4b and Unsloth compare in GPU time and wall time per step, when each trains the way its own users run it?
+**The question.** At TC1's field recipe on one RTX 5090, how do e4b and Unsloth compare in GPU time and wall time per step, each at the head of its main branch on 24 December 2026 and in its own training loop?
 
-**Why now.** TC1's last valid reading is of Unsloth 2026.9.14, in a training loop of ours. Amendments 79 and 80 both read NOT_READ through faults in our own instruments, and both faults fell on Unsloth. In amendment 80's void draws Unsloth 2026.10.8 was the faster and the smaller. Unsloth's current release has features that only its own trainer turns on.
+**Why now.** TC1's last valid reading is of Unsloth 2026.9.14, in a training loop of ours. Amendments 79 and 80 both read NOT_READ through faults in our own instruments, and both faults fell on Unsloth. In amendment 80's void draws Unsloth 2026.10.8 was the faster and the smaller. Unsloth now has features that only its own trainer turns on.
 
 | | |
 |---|---|
 | Compared | GPU time and wall time per step, each by one rule that reads the same whichever side is ahead |
 | Reported, not compared | peak memory, and step 27, where Unsloth takes another kernel path |
-| Not claimed | another recipe, model, card, CPU, torch version or release, and a run set in epochs |
+| Not claimed | another recipe, model, card, CPU, torch version or commit, a longer run, a run set in epochs, and either side as its users get it from PyPI |
+| Not tested | Unsloth's automatic offloading. The model fits on this card, and nothing asks for it |
 
-Every sentence that quotes the result carries both versions, the torch version and the date.
+Every sentence that quotes the result carries both commits, the torch version and the date.
 
 ## How each side trains
 
 | | Unsloth | e4b |
 |---|---|---|
-| Loop | its own `SFTTrainer`, at its defaults | a plain loop, the documented route for this card and model |
+| Loop | its own `SFTTrainer`, at its defaults | a plain loop around `enable_fast_train(dgrad=True)`, the fast path its README gives |
 | Padding | none, its default | each micro-batch to its longest row |
 | Same for both | the rows and their order, AdamW and its settings, the loss weighted by the step's tokens, gradients clipped at 1.0 | |
 
 - Both train on the same 95,002 tokens in 60 steps. e4b's batches hold 129,460 positions and Unsloth's 95,482. So a ratio per trained token is the ratio per step.
+- e4b's command-line trainer, `python -m experts4bit_qlora.train`, is not used. It sorts rows by length and so pads less, but then the two sides would not train on the same rows in the same order.
 - TC1's older rows weighted each micro-batch alike, did not clip, and ran both sides in one shared loop.
 - With `num_train_epochs` Unsloth also packs rows. A fixed number of steps turns that off. It is not measured here.
-- Our code adds nothing inside Unsloth's layers, and no trainer callback, because Unsloth turns features off when it finds unknown ones. It picks its expert backend itself, and the receipt must show `grouped_mm`.
+- Our code adds nothing inside Unsloth's layers and no trainer callback, because Unsloth turns features off when it finds unknown ones. Our one optimizer hook carries the mark by which Unsloth knows hooks that leave the gradients alone.
+- Unsloth picks its expert backend itself, and the receipt must show `grouped_mm`.
 
 ## The box
 
@@ -45,54 +48,57 @@ Token `qwen3pos85`: amendment 80's box as amended by 82 and 84, with the changes
 
 - **The arms that time and the arms that profile are separate processes.** No judged second comes from an arm that ran the profiler.
 - **Why steps 28, 29 and 30:** they hold the mean work of steps 11 to 60 within 0.2 % on both sides. The steps that earlier amendments profiled, 23 to 25, are 12.5 % lighter.
+- **Not built on this box:** the torch 2.8 environment that older tokens install. No arm here uses it.
 - **When a draw is repeated:** only for the host. An arm that finished while the host's median load was over 6.0 is set aside and run again, at most twice (`TC1_LOAD_GATE=6.0`, `TC1_LOAD_RETRIES=2`). The last attempt stands. The gate reads the load and never a result, and the report lists every attempt.
 - **No draw is repeated for any other reason.** If one of the eight judged draws fails after the gate, the box runs on and reads NOT_READ.
 - A failure in arms 9 to 12 changes nothing in the reading.
 
 ## The versions
 
-The newest release of each on PyPI on the day of registration. The box starts within 7 days, or a further amendment reads them again. A newer Unsloth before registration means that its launch counts are read again from its source.
+Both sides are the head of their main branch on 24 December 2026, read at 19:07Z. Both are unreleased, and the page says so. These commits stay fixed: neither side is moved for a later one.
 
-| distribution | the kit's pin, newest on 2026-12-24 | at registration |
+| package | commit | calls itself |
 |---|---|---|
-| `experts4bit-qlora` | 0.60.0 (tag commit `2d22a5ba2fef978e969d9cb404265eb9e41e8484`) | OPEN |
-| `grouped-nf4-gemm` | 0.52.0 (tag commit `5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d`) | OPEN |
-| `unsloth` | 2026.12.16, extra `cu130-torch2141` | OPEN |
-| `unsloth_zoo` | 2026.12.13 | OPEN |
-| `torch` | 2.14.1+cu130 | OPEN |
+| `experts4bit-qlora` | `6923073f25cc51602ef44c4044f8852e11f32cde` | 0.60.0 |
+| `grouped-nf4-gemm` | `51a3abe43c4d19200aa3061605fba2a7fa310fca` | 0.53.0 |
+| `unsloth` | `551bc0aff2078cafad8da0fc0d37d5db2376cc99` | 2026.12.16 |
+| `unsloth_zoo` | `b049e54bb2a1b760dff3165a7b1f4a908c36ae2d` | 2026.12.13 |
+
+| the rest of the environment | the kit's pin | at registration |
+|---|---|---|
+| `torch`, with Unsloth's extra `cu130-torch2141` | 2.14.1+cu130 | OPEN |
 | `bitsandbytes`, `peft`, `accelerate`, `transformers`, `trl`, `triton`, `datasets`, `torchao` | 0.51.0, 0.22.0, 1.16.0, 5.18.0, 1.20.0, 3.8.0, 4.8.5, 0.18.0 | OPEN |
 
-| wheel | sha256, proven on the box |
-|---|---|
-| `experts4bit_qlora-0.60.0-py3-none-any.whl` | `d665fbc3552b571413349a752fe437fde1e8d3a1d2d319ee2f173bc596b8b18b` |
-| `grouped_nf4_gemm-0.52.0-py3-none-any.whl` | `ae413b1bbcc201c51bcc87a930477ef51f84527f6e1a3a5db989d403afa6db20` |
-| `unsloth-2026.12.16-py3-none-any.whl` | `7d963528992447d7ae8c1f0e5480397ac0c9c9ae701d8af115630c5a0e25e5de` |
-| `unsloth_zoo-2026.12.13-py3-none-any.whl` | `af170645d342da5f68eae943c431249890690eb8da2db051d49ad6fc3958c403` |
-
-- **The package under test is the published e4b 0.60.0**, built from package tree `44c439136f8c7e92b7671b1b62e7d9bb7cda5476`. The arms install it from PyPI, not from `main`, whose tree on registration day is OPEN. The result speaks of the release and says nothing about later code. The results page lists the package changes since then.
+- **A version proves nothing here.** Each commit still carries the version of the release before it, or of the one to come. So `source_proof.py` asks git for the commit's file list and compares every installed file with it, before any arm. All four commits stand in every receipt.
+- **The package under test is e4b's tree `c161040fff18edcb67432476d5b610216771c160`**, the package at that commit. The results page lists the package changes since then.
 - **torch 2.14.1 on both sides** is what Unsloth's install line picks when no torch is named. TC1's older rows ran on 2.12.1, so a change from them is not all Unsloth's. None of e4b's published readings is on 2.14.1.
 - If either side does not run on it, the box ends without a reading. There is no return to 2.12.1.
-- The last row of the first table is what pip resolves with it. `torchao` is pinned at install and not checked afterwards.
+- The last row of the second table is what pip resolves with it. `torchao` is pinned at install and not checked afterwards.
 
 ## What must be on in Unsloth's draws
 
-Each of its judged draws records these four, and is not VALID when one of them is unread or missing:
+A judged draw of Unsloth is not VALID when one of these is missing or unread:
 
-- **No padding** in any micro-batch.
-- **Recorded CUDA graphs**, a feature that needs this torch: `on` or `off` after step 10, whichever Unsloth chose. A longer run may choose otherwise.
-- **Kept layers.** It lets as many layers as fit in free memory keep their activations. With graphs off, some layer must be kept after step 10.
-- **The decoded-weight cache.** With graphs off, it must have served weights after step 10. A replayed graph never asks it.
+- **No padding** in any micro-batch, and the expert backend `grouped_mm`.
+- **Nothing that our arm switched off:** no callback that stops its cache of decoded weights, and no optimizer hook of ours that stops it from folding the gradient clip into its optimizer step.
+- **Its own state, step by step:** the layers it kept, the cache's counts, and whether its graphs were `on` or `off`.
+
+How far each feature then goes is Unsloth's own decision, so it is reported and never judged:
+
+- **Kept layers.** It lets as many layers as fit in free memory keep their activations.
+- **The cache of decoded weights** gets what memory is left, which may be none. A cache that serves nothing is a healthy run.
+- **Recorded CUDA graphs can't switch on in this run.** Unsloth weighs what they save in the steps that are left against the cost of recording them. By its own rule, as we read it, a run with these rows needs about 110 steps at the very least, and this one has 60. If graphs help in a longer run, this run doesn't show it. The page says so.
 
 ## Unsloth's kernel launches
 
-Unsloth decides again before each forward which layers keep their activations (`unsloth/models/_utils.py:15750`, `:15472`). So the expert forwards in a step, **F**, are not fixed. P is layers x accumulation, 48 x 4 = 192. A kept layer runs its experts once a micro-batch and any other layer twice, so F is 384 less the kept layers, summed over the step's micro-batches, and **192 <= F <= 384**. The kept layers are read from the marks that Unsloth's own checkpointing obeys.
+Unsloth decides again before each forward which layers keep their activations (`unsloth/models/_utils.py:15812`, `:15534`). So the expert forwards in a step, **F**, are not fixed. P is layers x accumulation, 48 x 4 = 192. A kept layer runs its experts once a micro-batch and any other layer twice, so F is 384 less the kept layers, summed over the step's micro-batches, and **192 <= F <= 384**. The kept layers are read from the marks that Unsloth's own checkpointing obeys.
 
 With graphs off, and for micro-batches of at most 1,024 positions, a step launches exactly:
 
 | kernel | launches a step | at F = 384 | source, in `unsloth_zoo/temporary_patches/` |
 |---|---|---|---|
-| `_nf4_grouped_kernel` | 2F + 2P | 1,152 | `moe_nf4_grouped.py:744`, `moe_utils.py:7152-7195` |
-| `_grouped_gemm_kernel` | 4F + 4P | 2,304 | `moe_utils.py:7348-7374` |
+| `_nf4_grouped_kernel` | 2F + 2P | 1,152 | `moe_nf4_grouped.py:744`, `moe_utils.py:7204-7247` |
+| `_grouped_gemm_kernel` | 4F + 4P | 2,304 | `moe_utils.py:7400-7426` |
 | `_grouped_wgrad_kernel` | 4P | 768 | `moe_utils.py:1061` |
 | `aten::_grouped_mm` | 0 | 0 | |
 
@@ -102,14 +108,14 @@ With graphs off, and for micro-batches of at most 1,024 positions, a step launch
 - The torch op is held to zero only where the profile's list was not cut short.
 - **Step 27** holds the one Unsloth micro-batch over 1,024 positions. It is in the wall time and not in the GPU time. Arms 9 and 10 profile it with no bar.
 - **The proof covers the profiled steps** of each profiled draw, not every step. A counter in every step would stop Unsloth from recording graphs, so there is none. e4b keeps its own counter, one Python addition a call.
-- **The profiler may change Unsloth's run.** Unsloth stops keeping layers when memory outside torch's allocator grows (`_utils.py:14814-14849`), and the profiler uses such memory. If a profiled draw keeps no layer on steps 28 to 30 where both timed draws keep some, only the wall time is read.
+- **The profiler may change Unsloth's run.** Unsloth keeps fewer layers when memory outside torch's allocator grows (`_utils.py:14876-14911`), and the profiler uses such memory. If a profiled draw's F over steps 28 to 30 lies more than 5 % outside the two timed draws' F on the same steps, in either direction, only the wall time is read. The cache's share on those steps is printed for all four draws.
 
 ## The card and the gate
 
 - **Before install:** power limit at least **575 W**, and a busy median of at least **2700 MHz** in the burn. Otherwise rc 18, a host refusal.
 - **Every arm** is judged at 2700 MHz on the clock samples inside steps 2 to 60. Step 1 is left out on both sides, as a precaution: it compiles, and how long that takes on this torch is not known. A REFUSE or UNREAD draw on either side makes the box NOT_READ.
 - **The gate** is arms 1 and 2, judged as they are judged at the end, e4b's own fast path included. If either fails, no other arm runs and the box reads NOT_READ.
-- **Files:** `card_clock_timed.py` at `b1049675e97001ca06e8ead32c57074d6444cfcfcc10098e067507dd75ea23c4`, `card_clock.py` at `14494c6d045f5840457fb26477c83435f17ecfdf35438a0cfcbd703d6547eba8`, `release_proof.py` at `aff3fc80db8d35bbf94a9aaeed125c9d424cfe93bf16eb0e6868b6f9d03f13e0`.
+- **Files:** `card_clock_timed.py` at `b1049675e97001ca06e8ead32c57074d6444cfcfcc10098e067507dd75ea23c4`, `card_clock.py` at `14494c6d045f5840457fb26477c83435f17ecfdf35438a0cfcbd703d6547eba8`, `source_proof.py` at `86d2880e401ea84356483748074e3497435812727a751ca11129cba8ac091a6a`, and `release_proof.py`, whose checks it uses, at `aff3fc80db8d35bbf94a9aaeed125c9d424cfe93bf16eb0e6868b6f9d03f13e0`.
 
 ## The rule
 

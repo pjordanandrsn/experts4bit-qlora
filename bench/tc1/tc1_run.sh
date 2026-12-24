@@ -288,15 +288,15 @@ case " $FAMILIES " in *" qwen3pos85 "*)
     || { say "BOX REFUSED (amendment 85 pins): $why"; echo "BOX_REFUSED pos85_pins: $why" >> summary.txt; finish 78; }
   echo "$why" | tee -a summary.txt;;
 esac
-# pos85_release_proof KIND: amendment 80's proof (fastcheck after the installs, binding before the first arm) at amendment 85's pins. The
+# pos85_source_proof KIND: as amendment 80's proof (fastcheck after the installs, binding before the first arm), of the four commits. The
 # pins are read before the fresh prefix is exported, since any python run under it would leave bytecode there and it must be empty.
-pos85_release_proof(){ local KIND=$1 PC PROVE rc
+pos85_source_proof(){ local KIND=$1 PC PROVE rc
   PROVE=$(python3 $W/pos85.py pip-args proof) && PC=$(mktemp -d /tmp/tc1-pycache-XXXXXX) || return 1
   if [ "$KIND" = binding ]; then export PYTHONPYCACHEPREFIX=$PC RELEASE_PROOF_FRESH_PYCACHE=$PC; fi
-  (cd $W && PYTHONPYCACHEPREFIX=$PC RELEASE_PROOF_FRESH_PYCACHE=$PC perl -e 'alarm 1200; exec @ARGV' $PY_UNS $W/release_proof.py $PROVE) \
-    > $W/release_proof_pos85_$KIND.json 2> logs/release_proof_$KIND.log; rc=$?
-  if [ $rc -ne 0 ]; then tail -3 logs/release_proof_$KIND.log; say "RELEASE PROOF ($KIND) FAILED rc=$rc"; echo "RELEASE_PROOF $KIND FAILED rc=$rc $(tail -1 logs/release_proof_$KIND.log | cut -c1-300)" >> summary.txt; return 1; fi
-  echo "RELEASE_PROOF $KIND OK $PROVE pycache_prefix $PC" | tee -a summary.txt
+  (cd $W && PYTHONPYCACHEPREFIX=$PC RELEASE_PROOF_FRESH_PYCACHE=$PC perl -e 'alarm 1200; exec @ARGV' $PY_UNS $W/source_proof.py $PROVE) \
+    > $W/source_proof_pos85_$KIND.json 2> logs/source_proof_$KIND.log; rc=$?
+  if [ $rc -ne 0 ]; then tail -3 logs/source_proof_$KIND.log; say "SOURCE PROOF ($KIND) FAILED rc=$rc"; echo "SOURCE_PROOF $KIND FAILED rc=$rc $(tail -1 logs/source_proof_$KIND.log | cut -c1-300)" >> summary.txt; return 1; fi
+  echo "SOURCE_PROOF $KIND OK $PROVE pycache_prefix $PC" | tee -a summary.txt
   [ "$KIND" = binding ] && python3 $W/pos85.py knob-env | tee -a summary.txt
   return 0; }
 # TC1 amendment 78 -- the 24 GiB fit reading: the card's memory.total must be a 24 GiB card's, else a host refusal (rc 18) before any
@@ -555,12 +555,14 @@ fi
 #                     where torch._grouped_mm runs on sm_120 and the grouped_mm backend can engage (moe_utils.py:374-378)
 UNS_VER=${TC1_UNSLOTH_VERSION:-2026.9.14}; ZOO_VER=${TC1_UNSLOTH_ZOO_VERSION:-2026.9.9}
 UNS_T28_OK=0
-if [ "$NEED_UNSLOTH" = 1 ]; then
+if [ "$NEED_UNSLOTH" = 1 ] && [ "$FAMILIES" != qwen3pos85 ]; then      # amendment 85 has no arm in the torch 2.8 venv
 UNS_T28_OK=1
 say "venv-unsloth-t28: unsloth[cu128-torch280]==$UNS_VER unsloth_zoo==$ZOO_VER (the image's torch 2.8.0+cu128)"
 $PY_BASE -m venv $W/venv-unsloth-t28 && pip_fresh $PY_UNS_T28 unsloth-t28 && perl -e 'alarm 2700; exec @ARGV' $PY_UNS_T28 -m pip install -q --no-input --no-cache-dir \
   "unsloth[cu128-torch280]==$UNS_VER" ${ZOO_VER:+"unsloth_zoo==$ZOO_VER"} datasets safetensors "huggingface_hub>=0.23" > logs/pip_unsloth_t28.log 2>&1
 rc=$?; echo "pip(unsloth-t28) rc=$rc"; [ $rc -ne 0 ] && { tail -6 logs/pip_unsloth_t28.log; echo "PIP FAIL (unsloth-t28) -- its rows = install_failed"; UNS_T28_OK=0; }
+elif [ "$FAMILIES" = qwen3pos85 ]; then
+  say "venv-unsloth-t28 SKIPPED: amendment 85 has no arm in it"
 else
   say "venv-unsloth-t28 SKIPPED: the $FAMILIES token runs no Unsloth arm (TC1-PREREG amendment 3)"
 fi
@@ -657,17 +659,17 @@ PYT80
   $PY_UNS -m pip freeze --all > logs/pip_freeze_unsloth.txt 2> logs/pip_freeze_unsloth.err || echo "PIP_FREEZE FAILED (recorded, never ruled)" | tee -a summary.txt
   [ "$T212_OK" = 1 ] && { pos80_release_proof fastcheck || T212_OK=0; }   # the fail-fast copy, right after the installs
 elif [ "$UNS_OK" = 1 ] && [ "$FAMILIES" = qwen3pos85 ]; then
-  # TC1 amendment 85: as amendment 80, both of ours from PyPI. pos85.py's tripwire holds every version to its pin and writes versions.txt.
-  say "venv-unsloth + $(python3 $W/pos85.py pip-args release) from PyPI (amendment 85)"
+  # TC1 amendment 85: as amendment 80, but both of ours from their commits. pos85.py's tripwire holds every version and commit to its pin.
+  say "venv-unsloth + $(python3 $W/pos85.py pip-args ours) (amendment 85)"
   perl -e 'alarm 2400; exec @ARGV' $PY_UNS -m pip install -q --no-input --prefer-binary --index-url https://pypi.org/simple \
-    --extra-index-url https://download.pytorch.org/whl/cu130 --only-binary experts4bit-qlora,grouped-nf4-gemm \
-    $(python3 $W/pos85.py pip-args release) > logs/pip_e4b_t212.log 2>&1
-  rc=$?; echo "pip(e4b-t212, PyPI) rc=$rc"
-  if [ $rc -ne 0 ]; then tail -6 logs/pip_e4b_t212.log; T212_REASON="e4b/gnf4 install from PyPI into venv-unsloth failed rc=$rc (logs/pip_e4b_t212.log): $(tail -3 logs/pip_e4b_t212.log | tr '\n' ' ' | cut -c1-300)"
+    --extra-index-url https://download.pytorch.org/whl/cu130 \
+    $(python3 $W/pos85.py pip-args ours) > logs/pip_e4b_t212.log 2>&1
+  rc=$?; echo "pip(e4b-t212, commits) rc=$rc"
+  if [ $rc -ne 0 ]; then tail -6 logs/pip_e4b_t212.log; T212_REASON="e4b/gnf4 install by commit into venv-unsloth failed rc=$rc (logs/pip_e4b_t212.log): $(tail -3 logs/pip_e4b_t212.log | tr '\n' ' ' | cut -c1-300)"
   elif $PY_UNS $W/pos85.py tripwire $W/versions.txt > logs/tripwire_e4b_t212.log 2>&1; then T212_OK=1; tail -1 logs/tripwire_e4b_t212.log
-  else tail -4 logs/tripwire_e4b_t212.log; T212_REASON="e4b-t212 (PyPI) tripwire failed (logs/tripwire_e4b_t212.log): $(tail -2 logs/tripwire_e4b_t212.log | tr '\n' ' ' | cut -c1-300)"; fi
+  else tail -4 logs/tripwire_e4b_t212.log; T212_REASON="e4b-t212 tripwire failed (logs/tripwire_e4b_t212.log): $(tail -2 logs/tripwire_e4b_t212.log | tr '\n' ' ' | cut -c1-300)"; fi
   $PY_UNS -m pip freeze --all > logs/pip_freeze_unsloth.txt 2> logs/pip_freeze_unsloth.err || echo "PIP_FREEZE FAILED (recorded, never ruled)" | tee -a summary.txt
-  [ "$T212_OK" = 1 ] && { pos85_release_proof fastcheck || T212_OK=0; }
+  [ "$T212_OK" = 1 ] && { pos85_source_proof fastcheck || T212_OK=0; }
 elif [ "$UNS_OK" = 1 ]; then
   say "venv-unsloth + e4b @$E4B_SHA + gnf4 @$GNF4_SHA (the t212 row)"
   perl -e 'alarm 2400; exec @ARGV' $PY_UNS -m pip install -q --no-input --prefer-binary --extra-index-url https://download.pytorch.org/whl/cu130 \
@@ -2120,7 +2122,7 @@ tc1_pos85_family(){ local FAM=$1 MID=$2 REV=$3 FAL=$4 EAL=$5 UAL=$6
   local EB=fused_attn4_m_fd UB=ckpt_unsloth_m_fv
   local GATE="e4b:${EB}_prof:fused unsloth:${UB}_prof:unsloth"
   local DRAWS="e4b:$EB:fused unsloth:$UB:unsloth unsloth:${UB}_d2:unsloth e4b:${EB}_d2:fused unsloth:${UB}_prof_d2:unsloth e4b:${EB}_prof_d2:fused"
-  say "===== CURRENT RELEASES family $FAM ($MID @ $REV; $(python3 $W/pos85.py pip-args proof); amendment 85)"
+  say "===== MAIN BRANCHES family $FAM ($MID @ $REV; $(python3 $W/pos85.py pip-args proof); amendment 85)"
   local TOK TS; tc1_prepare $FAM "$MID" $REV $FAL "$GATE $DRAWS" || return 0
   local MATCH="--adapter-dtype fp32 --lora-init matched:$MATCHED_SEED"
   local E="--attn-4bit 1 $MATCH" U="--grad-ckpt unsloth --unsloth-targets $UT7 $MATCH"                 # Unsloth picks its expert backend itself
@@ -3634,7 +3636,7 @@ tc1_native_family(){ local FAM=$1 MID=$2 REV=$3 FAL=$4 EAL=$5 UAL=$6 HAL=$7 AAL=
 #      FAM    MID                 REV                                       FETCH E4B  UNS  HF   AX   REF  PROF
 [ "$FAMILIES" = qwen3pos79 ] && { pos79_release_proof || finish 9; }   # TC1 amendment 79: no arm runs on an unproven Unsloth
 [ "$FAMILIES" = qwen3pos80 ] && { { [ "$UNS_OK" = 1 ] && [ "$T212_OK" = 1 ] && pos80_release_proof binding; } || { echo "RELEASE_PROOF binding NOT_RUN_OR_FAILED uns_ok=$UNS_OK t212_ok=$T212_OK" >> summary.txt; finish 9; }; }   # TC1 amendment 80
-[ "$FAMILIES" = qwen3pos85 ] && { { [ "$UNS_OK" = 1 ] && [ "$T212_OK" = 1 ] && pos85_release_proof binding; } || { echo "RELEASE_PROOF binding NOT_RUN_OR_FAILED uns_ok=$UNS_OK t212_ok=$T212_OK" >> summary.txt; finish 9; }; }   # TC1 amendment 85
+[ "$FAMILIES" = qwen3pos85 ] && { { [ "$UNS_OK" = 1 ] && [ "$T212_OK" = 1 ] && pos85_source_proof binding; } || { echo "SOURCE_PROOF binding NOT_RUN_OR_FAILED uns_ok=$UNS_OK t212_ok=$T212_OK" >> summary.txt; finish 9; }; }   # TC1 amendment 85
 for FAM in $FAMILIES; do case "$FAM" in
   qwen3)       tc1_family        qwen3       Qwen/Qwen3-30B-A3B ad44e777bcd18fa416d9da3bd8f70d33ebb85d39 5400 3600 3600 1800 2700 5400 2400;;
   qwen3native) tc1_native_family qwen3native Qwen/Qwen3-30B-A3B ad44e777bcd18fa416d9da3bd8f70d33ebb85d39 5400 3600 3600 1800 2700;;
@@ -3760,7 +3762,7 @@ if [ "$FAMILIES" = qwen3pos85 ]; then $PY_E4B $W/pos85.py reduce $W --md $W/RESU
 else $PY_E4B $W/tc1_reduce.py $W --md $W/RESULTS-tc1.md $REDUCE_STEPS > RESULTS.txt 2>&1; fi; tail -40 RESULTS.txt
 echo "----- summary.txt -----"; cat summary.txt; echo "----- versions.txt -----"; cat versions.txt
 [ "$NEED_UNSLOTH" != 1 ] || [ "$SKIP_UNS_CU130" = 1 ] || [ "$UNS_OK" = 1 ] || echo "NO cu130 UNSLOTH COMPARATOR on this box (venv-unsloth: ${CU130_OK:-?} driver gate, install ok=$UNS_OK): its rows are refused/install_failed" | tee -a summary.txt
-[ "$NEED_UNSLOTH" != 1 ] || [ "$UNS_T28_OK" = 1 ] || echo "NO torch-2.8 UNSLOTH ROW on this box (venv-unsloth-t28 did not install/import)" | tee -a summary.txt
+[ "$NEED_UNSLOTH" != 1 ] || [ "$UNS_T28_OK" = 1 ] || [ "$FAMILIES" = qwen3pos85 ] || echo "NO torch-2.8 UNSLOTH ROW on this box (venv-unsloth-t28 did not install/import)" | tee -a summary.txt
 # the HP3 tokens build axolotl in their own venv (venv-hp3-axolotl, H3_OK), never venv-axolotl, so this line would misreport them
 case " $FAMILIES " in *" qwen3hp3 "*|*" qwen3hp3shake "*|*" qwen3hp3r "*|*" qwen3hp3rshake "*) ;; *) [ "$AX_OK" = 1 ] || echo "NO AXOLOTL on this box: $AX_REASON" | tee -a summary.txt;; esac
 case " $FAMILIES " in *" qwen3frontier "*) echo "AXOLOTL[deepspeed] extra installed=$AX_DS_OK (TC3 arm 10 is a refused row either way; its stub records the deepspeed version)" | tee -a summary.txt;; esac

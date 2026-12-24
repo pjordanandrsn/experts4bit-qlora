@@ -361,6 +361,9 @@ def features(monkeypatch, phase="off", why="bound by the GPU"):
     graphs = types.ModuleType("unsloth.models._block_compile")
     graphs._CUDAGRAPH_STATE = {"auto": {"phase": phase, "why": why, "decision": "eager", "detail": None}, "off": None}
     graphs._CUDAGRAPH_MODE, graphs._GRAPH_COSTS, graphs.BUCKET_STATS = "auto", {"graphs": 2, "seconds": 0.5}, {"batches": 4}
+    optimizer = types.ModuleType("bitsandbytes.optim.optimizer")
+    optimizer.CLIP_DEFERRED, optimizer.CLIP_FOLDED = [6], [5]
+    monkeypatch.setitem(sys.modules, "bitsandbytes.optim.optimizer", optimizer)
     monkeypatch.setitem(sys.modules, "unsloth.kernels.dequant_cache", cache)
     monkeypatch.setitem(sys.modules, "unsloth.models._block_compile", graphs)
 
@@ -383,7 +386,116 @@ def test_the_receipt_carries_unsloths_own_record_of_its_features(R, tmp_path, mo
     state = cell["unsloth_state"]
     assert state["weight_cache"] == {"hits": 40, "misses": 8, "user_callbacks_off": 0, "held_now": 3} and state["layers_retry_rule"] is True
     assert state["block_graphs"]["phase"] == "off" and state["block_graphs"]["why"] == "bound by the GPU" and state["block_graphs"]["graphs_recorded"] == 2
-    assert state["steps"] == [{"cache_hits": 40, "cache_misses": 8, "cache_held": 3, "graphs": "off"}] * STEPS
+    assert state["steps"] == [{"cache_hits": 40, "cache_misses": 8, "cache_held": 3, "graphs": "off", "foreign_step_hooks": []}] * STEPS
+    assert state["clip_folding"] == {"deferred": 6, "folded": 5}
+
+
+def test_a_count_that_never_moved_is_zero_and_a_missing_cache_is_unread(R, monkeypatch):
+    """Unsloth's counters have no entry before their first event. A cache that has served nothing yet must not read as no cache."""
+    features(monkeypatch)
+    state = R.UnslothState(torch.nn.Linear(1, 1))
+    sys.modules["unsloth.kernels.dequant_cache"].STATS = {"safe_points": 2}
+    assert (state.at_edge()["cache_hits"], state.at_edge()["cache_misses"]) == (0, 0)
+    monkeypatch.delitem(sys.modules, "unsloth.kernels.dequant_cache")
+    assert (state.at_edge()["cache_hits"], state.at_edge()["cache_misses"]) == (None, None)
+
+
+# -- what our own arm must not switch off in Unsloth --------------------------------------------------------------------------------
+def test_our_optimizer_hook_carries_unsloths_mark_and_any_other_is_named(R, tmp_path, monkeypatch):
+    """Unsloth folds the gradient clip into its optimizer step only when every optimizer hook is its own or marked as harmless."""
+    from torch.optim.optimizer import _global_optimizer_post_hooks as hooks, register_optimizer_step_post_hook, register_optimizer_step_pre_hook
+    seen = []
+
+    def look(step):
+        seen.extend(h for h in hooks.values() if getattr(h, "_unsloth_step_observer", False) is not True)
+        return 0
+    install_trl(monkeypatch, before_step=look)
+    cell = run(R, tmp_path, "unsloth")
+    assert seen == [] and [s["foreign_step_hooks"] for s in cell["unsloth_state"]["steps"]] == [[]] * STEPS and not hooks
+
+    def stranger(optimizer, args, kwargs):
+        pass
+    stranger.__module__ = "tc1_elsewhere"
+    handles = [register_optimizer_step_post_hook(stranger), register_optimizer_step_pre_hook(stranger)]
+    theirs = lambda *a: None                                # noqa: E731
+    theirs.__module__ = "unsloth.trainer"
+    handles.append(register_optimizer_step_post_hook(theirs))
+    try:
+        cell = run(R, tmp_path, "unsloth")
+    finally:
+        for h in handles:
+            h.remove()
+    assert all(len(s["foreign_step_hooks"]) == 2 and all(n.startswith("tc1_elsewhere.") for n in s["foreign_step_hooks"]) for s in cell["unsloth_state"]["steps"])
+
+
+def test_the_peak_of_our_own_checks_is_gone_before_unsloth_plans_from_it(R, tmp_path, monkeypatch):
+    """Unsloth sizes the layers it keeps from the highest peak so far. It must find the load's peak, not that of our evaluation and hashes."""
+    order, real = [], R.T.eval_loss
+    monkeypatch.setattr(R.T, "eval_loss", lambda *a, **k: (order.append("eval"), real(*a, **k))[1])
+    monkeypatch.setattr(R, "restore_peak", lambda n: order.append("restore"))
+    install_trl(monkeypatch, before_step=lambda step: order.append("train") or 0)
+    run(R, tmp_path, "unsloth")
+    assert order[:3] == ["eval", "restore", "train"] and order.count("restore") == 1
+
+
+def test_the_peak_is_set_back_to_what_the_load_left(R, monkeypatch):
+    calls, now = [], {"peak": 900, "held": 400}
+    monkeypatch.setattr(R.T, "DEV", "cuda")
+    monkeypatch.setattr(torch.cuda, "empty_cache", lambda: None)
+    monkeypatch.setattr(torch.cuda, "max_memory_allocated", lambda: now["peak"])
+    monkeypatch.setattr(torch.cuda, "memory_allocated", lambda: now["held"])
+    monkeypatch.setattr(torch.cuda, "reset_peak_memory_stats", lambda: (calls.append("reset"), now.update(peak=now["held"])))
+
+    def empty(n, dtype=None, device=None):
+        calls.append((n, dtype, device))
+        now["peak"] = max(now["peak"], now["held"] + n)
+        return object()
+    monkeypatch.setattr(R.torch, "empty", empty)
+    assert R.restore_peak(650) == {"after_load": 650, "with_our_checks": 900, "restored": 650}
+    assert calls == ["reset", (250, torch.uint8, "cuda")]
+    now.update(peak=900)
+    assert R.restore_peak(300)["restored"] == 400 and calls[2:] == ["reset"]                    # nothing to raise when the load left less than is held now
+
+
+def test_unsloth_is_loaded_with_its_own_checkpointing(R, tmp_path, monkeypatch):
+    """Kept layers exist only under ``use_gradient_checkpointing="unsloth"``: the box asks for it, and the loader passes it on."""
+    asked = []
+
+    class Stop(Exception):
+        pass
+
+    class Fast:
+        @staticmethod
+        def from_pretrained(*a, **k):
+            return torch.nn.Linear(1, 1), None
+
+        @staticmethod
+        def get_peft_model(model, **k):
+            asked.append(k["use_gradient_checkpointing"])
+            raise Stop
+    stub = types.ModuleType("unsloth")
+    stub.FastLanguageModel = stub.FastModel = Fast
+    monkeypatch.setitem(sys.modules, "unsloth", stub)
+    monkeypatch.setattr(R.T, "snapshot_dir_for", lambda model, revision: str(tmp_path))
+    for mode, want in (("unsloth", "unsloth"), ("hf", True)):
+        with pytest.raises(Stop):
+            R.T.load_unsloth(args_for(R, tmp_path, "unsloth", grad_ckpt=mode))
+        assert asked.pop() == want
+    assert R.T.build_parser().get_default("grad_ckpt") == "unsloth"
+    family = (TC1 / "tc1_run.sh").read_text().split("tc1_pos85_family(){")[1].split("\n  export ")[0]
+    assert 'U="--grad-ckpt unsloth ' in family
+
+
+def test_the_receipt_names_the_commit_each_package_was_installed_from(R, monkeypatch):
+    import importlib.metadata as md
+    origin = {"unsloth": json.dumps({"url": "u", "vcs_info": {"vcs": "git", "commit_id": "ab" * 20}}), "unsloth_zoo": None, "experts4bit-qlora": "not json"}
+
+    def distribution(name):
+        if name not in origin:
+            raise md.PackageNotFoundError(name)
+        return types.SimpleNamespace(read_text=lambda file: origin[name] if file == "direct_url.json" else None)
+    monkeypatch.setattr(md, "distribution", distribution)
+    assert {p: R.installed_commit(p) for p in R.GIT_PACKAGES} == {"experts4bit-qlora": None, "grouped-nf4-gemm": None, "unsloth": "ab" * 20, "unsloth_zoo": None}
 
 
 def test_kept_layers_are_not_guessed(R):
@@ -395,7 +507,7 @@ def test_kept_layers_are_not_guessed(R):
 
 def test_a_release_without_those_features_reads_none(R, tmp_path):
     state = run(R, tmp_path, "unsloth")["unsloth_state"]
-    assert state["weight_cache"] is None and state["block_graphs"] is None and state["layers_retry_rule"] is None
+    assert state["weight_cache"] is None and state["block_graphs"] is None and state["layers_retry_rule"] is None and state["clip_folding"] is None
     assert run(R, tmp_path, "e4b")["unsloth_state"] is None
 
 

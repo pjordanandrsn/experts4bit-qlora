@@ -15,8 +15,10 @@ side runs more positions for the same trained tokens. Both counts are in the rec
 HOW A STEP IS READ, the same code on both sides (``StepWatch``). A step runs from the first forward of one optimizer step to the first forward
 of the next, so it holds everything the loop does between them. The last step ends in its optimizer step. The device is waited for once a
 step, at that edge. The watch is two forward hooks on the whole model and torch's own optimizer hook. IT IS NOT A TRAINER CALLBACK, because
-Unsloth switches its weight cache off when it sees a callback it does not know. It counts the forwards of each step, so a step that ran out
-of memory and was tried again shows as more forwards than micro-batches.
+Unsloth switches its weight cache off when it sees a callback it does not know. The optimizer hook carries the mark by which Unsloth knows
+hooks that leave the gradients alone, which is true of it: without the mark Unsloth clips in a pass of its own, slower than its users have
+it. The watch counts the forwards of each step, so a step that ran out of memory and was tried again shows as more forwards than
+micro-batches.
 
 NOTHING OF OURS RUNS INSIDE UNSLOTH'S LAYERS. ``tc1_arm.py`` counts Unsloth's expert calls with an operation on a CPU tensor, and torch does
 not record a compiled block that holds a CPU operation: the counter would switch off the graphs it is there to observe. So the Unsloth arm
@@ -61,6 +63,7 @@ SETTINGS_KEPT = ("per_device_train_batch_size", "gradient_accumulation_steps", "
                  "padding_free", "max_length", "max_seq_length", "gradient_checkpointing", "torch_compile", "dataloader_num_workers", "neftune_noise_alpha")
 ENV_PACKAGES = ("transformers", "experts4bit-qlora", "grouped-nf4-gemm", "bitsandbytes", "peft", "accelerate", "trl", "unsloth", "unsloth_zoo", "triton",
                 "datasets", "huggingface_hub")
+GIT_PACKAGES = ("experts4bit-qlora", "grouped-nf4-gemm", "unsloth", "unsloth_zoo")
 
 
 def sha256_file(path):
@@ -102,6 +105,21 @@ class UnslothState:
             out["held_now"] = int(mod.cached_count())
         return out
 
+    def clip_folding(self):
+        """How many gradient clips Unsloth put off to its optimizer step, and how many that step then took in."""
+        mod = self._module("bitsandbytes.optim.optimizer")    # its stand-in, under the name it is imported by
+        counts = [getattr(mod, name, None) for name in ("CLIP_DEFERRED", "CLIP_FOLDED")]
+        return {"deferred": int(counts[0][0]), "folded": int(counts[1][0])} if all(isinstance(c, list) and c for c in counts) else None
+
+    @staticmethod
+    def foreign_step_hooks():
+        """The optimizer hooks that Unsloth would not know as harmless: neither its own nor marked. Read while ours is in place."""
+        import torch.optim.optimizer as O
+        hooks = [*(getattr(O, "_global_optimizer_pre_hooks", None) or {}).values(),
+                 *(h for h in (getattr(O, "_global_optimizer_post_hooks", None) or {}).values() if getattr(h, "_unsloth_step_observer", False) is not True)]
+        names = [f"{getattr(h, '__module__', None)}.{getattr(h, '__qualname__', type(h).__name__)}" for h in hooks]
+        return [n for n in names if not n.startswith("unsloth.")]
+
     def block_graphs(self):
         """Whether decoder blocks run as recorded graphs: {"phase": "probe" | "on" | "off", "why", ...} as Unsloth keeps it."""
         mod = self._module("unsloth.models._block_compile")
@@ -115,9 +133,10 @@ class UnslothState:
                 "graphs_recorded": costs.get("graphs"), "recording_s": round(float(costs.get("seconds") or 0.0), 2), "batches_padded": dict(padded)}
 
     def at_edge(self):
-        cache, graphs = self.weight_cache() or {}, self.block_graphs() or {}
-        return {"cache_hits": cache.get("hits"), "cache_misses": cache.get("misses"), "cache_held": cache.get("held_now"),
-                "graphs": "off" if graphs.get("off") else graphs.get("phase")}
+        cache, graphs = self.weight_cache(), self.block_graphs() or {}
+        hits, misses = (None if cache is None else cache.get(k, 0) for k in ("hits", "misses"))      # a count that never moved has no entry yet
+        return {"cache_hits": hits, "cache_misses": misses, "cache_held": (cache or {}).get("held_now"),
+                "graphs": "off" if graphs.get("off") else graphs.get("phase"), "foreign_step_hooks": self.foreign_step_hooks()}
 
 
 class NoCounter:
@@ -192,6 +211,7 @@ class StepWatch:
         self.pending = True
         if self.steps_done >= int(self.a.steps):
             self._edge(last=True)
+    _stepped._unsloth_step_observer = True                 # it reads the learning rate and never a gradient (see the module's text)
 
     def _edge(self, last=False):
         """Close the step that ended, then open the next. What runs here between the two is in neither."""
@@ -397,6 +417,15 @@ def read_tokens(a):
     return tk
 
 
+def installed_commit(pkg):
+    """The commit pip installed a distribution from, by pip's own record, or None."""
+    import importlib.metadata as md
+    try:
+        return json.loads(md.distribution(pkg).read_text("direct_url.json") or "{}").get("vcs_info", {}).get("commit_id")
+    except (md.PackageNotFoundError, ValueError):
+        return None
+
+
 def environment(a):
     import importlib.metadata as md
     env = {"framework": a.framework, "torch": torch.__version__, "device": T.DEV, "gpu": torch.cuda.get_device_name(0) if T.DEV == "cuda" else "cpu",
@@ -409,6 +438,7 @@ def environment(a):
             env[pkg] = md.version(pkg)
         except md.PackageNotFoundError:
             env[pkg] = None
+    env["commits"] = {pkg: installed_commit(pkg) for pkg in GIT_PACKAGES}
     env["gnf4_code"] = T.gnf4_code_identity()
     return env
 
@@ -520,7 +550,7 @@ def run(a, load_fn, train_fn=None, sampler=True):
     peak_bytes = int(torch.cuda.max_memory_allocated()) if T.DEV == "cuda" else 0
     host_ram = T.host_ram_report(host_ram0)
     state = {"layers_retry_rule": watch.state.retries(), "weight_cache": watch.state.weight_cache(), "block_graphs": watch.state.block_graphs(),
-             "steps": watch.states} if watch.state else None
+             "clip_folding": watch.state.clip_folding(), "steps": watch.states} if watch.state else None
 
     with T.PH("eval_final"):
         ev1, rows1 = T.eval_loss(model, held, x["fwd_kwargs"], a.autocast)

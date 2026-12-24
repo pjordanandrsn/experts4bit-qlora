@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """TC1 amendment 85 (the ``qwen3pos85`` token): the pins, Unsloth's engagement bars, the gate, the rule and the published sentences.
 
-One file holds everything that is this amendment's own, so that a new release of either framework changes it in one place. The box script
+One file holds everything that is this amendment's own, so that another commit of either framework changes it in one place. The box script
 and the drive call it (``check-pins``, ``pip-args``, ``tripwire``, ``knob-env``, ``gate``, ``reduce``), and the tests call the same
 functions. TC1's general predicates (C1, the adapters, the counts, the step-0 band) are ``tc1_reduce.py``'s, unchanged. Standard library
 only, except ``tripwire``, which imports the installed packages.
@@ -10,20 +10,24 @@ THE ARMS. Each side trains as its user would, in ``tc1_trainer_arm.py``: Unsloth
 timed and run no profiler. Two more are profiled and give the GPU time and the launch counts, so no judged second comes from a profiled step.
 The first profiled draw of each side is also the gate. The step stamps are ``card_clock_timed.py``'s, on both sides.
 
-UNSLOTH'S ENGAGEMENT, for ``unsloth`` 2026.12.16 with ``unsloth_zoo`` 2026.12.13 and no other version. Read from the two release wheels;
-no run has confirmed it. This release measures free memory and lets some layers keep their activations, so a step's expert forwards F are
-not fixed (``unsloth/models/_utils.py:15750``, ``:15472``, ``:15376``). With P = layers x accumulation (192 here), a layer that is recomputed
+UNSLOTH'S ENGAGEMENT, for the two pinned commits of ``unsloth`` and ``unsloth_zoo`` and no other. Read from their source; no run has
+confirmed it. Unsloth measures free memory and lets some layers keep their activations, so a step's expert forwards F are not fixed
+(``unsloth/models/_utils.py:15812``, ``:15534``, ``:15438``). With P = layers x accumulation (192 here), a layer that is recomputed
 runs its experts twice a micro-batch and a kept layer once, so F = 2P - the kept layers summed over the step's micro-batches, and P <= F <= 2P.
-The kept layers are read from the marks Unsloth's own checkpointing obeys (``_utils.py:15821``), after each forward. Nothing of ours runs
+The kept layers are read from the marks Unsloth's own checkpointing obeys (``_utils.py:15883``), after each forward. Nothing of ours runs
 inside its layers. For micro-batches of at most 1,024 positions each step then launches exactly:
 
-    _nf4_grouped_kernel     2F + 2P    the 4-bit base weights inside the product (moe_nf4_grouped.py:744, moe_utils.py:7152-7195)
-    _grouped_gemm_kernel    4F + 4P    the two LoRA factors                       (moe_utils.py:7348-7374)
+    _nf4_grouped_kernel     2F + 2P    the 4-bit base weights inside the product (moe_nf4_grouped.py:744, moe_utils.py:7204-7247)
+    _grouped_gemm_kernel    4F + 4P    the two LoRA factors                       (moe_utils.py:7400-7426)
     _grouped_wgrad_kernel        4P    their weight gradients                     (moe_utils.py:1061)
 
 and ``torch._grouped_mm`` never runs. The profile is one census over its steps, so the bars are the formulas summed over them. The two
 sources are independent, and a mismatch between them is no answer. A larger micro-batch takes another path, for which nothing is
 registered: without padding only step 27 holds one.
+
+WHAT THE ARM MAY NOT HAVE SWITCHED OFF. Kept layers and the cache of decoded weights work only inside Unsloth's trainer, and Unsloth itself
+decides from free memory how far each goes. So how much they did is reported and never judged. Judged is only what our own arm could spoil:
+a callback or an optimizer hook of ours that Unsloth answers by switching a feature off (``switched_off_why``).
 
 ITS CUDA GRAPHS. On this torch Unsloth may run its layers as recorded graphs, and decides that by itself in each run. With graphs on, its
 state is the proof and the launches are only reported, but fewer than 4P or more than 6P base launches a step mean that the profiler did not
@@ -31,7 +35,7 @@ see the replayed kernels: the GPU time is then not read. Draws in different stat
 
     python3 pos85.py check-pins --families F --e4b-sha S --gnf4-sha S --unsloth V --zoo V [--e4b-env X] [--extra-env X] [--staged DIR]
     python3 pos85.py drive-env                  # the pins as the drive's environment, for the manifest's command
-    python3 pos85.py pip-args unsloth|stack|release|proof
+    python3 pos85.py pip-args unsloth|stack|ours|proof
     python3 pos85.py tripwire VERSIONS_TXT      # in the arms' own environment
     python3 pos85.py knob-env
     python3 pos85.py gate RUN_DIR               # prints POS85_GATE PASS | FAIL why; exit 0 | 1
@@ -54,25 +58,32 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 FAM = "qwen3pos85"
 
 # -- the pins: every version, commit and digest of the kit, here and nowhere else in its code (read on 2026-12-24; the registration fixes
-# them). For another release change this block and the tables of the amendment's text, then run tests/test_tc1_pos85.py. The box script, the
-# drive, the manifest and the tests all read it from here. Unsloth's launch counts (KERNELS, below) are one release's own as well.
-PINS = {"experts4bit-qlora": "0.60.0", "grouped-nf4-gemm": "0.52.0", "unsloth": "2026.12.16", "unsloth_zoo": "2026.12.13"}
+# them). For other commits change this block and the tables of the amendment's text, then run tests/test_tc1_pos85.py. The box script, the
+# drive, the manifest and the tests all read it from here. Unsloth's launch counts (KERNELS, below) are one commit's own as well.
+HEADS_DAY = "24 December 2026"
+#: each project's main branch on that day. The box installs these commits, and source_proof.py holds every installed file to them
+SOURCE = {"experts4bit-qlora": ("https://github.com/pjordanandrsn/experts4bit-qlora", "6923073f25cc51602ef44c4044f8852e11f32cde"),
+          "grouped-nf4-gemm": ("https://github.com/pjordanandrsn/grouped-nf4-gemm", "51a3abe43c4d19200aa3061605fba2a7fa310fca"),
+          "unsloth": ("https://github.com/unslothai/unsloth", "551bc0aff2078cafad8da0fc0d37d5db2376cc99"),
+          "unsloth_zoo": ("https://github.com/unslothai/unsloth-zoo", "b049e54bb2a1b760dff3165a7b1f4a908c36ae2d")}
+#: what each commit calls itself. It proves nothing: a commit after a release still carries that release's version
+PINS = {"experts4bit-qlora": "0.60.0", "grouped-nf4-gemm": "0.53.0", "unsloth": "2026.12.16", "unsloth_zoo": "2026.12.13"}
 WHEEL_SHA256 = {"experts4bit-qlora": "d665fbc3552b571413349a752fe437fde1e8d3a1d2d319ee2f173bc596b8b18b",
                 "grouped-nf4-gemm": "ae413b1bbcc201c51bcc87a930477ef51f84527f6e1a3a5db989d403afa6db20",
                 "unsloth": "7d963528992447d7ae8c1f0e5480397ac0c9c9ae701d8af115630c5a0e25e5de",
                 "unsloth_zoo": "af170645d342da5f68eae943c431249890690eb8da2db051d49ad6fc3958c403"}
-E4B_SHA = "2d22a5ba2fef978e969d9cb404265eb9e41e8484"      # the release's tag commit: venv-e4b's git install, which no arm uses
-GNF4_SHA = "5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d"     # the release's tag commit
+E4B_SHA, GNF4_SHA = SOURCE["experts4bit-qlora"][1], SOURCE["grouped-nf4-gemm"][1]     # the names the drive and the box script know them by
 E4B_CALLS_PER_FORWARD = 2                                  # e4b's counter: one fused call per projection, and an expert forward has two
 TORCH = "2.14.1+cu130"                                    # on both sides; the older rows of this comparison ran on 2.12.1
 UNSLOTH_EXTRA = "cu130-torch2141"                          # the extra of Unsloth's own install line for that torch
-#: what Unsloth's own install line for these versions resolved to on 2026-12-24
+#: what Unsloth's own install line resolved to on 2026-12-24
 STACK = {"bitsandbytes": "0.51.0", "peft": "0.22.0", "accelerate": "1.16.0", "transformers": "5.18.0", "trl": "1.20.0", "triton": "3.8.0",
          "datasets": "4.8.5", "torchao": "0.18.0"}
 #: the box may remove torchao when its import breaks Unsloth's (P38 amendment 2), so it is pinned at install and not asserted afterwards
 STACK_ASSERTED = tuple(k for k in STACK if k != "torchao")
 STACK_IN_RECEIPT = STACK_ASSERTED
-HELPER_SHA256 = {"release_proof": "aff3fc80db8d35bbf94a9aaeed125c9d424cfe93bf16eb0e6868b6f9d03f13e0",
+HELPER_SHA256 = {"source_proof": "86d2880e401ea84356483748074e3497435812727a751ca11129cba8ac091a6a",
+                 "release_proof": "aff3fc80db8d35bbf94a9aaeed125c9d424cfe93bf16eb0e6868b6f9d03f13e0",
                  "card_clock": "14494c6d045f5840457fb26477c83435f17ecfdf35438a0cfcbd703d6547eba8",
                  "card_clock_timed": "b1049675e97001ca06e8ead32c57074d6444cfcfcc10098e067507dd75ea23c4"}
 OWN_IMPORT = {"experts4bit-qlora": "experts4bit_qlora", "grouped-nf4-gemm": "nf4_qlora", "unsloth": "unsloth", "unsloth_zoo": "unsloth_zoo"}
@@ -93,6 +104,9 @@ WINDOW = (3, 27)                                           # (profiled steps, wa
 HEAVY_TAG, HEAVY_WINDOW = "_s27", (1, 26)                  # step 27 alone: Unsloth's one micro-batch over the cap
 KEEP0_TAG = "_keep0"                                       # Unsloth with UNSLOTH_GC_KEEP_LAYERS=0
 OLD_LOOP_TAG = "_oldloop"                                  # Unsloth in tc1_arm.py's loop, as in every older row
+#: fewer steps than this can't pay for Unsloth's recorded graphs with these rows: its own rule (``unsloth/models/_block_compile.py``,
+#: ``_run_pays_for_graphs``) at its best case, where the GPU takes no time at all. Read from its source, not measured
+GRAPH_STEPS = 110
 #: the UNSLOTH_* names each arm must have run with, and no other. The harness sets this one on every arm; it only prints
 ARM_ENV = {"UNSLOTH_ENABLE_LOGGING": "1"}
 KEEP0_ENV = {**ARM_ENV, "UNSLOTH_GC_KEEP_LAYERS": "0"}
@@ -108,6 +122,7 @@ BAR = 0.05                                                 # a side's two draws,
 ANNOTATION_RE = re.compile(r"^(Optimizer\.step#|ProfilerStep#)")
 #: a callback from anywhere else switches Unsloth's weight cache off
 KNOWN_CALLBACKS = ("transformers.", "trl.", "unsloth.", "accelerate.", "peft.")
+OUR_MODULES = ("__main__.", "tc1_", "card_clock", "pos85")   # where an optimizer hook of this kit would come from
 
 
 def sha256_file(path):
@@ -172,7 +187,7 @@ def pins_why(families, e4b_sha, gnf4_sha, unsloth, zoo, e4b_env="", extra_env=""
 
 def pins_line():
     return "POS85_PINS " + " ".join([f"e4b {PINS['experts4bit-qlora']} @{E4B_SHA} gnf4 {PINS['grouped-nf4-gemm']} @{GNF4_SHA}",
-                                     f"unsloth {PINS['unsloth']} unsloth_zoo {PINS['unsloth_zoo']}"] + [f"{k} {v}" for k, v in HELPER_SHA256.items()])
+                                     f"unsloth {PINS['unsloth']} @{SOURCE['unsloth'][1]} unsloth_zoo {PINS['unsloth_zoo']} @{SOURCE['unsloth_zoo'][1]}"] + [f"{k} {v}" for k, v in HELPER_SHA256.items()])
 
 
 def drive_env():
@@ -181,22 +196,26 @@ def drive_env():
 
 
 def pip_args(kind):
-    """``stack`` goes with Unsloth's install. ``release`` is ours, installed into the same environment afterwards, with every pin but
-    torchao's: the box may have removed that by then, and naming it would put it back."""
-    ours = {k: PINS[k] for k in ("experts4bit-qlora", "grouped-nf4-gemm")}
+    """``unsloth`` and ``ours`` are the four commits, as pip takes them. ``stack`` goes with Unsloth's install. ``ours`` goes into the same
+    environment afterwards, with every pin but torchao's: the box may have removed that by then, and naming it would put it back. ``proof``
+    is the four commits as source_proof.py takes them."""
+    git = {k: f"{k}@git+{url}@{commit}" for k, (url, commit) in SOURCE.items()}
+    if kind == "proof":
+        return list(git.values())
     if kind == "unsloth":
-        return [f"unsloth[{UNSLOTH_EXTRA}]=={PINS['unsloth']}", f"unsloth_zoo=={PINS['unsloth_zoo']}"]
-    versions = {"stack": STACK, "release": {**ours, **{k: STACK[k] for k in STACK_ASSERTED}}, "proof": PINS}[kind]
-    return [f"{k}=={v}" for k, v in versions.items()]
+        return [git["unsloth"].replace("unsloth@", f"unsloth[{UNSLOTH_EXTRA}]@", 1), git["unsloth_zoo"]]
+    stack = [f"{k}=={STACK[k]}" for k in (STACK if kind == "stack" else STACK_ASSERTED)]
+    return stack if kind == "stack" else [git["experts4bit-qlora"], git["grouped-nf4-gemm"], *stack]
 
 
 def version_lines():
-    return [f"e4b(t212) {PINS['experts4bit-qlora']} (PyPI)", f"gnf4(t212) {PINS['grouped-nf4-gemm']} (PyPI)", f"torch(e4b-t212) {TORCH}",
+    short = {"experts4bit-qlora": "e4b", "grouped-nf4-gemm": "gnf4"}
+    return [*(f"{short.get(k, k)}(t212) {PINS[k]} @{commit}" for k, (_, commit) in SOURCE.items()), f"torch(e4b-t212) {TORCH}",
             *(f"{k}(t212) {STACK[k]}" for k in STACK_ASSERTED)]
 
 
 def tripwire(versions_txt):
-    """In the arms' environment, after both installs: every version is the pin, the two of ours came from the index, and they import."""
+    """In the arms' environment, after both installs: every version is the pin, the four came from their commits, and ours import."""
     import importlib.metadata as md
     import inspect
 
@@ -209,9 +228,10 @@ def tripwire(versions_txt):
     off = {k: md.version(k) for k in want if md.version(k) != want[k]}
     if off or torch.__version__ != TORCH:
         raise SystemExit(f"tripwire: {off or torch.__version__} where {({k: want[k] for k in off} or TORCH)} is pinned")
-    for dist in ("experts4bit-qlora", "grouped-nf4-gemm"):
-        if md.distribution(dist).read_text("direct_url.json") is not None:
-            raise SystemExit(f"tripwire: {dist} is not an index install")
+    for dist, (url, commit) in SOURCE.items():
+        origin = _as_dict(md.distribution(dist).read_text("direct_url.json"))
+        if (origin.get("url"), _as_dict(origin.get("vcs_info")).get("commit_id")) != (url, commit):
+            raise SystemExit(f"tripwire: {dist} was not installed from {commit}")
     if not torch.cuda.is_available():
         raise SystemExit("tripwire: no CUDA")
     with open(versions_txt, "a", encoding="utf-8") as fh:
@@ -254,21 +274,20 @@ def box_why(d):
         bad.append("no single POS85_PINS line at this kit's pins")
     prefix = None
     for kind in ("fastcheck", "binding"):
-        m = re.fullmatch(re.escape(" ".join(pip_args("proof"))) + r" pycache_prefix (\S+)", (_one(lines, f"RELEASE_PROOF {kind} OK ") or "").strip())
+        m = re.fullmatch(re.escape(" ".join(pip_args("proof"))) + r" pycache_prefix (\S+)", (_one(lines, f"SOURCE_PROOF {kind} OK ") or "").strip())
         if not m or not m.group(1).startswith(PYCACHE_PREFIX):
-            bad.append(f"no single RELEASE_PROOF {kind} line for the four pins under a fresh prefix")
+            bad.append(f"no single SOURCE_PROOF {kind} line for the four commits under a fresh prefix")
         elif kind == "binding":
             prefix = m.group(1)
     if (_one(lines, "POS85_KNOB_ENV ") or "").strip() != "none":
         bad.append("the arms' environment is unread, or it sets a knob of either framework (POS85_KNOB_ENV)")
-    recs = [_as_dict(ln) for ln in _lines(os.path.join(d, "release_proof_pos85_binding.json")) if ln.strip()]
+    recs = [_as_dict(ln) for ln in _lines(os.path.join(d, "source_proof_pos85_binding.json")) if ln.strip()]
     for dist, version in PINS.items():
         got = [x for x in recs if x.get("dist") == dist]
         x = got[0] if len(got) == 1 else {}
-        if not (x.get("version") == version and x.get("record_equal") is True and x.get("record") == "RECORD equal" and x.get("first_diff") is None
-                and x.get("sha256") == WHEEL_SHA256[dist] and x.get("pycache_fresh") is True and prefix and x.get("pycache_prefix") == prefix and OWN_IMPORT[dist] in (x.get("imports") or {})
-                and str(x.get("wheel") or "").startswith(f"{dist.replace('-', '_')}-{version}-")):
-            bad.append(f"no single proof that {dist} {version} on the box is the registered wheel {WHEEL_SHA256[dist][:16]}")
+        if not (x.get("version") == version and (x.get("url"), x.get("commit")) == SOURCE[dist] and x.get("source_equal") is True and x.get("source") == "SOURCE equal"
+                and x.get("first_diff") is None and x.get("pycache_fresh") is True and prefix and x.get("pycache_prefix") == prefix and OWN_IMPORT[dist] in (x.get("imports") or {})):
+            bad.append(f"no single proof that {dist} on the box is the registered commit {SOURCE[dist][1][:16]}")
     have = _lines(os.path.join(d, "versions.txt"))
     bad += [f"versions.txt has no line {want!r}" for want in version_lines() if want not in have]
     burn = _as_dict(_one(lines, "CARD_CLOCK "))
@@ -394,10 +413,20 @@ def graph_state(r):
     return "changed" if len(on) == 2 else "on" if on == {True} else "off"
 
 
-def cache_hits(r):
-    """How often Unsloth's decoded-weight cache served a weight after the first ten steps, or None."""
-    v = [x.get("cache_hits") for x in _states(r) or []]
-    return v[-1] - v[STEADY - 1] if len(v) > STEADY and type(v[-1]) is int and type(v[STEADY - 1]) is int else None
+def cache_share(r, first=STEADY + 1, last=STEPS):
+    """The share of the reads in steps ``first`` to ``last`` that Unsloth's cache of decoded weights served, or None. No read at all is 0."""
+    v = [(x.get("cache_hits"), x.get("cache_misses")) for x in _states(r) or []]
+    if len(v) < last or any(type(n) is not int for i in (first - 2, last - 1) for n in v[i]):
+        return None
+    hits, misses = (v[last - 1][i] - v[first - 2][i] for i in (0, 1))
+    return hits / (hits + misses) if hits + misses > 0 else 0.0
+
+
+def window_forwards(r, window=WINDOW):
+    """The expert forwards of an arm over the profiled steps' numbers, by Unsloth's marks, or None."""
+    n, warm = window
+    f = (forwards(r) or [])[warm:warm + n]
+    return sum(f) if len(f) == n and None not in f else None
 
 
 def _torch_op(prof):
@@ -446,14 +475,19 @@ def engagement(T, r, window=WINDOW):
 
 
 def profiler_effect(profiled, timed):
-    """Why the profiler itself may have changed Unsloth's run, or "". The planner stops keeping layers when memory outside torch's allocator
-    grows (``_utils.py:14814-14849``), and the profiler's own buffers are such memory. The sign: a profiled draw keeps no layer on the
-    profiled steps, and both timed draws keep some there."""
-    n, warm = WINDOW
-    total = [[sum(sum(s) for s in k[warm:warm + n]) if k and None not in k[warm:warm + n] else None for k in map(kept, rs)] for rs in (profiled, timed)]
-    if any(v == 0 for v in total[0]) and all(total[1]):
-        return "a profiled Unsloth draw kept no layer on the profiled steps, where both timed draws kept some: the profiler may have switched that off"
-    return ""
+    """Why the profiler itself may have changed Unsloth's run, or "". The planner keeps fewer layers when memory outside torch's allocator
+    grows (``_utils.py:14876-14911``), and the profiler's own buffers are such memory. So each profiled draw's expert forwards on the
+    profiled steps are held against the timed draws' on the same steps: more than BAR outside their range, on either side, is not the
+    same work."""
+    mine, theirs = ([window_forwards(r) for r in rs] for rs in (profiled, timed))
+    seen = [v for v in theirs if v is not None]
+    if not seen or None in mine:
+        return "the expert forwards on the profiled steps can't be compared between the profiled and the timed Unsloth draws"
+    off = [v for v in mine if not min(seen) * (1 - BAR) <= v <= max(seen) * (1 + BAR)]
+    if not off:
+        return ""
+    return (f"a profiled Unsloth draw ran {off[0]:,} expert forwards on the profiled steps, where the timed draws ran {' and '.join(f'{v:,}' for v in seen)}: "
+            "the profiler may have changed how many layers it keeps")
 
 
 def profile_why(r, window):
@@ -512,27 +546,37 @@ def loop_why(r):
     return why
 
 
-def feature_why(r):
-    """Both features that work only inside Unsloth's trainer must have been active after the first ten steps. With graphs on they are only
-    reported: a replayed graph never asks the cache (``kernels/dequant_cache.py:40-41``) and takes the memory that kept layers would use."""
-    if graph_state(r) == "on":
-        return []
-    k, hits = kept(r), cache_hits(r)
-    why = [] if k and any(sum(s) for s in k[STEADY:] if s) else ["no layer kept its activations after step 10, or that is unread"]
-    return why + ([] if hits else ["the decoded-weight cache served nothing after step 10, or that is unread"])
+def switched_off_why(r):
+    """What this arm itself may have switched off in Unsloth. Its cache of decoded weights stays off for the whole run when a callback is
+    unknown to it (``kernels/dequant_cache.py:1233``), and it applies the gradient clip in a pass of its own when an optimizer hook is not
+    marked as one that leaves the gradients alone (``bnb_shim/bitsandbytes/optim/optimizer.py:518-523``). What the features then do depends
+    on free memory, which is Unsloth's to judge: a draw in which one of them did nothing is as valid as any other, and the report says so."""
+    cache, hooks, why = _as_dict(r.get("unsloth_state")).get("weight_cache"), [x.get("foreign_step_hooks") for x in _states(r) or []], []
+    if not isinstance(cache, dict):
+        why.append("the counters of Unsloth's weight cache are unread")
+    elif cache.get("user_callbacks_off"):
+        why.append("a callback switched Unsloth's weight cache off")
+    if not hooks or any(not isinstance(h, list) for h in hooks):
+        why.append("the optimizer hooks beside Unsloth's own are unread")
+    elif ours := sorted({n for h in hooks for n in map(str, h) if n.startswith(OUR_MODULES)}):
+        why.append(f"a hook of ours kept Unsloth from folding the clip into its optimizer step ({', '.join(ours)})")
+    return why
 
 
 #: the receipt's figures that must be finite, and whether they must be positive as well
 FIGURES = {"s_per_step_median_11plus": True, "peak_vram_gb": True, "eval_loss_final": False}
 
 
-def arm_why(T, r, *, kind, window=WINDOW, env=None, features=True, bars=True):
+def arm_why(T, r, *, kind, window=WINDOW, env=None, bars=True):
     """This amendment's own predicates on one finished arm, beside TC1's general ones. An empty list is as registered. ``bars=False`` is for
     the arm that profiles step 27, for which no launch count is registered."""
     side, have, why = r.get("framework"), r.get("env") or {}, []
     for pkg, want in {"torch": TORCH, **PINS, **{k: STACK[k] for k in STACK_IN_RECEIPT}}.items():
         if have.get(pkg) != want:
             why.append(f"{pkg} {have.get(pkg)!r}, not the pinned {want}")
+    for pkg, (_, commit) in SOURCE.items():
+        if (got := _as_dict(have.get("commits")).get(pkg)) != commit:
+            why.append(f"{pkg} was installed from {got!r}, not from the registered {commit}")
     if have.get("unsloth_env") != (env or ARM_ENV):
         why.append(f"the arm ran with {have.get('unsloth_env')!r}, not {env or ARM_ENV!r}")
     if _as_dict(r.get("arm_hook")).get("sha256") != HELPER_SHA256["card_clock_timed"]:
@@ -549,7 +593,7 @@ def arm_why(T, r, *, kind, window=WINDOW, env=None, features=True, bars=True):
     if side == UNSLOTH:
         if graph_state(r) is None:
             why.append("Unsloth's graph state is unread")
-        why += feature_why(r) if features else []
+        why += switched_off_why(r)
     if kind == "timed":
         if r.get("profile_steps") != 0 or r.get("profile") is not None or r.get("_profile_file") is not None:
             why.append("a timed arm ran under the profiler")
@@ -700,8 +744,8 @@ def sentences(res):
     time together. No sentence ranks the two peaks."""
     if res["verdict"] == "NOT_READ":
         return [f"The run of {_date(res['rows'])} gave no valid reading, for the reasons listed. No side is named, and no ratio is given."]
-    where = (f"On {_date(res['rows'])}, on one RTX 5090 ({res['facts']['cpu']}) and torch {TORCH}, at TC1's field recipe, e4b {PINS['experts4bit-qlora']} "
-             f"and Unsloth {PINS['unsloth']}")
+    where = (f"On {_date(res['rows'])}, on one RTX 5090 ({res['facts']['cpu']}) and torch {TORCH}, at TC1's field recipe, the main branches of e4b (`{E4B_SHA[:8]}`) "
+             f"and Unsloth (`{SOURCE['unsloth'][1][:8]}`) of {HEADS_DAY}")
     if res["verdict"] == "STATES_DIFFER":
         return [f"{where} gave no single comparison: Unsloth's automatic graphs were not in one state over all its draws. The draws are listed apart, with no average, side or ratio."]
     g, w = res["measures"].get("gpu"), res["measures"]["wall"]
@@ -729,9 +773,12 @@ def conditions(res):
     pos = {side: r["positions_per_step"] for side, r in first.items()}
     share = {side: statistics.mean(v[WINDOW[1]:sum(WINDOW)]) / statistics.mean(v[STEADY:]) for side, v in pos.items()}
     heavy = [i for i in over_cap(first[UNSLOTH]) if i > STEADY]
-    state = {"on": "It ran them in every draw here", "off": "It did not run them here"}.get(res["graphs"], "Its draws here were not in one state")
-    out = ["Each side trained as its user would: Unsloth in its own trainer, e4b in a plain loop, its documented route. Both weight the loss by the step's tokens and clip "
-           "gradients at 1.0. Our older rows did neither, and ran both sides in one shared loop.",
+    kept_mean = _mean([v for s in (kept(first[UNSLOTH]) or [])[STEADY:] if s for v in s])
+    served = cache_share(first[UNSLOTH])
+    out = [f"Both sides are the main branch of {HEADS_DAY}, by commit and unreleased: " + ", ".join(f"{k} `{commit[:8]}`" for k, (_, commit) in SOURCE.items()) + ".",
+           "Unsloth trained in its own trainer at its defaults. e4b trained in a plain loop around `enable_fast_train`, the fast path its README gives. Its command-line trainer, "
+           "which sorts rows by length and pads less, was not used, because both sides had to see the same rows in the same order.",
+           "Both weight the loss by the step's tokens and clip gradients at 1.0. Our older rows did neither, and ran both sides in one shared loop.",
            f"Both sides trained on the same rows in the same order: {sum(first[E4B]['trained_tokens_per_step']):,} tokens in {STEPS} steps. e4b's batches hold "
            f"{sum(pos[E4B]):,} positions, with padding, and Unsloth's {sum(pos[UNSLOTH]):,}. A ratio per trained token is therefore the ratio per step.",
            f"Wall time comes from draws that ran no profiler, GPU time from separate profiled draws. The profiled steps hold {share[E4B]:.1%} (e4b) and {share[UNSLOTH]:.1%} "
@@ -740,12 +787,22 @@ def conditions(res):
            "With graphs on, Unsloth's own state is the proof of its fast path, and the kernel counts are only reported." if res["graphs"] == "on" else
            "The kernel counts prove Unsloth's fast path on the profiled steps, not on every step.",
            f"Both sides ran on torch {TORCH}. Our older rows ran on 2.12.1, so a change from them is not all Unsloth's.",
-           f"Unsloth can run its layers as recorded CUDA graphs. {state}. It decides partly by the steps that are left, so a longer run may differ.",
+           "Unsloth can run its layers as recorded CUDA graphs. " + {
+               "on": "It ran them in every draw here.",
+               "off": f"It did not here. By its own rule, as we read it, a run with these rows needs about {GRAPH_STEPS} steps or more before they can pay, and this one has {STEPS}. "
+                      "A longer run may be faster."}.get(res["graphs"], "Its draws here were not in one state."),
+           f"Unsloth's trainer spends free memory on speed. After step {STEADY}, in its first timed draw, it kept the activations of {_f(kept_mean, 1)} of {first[UNSLOTH].get('n_layers')} layers a "
+           f"micro-batch on average, and its cache served {'an unread share' if served is None else f'{served:.0%}'} of the decoded weights it was asked for.",
+           "This is no test of Unsloth's automatic offloading: the model fits on this card, and nothing asked for it.",
            "Unsloth's trainer packs rows by default when a run is set in epochs. A fixed number of steps turns that off. We did not measure it."]
     if heavy:
         out.append(f"Step{'s' if len(heavy) > 1 else ''} {', '.join(map(str, heavy))} hold{'' if len(heavy) > 1 else 's'} an Unsloth micro-batch over {SLOT_CAP:,} positions, which takes "
                    f"another kernel path. The wall time includes {'them' if len(heavy) > 1 else 'it'} and the GPU time does not.")
     return out
+
+
+def _mean(v):
+    return statistics.mean(v) if v else None
 
 
 def _range(v, nd=0):
@@ -792,7 +849,7 @@ def extras(T, d):
     """[(side, tag, receipt, why)] for the arms that are reported and never judged."""
     out = []
     for side, suffix, kw in ((E4B, HEAVY_TAG, {"kind": "profiled", "window": HEAVY_WINDOW, "bars": False}), (UNSLOTH, HEAVY_TAG, {"kind": "profiled", "window": HEAVY_WINDOW, "bars": False}),
-                             (UNSLOTH, KEEP0_TAG, {"kind": "timed", "env": KEEP0_ENV, "features": False}), (UNSLOTH, OLD_LOOP_TAG, None)):
+                             (UNSLOTH, KEEP0_TAG, {"kind": "timed", "env": KEEP0_ENV}), (UNSLOTH, OLD_LOOP_TAG, None)):
         r = load_arm(d, side, BASE[side] + suffix)
         if not r or r.get("status") != "ok":
             why = [f"did not finish ({(r or {}).get('status') or 'no receipt'})"]
@@ -807,7 +864,7 @@ def extras(T, d):
 
 def render(T, d):
     res = score(T, d)
-    out = [f"## Amendment 85: e4b {PINS['experts4bit-qlora']} and Unsloth {PINS['unsloth']} at TC1's field recipe", "", f"**Rule: {res['verdict']}**"]
+    out = [f"## Amendment 85: the main branches of e4b and Unsloth of {HEADS_DAY} at TC1's field recipe", "", f"**Rule: {res['verdict']}**"]
     out += [f"- {w}" for w in res["why"]] + [""] + [f"> {s}" for s in sentences(res)]
     if res["measures"]:
         out += ["", f"| measure (torch {TORCH}) | e4b draws | Unsloth draws | spread e4b / Unsloth | reads |", "|---|---|---|---|---|"]
@@ -822,13 +879,15 @@ def render(T, d):
     more = extras(T, d)
     arms = [(x["kind"], x["side"], x["tag"], x["r"], x["why"]) for x in res["rows"]] + [("reported only", *a) for a in more]
     out += ["", "Every arm the box ran. The timed draws give the wall time, the profiled draws the GPU time. The first profiled draw of each side was also the gate.", "",
-            "| arm | use | valid | GPU ms a profiled step | wall s a step | kept layers a micro-batch, from step 11 | cache hits from step 11 | graphs | clock MHz in steps 2 to 60 | peak GB | last held-out |",
-            "|---|---|---|---|---|---|---|---|---|---|---|"]
+            "| arm | use | valid | GPU ms a profiled step | wall s a step | kept layers a micro-batch, from step 11 | expert forwards, steps 28 to 30 | cache served, from step 11 | "
+            "cache served, steps 28 to 30 | graphs | clock MHz in steps 2 to 60 | peak GB | last held-out |", "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for use, side, tag, r, why in arms:
         uns = side == UNSLOTH and not tag.endswith(OLD_LOOP_TAG)
         clock = _as_dict(r.get("_clock"))
-        hits = cache_hits(r)
-        cells = [_layers(r), "unread" if hits is None else f"{hits:,}", graph_state(r) or "unread"] if uns else ["-"] * 3
+        n, warm = WINDOW
+        shares = ["unread" if v is None else f"{v:.0%}" for v in (cache_share(r), cache_share(r, warm + 1, warm + n))] if uns else []
+        F = window_forwards(r) if uns else None
+        cells = [_layers(r), "unread" if F is None else f"{F:,}", *shares, graph_state(r) or "unread"] if uns else ["-"] * 5
         out.append(f"| {side}/{tag} | {use} | {'NO' if why else 'yes'} | {'-' if not r.get('profile_steps') else _f(_gpu_or_none(T, r), 1)} | {_f(r.get('s_per_step_median_11plus'), 4)} | "
                    f"{' | '.join(cells)} | {_f(clock.get('sm_median'), 0)} ({clock.get('verdict', 'unread')}) | {_peak(r)} | {_f(r.get('eval_loss_final'), 5)} |")
     notes = [f"- {side}/{tag} (reported only): {w}" for side, tag, _, why in more for w in why]
@@ -868,7 +927,7 @@ def main(argv=None) -> int:
     for name in ("families", "e4b-sha", "gnf4-sha", "unsloth", "zoo", "e4b-env", "extra-env"):
         c.add_argument("--" + name, default="")
     c.add_argument("--staged", default=None)
-    sub.add_parser("pip-args").add_argument("kind", choices=("stack", "release", "proof", "unsloth"))
+    sub.add_parser("pip-args").add_argument("kind", choices=("stack", "ours", "proof", "unsloth"))
     sub.add_parser("tripwire").add_argument("versions_txt")
     sub.add_parser("knob-env")
     sub.add_parser("drive-env")

@@ -1,7 +1,7 @@
-"""TC1 amendment 85 (qwen3pos85): the current releases of both frameworks at TC1's field recipe.
+"""TC1 amendment 85 (qwen3pos85): the main branches of both frameworks, by commit, at TC1's field recipe.
 
 The fixtures are amendment 80's committed receipts (tc1-5090-pos80: a real box, real arms, real profiles), renamed to this family and its
-pins and cut to the fields that tc1_trainer_arm.py writes. What the new releases would record and no box has recorded yet is written here:
+pins and cut to the fields that tc1_trainer_arm.py writes. What the pinned commits would record and no box has recorded yet is written here:
 Unsloth's launch counts, the layers it keeps, its cache and graph state, and the step stamps. The expected launch counts are typed by hand
 from amendment 85's text, never computed by the code under test. The box-side pieces are cut from tc1_run.sh and run under bash with stubs,
 so no GPU, network or model is needed.
@@ -41,7 +41,8 @@ K = _load(TC1 / "pos85.py", "pos85")
 T = K._reducer()
 #: the pins are typed once in the code (pos85.py) and once in the amendment's text, and the last tests hold the two together
 E4B_SHA, GNF4_SHA, STACK = K.E4B_SHA, K.GNF4_SHA, K.STACK
-PIN_ARGS = " ".join(f"{k}=={v}" for k, v in K.PINS.items())
+COMMITS = {k: commit for k, (_, commit) in K.SOURCE.items()}
+PIN_ARGS = " ".join(f"{k}@git+{url}@{commit}" for k, (url, commit) in K.SOURCE.items())
 OURS = " ".join(PIN_ARGS.split()[:2])
 ED, ED2, UV, UV2 = ("e4b", "fused_attn4_m_fd"), ("e4b", "fused_attn4_m_fd_d2"), ("unsloth", "ckpt_unsloth_m_fv"), ("unsloth", "ckpt_unsloth_m_fv_d2")
 EP, EP2, UP, UP2 = ("e4b", "fused_attn4_m_fd_prof"), ("e4b", "fused_attn4_m_fd_prof_d2"), ("unsloth", "ckpt_unsloth_m_fv_prof"), ("unsloth", "ckpt_unsloth_m_fv_prof_d2")
@@ -99,7 +100,7 @@ def _new_fields(side, r, *, keep, graphs):
         kept = [[0] * 4] + [[22] * 4 for _ in range(59)] if keep else [[0] * 4 for _ in range(60)]
         if keep:
             kept[26], kept[27:30] = [0, 22, 22, 22], copy.deepcopy(KEPT_WINDOW)
-        steps = [{"cache_hits": 90 * i, "cache_misses": 7, "cache_held": 30, "graphs": "probe" if i < 3 else graphs} for i in range(60)]
+        steps = [{"cache_hits": 90 * i, "cache_misses": 10 * i, "cache_held": 30, "graphs": "probe" if i < 3 else graphs, "foreign_step_hooks": []} for i in range(60)]
         new.update(layers_kept_per_forward=kept, counter_note="not counted", moe_backend_selected="grouped_mm",
                    unsloth_state={"layers_retry_rule": True, "weight_cache": {"hits": 90 * 59}, "block_graphs": {"phase": graphs, "why": WHY_OFF if graphs == "off" else None}, "steps": steps},
                    loop={"loop": "trainer", "trainer_class": "unsloth.trainer.SFTTrainer", "callbacks": ["transformers.trainer_callback.DefaultFlowCallback", "unsloth.x.Y"]},
@@ -114,7 +115,7 @@ def _arm(side, tag, *, keep=True, graphs="off"):
     r = json.loads((P80 / "public" / f"qwen3pos80_{side}_{src}.json").read_text())
     prof = json.loads((P80 / "tc1" / f"qwen3pos80_{side}_{src}_profile.json").read_text())
     warm, steps = (26, 1) if tag.endswith("_s27") else (27, 3) if "_prof" in tag else (0, 0)
-    r["env"].update({**K.PINS, "torch": K.TORCH, **{k: STACK[k] for k in K.STACK_ASSERTED}, "unsloth_env": {"UNSLOTH_ENABLE_LOGGING": "1"}})
+    r["env"].update({**K.PINS, "torch": K.TORCH, **{k: STACK[k] for k in K.STACK_ASSERTED}, "commits": dict(COMMITS), "unsloth_env": {"UNSLOTH_ENABLE_LOGGING": "1"}})
     if side == "unsloth":
         r["unsloth_knobs"].update(moe_backend_requested="default", env_set={})
     if (side, tag) != OLD:
@@ -163,14 +164,14 @@ def _box(d):
     burn = {"rule": "timed_steps", "floor_mhz": 2700.0, "stock_watts": 575.0, "mode": "clock", "pass": True, "sm_median": 2872}
     (d / "summary.txt").write_text(
         K.pins_line() + "\nSINGLE_THREAD 29.36 Mops (median of 5; floor 15; amendment 85)\nCARD_CLOCK " + json.dumps(burn) +
-        f"\nRELEASE_PROOF fastcheck OK {pins} pycache_prefix /tmp/tc1-pycache-aaaaaa\nRELEASE_PROOF binding OK {pins} pycache_prefix /tmp/tc1-pycache-bbbbbb\n"
+        f"\nSOURCE_PROOF fastcheck OK {pins} pycache_prefix /tmp/tc1-pycache-aaaaaa\nSOURCE_PROOF binding OK {pins} pycache_prefix /tmp/tc1-pycache-bbbbbb\n"
         "POS85_KNOB_ENV none\n")
     own = {"experts4bit-qlora": "experts4bit_qlora", "grouped-nf4-gemm": "nf4_qlora", "unsloth": "unsloth", "unsloth_zoo": "unsloth_zoo"}
-    recs = [{"dist": k, "version": v, "wheel": f"{k.replace('-', '_')}-{v}-py3-none-any.whl", "record": "RECORD equal", "record_equal": True, "first_diff": None,
-             "sha256": K.WHEEL_SHA256[k], "imports": {own[k]: "/v"}, "pycache_prefix": "/tmp/tc1-pycache-bbbbbb", "pycache_fresh": True} for k, v in (p.split("==") for p in pins.split())]
-    (d / "release_proof_pos85_binding.json").write_text("".join(json.dumps(r) + "\n" for r in recs))
-    e4b, gnf4 = K.PINS["experts4bit-qlora"], K.PINS["grouped-nf4-gemm"]
-    (d / "versions.txt").write_text(f"e4b(t212) {e4b} (PyPI)\ngnf4(t212) {gnf4} (PyPI)\ntorch(e4b-t212) {K.TORCH}\n" +
+    recs = [{"dist": k, "version": K.PINS[k], "url": url, "commit": commit, "source": "SOURCE equal", "source_equal": True, "first_diff": None,
+             "imports": {own[k]: "/v"}, "pycache_prefix": "/tmp/tc1-pycache-bbbbbb", "pycache_fresh": True} for k, (url, commit) in K.SOURCE.items()]
+    (d / "source_proof_pos85_binding.json").write_text("".join(json.dumps(r) + "\n" for r in recs))
+    names = {"e4b": "experts4bit-qlora", "gnf4": "grouped-nf4-gemm", "unsloth": "unsloth", "unsloth_zoo": "unsloth_zoo"}
+    (d / "versions.txt").write_text("".join(f"{k}(t212) {K.PINS[v]} @{COMMITS[v]}\n" for k, v in names.items()) + f"torch(e4b-t212) {K.TORCH}\n" +
                                     "".join(f"{k}(t212) {STACK[k]}\n" for k in ("bitsandbytes", "peft", "accelerate", "transformers", "trl", "triton", "datasets")))
     (d / "box.json").write_text((P80 / "public" / "box.json").read_text())
 
@@ -249,16 +250,17 @@ def test_the_fixtures_have_the_fields_the_new_arm_writes_and_the_registered_rows
 # ------------------------------------------------------------------ pins
 def test_every_pinned_digest_is_the_files_and_the_versions_are_the_registered_ones():
     assert K.HELPER_SHA256 == {n: hashlib.sha256((folder / f"{n}.py").read_bytes()).hexdigest()
-                               for n, folder in (("release_proof", TC1), ("card_clock", COMMON), ("card_clock_timed", COMMON))}
-    assert set(K.PINS) == set(K.WHEEL_SHA256) == {"experts4bit-qlora", "grouped-nf4-gemm", "unsloth", "unsloth_zoo"}
-    assert all(re.fullmatch(r"[0-9a-f]{64}", x) for x in K.WHEEL_SHA256.values()) and all(re.fullmatch(r"[0-9a-f]{40}", x) for x in (E4B_SHA, GNF4_SHA))
+                               for n, folder in (("source_proof", TC1), ("release_proof", TC1), ("card_clock", COMMON), ("card_clock_timed", COMMON))}
+    assert list(K.PINS) == list(K.SOURCE) == ["experts4bit-qlora", "grouped-nf4-gemm", "unsloth", "unsloth_zoo"]
+    assert all(re.fullmatch(r"[0-9a-f]{40}", x) for x in COMMITS.values()) and (E4B_SHA, GNF4_SHA) == tuple(COMMITS.values())[:2]
+    assert [url for url, _ in K.SOURCE.values()] == ["https://github.com/" + x for x in ("pjordanandrsn/experts4bit-qlora", "pjordanandrsn/grouped-nf4-gemm", "unslothai/unsloth", "unslothai/unsloth-zoo")]
     assert K.UNSLOTH_EXTRA == "cu130-torch" + K.TORCH.split("+")[0].replace(".", "")
 
 
 def test_the_pins_are_written_nowhere_else_in_the_kits_code():
-    """Another release is one edit of pos85.py's block and of the amendment's tables: no other file of the kit may carry a pin of its own."""
+    """Another commit is one edit of pos85.py's block and of the amendment's tables: no other file of the kit may carry a pin of its own."""
     code = (TC1 / "pos85.py").read_text()
-    for want in (*K.PINS.values(), *K.WHEEL_SHA256.values(), E4B_SHA, GNF4_SHA):
+    for want in (*K.PINS.values(), *COMMITS.values()):
         assert code.count(f'"{want}"') == 1, want
         for other in ("tc1_drive.sh", "tc1_trainer_arm.py", "pos85_manifest_template.json"):
             assert want not in (TC1 / other).read_text(), (other, want)
@@ -279,7 +281,7 @@ def test_the_pins_pass_as_registered_and_every_other_value_is_refused():
 
 
 def test_a_helper_that_is_missing_or_changed_on_the_box_is_refused(tmp_path):
-    for n, folder in (("release_proof", TC1), ("card_clock", COMMON), ("card_clock_timed", COMMON)):
+    for n, folder in (("source_proof", TC1), ("release_proof", TC1), ("card_clock", COMMON), ("card_clock_timed", COMMON)):
         (tmp_path / f"{n}.py").write_bytes((folder / f"{n}.py").read_bytes())
     assert K.pins_why(**GOOD, staged=str(tmp_path)) == []
     (tmp_path / "card_clock.py").write_text("x")
@@ -418,10 +420,10 @@ def test_with_graphs_on_the_kept_layers_and_the_cache_are_reported_and_not_requi
     """A replayed graph never asks the cache, and may take the memory that kept layers would use."""
     _graphs(run, "on")
     for key in UNS_JUDGED:
-        run.edit(key, lambda r, p: (UNSLOTH_FAULTS["a cache that stopped after the first ten steps"][0](r, p), UNSLOTH_FAULTS["no layer kept"][0](r, p)))
+        run.edit(key, lambda r, p: (_cache_stops(r, p), r.update(layers_kept_per_forward=[[0] * 4] * 60)))
     res = _score(run)
     assert res["verdict"] == "READ", res["why"]
-    assert "| unsloth/ckpt_unsloth_m_fv | timed | yes | - | 1.3303 | 0 | 0 | on |" in _render(run)
+    assert "| unsloth/ckpt_unsloth_m_fv | timed | yes | - | 1.3303 | 0 | 1,152 | 0% | 0% | on |" in _render(run)
 
 
 @pytest.mark.parametrize("counts, ok", [({"_nf4_grouped_kernel": 2304}, True), ({"_nf4_grouped_kernel": 2303}, False), ({"_nf4_grouped_kernel": 3456}, True), ({"_nf4_grouped_kernel": 3457}, False),
@@ -511,7 +513,7 @@ def test_every_result_reads_from_both_directions(run, name, b):
 
 
 WHERE = (f"On 2026-12-25, on one RTX 5090 ({json.loads((P80 / 'public' / 'box.json').read_text())['cpu']}) and torch {K.TORCH}, at TC1's field recipe, "
-         f"e4b {K.PINS['experts4bit-qlora']} and Unsloth {K.PINS['unsloth']}")
+         f"the main branches of e4b (`{E4B_SHA[:8]}`) and Unsloth (`{COMMITS['unsloth'][:8]}`) of 24 December 2026")
 
 
 @pytest.mark.parametrize("name, b, want", [
@@ -536,15 +538,22 @@ def test_the_published_sentence_is_exactly_this(run, name, b, want):
 
 def test_the_conditions_under_the_figures_are_exactly_these(run):
     assert K.conditions(_score(run)) == [
-        "Each side trained as its user would: Unsloth in its own trainer, e4b in a plain loop, its documented route. Both weight the loss by the step's tokens and clip gradients at 1.0. "
-        "Our older rows did neither, and ran both sides in one shared loop.",
+        f"Both sides are the main branch of 24 December 2026, by commit and unreleased: experts4bit-qlora `{E4B_SHA[:8]}`, grouped-nf4-gemm `{GNF4_SHA[:8]}`, unsloth `{COMMITS['unsloth'][:8]}`, "
+        f"unsloth_zoo `{COMMITS['unsloth_zoo'][:8]}`.",
+        "Unsloth trained in its own trainer at its defaults. e4b trained in a plain loop around `enable_fast_train`, the fast path its README gives. Its command-line trainer, which sorts rows by "
+        "length and pads less, was not used, because both sides had to see the same rows in the same order.",
+        "Both weight the loss by the step's tokens and clip gradients at 1.0. Our older rows did neither, and ran both sides in one shared loop.",
         "Both sides trained on the same rows in the same order: 95,002 tokens in 60 steps. e4b's batches hold 129,460 positions, with padding, and Unsloth's 95,482. A ratio per trained token "
         "is therefore the ratio per step.",
         "Wall time comes from draws that ran no profiler, GPU time from separate profiled draws. The profiled steps hold 100.0% (e4b) and 99.8% (Unsloth) of the mean positions of steps 11 to 60.",
         "Each figure has two draws a side, on one box. They show that a side repeats itself there, within 5%, and not how boxes differ. A gap under 5% is never called one.",
         "The kernel counts prove Unsloth's fast path on the profiled steps, not on every step.",
         f"Both sides ran on torch {K.TORCH}. Our older rows ran on 2.12.1, so a change from them is not all Unsloth's.",
-        "Unsloth can run its layers as recorded CUDA graphs. It did not run them here. It decides partly by the steps that are left, so a longer run may differ.",
+        "Unsloth can run its layers as recorded CUDA graphs. It did not here. By its own rule, as we read it, a run with these rows needs about 110 steps or more before they can pay, and this one "
+        "has 60. A longer run may be faster.",
+        "Unsloth's trainer spends free memory on speed. After step 10, in its first timed draw, it kept the activations of 21.8 of 48 layers a micro-batch on average, and its cache served 90% of the "
+        "decoded weights it was asked for.",
+        "This is no test of Unsloth's automatic offloading: the model fits on this card, and nothing asked for it.",
         "Unsloth's trainer packs rows by default when a run is set in epochs. A fixed number of steps turns that off. We did not measure it.",
         "Step 27 holds an Unsloth micro-batch over 1,024 positions, which takes another kernel path. The wall time includes it and the GPU time does not."]
 
@@ -630,6 +639,9 @@ DRAW_FAULTS = {
     "another release": (lambda r, p: r["env"].update(unsloth="2026.1.1"), "unsloth '2026.1.1', not the pinned"),
     "another stack": (lambda r, p: r["env"].update(transformers="5.17.0"), "transformers '5.17.0', not the pinned"),
     "another datasets": (lambda r, p: r["env"].update(datasets="4.0.0"), "datasets '4.0.0', not the pinned"),
+    "a commit of ours that is another one": (lambda r, p: r["env"]["commits"].update({"grouped-nf4-gemm": "cd" * 20}), "grouped-nf4-gemm was installed from 'cdcd"),
+    "a commit of theirs that is unread": (lambda r, p: r["env"]["commits"].pop("unsloth_zoo"), "unsloth_zoo was installed from None"),
+    "no commits": (lambda r, p: r["env"].pop("commits"), "experts4bit-qlora was installed from None"),
     "a setting in the arm's environment": (lambda r, p: r["env"]["unsloth_env"].update(UNSLOTH_MOE_NF4_AUTOTUNE="1"), "UNSLOTH_MOE_NF4_AUTOTUNE"),
     "no stamps": (_pop("arm_hook"), "step stamps"),
     "another hook": (lambda r, p: r["arm_hook"].update(sha256="0" * 64), "step stamps"),
@@ -687,10 +699,12 @@ UNSLOTH_FAULTS = {
     "a callback of ours": (lambda r, p: r["loop"]["callbacks"].append("tc1_trainer_arm.Watch"), "not all its libraries' own"),
     "no word on the callbacks": (lambda r, p: r["loop"].pop("callbacks"), "the trainer's callbacks are unread"),
     "another expert backend": (lambda r, p: r.update(moe_backend_selected="native_torch"), "Unsloth's experts ran on 'native_torch'"),
-    "no layer kept": (lambda r, p: r.update(layers_kept_per_forward=[[0] * 4] * 60), "no layer kept its activations"),
-    "layers kept in the first ten steps only": (lambda r, p: r.update(layers_kept_per_forward=[[22] * 4] * 10 + [[0] * 4] * 50), "no layer kept its activations"),
-    "a cache that never served": (lambda r, p: [x.update(cache_hits=0) for x in r["unsloth_state"]["steps"]], "the decoded-weight cache served nothing"),
-    "a cache that stopped after the first ten steps": (lambda r, p: [x.update(cache_hits=500) for x in r["unsloth_state"]["steps"][9:]], "the decoded-weight cache served nothing"),
+    "no word on the kept layers": (lambda r, p: r.update(layers_kept_per_forward=None), "the expert forwards per step are unread"),
+    "a callback that switched the cache off": (lambda r, p: r["unsloth_state"]["weight_cache"].update(user_callbacks_off=1), "a callback switched Unsloth's weight cache off"),
+    "no counters of the cache": (lambda r, p: r["unsloth_state"].update(weight_cache=None), "the counters of Unsloth's weight cache are unread"),
+    "an optimizer hook of ours without its mark": (lambda r, p: r["unsloth_state"]["steps"][7]["foreign_step_hooks"].append("__main__.StepWatch._stepped"),
+                                                   "kept Unsloth from folding the clip into its optimizer step (__main__.StepWatch._stepped)"),
+    "no word on the optimizer hooks": (lambda r, p: r["unsloth_state"]["steps"][59].pop("foreign_step_hooks"), "the optimizer hooks beside Unsloth's own are unread"),
     "no record of its state": (lambda r, p: r.update(unsloth_state=None), "Unsloth's graph state is unread"),
 }
 
@@ -769,7 +783,7 @@ def test_a_receipt_or_a_profile_under_another_arms_name_is_refused(run):
     assert any("did not finish" in w and "the receipt under this name is" in w for w in _score(run)["why"])
 
 
-@pytest.mark.parametrize("missing", ["POS85_PINS", "RELEASE_PROOF fastcheck", "RELEASE_PROOF binding", "POS85_KNOB_ENV", "CARD_CLOCK", "SINGLE_THREAD"])
+@pytest.mark.parametrize("missing", ["POS85_PINS", "SOURCE_PROOF fastcheck", "SOURCE_PROOF binding", "POS85_KNOB_ENV", "CARD_CLOCK", "SINGLE_THREAD"])
 @pytest.mark.parametrize("how", ["absent", "twice"])
 def test_every_box_record_must_be_there_once(run, missing, how):
     p = run.dir / "summary.txt"
@@ -788,14 +802,14 @@ def test_a_burn_of_another_rule_floor_or_limit_is_no_burn(run, change):
     assert any("no single passing burn" in w for w in _score(run)["why"])
 
 
-@pytest.mark.parametrize("field, value", [("record_equal", False), ("record", "RECORD differs"), ("first_diff", "x.py"), ("pycache_fresh", False), ("pycache_prefix", "/tmp/tc1-pycache-aaaaaa"),
-                                          ("imports", {"other": "/v"}), ("wheel", "unsloth-2026.1.1-py3-none-any.whl"), ("version", "2026.1.1"), ("sha256", "0" * 64)])
-def test_every_field_of_a_wheels_proof_is_held(run, field, value):
-    p = run.dir / "release_proof_pos85_binding.json"
+@pytest.mark.parametrize("field, value", [("source_equal", False), ("source", "SOURCE differs"), ("first_diff", "x.py"), ("pycache_fresh", False), ("pycache_prefix", "/tmp/tc1-pycache-aaaaaa"),
+                                          ("imports", {"other": "/v"}), ("url", "https://github.com/other/unsloth"), ("version", "2026.1.1"), ("commit", "0" * 40)])
+def test_every_field_of_a_commits_proof_is_held(run, field, value):
+    p = run.dir / "source_proof_pos85_binding.json"
     recs = [json.loads(ln) for ln in p.read_text().splitlines()]
     next(r for r in recs if r["dist"] == "unsloth")[field] = value
     p.write_text("".join(json.dumps(r) + "\n" for r in recs))
-    assert K.box_why(str(run.dir))[1] == [f"no single proof that unsloth {K.PINS['unsloth']} on the box is the registered wheel {K.WHEEL_SHA256['unsloth'][:16]}"]
+    assert K.box_why(str(run.dir))[1] == [f"no single proof that unsloth on the box is the registered commit {COMMITS['unsloth'][:16]}"]
 
 
 def test_a_box_without_its_cpu_is_a_box_failure(run):
@@ -821,7 +835,7 @@ def test_the_gate_reads_the_first_profiled_draw_of_each_side_alone(run):
 
 
 @pytest.mark.parametrize("key, fn, clock, want", [
-    (UP, MISMATCH["one launch more of one kernel"], {}, "engagement MISMATCH"), (UP, _pop("arm_hook"), {}, "step stamps"), (UP, UNSLOTH_FAULTS["no layer kept"][0], {}, "no layer kept"),
+    (UP, MISMATCH["one launch more of one kernel"], {}, "engagement MISMATCH"), (UP, _pop("arm_hook"), {}, "step stamps"), (UP, UNSLOTH_FAULTS["a callback that switched the cache off"][0], {}, "weight cache off"),
     (EP, DRAW_FAULTS["another release"][0], {}, "not the pinned"), (EP, lambda r, p: None, {"mhz": 2400}, "card REFUSE"),
     (EP, lambda r, p: r.update(lora_path_loop_steps=[3], lora_loop_share=[0.5] * 60), {}, "per-expert LoRA loop ran"),
     (EP, lambda r, p: r.update(kernel_calls_per_step_min=383), {}, "kernel calls/step min 383"),
@@ -844,7 +858,59 @@ def _keeps_nothing_there(r, p):
 def test_a_profiler_that_switched_the_kept_layers_off_leaves_only_the_wall_time(run):
     run.edit(UP2, _keeps_nothing_there)
     res = _score(run)
-    assert res["verdict"] == "WALL_ONLY" and "the profiler may have switched that off" in res["why"][0] and set(res["measures"]) == {"wall"}
+    assert res["verdict"] == "WALL_ONLY" and "ran 1,152 expert forwards on the profiled steps, where the timed draws ran 898 and 898" in res["why"][0] and set(res["measures"]) == {"wall"}
+
+
+@pytest.mark.parametrize("mine, theirs, same", [
+    ((945, 900), (900, 900), True), ((946, 900), (900, 900), False), ((900, 946), (900, 900), False), ((855, 900), (900, 900), True), ((854, 900), (900, 900), False),
+    ((1000, 700), (720, 960), True), ((1009, 960), (720, 960), False), ((683, 960), (720, 960), False), ((900, 900), (None, 900), True), ((946, 900), (None, 900), False),
+    ((900, 900), (None, None), False), ((None, 900), (900, 900), False)])
+def test_profiled_and_timed_draws_must_have_done_the_same_work_on_the_profiled_steps(monkeypatch, mine, theirs, same):
+    """Within 5 % of the timed draws' own range, on either side: more work or less is as wrong."""
+    monkeypatch.setattr(K, "window_forwards", lambda r: r)
+    assert (K.profiler_effect(mine, theirs) == "") is same
+
+
+def test_kept_layers_that_fall_partly_are_seen_as_well(run):
+    """One of 48 layers kept instead of about 21: the launches match the marks, and the work is still not the timed draws'."""
+    def few(r, p):
+        r["layers_kept_per_forward"][27:30] = [[1] * 4 for _ in range(3)]
+        _set_counts(p, {"_nf4_grouped_kernel": 2 * 1140 + 1152, "_grouped_gemm_kernel": 4 * 1140 + 2304, "_grouped_wgrad_kernel": 2304})
+    run.edit(UP, few)
+    run.edit(UP2, few)
+    res = _score(run)
+    assert res["verdict"] == "WALL_ONLY" and "ran 1,140 expert forwards" in res["why"][0], res["why"]
+
+
+# ------------------------------------------------------------------ what Unsloth's two memory features did is told, not judged
+def _cache_stops(r, p):
+    for x in r["unsloth_state"]["steps"][9:]:
+        x.update(cache_hits=810)
+
+
+def test_a_draw_in_which_a_memory_feature_did_nothing_is_valid_and_the_page_says_so(run):
+    """Unsloth gives its free memory to either feature by its own reckoning, so a cache with no room is a healthy run."""
+    for key in UNS_JUDGED:
+        run.edit(key, _keeps_nothing_there)
+        run.edit(key, _cache_stops)
+        run.edit(key, lambda r, p: r.update(layers_kept_per_forward=[[22] * 4] * 10 + [[0] * 4] * 50))
+    res, text = _score(run), _render(run)
+    assert res["verdict"] == "READ", res["why"]
+    assert "it kept the activations of 0.0 of 48 layers a micro-batch on average, and its cache served 0% of the decoded weights" in text
+    assert "| yes | - | 1.3303 | 0 | 1,152 | 0% | 0% | off |" in next(ln for ln in text.splitlines() if ln.startswith("| unsloth/ckpt_unsloth_m_fv | timed |"))
+
+
+def test_an_optimizer_hook_of_a_library_is_no_fault_of_the_arm(run):
+    run.edit(UV, lambda r, p: [x["foreign_step_hooks"].append("accelerate.x.hook") for x in r["unsloth_state"]["steps"]])
+    assert _score(run)["verdict"] == "READ"
+
+
+def test_the_share_the_cache_served_is_of_the_named_steps_and_never_guessed(arms):
+    r = {"steps": 60, "unsloth_state": {"steps": [{"cache_hits": max(0, i - 29), "cache_misses": min(i, 29) * 3} for i in range(60)]}}
+    assert K.cache_share(r) == 30 / (30 + 60) and K.cache_share(r, 28, 30) == 0 / 9 and K.cache_share(r, 31, 60) == 1.0
+    assert K.cache_share(dict(r, unsloth_state={"steps": [{"cache_hits": 5, "cache_misses": 5}] * 60})) == 0.0            # no read at all
+    r["unsloth_state"]["steps"][59]["cache_misses"] = None
+    assert K.cache_share(r) is None and K.cache_share({"unsloth_state": None}) is None and K.cache_share(arms[ED][0]) is None
 
 
 def test_steps_on_which_no_draw_keeps_a_layer_are_not_blamed_on_the_profiler(run):
@@ -867,16 +933,18 @@ def test_the_report_carries_every_arm_and_never_ranks_the_peaks(run):
     text = _render(run)
     for key in (*JUDGED, *EXTRAS):
         assert f"| {'/'.join(key)} |" in text
-    assert ("| arm | use | valid | GPU ms a profiled step | wall s a step | kept layers a micro-batch, from step 11 | cache hits from step 11 | graphs | clock MHz in steps 2 to 60 | "
-            "peak GB | last held-out |") in text
+    assert ("| arm | use | valid | GPU ms a profiled step | wall s a step | kept layers a micro-batch, from step 11 | expert forwards, steps 28 to 30 | cache served, from step 11 | "
+            "cache served, steps 28 to 30 | graphs | clock MHz in steps 2 to 60 | peak GB | last held-out |") in text
+    table = [ln.count("|") for ln in text.splitlines() if ln.startswith(("| arm | use", "| e4b/", "| unsloth/"))]
+    assert len(table) == 13 and set(table) == {14}
     assert "**Peak memory is reported and not ranked.**" in text and "UNSLOTH_GC_KEEP_LAYERS=0" in text
     for s in K.sentences(_score(run)):
         assert "GB" not in s and "peak" not in s.lower() and "memory" not in s.lower()
     heavy = next(ln for ln in text.splitlines() if ln.startswith("| ckpt_unsloth_m_fv_s27 | 27 to 27 |"))
     assert "| 318 | _nf4_dequant_kernel 77, _grouped_gemm_kernel 1234, " in heavy and heavy.endswith("aten::_grouped_mm not in the kept rows | none |")
     row = next(ln for ln in text.splitlines() if ln.startswith("| unsloth/ckpt_unsloth_m_fv | timed |"))
-    assert "| yes | - | 1.3303 | 0 to 24, median 22 | 4,500 | off | 2880 (PASS) |" in row
-    assert "| unsloth/ckpt_unsloth_m_fv_keep0 | reported only | yes | - | 1.3303 | 0 | 4,500 | off |" in text
+    assert "| yes | - | 1.3303 | 0 to 24, median 22 | 898 | 90% | 90% | off | 2880 (PASS) |" in row
+    assert "| unsloth/ckpt_unsloth_m_fv_keep0 | reported only | yes | - | 1.3303 | 0 | 1,152 | 90% | 90% | off |" in text
     assert "is Unsloth in the shared loop of our older rows, one draw: 1.330 s a step, against 1.328 s in its own trainer." in text
     assert f"- ckpt_unsloth_m_fv: graphs off, {WHY_OFF}" in text
 
@@ -930,7 +998,7 @@ def _bash(script, cwd, **env):
 
 def _stage(w):
     (w / "logs").mkdir(parents=True, exist_ok=True)
-    for src in (TC1 / "pos85.py", TC1 / "tc1_trainer_arm.py", TC1 / "tc1_arm.py", TC1 / "tc1_reduce.py", TC1 / "release_proof.py", COMMON / "card_clock.py", COMMON / "card_clock_timed.py"):
+    for src in (TC1 / "pos85.py", TC1 / "tc1_trainer_arm.py", TC1 / "tc1_arm.py", TC1 / "tc1_reduce.py", TC1 / "source_proof.py", TC1 / "release_proof.py", COMMON / "card_clock.py", COMMON / "card_clock_timed.py"):
         (w / src.name).write_bytes(src.read_bytes())
     return w
 
@@ -981,7 +1049,7 @@ def test_the_host_floors(tmp_path, mops, burn, rc):
     assert (K.CLOCK_FLOOR, K.STOCK_WATTS, K.MIN_MOPS) == (2700, 575, 15) and re.search(r"POS77_MIN_MOPS=15\b", RUN)
 
 
-PROOF = _cut("pos85_release_proof(){", "\n  return 0; }\n")
+PROOF = _cut("pos85_source_proof(){", "\n  return 0; }\n")
 
 
 def test_the_two_proofs_run_at_the_pins_and_only_the_binding_one_is_exported(tmp_path):
@@ -990,42 +1058,42 @@ def test_the_two_proofs_run_at_the_pins_and_only_the_binding_one_is_exported(tmp
     py.write_text(f"#!/usr/bin/env bash\necho \"$PWD|$PYTHONPYCACHEPREFIX|$RELEASE_PROOF_FRESH_PYCACHE|$(ls -A $PYTHONPYCACHEPREFIX | wc -l | tr -d ' ')|$*\" >> {tmp_path}/calls\n"
                   "[ -n \"${FAKE_FAIL:-}\" ] && { echo 'refused: a file differs' >&2; exit 1; }\necho '{}'\n")
     py.chmod(0o755)
-    body = f"{SAY}W={w}\nPY_UNS={py}\n{PROOF}pos85_release_proof fastcheck; echo \"RC=$? ${{PYTHONPYCACHEPREFIX:-none}}\"\npos85_release_proof binding; echo \"RC=$? ${{PYTHONPYCACHEPREFIX:-none}}\"\n"
+    body = f"{SAY}W={w}\nPY_UNS={py}\n{PROOF}pos85_source_proof fastcheck; echo \"RC=$? ${{PYTHONPYCACHEPREFIX:-none}}\"\npos85_source_proof binding; echo \"RC=$? ${{PYTHONPYCACHEPREFIX:-none}}\"\n"
     p = _bash(body, w, E4B_SHA="a", GNF4_SHA="b")
     calls = [ln.split("|") for ln in (tmp_path / "calls").read_text().splitlines()]
     pins = PIN_ARGS
-    assert [c[4] for c in calls] == [f"{w}/release_proof.py {pins}"] * 2 and calls[0][1] != calls[1][1]
+    assert [c[4] for c in calls] == [f"{w}/source_proof.py {pins}"] * 2 and calls[0][1] != calls[1][1]
     assert all(os.path.realpath(c[0]) == os.path.realpath(w) and c[1] == c[2] and c[1].startswith("/tmp/tc1-pycache-") and c[3] == "0" for c in calls)    # each prefix is empty
     assert re.findall(r"RC=(\d) (\S+)", p.stdout) == [("0", "none"), ("0", calls[1][1])], p.stdout + p.stderr
     summary = (w / "summary.txt").read_text()
-    assert f"RELEASE_PROOF binding OK {pins} pycache_prefix {calls[1][1]}" in summary and summary.count("POS85_KNOB_ENV none") == 1
+    assert f"SOURCE_PROOF binding OK {pins} pycache_prefix {calls[1][1]}" in summary and summary.count("POS85_KNOB_ENV none") == 1
     p = _bash(body, w, FAKE_FAIL="1")
-    assert re.findall(r"RC=(\d)", p.stdout) == ["1", "1"] and "RELEASE_PROOF binding FAILED rc=1 refused: a file differs" in (w / "summary.txt").read_text()
+    assert re.findall(r"RC=(\d)", p.stdout) == ["1", "1"] and "SOURCE_PROOF binding FAILED rc=1 refused: a file differs" in (w / "summary.txt").read_text()
 
 
 @pytest.mark.parametrize("uns, t212, proof, rc", [(1, 1, 0, 0), (0, 1, 0, 9), (1, 0, 0, 9), (1, 1, 1, 9)])
 def test_no_arm_runs_without_both_installs_and_the_binding_proof(tmp_path, uns, t212, proof, rc):
     line = next(ln for ln in RUN.splitlines() if ln.startswith('[ "$FAMILIES" = qwen3pos85 ] && { {'))
-    p = _bash(f"{SAY}FAMILIES=qwen3pos85 UNS_OK={uns} T212_OK={t212}\npos85_release_proof(){{ return {proof}; }}\n{line}\necho ARMS\n", tmp_path)
+    p = _bash(f"{SAY}FAMILIES=qwen3pos85 UNS_OK={uns} T212_OK={t212}\npos85_source_proof(){{ return {proof}; }}\n{line}\necho ARMS\n", tmp_path)
     assert p.returncode == rc and ("ARMS" in p.stdout) is (rc == 0)
-    assert RUN.index("pos85_release_proof(){") < RUN.index("pos85_release_proof fastcheck") < RUN.index(line) < RUN.index('for FAM in $FAMILIES; do case "$FAM" in')
+    assert RUN.index("pos85_source_proof(){") < RUN.index("pos85_source_proof fastcheck") < RUN.index(line) < RUN.index('for FAM in $FAMILIES; do case "$FAM" in')
 
 
 INSTALL = "if" + _cut('elif [ "$UNS_OK" = 1 ] && [ "$FAMILIES" = qwen3pos85 ]; then', '\nelif [ "$UNS_OK" = 1 ]; then')[4:].rsplit("\nelif", 1)[0] + "\nfi\n"
 
 
 @pytest.mark.parametrize("fail, ok", [("", 1), ("pip", 0), ("tripwire", 0), ("proof", 0)])
-def test_the_install_takes_both_of_ours_from_the_index_and_any_failure_leaves_the_arms_off(tmp_path, fail, ok):
+def test_the_install_takes_both_of_ours_from_their_commits_and_any_failure_leaves_the_arms_off(tmp_path, fail, ok):
     w = _stage(tmp_path / "w")
     py = tmp_path / "py"
     py.write_text(f"#!/usr/bin/env bash\necho \"$*\" >> {tmp_path}/calls\ncase \"$*\" in *'pip install'*) exit {int(fail == 'pip')};; *tripwire*) echo said; exit {int(fail == 'tripwire')};; esac\n")
     py.chmod(0o755)
-    p = _bash(f"{SAY}W={w}\nPY_UNS={py}\nFAMILIES=qwen3pos85\nUNS_OK=1\nT212_OK=0\npos85_release_proof(){{ echo \"PROOF $1\"; return {int(fail == 'proof')}; }}\n{INSTALL}echo \"T212=$T212_OK [$T212_REASON]\"\n", w)
+    p = _bash(f"{SAY}W={w}\nPY_UNS={py}\nFAMILIES=qwen3pos85\nUNS_OK=1\nT212_OK=0\npos85_source_proof(){{ echo \"PROOF $1\"; return {int(fail == 'proof')}; }}\n{INSTALL}echo \"T212=$T212_OK [$T212_REASON]\"\n", w)
     calls = (tmp_path / "calls").read_text().splitlines()
     assert f"T212={ok}" in p.stdout, p.stdout + p.stderr
     pip = calls[0]
-    assert "--index-url https://pypi.org/simple" in pip and OURS in pip and "git+" not in pip
-    assert "--only-binary experts4bit-qlora,grouped-nf4-gemm" in pip and "torchao" not in pip and f"triton=={STACK['triton']}" in pip
+    assert "--index-url https://pypi.org/simple" in pip and OURS in pip and pip.count("git+") == 2 and "--only-binary" not in pip
+    assert "torchao" not in pip and f"triton=={STACK['triton']}" in pip
     assert ("PROOF fastcheck" in p.stdout) is (fail in ("", "proof"))
 
 
@@ -1039,7 +1107,8 @@ def test_unsloths_own_install_takes_the_kits_torch_and_stack_and_every_other_fam
     body = f"{SAY}W={w}\nFAMILIES={family}\nUNS_VER={K.PINS['unsloth']} ZOO_VER={K.PINS['unsloth_zoo']}\nPY_BASE=true PY_UNS=UNS\npip_fresh(){{ :; }}\nperl(){{ shift 2; echo \"CALL $*\" >&3; }}\n"
     p = _bash(body + "exec 3>calls\n" + UNSLOTH_INSTALL, w)
     call = (w / "calls").read_text().split()
-    want = [f"unsloth[{K.UNSLOTH_EXTRA}]=={K.PINS['unsloth']}", f"unsloth_zoo=={K.PINS['unsloth_zoo']}", *(f"{k}=={v}" for k, v in STACK.items())]
+    want = [f"unsloth[{K.UNSLOTH_EXTRA}]@git+https://github.com/unslothai/unsloth@{COMMITS['unsloth']}",
+            f"unsloth_zoo@git+https://github.com/unslothai/unsloth-zoo@{COMMITS['unsloth_zoo']}", *(f"{k}=={v}" for k, v in STACK.items())]
     if family == "qwen3":
         want = [f"unsloth[cu130-torch2121]=={K.PINS['unsloth']}", f"unsloth_zoo=={K.PINS['unsloth_zoo']}"]
     assert call[call.index("https://download.pytorch.org/whl/cu130") + 1:] == [*want, "datasets", "safetensors", "huggingface_hub>=0.23"], p.stdout + p.stderr
@@ -1136,8 +1205,8 @@ def _site(tmp_path, versions, *, direct=(), cuda=True, dgrad=True, torch=K.TORCH
         info = s / f"{dist.replace('-', '_')}-{v}.dist-info"
         info.mkdir(parents=True)
         (info / "METADATA").write_text(f"Metadata-Version: 2.1\nName: {dist}\nVersion: {v}\n")
-        if dist in direct:
-            (info / "direct_url.json").write_text("{}")
+        if dist in K.SOURCE and direct != (dist, None):
+            (info / "direct_url.json").write_text(json.dumps({"url": K.SOURCE[dist][0], "vcs_info": {"vcs": "git", "commit_id": direct[1] if dist in direct else COMMITS[dist]}}))
     (s / "torch.py").write_text(f"__version__ = {torch!r}\nclass cuda:\n    is_available = staticmethod(lambda: {cuda})\n")
     (s / "experts4bit_qlora.py").write_text("enable_fast_train = load_moe_4bit_streaming = None\n")
     (s / "nf4_qlora.py").write_text(f"def fused_grouped_lora(x{', dgrad_kernel=None' if dgrad else ''}): pass\n")
@@ -1153,7 +1222,7 @@ def test_the_tripwire_passes_the_pins_and_writes_the_lines_the_rule_reads(tmp_pa
     assert p.returncode == 0 and versions.splitlines() == K.version_lines(), p.stderr
 
 
-@pytest.mark.parametrize("change, kw", [*(({k: "9.9.9"}, {}) for k in sorted(ASSERTED)), ({}, {"direct": ("grouped-nf4-gemm",)}), ({}, {"cuda": False}), ({}, {"dgrad": False}),
+@pytest.mark.parametrize("change, kw", [*(({k: "9.9.9"}, {}) for k in sorted(ASSERTED)), *(({}, {"direct": (k, v)}) for k in sorted(COMMITS) for v in (None, "cd" * 20)), ({}, {"cuda": False}), ({}, {"dgrad": False}),
                                         ({}, {"torch": "2.12.1+cu130"})])
 def test_the_tripwire_refuses_every_other_install(tmp_path, change, kw):
     p, versions = _site(tmp_path, {**ASSERTED, **change}, **kw)
@@ -1182,7 +1251,7 @@ def test_the_templates_command_stages_every_file_the_box_opens(tmp_path):
     p = _drive(tmp_path)
     assert p.returncode == 0, p.stdout + p.stderr
     staged = set(re.search(r"DRYRUN stage \[(.*?)\]", p.stdout).group(1).split())
-    assert {"pos85.py", "release_proof.py", "card_clock.py", "card_clock_timed.py", "tc1_run.sh", "tc1_arm.py", "tc1_trainer_arm.py", "tc1_reduce.py"} <= staged and "f15v2.py" not in staged
+    assert {"pos85.py", "source_proof.py", "release_proof.py", "card_clock.py", "card_clock_timed.py", "tc1_run.sh", "tc1_arm.py", "tc1_trainer_arm.py", "tc1_reduce.py"} <= staged and "f15v2.py" not in staged
 
 
 @pytest.mark.parametrize("override", [{"E4B_SHA": "cd" * 20}, {"GNF4_SHA": "ef" * 20}, {"TC1_UNSLOTH_VERSION": "2026.1.1"}, {"TC1_UNSLOTH_ZOO_VERSION": "2026.1.1"},
@@ -1207,7 +1276,7 @@ TEXT = (TC1 / "DRAFT-amendment-85.md").read_text()
 
 
 def test_the_amendments_text_carries_the_codes_own_numbers():
-    for want in (*K.PINS.values(), *K.STACK.values(), K.TORCH, K.UNSLOTH_EXTRA, K.E4B_SHA, K.GNF4_SHA, K.HELPER_SHA256["release_proof"], K.HELPER_SHA256["card_clock"],
+    for want in (*K.PINS.values(), *K.STACK.values(), K.TORCH, K.UNSLOTH_EXTRA, *COMMITS.values(), K.HELPER_SHA256["source_proof"], K.HELPER_SHA256["release_proof"], K.HELPER_SHA256["card_clock"],
                  K.HELPER_SHA256["card_clock_timed"], "**575 W**", "**2700 MHz**", "at most 1,024 positions", "**192 <= F <= 384**", "steps 28, 29 and 30",
                  "differ by more than 0.01", "`_nf4_grouped_kernel` | 2F + 2P | 1,152 |", "`_grouped_gemm_kernel` | 4F + 4P | 2,304 |",
                  "`_grouped_wgrad_kernel` | 4P | 768 |", *("`%s`" % v for v in ("NOT_READ", "STATES_DIFFER", "QUALITY_DIFFERS", "WALL_ONLY", "READ"))):
@@ -1215,9 +1284,20 @@ def test_the_amendments_text_carries_the_codes_own_numbers():
     assert (K.STEPS, K.STEADY, K.WINDOW, K.HEAVY_WINDOW, K.SLOT_CAP, K.HELDOUT_MAX, K.BAR) == (60, 10, (3, 27), (1, 26), 1024, 0.01, 0.05)
 
 
-def test_every_wheel_digest_stands_beside_its_own_wheel_in_the_text():
-    for dist, digest in K.WHEEL_SHA256.items():
-        assert f"| `{dist.replace('-', '_')}-{K.PINS[dist]}-py3-none-any.whl` | `{digest}` |" in TEXT, dist
+def test_every_commit_stands_beside_its_own_package_and_version_in_the_text():
+    for dist, commit in COMMITS.items():
+        assert f"| `{dist}` | `{commit}` | {K.PINS[dist]} |" in TEXT, dist
+    assert f"about {K.GRAPH_STEPS} steps" in TEXT and K.HEADS_DAY in TEXT
+
+
+def test_the_box_builds_no_environment_that_no_arm_uses(tmp_path):
+    """Amendment 85 has no arm in the torch 2.8 environment, and its log does not call that an error."""
+    block = _cut("UNS_T28_OK=0\nif [", "\nfi\n")
+    last = next(ln for ln in RUN.splitlines() if "NO torch-2.8 UNSLOTH ROW" in ln)
+    for family, builds in (("qwen3pos85", False), ("qwen3", True)):
+        p = _bash(f"{SAY}W={tmp_path}\nFAMILIES={family}\nNEED_UNSLOTH=1 UNS_VER=1 ZOO_VER=1\nPY_BASE=true PY_UNS_T28=UNS\nmkdir -p logs\npip_fresh(){{ :; }}\nperl(){{ echo INSTALLS >&2; return 1; }}\n"
+                  f"{block}{last}\n", tmp_path)
+        assert ("PIP FAIL (unsloth-t28)" in p.stdout) is builds and ("NO torch-2.8" in p.stdout) is builds and ("no arm in it" in p.stdout) is not builds, p.stdout + p.stderr
 
 
 def test_step_27_alone_is_over_the_cap_for_unsloth_and_the_profiled_steps_carry_the_mean_work(arms):
