@@ -132,6 +132,7 @@ case " $FAMILIES " in " qwen3hpn ") NEED_AXOLOTL=0;; esac     # HPN (bench/hpn/H
 case " $FAMILIES " in " qwen3hbd ") NEED_AXOLOTL=0;; esac     # HBD (bench/hbd/PREREG-hbd.md): e4b + Unsloth cells only
 case " $FAMILIES " in " qwen3pos79 ") NEED_AXOLOTL=0;; esac   # TC1 amendment 79: amendment 69's four arms, all in venv-unsloth
 case " $FAMILIES " in " qwen3pos80 ") NEED_AXOLOTL=0;; esac   # TC1 amendment 80: amendment 79's four arms, all in venv-unsloth
+case " $FAMILIES " in " qwen3pos85 ") NEED_AXOLOTL=0;; esac   # TC1 amendment 85: every arm in venv-unsloth
 case " $FAMILIES " in " qwen3hp3 "|" qwen3hp3shake ") NEED_UNSLOTH=0; NEED_AXOLOTL=0;; esac   # HP3 (bench/hp3/HP3-PREREG.md): its own three venvs, on one build
 # HP3 Amendment 2, the (R) fallback (qwen3hp3r): e4b vs Unsloth 2026.9.14 on HPN's build, so only venv-unsloth-t28 (+ e4b in it, t28u);
 # no cu130 Unsloth venv and no axolotl
@@ -278,6 +279,26 @@ pos80_release_proof(){ local KIND=$1 PC rc
   echo "RELEASE_PROOF $KIND OK experts4bit-qlora==$POS80_E4B grouped-nf4-gemm==$POS80_GNF4 unsloth==$POS80_UNSLOTH unsloth_zoo==$POS80_UNSLOTH_ZOO pycache_prefix $PC" | tee -a summary.txt
   [ "$KIND" = binding ] && echo "POS80_KNOB_ENV $(env | grep -E '^(E4B_|NF4_QLORA_|GNF4_)' | cut -d= -f1 | sort | tr '\n' ' ')" | tee -a summary.txt
   return 0; }
+# TC1 amendment 85 -- the current releases of both frameworks, read again. Its pins, its gate and its rule are in pos85.py, staged beside
+# this script; the drive asked the same question before renting. A box that is not the kit's refuses here (rc 78), before any install.
+POS85_CLOCK_FLOOR=2700; POS85_STOCK_WATTS=575     # MHz and W: pos85.py's CLOCK_FLOOR and STOCK_WATTS
+case " $FAMILIES " in *" qwen3pos85 "*)
+  why=$(python3 $W/pos85.py check-pins --families "$FAMILIES" --e4b-sha "$E4B_SHA" --gnf4-sha "$GNF4_SHA" --unsloth "${TC1_UNSLOTH_VERSION:-}" \
+    --zoo "${TC1_UNSLOTH_ZOO_VERSION:-}" --e4b-env "${TC1_E4B_ENV:-}" --extra-env "${TC1_ARM_EXTRA_ENV:-}" --staged "$W" 2>&1) \
+    || { say "BOX REFUSED (amendment 85 pins): $why"; echo "BOX_REFUSED pos85_pins: $why" >> summary.txt; finish 78; }
+  echo "$why" | tee -a summary.txt;;
+esac
+# pos85_release_proof KIND: amendment 80's proof (fastcheck after the installs, binding before the first arm) at amendment 85's pins. The
+# pins are read before the fresh prefix is exported, since any python run under it would leave bytecode there and it must be empty.
+pos85_release_proof(){ local KIND=$1 PC PROVE rc
+  PROVE=$(python3 $W/pos85.py pip-args proof) && PC=$(mktemp -d /tmp/tc1-pycache-XXXXXX) || return 1
+  if [ "$KIND" = binding ]; then export PYTHONPYCACHEPREFIX=$PC RELEASE_PROOF_FRESH_PYCACHE=$PC; fi
+  (cd $W && PYTHONPYCACHEPREFIX=$PC RELEASE_PROOF_FRESH_PYCACHE=$PC perl -e 'alarm 1200; exec @ARGV' $PY_UNS $W/release_proof.py $PROVE) \
+    > $W/release_proof_pos85_$KIND.json 2> logs/release_proof_$KIND.log; rc=$?
+  if [ $rc -ne 0 ]; then tail -3 logs/release_proof_$KIND.log; say "RELEASE PROOF ($KIND) FAILED rc=$rc"; echo "RELEASE_PROOF $KIND FAILED rc=$rc $(tail -1 logs/release_proof_$KIND.log | cut -c1-300)" >> summary.txt; return 1; fi
+  echo "RELEASE_PROOF $KIND OK $PROVE pycache_prefix $PC" | tee -a summary.txt
+  [ "$KIND" = binding ] && python3 $W/pos85.py knob-env | tee -a summary.txt
+  return 0; }
 # TC1 amendment 78 -- the 24 GiB fit reading: the card's memory.total must be a 24 GiB card's, else a host refusal (rc 18) before any
 # staging. The GPU name alone admits a 48 GB "RTX 4090"; the screen bands the listing's gpu_ram, and this reads the card itself.
 POS78_MIB_MIN=23500; POS78_MIB_MAX=24600
@@ -356,6 +377,17 @@ case " $FAMILIES " in *" qwen3pos80 "*)
   perl -e 'alarm 120; exec @ARGV' python3 $W/card_clock.py burn --floor $POS80_CLOCK_FLOOR --seconds 20 --mode clock --min-clean 0.95 --out $W/card_clock_burn.json > logs/card_clock_burn.log 2>&1; crc=$?
   grep "^CARD_CLOCK " logs/card_clock_burn.log | tail -1 | tee -a summary.txt
   [ $crc -eq 0 ] || { say "BOX REFUSED: the card's loaded SM clock fails amendment 83's floor ($POS80_CLOCK_FLOOR MHz, no slowdown bit on any sample, Reliability on < 95 % of busy samples): $(tail -1 logs/card_clock_burn.log | cut -c1-300) (host floor)"; echo "BOX_REFUSED card_clock rc=$crc floor=$POS80_CLOCK_FLOOR (amendment 83)" >> summary.txt; finish 18; };;
+esac
+# TC1 amendment 85's host floors, at the same point: the single-thread floor, then card_clock_timed.py's screen (the enforced power limit is
+# at least the card's stock limit, and the burn clears the clock floor), else rc 18, a host floor.
+case " $FAMILIES " in *" qwen3pos85 "*)
+  MOPS=$(single_thread_mops)
+  echo "SINGLE_THREAD ${MOPS:-unreadable} Mops (median of 5; floor $POS77_MIN_MOPS; amendment 85)" | tee -a summary.txt
+  python3 -c "import sys; sys.exit(0 if float(sys.argv[1]) >= float(sys.argv[2]) else 1)" "${MOPS:-0}" "$POS77_MIN_MOPS" 2>/dev/null \
+    || { say "BOX REFUSED: single-thread speed ${MOPS:-unreadable} Mops is under the floor ($POS77_MIN_MOPS) (host floor)"; echo "BOX_REFUSED single_thread_mops=${MOPS:-unreadable} floor=$POS77_MIN_MOPS (amendment 85)" >> summary.txt; finish 18; }
+  perl -e 'alarm 120; exec @ARGV' python3 $W/card_clock_timed.py burn --floor $POS85_CLOCK_FLOOR --stock-watts $POS85_STOCK_WATTS --seconds 20 --out $W/card_clock_burn.json > logs/card_clock_burn.log 2>&1; crc=$?
+  grep "^CARD_CLOCK " logs/card_clock_burn.log | tail -1 | tee -a summary.txt
+  [ $crc -eq 0 ] || { say "BOX REFUSED: the card fails amendment 85's screen ($POS85_STOCK_WATTS W, $POS85_CLOCK_FLOOR MHz): $(tail -1 logs/card_clock_burn.log | cut -c1-300) (host floor)"; echo "BOX_REFUSED card_clock rc=$crc floor=$POS85_CLOCK_FLOOR watts=$POS85_STOCK_WATTS (amendment 85)" >> summary.txt; finish 18; };;
 esac
 # P48 run 1 (2026-09-19) drew a host whose container overlay was 32 GB and died ENOSPC mid-fetch; box B fetches ~120 GB of
 # checkpoints. The launcher orders machine disk, the instance overlay is what the box gets: refuse here, before any fetch.
@@ -539,6 +571,7 @@ if [ "$CU130_OK" = 1 ] && [ "$NEED_UNSLOTH" = 1 ] && [ "$SKIP_UNS_CU130" != 1 ];
   # index, not PyPI -- without the index pip's resolver backtracks for the whole 2,700 s alarm (tc1-5090-7, 30 min at 99 % CPU, 0 sockets).
   # TC1 amendment 84: the qwen3pos80 box pins the shared training stack; every other token resolves it as before.
   UNS_PINS=(); [ "$FAMILIES" = qwen3pos80 ] && UNS_PINS=("bitsandbytes==$POS80_BNB" "peft==$POS80_PEFT" "accelerate==$POS80_ACCELERATE" "transformers==$POS80_TRANSFORMERS")
+  [ "$FAMILIES" = qwen3pos85 ] && UNS_PINS=($(python3 $W/pos85.py pip-args stack))     # TC1 amendment 85: the whole stack as it resolved
   $PY_BASE -m venv $W/venv-unsloth && pip_fresh $PY_UNS unsloth && perl -e 'alarm 2700; exec @ARGV' $PY_UNS -m pip install -q --no-input --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cu130 \
     "unsloth[cu130-torch2121]==$UNS_VER" ${ZOO_VER:+"unsloth_zoo==$ZOO_VER"} ${UNS_PINS[@]+"${UNS_PINS[@]}"} datasets safetensors "huggingface_hub>=0.23" > logs/pip_unsloth.log 2>&1
   rc=$?; echo "pip(unsloth) rc=$rc"; [ $rc -ne 0 ] && { tail -6 logs/pip_unsloth.log; echo "PIP FAIL (unsloth cu130) -- its rows = install_failed"; UNS_OK=0; }
@@ -619,6 +652,18 @@ PYT80
   # TC1 amendment 84: every version this box resolved. pip runs -q, so its own logs name none, and amendment 79's accelerate was lost that way.
   $PY_UNS -m pip freeze --all > logs/pip_freeze_unsloth.txt 2> logs/pip_freeze_unsloth.err || echo "PIP_FREEZE FAILED (recorded, never ruled)" | tee -a summary.txt
   [ "$T212_OK" = 1 ] && { pos80_release_proof fastcheck || T212_OK=0; }   # the fail-fast copy, right after the installs
+elif [ "$UNS_OK" = 1 ] && [ "$FAMILIES" = qwen3pos85 ]; then
+  # TC1 amendment 85: as amendment 80, both of ours from PyPI. pos85.py's tripwire holds every version to its pin and writes versions.txt.
+  say "venv-unsloth + $(python3 $W/pos85.py pip-args release) from PyPI (amendment 85)"
+  perl -e 'alarm 2400; exec @ARGV' $PY_UNS -m pip install -q --no-input --prefer-binary --index-url https://pypi.org/simple \
+    --extra-index-url https://download.pytorch.org/whl/cu130 --only-binary experts4bit-qlora,grouped-nf4-gemm \
+    $(python3 $W/pos85.py pip-args release) > logs/pip_e4b_t212.log 2>&1
+  rc=$?; echo "pip(e4b-t212, PyPI) rc=$rc"
+  if [ $rc -ne 0 ]; then tail -6 logs/pip_e4b_t212.log; T212_REASON="e4b/gnf4 install from PyPI into venv-unsloth failed rc=$rc (logs/pip_e4b_t212.log): $(tail -3 logs/pip_e4b_t212.log | tr '\n' ' ' | cut -c1-300)"
+  elif $PY_UNS $W/pos85.py tripwire $W/versions.txt > logs/tripwire_e4b_t212.log 2>&1; then T212_OK=1; tail -1 logs/tripwire_e4b_t212.log
+  else tail -4 logs/tripwire_e4b_t212.log; T212_REASON="e4b-t212 (PyPI) tripwire failed (logs/tripwire_e4b_t212.log): $(tail -2 logs/tripwire_e4b_t212.log | tr '\n' ' ' | cut -c1-300)"; fi
+  $PY_UNS -m pip freeze --all > logs/pip_freeze_unsloth.txt 2> logs/pip_freeze_unsloth.err || echo "PIP_FREEZE FAILED (recorded, never ruled)" | tee -a summary.txt
+  [ "$T212_OK" = 1 ] && { pos85_release_proof fastcheck || T212_OK=0; }
 elif [ "$UNS_OK" = 1 ]; then
   say "venv-unsloth + e4b @$E4B_SHA + gnf4 @$GNF4_SHA (the t212 row)"
   perl -e 'alarm 2400; exec @ARGV' $PY_UNS -m pip install -q --no-input --prefer-binary --extra-index-url https://download.pytorch.org/whl/cu130 \
@@ -2060,6 +2105,36 @@ tc1_pos80_family(){ local FAM=$1 MID=$2 REV=$3 FAL=$4 EAL=$5 UAL=$6
   can_run 600 $FAM/unsloth/m_fv     && arm   $FAM unsloth ckpt_unsloth_m_fv unsloth $UAL "$MID" $REV 0 field $TOK $TS $UNS $MATCH $PP
   can_run 600 $FAM/unsloth/m_fv_d2  && draw2 $FAM unsloth ckpt_unsloth_m_fv unsloth $UAL "$MID" $REV 0 field $TOK $TS $UNS $MATCH $PP
   can_run 600 $FAM/e4b/m_fd_d2      && E4B_VENV=t212 draw2 $FAM e4b fused_attn4_m_fd fused $EAL "$MID" $REV 0 field $TOK $TS --attn-4bit 1 $MATCH $PP
+  echo "$(echo $FAM | tr a-z A-Z) DONE" | tee -a summary.txt
+  free_family $FAM ${MID//\//--}; }
+# tc1_pos85_family FAM MID REV FETCH_AL E4B_AL UNS_AL -- TC1 amendment 85: one 28-step gate arm a side, judged as the draws are; then the four
+# draws in ABBA order; then three arms that are reported and never judged (step 22 alone on each side, and Unsloth keeping no layers). A failed
+# gate ends the paid work: the draws are stubs, the box completes and the rule reads NOT_READ. Every arm carries the same step stamps.
+tc1_pos85_family(){ local FAM=$1 MID=$2 REV=$3 FAL=$4 EAL=$5 UAL=$6
+  local EB=fused_attn4_m_fd UB=ckpt_unsloth_m_fv
+  local DRAWS="e4b:$EB:fused unsloth:$UB:unsloth unsloth:${UB}_d2:unsloth e4b:${EB}_d2:fused"
+  say "===== CURRENT RELEASES family $FAM ($MID @ $REV; $(python3 $W/pos85.py pip-args proof); amendment 85)"
+  local TOK TS; tc1_prepare $FAM "$MID" $REV $FAL "e4b:${EB}_gate:fused unsloth:${UB}_gate:unsloth $DRAWS" || return 0
+  local MATCH="--adapter-dtype fp32 --lora-init matched:$MATCHED_SEED"
+  local E="--attn-4bit 1 $MATCH" U="--grad-ckpt unsloth --unsloth-targets $UT7 --unsloth-moe-backend grouped_mm $MATCH"
+  local PP="--profile-steps 3 --profile-warm 22" HEAVY="--profile-steps 1 --profile-warm 21 --steps 22"     # steps 23..25; step 22 alone
+  export TC1_ARM_HOOK=card_clock_timed:make TC1_ARM_HOOK_SHA256=$(sha256sum $W/card_clock_timed.py | cut -c1-64)
+  can_run 600 $FAM/e4b/gate         && E4B_VENV=t212 arm $FAM e4b ${EB}_gate fused $EAL "$MID" $REV 0 field $TOK $TS $E $PP --steps 28
+  can_run 600 $FAM/unsloth/gate     && arm   $FAM unsloth ${UB}_gate unsloth $UAL "$MID" $REV 0 field $TOK $TS $U $PP --steps 28
+  $PY_E4B $W/pos85.py gate $W > logs/pos85_gate.log 2>&1; tail -1 logs/pos85_gate.log | cut -c1-1000 | tee -a summary.txt
+  if grep -qx "POS85_GATE PASS" logs/pos85_gate.log; then
+    can_run 600 $FAM/e4b/m_fd         && E4B_VENV=t212 arm $FAM e4b $EB fused $EAL "$MID" $REV 0 field $TOK $TS $E $PP
+    can_run 600 $FAM/unsloth/m_fv     && arm   $FAM unsloth $UB unsloth $UAL "$MID" $REV 0 field $TOK $TS $U $PP
+    can_run 600 $FAM/unsloth/m_fv_d2  && draw2 $FAM unsloth $UB unsloth $UAL "$MID" $REV 0 field $TOK $TS $U $PP
+    can_run 600 $FAM/e4b/m_fd_d2      && E4B_VENV=t212 draw2 $FAM e4b $EB fused $EAL "$MID" $REV 0 field $TOK $TS $E $PP
+    can_run 600 $FAM/e4b/s22          && E4B_VENV=t212 arm $FAM e4b ${EB}_s22 fused $EAL "$MID" $REV 0 field $TOK $TS $E $HEAVY
+    can_run 600 $FAM/unsloth/s22      && arm   $FAM unsloth ${UB}_s22 unsloth $UAL "$MID" $REV 0 field $TOK $TS $U $HEAVY
+    can_run 600 $FAM/unsloth/keep0    && TC1_ARM_EXTRA_ENV="UNSLOTH_GC_KEEP_LAYERS=0" arm $FAM unsloth ${UB}_keep0 unsloth $UAL "$MID" $REV 0 field $TOK $TS $U $PP
+  else
+    say "the gate failed: no draw runs, and the box reads NOT_READ"
+    local x; for x in $DRAWS; do stubw $FAM $(echo $x | tr ':' ' ') not_run "amendment 85's gate failed (logs/pos85_gate.log)"; done
+  fi
+  unset TC1_ARM_HOOK TC1_ARM_HOOK_SHA256
   echo "$(echo $FAM | tr a-z A-Z) DONE" | tee -a summary.txt
   free_family $FAM ${MID//\//--}; }
 # tc1_pos69mc_family FAM MID REV FETCH_AL E4B_AL UNS_AL -- TC1 amendment 73 (2026-10-21): amendment 69's field recipe with the memory census --
@@ -3549,6 +3624,7 @@ tc1_native_family(){ local FAM=$1 MID=$2 REV=$3 FAL=$4 EAL=$5 UAL=$6 HAL=$7 AAL=
 #      FAM    MID                 REV                                       FETCH E4B  UNS  HF   AX   REF  PROF
 [ "$FAMILIES" = qwen3pos79 ] && { pos79_release_proof || finish 9; }   # TC1 amendment 79: no arm runs on an unproven Unsloth
 [ "$FAMILIES" = qwen3pos80 ] && { { [ "$UNS_OK" = 1 ] && [ "$T212_OK" = 1 ] && pos80_release_proof binding; } || { echo "RELEASE_PROOF binding NOT_RUN_OR_FAILED uns_ok=$UNS_OK t212_ok=$T212_OK" >> summary.txt; finish 9; }; }   # TC1 amendment 80
+[ "$FAMILIES" = qwen3pos85 ] && { { [ "$UNS_OK" = 1 ] && [ "$T212_OK" = 1 ] && pos85_release_proof binding; } || { echo "RELEASE_PROOF binding NOT_RUN_OR_FAILED uns_ok=$UNS_OK t212_ok=$T212_OK" >> summary.txt; finish 9; }; }   # TC1 amendment 85
 for FAM in $FAMILIES; do case "$FAM" in
   qwen3)       tc1_family        qwen3       Qwen/Qwen3-30B-A3B ad44e777bcd18fa416d9da3bd8f70d33ebb85d39 5400 3600 3600 1800 2700 5400 2400;;
   qwen3native) tc1_native_family qwen3native Qwen/Qwen3-30B-A3B ad44e777bcd18fa416d9da3bd8f70d33ebb85d39 5400 3600 3600 1800 2700;;
@@ -3603,6 +3679,7 @@ for FAM in $FAMILIES; do case "$FAM" in
   qwen3pos69) tc1_pos69_family qwen3pos69 Qwen/Qwen3-30B-A3B ad44e777bcd18fa416d9da3bd8f70d33ebb85d39 5400 3600 3600;;   # TC1 amendment 69: the field recipe's same-stack position profiled
   qwen3pos79) tc1_pos79_family qwen3pos79 Qwen/Qwen3-30B-A3B ad44e777bcd18fa416d9da3bd8f70d33ebb85d39 5400 3600 3600;;   # TC1 amendment 79: amendment 69's box at the 0.58.0 release vs Unsloth 2026.10.8
   qwen3pos80) tc1_pos80_family qwen3pos80 Qwen/Qwen3-30B-A3B ad44e777bcd18fa416d9da3bd8f70d33ebb85d39 5400 3600 3600;;   # TC1 amendment 80: amendment 79's box at the 0.58.1 release, PyPI wheels, F15 v2, the card floor
+  qwen3pos85) tc1_pos85_family qwen3pos85 Qwen/Qwen3-30B-A3B ad44e777bcd18fa416d9da3bd8f70d33ebb85d39 5400 3600 3600;;   # TC1 amendment 85: the current releases of both, the gate, the timed-step card rule
   qwen3pos69mc) tc1_pos69mc_family qwen3pos69mc Qwen/Qwen3-30B-A3B ad44e777bcd18fa416d9da3bd8f70d33ebb85d39 5400 3600 3600;;   # TC1 amendment 73: amendment 69's arms with the memory census
   qwen3pos74pd) tc1_pos74_family qwen3pos74pd Qwen/Qwen3-30B-A3B ad44e777bcd18fa416d9da3bd8f70d33ebb85d39 5400 3600;;   # TC1 amendment 74: amendment 73's census at today's pins, one grouped-nf4-gemm switch per arm
   qwen3pos75cl) tc1_pos75_family qwen3pos75cl Qwen/Qwen3-30B-A3B ad44e777bcd18fa416d9da3bd8f70d33ebb85d39 5400 3600;;   # TC1 amendment 75: the 4090-fit read, the compact delta and the chunked LM loss
@@ -3669,7 +3746,8 @@ esac; done
 say "reduce"
 # TC2: the tc2small token's families run SMALL_STEPS, so the reducer reads N per family from the receipts (no --steps); every other token passes the field N
 case " $FAMILIES " in *" tc2small "*) REDUCE_STEPS="";; *) REDUCE_STEPS="--steps $STEPS";; esac
-$PY_E4B $W/tc1_reduce.py $W --md $W/RESULTS-tc1.md $REDUCE_STEPS > RESULTS.txt 2>&1; tail -40 RESULTS.txt
+if [ "$FAMILIES" = qwen3pos85 ]; then $PY_E4B $W/pos85.py reduce $W --md $W/RESULTS-tc1.md > RESULTS.txt 2>&1     # TC1 amendment 85: its own rule and report
+else $PY_E4B $W/tc1_reduce.py $W --md $W/RESULTS-tc1.md $REDUCE_STEPS > RESULTS.txt 2>&1; fi; tail -40 RESULTS.txt
 echo "----- summary.txt -----"; cat summary.txt; echo "----- versions.txt -----"; cat versions.txt
 [ "$NEED_UNSLOTH" != 1 ] || [ "$SKIP_UNS_CU130" = 1 ] || [ "$UNS_OK" = 1 ] || echo "NO cu130 UNSLOTH COMPARATOR on this box (venv-unsloth: ${CU130_OK:-?} driver gate, install ok=$UNS_OK): its rows are refused/install_failed" | tee -a summary.txt
 [ "$NEED_UNSLOTH" != 1 ] || [ "$UNS_T28_OK" = 1 ] || echo "NO torch-2.8 UNSLOTH ROW on this box (venv-unsloth-t28 did not install/import)" | tee -a summary.txt
