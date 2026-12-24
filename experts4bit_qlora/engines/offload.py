@@ -81,8 +81,15 @@ It is off by default because it changes what crosses the link, and because it
 **cannot be combined with prefetch**: layer ``L+1``'s routing is decided by a router
 reading layer ``L``'s output, so there is nothing to prefetch. That exclusion is
 structural, not a tuning preference, and :func:`enable_routed_staging` raises
-rather than silently degrading. Prefill and training fall back to bulk
-automatically.
+rather than silently degrading. Prefill falls back to bulk automatically. Training from
+pinned host memory never takes this policy; it has its own (next paragraph).
+
+Training: a training forward copies only the rows its tokens were routed to when
+``enable_fast_train(dgrad=True)`` runs on pinned host memory with uncompressed scales
+(:meth:`_ExpertOffload._require_exact`; ``E4B_TRAIN_EXACT_ROWS=0`` turns it off). The rows are
+known from the fused dispatch, after the pre-hook, and every backward read checks them again.
+Any other training forward copies the whole layer, ``layer_major_step``'s among them. The log
+says once per process which of the two ran and why (:meth:`_ExpertOffload._whole_layer_reason`).
 
 Inference (``no_grad``) prefetch — :func:`enable_inference_prefetch`:
 
@@ -94,15 +101,15 @@ off layer ``L+1``'s H2D copy on a dedicated side stream, so the transfer overlap
 instead of serializing in front of ``L+1``. The links are circular — the last MoE layer prefetches
 the first, which is exactly the next token's first need at decode. Residency is bounded at **two**
 layers (the computing one + the one in flight): the post-hook still evicts each layer right after
-its forward. Training forwards keep the single-slot synchronous path — the pre-hook requires both
-``no_grad`` *and* the module in eval mode before taking the prefetch policy (reentrant gradient
+its forward. Training forwards keep the single-slot synchronous path (whole layers or exact
+rows) — the pre-hook requires both ``no_grad`` *and* the module in eval mode before taking the prefetch policy (reentrant gradient
 checkpointing runs the initial *training* forward under ``no_grad``, so grad mode alone would
 misclassify it), and a training staging sweeps out any prefetch leftovers.
 
 Backward prefetch in training (``E4B_BACKWARD_PREFETCH``; on by default in ``layer_major_step``, ``0`` turns it off) -- :meth:`_ExpertOffload._stage_bpf`:
 
-A training stage copies the layer's whole expert stack, synchronously on the compute stream, so in a checkpointed
-backward each layer's recompute first waits for its own copy. The layers' order in a backward is fixed (the reverse of
+With the flag on, training copies whole layers. Without it a training stage copies synchronously on the compute stream, so
+in a checkpointed backward each layer's recompute first waits for its own copy. The layers' order in a backward is fixed (the reverse of
 the forward's, for the stock loop and ``layer_major_step`` at any ``moe_group``), so the next layer's experts are known
 without any router output. With the flag on, a backward learns that order (handle A staged, then B, in the same
 backward: A's next is B), and from then on staging layer L in a backward also starts L's next layer's copy on the side
