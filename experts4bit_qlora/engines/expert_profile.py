@@ -6,13 +6,13 @@ profiling asks whether the transfer wall is concentrated enough to route around.
 scheduler, no residency-policy change lives here — a hot-expert policy is gated on what this
 profile shows (docs/EXPERT_STREAMING_PROFILE.md).
 
-What is actually measurable today, stated honestly: staging is LAYER-granular —
-:meth:`_ExpertOffload._copy_home_to_device` moves a layer's entire fused stack per visit, so no
-per-expert H2D transfer exists in the current design. This module therefore records
+Measure a whole-stack copy or an exact-row transfer as one staging operation.
+Exact transfers count the distinct rows copied, excluding coverage hits.
+The profile records
 
   * per-layer H2D staging: count, bytes, wall of each copy (CUDA events recorded on the staging
     stream, reduced with ONE synchronize at flush — never in the hot path, same discipline as
-    ``_OffloadStats``), tagged by policy (sync / cold_miss / prefetch);
+    ``_OffloadStats``), tagged by policy (sync / cold_miss / prefetch / exact);
   * per-(layer, expert) routing: how many forwards routed to the expert (``hits``) and how many
     token-slots it received (``tokens_routed``), accumulated as on-device bincounts in a forward
     pre-hook (one ``bincount`` per layer forward; no host sync until flush).
@@ -28,6 +28,7 @@ Rows are written once, at process exit (atexit) or an explicit :func:`flush`.
 import atexit
 import json
 import os
+from collections import Counter
 from datetime import datetime, timezone
 
 import torch
@@ -84,6 +85,19 @@ class _LayerProbe:
         self.copies = []  # (start_evt, end_evt, nbytes, policy) — CUDA path only
         self.copy_count_no_cuda = 0
         self.h2d_bytes = 0
+        self.whole_copies = 0
+        self.row_copies = Counter()
+
+    def record_copy(self, start, end, nbytes, policy, rows=None):
+        if rows is None:
+            self.whole_copies += 1
+        else:
+            self.row_copies.update(rows)  # distinct IDs already available on the host
+        if start is None:
+            self.copy_count_no_cuda += 1
+        else:
+            self.copies.append((start, end, nbytes, policy))
+        self.h2d_bytes += nbytes
 
     def record_routing(self, top_k_index):
         idx = top_k_index.reshape(-1)
@@ -99,9 +113,9 @@ class _LayerProbe:
 def attach(model) -> bool:
     """Install the probes on every ExpertsLoRA in ``model``. Returns True iff profiling is on.
 
-    Behavior-neutral: a forward pre-hook per expert layer (one bincount), and — when the layer is
-    offloaded — a timing wrapper around its handle's ``_copy_home_to_device`` that only brackets
-    the existing call with CUDA events. Nothing about staging order, residency, or math changes.
+    A pre-hook counts routed slots. A wrapper times whole-stack copies and
+    the exact-row path reports its transfers directly, without changing
+    staging order, residency or math.
     """
     global _STATE
     if not enabled():
@@ -133,21 +147,20 @@ def attach(model) -> bool:
 
         handle = getattr(module, "_offload", None)
         if handle is not None:
+            handle._expert_probe = probe
             orig = handle._copy_home_to_device
 
             def _timed_copy(policy="sync", handle=handle, probe=probe, orig=orig):
-                if torch.cuda.is_available():
+                start = end = None
+                if handle.device.type == "cuda":
                     stream = torch.cuda.current_stream(handle.device)
                     start = torch.cuda.Event(enable_timing=True)
                     start.record(stream)
-                    orig(policy)
+                orig(policy)
+                if start is not None:
                     end = torch.cuda.Event(enable_timing=True)
                     end.record(stream)
-                    probe.copies.append((start, end, handle._stage_nbytes, policy))
-                else:
-                    orig(policy)
-                    probe.copy_count_no_cuda += 1
-                probe.h2d_bytes += handle._stage_nbytes
+                probe.record_copy(start, end, handle._stage_nbytes, policy)
 
             handle._copy_home_to_device = _timed_copy
         layer_id += 1
@@ -181,7 +194,7 @@ def flush() -> None:
         "cuda_version": torch.version.cuda,
         "methodology": "CUDA events on the staging stream per copy, reduced at flush with a "
                        "single synchronize; routing via per-forward on-device bincount; "
-                       "staging is layer-granular (whole fused stack per visit)",
+                       "staging counts whole stacks or exact rows copied per transfer, excluding coverage hits",
         "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
     try:
@@ -209,7 +222,7 @@ def flush() -> None:
                 "forwards": p.forwards,
                 "per_expert_bytes": p.per_expert_bytes,
                 "h2d_bytes": p.h2d_bytes,
-                "stage_copies": sum(a["n"] for a in by_policy.values()) or p.copy_count_no_cuda,
+                "stage_copies": sum(a["n"] for a in by_policy.values()) + p.copy_count_no_cuda,
                 "h2d_ms_by_policy": {k: round(v["ms"], 3) for k, v in sorted(by_policy.items())},
                 "h2d_ms_total": round(sum(a["ms"] for a in by_policy.values()), 3),
             }, sort_keys=True) + "\n")
@@ -223,6 +236,7 @@ def flush() -> None:
                     "layer_id": p.layer_id,
                     "expert_id": e,
                     "hits": hits[e],
+                    "stage_copies": p.whole_copies + p.row_copies[e],
                     "tokens_routed": tokens[e],
                     "cache_hit": False,  # no cache exists in this pass, by design
                 }, sort_keys=True) + "\n")

@@ -8,6 +8,7 @@ STRICT, on every supported class, both checkpoint kinds, the first step with one
 - with the old behaviour put back, the FIRST step refuses before any backward, though none of its rows shows the fault: the
   guard compares a changed copy too. The same for a preamble that drops the mask.
 """
+import sys
 import weakref
 
 import pytest
@@ -151,11 +152,22 @@ def _watch(model):
     return calls
 
 
+def _watch_reads(monkeypatch):
+    """Each time layer_major.py itself reads a tensor's values, in order. A model may read some too: transformers does on a
+    CPU whose torch has no ``_grouped_mm``."""
+    reads = []
+    for name in ("tolist", "item", "cpu", "numpy", "__bool__", "__int__", "__float__"):
+        def read(t, *a, _name=name, _real=getattr(torch.Tensor, name), **kw):
+            if sys._getframe(1).f_globals is vars(lm):
+                reads.append(_name)
+            return _real(t, *a, **kw)
+        monkeypatch.setattr(torch.Tensor, name, read)
+    return reads
+
+
 def test_the_guard_runs_once_for_each_kind_and_never_for_what_only_the_values_say(monkeypatch, request):
     model = _model("qwen3", False, request)
-    calls, reads = _watch(model), []
-    real = torch.Tensor.tolist
-    monkeypatch.setattr(torch.Tensor, "tolist", lambda t: reads.append(1) or real(t))
+    calls, reads = _watch(model), _watch_reads(monkeypatch)
 
     def step(batches):
         calls.clear()
@@ -165,7 +177,7 @@ def test_the_guard_runs_once_for_each_kind_and_never_for_what_only_the_values_sa
 
     guard, copy, own = ["stock"] * (M + 1), ["stock", "head"], ["head"] * M
     # the guard's forwards come first, so they never sit on top of the step's saved state
-    assert step(_packed(ONE, 1)) == guard + copy + own
+    assert step(_packed(ONE, 1)) == guard + copy + own and reads  # the guard's own step does read
     for cuts in (ONE, (0, 5, 0), TWO):
         assert step(_packed(cuts, 2)) == own and not reads       # nothing is run or read to find out what the values say
     assert step(_masked(5)) == guard + copy + own                 # a mask: a kind of its own

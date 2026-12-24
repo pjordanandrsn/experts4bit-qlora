@@ -100,10 +100,11 @@ def test_cl8_single_block_columns_at_bf16(qwen3):
     assert rows >= P
 
 
-def test_pre32_bucketed_backward_holds_the_down_calls_moment(qwen3):
+def test_pre32_bucketed_backward_holds_the_down_calls_moment(qwen3, monkeypatch):
     """32 x 128 with CI's kernel/nf4_qlora.py (the pre arm): the compact bucketed node holds nothing padded between the calls;
     layer 47's MoE-backward peak held down's output gradient [P, H] and its block and gradient, 2 x [P, I], at bf16:
     P x (H + 2I) x 2. The bucketed columns are the wider of the two calls' moments, gate_up's first_out + 2H at these widths."""
+    monkeypatch.setattr(recipe, "_compact_grad_released", lambda: False)       # the kernel the census ran: before #2319's narrower block
     _, P, pk, pn, cast = PRE32_MOE
     assert pk == 2 * P * INTER * 2 and pn == P * H * 2
     width, _ = recipe.grouped_nf4_padded_width(hidden=H, first_out=FIRST_OUT, intermediate=INTER, bucketed=True)
