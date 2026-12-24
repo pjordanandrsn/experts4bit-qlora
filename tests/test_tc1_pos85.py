@@ -1557,12 +1557,11 @@ def test_the_templates_worst_case_is_under_the_ceiling_and_its_guards_name_real_
     nonstart = 1470 / 3600 * t["usd_per_hour"] + 1.17 * t["max_download_usd_per_gb"]
     assert nonstart <= rec["nonstart_usd"] < nonstart + 0.01 and rec["lane_worst_usd"] == pytest.approx(rec["worst_usd"] + 3 * rec["nonstart_usd"]) and rec["lane_worst_usd"] <= 7.00
     for g in t["guards"]:
-        if g["pattern"] != "### Amendment 85 ":                   # written when the maintainer registers the draft
-            assert g["pattern"] in (REPO / g["path"]).read_text(), g
+        assert g["pattern"] in (REPO / g["path"]).read_text(), g
 
 
 # ------------------------------------------------------------------ the text and the code are one kit
-TEXT = (TC1 / "DRAFT-amendment-85.md").read_text()
+TEXT = re.split(r"(?m)^### Amendment ", (TC1 / "TC1-PREREG.md").read_text().split("\n### Amendment 85 ", 1)[1])[0]
 
 
 def test_the_amendments_text_carries_the_codes_own_numbers():
