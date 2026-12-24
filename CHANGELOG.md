@@ -23,7 +23,7 @@ model. No default changed, and grouped-nf4-gemm 0.43.0 is still enough.
 **Load and merge**
 
 - **A wrong number of experts is refused**, in weights and arenas.
-- **Merging into 4 bits warns** when under half of the training is left. One real adapter kept 72 %, and 18 % at half its strength.
+- **Merging into 4 bits warns** when under half of the training is left.
 
 **Serve**
 
