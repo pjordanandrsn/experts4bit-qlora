@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
-"""One check: the experts a checkpoint or an arena stores per layer are the experts the model has per layer (#2325).
+"""One check: the experts a checkpoint, an arena or an adapter was made for are the experts the model has per layer (#2325).
 
 Expert ``e`` is only a position: the router's row ``e`` and the stacks' row ``e``. When the stored count is not the
 model's, those positions mean different experts, and nothing else notices: too many rows compute finite, wrong numbers,
@@ -9,10 +9,15 @@ The model's side is read from its own module tree, never from a config key, beca
 """
 import os
 
+import torch
+
 from .arch.moe_conventions import MoEConventionError
 
 #: a layer's expert tensors that hold one row per expert, by the leaf names the loader reads
 _STACKED = tuple(f"{proj}{part}" for proj in ("gate_up_proj", "down_proj") for part in ("", "_blocks", "_scales", "_bias"))
+
+#: the entry an adapter file holds when none of its tensors has the base's experts in its shape
+BASE_EXPERTS_KEY = "base_experts_per_layer"
 
 
 class ExpertCountError(MoEConventionError):
@@ -95,3 +100,51 @@ def refuse_arena_count_path(modules, arena):
     if os.path.exists(f"{arena}.index.json"):
         from nvme_arena import load_index
         refuse_arena_count(load_index(arena), modules, arena)
+
+
+def model_experts(model):
+    """Experts per layer of a loaded model, or None: it has no fused experts, or its layers differ."""
+    from ._vendor.experts import ExpertsNbit
+    counts = set()
+    for mod in model.modules():
+        if isinstance(mod, ExpertsNbit):
+            counts.add(int(mod.num_experts))
+        elif getattr(getattr(mod, "down_proj", None), "ndim", 0) == 3:      # a layer that was left unquantized
+            counts.add(int(mod.down_proj.shape[0]))
+    return counts.pop() if len(counts) == 1 else None
+
+
+def _adapter_experts(lora, extra, model):
+    """The base's experts as the adapter's own tensors show them: expert LoRA (one row per expert, or a map with one entry
+    per expert), or a trained router. None for attention LoRA alone."""
+    for leaf in ("lora_group_of", "gate_up_lora_A"):
+        for name, t in lora.items():
+            if name.rsplit(".", 1)[-1] == leaf:
+                return int(t.shape[0])
+    if extra:
+        from .lora import router_param_ids
+        routers = router_param_ids(model)
+        for name, p in model.named_parameters():
+            if id(p) in routers and name in extra:
+                return int(extra[name].shape[0])
+    return None
+
+
+def base_experts_entry(model, lora, extra):
+    """What a saved adapter needs so that its base's size is known: nothing when its tensors already show it."""
+    have = None if _adapter_experts(lora, extra, model) is not None else model_experts(model)
+    return {} if have is None else {BASE_EXPERTS_KEY: torch.tensor(have)}
+
+
+def refuse_adapter_count(model, lora, source, extra=()):
+    """Take the recorded count out of ``lora`` and refuse an adapter that was trained on a base with another number of
+    experts per layer. A file that neither records nor shows one, as older attention-only files, loads with a log line."""
+    from .util import log
+    recorded, have = lora.pop(BASE_EXPERTS_KEY, None), model_experts(model)
+    stored = _adapter_experts(lora, extra, model) if recorded is None else int(recorded)
+    if have is None:
+        return
+    if stored is None:
+        log(f"  {source} does not say how many experts per layer its base had, so this cannot be checked (the model has {have})")
+        return
+    refuse_other_count(stored, have, source=f"the base of {source}", fix="Load it on the model it was trained on.")
