@@ -60,8 +60,9 @@ cover which experts the rows route to.
 one after and one every 50 steps. The run is 1,000 steps for `default`, and one full pass over the 3,000 rows for `long`. Rows trained in 8 hours are
 given beside it, because 1,000 default steps pass over the 2,000 Alpaca rows 35 times.
 
-**Reported, with no bar:** memory reserved, requested, and in use on the whole card; host memory at its highest and swap; the load; the ratio
-`stock` ÷ `default`; and the card's clocks, power, temperature and slow-down reasons during the timed steps. The samples are those that
+**Reported, with no bar:** memory reserved, requested, and in use on the whole card; host memory at its highest, split into what the system can
+drop and what it cannot, and swap; the load; the ratio `stock` ÷ `default`; and the card's clocks, power, temperature and slow-down reasons
+during the timed steps. The samples are those that
 `bench/common/card_clock_timed.py` takes for its rule. The rule's bar is left out: its floor was set for a server's RTX 5090, and a
 desktop card is slowed by its own limits in a reader's machine too. An arm's step times are never read after it backed off.
 

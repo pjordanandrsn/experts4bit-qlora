@@ -121,7 +121,7 @@ def evidence(rule, name, budget=2048, peak=9.0e9):
     ev = [{"kind": "start", "t": 0.0, "name": name, "settings": rule.settings(name), "steps": rule.steps_wanted(name, TABLE), "fast": True,
            "layer_major": env.get("LAYER_MAJOR") == "1", "offload": True, "attention": True, "experts": True, "allocator": None,
            "chunk": [512, None if gate == 0 else 1 << 30]},
-          {"kind": "fast", "t": 90.0, "patched": 48, "offloaded": 48}, {"kind": "reset", "t": 91.0, **mem},
+          {"kind": "fast", "t": 90.0, "patched": 48, "offloaded": 48, "adapters": {"torch.bfloat16": 9}}, {"kind": "reset", "t": 91.0, **mem},
           {"kind": "eval", "t": 120.0, "loss": 1.5, "seconds": 20.0, "rows": 64, **mem}, {"kind": "ready", "t": 120.0}]
     clock = 120.0
     passes = 1 if env.get("LAYER_MAJOR") == "1" else 4
@@ -227,7 +227,8 @@ def _set(kind, which=0, **fields):
     (lambda ev, p: steps_of(ev)[35].update(of=1), "not the registered one"), (_set("step", 9, loss=float("nan")), "the loss is"),
     (_set("step", 9, copies={"sync": 380}), "stagings"), (_set("step", 9, losses={"chunked_calls": 0, "small_calls": 4, "stock_calls": 0}), "losses"),
     (_set("start", allocator="expandable_segments:True"), "another recipe"), (_set("start", layer_major=False), "another recipe"),
-    (_set("start", chunk=[512, 1 << 30]), "another recipe"), (_set("start", steps=9), "other settings"), (_set("fast", offloaded=47), "not every layer"),
+    (_set("start", chunk=[512, 1 << 30]), "another recipe"), (_set("start", steps=9), "other settings"),
+    (_set("fast", adapters={"torch.float32": 9}), "not bf16"), (_set("fast", offloaded=47), "not every layer"),
     (lambda ev, p: ev.append({"kind": "died", "t": 1, "type": "ValueError", "out_of_memory": False, "message": "x", "allocated": 1}), "ValueError"),
     (lambda ev, p: ev.clear(), "no single start"), (lambda ev, p: steps_of(ev)[3].pop("wall_s"), "unreadable")])
 def test_evidence_of_another_run_is_void_and_the_other_arms_are_still_read(read, change, why):

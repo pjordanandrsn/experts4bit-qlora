@@ -123,6 +123,8 @@ def arm(w, name, procs, plans):
          f"{proc['rc']}{': ' + died['type'] + ': ' + died['message'][:200] if died else ''})")
     need(not by["fast"] or (by["fast"][0]["patched"], by["fast"][0]["offloaded"]) == (R.LAYERS, R.LAYERS), "not every layer is offloaded and fused")
     need(memory or by["fast"], "the fused path was not installed")
+    adapters = by["fast"][0]["adapters"] if by["fast"] else None
+    need(adapters is None or list(adapters) == ["torch.bfloat16"], f"the adapters are {adapters}, not bf16")
     steps, budget = by["step"], R.settings(name)["TOKEN_BUDGET"]
     asked = [x for x in steps if x["budget"] == budget]
     check_steps(name, asked, plan, whole_run=not memory and not by["oom"])
@@ -135,7 +137,7 @@ def arm(w, name, procs, plans):
     out = {"peak": peak, "peak_by_part": {k: max((e["allocated"] for e in v), default=None) for k, v in parts.items()},
            "worst": [{"step": x["of"], "micro_batches": x["micro_batches"], "allocated": x["allocated"], "wall_s": x["wall_s"]}
                      for x in asked if x["i"] >= timed and x["of"] is not None],
-           "host_memory": proc["host"], "seconds": proc["seconds"], "steps_taken": len(steps), "token_budget": {"asked": budget, "settled": budget}}
+           "settings": s["settings"], "adapters": adapters, "host_memory": proc["host"], "seconds": proc["seconds"], "steps_taken": len(steps), "token_budget": {"asked": budget, "settled": budget}}
     if memory or by["oom"]:
         first = by["oom"][0] if by["oom"] else died
         out["token_budget"]["settled"] = None if memory else steps[-1]["budget"]

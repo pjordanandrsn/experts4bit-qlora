@@ -226,7 +226,11 @@ def arm(args):
 
     def enable_fast_train(model, *a, **k):
         n = real_enable(model, *a, **k)
-        emit("fast", patched=n, offloaded=len(off.offload_handles(model)))
+        adapters = {}
+        for q in model.parameters():
+            if q.requires_grad:
+                adapters[str(q.dtype)] = adapters.get(str(q.dtype), 0) + q.numel()
+        emit("fast", patched=n, offloaded=len(off.offload_handles(model)), adapters=adapters)
         return n
 
     def eval_loss(model, rows):
