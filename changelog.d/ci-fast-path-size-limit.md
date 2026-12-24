@@ -1,3 +1,0 @@
-### CI: a bench-only pull request that picks too many tests takes the full path
-
-The fast path runs its picked tests in one process, and the full suite runs in four at once. A small change to a lane that many tests name could therefore pick most of the suite and wait longer than a full run: #2335 changed seven files and picked 590 of 827 test files, 4,862 seconds of tests by the recorded durations, where a full-suite shard is 1,280. `scripts/ci_scope.py` now adds up the picked files' recorded seconds and answers `full` when they exceed one shard's, and its log line gives both numbers. A durations file that cannot be read is also `full`. The changed Python files of a bench-only change are still linted on either path.

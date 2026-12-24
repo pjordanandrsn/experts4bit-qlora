@@ -16,12 +16,18 @@ import pytest
 REPO = Path(__file__).resolve().parents[1]
 TC1 = REPO / "bench" / "h2h-2026-10-02" / "tc1"
 PAGE = TC1 / "RESULTS-tc1-pos80.md"
-NEWS = REPO / "changelog.d" / "tc1-amendment-80-read.md"
 RUN = "tc1-5090-pos80"                                                # tc1-5090-pos80, or its one retry id
 LAUNCH = "0804ea22ad709b06f5ed0a2066cf3f10ea7b0f33"                                             # amendment 84's merge, which the box launched from
 RECEIPT = TC1 / "receipts" / RUN
 STAGED = {"tc1_run.sh": "bench/tc1", "tc1_arm.py": "bench/tc1", "tc1_reduce.py": "bench/tc1", "release_proof.py": "bench/tc1", "f15v2.py": "bench/tc1",
           "card_clock.py": "bench/common"}
+
+
+def news():
+    """The lane's change note, which release 0.61.0 folded into CHANGELOG.md: from its title to the next heading."""
+    text = (REPO / "CHANGELOG.md").read_text()
+    start = text.index("### TC1 amendment 80 read: ")
+    return text[start:min(i for i in (text.find("\n### ", start), text.find("\n## ", start), len(text)) if i != -1)]
 
 
 def reading(receipt):
@@ -68,31 +74,31 @@ def void_table(receipt, rows):
 
 def test_no_blank_is_left():
     assert re.fullmatch(r"tc1-5090-pos80(-r1)?", RUN) and re.fullmatch(r"[0-9a-f]{40}", LAUNCH)
-    for f in (PAGE, NEWS):
-        assert "UNFILLED" not in f.read_text(), f.name
+    for text in (PAGE.read_text(), news()):
+        assert "UNFILLED" not in text, text[:60]
 
 
 @pytest.mark.skipif(RUN == "UNFILLED", reason="the box has not been read; test_no_blank_is_left fails until it is")
 def test_the_page_says_what_the_receipts_say():
     v, ev, q, preds, rows = reading(RECEIPT)
-    page, news = PAGE.read_text(), NEWS.read_text()
+    page, note = PAGE.read_text(), news()
     assert page.splitlines()[0].endswith(f", {v}") and f"> **Amendment 80 rule: {v}**\n" + "".join(f"> - {x}\n" for x in ev) in page
-    assert news.splitlines()[0].startswith(f"### TC1 amendment 80 read: {v} ")
+    assert note.splitlines()[0].startswith(f"### TC1 amendment 80 read: {v} ")
     assert [(m[0], m[1], m[2]) for m in re.findall(r"^\| (P22[56]) \| \*\*(\w+)\*\* \| (.*) \|$", page, re.M)] == [(p, s, e) for p, _, s, e in preds]
     table = [f"| {fw} `{tag}` | {s:.3f} | {dev:.1f} | {peak:.3f} | {held:.5f} |" for fw, tag, s, dev, peak, held in rows] if v != "NOT_READ" else []
     assert re.findall(r"^\| (?:e4b|unsloth) `.*$", page, re.M) == table
     ratios = re.findall(r"\*\*([\d.]+)x\*\*", page)                                      # a ratio is on the page only when the rule quotes one
-    assert ratios == ([f"{q['device']:.3f}", f"{q['wall']:.3f}"] if v == "QUOTED" else []) and re.findall(r"([\d.]+)x\b", news) == ratios
-    assert v != "QUOTED" or ("Unsloth is ahead" in page) == ("Unsloth is ahead" in news) == (q["device"] < 1) != ("e4b is ahead" in page)
+    assert ratios == ([f"{q['device']:.3f}", f"{q['wall']:.3f}"] if v == "QUOTED" else []) and re.findall(r"([\d.]+)x\b", note) == ratios
+    assert v != "QUOTED" or ("Unsloth is ahead" in page) == ("Unsloth is ahead" in note) == (q["device"] < 1) != ("e4b is ahead" in page)
     assert json.loads((RECEIPT / "public" / "box.json").read_text())["cpu"] in page
-    assert re.search(r"Total spend:\nUSD \d+\.\d{3}\.\n", page) and re.findall(r"USD|\$|hour", page + news) == ["USD"]              # one total, and no rate
+    assert re.search(r"Total spend:\nUSD \d+\.\d{3}\.\n", page) and re.findall(r"USD|\$|hour", page + note) == ["USD"]              # one total, and no rate
 
 
 @pytest.mark.skipif(RUN == "UNFILLED", reason="the box has not been read; test_no_blank_is_left fails until it is")
 def test_the_unregistered_part_is_labelled_and_true():
     """The void draws are shown, never scored: every figure recomputes, the label stands beside them, and no ratio, percentage or "times" is made of them."""
     v, _, _, _, rows = reading(RECEIPT)
-    page, news = (" ".join(f.read_text().split()) for f in (PAGE, NEWS))
+    page, note = (" ".join(text.split()) for text in (PAGE.read_text(), news()))
     assert v == "NOT_READ"
     assert re.findall(r"^\| (?:e4b|unsloth), draw .*$", PAGE.read_text(), re.M) == void_table(RECEIPT, rows)
     e4b, uns = ([r for r in rows if r[0] == fw] for fw in ("e4b", "unsloth"))
@@ -100,7 +106,7 @@ def test_the_unregistered_part_is_labelled_and_true():
             f"e4b's took {e4b[0][2]:.3f} and {e4b[1][2]:.3f} s and peaked at {e4b[0][4]:.3f} GB")
     assert uns[0][4] == uns[1][4] and e4b[0][4] == e4b[1][4]
     label = ("This comparison is unregistered, and its Unsloth draws are void: ", "What the box recorded, unregistered and from void draws:** ")
-    for text, before in zip((page, news), label):
+    for text, before in zip((page, note), label):
         assert before + said in text                                                    # the label stands right before the figures
         assert not re.search(r"\d\s*(x|\u00d7|times|percent|%) (e4b|unsloth|faster|slower|smaller|less|more)", text, re.I)
     assert max(r[2] for r in uns) < min(r[2] for r in e4b) and max(r[4] for r in uns) < min(r[4] for r in e4b)          # "faster" and "smaller"
