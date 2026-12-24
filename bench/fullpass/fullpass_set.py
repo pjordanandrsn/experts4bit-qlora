@@ -1,0 +1,286 @@
+# Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
+"""The one set of rows and test items that both full-pass comparisons name by hash.
+
+    python -m bench.fullpass.fullpass_set freeze DATA TOKENIZER --form raw|chat --exclude LIST.json ... [--write]
+    python -m bench.fullpass.fullpass_set build DATA TOKENIZER --out SET.json
+
+``freeze`` chooses the items once, before any score, and prints the counts; ``--write`` also writes ``fullpass_set.json``,
+which holds ids and digests only. ``build`` makes the rows again on a box and refuses any difference. ``score_row`` and
+``compare`` are the scoring that both comparisons use. Training rows are SAPI's 3,000 tool-calling items in their frozen
+order, and the scorer is SAPI's. Nothing here needs torch."""
+
+import argparse
+import hashlib
+import json
+import math
+from collections import Counter
+from pathlib import Path
+
+from bench.sapi import sapi_data as D
+from bench.sapi import sapi_select as S
+
+HERE = Path(__file__).resolve().parent
+SET = HERE / "fullpass_set.json"
+SCHEMA = "fullpass-set/1"
+MODEL = ("Qwen/Qwen3-30B-A3B", "ad44e777bcd18fa416d9da3bd8f70d33ebb85d39")
+TOKENIZER_FILES = ("tokenizer.json", "tokenizer_config.json")
+#: what stands around the prompt. ``chat`` is the model's own template for one user turn with thinking off
+FORMS = {"raw": ("", ""), "chat": ("<|im_start|>user\n", "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n")}
+END = "<|im_end|>"
+MICRO, ACCUM = 2, 4
+MAX_ROW = 1088                  # tokens. No row is ever cut, and a longer one refuses the set
+AIM, LEAST = 2000, 600          # test items: the aim, and the count below which nothing is frozen
+BATCH, CAP = 32, 320            # test prompts decoded together, and the most new tokens each
+
+
+class Refused(ValueError):
+    pass
+
+
+def require(ok, why):
+    if not ok:
+        raise Refused(why)
+
+
+def digest(rows):
+    h = hashlib.sha256()
+    for r in rows:
+        h.update(json.dumps(r, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode())
+        h.update(b"\n")
+    return h.hexdigest()
+
+
+# ---- rows -----------------------------------------------------------------------------------------------------------
+def prompt(form, item):
+    before, after = FORMS[form]
+    return before + D.prompt(item) + after
+
+
+def ids(tk, text):
+    return tk.encode(text, add_special_tokens=False).ids
+
+
+def encode(tk, form, item):
+    """One training row: the prompt is masked, the answer and the end token are trained."""
+    head = ids(tk, prompt(form, item))
+    full = ids(tk, prompt(form, item) + item["reference"] + END)
+    require(full[:len(head)] == head and len(full) > len(head), f"{item['id']}: a token spans the prompt and the answer")
+    require(len(full) <= MAX_ROW, f"{item['id']}: {len(full)} tokens")
+    return {"id": item["id"], "input_ids": full, "labels": [-100] * len(head) + full[len(head):]}
+
+
+def updates(rows):
+    """One entry per optimizer step: the ids of each micro-batch in order, and the trained tokens the loss is divided by."""
+    per = MICRO * ACCUM
+    require(rows and len(rows) % per == 0, "the rows don't fill the last update")
+    return [{"micro_batches": [[r["id"] for r in rows[i + m:i + m + MICRO]] for m in range(0, per, MICRO)],
+             "trained": sum(t != -100 for r in rows[i:i + per] for t in r["labels"])} for i in range(0, len(rows), per)]
+
+
+def batches(prompts):
+    """The decoding batches: longest prompt first, equal lengths in frozen order. The same for every model that is scored."""
+    order = sorted(range(len(prompts)), key=lambda i: (-len(prompts[i]["input_ids"]), i))
+    return [[prompts[i]["id"] for i in order[k:k + BATCH]] for k in range(0, len(order), BATCH)]
+
+
+# ---- which items are new ----------------------------------------------------------------------------------------------
+def question_sha(item):
+    return hashlib.sha256(D._norm(item["question"]).encode()).hexdigest()
+
+
+def functions(item):
+    return {k for kind, k in D.keys(item) if kind == "f"}
+
+
+def listed(doc, by_id, source):
+    """The items another test used, from its exclusion list. What the list says of them must be what the data file says."""
+    require(doc["source"]["sha256"] == source["sha256"], "an exclusion list comes from another data file")
+    items = [by_id[i] for i in dict.fromkeys(i for part in doc["ids"].values() for i in part)]
+    require(set(doc["question_sha256"]) == {question_sha(it) for it in items}
+            and set(doc["function_names"]) == set().union(*map(functions, items)), "an exclusion list normalises in another way")
+    return items
+
+
+def fresh(pool, used):
+    """(items that share no question and no function name with ``used`` and are no near copy of one, why the others left)."""
+    taken = {it["id"] for it in used}
+    asked, offered = {question_sha(it) for it in used}, set().union(*map(functions, used))
+    near = [D._grams(it["question"]) for it in used]
+    kept, why, mine = [], Counter(), set()
+    for it in sorted(pool, key=lambda it: hashlib.sha256(("fullpass/1:" + it["id"]).encode()).digest()):
+        q = question_sha(it)
+        reason = ("used before" if it["id"] in taken else "same question as a used item" if q in asked else
+                  "shares a function name with a used item" if functions(it) & offered else
+                  "near copy of a used question" if D.alike(D._grams(it["question"]), near) else
+                  "same question as another new item" if q in mine else None)
+        if reason:
+            why[reason] += 1
+            continue
+        mine.add(q)
+        kept.append(it)
+    return kept, dict(why)
+
+
+def groups(items):
+    """A number for each item: items joined by a function name, directly or through others, share one."""
+    root = list(range(len(items)))
+
+    def find(i):
+        while root[i] != i:
+            root[i] = root[root[i]]
+            i = root[i]
+        return i
+    first = {}
+    for i, it in enumerate(items):
+        for f in functions(it):
+            root[find(i)] = find(first.setdefault(f, i))
+    number = {}
+    return [number.setdefault(find(i), len(number)) for i in range(len(items))]
+
+
+# ---- freeze and build ---------------------------------------------------------------------------------------------------
+def load(folder, frozen):
+    """(every usable item of the pinned data file, by id; SAPI's three parts, checked against their digests)."""
+    source = frozen["sources"]["api"]
+    require(S.sha(Path(folder) / source["file"]) == source["sha256"], "the data file differs")
+    made = (D.api_item(i, row)[0] for i, row in enumerate(S.rows(folder, "api")))
+    by_id = {it["id"]: it for it in made if it}
+    parts = {p: [by_id.get(i) for i in v["ids"]] for p, v in frozen["items"]["api"].items()}
+    for p, items in parts.items():
+        require(None not in items and D.digest(items) == frozen["items"]["api"][p]["sha256"], f"SAPI's {p} items differ")
+    return by_id, parts
+
+
+def describe(tk, form, train, held, calibration):
+    """What the set file says about the rows, all of it recomputed on the box."""
+    rows = [encode(tk, form, it) for it in train]
+    steps = updates(rows)
+    out = {"train": {"ids": [r["id"] for r in rows], "items_sha256": D.digest(train), "inputs_sha256": digest([r["input_ids"] for r in rows]),
+                     "labels_sha256": digest([r["labels"] for r in rows]), "longest": max(len(r["input_ids"]) for r in rows),
+                     "tokens": sum(len(r["input_ids"]) for r in rows), "trained": sum(s["trained"] for s in steps)},
+           "updates": {"steps": len(steps), "rows": MICRO, "micro_batches": ACCUM, "sha256": digest(steps),
+                       "loss": "the sum over an update's trained tokens, divided by their number"}}
+    prompts = {}
+    for part, items in (("held", held), ("calibration", calibration)):
+        prompts[part] = [{"id": it["id"], "input_ids": ids(tk, prompt(form, it))} for it in items]
+        out[part] = {"ids": [it["id"] for it in items], "items_sha256": D.digest(items), "prompts_sha256": digest([p["input_ids"] for p in prompts[part]]),
+                     "batches_sha256": digest(batches(prompts[part])), "longest": max(len(p["input_ids"]) for p in prompts[part])}
+    out["held"]["groups"] = groups(held)
+    return out, {"train": rows, "updates": steps, **prompts}
+
+
+def rules(form, tokenizer):
+    config = json.loads((Path(tokenizer) / "tokenizer_config.json").read_text())
+    require(config["eos_token"] == END, "another end token")
+    return {"schema": SCHEMA, "model": dict(zip(("id", "revision"), MODEL)), "tokenizer": {f: S.sha(Path(tokenizer) / f) for f in TOKENIZER_FILES},
+            "template": {"form": form, "before": FORMS[form][0], "prompt": D.API_HEAD, "after": FORMS[form][1], "end": END},
+            "decoding": {"sampling": "greedy", "max_new_tokens": CAP, "batch": BATCH, "order": "longest prompt first, equal lengths in frozen order",
+                         "padding": "left", "stop": "the end token, or when sapi_data.finished says that the scored answer can't change"},
+            "scorer": {"file": "bench/sapi/sapi_data.py", "function": "score_api", "sha256": S.sha(D.__file__)}}
+
+
+def freeze(folder, tokenizer, form, lists, *, tk, frozen=None, aim=AIM, least=LEAST):
+    """(the set file's content, or None when too few items are new; the counts)."""
+    frozen = frozen or json.loads(S.IDS.read_text())
+    by_id, parts = load(folder, frozen)
+    used = {it["id"]: it for p in ("train", "val", "test") for it in parts[p]}
+    for doc in lists:
+        used.update((it["id"], it) for it in listed(doc, by_id, frozen["sources"]["api"]))
+    short = [it for it in by_id.values() if len(ids(tk, D.prompt(it))) <= S.MAX_PROMPT and len(ids(tk, it["reference"])) <= S.MAX_REFERENCE]
+    kept, why = fresh(short, list(used.values()))
+    held = kept[:aim]
+    require(all(D.score_api(it, it["reference"])[0] == 1 and D.score_api(it, "[]")[0] == 0 for it in held), "a reference doesn't score as right")
+    counts = {"usable_rows": len(by_id), "within_length": len(short), "used_before": len(used), "left_out": why, "new": len(kept), "taken": len(held),
+              "groups": len(set(groups(held))), "largest_group": max(Counter(groups(held)).values(), default=0)}
+    if len(kept) < least:
+        return None, counts
+    made, _ = describe(tk, form, parts["train"], held, parts["val"])
+    return {**rules(form, tokenizer), "source": frozen["sources"]["api"], "counts": counts,
+            "excluded": [{"by": d["by"], "sha256": digest([d])} for d in lists], **made}, counts
+
+
+def build(folder, tokenizer, doc, *, tk, frozen=None):
+    """The rows, updates and prompts of a frozen set, made again from the data file. Any difference refuses."""
+    form = doc["template"]["form"]
+    for k, v in rules(form, tokenizer).items():
+        require(doc.get(k) == v, f"the set file's {k} differs")
+    by_id, parts = load(folder, frozen or json.loads(S.IDS.read_text()))
+    require(all(i in by_id for i in doc["held"]["ids"]), "a test item is missing")
+    made, rows = describe(tk, form, parts["train"], [by_id[i] for i in doc["held"]["ids"]], parts["val"])
+    for part, want in made.items():
+        require(doc.get(part) == want, f"the rows differ: {part}")
+    return dict(rows, items={i: by_id[i] for p in ("held", "calibration") for i in doc[p]["ids"]})
+
+
+# ---- scoring ------------------------------------------------------------------------------------------------------------
+def score_row(item, text):
+    """``ok``: right by the one scorer. ``form``: 'direct', or 'fenced' when the answer had to be taken out of a block, or None."""
+    ok, why = D.score_api(item, text)
+    return {"id": item["id"], "ok": ok, "why": why, "form": D._body(text, D.API_STARTS)[1]}
+
+
+def by_item(rows, want, name):
+    """{id: right}. A row that is missing, extra, doubled or not scored refuses the whole pass."""
+    out = {r["id"]: r["ok"] for r in rows}
+    require(len(rows) == len(out) == len(want) and set(out) == set(want), f"{name}: not exactly one row for each item")
+    require(all(type(v) is int and v in (0, 1) for v in out.values()), f"{name}: a row without a score")
+    return out
+
+
+def compare(a, b, doc, names=("a", "b")):
+    """Two passes over the same test items, joined by id. Shares and differences are in points, a minus b. The interval is
+    95 %, once with every item on its own and once with items that share functions kept together; the wider one counts."""
+    want = doc["held"]["ids"]
+    x, y = by_item(a, want, names[0]), by_item(b, want, names[1])
+    n, d = len(want), [x[i] - y[i] for i in want]
+    mean = sum(d) / n
+    together = Counter()
+    for g, v in zip(doc["held"]["groups"], d, strict=True):
+        together[g] += v - mean
+    half = [196 * math.sqrt(sum(v * v for v in part)) / n for part in ([v - mean for v in d], together.values())]
+    return {"items": n, names[0]: 100 * sum(x.values()) / n, names[1]: 100 * sum(y.values()) / n, "difference": 100 * mean,
+            "both": sum(x[i] and y[i] for i in want), f"only_{names[0]}": d.count(1), f"only_{names[1]}": d.count(-1),
+            "neither": sum(not x[i] and not y[i] for i in want), "half_width_items": half[0], "half_width_groups": half[1], "half_width": max(half)}
+
+
+def format_counts(rows):
+    """How the answers came, apart from whether they are right."""
+    return {"right": sum(r["ok"] for r in rows), "right_as_written": sum(r["ok"] for r in rows if r["form"] == "direct"),
+            "taken_out_of_a_block": sum(r["form"] == "fenced" for r in rows), "did_not_parse": sum(r["why"].startswith("parse") for r in rows)}
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("what", choices=("freeze", "build"))
+    p.add_argument("data", type=Path)
+    p.add_argument("tokenizer", type=Path)
+    p.add_argument("--form", choices=sorted(FORMS))
+    p.add_argument("--exclude", type=Path, nargs="*", default=[])
+    p.add_argument("--write", action="store_true")
+    p.add_argument("--out", type=Path)
+    a = p.parse_args(argv)
+    from tokenizers import Tokenizer
+
+    tk = Tokenizer.from_file(str(a.tokenizer / "tokenizer.json"))
+    if a.what == "build":
+        require(a.out is not None, "build needs --out")
+        made = build(a.data, a.tokenizer, json.loads(SET.read_text()), tk=tk)
+        with a.out.open("x") as f:
+            json.dump(made, f)
+        print(f"{len(made['train'])} rows, {len(made['updates'])} updates, {len(made['held'])} test items, all as frozen")
+        return 0
+    require(a.form is not None, "freeze needs --form")
+    doc, counts = freeze(a.data, a.tokenizer, a.form, [json.loads(f.read_text()) for f in a.exclude], tk=tk)
+    print(json.dumps(counts, indent=1))
+    if doc is None:
+        print(f"NOTHING FROZEN: fewer than {LEAST} new items")
+        return 3
+    if a.write:
+        with SET.open("x") as f:                                    # never over a set that exists
+            f.write(json.dumps(doc, sort_keys=True, separators=(",", ":")) + "\n")
+        print(f"{SET.name} sha256 {S.sha(SET)}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
