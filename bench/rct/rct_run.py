@@ -142,7 +142,7 @@ def rows(args):
     tok, items, out = AutoTokenizer.from_pretrained(args.snapshot), json.loads(args.items.read_text()), {}
     for task in rule.TASKS:
         want = rule.base.settings(task)
-        require(not sapi.lin.foreign_env(want), "foreign training settings")
+        require(not sapi.lin.foreign_env(want), f"foreign training settings: {sapi.lin.foreign_env(want)}")
         n = int(want["N_TRAIN"])
         for split, part in ((f"train[:{n}]", "train"), (f"train[{n}:{n + 64}]", "val")):
             digest, count = sapi.lin._rows_sha256(sapi.encode(tok, items[task][part], int(want["SEQ"])))

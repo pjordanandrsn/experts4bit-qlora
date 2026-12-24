@@ -190,9 +190,12 @@ def test_the_launch_check(tiny, monkeypatch):
     import torch
     R, items = shrink(monkeypatch)
     from bench.rct import rct_run
+    from bench.sapi import sapi_run
 
     (tiny / "items.json").write_text(json.dumps(items))
     args = types.SimpleNamespace(snapshot=tiny / "cut", items=tiny / "items.json")
+    for k in sapi_run.lin.foreign_env({}):                          # the test suite's own switches (tests/conftest.py)
+        monkeypatch.delenv(k)
     monkeypatch.setattr(rct_run.nmoe, "stack", lambda: {"head": "h"})
     monkeypatch.setattr(rct_run, "cap_holds", lambda t: {"seen": t is torch})
     doc = rct_run.launch(args)
@@ -200,7 +203,7 @@ def test_the_launch_check(tiny, monkeypatch):
     start("task", "sql", tiny / "cut", tiny / "out", "")
     assert doc["rows"]["sql"] == json.loads((tiny / "out" / "train-sql.json").read_text())["rows"] and set(doc["rows"]) == set(R.TASKS)
     monkeypatch.setenv("LR", "1e-3")
-    with pytest.raises(R.base.Void, match="foreign training settings"):
+    with pytest.raises(R.base.Void, match="foreign training settings: .*LR"):
         rct_run.launch(args)
 
 
