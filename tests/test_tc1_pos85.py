@@ -544,10 +544,16 @@ def test_graphs_that_were_on_in_every_draw_are_said_so_when_only_the_types_diffe
 
 
 # ------------------------------------------------------------------ Unsloth's own check of rows laid end to end
+PADDED_LEN = [[2 * n for n in s] for s in json.loads((P80 / "public" / "qwen3pos80_e4b_fused_attn4_m_fd.json").read_text())["microbatch_padded_len"]]     # these rows, padded to the longest
+
+
 def _pads(verdict="mixes", every=True):
+    """An arm of Unsloth's that padded: every micro-batch of the odd steps, or of all of them."""
     def fn(r, p):
         r["unsloth_state"]["packed_rows"] = verdict
-        r["packed_forwards_per_step"] = [0 if every or i % 2 else 4 for i in range(60)]
+        for i in range(60):
+            if every or i % 2:
+                r["packed_forwards_per_step"][i], r["slots_per_forward"][i], r["positions_per_step"][i] = 0, list(PADDED_LEN[i]), sum(PADDED_LEN[i])
     return fn
 
 
@@ -556,7 +562,11 @@ def test_a_run_that_unsloths_own_check_pads_is_read_and_the_page_says_so(run):
         run.edit(key, _pads())
     res = _score(run)
     assert res["verdict"] == "READ" and res["padding"] == "by its own check", res["why"]
-    assert "and Unsloth's 95,482, with padding too: its own check of this model found that rows laid end to end would mix. A ratio per trained token" in " ".join(K.conditions(res))
+    page = " ".join(K.conditions(res))
+    assert "and Unsloth's 129,460, with padding too: its own check of this model found that rows laid end to end would mix. A ratio per trained token" in page
+    assert "Steps 18, 22, 27, 32, 36, 38, 40, 52, 54, 58 hold an Unsloth micro-batch over 1,024 positions, which" in page and "first timed draw" not in page.replace("After step 10, in its first timed draw", "")
+    row = next(ln for ln in _render(run).splitlines() if ln.startswith("| unsloth/ckpt_unsloth_m_fv | timed |"))
+    assert "| off | yes, by its own check | bf16 / bf16 |" in row
 
 
 @pytest.mark.parametrize("key", [UP, UV2], ids=["at the gate", "in a timed draw"])
@@ -567,11 +577,15 @@ def test_padding_that_unsloths_own_check_does_not_account_for_is_not_read(run, k
     assert res["verdict"] == "NOT_READ" and any("not every micro-batch came without padding, and no check of Unsloth's own accounts for that" in w for w in res["why"]), res["why"]
 
 
-def test_draws_that_do_not_all_pad_alike_are_listed_apart(run):
-    run.edit(UV2, _pads())
+@pytest.mark.parametrize("key, tag, size", [(UV2, "ckpt_unsloth_m_fv_d2", "95,482"), (UV, "ckpt_unsloth_m_fv", "129,460")], ids=["the second timed draw", "the first timed draw"])
+def test_draws_that_do_not_all_pad_alike_are_listed_apart(run, key, tag, size):
+    """Every size then differs between the draws, so the page says whose it gives."""
+    run.edit(key, _pads())
     res = _score(run)
+    page = " ".join(K.conditions(res))
+    assert "(Unsloth, in its first timed draw) of the mean positions" in page and "over 1,024 positions, in its first timed draw, which takes" in page
     assert res["verdict"] == "STATES_DIFFER" and res["differ"] == ["padding"] and res["padding"] is None and not res["measures"], res["why"]
-    assert "ckpt_unsloth_m_fv_d2 by its own check" in res["why"][0] and "Unsloth's 95,482 in its first timed draw. Its draws did not all pad alike." in " ".join(K.conditions(res))
+    assert f"{tag} by its own check" in res["why"][0] and f"Unsloth's {size} in its first timed draw. Its draws did not all pad alike." in page
 
 
 def test_no_padded_micro_batch_on_the_profiled_steps_takes_the_other_kernel_path(arms):
@@ -729,7 +743,7 @@ def test_the_conditions_under_the_figures_are_exactly_these(run):
         "Unsloth rounded their steps stochastically (seed 3407), which e4b does not do. That is the type the adapters are stored in, and says nothing about the type they are "
         "multiplied in or the type of their gradients. The rows, the number of updates, the rank and the starting values, compared as bf16, were matched. "
         "Our older matched rows set both sides to fp32.",
-        "Both sides trained on the same rows in the same order: 95,002 tokens in 60 steps. e4b's batches hold 129,460 positions, with padding, and Unsloth's 95,482, without. A ratio per trained token "
+        "Both sides trained on the same rows in the same order: 95,002 tokens in 60 steps. e4b's batches hold 129,460 positions, with padding, and Unsloth's 95,482, laid end to end. A ratio per trained token "
         "is therefore the ratio per step.",
         "Wall time comes from draws that ran no profiler, GPU time from separate profiled draws. The profiled steps hold 100.0% (e4b) and 99.8% (Unsloth) of the mean positions of steps 11 to 60.",
         "Each figure has two draws a side, on one box. They show that a side repeats itself there, within 5%, and not how boxes differ. A gap under 5% is never called one.",
@@ -741,7 +755,7 @@ def test_the_conditions_under_the_figures_are_exactly_these(run):
         "Unsloth's trainer spends free memory on speed. After step 10, in its first timed draw, it kept the activations of 21.8 of 48 layers a micro-batch on average, and its cache of decoded weights served "
         "90% of the reads it counted.",
         "This is no test of Unsloth's automatic offloading: the model fits on this card, and nothing asked for it.",
-        "Unsloth's trainer packs rows by default when a run is set in epochs. A fixed number of steps turns that off. We did not measure it.",
+        "When a run is set in epochs, Unsloth's trainer packs rows by default if its own check of the model allows that. A fixed number of steps turns it off. We did not measure it.",
         "Step 27 holds an Unsloth micro-batch over 1,024 positions, which takes another kernel path. The wall time includes it and the GPU time does not."]
 
 
@@ -1114,7 +1128,7 @@ def test_a_cache_that_only_the_profiled_draws_lost_leaves_only_the_wall_time(run
     res = _score(run)
     assert res["verdict"] == verdict, res["why"]
     if verdict == "WALL_ONLY":
-        assert "Unsloth emptied its cache on the profiled steps of a profiled draw" in res["why"][0] and set(res["measures"]) == {"wall"}
+        assert "Unsloth emptied its cache on the profiled steps of a profiled draw because of memory it did not know, more often than in either timed draw" in res["why"][0] and set(res["measures"]) == {"wall"}
 
 
 def test_a_cache_the_profiler_starved_leaves_only_the_wall_time(run):
@@ -1190,18 +1204,18 @@ def test_the_report_carries_every_arm_and_never_ranks_the_peaks(run):
     for key in (*JUDGED, *EXTRAS):
         assert f"| {'/'.join(key)} |" in text
     assert ("| arm | use | valid | GPU ms a profiled step | wall s a step | kept layers a micro-batch, from step 11 | expert forwards, steps 28 to 30 | cache served, from step 11 | "
-            "cache served, steps 28 to 30 | graphs | adapters, experts / attention | clock MHz in steps 2 to 60 | peak GB | last held-out |") in text
+            "cache served, steps 28 to 30 | graphs | rows padded | adapters, experts / attention | clock MHz in steps 2 to 60 | peak GB | last held-out |") in text
     table = [ln.count("|") for ln in text.splitlines() if ln.startswith(("| arm | use", "| e4b/", "| unsloth/"))]
-    assert len(table) == 13 and set(table) == {15}
+    assert len(table) == 13 and set(table) == {16}
     assert "**Peak memory is reported and not ranked.**" in text and "UNSLOTH_GC_KEEP_LAYERS=0" in text
     for s in K.sentences(_score(run)):
         assert "GB" not in s and "peak" not in s.lower() and "memory" not in s.lower()
     heavy = next(ln for ln in text.splitlines() if ln.startswith("| ckpt_unsloth_m_fv_s27 | 27 to 27 |"))
     assert "| 318 | _nf4_dequant_kernel 77, _grouped_gemm_kernel 1234, " in heavy and heavy.endswith("aten::_grouped_mm not in the kept rows | none |")
     row = next(ln for ln in text.splitlines() if ln.startswith("| unsloth/ckpt_unsloth_m_fv | timed |"))
-    assert "| yes | - | 1.3303 | 0 to 24, median 22 | 898 | 90% | 90% | off | bf16 / bf16 | 2880 (PASS) |" in row
-    assert "| - | - | - | - | - | bf16 / fp32 | 2880 (PASS) |" in next(ln for ln in text.splitlines() if ln.startswith("| e4b/fused_attn4_m_fd | timed |"))
-    assert "| - | - | - | - | - | read before training only |" in next(ln for ln in text.splitlines() if ln.startswith("| unsloth/ckpt_unsloth_m_fv_oldloop |"))
+    assert "| yes | - | 1.3303 | 0 to 24, median 22 | 898 | 90% | 90% | off | no | bf16 / bf16 | 2880 (PASS) |" in row
+    assert "| - | - | - | - | - | yes | bf16 / fp32 | 2880 (PASS) |" in next(ln for ln in text.splitlines() if ln.startswith("| e4b/fused_attn4_m_fd | timed |"))
+    assert "| - | - | - | - | - | yes | read before training only |" in next(ln for ln in text.splitlines() if ln.startswith("| unsloth/ckpt_unsloth_m_fv_oldloop |"))
     assert ("- ckpt_unsloth_m_fv: gradient clips put off to the optimizer step 60, folded in there 60; stochastic rounding on (576 of 576 bf16 weights, seed 3407, _unsloth_sr_multi_tensor_steps 60); "
             "hooks from other libraries: none") in text
     assert "| unsloth/ckpt_unsloth_m_fv_keep0 | reported only | yes | - | 1.3303 | 0 | 1,152 | 90% | 90% | off |" in text

@@ -588,7 +588,7 @@ def profiler_on_the_cache(profiled, timed):
         return (f"Unsloth's cache served {off[0]:.0%} of the reads it counted on the profiled steps of a profiled draw, where it served {' and '.join(f'{v:.0%}' for v in theirs)} in the "
                 "timed draws: the profiler may have changed what it holds")
     if max(drops) > max(other):
-        return "Unsloth emptied its cache on the profiled steps of a profiled draw because of memory it did not know, and not in the timed draws: the profiler may be that memory"
+        return "Unsloth emptied its cache on the profiled steps of a profiled draw because of memory it did not know, more often than in either timed draw: the profiler may be that memory"
     off = [v for v in reads if not min(usual) * (1 - BAR) <= v <= max(usual) * (1 + BAR)]
     if off:
         return (f"Unsloth's cache counted {off[0]:,} reads on the profiled steps of a profiled draw, where it counted {' and '.join(f'{v:,}' for v in usual)} in the timed draws: "
@@ -893,7 +893,7 @@ def sentences(res):
     return [f"{where}: {NAME[slow]} took {ratio['gpu']:.2f}x {NAME[side]}'s GPU time a step{shown['gpu']} and {ratio['wall']:.2f}x its wall time{shown['wall']}. {figures}"]
 
 
-PADDED = {"none": ", without.", "by its own check": ", with padding too: its own check of this model found that rows laid end to end would mix.", None: " in its first timed draw. Its draws did not all pad alike."}
+PADDED = {"none": ", laid end to end.", "by its own check": ", with padding too: its own check of this model found that rows laid end to end would mix.", None: " in its first timed draw. Its draws did not all pad alike."}
 
 
 def conditions(res):
@@ -904,6 +904,7 @@ def conditions(res):
     pos = {side: r["positions_per_step"] for side, r in first.items()}
     share = {side: statistics.mean(v[WINDOW[1]:sum(WINDOW)]) / statistics.mean(v[STEADY:]) for side, v in pos.items()}
     heavy = [i for i in over_cap(first[UNSLOTH]) if i > STEADY]
+    here = "" if res["padding"] else ", in its first timed draw"                        # draws that did not pad alike differ in every size
     kept_mean = _mean([v for s in (kept(first[UNSLOTH]) or [])[STEADY:] if s for v in s])
     served = cache_share(first[UNSLOTH])
     out = [f"Both sides are the main branch of {HEADS_DAY}, by commit and unreleased: " + ", ".join(f"{k} `{commit[:8]}`" for k, (_, commit) in SOURCE.items()) + ".",
@@ -914,7 +915,7 @@ def conditions(res):
            f"Both sides trained on the same rows in the same order: {sum(first[E4B]['trained_tokens_per_step']):,} tokens in {STEPS} steps. e4b's batches hold "
            f"{sum(pos[E4B]):,} positions, with padding, and Unsloth's {sum(pos[UNSLOTH]):,}{PADDED[res['padding']]} A ratio per trained token is therefore the ratio per step.",
            f"Wall time comes from draws that ran no profiler, GPU time from separate profiled draws. The profiled steps hold {share[E4B]:.1%} (e4b) and {share[UNSLOTH]:.1%} "
-           f"(Unsloth) of the mean positions of steps 11 to {STEPS}.",
+           f"(Unsloth{here}) of the mean positions of steps 11 to {STEPS}.",
            f"Each figure has two draws a side, on one box. They show that a side repeats itself there, within {BAR:.0%}, and not how boxes differ. A gap under {BAR:.0%} is never called one.",
            {"on": "With graphs on, Unsloth's own state is the proof of its fast path, and the kernel counts are only reported.",
             "off": "The kernel counts prove Unsloth's fast path on the profiled steps, not on every step."}.get(
@@ -928,9 +929,9 @@ def conditions(res):
            f"Unsloth's trainer spends free memory on speed. After step {STEADY}, in its first timed draw, it kept the activations of {_f(kept_mean, 1)} of {first[UNSLOTH].get('n_layers')} layers a "
            f"micro-batch on average, and its cache of decoded weights served {'an unread share' if served is None else f'{served:.0%}'} of the reads it counted.",
            "This is no test of Unsloth's automatic offloading: the model fits on this card, and nothing asked for it.",
-           "Unsloth's trainer packs rows by default when a run is set in epochs. A fixed number of steps turns that off. We did not measure it."]
+           "When a run is set in epochs, Unsloth's trainer packs rows by default if its own check of the model allows that. A fixed number of steps turns it off. We did not measure it."]
     if heavy:
-        out.append(f"Step{'s' if len(heavy) > 1 else ''} {', '.join(map(str, heavy))} hold{'' if len(heavy) > 1 else 's'} an Unsloth micro-batch over {SLOT_CAP:,} positions, which takes "
+        out.append(f"Step{'s' if len(heavy) > 1 else ''} {', '.join(map(str, heavy))} hold{'' if len(heavy) > 1 else 's'} an Unsloth micro-batch over {SLOT_CAP:,} positions{here}, which takes "
                    f"another kernel path. The wall time includes {'them' if len(heavy) > 1 else 'it'} and the GPU time does not.")
     return out
 
@@ -1047,8 +1048,8 @@ def render(T, d):
     arms = [(x["kind"], x["side"], x["tag"], x["r"], x["why"]) for x in res["rows"]] + [("reported only", *a) for a in more]
     out += ["", "Every arm the box ran. The timed draws give the wall time, the profiled draws the GPU time. The first profiled draw of each side was also the gate.", "",
             "| arm | use | valid | GPU ms a profiled step | wall s a step | kept layers a micro-batch, from step 11 | expert forwards, steps 28 to 30 | cache served, from step 11 | "
-            "cache served, steps 28 to 30 | graphs | adapters, experts / attention | clock MHz in steps 2 to 60 | peak GB | last held-out |",
-            "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+            "cache served, steps 28 to 30 | graphs | rows padded | adapters, experts / attention | clock MHz in steps 2 to 60 | peak GB | last held-out |",
+            "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for use, side, tag, r, why in arms:
         uns = side == UNSLOTH and not tag.endswith(OLD_LOOP_TAG)
         clock = _as_dict(r.get("_clock"))
@@ -1056,6 +1057,7 @@ def render(T, d):
         shares = ["unread" if v is None else f"{v:.0%}" for v in (cache_share(r), cache_share(r, warm + 1, warm + n))] if uns else []
         F = window_forwards(r) if uns else None
         cells = [_layers(r), "unread" if F is None else f"{F:,}", *shares, graph_state(r) or "unread"] if uns else ["-"] * 5
+        cells.append({"none": "no", "by its own check": "yes, by its own check"}.get(padding(r), "unread") if uns else "yes")       # our own two loops always pad
         cells.append("read before training only" if tag.endswith(OLD_LOOP_TAG) else _precision_cell(r))
         out.append(f"| {side}/{tag} | {use} | {'NO' if why else 'yes'} | {'-' if not r.get('profile_steps') else _f(_gpu_or_none(T, r), 1)} | {_f(r.get('s_per_step_median_11plus'), 4)} | "
                    f"{' | '.join(cells)} | {_f(clock.get('sm_median'), 0)} ({clock.get('verdict', 'unread')}) | {_peak(r)} | {_f(r.get('eval_loss_final'), 5)} |")

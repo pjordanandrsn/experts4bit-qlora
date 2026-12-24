@@ -24,14 +24,14 @@ Every sentence that quotes the result carries both commits, the torch version an
 | Adapters | its own default precision, which its trainer sets | its own default precision: bf16 on the experts, fp32 on attention |
 | Same for both | the rows and their order, the adapters' rank and starting values, AdamW and its settings, the loss weighted by the step's tokens, gradients clipped at 1.0 | |
 
-- Both train on the same 95,002 tokens in 60 steps. e4b's batches hold 129,460 positions and Unsloth's 95,482. So a ratio per trained token is the ratio per step.
+- Both train on the same 95,002 tokens in 60 steps. e4b's batches hold 129,460 positions and Unsloth's 95,482, plus some filler that its graph probe adds in the first steps. So a ratio per trained token is the ratio per step.
 - e4b's command-line trainer, `python -m experts4bit_qlora.train`, is not used. It sorts rows by length and so pads less, but then the two sides would not train on the same rows in the same order.
 - **Each side trains its adapters at its own default precision**, because that is what its user gets. Both are read in every arm but the last, before step 1 and after the last step, and the result names both as read. This is the type the adapters are stored in, not the type they are multiplied in or that of their gradients, which this run doesn't read.
   - Unsloth turns its adapters to bf16, and rounds their steps stochastically, when fp32 ones and their gradients would take more than a quarter of the card's free memory (`unsloth/models/loader.py:1719-1866`, `unsloth/optimizers/bf16_stochastic_rounding.py:2296-2399`). By that rule we expect bf16 here. If it stays at fp32, that is its default too and is read as such. e4b does not round stochastically.
   - "Matched" is said of the rows, the number of updates, the rank, and the starting values compared as bf16, and of nothing else. TC1's older matched rows set both sides to fp32.
 - **Unsloth tries the model before it lays rows end to end**, with three short forwards on random tokens before step 1. If rows leak into each other, its trainer pads (`unsloth/trainer.py:949-1021`, `unsloth/models/rl.py:6410-6511`). We expect it to pass and can't know that without a card. If it pads, that is its default here: the draws count, the page says so, and the bars below still hold, because no padded micro-batch on steps 28 to 30 is over 1,024 positions.
 - TC1's older rows weighted each micro-batch alike, did not clip, and ran both sides in one shared loop.
-- With `num_train_epochs` Unsloth also packs rows. A fixed number of steps turns that off. It is not measured here.
+- With `num_train_epochs` Unsloth also packs rows, if its check of the model allows that. A fixed number of steps turns that off. It is not measured here.
 - Our code adds nothing inside Unsloth's layers and no trainer callback, because Unsloth turns features off when it finds unknown ones. Our one optimizer hook carries the mark by which Unsloth knows hooks that leave the gradients alone.
 - Unsloth picks its expert backend itself, and the receipt must show `grouped_mm`.
 
