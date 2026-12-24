@@ -68,8 +68,9 @@ One backward for several micro-batches (``layer_major_step``) keeps every one's 
 each stay under the gate held 3.66 GiB on a 12 GB card, and the run ended out of memory (lane CC12). There ``auto`` also adds them up
 before the first forward: where the sum would pass a fifth of the card (:data:`UPDATE_LOGITS_CARD_SHARE`), every micro-batch of that
 update is chunked. The rule (:func:`auto_chunks_update`) reads the micro-batches' sizes and the size of the card, never its free memory, so
-two equal runs on one kind of card choose alike. On a card of another size the same recipe may choose otherwise, and its losses then
-differ in the last digits.
+two equal runs on one kind of card choose alike. On a card of another size the same recipe may choose otherwise, and the two runs then differ
+as described above: the loss in its last digits, bf16 gradients by up to about 5e-3 (relative), so they drift apart like any two runs whose
+rounding differs. A run whose digits must not depend on this choice sets ``0`` or ``1`` by hand from its start.
 ``enable_fast_train`` applies it and ``disable_fast_train`` unwinds it, like the other training-path switches; the CLI trainer
 (``python -m experts4bit_qlora.train``) applies it itself; :func:`enable_chunked_lm_loss` is the direct call.
 """
