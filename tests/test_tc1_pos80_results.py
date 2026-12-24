@@ -59,6 +59,7 @@ def test_the_page_says_what_the_receipts_say():
     assert ratios == ([f"{q['device']:.3f}", f"{q['wall']:.3f}"] if v == "QUOTED" else []) and re.findall(r"([\d.]+)x\b", news) == ratios
     assert v != "QUOTED" or ("Unsloth is ahead" in page) == ("Unsloth is ahead" in news) == (q["device"] < 1) != ("e4b is ahead" in page)
     assert json.loads((RECEIPT / "public" / "box.json").read_text())["cpu"] in page
+    assert re.search(r"Total spend:\nUSD \d+\.\d{3}\.\n", page) and re.findall(r"USD|\$|hour", page + news) == ["USD"]              # one total, and no rate
 
 
 @pytest.mark.skipif(RUN == "UNFILLED", reason="the box has not been read; test_no_blank_is_left fails until it is")

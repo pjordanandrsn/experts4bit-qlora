@@ -3,7 +3,8 @@
 Pre-registration: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md), amendment 80 as amended by 82, 83 and 84 (launch commit `UNFILLED`).
 One RTX 5090 that cleared the card floor ran TC1's field recipe on Qwen3-30B-A3B over 60 steps: two profiled draws a side in ABBA order, in one
 environment (torch 2.12.1+cu130), with every distribution proven against PyPI's wheels: e4b 0.58.1, grouped-nf4-gemm 0.51.0, unsloth and
-unsloth_zoo 2026.10.8. The shared stack is amendment 79's: bitsandbytes 0.50.2, peft 0.21.2, accelerate 1.15.0, transformers 5.17.0.
+unsloth_zoo 2026.10.8. The shared stack is amendment 79's: bitsandbytes 0.50.2, peft 0.21.2, accelerate 1.15.0, transformers 5.17.0. Total spend:
+USD UNFILLED.
 
 The report is the reducer's, and it rebuilds from the committed copy: [`receipts/UNFILLED/public/RESULTS-tc1.md`](receipts/UNFILLED/public/RESULTS-tc1.md).
 
