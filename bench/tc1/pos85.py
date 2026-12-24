@@ -907,7 +907,7 @@ def conditions(res):
     here = "" if res["padding"] else ", in its first timed draw"                        # draws that did not pad alike differ in every size
     kept_mean = _mean([v for s in (kept(first[UNSLOTH]) or [])[STEADY:] if s for v in s])
     served = cache_share(first[UNSLOTH])
-    out = [f"Both sides are the main branch of {HEADS_DAY}, by commit and unreleased: " + ", ".join(f"{k} `{commit[:8]}`" for k, (_, commit) in SOURCE.items()) + ".",
+    out = [f"Both sides are the main branch as it stood at 19:07 UTC on {HEADS_DAY}, by commit and unreleased: " + ", ".join(f"{k} `{commit[:8]}`" for k, (_, commit) in SOURCE.items()) + ".",
            "Unsloth trained in its own trainer at its defaults. e4b trained in a plain loop around `enable_fast_train`, the fast path its README gives. Its command-line trainer, "
            "which sorts rows by length and pads less, was not used, because both sides had to see the same rows in the same order.",
            "Both weight the loss by the step's tokens and clip gradients at 1.0. Our older rows did neither, and ran both sides in one shared loop.",
@@ -1057,7 +1057,7 @@ def render(T, d):
         shares = ["unread" if v is None else f"{v:.0%}" for v in (cache_share(r), cache_share(r, warm + 1, warm + n))] if uns else []
         F = window_forwards(r) if uns else None
         cells = [_layers(r), "unread" if F is None else f"{F:,}", *shares, graph_state(r) or "unread"] if uns else ["-"] * 5
-        cells.append({"none": "no", "by its own check": "yes, by its own check"}.get(padding(r), "unread") if uns else "yes" if r else "unread")       # our own two loops always pad
+        cells.append({"none": "no", "by its own check": "yes, by its own check"}.get(padding(r), "unread") if uns else "yes" if r.get("status") == "ok" else "unread")       # our own two loops always pad
         cells.append("read before training only" if tag.endswith(OLD_LOOP_TAG) else _precision_cell(r))
         out.append(f"| {side}/{tag} | {use} | {'NO' if why else 'yes'} | {'-' if not r.get('profile_steps') else _f(_gpu_or_none(T, r), 1)} | {_f(r.get('s_per_step_median_11plus'), 4)} | "
                    f"{' | '.join(cells)} | {_f(clock.get('sm_median'), 0)} ({clock.get('verdict', 'unread')}) | {_peak(r)} | {_f(r.get('eval_loss_final'), 5)} |")

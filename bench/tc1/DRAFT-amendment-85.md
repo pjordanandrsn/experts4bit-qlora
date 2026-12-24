@@ -2,7 +2,7 @@
 
 > **Not registered.** Nothing here binds a run and no box may launch from it. It becomes amendment 85 when the maintainer moves it into `TC1-PREREG.md` with every OPEN item filled.
 
-**The question.** At TC1's field recipe on one RTX 5090, how do e4b and Unsloth compare in GPU time and wall time per step, each at the head of its main branch on 24 December 2026 and in its own training loop?
+**The question.** At TC1's field recipe on one RTX 5090, how do e4b and Unsloth compare in GPU time and wall time per step, each at the head of its main branch at 19:07 UTC on 24 December 2026 and in its own training loop?
 
 **Why now.** TC1's last valid reading is of Unsloth 2026.9.14, in a training loop of ours. Amendments 79 and 80 both read NOT_READ through faults in our own instruments, and both faults fell on Unsloth. In amendment 80's void draws Unsloth 2026.10.8 was the faster and the smaller. Unsloth now has features that only its own trainer turns on.
 
@@ -62,7 +62,7 @@ Arm 12 never reaches the point at which Unsloth's trainer changes its adapters. 
 
 ## The versions
 
-Both sides are the head of their main branch on 24 December 2026, read at 19:07Z. Both are unreleased, and the page says so. These commits stay fixed: neither side is moved for a later one.
+Both sides are the head of their main branch at 19:07 UTC on 24 December 2026. Both are unreleased, and the page says so. These commits stay fixed: neither side is moved for a later one.
 
 | package | commit | calls itself |
 |---|---|---|

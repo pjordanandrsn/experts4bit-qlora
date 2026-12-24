@@ -734,7 +734,7 @@ def test_the_published_sentence_is_exactly_this(run, name, b, want):
 
 def test_the_conditions_under_the_figures_are_exactly_these(run):
     assert K.conditions(_score(run)) == [
-        f"Both sides are the main branch of 24 December 2026, by commit and unreleased: experts4bit-qlora `{E4B_SHA[:8]}`, grouped-nf4-gemm `{GNF4_SHA[:8]}`, unsloth `{COMMITS['unsloth'][:8]}`, "
+        f"Both sides are the main branch as it stood at 19:07 UTC on 24 December 2026, by commit and unreleased: experts4bit-qlora `{E4B_SHA[:8]}`, grouped-nf4-gemm `{GNF4_SHA[:8]}`, unsloth `{COMMITS['unsloth'][:8]}`, "
         f"unsloth_zoo `{COMMITS['unsloth_zoo'][:8]}`.",
         "Unsloth trained in its own trainer at its defaults. e4b trained in a plain loop around `enable_fast_train`, the fast path its README gives. Its command-line trainer, which sorts rows by "
         "length and pads less, was not used, because both sides had to see the same rows in the same order.",
@@ -1252,6 +1252,14 @@ def test_an_extra_arm_that_fails_or_never_ran_changes_nothing(run):
     row = next(ln for ln in text.splitlines() if ln.startswith("| e4b/fused_attn4_m_fd_s27 |"))
     assert "| - | - | - | - | - | unread | unread |" in row                                                 # an arm that never ran says nothing of its rows
     assert "shared loop of our older rows, one draw" not in text
+
+
+def test_an_arm_that_a_failed_gate_left_out_says_nothing_of_its_rows(run):
+    """The runner then writes a short receipt with the status not_run for each of them."""
+    for side, tag in (ED, ED2, UV, UV2, EP2, UP2, *EXTRAS):
+        (run.dir / f"qwen3pos85_{side}_{tag}.json").write_text(json.dumps({"fam": "qwen3pos85", "framework": side, "tag": tag, "status": "not_run", "reason": "the gate failed"}))
+    rows = {ln.split(" | ")[0][2:]: ln.split(" | ")[10] for ln in _render(run).splitlines() if re.match(r"\| (e4b|unsloth)/", ln)}
+    assert len(rows) == 12 and {k: v for k, v in rows.items() if v != "unread"} == {"/".join(EP): "yes", "/".join(UP): "no"}, rows
 
 
 def test_an_empty_run_still_gives_a_report(tmp_path):
