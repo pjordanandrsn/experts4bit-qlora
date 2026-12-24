@@ -7,7 +7,10 @@ was.
 
 - **It errs high.** With grouped-nf4-gemm 0.52.0 it is 0.36 to 2.76 GB above the eight measured peaks, the most at `moe_group` 4 and 4,096
   tokens a micro-batch.
-- **Under the stock LM loss** it also counts every micro-batch's saved log-probabilities, which stay until the one backward. That part comes
-  from the code. It was not the largest term at any measured length, so no measurement tests it where it decides the price.
+- **Under the stock LM loss** it also counts every micro-batch's saved log-probabilities, which stay until the one backward. That part is
+  derived from the code and was not measured on a card: it decides the price at none of the eight measured steps. A test counts, on a tiny
+  model on a CPU, that a step really holds all of them at once.
+- **All micro-batches of the step are taken to be equally long.** A step of mixed lengths has no price here, and its longest micro-batch's
+  can be too low: the chunked LM loss engages per micro-batch. The estimate says so in `unmodelled`.
 - The expert staging item is shared by the step's micro-batches, since such a step stages each layer at most twice.
 - **Not priced:** the first step's drift guard, which runs stock forwards beside the step's own saved state.

@@ -854,7 +854,12 @@ def estimate_qlora_footprint(topology, setup: QLoRASetup, *, tokens_per_microbat
     It is meant to err high, and it does. Lane OFP read eight such steps (Qwen3-30B-A3B, experts offloaded, four micro-batches of
     512 to 4,096 tokens, ``moe_group`` 1 and 4, one RTX 5090): the default price is below the peak in five of them, this one above
     it in all eight, by 0.36 to 2.76 GB, the most at ``moe_group`` 4 and 4,096 tokens. The first two bounds were chosen before that
-    read. The third was added after it, from the code: it is the largest of the three at none of the eight, and is unmeasured where it is.
+    read. The third was added after it. It is derived from the code and **was not measured on a card**: it is the largest of the three at
+    none of the eight.
+
+    Every micro-batch of the step is taken to hold ``tokens_per_microbatch`` tokens. **A step of mixed lengths has no price here**, and
+    its longest micro-batch's can be too low: the chunked LM loss engages per micro-batch, so shorter ones keep their log-probabilities
+    where the longest keeps none (Qwen3-30B-A3B, sixteen micro-batches: 15.0 GB at 2,048 tokens each, 30.9 GB at 1,766).
 
     **The card** (optional; the estimate touches no device, so the caller names it). ``compute_capability`` is the NVIDIA
     card's ``(major, minor)``, e.g. ``torch.cuda.get_device_capability(device)``; ``torch_version`` is the torch release the
@@ -1102,6 +1107,8 @@ def estimate_qlora_footprint(topology, setup: QLoRASetup, *, tokens_per_microbat
         # A step stages each layer at most twice, whatever the number of micro-batches (the link item is per micro-batch).
         items = [replace(i, bytes=-(-i.bytes // m), detail=i.detail + f" Layer-major: once per step, shared by its {m} micro-batches.")
                  if i.where == "link" else i for i in items]
+        unmodelled.append("a step whose micro-batches differ in length: the price of its longest can be too low, because the chunked LM loss engages "
+                          "per micro-batch and a shorter one may keep its log-probabilities")
         unmodelled.append("the first layer-major step's drift guard: stock forwards, one at a time, beside the step's own saved state")
     return Footprint(items=tuple(items), unmodelled=tuple(unmodelled))
 

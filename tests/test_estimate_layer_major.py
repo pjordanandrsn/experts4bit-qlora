@@ -6,6 +6,7 @@ tree's. They were compared after the read, so these are the measurements the cha
 import os
 
 import pytest
+import torch
 
 from experts4bit_qlora import QLoRASetup, describe_moe, estimate_qlora_footprint, recipe
 
@@ -79,7 +80,8 @@ def test_the_other_items_are_the_stock_ones_and_staging_is_shared(topo):
     a, b = _items(stock), _items(fp)
     assert list(b) == [*a, ADDED] and all(b[k] == a[k] for k in a if k != link)
     assert b[link].bytes == -(-a[link].bytes // 4) and STAGED <= 4 * b[link].bytes < 1.001 * STAGED
-    assert fp.host_bytes == stock.host_bytes and fp.unmodelled[:-1] == stock.unmodelled and "drift guard" in fp.unmodelled[-1]
+    assert fp.host_bytes == stock.host_bytes and fp.unmodelled[:-2] == stock.unmodelled
+    assert "differ in length" in fp.unmodelled[-2] and "drift guard" in fp.unmodelled[-1]
 
 
 def test_every_micro_batch_keeps_its_log_probabilities_until_the_one_backward(topo):
@@ -93,6 +95,64 @@ def test_every_micro_batch_keeps_its_log_probabilities_until_the_one_backward(to
     # the chunked loss (from 1,767 tokens at this vocabulary) keeps none
     long = _added(topo, 2048, layer_major_microbatches=9)
     assert long.bytes == 8 * 2 * inputs + _items(_price(topo, 2048))["frozen expert stacks, one layer staged"].bytes and "every loss" not in long.detail
+
+
+def test_the_longest_micro_batch_does_not_price_a_step_of_mixed_lengths(topo):
+    """Fifteen micro-batches of 1,766 tokens and one of 2,048: the long one's loss is chunked, the short ones' are not. The price at 2,048 tokens
+    is below what the fifteen keep in log-probabilities alone, which is why the function says it has no price for such a step."""
+    longest, shorter = (_price(topo, t, layer_major_microbatches=16) for t in (2048, 1766))
+    assert longest.device_bytes < 15 * 1766 * V * 4 < shorter.device_bytes
+    assert "mixed lengths" in estimate_qlora_footprint.__doc__ and any("differ in length" in u for u in longest.unmodelled)
+
+
+def _losses_alive(run, rows, vocab):
+    """The most ``[rows, vocab]`` fp32 tensors that autograd holds at once while ``run`` goes, by storage."""
+    import weakref
+    held, most = weakref.WeakSet(), 0
+
+    class Saved:
+        def __init__(self, t):
+            self.t = t
+
+    def pack(t):
+        nonlocal most
+        keep = Saved(t)
+        if t.dtype == torch.float32 and t.shape == (rows, vocab):
+            held.add(keep)
+            most = max(most, len({s.t.untyped_storage().data_ptr() for s in held}))
+        return keep
+
+    with torch.autograd.graph.saved_tensors_hooks(pack, lambda keep: keep.t):
+        run()
+    return most
+
+
+@pytest.mark.parametrize("moe_group", [1, 2])
+def test_a_layer_major_step_really_keeps_every_loss_alive(moe_group):
+    """What the third bound rests on, counted on a tiny model by the step itself: one ``[T, V]`` block of fp32 log-probabilities per micro-batch,
+    all alive at once. The stock loop, which goes backward after each, never holds two."""
+    tr = pytest.importorskip("transformers")
+    from experts4bit_qlora.engines.layer_major import layer_major_step
+    vocab, tokens, m = 101, 24, 4
+    torch.manual_seed(0)
+    model = tr.Qwen3MoeForCausalLM(tr.Qwen3MoeConfig(
+        hidden_size=32, intermediate_size=64, moe_intermediate_size=16, num_experts=4, num_experts_per_tok=2, num_hidden_layers=2, num_attention_heads=2,
+        num_key_value_heads=2, head_dim=16, vocab_size=vocab, max_position_embeddings=64, decoder_sparse_step=1))
+    model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+    model.config.use_cache = False
+    model.train()
+    ids = [torch.randint(1, vocab, (2, tokens // 2)) for _ in range(m)]
+    batches = [{"input_ids": i, "labels": i.clone(), "attention_mask": torch.ones_like(i)} for i in ids]
+
+    def stock():
+        for b in batches:
+            (model(**b).loss / m).backward()
+
+    def step():
+        layer_major_step(model, batches, [1 / m] * m, moe_group=moe_group)
+    step()                                                                      # the first step's drift guard runs forwards of its own
+    assert _losses_alive(stock, tokens, vocab) == 1
+    assert _losses_alive(step, tokens, vocab) == m
 
 
 def test_resident_experts_stage_no_second_layer_and_kept_activations_are_kept_by_all(topo):
