@@ -12,8 +12,8 @@ boxes launched and added 218 lines to `engines/offload.py`, for `E4B_BACKWARD_PR
 lane merged without a re-run, and this file did not say so.
 - **What follows is kept as observations.** No claim, STATUS clause or README sentence rests on it. The claim row
   `e4b.train.xmf.moe-group-4.layer-major-offload.mixtral.5090.2026-12-18` is retired.
-- **This does not say the numbers are wrong.** Whether #2274 would have changed any of them is not known: it was not
-  checked before the merge.
+- **This does not say the numbers are wrong.** Whether #2274 would have changed any of them is not known; the lane
+  records no check of it.
 - `scripts/check_premerge_receipts.py` passes both boxes because it asks only whether the installed tree was ever on
   `main`.
 - **A new reading needs a new registration.** `main`'s defaults on this path have changed since (#2310), so it would not

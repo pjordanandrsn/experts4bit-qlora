@@ -1,9 +1,9 @@
 # XOF, void for citation: under the fp32 router, `moe_group = 4` and `moe_group = 2` pass XMF's held-out check on OLMoE (both NOISE), and the router's own cost at `g = 1` reads NOISE
 
 Registered in [`XOF-PREREG.md`](XOF-PREREG.md), with [Amendment 1](XOF-PREREG-AMENDMENT-1.md); the work item is #2292, and
-it was run to answer #2286. The registration was pushed alone on the protected branch `registration/xof` (`ae7448d5`) before the
-kit and before any box, and Amendment 1 alone (`97ea8081`) before the kit changes that carry it out. The lane changes no
-package code: the dispatch is `layer_major_step(..., moe_group=g)` (#2246) and the fp32 router is lane FRL's bench
+it was run to answer #2286. The registration was pushed alone on the protected branch `registration/xof` (`ae7448d5`)
+before the kit and before any box, and Amendment 1 alone (`97ea8081`) before the kit changes that carry it out. The lane
+changes no package code: the dispatch is `layer_major_step(..., moe_group=g)` (#2246) and the fp32 router is lane FRL's bench
 switch, `bench/frl/frl_router.py`, both as `main` ships them.
 
 **The box's reading is void for citation (corrected 2026-12-24, #2340).** The registration says that if "`main`'s package
@@ -13,8 +13,8 @@ had changed, `engines/fast.py` and `engines/layer_major.py` among them, which th
 router as a package option (#2299) and the backward index cache (#2304), both opt-in, and comments (#2308). No spare ran,
 and this file did not say so.
 - **What follows is kept as observations.** No claim, STATUS clause or README sentence rests on it.
-- **This does not say the numbers are wrong.** Whether those changes would have moved any of them is not known: it was not
-  checked before the merge.
+- **This does not say the numbers are wrong.** Whether those changes would have moved any of them is not known; the lane
+  records no check of it.
 - **Lane FRP asked question 1 again** of the package option, on the tree it merged with, and read PASSES at `g = 4`
   ([FRP](../frp/RESULTS-frp.md)). Nothing citable replaces this lane's `g = 2` reading. FRP reports the router's own
   `g = 1` cost, but rests no reading on it.
