@@ -154,6 +154,16 @@ def test_the_two_tasks_need_two_adapters_and_an_intact_reference(tmp_path, monke
     assert R.reduce_dir(tmp_path / "good")["verdict"] == "VOID"
 
 
+def test_the_plans_table_is_the_rules():
+    from bench.rct import rct_power
+
+    plan = (Path(R.__file__).parent / "RCT-PREREG.md").read_text()
+    for points, cell in ((2, "| 2 | 88 / 73 / 61% |"), (3, "| 3 | 46 / 31 / 23% |")):
+        assert cell in plan
+        got = [100 * rct_power.share(points / 100, f, runs=4000)["WITHIN"] for f in (0.10, 0.15, 0.20)]
+        assert got == pytest.approx([float(x) for x in cell.split("|")[2].strip(" %").split("/")], abs=3)
+
+
 # ---- the runner's order and stops, without a model --------------------------------------------------------------------
 def play(tmp_path, files, left=1e5):
     """``rct_run.tasks`` with a stand-in that drops the ready files of the process it is asked to run."""
