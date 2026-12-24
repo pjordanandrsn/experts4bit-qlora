@@ -165,14 +165,27 @@ def test_every_licence_quote_is_the_registrations_text():
         assert q in source, q
 
 
-def test_the_claim_row_is_the_mixtral_reading():
+def test_the_claim_row_is_the_mixtral_reading_and_is_retired():
+    """The registration voids both boxes (#2340): the row keeps the reading it recorded, and nothing quotes it as current."""
     rows = json.loads((REPO / "docs" / "claims.json").read_text())
     rows = rows["claims"] if isinstance(rows, dict) else rows
     row = next(r for r in rows if r["id"] == CLAIM)
     assert row["value"] == _verdict(MIXTRAL)["speed"]["S_4"]
     assert f"bench/xmf/receipts/{MIXTRAL}/verdict.json" in row["evidence"]
-    assert CLAIM in (REPO / "docs" / "STATUS.md").read_text() and CLAIM in (REPO / "README.md").read_text()
+    assert row["status"] == "retired" and "#2340" in row["retired_reason"]
+    status, readme = (REPO / "docs" / "STATUS.md").read_text(), (REPO / "README.md").read_text()
+    assert [ln.startswith("Retired: ") for ln in status.splitlines() if CLAIM in ln] == [True]
+    assert CLAIM not in readme and "RESULTS-xmf.md" not in readme
     assert not any("xmf" in r["id"] and "olmoe" in r["id"] for r in rows)
+
+
+def test_results_says_the_runs_are_void_and_names_both_trees():
+    text = (XMF / "RESULTS-xmf.md").read_text()
+    assert text.startswith("# XMF, void for citation: ")
+    note = _flat(text.split("**Both boxes' readings are void for citation", 1)[1].split("**The question.**", 1)[0])
+    trees = {json.loads((RECEIPTS / run / "registration.json").read_text())["package_tree"][:8] for run in (OLMOE, MIXTRAL)}
+    assert trees == {"c21188d6"} and "`c21188d6`" in note and "`7105ac5b`" in note
+    assert _flat(re.findall(r'"([^"]+)"', note)[0]) in _flat((XMF / "XMF-PREREG.md").read_text())
 
 
 def test_the_kit_is_registration_branchs_bytes():

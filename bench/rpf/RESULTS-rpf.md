@@ -1,9 +1,21 @@
-# RPF read: route-plan reuse speeds up the layer-major step on OLMoE and on Mixtral (P2 LICENSED for each), with the same bytes (P1, P4 and P5 HELD)
+# RPF, void for citation: route-plan reuse speeds up the layer-major step on OLMoE and on Mixtral (P2 LICENSED for each), with the same bytes (P1, P4 and P5 HELD)
 
 Registered in [`RPF-PREREG.md`](RPF-PREREG.md), [Amendment 1](RPF-PREREG-AMENDMENT-1.md) and
 [Amendment 2](RPF-PREREG-AMENDMENT-2.md); the work item is #2258. The flag under test is `E4B_ROUTE_PLAN_REUSE`
 (opt-in), on `main` since #2248. Each document is alone in its commit on the protected branch `registration/rpf`, and
 all three were there before the first box.
+
+**All three boxes' readings are void for citation (corrected 2026-12-24, #2340).** The reason is AGENTS.md section 10,
+as it stood when this lane merged: when a lane's change "merges with different package code than the box installed, the
+run is void and is re-run". This lane's registration has no such clause of its own. The boxes installed package tree
+`47e45d01`. When the lane merged (`8796d61a`), `main`'s was `5a782e95`: #2261 had merged 12 minutes earlier, after all
+three boxes had finished. It adds `E4B_DOWN_SKIP`, opt-in and off by default, in `engines/ckpt_offload.py` and
+`engines/fast.py`, which Amendment 1 names as this lane's measured path, and in a new `engines/down_skip.py`. The lane
+merged without a re-run, and this file did not say so.
+- **What follows is kept as observations.** No claim, STATUS clause or README sentence rests on it.
+- **This does not say the numbers are wrong.** With the flag off, the merged tree still makes a few more calls per
+  checkpoint and per MoE block. Whether they would have moved any number is not known; the lane records no check of it.
+- `scripts/check_premerge_receipts.py` passes the boxes because it asks only whether the installed tree was ever on `main`.
 
 **The question.** Lane RPR (#2247) measured route-plan reuse on P140's configuration, which uses Qwen3-30B-A3B. Does the
 speed-up carry to two other MoE families, OLMoE-1B-7B-Instruct and Mixtral-8x7B-Instruct, in the same configuration
@@ -24,7 +36,8 @@ gradient the same bytes under e4b's deterministic mode?
 - **The reducer reproduces every file.** `bench/rpf/rpf_reduce.py`, the copy each box staged, writes each box's
   `verdict.json` from the receipts committed here, byte for byte ([below](#re-deriving-the-verdicts)).
 - **No claim row and no STATUS clause** ([below](#what-it-licenses)): the registration allows one row per family here,
-  and grants no STATUS clause, which the change-impact contract requires with any new row. The rows are withheld.
+  and grants no STATUS clause, which the change-impact contract requires with any new row. The rows
+  were withheld, and with the runs void they cannot land.
 
 ## The readings, side by side
 
@@ -138,9 +151,9 @@ box was a strike under Amendment 1.
     Amendment 1 it did not start, counts toward no cap and is no strike, and the same box took the retry id
     `rpf-mixtral-5090-r1`.
   - Both receipts are in the receipt store only.
-- **Code on every box:** experts4bit-qlora 0.58.1 at the lane head `d46bf20c`, whose package tree `47e45d01` is
-  `main`'s; grouped-nf4-gemm 0.51.0 at `30adb1bf` (e4b CI's pin); torch 2.8.0+cu128, transformers 5.18.0 and
-  bitsandbytes 0.50.2. `CUBLAS_WORKSPACE_CONFIG=:4096:8` was in each process's starting environment, as registered. The
+- **Code on every box:** experts4bit-qlora 0.58.1 at the lane head `d46bf20c`, whose package tree `47e45d01` was
+  `main`'s when they launched; grouped-nf4-gemm 0.51.0 at `30adb1bf` (e4b CI's pin); torch 2.8.0+cu128, transformers
+  5.18.0 and bitsandbytes 0.50.2. `CUBLAS_WORKSPACE_CONFIG=:4096:8` was in each process's starting environment, as registered. The
   premise (the route-plan, layer-major and offload test files and `tests/test_rpf_families.py`, at the lane head)
   passed 102 of 102 with none skipped on each box.
 - **`registration/rpf`, in order** (GitHub's record of the branch, 2026-12-17, UTC):
@@ -182,7 +195,8 @@ For each box: `python bench/rpf/rpf_reduce.py --family <olmoe|mixtral> --dir <th
 
 ## What it licenses
 
-In the registration's words (`RPF-PREREG.md`, the verdict table and "Consequence, registered now"; the amendments
+Nothing: all three runs are void (above). This is what the outcomes would license, in the registration's words
+(`RPF-PREREG.md`, the verdict table and "Consequence, registered now"; the amendments
 changed neither), for each family:
 
 - **P1 HELD:**
@@ -206,8 +220,8 @@ beside RPR's, citing S and the band", and "The flag stays opt-in."
   sentence or docstring.
 - **The two claim rows are withheld, not refused.** This repository's change-impact contract (`docs/change-impact.json`,
   class `measured-result`) requires `docs/STATUS.md` to change in the same diff as any new row, and the registration
-  grants no STATUS text to put there. So, as lane RPX did with the one row its registration allowed, the rows wait.
-  They could land with a STATUS clause if an amendment or the maintainer grants one:
+  grants no STATUS text to put there. So, as lane RPX did with the one row its registration allowed, the rows waited.
+  With the runs void they cannot land:
   - OLMoE: S 1.1713 (`rpf-olmoe-5090-2`), above the band [1.0024, 1.0100];
   - Mixtral: S 1.0038 (`rpf-mixtral-5090-r1`), inside the band [1.0016, 1.0065].
 - **RPR has no row** to stand beside: its own speed is P2 UNTESTED.

@@ -316,6 +316,8 @@ The lane's first box. Receipts: [`receipts/rlg-5090-1/`](receipts/rlg-5090-1/REA
   CUDA is already initialized" (`logs/capture_R0.log`). R0 failing stops the box, so the runner exited 32, which the
   launcher sees as 26 and recorded as HARNESS_ERROR.
 - **No measurement exists.** It wrote no receipt and no verdict.
+- **AGENTS.md section 10 also voids this run** (noted 2026-12-24, #2340): it installed package tree `f71b312b`, and
+  `303be915` merged the lane on `95f594cf`, after #2207. Nothing rests on it.
 - **Cost: USD 1.241**, most of it the model download, for 2,325 s from launch to the launcher's finish (17:46:03Z
   to 18:24:48Z; the instance was destroyed at 18:24:45Z). The launcher's receipt, only in the receipt store, records
   both.

@@ -84,7 +84,8 @@ As the registration's licence table words each reading (Amendment 1's rows where
 - **Q1 PASSES:** "on OLMoE, at this recipe and card, `moe_group = 4` under the package option passes XMF's held-out
   check: the option can be documented for OLMoE grouping".
 - **Q2 BYTE_EQUAL:** "on OLMoE-1B-7B at this recipe, the option is the bench switch, so lane XOF's reading and lane XFF's
-  OLMoE reading carry to the option".
+  OLMoE reading carry to the option". XOF's run is void for citation (2026-12-24, #2340), so only XFF's OLMoE reading
+  carries.
 - **Q3 UNTESTED:** "nothing about the option's cost or `moe_group = 4`'s speed-up; the drifting kind and its ratio are
   stated".
 

@@ -1,9 +1,23 @@
-# XMF read: `moe_group=4` speeds up the layer-major step on Mixtral within the held-out bar (LICENSED), and on OLMoE past the gross bar (NUMERICS_FALSIFIED)
+# XMF, void for citation: `moe_group=4` speeds up the layer-major step on Mixtral within the held-out bar (LICENSED), and on OLMoE past the gross bar (NUMERICS_FALSIFIED)
 
 Registered in [`XMF-PREREG.md`](XMF-PREREG.md), with [Amendment 1](XMF-PREREG-AMENDMENT-1.md); the work item is #2277.
 The registration was pushed alone on the protected branch `registration/xmf` (`d87c827f`, the branch's first commit,
 2026-12-17 20:02:02Z) before the kit (`ad657381`, 20:08:18Z) and before any box. The lane changes no package code: the
 lever is XMB's `layer_major_step(..., moe_group=g)` (#2246) as `main` ships it.
+
+**Both boxes' readings are void for citation (corrected 2026-12-24, #2340).** The registration says: "If `main`'s package
+tree when that pull request merges is not the tree a box installed, that box's run is void and is re-run". Both boxes
+installed package tree `c21188d6`. When the lane merged (`3599af93`), `main`'s was `7105ac5b`: #2274 had landed after the
+boxes launched and added 218 lines to `engines/offload.py`, for `E4B_BACKWARD_PREFETCH`, opt-in and off by default. The
+lane merged without a re-run, and this file did not say so.
+- **What follows is kept as observations.** No claim, STATUS clause or README sentence rests on it. The claim row
+  `e4b.train.xmf.moe-group-4.layer-major-offload.mixtral.5090.2026-12-18` is retired.
+- **This does not say the numbers are wrong.** Whether #2274 would have changed any of them is not known; the lane
+  records no check of it.
+- `scripts/check_premerge_receipts.py` passes both boxes because it asks only whether the installed tree was ever on
+  `main`.
+- **A new reading needs a new registration.** `main`'s defaults on this path have changed since (#2310), so it would not
+  be a spare of this one.
 
 **The question.** Lane XMB found that `moe_group=4` makes P140's layer-major step 1.321 times as fast on Qwen3-30B-A3B.
 Does it speed up the same step on OLMoE-1B-7B-0924-Instruct and on Mixtral-8x7B-Instruct-v0.1, each under expert offload
@@ -105,15 +119,16 @@ its stdout is that box's `XMF_VERDICT` line in `summary.txt`. Checked under Pyth
 
 ## What it licenses
 
-Granted by the registration's "Consequence, registered now", and done in this pull request:
+Nothing: both runs are void (above). This is what the registration's "Consequence, registered now" grants these outcomes,
+and what became of it:
 
 - **Mixtral, LICENSED:** "a claim row for `moe_group=4` on `layer_major_step` for that family, at this recipe on the RTX
   5090 class, citing S_4, D_4 and the held-out interval, with a STATUS clause and one sentence in the layer-major docs
-  naming the family beside Qwen3-30B-A3B. No default changes." Here: the claim row
-  `e4b.train.xmf.moe-group-4.layer-major-offload.mixtral.5090.2026-12-18`, a clause in `docs/STATUS.md`'s layer-major
-  paragraph, and a sentence in the README's layer-major entry beside XMB's Qwen3-30B-A3B sentence.
+  naming the family beside Qwen3-30B-A3B. No default changes." All three shipped with the lane and were withdrawn on
+  2026-12-24: the claim row is retired, and the STATUS clause and the README sentence are gone.
 - **OLMoE, NUMERICS_FALSIFIED:** "an issue on the grouped path for that family, before any further run." It is #2286,
-  filed before any further run. No claim row, and the docs do not recommend the lever for OLMoE.
+  filed before any further run. The docs still say that `moe_group > 1` on OLMoE wants the fp32 router, on lane FRP's
+  reading ([FRP](../frp/RESULTS-frp.md)), whose run is not void.
 - **OLMoE `g = 2`:** "reported; BEYOND_BAR or SHIFT_UNSIZED there is added to #2253's record of `g = 2` on
   Qwen3-30B-A3B." It read NOISE, so nothing is added to #2253.
 
