@@ -166,7 +166,8 @@ def _interrupted(monkeypatch, tmp_path):
         TRAIN_ATTN_4BIT=True).items()],
     (dict(LAYER_MAJOR=True, OFFLOAD_EXPERTS=True), "setting LAYER_MAJOR:"),
     *[(dict(env={k: v}), f"environment {k}:") for k, v in dict(
-        SEED="7", E4B_LORA_INIT="fanin_uniform", E4B_REFERENCE_EXPERT_ORDER="descending", E4B_TRAIN_DET_GATHER="1").items()],
+        SEED="7", E4B_LORA_INIT="fanin_uniform", E4B_REFERENCE_EXPERT_ORDER="descending", E4B_TRAIN_DET_GATHER="1",
+        E4B_EXPERT_ADAPTER="scale=0.25").items()],
 ])
 def test_another_run_is_refused_by_name_and_nothing_is_touched(monkeypatch, tmp_path, change, says):
     path = _interrupted(monkeypatch, tmp_path)

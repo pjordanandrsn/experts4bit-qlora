@@ -92,3 +92,13 @@ One card, one model, one seed, 24 steps. Not covered: offload, `LAYER_MAJOR`, an
 driver, a full disk. At the end of a pass a lost row position would feed the same batches, so B2 tests it by the count alone. The
 rehearsal in `tests/test_rsm_smoke.py` runs this kit on a CPU, where there is no CUDA random state and the fused kernel is stood
 in for. Budget: one box for at most an hour, and at most $1.50 for this lane, a repeat included.
+
+## Amendment 1 (2026-12-24, before any box and any data)
+
+- **Why.** The expert-adapter design (#2322) reaches `main` before this change, and it adds `E4B_EXPERT_ADAPTER`. Its `scale` changes the
+  arithmetic but no tensor's name or shape, so a snapshot was accepted under another scale. A review found it on a CPU; no run was affected.
+- **What changes.** `resume.py` compares that variable too and refuses a difference before the model loads, and its docstring says that a
+  frozen `A` is drawn again from `SEED`. Nothing else in the file moves. `resume.py` is now
+  `f689e620a7c110e0dc9ada72f611dde0f30fc8650823541c09ea3163678060c1`, in place of the sha256 named under "What runs". `train.py` is unchanged.
+- **What does not.** No process here sets the variable, and the box script refuses any `E4B_` variable it did not set, so every process
+  computes what was registered. Processes, bars, verdicts, limits and budget stand.

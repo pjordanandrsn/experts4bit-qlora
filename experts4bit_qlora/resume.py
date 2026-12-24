@@ -10,7 +10,8 @@ What must match is compared field by field and named when it differs. Before the
 variables that change the arithmetic (``MATH_ENV``) and the base, by a fingerprint of its files, so the same weights in another
 folder or on another card are the same base. After it: the rows, and the name, shape and dtype of every trained tensor in the
 optimizer's own order (PyTorch keys optimizer state by position alone, so two swapped tensors of one shape would load without
-an error). Other ``E4B_`` / ``GNF4_`` / ``NF4_`` variables are only recorded, and a difference is logged.
+an error). Other ``E4B_`` / ``GNF4_`` / ``NF4_`` variables are only recorded, and a difference is logged. A frozen expert ``A``
+(``E4B_EXPERT_ADAPTER="freeze_a=1"``) is not a trained tensor: it is drawn again from ``SEED``, as the whole run drew it.
 
 On one machine with deterministic kernels a resumed run is bit for bit the uninterrupted one. On CUDA it is as close as two
 runs of the same command are.
@@ -24,7 +25,7 @@ import torch
 SCHEMA = "e4b-train-resume/1"
 # Environment variables outside the trainer's own settings that change what a run computes, with their defaults.
 MATH_ENV = {"SEED": "0", "E4B_LORA_INIT": "normal", "E4B_REFERENCE_EXPERT_ORDER": "ascending", "E4B_CHUNKED_LM_LOSS": "auto",
-            "E4B_TRAIN_DETERMINISTIC": "0", "E4B_TRAIN_DET_GATHER": "0"}
+            "E4B_TRAIN_DETERMINISTIC": "0", "E4B_TRAIN_DET_GATHER": "0", "E4B_EXPERT_ADAPTER": ""}
 
 
 def rows_digest(*datasets):

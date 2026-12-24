@@ -19,7 +19,7 @@ DATA_SHA256 = "06391b656a06fd3fb9d213160ef2398796c3b7f3dc75ef1e3ced30d461517073"
 GNF4_SHA = "5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d"
 VERSIONS = {"torch": "2.8.0+cu128", "transformers": "5.18.0", "bitsandbytes": "0.50.2", "datasets": "5.2.0"}
 CODE = {"train.py": "ae82a3d01b783a960a908b3a0680a18418c6752f7fe49c687c2aaddc91a72937",       # the change under test
-        "resume.py": "ec9e2934df1221a6cc1d5f6edc802c6338cf43e549fc3dc6f699922d96dd216a"}
+        "resume.py": "f689e620a7c110e0dc9ada72f611dde0f30fc8650823541c09ea3163678060c1"}
 DROPOUT, HELD_OUT = 0.1, 8
 MIN_CARD_GIB, MIN_CUDA_STATES = 22, 1
 MAX_CARD_GIB = 33
