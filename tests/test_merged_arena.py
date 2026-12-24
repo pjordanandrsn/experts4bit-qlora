@@ -14,6 +14,7 @@ import json
 import math
 import os
 import shutil
+import warnings
 
 import pytest
 
@@ -319,6 +320,37 @@ def test_the_merged_rows_are_nf4_of_s_plus_dw_as_d0_computed_and_the_receipt_is_
         assert row["changed"] == want["changed"] and row["numel"] == want["numel"]
     tot = {k: sum(v[k] for v in sums.values()) for k in ("dot", "dd")}
     assert math.isclose(rec["summary"]["all"]["rho_bar"], tot["dot"] / tot["dd"], rel_tol=1e-6)
+
+
+# ---- a light adapter: written, with a warning --------------------------------------------------------------------
+
+
+def _written(base, tmp_path, lora_scale, source="arena"):
+    """``(kept share, the warnings' texts)`` of one merge of an adapter whose B is ``lora_scale`` strong."""
+    W, snap, arena = base
+    tmp_path.mkdir(exist_ok=True)
+    out = str(tmp_path / f"{source}-{lora_scale}.arena")
+    ad = _adapter(tmp_path, _trained(W, lora_scale=lora_scale), name=f"{source}-{lora_scale}")
+    with warnings.catch_warnings(record=True) as seen:
+        warnings.simplefilter("always")
+        block = MA.write(arena, ad, out, source=source, checkpoint=str(snap) if source == "checkpoint" else None,
+                         log=lambda *a: None)
+    assert os.path.exists(out) and os.path.exists(out + ".index.json")          # never refused
+    return block["retention_summary"]["all"]["rho_bar"], [str(w.message) for w in seen if "trained change" in str(w.message)]
+
+
+def test_a_merge_that_rounds_most_of_the_change_away_warns_and_is_still_written(base, tmp_path):
+    kept, said = _written(base, tmp_path, 1e-5)
+    assert kept < MA.KEPT_WARN and len(said) == 1, (kept, said)
+    assert f"only {kept:.0%} of the trained change" in said[0]
+    assert "source='checkpoint'" in said[0] and "loggetta.load_adapter" in said[0]
+
+
+def test_a_merge_that_keeps_the_change_is_silent(base, tmp_path):
+    for lora_scale, source in ((0.05, "arena"), (1e-5, "checkpoint")):          # strong; light, from the original weights
+        kept, said = _written(base, tmp_path, lora_scale, source)
+        assert kept > MA.KEPT_WARN and not said, (source, kept, said)
+    assert _written(base, tmp_path, 0.0) == (None, [])                          # an untrained adapter has no change to lose
 
 
 # ---- provenance -----------------------------------------------------------------------------------------------

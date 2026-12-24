@@ -15,7 +15,8 @@ computed in fp32 with the scale the trained modules held (``lora_scale_applied.e
 * The quantizer is the bake's call: ``quantize_4bit``, nf4, blocksize 64, no compression, fp32 absmax.
 * The index keeps the base's geometry, sets ``bake_mode`` to :data:`MERGED_BAKE_MODE` and adds a ``merge`` block, the
   record a server's merged-arena rules read, the merged arena's own fingerprint included. A retention receipt (D0's
-  Step-1 sums per layer and projection) is written beside it: a record, never a gate.
+  Step-1 sums per layer and projection) is written beside it: a record, never a gate. When rounding undid more than
+  half of the change, the writer says so in a warning and still writes the arena.
 
 A merged arena is never read as a base. :func:`refuse_merged` runs wherever this package opens an arena (the loader, the
 NF4, MXFP4 and training NVMe residencies, and the hybrid tier). The only reader it lets through is the paged server, and
@@ -32,6 +33,7 @@ import os
 import re
 import time
 import types
+import warnings
 
 MERGED_BAKE_MODE = "nf4-merged"
 BASE_BAKE_MODE = "nf4-quantize"
@@ -42,6 +44,8 @@ SOURCES = ("arena", "checkpoint")
 WHICH = ("gate_up", "down")
 #: the sidecars beside a merged arena, after the bake's two
 RETENTION = ".retention.json"
+#: :func:`write` warns when less than this share of the trained change is left after rounding (bench/d0/strength)
+KEPT_WARN = 0.5
 _LAYER = re.compile(r"(?:^|\.)layers\.(\d+)\.")
 
 
@@ -408,6 +412,13 @@ def write(base_arena: str, adapter_dir: str, out: str, *, source: str = "arena",
         os.replace(tmps[i], finals[i])
     log(f"merged arena written: {out} (merged qfp-v1 {block['merged_qfp_v1'][:16]}, rho_bar "
         f"{block['retention_summary']['all']['rho_bar']}, {time.time() - t0:.0f} s)")
+    kept = block["retention_summary"]["all"]["rho_bar"]
+    if kept is not None and kept < KEPT_WARN:
+        other = "" if source == "checkpoint" else ("source='checkpoint' merges into the original weights and keeps the change "
+                                                   "on average, with rounding noise. ")
+        warnings.warn(f"{out}: only {kept:.0%} of the trained change is left in this arena, because most of it is smaller than "
+                      f"half a 4-bit step. {other}To keep all of it, do not merge: loggetta.load_adapter loads this adapter "
+                      f"live (bench/d0/strength)", RuntimeWarning, stacklevel=2)
     return block
 
 
