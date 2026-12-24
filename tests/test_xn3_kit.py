@@ -19,7 +19,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import xn3_power  # noqa: E402
 import xn3_reduce  # noqa: E402
-from manifest_guard import holds  # noqa: E402
 
 
 def _read(*p):
@@ -159,7 +158,7 @@ def test_manifest_template():
     assert [x["machine_id"] for x in m["exclude_vast_machines"]] == ["56838", "34917"]
     assert "**56838**" in PREREG and "**34917**" in PREREG
     for g in m["guards"]:
-        assert g["repo"] == "e4b" and holds(g["pattern"], _read(g["path"])), g
+        assert g["repo"] == "e4b" and g["pattern"] in _read(g["path"]), g
     staged = re.search(r'TC1_EXTRA_STAGE=\\?"([^"\\]+)', m["command"]).group(1).split()
     for f in staged:
         if not f.startswith("$HOME"):

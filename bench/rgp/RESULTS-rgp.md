@@ -7,8 +7,7 @@ is in [`MECHANISM-CPU.md`](MECHANISM-CPU.md); it says nothing about a card or ab
 **Answer, from one box: yes to the byte, and no faster on that host.** `route_group=4` saved the reads it was built to save, at no
 extra peak memory, and the step took the same time. The lane ends here by its stop rule, with no spare run and $1.08 spent.
 
-**`route_group` is therefore being removed from the package**, in a pull request that follows the one carrying this page. The code the box
-ran is at commit `fbac22e5949362c03eddb688698def4e2d271b32`, on the branch `registration/rgp`.
+**`route_group` was therefore removed from the package.** The code the box ran, which this lane's kit needs, is at commit `fbac22e5949362c03eddb688698def4e2d271b32`, on the branch `registration/rgp`.
 
 ## Reading
 

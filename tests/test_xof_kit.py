@@ -21,7 +21,6 @@ for _p in (XOF, XNF, os.path.dirname(os.path.abspath(__file__))):
 import xnf_reduce  # noqa: E402
 import xof_power  # noqa: E402
 import xof_reduce  # noqa: E402
-from manifest_guard import holds  # noqa: E402
 
 
 def _read(*p):
@@ -135,7 +134,7 @@ def test_manifest_template():
     assert m["lane_record"]["min_disk_gb"] == 60 and m["lane_record"]["lane_ceiling_usd"] == 8.0
     assert {e["machine_id"] for e in m["exclude_vast_machines"]} == {"56838", "34917", "140737", "19317"}
     for g in m["guards"]:
-        assert holds(g["pattern"], _read(*g["path"].split("/"))), g
+        assert g["pattern"] in _read(*g["path"].split("/")), g
     names = m["command"].split('TC1_EXTRA_STAGE="', 1)[1].split('"', 1)[0].split()
     for f in ("bench/xof/xof_run.sh", "bench/xof/xof_box.py", "bench/xof/xof_reduce.py", "bench/xnf/xnf_box.py",
               "bench/xnf/xnf_reduce.py", "bench/xfr/xfr_box.py", "bench/frl/frl_router.py", "bench/xmb/xmb_box.py",
