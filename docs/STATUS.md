@@ -59,17 +59,15 @@ of two pairs; 1.532 / 1.517 s against 1.146 / 1.148 s), with the held-out loss w
 arm and 0.55 GiB more peak. At 12 draws an arm its held-out shift is +0.011 (standard error 0.007), unresolved against
 that bar ([XN3](../bench/xn3/RESULTS-xn3.md); #2272).
 Its losses and gradients are not the same bytes. `moe_group=2` failed the held-out check (0.0216 against 0.02; #2253).
-On Mixtral-8x7B-Instruct-v0.1, in the same configuration on one RTX 5090, `moe_group=4` steps 1.513× as fast as
-`moe_group=1` (the smaller of two draws; 4.010 / 4.012 s against 2.656 / 2.656 s), with the held-out loss 0.009 lower over
-20 draws an arm (95% interval of the gap -0.0123 to -0.0057, inside the 0.02 bar) and 0.44 GiB more peak. On
-OLMoE-1B-7B it steps 1.39× as fast but fails XMB's gross check at `g = 4` (the warm-up guard 0.021 against 0.01), so it
-is not recommended there (#2286; [XMF](../bench/xmf/RESULTS-xmf.md)).
+On OLMoE-1B-7B, `moe_group > 1` wants the opt-in fp32 router, under which `moe_group=4` passes the held-out check
+(#2286; [FRP](../bench/frp/RESULTS-frp.md)). On Mixtral-8x7B, `moe_group=4` has no citable reading: lane XMF's boxes are
+void under their own registration (#2340).
 `e4b.train.p137.layer-major-offload.qwen3.4090.2026-10-18` ([P137](../bench/p137/RESULTS-p137.md)),
 `e4b.train.p140.layer-major-offload.qwen3.5090.2026-10-18` ([P140](../bench/p140/RESULTS-p140.md)),
 `e4b.train.xmb.moe-group-4.layer-major-offload.qwen3.5090.2026-12-17` ([XMB](../bench/xmb/RESULTS-xmb.md)),
-`e4b.train.xmf.moe-group-4.layer-major-offload.mixtral.5090.2026-12-18` ([XMF](../bench/xmf/RESULTS-xmf.md)),
 `e4b.train.p144.layer-major-offload.mixtral.4090.2026-10-18` ([P144](../bench/p144/RESULTS-p144.md)),
 `e4b.train.p146.layer-major-cli.qwen3.4090.2026-10-18` ([P146](../bench/p146/RESULTS-p146.md)).
+Retired: `e4b.train.xmf.moe-group-4.layer-major-offload.mixtral.5090.2026-12-18` ([XMF](../bench/xmf/RESULTS-xmf.md)).
 
 **On the 12 GB RTX A2000 the same set trains under offload at micro-batch 1**, at 10.46 GB peak, held-out 0.8483 beside
 the 5090's 0.8516 / 0.8487. Unsloth refuses on that card, axolotl's wheels need a newer driver, and HF runs out of
@@ -102,6 +100,9 @@ MLP-adapter fusion build closed at NO_GAIN (Phase 2, 2026-10-20; [results](../be
 
 ### Training against other frameworks
 
+Every training comparison with another framework on this page ran in a training loop of ours, not under that framework's
+own trainer.
+
 **Qwen3-30B-A3B, read 2026-10-08: Unsloth 2026.9.14 spent 1.95× the GPU time per step of e4b 0.49.0 (medians of two
 draws); wall-clock 2.80× on an AMD EPYC 7713.** This does not describe newer Unsloth releases: we have no valid
 reading of one. In our last attempt, whose Unsloth draws our own rules voided, Unsloth 2026.10.8 was faster and used
@@ -110,7 +111,9 @@ micro-batch 2 × accum 4, r 16, AdamW-8bit) on one RTX 5090, the work matched, b
 every current default. The wall ratio depends on the host: Unsloth 2026.9.14 ran 14× e4b's CPU ops per step and kept
 its GPU busy for 0.33 of its step against e4b's 0.47, so a slower host stretches Unsloth's step more. Held-out loss
 agrees within 0.0012; e4b peaks 1.89 GB higher (26.16 against 24.27 GB). HF + PEFT runs out of memory on the 32 GB
-card.
+card. Both libraries ran in one training loop of ours, not under the Trainer, so Unsloth was not at its
+full defaults: its `SFTTrainer` batches without padding, and 26 % of the positions here were padding, on both sides.
+The effect was not measured; it probably favours e4b.
 `e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.field-device-ratio.am81`, `e4b.train.h2h.unsloth.qwen3.5090.2026-10-02.hf-oom`
 ([results](../bench/h2h-2026-10-02/tc1/RESULTS-tc1-pos69.md)).
 
@@ -155,7 +158,7 @@ bracket's peak. R1 and R2 read as on the RTX 5090 on both cards.
 ([results](../bench/tpeak/RESULTS-tpeak-a1.md)).
 
 **On packed 4,096-token rows, read 2026-10-08, Unsloth 2026.9.14 spent 1.161× e4b's GPU time per step (medians of two
-draws).** No newer Unsloth has been read on them. The card ran below our current clock floor (about 2,377 MHz under load
+draws).** Both libraries ran in one training loop of ours, not under the Trainer; these rows hold no padding. No newer Unsloth has been read on them. The card ran below our current clock floor (about 2,377 MHz under load
 on both sides; the floor is 2,700), and whether that moves the ratio is not known. The wall-clock ratio follows the host:
 1.472 on the profiled host, 1.287 and 1.773 on two others. At e4b's defaults its training phase peaks 1.04 GB above Unsloth's 24.86 GB (medians of
 two draws), and 0.30 GB above with the opt-in `E4B_CKPT_OFFLOAD=1`. `e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.packed-4k-device-ratio.am81`,

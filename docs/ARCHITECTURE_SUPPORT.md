@@ -215,6 +215,7 @@ shipped `TRAIN_ATTN_4BIT` mechanism; Mixtral's under `offload=True`, tp1's setti
 `e4b.train.h2h.unsloth.<family>.5090.2026-09-06[.arm.<framework>.<arm>]` in [`claims.json`](claims.json) — with its
 status from the reducer's pre-registered vocabulary; a position (s/step ratio Unsloth/e4b) exists only where both
 primary arms are VALID, with the quality reading beside it. VOID never enters a ratio; nothing is licensed.
+Both frameworks ran in a training loop of ours, not under Unsloth's own trainer.
 
 | family | e4b attn-4bit arms | Unsloth 2026.9.2 arm (the competitor observation, from the receipt) | position (Unsloth/e4b) |
 |---|---|---|---|
