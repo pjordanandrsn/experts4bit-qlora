@@ -31,7 +31,8 @@ committed here, and its lane reduction over the seven reads the answers above.
 **A recorded exception to AGENTS.md section 10 (2026-12-24, #2340).** Section 10, as it stood when this lane merged,
 would void all seven runs: when a lane's change "merges with different package code than the box installed, the run is void
 and is re-run". The boxes installed package tree `03f28da5`; #2228 merged the lane's registration and kit as `e769f814`, on
-tree `ada07ce5`. This note compares those two trees. The results merged later, in #2233, after further package changes.
+tree `ada07ce5`. This note compares those two trees. The results merged later, in #2233, after further package changes;
+section 10 is about the merge of the lane's own change, so a later results merge is outside it.
 - **What changed between them:** `recipe.py` only (#2225, the QLoRA footprint estimate). It adds three constants and three
   functions, and changes three functions: `estimate_qlora_footprint`, `_grouped_nf4_backward` and
   `grouped_nf4_padded_rows_bound`.

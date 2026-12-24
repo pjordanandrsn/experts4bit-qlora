@@ -14,7 +14,8 @@ line `logs/reduce.log` holds.
 **A recorded exception to AGENTS.md section 10 (2026-12-24, #2340).** Section 10, as it stood when this lane merged,
 reaches this run: when a lane's change "merges with different package code than the box installed, the run is void and is
 re-run". The box installed package tree `f71b312b`; #2219 merged the lane's registration and kit as `54b9c1d4`, on tree
-`95f594cf`. This note compares those two trees. The results merged later, in #2221, after one more package change (#2218).
+`95f594cf`. This note compares those two trees. The results merged later, in #2221, after one more package change (#2218);
+section 10 is about the merge of the lane's own change, so a later results merge is outside it.
 - **What changed between them:** `engines/hybrid_train.py` only (#2207). It splits a CPU-memory call of more than 512
   groups into several.
 - **Why that code is not in what was measured:** the package imports that module in one place, train.py's `TRAIN_ARENA`
