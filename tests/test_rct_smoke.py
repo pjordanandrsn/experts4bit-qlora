@@ -16,7 +16,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 CARD = 85_000_000_000
-TRAINABLE = 0
+TRAINABLE = 2 * 4 * 640 + 1024          # rank 2: on each expert 2 x (64 + 128) and 2 x (64 + 64), and on attention
 
 
 def helper(name):
