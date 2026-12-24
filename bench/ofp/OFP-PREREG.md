@@ -237,11 +237,12 @@ kernel can drop), so about 23 GB must stay in memory. Planned time about one hou
   file. The driver reads that tree in the checkout it launches from, and the box in the commit it installed; either refuses another
   one. transformers 5.18.0, bitsandbytes 0.50.2, torch 2.8.0+cu128. e4b's CI installs 0.51.0, and no committed receipt shows the
   premise's six test files on a card with 0.52.0: if one test fails or skips there, the box stops at 34, before the checkpoint.
-- **Launch before merge.** "`main`" in this document is that package tree. The lane is one pull request of its own (registration, kit,
-  receipts, results) and changes no package code. It merges after the read and before any other change to the package, #2319 among them.
-  If `main`'s package tree when it merges is not the one a box installed, that box's run is void (AGENTS.md section 10). A spare then needs
-  an amendment that registers the new tree and its table, since the kit refuses any other. The correction that a SHORT licenses is a later
-  pull request with its own tests; comparing it with these peaks is "recomputed after the read" (above).
+- **Which package this is about.** This lane changes no package file. It reads package tree `95f35d24`, which is on `main`; "`main`" in
+  this document means that tree. If `main`'s package changes before this pull request merges, the read stays about `95f35d24` and RESULTS
+  names both trees and lists those changes, saying which touch the measured path; nothing newer is claimed. Until the lane's last run, a
+  `main` with another package tree is not merged into its head, and a spare installs `95f35d24` too: the kit refuses any other.
+- **One pull request:** this registration, the kit, the receipts and the results. The correction that a SHORT licenses is a second pull
+  request with its own tests; comparing it with these peaks is "recomputed after the read" (above).
 - **Order on the box** (`ofp_run.sh`): refusals that need nothing installed; the install and its tripwire; the registered estimates
   (below); the package tree; the premise (e4b's offload, hold, layer-major, prefetch and index-cache tests on this card, none failing
   and none skipped); the checkpoint; part P and its reduction; part S and its reduction.
