@@ -1,0 +1,11 @@
+{
+ "blob_sha256": "7594f2eabb1934bd5f4edc7eed97f16881101899cfec590133a773f2d79354d7",
+ "checked_at": "2026-12-23T21:39:16Z",
+ "commit": "47aec150c81ef657d2d07e97349ea0657587305e",
+ "package_tree": "c2847d53f7a0786837421ace1c8e5841955f8578",
+ "path": "bench/ead/EAD-PREREG.md",
+ "ref": "refs/heads/registration/ead",
+ "repo": "experts4bit-qlora",
+ "schema": "registration-state/1",
+ "state": "pushed"
+}

@@ -100,12 +100,15 @@ MLP-adapter fusion build closed at NO_GAIN (Phase 2, 2026-10-20; [results](../be
 
 ### Training against other frameworks
 
-**Qwen3-30B-A3B against Unsloth 2026.9.14: Unsloth spends 1.95× e4b's GPU time per step (medians of two draws);
-wall-clock 2.80× on an AMD EPYC 7713.** TC1's field recipe (alpaca, seq 2048, micro-batch 2 × accum 4, r 16, AdamW-8bit)
-on one RTX 5090, the work matched, both frameworks on one stack, e4b at every current default. The wall ratio depends on
-the host: Unsloth runs 14× e4b's CPU ops per step and keeps its GPU busy for 0.33 of its step against e4b's 0.47, so a
-slower host stretches Unsloth's step more. Held-out loss agrees within 0.0012; e4b peaks 1.89 GB higher (26.16 against
-24.27 GB). HF + PEFT runs out of memory on the 32 GB card.
+**Qwen3-30B-A3B, read 2026-10-08: Unsloth 2026.9.14 spent 1.95× the GPU time per step of e4b 0.49.0 (medians of two
+draws); wall-clock 2.80× on an AMD EPYC 7713.** This does not describe newer Unsloth releases: we have no valid
+reading of one. In our last attempt, whose Unsloth draws our own rules voided, Unsloth 2026.10.8 was faster and used
+less memory ([amendment 80](../bench/h2h-2026-10-02/tc1/RESULTS-tc1-pos80.md)). TC1's field recipe (alpaca, seq 2048,
+micro-batch 2 × accum 4, r 16, AdamW-8bit) on one RTX 5090, the work matched, both frameworks on one stack, e4b at
+every current default. The wall ratio depends on the host: Unsloth 2026.9.14 ran 14× e4b's CPU ops per step and kept
+its GPU busy for 0.33 of its step against e4b's 0.47, so a slower host stretches Unsloth's step more. Held-out loss
+agrees within 0.0012; e4b peaks 1.89 GB higher (26.16 against 24.27 GB). HF + PEFT runs out of memory on the 32 GB
+card.
 `e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.field-device-ratio.am81`, `e4b.train.h2h.unsloth.qwen3.5090.2026-10-02.hf-oom`
 ([results](../bench/h2h-2026-10-02/tc1/RESULTS-tc1-pos69.md)).
 
@@ -149,10 +152,10 @@ bracket's peak. R1 and R2 read as on the RTX 5090 on both cards.
 `e4b.train.tpeak.estimate-vs-peak.qwen3.h100nvl.2026-12-16`, `e4b.train.tpeak.gnf4-594.qwen3.h100nvl.2026-12-16`
 ([results](../bench/tpeak/RESULTS-tpeak-a1.md)).
 
-**On packed 4,096-token rows, Unsloth 2026.9.14 spends 1.161× e4b's GPU time per step (medians of two draws).** The
-wall-clock ratio follows the host: 1.472 on the profiled host, 1.287 and 1.773 on two others. At e4b's defaults its
-training phase peaks 1.04 GB above Unsloth's 24.86 GB (medians of two draws), and 0.30 GB above with the opt-in
-`E4B_CKPT_OFFLOAD=1`. `e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.packed-4k-device-ratio.am81`,
+**On packed 4,096-token rows, read 2026-10-08, Unsloth 2026.9.14 spent 1.161× e4b's GPU time per step (medians of two
+draws).** No newer Unsloth has been read on them. The wall-clock ratio follows the host: 1.472 on the profiled host,
+1.287 and 1.773 on two others. At e4b's defaults its training phase peaks 1.04 GB above Unsloth's 24.86 GB (medians of
+two draws), and 0.30 GB above with the opt-in `E4B_CKPT_OFFLOAD=1`. `e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.packed-4k-device-ratio.am81`,
 `e4b.train.memory.packed-4k-position-defaults.5090.2026-10-07`
 ([results](../bench/h2h-2026-10-02/tc1/RESULTS-tc1-pos68.md)).
 
@@ -178,8 +181,8 @@ Granite, so there is no Unsloth position there, and gpt-oss-20b has no adapter s
 
 **Qwen3.6-35B-A3B: at its defaults e4b does not fit the matched set resident on 32 GB; Unsloth 2026.9.14 does**, at
 30.47 GB. Under expert offload e4b trains the set at 19.35 GB. With the comparator's bytes at micro-batch 1 (a
-measurement hook, not a training option) e4b trains it resident and Unsloth/e4b reads 2.049 (medians of two draws), a
-labelled row. `e4b.train.h2h.unsloth.qwen3_5.5090.2026-10-04`,
+measurement hook, not a training option) e4b trains it resident and Unsloth/e4b reads 2.049 against Unsloth 2026.9.14
+(medians of two draws), a labelled row. `e4b.train.h2h.unsloth.qwen3_5.5090.2026-10-04`,
 `e4b.train.h2h.unsloth.qwen3_5.5090.2026-10-02.e4b-offload`,
 `e4b.train.h2h.unsloth.qwen3_5.5090.2026-10-04.mb1-dq-frozen4`.
 
@@ -373,6 +376,11 @@ held-out loss, so these are gaps between runs past their best reading, not a ran
 holds only for this learning rate, schedule, budget, path and model, and no default moves.
 `e4b.train.lin.init-scale.qwen36.h100nvl.2026-12-20`, `e4b.train.lin.init-heldout.qwen36.h100nvl.2026-12-20`
 ([results](../bench/lin/RESULTS-lin.md))
+
+**The expert adapters' design is selectable (`design=` / `E4B_EXPERT_ADAPTER`), off by default:** one adapter shared by a
+group of experts, a frozen `A`, or a rank and scale of the experts' own. Sharing takes less memory and gives a smaller
+adapter file. Its quality is not settled: lane EAD could not compare the designs, because on its task the attention
+adapters alone did nearly as well (CANNOT_TELL; [results](../bench/ead/RESULTS-ead.md)).
 
 ### Serving
 

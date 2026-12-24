@@ -1,0 +1,25 @@
+KNOBS e4b=fbac22e5949362c03eddb688698def4e2d271b32 gnf4=30adb1bfa76f95f9ce4a4c29734b8f36de907eca model=Qwen/Qwen3-30B-A3B@ad44e777bcd18fa416d9da3bd8f70d33ebb85d39 min_disk_gb=120 min_ram_gb=60 cublas=:4096:8
+STAGED ok (6 files)
+CPU_LOOP python=311 mops=23.93 (recorded)
+CUDA_PROBE ok torch=2.8.0+cu128 cc=12.0 name=NVIDIA_GeForce_RTX_5090
+RGP_DATA staged, sha256 68e3d31c194ebd8fee4330808a46642f443aecf4e16b78e5eb39fd21b16079c5 (registered)
+rgp tripwire OK 0.60.0 0.51.0 2.8.0+cu128 5.18.0 NVIDIA GeForce RTX 5090 (12, 0)
+rgp_reduce self-test OK (109 cases)
+rgp_box self-test OK
+premise rc=0: 177 passed in 74.74s (0:01:14)
+premise ok (177 passed, none skipped)
+FETCH Qwen/Qwen3-30B-A3B@ad44e777bcd18fa416d9da3bd8f70d33ebb85d39 57G
+box rc=0
+RGP_LOAD {"seconds": 38.3, "n_fast": 48, "n_offloaded": 48}
+RGP_WARMUP {"syncs": {"1off": 405, "1on": 213, "Ron": 69, "4on": 69}, "walls": [28.886, 5.539, 18.616, 33.645]}
+RGP_PROBE {"tag": "A_1", "error": null, "end": "9d29ae232f70", "flips": [0, 0, 0, 0]}
+RGP_PROBE {"tag": "D_1", "error": null, "end": "9d29ae232f70", "flips": [0, 0, 0, 0]}
+RGP_PROBE {"tag": "A_2", "error": null, "end": "9d29ae232f70", "flips": [0, 0, 0, 0]}
+RGP_PROBE {"tag": "D_2", "error": null, "end": "9d29ae232f70", "flips": [0, 0, 0, 0]}
+RGP_PROBE {"tag": "N_1", "error": null, "end": "9d29ae232f70", "flips": [0, 0, 0, 0]}
+RGP_PROBE {"tag": "B_1", "error": null, "end": "742123191bd1", "flips": [5925, 5270, 16374, 13446]}
+RGP_PROBE {"tag": "C_1", "error": null, "end": "537e56e7281b", "flips": [0, 4258, 13174, 9509]}
+RGP_STEP {"step": 15, "walls": {"4on_b": 5.2064, "1off_b": 5.7152, "Ron_b": 5.5464, "1on_b": 5.5392, "1on_a": 5.541, "Ron_a": 5.5375, "1off_a": 5.5719, "4on_a": 5.2609}}
+RGP_STEP {"step": 16, "walls": {"1off_a": 5.5008, "1on_a": 5.4719, "4on_a": 5.2252, "Ron_a": 5.4658, "Ron_b": 5.4973, "4on_b": 5.2333, "1on_b": 5.4749, "1off_b": 5.4906}}
+RGP_STEP {"step": 17, "walls": {"1on_a": 5.5008, "Ron_a": 5.4898, "1off_a": 5.518, "4on_a": 5.2009, "4on_b": 5.2281, "1off_b": 5.5115, "Ron_b": 5.4843, "1on_b": 5.4575}}
+RGP_VERDICT {"verdict": "VALID", "P1": "HELD", "P4": "ROUTER_AND_ADAPTERS", "P5": "HELD", "P6": "HELD", "P2": "FALSIFIED", "P3": "REPORTED", "claim": null}

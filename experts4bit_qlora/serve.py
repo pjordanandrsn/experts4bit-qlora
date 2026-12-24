@@ -353,9 +353,10 @@ class Engine:
         4-bit GEMV probe and allocator pools are lazy — without warmup the first request pays)."""
         from transformers import AutoTokenizer
 
-        from .lora import ExpertsLoRA, add_attention_lora
+        from .lora import ExpertsLoRA, add_attention_lora, refuse_expert_adapter_design
         from .loader import load_moe_4bit_streaming
 
+        refuse_expert_adapter_design("the adapter server")   # its registry swaps parameters, and holds neither a map nor a scale
         cfg = self.cfg
         files: Dict[str, Dict[str, torch.Tensor]] = {}
         for name, path in cfg.adapters.items():

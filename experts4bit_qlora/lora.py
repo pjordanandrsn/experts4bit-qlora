@@ -473,7 +473,15 @@ class ExpertsLoRA(nn.Module):
     right after each base projection, in both forwards, as the base's own forward
     does. Those biases are applied on this unfused loop only; every fused, batched
     and offload enabler refuses such a wrapper.
+
+    ``design`` (or ``E4B_EXPERT_ADAPTER``) opts in to another adapter over the same
+    base: :class:`ExpertAdapterDesign`. Not given, nothing below differs.
     """
+
+    #: ``lora_groups[e]``: the adapter slot expert ``e`` uses when a group of experts shares one; None: one adapter each.
+    lora_groups: tuple[int, ...] | None = None
+    #: The opted-in :class:`ExpertAdapterDesign`; None: the shipped adapter.
+    adapter_design: ExpertAdapterDesign | None = None
 
     def __init__(
         self,
@@ -481,7 +489,7 @@ class ExpertsLoRA(nn.Module):
         r: int = 8,
         alpha: int = 16,
         dtype: torch.dtype = torch.float32, init: str | None = None,
-        *, _adapter_free: bool = False,
+        *, design: ExpertAdapterDesign | str | None = None, _adapter_free: bool = False,
     ):
         super().__init__()
         # Before anything else: the wrapper is only faithful for the stock epilogue
@@ -503,8 +511,13 @@ class ExpertsLoRA(nn.Module):
                 "identically zero and `_delegate_to_base()` hands the whole forward to "
                 "the frozen base, and to any accelerator attached to it."
             )
-        self.r, self.lora_init = r, lora_init_name(init)    # the A draw: see LORA_INITS
+        design = expert_adapter_design(design)
+        if design is not None and _adapter_free:
+            raise ValueError(f"an adapter-free expert stack has no adapter to design (the design= argument or {_EXPERT_ADAPTER_ENV})")
+        if design is not None:
+            r, alpha = design.rank_and_alpha(r, alpha)
         self.scaling = alpha / r
+        self.r, self.lora_init = r, lora_init_name(init)    # the A draw: see LORA_INITS
         # None = undecided; see _delegate_to_base(). Invalidated on train()/load.
         self._delegate_ok = None
 
@@ -516,6 +529,15 @@ class ExpertsLoRA(nn.Module):
             return
 
         num_experts = base.num_experts
+        if design is not None:
+            self.adapter_design = design
+            self.lora_groups = design.group_ids(num_experts)
+            # Saved with the adapter ("lora" is in their names): a file is never read under another map or scale.
+            if design.scale is not None:
+                self.register_buffer("lora_scale", torch.tensor(self.scaling, dtype=torch.float32))
+        if self.lora_groups is not None:
+            self.register_buffer("lora_group_of", torch.tensor(self.lora_groups, dtype=torch.int64))
+            num_experts = max(self.lora_groups) + 1   # one adapter per group from here on
         gate_up_out, hidden = base._gate_up_shape  # [2*intermediate (or intermediate), hidden]
         _, intermediate = base._down_shape  # [hidden, intermediate]
 
@@ -527,6 +549,16 @@ class ExpertsLoRA(nn.Module):
         # A ~ small random, B = 0  =>  the initial LoRA delta is exactly zero.
         init_lora_A_(self.gate_up_lora_A, r, self.lora_init)
         init_lora_A_(self.down_lora_A, r, self.lora_init)
+        if design is not None and design.freeze_a:
+            self.gate_up_lora_A.requires_grad_(False)
+            self.down_lora_A.requires_grad_(False)
+
+    def _slot(self, expert_idx):
+        """The adapter slot of an expert: the expert itself, or its group's (:attr:`lora_groups`). A 0-d index tensor is
+        looked up on its own device, with no host read."""
+        if self.lora_groups is None:
+            return expert_idx
+        return self.lora_groups[expert_idx] if isinstance(expert_idx, int) else self.lora_group_of.to(expert_idx.device)[expert_idx]
 
     def _delegate_to_base(self) -> bool:
         """Whether this forward can hand the whole expert computation to ``self.base``.
@@ -589,11 +621,13 @@ class ExpertsLoRA(nn.Module):
         return cached
 
     def _load_from_state_dict(self, *args, **kwargs):
-        if not self.r:
-            state = args[0] if args else kwargs["state_dict"]
-            prefix = args[1] if len(args) > 1 else kwargs.get("prefix", "")
-            if any(prefix + key in state for key in ("gate_up_lora_A", "gate_up_lora_B", "down_lora_A", "down_lora_B")):
-                raise RuntimeError("cannot load expert LoRA into an adapter-free stack")
+        state = args[0] if args else kwargs["state_dict"]
+        prefix = args[1] if len(args) > 1 else kwargs.get("prefix", "")
+        has_lora = any(prefix + key in state for key in ("gate_up_lora_A", "gate_up_lora_B", "down_lora_A", "down_lora_B"))
+        if not self.r and has_lora:
+            raise RuntimeError("cannot load expert LoRA into an adapter-free stack")
+        if has_lora or any(prefix + key in state for key in DESIGN_RECORDS):
+            check_design_records(prefix, state, self)
         # A trained adapter arriving after a delegating forward would otherwise keep the
         # stale "adapter is zero" verdict and silently drop the LoRA. Invalidate on load.
         self._delegate_ok = None
@@ -738,6 +772,7 @@ class ExpertsLoRA(nn.Module):
         for expert_idx in expert_hit:
             top_k_pos, token_idx = torch.where(expert_mask[expert_idx])
             x = hidden_states[token_idx]
+            slot = self._slot(expert_idx)
 
             # Inference 4-bit GEMV for any expert that received exactly one token (only 1-row inputs
             # dispatch to gemv_4bit); otherwise the base's dequantize+recompute path.
@@ -756,7 +791,7 @@ class ExpertsLoRA(nn.Module):
             if gate_up_bias is not None:
                 proj = proj + gate_up_bias[expert_idx]
             if self.r:
-                proj = proj + self._lora(x, self.gate_up_lora_A[expert_idx], self.gate_up_lora_B[expert_idx])
+                proj = proj + self._lora(x, self.gate_up_lora_A[slot], self.gate_up_lora_B[slot])
 
             gated = _epilogue(base, proj)
 
@@ -774,8 +809,8 @@ class ExpertsLoRA(nn.Module):
             if self.r:
                 current_hidden = current_hidden + self._lora(
                     gated,
-                    self.down_lora_A[expert_idx],
-                    self.down_lora_B[expert_idx],
+                    self.down_lora_A[slot],
+                    self.down_lora_B[slot],
                 )
 
             current_hidden = current_hidden * top_k_weights[token_idx, top_k_pos, None]
@@ -812,6 +847,7 @@ class ExpertsLoRA(nn.Module):
 
         for j in range(top_k_index.shape[1]):
             expert_idx = top_k_index[0, j]  # 0-d device tensor: indexes below without a host sync
+            slot = self._slot(expert_idx)
 
             proj = self._base_project(
                 base.gate_up_proj,
@@ -825,7 +861,7 @@ class ExpertsLoRA(nn.Module):
             if gate_up_bias is not None:
                 proj = proj + gate_up_bias[expert_idx]
             if self.r:
-                proj = proj + self._lora(hidden_states, self.gate_up_lora_A[expert_idx], self.gate_up_lora_B[expert_idx])
+                proj = proj + self._lora(hidden_states, self.gate_up_lora_A[slot], self.gate_up_lora_B[slot])
 
             gated = _epilogue(base, proj)
 
@@ -841,7 +877,7 @@ class ExpertsLoRA(nn.Module):
             if down_bias is not None:
                 current_hidden = current_hidden + down_bias[expert_idx]
             if self.r:
-                current_hidden = current_hidden + self._lora(gated, self.down_lora_A[expert_idx], self.down_lora_B[expert_idx])
+                current_hidden = current_hidden + self._lora(gated, self.down_lora_A[slot], self.down_lora_B[slot])
 
             final_hidden_states += (current_hidden * top_k_weights[0, j]).to(final_hidden_states.dtype)
 
@@ -880,6 +916,141 @@ def init_lora_A_(a: torch.Tensor, r: int, init: str) -> torch.Tensor:
     if init == "fanin_normal":
         return nn.init.normal_(a, std=(3 * d_in) ** -0.5)
     raise ValueError(f"LoRA init {init!r} is not one of {LORA_INITS}")
+
+
+_EXPERT_ADAPTER_ENV = "E4B_EXPERT_ADAPTER"
+
+
+@dataclass(frozen=True)
+class ExpertAdapterDesign:
+    """An opt-in design for the EXPERT adapter (e4b#2242): a measurement switch, off by default. Attention adapters never
+    read it. Given as ``ExpertsLoRA(design=...)`` or, for a loaded model, ``E4B_EXPERT_ADAPTER="groups=16,r=32,scale=0.25"``.
+
+    * ``groups``: experts of a group share one ``A`` and one ``B``. An int is that many equal blocks of consecutive experts;
+      a sequence (argument only) names each expert's group. The routing, the base weights and the experts' outputs are
+      untouched: expert ``e`` still computes ``W_e x + scale * B_g A_g x`` with ``g`` its group.
+    * ``r``: the expert adapters' rank, apart from the attention adapters'. It needs ``scale``: ``alpha / r`` would not say
+      which rank it means.
+    * ``scale``: the expert adapters' multiplier, in place of the caller's ``alpha / r``.
+    * ``freeze_a``: ``A`` stays as drawn and only ``B`` trains (LoRA-FA).
+
+    A map and a scale change what the saved tensors mean, not their names, so they are saved beside them
+    (:data:`DESIGN_RECORDS`) and a file is refused under any other."""
+
+    r: int | None = None
+    groups: int | tuple[int, ...] | None = None
+    scale: float | None = None
+    freeze_a: bool = False
+
+    def __post_init__(self):
+        if self.groups is not None and not isinstance(self.groups, int):
+            object.__setattr__(self, "groups", tuple(self.groups))
+        ints = [("r", self.r)] + ([("groups", self.groups)] if not isinstance(self.groups, tuple) else [])
+        for name, v in ints:
+            if v is not None and (type(v) is not int or v < 1):
+                raise ValueError(f"expert adapter design: {name}={v!r} is not a whole number >= 1")
+        if self.scale is not None:
+            if isinstance(self.scale, bool) or not isinstance(self.scale, (int, float)) or not 0 < self.scale < float("inf"):
+                raise ValueError(f"expert adapter design: scale={self.scale!r} is not a positive number")
+            object.__setattr__(self, "scale", float(self.scale))
+        if type(self.freeze_a) is not bool:
+            raise ValueError(f"expert adapter design: freeze_a={self.freeze_a!r} is not a bool")
+        if self.r is not None and self.scale is None:
+            raise ValueError(f"expert adapter design: r={self.r} needs scale= beside it (alpha / r would not say which rank)")
+        if (self.r, self.groups, self.scale, self.freeze_a) == (None, None, None, False):
+            raise ValueError("expert adapter design: it asks for nothing; leave it out for the shipped adapter")
+
+    def rank_and_alpha(self, r: int, alpha: float) -> tuple[int, float]:
+        """The expert adapters' own rank and alpha, whose ratio is ``scale``; the caller's where the design sets neither."""
+        r = self.r or r
+        return r, alpha if self.scale is None else self.scale * r
+
+    def group_ids(self, num_experts: int) -> tuple[int, ...] | None:
+        """Each expert's group, ``num_experts`` long; None when no groups were asked for."""
+        if self.groups is None:
+            return None
+        if isinstance(self.groups, int):
+            if num_experts % self.groups:
+                raise ValueError(f"expert adapter design: groups={self.groups} does not divide {num_experts} experts")
+            return tuple(e // (num_experts // self.groups) for e in range(num_experts))
+        ids = self.groups
+        if len(ids) != num_experts:
+            raise ValueError(f"expert adapter design: the group map names {len(ids)} experts, the stack has {num_experts}")
+        if any(type(g) is not int for g in ids) or set(ids) != set(range(max(ids) + 1)):
+            raise ValueError("expert adapter design: group ids are whole numbers 0..G-1 with none unused")
+        return ids
+
+
+def expert_adapter_design(design: ExpertAdapterDesign | str | None = None) -> ExpertAdapterDesign | None:
+    """``design``, or ``E4B_EXPERT_ADAPTER`` when it is None: a design, or its ``key=value,...`` text. Unset or empty is None,
+    the shipped adapter. An unknown key, a repeated key or a value that does not parse raises."""
+    if isinstance(design, ExpertAdapterDesign):
+        return design
+    text = design if design is not None else os.environ.get(_EXPERT_ADAPTER_ENV, "")
+    if not text.strip():
+        return None
+    parse = {"r": int, "groups": int, "scale": float, "freeze_a": {"0": False, "1": True}.__getitem__}
+    kw = {}
+    for item in text.split(","):
+        key, eq, value = (s.strip() for s in item.partition("="))
+        if key not in parse or not eq or key in kw:
+            raise ValueError(f"expert adapter design {text!r}: {item.strip()!r} is not one new key=value of {tuple(parse)} "
+                             f"(the design= argument or {_EXPERT_ADAPTER_ENV})")
+        try:
+            kw[key] = parse[key](value)
+        except (KeyError, ValueError):
+            raise ValueError(f"expert adapter design {text!r}: {key} cannot be {value!r}") from None
+    return ExpertAdapterDesign(**kw)
+
+
+def refuse_expert_adapter_design(entry: str, mod=None, *, only_groups: bool = False) -> None:
+    """Raise when ``mod`` (or, without one, ``E4B_EXPERT_ADAPTER``) asks for a design ``entry`` cannot honour, by name.
+    ``only_groups``: ``entry`` reads the adapters by expert id, so only a shared one is out of its reach."""
+    design = expert_adapter_design() if mod is None else getattr(mod, "adapter_design", None)
+    if design is None or (only_groups and design.groups is None):
+        return
+    raise ValueError(f"{entry} does not support this expert adapter design ({design}): "
+                     + ("it reads one adapter per expert. " if only_groups else "its records hold one r and alpha for every adapter. ")
+                     + f"Unset {_EXPERT_ADAPTER_ENV}; the reference loop, enable_fast_train and enable_fast run one.")
+
+
+#: What a design writes beside an :class:`ExpertsLoRA`'s adapters: the expert-to-group map and the scale, each only when set.
+DESIGN_RECORDS = ("lora_group_of", "lora_scale")
+
+
+def check_design_records(prefix: str, state, mod) -> None:
+    """Refuse an adapter file whose expert-to-group map or saved scale is not this module's. A file without one was trained
+    with one adapter per expert, or at ``alpha / r``."""
+    # The module's scale is compared in the file's dtype: a cast of the model rounds its buffer, never ``mod.scaling``.
+    saved, held = state.get(prefix + "lora_scale"), mod.scaling if hasattr(mod, "lora_scale") else None
+    if (saved is None) != (held is None) or (saved is not None and float(saved) != float(torch.tensor(held, dtype=saved.dtype))):
+        def told(s):
+            return "no scale of its own (alpha / r)" if s is None else f"scale {float(s):g}"
+        raise RuntimeError(f"{prefix or 'ExpertsLoRA'}: the adapter file holds {told(saved)}, this model {told(held)}; "
+                           f"load it under the {_EXPERT_ADAPTER_ENV} it was trained with")
+    saved, groups = state.get(prefix + "lora_group_of"), mod.lora_groups
+    have = None if saved is None else tuple(int(g) for g in saved.tolist())
+    if have != groups:
+        def say(g):
+            return "one adapter per expert" if g is None else f"{max(g) + 1} groups over {len(g)} experts"
+        raise RuntimeError(f"{prefix or 'ExpertsLoRA'}: the adapter file holds {say(have)}, this model {say(groups)}"
+                           + (", in another map" if have and groups and say(have) == say(groups) else "")
+                           + f"; load it under the {_EXPERT_ADAPTER_ENV} it was trained with")
+
+
+def group_runs(sizes, expert_ids, groups) -> tuple[list[int], list[int]]:
+    """``(sizes, slots)`` for grouped rows whose neighbouring experts share an adapter: each run of consecutive experts of one
+    group becomes one entry. The rows, and their order, are the caller's."""
+    out_sizes: list[int] = []
+    out_slots: list[int] = []
+    for n, e in zip(sizes, expert_ids):
+        g = groups[e]
+        if out_slots and out_slots[-1] == g:
+            out_sizes[-1] += n
+        else:
+            out_sizes.append(n)
+            out_slots.append(g)
+    return out_sizes, out_slots
 
 
 class LoRALinear(nn.Module):
@@ -981,11 +1152,13 @@ def _attention_projection_names(mod, *, exact_linear: bool) -> list[str] | None:
 
 def trainable_lora_param_ids(model) -> tuple[set[int], set[int]]:
     """``(expert_adapter_ids, attention_adapter_ids)``: ``id()`` of every LoRA tensor owned by an :class:`ExpertsLoRA` and by a
-    :class:`LoRALinear`. Structural -- which module owns the tensor, never what its parameter path is called."""
+    :class:`LoRALinear`. Structural -- which module owns the tensor, never what its parameter path is called. An expert ``A``
+    that its design freezes (``freeze_a``) is not trainable and is left out."""
     experts, attn = set(), set()
     for m in model.modules():
         if isinstance(m, ExpertsLoRA):
-            experts |= {id(p) for n, p in m.named_parameters(recurse=False) if "lora" in n}
+            fixed = ("gate_up_lora_A", "down_lora_A") if m.adapter_design is not None and m.adapter_design.freeze_a else ()
+            experts |= {id(p) for n, p in m.named_parameters(recurse=False) if "lora" in n and n not in fixed}
         elif isinstance(m, LoRALinear):
             attn |= {id(m.lora_A), id(m.lora_B)}
     return experts, attn
