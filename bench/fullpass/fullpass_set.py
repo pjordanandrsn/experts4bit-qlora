@@ -234,10 +234,12 @@ def score_row(item, text):
     return {"id": item["id"], "ok": ok, "why": why, "form": D._body(text, D.API_STARTS)[1]}
 
 
-def answered(one, doc, part, name):
-    """The rows of one pass, after a look at which prompts it answered. ``part`` is where the set file names them. ``one`` holds ``rows``
-    and ``prompts_sha256``: the digest of the token ids the program really gave the model, in the frozen order of the items."""
+def answered(one, doc, part, name, adapter):
+    """The rows of one pass, after a look at which prompts it answered and with which adapter. ``part`` is where the set file names the
+    prompts. ``one`` holds ``rows``; ``prompts_sha256``, the digest of the token ids the program really gave the model, in the frozen
+    order of the items; and ``adapter``, the digest of the adapter file it had loaded, or None for the untrained model."""
     require(isinstance(one, dict) and one.get("prompts_sha256") == doc[part]["prompts_sha256"], f"{name}: not a pass over the {doc[part].get('form', 'raw')} prompts")
+    require("adapter" in one and one["adapter"] == adapter, f"{name}: answered with another adapter")
     return one.get("rows")
 
 
@@ -283,16 +285,19 @@ def limits(half):
     return {"equal_sides_miss": 2 * below(-BAR), "3_points_apart_pass": below(BAR - 3) - below(-BAR - 3)} if half else None
 
 
-def reading(a, b, raw, chat, doc, names):
-    """The registered rule for two trained sides, over four passes (see ``answered``). ``raw`` and ``chat`` are the untrained model's in
-    the two prompt forms. The difference and its interval come first, then the bar. A miss is called a difference only when the interval
+def reading(a, b, raw, chat, doc, sides):
+    """The registered rule for two trained sides, over four passes (see ``answered``). ``sides`` names them with their adapters'
+    digests, in the order of ``a`` and ``b``. ``raw`` and ``chat`` are the untrained model's in the two prompt forms. The difference and its interval come first, then the bar. A miss is called a difference only when the interval
     leaves out zero, and a pass is never called equal. The gain is judged on the prompt both sides trained on; the chat form is shown.
 
-    ``as_good``: a side is useful and not more than the bar behind the other one. A side that took less time may say so in any case; "to
-    an adapter as good" is allowed only here. ``format_share``: how much of a side's gain the untrained model gets from the chat form alone."""
+    ``not_behind``: a side gained enough and scored no more than the bar below the other one on these items. It does not mean as good. A
+    side that took less time may say so in any case; only the words about its score need this. ``format_share``: how much of a side's gain
+    the untrained model gets from the chat form alone, and None without a gain. It can be below 0 or above 1."""
+    names = tuple(sides)
+    require(len(set(sides.values()) - {None}) == len(sides) == 2, "two sides need two adapters")
     require(doc["template"]["form"] == "raw" and doc["untrained_also"]["form"] == "chat", "the rule is for sides trained on the raw prompt")
-    a, b = (answered(p, doc, "held", name) for p, name in zip((a, b), names, strict=True))
-    raw, chat = answered(raw, doc, "held", "untrained"), answered(chat, doc, "untrained_also", "untrained, chat form")
+    a, b = (answered(p, doc, "held", name, sides[name]) for p, name in zip((a, b), names, strict=True))
+    raw, chat = answered(raw, doc, "held", "untrained", None), answered(chat, doc, "untrained_also", "untrained, chat form", None)
     both = compare(a, b, doc, names)
     lead = both[f"only_{names[0]}"] - both[f"only_{names[1]}"]                             # in whole items, so that a tie is a tie
     n = both["items"]
@@ -308,7 +313,7 @@ def reading(a, b, raw, chat, doc, names):
                                                                else ", and not shown to be a difference: the interval holds zero.")) +
             " The interval covers these test items, not a second training run.")
     return {"sides": both, "within_bar": within, "limits": limits(both["half_width"]), "gains": gains, "useful": useful,
-            "as_good": {name: useful[name] and 100 * ahead >= -BAR * n for name, ahead in zip(names, (lead, -lead), strict=True)},
+            "not_behind": {name: useful[name] and 100 * ahead >= -BAR * n for name, ahead in zip(names, (lead, -lead), strict=True)},
             "format_share": share, "mostly_format": {name: v is not None and v > 0.5 for name, v in share.items()}, "text": text}
 
 

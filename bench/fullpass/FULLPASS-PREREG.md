@@ -14,7 +14,7 @@ TC1 amendment 85 compares the same two commits over 60 steps. This plan starts o
 
 Commits, versions, torch, loops, optimizer, rank and starting values are those of amendment 85 in `bench/tc1/TC1-PREREG.md`, which lands before this plan. Each side keeps its own default adapter precision.
 
-**Training and answering share one environment on both sides.** The same library decodes one attention weight differently from one torch build to another (`bench/hbd/RESULTS-hbd.md`), so a second environment could change the base weights.
+**Training and answering share one environment on both sides.** The same library quantizes one attention weight differently from one torch build to another (`bench/hbd/RESULTS-hbd.md`), so a second environment could change the base weights.
 
 | | Unsloth `551bc0af` | e4b `6923073f` |
 |---|---|---|
@@ -42,14 +42,15 @@ What differs from amendment 85, on both sides alike:
 - **Why one program:** both adapters then sit on the same base weights and run through the same kernels, so a gap in answers comes from the two adapters and not from two base models or two decoders. With one run a side, chance in training is part of that gap.
 - **Why it could still be unfair:** our adapter was trained on these kernels and Unsloth's was not. The test in each library's own loader, below, is there to show that.
 - **Adapters go in unrounded.** After its save, each training process writes its adapter once more in one common form (`bench/hp1/hp1_lib.py`, `export_canonical`), in fp32, which holds bf16 values exactly. The program keeps both in fp32.
-- **Batches of 32, at most 320 new tokens,** in the frozen batches. An answer stops early once a complete list of calls has been read, for every side alike. Text after that point is never seen.
+- **Batches of 32, at most 320 new tokens,** in the frozen batches. An answer stops early once a complete list of calls has been read, for every side alike. Text after that point is never seen. (The set file says that the score "can't change" by then. That is not quite so, and this sentence is the right one.)
 
 ### The test in each library's own loader
 
 Each side loads its *saved* adapter in a new process of its own library and answers the **first 32 calibration rows** in their frozen order, as one batch. No test item is used.
 
 - **Unsloth:** `FastLanguageModel.from_pretrained` on the saved folder. The folder names the base by its local path, because a hub name would load another, already quantized copy.
-- **e4b:** the package's own calls, in the order training made them: the 4-bit load, attention to 4 bits, the compressed scale values, attention adapters in fp32, then the saved file. Its one-call `load_for_inference` is not used, because it keeps attention in bf16 and this adapter was trained on 4-bit attention.
+- **e4b:** the package's own calls, in training's order: the 4-bit load, attention to 4 bits, attention adapters in fp32, `enable_fast_train(dgrad=True)`, which also compresses the scale values and has to take all 48 expert stacks, then the saved file.
+- **That is not today's one-call path.** A user of `load_for_inference` gets attention in bf16, and this adapter was trained on 4-bit attention. The results page says so.
 - **Both answer with the common program's decoder settings:** SAPI's `complete`, greedy, the same end tokens, the same early stop and at most 320 new tokens.
 
 The common program answers the same 32 rows twice with each adapter: as one batch of 32, and in batches of 8.
@@ -70,7 +71,7 @@ What the rule does, if rows flip independently and the common program's own two 
 | 10% | 40% |
 | 20% | 91% |
 
-So a real change of 10% passes more often than not. Each library also takes the loss on all 64 calibration rows, and the page prints it beside the common program's. That can show a shift of about 0.01 and nothing smaller, and it decides nothing.
+So a real change of 10% passes more often than not. Each library also takes the loss on all 64 calibration rows, and the page prints it beside the common program's. By the scatter between loaders in `bench/hp2/RESULTS-HP2.md`, about 0.03 a row, that can show a shift of roughly 0.01 and nothing smaller. It decides nothing.
 
 ## Order on the box
 
@@ -89,17 +90,17 @@ Steps 5 and 6 are one process.
 
 - **Cold start** means a new process with empty kernel caches. The model's files are already in memory, so neither side waits for the disk.
 - Our own checks run after the save. Setting the matched starting values has to happen before step 1. It is timed, taken out on both sides, and the page gives the figure with it as well.
-- **One run a side.** The ratio has no interval. A gap under 5% of the slower side's time is not called one.
+- **One run a side.** The ratio has no interval. A gap under 5% of the slower side's time is not called one. The 5% is a line for saying it, not a measured spread, and the page says both things together.
 - **Any larger gap is stated, whichever side it favours and whatever the quality reading says:** this side took so much less time to a saved adapter.
-- **"To an adapter as good" is allowed only with the quality reading.** The faster side must gain at least 5 points over the untrained model on the raw prompt, and must not be more than 2 points behind the other side. The same sentence gives its gain over the chat form.
+- **One addition needs the quality reading:** "to an adapter that scored no more than 2 points lower on these items", or that scored higher. The faster side must also gain at least 5 points over the untrained model on the raw prompt. The interval and the gain over the chat form stand in the same sentence. It never says "as good".
 
 ## Quality
 
-The rule is code: `reading()` in `fullpass_set.py`, joined by item id.
+The rule is code: `reading()` in `fullpass_set.py`, joined by item id. It is printed only when every check below allows it.
 
 1. First the difference between the sides in points, with its 95% interval. The wider of two intervals counts: per item, and per group of items that share a function.
 2. Then the 2-point bar. If 15% of the pairs disagree, the interval is about 2.65 points either way. Two equal sides would then miss the bar about 14% of the time, and two sides 3 points apart would pass it about 23% of the time. So **a pass is never called equal**, and a miss is called a difference only when the interval leaves out zero. The interval covers these test items, not a second training run, and the reading says so.
-3. Each side's gain over the untrained model on the raw prompt, with the gain over the chat form beside it.
+3. Each side's gain over the untrained model on the raw prompt, with the gain over the chat form beside it. If the chat form alone gives more than half of the raw gain (`mostly_format`), the page opens with that.
 4. The difference once more without the five test items that a reader judged close to used questions. It decides nothing.
 
 ## What must hold
@@ -113,9 +114,9 @@ The rule is code: `reading()` in `fullpass_set.py`, joined by item id.
 | **one base:** the digest over every frozen weight, as each library decodes it, is the same after e4b's training, after Unsloth's, and in the common program | no quality reading |
 | the saved file, the common form and what the program loaded hold the same adapter values | no quality reading |
 | both sides pass the test in their own loader | quality UNRESOLVED, times stand |
-| each pass has each of its ids exactly once, in the registered batches | that pass is not read |
+| each pass has each of its ids exactly once, in the registered batches, and names the adapter file it loaded by its digest, or none | that pass is not read |
 
-- **Nobody has yet compared the whole base of these commits.** At older versions both libraries decoded the same bytes on a 2-layer cut of this model, within one torch build (`bench/hbd/RESULTS-hbd.md`). Amendment 80 found the same bytes in the three weights it compared on the full model.
+- **Nobody has yet compared the whole base of these commits.** At older versions both libraries decoded the same bytes on cuts of 2, 4 and 8 layers of this model, within one torch build (`bench/hbd/RESULTS-hbd.md`). Amendment 80 found the same bytes in the three weights it compared on the full model.
 - **Unsloth's own state is reported and not judged:** layers kept, its cache's counts, whether its graphs switched on. In 60 steps they can't, in 375 they may. Amendment 85's launch formulas don't hold here, because 477 of the 1,500 micro-batches are longer than 1,024 positions, and none are registered in their place.
 
 ## Predictions
@@ -140,8 +141,8 @@ One results page, whichever way it falls, and a loss for e4b comes first in it. 
 
 ## The later pair from a 12 GB card
 
-Two adapters trained on an RTX 3060 are answered later by the same program and set, on another RTX 5090, under their own plan. Three rules are fixed here, before either box runs:
+Two adapters trained on an RTX 3060 are answered later by the same program and set, on another RTX 5090, under their own plan. These rules are fixed here, before either box runs:
 
-- **The base weights' digests are compared between the two cards.** If they differ, that pair gets no quality reading.
+- **The base weights are compared twice, by their digests.** If the 3060's training base differs from the base that answers for it on the later RTX 5090, that pair gets no quality reading. If this box's base differs from the later one, this box's untrained scores are not reused there.
 - **The untrained model answers one batch again:** the first 32 test items of the frozen chat batches, in one batch. On the raw prompt it is mostly wrong, so its scores could hardly change there.
-- **If more than 2 of the 32 change score, this box's untrained scores are not reused there,** and that page says so. The number of changed texts is printed beside it. This catches a gross difference only: with 10% of all items really changed it would still pass about 37% of the time.
+- **If more than 2 of the 32 change score, this box's untrained scores are not reused there either,** and that page says so. The number of changed texts is printed beside it. This catches a gross difference only: with 10% of all items really changed it would still pass about 37% of the time.

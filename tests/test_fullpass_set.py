@@ -345,10 +345,17 @@ def ruled(n=100, groups=None):
             "untrained_also": {"form": "chat", "prompts_sha256": "chat"}}
 
 
-def read(doc, ours, theirs, raw, chat, names=("e4b", "other")):
-    """The four passes as the answering program hands them over: the rows, and which prompts they answer."""
-    passes = [{"prompts_sha256": form, "rows": rows_for(doc, right)} for form, right in (("raw", ours), ("raw", theirs), ("raw", raw), ("chat", chat))]
-    return F.reading(*passes, doc, names)
+SIDES = {"e4b": "sha-1", "other": "sha-2"}
+
+
+def four(doc, ours, theirs, raw, chat, sides=SIDES):
+    """The four passes as the answering program hands them over: the rows, which prompts they answer, and which adapter gave them."""
+    return [{"prompts_sha256": form, "adapter": adapter, "rows": rows_for(doc, right)}
+            for form, adapter, right in zip(("raw", "raw", "raw", "chat"), (*sides.values(), None, None), (ours, theirs, raw, chat), strict=True)]
+
+
+def read(doc, ours, theirs, raw, chat, sides=SIDES):
+    return F.reading(*four(doc, ours, theirs, raw, chat, sides), doc, sides)
 
 
 COVERS = " The interval covers these test items, not a second training run."
@@ -376,16 +383,16 @@ def test_a_pass_whose_interval_leaves_out_zero_says_so_and_is_still_not_equal():
 
 
 @pytest.mark.parametrize("ours, theirs, e4b, other", [(720, 700, True, True), (721, 700, True, False), (700, 721, False, True), (60, 700, False, True), (700, 99, True, False)])
-def test_a_side_may_say_as_good_when_it_is_useful_and_not_behind_the_bar(ours, theirs, e4b, other):
-    """The better side keeps its words however far ahead it is, and the rule is the same for both."""
+def test_a_side_is_not_behind_when_it_is_useful_and_within_the_bar_or_ahead(ours, theirs, e4b, other):
+    """The better side keeps its words however far ahead it is, and the rule is the same for both. ``not_behind`` never says "as good"."""
     got = read(ruled(1000), ours, theirs, 50, 700)
-    assert got["as_good"] == {"e4b": e4b, "other": other} and got["within_bar"] is (abs(ours - theirs) <= 20)
+    assert got["not_behind"] == {"e4b": e4b, "other": other} and got["within_bar"] is (abs(ours - theirs) <= 20)
 
 
 def test_the_gain_is_judged_on_the_raw_prompt_and_shown_against_both_forms():
     doc = ruled()
     got = read(doc, 70, 69, 65, 72)
-    assert got["useful"] == {"e4b": True, "other": False} == got["as_good"] and got["within_bar"]                   # 5 points and 4
+    assert got["useful"] == {"e4b": True, "other": False} == got["not_behind"] and got["within_bar"]                   # 5 points and 4
     assert [round(got["gains"]["e4b"][k]["difference"]) for k in ("over_raw", "over_chat")] == [5, -2]
     with pytest.raises(F.Refused, match="raw prompt"):
         read({**doc, "template": {"form": "chat"}}, 1, 1, 1, 1)
@@ -397,21 +404,37 @@ def test_how_much_of_the_gain_the_chat_form_alone_gives(ours, raw, chat, share):
     assert got["format_share"]["e4b"] == (share if share is None else pytest.approx(share)) and got["mostly_format"]["e4b"] is (share is not None and share > 0.5)
 
 
-@pytest.mark.parametrize("names", [("e4b", "e4b"), ("items", "e4b"), ("e4b", "difference"), ("without_close", "e4b"), ("e4b", "only_e4b")])
+@pytest.mark.parametrize("names", [("items", "e4b"), ("e4b", "difference"), ("without_close", "e4b"), ("e4b", "only_e4b")])
 def test_side_names_that_would_overwrite_a_result_are_refused(names):
     with pytest.raises(F.Refused, match="names"):
-        read(ruled(), 70, 53, 5, 60, names)
+        read(ruled(), 70, 53, 5, 60, dict(zip(names, ("sha-1", "sha-2"), strict=True)))
 
 
 def test_a_pass_over_the_other_prompts_or_a_missing_one_is_refused():
     doc = ruled()
-    p = [{"prompts_sha256": form, "rows": rows_for(doc, n)} for form, n in (("raw", 70), ("raw", 69), ("raw", 5), ("chat", 60))]
-    names = ("e4b", "other")
-    assert F.reading(*p, doc, names)["within_bar"]
-    for wrong in ([p[0], p[1], p[3], p[2]], [p[3], p[1], p[2], p[3]], [p[0], p[1], p[2], None], [None, *p[1:]], [p[0], rows_for(doc, 69), p[2], p[3]],
+    p = four(doc, 70, 69, 5, 60)
+    assert F.reading(*p, doc, SIDES)["within_bar"]
+    swapped = {**p[2], "prompts_sha256": "chat"}, {**p[3], "prompts_sha256": "raw"}
+    for wrong in ([p[0], p[1], p[3], p[2]], [p[0], p[1], *swapped], [p[0], p[1], p[2], None], [None, *p[1:]], [p[0], rows_for(doc, 69), p[2], p[3]],
                   [p[0], p[1], p[2], {**p[3], "rows": None}]):
         with pytest.raises(F.Refused):
-            F.reading(*wrong, doc, names)
+            F.reading(*wrong, doc, SIDES)
+
+
+@pytest.mark.parametrize("order", [(1, 0, 2, 3), (2, 1, 0, 3), (0, 2, 1, 3), (0, 0, 2, 3)])
+def test_a_pass_with_another_sides_adapter_is_refused(order):
+    """All of these answer the prompts they should. Only the adapter's digest tells them apart."""
+    doc = ruled()
+    p = four(doc, 70, 69, 5, 60)
+    with pytest.raises(F.Refused, match="adapter"):
+        F.reading(*(p[k] for k in order), doc, SIDES)
+
+
+@pytest.mark.parametrize("sides", [{"e4b": "sha-1", "other": "sha-1"}, {"e4b": "sha-1", "other": None}, {"e4b": "sha-1"}])
+def test_two_sides_need_two_adapters(sides):
+    doc = ruled()
+    with pytest.raises(F.Refused, match="two adapters"):
+        F.reading(*four(doc, 70, 69, 5, 60), doc, sides)
 
 
 def test_the_bars_limits_are_those_of_the_plan():
