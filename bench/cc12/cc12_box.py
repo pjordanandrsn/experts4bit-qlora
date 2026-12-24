@@ -194,7 +194,6 @@ def arm(args):
     cfg, table = R.ARMS[name], frozen()
     env = environment(name, args.work)
     os.environ.update(env)                                            # before the import: the trainer reads its settings there
-    import nf4_qlora
     import torch
     from p146_box import host_snapshot, host_window, psi_source
 
@@ -258,9 +257,9 @@ def arm(args):
     def step_end(self, extra=None):
         real_end(self, extra)
         row, stream = self.steps[-1], state["stream"]
-        copies, padding = [c[4] for c in off._stats().copies], nf4_qlora.LORA_PAD_WASTE["max"]
+        copies, kernel = [c[4] for c in off._stats().copies], sys.modules["nf4_qlora"].LORA_PAD_WASTE       # the trainer imported it
+        padding, kernel["max"] = kernel["max"], 0.0
         off.reset_offload_stats()
-        nf4_qlora.LORA_PAD_WASTE["max"] = 0.0
         emit("step", i=state["n"], of=stream.last, epoch=state["epoch"], began=state["began"], wall_s=row["step_wall_ms"] / 1e3, loss=row["loss"],
              micro_batches=stream.shapes, tokens=stream.tokens, answer_tokens=stream.answers, budget=stream.budget,
              copies={p: copies.count(p) for p in sorted(set(copies))}, losses=dict(state["losses"]()), padding=padding, **memory())
