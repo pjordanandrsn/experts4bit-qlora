@@ -550,7 +550,7 @@ def test_the_conditions_under_the_figures_are_exactly_these(run):
         "The kernel counts prove Unsloth's fast path on the profiled steps, not on every step.",
         f"Both sides ran on torch {K.TORCH}. Our older rows ran on 2.12.1, so a change from them is not all Unsloth's.",
         "Unsloth can run its layers as recorded CUDA graphs. It did not here. By its own rule, as we read it, a run with these rows needs about 110 steps or more before they can pay, and this one "
-        "has 60. A longer run may be faster.",
+        "has 60. They may switch on in a full pass over a few thousand rows, which this run doesn't test.",
         "Unsloth's trainer spends free memory on speed. After step 10, in its first timed draw, it kept the activations of 21.8 of 48 layers a micro-batch on average, and its cache served 90% of the "
         "decoded weights it was asked for.",
         "This is no test of Unsloth's automatic offloading: the model fits on this card, and nothing asked for it.",

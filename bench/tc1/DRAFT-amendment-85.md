@@ -87,7 +87,7 @@ How far each feature then goes is Unsloth's own decision, so it is reported and 
 
 - **Kept layers.** It lets as many layers as fit in free memory keep their activations.
 - **The cache of decoded weights** gets what memory is left, which may be none. A cache that serves nothing is a healthy run.
-- **Recorded CUDA graphs can't switch on in this run.** Unsloth weighs what they save in the steps that are left against the cost of recording them. By its own rule, as we read it, a run with these rows needs about 110 steps at the very least, and this one has 60. If graphs help in a longer run, this run doesn't show it. The page says so.
+- **Recorded CUDA graphs can't switch on in this run.** Unsloth weighs what they save in the steps that are left against the cost of recording them. By its own rule, as we read it, a run with these rows needs about 110 steps at the very least, and this one has 60. They may switch on in a full pass over a few thousand rows, which this run doesn't test. The page says so.
 
 ## Unsloth's kernel launches
 

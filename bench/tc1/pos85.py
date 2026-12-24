@@ -790,7 +790,7 @@ def conditions(res):
            "Unsloth can run its layers as recorded CUDA graphs. " + {
                "on": "It ran them in every draw here.",
                "off": f"It did not here. By its own rule, as we read it, a run with these rows needs about {GRAPH_STEPS} steps or more before they can pay, and this one has {STEPS}. "
-                      "A longer run may be faster."}.get(res["graphs"], "Its draws here were not in one state."),
+                      "They may switch on in a full pass over a few thousand rows, which this run doesn't test."}.get(res["graphs"], "Its draws here were not in one state."),
            f"Unsloth's trainer spends free memory on speed. After step {STEADY}, in its first timed draw, it kept the activations of {_f(kept_mean, 1)} of {first[UNSLOTH].get('n_layers')} layers a "
            f"micro-batch on average, and its cache served {'an unread share' if served is None else f'{served:.0%}'} of the decoded weights it was asked for.",
            "This is no test of Unsloth's automatic offloading: the model fits on this card, and nothing asked for it.",
