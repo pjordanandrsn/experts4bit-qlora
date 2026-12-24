@@ -69,7 +69,7 @@ Both sides are the head of their main branch on 24 December 2026, read at 19:07Z
 | `torch`, with Unsloth's extra `cu130-torch2141` | 2.14.1+cu130 | OPEN |
 | `bitsandbytes`, `peft`, `accelerate`, `transformers`, `trl`, `triton`, `datasets`, `torchao` | 0.51.0, 0.22.0, 1.16.0, 5.18.0, 1.20.0, 3.8.0, 4.8.5, 0.18.0 | OPEN |
 
-- **A version proves nothing here.** Each commit still carries the version of the release before it, or of the one to come. So `source_proof.py` asks git for the commit's file list and compares every installed file with it, before any arm. All four commits stand in every receipt.
+- **A version proves nothing here.** Each commit still carries the version of the release before it, or of the one to come. So `source_proof.py` asks git for the commit's file list and compares every installed file with it, before any arm. Only what a build writes and python can't run, such as a bundled web page, is counted instead. All four commits stand in every receipt.
 - **The package under test is e4b's tree `c161040fff18edcb67432476d5b610216771c160`**, the package at that commit. The results page lists the package changes since then.
 - **torch 2.14.1 on both sides** is what Unsloth's install line picks when no torch is named. TC1's older rows ran on 2.12.1, so a change from them is not all Unsloth's. None of e4b's published readings is on 2.14.1.
 - If either side does not run on it, the box ends without a reading. There is no return to 2.12.1.
