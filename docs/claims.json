@@ -5131,7 +5131,7 @@
     {
       "id": "e4b.train.h2h.unsloth.qwen3.5090.2026-09-19.e4b-internal-parity",
       "value": 0.0014,
-      "unit": "|delta final held-out loss| fused_attn4 vs reference_attn4 (band 0.05; median per-step |delta| 0.00142)",
+      "unit": "|delta final training loss| fused_attn4 vs reference_attn4 (band 0.05; median per-step |delta| 0.00142)",
       "model": "Qwen/Qwen3-30B-A3B @ ad44e777bcd1",
       "claim": "e4b's fused training path against e4b's OWN dense reference on the same box and tokens: 0.00140 nats final, median per-step 0.00142, against tp1's 0.05 band -- PASS. The fused path is x9.31 faster than that reference. This control gates the position above: it was the registered condition (P46 amendment 2, A3) that would have stopped the release had any family failed it.",
       "package": "experts4bit-qlora",
@@ -5283,7 +5283,7 @@
     {
       "id": "e4b.train.h2h.unsloth.granite.5090.2026-09-19.e4b-internal-parity",
       "value": 0.00063,
-      "unit": "|delta final held-out loss| fused_attn4 vs reference_attn4 (band 0.05)",
+      "unit": "|delta final training loss| fused_attn4 vs reference_attn4 (band 0.05)",
       "model": "ibm-granite/granite-3.1-3b-a800m-instruct @ a02780686e08",
       "claim": "e4b's fused training path against its own dense reference on granite, same box and tokens: 0.00063 nats final against tp1's 0.05 band -- PASS, with the fused path x7.86 faster per step. Registered as A3 in P46 amendment 2: a refused parity on any family would have stopped the release.",
       "package": "experts4bit-qlora",
@@ -5382,7 +5382,7 @@
     {
       "id": "e4b.train.h2h.unsloth.olmoe.5090.2026-09-19.e4b-internal-parity",
       "value": 0.00203,
-      "unit": "|delta final held-out loss| fused_attn4 vs reference_attn4 (band 0.05)",
+      "unit": "|delta final training loss| fused_attn4 vs reference_attn4 (band 0.05)",
       "model": "allenai/OLMoE-1B-7B-0924-Instruct @ 7f1c97f440f0",
       "claim": "e4b's fused training path against its own dense reference on olmoe, same box and tokens: 0.00203 nats final against tp1's 0.05 band -- PASS, with the fused path x10.67 faster per step. Registered as A3 in P46 amendment 2: a refused parity on any family would have stopped the release.",
       "package": "experts4bit-qlora",
@@ -5556,7 +5556,7 @@
     {
       "id": "e4b.train.h2h.unsloth.qwen3_5.5090.2026-09-19.e4b-internal-parity",
       "value": 0.00159,
-      "unit": "|delta final held-out loss| fused_attn4 vs reference_attn4 (band 0.05)",
+      "unit": "|delta final training loss| fused_attn4 vs reference_attn4 (band 0.05)",
       "model": "Qwen/Qwen3.6-35B-A3B @ 995ad96eacd9",
       "claim": "e4b's fused training path against its own dense reference on qwen3_5, same box and tokens: 0.00159 nats final against tp1's 0.05 band -- PASS, with the fused path x13.89 faster per step. Registered as A3 in P46 amendment 2: a refused parity on any family would have stopped the release.",
       "package": "experts4bit-qlora",
