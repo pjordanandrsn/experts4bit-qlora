@@ -1,0 +1,294 @@
+"""bench/fullpass/fullpass_train.py on CPU, with the tiny models and the stand-in trainer of TC1's trainer arm.
+
+What this shows: the masked labels reach both loops, the clock closes at the saved file and leaves nothing out, and every check after the
+save can fail. What it cannot show: either library on a card, Unsloth's own trainer with these rows, or a real save.
+"""
+from __future__ import annotations
+
+import copy
+import json
+import sys
+import types
+from pathlib import Path
+
+import pytest
+
+torch = pytest.importorskip("torch")
+pytest.importorskip("transformers")
+pytest.importorskip("accelerate")
+
+import test_tc1_trainer_arm as arm_tests  # noqa: E402
+from test_tc1_trainer_arm import R  # noqa: E402, F401  (the arm, on a private copy that is set to CPU)
+
+from bench.fullpass import fullpass_train as F  # noqa: E402
+
+STEPS, ACCUM, MICRO = 6, 2, 2
+M = F.MASKED
+
+
+def rows(n=STEPS * ACCUM * MICRO):
+    out = []
+    for i in range(n):
+        ids = [1 + (7 * i + 3 * j) % 60 for j in range(6 + (i * 5) % 11)]
+        head = 2 + i % 3
+        out.append({"id": f"r{i}", "input_ids": ids, "labels": [M] * head + ids[head:]})
+    return out
+
+
+def end_to_end(features):
+    """One row without padding, with the labels the rows bring."""
+    return {"input_ids": torch.tensor([[t for f in features for t in f["input_ids"]]]), "labels": torch.tensor([[t for f in features for t in f["labels"]]]),
+            "packed_seq_lengths": torch.tensor([len(f["input_ids"]) for f in features])}
+
+
+class Data(torch.utils.data.Dataset):
+    from_dict = classmethod(lambda cls, d: cls(d))
+
+    def __init__(self, d):
+        self.d = d
+
+    def __len__(self):
+        return len(self.d["input_ids"])
+
+    def __getitem__(self, i):
+        return {k: v[i] for k, v in self.d.items()}
+
+
+class Ticks:
+    """A clock that moves by one second each time it is read."""
+    def __init__(self):
+        self.t = 100.0
+
+    def __call__(self):
+        self.t += 1
+        return self.t
+
+
+@pytest.fixture()
+def side(R, monkeypatch, tmp_path):  # noqa: F811
+    def go(framework, given=None, collator=end_to_end, now=None, save=None, **over):
+        asked = {}
+        arm_tests.install_trl(monkeypatch, collator=collator)
+        sys.modules["datasets"].Dataset = Data
+        config = sys.modules["trl"].SFTConfig
+        monkeypatch.setattr(sys.modules["trl"], "SFTConfig", lambda **kw: asked.update(kw) or config(**{k: v for k, v in kw.items() if k != "packing"}))
+        a = arm_tests.args_for(R, tmp_path, framework, **over)
+        hp1 = types.ModuleType("hp1_lib")
+        hp1.export_canonical = lambda model, slots, path, meta: {"path": path, "n_slots": len(slots), "meta": meta}
+        monkeypatch.setitem(sys.modules, "hp1_lib", hp1)
+        monkeypatch.setattr(R.T, "hp1_base_digest", lambda model: {"digest": "d" * 64})
+        monkeypatch.setattr(F, "live_tensors", lambda framework, model: {k: v for k, v in model.state_dict().items() if "lora" in k})
+
+        def keep(framework, model, folder):
+            path = Path(folder) / "adapter.pt"
+            torch.save({k: v.detach().clone() for k, v in model.state_dict().items() if "lora" in k}, path)
+            return path
+        now = now or Ticks()
+        cell = F.run(R, a, arm_tests.loader(R, framework), given or rows(), F.Clock(now.t if isinstance(now, Ticks) else now(), now), save_fn=save or keep)
+        return cell, asked
+    return go
+
+
+# ---- the two loops ------------------------------------------------------------------------------------------------------
+def in_fp32(R, monkeypatch):  # noqa: F811
+    """The tiny models hold bf16 adapters, whose steps round. In fp32 the two loops have to agree to the last digit that is logged."""
+    start = R.T.apply_matched_init
+
+    def raised(model, *a, **k):
+        for p in model.parameters():
+            p.data = p.data.float()
+        return start(model, *a, **k)
+    monkeypatch.setattr(R.T, "apply_matched_init", raised)
+
+
+def test_both_sides_train_on_the_answers_alone_and_agree(R, side, monkeypatch):  # noqa: F811
+    in_fp32(R, monkeypatch)
+    (ours, _), (theirs, asked) = side("e4b"), side("unsloth")
+    assert ours["losses"] == pytest.approx(theirs["losses"], abs=1e-6) and len(ours["losses"]) == STEPS and ours["losses_finite"]
+    assert ours["given"]["wrong"] == theirs["given"]["wrong"] == [] and ours["steps"] == theirs["steps"] == STEPS
+    assert asked["packing"] is False and asked["max_steps"] == STEPS and asked["train_sampling_strategy"] == "sequential"
+    assert theirs["given"]["in_one_row"] == STEPS * ACCUM and ours["given"]["in_one_row"] == 0
+    assert sum(ours["given"]["positions"]) > sum(theirs["given"]["positions"]) == sum(len(r["input_ids"]) for r in rows())
+
+
+def test_the_labels_decide_the_loss(side):
+    whole = [dict(r, labels=[M] + r["input_ids"][1:]) for r in rows()]
+    assert side("e4b")[0]["losses"] != pytest.approx(side("e4b", given=whole)[0]["losses"], abs=1e-3)
+
+
+def test_our_loop_clips_as_the_trainer_does(R, side, monkeypatch):  # noqa: F811
+    """The trainer clips at 1.0 by its default. Our loop is ours to get right, so what it passes on is written down."""
+    real, asked = torch.nn.utils.clip_grad_norm_, []
+    monkeypatch.setattr(torch.nn.utils, "clip_grad_norm_", lambda params, most, **k: asked.append((len(list(params)), float(most))) or real(params, most, **k))
+    cell, _ = side("e4b")
+    tensors = sum(n for group in cell["adapter_precision"]["before_step_1"].values() for n in (group or {}).values())
+    assert asked == [(tensors, 1.0)] * STEPS
+
+
+def test_a_collator_that_drops_the_masks_is_caught(side):
+    def drops(features):
+        return dict(end_to_end(features), labels=torch.tensor([[t for f in features for t in [M] + f["input_ids"][1:]]]))
+    cell, _ = side("unsloth", collator=drops)
+    assert len(cell["given"]["wrong"]) == STEPS * ACCUM and all("other labels than row" in w for w in cell["given"]["wrong"])
+
+
+# ---- the clock -----------------------------------------------------------------------------------------------------------
+def test_the_clock_closes_at_the_saved_file_and_leaves_nothing_out(side):
+    now, order = Ticks(), []
+
+    def save(framework, model, folder):
+        order.append(("saved", now.t))
+        path = Path(folder) / "adapter.pt"
+        torch.save({k: v.detach().clone() for k, v in model.state_dict().items() if "lora" in k}, path)
+        return path
+    cell, _ = side("e4b", now=now, save=save)
+    parts = cell["clock"]["parts"]
+    assert tuple(parts) == F.PARTS and all(v > 0 for v in parts.values())
+    assert cell["clock"]["with_our_start"] == pytest.approx(sum(parts.values())) and 100 + sum(parts.values()) == order[0][1] + 1 == now.t
+    assert cell["clock"]["seconds"] == pytest.approx(sum(parts.values()) - parts["matched_start"])
+
+
+def test_the_first_step_is_one_step(side, monkeypatch):
+    """Time stands still except where our loop prepares a micro-batch, so each part shows how many it holds. A step ends where the next
+    one's first forward begins, so the first part also holds the preparing of one micro-batch of step 2."""
+    now, real = Ticks(), F.collate
+    now.__class__ = type("Still", (Ticks,), {"__call__": lambda self: self.t})
+
+    def one(*a):
+        now.t += 1
+        return real(*a)
+    monkeypatch.setattr(F, "collate", one)
+    assert side("e4b", now=now)[0]["clock"]["parts"] == {**dict.fromkeys(F.PARTS, 0), "first_step": ACCUM + 1, "other_steps": (STEPS - 1) * ACCUM - 1}
+
+
+def test_a_clock_out_of_order_or_open_is_refused():
+    c = F.Clock(0, Ticks())
+    with pytest.raises(F.Refused, match="out of order"):
+        c.close("load")
+    c.close("start")
+    with pytest.raises(F.Refused, match="not closed"):
+        c.report()
+    with pytest.raises(F.Refused, match="ahead"):
+        F.Clock(1e9, Ticks())
+
+
+def test_what_the_model_was_given_does_not_stay_on_the_card(R, side, monkeypatch):  # noqa: F811
+    moved = []
+    host = R._host
+    monkeypatch.setattr(R, "_host", lambda v: moved.append(v) or host(v))
+    side("e4b")
+    assert len(moved) >= STEPS * ACCUM * 3
+
+
+# ---- what the model was given --------------------------------------------------------------------------------------------
+def batch(two, **over):
+    b = end_to_end(two)
+    return {"input_ids": b["input_ids"], "labels": b["labels"], "attention_mask": None, "packed_seq_lengths": b["packed_seq_lengths"], **over}
+
+
+def padded(two, **over):
+    ids, mask, labels = F.collate(torch, two, 0, "cpu")
+    return {"input_ids": ids, "labels": labels, "attention_mask": mask, "packed_seq_lengths": None, **over}
+
+
+@pytest.mark.parametrize("form", [batch, padded])
+def test_a_forward_with_the_registered_rows_passes_and_any_other_does_not(form):
+    two, other = rows(2), rows(4)[2:]
+    assert F.given(torch, form(two), two) is None
+    assert "tokens" in F.given(torch, form(other), two) or "lengths" in F.given(torch, form(other), two)
+    assert F.given(torch, form(two[::-1]), two)                                              # the order inside a micro-batch
+    one = copy.deepcopy(two)
+    one[1]["labels"][-1] = M
+    assert "labels than row r1" in F.given(torch, form(one), two)
+    assert F.given(torch, form(two, labels=None), two)
+
+
+def test_filler_is_allowed_only_when_nothing_in_it_is_trained_on():
+    two = rows(2)
+    b = batch(two)
+    more = {"input_ids": torch.cat([b["input_ids"], torch.tensor([[5, 6]])], 1), "packed_seq_lengths": torch.cat([b["packed_seq_lengths"], torch.tensor([2])])}
+    assert F.given(torch, dict(b, **more, labels=torch.cat([b["labels"], torch.tensor([[M, M]])], 1)), two) is None
+    assert F.given(torch, dict(b, **more, labels=torch.cat([b["labels"], torch.tensor([[M, 6]])], 1)), two) == "labels outside the rows"
+    assert F.given(torch, dict(b, packed_seq_lengths=None), two) == "rows end to end without their lengths"
+    p = padded(two)
+    p["attention_mask"][0, 0] = 0
+    assert "mask" in F.given(torch, p, two)
+
+
+def steps_of(r):
+    out = []
+    for i in range(len(r) // (ACCUM * MICRO)):
+        want = F.step_rows(r, i, MICRO, ACCUM)
+        n = F.trained([x for b in want for x in b])
+        out.append([batch(b, items=torch.tensor(n)) for b in want])
+    return out
+
+
+def test_every_row_once_in_its_step_with_the_registered_divisor():
+    r = rows(8)
+    assert F.ran(torch, steps_of(r), r, MICRO, ACCUM)["wrong"] == []
+    again = steps_of(r)
+    again[0].insert(1, again[0][0])
+    seen = F.ran(torch, again, r, MICRO, ACCUM)
+    assert seen["wrong"] == [] and seen["again"] == 1
+    for alter, why in ((lambda s: s[0].pop(), "1 micro-batches instead of 2"), (lambda s: s[1].reverse(), "forward 1"), (lambda s: s.reverse(), "step 1"),
+                       (lambda s: s[0][0].update(items=torch.tensor(3)), "divided by 3"), (lambda s: s[0][0].update(items=None), "divided by None"),
+                       (lambda s: s[1].append(s[0][0]), "too many")):
+        bad = steps_of(r)
+        alter(bad)
+        assert any(why in w for w in F.ran(torch, bad, r, MICRO, ACCUM)["wrong"]), why
+    with pytest.raises(F.Refused, match="every row once"):
+        F.ran(torch, steps_of(r), rows(12), MICRO, ACCUM)
+
+
+# ---- the saved file -------------------------------------------------------------------------------------------------------
+def test_the_saved_file_must_hold_the_live_values(side):
+    assert side("e4b")[0]["saved"]["differs"] is None
+
+    def rounded(framework, model, folder):
+        path = Path(folder) / "adapter.pt"
+        torch.save({k: v.detach().clone().to(torch.bfloat16) for k, v in model.state_dict().items() if "lora" in k}, path)
+        return path
+    cell, _ = side("e4b", save=rounded)
+    assert "another value" in cell["saved"]["differs"] and cell["saved"]["types"] == ["torch.bfloat16"]
+
+
+def test_a_missing_or_infinite_value_is_named():
+    live = {"a": torch.tensor([1.0, 2.0], dtype=torch.bfloat16)}
+    assert F.same_values(torch, {"a": torch.tensor([1.0, 2.0])}, live) is None                # another type, the same values
+    assert "1 tensors missing" in F.same_values(torch, {}, live) and F.same_values(torch, {}, {})
+    bad = {"a": torch.tensor([1.0, float("inf")])}
+    assert "not finite" in F.same_values(torch, bad, bad)
+
+
+# ---- the rows and the recipe ----------------------------------------------------------------------------------------------
+def test_rows_that_are_not_the_frozen_ones_are_refused(tmp_path):
+    from bench.fullpass import fullpass_set as S
+    r, path = rows(4), tmp_path / "rows.json"
+    path.write_text(json.dumps(r))
+    doc = {"train": {"ids": [x["id"] for x in r], "inputs_sha256": S.digest([x["input_ids"] for x in r]), "labels_sha256": S.digest([x["labels"] for x in r])}}
+    assert F.read_rows(path, doc) == r
+    for key in doc["train"]:
+        with pytest.raises(F.Refused, match="not the frozen ones"):
+            F.read_rows(path, {"train": {**doc["train"], key: "other"}})
+
+
+@pytest.mark.parametrize("framework", ["e4b", "unsloth"])
+def test_the_recipe_is_amendment_85s(R, tmp_path, framework):  # noqa: F811
+    """The options in the box script of amendment 85, and nothing its trainer arm would refuse."""
+    a = F.options(R, framework, model="Qwen/Qwen3-30B-A3B", revision="0" * 40, out=tmp_path, steps=375, micro=2, accum=4)
+    script = (arm_tests.TC1 / "tc1_run.sh").read_text()
+    body = script[script.index("tc1_pos85_family(){"):]
+    body = body[:body.index("\n  can_run")]
+    assert '--adapter-dtype native --lora-init matched:$MATCHED_SEED' in body and (a.adapter_dtype, a.lora_init) == ("native", "matched:3407")
+    assert '"--attn-4bit 1 $MATCH"' in body and '"--grad-ckpt unsloth --unsloth-targets $UT7 $MATCH"' in body
+    if framework == "e4b":
+        assert (a.arm, a.attn_4bit, a.dgrad) == ("fused", 1, 1)
+    else:
+        assert a.arm == "unsloth" and a.grad_ckpt == "unsloth" and f'UT7="{a.unsloth_targets}"' in script
+    parser = R.T.build_parser()
+    given = {k: parser.get_default(k) for k in vars(a)}
+    assert R.refused_options(a, given) == [] and not a.offload and not a.profile_steps
+    recipe = json.loads((arm_tests.REPO / "bench/h2h-2026-10-02/tc1/receipts/tc1-5090-pos80/public/qwen3pos80_e4b_fused_attn4_m_fd.json").read_text())
+    assert {k: getattr(a, k) for k in ("lr", "r", "alpha", "seed", "micro_batch", "accum", "seq")} == {k: recipe[k] for k in ("lr", "r", "alpha", "seed", "micro_batch", "accum", "seq")}
+    assert f"{a.optim}(lr={a.lr}, weight_decay={a.weight_decay}) schedule={a.lr_schedule} warmup_steps={a.warmup_steps}" == recipe["optimizer"]
