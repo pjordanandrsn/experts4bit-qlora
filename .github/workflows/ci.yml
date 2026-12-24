@@ -107,7 +107,7 @@ jobs:
           # The int4 tripwire below is why a plain `pip install .[test]` is
           # not enough: tests/test_int4_*.py importorskip on the int4 modules
           # and would report green coverage that never executed (#310).
-          pip install "grouped-nf4-gemm @ git+https://github.com/pjordanandrsn/grouped-nf4-gemm.git@30adb1bfa76f95f9ce4a4c29734b8f36de907eca"
+          pip install "grouped-nf4-gemm @ git+https://github.com/pjordanandrsn/grouped-nf4-gemm.git@6ee2e10408161a9d3c874975c9191a7f2957e6f4"
           pip install -e ".[test]"
       - name: int4 modules present (tripwire)
         # The int4 suites guard with importorskip, so a gnf4 build without
@@ -122,6 +122,7 @@ jobs:
         # here, a build that fails fails this step, and the later steps reuse what it built.
         run: python -c "import cpu_grouped; assert cpu_grouped.cpu_kernels_available(), 'grouped-nf4-gemm CPU kernels did not build'"
       - name: qwen3_moe's default K25 plan resolves to c1 under K39's prmt (tripwire)
+        if: false   # needs kernel 0.50.0; this throwaway branch asks what runs on the floor
         # The CPU resolution tests (test_k25_plan*.py, test_k25_lut_default.py) must exercise the default the package
         # ships, not its refusal and off branches: qwen3_moe's unset knobs resolve to K39's prmt decode and plan c1
         # only on a kernel package that carries prmt (grouped-nf4-gemm 0.50.0 and later, #569). On the 0.49.0 pin they
@@ -234,7 +235,7 @@ jobs:
           set -euo pipefail
           python scripts/ci_shard.py --shards 4 --index 1 --out "$RUNNER_TEMP/ci-shard.txt"
           mapfile -t TESTS < "$RUNNER_TEMP/ci-shard.txt"
-          pytest "${TESTS[@]}" -q --junitxml="$RUNNER_TEMP/junit-shard-1.xml"
+          pytest "${TESTS[@]}" -q -rs --junitxml="$RUNNER_TEMP/junit-shard-1.xml"
       - name: keep shard 1's timings (scripts/ci_shard.py --write-durations reads them)
         if: always() && steps.scope.outputs.scope != 'fast'
         uses: actions/upload-artifact@v4
@@ -346,7 +347,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install torch --index-url https://download.pytorch.org/whl/cpu
-          pip install "grouped-nf4-gemm @ git+https://github.com/pjordanandrsn/grouped-nf4-gemm.git@30adb1bfa76f95f9ce4a4c29734b8f36de907eca"
+          pip install "grouped-nf4-gemm @ git+https://github.com/pjordanandrsn/grouped-nf4-gemm.git@6ee2e10408161a9d3c874975c9191a7f2957e6f4"
           pip install -e ".[test]"
       - name: grouped-nf4-gemm's native CPU kernels built (tripwire)
         if: steps.scope.outputs.scope != 'fast'
@@ -357,7 +358,7 @@ jobs:
           set -euo pipefail
           python scripts/ci_shard.py --shards 4 --index "${{ matrix.shard }}" --out "$RUNNER_TEMP/ci-shard.txt"
           mapfile -t TESTS < "$RUNNER_TEMP/ci-shard.txt"
-          pytest "${TESTS[@]}" -q --junitxml="$RUNNER_TEMP/junit-shard-${{ matrix.shard }}.xml"
+          pytest "${TESTS[@]}" -q -rs --junitxml="$RUNNER_TEMP/junit-shard-${{ matrix.shard }}.xml"
       - name: keep this shard's timings (scripts/ci_shard.py --write-durations reads them)
         if: always() && steps.scope.outputs.scope != 'fast'
         uses: actions/upload-artifact@v4
