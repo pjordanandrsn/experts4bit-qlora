@@ -69,14 +69,17 @@ def refuse_merged(index: dict, arena: str, allow: dict | None = None) -> None:
                      f"E4B_PAGED_MERGED_ARENA=1 (refusal 13; bench/d0/ARENA-DESIGN.md)")
 
 
-def refuse_merged_path(arena: str, allow: dict | None = None) -> None:
+def refuse_merged_path(arena: str, allow: dict | None = None) -> dict | None:
     """:func:`refuse_merged` on the index beside ``arena``, read with the kernel's own ``load_index``: for a reader that
     opens the arena through grouped-nf4-gemm's ``ColdTier`` rather than ``load_index``, called before the tier opens.
-    With no index there is nothing to refuse here: the reader refuses that arena itself, with its own error."""
+    With no index there is nothing to refuse here: the reader refuses that arena itself, with its own error. Returns the
+    index it read, or None, so that a caller's own checks need no second reader."""
     if not os.path.exists(arena + ".index.json"):
-        return
+        return None
     from nvme_arena import load_index
-    refuse_merged(load_index(arena), arena, allow)
+    index = load_index(arena)
+    refuse_merged(index, arena, allow)
+    return index
 
 
 def merged_arena_refusals(ad, index: dict, *, opt_in: bool) -> list:
