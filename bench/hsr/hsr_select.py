@@ -2,13 +2,14 @@
 """Freeze HSR's 2,304 new SQL test items (``--freeze``, once, before registration), or rebuild the lane's rows on the box.
 
 Training and validation rows are SAPI's, by its frozen ids. The test items come from the same pool as SAPI's and were never used:
-they share no question or table definition with a training or validation item, no question with a SAPI test item, and no question
-is a near copy of a training one. ``hsr_ids.json`` holds ids and digests only."""
+no question and no whole set of table definitions is one of a training or validation item, no question is one of a SAPI test item or a
+near copy of a training one. A single table can be in both: ``shared`` counts them. ``hsr_ids.json`` holds ids and digests only."""
 
 import argparse
 import bisect
 import hashlib
 import json
+import re
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -45,16 +46,23 @@ def build(folder, frozen=None):
     return out
 
 
+def shared(items):
+    """{part: [test items with a table definition of that part, those with no other]}: ``fresh`` compares an item's tables as one set."""
+    tables = {p: [{D._norm(t) for t in re.findall(r"create\s+table[^;]*", it["context"], re.I)} for it in part] for p, part in items.items()}
+    seen = {p: set().union(*tables[p]) for p in ("train", "val")}
+    return {p: [sum(bool(t & s) for t in tables["test"]), sum(bool(t) and t <= s for t in tables["test"])] for p, s in seen.items()}
+
+
 def fresh(kept, used):
-    """Items of the pool that are not in ``used`` ({part: [item]}) and share nothing with its training and validation rows, each question
-    once, none a near copy of a training one. A table definition may be one of SAPI's test items': nothing was trained on those."""
+    """Items of the pool that are not in ``used`` ({part: [item]}), with no question and no set of tables of its training and validation rows,
+    each question once, none a near copy of a training one. The tables may be those of SAPI's test items: nothing was trained on those."""
     taken = {it["id"] for p in used.values() for it in p}
-    shared = set().union(*(D.keys(it) for p in ("train", "val") for it in used[p]))
+    trained = set().union(*(D.keys(it) for p in ("train", "val") for it in used[p]))
     near = sorted((D._grams(it["question"]) for it in used["train"]), key=len)
     sizes, out, seen = [len(g) for g in near], [], {D._norm(it["question"]) for it in used["test"]}
     for it in D.shuffled(kept):
         q, g = D._norm(it["question"]), D._grams(it["question"])
-        if it["id"] in taken or D.keys(it) & shared or q in seen:
+        if it["id"] in taken or D.keys(it) & trained or q in seen:
             continue
         lo, hi = bisect.bisect_left(sizes, 0.6 * len(g)), bisect.bisect_right(sizes, len(g) / 0.6)
         if not D.alike(g, near[lo:hi]):
@@ -100,4 +108,4 @@ if __name__ == "__main__":
     if a.out:
         with a.out.open("x") as f:
             json.dump(items, f)
-    print({k: len(v) for k, v in items.items()})
+    print({k: len(v) for k, v in items.items()}, "tables shared with the test items, any and all:", shared(items))

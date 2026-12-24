@@ -2,6 +2,7 @@
 """HSR's processes for real on a tiny CPU model and its cut: the package trainer with both probes, the memory cap's order, the losses
 and answers of a test, the untrained readings, a run that does not fit, and the verdict."""
 
+import hashlib
 import importlib.util
 import json
 import os
@@ -78,6 +79,8 @@ def child(name, seed, snapshot, out, fault):
 
     def answering(*a, **k):
         seen.append("answer")
+        if (fault, name) in (("answer", "cut"), ("untrained", "whole")) and seen.count("answer") == 1 + (fault == "untrained"):
+            raise torch.cuda.OutOfMemoryError("a stand-in for a full card")
         return answer(*a, **k)
 
     def reading(torch, model, rows, budget, device):
@@ -178,6 +181,13 @@ def test_the_whole_run(tiny, monkeypatch):
         assert tr["norm_groups"] == ["00-experts", "01-attention", "01-experts"] and len(tr["layer_norms"]) == 4
         for s, each in zip(tr["steps"], tr["layer_norms"]):                     # the parts make up the norm the trainer clipped
             assert sum(x * x for x in each) ** .5 == pytest.approx(s["grad_norm"], rel=1e-2) and 0 < s["probe_s"] < s["wall_s"]
+    # The first seed's last adapters stay, beside the evidence and with their digests; nothing else is kept.
+    kept = {w: tr["last_adapter"] for w, tr in told.items() if "last_adapter" in tr}
+    assert set(kept) == {"whole-11", "cut-11"} and {p.name for p in (tiny / "adapters").iterdir()} == {k["file"] for k in kept.values()}
+    import torch
+    for w, k in kept.items():
+        path, n = tiny / "adapters" / k["file"], sum(t.numel() for t in torch.load(tiny / "adapters" / k["file"], weights_only=True).values())
+        assert k == {"file": f"last-{w}.pt", "bytes": path.stat().st_size, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()} and n == TRAINABLE[w[:-3]]
     # One seed, the same rows and tokens in both models; another seed, another order. (Every step of this small set takes all of it.)
     tokens = {w: [s["tokens"] for s in tr["steps"]] for w, tr in told.items()}
     assert tokens["whole-11"] == tokens["cut-11"] and tokens["cut-12"] == tokens["whole-12"]
@@ -206,11 +216,14 @@ def test_the_probes_change_nothing_that_is_trained(tiny, monkeypatch):
 
 
 def test_a_run_that_ends_in_nonsense_is_read_to_the_end(tiny, monkeypatch):
-    """An adapter that is not a number is a result: the process must not fail on it, or the pair would be run again."""
+    """An adapter that is not a number is a result: the process must not fail on it, or the pair would be run again. Nor when the last
+    adapter cannot be kept."""
     R, items = shrink(monkeypatch)
+    (tiny / "adapters").write_text("in the way")
     start("run", "cut", 11, tiny / "cut", tiny / "out", "nan")
     told = json.loads((tiny / "out" / "train-cut-11.json").read_text())
     assert [s["loss"] == "nan" for s in told["steps"]] == [False, True, True, True] and told["reload_validation"] == 0.0
+    assert set(told["last_adapter"]) == {"failed"}
     assert set(json.loads((tiny / "out" / "loss-cut-11.json").read_text())["rows"]) == {"nan"}
     assert all(isinstance(x, float) for x in json.loads((tiny / "out" / "loss-cut-untrained.json").read_text())["rows"])
     made = rows_of(R, items)(tiny / "cut")
@@ -223,8 +236,19 @@ def test_a_run_that_ends_in_nonsense_is_read_to_the_end(tiny, monkeypatch):
 def test_a_run_that_does_not_fit_stops_there(tiny, monkeypatch):
     R, seen, doc = play(tiny, monkeypatch, "step")
     assert doc["verdict"] == "NO_FIT" and doc["boxes"][0]["stop"]["said"].startswith("NoFit: [oom] step 2: halving TOKEN_BUDGET"), doc
+    assert doc["boxes"][0]["stop"]["during"] == "training"
     assert seen == {"whole-11": []}                                             # no smaller budget, no answers, no second run
     assert {p.name for p in (tiny / "out").rglob("*.json")} == {"launch.json", "stop.json"}
+
+
+@pytest.mark.parametrize("fault, model", [("answer", "cut"), ("untrained", "whole")])
+def test_a_test_that_does_not_fit_stops_there_too(tiny, monkeypatch, fault, model):
+    """Memory that runs out while the test is answered is the same result, and the pair is not run again."""
+    R, seen, doc = play(tiny, monkeypatch, fault)
+    stop = doc["boxes"][0]["stop"]
+    assert doc["verdict"] == "NO_FIT" and doc["boxes"][0]["void_pair"] == 11 and not doc["pairs"], doc
+    assert (stop["model"], stop["during"], stop["memory"]["cap"]) == (model, "test", None) and "a stand-in for a full card" in stop["said"]
+    assert list(seen) == ["whole-11", "cut-11"][:1 + (model == "cut")]
 
 
 def test_the_wrong_model_is_refused(tiny):

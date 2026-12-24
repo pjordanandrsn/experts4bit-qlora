@@ -128,6 +128,9 @@ def test_students_t():
         n = 20_000
         area = sum(c * (1 + ((k + 0.5) * t / n) ** 2 / df) ** (-(df + 1) / 2) for k in range(n)) * t / n
         assert 0.5 + area == pytest.approx(0.95, abs=1e-4)
+        if df == 4:                                                             # the plan's worst case: only one model's seeds spread
+            c8 = sum(c * (1 + ((k + 0.5) * R.T8 / n) ** 2 / 4) ** (-5 / 2) for k in range(n)) * R.T8 / n
+            assert 0.5 - c8 == pytest.approx(0.068, abs=5e-4)
 
 
 def test_a_pass_and_its_sentence(tmp_path):
@@ -138,11 +141,11 @@ def test_a_pass_and_its_sentence(tmp_path):
     mean = (lost - gained) / n
     assert s["gap"] == pytest.approx(mean) and s["se"] == pytest.approx(math.sqrt(((lost + gained) / n - mean**2) / (n - 1)))   # no spread between seeds
     assert s["high"] == pytest.approx(mean + 1.8595 * s["se"]) and doc["lines"]["loss"]["gap"] == pytest.approx(0.004)
-    assert doc["sentence"] == ("The cut scored 2.0 points below the whole model (one-sided 95 % bound: 2.9 points below), and the gradients of 0 of 5 cut runs "
-                               "and 0 of 5 whole-model runs broke down in training. Its loss on the test answers was 0.0040 nats higher, "
+    assert doc["sentence"] == ("The cut scored 2.0 points below the whole model (one-sided 95 % bounds: 1.1 points below and 2.9 points below), "
+                               "within the margin of 4.5 points, and the gradients of 0 of 5 cut runs and 0 of 5 whole-model runs broke down in training. Its loss on the test answers was 0.0040 nats higher, "
                                "more than chance explains.")
     better = verdict(tmp_path / "better", evidence(points=-3.0, lost=-0.01))["sentence"]
-    assert better.startswith("The cut scored 3.0 points above the whole model (one-sided 95 % bound: 2.") and better.endswith("0.0100 nats lower, more than chance explains.")
+    assert better.startswith("The cut scored 3.0 points above the whole model (one-sided 95 % bounds: 4.0 points above and 2.0 points above), within the") and better.endswith("0.0100 nats lower, more than chance explains.")
     assert doc["lines"]["speed"]["ratio"] == pytest.approx(1.25) and doc["lines"]["memory"]["saved"] == 10 * 10**9
     assert doc["untrained"]["whole"] == {"right": 500, "of": 800, "loss": pytest.approx(0.6)} and doc["spread"] == {m: {"points": 0, "nats": 0} for m in R.MODELS}
     unsure = verdict(tmp_path / "unsure", evidence(lost=[0.05, -0.04, 0.0, 0.03, -0.02]))
@@ -159,6 +162,7 @@ def test_a_pass_and_its_sentence(tmp_path):
     (dict(grad=[norms(range(94, 99))] + [CALM] * 4), "PASS", None),             # one run may break down
     (dict(grad=[norms(range(94, 99))] * 2 + [CALM] * 3), "WITHIN_BUT", "stability"),
     (dict(grad_whole=[norms(range(94, 120))] * 5), "PASS", None),                     # the whole model's are told, not judged
+    (dict(cut_s=[4.2, 4.8, 4.2, 4.8, 4.2]), "WITHIN_BUT", "speed"),             # 1.13 on average, not shown to be above 1.10
     (dict(cut_s=4.7), "WITHIN_BUT", "speed"), (dict(cut_s=[3.9, 3.9, 5.01, 3.9, 3.9]), "WITHIN_BUT", "speed"),
     (dict(memory={"cut": dict(MEMORY["cut"], reserved=20 * 10**9, outside=45 * 10**8)}), "WITHIN_BUT", "memory"),                         # reserved and outside together
     (dict(memory=[None] * 4 + [{"whole": dict(MEMORY["whole"], allocated=25 * 10**9)}]), "WITHIN_BUT", "memory"),   # the worst seed counts
@@ -172,7 +176,36 @@ def test_every_line(tmp_path, each, want, line):
     assert doc["lines"]["loss"]["within"] == (not {"lost", "level"} & set(each))         # a spread between seeds widens the loss bound too
     for m, k in (("cut", "grad"), ("whole", "grad_whole")):
         gone = [s for s, g in zip(R.SEEDS, each.get(k, [])) if g != CALM]
+        assert ("failed on " + str(line) in doc["sentence"]) == bool(line) == ("failed" in doc["sentence"]) and R.score_line(doc["lines"]["score"])["read"] in ("WITHIN", want)
         assert doc["lines"]["stability"]["broke_down"][m] == gone and f"{len(gone)} of 5 {'cut' if m == 'cut' else 'whole-model'} runs" in doc["sentence"]
+
+
+def test_the_edges_of_the_score():
+    """The margin itself belongs to the bound that reaches it."""
+    def read(low, high):
+        return R.score_line({"low": low, "high": high})["read"]
+    assert [read(0, 0.045), read(0, 0.0451), read(0.0449, 0.06), read(0.045, 0.06), read(0.045, 0.045)] == ["WITHIN", "UNRESOLVED", "UNRESOLVED", "WORSE", "WITHIN"]
+
+
+def test_what_goes_into_a_line(tmp_path):
+    """The warm-up is left out of the speed, each model is measured against its own untrained loss, and a loss that is not a number is a breakdown."""
+    slow = evidence()
+    for s in R.SEEDS:
+        for step in slow[f"train-whole-{s}.json"]["steps"][:20]:
+            step["wall_s"] = 100.0
+    assert verdict(tmp_path / "slow", slow)["lines"]["speed"]["ratio"] == pytest.approx(1.25)
+    doc = verdict(tmp_path / "learning", dict(evidence(), **{"loss-cut-untrained.json": loss("cut-untrained", 0.35)}))
+    assert doc["verdict"] == "WITHIN_BUT" and doc["lines"]["learning"] == {"fell": {"whole": [pytest.approx(0.4)] * 5, "cut": [pytest.approx(0.196)] * 5}, "ok": False}
+    files = evidence()
+    for s, bad in ((12, "nan"), (14, "inf")):
+        files[f"train-cut-{s}.json"]["steps"][60]["loss"] = bad
+    doc = verdict(tmp_path / "nan", files)
+    assert doc["verdict"] == "WITHIN_BUT" and doc["lines"]["stability"] == {"broke_down": {"whole": [], "cut": [12, 14]}, "ok": False}
+    both = verdict(tmp_path / "two", evidence(cut_s=4.7, grad=[norms(range(94, 99))] * 2 + [CALM] * 3))["sentence"]
+    assert "within the margin of 4.5 points, failed on stability and speed, and the gradients of 2 of 5 cut runs" in both
+    worse = verdict(tmp_path / "worse", evidence(points=6.0))["sentence"]
+    assert "bounds: 4.8 points below and 7.2 points below), worse than the margin of 4.5 points, and" in worse
+    assert "not settled against the margin" in verdict(tmp_path / "open", evidence(points=4.4))["sentence"]
 
 
 def test_a_breakdown():
@@ -202,14 +235,20 @@ def test_a_run_that_ends_in_nonsense_counts(tmp_path):
 
 
 def test_what_did_not_fit(tmp_path):
-    stop = {"schema": R.SCHEMA, "reason": "nofit", "seed": 11, "model": "whole", "said": "NoFit: [oom] step 3", "memory": MEMORY["whole"]}
+    stop = {"schema": R.SCHEMA, "reason": "nofit", "seed": 11, "model": "whole", "during": "training", "said": "NoFit: [oom] step 3", "memory": MEMORY["whole"]}
     doc = verdict(tmp_path / "a", {"launch.json": launch(), "stop.json": stop})
     assert doc["verdict"] == "NO_FIT" and doc["boxes"][0]["stop"]["model"] == "whole"
     half = {n: d for n, d in pair(11).items() if "whole-11" in n}
     late = dict(stop, model="cut", memory=MEMORY["cut"])
     doc = verdict(tmp_path / "b", {"launch.json": launch(), "stop.json": late, **half})
     assert doc["verdict"] == "NO_FIT" and doc["boxes"][0]["void_pair"] == 11 and not doc["pairs"]
-    for k, bad in enumerate((dict(stop, seed=12), dict(stop, said=""), dict(stop, model="x"), dict(stop, memory=None), dict(stop, reason="other"))):
+    # In the test the cut has no limit any more: its peak may be above it, and that is still no fit.
+    full = dict(MEMORY["whole"], allocated=31 * 10**9, reserved=32 * 10**9)
+    got = {n: d for n, d in pair(11).items() if n != "pair-11.json"}
+    doc = verdict(tmp_path / "test", {"launch.json": launch(), "stop.json": dict(late, during="test", memory=full), **got})
+    assert doc["verdict"] == "NO_FIT" and doc["boxes"][0]["stop"]["during"] == "test" and doc["boxes"][0]["void_pair"] == 11
+    assert verdict(tmp_path / "test3", {"launch.json": launch(), "stop.json": dict(late, during="training", memory=full), **got})["verdict"] == "VOID"
+    for k, bad in enumerate((dict(stop, seed=12), dict(stop, during="loading"), dict(stop, said=""), dict(stop, model="x"), dict(stop, memory=None), dict(stop, reason="other"))):
         assert verdict(tmp_path / f"bad{k}", {"launch.json": launch(), "stop.json": bad})["verdict"] == "VOID", bad
     assert verdict(tmp_path / "again", {"launch.json": launch(), "stop.json": stop}, evidence())["verdict"] == "VOID"       # nothing runs after it
 
@@ -236,6 +275,14 @@ def test_time_and_a_second_box(tmp_path):
     assert verdict(tmp_path / "f", lost, evidence(R.SEEDS[1:]))["verdict"] == "VOID"                    # one was run twice
     assert verdict(tmp_path / "g", evidence(), evidence(R.SEEDS[4:]))["verdict"] == "VOID"              # nothing was missing
     assert verdict(tmp_path / "h", rest)["verdict"] == "INCOMPLETE"
+    assert verdict(tmp_path / "i", lost, dict(rest, **{"launch.json": dict(launch(13), head="c" * 40)}))["verdict"] == "VOID"      # another commit
+    # A process that failed on a live box: the lane ends there, and no box may follow.
+    died = dict(lost, **{"stop.json": {"schema": R.SCHEMA, "reason": "failed", "seed": 13, "model": "cut", "code": 1}})
+    doc = verdict(tmp_path / "j", died)
+    assert doc["verdict"] == "INCOMPLETE" and doc["boxes"][0]["stop"]["code"] == 1 and list(doc["pairs"]) == ["11", "12"]
+    assert verdict(tmp_path / "k", died, rest)["verdict"] == "VOID"
+    for k, bad in enumerate((dict(code=0), dict(code=None), dict(model="x"), dict(seed=14))):
+        assert verdict(tmp_path / f"died{k}", dict(died, **{"stop.json": dict(died["stop.json"], **bad)}))["verdict"] == "VOID", bad
 
 
 @pytest.fixture(scope="module")
@@ -271,11 +318,19 @@ def test_missing_and_junk_files(good, tmp_path):
     assert "same adapter" in changed(good, tmp_path / "twin", "train-cut-15.json", twin)["why"]
 
 
+@pytest.mark.parametrize("kept", [{"file": "last-cut-11.pt", "bytes": 1, "sha256": "f" * 64}, {"failed": "OSError: no room"}])
+def test_the_kept_adapter_is_read_by_no_line(good, tmp_path, kept):
+    files, where = good
+    put(tmp_path / "adapters", {"last-cut-11.pt": "x"})                          # beside the evidence, where the runner puts it
+    assert changed(good, tmp_path / "out", "train-cut-11.json", dict(files["train-cut-11.json"], last_adapter=kept)) == R.reduce_dirs([where])
+
+
 def broken():
-    """(file, path, value): one field the verdict reads, broken."""
+    """(file, path, value): a field the verdict reads, broken."""
     yield from (("launch.json", (k,), "0") for k in (*R.PINS, "head", "gpu", "rows", "snapshots", "ids_sha256", "first"))
     yield from (("launch.json", ("rows", "14", split, "sha256"), "0" * 64) for split in R.rows_of(14))
     yield from (("launch.json", ("cap", k), v) for k, v in (("bytes", 1), ("allowed_below", False), ("refused_above", False), ("lifted", False)))
+    yield from (("launch.json", ("gpu_bytes",), v) for v in (-1, None, 24 * 10**9, "33670758400"))
     yield from (("pair-12.json", (k,), v) for k, v in (("seed", 13), ("order", ["whole", "cut"]), ("wall_s", None), ("untrained_s", 4000.0)))
     f = "train-cut-13.json"
     yield from ((f, ("memory", k), v) for k, v in (("cap", None), ("reserved", R.CAP_BYTES + R.SEGMENT + 1), ("allocated", 0), ("allocated", 19 * 10**9),
@@ -285,10 +340,11 @@ def broken():
         (("who",), "cut-12"), (("settings", "SEED"), "3"), (("settings", "LR"), "1e-4"), (("rows",), R.rows_of(12)), (("path", "oom_backoffs"), 1),
         (("path", "fast_train"), False), (("path", "trainable_params"), R.TRAINABLE["whole"]), (("experts",), [256] * 40), (("router_rows",), [128] * 39),
         (("expert_bytes",), 1), (("steps",), []), (("steps", 7, "tokens"), 0), (("steps", 7, "tokens"), 6000), (("steps", 7, "wall_s"), None),
-        (("steps", 7, "probe_s"), 9.0), (("steps", 7, "max_norm"), 5.0), (("steps", 30, "grad_norm"), None), (("validation", "200"), None),
+        (("steps", 7, "probe_s"), 9.0), (("steps", 7, "max_norm"), 5.0), (("steps", 30, "grad_norm"), None), (("steps", 30, "grad_norm"), -1.0), (("steps", 60, "loss"), None), (("steps", 60, "loss"), "x"), (("validation", "200"), None),
         (("validation",), {}), (("untrained_validation",), None), (("selected_step",), 50), (("reload_validation",), 9.0), (("adapter_sha256",), "x"),
         (("train_s",), None), (("load",), None), (("load", "seconds"), None), (("load", "allocated"), "x")))
     yield from (("loss-cut-13.json", p, v) for p, v in ((("who",), "x"), (("ids_sha256",), "0"), (("rows",), []), (("rows", 5), None), (("rows", 5), -1.0)))
+    yield from ((f"loss-{m}-untrained.json", ("rows", 3), v) for m in R.MODELS for v in ("inf", "nan"))
     g = "passes/cut-13.json"
     yield from ((g, (k,), v) for k, v in (("model", "cut"), ("task", "api"), ("form", "chat"), ("batch", 32), ("cap", 1), ("rows", []), ("steps", 1), ("wall_s", 0)))
     yield from ((g, ("rows", 0, k), v) for k, v in (("id", "x"), ("ok", 2), ("ok", True), ("why", None), ("tokens", 999), ("text", None)))
@@ -333,10 +389,39 @@ def test_the_runner_stops_as_the_reducer_expects(tmp_path, monkeypatch):
     doc = go(tmp_path / "fast", 30_000, 2000)
     assert doc["verdict"] == "PASS" and [w for w, _ in asked] == [f"{m}-{s}" for s in R.SEEDS for m in R.order(s)]
     assert asked[0][1] == ["--model", "whole", "--seed", 11, "--snapshot", "W"] and asked[2][1][-1] == "C"
+    assert go(tmp_path / "just", 23_000, 2000)["verdict"] == "PASS" and len(asked) == 10       # only without the untrained readings do four more fit
     doc = go(tmp_path / "slow", 20_000, 2000)
     assert doc["verdict"] == "INCOMPLETE" and doc["boxes"][0]["stop"]["need_s"] == pytest.approx(4 * 1.05 * 4000) and len(asked) == 2
     assert go(tmp_path / "late", 20_000, 2000, first=13)["verdict"] == "INCOMPLETE" and len(asked) == 6
     assert go(tmp_path / "none", R.RESERVE + R.FIRST_S - 1, 2000)["boxes"][0]["stop"]["left_s"] == R.FIRST_S - 1 and not asked
+
+
+def test_the_runner_reads_the_launch_check_and_records_a_failure(tmp_path, monkeypatch):
+    """No pair starts on a launch record that is not the registered one, and a process that fails ends the lane on file."""
+    from bench.hsr import hsr_run
+
+    def go(out, record, breaks=None):
+        ran = []
+
+        def process(cmd, stdout, **k):
+            who = Path(stdout.name).stem
+            ran.append(who)
+            if who == "launch":
+                put(out, {"launch.json": record})
+            elif who == breaks:
+                raise subprocess.CalledProcessError(7, cmd)
+            else:
+                put(out, {n: d for n, d in pair(int(who[-2:])).items() if f"{who}." in n or n.endswith(f"{who[:-3]}-untrained.json")})
+        monkeypatch.setattr(hsr_run.subprocess, "run", process)
+        args = types.SimpleNamespace(items="i", out=out, first=11, whole="w", cut="c", deadline=time.time() + 1e5)
+        with pytest.raises(R.base.Void if breaks is None else subprocess.CalledProcessError):
+            hsr_run.run(args)
+        return ran, json.loads((out / "verdict.json").read_text())
+    ran, doc = go(tmp_path / "pin", dict(launch(), tree="0" * 40))
+    assert ran == ["launch"] and doc["verdict"] == "VOID"
+    ran, doc = go(tmp_path / "died", launch(), "cut-11")
+    assert ran == ["launch", "whole-11", "cut-11"] and doc["verdict"] == "INCOMPLETE" and not doc["pairs"]
+    assert doc["boxes"][0]["stop"] == {"schema": R.SCHEMA, "reason": "failed", "seed": 11, "model": "cut", "code": 7}
 
 
 def test_the_command_line(tmp_path):
@@ -365,3 +450,7 @@ def test_new_items_share_nothing():
             it("14", "How many rows does the first table hold now?", "t7"), it("15", "List every customer with an order", "t6"), it("16", "Shares the tables of an old test item", "t3")]
     got = {i["id"] for i in hsr_select.fresh(pool, used)}
     assert "16" in got and len(got & {"10", "15"}) == 1 and len(got) == 2
+    # The tables of an item are compared as one set, so a single one can be in both: that is counted, and the plan says how often.
+    two = dict(it("20", "Two tables.", "t1"), context="CREATE TABLE t1 (x INT); create  table t9 (x INT)")
+    assert {i["id"] for i in hsr_select.fresh([two], used)} == {"20"}
+    assert hsr_select.shared(dict(used, test=[two, it("21", "One.", "t1"), it("22", "None.", "t8")])) == {"train": [2, 1], "val": [0, 0]}

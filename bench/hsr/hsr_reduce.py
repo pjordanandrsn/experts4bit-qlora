@@ -18,7 +18,7 @@ SCHEMA, SEEDS, MODELS = base.SCHEMA, (11, 12, 13, 14, 15), ("whole", "cut")
 EXPERTS, MODULES = {"whole": 256, "cut": 128}, base.MODULES
 TRAINABLE = {"whole": 115_773_440, "cut": 58_101_760}
 N_TEST, UNTRAINED, BATCH = 2304, 800, 48        # test items; how many of them the untrained models answer; prompts a batch
-CARD = "NVIDIA GeForce RTX 5090"
+CARD, CARD_BYTES = "NVIDIA GeForce RTX 5090", (31e9, 36e9)
 
 MARGIN, LOSS_MARGIN = 0.045, 0.015              # share of right answers; nats
 T8, T4 = 1.8595, 2.1318                         # one-sided 95 % of Student's t: 2 x (5 - 1) and 5 - 1 degrees of freedom
@@ -37,6 +37,7 @@ PINS = {"tree": "c161040fff18edcb67432476d5b610216771c160",
 SNAPSHOTS = {"whole": {"revision": base.PINS["revision"], "config_sha256": base.PINS["config_sha256"]},
              "cut": {"revision": "d897617a6431c5c8fca70fd646cb14f7632162e8",
                      "config_sha256": "ff4aec4bf7c997922191e31618d29149d4bec20d1646ee8d126500286dfa67cc"}}
+DECIDE = ("learning", "stability", "speed", "memory")                           # with the score; the loss is only published
 FAULTS = nmoe.FAULTS
 
 
@@ -79,6 +80,11 @@ def against(whole, cut, sign=1):
     return bound(math.fsum(d) / n, variance(d), n, [math.fsum(w) / n for w in whole], [math.fsum(c) / n for c in cut])
 
 
+def number_or_not(x):
+    """A number of zero or more, or what the recorder writes for one that is not finite. ``None`` is neither."""
+    return number(x, 0) or x in ("nan", "inf")
+
+
 def score_line(b):
     return dict(b, read="WITHIN" if b["high"] <= MARGIN else "WORSE" if b["low"] >= MARGIN else "UNRESOLVED")
 
@@ -116,21 +122,22 @@ def launched(out):
     """The commit, stack, both models, card, rows and memory cap one box recorded before any training, against the pins."""
     doc = read(out / "launch.json")
     require(all(doc.get(k) == v for k, v in dict(PINS, snapshots=SNAPSHOTS, ids_sha256=ids_sha()).items()), "launch: a pin differs")
-    require(re.fullmatch(r"[0-9a-f]{40}", str(doc.get("head"))) and doc.get("gpu") == CARD, "launch: head or card")
+    require(re.fullmatch(r"[0-9a-f]{40}", str(doc.get("head"))) and doc.get("gpu") == CARD and type(doc.get("gpu_bytes")) is int
+            and CARD_BYTES[0] < doc["gpu_bytes"] < CARD_BYTES[1], "launch: head or card")
     require(doc.get("rows") == {str(s): rows_of(s) for s in SEEDS} and doc.get("first") in SEEDS, "launch: not the registered rows")
     require(doc.get("cap") == {"bytes": CAP_BYTES, "allowed_below": True, "refused_above": True, "lifted": True}, "launch: the memory cap")
     return {k: doc[k] for k in ("head", "main", "gpu", "gpu_bytes", "first")}
 
 
-def memory(doc, model, name):
+def memory(doc, capped, name):
     m = doc.get("memory")
     require(isinstance(m, dict) and all(type(m.get(k)) is int and m[k] > 0 for k in ("allocated", "reserved", "card"))
             and type(m.get("outside")) is int and m["outside"] >= 0 and m["allocated"] <= m["reserved"], f"{name}: memory")
-    if model == "cut":
+    if capped:
         require(m.get("cap") == CAP_BYTES and m["reserved"] <= CAP_BYTES + SEGMENT and m["card"] - m["outside"] >= CAP_BYTES + ROOM,
                 f"{name}: not under the cap")
     else:
-        require(m.get("cap") is None, f"{name}: the whole model was capped")
+        require(m.get("cap") is None, f"{name}: capped where it should not be")
     return m
 
 
@@ -148,7 +155,8 @@ def trained(out, model, seed):
     steps, curve = doc.get("steps"), doc.get("validation")
     require(isinstance(steps, list) and [s["step"] for s in steps] == list(range(1, base.STEPS + 1)), f"{who}: steps")
     require(all(number(s["wall_s"], 0) and number(s["probe_s"], 0) and s["probe_s"] < s["wall_s"] and type(s["tokens"]) is int
-                and s["tokens"] > 0 and s["max_norm"] == 1.0 for s in steps), f"{who}: step record")
+                and s["tokens"] > 0 and s["max_norm"] == 1.0 and number_or_not(s["loss"]) and number_or_not(s["grad_norm"]) for s in steps),
+            f"{who}: step record")
     require(isinstance(curve, dict) and set(curve) == {str(k) for k in range(base.EVAL_EVERY, base.STEPS + 1, base.EVAL_EVERY)}
             and all(number(v, 0) for v in curve.values()) and number(doc.get("untrained_validation"), 0), f"{who}: validation")
     best = min(curve, key=lambda k: (curve[k], int(k)))
@@ -160,7 +168,7 @@ def trained(out, model, seed):
     late = steps[WARM:]
     return {"tokens_s": sum(s["tokens"] for s in late) / math.fsum(s["wall_s"] - s["probe_s"] for s in late),
             "tokens": [s["tokens"] for s in steps], "away": runs_away([s["grad_norm"] for s in steps]),
-            "finite": all(number(s["loss"], 0) for s in steps), "memory": memory(doc, model, who), "adapter_sha256": doc["adapter_sha256"],
+            "finite": all(number(s["loss"], 0) for s in steps), "memory": memory(doc, model == "cut", who), "adapter_sha256": doc["adapter_sha256"],
             **{k: doc[k] for k in ("selected_step", "untrained_validation", "validation", "train_s", "load")}}
 
 
@@ -168,10 +176,10 @@ def answers(out, who, ids):
     return base.a_pass(out, who, who, "sql", "raw", BATCH, ids)
 
 
-def losses(out, who, ids):
+def losses(out, who, ids, value=number_or_not):
     doc = read(out / f"loss-{who}.json")
     require(doc.get("who") == who and doc.get("ids_sha256") == ids_sha() and isinstance(doc.get("rows"), list) and len(doc["rows"]) == len(ids)
-            and all(number(x, 0) or x in ("nan", "inf") for x in doc["rows"]), f"{who}: losses")
+            and all(map(value, doc["rows"])), f"{who}: losses")
     return [float(x) for x in doc["rows"]]
 
 
@@ -192,7 +200,7 @@ def a_pair(out, seed, ids):
         pair[m] = dict(trained(out, m, seed), ok=[r["ok"] for r in answers(out, who, ids)["rows"]], loss=losses(out, who, ids))
         if seed == SEEDS[0]:
             free = f"{m}-untrained"
-            pair[m].update(untrained_ok=[r["ok"] for r in answers(out, free, ids[:UNTRAINED])["rows"]], untrained_loss=losses(out, free, ids))
+            pair[m].update(untrained_ok=[r["ok"] for r in answers(out, free, ids[:UNTRAINED])["rows"]], untrained_loss=losses(out, free, ids, lambda x: number(x, 0)))                       # every loss is measured against these
     require(pair["whole"]["tokens"] == pair["cut"]["tokens"], f"pair {seed}: the models saw different tokens")
     return pair
 
@@ -218,13 +226,17 @@ def a_box(out, ids):
     if "stop.json" in there:
         stop = read(out / "stop.json")
         there -= {"stop.json"}
-        require(rest and stop.get("seed") == rest[0] and stop.get("reason") in ("time", "nofit"), "stop: record")
+        require(rest and stop.get("seed") == rest[0] and stop.get("reason") in ("time", "nofit", "failed"), "stop: record")
         if stop["reason"] == "time":
             stop["need_s"] = need_s(walls, len(rest))
             require(not there and number(stop.get("left_s")) and stop["left_s"] < stop["need_s"], "stop: it does not follow from the evidence")
         else:
-            require(stop.get("model") in MODELS and isinstance(stop.get("said"), str) and stop["said"], "stop: what did not fit")
-            memory(stop, stop["model"], "stop")
+            require(stop.get("model") in MODELS, "stop: which model")
+        if stop["reason"] == "nofit":
+            require(isinstance(stop.get("said"), str) and stop["said"] and stop.get("during") in ("training", "test"), "stop: what did not fit")
+            memory(stop, stop["model"] == "cut" and stop["during"] == "training", "stop")
+        if stop["reason"] == "failed":
+            require(type(stop.get("code")) is int and stop["code"], "stop: a process that did not fail")
         doc["stop"] = stop
     require(there <= (files(rest[0]) if rest else set()), "evidence that does not belong to this run")
     if there:
@@ -252,14 +264,17 @@ def verdict(doc):
     """PASS only with every line but the loss, which is published and does not decide."""
     if doc["score"]["read"] != "WITHIN":
         return doc["score"]["read"]
-    return "PASS" if all(doc[k]["ok"] for k in ("learning", "stability", "speed", "memory")) else "WITHIN_BUT"
+    return "PASS" if all(doc[k]["ok"] for k in DECIDE) else "WITHIN_BUT"
 
 
 def sentence(doc):
-    """The result as it has to be stated: the score and the breakdowns together, the loss beside them."""
+    """The result as it has to be stated: the score with both bounds, every line that failed and the breakdowns together, the loss beside them."""
     s, gone, n = doc["score"], doc["stability"]["broke_down"], len(SEEDS)
     lost, side = doc["loss"]["gap"], lambda x: f"{abs(100 * x):.1f} points {'below' if x >= 0 else 'above'}"
-    return (f"The cut scored {side(s['gap'])} the whole model (one-sided 95 % bound: {side(s['high'])}), and the gradients "
+    margin = {"WITHIN": "within the margin of", "WORSE": "worse than the margin of", "UNRESOLVED": "not settled against the margin of"}[s["read"]]
+    failed = [k for k in DECIDE if not doc[k]["ok"]]
+    return (f"The cut scored {side(s['gap'])} the whole model (one-sided 95 % bounds: {side(s['low'])} and {side(s['high'])}), {margin} "
+            f"{100 * MARGIN:.1f} points, {'failed on ' + ' and '.join(failed) + ', ' if failed else ''}and the gradients "
             f"of {len(gone['cut'])} of {n} cut runs and {len(gone['whole'])} of {n} whole-model runs broke down in training. "
             + (f"Its loss on the test answers was {abs(lost):.4f} nats {'higher' if lost >= 0 else 'lower'}, "
                f"{'more than chance explains' if doc['loss']['higher'] or doc['loss']['lower'] else 'which chance could explain'}." if lost is not None else "Its loss on the test answers is not a number."))
@@ -270,8 +285,9 @@ def reduce(outs):
     require(len(ids) == N_TEST, "ids")
     for out in outs:
         box, new = a_box(Path(out), ids)
-        require(not any(b.get("stop", {}).get("reason") == "nofit" for b in boxes), "a box after a run that did not fit")
+        require(not any(b.get("stop", {}).get("reason") in ("nofit", "failed") for b in boxes), "a box after a run that did not fit or failed")
         if boxes:                                       # a later box goes on with the first pair that is missing, and repeats none
+            require(box["launch"]["head"] == boxes[0]["launch"]["head"], "another commit than the first box's")
             require([box["launch"]["first"]] == [s for s in SEEDS if s >= boxes[0]["launch"]["first"] and s not in pairs][:1], "not the next pair")
         boxes.append(box)
         pairs.update(new)

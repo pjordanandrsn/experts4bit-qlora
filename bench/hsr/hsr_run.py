@@ -4,16 +4,19 @@ each, one process per run, offline, no retries (HSR-PREREG.md).
 
 A run trains with the package trainer, the cut under RCT's memory cap, reloads its best held-out checkpoint, reads the loss of every
 test answer, and answers the 2,304 test items. The first seed's runs then set their adapter to zero and read the same losses and the
-first 800 items again. The two runs of a seed follow each other on one box; a pair that was not finished is not read.
+first 800 items again, and their last adapters are kept beside the evidence. The two runs of a seed follow each other on one box; a
+pair that was not finished is not read.
 
 ``--first`` starts at a later seed, for a second box after one that was lost."""
 
 import argparse
+import contextlib
 import gc
 import json
 import math
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -28,6 +31,7 @@ from bench.sapi import sapi_run as sapi
 from bench.sapi.sapi_reduce import require
 
 ROOT = Path(__file__).resolve().parents[2]
+SPARE = 2 * 10**9                                                            # bytes of disk the evidence never has to share with a kept adapter
 
 
 # ---- read-only probes -------------------------------------------------------------------------------------------------
@@ -92,9 +96,14 @@ def bound(model, name, snapshot):
     return doc
 
 
-def used(torch, name):
+def used(torch, capped):
     """RCT's reading of the card, without a cap where there was none."""
-    return dict(rct.used(torch), cap=rule.CAP_BYTES if name == "cut" else None)
+    return dict(rct.used(torch), cap=rule.CAP_BYTES if capped else None)
+
+
+def no_room(torch, e):
+    """A memory error of the card: the allocator's own, the trainer's before it would halve the budget, or one a driver or library words itself."""
+    return isinstance(e, (rct.NoFit, torch.cuda.OutOfMemoryError)) or isinstance(e, RuntimeError) and "out of memory" in str(e).lower()
 
 
 def timed_load(torch, real, told):
@@ -144,8 +153,36 @@ def read_test(torch, train, model, tok, test, who, args, first=None):
     sapi.one_pass(torch, model, tok, test[:first], "raw", who, args, batch=rule.BATCH, name=who)
 
 
+def keep_last(path, out, who):
+    """The run's last adapter, copied beside the evidence for work on adapters. No line reads it, and a failure to keep it is not the run's."""
+    to = out.parent / "adapters" / f"last-{who}.pt"
+    try:
+        to.parent.mkdir(exist_ok=True)
+        if shutil.disk_usage(to.parent).free < path.stat().st_size + SPARE:
+            raise OSError("no room")
+        shutil.copyfile(path, to)
+        return {"file": to.name, "bytes": to.stat().st_size, "sha256": sapi.sha(to)}
+    except OSError as e:
+        with contextlib.suppress(OSError):
+            to.unlink(missing_ok=True)
+        return {"failed": f"{type(e).__name__}: {e}"[:200]}
+
+
 def trial(torch, train, name, seed, items, args, directory):
-    """One run: train, read the memory, reload the best adapter, read the test."""
+    """One run. Memory that runs out anywhere in it, in training or in the test, is the lane's result and not a crash."""
+    at = ["training"]
+    try:
+        measured(torch, train, name, seed, items, args, directory, at)
+    except Exception as e:
+        if not no_room(torch, e):
+            raise
+        sapi.write(args.out / "stop.json", {"schema": rule.SCHEMA, "reason": "nofit", "seed": seed, "model": name, "during": at[0],
+                                            "said": f"{type(e).__name__}: {e}"[:2000], "memory": used(torch, name == "cut" and at[0] == "training")})
+        print(f"{name}-{seed}: does not fit", flush=True)
+
+
+def measured(torch, train, name, seed, items, args, directory, at):
+    """Train, read the memory, reload the best adapter, read the test."""
     who, held, began, log, loader = f"{name}-{seed}", {}, [0.0], train.log, train.load_moe_4bit_streaming
     data = {"sql": {"train": hsr_select.ordered(items["train"], seed), "val": items["val"]}}
 
@@ -165,16 +202,12 @@ def trial(torch, train, name, seed, items, args, directory):
     try:
         with Probes(torch) as probes:
             rec, keep = sapi.drive(torch, train, "sql", data, args, before)
-    except (rct.NoFit, torch.cuda.OutOfMemoryError) as e:
-        sapi.write(args.out / "stop.json", {"schema": rule.SCHEMA, "reason": "nofit", "seed": seed, "model": name,
-                                            "said": f"{type(e).__name__}: {e}"[:2000], "memory": used(torch, name)})
-        print(f"{who}: does not fit", flush=True)
-        return
     finally:
         train.log, train.load_moe_4bit_streaming = log, loader
-    held["memory"], ended = used(torch, name), time.monotonic()
+    held["memory"], ended = used(torch, name == "cut"), time.monotonic()
     if name == "cut":
         rct.cap(torch, False)
+    at[0] = "test"
     curve, _ = sapi.lin.split_evals(rec.evals, True)
     start, path = curve.pop("0"), directory / "adapter_best.pt"
     model, tok, steps = keep["model"], keep["tok"], rec.steps
@@ -183,6 +216,8 @@ def trial(torch, train, name, seed, items, args, directory):
     record = dict(held, schema=rule.SCHEMA, who=who, settings=rule.settings(seed), path=rec.path(), steps=steps, rows=rec.data,
                   untrained_validation=start, validation=curve, train_s=ended - began[0],
                   norm_groups=probes.groups, layer_norms=probes.norms, adapter_bytes=path.stat().st_size, adapter_sha256=sapi.sha(path))
+    if seed == rule.SEEDS[0]:
+        record["last_adapter"] = keep_last(directory / "adapter_last.pt", args.out, who)
     rec.optimizer = None                                                    # its state and the gradients are not part of answering
     for p in model.parameters():
         p.grad = None
@@ -280,7 +315,8 @@ def launch(args):
 
 def pairs(args, call):
     """The pairs in order. After the first, all that are left have to fit the time left, or the box stops; later, the next one.
-    ``call`` runs one process and returns its log."""
+    ``call`` runs one process and returns its log. A process that fails on a live box ends the lane: the record says so, and the
+    reducer accepts no box after it."""
     todo, walls = rule.SEEDS[rule.SEEDS.index(args.first):], []
     for k, seed in enumerate(todo):
         left, need = args.deadline - time.time() - rule.RESERVE, rule.need_s(walls, len(todo) - k)
@@ -290,7 +326,11 @@ def pairs(args, call):
             return
         t0, untrained = time.monotonic(), 0.0
         for name in rule.order(seed):
-            said = call(f"{name}-{seed}", ["--model", name, "--seed", seed, "--snapshot", getattr(args, name)], args.deadline - time.time() - rule.RESERVE)
+            try:
+                said = call(f"{name}-{seed}", ["--model", name, "--seed", seed, "--snapshot", getattr(args, name)], args.deadline - time.time() - rule.RESERVE)
+            except subprocess.CalledProcessError as e:
+                sapi.write(args.out / "stop.json", {"schema": rule.SCHEMA, "reason": "failed", "seed": seed, "model": name, "code": e.returncode})
+                raise
             if (args.out / "stop.json").exists():
                 return
             untrained += sum(float(x) for x in re.findall(r"^UNTRAINED ([0-9.]+)$", said, re.M))

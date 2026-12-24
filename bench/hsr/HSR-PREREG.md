@@ -1,7 +1,7 @@
 # HSR: does the half-size Qwen3.6-35B-A3B train on SQL as well as the whole one, five times over?
 
-The work item and the spending ceiling are in the issue this pull request names. This document is a draft until its commit
-is pushed on `registration/hsr`, before any measurement. The boxes run that branch's head.
+The work item and the spending ceiling are in issue #2355. This document is a draft until its commit is pushed on `registration/hsr`,
+before any measurement. The boxes run that branch's head.
 
 Lane RCT trained a frozen 128-expert cut of Qwen3.6-35B-A3B once and compared it with one earlier run of the whole model.
 On SQL the cut had 25 fewer of 800 items right and its held-out loss fell too little for the bar (STOP_SQL, which stands),
@@ -31,33 +31,42 @@ training rows. (The trainer's own seed leaves the order alone.) Both models of a
 the digests of the encoded rows are frozen, and the reducer compares the tokens of every step.
 
 **Test items.** `hsr_ids.json`, digest `fe903d434913886392cdbdf35d5f9586f2838cdfed994f4bcbbab27b7504c68a`. They come from SAPI's pool by its filters. None was a training,
-held-out or test item of an earlier lane, none shares a question or table definition with a training or held-out row, and none
-is a near copy of a training question.
+held-out or test item of an earlier lane, none has the question or the whole set of table definitions of a training or held-out row,
+and none is a near copy of a training question. Single tables are shared: 142 of the 2,304 items have at least one table definition that
+is also in a training row, 26 of these have only such tables, and 2 items share one with a held-out row (`hsr_select.shared`). Both
+models train on the same rows, so this favours neither.
 
 **Stack.** Package tree `c161040fff18edcb67432476d5b610216771c160`; kernel and libraries as in SAPI. One 32 GB card (RTX 5090).
+Before anything is installed the card has to hold a median of 2,600 MHz under a 20 s load (`bench/common/card_clock.py`). A slower one
+might not finish five pairs within the ceiling. No line reads the clock.
 
 ## Runs
 
 Five pairs, one process per run, no resume. The whole model goes first for seeds 11, 13 and 15, the cut for 12 and 14. Each
 run also reads the loss of all 2,304 reference answers. The two runs of seed 11 then set their adapter to zero and
-read the same losses and the first 800 items: the untrained models on the raw prompt.
+read the same losses and the first 800 items: the untrained models on the raw prompt. Their last adapters (step 200, not always the
+one tested) are kept for work on adapters. No line reads them, and a copy that fails or is lost changes nothing here.
 
 The runner records, and changes nothing by it, the gradient norm of every layer, experts and attention apart, before
 clipping. Its time is measured and taken off the step in both models.
 
-**The first pair is a gate.** If either model runs out of memory, the lane ends as NO_FIT. After the first pair the box goes on
-only if the time left, less 300 s, covers four more at 1.05 times its speed, and before each later pair only if it covers that one.
+**The first pair is a gate.** If either model runs out of memory, in training or in the test and in any pair, the lane ends as NO_FIT.
+After the first pair the box goes on only if the time left, less 300 s, covers four more at 1.05 times its speed, and before each later
+pair only if it covers that one.
 
 **A pair is read only if a box finished it.** One that was cut off is not read and not continued; RESULTS names it and what
-cut it off. **If a box dies late,** a second box may go on with the first missing pair, and repeats no finished one. It starts only if
-all missing pairs and its set-up, at the first box's allowances, fit in what is left of the ceiling. If they do not, the lane ends
-INCOMPLETE: the finished pairs are published as such, and no line is read from fewer than five.
+cut it off. **If a box dies late** or runs out of time, a second box does go on with the first missing pair whenever all missing pairs and
+its set-up, at the first box's allowances, fit in what is left of the ceiling. Nobody chooses. It repeats no finished pair and runs the
+same commit. If they do not fit, the lane ends INCOMPLETE: the finished pairs are published as such, and no line is read from fewer than
+five. **A process that fails on a live box is not a lost box:** the lane ends there, NO_FIT for memory and INCOMPLETE for anything else,
+and no box follows.
 
 ## The lines
 
 The bounds are one-sided at 95% with Student's t. "Gap" is what the cut loses, averaged over the seeds: points
 it scores lower, nats its loss is higher. For score and loss the squared error is the variance of the seed-averaged item differences over the number of items, plus
-the two models' variances between seeds over five (8 degrees of freedom).
+the two models' variances between seeds over five (8 degrees of freedom). If only the cut's scores moved with the seed, 8 would be too
+many: the error of these bounds would then be up to 6.8% instead of 5%.
 
 | line | passes when |
 |---|---|
@@ -68,10 +77,12 @@ the two models' variances between seeds over five (8 degrees of freedom).
 | memory | no cut run has more than 22.5 GiB (24,159,191,040 bytes) reserved and held outside the allocator together, and in every pair the cut's training peak is at least 8.3 GB lower allocated and 7.0 GB lower reserved |
 | loss | *published, does not decide*: whether the cut's loss on the test answers is higher at all (lower bound above zero), and whether the upper bound is at most 0.015 nats |
 
-**A breakdown** is five steps in a row, after the 20 warmup steps, whose gradient norm is more than ten times the median of the
-50 steps before. This fires on RCT's SQL run and on none of 38 earlier whole-model runs. A loss that is not a number
-counts too. A breakdown never stops, repeats or drops a run. **The count of both models stands in the same sentence as the score
-wherever the result is stated, also when it is 0 or 1.**
+**A breakdown** is five steps in a row, after the 20 warmup steps, whose gradient norm is more than ten times the median of the 50
+steps before (of all steps before it for steps 21 to 50). This fires on RCT's SQL run and on none of 38 earlier whole-model runs. A
+loss that is not a number counts too. The trainer leaves rows whose loss is not a number out of its held-out loss, so a checkpoint
+that is broken throughout reads 0.0 there and is the one selected: its test answers are then what the score counts. A breakdown
+never stops, repeats or drops a run. **The count of both models stands in the same sentence as the score wherever the result is
+stated, also when it is 0 or 1.**
 
 **Why the loss does not decide.** In RCT's SQL run the cut's training loss was already 0.0166 nats higher over the last 60
 steps, and nobody has tied such a margin to right answers. A gap that close to 0.015 cannot be placed on either side of it by this
@@ -89,7 +100,7 @@ peak of the load are reported without a bar.
 |---|---|---|
 | VOID | anything is missing, malformed, unpinned or not what this document describes | nothing |
 | NO_FIT | a run ran out of memory | which model, and at what peak |
-| INCOMPLETE | fewer than five pairs | nothing about the lines; the finished pairs are published |
+| INCOMPLETE | fewer than five pairs, whatever the reason | nothing about the lines; the finished pairs are published |
 | PASS | every line but the loss passes | with this recipe on this task the cut trains to within 4.5 points of the whole model, at the measured speed and memory |
 | WITHIN_BUT | the score passes and another line does not | the score, and the line that failed in the same sentence |
 | WORSE | the score reads WORSE | the cut trained worse by more than the margin. It is not recommended |
@@ -140,8 +151,8 @@ stored answers of RCT and SAPI suggest nearer 2% for good; with that the line re
 
 - One package tree for every box, named above; RESULTS names it and any later one. `main` with another tree is not merged into the
   lane's head before the last run.
-- Reading ids `hsr-5090-1`, then `-2` for a box that goes on after a lost pair. Retry suffixes `-r1` to `-r8` are for a box that
-  never began its install. An id is never reused.
+- Reading ids `hsr-5090-1`, then `-2` for the next box after one that was lost once its install had begun. Retry suffixes `-r1` to
+  `-r8` are for a box that never began its install. An id is never reused.
 - Everything together costs at most the ceiling on the issue. A launch that could exceed what is left is refused.
 - The scripts that rent, install and download are not in this repository.
 - Results ship in the pull request that carries this document and the harness.
