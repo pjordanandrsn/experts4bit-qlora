@@ -1,6 +1,6 @@
 # CC12: does Qwen3-30B-A3B train on a 12 GB desktop card with the plain command?
 
-Draft. It is registered when the commit that names the package tree below is on `registration/cc12`, before any box runs.
+Work item: #2352. This is a draft until the commit that names the package tree below is on `registration/cc12`, before any box runs.
 
 The question is whether `python -m experts4bit_qlora.train` with `OFFLOAD_EXPERTS=1 LAYER_MAJOR=1` fits on a 12 GB card with room to
 spare, and how many seconds a step takes. This is a fit and speed reading. It scores nothing, says nothing about quality, and compares no
