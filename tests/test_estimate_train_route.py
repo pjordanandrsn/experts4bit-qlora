@@ -95,10 +95,12 @@ H100_FD32 = {
 
 @pytest.fixture(autouse=True)
 def _clean(monkeypatch):
-    """TPEAK's switches: all unset, enable_fast_train's absmax default on (the suite's conftest pins it off elsewhere)."""
+    """TPEAK's switches: all unset, enable_fast_train's absmax default on (the suite's conftest pins it off elsewhere). Since
+    #2319 the bucketed width follows the installed kernel's release; every table and census here is of a kernel before that one."""
     from experts4bit_qlora.engines import fast
 
     monkeypatch.setattr(fast, "ABSMAX_DQ_DEFAULT", True)
+    monkeypatch.setattr(recipe, "_compact_grad_released", lambda: False)
     for k in SWITCHES:
         monkeypatch.delenv(k, raising=False)
 
@@ -154,9 +156,9 @@ NO_CARD_CONFIGS = [
 NO_CARD_WANT = [
     (23_060_807_040, "cf555bcfd5388a38"), (23_057_399_168, "14dd0ceeb528a372"), (26_614_431_104, "a686166260141487"),
     (22_365_863_296, "51d94679494cb7c1"), (26_483_359_104, "2e86a4ab4226f8b8"), (24_412_584_960, "c22f12aced5d03f7"),
-    (27_701_558_272, "7908ccd283e3ee58"), (7_409_922_112, "16b9e78c5cb69831"), (24_544_181_248, "d755310c890bc796"),
+    (27_701_558_272, "7908ccd283e3ee58"), (7_409_922_112, "194e0435e9c33802"), (24_544_181_248, "d755310c890bc796"),
     (24_827_735_424, "c03e50d2842a45ea"), (29_114_345_728, "c7f0ee9ddd28cf1b"), (37_108_607_232, "220b779d6a550df9"),
-    (5_391_815_808, "c80817e2884ac141"), (8_735_528_064, "c268aad66b92b054"), (28_153_641_536, "e6cae5977c417195"),
+    (5_391_815_808, "c80817e2884ac141"), (8_735_528_064, "c268aad66b92b054"), (28_153_641_536, "6829a4b8952f0c6b"),
     (40_203_006_016, "eed0b53a6b97fe96"), (0, "e2d7e2e05450047e"), (5_808_986_368, "506f93ff98658f89"),
     (24_008_841_208, "e5958de8160240d9"), (18_175_512_856, "a31deed5130a7b7a"), (22_525_422_704, "8e0db824414fe55b"),
     (7_761_955_888, "ce40a399e570caa5"),
@@ -181,7 +183,8 @@ def _no_card_digest(cfg, monkeypatch):
 
 @pytest.mark.parametrize("cfg, want", NO_CARD_TABLE, ids=[f"{c[0]}-{i}" for i, (c, _) in enumerate(NO_CARD_TABLE)])
 def test_no_card_is_byte_identical(cfg, want, monkeypatch):
-    """No card, no change: every item, detail, unmodelled line and refusal is what c4120a53 returned for the same call."""
+    """No card, no change: every item, detail, unmodelled line and refusal is what c4120a53 returned for the same call. Two rows
+    (7 and 14, the offloaded ones) were re-pinned in #2319, which reworded the staging item's detail and moved no byte."""
     assert _no_card_digest(cfg, monkeypatch) == want
 
 

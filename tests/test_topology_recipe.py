@@ -148,6 +148,7 @@ def test_host_residency_moves_the_slab_and_rounds_pinned_requests():
     assert unpinned.host_bytes <= host.host_bytes
     assert host.device_bytes < dev.device_bytes
     assert h["expert staging, host to device per micro-batch"].bytes == 2 * slab       # forward + recompute
+    assert "upper bound" in h["expert staging, host to device per micro-batch"].detail
     assert not any(i.where == "link" for i in dev.items)
 
 
