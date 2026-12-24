@@ -742,8 +742,8 @@ def test_the_conditions_under_the_figures_are_exactly_these(run):
         "length and pads less, was not used, because both sides had to see the same rows in the same order.",
         "Both weight the loss by the step's tokens and clip gradients at 1.0. Our older rows did neither, and ran both sides in one shared loop.",
         "Each side trained its adapters at its own default precision, read before the first step and after the last: e4b in bf16 on the experts and fp32 on attention, Unsloth in bf16. "
-        "Unsloth rounded their steps stochastically (seed 3407), which e4b does not do. That is the type the adapters are stored in, and says nothing about the type they are "
-        "multiplied in or the type of their gradients. The rows, the number of updates, the rank and the starting values, compared as bf16, were matched. "
+        "Unsloth rounded their steps stochastically (seed 3407), which e4b does not do. That is the type the adapters are stored in. The type they are "
+        "multiplied in and the type of their gradients were not read. The rows, the number of updates, the rank and the starting values, compared as bf16, were matched. "
         "Our older matched rows set both sides to fp32.",
         "Both sides trained on the same rows in the same order: 95,002 tokens in 60 steps. e4b's batches hold 129,460 positions, with padding, and Unsloth's 95,482, laid end to end. A ratio per trained token "
         "is therefore the ratio per step.",
@@ -1184,8 +1184,36 @@ def test_the_page_names_the_kernels_and_settings_of_products_and_what_they_do_no
     assert "`_grouped_gemm_kernel` " in theirs and "tensorop_bf16_s16816gemm" in theirs and "sgemm_" not in theirs
     assert sum(ln.startswith(f"- {'/'.join(key)}: `") for ln in text for key in JUDGED) == 4
     assert not [key for key in JUDGED if f"- {'/'.join(key)}: unread" in text]                                  # a timed draw has no profile, and no line that says so
-    last = next(ln for ln in text if ln.startswith("**This run does not read the type in which either side multiplies its adapters, and with one exception it is unknown.**"))
-    assert "takes bf16 or fp16 operands only" in last and "however they are stored" in last
+    assert "Matrix kernels on steps 28 to 30, with their launches, among the 80 rows with the most GPU time (reported, never judged):" in text
+    assert sorted(ln.split(":")[0] for ln in text if ": autocast " in ln) == sorted(f"- {'/'.join(key)}" for key in JUDGED)                      # the judged draws alone
+
+
+def _product_types(text):
+    """The page's three lines on the type that adapters are multiplied in, below the sentence that says it was not read."""
+    lines = text.splitlines()
+    at = next(i for i, ln in enumerate(lines) if ln.startswith("**This run does not read the type in which either side multiplies its adapters.**"))
+    return lines[at + 1:at + 4]
+
+
+def test_the_page_gives_both_sides_product_types_as_far_as_their_sources_do(run):
+    ours, experts, rest = _product_types(_render(run))
+    assert ours.startswith("- **e4b:** in the type its adapters are stored in, so bf16 on the experts and fp32 on attention.") and "its loop ran without autocast" in ours
+    assert experts.startswith("- **Unsloth's experts:** for this model every route to `_grouped_gemm_kernel` takes bf16 or fp16 operands only") and "however they are stored" in experts
+    assert rest.startswith("- **Unsloth's other adapter products,**") and rest.endswith(": unknown.")
+
+
+@pytest.mark.parametrize("cast", ["bf16", None])
+def test_our_product_type_is_unknown_unless_every_draw_ran_without_autocast(run, cast):
+    run.edit(EP, lambda r, p: r["loop"].update(mixed_precision=cast))
+    ours, experts, _ = _product_types(_render(run))
+    assert ours == "- **e4b:** unknown here, because its loop was not read as running without autocast in every judged draw."
+    assert "16 bits" in experts
+
+
+@pytest.mark.parametrize("name", ["cutlass_simt_SGEMM<x>", "magmablas_sgemv<x>", "_Grouped_kernel", "void MatMul_kernel<x>"])
+def test_every_name_of_a_matrix_kernel_is_listed_in_any_case(arms, name):
+    r, prof = arms[EP]
+    assert K._product_kernels(T, dict(r, _profile_file=dict(prof, top_device=[dict(name=name, count=3), dict(name="Memcpy", count=9)]))) == f"`{name}` 3"
 
 
 def test_a_kernels_launches_are_the_profiles_own(arms):
@@ -1619,6 +1647,7 @@ def test_the_amendments_text_is_whole():
     assert re.findall(r"(?m)^#### (.*)$", TEXT) == ["How each side trains", "The box", "The versions", "What must be on in Unsloth's draws", "Unsloth's kernel launches", "The card and the gate", "The rule",
                                                    "Predictions", "What gets published", "Running it"]
     assert TEXT.rstrip().endswith("with the new fields written in.")
+    assert sum(bool(ln.strip()) for ln in TEXT.splitlines()) == 144, "a line of the amendment went missing or came in: read it again, then set the new count"
 
 
 def test_every_commit_stands_beside_its_own_package_and_version_in_the_text():

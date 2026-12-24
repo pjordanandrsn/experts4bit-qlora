@@ -949,7 +949,7 @@ def _precision_line(res):
             "on": f"Unsloth rounded their steps stochastically (seed {seed}), which e4b does not do", "off": "Nothing was rounded stochastically"}.get(
                 res["rounding"], "Unsloth rounded their steps stochastically in some of its draws only, which the list of its optimizer's counters gives")
     return (f"Each side trained its adapters at its own default precision, read before the first step and after the last: e4b in {_types(E4B_PRECISION)}, {said}. "
-            "That is the type the adapters are stored in, and says nothing about the type they are multiplied in or the type of their gradients. The rows, the number of updates, the "
+            "That is the type the adapters are stored in. The type they are multiplied in and the type of their gradients were not read. The rows, the number of updates, the "
             "rank and the starting values, compared as bf16, were matched. Our older matched rows set both sides to fp32.")
 
 
@@ -986,15 +986,23 @@ def _product_kernels(T, r):
     return ", ".join(f"`{k}` {n:,}" for k, n in out.items()) or "unread"
 
 
+OUR_PRODUCTS = (f"in the type its adapters are stored in, so {_types(E4B_PRECISION)}. Each product casts its input to the adapter's own type (`experts4bit_qlora/engines/train_qkv_fuse.py:185`, "
+                "`experts4bit_qlora/lora.py:1081`, and grouped-nf4-gemm's `kernel/nf4_qlora.py`, `_lora_delta_*`), and its loop ran without autocast.")
+
+
 def _product_lines(T, arms):
     """What this run can say of the type that products run in, and what it can't. Reported, never judged."""
     judged = [(use, f"{side}/{tag}", r) for use, side, tag, r, _ in arms if use != "reported only"]
     out = ["The loop's autocast and torch's settings for fp32 products in each judged draw (reported, never judged):", *(f"- {arm}: {_settings_line(r)}" for _, arm, r in judged)]
     out += ["", f"Matrix kernels on steps {WINDOW[1] + 1} to {sum(WINDOW)}, with their launches, among the {KEPT_ROWS} rows with the most GPU time (reported, never judged):"]
     out += [f"- {arm}: {_product_kernels(T, r)}" for use, arm, r in judged if use == "profiled"]
-    return out + ["", "**This run does not read the type in which either side multiplies its adapters, and with one exception it is unknown.** Attention, the experts and the output layer share torch's kernels, "
-                  "so such a name gives a type and not whose product it was. The libraries' own kernels name no type. The exception comes from Unsloth's source, as we read it: the route to its "
-                  "`_grouped_gemm_kernel` takes bf16 or fp16 operands only (`unsloth_zoo/temporary_patches/moe_utils.py:921-932`), so expert adapters that run in it are multiplied in 16 bits, however they are stored."]
+    ours = [_as_dict(r.get("loop")).get("mixed_precision") for _, arm, r in judged if arm.startswith(f"{E4B}/")]
+    return out + ["", "**This run does not read the type in which either side multiplies its adapters.** Attention, the experts and the output layer share torch's kernels, so such a name gives a type and not "
+                  "whose product it was, and `_gemm_nf4_grouped`, `_dgrad_nf4_grouped` and `_grouped_gemm_kernel` name no operand type. What is known comes from both sources at the pinned commits, as we read them:",
+                  "- **e4b:** " + (OUR_PRODUCTS if ours and set(ours) == {"no"} else "unknown here, because its loop was not read as running without autocast in every judged draw."),
+                  "- **Unsloth's experts:** for this model every route to `_grouped_gemm_kernel` takes bf16 or fp16 operands only (`unsloth_zoo/temporary_patches/moe_utils.py:921-932` and `:2303-2309`, "
+                  "`moe_lora_fold.py:90-92`), so expert adapters that run in it are multiplied in 16 bits, however they are stored.",
+                  "- **Unsloth's other adapter products,** those of attention and any expert product outside that kernel: unknown."]
 
 
 def _mean(v):
