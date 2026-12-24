@@ -10079,7 +10079,7 @@
       "evidence_private": [
         "receipts/experts4bit-qlora/2026-10-04/tc1-5090-52/tc1/"
       ],
-      "notes": "Within-box A/B; a memory-for-time trade at a stated layer count. The A2000 slice predicted ~121 MB per kept layer; the 5090 measured ~141 MB at this fixture's largest micro-batch (1,110 padded tokens)."
+      "notes": "Within-box A/B; a memory-for-time trade at a stated layer count. The A2000 slice predicted ~121 MB per kept layer; the 5090 measured ~141 MB at this fixture's largest micro-batch (1,110 padded tokens). Both sides ran the non-reentrant checkpoint, the default before 0.49.0. The reentrant one is the default since, is faster by itself (e4b.train.ckpt-flavour.field.5090.2026-10-07) and does not reach a kept layer, so the gain against today's default has not been measured."
     },
     {
       "package": "experts4bit-qlora",

@@ -286,7 +286,8 @@ default rests on BXS's registered gate, not on a speed claim.
 - `E4B_CKPT_OFFLOAD=1`: 0.74 GB off the packed-row training peak for 1.023 of the step.
   `e4b.train.ckpt-flavour.default.5090.2026-10-07.am81`
 - `E4B_MOE_KEEP_LAYERS` (with grouped-nf4-gemm's compact delta): 0.835 of the step with 32 of 48 layers' MoE activations
-  kept (medians of two draws), at +4.5 GB; use it where that headroom exists ([CHOOSING](CHOOSING.md)).
+  kept (medians of two draws), at +4.5 GB; use it where that headroom exists ([CHOOSING](CHOOSING.md)). Both sides ran the
+  checkpoint that was the default before 0.49.0; the gain against today's has not been measured.
   `e4b.train.moe-keep.qwen3.5090.2026-10-04`
 - `GNF4_TRAIN_GEMM=decoded`: 1.066 of the fused kernels' step on Qwen3 (medians of two draws), so `auto` does not take
   it. `e4b.train.decoded-route.qwen3.5090.2026-10-06`

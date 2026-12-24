@@ -39,6 +39,9 @@ more memory. On one RTX 5090 at TC1's field recipe on Qwen3-30B-A3B (`e4b.train.
 - 32 of 48 layers kept on the shipped arm stepped at **0.835** of the default, at +4.5 GB of peak (24.6 → 29.1 GB);
 - 16 kept on the matched arm stepped at **0.926**, at +2.3 GB (27.1 → 29.4 GB).
 
+Both sides ran the checkpoint that was the default before 0.49.0. Today's default is faster by itself and a kept layer does not get it, so
+what keeping layers gains today has not been measured.
+
 That is about 141 MB of peak per kept layer at that recipe's largest micro-batch. Size n to the headroom you have, and assert
 `enable_fast_train`'s count: the setting rides it, and `disable_fast_train` unwinds it. Without the compact delta a kept layer saves
 its padded LoRA blocks too, up to 4x the memory. With gradient checkpointing off, there is nothing to keep, and it changes nothing.
