@@ -132,14 +132,15 @@ def _update(model, opt, shapes, device):
         torch.cuda.reset_peak_memory_stats()
     opt.zero_grad()
     losses = layer_major_step(model, _batches(shapes, model.config.vocab_size, device), [1 / len(shapes)] * len(shapes))
-    trained = [p for p in model.parameters() if p.requires_grad]
+    named = {n: p for n, p in model.named_parameters() if p.requires_grad}
+    trained = list(named.values())
     sound = all(torch.isfinite(x) for x in losses) and all(p.grad is not None and p.grad.isfinite().all() for p in trained)
-    moved = sum(bool(p.grad.count_nonzero()) for p in trained)
+    still = [n for n, p in named.items() if not p.grad.count_nonzero()]
     torch.nn.utils.clip_grad_norm_(trained, 1.0)            # as the trainer does
     opt.step()
     peak = (torch.cuda.max_memory_allocated() / GIB, torch.cuda.max_memory_reserved() / GIB) if device == "cuda" else (0.0, 0.0)
     return {**{k: C.CHUNKED_LM_LOSS_STATS[k] - before[k] for k in ("updates_chunked", "updates_whole")},
-            "sound": bool(sound), "moved": moved / len(trained), "allocated": peak[0], "reserved": peak[1]}
+            "sound": bool(sound), "still": still, "allocated": peak[0], "reserved": peak[1]}
 
 
 def _both(path, device, monkeypatch, vocab=None):
@@ -153,6 +154,8 @@ def _both(path, device, monkeypatch, vocab=None):
     first = _update(model, opt, ((1, 16),) * 4, device)     # a model's first step also runs its guard, and makes the optimizer's state
     assert first["sound"] and (first["updates_chunked"], first["updates_whole"]) == (0, 1)
     shipped = _update(model, opt, STEP_43, device)
+    # with experts or routing of zeros part of the backward would have nothing to do, and its memory would say little
+    assert not shipped["still"], f"adapters without a gradient: {shipped['still'][:6]} ..."
     monkeypatch.setattr(C, "auto_chunks_update", lambda *a, **k: False)
     try:
         return shipped, _update(model, opt, STEP_43, device)
@@ -166,7 +169,6 @@ def test_the_same_code_on_a_tiny_model(tmp_path, monkeypatch):
     shipped, whole = _both(_checkpoint(tmp_path, small), "cpu", monkeypatch, vocab=QWEN3_VOCAB)
     assert shipped["sound"] and (shipped["updates_chunked"], shipped["updates_whole"]) == (1, 0)
     assert whole["sound"] and (whole["updates_chunked"], whole["updates_whole"]) == (0, 1)
-    assert shipped["moved"] > 0.9                           # the made-up experts pass gradients
 
 
 def _host_memory():
