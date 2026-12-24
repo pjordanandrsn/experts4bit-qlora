@@ -37,8 +37,9 @@ is also in a training row, 26 of these have only such tables, and 2 items share 
 models train on the same rows, so this favours neither.
 
 **Stack.** Package tree `c161040fff18edcb67432476d5b610216771c160`; kernel and libraries as in SAPI. One 32 GB card (RTX 5090).
-Before anything is installed the card has to hold a median of 2,600 MHz under a 20 s load (`bench/common/card_clock.py`). A slower one
-might not finish five pairs within the ceiling. No line reads the clock.
+Before anything is installed the card has to pass the repository's clock check (`bench/common/card_clock.py`): a median of 2,600 MHz
+under a 20 s load and none of the slowdown flags it refuses. A slower card, or one that cannot be read, might not finish five pairs
+within the ceiling. No line reads the clock.
 
 ## Runs
 
@@ -54,19 +55,24 @@ clipping. Its time is measured and taken off the step in both models.
 After the first pair the box goes on only if the time left, less 300 s, covers four more at 1.05 times its speed, and before each later
 pair only if it covers that one.
 
-**A pair is read only if a box finished it.** One that was cut off is not read and not continued; RESULTS names it and what
-cut it off. **If a box dies late** or runs out of time, a second box does go on with the first missing pair whenever all missing pairs and
-its set-up, at the first box's allowances, fit in what is left of the ceiling. Nobody chooses. It repeats no finished pair and runs the
-same commit. If they do not fit, the lane ends INCOMPLETE: the finished pairs are published as such, and no line is read from fewer than
-five. **A process that fails on a live box is not a lost box:** the lane ends there, NO_FIT for memory and INCOMPLETE for anything else,
-and no box follows.
+**A pair is read only if a box finished it.** One that was cut off is not read and not continued; RESULTS names it and what cut it
+off. **If a box dies late** or runs out of time, a second box does go on with the first missing pair whenever all missing pairs and
+its set-up, at the first box's allowances, fit in what is left of the ceiling. Nobody chooses. It repeats no finished pair and runs
+the same commit. If they do not fit, the lane ends INCOMPLETE: the finished pairs are published as such, and no line is read from
+fewer than five.
+
+**A run that fails on a live box is not a lost box.** If a training or test process fails there, the lane ends, NO_FIT for memory
+and INCOMPLETE for anything else, and no box follows. **A box whose set-up fails** (install, download or launch check) has measured
+nothing. RESULTS names it with its cost and its reason, and its directory is not given to the reducer. The next box takes the next
+reading id and starts with the first missing pair, if the rest still fits.
 
 ## The lines
 
 The bounds are one-sided at 95% with Student's t. "Gap" is what the cut loses, averaged over the seeds: points
 it scores lower, nats its loss is higher. For score and loss the squared error is the variance of the seed-averaged item differences over the number of items, plus
 the two models' variances between seeds over five (8 degrees of freedom). If only the cut's scores moved with the seed, 8 would be too
-many: the error of these bounds would then be up to 6.8% instead of 5%.
+many: the error of these bounds would then be up to 6.8% instead of 5%. If the seeds moved the two models in exactly opposite
+directions, it could reach 12.9%.
 
 | line | passes when |
 |---|---|
@@ -151,8 +157,8 @@ stored answers of RCT and SAPI suggest nearer 2% for good; with that the line re
 
 - One package tree for every box, named above; RESULTS names it and any later one. `main` with another tree is not merged into the
   lane's head before the last run.
-- Reading ids `hsr-5090-1`, then `-2` for the next box after one that was lost once its install had begun. Retry suffixes `-r1` to
-  `-r8` are for a box that never began its install. An id is never reused.
+- Reading ids `hsr-5090-1`, then `-2` for the next box after one that was lost or failed once its install had begun. Retry suffixes
+  `-r1` to `-r8` are for a box that never began its install. An id is never reused.
 - Everything together costs at most the ceiling on the issue. A launch that could exceed what is left is refused.
 - The scripts that rent, install and download are not in this repository.
 - Results ship in the pull request that carries this document and the harness.

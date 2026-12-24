@@ -128,9 +128,10 @@ def test_students_t():
         n = 20_000
         area = sum(c * (1 + ((k + 0.5) * t / n) ** 2 / df) ** (-(df + 1) / 2) for k in range(n)) * t / n
         assert 0.5 + area == pytest.approx(0.95, abs=1e-4)
-        if df == 4:                                                             # the plan's worst case: only one model's seeds spread
-            c8 = sum(c * (1 + ((k + 0.5) * R.T8 / n) ** 2 / 4) ** (-5 / 2) for k in range(n)) * R.T8 / n
-            assert 0.5 - c8 == pytest.approx(0.068, abs=5e-4)
+        if df == 4:                                                             # the plan's two cases: one model's seeds spread, or both opposed
+            for at, error in ((R.T8, 0.068), (R.T8 / math.sqrt(2), 0.129)):
+                inside = sum(c * (1 + ((k + 0.5) * at / n) ** 2 / 4) ** (-5 / 2) for k in range(n)) * at / n
+                assert 0.5 - inside == pytest.approx(error, abs=5e-4)
 
 
 def test_a_pass_and_its_sentence(tmp_path):
