@@ -541,6 +541,7 @@ def test_the_conditions_under_the_figures_are_exactly_these(run):
         "Both sides trained on the same rows in the same order: 95,002 tokens in 60 steps. e4b's batches hold 129,460 positions, with padding, and Unsloth's 95,482. A ratio per trained token "
         "is therefore the ratio per step.",
         "Wall time comes from draws that ran no profiler, GPU time from separate profiled draws. The profiled steps hold 100.0% (e4b) and 99.8% (Unsloth) of the mean positions of steps 11 to 60.",
+        "Each figure has two draws a side, on one box. They show that a side repeats itself there, within 5%, and not how boxes differ. A gap under 5% is never called one.",
         "The kernel counts prove Unsloth's fast path on the profiled steps, not on every step.",
         f"Both sides ran on torch {K.TORCH}. Our older rows ran on 2.12.1, so a change from them is not all Unsloth's.",
         "Unsloth can run its layers as recorded CUDA graphs. It did not run them here. It decides partly by the steps that are left, so a longer run may differ.",
@@ -878,6 +879,16 @@ def test_the_report_carries_every_arm_and_never_ranks_the_peaks(run):
     assert "| unsloth/ckpt_unsloth_m_fv_keep0 | reported only | yes | - | 1.3303 | 0 | 4,500 | off |" in text
     assert "is Unsloth in the shared loop of our older rows, one draw: 1.330 s a step, against 1.328 s in its own trainer." in text
     assert f"- ckpt_unsloth_m_fv: graphs off, {WHY_OFF}" in text
+
+
+def test_an_arm_that_was_run_again_for_the_hosts_load_is_listed_with_every_attempt(run):
+    assert "Load gate" not in _render(run)
+    with open(run.dir / "summary.txt", "a") as fh:
+        fh.write("LOADGATE qwen3pos85/e4b/fused_attn4_m_fd attempt 0 load1_median 9.1 gate 6.0 status ok over 1\n"
+                 "LOADGATE qwen3pos85/e4b/fused_attn4_m_fd attempt 0 VOID (host load1 median 9.1 > 6.0): re-run 1 of 2\n"
+                 "LOADGATE qwen3pos85/e4b/fused_attn4_m_fd attempt 1 load1_median 1.2 gate 6.0 status ok over 0\n")
+    text = _render(run)
+    assert "1 draw(s) voided for host load and run again" in text and "- `qwen3pos85/e4b/fused_attn4_m_fd attempt 0 VOID" in text and _score(run)["verdict"] == "READ"
 
 
 def test_a_peak_reached_while_loading_is_marked(run):

@@ -310,8 +310,8 @@ def _ints(x, n):
 
 
 def read_clock(clock, path, r):
-    """card_clock_timed.py's own verdict over steps 2 to the last. Step 1 is left out on both sides: it holds Unsloth's compilation, during
-    which the card waits for the CPU. The stamps must still be whole, step 1's included."""
+    """card_clock_timed.py's own verdict over steps 2 to the last. Step 1 is left out on both sides, as a precaution: it holds compilation,
+    while the card waits, and how long that takes on this torch is not known. The stamps must still be whole, step 1's included."""
     edges, ms = _as_dict(_as_dict(r.get("arm_hook")).get("record")).get("edges"), r.get("step_ms")
     windows, why = clock.step_windows(edges, ms)
     if windows is None:
@@ -736,6 +736,7 @@ def conditions(res):
            f"{sum(pos[E4B]):,} positions, with padding, and Unsloth's {sum(pos[UNSLOTH]):,}. A ratio per trained token is therefore the ratio per step.",
            f"Wall time comes from draws that ran no profiler, GPU time from separate profiled draws. The profiled steps hold {share[E4B]:.1%} (e4b) and {share[UNSLOTH]:.1%} "
            f"(Unsloth) of the mean positions of steps 11 to {STEPS}.",
+           f"Each figure has two draws a side, on one box. They show that a side repeats itself there, within {BAR:.0%}, and not how boxes differ. A gap under {BAR:.0%} is never called one.",
            "With graphs on, Unsloth's own state is the proof of its fast path, and the kernel counts are only reported." if res["graphs"] == "on" else
            "The kernel counts prove Unsloth's fast path on the profiled steps, not on every step.",
            f"Both sides ran on torch {TORCH}. Our older rows ran on 2.12.1, so a change from them is not all Unsloth's.",
@@ -855,6 +856,7 @@ def render(T, d):
     out += ["", "Unsloth's own reason for its graph state at the end of each arm:", *(decided or ["- none"])]
     notes = [f"- {side}/{tag}: {ln}" for _, side, tag, r, _ in arms if side == UNSLOTH for ln in r.get("_log") or []]
     out += ["", "Unsloth's own lines on its compile cache, kept layers and graphs (reported, never judged):", *(notes or ["- none"])]
+    out += T.loadgate_lines(d)
     out += ["", "| prediction | reads | evidence |", "|---|---|---|"] + [f"| {p} | **{v}** | {e} |" for p, v, e in predictions(T, d, res)]
     return "\n".join(out)
 

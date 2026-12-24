@@ -33,7 +33,6 @@ Token `qwen3pos85`: amendment 80's box as amended by 82 and 84, with the changes
 
 - **Recipe:** Qwen3-30B-A3B at `ad44e777`, 60 steps, alpaca, seq 2048, micro-batch 2 x accumulation 4, r 16, fp32 matched adapters, `matched:3407`.
 - **Arms:** e4b `fused_attn4_m_fd` and Unsloth `ckpt_unsloth_m_fv`, in one environment. All run 60 steps, because Unsloth's choice to record graphs depends on the steps that are left.
-- `TC1_LOAD_GATE=6.0`, `TC1_LOAD_RETRIES=2`.
 
 | order | arm | profiled steps | use |
 |---|---|---|---|
@@ -46,6 +45,8 @@ Token `qwen3pos85`: amendment 80's box as amended by 82 and 84, with the changes
 
 - **The arms that time and the arms that profile are separate processes.** No judged second comes from an arm that ran the profiler.
 - **Why steps 28, 29 and 30:** they hold the mean work of steps 11 to 60 within 0.2 % on both sides. The steps that earlier amendments profiled, 23 to 25, are 12.5 % lighter.
+- **When a draw is repeated:** only for the host. An arm that finished while the host's median load was over 6.0 is set aside and run again, at most twice (`TC1_LOAD_GATE=6.0`, `TC1_LOAD_RETRIES=2`). The last attempt stands. The gate reads the load and never a result, and the report lists every attempt.
+- **No draw is repeated for any other reason.** If one of the eight judged draws fails after the gate, the box runs on and reads NOT_READ.
 - A failure in arms 9 to 12 changes nothing in the reading.
 
 ## The versions
@@ -68,6 +69,7 @@ The newest release of each on PyPI on the day of registration. The box starts wi
 | `unsloth-2026.12.16-py3-none-any.whl` | `7d963528992447d7ae8c1f0e5480397ac0c9c9ae701d8af115630c5a0e25e5de` |
 | `unsloth_zoo-2026.12.13-py3-none-any.whl` | `af170645d342da5f68eae943c431249890690eb8da2db051d49ad6fc3958c403` |
 
+- **The package under test is the published e4b 0.60.0**, built from package tree `44c439136f8c7e92b7671b1b62e7d9bb7cda5476`. The arms install it from PyPI, not from `main`, whose tree on registration day is OPEN. The result speaks of the release and says nothing about later code. The results page lists the package changes since then.
 - **torch 2.14.1 on both sides** is what Unsloth's install line picks when no torch is named. TC1's older rows ran on 2.12.1, so a change from them is not all Unsloth's. None of e4b's published readings is on 2.14.1.
 - If either side does not run on it, the box ends without a reading. There is no return to 2.12.1.
 - The last row of the first table is what pip resolves with it. `torchao` is pinned at install and not checked afterwards.
@@ -105,7 +107,7 @@ With graphs off, and for micro-batches of at most 1,024 positions, a step launch
 ## The card and the gate
 
 - **Before install:** power limit at least **575 W**, and a busy median of at least **2700 MHz** in the burn. Otherwise rc 18, a host refusal.
-- **Every arm** is judged at 2700 MHz on the clock samples inside steps 2 to 60. Step 1 compiles and is left out on both sides. A REFUSE or UNREAD draw on either side makes the box NOT_READ.
+- **Every arm** is judged at 2700 MHz on the clock samples inside steps 2 to 60. Step 1 is left out on both sides, as a precaution: it compiles, and how long that takes on this torch is not known. A REFUSE or UNREAD draw on either side makes the box NOT_READ.
 - **The gate** is arms 1 and 2, judged as they are judged at the end, e4b's own fast path included. If either fails, no other arm runs and the box reads NOT_READ.
 - **Files:** `card_clock_timed.py` at `b1049675e97001ca06e8ead32c57074d6444cfcfcc10098e067507dd75ea23c4`, `card_clock.py` at `14494c6d045f5840457fb26477c83435f17ecfdf35438a0cfcbd703d6547eba8`, `release_proof.py` at `aff3fc80db8d35bbf94a9aaeed125c9d424cfe93bf16eb0e6868b6f9d03f13e0`.
 
@@ -121,6 +123,8 @@ A draw is VALID under amendment 80's rule as amended by 83 and 84, with the bars
    - **UNSTABLE** when the two draws of either side differ by more than 5 % ((higher - lower) / mean).
    - **AHEAD**, with the side, when its median is lower by at least **5 %** ((higher median - lower median) / higher median).
    - **NO DIFFERENCE SHOWN** otherwise. That does not say that the two are equal.
+
+**What two draws can show.** A side's two draws may lie 5 % apart, and beyond that its figure is not used. Two draws show that a side repeats itself on this box. They give no confidence interval, and nothing about other boxes. In amendment 80 the draws lay 0.3 % and 0.4 % apart in wall time and 0.03 % and 0.5 % in GPU time. A gap under 5 % is never claimed, however well the draws agree.
 
 **A headline names a side** only when at least one of the two reads AHEAD, neither is UNSTABLE, and both medians point the same way. Amendment 80 allowed Unsloth 10 % between draws and e4b 5 %. Here both have 5 %.
 

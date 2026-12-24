@@ -13,7 +13,7 @@
   "image": "pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel",
   "usd_per_hour": 1.0,
   "wallclock_h": 3.5,
-  "est_usd": 1.75,
+  "est_usd": 2.00,
   "role_daily_ceiling": 100,
   "storage": 220,
   "ram": 98,
