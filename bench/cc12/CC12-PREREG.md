@@ -36,7 +36,7 @@ Each arm is the package trainer's own `main()` in a fresh process, in this order
   SAPI's 64 validation rows as the held-out set. They come from `Team-ACE/ToolACE` at `6bda777c88d21e5a204703c1ee45597a8fa4f734`. None is
   cut at 1,024 tokens. The prompt is the trainer's, not SAPI's.
 - Software: this repository's package tree `c161040fff18edcb67432476d5b610216771c160` (`main`'s, newer than release 0.60.0),
-  grouped-nf4-gemm 0.52.0 (`5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d`; PyPI's build record names that commit for the released wheel), torch
+  grouped-nf4-gemm 0.52.0 (`5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d`; all 45 code files of the released wheel equal that commit's), torch
   2.8.0+cu128, transformers 5.18.0, bitsandbytes 0.50.2, datasets 5.2.0. `SAVE_EVERY` and `RESUME_FROM` stay off.
 - The trainer gives `layer_major_step` only `input_ids`, `labels` and `attention_mask`, so its handling of `position_ids` is not in play.
 
