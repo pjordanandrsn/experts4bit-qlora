@@ -51,6 +51,11 @@ FIT=$((INSTALL_TO_GATE_S + NEED_X + RESERVE)); FIT_NEED=$((FIT * FIT_HEADROOM_PC
   only boot + fit x 1.25 <= guard (300 s + 4937 s = 5237 s for P155); the static form is the stricter of the two,
   keeping the headroom on the boot as well, since the boot varies by host. No PREREG is parsed.
 
+## Download pace
+
+A runner that polls its own fetch can give up a hopeless one: `fetch_pace.can_finish(done, total, spent_s, left_s)` is false when the
+average since the fetch began is too slow for the time left. `hf_fetch_watchdog.py` is for a fetch that stops altogether.
+
 ## Registration rules (new lanes)
 
 Each rule below was added to a lane by a pre-data amendment on 2026-10-23, after a box hit the gap it closes. Every
