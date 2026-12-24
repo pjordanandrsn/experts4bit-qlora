@@ -128,8 +128,8 @@ def evidence(rule, name, budget=2048, peak=9.0e9):
     for i, (of, m) in enumerate(steps):
         chunked = sum(r * w >= gate for r, w in m)
         ev.append({"kind": "step", "t": clock + 10, "i": i, "of": of, "epoch": 1.8e9 + clock, "began": clock, "wall_s": 9.9, "loss": 1.0,
-                   "micro_batches": m, "tokens": sum(r * w for r, w in m), "budget": budget, "copies": {"sync": 95 * passes if i else 336},
-                   "losses": {"chunked_calls": chunked, "small_calls": 4 - chunked, "stock_calls": 0}, **mem})
+                   "micro_batches": m, "tokens": sum(r * w for r, w in m), "answer_tokens": 99, "budget": budget, "copies": {"sync": 95 * passes if i else 336},
+                   "losses": {"chunked_calls": chunked, "small_calls": 4 - chunked, "stock_calls": 0}, "padding": 5.5, **mem})
         clock += 10
         if i == timed - 1 > rule.WARM:
             ev.append({"kind": "host", "t": clock, "wall_s": 320.0})
@@ -169,6 +169,7 @@ def test_a_run_that_fits(read, rule):
     assert t["step_s_median"] == 9.9 and t["timed_steps"] == 32 and t["load_and_setup_s"] == 100.0 and t["run_evals"] == 22
     scale = max(1, TABLE[rule.key("default")]["padded_a_step"] / rule.padded(TABLE[rule.key("default")]["first"][2:34]))
     assert t["run_hours"] == pytest.approx((120 + 1000 * 9.9 * scale + 21 * 20) / 3600) and v["arms"]["default"]["within_8_h"]
+    assert t["answer_tokens_a_s"] == pytest.approx(10.0) and v["arms"]["default"]["padding_timed"] == 5.5
     long = v["arms"]["long"]["time"]
     assert (long["run_steps"], long["run_evals"], long["run_rows"], long["distinct_rows"]) == (190, 5, 3014, 3000)
     assert t["clock"]["read"] and t["clock"]["reasons_seen"] == "0x4" and t["clock"]["watts_median"] == 165.5

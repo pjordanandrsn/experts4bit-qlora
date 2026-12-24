@@ -322,8 +322,10 @@ def test_the_whole_box_run(rehearsals):
     assert watched and all(re.fullmatch(r"\d{10} 1777, 7300, 61, 0x0000000000000004, 12, 165\.5", x) for x in watched), watched[:3]
     if sys.platform.startswith("linux"):
         assert all(v["arms"][n]["host_memory"]["VmHWM"] > 2**27 and "VmSwap" in v["arms"][n]["host_memory"] for n in v["arms"])
+    assert all(0 < t["answer_tokens_a_s"] < t["tokens_a_s"] for t in (v["arms"][n]["time"] for n in ("default", "long", "stock")))
     assert v["arms"]["default"]["time"]["run_steps"] == 1000 and v["arms"]["long"]["time"]["run_rows"] == 120
     assert all(len(v["arms"][n]["worst"]) >= 3 for n in v["arms"])
+    assert all(x["padding"] >= 1 for a in v["arms"].values() for x in a["worst"])            # the kernel counted, step by step
 
 
 def test_running_out_of_memory_is_a_reading_and_the_later_arms_still_run(rehearsals):

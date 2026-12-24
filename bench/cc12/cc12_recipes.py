@@ -9,8 +9,8 @@ MODEL, REVISION = "Qwen/Qwen3-30B-A3B", "ad44e777bcd18fa416d9da3bd8f70d33ebb85d3
 CONFIG_SHA256 = "2850ddb3bf7aecad20b611e2d44f3077fc8193f4827c93beddd4c02ad63c2297"
 LAYERS = 48
 GNF4_SHA = "5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d"                      # grouped-nf4-gemm 0.52.0, what pip installs
-#: sha256 over experts4bit_qlora/'s Python files (package_digest), of main at the registration
-PACKAGE_SHA256 = "NOT REGISTERED YET"
+#: sha256 over experts4bit_qlora/'s Python files (package_digest) in the registered tree, c161040fff18edcb67432476d5b610216771c160
+PACKAGE_SHA256 = "f3e53e2e5585797d40beccbabdbb028f63668d32b2740a4df7d3efe156fc8fdb"
 VERSIONS = {"torch": "2.8.0+cu128", "transformers": "5.18.0", "bitsandbytes": "0.50.2", "datasets": "5.2.0"}
 
 #: the 12 GB cards a run id may name, as torch names them. MIN and MAX GiB keep out the 8 GB and 16 GB cards that share a name.

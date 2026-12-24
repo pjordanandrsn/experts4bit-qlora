@@ -194,6 +194,7 @@ def arm(args):
     cfg, table = R.ARMS[name], frozen()
     env = environment(name, args.work)
     os.environ.update(env)                                            # before the import: the trainer reads its settings there
+    import nf4_qlora
     import torch
     from p146_box import host_snapshot, host_window, psi_source
 
@@ -257,13 +258,14 @@ def arm(args):
     def step_end(self, extra=None):
         real_end(self, extra)
         row, stream = self.steps[-1], state["stream"]
-        copies = [c[4] for c in off._stats().copies]
+        copies, padding = [c[4] for c in off._stats().copies], nf4_qlora.LORA_PAD_WASTE["max"]
         off.reset_offload_stats()
+        nf4_qlora.LORA_PAD_WASTE["max"] = 0.0
         emit("step", i=state["n"], of=stream.last, epoch=state["epoch"], began=state["began"], wall_s=row["step_wall_ms"] / 1e3, loss=row["loss"],
-             micro_batches=stream.shapes, tokens=stream.tokens, budget=stream.budget,
-             copies={p: copies.count(p) for p in sorted(set(copies))}, losses=dict(state["losses"]()), **memory())
+             micro_batches=stream.shapes, tokens=stream.tokens, answer_tokens=stream.answers, budget=stream.budget,
+             copies={p: copies.count(p) for p in sorted(set(copies))}, losses=dict(state["losses"]()), padding=padding, **memory())
         state["n"] += 1
-        stream.shapes, stream.tokens = [], 0
+        stream.shapes, stream.tokens, stream.answers = [], 0, 0
         if state["n"] == R.WARM + cfg["timed"] > R.WARM:
             emit("host", **host_window(state["host"], host_snapshot(psi_path=state["psi"])))
 
@@ -282,7 +284,7 @@ def arm(args):
 
         def __init__(self, *a, **k):
             super().__init__(*a, **k)
-            state["stream"], self.shapes, self.tokens, self.of, self.last, self.done = self, [], 0, 0, None, 0
+            state["stream"], self.shapes, self.tokens, self.answers, self.of, self.last, self.done = self, [], 0, 0, 0, None, 0
             self.todo = list(table[R.key(name)]["worst"][str(R.chunk_from(name))])
 
         def next(self):
@@ -294,7 +296,9 @@ def arm(args):
                     self.skip(at["before"])
             out = super().next()
             self.shapes.append(list(out[0].shape))
-            self.tokens += sum(len(r["input_ids"]) for r in self.out[-out[0].shape[0]:])
+            rows = self.out[-out[0].shape[0]:]
+            self.tokens += sum(len(r["input_ids"]) for r in rows)
+            self.answers += sum(t != -100 for r in rows for t in r["labels"])         # those the loss is taken over
             return out
 
         def commit(self):
@@ -305,7 +309,7 @@ def arm(args):
         def rewind(self, budget):
             emit("oom", step=self.done, of=self.of, micro_batches=self.shapes, was=self.budget, budget=budget, **memory())
             super().rewind(budget)
-            self.shapes, self.tokens = [], 0
+            self.shapes, self.tokens, self.answers = [], 0, 0
             half = table.get(R.key(name, budget), {}).get("worst", {})      # from here on the run is another one: its own worst steps
             self.todo = list(half.get(str(R.chunk_from(name)), []))
             self.of = None

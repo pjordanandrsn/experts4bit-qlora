@@ -99,7 +99,8 @@ def times(w, name, steps, events, plan):
     return {"step_s_median": st.median(wall), "step_s_mean": st.mean(wall), "step_s_range": [min(wall), max(wall)], "timed_steps": len(wall),
             "load_and_setup_s": ready - ev[0], "eval_s": a_eval, "run_steps": n, "scaled_by": scale,
             "run_rows": round(plan["rows_a_step"] * n), "distinct_rows": plan["train_rows"],
-            "run_evals": later + 1, "run_hours": hours, "rows_in_8_h": round(rows), "tokens_a_s": sum(s["tokens"] for s in timed) / sum(wall),
+            "run_evals": later + 1, "run_hours": hours, "rows_in_8_h": round(rows),
+            "tokens_a_s": sum(s["tokens"] for s in timed) / sum(wall), "answer_tokens_a_s": sum(s["answer_tokens"] for s in timed) / sum(wall),
             "host": next((e for e in events if e["kind"] == "host"), None),
             "clock": clock(w, name, steps[R.WARM:R.WARM + cfg["timed"] + 1])}
 
@@ -136,9 +137,12 @@ def arm(w, name, procs, plans):
     parts = {"load": [e for e in held if e["kind"] == "reset"], "evaluations": [e for e in held if e["kind"] == "eval"],
              "timed_steps": [x for x in asked if x["i"] < timed], "worst_steps": [x for x in asked if x["i"] >= timed]}
     out = {"peak": peak, "peak_by_part": {k: max((e["allocated"] for e in v), default=None) for k, v in parts.items()},
-           "worst": [{"step": x["of"], "micro_batches": x["micro_batches"], "allocated": x["allocated"], "wall_s": x["wall_s"]}
+           "worst": [{"step": x["of"], "micro_batches": x["micro_batches"], "allocated": x["allocated"], "wall_s": x["wall_s"],
+                    "padding": x["padding"]}
                      for x in asked if x["i"] >= timed and x["of"] is not None],
-           "settings": s["settings"], "adapters": adapters, "host_memory": proc["host"], "seconds": proc["seconds"], "steps_taken": len(steps), "token_budget": {"asked": budget, "settled": budget}}
+           "padding_timed": max((x["padding"] for x in parts["timed_steps"]), default=None),
+           "settings": s["settings"], "adapters": adapters, "host_memory": proc["host"], "seconds": proc["seconds"],
+           "steps_taken": len(steps), "token_budget": {"asked": budget, "settled": budget}}
     if memory or by["oom"]:
         first = by["oom"][0] if by["oom"] else died
         out["token_budget"]["settled"] = None if memory else steps[-1]["budget"]
