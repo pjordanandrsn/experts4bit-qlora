@@ -24,8 +24,8 @@ export HF_HUB_DISABLE_XET=1 TOKENIZERS_PARALLELISM=false PYTHONUNBUFFERED=1
 floor(){ python -c "import cc12_recipes as R; print(R.$1)"; }
 [ "$(df -BG --output=avail "$ROOT" | tail -1 | tr -dc 0-9)" -ge "$(floor MIN_DISK_GB)" ] || stop 13 "less than $(floor MIN_DISK_GB) GB free"
 ram_gib(){ # the smaller of MemTotal and the cgroup's limit (v2, else v1), GiB
-  local kb lim; kb=$(awk '/^MemTotal:/{print $2}' "${CC12_MEMINFO:-/proc/meminfo}" 2>/dev/null)
-  lim=$(cat /sys/fs/cgroup/memory.max 2>/dev/null || cat /sys/fs/cgroup/memory/memory.limit_in_bytes 2>/dev/null || echo max)
+  local kb lim cg=${CC12_CGROUP:-/sys/fs/cgroup}; kb=$(awk '/^MemTotal:/{print $2}' "${CC12_MEMINFO:-/proc/meminfo}" 2>/dev/null)
+  lim=$(cat "$cg/memory.max" 2>/dev/null || cat "$cg/memory/memory.limit_in_bytes" 2>/dev/null || echo max)
   case "$lim" in ''|max|*[!0-9]*) ;; *) [ $((lim / 1024)) -lt "${kb:-0}" ] && kb=$((lim / 1024));; esac; echo $((${kb:-0} / 1048576)); }
 [ "$(ram_gib)" -ge "$(floor MIN_RAM_GIB)" ] || stop 18 "$(ram_gib) GiB of host memory, under $(floor MIN_RAM_GIB)"
 command -v git > /dev/null || stop 9 "no git: not the registered image"

@@ -269,6 +269,9 @@ def rehearse(root, tiny, left=36000, env=None, interrupt=None, **say):
     stage(w, tiny)
     (root / "bin").mkdir()
     (root / "meminfo").write_text(f"MemTotal: {say.pop('ram_gib', 60) * 2**20} kB\n")
+    for name, gib in say.pop("cgroup", {}).items():
+        (root / "cgroup" / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / "cgroup" / name).write_text(f"{gib * 2**30}\n")
     shims = {"python": f'exec {shlex.quote(sys.executable)} {shlex.quote(str(Path(__file__).resolve()))} --box-python "$@"',
              "git": "exit 0", "df": f"echo Avail; echo {say.pop('free_gb', 500)}G",
              "nvidia-smi": 'case "$*" in *event_reasons*) exit 6;; *throttle_reasons*) '     # a driver that knows only the older name
@@ -281,7 +284,7 @@ def rehearse(root, tiny, left=36000, env=None, interrupt=None, **say):
         (root / "bin" / name).chmod(0o755)
     full = {"PATH": f"{root / 'bin'}:/usr/bin:/bin", "HOME": str(root), "PYTHONPATH": PATHS, "CC12_ROOT": str(root), "TC1_RUN_NONCE": NONCE,
             "TC1_DEADLINE_EPOCH": str(int(time.time()) + left), "TC1_RUN_ID": "cc12-3060-1", "TC1_BOX": "A", "E4B_SHA": E4B,
-            "GNF4_SHA": "5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d", "OMP_NUM_THREADS": "1", "CC12_MEMINFO": str(root / "meminfo"),
+            "GNF4_SHA": "5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d", "OMP_NUM_THREADS": "1", "CC12_MEMINFO": str(root / "meminfo"), "CC12_CGROUP": str(root / "cgroup"),
             "CC12_SMOKE": json.dumps({"tiny": str(tiny), **say}), **(env or {})}
     p = subprocess.Popen([BASH, "cc12_run.sh"], cwd=w, env=full, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                          text=True, start_new_session=True)
@@ -333,7 +336,8 @@ def test_running_out_of_memory_is_a_reading_and_the_later_arms_still_run(rehears
 
 @pytest.mark.parametrize("more,code,why", [
     ({"env": {"SEQ": "64"}}, 9, "settings already in the environment: SEQ"), ({"env": {"PYTORCH_CUDA_ALLOC_CONF": "x"}}, 9, "PYTORCH_CUDA_ALLOC_CONF"),
-    ({"free_gb": 80}, 13, "90 GB"), ({"ram_gib": 32}, 18, "32 GiB of host memory"), ({"pip": 1}, 9, "the install"),
+    ({"free_gb": 80}, 13, "90 GB"), ({"ram_gib": 32}, 18, "32 GiB of host memory"),
+    ({"cgroup": {"memory.max": 36}}, 18, "36 GiB of host memory"), ({"cgroup": {"memory/memory.limit_in_bytes": 31}}, 18, "31 GiB of host memory"), ({"pip": 1}, 9, "the install"),
     ({"installed": "0" * 40}, 9, "the pins"), ({"env": {"GNF4_SHA": "0" * 40}}, 9, "the pins"), ({"cuda": False}, 18, "the pins"),
     ({"card": "NVIDIA GeForce RTX 5070"}, 12, "the pins"), ({"env": {"TC1_RUN_ID": "cc12-5090-1"}}, 12, "the pins"), ({"gib": 7.8}, 12, "the pins"),
     ({"gib": 15.7}, 12, "the pins"), ({"link": 3.0}, 18, "the pins"), ({"idle_mib": 900}, 18, "the pins"),
