@@ -20,15 +20,16 @@ Every sentence that quotes the result carries both commits, the torch version an
 | | Unsloth | e4b |
 |---|---|---|
 | Loop | its own `SFTTrainer`, at its defaults | a plain loop around `enable_fast_train(dgrad=True)`, the fast path its README gives |
-| Padding | none, its default | each micro-batch to its longest row |
+| Padding | none, unless its own check of the model turns that off | each micro-batch to its longest row |
 | Adapters | its own default precision, which its trainer sets | its own default precision: bf16 on the experts, fp32 on attention |
 | Same for both | the rows and their order, the adapters' rank and starting values, AdamW and its settings, the loss weighted by the step's tokens, gradients clipped at 1.0 | |
 
 - Both train on the same 95,002 tokens in 60 steps. e4b's batches hold 129,460 positions and Unsloth's 95,482. So a ratio per trained token is the ratio per step.
 - e4b's command-line trainer, `python -m experts4bit_qlora.train`, is not used. It sorts rows by length and so pads less, but then the two sides would not train on the same rows in the same order.
-- **Each side trains its adapters at its own default precision**, because that is what its user gets. Both are read in every arm, before step 1 and after the last step, and the result names both as read.
+- **Each side trains its adapters at its own default precision**, because that is what its user gets. Both are read in every arm but the last, before step 1 and after the last step, and the result names both as read. This is the type the adapters are stored in, not the type they are multiplied in or that of their gradients, which this run doesn't read.
   - Unsloth turns its adapters to bf16, and rounds their steps stochastically, when fp32 ones and their gradients would take more than a quarter of the card's free memory (`unsloth/models/loader.py:1719-1866`, `unsloth/optimizers/bf16_stochastic_rounding.py:2296-2399`). By that rule we expect bf16 here. If it stays at fp32, that is its default too and is read as such. e4b does not round stochastically.
-  - "Matched" is said of the rows, the updates, the rank and the starting values only. TC1's older rows set both sides to fp32.
+  - "Matched" is said of the rows, the number of updates, the rank, and the starting values compared as bf16, and of nothing else. TC1's older matched rows set both sides to fp32.
+- **Unsloth tries the model before it lays rows end to end**, with three short forwards on random tokens before step 1. If rows leak into each other, its trainer pads (`unsloth/trainer.py:949-1021`, `unsloth/models/rl.py:6410-6511`). We expect it to pass and can't know that without a card. If it pads, that is its default here: the draws count, the page says so, and the bars below still hold, because no padded micro-batch on steps 28 to 30 is over 1,024 positions.
 - TC1's older rows weighted each micro-batch alike, did not clip, and ran both sides in one shared loop.
 - With `num_train_epochs` Unsloth also packs rows. A fixed number of steps turns that off. It is not measured here.
 - Our code adds nothing inside Unsloth's layers and no trainer callback, because Unsloth turns features off when it finds unknown ones. Our one optimizer hook carries the mark by which Unsloth knows hooks that leave the gradients alone.
@@ -85,7 +86,7 @@ Both sides are the head of their main branch on 24 December 2026, read at 19:07Z
 
 A judged draw of Unsloth is not VALID when one of these is missing or unread:
 
-- **No padding** in any micro-batch, and the expert backend `grouped_mm`.
+- **No padding** in any micro-batch, or padding in all of them with the verdict of Unsloth's own check beside it. And the expert backend `grouped_mm`.
 - **Nothing that our arm switched off:** no callback that stops its cache of decoded weights, and no optimizer hook of ours that stops it from folding the gradient clip into its optimizer step.
 - **Its own state, step by step:** the layers it kept, the cache's counts, and whether its graphs were `on` or `off`.
 
@@ -116,26 +117,27 @@ With graphs off, and for micro-batches of at most 1,024 positions, a step launch
 - **They come from the source only. No run has confirmed them.** On a mismatch this amendment has no answer: the counts are published, no side is named and no ratio is given.
 - **With graphs on**, Unsloth's own state is the proof and the launches are only reported. Fewer launches than F = 192 gives, or more than F = 384 gives, mean that the profiler did not see every kernel. Then only the wall time is read.
 - The torch op is held to zero only where the profile's list was not cut short.
-- **Step 27** holds the one Unsloth micro-batch over 1,024 positions. It is in the wall time and not in the GPU time. Arms 9 and 10 profile it with no bar.
+- **Step 27** holds the one Unsloth micro-batch over 1,024 positions, as long as Unsloth does not pad. It is in the wall time and not in the GPU time. Arms 9 and 10 profile it with no bar.
 - **The proof covers the profiled steps** of each profiled draw, not every step. A counter in every step would stop Unsloth from recording graphs, so there is none. e4b keeps its own counter, one Python addition a call.
 - **The profiler may change Unsloth's run**, because it uses memory outside torch's allocator, and Unsloth reacts to such memory. Only the wall time is read when, on steps 28 to 30, a profiled draw differs from the two timed draws in one of these ways:
   - its F lies more than 5 % outside theirs, in either direction (`_utils.py:14876-14911`);
   - its cache's share lies more than 5 points outside theirs, in either direction;
-  - Unsloth emptied its cache over such memory by then, and did so in neither timed draw (`unsloth/kernels/dequant_cache.py:466-477`).
+  - its cache counted a number of reads that lies more than 5 % outside theirs, in either direction, because a cache that was dropped counts none;
+  - Unsloth emptied its cache over such memory on those steps, and more often than in either timed draw (`unsloth/kernels/dequant_cache.py:466-477`).
 
 ## The card and the gate
 
 - **Before install:** power limit at least **575 W**, and a busy median of at least **2700 MHz** in the burn. Otherwise rc 18, a host refusal.
 - **Every arm** is judged at 2700 MHz on the clock samples inside steps 2 to 60. Step 1 is left out on both sides, as a precaution: it compiles, and how long that takes on this torch is not known. A REFUSE or UNREAD draw on either side makes the box NOT_READ.
 - **The gate** is arms 1 and 2, judged as they are judged at the end, e4b's own fast path included. If either fails, no other arm runs and the box reads NOT_READ.
-- **Files:** `card_clock_timed.py` at `b1049675e97001ca06e8ead32c57074d6444cfcfcc10098e067507dd75ea23c4`, `card_clock.py` at `14494c6d045f5840457fb26477c83435f17ecfdf35438a0cfcbd703d6547eba8`, `source_proof.py` at `fe8811cebed91f86379c5c63777d2a8008bd480e3f1af1bc6ab118a552c2d0b7`, and `release_proof.py`, whose checks it uses, at `aff3fc80db8d35bbf94a9aaeed125c9d424cfe93bf16eb0e6868b6f9d03f13e0`.
+- **Files:** `card_clock_timed.py` at `b1049675e97001ca06e8ead32c57074d6444cfcfcc10098e067507dd75ea23c4`, `card_clock.py` at `14494c6d045f5840457fb26477c83435f17ecfdf35438a0cfcbd703d6547eba8`, `source_proof.py` at `1eb9d4341c5abfdeadcc51b7aba21ed91a3b8f58a61880b596374f690a4bbade`, and `release_proof.py`, whose checks it uses, at `aff3fc80db8d35bbf94a9aaeed125c9d424cfe93bf16eb0e6868b6f9d03f13e0`.
 
 ## The rule
 
 A draw is VALID under amendment 80's rule as amended by 83 and 84, with the bars above. The first that applies is the reading.
 
 1. `NOT_READ`: any box fact fails, the gate fails, or any of the eight judged draws is not VALID, or they did not all start from the same adapter values.
-2. `STATES_DIFFER`: Unsloth's four judged draws were not all alike in one of these: its graphs (on, off, or changed after step 10), its adapters' precision, or its stochastic rounding. The draws are listed apart and never averaged.
+2. `STATES_DIFFER`: Unsloth's four judged draws were not all alike in one of these: its graphs (on, off, or changed after step 10), its adapters' precision, its stochastic rounding, or its padding. The draws are listed apart and never averaged.
 3. `QUALITY_DIFFERS`: the two sides' mean held-out losses at step 60 differ by more than 0.01. No side is named.
 4. `WALL_ONLY`: the GPU time can't be read: the profiler changed Unsloth's run, or did not see every kernel with graphs on. The wall time is published alone and no side is named.
 5. `READ`: GPU time per profiled step (kernels only) and wall time per step (median of steps 11 to 60) are each judged alone.
@@ -155,7 +157,7 @@ None of them sets or moves a bar. The numbers are free on `main` on 2026-12-24.
 
 - **P239:** Unsloth's launches are exactly the ones above in both profiled draws. With graphs on it is untested.
 - **P240:** GPU time per step reads Unsloth AHEAD.
-- **P241:** wall time per step reads Unsloth AHEAD.
+- **P241:** wall time per step reads Unsloth AHEAD. It is tested under WALL_ONLY as well, which is a prediction's result and no claim.
 
 ## What gets published
 
@@ -174,10 +176,10 @@ Every READ result replaces the README's first results row, and the 1.95x row of 
 
 ## Running it
 
-- **Launch commit:** this amendment's merge. **Run ids:** `tc1-5090-pos85`, then `-r1`, `-r2` and `-r3` for boxes that do not start. Offers that list a lower power limit are left out before renting.
+- **Launch commit:** this amendment's merge. **Run ids:** `tc1-5090-pos85`, then `-r1`, `-r2` and `-r3` for boxes that do not start, a host refused by the checks before install included. Offers that list a lower power limit are left out before renting.
 - **One box starts at most.** If it is not read, another attempt needs its own amendment. A box whose gate fails ends rc 0.
 - **Exit codes:** pins 78, proofs and install 9, host floors 18, dataset 29.
 - **Time and spending limits** for all four ids are in `pos85_manifest_template.json`.
 - Once the row is read, its tests assert these pins at the frozen commit.
 
-**Not tested:** either framework on a card at this torch, Unsloth's launch counts, and its trainer with this kit's hooks. **Tried on a CPU:** the four installs by commit, in a throwaway Linux container on torch 2.14.1 without CUDA. pip found no conflict, every installed file was its commit's, and both libraries imported. `tests/test_tc1_trainer_arm.py` runs both loops on a tiny model on a CPU, with a stand-in for Unsloth's trainer. `tests/test_tc1_pos85.py` uses amendment 80's receipts with the new fields written in.
+**Not tested:** either framework on a card at this torch, Unsloth's launch counts, and its trainer with this kit's hooks. **Tried on a CPU:** the four installs by commit, in a throwaway Linux container on torch 2.14.1 without CUDA. pip found no conflict, every installed file was its commit's, and both libraries imported. Unsloth's own trainer then ran 12 steps on a tiny random model with this kit's arm file. On a CPU it uses another trainer class, which pads its batches, and another optimizer. So that shows only that the rows arrive in our order, that the loss is weighted by the update's tokens, that none of our callbacks is there, and that the receipt is complete. `tests/test_tc1_trainer_arm.py` runs both loops on a tiny model on a CPU, with a stand-in for Unsloth's trainer. `tests/test_tc1_pos85.py` uses amendment 80's receipts with the new fields written in.

@@ -126,6 +126,7 @@ def test_a_fetch_that_fails_is_tried_again_and_no_more_than_that(tmp_path, monke
     with pytest.raises(S.SourceProofError, match="git fetch of .* failed: fatal: unable to access"):
         S.commit_files(URL, SHA)
     assert len(calls) == 3 and waits == list(S.RETRY_AFTER_S)
+    assert 4 * (2 * S.TIMEOUT_S + sum(S.RETRY_AFTER_S)) < 1200 and 3 * S.TIMEOUT_S + sum(S.RETRY_AFTER_S) < 1200       # the runner's own limit for all four commits
 
 
 def _git(repo, *args):

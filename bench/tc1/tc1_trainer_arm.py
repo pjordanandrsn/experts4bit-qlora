@@ -136,6 +136,11 @@ class UnslothState:
         value = getattr(planner, "retries", None)
         return value if value is None or isinstance(value, (bool, int, float, str)) else str(value)
 
+    def packed_rows(self):
+        """What Unsloth's own check of this model said of rows laid end to end: "as_is", or "mixes", and then its trainer pads."""
+        base = getattr(self.model, "get_base_model", None)
+        return _plain(getattr(base() if callable(base) else self.model, "_unsloth_packed_rows_verdict", None))
+
     def weight_cache(self):
         """The decoded-weight cache's own counters, with the number of weights it holds."""
         mod = self._module("unsloth.kernels.dequant_cache")
@@ -155,7 +160,8 @@ class UnslothState:
 
     def rounding(self):
         """The stochastic rounding of bf16 weights, as Unsloth's optimizer carries it now and not as its settings promise it: how many
-        trained weights it covers, whether the optimizer's own update goes through it, its seed, and its counters. None without its module."""
+        trained weights it covers, whether the optimizer's own update goes through it, its seed, and its counters. ``by_itself``: some of its
+        other optimizers round without any of these marks. None without its module."""
         mod = self._module("unsloth.optimizers.bf16_stochastic_rounding")
         optimizer = innermost(getattr(self.trainer, "optimizer", None))
         if mod is None or optimizer is None:
@@ -167,6 +173,7 @@ class UnslothState:
         seed = cells["seed"].cell_contents if "seed" in cells else None
         return {"enabled": bool(mod.bf16_stochastic_rounding_enabled()), "in_the_update": bool(getattr(own.get("update_step"), "_unsloth_sr_bnb", False)),
                 "bf16_weights": len(bf16), "bf16_weights_covered": sum(1 for p in bf16 if id(p) in covered), "seed": _plain(seed),
+                "by_itself": bool(getattr(optimizer, "_unsloth_rounds_bf16", False)),
                 "optimizer_class": f"{type(optimizer).__module__}.{type(optimizer).__name__}",
                 "counts": {k: v for k, v in own.items() if k.startswith("_unsloth_sr_") and type(v) is int}}
 
@@ -616,7 +623,7 @@ def run(a, load_fn, train_fn=None, sampler=True):
     peak_bytes = int(torch.cuda.max_memory_allocated()) if T.DEV == "cuda" else 0
     host_ram = T.host_ram_report(host_ram0)
     state = {"layers_retry_rule": watch.state.retries(), "weight_cache": watch.state.weight_cache(), "block_graphs": watch.state.block_graphs(),
-             "clip_folding": watch.state.clip_folding(), "steps": watch.states} if watch.state else None
+             "clip_folding": watch.state.clip_folding(), "packed_rows": watch.state.packed_rows(), "steps": watch.states} if watch.state else None
 
     with T.PH("eval_final"):
         ev1, rows1 = T.eval_loss(model, held, x["fwd_kwargs"], a.autocast)

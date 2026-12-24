@@ -387,7 +387,16 @@ def test_the_receipt_carries_unsloths_own_record_of_its_features(R, tmp_path, mo
     assert state["weight_cache"] == {"hits": 40, "misses": 8, "user_callbacks_off": 0, "held_now": 3} and state["layers_retry_rule"] is True
     assert state["block_graphs"]["phase"] == "off" and state["block_graphs"]["why"] == "bound by the GPU" and state["block_graphs"]["graphs_recorded"] == 2
     assert state["steps"] == [{"cache_hits": 40, "cache_misses": 8, "cache_held": 3, "cache_foreign_off": 0, "graphs": "off", "foreign_step_hooks": []}] * STEPS
-    assert state["clip_folding"] == {"deferred": 6, "folded": 5}
+    assert state["clip_folding"] == {"deferred": 6, "folded": 5} and state["packed_rows"] is None
+
+
+def test_unsloths_own_verdict_on_rows_end_to_end_is_read_from_the_model_it_tried(R):
+    """Its check leaves the verdict on the model inside the adapters, not on the wrapper that the trainer was given."""
+    base, wrapper = torch.nn.Linear(1, 1), torch.nn.Linear(1, 1)
+    wrapper.get_base_model = lambda: base
+    assert R.UnslothState(wrapper).packed_rows() is None
+    base._unsloth_packed_rows_verdict = "mixes"
+    assert R.UnslothState(wrapper).packed_rows() == "mixes" == R.UnslothState(base).packed_rows()
 
 
 # -- the adapters' precision, and the values they start from ------------------------------------------------------------------------
@@ -443,13 +452,22 @@ def test_the_types_are_read_before_the_first_step_and_after_the_last_and_not_at_
     assert "experts" in first and "attention" in first
     x = dict(last["rounding"])
     assert x.pop("optimizer_class").endswith(".AdamW")
-    assert x == {"enabled": True, "in_the_update": True, "bf16_weights": n, "bf16_weights_covered": n, "seed": 3407, "counts": {"_unsloth_sr_multi_tensor_steps": 4}}
+    assert x == {"enabled": True, "in_the_update": True, "bf16_weights": n, "bf16_weights_covered": n, "seed": 3407, "by_itself": False, "counts": {"_unsloth_sr_multi_tensor_steps": 4}}
 
 
 def test_a_rounding_that_covers_only_some_weights_is_counted_as_it_is(R, tmp_path, monkeypatch):
     rounding_module(monkeypatch, cover=2)
     x = run(R, tmp_path, "unsloth", in_type(torch.float32), adapter_dtype="native")["adapter_precision"]["after_the_last_step"]["rounding"]
     assert x["bf16_weights_covered"] == 2 < x["bf16_weights"]
+
+
+def test_an_optimizer_that_rounds_by_itself_is_named(R, monkeypatch):
+    rounding_module(monkeypatch)
+    optimizer = torch.optim.AdamW([torch.nn.Parameter(torch.zeros(2, dtype=torch.bfloat16))])
+    state = R.UnslothState(torch.nn.Linear(1, 1), trainer=types.SimpleNamespace(optimizer=optimizer))
+    assert (state.rounding()["bf16_weights"], state.rounding()["bf16_weights_covered"], state.rounding()["by_itself"]) == (1, 0, False)
+    optimizer._unsloth_rounds_bf16 = True
+    assert state.rounding()["by_itself"] is True
 
 
 def test_each_side_keeps_the_types_it_was_loaded_with_unless_its_own_code_changes_them(R, tmp_path):

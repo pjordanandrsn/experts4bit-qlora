@@ -97,7 +97,7 @@ def _trained_in(experts, attention, rounded=True):
     n[experts] += 192
     n[attention] += 384
     on = bool(rounded and n[BF16])
-    x = None if rounded is None else {"enabled": True, "in_the_update": on, "bf16_weights": n[BF16], "bf16_weights_covered": n[BF16] if on else 0, "seed": 3407 if on else None,
+    x = None if rounded is None else {"enabled": True, "in_the_update": on, "bf16_weights": n[BF16], "bf16_weights_covered": n[BF16] if on else 0, "seed": 3407 if on else None, "by_itself": False,
                                       "optimizer_class": "bitsandbytes.optim.adamw.AdamW8bit", "counts": {"_unsloth_sr_multi_tensor_steps": 60} if on else {}}
     return {k: {"experts": {experts: 192}, "attention": {attention: 384}, "rounding": copy.deepcopy(x)} for k in ("before_step_1", "after_the_last_step")}
 
@@ -119,7 +119,7 @@ def _new_fields(side, r, *, keep, graphs):
             kept[26], kept[27:30] = [0, 22, 22, 22], copy.deepcopy(KEPT_WINDOW)
         steps = [{"cache_hits": 90 * i, "cache_misses": 10 * i, "cache_held": 30, "cache_foreign_off": 0, "graphs": "probe" if i < 3 else graphs, "foreign_step_hooks": []} for i in range(60)]
         new.update(layers_kept_per_forward=kept, counter_note="not counted", moe_backend_selected="grouped_mm",
-                   unsloth_state={"layers_retry_rule": True, "weight_cache": {"hits": 90 * 59}, "clip_folding": {"deferred": 60, "folded": 60}, "block_graphs": {"phase": graphs, "why": WHY_OFF if graphs == "off" else None}, "steps": steps},
+                   unsloth_state={"layers_retry_rule": True, "weight_cache": {"hits": 90 * 59}, "clip_folding": {"deferred": 60, "folded": 60}, "block_graphs": {"phase": graphs, "why": WHY_OFF if graphs == "off" else None}, "packed_rows": "as_is", "steps": steps},
                    loop={"loop": "trainer", "trainer_class": "unsloth.trainer.SFTTrainer", "callbacks": ["transformers.trainer_callback.DefaultFlowCallback", "unsloth.x.Y"]},
                    kernel_counter_key=None, kernel_calls_per_step=None, kernel_calls_per_step_min=None, kernel_calls_all=None)
     return new
@@ -466,6 +466,9 @@ def test_draws_in_different_graph_states_are_listed_apart_and_never_averaged(run
         assert K.graph_state(K.load_arm(str(run.dir), *UV)) == "changed"
     res = _score(run)
     assert res["verdict"] == "STATES_DIFFER" and not res["measures"] and res["headline"] is None and res["graphs"] is None, res["why"]
+    page = " ".join(K.conditions(res))                                                    # what did not differ is still said as it was
+    assert "Unsloth in bf16. Unsloth rounded their steps stochastically (seed 3407)" in page and "not alike in all its draws" not in page
+    assert "Its draws here were not in one state." in page and "Where graphs were on, Unsloth's own state is the proof" in page and "The kernel counts prove" not in page
     said = K.sentences(res)
     assert len(said) == 1 and "no average, side or ratio" in said[0]
     text = _render(run)
@@ -496,8 +499,16 @@ def test_unsloth_that_stays_at_fp32_is_read_and_the_page_says_so(run):
     assert res["precision"] == {"e4b": {"experts": BF16, "attention": FP32}, "unsloth": {"experts": FP32, "attention": FP32}} and res["rounding"] == "off"
     assert "with adapters in bf16 on the experts and fp32 on attention (e4b) and in fp32 (Unsloth): " in K.sentences(res)[0]
     line = next(c for c in K.conditions(res) if "own default precision" in c)
-    assert "Unsloth trained fp32 adapters, and nothing was rounded stochastically." in line and "seed" not in line
+    assert "Unsloth in fp32. Nothing was rounded stochastically." in line and "seed" not in line
     assert "stochastic rounding off (0 of 0 bf16 weights, seed None, no counters)" in _render(run)
+
+
+def test_a_rounding_that_is_switched_on_and_has_no_bf16_weight_to_round_is_off(run):
+    for key in UNS_JUDGED:
+        run.edit(key, lambda r, p: r.update(adapter_precision=_trained_in(FP32, FP32)))
+        run.edit(key, lambda r, p: [x["rounding"].update(in_the_update=True, seed=3407) for x in r["adapter_precision"].values()])
+    res = _score(run)
+    assert res["verdict"] == "READ" and res["rounding"] == "off", res["why"]
 
 
 def test_the_page_says_stochastic_only_when_it_was_on(run):
@@ -505,7 +516,7 @@ def test_the_page_says_stochastic_only_when_it_was_on(run):
         run.edit(key, _in(BF16, BF16, rounded=False))
     res = _score(run)
     assert res["verdict"] == "READ" and res["rounding"] == "off", res["why"]
-    assert "Unsloth trained bf16 adapters, and nothing was rounded stochastically." in " ".join(K.conditions(res))
+    assert "Unsloth in bf16. Nothing was rounded stochastically." in " ".join(K.conditions(res))
 
 
 @pytest.mark.parametrize("keys, fn, named", [
@@ -519,7 +530,53 @@ def test_unsloth_draws_in_different_precisions_are_listed_apart_and_never_averag
     assert res["verdict"] == "STATES_DIFFER" and not res["measures"] and res["headline"] is None and res["differ"] == named.split(" and "), res["why"]
     assert f"Unsloth's {named} did not stay the same over all its draws" in K.sentences(res)[0] and "no average, side or ratio" in K.sentences(res)[0]
     text = _render(run)
-    assert not re.search(r"\d+\.\d+x", text) and "Unsloth's draws were not all alike, and the table gives each one's." in text and "with adapters in" not in K.sentences(res)[0]
+    assert not re.search(r"\d+\.\d+x", text) and "with adapters in" not in K.sentences(res)[0]
+    assert ("Unsloth not alike in all its draws. The table gives each one's." in text) is ("adapters" in named)
+    assert ("Unsloth in bf16. Unsloth rounded their steps stochastically in some of its draws only, which the list" in text) is (named == "stochastic rounding")
+    assert res["graphs"] == "off" and "It did not here." in text and "Its draws here were not in one state" not in text and "The kernel counts prove Unsloth's fast path" in text
+
+
+def test_graphs_that_were_on_in_every_draw_are_said_so_when_only_the_types_differ(run):
+    _graphs(run, "on")
+    run.edit(UV2, _in(FP32, FP32))
+    text = _render(run)
+    assert "**Rule: STATES_DIFFER**" in text and "It ran them in every draw here." in text and "With graphs on, Unsloth's own state is the proof" in text and "The kernel counts prove" not in text
+
+
+# ------------------------------------------------------------------ Unsloth's own check of rows laid end to end
+def _pads(verdict="mixes", every=True):
+    def fn(r, p):
+        r["unsloth_state"]["packed_rows"] = verdict
+        r["packed_forwards_per_step"] = [0 if every or i % 2 else 4 for i in range(60)]
+    return fn
+
+
+def test_a_run_that_unsloths_own_check_pads_is_read_and_the_page_says_so(run):
+    for key in UNS_JUDGED:
+        run.edit(key, _pads())
+    res = _score(run)
+    assert res["verdict"] == "READ" and res["padding"] == "by its own check", res["why"]
+    assert "and Unsloth's 95,482, with padding too: its own check of this model found that rows laid end to end would mix. A ratio per trained token" in " ".join(K.conditions(res))
+
+
+@pytest.mark.parametrize("key", [UP, UV2], ids=["at the gate", "in a timed draw"])
+@pytest.mark.parametrize("fn", [_pads("as_is"), _pads(None), _pads(every=False)], ids=["its check allowed such rows", "no verdict", "some micro-batches only"])
+def test_padding_that_unsloths_own_check_does_not_account_for_is_not_read(run, key, fn):
+    run.edit(key, fn)
+    res = _score(run)
+    assert res["verdict"] == "NOT_READ" and any("not every micro-batch came without padding, and no check of Unsloth's own accounts for that" in w for w in res["why"]), res["why"]
+
+
+def test_draws_that_do_not_all_pad_alike_are_listed_apart(run):
+    run.edit(UV2, _pads())
+    res = _score(run)
+    assert res["verdict"] == "STATES_DIFFER" and res["differ"] == ["padding"] and res["padding"] is None and not res["measures"], res["why"]
+    assert "ckpt_unsloth_m_fv_d2 by its own check" in res["why"][0] and "Unsloth's 95,482 in its first timed draw. Its draws did not all pad alike." in " ".join(K.conditions(res))
+
+
+def test_no_padded_micro_batch_on_the_profiled_steps_takes_the_other_kernel_path(arms):
+    """So the registered counts hold for a padded run too. e4b's receipt has the padded lengths."""
+    assert max(max(s) for s in arms[ED][0]["slots_per_forward"][27:30]) == 886 < K.SLOT_CAP
 
 
 def _spoil(path, value):
@@ -563,7 +620,11 @@ def test_e4b_away_from_its_own_default_is_not_read(run, experts, attention):
 @pytest.mark.parametrize("name, fn", [
     ("no word on it", _in(BF16, BF16, None)), ("some of the weights", _spoil((LAST, "rounding", "bf16_weights_covered"), 575)), ("not in the update", _spoil((LAST, "rounding", "in_the_update"), False)),
     ("switched off", _spoil((LAST, "rounding", "enabled"), False)), ("no seed", _spoil((LAST, "rounding", "seed"), None)), ("gone after the last step", _spoil((LAST, "rounding", "bf16_weights_covered"), 0)),
-    ("only before the first step", _spoil((FIRST, "rounding", "bf16_weights_covered"), 0))])
+    ("only before the first step", _spoil((FIRST, "rounding", "bf16_weights_covered"), 0)),
+    ("some of the weights throughout", lambda r, p: [x["rounding"].update(bf16_weights_covered=192) for x in r["adapter_precision"].values()]),
+    ("a covered count that is no number", lambda r, p: [x["rounding"].update(bf16_weights_covered=None) for x in r["adapter_precision"].values()]),
+    ("an optimizer that rounds by itself", lambda r, p: [x["rounding"].update(bf16_weights_covered=0, by_itself=True) for x in r["adapter_precision"].values()]),
+    ("no word on whether it rounds by itself", lambda r, p: [x["rounding"].update(bf16_weights_covered=0, by_itself=None) for x in r["adapter_precision"].values()])])
 def test_a_rounding_that_is_neither_wholly_on_nor_off_is_not_read(run, name, fn):
     run.edit(UV2, fn)
     res = _score(run)
@@ -664,10 +725,11 @@ def test_the_conditions_under_the_figures_are_exactly_these(run):
         "Unsloth trained in its own trainer at its defaults. e4b trained in a plain loop around `enable_fast_train`, the fast path its README gives. Its command-line trainer, which sorts rows by "
         "length and pads less, was not used, because both sides had to see the same rows in the same order.",
         "Both weight the loss by the step's tokens and clip gradients at 1.0. Our older rows did neither, and ran both sides in one shared loop.",
-        "Each side trained its adapters at its own default precision, read before the first step and after the last: e4b trained bf16 on the experts and fp32 on attention, and Unsloth trained bf16 "
-        "adapters and rounded their steps stochastically (seed 3407), which e4b does not do. The rows, the updates, the rank and the starting values were matched. Our older rows set both sides "
-        "to fp32.",
-        "Both sides trained on the same rows in the same order: 95,002 tokens in 60 steps. e4b's batches hold 129,460 positions, with padding, and Unsloth's 95,482. A ratio per trained token "
+        "Each side trained its adapters at its own default precision, read before the first step and after the last: e4b in bf16 on the experts and fp32 on attention, Unsloth in bf16. "
+        "Unsloth rounded their steps stochastically (seed 3407), which e4b does not do. That is the type the adapters are stored in, and says nothing about the type they are "
+        "multiplied in or the type of their gradients. The rows, the number of updates, the rank and the starting values, compared as bf16, were matched. "
+        "Our older matched rows set both sides to fp32.",
+        "Both sides trained on the same rows in the same order: 95,002 tokens in 60 steps. e4b's batches hold 129,460 positions, with padding, and Unsloth's 95,482, without. A ratio per trained token "
         "is therefore the ratio per step.",
         "Wall time comes from draws that ran no profiler, GPU time from separate profiled draws. The profiled steps hold 100.0% (e4b) and 99.8% (Unsloth) of the mean positions of steps 11 to 60.",
         "Each figure has two draws a side, on one box. They show that a side repeats itself there, within 5%, and not how boxes differ. A gap under 5% is never called one.",
@@ -728,7 +790,9 @@ def test_a_quality_gap_names_no_side_whichever_is_better(run, better):
         run.edit(key, lambda r, p: r.update(eval_loss_final=r["eval_loss_final"] + 0.02))
     res = _score(run)
     assert res["verdict"] == "QUALITY_DIFFERS" and res["headline"] is None
-    assert "so no side is named" in K.sentences(res)[0] and not re.search(r"\d+\.\d+x", _render(run))
+    text = _render(run)
+    assert "so no side is named" in K.sentences(res)[0] and not re.search(r"\d+\.\d+x", text) and "AHEAD Unsloth" not in text and "AHEAD e4b" not in text
+    assert ", no side named |" in text or res["measures"]["gpu"]["ahead"] is res["measures"]["wall"]["ahead"] is None
 
 
 @pytest.mark.parametrize("gap, verdict", [(0.0078125, "READ"), (0.01, "READ"), (0.0100001, "QUALITY_DIFFERS")])
@@ -998,12 +1062,41 @@ def test_profiled_and_timed_draws_must_have_done_the_same_work_on_the_profiled_s
 
 @pytest.mark.parametrize("mine, theirs, same", [
     ((0.90, 0.85), (0.90, 0.90), True), ((0.90, 0.84), (0.90, 0.90), False), ((0.95, 0.90), (0.90, 0.90), True), ((0.96, 0.90), (0.90, 0.90), False), ((0.60, 0.60), (0.55, 0.80), True),
-    ((0.0, 0.0), (0.0, 0.0), True), ((0.0, 0.0), (0.0, 0.9), True), ((None, 0.9), (0.9, 0.9), False), ((0.9, 0.9), (None, 0.9), True), ((0.9, 0.9), (None, None), False)])
+    ((0.0, 0.0), (0.0, 0.0), True), ((0.0, 0.0), (0.0, 0.9), True), ((None, 0.9), (0.9, 0.9), False), ((0.9, 0.9), (None, 0.9), False), ((0.9, 0.9), (None, None), False)])
 def test_the_cache_must_have_served_alike_with_and_without_the_profiler(monkeypatch, mine, theirs, same):
     """Within five points of the timed draws' own range, on either side."""
     monkeypatch.setattr(K, "cache_share", lambda r, first, last: r["share"] if (first, last) == (28, 30) else 1 / 0)
-    wrap = lambda v: [{"share": x, "steps": 60, "unsloth_state": {"steps": [{}] * 60}} for x in v]                                    # noqa: E731
+    monkeypatch.setattr(K, "_grown", lambda r, key, first, last: 7 if (first, last) == (28, 30) else 1 / 0)
+    wrap = lambda v: [{"share": x} for x in v]                                                                                        # noqa: E731
     assert (K.profiler_on_the_cache(wrap(mine), wrap(theirs)) == "") is same
+
+
+@pytest.mark.parametrize("mine, theirs, same", [
+    ((945, 900), (900, 900), True), ((946, 900), (900, 900), False), ((855, 900), (900, 900), True), ((854, 900), (900, 900), False), ((900, 1009), (720, 960), False),
+    ((0, 0), (0, 0), True), ((0, 900), (900, 900), False), ((1, 0), (0, 0), False)])
+def test_the_cache_must_have_counted_as_many_reads_with_and_without_the_profiler(monkeypatch, mine, theirs, same):
+    """Within 5 % of the timed draws' own range, on either side."""
+    monkeypatch.setattr(K, "cache_share", lambda r, first, last: 0.9)
+    monkeypatch.setattr(K, "_grown", lambda r, key, first, last: {"cache_hits": r, "cache_misses": 0, "cache_foreign_off": 0}[key])
+    why = K.profiler_on_the_cache(mine, theirs)
+    assert (why == "") is same and (same or "reads on the profiled steps" in why)
+
+
+def test_a_cache_lost_after_the_first_profiled_step_is_seen_although_no_share_moves(run):
+    """Its counters stand still once it is dropped. A timed draw that had dropped its own long before does not hide that."""
+    def lost(r, p):
+        for x in r["unsloth_state"]["steps"][28:]:
+            x.update(cache_hits=90 * 27, cache_misses=10 * 27, cache_foreign_off=0)
+    run.edit(UV, _drops_the_cache(5))
+    assert _score(run)["verdict"] == "READ"
+    for key in (UP, UP2):
+        run.edit(key, lost)
+    res = _score(run)
+    assert res["verdict"] == "WALL_ONLY" and "counted 100 reads on the profiled steps of a profiled draw, where it counted 300 and 300" in res["why"][0], res["why"]
+    for key in (UP, UP2):
+        run.edit(key, _drops_the_cache(28))
+    res = _score(run)
+    assert res["verdict"] == "WALL_ONLY" and "Unsloth emptied its cache on the profiled steps" in res["why"][0], res["why"]
 
 
 def _drops_the_cache(step):
@@ -1013,15 +1106,15 @@ def _drops_the_cache(step):
     return fn
 
 
-@pytest.mark.parametrize("keys, step, verdict", [([UP2], 30, "WALL_ONLY"), ([UP2], 28, "WALL_ONLY"), ([UP2], 31, "READ"), ([UV2], 28, "READ"), ([UP2, UV], 28, "READ")],
-                         ids=["at step 30", "at step 28", "after the profiled steps", "in a timed draw alone", "in both kinds"])
+@pytest.mark.parametrize("keys, step, verdict", [([UP2], 30, "WALL_ONLY"), ([UP2], 28, "WALL_ONLY"), ([UP2], 31, "READ"), ([UP2], 27, "READ"), ([UV2], 28, "READ"), ([UP2, UV], 28, "READ")],
+                         ids=["at step 30", "at step 28", "after the profiled steps", "before the profiled steps", "in a timed draw alone", "in both kinds"])
 def test_a_cache_that_only_the_profiled_draws_lost_leaves_only_the_wall_time(run, keys, step, verdict):
     for key in keys:
         run.edit(key, _drops_the_cache(step))
     res = _score(run)
     assert res["verdict"] == verdict, res["why"]
     if verdict == "WALL_ONLY":
-        assert "Unsloth emptied its cache in a profiled draw" in res["why"][0] and set(res["measures"]) == {"wall"}
+        assert "Unsloth emptied its cache on the profiled steps of a profiled draw" in res["why"][0] and set(res["measures"]) == {"wall"}
 
 
 def test_a_cache_the_profiler_starved_leaves_only_the_wall_time(run):
@@ -1446,7 +1539,7 @@ TEXT = (TC1 / "DRAFT-amendment-85.md").read_text()
 def test_the_amendments_text_carries_the_codes_own_numbers():
     for want in (*K.PINS.values(), *K.STACK.values(), K.TORCH, K.UNSLOTH_EXTRA, *COMMITS.values(), K.HELPER_SHA256["source_proof"], K.HELPER_SHA256["release_proof"], K.HELPER_SHA256["card_clock"],
                  K.HELPER_SHA256["card_clock_timed"], "**575 W**", "**2700 MHz**", "at most 1,024 positions", "**192 <= F <= 384**", "steps 28, 29 and 30",
-                 "differ by more than 0.01", "more than 5 % outside theirs", "more than 5 points outside theirs", "its adapters' precision, or its stochastic rounding", "bf16 on the experts, fp32 on attention",
+                 "differ by more than 0.01", "more than 5 % outside theirs", "more than 5 points outside theirs", "its adapters' precision, its stochastic rounding, or its padding", "bf16 on the experts, fp32 on attention",
                  "`--adapter-dtype native`", "`matched:3407`", "`_nf4_grouped_kernel` | 2F + 2P | 1,152 |", "`_grouped_gemm_kernel` | 4F + 4P | 2,304 |",
                  "`_grouped_wgrad_kernel` | 4P | 768 |", *("`%s`" % v for v in ("NOT_READ", "STATES_DIFFER", "QUALITY_DIFFERS", "WALL_ONLY", "READ"))):
         assert want in TEXT, want

@@ -36,7 +36,8 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 import release_proof as R  # noqa: E402
 
-TIMEOUT_S = 600
+#: for one git command. Two fetches that hang for each of four commits, and their waits, still end before the runner's 1,200 s
+TIMEOUT_S = 120
 #: seconds to wait before each new try of the one step that needs the network. A commit's file list cannot change between two tries
 RETRY_AFTER_S = (5, 30)
 #: where a repository keeps a module that installs at the top level: at its root, or (grouped-nf4-gemm) in ``kernel/``
