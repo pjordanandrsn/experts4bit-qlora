@@ -1,0 +1,106 @@
+# Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
+"""TC1 amendment 85's reading (bench/h2h-2026-10-02/tc1/RESULTS-tc1-pos85.md). The verdict, the claim, the table, the conditions and the predictions on
+the page are what the registered rule prints from the committed receipts, word for word, and the box ran the launch commit's own kit. The page also
+names the package that ran and what changed in it since. It is not finished, and this file fails, while a blank is left in it.
+tests/test_tc1_public.py rebuilds the whole report and checks that no file names the host."""
+import hashlib
+import importlib.util
+import json
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[1]
+TC1, KIT = REPO / "bench" / "h2h-2026-10-02" / "tc1", REPO / "bench" / "tc1"
+PAGE, NEWS = TC1 / "RESULTS-tc1-pos85.md", REPO / "changelog.d" / "tc1-amendment-85-read.md"
+RUN = "UNFILLED"                                            # tc1-5090-pos85, or one of its three ids for a box that did not start
+LAUNCH = "cd619a8426a15e264a2a921666ddc556e409bdf8"         # the head of registration/tc1-am85, which the box launched from
+RECEIPT = TC1 / "receipts" / RUN
+STAGED = {"bench/tc1": ("tc1_run.sh", "tc1_arm.py", "tc1_trainer_arm.py", "tc1_reduce.py", "pos85.py", "source_proof.py", "release_proof.py"), "bench/common": ("card_clock.py", "card_clock_timed.py")}
+#: written into the kit folder before any receipt was opened: which parts of a run the two judged figures leave out
+LEFT_OUT = ("Both judged figures leave out starting the process, imports, loading and the first ten steps. The wall time is the median of steps 11 to 60 of the timed draws, "
+            "and the GPU time is the kernels' time in steps 28 to 30.")
+unread = pytest.mark.skipif(RUN == "UNFILLED", reason="the box has not been read; test_no_blank_is_left fails until it is")
+
+
+def _flat(text):
+    return " ".join(text.split())
+
+
+@pytest.fixture(scope="module")
+def read(tmp_path_factory):
+    """(the rule's module, its reading, its whole report) from the committed copy."""
+    sys.path.insert(0, str(KIT))
+    try:
+        spec = importlib.util.spec_from_file_location("pos85_results", KIT / "pos85.py")
+        K = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(K)
+        d = tmp_path_factory.mktemp("read") / "tc1"
+        shutil.copytree(RECEIPT / "tc1", d)
+        for f in (RECEIPT / "public").iterdir():
+            if f.suffix == ".json" or f.name == "summary.txt":
+                shutil.copy(f, d / f.name)
+        T = K._reducer()
+        res = K.score(T, str(d))
+        return K, res, K.predictions(T, str(d), res), K.render(T, str(d))
+    finally:
+        sys.path.remove(str(KIT))
+
+
+def test_no_blank_is_left():
+    assert re.fullmatch(r"tc1-5090-pos85(-r[123])?", RUN)
+    for f in (PAGE, NEWS):
+        assert "UNFILLED" not in f.read_text(), f.name
+
+
+@unread
+def test_the_page_says_what_the_rule_prints(read):
+    K, res, preds, report = read
+    page, flat = PAGE.read_text(), _flat(PAGE.read_text())
+    assert page.splitlines()[0].endswith(f", {res['verdict']}") and NEWS.read_text().splitlines()[0].startswith(f"### TC1 amendment 85 read: {res['verdict']}")
+    for said in (*K.sentences(res), *res["why"], *K.conditions(res), LEFT_OUT):
+        assert _flat(said) in flat, said
+    table = re.search(r"^\| measure \(.*?(?=\n\n)", report, re.M | re.S)
+    assert re.findall(r"^\| (?:measure|GPU ms|wall s).*$", page, re.M) == ([x for x in table[0].splitlines() if not x.startswith("|---")] if table else [])
+    assert [m.split(" | ")[:2] for m in re.findall(r"^\| (P2(?:39|4[01]) \| .*) \|$", page, re.M)] == [[p, f"**{v}**"] for p, v, _ in preds]
+
+
+@unread
+def test_a_ratio_is_on_the_page_only_where_the_rule_gives_one(read):
+    K, res, _, _ = read
+    ratios = re.findall(r"[\d.]+x\b", " ".join(K.sentences(res)))
+    assert bool(ratios) == bool(res["headline"])
+    for f in (PAGE, NEWS):
+        text = f.read_text()
+        assert set(re.findall(r"\b\d+\.\d+x\b", text)) <= set(ratios), f.name
+        assert not re.search(r"USD|\$\d|\bhour", text), f.name
+
+
+@unread
+def test_the_box_ran_the_launch_commits_kit():
+    sums = dict(reversed(ln.split("  ", 1)) for ln in (RECEIPT / "SHA256SUMS").read_text().splitlines())
+    for folder, names in STAGED.items():
+        for name in names:
+            got = subprocess.run(["git", "-C", str(REPO), "show", f"{LAUNCH}:{folder}/{name}"], capture_output=True)
+            assert got.returncode == 0, f"{LAUNCH[:12]} is not readable here (a shallow clone?): {got.stderr.decode()[:200]}"
+            assert sums[f"tc1/{name}"] == hashlib.sha256(got.stdout).hexdigest(), name
+    state = json.loads((RECEIPT / "registration.json").read_text())
+    assert state["commit"] == LAUNCH and state["path"] == "bench/tc1/TC1-PREREG.md"
+
+
+@unread
+def test_the_page_names_the_package_that_ran_and_every_change_since(read):
+    """The installed tree, main's tree at the commit the page names, and one row for each commit between them that touches the package."""
+    K, page = read[0], PAGE.read_text()
+
+    def git(*a):
+        return subprocess.run(["git", "-C", str(REPO), *a], capture_output=True, text=True, check=True).stdout.strip()
+    ran, now = K.SOURCE["experts4bit-qlora"][1], re.search(r"`main` at `([0-9a-f]{40})`", page)[1]
+    for commit in (ran, now):
+        assert git("rev-parse", f"{commit}:experts4bit_qlora") in page
+    want = git("log", "--reverse", "--format=%h", "--abbrev=9", "--first-parent", f"{ran}..{now}", "--", "experts4bit_qlora").split()
+    assert want and re.findall(r"^\| `([0-9a-f]{9})` \|", page, re.M) == want
