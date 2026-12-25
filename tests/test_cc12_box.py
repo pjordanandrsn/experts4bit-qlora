@@ -223,6 +223,7 @@ def _stand_in_room(mp, torch, card, device, total, free):
     card.update(free=free << 20, total=total)
     mp.setattr(loader, "enable_expert_offload", enable)
     mp.setattr(card_memory, "leave_room_for_the_driver", lambda cpu: real_room(device))
+    mp.setattr(card_memory, "margin_bytes", lambda: 256 << 20)        # as the package the boxes ran did unasked. Since then it has to be asked for
 
 
 def _box_python(argv):

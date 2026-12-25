@@ -1041,9 +1041,7 @@ def test_amendment_4_says_what_the_constants_and_the_receipts_say(rule):
                  f"over {rule.LONGEST_GAP_S:.0f} s without a sample", f"fewer than {rule.LEAST_SAMPLES_A_S:.0f} samples a second overall"):
         assert said in text, said
     assert "ten times a second" in text and rule.SAMPLE_S == 0.1
-    # the package's own numbers
-    from experts4bit_qlora.engines import card_memory
-    assert (card_memory.MARGIN_MIB, card_memory.SMALL_CARD_GIB) == (rule.MARGIN_MIB, 16) and "a card of up to 16 GB" in text
+    assert "a card of up to 16 GB" in text and rule.MARGIN_MIB == 256                       # the package's default then. It has none now
     # the run it stands beside
     ran = steps_of([json.loads(x) for x in (KIT / "receipts" / "cc12-3060c-1" / "events" / "long_set.jsonl").read_text().splitlines()])
     assert f"{sum(s['wall_s'] for s in ran):.1f} s for the 19 steps and {sum(s['wall_s'] for s in ran[1:]):.1f} s without the first" in text

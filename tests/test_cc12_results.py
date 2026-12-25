@@ -356,14 +356,17 @@ def test_the_page_opens_that_section_with_what_does_not_fit():
     assert f"0.8 GB, the plan's rule: {x:.2f} and {y:.2f} GB would be needed. That is worked out, not tried." in with_room()
 
 
-def test_the_page_gives_the_command_that_was_measured_with_its_margin():
+def test_the_page_gives_the_command_that_was_measured_with_its_margin(monkeypatch):
     block = re.search(r"```bash\n(MODEL=[^`]*E4B_DRIVER_MARGIN_MIB[^`]*)```", (CC12 / "RESULTS-cc12.md").read_text()).group(1).replace("\\\n", " ").split()
     asked = dict(x.split("=") for x in block if "=" in x)
     assert asked.pop("MODEL") == R.R.MODEL and asked.pop("E4B_DRIVER_MARGIN_MIB") == str(R.R.MARGIN_MIB) and block[-3:] == ["python", "-m", "experts4bit_qlora.train"]
     assert asked == R.R.ARMS["long_set"]["env"]
     for box in KEPT:
         assert next(r["kept"]["margin"] for r in watch(box) if r.get("kind") == "kept") == R.R.MARGIN_MIB << 20
-    assert "19 chosen steps of 190, not a full run." in with_room() and "**The margin does not stay on by default.**" in with_room()
+    assert "19 chosen steps of 190, not a full run." in with_room() and "**The margin is off by default since.**" in with_room()
+    from experts4bit_qlora.engines import card_memory
+    monkeypatch.delenv(card_memory.MARGIN_ENV, raising=False)
+    assert card_memory.margin_bytes() == 0
 
 
 def test_the_page_states_the_margin_of_the_one_card_that_read():
