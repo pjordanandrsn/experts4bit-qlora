@@ -5,6 +5,7 @@ One rented NVIDIA GeForce RTX 5090 (32 GB), run on 2026-12-25 from `ff5e18fa8738
 
 | file | what it is |
 |---|---|
+| `registration.json` | the plan's bytes and the package tree that the box installed, as the launcher wrote them |
 | `draws/kml_verdict.json` | the box's own verdict |
 | `draws/<arm>-<draw>.json.gz` | each draw: every step's time, micro-batch marks, losses, memory, versions |
 | `draws/gate-*.json`, `draws/grad_gate-*.json` | the gradient checks: each process's record of itself, and the comparison |

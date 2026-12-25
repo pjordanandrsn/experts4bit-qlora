@@ -62,6 +62,8 @@ def test_the_digests_are_the_files():
 def test_the_box_ran_the_registered_plan(verdict):
     box = json.loads((BOX / "draws" / "box.json").read_text())
     assert box["plan_sha256"] == hashlib.sha256((KML / "KML-PREREG.md").read_bytes()).hexdigest() and verdict["repeated"] == {}
+    told = json.loads((BOX / "registration.json").read_text())
+    assert (told["path"], told["blob_sha256"]) == ("bench/kml/KML-PREREG.md", box["plan_sha256"]) and told["commit"] in (BOX / "README.md").read_text(encoding="utf-8")
 
 
 def test_the_page_says_what_was_read(verdict):
