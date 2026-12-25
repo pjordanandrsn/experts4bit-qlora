@@ -1,0 +1,15 @@
+{
+ "sqlite": "3.54.1",
+ "box_sqlite": "3.50.3",
+ "moved": [
+  {
+   "file": "passes/whole-14.json",
+   "id": "sql-train-66838",
+   "box": 0,
+   "here": 1,
+   "box_why": "query: OperationalError",
+   "here_why": "rows",
+   "cause": "The answer groups an inner query by a column of the outer one. The box's SQLite stops with an error; 3.54.1 runs it, and its rows are the reference's."
+  }
+ ]
+}
