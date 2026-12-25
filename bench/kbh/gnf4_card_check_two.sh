@@ -1,22 +1,23 @@
 #!/usr/bin/env bash
-# The untimed card checks of grouped-nf4-gemm #627 and #639, for the end of a box whose own work is finished. Stops itself within 355 s.
+# The untimed card checks of grouped-nf4-gemm #627 and #639, for the end of a box whose own work is finished. Stops itself within 355 s: 335 s, then what still runs is ended.
 # Usage: gnf4_card_check_two.sh OUT_DIR WORK_DIR. Always exits 0: the answers are the lines "VERDICT 627 ..." and "VERDICT 639 ..." in
 # OUT_DIR/gnf4-card-checks.txt. PY: the box's python with torch, triton and pytest. Its installed grouped-nf4-gemm is not used or changed.
 SHA_627=8867ec56081cb75c317d383a7620bc63827c1a2f          # the head of #627
-SHA_639=64fa0067b086cb2241391e0cfb48cb6158c02239          # #639 with both switches on by default on this card
-OUT="$1/gnf4-card-checks.txt"; WORK="$2/gnf4-card-checks"; PY="${PY:-python3}"; LIMIT=355
+SHA_639=7615b745a61ef9e61d4bf51911838fb9a124ae7b          # #639 with both switches on by default on this card
+OUT="$1/gnf4-card-checks.txt"; WORK="$2/gnf4-card-checks"; PY="${PY:-python3}"; LIMIT=335
+mkdir -p "$1"
 left() { local s=$((LIMIT - SECONDS)); [ "$s" -gt "$1" ] && s=$1; [ "$s" -lt 1 ] && s=1; echo "$s"; }     # at most $1, at most what is left
 
 check() {   # name, commit, seconds for the tests, then the test files; the verdict rules are in VERDICT below
   local name=$1 sha=$2 secs=$3 dir="$WORK/$1" rc; shift 3
   echo "== $name"
-  (mkdir -p "$dir" && cd "$dir" && git init -q . && timeout "$(left 40)" git fetch -q --depth 1 https://github.com/pjordanandrsn/grouped-nf4-gemm "$sha" &&
+  (mkdir -p "$dir" && cd "$dir" && git init -q . && timeout -k 5 "$(left 40)" git fetch -q --depth 1 https://github.com/pjordanandrsn/grouped-nf4-gemm "$sha" &&
    git checkout -q FETCH_HEAD && [ "$(git rev-parse HEAD)" = "$sha" ]) || { echo "VERDICT $name NOT RUN: no copy of $sha"; return; }
   cd "$dir/kernel" || return; echo "commit $sha"
-  timeout "$(left 20)" "$PY" -c 'import nf4_grouped as n, torch, triton; p = torch.cuda.get_device_properties(0); print(n.__file__, torch.__version__, triton.__version__, p.name, torch.cuda.get_device_capability(0), p.multi_processor_count)'
-  timeout "$(left "$secs")" "$PY" -m pytest -q -rs --durations=5 -p no:cacheprovider --junitxml="$dir/junit.xml" "$@"; rc=$?
+  timeout -k 5 "$(left 20)" "$PY" -c 'import nf4_grouped as n, torch, triton; p = torch.cuda.get_device_properties(0); print(n.__file__, torch.__version__, triton.__version__, p.name, torch.cuda.get_device_capability(0), p.multi_processor_count)'
+  timeout -k 5 "$(left "$secs")" "$PY" -m pytest -q -rs --durations=5 -p no:cacheprovider --junitxml="$dir/junit.xml" "$@"; rc=$?
   echo "rc $rc after ${SECONDS} s"
-  timeout 10 "$PY" -c "$VERDICT" "$name" "$dir/junit.xml" "$rc"
+  timeout -k 5 10 "$PY" -c "$VERDICT" "$name" "$dir/junit.xml" "$rc"
 }
 
 VERDICT='
@@ -38,7 +39,7 @@ print(f"VERDICT {name}", "PASSED" if ok else "NOT PASSED", f"passed {sum(good.va
 (
   unset GNF4_PREFILL_TILE_MAX GNF4_PREFILL_TILE_RULE GNF4_PREFILL_TILE_D GNF4_ONE_UPLOAD GNF4_DGRAD_TILE_RULE GNF4_TRAIN_GEMM GNF4_HOST_REUSE GNF4_PINNED_RING
   unset NF4_QLORA_ONE_WRITE NF4_QLORA_COMPACT_DELTA NF4_QLORA_LORA_PATH NF4_QLORA_PAD_BUCKETS NF4_QLORA_SINGLE_LADDER TRITON_INTERPRET PYTHONPATH
-  timeout 5 nvidia-smi --query-gpu=name,driver_version --format=csv,noheader
+  timeout -k 5 5 nvidia-smi --query-gpu=name,driver_version --format=csv,noheader
   check 627 "$SHA_627" 120 test_prefill_tile_rule.py
   check 639 "$SHA_639" 220 test_one_upload.py test_one_write.py
 ) > "$OUT" 2>&1 || true
