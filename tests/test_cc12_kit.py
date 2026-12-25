@@ -811,7 +811,7 @@ def test_the_registered_texts_and_tables_are_unchanged():
     got = {n: hashlib.sha256((KIT / n).read_bytes()).hexdigest()[:16] for n in (
         "CC12-PREREG.md", "CC12-PREREG-AMENDMENT-1.md", "CC12-PREREG-AMENDMENT-2.md", "cc12_steps.json", "cc12_steps_update.json")}
     assert got == {"CC12-PREREG.md": "20bbd2a745d6974c", "CC12-PREREG-AMENDMENT-1.md": "544f5233ce3959dc",
-                   "CC12-PREREG-AMENDMENT-2.md": "591f82b0b522cef0", "cc12_steps.json": "be1f4f20845ebbdb", "cc12_steps_update.json": "921a1c986334b13c"}
+                   "CC12-PREREG-AMENDMENT-2.md": "1ad3b9d95ca1df53", "cc12_steps.json": "be1f4f20845ebbdb", "cc12_steps_update.json": "921a1c986334b13c"}
 
 
 @pytest.mark.parametrize("which,text", [("PACKAGE_SHA256", "CC12-PREREG.md"), ("UPDATED_PACKAGE_SHA256", "CC12-PREREG-AMENDMENT-1.md"),

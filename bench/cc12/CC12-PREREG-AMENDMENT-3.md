@@ -11,7 +11,7 @@ went on at 1,024 tokens, so 91 and 36 have never run at 2,048 on it, with the se
 ## What runs
 
 One box with an RTX 3060 12 GB, run id `cc12-3060c-*`. Everything else is amendment 2's: the arm `long_set`, the package tree
-`04e436981b24dcd85c68431575bf07d1a03063d2`, the 19 steps in their order, the refusals, the reading and its bar, and what is recorded.
+`22d34851fd5a8de9e2b7aded7a9ee162c8291cc8`, the 19 steps in their order, the refusals, the reading and its bar, and what is recorded.
 The two boxes may run in either order or at the same time.
 
 ## What each outcome allows

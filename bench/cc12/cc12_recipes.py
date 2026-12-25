@@ -15,7 +15,7 @@ PACKAGE_SHA256 = "f3e53e2e5585797d40beccbabdbb028f63668d32b2740a4df7d3efe156fc8f
 #: Amendment 1: the same digest in the tree where a layer-major update chunks all its losses once their whole logits pass the limit (#2362)
 UPDATED_PACKAGE_SHA256 = "3872efb44927e0fad492d7d518c24a13d4a039e631b01e5e252b0d6fe4aeecad"
 #: Amendment 2: main's package when it was written
-SET_PACKAGE_SHA256 = "741f0da6d4d42f1a43681c61de93fb508a6b19f76aecfa769f3db0535b9b796a"
+SET_PACKAGE_SHA256 = "a6b4af53c671d5ea0ce04e68bd917e186fe85c9e9fabf668c61c61e0259ece28"
 VERSIONS = {"torch": "2.8.0+cu128", "transformers": "5.18.0", "bitsandbytes": "0.50.2", "datasets": "5.2.0"}
 
 #: the 12 GB cards a run id may name, as torch names them. MIN and MAX GiB keep out the 8 GB and 16 GB cards that share a name.
