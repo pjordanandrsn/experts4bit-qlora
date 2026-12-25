@@ -66,6 +66,11 @@ def train_fuse_qkv_requested() -> bool:
     return os.environ.get("E4B_TRAIN_FUSE_QKV", "1").strip().lower() not in TRAIN_FUSE_QKV_OFF
 
 
+def _built_nested(qs) -> bool:
+    """Whether bitsandbytes built this base with nested statistics, also after the fusion expanded them (they dequantize the same)."""
+    return bool(getattr(qs, "e4b_built_nested", qs.nested))
+
+
 def _expanded_absmax(qs) -> torch.Tensor:
     """The fp32 absmax bitsandbytes' ``dequantize_4bit`` computes from ``qs``: the same steps in the same order."""
     from bitsandbytes.functional import dequantize_blockwise
@@ -138,7 +143,7 @@ class FusedQKVLoRA(nn.Module):
                              blocksize=qss[0].blocksize, quant_type=qss[0].quant_type, dtype=qss[0].dtype)
         #: Per projection: its packed shape and size, its absmax size, and its own quant-state fields, for :meth:`_repoint`.
         self.parts = tuple((tuple(b.weight.data.shape), int(b.weight.data.numel()), int(a.numel()), qs.shape, qs.code, qs.blocksize,
-                            qs.quant_type, qs.dtype) for b, a, qs in zip(bases, absmaxes, qss))
+                            qs.quant_type, qs.dtype, _built_nested(qs)) for b, a, qs in zip(bases, absmaxes, qss))
         self.compute_dtype = getattr(bases[0], "compute_dtype", None)
         self.scaling = float(parts[0].scaling)
         self.r = int(parts[0].lora_A.shape[0])
@@ -151,11 +156,12 @@ class FusedQKVLoRA(nn.Module):
         from bitsandbytes.functional import QuantState
         attn = self._attn[0]
         po = ao = 0
-        for pn, (shape, n_p, n_a, qs_shape, code, blocksize, quant_type, dtype) in zip(("q_proj", "k_proj", "v_proj"), self.parts):
+        for pn, (shape, n_p, n_a, qs_shape, code, blocksize, quant_type, dtype, nested) in zip(("q_proj", "k_proj", "v_proj"), self.parts):
             base = getattr(attn, pn).base
             base.weight.data = self.packed[po:po + n_p].view(shape)
             qs = QuantState(absmax=self.absmax[ao:ao + n_a], shape=qs_shape, code=code.to(self.packed.device), blocksize=blocksize,
                             quant_type=quant_type, dtype=dtype)
+            qs.e4b_built_nested = nested             # how bitsandbytes built this base: what an adapter's manifest records
             base.weight.quant_state = qs
             if hasattr(base, "quant_state"):         # Linear4bit keeps a second reference
                 base.quant_state = qs

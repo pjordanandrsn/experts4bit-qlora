@@ -21,7 +21,6 @@ tr = pytest.importorskip("transformers")
 pytest.importorskip("bitsandbytes")
 pytest.importorskip("accelerate")
 
-from experts4bit_qlora import adapter_schema  # noqa: E402
 from experts4bit_qlora.engines import fast, moe_keep, rmsnorm_train  # noqa: E402
 from experts4bit_qlora.engines import train_qkv_fuse as tq  # noqa: E402
 from experts4bit_qlora.lora import ExpertsLoRA  # noqa: E402
@@ -59,8 +58,6 @@ def _env(monkeypatch):
     kernels.fused_grouped_lora = lambda a_cat, packed, absmax, sizes, expert_ids, *, dgrad_kernel=False: None      # never called
     monkeypatch.setitem(sys.modules, "nf4_qlora", kernels)
     monkeypatch.setattr(fast, "fused_experts_train_forward", lambda mod, hs, idx, w: mod._e4b_train_ref(hs, idx, w))
-    # the recipe's last step, a record for the adapter's manifest, refuses fused q/k/v beside an unfused o_proj; not read here
-    monkeypatch.setattr(adapter_schema, "resolved_training_facts", lambda *_, **__: {})
     monkeypatch.setattr(moe_keep, "_experts_offloaded", lambda layer: False)   # "not on CUDA" reads as offloaded, and is not kept
     if rmsnorm_train.triton is None:                                           # so the norms are patched here too; on the CPU
         monkeypatch.setattr(rmsnorm_train, "triton", object())                 # the patched forward falls through to the module's own

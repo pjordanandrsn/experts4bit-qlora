@@ -1,0 +1,102 @@
+# Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
+"""``QLoRASetup(attn_4bit=True)`` on Qwen3-MoE with every default: it prepares, trains, and its adapter loads again.
+
+From 0.57.0 to 0.60.0 it raised. Training fuses q/k/v and expands their absmax to fp32, o_proj keeps bitsandbytes' nested form, and
+the step that records the attention recipe read the two as two recipes. Both dequantize the same, and the record is the base as built.
+CPU, with ``test_moe_keep_attention``'s stand-in for the expert kernel.
+"""
+from __future__ import annotations
+
+import dataclasses
+import hashlib
+import json
+
+import pytest
+
+torch = pytest.importorskip("torch")
+pytest.importorskip("transformers")
+pytest.importorskip("bitsandbytes")
+pytest.importorskip("accelerate")
+safetensors_torch = pytest.importorskip("safetensors.torch")
+
+import test_moe_keep_attention as kept  # noqa: E402
+from experts4bit_qlora import adapter_schema as S  # noqa: E402
+from experts4bit_qlora.adapter_dir import verify_adapter_dir  # noqa: E402
+from experts4bit_qlora.engines import fast  # noqa: E402
+from experts4bit_qlora.engines.train_qkv_fuse import FusedQKVLoRA  # noqa: E402
+from experts4bit_qlora.recipe import QLoRASetup, prepare_qlora_training  # noqa: E402
+
+checkpoint, _env = kept.checkpoint, kept._env             # its fixtures: the tiny saved model and the CPU stand-ins
+NESTED = {"form": "bnb4", "quant_type": "nf4", "blocksize": 64, "nested": True}
+SETUP = QLoRASetup(attn_4bit=True)
+
+
+def _prepared(path):
+    torch.manual_seed(1234)
+    return prepare_qlora_training(str(path), SETUP, device="cpu")
+
+
+def _logits(model):
+    ids = torch.randint(0, kept.VOCAB, (2, 24), generator=torch.Generator().manual_seed(5))
+    with torch.no_grad():
+        return model.eval()(input_ids=ids).logits
+
+
+def _save(prepared, d):
+    """The directory a backend-adapter/2 writer makes, its facts from the recipe's report and the model."""
+    model, rep = prepared.model, prepared.report
+    tensors = {n: p.detach().clone().contiguous() for n, p in model.named_parameters() if p.requires_grad}
+    safetensors_torch.save_file(tensors, str(d / "adapter.safetensors"))
+    raw = (d / "adapter.safetensors").read_bytes()
+    manifest = {"schema": S.SCHEMA_V2, "backend": "experts4bit", "weights": "adapter.safetensors",
+                "files": {"adapter.safetensors": {"sha256": hashlib.sha256(raw).hexdigest(), "bytes": len(raw)}},
+                "setup": dataclasses.asdict(SETUP), "run_id": "test", "created_at": "2026-12-25T00:00:00Z",
+                "tensors": {n: {"shape": list(t.shape), "dtype": str(t.dtype)} for n, t in tensors.items()},
+                "fingerprints": {scope: S.quant_fingerprint(model, scope) for scope in S.SCOPES},
+                **{k: rep[k] for k in ("expert_absmax", "train_fused_qkv", "attn_quant", "versions", "lora_scale_applied")}}
+    (d / "adapter_manifest.json").write_text(json.dumps(manifest, default=str), encoding="utf-8")
+
+
+def test_the_default_recipe_trains_nf4_attention_and_its_adapter_loads_again(checkpoint, monkeypatch, tmp_path):
+    prepared = _prepared(checkpoint)
+    model = prepared.model
+    assert prepared.report["attn_quant"] == NESTED and prepared.report["train_fused_qkv"] == kept.LAYERS
+    assert sum(isinstance(m, FusedQKVLoRA) for m in model.modules()) == kept.LAYERS
+
+    kept._adapters(model)                                  # non-zero B, so every A has a gradient
+    before = {n: p.detach().clone() for n, p in model.named_parameters() if p.requires_grad}
+    grads, _ = kept._step(model)
+    assert grads.keys() == before.keys() and all(torch.isfinite(g).all() and g.any() for g in grads.values())
+    torch.optim.SGD(prepared.trainable, lr=0.1).step()
+    assert not any(torch.equal(p, before[n]) for n, p in model.named_parameters() if n in before)
+    _save(prepared, tmp_path)
+    want = _logits(model)
+
+    ad = verify_adapter_dir(tmp_path)                      # refuses a directory whose fields or tensors do not hold
+    assert ad.manifest["attn_quant"] == NESTED and ad.tensors.keys() == before.keys()
+    for fuse in ("1", "0"):                                # a model as training had it, and one with the three projections
+        monkeypatch.setenv("E4B_TRAIN_FUSE_QKV", fuse)
+        fresh = _prepared(checkpoint)
+        assert fresh.report["attn_quant"] == NESTED
+        assert sum(isinstance(m, FusedQKVLoRA) for m in fresh.model.modules()) == kept.LAYERS * int(fuse)
+        assert (_logits(fresh.model) - want).abs().max() > 0.1             # the adapter does something
+        with torch.no_grad():
+            for n, p in fresh.model.named_parameters():
+                if n in ad.tensors:
+                    p.copy_(ad.tensors[n])
+        assert S.quant_fingerprint(fresh.model, "attention")["sha256"] == ad.manifest["fingerprints"]["attention"]["sha256"]
+        got = _logits(fresh.model)
+        if fuse == "1":
+            assert torch.equal(got, want)
+        else:                                              # one matmul for three: equal to rounding (engines/train_qkv_fuse.py)
+            torch.testing.assert_close(got, want, rtol=0, atol=1e-2)
+
+
+def test_the_record_stays_as_built_through_a_move_and_the_undo(checkpoint):
+    model = _prepared(checkpoint).model
+    facts = lambda: S.resolved_training_facts(model, SETUP, fast_stats=None, qkv_stats=None)["attn_quant"]       # noqa: E731
+    assert model.model.layers[0].self_attn.q_proj.base.weight.quant_state.nested is False       # expanded, and marked
+    model._apply(lambda t: t)                              # what .to(device) runs: it points the bases at the fused bytes again
+    assert facts() == NESTED
+    fast.disable_fast_train(model)
+    assert facts() == NESTED
