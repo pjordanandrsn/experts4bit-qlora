@@ -184,7 +184,7 @@ ATTENTIONS = {"fused projection": ("qwen3_moe", _fuse_qkv), "training fusion": (
 
 
 @pytest.mark.parametrize("way", ATTENTIONS)
-def test_a_cache_under_another_name_or_two_caches_raise(kernels, way):
+def test_a_call_whose_cache_cannot_be_served_raises(kernels, way):
     family, fuse = ATTENTIONS[way]
     m = _model(family)
     fuse(m)
@@ -195,6 +195,11 @@ def test_a_cache_under_another_name_or_two_caches_raise(kernels, way):
             cache = DynamicCache()
             attn(hidden_states=x, position_embeddings=pe, attention_mask=None, **{name: cache})
             assert cache.get_seq_length(0) == 1, name
+            attn(hidden_states=x, position_embeddings=pe, attention_mask=None, **{name: cache}, read_index=None, use_cache=True)
+            for key in ("block_table", "read_index", "write_index"):
+                with pytest.raises(NotImplementedError, match=f"does not serve transformers' continuous batching .*{key}"):
+                    attn(hidden_states=x, position_embeddings=pe, attention_mask=None, **{name: cache, key: [torch.zeros(1)]})
+            assert cache.get_seq_length(0) == 2, "refused only after it was stored"
         with pytest.raises(TypeError, match="a cache came as kv_store="):
             attn(hidden_states=x, position_embeddings=pe, attention_mask=None, kv_store=DynamicCache())
         with pytest.raises(TypeError, match="one cache as past_key_values= and another as cache="):

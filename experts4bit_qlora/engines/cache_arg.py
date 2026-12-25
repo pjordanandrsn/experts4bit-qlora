@@ -8,7 +8,8 @@ from __future__ import annotations
 
 def take_cache(past_key_values, kwargs: dict, who: str):
     """The cache ``who`` was called with, under either name; it is removed from ``kwargs``. Raises on two caches, and on one under any
-    name but these two (a value with ``get_seq_length`` is a cache), so that the next renaming stops instead of losing it."""
+    name but these two (a value with ``get_seq_length`` is a cache), so that the next renaming stops instead of losing it. The
+    stand-ins call the cache's ``update`` without their keywords, so a call that needs those there raises too."""
     cache = kwargs.pop("cache", None)
     if cache is not None and past_key_values is not None:
         raise TypeError(f"{who}: one cache as past_key_values= and another as cache=")
@@ -16,7 +17,10 @@ def take_cache(past_key_values, kwargs: dict, who: str):
     if unknown:
         raise TypeError(f"{who}: a cache came as {unknown[0]}=, a name this release does not know (it knows past_key_values= and "
                         "cache=); this transformers version is newer than the fused attention supports")
-    return past_key_values if cache is None else cache
+    cache = past_key_values if cache is None else cache
+    if cache is not None:
+        refuse_paged_batch(kwargs, who)
+    return cache
 
 
 def pass_cache(past_key_values, kwargs: dict) -> dict:
@@ -30,4 +34,4 @@ def refuse_paged_batch(kwargs, who: str) -> None:
     transformers' continuous batching needs a cache to act on them: they say which rows of a shared store to read and write."""
     paged = [name for name in ("block_table", "read_index", "write_index") if (kwargs or {}).get(name) is not None]
     if paged:
-        raise NotImplementedError(f"{who} does not serve transformers' continuous batching (update got {', '.join(paged)})")
+        raise NotImplementedError(f"{who} does not serve transformers' continuous batching (got {', '.join(paged)})")
