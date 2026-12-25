@@ -406,7 +406,22 @@ def test_the_answers_are_on_disk_before_a_loss_that_decides_nothing(monkeypatch,
         with pytest.raises(Alarm):
             b.go(*what)
     assert len(b.read("own-unsloth")["pass"]["rows"]) == 32 and b.read("own-unsloth")["loss"] is None and b.read("own-unsloth")["seconds"] > 0
-    assert b.read("common")["stopped"] == "e4b calibration" and b.read("common")["sides"]["e4b"]["adapter"]["sha256"] == "sha-e4b" and not list(b.out.glob("*.new"))
+    assert b.read("common")["stopped"] == "e4b calibration" and "e4b-calibration-8" in b.files() and b.read("common")["sides"]["e4b"]["adapter"]["sha256"] == "sha-e4b" and not list(b.out.glob("*.new"))
+
+
+def test_a_process_that_is_stopped_leaves_the_name_of_the_pass_it_was_in(monkeypatch, made, tmp_path):
+    b = Bench(monkeypatch, made, tmp_path)
+    b.go("first")
+    real = W.one_pass
+
+    def alarm(*a, **k):
+        if (a[6], a[5]) == ("unsloth", "held"):
+            raise Alarm
+        return real(*a, **k)
+    monkeypatch.setattr(W, "one_pass", alarm)
+    with pytest.raises(Alarm):
+        b.go("all")
+    assert b.read("common")["stopped"] == "unsloth held" and set(b.read("common")["sides"]) == {"e4b", "unsloth"} and "e4b-held" in b.files()
 
 
 def test_the_loaders_clock_stops_at_its_answers(monkeypatch, made, tmp_path):

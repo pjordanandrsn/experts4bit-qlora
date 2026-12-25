@@ -273,6 +273,7 @@ def run(torch, A, tok, made, rows, doc, what, library, *, adapters, out, deadlin
         if common["stopped"] is None and not fits(n, seconds_per_step(timed), deadline - time.monotonic(), k.get("batch", F.BATCH)):
             common["stopped"] = f"{who} {part}"
         if common["stopped"] is None:
+            write("common", {**common, "stopped": f"{who} {part}"})                             # what stands if this process is stopped in this pass
             p = one_pass(torch, model, tok, made, doc, part, who, device=T.DEV, adapter=adapter, **k)
             timed.append(p)
             write(name, p)
@@ -280,7 +281,6 @@ def run(torch, A, tok, made, rows, doc, what, library, *, adapters, out, deadlin
     for who in ("e4b", "unsloth"):
         if common["stopped"] is None:
             side = common["sides"][who] = {"adapter": put(T, model, Path(adapters) / who / "common.safetensors")}
-            write("common", {**common, "stopped": f"{who} calibration"})                         # what stands if this process is stopped
             sha = side["adapter"]["sha256"]
             go("calibration", who, sha, f"{who}-calibration-{F.BATCH}", first=LOADER_ROWS)
             go("calibration", who, sha, f"{who}-calibration-{SMALL}", first=LOADER_ROWS, batch=SMALL)

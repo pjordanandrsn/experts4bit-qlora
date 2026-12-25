@@ -120,7 +120,7 @@ The rule is code: `reading()` in `fullpass_set.py`, joined by item id. It is pri
 | right before each start, at least 99% of the model's files and the packages are in memory | the box stops, no reading |
 | both sides start from the same adapter values, by one digest | no reading |
 | every row once, in its registered step and micro-batch, with the registered labels and loss divisor, as each side really ran it. Unsloth divides outside the model, so its divisor is the count that its own trainer logs | no reading |
-| the losses of steps 1 and 2 within 5% of each other: the learning rate of step 1 is zero, so both show the untrained model. Amendment 80's four runs were within 0.5% there | no reading |
+| the losses of steps 1 and 2 within 25% of each other: the learning rate of step 1 is zero, so both show the untrained model. This catches another loss or other labels, and nothing small | no reading |
 | the recipe as registered, as each trainer held it and as the learning rate really went; no loss of the router's | no reading |
 | Unsloth's rows without padding, or padded because its own check asked for it, and never both ways in one run | no reading |
 | no micro-batch of e4b's done twice. Unsloth repeats one when memory runs out, which is its own way, and the page gives the number | no reading |
@@ -154,7 +154,7 @@ One results page, whichever way it falls, and a loss for e4b comes first in it. 
 
 - **One box starts at most.** A run that is not read needs an amendment and a new run id.
 - **Before each stage the box works out what the rest needs**, the passes at the speed of the first batch, and stops rather than run past its limit. A training that has begun is stopped only when going on would cost the passes after it. The limits come with the kit.
-- **Still to be built and tested before registration:** the training processes; the common program; the two own-loader tests and their rule; the reducer, with the 5% gap, the gates above and the batch check; the box script with its limits; a CPU rehearsal with both real libraries. How fast Unsloth answers a padded batch of 32 is not known, and the 10 minutes are set without it.
+- **What no box has shown yet.** The kit is written, and it ran from end to end on a CPU with both real libraries and a small random model. Not shown: any of it on a graphics card; Unsloth's 4-bit weights, which it does not make on a CPU, and so that both sides hold the same ones; how fast Unsloth answers a padded batch of 32, so the 10 minutes are set without it; that the limits fit a whole run.
 
 ## The later pair from a 12 GB card
 

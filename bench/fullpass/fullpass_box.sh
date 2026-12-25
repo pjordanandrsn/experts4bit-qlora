@@ -11,7 +11,7 @@ FP=$W/fullpass; FP_KIT=$W/fullpass-kit; FP_DATA_DIR=${FP_DATA_DIR:-/root/fullpas
 FP_HOME=${FP_HOME:-/root}; FP_TMP=${TMPDIR:-/tmp}
 FP_SNAP=$FP_HOME/.cache/huggingface/hub/models--Qwen--Qwen3-30B-A3B/snapshots/$FP_REV
 # Seconds. FP_TRAIN_S is what a training is counted with before it runs; it is stopped only when going on would cost the passes after it.
-FP_FETCH_S=5400; FP_FIRST_S=1500; FP_TRAIN_S=${FP_TRAIN_S:-2700}; FP_LOADER_S=${FP_LOADER_S:-600}; FP_IDLE_S=${FP_IDLE_S:-180}; FP_CHECK_S=120; FP_LOAD_S=300; FP_AFTER_S=900
+FP_FETCH_S=5400; FP_FIRST_S=1500; FP_TRAIN_S=${FP_TRAIN_S:-2700}; FP_LOADER_S=${FP_LOADER_S:-600}; FP_IDLE_S=${FP_IDLE_S:-180}; FP_CHECK_S=120; FP_COMPILE_S=${FP_COMPILE_S:-600}; FP_LOAD_S=300; FP_AFTER_S=900
 FP_ONE_S=$(( FP_IDLE_S + FP_CHECK_S + FP_TRAIN_S )); FP_LATER_S=$(( 2 * FP_LOADER_S + FP_LOAD_S ))      # one training with its idle and checks; what follows both but for the passes
 
 fp_stop(){ say "the full pass stops: $*"; echo "FULLPASS_STOPPED $*" >> summary.txt; return 1; }
@@ -40,11 +40,12 @@ PY
   $PY_UNS -c 'import json, sys; json.dump(json.load(open(sys.argv[1]))["train"], open(sys.argv[2], "w"))' "$FP_DATA_DIR/made.json" "$FP_DATA_DIR/rows.json"; }
 
 # Every Python file of the shared libraries is compiled before either clock. e4b has loaded and answered once before its training and Unsloth has not,
-# so without this only Unsloth's clock would hold the compiling. Files that no Python 3 reads are left out, and that ends nothing.
+# so without this only Unsloth's clock would hold the compiling. Files that no Python 3 reads are left out, and that ends nothing. Running out of time does.
 fp_compile(){ local where rc
-  where=$($PY_UNS -c 'import sysconfig; p = sysconfig.get_paths(); print(p["stdlib"], p["purelib"])') || return 0
-  perl -e 'alarm 900; exec @ARGV' $PY_UNS -m compileall -q -j $PHYS $where $FP_KIT > logs/fullpass_compile.log 2>&1; rc=$?
-  echo "FULLPASS compileall rc=$rc, $(find ${PYTHONPYCACHEPREFIX:-$where} -name '*.pyc' | wc -l | tr -d ' ') compiled files" | tee -a summary.txt; }
+  where=$($PY_UNS -c 'import sysconfig; p = sysconfig.get_paths(); print(p["purelib"], p["stdlib"])') || return 1
+  perl -e 'alarm shift @ARGV; exec @ARGV' $FP_COMPILE_S $PY_UNS -m compileall -q -j $PHYS $where $FP_KIT > logs/fullpass_compile.log 2>&1; rc=$?
+  echo "FULLPASS compileall rc=$rc, $(find ${PYTHONPYCACHEPREFIX:-$where} -name '*.pyc' | wc -l | tr -d ' ') compiled files" | tee -a summary.txt
+  [ $rc = 0 ] || [ $rc = 1 ]; }                                    # 1: a file that is no Python 3
 
 fp_empty_caches(){ rm -rf "$FP_HOME/.triton" "$FP_HOME/.nv" "$FP_HOME/.cache/unsloth" "$FP_HOME/.cache/gnf4-native" "$FP_TMP"/torchinductor_*; }     # each library's own default places
 
@@ -56,7 +57,7 @@ fp_train(){ local side=$1 later=$2 sampler rc began packages room
   packages=$($PY_UNS -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])') || return 1
   packages="$packages ${PYTHONPYCACHEPREFIX:-}"; began=$(date +%s)
   python3 $FP_KIT/bench/fullpass/fullpass_files.py warm $FP_SNAP $packages > $FP/warm-$side.json 2>> logs/fullpass_files.log
-  while [ $(( $(date +%s) - began )) -lt $FP_IDLE_S ]; do sleep 1; done
+  while [ $(( $(date +%s) - began )) -le $FP_IDLE_S ]; do sleep 1; done             # date counts whole seconds, so one more makes them full
   fp_empty_caches; mkdir -p $FP/cwd-$side
   python3 $FP_KIT/bench/fullpass/fullpass_files.py check $FP_SNAP $packages > $FP/files-$side.json 2>> logs/fullpass_files.log; rc=$?
   echo "FULLPASS files-$side $(cat $FP/files-$side.json) | card $(nvidia-smi --query-gpu=temperature.gpu,clocks.sm --format=csv,noheader 2>/dev/null)" | tee -a summary.txt
@@ -72,7 +73,7 @@ body_run(){ local side rc passes
   fetch fullpass $FP_MODEL $FP_REV $FP_FETCH_S || { FETCH_FAILED_N=$((FETCH_FAILED_N + 1)); fp_stop "the model was not staged: ${FETCH_REASON:-}"; return 1; }
   FETCH_OK_N=$((FETCH_OK_N + 1))
   fp_data || { fp_stop "the rows were not made as frozen"; return 1; }
-  fp_compile
+  fp_compile || { fp_stop "the packages were not compiled in $FP_COMPILE_S s"; return 1; }
   fp_answer first $FP_FIRST_S first --rest $(( 2 * FP_ONE_S + FP_LATER_S )); rc=$?
   [ $rc = 0 ] || { [ $rc = 3 ] && fp_stop "the rest does not fit the time left" || fp_stop "the first batch gave no speed"; return 1; }
   passes=$(fp_passes) || { fp_stop "the first batch gave no speed"; return 1; }

@@ -71,7 +71,7 @@ class Run:
                 i.size = len(PROGRAM)
                 t.addfile(i, io.BytesIO(PROGRAM.encode()))
         py = self.w / "py"                                                                      # a program on stdin is the download
-        py.write_text(f'#!/bin/bash\nif [ "$1" = - ]; then echo "$2 $3" >> {self.w}/downloaded; echo "[]" > "$4/data.json"; exit 0; fi\nif [ "$2" = compileall ]; then echo "$* $(cat {self.w}/calls.jsonl | wc -l)" >> {self.w}/compiled; mkdir -p "$PYTHONPYCACHEPREFIX"; touch "$PYTHONPYCACHEPREFIX/a.pyc"; exit 1; fi\nexec {sys.executable} "$@"\n')
+        py.write_text(f'#!/bin/bash\nif [ "$1" = - ]; then echo "$2 $3" >> {self.w}/downloaded; echo "[]" > "$4/data.json"; exit 0; fi\nif [ "$2" = compileall ]; then echo "$* $(cat {self.w}/calls.jsonl | wc -l)" >> {self.w}/compiled; mkdir -p "$PYTHONPYCACHEPREFIX"; touch "$PYTHONPYCACHEPREFIX/a.pyc"; sleep "${{FAKE_COMPILE_S:-0}}"; exit "${{FAKE_COMPILE_RC:-1}}"; fi\nexec {sys.executable} "$@"\n')
         py.chmod(0o755)
         (self.w / "summary.txt").write_text("")
 
@@ -123,7 +123,7 @@ def test_the_whole_run_goes_in_the_registered_order(run):
     assert (r.w / "downloaded").read_text() == "Team-ACE/ToolACE 6bda777c88d21e5a204703c1ee45597a8fa4f734\n"
     assert json.loads((r.w / "data/rows.json").read_text()) == [{"id": "r0"}]                    # the training gets the training rows and nothing else
     made, = (r.w / "compiled").read_text().splitlines()                                          # all of Python's own, the libraries' and the kit's files, before any clock
-    assert made.startswith("-m compileall -q -j 4 ") and "site-packages" in made and f" {r.w}/fullpass-kit " in made and int(made.split()[-1]) == START.index("answer first")
+    assert made.startswith("-m compileall -q -j 4 ") and "site-packages" in made.split()[5] and f" {r.w}/fullpass-kit " in made and int(made.split()[-1]) == START.index("answer first")
     assert "FULLPASS compileall rc=1, 1 compiled files" in r.summary                             # a file that cannot be compiled ends nothing
     for c in r.calls:
         if c["what"].startswith(("train", "answer", "set")):
@@ -138,7 +138,7 @@ def test_a_training_starts_with_warm_files_and_empty_kernel_caches(run, side):
     start = r.call(f"train {side}")
     assert start["caches"] == [] and check["caches"] == [] and start["sampler"] and not check["sampler"]
     assert warm["argv"] [1:] == check["argv"][1:] and warm["argv"][1] == str(r.w / SNAP) and "site-packages" in warm["argv"][2] and warm["argv"][3] == str(r.w / "bytecode")
-    assert check["now"] - warm["now"] >= 0.9                                                      # the idle: here one second, whole seconds counted
+    assert check["now"] - warm["now"] >= 0.9                                                      # the idle: here one second
     assert start["cwd"] == str((r.w / f"fullpass/cwd-{side}").resolve()) and check["now"] < float(start["env"]["FULLPASS_STARTED"]) < start["now"]
     assert start["argv"][1:] == ["--rows", str(r.w / "data/rows.json"), "--out", str(r.w / "fullpass")]
     assert (r.w / "sampled").read_text().split() == ["train-e4b", "train-unsloth"] and not (r.w / "sampler").exists()
@@ -184,6 +184,12 @@ def test_a_stage_that_fails_ends_the_paid_work_and_the_run_is_still_read(run, wh
     plan, done, word = STOPS[what]
     r = run.go(plan)
     assert r.order == order(r, done, END[3:]) and "BODY rc=1" in r.p.stdout and re.search(f"FULLPASS_STOPPED .*{word}", r.summary), r.summary
+
+
+@pytest.mark.parametrize("env", [{"FAKE_COMPILE_S": 30, "FP_COMPILE_S": 1}, {"FAKE_COMPILE_RC": 2}])
+def test_packages_that_were_not_compiled_end_the_run_before_any_clock(run, env):
+    r = run.go(**env)
+    assert r.order == order(r, START[:2], END[3:]) and "FULLPASS_STOPPED the packages were not compiled" in r.summary and "BODY rc=1" in r.p.stdout
 
 
 def test_without_the_model_nothing_runs(run):

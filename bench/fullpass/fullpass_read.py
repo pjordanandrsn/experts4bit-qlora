@@ -30,7 +30,7 @@ NAME = {"e4b": "e4b", "unsloth": "Unsloth"}
 GAP = 0.05                                                 # of the slower side's time
 LOADER_SECONDS = 600
 ADAPTER_SLOTS = 48 * (2 * 128 + 4)                         # the adapted weights: a layer's experts (two each) and its attention
-FIRST_LOSS = 0.05                                          # of the larger loss, in steps 1 and 2: the learning rate of step 1 is zero, so both show the untrained model
+FIRST_LOSS = 0.25                                          # of the larger loss, in steps 1 and 2: the learning rate of step 1 is zero, so both show the untrained model
 BASE_WEIGHTS = 48 * (2 * 128 + 4 + 1 + 4) + 3               # a layer's experts (two each), attention, router and norms; then embedding, head and last norm
 PARTS = ("start", "load", "matched_start", "first_step", "other_steps", "save")
 OURS = ("matched_start",)
@@ -42,7 +42,7 @@ RECIPE = {"lr": 2e-4, "weight_decay": 0.001, "optim": "adamw_8bit", "lr_schedule
           "r": 16, "alpha": 16, "seed": 3407, "lora_init": "matched:3407", "adapter_dtype": "native", "autocast": 0}
 #: the same recipe as Unsloth's trainer holds it once it is built, and the plan's own three arguments
 SETTINGS = {"per_device_train_batch_size": F.MICRO, "gradient_accumulation_steps": F.ACCUM, "learning_rate": 2e-4, "weight_decay": 0.001, "lr_scheduler_type": "linear",
-            "warmup_steps": 5, "optim": "adamw_8bit", "seed": 3407, "max_grad_norm": 1.0, "train_sampling_strategy": "sequential", "max_length": 2048, "torch_compile": False,
+            "warmup_steps": 5, "optim": "adamw_8bit", "seed": 3407, "max_grad_norm": 1.0, "train_sampling_strategy": "sequential", "torch_compile": False,
             "neftune_noise_alpha": None, "packing": False, "completion_only_loss": True, "router_aux_loss_coef": 0.0}
 
 
@@ -130,6 +130,9 @@ def recipe_why(r, steps):
         return why + ([] if loop.get("max_grad_norm") == 1.0 else [f"e4b clipped its gradients at {loop.get('max_grad_norm')!r}, not at 1.0"])
     if wrong := off(P._as_dict(loop.get("settings")), {**SETTINGS, "max_steps": steps}):
         why.append(f"Unsloth's trainer held other settings: {wrong}")
+    held = P._as_dict(loop.get("settings"))
+    if held.get("max_length") != RECIPE["seq"] and (held.get("max_length", 0), held.get("padding_free"), held.get("max_seq_length")) != (None, True, RECIPE["seq"]):
+        why.append(f"Unsloth's trainer cut its rows at another length: {held.get('max_length', 'unread')!r}")      # without padding it moves the limit to max_seq_length
     if loop.get("aux_loss_enabled") is not False:
         why.append("Unsloth's trainer added the router's loss, or that is unread")
     return why
@@ -212,12 +215,21 @@ def adapter_why(side, r, common):
     return why
 
 
+def rows_of(p):
+    """The stored answers of a pass, or None when one of them lacks its id, its text or its score."""
+    rows = P._as_dict(p).get("rows")
+    whole = isinstance(rows, list) and all(isinstance(r, dict) and isinstance(r.get("id"), str) and isinstance(r.get("text"), str) and r.get("ok") in (0, 1) for r in rows)
+    return rows if whole else None
+
+
 def pass_why(p, doc, part, who, batch=F.BATCH):
     """Why a pass is not the registered one, or None: which items, for whom, in which form, in which batches, how long."""
     want = {"part": part, "who": who, "form": doc["untrained_also" if part == "untrained_also" else "template"]["form"], "batch": batch, "cap": F.CAP}
     if part != "calibration":
         want["batches_sha256"] = doc[part]["batches_sha256"]
     off = [f"{k} {p.get(k)!r}" for k, v in want.items() if p.get(k) != v]
+    if rows_of(p) is None:
+        return "a pass with an answer that lacks its id, its text or its score"
     return f"another pass than registered ({', '.join(off)})" if off else None
 
 
@@ -230,7 +242,7 @@ def loader_test(d, doc, side, sha):
     if whole is None or small is None or own is None:
         return {**out, "why": "it did not answer, or the common program did not"}, False
     if {whole.get("adapter"), small.get("adapter")} != {sha} or pass_why(whole, doc, "calibration", side) or pass_why(small, doc, "calibration", side, SMALL):
-        return {**out, "why": "the common program answered with another adapter or in other batches"}, False
+        return {**out, "why": "the common program answered with another adapter or in other batches, or left an answer out"}, False
     if own.get("error") or own.get("pass") is None:
         return {**out, "why": f"it gave no answers: {own.get('error')}"}, True
     if (P._num(own.get("seconds")) or LOADER_SECONDS + 1) > LOADER_SECONDS:
@@ -238,14 +250,15 @@ def loader_test(d, doc, side, sha):
     if differs is not None:
         return {**out, "why": f"it does not hold the values of its own file: {differs}"}, True
     if other := pass_why(own["pass"], doc, "calibration", side):
-        return {**out, "why": f"it answered {other}"}, True
+        return {**out, "why": f"its answers are {other}"}, True
     if own["pass"].get("batches_sha256") != whole.get("batches_sha256"):
         return {**out, "why": "it answered in other batches than the common program"}, True
     return {**out, **loader_rule(whole, small, own["pass"])}, True
 
 
 def scored_why(d, doc, items):
-    """Every stored answer once more through the scorer at its frozen digest, over the frozen items."""
+    """Every stored answer once more through the scorer at its frozen digest, over the frozen items. The reason for a wrong score is not compared:
+    it may quote Python's own error, which can hold a memory address."""
     if F.S.sha(F.D.__file__) != doc["scorer"]["sha256"]:
         return ["this is not the frozen scorer"]
     if any(F.D.digest([items.get(i) for i in doc[part]["ids"]]) != doc[part]["items_sha256"] for part in ("held", "calibration")):
@@ -254,9 +267,9 @@ def scored_why(d, doc, items):
     passes.update({f"own-{s}": P._as_dict(_json(d, f"own-{s}")).get("pass") for s in SIDES})
     why = []
     for name, p in passes.items():
-        rows = (p or {}).get("rows") or []
-        if off := [r["id"] for r in rows if r["id"] in items and {k: r.get(k) for k in ("ok", "form", "why")} != {k: v for k, v in F.score_row(items[r["id"]], r["text"]).items() if k != "id"}]:
-            why.append(f"{len(off)} scores of {name} are not what the scorer gives for the stored answers")
+        again = [(r, F.score_row(items[r["id"]], r["text"])) for r in rows_of(p) or [] if r["id"] in items]
+        if off := sum((r["ok"], r.get("form")) != (new["ok"], new["form"]) for r, new in again):
+            why.append(f"{off} scores of {name} are not what the scorer gives for the stored answers")
     return why
 
 
@@ -267,7 +280,7 @@ def score(d, doc, runs):
     """(quality or None, reasons)."""
     passes = {n: _json(d, n) for n in HELD}
     if missing := [n for n, p in passes.items() if p is None]:
-        return None, [f"no pass {', '.join(missing)}: the box stopped before {P._as_dict(_json(d, 'common')).get('stopped') or 'it was written'}"]
+        return None, [f"no pass {', '.join(missing)}: the last pass begun was {P._as_dict(_json(d, 'common')).get('stopped') or 'not written down'}"]
     if other := [f"{n}: {w}" for n, p in passes.items() if (w := pass_why(p, doc, *HELD[n]))]:
         return None, other
     try:
@@ -327,7 +340,7 @@ def state_words(r):
 
 def answers(d, side):
     """A side's 32 rows as the common program and its own library answered them. For a test that failed."""
-    whole, own = (P._as_dict(v).get("rows") or [] for v in (_json(d, f"{side}-calibration-{F.BATCH}"), P._as_dict(_json(d, f"own-{side}")).get("pass")))
+    whole, own = (rows_of(v) or [] for v in (_json(d, f"{side}-calibration-{F.BATCH}"), P._as_dict(_json(d, f"own-{side}")).get("pass")))
     mine, mark = {r["id"]: r for r in own}, {1: "right", 0: "wrong"}
 
     def cells(r):
@@ -434,7 +447,8 @@ def main(argv=None):
     ap.add_argument("--out")
     o = ap.parse_args(argv)
     doc = json.loads((Path(__file__).parent / "fullpass_set.json").read_text())
-    got, out = read(o.folder, doc, json.loads(Path(o.made).read_text())["items"]), Path(o.out or o.folder)
+    made, out = Path(o.made), Path(o.out or o.folder)      # a box that stopped before its rows were made is read as well
+    got = read(o.folder, doc, json.loads(made.read_text())["items"] if made.is_file() else {})
     (out / "reading.json").write_text(json.dumps({k: v for k, v in got.items() if k not in ("text", "answers")}, indent=1) + "\n")
     (out / "READING.md").write_text(got["text"].rstrip("\n") + "\n")
     print(f"FULLPASS_READING {got['verdict']}" + (": " + "; ".join(got["why"]) if got["why"] else ""))
