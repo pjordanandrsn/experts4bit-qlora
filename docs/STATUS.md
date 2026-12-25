@@ -825,6 +825,13 @@ Superseded and retired readings are not repeated here. The register keeps each w
   estimate to price the items those reads name, leaving the allocator's rounding to the caller; no box has run at the changed
   estimate. `e4b.train.tpeak.estimate-vs-peak.qwen3.5090.2026-12-16`,
   `e4b.train.tpeak.estimate-vs-peak.qwen3.l40s.2026-12-16`, `e4b.train.tpeak.estimate-vs-peak.qwen3.h100nvl.2026-12-16`
+- **`estimate_qlora_footprint` against a layer-major step.** The default price describes the stock loop. On Qwen3-30B-A3B with offloaded
+  experts it is below the peak in five of eight `layer_major_step` cells, by up to 3.90 GB (lane OFP, one RTX 5090;
+  `e4b.train.ofp.estimate-vs-peak.qwen3.5090.2026-12-24`, [results](../bench/ofp/RESULTS-ofp.md)). With `layer_major_microbatches` and
+  `moe_group` it is above all eight, by 0.37 to 2.76 GB, but its bounds were revised after that read and no box has run at that price.
+  Mixed lengths, other models and resident experts have no reading. Give each length a run will have, since a shorter micro-batch can need
+  more than a longer one, and `card_bytes`, since the card's size decides whether the losses run in chunks. The price now also covers the
+  optimizer's own step, which torch's `adamw` can make the peak on short rows.
 - **Older documents' debts:** `POST_AUDIT_WORK_QUEUE.md` (Q1–Q4), `TRAIN_PLACEMENT_CERTIFICATE.md` (a scoped S10),
   `LAYOUT_FACTS.md` (training determinism UNKNOWN), and `support_matrix.md`'s footer hash, which no longer matches its
   bytes and is recorded, not fixed, because the file is anchored.
