@@ -190,16 +190,40 @@ def test_experts_alone_train_right_below_a_kept_layer(checkpoint, monkeypatch):
 def test_a_cache_passed_in_training_is_dropped(checkpoint, monkeypatch, way):
     """The recompute would write to it again. Hugging Face clears it for the layers it checkpoints, and a kept layer is not one."""
     def step(n):
-        cache = tr.DynamicCache()
+        cache, writes, update = tr.DynamicCache(), [], tr.DynamicCache.update
+        monkeypatch.setattr(tr.DynamicCache, "update", lambda self, k, v, layer, *a, **kw: (writes.append(layer), update(self, k, v, layer, *a, **kw))[1])
         out = _step(_model(checkpoint, monkeypatch, "nf4", way, n), past_key_values=cache, use_cache=True)
-        assert cache.get_seq_length() == 0
+        monkeypatch.setattr(tr.DynamicCache, "update", update)
+        assert writes == [] and [cache.get_seq_length(i) for i in range(LAYERS)] == [0] * LAYERS     # in no layer, in neither pass
         return out
-    want, _ = step(0)
-    with pytest.warns(UserWarning, match="past_key_values set to None"):
+    (want, _), cache_like = step(0), object()
+    with pytest.warns(UserWarning, match="cannot be used under gradient checkpointing; (past_key_values|cache) set to None"):
         got, runs = step(2)
     _same(got, want)
     assert runs == [(1, 1), (1, 0), (1, 0)]
-    assert moe_keep._without_cache(torch.nn.Module(), {"use_cache": True, "x": 1}) == {"use_cache": False, "x": 1}
+    layer = torch.nn.Module()
+    assert moe_keep._without_cache(layer, {"use_cache": True, "x": 1}) == {"use_cache": False, "x": 1}
+    for name in ("past_key_value", "past_key_values", "layer_past", "cache"):                         # by version, and by layer
+        with pytest.warns(UserWarning, match=f"; {name} set to None"):
+            assert moe_keep._without_cache(layer, {name: cache_like, "x": 1}) == {name: None, "x": 1}
+    with pytest.warns(UserWarning, match="; kv_store set to None"):                                  # a name of a later version
+        assert moe_keep._without_cache(layer, {"kv_store": tr.DynamicCache(), "x": 1}) == {"kv_store": None, "x": 1}
+    layer._can_checkpoint_with_cache = True                                                          # a layer that only reads it
+    assert moe_keep._without_cache(layer, {"cache": cache_like}) == {"cache": cache_like}
+
+
+@pytest.mark.parametrize("attention", ["nf4", "nf4-fused"])
+def test_a_cached_forward_in_training_mode_is_the_one_without_kept_layers(checkpoint, monkeypatch, attention):
+    """Sampling without ``model.eval()``: nothing is recomputed. Kept layers do with the cache what the installed version does in the others."""
+    ids = torch.randint(0, VOCAB, (1, 8), generator=torch.Generator().manual_seed(3))
+
+    def logits(n):
+        model, cache = _model(checkpoint, monkeypatch, attention, "recipe, reentrant default", n), tr.DynamicCache()
+        with torch.no_grad():
+            out = [model(input_ids=part, past_key_values=cache, use_cache=True).logits for part in (ids[:, :6], ids[:, 6:])]
+        return out, [cache.get_seq_length(i) for i in range(LAYERS)]
+    (want, lengths), (got, same_lengths) = logits(0), logits(2)
+    assert lengths == same_lengths and all(map(torch.equal, got, want))
 
 
 def test_in_eval_nothing_is_checkpointed(checkpoint, monkeypatch):
