@@ -8,7 +8,7 @@ in both draws; the first box missed it, this one did not ask again, and **it sta
 | arm | s a step, two draws | over D, four ratios | allocated, 60 steps | allocated, longest text | reserved | whole card, estimated |
 |---|---|---|---:|---:|---:|---:|
 | D: today's defaults | 2.3917, 2.4106 | | 23.00 GB | 23.77 GB | 23.71 GB | 24.40 GB |
-| F: `keep_layers_under_gb=24.0` | 1.9765, 1.9975 | 0.820 to 0.835 | 23.79 GB | 23.77 GB | 25.26 GB | 25.95 GB |
+| F: `keep_layers_under_gb=24.0` | 1.9765, 1.9975 | 0.8264, 0.8199, 0.8352, 0.8286 | 23.79 GB | 23.77 GB | 25.26 GB | 25.95 GB |
 
 **This is no setting for a 24 GB card.** The limit counts what PyTorch allocates. F reserved 25.26 GB.
 
@@ -31,14 +31,15 @@ In steps 11 to 57, 73 % of the layer passes were kept. The longest text that the
 
 ## Gradients and loss
 
-Before any timing, one step's four micro-batches gave the same bytes in all 576 adapters, for D against itself and for F against D. That step reached 21,672 of the 24,576 expert slices and says
-nothing about the other 2,904. Held-out loss moved by -0.0018, within the 0.005 allowed.
+Before any timing, one step's four micro-batches gave the same bytes in all 576 adapters, for D against itself and for F against D. Of the 24,576 expert slices compared, 2,904 were zero in both
+arms; the check says something about the other 21,672. Held-out loss moved by -0.0018, within the 0.005 allowed.
 
 ## What did not explain the later draws
 
-The two F draws ran 6 minutes apart and the two D draws 18, so one steady slowdown does not fit both. The card's clock (2,902 MHz), its temperature (60 °C) and the reserved memory were the same,
-and the host's load was no higher. The difference is about 5 ms in a typical micro-batch, from the first steps on. F also pauses for some 0.2 s every 7 to 10 steps, in both draws. Those pauses are
-in the times above.
+The two F draws ran 6 minutes apart and the two D draws 18, so one steady slowdown does not fit both. The card's clock (2,902 MHz), the reserved memory and the median
+temperature over steps 11 to 57 (60 °C) were the same, and the host's load was no higher. The difference is about 5 ms in a typical micro-batch, from the first steps on.
+
+**Pauses.** F stops for some 0.2 s every 7 to 10 steps, in both draws. D-1 has one pause of about 0.5 s and D-2 none. All of them are in the times above.
 
 ## Limits
 

@@ -64,8 +64,10 @@ def test_the_digests_are_the_files():
         here.pop(name)
     assert lines["SHA256SUMS"] == {n: hashlib.sha256(b).hexdigest() for n, b in here.items()}
     # what is only packed is the box's own bytes; the four draws are not, for their machine is taken out
-    same = {n for n, sha in lines["STORE-ONLY.sha256"].items() if hashlib.sha256(gzip.decompress(here[n + ".gz"])).hexdigest() == sha}
-    changed = lines["STORE-ONLY.sha256"].keys() - same
+    logs = {f"draws/{t}.log" for t in (*DRAWS, "gate-D", "gate-D-again", "gate-F")}
+    assert logs <= lines["STORE-ONLY.sha256"].keys() and not logs & here.keys() and (len(here), len(lines["STORE-ONLY.sha256"])) == (34, 20)
+    same = {n for n, sha in lines["STORE-ONLY.sha256"].items() if n not in logs and hashlib.sha256(gzip.decompress(here[n + ".gz"])).hexdigest() == sha}
+    changed = lines["STORE-ONLY.sha256"].keys() - same - logs
     assert len(same) == 9 and changed == {f"draws/{t}.json" for t in DRAWS}
     for n in changed:
         assert not MACHINE & json.loads(gzip.decompress(here[n + ".gz"]))["env"]["host"].keys()
@@ -91,13 +93,14 @@ def test_the_page_says_what_was_read(verdict, page):
                 in page)
         gap = two["s_per_step"] - one["s_per_step"]
         assert gap > 0.013 and f"{gap:.3f} s in {arm}" in page
-    assert f"{min(f['over_D']):.3f} to {max(f['over_D']):.3f}" == "0.820 to 0.835" and "0.820 to 0.835" in page and len(f["over_D"]) == 4
+    assert len(f["over_D"]) == 4 and f"| {', '.join(f'{x:.4f}' for x in f['over_D'])} |" in page
+    assert 0.16 < 1 - max(f["over_D"]) and round(1 - min(f["over_D"]), 2) == 0.18 and "takes 16 to 18 % off a step" in page
     assert f["a_gain_over_D"] and not f["both_medians_at_or_below_1.975_s"] and verdict["goal"].startswith("NOT MET") and "**it stays not met**" in page
     gains = [d[a]["s_per_step"] - d[b]["s_per_step"] for a in ("D-1", "D-2") for b in ("F-1", "F-2")]
     assert f"{min(gains):.2f} to {max(gains):.2f} s" in page and f"moved by {verdict['held_out_minus_D']['F']:.4f}" in page
     for g in verdict["gradients"].values():
         assert (g["verdict"], g["expected"], g["same_bytes"], g["slices"]) == ("PASS", 576, 576, {"compared": 24576, "not_exercised": 2904})
-    assert 24576 - 2904 == 21672 and "21,672 of the 24,576" in page and "the other 2,904" in page
+    assert 24576 - 2904 == 21672 and "Of the 24,576 expert slices compared, 2,904 were zero in both arms" in page and "the other 21,672" in page
     for half in ("short", "long"):
         x = verdict["by_length"]["F"][half]
         batch, layer = x["ms_saved_a_micro_batch"], x["ms_saved_a_kept_pass"]
@@ -123,6 +126,7 @@ def test_the_later_draws_and_the_pauses(draws, page):
         at = [s for s, _ in pauses[tag]]
         assert len(at) == 6 and {b - a for a, b in zip(at, at[1:])} <= {7, 8, 9, 10} and all(170 < ms < 220 for _, ms in pauses[tag])
     assert "about 5 ms in a typical micro-batch" in page and "some 0.2 s every 7 to 10 steps" in page
+    assert [s for s, _ in pauses["D-1"]] == [17] and 500 < pauses["D-1"][0][1] < 580 and pauses["D-2"] == [] and "D-1 has one pause of about 0.5 s and D-2 none" in page
     longest = of("F-1")[0]["longest_micro_batch"]
     assert longest["kept"] == [[1510, 8], [1510, 0]] and longest["longest_in_the_timed_steps"]["slots"] == 1130 and "8 layers as the first of a step and none later" in page
 
@@ -133,5 +137,5 @@ def test_what_was_the_same_in_the_later_draws(verdict, draws, page):
         edges = json.loads((draws / f"{tag}.json").read_text())["arm_hook"]["record"]["edges"]
         rows = [x.split(" | ")[0].replace(",", " ").split() for x in (draws / f"gpuclk-{tag}.txt").read_text().splitlines()]
         warm[tag] = statistics.median(int(x[3]) for x in rows if edges[10]["t"] <= int(x[0]) <= edges[57]["t"])
-    assert set(warm.values()) == {60} and {x["clock_mhz"] for x in d.values()} == {2902} and "(2,902 MHz), its temperature (60 °C)" in page
+    assert set(warm.values()) == {60} and {x["clock_mhz"] for x in d.values()} == {2902} and "(2,902 MHz)" in page and "median temperature over steps 11 to 57 (60 °C)" in page
     assert all(d[f"{a}-2"]["host_load_median"] <= d[f"{a}-1"]["host_load_median"] for a in "DF")
