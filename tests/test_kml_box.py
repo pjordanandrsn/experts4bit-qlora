@@ -117,6 +117,8 @@ def _arm(argv):
     torch.set_num_threads(1)
     sys.modules["nf4_grouped"], sys.modules["nf4_route"] = smoke._kernel_modules()
     _cuda(torch)
+    import bitsandbytes.nn.modules
+    bitsandbytes.nn.modules.has_avx512bf16 = lambda: False     # a CPU that has it repacks each 4-bit weight in place at its first eval; no card does
     import experts4bit_qlora
     from experts4bit_qlora.engines import moe_keep
     real = experts4bit_qlora.load_moe_4bit_streaming
@@ -306,6 +308,17 @@ class Sandbox:
     def verdict(self):
         return json.loads((self.w / "draws" / "kml_verdict.json").read_text())
 
+    @property
+    def started(self):
+        return (self.w / "draws" / "draws-started.txt").read_text().split()
+
+    def told(self):
+        """What the box itself says of its draws, for an assertion that fails: on another machine the sandbox is gone afterwards."""
+        logs = [f"{f.name}: ...{f.read_text(errors='replace')[-1500:]}" for f in (self.w / "draws" / f"{t}.log" for t in self.started[-1:]) if f.exists()]
+        import bitsandbytes.nn.modules as bnb
+        cpu = f"has_avx512bf16 of this machine: {getattr(bnb, 'has_avx512bf16', lambda: 'not in this bitsandbytes')()}; the arm is told False"
+        return "\n".join([self.summary[-3000:], f"void: {json.dumps(self.verdict.get('void'))[:3000]}", cpu, *logs])
+
 
 @pytest.fixture(scope="module")
 def rows_sha(tmp_path_factory):
@@ -328,8 +341,7 @@ def full(tmp_path_factory, rows_sha):
 
 def test_the_whole_run(full):
     assert full.code == 0, full.out[-4000:] + "".join(p.read_text()[-1500:] for p in (full.w / "draws").glob("*.log"))
-    started = (full.w / "draws" / "draws-started.txt").read_text().split()
-    assert started == [*red.ORDER, "C-1"] and "draws: DONE" in full.summary
+    assert full.started == [*red.ORDER, "C-1"] and "draws: DONE" in full.summary, full.told()
     assert (full.w / "draws" / "gates-started.txt").read_text().split() == list(red.GATES)
     d = full.verdict
     assert {a: x["verdict"] for a, x in d["gradients"].items()} == dict.fromkeys(red.KEPT, "PASS"), d["gradients"]
@@ -409,7 +421,7 @@ def test_out_of_memory_ends_that_arm_and_not_the_run(tmp_path, full, rows_sha):
     (s.at / "tiny").symlink_to(full.at / "tiny")
     s.edit("kml_run.sh", ('clock_log "draws/gpuclk-$tag.txt" &', f'cp {full.w}/draws/gpuclk-$tag.txt draws/ & true &'))
     assert s.run(replay=full.w / "draws", oom=["M48-1"]) == 0, s.out[-3000:]
-    assert (s.w / "draws" / "draws-started.txt").read_text().split() == [t for t in red.ORDER if t != "M48-2"]
+    assert s.started == [t for t in red.ORDER if t != "M48-2"], s.told()
     r = json.loads((s.w / "draws" / "M48-1.json").read_text())
     assert (r["status"], r["phase"]) == ("oom", "train") and not (s.w / "draws" / "clock-M48-1.json").exists()
     d = s.verdict
@@ -423,7 +435,7 @@ def test_out_of_memory_ends_that_arm_and_not_the_run(tmp_path, full, rows_sha):
 def test_a_first_draw_that_dies_ends_the_run(tmp_path, full, rows_sha):
     s, code = _again(tmp_path, full, rows_sha, dies=["D-1"])
     assert code == 0 and "draws: STOP" in s.summary and s.verdict["verdict"].startswith("NOT DECIDED")
-    assert (s.w / "draws" / "draws-started.txt").read_text().split() == ["D-1"]
+    assert s.started == ["D-1"], s.told()
 
 
 def test_a_gradient_check_that_dies_ends_the_run_or_only_its_arm(tmp_path, full, rows_sha):
@@ -433,12 +445,12 @@ def test_a_gradient_check_that_dies_ends_the_run_or_only_its_arm(tmp_path, full,
     s = Sandbox(tmp_path / "m", rows_sha)
     s.edit("kml_run.sh", ('clock_log "draws/gpuclk-$tag.txt" &', f'cp {full.w}/draws/gpuclk-$tag.txt draws/ & true &'))
     assert s.run(replay=full.w / "draws", dies=["gate-M24"]) == 0
-    assert (s.w / "draws" / "draws-started.txt").read_text().split() == [t for t in red.ORDER if t not in red.DRAWS["M24"]] and s.verdict["speed"]["M24"]["verdict"] == "NOT READ"
+    assert s.started == [t for t in red.ORDER if t not in red.DRAWS["M24"]] and s.verdict["speed"]["M24"]["verdict"] == "NOT READ", s.told()
 
 
 def test_two_clocks_that_fail_at_the_start_end_the_run(tmp_path, full, rows_sha):
     s, code = _again(tmp_path, full, rows_sha)             # a replay's own log holds no sample of the steps it copies: UNREAD
-    assert code == 0 and (s.w / "draws" / "draws-started.txt").read_text().split() == ["D-1", "C-1"] and s.verdict["verdict"].startswith("NOT DECIDED")
+    assert code == 0 and s.started == ["D-1", "C-1"] and s.verdict["verdict"].startswith("NOT DECIDED"), s.told()
 
 
 def test_the_deadline_cuts_the_draws_and_what_ran_is_scored(tmp_path, full, rows_sha):
