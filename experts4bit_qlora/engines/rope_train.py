@@ -140,9 +140,9 @@ def _rotate_half(x):
 
 
 def _semantics_match(orig) -> bool:
-    """The function's OWN output licenses the patch, not its name or signature. Where the ``kernels`` package is installed
-    (transformers requires it since 5.25.0) the function is wrapped in an object that takes ``(*args, **kwargs)``. ERNIE-4.5's ``apply_rotary_pos_emb`` has the
-    Hugging Face ``(q, k, cos, sin, unsqueeze_dim=1)`` signature but rotates INTERLEAVED pairs (GLM style) in fp32; only its fp32
+    """The function's OWN output licenses the patch, not its name or signature. The signature hides: the ``kernels`` package, which
+    transformers requires since 5.25.0, wraps the function in an object that takes ``(*args, **kwargs)``. And it misleads:
+    ERNIE-4.5's ``apply_rotary_pos_emb`` has the Hugging Face ``(q, k, cos, sin, unsqueeze_dim=1)`` signature but rotates INTERLEAVED pairs (GLM style) in fp32; only its fp32
     cos/sin kept the dtype gate from routing it here, so a bf16 rotary table would have trained it on the wrong rotation. A
     deterministic bf16 probe, compared exactly against the composite this kernel reproduces, admits only that composite."""
     g = torch.Generator(device="cpu").manual_seed(4321)
