@@ -50,6 +50,7 @@ GRADIENT_STEPS = 3                                         # the adapters' B hal
 #: bench/common/grad_gate.py's bound on ||fast - plain|| / ||plain|| of each expert's own adapter gradient. Between two paths that round alike there would be none
 GATE = {"relative": 0.03, "registered": "bench/fullpass/FULLPASS-PREREG.md",
         "reason": "both paths compute the experts in bf16 and add the same products in another order; between them lane RLG's worst expert was 0.0171 apart on this model, one module at a time"}
+JOINT = 0.005                                              # of a sum between two modules. It is one addition in bf16, which rounds a value by 1/512 at most, and once more where the type changes
 GATED = ("experts4bit-qlora", "grouped-nf4-gemm")
 RECIPE = ("lr", "weight_decay", "optim", "lr_schedule", "warmup_steps", "steps", "micro_batch", "accum", "seq", "r", "alpha", "seed", "lora_init", "adapter_dtype", "autocast")
 
@@ -385,7 +386,7 @@ def apart(new, ref):
 def lost(new, ref):
     """The positions that are exactly zero in one of the two and not in the other. One of thousands would not move ``apart``. A value a millionth of
     the largest position's size does not count: it can vanish in rounding."""
-    if new is None or ref is None:
+    if any(t is None or isinstance(t, float) for t in (new, ref)):
         return 0                                               # ``apart`` names a gradient that is missing whole
     n, r = (t.detach().cpu().float().reshape(-1, t.shape[-1]).norm(dim=1) for t in (new, ref))
     return int((((n == 0) & (r > 1e-6 * r.max())) | ((r == 0) & (n > 1e-6 * n.max()))).sum())
@@ -481,24 +482,38 @@ class Tape:
                         self.gone.append((n, f"{what} {c['name']}"))
 
     def joints(self, layers):
-        """Between two modules lie a residual sum and, around the layer, the checkpoint. What a module's output was given has to be what the modules
-        above passed down. Read from the first micro-batch, where every module of a layer was taken."""
-        first = {}
+        """Between two modules lie a residual sum and, around the layer, the checkpoint, whose second run has to read what the first one read. What a
+        module was given has to be what the ones below gave back, up to the last norm, which runs once. What its output was given as gradient has to be
+        what the ones above passed down. Read from the first micro-batch, where every module of a layer was taken."""
+        first, found = {}, []
         for c in self.calls:
             first.setdefault(c["name"], c)
 
-        def given(name):
-            return [g for g in first[name]["grads"] if g is not None][-1].double().flatten()
+        def tokens(t):
+            return 0.0 if t is None else t.double().reshape(-1, t.shape[-1])
+
+        def joint(what, new, ref):
+            found.append((apart(new, ref), what))
+            if n := lost(new, ref):
+                self.gone.append((n, what))
+
+        def out(name, key):                                    # the output that carries the gradient
+            return next(tokens(t) for t, g in zip(first[name][key], first[name]["grads"], strict=True) if g is not None)
+
+        def took(name, i=0):
+            return tokens(self._live((first[name]["args"], first[name]["kwargs"]))[i])
 
         def passed(name, i=0):
-            g = first[name]["passed"][i]
-            return 0.0 if g is None else g.double().flatten()
-        found, above = [], passed("norm")
+            return tokens(first[name]["passed"][i])
+        after, above = ("norm", took("norm")), passed("norm")
         for i in reversed(range(layers)):
-            down = {"mlp.experts": above, "self_attn": given(f"{i}.mlp.experts") + passed(f"{i}.post_attention_layernorm"), "mlp.gate": passed(f"{i}.mlp.experts", 1),
-                    "post_attention_layernorm": passed(f"{i}.mlp.experts") + passed(f"{i}.mlp.gate"), "input_layernorm": passed(f"{i}.self_attn")}
-            found += [(apart(given(f"{i}.{n}"), g), f"{i}.{n}") for n, g in down.items()]
-            above = given(f"{i}.self_attn") + passed(f"{i}.input_layernorm")
+            before, attention, middle, router, experts = (f"{i}.{n}" for n in (ONCE[0], EVERY[0], ONCE[1], ONCE[2], EVERY[1]))
+            for name, given, ref in ((*after, took(middle) + out(experts, "outs")), (middle, took(middle), took(before) + out(attention, "outs")), (attention, took(attention), out(before, "outs")),
+                                     (router, took(router), out(middle, "outs")), (experts, took(experts), out(middle, "outs")), (f"{experts}, as the router's weights,", took(experts, 1), out(router, "outs"))):
+                joint(f"what the modules below gave back, against the input of {name}", given, ref)
+            for name, ref in ((experts, above), (attention, out(experts, "grads") + passed(middle)), (router, passed(experts, 1)), (middle, passed(experts) + passed(router)), (before, passed(attention))):
+                joint(f"what the modules above passed down, against the gradient given to {name}", out(name, "grads"), ref)
+            after, above = (before, took(before)), out(attention, "grads") + passed(before)
         return found
 
 
@@ -545,7 +560,7 @@ def against_plain(A, a, model, rows, x, out, plain, gate):
     many = sorted(n for n in due if took[n] > due[n])
     require(not many, f"{len(many)} modules ran more often than once a micro-batch, first {', '.join(many[:3])}")
     off, cut = plain(model), sorted({n for n in due if took[n] < due[n]} | {c["name"] for c in tape.calls if not any(g is not None for g in c["grads"])})       # a checkpointed layer whose output gets none is never run with gradients
-    own = [n for n, m in held + once if not n.endswith("mlp.experts") and "forward" in vars(m)]                                                                  # the experts are counted by e4b's switch
+    own = [".".join(filter(None, (n, k))) for n, m in held + once if not n.endswith("mlp.experts") for k, part in m.named_modules() if "forward" in vars(part)]       # the experts are counted by e4b's switch
     said = {"training": all(m.training for m in model.modules()), "modules": len(due), "calls": len(tape.calls), "switched_off": off, "still_replaced": len(own), "fused_calls": fused}
     if cut:                                                    # nothing to replay with, and no record: the timed path itself lost it
         return {"verdict": "DIFFER", "why": [f"no gradient reaches the output of {len(cut)} modules, first {', '.join(cut[:3])}"], **said}
@@ -560,16 +575,15 @@ def against_plain(A, a, model, rows, x, out, plain, gate):
     record = gate.compare(ref, new, GATE, control=control)
     gate.write(record, str(Path(out) / "grad_gate-e4b.json"))
     says, why = gate.verdict(record)
-    for key, what, gaps in (("worst_output", "the output of", tape.outputs), ("worst_passed_down", "the gradient passed down by", tape.inputs),
-                            ("worst_joint", "what the modules above passed down, against the gradient given to", tape.joints(len(layers)))):
+    for key, what, gaps, bar in (("worst_output", "the output of ", tape.outputs, GATE["relative"]), ("worst_passed_down", "the gradient passed down by ", tape.inputs, GATE["relative"]), ("worst_joint", "", tape.joints(len(layers)), JOINT)):
         gap, where = worst(gaps)
         said[key] = {"name": where, "relative": gap if math.isfinite(gap) else None}
-        if not gap <= GATE["relative"]:
-            why = [*why, f"{what} {where} is {gap:.3g} away"]
+        if not gap <= bar:
+            why = [*why, f"{what}{where} is {gap:.3g} away"]
     said["positions_lost"] = sum(n for n, _ in tape.gone)
-    why = [*why, *(f"{n} positions of {what} are zero on one path alone" for n, what in sorted(tape.gone, reverse=True)[:3]), *(f"e4b's fused {k} still ran in the plain loop" for k in still),
+    why = [*why, *(f"{n} positions of {what} are zero on one side alone" for n, what in sorted(tape.gone, reverse=True)[:3]), *(f"e4b's fused {k} still ran in the plain loop" for k in still),
            *([f"{len(own)} modules do not run their class's own forward in the plain loop, first {', '.join(own[:3])}"] if own else []),
-           *(f"e4b's fused {k} never ran in the timed path" for k, n in fused.items() if not n and A.T.DEV == "cuda")]
+           *(f"e4b's fused {k} ran {n} times in the timed path, less than once a layer and micro-batch" for k, n in fused.items() if n < len(layers) * int(a.accum) and A.T.DEV == "cuda")]
     return {"verdict": "DIFFER" if why and says == "PASS" else says, "why": why, **said, "worst_gradient": record["worst"], "slices": record["slices"]}
 
 

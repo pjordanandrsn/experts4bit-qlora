@@ -64,7 +64,7 @@ def gate_record(n=R.GATED_TENSORS, tolerance=R.GATE, commit=None, control=True, 
 
 def against_plain():
     return {"verdict": "PASS", "why": [], "training": True, "modules": 241, "calls": 529, "switched_off": 48, "still_replaced": 0, "positions_lost": 0, "fused_calls": {"rotary": 384, "q/k/v": 384, "norms": 1540},
-            "worst_output": {"relative": 0.0062}, "worst_passed_down": {"relative": 0.0073}, "worst_joint": {"relative": 0.0021}}
+            "worst_output": {"relative": 0.0062}, "worst_passed_down": {"relative": 0.0073}, "worst_joint": {"relative": 0.0021}, "worst_gradient": gate_record()["worst"], "slices": gate_record()["slices"]}
 
 
 class Box:
@@ -431,12 +431,21 @@ def test_no_time_is_read_when_the_first_gradients_do_not_hold(box, side, edit, w
 def test_no_time_is_read_when_the_fast_path_was_not_held_against_the_plain_loop(box, record, why):
     box.gone("grad_gate-e4b")
     if record is not None:
-        box.put("grad_gate-e4b", gate_record(**record))
+        box.put("grad_gate-e4b", made := gate_record(**record))
+        box.change("gradients-e4b", lambda d: d["against_plain"].update(worst_gradient=made["worst"], slices=made["slices"]))
     got = box.read()
     assert got["verdict"] == "NOT_READ" and len(got["why"]) == 1 and got["why"][0].startswith("e4b: its gradients against its plain loop: ") and why in got["why"][0], got["why"]
 
 
-GAPS = {"worst_output": "output", "worst_passed_down": "gradient that one passed down", "worst_joint": "what the ones above passed down"}
+GAPS = {"worst_output": "output", "worst_passed_down": "gradient that one passed down", "worst_joint": "sum between two modules"}
+
+
+def test_a_sum_between_two_modules_has_a_bar_of_its_own(box):
+    box.change("gradients-e4b", lambda d: d["against_plain"]["worst_joint"].update(relative=0.0049))
+    assert box.read()["why"] == []
+    box.change("gradients-e4b", lambda d: d["against_plain"]["worst_joint"].update(relative=0.0051))
+    [why] = box.read()["why"]
+    assert "the worst sum between two modules" in why
 
 
 @pytest.mark.parametrize("key", GAPS)
@@ -449,6 +458,13 @@ def test_no_time_is_read_when_what_a_module_gave_back_is_too_far_or_unread(box, 
     assert got["verdict"] == "NOT_READ" and why.startswith("e4b: its gradients against its plain loop: the worst ") and GAPS[key] in why and why.endswith("is unread or too far away")
 
 
+def test_a_record_that_does_not_say_which_experts_it_compared_is_a_reason_and_no_crash(box):
+    box.change("grad_gate-e4b", lambda d: d.pop("slices"))
+    box.change("gradients-e4b", lambda d: d["against_plain"].pop("slices"))
+    [why] = box.read()["why"]
+    assert "not of the same reading" in why
+
+
 def test_a_gap_of_nothing_at_all_is_a_reading(box):
     for key in GAPS:
         box.change("gradients-e4b", lambda d: d["against_plain"][key].update(relative=0.0))
@@ -457,12 +473,13 @@ def test_a_gap_of_nothing_at_all_is_a_reading(box):
 
 
 @pytest.mark.parametrize("change", [dict(verdict="DIFFER"), dict(verdict="VOID"), dict(why=["the output of 3.self_attn is 0.2 away"]), dict(training=False), dict(modules=240), dict(calls=528), dict(switched_off=47), dict(still_replaced=1), dict(positions_lost=2),
-                                    dict(fused_calls={"rotary": 384, "q/k/v": 0, "norms": 1540}), dict(fused_calls={"rotary": 384, "norms": 1540}), dict(fused_calls=None)])
+                                    dict(fused_calls={"rotary": 384, "q/k/v": 0, "norms": 1540}), dict(fused_calls={"rotary": 384, "q/k/v": 8, "norms": 1540}), dict(fused_calls={"rotary": 384, "norms": 1540}), dict(fused_calls=None),
+                                    dict(worst_gradient={"relative": 0.001}), dict(slices={"compared": 1, "not_exercised": 0})])
 def test_a_check_that_says_it_holds_and_shows_something_else_is_not_believed(box, change):
     box.change("gradients-e4b", lambda d: d["against_plain"].update(change))
     got, [key] = box.read(), change
     assert got["verdict"] == "NOT_READ" and all(w.startswith("e4b: its gradients against its plain loop: ") for w in got["why"]) and len(got["why"]) == (3 if change == {"fused_calls": None} else 1), got["why"]
-    assert (key if key != "fused_calls" else "e4b's fused ") in got["why"][0]
+    assert {"fused_calls": "e4b's fused ", "worst_gradient": "not of the same reading", "slices": "not of the same reading"}.get(key, key) in got["why"][0]
 
 
 @pytest.mark.parametrize("side", SIDES)

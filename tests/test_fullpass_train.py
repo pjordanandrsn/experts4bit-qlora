@@ -378,7 +378,33 @@ def test_a_gradient_that_changes_on_its_way_to_the_module_below_is_named(check, 
     assert why.startswith(f"against the plain loop: what the modules above passed down, against the gradient given to 1.{at} is ") and got["against_plain"]["positions_lost"] == 0
 
 
-@pytest.mark.parametrize("module", ["mlp.gate", "self_attn"])
+def reads_something_else(change):
+    """The checkpoint's second run is given another input than its first one had."""
+    def fault(real, whole, x, k):
+        runs = []
+
+        def body(x):
+            runs.append(x)
+            return whole(x if len(runs) == 1 else change(x))
+        return real(body, x, **k)
+    return fault
+
+
+@pytest.mark.parametrize("change", [lambda x: x.flip(0), lambda x: x * 1.1, lambda x: x * 1.01])
+@pytest.mark.parametrize("layer", [0, 1])
+def test_a_recompute_that_reads_another_input_is_named(check, change, layer):
+    """Every gradient then belongs to another input than the loss does, and the plain loop would replay that same wrong input. The norm after the last
+    layer runs once, so what it was given is the first run's."""
+    def alter(model):
+        at = model.model.layers[layer]
+        real, fault = at.checkpoint, reads_something_else(change)
+        at.checkpoint = lambda whole, x, **k: fault(real, whole, x, k)
+    got = check("e4b", alter)
+    held = got["against_plain"]
+    assert got["wrong"][0].startswith("against the plain loop: what the modules ") and held["worst_joint"]["relative"] > F.JOINT and held["worst_output"]["relative"] == held["worst_passed_down"]["relative"] == 0, got["wrong"]
+
+
+@pytest.mark.parametrize("module", ["mlp.gate", "self_attn", "self_attn.q_proj"])
 def test_a_module_that_is_still_replaced_in_the_plain_loop_is_named(check, module):
     """It was held against itself then. e4b's own switch does not know a router that something else replaced."""
     def alter(model):
@@ -401,7 +427,7 @@ def test_one_position_that_gets_no_gradient_is_named(check, module):
             return x * keep + (x * (1 - keep)).detach()
         m.forward = (lambda h, chosen, weights: real(hole(h) if m.patched else h, chosen, weights)) if module == "mlp.experts" else lambda hidden_states, attention_mask=None: real(hole(hidden_states) if model.model.layers[0].mlp.experts.patched else hidden_states)
     why = check("e4b", alter)["against_plain"]["why"]
-    assert f"1 positions of the gradient passed down by 0.{module} are zero on one path alone" in why, why
+    assert f"1 positions of the gradient passed down by 0.{module} are zero on one side alone" in why, why
 
 
 def test_a_position_that_only_rounding_kept_apart_from_zero_is_not_lost():
