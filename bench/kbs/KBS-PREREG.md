@@ -1,20 +1,20 @@
-# KBS: the same test on a second machine
-
-**DRAFT. It is registered only if lane KBR's box meets its requirement; the places marked OPEN are filled in from that box before registration, and nothing after it.**
+# KBS: does the release's code meet the requirement on another machine?
 
 - Issue: [#2391](https://github.com/pjordanandrsn/experts4bit-qlora/issues/2391). A run needs the maintainer's authorization on it. Run ids start with `kbs-5090-`.
 - A change after registration is a dated amendment in its own file, written before the run it affects.
 
 ## The question
 
-Lane KBR asks whether a step of the field recipe takes less than 1,925 ms, with every allocated peak under 24 GB, on what a user gets ([its plan](../kbr/KBR-PREREG.md)). It asks that of one
-machine. **Does the same test, with nothing changed, give the same answer on another machine of the same class?**
+Lane KBR asked whether a step of the field recipe takes less than 1,925 ms, with every allocated peak under 24 GB, the same gradients and the same held-out loss, with
+`keep_layers_under_gb=24.0` and nothing else set ([its plan](../kbr/KBR-PREREG.md)). It asked that of two pinned commits on one machine. What is about to be released has more in it. **Does
+the release's code meet the same requirement, on another machine of the same class?**
 
-First machine's verdict: OPEN.
+First machine's verdict: **the registered requirement is met on that configuration** (`kbr-5090-1-r2`, 2026-12-25): F 1,740.0 and 1,789.0 ms, D 2,233.2 and 2,205.6 ms, at most 23.79 GB
+allocated. Its receipts and its page come with that lane.
 
-## What runs: lane KBR's kit, byte for byte
+## What runs: lane KBR's kit, with three lines of its scorer changed
 
-The four draws D F F D, the three gradient checks, the counts, the bars, the scorer and the plan that the box is held to are lane KBR's. No file of the kit is new or edited:
+The four draws D F F D, the three gradient checks, the counts, the bars and the host's limits are lane KBR's. These are its files:
 
 | file of `bench/kbr/` | SHA-256 |
 |---|---|
@@ -25,13 +25,27 @@ The four draws D F F D, the three gradient checks, the counts, the bars, the sco
 | `kbr_reduce.py` | `9c3fd3afdf2563ec76aed43613d02b2959e6fd24bcb3c40f4d8c7486539a3590` |
 | `kbr_pair.py` | `454b5fb4df7bb5a36720d08259a25a4cbd7ab1adf57a69f96a9f0792166aca6e` |
 
-It installs the same pins: experts4bit-qlora `3ba15753aa3de66d4c125ade9af604bd2593d1ec`, grouped-nf4-gemm `7615b745a61ef9e61d4bf51911838fb9a124ae7b`, torch 2.14.1+cu130, Triton 3.7.1.
+[`kbs_kit.py`](kbs_kit.py) holds them to these digests and puts two files in the place of lane KBR's on the box. Nothing else differs:
 
-## What differs: the machine
+| in the kit | lane KBR | here |
+|---|---|---|
+| experts4bit-qlora | `3ba15753aa3de66d4c125ade9af604bd2593d1ec` | `1d54d01557ac6562855a9404d1152dd0af84a9d8` |
+| its package tree | `0e144a4b27ff756bf0eb25a846b0b65d61fa904d` | `f8a9fcd0f66ab70a258c80d10e21085309e627da` |
+| grouped-nf4-gemm | `7615b745a61ef9e61d4bf51911838fb9a124ae7b` | `00b10cb020adf9c0d37888bf418616b7cbe6063e` |
+| its tree `kernel/` | `913c382e002d574d4b3c03cf8178d47bcdd1fe69` | `dce80a7982d713898258b3e02dd5120749bff026` |
+| the plan that the box holds | `KBR-PREREG.md` | this file |
 
-- **Another card on another host.** Read afterwards from the ids of both. With the same card or the same host nothing is said.
+- The commits and the plan's name are the three lines of [`kbr_reduce.py`](kbr_reduce.py). The trees and the plan's own digest follow from them.
+- Both packages still carry their last release's version number at these commits. The commit and the tree are what is checked.
+- **torch 2.14.1+cu130 and Triton 3.7.1 stay**, the latter installed in a second step as before.
+- What the new commits add: errors where a second gradient would be wrong, prebound launches under Triton 3.8 and 3.9, and the compact adapter form in recomputed layers only with bf16 expert
+  adapters, which this recipe has.
+
+## What differs: the machine too
+
+- **Another physical machine and another card.** Read afterwards from the ids of both. With the same card or the same host nothing is said.
 - The same class: one core at 15.0 to 19.0 Mops. A box reads that twice, when it comes up and about a minute later at the door. **The door's reading decides who may start**, as registered.
-- **The start reading decides whether it is a second machine of the class.** It has to be 15.0 to 19.0 as well, read under Python 3.11. `kbs_beside.py host` writes it down before the two
+- **The start reading decides whether it is another machine of the class.** It has to be 15.0 to 19.0 as well, read under Python 3.11. `kbs_beside.py host` writes it down before the two
   boxes are compared. One reading at the door can come out low: in earlier receipts a host read 23.03 at its start and 18.37 at the door. Both readings are given for both machines. The first
   read 18.49 and 18.56.
 - **Eighteen hosts are named beforehand, and the lane takes no other.** They are all the hosts with this card in earlier receipts whose start readings, 1 to 13 of them, were every time in the
@@ -45,34 +59,42 @@ It installs the same pins: experts4bit-qlora `3ba15753aa3de66d4c125ade9af604bd25
 - Before that point nothing was learned about the code: a refusal at the door or at the clock check, a failed install, a machine that never came up or was lost. That is **not a start**. The
   next host may be taken, and the attempt is listed with its reason.
 - One later fault allows another box too, because it says nothing about the code: the model could not be fetched. It is listed as well.
-- Attempts are bounded by the budget on the issue, not by their number, and each needs the full cost of a box still unspent. If the budget ends without an answer, that is what is published: no
-  second machine was measured, and the claim stays one machine's.
+- Attempts are bounded by the budget on the issue, not by their number, and each needs the full cost of a box still unspent. If the budget ends without an answer, that is what is published:
+  the release's code was not measured, and the claim stays the tested commits' on one machine.
 - A box that a later amendment allows is published next to this lane's first answer, never in its place.
 
 ## What is said
 
-[`kbs_beside.py`](kbs_beside.py) scores both boxes again with lane KBR's scorer, refuses a verdict that the receipts do not give, swapped folders, and a second host that was not judged
-first. The result is published next to lane KBR's either way.
+[`kbs_beside.py`](kbs_beside.py) scores each box again with the scorer and the plan that it held, refuses a verdict that the receipts do not give, swapped folders, and a second host that was
+not judged first. The result is published next to lane KBR's either way.
 
 | the second box | what is said |
 |---|---|
-| meets the requirement | met on two machines of the named class |
-| meets it, and its core read outside 15.0 to 19.0 at the start | met there too, and it is no second machine of the class |
-| misses any part of it, whatever else it did not get to read | met on the first machine and not on the second. The claim is then about the first alone, and the miss stands beside it wherever it is made. A host outside the class is named as such |
-| void, or incomplete with nothing missed | the second says nothing, and the claim stays one machine's |
+| meets the requirement | met by the tested commits on the first machine, and by the release's code on the second |
+| meets it, and its core read outside 15.0 to 19.0 at the start | the same, and the second is no machine of the class |
+| misses any part of it, whatever else it did not get to read | **the release's code missed it on the second machine. The release waits, and the miss is published.** A host outside the class is named as such |
+| void, or incomplete with nothing missed | of the release's code nothing is said, and it is not cleared |
 | left no draw and missed nothing | the same, and another card was not shown |
-| failed the kernels' card tests | the kernels' tests failed on the second machine. Published and written by hand, since there is nothing to score |
+| failed the kernels' card tests | the kernels' tests failed on the second machine. Published and written by hand, since there is nothing to score. The release waits |
 
-Printed with it, and judged by nobody: all four draws of F, their lowest and highest, the distance between the two draws on each machine, the distance between the two machines' means, and
-F over D on each. **No mean over both machines is held against a bar, and none rescues a draw.** Two machines give no error bar for a third.
+**One observation for each combination of code and machine.** Neither code is repeated on another machine, so this shows no repeat of lane KBR's result, no size of a gain across machines, no
+effect of a single change, and not that the release is as fast as the tested commits.
+
+Printed with it, and judged by nobody: all four draws of F, their lowest and highest, the distance between the two draws on each machine, the distance between the two boxes' means, and F over
+D on each. **No mean over both boxes is held against a bar, and none rescues a draw.** Two boxes give no error bar for a third.
 
 ## Prediction, written before the run
 
-OPEN: both draws of F between ... and ... ms, F over D between ... and ..., the peaks to the byte those of the first machine, the gradients one digest with the first machine's.
+Both draws of F between 1,700 and 1,880 ms; F over D between 0.77 and 0.83 in all four pairs; every peak within 1 MB of the first machine's; the gradients one digest with the first machine's,
+`1e09edbe985b7e1f883adbe843b778dca422c8ffbbb16a1b9843df98cadc42ec`. **The range rests on 16 of the 18 hosts, which read 17.8 to 18.8.** The other two read 16.1 and 16.8. If a step
+follows the core's speed, F would take about 1,920 to 2,060 ms there, and at least one draw would miss the bar.
 
 A peak or a digest that differs is no miss of the requirement, but it is written down as a prediction that failed.
 
 ## If it fails: the smallest next change
+
+**After any miss, code and machine cannot be told apart from this box.** The next box is then a paired comparison of the two codes on **one** host, since only that begins to separate them. It is
+its own lane, and no later test takes the miss away. The table says what that comparison reads beside the draws.
 
 | what is seen | what is done next, and nothing more |
 |---|---|
@@ -81,12 +103,13 @@ A peak or a digest that differs is no miss of the requirement, but it is written
 | **Card tests** fail | the failing test is read against the first machine's log. No other box before its cause is known, and then only by an amendment |
 | **Void**: the clock failed twice, or draws that cannot be compared | published as void. Another box needs an amendment that names what was wrong with this one |
 | **Void**: a count, a default or a pin is not the plan's | the first machine's receipts are read for the same count. The cause is found without a card before any box |
-| **Gradients** of F are not D's | one untimed check of F for each of the four parts, one part off at a time, on a machine of the first one's kind |
-| **Memory**: a peak of 24 GB or more | the two machines' peaks are compared by length. The setting is lowered by one layer at the length that peaked, in a new lane |
-| **Speed**: a draw at 1,925 ms or more | one draw of F with the profiler on that kind of host, to see where the time went. No further edit before that is read |
+| **Gradients** of F are not D's | the paired comparison, untimed: the gradient checks of both codes |
+| **Memory**: a peak of 24 GB or more | the paired comparison, with the peaks read by length |
+| **Speed**: a draw at 1,925 ms or more | the paired comparison, with the profiler's last three steps of both codes side by side. No further edit before that is read |
 | **Incomplete**: the deadline, or a box lost after its card tests began | what was read stays. Another box needs an amendment with more time |
-| **Quality**: held-out losses more than 0.005 apart | the same two arms on more held-out rows, untimed. Until then no claim on quality from either machine |
+| **Quality**: held-out losses more than 0.005 apart | the same two arms on more held-out rows, untimed. Until then no claim on quality for the release's code |
 
 ## Limits
 
-Lane KBR's, all of them: 24 GB is what PyTorch allocated and no claim about a 24 GB card; one recipe, model and text; nothing about another trainer or a fast host.
+Lane KBR's, all of them: 24 GB is what PyTorch allocated and no claim about a 24 GB card; one recipe, model and text; nothing about another trainer or a fast host. **Triton 3.8 and 3.9, for
+which the release adds its shorter launches, are not measured here.**

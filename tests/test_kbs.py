@@ -1,10 +1,13 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
-"""Lane KBS (bench/kbs): two machines side by side, on whole folders whose answer is known. The kit that runs is lane KBR's; tests/test_kbr.py and
-tests/test_kbr_box.py cover it."""
+"""Lane KBS (bench/kbs): its kit, which is lane KBR's but for three lines, and two boxes side by side, on whole folders whose answer is known. What the kit does on
+a box is covered by tests/test_kbr.py and tests/test_kbr_box.py."""
 import hashlib
 import importlib.util
 import json
 import re
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -21,25 +24,35 @@ def _load(name, path):
 
 
 beside = _load("kbs_beside_tested", KBS / "kbs_beside.py")
+pins = beside.kbs_kit
 kit = _load("kbs_kbr_tests", ROOT / "tests" / "test_kbr.py")
+kit2 = _load("kbs_kbr_tests_of_the_second", ROOT / "tests" / "test_kbr.py")      # the same stand-ins, on this lane's scorer
+kit2.red = kit2.theirs.red = pins.load("kbs_scorer_of_the_second", pins.SCORER)
+kit2.theirs.red = kit2.red.kbl
 red, passing = kit.red, kit.passing
-PLAN = beside.FILES["KBR-PREREG.md"]
+PLANS = {"kbr": pins.FILES["KBR-PREREG.md"], "kbs": hashlib.sha256(pins.PLAN.read_bytes()).hexdigest()}
+
+
+def _of(run):
+    """The stand-ins, and the plan that the box held, of this run."""
+    return (kit, PLANS["kbr"]) if run.startswith("kbr") else (kit2, PLANS["kbs"])
 
 
 @pytest.fixture(autouse=True)
-def _the_scorer_under_test(monkeypatch, passing):
-    """The folders pass the gate as lane KBL's stand-ins do, so the comparison has to read them through the same module."""
-    real = beside.scorer
+def _the_scorers_under_test(monkeypatch, passing):
+    """The folders pass the gate as lane KBL's stand-ins do, so the comparison has to read them through the same modules."""
+    real = beside.scorers
 
-    def scorer():
-        real()
-        return red
-    monkeypatch.setattr(beside, "scorer", scorer)
+    def scorers():
+        (_, one), (_, two) = real()
+        return (kit.red, one), (kit2.red, two)
+    monkeypatch.setattr(beside, "scorers", scorers)
 
 
 def _machine(home, run, card, change=lambda found: None, box=None, start=18.5, machine=None, judged=True, name=None, python=311):
     """A whole finished run: three checks, four draws, the verdict that the box wrote, and the record that names the run and its machine."""
-    folder = home / run / "tc1" / "draws"
+    folder, (kit, plan) = home / run / "tc1" / "draws", _of(run)
+    red = kit.red
     folder.mkdir(parents=True)
     (home / run / "receipt.json").write_text(json.dumps({"experiment_id": name or run, "environment": {"vast_machine_id": machine or f"machine of {run}"}}))
     if start is not None:
@@ -50,17 +63,12 @@ def _machine(home, run, card, change=lambda found: None, box=None, start=18.5, m
     for r in found.values():
         r["env"]["host"] = {k: v for k, v in {**((r.get("env") or {}).get("host") or {}), "uuid": card}.items() if v is not None}
     kit._run(folder, {t: (lambda tag, r=found.get(t): r) for t in red.ORDER})                    # a draw that is gone leaves no receipt
-    (folder / "box.json").write_text(json.dumps({**kit.BOX, "plan_sha256": PLAN, **(box or {})}))
-    _write_the_verdict(folder)
+    (folder / "box.json").write_text(json.dumps({**kit.BOX, "plan_sha256": plan, **(box or {})}))
+    doc = red.verdict(red.receipts(folder), red.gradients(folder), red.kml._read(folder / "box.json"), plan, red.receipts(folder, ".first"), red.started(folder, "draws"))
+    (folder / "kbr_verdict.json").write_text(json.dumps(doc))
     if judged and start and python == 311:
         (home / run / "tc1" / "kbs_host.json").write_text(json.dumps(beside.host(red, home / run)))
     return home / run
-
-
-def _write_the_verdict(folder):
-    doc = red.verdict(red.receipts(folder), red.gradients(folder), red.kml._read(folder / "box.json"), PLAN, red.receipts(folder, ".first"), red.started(folder, "draws"))
-    (folder / "kbr_verdict.json").write_text(json.dumps(doc))
-    return doc
 
 
 FIRST, SECOND = "kbr-5090-1-r2", "kbs-5090-1"
@@ -75,27 +83,73 @@ def _both(first, second):
     return beside.beside(first, second)[0]
 
 
-def test_the_kit_is_the_registered_one_and_the_plan_says_so():
-    plan = (KBS / "KBS-PREREG.md").read_text(encoding="utf-8")
-    for name, want in beside.FILES.items():
+def _git(*argv):
+    return subprocess.run(["git", "-C", str(ROOT), *argv], capture_output=True, text=True)
+
+
+def test_the_kit_is_the_registered_one_but_for_three_lines_and_the_plan_says_so():
+    pins.held()
+    plan = pins.PLAN.read_text(encoding="utf-8")
+    for name, want in pins.FILES.items():
         assert hashlib.sha256((ROOT / "bench" / "kbr" / name).read_bytes()).hexdigest() == want and f"| `{name}` | `{want}` |" in plan, name
-    assert {f.name for f in (ROOT / "bench" / "kbr").iterdir() if f.is_file()} >= set(beside.FILES)
-    assert red.E4B_SHA in plan and red.GNF4_SHA in plan and red.TRITON in plan
+    old, new = ((d / "kbr_reduce.py").read_text().splitlines() for d in (ROOT / "bench" / "kbr", KBS))
+    assert [(a, b) for a, b in zip(old, new, strict=True) if a != b] == list(pins.LINES) and len(pins.LINES) == 3
+    for name in ("E4B_SHA", "GNF4_SHA"):
+        assert re.search(rf"^\| .*\| `{getattr(red, name)}` \| `{getattr(kit2.red, name)}` \|$", plan, re.M), name
+    assert red.TRITON == kit2.red.TRITON and f"Triton {red.TRITON}" in plan and not kit2.red.OPEN and kit2.red.PLAN == pins.PLAN.name
+    assert (kit2.red.kml.E4B_SHA, kit2.red.kml.GNF4_SHA) == (kit2.red.E4B_SHA, kit2.red.GNF4_SHA) != (red.kml.E4B_SHA, red.kml.GNF4_SHA)
 
 
-def test_a_kit_that_was_touched_is_refused(tmp_path, monkeypatch):
-    (tmp_path / "kbr").mkdir()
-    for name in beside.FILES:
-        (tmp_path / "kbr" / name).write_bytes((ROOT / "bench" / "kbr" / name).read_bytes())
-    (tmp_path / "kbr" / "kbr_reduce.py").open("a").write("\n")
+def test_the_package_trees_of_the_plan_are_the_pins_own():
+    plan = pins.PLAN.read_text(encoding="utf-8")
+    old, new = re.search(r"^\| its package tree \| `([0-9a-f]{40})` \| `([0-9a-f]{40})` \|$", plan, re.M).groups()
+    if _git("cat-file", "-e", f"{kit2.red.E4B_SHA}^{{commit}}").returncode or _git("cat-file", "-e", f"{red.E4B_SHA}^{{commit}}").returncode:
+        pytest.skip("this checkout does not hold the pinned commits")
+    assert [_git("rev-parse", f"{sha}:experts4bit_qlora").stdout.strip() for sha in (red.E4B_SHA, kit2.red.E4B_SHA)] == [old, new]
+
+
+def test_what_goes_to_the_box_is_lane_kbr_s_list_with_two_files_in_the_place_of_its_own():
+    def staged(*argv):
+        p = subprocess.run([sys.executable, "-B", *argv], cwd=ROOT, capture_output=True, text=True)
+        assert p.returncode == 0, p.stderr
+        return p.stdout.split()
+    theirs, ours = staged("bench/kbr/kbr_box.py", "stage", "."), staged("bench/kbs/kbs_kit.py", "stage", ".")
+    assert [(a, b) for a, b in zip(theirs, ours, strict=True) if a != b] == [("bench/kbr/kbr_reduce.py", "bench/kbs/kbr_reduce.py"), ("bench/kbr/KBR-PREREG.md", "bench/kbs/KBS-PREREG.md")]
+    assert "bench/kbr/kbr_run.sh" in ours and len({Path(f).name for f in ours}) == len(ours)
+
+
+def test_a_box_with_these_files_holds_this_plan_and_asks_for_these_commits(tmp_path):
+    """The box's own check, flat in one folder as the driver leaves it."""
+    for f in [*pins.stage(ROOT), "bench/tc1/tc1_arm.py", "bench/tp4/tp4_alpaca.py"]:
+        shutil.copy(ROOT / f, tmp_path)
+    ran = {}
+    for who, r in (("this lane", kit2.red), ("lane KBR", red)):
+        env = {"PATH": "/usr/bin:/bin", "E4B_SHA": r.E4B_SHA, "GNF4_SHA": r.GNF4_SHA}
+        ran[who] = subprocess.run([sys.executable, "-B", "kbr_box.py", "check"], cwd=tmp_path, env=env, capture_output=True, text=True)
+    good, bad = ran["this lane"], ran["lane KBR"]
+    assert good.returncode == 0 and f"e4b {kit2.red.E4B_SHA} gnf4 {kit2.red.GNF4_SHA}" in good.stdout, good.stdout + good.stderr
+    assert (tmp_path / "bench/kbr/KBS-PREREG.md").read_bytes() == pins.PLAN.read_bytes()
+    assert bad.returncode == 78 and f"is not the plan's {kit2.red.E4B_SHA}" in bad.stdout
+
+
+@pytest.mark.parametrize("name,why", [("kbr/kbr_reduce.py", "bench/kbr/kbr_reduce.py is .* not the registered"), ("kbr/kbr_run.sh", "bench/kbr/kbr_run.sh is .* not the registered"),
+                                      ("kbs/kbr_reduce.py", "is not lane KBR's scorer with the three lines changed")])
+def test_a_kit_that_was_touched_is_refused(tmp_path, monkeypatch, name, why):
+    for at in ("kbr", "kbs"):
+        shutil.copytree(ROOT / "bench" / at, tmp_path / at, ignore=shutil.ignore_patterns("receipts", "__pycache__"))
     fresh = _load("kbs_beside_fresh", KBS / "kbs_beside.py")
-    monkeypatch.setattr(fresh, "KIT", tmp_path / "kbr")
-    with pytest.raises(fresh.Refused, match="kbr_reduce.py is .* not the registered"):
-        fresh.scorer()
+    monkeypatch.setattr(fresh.kbs_kit, "KIT", tmp_path / "kbr")
+    monkeypatch.setattr(fresh.kbs_kit, "SCORER", tmp_path / "kbs" / "kbr_reduce.py")
+    fresh.kbs_kit.held()
+    (tmp_path / name).open("a").write("\n")
+    with pytest.raises(fresh.Refused, match=why):
+        fresh.scorers()
 
 
 def test_met_on_both(tmp_path, first):
     d = _both(first, _machine(tmp_path, SECOND, "GPU-2", kit._times(F=(1850.0, 1870.0))))
+    assert d["one_gradient_digest_on_both"] is (d["first"]["gradient_digests"] == d["second"]["gradient_digests"]) and len(d["first"]["gradient_digests"]) == 1
+    assert [d[x]["commits"] for x in ("first", "second")] == [{"experts4bit-qlora": x.E4B_SHA, "grouped-nf4-gemm": x.GNF4_SHA} for x in (red, kit2.red)]
     assert d["says"] == beside.BOTH and d["first"]["F_ms"] == [1800.0, 1810.0] and d["second"]["F_ms"] == [1850.0, 1870.0]
     assert d["spread_of_F"] == {"lowest_ms": 1800.0, "highest_ms": 1870.0, "between_the_two_draws_ms": [10.0, 20.0], "second_mean_minus_first_ms": 55.0, "draws_under_the_bar": 4}
 

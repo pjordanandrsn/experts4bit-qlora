@@ -1,57 +1,44 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
-"""Lane KBS: what lane KBR's registered test read on a first and on a second machine, side by side (KBS-PREREG.md). It runs at home, on two folders of receipts.
-Standard library only.
+"""Lane KBS: what lane KBR's test read for the tested commits on a first machine and for the release's code on a second one, side by side (KBS-PREREG.md). It
+runs at home, on two folders of receipts. Standard library only.
 
     kbs_beside.py host SECOND           before the comparison: is the second host of the class by its start reading? Writes kbs_host.json beside draws/
-    kbs_beside.py both FIRST SECOND     both machines; writes kbs_beside.json beside the second's draws/, with what may be said on the last line
+    kbs_beside.py both FIRST SECOND     both runs; writes kbs_beside.json beside the second's draws/, with what may be said on the last line
 
 FIRST and SECOND are the runs' folders in the receipt store.
 
-Nothing new is judged here. Each box is scored again by lane KBR's own scorer against lane KBR's own plan, and that must be the verdict that the box wrote."""
+Nothing new is judged here. Each box is scored again by the scorer that it held, against the plan that it held, and that must be the verdict that the box wrote."""
 import argparse
 import hashlib
-import importlib.util
 import json
 import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-KIT = HERE.parent / "kbr"
-#: the kit that ran on the first machine, as it was registered. The second box runs these bytes, and they score both
-FILES = {"KBR-PREREG.md": "9bb472015ce36207956901edf27311f4c51f09e0980fd7382b073f4537b96c68",
-         "kbr_run.sh": "68929bbc12f398d3960bb339403e7f984393a0d359c0677bd893fd4b17a61ece",
-         "kbr_box.py": "460b7be1f61ce5c2f6e9e75e400d063a72f2d49e73a6a6cca548209193f84e18",
-         "kbr_hook.py": "3b920a253feb0afb48e7100ad41230adb8880be28cad996458e1713ae7119420",
-         "kbr_reduce.py": "9c3fd3afdf2563ec76aed43613d02b2959e6fd24bcb3c40f4d8c7486539a3590",
-         "kbr_pair.py": "454b5fb4df7bb5a36720d08259a25a4cbd7ab1adf57a69f96a9f0792166aca6e"}
-BOTH = "THE REGISTERED REQUIREMENT IS MET ON TWO MACHINES OF THE NAMED CLASS"
-OTHER = "MET ON THE FIRST MACHINE; THE SECOND MET IT TOO AND IS NOT OF THE NAMED CLASS"
-ONE = "MET ON THE FIRST MACHINE AND NOT ON THE SECOND, SO IT IS SAID OF THE FIRST ALONE"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import kbs_kit  # noqa: E402
+
+Refused = kbs_kit.Refused
+MET = "MET BY THE TESTED COMMITS ON THE FIRST MACHINE"
+BOTH = f"{MET}, AND BY THE RELEASE'S CODE ON THE SECOND"
+OTHER = f"{MET}, AND BY THE RELEASE'S CODE ON THE SECOND, WHICH IS NOT OF THE NAMED CLASS"
+ONE = f"{MET}. THE RELEASE'S CODE MISSED IT ON THE SECOND"
+SILENT = f"{MET}. OF THE RELEASE'S CODE NOTHING IS SAID"
 RUNS = ("kbr-5090-", "kbs-5090-")
 PYTHON = 311                                                 # the class was read under this version, and another one runs the loop at another speed
-SILENT = "MET ON THE FIRST MACHINE; THE SECOND SAYS NOTHING"
 
 
-class Refused(Exception):
-    """These two folders cannot be set side by side."""
+def scorers():
+    """((the first box's scorer, its plan's digest), (the second's, its own plan's)). They differ in the three lines of kbs_kit.LINES."""
+    kbs_kit.held()
+    plan = hashlib.sha256(kbs_kit.PLAN.read_bytes()).hexdigest()
+    return ((kbs_kit.load("kbs_first_scorer", kbs_kit.KIT / "kbr_reduce.py"), kbs_kit.FILES["KBR-PREREG.md"]), (kbs_kit.load("kbs_second_scorer", kbs_kit.SCORER), plan))
 
 
-def scorer():
-    for name, want in FILES.items():
-        got = hashlib.sha256((KIT / name).read_bytes()).hexdigest()
-        if got != want:
-            raise Refused(f"bench/kbr/{name} is {got[:16]}, not the registered {want[:16]}")
-    spec = importlib.util.spec_from_file_location("kbs_kbr_reduce", KIT / "kbr_reduce.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
-def scored(red, folder):
+def scored(red, plan, folder):
     """(the receipts of every draw, first tries included, and the verdict), when the scorer gives here what the box wrote."""
     found, firsts = red.receipts(folder), red.receipts(folder, ".first")
-    doc = red.verdict(found, red.gradients(folder), red.kml._read(folder / "box.json"), FILES["KBR-PREREG.md"], firsts, red.started(folder, "draws"))
+    doc = red.verdict(found, red.gradients(folder), red.kml._read(folder / "box.json"), plan, firsts, red.started(folder, "draws"))
     if json.loads(json.dumps(doc)) != red.kml._read(folder / "kbr_verdict.json"):
         raise Refused(f"{folder}: the verdict on file is not what the scorer reads in the receipts")
     return [*found.values(), *firsts.values()], doc
@@ -100,7 +87,9 @@ def box(red, doc, where):
     """One machine's numbers, whatever its verdict."""
     draws = doc.get("draws") or {}
     f, d = ([draws[t]["ms_a_step"] for t in red.DRAWS[a] if t in draws] for a in ("F", "D"))
-    return {"verdict": doc["verdict"], "host": doc["host"], **where, "F_ms": f, "D_ms": d, "F_over_D": doc.get("F_over_D"), "held_out_F_minus_D": doc.get("held_out_F_minus_D"),
+    return {"verdict": doc["verdict"], "commits": {p: doc["packages"][p] for p in ("experts4bit-qlora", "grouped-nf4-gemm")}, "host": doc["host"], **where, "F_ms": f, "D_ms": d,
+            "F_over_D": doc.get("F_over_D"), "held_out_F_minus_D": doc.get("held_out_F_minus_D"),
+            "gradient_digests": sorted({x for g in (doc.get("gradients") or {}).values() for x in (g.get("gradients_sha256") or {}).values() if x}),
             "peak_bytes": max((n for t in red.DRAWS["F"] if t in draws for n in draws[t]["peaks_allocated_bytes"].values() if n is not None), default=None)}
 
 
@@ -112,7 +101,7 @@ def missed(red, doc):
 
 
 def beside(first, second):
-    red = scorer()
+    (red, plan), (ours, own_plan) = scorers()
     ids = [machine(run, prefix) for run, prefix in zip((first, second), RUNS)]
     if ids[0] == ids[1]:
         raise Refused("both runs were on the same machine")
@@ -121,12 +110,14 @@ def beside(first, second):
         raise Refused(f"the first machine's core read {where[0]['core_at_the_start_mops']} Mops at the start: it is not of the class itself")
     if read(second / "tc1/kbs_host.json") != where[1]:
         raise Refused("the second host's reading is not written down yet: run `kbs_beside.py host` first")
-    (one, a), (two, b) = scored(red, first / "tc1/draws"), scored(red, second / "tc1/draws")
+    (one, a), (two, b) = scored(red, plan, first / "tc1/draws"), scored(ours, own_plan, second / "tc1/draws")
     if a["verdict"] != red.MET:
         raise Refused(f"the first machine's verdict is {a['verdict']}: this lane is only for a requirement that was met there")
-    doc = {"rules": "KBS-PREREG.md", "first": box(red, a, where[0]), "second": box(red, b, where[1])}
+    doc = {"rules": "KBS-PREREG.md", "first": box(red, a, where[0]), "second": box(ours, b, where[1])}
     if two and cards(one) & cards(two):
         raise Refused("both boxes had the same card")
+    x, y = doc["first"]["gradient_digests"], doc["second"]["gradient_digests"]
+    doc["one_gradient_digest_on_both"] = x == y and len(x) == 1                                       # a prediction of the plan, and no part of the requirement
     doc["another_card"] = "shown by the cards' own ids" if two else "NOT SHOWN: the second box left no draw that names its card"
     x, y = doc["first"]["F_ms"], doc["second"]["F_ms"]
     if len(x) == len(y) == 2:                                  # the scorer lists no draw that says nothing, and none at all of a void box
@@ -134,10 +125,10 @@ def beside(first, second):
         doc["spread_of_F"] = {"lowest_ms": min(x + y), "highest_ms": max(x + y), "between_the_two_draws_ms": [abs(v[0] - v[1]) for v in (x, y)], "second_mean_minus_first_ms": mean[1] - mean[0],
                               "draws_under_the_bar": sum(v < red.BAR_MS for v in x + y)}
     outside = "" if where[1]["of_the_class"] else f" (a host outside the named class: one core read {where[1]['core_at_the_start_mops']} Mops at the start)"
-    if b["verdict"] == red.MET:
+    if b["verdict"] == ours.MET:
         doc["says"] = (OTHER if outside else BOTH) + outside
     else:
-        doc["says"] = f"{ONE if missed(red, b) else SILENT}{outside}: {b['verdict']}"
+        doc["says"] = f"{ONE if missed(ours, b) else SILENT}{outside}: {b['verdict']}"
     return doc, ids
 
 
@@ -150,7 +141,7 @@ def main():
         p.error("host takes the second run's folder, both takes the first's and the second's")
     try:
         if a.what == "host":
-            doc = host(scorer(), a.runs[0])
+            doc = host(scorers()[1][0], a.runs[0])
             last = f"OF THE CLASS BY ITS START READING: {'YES' if doc['of_the_class'] else 'NO'}"
         else:
             doc, ids = beside(*a.runs)
