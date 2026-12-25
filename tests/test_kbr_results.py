@@ -69,13 +69,16 @@ def test_the_digests_are_the_files():
         assert json.loads(gzip.decompress(here[n + ".gz"]))["env"]["host"].keys() == HOST
 
 
-def test_the_box_ran_the_registered_plan_on_the_pins_of_the_page(verdict, draws, page):
+def test_the_box_ran_the_registered_plan_on_the_pins_of_the_page(red, verdict, draws, page):
     box, said = json.loads((BOX / "draws" / "box.json").read_text()), json.loads((BOX / "registration.json").read_text())
     assert box["plan_sha256"] == said["blob_sha256"] == hashlib.sha256((KBR / "KBR-PREREG.md").read_bytes()).hexdigest() and said["package_tree"] in page
     assert not list(KBR.glob("*AMENDMENT*")) and "with no amendment" in page
     pins = {json.dumps(json.loads((draws / f"{t}.json").read_text())["env"]["commits"], sort_keys=True) for t in DRAWS}
     named = set(re.findall(r"\b[0-9a-f]{40}\b", page)) - {said["package_tree"]}
     assert len(pins) == 1 and len(named) == 2 and all(sha in next(iter(pins)) for sha in named)
+    runs = [json.loads((draws / f"{t}.json").read_text()) for t in DRAWS]
+    assert {(x["profile_warm"], x["profile_steps"], len(x["step_ms"])) for x in runs} == {(57, 3, 60)} and "median of steps 11 to 60, with the profiler on in steps 58 to 60" in page
+    assert all(x["arm_hook"]["record"]["own"]["asked"] == dict.fromkeys(red.VARIABLES) for x in runs) and len(red.VARIABLES) == 3 and "The three registered overrides were absent." in page
     assert (BOX / "draws" / "draws-started.txt").read_text().split() == list(DRAWS) and verdict["repeated"] == verdict["void"] == verdict["did_not_fit"] == {}
     versions = (BOX / "versions.txt").read_text()
     assert "torch==2.14.1" in versions and "triton==3.7.1" in versions and "torch 2.14.1 with Triton 3.7.1" in page

@@ -15,7 +15,7 @@
 | D: both packages as installed | 2233.2, 2205.6 | | 23.00 GB | 23.77 GB | 23.73 GB | 24.42 GB |
 | F: `keep_layers_under_gb=24.0` | 1740.0, 1789.0 | 0.779, 0.789, 0.801, 0.811 | 23.79 GB | 23.77 GB | 25.31 GB | 25.99 GB |
 
-Memory is the higher of the two draws.
+A time is the median of steps 11 to 60, with the profiler on in steps 58 to 60 of every draw. Memory is the higher of the two draws.
 
 **Two draws of one arm differ:** by 49 ms in F, the later one slower, and by 28 ms in D, the later one faster. The cause is not known. F's slower draw is 136 ms under the bar.
 
@@ -26,7 +26,7 @@ Registered in [`KBR-PREREG.md`](KBR-PREREG.md) ([#2391](https://github.com/pjord
 
 - experts4bit-qlora at `3ba15753aa3de66d4c125ade9af604bd2593d1ec`, package tree `0e144a4b27ff756bf0eb25a846b0b65d61fa904d`, and grouped-nf4-gemm at `7615b745a61ef9e61d4bf51911838fb9a124ae7b`
   ([grouped-nf4-gemm#639](https://github.com/pjordanandrsn/grouped-nf4-gemm/pull/639)). **This page measures these two trees and no release**: what a release adds to them was not in the test.
-- No variable was set. In each of the 240 steps every count that the plan names was exact: what is on by default was on, and nothing fell back.
+- The three registered overrides were absent. In each of the 240 steps every count that the plan names was exact: what is on by default was on, and no counted path fell back.
 - Two hosts before this one were refused at the door, at 34.73 and 20.03 Mops. Nothing was installed on them and nothing measured.
 
 ## Where the time goes
