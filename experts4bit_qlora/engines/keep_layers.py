@@ -23,7 +23,8 @@ One micro-batch is priced at a time. A loop that runs a second forward before th
 Loss and gradients are the bytes of the recomputed layer, but for ``E4B_DOWN_SKIP=1``: there the recompute itself rounds the routing weights'
 gradient another way, and a kept layer does not.
 
-Not measured on a card yet: neither the time it saves nor the peak it reaches."""
+**Measured on one card.** Qwen3-30B-A3B on an RTX 5090 under a limit of 24.0 GB: a step took 0.82 to 0.84 of the defaults' time, at a peak of 23.79 GB
+allocated and 25.26 GB reserved (``bench/kbl/RESULTS-kbl.md``). Other models, limits and cards are not measured."""
 from __future__ import annotations
 
 import functools
