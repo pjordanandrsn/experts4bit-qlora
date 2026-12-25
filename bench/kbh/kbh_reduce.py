@@ -39,6 +39,7 @@ kml = kbl.kml
 # -- the pins: lane KBL's second box, but for the kernels' package, which holds the switch that arm X flips. At level 0 it is the pinned kernel --------------
 E4B_SHA = kbl.E4B_SHA
 GNF4_SHA = "6f49dec916b9ce919cd709163988e0d139abb3ed"
+WITHOUT_THE_EDITS = (kbl.E4B_SHA, "6f49dec916b9ce919cd709163988e0d139abb3ed")      # not yet the commits that hold every edit
 TORCH, TRITON, TOKENS_SHA256, TEXT_SHA256, ARM_FILE_SHA256 = kbl.TORCH, kbl.TRITON, kbl.TOKENS_SHA256, kbl.TEXT_SHA256, kbl.ARM_FILE_SHA256
 LAYERS, STEPS, ACCUM, PROFILED = kbl.LAYERS, kbl.STEPS, kbl.ACCUM, kbl.PROFILED
 CLOCK_MHZ, LIMIT_GB = kbl.CLOCK_MHZ, kbl.LIMIT_GB
@@ -55,12 +56,13 @@ ARMS = {"F": "as it ships",
         "X": "the code switches, on and off in turn between steps: for their difference alone, never a step time",
         "A": "every code switch on, with G's part and B's where each showed no harm (compose)",
         "P": "a sampling profile of the main thread and the backward's; its times are not read"}
-#: the code edits. Their packages read each switch at every call, and count the calls that ran the new way: (module, {level: calls}). ``None``: its commit
-#: is not there yet, and the kit refuses to be staged. An optimizer's edit takes no part in a gradient check, which takes no optimizer step
-EDITS = {"one write": {"factor": "kernel", "env": "NF4_QLORA_ONE_WRITE", "off": "0", "on": "2", "counts": ("nf4_qlora", "ONE_WRITE_STATS"), "in_checks": True},
-            "one upload": {"factor": "kernel", "env": "GNF4_ONE_UPLOAD", "off": "0", "on": "1", "counts": None, "in_checks": True},
-            "saved state": {"factor": "package", "env": None, "off": "0", "on": "1", "counts": None, "in_checks": True},
-            "optimizer": {"factor": "package", "env": None, "off": "0", "on": "1", "counts": None, "in_checks": False}}
+#: the code edits. Each switch is read at every call, and what ran is counted by its package: (module, {what: calls}). While it is off all its counts stand
+#: still; on, those named ``new`` rise. ``None``: its commit is not there yet, and the kit refuses to be staged. The optimizer's switch is an attribute, which
+#: kbh_hook.py sets, and its count is of the waits for the card: one a tensor, or one a step
+EDITS = {"one write": {"factor": "kernel", "env": "NF4_QLORA_ONE_WRITE", "off": "0", "on": "2", "counts": ("nf4_qlora", "ONE_WRITE_STATS"), "new": ("2",)},
+         "one upload": {"factor": "kernel", "env": "GNF4_ONE_UPLOAD", "off": "0", "on": "1", "counts": ("nf4_grouped", "ONE_UPLOAD_STATS"), "new": ("built", "found")},
+         "saved state": {"factor": "package", "env": None, "off": "0", "on": "1", "counts": None, "new": ("1",)},
+         "optimizer": {"factor": "package", "env": "KBH_ONE_WAIT", "off": "0", "on": "1", "counts": ("kbh_hook", "WAITS"), "new": ()}}
 FACTORS = ("kernel", "package")
 ORDER = ("F-1", "B-1", "G-1", "X-1", "A-1", "F-2", "P-1")
 DROP = ("P-1", "B-1", "G-1", "X-1")                   # what goes, in this order, when the time does not hold every draw that is left
@@ -69,7 +71,7 @@ GATES = ("gate-F", "gate-F-again", "gate-kernel", "gate-package", "gate-A")     
 
 
 def unfinished():
-    return [name for name, x in EDITS.items() if not (x["env"] and x["counts"])]
+    return [name for name, x in EDITS.items() if not (x["env"] and x["counts"])] + [f"the pin {sha[:12]}" for sha in (E4B_SHA, GNF4_SHA) if sha in WITHOUT_THE_EDITS]
 
 
 def arm_of(tag):
@@ -166,22 +168,41 @@ def threads_as_named(own, k, box):
     return out
 
 
-def not_at(name, counted, level):
-    """True unless the package counted calls of switch ``name`` at ``level`` and at no other; where that is off, none at all."""
-    return counted is None or {v for v, n in counted.items() if n} != {level} - {EDITS[name]["off"]}
+def did(name, n, level):
+    """Did switch ``name`` do in a step what its level says, by that step's counts ``n``?"""
+    x = EDITS[name]
+    if not n:
+        return False
+    if name == "optimizer":                                # the arm's own wait at the step's end is one more
+        return n["tensors"] > 0 and n["waits"] == (2 if level == x["on"] else n["tensors"] + 1)
+    new = sum(n.get(k, 0) for k in x["new"])
+    return not any(n.values()) if level == x["off"] else all(n.get(k) for k in x["new"]) and sum(n.values()) - new <= new // 100
 
 
-def levels_as_named(arm, k):
-    """Why the switches were not where the arm says, step by step, by the packages' own counts."""
+def switches_as_named(arm, k):
+    """Why the switches were not where the arm says, step by step, or did not do it. The profiler of the last steps waits for the card itself."""
     told, want, out = k.get("levels") or [], [levels(on) for on in plan_of(arm)], []
     if told != want:
         at = next((i for i, (a, b) in enumerate(zip(told, want)) if a != b), min(len(told), len(want)))
         return [f"the switches in step {at + 1} are {told[at:at + 1]}, not {want[at:at + 1]}"]
     for name in EDITS:
-        counts = (k.get("calls_by_level") or {}).get(name) or []
-        bad = next((i for i, (n, w) in enumerate(zip(counts, want)) if not_at(name, n, w[name])), None)
+        counts = (k.get("counts") or {}).get(name) or []
+        upto = STEPS - PROFILED if name == "optimizer" else STEPS
+        bad = next((i for i, (n, w) in enumerate(zip(counts[:upto], want)) if not did(name, n, w[name])), None)
         if len(counts) != STEPS or bad is not None:
-            out.append(f"switch {name}: no count of its calls" if bad is None else f"switch {name} in step {bad + 1}: calls by level {counts[bad]}, and it is at {want[bad][name]}")
+            out.append(f"switch {name}: no count of what it did" if bad is None else f"switch {name} in step {bad + 1}: {counts[bad]}, and it is at {want[bad][name]}")
+    return out
+
+
+def optimizer_as_named(o):
+    """Why the optimizer's edit is not the same optimizer, by its untimed proof on copies of every adapter (kbh_hook.py); empty when it is."""
+    if not o or not o["tensors"] or not o["steps"]:
+        return ["the optimizer's edit was not compared"]
+    out = [f"the optimizer's edit gives other bytes: {o['different'][:4]}"] if o["different"] else []
+    if o["direct"] != o["steps"] * o["of_8_bits"] or not o["direct"]:
+        out.append(f"the optimizer's edit called the kernel itself {o['direct']} times for {o['of_8_bits']} tensors in {o['steps']} steps")
+    if (o["waits"], o["waits_off"]) != (o["steps"] * o["groups"], o["steps"] * o["tensors"]):
+        out.append(f"the optimizer waited {o['waits']} times with its edit and {o['waits_off']} without, in {o['steps']} steps of {o['groups']} groups with {o['tensors']} tensors")
     return out
 
 
@@ -194,7 +215,7 @@ def faults(tag, r, box):
     out += kbl.faults("F-1", {**r, "tag": "F-1"})
     if k.get("arm") != arm or tuple(k.get("parts", ())) != own:
         return [*out, f"the hook ran arm {k.get('arm')} with {k.get('parts')}, not {arm} with {list(own)}"]
-    out += [*collections_as_named(own, k), *threads_as_named(own, k, box), *levels_as_named(arm, k)]
+    out += [*collections_as_named(own, k), *threads_as_named(own, k, box), *switches_as_named(arm, k)]
     if arm == "P" and not (k.get("samples") or {}).get("taken"):
         out.append("no samples")
     return out
@@ -223,9 +244,10 @@ def gradients(folder):
             if made and ({x: made.get(x) for x in ("base", "batch_sha256", "objective")} != d.get("first_step") or made.get("expected") != ad.get("installed")):
                 why.append("the record is of another step, or of other adapters, than the ones that ran")
             for name, level in levels(factors_on(arm_of(g))).items():
-                counted = (d.get("calls_by_level") or {}).get(name)
-                if EDITS[name]["in_checks"] and not_at(name, counted, level):
-                    why.append(f"switch {name}: calls by level {counted}, and the check is of level {level}")
+                n = (d.get("counts") or {}).get(name)
+                if name != "optimizer" and not did(name, n, level):      # a check takes no optimizer step: that edit has its own proof
+                    why.append(f"switch {name}: {n}, and the check is of level {level}")
+        why += optimizer_as_named(doc.get("optimizer")) if "package" in factors_on(arm) else []
         if made and (made.get("reference"), made.get("arm"), made.get("kind")) != ("F", arm, "repeat" if arm == "F" else "arms"):
             why.append(f"a record of {made.get('arm')} against {made.get('reference')}, kind {made.get('kind')}")
         if made and (made.get("tolerance") is not None or made.get("commits") != {"reference": pins, "arm": pins}):

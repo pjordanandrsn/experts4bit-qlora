@@ -36,6 +36,13 @@ BOX = {"cpu": "c", "single_thread_mops": 16.5, "plan_sha256": PLAN, "complex": {
 MARK = {"kernel": -40.0, "package": -25.0}                # what the edits save in these draws, in ms a step
 #: the four switches as if every commit were there
 DONE = {name: {**x, "env": x["env"] or f"KBH_{name.upper().replace(' ', '_')}", "counts": x["counts"] or ("stand_in", name)} for name, x in red.EDITS.items()}
+TENSORS = 576
+
+
+def _counts(name, on):
+    """What a switch counts in a step."""
+    return {"one write": {"1": 0, "2": 188 * on}, "one upload": {"built": 384 * on, "found": 384 * on, "not_served": 0}, "saved state": {"1": 336 * on},
+            "optimizer": {"waits": 2 if on else TENSORS + 1, "tensors": TENSORS}}[name]
 
 
 @pytest.fixture(autouse=True)
@@ -50,13 +57,12 @@ def _look(tag, own):
     full = [] if "freeze" in own else [{"step": s, "micro_batch": 3, "into_it_ms": 50.0, "ms": 200.0, "collected": 0, "thread": "backward"} for s in (15, 23, 31, 39, 47, 55)]
     ran = {s["step"] for s in full}
     names = list(host.COUNTS[:-1])
-    return {"arm": arm, "parts": list(own), "levels": levels, "calls_by_level": {
-        name: [{x["off"]: 0, x["on"]: 9 * (at[name] == x["on"])} for at in levels] for name, x in DONE.items()},
+    return {"arm": arm, "parts": list(own), "levels": levels, "counts": {name: [_counts(name, at[name] == x["on"]) for at in levels] for name, x in DONE.items()},
         "collections": {"thresholds": [700, 10, 10], "frozen_before": 0, "edges": [{"on": True, "frozen": 5 * 10 ** 5 * ("freeze" in own)}] * 61, "between": {"times": [0] * 3, "ms": [0.0] * 3},
                         "steps": [{"times": [27, 2, int(i + 1 in ran)], "ms": [2.0, 1.0, 200.0 * (i + 1 in ran)]} for i in range(60)], "full": full},
         "allocated": [19 * 10 ** 9] + [20 * 10 ** 9] * 60, "objects": [{"after_step": i, "tracked": 5 * 10 ** 5, "frozen": 0, "ms": 30.0} for i in range(0, 61, 10)],
         "host": {"names": names, "counts": {who: [[10 ** 9, 10 ** 6, 3, 40, 2, 7]] * 60 for who in ("main", "backward")}, "masks": [{"main": group, "backward": group}] * 60,
-                 "mhz": [{"main": 2300, "backward": 2400}] * 60, "throttled": [0, 0], "memory_by_node": {"0": 60.0}, "drain_ms": [1.0] * 61},
+                 "mhz": [{"main": 2300, "backward": 2400}] * 60, "throttled": [0, 0], "memory_by_node": {"0": 60.0}, "drain_ms": [1.0] * 61, "waited_ms": [10.0] * 60},
         **({"samples": {"taken": 9000}} if arm == "P" else {})}
 
 
@@ -185,10 +191,16 @@ K = ("arm_hook", "record", "look")
 
 @pytest.mark.parametrize("tag,change,why", [
     ("X-1", _set("X-1", *K, "levels", 20, "one write", "1"), "the switches in step 21 are"),
-    ("X-1", _set("X-1", *K, "calls_by_level", "one write", 10, {"0": 0, "2": 3, "1": 2}), "switch one write in step 11: calls by level"),
-    ("X-1", _set("X-1", *K, "calls_by_level", "saved state", None), "switch saved state: no count of its calls"),
-    ("A-1", _set("A-1", *K, "calls_by_level", "optimizer", 30, {"0": 0, "1": 0}), "switch optimizer in step 31"),
-    ("F-1", _set("F-1", *K, "calls_by_level", "one write", 30, {"0": 0, "2": 1}), "switch one write in step 31"),
+    ("X-1", _set("X-1", *K, "counts", "one write", 10, {"2": 300, "1": 20}), "switch one write in step 11"),
+    ("X-1", _set("X-1", *K, "counts", "saved state", None), "switch saved state: no count of what it did"),
+    ("A-1", _set("A-1", *K, "counts", "optimizer", 30, {"waits": 577, "tensors": 576}), "switch optimizer in step 31"),
+    ("F-2", _set("F-2", *K, "counts", "optimizer", 30, {"waits": 2, "tensors": 576}), "switch optimizer in step 31"),
+    ("F-2", _set("F-2", *K, "counts", "optimizer", 30, {"waits": 1, "tensors": 0}), "switch optimizer in step 31"),
+    ("A-1", _set("A-1", *K, "counts", "one upload", 30, {"built": 384, "found": 0, "not_served": 0}), "switch one upload in step 31"),
+    ("A-1", _set("A-1", *K, "counts", "one upload", 30, {"built": 384, "found": 384, "not_served": 8}), "switch one upload in step 31"),
+    ("A-1", _set("A-1", *K, "counts", "saved state", 30, None), "switch saved state in step 31"),
+    ("F-1", _set("F-1", *K, "counts", "one write", 30, {"1": 0, "2": 1}), "switch one write in step 31"),
+    ("F-1", _set("F-1", *K, "counts", "one upload", 59, {"built": 0, "found": 0, "not_served": 1}), "switch one upload in step 60"),
     ("G-1", _set("G-1", *K, "collections", "edges", [{"on": True, "frozen": 0}] * 61), "objects set aside from the collector: [0]"),
     ("F-2", _set("F-2", *K, "collections", "edges", [{"on": True, "frozen": 9}] * 61), "objects set aside from the collector: [9]"),
     ("G-1", _set("G-1", *K, "collections", "edges", [{"on": False, "frozen": 9}] * 61), "automatic collection was off"),
@@ -206,6 +218,22 @@ def test_a_draw_that_did_not_do_what_its_name_says_is_void(tag, change, why):
     d = judged(change)
     assert list(d["void"]) == [tag] and any(why in x for x in d["void"][tag]), d["void"]
     assert tag not in d["draws"]
+
+
+def test_the_profiler_s_own_waits_are_not_the_optimizer_s():
+    d = judged(_set("F-1", *K, "counts", "optimizer", 57, {"waits": 579, "tensors": 576}))
+    assert d["void"] == {}, d["void"]
+
+
+ALIKE = {"tensors": 576, "of_8_bits": 570, "steps": 3, "groups": 48, "direct": 1710, "waits": 144, "waits_off": 1728, "different": []}
+
+
+@pytest.mark.parametrize("wrong,why", [({}, None), ({"different": [7]}, "other bytes: [7]"), ({"direct": 1709}, "itself 1709 times for 570"), ({"direct": 0, "of_8_bits": 0}, "itself 0 times"),
+                                       ({"waits": 145}, "waited 145 times"), ({"waits_off": 144}, "and 144 without"), ({"tensors": 0}, "was not compared"), ({"steps": 0}, "was not compared"),
+                                       (None, "was not compared")])
+def test_the_optimizer_s_proof(wrong, why):
+    said = red.optimizer_as_named(None if wrong is None else {**ALIKE, **wrong})
+    assert said == [] if why is None else any(why in x for x in said), said
 
 
 def test_wrong_gradients_take_the_edits_speed_and_nothing_else():

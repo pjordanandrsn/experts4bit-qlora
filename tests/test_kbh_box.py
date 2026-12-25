@@ -44,46 +44,41 @@ LAYERS, STEPS, ACCUM = kmlbox.LAYERS, kmlbox.STEPS, kmlbox.ACCUM
 LINUX = hasattr(os, "sched_getaffinity")
 
 # -- the switches that stand in ----------------------------------------------------------------------------------------------------------------------
-OPEN = [('"env": "GNF4_ONE_UPLOAD", "off": "0", "on": "1", "counts": None', '"env": "GNF4_ONE_UPLOAD", "off": "0", "on": "1", "counts": ("nf4_qlora", "ONE_UPLOAD_STATS")'),
-        ('"saved state": {"factor": "package", "env": None, "off": "0", "on": "1", "counts": None', '"saved state": {"factor": "package", "env": "E4B_TEST_SAVED", "off": "0", "on": "1", "counts": ("nf4_qlora", "SAVED_STATS")'),
-        ('"optimizer": {"factor": "package", "env": None, "off": "0", "on": "1", "counts": None', '"optimizer": {"factor": "package", "env": "E4B_TEST_OPTIMIZER", "off": "0", "on": "1", "counts": ("nf4_qlora", "OPTIMIZER_STATS")')]
+OPEN = ('"saved state": {"factor": "package", "env": None, "off": "0", "on": "1", "counts": None', '"saved state": {"factor": "package", "env": "E4B_TEST_SAVED", "off": "0", "on": "1", "counts": ("nf4_qlora", "SAVED_STATS")')
 STAND_INS = '''
-# -- the rehearsal's switches: each counts its calls by level and changes nothing
+# -- the rehearsal's switches: each counts what it is asked and changes nothing
 import functools as _functools
 import os as _os
 
-from torch.optim.optimizer import register_optimizer_step_post_hook as _after_each_step
-
-_ours = {}
-for _env, _name, _levels in (("NF4_QLORA_ONE_WRITE", "ONE_WRITE_STATS", "12"), ("GNF4_ONE_UPLOAD", "ONE_UPLOAD_STATS", "1"), ("E4B_TEST_SAVED", "SAVED_STATS", "1"),
-                             ("E4B_TEST_OPTIMIZER", "OPTIMIZER_STATS", "1")):
-    if _name not in globals():
-        globals()[_name] = _ours[_env] = dict.fromkeys(_levels, 0)
+SAVED_STATS = {"1": 0}
+if "ONE_WRITE_STATS" not in globals():
+    ONE_WRITE_STATS = {"1": 0, "2": 0}
+    _ours = True
+else:
+    _ours = False
 _plain = fused_grouped_lora
-
-
-def _count(*envs):
-    for env in envs:
-        v = _os.environ.get(env, "0")
-        if v != "0" and env in _ours:
-            _ours[env][v] += 1
 
 
 @_functools.wraps(_plain)
 def fused_grouped_lora(*a, **k):
-    _count("NF4_QLORA_ONE_WRITE", "GNF4_ONE_UPLOAD", "E4B_TEST_SAVED")
+    from nf4_grouped import ONE_UPLOAD_STATS as uploads
+    level = _os.environ.get("NF4_QLORA_ONE_WRITE", "0")
+    if _ours and level != "0":
+        ONE_WRITE_STATS[level] += 1
+    if _os.environ.get("E4B_TEST_SAVED") == "1":
+        SAVED_STATS["1"] += 1
+    if _os.environ.get("GNF4_ONE_UPLOAD") == "1":
+        uploads["built" if uploads["built"] == uploads["found"] else "found"] += 1
     return _plain(*a, **k)
-
-
-_after_each_step(lambda *a: _count("E4B_TEST_OPTIMIZER"))
 '''
 GIT = r'''#!/bin/bash
-# the kernels' repository: a folder with as many card tests as the case says
+# the kernels' repository: a folder with its two files of tests, and as many of them on a card as the case says
 case "$*" in
   "init "*) mkdir -p "${@: -1}/kernel";;
   *fetch*) echo "$*" >> "$KML_SANDBOX/git.txt";;
-  *checkout*) n=4; case "$KML_CASE" in *card_tests*) n=3;; esac
-    printf 'import pytest\n\n\n@pytest.mark.parametrize("i", range(%s))\ndef test_on_a_card_no_sync(i):\n    pass\n\n\ndef test_other():\n    assert False\n' "$n" > "$2/kernel/test_one_write.py";;
+  *checkout*) skip=9; other=True; case "$KML_CASE" in *no_card*) skip=3;; *bad_test*) other=False;; esac
+    printf 'import pytest\n\n\n@pytest.mark.parametrize("i", range(4))\ndef test_on_a_card_no_sync(i):\n    if i == %s:\n        pytest.skip("no card")\n\n\ndef test_other():\n    assert %s\n' "$skip" "$other" > "$2/kernel/test_one_write.py"
+    printf 'def test_on_a_card_it_goes_once():\n    pass\n\n\ndef test_on_a_card():\n    pass\n' > "$2/kernel/test_one_upload.py";;
 esac
 '''
 
@@ -99,6 +94,21 @@ def _mask(host):
     os.sched_setaffinity = lambda pid, cpus: f.write_text(host.shown(cpus))
 
 
+def _waits_without_a_card(torch):
+    """Both ways of the 8-bit optimizer wait for a card alone. Here they wait for the stand-in one, as often as they would."""
+    import bitsandbytes.optim.optimizer as bnb
+
+    from experts4bit_qlora.engines import adamw8bit
+    bnb.sync_gpu = lambda t: torch.cuda.synchronize()
+    adamw8bit._wait = lambda devices: [torch.cuda.synchronize(d) for d in devices]
+    adamw8bit._KERNELS["cuda"] = adamw8bit._KERNELS["cpu"]
+
+
+def _with_uploads(modules):
+    modules[0].ONE_UPLOAD_STATS = {"built": 0, "found": 0, "not_served": 0}
+    return modules
+
+
 def _arm(argv):
     tag, out = argv[argv.index("--tag") + 1], Path(argv[argv.index("--out") + 1])
     replay = os.environ.get("KML_REPLAY")
@@ -112,6 +122,16 @@ def _arm(argv):
     torch.cuda.memory_stats = lambda: {"reserved_bytes.all.current": 5 * 10 ** 9, "segment.all.current": 70, "inactive_split_bytes.all.current": 10 ** 8}
     import kbh_host
     _mask(kbh_host)
+    _waits_without_a_card(torch)
+    load = kmlbox._load
+
+    def loaded(name, path):
+        mod = load(name, path)
+        if name == "tpeak_smoke":
+            real = mod._kernel_modules
+            mod._kernel_modules = lambda: _with_uploads(real())
+        return mod
+    kmlbox._load = loaded
     code = kmlbox._arm(argv)
     made = out / f"qwen3kbh_e4b_{tag}.json"
     if made.exists():                                      # a CPU's peak is 0: here is the stand-in card's
@@ -159,8 +179,9 @@ def _box_python(argv):
         import torch
         kmlbox._cuda(torch)
         smoke = kmlbox._load("tpeak_smoke", ROOT / "tests" / "test_tpeak_census_smoke.py")
-        sys.modules["nf4_grouped"], sys.modules["nf4_route"] = smoke._kernel_modules()
+        sys.modules["nf4_grouped"], sys.modules["nf4_route"] = _with_uploads(smoke._kernel_modules())
         kblbox._fused_without_a_card()
+        _waits_without_a_card(torch)
         box.kbl.config = lambda: str(sandbox / "tiny")
     if bare[1] == "fetch":
         import huggingface_hub
@@ -197,7 +218,10 @@ class Sandbox(kblbox.Sandbox):
                            "nvidia-smi": kmlbox.SMI.replace('case "$1" in\n', 'case "$1" in\n  *pci.bus_id*) echo 00000000:82:00.0;;\n')}.items():
             (at / "bin" / tool).write_text(text)
         self.edit("kbh_run.sh", ("/root/", f"{at}/root/"))
-        self.edit("kbh_reduce.py", ("FIRST, BLOCK, SEED = 10, 2, 2387", "FIRST, BLOCK, SEED = 2, 1, 2387"), *OPEN)
+        self.edit("kbh_reduce.py", ("FIRST, BLOCK, SEED = 10, 2, 2387", "FIRST, BLOCK, SEED = 2, 1, 2387"), OPEN,
+                  ("WITHOUT_THE_EDITS = (", "WITHOUT_THE_EDITS = () and ("))
+        # this kit's arms train with the 8-bit optimizer itself, which lane KBL's sandbox replaces
+        self.edit("kbl_box.py", ('kml.recipe = lambda: ["adamw_torch" if x == "adamw_8bit" else x for x in real()]', "kml.recipe = real"))
         self.pin()
         if groups:
             self.cores()
@@ -268,7 +292,7 @@ def test_the_whole_run(full):
     assert {a: x["verdict"] for a, x in d["gradients"].items()} == dict.fromkeys(("F", "kernel", "package", "A"), "PASS"), d["gradients"]
     assert d["void"] == {}, d["void"]
     assert set(d["draws"]) == set(red.ORDER) and set(d["edits"]) == set(red.FACTORS) and all(x["orders"] == 6 for x in d["edits"].values()), d
-    assert "CARD TESTS 4 passed" in full.summary and red.GNF4_SHA in (full.at / "git.txt").read_text() and "LOOK F " in full.summary
+    assert "CARD TESTS 7 passed" in full.summary and "6 of them on a card" in full.summary and red.GNF4_SHA in (full.at / "git.txt").read_text() and "LOOK F " in full.summary
 
 
 def test_each_arm_did_its_own_part(full):
@@ -283,8 +307,10 @@ def test_each_arm_did_its_own_part(full):
         start = json.loads((full.w / "draws" / f"start-{t}.json").read_text())
         assert start["cpus"] == group["cpus" if "bound" in own[t] else "allowed"] and start["single_thread_mops"] == 16.5 and start["memory"] == ("one node" if "bound" in own[t] else "as it was")
         assert len(k["allocated"]) == len(k["host"]["drain_ms"]) == STEPS + 1 and [x["after_step"] for x in k["objects"]] == [0, 10] and all(x["tracked"] > 1000 for x in k["objects"])
-    ran = [{name: any(n.values()) for name, n in zip(look["X-1"]["calls_by_level"], row)} for row in zip(*look["X-1"]["calls_by_level"].values())]
-    assert len({tuple(r.items()) for r in ran}) == 4       # all four ways ran, by the packages' own counts
+    counts = look["X-1"]["counts"]
+    ran = {(w["2"] > 0, u["built"] == u["found"] > 0, s["1"] > 0, o["waits"] == 2) for w, u, s, o in zip(*(counts[name] for name in red.EDITS))}
+    assert ran == {(k, k, p, p) for k in (False, True) for p in (False, True)}      # all four ways ran, by the packages' own counts
+    assert {o["waits"] for o in look["F-1"]["counts"]["optimizer"]} == {look["F-1"]["counts"]["optimizer"][0]["tensors"] + 1}
     if group["cpus"] != group["allowed"]:
         assert look["B-1"]["host"]["masks"] != look["F-1"]["host"]["masks"]
 
@@ -297,6 +323,15 @@ def test_the_collector_and_the_threads_are_written_down(full):
         rows = k["host"]["counts"]["main"]
         assert len(rows) == STEPS and all(r[0] > 10 ** 6 for r in rows) and all(r[5] is not None for r in rows), rows
         assert all(r[0] > 10 ** 6 for r in k["host"]["counts"]["backward"][1:]) and k["host"]["counts"]["backward"][0][0] is None
+
+
+def test_the_optimizer_s_edit_was_compared_on_every_adapter(full):
+    docs = {g: json.loads((full.w / "draws" / f"{g}.json").read_text()) for g in red.GATES}
+    assert [g for g, d in docs.items() if d.get("optimizer")] == ["gate-package", "gate-A"]
+    o = docs["gate-A"]["optimizer"]
+    assert o["different"] == [] and o["tensors"] == docs["gate-A"]["adapters"]["trained"] and 0 < o["of_8_bits"] <= o["tensors"] and red.optimizer_as_named(o) == []
+    made = [json.loads((full.w / "draws" / f"{t}.json").read_text())["trainer"]["optimizer_class"] for t in red.ORDER]
+    assert set(made) == {"experts4bit_qlora.engines.adamw8bit.AdamW8bit"}
 
 
 def test_the_profile_goes_into_its_own_file(full):
@@ -349,7 +384,7 @@ def test_a_box_that_is_refused_costs_no_install(tmp_path, code, why, env, case):
     assert "pip" not in s.calls and "fetch" not in s.calls
 
 
-@pytest.mark.parametrize("why,case", [("no switch one write", {"no_switch": True}), ("3 passed, 1 deselected", {"card_tests": True}), ("was installed from 000", {"commit": True})])
+@pytest.mark.parametrize("why,case", [("no switch one write", {"no_switch": True}), ("5 of the 6 on a card passed", {"no_card": True}), ("1 failed", {"bad_test": True}), ("was installed from 000", {"commit": True})])
 def test_edits_that_are_not_there_or_fail_on_the_card_cost_no_model(tmp_path, tiny, fitted, why, case):
     s = Sandbox(tmp_path, tiny, like=fitted)
     assert s.run(**case) == 9 and why in s.summary, s.summary
@@ -365,14 +400,20 @@ def test_a_changed_file_is_refused(tmp_path, name):
 
 # -- the parts that a whole run does not reach ---------------------------------------------------------------------------------------------------------
 def test_an_unfinished_kit_is_not_staged(monkeypatch):
-    done = {**red.EDITS}
-    assert (red.unfinished() == []) == all(x["env"] and x["counts"] for x in done.values())
-    monkeypatch.setattr(box.red, "EDITS", {**done, "optimizer": {**done["optimizer"], "env": None}})
-    with pytest.raises(box.Refused, match="no commit yet for .*optimizer"):
+    done = {name: {**x, "env": x["env"] or "X", "counts": x["counts"] or ("m", "S")} for name, x in red.EDITS.items()}
+    if red.unfinished():
+        with pytest.raises(box.Refused, match="no commit yet for "):
+            box.stage(ROOT)
+    monkeypatch.setattr(box.red, "WITHOUT_THE_EDITS", ())
+    monkeypatch.setattr(box.red, "EDITS", {**done, "saved state": {**done["saved state"], "env": None}})
+    with pytest.raises(box.Refused, match="no commit yet for saved state$"):
         box.stage(ROOT)
-    monkeypatch.setattr(box.red, "EDITS", {name: {**x, "env": x["env"] or "X", "counts": x["counts"] or ("m", "S")} for name, x in done.items()})
+    monkeypatch.setattr(box.red, "EDITS", done)
     names = [Path(f).name for f in box.stage(ROOT).split()]
     assert sorted(names) == sorted(Path(f).name for f in box.FILES if f not in box.BY_THE_DRIVER) and len({Path(f).name for f in box.FILES}) == len(box.FILES)
+    monkeypatch.setattr(box.red, "WITHOUT_THE_EDITS", (red.GNF4_SHA,))
+    with pytest.raises(box.Refused, match=f"the pin {red.GNF4_SHA[:12]}"):
+        box.stage(ROOT)
 
 
 def test_the_other_lanes_files_are_the_ones_they_registered():
@@ -404,5 +445,5 @@ def test_an_arm_differs_from_the_base_in_its_own_part_alone(tmp_path, monkeypatc
         assert argv == [tag if x == "F-1" else x for x in base_argv] and {k for k in env if env[k] != base.get(k)} == {"KML_WHERE", *more} and set(env) == set(base), tag
     argv, env = box.kml.gate("gate-kernel", "/w")
     assert env["TC1_ARM_HOOK"] == "kbh_hook:gate" and argv[argv.index("--tag") + 1] == "gate-kernel" and env["E4B_TRAIN_DETERMINISTIC"] == "1" and env["OMP_NUM_THREADS"] == "63"
-    assert env["NF4_QLORA_ONE_WRITE"] == "2" and env["E_optimizer"] == "0" and env["KBH_PARTS"] == ""
-    assert box.kml.gate("gate-A", "/w")[1]["E_optimizer"] == "1" and box.kml.gate("gate-A", "/w")[1]["OMP_NUM_THREADS"] == "63"
+    assert env["NF4_QLORA_ONE_WRITE"] == "2" and env["KBH_ONE_WAIT"] == "0" and env["KBH_PARTS"] == ""
+    assert box.kml.gate("gate-A", "/w")[1]["KBH_ONE_WAIT"] == "1" and box.kml.gate("gate-A", "/w")[1]["OMP_NUM_THREADS"] == "63"

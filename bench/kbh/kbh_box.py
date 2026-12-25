@@ -4,7 +4,7 @@
 
     kbh_box.py door          also refuses a host whose core is too fast for the question, and names the group of cores for the arm that is bound; where
                              there is none, that arm is not run
-    kbh_box.py card-tests    the kernel edit's own tests that need a card, from its repository at the pinned commit, before the model is fetched
+    kbh_box.py card-tests    the kernel edits' own tests, with those that need a card, from its repository at the pinned commit, before the model is fetched
     kbh_box.py arm TAG       binds itself first where the arm says so, reads one core's speed there, then becomes the training process
     kbh_box.py after TAG     says no step time of an arm that has none"""
 import json
@@ -27,7 +27,8 @@ FILES = {"bench/kbh/kbh_run.sh": None, "bench/kbh/kbh_box.py": None, "bench/kbh/
          "bench/kbl/kbl_layers.py": "1a5eec0c8ed6596a2ecf522f6393e0eb8586282e9b41c1bdd22c8191194b338f", "bench/kbl/kbl_layers.json": "50ea6963259716e9f715421e09964edfddcbb7019cc2d4050e034cef32a39d94",
          **{f: sha for f, sha in kbl.FILES.items() if not f.startswith("bench/kbl/")}}
 BY_THE_DRIVER, Refused, DRAWS = kml.BY_THE_DRIVER, kml.Refused, kml.DRAWS
-KERNEL_REPO, CARD_TESTS = "https://github.com/pjordanandrsn/grouped-nf4-gemm.git", ("kernel/test_one_write.py", "on_a_card", 4)      # the file, which of its tests, how many
+KERNEL_REPO, CARD_TESTS = "https://github.com/pjordanandrsn/grouped-nf4-gemm.git", ("kernel/test_one_write.py", "kernel/test_one_upload.py")
+ON_A_CARD = 6                                         # of their tests are called so, and five of those skip without one
 _before = {name: getattr(kml, name) for name in ("stage", "check", "door", "draw", "gate", "tripwire", "after", "requirements")}
 
 
@@ -64,14 +65,20 @@ def requirements():
 
 def tripwire():
     import importlib
+
+    from experts4bit_qlora.engines import adamw8bit
     said = _before["tripwire"]()
     for name, x in red.EDITS.items():
+        if name == "optimizer":
+            continue
         try:
             stats = getattr(importlib.import_module(x["counts"][0]), x["counts"][1])
         except (ImportError, AttributeError) as e:
             raise Refused(f"the installed packages have no switch {name}: {e}", 9) from e
-        if x["on"] not in {str(k) for k in stats}:
-            raise Refused(f"switch {name} counts {sorted(map(str, stats))}, not its level {x['on']}", 9)
+        if not {*x["new"]} <= {str(k) for k in stats}:
+            raise Refused(f"switch {name} counts {sorted(map(str, stats))}, not {', '.join(x['new'])}", 9)
+    if adamw8bit._kernel("cuda") is None:
+        raise Refused("this bitsandbytes has no 8-bit update that the optimizer's edit can call itself: only its waits would go", 9)
     return said + "; every switch is there"
 
 
@@ -80,14 +87,14 @@ def card_tests(folder="kernels"):
         p = subprocess.run(argv, capture_output=True, text=True, **more)
         print(p.stdout[-3000:], p.stderr[-3000:])
         return p
-    f, which, n = CARD_TESTS
     for argv in (["init", "-q", folder], ["-C", folder, "fetch", "-q", "--depth", "1", KERNEL_REPO, red.GNF4_SHA], ["-C", folder, "checkout", "-q", "FETCH_HEAD"]):
         if run("git", *argv).returncode:
             raise Refused(f"the kernels' repository does not come at {red.GNF4_SHA[:12]}", 9)
-    p = run(sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", f, "-k", which, cwd=folder)
-    if p.returncode or not re.search(rf"^{n} passed", p.stdout, re.M):
-        raise Refused(f"the kernel edit's card tests: {(p.stdout.strip().splitlines() or ['nothing'])[-1]}, not {n} passed", 9)
-    return f"CARD TESTS {n} passed at {red.GNF4_SHA[:12]}"
+    p = run(sys.executable, "-m", "pytest", "-v", "-p", "no:cacheprovider", *CARD_TESTS, cwd=folder)
+    last, n = (p.stdout.strip().splitlines() or ["nothing"])[-1], len(re.findall(r"^\S+::test_on_a_card\S* PASSED", p.stdout, re.M))
+    if p.returncode or n != ON_A_CARD:
+        raise Refused(f"the kernel edits' tests: {last}; {n} of the {ON_A_CARD} on a card passed", 9)
+    return f"CARD TESTS {last.strip('= ')}, {n} of them on a card, at {red.GNF4_SHA[:12]}"
 
 
 # -- one draw --------------------------------------------------------------------------------------------------------------------------------------
@@ -112,7 +119,8 @@ def draw(tag, work):
 
 def gate(tag, work):
     argv, env = _before["gate"](tag, work)                 # it starts from ``draw`` above
-    return argv, {**env, "TC1_ARM_HOOK": "kbh_hook:gate", **red.switches(tag)}
+    threads = _before["draw"]("F-1", work)[1]["OMP_NUM_THREADS"]      # the checks are never bound
+    return argv, {**env, "OMP_NUM_THREADS": threads, "TC1_ARM_HOOK": "kbh_hook:gate", **red.switches(tag)}
 
 
 def bind(tag):

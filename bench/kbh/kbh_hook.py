@@ -5,11 +5,13 @@ lane KBL's for its arm F (kbl_hook.py), with what the look needs beside them, in
 - each run of Python's collector: its generation, when it started and how long it took, in which step, micro-batch and thread. In the step's time are only
   the two callbacks, which read a clock;
 - at each step's edge, in no step's time: what the kernel counted of the main thread and of the backward's, the CPUs that they may run on, the clock of the
-  CPU that each ran on last, the memory that is allocated, and the calls that each code switch counted;
-- how long the wait for the card at the step's end took. The arm makes that wait inside the step's time, before it reads the clock;
+  CPU that each ran on last, the memory that is allocated, and what each code switch counted;
+- how many waits for the card a step made, how long they took, and how long the last one did. The arm makes that one inside the step's time, before it reads
+  the clock;
 - at every tenth edge the number of objects that the collector tracks.
 
-``KBH_PARTS`` may hold "freeze". Arm X sets the code switches between two steps, by the plan of kbh_reduce.py. Arm P looks at both threads' stacks."""
+``KBH_PARTS`` may hold "freeze". Arm X sets the code switches between two steps, by the plan of kbh_reduce.py. Arm P looks at both threads' stacks. Every arm
+trains with the package's own optimizer class in the place of bitsandbytes', whose step it runs while ``KBH_ONE_WAIT`` is 0."""
 import collections
 import gc
 import importlib
@@ -19,8 +21,12 @@ import threading
 import time
 from pathlib import Path
 
+import bitsandbytes
+import torch
+
 import kbh_host as host
 import kbh_reduce as red
+from experts4bit_qlora.engines import adamw8bit
 
 kbl = red.own_copy("kbl_hook")
 kml = kbl.kml
@@ -31,20 +37,83 @@ def own_parts():
     return tuple(os.environ.get("KBH_PARTS", "").split())
 
 
+WAITS = {"waits": 0, "tensors": 0}                    # for the card, by torch.cuda.synchronize; and the tensors that train
+_waited = [0.0]                                       # their ms
+
+
+def count_the_waits():
+    real = torch.cuda.synchronize
+
+    def synchronize(*a, **k):
+        t = time.perf_counter()
+        real(*a, **k)
+        _waited[0] += (time.perf_counter() - t) * 1e3
+        WAITS["waits"] += 1
+    torch.cuda.synchronize = synchronize
+
+
 def counted():
-    """{switch: {level: calls}}, the packages' own counts until now. None for one whose package has no such count."""
+    """{switch: {what: calls}}, the packages' own counts until now. None for one whose package has no such count."""
     out = {}
     for name, x in red.EDITS.items():
         try:
-            module, attr = x["counts"]
-            out[name] = {str(level): int(n) for level, n in getattr(importlib.import_module(module), attr).items()}
+            out[name] = dict(WAITS) if name == "optimizer" else {str(what): int(n) for what, n in getattr(importlib.import_module(x["counts"][0]), x["counts"][1]).items()}
         except (ImportError, AttributeError, TypeError):
             out[name] = None
     return out
 
 
 def since(before, now):
-    return {name: n and {level: calls - (before[name] or {}).get(level, 0) for level, calls in n.items()} for name, n in now.items()}
+    """What was counted in between. The number of tensors is no count of calls."""
+    return {name: n and {what: v if what == "tensors" else v - (before[name] or {}).get(what, 0) for what, v in n.items()} for name, n in now.items()}
+
+
+def set_switches(levels):
+    """Between two steps. The optimizer reads its class's attribute at every step."""
+    os.environ.update({red.EDITS[name]["env"]: level for name, level in levels.items()})
+    adamw8bit.AdamW8bit.one_wait = levels["optimizer"] == red.EDITS["optimizer"]["on"]
+
+
+def levels_now():
+    return {**{name: os.environ.get(x["env"]) for name, x in red.EDITS.items()}, "optimizer": str(int(adamw8bit.AdamW8bit.one_wait))}
+
+
+def the_same_optimizer(params, lr, weight_decay, steps=3, at_a_time=12):
+    """The optimizer's edit against bitsandbytes' own step, in no step's time: copies of every adapter, a dozen at a time, take ``steps`` steps each way from
+    the same bytes and the same gradients. Parameters and state have to stay the same bytes. Counted: the calls that went to the kernel itself, against the
+    tensors that are large enough for 8-bit state (bitsandbytes keeps 32 bits for the small ones, and the edit leaves those to it), and the waits."""
+    out = {"tensors": len(params), "of_8_bits": sum(p.numel() >= 4096 for p in params), "steps": steps, "groups": 0, "direct": 0, "waits": 0, "waits_off": 0, "different": []}
+    real = adamw8bit._kernel
+
+    def kernel(device_type):
+        found = real(device_type)
+
+        def call(*a):
+            out["direct"] += 1
+            return found(*a)
+        return found and call
+    adamw8bit._kernel = kernel
+    try:
+        for g in range(0, len(params), at_a_time):
+            few, ways = params[g:g + at_a_time], []
+            for on in (True, False):
+                make = torch.Generator(few[0].device).manual_seed(g)
+                mine = [torch.nn.Parameter(p.detach().clone()) for p in few]
+                opt = adamw8bit.AdamW8bit(mine, lr=lr, weight_decay=weight_decay)
+                opt.one_wait, before = on, WAITS["waits"]
+                for _ in range(steps):
+                    for p in mine:
+                        p.grad = torch.randn(p.shape, generator=make, device=p.device).to(p.dtype)
+                    opt.step()
+                out["waits" if on else "waits_off"] += WAITS["waits"] - before
+                ways.append([{"parameter": p.detach(), **opt.state[p]} for p in mine])
+            out["groups"] += 1
+            for i, (a, b) in enumerate(zip(*ways)):
+                if a.keys() != b.keys() or not all(torch.equal(v, b[k]) if torch.is_tensor(v) else v == b[k] for k, v in a.items()):
+                    out["different"].append(g + i)
+    finally:
+        adamw8bit._kernel = real
+    return out
 
 
 class Collector:
@@ -115,12 +184,15 @@ class Observer(kbl.Observer):
         super().post_load(args, model)
         self.arm, self.parts, self.plan = os.environ["KBH_ARM"], own_parts(), red.plan_of(os.environ["KBH_ARM"])
         self.threads = {"main": (threading.get_ident(), threading.get_native_id())}
-        self.levels, self.calls, self.allocated, self.objects, self.drains = [], [], [], [], []
+        self.levels, self.ran, self.allocated, self.objects, self.drains, self.waited = [], [], [], [], [], []
         self.counts, self.masks, self.mhz, self.sampler, self.drain = {who: [] for who in THREADS}, [], [], None, 0.0
         self.throttled, self.started = host.throttled(), None
         self.collector = Collector(self._where)
         gc.callbacks.append(self.collector)
-        self._time_the_wait()
+        bitsandbytes.optim.AdamW8bit = adamw8bit.AdamW8bit      # the arm looks the class up when it builds its optimizer, after this
+        WAITS["tensors"] = sum(p.requires_grad for p in model.parameters())
+        count_the_waits()
+        self._time_the_last_wait()
         self.first_loss = model.register_forward_hook(self._ask_the_backward)
         if "freeze" in self.parts:                         # as a user would write it, once, with the model built
             gc.collect()
@@ -131,7 +203,7 @@ class Observer(kbl.Observer):
         marks = self.steps[-1] if self.steps else []
         return len(marks), round((t - marks[-1][1]) * 1e3, 3) if marks else None
 
-    def _time_the_wait(self):
+    def _time_the_last_wait(self):
         """The arm looks its wait for the card up at each call."""
         arm = importlib.import_module("tc1_arm")
         real = arm.cuda_sync
@@ -156,14 +228,15 @@ class Observer(kbl.Observer):
 
     def step_edge(self, i):
         self.collector.close()
-        now, calls = self._read_threads(), counted()
+        now, ran, waited = self._read_threads(), counted(), _waited[0]
         super().step_edge(i)
         last = i >= int(self.args.steps)
         self.allocated.append(int(self.cuda.memory_allocated()))
         self.drains.append(round(self.drain, 3))
         if i:
-            self.levels.append({name: os.environ.get(x["env"]) for name, x in red.EDITS.items()})
-            self.calls.append(since(self.before, calls))
+            self.levels.append(levels_now())
+            self.ran.append(since(self.before, ran))
+            self.waited.append(round(waited - self.waited_before, 3))
             for who in THREADS:                            # step 1 ran the first backward: its thread was not known before
                 self.counts[who].append(host.less(now.get(who), self.started.get(who)))
             self.masks.append({who: host.allowed(native) for who, (_, native) in self.threads.items()})
@@ -183,15 +256,15 @@ class Observer(kbl.Observer):
             gc.callbacks.remove(self.collector)
             self.throttled = [a if a is None or b is None else b - a for a, b in zip(self.throttled, host.throttled())]
             return
-        os.environ.update({red.EDITS[name]["env"]: level for name, level in red.levels(self.plan[i]).items()})
-        self.before, self.started = counted(), self._read_threads()
+        set_switches(red.levels(self.plan[i]))
+        self.before, self.waited_before, self.started = counted(), _waited[0], self._read_threads()
         self.collector.open(i + 1)
 
     def record(self):
-        look = {"arm": self.arm, "parts": list(self.parts), "levels": self.levels, "calls_by_level": {name: [c[name] for c in self.calls] for name in red.EDITS},
+        look = {"arm": self.arm, "parts": list(self.parts), "levels": self.levels, "counts": {name: [c[name] for c in self.ran] for name in red.EDITS},
                 "collections": self.collector.record(), "allocated": self.allocated, "objects": self.objects,
                 "host": {"names": list(host.COUNTS[:-1]), "counts": {who: [c[:-1] for c in rows] for who, rows in self.counts.items()}, "masks": self.masks, "mhz": self.mhz,
-                         "throttled": self.throttled, "memory_by_node": host.memory_by_node(), "drain_ms": self.drains}}
+                         "throttled": self.throttled, "memory_by_node": host.memory_by_node(), "drain_ms": self.drains, "waited_ms": self.waited}}
         if self.sampler:
             look["samples"] = self.sampler.record(Path(self.args.out) / f"samples-{self.args.tag}.txt")
         return {**super().record(), "look": look}
@@ -205,7 +278,11 @@ class Gate(kbl.Gate):
     def read(self, args, model):
         before = counted()
         doc, reading = super().read(args, model)
-        return {**doc, "calls_by_level": since(before, counted())}, reading
+        doc["counts"] = since(before, counted())
+        if "package" in red.factors_on(os.environ["KBH_ARM"]) and reading is not None:
+            count_the_waits()
+            doc["optimizer"] = the_same_optimizer([p for p in model.parameters() if p.requires_grad], args.lr, args.weight_decay)
+        return doc, reading
 
 
 def gate():
