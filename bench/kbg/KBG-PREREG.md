@@ -1,0 +1,127 @@
+# KBG: is a step under 1,925 ms, with every peak under 24 GB allocated, on what a user gets?
+
+DRAFT, not registered. Still open: the two packages' commits and the Triton version, marked OPEN below. The kit refuses to be staged until they are decided.
+
+- Pins: experts4bit-qlora `d83ccade46d64a8339717b2d53b532c7849681cf` (OPEN), package tree `experts4bit_qlora/` `deb3e4e2c90ffd49000e0f09b244797e12a22375` (OPEN), grouped-nf4-gemm `7615b745a61ef9e61d4bf51911838fb9a124ae7b`
+  (OPEN), torch 2.14.1+cu130, Triton 3.7.1 (OPEN), Python 3.11, and the training arm's file `bench/tc1/tc1_trainer_arm.py` by its SHA-256,
+  `cdaf26d92c2d46579a15bc7f27aa85ae4a09e300b1794819cbf4a74bfd191889`.
+- Issue: OPEN. It is the work item; a run needs the maintainer's authorization on it.
+- A change after registration is a dated amendment in its own file, written before the run it affects.
+
+## The question
+
+Lane KBL's second box read 1.9765 and 1.9975 s a step with layers kept by length, at 23.79 GB allocated ([its results](../kbl/RESULTS-kbl.md)). Since then four things changed in
+the two packages, all of them on by default. **Is a step of the field recipe now under 1,925 ms in both draws, with every allocated peak under 24 GB, the same gradients and the
+same held-out loss?**
+
+**Setting:** as in lanes KML and KBL ([plan](../kbl/KBL-PREREG.md)): Qwen3-30B-A3B at `ad44e777bcd18fa416d9da3bd8f70d33ebb85d39`, NF4 experts and attention, r 16, bf16 expert
+adapters, four micro-batches of two rows a step, 60 steps, the pinned Alpaca text, seed 3407, `adamw_8bit`, gradient clipping, one RTX 5090.
+
+## Which recipe is measured
+
+| arm | what it is |
+|---|---|
+| D | both packages as they are installed, and nothing said |
+| F | the same with `keep_layers_under_gb=24.0`, the one setting that this test asks for |
+
+**No variable is set**, in either arm: neither `NF4_QLORA_COMPACT_DELTA` nor `NF4_QLORA_ONE_WRITE` nor `GNF4_ONE_UPLOAD`, not even to its default. What F gets, it gets from the setting
+and from the defaults on this card:
+
+| part | arms | since |
+|---|---|---|
+| layers kept by length, by the price of lane KBL's table | F | 0.61.0 |
+| the kernels' compact adapter form, for the whole run, recomputed layers included | F, switched on by the setting | OPEN |
+| a kept layer's tensors that are made again are hooked one by one | F | OPEN |
+| the padded blocks of the adapters are written once | F, since only the compact form pads so | OPEN |
+| the grouping's tables go to the card once | D and F | OPEN |
+| the 8-bit optimizer waits for the card once a step | D and F, both built with `build_optimizer(params, "adamw_8bit", ...)` | OPEN |
+
+Lane KBL's F had the compact form from a variable that its page did not name at first. Here the setting itself switches it on, and a user's own value would win.
+
+**Triton 3.7.1 is part of the recipe.** torch 2.14.1 asks for 3.8 and pip refuses the pair in one line, so the box installs 3.7.1 in a second step, outside torch's declared range, as
+lanes KML and KBL did. Both packages launch their kernels in a shorter way that they know for this version. What a step takes without that way has not been measured.
+
+One process a draw, one host, in this order: **D F F D**. It balances an even drift between the arms, and it corrects neither draw of F against its bar.
+
+## The host
+
+**A slow one, on purpose:** one core at 15.0 to 19.0 Mops, by `cpu_loop_mops()` of [`host_facts.py`](../common/host_facts.py) under Python 3.11, read once at the door before anything is
+installed, and used as it is written down. A faster host is refused, since the card waits less for Python there. Further: one RTX 5090, driver 580 to 614, 64 GiB of memory, 100 GB of
+free disk, and lane KML's clock check: 2,700 MHz under load at the door and in the timed steps of every draw.
+
+## What shows that the defaults took
+
+Each step's counts come from the packages themselves, read at the step's edge, outside its clock. A step of N frozen products (two a layer pass, so F's N follows from the layers it
+kept) must count exactly:
+
+| counter | D | F |
+|---|---|---|
+| `ONE_WRITE_STATS`: `auto` and `2` | 0 | N each. The kept layers alone cannot reach it |
+| `ONE_WRITE_STATS`: `1` | 0 | 0 |
+| `ONE_UPLOAD_STATS`: `auto`, and `built` + `found` | N | N |
+| `ONE_UPLOAD_STATS`: `not_served` | 0 | 0 |
+| `ONE_UPLOAD_STATS`: `backward` | 384 | 384 |
+| `kept_tensors.CALLS`: `direct` | 0 | 6 for each kept pass |
+| `kept_tensors.CALLS`: `again` and `whole`, and `FELL_BACK` | 0, empty | 0, empty |
+| the optimizer's `updates`: `direct`, `bitsandbytes` | 576, 0 | 576, 0 |
+| each package's own launches, from step 11 on | above 0 | above 0 |
+
+- A kept pass makes seven tensors again, at the places `gate_up input`, `activation`, `down input`, `cast_linear` (twice) and `keys and values` (two tensors).
+- **Not eligible, by design:** in D nothing is written once and nothing is made again, since D has neither the compact form nor kept layers.
+- The environment is written down before the training process exists, and the three variables are read again when the hook is loaded, before the package is asked for anything.
+
+## Before any time: the gradients
+
+D, D again, and F each run the four micro-batches of step number 43 (930, 828, 498 and 322 positions), forward and backward, untimed and in e4b's deterministic mode, from the same
+weights and small adapter values that are not zero, read by the gate of lanes KML and KBL.
+
+- D's second reading must be its first. If not, nothing can be held against it and the run ends.
+- **All 576 gradients of F must be D's bytes**, without a tolerance. The sign of a zero does not count and is reported, and so are expert slices that are zero in both.
+- Each layer pass is looked at by itself: in F the compact form must be on in the kept **and** in the recomputed ones, in D in none. Each place above must have made its tensors again
+  once for each kept pass, and the backward must have made as many.
+- If F's gradients differ, F is not timed.
+
+## What is read
+
+- **Time:** the median of steps 11 to 60, of a clock that is not rounded, in the hook. It starts right after the arm's own clock and ends right after its wait for the card. Clipping,
+  the optimizer and that wait are inside. It must agree with the arm's own times, which are written to 0.1 ms, within 0.1 ms.
+- **Memory:** PyTorch's allocated peak in bytes: of the 60 steps, and of forward and backward of the longest micro-batch that the text can form (1,510 positions), once as the first of a
+  step and once as a later one, with gradients held.
+- Printed beside them: reserved memory and an estimate of the whole card's, both draws' distance from each other, steps over 1.1 medians, the median of each half, the host's load, and
+  F over D in all four pairs.
+
+## A draw counts only if
+
+its arm passed the check and its rows form the step that was checked; it finished, on the pinned commits, torch, Triton, arm file, rows and Python; it kept the table's layers and ran
+the products that follow, in every step; every count above holds in every step; nothing was in its environment that the plan does not name; and the card held its clock. All draws must
+share the host, the card, the initial state, the first held-out loss and the order of micro-batches.
+
+**A repeat:** only a draw whose clock failed and that was sound in all else, at once, and one in the whole run. Its first try is kept. A slow draw is not repeated, nor one that died.
+
+## The verdict
+
+In this order. The first line that holds is the verdict, and every other miss is printed after it.
+
+| what the box shows | what is said |
+|---|---|
+| another host, plan or order, draws that cannot be compared, a D that does not repeat its gradients, or no valid draw of F | **void**. A void draw says nothing, good or bad |
+| F's gradients are not D's, or its check ran out of memory | **not met**, and F was not timed |
+| a valid draw of F with a peak of 24,000,000,000 bytes or more, or out of memory | **memory requirement missed**. One draw is enough |
+| a valid draw of F with a median of 1,925 ms or more, before any rounding | **speed requirement missed**. No mean, better draw or drift rescues it |
+| a draw, a peak or the held-out comparison is missing | **incomplete**. It is no pass, and a miss that was read stays |
+| the means of the two held-out losses differ by more than 0.005 | **quality requirement missed** |
+| none of these | **the registered requirement is met on this configuration** |
+
+F over D is a second question: a gain only if all four pairs are below 1 and the held-out loss holds.
+
+## Limits
+
+- **24 GB is what PyTorch allocated. This is no claim that the recipe runs on a card with 24 GB.** Lane KBL's F reserved 25.26 GB.
+- No claim about any other trainer, model, recipe, card or text. One host of a named class; two draws an arm.
+- The gradient check covers one step's micro-batches and the experts that they reach.
+- What each part brings by itself is not read here.
+
+## Files
+
+[`kbg_run.sh`](kbg_run.sh), [`kbg_box.py`](kbg_box.py), [`kbg_hook.py`](kbg_hook.py) and [`kbg_reduce.py`](kbg_reduce.py) are thin layers over lanes KBL's and KML's files, which the box holds
+to their registered bytes. [`tests/test_kbg.py`](../../tests/test_kbg.py) covers the scoring, and [`tests/test_kbg_box.py`](../../tests/test_kbg_box.py) runs the whole box in miniature.
