@@ -9,8 +9,8 @@ Lane KBR asked whether a step of the field recipe takes less than 1,925 ms, with
 `keep_layers_under_gb=24.0` and nothing else set ([its plan](../kbr/KBR-PREREG.md)). It asked that of two pinned commits on one machine. What is about to be released has more in it. **Does
 the release's code meet the same requirement, on another machine of the same class?**
 
-First machine's verdict: **the registered requirement is met on that configuration** (`kbr-5090-1-r2`, 2026-12-25): F 1,740.0 and 1,789.0 ms, D 2,233.2 and 2,205.6 ms, at most 23.79 GB
-allocated. Its receipts and its page come with that lane.
+First machine's verdict: **the registered requirement is met on that configuration** (`kbr-5090-1-r2`, 2026-12-25). Its numbers stand on that lane's page and are not repeated here:
+they are cited only once the code that it measured is on `main` in both repositories.
 
 ## What runs: lane KBR's kit, with three lines of its scorer changed
 
