@@ -31,11 +31,14 @@ import torch
 
 try:
     import triton
+except ImportError:                                   # pragma: no cover - Triton is Linux-only
+    triton = None
+try:
     from triton import knobs
     from triton.runtime.driver import driver
     from triton.runtime.jit import JITFunction
-except ImportError:                                   # pragma: no cover - Triton is Linux-only
-    triton = knobs = driver = JITFunction = None
+except ImportError:                                   # no Triton, or a release that has them elsewhere: :func:`prebind` names it
+    knobs = driver = JITFunction = None
 #: Every launch of a kernel that computes passes this: Triton fuses a multiply and an add by default up to 3.9 and says 3.10 will not, which
 #: could change last bits. It is that default, said out loud; ``TRITON_DEFAULT_FP_FUSION`` no longer reaches these kernels.
 FP_FUSION = {"enable_fp_fusion": True}
@@ -81,16 +84,19 @@ def prebind(fn, force: bool = False):
     and this is not a ROCm build (:func:`prebind_unsupported`, which ``force`` does not override); else ``fn``."""
     if not (force or prebind_requested()) or triton is None or prebind_unsupported():
         return fn
+    if JITFunction is not None and not isinstance(fn, JITFunction):
+        return fn                                     # e.g. TRITON_INTERPRET=1's InterpretedFunction
     version = _triton_version()
-    if version not in SUPPORTED_TRITON:
+    if version not in SUPPORTED_TRITON or JITFunction is None:
         if version not in _WARNED:
             _WARNED.add(version)
             covered = ", ".join("%d.%d" % v for v in SUPPORTED_TRITON)
-            warnings.warn(f"[e4b.triton_prebind] the prebound launches cover Triton {covered}, not {triton.__version__}: "
-                          "Triton's own launch runs, with the same results and slightly slower", RuntimeWarning, stacklevel=2)
+            warnings.warn(f"[e4b.triton_prebind] the prebound launches cover Triton {covered}, not {getattr(triton, '__version__', 'this one')}: "
+                          "Triton's own launch runs, with the same results and slightly slower (E4B_TRITON_PREBIND=0 silences this)",
+                          RuntimeWarning, stacklevel=2)
         return fn
-    if not isinstance(fn, JITFunction) or not all(hasattr(fn, a) for a in ("params", "used_global_vals", "pre_run_hooks")):
-        return fn                                     # e.g. TRITON_INTERPRET=1's InterpretedFunction
+    if not all(hasattr(fn, a) for a in ("params", "used_global_vals", "pre_run_hooks")):
+        return fn
     return Prebound(fn)
 
 
