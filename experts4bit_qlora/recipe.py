@@ -661,6 +661,25 @@ OPTIMIZERS = {
 }
 
 
+def build_optimizer(params, optimizer: str = "adamw", **settings):
+    """The optimizer that the estimate prices under this name, a key of :data:`OPTIMIZERS`: pass the same name to
+    :func:`estimate_qlora_footprint`, :func:`prepare_qlora_training` and here.
+
+    ``params`` is what :func:`prepare_qlora_training` returned, or parameters, or parameter groups. ``settings`` go to the optimizer (``lr``,
+    ``weight_decay``, ``betas``). ``"adamw"`` is ``torch.optim.AdamW``. ``"adamw_8bit"`` is :class:`~experts4bit_qlora.engines.adamw8bit.AdamW8bit`:
+    bitsandbytes' 8-bit AdamW with one wait for the card a step instead of one a tensor. bitsandbytes' own class gives the same bytes.
+    HF Trainer takes the result as ``optimizers=(optimizer, None)``.
+    """
+    if optimizer not in OPTIMIZERS:
+        raise ValueError(f"optimizer {optimizer!r} is not one of {sorted(OPTIMIZERS)}")
+    params = params.trainable if isinstance(params, PreparedQLoRA) else params
+    if optimizer == "adamw":
+        return torch.optim.AdamW(params, **settings)
+    from .engines.adamw8bit import AdamW8bit
+
+    return AdamW8bit(params, **settings)
+
+
 #: Optimizers whose step also holds a temporary the size of the parameter group it is at: torch's AdamW in its ``foreach`` form, the default
 #: on a card (the square roots of the group's second moments). Lane TPEAK's trace on Qwen3-30B-A3B, one group: exactly the adapters' bytes in
 #: each of 72 updates. bitsandbytes' 8-bit AdamW goes tensor by tensor and makes none.
@@ -1418,6 +1437,7 @@ def prepare_qlora_training(model_id, setup: QLoRASetup, *, device="cuda", revisi
     Refuses (``ValueError``) a setup :func:`setup_refusals` rejects for this model, before loading anything, and a loaded
     model whose LM head is not the width the setup was priced at (:func:`vocab_width_refusal`), before any engine is enabled.
     ``optimizer`` (a key of :data:`OPTIMIZERS`) is read for ``keep_layers_under_gb`` only: its state takes part of the room.
+    :func:`build_optimizer` builds it.
     """
     from .arch.topology import describe_moe
     from .loader import load_moe_4bit_streaming

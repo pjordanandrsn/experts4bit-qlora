@@ -9,17 +9,22 @@ calls with the same arguments in the same order, and waits once at the end::
 
 ``optimizer.one_wait = False`` gives bitsandbytes' own step again; it is read at every step. Not measured on a card yet.
 
-What stays bitsandbytes' own: the state and its checkpoints, a parameter's overrides, tensors with 32-bit state (under ``min_8bit_size``
-elements), and paged optimizers, whose waits are needed. The wait at the end also happens when a tensor raises, so an error of the card still
-comes out of the step that caused it.
+Everything unusual goes bitsandbytes' own way, tensor by tensor: 32-bit state (under ``min_8bit_size`` elements), a gradient with gaps, sparse or
+negated lazily, a tensor subclass such as ``DTensor``, a setting that is no plain number, a missing or misplaced state, any device but cuda and
+cpu. ``optimizer.updates`` counts both ways. A paged optimizer takes bitsandbytes' own step, whose waits it needs. The state and its checkpoints
+are bitsandbytes' own.
+
+Two things to know. The gradients must be complete on the stream ``step()`` runs on: with a wait after every tensor, a write still under way on
+another stream was hidden more often. And a fault on the card shows later: bitsandbytes' library looks at the card's last error after each
+launch and may end the process there, without a traceback; with one wait that can be some tensors after the one at fault.
 """
 from __future__ import annotations
 
+import functools
 import inspect
 import sys
 
 import torch
-from bitsandbytes import functional as F
 from bitsandbytes import optim
 from bitsandbytes.optim.optimizer import Optimizer8bit
 
@@ -28,6 +33,8 @@ _KERNELS = {"cuda": ("bitsandbytes.backends.cuda.ops", "_optimizer_update_8bit_b
             "cpu": ("bitsandbytes.backends.cpu.ops", "_optimizer_update_8bit_blockwise_cpu")}
 _TAKES = ("optimizer_name", "g", "p", "state1", "state2", "beta1", "beta2", "beta3", "alpha", "eps", "step", "lr", "qmap1", "qmap2", "absmax1",
           "absmax2", "weight_decay", "gnorm_scale", "skip_zeros")
+_STATE = ("state1", "state2", "qmap1", "qmap2", "absmax1", "absmax2")
+_PLAIN = {torch.Tensor, torch.nn.Parameter}
 
 
 def _kernel(device_type: str):
@@ -39,8 +46,8 @@ def _kernel(device_type: str):
 
 def _wait(devices) -> None:
     for device in devices:
-        if device.type == "cuda":
-            torch.cuda.synchronize(device)
+        if device.type in ("cuda", "xpu"):
+            getattr(torch, device.type).synchronize(device)
 
 
 class AdamW8bit(optim.AdamW8bit):
@@ -49,6 +56,29 @@ class AdamW8bit(optim.AdamW8bit):
     #: Off, the step is bitsandbytes' own. Read at every step, so it can change between two.
     one_wait = True
 
+    @functools.wraps(optim.AdamW8bit.__init__)
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        #: Tensors updated with :attr:`one_wait` on: by a direct call, and by bitsandbytes' own ``update_step``. Flat while it is off.
+        self.updates = {"direct": 0, "bitsandbytes": 0}
+
+    @torch.no_grad()
+    def step(self, closure=None):
+        if self.is_paged or not self.one_wait:
+            return Optimizer8bit.step(self, closure)
+        loss = None if closure is None else torch.enable_grad()(closure)()
+        if not self.initialized:
+            for prepare in (self.check_overrides, self.to_gpu):               # what bitsandbytes does before its first update
+                prepare()
+            self.initialized = True
+        kernels = {}                                                          # of the devices the step has come to
+        try:
+            for at, group in enumerate(self.param_groups):
+                self._update(at, group, kernels)
+        finally:
+            _wait(kernels)
+        return loss
+
     def _numbers(self, config):
         """The settings as the kernel takes them, or None where one is no plain number and bitsandbytes' own call has to read it."""
         betas = config["betas"]
@@ -56,48 +86,29 @@ class AdamW8bit(optim.AdamW8bit):
         plain = all(type(x) in (float, int) for x in (*first, config["lr"], config["weight_decay"]))
         return (first, config["lr"], config["weight_decay"], config["skip_zeros"]) if plain else None
 
-    @torch.no_grad()
-    def step(self, closure=None):
-        if not self.one_wait or self.is_paged:
-            return Optimizer8bit.step(self, closure)
-        loss = None
-        if closure is not None:
-            with torch.enable_grad():
-                loss = closure()
-        if not self.initialized:
-            self.check_overrides()
-            self.to_gpu()
-            self.initialized = True
-        overrides = bool(self.mng.index2config or self.mng.pid2config)
-        kernels, used = {}, set()
-        try:
-            for gindex, group in enumerate(self.param_groups):
-                shared = None                                                 # one reading of the group's settings, where no parameter has its own
-                for pindex, p in enumerate(group["params"]):
-                    grad = p.grad
-                    if grad is None:
-                        continue
-                    state = self.state[p]
-                    if len(state) == 0:
-                        self.init_state(group, p, gindex, pindex)
-                    if shared is None or overrides:
-                        shared = (self._numbers(self.get_config(gindex, pindex, group)),)
-                    numbers, device = shared[0], p.device
-                    used.add(device)
-                    if device not in kernels:
-                        kernels[device] = _kernel(device.type)
-                    kernel, first, second = kernels[device], state.get("state1"), state.get("state2")
-                    if (kernel is None or numbers is None or first is None or second is None or first.dtype != torch.uint8 or type(state["step"]) is not int
-                            or not p.is_contiguous() or not grad.is_contiguous()):
-                        self.update_step(group, p, gindex, pindex)
-                        continue
-                    state["step"] += 1
-                    map1, map2, max1, max2 = state["qmap1"], state["qmap2"], state["absmax1"], state["absmax2"]
-                    if not (grad.device == first.device == second.device == map1.device == map2.device == max1.device == max2.device == device):
-                        F.is_on_gpu([p, grad, first, second, map1, map2, max1, max2])       # raises, in bitsandbytes' words
-                    betas_and_eps, lr, decay, skip_zeros = numbers
-                    kernel(self.optimizer_name, grad, p, first, second, *betas_and_eps, state["step"], lr, map1, map2, max1, max2, decay, 1.0,
-                           skip_zeros)
-        finally:
-            _wait(used)
-        return loss
+    def _update(self, at, group, kernels):
+        """One group's tensors in their order. The settings are read once, unless some parameter has its own."""
+        own_settings, numbers = bool(self.mng.index2config or self.mng.pid2config), ()
+        for k, p in enumerate(group["params"]):
+            grad = p.grad
+            if grad is None:
+                continue
+            state, device = self.state[p], p.device
+            if not state:
+                self.init_state(group, p, at, k)
+            if own_settings or numbers == ():
+                numbers = self._numbers(self.get_config(at, k, group))
+            if device not in kernels:
+                kernels[device] = _kernel(device.type)
+            kernel, held = kernels[device], [grad, p, *map(state.get, _STATE)]
+            if (kernel is None or numbers is None or not _PLAIN.issuperset(map(type, held)) or type(state.get("step")) is not int
+                    or grad.is_neg() or not (grad.is_contiguous() and p.is_contiguous()) or any(t.device != device for t in held)):
+                self.updates["bitsandbytes"] += 1
+                self.update_step(group, p, at, k)
+                if device.type not in _KERNELS:
+                    _wait([device])                                           # nothing is known here about doing without it
+                continue
+            self.updates["direct"] += 1
+            state["step"] += 1
+            betas_and_eps, lr, decay, skip_zeros = numbers
+            kernel(self.optimizer_name, *held[:4], *betas_and_eps, state["step"], lr, *held[4:], decay, 1.0, skip_zeros)

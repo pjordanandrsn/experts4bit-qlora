@@ -107,18 +107,18 @@ class KeptLayers:
         def run(*args, **kwargs):
             if not self.on[i]:
                 return forward(*args, **kwargs)
-            if kept_tensors.DIRECT:                              # the kept layers are the last ones: switched on once, and off in _after
-                kept_tensors.CALLS[1] += 1
-                if self.kept_forward is None:
-                    self.kept_forward = kept_tensors.kept_layer_forward()
-                    self.kept_forward.__enter__()
+            if self.kept_forward is None:                        # the kept layers are the last ones: switched on once, and off in _after
+                self.kept_forward = kept_tensors.kept_layer_forward()
+                self.kept_forward.__enter__()
+            try:
                 return forward(*args, **kwargs)
-            with kept_tensors.kept_layer_forward():
-                return forward(*args, **kwargs)
+            except BaseException:                                # an interrupt from the keyboard does not get to the hook
+                self._after()
+                raise
         return run
 
     def _before(self, stack, args, kwargs):
-        self._after()                                            # a forward that was interrupted from the keyboard did not get there
+        self._after()                                            # a forward that was interrupted between two layers did not get there
         ids = kwargs.get("input_ids", args[0] if args else None)
         ids = kwargs.get("inputs_embeds") if ids is None else ids
         # Only where a recompute would follow: training, with gradients, and every layer still checkpointed by its owner.

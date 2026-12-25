@@ -119,8 +119,10 @@ def test_one_wait_a_step_and_also_after_an_error(monkeypatch):
 def test_the_wait_is_for_every_card_that_was_used(monkeypatch):
     seen = []
     monkeypatch.setattr(torch.cuda, "synchronize", seen.append)
-    adamw8bit._wait([torch.device("cuda", 0), torch.device("cpu"), torch.device("cuda", 1)])
-    assert seen == [torch.device("cuda", 0), torch.device("cuda", 1)]
+    monkeypatch.setattr(torch.xpu, "synchronize", seen.append)
+    cards = [torch.device("cuda", 0), torch.device("cuda", 1), torch.device("xpu", 0)]
+    adamw8bit._wait([cards[0], torch.device("cpu"), *cards[1:]])
+    assert seen == cards
 
 
 def _lose(key):
@@ -160,15 +162,17 @@ def test_save_and_resume(first, second):
     _same(_run(resumed, params, range(3, STEPS)), straight)
 
 
-def test_a_parameters_own_settings_hold(direct):
+@pytest.mark.parametrize("which", range(len(SHAPES)))
+def test_a_parameters_own_settings_hold_for_it_alone(direct, which):
     manager = GlobalOptimManager.get_instance()
     before = dict(manager.pid2config), dict(manager.index2config)
     try:
         (a, p), (b, q) = _pair()
         for params in (p, q):
-            manager.pid2config[id(params[1])] = {"lr": 0.05, "weight_decay": 0.3}
+            manager.pid2config[id(params[which])] = {"lr": 0.05, "weight_decay": 0.3}
         _same(_run(a, p), _run(b, q))
-        assert {c[11] for c in direct if c[2] is p[1]} == {0.05} and 0.05 not in {c[11] for c in direct if c[2] is not p[1]}
+        own = {0.05} if p[which].numel() >= 4096 else set()                   # smaller ones never come here
+        assert {c[11] for c in direct if c[2] is p[which]} == own and 0.05 not in {c[11] for c in direct if c[2] is not p[which]}
     finally:
         manager.pid2config, manager.index2config = before
 
@@ -202,6 +206,89 @@ def test_an_implementation_that_takes_something_else_is_not_called(monkeypatch):
     assert adamw8bit._kernel("cpu") is None and adamw8bit._kernel("xpu") is None
 
 
+class _Wrapped(torch.Tensor):
+    """A tensor subclass, as a sharded parameter is one: bitsandbytes' dispatcher decides about it, not a C function."""
+
+
+def _wrap(which):
+    def harm(opt, p):
+        if which == "gradient":
+            p.grad = p.grad.as_subclass(_Wrapped)
+        else:
+            opt.state[p][which] = opt.state[p][which].as_subclass(_Wrapped)
+    return harm
+
+
+def _tensor_step(opt, p):
+    opt.state[p]["step"] = torch.tensor(opt.state[p]["step"])
+
+
+def _negated(opt, p):
+    p.grad = torch._neg_view(p.grad)                                          # contiguous, and its memory holds the opposite numbers
+
+
+def _sparse(opt, p):
+    p.grad = p.grad.to_sparse()
+
+
+@pytest.mark.parametrize("harm", [*(_wrap(w) for w in ("gradient", "state1", "state2", "qmap1", "qmap2", "absmax1", "absmax2")), _tensor_step, _negated,
+                                  _sparse], ids=["gradient", "state1", "state2", "qmap1", "qmap2", "absmax1", "absmax2", "step", "negated", "sparse"])
+def test_what_is_no_plain_tensor_or_number_goes_bitsandbytes_way(direct, harm):
+    said, pair = [], _pair()
+    for opt, params in pair:
+        _run(opt, params)
+        _grads(params, 0)
+        harm(opt, params[3])
+        direct.clear()
+        try:
+            opt.step()
+            said.append(None)
+        except Exception as e:  # noqa: BLE001  (whatever bitsandbytes makes of it, both make the same)
+            said.append((type(e), str(e)))
+        if opt is pair[0][0]:
+            assert [c[2] is params[1] for c in direct][:1] == [True] and not any(c[2] is params[3] for c in direct)
+    assert said[0] == said[1]
+    _same(pair[0][0], pair[1][0])
+
+
+def test_a_wrapped_parameter_goes_bitsandbytes_way(direct):
+    results = []
+    for make in (adamw8bit.AdamW8bit, bnb.optim.AdamW8bit):
+        p = torch.nn.Parameter(torch.ones(64, 128).as_subclass(_Wrapped))
+        opt = make([p], lr=1e-2)
+        p.grad = torch.ones(64, 128)
+        opt.step()
+        results.append(p.detach().as_subclass(torch.Tensor))
+    assert type(p) is not torch.nn.Parameter and not direct and torch.equal(*results) and not torch.equal(results[0], torch.ones(64, 128))
+
+
+def test_both_ways_are_counted(direct):
+    (a, p), _ = _pair()
+    _run(a, p)
+    n = dict(a.updates)
+    assert n["direct"] == len(direct) > 0 and sum(n.values()) == STEPS * (len(p) - 1) and n["bitsandbytes"] > 0
+    _run(a, p, switch=lambda s: False)
+    assert a.updates == n
+
+
+def test_a_device_without_a_direct_call_waits_after_each_tensor(monkeypatch):
+    waits = []
+    monkeypatch.setattr(adamw8bit, "_KERNELS", {})
+    monkeypatch.setattr(adamw8bit, "_wait", lambda devices: waits.append(list(devices)))
+    (a, p), _ = _pair()
+    _run(a, p, steps=range(1))
+    assert waits == [[torch.device("cpu")]] * len(p)                          # four tensors with a gradient, and the end of the step
+
+
+def test_prepared_once_and_first(monkeypatch):
+    seen = []
+    for name in ("check_overrides", "to_gpu", "init_state"):
+        monkeypatch.setattr(adamw8bit.AdamW8bit, name, lambda self, *_, n=name, real=getattr(adamw8bit.AdamW8bit, name): (seen.append(n), real(self, *_))[1])
+    (a, p), _ = _pair()
+    _run(a, p)
+    assert seen[:3] == ["check_overrides", "to_gpu", "init_state"] and seen.count("check_overrides") == seen.count("to_gpu") == 1
+
+
 def test_a_paged_optimizer_keeps_its_waits(monkeypatch):
     (a, p), _ = _pair()
     seen = []
@@ -227,3 +314,16 @@ def test_hooks_schedulers_and_closures_as_ever(one_wait):
         assert a.step(lambda: (seen.append("closure"), torch.is_grad_enabled())[1]) is True
         schedule.step()
     assert seen == ["before", "closure", "after"] and a.param_groups[0]["lr"] == pytest.approx(5e-3)
+
+
+def test_the_recipe_builds_it():
+    from experts4bit_qlora import build_optimizer
+    from experts4bit_qlora.recipe import OPTIMIZERS, PreparedQLoRA
+    params = _params()
+    for given in (params, PreparedQLoRA(model=None, trainable=params), _groups(params)):
+        built = build_optimizer(given, "adamw_8bit", lr=1e-2, weight_decay=0.3)
+        assert type(built) is adamw8bit.AdamW8bit and [p for g in built.param_groups for p in g["params"]] == params
+        assert built.defaults["lr"] == 1e-2 and built.defaults["weight_decay"] == 0.3
+    assert type(build_optimizer(params, lr=1e-2)) is torch.optim.AdamW and {"adamw", "adamw_8bit"} == set(OPTIMIZERS)
+    with pytest.raises(ValueError, match="adamw_8bit"):
+        build_optimizer(params, "sgd")
