@@ -23,8 +23,9 @@ One micro-batch is priced at a time. A loop that runs a second forward before th
 Loss and gradients are the bytes of the recomputed layer, but for ``E4B_DOWN_SKIP=1``: there the recompute itself rounds the routing weights'
 gradient another way, and a kept layer does not.
 
-**Measured on one card.** Qwen3-30B-A3B on an RTX 5090 under a limit of 24.0 GB: a step took 0.82 to 0.84 of the defaults' time, at a peak of 23.79 GB
-allocated and 25.26 GB reserved (``bench/kbl/RESULTS-kbl.md``). Other models, limits and cards are not measured."""
+**Measured on one card, in one recipe.** Qwen3-30B-A3B on an RTX 5090, lane KBL's recipe with ``NF4_QLORA_COMPACT_DELTA=1`` for the whole run and a limit
+of 24.0 GB: a step took 0.82 to 0.84 of the defaults' time, at a peak of 23.79 GB allocated and 25.26 GB reserved (``bench/kbl/RESULTS-kbl.md``). This
+setting alone turns that form on in the kept layers only, and that was not measured. Nor were other models, limits and cards."""
 from __future__ import annotations
 
 import functools
