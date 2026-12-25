@@ -67,6 +67,8 @@ import types
 import torch
 import torch.nn as nn
 
+from .second_gradient import refuse_second_gradient
+
 #: What :func:`enable_dense_mlp_lora_fuse` did: MLPs fused, the adapters they hold, each refused MLP's reason, and fused
 #: forward calls (``fallback``: calls that ran the class's own forward instead). ``calls`` counts checkpoint recomputes
 #: too: under non-reentrant checkpointing it is about twice a step's MLP forwards.
@@ -190,6 +192,12 @@ class _FusedLoRA(torch.autograd.Function):
     def backward(ctx, *grads):
         x, t, a_cat, *Bs = ctx.saved_tensors
         s, n, ranks = ctx.scale, ctx.n, ctx.ranks
+        if torch.is_grad_enabled():
+            # autograd takes two saved products for constants: each `t` (of x and its A, read by its dB) and the stacked A's (read by dx)
+            need_x, need_a, need_b = ctx.needs_input_grad[0], ctx.needs_input_grad[3:3 + n], ctx.needs_input_grad[3 + n:3 + 2 * n]
+            if any(b and (need_x or a) for a, b in zip(need_a, need_b)) or n > 1 and need_x and any(need_a):
+                refuse_second_gradient("the fused dense MLP adapters", "Call disable_dense_mlp_lora_fuse(model) first: PEFT's path supports "
+                                       "create_graph=True.")
         xf = x.reshape(-1, x.shape[-1]).to(a_cat.dtype)
         ts = torch.split(t, ranks, dim=1)
         dts, dBs = [], []

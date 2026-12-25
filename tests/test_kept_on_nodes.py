@@ -242,6 +242,7 @@ def kept(monkeypatch):
 W = torch.randn(3, 3, requires_grad=True)
 HOLDERS = {"none": lambda h: h * 2, "one": lambda h: h * W[:1], "the same twice": lambda h: h * h, "two": lambda h: h * W[:1] + h.exp() * h,
            "a slice for each": lambda h: torch.cat([h[i:i + 1] @ W for i in range(len(h))]), "one slice": lambda h: h[:1] @ W,
+           "a detached copy far away": lambda h: ((((h.detach() @ W) * 2 + 1) * 2 + 1) * 2 + 1) * 2 + 1,
            "far away": lambda h: ((((h @ W) * 2 + 1) * 2 + 1) * 2 + 1) * 2 + 1}
 
 
