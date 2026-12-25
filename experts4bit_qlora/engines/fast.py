@@ -1103,6 +1103,11 @@ def enable_fast_train(model, verbose: bool = False, dgrad: bool = False, absmax_
     if chunk is not None:
         enable_chunked_lm_loss(model, chunk, verbose=verbose, min_logits_bytes=chunked_lm_loss_min_bytes(),
                                quiet_refusal=chunked_lm_loss_by_default())
+    # Opt-in (E4B_ONE_NODE_LOSS=1): the forwards the chunked loss leaves alone take the stock loss as one autograd node, with the stock bytes
+    # in less memory (engines/one_node_loss.py). After the chunked loss, which takes only a model with its stock loss.
+    from .one_node_loss import enable_one_node_loss, one_node_loss_requested
+    if patched and one_node_loss_requested():
+        enable_one_node_loss(model, verbose=verbose)
     # E4B_CKPT_OFFLOAD (engines/ckpt_offload.py): unset = the reentrant checkpoint for every checkpointed decoder layer (TC1
     # amendment 64), 1 = the same with its inputs in pinned host memory, 0 = Hugging Face's checkpoint.
     from .ckpt_offload import (checkpoint_offload_explicit, checkpoint_offload_mode, checkpoint_offload_requested,
@@ -1193,6 +1198,8 @@ def disable_fast_train(model) -> int:
         release_kept_layers(model)                       # ... and the whole layers kept by length
         from .chunked_lm_loss import disable_chunked_lm_loss
         disable_chunked_lm_loss(model)                   # ... and the chunked LM loss
+        from .one_node_loss import disable_one_node_loss
+        disable_one_node_loss(model)                     # ... and the one-node loss
         from .ckpt_offload import disable_checkpoint_offload
         disable_checkpoint_offload(model)                # ... and the host-memory checkpoint inputs
         from .train_qkv_fuse import disable_train_fuse_qkv
