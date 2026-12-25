@@ -26,8 +26,17 @@ CLOSE = 0.01                                    # nats a loss may differ from th
 PINS = {"tree": "45c8e21b547f45e611eee689ff454472b83aa5ee", "package_sha256": "0db8b17a91380a8b398a3cef6b87403585d13297c74994812b82b853a3c1547b", "kernel": base.PINS["kernel"], "versions": base.PINS["versions"]}
 
 
+IDS = Path(base.__file__).with_name("sapi_ids.json")
+
+
 def ids_sha():
-    return hashlib.sha256(Path(base.__file__).with_name("sapi_ids.json").read_bytes()).hexdigest()
+    return hashlib.sha256(IDS.read_bytes()).hexdigest()
+
+
+def frozen_items():
+    """SAPI's frozen digests of the two parts a model reads. They cover the references too, which no prompt shows."""
+    told = json.loads(IDS.read_text(encoding="utf-8"))["items"]
+    return {f"{t}-{part}": told[t][part]["sha256"] for t, part in ((TASK, "test"), ("sql", "val"))}
 
 
 def need_s(walls):
@@ -38,7 +47,7 @@ def need_s(walls):
 def launched(out):
     """What the run recorded about itself before any answer, against the pins. Both tokenizers must give the same prompts."""
     doc = read(out / "launch.json")
-    want = dict(PINS, snapshots=hsr.SNAPSHOTS, ids_sha256=ids_sha(), adapters={m: a["sha256"] for m, a in ADAPTERS.items()})
+    want = dict(PINS, snapshots=hsr.SNAPSHOTS, ids_sha256=ids_sha(), items=frozen_items(), adapters={m: a["sha256"] for m, a in ADAPTERS.items()})
     require(all(doc.get(k) == v for k, v in want.items()), "launch: a pin differs")
     require(re.fullmatch(r"[0-9a-f]{40}", str(doc.get("head"))) and doc.get("gpu") == hsr.CARD and type(doc.get("gpu_bytes")) is int
             and hsr.CARD_BYTES[0] < doc["gpu_bytes"] < hsr.CARD_BYTES[1], "launch: head or card")
@@ -53,7 +62,8 @@ def loaded(out, model, launch):
     doc, n, want = read(out / f"model-{model}.json"), hsr.EXPERTS[model], ADAPTERS[model]
     require(doc.get("model") == model and doc.get("experts") == doc.get("router_rows") == [n] * MODULES
             and doc.get("expert_bytes") == hsr.nmoe.expert_bytes(n) and doc.get("fused") is True, f"{model}: not that model on that path")
-    require(doc.get("prompts_sha256") == launch["prompts"][model] and doc.get("adapter_sha256") == want["sha256"], f"{model}: prompts or adapter")
+    require(doc.get("prompts_sha256") == launch["prompts"][model] and doc.get("adapter_sha256") == want["sha256"]
+            and doc.get("items") == frozen_items(), f"{model}: prompts, adapter or items")
     require(isinstance(doc.get("loss"), dict) and set(doc["loss"]) == set(ARMS) and number(doc.get("wall_s"), 0), f"{model}: record")
     for arm in ARMS:
         require(number(doc["loss"][arm], 0) and abs(doc["loss"][arm] - want[arm]) <= CLOSE, f"{model}-{arm}: not the loss HSR recorded")
@@ -61,12 +71,15 @@ def loaded(out, model, launch):
 
 
 def lost(before, after):
-    """What the adapter costs on the same items: items, points, the paired standard error, and answers that could not be read."""
-    d = base.paired(before, after)
-    pairs = [(x["ok"], y["ok"]) for x, y in zip(before["rows"], after["rows"])]
+    """What the adapter costs on the same items: items, points, the paired standard error, and answers that do not parse, also
+    among the lost ones: a right answer that became unreadable is another fault than one that became wrong."""
+    d, parses = base.paired(before, after), lambda r: r["why"] == base.GOOD[TASK]
+    both = list(zip(before["rows"], after["rows"]))
+    pairs = [(x["ok"], y["ok"]) for x, y in both]
+    gone = [parses(y) for x, y in both if x["ok"] > y["ok"]]
     return {"right": {"base": sum(x for x, _ in pairs), "sql": sum(y for _, y in pairs)}, "lost_items": sum(x - y for x, y in pairs),
-            "won": sum(y > x for x, y in pairs), "lost": sum(x > y for x, y in pairs), "points": 100 * d["gain"], "se": 100 * d["se"],
-            "unread": {k: sum(r["why"] != base.GOOD[TASK] for r in p["rows"]) for k, p in (("base", before), ("sql", after))}}
+            "won": sum(y > x for x, y in pairs), "lost": len(gone), "lost_unread": gone.count(False), "lost_wrong": gone.count(True), "points": 100 * d["gain"], "se": 100 * d["se"],
+            "unread": {k: sum(not parses(r) for r in p["rows"]) for k, p in (("base", before), ("sql", after))}}
 
 
 def reduce(out):

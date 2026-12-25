@@ -18,6 +18,7 @@ from pathlib import Path
 
 from bench.hsr import hsr_run
 from bench.sapi import sapi_run as sapi
+from bench.sapi.sapi_data import digest as items_digest
 from bench.sapi.sapi_reduce import require
 from bench.xsk import xsk_reduce as rule
 
@@ -31,7 +32,15 @@ def prompts_digest(tok, items):
     return hashlib.sha256(json.dumps([ids, tok.eos_token_id, tok.pad_token_id]).encode()).hexdigest()
 
 
-def measure(torch, train, name, items, args):
+def read_items(path):
+    """The items, and the digests of the two parts a model reads. Another item, or another reference for one, is refused here."""
+    items = json.loads(path.read_text())
+    seen = {k: items_digest(items[k.split("-")[0]][k.split("-")[1]]) for k in rule.frozen_items()}
+    require(seen == rule.frozen_items(), "not SAPI's frozen items")
+    return items, seen
+
+
+def measure(torch, train, name, items, seen, args):
     """Both arms of one model. The held-out SQL loss is read in each: it says whether the adapter is the trained one and is in use."""
     began, held, read_loss, digest = time.monotonic(), {}, train.eval_loss, sapi.sha(args.adapter)
     require(digest == rule.ADAPTERS[name]["sha256"], "not the registered adapter")
@@ -41,7 +50,7 @@ def measure(torch, train, name, items, args):
 
         mods = [m for m in model.modules() if isinstance(m, ExpertsLoRA)]
         held.update(hsr_run.bound(model, name, args.snapshot), prompts_sha256=prompts_digest(tok, items),
-                    fused=all(hasattr(m, "_e4b_train_ref") for m in mods), adapter_sha256=digest, loss={})
+                    fused=all(hasattr(m, "_e4b_train_ref") for m in mods), adapter_sha256=digest, items=seen, loss={})
         val = sapi.encode(tok, items["sql"]["val"], train.SEQ)
         for arm in rule.ARMS:
             if arm == "sql":
@@ -65,15 +74,15 @@ def worker(args):
 
         from experts4bit_qlora import train
 
-        measure(torch, train, args.model, json.loads(args.items.read_text()), args)
+        measure(torch, train, args.model, *read_items(args.items), args)
 
 
 def launch(args):
     """What can be known before the weights are loaded."""
     from transformers import AutoTokenizer
 
-    items, where = json.loads(args.items.read_text()), {"whole": args.whole, "cut": args.cut}
-    return dict(hsr_run.stack(), schema=rule.SCHEMA, ids_sha256=rule.ids_sha(),
+    (items, seen), where = read_items(args.items), {"whole": args.whole, "cut": args.cut}
+    return dict(hsr_run.stack(), schema=rule.SCHEMA, ids_sha256=rule.ids_sha(), items=seen,
                 snapshots={k: {"revision": p.name, "config_sha256": sapi.sha(p / "config.json")} for k, p in where.items()},
                 adapters={k: sapi.sha(args.adapters / f"last-{k}-{SEED}.pt") for k in where},
                 prompts={k: prompts_digest(AutoTokenizer.from_pretrained(p), items) for k, p in where.items()})

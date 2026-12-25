@@ -30,7 +30,8 @@ Chat template with thinking off, greedy, batches of 32, at most 320 new tokens, 
 **Is the adapter in use?** Both arms first read the loss of SAPI's 64 held-out SQL rows. Each must be within 0.01 nats of HSR's. An adapter
 that is missing, wrong or not applied misses that by 0.36 nats or more, and the run is VOID.
 
-A launch check records the commit, stack, card, both configs, both adapter files and all prompts before any weight is loaded.
+A launch check records the commit, stack, card, both configs, both adapter files, the items and all prompts before any weight is loaded. The
+items are compared with SAPI's frozen digests there and again by each model's process, so a changed reference answer is refused too.
 
 ## Verdict
 
@@ -43,7 +44,8 @@ A launch check records the commit, stack, card, both configs, both adapter files
 | INCOMPLETE | no such loss, and a model was not read | nothing. The finished model is published. No second box |
 | NO_LOSS | both adapters lose fewer than 40 | **the idea ends here:** no filtering trial on these adapters, on this skill or another chosen afterwards |
 
-Published beside it and deciding nothing: items won and lost, the paired standard error, answers that do not parse, and the untrained counts of
+Published beside it and deciding nothing: items won, items lost to an answer that no longer parses and to a wrong call, each by its own count, the paired
+standard error, answers that do not parse, and the untrained counts of
 [NMOE](../nmoe/RESULTS-nmoe.md) for the same models, items and batches (555 and 538 right).
 
 **What the line can see.** The chance that one adapter with this true loss is read as LOSS, if 15 % of the items change score:

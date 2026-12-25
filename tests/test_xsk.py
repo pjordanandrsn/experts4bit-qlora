@@ -21,7 +21,7 @@ IDS = R.base.frozen_ids()["api"]
 
 def launch():
     return dict(R.PINS, schema=R.SCHEMA, head="a" * 40, main="b" * 40, gpu=R.hsr.CARD, gpu_bytes=33_670_758_400, snapshots=R.hsr.SNAPSHOTS,
-                ids_sha256=R.ids_sha(), adapters={m: a["sha256"] for m, a in R.ADAPTERS.items()}, prompts=dict.fromkeys(R.MODELS, "c" * 64))
+                ids_sha256=R.ids_sha(), items=R.frozen_items(), adapters={m: a["sha256"] for m, a in R.ADAPTERS.items()}, prompts=dict.fromkeys(R.MODELS, "c" * 64))
 
 
 def answers(model, arm, right):
@@ -37,7 +37,7 @@ def put(path, doc):
 def record(m):
     n = R.hsr.EXPERTS[m]
     return {"schema": R.SCHEMA, "model": m, "experts": [n] * 40, "router_rows": [n] * 40, "expert_bytes": R.hsr.nmoe.expert_bytes(n), "fused": True,
-            "prompts_sha256": "c" * 64, "adapter_sha256": R.ADAPTERS[m]["sha256"], "loss": {a: R.ADAPTERS[m][a] + 0.004 for a in R.ARMS}, "wall_s": 1700.0}
+            "prompts_sha256": "c" * 64, "adapter_sha256": R.ADAPTERS[m]["sha256"], "items": R.frozen_items(), "loss": {a: R.ADAPTERS[m][a] + 0.004 for a in R.ARMS}, "wall_s": 1700.0}
 
 
 def evidence(out, right, stop=None):
@@ -66,12 +66,12 @@ def test_forty_items_on_either_model_are_a_loss(tmp_path, whole, cut, verdict, w
 def test_the_counts_and_the_error_are_paired(tmp_path):
     out = evidence(tmp_path, {"whole": (555, 555), "cut": (538, 538)})
     doc = answers("cut", "sql", 538)
-    for k in (0, 1, 2):
-        doc["rows"][k].update(ok=0, why="does not parse")
+    for k, why in enumerate(("does not parse", "does not parse", "calls")):
+        doc["rows"][k].update(ok=0, why=why)
     doc["rows"][700]["ok"] = 1
     put(out / "passes" / "cut-sql.json", doc)
     r = R.reduce_dir(out)["models"]["cut"]
-    assert (r["won"], r["lost"], r["lost_items"], r["unread"]) == (1, 3, 2, {"base": 0, "sql": 3})
+    assert (r["won"], r["lost"], r["lost_unread"], r["lost_wrong"], r["lost_items"], r["unread"]) == (1, 3, 2, 1, 2, {"base": 0, "sql": 2})
     d = [1] * 3 + [-1] + [0] * 796
     m = sum(d) / 800
     assert r["se"] == pytest.approx(100 * (sum((x - m) ** 2 for x in d) / 799 / 800) ** .5)
@@ -91,10 +91,11 @@ def test_one_model_alone(tmp_path):
 
 
 def faults():
-    yield from (("launch.json", k, "0") for k in (*R.PINS, "head", "gpu", "gpu_bytes", "snapshots", "ids_sha256", "adapters"))
+    yield from (("launch.json", k, "0") for k in (*R.PINS, "head", "gpu", "gpu_bytes", "snapshots", "ids_sha256", "items", "adapters"))
     yield "launch.json", "prompts", {"whole": "c" * 64, "cut": "d" * 64}
     yield from (("model-cut.json", k, v) for k, v in (("model", "whole"), ("experts", [256] * 40), ("router_rows", [256] * 40), ("expert_bytes", 1), ("fused", False),
-                                                      ("prompts_sha256", "d" * 64), ("adapter_sha256", R.ADAPTERS["whole"]["sha256"]), ("wall_s", None)))
+                                                      ("prompts_sha256", "d" * 64), ("adapter_sha256", R.ADAPTERS["whole"]["sha256"]),
+                                                      ("items", dict(R.frozen_items(), **{"api-test": "0"})), ("wall_s", None)))
     base, sql = (R.ADAPTERS["cut"][a] for a in R.ARMS)
     yield from (("model-cut.json", "loss", {"base": b, "sql": s}) for b, s in ((base, base), (sql, sql), (base + .011, sql), (base, sql - .011), (base, "nan")))
     yield from (("passes/cut-sql.json", k, v) for k, v in (("model", "cut-base"), ("task", "sql"), ("form", "raw"), ("batch", 48), ("rows", [])))
@@ -117,6 +118,22 @@ def test_two_tokenizers_that_disagree_are_void(tmp_path):
     put(out / "model-cut.json", dict(record("cut"), prompts_sha256="d" * 64))
     doc = R.reduce_dir(out)
     assert doc["verdict"] == "VOID" and "launch: prompts" in doc["why"], doc
+
+
+def test_a_changed_reference_is_refused_though_every_prompt_is_the_same(tmp_path, monkeypatch):
+    from bench.sapi.sapi_data import digest
+    items = {"api": {"test": [{"id": "api-1", "question": "q", "reference": "[f(a=1)]"}]}, "sql": {"val": [{"id": "sql-1", "reference": "SELECT 1"}]}}
+    want = {"api-test": digest(items["api"]["test"]), "sql-val": digest(items["sql"]["val"])}
+    assert set(want) == set(R.frozen_items())
+    monkeypatch.setattr(R, "frozen_items", lambda: want)
+    put(tmp_path / "items.json", items)
+    assert xsk_run.read_items(tmp_path / "items.json") == (items, want)
+    for t, part in (("api", "test"), ("sql", "val")):
+        other = json.loads(json.dumps(items))
+        other[t][part][0]["reference"] += " "
+        put(tmp_path / "items.json", other)
+        with pytest.raises(R.hsr.FAULTS, match="frozen items"):
+            xsk_run.read_items(tmp_path / "items.json")
 
 
 @pytest.mark.parametrize("file", ["launch.json", "model-whole.json", "passes/whole-base.json", "passes/cut-sql.json"])

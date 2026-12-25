@@ -26,6 +26,7 @@ def helper(name):
 
 def shrink(mp, root):
     """HSR's small sizes, both tasks' items, and as registered adapters the files and losses of HSR's run in ``root``."""
+    from bench.sapi.sapi_data import digest
     from bench.xsk import xsk_reduce as R
 
     _, sql = helper("test_hsr_smoke").shrink(mp)
@@ -35,6 +36,7 @@ def shrink(mp, root):
     told = {m: json.loads((root / "out" / f"train-{m}-11.json").read_text()) for m in R.MODELS}
     mp.setattr(R, "ADAPTERS", {m: {"sha256": d["last_adapter"]["sha256"], "base": d["untrained_validation"], "sql": d["validation"]["4"]} for m, d in told.items()})
     mp.setattr(R, "CLOSE", 1e-4)
+    mp.setattr(R, "frozen_items", lambda: {"api-test": digest(items["api"]["test"]), "sql-val": digest(items["sql"]["val"])})
     mp.setattr(R, "launched", lambda out: {"prompts": {m: json.loads((out / f"model-{m}.json").read_text())["prompts_sha256"] for m in R.MODELS
                                                        if (out / f"model-{m}.json").exists()}})        # tests/test_xsk.py covers the pins
     mp.setattr(R.base, "frozen_ids", lambda: {t: [it["id"] for it in p["test"]] for t, p in items.items()})
