@@ -28,6 +28,7 @@ from bench.fullpass import fullpass_train as F  # noqa: E402  (puts bench/common
 import grad_gate  # noqa: E402
 from torch.utils import deterministic as deterministic_mode  # noqa: E402
 from experts4bit_qlora.engines import train_determinism  # noqa: E402
+from experts4bit_qlora.engines.ckpt_offload import reentrant_checkpoint  # noqa: E402  (what enable_fast_train runs every layer through)
 from bench.hp1 import hp1_lib  # noqa: E402
 
 STEPS, ACCUM, MICRO = 6, 2, 2
@@ -156,22 +157,34 @@ def test_a_divisor_applied_outside_the_model_is_read_from_the_trainers_own_count
 
 
 # ---- the gradients of the first steps ---------------------------------------------------------------------------------------
-def attention_as_a_module(model):
-    """The tiny layers call their projections themselves. A real layer calls its attention, with keywords, and gets a pair back."""
+class Norm(torch.nn.Module):
+    """A frozen norm, as its class computes it."""
+    def forward(self, x):
+        return x / x.pow(2).mean(-1, keepdim=True).add(1e-6).sqrt()
+
+
+def attention_as_a_module(model, checkpoint):
+    """The tiny layers call their projections themselves. A real layer is run through a checkpoint, normalises what its attention gets, calls that with
+    keywords and gets a pair back."""
     class Attention(torch.nn.Module):
         def forward(self, hidden_states, attention_mask=None):
             x = hidden_states
             return self.o_proj(self.v_proj(x) * torch.sigmoid(self.q_proj(x) * self.k_proj(x)).mean(-1, keepdim=True)), None
 
     def forward(layer, x):
-        x = x + layer.self_attn(hidden_states=x, attention_mask=None)[0]
-        return x + layer.mlp.experts(x)
+        def whole(x):
+            x = x + layer.self_attn(hidden_states=layer.input_layernorm(x), attention_mask=None)[0]
+            return x + layer.mlp.experts(x)
+        return checkpoint(whole, x, use_reentrant=False)
     for layer in model.model.layers:
         layer.self_attn.__class__ = Attention
-        layer.forward = types.MethodType(forward, layer)
+        layer.forward, layer.input_layernorm = types.MethodType(forward, layer), Norm()
+        layer.input_layernorm.forward, layer.input_layernorm._e4b_rmsnorm_train = layer.input_layernorm.forward, True               # as e4b marks one it has replaced
+    model.model.embed_tokens.register_forward_hook(lambda m, i, out: out.requires_grad_(True))
 
 
 def to_plain(model):
+    F.plain_loop(model)
     experts = [layer.mlp.experts for layer in model.model.layers if layer.mlp.experts.patched]
     for m in experts:
         m.patched = False
@@ -188,12 +201,12 @@ def check(R, monkeypatch, tmp_path):  # noqa: F811
     monkeypatch.setitem(train_determinism.STATE, "enabled", False)
     monkeypatch.setattr(deterministic_mode, "fill_uninitialized_memory", True)
 
-    def go(framework, alter=None, steps=F.GRADIENT_STEPS, plain=to_plain):
+    def go(framework, alter=None, steps=F.GRADIENT_STEPS, plain=to_plain, checkpoint=reentrant_checkpoint):
         asked = {}
 
         def altered(model):
             if framework == "e4b":
-                attention_as_a_module(model)
+                attention_as_a_module(model, checkpoint)
             if alter:
                 alter(model)
         arm_tests.install_trl(monkeypatch, collator=end_to_end)
@@ -244,11 +257,11 @@ def test_an_adapter_that_the_loss_does_not_reach_is_named(check, framework):
     def cut(model):
         layer = model.model.layers[0]
         real = layer.forward
-        layer.forward = lambda h, *a, **k: real(h, *a, **k).detach()
+        layer.forward = lambda h, *a, **k: real(h, *a, **k).detach().requires_grad_(True)              # the layers above keep theirs
     got = check(framework, cut)
     assert not got["holds"] and "step 1: " in got["wrong"][0] and ": none" in got["wrong"][0]
     if framework == "e4b":
-        assert got["against_plain"]["verdict"] == "DIFFER" and "against the plain loop: no gradient reaches the output of 2 modules, first 0.mlp.experts, 0.self_attn" in got["wrong"]
+        assert got["against_plain"]["verdict"] == "DIFFER" and "against the plain loop: no gradient reaches the output of 3 modules, first 0.mlp.experts, 0.self_attn, model.layers.0.input_layernorm" in got["wrong"]
 
 
 def fast_path(how, layer=1):
@@ -263,10 +276,63 @@ def fast_path(how, layer=1):
 def test_the_fast_path_is_held_against_the_plain_loop_module_by_module(check, tmp_path):
     got = check("e4b")
     held, record = got["against_plain"], json.loads((tmp_path / "grad_gate-e4b.json").read_text())
-    assert held["verdict"] == "PASS" and held["why"] == [] and held["training"] is True and held["modules"] == 4 and held["calls"] == 4 * ACCUM and held["switched_off"] == 2 and held["worst_output"]["relative"] == 0
+    assert held["verdict"] == "PASS" and held["why"] == [] and held["training"] is True and (held["modules"], held["norms"], held["calls"]) == (4, 2, 4 * ACCUM + 2)
+    assert held["switched_off"] == 2 and held["worst_output"]["relative"] == held["worst_passed_down"]["relative"] == 0
     assert grad_gate.verdict(record) == ("PASS", []) and record["same_bytes"] == record["expected"] == got["trained"]["A"] + got["trained"]["B"]           # the replay is the step itself, to the byte
     assert record["control"]["verdict"] == "PASS" and {k: record["tolerance"][k] for k in F.GATE} == F.GATE and record["slices"] == held["slices"] and record["commits"]["arm"] == dict.fromkeys(F.GATED, "c" * 40) and record["reference_zero"] == record["zero"] == 0
     assert check("unsloth")["against_plain"] is None
+
+
+def test_another_checkpoint_is_read_the_same_way(check, tmp_path):
+    """e4b's own runs a layer first without gradients, and again in the backward. Hugging Face's has them in the first run."""
+    names, counts = ("same_bytes", "expected", "slices"), ("verdict", "why", "modules", "norms", "calls", "switched_off", "slices")
+    [mine, theirs] = [(check("e4b", checkpoint=c)["against_plain"], json.loads((tmp_path / "grad_gate-e4b.json").read_text()))
+                      for c in (reentrant_checkpoint, torch.utils.checkpoint.checkpoint)]
+    assert [mine[0][k] for k in counts] == [theirs[0][k] for k in counts] and [mine[1][k] for k in names] == [theirs[1][k] for k in names] and mine[0]["verdict"] == "PASS"
+
+
+def cut_input(m, x):
+    return m._reference(x.detach())
+
+
+def tenth_too_small_an_input(m, x):
+    return m._reference(x * 0.9 + (x * 0.1).detach())
+
+
+@pytest.mark.parametrize("layer", [0, 1])
+@pytest.mark.parametrize("how,gap", [(cut_input, "1"), (tenth_too_small_an_input, "0.1")])
+@pytest.mark.parametrize("checkpoint", [reentrant_checkpoint, torch.utils.checkpoint.checkpoint])
+def test_a_wrong_gradient_for_the_layers_below_is_named_where_it_arises(check, how, gap, layer, checkpoint):
+    """Its own adapters are right and so is its output. The layers below replay the wrong gradient they were given, so they agree too."""
+    got = check("e4b", fast_path(how, layer), checkpoint=checkpoint)
+    assert got["wrong"] == [f"against the plain loop: the gradient passed down by {layer}.mlp.experts is {gap} away"] and got["against_plain"]["worst_gradient"] is None
+
+
+def test_a_norm_that_e4b_replaced_is_held_against_its_class(check):
+    """Its output alone would not tell: the second one has the right output and passes down a gradient that is too large."""
+    def said(how):
+        def alter(model):
+            model.model.layers[1].input_layernorm.forward = how
+        return check("e4b", alter)["wrong"]
+    where, own = "model.layers.1.input_layernorm is 0.05", Norm().forward
+    out, down = said(lambda x: own(x) * 1.05)
+    assert out.startswith(f"against the plain loop: the output of {where}") and down.startswith(f"against the plain loop: the gradient passed down by {where}")
+    [why] = said(lambda x: own(x) * 1.05 - (own(x) * 0.05).detach())
+    assert why.startswith(f"against the plain loop: the gradient passed down by {where}")
+
+
+def test_the_plain_loop_gives_every_replaced_norm_its_classs_forward_back():
+    model = torch.nn.ModuleList([Norm(), Norm()])
+    model[0].forward, model[0]._e4b_rmsnorm_train = (lambda x: x), True
+    assert [n for n, _ in F.replaced_norms(model)] == ["0"]
+    F.plain_loop(model)
+    assert F.replaced_norms(model) == [] and "forward" not in vars(model[0]) and model[0](torch.full((2,), 3.0)).tolist() == pytest.approx([1.0, 1.0])
+
+
+def test_a_missing_gradient_and_an_empty_one_are_told_apart():
+    one, none = torch.ones(3), torch.zeros(3)
+    assert F.apart(None, one) == 1.0 and F.apart(one, None) == F.apart(one, none) == float("inf") and F.apart(None, None) == F.apart(none, None) == F.apart(None, none) == 0.0
+    assert F.apart(one * float("nan"), one) != F.apart(one * float("nan"), one) and F.worst([(0.5, "a"), (float("nan"), "b"), (0.7, "c")])[1] == "b" and F.worst([])[1] == "no module"
 
 
 def rounded(m, x):

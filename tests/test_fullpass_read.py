@@ -77,7 +77,7 @@ class Box:
         for side in SIDES:
             self.put(f"train-{side}", trained(side, other_steps=1000.0 if side == "e4b" else 800.0))
             self.put(f"files-{side}", {"holds": True, "share": 1.0})
-            self.put(f"gradients-{side}", {"holds": True, "steps": 3, "wrong": []})
+            self.put(f"gradients-{side}", {"holds": True, "steps": 3, "wrong": [], "against_plain": {"worst_output": {"relative": 0.0062}, "worst_passed_down": {"relative": 0.0073}} if side == "e4b" else None})
             for size in (32, 8):
                 self.put(f"{side}-calibration-{size}", self.one("calibration", side, (), first=32, batch=size))
             self.put(f"{side}-held", self.one("held", side, wrong[side]))
@@ -414,7 +414,8 @@ def test_a_pass_with_a_missing_a_doubled_or_a_strange_item_is_a_reason_and_no_cr
 def test_no_time_is_read_when_the_first_gradients_do_not_hold(box, side, edit, why):
     box.change(f"gradients-{side}", edit)
     got = box.read()
-    assert got["verdict"] == "NOT_READ" and len(got["why"]) == 1 and "first gradients" in got["why"][0] and why in got["why"][0], got["why"]
+    emptied = side == "e4b" and why == "unread"                                                    # the comparison with the plain loop went with it
+    assert got["verdict"] == "NOT_READ" and len(got["why"]) == 1 + emptied and "first gradients" in got["why"][0] and why in got["why"][0], got["why"]
 
 
 @pytest.mark.parametrize("record,why", [
@@ -427,6 +428,15 @@ def test_no_time_is_read_when_the_fast_path_was_not_held_against_the_plain_loop(
         box.put("grad_gate-e4b", gate_record(**record))
     got = box.read()
     assert got["verdict"] == "NOT_READ" and len(got["why"]) == 1 and got["why"][0].startswith("e4b: its gradients against its plain loop: ") and why in got["why"][0], got["why"]
+
+
+@pytest.mark.parametrize("key", ["worst_output", "worst_passed_down"])
+@pytest.mark.parametrize("gap", [None, 0.031, float("nan"), "0.01", True])
+def test_no_time_is_read_when_what_a_module_gave_back_is_too_far_or_unread(box, key, gap):
+    """Whatever the check's own verdict says."""
+    box.change("gradients-e4b", lambda d: d["against_plain"][key].update(relative=gap))
+    got = box.read()
+    assert got["verdict"] == "NOT_READ" and got["why"] == ["e4b: its gradients against its plain loop: a module's output or the gradient it passed down is unread or too far away"]
 
 
 def test_e4bs_commit_is_this_plans_own_and_amendment_85_keeps_its(monkeypatch, tmp_path):

@@ -190,6 +190,9 @@ def run_why(d, side, r, doc_steps):
         _, off = grad_gate.speed_reading("TIME", record, arm="fused", commits={k: P.SOURCE[k][1] for k in GATED}, base=did.get("base"), batch_sha256=did.get("batch"), objective=did.get("objective"))
         if not off and ({k: P._as_dict(record["tolerance"]).get(k) for k in GATE} != GATE or record["control"] is None or record["expected"] != GATED_TENSORS):
             off = ["another bound, no second reading of the plain loop, or not every adapter"]
+        gaps = [P._num(v) for v in module_gaps(first)]
+        if not all(g is not None and g <= GATE["relative"] for g in gaps):
+            off = [*off, "a module's output or the gradient it passed down is unread or too far away"]
         why += [f"its gradients against its plain loop: {w}" for w in off]
     if P._as_dict(_json(d, f"files-{side}")).get("holds") is not True:
         why.append("its files were not all in memory at the start, or that is unread")
@@ -358,10 +361,17 @@ def state_words(r):
             ("forwards done again", str(P._as_dict(r.get("given")).get("again")))]
 
 
-def gradient_words(record):
+def module_gaps(first):
+    """The worst gap of a module's output and of the gradient it passed down, from the check's own receipt."""
+    held = P._as_dict(first.get("against_plain"))
+    return [P._as_dict(held.get(k)).get("relative") for k in ("worst_output", "worst_passed_down")]
+
+
+def gradient_words(record, first):
     """What the gradient check read, and what it did not test."""
-    worst, slices = P._as_dict(record.get("worst")).get("relative"), P._as_dict(record.get("slices"))
-    return (f"e4b's first step was held against its own plain loop, one module at a time: the worst gradient, of one expert's or one attention module's adapter, was {worst or 0:.4f} of its size away. "
+    worst, slices, (out, down) = P._as_dict(record.get("worst")).get("relative"), P._as_dict(record.get("slices")), module_gaps(first)
+    return (f"e4b's first step was held against its own plain loop, one module at a time: the worst gradient, of one expert's or one attention module's adapter, was {worst or 0:.4f} of its size away, "
+            f"the worst output of a module {out:.4f}, and the worst gradient that one passed down to the layers below {down:.4f}. "
             f"{slices.get('not_exercised'):,} of the {slices.get('compared'):,} expert adapters got no token in that step and were not tested. "
             "Unsloth's gradients were checked to be there, finite and not all zero, and not compared with anything.")
 
@@ -449,7 +459,7 @@ def read(d, doc, items):
         def says(ok):
             return "held" if ok else "falsified"
         common = P._as_dict(_json(d, "common"))
-        got["time"], got["gradients"] = times(runs), gradient_words(_json(d, "grad_gate-e4b"))
+        got["time"], got["gradients"] = times(runs), gradient_words(_json(d, "grad_gate-e4b"), _json(d, "gradients-e4b"))
         ran = {s: loader_test(d, doc, s, P._as_dict(runs[s].get("common")).get("sha256")) for s in SIDES}
         got["loaders"] = {s: x for s, (x, _) in ran.items()}
         got["answers"] = {s: answers(d, s) for s in SIDES}
