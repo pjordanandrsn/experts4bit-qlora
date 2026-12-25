@@ -296,6 +296,37 @@ def test_several_forwards_before_a_backward(checkpoint, monkeypatch, gb, ckpt, h
         assert (seen["added"], seen["autograd_added"]) == ((2 * LAYERS, 0) if how == "one dropped" else (0, 4 * LAYERS))
 
 
+@pytest.mark.parametrize("gb", [None, 50.0])
+@pytest.mark.parametrize("first", ["backward", "grad"])
+@pytest.mark.parametrize("known", [True, False], ids=["", "a torch that does not say"])
+def test_a_kept_graph_that_runs_again_with_another(checkpoint, monkeypatch, gb, first, known):  # noqa: F811
+    if not known:
+        monkeypatch.setattr(onl, "_KEPT", lambda: True)
+    got = []
+    for build in (_model, _on):
+        model = build(checkpoint, monkeypatch, gb=gb, checkpoint="non-reentrant")
+        model(**_batch()).loss.backward()
+        a = model(**_batch(1, 9)).loss
+        if first == "backward":
+            a.backward(retain_graph=True)
+        else:
+            torch.autograd.grad(a, list(_adapters(model).values()), retain_graph=True)
+        b = model(**_batch(3, 7)).loss
+        (a + b).backward()
+        got.append({n: p.grad.clone() for n, p in _adapters(model).items()})
+    assert not [n for n in got[0] if not _bytes(got[0][n], got[1][n])]
+
+
+def test_a_loss_that_is_still_held_costs_nothing(checkpoint, monkeypatch):  # noqa: F811
+    model, held = _on(checkpoint, monkeypatch, checkpoint="non-reentrant"), []
+    model(**_batch()).loss.backward()
+    onl.ONE_NODE_LORA_STATS.update(added=0, autograd_added=0)
+    for _ in range(3):
+        held.append(model(**_batch(1, 9)).loss)
+        held[-1].backward()
+    assert (onl.ONE_NODE_LORA_STATS["added"], onl.ONE_NODE_LORA_STATS["autograd_added"]) == (3 * 2 * LAYERS, 0)
+
+
 def test_the_layer_by_layer_engine(checkpoint, monkeypatch):  # noqa: F811
     from experts4bit_qlora.engines.layer_major import layer_major_step
     got = []
@@ -359,19 +390,19 @@ def test_two_threads_lose_no_gradient(monkeypatch):
     Bs = [torch.nn.Parameter(torch.randint(-2, 3, (o, r), generator=g).float()) for o in outs]
     parts = [collections.namedtuple("Adapter", "lora_A lora_B")(a, b) for a, b in zip(As, Bs)]
     x, base = torch.randint(-1, 2, (1, 2, k), generator=g).float(), torch.zeros(1, 2, sum(outs))
-    blocks, errors = [onl._Block(), onl._Block()], []                         # one each: neither sees the other's forwards wait
+    block, errors = onl._Block(), []
 
-    def work(block):
+    def work(at_once):
         try:
-            for _ in range(times):
-                onl._add(x, base, block, 1.0, parts).sum().backward()
+            for _ in range(times // at_once):                                 # one lets the node add, the other leaves it to autograd
+                sum(onl._add(x, base, block, 1.0, parts).sum() for _ in range(at_once)).backward()
         except Exception as e:
             errors.append(e)
-    onl._add(x, base, blocks[0], 1.0, parts).sum().backward()
+    onl._add(x, base, block, 1.0, parts).sum().backward()
     one = [p.grad.clone() for p in As + Bs]
-    threads = [threading.Thread(target=work, args=(b,)) for b in blocks]
+    threads = [threading.Thread(target=work, args=(n,)) for n in (1, 2)]
     [t.start() for t in threads], [t.join() for t in threads]
-    assert not errors and onl.ONE_NODE_LORA_STATS["added"] > times
+    assert not errors and block.threads and onl.ONE_NODE_LORA_STATS["autograd_added"] > times
     assert all(torch.equal(p.grad, o * (1 + 2 * times)) for p, o in zip(As + Bs, one))
 
 
@@ -522,6 +553,24 @@ def test_a_state_dict_follows_the_training(checkpoint, monkeypatch):  # noqa: F8
         model(**_batch()).loss.backward()
         opt.step()
     assert held.keys() == _adapters(model).keys() and all(torch.equal(held[n], p) for n, p in _adapters(model).items())
+
+
+def test_matrices_tied_by_their_memory_stay_tied(checkpoint, monkeypatch):  # noqa: F811
+    ends = []
+    for on in (False, True):
+        model = _model(checkpoint, monkeypatch)
+        first, second = _attentions(model)[:2]
+        second.q_proj.lora_A.data = first.q_proj.lora_A.data
+        if on:
+            onl.enable_one_node_lora(model)
+        opt = torch.optim.SGD(_adapters(model).values(), lr=0.5)
+        for _ in range(2):
+            opt.zero_grad()
+            model(**_batch()).loss.backward()
+            opt.step()
+        assert torch.equal(first.q_proj.lora_A, second.q_proj.lora_A)
+        ends.append({n: p.detach().clone() for n, p in _adapters(model).items()})
+    assert not [n for n in ends[0] if not _bytes(ends[0][n], ends[1][n])]
 
 
 def test_which_memory_a_parameter_may_leave():

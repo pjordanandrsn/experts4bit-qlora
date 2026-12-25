@@ -6,19 +6,22 @@ projection. Autograd sees each as some ten operations. :class:`LoRADelta` makes 
 rows, in one node:
 
 - The three A matrices lie in one block of memory (each parameter is a view of its rows), so no forward has to join them first.
-  :func:`enable_one_node_lora` makes the block, and nothing else ever gives a parameter other memory. So whatever holds a parameter's own memory (a
-  state dict, a flat buffer) has to be made after that. A parameter that shares its memory already is left where it is, and where one has left the
-  block (a move, a cast, an assignment to ``.data``) each forward joins the three, as the graph does.
+  :func:`enable_one_node_lora` moves them there and :func:`disable_one_node_lora` out again, and nothing in between gives a parameter other memory. So
+  whatever holds a parameter's own memory (a state dict, a flat buffer) has to be made after either. Parameters that are rows of a larger buffer, or
+  share their memory with another parameter or another process, stay where they are. Without a block (so also in a copy of the model, or once a
+  parameter was moved, cast or assigned to) each forward joins the three, as the graph does.
 - Where every adapter tensor of the projection has a gradient already, the new ones are added to them in one call. Autograd adds them one by one.
 
-Outputs and gradients are byte-equal to the graph's on a CPU (``tests/test_one_node_lora.py``), but at rank 1 with a single position, where the last bits
-of a gradient can differ. No run has read time or bytes on a card.
+Outputs and gradients are byte-equal to the graph's on a CPU (``tests/test_one_node_lora.py``), with three exceptions. At rank 1 with a single position
+the last bits of a gradient can differ. So they can where a parameter has another use in the same loss (a penalty on the adapters), which cannot be seen
+from here: its parts are then added one after the other. And an A matrix written through ``.data`` between a forward and its backward is read as it is
+then; the graph reads the copy that it joined. No run has read time or bytes on a card.
 
 The addition is autograd's own in every case where it has more to do than add: a gradient that does not exist yet, ``torch.autograd.grad`` and
 ``backward(inputs=...)``, a parameter that no longer trains, hooks on a parameter, a process group (its reducer waits for autograd's own hooks),
-anomaly mode, another dtype or shape, and several forwards that wait for their backward at once: autograd sums what one backward brings before it adds
-that. It cannot be seen from here whether a parameter has another use in the same loss (its parts are then added one after the other, which can move
-the last bit), nor whether there are hooks on autograd's accumulator nodes. A forward under autocast runs as before.
+anomaly mode, another dtype or shape, forwards from more than one thread on a CPU, and several forwards that wait for their backward at once: autograd
+sums what one backward brings before it adds that. A graph that is held and never run backward (a loss kept for a log without ``detach``) counts as
+waiting: the gradients stay right, the one call is lost. Hooks on autograd's accumulator nodes are not seen. A forward under autocast runs as before.
 
 A second gradient (``create_graph=True``), forward-mode gradients, ``torch.func`` and ``torch.compile(fullgraph=True)`` do not work through the node, and
 a module that has it cannot be pickled whole. Memory: a layer held for its backward needs no joined copy of the three A matrices; in the backward the
@@ -29,6 +32,7 @@ fused: only there is a projection the one reader of its input, so that the order
 """
 from __future__ import annotations
 
+import collections
 import os
 import threading
 import types
@@ -57,8 +61,10 @@ def one_node_lora_requested() -> bool:
     raise ValueError(f"E4B_ONE_NODE_LORA must be 0 or 1, got {v!r}")
 
 
-#: several threads may run a backward at once. Autograd adds to a leaf under a lock too
+#: around every look at who waits, and every addition made here: another thread's first forward waits for one that is running (see ``_Block.threads``)
 _LOCK = threading.Lock()
+#: whether the backward that runs now keeps its graph. A torch without this name is taken to keep it: then a graph counts as waiting until it is gone
+_KEPT = getattr(torch._C._autograd, "_get_current_graph_task_keep_graph", lambda: True)
 
 
 def _plain_leaf(p, g) -> bool:
@@ -68,21 +74,21 @@ def _plain_leaf(p, g) -> bool:
             and not p._backward_hooks and not getattr(p, "_post_accumulate_grad_hooks", None))
 
 
-def _add_together(params, grads) -> bool:
+def _add_together(block, params, grads) -> bool:
     """Add each gradient to its parameter's in one call. False, with nothing done, where that is autograd's to do."""
     if not torch.autograd._is_checkpoint_valid():            # autograd.grad, or backward(inputs=...): the caller wants the gradients themselves
         return False
     if torch.is_anomaly_enabled() or (torch.distributed.is_available() and torch.distributed.is_initialized()):
         return False
     with _LOCK:
-        if not all(map(_plain_leaf, params, grads)):
+        if block.threads or not all(map(_plain_leaf, params, grads)):
             return False
         torch._foreach_add_([p.grad for p in params], list(grads))
     return True
 
 
 class _Turn:
-    """One forward of a projection until its backward begins, or until the graph is dropped. ``alone``: no other waited beside it when one of them ran."""
+    """One forward of a projection until its last backward begins, or until the graph is dropped. ``alone``: no other waited beside it when one of them ran."""
     __slots__ = ("alone", "__weakref__")
 
     def __init__(self):
@@ -105,7 +111,7 @@ class LoRADelta(torch.autograd.Function):
             d = scaling * d
         ctx.save_for_backward(x if kept_tensors.KEEPING else xa, h, *params)          # a kept layer makes the cast again, as kept_tensors.cast_linear
         ctx.rows, ctx.scaling, ctx.dtype, ctx.leaves = None if n == 1 else A, scaling, x.dtype, params
-        ctx.block, ctx.turn = block, block.waits()
+        ctx.block, ctx.turn = block, block.waits(on_cpu=x.device.type == "cpu")
         return base + d.view(base.shape).to(x.dtype)
 
     @staticmethod
@@ -142,7 +148,7 @@ class LoRADelta(torch.autograd.Function):
                 gx = back.mm(A).view(x.shape).to(ctx.dtype)
         mine = [i for i, new in enumerate(grads) if new is not None]
         if mine:
-            if ctx.turn.alone and _add_together([ctx.leaves[i] for i in mine], [grads[i] for i in mine]):
+            if ctx.turn.alone and _add_together(ctx.block, [ctx.leaves[i] for i in mine], [grads[i] for i in mine]):
                 ONE_NODE_LORA_STATS["added"] += 1
                 grads = [None] * (2 * n)
             else:
@@ -159,9 +165,10 @@ def _own_memory(p) -> bool:
 class _Block:
     """The A matrices of one projection's adapters in one piece of memory, and the forwards that wait for their backward."""
 
-    def __init__(self, As=()):
-        self.rows, self.waiting = None, weakref.WeakSet()
-        if len(As) > 1 and len({(p.shape, p.dtype, p.device) for p in As}) == 1 and all(map(_own_memory, As)):
+    def __init__(self, As=(), tied=()):
+        """``tied``: the addresses of memory that several parameters of the model share."""
+        self.rows, self.waiting, self.thread, self.threads = None, weakref.WeakSet(), None, False
+        if len(As) > 1 and not any(p.untyped_storage().data_ptr() in tied for p in As) and len({(p.shape, p.dtype, p.device) for p in As}) == 1 and all(map(_own_memory, As)):
             self.rows, r = torch.cat([p.detach() for p in As]), As[0].shape[0]
             for i, p in enumerate(As):
                 p.data = self.rows[i * r:(i + 1) * r]
@@ -186,18 +193,23 @@ class _Block:
         ONE_NODE_LORA_STATS["joined"] += 1
         return torch.cat([p.detach() for p in As])
 
-    def waits(self) -> _Turn:
-        turn = _Turn()
+    def waits(self, on_cpu) -> _Turn:
+        turn, me = _Turn(), threading.get_ident()
         with _LOCK:
             self.waiting.add(turn)
+            if on_cpu:                                         # there each thread runs its own backward. A card has one thread for all of them
+                self.threads = self.threads or self.thread not in (None, me)
+                self.thread = me
         return turn
 
     def begins(self, turn):
         """``turn``'s backward. Whatever else waits may belong to the same one, whose parts autograd sums before it adds them."""
         with _LOCK:
-            self.waiting.discard(turn)
             for other in self.waiting:
-                other.alone = turn.alone = False
+                if other is not turn:
+                    other.alone = turn.alone = False
+            if not _KEPT():                                    # a graph that is kept may run again, with others
+                self.waiting.discard(turn)
 
     def give_back(self, As):
         """Each parameter in memory of its own again."""
@@ -244,12 +256,13 @@ def _projections(attn):
 
 def enable_one_node_lora(model, verbose: bool = False) -> int:
     """Compute the attention adapters of ``model`` in one node a projection, where q/k/v are fused. Returns the attention modules that have it."""
-    n = 0
+    n, at = 0, collections.Counter(p.untyped_storage().data_ptr() for p in model.parameters() if p.layout == torch.strided)
+    tied = {where for where, times in at.items() if times > 1}
     for attn in model.modules():
         found = list(_projections(attn))
         for mod, forward, adapters in found:
             if "forward" not in mod.__dict__:
-                mod._e4b_one_node = _Block([a.lora_A for a in adapters])
+                mod._e4b_one_node = _Block([a.lora_A for a in adapters], tied)
                 mod.forward = types.MethodType(forward, mod)
         n += any(hasattr(mod, "_e4b_one_node") for mod, _, _ in found)
     ONE_NODE_LORA_STATS["installed"] = n
