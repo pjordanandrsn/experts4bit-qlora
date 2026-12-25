@@ -98,22 +98,54 @@ def test_kept_layers_train_fused_attention_on_a_card(tmp_path, monkeypatch):
     _check(tmp_path, monkeypatch, "cuda")
 
 
+def _logits(model, device):
+    ids = torch.randint(0, VOCAB, (2, 64), generator=torch.Generator().manual_seed(5)).to(device)
+    with torch.no_grad():
+        return model.eval()(input_ids=ids).logits.float()
+
+
 def _check_recipe(tmp_path, monkeypatch, device):
-    """Nothing set but ``attn_4bit``: the recipe enables the kernels itself, and that raised from 0.57.0 to 0.60.0."""
+    """Nothing set but ``attn_4bit``: the recipe enables the kernels itself, and that raised from 0.57.0 to 0.60.0. Then the adapter that one
+    step made is saved, verified and loaded into a fresh model."""
+    from test_recipe_attn_4bit import NESTED, SETUP, _save
+
+    from experts4bit_qlora.adapter_dir import verify_adapter_dir
+    from experts4bit_qlora.adapter_schema import quant_fingerprint
     from experts4bit_qlora.engines.train_qkv_fuse import FusedQKVLoRA
-    from experts4bit_qlora.recipe import QLoRASetup, prepare_qlora_training
+    from experts4bit_qlora.recipe import prepare_qlora_training
 
     for var in ("E4B_CKPT_OFFLOAD", "E4B_MOE_KEEP_LAYERS", "E4B_TRAIN_FUSE_QKV", "E4B_FUSED_RMSNORM", "E4B_FUSED_ROPE"):
         monkeypatch.delenv(var, raising=False)
-    _checkpoint(tmp_path)
-    prepared = prepare_qlora_training(str(tmp_path), QLoRASetup(attn_4bit=True), device=device)
-    model = prepared.model
-    assert prepared.report["attn_quant"] == {"form": "bnb4", "quant_type": "nf4", "blocksize": 64, "nested": True}
-    assert all(any(isinstance(m, FusedQKVLoRA) for m in layer.modules()) for layer in model.model.layers)
-    got, _ = _step(_nonzero_b(model), device)
+    base, saved = tmp_path / "model", tmp_path / "adapter"
+    saved.mkdir()
+    _checkpoint(base)
+
+    def prepared():
+        torch.manual_seed(1234)
+        out = prepare_qlora_training(str(base), SETUP, device=device)
+        assert out.report["attn_quant"] == NESTED
+        assert all(any(isinstance(m, FusedQKVLoRA) for m in layer.modules()) for layer in out.model.model.layers)
+        return out
+    trained = prepared()
+    got, _ = _step(_nonzero_b(trained.model), device)
     assert any("self_attn" in n for n in got) and any("experts" in n for n in got)
     bad = [n for n, g in got.items() if g is None or not torch.isfinite(g).all() or not g.any()]
     assert not bad, bad
+    torch.optim.SGD(trained.trainable, lr=1.0).step()
+    want = _logits(trained.model, device)
+    _save(trained, saved)
+
+    adapter, fresh = verify_adapter_dir(saved), prepared().model
+    assert adapter.tensors.keys() == got.keys()
+    without = (_logits(fresh, device) - want).norm() / want.norm()
+    with torch.no_grad():
+        for n, p in fresh.named_parameters():
+            if n in adapter.tensors:
+                p.copy_(adapter.tensors[n])
+    assert quant_fingerprint(fresh, "attention")["sha256"] == adapter.manifest["fingerprints"]["attention"]["sha256"]
+    loaded = (_logits(fresh, device) - want).norm() / want.norm()
+    print(f"\nlogits against the trained model's: {without:.2e} without the adapter, {loaded:.2e} with it loaded")
+    assert without > 10 * REL and loaded <= REL
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="the fused training kernels are CUDA-only")
