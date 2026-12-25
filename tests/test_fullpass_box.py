@@ -30,7 +30,7 @@ W = Path(os.environ["FAKE_W"]); name = Path(__file__).stem; arg = sys.argv[1:]; 
 home = W / "home"; caches = [str(p.relative_to(W)) for p in (home / ".triton", home / ".nv", home / ".cache/unsloth", home / ".cache/gnf4-native", W / "tmp/torchinductor_x") if p.exists()]
 with (W / "calls.jsonl").open("a") as f:
     f.write(json.dumps({"what": what, "argv": arg, "cwd": os.getcwd(), "caches": caches, "sampler": (W / "sampler").exists(), "now": time.monotonic(),
-                        "env": {k: v for k, v in os.environ.items() if k.startswith(("UNSLOTH", "HF_HUB", "OMP", "FULLPASS", "PYTHONPATH"))}}) + "\\n")
+                        "env": {k: v for k, v in os.environ.items() if k.startswith(("UNSLOTH", "HF_HUB", "OMP", "FULLPASS", "PYTHONPATH", "CUBLAS"))}}) + "\\n")
 plan = json.loads((W / "plan.json").read_text()).get(what, {})
 if name == "fullpass_train" and "--import-only" not in arg:
     for p in (home / ".triton/x", home / ".nv/x", home / ".cache/unsloth/x", home / ".cache/gnf4-native/x", W / "tmp/torchinductor_x/x"):
@@ -60,13 +60,16 @@ body_floor; body_run; echo "BODY rc=$? ok=$FETCH_OK_N failed=$FETCH_FAILED_N"; b
 '''
 
 
+PARTS = ("files", "set", "answer", "train", "read")
+
+
 class Run:
-    def __init__(self, tmp_path):
-        self.w = tmp_path / "w"
+    def __init__(self, tmp_path, box=None):
+        self.w, self.box = tmp_path / "w", box or BOX
         for d in ("logs", "tmp", "home", SNAP):
             (self.w / d).mkdir(parents=True)
         with tarfile.open(self.w / "fullpass_kit.tgz", "w:gz") as t:
-            for n in ("files", "set", "answer", "train", "read"):
+            for n in PARTS:
                 i = tarfile.TarInfo(f"bench/fullpass/fullpass_{n}.py")
                 i.size = len(PROGRAM)
                 t.addfile(i, io.BytesIO(PROGRAM.encode()))
@@ -79,7 +82,7 @@ class Run:
         (self.w / "plan.json").write_text(json.dumps(plan or {}))
         (self.w / "left").write_text(str(left))
         self.p = subprocess.run(["bash", "-c", HARNESS], capture_output=True, text=True, timeout=100,
-                                env={**os.environ, "FAKE_W": str(self.w), "FAKE_BOX": str(BOX), "FP_HOME": str(self.w / "home"), "TMPDIR": str(self.w / "tmp"),
+                                env={**os.environ, "FAKE_W": str(self.w), "FAKE_BOX": str(self.box), "FP_HOME": str(self.w / "home"), "TMPDIR": str(self.w / "tmp"),
                                      "FP_DATA_DIR": str(self.w / "data"), "FP_IDLE_S": "1", "PYTHONPYCACHEPREFIX": str(self.w / "bytecode"), **{k: str(v) for k, v in env.items()}})
         return self
 
@@ -129,7 +132,8 @@ def test_the_whole_run_goes_in_the_registered_order(run):
     for c in r.calls:
         if c["what"].startswith(("train", "answer", "set")):
             assert c["env"] == {"UNSLOTH_ENABLE_LOGGING": "1", "HF_HUB_OFFLINE": "1", "OMP_NUM_THREADS": "4", "PYTHONPATH": str(r.w / "fullpass-kit"),
-                                **({"FULLPASS_STARTED": c["env"].get("FULLPASS_STARTED")} if c["what"] in ("train e4b", "train unsloth") else {})}, c
+                                **({"FULLPASS_STARTED": c["env"].get("FULLPASS_STARTED")} if c["what"] in ("train e4b", "train unsloth") else {}),
+                                **({"CUBLAS_WORKSPACE_CONFIG": ":4096:8"} if c["what"] == "train e4b --gradients" else {})}, c
 
 
 @pytest.mark.parametrize("side", ["e4b", "unsloth"])
@@ -150,7 +154,7 @@ def test_the_gradients_are_looked_at_before_any_clock_and_leave_nothing_for_it(r
     r = run.go()
     for side in ("e4b", "unsloth"):
         c = r.call(f"train {side} --gradients")
-        assert c["argv"][1:] == ["--gradients", "--rows", str(r.w / "data/rows.json"), "--out", str(r.w / "fullpass")] and "FULLPASS_STARTED" not in c["env"] and not c["sampler"]
+        assert c["argv"][1:] == ["--gradients", "--out", str(r.w / "fullpass"), "--rows", str(r.w / "data/rows.json")] and "FULLPASS_STARTED" not in c["env"] and not c["sampler"]
         assert c["cwd"] == str((r.w / f"fullpass/cwd-gradients-{side}").resolve()) != r.call(f"train {side}")["cwd"]
     assert r.call("answer first")["caches"] and r.call("train e4b")["caches"] == []               # its kernels were compiled then, and none is left when the clock starts
 
@@ -298,12 +302,12 @@ def repo(tmp_path_factory):
     return d
 
 
-def drive(repo, tmp_path, **env):
+def drive(repo, tmp_path, *words, **env):
     base = {k: v for k, v in os.environ.items() if not k.startswith(("TC1_", "E4B_", "GNF4_"))}
     rent = {f"E4B_RENT_{k}": v for k, v in dict(SSH_HOST="fixture.invalid", SSH_PORT="22", SSH_OPTS="-o BatchMode=yes", RUN_DIR=str(tmp_path), RUN_ID="fp-5090-1", DEADLINE_EPOCH="1", INSTANCE_ID="1").items()}
     tmp = tmp_path / "tmp"
     tmp.mkdir(exist_ok=True)
-    return subprocess.run(["bash", str(repo / "bench/fullpass/fullpass_drive.sh")], capture_output=True, text=True, timeout=100, env={**base, **rent, "TMPDIR": str(tmp), "TC1_DRIVE_DRYRUN": "1", **env})
+    return subprocess.run(["bash", str(repo / "bench/fullpass/fullpass_drive.sh"), *words], capture_output=True, text=True, timeout=100, env={**base, **rent, "TMPDIR": str(tmp), "TC1_DRIVE_DRYRUN": "1", **env})
 
 
 def test_the_controller_stages_the_kit_and_names_the_body(repo, tmp_path):

@@ -24,6 +24,7 @@ import test_tc1_trainer_arm as arm_tests  # noqa: E402
 from test_tc1_trainer_arm import R  # noqa: E402, F401  (the arm, on a private copy that is set to CPU)
 
 from bench.fullpass import fullpass_train as F  # noqa: E402  (puts bench/common on the path)
+from bench.fullpass.fullpass_read import COMPARED  # noqa: E402
 
 import grad_gate  # noqa: E402
 from torch.utils import deterministic as deterministic_mode  # noqa: E402
@@ -231,7 +232,7 @@ def check(R, monkeypatch, tmp_path):  # noqa: F811
     monkeypatch.setitem(train_determinism.STATE, "enabled", False)
     monkeypatch.setattr(deterministic_mode, "fill_uninitialized_memory", True)
 
-    def go(framework, alter=None, steps=F.GRADIENT_STEPS, plain=to_plain, checkpoint=reentrant_checkpoint):
+    def go(framework, alter=None, steps=F.GRADIENT_STEPS, plain=to_plain, checkpoint=reentrant_checkpoint, loop=None):
         asked = {}
 
         def altered(model):
@@ -244,7 +245,7 @@ def check(R, monkeypatch, tmp_path):  # noqa: F811
         config = sys.modules["trl"].SFTConfig
         monkeypatch.setattr(sys.modules["trl"], "SFTConfig", lambda **kw: asked.update(kw) or config(**{k: v for k, v in kw.items() if k not in F.ASKED}))
         monkeypatch.setattr(sys.modules["trl"], "SFTTrainer", trl_like(sys.modules["trl"].SFTTrainer, asked))
-        return F.gradients(R, arm_tests.args_for(R, tmp_path, framework, steps=steps), arm_tests.loader(R, framework, altered), rows(steps * ACCUM * MICRO), out=tmp_path, plain=plain)
+        return F.gradients(R, arm_tests.args_for(R, tmp_path, framework, steps=steps), arm_tests.loader(R, framework, altered), rows(steps * ACCUM * MICRO), loop=loop, out=tmp_path, plain=plain)
     return go
 
 
@@ -294,6 +295,11 @@ def test_an_adapter_that_the_loss_does_not_reach_is_named(check, framework):
         assert got["against_plain"]["verdict"] == "DIFFER" and "against the plain loop: no gradient reaches the output of 5 modules, first 0.input_layernorm, 0.mlp.experts, 0.mlp.gate" in got["wrong"]
 
 
+def most(held, what):
+    """The largest distance of one sort, over all kinds of modules."""
+    return max(rows[0]["relative"] for by in held["furthest"].values() for w, rows in by.items() if w == what)
+
+
 def fast_path(how, layer=1):
     """The fast path of one layer's experts computes something else than the plain loop."""
     def alter(model):
@@ -307,7 +313,8 @@ def test_the_fast_path_is_held_against_the_plain_loop_module_by_module(check, tm
     got = check("e4b")
     held, record = got["against_plain"], json.loads((tmp_path / "grad_gate-e4b.json").read_text())
     assert held["verdict"] == "PASS" and held["why"] == [] and held["training"] is True and (held["modules"], held["calls"]) == (11, 4 * ACCUM + 7)
-    assert held["switched_off"] == 2 and held["still_replaced"] == 0 and held["worst_output"]["relative"] == held["worst_passed_down"]["relative"] == held["positions_lost"] == 0 and held["worst_joint"]["relative"] < 1e-6
+    assert held["switched_off"] == 2 and held["still_replaced"] == 0 and most(held, "output") == most(held, "passed_down") == most(held, "gradient") == held["positions_lost"] == 0 and most(held, "joint") < 1e-6
+    assert {k: list(v) for k, v in held["furthest"].items()} == {k: [w for w in ("output", "passed_down", "joint", "gradient") if w in whats] for k, whats in COMPARED.items()} and held["too_far"] == []
     assert held["fused_calls"] == {"rotary": 0, "q/k/v": 0, "norms": 0}                              # none of them runs on a CPU, and there is no card to ask it of
     assert grad_gate.verdict(record) == ("PASS", []) and record["same_bytes"] == record["expected"] == got["trained"]["A"] + got["trained"]["B"]           # the replay is the step itself, to the byte
     assert record["control"]["verdict"] == "PASS" and {k: record["tolerance"][k] for k in F.GATE} == F.GATE and record["slices"] == held["slices"] and record["commits"]["arm"] == dict.fromkeys(F.GATED, "c" * 40) and record["reference_zero"] == record["zero"] == 0
@@ -365,7 +372,7 @@ def test_a_wrong_gradient_between_two_modules_is_named(check, fault, where, chec
     """Every module is right on its own, and each layer below agrees with the wrong gradient it was given."""
     got = check("e4b", between(fault), checkpoint=checkpoint)
     [why] = got["wrong"]
-    assert why.startswith("against the plain loop: what the modules above passed down, against the gradient given to " + where) and got["against_plain"]["worst_joint"]["relative"] > 0.03
+    assert why.startswith("against the plain loop: what the modules above passed down, against the gradient given to " + where) and most(got["against_plain"], "joint") > 0.03
 
 
 @pytest.mark.parametrize("to,at", [("weights", "mlp.gate"), ("mlp.experts", "post_attention_layernorm"), ("mlp.gate", "post_attention_layernorm"), ("post_attention_layernorm", "self_attn"), ("self_attn", "input_layernorm")])
@@ -401,7 +408,7 @@ def test_a_recompute_that_reads_another_input_is_named(check, change, layer):
         at.checkpoint = lambda whole, x, **k: fault(real, whole, x, k)
     got = check("e4b", alter)
     held = got["against_plain"]
-    assert got["wrong"][0].startswith("against the plain loop: what the modules ") and held["worst_joint"]["relative"] > F.JOINT and held["worst_output"]["relative"] == held["worst_passed_down"]["relative"] == 0, got["wrong"]
+    assert got["wrong"][0].startswith("against the plain loop: what the modules ") and most(held, "joint") > F.BARS["sums"] and most(held, "output") == most(held, "passed_down") == 0, got["wrong"]
 
 
 @pytest.mark.parametrize("module", ["mlp.gate", "self_attn", "self_attn.q_proj"])
@@ -562,7 +569,7 @@ def test_the_receipt_holds_the_settings_the_process_was_started_with(R, monkeypa
 
 def test_rounding_inside_the_bar_passes(check):
     got = check("e4b", fast_path(rounded))
-    assert got["holds"] and 0.003 < got["against_plain"]["worst_output"]["relative"] < 0.005, got["wrong"]
+    assert got["holds"] and 0.003 < most(got["against_plain"], "output") < 0.005, got["wrong"]
 
 
 def test_a_check_that_did_not_leave_the_fast_path_shows_nothing(check):

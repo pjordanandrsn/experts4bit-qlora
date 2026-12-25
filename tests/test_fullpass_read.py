@@ -64,7 +64,8 @@ def gate_record(n=R.GATED_TENSORS, tolerance=R.GATE, commit=None, control=True, 
 
 def against_plain():
     return {"verdict": "PASS", "why": [], "training": True, "modules": 241, "calls": 529, "switched_off": 48, "still_replaced": 0, "positions_lost": 0, "fused_calls": {"rotary": 384, "q/k/v": 384, "norms": 1540},
-            "worst_output": {"relative": 0.0062}, "worst_passed_down": {"relative": 0.0073}, "worst_joint": {"relative": 0.0021}, "worst_gradient": gate_record()["worst"], "slices": gate_record()["slices"]}
+            "too_far": [], "furthest": {k: {w: [{"name": f"the {w} of one of {k}", "relative": 0.0021 if k == "sums" else 0.0073}] for w in R.COMPARED[k]} for k in R.BARS},
+            "worst_gradient": gate_record()["worst"], "slices": gate_record()["slices"]}
 
 
 class Box:
@@ -437,25 +438,28 @@ def test_no_time_is_read_when_the_fast_path_was_not_held_against_the_plain_loop(
     assert got["verdict"] == "NOT_READ" and len(got["why"]) == 1 and got["why"][0].startswith("e4b: its gradients against its plain loop: ") and why in got["why"][0], got["why"]
 
 
-GAPS = {"worst_output": "output", "worst_passed_down": "gradient that one passed down", "worst_joint": "sum between two modules"}
+GAPS = [(k, w) for k, whats in R.COMPARED.items() for w in whats]
 
 
-def test_a_sum_between_two_modules_has_a_bar_of_its_own(box):
-    box.change("gradients-e4b", lambda d: d["against_plain"]["worst_joint"].update(relative=0.0049))
-    assert box.read()["why"] == []
-    box.change("gradients-e4b", lambda d: d["against_plain"]["worst_joint"].update(relative=0.0051))
-    [why] = box.read()["why"]
-    assert "the worst sum between two modules" in why
+def test_each_kind_of_module_has_a_bar_of_its_own(box, monkeypatch):
+    monkeypatch.setattr(R, "BARS", dict(experts=0.031, attention=0.032, norms=0.033, router=0.034, sums=0.006))
+    for (kind, what) in GAPS:
+        for gap, words in ((R.BARS[kind], None), (R.BARS[kind] + 1e-4, f"{R.KINDS[kind]}: the largest distance is unread or above {R.BARS[kind]}")):
+            box.change("gradients-e4b", lambda d: d["against_plain"]["furthest"][kind][what][0].update(relative=gap))
+            assert [w.split("plain loop: ")[1] for w in box.read()["why"]] == ([words] if words else []), (kind, what)
+        box.change("gradients-e4b", lambda d: d["against_plain"]["furthest"][kind][what][0].update(relative=0.001))
 
 
-@pytest.mark.parametrize("key", GAPS)
-@pytest.mark.parametrize("gap", [None, 0.031, -0.01, float("nan"), "0.01", True])
-def test_no_time_is_read_when_what_a_module_gave_back_is_too_far_or_unread(box, key, gap):
+@pytest.mark.parametrize("kind,what", GAPS)
+@pytest.mark.parametrize("gap", [None, 0.031, -0.01, float("nan"), "0.01", True, "nothing"])
+def test_no_time_is_read_when_what_a_module_gave_back_is_too_far_or_unread(box, kind, what, gap):
     """Whatever the check's own verdict says."""
-    box.change("gradients-e4b", lambda d: d["against_plain"][key].update(relative=gap))
+    def edit(d):
+        by_what = d["against_plain"]["furthest"][kind]
+        by_what.pop(what) if gap == "nothing" else by_what[what][0].update(relative=gap)
+    box.change("gradients-e4b", edit)
     got = box.read()
-    [why] = got["why"]
-    assert got["verdict"] == "NOT_READ" and why.startswith("e4b: its gradients against its plain loop: the worst ") and GAPS[key] in why and why.endswith("is unread or too far away")
+    assert got["verdict"] == "NOT_READ" and got["why"] == [f"e4b: its gradients against its plain loop: {R.KINDS[kind]}: the largest distance is unread or above {R.BARS[kind]}"]
 
 
 def test_a_record_that_does_not_say_which_experts_it_compared_is_a_reason_and_no_crash(box):
@@ -466,10 +470,10 @@ def test_a_record_that_does_not_say_which_experts_it_compared_is_a_reason_and_no
 
 
 def test_a_gap_of_nothing_at_all_is_a_reading(box):
-    for key in GAPS:
-        box.change("gradients-e4b", lambda d: d["against_plain"][key].update(relative=0.0))
+    for kind, what in GAPS:
+        box.change("gradients-e4b", lambda d: d["against_plain"]["furthest"][kind][what][0].update(relative=0.0))
     got = box.read()
-    assert got["why"] == [] and "passed down to the layers below 0.0000" in got["gradients"]
+    assert got["why"] == [] and "the experts 0.0000 (0.03); attention 0.0000 (0.03)" in got["gradients"] and "the sums between modules 0.0000 (0.005)" in got["gradients"]
 
 
 @pytest.mark.parametrize("change", [dict(verdict="DIFFER"), dict(verdict="VOID"), dict(why=["the output of 3.self_attn is 0.2 away"]), dict(training=False), dict(modules=240), dict(calls=528), dict(switched_off=47), dict(still_replaced=1), dict(positions_lost=2),

@@ -103,7 +103,7 @@ Steps 6 and 7 are one process.
 - **And between the modules** lie the sums with the residual and, around each layer, its checkpoint, whose second run must read what the first one read. So in the first micro-batch what each module was given must be what the ones below gave back, added up, as far as the last norm, which runs once. The gradient that its output was given must be what the ones above passed down. **The bar for these sums is 0.005:** one is a single addition in bf16, which rounds a value by at most 1/256 (0.0039). Nothing between these modules changes the type.
 - **It must have been the fast path, and then not:** e4b's fused rotary, q/k/v and norms each count their calls. All three must have run at least once a layer and micro-batch in the first reading, and never in the second. By then no attention module, no part of one, no router and no norm may have a forward other than its class's own.
 - **The two plain readings must be the same bytes.** Their backward runs in e4b's deterministic mode, because summing on a card is otherwise not repeatable. The fast path is read before that mode is on. The check's process does have `CUBLAS_WORKSPACE_CONFIG=:4096:8` set from its start, which the timed one has not.
-- **Why not zero:** both paths compute in bf16 and add the same products in another order. **Why 0.03:** lane RLG compared an earlier release of the fused experts with the plain loop on this model, module by module, with e4b's other fused parts off. Its worst expert was 0.0159 apart on an RTX 5090 (`bench/rlg/receipts/rlg-5090-2`) and 0.0171 on an L40S (`rlg-l40s-2`), its worst gradient passed down 0.0073 and 0.0075. **For attention modules and norms the 0.03 is not measured.** The nearest is lane P129, where the fused q/k/v alone was 0.0067 apart in its output and 0.0106 in the gradient passed down, against the largest entry. A refusal here stops the box before anything is timed.
+- **Why not zero:** both paths compute in bf16 and add the same products in another order. **Why 0.03:** lane RLG compared an earlier release of the fused experts with the plain loop on this model, module by module, with e4b's other fused parts off. Its worst expert was 0.0159 apart on an RTX 5090 (`bench/rlg/receipts/rlg-5090-2`) and 0.0171 on an L40S (`rlg-l40s-2`), its worst gradient passed down 0.0073 and 0.0075. **For attention modules and norms the 0.03 is not measured,** so Amendment 1 has it read on a card first. The nearest is lane P129, where the fused q/k/v alone was 0.0067 apart in its output and 0.0106 in the gradient passed down, against the largest entry. A refusal here stops the box before anything is timed.
 - **Why module by module:** end to end, a rounding step can flip a choice of the router, and gradients then differ by whole experts. Even with the router's choices and weights held fixed, RLG's worst gradient of a layer's routing weights was 0.084 apart end to end on the RTX 5090, against 0.0069 for one module alone. In lane XN3 two groupings of the same sum were about 0.30 apart at the median tensor.
 - **The timed training must have taken that same step:** its receipt names the batch, the frozen start, the commits and the loss, and the reader holds them against the check's.
 - **Not seen by it:** a fault smaller than the bar, also where it is large in a small share of a sum, such as what one expert with few tokens passes down; one that appears only after the first step, or between modules, in a router or in a norm outside attention only after the first of the four micro-batches; one outside these modules (the first layer's input, the loss and its gradient at the last norm); one in the router's own code or in the frozen weights, which both paths share; and an expert that got no token in that step. The page gives the number of those.
@@ -180,3 +180,35 @@ Two adapters trained on an RTX 3060 are answered later by the same program and s
 - **The base weights are compared twice, by their digests.** If the 3060's training base differs from the base that answers for it on the later RTX 5090, that pair gets no quality reading. If this box's base differs from the later one, this box's untrained scores are not reused there.
 - **The untrained model answers one batch again:** the first 32 test items of the frozen chat batches, in one batch. On the raw prompt it is mostly wrong, so its scores could hardly change there.
 - **If more than 2 of the 32 change score, this box's untrained scores are not reused there either,** and that page says so. The number of changed texts is printed beside it. This catches a gross difference only: with 10% of all items really changed it would still pass about 37% of the time.
+
+## Amendment 1: a small box first reads what the gradient check's bars should be
+
+*Written before the check has run on any card.* Under *Order on the box* the bars are 0.03 for a module and 0.005 for a sum between two modules. For whole attention modules, norms and routers nobody has measured how far e4b's fast path is from its plain loop when nothing is wrong. A bar that is too tight stops the full pass for nothing, and one that is too loose lets a fault through. So one RTX 5090 runs the check alone, on the same model, before the full pass is filed (`fullpass_drive.sh bar`).
+
+It runs the full pass's own box script, up to the rows and then the check, in three processes:
+
+1. **Clean, step 1:** the full pass's own command, unchanged.
+2. **Clean, step 189:** the same check on the rows of the middle step, so that one lucky batch does not set a bar.
+3. **Planted:** step 1's rows again, with four faults in the fast path. They go in after the three training steps and come out before the plain loop runs.
+
+| kind | layer | planted fault |
+|---|---|---|
+| experts | 9 | in one adapter stack, one expert's gradient is 10% too large: of the experts that have one, the one of middle size |
+| attention | 19 | the gradient passed down is 10% too large, and the output is right |
+| norms | 29 | the output of the norm after attention is 10% too large, and with it the gradient passed down |
+| sums between modules | 39 | what the attention is given is 2% larger than what the norm below it gave back |
+
+**The rule for a bar.** Experts, attention, norms, routers and the sums between modules each get their own. It is 1.5 times the largest distance of that kind in the two clean processes, over outputs, gradients passed down and adapter gradients, rounded up to 0.001.
+
+- For a kind of module it is never under 0.03. If the rule gives more than 0.05, the check is not usable for that kind: the full pass then only prints the distance there, and says so.
+- For the sums it is never under 0.005 and not usable above 0.01. One addition in bf16 rounds by up to 0.0039, and a fault that adds up there is smaller than one inside a module.
+
+**Can the bars tell right from wrong?** Each planted fault must be read at its own place, at 1.5 times its kind's bar or more, and nothing else in that process may be beyond a bar. Otherwise the reading is `CANNOT_TELL`, and the full pass is not filed on these bars.
+
+**A finding that is no distance sets no bar.** A missing gradient, a position that is zero on one side alone, a fused part that did not run or a plain loop that does not repeat itself is a fault. The reading is then `NOT_READ`, and the fault is reported.
+
+**What it does not show.** It is a calibration: no speed, no quality and no comparison comes from it, and it is not a start of the full pass. It is one card and two batches. The packages are not compiled beforehand, which changes no value. e4b is at the commit in `fullpass_bar_pins.json`, before the release that the full pass will use. If that release computes something else, the full pass's own check has to show it.
+
+**Afterwards** the bars go into `fullpass_train.py` (`BARS`) by this rule, in an amendment of their own, before the full pass is filed. The check compares the 576 adapter tensors under one bound, the larger one of experts and attention, and then holds each of the two to its own.
+
+**Predictions.** B1: every bar comes out at its lowest value, 0.03 and 0.005. B2: all four planted faults are read as above.

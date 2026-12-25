@@ -23,7 +23,7 @@
   "command": "bash bench/fullpass/fullpass_drive.sh",
   "command_cwd": "e4b",
   "guards": [
-    {"repo": "e4b", "path": "bench/fullpass/fullpass_drive.sh", "pattern": "TC1_POS85_BODY=fullpass_box.sh"},
+    {"repo": "e4b", "path": "bench/fullpass/fullpass_drive.sh", "pattern": "BODY=fullpass_box.sh; PINNED=fullpass_pins.json"},
     {"repo": "e4b", "path": "bench/fullpass/fullpass_box.sh", "pattern": "body_floor(){"},
     {"repo": "e4b", "path": "bench/fullpass/fullpass_files.py", "pattern": "FLOOR = 100"},
     {"repo": "e4b", "path": "bench/fullpass/FULLPASS-PREREG.md", "pattern": "## What must hold"},

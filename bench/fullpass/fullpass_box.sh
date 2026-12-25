@@ -71,14 +71,21 @@ fp_train(){ local side=$1 later=$2 sampler rc began packages room
 fp_answer(){ local name=$1 cap=$2; shift 2
   fp $name $cap fullpass_answer.py "$@" --made "$FP_DATA_DIR/made.json" --tokenizer $FP_SNAP --adapters $FP/adapters --out $FP --deadline "$(fp_clock $(fp_left))"; }
 
-body_run(){ local side rc passes
+fp_stage(){
   fetch fullpass $FP_MODEL $FP_REV $FP_FETCH_S || { FETCH_FAILED_N=$((FETCH_FAILED_N + 1)); fp_stop "the model was not staged: ${FETCH_REASON:-}"; return 1; }
   FETCH_OK_N=$((FETCH_OK_N + 1))
-  fp_data || { fp_stop "the rows were not made as frozen"; return 1; }
+  fp_data || { fp_stop "the rows were not made as frozen"; return 1; }; }
+
+# fp_look NAME SIDE SECONDS PROGRAM [ARG ...]: a look at a side's first gradients, in a folder of its own. The box that reads the bars runs it too (fullpass_bar_box.sh)
+fp_look(){ local name=$1 side=$2 cap=$3; shift 3
+  mkdir -p $FP/cwd-$name
+  FP_CWD=$FP/cwd-$name FP_ENV=$([ $side = e4b ] && echo CUBLAS_WORKSPACE_CONFIG=:4096:8) fp $name $cap "$@" --rows "$FP_DATA_DIR/rows.json"; }
+
+body_run(){ local side rc passes
+  fp_stage || return 1
   fp_compile || { fp_stop "the packages were not compiled, or not within $FP_COMPILE_S s"; return 1; }
   for side in e4b unsloth; do                                       # before anything is timed, and before anything is paid for that a wrong gradient would waste
-    mkdir -p $FP/cwd-gradients-$side
-    FP_CWD=$FP/cwd-gradients-$side FP_ENV=$([ $side = e4b ] && echo CUBLAS_WORKSPACE_CONFIG=:4096:8) fp gradients-$side $FP_GRAD_S fullpass_train.py $side --gradients --rows "$FP_DATA_DIR/rows.json" --out $FP || { fp_stop "the first gradients of $side do not hold"; return 1; }
+    fp_look gradients-$side $side $FP_GRAD_S fullpass_train.py $side --gradients --out $FP || { fp_stop "the first gradients of $side do not hold"; return 1; }
   done
   fp_answer first $FP_FIRST_S first --rest $(( 2 * FP_ONE_S + FP_LATER_S )); rc=$?
   [ $rc = 0 ] || { [ $rc = 3 ] && fp_stop "the rest does not fit the time left" || fp_stop "the first batch gave no speed"; return 1; }

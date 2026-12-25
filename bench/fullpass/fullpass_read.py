@@ -25,7 +25,7 @@ if str(ROOT) not in sys.path:
 from bench.common import grad_gate  # noqa: E402
 from bench.fullpass import fullpass_set as F  # noqa: E402
 from bench.fullpass.fullpass_answer import LOADER_ROWS, SMALL, loader_rule  # noqa: E402
-from bench.fullpass.fullpass_train import GATE, GATED, GRADIENT_STEPS, JOINT, rotary_why  # noqa: E402
+from bench.fullpass.fullpass_train import BARS, GATE, GATED, GRADIENT_STEPS, rotary_why  # noqa: E402
 from bench.tc1 import pos85  # noqa: E402
 
 PINS = Path(__file__).with_name("fullpass_pins.json")
@@ -364,29 +364,42 @@ def state_words(r):
             ("forwards done again", str(P._as_dict(r.get("given")).get("again")))]
 
 
-GAPS = {"worst_output": ("output of a module", GATE["relative"]), "worst_passed_down": ("gradient that one passed down to the layers below", GATE["relative"]),
-        "worst_joint": ("sum between two modules, of what one was given against what the others gave back", JOINT)}
+#: what the check compares: in every kind of module its output and what it passed down, and in the two with adapters their gradients too
+COMPARED = {"experts": ("output", "passed_down", "gradient"), "attention": ("output", "passed_down", "gradient"), "norms": ("output", "passed_down"), "router": ("output", "passed_down"), "sums": ("joint",)}
+KINDS = {"experts": "the experts", "attention": "attention", "norms": "the norms", "router": "the routers", "sums": "the sums between modules"}
 
 
-def gap(held, key):
-    return P._num(P._as_dict(held.get(key)).get("relative"), positive=False)
+def gap(held, kind, what, i=0):
+    """The check's largest distance for one kind of module, or its next one."""
+    rows = P._as_dict(P._as_dict(held.get("furthest")).get(kind)).get(what)
+    return P._num(P._as_dict(rows[i]).get("relative"), positive=False) if isinstance(rows, list) and len(rows) > i else None
 
 
-def held_why(held):
+def largest(held, kind):
+    """The largest distance of one kind of module over all that was compared. None when one of them is unread."""
+    gaps = [gap(held, kind, what) for what in COMPARED[kind]]
+    return None if any(g is None or g < 0 for g in gaps) else max(gaps)
+
+
+def shown_why(held, want):
     """Why the check's own receipt does not show e4b's fast path held against its plain loop, whole."""
-    off = [f"{k} is {held.get(k)!r}" for k, v in WHOLE.items() if held.get(k) != v]
-    off += [f"the worst {what} is unread or too far away" for k, (what, bar) in GAPS.items() if (g := gap(held, k)) is None or not 0 <= g <= bar]
+    off = [f"{k} is {held.get(k)!r}" for k, v in want.items() if held.get(k) != v]
     fused = P._as_dict(held.get("fused_calls"))
     off += [f"e4b's fused {k} did not run once a layer and micro-batch, or that is unread" for k in ("rotary", "q/k/v", "norms") if type(fused.get(k)) is not int or fused[k] < 48 * 4]
     return off if held else ["no receipt of its modules"]
 
 
+def held_why(held):
+    far = [f"{KINDS[k]}: the largest distance is unread or above {bar}" for k, bar in BARS.items() if (g := largest(held, k)) is None or not g <= bar]
+    return shown_why(held, WHOLE) + (far if held else [])
+
+
 def gradient_words(record, first):
     """What the gradient check read, and what it did not test."""
     held, slices = P._as_dict(first.get("against_plain")), P._as_dict(record.get("slices"))
-    worst, untested, whole = P._num(P._as_dict(record.get("worst")).get("relative"), positive=False) or 0, *(slices.get(k) for k in ("not_exercised", "compared"))
-    return (f"e4b's first step was held against its own plain loop, one module at a time: the worst gradient, of one expert's or one attention module's adapter, was {worst:.4f} of its size away; "
-            + "; ".join(f"the worst {what} {gap(held, k):.4f}" for k, (what, _) in GAPS.items())
+    untested, whole = (slices.get(k) for k in ("not_exercised", "compared"))
+    return ("e4b's first step was held against its own plain loop, one module at a time. The largest distance, as a share of the plain value's size, and its bar: "
+            + "; ".join(f"{KINDS[k]} {largest(held, k):.4f} ({bar})" for k, bar in BARS.items())
             + (f". {untested:,} of the {whole:,} adapter matrices of single experts got no token in that step and were not tested. " if type(untested) is int and type(whole) is int else ". How many experts got no token in that step is unread. ")
             + "Unsloth's gradients were checked to be there, finite and not all zero, and not compared with anything.")
 

@@ -47,10 +47,12 @@ ASKED = {"packing": False,                                 # its default packs r
          "router_aux_loss_coef": 0.0,                      # TRL adds the router's load-balancing loss to a mixture of experts by default; e4b's loop has none
          "save_strategy": "no"}                            # its default also writes a checkpoint with the optimizer's state at the last step, inside the clock
 GRADIENT_STEPS = 3                                         # the adapters' B halves start at zero and the first learning rate is zero, so an A half has no gradient before step 3
-#: bench/common/grad_gate.py's bound on ||fast - plain|| / ||plain|| of each expert's own adapter gradient. Between two paths that round alike there would be none
-GATE = {"relative": 0.03, "registered": "bench/fullpass/FULLPASS-PREREG.md",
+#: how far e4b's fast path may be from its plain loop, ||fast - plain|| / ||plain||, by the kind of module. A sum between two modules is one addition in
+#: bf16, which rounds a value by 1/256 at most. fullpass_bar.py reads what these should be
+BARS = {"experts": 0.03, "attention": 0.03, "norms": 0.03, "router": 0.03, "sums": 0.005}
+#: bench/common/grad_gate.py's bound on each expert's own adapter gradient. Between two paths that round alike there would be none
+GATE = {"relative": max(BARS["experts"], BARS["attention"]), "registered": "bench/fullpass/FULLPASS-PREREG.md",
         "reason": "both paths compute the experts in bf16 and add the same products in another order; between them lane RLG's worst expert was 0.0171 apart on this model, one module at a time"}
-JOINT = 0.005                                              # of a sum between two modules. It is one addition in bf16, which rounds a value by 1/256 at most
 GATED = ("experts4bit-qlora", "grouped-nf4-gemm")
 RECIPE = ("lr", "weight_decay", "optim", "lr_schedule", "warmup_steps", "steps", "micro_batch", "accum", "seq", "r", "alpha", "seed", "lora_init", "adapter_dtype", "autocast")
 
@@ -517,9 +519,34 @@ class Tape:
         return found
 
 
-def worst(gaps):
-    """The largest gap and its module. A NaN is the worst there is."""
-    return max(gaps, key=lambda g: (g[0] != g[0], g[0]), default=(math.nan, "no module"))
+def kind(name):
+    return next((k for part, k in (("mlp.experts", "experts"), ("self_attn", "attention"), ("mlp.gate", "router")) if part in name), "norms")
+
+
+def worst(gaps, bar=lambda name: 1.0):
+    """The largest gap, as a share of its module's bar, and that module. A NaN is the worst there is."""
+    return max(gaps, key=lambda g: (g[0] != g[0], g[0] / bar(g[1])), default=(math.nan, "no module"))
+
+
+def by_expert(new, ref, name):
+    """``apart`` for one adapter. A stack holds one for each expert, and the worst of them counts, by its number."""
+    if new is None or ref is None or ref.dim() < 3:
+        return apart(new, ref), name
+    return worst([(apart(n, r), f"{name}[{i}]") for i, (n, r) in enumerate(zip(new, ref, strict=True))])
+
+
+def furthest(gaps, most=3):
+    """The largest gaps by kind of module and by what was compared, each module once."""
+    found = {}
+    for what, pairs in gaps.items():
+        once = {}
+        for g in pairs:
+            once[g[1]] = worst([g, once.get(g[1], (-1.0, g[1]))])
+        for gap, name in sorted(once.values(), key=lambda g: (g[0] != g[0], g[0]), reverse=True):
+            into = found.setdefault("sums" if what == "joint" else kind(name), {}).setdefault(what, [])
+            if len(into) < most:
+                into.append({"name": name, "relative": gap if math.isfinite(gap) else None})
+    return found
 
 
 def first_step(A, a, rows, x):
@@ -575,11 +602,17 @@ def against_plain(A, a, model, rows, x, out, plain, gate):
     record = gate.compare(ref, new, GATE, control=control)
     gate.write(record, str(Path(out) / "grad_gate-e4b.json"))
     says, why = gate.verdict(record)
-    for key, what, gaps, bar in (("worst_output", "the output of ", tape.outputs, GATE["relative"]), ("worst_passed_down", "the gradient passed down by ", tape.inputs, GATE["relative"]), ("worst_joint", "", tape.joints(len(layers)), JOINT)):
-        gap, where = worst(gaps)
-        said[key] = {"name": where, "relative": gap if math.isfinite(gap) else None}
-        if not gap <= bar:
-            why = [*why, f"{what}{where} is {gap:.3g} away"]
+    far, gaps = [w for w in why if w.endswith(" gradients different")], {"output": tape.outputs, "passed_down": tape.inputs, "joint": tape.joints(len(layers)),
+                                                                          "gradient": [by_expert(new["grads"][n], g, n) for n, g in ref["grads"].items()]}
+    said["furthest"] = furthest(gaps)
+    for what, words in (("output", "the output of "), ("passed_down", "the gradient passed down by "), ("joint", ""), ("gradient", "the gradient of ")):
+        def bar(name, what=what):
+            return BARS["sums" if what == "joint" else kind(name)]
+        gap, where = worst(gaps[what], bar)
+        if not gap <= bar(where) and (what != "gradient" or gap <= GATE["relative"]):                    # beyond that the gate itself names it
+            far.append(f"{words}{where} is {gap:.3g} away")
+    why = [*(w for w in why if w not in far), *far]
+    said["too_far"] = far                                      # of ``why``, the distances alone. Anything else is a fault at any bar
     said["positions_lost"] = sum(n for n, _ in tape.gone)
     why = [*why, *(f"{n} positions of {what} are zero on one side alone" for n, what in sorted(tape.gone, reverse=True)[:3]), *(f"e4b's fused {k} still ran in the plain loop" for k in still),
            *([f"{len(own)} modules do not run their class's own forward in the plain loop, first {', '.join(own[:3])}"] if own else []),
@@ -721,6 +754,28 @@ def options(A, framework, *, model, revision, out, steps, micro, accum):
         "--out", str(out), "--adapter-dir", str(Path(out) / "adapters"), "--tokens", "none", *side])
 
 
+def set_up(framework, rows, out, steps=None):
+    """In a process on a card: the trainer arm, its options, its loader and the frozen rows."""
+    import tc1_trainer_arm as A
+
+    from bench.fullpass import fullpass_set as F
+    doc = json.loads((Path(__file__).parent / "fullpass_set.json").read_text())
+    rows = read_rows(rows, doc)
+    a = options(A, framework, model=doc["model"]["id"], revision=doc["model"]["revision"], out=out, steps=steps or doc["updates"]["steps"], micro=F.MICRO, accum=F.ACCUM)
+    require(A.torch.cuda.is_available(), "no CUDA device")
+    return A, a, A.T.load_e4b if framework == "e4b" else A.T.load_unsloth, rows
+
+
+def look(framework, rows, out, step=1, **how):
+    """The look at the first gradients, on the rows of ``step`` and the two after it. Leaves its receipt in ``out`` and says whether they hold."""
+    A, a, model_of, rows = set_up(framework, rows, out, GRADIENT_STEPS)
+    each = int(a.accum) * int(a.micro_batch)
+    got = gradients(A, a, model_of, rows[(step - 1) * each:(step - 1 + GRADIENT_STEPS) * each], out=out, **how)
+    A.T.write_json(str(Path(out) / f"gradients-{framework}.json"), got)
+    print(f"{framework}: gradients of {got['steps']} steps {'hold' if got['holds'] else 'DO NOT HOLD: ' + '; '.join(got['wrong'])}", flush=True)
+    return got["holds"]
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("framework", choices=("e4b", "unsloth"))
@@ -735,21 +790,11 @@ def main(argv=None):
             importlib.import_module(name)
         return
     require(o.rows and o.out, "a training needs --rows and --out")
-    clock = None if o.gradients else Clock(float(os.environ[STARTED]))
-    knobs = {k: v for k, v in os.environ.items() if k.startswith("UNSLOTH_")}                                # as it was started: Unsloth sets more of its own when it is imported
-    import tc1_trainer_arm as A
-
-    from bench.fullpass import fullpass_set as F
-    doc = json.loads((Path(__file__).parent / "fullpass_set.json").read_text())
-    rows = read_rows(o.rows, doc)
-    a = options(A, o.framework, model=doc["model"]["id"], revision=doc["model"]["revision"], out=o.out, steps=GRADIENT_STEPS if o.gradients else doc["updates"]["steps"], micro=F.MICRO, accum=F.ACCUM)
-    require(A.torch.cuda.is_available(), "no CUDA device")
-    model_of = A.T.load_e4b if o.framework == "e4b" else A.T.load_unsloth
     if o.gradients:
-        got = gradients(A, a, model_of, rows[:GRADIENT_STEPS * F.ACCUM * F.MICRO], out=o.out)
-        A.T.write_json(str(Path(o.out) / f"gradients-{o.framework}.json"), got)
-        print(f"{o.framework}: gradients of {got['steps']} steps {'hold' if got['holds'] else 'DO NOT HOLD: ' + '; '.join(got['wrong'])}", flush=True)
-        return 0 if got["holds"] else 1
+        return 0 if look(o.framework, o.rows, o.out) else 1
+    clock = Clock(float(os.environ[STARTED]))
+    knobs = {k: v for k, v in os.environ.items() if k.startswith("UNSLOTH_")}                                # as it was started: Unsloth sets more of its own when it is imported
+    A, a, model_of, rows = set_up(o.framework, o.rows, o.out)
     cell = run(A, a, model_of, rows, clock)
     A.T.write_json(str(Path(o.out) / f"train-{o.framework}.json"), {**cell, "env": {**A.environment(a), "unsloth_env": knobs}})
     print(f"{o.framework}: {cell['clock']['seconds']:.1f} s to the saved adapter, {len(cell['given']['wrong'])} wrong forwards, base {cell['base']['digest'][:12]}", flush=True)
