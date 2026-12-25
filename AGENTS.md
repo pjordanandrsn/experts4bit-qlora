@@ -208,6 +208,17 @@ host-bound: absolutes do not travel between hosts, ratios do.
   refuses new lines that name them (its `#added-only` rules, also applied to
   commit messages and the pull request's title and body); lines already merged
   keep theirs. Append `guard-allow` to a line only for a deliberate mention.
+- No claim of faster training without a gradient check. A lane registered from
+  2026-12-25 on runs `bench/common/grad_gate.py` once per timed arm, outside the
+  timed window: one step from the same start, batch and objective as a reference
+  arm, every installed adapter's gradient compared, the same bytes unless the
+  registration gives a tolerance and its reason. Its reducer reads a speed
+  through `speed_reading`, which is VOID without a record that passes, and its
+  claim row lists the `grad_gate*.json` in `evidence`.
+  `scripts/check_gradient_records.py` refuses a training row without one. The
+  exceptions: rows measured before that date stay as they are, and an entry in
+  `docs/claims-without-gradient-record.json` says that a row is not a training
+  speed, or that its lane was registered before the rule, naming the file.
 - A task pull request never moves a gate, a threshold, the `[fast]` floor or a
   registered claim. If the task needs one, stop and say so on the issue.
 - Sections 2–9 bind every contributor equally: structure not names, counts or

@@ -1,0 +1,7 @@
+[22:49:30] install
+[22:51:30] fetch
+[23:21:30] default {"name": "default", "rc": 0, "seconds": 1097.8, "idle_mib": 0, "device_mib": 11255, "device_samples": 1098, "host": {"Me, 5170s left
+[23:38:39] long {"name": "long", "rc": 0, "seconds": 1028.5, "idle_mib": 0, "device_mib": 11745, "device_samples": 1012, "host": {"MemAv, 4141s left
+[23:47:40] long_auto {"name": "long_auto", "rc": 0, "seconds": 540.6, "idle_mib": 0, "device_mib": 11727, "device_samples": 541, "host": {"Me, 3600s left
+[00:10:55] stock {"name": "stock", "rc": 0, "seconds": 1395.1, "idle_mib": 0, "device_mib": 11561, "device_samples": 1395, "host": {"MemA, 2205s left
+[00:10:55] VERDICT READ default=FITS long=FITS long_auto=DOES_NOT_FIT stock=FITS

@@ -1,0 +1,1956 @@
+{
+ "layer": 8,
+ "fit_tokens": 12288,
+ "held_tokens": 4096,
+ "error": "squared distance of the layer's output to the live adapter's, over the live output's square",
+ "strengths": [
+  {
+   "strength": 1.0,
+   "change_left_out": 0.010394364040495721,
+   "downs_change_left_out": 0.005576910461000074,
+   "arms": [
+    {
+     "rotation": "none",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "4-bit product",
+     "error": 0.015921649355303356,
+     "kept": 0.7388858171431671
+    },
+    {
+     "rotation": "none",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "exact product",
+     "error": 0.0030819400559740353,
+     "kept": 0.7388858171431671
+    },
+    {
+     "rotation": "none",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "whole expert",
+     "error": 0.030614651671579285,
+     "kept": 0.7388858171431671
+    },
+    {
+     "rotation": "none",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "4-bit product",
+     "error": 0.012659134213857786,
+     "kept": null
+    },
+    {
+     "rotation": "none",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "exact product",
+     "error": 0.0,
+     "kept": null
+    },
+    {
+     "rotation": "none",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "whole expert",
+     "error": 0.024403605376024012,
+     "kept": null
+    },
+    {
+     "rotation": "none",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "4-bit product",
+     "error": 0.019578802048281076,
+     "kept": 1.002253617101118
+    },
+    {
+     "rotation": "none",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "exact product",
+     "error": 0.006803556782934979,
+     "kept": 1.002253617101118
+    },
+    {
+     "rotation": "none",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "whole expert",
+     "error": 0.03447496265043845,
+     "kept": 1.002253617101118
+    },
+    {
+     "rotation": "none",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "4-bit product",
+     "error": 0.01915868482512005,
+     "kept": null
+    },
+    {
+     "rotation": "none",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "exact product",
+     "error": 0.006390303826387303,
+     "kept": null
+    },
+    {
+     "rotation": "none",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "whole expert",
+     "error": 0.031345206632078744,
+     "kept": null
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "4-bit product",
+     "error": 0.009997459027123866,
+     "kept": 0.9956017609134986
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "exact product",
+     "error": 0.005441767788551565,
+     "kept": 0.9956017609134986
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "whole expert",
+     "error": 0.025155783583905144,
+     "kept": 0.9956017609134986
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "4-bit product",
+     "error": 0.009944646879558459,
+     "kept": null
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "exact product",
+     "error": 0.00536867119462091,
+     "kept": null
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "whole expert",
+     "error": 0.02282260913348686,
+     "kept": null
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "4-bit product",
+     "error": 0.011001388260096341,
+     "kept": 0.9997879174358657
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "exact product",
+     "error": 0.006441428023103465,
+     "kept": 0.9997879174358657
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "whole expert",
+     "error": 0.02626594211169904,
+     "kept": 0.9997879174358657
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "4-bit product",
+     "error": 0.010927920051451021,
+     "kept": null
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "exact product",
+     "error": 0.0064128571846146015,
+     "kept": null
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "whole expert",
+     "error": 0.023276145897269285,
+     "kept": null
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "4-bit product",
+     "error": 0.009927684795956803,
+     "kept": 0.9953172474215942
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "exact product",
+     "error": 0.005546824676533841,
+     "kept": 0.9953172474215942
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "whole expert",
+     "error": 0.02535014640753998,
+     "kept": 0.9953172474215942
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "4-bit product",
+     "error": 0.009927439730341448,
+     "kept": null
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "exact product",
+     "error": 0.005577765834857819,
+     "kept": null
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "whole expert",
+     "error": 0.022508883323158778,
+     "kept": null
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "4-bit product",
+     "error": 0.010694192050490317,
+     "kept": 1.0000085540168773
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "exact product",
+     "error": 0.006392979285823759,
+     "kept": 1.0000085540168773
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "whole expert",
+     "error": 0.025266458450545228,
+     "kept": 1.0000085540168773
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "4-bit product",
+     "error": 0.01066325069832612,
+     "kept": null
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "exact product",
+     "error": 0.006301794493001291,
+     "kept": null
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "whole expert",
+     "error": 0.022647202134998,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "4-bit product",
+     "error": 0.009318200234869359,
+     "kept": 0.9950036859433871
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "exact product",
+     "error": 0.005495865082282097,
+     "kept": 0.9950036859433871
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "whole expert",
+     "error": 0.023879968476724838,
+     "kept": 0.9950036859433871
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "4-bit product",
+     "error": 0.009248064317583092,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "exact product",
+     "error": 0.005448054869209844,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "whole expert",
+     "error": 0.021234206694599075,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "4-bit product",
+     "error": 0.01038556645030166,
+     "kept": 0.9997915967945789
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "exact product",
+     "error": 0.006446303219422257,
+     "kept": 0.9997915967945789
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "whole expert",
+     "error": 0.02469080359454518,
+     "kept": 0.9997915967945789
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "4-bit product",
+     "error": 0.01038070729313865,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "exact product",
+     "error": 0.006412906188464094,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "whole expert",
+     "error": 0.02146304799860296,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "4-bit product",
+     "error": 0.009341736896667929,
+     "kept": 0.995412212012923
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "exact product",
+     "error": 0.005599736076743664,
+     "kept": 0.995412212012923
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "whole expert",
+     "error": 0.0242258571120082,
+     "kept": 0.995412212012923
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "4-bit product",
+     "error": 0.009217217226007173,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "exact product",
+     "error": 0.005368473796570512,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "whole expert",
+     "error": 0.020678461145786493,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "4-bit product",
+     "error": 0.010497061343646122,
+     "kept": 0.9998698453751984
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "exact product",
+     "error": 0.006536425054295161,
+     "kept": 0.9998698453751984
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "whole expert",
+     "error": 0.024309179643034598,
+     "kept": 0.9998698453751984
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "4-bit product",
+     "error": 0.010331886751135319,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "exact product",
+     "error": 0.006410379169583708,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "whole expert",
+     "error": 0.02149998891937686,
+     "kept": null
+    }
+   ]
+  },
+  {
+   "strength": 0.5,
+   "change_left_out": 0.0026215400691639665,
+   "downs_change_left_out": 0.0014235638315477025,
+   "arms": [
+    {
+     "rotation": "none",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "4-bit product",
+     "error": 0.014020234408429727,
+     "kept": 0.20095177225892716
+    },
+    {
+     "rotation": "none",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "exact product",
+     "error": 0.0013775608477640067,
+     "kept": 0.20095177225892716
+    },
+    {
+     "rotation": "none",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "whole expert",
+     "error": 0.027044532083372163,
+     "kept": 0.20095177225892716
+    },
+    {
+     "rotation": "none",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "4-bit product",
+     "error": 0.012486208106029796,
+     "kept": null
+    },
+    {
+     "rotation": "none",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "exact product",
+     "error": 0.0,
+     "kept": null
+    },
+    {
+     "rotation": "none",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "whole expert",
+     "error": 0.023721499875664884,
+     "kept": null
+    },
+    {
+     "rotation": "none",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "4-bit product",
+     "error": 0.019083251104182825,
+     "kept": 1.0260121222978427
+    },
+    {
+     "rotation": "none",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "exact product",
+     "error": 0.006482632913383645,
+     "kept": 1.0260121222978427
+    },
+    {
+     "rotation": "none",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "whole expert",
+     "error": 0.03225214894182693,
+     "kept": 1.0260121222978427
+    },
+    {
+     "rotation": "none",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "4-bit product",
+     "error": 0.01898886123910868,
+     "kept": null
+    },
+    {
+     "rotation": "none",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "exact product",
+     "error": 0.006373046396991927,
+     "kept": null
+    },
+    {
+     "rotation": "none",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "whole expert",
+     "error": 0.03056759697432983,
+     "kept": null
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "4-bit product",
+     "error": 0.010947026981854475,
+     "kept": 0.9953628684456927
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "exact product",
+     "error": 0.00556677237904058,
+     "kept": 0.9953628684456927
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "whole expert",
+     "error": 0.026554756038307373,
+     "kept": 0.9953628684456927
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "4-bit product",
+     "error": 0.010524972610514252,
+     "kept": null
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "exact product",
+     "error": 0.005376833968448867,
+     "kept": null
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "whole expert",
+     "error": 0.02481850039225172,
+     "kept": null
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "4-bit product",
+     "error": 0.010956135942973129,
+     "kept": 0.9999945009359528
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "exact product",
+     "error": 0.006428134533597653,
+     "kept": 0.9999945009359528
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "whole expert",
+     "error": 0.025508165352616432,
+     "kept": 0.9999945009359528
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "4-bit product",
+     "error": 0.011315368475074574,
+     "kept": null
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "exact product",
+     "error": 0.006463974343042914,
+     "kept": null
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "whole expert",
+     "error": 0.02515632756659728,
+     "kept": null
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "4-bit product",
+     "error": 0.009620650541191976,
+     "kept": 0.9952603945238631
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "exact product",
+     "error": 0.0053583132803678175,
+     "kept": 0.9952603945238631
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "whole expert",
+     "error": 0.023108117195926887,
+     "kept": 0.9952603945238631
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "4-bit product",
+     "error": 0.009683938709270928,
+     "kept": null
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "exact product",
+     "error": 0.00539169321577597,
+     "kept": null
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "whole expert",
+     "error": 0.02210149773452349,
+     "kept": null
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "4-bit product",
+     "error": 0.010637366447775397,
+     "kept": 1.000168402317564
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "exact product",
+     "error": 0.006368924410568813,
+     "kept": 1.000168402317564
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "whole expert",
+     "error": 0.02410442388066578,
+     "kept": 1.000168402317564
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "4-bit product",
+     "error": 0.010662484199617543,
+     "kept": null
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "exact product",
+     "error": 0.006351687680855887,
+     "kept": null
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "whole expert",
+     "error": 0.02306775451247078,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "4-bit product",
+     "error": 0.009151164032932181,
+     "kept": 0.9955575509550089
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "exact product",
+     "error": 0.005510005556799397,
+     "kept": 0.9955575509550089
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "whole expert",
+     "error": 0.02212779145766723,
+     "kept": 0.9955575509550089
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "4-bit product",
+     "error": 0.009164847444873952,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "exact product",
+     "error": 0.005388833717170631,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "whole expert",
+     "error": 0.020329096947220193,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "4-bit product",
+     "error": 0.010311825665610442,
+     "kept": 1.0002433741368797
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "exact product",
+     "error": 0.00638980017762248,
+     "kept": 1.0002433741368797
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "whole expert",
+     "error": 0.022516052310531807,
+     "kept": 1.0002433741368797
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "4-bit product",
+     "error": 0.010336126570494673,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "exact product",
+     "error": 0.006411259283138125,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "whole expert",
+     "error": 0.02109114031422388,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "4-bit product",
+     "error": 0.009230956827679986,
+     "kept": 0.99532989628502
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "exact product",
+     "error": 0.0053815429683232285,
+     "kept": 0.99532989628502
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "whole expert",
+     "error": 0.02135257168271315,
+     "kept": 0.99532989628502
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "4-bit product",
+     "error": 0.009180913702078108,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "exact product",
+     "error": 0.005385084739766961,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "whole expert",
+     "error": 0.020327600466925853,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "4-bit product",
+     "error": 0.010349228688086813,
+     "kept": 0.9998095125825791
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "exact product",
+     "error": 0.006438120249356414,
+     "kept": 0.9998095125825791
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "whole expert",
+     "error": 0.02258973611366244,
+     "kept": 0.9998095125825791
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "4-bit product",
+     "error": 0.01024366084827572,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "exact product",
+     "error": 0.00638335589652832,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "whole expert",
+     "error": 0.02132254271495088,
+     "kept": null
+    }
+   ]
+  },
+  {
+   "strength": 0.25,
+   "change_left_out": 0.0006572891320643434,
+   "downs_change_left_out": 0.0003590158006449681,
+   "arms": [
+    {
+     "rotation": "none",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "4-bit product",
+     "error": 0.012891789480724608,
+     "kept": 0.0205577642498939
+    },
+    {
+     "rotation": "none",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "exact product",
+     "error": 0.0003902082168092551,
+     "kept": 0.0205577642498939
+    },
+    {
+     "rotation": "none",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "whole expert",
+     "error": 0.024682893805026737,
+     "kept": 0.0205577642498939
+    },
+    {
+     "rotation": "none",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "4-bit product",
+     "error": 0.012416401619879353,
+     "kept": null
+    },
+    {
+     "rotation": "none",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "exact product",
+     "error": 0.0,
+     "kept": null
+    },
+    {
+     "rotation": "none",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "whole expert",
+     "error": 0.023592995347402224,
+     "kept": null
+    },
+    {
+     "rotation": "none",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "4-bit product",
+     "error": 0.018890935819774784,
+     "kept": 1.0299167796298168
+    },
+    {
+     "rotation": "none",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "exact product",
+     "error": 0.006379690475862123,
+     "kept": 1.0299167796298168
+    },
+    {
+     "rotation": "none",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "whole expert",
+     "error": 0.03094815171959379,
+     "kept": 1.0299167796298168
+    },
+    {
+     "rotation": "none",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "4-bit product",
+     "error": 0.01888567027475698,
+     "kept": null
+    },
+    {
+     "rotation": "none",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "exact product",
+     "error": 0.006360668187985476,
+     "kept": null
+    },
+    {
+     "rotation": "none",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "whole expert",
+     "error": 0.030443323695005672,
+     "kept": null
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "4-bit product",
+     "error": 0.010394268372716562,
+     "kept": 0.9953200546430591
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "exact product",
+     "error": 0.005408950568031088,
+     "kept": 0.9953200546430591
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "whole expert",
+     "error": 0.024563531413012134,
+     "kept": 0.9953200546430591
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "4-bit product",
+     "error": 0.01055547742618643,
+     "kept": null
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "exact product",
+     "error": 0.005438931961947423,
+     "kept": null
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "whole expert",
+     "error": 0.024673498084675175,
+     "kept": null
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "4-bit product",
+     "error": 0.011133391017560218,
+     "kept": 1.0001368975078457
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "exact product",
+     "error": 0.006384531541196075,
+     "kept": 1.0001368975078457
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "whole expert",
+     "error": 0.025141084666504113,
+     "kept": 1.0001368975078457
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "4-bit product",
+     "error": 0.011137783724229754,
+     "kept": null
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "exact product",
+     "error": 0.006490890238828727,
+     "kept": null
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "whole expert",
+     "error": 0.02466907982342508,
+     "kept": null
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "4-bit product",
+     "error": 0.00975259521935562,
+     "kept": 0.9951723488399662
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "exact product",
+     "error": 0.005420182168122382,
+     "kept": 0.9951723488399662
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "whole expert",
+     "error": 0.021968460019365362,
+     "kept": 0.9951723488399662
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "4-bit product",
+     "error": 0.00975149350245265,
+     "kept": null
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "exact product",
+     "error": 0.005390227084382793,
+     "kept": null
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "whole expert",
+     "error": 0.02186909586267235,
+     "kept": null
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "4-bit product",
+     "error": 0.010737930481636787,
+     "kept": 0.9992661619046074
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "exact product",
+     "error": 0.006428617808456351,
+     "kept": 0.9992661619046074
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "whole expert",
+     "error": 0.023098580183258895,
+     "kept": 0.9992661619046074
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "4-bit product",
+     "error": 0.010709285515461653,
+     "kept": null
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "exact product",
+     "error": 0.006389771313133972,
+     "kept": null
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "whole expert",
+     "error": 0.022620140878560686,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "4-bit product",
+     "error": 0.00933938872814016,
+     "kept": 0.995094136202906
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "exact product",
+     "error": 0.005545132406589411,
+     "kept": 0.995094136202906
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "whole expert",
+     "error": 0.02188451165069382,
+     "kept": 0.995094136202906
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "4-bit product",
+     "error": 0.009311212664985438,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "exact product",
+     "error": 0.005498123700064105,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "whole expert",
+     "error": 0.021291984951211568,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "4-bit product",
+     "error": 0.010261101658047767,
+     "kept": 0.9993686783909672
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "exact product",
+     "error": 0.006389445552038658,
+     "kept": 0.9993686783909672
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "whole expert",
+     "error": 0.021918925300942294,
+     "kept": 0.9993686783909672
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "4-bit product",
+     "error": 0.010245057337468333,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "exact product",
+     "error": 0.0063673146867225805,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "whole expert",
+     "error": 0.021425650419497424,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "4-bit product",
+     "error": 0.00905061208610871,
+     "kept": 0.9949314615152589
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "exact product",
+     "error": 0.0052971905235291794,
+     "kept": 0.9949314615152589
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "whole expert",
+     "error": 0.020757260438585105,
+     "kept": 0.9949314615152589
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "4-bit product",
+     "error": 0.009109062607080897,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "exact product",
+     "error": 0.005320166718616305,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "whole expert",
+     "error": 0.02012166056454136,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "4-bit product",
+     "error": 0.010257843505063457,
+     "kept": 0.9995969242108158
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "exact product",
+     "error": 0.006397987518502576,
+     "kept": 0.9995969242108158
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "whole expert",
+     "error": 0.02165643255999377,
+     "kept": 0.9995969242108158
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "4-bit product",
+     "error": 0.01022676380098768,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "exact product",
+     "error": 0.006391132493785344,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "whole expert",
+     "error": 0.02140575233816711,
+     "kept": null
+    }
+   ]
+  },
+  {
+   "strength": 0.1,
+   "change_left_out": 0.00010529521820569847,
+   "downs_change_left_out": 5.7711350699868224e-05,
+   "arms": [
+    {
+     "rotation": "none",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "4-bit product",
+     "error": 0.012476440034442123,
+     "kept": 0.015544451832113726
+    },
+    {
+     "rotation": "none",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "exact product",
+     "error": 6.282733274444551e-05,
+     "kept": 0.015544451832113726
+    },
+    {
+     "rotation": "none",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "whole expert",
+     "error": 0.02377354067401614,
+     "kept": 0.015544451832113726
+    },
+    {
+     "rotation": "none",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "4-bit product",
+     "error": 0.012378757705885646,
+     "kept": null
+    },
+    {
+     "rotation": "none",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "exact product",
+     "error": 0.0,
+     "kept": null
+    },
+    {
+     "rotation": "none",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "whole expert",
+     "error": 0.02350316095121031,
+     "kept": null
+    },
+    {
+     "rotation": "none",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "4-bit product",
+     "error": 0.018808086656590606,
+     "kept": 1.0257801971166576
+    },
+    {
+     "rotation": "none",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "exact product",
+     "error": 0.006345397676679593,
+     "kept": 1.0257801971166576
+    },
+    {
+     "rotation": "none",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "whole expert",
+     "error": 0.030471095926586148,
+     "kept": 1.0257801971166576
+    },
+    {
+     "rotation": "none",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "4-bit product",
+     "error": 0.018823557296047788,
+     "kept": null
+    },
+    {
+     "rotation": "none",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "exact product",
+     "error": 0.00635197500712748,
+     "kept": null
+    },
+    {
+     "rotation": "none",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "whole expert",
+     "error": 0.03034829859150588,
+     "kept": null
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "4-bit product",
+     "error": 0.011475219189531703,
+     "kept": 0.9957739634802545
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "exact product",
+     "error": 0.005478603339696735,
+     "kept": 0.9957739634802545
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "whole expert",
+     "error": 0.0263648125087789,
+     "kept": 0.9957739634802545
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "4-bit product",
+     "error": 0.011493480577137952,
+     "kept": null
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "exact product",
+     "error": 0.005484830569430695,
+     "kept": null
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "whole expert",
+     "error": 0.02640561762635058,
+     "kept": null
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "4-bit product",
+     "error": 0.011893882970736753,
+     "kept": 1.000138404409524
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "exact product",
+     "error": 0.006336970877061255,
+     "kept": 1.000138404409524
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "whole expert",
+     "error": 0.026435743647552332,
+     "kept": 1.000138404409524
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "4-bit product",
+     "error": 0.011777801306645618,
+     "kept": null
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "exact product",
+     "error": 0.00632850946826644,
+     "kept": null
+    },
+    {
+     "rotation": "Hadamard alone",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "whole expert",
+     "error": 0.026198086398878787,
+     "kept": null
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "4-bit product",
+     "error": 0.009682955223403674,
+     "kept": 0.9947353623159231
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "exact product",
+     "error": 0.0053339970748939695,
+     "kept": 0.9947353623159231
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "whole expert",
+     "error": 0.021337581275615546,
+     "kept": 0.9947353623159231
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "4-bit product",
+     "error": 0.009667657018039401,
+     "kept": null
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "exact product",
+     "error": 0.005324668989606268,
+     "kept": null
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "whole expert",
+     "error": 0.02116490030664506,
+     "kept": null
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "4-bit product",
+     "error": 0.010810804694587062,
+     "kept": 1.0007791581756076
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "exact product",
+     "error": 0.006394810829515311,
+     "kept": 1.0007791581756076
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "whole expert",
+     "error": 0.02173158344801723,
+     "kept": 1.0007791581756076
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "4-bit product",
+     "error": 0.010873570799820495,
+     "kept": null
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "exact product",
+     "error": 0.006454754043463688,
+     "kept": null
+    },
+    {
+     "rotation": "shared by the layer, rank 6",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "whole expert",
+     "error": 0.021548019559637702,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "4-bit product",
+     "error": 0.00912729585489303,
+     "kept": 0.9952639748221548
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "exact product",
+     "error": 0.0053251714507170506,
+     "kept": 0.9952639748221548
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "whole expert",
+     "error": 0.020365244739873698,
+     "kept": 0.9952639748221548
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "4-bit product",
+     "error": 0.009114013166960637,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "exact product",
+     "error": 0.005311242984613937,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "whole expert",
+     "error": 0.02025603340880468,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "4-bit product",
+     "error": 0.010241118644656952,
+     "kept": 0.9998856641742252
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "exact product",
+     "error": 0.006383204663701857,
+     "kept": 0.9998856641742252
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "whole expert",
+     "error": 0.021451886470910377,
+     "kept": 0.9998856641742252
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "4-bit product",
+     "error": 0.010228863712322641,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "exact product",
+     "error": 0.006374231323044101,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 6",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "whole expert",
+     "error": 0.021391291983388586,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "4-bit product",
+     "error": 0.009143388203890039,
+     "kept": 0.9957730957621967
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "exact product",
+     "error": 0.005374864749061034,
+     "kept": 0.9957730957621967
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "NF4",
+     "adapter": "merged",
+     "case": "whole expert",
+     "error": 0.020219760826625164,
+     "kept": 0.9957730957621967
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "4-bit product",
+     "error": 0.009123027479268069,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "exact product",
+     "error": 0.005380467503627555,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "NF4",
+     "adapter": "beside",
+     "case": "whole expert",
+     "error": 0.02036512928733044,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "4-bit product",
+     "error": 0.010208917234076478,
+     "kept": 0.998856235058816
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "exact product",
+     "error": 0.0063915017413214105,
+     "kept": 0.998856235058816
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "INT4",
+     "adapter": "merged",
+     "case": "whole expert",
+     "error": 0.02149665275012507,
+     "kept": 0.998856235058816
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "4-bit product",
+     "error": 0.010240038561606416,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "exact product",
+     "error": 0.006410948647193456,
+     "kept": null
+    },
+    {
+     "rotation": "one per expert, rank 8",
+     "weights": "INT4",
+     "adapter": "beside",
+     "case": "whole expert",
+     "error": 0.021272748259210696,
+     "kept": null
+    }
+   ]
+  }
+ ]
+}

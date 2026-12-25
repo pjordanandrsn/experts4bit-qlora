@@ -286,16 +286,20 @@ def recompute_record(lora_mod):
 #: Everything ``FusedGroupedNf4.forward`` sets on its context that its backward may read; the fake context holds each.
 CTX_FIELDS = {"needs_input_grad", "dgrad_kernel", "route", "weights_fn", "packed", "absmax", "wshape", "sizes",
               "expert_ids"}
-_FUSED_LINES = ("gemm_4bit_grouped_train(a_cat, packed, absmax, sizes, expert_ids,",
-                "delta = lora_delta_grouped(a_cat, lora_A, lora_B, sizes, expert_ids, scaling)",
+_FUSED_LINES = ("delta = lora_delta_grouped(a_cat, lora_A, lora_B, sizes, expert_ids, scaling)",
                 "return out + delta.to(out.dtype)")
+#: The frozen projection's call, on the adapters' own ids up to 0.52.0. Since 0.53.0 the frozen rows can have ids of their own
+#: (``frozen_expert_ids``); a call without them must take the adapters' ids. The skip never runs with them (``engines/fast.py``).
+_TRAIN_CALL = "gemm_4bit_grouped_train(a_cat, packed, absmax, sizes, expert_ids,"
+_TRAIN_CALL_PHYSICAL = "gemm_4bit_grouped_train(a_cat, packed, absmax, sizes, physical,"
+_PHYSICAL_IDS = "physical = expert_ids if frozen_expert_ids is None else frozen_expert_ids"
 _CONTRACT = {}
 
 
 def gnf4_contract():
     """None when the installed ``nf4_qlora`` composes ``fused_grouped_lora`` as this module reproduces it, else the
     reason. Checked on the source, once per module object: ``fused_grouped_lora`` is the frozen projection through
-    ``gemm_4bit_grouped_train`` (``FusedGroupedNf4.apply``), plus ``lora_delta_grouped`` on the same input, added after a
+    ``gemm_4bit_grouped_train`` (``FusedGroupedNf4.apply``) on the adapters' expert ids, plus ``lora_delta_grouped`` on the same input, added after a
     cast to the projection's dtype; and ``FusedGroupedNf4.backward`` reads from its context only :data:`CTX_FIELDS`."""
     try:
         import nf4_qlora as q
@@ -333,7 +337,13 @@ def _check_contract(q):
     fwd, bwd = _src(q.FusedGroupedNf4.forward), _src(q.FusedGroupedNf4.backward)
     if None in (fused, train, fwd, bwd):
         return "nf4_qlora's source cannot be read, so its composition cannot be checked"
-    for line in _FUSED_LINES:
+    lines = _FUSED_LINES
+    if _TRAIN_CALL not in fused:
+        lines = (_TRAIN_CALL_PHYSICAL, _PHYSICAL_IDS, *lines)
+        own = inspect.signature(q.fused_grouped_lora).parameters.get("frozen_expert_ids")
+        if own is not None and own.default is not None:
+            return "nf4_qlora.fused_grouped_lora gives the frozen projection ids of its own unasked"
+    for line in lines:
         if line not in fused:
             return f"nf4_qlora.fused_grouped_lora no longer reads {line!r}"
     if "FusedGroupedNf4.apply(a_cat, packed, absmax, sizes, expert_ids," not in train:

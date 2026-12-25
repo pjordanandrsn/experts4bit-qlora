@@ -199,6 +199,22 @@ def test_what_the_page_would_say(tmp_path, changes, has, lacks):
     assert not any(x in text for x in lacks), (lacks, text)
 
 
+def test_each_step_has_its_own_number_of_decisions(tmp_path):
+    """The page used to print the first step's number for all four: the verdict's ``of`` holds no other."""
+    n, lengths = reducer.N_LAYERS, [1000, 400, 2000, 1500]
+
+    def lengthen(r):
+        for arm in r["probe"]["arms"].values():
+            for step, k in zip(arm["steps"], lengths):
+                step["routes"]["of"] = k * n
+    text = page.render([_box(tmp_path, change=lengthen)])
+    assert "| all decisions | " + " | ".join(f"{k * n:,}" for k in lengths) + " |\n| `B_1` | 40 (5) | 90 (5) | 200 (5) | 400 (5) |" in text
+    for d in page.boxes():
+        arms = json.loads((d / "reading.json").read_text())["probe"]["arms"].values()
+        totals = {tuple(s["routes"]["of"] for s in a["steps"]) for a in arms}
+        assert len(totals) == 1 and "| all decisions | " + " | ".join(f"{x:,}" for x in totals.pop()) + " |" in page.box_section(d)
+
+
 def test_a_typed_number_does_not_survive(tmp_path, monkeypatch):
     shutil.copy(RGP / "RESULTS-rgp.md", tmp_path)
     monkeypatch.setattr(page, "HERE", tmp_path)

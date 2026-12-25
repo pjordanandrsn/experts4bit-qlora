@@ -34,10 +34,12 @@ host RAM and completes on the arena. `e4b.offload.fits-30b-class`, `e4b.offload.
 **On a 24 GB card, Qwen3-30B-A3B trains the field recipe under expert offload:** TC1's matched set (642,514,944 fp32
 adapters) at 11.88 GB peak and 10.52 s/step, its trajectory equivalent to resident training on a 5090 (median per-step
 |Δ| 0.0025). Resident, e4b runs out of memory (24.45 GB). Unsloth 2026.9.14 trains the same set resident there at
-24.22 GB and 10.03 s/step; HF neither fits nor offloads, and axolotl's rows are a harness failure, not readings. A fit
-table, one draw per row, not a speed position. `e4b.train.frontier.qwen3.4090-24gb.2026-10-02` with its
-`.unsloth-resident`, `.e4b-resident-oom`, `.hf-axolotl` and `.offload-keeps-trajectory` rows
-([TC3](../bench/h2h-2026-10-02/tc3/README.md)).
+24.22 GB and 10.03 s/step. On the RTX 4090, too, we selected grouped_mm. By its source, PyTorch 2.12.1 has a grouped
+kernel for compute capability 9.x and 10.x only, so on this card (8.9) it ran a separate multiplication for each
+expert. That is read in the source, not on the box, and the time describes that version and route only. HF neither
+fits nor offloads, and axolotl's rows are a harness failure, not readings. A fit table, one draw per row, not a speed
+position. `e4b.train.frontier.qwen3.4090-24gb.2026-10-02` with its `.unsloth-resident`, `.e4b-resident-oom`,
+`.hf-axolotl` and `.offload-keeps-trajectory` rows ([TC3](../bench/h2h-2026-10-02/tc3/README.md)).
 
 **Under expert offload, layer-major accumulation is 2.365× faster per step than the stock loop (median step times, the
 smaller of two ABBA pairs).** `layer_major_step` (`experts4bit_qlora.engines.layer_major`) runs a step's micro-batches
@@ -100,21 +102,28 @@ MLP-adapter fusion build closed at NO_GAIN (Phase 2, 2026-10-20; [results](../be
 
 ### Training against other frameworks
 
-**Qwen3-30B-A3B, read 2026-10-08: Unsloth 2026.9.14 spent 1.95× the GPU time per step of e4b 0.49.0 (medians of two
-draws); wall-clock 2.80× on an AMD EPYC 7713.** This does not describe newer Unsloth releases: we have no valid
-reading of one. In our last attempt, whose Unsloth draws our own rules voided, Unsloth 2026.10.8 was faster and used
-less memory ([amendment 80](../bench/h2h-2026-10-02/tc1/RESULTS-tc1-pos80.md)). TC1's field recipe (alpaca, seq 2048,
-micro-batch 2 × accum 4, r 16, AdamW-8bit) on one RTX 5090, the work matched, both frameworks on one stack, e4b at
-every current default. The wall ratio depends on the host: Unsloth 2026.9.14 ran 14× e4b's CPU ops per step and kept
-its GPU busy for 0.33 of its step against e4b's 0.47, so a slower host stretches Unsloth's step more. Held-out loss
-agrees within 0.0012; e4b peaks 1.89 GB higher (26.16 against 24.27 GB). HF + PEFT runs out of memory on the 32 GB
-card.
-`e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.field-device-ratio.am81`, `e4b.train.h2h.unsloth.qwen3.5090.2026-10-02.hf-oom`
-([results](../bench/h2h-2026-10-02/tc1/RESULTS-tc1-pos69.md)).
+Every training comparison with another framework on this page but the first ran in a training loop of ours, not under
+that framework's own trainer.
 
-**Where those 1.89 GB sit:** the 1.883 GB peak gap is transient. 2.044 GB of e4b's transient at the peak is grouped-nf4-gemm's padded
-LoRA delta, and every resident tensor class is byte-identical on both sides (TC1 amendment 73, a memory census at the claim's commits;
-descriptive, one draw a side). `e4b.train.memory-census.field.5090.2026-10-22`
+**On Qwen3-30B-A3B Unsloth is faster.** On 2026-12-24, on torch 2.14.1, e4b's `main` (`6923073f`) took 2.84× the GPU
+time per step of Unsloth 2026.12.16 (`551bc0af`), 1253 against 441 ms, and 1.22× its wall-clock time, 2.457 against
+2.008 s (medians of two draws). One RTX 5090 on an AMD EPYC 7702P host, TC1's field recipe (alpaca, seq 2048,
+micro-batch 2 × accum 4, r 16). Unsloth ran in its own `SFTTrainer` at its defaults, e4b in a plain loop around
+`enable_fast_train`, on the same rows in the same order, each with its adapters at its own default precision.
+Unsloth's step probably also held the router's load-balancing loss, which e4b's did not. That is read from the code
+and was not recorded on the box. If present it could favour e4b, and its cost was not measured. Peak memory is
+reported and not ranked: 23.0 GB allocated for e4b and 25.5 GB for Unsloth, which spends free memory on speed. Another
+card, host, model or recipe was not tested, nor a longer run, in which Unsloth may record CUDA graphs. This is no
+before and after with our older rows: the row it replaces, against Unsloth 2026.9.14, is in the
+[status record](STATUS-RECORD.md). HF + PEFT runs out of memory on the 32 GB card (its claim is the second id).
+`e4b.train.h2h.unsloth.qwen3.5090.2026-12-24.field-own-loops`, `e4b.train.h2h.unsloth.qwen3.5090.2026-10-02.hf-oom`
+([results](../bench/h2h-2026-10-02/tc1/RESULTS-tc1-pos85.md)).
+
+**Against Unsloth 2026.9.14, e4b peaked 1.89 GB higher at this recipe (read 2026-10-08):** the 1.883 GB peak gap is
+transient. 2.044 GB of e4b's transient at the peak is grouped-nf4-gemm's padded LoRA delta, and every resident tensor
+class is byte-identical on both sides (TC1 amendment 73, a memory census at the claim's commits; descriptive, one draw
+a side).
+`e4b.train.memory-census.field.5090.2026-10-22`
 ([results](../bench/h2h-2026-10-02/tc1/RESULTS-tc1-pos69mc.md)).
 
 **At today's pins the padded delta is not the last limit:** grouped-nf4-gemm's compact delta or bucketed padding removes all
@@ -153,7 +162,10 @@ bracket's peak. R1 and R2 read as on the RTX 5090 on both cards.
 ([results](../bench/tpeak/RESULTS-tpeak-a1.md)).
 
 **On packed 4,096-token rows, read 2026-10-08, Unsloth 2026.9.14 spent 1.161× e4b's GPU time per step (medians of two
-draws).** No newer Unsloth has been read on them. The card ran below our current clock floor (about 2,377 MHz under load
+draws).** Both libraries ran in one training loop of ours, not under the Trainer; these rows hold no padding.
+On the RTX 5090 we selected grouped_mm, also Unsloth 2026.9.14's first choice when its probe succeeds. PyTorch 2.12.1
+ran a separate multiplication for each expert on that card, so these times describe that version and route only.
+No newer Unsloth has been read on them. The card ran below our current clock floor (about 2,377 MHz under load
 on both sides; the floor is 2,700), and whether that moves the ratio is not known. The wall-clock ratio follows the host:
 1.472 on the profiled host, 1.287 and 1.773 on two others. At e4b's defaults its training phase peaks 1.04 GB above Unsloth's 24.86 GB (medians of
 two draws), and 0.30 GB above with the opt-in `E4B_CKPT_OFFLOAD=1`. `e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.packed-4k-device-ratio.am81`,
@@ -341,7 +353,8 @@ Lane HTG read `E4B_HYBRID_TRAIN_GATHER=tokens` against `rows` again at four time
 4,096 random token ids), on the CPU fix of #2207. On an H100 NVL and an L40S, one layer's forward allocates 257.00 and
 256.53 MiB less (bar 224 MiB), the output and adapter gradients are the same bytes, the input gradient moves by at most
 4.76e-3, and eight steps' losses stay within 0.0023 (bar 0.01). On an RTX 5090 the forward reads the same (255.01 MiB
-less), but eight training steps do not fit in its 32 GB in either arm, so no loss was compared there.
+less), but eight training steps do not fit in its 32 GB in either arm under Hugging Face's stock loss, which the harness
+runs in place of the trainer's chunked one, so no loss was compared there.
 `e4b.train.htg.token-gather.qwen3.h100nvl.4k.2026-12-16`, `e4b.train.htg.token-gather.qwen3.l40s.4k.2026-12-16`,
 `e4b.train.htg.token-gather.qwen3.5090.4k.2026-12-16` ([results](../bench/htg/RESULTS-htg-4k.md)).
 
@@ -738,7 +751,7 @@ tokens had too few flips within one layer to read, on either card.
 
 | default | where | way back | read |
 |---|---|---|---|
-| chunked LM loss where fp32 logits would reach 1 GiB | `enable_fast_train` | `E4B_CHUNKED_LM_LOSS=0` | `e4b.train.chunked-lm-loss.auto.default-decision.5090.2026-10-05` |
+| chunked LM loss where fp32 logits would reach 1 GiB (and, in a layer-major step, where the update's together would pass a fifth of the card: against running out of memory, its speed not read) | `enable_fast_train` | `E4B_CHUNKED_LM_LOSS=0` | `e4b.train.chunked-lm-loss.auto.default-decision.5090.2026-10-05` |
 | double-quantized expert absmax | `enable_fast_train` | `E4B_ABSMAX_DQ=0` or `absmax_dq=False` (offload, batched, residency and NVMe engines need fp32) | `e4b.train.absmax-dq.qwen3.5090.2026-10-05`, `e4b.train.absmax-dq.packed-4k.5090.2026-10-07` |
 | prebound Triton launches | e4b, grouped-nf4-gemm | `E4B_TRITON_PREBIND=0`, `GNF4_TRITON_PREBIND=0` | `e4b.train.prebind.qwen3.5090.2026-10-05` |
 | PyTorch's reentrant checkpoint | `enable_fast_train` (a `Trainer` with `gradient_checkpointing=True` re-enables Hugging Face's) | `E4B_CKPT_OFFLOAD=0` | `e4b.train.ckpt-flavour.default.5090.2026-10-07.am81` |
@@ -817,6 +830,13 @@ Superseded and retired readings are not repeated here. The register keeps each w
   estimate to price the items those reads name, leaving the allocator's rounding to the caller; no box has run at the changed
   estimate. `e4b.train.tpeak.estimate-vs-peak.qwen3.5090.2026-12-16`,
   `e4b.train.tpeak.estimate-vs-peak.qwen3.l40s.2026-12-16`, `e4b.train.tpeak.estimate-vs-peak.qwen3.h100nvl.2026-12-16`
+- **`estimate_qlora_footprint` against a layer-major step.** The default price describes the stock loop. On Qwen3-30B-A3B with offloaded
+  experts it is below the peak in five of eight `layer_major_step` cells, by up to 3.90 GB (lane OFP, one RTX 5090;
+  `e4b.train.ofp.estimate-vs-peak.qwen3.5090.2026-12-24`, [results](../bench/ofp/RESULTS-ofp.md)). With `layer_major_microbatches` and
+  `moe_group` it is above all eight, by 0.37 to 2.76 GB, but its bounds were revised after that read and no box has run at that price.
+  Mixed lengths, other models and resident experts have no reading. Give each length a run will have, since a shorter micro-batch can need
+  more than a longer one, and `card_bytes`, since the card's size decides whether the losses run in chunks. The price now also covers the
+  optimizer's own step, which torch's `adamw` can make the peak on short rows.
 - **Older documents' debts:** `POST_AUDIT_WORK_QUEUE.md` (Q1–Q4), `TRAIN_PLACEMENT_CERTIFICATE.md` (a scoped S10),
   `LAYOUT_FACTS.md` (training determinism UNKNOWN), and `support_matrix.md`'s footer hash, which no longer matches its
   bytes and is recorded, not fixed, because the file is anchored.

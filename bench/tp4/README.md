@@ -1,6 +1,7 @@
 # tp4 — same-box training head-to-head: e4b (GitHub `main`) vs Unsloth vs plain HF+PEFT+bnb, every supported MoE family
 
 Pre-registration: [`TP4-PREREG.md`](TP4-PREREG.md) (read it first; the harness refuses a run that does not name it).
+All frameworks run in a training loop of ours, not under their own trainers.
 
 | file | role |
 |---|---|

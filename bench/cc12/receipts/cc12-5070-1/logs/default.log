@@ -1,0 +1,31 @@
+[23:03:21] loading /root/cc12-work/model via streaming 4-bit loader (CPU-RAM-light)...
+[23:03:22]   host CPUs: 80 visible, quota 9.6, torch threads 40, OMP_NUM_THREADS=None
+[23:03:24]   checkpoint: local directory /root/cc12-work/model
+[23:03:24]   fusing + quantizing experts (up to 48x128) to nf4 (streaming)...
+[23:03:24]   host-side fuse: intra-op threads 40 -> 10 (the container's CPU quota / affinity)
+[23:04:36]   quantized experts on 48/48 MoE layers (128 experts each)
+[23:04:36]   offloaded 48 layers' 4-bit experts to pinned CPU RAM (streamed to GPU one layer at a time during train/eval)
+[23:04:36] offload env: PCIe NVIDIA GeForce RTX 5070, 3, 3, 16, 16
+[23:04:37] offload env: pinned H2D ceiling 12.21 GB/s (256 MB x 20)
+[23:04:37] offload env: pageable H2D ceiling 9.99 GB/s (256 MB x 20)
+[23:04:37]   loading non-expert weights (attention/embeddings/router/norms/dense-mlp)...
+[23:04:45] attn LoRA 192 projs | train experts=True attn=True router=False
+[23:04:46] [fast-train] 48 ExpertsLoRA wrapper(s) on the fused path (dgrad=True); chunked LM loss installed by enable_fast_train
+[23:04:46] loaded. trainable: 321,257,472 (lora 321,257,472 + router 0) | offload=on | GPU mem: 3.77 GB
+[23:04:46] preparing dataset (alpaca, response-only loss)...
+Generating train split: 0 examples [00:00, ? examples/s]Generating train split: 2000 examples [00:00, 7699.81 examples/s]Generating train split: 3000 examples [00:00, 4395.17 examples/s]Generating train split: 9000 examples [00:00, 13782.41 examples/s]Generating train split: 12000 examples [00:01, 14140.40 examples/s]Generating train split: 15000 examples [00:01, 17142.82 examples/s]Generating train split: 18000 examples [00:01, 15317.57 examples/s]Generating train split: 23000 examples [00:01, 16519.24 examples/s]Generating train split: 30000 examples [00:01, 22917.31 examples/s]Generating train split: 33000 examples [00:01, 20086.36 examples/s]Generating train split: 44000 examples [00:02, 32745.02 examples/s]Generating train split: 52002 examples [00:02, 39192.09 examples/s]Generating train split: 52002 examples [00:02, 22744.77 examples/s]
+Map:   0%|          | 0/2000 [00:00<?, ? examples/s]Map:   5%|▍         | 94/2000 [00:00<00:02, 920.21 examples/s]Map:  11%|█         | 211/2000 [00:00<00:01, 1061.13 examples/s]Map:  16%|█▌        | 324/2000 [00:00<00:01, 1086.22 examples/s]Map:  22%|██▏       | 442/2000 [00:00<00:01, 1118.64 examples/s]Map:  30%|███       | 607/2000 [00:00<00:01, 1107.03 examples/s]Map:  36%|███▌      | 719/2000 [00:00<00:01, 1106.64 examples/s]Map:  42%|████▏     | 835/2000 [00:00<00:01, 1120.83 examples/s]Map:  50%|████▉     | 994/2000 [00:00<00:00, 1089.14 examples/s]Map:  56%|█████▌    | 1119/2000 [00:01<00:00, 947.96 examples/s]Map:  62%|██████▏   | 1230/2000 [00:01<00:00, 987.07 examples/s]Map:  67%|██████▋   | 1346/2000 [00:01<00:00, 1027.16 examples/s]Map:  73%|███████▎  | 1465/2000 [00:01<00:00, 1066.60 examples/s]Map:  81%|████████  | 1615/2000 [00:01<00:00, 1036.94 examples/s]Map:  89%|████████▊ | 1772/2000 [00:01<00:00, 1039.32 examples/s]Map:  94%|█████████▍| 1879/2000 [00:01<00:00, 1040.13 examples/s]Map: 100%|██████████| 2000/2000 [00:01<00:00, 988.60 examples/s] Map: 100%|██████████| 2000/2000 [00:01<00:00, 1035.15 examples/s]
+Filter:   0%|          | 0/2000 [00:00<?, ? examples/s]Filter: 100%|██████████| 2000/2000 [00:00<00:00, 57145.05 examples/s]
+Map:   0%|          | 0/64 [00:00<?, ? examples/s]Map: 100%|██████████| 64/64 [00:00<00:00, 659.32 examples/s]
+Filter:   0%|          | 0/64 [00:00<?, ? examples/s]Filter: 100%|██████████| 64/64 [00:00<00:00, 6691.31 examples/s]
+[23:07:37] held-out eval loss BEFORE: 2.4725
+[23:07:37] training: 42 steps x grad_accum 4 (seq<= 192), lr=0.0002, cosine+warmup, eval every 50
+[23:08:41]   step 1/42  loss 2.122  ema 2.122  (64.3s/step, 86 tok/s)
+[23:11:03]   step 10/42  loss 1.164  ema 1.738  (20.6s/step, 262 tok/s)
+[23:13:40]   step 20/42  loss 0.992  ema 1.374  (18.2s/step, 293 tok/s)
+[23:16:16]   step 30/42  loss 1.040  ema 1.225  (17.3s/step, 309 tok/s)
+[23:18:54]   step 40/42  loss 0.772  ema 0.909  (16.9s/step, 315 tok/s)
+[23:19:26] training done in 709s | peak GPU mem: 6.11 GB (offload=on)
+[23:19:26] [tr1-census] wrote /root/cc12-work/runs/default.census.json (42 steps)
+[23:21:22] held-out eval loss: BEFORE 2.4725 -> AFTER 1.0084 (delta -1.4641) | best inf
+[23:21:23] saved final adapter (576 tensors) -> /root/cc12-work/runs/default/adapter_last.pt
