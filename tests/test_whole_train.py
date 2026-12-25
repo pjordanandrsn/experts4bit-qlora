@@ -307,9 +307,12 @@ def test_the_counts_are_on_disk_before_what_is_ours_begins(monkeypatch, tmp_path
         raise SystemExit("killed")
     monkeypatch.setattr(T, "unsloth", lambda *a: ("model", {"rows": 2, "updates": 1}))
     monkeypatch.setattr(T, "common_form", cut_off)
+    args = ["unsloth", "--rows", str(tmp_path / "rows"), "--settings", json.dumps(W.START["unsloth"]), "--out", str(tmp_path / "o")]
     with pytest.raises(SystemExit, match="killed"):
-        T.main(["unsloth", "--rows", str(tmp_path / "rows"), "--settings", json.dumps(W.START["unsloth"]), "--out", str(tmp_path / "o")])
+        T.main(args)
     assert json.loads((tmp_path / "o" / "facts.json").read_text())["rows"] == 2
+    monkeypatch.setenv(W.NOT_SCORED, "1")                  # a trial that nobody scores has nothing of ours to wait for
+    assert T.main(args) == 0
 
 
 # ---- the score ------------------------------------------------------------------------------------------------------------------------
@@ -332,6 +335,8 @@ def test_development_answers_the_first_items_and_the_test_all(made, monkeypatch)
     prose = answers.Scripted({k: "I can't do that." for k in made.says()})
     got = Z.score(torch, prose, answers.Tok(), given, made.doc, "development", "e4b", "cpu")
     assert got["right"] == got["parsed"] == 0              # an answer that is no call at all, apart from one that is a wrong call
+    alone = Z.score(torch, answers.Scripted({}), answers.Tok(), given, made.doc, "loss", "untrained", "cpu")
+    assert alone == {"who": "untrained", "loss": {"loss": 0.5, "rows": ["dev"]}, "right": None, "parsed": None}              # not one answer
     given["development_rows"] = list(range(20))            # the look at the first trained model: eight items, and the loss on the same eight
     got = Z.score(torch, answers.Scripted(made.says()), answers.Tok(), given, made.doc, "few", "e4b", "cpu")
     assert got["right"] == Z.FEW == len(got["loss"]["rows"]) == 8
@@ -362,6 +367,7 @@ def test_the_log_says_how_far_a_score_is_and_an_untrained_one_stops_that_cannot_
     slow = Slow(monkeypatch)
     told = Z.Told(slow, **most, left=lambda: 385.0 - slow.now, stop=True)
     assert [told(i) for i in range(230)][-1] == 229 and not told.training
+    assert told.lost_s == 115.0
     slow.now = 0.0
     with pytest.raises(SystemExit) as e:                   # the other 12 batches take 384 s, and 353 are left
         told.generate(input_ids=prompts)
@@ -372,6 +378,8 @@ def test_the_log_says_how_far_a_score_is_and_an_untrained_one_stops_that_cannot_
         slow.now = 0.0
         told = Z.Told(slow, **most, left=lambda left=left: left and left - slow.now, stop=stop)
         assert [told.generate(input_ids=prompts).shape[1] for _ in range(2)] == [329, 329]
+        told(0)
+        assert told.whole() == pytest.approx(800 * 0.5 + 13 * 320 * 0.1)
     assert sum(line.startswith("forecast") for line in capsys.readouterr().out.splitlines()) == 2
 
 

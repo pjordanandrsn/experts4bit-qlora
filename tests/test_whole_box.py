@@ -22,7 +22,7 @@ import whole_read as R  # noqa: E402
 
 W = C.W                                                    # the one copy that the box and its clock use
 
-QWEN, READY = "Qwen/Qwen3-30B-A3B", "unsloth/Qwen3-30B-A3B-bnb-4bit"
+QWEN = "Qwen/Qwen3-30B-A3B"
 TRAIN = """
 import json, os, sys, time
 a = sys.argv[1:]
@@ -54,7 +54,7 @@ with open(os.path.join(out, "adapter_whole.pt" if side == "e4b" else "adapter_mo
     fh.write("x")
 print("WHOLE-RUN: the adapter is saved", flush=True)
 with open(out + "/facts.json", "w") as fh:
-    json.dump({"rows": n, "updates": 6, "packed": False, "common": out + "/c", "base": {"digest": os.environ.get("FAKE_BASE", "base")}}, fh)
+    json.dump({"rows": n, "updates": 6, "packed": False, **({} if "WHOLE_NOT_SCORED" in os.environ else {"common": out + "/c", "base": {"digest": os.environ.get("FAKE_BASE", "base")}})}, fh)
 """
 SCORE = """
 import json, os, sys
@@ -64,7 +64,7 @@ run = json.load(open(get("--run"))) if "--run" in a else None
 with open(os.environ["FAKE_LOG"], "a") as fh:
     fh.write(json.dumps(["score", a[0], run and run["name"], get("--part"), os.environ["VIRTUAL_ENV"], os.environ.get("HF_HOME"), float(get("--seconds")), os.environ["OMP_NUM_THREADS"]]) + "\\n")
 nan = os.environ.get("FAKE_NAN", "none") in (get("--part") + " " + str(run and run["name"]), run and json.dumps(run["settings"]))
-got = {"who": run["side"] if run else "untrained", "loss": {"loss": float("nan") if nan else 0.1 if run else 1.0}, "right": 300 if run else 20, "parsed": 700, "base": {"digest": "base"}, "chat": {"right": 60, "parsed": 610}, "e4b": {"version": "1", "of_the_kit": os.environ.get("FAKE_KIT") == a[0]}}
+got = {"who": run["side"] if run else "untrained", "loss": {"loss": float("nan") if nan else 0.1 if run else 1.0}, "right": 300 if run else 20 if get("--part") != "loss" else None, "parsed": 700, "whole_s": float(os.environ.get("FAKE_WHOLE", 0)), "base": {"digest": "base"}, "chat": {"right": 60, "parsed": 610}, "e4b": {"version": "1", "of_the_kit": os.environ.get("FAKE_KIT") == a[0]}}
 if os.environ.get("FAKE_LONG") == str(run and run["name"]):
     print("loss 800 of 800 after 9 s")
     print("forecast: the other 12 batches take 9000 s", flush=True)
@@ -93,6 +93,7 @@ if sys.argv[1] == "train":
     open(c["dataset_prepared_path"] + "/a1b2/n", "w").write(c["datasets"][0]["path"].split("rows-")[1].split(".")[0])
 else:
     os.makedirs(c["output_dir"] + "/merged")
+    os.makedirs(c["output_dir"] + "/checkpoint-6", exist_ok=True)
     open(c["output_dir"] + "/merged/w", "w").write("x")
 """
 
@@ -117,7 +118,7 @@ def guess(model_bytes, install_s, install_bytes, trial, examples):
     """In place of the real prediction, which test_whole_read.py has: here the choice must not hang on how busy this machine is."""
     assert install_bytes == model_bytes == 1.25e8 and install_s > 0 and examples == (3000 if trial["examples"] == 480 else trial["examples"])
     s = trial["settings"]
-    return 80.0 if s.get("micro_tokens") == 8192 or s.get("backend") in ("unsloth_triton", "dequant") else 100.0
+    return 80.0 if s.get("micro_tokens") == 8192 or s.get("backend") == "unsloth_triton" or s.get("fused_attn") else 100.0
 
 
 @pytest.fixture
@@ -137,7 +138,7 @@ def box(tmp_path, monkeypatch):
         (tmp_path / f"torch-{side}").write_text(TORCH, encoding="utf-8")
     monkeypatch.setattr(W, "INSTALL", {s: ("mkdir -p {env}/bin {env}/lib/python3.12/site-packages/torch", f"cp {tmp_path}/python {tmp_path}/axolotl {{env}}/bin/", f"echo {s} >> {tmp_path}/installed",
                                            f"cp {tmp_path}/torch-{s} {{env}}/lib/python3.12/site-packages/torch/version.py") for s in W.SIDES})
-    monkeypatch.setattr(C, "KEPT", (*C.KEPT, "FAKE_LOG", "FAKE_FAILS", "FAKE_CHECK", "FAKE_SAYS", "FAKE_KIT", "FAKE_SCORE", "FAKE_NAN", "FAKE_BASE", "FAKE_PROOF", "FAKE_LONG"))
+    monkeypatch.setattr(C, "KEPT", (*C.KEPT, "FAKE_LOG", "FAKE_FAILS", "FAKE_CHECK", "FAKE_SAYS", "FAKE_KIT", "FAKE_SCORE", "FAKE_NAN", "FAKE_BASE", "FAKE_PROOF", "FAKE_LONG", "FAKE_WHOLE"))
     monkeypatch.setattr(C, "GRACE_S", 1)
     monkeypatch.setattr(W, "predicted", guess)
     monkeypatch.setenv("FAKE_LOG", str(tmp_path / "log"))
@@ -338,7 +339,7 @@ def test_a_refused_machine_has_run_nothing(monkeypatch, tmp_path, capsys):
     with pytest.raises(W.Refused, match="takes a side"):
         B.main(["race", "--work", str(tmp_path / "v")])
     (tmp_path / "plan.json").write_text(json.dumps({"box_needs_s": 20881}), encoding="utf-8")
-    for argv, hours in ((["race", "--plan", str(tmp_path / "plan.json"), "--box", "1", "--hours", "5.79"], "5.80"), (["dev", "unsloth", "--hours", "5.4"], "6.28")):
+    for argv, hours in ((["race", "--plan", str(tmp_path / "plan.json"), "--box", "1", "--hours", "5.79"], "5.80"), (["dev", "unsloth", "--hours", "5.4"], "5.64")):
         assert B.main([*argv, "--work", str(tmp_path / "v")]) == B.REFUSED and f"come to {hours} hours, and 5." in capsys.readouterr().out and not (tmp_path / "v").exists()
     assert not (tmp_path / "v").exists()
 

@@ -230,9 +230,11 @@ class Box:
         argv = [f"{where['env']}/bin/python", f"{self.kit}/bench/wholeruns/whole_score.py", what, "--part", part, "--items", str(self.data / "items.json"), "--tokenizer", str(self.data), "--out", str(out),
                 "--seconds", str(round(min(self.limit(limit), self.until - time.monotonic())))]
         took = self.step(f"score-{name}", argv + (["--run", str(run)] if run else []), C.inside(where["env"], {**where["vars"], **({} if side else self.hub), **W.threads()}), limit, code=code, whose=whose)
+        got, took = json.loads(out.read_text(encoding="utf-8")), took["ended"] - took["began"]
         if limit == "untrained development":               # all its answers run to the cap, so no trained model's take more steps. Half as much again for the adapter
-            self.wider["development"] = 1.5 * (took["ended"] - took["began"])
-        got = json.loads(out.read_text(encoding="utf-8"))
+            self.wider["development"] = 1.5 * took
+        elif part == "few":                                # on the two other boxes this look is what a whole score's pace is known from
+            self.wider["development"] = max(self.wider.get("development", 0), 1.5 * (took + got["whole_s"]))
         self.released(name, got)
         if not math.isfinite(got["loss"]["loss"]):
             raise Stop(f"score-{name}: its loss is {got['loss']['loss']}", code, got["who"] if run else whose)              # the same program has just given the untrained model a loss
@@ -316,13 +318,15 @@ def dev(box, side):
                 box.models[model] = box.net.between(began, time.monotonic())[0]
         return gone.get(model)
 
-    def go(name, who, where, settings, n, what):
-        """One training with an empty home of its own, on files that are already here."""
+    def go(name, who, where, settings, n, scored=True):
+        """One training with an empty home of its own, on files that are already here. ``scored``: whether its adapter is asked for later. Otherwise the digest
+        of all base weights after its clock is left out."""
+        what, after, only = W.limit_of(who, n), "after" if scored else "after, not scored", {} if scored else {W.NOT_SCORED: "1"}
         missing = bring(who, where, settings)
         if missing:
             return {"name": name, "stop": "fetch", **missing}
         folder, now = box.work / "runs" / name, time.monotonic()
-        run = C.train(who, settings, env_folder=where["env"], env={**C.fresh(folder), "HF_HOME": home(where)}, kit=box.kit, rows=box.rows(n), examples=n, seed=SEED, out=folder / "run",
+        run = C.train(who, settings, env_folder=where["env"], env={**C.fresh(folder), "HF_HOME": home(where), **only}, kit=box.kit, rows=box.rows(n), examples=n, seed=SEED, out=folder / "run", after=after,
                       deadline=min(now + W.LIMIT_S[what], box.until))
         run = box.finish(C.relative(run), name, folder / "run", where["env"])
         if run["stop"] == "limit" and box.until <= now + W.LIMIT_S[what]:
@@ -362,13 +366,13 @@ def dev(box, side):
         raise Stop(f"the untrained model's files: {missing['why']}", NOT_READ, "e4b", missing["limit"])
 
     def basis():
-        """Between the first trial and all others: e4b's gradients, and the untrained model's score."""
+        """Between the first trial and all others: e4b's gradients, and the untrained model's score. Its answers are taken on e4b's box alone."""
         if side == "e4b":
             doc["gradients"]["start"] = gradients(W.START["e4b"])
             box.write(f"dev-{side}", doc)
             if doc["gradients"]["start"]["answer"] not in GO_ON:
                 raise Stop(f"e4b's documented start: {doc['gradients']['start']['why']}", NOT_READ, "e4b", doc["gradients"]["start"]["limit"])
-        got = box.score("untrained", "untrained", "development", code=NOT_READ)
+        got = box.score("untrained", "untrained", "development" if side == "e4b" else "loss", code=NOT_READ)
         doc["base"] = {"digest": got["base"]["digest"], "loss": got["loss"]["loss"], "right": got["right"]}
         box.write(f"dev-{side}", doc)
         return got
@@ -379,7 +383,7 @@ def dev(box, side):
         if settings is None:
             break
         name, form = f"trial-{len(doc['trials']) + 1}", W.form(settings)
-        run = {"name": name, **unread[form]} if form in unread else go(name, side, own, settings, W.TRIAL, "trial")
+        run = {"name": name, **unread[form]} if form in unread else go(name, side, own, settings, W.TRIAL, form not in doc["few"])
         trial = {"settings": settings, **{k: run.get(k) for k in ("name", "predicted_s", "seconds", "stop", "why", "whose", "limit", "updates", "facts", "card")}}
         doc["trials"].append(trial)
         box.write(f"dev-{side}", doc)
@@ -390,6 +394,8 @@ def dev(box, side):
                 unread[form] = {"stop": "score", "predicted_s": None, **{k: got[k] for k in ("why", "whose", "limit")}}
                 trial.update(unread[form])
             box.write(f"dev-{side}", doc)
+        for left in [*(box.work / "runs" / name / "run").glob("merged"), *(box.work / "runs" / name / "run").glob("checkpoint-*")]:
+            shutil.rmtree(left)                                # a merged model is 18 GB, and no trial is scored again
         if set(unread) == W.forms(side):
             raise Stop(f"nothing that {side} trained could be scored: {trial['why']}", NOT_READ, trial["whose"], trial["limit"])
     doc["notes"] += notes
@@ -404,7 +410,7 @@ def dev(box, side):
     # ---- the trainings, and their scores
     todo = [(n, settings) for n in (W.EXAMPLES, W.SHORT)]
     for n, s in todo:
-        run = go(f"{n}{'-unpacked' if s.get('packing') is False else ''}", side, own, s, n, n)
+        run = go(f"{n}{'-unpacked' if s.get('packing') is False else ''}", side, own, s, n)
         doc["runs"].append({"examples": n, "settings": s, **{k: run.get(k) for k in ("name", "predicted_s", "seconds", "stop", "why", "whose", "limit", "updates", "facts", "card")}, "loss": None, "right": None})
         box.write(f"dev-{side}", doc)
         if n == W.EXAMPLES and W.may_unpack(side) and s["packing"] is not False and run["stop"] is None and W.packs_less(run["updates"]):
@@ -418,7 +424,7 @@ def dev(box, side):
     # last, so that a fault here loses no score: how fast this machine is, by the run that all three boxes have
     starts = [t["seconds"] for t in doc["trials"][:2] if side == "e4b" and t["settings"] == W.START["e4b"] and t["predicted_s"]]
     if not starts:
-        pace = go("pace", "e4b", box.kit_env, W.START["e4b"], W.TRIAL, "trial")
+        pace = go("pace", "e4b", box.kit_env, W.START["e4b"], W.TRIAL, False)
         if pace["stop"]:
             raise Stop(f"pace: e4b's documented start stopped at {pace['stop']}", whose="e4b", limit=pace["limit"])
         starts = [pace["seconds"]]

@@ -93,13 +93,15 @@ def decide(boxes, causes, published=None):
         return {**known, "race": None, "why": "the untrained model is not the same on the development boxes, so their losses are not compared"}
     start, slowest = statistics.fmean(b["loss"] for b in bases), max(b["pace_s"] for b in there.values())
 
-    def passes(side, run, target):
-        return scored(run) and run["loss"] <= target and useful(run["right"], there[side]["base"]["right"], DEV_ANSWERS)
+    untrained = there["e4b"]["base"]["right"]              # answered on e4b's box alone. By now the model is the same on all, by its digest and its loss (WHOLERUNS-AMENDMENT-3.md)
+
+    def passes(run, target):
+        return scored(run) and run["loss"] <= target and useful(run["right"], untrained, DEV_ANSWERS)
     setters = {}
     for side in ("unsloth", "axolotl"):
         long = [r for r in there.get(side, {"runs": []})["runs"] if r["examples"] == EXAMPLES and scored(r)]
         best = min(long, key=lambda r: r["loss"], default=None)
-        if best and best["loss"] < start and useful(best["right"], there[side]["base"]["right"], DEV_ANSWERS):
+        if best and best["loss"] < start and useful(best["right"], untrained, DEV_ANSWERS):
             setters[side] = best["loss"]
     if not setters:
         return {**known, "race": None, "why": "neither competitor's adapter gained five points, so nothing sets a target"}
@@ -108,7 +110,7 @@ def decide(boxes, causes, published=None):
     target = {EXAMPLES: start - WAY * down, SHORT: start - SHORT_WAY * down}
     sides = {}
     for side, box in there.items():
-        good = [r for r in box["runs"] if not r["stop"] and passes(side, r, target[r["examples"]])]
+        good = [r for r in box["runs"] if not r["stop"] and passes(r, target[r["examples"]])]
         if not good:
             left[side] = "no run of its own passed"
             continue

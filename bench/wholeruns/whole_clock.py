@@ -196,8 +196,8 @@ def written(path):
     return time.monotonic() - (time.time() - max(f.stat().st_mtime for f in files))
 
 
-def train(side, settings, *, env_folder, env, kit, rows, examples, seed, out, deadline):
-    """One training with an installed library, to the file that holds the trained model. What our own part of the process does after that file is
+def train(side, settings, *, env_folder, env, kit, rows, examples, seed, out, deadline, after="after"):
+    """One training with an installed library, to the file that holds the trained model. ``after``: by its name in ``LIMIT_S``, how long our own part may take then. What our own part of the process does after that file is
     closed can neither end the run nor count in its time."""
     out = Path(out)
     out.mkdir(parents=True)
@@ -207,7 +207,7 @@ def train(side, settings, *, env_folder, env, kit, rows, examples, seed, out, de
     env, began, stop, at, losses, parts, ours, card = inside(env_folder, {**env, **W.environment(side, settings)}), time.monotonic(), None, [], [], {}, None, Card()
     for name, argv in W.commands(side, settings, env=env_folder, kit=kit, rows=rows, out=out, seed=seed):
         with card if name == "train" else contextlib.nullcontext():
-            got = watched(argv, env=env, cwd=out, log=log, deadline=deadline, after=W.LIMIT_S["after"])
+            got = watched(argv, env=env, cwd=out, log=log, deadline=deadline, after=W.LIMIT_S[after])
         parts[name] = got["ended"] - got["began"]
         if name == "train":
             at, losses = got["loss_at"], got["losses"]

@@ -25,8 +25,8 @@ START = {"e4b": {"micro_tokens": 2048, "accum": 4, "attn_4bit": True, "keep_laye
          "unsloth": {"micro": 2, "accum": 8, "backend": None, "router_aux": None, "packing": None, "model": MODEL["unsloth"]},
          "axolotl": {"kernel": "sonicmoe", "backend": None, "fused_attn": False, "packing": True}}
 CHANGES = {"e4b": ({"keep_layers_under_gb": 30}, {"micro_tokens": 4096, "accum": 2}, {"micro_tokens": 8192, "accum": 1}),
-           "unsloth": ({"backend": "unsloth_triton"}, {"router_aux": 0.0}, {"micro": 8, "accum": 2}, {"model": "unsloth/Qwen3-30B-A3B-bnb-4bit"}),
-           "axolotl": ({"backend": "dequant"}, {"kernel": "scattermoe", "backend": None}, {"fused_attn": True})}
+           "unsloth": ({"backend": "unsloth_triton"}, {"router_aux": 0.0}, {"micro": 8, "accum": 2}),
+           "axolotl": ({"kernel": "scattermoe"}, {"fused_attn": True})}                                                     # what was taken off this list, and why: WHOLERUNS-AMENDMENT-3.md
 #: values above that stand on no page of the side
 OURS = {"e4b": {"attn_4bit": "all sides train in 4 bits here; the recipe's own default holds the attention in 16", "keep_layers_under_gb": "the card has 34 GB; the guide only says to stay well below that",
                 "torch==2.14.1": "its page names no torch, and pip then takes the newest. Named, so that all three run on one build of torch (WHOLERUNS-AMENDMENT-2.md)"},
@@ -47,6 +47,7 @@ AT_COMMITS = ("python3 -m venv {env}", "export GIT_HTTP_LOW_SPEED_LIMIT=1000 GIT
 DEEPSPEED = ("uv venv --python 3.12 {env}", "uv pip install --python {env}/bin/python --no-deps 'deepspeed>=0.18.6,<0.20.0'")
 DRIVERS = (580, 615)                                       # torch's CUDA 13.0 build needs 580. From 615 on our other benchmarks refuse a card too (bench/tc1/pos85.py)
 FIRST = "e4b"                                              # the development box that starts first, and installs all three sides before it fetches a model
+NOT_SCORED = "WHOLE_NOT_SCORED"                            # set for a training that nobody scores
 SAVED = b"WHOLE-RUN: the adapter is saved"                 # what whole_train.py prints when the file is closed. The clock has stopped, and what follows is ours
 
 # ---- whose fault a stop is, as its reader names it. Whose program it was that stopped is written down by the box ------------------
@@ -54,7 +55,7 @@ VOID, MISS = ("machine", "network", "box", "kit"), ("library", "instructions")  
 
 # ---- the longest that a step may take, in seconds -----------------------------------------------------------------------------
 LIMIT_S = {"floors": 120, "install e4b": 600, "install unsloth": 600, "install axolotl": 900, "uv": 120, "proof": 300, "deepspeed": 600, "packages": 60, "data": 300, "rows": 180,
-           "fetch 61 GB": 1500, "fetch 18 GB": 600, "trial": 480, 3000: 1800, 1000: 780, "after": 400, "check": 900, "few": 300, "development": 780, "untrained development": 2400,
+           "fetch 61 GB": 1500, "fetch 18 GB": 600, "trial": 480, 3000: 1800, 1000: 780, "trial axolotl": 1200, "3000 axolotl": 3000, "1000 axolotl": 1600, "after": 400, "after, not scored": 120, "check": 900, "few": 300, "development": 780, "untrained development": 2400, "untrained loss": 1200,
            "held": 1200, "untrained held": 2100}            # these two are guesses. They are set anew from what the development boxes measure, before any race (WHOLERUNS-AMENDMENT-3.md)
 BOX_S = 6 * 3600                                           # the longest a box may run
 START_S, END_S = 12 * 60, 5 * 60                           # of those hours: until the machine is up and the kit is on it, and to bring the receipts home
@@ -111,12 +112,20 @@ def installs(side):
     return (side, *(s for s in SIDES if s != side)) if side == FIRST else ("e4b", side)
 
 
+def limit_of(side, examples):
+    """The name in ``LIMIT_S`` of a training. Under an earlier release the first three steps of every new process of Axolotl's took eight minutes and more here
+    (bench/h2h-2026-10-02/tc1/RESULTS-tc1-nativebest.md)."""
+    what = "trial" if examples == TRIAL else examples
+    return f"{what} axolotl" if side == "axolotl" else what
+
+
 def schedule(side):
     """Every step that a side's development box may take: [the names in ``LIMIT_S``]."""
-    trials, twice, ours = 2 + len(CHANGES[side]), 2 if may_unpack(side) else 1, side == "e4b"
-    models = {"e4b": ["fetch 61 GB"], "unsloth": ["fetch 61 GB", "fetch 18 GB", "fetch 61 GB"], "axolotl": ["fetch 18 GB", "fetch 61 GB"]}[side]              # the last is e4b's, for the untrained model and the pace
+    trials, trial, twice, ours = 2 + len(CHANGES[side]), limit_of(side, TRIAL), 2 if may_unpack(side) else 1, side == "e4b"
+    models = {"e4b": ["fetch 61 GB"], "unsloth": ["fetch 61 GB"] * 2, "axolotl": ["fetch 18 GB", "fetch 61 GB"]}[side]              # the last is e4b's, for the untrained model and the pace
     return ["floors", "install e4b", *["proof"] * ours, "uv", *(["deepspeed"] if side == FIRST else []), *(f"install {s}" for s in installs(side) if s != "e4b"), *["packages"] * len(installs(side)), "data", "rows", *models,
-            "untrained development", *["check"] * 2 * ours, *["trial", "after"] * trials, *["few"] * len(forms(side)), *[EXAMPLES, "after", SHORT, "after"] * twice, *["development"] * 2 * twice, *([] if ours else ["trial", "after"])]
+            "untrained development" if ours else "untrained loss", *["check"] * 2 * ours, *[trial] * trials, *["after"] * len(forms(side)), *["after, not scored"] * (trials - len(forms(side))),
+            *["few"] * len(forms(side)), *[limit_of(side, EXAMPLES), "after", limit_of(side, SHORT), "after"] * twice, *["development"] * 2 * twice, *([] if ours else ["trial", "after, not scored"])]
 
 
 def race_schedule(sides):

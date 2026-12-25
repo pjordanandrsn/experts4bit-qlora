@@ -14,6 +14,7 @@ import whole_read as R  # noqa: E402
 import whole_sides as S  # noqa: E402
 
 PLAN = " ".join((ROOT / "bench/fullpass/WHOLERUNS-PREREG.md").read_text(encoding="utf-8").split())
+THIRD = " ".join((ROOT / "bench/fullpass/WHOLERUNS-AMENDMENT-3.md").read_text(encoding="utf-8").split())
 
 
 # ---- trials ---------------------------------------------------------------------------------------------------------------
@@ -40,15 +41,15 @@ def test_the_gap_between_two_runs_of_the_start_widens_the_tie():
 
 
 def test_later_changes_stand_on_the_ones_that_were_kept():
-    _, _, _, done = series("axolotl", [1000, 1000, 800, 700, 600])
-    assert done[2]["settings"]["backend"] == "dequant" and done[4]["settings"] == {"kernel": "scattermoe", "backend": None, "fused_attn": True, "packing": True}
+    _, _, _, done = series("axolotl", [1000, 1000, 800, 700])
+    assert done[2]["settings"]["fused_attn"] is False and done[3]["settings"] == {"kernel": "scattermoe", "backend": None, "fused_attn": True, "packing": True}
 
 
 def test_the_first_change_that_runs_takes_the_place_of_a_start_that_does_not():
-    kept, more, notes, done = series("axolotl", [None, 900, 910, 1000, None])
-    assert more is None and kept["settings"]["backend"] == "dequant" and kept["predicted_s"] == 905
+    kept, more, notes, done = series("axolotl", [None, 900, 910, None])
+    assert more is None and kept["settings"]["kernel"] == "scattermoe" and kept["predicted_s"] == 905
     assert notes[0] == "the documented start: did not run to its end, not kept" and notes[-1].endswith("not kept")
-    assert series("axolotl", [None, None, None, None])[0] is None
+    assert series("axolotl", [None, None, None])[0] is None
 
 
 def test_trials_in_another_order_are_refused():
@@ -109,7 +110,7 @@ def dev():
 
     def box(side, pace, *runs):
         trials = [{"name": f"trial-{i}", "stop": None, "settings": {}, "predicted_s": 1} for i in (1, 2)]
-        return {"side": side, "versions": VERSIONS, "torch": TORCH, "base": {"digest": "d", "loss": 1.0, "right": 20}, "pace_s": pace, "trials": trials, "runs": list(runs), "gradients": {}, "snapshots": ["m@c0", "copy@c0"], "done": True}
+        return {"side": side, "versions": VERSIONS, "torch": TORCH, "base": {"digest": "d", "loss": 1.0, "right": 20 if side == "e4b" else None}, "pace_s": pace, "trials": trials, "runs": list(runs), "gradients": {}, "snapshots": ["m@c0", "copy@c0"], "done": True}
     return {"e4b": box("e4b", 100, run(3000, 0.10, 300, 2000), run(1000, 0.12, 280, 1200)),
             "unsloth": box("unsloth", 200, run(3000, 0.20, 200, 1800, packing=None), run(3000, 0.10, 300, 1900, packing=False), run(1000, 0.40, 200, 900)),
             "axolotl": box("axolotl", 100, run(3000, 0.12, 290, 1000), run(1000, 0.13, 280, 700))}
@@ -312,16 +313,24 @@ def test_six_boxes_are_balanced_with_two_sides_as_with_three(sides):
 
 
 # ---- the limits of a development box -------------------------------------------------------------------------------------------------
-def test_every_step_of_a_development_box_fits_into_its_hours(monkeypatch):
+def test_every_step_of_a_development_box_fits_into_its_hours():
     """Unsloth's limits alone allowed nine hours in a box of 5.8."""
-    for side in ("e4b", "axolotl"):
+    for side in S.SIDES:
         assert S.seconds(S.schedule(side)) + S.START_S + S.END_S <= S.BOX_S, side
-    # Unsloth's no longer does since WHOLERUNS-AMENDMENT-3.md, and whole_box.py refuses to start it, until the amendment's second part sets its limits from e4b's box
-    assert S.seconds(S.schedule("unsloth")) + S.START_S + S.END_S > S.BOX_S
-    monkeypatch.setattr(S, "LIMIT_S", {**S.LIMIT_S, "untrained development": 780, "after": 120})                           # what the plan was written with
     left = S.BOX_S - S.seconds(S.schedule("unsloth")) - S.START_S - S.END_S
-    assert f"with every step at its limit, {left} seconds of the six hours are left" in PLAN                              # how far a limit can be raised there
-    assert max(S.schedule("unsloth").count(n) for n in (3000, 1000)) == 2 and S.schedule("axolotl").count(3000) == 1
+    assert f"with every step at its limit, {left} seconds of the six hours are left" in THIRD                              # how far a limit can be raised there
+    assert max(S.schedule("unsloth").count(n) for n in (3000, 1000)) == 2 and S.schedule("axolotl").count("3000 axolotl") == 1
+    assert S.schedule("unsloth").count("fetch 61 GB") == 2 and "fetch 18 GB" not in S.schedule("unsloth") and "untrained loss" in S.schedule("unsloth") and "untrained development" in S.schedule("e4b")
+
+
+def test_the_untrained_models_answers_are_counted_once_and_only_for_the_same_model():
+    d = dev()
+    assert d["unsloth"]["base"]["right"] is None and R.decide(d, {})["race"]
+    d["e4b"]["base"]["right"] = 390                        # then no adapter gains five points on any side
+    assert R.decide(d, {})["why"] == "neither competitor's adapter gained five points, so nothing sets a target"
+    d = dev()
+    d["unsloth"]["base"]["digest"] = "another"
+    assert "not the same on the development boxes" in R.decide(d, {})["why"] and R.decide(d, {})["race"] is None
 
 
 # ---- the race ----------------------------------------------------------------------------------------------------------------------

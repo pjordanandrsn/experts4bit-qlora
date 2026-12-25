@@ -11,6 +11,7 @@ import argparse
 import dataclasses
 import json
 import math
+import os
 import random
 import sys
 import types
@@ -218,6 +219,8 @@ def main(argv=None):
     if "torch" in sys.modules:
         facts["threads"] = sys.modules["torch"].get_num_threads()                    # what the side itself trained with
     note(o.out, facts)                                     # what follows has a time limit of its own, and the counts must not be lost with it
+    if W.NOT_SCORED in os.environ:
+        return 0
     try:
         facts.update(common_form(model, o.side, o.out))
     except Exception as e:                                 # the run is over and stands

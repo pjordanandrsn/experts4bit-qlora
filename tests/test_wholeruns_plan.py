@@ -128,13 +128,16 @@ def test_the_limits_that_amendment_3_names_are_the_kits():
     assert (s["development"], s["untrained development"], s["after"], s["held"], s["untrained held"]) == (780, 2400, 400, 1200, 2100)
     assert "our own time limit of 780 seconds" in THIRD and "a limit of its own, 2,400 seconds" in THIRD and "gets 400 seconds instead of 120" in THIRD and "1,200 seconds and 2,100 for the untrained model" in THIRD
     room = sides.BOX_S - sides.START_S - sides.END_S
-    assert sides.seconds(sides.schedule("e4b")) <= room < sides.seconds(sides.schedule("unsloth")) and "Unsloth's box no longer fits into six hours with these limits" in THIRD
+    assert all(sides.seconds(sides.schedule(side)) <= room for side in sides.SIDES) and "280 seconds of the six hours are left" in THIRD                  # the first part's limits left Unsloth's box no room
+    assert (s["untrained loss"], s["trial axolotl"], s["1000 axolotl"], s["3000 axolotl"], s["after, not scored"]) == (1200, 1200, 1600, 3000, 120) and (s["trial"], s[1000], s[3000]) == (480, 780, 1800)
+    assert "Axolotl's trials get 1,200 instead of 480, its run on 1,000 examples 1,600 instead of 780 and its run on 3,000 examples 3,000 instead of 1,800" in THIRD and "That shorter score gets 1,200 seconds" in THIRD and "the step gets 120 seconds then" in THIRD and "agrees to 0.001" in THIRD
 
 
 def test_the_changes_in_the_plan_are_the_ones_the_kit_tries():
     sides = kits("whole_sides")
     assert sides.CHANGES["e4b"] == ({"keep_layers_under_gb": 30}, {"micro_tokens": 4096, "accum": 2}, {"micro_tokens": 8192, "accum": 1})
-    assert [list(c)[0] for c in sides.CHANGES["unsloth"]] == ["backend", "router_aux", "micro", "model"] and [list(c)[0] for c in sides.CHANGES["axolotl"]] == ["backend", "kernel", "fused_attn"]
+    assert [list(c)[0] for c in sides.CHANGES["unsloth"]] == ["backend", "router_aux", "micro"] and [list(c)[0] for c in sides.CHANGES["axolotl"]] == ["kernel", "fused_attn"]
+    assert "**Unsloth's fourth change is taken off the list.**" in THIRD and "**So is Axolotl's first.**" in THIRD                             # the plan's rows below still name them
     for row in ("| change 1 | whole layers kept by length | its other kernel backend | SonicMoE's `dequant` backend", "| change 2 | 2 micro-batches of 4,096 tokens | the router's loss term off | ScatterMoE |",
                 "| change 3 | one micro-batch of 8,192 tokens | 2 micro-batches of 8 rows | its fused attention kernel |", "as a fourth change for that side", "the documented start twice"):
         assert row in PLAN, row
