@@ -214,9 +214,9 @@ def losses_read(steps, by, plan, update):
 
 
 def room(w, name, events, card):
-    """Amendment 4: KEPT if no sample from the moment the package set its margin to the end of the last step taken found less than
-    LEAST_FREE_MIB of the card free, NOT_KEPT if one did, UNREAD if that stretch was not watched as registered. It never changes the verdict on the
-    steps."""
+    """Amendment 4: KEPT if no sample from the moment the package set its margin to the end of the last step, or to the death of a run that died,
+    found less than LEAST_FREE_MIB of the card free, NOT_KEPT if one did, UNREAD if that stretch was not watched as registered. It never changes
+    the verdict on the steps."""
     try:
         rows = lines(w / f"room_{name}.jsonl")
         by = {k: [r for r in rows if r.get("kind") == k] for k in ("stream", "margin", "kept", "backward", "unread")}
@@ -228,12 +228,14 @@ def room(w, name, events, card):
                      and 0 <= x["reserved"] <= card - x["free"], f"a card that cannot be, around the {k}: {x}")
             need(a["t"] <= b["t"], f"the {k} ended before it began")
         kept, steps = by["kept"][0], [e for e in events if e["kind"] == "step"]
+        ready, died = (next((e["t"] for e in events if e["kind"] == k), None) for k in ("ready", "died"))
         k = kept["kept"]
         need(k is not None and k["margin"] == R.MARGIN_MIB << 20 and k["total"] == card and k["cap"] == card - k["outside"] - k["margin"],
              f"the package kept {k}")
-        need(steps and by["stream"][0]["after"]["t"] < kept["t"] < steps[0]["began"] <= by["backward"][0]["before"]["t"]
-             and by["backward"][0]["after"]["t"] <= steps[0]["t"], "the stream, the margin and the first backward are not in this order")
-        all_, end = [(r["t"], r["free"]) for r in rows if "kind" not in r], steps[-1]["t"]
+        end = steps[-1]["t"] if died is None else died
+        need(by["stream"][0]["after"]["t"] < kept["t"] < ready <= by["backward"][0]["before"]["t"]
+             and by["backward"][0]["after"]["t"] <= (steps[0]["t"] if steps else died), "the stream, the margin and the first backward are not in this order")
+        all_ = [(r["t"], r["free"]) for r in rows if "kind" not in r]
         need(all(finite(t, f) and 0 <= f <= card for t, f in all_) and [t for t, _ in all_] == sorted(t for t, _ in all_), "samples out of order")
         mine = [(t, f) for t, f in all_ if kept["t"] <= t <= end]
         at = [kept["t"], *(t for t, _ in mine), end]
@@ -254,7 +256,7 @@ def room(w, name, events, card):
               for k in ("stream", "margin", "backward")}
     return {"reading": "KEPT" if least >= R.LEAST_FREE_MIB << 20 else "NOT_KEPT", "least_free": least,
             "in_step": next((s["of"] for s in steps if s["began"] <= t <= s["t"]), None), "samples": len(mine), "samples_a_second": rate,
-            "longest_gap_s": gap, "least_free_after_the_last_step": min(after, default=None), "package": k, "around": around}
+            "longest_gap_s": gap, "least_free_afterwards": min(after, default=None), "package": k, "around": around}
 
 
 def arm(w, name, procs, plans, card, update=None, watched=False):

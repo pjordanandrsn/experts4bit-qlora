@@ -29,7 +29,7 @@ running out of memory. Whose error it was is read from the record of that very f
 
 **The margin**, beside it:
 
-- **KEPT**: at least 128 MiB of the card were free at every sample from the cap to the end of the last step.
+- **KEPT**: at least 128 MiB of the card were free at every sample from the cap to the end of the last step, or to its death if the run died.
 - **NOT_KEPT**: at one sample or more they were not.
 - **UNREAD**: that stretch was not watched as registered: over 5 s without a sample, fewer than 5 samples a second overall, a look missing,
   or another cap than the card less 256 MiB and less what was outside PyTorch. It leaves the reading of the steps alone.

@@ -820,7 +820,7 @@ def test_the_room_that_was_kept(with_room, rule):
     r = a["room"]
     assert (v["verdict"], a["verdict"], r["reading"]) == ("READ", "FITS", "KEPT"), v
     assert r["least_free"] == 180 * MIB and r["in_step"] == next(s["of"] for s in steps_of(evidence(rule, "long_set", update=UPDATE)[0]) if s["t"] >= 500)
-    assert 9.9 < r["samples_a_second"] < 10.1 and r["longest_gap_s"] < 0.2 and r["least_free_after_the_last_step"] == 230 * MIB
+    assert 9.9 < r["samples_a_second"] < 10.1 and r["longest_gap_s"] < 0.2 and r["least_free_afterwards"] == 230 * MIB
     assert r["around"]["stream"]["free"] == [9000 * MIB, 8990 * MIB] and r["around"]["stream"]["outside_pytorch"][1] - r["around"]["stream"]["outside_pytorch"][0] == 10 * MIB
     assert r["around"]["backward"]["outside_pytorch"][1] - r["around"]["backward"]["outside_pytorch"][0] == 30 * MIB and r["package"]["margin"] == 256 * MIB
 
@@ -843,7 +843,7 @@ def test_a_look_after_the_last_step_is_apart(with_room, rule):
     last = steps_of(evidence(rule, "long_set", update=UPDATE)[0])[-1]["t"]
     inside, after = (int(last * 10) - 1) / 10, (int(last * 10) + 2) / 10
     a, b = (with_room(_sample(t, 7))["arms"]["long_set"]["room"] for t in (inside, after))
-    assert (a["reading"], a["in_step"]) == ("NOT_KEPT", 36) and (b["reading"], b["least_free"], b["least_free_after_the_last_step"]) == ("KEPT", 180 * MIB, 7 * MIB)
+    assert (a["reading"], a["in_step"]) == ("NOT_KEPT", 36) and (b["reading"], b["least_free"], b["least_free_afterwards"]) == ("KEPT", 180 * MIB, 7 * MIB)
 
 
 def _cut(a, b):
@@ -872,7 +872,7 @@ def _with(kind, **fields):
     (lambda rows: [*rows, next(r for r in rows if r.get("kind") == "margin")], "not one of each"),
     (_with("kept", kept=None), "the package kept None"), (_with("kept", kept={"margin": 128 * MIB}), "the package kept"),
     (_with("kept", kept={"cap": CARD_M}), "the package kept"), (_with("kept", t=121.0), "not in this order"),
-    (_with("backward", before={"t": 119.0}), "not in this order"), (_with("backward", after={"t": 300.0}), "not in this order"),
+    (_with("backward", before={"t": 119.0}), "not in this order"), (_with("backward", after=None), "unreadable"), (_with("backward", after={"t": 300.0}), "not in this order"),
     (_with("stream", after={"t": 200.0}), "not in this order"), (_with("stream", after={"t": 79.0}), "ended before it began"),
     (_with("stream", before={"total": 24 * 10**9}), "cannot be"), (_with("margin", before={"reserved": 9000 * MIB}), "cannot be"),
     (_sample(400.0, -1), "out of order"), (_sample(400.0, 13000), "out of order"), (_sample(400.0, float("nan")), "out of order"),
@@ -928,7 +928,35 @@ def test_dying_of_cudas_own_error_is_running_out(with_room):
     a = with_room(arm=change)["arms"]["long_set"]
     assert (a["verdict"], a["how"], a["ran_out"]["of"], a["ran_out"]["whose_error"], a["ran_out"]["every_error"]) == (
         "DOES_NOT_FIT", "ran out of memory and died", 91, "CUDA", ["CUDA"]), a
-    assert a["room"]["reading"] == "KEPT" and a["room"]["in_step"] is not None       # to the end of the last step that was finished
+    assert a["room"]["reading"] == "KEPT" and a["room"]["in_step"] is not None
+
+
+@pytest.mark.parametrize("before_it,reading,least", [(0.5, "NOT_KEPT", 9), (-0.5, "KEPT", 230)])
+def test_the_last_moments_of_a_run_that_died_are_under_the_bar(with_room, rule, before_it, reading, least):
+    """The step it died in never ended, and that is where the card was fullest."""
+    done = steps_of(evidence(rule, "long_set", update=UPDATE)[0])[3]["t"]
+    dead = done + 5
+
+    def change(ev, proc):
+        s = steps_of(ev)
+        event = {"kind": "died", "t": dead, "type": "AcceleratorError", "out_of_memory": True, "message": ERRORS["CUDA"]["message"], "step": 4, "of": 91,
+                 "micro_batches": s[4]["micro_batches"], "all_in_chunks": None, "allocated": 10**10, "reserved": 11 * 10**9, "requested": 1, "error": ERRORS["CUDA"]}
+        ev[ev.index(s[3]) + 1:] = [event]
+        proc.update(rc=1, seconds=dead + 5)
+    r = with_room(_sample(round(dead - before_it, 1), 9), change)["arms"]["long_set"]["room"]
+    assert (r["reading"], r["least_free"], r["in_step"]) == (reading, least * MIB, None if reading == "NOT_KEPT" else r["in_step"]), r
+
+
+def test_a_first_step_that_was_tried_again_does_not_blind_the_watch(with_room):
+    """Its first backward ran in the attempt that failed, before the step that counts began."""
+    def change(ev, proc):
+        _runs_out(0, error=ERRORS["PyTorch"])(ev, proc)
+        s = steps_of(ev)[0]
+        later = 40.0
+        next(e for e in ev if e["kind"] == "oom")["t"] = s["began"] - 2 + later
+        s.update(began=s["began"] - 1 + later, wall_s=s["wall_s"] + 1 - later)
+    a = with_room(arm=change)["arms"]["long_set"]
+    assert (a["verdict"], a["ran_out"]["of"], a["ran_out"]["whose_error"], a["room"]["reading"]) == ("DOES_NOT_FIT", 0, "PyTorch", "KEPT"), a
 
 
 def test_only_a_run_of_amendment_4_reads_the_room(with_the_setting, rule):

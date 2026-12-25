@@ -234,7 +234,11 @@ def watch_the_room(torch, path, t0):
         try:
             return call(*a, **k)
         finally:
-            write({"kind": kind, "before": before, "after": now()})
+            try:
+                after = now()
+            except RuntimeError:                                      # never in place of the error that ended the call
+                after = None
+            write({"kind": kind, "before": before, "after": after})
     real_stream, real_room, real_backward, seen = off._prefetch_stream, card_memory.leave_room_for_the_driver, torch.autograd.backward, []
 
     def prefetch_stream(device):
