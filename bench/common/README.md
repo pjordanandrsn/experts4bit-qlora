@@ -189,6 +189,31 @@ Kits registered before this section, as of 2026-12-24:
 - **SC2** judges its runs at a floor of 0 MHz, so waiting cannot fail an arm. Nothing to change in its verdicts.
 - P238 and SC2 also read old whole logs when they pick hosts. That can only turn a good host away.
 
+## The gradient gate
+
+A step that skips part of the backward is faster, and its loss is still right. From 0.49.0 to 0.60.0, `QLoRASetup(keep_moe_layers=n)` left the attention adapters of the kept layers without a gradient, and no clock showed it. **A new registration that claims training speed uses `grad_gate.py`**, once per timed arm, outside the timed window:
+
+```python
+import grad_gate
+ref = grad_gate.read(model_a, backward_a, arm="reference", base=base, batch=batch, objective=objective, commits=commits)
+new = grad_gate.read(model_b, backward_b, arm="fused", base=base, batch=batch, objective=objective, commits=commits)
+again = grad_gate.read(model_a, backward_a, arm="reference", base=base, batch=batch, objective=objective, commits=commits)
+grad_gate.write(grad_gate.compare(ref, new, control=again), "grad_gate-fused.json")
+```
+
+- **`backward`** runs one optimizer step's forward and backward as the arm trains, micro-batches and loss divisor included, and returns the loss. It takes no optimizer step.
+- **What is expected** is every adapter that is installed, not every tensor that got a gradient. For another framework, pass `expected=[(name, parameter), ...]` with the same names in both arms.
+- **The start:** LoRA's B begins at zero, so on a first step every A has a zero gradient. The gate gives all adapters the same small seeded values, exact in bf16, and puts the weights and the random state back.
+- **The verdict:** PASS, DIFFER (a gradient missing, not finite, zero or not the reference's) or VOID (another start or batch, an unusable or all-zero reference gradient, a reference that does not repeat itself, an incomplete record).
+- **`control`** is a second reading of the reference. Kernels on a card may not repeat to the byte. With the control such a reference is VOID, and without it the arm is blamed. Read all arms in the deterministic mode if there is one.
+- **`table(reading)`** lists every expected tensor: missing, finite, zero, norm and the sha256 of its bytes.
+- **Tolerance:** the default is the same bytes. An arm that changes a precision or the order of a sum registers a number and its reason before the run: `tolerance={"relative": 0.01, "reason": "...", "registered": "bench/x/X-PREREG.md"}`. It bounds each tensor's `||new - ref|| / ||ref||`.
+- **Two models that do not fit together:** `save` each reading, then `python3 grad_gate.py compare REF.pt NEW.pt --out grad_gate-fused.json`.
+- **The reducer** calls `speed_reading(reading, record, arm=..., commits=...)`. Without a PASS for that arm and those commits the speed reads VOID.
+- **The claim row** lists the record in `evidence`. `scripts/check_gradient_records.py` runs in CI. A training row with no speed in it says "No gradient record: no training speed is claimed." in `conditions`. A lane registered earlier says "No gradient record: registered before 2026-12-25 (bench/x/X-PREREG.md)."
+
+One step says nothing about later ones, about the optimizer, or about a batch of another shape. Take the batch from the timed ones.
+
 ## THP window records
 
 `thp_window.py` (standard library only) records transparent huge pages around a lane's timed window, inside the measured

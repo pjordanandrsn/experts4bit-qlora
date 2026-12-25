@@ -1,0 +1,65 @@
+{
+ "adapters_sha256": "0a43ac850f44ae8f24c02a2ed6f3e79ce32d85c5f7ade5aef18cf109d28da146",
+ "arm": "keep_moe_layers=3",
+ "base": {
+  "model": "tiny Qwen3-MoE, 3 layers, seed 0",
+  "quantization": "nf4 experts, bf16 attention"
+ },
+ "batch_sha256": "909c5cc48f3e7b5a0f882707250452f5ae868f2b6ccb0787531476be0f34c28a",
+ "commits": {
+  "arm": {
+   "experts4bit-qlora": "2d22a5ba2fef978e969d9cb404265eb9e41e8484"
+  },
+  "reference": {
+   "experts4bit-qlora": "2d22a5ba2fef978e969d9cb404265eb9e41e8484"
+  }
+ },
+ "control": true,
+ "different": 8,
+ "examples": {
+  "different": [
+   "model.layers.0.mlp.experts.down_lora_A",
+   "model.layers.0.mlp.experts.down_lora_B",
+   "model.layers.0.mlp.experts.gate_up_lora_A",
+   "model.layers.0.mlp.experts.gate_up_lora_B",
+   "model.layers.1.mlp.experts.down_lora_A",
+   "model.layers.1.mlp.experts.down_lora_B",
+   "model.layers.1.mlp.experts.gate_up_lora_A",
+   "model.layers.1.mlp.experts.gate_up_lora_B"
+  ],
+  "missing": [
+   "model.layers.0.self_attn.k_proj.lora_A",
+   "model.layers.0.self_attn.k_proj.lora_B",
+   "model.layers.0.self_attn.o_proj.lora_A",
+   "model.layers.0.self_attn.o_proj.lora_B",
+   "model.layers.0.self_attn.q_proj.lora_A",
+   "model.layers.0.self_attn.q_proj.lora_B",
+   "model.layers.0.self_attn.v_proj.lora_A",
+   "model.layers.0.self_attn.v_proj.lora_B"
+  ]
+ },
+ "expected": 36,
+ "loss": {
+  "arm": 4.573943138122559,
+  "reference": 4.573943138122559
+ },
+ "missing": 24,
+ "names_sha256": "8d2e5e74d062bbd4987c07cc3922d8d655505f0a5d315f8917f54321bb69db41",
+ "not_finite": 0,
+ "objective": "mean cross-entropy over 46 label tokens",
+ "reference": "keep_moe_layers=0",
+ "reference_unrepeated": 0,
+ "reference_unusable": 0,
+ "reference_zero": 0,
+ "same_bytes": 4,
+ "schema": "grad-gate/1",
+ "seed": 0,
+ "tolerance": null,
+ "unlike": [],
+ "verdict": "DIFFER",
+ "worst": {
+  "name": "model.layers.0.mlp.experts.gate_up_lora_A",
+  "relative": 0.7029891815825384
+ },
+ "zero": 0
+}
