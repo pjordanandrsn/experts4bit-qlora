@@ -1,0 +1,211 @@
+{
+ "asked": {
+  "NF4_QLORA_COMPACT_DELTA": null,
+  "NF4_QLORA_ONE_WRITE": null,
+  "GNF4_ONE_UPLOAD": null
+ },
+ "layers_kept": {
+  "layers": 0,
+  "checkpointed_children": 0
+ },
+ "whole_layers": 0,
+ "kept_at": {
+  "MoE half": [],
+  "whole": []
+ },
+ "attention_fused": {
+  "fused": 48,
+  "refused": {}
+ },
+ "checkpoints": {
+  "layer reentrant": 48
+ },
+ "compact_delta": true,
+ "kept_layers": {
+  "limit_bytes": 24000000000,
+  "layers": 48,
+  "arm": "F"
+ },
+ "commits": {
+  "experts4bit-qlora": "3ba15753aa3de66d4c125ade9af604bd2593d1ec",
+  "grouped-nf4-gemm": "7615b745a61ef9e61d4bf51911838fb9a124ae7b"
+ },
+ "adapters": {
+  "installed": 576,
+  "trained": 576,
+  "in_one_only": []
+ },
+ "first_step": {
+  "base": {
+   "model": "Qwen/Qwen3-30B-A3B@ad44e777bcd18fa416d9da3bd8f70d33ebb85d39",
+   "quantization": "nf4",
+   "attention": "nf4"
+  },
+  "batch_sha256": "3cbb481724b61b92f1293106bdeb47b6f23b976acd5cf93c791e23155c6bee3a",
+  "objective": "cross entropy summed over the trained tokens of 4 micro-batches, over their number, 1654"
+ },
+ "positions": [
+  930,
+  828,
+  498,
+  322
+ ],
+ "for_inference": 0,
+ "attention_ran": [
+  7,
+  7,
+  7,
+  7,
+  7,
+  7,
+  7,
+  7,
+  7,
+  6,
+  6,
+  6,
+  6,
+  6,
+  6,
+  6,
+  6,
+  6,
+  6,
+  6,
+  6,
+  6,
+  6,
+  5,
+  5,
+  5,
+  5,
+  5,
+  5,
+  5,
+  5,
+  5,
+  4,
+  4,
+  4,
+  4,
+  4,
+  4,
+  4,
+  4,
+  4,
+  4,
+  4,
+  4,
+  4,
+  4,
+  4,
+  4
+ ],
+ "loss": 1.5993378162384033,
+ "gradients_sha256": "1e09edbe985b7e1f883adbe843b778dca422c8ffbbb16a1b9843df98cadc42ec",
+ "kept_by_micro_batch": [
+  [
+   930,
+   25
+  ],
+  [
+   828,
+   16
+  ],
+  [
+   498,
+   39
+  ],
+  [
+   322,
+   48
+  ]
+ ],
+ "checked_step": 43,
+ "rows": [
+  [
+   176,
+   465
+  ],
+  [
+   55,
+   414
+  ],
+  [
+   249,
+   83
+  ],
+  [
+   59,
+   161
+  ]
+ ],
+ "counts": {
+  "one write": {
+   "1": 0,
+   "2": 512,
+   "auto": 512
+  },
+  "one upload": {
+   "built": 256,
+   "found": 256,
+   "not_served": 0,
+   "backward": 384,
+   "auto": 512
+  },
+  "kept tensors": {
+   "direct": 768,
+   "again": 0,
+   "whole": 0
+  },
+  "bound": {
+   "experts4bit-qlora": {
+    "prebound": 2676,
+    "triton": 20
+   },
+   "grouped-nf4-gemm": {
+    "prebound": 888,
+    "triton": 8
+   }
+  },
+  "fell back": {}
+ },
+ "compact_form": {
+  "kept": {
+   "on": 128
+  },
+  "recomputed": {
+   "on": 128
+  }
+ },
+ "places": {
+  "cast_linear": {
+   "calls": 256,
+   "direct": 256,
+   "tensors": 256
+  },
+  "keys and values": {
+   "calls": 128,
+   "direct": 128,
+   "tensors": 256
+  },
+  "gate_up input": {
+   "calls": 128,
+   "direct": 128,
+   "tensors": 128
+  },
+  "activation": {
+   "calls": 128,
+   "direct": 128,
+   "tensors": 128
+  },
+  "down input": {
+   "calls": 128,
+   "direct": 128,
+   "tensors": 128
+  }
+ },
+ "made_in_the_backward": 896,
+ "never_made_again": 0,
+ "peak_allocated": 22444883456
+}

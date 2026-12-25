@@ -1,0 +1,19 @@
+[2026-12-25T15:25:53Z] check rc=0 KBR pins: e4b 3ba15753aa3de66d4c125ade9af604bd2593d1ec gnf4 7615b745a61ef9e61d4bf51911838fb9a124ae7b arm file cdaf26d92c2d4657
+[2026-12-25T15:25:53Z] door rc=0 DOOR {"card": "NVIDIA GeForce RTX 5090", "card_mib": "32607", "driver": "595.84", "disk_free_gb": 236, "memory_gib": 279.1, "cpu": "AMD EPYC 7702P 64-Core Processor", "physical_cores": 63, "single_thread_mops": 18.56, "plan_sha256": "9bb472015ce36207956901edf27311f4c51f09e0980fd7382b073f4537b96c68"}
+[2026-12-25T15:26:16Z] burn rc=0 CARD_CLOCK {"any_sample_bits_seen": [], "burn_seconds": 20.0, "busy_clean_fraction": 0.0, "busy_reliability_fraction": 0.0, "busy_reliability_samples": 0, "busy_samples": 68, "busy_soft_clean_fraction": 0.0, "busy_swpowercap_fraction": 1.0, "busy_swpowercap_samples": 68, "dtype": "bfloat16", "floor_mhz": 2700.0, "hard_reasons_any_sample": [], "matmul_n": 8192, "mem_median": 13801.0, "mode": "clock", "pass": true, "per_sample": [[195, "0x0"], [2760, "0x4"], [2760, "0x4"], [2820, "0x4"], [2820, "0x4"], [2820, "0x4"], [2820, "0x4"], [2805, "0x4"], [2805, "0x4"], [2805, "0x4"], [2805, "0x4"], [280
+[2026-12-25T15:26:21Z] venv rc=0 
+[2026-12-25T15:28:45Z] install rc=0 
+[2026-12-25T15:28:52Z] triton rc=0 
+[2026-12-25T15:29:33Z] tripwire rc=0 TRIPWIRE OK torch 2.14.1+cu130 experts4bit-qlora 0.60.0 grouped-nf4-gemm 0.53.0 transformers 5.18.0 bitsandbytes 0.51.0 accelerate 1.16.0 peft 0.22.0 triton 3.7.1; the table of layers by length is the plan's; every default is there
+[2026-12-25T15:29:57Z] card-tests rc=0 CARD TESTS 288 passed, 1 warning in 19.91s, 10 of them on a card, at 7615b745a61e
+[2026-12-25T15:38:58Z] model rc=0 MODEL Qwen/Qwen3-30B-A3B@ad44e777bcd1 61.1 GB in 540 s
+[2026-12-25T15:39:06Z] rows rc=0 ROWS bfc742f67e376ecfee191e2c6fd34170ab2ed310260a8c89bc79c46e3e7521ac
+[2026-12-25T15:41:05Z] gate-D: the reference is read (rc=0)
+[2026-12-25T15:42:58Z] gate-D-again: gradients PASS: 576 of 576 the same bytes, worst None; made again in the backward: 0, named 0 (rc=0)
+[2026-12-25T15:45:03Z] gate-F: gradients PASS: 576 of 576 the same bytes, worst None; made again in the backward: 896, named 896 (rc=0)
+[2026-12-25T15:51:24Z] D-1: ok, clock PASS 2895.0 MHz, 2.2332 s a step, peak 23.002 GB (rc=0)
+[2026-12-25T15:56:46Z] F-1: ok, clock PASS 2902.0 MHz, 1.74 s a step, peak 23.792 GB (rc=0)
+[2026-12-25T16:02:13Z] F-2: ok, clock PASS 2902.0 MHz, 1.789 s a step, peak 23.792 GB (rc=0)
+[2026-12-25T16:08:43Z] D-2: ok, clock PASS 2902.0 MHz, 2.2056 s a step, peak 23.002 GB (rc=0)
+[2026-12-25T16:08:43Z] draws: DONE
+[2026-12-25T16:08:43Z] score rc=0 VERDICT THE REGISTERED REQUIREMENT IS MET ON THIS CONFIGURATION

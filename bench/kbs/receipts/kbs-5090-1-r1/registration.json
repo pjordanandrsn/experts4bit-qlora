@@ -1,0 +1,11 @@
+{
+ "blob_sha256": "f498ed3ce74b70c2d77ab6b453225577eef2b698ac2b3751d123d25162b4c2f4",
+ "checked_at": "2026-12-25T17:02:49Z",
+ "commit": "6c0f58d3d2213a7e786e5b53521ba80e5b48a628",
+ "package_tree": "f8a9fcd0f66ab70a258c80d10e21085309e627da",
+ "path": "bench/kbs/KBS-PREREG.md",
+ "ref": "refs/heads/registration/kbs",
+ "repo": "experts4bit-qlora",
+ "schema": "registration-state/1",
+ "state": "pushed"
+}

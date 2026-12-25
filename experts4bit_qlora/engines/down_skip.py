@@ -73,6 +73,8 @@ import weakref
 
 import torch
 
+from .second_gradient import UNFUSED, refuse_second_gradient
+
 ENV = "E4B_DOWN_SKIP"
 
 #: Counters for a training census, cumulative over the process. ``forwards``: MoE passes recorded in a scope's first call;
@@ -448,6 +450,8 @@ class _DownSkipCombine(torch.autograd.Function):
                     gw[s:e] = (gp * delta_c[s:e].to(torch.float32)).sum(1, keepdim=True).squeeze(1)
                 gdown[s:e] = gp.mul_(w[s:e, None]).to(delta_c.dtype)
             del g32
+        if torch.is_grad_enabled() and gdown.requires_grad and (need_x or need_w):     # the compiled dgrad writes outside autograd
+            refuse_second_gradient("the skipped down projection (E4B_DOWN_SKIP=1)", UNFUSED)
         gx = frozen_dgrad(ctx.info, gdown) if (need_x or need_w) else None
         if need_w:                                         # (dgrad . x) / w, over row chunks once [rows, K] fp32 is large
             cx = _combine_chunk_rows(rows, x.shape[1])
