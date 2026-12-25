@@ -35,10 +35,12 @@ different of 190 for the longer rows.
 
 - **For longer rows, set `E4B_CHUNKED_LM_LOSS=1`.** Without it the third step ran out of memory on both cards, so this recipe does not fit
   on either as asked. The trainer halved its token budget to 1,024 and went on. The plan expected it, and for the RTX 5070 this page said so
-  before that recipe started. That very step was not run with the setting. The steps that were had up to 7,872 padded tokens, against its
+  before that recipe started. That very step was not among those of this table with the setting. They had up to 7,872 padded tokens, against its
   6,465. In the first step, where one micro-batch is below the size at which the default starts to split the loss,
   the setting took the peak from 8.70 to 7.19 GB on the RTX 3060 and from 8.71 to 7.18 on the RTX 5070. In the second, where none is, the
   peaks were the same.
+- **It is not always enough on an RTX 5070.** The RTX 3060 has since run the failed step with the setting. Another RTX 5070 ran out of memory in
+  its second step all the same ([below](#with-the-setting-on-both-cards)).
 - **The package with #2362 does not change that advice.** It cured the third step on an RTX 5070 and ran out at the fifth
   ([below](#without-the-setting-on-the-newer-package)). The table is of the package from before it.
 - **The seconds compare two boxes, not only two cards.** Hosts and links differ: 13.2 GB/s to the RTX 3060, 11.7 to the RTX 5070.
@@ -65,8 +67,36 @@ Since #2362 the trainer splits every loss of an update by itself, where its whol
 - **Only four of the 19 steps ran at the full token budget**: 0, 1, 43 and 78. After step 91 the trainer halved it, and the other fifteen
   took smaller micro-batches. Step 36, which the amendment had added, was therefore not tested.
 - After the first step, which also checks itself, as many losses were in chunks as the rule gives. A number does not say which of the four.
-- That package has other changes too, so the reading is the package's and not #2362's alone. The RTX 3060 was not run again. Neither step 43 nor
-  step 91 has run with the setting.
+- That package has other changes too, so the reading is the package's and not #2362's alone. The RTX 3060 was not run again
+  without the setting.
+
+## With the setting, on both cards
+
+[Amendment 2](CC12-PREREG-AMENDMENT-2.md) asked an RTX 5070 for the 19 steps planned in Amendment 1, with
+`E4B_CHUNKED_LM_LOSS=1`, and [Amendment 3](CC12-PREREG-AMENDMENT-3.md) an RTX 3060. One card's reading says nothing for the other.
+
+| the 19 steps, with `E4B_CHUNKED_LM_LOSS=1` | RTX 3060 | RTX 5070 |
+|---|---|---|
+| **reading with the setting**, bar 11.0 GB | **FITS** | **VOID**: the card ran out of memory in step 1, the second |
+| steps finished at the full token budget | 19 of 19 | 1 of 19 |
+| highest memory allocated with the setting | 9.07 GB, in step 33 | 7.98 GB, in the step that stopped |
+| step 43 | 8.45 GB | not reached |
+| step 91 | 8.93 GB | not reached |
+| step 36 | 8.87 GB | not reached |
+| the whole card held | at least 12.44 of 12.49 GB | at least 12.32 of 12.39 GB before the error |
+
+- **RTX 3060:** the setting is enough for the step that failed there. 13 of the 19 had not run with it before. With those of the first table
+  it is now 50 of 190.
+- **RTX 5070: no fit is claimed.** The error came when the program first asked CUDA for a separate stream for its copies. PyTorch's peaks in
+  that step were 7.98 GB allocated and 12.03 reserved. What it only reserves it gives back for its own requests, not for CUDA's. CUDA can report
+  an error later than its cause, so the call is where it showed, not proof of what caused it.
+- **Why VOID and not DOES_NOT_FIT:** the plan's reducer knows only PyTorch's own out-of-memory error, and this was another. The trainer does not
+  know it either: it stopped, where it would have halved its token budget. The plan allows no repeat when the log shows the card out of memory.
+- **Runs that fit came as close.** Between the fullest sample of the whole card, one a second, and the size CUDA gives for it lay 61 MiB here before the
+  error, 28 in the first table's RTX 5070 run with the setting, 72 in the RTX 3060's and 44 in the new one, but 518 with the plain command on
+  the RTX 5070. That is a margin from two instruments, not a reading of free memory, and it alone does not explain why this run stopped and
+  the others did not. The bar counts what PyTorch has allocated, so it does not see the margin.
+- Both ran on a newer package than the tables above. The first box for this RTX 5070 reading never started; this one was its one repeat.
 
 ## What it does not show
 
@@ -81,7 +111,9 @@ These are not the first 12 GB cards this model trained on here. Lane TC3 did it 
 ## Checked
 
 Registered in [`CC12-PREREG.md`](CC12-PREREG.md) (#2352) before the boxes ran, on package tree `c161040fff18edcb67432476d5b610216771c160`.
-Amendment 1 was registered the same way before its box, on package tree `35be62b5c5829eefc364020e3bc05803ac009664`. By the plan, an arm cut off by time
+The amendments were registered the same way before their boxes: 1 on package tree `35be62b5c5829eefc364020e3bc05803ac009664`, 2 and 3 on
+package tree `22d34851fd5a8de9e2b7aded7a9ee162c8291cc8`. By the plan, an arm cut off by time
 or ended by another error than out of memory would have read VOID, not DOES_NOT_FIT.
-Each verdict recomputes byte for byte from its receipts, [`cc12-3060-1`](receipts/cc12-3060-1/README.md), [`cc12-5070-1`](receipts/cc12-5070-1/README.md)
-and [`cc12-5070u-1`](receipts/cc12-5070u-1/README.md) (`tests/test_cc12_results.py`). No default, claim or release changes.
+Each verdict recomputes byte for byte from its receipts, [`cc12-3060-1`](receipts/cc12-3060-1/README.md), [`cc12-5070-1`](receipts/cc12-5070-1/README.md),
+[`cc12-5070u-1`](receipts/cc12-5070u-1/README.md), [`cc12-3060c-1`](receipts/cc12-3060c-1/README.md) and
+[`cc12-5070c-2`](receipts/cc12-5070c-2/README.md) (`tests/test_cc12_results.py`). No default, claim or release changes.

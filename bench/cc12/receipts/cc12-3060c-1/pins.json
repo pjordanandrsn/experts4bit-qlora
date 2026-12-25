@@ -1,0 +1,27 @@
+{
+ "run_id": "cc12-3060c-1",
+ "versions": {
+  "torch": "2.8.0+cu128",
+  "transformers": "5.18.0",
+  "bitsandbytes": "0.50.2",
+  "datasets": "5.2.0"
+ },
+ "e4b": "caa2b1f7bf3a1d7c6e57865527235d574f7ce025",
+ "gnf4": "5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d",
+ "package_sha256": "a6b4af53c671d5ea0ce04e68bd917e186fe85c9e9fabf668c61c61e0259ece28",
+ "card": "NVIDIA GeForce RTX 3060",
+ "cards": 1,
+ "card_bytes": 12489916416,
+ "idle_mib": 8,
+ "link_gbps": 13.184547116057713,
+ "smi": [
+  "NVIDIA GeForce RTX 3060",
+  "595.91.07",
+  "12288",
+  "170.00",
+  "170.00",
+  "3",
+  "16"
+ ],
+ "python": "3.11.13"
+}

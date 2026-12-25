@@ -271,7 +271,7 @@ def _box_python(argv):
         _stand_in_cuda(mp, torch, train, say.get("base", {}).get(name, 5.0))
         mp.setattr(chunked_lm_loss, "AUTO_MIN_LOGITS_BYTES", rule.GATE)                   # the tiny model's logits are small too
         mp.setattr(chunked_lm_loss, "UPDATE_LOGITS_CARD_SHARE", rule.SHARE)
-        if rule.updated(os.environ["TC1_RUN_ID"]):                    # on a CPU no update is judged as a whole
+        if rule.amended(os.environ["TC1_RUN_ID"]):                    # on a CPU no update is judged as a whole
             mp.setattr(chunked_lm_loss, "_card_bytes", lambda device: int(say["gib"] * 2**30))
         mp.setattr(train, "DEVICE", "cpu")
         _load("lin_standins", REPO / "tests" / "test_lin_measure_smoke.py").install_fused_standin(mp)
@@ -314,11 +314,12 @@ def stage(w, tiny):
     for old, new in ((rule.CONFIG_SHA256, _sha(tiny / "snap" / "config.json")), (rule.ALPACA["sha256"], _sha(tiny / "alpaca.parquet")),
                      (rule.TOOLS["sha256"], _sha(tiny / "data.json")), (rule.PACKAGE_SHA256, rule.package_digest(REPO / "experts4bit_qlora")),
                      (rule.UPDATED_PACKAGE_SHA256, rule.package_digest(REPO / "experts4bit_qlora")),
+                     (rule.SET_PACKAGE_SHA256, rule.package_digest(REPO / "experts4bit_qlora")),
                      ("GATE = 1 << 30", f"GATE = {1767 * 4 * 257}"), ("SHARE = 5 ", "SHARE = 2956 "),       # 1,767 tokens again, and 2.4 of those
                      ("LAYERS = 48", "LAYERS = 2"), ("WARM, TIMED = 2, 32", "WARM, TIMED = 2, 8"),
                      ("VOCAB = 151_936", "VOCAB = 257"), ('(("train", 3000), ("val", 64))', f'(("train", {ROWS}), ("val", 8))'),
                      ('"N_TRAIN": "3000"', f'"N_TRAIN": "{ROWS}"')):
-        if old == new:                                            # this tree has one of the two registered packages
+        if old == new:                                            # this tree has one of the registered packages
             continue
         assert text.count(old) == 1, old
         text = text.replace(old, new)
@@ -371,7 +372,9 @@ def rehearsals(tiny, tmp_path_factory):
                "short": pool.submit(rehearse, tmp_path_factory.mktemp("short"), tiny, base={"long": 8.5},
                                     fault={"default": "optimizer", "long_auto": "step", "stock": "crash"}),
                **{f"updated {f}": pool.submit(rehearse, tmp_path_factory.mktemp("updated"), tiny, fault={"long_auto": f}, **UPDATED)
-                  for f in ("", "by_size", "old_rule", "optimizer_3")}}
+                  for f in ("", "by_size", "old_rule", "optimizer_3")},
+               **{f"set {f}": pool.submit(rehearse, tmp_path_factory.mktemp("set"), tiny, fault={"long_set": f}, **SET) for f in ("", "old_rule")},
+               "set 3060": pool.submit(rehearse, tmp_path_factory.mktemp("set"), tiny, **SET_3060)}
 
 
 def _peaks_are_the_allocators(w, name, base):
@@ -467,13 +470,55 @@ def test_amendment_1_reads_a_step_that_dies_after_its_losses(rehearsals):
     assert got["to_be_all_in_chunks"] is True and a["ran_out"]["of"] == got["step"] and a["ran_out"]["micro_batches"] == got["micro_batches"]
 
 
+def _set(rehearsals, fault):
+    rc, w, said = rehearsals[f"set {fault}"].result()
+    v = json.loads((w / "verdict.json").read_text())
+    assert rc == 0 and v["verdict"] == "READ" and list(v["arms"]) == ["long_set"], (said, v)
+    assert [json.loads(x)["name"] for x in (w / "processes.jsonl").read_text().splitlines()] == ["long_set"]
+    return v["arms"]["long_set"], [e for e in map(json.loads, (w / "events" / "long_set.jsonl").read_text().splitlines()) if e["kind"] == "step"]
+
+
+def test_amendment_2_runs_the_same_steps_with_every_loss_in_chunks(rehearsals):
+    a, steps = _set(rehearsals, "")
+    _, w = _updated(rehearsals, "")
+    before = [e for e in map(json.loads, (w / "events" / "long_auto.jsonl").read_text().splitlines()) if e["kind"] == "step"]
+    last = max(k for k, s in enumerate(before) if s["of"] is None) - 6                               # of the worst steps: six follow it, then the added ones
+    numbers = [s["of"] if s["of"] is not None else before[last]["of"] + k - last for k, s in enumerate(before)]
+    assert a["verdict"] == "FITS" and [(s["of"], s["micro_batches"], s["budget"]) for s in steps] == [
+        (n, s["micro_batches"], 2048) for n, s in zip(numbers, before)]
+    assert all(s["losses"]["small_calls"] == s["losses"]["stock_calls"] == 0 for s in steps) and {s["losses"]["chunked_calls"] for s in steps[1:]} == {4}
+    assert {s["logits_limit"] for s in steps} == {None}               # the setting decides, not the rule
+
+
+def test_amendment_3_runs_the_same_on_the_other_card(rehearsals):
+    a, steps = _set(rehearsals, "3060")
+    b, before = _set(rehearsals, "")
+    assert a["verdict"] == b["verdict"] == "FITS" and json.loads((rehearsals["set 3060"].result()[1] / "pins.json").read_text())["card"] == "NVIDIA GeForce RTX 3060"
+    same = ("of", "micro_batches", "budget", "losses", "calls", "loss")
+    assert [[s[k] for k in same] for s in steps] == [[s[k] for k in same] for s in before]
+
+
+def test_amendment_2_names_the_step_that_ran_out_with_the_setting(rehearsals):
+    a, steps = _set(rehearsals, "old_rule")                           # the stand-in card runs out at the step that did before
+    b, _ = _updated(rehearsals, "old_rule")
+    assert (a["verdict"], a["ran_out"]["of"], a["ran_out"]["after_steps"], a["ran_out"]["where"]) == (
+        "DOES_NOT_FIT", b["ran_out"]["of"], 2, "in this step"), a
+    assert [s["budget"] for s in steps[:3]] == [2048, 2048, 1024]
+
+
 UPDATED = {"env": {"TC1_RUN_ID": "cc12-5070u-1"}, "card": "NVIDIA GeForce RTX 5070", "gib": 11.5}
+SET = {**UPDATED, "env": {"TC1_RUN_ID": "cc12-5070c-1"}}
+SET_3060 = {"env": {"TC1_RUN_ID": "cc12-3060c-1"}, "card": "NVIDIA GeForce RTX 3060", "gib": 11.63}
 
 
 @pytest.mark.parametrize("more,code,why", [
     ({**UPDATED, "card": "NVIDIA GeForce RTX 3060"}, 12, "the pins"),
     ({**UPDATED, "gib": 11.0}, 12, "the pins"),                       # its limit would be another one
     ({**UPDATED, "added_steps": ""}, 9, "was not staged"),
+    ({**SET, "added_steps": ""}, 9, "was not staged"),
+    ({**SET, "card": "NVIDIA GeForce RTX 3060"}, 12, "the pins"),
+    ({**SET_3060, "card": "NVIDIA GeForce RTX 5070"}, 12, "the pins"),
+    ({**SET_3060, "added_steps": ""}, 9, "was not staged"),
     ({**UPDATED, "added_steps": '{"more": [], "spare": []}'}, 19, "not the registered ones"),
     ({"env": {"SEQ": "64"}}, 9, "settings already in the environment: SEQ"),
     ({"env": {"LAYER_MAJOR": "0"}}, 9, "settings already in the environment: LAYER_MAJOR"),

@@ -3,6 +3,7 @@
 the check of the memory bound."""
 import ast
 import copy
+import hashlib
 import importlib.util
 import io
 import json
@@ -92,7 +93,7 @@ def test_the_gate_is_the_packages(rule):
 def test_the_table_covers_every_arm(rule):
     for name, a in rule.ARMS.items():
         t = TABLE[rule.key(name)]
-        w = t["worst"][str(rule.chunk_from(name))]
+        w = t["worst"][rule.worst_by(name)]
         assert t["steps"] == (a["run"] or t["steps"]) and len(t["first"]) == rule.WARM + rule.TIMED and w
         assert all(len(s) == rule.settings(name)["GRAD_ACCUM"] for s in [*t["first"], *(x["micro_batches"] for x in w)])
         assert all(r * wd <= 2048 for x in w for r, wd in x["micro_batches"])
@@ -100,7 +101,7 @@ def test_the_table_covers_every_arm(rule):
         if a["run"] is None:
             assert round(t["rows_a_step"] * t["steps"]) >= t["train_rows"] == rule.settings(name)["N_TRAIN"]
         if a["spare"]:                                                # after a halving there are worst steps to go to, and room for them
-            half = TABLE[rule.key(name, 1024)]["worst"][str(rule.chunk_from(name))]
+            half = TABLE[rule.key(name, 1024)]["worst"][rule.worst_by(name)]
             assert len(half) <= len(w) + a["spare"]
 
 
@@ -114,7 +115,7 @@ def test_the_plan_says_what_the_constants_say(rule):
     b = rule.BOUND_GB
     assert f"{b['default']}, {b['long']} and {b['long_auto']} GB" in text and f"and {b['stock']} for `stock`" in text
     assert f"MODEL={rule.MODEL} OFFLOAD_EXPERTS=1 LAYER_MAJOR=1 python -m experts4bit_qlora.train" in text
-    for name, a in rule.ARMS.items():
+    for name, a in ((n, rule.ARMS[n]) for n in rule.PLANNED):
         row = next(x for x in text.split(" | | ") if x.startswith(f"`{name}` ") or f"| `{name}` |" in x)
         n = len(TABLE[rule.key(name)]["worst"][str(rule.chunk_from(name))])
         assert f"2 warm-up, {a['timed']} timed, {n} worst" in row or f"2 warm-up, {n} worst, {a['spare']} more" in row, (name, row)
@@ -145,9 +146,10 @@ def test_nothing_the_trainer_reads_can_come_from_outside():
 
 def test_the_required_arms_run_first(rule):
     order = re.findall(r"^arm (\w+)|; arm (\w+)", (KIT / "cc12_run.sh").read_text(), re.M)
-    assert [a or b for a, b in order] == ["long_auto", *rule.ARMS] and tuple(rule.ARMS)[:2] == rule.REQUIRED
+    assert [a or b for a, b in order] == ["long_auto", "long_set", *rule.PLANNED] and rule.PLANNED[:2] == rule.REQUIRED
     assert rule.arms_of("cc12-5070u-1") == rule.required_of("cc12-5070u-1") == ("long_auto",)
-    assert rule.arms_of("cc12-5070-1") == tuple(rule.ARMS) and rule.required_of("cc12-3060-1") == rule.REQUIRED
+    assert {f(f"cc12-{card}c-1") for card in ("5070", "3060") for f in (rule.arms_of, rule.required_of)} == {("long_set",)}
+    assert {*rule.PLANNED, "long_set"} == set(rule.ARMS) and rule.arms_of("cc12-5070-1") == rule.PLANNED and rule.required_of("cc12-3060-1") == rule.REQUIRED
 
 
 # ---- the reducer ----------------------------------------------------------------------------------------------------
@@ -156,8 +158,9 @@ def evidence(rule, name, budget=2048, peak=9.0e9, update=None):
     env, t = rule.ARMS[name]["env"], TABLE[rule.key(name)]
     gate = rule.chunk_from(name)
     timed = rule.WARM + rule.ARMS[name]["timed"]
-    steps = [[i, m] for i, m in enumerate(t["first"][:timed])] + [[x["step"], x["micro_batches"]] for x in t["worst"][str(gate)]]
-    steps += [[None, m] for m in (update["spare"] if update else t["first"][:rule.ARMS[name]["spare"]])]
+    steps = [[i, m] for i, m in enumerate(t["first"][:timed])] + [[x["step"], x["micro_batches"]] for x in t["worst"][rule.worst_by(name)]]
+    numbers = rule.spare_numbers(name, t["worst"][rule.worst_by(name)])
+    steps += [[n, m] for n, m in zip(numbers, update["spare"] if update else t["first"])]
     steps += [[x["step"], x["micro_batches"]] for x in (update["more"] if update else ())]
     mem = {"allocated": int(peak), "reserved": int(peak) + 10**9, "requested": int(peak) - 5}
     ev = [{"kind": "start", "t": 0.0, "name": name, "settings": rule.settings(name), "steps": rule.steps_wanted(name, TABLE, update), "fast": True,
@@ -169,14 +172,14 @@ def evidence(rule, name, budget=2048, peak=9.0e9, update=None):
     passes = 1 if env.get("LAYER_MAJOR") == "1" else 4
     for i, (of, m) in enumerate(steps):
         wall = 99.0 if i < rule.WARM else 19.9 if i % 8 == 2 else 9.9
-        calls = ["small_calls" if k else "chunked_calls" for k in rule.kept_whole(m, gate, rule.LIMIT if update else None)]
+        calls = ["small_calls" if k else "chunked_calls" for k in rule.kept_whole(m, gate, rule.LIMIT if update and gate else None)]
         chunked = calls.count("chunked_calls")
         done = clock + (wall + 0.1)
         ev.append({"kind": "step", "t": done, "i": i, "of": of, "epoch": 1.8e9 + clock, "began": clock, "wall_s": wall, "loss": 1.0,
                    "micro_batches": m, "tokens": sum(r * w for r, w in m), "answer_tokens": 99, "budget": budget,
                    "copies": {"sync": 95 * passes if i else 336},
                    "losses": {"chunked_calls": chunked, "small_calls": 4 - chunked, "stock_calls": 0}, "calls": calls,
-                   "logits_limit": rule.LIMIT if update else None,
+                   "logits_limit": rule.LIMIT if update and gate else None,
                    "padding": 5.5, **mem})
         clock = done
         if i == timed - 1 > rule.WARM:
@@ -189,16 +192,17 @@ def evidence(rule, name, budget=2048, peak=9.0e9, update=None):
 @pytest.fixture
 def read(rule, red, tmp_path, monkeypatch):
     monkeypatch.setattr(rule, "PACKAGE_SHA256", "p" * 64)
-    monkeypatch.setattr(rule, "UPDATED_PACKAGE_SHA256", "u" * 64)
+    monkeypatch.setattr(rule, "AMENDED", {run: (arm, arm[5] * 64) for run, (arm, _) in rule.AMENDED.items()})          # a..., s...
 
-    def go(change=lambda arms, box: None, only=tuple(rule.ARMS), more=False, update=None):
+    def go(change=lambda arms, box: None, only=rule.PLANNED, more=False, update=None):
         arms = {n: list(copy.deepcopy(evidence(rule, n, update=update))) for n in only}
         box = {"run_id": "cc12-3060-1", "cards": 1, "versions": rule.VERSIONS, "gnf4": rule.GNF4_SHA, "e4b": "e" * 40, "package_sha256": "p" * 64,
                "card": rule.CARDS["3060"],
                "card_bytes": int(11.8 * 2**30), "idle_mib": 3, "link_gbps": 11.0, "smi": []}
         plans, w = copy.deepcopy(TABLE), tmp_path
         if update:
-            box.update(run_id="cc12-5070u-1", card=rule.CARDS["5070"], card_bytes=12344426496, package_sha256="u" * 64)
+            run, digest = next((run, digest) for run, (arm, digest) in rule.AMENDED.items() if (arm,) == only)
+            box.update(run_id=f"{run}1", card=rule.CARDS["5070"], card_bytes=12344426496, package_sha256=digest)
             (w / "plan_update.json").write_text(json.dumps(update))
         change(arms, box, plans) if more else change(arms, box)
         (w / "events").mkdir(exist_ok=True)
@@ -662,9 +666,159 @@ def test_the_amendment_says_what_the_constants_say(rule):
         assert s in text, s
 
 
-@pytest.mark.parametrize("which,tree", [("PACKAGE_SHA256", "c161040fff18edcb67432476d5b610216771c160"), ("UPDATED_PACKAGE_SHA256", None)])
-def test_the_pinned_digests_are_those_trees(rule, tmp_path, which, tree):
-    tree = tree or re.search(r"package tree\s+`([0-9a-f]{40})`", (KIT / "CC12-PREREG-AMENDMENT-1.md").read_text())[1]
+# ---- amendment 2 ----------------------------------------------------------------------------------------------------
+@pytest.fixture
+def with_the_setting(read):
+    """``long_set`` alone, as a run of Amendment 2 leaves it."""
+    return lambda change=lambda ev, proc: None, **k: read(lambda arms, box: change(*arms["long_set"]), only=("long_set",), update=UPDATE, **k)
+
+
+def test_amendment_2_takes_amendment_1s_steps_with_the_plans_setting(rule):
+    a, b, c = (rule.ARMS[n] for n in ("long_auto", "long_set", "long"))
+    assert b["env"] == c["env"] == {**a["env"], "E4B_CHUNKED_LM_LOSS": "1"} and {k: b[k] for k in ("rows", "timed", "spare", "run")} == {
+        k: a[k] for k in ("rows", "timed", "spare", "run")}
+    assert rule.key("long_set") == rule.key("long_auto") and rule.worst_by("long_set") == rule.worst_by("long_auto") != rule.worst_by("long")
+    assert rule.steps_wanted("long_set", TABLE, UPDATE) == rule.steps_wanted("long_auto", TABLE, UPDATE) == 19
+
+
+def test_the_steps_that_ran_out_run_with_the_setting(with_the_setting, rule):
+    v = with_the_setting()
+    a = v["arms"]["long_set"]
+    assert v["verdict"] == "READ" and list(v["arms"]) == ["long_set"] and a["verdict"] == "FITS", v
+    after = [43, 78, 91, 114, 87, 89, 17, 33, 178, 150, 151, 152, 153, 154, 155, 156, 36]
+    assert [x["step"] for x in a["worst"]] == after and [n for n, _ in a["allocated_by_step"]] == [0, 1, *after] and a["steps_taken"] == 19
+    assert a["bound_gb_of_the_measured_steps"] == rule.BOUND_GB["long_set"] and {"time", "the_step_that_ran_out", "ran_out"}.isdisjoint(a)
+
+
+def _runs_out(at, **other):
+    """The run runs out in its step ``at`` and goes on with half the budget. ``other`` is what that event says instead."""
+    def change(ev, proc):
+        s = steps_of(ev)
+        ev.insert(ev.index(s[at]), {"kind": "oom", "t": s[at]["began"] + 1, "step": at, "of": s[at]["of"], "micro_batches": s[at]["micro_batches"],
+                                    "all_in_chunks": None, "was": 2048, "budget": 1024, "allocated": 10**10, "reserved": 11 * 10**9, "requested": 1,
+                                    **other})
+        for x in s[at:]:
+            x.update(budget=1024, began=x["began"] + 2 if x is s[at] else x["began"], wall_s=x["wall_s"] - 2 if x is s[at] else x["wall_s"])
+    return change
+
+
+@pytest.mark.parametrize("at,made", [(0, 4), (2, 4), (4, 4), (4, 1), (12, 4), (17, 4), (18, 4)])
+def test_running_out_with_the_setting_does_not_fit_and_names_the_step(with_the_setting, at, made):
+    def change(ev, proc):
+        _runs_out(at, micro_batches=steps_of(ev)[at]["micro_batches"][:made])(ev, proc)
+    a = with_the_setting(change)["arms"]["long_set"]
+    of = {0: 0, 2: 43, 4: 91, 12: 151, 17: 156, 18: 36}[at]
+    assert (a["verdict"], a["ran_out"]["of"], a["ran_out"]["after_steps"], a["ran_out"]["where"]) == ("DOES_NOT_FIT", of, at, "in this step"), a
+
+
+@pytest.mark.parametrize("other", [dict(of=36), dict(of=None), dict(of=12), dict(step=11), dict(micro_batches=[]), dict(micro_batches=[[1, 9]])])
+def test_running_out_is_not_pinned_on_a_step_the_evidence_contradicts(with_the_setting, other):
+    a = with_the_setting(_runs_out(12, **other))["arms"]["long_set"]
+    assert (a["verdict"], a["how"]) == ("DOES_NOT_FIT", "backed off to a smaller token budget") and a["ran_out"]["after_steps"] == 12
+    assert (a["ran_out"]["of"], a["ran_out"]["where"]) == (None, "in a step the evidence does not name")
+
+
+@pytest.mark.parametrize("keep,died,where", [
+    ("reset", dict(step=0, of=None, micro_batches=None), (None, "outside a step")),                     # the first evaluation
+    (3, dict(step=4, of=91), (91, "in this step")), (3, dict(step=4, of=36), (None, "in a step the evidence does not name")),
+    (3, dict(step=4, of=None, micro_batches=None), (None, "outside a step")),                           # between two steps
+    (18, dict(step=19, of=None, micro_batches=None), (None, "outside a step"))])                        # the last evaluation
+def test_dying_out_of_memory_with_the_setting(with_the_setting, keep, died, where):
+    def change(ev, proc):
+        s = steps_of(ev)
+        cut = next(e for e in ev if e["kind"] == "reset") if keep == "reset" else s[keep]
+        event = {"kind": "died", "t": cut["t"] + 1, "type": "OutOfMemoryError", "out_of_memory": True, "message": "CUDA out of memory.",
+                 "all_in_chunks": None, "allocated": 10**10, "reserved": 11 * 10**9, "requested": 1, **died}
+        event.setdefault("micro_batches", s[4]["micro_batches"])
+        ev[ev.index(cut) + 1:] = [event]
+        proc.update(rc=1, seconds=event["t"] + 5)
+    a = with_the_setting(change)["arms"]["long_set"]
+    assert (a["verdict"], a["how"]) == ("DOES_NOT_FIT", "ran out of memory and died"), a
+    assert (a["ran_out"]["of"], a["ran_out"]["where"]) == where
+
+
+def test_over_the_bar_with_the_setting_does_not_fit(with_the_setting):
+    a = with_the_setting(lambda ev, proc: steps_of(ev)[13].update(allocated=11 * 10**9 + 1, reserved=11 * 10**9 + 2))["arms"]["long_set"]
+    assert (a["verdict"], a["how"]) == ("DOES_NOT_FIT", "held more than the bar") and max(a["allocated_by_step"], key=lambda x: x[1])[0] == 152
+
+
+def test_the_self_checking_first_step_is_not_judged_by_its_losses(with_the_setting):
+    assert with_the_setting(lambda ev, proc: by_size(ev, 0))["arms"]["long_set"]["verdict"] == "FITS"
+
+
+@pytest.mark.parametrize("change,why", [
+    (_set("step", 1, losses={"chunked_calls": 3, "small_calls": 1, "stock_calls": 0}), "the losses"),
+    (_set("step", 4, losses={"chunked_calls": 0, "small_calls": 4, "stock_calls": 0}), "the losses"),
+    (_set("step", 18, losses={"chunked_calls": 3, "small_calls": 0, "stock_calls": 1}), "the losses"),
+    (_without_the_last, "18 steps, not 19"), (_set("step", 18, of=64), "not the registered one"), (_set("step", 4, of=43), "not the registered one"),
+    (_set("step", 12, of=None), "not the registered one"), (_set("step", 12, of=152), "not the registered one"),
+    (_set("step", 17, of=None), "not the registered one"), (_set("step", 17, of=36), "not the registered one"), (_drop("step", 17, "of"), "unreadable"),
+    (_set("step", 4, calls=["chunked_calls"] * 3 + ["small_calls"]), "its calls"), (_set("step", 12, calls=[]), "its calls"),
+    (_set("step", 4, micro_batches=[[1, 9]] * 4), "not the registered one"), (_set("start", chunk=[512, 1 << 30]), "another recipe")])
+def test_a_run_with_the_setting_and_other_evidence_is_void(with_the_setting, change, why):
+    v = with_the_setting(change)
+    assert v["verdict"] == "VOID" and why in v["arms"]["long_set"]["why"], v
+
+
+THE_3060 = dict(run_id="cc12-3060c-1", card="NVIDIA GeForce RTX 3060", card_bytes=12489916416)
+
+
+def test_amendment_3_reads_the_other_card_alike(read, rule):
+    v = read(lambda arms, b: b.update(THE_3060), only=("long_set",), update=UPDATE)
+    assert v["verdict"] == "READ" and v["arms"]["long_set"]["verdict"] == "FITS" and v["box"]["card"] == rule.CARDS["3060"], v
+    assert v["arms"]["long_set"]["steps_taken"] == 19 and len(v["arms"]["long_set"]["allocated_by_step"]) == 19
+
+
+@pytest.mark.parametrize("box", [dict(run_id="cc12-5070u-1"), dict(run_id="cc12-5070-1"), dict(package_sha256="a" * 64), dict(card="NVIDIA GeForce RTX 3060"),
+                                 {**THE_3060, "card": "NVIDIA GeForce RTX 5070"}, {**THE_3060, "package_sha256": "p" * 64}, {**THE_3060, "run_id": "cc12-3060-1"}])
+def test_a_run_with_the_setting_on_another_box_is_void(read, box):
+    v = read(lambda arms, b: b.update(box), only=("long_set",), update=UPDATE)
+    assert v["verdict"] == "VOID" and not v["arms"]
+
+
+def test_amendment_2_says_what_the_constants_say(rule):
+    text = re.sub(r"\s+", " ", (KIT / "CC12-PREREG-AMENDMENT-2.md").read_text())
+    listed, own = ([x["step"] for x in TABLE[rule.key("long_set")]["worst"][g]] for g in (rule.worst_by("long_set"), rule.worst_by("long")))
+    assert f"0, 1, then {', '.join(map(str, listed))}, then 151 to 156, then 36." in text
+    assert f"picks five as the worst: {', '.join(map(str, own[:-1]))} and {own[-1]}." in text and set(own) - {*listed, 36} == {90}
+    assert f"at most {rule.BOUND_GB['long_set']:.2f} GB" in text and f"more than {rule.MAX_ALLOCATED / 1e9:.1f} GB allocated" in text
+    assert "at 2,048 tokens" in text and rule.settings("long_set")["TOKEN_BUDGET"] == 2048
+    ran = {b: {s["of"]: s["allocated"] / 1e9 for s in map(json.loads, (KIT / "receipts" / b / "events" / "long.jsonl").read_text().splitlines())
+               if s["kind"] == "step"} for b in ("cc12-3060-1", "cc12-5070-1")}
+    a, b = ran.values()
+    assert f"at {a[89]:.2f} and {b[89]:.2f} GB" in text and f"no more than {max(a[90], b[90]):.2f} GB" in text
+    assert not {43, 91, 36} & (a.keys() | b.keys())
+
+
+def test_amendment_3_says_what_the_constants_and_the_receipts_say(rule):
+    text, second = (re.sub(r"\s+", " ", (KIT / f"CC12-PREREG-AMENDMENT-{n}.md").read_text()) for n in (3, 2))
+    tree = re.compile(r"package tree `([0-9a-f]{40})`")
+    assert tree.findall(text) == tree.findall(second) and f"at most {rule.BOUND_GB['long_set']:.2f} GB" in text
+    b = KIT / "receipts" / "cc12-3060-1"
+    ran, card = json.loads((b / "verdict.json").read_text())["arms"]["long_auto"]["ran_out"], json.loads((b / "pins.json").read_text())["card_bytes"]
+    total, free, used, idle = (float(re.search(p, ran["message"])[1]) for p in (
+        r"capacity of ([\d.]+) GiB", r"of which ([\d.]+) MiB is free", r"memory ([\d.]+) GiB is allocated", r"and ([\d.]+) GiB is reserved"))
+    outside = (total - free / 1024 - used - idle) * 2**30 / 1e9
+    larger = max(json.loads((KIT / "receipts" / x / "pins.json").read_text())["card_bytes"] for x in ("cc12-5070-1", "cc12-5070u-1"))
+    assert (ran["of"], ran["backed_off_to"]) == (43, [1024]) and "too, at step 43" in text and "went on at 1,024 tokens" in text
+    assert f"reports {card / 1e9:.2f} GB, {(card - larger) / 1e9:.2f} more than" in text and f"held {idle:.2f} GiB" in text
+    assert f"about {outside:.2f} GB of the card" in text and f"{card / 1e9 - outside - idle * 2**30 / 1e9:.1f} GB in use would fill" in text
+    assert "$1.10 is used" in text and "$1.10 is used" in second and "at most $2.23 in all" in text and round(1.10 + 0.60 + 0.53, 2) == 2.23
+
+
+def test_the_registered_texts_and_tables_are_unchanged():
+    """What earlier boxes were registered with: a later amendment adds, and changes none of it."""
+    got = {n: hashlib.sha256((KIT / n).read_bytes()).hexdigest()[:16] for n in (
+        "CC12-PREREG.md", "CC12-PREREG-AMENDMENT-1.md", "CC12-PREREG-AMENDMENT-2.md", "cc12_steps.json", "cc12_steps_update.json")}
+    assert got == {"CC12-PREREG.md": "20bbd2a745d6974c", "CC12-PREREG-AMENDMENT-1.md": "544f5233ce3959dc",
+                   "CC12-PREREG-AMENDMENT-2.md": "1ad3b9d95ca1df53", "cc12_steps.json": "be1f4f20845ebbdb", "cc12_steps_update.json": "921a1c986334b13c"}
+
+
+@pytest.mark.parametrize("which,text", [("PACKAGE_SHA256", "CC12-PREREG.md"), ("UPDATED_PACKAGE_SHA256", "CC12-PREREG-AMENDMENT-1.md"),
+                                        ("SET_PACKAGE_SHA256", "CC12-PREREG-AMENDMENT-2.md")])
+def test_the_pinned_digests_are_those_trees(rule, tmp_path, which, text):
+    tree = re.search(r"package tree\s+`([0-9a-f]{40})`", (KIT / text).read_text())[1]
+    assert which != "PACKAGE_SHA256" or tree == "c161040fff18edcb67432476d5b610216771c160"
     got = subprocess.run(["git", "-C", str(REPO), "archive", "--format=tar", tree], capture_output=True)
     if got.returncode:
         pytest.skip("a clone without that tree")
@@ -674,8 +828,12 @@ def test_the_pinned_digests_are_those_trees(rule, tmp_path, which, tree):
 
 
 def test_run_ids_name_the_card(rule):
-    assert rule.card_of("cc12-5070u-1") == "NVIDIA GeForce RTX 5070" and rule.updated("cc12-5070u-2")
-    assert not any(rule.updated(x) for x in ("cc12-5070-1", "cc12-3060u-1", "cc12-3060-1")) and rule.card_of("cc12-3060u-1") is None
-    assert rule.package_of("cc12-5070u-1") != rule.package_of("cc12-5070-1")
+    assert rule.card_of("cc12-5070u-1") == rule.card_of("cc12-5070c-1") == "NVIDIA GeForce RTX 5070"
+    assert rule.card_of("cc12-3060c-1") == rule.card_of("cc12-3060-1") == "NVIDIA GeForce RTX 3060"
+    assert rule.amended("cc12-5070u-2")[0] == "long_auto" and rule.amended("cc12-5070c-12")[0] == "long_set"
+    assert not any(rule.amended(x) for x in ("cc12-5070-1", "cc12-3060u-1", "cc12-4070sc-1", "cc12-3060-1", "cc12-5070c-x", "cc12-3060c-x"))
+    assert [rule.card_of(x) for x in ("cc12-3060u-1", "cc12-4070sc-1", "cc12-5070c-", "cc12-5070c-x", "cc12-3060c-")] == [None] * 5
+    assert len({rule.package_of(x) for x in ("cc12-5070-1", "cc12-5070u-1", "cc12-5070c-1")}) == 3
+    assert rule.package_of("cc12-3060c-1") == rule.package_of("cc12-5070c-1")
     assert rule.card_of("cc12-4070s-2") == "NVIDIA GeForce RTX 4070 SUPER"
     assert [rule.card_of(x) for x in ("cc12-5090-1", "cc12-3060", "p146-3060-1", "cc12-3060-x")] == [None] * 4
