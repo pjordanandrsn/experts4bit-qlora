@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import copy
 import functools
+import hashlib
 import importlib.util
 import json
 import os
@@ -116,13 +117,18 @@ def test_a_training_claim_names_a_record_that_passes(tmp_path):
     alone = _passing(control=None)
     (tmp_path / "grad_gate-alone.json").write_text(json.dumps(alone), encoding="utf-8")
     assert gg.verdict(alone)[0] == "PASS" and "has no control" in why("alone")[0]
-    loose = _passing(tolerance={**TOL, "registered_sha256": "0" * 64})
+    sha = hashlib.sha256((ROOT / REGISTERED).read_bytes()).hexdigest()
+    loose = _passing(tolerance={**TOL, "registered_sha256": sha})
     (tmp_path / "grad_gate-loose.json").write_text(json.dumps(loose), encoding="utf-8")
     assert gg.verdict(loose)[0] == "PASS" and "has a tolerance, but bench/rlg/RLG-PREREG.md is not a tracked file" in why("loose")[0]
     assert claims._record(gg, ROOT, str(tmp_path / "grad_gate-loose.json"), MODEL)[0] == []          # here it is
+    (tmp_path / "grad_gate-loose.json").write_text(json.dumps({**loose, "tolerance": {**loose["tolerance"], "registered_sha256": "0" * 64}}), encoding="utf-8")
+    assert claims._record(gg, ROOT, str(tmp_path / "grad_gate-loose.json"), MODEL)[0] == [
+        f"has a tolerance, but no version of {REGISTERED} in git is the one it was read from"]
     (tmp_path / "grad_gate-open.json").write_text(json.dumps(_passing(slices={"compared": 48, "not_exercised": 5})), encoding="utf-8")
     assert _found(tmp_path, evidence=["grad_gate-open.json"]) == (
-        [], ["e4b.train.x: grad_gate-open.json: 5 of 48 expert slices not exercised by this batch"])
+        [], ["e4b.train.x: grad_gate-open.json: is about the arm 'fused' on experts4bit-qlora aaaaaaaaaaaa, grouped-nf4-gemm bbbbbbbbbbbb",
+             "e4b.train.x: grad_gate-open.json: 5 of 48 expert slices not exercised by this batch"])
     assert "is about another/model" in why("other")[0] and "is about no model" in why("nameless")[0] and "no model" in why("fused", model=None)[0]
 
 
@@ -141,37 +147,53 @@ def test_which_rows_the_rule_covers(tmp_path):
         assert not covered(area=area, **quiet), area
         assert covered(area=area, **{**quiet, "claim": "training peaks at 3 GB"}) and covered(area=area, **{**quiet, "unit": "s per training step"}), area
         assert covered(area=area, **{**quiet, "unit": "ms/step"}) is (area != "serve"), area         # serving counts decode steps
+    for unit in ("s a step", "ms per optimizer step", "s/LoRA/optimizer step", "seconds per LoRA/optimizer step", "sec / step"):
+        assert covered(area="offload", **{**quiet, "unit": unit}), unit
+    for unit in ("steps", "GB a step", "tokens/s"):
+        assert not covered(area="offload", **{**quiet, "unit": unit}), unit
+    for word in ("fine tuning", "fine-tuned", "finetunes"):
+        assert covered(area="offload", **{**quiet, "claim": f"{word} fits in 3 GB"}), word
     assert "has no area" in _found(tmp_path, area=None, **quiet)[0][0]
 
 
 def test_a_row_without_a_record_says_why_and_is_listed(tmp_path):
     def git(*args, day="2026-12-24T23:59:00+00:00"):
-        subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args], check=True, capture_output=True,
-                       env={**os.environ, "GIT_AUTHOR_DATE": day, "GIT_COMMITTER_DATE": day})
+        return subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args], check=True,
+                              capture_output=True, text=True, env={**os.environ, "GIT_AUTHOR_DATE": day, "GIT_COMMITTER_DATE": day}).stdout.strip()
     git("init", "-q", "-b", "main")
     (tmp_path / "README.md").write_text("x", encoding="utf-8")
     git("add", ".")
     git("commit", "-qm", "start")
+    before = git("rev-parse", "HEAD")
     git("checkout", "-qb", "registration/x")                     # a lane's registration is pushed on its own branch, and merged later
     (tmp_path / "X-PREREG.md").write_text("x", encoding="utf-8")
     git("add", ".")
     git("commit", "-qm", "registered")
+    pushed = git("rev-parse", "HEAD")
     git("checkout", "-q", "main")
+    git("branch", "-qD", "registration/x")                       # a squash merge, and the branch is gone
     for name in ("X-PREREG.md", "LATE-PREREG.md", "NOTES.md"):
         (tmp_path / name).write_text("x", encoding="utf-8")
     git("add", ".")
     git("commit", "-qm", "merged", day="2026-12-25T00:00:00+00:00")
+    merged = git("rev-parse", "HEAD")
     (tmp_path / "LOCAL-PREREG.md").write_text("x", encoding="utf-8")
 
-    def said(why, registration=None):
-        return _found(tmp_path, entry={"why": why, "registration": registration})
+    def said(why, registration=None, commit=pushed):
+        return _found(tmp_path, entry={"why": why, "registration": registration, "commit": commit})
     bad, notes = said("not a training speed")
     assert bad == [] and notes == ["e4b.train.x: no record, not a training speed: ratio of s/step"]                # the reviewer sees that the unit is one
     bad, notes = said(claims.BEFORE, "X-PREREG.md")
-    assert bad == [] and "X-PREREG.md" in notes[0]
-    for path, why in (("LATE-PREREG.md", "no commit before"), ("LOCAL-PREREG.md", "not a tracked file"), ("NOTES.md", "is not a *PREREG*.md"),
-                      ("../X-PREREG.md", "not a tracked file"), (None, "is not a *PREREG*.md")):
-        assert why in said(claims.BEFORE, path)[0][0], path
+    assert bad == [] and len(notes) == 1 and f"X-PREREG.md at {pushed[:12]}" in notes[0]
+    for path, commit, why in (("X-PREREG.md", merged, "is not older than"), ("LATE-PREREG.md", merged, "is not older than"),
+                              ("LATE-PREREG.md", pushed, "holds no LATE-PREREG.md"), ("X-PREREG.md", before, "holds no X-PREREG.md"),
+                              ("X-PREREG.md", None, "names no commit"), ("X-PREREG.md", pushed[:12], "names no commit"),
+                              ("LOCAL-PREREG.md", pushed, "not a tracked file"), ("NOTES.md", merged, "is not a *PREREG*.md"),
+                              ("../X-PREREG.md", pushed, "not a tracked file"), (None, pushed, "is not a *PREREG*.md")):
+        bad = said(claims.BEFORE, path, commit)[0]
+        assert len(bad) == 1 and why in bad[0], (path, why)
+    bad, notes = said(claims.BEFORE, "X-PREREG.md", "c" * 40)                                           # git may have dropped it: no red, a word
+    assert bad == [] and "cccccccccccc is not in this clone" in notes[0]
     assert "gives no reason" in said("none was made")[0][0] and "gives no reason" in _found(tmp_path, entry="not a training speed")[0][0]
     for kw in ({"status": "retired"}, {"evidence": ["grad_gate-fused.json"]}):                           # an entry that nothing needs
         (tmp_path / "grad_gate-fused.json").write_text(json.dumps(_passing()), encoding="utf-8")
@@ -360,6 +382,7 @@ def test_an_adapter_that_was_left_out_leaves_the_speed_unread(tmp_path, capsys):
     assert _reduce(0.84, r, left_out=["layers.0.*", "layers.1.*"])[1] == [
         "the gradient record left out 2 installed adapter tensor(s), such as ['layers.2.attn.lora_A', 'layers.2.attn.lora_B']"]
     assert _reduce(0.84, r, left_out=["layers.[01].*", "layers.2.attn.*"]) == ("WIN", [])
+    assert "1 parameters left out, such as ['a.lora_A']" in gg._notes({**r, "left_out": {"count": 1, "names": ["a.lora_A"], "adapters": ["a.lora_A"]}})
     first = {"count": 0, "names": []}                            # a record of the first version does not list the adapters
     assert _reduce(0.84, _passing(left_out=first)) == ("WIN", []) and _reduce(0.84, _passing(left_out={**first, "count": 1}))[0] == "VOID"
 
@@ -400,6 +423,7 @@ def test_a_tolerance_is_capped_and_its_registration_is_here(tmp_path, monkeypatc
         with pytest.raises(ValueError, match="tolerance"):       # and before any reading
             gg.check_tolerance({**TOL, **bad})
     gg.check_tolerance(TOL)
+    gg.check_tolerance(None)
     flat = {**TOL, "registered": "bench/x/X-PREREG.md#bars"}     # a staging folder holds the file by its name alone
     (tmp_path / "X-PREREG.md").write_text("bars", encoding="utf-8")
     monkeypatch.chdir(tmp_path)

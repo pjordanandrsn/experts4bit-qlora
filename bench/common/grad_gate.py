@@ -274,7 +274,10 @@ def _registration_sha(tolerance):
 
 
 def check_tolerance(tolerance):
-    """Raise if ``compare`` would read VOID on this tolerance. A kit calls it before its first reading, from the folder it runs in."""
+    """Raise if ``compare`` would read VOID on this tolerance. A kit calls it before its first reading, from the folder it runs in.
+    None, the default of ``compare``, holds the arms to the same bytes and needs no file."""
+    if tolerance is None:
+        return
     why = _bad_tolerance({**tolerance, "registered_sha256": _registration_sha(tolerance)})
     if why:
         raise ValueError(f"grad_gate: {why}")
@@ -459,7 +462,7 @@ def _notes(r) -> list:
     if r["kind"] == "arms" and r.get("control") is None:
         out.append("no control: whether the reference repeats itself was not read")
     if isinstance(left, dict) and left.get("count"):
-        names = [*(left.get("names") or []), *(left.get("adapters") or [])]
+        names = [*dict.fromkeys([*(left.get("names") or []), *(left.get("adapters") or [])])]            # an adapter that trains is in both
         out.append(f"{left['count']} parameters left out, such as {names[:SHOWN]}")
     if r["zero_signs"]:
         out.append(f"{r['zero_signs']} but for the sign of a zero")

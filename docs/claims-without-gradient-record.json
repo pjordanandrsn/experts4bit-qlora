@@ -1,4 +1,4 @@
 {
- "about": "Training rows of claims.json, measured from 2026-12-25 on, that have no gradient record, and why. Read by scripts/check_gradient_records.py. A row is one of: {\"why\": \"not a training speed\"}, or {\"why\": \"registered before the rule\", \"registration\": \"bench/<lane>/<LANE>-PREREG.md\"}.",
+ "about": "Training rows of claims.json, measured from 2026-12-25 on, that have no gradient record, and why. Read by scripts/check_gradient_records.py. A row is one of: {\"why\": \"not a training speed\"}, or {\"why\": \"registered before the rule\", \"registration\": \"bench/<lane>/<LANE>-PREREG.md\", \"commit\": \"<the 40 digits of the commit it was pushed in>\"}.",
  "rows": {}
 }

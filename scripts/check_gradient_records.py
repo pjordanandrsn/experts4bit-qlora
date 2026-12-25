@@ -10,12 +10,13 @@ COVERED is each row that is current or projected, measured on SINCE or later (or
 an area is refused, not passed over. A covered row
 
 * lists at least one ``grad_gate*.json`` in ``evidence``, and every one listed reads PASS (its counts are read again, not its verdict alone),
-  compares two arms with a control reading, names the row's model, and any tolerance names a tracked ``*PREREG*.md``; or
+  compares two arms with a control reading, names the row's model, and any tolerance was written in a version of a tracked ``*PREREG*.md``; or
 * has an entry in ``docs/claims-without-gradient-record.json`` that says why it has none, one of WHY. ``registered before the rule`` also names
-  the registration: a tracked ``*PREREG*.md`` whose first commit is older than SINCE.
+  the registration, a tracked ``*PREREG*.md``, and the ``commit`` it was pushed in, which is older than SINCE. The commit is stored because a
+  squash merge writes the file anew and its branch may go: where the commit is no longer in the clone, the reviewer is told, and nothing fails.
 
-This check does not judge the words of a claim. It prints every row that has an entry, and what each record leaves open, for the reviewer. A record shows that the
-arm it names computes the reference's gradients; that the row's number is that arm's is for the reviewer too.
+This check does not judge the words of a claim. It prints every row that has an entry, and for every record its arm, its package commits and
+what it leaves open. That the row's number is that arm's, on those commits, is for the reviewer.
 
     python scripts/check_gradient_records.py            exit 0 clean, 1 on findings, 2 when a file cannot be read
 """
@@ -23,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import hashlib
 import importlib.util
 import json
 import os
@@ -39,8 +41,8 @@ WITHOUT = "docs/claims-without-gradient-record.json"
 BEFORE = "registered before the rule"
 WHY = ("not a training speed", BEFORE)
 RECORD = re.compile(r"^grad_gate[\w.-]*\.json$")
-TRAINING = re.compile(r"\b(?:train(?:s|ed|ing)?|fine-?tun\w*|backward)\b", re.I)
-PER_STEP = re.compile(r"\b(?:m?s|sec(?:onds?)?|time)\s*(?:/|per)\s*(?:\w+\s+)?step\b", re.I)
+TRAINING = re.compile(r"\b(?:train(?:s|ed|ing)?|fine[- ]?tun\w*|backward)\b", re.I)
+PER_STEP = re.compile(r"\b(?:m?s|sec(?:onds?)?|time)(?:\s*/\s*|\s+(?:per|an?)\s+)(?:[\w/-]+\s+)?step\b", re.I)
 
 
 def _gate():
@@ -69,6 +71,13 @@ def _registration(root: Path, path: str) -> list:
     return [f"{path} is not a tracked file"] if _git(root, "ls-files", "--error-unmatch", "--", path).returncode else []
 
 
+def _versions(root: Path, path: str) -> set:
+    """The digests of ``path`` as every branch ever held it."""
+    commits = _git(root, "log", "--all", "--format=%H", "--", path).stdout.split()
+    texts = (subprocess.run(["git", "-C", str(root), "show", f"{c}:{path}"], capture_output=True) for c in commits)
+    return {hashlib.sha256(t.stdout).hexdigest() for t in texts if t.returncode == 0}
+
+
 def _record(gate, root: Path, path: str, model: str) -> tuple[list, list]:
     """Why the record at ``path`` does not stand for a row about ``model``, and what a record that stands leaves open."""
     try:
@@ -85,17 +94,27 @@ def _record(gate, root: Path, path: str, model: str) -> tuple[list, list]:
     if record.get("control") is None:
         bad.append("has no control: whether its reference repeats itself was not read")
     if record.get("tolerance"):
-        bad += [f"has a tolerance, but {w}" for w in _registration(root, str(record["tolerance"].get("registered") or "").split("#")[0])]
-    return bad, gate._notes(record)
+        plan = str(record["tolerance"].get("registered") or "").split("#")[0]
+        not_there = _registration(root, plan)
+        if not not_there and record["tolerance"]["registered_sha256"] not in _versions(root, plan):
+            not_there = [f"no version of {plan} in git is the one it was read from"]
+        bad += [f"has a tolerance, but {w}" for w in not_there]
+    commits = ", ".join(f"{k} {str(v)[:12]}" for k, v in record["commits"]["arm"].items())
+    return bad, [f"is about the arm {record['arm']!r} on {commits}", *gate._notes(record)]
 
 
-def _registered_before(root: Path, path: str) -> list:
-    """Why ``path`` is not a registration that is older than the rule. Every branch counts: a registration is pushed before it is merged."""
+def _registered_before(root: Path, path: str, commit: str) -> tuple[list, list]:
+    """Why ``path`` as ``commit`` holds it is not a registration that is older than the rule, and what the reviewer has to look at."""
     if _registration(root, path):
-        return _registration(root, path)
-    added = _git(root, "log", "--all", "--diff-filter=A", "--format=%ct", "--", path).stdout.split()
+        return _registration(root, path), []
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        return [f"names no commit of {path}: give the 40 digits of the one it was pushed in"], []
+    if _git(root, "cat-file", "-e", f"{commit}^{{commit}}").returncode:
+        return [], [f"{commit[:12]} is not in this clone, so its date was not read"]
+    if _git(root, "cat-file", "-e", f"{commit}:{path}").returncode:
+        return [f"{commit[:12]} holds no {path}"], []
     rule = datetime.datetime.fromisoformat(SINCE).replace(tzinfo=datetime.timezone.utc).timestamp()
-    return [] if added and min(map(int, added)) < rule else [f"{path} has no commit before {SINCE}"]
+    return ([] if int(_git(root, "show", "-s", "--format=%ct", commit).stdout) < rule else [f"{commit[:12]} is not older than {SINCE}"]), []
 
 
 def findings(root: Path, claims: list, without: dict) -> tuple[list, list]:
@@ -120,12 +139,14 @@ def findings(root: Path, claims: list, without: dict) -> tuple[list, list]:
                        f"\"The gradient gate\"), or say why there is none in {WITHOUT}")
             continue
         used.add(c["id"])
-        why, path = (entry.get("why"), str(entry.get("registration") or "")) if isinstance(entry, dict) else (None, "")
+        why, path, commit = (entry.get("why"), *(str(entry.get(k) or "") for k in ("registration", "commit"))) if isinstance(entry, dict) else (None, "", "")
         if why not in WHY:
             bad.append(f"{c['id']}: {WITHOUT} gives no reason of {list(WHY)}")
         elif why == BEFORE:
-            bad += [f"{c['id']}: {w}" for w in _registered_before(root, path)]
-        notes.append(f"{c['id']}: no record, {why}{f' ({path})' if path else ''}: {c.get('unit') or 'no unit'}")
+            wrong, open_ = _registered_before(root, path, commit)
+            bad += [f"{c['id']}: {w}" for w in wrong]
+            notes += [f"{c['id']}: {w}" for w in open_]
+        notes.append(f"{c['id']}: no record, {why}{f' ({path} at {commit[:12]})' if path else ''}: {c.get('unit') or 'no unit'}")
     bad += [f"{cid}: has an entry in {WITHOUT} and needs none" for cid in sorted(set(without) - used)]
     return bad, notes
 
