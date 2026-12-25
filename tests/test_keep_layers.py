@@ -9,6 +9,7 @@ from __future__ import annotations
 import collections
 import gc
 import os
+import re
 import types
 
 import pytest
@@ -17,6 +18,10 @@ torch = pytest.importorskip("torch")
 tr = pytest.importorskip("transformers")
 pytest.importorskip("bitsandbytes")
 pytest.importorskip("accelerate")
+from torch.multiprocessing.reductions import StorageWeakRef  # noqa: E402
+from torch.utils._python_dispatch import TorchDispatchMode  # noqa: E402
+from torch.utils._pytree import tree_leaves  # noqa: E402
+
 kernel = pytest.importorskip("nf4_qlora", reason="needs grouped-nf4-gemm")
 if not hasattr(kernel, "_compact_delta_enabled"):
     pytest.skip("this grouped-nf4-gemm has no compact adapter form", allow_module_level=True)
@@ -32,6 +37,7 @@ from experts4bit_qlora.engines import rope_train as rp  # noqa: E402
 from experts4bit_qlora.recipe import QLoRASetup, estimate_qlora_footprint, prepare_qlora_training  # noqa: E402
 
 LAYERS, VOCAB = 3, 97
+QWEN = os.path.join(os.path.dirname(__file__), "fixtures", "topology_controls", "qwen3-30b-a3b")
 #: attention store -> (attn_4bit, E4B_TRAIN_FUSE_QKV)
 ATTENTION = {"nf4-fused": (True, "1"), "nf4": (True, "0"), "bf16": (False, "1")}
 #: the recomputed layers' checkpoint: E4B_CKPT_OFFLOAD
@@ -101,13 +107,18 @@ def _setup(attention="nf4-fused", **kw):
     return QLoRASetup(**{**dict(r=4, alpha=8, attention_adapter_dtype="fp32", attn_4bit=ATTENTION[attention][0], pin=False), **kw})
 
 
-def _limit(topology, setup, tokens, n, width=0):
-    """The smallest limit, in GB, under which ``tokens`` positions keep ``n`` layers."""
+def _gradient_bytes(topology, setup):
+    return next(i.bytes for i in estimate_qlora_footprint(topology, setup, tokens_per_microbatch=1).items if i.name == "adapter gradients")
+
+
+def _limit(topology, setup, tokens, n, width=0, first=True):
+    """The smallest limit, in GB, under which ``tokens`` positions keep ``n`` layers, in a step's ``first`` micro-batch or in a later one."""
     held = recipe.held_bytes(estimate_qlora_footprint(topology, setup, tokens_per_microbatch=1))
+    new = _gradient_bytes(topology, setup) if first else 0
     low, high = 1e-3, 100.0
     for _ in range(60):
         gb = (low + high) / 2
-        enough = recipe.kept_layers(topology, kl.replace(setup, keep_layers_under_gb=gb), tokens, held, width=width)[0] >= n
+        enough = recipe.kept_layers(topology, kl.replace(setup, keep_layers_under_gb=gb), tokens, held, width=width, new_gradients=new)[0] >= n
         low, high = (low, gb) if enough else (gb, high)
     return high
 
@@ -212,13 +223,42 @@ def test_long_rows_take_the_kernels_buckets(checkpoint, monkeypatch, dtype):
 def test_each_micro_batch_of_a_step_keeps_what_its_own_length_allows(checkpoint, monkeypatch):
     batches = [_batch(width=w) for w in (96, 24, 48, 96)]
     want = _step(_model(checkpoint, monkeypatch), *batches)
-    model = _model(checkpoint, monkeypatch, gb=_limit(describe_moe(checkpoint), _setup(), 192, 1, 96))
+    model = _model(checkpoint, monkeypatch, gb=_limit(describe_moe(checkpoint), _setup(), 192, 1, 96, first=False))
     got = _step(model, *batches)
     kept = [sum(r == NOT_AGAIN for r in runs) for runs in got[2]]
     assert kept[0] == kept[3] == 1 < kept[2] <= kept[1] == LAYERS
     _same(got, want)
     report = model._e4b_kept_layers.report()
     assert (report["forwards"], report["layer_passes"], report["layer_passes_kept"]) == (4, 12, sum(kept)) and report["last_positions_and_layers"] == (192, 1)
+
+
+def test_a_steps_first_micro_batch_does_not_pay_for_gradients_that_do_not_exist(checkpoint, monkeypatch):
+    kw = dict(r=32, alpha=32)                               # adapters large enough for a gradient to weigh as much as a kept layer
+    topology, setup, batches = describe_moe(checkpoint), _setup(**kw), [_batch(width=48)] * 3
+    want = _step(_model(checkpoint, monkeypatch, **kw), *batches)
+    gb = _limit(topology, setup, 96, 3, 48)
+
+    def kept(got):
+        return [sum(r == NOT_AGAIN for r in runs) for runs in got[2]]
+    model = _model(checkpoint, monkeypatch, gb=gb, **kw)
+    got = _step(model, *batches)
+    assert kept(got)[0] == 3 > kept(got)[1] == kept(got)[2]
+    _same(got, want)
+    model.zero_grad(set_to_none=False)                      # zeroed, and still in memory
+    model(**batches[0])
+    assert model._e4b_kept_layers.last == (96, kept(got)[1])
+    next(p for p in model.parameters() if p.requires_grad).grad = None       # one is gone, the others are there
+    model(**batches[0])
+    assert model._e4b_kept_layers.last == (96, kept(got)[1])
+    model.zero_grad()
+    model(**batches[0])
+    assert model._e4b_kept_layers.last == (96, 3)
+    kl.keep_layers_under(model, gb, setup, _gradients="always")
+    got = _step(model, *batches)
+    assert len(set(kept(got))) == 1 and kept(got)[0] < 3
+    _same(got, want)
+    with pytest.raises(ValueError, match="_gradients"):
+        kl.keep_layers_under(model, gb, setup, _gradients="never")
 
 
 def test_off_and_on_again(checkpoint, monkeypatch):
@@ -289,34 +329,45 @@ def test_the_kernels_compact_form_is_the_kept_layers_only(checkpoint, monkeypatc
 
 # --- the price ------------------------------------------------------------------------------------------------------------------------------------
 
+class _Live(TorchDispatchMode):
+    """The storages made while it is on and still alive; ``cut`` ends a stretch: its name, the most bytes in it, and those left at its end."""
+
+    def __init__(self):
+        super().__init__()
+        self.made, self.top, self.stretches = {}, 0, []
+
+    def __torch_dispatch__(self, f, ty, args=(), kwargs=None):
+        out = f(*args, **(kwargs or {}))
+        old = {t.untyped_storage()._cdata for t in tree_leaves((args, kwargs)) if isinstance(t, torch.Tensor)}
+        for t in tree_leaves(out):
+            if isinstance(t, torch.Tensor) and t.untyped_storage()._cdata not in old:
+                self.made[t.untyped_storage()._cdata] = (StorageWeakRef(t.untyped_storage()), t.untyped_storage().nbytes(), str(f), tuple(t.shape))
+        self.top = max(self.top, self.bytes())
+        return out
+
+    def alive(self):
+        self.made = {k: entry for k, entry in self.made.items() if not entry[0].expired()}
+        return list(self.made.values())
+
+    def bytes(self):
+        return sum(entry[1] for entry in self.alive())
+
+    def cut(self, name):
+        self.stretches.append((name, self.top, self.bytes()))
+        self.top = self.bytes()
+
+
 def _held_by_a_layer(path, monkeypatch, batch, **kw):
     """The storages that live between forward and backward with 3 layers kept, less those with 2, by size and maker."""
-    from torch.multiprocessing.reductions import StorageWeakRef
-    from torch.utils._python_dispatch import TorchDispatchMode
-    from torch.utils._pytree import tree_leaves
-
-    class Watch(TorchDispatchMode):
-        def __init__(self):
-            super().__init__()
-            self.new = {}
-
-        def __torch_dispatch__(self, f, ty, args=(), kwargs=None):
-            out = f(*args, **(kwargs or {}))
-            old = {t.untyped_storage()._cdata for t in tree_leaves((args, kwargs)) if isinstance(t, torch.Tensor)}
-            for t in tree_leaves(out):
-                if isinstance(t, torch.Tensor) and t.untyped_storage()._cdata not in old:
-                    self.new[t.untyped_storage()._cdata] = (StorageWeakRef(t.untyped_storage()), t.untyped_storage().nbytes(), str(f), tuple(t.shape))
-            return out
-
     def live(n):
         model = _model(path, monkeypatch, gb=50.0, **kw)
         kept = model._e4b_kept_layers
         kept.choose = lambda *_: n
-        with Watch() as watch:
+        with _Live() as live_ones:
             out = model(**batch)
         assert kept.last[1] == n
         gc.collect()
-        got = collections.Counter(entry[1:] for entry in watch.new.values() if not entry[0].expired())
+        got = collections.Counter(entry[1:] for entry in live_ones.alive())
         del out
         return got
     three, two = live(3), live(2)
@@ -336,21 +387,95 @@ def test_a_kept_layer_holds_no_more_than_its_price(checkpoint, monkeypatch, kw, 
     assert 0.75 * price < held <= price, (held, price, sorted(what.items(), key=lambda x: -abs(x[0][0] * x[1]))[:20])
 
 
+def _moments(path, monkeypatch, batch, n, first, **kw):
+    """``[(name, most bytes, bytes at the end)]`` of one micro-batch with ``n`` layers kept: its forward, the loss's backward, each layer's from the
+    last. Counted is what the micro-batch makes, so its gradients are in it when it is the step's ``first`` and not when they were there before."""
+    model = _model(path, monkeypatch, gb=50.0, **kw)
+    model._e4b_kept_layers.choose = lambda *_: n
+    if not first:
+        model(**batch).loss.backward()
+    live = _Live()
+
+    def ends(name):                                         # the gradient of what goes in is the last thing a backward makes
+        def hook(m, args):
+            args[0].register_hook(lambda g: live.cut(name))
+        return hook
+    hooks = [m.register_forward_pre_hook(ends(name)) for name, m in [("loss", model.model.norm), *enumerate(model.model.layers)]]
+    with live:
+        out = model(**batch)
+        live.cut("forward")
+        for h in hooks:                                     # a recomputed layer runs its forward again
+            h.remove()
+        out.loss.backward()
+    return live.stretches
+
+
+def test_the_gradients_come_layer_by_layer_and_every_moment_is_priced(checkpoint, monkeypatch):
+    """What a card has beside this CPU's count, the kernels' own work, is taken from the count itself: a step that keeps nothing."""
+    kw, topology, batch, T = dict(r=32, alpha=32), describe_moe(checkpoint), _batch(2, 64), 128
+    setup = _setup(**kw)
+    new, one = _gradient_bytes(topology, setup), recipe.kept_layer_bytes(topology, setup, T, 64)
+    counted = {(n, first): _moments(checkpoint, monkeypatch, batch, n, first, **kw) for n in range(LAYERS + 1) for first in (True, False)}
+    names = ["forward", "loss", *reversed(range(LAYERS))]
+    assert all([m[0] for m in moments] == names for moments in counted.values()) and new % LAYERS == 0
+    for n in range(LAYERS + 1):                             # to the byte: none before the first layer's backward, then one layer's after each
+        left = [a[2] - b[2] for a, b in zip(counted[n, True], counted[n, False])]
+        assert left == [0, 0] + [new // LAYERS * j for j in range(1, LAYERS + 1)]
+    always = LAYERS * T * topology.hidden_size * 2 + T * VOCAB * 2           # the layers' inputs and the output's logits, as the price has them
+    plain = counted[0, False]
+    loss, work = plain[1][1] - always, max(plain[0][1], *(m[1] for m in plain[2:])) - always
+    monkeypatch.setattr(recipe, "_loss_bytes", lambda *_: (loss, ""))
+    monkeypatch.setattr(recipe, "_pass_bytes", lambda *_, **__: (work, "", 0))
+    kept = collections.defaultdict(set)
+    for limit in range(always + min(loss, work), always + work + new + 4 * one, one // 20):          # what is there before the micro-batch: 0 bytes
+        for first in (True, False):
+            n, above, _ = recipe.kept_layers(topology, kl.replace(setup, keep_layers_under_gb=limit * (1 + recipe.ALLOCATOR_ROUNDING) / 1e9), T, new, width=64,
+                                             new_gradients=new if first else 0)
+            peak = max(m[1] for m in counted[n, first]) + (0 if first else new)
+            assert n == 0 or peak <= limit + 2, (n, first, peak, limit)
+            assert n == 0 or peak <= new + always + max(loss, work) + above
+            kept[limit].add(n)
+    assert {n for ns in kept.values() for n in ns} == set(range(LAYERS + 1)) and any(len(ns) == 2 for ns in kept.values())
+
+
+@pytest.mark.parametrize("tokens", [100, 322, 498, 828, 930, 1130, 1510])
+def test_no_moment_between_the_three_is_dearer(tokens, monkeypatch):
+    """Every moment of a micro-batch written out, against the three that ``kept_layers`` looks at."""
+    monkeypatch.setattr(fast, "ABSMAX_DQ_DEFAULT", True)
+    topology, card, L = describe_moe(QWEN), ((12, 0), "2.14.1"), 48
+    for output_kept in (True, False):
+        setup = QLoRASetup(attn_4bit=True, r=16, alpha=16, attention_adapter_dtype="fp32", keep_layers_under_gb=24.0, output_kept=output_kept)
+        foot = estimate_qlora_footprint(topology, setup, tokens_per_microbatch=1, optimizer="adamw_8bit", compute_capability=card[0], torch_version=card[1])
+        held, new = recipe.held_bytes(foot), next(i.bytes for i in foot.items if i.name == "adapter gradients")
+        routes, how, _ = recipe._card_routes(topology, setup, card, tokens)
+        loss, work = recipe._loss_bytes(topology, tokens, None)[0], recipe._pass_bytes(topology, setup, tokens, None, routes, how, loss=False)[0]
+        one = recipe.kept_layer_bytes(topology, setup, tokens, tokens)
+        always = L * tokens * 2048 * 2 + (tokens * topology.vocab_size * 2 if output_kept else 0)
+        for made in (0, new):
+            own = -(-made // L)
+
+            def dearest(n):
+                layers = [(j * own if made else 0) + work + (n - j) * one for j in range(1, n + 1)]
+                again = [made + work] if n < L else []
+                return held - made + always + max([n * one + loss] + layers + again)
+            fits = [n for n in range(L + 1) if dearest(n) <= 24.0e9 / (1 + recipe.ALLOCATOR_ROUNDING)]
+            n, above, _ = recipe.kept_layers(topology, setup, tokens, held, card=card, new_gradients=made)
+            assert n == max(fits, default=0)                 # none: the step is over the limit with nothing kept
+            assert above == pytest.approx(max(dearest(n), held + always + work) - (held + always + max(loss, work)), abs=L)
+
+
 def test_the_estimate_and_the_run_keep_the_same_number(checkpoint, monkeypatch):
-    topology, setup = describe_moe(checkpoint), _setup(keep_layers_under_gb=_limit(describe_moe(checkpoint), _setup(), 512, 2, 512))
+    topology, setup = describe_moe(checkpoint), _setup(keep_layers_under_gb=_limit(describe_moe(checkpoint), _setup(), 512, 2, 512, first=False))
     model = _model(checkpoint, monkeypatch, gb=setup.keep_layers_under_gb)
     for tokens in (16, 300, 512, 700, 900, 2000):
         foot = estimate_qlora_footprint(topology, setup, tokens_per_microbatch=tokens)
         item = next(i for i in foot.items if i.name == "kept decoder layers")
-        n = int(item.detail.split()[0])
-        assert n == model._e4b_kept_layers.choose(tokens, tokens)
+        n, first = (int(x) for x in re.match(r"(\d+) of 3 layers kept .*?, (\d+) in a step's first", item.detail).groups())
+        assert (n, first) == (model._e4b_kept_layers.choose(tokens, tokens), model._e4b_kept_layers.choose(tokens, tokens, True)) and first >= n
         plain = estimate_qlora_footprint(topology, _setup(), tokens_per_microbatch=tokens)
         assert foot.device_bytes <= max(setup.keep_layers_under_gb * 1e9, plain.device_bytes)
-        assert (item.bytes > 0) == (n > 0) or n == 1
+        assert (item.bytes > 0) == (n > 0) or first >= 1 >= n
     assert model._e4b_kept_layers.choose(300, 300) >= model._e4b_kept_layers.choose(512, 512) == 2 >= model._e4b_kept_layers.choose(700, 700)
-
-
-QWEN = os.path.join(os.path.dirname(__file__), "fixtures", "topology_controls", "qwen3-30b-a3b")
 
 
 def test_the_price_of_a_kept_layer_at_qwen3_30b(monkeypatch):
@@ -363,14 +488,29 @@ def test_the_price_of_a_kept_layer_at_qwen3_30b(monkeypatch):
     card = dict(compute_capability=(12, 0), torch_version="2.14.1")
     foot = {t: estimate_qlora_footprint(topology, setup, tokens_per_microbatch=t, optimizer="adamw_8bit", **card) for t in (300, 609, 1130)}
     assert all(f.device_bytes <= 24.0e9 / (1 + recipe.ALLOCATOR_ROUNDING) for f in foot.values())
-    held = recipe.held_bytes(foot[1130])
+    held, new = recipe.held_bytes(foot[1130]), next(i.bytes for i in foot[1130].items if i.name == "adapter gradients")
     assert held == recipe.held_bytes(foot[300])
+    alone = kl.replace(setup, output_kept=False)            # one step's four micro-batches: with every gradient there, and as its first
+    assert [tuple(recipe.kept_layers(topology, alone, t, held, card=((12, 0), "2.14.1"), new_gradients=g)[0] for g in (0, new))
+            for t in (930, 828, 498, 322)] == [(12, 25), (16, 30), (39, 48), (48, 48)]
     for t, f in foot.items():                       # one more layer would not fit
         n, above, one = recipe.kept_layers(topology, setup, t, held, card=((12, 0), "2.14.1"))
         assert n == 48 or f.device_bytes + one > 24.0e9 / (1 + recipe.ALLOCATOR_ROUNDING)
 
 
 # --- refusals --------------------------------------------------------------------------------------------------------------------------------------
+
+def test_a_loop_that_drops_the_output_does_not_pay_for_its_logits(checkpoint, monkeypatch):
+    topology, held, dropped = describe_moe(checkpoint), _setup(), _setup(output_kept=False)
+    a, b = (estimate_qlora_footprint(topology, s, tokens_per_microbatch=512) for s in (held, dropped))
+    assert a.device_bytes - b.device_bytes == 512 * VOCAB * 2 and not [i for i in b.items if i.name == "logits held by the caller"]
+    gb = _limit(topology, dropped, 512, 2, 512)             # what the output's logits take is a layer less
+    model = _model(checkpoint, monkeypatch)
+    for setup, argument, n in ((dropped, None, 2), (held, False, 2), (held, None, 1), (dropped, True, 1)):
+        assert kl.keep_layers_under(model, gb, setup, output_kept=argument).choose(512, 512, True) == n, (setup.output_kept, argument)
+    model = _model(checkpoint, monkeypatch, gb=gb, output_kept=False)
+    assert model._e4b_kept_layers.choose(512, 512, True) == 2
+
 
 @pytest.mark.parametrize("change, says", [
     (dict(keep_layers_under_gb=0), "a peak in GB"), (dict(keep_layers_under_gb=True), "a peak in GB"), (dict(keep_layers_under_gb=float("inf")), "a peak in GB"),

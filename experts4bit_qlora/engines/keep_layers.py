@@ -9,9 +9,12 @@ Switch it on with ``QLoRASetup(keep_layers_under_gb=...)`` or, for a model built
 :func:`keep_layers_under`. ``disable_fast_train`` takes it out. Off, nothing changes.
 
 **The number is priced, not measured.** It comes from :func:`~experts4bit_qlora.recipe.kept_layers`, the estimate's own formula: weights,
-adapters, every gradient and the optimizer's state, from the first step on, whether they exist yet or not, and the allocator's rounding. The same
-rows give the same numbers in every run. The card's peak is compared with the limit and a warning says by how much it is over; the choice does
-not follow it.
+adapters, the optimizer's state, from the first step on, whether it exists yet or not, and the allocator's rounding. Every gradient is priced as
+there too, but for a micro-batch that finds none (a step's first, after ``zero_grad(set_to_none=True)``): its own backward makes them, layer by
+layer, and it is priced so. The same rows give the same numbers in every run. The card's peak is compared with the limit and a warning says by
+how much it is over; the choice does not follow it.
+
+One micro-batch is priced at a time. A loop that runs a second forward before the first one's backward holds the kept layers of both.
 
 **What a kept layer holds** is less than autograd would hold on its own: :mod:`~experts4bit_qlora.engines.kept_tensors` makes the cheap ones again.
 Loss and gradients are the bytes of the recomputed layer.
@@ -75,8 +78,8 @@ def _refusal(model, layers):
 class KeptLayers:
     """The setting as installed on one model. ``report()`` says what it did."""
 
-    def __init__(self, model, limit_bytes, choose):
-        self.stack, self.layers = model.model, list(model.model.layers)
+    def __init__(self, model, limit_bytes, choose, adapters=()):
+        self.stack, self.layers, self.adapters = model.model, list(model.model.layers), list(adapters)
         self.limit_bytes, self.choose = int(limit_bytes), functools.lru_cache(maxsize=None)(choose)
         self.on = [False] * len(self.layers)            # which layers the forward that is running keeps
         self.forwards = self.kept = self.warned_at = 0
@@ -103,7 +106,8 @@ class KeptLayers:
         if ids is None or not (stack.training and torch.is_grad_enabled() and all(x.gradient_checkpointing for x in self.layers)):
             return
         rows, width = ids.shape[:2]
-        n = self.choose(rows * width, width if kwargs.get("attention_mask") is not None else 0)
+        first = bool(self.adapters) and all(p.grad is None for p in self.adapters)     # a gradient that was only zeroed is still there
+        n = self.choose(rows * width, width if kwargs.get("attention_mask") is not None else 0, first)
         for i in range(len(self.layers) - n, len(self.layers)):
             self.on[i], self.layers[i].gradient_checkpointing = True, False
         self.forwards, self.kept, self.last = self.forwards + 1, self.kept + n, (rows * width, n)
@@ -143,18 +147,22 @@ class KeptLayers:
                 layer.forward = own
 
 
-def keep_layers_under(model, gb: float, setup, *, topology=None, optimizer: str = "adamw", output_kept: bool = True) -> KeptLayers:
+def keep_layers_under(model, gb: float, setup, *, topology=None, optimizer: str = "adamw", output_kept: bool | None = None,
+                      _gradients: str = "as they come") -> KeptLayers:
     """Keep as many whole decoder layers of ``model`` as fit under ``gb`` (1e9 bytes) of allocated memory, chosen for each micro-batch.
 
     ``setup`` is the :class:`~experts4bit_qlora.recipe.QLoRASetup` the model was built to, which prices what is always there, and ``optimizer`` a
-    key of ``recipe.OPTIMIZERS``. ``output_kept=False`` says that the training loop does not hold the model's output during the backward, which
-    leaves its logits out of the price. Raises for a model, a setup or an environment it can't price. A second call replaces the first."""
+    key of ``recipe.OPTIMIZERS``. ``output_kept`` replaces the setup's own: False says that the training loop does not hold the model's output
+    during the backward, which leaves its logits out of the price. Raises for a model, a setup or an environment it can't price. A second call
+    replaces the first."""
     from .. import recipe
     from ..arch.topology import describe_moe
     from ..lora import ExpertsLoRA, LoRALinear
 
     topology = describe_moe(model.config) if topology is None else topology
-    setup = replace(setup, keep_layers_under_gb=gb)
+    setup = replace(setup, keep_layers_under_gb=gb, output_kept=setup.output_kept if output_kept is None else output_kept)
+    if _gradients not in ("as they come", "always"):                 # "always" prices them in every micro-batch: the second arm of one comparison
+        raise ValueError(f"keep_layers_under: _gradients is 'as they come' or 'always', got {_gradients!r}")
     release_kept_layers(model)
     why = recipe.setup_refusals(topology, setup) or [w for w in [_refusal(model, list(getattr(getattr(model, "model", None), "layers", [])))] if w]
     if why:
@@ -165,18 +173,18 @@ def keep_layers_under(model, gb: float, setup, *, topology=None, optimizer: str 
     if foot.refusals:
         raise ValueError("keep_layers_under: " + "; ".join(foot.refusals))
     priced = sum(i.bytes for i in foot.items if i.name in ("expert LoRA adapters", "attention LoRA adapters"))
-    there = sum(p.numel() * p.element_size() for m in model.modules() if isinstance(m, (ExpertsLoRA, LoRALinear))
-                for n, p in m.named_parameters(recurse=False) if "lora" in n)
+    adapters = [p for m in model.modules() if isinstance(m, (ExpertsLoRA, LoRALinear)) for n, p in m.named_parameters(recurse=False) if "lora" in n]
+    there = sum(p.numel() * p.element_size() for p in adapters)
     if priced != there:
         raise ValueError(f"keep_layers_under: the setup does not describe this model: its adapters are {there:,} bytes, the setup prices {priced:,}")
-    held = recipe.held_bytes(foot)
+    held, new = recipe.held_bytes(foot), next(i.bytes for i in foot.items if i.name == "adapter gradients")
     card = recipe._card(card.get("compute_capability"), None)
     # A new length is priced inside the training step. The prices take the largest expert stack, so stacks of one shape are looked at once.
     shapes = replace(topology, expert_stacks=tuple(dict.fromkeys(replace(s, layer=0) for s in topology.expert_stacks)))
 
-    def choose(tokens, width):
-        return recipe.kept_layers(shapes, setup, tokens, held, card=card, width=width, output_kept=output_kept)[0]
-    model._e4b_kept_layers = KeptLayers(model, gb * 1e9, choose)
+    def choose(tokens, width, first=False):
+        return recipe.kept_layers(shapes, setup, tokens, held, card=card, width=width, new_gradients=new if first else 0)[0]
+    model._e4b_kept_layers = KeptLayers(model, gb * 1e9, choose, adapters if _gradients == "as they come" else ())
     return model._e4b_kept_layers
 
 

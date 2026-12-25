@@ -67,6 +67,9 @@ class QLoRASetup:
     #: keep whole decoder layers instead of recomputing them, for each micro-batch as many as its length leaves room for under this peak in GB
     #: (:mod:`~experts4bit_qlora.engines.keep_layers`, Qwen3-MoE); None recomputes every layer
     keep_layers_under_gb: float | None = None
+    #: whether the training loop still holds the model's output during the backward (``out = model(...); out.loss.backward()``, as ``train.py`` does).
+    #: False, for a loop that takes only the loss from it (HF Trainer), leaves the output's logits out of the estimate and of ``keep_layers_under_gb``
+    output_kept: bool = True
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -968,19 +971,25 @@ def kept_layer_bytes(topology, setup: QLoRASetup, tokens: int, width: int) -> in
     return tokens * (2 * half + rest) + 2 * rows * setup.r * e + whole + tokens * -(-width // 16) * 16 * 2
 
 
-def kept_layers(topology, setup: QLoRASetup, tokens: int, held: int, *, card=None, width: int | None = None, output_kept: bool = True) -> tuple:
+def kept_layers(topology, setup: QLoRASetup, tokens: int, held: int, *, card=None, width: int | None = None, new_gradients: int = 0) -> tuple:
     """``(layers, bytes above the step without them, bytes a layer)``: how many whole decoder layers a micro-batch of ``tokens`` keeps under
-    ``setup.keep_layers_under_gb``, beside ``held`` bytes (:func:`held_bytes`). Two moments can be the dearest: the loss, with every kept layer
-    alive, and the last layer's backward, with the others. The first recomputed layer's backward comes when they are gone."""
+    ``setup.keep_layers_under_gb``, beside ``held`` bytes (:func:`held_bytes`), every adapter gradient among them.
+
+    ``new_gradients`` is for a step's first micro-batch: the bytes of the gradients that do not exist until its own backward makes them, layer by
+    layer from the last. Three moments can be the dearest: the loss, with every kept layer alive; the last layer's backward, with the others and
+    its own gradients; and the first recomputed layer's, when the kept ones are gone and every gradient is counted. Between them the bytes go up
+    or down by the same amount a layer (a gradient more, a kept layer less), so no moment between two of these is dearer than both."""
     T, L = int(tokens), topology.n_layers
     chunk = _loss_chunk(topology, setup, T, topology.vocab_size)
     routes, how, _ = _card_routes(topology, setup, card, T)
     loss, one = _loss_bytes(topology, T, chunk)[0], kept_layer_bytes(topology, setup, T, T if width is None else width)
     work = _pass_bytes(topology, setup, T, None, routes, how, loss=False)[0]
-    caller = T * topology.vocab_size * 2 if output_kept and not chunk else 0
+    caller = T * topology.vocab_size * 2 if setup.output_kept and not chunk else 0
     room = setup.keep_layers_under_gb * 1e9 / (1 + ALLOCATOR_ROUNDING) - held - L * T * topology.hidden_size * 2 - caller
-    n = max(0, min(L, int((room - loss) // one), int((room - work) // one) + 1))
-    return n, max(loss + n * one, work + max(n - 1, 0) * one) - max(loss, work), one
+    own = -(-new_gradients // L)                                                      # one layer's gradients
+    loss, last = loss - new_gradients, work - new_gradients + own
+    n = max(0, min(L, int((room - loss) // one), int((room - last) // one) + 1)) if room >= work else 0
+    return n, max(loss + n * one, last + max(n - 1, 0) * one, work) - max(loss + new_gradients, work), one
 
 
 def estimate_qlora_footprint(topology, setup: QLoRASetup, *, tokens_per_microbatch: int,
@@ -1197,12 +1206,12 @@ def estimate_qlora_footprint(topology, setup: QLoRASetup, *, tokens_per_microbat
     work, branches, layer = _pass_bytes(topology, setup, T, chunk, routes, routes_how)
     items.append(FootprintItem("activations", "device", boundaries + work, "heuristic",
                                f"{n_layers} saved layer inputs (T x H bf16) + max({branches}) at T={T}"))
-    if not chunk:
+    if not chunk and setup.output_kept:
         # The stock loss hands its bf16 logits back on the model output, and a loop that keeps the output across the backward
         # (`out = model(...); out.loss.backward()`) holds them through every branch above. LOGITS_LOSS_BYTES was measured
         # on the chunked loss, which returns no logits, so it does not include them (#1526: the native T=1024 probe row,
         # 296.75 MiB of a 304.5 MiB residual). HF Trainer's compute_loss drops the output, so there this over-counts by
-        # exactly this item. The estimate is a capacity bound and cannot tell which loop it prices, so it keeps the term.
+        # exactly this item. The estimate is a capacity bound and cannot tell which loop it prices, so it keeps the term unless the setup says so.
         items.append(FootprintItem("logits held by the caller", "device", T * V * 2, "derived",
                                    f"the stock loss's bf16 logits, T x V x 2 = {T * V * 2 / 1e9:.2f} GB, live through the "
                                    "backward while the caller holds the model output (zero if it keeps only the loss)"))
@@ -1211,10 +1220,13 @@ def estimate_qlora_footprint(topology, setup: QLoRASetup, *, tokens_per_microbat
         items.append(FootprintItem("kept MoE activations", "device", n_keep * keep_bytes_per_layer, "heuristic",
                                    f"{n_keep} layers x T x top_k x (first_out + I + H) bf16"))
     if setup.keep_layers_under_gb is not None:
-        n_keep, above, one = kept_layers(topology, setup, T, held_bytes(Footprint(tuple(items))), card=card)
-        items.append(FootprintItem("kept decoder layers", "device", above, "heuristic",
-                                   f"{n_keep} of {n_layers} layers kept at {T} tokens in one row, {one / 1e6:.0f} MB each, under {setup.keep_layers_under_gb:g} GB with "
-                                   f"{ALLOCATOR_ROUNDING:.1%} for the allocator's rounding; not measured on a card"))
+        always = held_bytes(Footprint(tuple(items)))
+        n_keep, above, one = kept_layers(topology, setup, T, always, card=card)
+        n_first, first, _ = kept_layers(topology, setup, T, always, card=card, new_gradients=lora_numel * ab + attn_lora * aab)
+        items.append(FootprintItem("kept decoder layers", "device", max(above, first), "heuristic",
+                                   f"{n_keep} of {n_layers} layers kept at {T} tokens in one row, {n_first} in a step's first micro-batch, whose backward makes the "
+                                   f"gradients; {one / 1e6:.0f} MB each, under {setup.keep_layers_under_gb:g} GB with {ALLOCATOR_ROUNDING:.1%} for the allocator's "
+                                   "rounding; not measured on a card"))
     # --- the held-out evaluation: a no-grad forward of one micro-batch with labels, after an optimizer step --------------
     # No gradients are live (zeroed to None after the step); everything else is. Its loss buffers can exceed the training
     # step's peak: on TC1's packed 4,096-token Qwen3-30B-A3B rows with stock evaluation they were the run peak.
@@ -1293,7 +1305,7 @@ def estimate_qlora_footprint(topology, setup: QLoRASetup, *, tokens_per_microbat
     if copy is None:
         copy = grads if optimizer in FOREACH_COPY else 0                            # a gradient is as large as its adapter
     # The optimizer's step: no activations, but the gradients, its copy, and the logits a stock loop still holds.
-    caller = 0 if chunk or sizes else T * V * 2
+    caller = 0 if chunk or sizes or not setup.output_kept else T * V * 2
     above = held + grads + copy + caller - sum(i.bytes for i in items if i.where == "device")
     if above > 0:
         items.append(FootprintItem("optimizer step, above the rest", "device", above, "heuristic",
