@@ -44,9 +44,9 @@ def _identity(arm):
             "attention_fused": {"fused": 48, "refused": {}}, "checkpoints": {"layer reentrant": 48}, "launches": {"triton": red.TRITON}}
 
 
-def _steps(s):
+def _steps(s, draw=1):
     """60 step times whose median from step 11 on is ``s`` seconds, and that median. The first ten are slow, as they are on a card."""
-    return {"step_ms": [s * 1e3 + 900.0] * 10 + [s * 1e3 + d for d in (-3.0, 0.0, 0.0, 3.0, 40.0)] * 10, "s_per_step_median_11plus": s}
+    return {"step_ms": [s * 1e3 + 900.0 + draw] * 10 + [s * 1e3 + d for d in (-3.0, 0.0, 0.0, 3.0, 40.0)] * 10, "s_per_step_median_11plus": s}
 
 
 def _receipt(tag):
@@ -59,7 +59,7 @@ def _receipt(tag):
               "third_micro_batch": _pair(arm, THIRD, 21.8), "longest_micro_batch": _pair(arm, LONG)}
     if arm == "K":
         record["rebuild_cost"] = {"micro_batches": [{"positions": 536, "layers": 35, "with": [400.0, 402.0], "without": [390.0, 391.5]}] * 12}
-    return {"tag": tag, "status": "ok", **_steps(TIME[arm] + 0.004 * (int(draw) - 1)), "losses": [1.5] * 60, "n_wrong_batches": 0, "lora_path_present": True, "lora_path_loop_steps": [],
+    return {"tag": tag, "status": "ok", **_steps(TIME[arm] + 0.004 * (int(draw) - 1), int(draw)), "losses": [1.5] * 60, "n_wrong_batches": 0, "lora_path_present": True, "lora_path_loop_steps": [],
             "kernel_calls_per_step": [2 * sum(96 - k for k in n)] * 60, "init_sha": "a", "matched_init_sha": "b", "start_sha_as_bf16": "c", "eval_loss_step0": 1.7,
             "eval_loss_final": 1.2, "trainable_params": 5, "peak_vram_gb": PEAK[arm], "tokens": {"sha256": red.TOKENS_SHA256}, "arm_file": {"sha256": red.ARM_FILE_SHA256},
             "env": {"host": dict(HOST), "gpu": "g", "torch": red.TORCH, "commits": {"experts4bit-qlora": red.E4B_SHA, "grouped-nf4-gemm": red.GNF4_SHA}},
@@ -81,7 +81,7 @@ def _times(**s):
     def change(box):
         for arm, pair in s.items():
             for t, x in zip(red.DRAWS[arm], pair):
-                box[t].update(_steps(x))
+                box[t].update(_steps(x, 10 + int(t[-1])))             # no two draws take the same times
     return change
 
 
@@ -413,6 +413,23 @@ def test_the_second_box_has_the_bars_of_the_first(second):
     assert judged(_set("F-1", "eval_loss_final", float("nan")))["verdict"].startswith("GOAL, READ ON F: NOT READ")
     assert judged(said={**SAID, "F": {"verdict": "DIFFER", "why": ["1 of 576"], "first_step": STEP}})["verdict"] == "GOAL, READ ON F: NOT READ: ITS GRADIENTS ARE NOT D'S"
     assert judged(lambda box: [_set(t, "eval_loss_final", 1.206)(box) for t in red.DRAWS["F"]])["verdict"].startswith("STOP: the held-out loss moved in F")
+
+
+@pytest.mark.parametrize("path,why", [
+    (("peak_vram_gb",), "memory peaks: not above zero"), ((*H, "peak_reserved"), "memory peaks: not above zero"),
+    ((*LONGEST, "passes", 1, "forward", "peak"), "peaks and losses in the longest text: not above zero")])
+def test_a_peak_of_zero_voids_the_draw(second, path, why):
+    for value in (0, 0.0, -1.0):
+        d = judged(_set("F-2", *path, value))
+        assert d["void"] == {"F-2": [why]} and d["goal"]["F"]["says"].startswith("NOT READ")
+
+
+def test_a_copied_draw_counts_for_neither(second):
+    def copied(box):
+        box["F-2"] = {**copy.deepcopy(box["F-1"]), "tag": "F-2"}
+    d = judged(copied)
+    assert d["void"] == {"F-1": ["its step times are those of F-2, all of them"], "F-2": ["its step times are those of F-1, all of them"]}
+    assert d["goal"]["F"]["says"].startswith("NOT READ") and judged(_times(F=(1.95, 1.95)))["goal"]["F"]["says"] == "MET"
 
 
 def test_the_order_of_the_second_box(second, tmp_path, passing):

@@ -125,6 +125,8 @@ def numbers(tag, r):
                                                                                                     (p.get("loss_backward") or {}).get("peak"), p.get("loss"))], 6)
     out = [f"{what}: not {n} finite number{'s' * (n > 1)}" for what, (xs, n) in need.items()
            if len(xs) != n or not all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) for x in xs)]
+    out += [f"{what}: not above zero" for what in ("memory peaks", "peaks and losses in the longest text") if what in need
+            and not any(x.startswith(what) for x in out) and min(need[what][0]) <= 0]              # Amendment 2
     if r.get("tag") != tag:
         out.append(f"the receipt calls itself {r.get('tag')}")
     if long.get("slots") != LONGEST:
@@ -269,6 +271,9 @@ def void_draws(receipts, said, firsts, box, plan):
             why.append(f"gradients {checked['verdict']}: {'; '.join(checked['why'][:3])}")
         elif r is not None and r.get("status") == "ok" and kml.another_step(kml.record(r), checked):
             why.append("its rows do not form the step whose gradients were checked")
+        twin = next((t for t in ORDER if t != tag and r and r.get("step_ms") and (receipts.get(t) or {}).get("step_ms") == r["step_ms"]), None)
+        if twin:                                          # Amendment 2: two processes do not take the same 60 times
+            why.append(f"its step times are those of {twin}, all of them")
         if tag in firsts and (firsts[tag].get("clock") or {}).get("verdict") not in ("REFUSE", "UNREAD"):
             why.append("repeated, and its first try's clock had not failed")
         if why:

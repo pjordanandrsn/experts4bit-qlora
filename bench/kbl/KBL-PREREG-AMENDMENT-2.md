@@ -26,13 +26,16 @@ It runs only because the first box met the goal. So the first number alone would
 ## A2.3 What is read
 
 The goal, the bars, the clock rule and its repeats, the longest text, held-out loss, void draws and a run that is cut: all as registered, with Amendment 1, by the same scorer. No bar
-moves.
+moves. The box has **1.25 hours** from its start; what ran by then is scored.
+
+A draw is void in two more cases: a peak that is not above zero, and step times that are all those of another draw. Neither changes a byte of the first box's verdict.
 
 | this box's F | what the results page and the docs say |
 |---|---|
 | the goal is met | met on both boxes. The docs give this box's number, its memory and its host |
 | at the goal within the spread, or one draw on each side | **not confirmed.** Both readings are shown, and the docs do not say that the goal is met |
 | a gain and not the goal | the same, and the docs give the gain of this box |
+| held-out loss moved by more than 0.005 (`STOP`) | **no number of this box is given in the docs**, and nothing is recommended until the loss is explained |
 | no gain, no room, or gradients that are not D's | the setting is not recommended until the difference between the two commits is explained |
 | not read | the first box's reading stands for `3f66b732` alone, and the page says that the code that ships was not read |
 
