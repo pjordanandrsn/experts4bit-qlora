@@ -193,7 +193,8 @@ def evidence(rule, name, budget=2048, peak=9.0e9, update=None):
 @pytest.fixture
 def read(rule, red, tmp_path, monkeypatch):
     monkeypatch.setattr(rule, "PACKAGE_SHA256", "p" * 64)
-    monkeypatch.setattr(rule, "AMENDED", {run: (arm, ("m" if run[-2] == "m" else arm[5]) * 64) for run, (arm, _) in rule.AMENDED.items()})   # a..., s..., m...
+    letter = {rule.UPDATED_PACKAGE_SHA256: "a", rule.SET_PACKAGE_SHA256: "s", rule.ROOM_PACKAGE_SHA256: "r", rule.NUMBERED_PACKAGE_SHA256: "n"}
+    monkeypatch.setattr(rule, "AMENDED", {run: (arm, letter[digest] * 64) for run, (arm, digest) in rule.AMENDED.items()})
 
     def go(change=lambda arms, box: None, only=rule.PLANNED, more=False, update=None, room=None):
         arms = {n: list(copy.deepcopy(evidence(rule, n, update=update))) for n in only}
@@ -975,10 +976,17 @@ def test_only_a_run_of_amendment_4_reads_the_room(with_the_setting, rule):
             if rule.watches_the_room(r)] == ["cc12-5070m-1", "cc12-3060m-2"]
 
 
-@pytest.mark.parametrize("box", [dict(package_sha256="s" * 64), dict(card="NVIDIA GeForce RTX 3060"), dict(run_id="cc12-3060m-1"), dict(run_id="cc12-5070c-1")])
+@pytest.mark.parametrize("box", [dict(package_sha256="s" * 64), dict(card="NVIDIA GeForce RTX 3060"), dict(run_id="cc12-3060m-1"), dict(run_id="cc12-5070c-1"),
+                                 dict(package_sha256="n" * 64), dict(run_id="cc12-5070m-2")])       # the corrected package under the first id, and the reverse
 def test_a_run_of_amendment_4_on_another_box_is_void(with_room, box):
     v = with_room(**box)
     assert v["verdict"] == "VOID" and not v["arms"], v
+
+
+def test_the_repeat_is_read_as_the_first_box_would_have_been(with_room):
+    first, again = with_room(), with_room(run_id="cc12-5070m-2", package_sha256="n" * 64)
+    assert first["verdict"] == again["verdict"] == "READ" and first["arms"] == again["arms"]
+    assert again["arms"]["long_set"]["room"]["reading"] == "KEPT"
 
 
 def test_amendment_2_says_what_the_constants_say(rule):
@@ -1070,13 +1078,26 @@ def test_amendment_4_says_what_the_constants_and_the_receipts_say(rule):
     assert "$1.46 is used: at most $2.59 in all" in text and round(1.46 + 0.60 + 0.53, 2) == 2.59
 
 
+def test_amendment_5_changes_the_package_and_the_run_ids_only(rule):
+    text = re.sub(r"\s+", " ", (KIT / "CC12-PREREG-AMENDMENT-5.md").read_text())
+    for run in ("cc12-5070m-2", "cc12-3060m-2"):
+        first = run[:-1] + "1"
+        assert f"`{run}`" in text and rule.package_of(run) == rule.NUMBERED_PACKAGE_SHA256 != rule.package_of(first) == rule.ROOM_PACKAGE_SHA256
+        assert (rule.amended(run)[0], rule.card_of(run), rule.arms_of(run)) == (rule.amended(first)[0], rule.card_of(first), rule.arms_of(first))
+        assert rule.watches_the_room(run) and rule.watches_the_room(first)
+    used, most = re.search(r"of which \$([\d.]+) is used: at most \$([\d.]+) in all", text).groups()
+    assert "At most $0.60 for the RTX 5070 and $0.53 for the RTX 3060, inside the plan's $3" in text
+    assert round(float(used) + 0.60 + 0.53, 2) == float(most) <= 3
+
+
 def test_the_registered_texts_and_tables_are_unchanged():
     """What earlier boxes were registered with: a later amendment adds, and changes none of it."""
     got = {n: hashlib.sha256((KIT / n).read_bytes()).hexdigest()[:16] for n in (
-        "CC12-PREREG.md", "CC12-PREREG-AMENDMENT-1.md", "CC12-PREREG-AMENDMENT-2.md", "CC12-PREREG-AMENDMENT-3.md", "cc12_steps.json",
-        "cc12_steps_update.json")}
+        "CC12-PREREG.md", "CC12-PREREG-AMENDMENT-1.md", "CC12-PREREG-AMENDMENT-2.md", "CC12-PREREG-AMENDMENT-3.md", "CC12-PREREG-AMENDMENT-4.md",
+        "cc12_steps.json", "cc12_steps_update.json")}
     assert got == {"CC12-PREREG.md": "20bbd2a745d6974c", "CC12-PREREG-AMENDMENT-1.md": "544f5233ce3959dc",
                    "CC12-PREREG-AMENDMENT-2.md": "1ad3b9d95ca1df53", "CC12-PREREG-AMENDMENT-3.md": "6377a9c876a512d8",
+                   "CC12-PREREG-AMENDMENT-4.md": "556e2b3aeda32324",
                    "cc12_steps.json": "be1f4f20845ebbdb", "cc12_steps_update.json": "921a1c986334b13c"}
 
 
