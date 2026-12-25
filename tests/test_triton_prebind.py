@@ -115,6 +115,10 @@ def test_a_changed_compile_knob_is_another_kernel(monkeypatch, knob, value):
     assert p[(1,)](*args) is first and len(p.kernels) == 1
     setattr(knobs, knob, value)
     assert p[(1,)](*args) is not first and len(p.kernels) == 2
+    p.device = lambda: 1                                                      # so must another card not, nor Triton's debug knob
+    assert p[(1,)](*args) is not first and len(p.kernels) == 3
+    monkeypatch.setattr(tp.knobs.runtime, "debug", not tp.knobs.runtime.debug)
+    assert p[(1,)](*args) is not first and len(p.kernels) == (4 if tp._triton_version() >= (3, 6) else 3)      # before 3.6: read once per kernel
 
 
 def _launches(monkeypatch, name):

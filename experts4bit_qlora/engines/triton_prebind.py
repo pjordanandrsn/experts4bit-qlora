@@ -89,7 +89,7 @@ def prebind(fn, force: bool = False):
             _WARNED.add(version)
             covered = ", ".join("%d.%d" % v for v in SUPPORTED_TRITON)
             warnings.warn(f"[e4b.triton_prebind] the prebound launches cover Triton {covered}, not {getattr(triton, '__version__', 'this one')}: "
-                          "Triton's own launch runs, with the same results and slightly slower (E4B_TRITON_PREBIND=0 silences this)",
+                          "Triton's own launch runs, with the same results (E4B_TRITON_PREBIND=0 silences this)",
                           RuntimeWarning, stacklevel=2)
         return fn
     if not all(hasattr(fn, a) for a in ("params", "used_global_vals", "pre_run_hooks")):
