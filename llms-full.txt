@@ -450,6 +450,80 @@ Serving a native-MXFP4 arena (DeepSeek-V4) is the other side of the seam — [`m
 - Arena formats: NF4 quantize-at-bake (four segments per expert row) and native MXFP4 relocation (six segments, fused on read). The manifest's `bake_mode` records which provenance claim the arena supports.
 - Environment: Linux, NVIDIA CUDA sm_80 or newer, grouped-nf4-gemm at the `fast` extra's floor in `pyproject.toml` (grouped-nf4-gemm >= 0.43.0 at this commit; validated by CI), Triton (Linux-only), local NVMe or a fast block device, pinned host RAM for the hot tier; CI tests Python 3.11.
 
+## Training with a pinned host copy
+
+These options use a uniform NF4 streaming load. Set `offload=True, pin=True`,
+enable non-reentrant gradient checkpointing, turn off the KV cache and call
+`enable_fast_train(model, dgrad=True, absmax_dq=False)` before applying the
+contexts. Complete forward and backward in the same context and CUDA stream.
+
+Ordinary pinned NF4 layers in training mode now copy only the routed rows
+by default with the settings above. This uses the IDs from grouped dispatch,
+coalesces adjacent rows and checks coverage again in backward. The GPU buffer
+still has the full layer shape. Set `E4B_TRAIN_EXACT_ROWS=0` to use whole-layer
+transfers, for example to compare a workload that routes nearly every expert.
+The log says once which of the two ran and, for whole layers, why.
+An offloaded `layer_major_step` keeps whole-layer staging through backward,
+even with `E4B_BACKWARD_PREFETCH=0`. Its forward can share a stack across
+micro-batches, and recomputation can select different rows. Serving,
+compressed scales, NVMe, prefetch, route reuse and arena policies are unchanged.
+
+With `E4B_EXPERT_PROFILE`, a transfer of exact rows contributes the bytes
+actually copied to that layer. Reusing rows already on the device adds
+no transfer. The profiler groups timing under `exact`. The separate
+`E4B_OFFLOAD_STATS` report keeps the `routed` label.
+
+- For attention-only training, pass `expert_adapters=False` to
+  `load_moe_4bit_streaming`, then add the attention adapters. Keep the default
+  when loading any trained expert deltas. An omitted expert bank cannot
+  accept a trained delta.
+- For a Qwen3-MoE suffix, pass `expert_adapters=range(start, depth)`. Create
+  `split = FrozenPrefix(model, start, max_bytes=budget)` after all patching.
+  Use `split.parameters` for the optimizer. `split(ids, labels=labels)` caches
+  the fixed prefix on CPU by exact input IDs, mask and positions.
+  `cache=False` runs the full model for comparison. Only repeat inputs can hit.
+  The byte limit covers hidden states. Rebuild on placement or code changes
+  and call `split.clear()` after out-of-band data writes. The cache also cannot
+  see a change on a prefix module: another `top_k` on a gate,
+  `attention_dropout` on an attention layer, a hook or a replaced forward. Call
+  `split.clear()` after one of these. Leave dropout, auxiliary router losses,
+  autocast and prefix gradients off. An adapter tensor that is frozen when the
+  prefix is built stays frozen.
+- `resident_layers` copies whole banks. Its byte ceiling covers the selected
+  weights and scales. Reserve additional memory for staging, activations,
+  gradients and other processes. The check samples current device headroom.
+- Optional `profiled_rows` uses `ExpertRowOrder`, introduced in grouped-nf4-gemm 0.53.0.
+  It keeps the logical host original for saving plus a pinned copy for
+  nonidentity orders. `max_host_bytes` is the budget for that copy, per layer. It
+  counts each tensor at the power of two PyTorch pins, for example 432 MiB for a
+  Qwen3-30B-A3B layer of 324 MiB. Use `spans=num_experts` to copy exact rows or a
+  smaller cap to bound launches. Every destination is still full sized.
+
+```python
+# GPU, pinned host weights and a Qwen3-MoE model prepared as above. Supply profile counts and byte budgets.
+from experts4bit_qlora.engines.frozen_prefix import FrozenPrefix
+from experts4bit_qlora.engines.resident_layers import resident_layers
+from experts4bit_qlora.engines.row_staging import profiled_rows
+from nf4_qlora import ExpertRowOrder
+
+# Example for a Qwen3-MoE suffix with two trainable layers.
+split = FrozenPrefix(model, start, max_bytes=cache_budget)
+blocks = model.model.layers
+layout = ExpertRowOrder.from_counts(counts, hits)
+with resident_layers(model, [start + 1], max_bytes=gpu_budget, reserve_bytes=reserve):
+    with profiled_rows(blocks[start].mlp.experts, layout, spans=4, max_host_bytes=ram_budget) as rows:
+        with rows.prefetch_on_recompute(blocks[start + 1].mlp.experts):
+            split(ids, labels=labels).loss.backward()
+```
+
+The hint copies the previous forward's rows on a transfer stream. A custom
+`predict` callable can return a subset or abstain. The dispatcher checks
+the router's requested groups and fills every missing row before use. Inspect
+`rows.stats` for consumed hints, wasted rows, hits, misses, copies and bytes.
+Keep route-plan reuse, layer-major holds, CUDA graph capture and competing
+prefetch modes disabled. Each policy owns its own layer. Exit the contexts
+to return to the default streaming policy.
+
 ## Limitations
 
 - **The training arena is a separate bake, on a GPU**: grouped-nf4-gemm's `nvme_bake_nf4` (`python -m nvme_bake_nf4 --snapshot <local snapshot dir> --out <arena>`) quantises a bf16 checkpoint's experts into the four NF4 segments `enable_nvme_train_residency` stages; the host-RAM ceiling receipts baked theirs with it (`bench/host-ram-ceiling/prep.sh`). `TRAIN_ARENA` in the trainer takes a *path* to such an arena. The register still lists `e4b.open.tr2-repro-gap` (open) for reproducing the TR2 training receipt; no TR2 rerun from an `nvme_bake_nf4` arena is recorded.
@@ -2464,7 +2538,8 @@ Lane HTG read `E4B_HYBRID_TRAIN_GATHER=tokens` against `rows` again at four time
 4,096 random token ids), on the CPU fix of #2207. On an H100 NVL and an L40S, one layer's forward allocates 257.00 and
 256.53 MiB less (bar 224 MiB), the output and adapter gradients are the same bytes, the input gradient moves by at most
 4.76e-3, and eight steps' losses stay within 0.0023 (bar 0.01). On an RTX 5090 the forward reads the same (255.01 MiB
-less), but eight training steps do not fit in its 32 GB in either arm, so no loss was compared there.
+less), but eight training steps do not fit in its 32 GB in either arm under Hugging Face's stock loss, which the harness
+runs in place of the trainer's chunked one, so no loss was compared there.
 `e4b.train.htg.token-gather.qwen3.h100nvl.4k.2026-12-16`, `e4b.train.htg.token-gather.qwen3.l40s.4k.2026-12-16`,
 `e4b.train.htg.token-gather.qwen3.5090.4k.2026-12-16` ([results](../bench/htg/RESULTS-htg-4k.md)).
 
@@ -2861,7 +2936,7 @@ tokens had too few flips within one layer to read, on either card.
 
 | default | where | way back | read |
 |---|---|---|---|
-| chunked LM loss where fp32 logits would reach 1 GiB | `enable_fast_train` | `E4B_CHUNKED_LM_LOSS=0` | `e4b.train.chunked-lm-loss.auto.default-decision.5090.2026-10-05` |
+| chunked LM loss where fp32 logits would reach 1 GiB (and, in a layer-major step, where the update's together would pass a fifth of the card: against running out of memory, its speed not read) | `enable_fast_train` | `E4B_CHUNKED_LM_LOSS=0` | `e4b.train.chunked-lm-loss.auto.default-decision.5090.2026-10-05` |
 | double-quantized expert absmax | `enable_fast_train` | `E4B_ABSMAX_DQ=0` or `absmax_dq=False` (offload, batched, residency and NVMe engines need fp32) | `e4b.train.absmax-dq.qwen3.5090.2026-10-05`, `e4b.train.absmax-dq.packed-4k.5090.2026-10-07` |
 | prebound Triton launches | e4b, grouped-nf4-gemm | `E4B_TRITON_PREBIND=0`, `GNF4_TRITON_PREBIND=0` | `e4b.train.prebind.qwen3.5090.2026-10-05` |
 | PyTorch's reentrant checkpoint | `enable_fast_train` (a `Trainer` with `gradient_checkpointing=True` re-enables Hugging Face's) | `E4B_CKPT_OFFLOAD=0` | `e4b.train.ckpt-flavour.default.5090.2026-10-07.am81` |
@@ -3031,6 +3106,13 @@ stepped 0.992–0.999 of the stock loss (amendment 44). A packed 4,096-token Qwe
 Scope: that evidence is Qwen3-30B-A3B. The gate counts bytes, so on a large vocabulary it fires at ordinary micro-batches: about
 1,767 positions per forward at Qwen3's 151,936, about 1,335 at gpt-oss's 201,088, about 1,081 at Qwen3.5-MoE's 248,320. There
 chunking's step cost was not measured (amendment 41's 4.9 % is Qwen3 at 0.3–0.6 GiB). `E4B_CHUNKED_LM_LOSS=0` restores the stock loss.
+In a layer-major step (`LAYER_MAJOR=1`, `layer_major_step`) one backward holds the logits of every micro-batch, so forwards that each stay
+under the gate can fill a small card together. There `auto` also adds them up before the first forward, and chunks the whole update where the
+sum would pass a fifth of the card: 2.4 GiB on 12 GB, 3.2 on 16, 4.8 on 24, 6.4 on 32. That share is worked out from an estimate, not
+measured. A run prints which loss it took and why, once for each. The choice depends on the card's size and not on its free memory: two equal
+runs on one kind of card choose alike. Between, say, a 16 GB and a 24 GB card the same recipe can choose differently: the loss then differs in
+its last digits and bf16 gradients by up to about 0.5 % (cuBLAS's shape-dependent reduction, above), so the two runs drift apart. A
+run whose digits must not depend on this choice sets `0` or `1` by hand from its start; one resumed on a card with another limit says so.
 
 **It trains, but each step is slow — and `[fast]` will not build.**
 `enable_batched_train(model)` (no extra: stock torch + bitsandbytes). The kernel-free lane:

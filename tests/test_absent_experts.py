@@ -30,6 +30,28 @@ def test_absent_adapter_matches_zero_delta_and_rejects_trained_state():
     plain.load_state_dict(plain.state_dict())
 
 
+def test_paired_memory_estimate_respects_kernel_lifetime(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+    from experts4bit_qlora.recipe import grouped_nf4_padded_width
+
+    def width():
+        return grouped_nf4_padded_width(hidden=64, first_out=48, intermediate=24, bucketed=True)[0]
+
+    monkeypatch.delenv("NF4_QLORA_COMPACT_BUCKETS", raising=False)
+    monkeypatch.delenv("NF4_QLORA_PAD_BUCKETS_LADDER", raising=False)
+    q = SimpleNamespace()
+    monkeypatch.setitem(sys.modules, "nf4_qlora", q)
+    assert width() == 176
+    q.COMPACT_BUCKETS_RELEASES_OUTPUT_GRAD = True
+    assert width() == 128
+    monkeypatch.setenv("NF4_QLORA_PAD_BUCKETS_LADDER", "1")
+    assert width() == 176
+    monkeypatch.setenv("NF4_QLORA_PAD_BUCKETS_LADDER", "0")
+    monkeypatch.setenv("NF4_QLORA_COMPACT_BUCKETS", "0")
+    assert width() == 176
+
+
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA")
 def test_attention_only_recipe_matches_allocated_tensors(tmp_path, monkeypatch):
     pytest.importorskip("nf4_qlora")
@@ -60,3 +82,20 @@ def test_attention_only_recipe_matches_allocated_tensors(tmp_path, monkeypatch):
     for m in run.model.modules():
         if isinstance(m, ExpertsLoRA):
             m._offload.evict()
+
+
+def test_legacy_compact_marker_requires_the_matching_distribution(monkeypatch, tmp_path):
+    import sys
+    from importlib import metadata
+    from types import SimpleNamespace
+    from experts4bit_qlora.recipe import _compact_grad_released
+
+    dist = SimpleNamespace(version="0.52.0", locate_file=lambda name: tmp_path / name)
+    monkeypatch.setattr(metadata, "distribution", lambda name: dist)
+    q = SimpleNamespace(__file__=str(tmp_path / "shadow" / "nf4_qlora.py"))
+    monkeypatch.setitem(sys.modules, "nf4_qlora", q)
+    assert not _compact_grad_released()
+    q.__file__ = str(tmp_path / "nf4_qlora.py")
+    assert _compact_grad_released()
+    dist.version = "0.51.0"
+    assert not _compact_grad_released()

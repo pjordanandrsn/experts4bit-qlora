@@ -52,6 +52,20 @@ def test_concentration_and_decision_hot():
     assert "BUILD hot-static" in summ.decide(pairs)
 
 
+def test_budget_counts_only_transfers_that_included_the_expert():
+    layers, experts = _profile({0: 10.0}, {(0, 0): 3, (0, 1): 5, (0, 2): 1})
+    layers[0].update(stage_copies=2, h2d_bytes=40_000_000)
+    for row, copies in zip(experts, [2, 1, 1]):
+        row["stage_copies"] = copies
+    pairs = summ.build_pairs(layers, experts)
+    assert sum(p["h2d_bytes_share"] for p in pairs) == layers[0]["h2d_bytes"]
+    assert summ.budget_projection(pairs, 10.0)[0][4] == 0.04
+    # A profile from before exact staging only records the number of whole layers copied.
+    for row in experts:
+        del row["stage_copies"]
+    assert all(p["h2d_bytes_share"] == 20_000_000 for p in summ.build_pairs(layers, experts))
+
+
 def test_budget_projection_monotonic_and_covers():
     layer_stalls = {lid: 100.0 for lid in range(4)}
     routing = {(lid, e): (e + 1) * 10 for lid in range(4) for e in range(8)}

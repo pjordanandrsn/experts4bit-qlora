@@ -4,12 +4,9 @@ Reads one or more profiles written by ``experts4bit_qlora.engines.expert_profile
 concentration, projected pinning budgets, and a build/don't-build decision against the
 pre-registered criterion. Prints observed-in-this-run; no universal claims.
 
-Load-bearing honesty (stated in every relevant table): staging is LAYER-granular, so measured
-H2D stall is per layer, not per (layer, expert). Per-expert stall is a PROJECTION under one
-explicit attribution rule — a layer's staging stall is shared among the experts that were routed
-in that layer, weighted by tokens_routed. That rule is what a per-expert pinning policy would
-have to beat; it is not a measurement of isolated per-expert transfer (which does not exist
-today). Both interpretations are printed so the reader can pick.
+Each staging operation can cover a whole stack or the selected rows. Profiles
+record bytes by layer and copy counts by expert. Time is aggregated by layer.
+The estimate of each expert's share of that time weights by tokens_routed.
 
 Decision criterion (pre-registered): build hot-static only if the top 10% of (layer, expert)
 pairs account for >=40% of projected stall, or the top 20% account for >=60%.
@@ -51,9 +48,8 @@ def build_pairs(layers, experts):
         layer = layers.get(lid, {})
         layer_stall = layer.get("h2d_ms_total", 0.0)
         frac = e["tokens_routed"] / tokens_in_layer[lid] if tokens_in_layer.get(lid) else 0.0
-        # per_expert_bytes recorded by the profiler reads 0 when the base was offload-evicted at
-        # attach time (0-element placeholders). Derive it from the layer's staged bytes instead:
-        # h2d_bytes = stage_nbytes x stage_copies, so one stage / num_experts = per-expert bytes.
+        # Legacy whole-stack profiles may have zero-sized placeholders at attach time.
+        # Only those old profiles need to recover row size from layer totals.
         per_expert = layer.get("per_expert_bytes", 0)
         copies, nexp = layer.get("stage_copies", 0), layer.get("num_experts", 0)
         if not per_expert and copies and nexp:
@@ -65,7 +61,8 @@ def build_pairs(layers, experts):
             "tokens_routed": e["tokens_routed"],
             "per_expert_bytes": per_expert,
             "projected_stall_ms": layer_stall * frac,
-            "h2d_bytes_share": per_expert * copies,
+            # Exact-row stages may copy different experts on every visit.
+            "h2d_bytes_share": per_expert * e.get("stage_copies", copies),
         })
     return pairs
 
@@ -165,9 +162,8 @@ def render(meta, layers, experts):
           f"- host: {meta.get('gpu')} | torch {meta.get('torch_version')} | "
           f"bnb {meta.get('bitsandbytes_version')}",
           f"- methodology: {meta.get('methodology')}",
-          "", "**Staging is layer-granular.** Measured H2D stall is per layer; per-(layer,expert) "
-          "stall below is a PROJECTION (layer stall shared by token fraction) — the number a "
-          "per-expert pinning policy would have to beat, not a measurement of isolated transfer.",
+          "", "**Transfer times are aggregated by layer.** The per-expert stall estimates "
+          "allocate each layer's transfer time in proportion to routed tokens.",
           ""]
 
     total_stall = sum(layer.get("h2d_ms_total", 0.0) for layer in layers.values())
@@ -201,7 +197,7 @@ def render(meta, layers, experts):
 
     md += ["## Decision", "", decide(pairs), "",
            "## What is not claimed", "",
-           "- No measurement of isolated per-expert transfer (staging is layer-granular).",
+           "- Transfer times for individual experts are estimates.",
            "- No speedup is claimed here — pinning coverage is a projection; a hot-static "
            "validation run is required to measure real s/step / stall change.",
            "- Concentration is observed for this model/path/host; it is not asserted to generalize "
@@ -211,7 +207,7 @@ def render(meta, layers, experts):
 
 def write_policies(meta, layers, experts, policies_dir, score="stall-per-byte"):
     """Controller-generated machine-readable hot-static policies, one per budget. Field names are
-    honest: per-expert stall is stall_ms_projected (layer-granular staging; see module docstring),
+    honest: per-expert stall is stall_ms_projected (layer-level timing, see module docstring),
     not an observation of isolated per-expert transfer."""
     pairs = build_pairs(layers, experts)
     total_stall = sum(lr.get("h2d_ms_total", 0.0) for lr in layers.values())
@@ -229,7 +225,7 @@ def write_policies(meta, layers, experts, policies_dir, score="stall-per-byte"):
             "budget_gb": gb,
             "score": score,
             "attribution": "per-expert stall is a PROJECTION: layer staging stall shared by "
-                           "token fraction (staging is layer-granular)",
+                           "token fraction (timing is aggregated by layer)",
             "added_vram_gb": round(used, 4),
             "projected_stall_covered": round(frac, 4),
             "h2d_gb_avoided": round(avoided, 4),
