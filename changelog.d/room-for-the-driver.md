@@ -11,4 +11,6 @@ run died that way, with an error the trainer did not take for out of memory.
   number, on any card; `0` turns it off. Larger cards are unchanged.
 - The stream for copying offloaded experts is made when offloading is set up, not in the middle of the first backward that needs it.
 
-None of this has run on a card yet: whether the margin is enough, and what it costs in time, is not measured.
+With nothing else on the card, and no room for a screen as well, an RTX 3060 and an RTX 5070 with 12 GB each ran 19 chosen steps of
+Qwen3-30B-A3B this way, not a full run ([CC12](bench/cc12/RESULTS-cc12.md)). The margin held on the RTX 5070. On the RTX 3060 it was not read. The
+retry did not come up, and what the margin costs in time is not measured.
