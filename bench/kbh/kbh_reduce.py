@@ -37,9 +37,9 @@ kbl = own_copy("kbl_reduce")
 kml = kbl.kml
 
 # -- the pins: lane KBL's second box, but for the kernels' package, which holds the switch that arm X flips. At level 0 it is the pinned kernel --------------
-E4B_SHA = kbl.E4B_SHA
-GNF4_SHA = "6f49dec916b9ce919cd709163988e0d139abb3ed"
-WITHOUT_THE_EDITS = (kbl.E4B_SHA, "6f49dec916b9ce919cd709163988e0d139abb3ed")      # not yet the commits that hold every edit
+E4B_SHA = "bcbf5df9c344b0de18db85c952cc7b644d4f79fe"
+GNF4_SHA = "909c648b7f424d91234cdacd2a9ca7a0bea48ba6"
+WITHOUT_THE_EDITS = (kbl.E4B_SHA,)                    # not yet the commit that holds every edit
 TORCH, TRITON, TOKENS_SHA256, TEXT_SHA256, ARM_FILE_SHA256 = kbl.TORCH, kbl.TRITON, kbl.TOKENS_SHA256, kbl.TEXT_SHA256, kbl.ARM_FILE_SHA256
 LAYERS, STEPS, ACCUM, PROFILED = kbl.LAYERS, kbl.STEPS, kbl.ACCUM, kbl.PROFILED
 CLOCK_MHZ, LIMIT_GB = kbl.CLOCK_MHZ, kbl.LIMIT_GB
@@ -61,8 +61,9 @@ ARMS = {"F": "as it ships",
 #: kbh_hook.py sets, and its count is of the waits for the card: one a tensor, or one a step
 EDITS = {"one write": {"factor": "kernel", "env": "NF4_QLORA_ONE_WRITE", "off": "0", "on": "2", "counts": ("nf4_qlora", "ONE_WRITE_STATS"), "new": ("2",)},
          "one upload": {"factor": "kernel", "env": "GNF4_ONE_UPLOAD", "off": "0", "on": "1", "counts": ("nf4_grouped", "ONE_UPLOAD_STATS"), "new": ("built", "found")},
-         "saved state": {"factor": "package", "env": None, "off": "0", "on": "1", "counts": None, "new": ("1",)},
          "optimizer": {"factor": "package", "env": "KBH_ONE_WAIT", "off": "0", "on": "1", "counts": ("kbh_hook", "WAITS"), "new": ()}}
+#: a slot for the package's second edit, hooks on the rebuilt tensors alone. Its row, with E4B_SHA at a commit that holds both, is all that it needs here:
+#: "saved state": {"factor": "package", "env": ..., "off": "0", "on": "1", "counts": (module, name), "new": (...)}
 FACTORS = ("kernel", "package")
 ORDER = ("F-1", "B-1", "G-1", "X-1", "A-1", "F-2", "P-1")
 DROP = ("P-1", "B-1", "G-1", "X-1")                   # what goes, in this order, when the time does not hold every draw that is left
@@ -215,6 +216,8 @@ def faults(tag, r, box):
     out += kbl.faults("F-1", {**r, "tag": "F-1"})
     if k.get("arm") != arm or tuple(k.get("parts", ())) != own:
         return [*out, f"the hook ran arm {k.get('arm')} with {k.get('parts')}, not {arm} with {list(own)}"]
+    if any(len(k.get(x) or []) != STEPS for x in ("compiled", "uploads")):
+        out.append("no count of the compiles and uploads of every step")
     out += [*collections_as_named(own, k), *threads_as_named(own, k, box), *switches_as_named(arm, k)]
     if arm == "P" and not (k.get("samples") or {}).get("taken"):
         out.append("no samples")
@@ -413,7 +416,7 @@ def host_of(k):
             out.setdefault(who, {})[name.replace("_ns", "_ms")] = round(statistics.median(known) / (1e6 if name.endswith("_ns") else 1), 2) if known else None
     mhz = {who: [m[who] for m in h["mhz"] if m.get(who)] for who in ("main", "backward")}
     return {**out, "mhz": {who: round(statistics.median(v)) if v else None for who, v in mhz.items()}, "throttled": h["throttled"], "memory_gb_by_node": h["memory_by_node"],
-            "last_wait_for_the_card_ms": round(statistics.median(h["drain_ms"][s] for s in window()), 2)}
+            "waits_for_the_card_ms": round(statistics.median(h["waited_ms"][s - 1] for s in window()), 2), "the_last_of_them_ms": round(statistics.median(h["drain_ms"][s] for s in window()), 2)}
 
 
 def told(tag, r, bases):
@@ -423,6 +426,12 @@ def told(tag, r, bases):
     out = {"steps_ms_by_ten": tens(steps), "collector": collector(k), "host": host_of(k), "peak_allocated_gb": r["peak_vram_gb"], "longest_micro_batch_peaks_gb": kbl.longest_peaks(r),
            "allocated_grew_by_mb": round((held[w[-1]] - held[1]) / 1e6, 2), "tracked_objects": [[x["after_step"], x["tracked"], x["frozen"]] for x in k["objects"]],
            "start": r.get("start"), "clock_mhz": (r.get("clock") or {}).get("sm_median"), "host_load_median": r.get("host_load")}
+    out["uploads_a_step"] = statistics.median(k["uploads"][s - 1] for s in w)
+    out["compiled_in_steps"] = [[s, k["compiled"][s - 1]] for s in w if k["compiled"][s - 1]]      # marked, and still in the score
+    if arm_of(tag) == "X":
+        ways = {" and ".join(on) or "neither": [s for s in w if plan_of("X")[s - 1] == on] for on in dict.fromkeys(plan_of("X"))}
+        out["by_way"] = {way: {"steps": len(at), "uploads": statistics.median(k["uploads"][s - 1] for s in at), "waits": statistics.median(k["counts"]["optimizer"][s - 1]["waits"] for s in at),
+                               "waited_ms": round(statistics.median(k["host"]["waited_ms"][s - 1] for s in at), 2)} for way, at in ways.items()}
     if arm_of(tag) not in ("X", "P"):                     # these two have no step time to give
         out = {"s_per_step": r["s_per_step_median_11plus"], "mean_s_compared_steps": round(statistics.mean(steps[s - 1] for s in w) / 1e3, 4), **out}
     against = {b: x for b, x in bases.items() if b != tag}
@@ -469,8 +478,11 @@ def score(found, said, box, plan):
     good = {t: found[t] for t in ORDER if t in found and t not in lost}
     bases = {t: r for t, r in good.items() if arm_of(t) == "F"}
     doc["draws"] = {t: told(t, r, bases) for t, r in good.items()}
+    late = {t: d["compiled_in_steps"] for t, d in doc["draws"].items() if d["compiled_in_steps"]}
     s = {t: r["s_per_step_median_11plus"] for t, r in good.items()}
     lines = ["F " + (" and ".join(str(s[t]) for t in bases) or "NOT READ") + " s a step"]
+    lines += [f"VOID {t}: {why[0][:300]}" for t, why in lost.items() if why != ["not run"]]
+    lines += [f"A COMPILE IN COMPARED STEPS OF {t}: {', '.join(str(s) for s, _ in at)}; they stay in the score" for t, at in late.items()]
     for t in ("B-1", "G-1"):
         if t in good and bases:
             lines.append(f"{arm_of(t)} {s[t]} s; " + ", ".join(f"{x['ms_a_step']:+} ms a step against {b}, {x['mean_with_the_stalls']:+} by the mean" for b, x in doc["draws"][t]["against"].items()))
@@ -482,7 +494,7 @@ def score(found, said, box, plan):
         lines.append(f"THE PARTS THAT SHIP, ADDED UP, {ships} s: {over(ships)}")
     if "A-1" in good:
         fits = kbl.under_the_limit(good["A-1"])
-        lines.append(f"ALL TOGETHER, WITH {' AND '.join(parts('A-1', good['A-1']['chosen'])).upper() or 'THE EDITS ALONE'}, {s['A-1']} s: {over(s['A-1'])}, memory {'under' if fits else 'NOT UNDER'} {LIMIT_GB:g} GB")
+        lines.append(f"ALL TOGETHER, WITH {' AND '.join(parts('A-1', good['A-1']['chosen'])).upper() or 'THE EDITS ALONE'}, {s['A-1']} s: {over(s['A-1'])}, memory {'under' if fits else 'NOT UNDER'} {kbl.GOAL_GB:g} GB")
         if "parts_that_ship_s" in doc:
             doc["worth_a_registered_test"] = doc["parts_that_ship_s"] < GOAL_S and fits
             lines.append(f"WORTH A REGISTERED TEST: {'YES' if doc['worth_a_registered_test'] else 'NO'}")

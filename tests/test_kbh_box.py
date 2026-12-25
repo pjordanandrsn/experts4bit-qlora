@@ -44,13 +44,11 @@ LAYERS, STEPS, ACCUM = kmlbox.LAYERS, kmlbox.STEPS, kmlbox.ACCUM
 LINUX = hasattr(os, "sched_getaffinity")
 
 # -- the switches that stand in ----------------------------------------------------------------------------------------------------------------------
-OPEN = ('"saved state": {"factor": "package", "env": None, "off": "0", "on": "1", "counts": None', '"saved state": {"factor": "package", "env": "E4B_TEST_SAVED", "off": "0", "on": "1", "counts": ("nf4_qlora", "SAVED_STATS")')
 STAND_INS = '''
 # -- the rehearsal's switches: each counts what it is asked and changes nothing
 import functools as _functools
 import os as _os
 
-SAVED_STATS = {"1": 0}
 if "ONE_WRITE_STATS" not in globals():
     ONE_WRITE_STATS = {"1": 0, "2": 0}
     _ours = True
@@ -65,10 +63,11 @@ def fused_grouped_lora(*a, **k):
     level = _os.environ.get("NF4_QLORA_ONE_WRITE", "0")
     if _ours and level != "0":
         ONE_WRITE_STATS[level] += 1
-    if _os.environ.get("E4B_TEST_SAVED") == "1":
-        SAVED_STATS["1"] += 1
-    if _os.environ.get("GNF4_ONE_UPLOAD") == "1":
+    from nf4_grouped import _RINGS as rings
+    one = _os.environ.get("GNF4_ONE_UPLOAD") == "1"
+    if one:
         uploads["built" if uploads["built"] == uploads["found"] else "found"] += 1
+    rings["cuda:0"].staged += 1 if one else 5
     return _plain(*a, **k)
 '''
 GIT = r'''#!/bin/bash
@@ -105,7 +104,9 @@ def _waits_without_a_card(torch):
 
 
 def _with_uploads(modules):
-    modules[0].ONE_UPLOAD_STATS = {"built": 0, "found": 0, "not_served": 0}
+    modules[0].ONE_UPLOAD_STATS, modules[0]._RINGS = {"built": 0, "found": 0, "not_served": 0}, {"cuda:0": types.SimpleNamespace(staged=0)}
+    sys.modules["_triton_shim"] = types.ModuleType("_triton_shim")
+    sys.modules["_triton_shim"].PREBIND_STATS = {"prebound": 0, "triton": 0}
     return modules
 
 
@@ -121,8 +122,10 @@ def _arm(argv):
     import torch
     torch.cuda.memory_stats = lambda: {"reserved_bytes.all.current": 5 * 10 ** 9, "segment.all.current": 70, "inactive_split_bytes.all.current": 10 ** 8}
     import kbh_host
+    import tc1_arm
     _mask(kbh_host)
     _waits_without_a_card(torch)
+    tc1_arm.cuda_sync = lambda: torch.cuda.synchronize()       # told that it runs on a CPU, the arm would make no wait at a step's end
     load = kmlbox._load
 
     def loaded(name, path):
@@ -218,8 +221,8 @@ class Sandbox(kblbox.Sandbox):
                            "nvidia-smi": kmlbox.SMI.replace('case "$1" in\n', 'case "$1" in\n  *pci.bus_id*) echo 00000000:82:00.0;;\n')}.items():
             (at / "bin" / tool).write_text(text)
         self.edit("kbh_run.sh", ("/root/", f"{at}/root/"))
-        self.edit("kbh_reduce.py", ("FIRST, BLOCK, SEED = 10, 2, 2387", "FIRST, BLOCK, SEED = 2, 1, 2387"), OPEN,
-                  ("WITHOUT_THE_EDITS = (", "WITHOUT_THE_EDITS = () and ("))
+        (self.w / "kbh_pair.py").write_text("def test_on_a_card_both():\n    pass\n")      # it needs the kernels' repository: test_the_pair runs it there
+        self.edit("kbh_reduce.py", ("FIRST, BLOCK, SEED = 10, 2, 2387", "FIRST, BLOCK, SEED = 2, 1, 2387"))
         # this kit's arms train with the 8-bit optimizer itself, which lane KBL's sandbox replaces
         self.edit("kbl_box.py", ('kml.recipe = lambda: ["adamw_torch" if x == "adamw_8bit" else x for x in real()]', "kml.recipe = real"))
         self.pin()
@@ -292,7 +295,7 @@ def test_the_whole_run(full):
     assert {a: x["verdict"] for a, x in d["gradients"].items()} == dict.fromkeys(("F", "kernel", "package", "A"), "PASS"), d["gradients"]
     assert d["void"] == {}, d["void"]
     assert set(d["draws"]) == set(red.ORDER) and set(d["edits"]) == set(red.FACTORS) and all(x["orders"] == 6 for x in d["edits"].values()), d
-    assert "CARD TESTS 7 passed" in full.summary and "6 of them on a card" in full.summary and red.GNF4_SHA in (full.at / "git.txt").read_text() and "LOOK F " in full.summary
+    assert "CARD TESTS 8 passed" in full.summary and "7 of them on a card" in full.summary and red.GNF4_SHA in (full.at / "git.txt").read_text() and "LOOK F " in full.summary
 
 
 def test_each_arm_did_its_own_part(full):
@@ -306,10 +309,13 @@ def test_each_arm_did_its_own_part(full):
         assert {m["main"] for m in k["host"]["masks"]} == {group["cpus" if "bound" in own[t] else "allowed"]}
         start = json.loads((full.w / "draws" / f"start-{t}.json").read_text())
         assert start["cpus"] == group["cpus" if "bound" in own[t] else "allowed"] and start["single_thread_mops"] == 16.5 and start["memory"] == ("one node" if "bound" in own[t] else "as it was")
-        assert len(k["allocated"]) == len(k["host"]["drain_ms"]) == STEPS + 1 and [x["after_step"] for x in k["objects"]] == [0, 10] and all(x["tracked"] > 1000 for x in k["objects"])
+        assert len(k["allocated"]) == len(k["host"]["drain_ms"]) == STEPS + 1 and [x["after_step"] for x in k["objects"]] == [0, 10]
+        assert all(x["tracked"] + x["frozen"] > 10 ** 4 and (x["tracked"] < x["frozen"]) == ("freeze" in own[t]) for x in k["objects"])      # what is set aside is tracked no more
     counts = look["X-1"]["counts"]
-    ran = {(w["2"] > 0, u["built"] == u["found"] > 0, s["1"] > 0, o["waits"] == 2) for w, u, s, o in zip(*(counts[name] for name in red.EDITS))}
-    assert ran == {(k, k, p, p) for k in (False, True) for p in (False, True)}      # all four ways ran, by the packages' own counts
+    ran = {(w["2"] > 0, u["built"] == u["found"] > 0, o["waits"] == 2) for w, u, o in zip(*(counts[name] for name in ("one write", "one upload", "optimizer")))}
+    assert ran == {(k, k, p) for k in (False, True) for p in (False, True)}      # all four ways ran, by the packages' own counts
+    ways = full.verdict["draws"]["X-1"]["by_way"]
+    assert ways["neither"]["uploads"] == 5 * ways["kernel"]["uploads"] == 5 * ways["kernel and package"]["uploads"] > 0
     assert {o["waits"] for o in look["F-1"]["counts"]["optimizer"]} == {look["F-1"]["counts"]["optimizer"][0]["tensors"] + 1}
     if group["cpus"] != group["allowed"]:
         assert look["B-1"]["host"]["masks"] != look["F-1"]["host"]["masks"]
@@ -384,7 +390,7 @@ def test_a_box_that_is_refused_costs_no_install(tmp_path, code, why, env, case):
     assert "pip" not in s.calls and "fetch" not in s.calls
 
 
-@pytest.mark.parametrize("why,case", [("no switch one write", {"no_switch": True}), ("5 of the 6 on a card passed", {"no_card": True}), ("1 failed", {"bad_test": True}), ("was installed from 000", {"commit": True})])
+@pytest.mark.parametrize("why,case", [("no switch one write", {"no_switch": True}), ("6 of the 7 on a card passed", {"no_card": True}), ("1 failed", {"bad_test": True}), ("was installed from 000", {"commit": True})])
 def test_edits_that_are_not_there_or_fail_on_the_card_cost_no_model(tmp_path, tiny, fitted, why, case):
     s = Sandbox(tmp_path, tiny, like=fitted)
     assert s.run(**case) == 9 and why in s.summary, s.summary
@@ -399,18 +405,13 @@ def test_a_changed_file_is_refused(tmp_path, name):
 
 
 # -- the parts that a whole run does not reach ---------------------------------------------------------------------------------------------------------
-def test_an_unfinished_kit_is_not_staged(monkeypatch):
-    done = {name: {**x, "env": x["env"] or "X", "counts": x["counts"] or ("m", "S")} for name, x in red.EDITS.items()}
-    if red.unfinished():
-        with pytest.raises(box.Refused, match="no commit yet for "):
-            box.stage(ROOT)
-    monkeypatch.setattr(box.red, "WITHOUT_THE_EDITS", ())
-    monkeypatch.setattr(box.red, "EDITS", {**done, "saved state": {**done["saved state"], "env": None}})
+def test_what_is_staged_and_when_not(monkeypatch):
+    names = [Path(f).name for f in box.stage(ROOT).split()]
+    assert red.unfinished() == [] and sorted(names) == sorted(Path(f).name for f in box.FILES if f not in box.BY_THE_DRIVER) and len({Path(f).name for f in box.FILES}) == len(box.FILES)
+    monkeypatch.setattr(box.red, "EDITS", {**red.EDITS, "saved state": {**red.EDITS["one write"], "env": None}})
     with pytest.raises(box.Refused, match="no commit yet for saved state$"):
         box.stage(ROOT)
-    monkeypatch.setattr(box.red, "EDITS", done)
-    names = [Path(f).name for f in box.stage(ROOT).split()]
-    assert sorted(names) == sorted(Path(f).name for f in box.FILES if f not in box.BY_THE_DRIVER) and len({Path(f).name for f in box.FILES}) == len(box.FILES)
+    monkeypatch.setattr(box.red, "EDITS", red.EDITS)
     monkeypatch.setattr(box.red, "WITHOUT_THE_EDITS", (red.GNF4_SHA,))
     with pytest.raises(box.Refused, match=f"the pin {red.GNF4_SHA[:12]}"):
         box.stage(ROOT)

@@ -34,20 +34,12 @@ PINS = {"experts4bit-qlora": red.E4B_SHA, "grouped-nf4-gemm": red.GNF4_SHA}
 STEP, PLAN = kbl.STEP, "p" * 64
 BOX = {"cpu": "c", "single_thread_mops": 16.5, "plan_sha256": PLAN, "complex": {"cpus": "8-15", "cores": 8, "node": 0, "nodes": 2, "allowed": "0-63"}}
 MARK = {"kernel": -40.0, "package": -25.0}                # what the edits save in these draws, in ms a step
-#: the four switches as if every commit were there
-DONE = {name: {**x, "env": x["env"] or f"KBH_{name.upper().replace(' ', '_')}", "counts": x["counts"] or ("stand_in", name)} for name, x in red.EDITS.items()}
 TENSORS = 576
 
 
 def _counts(name, on):
     """What a switch counts in a step."""
-    return {"one write": {"1": 0, "2": 188 * on}, "one upload": {"built": 384 * on, "found": 384 * on, "not_served": 0}, "saved state": {"1": 336 * on},
-            "optimizer": {"waits": 2 if on else TENSORS + 1, "tensors": TENSORS}}[name]
-
-
-@pytest.fixture(autouse=True)
-def _finished(monkeypatch):
-    monkeypatch.setattr(red, "EDITS", DONE)
+    return {"one write": {"1": 0, "2": 188 * on}, "one upload": {"built": 384 * on, "found": 384 * on, "not_served": 0}, "optimizer": {"waits": 2 if on else TENSORS + 1, "tensors": TENSORS}}[name]
 
 
 def _look(tag, own):
@@ -57,10 +49,10 @@ def _look(tag, own):
     full = [] if "freeze" in own else [{"step": s, "micro_batch": 3, "into_it_ms": 50.0, "ms": 200.0, "collected": 0, "thread": "backward"} for s in (15, 23, 31, 39, 47, 55)]
     ran = {s["step"] for s in full}
     names = list(host.COUNTS[:-1])
-    return {"arm": arm, "parts": list(own), "levels": levels, "counts": {name: [_counts(name, at[name] == x["on"]) for at in levels] for name, x in DONE.items()},
+    return {"arm": arm, "parts": list(own), "levels": levels, "counts": {name: [_counts(name, at[name] == x["on"]) for at in levels] for name, x in red.EDITS.items()},
         "collections": {"thresholds": [700, 10, 10], "frozen_before": 0, "edges": [{"on": True, "frozen": 5 * 10 ** 5 * ("freeze" in own)}] * 61, "between": {"times": [0] * 3, "ms": [0.0] * 3},
                         "steps": [{"times": [27, 2, int(i + 1 in ran)], "ms": [2.0, 1.0, 200.0 * (i + 1 in ran)]} for i in range(60)], "full": full},
-        "allocated": [19 * 10 ** 9] + [20 * 10 ** 9] * 60, "objects": [{"after_step": i, "tracked": 5 * 10 ** 5, "frozen": 0, "ms": 30.0} for i in range(0, 61, 10)],
+        "compiled": [40] * 4 + [0] * 56, "uploads": [96 if "kernel" in on else 480 for on in plan], "allocated": [19 * 10 ** 9] + [20 * 10 ** 9] * 60, "objects": [{"after_step": i, "tracked": 5 * 10 ** 5, "frozen": 0, "ms": 30.0} for i in range(0, 61, 10)],
         "host": {"names": names, "counts": {who: [[10 ** 9, 10 ** 6, 3, 40, 2, 7]] * 60 for who in ("main", "backward")}, "masks": [{"main": group, "backward": group}] * 60,
                  "mhz": [{"main": 2300, "backward": 2400}] * 60, "throttled": [0, 0], "memory_by_node": {"0": 60.0}, "drain_ms": [1.0] * 61, "waited_ms": [10.0] * 60},
         **({"samples": {"taken": 9000}} if arm == "P" else {})}
@@ -141,6 +133,9 @@ def test_a_good_look():
         assert x["says"] == "FASTER" and abs(x["ms_a_step"] - MARK[f]) < x["within_95"] < 12 and x["orders"] == 216 and x["by_chance"] < 0.05, d["edits"]
     assert d["draws"]["G-1"]["collector"]["full"] == [] and [x[0] for x in d["draws"]["F-1"]["collector"]["full"]] == [15, 23, 31, 39, 47, 55]
     assert [x[:2] for x in d["draws"]["G-1"]["stalls"]] == [] and [x[:2] for x in judged(_no_collections("F-2"))["draws"]["F-1"]["stalls"]] == [[s, 3] for s in (15, 23, 31, 39, 47, 55)]
+    ways = d["draws"]["X-1"]["by_way"]
+    assert {w: (x["steps"], x["uploads"], x["waits"]) for w, x in ways.items()} == {"neither": (12, 480, 577), "kernel": (12, 96, 577), "package": (12, 480, 2), "kernel and package": (12, 96, 2)}
+    assert d["draws"]["F-1"]["uploads_a_step"] == 480 and d["draws"]["F-1"]["compiled_in_steps"] == [] and not any("COMPILE" in x or "VOID" in x for x in d["says"])
     assert "s_per_step" not in d["draws"]["X-1"] and "s_per_step" not in d["draws"]["P-1"] and "against" not in d["draws"]["P-1"]
     assert len(d["draws"]["F-2"]["steps_ms_by_ten"]) == 6 and len(d["draws"]["F-2"]["against"]["F-1"]["by_ten"]) == 6 and list(d["draws"]["F-2"]["against"]) == ["F-1"]
     ships = max(d["draws"][t]["s_per_step"] for t in ("F-1", "F-2")) + sum(x["ms_a_step"] for x in d["edits"].values()) / 1e3
@@ -192,13 +187,13 @@ K = ("arm_hook", "record", "look")
 @pytest.mark.parametrize("tag,change,why", [
     ("X-1", _set("X-1", *K, "levels", 20, "one write", "1"), "the switches in step 21 are"),
     ("X-1", _set("X-1", *K, "counts", "one write", 10, {"2": 300, "1": 20}), "switch one write in step 11"),
-    ("X-1", _set("X-1", *K, "counts", "saved state", None), "switch saved state: no count of what it did"),
+    ("X-1", _set("X-1", *K, "counts", "one upload", None), "switch one upload: no count of what it did"),
     ("A-1", _set("A-1", *K, "counts", "optimizer", 30, {"waits": 577, "tensors": 576}), "switch optimizer in step 31"),
     ("F-2", _set("F-2", *K, "counts", "optimizer", 30, {"waits": 2, "tensors": 576}), "switch optimizer in step 31"),
     ("F-2", _set("F-2", *K, "counts", "optimizer", 30, {"waits": 1, "tensors": 0}), "switch optimizer in step 31"),
     ("A-1", _set("A-1", *K, "counts", "one upload", 30, {"built": 384, "found": 0, "not_served": 0}), "switch one upload in step 31"),
     ("A-1", _set("A-1", *K, "counts", "one upload", 30, {"built": 384, "found": 384, "not_served": 8}), "switch one upload in step 31"),
-    ("A-1", _set("A-1", *K, "counts", "saved state", 30, None), "switch saved state in step 31"),
+    ("A-1", _set("A-1", *K, "counts", "one upload", 30, None), "switch one upload in step 31"),
     ("F-1", _set("F-1", *K, "counts", "one write", 30, {"1": 0, "2": 1}), "switch one write in step 31"),
     ("F-1", _set("F-1", *K, "counts", "one upload", 59, {"built": 0, "found": 0, "not_served": 1}), "switch one upload in step 60"),
     ("G-1", _set("G-1", *K, "collections", "edges", [{"on": True, "frozen": 0}] * 61), "objects set aside from the collector: [0]"),
@@ -208,6 +203,7 @@ K = ("arm_hook", "record", "look")
     ("B-1", _set("B-1", *K, "host", "masks", [{"main": "8-15", "backward": "0-63"}] * 60), "the backward thread was allowed on ['0-63'], not on 8-15"),
     ("B-1", _set("B-1", *K, "host", "masks", [{"main": "8-15"}] * 60), "the backward thread was allowed on ['None']"),
     ("F-1", _set("F-1", *K, "host", "masks", [{"main": "8-15", "backward": "8-15"}] * 60), "the main thread was allowed on ['8-15'], not on 0-63"),
+    ("G-1", _set("G-1", *K, "uploads", []), "no count of the compiles and uploads"),
     ("G-1", _set("G-1", *K, "arm", "F"), "the hook ran arm F"), ("G-1", _set("G-1", *K, "parts", []), "the hook ran arm G with []"),
     ("P-1", _set("P-1", *K, "samples", {"taken": 0}), "no samples"), ("B-1", _set("B-1", "status", "oom"), "status oom"),
     ("B-1", _set("B-1", "tag", "G-1"), "the receipt calls itself G-1"), ("B-1", _set("B-1", "clock", {"verdict": "REFUSE", "why": "slow"}), "card clock REFUSE"),
@@ -217,7 +213,12 @@ K = ("arm_hook", "record", "look")
 def test_a_draw_that_did_not_do_what_its_name_says_is_void(tag, change, why):
     d = judged(change)
     assert list(d["void"]) == [tag] and any(why in x for x in d["void"][tag]), d["void"]
-    assert tag not in d["draws"]
+    assert tag not in d["draws"] and any(x.startswith(f"VOID {tag}: ") for x in d["says"])
+
+
+def test_a_late_compile_is_named_and_stays():
+    d = judged(_set("X-1", *K, "compiled", 22, 3))
+    assert d["draws"]["X-1"]["compiled_in_steps"] == [[23, 3]] and "A COMPILE IN COMPARED STEPS OF X-1: 23; they stay in the score" in d["says"] and d["edits"] == judged()["edits"]
 
 
 def test_the_profiler_s_own_waits_are_not_the_optimizer_s():
@@ -315,9 +316,9 @@ def test_arm_a_is_written_down_before_it_starts(tmp_path, monkeypatch):
 def test_each_arm_states_every_switch():
     for tag in (*red.GATES, *red.ORDER):
         env = red.switches(tag, {"parts": ["freeze"]})
-        assert set(env) == {*red.BASE, *(x["env"] for x in DONE.values()), "KBH_ARM", "KBH_PARTS"} and all(isinstance(v, str) for v in env.values())
-    on = {tag: {name for name, x in DONE.items() if red.switches(tag)[x["env"]] == x["on"]} for tag in (*red.GATES, *red.ORDER)}
-    assert on["gate-kernel"] == {"one write", "one upload"} and on["gate-package"] == {"saved state", "optimizer"} and on["gate-A"] == on["A-1"] == set(DONE)
+        assert set(env) == {*red.BASE, *(x["env"] for x in red.EDITS.values()), "KBH_ARM", "KBH_PARTS"} and all(isinstance(v, str) for v in env.values())
+    on = {tag: {name for name, x in red.EDITS.items() if red.switches(tag)[x["env"]] == x["on"]} for tag in (*red.GATES, *red.ORDER)}
+    assert on["gate-kernel"] == {"one write", "one upload"} and on["gate-package"] == {"optimizer"} and on["gate-A"] == on["A-1"] == set(red.EDITS)
     assert all(on[t] == set() for t in ("gate-F", "gate-F-again", "F-1", "F-2", "B-1", "G-1", "P-1", "X-1"))
     assert [red.parts(t, {"parts": ["bound"]}) for t in ("F-1", "G-1", "B-1", "A-1", "gate-A")] == [(), ("freeze",), ("bound",), ("bound",), ()]
 

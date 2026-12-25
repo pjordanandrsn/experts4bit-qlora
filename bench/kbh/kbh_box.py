@@ -10,6 +10,7 @@
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -20,7 +21,7 @@ import kbh_reduce as red
 kbl = red.own_copy("kbl_box")
 kml = kbl.kml
 FAM, PLAN = "qwen3kbh", Path("bench/kbh") / red.PLAN
-FILES = {"bench/kbh/kbh_run.sh": None, "bench/kbh/kbh_box.py": None, "bench/kbh/kbh_hook.py": None, "bench/kbh/kbh_reduce.py": None, "bench/kbh/kbh_host.py": None,
+FILES = {"bench/kbh/kbh_run.sh": None, "bench/kbh/kbh_box.py": None, "bench/kbh/kbh_hook.py": None, "bench/kbh/kbh_reduce.py": None, "bench/kbh/kbh_host.py": None, "bench/kbh/kbh_pair.py": None,
          str(PLAN): None,                                  # this kit's own
          # lane KBL's, at the bytes of its second box, and through its list lane KML's and the shared ones
          "bench/kbl/kbl_box.py": "0db16489c9f657b7804a940708336761b74bd0253b1f5898f6f604c4a433880b", "bench/kbl/kbl_hook.py": "1e51fe6228e46bda8bf6a3e6689f21c5d0d3ed7714a6c41758a9eac5807b8fbb", "bench/kbl/kbl_reduce.py": "7be04a1453c648518edabf102f147a7246bf719c11df97cd4c0c605c887b2c61",
@@ -28,7 +29,7 @@ FILES = {"bench/kbh/kbh_run.sh": None, "bench/kbh/kbh_box.py": None, "bench/kbh/
          **{f: sha for f, sha in kbl.FILES.items() if not f.startswith("bench/kbl/")}}
 BY_THE_DRIVER, Refused, DRAWS = kml.BY_THE_DRIVER, kml.Refused, kml.DRAWS
 KERNEL_REPO, CARD_TESTS = "https://github.com/pjordanandrsn/grouped-nf4-gemm.git", ("kernel/test_one_write.py", "kernel/test_one_upload.py")
-ON_A_CARD = 6                                         # of their tests are called so, and five of those skip without one
+ON_A_CARD = 7                                         # of their tests and this kit's (kbh_pair.py) are called so, and six of those skip without one
 _before = {name: getattr(kml, name) for name in ("stage", "check", "door", "draw", "gate", "tripwire", "after", "requirements")}
 
 
@@ -77,6 +78,7 @@ def tripwire():
             raise Refused(f"the installed packages have no switch {name}: {e}", 9) from e
         if not {*x["new"]} <= {str(k) for k in stats}:
             raise Refused(f"switch {name} counts {sorted(map(str, stats))}, not {', '.join(x['new'])}", 9)
+    importlib.import_module("kbh_hook").passed_by()        # raises where a count is missing
     if adamw8bit._kernel("cuda") is None:
         raise Refused("this bitsandbytes has no 8-bit update that the optimizer's edit can call itself: only its waits would go", 9)
     return said + "; every switch is there"
@@ -90,7 +92,9 @@ def card_tests(folder="kernels"):
     for argv in (["init", "-q", folder], ["-C", folder, "fetch", "-q", "--depth", "1", KERNEL_REPO, red.GNF4_SHA], ["-C", folder, "checkout", "-q", "FETCH_HEAD"]):
         if run("git", *argv).returncode:
             raise Refused(f"the kernels' repository does not come at {red.GNF4_SHA[:12]}", 9)
-    p = run(sys.executable, "-m", "pytest", "-v", "-p", "no:cacheprovider", *CARD_TESTS, cwd=folder)
+    pair = "kernel/test_kbh_pair.py"
+    shutil.copy("kbh_pair.py", Path(folder) / pair)
+    p = run(sys.executable, "-m", "pytest", "-v", "-p", "no:cacheprovider", pair, *CARD_TESTS, cwd=folder)
     last, n = (p.stdout.strip().splitlines() or ["nothing"])[-1], len(re.findall(r"^\S+::test_on_a_card\S* PASSED", p.stdout, re.M))
     if p.returncode or n != ON_A_CARD:
         raise Refused(f"the kernel edits' tests: {last}; {n} of the {ON_A_CARD} on a card passed", 9)

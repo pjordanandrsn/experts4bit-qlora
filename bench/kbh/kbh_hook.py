@@ -6,6 +6,7 @@ lane KBL's for its arm F (kbl_hook.py), with what the look needs beside them, in
   the two callbacks, which read a clock;
 - at each step's edge, in no step's time: what the kernel counted of the main thread and of the backward's, the CPUs that they may run on, the clock of the
   CPU that each ran on last, the memory that is allocated, and what each code switch counted;
+- how many kernels Triton compiled or bound anew in a step, and how many uploads went through the kernels' pinned ring;
 - how many waits for the card a step made, how long they took, and how long the last one did. The arm makes that one inside the step's time, before it reads
   the clock;
 - at every tenth edge the number of objects that the collector tracks.
@@ -66,6 +67,12 @@ def counted():
 def since(before, now):
     """What was counted in between. The number of tensors is no count of calls."""
     return {name: n and {what: v if what == "tensors" else v - (before[name] or {}).get(what, 0) for what, v in n.items()} for name, n in now.items()}
+
+
+def passed_by():
+    """(launches that went to Triton itself, which compiles there or binds anew; uploads through the kernels' pinned ring), until now, of both packages."""
+    anew = sum(importlib.import_module(m).PREBIND_STATS["triton"] for m in ("_triton_shim", "experts4bit_qlora.engines.triton_prebind"))
+    return anew, sum(ring.staged for ring in importlib.import_module("nf4_grouped")._RINGS.values())
 
 
 def set_switches(levels):
@@ -184,7 +191,7 @@ class Observer(kbl.Observer):
         super().post_load(args, model)
         self.arm, self.parts, self.plan = os.environ["KBH_ARM"], own_parts(), red.plan_of(os.environ["KBH_ARM"])
         self.threads = {"main": (threading.get_ident(), threading.get_native_id())}
-        self.levels, self.ran, self.allocated, self.objects, self.drains, self.waited = [], [], [], [], [], []
+        self.levels, self.ran, self.allocated, self.objects, self.drains, self.waited, self.compiled, self.uploads = [], [], [], [], [], [], [], []
         self.counts, self.masks, self.mhz, self.sampler, self.drain = {who: [] for who in THREADS}, [], [], None, 0.0
         self.throttled, self.started = host.throttled(), None
         self.collector = Collector(self._where)
@@ -228,7 +235,7 @@ class Observer(kbl.Observer):
 
     def step_edge(self, i):
         self.collector.close()
-        now, ran, waited = self._read_threads(), counted(), _waited[0]
+        now, ran, waited, (anew, sent) = self._read_threads(), counted(), _waited[0], passed_by()
         super().step_edge(i)
         last = i >= int(self.args.steps)
         self.allocated.append(int(self.cuda.memory_allocated()))
@@ -237,6 +244,8 @@ class Observer(kbl.Observer):
             self.levels.append(levels_now())
             self.ran.append(since(self.before, ran))
             self.waited.append(round(waited - self.waited_before, 3))
+            self.compiled.append(anew - self.passed_before[0])
+            self.uploads.append(sent - self.passed_before[1])
             for who in THREADS:                            # step 1 ran the first backward: its thread was not known before
                 self.counts[who].append(host.less(now.get(who), self.started.get(who)))
             self.masks.append({who: host.allowed(native) for who, (_, native) in self.threads.items()})
@@ -257,12 +266,12 @@ class Observer(kbl.Observer):
             self.throttled = [a if a is None or b is None else b - a for a, b in zip(self.throttled, host.throttled())]
             return
         set_switches(red.levels(self.plan[i]))
-        self.before, self.waited_before, self.started = counted(), _waited[0], self._read_threads()
+        self.before, self.waited_before, self.passed_before, self.started = counted(), _waited[0], passed_by(), self._read_threads()
         self.collector.open(i + 1)
 
     def record(self):
         look = {"arm": self.arm, "parts": list(self.parts), "levels": self.levels, "counts": {name: [c[name] for c in self.ran] for name in red.EDITS},
-                "collections": self.collector.record(), "allocated": self.allocated, "objects": self.objects,
+                "compiled": self.compiled, "uploads": self.uploads, "collections": self.collector.record(), "allocated": self.allocated, "objects": self.objects,
                 "host": {"names": list(host.COUNTS[:-1]), "counts": {who: [c[:-1] for c in rows] for who, rows in self.counts.items()}, "masks": self.masks, "mhz": self.mhz,
                          "throttled": self.throttled, "memory_by_node": host.memory_by_node(), "drain_ms": self.drains, "waited_ms": self.waited}}
         if self.sampler:
