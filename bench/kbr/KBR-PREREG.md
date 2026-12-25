@@ -36,7 +36,8 @@ and from the defaults on this card:
 | the grouping's tables go to the card once | D and F | grouped-nf4-gemm#639 |
 | the 8-bit optimizer waits for the card once a step | D and F, both built with `build_optimizer(params, "adamw_8bit", ...)` | #2394 |
 
-Lane KBL's F had the compact form from a variable that its page did not name at first. Here the setting itself switches it on, and a user's own value would win.
+Lane KBL's F had the compact form from a variable that its page did not name at first. Here the setting itself switches it on. (A user who sets the variable to `0` turns it off in the
+recomputed layers; a kept layer always uses it.)
 
 **Triton 3.7.1 is part of the recipe.** torch 2.14.1 asks for 3.8 and pip refuses the pair in one line, so the box installs 3.7.1 in a second step, outside torch's declared range, as
 lanes KML and KBL did. Both packages launch their kernels in a shorter way that they know for this version. What a step takes without that way has not been measured.
@@ -48,6 +49,9 @@ One process a draw, one host, in this order: **D F F D**. It balances an even dr
 **A slow one, on purpose:** one core at 15.0 to 19.0 Mops, by `cpu_loop_mops()` of [`host_facts.py`](../common/host_facts.py) under Python 3.11, read once at the door before anything is
 installed, and used as it is written down. A faster host is refused, since the card waits less for Python there. Further: one RTX 5090 with a power limit of at least 520 W, driver 580 to
 614, 64 GiB of memory, 100 GB of free disk, and lane KML's clock check: 2,700 MHz under load at the door and in the timed steps of every draw.
+
+**One box answers.** Another one, `kbr-5090-1-r1` or `-r2`, is started only if the one before was refused before its first draw, never came up, or was lost before its first draw started. Once a draw has
+started, that box's verdict is the answer.
 
 ## What shows that the defaults took
 
