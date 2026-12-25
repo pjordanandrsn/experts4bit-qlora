@@ -1087,6 +1087,11 @@ def enable_fast_train(model, verbose: bool = False, dgrad: bool = False, absmax_
     # (engines/train_qkv_fuse.py). E4B_TRAIN_FUSE_QKV=0 runs the three projections, op for op as before. It replaces attention's
     # forward, so it runs before the next step wraps that forward in a checkpoint: afterwards it would drop the wrapper.
     _maybe_fuse_train_qkv(model, patched, verbose)
+    # Opt-in (E4B_ONE_NODE_LORA=1): the attention adapters in one autograd node a projection, the same products and bytes in fewer
+    # launches (engines/one_node_lora.py). After the fusion, whose modules it takes.
+    from .one_node_lora import enable_one_node_lora, one_node_lora_requested
+    if patched and one_node_lora_requested():
+        enable_one_node_lora(model, verbose=verbose)
     # Opt-in (E4B_MOE_KEEP_LAYERS=all|n): checkpoint only attention in the last n decoder layers, keeping their MoE activations
     # instead of recomputing the fused MoE forward in backward (engines/moe_keep.py). Pair with NF4_QLORA_COMPACT_DELTA=1.
     from .moe_keep import keep_moe_activations, moe_keep_layers_requested
@@ -1195,6 +1200,8 @@ def disable_fast_train(model) -> int:
         disable_chunked_lm_loss(model)                   # ... and the chunked LM loss
         from .ckpt_offload import disable_checkpoint_offload
         disable_checkpoint_offload(model)                # ... and the host-memory checkpoint inputs
+        from .one_node_lora import disable_one_node_lora
+        disable_one_node_lora(model)                     # ... and the one-node attention adapters, which sit on the fused projection
         from .train_qkv_fuse import disable_train_fuse_qkv
         disable_train_fuse_qkv(model)                    # ... and the fused q/k/v projection (its bases stay views of the fused bytes),
         #                                                  after release_moe_activations, whose wrapper sat on the fused forward

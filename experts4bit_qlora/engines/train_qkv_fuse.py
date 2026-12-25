@@ -189,19 +189,23 @@ class FusedQKVLoRA(nn.Module):
         from bitsandbytes.functional import dequantize_4bit
         return dequantize_4bit(self.packed, self.qs)
 
-    def forward(self, x):
+    def base_output(self, x):
+        """The three frozen projections of ``x``, in its dtype."""
         import bitsandbytes as bnb
-        from ..lora import _scaled
         TRAIN_QKV_STATS["calls"] += 1
+        xin = x if self.compute_dtype is None else x.to(self.compute_dtype)
+        return bnb.matmul_4bit(xin, self.packed.t(), bias=None, quant_state=self.qs).to(x.dtype)
+
+    def forward(self, x):
+        from ..lora import _scaled
         attn = self._attn[0]
         q, k, v = attn.q_proj, attn.k_proj, attn.v_proj
-        xin = x if self.compute_dtype is None else x.to(self.compute_dtype)
-        base = bnb.matmul_4bit(xin, self.packed.t(), bias=None, quant_state=self.qs)
+        base = self.base_output(x)
         A = torch.cat([q.lora_A, k.lora_A, v.lora_A], 0)
         h = kept_tensors.cast_linear(x, A)
         hq, hk, hv = h.split(self.r, dim=-1)
         delta = torch.cat([F.linear(hq, q.lora_B), F.linear(hk, k.lora_B), F.linear(hv, v.lora_B)], dim=-1)
-        return base.to(x.dtype) + _scaled(delta, self.scaling).to(x.dtype)
+        return base + _scaled(delta, self.scaling).to(x.dtype)
 
 
 def train_fused_qkv_installed(model) -> int:
