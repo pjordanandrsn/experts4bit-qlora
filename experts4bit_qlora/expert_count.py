@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
-"""One check: the experts a checkpoint or an arena stores per layer are the experts the model has per layer (#2325).
+"""One check: the experts a checkpoint, an arena or an adapter was made for are the experts the model has per layer (#2325).
 
 Expert ``e`` is only a position: the router's row ``e`` and the stacks' row ``e``. When the stored count is not the
 model's, those positions mean different experts, and nothing else notices: too many rows compute finite, wrong numbers,
@@ -7,22 +7,26 @@ and too few fail in the first forward. So every path that puts stored experts un
 
 The model's side is read from its own module tree, never from a config key, because families spell that key differently.
 """
+from collections import OrderedDict
+
 from .arch.moe_conventions import MoEConventionError
 
 #: a layer's expert tensors that hold one row per expert, by the leaf names the loader reads
 _STACKED = tuple(f"{proj}{part}" for proj in ("gate_up_proj", "down_proj") for part in ("", "_blocks", "_scales", "_bias"))
+
+#: the attribute of a saved adapter that holds the base's count when no tensor of it has that number in its shape
+BASE_EXPERTS = "base_experts_per_layer"
 
 
 class ExpertCountError(MoEConventionError):
     """The stored experts per layer are not the model's."""
 
 
-def refuse_other_count(stored, model, *, source, fix):
-    """Raise :class:`ExpertCountError` when ``stored`` is not ``model``; ``source`` opens the message, ``fix`` ends it."""
+def refuse_other_count(stored, model, *, source, fix, why="The router would send tokens to the wrong experts."):
+    """Raise :class:`ExpertCountError` when ``stored`` is not ``model``; ``source`` opens the message, ``why`` says what would
+    go wrong, ``fix`` ends it."""
     if int(stored) != int(model):
-        raise ExpertCountError(
-            f"{source} has {int(stored)} experts per layer, but the model has {int(model)}. The router would send tokens "
-            f"to the wrong experts. {fix}")
+        raise ExpertCountError(f"{source} has {int(stored)} experts per layer, but the model has {int(model)}. {why} {fix}")
 
 
 def declared_experts(model, path):
@@ -106,3 +110,67 @@ def refuse_arena_count(index, modules, arena):
     an ``index`` (None) there is nothing to compare: the reader refuses that arena with its own error."""
     for n in sorted({int(m.num_experts) for m in modules}):
         _refuse_arena(index or {}, n, arena)
+
+
+def _layer_counts(model):
+    """The numbers of experts the layers of a loaded model have: one when they agree, none without fused experts."""
+    from ._vendor.experts import ExpertsNbit
+    counts = set()
+    for mod in model.modules():
+        if isinstance(mod, ExpertsNbit):
+            counts.add(int(mod.num_experts))
+        elif getattr(getattr(mod, "down_proj", None), "ndim", 0) == 3:      # a layer that was left unquantized
+            counts.add(int(mod.down_proj.shape[0]))
+    return counts
+
+
+def model_experts(model):
+    """Experts per layer of a loaded model, or None: it has no fused experts, or its layers differ."""
+    counts = _layer_counts(model)
+    return counts.pop() if len(counts) == 1 else None
+
+
+def _adapter_experts(lora, extra, model):
+    """The base's experts as the adapter's own tensors show them: expert LoRA (one row per expert, or a map with one entry
+    per expert), or a trained router. None for attention LoRA alone."""
+    for leaf in ("lora_group_of", "gate_up_lora_A"):
+        for name, t in lora.items():
+            if name.rsplit(".", 1)[-1] == leaf:
+                return int(t.shape[0])
+    if extra:
+        from .lora import router_param_ids
+        routers = router_param_ids(model)
+        for name, p in model.named_parameters():
+            if id(p) in routers and name in extra:
+                return int(extra[name].shape[0])
+    return None
+
+
+def record_base_experts(model, lora, extra):
+    """``lora`` as it is to be saved. When none of its tensors shows the base's experts, the number goes with it as an
+    attribute of the dict: ``torch.load`` gives that back, and the names in the file stay the LoRA tensors alone."""
+    have = None if _adapter_experts(lora, extra, model) is not None else model_experts(model)
+    if have is None:
+        return lora
+    lora = OrderedDict(lora)
+    setattr(lora, BASE_EXPERTS, have)
+    return lora
+
+
+def refuse_adapter_count(model, lora, source, extra=()):
+    """Refuse an adapter that was trained on a base with another number of experts per layer. One that neither records nor
+    shows a number, as older attention-only files, loads with a log line, and so does any on a model whose layers differ."""
+    from .util import log
+    counts, recorded = _layer_counts(model), getattr(lora, BASE_EXPERTS, None)
+    if not counts:
+        return
+    if len(counts) > 1:
+        log(f"  {source} was not checked against the model's experts per layer, because its layers differ ({', '.join(map(str, sorted(counts)))})")
+        return
+    have, = counts
+    stored = _adapter_experts(lora, extra, model) if recorded is None else recorded
+    if stored is None:
+        log(f"  {source} does not say how many experts per layer its base had, so this cannot be checked (the model has {have})")
+        return
+    why = {} if recorded is None else {"why": "Its attention adapters were trained around those experts."}
+    refuse_other_count(stored, have, source=f"the base of {source}", fix="Load it on the model it was trained on.", **why)

@@ -1,0 +1,30 @@
+[20:26:23] loading /root/cc12-work/model via streaming 4-bit loader (CPU-RAM-light)...
+[20:26:23]   host CPUs: 4 visible, quota 3.84, torch threads 4, OMP_NUM_THREADS=None
+[20:26:24]   checkpoint: local directory /root/cc12-work/model
+[20:26:24]   fusing + quantizing experts (up to 48x128) to nf4 (streaming)...
+[20:27:53]   quantized experts on 48/48 MoE layers (128 experts each)
+[20:27:53]   offloaded 48 layers' 4-bit experts to pinned CPU RAM (streamed to GPU one layer at a time during train/eval)
+[20:27:53] offload env: PCIe NVIDIA GeForce RTX 3060, 3, 3, 16, 16
+[20:27:53] offload env: pinned H2D ceiling 13.18 GB/s (256 MB x 20)
+[20:27:54] offload env: pageable H2D ceiling 12.86 GB/s (256 MB x 20)
+[20:27:54]   loading non-expert weights (attention/embeddings/router/norms/dense-mlp)...
+[20:27:59] attn LoRA 192 projs | train experts=True attn=True router=False
+[20:27:59] [fast-train] 48 ExpertsLoRA wrapper(s) on the fused path (dgrad=True); chunked LM loss installed by enable_fast_train
+[20:27:59] loaded. trainable: 321,257,472 (lora 321,257,472 + router 0) | offload=on | GPU mem: 3.77 GB
+[20:27:59] preparing dataset (alpaca, response-only loss)...
+Generating train split: 0 examples [00:00, ? examples/s]Generating train split: 20000 examples [00:05, 3465.61 examples/s]Generating train split: 52002 examples [00:05, 8882.96 examples/s]
+Map:   0%|          | 0/2000 [00:00<?, ? examples/s]Map:  12%|█▏        | 233/2000 [00:00<00:00, 2211.95 examples/s]Map:  24%|██▍       | 481/2000 [00:00<00:00, 2360.59 examples/s]Map:  36%|███▋      | 726/2000 [00:00<00:00, 2399.61 examples/s]Map:  49%|████▉     | 978/2000 [00:00<00:00, 2441.39 examples/s]Map:  63%|██████▎   | 1267/2000 [00:00<00:00, 2202.18 examples/s]Map:  76%|███████▋  | 1525/2000 [00:00<00:00, 2312.98 examples/s]Map:  88%|████████▊ | 1766/2000 [00:00<00:00, 2339.78 examples/s]Map: 100%|██████████| 2000/2000 [00:00<00:00, 2323.00 examples/s]
+Filter:   0%|          | 0/2000 [00:00<?, ? examples/s]Filter: 100%|██████████| 2000/2000 [00:00<00:00, 120199.57 examples/s]
+Map:   0%|          | 0/64 [00:00<?, ? examples/s]Map: 100%|██████████| 64/64 [00:00<00:00, 1938.34 examples/s]
+Filter:   0%|          | 0/64 [00:00<?, ? examples/s]Filter: 100%|██████████| 64/64 [00:00<00:00, 9640.69 examples/s]
+[20:30:03] held-out eval loss BEFORE: 2.4961
+[20:30:03] training: 42 steps x grad_accum 4 (seq<= 192), lr=0.0002, cosine+warmup, eval every 50
+[20:31:09]   step 1/42  loss 2.121  ema 2.121  (66.2s/step, 83 tok/s)
+[20:36:13]   step 10/42  loss 1.165  ema 1.738  (37.0s/step, 146 tok/s)
+[20:41:51]   step 20/42  loss 0.990  ema 1.374  (35.4s/step, 150 tok/s)
+[20:47:26]   step 30/42  loss 1.040  ema 1.226  (34.8s/step, 154 tok/s)
+[20:53:03]   step 40/42  loss 0.769  ema 0.910  (34.5s/step, 154 tok/s)
+[20:54:11] training done in 1449s | peak GPU mem: 6.12 GB (offload=on)
+[20:54:11] [tr1-census] wrote /root/cc12-work/runs/default.census.json (42 steps)
+[20:55:55] held-out eval loss: BEFORE 2.4961 -> AFTER 1.0067 (delta -1.4894) | best inf
+[20:55:55] saved final adapter (576 tensors) -> /root/cc12-work/runs/default/adapter_last.pt

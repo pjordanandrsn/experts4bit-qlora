@@ -75,7 +75,7 @@ def load_for_inference():
         model.to(DEVICE)
 
     if ADAPTER:
-        sd, extra = read_adapter(ADAPTER)           # extra: what the run trained besides LoRA (TRAIN_ROUTER=1), if anything
+        sd, extra = read_adapter(ADAPTER, model=model)  # extra: what the run trained besides LoRA (TRAIN_ROUTER=1), if anything
         # train.py saves every trainable "lora" tensor; attention adapters are present iff the run
         # trained them — wrap the projections first so those keys have somewhere to land.
         if any("self_attn" in k for k in sd):

@@ -83,9 +83,9 @@ def test_hook_fuses_by_default_and_not_when_off_or_unpatched(monkeypatch):
     called = []
     monkeypatch.setattr(tq, "enable_train_fuse_qkv", lambda m, verbose=False: called.append(m) or 7)
     monkeypatch.setenv("E4B_TRAIN_FUSE_QKV", "0")
-    assert fast._maybe_fuse_train_qkv(object(), patched=3) == 0
+    assert fast._maybe_fuse_train_qkv(nn.Module(), patched=3) == 0
     monkeypatch.delenv("E4B_TRAIN_FUSE_QKV", raising=False)
-    assert fast._maybe_fuse_train_qkv(object(), patched=0) == 0
+    assert fast._maybe_fuse_train_qkv(nn.Module(), patched=0) == 0
     assert called == []
     assert fast._maybe_fuse_train_qkv("m", patched=3) == 7 and called == ["m"]       # unset: the default fuses
 

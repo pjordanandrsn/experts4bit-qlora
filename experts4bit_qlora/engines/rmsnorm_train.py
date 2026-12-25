@@ -26,7 +26,7 @@ except ImportError:                     # pragma: no cover - exercised on macOS 
 
 from .triton_prebind import prebind
 
-__all__ = ["rmsnorm_frozen", "enable_fused_rmsnorm_train", "RMSNORM_TRAIN_STATS"]
+__all__ = ["rmsnorm_frozen", "enable_fused_rmsnorm_train", "disable_fused_rmsnorm_train", "RMSNORM_TRAIN_STATS"]
 
 #: Patched module count and fused calls (forward launches), so a training census can say the fusion served the step.
 RMSNORM_TRAIN_STATS = {"patched": 0, "calls": 0, "fallback_calls": 0}
@@ -175,6 +175,7 @@ def enable_fused_rmsnorm_train(model, verbose: bool = False, strict: bool = True
                 return _orig(hidden_states)
             return rmsnorm_frozen(hidden_states, _m.weight, _eps, _off, _f32)
 
+        mod._e4b_rmsnorm_ref = mod.__dict__.get("forward")          # None: the class's forward
         mod.forward = _fwd
         mod._e4b_rmsnorm_variant = var
         mod._e4b_rmsnorm_train = True
@@ -190,6 +191,23 @@ def enable_fused_rmsnorm_train(model, verbose: bool = False, strict: bool = True
                  (1.0, True): "(1+w)*norm fp32"}
         detail = ", ".join(f"{c} {names.get(v, v)}" for v, c in sorted(variants.items()))
         print(f"[e4b.rmsnorm] fused {n} frozen RMSNorm(s) for training [{detail}] ({skipped} left on the composite)")
+    return n
+
+
+def disable_fused_rmsnorm_train(model) -> int:
+    """Undo :func:`enable_fused_rmsnorm_train` (``disable_fast_train`` calls it): every patched norm gets the forward it had. Returns
+    the number restored."""
+    n = 0
+    for mod in model.modules():
+        if not getattr(mod, "_e4b_rmsnorm_train", False):
+            continue
+        if mod._e4b_rmsnorm_ref is None:
+            del mod.forward
+        else:
+            mod.forward = mod._e4b_rmsnorm_ref
+        del mod._e4b_rmsnorm_ref, mod._e4b_rmsnorm_variant, mod._e4b_rmsnorm_train
+        n += 1
+    RMSNORM_TRAIN_STATS["patched"] = max(0, RMSNORM_TRAIN_STATS["patched"] - n)
     return n
 
 

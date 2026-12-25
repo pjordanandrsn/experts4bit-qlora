@@ -7988,7 +7988,7 @@
       "value": 1.437,
       "unit": "ratio s/step Unsloth/e4b (medians of steps 11..20 over two draws each; > 1 = e4b faster per step); cross-draw interval [1.434, 1.440]",
       "hardware": "RTX 5090 (sm_120), one rented Vast.ai verified/secure host (instance redacted-3a751047, AMD Threadripper PRO 3975WX, driver 580.178.04); e4b on torch 2.8.0+cu128, Unsloth on torch 2.12.1+cu130 (the route its installer names for Blackwell; torch._grouped_mm engaged)",
-      "conditions": "bench/tc1 field recipe (tp4's): alpaca, seq 2048, micro-batch 2 x accum 4, r 16 / alpha 16, lr 2e-4, AdamW-8bit, linear warm-up 5, seed 3407, N=20, 8 held-out rows at 0 and N; MATCHED WORK: 642,514,944 trainable parameters in both frameworks, one per-slot LoRA A init (matched:3407, name-free sha f7832488926eda91, 12480/12480 slots), fp32 adapters in both, the same tokens (sha bfc742f67e37); Unsloth 2026.9.14 + unsloth_zoo 2026.9.9 with UNSLOTH_MOE_BACKEND=grouped_mm (384 torch._grouped_mm calls per step, 0 loop calls, asserted per step), use_gradient_checkpointing=unsloth; e4b 0.38.0 @ 079a422 + grouped-nf4-gemm 0.34.0 @ 846b512, enable_fast_train(dgrad=True) + NF4 attention; s/step = median of steps 11..20; positions quoted only when both arms are VALID, two draws within 5 %, quality COMPARABLE; validity, equivalence and scoring by bench/tc1/tc1_reduce.py",
+      "conditions": "bench/tc1 field recipe (tp4's): alpaca, seq 2048, micro-batch 2 x accum 4, r 16 / alpha 16, lr 2e-4, AdamW-8bit, linear warm-up 5, seed 3407, N=20, 8 held-out rows at 0 and N; MATCHED WORK: 642,514,944 trainable parameters in both frameworks, one per-slot LoRA A init (matched:3407, name-free sha f7832488926eda91, 12480/12480 slots), fp32 adapters in both, the same tokens (sha bfc742f67e37); Unsloth 2026.9.14 + unsloth_zoo 2026.9.9 with UNSLOTH_MOE_BACKEND=grouped_mm (on the matched draws 384 entries into that backend and 2,688 torch._grouped_mm calls per step, 0 loop calls, asserted per step), use_gradient_checkpointing=unsloth; e4b 0.38.0 @ 079a422 + grouped-nf4-gemm 0.34.0 @ 846b512, enable_fast_train(dgrad=True) + NF4 attention; s/step = median of steps 11..20; positions quoted only when both arms are VALID, two draws within 5 %, quality COMPARABLE; validity, equivalence and scoring by bench/tc1/tc1_reduce.py",
       "measured_on": "2026-10-02",
       "status": "measured",
       "tier": "measured",
@@ -8002,7 +8002,7 @@
       "evidence_private": [
         "receipts/experts4bit-qlora/2026-10-02/tc1-5090-16/tc1/"
       ],
-      "notes": "Both steps are host-bound on this card: the profiled matched arms read device-busy 0.480 (e4b; 141k device events, 753k CPU ops per step) vs 0.234 (Unsloth; 612k, 7.43M) -- the fused path records 4.3x fewer device events and 9.9x fewer CPU-side ops per step, which is where the gap is. The absolute s/step does NOT travel between 5090 hosts (the same e4b arm: 3.16 / 5.69 / 9.34 s on three hosts); the within-box ratio does (1.42-1.44). Unsloth's expert stacks are double-quantised (its loader exposes no knob) while e4b's are not; the attention projections are SAME-BYTES. e4b on the comparator's cu130 torch is 14 % faster per step (.e4b-t212) and is not the quoted side. Measured on the code BEFORE #945. The position after TC1 amendments 10-15: e4b.train.h2h.unsloth.qwen3.5090.2026-10-03 (1.997). TC1 amendment 81 (kernels-only device time, bench/tc1/am81-rederive/tc1-5090-16/): device-busy 0.473 (e4b) and 0.232 (Unsloth), where these notes say 0.480 and 0.234.",
+      "notes": "Both steps are host-bound on this card: the profiled matched arms read device-busy 0.480 (e4b; 141k device events, 753k CPU ops per step) vs 0.234 (Unsloth; 612k, 7.43M) -- the fused path records 4.3x fewer device events and 9.9x fewer CPU-side ops per step, which is where the gap is. The absolute s/step does NOT travel between 5090 hosts (the same e4b arm: 3.16 / 5.69 / 9.34 s on three hosts); the within-box ratio does (1.42-1.44). Unsloth's expert stacks are double-quantised (its loader exposes no knob) while e4b's are not; the attention projections are SAME-BYTES. e4b on the comparator's cu130 torch is 14 % faster per step (.e4b-t212) and is not the quoted side. Measured on the code BEFORE #945. The position after TC1 amendments 10-15: e4b.train.h2h.unsloth.qwen3.5090.2026-10-03 (1.997). TC1 amendment 81 (kernels-only device time, bench/tc1/am81-rederive/tc1-5090-16/): device-busy 0.473 (e4b) and 0.232 (Unsloth), where these notes say 0.480 and 0.234. On the RTX 5090 we selected grouped_mm, also Unsloth 2026.9.14's first choice when its probe succeeds. PyTorch 2.12.1 ran a separate multiplication for each expert on that card, so these times describe that version and route only.",
       "supersedes": [
         "e4b.train.h2h.unsloth.qwen3.5090.2026-09-19"
       ],
@@ -8033,7 +8033,7 @@
       "evidence_private": [
         "receipts/experts4bit-qlora/2026-10-03/tc1-5090-49/tc1/"
       ],
-      "notes": "The matched position with e4b in the field image's environment (torch 2.8.0+cu128 / transformers 5.18.0) and Unsloth in its own (torch 2.12.1+cu130 / transformers 5.5.0). Since TC1 amendment 33 the position to quote is e4b.train.h2h.unsloth.qwen3.5090.2026-10-05.same-stack (both frameworks on one stack); e4b.train.h2h.unsloth.qwen3.5090.2026-10-02 (1.437) stands for the code before #945."
+      "notes": "The matched position with e4b in the field image's environment (torch 2.8.0+cu128 / transformers 5.18.0) and Unsloth in its own (torch 2.12.1+cu130 / transformers 5.5.0). Since TC1 amendment 33 the position to quote is e4b.train.h2h.unsloth.qwen3.5090.2026-10-05.same-stack (both frameworks on one stack); e4b.train.h2h.unsloth.qwen3.5090.2026-10-02 (1.437) stands for the code before #945. On the RTX 5090 we selected grouped_mm, also Unsloth 2026.9.14's first choice when its probe succeeds. PyTorch 2.12.1 ran a separate multiplication for each expert on that card, so these times describe that version and route only."
     },
     {
       "id": "e4b.train.h2h.unsloth.qwen3.5090.2026-10-05.same-stack",
@@ -8058,7 +8058,7 @@
       "evidence_private": [
         "receipts/experts4bit-qlora/2026-10-05/tc1-5090-76/tc1/"
       ],
-      "notes": "The Qwen3-30B-A3B matched position to quote against Unsloth (TC1 amendment 25's decision rule). e4b.train.h2h.unsloth.qwen3.5090.2026-10-03 (1.997) stays as the reading with e4b in the field image's environment. The provider invoiced $1.76."
+      "notes": "The Qwen3-30B-A3B matched position to quote against Unsloth (TC1 amendment 25's decision rule). e4b.train.h2h.unsloth.qwen3.5090.2026-10-03 (1.997) stays as the reading with e4b in the field image's environment. The provider invoiced $1.76. On the RTX 5090 we selected grouped_mm, also Unsloth 2026.9.14's first choice when its probe succeeds. PyTorch 2.12.1 ran a separate multiplication for each expert on that card, so these times describe that version and route only."
     },
     {
       "id": "e4b.train.h2h.unsloth.qwen3.5090.2026-10-05.same-stack-host2",
@@ -8083,7 +8083,7 @@
       "evidence_private": [
         "receipts/experts4bit-qlora/2026-10-05/tc1-5090-94/tc1/"
       ],
-      "notes": "A replication of e4b.train.h2h.unsloth.qwen3.5090.2026-10-05.same-stack (2.352), which stays the position to quote by amendment 42's rule. The host was shared with tc1-5090-91 until 15:30Z. The provider invoiced $1.25."
+      "notes": "A replication of e4b.train.h2h.unsloth.qwen3.5090.2026-10-05.same-stack (2.352), which stays the position to quote by amendment 42's rule. The host was shared with tc1-5090-91 until 15:30Z. The provider invoiced $1.25. On the RTX 5090 we selected grouped_mm, also Unsloth 2026.9.14's first choice when its probe succeeds. PyTorch 2.12.1 ran a separate multiplication for each expert on that card, so these times describe that version and route only."
     },
     {
       "id": "e4b.train.h2h.unsloth.qwen3.5090.2026-10-05.packed-4k",
@@ -8108,7 +8108,7 @@
       "evidence_private": [
         "receipts/experts4bit-qlora/2026-10-05/tc1-5090-86/tc1/"
       ],
-      "notes": "the provider invoiced $1.37. The host was busy during Unsloth's draws (load1 6.8-22.5)."
+      "notes": "the provider invoiced $1.37. The host was busy during Unsloth's draws (load1 6.8-22.5). On the RTX 5090 we selected grouped_mm, also Unsloth 2026.9.14's first choice when its probe succeeds. PyTorch 2.12.1 ran a separate multiplication for each expert on that card, so these times describe that version and route only."
     },
     {
       "id": "e4b.train.h2h.unsloth.qwen3.5090.2026-10-02.quality-n20",
@@ -8119,7 +8119,7 @@
       "value": -0.0034,
       "unit": "|delta held-out loss| at N=20 in nats, Unsloth minus e4b (0.8482 vs 0.8516, first draws; EQUIVALENT under the registered band)",
       "hardware": "RTX 5090 (sm_120), one rented host (instance redacted-3a751047, AMD Threadripper PRO 3975WX, driver 580.178.04); e4b on torch 2.8.0+cu128, Unsloth on torch 2.12.1+cu130 (the route its installer names for Blackwell; torch._grouped_mm engaged)",
-      "conditions": "bench/tc1 field recipe (tp4's): alpaca, seq 2048, micro-batch 2 x accum 4, r 16 / alpha 16, lr 2e-4, AdamW-8bit, linear warm-up 5, seed 3407, N=20, 8 held-out rows at 0 and N; MATCHED WORK: 642,514,944 trainable parameters in both frameworks, one per-slot LoRA A init (matched:3407, name-free sha f7832488926eda91, 12480/12480 slots), fp32 adapters in both, the same tokens (sha bfc742f67e37); Unsloth 2026.9.14 + unsloth_zoo 2026.9.9 with UNSLOTH_MOE_BACKEND=grouped_mm (384 torch._grouped_mm calls per step, 0 loop calls, asserted per step), use_gradient_checkpointing=unsloth; e4b 0.38.0 @ 079a422 + grouped-nf4-gemm 0.34.0 @ 846b512, enable_fast_train(dgrad=True) + NF4 attention; s/step = median of steps 11..20; positions quoted only when both arms are VALID, two draws within 5 %, quality COMPARABLE; validity, equivalence and scoring by bench/tc1/tc1_reduce.py",
+      "conditions": "bench/tc1 field recipe (tp4's): alpaca, seq 2048, micro-batch 2 x accum 4, r 16 / alpha 16, lr 2e-4, AdamW-8bit, linear warm-up 5, seed 3407, N=20, 8 held-out rows at 0 and N; MATCHED WORK: 642,514,944 trainable parameters in both frameworks, one per-slot LoRA A init (matched:3407, name-free sha f7832488926eda91, 12480/12480 slots), fp32 adapters in both, the same tokens (sha bfc742f67e37); Unsloth 2026.9.14 + unsloth_zoo 2026.9.9 with UNSLOTH_MOE_BACKEND=grouped_mm (on the matched draws 384 entries into that backend and 2,688 torch._grouped_mm calls per step, 0 loop calls, asserted per step), use_gradient_checkpointing=unsloth; e4b 0.38.0 @ 079a422 + grouped-nf4-gemm 0.34.0 @ 846b512, enable_fast_train(dgrad=True) + NF4 attention; s/step = median of steps 11..20; positions quoted only when both arms are VALID, two draws within 5 %, quality COMPARABLE; validity, equivalence and scoring by bench/tc1/tc1_reduce.py",
       "measured_on": "2026-10-02",
       "status": "measured",
       "tier": "measured",
@@ -8147,7 +8147,7 @@
       "value": 0.00041,
       "unit": "|delta final train loss| fused vs reference, nats (band 0.05)",
       "hardware": "RTX 5090 (sm_120), one rented host (instance redacted-3a751047, AMD Threadripper PRO 3975WX, driver 580.178.04); e4b on torch 2.8.0+cu128, Unsloth on torch 2.12.1+cu130 (the route its installer names for Blackwell; torch._grouped_mm engaged)",
-      "conditions": "bench/tc1 field recipe (tp4's): alpaca, seq 2048, micro-batch 2 x accum 4, r 16 / alpha 16, lr 2e-4, AdamW-8bit, linear warm-up 5, seed 3407, N=20, 8 held-out rows at 0 and N; MATCHED WORK: 642,514,944 trainable parameters in both frameworks, one per-slot LoRA A init (matched:3407, name-free sha f7832488926eda91, 12480/12480 slots), fp32 adapters in both, the same tokens (sha bfc742f67e37); Unsloth 2026.9.14 + unsloth_zoo 2026.9.9 with UNSLOTH_MOE_BACKEND=grouped_mm (384 torch._grouped_mm calls per step, 0 loop calls, asserted per step), use_gradient_checkpointing=unsloth; e4b 0.38.0 @ 079a422 + grouped-nf4-gemm 0.34.0 @ 846b512, enable_fast_train(dgrad=True) + NF4 attention; s/step = median of steps 11..20; positions quoted only when both arms are VALID, two draws within 5 %, quality COMPARABLE; validity, equivalence and scoring by bench/tc1/tc1_reduce.py",
+      "conditions": "bench/tc1 field recipe (tp4's): alpaca, seq 2048, micro-batch 2 x accum 4, r 16 / alpha 16, lr 2e-4, AdamW-8bit, linear warm-up 5, seed 3407, N=20, 8 held-out rows at 0 and N; MATCHED WORK: 642,514,944 trainable parameters in both frameworks, one per-slot LoRA A init (matched:3407, name-free sha f7832488926eda91, 12480/12480 slots), fp32 adapters in both, the same tokens (sha bfc742f67e37); Unsloth 2026.9.14 + unsloth_zoo 2026.9.9 with UNSLOTH_MOE_BACKEND=grouped_mm (on the matched draws 384 entries into that backend and 2,688 torch._grouped_mm calls per step, 0 loop calls, asserted per step), use_gradient_checkpointing=unsloth; e4b 0.38.0 @ 079a422 + grouped-nf4-gemm 0.34.0 @ 846b512, enable_fast_train(dgrad=True) + NF4 attention; s/step = median of steps 11..20; positions quoted only when both arms are VALID, two draws within 5 %, quality COMPARABLE; validity, equivalence and scoring by bench/tc1/tc1_reduce.py",
       "measured_on": "2026-10-02",
       "status": "measured",
       "tier": "measured",
@@ -8175,7 +8175,7 @@
       "value": 1.725,
       "unit": "ratio s/step Unsloth/e4b at micro-batch 1 x accum 8 (single draws)",
       "hardware": "RTX 5090 (sm_120), one rented host (instance redacted-3a751047, AMD Threadripper PRO 3975WX, driver 580.178.04); e4b on torch 2.8.0+cu128, Unsloth on torch 2.12.1+cu130 (the route its installer names for Blackwell; torch._grouped_mm engaged)",
-      "conditions": "bench/tc1 field recipe (tp4's): alpaca, seq 2048, micro-batch 2 x accum 4, r 16 / alpha 16, lr 2e-4, AdamW-8bit, linear warm-up 5, seed 3407, N=20, 8 held-out rows at 0 and N; MATCHED WORK: 642,514,944 trainable parameters in both frameworks, one per-slot LoRA A init (matched:3407, name-free sha f7832488926eda91, 12480/12480 slots), fp32 adapters in both, the same tokens (sha bfc742f67e37); Unsloth 2026.9.14 + unsloth_zoo 2026.9.9 with UNSLOTH_MOE_BACKEND=grouped_mm (384 torch._grouped_mm calls per step, 0 loop calls, asserted per step), use_gradient_checkpointing=unsloth; e4b 0.38.0 @ 079a422 + grouped-nf4-gemm 0.34.0 @ 846b512, enable_fast_train(dgrad=True) + NF4 attention; s/step = median of steps 11..20; positions quoted only when both arms are VALID, two draws within 5 %, quality COMPARABLE; validity, equivalence and scoring by bench/tc1/tc1_reduce.py",
+      "conditions": "bench/tc1 field recipe (tp4's): alpaca, seq 2048, micro-batch 2 x accum 4, r 16 / alpha 16, lr 2e-4, AdamW-8bit, linear warm-up 5, seed 3407, N=20, 8 held-out rows at 0 and N; MATCHED WORK: 642,514,944 trainable parameters in both frameworks, one per-slot LoRA A init (matched:3407, name-free sha f7832488926eda91, 12480/12480 slots), fp32 adapters in both, the same tokens (sha bfc742f67e37); Unsloth 2026.9.14 + unsloth_zoo 2026.9.9 with UNSLOTH_MOE_BACKEND=grouped_mm (768 entries into that backend and 5,376 torch._grouped_mm calls per step on this row's micro-batch 1 x accum 8 draw, 384 and 2,688 on the matched draws at micro-batch 2 x accum 4, 0 loop calls, asserted per step), use_gradient_checkpointing=unsloth; e4b 0.38.0 @ 079a422 + grouped-nf4-gemm 0.34.0 @ 846b512, enable_fast_train(dgrad=True) + NF4 attention; s/step = median of steps 11..20; positions quoted only when both arms are VALID, two draws within 5 %, quality COMPARABLE; validity, equivalence and scoring by bench/tc1/tc1_reduce.py",
       "measured_on": "2026-10-02",
       "status": "measured",
       "tier": "measured",
@@ -8189,7 +8189,7 @@
       "evidence_private": [
         "receipts/experts4bit-qlora/2026-10-02/tc1-5090-16/tc1/"
       ],
-      "notes": "",
+      "notes": "On the RTX 5090 we selected grouped_mm, also Unsloth 2026.9.14's first choice when its probe succeeds. PyTorch 2.12.1 ran a separate multiplication for each expert on that card, so these times describe that version and route only.",
       "supersedes": [
         "e4b.train.h2h.unsloth.qwen3.5090.2026-09-19.secondary-mb1"
       ]
@@ -8199,11 +8199,11 @@
       "package": "experts4bit-qlora",
       "area": "train",
       "model": "Qwen/Qwen3-30B-A3B @ ad44e777bcd1",
-      "claim": "Lane TC1, 2026-10-02, the native box: the SAME Unsloth 2026.9.14 install on the field image's torch 2.8.0+cu128 (tp4's venv, the loader-default backend) selects native_torch -- the per-expert Python loop, 96 loop calls per step -- and takes 61.295 s/step against e4b's matched arm's 9.336 on that host: 6.565 x, at 23.9 tok/s and 3885 J/step, with the same held-out at N (0.8471 vs 0.8481). This is the configuration the superseded 4.490 position measured; on a torch < 2.12 install Unsloth's grouped_mm backend never engages on sm_120.",
+      "claim": "Lane TC1, 2026-10-02, the native box: the SAME Unsloth 2026.9.14 install on the field image's torch 2.8.0+cu128 (tp4's venv, the loader-default backend) selects native_torch -- the per-expert Python loop, 384 loop calls per step -- and takes 61.295 s/step against e4b's matched arm's 9.336 on that host: 6.565 x, at 23.9 tok/s and 3885 J/step, with the same held-out at N (0.8471 vs 0.8481). This is the configuration the superseded 4.490 position measured; on a torch < 2.12 install Unsloth's grouped_mm backend never engages on sm_120.",
       "value": 6.565,
       "unit": "ratio s/step Unsloth(torch 2.8, native_torch loop)/e4b within the native box (single draws)",
       "hardware": "RTX 5090 (sm_120), one rented host (instance redacted-2950b23f, Intel Xeon E5-2698 v4, driver 595.71.05); e4b on torch 2.8.0+cu128; Unsloth on torch 2.12.1+cu130 (grouped_mm) and, for the t28 row, on torch 2.8.0+cu128 (native_torch loop)",
-      "conditions": "bench/tc1 field recipe (tp4's): alpaca, seq 2048, micro-batch 2 x accum 4, r 16 / alpha 16, lr 2e-4, AdamW-8bit, linear warm-up 5, seed 3407, N=20, 8 held-out rows at 0 and N; MATCHED WORK: 642,514,944 trainable parameters in both frameworks, one per-slot LoRA A init (matched:3407, name-free sha f7832488926eda91, 12480/12480 slots), fp32 adapters in both, the same tokens (sha bfc742f67e37); Unsloth 2026.9.14 + unsloth_zoo 2026.9.9 with UNSLOTH_MOE_BACKEND=grouped_mm (384 torch._grouped_mm calls per step, 0 loop calls, asserted per step), use_gradient_checkpointing=unsloth; e4b 0.38.0 @ 079a422 + grouped-nf4-gemm 0.34.0 @ 846b512, enable_fast_train(dgrad=True) + NF4 attention; s/step = median of steps 11..20; positions quoted only when both arms are VALID, two draws within 5 %, quality COMPARABLE; validity, equivalence and scoring by bench/tc1/tc1_reduce.py",
+      "conditions": "bench/tc1 field recipe (tp4's): alpaca, seq 2048, micro-batch 2 x accum 4, r 16 / alpha 16, lr 2e-4, AdamW-8bit, linear warm-up 5, seed 3407, N=20, 8 held-out rows at 0 and N; MATCHED WORK: 642,514,944 trainable parameters in both frameworks, one per-slot LoRA A init (matched:3407, name-free sha f7832488926eda91, 12480/12480 slots), fp32 adapters in both, the same tokens (sha bfc742f67e37); Unsloth 2026.9.14 + unsloth_zoo 2026.9.9 with UNSLOTH_MOE_BACKEND=grouped_mm (on the matched draws 384 entries into that backend and 2,688 torch._grouped_mm calls per step, 0 loop calls; this row's draw on torch 2.8 made 384 loop calls per step and no torch._grouped_mm call; asserted per step), use_gradient_checkpointing=unsloth; e4b 0.38.0 @ 079a422 + grouped-nf4-gemm 0.34.0 @ 846b512, enable_fast_train(dgrad=True) + NF4 attention; s/step = median of steps 11..20; positions quoted only when both arms are VALID, two draws within 5 %, quality COMPARABLE; validity, equivalence and scoring by bench/tc1/tc1_reduce.py",
       "measured_on": "2026-10-02",
       "status": "measured",
       "tier": "measured",
@@ -8230,7 +8230,7 @@
       "value": 2.433,
       "unit": "ratio s/step Unsloth native-best / e4b as shipped within the native box (single draws)",
       "hardware": "RTX 5090 (sm_120), one rented host (instance redacted-2950b23f, Intel Xeon E5-2698 v4, driver 595.71.05); e4b on torch 2.8.0+cu128; Unsloth on torch 2.12.1+cu130 (grouped_mm) and, for the t28 row, on torch 2.8.0+cu128 (native_torch loop)",
-      "conditions": "bench/tc1 field recipe (tp4's): alpaca, seq 2048, micro-batch 2 x accum 4, r 16 / alpha 16, lr 2e-4, AdamW-8bit, linear warm-up 5, seed 3407, N=20, 8 held-out rows at 0 and N; MATCHED WORK: 642,514,944 trainable parameters in both frameworks, one per-slot LoRA A init (matched:3407, name-free sha f7832488926eda91, 12480/12480 slots), fp32 adapters in both, the same tokens (sha bfc742f67e37); Unsloth 2026.9.14 + unsloth_zoo 2026.9.9 with UNSLOTH_MOE_BACKEND=grouped_mm (384 torch._grouped_mm calls per step, 0 loop calls, asserted per step), use_gradient_checkpointing=unsloth; e4b 0.38.0 @ 079a422 + grouped-nf4-gemm 0.34.0 @ 846b512, enable_fast_train(dgrad=True) + NF4 attention; s/step = median of steps 11..20; positions quoted only when both arms are VALID, two draws within 5 %, quality COMPARABLE; validity, equivalence and scoring by bench/tc1/tc1_reduce.py",
+      "conditions": "bench/tc1 field recipe (tp4's): alpaca, seq 2048, micro-batch 2 x accum 4, r 16 / alpha 16, lr 2e-4, AdamW-8bit, linear warm-up 5, seed 3407, N=20, 8 held-out rows at 0 and N; MATCHED WORK: 642,514,944 trainable parameters in both frameworks, one per-slot LoRA A init (matched:3407, name-free sha f7832488926eda91, 12480/12480 slots), fp32 adapters in both, the same tokens (sha bfc742f67e37); Unsloth 2026.9.14 + unsloth_zoo 2026.9.9 with UNSLOTH_MOE_BACKEND=grouped_mm (384 entries into that backend and 2,304 torch._grouped_mm calls per step on this row's native-best draw, 384 and 2,688 on the matched draws, 0 loop calls, asserted per step), use_gradient_checkpointing=unsloth; e4b 0.38.0 @ 079a422 + grouped-nf4-gemm 0.34.0 @ 846b512, enable_fast_train(dgrad=True) + NF4 attention; s/step = median of steps 11..20; positions quoted only when both arms are VALID, two draws within 5 %, quality COMPARABLE; validity, equivalence and scoring by bench/tc1/tc1_reduce.py",
       "measured_on": "2026-10-02",
       "status": "measured",
       "tier": "measured",
@@ -8246,7 +8246,7 @@
         "receipts/experts4bit-qlora/2026-10-02/tc1-5090-16/tc1/",
         "receipts/experts4bit-qlora/2026-10-02/tc1-5090-14/tc1/"
       ],
-      "notes": ""
+      "notes": "On the RTX 5090 we selected grouped_mm, also Unsloth 2026.9.14's first choice when its probe succeeds. PyTorch 2.12.1 ran a separate multiplication for each expert on that card, so these times describe that version and route only."
     },
     {
       "id": "e4b.train.h2h.unsloth.qwen3.5090.2026-10-02.shipped-vs-matched",
@@ -8257,7 +8257,7 @@
       "value": 0.671,
       "unit": "ratio s/step e4b shipped / e4b matched within the native box (single draws)",
       "hardware": "RTX 5090 (sm_120), one rented host (instance redacted-2950b23f, Intel Xeon E5-2698 v4, driver 595.71.05); e4b on torch 2.8.0+cu128; Unsloth on torch 2.12.1+cu130 (grouped_mm) and, for the t28 row, on torch 2.8.0+cu128 (native_torch loop)",
-      "conditions": "bench/tc1 field recipe (tp4's): alpaca, seq 2048, micro-batch 2 x accum 4, r 16 / alpha 16, lr 2e-4, AdamW-8bit, linear warm-up 5, seed 3407, N=20, 8 held-out rows at 0 and N; MATCHED WORK: 642,514,944 trainable parameters in both frameworks, one per-slot LoRA A init (matched:3407, name-free sha f7832488926eda91, 12480/12480 slots), fp32 adapters in both, the same tokens (sha bfc742f67e37); Unsloth 2026.9.14 + unsloth_zoo 2026.9.9 with UNSLOTH_MOE_BACKEND=grouped_mm (384 torch._grouped_mm calls per step, 0 loop calls, asserted per step), use_gradient_checkpointing=unsloth; e4b 0.38.0 @ 079a422 + grouped-nf4-gemm 0.34.0 @ 846b512, enable_fast_train(dgrad=True) + NF4 attention; s/step = median of steps 11..20; positions quoted only when both arms are VALID, two draws within 5 %, quality COMPARABLE; validity, equivalence and scoring by bench/tc1/tc1_reduce.py",
+      "conditions": "bench/tc1 field recipe (tp4's): alpaca, seq 2048, micro-batch 2 x accum 4, r 16 / alpha 16, lr 2e-4, AdamW-8bit, linear warm-up 5, seed 3407, N=20, 8 held-out rows at 0 and N; MATCHED WORK: 642,514,944 trainable parameters in both frameworks, one per-slot LoRA A init (matched:3407, name-free sha f7832488926eda91, 12480/12480 slots), fp32 adapters in both, the same tokens (sha bfc742f67e37); Unsloth 2026.9.14 + unsloth_zoo 2026.9.9 with UNSLOTH_MOE_BACKEND=grouped_mm (on the matched draws 384 entries into that backend and 2,688 torch._grouped_mm calls per step, 0 loop calls, asserted per step), use_gradient_checkpointing=unsloth; e4b 0.38.0 @ 079a422 + grouped-nf4-gemm 0.34.0 @ 846b512, enable_fast_train(dgrad=True) + NF4 attention; s/step = median of steps 11..20; positions quoted only when both arms are VALID, two draws within 5 %, quality COMPARABLE; validity, equivalence and scoring by bench/tc1/tc1_reduce.py",
       "measured_on": "2026-10-02",
       "status": "measured",
       "tier": "measured",
@@ -8284,7 +8284,7 @@
       "value": 0.864,
       "unit": "ratio s/step e4b on torch 2.12.1+cu130 / e4b on torch 2.8.0+cu128, within the native box (single draws)",
       "hardware": "RTX 5090 (sm_120), one rented host (instance redacted-2950b23f, Intel Xeon E5-2698 v4, driver 595.71.05); e4b on torch 2.8.0+cu128; Unsloth on torch 2.12.1+cu130 (grouped_mm) and, for the t28 row, on torch 2.8.0+cu128 (native_torch loop)",
-      "conditions": "bench/tc1 field recipe (tp4's): alpaca, seq 2048, micro-batch 2 x accum 4, r 16 / alpha 16, lr 2e-4, AdamW-8bit, linear warm-up 5, seed 3407, N=20, 8 held-out rows at 0 and N; MATCHED WORK: 642,514,944 trainable parameters in both frameworks, one per-slot LoRA A init (matched:3407, name-free sha f7832488926eda91, 12480/12480 slots), fp32 adapters in both, the same tokens (sha bfc742f67e37); Unsloth 2026.9.14 + unsloth_zoo 2026.9.9 with UNSLOTH_MOE_BACKEND=grouped_mm (384 torch._grouped_mm calls per step, 0 loop calls, asserted per step), use_gradient_checkpointing=unsloth; e4b 0.38.0 @ 079a422 + grouped-nf4-gemm 0.34.0 @ 846b512, enable_fast_train(dgrad=True) + NF4 attention; s/step = median of steps 11..20; positions quoted only when both arms are VALID, two draws within 5 %, quality COMPARABLE; validity, equivalence and scoring by bench/tc1/tc1_reduce.py",
+      "conditions": "bench/tc1 field recipe (tp4's): alpaca, seq 2048, micro-batch 2 x accum 4, r 16 / alpha 16, lr 2e-4, AdamW-8bit, linear warm-up 5, seed 3407, N=20, 8 held-out rows at 0 and N; MATCHED WORK: 642,514,944 trainable parameters in both frameworks, one per-slot LoRA A init (matched:3407, name-free sha f7832488926eda91, 12480/12480 slots), fp32 adapters in both, the same tokens (sha bfc742f67e37); Unsloth 2026.9.14 + unsloth_zoo 2026.9.9 with UNSLOTH_MOE_BACKEND=grouped_mm (on the matched draws 384 entries into that backend and 2,688 torch._grouped_mm calls per step, 0 loop calls, asserted per step), use_gradient_checkpointing=unsloth; e4b 0.38.0 @ 079a422 + grouped-nf4-gemm 0.34.0 @ 846b512, enable_fast_train(dgrad=True) + NF4 attention; s/step = median of steps 11..20; positions quoted only when both arms are VALID, two draws within 5 %, quality COMPARABLE; validity, equivalence and scoring by bench/tc1/tc1_reduce.py",
       "measured_on": "2026-10-02",
       "status": "measured",
       "tier": "measured",
@@ -8311,7 +8311,7 @@
       "value": 0,
       "unit": "count of HF+PEFT arms that completed on the 32 GB card at this recipe (of 3: mb2, mb1, and mb1 on torch 2.14 with grouped_mm)",
       "hardware": "RTX 5090 (sm_120), one rented host (instance redacted-3a751047, AMD Threadripper PRO 3975WX, driver 580.178.04); e4b on torch 2.8.0+cu128, Unsloth on torch 2.12.1+cu130 (the route its installer names for Blackwell; torch._grouped_mm engaged)",
-      "conditions": "bench/tc1 field recipe (tp4's): alpaca, seq 2048, micro-batch 2 x accum 4, r 16 / alpha 16, lr 2e-4, AdamW-8bit, linear warm-up 5, seed 3407, N=20, 8 held-out rows at 0 and N; MATCHED WORK: 642,514,944 trainable parameters in both frameworks, one per-slot LoRA A init (matched:3407, name-free sha f7832488926eda91, 12480/12480 slots), fp32 adapters in both, the same tokens (sha bfc742f67e37); Unsloth 2026.9.14 + unsloth_zoo 2026.9.9 with UNSLOTH_MOE_BACKEND=grouped_mm (384 torch._grouped_mm calls per step, 0 loop calls, asserted per step), use_gradient_checkpointing=unsloth; e4b 0.38.0 @ 079a422 + grouped-nf4-gemm 0.34.0 @ 846b512, enable_fast_train(dgrad=True) + NF4 attention; s/step = median of steps 11..20; positions quoted only when both arms are VALID, two draws within 5 %, quality COMPARABLE; validity, equivalence and scoring by bench/tc1/tc1_reduce.py",
+      "conditions": "bench/tc1 field recipe (tp4's): alpaca, seq 2048, micro-batch 2 x accum 4, r 16 / alpha 16, lr 2e-4, AdamW-8bit, linear warm-up 5, seed 3407, N=20, 8 held-out rows at 0 and N; MATCHED WORK: 642,514,944 trainable parameters in both frameworks, one per-slot LoRA A init (matched:3407, name-free sha f7832488926eda91, 12480/12480 slots), fp32 adapters in both, the same tokens (sha bfc742f67e37); Unsloth 2026.9.14 + unsloth_zoo 2026.9.9 with UNSLOTH_MOE_BACKEND=grouped_mm (on the matched draws 384 entries into that backend and 2,688 torch._grouped_mm calls per step, 0 loop calls, asserted per step), use_gradient_checkpointing=unsloth; e4b 0.38.0 @ 079a422 + grouped-nf4-gemm 0.34.0 @ 846b512, enable_fast_train(dgrad=True) + NF4 attention; s/step = median of steps 11..20; positions quoted only when both arms are VALID, two draws within 5 %, quality COMPARABLE; validity, equivalence and scoring by bench/tc1/tc1_reduce.py",
       "measured_on": "2026-10-02",
       "status": "measured",
       "tier": "measured",
@@ -8338,7 +8338,7 @@
       "value": 2.95,
       "unit": "ratio of the slowest to the fastest host's s/step for the same e4b arm (9.336 / 3.162) across three RTX 5090 hosts",
       "hardware": "three rented RTX 5090 (sm_120) Vast.ai verified/secure hosts: instance-redacted-83bc413b (i9-13900), instance-redacted-3a751047 (Threadripper PRO 3975WX), instance-redacted-2950b23f (Xeon E5-2698 v4)",
-      "conditions": "bench/tc1 field recipe (tp4's): alpaca, seq 2048, micro-batch 2 x accum 4, r 16 / alpha 16, lr 2e-4, AdamW-8bit, linear warm-up 5, seed 3407, N=20, 8 held-out rows at 0 and N; MATCHED WORK: 642,514,944 trainable parameters in both frameworks, one per-slot LoRA A init (matched:3407, name-free sha f7832488926eda91, 12480/12480 slots), fp32 adapters in both, the same tokens (sha bfc742f67e37); Unsloth 2026.9.14 + unsloth_zoo 2026.9.9 with UNSLOTH_MOE_BACKEND=grouped_mm (384 torch._grouped_mm calls per step, 0 loop calls, asserted per step), use_gradient_checkpointing=unsloth; e4b 0.38.0 @ 079a422 + grouped-nf4-gemm 0.34.0 @ 846b512, enable_fast_train(dgrad=True) + NF4 attention; s/step = median of steps 11..20; positions quoted only when both arms are VALID, two draws within 5 %, quality COMPARABLE; validity, equivalence and scoring by bench/tc1/tc1_reduce.py",
+      "conditions": "bench/tc1 field recipe (tp4's): alpaca, seq 2048, micro-batch 2 x accum 4, r 16 / alpha 16, lr 2e-4, AdamW-8bit, linear warm-up 5, seed 3407, N=20, 8 held-out rows at 0 and N; MATCHED WORK: 642,514,944 trainable parameters in both frameworks, one per-slot LoRA A init (matched:3407, name-free sha f7832488926eda91, 12480/12480 slots), fp32 adapters in both, the same tokens (sha bfc742f67e37); Unsloth 2026.9.14 + unsloth_zoo 2026.9.9 with UNSLOTH_MOE_BACKEND=grouped_mm (on the matched draws 384 entries into that backend and 2,688 torch._grouped_mm calls per step, 0 loop calls, asserted per step), use_gradient_checkpointing=unsloth; e4b 0.38.0 @ 079a422 + grouped-nf4-gemm 0.34.0 @ 846b512, enable_fast_train(dgrad=True) + NF4 attention; s/step = median of steps 11..20; positions quoted only when both arms are VALID, two draws within 5 %, quality COMPARABLE; validity, equivalence and scoring by bench/tc1/tc1_reduce.py",
       "measured_on": "2026-10-02",
       "status": "superseded",
       "tier": "measured",
@@ -8368,7 +8368,7 @@
       "value": 2.95,
       "unit": "ratio of the slowest to the fastest host's s/step for the same e4b arm (9.336 / 3.162) across three RTX 5090 hosts",
       "hardware": "three rented RTX 5090 (sm_120) Vast.ai verified/secure hosts: instance-redacted-83bc413b (i9-13900), instance-redacted-3a751047 (Threadripper PRO 3975WX), instance-redacted-2950b23f (Xeon E5-2698 v4)",
-      "conditions": "bench/tc1 field recipe (tp4's): alpaca, seq 2048, micro-batch 2 x accum 4, r 16 / alpha 16, lr 2e-4, AdamW-8bit, linear warm-up 5, seed 3407, N=20, 8 held-out rows at 0 and N; MATCHED WORK: 642,514,944 trainable parameters in both frameworks, one per-slot LoRA A init (matched:3407, name-free sha f7832488926eda91, 12480/12480 slots), fp32 adapters in both, the same tokens (sha bfc742f67e37); Unsloth 2026.9.14 + unsloth_zoo 2026.9.9 with UNSLOTH_MOE_BACKEND=grouped_mm (384 torch._grouped_mm calls per step, 0 loop calls, asserted per step), use_gradient_checkpointing=unsloth; e4b 0.38.0 @ 079a422 + grouped-nf4-gemm 0.34.0 @ 846b512, enable_fast_train(dgrad=True) + NF4 attention; s/step = median of steps 11..20; positions quoted only when both arms are VALID, two draws within 5 %, quality COMPARABLE; validity, equivalence and scoring by bench/tc1/tc1_reduce.py",
+      "conditions": "bench/tc1 field recipe (tp4's): alpaca, seq 2048, micro-batch 2 x accum 4, r 16 / alpha 16, lr 2e-4, AdamW-8bit, linear warm-up 5, seed 3407, N=20, 8 held-out rows at 0 and N; MATCHED WORK: 642,514,944 trainable parameters in both frameworks, one per-slot LoRA A init (matched:3407, name-free sha f7832488926eda91, 12480/12480 slots), fp32 adapters in both, the same tokens (sha bfc742f67e37); Unsloth 2026.9.14 + unsloth_zoo 2026.9.9 with UNSLOTH_MOE_BACKEND=grouped_mm (on the matched draws 384 entries into that backend and 2,688 torch._grouped_mm calls per step, 0 loop calls, asserted per step), use_gradient_checkpointing=unsloth; e4b 0.38.0 @ 079a422 + grouped-nf4-gemm 0.34.0 @ 846b512, enable_fast_train(dgrad=True) + NF4 attention; s/step = median of steps 11..20; positions quoted only when both arms are VALID, two draws within 5 %, quality COMPARABLE; validity, equivalence and scoring by bench/tc1/tc1_reduce.py",
       "measured_on": "2026-10-02",
       "status": "measured",
       "tier": "measured",
@@ -8388,7 +8388,7 @@
         "receipts/experts4bit-qlora/2026-10-02/tc1-5090-14/tc1/",
         "receipts/experts4bit-qlora/2026-10-01/tc1-5090-15/tc1/"
       ],
-      "notes": "TC1 amendment 81: the device figures here are kernels-only (the Optimizer.step# annotation span removed), re-derived from the committed cells with each run's own staged reducer (bench/tc1/am81-rederive/tc1-5090-16/); e4b.train.h2h.unsloth.qwen3.5090.2026-10-02.host-variance quotes the all-CUDA figures.",
+      "notes": "TC1 amendment 81: the device figures here are kernels-only (the Optimizer.step# annotation span removed), re-derived from the committed cells with each run's own staged reducer (bench/tc1/am81-rederive/tc1-5090-16/); e4b.train.h2h.unsloth.qwen3.5090.2026-10-02.host-variance quotes the all-CUDA figures. On the RTX 5090 we selected grouped_mm, also Unsloth 2026.9.14's first choice when its probe succeeds. PyTorch 2.12.1 ran a separate multiplication for each expert on that card, so these times describe that version and route only.",
       "supersedes": [
         "e4b.train.h2h.unsloth.qwen3.5090.2026-10-02.host-variance"
       ]
@@ -8402,7 +8402,7 @@
       "value": 0.002,
       "unit": "largest paired |delta held-out loss| over six evals to step 200, nats (band 0.02)",
       "hardware": "RTX 5090 (sm_120), one rented host (instance redacted-83bc413b, Intel i9-13900, driver 595.91.07); e4b on torch 2.8.0+cu128, Unsloth on torch 2.12.1+cu130 (grouped_mm)",
-      "conditions": "bench/tc1 field recipe (tp4's): alpaca, seq 2048, micro-batch 2 x accum 4, r 16 / alpha 16, lr 2e-4, AdamW-8bit, linear warm-up 5, seed 3407, N=20, 8 held-out rows at 0 and N; MATCHED WORK: 642,514,944 trainable parameters in both frameworks, one per-slot LoRA A init (matched:3407, name-free sha f7832488926eda91, 12480/12480 slots), fp32 adapters in both, the same tokens (sha bfc742f67e37); Unsloth 2026.9.14 + unsloth_zoo 2026.9.9 with UNSLOTH_MOE_BACKEND=grouped_mm (384 torch._grouped_mm calls per step, 0 loop calls, asserted per step), use_gradient_checkpointing=unsloth; e4b 0.38.0 @ 079a422 + grouped-nf4-gemm 0.34.0 @ 846b512, enable_fast_train(dgrad=True) + NF4 attention; s/step = median of steps 11..20; positions quoted only when both arms are VALID, two draws within 5 %, quality COMPARABLE; validity, equivalence and scoring by bench/tc1/tc1_reduce.py",
+      "conditions": "bench/tc1 field recipe (tp4's): alpaca, seq 2048, micro-batch 2 x accum 4, r 16 / alpha 16, lr 2e-4, AdamW-8bit, linear warm-up 5, seed 3407, N=20, 8 held-out rows at 0 and N; MATCHED WORK: 642,514,944 trainable parameters in both frameworks, one per-slot LoRA A init (matched:3407, name-free sha f7832488926eda91, 12480/12480 slots), fp32 adapters in both, the same tokens (sha bfc742f67e37); Unsloth 2026.9.14 + unsloth_zoo 2026.9.9 with UNSLOTH_MOE_BACKEND=grouped_mm (on the matched draws 384 entries into that backend and 2,688 torch._grouped_mm calls per step, 0 loop calls, asserted per step), use_gradient_checkpointing=unsloth; e4b 0.38.0 @ 079a422 + grouped-nf4-gemm 0.34.0 @ 846b512, enable_fast_train(dgrad=True) + NF4 attention; s/step = median of steps 11..20; positions quoted only when both arms are VALID, two draws within 5 %, quality COMPARABLE; validity, equivalence and scoring by bench/tc1/tc1_reduce.py",
       "measured_on": "2026-10-02",
       "status": "measured",
       "tier": "measured",
@@ -8420,7 +8420,7 @@
         "receipts/experts4bit-qlora/2026-10-02/tc1-5090-16/tc1/",
         "receipts/experts4bit-qlora/2026-10-01/tc1-5090-15/tc1/"
       ],
-      "notes": "",
+      "notes": "On the RTX 5090 we selected grouped_mm, also Unsloth 2026.9.14's first choice when its probe succeeds. PyTorch 2.12.1 ran a separate multiplication for each expert on that card, so these times describe that version and route only.",
       "quoted_in": [
         "docs/STATUS-RECORD.md"
       ]
@@ -8434,7 +8434,7 @@
       "value": 0.0258,
       "unit": "delta held-out loss at step 200, e4b as shipped minus e4b matched, nats (positive = shipped worse)",
       "hardware": "RTX 5090 (sm_120), one rented host (instance redacted-83bc413b, Intel i9-13900, driver 595.91.07); e4b on torch 2.8.0+cu128, Unsloth on torch 2.12.1+cu130 (grouped_mm)",
-      "conditions": "bench/tc1 field recipe (tp4's): alpaca, seq 2048, micro-batch 2 x accum 4, r 16 / alpha 16, lr 2e-4, AdamW-8bit, linear warm-up 5, seed 3407, N=20, 8 held-out rows at 0 and N; MATCHED WORK: 642,514,944 trainable parameters in both frameworks, one per-slot LoRA A init (matched:3407, name-free sha f7832488926eda91, 12480/12480 slots), fp32 adapters in both, the same tokens (sha bfc742f67e37); Unsloth 2026.9.14 + unsloth_zoo 2026.9.9 with UNSLOTH_MOE_BACKEND=grouped_mm (384 torch._grouped_mm calls per step, 0 loop calls, asserted per step), use_gradient_checkpointing=unsloth; e4b 0.38.0 @ 079a422 + grouped-nf4-gemm 0.34.0 @ 846b512, enable_fast_train(dgrad=True) + NF4 attention; s/step = median of steps 11..20; positions quoted only when both arms are VALID, two draws within 5 %, quality COMPARABLE; validity, equivalence and scoring by bench/tc1/tc1_reduce.py",
+      "conditions": "bench/tc1 field recipe (tp4's): alpaca, seq 2048, micro-batch 2 x accum 4, r 16 / alpha 16, lr 2e-4, AdamW-8bit, linear warm-up 5, seed 3407, N=20, 8 held-out rows at 0 and N; MATCHED WORK: 642,514,944 trainable parameters in both frameworks, one per-slot LoRA A init (matched:3407, name-free sha f7832488926eda91, 12480/12480 slots), fp32 adapters in both, the same tokens (sha bfc742f67e37); Unsloth 2026.9.14 + unsloth_zoo 2026.9.9 with UNSLOTH_MOE_BACKEND=grouped_mm (on the matched draws 384 entries into that backend and 2,688 torch._grouped_mm calls per step, 0 loop calls, asserted per step), use_gradient_checkpointing=unsloth; e4b 0.38.0 @ 079a422 + grouped-nf4-gemm 0.34.0 @ 846b512, enable_fast_train(dgrad=True) + NF4 attention; s/step = median of steps 11..20; positions quoted only when both arms are VALID, two draws within 5 %, quality COMPARABLE; validity, equivalence and scoring by bench/tc1/tc1_reduce.py",
       "measured_on": "2026-10-02",
       "status": "measured",
       "tier": "measured",
@@ -8462,7 +8462,7 @@
       "value": 2.428,
       "unit": "ratio s/step Unsloth(grouped_mm)/e4b at tp2's fixture within the TC1b box (single draws; the torch-2.8 variant 5.147)",
       "hardware": "RTX 5090 (sm_120), one rented host (instance redacted-83bc413b, Intel i9-13900, driver 595.91.07); e4b on torch 2.8.0+cu128, Unsloth on torch 2.12.1+cu130 (grouped_mm)",
-      "conditions": "bench/tc1 field recipe (tp4's): alpaca, seq 2048, micro-batch 2 x accum 4, r 16 / alpha 16, lr 2e-4, AdamW-8bit, linear warm-up 5, seed 3407, N=20, 8 held-out rows at 0 and N; MATCHED WORK: 642,514,944 trainable parameters in both frameworks, one per-slot LoRA A init (matched:3407, name-free sha f7832488926eda91, 12480/12480 slots), fp32 adapters in both, the same tokens (sha bfc742f67e37); Unsloth 2026.9.14 + unsloth_zoo 2026.9.9 with UNSLOTH_MOE_BACKEND=grouped_mm (384 torch._grouped_mm calls per step, 0 loop calls, asserted per step), use_gradient_checkpointing=unsloth; e4b 0.38.0 @ 079a422 + grouped-nf4-gemm 0.34.0 @ 846b512, enable_fast_train(dgrad=True) + NF4 attention; s/step = median of steps 11..20; positions quoted only when both arms are VALID, two draws within 5 %, quality COMPARABLE; validity, equivalence and scoring by bench/tc1/tc1_reduce.py",
+      "conditions": "bench/tc1 field recipe (tp4's): alpaca, seq 2048, micro-batch 2 x accum 4, r 16 / alpha 16, lr 2e-4, AdamW-8bit, linear warm-up 5, seed 3407, N=20, 8 held-out rows at 0 and N; MATCHED WORK: 642,514,944 trainable parameters in both frameworks, one per-slot LoRA A init (matched:3407, name-free sha f7832488926eda91, 12480/12480 slots), fp32 adapters in both, the same tokens (sha bfc742f67e37); Unsloth 2026.9.14 + unsloth_zoo 2026.9.9 with UNSLOTH_MOE_BACKEND=grouped_mm (96 entries into that backend and 672 torch._grouped_mm calls per step on this row's draw on torch 2.12.1, 96 loop calls per step and no torch._grouped_mm call on its draw on torch 2.8; 384 and 2,688 on the matched draws of the field recipe; asserted per step), use_gradient_checkpointing=unsloth; e4b 0.38.0 @ 079a422 + grouped-nf4-gemm 0.34.0 @ 846b512, enable_fast_train(dgrad=True) + NF4 attention; s/step = median of steps 11..20; positions quoted only when both arms are VALID, two draws within 5 %, quality COMPARABLE; validity, equivalence and scoring by bench/tc1/tc1_reduce.py",
       "measured_on": "2026-10-02",
       "status": "measured",
       "tier": "measured",
@@ -8479,7 +8479,7 @@
         "receipts/experts4bit-qlora/2026-10-02/tc1-5090-16/tc1/",
         "receipts/experts4bit-qlora/2026-10-01/tc1-5090-15/tc1/"
       ],
-      "notes": ""
+      "notes": "On the RTX 5090 we selected grouped_mm, also Unsloth 2026.9.14's first choice when its probe succeeds. PyTorch 2.12.1 ran a separate multiplication for each expert on that card, so these times describe that version and route only."
     },
     {
       "id": "e4b.train.h2h.unsloth.qwen3.5090.2026-10-02.scaling-points",
@@ -8490,7 +8490,7 @@
       "value": 1.918,
       "unit": "ratio s/step Unsloth/e4b at seq 2048 x micro-batch 1 x accum 1 within the TC1b box (single draws)",
       "hardware": "RTX 5090 (sm_120), one rented host (instance redacted-83bc413b, Intel i9-13900, driver 595.91.07); e4b on torch 2.8.0+cu128, Unsloth on torch 2.12.1+cu130 (grouped_mm)",
-      "conditions": "bench/tc1 field recipe (tp4's): alpaca, seq 2048, micro-batch 2 x accum 4, r 16 / alpha 16, lr 2e-4, AdamW-8bit, linear warm-up 5, seed 3407, N=20, 8 held-out rows at 0 and N; MATCHED WORK: 642,514,944 trainable parameters in both frameworks, one per-slot LoRA A init (matched:3407, name-free sha f7832488926eda91, 12480/12480 slots), fp32 adapters in both, the same tokens (sha bfc742f67e37); Unsloth 2026.9.14 + unsloth_zoo 2026.9.9 with UNSLOTH_MOE_BACKEND=grouped_mm (384 torch._grouped_mm calls per step, 0 loop calls, asserted per step), use_gradient_checkpointing=unsloth; e4b 0.38.0 @ 079a422 + grouped-nf4-gemm 0.34.0 @ 846b512, enable_fast_train(dgrad=True) + NF4 attention; s/step = median of steps 11..20; positions quoted only when both arms are VALID, two draws within 5 %, quality COMPARABLE; validity, equivalence and scoring by bench/tc1/tc1_reduce.py",
+      "conditions": "bench/tc1 field recipe (tp4's): alpaca, seq 2048, micro-batch 2 x accum 4, r 16 / alpha 16, lr 2e-4, AdamW-8bit, linear warm-up 5, seed 3407, N=20, 8 held-out rows at 0 and N; MATCHED WORK: 642,514,944 trainable parameters in both frameworks, one per-slot LoRA A init (matched:3407, name-free sha f7832488926eda91, 12480/12480 slots), fp32 adapters in both, the same tokens (sha bfc742f67e37); Unsloth 2026.9.14 + unsloth_zoo 2026.9.9 with UNSLOTH_MOE_BACKEND=grouped_mm (96 entries into that backend and 672 torch._grouped_mm calls per step on this row's draw at micro-batch 1 x accum 1, 384 and 2,688 on the matched draws of the field recipe, 0 loop calls, asserted per step), use_gradient_checkpointing=unsloth; e4b 0.38.0 @ 079a422 + grouped-nf4-gemm 0.34.0 @ 846b512, enable_fast_train(dgrad=True) + NF4 attention; s/step = median of steps 11..20; positions quoted only when both arms are VALID, two draws within 5 %, quality COMPARABLE; validity, equivalence and scoring by bench/tc1/tc1_reduce.py",
       "measured_on": "2026-10-02",
       "status": "measured",
       "tier": "measured",
@@ -8507,7 +8507,7 @@
         "receipts/experts4bit-qlora/2026-10-02/tc1-5090-16/tc1/",
         "receipts/experts4bit-qlora/2026-10-01/tc1-5090-15/tc1/"
       ],
-      "notes": ""
+      "notes": "On the RTX 5090 we selected grouped_mm, also Unsloth 2026.9.14's first choice when its probe succeeds. PyTorch 2.12.1 ran a separate multiplication for each expert on that card, so these times describe that version and route only."
     },
     {
       "id": "e4b.train.h2h.unsloth.qwen3.h100.2026-10-02",
@@ -8518,7 +8518,7 @@
       "value": 0.621,
       "unit": "ratio s/step Unsloth/e4b on an H100 NVL (medians of steps 11..20 over two draws each; < 1 = Unsloth faster per step); cross-draw interval [0.615, 0.628]",
       "hardware": "H100 NVL (sm_90, 95,830 MiB, driver 595.71.05), one rented host (instance redacted-cb233151, AMD EPYC 9534, 224 vCPU, 1.58 TB RAM); e4b on torch 2.8.0+cu128, Unsloth on torch 2.12.1+cu130 (grouped_mm engaged on every step)",
-      "conditions": "bench/tc1 field recipe (tp4's): alpaca, seq 2048, micro-batch 2 x accum 4, r 16 / alpha 16, lr 2e-4, AdamW-8bit, linear warm-up 5, seed 3407, N=20, 8 held-out rows at 0 and N; MATCHED WORK: 642,514,944 trainable parameters in both frameworks, one per-slot LoRA A init (matched:3407, name-free sha f7832488926eda91, 12480/12480 slots), fp32 adapters in both, the same tokens (sha bfc742f67e37); Unsloth 2026.9.14 + unsloth_zoo 2026.9.9 with UNSLOTH_MOE_BACKEND=grouped_mm (384 torch._grouped_mm calls per step, 0 loop calls, asserted per step), use_gradient_checkpointing=unsloth; e4b 0.38.0 @ 079a422 + grouped-nf4-gemm 0.34.0 @ 846b512, enable_fast_train(dgrad=True) + NF4 attention; s/step = median of steps 11..20; positions quoted only when both arms are VALID, two draws within 5 %, quality COMPARABLE; validity, equivalence and scoring by bench/tc1/tc1_reduce.py",
+      "conditions": "bench/tc1 field recipe (tp4's): alpaca, seq 2048, micro-batch 2 x accum 4, r 16 / alpha 16, lr 2e-4, AdamW-8bit, linear warm-up 5, seed 3407, N=20, 8 held-out rows at 0 and N; MATCHED WORK: 642,514,944 trainable parameters in both frameworks, one per-slot LoRA A init (matched:3407, name-free sha f7832488926eda91, 12480/12480 slots), fp32 adapters in both, the same tokens (sha bfc742f67e37); Unsloth 2026.9.14 + unsloth_zoo 2026.9.9 with UNSLOTH_MOE_BACKEND=grouped_mm (on the matched draws 384 entries into that backend and 2,688 torch._grouped_mm calls per step, 0 loop calls, asserted per step), use_gradient_checkpointing=unsloth; e4b 0.38.0 @ 079a422 + grouped-nf4-gemm 0.34.0 @ 846b512, enable_fast_train(dgrad=True) + NF4 attention; s/step = median of steps 11..20; positions quoted only when both arms are VALID, two draws within 5 %, quality COMPARABLE; validity, equivalence and scoring by bench/tc1/tc1_reduce.py",
       "measured_on": "2026-10-02",
       "status": "measured",
       "tier": "measured",
@@ -8547,7 +8547,7 @@
       "value": 0.0041,
       "unit": "|delta held-out loss| at N=20 in nats, Unsloth minus e4b (0.8517 vs 0.8476, first draws; EQUIVALENT under the registered band)",
       "hardware": "H100 NVL (sm_90, 95,830 MiB, driver 595.71.05), one rented host (instance redacted-cb233151, AMD EPYC 9534, 224 vCPU, 1.58 TB RAM); e4b on torch 2.8.0+cu128, Unsloth on torch 2.12.1+cu130 (grouped_mm engaged on every step)",
-      "conditions": "bench/tc1 field recipe (tp4's): alpaca, seq 2048, micro-batch 2 x accum 4, r 16 / alpha 16, lr 2e-4, AdamW-8bit, linear warm-up 5, seed 3407, N=20, 8 held-out rows at 0 and N; MATCHED WORK: 642,514,944 trainable parameters in both frameworks, one per-slot LoRA A init (matched:3407, name-free sha f7832488926eda91, 12480/12480 slots), fp32 adapters in both, the same tokens (sha bfc742f67e37); Unsloth 2026.9.14 + unsloth_zoo 2026.9.9 with UNSLOTH_MOE_BACKEND=grouped_mm (384 torch._grouped_mm calls per step, 0 loop calls, asserted per step), use_gradient_checkpointing=unsloth; e4b 0.38.0 @ 079a422 + grouped-nf4-gemm 0.34.0 @ 846b512, enable_fast_train(dgrad=True) + NF4 attention; s/step = median of steps 11..20; positions quoted only when both arms are VALID, two draws within 5 %, quality COMPARABLE; validity, equivalence and scoring by bench/tc1/tc1_reduce.py",
+      "conditions": "bench/tc1 field recipe (tp4's): alpaca, seq 2048, micro-batch 2 x accum 4, r 16 / alpha 16, lr 2e-4, AdamW-8bit, linear warm-up 5, seed 3407, N=20, 8 held-out rows at 0 and N; MATCHED WORK: 642,514,944 trainable parameters in both frameworks, one per-slot LoRA A init (matched:3407, name-free sha f7832488926eda91, 12480/12480 slots), fp32 adapters in both, the same tokens (sha bfc742f67e37); Unsloth 2026.9.14 + unsloth_zoo 2026.9.9 with UNSLOTH_MOE_BACKEND=grouped_mm (on the matched draws 384 entries into that backend and 2,688 torch._grouped_mm calls per step, 0 loop calls, asserted per step), use_gradient_checkpointing=unsloth; e4b 0.38.0 @ 079a422 + grouped-nf4-gemm 0.34.0 @ 846b512, enable_fast_train(dgrad=True) + NF4 attention; s/step = median of steps 11..20; positions quoted only when both arms are VALID, two draws within 5 %, quality COMPARABLE; validity, equivalence and scoring by bench/tc1/tc1_reduce.py",
       "measured_on": "2026-10-02",
       "status": "measured",
       "tier": "measured",
@@ -8572,7 +8572,7 @@
       "value": 0.00414,
       "unit": "|delta final train loss| fused vs reference, nats (band 0.05)",
       "hardware": "H100 NVL (sm_90, 95,830 MiB, driver 595.71.05), one rented host (instance redacted-cb233151, AMD EPYC 9534, 224 vCPU, 1.58 TB RAM); e4b on torch 2.8.0+cu128, Unsloth on torch 2.12.1+cu130 (grouped_mm engaged on every step)",
-      "conditions": "bench/tc1 field recipe (tp4's): alpaca, seq 2048, micro-batch 2 x accum 4, r 16 / alpha 16, lr 2e-4, AdamW-8bit, linear warm-up 5, seed 3407, N=20, 8 held-out rows at 0 and N; MATCHED WORK: 642,514,944 trainable parameters in both frameworks, one per-slot LoRA A init (matched:3407, name-free sha f7832488926eda91, 12480/12480 slots), fp32 adapters in both, the same tokens (sha bfc742f67e37); Unsloth 2026.9.14 + unsloth_zoo 2026.9.9 with UNSLOTH_MOE_BACKEND=grouped_mm (384 torch._grouped_mm calls per step, 0 loop calls, asserted per step), use_gradient_checkpointing=unsloth; e4b 0.38.0 @ 079a422 + grouped-nf4-gemm 0.34.0 @ 846b512, enable_fast_train(dgrad=True) + NF4 attention; s/step = median of steps 11..20; positions quoted only when both arms are VALID, two draws within 5 %, quality COMPARABLE; validity, equivalence and scoring by bench/tc1/tc1_reduce.py",
+      "conditions": "bench/tc1 field recipe (tp4's): alpaca, seq 2048, micro-batch 2 x accum 4, r 16 / alpha 16, lr 2e-4, AdamW-8bit, linear warm-up 5, seed 3407, N=20, 8 held-out rows at 0 and N; MATCHED WORK: 642,514,944 trainable parameters in both frameworks, one per-slot LoRA A init (matched:3407, name-free sha f7832488926eda91, 12480/12480 slots), fp32 adapters in both, the same tokens (sha bfc742f67e37); Unsloth 2026.9.14 + unsloth_zoo 2026.9.9 with UNSLOTH_MOE_BACKEND=grouped_mm (on the matched draws 384 entries into that backend and 2,688 torch._grouped_mm calls per step, 0 loop calls, asserted per step), use_gradient_checkpointing=unsloth; e4b 0.38.0 @ 079a422 + grouped-nf4-gemm 0.34.0 @ 846b512, enable_fast_train(dgrad=True) + NF4 attention; s/step = median of steps 11..20; positions quoted only when both arms are VALID, two draws within 5 %, quality COMPARABLE; validity, equivalence and scoring by bench/tc1/tc1_reduce.py",
       "measured_on": "2026-10-02",
       "status": "measured",
       "tier": "measured",
@@ -8597,7 +8597,7 @@
       "value": 7.49,
       "unit": "ratio of Unsloth's device events per step on the RTX 5090 to the H100 NVL (612,179 / 81,780) for the same profiled matched arm; e4b's ratio is 1.01",
       "hardware": "RTX 5090 (sm_120; instance redacted-3a751047, Threadripper PRO 3975WX) and H100 NVL (sm_90; instance redacted-cb233151, EPYC 9534), rented Vast.ai verified/secure hosts; torch 2.12.1+cu130 for Unsloth on both",
-      "conditions": "bench/tc1 field recipe (tp4's): alpaca, seq 2048, micro-batch 2 x accum 4, r 16 / alpha 16, lr 2e-4, AdamW-8bit, linear warm-up 5, seed 3407, N=20, 8 held-out rows at 0 and N; MATCHED WORK: 642,514,944 trainable parameters in both frameworks, one per-slot LoRA A init (matched:3407, name-free sha f7832488926eda91, 12480/12480 slots), fp32 adapters in both, the same tokens (sha bfc742f67e37); Unsloth 2026.9.14 + unsloth_zoo 2026.9.9 with UNSLOTH_MOE_BACKEND=grouped_mm (384 torch._grouped_mm calls per step, 0 loop calls, asserted per step), use_gradient_checkpointing=unsloth; e4b 0.38.0 @ 079a422 + grouped-nf4-gemm 0.34.0 @ 846b512, enable_fast_train(dgrad=True) + NF4 attention; s/step = median of steps 11..20; positions quoted only when both arms are VALID, two draws within 5 %, quality COMPARABLE; validity, equivalence and scoring by bench/tc1/tc1_reduce.py",
+      "conditions": "bench/tc1 field recipe (tp4's): alpaca, seq 2048, micro-batch 2 x accum 4, r 16 / alpha 16, lr 2e-4, AdamW-8bit, linear warm-up 5, seed 3407, N=20, 8 held-out rows at 0 and N; MATCHED WORK: 642,514,944 trainable parameters in both frameworks, one per-slot LoRA A init (matched:3407, name-free sha f7832488926eda91, 12480/12480 slots), fp32 adapters in both, the same tokens (sha bfc742f67e37); Unsloth 2026.9.14 + unsloth_zoo 2026.9.9 with UNSLOTH_MOE_BACKEND=grouped_mm (on the matched draws 384 entries into that backend and 2,688 torch._grouped_mm calls per step, 0 loop calls, asserted per step), use_gradient_checkpointing=unsloth; e4b 0.38.0 @ 079a422 + grouped-nf4-gemm 0.34.0 @ 846b512, enable_fast_train(dgrad=True) + NF4 attention; s/step = median of steps 11..20; positions quoted only when both arms are VALID, two draws within 5 %, quality COMPARABLE; validity, equivalence and scoring by bench/tc1/tc1_reduce.py",
       "measured_on": "2026-10-02",
       "status": "superseded",
       "tier": "measured",
@@ -8626,7 +8626,7 @@
       "value": 7.49,
       "unit": "ratio of Unsloth's device events per step on the RTX 5090 to the H100 NVL (612,179 / 81,780) for the same profiled matched arm; e4b's ratio is 1.01",
       "hardware": "RTX 5090 (sm_120; instance redacted-3a751047, Threadripper PRO 3975WX) and H100 NVL (sm_90; instance redacted-cb233151, EPYC 9534), rented Vast.ai verified/secure hosts; torch 2.12.1+cu130 for Unsloth on both",
-      "conditions": "bench/tc1 field recipe (tp4's): alpaca, seq 2048, micro-batch 2 x accum 4, r 16 / alpha 16, lr 2e-4, AdamW-8bit, linear warm-up 5, seed 3407, N=20, 8 held-out rows at 0 and N; MATCHED WORK: 642,514,944 trainable parameters in both frameworks, one per-slot LoRA A init (matched:3407, name-free sha f7832488926eda91, 12480/12480 slots), fp32 adapters in both, the same tokens (sha bfc742f67e37); Unsloth 2026.9.14 + unsloth_zoo 2026.9.9 with UNSLOTH_MOE_BACKEND=grouped_mm (384 torch._grouped_mm calls per step, 0 loop calls, asserted per step), use_gradient_checkpointing=unsloth; e4b 0.38.0 @ 079a422 + grouped-nf4-gemm 0.34.0 @ 846b512, enable_fast_train(dgrad=True) + NF4 attention; s/step = median of steps 11..20; positions quoted only when both arms are VALID, two draws within 5 %, quality COMPARABLE; validity, equivalence and scoring by bench/tc1/tc1_reduce.py",
+      "conditions": "bench/tc1 field recipe (tp4's): alpaca, seq 2048, micro-batch 2 x accum 4, r 16 / alpha 16, lr 2e-4, AdamW-8bit, linear warm-up 5, seed 3407, N=20, 8 held-out rows at 0 and N; MATCHED WORK: 642,514,944 trainable parameters in both frameworks, one per-slot LoRA A init (matched:3407, name-free sha f7832488926eda91, 12480/12480 slots), fp32 adapters in both, the same tokens (sha bfc742f67e37); Unsloth 2026.9.14 + unsloth_zoo 2026.9.9 with UNSLOTH_MOE_BACKEND=grouped_mm (on the matched draws 384 entries into that backend and 2,688 torch._grouped_mm calls per step, 0 loop calls, asserted per step), use_gradient_checkpointing=unsloth; e4b 0.38.0 @ 079a422 + grouped-nf4-gemm 0.34.0 @ 846b512, enable_fast_train(dgrad=True) + NF4 attention; s/step = median of steps 11..20; positions quoted only when both arms are VALID, two draws within 5 %, quality COMPARABLE; validity, equivalence and scoring by bench/tc1/tc1_reduce.py",
       "measured_on": "2026-10-02",
       "status": "measured",
       "tier": "measured",
@@ -8646,7 +8646,7 @@
         "receipts/experts4bit-qlora/2026-10-02/tc1c-h100-2/tc1/",
         "receipts/experts4bit-qlora/2026-10-02/tc1-5090-16/tc1/"
       ],
-      "notes": "TC1 amendment 81: the device figures here are kernels-only (the Optimizer.step# annotation span removed), re-derived from the committed cells with each run's own staged reducer (bench/tc1/am81-rederive/tc1-5090-16/, bench/tc1/am81-rederive/tc1c-h100-2/); e4b.train.h2h.unsloth.qwen3.h100.2026-10-02.dispatch-profile quotes the all-CUDA figures.",
+      "notes": "TC1 amendment 81: the device figures here are kernels-only (the Optimizer.step# annotation span removed), re-derived from the committed cells with each run's own staged reducer (bench/tc1/am81-rederive/tc1-5090-16/, bench/tc1/am81-rederive/tc1c-h100-2/); e4b.train.h2h.unsloth.qwen3.h100.2026-10-02.dispatch-profile quotes the all-CUDA figures. On the RTX 5090 we selected grouped_mm, also Unsloth 2026.9.14's first choice when its probe succeeds. PyTorch 2.12.1 ran a separate multiplication for each expert on that card, so these times describe that version and route only. The claim leaves open which code path sm_120 takes. PyTorch 2.12.1's source shows it: its grouped kernel runs on compute capability 9.x and 10.x only (aten/src/ATen/native/cuda/GroupedBlas.cpp), and the RTX 5090 is 12.0.",
       "supersedes": [
         "e4b.train.h2h.unsloth.qwen3.h100.2026-10-02.dispatch-profile"
       ]
@@ -8660,7 +8660,7 @@
       "value": 0,
       "unit": "count of axolotl 0.20.0 arms that trained Qwen3-30B-A3B at the field recipe across tc1-5090-20, tc3-4090-1 and tc1c-h100-2 (of 5)",
       "hardware": "RTX 5090 (instance redacted-6fc9db2b), RTX 4090 (instance redacted-f112b77e), H100 NVL (instance redacted-cb233151), rented hosts; axolotl's own cu130 venv (CPython 3.12)",
-      "conditions": "bench/tc1 field recipe (tp4's): alpaca, seq 2048, micro-batch 2 x accum 4, r 16 / alpha 16, lr 2e-4, AdamW-8bit, linear warm-up 5, seed 3407, N=20, 8 held-out rows at 0 and N; MATCHED WORK: 642,514,944 trainable parameters in both frameworks, one per-slot LoRA A init (matched:3407, name-free sha f7832488926eda91, 12480/12480 slots), fp32 adapters in both, the same tokens (sha bfc742f67e37); Unsloth 2026.9.14 + unsloth_zoo 2026.9.9 with UNSLOTH_MOE_BACKEND=grouped_mm (384 torch._grouped_mm calls per step, 0 loop calls, asserted per step), use_gradient_checkpointing=unsloth; e4b 0.38.0 @ 079a422 + grouped-nf4-gemm 0.34.0 @ 846b512, enable_fast_train(dgrad=True) + NF4 attention; s/step = median of steps 11..20; positions quoted only when both arms are VALID, two draws within 5 %, quality COMPARABLE; validity, equivalence and scoring by bench/tc1/tc1_reduce.py",
+      "conditions": "bench/tc1 field recipe (tp4's): alpaca, seq 2048, micro-batch 2 x accum 4, r 16 / alpha 16, lr 2e-4, AdamW-8bit, linear warm-up 5, seed 3407, N=20, 8 held-out rows at 0 and N; MATCHED WORK: 642,514,944 trainable parameters in both frameworks, one per-slot LoRA A init (matched:3407, name-free sha f7832488926eda91, 12480/12480 slots), fp32 adapters in both, the same tokens (sha bfc742f67e37); Unsloth 2026.9.14 + unsloth_zoo 2026.9.9 with UNSLOTH_MOE_BACKEND=grouped_mm (on the matched draws 384 entries into that backend and 2,688 torch._grouped_mm calls per step, 0 loop calls, asserted per step), use_gradient_checkpointing=unsloth; e4b 0.38.0 @ 079a422 + grouped-nf4-gemm 0.34.0 @ 846b512, enable_fast_train(dgrad=True) + NF4 attention; s/step = median of steps 11..20; positions quoted only when both arms are VALID, two draws within 5 %, quality COMPARABLE; validity, equivalence and scoring by bench/tc1/tc1_reduce.py",
       "measured_on": "2026-10-02",
       "status": "retired",
       "tier": "measured",
@@ -8706,7 +8706,7 @@
         "receipts/experts4bit-qlora/2026-10-02/tc3-4090-8/tc1/",
         "receipts/experts4bit-qlora/2026-10-02/tc3-4090-1/tc1/"
       ],
-      "notes": "The first draw tc3-4090-1 ran the pre-amendment-2 harness and its e4b offload rows refused themselves in the C1 hasher (0-element placeholders counted as empty frozen tensors); tc3-4090-8 is the complete box. Cost $0.75 + $0.28; six refused pool draws between them $0.14."
+      "notes": "The first draw tc3-4090-1 ran the pre-amendment-2 harness and its e4b offload rows refused themselves in the C1 hasher (0-element placeholders counted as empty frozen tensors); tc3-4090-8 is the complete box. Cost $0.75 + $0.28; six refused pool draws between them $0.14. On the RTX 4090, too, we selected grouped_mm. By its source, PyTorch 2.12.1 has a grouped kernel for compute capability 9.x and 10.x only, so on this card (8.9) it ran a separate multiplication for each expert. That is read in the source, not on the box, and the time describes that version and route only."
     },
     {
       "id": "e4b.train.frontier.qwen3.4090-24gb.2026-10-02.unsloth-resident",
@@ -8733,7 +8733,7 @@
         "receipts/experts4bit-qlora/2026-10-02/tc3-4090-8/tc1/",
         "receipts/experts4bit-qlora/2026-10-02/tc3-4090-1/tc1/"
       ],
-      "notes": ""
+      "notes": "On the RTX 4090, too, we selected grouped_mm. By its source, PyTorch 2.12.1 has a grouped kernel for compute capability 9.x and 10.x only, so on this card (8.9) it ran a separate multiplication for each expert. That is read in the source, not on the box, and the time describes that version and route only. The field-recipe draw made 384 entries into that backend and 2,688 torch._grouped_mm calls per step, the micro-batch 1 draw 768 and 5,376, with 0 loop calls in both."
     },
     {
       "id": "e4b.train.frontier.qwen3.4090-24gb.2026-10-02.e4b-resident-oom",
@@ -8913,7 +8913,7 @@
       "evidence_private": [
         "receipts/experts4bit-qlora/2026-10-02/tc1-5090-17/tc1/"
       ],
-      "notes": ""
+      "notes": "On the RTX 5090 we selected grouped_mm, also Unsloth 2026.9.14's first choice when its probe succeeds. PyTorch 2.12.1 ran a separate multiplication for each expert on that card, so these times describe that version and route only."
     },
     {
       "id": "e4b.train.h2h.hf.olmoe.5090.2026-10-02",
@@ -8961,7 +8961,7 @@
       "evidence_private": [
         "receipts/experts4bit-qlora/2026-10-02/tc1-5090-17/tc1/"
       ],
-      "notes": ""
+      "notes": "On the RTX 5090 we selected grouped_mm, also Unsloth 2026.9.14's first choice when its probe succeeds. PyTorch 2.12.1 ran a separate multiplication for each expert on that card, so these times describe that version and route only."
     },
     {
       "id": "e4b.train.frontier.qwen3.a2000-12gb.2026-10-02",
@@ -8990,7 +8990,7 @@
       "package": "experts4bit-qlora",
       "area": "train",
       "model": "Qwen/Qwen3.6-35B-A3B @ 995ad96eacd9",
-      "claim": "Lane TC2 (#835), 2026-10-02, one rented RTX 5090 (32 GB): Qwen3.6-35B-A3B at the field recipe with the work MATCHED -- 926,187,520 trainable parameters over 20,520 adapter slots (40 layers, 256 routed experts), one per-slot init, fp32 adapters, the same tokens. e4b's fused path does NOT fit this set on the card: OOM at step 1 at 32.52 GB peak (both draws; 30.86 GiB in use at a 606 MiB allocation), at step 2 at micro-batch 1 (32.54 GB) and at step 2 in its reference loop (32.84 GB). Unsloth 2026.9.14, given the family's own expert names as targets, TRAINS the same 926,187,520 parameters resident: 10.593 s/step, 143.1 tokens/s, 30.469 GB peak, 1604 J/step, held-out 1.1940 -> 0.6880 at N=20 (one draw, VALID; matched init complete over 20,520 slots; 80 4-bit expert stacks, 320 grouped_mm calls per step). Unsloth's registered target list (q,k,v,o,gate,up,down) adapts the attention only on this family (3,440,640 trainable, 40 of 20,520 slots: VOID, tp4's reading reproduced on the current release). HF + PEFT OOMs at load at both micro-batches; axolotl 0.20.0's plain arm refused (NoMatchingPeftModuleError) because this harness enumerated its target names on an AutoModelForCausalLM skeleton while axolotl's loader built the vision-language class (is_multimodal: true), whose language layers sit under a different module path -- a harness defect, not an axolotl reading (TC1 amendment 4, corrected 2026-10-02) and its scattermoe arm fetches a kernel with the Hub offline. An e4b LOSS on this family, said as such: no ratio exists because e4b's anchor never stepped; TC2 P4 FALSIFIED (its clause that e4b's matched arm lands within 15 % of tp4's 6.33 s/step assumed tp4's bf16 adapters). e4b under expert offload on this family was not registered for this box and is the obvious next row. The first box B (tc1-5090-22) had read the same statuses before its host stopped it; its receipts were lost (TC2 amendment 3). Qualified 2026-10-02 (TC2 amendment 4, tc1-5090-29): the loss is RESIDENT only -- under expert offload e4b trains this matched set at 19.35 GB (.e4b-offload) -- and the two frameworks quantise different module sets on this family (e4b keeps 311 linear-attention and shared-expert projections, about 1.14 B parameters, in bf16; Unsloth stores them in 4-bit), which is about 1.6 GB of the resident footprint and the 0.05-nat step-0 gap that VOIDs a same-box comparison.",
+      "claim": "Lane TC2 (#835), 2026-10-02, one rented RTX 5090 (32 GB): Qwen3.6-35B-A3B at the field recipe with the work MATCHED -- 926,187,520 trainable parameters over 20,520 adapter slots (40 layers, 256 routed experts), one per-slot init, fp32 adapters, the same tokens. e4b's fused path does NOT fit this set on the card: OOM at step 1 at 32.52 GB peak (both draws; 30.86 GiB in use at a 606 MiB allocation), at step 2 at micro-batch 1 (32.54 GB) and at step 2 in its reference loop (32.84 GB). Unsloth 2026.9.14, given the family's own expert names as targets, TRAINS the same 926,187,520 parameters resident: 10.593 s/step, 143.1 tokens/s, 30.469 GB peak, 1604 J/step, held-out 1.1940 -> 0.6880 at N=20 (one draw, VALID; matched init complete over 20,520 slots; 80 4-bit expert stacks, 320 entries into Unsloth's grouped_mm backend and 2,240 torch._grouped_mm calls per step). Unsloth's registered target list (q,k,v,o,gate,up,down) adapts the attention only on this family (3,440,640 trainable, 40 of 20,520 slots: VOID, tp4's reading reproduced on the current release). HF + PEFT OOMs at load at both micro-batches; axolotl 0.20.0's plain arm refused (NoMatchingPeftModuleError) because this harness enumerated its target names on an AutoModelForCausalLM skeleton while axolotl's loader built the vision-language class (is_multimodal: true), whose language layers sit under a different module path -- a harness defect, not an axolotl reading (TC1 amendment 4, corrected 2026-10-02) and its scattermoe arm fetches a kernel with the Hub offline. An e4b LOSS on this family, said as such: no ratio exists because e4b's anchor never stepped; TC2 P4 FALSIFIED (its clause that e4b's matched arm lands within 15 % of tp4's 6.33 s/step assumed tp4's bf16 adapters). e4b under expert offload on this family was not registered for this box and is the obvious next row. The first box B (tc1-5090-22) had read the same statuses before its host stopped it; its receipts were lost (TC2 amendment 3). Qualified 2026-10-02 (TC2 amendment 4, tc1-5090-29): the loss is RESIDENT only -- under expert offload e4b trains this matched set at 19.35 GB (.e4b-offload) -- and the two frameworks quantise different module sets on this family (e4b keeps 311 linear-attention and shared-expert projections, about 1.14 B parameters, in bf16; Unsloth stores them in 4-bit), which is about 1.6 GB of the resident footprint and the 0.05-nat step-0 gap that VOIDs a same-box comparison.",
       "value": 0,
       "unit": "count of e4b matched arms that completed on the 32 GB card at this recipe (of 4: two field-recipe draws, micro-batch 1, the reference loop); Unsloth's matched arm completed at 30.469 GB",
       "hardware": "RTX 5090 (sm_120), one rented host (tc1-5090-27: instance redacted-047f29fb, AMD EPYC 7663, driver 580.95.05, 792 GB host RAM); e4b 0.39.0 @ 0933d4e + grouped-nf4-gemm 0.34.0 @ 846b512 on torch 2.8.0+cu128, Unsloth 2026.9.14 + unsloth_zoo 2026.9.9 on torch 2.12.1+cu130 (UNSLOTH_MOE_BACKEND=grouped_mm), HF transformers 5.18.0 + PEFT 0.21.2 + bitsandbytes 0.50.2, axolotl 0.20.0 at its own pins",
@@ -9008,7 +9008,7 @@
       "evidence_private": [
         "receipts/experts4bit-qlora/2026-10-02/tc1-5090-27/tc1/"
       ],
-      "notes": "Corrected 2026-10-02 (TC1 amendment 4): the axolotl refusal on this family was the harness's target naming. Qualified 2026-10-02 by tc1-5090-29 (.e4b-offload)."
+      "notes": "Corrected 2026-10-02 (TC1 amendment 4): the axolotl refusal on this family was the harness's target naming. Qualified 2026-10-02 by tc1-5090-29 (.e4b-offload). On the RTX 5090 we selected grouped_mm, also Unsloth 2026.9.14's first choice when its probe succeeds. PyTorch 2.12.1 ran a separate multiplication for each expert on that card, so these times describe that version and route only."
     },
     {
       "id": "e4b.train.h2h.unsloth.qwen3_5.5090.2026-10-02.shipped-labelled",
@@ -9032,7 +9032,7 @@
       "evidence_private": [
         "receipts/experts4bit-qlora/2026-10-02/tc1-5090-27/tc1/"
       ],
-      "notes": ""
+      "notes": "On the RTX 5090 we selected grouped_mm, also Unsloth 2026.9.14's first choice when its probe succeeds. PyTorch 2.12.1 ran a separate multiplication for each expert on that card, so these times describe that version and route only."
     },
     {
       "id": "e4b.train.h2h.unsloth.mixtral.5090.2026-10-04",
@@ -9081,7 +9081,7 @@
       "evidence_private": [
         "receipts/experts4bit-qlora/2026-10-04/tc1-5090-53/tc1/"
       ],
-      "notes": "The same box as e4b.train.h2h.unsloth.mixtral.5090.2026-10-04 (the provider invoiced $3.03 for both families)."
+      "notes": "The same box as e4b.train.h2h.unsloth.mixtral.5090.2026-10-04 (the provider invoiced $3.03 for both families). On the RTX 5090 we selected grouped_mm, also Unsloth 2026.9.14's first choice when its probe succeeds. PyTorch 2.12.1 ran a separate multiplication for each expert on that card, so these times describe that version and route only."
     },
     {
       "id": "e4b.train.h2h.hf.granite.5090.2026-10-04",
@@ -9151,7 +9151,8 @@
       ],
       "evidence_private": [
         "receipts/experts4bit-qlora/2026-10-04/tc1-5090-54/tc1/"
-      ]
+      ],
+      "notes": "On the RTX 5090 we selected grouped_mm, also Unsloth 2026.9.14's first choice when its probe succeeds. PyTorch 2.12.1 ran a separate multiplication for each expert on that card, so these times describe that version and route only."
     },
     {
       "id": "e4b.train.h2h.unsloth.mixtral.5090.2026-10-04.absmax-dq",
@@ -9177,7 +9178,7 @@
         "receipts/experts4bit-qlora/2026-10-04/tc1-5090-55/tc1/",
         "receipts/experts4bit-qlora/2026-10-04/tc1-5090-56/tc1/"
       ],
-      "notes": "the provider invoiced $1.14 (box D) and $3.00 (box F), each for both families."
+      "notes": "the provider invoiced $1.14 (box D) and $3.00 (box F), each for both families. On the RTX 5090 we selected grouped_mm, also Unsloth 2026.9.14's first choice when its probe succeeds. PyTorch 2.12.1 ran a separate multiplication for each expert on that card, so these times describe that version and route only."
     },
     {
       "id": "e4b.train.h2h.unsloth.qwen3_5.5090.2026-10-04.fit-mb1-dq-frozen4",
@@ -9200,7 +9201,8 @@
       ],
       "evidence_private": [
         "receipts/experts4bit-qlora/2026-10-04/tc1-5090-56/tc1/"
-      ]
+      ],
+      "notes": "On the RTX 5090 we selected grouped_mm, also Unsloth 2026.9.14's first choice when its probe succeeds. PyTorch 2.12.1 ran a separate multiplication for each expert on that card, so these times describe that version and route only."
     },
     {
       "id": "e4b.train.h2h.unsloth.mixtral.5090.2026-10-04.dense-default",
@@ -9224,7 +9226,7 @@
       "evidence_private": [
         "receipts/experts4bit-qlora/2026-10-04/tc1-5090-63/tc1/"
       ],
-      "notes": "the provider invoiced $0.60. Provenance (2026-10-04): the box ran grouped-nf4-gemm @bb56b42 (gnf4#463's merge on main, after the v0.38.0 tag; its version string still read 0.38.0). The 'grouped-nf4-gemm 0.38.0' in the claim names that string; #463's rule ships in grouped-nf4-gemm 0.39.0. Since TC2 amendment 9 the Mixtral position to quote is e4b.train.h2h.unsloth.mixtral.5090.2026-10-05.same-stack (both frameworks on one stack, 1.144); this row stays as the reading with e4b in the field image's environment on a Core Ultra 9 285K.",
+      "notes": "the provider invoiced $0.60. Provenance (2026-10-04): the box ran grouped-nf4-gemm @bb56b42 (gnf4#463's merge on main, after the v0.38.0 tag; its version string still read 0.38.0). The 'grouped-nf4-gemm 0.38.0' in the claim names that string; #463's rule ships in grouped-nf4-gemm 0.39.0. Since TC2 amendment 9 the Mixtral position to quote is e4b.train.h2h.unsloth.mixtral.5090.2026-10-05.same-stack (both frameworks on one stack, 1.144); this row stays as the reading with e4b in the field image's environment on a Core Ultra 9 285K. On the RTX 5090 we selected grouped_mm, also Unsloth 2026.9.14's first choice when its probe succeeds. PyTorch 2.12.1 ran a separate multiplication for each expert on that card, so these times describe that version and route only.",
       "supersedes": [
         "e4b.train.h2h.unsloth.mixtral.5090.2026-10-04"
       ]
@@ -9252,7 +9254,7 @@
       "evidence_private": [
         "receipts/experts4bit-qlora/2026-10-05/tc1-5090-84/tc1/"
       ],
-      "notes": "The Mixtral-8x7B matched position to quote against Unsloth (TC2 amendment 9's decision rule). e4b.train.h2h.unsloth.mixtral.5090.2026-10-04.dense-default (0.836) stays as the reading with e4b in the field image's environment on a Core Ultra 9 285K. The provider invoiced $1.59."
+      "notes": "The Mixtral-8x7B matched position to quote against Unsloth (TC2 amendment 9's decision rule). e4b.train.h2h.unsloth.mixtral.5090.2026-10-04.dense-default (0.836) stays as the reading with e4b in the field image's environment on a Core Ultra 9 285K. The provider invoiced $1.59. On the RTX 5090 we selected grouped_mm, also Unsloth 2026.9.14's first choice when its probe succeeds. PyTorch 2.12.1 ran a separate multiplication for each expert on that card, so these times describe that version and route only."
     },
     {
       "id": "e4b.train.h2h.unsloth.qwen3_5.5090.2026-10-04.mb1-dq-frozen4",
@@ -9276,7 +9278,7 @@
       "evidence_private": [
         "receipts/experts4bit-qlora/2026-10-04/tc1-5090-64/tc1/"
       ],
-      "notes": "the provider invoiced $1.31."
+      "notes": "the provider invoiced $1.31. On the RTX 5090 we selected grouped_mm, also Unsloth 2026.9.14's first choice when its probe succeeds. PyTorch 2.12.1 ran a separate multiplication for each expert on that card, so these times describe that version and route only."
     },
     {
       "id": "e4b.train.h2h.unsloth.mixtral.5090.2026-10-02",
@@ -9354,7 +9356,7 @@
       "evidence_private": [
         "receipts/experts4bit-qlora/2026-10-02/tc1-5090-30/tc1/"
       ],
-      "notes": "Restates the question the retired e4b.train.h2h.unsloth.qwen3.5090.2026-10-02.axolotl-unsupported row answered wrongly (a harness defect, TC1 amendment 4). Measured on the code BEFORE #945. The position after TC1 amendments 10-15: e4b.train.h2h.axolotl.qwen3.5090.2026-10-03 (2.775).",
+      "notes": "Restates the question the retired e4b.train.h2h.unsloth.qwen3.5090.2026-10-02.axolotl-unsupported row answered wrongly (a harness defect, TC1 amendment 4). Measured on the code BEFORE #945. The position after TC1 amendments 10-15: e4b.train.h2h.axolotl.qwen3.5090.2026-10-03 (2.775). The route behind the Unsloth position named here (1.437) is in the notes of e4b.train.h2h.unsloth.qwen3.5090.2026-10-02.",
       "supersedes": [
         "e4b.train.h2h.unsloth.qwen3.5090.2026-10-02.axolotl-unsupported"
       ]
@@ -9431,7 +9433,7 @@
       "evidence_private": [
         "receipts/experts4bit-qlora/2026-10-02/tc1-5090-29/tc1/"
       ],
-      "notes": ""
+      "notes": "On the RTX 5090 we selected grouped_mm, also Unsloth 2026.9.14's first choice when its probe succeeds. PyTorch 2.12.1 ran a separate multiplication for each expert on that card, so these times describe that version and route only."
     },
     {
       "id": "e4b.train.footprint.unsloth.mixtral.5090.2026-10-02",
@@ -9455,7 +9457,7 @@
       "evidence_private": [
         "receipts/experts4bit-qlora/2026-10-02/tc1-5090-32/tc1/"
       ],
-      "notes": "",
+      "notes": "On the RTX 5090 we selected grouped_mm, also Unsloth 2026.9.14's first choice when its probe succeeds. PyTorch 2.12.1 ran a separate multiplication for each expert on that card, so these times describe that version and route only.",
       "supersedes": [
         "e4b.train.h2h.unsloth.mixtral.5090.2026-10-02",
         "e4b.train.h2h.unsloth.mixtral.5090.2026-10-02.compile-warmup"
@@ -9485,7 +9487,7 @@
         "receipts/experts4bit-qlora/2026-10-02/tc1-5090-34/tc1/",
         "receipts/experts4bit-qlora/2026-10-02/tc1-5090-33/tc1/"
       ],
-      "notes": "Not matched work: adapter precision and init are each framework's own. The matched position against Unsloth is e4b.train.h2h.unsloth.qwen3.5090.2026-10-02."
+      "notes": "Not matched work: adapter precision and init are each framework's own. The matched position against Unsloth is e4b.train.h2h.unsloth.qwen3.5090.2026-10-02. On the RTX 5090 we selected grouped_mm, also Unsloth 2026.9.14's first choice when its probe succeeds. PyTorch 2.12.1 ran a separate multiplication for each expert on that card, so these times describe that version and route only."
     },
     {
       "id": "e4b.train.h2h.axolotl.qwen3.5090.2026-10-02.native-steady-state",
@@ -11445,7 +11447,7 @@
       "evidence_private": [
         "receipts/experts4bit-qlora/2026-10-05/tc1-5090-95/tc1/"
       ],
-      "notes": "the provider invoiced $2.65. Caveats: three of the six standing attempts ran above the 6.0 load gate on a shared host, both of e4b's quoted draws among them (a host; standing load1 e4b 8.0 / 52.2, Unsloth 4.7 / 18.2, venv-e4b 5.7 / 3.6; the draws stayed within 0.3 % and 0.7 %), and amendment 43's bands were set with amendment 40's 1.43 in view, so this is a replication, not a blind test."
+      "notes": "the provider invoiced $2.65. Caveats: three of the six standing attempts ran above the 6.0 load gate on a shared host, both of e4b's quoted draws among them (a host; standing load1 e4b 8.0 / 52.2, Unsloth 4.7 / 18.2, venv-e4b 5.7 / 3.6; the draws stayed within 0.3 % and 0.7 %), and amendment 43's bands were set with amendment 40's 1.43 in view, so this is a replication, not a blind test. On the RTX 5090 we selected grouped_mm, also Unsloth 2026.9.14's first choice when its probe succeeds. PyTorch 2.12.1 ran a separate multiplication for each expert on that card, so these times describe that version and route only."
     },
     {
       "id": "e4b.train.memory-census.packed-4k.qwen3.5090.2026-10-06",
@@ -11545,7 +11547,7 @@
       "evidence_private": [
         "receipts/experts4bit-qlora/2026-10-06/tc1-5090-108/tc1/"
       ],
-      "notes": "the provider invoiced $1.09."
+      "notes": "the provider invoiced $1.09. On the RTX 5090 we selected grouped_mm, also Unsloth 2026.9.14's first choice when its probe succeeds. PyTorch 2.12.1 ran a separate multiplication for each expert on that card, so these times describe that version and route only."
     },
     {
       "id": "e4b.train.pad-buckets.torch28.qwen3.5090.2026-10-06",
@@ -12044,7 +12046,7 @@
       "evidence_private": [
         "receipts/experts4bit-qlora/2026-10-07/tc1-5090-135/tc1/"
       ],
-      "notes": "the provider invoiced $1.34; one earlier draw was refused at pre-flight (tc1-5090-134, $0.08, Hugging Face bandwidth 13.0 MB/s)."
+      "notes": "the provider invoiced $1.34; one earlier draw was refused at pre-flight (tc1-5090-134, $0.08, Hugging Face bandwidth 13.0 MB/s). On the RTX 5090 we selected grouped_mm, also Unsloth 2026.9.14's first choice when its probe succeeds. PyTorch 2.12.1 ran a separate multiplication for each expert on that card, so these times describe that version and route only."
     },
     {
       "id": "e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.packed-4k-device-ratio",
@@ -12098,7 +12100,7 @@
       "evidence_private": [
         "receipts/experts4bit-qlora/2026-10-08/tc1-5090-136/tc1/"
       ],
-      "notes": "Vast invoiced $1.96. TC1 amendment 81: the device figures here are kernels-only (the Optimizer.step# annotation span removed), re-derived from the committed cells with each run's own staged reducer (bench/tc1/am81-rederive/tc1-5090-136/, bench/tc1/am81-rederive/tc1-5090-133/); e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.packed-4k-device-ratio quotes the all-CUDA figures. P203's 14.4 % is the registered reducer's, against amendment 66's all-CUDA constant 10152.2 ms; with amendment 66's box kernels-only too (10125.2 ms) the gap is 14.7 %, as first read, and amendment 66's device ratio stays 1.141 (bench/tc1/am81-rederive/tc1-5090-133/).",
+      "notes": "Vast invoiced $1.96. TC1 amendment 81: the device figures here are kernels-only (the Optimizer.step# annotation span removed), re-derived from the committed cells with each run's own staged reducer (bench/tc1/am81-rederive/tc1-5090-136/, bench/tc1/am81-rederive/tc1-5090-133/); e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.packed-4k-device-ratio quotes the all-CUDA figures. P203's 14.4 % is the registered reducer's, against amendment 66's all-CUDA constant 10152.2 ms; with amendment 66's box kernels-only too (10125.2 ms) the gap is 14.7 %, as first read, and amendment 66's device ratio stays 1.141 (bench/tc1/am81-rederive/tc1-5090-133/). On the RTX 5090 we selected grouped_mm, also Unsloth 2026.9.14's first choice when its probe succeeds. PyTorch 2.12.1 ran a separate multiplication for each expert on that card, so these times describe that version and route only.",
       "supersedes": [
         "e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.packed-4k-device-ratio"
       ]
@@ -12127,7 +12129,7 @@
         "receipts/experts4bit-qlora/2026-10-08/tc1-5090-137/tc1/"
       ],
       "notes": "Vast invoiced $2.12.",
-      "superseded_by": "e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.field-device-ratio.am81"
+      "superseded_by": "e4b.train.h2h.unsloth.qwen3.5090.2026-12-24.field-own-loops"
     },
     {
       "id": "e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.field-device-ratio.am81",
@@ -12140,7 +12142,7 @@
       "hardware": "RTX 5090 (sm_120), one rented Vast.ai verified/secure host (tc1-5090-137: instance redacted-7ca36758, AMD EPYC 7713); e4b @ 737f02f + grouped-nf4-gemm @ 8371c38, torch 2.12.1+cu130; Unsloth 2026.9.14",
       "conditions": "bench/tc1 token qwen3pos69 (TC1 amendment 69): TC1's tokens and field recipe, TC1_STEPS=60, TC1_LOAD_GATE=6.0 / TC1_LOAD_RETRIES=2, e4b fused_attn4_m_fd and Unsloth ckpt_unsloth_m_fv, matched set (fp32 adapters, matched init), two draws each, the profile instrument (3 warm + 3 profiled steps, before the timed window) on every arm; validity (pos69_why: every e4b default present and unset) and scoring by bench/tc1/tc1_reduce.py. Both libraries ran in bench/tc1's own training loop, not under the Trainer, so Unsloth was not at its full defaults: its SFTTrainer batches without padding, and 26 % of the positions here were padding, on both sides.",
       "measured_on": "2026-10-08",
-      "status": "measured",
+      "status": "superseded",
       "tier": "measured",
       "evidence": [
         "bench/h2h-2026-10-02/tc1/README.md",
@@ -12155,8 +12157,35 @@
         "receipts/experts4bit-qlora/2026-10-08/tc1-5090-137/tc1/"
       ],
       "notes": "Vast invoiced $2.12. TC1 amendment 81: the device figures here are kernels-only (the Optimizer.step# annotation span removed), re-derived from the committed cells with each run's own staged reducer (bench/tc1/am81-rederive/tc1-5090-137/); e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.field-device-ratio quotes the all-CUDA figures.",
+      "superseded_by": "e4b.train.h2h.unsloth.qwen3.5090.2026-12-24.field-own-loops"
+    },
+    {
+      "id": "e4b.train.h2h.unsloth.qwen3.5090.2026-12-24.field-own-loops",
+      "package": "experts4bit-qlora",
+      "area": "train",
+      "model": "Qwen/Qwen3-30B-A3B @ ad44e777bcd1",
+      "claim": "TC1 amendment 85 (#835), one rented RTX 5090 (tc1-5090-pos85, AMD EPYC 7702P), 2026-12-24, torch 2.14.1+cu130: at TC1's field recipe the main branch of Unsloth of 24 December 2026 (2026.12.16, 551bc0af) trains faster than e4b's (6923073f). e4b took 2.84x Unsloth's GPU time a step and 1.22x its wall time. GPU time a step: e4b 1253 ms, Unsloth 441 ms (steps 28 to 30, kernels only). Wall time a step: e4b 2.457 s, Unsloth 2.008 s (median of steps 11 to 60). Medians of two draws a side; the two draws of a side lie within 0.7 %.",
+      "value": 2.84,
+      "unit": "ratio, GPU kernel ms a step, e4b / Unsloth, TC1 field recipe, each side in its own training loop (medians of two draws); wall s a step ratio 1.22 on this host",
+      "hardware": "RTX 5090 (sm_120), one rented host (tc1-5090-pos85, AMD EPYC 7702P); torch 2.14.1+cu130; e4b @ 6923073f + grouped-nf4-gemm @ 51a3abe4; Unsloth @ 551bc0af (2026.12.16) + unsloth_zoo @ b049e54b (2026.12.13)",
+      "conditions": "bench/tc1 token qwen3pos85 (TC1 amendment 85): TC1's field recipe (alpaca, seq 2048, micro-batch 2 x accum 4, r 16), 60 steps, the same rows in the same order. Unsloth ran in its own SFTTrainer at its defaults, e4b in a plain loop around enable_fast_train. Adapters at each side's own default precision: e4b bf16 on the experts and fp32 on attention, Unsloth bf16. Wall time from draws without a profiler, GPU time from two separate profiled draws a side. Unsloth's step probably also held the router's load-balancing loss, which e4b's did not: read from the code, not recorded on the box, its cost not measured. Unsloth recorded no CUDA graphs in this short run. Not a before and an after with the older rows: torch, training loop, loss weighting, adapter precision and Unsloth's release differ. Validity and scoring by bench/tc1/pos85.py.",
+      "measured_on": "2026-12-24",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/h2h-2026-10-02/tc1/RESULTS-tc1-pos85.md",
+        "bench/h2h-2026-10-02/tc1/receipts/tc1-5090-pos85/public/RESULTS-tc1.md",
+        "bench/h2h-2026-10-02/tc1/receipts/tc1-5090-pos85/README.md",
+        "bench/tc1/TC1-PREREG.md",
+        "bench/tc1/pos85.py"
+      ],
+      "evidence_private": [
+        "receipts/experts4bit-qlora/2026-12-24/tc1-5090-pos85/tc1/"
+      ],
+      "notes": "Peak memory allocated is reported and not ranked: e4b 23.002 GB, Unsloth 25.474 GB, because Unsloth spends free memory on speed. With no layer kept (UNSLOTH_GC_KEEP_LAYERS=0) one Unsloth draw took 3.350 s a step at 21.656 GB.",
       "supersedes": [
-        "e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.field-device-ratio"
+        "e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.field-device-ratio",
+        "e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.field-device-ratio.am81"
       ]
     },
     {
@@ -15729,6 +15758,32 @@
         "the private receipt store, runs lin-s0-r24-h100nvl-1, lin-s0-r816-h100nvl-1, lin-s1-r24-h100nvl-1, lin-s1-r816-h100nvl-1, lin-s2-r24-h100nvl-1 and lin-s2-r816-h100nvl-1 (the launcher's receipts and teardown proofs)"
       ],
       "notes": "Pre-registered in LIN-PREREG.md (work item #2242) with Amendments 1 to 3; the boxes ran from the pushed registration/lin head, and each receipt's registration.json is checked against main by scripts/check_premerge_receipts.py. 3 SE per rank (fanin_normal, fanin_uniform): r = 2 0.0871, 0.0992; r = 4 0.1546, 0.1560; r = 8 0.0747, 0.0336; r = 16 0.0790, 0.0854. Per seed at r = 2: normal 1.684, 1.586, 1.652; fanin_normal 1.327, 1.316, 1.328; fanin_uniform 1.328, 1.287, 1.340. Reported, not graded: in all 36 runs the held-out loss is lowest at step 50 and rises at every reading after it, so step 200 comes after each run's lowest held-out loss, and at step 200, 27 of the 36 runs sit above the untrained step-0 held-out loss (1.5552): every run at r = 8 and 16, every normal run at r = 2 and six of the nine at r = 4, so each delta is the gap between two runs past their lowest held-out loss, not a ranking of trained quality; at step 50 the fan-in draws read 0.946 to 0.980 and normal 1.094 to 1.114 (means over seeds). At r = 2 normal clips 71.8% of steps and the fan-in draws 2.2% and 2.3% (P4). One learning rate (2e-4), one schedule, 200 steps, the fused expert path and this model only: not another learning rate, schedule, budget, path or model, and not a claim about why. By the registration's Consequence, the default stays normal; that the fan-in draws are better at r = 2 allows a separate issue to propose another default with its own registration, and nothing here changes it. USD 32.00 for the six boxes (shared with e4b.train.lin.init-scale.qwen36.h100nvl.2026-12-20)."
+    },
+    {
+      "id": "e4b.train.ofp.estimate-vs-peak.qwen3.5090.2026-12-24",
+      "package": "experts4bit-qlora",
+      "area": "train",
+      "model": "Qwen/Qwen3-30B-A3B @ ad44e777bcd1",
+      "claim": "Lane OFP, one RTX 5090, Qwen3-30B-A3B with its NF4 experts offloaded to pinned host memory, four micro-batches a step: estimate_qlora_footprint's default price, which describes the stock accumulation loop, is below the requested peak of five of the eight registered layer_major_step cells: moe_group 1 at 1,024 tokens a micro-batch (579,157,956 B short) and 4,096 (965,733,300 B), and moe_group 4 at 1,024 (578,913,516 B), 2,048 (1,333,623,200 B) and 4,096 (3,901,081,152 B). It covers moe_group 1 at 512 and 2,048, moe_group 4 at 512, and the stock loop at all four lengths (331,608,812 to 598,157,744 B over).",
+      "value": 3901081152,
+      "unit": "B, the requested peak of one layer_major_step at moe_group 4 and 4,096 tokens a micro-batch (13,567,014,528 B, optimizer update included) minus estimate_qlora_footprint's device_bytes for one such micro-batch (9,665,933,376 B)",
+      "hardware": "RTX 5090 (sm_120, 32607 MiB, driver 615.71.09, PCIe gen 4 x16), one rented host (AMD EPYC 7543, 128 logical CPUs visible, 241 GiB RAM available to the box)",
+      "conditions": "OFP-PREREG.md (#2327), pushed on registration/ofp before the box started; e4b 0.60.0 @727021ec (package tree 95f35d24363353ac4e74d829f3c0d3f00df58cfd) + grouped-nf4-gemm 0.52.0 @5216f9fb; torch 2.8.0+cu128, transformers 5.18.0, bitsandbytes 0.50.2; Qwen/Qwen3-30B-A3B @ad44e777, 48 of 48 layers offloaded and pinned, enable_fast_train(dgrad=True), LoRA r 16 alpha 16 in bf16 on the experts only, bitsandbytes 8-bit AdamW; packed Alpaca rows (slice sha256 68e3d31c), two rows a micro-batch of 256 to 2,048 tokens each, four micro-batches a step; PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True, CUBLAS_WORKSPACE_CONFIG=:4096:8; one measured step a cell after a warm-up step, the estimate for that card and torch written before the step it is compared with; verdict by bench/ofp/ofp_reduce.py",
+      "measured_on": "2026-12-24",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/ofp/RESULTS-ofp.md",
+        "bench/ofp/OFP-PREREG.md",
+        "bench/ofp/ofp_reduce.py",
+        "bench/ofp/receipts/ofp-5090-1/peak.json",
+        "bench/ofp/receipts/ofp-5090-1/verdict.json",
+        "bench/ofp/receipts/ofp-5090-1/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run ofp-5090-1 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Pre-registered in OFP-PREREG.md (work item #2327) before the box started. One draw a cell, one card, one model. The estimate is package tree 95f35d24's; #2363 later lowered it by 201,326,592 B at 4,096 tokens with grouped-nf4-gemm 0.52.0, which leaves the same five cells short. The same pull request as this row adds the layer_major_microbatches and moe_group arguments. Against the eight cells the new price is 372,686,908 to 2,761,570,816 B above the peak; its bounds were revised after the read, and the one that decides both 1,024-token cells was added after it, so that comparison is not a registered verdict. The lane's other question, step time over 480 steps, is UNTESTED."
     }
   ]
 }

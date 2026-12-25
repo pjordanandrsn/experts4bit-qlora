@@ -1,0 +1,31 @@
+[02:12:21] loading /root/cc12-work/model via streaming 4-bit loader (CPU-RAM-light)...
+[02:12:21]   host CPUs: 12 visible, quota 11.52, torch threads 6, OMP_NUM_THREADS=None
+[02:12:21]   checkpoint: local directory /root/cc12-work/model
+[02:12:21]   fusing + quantizing experts (up to 48x128) to nf4 (streaming)...
+[02:13:08]   quantized experts on 48/48 MoE layers (128 experts each)
+[02:13:08]   offloaded 48 layers' 4-bit experts to pinned CPU RAM (streamed to GPU one layer at a time during train/eval)
+[02:13:08] offload env: PCIe NVIDIA GeForce RTX 5070, 4, 4, 16, 16
+[02:13:08] offload env: pinned H2D ceiling 26.65 GB/s (256 MB x 20)
+[02:13:09] offload env: pageable H2D ceiling 18.64 GB/s (256 MB x 20)
+[02:13:09]   loading non-expert weights (attention/embeddings/router/norms/dense-mlp)...
+[02:13:11] attn LoRA 192 projs | train experts=True attn=True router=False
+[02:13:20] [fast-train] 48 ExpertsLoRA wrapper(s) on the fused path (dgrad=True); chunked LM loss installed by enable_fast_train
+[02:13:20] loaded. trainable: 321,257,472 (lora 321,257,472 + router 0) | offload=on | GPU mem: 3.77 GB
+[02:13:20] preparing dataset (alpaca, response-only loss)...
+Generating train split: 0 examples [00:00, ? examples/s]Generating train split: 3064 examples [00:00, 350163.41 examples/s]
+Map:   0%|          | 0/3000 [00:00<?, ? examples/s]Map:   4%|▎         | 108/3000 [00:00<00:02, 1070.01 examples/s]Map:   7%|▋         | 220/3000 [00:00<00:02, 1094.82 examples/s]Map:  11%|█▏        | 340/3000 [00:00<00:02, 1141.31 examples/s]Map:  17%|█▋        | 503/3000 [00:00<00:02, 1112.20 examples/s]Map:  21%|██        | 617/3000 [00:00<00:02, 1112.35 examples/s]Map:  26%|██▌       | 784/3000 [00:00<00:01, 1108.59 examples/s]Map:  30%|██▉       | 897/3000 [00:00<00:01, 1111.85 examples/s]Map:  35%|███▌      | 1056/3000 [00:01<00:02, 916.04 examples/s]Map:  39%|███▉      | 1168/3000 [00:01<00:01, 960.31 examples/s]Map:  42%|████▏     | 1273/3000 [00:01<00:01, 980.08 examples/s]Map:  47%|████▋     | 1412/3000 [00:01<00:01, 861.28 examples/s]Map:  51%|█████     | 1521/3000 [00:01<00:01, 816.51 examples/s]Map:  54%|█████▍    | 1615/3000 [00:01<00:01, 843.42 examples/s]Map:  58%|█████▊    | 1726/3000 [00:01<00:01, 906.89 examples/s]Map:  61%|██████    | 1836/3000 [00:01<00:01, 952.11 examples/s]Map:  65%|██████▍   | 1948/3000 [00:01<00:01, 994.85 examples/s]Map:  68%|██████▊   | 2055/3000 [00:02<00:00, 969.34 examples/s]Map:  72%|███████▏  | 2161/3000 [00:02<00:00, 868.95 examples/s]Map:  75%|███████▌  | 2261/3000 [00:02<00:00, 791.56 examples/s]Map:  79%|███████▉  | 2367/3000 [00:02<00:00, 762.51 examples/s]Map:  83%|████████▎ | 2483/3000 [00:02<00:00, 855.00 examples/s]Map:  87%|████████▋ | 2597/3000 [00:02<00:00, 923.08 examples/s]Map:  90%|█████████ | 2707/3000 [00:02<00:00, 966.55 examples/s]Map:  94%|█████████▍| 2821/3000 [00:02<00:00, 1011.08 examples/s]Map:  98%|█████████▊| 2941/3000 [00:03<00:00, 1061.82 examples/s]Map: 100%|██████████| 3000/3000 [00:03<00:00, 951.63 examples/s] 
+Filter:   0%|          | 0/3000 [00:00<?, ? examples/s]Filter: 100%|██████████| 3000/3000 [00:00<00:00, 36854.21 examples/s]
+Map:   0%|          | 0/64 [00:00<?, ? examples/s]Map: 100%|██████████| 64/64 [00:00<00:00, 875.39 examples/s]
+Filter:   0%|          | 0/64 [00:00<?, ? examples/s]Filter: 100%|██████████| 64/64 [00:00<00:00, 24135.54 examples/s]
+[02:14:37] held-out eval loss BEFORE: 1.6917
+[02:14:37] training: 19 steps x grad_accum 4 (seq<= 1024), lr=0.0002, cosine+warmup, eval every 50
+[e4b.chunked_lm_loss] E4B_CHUNKED_LM_LOSS=auto: this update takes whole logits, since its one backward holds 0.84 GiB of fp32 logits, within the limit of 2.40 GiB on a 12 GiB card; 3 of 4 micro-batches in chunks for their own size
+[02:14:37] expert staging in training: whole layers, because a layer-major step shares each layer between its micro-batches
+[02:15:06]   step 1/19  loss 1.552  ema 1.552  (29.1s/step, 218 tok/s)
+[e4b.chunked_lm_loss] E4B_CHUNKED_LM_LOSS=auto: this update takes its losses in chunks, since its one backward would hold 3.66 GiB of fp32 logits, over the limit of 2.40 GiB on a 12 GiB card
+[02:15:53]   [oom] step 5: halving TOKEN_BUDGET -> 1024 and retrying (set TOKEN_BUDGET explicitly to skip this search)
+[02:16:40]   step 10/19  loss 0.020  ema 0.746  (12.3s/step, 390 tok/s)
+[02:17:42] training done in 185s | peak GPU mem: 6.10 GB (offload=on)
+[02:17:42] [tr1-census] wrote /root/cc12-work/runs/long_auto.census.json (19 steps)
+[02:18:42] held-out eval loss: BEFORE 1.6917 -> AFTER 0.0476 (delta -1.6441) | best inf
+[02:18:43] saved final adapter (576 tensors) -> /root/cc12-work/runs/long_auto/adapter_last.pt
