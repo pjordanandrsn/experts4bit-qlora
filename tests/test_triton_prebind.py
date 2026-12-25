@@ -192,25 +192,6 @@ def test_both_launches_hand_triton_the_same(monkeypatch, name):
 
 
 @pytest.mark.skipif(triton is None, reason="needs Triton")
-def test_every_computing_launch_says_that_it_fuses_multiply_adds(monkeypatch):
-    """Triton 3.10 turns fused multiply-adds off by default. The launches are stood in for, so this needs no GPU."""
-    from experts4bit_qlora.engines import rmsnorm_train, rope_train
-    asked = []
-
-    class Told:
-        def __getitem__(self, grid):
-            return lambda *a, **kw: asked.append(kw.get("enable_fp_fusion"))
-    monkeypatch.setattr(rope_train, "_rope_launch", Told())
-    monkeypatch.setattr(rmsnorm_train, "_rms_fwd_launch", Told())
-    monkeypatch.setattr(rmsnorm_train, "_rms_bwd_launch", Told())
-    q, cs = torch.zeros(1, 2, 3, 8, requires_grad=True), torch.zeros(1, 3, 8)
-    sum(t.sum() for t in rope_train._RopeQK.apply(q, q, cs, cs)).backward()
-    x = torch.zeros(4, 8, requires_grad=True)
-    rmsnorm_train.RMSNormFrozen.apply(x, torch.ones(8), 1e-6).sum().backward()
-    assert asked == [True] * 6                                                  # rotary: q and k, each way; the norm: each way
-
-
-@pytest.mark.skipif(triton is None, reason="needs Triton")
 def test_flag_binds_the_launchers_at_import():
     code = ("from experts4bit_qlora.engines import rmsnorm_train as r, rope_train as p\n"
             "from experts4bit_qlora.engines.triton_prebind import Prebound\n"

@@ -24,7 +24,7 @@ try:                                    # Triton is a Linux-only dependency; wit
 except ImportError:                     # pragma: no cover - exercised on macOS installs
     triton = tl = None
 
-from .triton_prebind import FP_FUSION, prebind
+from .triton_prebind import prebind
 
 __all__ = ["rmsnorm_frozen", "enable_fused_rmsnorm_train", "disable_fused_rmsnorm_train", "RMSNORM_TRAIN_STATS"]
 
@@ -109,7 +109,7 @@ class RMSNormFrozen(torch.autograd.Function):
         r = torch.empty(M, dtype=torch.float32, device=x.device)
         k = _rows_per_prog(M, N)
         _rms_fwd_launch[(M // k,)](x2, weight, y, r, x2.stride(0), N, eps, ROWS=k, BLOCK=triton.next_power_of_2(N), num_warps=4 if N >= 1024 else 1,
-                                      OFFSET=float(offset), MUL_FP32=bool(mul_fp32), **FP_FUSION)
+                                      OFFSET=float(offset), MUL_FP32=bool(mul_fp32))
         ctx.save_for_backward(x2, weight, r)
         ctx.shape, ctx.k, ctx.offset, ctx.mul_fp32 = shape, k, float(offset), bool(mul_fp32)
         return y.view(shape)
@@ -124,7 +124,7 @@ class RMSNormFrozen(torch.autograd.Function):
         dx = torch.empty_like(x2)
         k = ctx.k
         _rms_bwd_launch[(x2.shape[0] // k,)](dy2, x2, weight, r, dx, x2.stride(0), N, ROWS=k, BLOCK=triton.next_power_of_2(N), num_warps=4 if N >= 1024 else 1,
-                                               OFFSET=ctx.offset, MUL_FP32=ctx.mul_fp32, **FP_FUSION)
+                                               OFFSET=ctx.offset, MUL_FP32=ctx.mul_fp32)
         return dx.view(ctx.shape), None, None, None, None
 
 

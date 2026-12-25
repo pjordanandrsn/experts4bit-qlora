@@ -5,5 +5,3 @@
 - Not tested: no card has run it under either release, and no time was measured.
 - Under a Triton release that is not covered, one warning now says so. That includes Triton 3.5, which comes with torch 2.9. A release that moved
   the parts the shortcut needs, or names no version, keeps Triton's launch as well.
-- The rotary and RMSNorm kernels now ask for fused multiply-adds themselves. That is Triton's default today; Triton 3.10 turns it off, which
-  could have changed last bits. `TRITON_DEFAULT_FP_FUSION` no longer reaches these two kernels.

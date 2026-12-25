@@ -39,12 +39,9 @@ try:
     from triton.runtime.jit import JITFunction
 except ImportError:                                   # no Triton, or a release that has them elsewhere: :func:`prebind` names it
     knobs = driver = JITFunction = None
-#: Every launch of a kernel that computes passes this: Triton fuses a multiply and an add by default up to 3.9 and says 3.10 will not, which
-#: could change last bits. It is that default, said out loud; ``TRITON_DEFAULT_FP_FUSION`` no longer reaches these kernels.
-FP_FUSION = {"enable_fp_fusion": True}
 _COMPILATION = getattr(knobs, "compilation", None)   # since 3.6 some of its knobs are in every launch's options
 
-__all__ = ["prebind", "prebind_requested", "FP_FUSION", "SUPPORTED_TRITON", "PREBIND_STATS"]
+__all__ = ["prebind", "prebind_requested", "SUPPORTED_TRITON", "PREBIND_STATS"]
 
 #: Triton releases whose launch protocol (``JITFunction.run`` -> ``CompiledKernel.run``) this module was read against. In 3.8 both are
 #: the text of 3.7; 3.9 adds one compile knob to every launch's options, which :meth:`Prebound.launch`'s key carries. Since 3.8 a freed
