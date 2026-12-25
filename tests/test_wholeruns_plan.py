@@ -71,6 +71,7 @@ def test_the_updates_in_3000_examples():
     packed = next(n for n in range(1, unpacked + 1) if unpacked <= 1.25 * n)          # Unsloth's own limit on what packing may cost an epoch
     assert (math.ceil(tokens / 8192), unpacked, packed, math.ceil(tokens / 2048)) == (168, 188, 151, 669)
     assert "| 168 or more | 188, or 151 and more when it packs | 669 or more |" in PLAN
+    assert packed < unpacked < math.ceil(tokens / 2048) and "fewer than 188 updates over the 3,000, the number that 16 rows an update make" in PLAN
 
 
 def test_what_six_boxes_can_see():

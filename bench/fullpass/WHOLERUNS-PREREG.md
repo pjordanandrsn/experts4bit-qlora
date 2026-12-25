@@ -30,6 +30,8 @@ Each side is the newest public release on the day this plan is registered, insta
 - **The size of an update follows each side's own page,** and no trial changes it. Unsloth's comes from its [guide](https://unsloth.ai/docs/get-started/fine-tuning-llms-guide/lora-hyperparameters-guide), which recommends 2 times 8.
 - **Their defaults stay on,** unlike in the full pass. Axolotl's example packs. Unsloth's release packs too (`unsloth/trainer.py`, 2026.12.16) and shrinks the batch so that an epoch keeps at least 80% of its updates; its [page](https://unsloth.ai/docs/blog/3x-faster-training-packing) still describes packing as an option.
 - **Axolotl's start may not run on this card.** Its documentation offers SonicMoE for data-centre cards, says that consumer cards of this generation are not supported yet, and lists the `dequant` backend for any CUDA card, as the faster one for models of this size. So it is tried.
+- **What Axolotl's run delivers depends on the kernel.** With SonicMoE its example trains merge-aware. By its [page](https://github.com/axolotl-ai-cloud/axolotl/blob/v0.22.0/docs/nvfp4_lora.qmd) the merged checkpoint is then the trained model, and the adapter alone can score worse than the untrained base. So with that kernel `axolotl merge-lora` belongs to the run, its time is inside the clock and printed, and the merged checkpoint is scored. ScatterMoE has no merge-aware training, so there the adapter is scored on its base, as for the other sides.
+- **Unsloth's trainer can also leave packing off by itself,** for example with some ways of masking. Every run's receipt says whether it packed, and how many rows and updates it made.
 - **Unsloth's pages disagree about 4 bits.** One advises against 4-bit training of such models for now and names 63 GB for 16 bits. The other gives 17.5 GB in 4 bits. A 5090 has 32 GB, so all sides train in 4 bits, and the results page says this.
 - **Unsloth lists a ready 4-bit copy** (16.7 GB instead of 61.1 GB) and says that such copies have trouble loading for these models. We try it as an extra trial for that side, because it would save it most of its download.
 
@@ -39,28 +41,41 @@ Each side is the newest public release on the day this plan is registered, insta
 
 ## Equal effort, written down
 
-- **Four trials a side, 480 examples each, on one box:** the documented start, then the three changes one after another. A change is kept if it is faster by more than a tie. The documented start then runs once more.
+- **Four trials a side, 480 examples each, on that side's development box:** the documented start, then the three changes one after another. A change is kept if it is faster by more than a tie. The documented start then runs once more.
 - **A trial that runs out of memory, or doesn't run,** loses: the setting is not kept, and the page shows what happened. If that is the documented start itself, the first change that runs takes its place.
 - **Faster means the predicted whole time:** the download, computed at 1 Gbit/s, plus loading, start-up and the trial's 480 examples as measured, plus 2,520 more at the pace of the trial's second half. A long warm-up counts here, as it would for a user.
 - **A tie** is a gap under 2%, or under the gap between the two runs of the documented start if that is larger. On a tie the documented setting stays. Two percent, because repeats are not closer than that: in TC1's boxes 1 to 152, 209 arms ran twice on one RTX 5090, and the median step differed by more than 1% in 46% of them and by more than 2% in 28%.
 - **`EFFORT.md` is published** with the page: for each setting its source or the word "default", what was tried, what was not, and the hours spent on each side. It says that we know our own library far better, which no log can even out.
 - Other projects are described in our own words, with links. None of their code goes into this repository.
 
-## The development box: settings, target and length
+## The development boxes: settings, target and length
 
-It runs once, before the race, and everything it decides is frozen in an amendment. **It reads development items only:** SAPI's 800 tool-call test items. None is among the 3,000 training rows, the 64 calibration rows or the 821 test items, and no test item offers a function that one of them offers. "Untrained" always means the common program's 4-bit base, the same for all sides.
+**Each side has a box of its own,** with one RTX 5090, before the race. Whatever compares two times stays on one machine: all trials and trainings of a side. No time is compared between sides here, only losses and scores on the same items. Everything is decided in one step, after all three boxes are home, and frozen in an amendment.
+
+**They read development items only:** SAPI's 800 tool-call test items. None is among the 3,000 training rows, the 64 calibration rows or the 821 test items, and no test item offers a function that one of them offers. "Untrained" always means the common program's 4-bit base, the same for all sides.
+
+On each box:
 
 1. The trials above. e4b's chosen settings then pass the full pass's gradient check, or its documented start is used.
-2. **Each side trains on 3,000 examples** with its chosen settings. A side that packs does it a second time with packing off, and its adapter with the lower loss stands for it below.
-3. **The target** is a mean loss per answer token on the 800 development items. It lies 90% of the way down from the untrained model to the worse of the **two competitors'** adapters. Ours has no part in it. An adapter that fails the five-point test on the first 400 development items sets no target; then the other competitor's does, and if both fail, there is no race.
-4. **It is an operational target and nothing more:** 90% is a convention, and no measured spread stands behind it.
-5. **Each side also trains on 1,000 examples,** and if that fails, a side that packs tries 1,000 once more with packing off. A run on 1,000 examples passes with 95% of the way, so that a length isn't chosen on the edge, and a run on 3,000 with the target itself. Both need the five points.
-6. **Of a side's runs that pass, the one with the shortest predicted whole time is raced.** If none passes, the side is not raced, and the page says so once the cause has been read.
+2. The side trains on 3,000 examples and on 1,000, with its chosen settings. **If packing left it fewer than 188 updates over the 3,000, the number that 16 rows an update make, it does both a second time with packing off.** That can happen to Unsloth. It can't to Axolotl, whose packed row is an update of its own: without packing it would make 3,000 updates of one example. This rule helps the competitors, not us.
+3. The untrained model's loss is read, and e4b's documented start runs once, on the other two boxes as well. The first has to agree on all three boxes, in the base weights' digest and to 0.001 in the loss. Otherwise losses from different boxes are not compared, and no target is set. The second shows how fast each machine is.
+
+Then, from the three boxes together:
+
+4. **The target** is a mean loss per answer token on the 800 development items. It lies 90% of the way down from the untrained model to the worse of the **two competitors'** adapters after 3,000 examples. If a side trained them twice, the better one counts. Ours has no part in it. An adapter that fails the five-point test on the first 400 development items sets no target; then the other competitor's does, and if both fail, there is no race.
+5. **It is an operational target and nothing more:** 90% is a convention, and no measured spread stands behind it.
+6. **What passes:** a run on 1,000 examples with 95% of the way, so that a length isn't chosen on the edge, and a run on 3,000 with the target itself. Both need the five points.
+7. **Of a side's runs that pass, the one with the shortest predicted whole time is raced.** If none passes, the side is not raced, and the page says so once the cause has been read.
+
+**Two limits of this:**
+
+- Packing, target and length are all chosen on the same 800 items, the 400 among them, so a loss there flatters a little. Only the 821 test items take no part in any choice.
+- Each side's settings are chosen on one machine, and its best ones may differ on another. In the race all sides run on the same machines.
 
 ## The race
 
 - **Six boxes,** a fixed number, all published, with no early stop. Three sides have six orders, and each order runs once, so of any two sides each goes first on three boxes. Each box has its own seed, the same for all sides.
-- **The clock** starts at the install command and stops at the closed adapter file. Each side has an empty environment, empty caches and its own download. Install, download, conversion, loading, kernel tuning, training and saving are inside. Scoring is outside. **The time from the end of the installation is printed as well,** since Axolotl also offers a ready image for rented cards.
+- **The clock** starts at the install command and stops at the closed adapter file, or at the closed merged checkpoint where that is the trained model. Each side has an empty environment, empty caches and its own download. Install, download, conversion, loading, kernel tuning, training and saving are inside. Scoring is outside. **The time from the end of the installation is printed as well,** since Axolotl also offers a ready image for rented cards.
 - **A run reaches the level** if its adapter is at or under the target on the development items and answers at least 5 points more of the 821 test items right than the untrained model does on the same raw prompt.
 - **The 821 test items are not untouched:** the full pass has read them once by then. No setting, target or length of this plan is chosen from them, and each adapter answers them once.
 - **An adapter is scored on the base it was trained on.** The common program of the full pass answers if a side's base weights are its own, byte for byte. Otherwise the side's own library answers with the same decoder settings, and the page says which.
@@ -68,7 +83,7 @@ It runs once, before the race, and everything it decides is frozen in an amendme
 
 ## When something goes wrong
 
-Fixed here, before any time is seen. **A box counts as a start from the first test of our own code on its card,** and from then on its result is kept and published, a void one too. **No box is taken again because it was slow or its result was bad.** The network (1 Gbit/s or more), the memory and the free disk are checked before that point; if the network slows down later, the time stands.
+Fixed here, before any time is seen. **A box counts as a start from the first test of our own code on its card,** and from then on its result is kept and published, a void one too. **No box is taken again because it was slow or its result was bad.** Before that point the box has to show a network of 1 Gbit/s, 100 GB of usable memory and 300 GB of free disk; if the network slows down later, the time stands.
 
 **Every stop's log is published, and an independent reader names its cause, not we,** before the times of that box are opened. "Our kit" means the programs of this plan. It never means the e4b library.
 
@@ -76,7 +91,8 @@ Fixed here, before any time is seen. **A box counts as a start from the first te
 |---|---|
 | the box is refused or lost before that point | no start; another box, same order and seed |
 | the machine itself fails later (card or disk fault, box lost), even after a side has finished | the whole box is void; that order and seed are repeated once |
-| the model or a package does not arrive, after the tool's own retries | as a machine fault; the retries are inside the clock |
+| the network fails or a public server is down, after the tool's own retries | as a machine fault; the retries are inside the clock |
+| a package version is missing, gated or in conflict with another | the library's own instructions: a miss |
 | a side does not install, load or make its first update | **our set-up failing, not its result,** until the reader has named the cause. Our kit: the box is void and repeated once. The library or its own instructions: a miss |
 | a library crashes or runs out of memory later, e4b as well | a miss, with the time it really spent |
 | a side reaches our time limit | not a miss, but no time either: its run stands as incomplete and is not repeated |
@@ -84,7 +100,7 @@ Fixed here, before any time is seen. **A box counts as a start from the first te
 
 - **A miss stays a miss.** It is not run again, and no time is made up for it. Each side is judged for itself, also if two fail on one box.
 - **A repeat that is void too is not repeated.** That box is then missing.
-- **The time limit is set for each side,** at no less than twice what the development box predicts for it, since the same step took up to 1.86 times as long on another box.
+- **The time limit is set for each side,** at no less than twice what its development box predicts for it, scaled to the slowest of the three boxes by e4b's documented start, since the same step took up to 1.86 times as long on another box.
 
 ## Reading
 
@@ -114,7 +130,7 @@ Both answers stand in one sentence, the faster tool is named first, and a loss o
 
 | what came out | what the page says |
 |---|---|
-| a side is faster | "From a clean machine to the level, X took N% less time than Y on an RTX 5090." |
+| a side is faster | "From a clean machine to a held-out loss of L on tool calls, X took N% less time than Y on six RTX 5090 boxes (97.5% interval A to B; training alone: ratio R)." |
 | undecided | "Neither side was faster," with the interval |
 | a miss or a missing box in the pair | how many of six runs reached the level, and no word on speed |
 
@@ -128,7 +144,7 @@ Much of a gain on the raw prompt may be the answer's form. On another model the 
 
 ## Predictions
 
-- **W1:** all three sides install, load and train on the development box, Axolotl not with its documented start but with a change.
+- **W1:** all three sides install, load and train on their development boxes, Axolotl not with its documented start but with a change.
 - **W2:** 1,000 examples are enough for each side.
 - **W3:** with that length, more than half of each side's time passes before its first update.
 - **W4:** all 18 runs reach the level.
@@ -140,5 +156,5 @@ Our earlier rows against Axolotl are of old releases, and W5 is not taken from t
 
 - The full pass has been read, and its times show that the limits of a box fit.
 - The three releases are pinned, with e4b's at 0.61.0 or later.
-- The time limits are set by the rule above and paid for in full.
+- **The race fits into a box.** A box may run for six hours at most. The three time limits, the checks, the downloads and the scoring have to fit into that together and be paid for in full. If they don't, the race is not registered as it is written here.
 - The kit exists, has run from end to end on a CPU with small models, and has a separate review. Not written yet: the trials, the race and its reader, Axolotl's side of all of it, and the one command.
