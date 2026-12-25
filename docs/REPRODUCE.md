@@ -14,12 +14,12 @@ refuses anything else before it times or scores anything. A row uses its harness
 beside it, so you can see what moved, and the losses stand with the wins. A row that no lane registered reads "not read
 today". A row registered but not yet read when 0.58.1 shipped reads "not read at 0.58.1" and names its registration; it
 is filled in the next release. No older number fills either. Every training comparison with another framework on this
-page ran in a training loop of ours, not under that framework's own trainer.
+page ran in a training loop of ours, not under that framework's own trainer, except the reading of 2026-12-24.
 
 | Piece | Against | At 0.58.0 | Before (claim, release) |
 |---|---|---|---|
 | grouped-nf4-gemm's decode GEMV, op level (M = 1, 2, 4, 8, 16 on Mixtral-8x7B, Qwen3-30B-A3B and OLMoE expert projections) | bitsandbytes 0.50.2 `matmul_4bit` | bitsandbytes faster at all 30 cells at the op level, eager (ratio 0.30–0.92). Results e4b#2127; registered as e4b#2116. | none: no earlier reading races bitsandbytes |
-| Training, TC1's field recipe (Qwen3-30B-A3B, seq 2048, micro-batch 2 x accum 4) | Unsloth 2026.10.8 | not read at 0.58.0 or at 0.58.1, so no ratio is quoted. At 0.58.0 both Unsloth draws failed TC1's standing engagement check (it counts torch-level grouped_mm calls, which read 0 under Unsloth 2026.10.8): results e4b#2125; registered as e4b#2121. At 0.58.1 (read 2026-12-24) both Unsloth draws were void on the card-clock floor: results e4b#2345; registered as e4b#2130. | Unsloth spends **1.953x** e4b's GPU time per step; 2.803x wall-clock on an EPYC 7713 (`e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.field-device-ratio.am81`, e4b 0.49.0 vs Unsloth 2026.9.14). Both libraries ran in one training loop of ours, not under the Trainer, so Unsloth was not at its full defaults |
+| Training, TC1's field recipe (Qwen3-30B-A3B, seq 2048, micro-batch 2 x accum 4) | Unsloth 2026.10.8 | not read at 0.58.0 or at 0.58.1, so no ratio is quoted. At 0.58.0 both Unsloth draws failed TC1's standing engagement check (it counts torch-level grouped_mm calls, which read 0 under Unsloth 2026.10.8): results e4b#2125; registered as e4b#2121. At 0.58.1 (read 2026-12-24) both Unsloth draws were void on the card-clock floor: results e4b#2345; registered as e4b#2130. | Unsloth spends **1.953x** e4b's GPU time per step; 2.803x wall-clock on an EPYC 7713 (`e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.field-device-ratio.am81`, superseded, e4b 0.49.0 vs Unsloth 2026.9.14). Both libraries ran in one training loop of ours, not under the Trainer, so Unsloth was not at its full defaults. The row to quote now is of 2026-12-24, with Unsloth faster (`e4b.train.h2h.unsloth.qwen3.5090.2026-12-24.field-own-loops`) |
 | Training, packed 4,096-token rows | Unsloth 2026.9.14 | not read today (no lane registered it) | Unsloth 2026.9.14 spent **1.161x** e4b's GPU time per step (2026-10-08); e4b's peak is 1.04 GB above Unsloth's (`e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.packed-4k-device-ratio.am81`, `e4b.train.memory.packed-4k-position-defaults.5090.2026-10-07`, e4b 0.49.0). Both libraries ran in one training loop of ours, not under the Trainer |
 | Training on a 24 GiB RTX 4090, TC1's field recipe | Unsloth, on the same card | not read today (its lane didn't register it) | **Unsloth fit resident and e4b as shipped did not:** Unsloth 24.219 GB peak at 10.032 s/step (`e4b.train.frontier.qwen3.4090-24gb.2026-10-02.unsloth-resident`, Unsloth 2026.9.14); e4b now fits with three opt-in levers, 586 MiB to spare, with no speed claimed (`e4b.train.4090-fit.field.4090.2026-10-24`, 0.58.0) |
 | Serving Qwen3-30B-A3B, decode rate at 1 and 16 requests (e4b's int4 stack) | vLLM | **vLLM ahead:** vLLM 0.32.0 / e4b 0.58.0 int4 **1.038** at 1 request and **1.203** at 16, both on one RTX 5090 (power limit 470 W; vLLM 0.30.0 on the same box: 1.031 / 1.187). Measured on a different box from the earlier figure, so the difference is not read as an e4b gain. Results e4b#2126; registered as e4b#2119. | **vLLM is ahead:** vLLM/e4b **1.087** at one request, **1.396** at sixteen (`e4b.serve.h2h.vllm-0.30.0.p58.qwen3.b1.5090.2026-09-22` and `.b16`, e4b 0.37.0 vs vLLM 0.30.0) |
@@ -108,11 +108,12 @@ defaults are not the run's settings. The controller reads a Hugging Face token f
 - **Hardware and cost:** one RTX 5090 and TC1's registered pre-flight floor: at least 320 GB disk, 98 GB host RAM and
   40 MB/s ([`TC1-PREREG.md`](../bench/tc1/TC1-PREREG.md), "Budget and stop rules"). The boxes had 251-504 GB RAM. $1.96
   (`tc1-5090-136`) and $1.34 (`tc1-5090-135`).
-- **The other recipe:** at TC1's field recipe (seq 2048, micro-batch 2 × accum 4) the device ratio read 1.953 (medians
-  of two draws; `e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.field-device-ratio.am81`), and a September primary pair on an
-  older stack read 1.413 (a median of steps 11..60; `e4b.train.h2h.unsloth.qwen3.5090.2026-09-05`). Name the recipe when
-  you quote one. Both libraries ran in one training loop of ours, not under the Trainer, so at the field recipe Unsloth was not
-  at its full defaults ([STATUS](STATUS.md)).
+- **The other recipe:** at TC1's field recipe (seq 2048, micro-batch 2 × accum 4) Unsloth 2026.12.16 is faster. On 2026-12-24,
+  on torch 2.14.1, e4b (`6923073f`) took 2.84× the GPU time per step of Unsloth 2026.12.16 (`551bc0af`) and 1.22× its
+  wall-clock time (medians of two draws, each library in its own training loop;
+  `e4b.train.h2h.unsloth.qwen3.5090.2026-12-24.field-own-loops`). Its run is the TC1 harness with
+  `TC1_FAMILIES=qwen3pos85`, from the launch commit named on the [results
+  page](../bench/h2h-2026-10-02/tc1/RESULTS-tc1-pos85.md). Name the recipe when you quote one.
 
 ### 3. Mixtral-8x7B against Unsloth: which stack decides it
 
