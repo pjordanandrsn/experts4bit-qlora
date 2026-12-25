@@ -1042,6 +1042,10 @@ def enable_fast_train(model, verbose: bool = False, dgrad: bool = False, absmax_
     from .rmsnorm_train import enable_fused_rmsnorm_train, fused_rmsnorm_explicit, fused_rmsnorm_requested
     if patched and fused_rmsnorm_requested():
         enable_fused_rmsnorm_train(model, verbose=verbose, strict=fused_rmsnorm_explicit())
+    # On by default since P129: each eligible attention module's q/k/v as one fused NF4 + LoRA projection
+    # (engines/train_qkv_fuse.py). E4B_TRAIN_FUSE_QKV=0 runs the three projections, op for op as before. It replaces attention's
+    # forward, so it runs before the next step wraps that forward in a checkpoint: afterwards it would drop the wrapper.
+    _maybe_fuse_train_qkv(model, patched, verbose)
     # Opt-in (E4B_MOE_KEEP_LAYERS=all|n): checkpoint only attention in the last n decoder layers, keeping their MoE activations
     # instead of recomputing the fused MoE forward in backward (engines/moe_keep.py). Pair with NF4_QLORA_COMPACT_DELTA=1.
     from .moe_keep import keep_moe_activations, moe_keep_layers_requested
@@ -1064,9 +1068,6 @@ def enable_fast_train(model, verbose: bool = False, dgrad: bool = False, absmax_
                                enable_checkpoint_offload)
     if patched and checkpoint_offload_requested():
         enable_checkpoint_offload(model, verbose=verbose, explicit=checkpoint_offload_explicit(), mode=checkpoint_offload_mode())
-    # On by default since P129: each eligible attention module's q/k/v as one fused NF4 + LoRA projection
-    # (engines/train_qkv_fuse.py). E4B_TRAIN_FUSE_QKV=0 runs the three projections, op for op as before.
-    _maybe_fuse_train_qkv(model, patched, verbose)
     # On by default since TC1 amendment 56 (E4B_ABSMAX_DQ=0 turns it off): the frozen expert absmax double-quantized.
     FAST_TRAIN_STATS["absmax_dq"] = _default_absmax_dq(model, absmax_dq, patched, verbose)
     return patched
@@ -1151,5 +1152,8 @@ def disable_fast_train(model) -> int:
         from .ckpt_offload import disable_checkpoint_offload
         disable_checkpoint_offload(model)                # ... and the host-memory checkpoint inputs
         from .train_qkv_fuse import disable_train_fuse_qkv
-        disable_train_fuse_qkv(model)                    # ... and the fused q/k/v projection (its bases stay views of the fused bytes)
+        disable_train_fuse_qkv(model)                    # ... and the fused q/k/v projection (its bases stay views of the fused bytes),
+        #                                                  after release_moe_activations, whose wrapper sat on the fused forward
+        from .rmsnorm_train import disable_fused_rmsnorm_train
+        disable_fused_rmsnorm_train(model)               # ... and the fused norms
     return n
