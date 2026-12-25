@@ -119,6 +119,7 @@ from typing import Dict, Optional
 
 import torch
 
+from .expert_count import refuse_adapter_count
 from .trained_extra import EXTRA_KEY, find_extra
 from .util import log
 
@@ -388,6 +389,8 @@ class Engine:
             prefetch=cfg.prefetch and cfg.offload,
             quant_type=cfg.quant_type,
         )
+        for name, sd in files.items():
+            refuse_adapter_count(model, sd, f"adapter {name!r}")
         if not cfg.offload:
             model.to(cfg.device)  # under offload a blanket .to() would undo the CPU homes
 

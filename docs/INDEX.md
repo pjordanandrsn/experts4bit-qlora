@@ -1,6 +1,6 @@
 # Docs index — what each document is, and whether it is current
 
-58 documents accumulated over two months of measured campaigns (the count is
+59 documents accumulated over two months of measured campaigns (the count is
 the number of distinct documents this index links, held by `tests/test_docs_index_count.py`).
 This index says what each one is *for*, whether it is still the thing to
 read, and whether it is OpenTimestamps-anchored (**anchored** documents
@@ -55,6 +55,7 @@ Start here: [`STATUS.md`](STATUS.md) (one page, current) →
 | [`METHODOLOGY.md`](METHODOLOGY.md) | hosts, protocols, every measurement's provenance; §13 serving parity, §13.1 the routing-flip floor |
 | [`SERVING-PARITY.md`](SERVING-PARITY.md) | per-family parity of paged decode against the model's own attention |
 | [`SERVING-THROUGHPUT.md`](SERVING-THROUGHPUT.md) | per-family decode throughput (B=1, B=16) under the Qwen3-30B campaign's protocol; refused arms = the build-out list; receipt in `bench/hybrid-g9/throughput-20260904/` |
+| [`HALF-SIZE-MOE.md`](HALF-SIZE-MOE.md) | training a published model cut to half its experts: what it is, memory, score, and which adapters fit it |
 | [`STORAGE-MODES.md`](STORAGE-MODES.md) | the nf4/fp4/int8/fp8/bf16/fp16 support matrix and what each promises |
 | [`ADAPTER_PORTABILITY.md`](ADAPTER_PORTABILITY.md) | which train-to-serve adapter combinations on the paged server are exact by construction, bounded-loss (gated) or refused, read from code (no measured numbers) |
 | [`RESIDENCY-ENGINES.md`](RESIDENCY-ENGINES.md) | the residency engines, hot-set selection, host-regime laws |
