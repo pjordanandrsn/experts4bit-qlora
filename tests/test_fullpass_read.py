@@ -62,6 +62,11 @@ def gate_record(n=R.GATED_TENSORS, tolerance=R.GATE, commit=None, control=True, 
     return R.grad_gate.compare(one, new, tolerance, control=again if control else None)
 
 
+def against_plain():
+    return {"verdict": "PASS", "why": [], "training": True, "modules": 241, "calls": 529, "switched_off": 48, "still_replaced": 0, "positions_lost": 0, "fused_calls": {"rotary": 384, "q/k/v": 384, "norms": 1540},
+            "worst_output": {"relative": 0.0062}, "worst_passed_down": {"relative": 0.0073}, "worst_joint": {"relative": 0.0021}}
+
+
 class Box:
     """A box's folder. ``change`` edits one file of it."""
 
@@ -77,7 +82,7 @@ class Box:
         for side in SIDES:
             self.put(f"train-{side}", trained(side, other_steps=1000.0 if side == "e4b" else 800.0))
             self.put(f"files-{side}", {"holds": True, "share": 1.0})
-            self.put(f"gradients-{side}", {"holds": True, "steps": 3, "wrong": [], "against_plain": {"worst_output": {"relative": 0.0062}, "worst_passed_down": {"relative": 0.0073}} if side == "e4b" else None})
+            self.put(f"gradients-{side}", {"framework": side, "start_sha_as_bf16": "s" * 64, "holds": True, "steps": 3, "wrong": [], "against_plain": against_plain() if side == "e4b" else None})
             for size in (32, 8):
                 self.put(f"{side}-calibration-{size}", self.one("calibration", side, (), first=32, batch=size))
             self.put(f"{side}-held", self.one("held", side, wrong[side]))
@@ -193,8 +198,8 @@ BREAKS = {
     "a step without a loss": ("train-unsloth", lambda d: d["losses"].pop(), "losses"),
     "a loss that is no number": ("train-unsloth", lambda d: d.update(losses_finite=False), "finite"),
     "another optimizer": ("train-e4b", lambda d: d.update(other_optimizer_steps=1), "optimizer"),
-    "other start values": ("train-e4b", lambda d: d.update(start_sha_as_bf16="t" * 64), "start"),
-    "start values unread": ("train-e4b", lambda d: d.update(start_sha_as_bf16=None), "start"),
+    "other start values": (("train-e4b", "gradients-e4b"), lambda d: d.update(start_sha_as_bf16="t" * 64), "start"),
+    "start values unread": (("train-e4b", "gradients-e4b"), lambda d: d.update(start_sha_as_bf16=None), "start"),
     "a start left incomplete": ("train-e4b", lambda d: d["matched_start"].update(complete=False), "start"),
     "a start with a B": ("train-e4b", lambda d: d["matched_start"].update(b_nonzero=["x"]), "start"),
     "e4b in another precision": ("train-e4b", lambda d: [rec(d, w, "experts", {P.FP32: 192}) for w in d["adapter_precision"]], "default"),
@@ -245,8 +250,9 @@ BREAKS = {
 
 @pytest.mark.parametrize("what", BREAKS)
 def test_one_broken_rule_of_a_run_leaves_no_reading(box, what):
-    name, edit, word = BREAKS[what]
-    box.gone(name) if edit is None else box.change(name, edit)
+    names, edit, word = BREAKS[what]
+    for name in (names,) if isinstance(names, str) else names:
+        box.gone(name) if edit is None else box.change(name, edit)
     got = box.read()
     assert got["verdict"] == "NOT_READ" and len(got["why"]) == 1 and word in got["why"][0], got["why"]
     assert got["time"] is None and got["quality"] is None and got["sentence"] is None and set(got["predictions"].values()) == {"untested"}
@@ -430,13 +436,41 @@ def test_no_time_is_read_when_the_fast_path_was_not_held_against_the_plain_loop(
     assert got["verdict"] == "NOT_READ" and len(got["why"]) == 1 and got["why"][0].startswith("e4b: its gradients against its plain loop: ") and why in got["why"][0], got["why"]
 
 
-@pytest.mark.parametrize("key", ["worst_output", "worst_passed_down"])
-@pytest.mark.parametrize("gap", [None, 0.031, float("nan"), "0.01", True])
+GAPS = {"worst_output": "output", "worst_passed_down": "gradient that one passed down", "worst_joint": "what the ones above passed down"}
+
+
+@pytest.mark.parametrize("key", GAPS)
+@pytest.mark.parametrize("gap", [None, 0.031, -0.01, float("nan"), "0.01", True])
 def test_no_time_is_read_when_what_a_module_gave_back_is_too_far_or_unread(box, key, gap):
     """Whatever the check's own verdict says."""
     box.change("gradients-e4b", lambda d: d["against_plain"][key].update(relative=gap))
     got = box.read()
-    assert got["verdict"] == "NOT_READ" and got["why"] == ["e4b: its gradients against its plain loop: a module's output or the gradient it passed down is unread or too far away"]
+    [why] = got["why"]
+    assert got["verdict"] == "NOT_READ" and why.startswith("e4b: its gradients against its plain loop: the worst ") and GAPS[key] in why and why.endswith("is unread or too far away")
+
+
+def test_a_gap_of_nothing_at_all_is_a_reading(box):
+    for key in GAPS:
+        box.change("gradients-e4b", lambda d: d["against_plain"][key].update(relative=0.0))
+    got = box.read()
+    assert got["why"] == [] and "passed down to the layers below 0.0000" in got["gradients"]
+
+
+@pytest.mark.parametrize("change", [dict(verdict="DIFFER"), dict(verdict="VOID"), dict(why=["the output of 3.self_attn is 0.2 away"]), dict(training=False), dict(modules=240), dict(calls=528), dict(switched_off=47), dict(still_replaced=1), dict(positions_lost=2),
+                                    dict(fused_calls={"rotary": 384, "q/k/v": 0, "norms": 1540}), dict(fused_calls={"rotary": 384, "norms": 1540}), dict(fused_calls=None)])
+def test_a_check_that_says_it_holds_and_shows_something_else_is_not_believed(box, change):
+    box.change("gradients-e4b", lambda d: d["against_plain"].update(change))
+    got, [key] = box.read(), change
+    assert got["verdict"] == "NOT_READ" and all(w.startswith("e4b: its gradients against its plain loop: ") for w in got["why"]) and len(got["why"]) == (3 if change == {"fused_calls": None} else 1), got["why"]
+    assert (key if key != "fused_calls" else "e4b's fused ") in got["why"][0]
+
+
+@pytest.mark.parametrize("side", SIDES)
+@pytest.mark.parametrize("change", [dict(framework="another"), dict(start_sha_as_bf16="t" * 64), dict(start_sha_as_bf16=None)])
+def test_a_check_of_another_side_or_from_other_values_is_not_this_runs(box, side, change):
+    box.change(f"gradients-{side}", lambda d: d.update(change))
+    got = box.read()
+    assert got["verdict"] == "NOT_READ" and len(got["why"]) == 1 and "the check of its first gradients is another side's, or did not start from the values" in got["why"][0]
 
 
 def test_e4bs_commit_is_this_plans_own_and_amendment_85_keeps_its(monkeypatch, tmp_path):
@@ -488,6 +522,7 @@ def test_one_refusal_does_not_hide_another(box):
     box.gone("untrained-untrained_also")
     assert len(box.read()["why"]) == 2
     box.change("train-unsloth", lambda d: d.update(start_sha_as_bf16="t" * 64, steps=374))
+    box.change("gradients-unsloth", lambda d: d.update(start_sha_as_bf16="t" * 64))
     assert len(box.read()["why"]) == 2 and any("start" in w for w in box.read()["why"])
 
 

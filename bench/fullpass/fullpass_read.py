@@ -37,6 +37,7 @@ NAME = {"e4b": "e4b", "unsloth": "Unsloth"}
 GAP = 0.05                                                 # of the slower side's time
 LOADER_SECONDS = 600
 GATED_TENSORS = 48 * (4 + 4 * 2)                           # as e4b holds them: a layer's experts in four stacks, and an A and a B for each attention projection
+WHOLE = {"verdict": "PASS", "why": [], "training": True, "modules": 48 * 5 + 1, "calls": 48 * (2 * 4 + 3) + 1, "switched_off": 48, "still_replaced": 0, "positions_lost": 0}          # attention and experts in 4 micro-batches; a layer's router and two norms, and the last norm, in one
 ADAPTER_SLOTS = 48 * (2 * 128 + 4)                         # the adapted weights: a layer's experts (two each) and its attention
 FIRST_LOSS = 0.25                                          # of the larger loss, in steps 1 and 2: the learning rate of step 1 is zero, so both show the untrained model
 BASE_WEIGHTS = 48 * (2 * 128 + 4 + 1 + 4) + 3               # a layer's experts (two each), attention, router and norms; then embedding, head and last norm
@@ -185,15 +186,14 @@ def run_why(d, side, r, doc_steps):
     first = P._as_dict(_json(d, f"gradients-{side}"))
     if (first.get("holds"), first.get("steps"), first.get("wrong")) != (True, GRADIENT_STEPS, []):
         why.append(f"the check of its first gradients failed or is unread: {(first.get('wrong') or ['nothing named'])[0]}")
+    elif first.get("framework") != side or first.get("start_sha_as_bf16") != r.get("start_sha_as_bf16"):
+        why.append("the check of its first gradients is another side's, or did not start from the values that the training started from")
     if side == "e4b":
         record, did = _json(d, "grad_gate-e4b"), P._as_dict(r.get("first_step"))
         _, off = grad_gate.speed_reading("TIME", record, arm="fused", commits={k: P.SOURCE[k][1] for k in GATED}, base=did.get("base"), batch_sha256=did.get("batch"), objective=did.get("objective"))
         if not off and ({k: P._as_dict(record["tolerance"]).get(k) for k in GATE} != GATE or record["control"] is None or record["expected"] != GATED_TENSORS):
             off = ["another bound, no second reading of the plain loop, or not every adapter"]
-        gaps = [P._num(v) for v in module_gaps(first)]
-        if not all(g is not None and g <= GATE["relative"] for g in gaps):
-            off = [*off, "a module's output or the gradient it passed down is unread or too far away"]
-        why += [f"its gradients against its plain loop: {w}" for w in off]
+        why += [f"its gradients against its plain loop: {w}" for w in [*off, *held_why(P._as_dict(first.get("against_plain")))]]
     if P._as_dict(_json(d, f"files-{side}")).get("holds") is not True:
         why.append("its files were not all in memory at the start, or that is unread")
     if seconds(r) is None:
@@ -361,19 +361,30 @@ def state_words(r):
             ("forwards done again", str(P._as_dict(r.get("given")).get("again")))]
 
 
-def module_gaps(first):
-    """The worst gap of a module's output and of the gradient it passed down, from the check's own receipt."""
-    held = P._as_dict(first.get("against_plain"))
-    return [P._as_dict(held.get(k)).get("relative") for k in ("worst_output", "worst_passed_down")]
+GAPS = {"worst_output": "output of a module", "worst_passed_down": "gradient that one passed down to the layers below", "worst_joint": "difference between what a module's output was given and what the ones above passed down"}
+
+
+def gap(held, key):
+    return P._num(P._as_dict(held.get(key)).get("relative"), positive=False)
+
+
+def held_why(held):
+    """Why the check's own receipt does not show e4b's fast path held against its plain loop, whole."""
+    off = [f"{k} is {held.get(k)!r}" for k, v in WHOLE.items() if held.get(k) != v]
+    off += [f"the worst {what} is unread or too far away" for k, what in GAPS.items() if (g := gap(held, k)) is None or not 0 <= g <= GATE["relative"]]
+    fused = P._as_dict(held.get("fused_calls"))
+    off += [f"e4b's fused {k} did not run in it, or that is unread" for k in ("rotary", "q/k/v", "norms") if type(fused.get(k)) is not int or fused[k] <= 0]
+    return off if held else ["no receipt of its modules"]
 
 
 def gradient_words(record, first):
     """What the gradient check read, and what it did not test."""
-    worst, slices, (out, down) = P._as_dict(record.get("worst")).get("relative"), P._as_dict(record.get("slices")), module_gaps(first)
-    return (f"e4b's first step was held against its own plain loop, one module at a time: the worst gradient, of one expert's or one attention module's adapter, was {worst or 0:.4f} of its size away, "
-            f"the worst output of a module {out:.4f}, and the worst gradient that one passed down to the layers below {down:.4f}. "
-            f"{slices.get('not_exercised'):,} of the {slices.get('compared'):,} expert adapters got no token in that step and were not tested. "
-            "Unsloth's gradients were checked to be there, finite and not all zero, and not compared with anything.")
+    held, slices = P._as_dict(first.get("against_plain")), P._as_dict(record.get("slices"))
+    worst, untested, whole = P._num(P._as_dict(record.get("worst")).get("relative"), positive=False) or 0, *(slices.get(k) for k in ("not_exercised", "compared"))
+    return (f"e4b's first step was held against its own plain loop, one module at a time: the worst gradient, of one expert's or one attention module's adapter, was {worst:.4f} of its size away; "
+            + "; ".join(f"the worst {what} {gap(held, k):.4f}" for k, what in GAPS.items())
+            + (f". {untested:,} of the {whole:,} adapter matrices of single experts got no token in that step and were not tested. " if type(untested) is int and type(whole) is int else ". How many experts got no token in that step is unread. ")
+            + "Unsloth's gradients were checked to be there, finite and not all zero, and not compared with anything.")
 
 
 def answers(d, side):

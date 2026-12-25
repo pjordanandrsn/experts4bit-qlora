@@ -377,19 +377,28 @@ def ready(A, a, model_of, clock):
 
 def apart(new, ref):
     """||new - ref|| / ||ref||, where a missing gradient counts as zero."""
-    new, ref = (0.0 if t is None else t.detach().cpu().double() for t in (new, ref))
+    new, ref = (0.0 if t is None else t if isinstance(t, float) else t.detach().cpu().double() for t in (new, ref))
     gap, size = (float(abs(v) if isinstance(v, float) else v.norm()) for v in (new - ref, ref))
     return gap / size if size else math.inf if gap else 0.0
+
+
+def lost(new, ref):
+    """The positions that are exactly zero in one of the two and not in the other. One of thousands would not move ``apart``. A value a millionth of
+    the largest position's size does not count: it can vanish in rounding."""
+    if new is None or ref is None:
+        return 0                                               # ``apart`` names a gradient that is missing whole
+    n, r = (t.detach().cpu().float().reshape(-1, t.shape[-1]).norm(dim=1) for t in (new, ref))
+    return int((((n == 0) & (r > 1e-6 * r.max())) | ((r == 0) & (n > 1e-6 * n.max()))).sum())
 
 
 class Tape:
     """What each module was given in the timed path's own step, what it gave back, that output's gradient, and the gradient it passed down through
     its inputs. ``replay`` runs each one alone on the same input and output gradient, whatever path it takes by then: no rounding of an earlier
-    layer comes with it. Because the output gradients are the timed path's own, a module that passes down a wrong one shows in ``inputs`` alone.
-    ``once``: modules that are taken in the first micro-batch only."""
+    layer comes with it. Because the output gradients are the timed path's own, a module that passes down a wrong one shows in ``inputs`` alone,
+    and what goes wrong between two modules shows in ``joints`` alone. ``once``: modules that are taken in the first micro-batch only."""
     def __init__(self, torch, modules, once, device):
         self.torch, self.modules, self.device, self.once = torch, [*modules, *once], device, {n for n, _ in once}
-        self.calls, self.recording, self.owed, self.open, self.outputs, self.inputs = [], False, {}, {}, [], []
+        self.calls, self.recording, self.owed, self.open, self.outputs, self.inputs, self.gone = [], False, {}, {}, [], [], []
 
     def _moved(self, tree, device):
         def one(t):
@@ -404,6 +413,10 @@ class Tape:
         finally:
             self.recording = False
 
+    def _live(self, tree):
+        """The tensors of what a module takes or gives back that carry a gradient. A router gives back its logits too, which only an auxiliary loss reads."""
+        return [t for t in self.torch.utils._pytree.tree_leaves(tree) if isinstance(t, self.torch.Tensor) and t.requires_grad]
+
     def _take(self, name):
         """The one run of a checkpointed layer that its backward goes through. e4b's own checkpoint runs the forward without gradients and again in
         the backward, and that second run counts. Another checkpoint's second run only restores what the first one had."""
@@ -417,28 +430,34 @@ class Tape:
 
     @contextlib.contextmanager
     def hooks(self):
+        tree_map = self.torch.utils._pytree.tree_map
+
+        def tapped(tree, into):
+            """The same tensors, each through a view of its own whose gradient goes ``into`` the list. So what is read of an input is this module's share and
+            not the residual's too, and of an output what came from outside: a router's logits are also a step on the way to its weights."""
+            def tap(t):
+                if not isinstance(t, self.torch.Tensor) or not t.requires_grad:
+                    return t
+                i, t = len(into), t.view_as(t)
+                into.append(None)
+                t.register_hook(lambda g: into.__setitem__(i, g.detach().to("cpu", copy=True)))
+                return t
+            return tree_map(tap, tree)
+
         def before(name, mod, args, kwargs):
             if not self._take(name):
                 return None
-            passed = self.open[name] = []
-
-            def tap(t):                                        # a view of its own, so that what is read is this module's gradient and not the residual's too
-                if not isinstance(t, self.torch.Tensor) or not t.requires_grad:
-                    return t
-                i, t = len(passed), t.view_as(t)
-                passed.append(None)
-                t.register_hook(lambda g: passed.__setitem__(i, g.detach().to("cpu", copy=True)))
-                return t
-            return self.torch.utils._pytree.tree_map(tap, (args, kwargs))
+            self.open[name] = []
+            return tapped((args, kwargs), self.open[name])
 
         def after(name, mod, args, kwargs, out):
-            out, passed = out if isinstance(out, self.torch.Tensor) else out[0], self.open.pop(name, None)
-            if passed is None or not out.requires_grad:
-                return
+            outs, passed = self._live(out), self.open.pop(name, None)
+            if passed is None or not outs:
+                return None
             args, kwargs = self._moved((args, kwargs), "cpu")
-            call = {"name": name, "module": mod, "args": args, "kwargs": kwargs, "out": out.detach().to("cpu", copy=True), "grad": None, "passed": passed}
+            call = {"name": name, "module": mod, "args": args, "kwargs": kwargs, "outs": [t.detach().to("cpu", copy=True) for t in outs], "grads": [], "passed": passed}
             self.calls.append(call)
-            out.register_hook(lambda g: call.__setitem__("grad", g.detach().to("cpu", copy=True)))
+            return tapped(out, call["grads"])
         handles = [h for n, m in self.modules for h in (m.register_forward_pre_hook(functools.partial(before, n), with_kwargs=True),
                                                         m.register_forward_hook(functools.partial(after, n), with_kwargs=True))]
         try:
@@ -449,16 +468,38 @@ class Tape:
 
     def replay(self):                                          # deterministic in the backward, or the plain loop would not repeat itself on a card
         from experts4bit_qlora.engines.train_determinism import deterministic_backward
-        self.outputs, self.inputs = [], []
+        self.outputs, self.inputs, self.gone = [], [], []
         for c in self.calls:
             args, kwargs = self._moved((c["args"], c["kwargs"]), self.device)
-            got = c["module"](*args, **kwargs)
-            got = got if isinstance(got, self.torch.Tensor) else got[0]
-            self.outputs.append((apart(c["out"], got), c["name"]))
+            outs = self._live(c["module"](*args, **kwargs))
             with deterministic_backward(True):
-                got.backward(c["grad"].to(self.device))
-            given = [t for t in self.torch.utils._pytree.tree_leaves((args, kwargs)) if isinstance(t, self.torch.Tensor) and t.requires_grad]
-            self.inputs += [(apart(new, t.grad), c["name"]) for new, t in zip(c["passed"], given, strict=True)]
+                self.torch.autograd.backward(*zip(*[(t, g.to(self.device)) for t, g in zip(outs, c["grads"], strict=True) if g is not None], strict=True))
+            for what, into, pairs in (("the output of", self.outputs, zip(c["outs"], outs, strict=True)), ("the gradient passed down by", self.inputs, zip(c["passed"], [t.grad for t in self._live((args, kwargs))], strict=True))):
+                for new, ref in pairs:
+                    into.append((apart(new, ref), c["name"]))
+                    if n := lost(new, ref):
+                        self.gone.append((n, f"{what} {c['name']}"))
+
+    def joints(self, layers):
+        """Between two modules lie a residual sum and, around the layer, the checkpoint. What a module's output was given has to be what the modules
+        above passed down. Read from the first micro-batch, where every module of a layer was taken."""
+        first = {}
+        for c in self.calls:
+            first.setdefault(c["name"], c)
+
+        def given(name):
+            return [g for g in first[name]["grads"] if g is not None][-1].double().flatten()
+
+        def passed(name, i=0):
+            g = first[name]["passed"][i]
+            return 0.0 if g is None else g.double().flatten()
+        found, above = [], passed("norm")
+        for i in reversed(range(layers)):
+            down = {"mlp.experts": above, "self_attn": given(f"{i}.mlp.experts") + passed(f"{i}.post_attention_layernorm"), "mlp.gate": passed(f"{i}.mlp.experts", 1),
+                    "post_attention_layernorm": passed(f"{i}.mlp.experts") + passed(f"{i}.mlp.gate"), "input_layernorm": passed(f"{i}.self_attn")}
+            found += [(apart(given(f"{i}.{n}"), g), f"{i}.{n}") for n, g in down.items()]
+            above = given(f"{i}.self_attn") + passed(f"{i}.input_layernorm")
+        return found
 
 
 def worst(gaps):
@@ -474,27 +515,38 @@ def first_step(A, a, rows, x):
             "objective": f"summed CE over the step's {trained(first)} label tokens, {a.accum} micro-batches of {a.micro_batch}"}
 
 
+EVERY, ONCE = ("self_attn", "mlp.experts"), ("input_layernorm", "post_attention_layernorm", "mlp.gate")               # of each layer: in every micro-batch, and in the first
+
+
+def fused_calls():
+    """How often each part of e4b's fast path ran that is not an expert stack. Its experts count themselves when they are switched off."""
+    from experts4bit_qlora.engines import rmsnorm_train, rope_train, train_qkv_fuse
+    return {"rotary": rope_train.ROPE_TRAIN_STATS["calls"], "q/k/v": train_qkv_fuse.TRAIN_QKV_STATS["calls"], "norms": rmsnorm_train.RMSNORM_TRAIN_STATS["calls"]}
+
+
 def against_plain(A, a, model, rows, x, out, plain, gate):
-    """The timed path's own first step, whole, against e4b's plain loop on the same input and output gradient, one module at a time: each one with
-    adapters, and each norm between them that e4b replaced. Every adapter that is installed counts. Returns what the receipt says of it; the gate's
-    own record goes to ``out``."""
+    """The timed path's own first step, whole, against e4b's plain loop on the same input and output gradient, one module at a time: attention, experts,
+    router and norms. Then the sums between them. Every adapter that is installed counts. Returns what the receipt says of it; the gate's own record
+    goes to ``out``."""
     from experts4bit_qlora.engines.train_determinism import enable_training_determinism
     gate.check_tolerance(GATE)
     model.train()
-    torch = A.torch
-    held = [(f"{i}.{n}", m) for i, layer in enumerate(model.model.layers) for n, m in (("self_attn", layer.self_attn), ("mlp.experts", layer.mlp.experts))]
-    norms = [(n, m) for n, m in replaced_norms(model) if ".self_attn." not in n]                      # an attention module's own norms run inside it
-    tape = Tape(torch, held, norms, A.T.DEV)
+    torch, layers = A.torch, model.model.layers
+    held, once = ([(f"{i}.{n}", layer.get_submodule(n)) for i, layer in enumerate(layers) for n in names] for names in (EVERY, ONCE))
+    once.append(("norm", model.model.norm))
+    tape = Tape(torch, held, once, A.T.DEV)
     inside = {id(p) for _, m in held for p in m.parameters()}
     require(all(id(p) in inside for _, p in gate.installed_adapters(model)), "an adapter outside the modules that are held against the plain loop")
-    same = first_step(A, a, rows, x)
+    same, before = first_step(A, a, rows, x), fused_calls()
     with tape.hooks():                                         # the path as it is timed: the deterministic mode comes on after it, for the plain loop alone
         new = gate.read(model, lambda: one_step(A, a, model, rows, x, 0, tape.forward), arm="fused", **same)
-    due, took = {**{n: int(a.accum) for n, _ in held}, **{n: 1 for n, _ in norms}}, collections.Counter(c["name"] for c in tape.calls)
+    fused = {k: n - before[k] for k, n in fused_calls().items()}
+    due, took = {**{n: int(a.accum) for n, _ in held}, **{n: 1 for n, _ in once}}, collections.Counter(c["name"] for c in tape.calls)
     many = sorted(n for n in due if took[n] > due[n])
     require(not many, f"{len(many)} modules ran more often than once a micro-batch, first {', '.join(many[:3])}")
-    off, cut = plain(model), sorted({n for n in due if took[n] < due[n]} | {c["name"] for c in tape.calls if c["grad"] is None})       # a checkpointed layer whose output gets none is never run with gradients
-    said = {"training": all(m.training for m in model.modules()), "modules": len(held), "norms": len(norms), "calls": len(tape.calls), "switched_off": off}
+    off, cut = plain(model), sorted({n for n in due if took[n] < due[n]} | {c["name"] for c in tape.calls if not any(g is not None for g in c["grads"])})       # a checkpointed layer whose output gets none is never run with gradients
+    own = [n for n, m in held + once if not n.endswith("mlp.experts") and "forward" in vars(m)]                                                                  # the experts are counted by e4b's switch
+    said = {"training": all(m.training for m in model.modules()), "modules": len(due), "calls": len(tape.calls), "switched_off": off, "still_replaced": len(own), "fused_calls": fused}
     if cut:                                                    # nothing to replay with, and no record: the timed path itself lost it
         return {"verdict": "DIFFER", "why": [f"no gradient reaches the output of {len(cut)} modules, first {', '.join(cut[:3])}"], **said}
 
@@ -502,15 +554,22 @@ def against_plain(A, a, model, rows, x, out, plain, gate):
         tape.replay()
         return new["loss"]
     enable_training_determinism()
+    before = fused_calls()
     ref, control = (gate.read(model, again, arm="plain", **same) for _ in range(2))
+    still = [k for k, n in fused_calls().items() if n != before[k]]
     record = gate.compare(ref, new, GATE, control=control)
     gate.write(record, str(Path(out) / "grad_gate-e4b.json"))
     says, why = gate.verdict(record)
-    for key, what, gaps in (("worst_output", "the output of", tape.outputs), ("worst_passed_down", "the gradient passed down by", tape.inputs)):
+    for key, what, gaps in (("worst_output", "the output of", tape.outputs), ("worst_passed_down", "the gradient passed down by", tape.inputs),
+                            ("worst_joint", "what the modules above passed down, against the gradient given to", tape.joints(len(layers)))):
         gap, where = worst(gaps)
         said[key] = {"name": where, "relative": gap if math.isfinite(gap) else None}
         if not gap <= GATE["relative"]:
             why = [*why, f"{what} {where} is {gap:.3g} away"]
+    said["positions_lost"] = sum(n for n, _ in tape.gone)
+    why = [*why, *(f"{n} positions of {what} are zero on one path alone" for n, what in sorted(tape.gone, reverse=True)[:3]), *(f"e4b's fused {k} still ran in the plain loop" for k in still),
+           *([f"{len(own)} modules do not run their class's own forward in the plain loop, first {', '.join(own[:3])}"] if own else []),
+           *(f"e4b's fused {k} never ran in the timed path" for k, n in fused.items() if not n and A.T.DEV == "cuda")]
     return {"verdict": "DIFFER" if why and says == "PASS" else says, "why": why, **said, "worst_gradient": record["worst"], "slices": record["slices"]}
 
 
