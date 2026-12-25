@@ -1,0 +1,886 @@
+{
+ "lane": "CC12",
+ "arms": {
+  "default": {
+   "verdict": "FITS",
+   "peak": {
+    "allocated": 9866889216,
+    "reserved": 11456741376,
+    "requested": 9783999764,
+    "whole_card_at_least": 11801722880
+   },
+   "peak_by_part": {
+    "load": 3765265408,
+    "evaluations": 6225622016,
+    "timed_steps": 9841047040,
+    "worst_steps": 9866889216
+   },
+   "bound_gb_of_the_measured_steps": 11.61,
+   "with_a_desktop": {
+    "needs_at_least": 12601722880,
+    "card": 12344426496,
+    "room": false
+   },
+   "worst": [
+    {
+     "step": 93,
+     "micro_batches": [
+      [
+       18,
+       98
+      ],
+      [
+       11,
+       177
+      ],
+      [
+       25,
+       77
+      ],
+      [
+       17,
+       117
+      ]
+     ],
+     "allocated": 9866889216,
+     "wall_s": 15.654618814121932,
+     "padding": 10.945701357466064
+    },
+    {
+     "step": 8,
+     "micro_batches": [
+      [
+       31,
+       61
+      ],
+      [
+       18,
+       98
+      ],
+      [
+       11,
+       177
+      ],
+      [
+       25,
+       77
+      ]
+     ],
+     "allocated": 9846175232,
+     "wall_s": 15.275794023182243,
+     "padding": 9.405
+    },
+    {
+     "step": 36,
+     "micro_batches": [
+      [
+       10,
+       192
+      ],
+      [
+       31,
+       61
+      ],
+      [
+       18,
+       98
+      ],
+      [
+       11,
+       177
+      ]
+     ],
+     "allocated": 9831385600,
+     "wall_s": 15.527322892099619,
+     "padding": 11.215104166666666
+    },
+    {
+     "step": 64,
+     "micro_batches": [
+      [
+       13,
+       157
+      ],
+      [
+       10,
+       192
+      ],
+      [
+       31,
+       61
+      ],
+      [
+       18,
+       98
+      ]
+     ],
+     "allocated": 9858909696,
+     "wall_s": 15.43135135481134,
+     "padding": 11.215104166666666
+    },
+    {
+     "step": 106,
+     "micro_batches": [
+      [
+       11,
+       184
+      ],
+      [
+       24,
+       85
+      ],
+      [
+       16,
+       125
+      ],
+      [
+       11,
+       186
+      ]
+     ],
+     "allocated": 9485697536,
+     "wall_s": 16.670602315105498,
+     "padding": 11.765069169960475
+    },
+    {
+     "step": 59,
+     "micro_batches": [
+      [
+       35,
+       58
+      ],
+      [
+       18,
+       113
+      ],
+      [
+       11,
+       179
+      ],
+      [
+       32,
+       64
+      ]
+     ],
+     "allocated": 9121859584,
+     "wall_s": 15.710274410434067,
+     "padding": 9.633805418719211
+    },
+    {
+     "step": 78,
+     "micro_batches": [
+      [
+       24,
+       85
+      ],
+      [
+       16,
+       125
+      ],
+      [
+       11,
+       186
+      ],
+      [
+       10,
+       192
+      ]
+     ],
+     "allocated": 9459167232,
+     "wall_s": 16.216722201090306,
+     "padding": 11.1975
+    },
+    {
+     "step": 30,
+     "micro_batches": [
+      [
+       36,
+       56
+      ],
+      [
+       19,
+       104
+      ],
+      [
+       10,
+       192
+      ],
+      [
+       35,
+       58
+      ]
+     ],
+     "allocated": 9093351424,
+     "wall_s": 15.930236231070012,
+     "padding": 9.611453201970443
+    }
+   ],
+   "padding_timed": 12.8296875,
+   "settings": {
+    "SEQ": 192,
+    "TOKEN_BUDGET": 2048,
+    "GRAD_ACCUM": 4,
+    "N_TRAIN": 2000,
+    "R": 8,
+    "ALPHA": 16,
+    "LR": 0.0002
+   },
+   "adapters": {
+    "torch.bfloat16": 321257472
+   },
+   "host_memory": {
+    "MemAvailable_least": 164042493952,
+    "VmHWM": 86620545024,
+    "VmRSS": 86620545024,
+    "RssAnon": 3154284544,
+    "RssFile": 61536436224,
+    "RssShmem": 23119269888,
+    "VmSwap": 0,
+    "SwapUsed": 0,
+    "RssAnon+RssShmem": 25084108800
+   },
+   "seconds": 1097.8,
+   "steps_taken": 42,
+   "token_budget": {
+    "asked": 2048,
+    "settled": 2048
+   },
+   "time": {
+    "step_s_median": 15.730466969078407,
+    "step_s_mean": 15.690415156597737,
+    "step_s_range": [
+     14.9042251072824,
+     16.227798180188984
+    ],
+    "timed_steps": 32,
+    "load_and_setup_s": 104.76460112957284,
+    "eval_s": 138.00941358110867,
+    "run_steps": 1000,
+    "scaled_by": 1.0,
+    "run_rows": 70828,
+    "distinct_rows": 2000,
+    "run_evals": 22,
+    "run_hours": 5.237004593108173,
+    "rows_in_8_h": 109012,
+    "tokens_a_s": 340.0085304789856,
+    "answer_tokens_a_s": 227.09325817307635,
+    "host": {
+     "kind": "host",
+     "t": 846.8685969370417,
+     "wall_s": 502.1646810877137,
+     "throttled_frac": 0.0,
+     "steal_frac": 0.0,
+     "psi_some_frac": 7.332853421757888e-05,
+     "throttled_cpu_s_per_wall_s": 0.0
+    },
+    "clock": {
+     "read": true,
+     "samples": 501,
+     "sm_mhz_median": 2887.0,
+     "mem_mhz_median": 13801.0,
+     "temperature_max": 63.0,
+     "watts_median": 154.09,
+     "reasons_seen": "0x0"
+    }
+   },
+   "time_verdict": "WITHIN_8_H"
+  },
+  "long": {
+   "verdict": "FITS",
+   "peak": {
+    "allocated": 9055848960,
+    "reserved": 11970543616,
+    "requested": 8979387429,
+    "whole_card_at_least": 12315525120
+   },
+   "peak_by_part": {
+    "load": 3765265408,
+    "evaluations": 7093067776,
+    "timed_steps": 9055848960,
+    "worst_steps": 9055760896
+   },
+   "bound_gb_of_the_measured_steps": 10.83,
+   "with_a_desktop": {
+    "needs_at_least": 13115525120,
+    "card": 12344426496,
+    "room": false
+   },
+   "worst": [
+    {
+     "step": 89,
+     "micro_batches": [
+      [
+       10,
+       200
+      ],
+      [
+       7,
+       283
+      ],
+      [
+       6,
+       336
+      ],
+      [
+       5,
+       375
+      ]
+     ],
+     "allocated": 8987610624,
+     "wall_s": 16.014689974021167,
+     "padding": 9.597066666666667
+    },
+    {
+     "step": 17,
+     "micro_batches": [
+      [
+       5,
+       402
+      ],
+      [
+       4,
+       439
+      ],
+      [
+       4,
+       466
+      ],
+      [
+       4,
+       512
+      ]
+     ],
+     "allocated": 8979871232,
+     "wall_s": 15.54874077392742,
+     "padding": 9.917710706150341
+    },
+    {
+     "step": 33,
+     "micro_batches": [
+      [
+       2,
+       965
+      ],
+      [
+       9,
+       208
+      ],
+      [
+       7,
+       286
+      ],
+      [
+       6,
+       322
+      ]
+     ],
+     "allocated": 9055760896,
+     "wall_s": 15.958326896186918,
+     "padding": 10.488742236024844
+    },
+    {
+     "step": 178,
+     "micro_batches": [
+      [
+       11,
+       171
+      ],
+      [
+       8,
+       239
+      ],
+      [
+       7,
+       288
+      ],
+      [
+       5,
+       337
+      ]
+     ],
+     "allocated": 9044821504,
+     "wall_s": 15.621713880915195,
+     "padding": 10.018415178571429
+    },
+    {
+     "step": 90,
+     "micro_batches": [
+      [
+       5,
+       409
+      ],
+      [
+       4,
+       442
+      ],
+      [
+       4,
+       485
+      ],
+      [
+       3,
+       522
+      ]
+     ],
+     "allocated": 9023574016,
+     "wall_s": 15.617404165212065,
+     "padding": 10.42237163814181
+    }
+   ],
+   "padding_timed": 12.620462529274004,
+   "settings": {
+    "SEQ": 1024,
+    "TOKEN_BUDGET": 2048,
+    "GRAD_ACCUM": 4,
+    "N_TRAIN": 3000,
+    "R": 8,
+    "ALPHA": 16,
+    "LR": 0.0002
+   },
+   "adapters": {
+    "torch.bfloat16": 321257472
+   },
+   "host_memory": {
+    "MemAvailable_least": 171457257472,
+    "VmHWM": 87142592512,
+    "VmRSS": 87142592512,
+    "RssAnon": 3693424640,
+    "RssFile": 61536120832,
+    "RssShmem": 23119269888,
+    "VmSwap": 0,
+    "SwapUsed": 0,
+    "RssAnon+RssShmem": 25606471680
+   },
+   "seconds": 1028.5,
+   "steps_taken": 39,
+   "token_budget": {
+    "asked": 2048,
+    "settled": 2048
+   },
+   "time": {
+    "step_s_median": 15.4294970985502,
+    "step_s_mean": 15.389748468340258,
+    "step_s_range": [
+     13.904668420087546,
+     16.573485158849508
+    ],
+    "timed_steps": 32,
+    "load_and_setup_s": 164.46808977983892,
+    "eval_s": 119.46711749676615,
+    "run_steps": 190,
+    "scaled_by": 1.0038684702122391,
+    "run_rows": 3014,
+    "distinct_rows": 3000,
+    "run_evals": 5,
+    "run_hours": 1.0294391777267593,
+    "rows_in_8_h": 25244,
+    "tokens_a_s": 428.0629578548579,
+    "answer_tokens_a_s": 55.893538596135926,
+    "host": {
+     "kind": "host",
+     "t": 831.0585995977744,
+     "wall_s": 492.5623059361242,
+     "throttled_frac": 0.0,
+     "steal_frac": 0.0,
+     "psi_some_frac": 3.241011301029239e-05,
+     "throttled_cpu_s_per_wall_s": 0.0
+    },
+    "clock": {
+     "read": true,
+     "samples": 482,
+     "sm_mhz_median": 2887.0,
+     "mem_mhz_median": 13801.0,
+     "temperature_max": 62.0,
+     "watts_median": 152.33999999999997,
+     "reasons_seen": "0x0"
+    }
+   },
+   "time_verdict": "WITHIN_8_H"
+  },
+  "long_auto": {
+   "verdict": "DOES_NOT_FIT",
+   "how": "backed off to a smaller token budget",
+   "peak": {
+    "allocated": 9493915648,
+    "reserved": 11951669248,
+    "requested": 9416918432,
+    "whole_card_at_least": 12296650752
+   },
+   "peak_by_part": {
+    "load": 3765265408,
+    "evaluations": 7073217024,
+    "timed_steps": 8888872448,
+    "worst_steps": null
+   },
+   "bound_gb_of_the_measured_steps": 12.67,
+   "with_a_desktop": {
+    "needs_at_least": 13096650752,
+    "card": 12344426496,
+    "room": false
+   },
+   "worst": [],
+   "padding_timed": 12.620462529274004,
+   "settings": {
+    "SEQ": 1024,
+    "TOKEN_BUDGET": 2048,
+    "GRAD_ACCUM": 4,
+    "N_TRAIN": 3000,
+    "R": 8,
+    "ALPHA": 16,
+    "LR": 0.0002
+   },
+   "adapters": {
+    "torch.bfloat16": 321257472
+   },
+   "host_memory": {
+    "MemAvailable_least": 169706946560,
+    "VmHWM": 86822645760,
+    "VmRSS": 86331650048,
+    "RssAnon": 3332431872,
+    "RssFile": 61535936512,
+    "RssShmem": 23119269888,
+    "VmSwap": 0,
+    "SwapUsed": 0,
+    "RssAnon+RssShmem": 25313423360
+   },
+   "seconds": 540.6,
+   "steps_taken": 18,
+   "token_budget": {
+    "asked": 2048,
+    "settled": 1024
+   },
+   "ran_out": {
+    "times": 1,
+    "after_steps": 2,
+    "of": 43,
+    "micro_batches": [
+     [
+      3,
+      516
+     ],
+     [
+      3,
+      525
+     ],
+     [
+      3,
+      540
+     ],
+     [
+      3,
+      574
+     ]
+    ],
+    "backed_off_to": [
+     1024
+    ],
+    "message": "CUDA out of memory. Tried to allocate 914.00 MiB. GPU 0 has a total capacity of 11.50 GiB of which 644.38 MiB is free. Including non-PyTorch memory, this process has 10.82 GiB memory in use. Of the allocated memory 8.62 GiB is allocated by PyTorch, and 1.92 GiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True to avoid fragmentation.  See documentation for Memory Management  (https://pytorch.org/docs/stable/notes/cuda.html#environment-variables)"
+   }
+  },
+  "stock": {
+   "verdict": "FITS",
+   "peak": {
+    "allocated": 9873470464,
+    "reserved": 11851005952,
+    "requested": 9775939888,
+    "whole_card_at_least": 12122587136
+   },
+   "peak_by_part": {
+    "load": 3765265408,
+    "evaluations": 6241799680,
+    "timed_steps": 9866876416,
+    "worst_steps": 9873470464
+   },
+   "bound_gb_of_the_measured_steps": 10.11,
+   "with_a_desktop": {
+    "needs_at_least": 12922587136,
+    "card": 12344426496,
+    "room": false
+   },
+   "worst": [
+    {
+     "step": 93,
+     "micro_batches": [
+      [
+       18,
+       98
+      ],
+      [
+       11,
+       177
+      ],
+      [
+       25,
+       77
+      ],
+      [
+       17,
+       117
+      ]
+     ],
+     "allocated": 9183085568,
+     "wall_s": 25.365659272763878,
+     "padding": 10.953117144293614
+    },
+    {
+     "step": 8,
+     "micro_batches": [
+      [
+       31,
+       61
+      ],
+      [
+       18,
+       98
+      ],
+      [
+       11,
+       177
+      ],
+      [
+       25,
+       77
+      ]
+     ],
+     "allocated": 9866187776,
+     "wall_s": 25.066720271017402,
+     "padding": 10.14025974025974
+    },
+    {
+     "step": 36,
+     "micro_batches": [
+      [
+       10,
+       192
+      ],
+      [
+       31,
+       61
+      ],
+      [
+       18,
+       98
+      ],
+      [
+       11,
+       177
+      ]
+     ],
+     "allocated": 9868092928,
+     "wall_s": 25.370610541198403,
+     "padding": 11.2990234375
+    },
+    {
+     "step": 64,
+     "micro_batches": [
+      [
+       13,
+       157
+      ],
+      [
+       10,
+       192
+      ],
+      [
+       31,
+       61
+      ],
+      [
+       18,
+       98
+      ]
+     ],
+     "allocated": 9873470464,
+     "wall_s": 25.040983055718243,
+     "padding": 11.30703125
+    },
+    {
+     "step": 106,
+     "micro_batches": [
+      [
+       11,
+       184
+      ],
+      [
+       24,
+       85
+      ],
+      [
+       16,
+       125
+      ],
+      [
+       11,
+       186
+      ]
+     ],
+     "allocated": 8648717824,
+     "wall_s": 26.53696028329432,
+     "padding": 11.664649209486166
+    },
+    {
+     "step": 59,
+     "micro_batches": [
+      [
+       35,
+       58
+      ],
+      [
+       18,
+       113
+      ],
+      [
+       11,
+       179
+      ],
+      [
+       32,
+       64
+      ]
+     ],
+     "allocated": 8356671488,
+     "wall_s": 25.196612352970988,
+     "padding": 10.01231527093596
+    },
+    {
+     "step": 78,
+     "micro_batches": [
+      [
+       24,
+       85
+      ],
+      [
+       16,
+       125
+      ],
+      [
+       11,
+       186
+      ],
+      [
+       10,
+       192
+      ]
+     ],
+     "allocated": 8658026496,
+     "wall_s": 26.016024732030928,
+     "padding": 11.0775
+    },
+    {
+     "step": 30,
+     "micro_batches": [
+      [
+       36,
+       56
+      ],
+      [
+       19,
+       104
+      ],
+      [
+       10,
+       192
+      ],
+      [
+       35,
+       58
+      ]
+     ],
+     "allocated": 8442485760,
+     "wall_s": 25.739246249198914,
+     "padding": 10.234747023809524
+    }
+   ],
+   "padding_timed": 12.821484375,
+   "settings": {
+    "SEQ": 192,
+    "TOKEN_BUDGET": 2048,
+    "GRAD_ACCUM": 4,
+    "N_TRAIN": 2000,
+    "R": 8,
+    "ALPHA": 16,
+    "LR": 0.0002
+   },
+   "adapters": {
+    "torch.bfloat16": 321257472
+   },
+   "host_memory": {
+    "MemAvailable_least": 161405026304,
+    "VmHWM": 86907609088,
+    "VmRSS": 86907609088,
+    "RssAnon": 3383918592,
+    "RssFile": 61536763904,
+    "RssShmem": 23119269888,
+    "VmSwap": 0,
+    "SwapUsed": 0,
+    "RssAnon+RssShmem": 25370845184
+   },
+   "seconds": 1395.1,
+   "steps_taken": 42,
+   "token_budget": {
+    "asked": 2048,
+    "settled": 2048
+   },
+   "time": {
+    "step_s_median": 25.339858011808246,
+    "step_s_mean": 25.34809324455273,
+    "step_s_range": [
+     24.459921068046242,
+     26.027388317976147
+    ],
+    "timed_steps": 32,
+    "load_and_setup_s": 92.35892012203112,
+    "eval_s": 113.89607258164324,
+    "run_steps": 1000,
+    "scaled_by": 1.0,
+    "run_rows": 70828,
+    "distinct_rows": 2000,
+    "run_evals": 22,
+    "run_hours": 7.763119979337886,
+    "rows_in_8_h": 73014,
+    "tokens_a_s": 210.46454849800023,
+    "answer_tokens_a_s": 140.5702379908092,
+    "host": {
+     "kind": "host",
+     "t": 1069.5480225291103,
+     "wall_s": 811.25583253894,
+     "throttled_frac": 0.0,
+     "steal_frac": 0.0,
+     "psi_some_frac": 5.145848981985126e-05,
+     "throttled_cpu_s_per_wall_s": 0.0
+    },
+    "clock": {
+     "read": true,
+     "samples": 810,
+     "sm_mhz_median": 2895.0,
+     "mem_mhz_median": 13801.0,
+     "temperature_max": 59.0,
+     "watts_median": 108.175,
+     "reasons_seen": "0x0"
+    }
+   },
+   "time_verdict": "WITHIN_8_H"
+  }
+ },
+ "box": {
+  "run_id": "cc12-5070-1",
+  "card": "NVIDIA GeForce RTX 5070",
+  "card_bytes": 12344426496,
+  "idle_mib": 3,
+  "link_gbps": 11.692536625138395,
+  "smi": [
+   "NVIDIA GeForce RTX 5070",
+   "580.95.05",
+   "12227",
+   "250.00",
+   "250.00",
+   "3",
+   "16"
+  ],
+  "e4b": "d409e9df33686ed015dee0ff86979568a5d6977d",
+  "gnf4": "5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d",
+  "package_sha256": "f3e53e2e5585797d40beccbabdbb028f63668d32b2740a4df7d3efe156fc8fdb"
+ },
+ "stock_over_default": 1.6108776720754159,
+ "verdict": "READ"
+}

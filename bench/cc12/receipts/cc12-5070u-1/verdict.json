@@ -1,0 +1,217 @@
+{
+ "lane": "CC12",
+ "arms": {
+  "long_auto": {
+   "verdict": "DOES_NOT_FIT",
+   "how": "backed off to a smaller token budget",
+   "peak": {
+    "allocated": 9868215296,
+    "reserved": 12046041088,
+    "requested": 9773141277,
+    "whole_card_at_least": 11700011008
+   },
+   "peak_by_part": {
+    "load": 3765265408,
+    "evaluations": 7066059776,
+    "timed_steps": 8884733440,
+    "worst_steps": 9868215296
+   },
+   "bound_gb_of_the_measured_steps": 11.6,
+   "with_a_desktop": {
+    "needs_at_least": 12846041088,
+    "card": 12409241600,
+    "room": false
+   },
+   "worst": [
+    {
+     "step": 43,
+     "micro_batches": [
+      [
+       3,
+       516
+      ],
+      [
+       3,
+       525
+      ],
+      [
+       3,
+       540
+      ],
+      [
+       3,
+       574
+      ]
+     ],
+     "allocated": 8445956608,
+     "wall_s": 13.237412597052753,
+     "padding": 10.734722222222222
+    },
+    {
+     "step": 78,
+     "micro_batches": [
+      [
+       5,
+       353
+      ],
+      [
+       5,
+       394
+      ],
+      [
+       4,
+       457
+      ],
+      [
+       4,
+       505
+      ]
+     ],
+     "allocated": 9868215296,
+     "wall_s": 14.697969697182998,
+     "padding": 8.731559405940594
+    }
+   ],
+   "padding_timed": 12.620462529274004,
+   "settings": {
+    "SEQ": 1024,
+    "TOKEN_BUDGET": 2048,
+    "GRAD_ACCUM": 4,
+    "N_TRAIN": 3000,
+    "R": 8,
+    "ALPHA": 16,
+    "LR": 0.0002
+   },
+   "adapters": {
+    "torch.bfloat16": 321257472
+   },
+   "host_memory": {
+    "MemAvailable_least": 38948888576,
+    "VmHWM": 63827808256,
+    "VmRSS": 63684640768,
+    "RssAnon": 3099648000,
+    "RssFile": 42893725696,
+    "RssShmem": 23196438528,
+    "VmSwap": 0,
+    "SwapUsed": 176422912,
+    "RssAnon+RssShmem": 25164095488
+   },
+   "seconds": 389.3,
+   "steps_taken": 19,
+   "token_budget": {
+    "asked": 2048,
+    "settled": 1024
+   },
+   "the_step_that_ran_out": {
+    "step": 43,
+    "micro_batches": [
+     [
+      3,
+      516
+     ],
+     [
+      3,
+      525
+     ],
+     [
+      3,
+      540
+     ],
+     [
+      3,
+      574
+     ]
+    ],
+    "reading": "CURED",
+    "allocated": 8445956608,
+    "to_be_all_in_chunks": null,
+    "steps": [
+     {
+      "i": 0,
+      "step": 0,
+      "whole_logits_if_by_size": 904323072,
+      "chunked": 6,
+      "chunked_by_the_rule": 3,
+      "the_same_ones": true,
+      "allocated": 7948346880
+     },
+     {
+      "i": 1,
+      "step": 1,
+      "whole_logits_if_by_size": 0,
+      "chunked": 4,
+      "chunked_by_the_rule": 4,
+      "the_same_ones": true,
+      "allocated": 8884733440
+     },
+     {
+      "i": 2,
+      "step": 43,
+      "whole_logits_if_by_size": 3929064960,
+      "chunked": 4,
+      "chunked_by_the_rule": 4,
+      "the_same_ones": true,
+      "allocated": 8445956608
+     },
+     {
+      "i": 3,
+      "step": 78,
+      "whole_logits_if_by_size": 1072668160,
+      "chunked": 3,
+      "chunked_by_the_rule": 3,
+      "the_same_ones": true,
+      "allocated": 9868215296
+     }
+    ],
+    "counts_match_after_the_first_step": true
+   },
+   "ran_out": {
+    "times": 1,
+    "after_steps": 4,
+    "of": 91,
+    "micro_batches": [
+     [
+      3,
+      535
+     ],
+     [
+      3,
+      587
+     ],
+     [
+      3,
+      664
+     ],
+     [
+      3,
+      671
+     ]
+    ],
+    "backed_off_to": [
+     1024
+    ],
+    "message": "CUDA out of memory. Tried to allocate 1022.00 MiB. GPU 0 has a total capacity of 11.56 GiB of which 975.12 MiB is free. Including non-PyTorch memory, this process has 10.55 GiB memory in use. Of the allocated memory 9.00 GiB is allocated by PyTorch, and 1.27 GiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True to avoid fragmentation.  See documentation for Memory Management  (https://pytorch.org/docs/stable/notes/cuda.html#environment-variables)"
+   }
+  }
+ },
+ "box": {
+  "run_id": "cc12-5070u-1",
+  "card": "NVIDIA GeForce RTX 5070",
+  "card_bytes": 12409241600,
+  "idle_mib": 4,
+  "link_gbps": 26.702870254089724,
+  "smi": [
+   "NVIDIA GeForce RTX 5070",
+   "620.70.06",
+   "12227",
+   "250.00",
+   "250.00",
+   "4",
+   "16"
+  ],
+  "e4b": "c5f78b6e46e0097a0be15c67e2aa3c021c54b1e4",
+  "gnf4": "5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d",
+  "package_sha256": "3872efb44927e0fad492d7d518c24a13d4a039e631b01e5e252b0d6fe4aeecad"
+ },
+ "verdict": "READ"
+}
