@@ -1,0 +1,499 @@
+[unsloth.import_fixes|INFO]Unsloth: ROCm detection did not match any known hints.
+[unsloth.import_fixes|INFO]Unsloth: Patching protobuf.MessageFactory.GetPrototype
+🦥 Unsloth: Will patch your computer to enable 2x faster free finetuning.
+[unsloth_zoo.log|INFO]Unsloth: torch 2.14.1+cu130 Inductor correctness workarounds: mix_order_reduction, rand4x, deterministic_combo_kernels
+[fla.utils._device|INFO]Blackwell detected: registering default global_scratch allocator.
+[unsloth_zoo.log|INFO]Unsloth: aliased recurrent_gated_delta_rule onto fla.ops.gated_delta_rule so the Triton decode kernel is reachable.
+W1224 23:49:15.872000 30334 venv-unsloth/lib/python3.11/site-packages/torch/utils/_pytree.py:630] <enum 'KernelPreference'> is an Enum subclass and is now natively supported by torch.compile as an opaque value type. Calling register_constant() on Enum subclasses is deprecated and will be an error in a future release.
+W1224 23:49:15.900000 30334 venv-unsloth/lib/python3.11/site-packages/torch/utils/_pytree.py:630] <enum 'ScaleCalculationMode'> is an Enum subclass and is now natively supported by torch.compile as an opaque value type. Calling register_constant() on Enum subclasses is deprecated and will be an error in a future release.
+[unsloth.import_fixes|INFO]Unsloth: Patched transformers config classes to accept legacy 4.x value types.
+[unsloth.import_fixes|INFO]Unsloth: Patched transformers configs to record the commit they were loaded at.
+[unsloth.import_fixes|INFO]Unsloth: Patching transformers `sdpa_mask` so a left-padded row that attends to nothing cannot return NaN (unsloth #9708)
+[unsloth.import_fixes|INFO]Unsloth: Patching transformers `_is_packed_sequence` so flash attention never reads mRoPE position ids as packed sequences (transformers#44910)
+[unsloth.import_fixes|INFO]Unsloth: Patching transformers flash attention so packed rows with mRoPE layer position ids keep their documents apart
+[unsloth.import_fixes|INFO]Unsloth: Patching transformers `create_chunked_causal_mask` to accept `block_sequence_ids`, so chunked-attention models can generate with a static cache
+[unsloth.import_fixes|INFO]Unsloth: Patching transformers `flex_attention_mask` so a compiled mask builds without graph breaks
+[unsloth.import_fixes|INFO]Unsloth: Patching transformers `revert_weight_conversion` so a bitsandbytes 4-bit model (pre-quantized, or with fused 4-bit expert stacks) can be saved
+[unsloth.import_fixes|INFO]Unsloth: Patching transformers `rope_scaling` so replacing it keeps the RoPE base frequency (unsloth #2405)
+[unsloth.import_fixes|INFO]Unsloth: Patched transformers `validate_rope` to accept the 5.0 `ignore_keys` argument.
+[unsloth.import_fixes|INFO]Unsloth: LongcatCausalLM configs without a model_type load on transformers' longcat_flash.
+[unsloth.import_fixes|INFO]Unsloth: Restored transformers `is_torch_fx_available` for remote modeling code written against 4.x.
+[unsloth.import_fixes|INFO]Unsloth: Remote modeling code written for transformers 4.x gets the 5.x model API shims.
+[unsloth.import_fixes|INFO]Unsloth: Patched triton CompiledKernel with num_ctas/cluster_dims for torch.compile compatibility.
+[unsloth.import_fixes|INFO]Unsloth: Patched torch config modules so dynamo/inductor settings (e.g. recompile_limit) apply across threads on torch >= 2.12.
+[unsloth.import_fixes|INFO]Unsloth: Patched torch.nn.init.trunc_normal_ for fp16/bf16 stability.
+[unsloth.import_fixes|INFO]Unsloth: Patched enable_input_require_grads for vision model compatibility
+[datasets|INFO]Disabling Tensorflow because USE_TORCH is set
+[unsloth.import_fixes|INFO]Unsloth: Hardened torch.export .pt2 loading.
+[unsloth_zoo.log|INFO]Unsloth: set VIDEO_TOTAL_PIXELS: 90316800
+[unsloth_zoo.log|INFO]Unsloth: Patched Gemma3Processor.__call__.
+[unsloth_zoo.log|INFO]Unsloth: Patched Gemma3RMSNorm.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched Gemma3Attention.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched AutoHfQuantizer.merge_quantization_configs.
+[unsloth_zoo.log|INFO]Unsloth: Patched CsmDepthDecoderForCausalLM.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched CsmDepthDecoderModel.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched CsmForConditionalGeneration.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched CsmForConditionalGeneration._merge_input_ids_with_input_values.
+[unsloth_zoo.log|INFO]Unsloth: Patched Gemma3nTextAltUp.predict.
+[unsloth_zoo.log|INFO]Unsloth: Patched Gemma3nTextAltUp.correct.
+[unsloth_zoo.log|INFO]Unsloth: Patched Gemma3nTextAltUp.scale_corrected_output.
+[unsloth_zoo.log|INFO]Unsloth: Patched Gemma3nModel.get_placeholder_mask.
+[unsloth_zoo.log|INFO]Unsloth: Patched Gemma4TextMLP.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched Gemma4MultimodalEmbedder.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched PreTrainedModel.get_correct_experts_implementation.
+[unsloth_zoo.log|INFO]Unsloth: registered the 'unsloth' experts implementation as transformers' default
+[unsloth_zoo.log|WARNING]Unsloth: triton_kernels is not installed. MXFP4 GPT OSS will NOT be patched for LoRA.
+To train GPT OSS with LoRA, either:
+  1. Install triton_kernels from OpenAI (for native MXFP4), OR
+  2. Use Mxfp4Config(dequantize=True) when loading (dequantizes to bf16), OR
+  3. Use the BF16 model: 'unsloth/gpt-oss-20b-BF16'
+[unsloth_zoo.log|INFO]Unsloth: Patched Qwen3MoeExperts.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched Qwen3MoeSparseMoeBlock.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched Qwen3MoeForCausalLM.forward for GRPO hidden states.
+[unsloth_zoo.log|INFO]Unsloth: Patched Bnb4bitQuantize.convert.
+[unsloth_zoo.log|INFO]Unsloth: Patched Bnb4bitQuantize.convert for MoE expert parameter support
+[unsloth_zoo.log|INFO]Unsloth: Patched Bnb4BitHfQuantizer.param_needs_quantization.
+[unsloth_zoo.log|INFO]Unsloth: Patched Bnb4BitHfQuantizer.param_needs_quantization for MoE expert parameters
+[unsloth_zoo.log|INFO]Unsloth: Patched Bnb4BitHfQuantizer._process_model_before_weight_loading.
+[unsloth_zoo.log|INFO]Unsloth: Patched Bnb4BitHfQuantizer.get_weight_conversions.
+[unsloth_zoo.log|INFO]Unsloth: Patched Bnb4BitHfQuantizer.preprocess_model.
+[unsloth_zoo.log|INFO]Unsloth: Patched Bnb4BitHfQuantizer._process_model_after_weight_loading.
+[unsloth_zoo.log|INFO]Unsloth: Patched transformers WeightConverter.__init__ to ignore unknown kwargs (peft 0.19 forward-compat)
+[unsloth_zoo.log|INFO]Unsloth: Patched ParamWrapper.get_param.
+[unsloth_zoo.log|INFO]Unsloth: Patched ParamWrapper.merge.
+[unsloth_zoo.log|INFO]Unsloth: Patched ParamWrapper.unmerge.
+[unsloth_zoo.log|INFO]Unsloth: Patched Qwen3VLMoeTextExperts.__init__.
+[unsloth_zoo.log|INFO]Unsloth: Patched Qwen3VLMoeTextExperts.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched Qwen3VLMoeTextSparseMoeBlock.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched Qwen3VLMoeForConditionalGeneration.forward for GRPO hidden states.
+[unsloth_zoo.log|INFO]Unsloth: Patched Qwen3NextExperts.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched Qwen3NextSparseMoeBlock.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched Qwen3NextForCausalLM.forward for GRPO hidden states.
+[unsloth_zoo.log|INFO]Unsloth: Patched Qwen2MoeSparseMoeBlock.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched Qwen3_5MoeExperts.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched Qwen3_5MoeSparseMoeBlock.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched Qwen3_5MoeForCausalLM.forward for GRPO hidden states.
+[unsloth_zoo.log|INFO]Unsloth: Patched Qwen4ExpTextExperts.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched Qwen4ExpTextSparseMoeBlock.forward.
+[unsloth_zoo.log|INFO]Unsloth: float16 gated norm backward patched in transformers.models.qwen3_5.modeling_qwen3_5.
+[unsloth_zoo.log|INFO]Unsloth: float16 gated norm backward patched in transformers.models.qwen3_5_moe.modeling_qwen3_5_moe.
+[unsloth_zoo.log|INFO]Unsloth: float16 gated norm backward patched in transformers.models.qwen4_exp.modeling_qwen4_exp.
+[unsloth_zoo.log|INFO]Unsloth: float16 gated norm patch could not import transformers.models.qwen4_moe.modeling_qwen4_moe: No module named 'transformers.models.qwen4_moe'
+[unsloth_zoo.log|INFO]Unsloth: float16 gated norm patch could not import transformers.models.qwen4.modeling_qwen4: No module named 'transformers.models.qwen4'
+[unsloth_zoo.log|INFO]Unsloth: Patched DeepseekV3ForCausalLM.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched DeepSeekV3ForCausalLM.forward for GRPO hidden states.
+[unsloth_zoo.log|INFO]Unsloth: Patched DeepseekV4RMSNorm to return the input dtype like DeepSeek's reference.
+[unsloth_zoo.log|INFO]Unsloth: DeepseekV32Indexer skips scoring when top-k keeps every key.
+[unsloth_zoo.log|INFO]Unsloth: GlmMoeDsaIndexer skips scoring when top-k keeps every key.
+[unsloth_zoo.log|INFO]Unsloth: MiniMaxM3VLIndexer skips scoring when top-k keeps every block.
+[unsloth_zoo.log|INFO]Unsloth: DeepseekV4Indexer skips scoring when top-k keeps every compressed entry.
+[unsloth_zoo.log|INFO]Unsloth: DeepSeek-V4 prefill / training attention runs on flex attention.
+[unsloth_zoo.log|INFO]Unsloth: MiniMax M3 sparse attention runs on flex attention above the selection budget.
+[unsloth_zoo.log|INFO]Unsloth: deepseek_v32 sparse attention runs on flex attention above the selection budget.
+[unsloth_zoo.log|INFO]Unsloth: glm_moe_dsa sparse attention runs on flex attention above the selection budget.
+[unsloth_zoo.log|INFO]Unsloth: GLM-5.3-Flash DSA: exact skip within the budget, chunked indexer above it (flex opt-in).
+[unsloth_zoo.log|INFO]Unsloth: Patched Gemma4ForConditionalGeneration.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched Gemma4ForConditionalGeneration.forward for GRPO hidden states.
+[unsloth_zoo.log|INFO]Unsloth: Patched Gemma4TextExperts.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched Gemma4 MoE (current layout) for Split LoRA support.
+[unsloth_zoo.log|INFO]Unsloth: Patched Lfm2MoeExperts.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched LFM2 MoE experts for Split LoRA support.
+[unsloth_zoo.log|INFO]Unsloth: Patched Step3p7Experts.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched Step-3.7 MoE experts for Split LoRA support.
+[unsloth_zoo.log|INFO]Unsloth: Patched MixtralExperts.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched Mixtral MoE experts for Split LoRA support.
+[unsloth_zoo.log|INFO]Unsloth: Patched Llama4TextMoe.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched Llama4TextExperts.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched Llama-4 MoE experts for Split LoRA support.
+[unsloth_zoo.log|INFO]Unsloth: Patched InklingTextConfig to read the MoE width from a dense/MoE split config.
+[unsloth_zoo.temporary_patches.hybrid_sliding_masks|INFO]Unsloth: hybrid_sliding layers get a sliding window mask in generate.
+[unsloth_zoo.log|INFO]Unsloth: Patched PreTrainedModel.is_custom_code so compiled classes keep their checkpoint conversions.
+[unsloth_zoo.log|INFO]Unsloth: Patched bitsandbytes quantize_4bit / dequantize_4bit for tensors with 2^31 elements or more.
+[unsloth_zoo.log|INFO]Unsloth: Patched Ernie4_5_MoeExperts.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched Ernie4_5_VLMoeMoeExperts.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched ERNIE 4.5 MoE experts for Split LoRA support.
+[unsloth_zoo.log|INFO]Unsloth: Patched PixtralAttention.__init__.
+[unsloth_zoo.log|INFO]Unsloth: Patched PixtralAttention.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched MinistralAttention.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched MinistralModel.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched transformers.integrations.mxfp4.convert_moe_packed_tensors.
+[unsloth_zoo.log|INFO]Unsloth: Patched transformers.integrations.mxfp4.dequantize_convertops.
+[unsloth_zoo.log|INFO]Unsloth: Successfully added convert_moe_packed_tensors_cpu function.
+[unsloth_zoo.log|INFO]Unsloth: Patched Linear4bit.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched Linear4bit.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched bitsandbytes Optimizer8bit.step to skip the per-parameter sync for non-paged optimizers.
+[unsloth_zoo.log|INFO]Unsloth: routed transformers ALL_FP8_EXPERTS_FUNCTIONS through forward_moe_backend_fp8
+[unsloth_zoo.log|INFO]Unsloth: relaxed HF validate_quantization_for_training for FP8+LoRA
+[unsloth_zoo.log|INFO]Unsloth: ParamWrapper.get_param exposes the logical shape of FP4-packed experts
+[unsloth_zoo.log|INFO]Unsloth: FP8 weights whose module has no FP8 container are dequantized at load
+🦥 Unsloth Zoo will now patch everything to make training faster!
+[unsloth_zoo.log|INFO]Unsloth: torch 2.14.1+cu130 Inductor correctness workarounds: mix_order_reduction, rand4x, deterministic_combo_kernels
+[unsloth_zoo.log|INFO]Unsloth: Could not find fbgemm_gpu.experimental.gemm.triton_gemm.fp8_gemm.triton_quantize_fp8_block
+[unsloth_zoo.log|WARNING]Unsloth: Patched trl.models.utils.disable_gradient_checkpointing with a no-op to preserve Unsloth gradient checkpointing across TRL generation passes.
+[unsloth_zoo.log|INFO]Unsloth: Patching trl openenv with function: openenv_vllm_reload_weights
+[unsloth_zoo.log|INFO]Unsloth: Failed to import trl openenv: No module named 'trl.experimental.openenv'
+[unsloth_zoo.log|INFO]Unsloth: trl.experimental.openenv not available — skipping RL openenv patches.
+[unsloth_zoo.log|INFO]Unsloth: Patching trl VLLMGeneration with function: vllm_generation_init_patch
+[unsloth_zoo.log|INFO]Unsloth: Patched trl VLLMGeneration._iter_named_params
+[unsloth_zoo.log|INFO]Unsloth: Patched trl VLLMGeneration.generate tensor parallel output slice
+[unsloth_zoo.log|INFO]Unsloth: Patched trl VLLMGeneration._init_vllm
+[unsloth_zoo.log|INFO]Unsloth: Patched trl VLLMGeneration.sync_weights
+[unsloth_zoo.log|INFO]Unsloth: Patched trl VLLMGeneration.generate
+[unsloth.import_fixes|INFO]Unsloth: deepseek_v41 configs load on Unsloth's native DeepSeek-V4.1 implementation.
+[unsloth_zoo.log|INFO]Unsloth: transformers.models.qwen3_5.modeling_qwen3_5.l2norm now reduces in float32 (pure-torch gated delta, float16 safe).
+[unsloth_zoo.log|INFO]Unsloth: transformers.models.qwen3_5_moe.modeling_qwen3_5_moe.l2norm now reduces in float32 (pure-torch gated delta, float16 safe).
+[unsloth_zoo.log|INFO]Unsloth: transformers.models.qwen3_next.modeling_qwen3_next.l2norm now reduces in float32 (pure-torch gated delta, float16 safe).
+[unsloth_zoo.log|INFO]Unsloth: transformers.models.qwen4_exp.modeling_qwen4_exp.l2norm now reduces in float32 (pure-torch gated delta, float16 safe).
+[unsloth_zoo.log|INFO]Unsloth: Triton causal_conv1d for the GatedDeltaNet short conv on transformers.models.qwen3_5.modeling_qwen3_5, transformers.models.qwen3_5_moe.modeling_qwen3_5_moe, transformers.models.qwen3_next.modeling_qwen3_next, transformers.models.qwen4_exp.modeling_qwen4_exp, transformers.models.falcon_h1.modeling_falcon_h1, transformers.models.granitemoehybrid.modeling_granitemoehybrid
+[unsloth_zoo.log|INFO]Unsloth: Patched Gemma3Processor.__call__.
+[unsloth_zoo.log|INFO]Unsloth: Patched CsmDepthDecoderForCausalLM.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched CsmForConditionalGeneration.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched CsmForConditionalGeneration._merge_input_ids_with_input_values.
+[unsloth_zoo.log|INFO]Unsloth: Patched Gemma3nTextAltUp.predict.
+[unsloth_zoo.log|INFO]Unsloth: Patched Gemma3nTextAltUp.correct.
+[unsloth_zoo.log|INFO]Unsloth: Patched Gemma3nTextAltUp.scale_corrected_output.
+[unsloth_zoo.log|INFO]Unsloth: Patched Gemma3nModel.get_placeholder_mask.
+[unsloth_zoo.log|INFO]Unsloth: Patched Gemma4TextMLP.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched Gemma4MultimodalEmbedder.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched Qwen3MoeExperts.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched Qwen3MoeSparseMoeBlock.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched ParamWrapper.get_param.
+[unsloth_zoo.log|INFO]Unsloth: Patched Qwen3VLMoeTextExperts.__init__.
+[unsloth_zoo.log|INFO]Unsloth: Patched Qwen3VLMoeTextExperts.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched Qwen3VLMoeTextSparseMoeBlock.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched Qwen3NextExperts.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched Qwen3NextSparseMoeBlock.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched Qwen2MoeSparseMoeBlock.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched Qwen3_5MoeExperts.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched Qwen3_5MoeSparseMoeBlock.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched Qwen4ExpTextExperts.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched Qwen4ExpTextSparseMoeBlock.forward.
+[unsloth_zoo.log|INFO]Unsloth: float16 gated norm patch could not import transformers.models.qwen4_moe.modeling_qwen4_moe: No module named 'transformers.models.qwen4_moe'
+[unsloth_zoo.log|INFO]Unsloth: float16 gated norm patch could not import transformers.models.qwen4.modeling_qwen4: No module named 'transformers.models.qwen4'
+[unsloth_zoo.log|INFO]Unsloth: Patched Gemma4 MoE (current layout) for Split LoRA support.
+[unsloth_zoo.log|INFO]Unsloth: Patched ERNIE 4.5 MoE experts for Split LoRA support.
+[unsloth_zoo.log|INFO]Unsloth: Patched PixtralAttention.__init__.
+[unsloth_zoo.log|INFO]Unsloth: Patched PixtralAttention.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched MinistralAttention.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched MinistralModel.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched transformers.integrations.mxfp4.convert_moe_packed_tensors.
+[unsloth_zoo.log|INFO]Unsloth: Patched transformers.integrations.mxfp4.dequantize_convertops.
+[unsloth_zoo.log|INFO]Unsloth: Successfully added convert_moe_packed_tensors_cpu function.
+[unsloth_zoo.log|INFO]Unsloth: Patched Linear4bit.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched Linear4bit.forward.
+[unsloth_zoo.log|INFO]Unsloth: ParamWrapper.get_param exposes the logical shape of FP4-packed experts
+[unsloth_zoo.log|INFO]Unsloth: Patched 66 FLA autotune caches: fla.modules.conv.triton.kernels.causal_conv1d_bwd_kernel, fla.modules.conv.triton.kernels.causal_conv1d_fwd_kernel, fla.modules.conv.triton.kernels.causal_conv1d_update_kernel, fla.modules.fused_norm_gate.layer_norm_gated_bwd_kernel, fla.modules.fused_norm_gate.layer_norm_gated_bwd_kernel1, fla.modules.fused_norm_gate.layer_norm_gated_fwd_kernel, fla.modules.fused_norm_gate.layer_norm_gated_fwd_kernel1, fla.modules.l2norm.l2norm_bwd_kernel, fla.modules.l2norm.l2norm_bwd_kernel1, fla.modules.l2norm.l2norm_fwd_kernel, fla.modules.l2norm.l2norm_fwd_kernel1, fla.ops.common.chunk_delta_h.chunk_gated_delta_rule_bwd_kernel_dhu_blockdim64, fla.ops.common.chunk_delta_h.chunk_gated_delta_rule_fwd_kernel_h_blockdim64, fla.ops.common.chunk_h.chunk_bwd_kernel_dh, fla.ops.common.chunk_h.chunk_fwd_kernel_h, fla.ops.common.chunk_o.chunk_bwd_kernel_dqkwg, fla.ops.common.chunk_o.chunk_bwd_kernel_dv, fla.ops.common.chunk_o.chunk_bwd_kernel_dv_local, fla.ops.common.chunk_o.chunk_fwd_kernel_o, fla.ops.common.fused_recurrent.fused_recurrent_bwd_kernel, fla.ops.common.fused_recurrent.fused_recurrent_fwd_kernel, fla.ops.cp.chunk_delta_h.merge_fwd_bwd_kernel, fla.ops.cp.chunk_delta_h.pre_process_bwd_kernel_merged, fla.ops.cp.chunk_delta_h.pre_process_fwd_kernel_merged, fla.ops.gated_delta_rule.chunk_fwd.chunk_gated_delta_rule_fwd_kkt_solve_kernel, fla.ops.gated_delta_rule.gate.gdn_gate_bwd_kernel, fla.ops.gated_delta_rule.gate.gdn_gate_chunk_cumsum_scalar_kernel, fla.ops.gated_delta_rule.gate.gdn_gate_fwd_kernel, fla.ops.gated_delta_rule.wy_fast.prepare_wy_repr_bwd_kernel, fla.ops.gated_delta_rule.wy_fast.recompute_w_u_fwd_kernel, fla.ops.gla.chunk.chunk_gla_bwd_kernel_dA, fla.ops.gla.chunk.chunk_gla_bwd_kernel_dv, fla.ops.gla.chunk.chunk_gla_bwd_kernel_inter, fla.ops.gla.chunk.chunk_gla_bwd_kernel_intra, fla.ops.gla.chunk.chunk_gla_fwd_A_kernel_intra_sub_inter, fla.ops.gla.chunk.chunk_gla_fwd_A_kernel_intra_sub_intra, fla.ops.gla.chunk.chunk_gla_fwd_A_kernel_intra_sub_intra_merge, fla.ops.gla.chunk.chunk_gla_fwd_A_kernel_intra_sub_intra_split, fla.ops.gla.chunk.chunk_gla_fwd_kernel_o, fla.ops.kda.chunk_bwd.chunk_kda_bwd_kernel_dAv, fla.ops.kda.chunk_bwd.chunk_kda_bwd_kernel_wy_dqkg_fused, fla.ops.kda.chunk_intra.chunk_kda_bwd_kernel_intra, fla.ops.kda.chunk_intra.chunk_kda_bwd_kernel_intra_safe_gate, fla.ops.kda.chunk_intra.chunk_kda_fwd_kernel_inter_solve_fused, fla.ops.kda.chunk_intra.chunk_kda_fwd_kernel_intra_sub_chunk, fla.ops.kda.chunk_intra_token_parallel.chunk_kda_fwd_kernel_intra_token_parallel, fla.ops.kda.gate.kda_gate_bwd_kernel, fla.ops.kda.gate.kda_gate_chunk_cumsum_vector_kernel, fla.ops.kda.gate.kda_gate_fwd_kernel, fla.ops.kda.wy_fast.prepare_wy_repr_bwd_kda_kernel, fla.ops.kda.wy_fast.recompute_w_u_fwd_kda_kernel, fla.ops.utils.cumsum.chunk_global_cumsum_scalar_kernel, fla.ops.utils.cumsum.chunk_global_cumsum_vector_kernel, fla.ops.utils.cumsum.chunk_local_cumsum_scalar_kernel, fla.ops.utils.cumsum.chunk_local_cumsum_vector_kernel, fla.ops.utils.index.prepare_position_ids_kernel, fla.ops.utils.logsumexp.logsumexp_fwd_kernel, fla.ops.utils.matmul.matmul_kernel, fla.ops.utils.pack.packunpack_sequence_kernel, fla.ops.utils.pooling.mean_pooling_bwd_kernel, fla.ops.utils.pooling.mean_pooling_fwd_kernel, fla.ops.utils.softmax.softmax_bwd_kernel, fla.ops.utils.softmax.softmax_fwd_kernel, fla.ops.utils.solve_tril.merge_16x16_to_32x32_inverse_kernel, fla.ops.utils.solve_tril.merge_16x16_to_64x64_inverse_kernel, fla.ops.utils.solve_tril.solve_tril_16x16_kernel
+[unsloth_zoo.log|INFO]Unsloth: Triton causal_conv1d for the GatedDeltaNet short conv on transformers.models.qwen3_5.modeling_qwen3_5, transformers.models.qwen3_5_moe.modeling_qwen3_5_moe, transformers.models.qwen3_next.modeling_qwen3_next, transformers.models.qwen4_exp.modeling_qwen4_exp, transformers.models.falcon_h1.modeling_falcon_h1, transformers.models.granitemoehybrid.modeling_granitemoehybrid
+[unsloth_zoo.log|INFO]Unsloth: Patched Gemma3Processor.__call__.
+[unsloth_zoo.log|INFO]Unsloth: Patched CsmDepthDecoderForCausalLM.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched CsmForConditionalGeneration.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched CsmForConditionalGeneration._merge_input_ids_with_input_values.
+[unsloth_zoo.log|INFO]Unsloth: Patched Gemma3nTextAltUp.predict.
+[unsloth_zoo.log|INFO]Unsloth: Patched Gemma3nTextAltUp.correct.
+[unsloth_zoo.log|INFO]Unsloth: Patched Gemma3nTextAltUp.scale_corrected_output.
+[unsloth_zoo.log|INFO]Unsloth: Patched Gemma3nModel.get_placeholder_mask.
+[unsloth_zoo.log|INFO]Unsloth: Patched Gemma4TextMLP.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched Gemma4MultimodalEmbedder.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched Qwen3MoeExperts.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched Qwen3MoeSparseMoeBlock.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched ParamWrapper.get_param.
+[unsloth_zoo.log|INFO]Unsloth: Patched Qwen3VLMoeTextExperts.__init__.
+[unsloth_zoo.log|INFO]Unsloth: Patched Qwen3VLMoeTextExperts.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched Qwen3VLMoeTextSparseMoeBlock.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched Qwen3NextExperts.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched Qwen3NextSparseMoeBlock.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched Qwen2MoeSparseMoeBlock.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched Qwen3_5MoeExperts.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched Qwen3_5MoeSparseMoeBlock.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched Qwen4ExpTextExperts.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched Qwen4ExpTextSparseMoeBlock.forward.
+[unsloth_zoo.log|INFO]Unsloth: float16 gated norm patch could not import transformers.models.qwen4_moe.modeling_qwen4_moe: No module named 'transformers.models.qwen4_moe'
+[unsloth_zoo.log|INFO]Unsloth: float16 gated norm patch could not import transformers.models.qwen4.modeling_qwen4: No module named 'transformers.models.qwen4'
+[unsloth_zoo.log|INFO]Unsloth: Patched Gemma4 MoE (current layout) for Split LoRA support.
+[unsloth_zoo.log|INFO]Unsloth: Patched ERNIE 4.5 MoE experts for Split LoRA support.
+[unsloth_zoo.log|INFO]Unsloth: Patched PixtralAttention.__init__.
+[unsloth_zoo.log|INFO]Unsloth: Patched PixtralAttention.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched MinistralAttention.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched MinistralModel.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched transformers.integrations.mxfp4.convert_moe_packed_tensors.
+[unsloth_zoo.log|INFO]Unsloth: Patched transformers.integrations.mxfp4.dequantize_convertops.
+[unsloth_zoo.log|INFO]Unsloth: Successfully added convert_moe_packed_tensors_cpu function.
+[unsloth_zoo.log|INFO]Unsloth: Patched Linear4bit.forward.
+[unsloth_zoo.log|INFO]Unsloth: Patched Linear4bit.forward.
+[unsloth_zoo.log|INFO]Unsloth: ParamWrapper.get_param exposes the logical shape of FP4-packed experts
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.0.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.1.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.2.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.3.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.4.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.5.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.6.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.7.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.8.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.9.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.10.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.11.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.12.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.13.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.14.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.15.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.16.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.17.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.18.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.19.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.20.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.21.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.22.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.23.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.24.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.25.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.26.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.27.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.28.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.29.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.30.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.31.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.32.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.33.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.34.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.35.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.36.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.37.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.38.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.39.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.40.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.41.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.42.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.43.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.44.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.45.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.46.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+[unsloth_zoo.log|INFO]Unsloth: Prepared model.layers.47.mlp.experts's gate_up_proj & down_proj for BNB 4-bit quantization (shapes: torch.Size([128, 1536, 2048]), torch.Size([128, 2048, 768]))
+Loading weights:   0%|          | 0/531 [00:00<?, ?it/s]Loading weights:   0%|          | 2/531 [00:00<00:32, 16.21it/s]Loading weights:   1%|          | 5/531 [00:00<00:34, 15.46it/s]Loading weights:   3%|▎         | 16/531 [00:00<00:13, 37.09it/s]Loading weights:   5%|▌         | 27/531 [00:00<00:10, 46.65it/s]Loading weights:   7%|▋         | 38/531 [00:00<00:09, 51.78it/s]Loading weights:   9%|▉         | 49/531 [00:01<00:08, 54.78it/s]Loading weights:  11%|█▏        | 60/531 [00:01<00:08, 56.69it/s]Loading weights:  13%|█▎        | 71/531 [00:01<00:07, 57.96it/s]Loading weights:  15%|█▌        | 82/531 [00:01<00:07, 58.79it/s]Loading weights:  18%|█▊        | 93/531 [00:01<00:07, 59.19it/s]Loading weights:  20%|█▉        | 104/531 [00:01<00:07, 59.69it/s]Loading weights:  22%|██▏       | 115/531 [00:02<00:06, 60.12it/s]Loading weights:  24%|██▎       | 126/531 [00:02<00:06, 60.45it/s]Loading weights:  26%|██▌       | 137/531 [00:02<00:06, 60.47it/s]Loading weights:  28%|██▊       | 148/531 [00:02<00:06, 60.44it/s]Loading weights:  30%|██▉       | 159/531 [00:02<00:06, 60.28it/s]Loading weights:  32%|███▏      | 170/531 [00:03<00:05, 60.19it/s]Loading weights:  34%|███▍      | 181/531 [00:03<00:05, 60.19it/s]Loading weights:  36%|███▌      | 192/531 [00:03<00:05, 60.14it/s]Loading weights:  38%|███▊      | 203/531 [00:03<00:05, 60.05it/s]Loading weights:  40%|████      | 214/531 [00:03<00:05, 59.93it/s]Loading weights:  42%|████▏     | 225/531 [00:03<00:05, 59.95it/s]Loading weights:  44%|████▍     | 236/531 [00:04<00:04, 59.92it/s]Loading weights:  47%|████▋     | 247/531 [00:04<00:04, 58.12it/s]Loading weights:  49%|████▊     | 258/531 [00:04<00:04, 58.84it/s]Loading weights:  51%|█████     | 269/531 [00:04<00:04, 59.32it/s]Loading weights:  53%|█████▎    | 280/531 [00:04<00:04, 59.62it/s]Loading weights:  55%|█████▍    | 291/531 [00:05<00:04, 59.88it/s]Loading weights:  57%|█████▋    | 302/531 [00:05<00:03, 60.00it/s]Loading weights:  59%|█████▉    | 313/531 [00:05<00:03, 60.19it/s]Loading weights:  61%|██████    | 324/531 [00:05<00:03, 60.40it/s]Loading weights:  63%|██████▎   | 335/531 [00:05<00:03, 60.51it/s]Loading weights:  65%|██████▌   | 346/531 [00:05<00:03, 60.61it/s]Loading weights:  67%|██████▋   | 357/531 [00:06<00:02, 60.60it/s]Loading weights:  69%|██████▉   | 368/531 [00:06<00:02, 60.50it/s]Loading weights:  71%|███████▏  | 379/531 [00:06<00:02, 60.50it/s]Loading weights:  73%|███████▎  | 390/531 [00:06<00:02, 60.53it/s]Loading weights:  76%|███████▌  | 401/531 [00:06<00:02, 60.48it/s]Loading weights:  78%|███████▊  | 412/531 [00:07<00:01, 60.46it/s]Loading weights:  80%|███████▉  | 423/531 [00:07<00:01, 60.51it/s]Loading weights:  82%|████████▏ | 434/531 [00:07<00:01, 60.39it/s]Loading weights:  84%|████████▍ | 445/531 [00:07<00:01, 60.35it/s]Loading weights:  86%|████████▌ | 456/531 [00:07<00:01, 60.30it/s]Loading weights:  88%|████████▊ | 467/531 [00:07<00:01, 60.18it/s]Loading weights:  90%|█████████ | 478/531 [00:08<00:00, 60.12it/s]Loading weights:  92%|█████████▏| 489/531 [00:08<00:00, 60.02it/s]Loading weights:  94%|█████████▍| 500/531 [00:08<00:00, 59.95it/s]Loading weights:  96%|█████████▌| 511/531 [00:08<00:00, 59.90it/s]Loading weights:  98%|█████████▊| 522/531 [00:08<00:00, 59.89it/s]Loading weights: 100%|██████████| 531/531 [00:08<00:00, 59.55it/s]
+[unsloth_zoo.log|INFO]Unsloth: Making `model.base_model.model.model` require gradients
+[unsloth_zoo.log|INFO]Unsloth: Registered output gradient hook on `model.base_model.model.model` input embeddings.
+Unsloth: Compiled module SiglipTextEmbeddings.
+Unsloth: Compiled module SiglipMLP.
+Unsloth: Compiled module SiglipMultiheadAttentionPoolingHead.
+Unsloth: Fast Attention patch for SiglipAttention.
+Unsloth: Compiled function eager_attention_forward.
+Unsloth: Mega-cache loaded bundle for key 05bbea88387dbef07ef7c1329370ccb6 (35524295 bytes)
+No module named 'causal_conv1d' No module named 'causal_conv1d'
+Unsloth: Failed compiling causal_conv1d
+Unsloth: Failed compiling mamba_ssm
+Unsloth: Patching LoRA to make it faster
+Unsloth: Not an error, but could not optimize some PEFT modules.
+Unsloth: Not an error, but could not optimize some PEFT modules.
+[]
+Unsloth: Will compile Qwen3MoeSparseMoeBlock without fullgraph since output capture hooks run inside it.
+Unsloth: Compiled module Qwen3MoeMLP.
+Unsloth: Compiled module Qwen3MoeExperts.
+Unsloth: Compiled module Qwen3MoeTopKRouter.
+Unsloth: Compiled module Qwen3MoeSparseMoeBlock.
+Unsloth: Compiled module Qwen3MoeRMSNorm.
+Unsloth: Compiled module Qwen3MoeRotaryEmbedding.
+Unsloth: Fast Attention patch for Qwen3MoeAttention.
+(2) Unsloth skipping patching fast linear cross entropy for Qwen3MoeForCausalLM
+(2) Unsloth skipping patching fast linear cross entropy for Qwen3MoeForCausalLM
+(2) Unsloth skipping patching fast linear cross entropy for Qwen3MoeForCausalLM
+(2) Unsloth skipping patching fast linear cross entropy for Qwen3MoeForCausalLM
+Unsloth: Compiled function rotate_half.
+Unsloth: Compiled function apply_rotary_pos_emb.
+Unsloth: Compiled function repeat_kv.
+Unsloth: Compiled function eager_attention_forward.
+Unsloth: Compiled function load_balancing_loss_func.
+==((====))==  Unsloth 2026.12.16: Fast Qwen3_MoE patching. Transformers: 5.18.0.
+   \\   /|    NVIDIA GeForce RTX 5090. Num GPUs = 1. Max memory: 31.358 GB. Platform: Linux.
+O^O/ \_/ \    Torch: 2.14.1+cu130. CUDA: 12.0. CUDA Toolkit: 13.0. Triton: 3.8.0
+\        /    Bfloat16 = TRUE. FA [Xformers = 0.0.35. FA2 = False]
+ "-____-"     Free license: http://github.com/unslothai/unsloth
+Unsloth: compiling each transformer block as one region (Qwen3MoeDecoderLayer).
+Unsloth: NVIDIA GeForce RTX 5090: QLoRA's frozen 4-bit base can run in int8 (rotated, int32 accumulation), measured faster than 4-bit (L4 1.28x at Qwen3-4B). It switches at the first training step only if the int8 weights plus that step's memory fit on the GPU (the 4-bit weights then wait in host RAM); else training stays 4-bit. UNSLOTH_LORA_BASE_INT8_FROM_4BIT=0 keeps 4-bit.
+Unsloth: Explicit target_modules are constrained by the finetune_(vision|language|attention|mlp) filters; adapters attach only where both select.
+Unsloth: Detected MoE model with num_experts = 128 and target_modules = ['q_proj', 'k_proj', 'v_proj', 'o_proj', 'gate_proj', 'up_proj', 'down_proj']. Enabling LoRA on MoE parameters: ['mlp.experts.gate_up_proj', 'mlp.experts.down_proj']
+Unsloth: the float32 LoRA adapters on the MoE experts (2.39 GiB, twice that with gradients) would take a large share of the 12.6 GiB of free GPU memory, so Unsloth's trainer steps them in bfloat16 with stochastic rounding. Pass lora_dtype = torch.float32 (or set UNSLOTH_AUTO_BF16_LORA=0) to keep float32.
+LOAD OK {"fam": "qwen3pos85", "framework": "unsloth", "arm": "unsloth", "load_s": 46.1, "n_patched": 0, "n_attn4": 0, "trainable_params": 642514944, "trainable_mismatch": null, "lora_cast_to_fp32": 0}
+ENGAGE Unsloth: Using MoE backend 'grouped_mm'
+ENGAGE Unsloth: Using MoE backend 'grouped_mm'
+ENGAGE Unsloth: Will compile Qwen3MoeSparseMoeBlock without fullgraph since output capture hooks run inside it.
+ENGAGE Unsloth: Compiled module Qwen3MoeMLP.
+ENGAGE Unsloth: Compiled module Qwen3MoeExperts.
+ENGAGE Unsloth: Compiled module Qwen3MoeTopKRouter.
+ENGAGE Unsloth: Compiled module Qwen3MoeSparseMoeBlock.
+ENGAGE Unsloth: Compiled module Qwen3MoeRMSNorm.
+ENGAGE Unsloth: Compiled module Qwen3MoeRotaryEmbedding.
+ENGAGE Unsloth: Fast Attention patch for Qwen3MoeAttention.
+ENGAGE (2) Unsloth skipping patching fast linear cross entropy for Qwen3MoeForCausalLM
+ENGAGE (2) Unsloth skipping patching fast linear cross entropy for Qwen3MoeForCausalLM
+ENGAGE (2) Unsloth skipping patching fast linear cross entropy for Qwen3MoeForCausalLM
+ENGAGE (2) Unsloth skipping patching fast linear cross entropy for Qwen3MoeForCausalLM
+ENGAGE ==((====))==  Unsloth 2026.12.16: Fast Qwen3_MoE patching. Transformers: 5.18.0.
+ENGAGE Unsloth: compiling each transformer block as one region (Qwen3MoeDecoderLayer).
+ENGAGE NO 'Enabling LoRA on MoE parameters' banner on stdout (the census below decides)
+Unsloth: Compiling kernels: 0it [00:00, ?it/s]Unsloth: Compiling kernels: 0it [00:00, ?it/s]
+Unsloth: Compiling kernels: 0it [00:00, ?it/s]Unsloth: Compiling kernels: 0it [00:00, ?it/s]
+Unsloth: Compiling kernels: 0it [00:00, ?it/s]Unsloth: Compiling kernels: 0it [00:00, ?it/s]
+Unsloth: Compiling kernels: 0it [00:00, ?it/s]Unsloth: Compiling kernels: 0it [00:00, ?it/s]
+Unsloth: Compiling kernels: 0it [00:00, ?it/s]Unsloth: Compiling kernels: 0it [00:00, ?it/s]
+Unsloth: Compiling kernels: 0it [00:00, ?it/s]Unsloth: Compiling kernels: 0it [00:00, ?it/s]
+[unsloth_zoo.log|INFO]Unsloth: MoE bnb4bit grouped_mm with backward-recompute.
+PROLOGUE {"phase_seconds": {"preamble": 2.119, "snapshot": 0.0, "load_weights": 35.433, "census": 4.552, "frozen_probe": 2.114, "counters": 0.0, "c1_before": 60.892, "eval0": 16.181}, "phase_budget_s": 1260.0, "prologue_s": 132.492, "prologue_unattributed_s": 11.201}
+`torch_dtype` is deprecated! Use `dtype` instead!
+[unsloth.trainer|INFO]Unsloth: Padding-free batching auto-enabled for SFTTrainer instance.
+Unsloth: Neither bf16 nor fp16 is set, so training uses bf16 mixed precision.
+Map (num_proc=8):   0%|          | 0/480 [00:00<?, ? examples/s]Map (num_proc=8):  12%|█▎        | 60/480 [00:00<00:06, 61.93 examples/s]Map (num_proc=8): 100%|██████████| 480/480 [00:01<00:00, 336.98 examples/s]
+🦥 Unsloth: Padding-free auto-enabled, enabling faster training.
+Unsloth: steps 576 trained bfloat16 weights in float32 and rounds them back stochastically, so updates smaller than bfloat16's spacing are not lost. Set UNSLOTH_BF16_STOCHASTIC_ROUNDING=0 to turn this off.
+==((====))==  Unsloth - 2x faster free finetuning | Num GPUs used = 1
+   \\   /|    Num examples = 480 | Num Epochs = 1 | Total steps = 60
+O^O/ \_/ \    Batch size per device = 2 | Gradient accumulation steps = 4
+\        /    Data Parallel GPUs = 1 | Total batch size (2 x 4 x 1) = 8
+ "-____-"     Trainable parameters = 642,514,944 of 31,174,637,568 (2.06% trained)
+  0%|          | 0/60 [00:00<?, ?it/s][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1006
+Unsloth: the 4-bit base keeps its 4-bit kernels (127 tokens per micro-batch is below the int8 floor 1024 for hidden size 2048).
+
+Unsloth: Compiling kernels:   0%|          | 0/1 [00:00<?, ?it/s][A
+Unsloth: Compiling kernels:   0%|          | 0/1 [00:00<?, ?it/s, triton_poi_fused__to_copy_bmm_cat_cos_expand_sin_transpose_unsqueeze_0][AUnsloth: Compiling kernels: 100%|██████████| 1/1 [00:00<00:00, 1623.18it/s, triton_poi_fused__to_copy_bmm_cat_cos_expand_sin_transpose_unsqueeze_0]
+
+Unsloth: Compiling kernels:   0%|          | 0/1 [00:00<?, ?it/s][A
+Unsloth: Compiling kernels:   0%|          | 0/1 [00:00<?, ?it/s, triton_red_fused__to_copy_mean_mul_pow_rsqrt_0][AUnsloth: Compiling kernels: 100%|██████████| 1/1 [00:00<00:00, 1336.19it/s, triton_red_fused__to_copy_mean_mul_pow_rsqrt_0]
+
+Unsloth: Compiling kernels:   0%|          | 0/1 [00:00<?, ?it/s][A
+Unsloth: Compiling kernels:   0%|          | 0/1 [00:00<?, ?it/s, triton_red_fused__to_copy_add_div_expand_mul_pow_sum_0][AUnsloth: Compiling kernels: 100%|██████████| 1/1 [00:00<00:00, 1946.31it/s, triton_red_fused__to_copy_add_div_expand_mul_pow_sum_0]
+Unsloth: gradient checkpointing keeps 0 of 48 decoder layers' activations instead of recomputing them, using 0.00 GB of a 0.00 GB budget taken from free VRAM; shorter batches keep more. Cap it with UNSLOTH_GC_KEEP_MAX_GB = N (GB, or N% of the card), or recompute every layer with UNSLOTH_GC_KEEP_LAYERS = 0.
+  2%|▏         | 1/60 [00:27<26:39, 27.11s/it]                                              {'loss': '1.857', 'grad_norm': '1.984', 'learning_rate': '0', 'epoch': '0.01667'}
+  2%|▏         | 1/60 [00:27<26:39, 27.11s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1424
+Unsloth: this step left 11.11 GB of the GPU free, so gradient checkpointing now keeps 48 of 48 decoder layers' activations instead of 33.
+Unsloth: this step left 11.04 GB of the GPU free, so gradient checkpointing now keeps 48 of 48 decoder layers' activations instead of 0.
+Unsloth: this step left 10.96 GB of the GPU free, so gradient checkpointing now keeps 48 of 48 decoder layers' activations instead of 0.
+  3%|▎         | 2/60 [00:34<15:00, 15.53s/it]                                              {'loss': '1.783', 'grad_norm': '1.555', 'learning_rate': '4e-05', 'epoch': '0.03333'}
+  3%|▎         | 2/60 [00:34<15:00, 15.53s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1195
+  5%|▌         | 3/60 [00:36<08:48,  9.27s/it]                                              {'loss': '1.929', 'grad_norm': '1.672', 'learning_rate': '8e-05', 'epoch': '0.05'}
+  5%|▌         | 3/60 [00:36<08:48,  9.27s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1320
+  7%|▋         | 4/60 [00:38<05:53,  6.32s/it]                                              {'loss': '1.575', 'grad_norm': '1.359', 'learning_rate': '0.00012', 'epoch': '0.06667'}
+  7%|▋         | 4/60 [00:38<05:53,  6.32s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1543
+  8%|▊         | 5/60 [00:39<04:17,  4.69s/it]                                              {'loss': '1.499', 'grad_norm': '0.9883', 'learning_rate': '0.00016', 'epoch': '0.08333'}
+  8%|▊         | 5/60 [00:39<04:17,  4.69s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1661
+ 10%|█         | 6/60 [00:42<03:27,  3.84s/it]                                              {'loss': '1.221', 'grad_norm': '0.6602', 'learning_rate': '0.0002', 'epoch': '0.1'}
+ 10%|█         | 6/60 [00:42<03:27,  3.84s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1596
+ 12%|█▏        | 7/60 [00:44<02:54,  3.30s/it]                                              {'loss': '1.208', 'grad_norm': '0.5156', 'learning_rate': '0.0001964', 'epoch': '0.1167'}
+ 12%|█▏        | 7/60 [00:44<02:54,  3.30s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1124
+ 13%|█▎        | 8/60 [00:46<02:26,  2.81s/it]                                              {'loss': '1.077', 'grad_norm': '0.4766', 'learning_rate': '0.0001927', 'epoch': '0.1333'}
+ 13%|█▎        | 8/60 [00:46<02:26,  2.81s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1515
+Unsloth: block CUDA graphs stay off (this run is too short to pay for recording graphs).
+ 15%|█▌        | 9/60 [00:47<02:07,  2.50s/it]                                              {'loss': '1.157', 'grad_norm': '0.3652', 'learning_rate': '0.0001891', 'epoch': '0.15'}
+ 15%|█▌        | 9/60 [00:47<02:07,  2.50s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1306
+ 17%|█▋        | 10/60 [00:49<01:54,  2.29s/it]                                               {'loss': '0.9081', 'grad_norm': '0.3516', 'learning_rate': '0.0001855', 'epoch': '0.1667'}
+ 17%|█▋        | 10/60 [00:49<01:54,  2.29s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1439
+    step 10/60 1823.5 ms forwards 4
+ 18%|█▊        | 11/60 [00:51<01:51,  2.27s/it]                                               {'loss': '1.051', 'grad_norm': '0.2949', 'learning_rate': '0.0001818', 'epoch': '0.1833'}
+ 18%|█▊        | 11/60 [00:51<01:51,  2.27s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1582
+ 20%|██        | 12/60 [00:53<01:42,  2.13s/it]                                               {'loss': '0.9865', 'grad_norm': '0.2773', 'learning_rate': '0.0001782', 'epoch': '0.2'}
+ 20%|██        | 12/60 [00:53<01:42,  2.13s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1477
+ 22%|██▏       | 13/60 [00:55<01:36,  2.04s/it]                                               {'loss': '1.076', 'grad_norm': '0.2812', 'learning_rate': '0.0001745', 'epoch': '0.2167'}
+ 22%|██▏       | 13/60 [00:55<01:36,  2.04s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1630
+ 23%|██▎       | 14/60 [00:57<01:36,  2.10s/it]                                               {'loss': '0.9389', 'grad_norm': '0.2676', 'learning_rate': '0.0001709', 'epoch': '0.2333'}
+ 23%|██▎       | 14/60 [00:57<01:36,  2.10s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1437
+ 25%|██▌       | 15/60 [00:59<01:30,  2.01s/it]                                               {'loss': '0.9829', 'grad_norm': '0.2451', 'learning_rate': '0.0001673', 'epoch': '0.25'}
+ 25%|██▌       | 15/60 [00:59<01:30,  2.01s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1171
+ 27%|██▋       | 16/60 [01:01<01:25,  1.95s/it]                                               {'loss': '0.9462', 'grad_norm': '0.2793', 'learning_rate': '0.0001636', 'epoch': '0.2667'}
+ 27%|██▋       | 16/60 [01:01<01:25,  1.95s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1813
+ 28%|██▊       | 17/60 [01:03<01:22,  1.92s/it]                                               {'loss': '0.8141', 'grad_norm': '0.1885', 'learning_rate': '0.00016', 'epoch': '0.2833'}
+ 28%|██▊       | 17/60 [01:03<01:22,  1.92s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 2114
+ 30%|███       | 18/60 [01:05<01:28,  2.11s/it]                                               {'loss': '0.8202', 'grad_norm': '0.1611', 'learning_rate': '0.0001564', 'epoch': '0.3'}
+ 30%|███       | 18/60 [01:05<01:28,  2.11s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1869
+ 32%|███▏      | 19/60 [01:08<01:27,  2.14s/it]                                               {'loss': '0.9732', 'grad_norm': '0.1807', 'learning_rate': '0.0001527', 'epoch': '0.3167'}
+ 32%|███▏      | 19/60 [01:08<01:27,  2.14s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 2046
+ 33%|███▎      | 20/60 [01:10<01:26,  2.17s/it]                                               {'loss': '0.8359', 'grad_norm': '0.2061', 'learning_rate': '0.0001491', 'epoch': '0.3333'}
+ 33%|███▎      | 20/60 [01:10<01:26,  2.17s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1855
+    step 20/60 2245.9 ms forwards 4
+ 35%|███▌      | 21/60 [01:12<01:25,  2.18s/it]                                               {'loss': '0.8345', 'grad_norm': '0.1719', 'learning_rate': '0.0001455', 'epoch': '0.35'}
+ 35%|███▌      | 21/60 [01:12<01:25,  2.18s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1904
+ 37%|███▋      | 22/60 [01:14<01:23,  2.19s/it]                                               {'loss': '0.7238', 'grad_norm': '0.1699', 'learning_rate': '0.0001418', 'epoch': '0.3667'}
+ 37%|███▋      | 22/60 [01:14<01:23,  2.19s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1563
+ 38%|███▊      | 23/60 [01:16<01:21,  2.19s/it]                                               {'loss': '0.9271', 'grad_norm': '0.208', 'learning_rate': '0.0001382', 'epoch': '0.3833'}
+ 38%|███▊      | 23/60 [01:16<01:21,  2.19s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1143
+ 40%|████      | 24/60 [01:18<01:14,  2.07s/it]                                               {'loss': '1.127', 'grad_norm': '0.2441', 'learning_rate': '0.0001345', 'epoch': '0.4'}
+ 40%|████      | 24/60 [01:18<01:14,  2.07s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1507
+ 42%|████▏     | 25/60 [01:20<01:09,  2.00s/it]                                               {'loss': '0.9127', 'grad_norm': '0.1953', 'learning_rate': '0.0001309', 'epoch': '0.4167'}
+ 42%|████▏     | 25/60 [01:20<01:09,  2.00s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1342
+ 43%|████▎     | 26/60 [01:22<01:05,  1.94s/it]                                               {'loss': '0.8631', 'grad_norm': '0.21', 'learning_rate': '0.0001273', 'epoch': '0.4333'}
+ 43%|████▎     | 26/60 [01:22<01:05,  1.94s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 2250
+ 45%|████▌     | 27/60 [01:26<01:23,  2.52s/it]                                               {'loss': '0.895', 'grad_norm': '0.1631', 'learning_rate': '0.0001236', 'epoch': '0.45'}
+ 45%|████▌     | 27/60 [01:26<01:23,  2.52s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1208
+ 47%|████▋     | 28/60 [01:28<01:13,  2.30s/it]                                               {'loss': '0.914', 'grad_norm': '0.2227', 'learning_rate': '0.00012', 'epoch': '0.4667'}
+ 47%|████▋     | 28/60 [01:28<01:13,  2.30s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1808
+ 48%|████▊     | 29/60 [01:29<01:06,  2.16s/it]                                               {'loss': '0.8751', 'grad_norm': '0.1699', 'learning_rate': '0.0001164', 'epoch': '0.4833'}
+ 48%|████▊     | 29/60 [01:29<01:06,  2.16s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1853
+ 50%|█████     | 30/60 [01:31<01:01,  2.05s/it]                                               {'loss': '0.9251', 'grad_norm': '0.1777', 'learning_rate': '0.0001127', 'epoch': '0.5'}
+ 50%|█████     | 30/60 [01:31<01:01,  2.05s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1734
+    step 30/60 1802.0 ms forwards 4
+ 52%|█████▏    | 31/60 [01:33<01:00,  2.10s/it]                                               {'loss': '0.9209', 'grad_norm': '0.1738', 'learning_rate': '0.0001091', 'epoch': '0.5167'}
+ 52%|█████▏    | 31/60 [01:33<01:00,  2.10s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 2180
+ 53%|█████▎    | 32/60 [01:36<01:02,  2.24s/it]                                               {'loss': '0.7492', 'grad_norm': '0.1484', 'learning_rate': '0.0001055', 'epoch': '0.5333'}
+ 53%|█████▎    | 32/60 [01:36<01:02,  2.24s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1193
+ 55%|█████▌    | 33/60 [01:38<00:56,  2.11s/it]                                               {'loss': '0.7899', 'grad_norm': '0.2002', 'learning_rate': '0.0001018', 'epoch': '0.55'}
+ 55%|█████▌    | 33/60 [01:38<00:56,  2.11s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1357
+ 57%|█████▋    | 34/60 [01:40<00:52,  2.02s/it]                                               {'loss': '0.8881', 'grad_norm': '0.2051', 'learning_rate': '9.818e-05', 'epoch': '0.5667'}
+ 57%|█████▋    | 34/60 [01:40<00:52,  2.02s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 2117
+ 58%|█████▊    | 35/60 [01:41<00:48,  1.96s/it]                                               {'loss': '0.9971', 'grad_norm': '0.1709', 'learning_rate': '9.455e-05', 'epoch': '0.5833'}
+ 58%|█████▊    | 35/60 [01:41<00:48,  1.96s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1843
+ 60%|██████    | 36/60 [01:44<00:48,  2.03s/it]                                               {'loss': '0.7995', 'grad_norm': '0.1699', 'learning_rate': '9.091e-05', 'epoch': '0.6'}
+ 60%|██████    | 36/60 [01:44<00:48,  2.03s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1522
+ 62%|██████▏   | 37/60 [01:45<00:45,  1.96s/it]                                               {'loss': '0.997', 'grad_norm': '0.1973', 'learning_rate': '8.727e-05', 'epoch': '0.6167'}
+ 62%|██████▏   | 37/60 [01:45<00:45,  1.96s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1248
+ 63%|██████▎   | 38/60 [01:48<00:44,  2.02s/it]                                               {'loss': '1.068', 'grad_norm': '0.2314', 'learning_rate': '8.364e-05', 'epoch': '0.6333'}
+ 63%|██████▎   | 38/60 [01:48<00:44,  2.02s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1314
+ 65%|██████▌   | 39/60 [01:50<00:43,  2.07s/it]                                               {'loss': '0.9657', 'grad_norm': '0.2031', 'learning_rate': '8e-05', 'epoch': '0.65'}
+ 65%|██████▌   | 39/60 [01:50<00:43,  2.07s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1575
+ 67%|██████▋   | 40/60 [01:52<00:42,  2.10s/it]                                               {'loss': '1.07', 'grad_norm': '0.2021', 'learning_rate': '7.636e-05', 'epoch': '0.6667'}
+ 67%|██████▋   | 40/60 [01:52<00:42,  2.10s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1529
+    step 40/60 2173.0 ms forwards 4
+ 68%|██████▊   | 41/60 [01:54<00:40,  2.14s/it]                                               {'loss': '0.9313', 'grad_norm': '0.1982', 'learning_rate': '7.273e-05', 'epoch': '0.6833'}
+ 68%|██████▊   | 41/60 [01:54<00:40,  2.14s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1291
+ 70%|███████   | 42/60 [01:56<00:36,  2.03s/it]                                               {'loss': '1.073', 'grad_norm': '0.2441', 'learning_rate': '6.909e-05', 'epoch': '0.7'}
+ 70%|███████   | 42/60 [01:56<00:36,  2.03s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1654
+ 72%|███████▏  | 43/60 [01:58<00:35,  2.08s/it]                                               {'loss': '0.8661', 'grad_norm': '0.168', 'learning_rate': '6.545e-05', 'epoch': '0.7167'}
+ 72%|███████▏  | 43/60 [01:58<00:35,  2.08s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1123
+ 73%|███████▎  | 44/60 [02:00<00:31,  1.99s/it]                                               {'loss': '0.9541', 'grad_norm': '0.2285', 'learning_rate': '6.182e-05', 'epoch': '0.7333'}
+ 73%|███████▎  | 44/60 [02:00<00:31,  1.99s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1294
+ 75%|███████▌  | 45/60 [02:02<00:28,  1.93s/it]                                               {'loss': '0.8171', 'grad_norm': '0.2051', 'learning_rate': '5.818e-05', 'epoch': '0.75'}
+ 75%|███████▌  | 45/60 [02:02<00:28,  1.93s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1884
+ 77%|███████▋  | 46/60 [02:04<00:28,  2.01s/it]                                               {'loss': '1.067', 'grad_norm': '0.1689', 'learning_rate': '5.455e-05', 'epoch': '0.7667'}
+ 77%|███████▋  | 46/60 [02:04<00:28,  2.01s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1886
+ 78%|███████▊  | 47/60 [02:06<00:25,  1.95s/it]                                               {'loss': '0.9209', 'grad_norm': '0.1709', 'learning_rate': '5.091e-05', 'epoch': '0.7833'}
+ 78%|███████▊  | 47/60 [02:06<00:25,  1.95s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1870
+ 80%|████████  | 48/60 [02:08<00:24,  2.02s/it]                                               {'loss': '0.8557', 'grad_norm': '0.1729', 'learning_rate': '4.727e-05', 'epoch': '0.8'}
+ 80%|████████  | 48/60 [02:08<00:24,  2.02s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1514
+ 82%|████████▏ | 49/60 [02:10<00:21,  1.96s/it]                                               {'loss': '1.001', 'grad_norm': '0.1914', 'learning_rate': '4.364e-05', 'epoch': '0.8167'}
+ 82%|████████▏ | 49/60 [02:10<00:21,  1.96s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1874
+ 83%|████████▎ | 50/60 [02:12<00:20,  2.03s/it]                                               {'loss': '0.8659', 'grad_norm': '0.1562', 'learning_rate': '4e-05', 'epoch': '0.8333'}
+ 83%|████████▎ | 50/60 [02:12<00:20,  2.03s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1355
+    step 50/60 2206.0 ms forwards 4
+ 85%|████████▌ | 51/60 [02:14<00:17,  1.96s/it]                                               {'loss': '0.8073', 'grad_norm': '0.1992', 'learning_rate': '3.636e-05', 'epoch': '0.85'}
+ 85%|████████▌ | 51/60 [02:14<00:17,  1.96s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1640
+ 87%|████████▋ | 52/60 [02:15<00:15,  1.91s/it]                                               {'loss': '0.9937', 'grad_norm': '0.1904', 'learning_rate': '3.273e-05', 'epoch': '0.8667'}
+ 87%|████████▋ | 52/60 [02:15<00:15,  1.91s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 2144
+ 88%|████████▊ | 53/60 [02:18<00:13,  1.99s/it]                                               {'loss': '1.059', 'grad_norm': '0.168', 'learning_rate': '2.909e-05', 'epoch': '0.8833'}
+ 88%|████████▊ | 53/60 [02:18<00:13,  1.99s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 2230
+ 90%|█████████ | 54/60 [02:20<00:13,  2.18s/it]                                               {'loss': '1.007', 'grad_norm': '0.1553', 'learning_rate': '2.545e-05', 'epoch': '0.9'}
+ 90%|█████████ | 54/60 [02:20<00:13,  2.18s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1544
+ 92%|█████████▏| 55/60 [02:22<00:10,  2.18s/it]                                               {'loss': '0.8284', 'grad_norm': '0.1738', 'learning_rate': '2.182e-05', 'epoch': '0.9167'}
+ 92%|█████████▏| 55/60 [02:22<00:10,  2.18s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1695
+ 93%|█████████▎| 56/60 [02:24<00:08,  2.07s/it]                                               {'loss': '0.8885', 'grad_norm': '0.1582', 'learning_rate': '1.818e-05', 'epoch': '0.9333'}
+ 93%|█████████▎| 56/60 [02:24<00:08,  2.07s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1305
+ 95%|█████████▌| 57/60 [02:26<00:06,  2.10s/it]                                               {'loss': '0.7712', 'grad_norm': '0.1826', 'learning_rate': '1.455e-05', 'epoch': '0.95'}
+ 95%|█████████▌| 57/60 [02:26<00:06,  2.10s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1916
+ 97%|█████████▋| 58/60 [02:29<00:04,  2.13s/it]                                               {'loss': '0.7306', 'grad_norm': '0.1514', 'learning_rate': '1.091e-05', 'epoch': '0.9667'}
+ 97%|█████████▋| 58/60 [02:29<00:04,  2.13s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 1471
+ 98%|█████████▊| 59/60 [02:30<00:02,  2.03s/it]                                               {'loss': '0.9086', 'grad_norm': '0.1904', 'learning_rate': '7.273e-06', 'epoch': '0.9833'}
+ 98%|█████████▊| 59/60 [02:30<00:02,  2.03s/it][unsloth_zoo.log|INFO]Unsloth: num_items_in_batch = 999
+    step 60/60 1777.9 ms forwards 4
+100%|██████████| 60/60 [02:32<00:00,  1.96s/it]                                               {'loss': '0.9097', 'grad_norm': '0.2061', 'learning_rate': '3.636e-06', 'epoch': '1'}
+100%|██████████| 60/60 [02:32<00:00,  1.96s/it]Unsloth: This LoRA includes MoE experts. vLLM refuses this file and SGLang does not apply the expert part. For these servers save a copy with model.save_pretrained_merged("folder", tokenizer, save_method = "lora_server"). Unsloth, PEFT and GGUF export use the normal file.
+Unsloth: Restored added_tokens_decoder metadata in /root/tc1/trainer_qwen3pos85_ckpt_unsloth_m_fv_d2/checkpoint-60/tokenizer_config.json.
+                                               {'train_runtime': '155.2', 'train_samples_per_second': '3.093', 'train_steps_per_second': '0.387', 'train_loss': '1.002', 'epoch': '1'}
+100%|██████████| 60/60 [02:35<00:00,  1.96s/it]100%|██████████| 60/60 [02:35<00:00,  2.59s/it]
+CELL OK {"framework": "unsloth", "tag": "ckpt_unsloth_m_fv_d2", "status": "ok", "steps": 60, "s_per_step_median_11plus": 2.0036, "peak_vram_gb": 25.474, "eval_loss_step0": 1.96446, "eval_loss_final": 0.75556, "n_wrong_batches": 0, "trainable_params": 642514944}
+Unsloth: Mega-cache merged 10 artifact(s) from the existing bundle
+Unsloth: Mega-cache saved bundle for key 05bbea88387dbef07ef7c1329370ccb6 (39759905 bytes)

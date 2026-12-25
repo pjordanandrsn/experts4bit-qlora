@@ -2,7 +2,7 @@
 
 Pre-registrations, read first: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.md) (with its three dated amendments) and
 [`../../tc1/TC1B-PREREG.md`](../../tc1/TC1B-PREREG.md). The harness is `bench/tc1/` at e4b `079a422` (0.38.0; the boxes'
-`versions.txt`), grouped-nf4-gemm `846b512` (0.34.0). Every framework ran in this harness, a training loop of ours, not under its own trainer. At the field recipe
+`versions.txt`), grouped-nf4-gemm `846b512` (0.34.0). Up to amendment 80 every framework ran in this harness, a training loop of ours, not under its own trainer. At the field recipe
 Unsloth was therefore not at its full defaults: its `SFTTrainer` batches without padding, and 26 % of the positions there were padding. The
 effect was not measured; it probably favours e4b. This holds for the results pages linked below too; those of amendments 68 and 69 are kept
 as their boxes wrote them. Upstream facts read from source: [`../../tc1/UPSTREAM-NOTES.md`](../../tc1/UPSTREAM-NOTES.md).
@@ -1790,3 +1790,10 @@ losses are bitwise equal, the registered plumbing check. FIT covers this fixture
   recorded, never gated.
 - **The load gate.** `tc1-4090-1`'s host voided two attempts for host load (load1 medians 17.84 and 18.09 against 6.0). The third
   (18.22) stands, as amendment 33 registers. `tc1-4090-2` passed at 1.41.
+
+## Amendment 85 (2026-12-24): Unsloth's `main` is faster than e4b's at the field recipe (READ; P239, P240 and P241 HELD)
+
+On one RTX 5090 (AMD EPYC 7702P) and torch 2.14.1+cu130, on 2026-12-24, e4b (`6923073f`) took 2.84x the GPU time per
+step of Unsloth 2026.12.16 (`551bc0af`) and 1.22x its wall time, each library in its own training loop (medians of two
+draws). It is not a before and an after with the sections above. Read: [`RESULTS-tc1-pos85.md`](RESULTS-tc1-pos85.md).
+Receipts: [`receipts/tc1-5090-pos85/`](receipts/tc1-5090-pos85/README.md).

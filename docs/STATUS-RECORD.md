@@ -190,8 +190,25 @@ the matched-set box's host -- e4b's host-launch-bound step varies more by host t
 8.218, held-out at N=60 COMPARABLE, Unsloth 3.22 GB lower at peak). It replicated on a second host, an EPYC 7K62, at **2.468**
 (`e4b.train.h2h.unsloth.qwen3.5090.2026-10-05.same-stack-host2`, TC1 amendment 42). 1.997 is the reading with e4b in the field image's
 environment (torch 2.8.0+cu128 / transformers 5.18.0) and Unsloth in its own.
-**The Qwen3-30B-A3B position to quote** (`e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.field-device-ratio`, TC1 amendment 69, e4b at
-every current default, both frameworks profiled on one stack): **Unsloth spends 1.92× e4b's GPU time per step; wall-clock 2.80× on an
+**The row that stood on the front page until 2026-12-24** (`e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.field-device-ratio.am81`, superseded by
+`e4b.train.h2h.unsloth.qwen3.5090.2026-12-24.field-own-loops`, [TC1 amendment 85](../bench/h2h-2026-10-02/tc1/RESULTS-tc1-pos85.md)). It is
+still true as measured, in one training loop of ours and on Unsloth 2026.9.14:
+
+> **Qwen3-30B-A3B, read 2026-10-08: Unsloth 2026.9.14 spent 1.95× the GPU time per step of e4b 0.49.0 (medians of two
+> draws); wall-clock 2.80× on an AMD EPYC 7713.** In our last attempt, whose Unsloth draws our own rules voided, Unsloth 2026.10.8 was faster and used
+> less memory ([amendment 80](../bench/h2h-2026-10-02/tc1/RESULTS-tc1-pos80.md)). TC1's field recipe (alpaca, seq 2048,
+> micro-batch 2 × accum 4, r 16, AdamW-8bit) on one RTX 5090, the work matched, both frameworks on one stack, e4b at
+> every current default. The wall ratio depends on the host: Unsloth 2026.9.14 ran 14× e4b's CPU ops per step and kept
+> its GPU busy for 0.33 of its step against e4b's 0.47, so a slower host stretches Unsloth's step more. Held-out loss
+> agrees within 0.0012; e4b peaks 1.89 GB higher (26.16 against 24.27 GB). HF + PEFT runs out of memory on the 32 GB
+> card. Both libraries ran in one training loop of ours, not under the Trainer, so Unsloth was not at its
+> full defaults: its `SFTTrainer` batches without padding, and 26 % of the positions here were padding, on both sides.
+> The effect was not measured; it probably favours e4b.
+>
+> ([results](../bench/h2h-2026-10-02/tc1/RESULTS-tc1-pos69.md))
+
+**Before that, the Qwen3-30B-A3B position to quote** (`e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.field-device-ratio`, TC1 amendment 69, superseded, e4b at
+every then-current default, both frameworks profiled on one stack): **Unsloth spends 1.92× e4b's GPU time per step; wall-clock 2.80× on an
 AMD EPYC 7713.** The wall ratio depends on the host. Unsloth runs 14× e4b's CPU ops per step, and its GPU is busy for 0.33 of its step
 against e4b's 0.49, so a slower host stretches Unsloth's step more. The GPU-time ratio is what remains as host overhead goes to zero.
 Held-out at N agrees within 0.0012. e4b peaks 1.89 GB higher (26.16 against 24.27 GB). The 2.352 and 2.468 above are the earlier wall

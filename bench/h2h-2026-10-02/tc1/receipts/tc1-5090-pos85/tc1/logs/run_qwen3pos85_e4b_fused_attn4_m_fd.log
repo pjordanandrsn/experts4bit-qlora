@@ -1,0 +1,17 @@
+[23:39:19]   host CPUs: 126 visible, quota 40.32, torch threads 63, OMP_NUM_THREADS=63
+W1224 23:39:19.864000 19494 venv-unsloth/lib/python3.11/site-packages/torch/utils/_pytree.py:630] <enum 'KernelPreference'> is an Enum subclass and is now natively supported by torch.compile as an opaque value type. Calling register_constant() on Enum subclasses is deprecated and will be an error in a future release.
+W1224 23:39:19.898000 19494 venv-unsloth/lib/python3.11/site-packages/torch/utils/_pytree.py:630] <enum 'ScaleCalculationMode'> is an Enum subclass and is now natively supported by torch.compile as an opaque value type. Calling register_constant() on Enum subclasses is deprecated and will be an error in a future release.
+[23:39:20]   checkpoint: Qwen/Qwen3-30B-A3B @ ad44e777bcd18fa416d9da3bd8f70d33ebb85d39 (requested ad44e777bcd18fa416d9da3bd8f70d33ebb85d39)
+[23:39:20]   fusing + quantizing experts (up to 48x128) to nf4 (streaming)...
+[23:39:33]   quantized experts on 48/48 MoE layers (128 experts each)
+[23:39:33]   loading non-expert weights (attention/embeddings/router/norms/dense-mlp)...
+[23:39:35]   released 1.02 GiB of cached pinned host blocks (the load's pinned reads)
+LOAD OK {"fam": "qwen3pos85", "framework": "e4b", "arm": "fused", "load_s": 33.2, "n_patched": 48, "n_attn4": 192, "trainable_params": 642514944, "trainable_mismatch": null, "lora_cast_to_fp32": 0}
+PROLOGUE {"phase_seconds": {"preamble": 2.203, "load_weights": 19.017, "verify": 0.001, "attn4": 7.277, "lora": 0.032, "enable": 1.691, "tokenizer": 0.546, "census": 4.255, "frozen_probe": 2.234, "counters": 0.0, "c1_before": 48.501, "eval0": 2.109}, "phase_budget_s": 1260.0, "prologue_s": 92.818, "prologue_unattributed_s": 4.953}
+    step 10/60 2412.0 ms forwards 4
+    step 20/60 2483.2 ms forwards 4
+    step 30/60 2471.5 ms forwards 4
+    step 40/60 2506.0 ms forwards 4
+    step 50/60 2472.5 ms forwards 4
+    step 60/60 2401.8 ms forwards 4
+CELL OK {"framework": "e4b", "tag": "fused_attn4_m_fd", "status": "ok", "steps": 60, "s_per_step_median_11plus": 2.4656, "peak_vram_gb": 23.002, "eval_loss_step0": 1.97305, "eval_loss_final": 0.75596, "n_wrong_batches": 0, "trainable_params": 642514944}

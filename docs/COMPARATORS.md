@@ -11,7 +11,7 @@ Which version of each comparator the current claims in `docs/claims.json` were m
 | vLLM | `vllm` | 0.29.0 | 6 | serve | 2026-09-22 |
 | vLLM | `vllm` | 0.28.0 | 18 | serve | 2026-09-05 |
 | SGLang | `sglang` | none on record | 0 | - | - |
-| Unsloth | `unsloth` | 2026.9.14 | 68 | train | 2026-10-22 |
+| Unsloth | `unsloth` | 2026.9.14 | 67 | train | 2026-10-22 |
 | Unsloth | `unsloth` | 2026.9.2 | 44 | train | 2026-10-02 |
 | axolotl | `axolotl` | 0.20.0 | 23 | train | 2026-10-04 |
 
@@ -49,6 +49,7 @@ These name the comparator in their id, sentence, conditions or hardware, but giv
 | Unsloth | `e4b.train.h2h.unsloth.qwen3.5090.2026-09-19.arm.e4b.fused_attn4` | 2026-09-19 |
 | Unsloth | `e4b.train.h2h.unsloth.qwen3.5090.2026-09-19.arm.e4b.reference_attn4` | 2026-09-19 |
 | Unsloth | `e4b.train.h2h.unsloth.qwen3.5090.2026-09-19.arm.unsloth.ckpt_unsloth` | 2026-09-19 |
+| Unsloth | `e4b.train.h2h.unsloth.qwen3.5090.2026-12-24.field-own-loops` | 2026-12-24 |
 | Unsloth | `e4b.train.h2h.unsloth.qwen3_5.5090.2026-09-19.arm.e4b.fused_attn4` | 2026-09-19 |
 | Unsloth | `e4b.train.h2h.unsloth.qwen3_5.5090.2026-09-19.arm.e4b.reference_attn4` | 2026-09-19 |
 | Unsloth | `e4b.train.h2h.unsloth.qwen3_5.5090.2026-09-19.arm.unsloth.ckpt_unsloth` | 2026-09-19 |
