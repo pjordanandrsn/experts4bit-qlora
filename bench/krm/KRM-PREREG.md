@@ -54,7 +54,8 @@ Lane KBR's check, unchanged: D twice, then each setting, on the four micro-batch
 **"Anything between" promises less than it reads.** By the package's own table, over steps 11 to 60, "room" avoids 40 of the 52 repeats a step and the word table alone 18. So a reading of 60
 ms suggests about 27 ms for the word table.
 
-The pairs are the two draws numbered 1 and the two numbered 2. Lane KBR's two draws of one setting lay 49 ms apart, so 60 ms is just above what two draws can differ by themselves.
+The pairs are the two draws numbered 1 and the two numbered 2. Lane KBR's two draws of one setting lay 49 ms apart, so 60 ms is about what two draws can differ by themselves. The draws of a pair
+follow each other, and what drifts over the run should fall out of them.
 
 ## Prediction, written before the run
 
@@ -70,7 +71,8 @@ From a model fitted to lane KBR's draws, for its machine:
 | the card's pace | 0.45 ms a position |
 | allocated peak | "now" 23.79 GB, "room" at most 27.3 with its stand-ins, "all" at most 30.0 |
 
-A prediction that fails is written down as failed. The rule above decides, not the prediction.
+A prediction that fails is written down as failed. The rule above decides, not the prediction. Predictions and bars were fixed on lane KBR's draws alone. The times of lane KBS, not published
+yet, were read after that and before this page was registered. They changed the sentence on what two draws can differ by, and nothing else.
 
 ## The host, and the comparison with 1.45 s
 

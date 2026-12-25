@@ -141,7 +141,7 @@ def test_six_good_draws_are_an_answer(judge):
 @pytest.mark.parametrize("tag", red.ORDER)
 def test_a_draw_that_ran_out_of_memory_at_an_untimed_length_is_no_answer_and_ends_the_run(judge, tag):
     for where, outside, says in (("longest_micro_batch", 6 * 10 ** 8, f"{red.NO_ROOM}: {tag} ran the timed steps, but not the longest"), ("longest_micro_batch", 9 * 10 ** 9, f"INCOMPLETE: {tag}: ran the timed"),
-                                 ("longest_micro_batch", None, f"INCOMPLETE: {tag}: ran the timed"), ("third_micro_batch", 6 * 10 ** 8, f"INCOMPLETE: {tag}: out of memory at third micro batch")):
+                                 ("longest_micro_batch", None, f"INCOMPLETE: {tag}: ran the timed"), ("third_micro_batch", 6 * 10 ** 8, f"INCOMPLETE: {tag}: out of memory at third micro batch, and it is not known why: the longest text had room")):
         six = _six()
         _full(six[tag], where, outside)
         assert judge(six).startswith(says), (where, outside)
