@@ -50,7 +50,7 @@ GRADIENT_STEPS = 3                                         # the adapters' B hal
 #: bench/common/grad_gate.py's bound on ||fast - plain|| / ||plain|| of each expert's own adapter gradient. Between two paths that round alike there would be none
 GATE = {"relative": 0.03, "registered": "bench/fullpass/FULLPASS-PREREG.md",
         "reason": "both paths compute the experts in bf16 and add the same products in another order; between them lane RLG's worst expert was 0.0171 apart on this model, one module at a time"}
-JOINT = 0.005                                              # of a sum between two modules. It is one addition in bf16, which rounds a value by 1/512 at most, and once more where the type changes
+JOINT = 0.005                                              # of a sum between two modules. It is one addition in bf16, which rounds a value by 1/256 at most
 GATED = ("experts4bit-qlora", "grouped-nf4-gemm")
 RECIPE = ("lr", "weight_decay", "optim", "lr_schedule", "warmup_steps", "steps", "micro_batch", "accum", "seq", "r", "alpha", "seed", "lora_init", "adapter_dtype", "autocast")
 
