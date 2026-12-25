@@ -112,7 +112,7 @@ MODEL=Qwen/Qwen3-30B-A3B OFFLOAD_EXPERTS=1 LAYER_MAJOR=1 SEQ=1024 TOKEN_BUDGET=2
   E4B_CHUNKED_LM_LOSS=1 E4B_DRIVER_MARGIN_MIB=256 python -m experts4bit_qlora.train
 ```
 
-These are the boxes' settings. They left the last one unset, which on the package measured is the same 256 MiB, and took the tool-calling rows and
+These are the boxes' settings. They left the last one unset, which on the package measured was the same 256 MiB, and took the tool-calling rows and
 19 chosen steps of 190, not a full run.
 
 | the 19 steps, with `E4B_CHUNKED_LM_LOSS=1` and 256 MiB kept | RTX 3060 | RTX 5070 |
@@ -120,6 +120,7 @@ These are the boxes' settings. They left the last one unset, which on the packag
 | **reading with the margin**, bar 11.0 GB | **FITS** | **FITS** |
 | **the margin**, bar 128 MiB free at every sample | **UNREAD**: 5.7 s without a sample, at most 5 allowed | **KEPT**: at least 361 MiB, in step 36 |
 | highest memory allocated with the margin | 9.05 GB, in step 33 | 9.06 GB, in step 33 |
+| upper bound for these 19 steps | 10.82 GB | 10.82 GB |
 | samples a second, longest gap | 9.2, 5.72 s | 9.9, 0.26 s |
 | the whole card held, with the margin | at least 12.21 of 12.54 GB | at least 11.97 of 12.35 GB |
 | seconds for the 19 steps, and without the first | 841, 698 | 273, 248 |
@@ -128,8 +129,8 @@ These are the boxes' settings. They left the last one unset, which on the packag
   short dips: PyTorch's highest reservation, in step 33, came within 31 MiB of its cap, while the least sampled in that step was 519 MiB.
 - **RTX 3060: nothing is said about its margin.** Four gaps were longer than the plan allows, all in the first step and before its first
   backward. The watch is a thread of the training process.
-- **The margin does not stay on by default.** The plan keeps it only if both cards read KEPT. The next change turns it off, and
-  `E4B_DRIVER_MARGIN_MIB=256` then asks for what was measured here.
+- **The margin is off by default since.** The plan kept it only if both cards read KEPT. `E4B_DRIVER_MARGIN_MIB=256` asks for what was measured
+  here. A run without it, on the package with the early stream and the retry, was not measured.
 - **What made the RTX 5070 fit is not known.** Three things changed at once, and it was another card in another host. The new retry never ran on
   either card, so it is not tested on one.
 - **What the cap costs in time is not known.** The RTX 3060 took 698 seconds without the first step, against 594 before, but in another host with a
