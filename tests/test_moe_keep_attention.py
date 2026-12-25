@@ -1,0 +1,221 @@
+# Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
+"""Kept MoE layers (``engines/moe_keep.py``) train attention, and checkpoint it, whichever way they are switched on.
+
+A tiny Qwen3-MoE checkpoint goes through ``prepare_qlora_training`` on the CPU: NF4 experts with adapters, NF4 or bf16 attention with
+adapters. One thing is stood in for: the expert kernel, which needs CUDA. A patched expert module runs its own reference forward,
+so ``enable_fast_train`` installs everything else for real, the fused q/k/v projection included. What is read, for every way in:
+
+- every trainable tensor has a gradient, the same bytes as without keeping;
+- in the backward, attention runs once more per layer and a kept layer's experts do not run again;
+- ``MOE_KEEP_STATS`` counts what is installed; ``disable_fast_train`` puts back every forward it found; a second enable is the first.
+"""
+from __future__ import annotations
+
+import sys
+import types
+
+import pytest
+
+torch = pytest.importorskip("torch")
+tr = pytest.importorskip("transformers")
+pytest.importorskip("bitsandbytes")
+pytest.importorskip("accelerate")
+
+from experts4bit_qlora import adapter_schema  # noqa: E402
+from experts4bit_qlora.engines import fast, moe_keep, rmsnorm_train  # noqa: E402
+from experts4bit_qlora.engines import train_qkv_fuse as tq  # noqa: E402
+from experts4bit_qlora.lora import ExpertsLoRA  # noqa: E402
+from experts4bit_qlora.recipe import QLoRASetup, prepare_qlora_training  # noqa: E402
+
+LAYERS, VOCAB = 3, 97
+#: attention store -> (QLoRASetup.attn_4bit, E4B_TRAIN_FUSE_QKV)
+ATTENTION = {"nf4-fused": (True, "1"), "nf4": (True, "0"), "bf16": (False, "1")}
+#: how the layers are kept, and the checkpoint their attention gets: (way in, use_reentrant of Hugging Face's, E4B_CKPT_OFFLOAD)
+WAYS = {
+    "environment, non-reentrant": ("env", False, None),
+    "environment, reentrant": ("env", True, None),
+    "recipe, reentrant default": ("recipe", False, None),
+    "recipe, non-reentrant": ("recipe", False, "0"),
+    "recipe, reentrant with inputs in host memory": ("recipe", False, "1"),
+    "by hand after enable_fast_train, reentrant default": ("call", False, None),
+    "by hand after enable_fast_train, non-reentrant": ("call", False, "0"),
+}
+
+
+@pytest.fixture(scope="module")
+def checkpoint(tmp_path_factory):
+    cfg = tr.Qwen3MoeConfig(hidden_size=64, intermediate_size=128, moe_intermediate_size=64, num_experts=4, num_experts_per_tok=2,
+                            num_hidden_layers=LAYERS, num_attention_heads=4, num_key_value_heads=2, head_dim=16, vocab_size=VOCAB,
+                            max_position_embeddings=64, decoder_sparse_step=1, norm_topk_prob=True, tie_word_embeddings=False)
+    torch.manual_seed(0)
+    path = tmp_path_factory.mktemp("kept")
+    tr.Qwen3MoeForCausalLM(cfg).to(torch.bfloat16).save_pretrained(path)
+    return path
+
+
+@pytest.fixture(autouse=True)
+def _env(monkeypatch):
+    kernels = types.ModuleType("nf4_qlora")
+    kernels.fused_grouped_lora = lambda a_cat, packed, absmax, sizes, expert_ids, *, dgrad_kernel=False: None      # never called
+    monkeypatch.setitem(sys.modules, "nf4_qlora", kernels)
+    monkeypatch.setattr(fast, "fused_experts_train_forward", lambda mod, hs, idx, w: mod._e4b_train_ref(hs, idx, w))
+    # the recipe's last step, a record for the adapter's manifest, refuses fused q/k/v beside an unfused o_proj; not read here
+    monkeypatch.setattr(adapter_schema, "resolved_training_facts", lambda *_, **__: {})
+    monkeypatch.setattr(moe_keep, "_experts_offloaded", lambda layer: False)   # "not on CUDA" reads as offloaded, and is not kept
+    if rmsnorm_train.triton is None:                                           # so the norms are patched here too; on the CPU
+        monkeypatch.setattr(rmsnorm_train, "triton", object())                 # the patched forward falls through to the module's own
+    for var in ("E4B_MOE_KEEP_LAYERS", "E4B_CKPT_OFFLOAD", "E4B_TRAIN_FUSE_QKV", "E4B_FUSED_RMSNORM", "E4B_FUSED_ROPE", "E4B_ABSMAX_DQ",
+                "E4B_CHUNKED_LM_LOSS", "E4B_ROUTE_PLAN_REUSE", "E4B_DOWN_SKIP"):
+        monkeypatch.delenv(var, raising=False)
+    moe_keep.MOE_KEEP_STATS.update(layers=0, checkpointed_children=0)
+
+
+def _adapters(model):
+    """Nonzero B, so every A has a gradient too; the same bytes for every model of one attention store."""
+    g = torch.Generator().manual_seed(77)
+    with torch.no_grad():
+        for n, t in sorted(model.named_parameters()):
+            if t.requires_grad and "lora_B" in n:
+                t.copy_(torch.randn(t.shape, generator=g) * 1e-2)
+    return model.train()
+
+
+def _model(path, monkeypatch, attention, way, n):
+    """The tiny model with ``n`` layers (0: none) kept the given way."""
+    attn_4bit, fuse = ATTENTION[attention]
+    how, reentrant, offload = WAYS[way]
+    monkeypatch.setenv("E4B_TRAIN_FUSE_QKV", fuse)
+    monkeypatch.delenv("E4B_MOE_KEEP_LAYERS", raising=False)
+    if offload is None:
+        monkeypatch.delenv("E4B_CKPT_OFFLOAD", raising=False)
+    else:
+        monkeypatch.setenv("E4B_CKPT_OFFLOAD", offload)
+    torch.manual_seed(1234)
+    setup = dict(r=4, alpha=8, adapter_dtype="fp32", attn_4bit=attn_4bit, pin=False)
+    if how == "env":                          # the documented loop: checkpointing on the model, then enable_fast_train
+        model = prepare_qlora_training(str(path), QLoRASetup(expert_kernel="reference", **setup), device="cpu").model
+        model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": reentrant})
+        if n:
+            monkeypatch.setenv("E4B_MOE_KEEP_LAYERS", str(n))
+        assert fast.enable_fast_train(model) == LAYERS
+    else:
+        model = prepare_qlora_training(str(path), QLoRASetup(keep_moe_layers=n if how == "recipe" else 0, **setup), device="cpu").model
+        if how == "call" and n:
+            assert moe_keep.keep_moe_activations(model, n) == n
+    assert sum(isinstance(m, tq.FusedQKVLoRA) for m in model.modules()) == (LAYERS if attention == "nf4-fused" else 0)
+    return _adapters(model)
+
+
+def _step(model):
+    """One backward: ``(gradients, runs)``, ``runs[layer]`` the times attention and the experts ran during the backward."""
+    runs, in_backward, hooks = [[0, 0] for _ in range(LAYERS)], [False], []
+    for i, layer in enumerate(model.model.layers):
+        # attention's last projection: each attention forward calls it once, fused or not
+        for k, m in enumerate((layer.self_attn.o_proj, layer.mlp.experts)):
+            hooks.append(m.register_forward_pre_hook(lambda *_, i=i, k=k: runs[i].__setitem__(k, runs[i][k] + in_backward[0])))
+    ids = torch.randint(0, VOCAB, (2, 24), generator=torch.Generator().manual_seed(3))
+    model.zero_grad(set_to_none=True)
+    loss = model(input_ids=ids, labels=ids).loss
+    in_backward[0] = True
+    loss.backward()
+    for h in hooks:
+        h.remove()
+    return {n: p.grad.clone() for n, p in model.named_parameters() if p.grad is not None}, [tuple(r) for r in runs]
+
+
+def _same(got, want, what=""):
+    assert got.keys() == want.keys(), (what, sorted(want.keys() - got.keys()))
+    different = [n for n in want if not torch.equal(got[n], want[n])]
+    assert not different, (what, different)
+
+
+@pytest.mark.parametrize("n", [1, 2, LAYERS])
+@pytest.mark.parametrize("attention", ATTENTION)
+@pytest.mark.parametrize("way", WAYS)
+def test_attention_trains_and_is_checkpointed_in_kept_layers(checkpoint, monkeypatch, way, attention, n):
+    want, runs = _step(_model(checkpoint, monkeypatch, attention, way, 0))
+    assert runs == [(1, 1)] * LAYERS                          # whole-layer checkpointing: each layer runs again, whole
+    model = _model(checkpoint, monkeypatch, attention, way, n)
+    trainable = {name for name, p in model.named_parameters() if p.requires_grad}
+    assert any("self_attn" in t for t in trainable) and any("experts" in t for t in trainable) and want.keys() == trainable
+    got, runs = _step(model)
+    _same(got, want)
+    assert runs == [(1, 1)] * (LAYERS - n) + [(1, 0)] * n     # attention once, not twice; a kept layer's experts not at all
+    installed = {"layers": n, "checkpointed_children": n}
+    assert moe_keep.moe_keep_installed(model) == installed
+    assert {k: moe_keep.MOE_KEEP_STATS[k] for k in installed} == installed
+
+
+@pytest.mark.parametrize("attention", ATTENTION)
+@pytest.mark.parametrize("way", ["environment, non-reentrant", "environment, reentrant", "recipe, reentrant default"])
+def test_disable_puts_back_every_forward_and_a_second_enable_is_the_first(checkpoint, monkeypatch, way, attention):
+    def patched(model):
+        """The modules whose forward is not their class's own."""
+        return {name for name, m in model.named_modules() if getattr(m.forward, "__func__", None) is not type(m).forward}
+    want, _ = _step(_model(checkpoint, monkeypatch, attention, way, 0))
+    model = _model(checkpoint, monkeypatch, attention, way, LAYERS)
+    assert {name.rsplit(".", 1)[-1] for name in patched(model)} >= {"self_attn", "experts", "input_layernorm", "q_norm"}
+    got, runs = _step(model)
+    _same(got, want, "first enable")
+    assert runs == [(1, 0)] * LAYERS
+
+    assert fast.disable_fast_train(model) == LAYERS
+    assert patched(model) == set()
+    assert moe_keep.MOE_KEEP_STATS["layers"] == moe_keep.MOE_KEEP_STATS["checkpointed_children"] == 0
+    monkeypatch.setenv("E4B_TRAIN_FUSE_QKV", "0")
+    plain = _model(checkpoint, monkeypatch, "nf4" if attention == "nf4-fused" else attention, way, 0)
+    fast.disable_fast_train(plain)
+    reference, _ = _step(plain)
+    got, runs = _step(model)
+    _same(got, reference, "disabled")
+    assert runs == [(1, 1)] * LAYERS                          # whole layers again, attention once in each
+
+    monkeypatch.setenv("E4B_TRAIN_FUSE_QKV", ATTENTION[attention][1])
+    monkeypatch.setenv("E4B_MOE_KEEP_LAYERS", "all")
+    assert fast.enable_fast_train(model) == LAYERS
+    got, runs = _step(model)
+    _same(got, want, "second enable")
+    assert runs == [(1, 0)] * LAYERS and moe_keep.MOE_KEEP_STATS["layers"] == LAYERS
+
+
+def test_attention_that_would_not_train_raises(checkpoint, monkeypatch):
+    """A reentrant checkpoint whose inputs need no gradient returns an output that needs none: torch warns, this raises."""
+    model = _model(checkpoint, monkeypatch, "nf4", "environment, reentrant", LAYERS)
+    model.get_input_embeddings()._forward_hooks.clear()                              # enable_input_require_grads' hooks
+    ids = torch.randint(0, VOCAB, (1, 8))
+    with pytest.raises(RuntimeError, match="would not train.*enable_input_require_grads"):
+        model(input_ids=ids, labels=ids)
+    with torch.no_grad():
+        assert torch.isfinite(model(input_ids=ids, labels=ids).loss)                  # no gradient is asked for
+    for name, p in model.named_parameters():
+        if "self_attn" in name:
+            p.requires_grad_(False)
+    model(input_ids=ids, labels=ids).loss.backward()                                  # nothing in attention to train
+    assert all(p.grad is not None for m in model.modules() if isinstance(m, ExpertsLoRA) for p in m.parameters() if p.requires_grad)
+
+
+def test_attention_is_not_checkpointed_twice_when_a_trainer_switches_checkpointing_on_again(checkpoint, monkeypatch):
+    model = _model(checkpoint, monkeypatch, "nf4-fused", "environment, non-reentrant", LAYERS)
+    want, _ = _step(model)
+    model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+    got, runs = _step(model)
+    _same(got, want)
+    assert runs == [(1, 1)] * LAYERS and moe_keep.moe_keep_installed(model)["layers"] == 0
+
+
+def test_the_fusion_refuses_a_kept_layer(checkpoint, monkeypatch):
+    """Fusing replaces attention's forward, and the checkpoint sits on it."""
+    model = _model(checkpoint, monkeypatch, "nf4", "environment, non-reentrant", 1)
+    assert tq.enable_train_fuse_qkv(model) == LAYERS - 1
+    assert list(tq.TRAIN_QKV_STATS["refused"]) == [f"model.layers.{LAYERS - 1}.self_attn"]
+    assert "fuse first" in next(iter(tq.TRAIN_QKV_STATS["refused"].values()))
+    assert _step(model)[1][-1] == (1, 0)
+
+
+def test_a_child_that_returns_no_tensor_is_let_through():
+    """The check reads tensors, bare or in a tuple; any other output says nothing about gradients."""
+    child = torch.nn.Linear(2, 2)
+    run = lambda fn, *a: fn(*a)                                                       # noqa: E731
+    assert moe_keep._checkpoint_child(run, child, lambda x: {"out": x}, (torch.ones(1, 2),), {}).keys() == {"out"}
+    with pytest.raises(RuntimeError, match="Linear has trainable parameters"):
+        moe_keep._checkpoint_child(run, child, lambda x: (x, None), (torch.ones(1, 2),), {})

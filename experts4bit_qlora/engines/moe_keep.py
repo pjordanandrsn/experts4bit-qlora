@@ -16,12 +16,24 @@ state-space mixer, a dense MLP) is checkpointed on its own with the layer's own 
 ``gradient_checkpointing_kwargs``, e.g. ``use_reentrant=False``). Matched on structure -- the child holding the experts --
 never on child names, so a family whose MoE block is ``block_sparse_moe`` / ``feed_forward`` / ``mixer`` gets it too. On a
 Qwen3-MoE layer the result is exactly the earlier ``self_attn``-only form.
+
+Hugging Face passes attention its hidden states BY KEYWORD, and a reentrant checkpoint follows gradients only through its
+positional inputs. So the wrapper hands every tensor that needs a gradient to the checkpoint by position, whichever way it came
+(:func:`_checkpoint_child`). A child with trainable parameters whose checkpointed output still needs no gradient raises: it
+would not train, and torch only warns.
+
+The wrapper is the child's ``forward``. A step that replaces that forward (the fused q/k/v projection) has to run first, as
+``enable_fast_train`` does, or the wrapper is lost with it.
 """
 from __future__ import annotations
 
 import functools
 import os
 
+import torch
+
+#: What is installed on the model this module last changed, read from its modules (:func:`moe_keep_installed`): the kept layers, and
+#: their children that are checkpointed on their own. ``skipped_offloaded`` (once it happened) counts layers left alone.
 MOE_KEEP_STATS = {"layers": 0, "checkpointed_children": 0}
 
 
@@ -88,6 +100,34 @@ def _recompute_children(layer):
     return [(name, c) for name, c in layer.named_children() if _is_weighted(c) and not _holds_experts(c)]
 
 
+def _checkpoint_child(ckpt, child, call, args, kwargs):
+    """``call(*args, **kwargs)``, the forward of ``child``, under ``ckpt``. The keyword tensors that need a gradient go in by
+    position: a reentrant checkpoint cuts the graph at anything else."""
+    names = [k for k, v in kwargs.items() if torch.is_tensor(v) and v.requires_grad]
+    rest = {k: v for k, v in kwargs.items() if k not in names}
+
+    def run(*inputs):
+        at = len(inputs) - len(names)
+        return call(*inputs[:at], **rest, **dict(zip(names, inputs[at:])))
+    out = ckpt(run, *args, *(kwargs[k] for k in names))
+    if torch.is_grad_enabled():
+        tensors = [o for o in (out if isinstance(out, (tuple, list)) else (out,)) if torch.is_tensor(o)]
+        if tensors and not any(o.requires_grad for o in tensors) and any(p.requires_grad for p in child.parameters()):
+            raise RuntimeError(
+                f"kept MoE layers: {type(child).__name__} has trainable parameters, but its checkpointed output needs no gradient, "
+                "so they would not train. Its input needs no gradient and the checkpoint is a reentrant one: call "
+                "model.enable_input_require_grads(), or checkpoint with use_reentrant=False.")
+    return out
+
+
+def moe_keep_installed(model) -> dict:
+    """What is in place on ``model`` now, read from its modules: ``layers`` with whole-layer checkpointing off for this setting,
+    and ``checkpointed_children``, those of their children whose forward is this module's wrapper."""
+    kept = [m for m in model.modules() if hasattr(m, "_e4b_keep_refs") and not m.gradient_checkpointing]
+    return {"layers": len(kept),
+            "checkpointed_children": sum(hasattr(c.__dict__.get("forward"), "_e4b_moe_keep") for m in kept for c, _ in m._e4b_keep_refs)}
+
+
 def keep_moe_activations(model, n="all", verbose: bool = False) -> int:
     """Keep the MoE block's activations in the last ``n`` (or ``"all"``) checkpointed MoE-bearing layers of ``model``: the
     layer's whole-layer checkpointing is switched off and each of its other weighted children is checkpointed on its own
@@ -111,19 +151,19 @@ def keep_moe_activations(model, n="all", verbose: bool = False) -> int:
             ckpt = functools.partial(checkpoint, use_reentrant=False)
         refs = []
         for _name, child in _recompute_children(layer):
-            orig = child.forward
-
-            def forward(*args, _orig=orig, _ckpt=ckpt, _layer=layer, **kwargs):
-                if _layer.training:                  # the condition Hugging Face's own layer checkpointing uses
-                    return _ckpt(functools.partial(_orig, **kwargs), *args)
+            def forward(*args, _orig=child.forward, _child=child, _ckpt=ckpt, _layer=layer, **kwargs):
+                # training mode, as Hugging Face's own layer checkpointing asks; and not inside it, when a trainer has switched
+                # whole-layer checkpointing on again (gradient_checkpointing_enable), or the child would be recomputed twice
+                if _layer.training and not _layer.gradient_checkpointing:
+                    return _checkpoint_child(_ckpt, _child, _orig, args, kwargs)
                 return _orig(*args, **kwargs)
-            refs.append((child, orig))
+            forward._e4b_moe_keep = True
+            refs.append((child, child.__dict__.get("forward")))      # None: the class's forward
             child.forward = forward
         n_children += len(refs)
         layer._e4b_keep_refs = refs
         layer.gradient_checkpointing = False
-    MOE_KEEP_STATS["layers"] += len(layers)
-    MOE_KEEP_STATS["checkpointed_children"] += n_children
+    MOE_KEEP_STATS.update(moe_keep_installed(model))
     if verbose:
         print(f"[e4b.moe_keep] MoE activations kept in {len(layers)} layer(s); {n_children} non-MoE child(ren) still checkpointed"
               + (f"; {len(offloaded)} offloaded layer(s) left on whole-layer checkpointing" if offloaded else ""))
@@ -131,15 +171,19 @@ def keep_moe_activations(model, n="all", verbose: bool = False) -> int:
 
 
 def release_moe_activations(model) -> int:
-    """Undo ``keep_moe_activations``: whole-layer checkpointing back on, every wrapped child unwrapped."""
+    """Undo ``keep_moe_activations``: whole-layer checkpointing back on, every wrapped child with the forward it had."""
     n = 0
     for layer in _decoder_layers(model):
         refs = getattr(layer, "_e4b_keep_refs", None)
         if refs is not None:
-            for child, orig in refs:
-                child.forward = orig
+            for child, forward in refs:
+                if forward is None:
+                    child.__dict__.pop("forward", None)
+                else:
+                    child.forward = forward
             del layer._e4b_keep_refs
             layer.gradient_checkpointing = True
             n += 1
-    MOE_KEEP_STATS["layers"] = max(0, MOE_KEEP_STATS["layers"] - n)
+    if n:
+        MOE_KEEP_STATS.update(moe_keep_installed(model))
     return n

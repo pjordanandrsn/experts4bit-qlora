@@ -82,6 +82,8 @@ def _refusal(mod) -> str | None:
     from ..lora import LoRALinear
     if type(mod).__name__ not in FUSED_ATTENTION_CLASSES:
         return f"{type(mod).__name__} is not Qwen3MoeAttention, the class serving's fused forward covers"
+    if hasattr(mod.__dict__.get("forward"), "_e4b_moe_keep"):
+        return "its forward carries the kept layer's checkpoint, which the fusion would drop: fuse first, then keep_moe_activations"
     for attr in ("q_proj", "k_proj", "v_proj", "q_norm", "k_norm", "head_dim", "config"):
         if not hasattr(mod, attr):
             return f"missing {attr!r}"
