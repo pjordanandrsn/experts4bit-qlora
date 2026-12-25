@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Split the full CI test suite into shards by test FILE, so CI's full path runs in parallel jobs.
 
-    python scripts/ci_shard.py --shards 4 --index 2 [--out FILE]   # the test files shard 2 of 4 runs, one per line
-    python scripts/ci_shard.py --shards 4 --check                  # every file in exactly one shard; print the plan
+    python scripts/ci_shard.py --shards 8 --index 2 [--out FILE]   # the test files shard 2 of 8 runs, one per line
+    python scripts/ci_shard.py --shards 8 --check                  # every file in exactly one shard; print the plan
 
 Why files, not tests. Some tests still read state an earlier file left behind (#2283 fixed the leaks found so far),
 so a split that interleaves tests from one file across workers, or runs files in parallel inside one process, can turn a
