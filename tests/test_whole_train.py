@@ -303,7 +303,7 @@ def test_the_counts_are_on_disk_before_what_is_ours_begins(monkeypatch, tmp_path
     (tmp_path / "rows").write_text("".join(json.dumps(r) + "\n" for r in rows(2)))
 
     def cut_off(*a):
-        assert json.loads((tmp_path / "o" / "facts.json").read_text()) == {"rows": 2, "updates": 1}
+        assert json.loads((tmp_path / "o" / "facts.json").read_text()) == {"rows": 2, "updates": 1, "threads": torch.get_num_threads()}
         raise SystemExit("killed")
     monkeypatch.setattr(T, "unsloth", lambda *a: ("model", {"rows": 2, "updates": 1}))
     monkeypatch.setattr(T, "common_form", cut_off)
