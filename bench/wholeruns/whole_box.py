@@ -103,6 +103,18 @@ def build(env):
     return {"torch": said[0].get("__version__", "").split("+")[0], "cuda": said[0].get("cuda"), "commit": said[0].get("git_version")} if len(said) == 1 else None
 
 
+LIST = """
+import json, pathlib, sys
+from importlib.metadata import distributions
+json.dump({x.metadata["Name"]: x.version for x in distributions() if x.metadata["Name"]}, open(sys.argv[1], "w"), indent=1, sort_keys=True)
+for root in map(pathlib.Path, sys.path):
+    for file in (f for name in ("transformers", "trl", "unsloth", "axolotl") for f in sorted((root / name).rglob("*.py"))):
+        for n, line in enumerate(file.read_text(encoding="utf-8", errors="ignore").splitlines(), 1):
+            if "nan_inf_filter" in line:
+                print(f"{file.relative_to(root)}:{n}: {line.strip()}")
+"""
+
+
 # ---- the box ---------------------------------------------------------------------------------------------------------------------
 class Box:
     def __init__(self, work, *, versions, net, until, kit=ROOT):
@@ -144,9 +156,8 @@ class Box:
         return own
 
     def packages(self, side, own):
-        """The full list of what lies in an environment, in a receipt of its own."""
-        ask = "import json, sys; from importlib.metadata import distributions as d; json.dump({x.metadata['Name']: x.version for x in d() if x.metadata['Name']}, open(sys.argv[1], 'w'), indent=1, sort_keys=True)"
-        self.step(f"packages-{side}", [f"{own['env']}/bin/python", "-I", "-c", ask, str(self.receipts / f"packages-{side}.json")], own["vars"], "packages", code=NOT_INSTALLED)
+        """The full list of what lies in an environment, in a receipt of its own. Its log shows who keeps the Trainer's filter for losses that are no number."""
+        self.step(f"packages-{side}", [f"{own['env']}/bin/python", "-I", "-c", LIST, str(self.receipts / f"packages-{side}.json")], own["vars"], "packages", code=NOT_INSTALLED)
 
     def tool(self):
         """uv, which two of the install commands begin with."""
@@ -213,7 +224,7 @@ class Box:
         got = json.loads(out.read_text(encoding="utf-8"))
         self.released(name, got)
         if not math.isfinite(got["loss"]["loss"]):
-            raise Stop(f"score-{name}: its loss is {got['loss']['loss']}", code, whose)
+            raise Stop(f"score-{name}: its loss is {got['loss']['loss']}", code, got["who"] if run else whose)              # the same program has just given the untrained model a loss
         return got
 
     @staticmethod

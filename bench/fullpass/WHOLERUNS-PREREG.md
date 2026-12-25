@@ -44,7 +44,7 @@ Each side is the newest public release on the day this plan is registered, insta
 ## Equal effort, written down
 
 - **Trials of 480 examples each, on that side's development box:** the documented start twice, then the three changes one after another, each on top of what was kept. A change is kept if it is faster by more than a tie. The start runs twice first because the gap between its two runs is what a tie is measured by.
-- **A trial that runs out of memory, doesn't run, or ends with a loss that is no number** loses: the setting is not kept, and the page shows what happened. If that is the documented start itself, the first change that runs takes its place and runs twice.
+- **A trial that runs out of memory, doesn't run, or ends with a loss that is no number** loses: the setting is not kept, and the page shows what happened. A last loss of exactly 0 counts as no number too, since Hugging Face's Trainer prints that in its place by default. If that is the documented start itself, the first change that runs takes its place and runs twice.
 - **Faster means the predicted whole time:** the download, computed at 1 Gbit/s, plus loading, start-up and the trial's 480 examples as measured, plus 2,520 more at the pace of the trial's second half. A long warm-up counts here, as it would for a user.
 - **A tie** is a gap under 2%, or under the gap between the two runs of the documented start if that is larger. On a tie the documented setting stays. Two percent, because repeats are not closer than that: in TC1's boxes 1 to 152, 209 arms ran twice on one RTX 5090, and the median step differed by more than 1% in 46% of them and by more than 2% in 28%.
 - **`EFFORT.md` is published** with the page: for each setting its source or the word "default", what was tried, what was not, and the hours spent on each side. It says that we know our own library far better, which no log can even out.
@@ -58,7 +58,7 @@ Each side is the newest public release on the day this plan is registered, insta
 
 **First comes what everything else rests on,** so that a fault in it shows before a training is paid for: the side's install, the untrained model's score, e4b's documented start through the full pass's gradient check, and after the first trial that worked, eight items answered by what it trained. The box ends there if one of these fails. Axolotl can deliver in two forms, a merged checkpoint or an adapter, so each is tried on eight items; a form that can't be scored loses its trials, and the box goes on with the other. The check names the packages it ran on by version and by the hash of the wheel that the package index publishes, since such an install carries no commit; they are held against it file for file right after the install.
 
-**e4b's box goes first and installs the other two as well,** to show early whether they can be installed at all. If one can't, that is written down, and e4b's box goes on: each side is judged by its own box alone.
+**e4b's box goes first and installs the other two as well,** to show early whether they can be installed at all. If one can't, that is written down, and e4b's box goes on: each side is judged by its own box alone. One thing does end it: another library that brings another build of torch, since all three have to run on the same one.
 
 On each box:
 
@@ -66,7 +66,7 @@ On each box:
 2. The side trains on 3,000 examples and on 1,000, with its chosen settings. **If packing left it fewer than 188 updates over the 3,000, the number that 16 rows an update make, it does both a second time with packing off.** That can happen to Unsloth. It can't to Axolotl, whose packed row is an update of its own: without packing it would make 3,000 updates of one example. This rule helps the competitors, not us.
 3. The untrained model's loss is read, and e4b's documented start runs once, on the other two boxes as well. The first has to agree on all three boxes, in the base weights' digest and to 0.001 in the loss. Otherwise losses from different boxes are not compared, and no target is set. The second shows how fast each machine is.
 
-**Nothing is decided from what is left over.** Every trial, training, check or score that is missing gets a cause from an independent reader first. If the machine, the network, the box's hours or our kit is the cause, that box is run again. Only what the side's own library or its own instructions caused counts as "not kept" or "not passed". The receipt says whose program it was that stopped, and **a failure of another side's library on that box, ours included, is never held against it:** the box is run again. **So it is if one of our own time limits stopped something there.** That is our doing and not the library's, so the limit is raised first. A score whose loss is no number is missing.
+**Nothing is decided from what is left over.** Every trial, training, check or score that is missing gets a cause from an independent reader first. If the machine, the network, the box's hours or our kit is the cause, that box is run again. Only what the side's own library or its own instructions caused counts as "not kept" or "not passed". The receipt says whose program it was that stopped, and **a failure of another side's library on that box, ours included, is never held against it:** the box is run again. **So it is if one of our own time limits stopped something there.** That is our doing and not the library's, so the limit is raised first. On Unsloth's box this has a ceiling: with every step at its limit, 900 seconds of the six hours are left. A score whose loss is no number is missing.
 
 Then, from the three boxes together:
 
@@ -79,6 +79,8 @@ Then, from the three boxes together:
 
 - Packing, target and length are all chosen on the same 800 items, the 400 among them, so a loss there flatters a little. Only the 821 test items take no part in any choice.
 - Each side's settings are chosen on one machine, and its best ones may differ on another. In the race all sides run on the same machines.
+
+**Refused machines:** e4b's box may be replaced once if the machine is refused before it counts as a start. The other two are replaced only after a new approval.
 
 ## The race
 

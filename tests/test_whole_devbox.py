@@ -106,7 +106,11 @@ def test_a_loss_that_is_no_number_is_no_score_and_a_trial_that_ends_with_one_los
     assert d["trials"][2]["stop"] == "a loss that is no number" and d["trials"][2]["predicted_s"] is None and all(r["settings"]["backend"] is None for r in d["runs"])
     monkeypatch.setenv("FAKE_NAN", "development 3000")
     d = B.dev(new(tmp_path / "score", box.kit), "unsloth")
-    assert d["runs"][0]["loss"] is None and "its loss is nan" in d["runs"][0]["why"] and [m[0] for m in R.missing(d)] == ["score 3000"]
+    assert d["runs"][0]["loss"] is None and "its loss is nan" in d["runs"][0]["why"] and [m[0] for m in R.missing(d)] == ["score 3000"] and d["runs"][0]["whose"] == "unsloth"
+    monkeypatch.setenv("FAKE_NAN", "few trial-1")          # by the common program, which had just given the untrained model a loss: so it is not e4b's
+    with pytest.raises(B.Stop, match="nothing that unsloth trained could be scored: score-few-trial-1: its loss is nan") as e:
+        B.dev(new(tmp_path / "few", box.kit), "unsloth")
+    assert e.value.said["whose"] == "unsloth"
     monkeypatch.setenv("FAKE_NAN", "development None")
     with pytest.raises(B.Stop, match="score-untrained: its loss is nan") as e:
         B.dev(new(tmp_path / "base", box.kit), "unsloth")

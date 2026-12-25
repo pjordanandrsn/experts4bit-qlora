@@ -2,6 +2,7 @@
 """The clock of the whole runs, around small stand-in trainers that are real processes (bench/wholeruns/whole_clock.py)."""
 
 import json
+import math
 import os
 import subprocess
 import sys
@@ -108,6 +109,41 @@ def test_the_cards_clock_is_read_while_a_side_trains_and_stands_beside_its_times
 def test_a_machine_whose_card_says_nothing_trains_all_the_same(fake, monkeypatch):
     monkeypatch.setattr(C.Card, "ASK", ("no-such-program",))
     assert fake()[1]["stop"] is None and fake("late")[1]["card"] is None
+
+
+TRAINER = """
+import sys, torch
+from transformers import Trainer, TrainingArguments
+class Small(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.w = torch.nn.Parameter(torch.ones(1))
+    def forward(self, x, labels=None):
+        return {"loss": (self.w * x).pow(2).mean()}
+rows, out = [{"x": torch.tensor([1.0]), "labels": torch.tensor([0.0])} for _ in range(6)], sys.argv[1]
+if sys.argv[2] == "nan":
+    rows[3]["x"] = torch.tensor([float("nan")])
+model = Small()
+class InOrder(Trainer):
+    def _get_train_sampler(self, *a, **k):
+        return torch.utils.data.SequentialSampler(rows)
+InOrder(model=model, train_dataset=rows, args=TrainingArguments(output_dir=out + "/trainer", per_device_train_batch_size=1, num_train_epochs=1, learning_rate=1e-4, logging_steps=1, report_to="none", save_strategy="no", use_cpu=True)).train()
+print("the weight is", model.w.item(), flush=True)
+open(out + "/adapter_model.safetensors", "w").write("x")
+"""
+
+
+@pytest.mark.parametrize("kind", ["well", "nan"])
+def test_a_real_trainer_that_turns_nan_is_seen_although_it_hides_it(kind, tmp_path, monkeypatch):
+    """Its log shows only finite numbers. So nobody but e4b, whose own loop prints the real loss, would have lost a trial over one."""
+    pytest.importorskip("transformers")
+    pytest.importorskip("accelerate")
+    (tmp_path / "small.py").write_text(TRAINER, encoding="utf-8")
+    monkeypatch.setattr(W, "commands", lambda side, settings, *, out, **k: [("train", [sys.executable, str(tmp_path / "small.py"), str(out), kind])])
+    run = C.train("unsloth", W.START["unsloth"], env_folder=tmp_path / "env", env=C.fresh(tmp_path / "home"), kit=ROOT, rows="r", examples=6, seed=1, out=tmp_path / "run", deadline=time.monotonic() + 100)
+    log = (tmp_path / "run/log.txt").read_text()
+    assert run["stop"] is None and run["updates"] == 6 and all(map(math.isfinite, run["losses"])) and run["losses"][:3] == pytest.approx([1, 1, 1], abs=0.01), log
+    assert (W.diverged(run), "the weight is nan" in log) == ((True, True) if kind == "nan" else (False, False)), log
 
 
 def test_the_limit_ends_the_whole_group(fake):

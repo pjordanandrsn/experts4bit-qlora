@@ -7,6 +7,7 @@ boxes have a file of their own, test_whole_devbox.py, so that the two can run si
 
 import json
 import os
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -48,7 +49,7 @@ if json.dumps(s) == os.environ.get("FAKE_FAILS"):
     sys.exit(1)
 for i in range(6):
     time.sleep(0.02)
-    print({"loss": float("nan") if json.dumps(s) == os.environ.get("FAKE_NAN") else 1.0}, flush=True)
+    print({"loss": 1.0 if json.dumps(s) != os.environ.get("FAKE_NAN") else float("nan") if side == "e4b" else 0.0}, flush=True)                       # as e4b's loop says it, and as the Trainer does
 with open(os.path.join(out, "adapter_whole.pt" if side == "e4b" else "adapter_model.safetensors"), "w") as fh:
     fh.write("x")
 print("WHOLE-RUN: the adapter is saved", flush=True)
@@ -63,7 +64,7 @@ run = json.load(open(get("--run"))) if "--run" in a else None
 with open(os.environ["FAKE_LOG"], "a") as fh:
     fh.write(json.dumps(["score", a[0], run and run["name"], get("--part"), os.environ["VIRTUAL_ENV"], os.environ.get("HF_HOME")]) + "\\n")
 nan = os.environ.get("FAKE_NAN", "none") in (get("--part") + " " + str(run and run["name"]), run and json.dumps(run["settings"]))
-got = {"loss": {"loss": float("nan") if nan else 0.1 if run else 1.0}, "right": 300 if run else 20, "parsed": 700, "base": {"digest": "base"}, "chat": {"right": 60, "parsed": 610}, "e4b": {"version": "1", "of_the_kit": os.environ.get("FAKE_KIT") == a[0]}}
+got = {"who": run["side"] if run else "untrained", "loss": {"loss": float("nan") if nan else 0.1 if run else 1.0}, "right": 300 if run else 20, "parsed": 700, "base": {"digest": "base"}, "chat": {"right": 60, "parsed": 610}, "e4b": {"version": "1", "of_the_kit": os.environ.get("FAKE_KIT") == a[0]}}
 if os.environ.get("FAKE_SCORE") in (f"{get('--part')} {run and run['name']}", f"{get('--part')} {run and run['settings'].get('kernel')}"):
     sys.exit(1)
 json.dump(got, open(get("--out"), "w"))
@@ -238,6 +239,19 @@ def test_the_race_writes_down_in_whose_program_a_score_was_lost(box, monkeypatch
     doc = B.race(new(tmp_path / "nan", box.kit), plan, 1)  # its training itself ended without a number, so it is its own miss whoever scores it
     assert doc["sides"]["unsloth"]["stop"] is None and doc["sides"]["unsloth"]["loss"] is None and doc["sides"]["unsloth"]["whose"] == "unsloth" and "its loss is nan" in doc["sides"]["unsloth"]["why"]
     assert R.outcome("unsloth", doc, crash, 0.2)[0] == "missed"
+    monkeypatch.setenv("FAKE_NAN", "held unsloth")         # nothing in its log, and yet: the common program had just given the untrained model a loss
+    doc = B.race(new(tmp_path / "late", box.kit), plan, 1)
+    assert (doc["sides"]["unsloth"]["how"], doc["sides"]["unsloth"]["whose"]) == ("common", "unsloth") and R.outcome("unsloth", doc, crash, 0.2)[0] == "missed"
+
+
+def test_the_receipt_shows_who_keeps_the_trainers_filter(tmp_path):
+    root = tmp_path / "site"
+    for name, text in (("transformers/args.py", "class A:\n    logging_nan_inf_filter: bool = True\n"), ("axolotl/deep/build.py", "a['logging_nan_inf_filter'] = False\n"), ("other/x.py", "logging_nan_inf_filter\n")):
+        (root / name).parent.mkdir(parents=True)
+        (root / name).write_text(text)
+    got = subprocess.run([sys.executable, "-c", f"import sys; sys.path[:0] = [{str(root)!r}]\n" + B.LIST.replace("map(pathlib.Path, sys.path)", "map(pathlib.Path, sys.path[:1])"), str(tmp_path / "list.json")], capture_output=True, text=True)
+    assert got.stdout.splitlines() == ["transformers/args.py:2: logging_nan_inf_filter: bool = True", "axolotl/deep/build.py:1: a['logging_nan_inf_filter'] = False"], got.stderr
+    assert json.loads((tmp_path / "list.json").read_text())["pytest"]
 
 
 def test_e4b_is_scored_by_the_common_program_or_not_at_all(box, monkeypatch):

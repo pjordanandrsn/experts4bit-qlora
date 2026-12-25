@@ -281,6 +281,8 @@ def test_every_step_of_a_development_box_fits_into_its_hours():
     """Unsloth's limits alone allowed nine hours in a box of 5.8."""
     for side in S.SIDES:
         assert S.seconds(S.schedule(side)) + S.START_S + S.END_S <= S.BOX_S, side
+    left = S.BOX_S - S.seconds(S.schedule("unsloth")) - S.START_S - S.END_S
+    assert f"with every step at its limit, {left} seconds of the six hours are left" in PLAN                              # how far a limit can be raised there
     assert max(S.schedule("unsloth").count(n) for n in (3000, 1000)) == 2 and S.schedule("axolotl").count(3000) == 1
 
 

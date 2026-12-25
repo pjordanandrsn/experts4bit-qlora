@@ -228,8 +228,9 @@ def replay(side, done):
 
 
 def diverged(run):
-    """Whether a training ended with a loss that is no number."""
-    return bool(run["losses"]) and not math.isfinite(run["losses"][-1])
+    """Whether a training ended with a loss that is no number. Hugging Face's Trainer, under Unsloth and Axolotl, hides that by default
+    (``logging_nan_inf_filter``): it prints the average of the earlier losses since the last line, and with a line for every update that is 0."""
+    return bool(run["losses"]) and (run["losses"][-1] == 0 or not math.isfinite(run["losses"][-1]))
 
 
 def packs_less(updates):
