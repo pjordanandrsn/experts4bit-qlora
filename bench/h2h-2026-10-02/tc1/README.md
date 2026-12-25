@@ -1108,8 +1108,8 @@ On one RTX 5090 at the tp4 field recipe — alpaca, seq 2048, micro-batch 2 × a
 warm-up 5, N = 20 — with **the same 642,514,944 trainable parameters, the same per-slot LoRA A init (`matched:3407`, name-free
 sha `f7832488926eda91` in every matched arm, 12,480 / 12,480 slots), fp32 adapters in both frameworks, the same tokens
 (sha `bfc742f67e37`)**, and Unsloth 2026.9.14 on torch 2.12.1+cu130, the build its installer names for Blackwell, with the
-`grouped_mm` backend we selected (384 `torch._grouped_mm` calls per step, each run by PyTorch as one product an expert; 0 calls of
-Unsloth's own loop):
+`grouped_mm` backend we selected (384 entries into that backend and 2,688 `torch._grouped_mm` calls per step, each of those calls run
+by PyTorch as one product an expert; 0 calls of Unsloth's own loop):
 
 | | e4b `fused_attn4_m` | Unsloth `ckpt_unsloth_m` | reading |
 |---|---|---|---|
@@ -1130,7 +1130,7 @@ loader silently selects its `native_torch` per-expert loop; the comparison was e
 registered prediction P1 put the matched ratio in [2.0, 5.0] with "below 1.5 refutes the standing position": it reads **1.437,
 FALSIFIED**, and this bundle's row supersedes the 2026-09-19 row (its `.quality-n20`, `.e4b-internal-parity` and `.secondary-mb1`
 rows likewise). The loop is still what a torch-2.8 user gets: on the native box the same Unsloth install on torch 2.8 (`ckpt_unsloth_t28`,
-backend `native_torch`, 96 loop calls per step) takes 61.3 s/step, 6.565 × e4b's matched arm on that host.
+backend `native_torch`, 384 loop calls per step) takes 61.3 s/step, 6.565 × e4b's matched arm on that host.
 
 ## What the ratio measures, and what it does not
 
