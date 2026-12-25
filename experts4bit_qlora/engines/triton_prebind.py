@@ -36,13 +36,14 @@ try:
     from triton.runtime.jit import JITFunction
 except ImportError:                                   # pragma: no cover - Triton is Linux-only
     triton = knobs = driver = JITFunction = None
-_COMPILATION = getattr(knobs, "compilation", None)   # since 3.6 an instrumentation mode is in every launch's options
+_COMPILATION = getattr(knobs, "compilation", None)   # since 3.6 some of its knobs are in every launch's options
 
 __all__ = ["prebind", "prebind_requested", "SUPPORTED_TRITON", "PREBIND_STATS"]
 
 #: Triton releases whose launch protocol (``JITFunction.run`` -> ``CompiledKernel.run``) this module was read against. In 3.8 both are
-#: the text of 3.7. New there: a freed ``CompiledKernel`` unloads its module, and :class:`Prebound` holds the kernels it launches.
-SUPPORTED_TRITON = ((3, 4), (3, 6), (3, 7), (3, 8))
+#: the text of 3.7; 3.9 adds one compile knob to every launch's options, which :meth:`Prebound.launch`'s key carries. Since 3.8 a freed
+#: ``CompiledKernel`` unloads its module; :class:`Prebound` holds the kernels it launches.
+SUPPORTED_TRITON = ((3, 4), (3, 6), (3, 7), (3, 8), (3, 9))
 
 #: Launches through the prebound path, and through Triton's own (first launch of a key, or a fallback).
 PREBIND_STATS = {"prebound": 0, "triton": 0}
@@ -132,6 +133,7 @@ class Prebound:
             # Triton's key, made exact: a tensor's dtype and 16-byte alignment, an integer's value (which fixes its == 1, % 16 and
             # width), any other argument's type and value; plus the launch options, the device and the debug / instrumentation knobs.
             key = (dev, rt.debug if self.debug is None else self.debug, getattr(_COMPILATION, "instrumentation_mode", None),
+                   getattr(_COMPILATION, "fpsan_homomorphic_casts", None),                       # since 3.9
                    tuple(kwargs.items()),
                    tuple([(a.dtype, a.data_ptr() % 16 == 0) if isinstance(a, torch.Tensor) else a if type(a) is int else (type(a), a)
                           for a in full]))
@@ -141,7 +143,7 @@ class Prebound:
         if hit is None:
             kernel = self._triton(grid, args, kwargs)
             # Kept only for plain arguments (a tensor passed by keyword would sit in the key, by identity) and a launchable kernel: under
-            # 3.7 and 3.8 not a FutureKernel (a later launch of the key, once Triton's cache holds the CompiledKernel, keeps that).
+            # since 3.7 not a FutureKernel (a later launch of the key, once Triton's cache holds the CompiledKernel, keeps that).
             if (len(full) == len(self.names) and all(isinstance(a, (torch.Tensor,) + _PLAIN) for a in args)
                     and all(type(v) in _PLAIN for v in kwargs.values()) and not (self.v37 and hasattr(kernel, "result"))
                     and all(hasattr(kernel, a) for a in ("run", "function", "packed_metadata"))):

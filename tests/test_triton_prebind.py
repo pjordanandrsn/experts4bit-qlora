@@ -41,7 +41,7 @@ def test_unsupported_triton_version_keeps_tritons_launch(monkeypatch):
     from experts4bit_qlora.engines.rmsnorm_train import _rms_fwd
     if SUPPORTED:
         assert isinstance(tp.prebind(_rms_fwd, force=True), tp.Prebound)
-    for v in ((3, 3), (3, 5), (3, 9), (4, 0), None):
+    for v in ((3, 3), (3, 5), (3, 10), (4, 0), None):
         monkeypatch.setattr(tp, "_triton_version", lambda v=v: v)
         assert tp.prebind(_rms_fwd, force=True) is _rms_fwd
 
@@ -62,11 +62,29 @@ def test_an_uncovered_triton_is_named_once(monkeypatch):
         return [str(x.message) for x in w]
 
     monkeypatch.setattr(tp, "_WARNED", set())
-    assert heard("3.9.0", flag="0") == heard("3.9.0", hip="6.2") == []
-    (text,) = heard("3.9.0")
-    assert "cover Triton 3.4, 3.6, 3.7, 3.8, not 3.9.0: Triton's own launch runs, with the same results" in text
-    assert heard("3.9.1") == [] and len(heard("4.0.0")) == 1
+    assert heard("3.10.0", flag="0") == heard("3.10.0", hip="6.2") == []
+    (text,) = heard("3.10.0")
+    assert "cover Triton 3.4, 3.6, 3.7, 3.8, 3.9, not 3.10.0: Triton's own launch runs, with the same results" in text
+    assert heard("3.10.1") == [] and len(heard("4.0.0")) == 1
     assert [heard(f"{a}.{b}.0") for a, b in tp.SUPPORTED_TRITON] == [[]] * len(tp.SUPPORTED_TRITON)
+
+
+@pytest.mark.skipif(not SUPPORTED, reason="needs a Triton release the prebound path supports")
+@pytest.mark.parametrize("knob, value", [("instrumentation_mode", "other"), ("fpsan_homomorphic_casts", True)])
+def test_a_changed_compile_knob_is_another_kernel(monkeypatch, knob, value):
+    """Triton puts these knobs into every launch's options, so a changed one must not reach the kernel kept for the old value. Triton's
+    own launch is stood in for, so this needs no GPU."""
+    from experts4bit_qlora.engines.rmsnorm_train import _rms_fwd
+    knobs = types.SimpleNamespace(instrumentation_mode="", fpsan_homomorphic_casts=False)
+    monkeypatch.setattr(tp, "_COMPILATION", knobs)
+    p = tp.Prebound(_rms_fwd)
+    p.device, p.stream = (lambda: 0), (lambda dev: 0)
+    p._triton = lambda grid, args, kwargs: types.SimpleNamespace(run=lambda *a: None, function=0, packed_metadata=b"")
+    args = tuple(range(len(p.names)))
+    first = p[(1,)](*args)
+    assert p[(1,)](*args) is first and len(p.kernels) == 1
+    setattr(knobs, knob, value)
+    assert p[(1,)](*args) is not first and len(p.kernels) == 2
 
 
 @pytest.mark.skipif(triton is None, reason="needs Triton")
@@ -92,6 +110,8 @@ def _tritons_kernel(fn, args, kwargs):
     kw["debug"] = kw.get("debug", fn.debug) or knobs.runtime.debug
     if tp._triton_version() >= (3, 6):
         kw["instrumentation_mode"] = knobs.compilation.instrumentation_mode
+    if tp._triton_version() >= (3, 9):
+        kw["fpsan_homomorphic_casts"] = knobs.compilation.fpsan_homomorphic_casts
     caches = fn.device_caches[driver.active.get_current_device()]
     _, spec, opts = caches[-1](*args, **kw)
     if len(caches) == 5:                                # 3.6: (kernels, key cache, target, backend, binder)
