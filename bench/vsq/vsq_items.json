@@ -1,0 +1,35 @@
+{
+ "left out": {
+  "train": {},
+  "dev": {
+   "its meaning is in the test": 6
+  },
+  "test": {}
+ },
+ "left out of training": {
+  "sentence": 0,
+  "meaning": 0,
+  "meaning without names": 0,
+  "near copy": 335,
+  "repeated": 7
+ },
+ "items": {
+  "train": 4752,
+  "dev": 708,
+  "test": 1083,
+  "examples": 9
+ },
+ "structures": {
+  "train": 1655,
+  "dev": 236,
+  "test": 359,
+  "examples": 9
+ },
+ "digests": {
+  "train": "aec5feaec522a5ed92039f6cbdbc60625a08d2c13b10b90328255b7e88d70dda",
+  "dev": "66e49755db4741f8f3353639e4316b13cf5fb1cc539c42b8e2ff94eb826dfc60",
+  "test": "779edec19772b5c104b7fa55b53e7e1a666a2fdee8b8c8709be032dac84b8c5b",
+  "examples": "9bb997b435f6ca067da65bc83ad32b1645975178feef31137eb227b723886366"
+ },
+ "ids_unique": true
+}

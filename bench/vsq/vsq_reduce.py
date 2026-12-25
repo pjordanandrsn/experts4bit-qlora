@@ -25,8 +25,10 @@ SCHEMA = "vsq/1"
 # What the machine installs and reads. None is not decided yet: the kit refuses to be staged while one is.
 E4B_SHA = GNF4_SHA = None                                # the two releases that this lane asks about
 TORCH, TRITON = "2.14.1+cu130", "3.7.1"
-ITEMS_REPO, ITEMS_REVISION = "GEM/viggo", None
-ITEMS_SHA256 = {"train.csv": None, "validation.csv": None, "test.csv": None}
+ITEMS_REPO, ITEMS_REVISION = "GEM/viggo", "c851cd5ff2ee92f0137fcf24014e37427a2d30b7"
+ITEMS_SHA256 = {"train.csv": "39d4bf7ef5b7b78c1c137d05d461e779884ad08cf53e0ee6cf63c3653c5f8aae",
+                "validation.csv": "c4d4b3b5075d84c1645cccd678e665e0d2a40226e3e9a383270a5c666006adbc",
+                "test.csv": "020f24199655b4c6f9246123263d2c6d3ea01189046150153dcc6cf8b914037a"}
 PLAN = "VSQ-PREREG.md"
 
 

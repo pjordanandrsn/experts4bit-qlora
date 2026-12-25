@@ -38,9 +38,12 @@ def build(folder):
         got = [D.item(r, part) for r in rows(Path(folder) / name)]
         out[part], why = [it for it, _ in got if it], [w for _, w in got if w]
         account["left out"][part] = {w: why.count(w) for w in sorted(set(why))}
-    R.require(not ({it["structure"] for it in out["dev"]} & {it["structure"] for it in out["test"]}), "development and test items share a meaning")
+    tested = {it["structure"] for it in out["test"] if not D.label(it["meaning"])}         # the published split repeats a few; the test keeps them
+    account["left out"]["dev"]["its meaning is in the test"] = sum(it["structure"] in tested for it in out["dev"])
+    out["dev"] = [it for it in out["dev"] if it["structure"] not in tested]
     out["train"], account["left out of training"] = D.apart(out["train"], out["dev"] + out["test"])
     out["examples"] = examples(out["train"])
+    R.require(len(out["examples"]) == len(D.FUNCTIONS), "a function has no training sentence")
     shown = {it["id"] for it in out["examples"]}
     out["train"] = [it for it in out["train"] if it["id"] not in shown]
     account.update(items={p: len(v) for p, v in out.items()}, structures={p: len({it["structure"] for it in v}) for p, v in out.items()},

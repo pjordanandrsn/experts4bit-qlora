@@ -1,13 +1,13 @@
 # VSQ: does a model trained with every speed setting answer as well as one trained without them?
 
-**DRAFT.** Nothing is registered, no data has been read, and the pins marked OPEN are not chosen yet.
+**DRAFT.** Nothing is registered and no model has answered an item. The data were counted, by function and by overlap, to make the items. The pins marked OPEN are not chosen yet.
 
 This is **not the recipe of the speed claim**. That one trains on four micro-batches of two rows a step. Here a step is one micro-batch of eight short rows, because the
 path without speed settings pays by the micro-batch, about 13 s each in lane TC1, and hardly for its length. So this lane says nothing about gradient accumulation.
 
 - Pins: experts4bit-qlora OPEN and grouped-nf4-gemm OPEN (the two releases that the lane asks about), torch 2.14.1+cu130, Triton 3.7.1, and the stack of `bench/kml/kml_box.py`.
 - Model: Qwen3-30B-A3B at `ad44e777bcd18fa416d9da3bd8f70d33ebb85d39`. Card: one RTX 5090.
-- Data: ViGGO (`GEM/viggo`, revision OPEN, CC BY-SA 4.0; Juraska, Bowden and Walker, 2019). The three files' digests: OPEN. The items' digests: `vsq_items.json`, OPEN.
+- Data: ViGGO (`GEM/viggo`, revision `c851cd5f`, CC BY-SA 4.0; Juraska, Bowden and Walker, 2019). The full revision and the three files' digests are in `vsq_reduce.py`, the items' in `vsq_items.json`.
 - Work item: OPEN. A run needs the maintainer's authorization on it.
 - After registration a change is a dated amendment in its own file, written before the run it affects.
 
@@ -22,8 +22,10 @@ A sentence about a video game becomes its meaning, `function(attribute[value], .
 
 - **An answer is right** if its function, its attributes and all their values are the reference's. Order, case and spacing do not count. The first complete call counts, whatever stands before it.
 - Printed beside it, never the verdict: the share that also keeps the reference's order, and the share that can be read at all.
-- `vsq_select.py` makes the items: all development and test sentences whose reference can be read, and the training sentences that share no sentence, no meaning (also with the two
-  names left out) and no near copy with them. What was left out is counted in `vsq_items.json`.
+- `vsq_select.py` makes the items: all 1,083 test sentences; 708 of 714 development sentences, without the six whose meaning is in the test; and 4,752 training sentences that share no
+  sentence, no meaning (also with the two names left out) and no near copy with either. Of 5,103, 335 were near copies, 7 repeats, and 9 are the examples below.
+- **A meaning without a value may be shared**, such as `request_attribute(esrb[])`. The whole set has ten, all in the test. Without this exception nobody would be trained on that function, which
+  is 36 of the test sentences. The sentences themselves are never shared.
 
 ## The two sides
 

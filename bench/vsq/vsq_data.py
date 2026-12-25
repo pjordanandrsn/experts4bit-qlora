@@ -109,6 +109,12 @@ def bare(mr):
     return f, tuple((a, None if a in ("name", "developer") else v) for a, v in slots)
 
 
+def label(mr):
+    """True for a meaning without a single value, like ``request_attribute(esrb[])``. There are ten of them in the whole set, so the parts cannot
+    but share them, and knowing one gives no answer away. A rule against shared meanings would take the function out of training altogether."""
+    return not any(v for _, v in meaning(mr)[1])
+
+
 def _norm(text):
     return re.sub(r"\W+", " ", text).strip().casefold()
 
@@ -120,8 +126,9 @@ def _grams(text):
 
 def apart(train, held, bar=0.6):
     """The training items that share nothing with ``held``, and a count of what was dropped for which reason: the sentence, the meaning, the meaning
-    without the two names, or at least ``bar`` of the sentence's character trigrams."""
-    sentences, meanings, bares = ({f(it) for it in held} for f in (lambda i: _norm(i["sentence"]), lambda i: i["structure"], lambda i: bare(i["meaning"])))
+    without the two names, or at least ``bar`` of the sentence's character trigrams. A ``label`` may be shared; its sentences may not."""
+    sentences, told = {_norm(it["sentence"]) for it in held}, [it for it in held if not label(it["meaning"])]
+    meanings, bares = {it["structure"] for it in told}, {bare(it["meaning"]) for it in told}
     grams = [_grams(it["sentence"]) for it in held]
     kept, why = [], {"sentence": 0, "meaning": 0, "meaning without names": 0, "near copy": 0, "repeated": 0}
     seen = set()

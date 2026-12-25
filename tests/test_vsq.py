@@ -182,9 +182,27 @@ def test_the_items_come_from_the_files_and_are_frozen_by_digest(tmp_path):
         S.frozen(tmp_path, tmp_path / "frozen.json")
 
 
-def test_a_meaning_in_both_held_out_parts_is_refused(tmp_path):
-    with pytest.raises(R.Void, match="share a meaning"):
-        S.build(folder(tmp_path, [("validation", row("v", "confirm(name[Elm 1])", "Is it Elm 1?"))]))
+def test_a_development_item_whose_meaning_is_tested_is_left_out(tmp_path):
+    items, account = S.build(folder(tmp_path, [("validation", row("v", "confirm(name[Elm 1])", "Is it Elm 1?"))]))
+    assert "v" not in {it["id"] for it in items["dev"]} and account["items"]["dev"] == 5 and account["items"]["test"] == 6
+    assert account["left out"]["dev"] == {"its meaning is in the test": 1}
+
+
+def test_a_meaning_without_a_value_may_be_shared_but_its_sentences_may_not(tmp_path):
+    assert D.label("request_attribute(esrb[])") and not D.label("request_attribute(esrb[], rating[good])") and not D.label("inform(name[X])")
+    ask = "request_attribute(esrb[])"
+    items, _ = S.build(folder(tmp_path, [("test", row("asked", ask, "Do you care about age ratings at all?")), ("validation", row("dev", ask, "Which rating do you look for?")),
+                                         ("train", row("new", ask, "Is there a label on the box that you check first?")), ("train", row("copy", ask, "do you care about age ratings, at all")),
+                                         ("train", row("near", ask, "Do you care about age ratings at all now?"))]))
+    held = {it["id"] for p in ("test", "dev") for it in items[p]}
+    trained = {it["id"] for p in ("train", "examples") for it in items[p]}
+    assert {"asked", "dev"} <= held and "new" in trained and not {"copy", "near"} & trained
+
+
+def test_a_function_that_nobody_can_learn_is_refused(tmp_path, monkeypatch):
+    monkeypatch.setattr(D, "apart", lambda train, held: ([it for it in train if not it["meaning"].startswith("suggest")], {}))
+    with pytest.raises(R.Void, match="a function has no training sentence"):
+        S.build(folder(tmp_path))
 
 
 # ---- the settings ---------------------------------------------------------------------------------------------------
