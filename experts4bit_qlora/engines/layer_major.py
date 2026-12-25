@@ -22,7 +22,7 @@ What is the same as the stock loop, and what is not:
   e4b's chunked loss engaged (``E4B_CHUNKED_LM_LOSS``) the loss keeps no logits, and Q235's Shape B costs about +0.8 GB
   (``bench/q235/staged-bytes``). Without it (``0``, or ``auto`` under its gate), each micro-batch's stock loss keeps its
   full fp32 log-probabilities, tokens x vocab x 4 bytes, so M micro-batches hold M of them at once. ``auto`` therefore adds
-  them up here and chunks the whole update where the sum would pass a fifth of the card
+  them up here and chunks the whole update where the sum would pass the card's limit
   (:func:`~experts4bit_qlora.engines.chunked_lm_loss.auto_chunks_update`). The per-layer working set is unchanged.
 - Drift guard: the forward above reproduces the model's own preamble, so a transformers release that changes that
   forward would make it diverge silently. On its first call for a model, the step therefore also runs each micro-batch

@@ -27,9 +27,14 @@ VOCAB = 97
     ([1050] * 8, (12, 16)),                                 # 4.75, just under a fifth of 24 GiB
     ([1070] * 8, (12, 16, 24)),                             # 4.84, just over it
     ([800] * 16, (12, 16, 24, 32)),                         # 7.24: short rows, many micro-batches
-    ([1000] * 4, ()),                                       # 2.26
+    ([1000] * 4, (12,)),                                    # 2.26: under a fifth of 12 GiB, but the card has only 1 GiB beyond 11
     ([2048] * 4, ()),                                       # chunked for their own size: they hold nothing
-    ([2048, 2048, 1766, 1766], ()),                         # two hold 2.00
+    ([2048, 2048, 1766, 1766], (12,)),                      # two hold 2.00
+    ([1605, 1761, 1992, 2013], (12,)),                      # CC12's step 91: two hold 1.91, and it ran out of memory on 12 GB with them whole
+    ([1765, 1970, 1828, 2020], ()),                         # its step 78: one holds 1.00, and it ran
+    ([883, 883, 2048, 2048], ()),                           # 1,766 positions together: the most that stays whole on 12 GB
+    ([883, 884, 2048, 2048], (12,)),                        # one more
+    ([800, 800, 2048, 2048], ()),                           # two short ones may both stay whole: the limit is on bytes, not on how many
     ([1766], ()), ([1000], ()), ([], ()),                   # one alone is as in the stock loop
 ])
 def test_the_rule_on_cards_of_four_sizes(tokens, chunked_on):
@@ -42,9 +47,17 @@ def test_one_micro_batch_alone_is_decided_by_its_own_size_on_any_card():
 
 
 def test_two_cards_of_one_kind_choose_alike():
-    """What a card reports moves with its driver and error correction; the rule counts whole GiB. 4,240 positions are 2.40 GiB."""
+    """What a card reports moves with its driver and error correction; the rule counts whole GiB. 1,766 positions are just under 1 GiB."""
     for size in (11.1 * 2**30, 11.63 * 2**30, 12 * 2**30):
-        assert C.auto_chunks_update([1060] * 4 + [1], QWEN3_VOCAB, size) and not C.auto_chunks_update([1060] * 4, QWEN3_VOCAB, size)
+        assert C.auto_chunks_update([883, 884], QWEN3_VOCAB, size) and not C.auto_chunks_update([883, 883], QWEN3_VOCAB, size)
+
+
+def test_the_limit_by_card_size():
+    """A fifth of the card from 14 GB on; below that what it has beyond 11 GiB; never under one micro-batch's own gate."""
+    got = {g: C._update_limit(g << 30, C.AUTO_MIN_LOGITS_BYTES) for g in (4, 8, 11, 12, 13, 14, 16, 24, 32)}
+    assert {g: card for g, (_, card) in got.items()} == {g: g for g in got}
+    assert {g: limit / 2**30 for g, (limit, _) in got.items()} == pytest.approx(
+        {4: 1, 8: 1, 11: 1, 12: 1, 13: 2, 14: 2.8, 16: 3.2, 24: 4.8, 32: 6.4})
 
 
 def _model(setting="auto", seed=0, gate_vocab=QWEN3_VOCAB):

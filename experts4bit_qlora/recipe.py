@@ -934,7 +934,7 @@ def estimate_qlora_footprint(topology, setup: QLoRASetup, *, tokens_per_microbat
     lengths, other models and resident experts have no reading on a card**: their prices are formulas and counts on a CPU.
 
     Which losses are chunked follows the step's own rules: under ``E4B_CHUNKED_LM_LOSS=auto`` a micro-batch of 1 GiB of logits or more, and
-    every one of a step whose others would together hold more than a fifth of the card
+    every one of a step whose others would together hold more than the card's limit
     (:func:`~experts4bit_qlora.engines.chunked_lm_loss.auto_chunks_update`). The second rule needs ``card_bytes``, the card's
     ``total_memory``; without it the losses are priced whole, which is the larger. A model the chunked loss does not patch keeps whole losses on
     any card. ``card_bytes`` does nothing for the stock loop.

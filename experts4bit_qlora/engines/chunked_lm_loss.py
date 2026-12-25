@@ -66,8 +66,8 @@ RTX 5090 (TC1 amendment 41). On packed 4,096-token rows (2.32 GiB a row at Qwen3
 
 One backward for several micro-batches (``layer_major_step``) keeps every one's fp32 log-probabilities until it runs, so four forwards that
 each stay under the gate held 3.66 GiB on a 12 GB card, and the run ended out of memory (lane CC12). There ``auto`` also adds them up
-before the first forward: where the sum would pass a fifth of the card (:data:`UPDATE_LOGITS_CARD_SHARE`), every micro-batch of that
-update is chunked. The rule (:func:`auto_chunks_update`) reads the micro-batches' sizes and the size of the card, never its free memory, so
+before the first forward: where the sum would pass a fifth of the card (:data:`UPDATE_LOGITS_CARD_SHARE`), or what the card has beyond
+:data:`UPDATE_LOGITS_CARD_REST` if that is less, every micro-batch of that update is chunked. The rule (:func:`auto_chunks_update`) reads the micro-batches' sizes and the size of the card, never its free memory, so
 two equal runs on one kind of card choose alike. On a card of another size the same recipe may choose otherwise, and the two runs then differ
 as described above: the loss in its last digits, bf16 gradients by up to about 5e-3 (relative), so they drift apart like any two runs whose
 rounding differs. A run whose digits must not depend on this choice sets ``0`` or ``1`` by hand from its start.
@@ -93,6 +93,7 @@ __all__ = [
     "DEFAULT_CHUNK",
     "SUPPORTED",
     "EVAL_MIN_LOGITS_BYTES",
+    "UPDATE_LOGITS_CARD_REST",
     "UPDATE_LOGITS_CARD_SHARE",
     "auto_chunks_update",
     "chunked_causal_lm_loss",
@@ -119,11 +120,15 @@ DEFAULT_CHUNK = 512
 AUTO_MIN_LOGITS_BYTES = 1 << 30
 
 #: ``auto`` where one backward holds several micro-batches' logits: together they may take one part in this many of the card, whose size
-#: is rounded up to whole GiB (the size it is sold by). At a fifth, Qwen3-30B-A3B's largest update left whole on a 12 GB card is
-#: estimated at 10.9 GB, against 11.8 at a quarter; on 24 GB the limit is 4.8 GiB, which four micro-batches under
-#: :data:`AUTO_MIN_LOGITS_BYTES` cannot reach. Worked out from lane CC12's plan, not measured: how much time chunking short rows costs
-#: on a small card may move it.
+#: is rounded up to whole GiB (the size it is sold by). On 24 GB that is 4.8 GiB, which four micro-batches under
+#: :data:`AUTO_MIN_LOGITS_BYTES` cannot reach. Worked out from lane CC12's plan, not measured.
 UPDATE_LOGITS_CARD_SHARE = 5
+
+#: ... and never more than the card has beyond this, for everything else a layer-major step holds. It lowers the limit on cards under 14 GB
+#: only: 1 GiB on 12 GB, where a fifth (2.4 GiB) was too much. Lane CC12, Qwen3-30B-A3B on an RTX 5070, highest memory allocated: no whole
+#: loss 9.06 GB, one 9.87, and an update with two (1.9 GiB) ran out of memory at a request that would have made it 10.7. One reading of one
+#: update sets this number.
+UPDATE_LOGITS_CARD_REST = 11 << 30
 
 #: ``E4B_CHUNKED_EVAL_LOSS``'s gate: a no-grad forward with labels computes its loss from the logits in chunks when its stock
 #: fp32 logits would take at least this many bytes (the training gate's value: TC1's field-recipe evaluation rows stay stock).
@@ -229,7 +234,7 @@ def _update_limit(card_bytes, min_bytes):
     """``(bytes, GiB)``: the whole logits one backward may hold under ``auto``, and the card's size in whole GiB. Never below ``min_bytes``, so
     one micro-batch alone is decided by its own size, as in the stock loop."""
     card = math.ceil(card_bytes / 2**30)
-    return max(min_bytes, (card << 30) // UPDATE_LOGITS_CARD_SHARE), card
+    return max(min_bytes, min((card << 30) // UPDATE_LOGITS_CARD_SHARE, (card << 30) - UPDATE_LOGITS_CARD_REST)), card
 
 
 def _update_held(tokens, vocab, min_bytes):
