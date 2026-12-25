@@ -19,7 +19,7 @@ SET_PACKAGE_SHA256 = "a6b4af53c671d5ea0ce04e68bd917e186fe85c9e9fabf668c61c61e025
 #: Amendment 4: the package that keeps room for the driver
 ROOM_PACKAGE_SHA256 = "030e17474f7ba03e5e2e922fc62469547b4ed19a14f16358badc1def2ffdb34c"
 #: Amendment 5: the same, naming the card by its number where PyTorch asks for one
-NUMBERED_PACKAGE_SHA256 = "b341c3ef66eba53f0a657bb62cc949e08172169a259ee4f475d31d665dd33303"
+NUMBERED_PACKAGE_SHA256 = "2d824279a5e77bd35c5d6ffadf66cc0653488e0ca4e3a4d2f5d21eea1b269b45"
 VERSIONS = {"torch": "2.8.0+cu128", "transformers": "5.18.0", "bitsandbytes": "0.50.2", "datasets": "5.2.0"}
 
 #: the 12 GB cards a run id may name, as torch names them. MIN and MAX GiB keep out the 8 GB and 16 GB cards that share a name.

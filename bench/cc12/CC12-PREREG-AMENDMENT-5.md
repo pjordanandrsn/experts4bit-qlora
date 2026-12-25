@@ -15,7 +15,9 @@ The rehearsals did not show it: on a CPU they had replaced those PyTorch functio
 ## What changes
 
 - **The package** gives PyTorch the card's number in every one of these calls. It is package tree
-  `7ea0e48fd10a6f215deca18a6c8ce8ed53ccbcb8`, that of `main` at `ea7d794ad` with this change.
+  `226ab88a00e64c8c873bcb52abac182c9e5d36cf`, that of `main` at `5c98c9d4a` with this change.
+- **`main` has moved** since the first boxes, by #2382. It mends fused attention's cache and rotary embedding with newer versions of transformers.
+  By its source, training with 5.18.0, which the boxes use, takes the same path as before.
 - **The run ids** are `cc12-5070m-2` and `cc12-3060m-2`. They are the one repeat that amendment 4 allows each card. There is no other.
 - **The tests** now run PyTorch's own functions and replace only what lies under them. The old package fails there with the box's own error.
 
