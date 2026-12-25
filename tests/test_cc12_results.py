@@ -92,63 +92,92 @@ def cells(label):
     return [c.strip() for c in row.strip("|").split("|")][1:]
 
 
-ARMS = [n for n in ("default", "long", "long_auto", "stock") if verdict("cc12-3060-1")["arms"][n]["verdict"] != "NOT_RUN"]
+ARMS = ("default", "long", "long_auto", "stock")
+CARD = {"cc12-3060-1": "RTX 3060", "cc12-5070-1": "RTX 5070"}
+OLD, NEW = CARD
 
 
-def test_the_table_states_what_the_receipts_say():
-    arms = verdict("cc12-3060-1")["arms"]
+def test_both_cards_of_the_plan_are_here():
+    assert BOXES == list(CARD) and all(verdict(b)["box"]["card"].endswith(CARD[b]) for b in BOXES)
+    for arm in ARMS:                                                  # the same steps, rows and lengths on both
+        assert [(s["of"], s["micro_batches"]) for s in steps(OLD, arm)] == [(s["of"], s["micro_batches"]) for s in steps(NEW, arm)]
+
+
+@pytest.mark.parametrize("box", BOXES)
+def test_the_table_states_what_the_receipts_say(box):
+    arms, card = verdict(box)["arms"], CARD[box]
     d = [arms[n] for n in ARMS]
     gb = lambda b: f"{b / 1e9:.2f} GB"  # noqa: E731
-    assert cells("fit, bar 11.0 GB") == [f"**{a['verdict']}**" for a in d]
+    assert cells(f"**{card}**, fit, bar 11.0 GB") == [f"**{a['verdict']}**" for a in d]
     ran_out = arms["long_auto"]["ran_out"]
-    assert ran_out["times"] == 1 and ran_out["after_steps"] == 2 and arms["long_auto"]["token_budget"] == {"asked": 2048, "settled": 1024}
-    assert cells("highest memory allocated") == [("ran out at " if "ran_out" in a else "") + gb(a["peak"]["allocated"]) for a in d]
-    assert cells("upper bound, for the measured steps") == [f"{a['bound_gb_of_the_measured_steps']:.2f} GB" for a in d]
+    assert (ran_out["times"], ran_out["after_steps"], ran_out["of"]) == (1, 2, 43) and arms["long_auto"]["token_budget"] == {"asked": 2048, "settled": 1024}
+    assert cells(f"{card}, highest memory allocated") == [("ran out at " if "ran_out" in a else "") + gb(a["peak"]["allocated"]) for a in d]
+    assert cells("either card, upper bound for the measured steps") == [f"{a['bound_gb_of_the_measured_steps']:.2f} GB" for a in d]
     t = [a.get("time") for a in d]
-    assert cells("seconds a step") == [f"{x['step_s_median']:.1f} ({x['step_s_range'][0]:.1f} to {x['step_s_range'][1]:.1f})" if x else "not timed" for x in t]
-    assert cells("tokens a second") == [f"{x['tokens_a_s']:.0f} / {x['answer_tokens_a_s']:.0f}" if x else "not timed" for x in t]
-    for a, x, cell in zip(d, t, cells("full run, worked out"), strict=True):
+    assert cells(f"{card}, seconds a step") == [f"{x['step_s_median']:.1f} ({x['step_s_range'][0]:.1f} to {x['step_s_range'][1]:.1f})" if x else "not timed" for x in t]
+    assert cells(f"{card}, tokens a second") == [f"{x['tokens_a_s']:.0f} / {x['answer_tokens_a_s']:.0f}" if x else "not timed" for x in t]
+    assert {x["timed_steps"] for x in t if x} == {32}
+    for a, x, cell in zip(d, t, cells(f"{card}, full run, worked out from 32 timed steps"), strict=True):
         assert cell.startswith(f"{x['run_hours']:.1f} h for {x['run_steps']:,} steps, {a['time_verdict']}" if x else "not timed")
 
 
 def test_the_page_opens_with_what_was_not_done():
-    text, box = page(), "cc12-3060-1"
-    first = text.split("| RTX 3060", 1)[0]
-    assert "No run was made to its end, and nothing was scored." in first and "with nothing else on it" in first
-    for arm, of in (("default", "1,000"), ("long", "190")):
-        assert f"{len({s['of'] for s in steps(box, arm)})} different {'steps of' if arm == 'default' else 'of'} {of}" in first
-    t = verdict(box)["arms"]["default"]["time"]
-    assert f"worked out at {t['run_hours']:.1f} hours, because it passes over its {t['distinct_rows']:,} rows {t['run_rows'] / t['distinct_rows']:.0f} times" in first
+    first = page().split("| **RTX 3060**", 1)[0]
+    assert "No run was made to its end, and nothing was scored." in first and "each with nothing else on it" in first
+    for box in BOXES:
+        for arm, of in (("default", "1,000"), ("long", "190")):
+            assert f"{len({s['of'] for s in steps(box, arm)})} different {'steps of' if arm == 'default' else 'of'} {of}" in first
+    t, u = (verdict(b)["arms"]["default"]["time"] for b in BOXES)
+    assert f"A step took {t['step_s_median']:.1f} seconds on the RTX 3060 and {u['step_s_median']:.1f} on the RTX 5070." in first
+    assert (f"is worked out from 32 timed steps at {t['run_hours']:.1f} and {u['run_hours']:.1f} hours, because it passes over its "
+            f"{t['distinct_rows']:,} rows {t['run_rows'] / t['distinct_rows']:.0f} times") in first
+    assert (t["run_rows"], t["distinct_rows"]) == (u["run_rows"], u["distinct_rows"])
 
 
-def test_the_page_states_the_memory_beside_the_card():
-    text, arms = page(), verdict("cc12-3060-1")["arms"]
-    card = verdict("cc12-3060-1")["box"]["card_bytes"] / 1e9
-    whole = [arms[n]["peak"]["whole_card_at_least"] / 1e9 for n in ("default", "long")]
-    assert not any(a["with_a_desktop"]["room"] for a in arms.values() if "with_a_desktop" in a)
-    assert f"held at least {whole[0]:.2f} and {whole[1]:.2f} GB of its {card:.2f}" in text
-    host = [a["host_memory"] for a in arms.values() if "host_memory" in a]
-    assert f"peaked at {max(h['VmHWM'] for h in host) / 1e9:.1f} GB, of which at most {max(h['RssAnon+RssShmem'] for h in host) / 1e9:.1f} GB cannot be dropped" in text
+def test_the_page_opens_with_the_room_left_beside_the_training():
+    first, said = page().split("| **RTX 3060**", 1)[0], []
+    for box in BOXES:
+        doc = verdict(box)
+        assert all(a["with_a_desktop"]["room"] is False for a in doc["arms"].values())
+        said += [f"{doc['arms'][n]['peak']['whole_card_at_least'] / 1e9:.2f}" for n in ("default", "long")] + [f"{doc['box']['card_bytes'] / 1e9:.2f}"]
+    assert "Neither card has room for a screen as well" in first
+    assert "held at least {} and {} GB of its {} on the RTX 3060, and {} and {} of {} on the RTX 5070".format(*said) in first
+
+
+def test_the_page_states_the_hosts_and_their_links():
+    host = [[a["host_memory"] for a in verdict(b)["arms"].values()] for b in BOXES]
+    x, y = ([f"{max(h[k] for h in hs) / 1e9:.1f}" for hs in host] for k in ("VmHWM", "RssAnon+RssShmem"))
+    assert f"peaked at {x[0]} and {x[1]} GB, of which at most {y[0]} and {y[1]} GB cannot be dropped" in page()
+    a, b = (verdict(b)["box"]["link_gbps"] for b in BOXES)
+    assert f"{a:.1f} GB/s to the RTX 3060, {b:.1f} to the RTX 5070" in page()
 
 
 def test_the_page_states_what_the_loss_setting_saves_on_the_steps_both_arms_took():
-    (a0, a1), (b0, b1) = (steps("cc12-3060-1", arm)[:2] for arm in ("long", "long_auto"))
-    for a, b in ((a0, b0), (a1, b1)):
-        assert (a["of"], a["micro_batches"], a["loss"]) == (b["of"], b["micro_batches"], b["loss"])
-    below = [sum(rows * width * 151_936 * 4 < 2**30 for rows, width in s["micro_batches"]) for s in (b0, b1)]     # the default's own limit
-    assert below == [1, 0] and a0["losses"]["small_calls"] == a1["losses"]["small_calls"] == b1["losses"]["small_calls"] == 0 < b0["losses"]["small_calls"]
-    assert f"the peak was {b0['allocated'] / 1e9:.2f} GB without the setting and {a0['allocated'] / 1e9:.2f} GB with it" in page()
-    assert abs(a1["allocated"] - b1["allocated"]) < 0.01e9
+    said = []
+    for box in BOXES:
+        (a0, a1), (b0, b1) = (steps(box, arm)[:2] for arm in ("long", "long_auto"))
+        for a, b in ((a0, b0), (a1, b1)):
+            assert (a["of"], a["micro_batches"]) == (b["of"], b["micro_batches"]) and a["loss"] == pytest.approx(b["loss"], rel=1e-6)           # the two losses round differently
+        below = [sum(rows * width * 151_936 * 4 < 2**30 for rows, width in s["micro_batches"]) for s in (b0, b1)]     # the default's own limit
+        assert below == [1, 0] and a0["losses"]["small_calls"] == a1["losses"]["small_calls"] == b1["losses"]["small_calls"] == 0 < b0["losses"]["small_calls"]
+        assert abs(a1["allocated"] - b1["allocated"]) < 0.01e9
+        said += [f"{s['allocated'] / 1e9:.2f}" for s in (b0, a0)]
+    assert "took the peak from {} to {} GB on the RTX 3060 and from {} to {} on the RTX 5070".format(*said) in page()
 
 
 def test_the_page_compares_the_two_loops_on_the_same_steps():
-    doc, a, b = verdict("cc12-3060-1"), steps("cc12-3060-1", "default"), steps("cc12-3060-1", "stock")
-    assert [(s["of"], s["micro_batches"]) for s in a] == [(s["of"], s["micro_batches"]) for s in b]
-    peaks = [doc["arms"][n]["peak"]["allocated"] for n in ("default", "stock")]
-    assert abs(peaks[0] - peaks[1]) < 0.01e9
+    for box in BOXES:
+        doc, a, b = verdict(box), steps(box, "default"), steps(box, "stock")
+        assert [(s["of"], s["micro_batches"]) for s in a] == [(s["of"], s["micro_batches"]) for s in b]
+        assert abs(doc["arms"]["default"]["peak"]["allocated"] - doc["arms"]["stock"]["peak"]["allocated"]) < 0.01e9
+    x, y = (verdict(b)["stock_over_default"] for b in BOXES)
     before = json.loads((CC12.parent / "p146" / "receipts" / "p146-4090-6" / "verdict.json").read_text())["S"]
-    assert f"took {doc['stock_over_default']:.2f} times as long a step, on the same steps and with the same peak" in page()
+    assert f"took {x:.2f} times as long a step on the RTX 3060 and {y:.2f} times on the RTX 5070, on the same steps and with the same peak" in page()
     assert f"On an RTX 4090 that ratio was {before:.2f}" in page()
+
+
+def test_the_page_says_which_code_the_boxes_ran():
+    assert "Both boxes ran the package from before #2362" in page() and "nothing here tests it" in page()
 
 
 def test_the_page_never_says_a_full_run_was_made():
