@@ -63,7 +63,7 @@ ARMS = {"fd8": ({}, 1024, {}), "pre8": ({}, 1024, {}), "cd8": ({}, 1024, {}), "c
 #: The estimate without a card, per arm: #2225's (c4120a53). The barred arms' are TPEAK's frozen bars plus exactly
 #: tests/test_tpeak_node_census.py's ADDED_SINCE_THE_BARS.
 NO_CARD = {"fd8": 23_060_807_040, "pre8": 23_060_807_040, "cd8": 23_060_807_040, "cl8": 22_365_863_296,
-           "f32a8": 26_614_431_104, "keep8": 26_483_359_104, "ref8": 24_412_584_960, "fd32": 23_057_399_168,
+           "f32a8": 26_614_431_104, "keep8": 29_342_825_856, "ref8": 24_412_584_960, "fd32": 23_057_399_168,
            "pre32": 23_057_399_168}
 #: The cuBLAS workspace blocks live at each box's fd8 peak, two per box (RESULTS-tpeak-a1.md, "the three cards side by side")
 CENSUS_CUBLAS_BLOCK = {"tpeak-5090-1": 8_519_680, "tpeak-l40s-1": 8_519_680, "tpeak-h100nvl-1": 33_554_432}
@@ -71,11 +71,11 @@ CENSUS_CUBLAS_BLOCK = {"tpeak-5090-1": 8_519_680, "tpeak-l40s-1": 8_519_680, "tp
 #: where the card-independent bound prices two at 32 MiB. The route's moments stay under the MoE-backward branch that binds.
 CARD_SAVING = {box: 2 * (32 * MiB - block) for box, block in CENSUS_CUBLAS_BLOCK.items()}
 #: Arms the card-aware estimate stays under, by exactly these requested bytes: f32a8's spread past the recompute's working set
-#: (RESULTS-tpeak.md and -a1.md, "f32a8"; the named follow-up of #2225), and keep8's kept MoE activations (RESULTS-tpeak.md, "keep8").
+#: (RESULTS-tpeak.md and -a1.md, "f32a8"; the named follow-up of #2225).
 UNDER = {
-    "tpeak-5090-1": {"f32a8": 131_127_004, "keep8": 2_744_334_856},
-    "tpeak-l40s-1": {"f32a8": 131_126_928, "keep8": 2_743_992_672},
-    "tpeak-h100nvl-1": {"f32a8": 131_122_732, "keep8": 2_744_282_336},
+    "tpeak-5090-1": {"f32a8": 131_127_004},
+    "tpeak-l40s-1": {"f32a8": 131_126_928},
+    "tpeak-h100nvl-1": {"f32a8": 131_122_732},
 }
 
 #: The H100 NVL's fd32 peak, s3.mb2 moe L47 (bracket 1026), and the recompute of the same layer before it (1024): its live
@@ -114,7 +114,7 @@ def _estimate(topo, arm, monkeypatch, **card):
     kw, T, env = ARMS[arm]
     for k, v in env.items():
         monkeypatch.setenv(k, v)
-    fp = estimate_qlora_footprint(topo, QLoRASetup(**kw), tokens_per_microbatch=T, optimizer="adamw", **card)
+    fp = estimate_qlora_footprint(topo, QLoRASetup(**kw), tokens_per_microbatch=T, fixed_length=True, optimizer="adamw", **card)
     for k in env:
         monkeypatch.delenv(k)
     return fp
@@ -155,7 +155,7 @@ NO_CARD_CONFIGS = [
 #: c4120a53 (#2225), the commit before this change.
 NO_CARD_WANT = [
     (23_060_807_040, "cf555bcfd5388a38"), (23_057_399_168, "14dd0ceeb528a372"), (26_614_431_104, "a686166260141487"),
-    (22_365_863_296, "51d94679494cb7c1"), (26_483_359_104, "2e86a4ab4226f8b8"), (24_412_584_960, "c22f12aced5d03f7"),
+    (22_365_863_296, "51d94679494cb7c1"), (29_342_825_856, "c7164d3c01f70a2a"), (24_412_584_960, "c22f12aced5d03f7"),
     (27_701_558_272, "7908ccd283e3ee58"), (7_409_922_112, "194e0435e9c33802"), (24_544_181_248, "d755310c890bc796"),
     (24_827_735_424, "c03e50d2842a45ea"), (29_114_345_728, "c7f0ee9ddd28cf1b"), (37_108_607_232, "220b779d6a550df9"),
     (5_391_815_808, "c80817e2884ac141"), (8_735_528_064, "c268aad66b92b054"), (28_153_641_536, "6829a4b8952f0c6b"),
@@ -174,7 +174,7 @@ def _no_card_digest(cfg, monkeypatch):
     monkeypatch.setattr(fast, "ABSMAX_DQ_DEFAULT", dq)
     for k, v in env.items():
         monkeypatch.setenv(k, v)
-    fp = estimate_qlora_footprint(describe_moe(os.path.join(FIXTURES, fixture)), QLoRASetup(**kw), tokens_per_microbatch=T,
+    fp = estimate_qlora_footprint(describe_moe(os.path.join(FIXTURES, fixture)), QLoRASetup(**kw), tokens_per_microbatch=T, fixed_length=True,
                                   optimizer=opt)
     for k in env:
         monkeypatch.delenv(k)
@@ -186,7 +186,8 @@ def _no_card_digest(cfg, monkeypatch):
 @pytest.mark.parametrize("cfg, want", NO_CARD_TABLE, ids=[f"{c[0]}-{i}" for i, (c, _) in enumerate(NO_CARD_TABLE)])
 def test_no_card_is_byte_identical(cfg, want, monkeypatch):
     """No card, no change: every item, detail, unmodelled line and refusal is what c4120a53 returned for the same call. Two rows
-    (7 and 14, the offloaded ones) were re-pinned in #2319, which reworded the staging item's detail and moved no byte. The note on shorter micro-batches is newer and left out."""
+    (7 and 14, the offloaded ones) were re-pinned in #2319, which reworded the staging item's detail and moved no byte. The note on shorter micro-batches is newer and left out. Row 4
+    (kept MoE layers) was re-pinned when their price was corrected to what lane TPEAK measured."""
     assert _no_card_digest(cfg, monkeypatch) == want
 
 
@@ -203,7 +204,7 @@ def test_torch_version_alone_is_refused(qwen3):
 @pytest.mark.parametrize("arm", ARMS)
 def test_card_aware_estimate_against_the_census(box, arm, qwen3, monkeypatch):
     """The card-aware estimate is the card-independent one less the cuBLAS bound's slack on that card, and covers the census's
-    requested peak in every arm whose live items it models; f32a8 and keep8 stay under by exactly their documented spreads."""
+    requested peak in every arm whose live items it models; f32a8 stays under by exactly its documented spread."""
     before = _estimate(qwen3, arm, monkeypatch).device_bytes
     after = _estimate(qwen3, arm, monkeypatch, compute_capability=CARDS[box], torch_version=TORCH).device_bytes
     assert before == NO_CARD[arm]
@@ -237,6 +238,58 @@ def test_the_cublas_item_is_the_census_blocks(box, qwen3, monkeypatch):
     item = _items(fp)["cuBLAS workspaces"]
     assert item.bytes == 2 * (CENSUS_CUBLAS_BLOCK[box] + MiB) and item.where == "device"
     assert recipe.cublas_workspace_bytes(CARDS[box], TORCH, env={})[0] == CENSUS_CUBLAS_BLOCK[box]
+
+
+def _kept(tokens, r, adapter_dtype, **kw):
+    kw = {"hidden": H, "first_out": FIRST_OUT, "intermediate": INTER, "n_experts": E, "top_k": TOP_K, **kw}
+    return recipe.kept_moe_layer_bytes(tokens=tokens, r=r, adapter_dtype=adapter_dtype, **kw)
+
+
+@pytest.mark.parametrize("box", CARDS)
+def test_kept_layers_cost_what_the_census_measured(box):
+    """keep8 less cd8, the same compact form without kept layers: 48 layers, covered and within 3 %."""
+    measured = CENSUS[box]["keep8"][0] - CENSUS[box]["cd8"][0]
+    assert 1.0 <= 48 * _kept(1024, 8, "bf16") / measured < 1.03
+
+
+@pytest.mark.parametrize("arm,layers,adapter_dtype", [("shipped", 32, "bf16"), ("m", 16, "fp32")])
+def test_kept_layers_against_an_older_run_at_another_shape(arm, layers, adapter_dtype):
+    """Real rows, rank 16, both adapter dtypes (tc1-5090-52). The arm without kept layers ran without the compact form, so the
+    difference of the peaks is a check of size, not an exact reading: covered, and within 12 %."""
+    folder = os.path.join(ROOT, "bench", "h2h-2026-10-02", "tc1", "receipts", "tc1-5090-52")
+    runs = [json.load(open(os.path.join(folder, f"qwen3keepab_e4b_fused_attn4_{arm}_keep{k}_d2.json"))) for k in (0, 1)]
+    assert [d["keep_ab"]["layers_kept"] for d in runs] == [0, layers] and runs[1]["keep_ab"]["gnf4_compact_delta"] == "1"
+    tokens = runs[1]["micro_batch"] * max(n for step in runs[1]["microbatch_padded_len"] for n in step)
+    measured = (runs[1]["peak_vram_gb"] - runs[0]["peak_vram_gb"]) * 1e9
+    assert tokens == 1110 and 1.0 <= layers * _kept(tokens, 16, adapter_dtype) / measured < 1.12
+
+
+def test_a_kept_layer_is_its_tensors():
+    """At TPEAK's shape, tensor by tensor (the list of ``keep8`` less that of ``cd8``, per layer)."""
+    rows = 1024 * TOP_K
+    outputs, gathered, activation = 58_720_256, 33_554_432, 25_165_824
+    assert outputs == rows * (FIRST_OUT + H) * 2 and gathered == rows * H * 2 and activation == rows * FIRST_OUT * 2
+    two_hidden_states, router, small = 2 * 1024 * H * 2, 1024 * E * 4, rows * 40
+    assert _kept(1024, 0, "bf16") == outputs + gathered + activation + two_hidden_states + router + small
+    # A x of both adapters, over the padded rows
+    padded, _ = recipe.grouped_nf4_padded_rows_bound(n_experts=E, top_k=TOP_K, tokens=1024, hidden=H, first_out=FIRST_OUT,
+                                                     intermediate=INTER, adapter_dtype="bf16")
+    assert _kept(1024, 8, "bf16") - _kept(1024, 0, "bf16") == 2 * padded * 8 * 2
+    assert _kept(1024, 8, "fp32") - _kept(1024, 0, "fp32") == 2 * padded * 8 * 4
+
+
+@pytest.mark.parametrize("r,adapter_dtype", [(8, "bf16"), (16, "bf16"), (16, "fp32")])
+def test_the_estimate_prices_kept_layers_for_its_own_adapters(r, adapter_dtype, qwen3):
+    setup = QLoRASetup(keep_moe_layers=32, r=r, alpha=r, adapter_dtype=adapter_dtype)
+    item = _items(estimate_qlora_footprint(qwen3, setup, tokens_per_microbatch=1110))["kept MoE activations"]
+    assert item.bytes == 32 * _kept(1110, r, adapter_dtype) and "NF4_QLORA_COMPACT_DELTA=1" in item.detail
+
+
+def test_kept_layers_hold_no_expert_adapter_when_the_experts_are_frozen(qwen3):
+    def kept(r):
+        setup = QLoRASetup(keep_moe_layers=32, r=r, alpha=r, train_experts=False)
+        return _items(estimate_qlora_footprint(qwen3, setup, tokens_per_microbatch=1110))["kept MoE activations"].bytes
+    assert kept(8) == kept(64) > 0
 
 
 def test_the_literals_are_the_receipts():

@@ -17,7 +17,8 @@ how much it is over; the choice does not follow it.
 One micro-batch is priced at a time. A loop that runs a second forward before the first one's backward holds the kept layers of both.
 
 **What a kept layer holds** is less than autograd would hold on its own: :mod:`~experts4bit_qlora.engines.kept_tensors` makes the cheap ones again.
-Loss and gradients are the bytes of the recomputed layer.
+Loss and gradients are the bytes of the recomputed layer, but for ``E4B_DOWN_SKIP=1``: there the recompute itself rounds the routing weights'
+gradient another way, and a kept layer does not.
 
 Not measured on a card yet: neither the time it saves nor the peak it reaches."""
 from __future__ import annotations
@@ -33,12 +34,16 @@ from . import kept_tensors
 #: Model classes whose kept layer has a price. Another class is refused.
 SUPPORTED = ("Qwen3MoeForCausalLM",)
 
+#: grouped-nf4-gemm's switches back to adapter bodies that hold more than the price says, and the setting of each that does.
+HOLDS_MORE = {"NF4_QLORA_LEAN_DELTA": "0", "NF4_QLORA_COMPACT_BUCKETS": "0", "NF4_QLORA_PAD_BUCKETS_LADDER": "1"}
+
 #: The card's peak is read once in this many training forwards (it only ever grows, so a later look sees the same).
 PEAK_EVERY = 16
 
 
 def _refusal(model, layers):
     """Why this model, as it stands, can't keep whole layers; ``None`` when it can."""
+    import os
     import sys
 
     from ..lora import ExpertsLoRA
@@ -69,6 +74,9 @@ def _refusal(model, layers):
                                      ("the rotary embedding (E4B_FUSED_ROPE)", getattr(rotary, "_e4b_fused_rope", False))) if not on]
     if unfused:
         return f"{' and '.join(unfused)} must run fused, which needs Triton: unfused they hold more than the price says"
+    more = [f"{name}={value}" for name, value in HOLDS_MORE.items() if os.environ.get(name, "").strip() == value]
+    if more:
+        return f"{' and '.join(more)}: with it a kept layer's adapters hold more than the price says"
     import nf4_qlora
     if not hasattr(nf4_qlora, "_compact_delta_enabled"):
         return f"the installed grouped-nf4-gemm has no compact adapter form ({kept_tensors.COMPACT}); upgrade it"
@@ -105,9 +113,12 @@ class KeptLayers:
         # Only where a recompute would follow: training, with gradients, and every layer still checkpointed by its owner.
         if ids is None or not (stack.training and torch.is_grad_enabled() and all(x.gradient_checkpointing for x in self.layers)):
             return
+        if torch.is_autocast_enabled(ids.device.type):
+            raise RuntimeError("keep_layers_under: autocast is on, and the copies it casts make a kept layer hold more than its price. Run the model in "
+                               "its own dtypes (HF Trainer: bf16=False, fp16=False), or call release_kept_layers")
         rows, width = ids.shape[:2]
         first = bool(self.adapters) and all(p.grad is None for p in self.adapters)     # a gradient that was only zeroed is still there
-        n = self.choose(rows * width, width if kwargs.get("attention_mask") is not None else 0, first)
+        n = self.choose(rows * width, width, first)              # a mask is always priced: packed position ids make one without attention_mask
         for i in range(len(self.layers) - n, len(self.layers)):
             self.on[i], self.layers[i].gradient_checkpointing = True, False
         self.forwards, self.kept, self.last = self.forwards + 1, self.kept + n, (rows * width, n)
@@ -147,13 +158,13 @@ class KeptLayers:
                 layer.forward = own
 
 
-def keep_layers_under(model, gb: float, setup, *, topology=None, optimizer: str = "adamw", output_kept: bool | None = None,
-                      _gradients: str = "as they come") -> KeptLayers:
+def keep_layers_under(model, gb: float, setup, *, topology=None, optimizer: str = "adamw", output_kept: bool | None = None) -> KeptLayers:
     """Keep as many whole decoder layers of ``model`` as fit under ``gb`` (1e9 bytes) of allocated memory, chosen for each micro-batch.
 
     ``setup`` is the :class:`~experts4bit_qlora.recipe.QLoRASetup` the model was built to, which prices what is always there, and ``optimizer`` a
     key of ``recipe.OPTIMIZERS``. ``output_kept`` replaces the setup's own: False says that the training loop does not hold the model's output
-    during the backward, which leaves its logits out of the price. Raises for a model, a setup or an environment it can't price. A second call
+    during the backward, which leaves its logits out of the price; True prices this micro-batch's own, not those of an earlier output that a
+    loop still holds. Raises for a model, a setup or an environment it can't price. A second call
     replaces the first."""
     from .. import recipe
     from ..arch.topology import describe_moe
@@ -161,8 +172,6 @@ def keep_layers_under(model, gb: float, setup, *, topology=None, optimizer: str 
 
     topology = describe_moe(model.config) if topology is None else topology
     setup = replace(setup, keep_layers_under_gb=gb, output_kept=setup.output_kept if output_kept is None else output_kept)
-    if _gradients not in ("as they come", "always"):                 # "always" prices them in every micro-batch: the second arm of one comparison
-        raise ValueError(f"keep_layers_under: _gradients is 'as they come' or 'always', got {_gradients!r}")
     release_kept_layers(model)
     why = recipe.setup_refusals(topology, setup) or [w for w in [_refusal(model, list(getattr(getattr(model, "model", None), "layers", [])))] if w]
     if why:
@@ -184,7 +193,7 @@ def keep_layers_under(model, gb: float, setup, *, topology=None, optimizer: str 
 
     def choose(tokens, width, first=False):
         return recipe.kept_layers(shapes, setup, tokens, held, card=card, width=width, new_gradients=new if first else 0)[0]
-    model._e4b_kept_layers = KeptLayers(model, gb * 1e9, choose, adapters if _gradients == "as they come" else ())
+    model._e4b_kept_layers = KeptLayers(model, gb * 1e9, choose, adapters)
     return model._e4b_kept_layers
 
 

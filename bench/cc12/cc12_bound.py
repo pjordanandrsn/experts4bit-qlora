@@ -31,7 +31,7 @@ def bounds(config, capability):
         """A micro-batch alone in the stock loop: all of it, and the part that is there whatever the micro-batch."""
         os.environ.update(E4B_CHUNKED_LM_LOSS=str(int(chunked)), E4B_CHUNKED_EVAL_LOSS="1")
         with mock.patch("torch.nn.init.normal_", lambda t, *a, **k: t):       # it builds the adapters to count them: the values cost seconds
-            f = estimate_qlora_footprint(moe, setup, tokens_per_microbatch=tokens, optimizer="adamw", compute_capability=capability,
+            f = estimate_qlora_footprint(moe, setup, tokens_per_microbatch=tokens, fixed_length=True, optimizer="adamw", compute_capability=capability,
                                          torch_version=R.VERSIONS["torch"].split("+")[0])
         return f.device_bytes, sum(i.bytes for i in f.items if i.where == "device" and i.name not in own)
 

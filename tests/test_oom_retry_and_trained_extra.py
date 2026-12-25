@@ -16,10 +16,14 @@ import pytest
 torch = pytest.importorskip("torch")
 pytest.importorskip("transformers")
 
+from cuda_card import Card, put_under  # noqa: E402
+
 import experts4bit_qlora.train as train  # noqa: E402
 from experts4bit_qlora.trained_extra import EXTRA_KEY, extra_path, load_extra, read_adapter, save_adapter_files  # noqa: E402
 
 STEPS, ACCUM = 10, 4
+_ACCELERATOR = getattr(torch, "AcceleratorError", None)              # from PyTorch 2.8 on
+CUDAS_OWN = "CUDA error: out of memory\nCUDA kernel errors might be asynchronously reported at some other API call"
 _OVER = {}
 
 
@@ -126,11 +130,13 @@ class _Backward(torch.autograd.Function):
 
     @staticmethod
     def backward(ctx, g):
-        raise torch.cuda.OutOfMemoryError("stand-in")
+        raise _Model.error()
 
 
 class _Model(torch.nn.Module):
     """A LoRA pair, a router and a frozen weight. The loss is linear in each, so a step's gradient names its rows."""
+
+    error = staticmethod(lambda: torch.cuda.OutOfMemoryError("stand-in"))   # a new one each time: its traceback holds the step
 
     def __init__(self):
         super().__init__()
@@ -151,7 +157,7 @@ class _Model(torch.nn.Module):
             self.forwards += 1
             self.held += [weakref.ref(t) for t in (input_ids, labels, attention_mask)]
             if self.forwards in self.fail_at and not self.backward_fails:
-                raise torch.cuda.OutOfMemoryError("stand-in")
+                raise self.error()
             self.step_rows.append(([int(x) for x in input_ids[:, 0]], int(attention_mask.sum())))
         x = input_ids[:, 0].float().mean()
         loss = x * (self.lora_A.sum() + self.lora_B.sum()) + self.gate.weight.sum() + self.base.weight.sum()
@@ -174,6 +180,7 @@ def _run_once(monkeypatch, tmp_path, data, fail_at=(), layer_major=False, router
     torch.manual_seed(0)
     model, lines, steps = _Model(), [], []
     model.fail_at, model.backward_fails, alive, sizes = set(fail_at), backward, [], []
+    model.emptied = alive                                            # one entry for each time the cache was emptied
     for k, v in dict(DEVICE="cpu", STEPS=STEPS, GRAD_ACCUM=ACCUM, EVAL_EVERY=5, TOKEN_BUDGET=budget, DO_GEN=False,
                      TRAIN_EXPERTS=False, TRAIN_ATTENTION=True, TRAIN_ATTN_4BIT=False, TRAIN_ROUTER=router, FAST_TRAIN=False,
                      _FAST_TRAIN_ENV="0", LAYER_MAJOR=layer_major, OFFLOAD_EXPERTS=layer_major, ABSMAX_DQ=False,
@@ -192,14 +199,14 @@ def _run_once(monkeypatch, tmp_path, data, fail_at=(), layer_major=False, router
     for k in ("TRAIN_ARENA", "TR1_PROFILE_OUT", "E4B_TRAIN_DETERMINISTIC"):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setattr(transformers.AutoTokenizer, "from_pretrained", lambda *a, **kw: SimpleNamespace(pad_token_id=0))
-    for k in ("synchronize", "reset_peak_memory_stats"):
-        monkeypatch.setattr(torch.cuda, k, lambda *a, **kw: None)
-    monkeypatch.setattr(torch.cuda, "empty_cache", lambda: alive.append(sum(r() is not None for r in model.held)))
+
+    class Allocator(Card):
+        def empty(self):
+            alive.append(sum(r() is not None for r in model.held))
+    put_under(monkeypatch, Allocator())
     pad = train._pad_batch
     monkeypatch.setattr(train, "_pad_batch", lambda rows, *a: (sizes.append(
         (sum(x.startswith("rewind") for x in lines), len(rows), max(len(r["input_ids"]) for r in rows))), pad(rows, *a))[1])
-    for k in ("memory_allocated", "max_memory_allocated"):
-        monkeypatch.setattr(torch.cuda, k, lambda *a, **kw: 0)
 
     def step_all(m, batches, weights):
         losses = [m(**b).loss for b in batches]
@@ -250,6 +257,47 @@ def test_a_retry_neither_repeats_nor_skips_a_row(monkeypatch, tmp_path, fail_at,
 def test_out_of_memory_at_the_smallest_budget_is_still_an_error(monkeypatch, tmp_path):
     with pytest.raises(torch.cuda.OutOfMemoryError):
         _run(monkeypatch, tmp_path, _rows(90), (3, 4), budget=512)
+
+
+@pytest.mark.skipif(_ACCELERATOR is None, reason="this PyTorch has no AcceleratorError")
+@pytest.mark.parametrize("backward", [False, True], ids=["forward", "backward"])
+@pytest.mark.parametrize("layer_major", [True, False], ids=["layer-major", "one by one"])       # one by one, the failed step already has gradients
+def test_cudas_own_out_of_memory_error_is_retried_like_pytorchs(monkeypatch, tmp_path, layer_major, backward):
+    from experts4bit_qlora.engines import offload
+    data, released = _rows(90), []
+    monkeypatch.setattr(offload, "release_staged_experts", lambda model: released.append(
+        (model, len(model.emptied), sum(p.grad is not None for p in model.parameters()))))
+    want = _run(monkeypatch, tmp_path / "1", data, (15,), layer_major, backward=backward)
+    monkeypatch.setattr(_Model, "error", staticmethod(lambda: _ACCELERATOR(CUDAS_OWN)))
+    got = _run(monkeypatch, tmp_path / "2", data, (15,), layer_major, backward=backward)
+    assert got.steps == want.steps and got.lrs == want.lrs and len(got.steps) == STEPS
+    assert got.lines[:-1] == want.lines[:-1]                         # the last one names the folder
+    assert got.alive == want.alive == [0]
+    assert sum("[oom]" in x for x in got.lines) == 1
+    assert released == [(want.model, 0, 0), (got.model, 0, 0)]       # once a failure, after the gradients went and before the cache is emptied
+
+
+@pytest.mark.parametrize("kind, text", [(RuntimeError, CUDAS_OWN), (RuntimeError, "shape mismatch"), *(() if _ACCELERATOR is None else (
+    (_ACCELERATOR, "CUDA error: device-side assert triggered"), (_ACCELERATOR, "CUDA error: an illegal memory access was encountered")))])
+@pytest.mark.parametrize("backward", [False, True], ids=["forward", "backward"])
+def test_any_other_error_still_ends_the_run(monkeypatch, tmp_path, kind, text, backward):
+    monkeypatch.setattr(_Model, "error", staticmethod(lambda: kind(text)))
+    with pytest.raises(kind) as caught:
+        _run(monkeypatch, tmp_path, _rows(90), (15,), True, backward=backward)
+    assert text in str(caught.value)
+
+
+def test_the_run_says_what_it_leaves_for_the_driver(monkeypatch, tmp_path):
+    from experts4bit_qlora.engines import card_memory
+    asked = []
+    monkeypatch.setattr(card_memory, "leave_room_for_the_driver", lambda device: asked.append(device) or {
+        "total": 12_386_893_824, "outside": 340_000_000, "margin": 256 << 20, "cap": 11_778_458_368, "free": 90 << 20})
+    lines = _run(monkeypatch, tmp_path, _rows(90)).lines
+    said = [i for i, x in enumerate(lines) if x.startswith("card memory:")]
+    assert asked == ["cpu"] and [lines[i] for i in said] == [
+        "card memory: PyTorch may hold 11.78 of 12.39 GB, to leave 256 MiB for the driver beside the 0.34 GB in use outside it; 90 MiB are free now "
+        "(E4B_DRIVER_MARGIN_MIB=0 turns this off)"]
+    assert next(i for i, x in enumerate(lines) if "held-out eval loss BEFORE" in x) < said[0] < next(i for i, x in enumerate(lines) if "step 1/" in x)
 
 
 # ---------------------------------------------------------------------------------------------------------- what is saved

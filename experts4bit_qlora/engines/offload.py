@@ -1326,6 +1326,10 @@ def enable_expert_offload(experts_lora, device, pin: bool = True,
             f"(gate_up_proj/down_proj/gate_up_absmax/down_absmax); got {type(experts_lora).__name__}"
         )
     handle = (handle_cls or _ExpertOffload)(base, device, pin=pin)
+    if handle.device.type == "cuda":
+        # Now, while the card has room. CUDA takes a stream's memory for itself and PyTorch does not free any for it, so a first
+        # stream asked for in the middle of a backward can fail on a card its allocator has filled.
+        _prefetch_stream(handle.device)
     experts_lora._offload = handle
 
     def _stage_pre_hook(module, args):
@@ -1743,6 +1747,20 @@ def offload_handles(model):
 #: Fidelity presets for :func:`enable_decode_stack`. The default is the one that
 #: does not change your numbers.
 FIDELITY = ("identical", "fast")
+
+
+def release_staged_experts(model) -> int:
+    """Take every offloaded layer's experts off the device after a training step that failed; returns how many layers still held some.
+
+    A step that dies in its backward leaves the resident layer staged and possibly a prefetched one beside it. The next step would replace
+    them, but until then they hold memory a retry on a full card needs. Waits for the device first, so no copy is still being written."""
+    handles = [h for h in offload_handles(model) if h.staged or h._bpf_pending or h._bpf_dst is not None]
+    for device in {h.device for h in handles if h.device.type == "cuda"}:
+        torch.cuda.synchronize(device)
+    for h in handles:
+        h.evict()
+        h._bpf_dst = None                    # a copy whose event was never made is not marked pending, and evict() leaves it
+    return len(handles)
 
 
 def enable_decode_stack(model, handles=None, fidelity: str = "identical", *,

@@ -52,7 +52,7 @@ def _env(monkeypatch):
 def _price(topo, tokens, residency="host", keep=0, dtype="bf16", kernel="grouped_nf4", r=16, card=(12, 0), **kw):
     setup = QLoRASetup(r=r, alpha=16, adapter_dtype=dtype, train_attention=False, expert_residency=residency, pin=residency == "host",
                        keep_moe_layers=keep, expert_kernel=kernel)
-    return estimate_qlora_footprint(topo, setup, tokens_per_microbatch=tokens, optimizer="adamw_8bit", compute_capability=card,
+    return estimate_qlora_footprint(topo, setup, tokens_per_microbatch=tokens, fixed_length=True, optimizer="adamw_8bit", compute_capability=card,
                                     torch_version="2.8.0+cu128", **kw)
 
 
@@ -192,7 +192,7 @@ def test_the_dearest_micro_batch_need_not_be_the_longest(monkeypatch, model, dty
 
 
 def test_the_stock_loops_price_falls_where_the_padding_or_the_loss_changes(topo):
-    """The docstring's 11.2 GB at 2,048 tokens and 15.9 at 2,047, with fp32 adapters; and one token under the chunked loss's gate."""
+    """The docstring's 11.2 GB at 2,048 tokens and 15.9 at 2,047, with fp32 adapters, each length alone; and one token under the chunked loss's gate."""
     prices = {t: round(_price(topo, t, dtype="fp32").device_bytes / 1e9, 1) for t in (2047, 2048)}
     assert prices == {2047: 15.9, 2048: 11.2} and _price(topo, 1766).device_bytes > 1.1 * _price(topo, 1767).device_bytes
     step = [round(_price(topo, 2048, layer_major_microbatches=s, card_bytes=12 * GiB).device_bytes / 1e9, 1) for s in (4, [2048, 1400, 1400, 1400])]
@@ -208,7 +208,7 @@ def test_a_count_says_when_shorter_micro_batches_could_need_more(topo, monkeypat
     assert why(2048) == ["log-probabilities", "widest expert"] and why(1767) == ["log-probabilities"] and why(1766) == why(512) == []
     assert why(2048, 1) == why(2048, [2048] * 3 + [1024]) == [] and why(2048, kernel="reference") == []
     assert why(1024) == why(1024, moe_group=1) == [] and why(1024, moe_group=2) == ["widest expert"]                 # a group's rows together
-    # the stock loop, one micro-batch at a time, says the same: there the caller prices each length
+    # the stock loop says the same when one length alone is priced; otherwise it asks the shorter ones itself (tests/test_estimate_worst_length.py)
     assert why(2048, None) == ["log-probabilities", "widest expert"] and why(1767, None) == ["log-probabilities"] and why(1766, None) == []
     assert "Price each length a run will have" in _shorter(_price(topo, 2048))[0] and why(2048, None, kernel="reference") == []
     monkeypatch.setenv("E4B_CHUNKED_LM_LOSS", "1")
@@ -473,7 +473,7 @@ HUGE = 1 << 40                                                                  
 
 def _optimizer_phase(topo, tokens, dtype="bf16", copy=None, **kw):
     """What the estimate counts at the optimizer's step, whether or not that is the peak."""
-    fp = estimate_qlora_footprint(topo, QLoRASetup(adapter_dtype=dtype), tokens_per_microbatch=tokens, optimizer="adamw",
+    fp = estimate_qlora_footprint(topo, QLoRASetup(adapter_dtype=dtype), tokens_per_microbatch=tokens, fixed_length=True, optimizer="adamw",
                                   optimizer_copy_bytes=HUGE, **kw)
     return fp.device_bytes - HUGE + copy
 
@@ -500,7 +500,7 @@ def test_the_optimizers_step_against_lane_tpeaks_own_readings(topo, monkeypatch,
 
 def _adamw(topo, tokens, optimizer="adamw", **kw):
     setup = QLoRASetup(r=16, alpha=16, adapter_dtype="fp32", train_attention=False, expert_residency="host", pin=True)
-    return estimate_qlora_footprint(topo, setup, tokens_per_microbatch=tokens, optimizer=optimizer, compute_capability=(8, 6),
+    return estimate_qlora_footprint(topo, setup, tokens_per_microbatch=tokens, fixed_length=True, optimizer=optimizer, compute_capability=(8, 6),
                                     torch_version="2.8.0+cu128", **kw)
 
 
