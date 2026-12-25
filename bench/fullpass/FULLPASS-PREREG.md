@@ -18,7 +18,7 @@ Commits, versions, torch, loops, optimizer, rank and starting values are those o
 
 | | Unsloth `551bc0af` | e4b `6923073f` |
 |---|---|---|
-| Loop | its own `SFTTrainer`, at its defaults, `packing=False` | a plain loop around `enable_fast_train(dgrad=True)` |
+| Loop | its own `SFTTrainer`, at its defaults but for the list below | a plain loop around `enable_fast_train(dgrad=True)` |
 | Padding | none, unless its own check of the model asks for it | to the longest row of a micro-batch |
 | Saves with | `model.save_pretrained` | `experts4bit_qlora.train.save_adapter` |
 
@@ -27,6 +27,13 @@ What differs from amendment 85, on both sides alike:
 - **3,000 rows, each once:** 375 steps of 4 micro-batches of 2 rows, in the frozen order. The learning rate warms up over 5 steps and falls to zero at step 375.
 - **Only the answer is trained.** The prompt is masked. An update's loss is the sum over its trained tokens, divided by their number.
 - e4b's batches hold 1,685,388 positions and Unsloth's 1,368,774 without padding.
+
+**Every argument of Unsloth's trainer that is not its default:**
+
+- **The recipe of amendment 85, the same on both sides:** micro-batches of 2 rows, 4 to an update, `max_steps=375`, `adamw_8bit`, learning rate 2e-4, 5 steps of warm-up, linear decay, weight decay 0.001, seed 3407, the rows in the order given, and the loss logged every step.
+- **`packing=False`.** For whole epochs its default packs rows and drops the tokens left over at the end, so the two sides would not train on the same rows.
+- **`completion_only_loss=True`,** with each row's mask as TRL's own `completion_mask` column. A ready-made `labels` column gives the same labels, but Unsloth then pads every micro-batch, which would cost it time.
+- **`router_aux_loss_coef=0.0`.** For a mixture of experts TRL adds the router's load-balancing loss to the training loss by default, here with a weight of 0.001. e4b's loop has no such term. Both sides train on one registered loss, so it is off. That takes work off Unsloth and none off e4b: with 0.0 the model is not asked for its router's outputs either.
 
 ## Rows and test items
 
@@ -77,9 +84,9 @@ So a real change of 10% passes more often than not. Each library also takes the 
 ## Order on the box
 
 1. Pins, proofs of both installs and the card's checks, as in amendment 85.
-2. The common program answers the first batch of the untrained raw pass. That times a decoding step, and these answers are thrown away. **The box stops here if the rest would not fit the time left.**
+2. Every Python file of the installed packages is compiled. Then the common program answers the first batch of the untrained raw pass, the 32 longest prompts. That times a decoding step, and these answers are thrown away. **The box stops here if the rest would not fit the time left.**
 3. e4b trains, then Unsloth. Before each, the card idles for 3 minutes while the model's files and the packages are read into memory, and its temperature is printed. With the check under *Time*, what the first run leaves in the host's memory can only help Unsloth.
-4. Each library's own loader answers the 32 rows.
+4. Each library's own loader answers the 32 rows. Its 10 minutes end with the answers, which are on disk before it takes the loss.
 5. The common program answers the 32 rows twice and the 821 items once with each adapter.
 6. The untrained model answers the 821 items on the raw prompt, then on the chat prompt. **The reading needs all four passes.** If the time runs out before the last one ends, the answers are published without a quality reading.
 
@@ -89,7 +96,7 @@ Steps 5 and 6 are one process.
 
 **The headline is the time from starting the training process to the closed adapter file**, for each side, on the wall clock. Its parts stand beside it: starting up, loading, the first step, the other 374 steps, saving.
 
-- **The process starts new, but not on a new machine.** Kernel caches are empty. The model's files and the installed packages are already in the host's memory, and a throwaway process has imported each side's code once. So neither side waits for the disk or for Python to compile. **The longer way is not measured:** download, install and the first read from disk.
+- **The process starts new, but not on a new machine.** Kernel caches are empty. The model's files and the installed packages are already in the host's memory, every Python file in them has been compiled, and a throwaway process has imported each side's code once. So neither side waits for the disk or for Python to compile. **The longer way is not measured:** download, install and the first read from disk.
 - **That the files are in memory is checked.** Right before each start the box prints the share of them that is resident. Under 99% it reads them once more, and it stops if that does not help. The host must have at least 100 GB of memory that the box may use. In TC1's receipts a whole box with this model peaked at 97.6 GB (`tc1-5090-91`).
 - Our own checks run after the save. Setting the matched starting values, and taking their digest, has to happen before step 1. It is timed, taken out on both sides, and the page gives the figure with it as well.
 - **One run a side.** The ratio has no interval. A gap under 5% of the slower side's time is not called one. The 5% is a line for saying it, not a measured spread, and the page says both things together.
@@ -112,17 +119,22 @@ The rule is code: `reading()` in `fullpass_set.py`, joined by item id. It is pri
 | pins, install proofs, card and clock, as in amendment 85 | no reading |
 | right before each start, at least 99% of the model's files and the packages are in memory | the box stops, no reading |
 | both sides start from the same adapter values, by one digest | no reading |
-| every row once, in its registered step and micro-batch, with the registered labels and loss divisor, as each side really ran it | no reading |
+| every row once, in its registered step and micro-batch, with the registered labels and loss divisor, as each side really ran it. Unsloth divides outside the model, so its divisor is the count that its own trainer logs | no reading |
+| the losses of steps 1 and 2 within 5% of each other: the learning rate of step 1 is zero, so both show the untrained model. Amendment 80's four runs were within 0.5% there | no reading |
+| the recipe as registered, as each trainer held it and as the learning rate really went; no loss of the router's | no reading |
+| Unsloth's rows without padding, or padded because its own check asked for it, and never both ways in one run | no reading |
+| no micro-batch of e4b's done twice. Unsloth repeats one when memory runs out, which is its own way, and the page gives the number | no reading |
 | 375 steps on both sides, every loss and adapter value finite | no reading |
 | each side in its own loop, on its own fast path: e4b's kernels on all 48 expert stacks, Unsloth's trainer with the expert backend amendment 85 requires (`grouped_mm`), and no callback or hook of ours that turns part of Unsloth off | no reading |
 | adapter types the same before step 1 and after the last step, and e4b's at its default | no reading |
 | **one base:** one digest over all 12,723 frozen weights as each library decodes them (name, shape, type and bytes of each) is the same after e4b's training, after Unsloth's, and in the common program | no quality reading |
 | the saved file, the common form and what the program loaded hold the same adapter values | no quality reading |
 | both sides pass the test in their own loader | quality UNRESOLVED, times stand |
-| each pass has each of its ids exactly once, in the registered batches, and names the adapter file it loaded by its digest, or none | that pass is not read |
+| each pass has each of its ids exactly once, in the registered form, batches and length limit, and names the adapter file it loaded by its digest, or none | no quality reading |
+| the scorer is the frozen file, and gives every stored answer the score that stands beside it | no quality reading |
 
 - **Nobody has yet compared the whole base of these commits.** At older versions their decoded fingerprints matched on cuts of 2, 4 and 8 layers of this model, within one torch build (`bench/hbd/RESULTS-hbd.md`). A fingerprint there is two sums per weight, not a digest of its bytes. Amendment 80 found the same bytes in the three weights of layer 0 that it compared on the full model.
-- **Unsloth's own state is reported and not judged:** layers kept, its cache's counts, whether its graphs switched on. In 60 steps they can't, in 375 they may. Amendment 85's launch formulas don't hold here, because 477 of the 1,500 micro-batches are longer than 1,024 positions, and none are registered in their place.
+- **Unsloth's own state is reported and not judged:** layers kept, its cache's counts, micro-batches repeated, whether its graphs switched on. In 60 steps they can't, in 375 they may. Amendment 85's launch formulas don't hold here, because 477 of the 1,500 micro-batches are longer than 1,024 positions, and none are registered in their place.
 
 ## Predictions
 
