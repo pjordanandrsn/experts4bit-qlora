@@ -62,7 +62,7 @@ TABLE = json.loads((HERE / "kbl_layers.json").read_text(encoding="utf-8"))
 GOAL_S, GOAL_GB = kml.GOAL_S, kml.GOAL_GB             # 1.975 s a step and under 24.0 GB allocated, in the same draw
 SPREAD_S = 0.013                                      # two draws of one arm differed by this much in lane KML
 LOSS = kml.LOSS                                       # held-out loss, mean of the two draws against D's
-OVER_THE_LIMIT, STAYS = "ITS MEMORY IS NOT UNDER 24.0 GB", ". THE GOAL STAYS NOT MET"
+OVER_THE_LIMIT, NO_ROOM, STAYS = "ITS MEMORY IS NOT UNDER 24.0 GB", "IT DOES NOT FIT", ". THE GOAL STAYS NOT MET"
 NAMED = "F"                                           # the arm that the goal is read on; K is printed beside it where it ran
 CLOCK_MHZ = kml.CLOCK_MHZ
 TOLERANCE = {}                                        # every gradient must be D's bytes
@@ -323,7 +323,7 @@ def reading(arm, good, small, said, held):
     if checked == "DIFFER":
         return {"says": "NOT READ: ITS GRADIENTS ARE NOT D'S"}
     if any(t in small for t in draws):
-        return {"says": "NOT MET: IT DOES NOT FIT" if ASKS_GOAL else "IT DOES NOT FIT", "why": [small[t] for t in draws if t in small]}
+        return {"says": f"NOT MET: {NO_ROOM}" if ASKS_GOAL else NO_ROOM, "why": [small[t] for t in draws if t in small]}
     if any(t not in good for t in draws):
         sound = [t for t in draws if t in good]
         if not ASKS_GOAL and not all(under_the_limit(good[t]) for t in sound):          # one draw is enough to show it; the lost one can't take it back
@@ -417,8 +417,9 @@ def verdict(receipts, said, firsts=None, box=None, plan=None):
         beside = f". BESIDE IT, K: {doc['goal']['K']['says']}. THE SETTING WORKS AS {form or 'NEITHER: no arm passed its gradient check'}"
     if moved:
         doc["verdict"] = f"STOP: the held-out loss moved in {', '.join(moved)}; nothing is recommended until that is explained"
-        if not ASKS_GOAL:                                 # a moved loss hides no memory over the limit
-            doc["verdict"] += (f". {OVER_THE_LIMIT}" if arms[NAMED]["says"] == OVER_THE_LIMIT else "") + STAYS
+        if not ASKS_GOAL:                                 # a moved loss hides neither memory over the limit nor a text that did not fit
+            says = arms[NAMED]["says"]
+            doc["verdict"] += (f". {says}" if says in (OVER_THE_LIMIT, NO_ROOM) else "") + STAYS
     elif ASKS_GOAL:
         doc["verdict"] = f"GOAL, READ ON {NAMED}: {doc['goal'][NAMED]['says']}{beside}"
     else:

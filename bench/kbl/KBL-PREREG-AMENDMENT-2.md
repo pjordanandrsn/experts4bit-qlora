@@ -24,11 +24,8 @@ was not on `main` is not cited, so the first box's numbers are not. None of the 
 
 The two boxes are never pooled.
 
-**One package tree.** This box claims the rule of `AGENTS.md`, section 10, for a lane whose pull request changes no file under `experts4bit_qlora/`. It reads one package tree, the one
-pinned above, `main`'s own when this amendment is pushed. The box installs it, the kit refuses any other, and a `main` with another package tree is not merged into the lane's head before
-the run. If `main`'s package changes before this lane's pull request merges, the read stays about the installed tree. The results page names both trees and lists the changes between them;
-a changed file that the lane imports or runs touches the measured path unless the page says why it does not. The page and any claim row name the installed tree and claim nothing about a
-newer one. If a change touches the measured path, no claim row or document speaks of current `main` from this read.
+**One package tree.** The box installs `main`'s own package tree, the one pinned above, and no package change is merged to `main`, a release included, from the push of this amendment
+until the lane's results are on `main`.
 
 ## A2.3 What runs
 
@@ -50,16 +47,17 @@ estimate for the whole card. The scorer prints whether there is a gain, whether 
 met. It has no words for this box that say anything else about the goal.
 
 **Memory is read from every draw of F that is not void.** One of them at 24.0 GB or more shows that the setting does not hold its limit, also when the other is missing or void, and also
-when the held-out loss moved.
+when the held-out loss moved. A draw of F that is void for its clock and reached 24.0 GB or more decides nothing, and the results page names it with its peak.
 
-The setting is on `main`, so what is read here changes documents, and the package only where the third and fourth row say so.
+The setting is on `main`. What is read here changes documents. Any change to the package, its docstrings too, goes into a pull request of its own after this lane's results, never into this
+lane's.
 
 | this box's F | what follows |
 |---|---|
-| a gain, every allocated peak under 24.0 GB | the results page and the docs give the gain of this box with its memory and its host, and in the same place that the goal was missed. The docstring that says "not measured" lies in the package, `keep_layers.py`; it changes only after this lane has merged |
+| a gain, every allocated peak under 24.0 GB | the results page and the docs give the gain of this box with its memory and its host, and in the same place that the goal was missed |
 | a ratio to D of 1 or more | the docs say that the setting did not pay here. No speed is named |
-| a peak of 24.0 GB or more, or out of memory | the docs say that the setting does not hold its limit. It is not recommended until that is explained, and mended in the package if the cause lies there |
-| gradients that are not D's | no number of this box is given. The docstring and the change note, which promise equal bytes, are corrected, and the setting is made to refuse or is taken out, before any release |
+| a peak of 24.0 GB or more, or out of memory | the docs say that the setting does not hold its limit. It is not recommended until that is explained. If the cause lies in the package, it is taken up there, in its own pull request |
+| gradients that are not D's | no number of this box is given. The docstring and the change note, which promise equal bytes, are corrected, and the setting is made to refuse or is taken out, before the next release that has the setting |
 | held-out loss moved by more than 0.005 (`STOP`) | no number of this box is given in the docs, and nothing is recommended until the loss is explained |
 | not read | no speed is named |
 

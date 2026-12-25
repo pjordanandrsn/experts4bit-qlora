@@ -453,6 +453,16 @@ def test_a_moved_loss_hides_no_memory_over_the_limit(second):
     assert d["verdict"] == f"STOP: the held-out loss moved in F; nothing is recommended until that is explained. {OVER}{STAYS}"
 
 
+def test_a_moved_loss_hides_no_text_that_did_not_fit(second):
+    """A draw can finish its steps and have a held-out loss, and run out of memory only in the longest text after them."""
+    def no_room(box):
+        box["F-2"]["arm_hook"]["record"]["longest_micro_batch"] = {"out_of_memory": "no", "outside_the_allocator": 8 * 10 ** 8, "slots": LONG, "passes": []}
+    d = judged(_together(_loss(1.206), no_room))
+    assert list(d["did_not_fit"]) == ["F-2"] and d["void"] == {} and d["held_out_minus_D"] == {"F": 0.006}, (d["did_not_fit"], d["void"])
+    assert d["verdict"] == f"STOP: the held-out loss moved in F; nothing is recommended until that is explained. IT DOES NOT FIT{STAYS}"
+    assert judged(no_room)["verdict"] == f"READ ON F: IT DOES NOT FIT{STAYS}"
+
+
 def test_a_missing_draw_of_d_leaves_no_word_on_the_medians(second):
     d = judged(lambda box: box.__setitem__("D-2", None))
     assert d["verdict"] == f"READ ON F: NOT READ: a draw of D is missing or void{STAYS}" and "both_medians_at_or_below_1.975_s" not in d["reading"]["F"]
