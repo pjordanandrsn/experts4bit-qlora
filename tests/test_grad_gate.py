@@ -10,6 +10,7 @@ import copy
 import functools
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 import types
@@ -87,38 +88,113 @@ def test_an_edited_verdict_is_no_pass(change, says):
 
 
 # -- the claims --------------------------------------------------------------------------------------------------------------------------
+MODEL = FAULT["base"]["model"]
+
+
 def _row(**kw):
-    return {"id": "e4b.train.x", "area": "train", "status": "measured", "measured_on": claims.SINCE, "unit": "ratio of s/step",
+    return {"id": "e4b.train.x", "area": "train", "status": "measured", "measured_on": claims.SINCE, "unit": "ratio of s/step", "model": f"{MODEL} @ abc",
             "claim": "a step is faster", "evidence": ["bench/x/RESULTS.md"], "conditions": "", **kw}
 
 
+def _found(root, *, entry=None, **kw):
+    return claims.findings(root, [_row(**kw)], {} if entry is None else {"e4b.train.x": entry})
+
+
 def test_a_training_claim_names_a_record_that_passes(tmp_path):
-    (tmp_path / "grad_gate-fused.json").write_text(json.dumps(_passing()), encoding="utf-8")
-    (tmp_path / "grad_gate-kept.json").write_text(json.dumps(FAULT), encoding="utf-8")
-    (tmp_path / "X-PREREG.md").write_text("x", encoding="utf-8")
-
-    def found(**kw):
-        return claims.findings(tmp_path, [_row(**kw)])
-    assert found(evidence=["RESULTS.md", "grad_gate-fused.json"]) == []
-    assert "names no gradient record" in found()[0]
-    assert "24 of 36 gradients missing" in found(evidence=["grad_gate-kept.json", "grad_gate-fused.json"])[0]
-    assert "not readable" in found(evidence=["grad_gate-absent.json"])[0]
-    assert found(measured_on="2026-12-24") == found(status="retired") == found(area="serve") == []        # not touched
-    assert found(area="offload") and not found(area="offload", unit="GB")
-    none = "No gradient record: no training speed is claimed."
-    assert found(conditions=none, unit="GB of peak memory", claim="the peak is 3 GB") == []
-    assert "reads as one" in found(conditions=none, unit="GB of peak memory", claim="and the step is faster")[0]
-    assert found(conditions=f"Seed 11. No gradient record: registered before {claims.SINCE} (X-PREREG.md).") == []
-    assert "is not a file" in found(conditions=f"No gradient record: registered before {claims.SINCE} (Y-PREREG.md).")[0]
-    assert "names no gradient record" in found(conditions="No gradient record: none was made.")[0]
     twice = _passing(kind="repeat", control=None, arm=FAULT["reference"])
-    (tmp_path / "grad_gate-repeat.json").write_text(json.dumps(twice), encoding="utf-8")
-    assert gg.verdict(twice) == ("PASS", []) and "one arm repeats itself" in found(evidence=["grad_gate-repeat.json"])[0]
+    assert gg.verdict(twice) == ("PASS", [])
+    for name, record in {"fused": _passing(), "kept": FAULT, "repeat": twice, "other": _passing(base={"model": "another/model@1"}),
+                         "nameless": _passing(base={"quantization": "nf4"})}.items():
+        (tmp_path / f"grad_gate-{name}.json").write_text(json.dumps(record), encoding="utf-8")
+
+    def why(*records, **kw):
+        return _found(tmp_path, evidence=["RESULTS.md", *(f"grad_gate-{r}.json" for r in records)], **kw)[0]
+    assert why("fused") == []
+    assert len(why()) == 1 and "names no gradient record" in why()[0]
+    assert "24 of 36 gradients missing" in why("fused", "kept")[0] and "24 of 36" in why("kept", "fused")[0]        # every one listed is read
+    assert "one arm repeats itself" in why("repeat")[0] and "not readable" in why("absent")[0]
+    assert "is about another/model" in why("other")[0] and "is about no model" in why("nameless")[0] and "no model" in why("fused", model=None)[0]
 
 
-def test_the_register_passes():
-    r = subprocess.run([sys.executable, str(ROOT / "scripts/check_gradient_records.py")], capture_output=True, text=True)
+def test_which_rows_the_rule_covers(tmp_path):
+    def covered(**kw):
+        bad = _found(tmp_path, **kw)[0]
+        assert len(bad) < 2
+        return bool(bad)
+    for status in ("verified", "confirmed", "measured", "measured-private", "projected"):
+        assert covered(status=status), status
+    for status in ("retired", "superseded", "open"):
+        assert not covered(status=status), status
+    assert covered(measured_on=None) and covered(measured_on="2027-01-01") and not covered(measured_on="2026-12-24")
+    quiet = {"claim": "the peak is 3 GB", "unit": "GB"}
+    for area in ("offload", "serve", "kernel", "parity", "quality", "provenance", "portability", "roadmap"):
+        assert not covered(area=area, **quiet), area
+        assert covered(area=area, **{**quiet, "claim": "training peaks at 3 GB"}) and covered(area=area, **{**quiet, "unit": "s per training step"}), area
+        assert covered(area=area, **{**quiet, "unit": "ms/step"}) is (area != "serve"), area         # serving counts decode steps
+    assert "has no area" in _found(tmp_path, area=None, **quiet)[0][0]
+
+
+def test_a_row_without_a_record_says_why_and_is_listed(tmp_path):
+    def git(*args, day="2026-12-24T23:59:00+00:00"):
+        subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args], check=True, capture_output=True,
+                       env={**os.environ, "GIT_AUTHOR_DATE": day, "GIT_COMMITTER_DATE": day})
+    git("init", "-q", "-b", "main")
+    (tmp_path / "README.md").write_text("x", encoding="utf-8")
+    git("add", ".")
+    git("commit", "-qm", "start")
+    git("checkout", "-qb", "registration/x")                     # a lane's registration is pushed on its own branch, and merged later
+    (tmp_path / "X-PREREG.md").write_text("x", encoding="utf-8")
+    git("add", ".")
+    git("commit", "-qm", "registered")
+    git("checkout", "-q", "main")
+    for name in ("X-PREREG.md", "LATE-PREREG.md", "NOTES.md"):
+        (tmp_path / name).write_text("x", encoding="utf-8")
+    git("add", ".")
+    git("commit", "-qm", "merged", day="2026-12-25T00:00:00+00:00")
+    (tmp_path / "LOCAL-PREREG.md").write_text("x", encoding="utf-8")
+
+    def said(why, registration=None):
+        return _found(tmp_path, entry={"why": why, "registration": registration})
+    bad, notes = said("not a training speed")
+    assert bad == [] and notes == ["e4b.train.x: not a training speed: ratio of s/step"]                # the reviewer sees that the unit is one
+    bad, notes = said(claims.BEFORE, "X-PREREG.md")
+    assert bad == [] and "X-PREREG.md" in notes[0]
+    for path, why in (("LATE-PREREG.md", "no commit before"), ("LOCAL-PREREG.md", "not a tracked file"), ("NOTES.md", "is not a *PREREG*.md"),
+                      ("../X-PREREG.md", "not a tracked file"), (None, "is not a *PREREG*.md")):
+        assert why in said(claims.BEFORE, path)[0][0], path
+    assert "gives no reason" in said("none was made")[0][0] and "gives no reason" in _found(tmp_path, entry="not a training speed")[0][0]
+    for kw in ({"status": "retired"}, {"evidence": ["grad_gate-fused.json"]}):                           # an entry that nothing needs
+        (tmp_path / "grad_gate-fused.json").write_text(json.dumps(_passing()), encoding="utf-8")
+        assert "needs none" in _found(tmp_path, entry={"why": "not a training speed"}, **kw)[0][0]
+
+
+def _run_checker(*args):
+    return subprocess.run([sys.executable, str(ROOT / "scripts/check_gradient_records.py"), *args], capture_output=True, text=True)
+
+
+def test_the_register_passes_and_a_finding_fails_the_step(tmp_path):
+    r = _run_checker()
     assert r.returncode == 0, r.stdout + r.stderr
+    (tmp_path / "docs").mkdir()
+    register = json.loads((ROOT / "docs/claims.json").read_text(encoding="utf-8"))
+    (tmp_path / "docs/claims.json").write_text(json.dumps({**register, "claims": [_row()]}), encoding="utf-8")
+    assert _run_checker("--root", str(tmp_path)).returncode == 2                                         # no file of reasons
+    (tmp_path / claims.WITHOUT).write_text('{"rows": {}}', encoding="utf-8")
+    r = _run_checker("--root", str(tmp_path))
+    assert r.returncode == 1 and "FAIL: e4b.train.x" in r.stdout
+    (tmp_path / claims.WITHOUT).write_text(json.dumps({"rows": {"e4b.train.x": {"why": claims.WHY[0]}}}), encoding="utf-8")
+    r = _run_checker("--root", str(tmp_path))
+    assert r.returncode == 0 and "NO RECORD: e4b.train.x" in r.stdout
+
+
+def test_ci_runs_the_check():
+    yaml = pytest.importorskip("yaml")
+    jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
+    steps = [s for s in jobs["discoverability"]["steps"] if "check_gradient_records" in str(s.get("run"))]
+    assert [s["run"].strip() for s in steps] == ["python scripts/check_gradient_records.py"]
+    assert not {"if", "continue-on-error"} & set(steps[0])
+    checkout = next(s for s in jobs["discoverability"]["steps"] if str(s.get("uses")).startswith("actions/checkout"))
+    assert checkout["with"]["fetch-depth"] == 0                  # the date of a registration is read from every branch
 
 
 def test_a_record_is_read_with_the_standard_library_alone():
@@ -421,10 +497,10 @@ def test_what_a_reading_refuses():
 def test_a_model_or_a_part_of_it_in_eval_mode_is_refused(off):
     net = _Net()
     off(net)
-    before = {n: p.detach().clone() for n, p in net.named_parameters()}
+    before, ran = {n: p.detach().clone() for n, p in net.named_parameters()}, []
     with pytest.raises(ValueError, match=r"call model.train\(\) first"):
-        _read(net)
-    assert all(torch.equal(p, before[n]) for n, p in net.named_parameters())
+        _read(net, after=ran.append)
+    assert ran == [] and all(torch.equal(p, before[n]) for n, p in net.named_parameters())
     net.train()
     with pytest.raises(ValueError, match=r"call model.train\(\) first"):       # or the step switches it off
         _read(net, after=lambda p: off(net))

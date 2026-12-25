@@ -191,26 +191,32 @@ Kits registered before this section, as of 2026-12-24:
 
 ## The gradient gate
 
-A step that skips part of the backward is faster, and its loss is still right. From 0.49.0 to 0.60.0, `QLoRASetup(keep_moe_layers=n)` left the attention adapters of the kept layers without a gradient, and no clock showed it. **A new registration that claims training speed uses `grad_gate.py`**, once per timed arm, outside the timed window:
+A step that skips part of the backward is faster, and its loss is still right. From 0.49.0 to 0.60.0, `QLoRASetup(keep_moe_layers=n)` under its default checkpoint left the attention adapters of the kept layers without a gradient and gave the layers below them wrong ones. No clock showed it. **A new registration that claims training speed uses `grad_gate.py`**, once per timed arm, outside the timed window:
 
 ```python
 import grad_gate
-ref = grad_gate.read(model_a, backward_a, arm="reference", base=base, batch=batch, objective=objective, commits=commits)
-new = grad_gate.read(model_b, backward_b, arm="fused", base=base, batch=batch, objective=objective, commits=commits)
-again = grad_gate.read(model_a, backward_a, arm="reference", base=base, batch=batch, objective=objective, commits=commits)
+model_a.train(); model_b.train()
+step = dict(base=base, batch=batch, objective=objective, commits=commits)
+ref = grad_gate.read(model_a, backward_a, arm="reference", **step)
+again = grad_gate.read(model_a, backward_a, arm="reference", **step)
+new = grad_gate.read(model_b, backward_b, arm="fused", **step)
 grad_gate.write(grad_gate.compare(ref, new, control=again), "grad_gate-fused.json")
 ```
 
+- **`model.train()` first.** That fault does not run in eval mode, and `from_pretrained` returns eval mode. `read` refuses it.
 - **`backward`** runs one optimizer step's forward and backward as the arm trains, micro-batches and loss divisor included, and returns the loss. It takes no optimizer step.
-- **What is expected** is every adapter that is installed, not every tensor that got a gradient. For another framework, pass `expected=[(name, parameter), ...]` with the same names in both arms.
-- **The start:** LoRA's B begins at zero, so on a first step every A has a zero gradient. The gate gives all adapters the same small seeded values, exact in bf16, and puts the weights and the random state back.
-- **The verdict:** PASS, DIFFER (a gradient missing, not finite, zero or not the reference's) or VOID (another start or batch, an unusable or all-zero reference gradient, a reference that does not repeat itself, an incomplete record).
-- **`control`** is a second reading of the reference. Kernels on a card may not repeat to the byte. With the control such a reference is VOID, and without it the arm is blamed. Read all arms in the deterministic mode if there is one.
+- **What is expected** is every adapter that is installed, not every tensor that got a gradient. For another framework, pass `expected=[(name, parameter), ...]` with the same names in both arms. Anything else that trains is refused until `left_out=["pattern"]` names it.
+- **The start:** LoRA's B begins at zero, so on a first step every A has a zero gradient. The gate gives all adapters the same small seeded values, exact in bf16.
+- **Put back after the reading:** the adapters' values and torch's random state on the CPU and every card. **Not put back:** buffers, Python's and numpy's random state, and the peak-memory counters. A kit that gates before a timed window in the same process resets those counters.
+- **The verdict:** PASS, DIFFER (a gradient missing, not finite, zero or not the reference's) or VOID (another start or batch, an unusable or all-zero reference gradient, a reference that does not repeat itself, an incomplete record). +0 and -0 count as equal, and the record says where only they differ.
+- **`control`** is a second reading of the reference, held to the same bytes. Kernels on a card may not repeat. With the control such a reference is VOID, and without it the arm is blamed. Read all arms in the deterministic mode if there is one.
+- **`repeat(ref, again)`** gives that answer alone, before another arm is read. Its record says `repeat` and is no proof for an arm.
+- **Expert adapters** are one tensor over all experts and are read slice by slice. One lost expert is DIFFER. `slices` counts those that this batch never reached.
 - **`table(reading)`** lists every expected tensor: missing, finite, zero, norm and the sha256 of its bytes.
-- **Tolerance:** the default is the same bytes. An arm that changes a precision or the order of a sum registers a number and its reason before the run: `tolerance={"relative": 0.01, "reason": "...", "registered": "bench/x/X-PREREG.md"}`. It bounds each tensor's `||new - ref|| / ||ref||`.
+- **Tolerance:** the default is the same bytes. An arm that changes a precision or the order of a sum registers a number, at most 0.05, and its reason before the run: `tolerance={"relative": 0.01, "reason": "...", "registered": "bench/x/X-PREREG.md"}`. It bounds each tensor's and each slice's `||new - ref|| / ||ref||`. The registration must be a file where the gate runs.
 - **Two models that do not fit together:** `save` each reading, then `python3 grad_gate.py compare REF.pt NEW.pt --out grad_gate-fused.json`.
-- **The reducer** calls `speed_reading(reading, record, arm=..., commits=...)`. Without a PASS for that arm and those commits the speed reads VOID.
-- **The claim row** lists the record in `evidence`. `scripts/check_gradient_records.py` runs in CI. A training row with no speed in it says "No gradient record: no training speed is claimed." in `conditions`. A lane registered earlier says "No gradient record: registered before 2026-12-25 (bench/x/X-PREREG.md)."
+- **The reducer** passes each speed through `speed_reading(reading, record, arm=..., commits=..., base=..., batch_sha256=..., objective=...)`, with the timed run's own facts. Without a PASS for that run the speed reads VOID. A reducer that does not call it is not stopped by anything here.
+- **The claim row** lists the record in `evidence`, and `scripts/check_gradient_records.py` checks it in CI. A row without one needs an entry in `docs/claims-without-gradient-record.json`: `not a training speed`, or `registered before the rule` with the registration. CI prints every such row.
 
 One step says nothing about later ones, about the optimizer, or about a batch of another shape. Take the batch from the timed ones.
 

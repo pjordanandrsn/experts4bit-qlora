@@ -3,36 +3,44 @@
 
 A step that skips part of the backward is faster, and no clock shows it. ``bench/common/grad_gate.py`` holds the timed arm's gradients against
 a reference arm's; its record is a file named ``grad_gate*.json``. This check reads ``docs/claims.json`` beside ``check_claims_register.py`` (one
-file with grouped-nf4-gemm's, so this repository's own rule sits here). For each ACTIVE row that is ``area: train``, or whose ``unit`` is a time
-per step outside ``area: serve``, and whose ``measured_on`` is SINCE or later, one of these holds:
+file with grouped-nf4-gemm's, so this repository's own rule sits here).
 
-* ``evidence`` lists at least one ``grad_gate*.json``, and every one listed reads PASS (its counts are read again, not its verdict alone);
-* ``conditions`` says "No gradient record: no training speed is claimed." and neither ``unit`` nor ``claim`` reads as a speed;
-* ``conditions`` says "No gradient record: registered before 2026-12-25 (<path>)." and the path, its registration, is a file here.
+COVERED is each row that is current or projected, measured on SINCE or later (or undated), and about training: its ``area`` is ``train``, or its
+``unit`` or ``claim`` speaks of training, or its ``unit`` is a time per step outside ``area: serve`` (serving counts decode steps). A row without
+an area is refused, not passed over. A covered row
 
-Rows measured earlier are not touched. A record shows that the arm it names computes the reference's gradients. That the row's number is that
-arm's is for the reviewer.
+* lists at least one ``grad_gate*.json`` in ``evidence``, and every one listed reads PASS (its counts are read again, not its verdict alone),
+  compares two arms and names the row's model; or
+* has an entry in ``docs/claims-without-gradient-record.json`` that says why it has none, one of WHY. ``registered before the rule`` also names
+  the registration: a tracked ``*PREREG*.md`` whose first commit is older than SINCE.
 
-    python scripts/check_gradient_records.py            exit 0 clean, 1 on findings, 2 when the register cannot be read
+This check does not judge the words of a claim. It prints every row that has an entry, so a reviewer reads each reason. A record shows that the
+arm it names computes the reference's gradients; that the row's number is that arm's is for the reviewer too.
+
+    python scripts/check_gradient_records.py            exit 0 clean, 1 on findings, 2 when a file cannot be read
 """
 from __future__ import annotations
 
 import argparse
+import datetime
 import importlib.util
 import json
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from discovery_common import ACTIVE_STATUSES, ContractError, load_claims  # noqa: E402
+from discovery_common import ACTIVE_STATUSES, PROJECTED_STATUSES, ContractError, load_claims  # noqa: E402
 
 SINCE = "2026-12-25"
+WITHOUT = "docs/claims-without-gradient-record.json"
+BEFORE = "registered before the rule"
+WHY = ("not a training speed", BEFORE)
 RECORD = re.compile(r"^grad_gate[\w.-]*\.json$")
+TRAINING = re.compile(r"\b(?:train(?:s|ed|ing)?|fine-?tun\w*|backward)\b", re.I)
 PER_STEP = re.compile(r"\b(?:m?s|sec(?:onds?)?|time)\s*(?:/|per)\s*(?:\w+\s+)?step\b", re.I)
-SPEED = re.compile(PER_STEP.pattern + r"|\b(?:faster|slower|speed-?ups?|speed|(?:steps?|tok(?:en)?s?)\s*(?:/|per)\s*s(?:ec(?:ond)?)?)\b", re.I)
-WAIVER = re.compile(r"No gradient record: (?:(no training speed is claimed)|registered before " + SINCE + r" \(([^()\s]+)\))\.")
 
 
 def _gate():
@@ -43,36 +51,70 @@ def _gate():
     return mod
 
 
-def findings(root: Path, claims: list) -> list:
-    gate, out = _gate(), []
+def covered(c: dict) -> bool:
+    if c.get("status") not in ACTIVE_STATUSES | PROJECTED_STATUSES or str(c.get("measured_on") or SINCE) < SINCE:
+        return False
+    unit = str(c.get("unit") or "")
+    return (not c.get("area") or c["area"] == "train" or bool(TRAINING.search(f"{unit} {c.get('claim') or ''}"))
+            or (c["area"] != "serve" and bool(PER_STEP.search(unit))))
+
+
+def _record(gate, root: Path, path: str, model: str) -> list:
+    """Why the record at ``path`` does not stand for a row about ``model``."""
+    try:
+        record = json.loads((root / path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        return [f"not readable ({type(e).__name__})"]
+    says, why = gate.verdict(record)
+    if says != "PASS":
+        return [f"reads {says}: {'; '.join(why)}"]
+    if record["kind"] != "arms":
+        return ["only shows that one arm repeats itself"]
+    name = str(record["base"].get("model") or "").split("@")[0].strip()
+    return [] if name and name.lower() in model.lower() else [f"is about {name or 'no model'}, the row about {model or 'no model'}"]
+
+
+def _registered_before(root: Path, path: str) -> list:
+    """Why ``path`` is not a registration that is older than the rule. Every branch counts: a registration is pushed before it is merged."""
+    if not re.fullmatch(r"[^\s:]*PREREG[^/\s:]*\.md", path):
+        return [f"{path or 'no registration'} is not a *PREREG*.md"]
+
+    def git(*args):
+        return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True)
+    if git("ls-files", "--error-unmatch", "--", path).returncode:
+        return [f"{path} is not a tracked file"]
+    added = git("log", "--all", "--diff-filter=A", "--format=%ct", "--", path).stdout.split()
+    rule = datetime.datetime.fromisoformat(SINCE).replace(tzinfo=datetime.timezone.utc).timestamp()
+    return [] if added and min(map(int, added)) < rule else [f"{path} has no commit before {SINCE}"]
+
+
+def findings(root: Path, claims: list, without: dict) -> tuple[list, list]:
+    """``(findings, notes)``: a note for every covered row that has no record and says why."""
+    gate, bad, notes, used = _gate(), [], [], set()
     for c in claims:
-        unit = str(c.get("unit") or "")
-        if c.get("status") not in ACTIVE_STATUSES or str(c.get("measured_on") or "") < SINCE:
+        if not covered(c):
             continue
-        if c.get("area") != "train" and (c.get("area") == "serve" or not PER_STEP.search(unit)):        # serving counts decode steps
+        if not c.get("area"):
+            bad.append(f"{c['id']}: has no area, so whether it is a training row is unknown")
             continue
         records = [e.split("#")[0] for e in c.get("evidence") or [] if isinstance(e, str) and RECORD.match(e.split("#")[0].rsplit("/", 1)[-1])]
-        for path in records:
-            try:
-                record = json.loads((root / path).read_text(encoding="utf-8"))
-                says, why = gate.verdict(record)
-                if says == "PASS" and record["kind"] != "arms":
-                    says, why = "VOID", ["it only shows that one arm repeats itself"]
-            except (OSError, ValueError) as e:
-                says, why = "VOID", [f"not readable ({type(e).__name__})"]
-            if says != "PASS":
-                out.append(f"{c['id']}: {path} reads {says}: {'; '.join(why)}")
         if records:
+            bad += [f"{c['id']}: {path} {w}" for path in records for w in _record(gate, root, path, str(c.get("model") or ""))]
             continue
-        waiver = WAIVER.search(str(c.get("conditions") or ""))
-        if not waiver:
-            out.append(f"{c['id']}: a training row measured on {c['measured_on']} names no gradient record (a grad_gate*.json in evidence, "
-                       "bench/common/README.md, \"The gradient gate\")")
-        elif waiver[1] and SPEED.search(f"{unit} {c.get('claim') or ''}"):
-            out.append(f"{c['id']}: says no training speed is claimed, but its unit or claim reads as one")
-        elif waiver[2] and not (root / waiver[2]).is_file():
-            out.append(f"{c['id']}: the registration it names, {waiver[2]}, is not a file here")
-    return out
+        entry = without.get(c["id"])
+        if entry is None:
+            bad.append(f"{c['id']}: a training row names no gradient record: list a grad_gate*.json in evidence (bench/common/README.md, "
+                       f"\"The gradient gate\"), or say why there is none in {WITHOUT}")
+            continue
+        used.add(c["id"])
+        why, path = (entry.get("why"), str(entry.get("registration") or "")) if isinstance(entry, dict) else (None, "")
+        if why not in WHY:
+            bad.append(f"{c['id']}: {WITHOUT} gives no reason of {list(WHY)}")
+        elif why == BEFORE:
+            bad += [f"{c['id']}: {w}" for w in _registered_before(root, path)]
+        notes.append(f"{c['id']}: {why}{f' ({path})' if path else ''}: {c.get('unit') or 'no unit'}")
+    bad += [f"{cid}: has an entry in {WITHOUT} and needs none" for cid in sorted(set(without) - used)]
+    return bad, notes
 
 
 def main(argv=None) -> int:
@@ -81,14 +123,19 @@ def main(argv=None) -> int:
     root = ap.parse_args(argv).root
     try:
         claims, _ = load_claims(root, "docs/claims.json")
-    except ContractError as e:
-        print(f"FAIL: {e}", file=sys.stderr)
+        without = json.loads((root / WITHOUT).read_text(encoding="utf-8"))["rows"]
+        if not isinstance(without, dict):
+            raise ContractError(f"{WITHOUT}: 'rows' is not an object")
+    except (ContractError, OSError, ValueError, KeyError, TypeError) as e:
+        print(f"FAIL: {type(e).__name__}: {e}", file=sys.stderr)
         return 2
-    bad = findings(root, claims)
+    bad, notes = findings(root, claims, without)
+    for line in notes:
+        print(f"NO RECORD: {line}")
     for line in bad:
         print(f"FAIL: {line}")
     if not bad:
-        print(f"OK: every training claim measured from {SINCE} on names a gradient record that passes, or says why it has none")
+        print(f"OK: every training claim measured from {SINCE} on names a gradient record that passes, or says why it has none ({len(notes)})")
     return 1 if bad else 0
 
 
