@@ -29,7 +29,7 @@ ram_gib(){ # the smaller of MemTotal and the cgroup's limit (v2, else v1), GiB
   case "$lim" in ''|max|*[!0-9]*) ;; *) [ $((lim / 1024)) -lt "${kb:-0}" ] && kb=$((lim / 1024));; esac; echo $((${kb:-0} / 1048576)); }
 [ "$(ram_gib)" -ge "$(floor MIN_RAM_GIB)" ] || stop 18 "$(ram_gib) GiB of host memory, under $(floor MIN_RAM_GIB)"
 command -v git > /dev/null || stop 9 "no git: not the registered image"
-[[ $TC1_RUN_ID != cc12-5070u-* || -s cc12_steps_update.json ]] || stop 9 "cc12_steps_update.json was not staged"
+[[ $TC1_RUN_ID != cc12-5070[uc]-* && $TC1_RUN_ID != cc12-3060c-* || -s cc12_steps_update.json ]] || stop 9 "cc12_steps_update.json was not staged"
 box(){ local secs=$1; shift; timeout "$secs" python cc12_box.py "$@" --out "$W" --work "$WORK"; }
 
 echo "torch==2.8.0" > constraints.txt
@@ -53,6 +53,8 @@ arm(){ local name=$1 least=$2 most; most=$(($(left) - RESERVE))
   log "$name $(tail -1 "logs/run_$name.log" | cut -c1-120), $(left)s left"; }
 if [[ $TC1_RUN_ID == cc12-5070u-* ]]; then                            # CC12-PREREG-AMENDMENT-1.md: this arm alone, on the newer package
 arm long_auto "${CC12_LEAST_S:-600}"
+elif [[ $TC1_RUN_ID == cc12-5070c-* || $TC1_RUN_ID == cc12-3060c-* ]]; then      # CC12-PREREG-AMENDMENT-2.md, and -3.md: the same steps with E4B_CHUNKED_LM_LOSS=1
+arm long_set "${CC12_LEAST_S:-600}"
 else
 arm default "${CC12_LEAST_S:-600}"; arm long "${CC12_LEAST_S:-600}"; arm long_auto "${CC12_LEAST_S:-600}"
 arm stock "${CC12_LEAST_S:-1500}"                                     # the slowest arm, and only for a ratio: last, and only with time
