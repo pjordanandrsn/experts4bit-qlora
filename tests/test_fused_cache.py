@@ -10,6 +10,7 @@ Continuous batching (``generate_batch``) hands over a cache of its own, in anoth
 On the CPU with tiny models of the real transformers classes. The decode kernels are stand-ins that compute the same formulas."""
 from __future__ import annotations
 
+import inspect
 import sys
 import types
 import warnings
@@ -31,6 +32,9 @@ STEPS = 4
 #: One text of 70 tokens and more: over the decode folds' cap of 64 rows, so its prompt runs the forward underneath. Two short ones: under
 #: the cap, but they share one row of positions, so an attention fold hands the prompt on after its projections. Single steps are folded.
 LONG, PAIR = (torch.randint(1, 60, shape, generator=torch.Generator().manual_seed(1)) for shape in ((1, 70 + STEPS), (2, 8 + STEPS)))
+#: How far rounding may move a logit, as a share of the largest one. A generated token counts only where the best logit leads the second by
+#: CLEAR: twice that, or one processor picks another token than the next.
+BAR, CLEAR, NEW = 2 ** -5, 2 ** -4, 6
 NO_FOLDS = {"E4B_FUSE_T1_GLUE": "0", "E4B_FUSE_T1_GLUE_R2": "0", "E4B_FUSE_ROUTER_EPI": "0"}
 
 
@@ -121,16 +125,31 @@ def _stepwise(m, text, cache=None):
     return torch.cat(logits, 1)
 
 
-def _reads_the_same(m, stock=None, cache=None, text=LONG, rel=2 ** -5):
+def _clear_prompts(m, n, rows=1, **kw):
+    """Of 512 random prompts of ``n`` tokens the ``rows`` whose next ones ``m`` chooses by the widest margin. At least four of the six
+    differ: a text that has run into one repeated token would go on without its past."""
+    texts = torch.randint(1, 60, (512, n), generator=torch.Generator().manual_seed(9))
+    out = m.generate(texts, max_new_tokens=NEW, do_sample=False, pad_token_id=0, output_logits=True, return_dict_in_generate=True, **kw)
+    logits = torch.stack(out.logits, 1).float()
+    first, second = logits.topk(2).values.unbind(-1)
+    varied = 1 if m.config.model_type == "ernie4_5_moe" else 4      # this one, so small, repeats its last token whatever came before
+    varied = torch.tensor([len(set(row)) >= varied for row in out.sequences[:, n:].tolist()])
+    margin, best = ((first - second).amin(1) / logits.abs().amax((1, 2)) * varied).topk(rows)
+    assert float(margin.min()) > CLEAR
+    return texts[best]
+
+
+def _reads_the_same(m, stock=None, cache=None, text=LONG):
     """Step by step, in one pass and (with ``stock``) through the model before the fusion: the same logits within bf16 rounding, and
     the same generated tokens with a cache as without. Reading a token without its past misses by the logits' own size."""
     with torch.no_grad(), warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         whole = m(text, use_cache=False).logits
         steps = _stepwise(m, text, None if cache is None else cache())
-        tokens = [m.generate(text[:, :12], max_new_tokens=8, do_sample=False, pad_token_id=0, **kw).tolist() for kw in
+        prompts = _clear_prompts(m, 12, len(text), use_cache=False)
+        tokens = [m.generate(prompts, max_new_tokens=NEW, do_sample=False, pad_token_id=0, **kw).tolist() for kw in
                   ({"use_cache": False}, {} if cache is None else {"past_key_values": cache()})]
-    bar = rel * float(whole.abs().max())
+    bar = BAR * float(whole.abs().max())
     assert float((steps - whole).abs().max()) <= bar
     assert stock is None or float((whole - stock).abs().max()) <= bar
     assert tokens[0] == tokens[1]
@@ -192,31 +211,38 @@ ATTENTIONS = {"fused projection": ("qwen3_moe", None, _fuse_qkv), "training fusi
               "norm and rotary": ("qwen3_moe", None, lambda m: _round2(m, (2, 2))), "rotary alone": ("mixtral", None, lambda m: _round2(m, (2, 2)))}
 
 
-def _clear_prompt(m, n):
-    """Of 256 random prompts of ``n`` tokens the one whose next eight are chosen by the widest margin: the folds round differently by a
-    bf16 step (2 ** -8 to 2 ** -7 of a number), which must not decide a token. At least five of the eight differ: a text that has run
-    into one repeated token would go on without its past."""
-    texts = torch.randint(1, 60, (256, n), generator=torch.Generator().manual_seed(9))
-    out = m.generate(texts, max_new_tokens=8, do_sample=False, pad_token_id=0, output_logits=True, return_dict_in_generate=True)
-    first, second = torch.stack(out.logits, 1).float().topk(2).values.unbind(-1)
-    varied = torch.tensor([len(set(row)) >= 5 for row in out.sequences[:, n:].tolist()])
-    margin, i = (((first - second) / first.abs()).amin(1) * varied).max(0)
-    assert margin > 2 ** -5
-    return texts[i].tolist()
-
-
-def _batched(m, prompts):
-    """The tokens ``generate_batch`` gives these prompts, all in flight at once."""
+def _batched(m, prompts, impl, attended):
+    """The tokens ``generate_batch`` gives these prompts, all in flight at once, with this attention. Left to itself it prefers flash
+    attention, which it fetches from the network and which does not run on a CPU: older versions leave a paged name alone. Each call shows what ran."""
     from transformers.generation.configuration_utils import ContinuousBatchingConfig, GenerationConfig
-    out = m.generate_batch(prompts, warmup=False, generation_config=GenerationConfig(max_new_tokens=8, do_sample=False, pad_token_id=0, eos_token_id=-1),
-                           continuous_batching_config=ContinuousBatchingConfig(num_blocks=32, max_batch_tokens=128))
+    asks = "auto_switch_to_flash" in inspect.signature(ContinuousBatchingConfig).parameters
+    m.set_attn_implementation(impl if asks else "paged|" + impl)
+    attended.clear()
+    out = m.generate_batch(prompts, warmup=False, generation_config=GenerationConfig(max_new_tokens=NEW, do_sample=False, pad_token_id=0, eos_token_id=-1),
+                           continuous_batching_config=ContinuousBatchingConfig(num_blocks=32, max_batch_tokens=128, **({"auto_switch_to_flash": False} if asks else {})))
     assert len(out) == len(prompts) and not [r.error for r in out.values() if r.error]
+    assert attended == {"paged|" + impl} or attended == {"sdpa"} == {impl}      # sdpa has no paged form of its own in newer versions
     return [out[name].generated_tokens for name in sorted(out)]
+
+
+@pytest.fixture
+def attended(monkeypatch):
+    """The names of the attention functions that ran."""
+    from transformers.modeling_utils import ALL_ATTENTION_FUNCTIONS as functions
+    ran = set()
+
+    def noted(name, attend):
+        def run(*args, **kwargs):
+            ran.add(name)
+            return attend(*args, **kwargs)
+        return run
+    monkeypatch.setattr(functions, "_local_mapping", {name: noted(name, functions[name]) for name in functions})
+    return ran
 
 
 @pytest.mark.parametrize("impl", ["eager", "sdpa"])
 @pytest.mark.parametrize("way", ATTENTIONS)
-def test_continuous_batching(kernels, way, impl):
+def test_continuous_batching(kernels, attended, way, impl):
     """Prompts under the decode folds' cap and over it, then one token each, against the model before the fusion."""
     pytest.importorskip("transformers.generation.continuous_batching")
     family, before, fuse = ATTENTIONS[way]
@@ -224,17 +250,30 @@ def test_continuous_batching(kernels, way, impl):
     if before:
         before(m)
     m.set_attn_implementation(impl)
-    four, three, eleven, ninety = (_clear_prompt(m, n) for n in (4, 3, 11, 90))
+    four, three, eleven, ninety = (_clear_prompts(m, n)[0].tolist() for n in (4, 3, 11, 90))
     try:
-        want = _batched(m, [four, three, eleven]), _batched(m, [four, ninety])
+        want = _batched(m, [four, three, eleven], impl, attended), _batched(m, [four, ninety], impl, attended)
     except TypeError as e:
         pytest.skip(f"this transformers' generate_batch takes other arguments: {e}")
     fuse(m)
     kernels.update(layer=0, attention=0)
-    got = _batched(m, [four, three, eleven]), _batched(m, [four, ninety])
-    assert got == want and all(len(tokens) == 8 for run in got for tokens in run)
+    got = _batched(m, [four, three, eleven], impl, attended), _batched(m, [four, ninety], impl, attended)
+    assert got == want and all(len(tokens) == NEW for run in got for tokens in run)
     folded = "rotary" in way
     assert (kernels["layer"] > 0, kernels["attention"] > 0) == (folded, folded)
+
+
+def test_continuous_batching_in_float32(attended):
+    """Prompts as they come, for the clear ones above would hide a small error; float32 leaves rounding no say in a token."""
+    pytest.importorskip("transformers.generation.continuous_batching")
+    m = _model("qwen3_moe", torch.float32)
+    prompts = torch.randint(1, 60, (24, 5), generator=torch.Generator().manual_seed(2)).tolist()
+    try:
+        want = _batched(m, prompts, "sdpa", attended)
+    except TypeError as e:
+        pytest.skip(f"this transformers' generate_batch takes other arguments: {e}")
+    _fuse_qkv(m)
+    assert _batched(m, prompts, "sdpa", attended) == want and all(len(tokens) == NEW for tokens in want)
 
 
 @pytest.mark.parametrize("way", ATTENTIONS)

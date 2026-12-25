@@ -6,11 +6,16 @@
 held-out loss measured, with both, so its file then holds one more entry, ``trained_extra_sha256``: the digest of exactly those
 tensors. An adapter whose extra file is missing, or is another run's, is refused; a tool that knows only LoRA tensors meets a
 name the model does not have.
+
+A file with attention LoRA alone fits a base of any number of experts, so the dict in it carries that number as its attribute
+``base_experts_per_layer``. Expert LoRA and a router show it in their shapes, and their files carry nothing more.
 """
 import hashlib
 import os
 
 import torch
+
+from .expert_count import record_base_experts, refuse_adapter_count
 
 EXTRA_KEY = "trained_extra_sha256"
 
@@ -41,7 +46,7 @@ def _digest(tensors):
 
 def save_adapter_files(model, lora, path):
     """Write ``lora`` to ``path`` and every other trainable parameter to its extra file; returns how many tensors. Frozen
-    weights are never written. A run with nothing extra writes ``lora`` alone and removes the extra file an earlier run left
+    weights are never written. A run with nothing extra writes no extra file and removes the one an earlier run left
     at this path. The extra file is written first, so a crash in between leaves a pair that is refused."""
     extra = {n: p.detach().cpu() for n, p in model.named_parameters() if p.requires_grad and n not in lora}
     beside = extra_path(path)
@@ -49,13 +54,21 @@ def save_adapter_files(model, lora, path):
         torch.save(extra, beside)
     elif os.path.exists(beside):
         os.remove(beside)
-    torch.save({**lora, EXTRA_KEY: _digest(extra)} if extra else lora, path)
+    torch.save({**lora, EXTRA_KEY: _digest(extra)} if extra else record_base_experts(model, lora, extra), path)
     return len(lora) + len(extra)
 
 
-def read_adapter(adapter_path, map_location="cpu"):
+def read_adapter(adapter_path, map_location="cpu", *, model=None):
     """``(lora, extra)`` of a saved adapter; ``extra`` is empty for one that holds LoRA only. A missing extra file, or one of
-    another save, raises."""
+    another save, raises, and so does an adapter whose base had another number of experts than ``model``. Without ``model``
+    that is not checked."""
+    lora, extra = _read(adapter_path, map_location)
+    if model is not None:
+        refuse_adapter_count(model, lora, f"adapter {adapter_path}", extra)
+    return lora, extra
+
+
+def _read(adapter_path, map_location):
     lora = torch.load(adapter_path, map_location=map_location, weights_only=True)
     want, beside = lora.pop(EXTRA_KEY, None), find_extra(adapter_path)
     if want is None and beside is None:

@@ -1,0 +1,3 @@
+### Adapters: refused on a base with another number of experts
+
+`experts4bit_qlora.infer` and `experts4bit_qlora.serve` refuse an adapter whose base had another number of experts per layer, and name both numbers. Expert and router adapter files are unchanged. A file with attention LoRA alone now records the number as an attribute of the saved dict, `base_experts_per_layer`; its tensor names are unchanged, so older releases read it, without this check. A file without the record loads as before, with a log line that says this cannot be checked, and so does any adapter on a model whose own layers differ. [Training a half-size MoE](docs/HALF-SIZE-MOE.md) describes a published model with half the experts.
