@@ -144,17 +144,17 @@ def test_the_table_is_the_receipts_(page, run):
 
 
 def test_the_checks_and_the_memory_of_both_boxes(page):
-    rows = {n: page.split(n)[1].split(" | ")[1:3] for n in ("| held-out loss, F minus D (0.005 allowed)", "| highest allocated peak", "| saved for each kept layer, shorter / longer micro-batches")}
+    rows = {n: page.split(n)[1].split(" | ")[1:3] for n in ("| held-out loss, F minus D (within 0.005)", "| highest allocated peak", "| D minus F over the kept layer passes, shorter / longer micro-batches")}
     peaks, digests = [], set()
     for i, run in enumerate((ONE, TWO)):
         v = _of(run)[0]
         peak = max(n for x in v["draws"].values() for n in x["peaks_allocated_bytes"].values())
         peaks.append(peak)
-        assert rows["| held-out loss, F minus D (0.005 allowed)"][i].split(" |")[0] == f"{v['held_out_F_minus_D']:+.4f}"
+        assert rows["| held-out loss, F minus D (within 0.005)"][i].split(" |")[0] == f"{v['held_out_F_minus_D']:+.4f}"
         assert rows["| highest allocated peak"][i].split(" |")[0] == f"{peak:,} bytes"
         half = [v["by_length"][h]["ms_saved_a_kept_pass"] for h in ("short", "long")]
         text = " / ".join(f"{min(x):.1f} ms" if f"{min(x):.1f}" == f"{max(x):.1f}" else f"{min(x):.1f} to {max(x):.1f} ms" for x in half)
-        assert rows["| saved for each kept layer, shorter / longer micro-batches"][i].split(" |")[0] == text
+        assert rows["| D minus F over the kept layer passes, shorter / longer micro-batches"][i].split(" |")[0] == text
         two = [v["draws"][f"F-{k}"] for k in (1, 2)]
         assert "allocated 23.79 GB, reserved 25.29 GB, and the whole card is estimated at 25.97 GB" in page
         assert (f"{peak / 1e9:.2f}", f"{max(x['peak_reserved_gb'] for x in two):.2f}", f"{max(x['whole_card_estimate_gb'] for x in two):.2f}") in {("23.79", "25.29", "25.97"), ("23.79", "25.28", "25.97")}
@@ -176,8 +176,8 @@ def test_the_page_names_the_pins_the_plan_s_rules_and_its_own_limits(red, page):
     for name in ("KBS-PREREG.md", "KBS-PREREG-AMENDMENT-1.md", "KBS-PREREG-AMENDMENT-2.md"):
         assert (KBS / name).is_file()
     assert (KBS / "receipts" / ONE / "draws" / "draws-started.txt").read_text().split() == (KBS / "receipts" / TWO / "draws" / "draws-started.txt").read_text().split() == list(DRAWS)
-    for words in ("**The rule was made easier after the first box had run.**", "**Not for a 24 GB card.**", "**No 1.15 s without its processor.**", "**No error bar.**", "A second machine of the class is still wanted.",
-                  "a search in unrelated work showed four step times of the first box", "the maintainer printed the times of day", "compared by git and not run again"):
+    for words in ("**The rule was made easier after the first box had run.**", "**Not for a 24 GB card.**", "**The 1.15 s result was measured on the faster host.**", "**No error bar.**", "A second machine of the class is still wanted.",
+                  "a search in unrelated work showed four step times of the first box", "the maintainer printed the times of day", "It is no measurement of a single layer.", "outside the range that torch declares", "compared by git and not run again"):
         assert words in page, words
     assert "on two machines of the class" not in page.replace("not on two machines of the class", "")
     for attempt in ("`kbs-5090-1`", "`kbs-5090-2`", "`kbs-5090-2-r1`", "`kbs-5090-2-r2`", "`kbs-5090-2-r3`"):
