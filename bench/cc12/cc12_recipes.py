@@ -17,7 +17,7 @@ UPDATED_PACKAGE_SHA256 = "3872efb44927e0fad492d7d518c24a13d4a039e631b01e5e252b0d
 #: Amendment 2: main's package when it was written
 SET_PACKAGE_SHA256 = "a6b4af53c671d5ea0ce04e68bd917e186fe85c9e9fabf668c61c61e0259ece28"
 #: Amendment 4: the package that keeps room for the driver
-ROOM_PACKAGE_SHA256 = "837dc1510b814c3b15ff833484209c11b171b4d715bf061f06fbf194d09eeaed"
+ROOM_PACKAGE_SHA256 = "030e17474f7ba03e5e2e922fc62469547b4ed19a14f16358badc1def2ffdb34c"
 VERSIONS = {"torch": "2.8.0+cu128", "transformers": "5.18.0", "bitsandbytes": "0.50.2", "datasets": "5.2.0"}
 
 #: the 12 GB cards a run id may name, as torch names them. MIN and MAX GiB keep out the 8 GB and 16 GB cards that share a name.
