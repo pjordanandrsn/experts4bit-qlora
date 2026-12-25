@@ -1,0 +1,16 @@
+{
+ "card": "NVIDIA GeForce RTX 5090",
+ "card_mib": "32607",
+ "driver": "595.84",
+ "disk_free_gb": 236,
+ "memory_gib": 279.1,
+ "cpu": "AMD EPYC 7702P 64-Core Processor",
+ "physical_cores": 63,
+ "single_thread_mops": 18.56,
+ "plan_sha256": "9bb472015ce36207956901edf27311f4c51f09e0980fd7382b073f4537b96c68",
+ "python": [
+  3,
+  11,
+  13
+ ]
+}
