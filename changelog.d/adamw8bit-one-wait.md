@@ -1,0 +1,3 @@
+### 8-bit AdamW with one wait for the card a step
+
+`experts4bit_qlora.engines.adamw8bit.AdamW8bit` takes the arguments of `bitsandbytes.optim.AdamW8bit` and makes the same kernel calls in the same order, but waits for the card once a step instead of after every tensor, and does less Python for each. On a CPU, parameters and optimizer state are byte-equal to bitsandbytes' after six steps, for bf16 and fp32 tensors, with missing gradients, and across save and resume in both directions. `optimizer.one_wait = False` gives bitsandbytes' own step back, at any step. Nothing uses it unless you build it. Not measured on a card yet.
