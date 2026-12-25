@@ -3,12 +3,13 @@
 experts and layer-major steps, the real row builder, micro-batch table, seek to the worst steps, back-off and reducer, and every exit code.
 
 Stood in for: the install and the download; what only the box can say of itself (its card, versions, commits, link, nvidia-smi, disk and
-memory); ``torch.cuda``'s memory figures, streams and events; the trainer's ``DEVICE``; the frozen grouped kernel (the stand-in of
+memory); what lies under ``torch.cuda`` (tests/cuda_card.py), its streams and events; the trainer's ``DEVICE``; the frozen grouped kernel (the stand-in of
 tests/test_lin_measure_smoke.py); and running out of memory, which is raised where a test says. The staged recipe table names the tiny
 model's and rows' hashes and counts, and its micro-batch table is frozen from the tiny rows by the kit's own command.
 So real memory, real kernels and real time are not covered.
 
-This file is also the sandbox's ``python``: ``python test_cc12_box.py --box-python <arguments>``."""
+This file is also the sandbox's ``python``: ``python test_cc12_box.py --box-python <arguments>``. The amendments' own runs are rehearsed in
+tests/test_cc12_box_amendments.py, in a file of its own so that CI can run the two side by side."""
 import hashlib
 import importlib.util
 import json
@@ -127,13 +128,21 @@ def _step_peak(base, micro_batches):
 
 def _stand_in_cuda(mp, torch, train, base):
     """An allocator whose peak rises with what is run, goes back to what is held when it is reset, and is never what is held now."""
-    mem = {"peak": LOAD, "tokens": 0}
+    from cuda_card import Card, put_under
+    mem = {"tokens": 0}
+
+    class Allocator(Card):
+        def stats(self, device):
+            self.update(reserved_peak=self["peak"] + CACHE, requested=self["peak"] - ROUNDING)
+            return super().stats(device)
+
+        def reset(self, device):
+            super().reset(device)
+            self["peak"], mem["tokens"] = HELD, 0
+    card = put_under(mp, Allocator(total=12 * GB, free=11 * GB, allocated=HELD, reserved=HELD + CACHE, peak=LOAD), cpu_is=train.DEVICE)
 
     def rise(to):
-        mem["peak"] = max(mem["peak"], to)
-
-    def reset(*a, **k):
-        mem.update(peak=HELD, tokens=0)
+        card["peak"] = max(card["peak"], to)
     real_batch, real_eval = train._pad_batch, train.eval_loss
 
     def pad_batch(rows, *a, **k):
@@ -147,33 +156,14 @@ def _stand_in_cuda(mp, torch, train, base):
         return real_eval(*a, **k)
     mp.setattr(train, "_pad_batch", pad_batch)
     mp.setattr(train, "eval_loss", eval_loss)
-
-    class Event:
-        def __init__(self, *a, **k):
-            pass
-
-        def record(self, *a):
-            pass
-
-        def elapsed_time(self, other):
-            return 0.01
-    for name in ("synchronize", "empty_cache"):
-        mp.setattr(torch.cuda, name, lambda *a, **k: None)
-    mp.setattr(torch.cuda, "reset_peak_memory_stats", reset)
-    mp.setattr(torch.cuda, "memory_allocated", lambda *a, **k: HELD)
-    mp.setattr(torch.cuda, "memory_reserved", lambda *a, **k: HELD + CACHE)
-    mp.setattr(torch.cuda, "max_memory_allocated", lambda *a, **k: mem["peak"])
-    mp.setattr(torch.cuda, "max_memory_reserved", lambda *a, **k: mem["peak"] + CACHE)
-    mp.setattr(torch.cuda, "memory_stats", lambda *a, **k: {"requested_bytes.all.peak": mem["peak"] - ROUNDING})
-    mp.setattr(torch.cuda, "mem_get_info", lambda *a, **k: (11 * GB, 12 * GB))
-    mp.setattr(torch.cuda, "current_stream", lambda *a, **k: None)
-    mp.setattr(torch.cuda, "Event", Event)
+    return card
 
 
 def _fault(mp, torch, name, fault):
     """``optimizer``: the first optimizer step runs out of memory. ``step``: so does every layer-major step over 6,000 tokens. ``crash`` and
     ``hang``: the first optimizer step is a defect, or never ends. ``optimizer_3``: the third one runs out of memory. ``by_size``: a package that says it limits an update's whole logits and still
-    judges each loss by its own size. ``old_rule``: the same, on a card where an update over the limit runs out of memory."""
+    judges each loss by its own size. ``old_rule``: the same, on a card where an update over the limit runs out of memory. ``driver``: CUDA itself
+    runs out while the third step's second micro-batch is built, with the error PyTorch raises for that, and PyTorch when that step is tried again."""
     def raises():
         raise torch.cuda.OutOfMemoryError("CUDA out of memory. A stand-in.")
     if fault == "optimizer":
@@ -181,6 +171,20 @@ def _fault(mp, torch, name, fault):
     elif fault == "optimizer_3":
         real, calls = torch.optim.AdamW.step, []
         mp.setattr(torch.optim.AdamW, "step", lambda *a, **k: raises() if calls.append(1) or len(calls) == 3 else real(*a, **k))
+    elif fault == "driver":
+        import experts4bit_qlora.train as train
+        from experts4bit_qlora.engines import layer_major
+        real, build, calls, built = layer_major.layer_major_step, train._pad_batch, [], []
+
+        def step(*a, **k):
+            return raises() if calls.append(1) or len(calls) == 3 else real(*a, **k)
+
+        def pad_batch(*a, **k):
+            if len(calls) == 2 and (built.append(1) or len(built) == 2):
+                raise torch.AcceleratorError("CUDA error: out of memory\nA stand-in.")
+            return build(*a, **k)
+        mp.setattr(layer_major, "layer_major_step", step)
+        mp.setattr(train, "_pad_batch", pad_batch)
     elif fault == "crash":
         mp.setattr(torch.optim.AdamW, "step", lambda *a, **k: 1 / 0)
     elif fault == "hang":
@@ -206,6 +210,21 @@ def _fault(mp, torch, name, fault):
         assert not fault, fault
 
 
+def _stand_in_room(mp, torch, card, device, total, free):
+    """Amendment 4: a card with ``free`` MiB left, whose copy stream and margin the package makes itself, on a trainer that runs on the CPU.
+    ``device`` is what the trainer calls its card."""
+    from experts4bit_qlora import loader
+    from experts4bit_qlora.engines import card_memory, offload
+    real_enable, real_room = loader.enable_expert_offload, card_memory.leave_room_for_the_driver
+
+    def enable(*a, **k):
+        offload._prefetch_stream(torch.device(device))                # the package asks for it only where the experts' card is one
+        return real_enable(*a, **k)
+    card.update(free=free << 20, total=total)
+    mp.setattr(loader, "enable_expert_offload", enable)
+    mp.setattr(card_memory, "leave_room_for_the_driver", lambda cpu: real_room(device))
+
+
 def _box_python(argv):
     say = json.loads(os.environ["CC12_SMOKE"])
     if argv[:3] == ["-m", "pip", "install"]:
@@ -225,6 +244,7 @@ def _box_python(argv):
 
         import p146_box
         import torch
+        from cuda_card import Card, put_under
 
         import experts4bit_qlora  # noqa: F401  (bitsandbytes asks for CUDA at import: before the stand-in)
         commit = {"experts4bit-qlora": say.get("installed", os.environ["E4B_SHA"]),         # pip records what it was asked for
@@ -236,8 +256,7 @@ def _box_python(argv):
         mp.setattr(torch, "__version__", rule.VERSIONS["torch"])
         mp.setattr(torch.cuda, "is_available", lambda: say.get("cuda", True))
         mp.setattr(torch.cuda, "device_count", lambda: 1)
-        mp.setattr(torch.cuda, "get_device_name", lambda *a: say.get("card", "NVIDIA GeForce RTX 3060"))
-        mp.setattr(torch.cuda, "get_device_properties", lambda *a: types.SimpleNamespace(total_memory=int(say.get("gib", 11.8) * 2**30)))
+        put_under(mp, Card(name=say.get("card", "NVIDIA GeForce RTX 3060"), total=int(say.get("gib", 11.8) * 2**30)))
         mp.setattr(p146_box, "h2d_pinned_gbps", lambda: say.get("link", 11.0))
     if command in ("rows", "fetch"):
         import huggingface_hub
@@ -268,13 +287,15 @@ def _box_python(argv):
         os.environ.update(box.environment(name, Path(argv[argv.index("--work") + 1])))   # as cc12_box sets it, before the import
         import experts4bit_qlora.train as train
         from experts4bit_qlora.engines import chunked_lm_loss
-        _stand_in_cuda(mp, torch, train, say.get("base", {}).get(name, 5.0))
+        card, device = _stand_in_cuda(mp, torch, train, say.get("base", {}).get(name, 5.0)), train.DEVICE
         mp.setattr(chunked_lm_loss, "AUTO_MIN_LOGITS_BYTES", rule.GATE)                   # the tiny model's logits are small too
         mp.setattr(chunked_lm_loss, "UPDATE_LOGITS_CARD_SHARE", rule.SHARE)
         if rule.amended(os.environ["TC1_RUN_ID"]):                    # on a CPU no update is judged as a whole
             mp.setattr(chunked_lm_loss, "_card_bytes", lambda device: int(say["gib"] * 2**30))
         mp.setattr(train, "DEVICE", "cpu")
         _load("lin_standins", REPO / "tests" / "test_lin_measure_smoke.py").install_fused_standin(mp)
+        if rule.watches_the_room(os.environ["TC1_RUN_ID"]):
+            _stand_in_room(mp, torch, card, device, int(say["gib"] * 2**30), say.get("free_mib", 300))
         _fault(mp, torch, name, say.get("fault", {}).get(name))
     sys.argv = list(argv)
     runpy.run_path(argv[0], run_name="__main__")
@@ -315,6 +336,9 @@ def stage(w, tiny):
                      (rule.TOOLS["sha256"], _sha(tiny / "data.json")), (rule.PACKAGE_SHA256, rule.package_digest(REPO / "experts4bit_qlora")),
                      (rule.UPDATED_PACKAGE_SHA256, rule.package_digest(REPO / "experts4bit_qlora")),
                      (rule.SET_PACKAGE_SHA256, rule.package_digest(REPO / "experts4bit_qlora")),
+                     (rule.ROOM_PACKAGE_SHA256, rule.package_digest(REPO / "experts4bit_qlora")),
+                     (rule.NUMBERED_PACKAGE_SHA256, rule.package_digest(REPO / "experts4bit_qlora")),
+                     ("0.1, 5.0, 5.0\n", "0.1, 5.0, 0.5\n"),                # a busy test machine
                      ("GATE = 1 << 30", f"GATE = {1767 * 4 * 257}"), ("SHARE = 5 ", "SHARE = 2956 "),       # 1,767 tokens again, and 2.4 of those
                      ("LAYERS = 48", "LAYERS = 2"), ("WARM, TIMED = 2, 32", "WARM, TIMED = 2, 8"),
                      ("VOCAB = 151_936", "VOCAB = 257"), ('(("train", 3000), ("val", 64))', f'(("train", {ROWS}), ("val", 8))'),
@@ -370,11 +394,7 @@ def rehearsals(tiny, tmp_path_factory):
     with ThreadPoolExecutor(2) as pool:
         yield {"whole": pool.submit(rehearse, tmp_path_factory.mktemp("whole"), tiny),
                "short": pool.submit(rehearse, tmp_path_factory.mktemp("short"), tiny, base={"long": 8.5},
-                                    fault={"default": "optimizer", "long_auto": "step", "stock": "crash"}),
-               **{f"updated {f}": pool.submit(rehearse, tmp_path_factory.mktemp("updated"), tiny, fault={"long_auto": f}, **UPDATED)
-                  for f in ("", "by_size", "old_rule", "optimizer_3")},
-               **{f"set {f}": pool.submit(rehearse, tmp_path_factory.mktemp("set"), tiny, fault={"long_set": f}, **SET) for f in ("", "old_rule")},
-               "set 3060": pool.submit(rehearse, tmp_path_factory.mktemp("set"), tiny, **SET_3060)}
+                                    fault={"default": "optimizer", "long_auto": "step", "stock": "crash"})}
 
 
 def _peaks_are_the_allocators(w, name, base):
@@ -428,98 +448,14 @@ def test_running_out_of_memory_is_a_reading_and_the_later_arms_still_run(rehears
     assert "time" not in a["default"] and "time" not in a["long_auto"] and "stock_over_default" not in v
 
 
-def _updated(rehearsals, fault):
-    rc, w, said = rehearsals[f"updated {fault}"].result()
-    v = json.loads((w / "verdict.json").read_text())
-    assert rc == 0 and v["verdict"] == "READ" and list(v["arms"]) == ["long_auto"], (said, v)
-    assert [json.loads(x)["name"] for x in (w / "processes.jsonl").read_text().splitlines()] == ["long_auto"]
-    return v["arms"]["long_auto"], w
-
-
-def test_amendment_1_reads_the_step_that_ran_out_and_the_recipe(rehearsals):
-    a, w = _updated(rehearsals, "")
-    got, more = a["the_step_that_ran_out"], json.loads((w / "cc12_steps_update.json").read_text())["more"]
-    assert (a["verdict"], got["reading"], got["counts_match_after_the_first_step"]) == ("FITS", "CURED", True), a
-    assert got["steps"][2]["step"] == got["step"] and got["steps"][2]["chunked"] == 4 > sum(
-        r * c >= 1767 for r, c in got["micro_batches"])                                            # by size alone fewer would be in chunks
-    assert more and [s["step"] for s in got["steps"][-len(more):]] == [x["step"] for x in more]
-    assert all(s["the_same_ones"] for s in got["steps"])              # the self-checking first step too: its own four calls come last
-    assert len(got["steps"]) == a["steps_taken"] and {s["chunked"] for s in got["steps"]} - {4}     # and not every step is chunked
-    _peaks_are_the_allocators(w, "long_auto", 5.0)
-
-
-def test_amendment_1_names_a_pass_that_was_not_the_new_rules(rehearsals):
-    a, _ = _updated(rehearsals, "by_size")
-    got = a["the_step_that_ran_out"]
-    assert (a["verdict"], got["reading"], got["counts_match_after_the_first_step"]) == ("FITS", "PASSED_WITH_WHOLE_LOGITS", False), a
-
-
-def test_amendment_1_reads_a_step_that_still_runs_out(rehearsals):
-    a, _ = _updated(rehearsals, "old_rule")
-    assert (a["verdict"], a["the_step_that_ran_out"]["reading"], a["token_budget"]["settled"]) == ("DOES_NOT_FIT", "RAN_OUT", 1024), a
-    assert a["ran_out"]["of"] == a["the_step_that_ran_out"]["step"] and a["ran_out"]["after_steps"] == 2
-    assert a["the_step_that_ran_out"]["to_be_all_in_chunks"] is False                              # that package judges each loss by its own size
-
-
-def test_amendment_1_reads_a_step_that_dies_after_its_losses(rehearsals):
-    """In the optimizer the trainer has no answer to an out-of-memory, and its stream has already counted the step."""
-    a, _ = _updated(rehearsals, "optimizer_3")
-    got = a["the_step_that_ran_out"]
-    assert (a["verdict"], a["how"], got["reading"]) == ("DOES_NOT_FIT", "ran out of memory and died", "RAN_OUT"), a
-    assert got["step"] not in (2, 3)                                  # nor could a count of steps pass for its number
-    assert got["to_be_all_in_chunks"] is True and a["ran_out"]["of"] == got["step"] and a["ran_out"]["micro_batches"] == got["micro_batches"]
-
-
-def _set(rehearsals, fault):
-    rc, w, said = rehearsals[f"set {fault}"].result()
-    v = json.loads((w / "verdict.json").read_text())
-    assert rc == 0 and v["verdict"] == "READ" and list(v["arms"]) == ["long_set"], (said, v)
-    assert [json.loads(x)["name"] for x in (w / "processes.jsonl").read_text().splitlines()] == ["long_set"]
-    return v["arms"]["long_set"], [e for e in map(json.loads, (w / "events" / "long_set.jsonl").read_text().splitlines()) if e["kind"] == "step"]
-
-
-def test_amendment_2_runs_the_same_steps_with_every_loss_in_chunks(rehearsals):
-    a, steps = _set(rehearsals, "")
-    _, w = _updated(rehearsals, "")
-    before = [e for e in map(json.loads, (w / "events" / "long_auto.jsonl").read_text().splitlines()) if e["kind"] == "step"]
-    last = max(k for k, s in enumerate(before) if s["of"] is None) - 6                               # of the worst steps: six follow it, then the added ones
-    numbers = [s["of"] if s["of"] is not None else before[last]["of"] + k - last for k, s in enumerate(before)]
-    assert a["verdict"] == "FITS" and [(s["of"], s["micro_batches"], s["budget"]) for s in steps] == [
-        (n, s["micro_batches"], 2048) for n, s in zip(numbers, before)]
-    assert all(s["losses"]["small_calls"] == s["losses"]["stock_calls"] == 0 for s in steps) and {s["losses"]["chunked_calls"] for s in steps[1:]} == {4}
-    assert {s["logits_limit"] for s in steps} == {None}               # the setting decides, not the rule
-
-
-def test_amendment_3_runs_the_same_on_the_other_card(rehearsals):
-    a, steps = _set(rehearsals, "3060")
-    b, before = _set(rehearsals, "")
-    assert a["verdict"] == b["verdict"] == "FITS" and json.loads((rehearsals["set 3060"].result()[1] / "pins.json").read_text())["card"] == "NVIDIA GeForce RTX 3060"
-    same = ("of", "micro_batches", "budget", "losses", "calls", "loss")
-    assert [[s[k] for k in same] for s in steps] == [[s[k] for k in same] for s in before]
-
-
-def test_amendment_2_names_the_step_that_ran_out_with_the_setting(rehearsals):
-    a, steps = _set(rehearsals, "old_rule")                           # the stand-in card runs out at the step that did before
-    b, _ = _updated(rehearsals, "old_rule")
-    assert (a["verdict"], a["ran_out"]["of"], a["ran_out"]["after_steps"], a["ran_out"]["where"]) == (
-        "DOES_NOT_FIT", b["ran_out"]["of"], 2, "in this step"), a
-    assert [s["budget"] for s in steps[:3]] == [2048, 2048, 1024]
-
-
-UPDATED = {"env": {"TC1_RUN_ID": "cc12-5070u-1"}, "card": "NVIDIA GeForce RTX 5070", "gib": 11.5}
-SET = {**UPDATED, "env": {"TC1_RUN_ID": "cc12-5070c-1"}}
-SET_3060 = {"env": {"TC1_RUN_ID": "cc12-3060c-1"}, "card": "NVIDIA GeForce RTX 3060", "gib": 11.63}
+def refused(tiny, tmp_path, more, code, why):
+    rc, w, said = rehearse(tmp_path, tiny, **more)
+    assert rc == code and why in (w / "summary.txt").read_text(), said
+    assert (w / "logs" / "fetch.log").exists() == (why in ("the checkpoint", "stock not started"))      # nothing big was paid for before
+    assert not list((w / "events").iterdir())
 
 
 @pytest.mark.parametrize("more,code,why", [
-    ({**UPDATED, "card": "NVIDIA GeForce RTX 3060"}, 12, "the pins"),
-    ({**UPDATED, "gib": 11.0}, 12, "the pins"),                       # its limit would be another one
-    ({**UPDATED, "added_steps": ""}, 9, "was not staged"),
-    ({**SET, "added_steps": ""}, 9, "was not staged"),
-    ({**SET, "card": "NVIDIA GeForce RTX 3060"}, 12, "the pins"),
-    ({**SET_3060, "card": "NVIDIA GeForce RTX 5070"}, 12, "the pins"),
-    ({**SET_3060, "added_steps": ""}, 9, "was not staged"),
-    ({**UPDATED, "added_steps": '{"more": [], "spare": []}'}, 19, "not the registered ones"),
     ({"env": {"SEQ": "64"}}, 9, "settings already in the environment: SEQ"),
     ({"env": {"LAYER_MAJOR": "0"}}, 9, "settings already in the environment: LAYER_MAJOR"),
     ({"env": {"PYTORCH_CUDA_ALLOC_CONF": "x"}}, 9, "PYTORCH_CUDA_ALLOC_CONF"),
@@ -542,10 +478,7 @@ SET_3060 = {"env": {"TC1_RUN_ID": "cc12-3060c-1"}, "card": "NVIDIA GeForce RTX 3
     ({"fetch_fails": "fetch"}, 15, "the checkpoint"),
     ({"left": 500}, 29, "stock not started")])
 def test_a_box_that_cannot_give_a_reading_says_why(tiny, tmp_path, more, code, why):
-    rc, w, said = rehearse(tmp_path, tiny, **more)
-    assert rc == code and why in (w / "summary.txt").read_text(), said
-    assert (w / "logs" / "fetch.log").exists() == (why in ("the checkpoint", "stock not started"))      # nothing big was paid for before
-    assert not list((w / "events").iterdir())
+    refused(tiny, tmp_path, more, code, why)
 
 
 def test_a_required_arm_that_hangs_is_cut_and_the_box_is_not_read(tiny, tmp_path):

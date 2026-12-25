@@ -6,7 +6,7 @@ MAX_ALLOCATED. DOES_NOT_FIT says which of the three it was. VOID: the evidence d
 NOT_RUN: the box had no time for it. Time has its own verdict, WITHIN_8_H or OVER_8_H, unless the arm backed off or died.
 
 A run of Amendment 1 has the arm `long_auto` alone, and one more reading: what became of the step that ran out of memory before. A run of
-Amendment 2 has the arm `long_set` alone."""
+Amendment 2 or 3 has the arm `long_set` alone, and one of Amendment 4 reads beside it how much of the card stayed free."""
 import json
 import math
 import re
@@ -130,6 +130,13 @@ def named(ran_out, first, taken, want):
     return {**ran_out, "where": "in this step"} if there else {**ran_out, "of": None, "where": "in a step the evidence does not name"}
 
 
+def whose(event):
+    """Amendment 4: the error of this very failure, as its own record has it, and who raised it. Without one the cause stays unknown."""
+    e = event.get("error") or {}
+    return {"whose_error": {"OutOfMemoryError": "PyTorch", "AcceleratorError": "CUDA"}.get(e.get("type"), "unknown"), "code": e.get("code"),
+            "message": e.get("message")}
+
+
 def clock(w, name, steps):
     """What the card did during the timed steps: recorded, never judged. The samples are the ones card_clock_timed takes for its rule."""
     windows, why = card_clock_timed.step_windows([{"i": k, "t": s["epoch"]} for k, s in enumerate(steps)], [s["wall_s"] * 1e3 for s in steps[:-1]])
@@ -206,7 +213,56 @@ def losses_read(steps, by, plan, update):
             "to_be_all_in_chunks": first["all_in_chunks"] if what == "RAN_OUT" else None, "steps": rows, "counts_match_after_the_first_step": all(r["chunked"] == r["chunked_by_the_rule"] for r in rows if r["i"])}
 
 
-def arm(w, name, procs, plans, card, update=None):
+def room(w, name, events, card):
+    """Amendment 4: KEPT if no sample from the moment the package set its margin to the end of the last step, or to the death of a run that died,
+    found less than LEAST_FREE_MIB of the card free, NOT_KEPT if one did, UNREAD if that stretch was not watched as registered. It never changes
+    the verdict on the steps."""
+    try:
+        rows = lines(w / f"room_{name}.jsonl")
+        by = {k: [r for r in rows if r.get("kind") == k] for k in ("stream", "margin", "kept", "backward", "unread")}
+        need([len(by[k]) for k in ("stream", "margin", "kept", "backward")] == [1, 1, 1, 1], f"not one of each: { {k: len(v) for k, v in by.items()} }")
+        pairs = [r[x] for k in ("stream", "margin", "backward") for r in by[k] for x in ("before", "after")]
+        failed = len(by["unread"]) + pairs.count(None)
+        need(not failed, f"{failed} of {len(rows) + 2} looks at the card failed")            # three rows hold two looks, and one none
+        for k in ("stream", "margin", "backward"):
+            a, b = by[k][0]["before"], by[k][0]["after"]
+            for x in (a, b):
+                need(finite(*(x[n] for n in ("t", "free", "total", "reserved"))) and x["total"] == card and 0 <= x["free"] <= card
+                     and 0 <= x["reserved"] <= card - x["free"], f"a card that cannot be, around the {k}: {x}")
+            need(a["t"] <= b["t"], f"the {k} ended before it began")
+        kept, steps = by["kept"][0], [e for e in events if e["kind"] == "step"]
+        ready, died = (next((e["t"] for e in events if e["kind"] == k), None) for k in ("ready", "died"))
+        k = kept["kept"]
+        need(k is not None and k["margin"] == R.MARGIN_MIB << 20 and k["total"] == card and k["cap"] == card - k["outside"] - k["margin"],
+             f"the package kept {k}")
+        end = steps[-1]["t"] if died is None else died
+        need(by["stream"][0]["after"]["t"] < kept["t"] < ready <= by["backward"][0]["before"]["t"]
+             and by["backward"][0]["after"]["t"] <= (steps[0]["t"] if steps else died), "the stream, the margin and the first backward are not in this order")
+        all_ = [(r["t"], r["free"]) for r in rows if "kind" not in r]
+        need(all(finite(t, f) and 0 <= f <= card for t, f in all_) and [t for t, _ in all_] == sorted(t for t, _ in all_), "samples out of order")
+        mine = [(t, f) for t, f in all_ if kept["t"] <= t <= end]
+        at = [kept["t"], *(t for t, _ in mine), end]
+        gap = max(b - a for a, b in zip(at, at[1:]))
+        need(mine and gap <= R.LONGEST_GAP_S, f"{gap:.1f} s without a sample")
+        rate = len(mine) / (end - kept["t"])
+        need(rate >= R.LEAST_SAMPLES_A_S, f"only {rate:.2f} samples a second")
+    except Void as e:
+        return {"reading": "UNREAD", "why": str(e)}
+    except (OSError, ArithmeticError, ValueError, KeyError, TypeError, IndexError, AttributeError) as e:
+        return {"reading": "UNREAD", "why": f"unreadable evidence: {type(e).__name__}: {e}"[:300]}
+    t, least = min(mine, key=lambda x: x[1])
+    after = [f for x, f in all_ if x > end]
+
+    def outside(x):
+        return card - x["free"] - x["reserved"]
+    around = {k: {"free": [by[k][0][x]["free"] for x in ("before", "after")], "outside_pytorch": [outside(by[k][0][x]) for x in ("before", "after")]}
+              for k in ("stream", "margin", "backward")}
+    return {"reading": "KEPT" if least >= R.LEAST_FREE_MIB << 20 else "NOT_KEPT", "least_free": least,
+            "in_step": next((s["of"] for s in steps if s["began"] <= t <= s["t"]), None), "samples": len(mine), "samples_a_second": rate,
+            "longest_gap_s": gap, "least_free_afterwards": min(after, default=None), "package": k, "around": around}
+
+
+def arm(w, name, procs, plans, card, update=None, watched=False):
     env, plan = R.ARMS[name]["env"], plans[R.key(name)]
     need(len(procs) == 1, f"{len(procs)} processes")
     proc = procs[0]
@@ -255,6 +311,8 @@ def arm(w, name, procs, plans, card, update=None):
         out["the_step_that_ran_out"] = losses_read(steps, by, plan, update)
     if name == "long_set":
         out["allocated_by_step"] = [[x["of"], x["allocated"]] for x in asked]
+    if watched:
+        out["room"] = room(w, name, events, card)
     if memory or by["oom"]:
         first = by["oom"][0] if by["oom"] else died
         out["token_budget"]["settled"] = None if memory else steps[-1]["budget"]
@@ -263,6 +321,8 @@ def arm(w, name, procs, plans, card, update=None):
                           "message": next((e["message"] for e in by["allocator"]), died and died["message"])}
         if name == "long_set":
             out["ran_out"] = named(out["ran_out"], first, len(asked), want)
+        if watched:
+            out["ran_out"] = {**out["ran_out"], **whose(first), "every_error": [whose(e)["whose_error"] for e in by["oom"] + by["died"]]}
         return {"verdict": "DOES_NOT_FIT", "how": "ran out of memory and died" if memory else "backed off to a smaller token budget", **out}
     if R.ARMS[name]["timed"]:
         out["time"] = times(w, name, steps, events, plan)
@@ -283,7 +343,7 @@ def reduce(w):
     for name in R.arms_of(run_id):
         mine = [p for p in procs if p["name"] == name]
         try:
-            doc["arms"][name] = arm(w, name, mine, plans, doc["box"]["card_bytes"], update) if mine else {"verdict": "NOT_RUN"}
+            doc["arms"][name] = arm(w, name, mine, plans, doc["box"]["card_bytes"], update, R.watches_the_room(run_id)) if mine else {"verdict": "NOT_RUN"}
         except Void as e:
             doc["arms"][name] = {"verdict": "VOID", "why": str(e)}
         except (OSError, ArithmeticError, ValueError, KeyError, TypeError, IndexError, AttributeError, StopIteration) as e:

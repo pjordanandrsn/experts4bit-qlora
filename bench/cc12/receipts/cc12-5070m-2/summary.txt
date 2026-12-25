@@ -1,0 +1,4 @@
+[06:28:57] install
+[06:31:27] fetch
+[07:00:15] long_set {"name": "long_set", "rc": 0, "seconds": 719.8, "idle_mib": 20, "device_mib": 11414, "device_samples": 720, "host": {"Me, 2092s left
+[07:00:15] VERDICT READ long_set=FITS
