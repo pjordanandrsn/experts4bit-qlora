@@ -7,6 +7,7 @@
 * ``enable_fast_train``'s storage gate skips a positively non-NF4 / non-64 base and counts it, and ignores attributes a base
   does not carry.
 """
+import inspect
 import types
 
 import pytest
@@ -134,8 +135,17 @@ def test_router_search_skips_attention_and_refuses_an_ambiguous_block():
     assert lora.ROUTER_AMBIGUOUS == ["layer"]
 
 
-def test_recurrent_kernel_fallbacks_reads_the_wrappers_own_decision(monkeypatch):
-    """transformers' kernel wrappers decide at import and swallow the ImportError; the census reads their closure cell."""
+def _wrap(func):
+    class Func(nn.Module):
+        def forward(self, *args, **kwargs):
+            return func(*args, **kwargs)
+    return Func()
+
+
+@pytest.mark.parametrize("in_a_module", [False, True], ids=["function", "kernels"])
+def test_recurrent_kernel_fallbacks_reads_the_wrappers_own_decision(monkeypatch, in_a_module):
+    """transformers' kernel wrappers decide at import and swallow the ImportError; the census reads their closure cell, also through
+    the module that the ``kernels`` package puts around the function."""
     import sys
     from experts4bit_qlora.engines.fast import recurrent_kernel_fallbacks
 
@@ -144,7 +154,7 @@ def test_recurrent_kernel_fallbacks_reads_the_wrappers_own_decision(monkeypatch)
 
         def wrapped(x):
             return x if is_new_implementation else x
-        return wrapped
+        return _wrap(wrapped) if in_a_module else wrapped
 
     fake = types.ModuleType("transformers.models.fakehyb.modeling_fakehyb")
     fake.chunk_scan, fake.conv_fn, fake.plain = make(False), make(True), (lambda x: x)
@@ -154,3 +164,14 @@ def test_recurrent_kernel_fallbacks_reads_the_wrappers_own_decision(monkeypatch)
     Block.__module__ = fake.__name__
     monkeypatch.setitem(sys.modules, fake.__name__, fake)
     assert recurrent_kernel_fallbacks(nn.ModuleDict({"b": Block()})) == ["modeling_fakehyb.chunk_scan"]
+
+
+@pytest.mark.parametrize("family, name", [("granitemoehybrid", "mamba2_chunk_scan"), ("nemotron_h", "mamba2_chunk_scan"),
+                                          ("lfm2_moe", "causal_conv1d_fn"), ("qwen3_5_moe", "torch_chunk_gated_delta_rule")])
+def test_recurrent_kernel_fallbacks_on_transformers_own_files(family, name):
+    hub = pytest.importorskip("transformers.integrations.hub_kernels")
+    if "is_new_implementation" not in inspect.getsource(hub):
+        pytest.skip("this transformers does not say which implementation it took")
+    from experts4bit_qlora.engines.fast import recurrent_kernel_fallbacks
+    from test_chunked_lm_loss import _model
+    assert f"modeling_{family}.{name}" in recurrent_kernel_fallbacks(_model(family))

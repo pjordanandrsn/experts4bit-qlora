@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import os
 import sys
+import warnings
 
 import torch
 
@@ -139,7 +140,8 @@ def _rotate_half(x):
 
 
 def _semantics_match(orig) -> bool:
-    """The function's OWN output licenses the patch, not its name or signature. ERNIE-4.5's ``apply_rotary_pos_emb`` has the
+    """The function's OWN output licenses the patch, not its name or signature. Where the ``kernels`` package is installed
+    (transformers requires it since 5.25.0) the function is wrapped in an object that takes ``(*args, **kwargs)``. ERNIE-4.5's ``apply_rotary_pos_emb`` has the
     Hugging Face ``(q, k, cos, sin, unsqueeze_dim=1)`` signature but rotates INTERLEAVED pairs (GLM style) in fp32; only its fp32
     cos/sin kept the dtype gate from routing it here, so a bf16 rotary table would have trained it on the wrong rotation. A
     deterministic bf16 probe, compared exactly against the composite this kernel reproduces, admits only that composite."""
@@ -162,8 +164,10 @@ def _semantics_match(orig) -> bool:
     return all(a.dtype == b.dtype and a.shape == b.shape and torch.equal(a, b) for a, b in zip(got, ref))
 
 
-#: Modules whose ``apply_rotary_pos_emb`` had the signature but failed the semantics probe (kept on their own rotary).
+#: Modules whose ``apply_rotary_pos_emb`` failed the semantics probe (kept on their own rotary).
 ROPE_TRAIN_STATS_REFUSED = []
+
+_ARGS = ("q", "k", "cos", "sin")
 
 
 def fused_rope_requested() -> bool:
@@ -172,50 +176,60 @@ def fused_rope_requested() -> bool:
 
 def enable_fused_rope(model, verbose: bool = False) -> int:
     """Point the model's attention modules' ``apply_rotary_pos_emb`` at the fused kernel. Only the modules that define the
-    model's own attention classes are touched, only a function with the Hugging Face ``(q, k, cos, sin, unsqueeze_dim=1)``
-    contract is replaced, and any call outside the fused path's shapes, dtypes or arguments goes to the original. Returns the
-    number of modules patched (0 is legal: a model without that function keeps its own rotary)."""
+    model's own attention classes are touched, only a function that computes what the kernel does is replaced
+    (:func:`_semantics_match`), and any call outside the fused path's shapes, dtypes or arguments goes to the original
+    unchanged. A model whose function fails the probe keeps its own, with a warning. Returns the number of modules patched
+    (0 is legal: a model without that function keeps its own rotary)."""
     if triton is None:
         return 0
-    mods = {type(m).__module__ for m in model.modules() if type(m).__name__.endswith("Attention")}
-    n = 0
+    mods = _attention_modules(model)
+    n, refused = 0, []
     for name in sorted(mods):
         mod = sys.modules.get(name)
         orig = getattr(mod, "apply_rotary_pos_emb", None)
-        if orig is None or getattr(orig, "_e4b_fused_rope", False) or not callable(orig):
-            continue
-        try:
-            import inspect
-            params = list(inspect.signature(orig).parameters)
-        except (TypeError, ValueError):
-            continue
-        if params[:4] != ["q", "k", "cos", "sin"]:
+        if getattr(orig, "_e4b_fused_rope", False) or not callable(orig):
             continue
         if not _semantics_match(orig):
-            ROPE_TRAIN_STATS_REFUSED.append(name)
+            refused.append(name)
             continue
 
-        def fused(q, k, cos, sin, *args, _orig=orig, **kwargs):
-            unsq = kwargs.get("unsqueeze_dim", 1)
-            if args or set(kwargs) - {"unsqueeze_dim"} or unsq != 1 or not _eligible(q, k, cos, sin):
-                return _orig(q, k, cos, sin, *args, **kwargs)
-            return rope_qk(q, k, cos, sin)
+        def fused(*args, _orig=orig, **kwargs):
+            call = {**dict(zip(_ARGS, args)), **kwargs}
+            unsq = call.pop("unsqueeze_dim", 1)
+            given = len(args) + len(kwargs) - ("unsqueeze_dim" in kwargs)
+            if (given != 4 or unsq != 1 or not all(torch.is_tensor(call.get(a)) for a in _ARGS)
+                    or not _eligible(*(call[a] for a in _ARGS))):
+                return _orig(*args, **kwargs)
+            return rope_qk(*(call[a] for a in _ARGS))
 
         fused._e4b_fused_rope = True
         fused._e4b_orig = orig
         mod.apply_rotary_pos_emb = fused
         n += 1
     ROPE_TRAIN_STATS["patched_modules"] += n
+    ROPE_TRAIN_STATS_REFUSED.extend(refused)
+    if refused:
+        warnings.warn("[e4b.rope] the rotary embedding stays on the model's own path, not the fused kernel: it computes something else in "
+                      + ", ".join(refused), RuntimeWarning, stacklevel=2)
     if verbose:
-        refused = [m for m in ROPE_TRAIN_STATS_REFUSED if m in mods]
         print(f"[e4b.rope] fused rotary in {n} attention module(s)"
-              + (f"; refused on semantics (own rotary kept): {', '.join(sorted(set(refused)))}" if refused else ""))
+              + (f"; refused on semantics (own rotary kept): {', '.join(refused)}" if refused else ""))
     return n
+
+
+def _attention_modules(model) -> set:
+    return {type(m).__module__ for m in model.modules() if type(m).__name__.endswith("Attention")}
+
+
+def fused_rope_modules(model) -> int:
+    """How many of the modeling modules that define ``model``'s attention run the fused rotary now, whoever switched it on."""
+    return sum(bool(getattr(getattr(sys.modules.get(name), "apply_rotary_pos_emb", None), "_e4b_fused_rope", False))
+               for name in _attention_modules(model))
 
 
 def disable_fused_rope(model) -> int:
     n = 0
-    for name in {type(m).__module__ for m in model.modules() if type(m).__name__.endswith("Attention")}:
+    for name in _attention_modules(model):
         mod = sys.modules.get(name)
         f = getattr(mod, "apply_rotary_pos_emb", None)
         if getattr(f, "_e4b_fused_rope", False):
