@@ -159,7 +159,8 @@ def evidence(rule, name, budget=2048, peak=9.0e9, update=None):
     gate = rule.chunk_from(name)
     timed = rule.WARM + rule.ARMS[name]["timed"]
     steps = [[i, m] for i, m in enumerate(t["first"][:timed])] + [[x["step"], x["micro_batches"]] for x in t["worst"][rule.worst_by(name)]]
-    steps += [[None, m] for m in (update["spare"] if update else t["first"][:rule.ARMS[name]["spare"]])]
+    numbers = rule.spare_numbers(name, t["worst"][rule.worst_by(name)])
+    steps += [[n, m] for n, m in zip(numbers, update["spare"] if update else t["first"])]
     steps += [[x["step"], x["micro_batches"]] for x in (update["more"] if update else ())]
     mem = {"allocated": int(peak), "reserved": int(peak) + 10**9, "requested": int(peak) - 5}
     ev = [{"kind": "start", "t": 0.0, "name": name, "settings": rule.settings(name), "steps": rule.steps_wanted(name, TABLE, update), "fast": True,
@@ -684,11 +685,12 @@ def test_the_steps_that_ran_out_run_with_the_setting(with_the_setting, rule):
     v = with_the_setting()
     a = v["arms"]["long_set"]
     assert v["verdict"] == "READ" and list(v["arms"]) == ["long_set"] and a["verdict"] == "FITS", v
-    assert [x["step"] for x in a["worst"]] == [43, 78, 91, 114, 87, 89, 17, 33, 178, 150, 36] and a["steps_taken"] == 19
+    after = [43, 78, 91, 114, 87, 89, 17, 33, 178, 150, 151, 152, 153, 154, 155, 156, 36]
+    assert [x["step"] for x in a["worst"]] == after and [n for n, _ in a["allocated_by_step"]] == [0, 1, *after] and a["steps_taken"] == 19
     assert a["bound_gb_of_the_measured_steps"] == rule.BOUND_GB["long_set"] and {"time", "the_step_that_ran_out", "ran_out"}.isdisjoint(a)
 
 
-@pytest.mark.parametrize("at", [2, 4, 18])
+@pytest.mark.parametrize("at", [2, 4, 12, 17, 18])
 def test_running_out_with_the_setting_does_not_fit_and_names_the_step(with_the_setting, at):
     def change(ev, proc):
         s = steps_of(ev)
@@ -697,12 +699,12 @@ def test_running_out_with_the_setting_does_not_fit_and_names_the_step(with_the_s
         for x in s[at:]:
             x.update(budget=1024, began=x["began"] + 2 if x is s[at] else x["began"], wall_s=x["wall_s"] - 2 if x is s[at] else x["wall_s"])
     a = with_the_setting(change)["arms"]["long_set"]
-    assert (a["verdict"], a["ran_out"]["of"], a["ran_out"]["after_steps"]) == ("DOES_NOT_FIT", {2: 43, 4: 91, 18: 36}[at], at), a
+    assert (a["verdict"], a["ran_out"]["of"], a["ran_out"]["after_steps"]) == ("DOES_NOT_FIT", {2: 43, 4: 91, 12: 151, 17: 156, 18: 36}[at], at), a
 
 
 def test_over_the_bar_with_the_setting_does_not_fit(with_the_setting):
-    a = with_the_setting(lambda ev, proc: steps_of(ev)[4].update(allocated=11 * 10**9 + 1, reserved=11 * 10**9 + 2))["arms"]["long_set"]
-    assert (a["verdict"], a["how"]) == ("DOES_NOT_FIT", "held more than the bar")
+    a = with_the_setting(lambda ev, proc: steps_of(ev)[13].update(allocated=11 * 10**9 + 1, reserved=11 * 10**9 + 2))["arms"]["long_set"]
+    assert (a["verdict"], a["how"]) == ("DOES_NOT_FIT", "held more than the bar") and max(a["allocated_by_step"], key=lambda x: x[1])[0] == 152
 
 
 def test_the_self_checking_first_step_is_not_judged_by_its_losses(with_the_setting):
@@ -714,6 +716,9 @@ def test_the_self_checking_first_step_is_not_judged_by_its_losses(with_the_setti
     (_set("step", 4, losses={"chunked_calls": 0, "small_calls": 4, "stock_calls": 0}), "the losses"),
     (_set("step", 18, losses={"chunked_calls": 3, "small_calls": 0, "stock_calls": 1}), "the losses"),
     (_without_the_last, "18 steps, not 19"), (_set("step", 18, of=64), "not the registered one"), (_set("step", 4, of=43), "not the registered one"),
+    (_set("step", 12, of=None), "not the registered one"), (_set("step", 12, of=152), "not the registered one"),
+    (_set("step", 17, of=None), "not the registered one"), (_set("step", 17, of=36), "not the registered one"), (_drop("step", 17, "of"), "unreadable"),
+    (_set("step", 4, calls=["chunked_calls"] * 3 + ["small_calls"]), "its calls"), (_set("step", 12, calls=[]), "its calls"),
     (_set("step", 4, micro_batches=[[1, 9]] * 4), "not the registered one"), (_set("start", chunk=[512, 1 << 30]), "another recipe")])
 def test_a_run_with_the_setting_and_other_evidence_is_void(with_the_setting, change, why):
     v = with_the_setting(change)

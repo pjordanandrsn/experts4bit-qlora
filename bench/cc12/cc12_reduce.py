@@ -100,7 +100,7 @@ def check_steps(name, steps, plan, whole_run, update=None):
     want = [[i, plan["first"][i]] for i in range(timed)] + [[x["step"], x["micro_batches"]] for x in listed]
     spare = R.ARMS[name]["spare"]
     if update:
-        want += [[None, m] for m in update["spare"]] + [[x["step"], x["micro_batches"]] for x in update["more"]]
+        want += [[n, m] for n, m in zip(R.spare_numbers(name, listed), update["spare"], strict=True)] + [[x["step"], x["micro_batches"]] for x in update["more"]]
         spare = 0
     need([s["i"] for s in steps] == list(range(len(steps))), "the steps are not numbered in order")
     need([[s["of"], s["micro_batches"]] for s in steps[:len(want)]] == want[:len(steps)], "a step is not the registered one")
@@ -112,6 +112,7 @@ def check_steps(name, steps, plan, whole_run, update=None):
         chunked = s["losses"]["chunked_calls"] if update and gate else sum(r * w >= gate for r, w in s["micro_batches"])
         need(0 <= chunked <= accum and s["losses"] == {"chunked_calls": chunked, "small_calls": accum - chunked, "stock_calls": 0},
              f"step {s['i']}: the losses {s['losses']}")
+        need(name != "long_set" or s["calls"] == ["chunked_calls"] * accum, f"step {s['i']}: its calls {s['calls']} are not the losses it counted")
         # A pass brings every layer's experts once forward and once backward, less the one or two that are still there from the pass before.
         passes, n = 1 if env.get("LAYER_MAJOR") == "1" else accum, sum(s["copies"].values())
         need(passes * (2 * R.LAYERS - 2) <= n <= passes * 2 * R.LAYERS, f"step {s['i']}: {n} stagings of an expert layer in {passes} passes")
@@ -240,6 +241,8 @@ def arm(w, name, procs, plans, card, update=None):
            "steps_taken": len(steps), "token_budget": {"asked": budget, "settled": budget}}
     if update and name == "long_auto":
         out["the_step_that_ran_out"] = losses_read(steps, by, plan, update)
+    if name == "long_set":
+        out["allocated_by_step"] = [[x["of"], x["allocated"]] for x in asked]
     if memory or by["oom"]:
         first = by["oom"][0] if by["oom"] else died
         out["token_budget"]["settled"] = None if memory else steps[-1]["budget"]

@@ -42,7 +42,7 @@ DESKTOP = 800_000_000                   # bytes: what a desktop session is taken
 
 # What a reader types, plus DO_GEN=0: no sample texts before and after. "run" is the training run the time bar is worked out for:
 # a number of steps, or None for the first that cover all the rows (the last one also takes some of the next pass). "spare" steps show where a run settles after it ran out of memory.
-# "worst_of" is the arm whose worst steps it takes, where they are not its own.
+# "worst_of" is the arm whose worst steps it takes, where they are not its own; its spare steps go by their numbers in the run too.
 _LONG = {"OFFLOAD_EXPERTS": "1", "LAYER_MAJOR": "1", "SEQ": "1024", "TOKEN_BUDGET": "2048", "GRAD_ACCUM": "4", "N_TRAIN": "3000"}
 ARMS = {
     "default": {"rows": "alpaca", "timed": TIMED, "spare": 0, "run": 1000, "env": {"OFFLOAD_EXPERTS": "1", "LAYER_MAJOR": "1"}},
@@ -118,6 +118,12 @@ def chunk_from(arm):
 def worst_by(arm):
     """The name of its list of worst steps in the table: the size from which the losses of the arm they were picked for are chunked."""
     return str(chunk_from(ARMS[arm].get("worst_of", arm)))
+
+
+def spare_numbers(arm, listed):
+    """Which steps of the run its spare ones are. The stream is left where it is for them, so they follow the last of the worst steps."""
+    n = ARMS[arm]["spare"]
+    return [listed[-1]["step"] + 1 + i for i in range(n)] if "worst_of" in ARMS[arm] else [None] * n
 
 
 def key(arm, budget=None):

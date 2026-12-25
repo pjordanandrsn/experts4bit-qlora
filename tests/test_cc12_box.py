@@ -481,7 +481,10 @@ def test_amendment_2_runs_the_same_steps_with_every_loss_in_chunks(rehearsals):
     a, steps = _set(rehearsals, "")
     _, w = _updated(rehearsals, "")
     before = [e for e in map(json.loads, (w / "events" / "long_auto.jsonl").read_text().splitlines()) if e["kind"] == "step"]
-    assert a["verdict"] == "FITS" and [(s["of"], s["micro_batches"], s["budget"]) for s in steps] == [(s["of"], s["micro_batches"], 2048) for s in before]
+    last = max(k for k, s in enumerate(before) if s["of"] is None) - 6                               # of the worst steps: six follow it, then the added ones
+    numbers = [s["of"] if s["of"] is not None else before[last]["of"] + k - last for k, s in enumerate(before)]
+    assert a["verdict"] == "FITS" and [(s["of"], s["micro_batches"], s["budget"]) for s in steps] == [
+        (n, s["micro_batches"], 2048) for n, s in zip(numbers, before)]
     assert all(s["losses"]["small_calls"] == s["losses"]["stock_calls"] == 0 for s in steps) and {s["losses"]["chunked_calls"] for s in steps[1:]} == {4}
     assert {s["logits_limit"] for s in steps} == {None}               # the setting decides, not the rule
 

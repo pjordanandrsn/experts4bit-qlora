@@ -333,13 +333,15 @@ def arm(args):
             state["stream"], self.shapes, self.tokens, self.answers, self.of, self.last, self.done = self, [], 0, 0, 0, None, 0
             self.todo = list(table[R.key(name)]["worst"][R.worst_by(name)])
             if update():                                              # after the spare steps, for which the stream is left where it is
-                self.todo += [None] * cfg["spare"] + update()["more"]
+                self.todo += ["on" if "worst_of" in cfg else None] * cfg["spare"] + update()["more"]
 
         def next(self):
             if not self.out and self.done >= R.WARM + cfg["timed"]:   # the first micro-batch of a step after the timed ones
                 self.of = None
                 at = self.todo.pop(0) if self.todo else None
-                if at:
+                if at == "on":                                        # the step after the last one, by its number
+                    self.of = self.last + 1
+                elif at:
                     self.it, self.buf, self.of = iter(self.data), [], at["step"]
                     self.skip(at["before"])
             out = super().next()
