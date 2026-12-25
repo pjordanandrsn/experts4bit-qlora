@@ -1,0 +1,16 @@
+{
+ "environment": {
+  "CUBLAS_WORKSPACE_CONFIG": ":4096:8",
+  "E4B_SHA": "1d54d01557ac6562855a9404d1152dd0af84a9d8",
+  "E4B_TRAIN_DETERMINISTIC": "1",
+  "GNF4_SHA": "00b10cb020adf9c0d37888bf418616b7cbe6063e",
+  "KML_GATE": "/root/tc1/draws/gate-D.json",
+  "KML_GRADIENTS": "/root/kml-work/gate-D.pt",
+  "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"
+ },
+ "python": [
+  3,
+  11,
+  13
+ ]
+}

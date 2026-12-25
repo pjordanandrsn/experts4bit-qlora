@@ -1,0 +1,16 @@
+{
+ "card": "NVIDIA GeForce RTX 5090",
+ "card_mib": "32607",
+ "driver": "595.91.07",
+ "disk_free_gb": 236,
+ "memory_gib": 119.9,
+ "cpu": "AMD Ryzen 9 7950X 16-Core Processor",
+ "physical_cores": 16,
+ "single_thread_mops": 32.66,
+ "plan_sha256": "f498ed3ce74b70c2d77ab6b453225577eef2b698ac2b3751d123d25162b4c2f4",
+ "python": [
+  3,
+  11,
+  13
+ ]
+}

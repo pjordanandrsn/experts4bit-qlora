@@ -1,0 +1,360 @@
+{
+ "rules": "KBS-PREREG.md",
+ "packages": {
+  "experts4bit-qlora": "1d54d01557ac6562855a9404d1152dd0af84a9d8",
+  "grouped-nf4-gemm": "00b10cb020adf9c0d37888bf418616b7cbe6063e",
+  "torch": "2.14.1+cu130",
+  "triton": "3.7.1"
+ },
+ "gradients": {
+  "D": {
+   "verdict": "PASS",
+   "why": [],
+   "first_step": {
+    "base": {
+     "model": "Qwen/Qwen3-30B-A3B@ad44e777bcd18fa416d9da3bd8f70d33ebb85d39",
+     "quantization": "nf4",
+     "attention": "nf4"
+    },
+    "batch_sha256": "3cbb481724b61b92f1293106bdeb47b6f23b976acd5cf93c791e23155c6bee3a",
+    "objective": "cross entropy summed over the trained tokens of 4 micro-batches, over their number, 1654"
+   },
+   "expected": 576,
+   "same_bytes": 576,
+   "zero_signs": 0,
+   "worst": null,
+   "slices": {
+    "compared": 24576,
+    "not_exercised": 2904
+   },
+   "peak_allocated": [
+    21084182016,
+    21084182016
+   ],
+   "gradients_sha256": {
+    "gate-D": "1e09edbe985b7e1f883adbe843b778dca422c8ffbbb16a1b9843df98cadc42ec",
+    "gate-D-again": "1e09edbe985b7e1f883adbe843b778dca422c8ffbbb16a1b9843df98cadc42ec"
+   },
+   "byte_for_byte": true,
+   "made_in_the_backward": {
+    "gate-D": {
+     "tensors": 0,
+     "named": 0
+    },
+    "gate-D-again": {
+     "tensors": 0,
+     "named": 0
+    }
+   }
+  },
+  "F": {
+   "verdict": "PASS",
+   "why": [],
+   "first_step": {
+    "base": {
+     "model": "Qwen/Qwen3-30B-A3B@ad44e777bcd18fa416d9da3bd8f70d33ebb85d39",
+     "quantization": "nf4",
+     "attention": "nf4"
+    },
+    "batch_sha256": "3cbb481724b61b92f1293106bdeb47b6f23b976acd5cf93c791e23155c6bee3a",
+    "objective": "cross entropy summed over the trained tokens of 4 micro-batches, over their number, 1654"
+   },
+   "expected": 576,
+   "same_bytes": 576,
+   "zero_signs": 0,
+   "worst": null,
+   "slices": {
+    "compared": 24576,
+    "not_exercised": 2904
+   },
+   "peak_allocated": [
+    22444883456
+   ],
+   "gradients_sha256": {
+    "gate-D": "1e09edbe985b7e1f883adbe843b778dca422c8ffbbb16a1b9843df98cadc42ec",
+    "gate-F": "1e09edbe985b7e1f883adbe843b778dca422c8ffbbb16a1b9843df98cadc42ec"
+   },
+   "byte_for_byte": true,
+   "made_in_the_backward": {
+    "gate-F": {
+     "tensors": 896,
+     "named": 896
+    }
+   }
+  }
+ },
+ "void": {},
+ "did_not_fit": {},
+ "host": {
+  "card": "NVIDIA GeForce RTX 5090",
+  "driver": "595.91.07",
+  "cpu": "AMD EPYC 7K62 48-Core Processor",
+  "physical_cores": 48,
+  "memory_gib": 241.7,
+  "single_thread_mops": 18.22,
+  "python": [
+   3,
+   11,
+   13
+  ]
+ },
+ "repeated": {},
+ "not_said": "It is no claim that this recipe runs on a card with 24 GB, and none about any other trainer.",
+ "draws": {
+  "D-1": {
+   "ms_a_step": 2247.0783594762906,
+   "peaks_allocated_bytes": {
+    "the 60 steps": 23002127360,
+    "the longest text, first in its step": 22458917888,
+    "the longest text, later in its step": 23770686464
+   },
+   "peak_reserved_gb": 23.671,
+   "whole_card_estimate_gb": 24.358,
+   "held_out": 0.75917,
+   "clock_mhz": 2895.0,
+   "host_load_median": 6.83,
+   "steps_over_1.1_medians": [
+    [
+     17,
+     2760.3
+    ],
+    [
+     27,
+     2518.5
+    ],
+    [
+     58,
+     3529.0
+    ],
+    [
+     59,
+     3594.6
+    ],
+    [
+     60,
+     3553.9
+    ]
+   ],
+   "median_of_each_half_ms": [
+    2244.65,
+    2277.29
+   ],
+   "launches_left_to_triton_from_step_11": {
+    "experts4bit-qlora": 580,
+    "grouped-nf4-gemm": 0
+   },
+   "uploads": {
+    "built": 22800,
+    "found": 23280,
+    "backward": 23040
+   }
+  },
+  "F-1": {
+   "ms_a_step": 1760.9677490545437,
+   "peaks_allocated_bytes": {
+    "the 60 steps": 23791749120,
+    "the longest text, first in its step": 23710615040,
+    "the longest text, later in its step": 23770589696
+   },
+   "peak_reserved_gb": 25.285,
+   "whole_card_estimate_gb": 25.972,
+   "held_out": 0.75643,
+   "clock_mhz": 2902.0,
+   "host_load_median": 6.29,
+   "steps_over_1.1_medians": [
+    [
+     18,
+     2155.7
+    ],
+    [
+     32,
+     2043.6
+    ],
+    [
+     40,
+     2093.9
+    ],
+    [
+     54,
+     1958.8
+    ],
+    [
+     58,
+     2927.8
+    ],
+    [
+     59,
+     2663.4
+    ],
+    [
+     60,
+     2571.4
+    ]
+   ],
+   "median_of_each_half_ms": [
+    1743.8,
+    1797.23
+   ],
+   "launches_left_to_triton_from_step_11": {
+    "experts4bit-qlora": 580,
+    "grouped-nf4-gemm": 0
+   },
+   "uploads": {
+    "built": 14500,
+    "found": 14500,
+    "backward": 23040
+   }
+  },
+  "F-2": {
+   "ms_a_step": 1822.464661905542,
+   "peaks_allocated_bytes": {
+    "the 60 steps": 23791810560,
+    "the longest text, first in its step": 23710663168,
+    "the longest text, later in its step": 23770589696
+   },
+   "peak_reserved_gb": 25.285,
+   "whole_card_estimate_gb": 25.972,
+   "held_out": 0.75774,
+   "clock_mhz": 2902.0,
+   "host_load_median": 9.63,
+   "steps_over_1.1_medians": [
+    [
+     18,
+     2039.6
+    ],
+    [
+     32,
+     2086.9
+    ],
+    [
+     35,
+     2133.9
+    ],
+    [
+     36,
+     2024.9
+    ],
+    [
+     58,
+     2793.2
+    ],
+    [
+     59,
+     2695.6
+    ],
+    [
+     60,
+     2590.7
+    ]
+   ],
+   "median_of_each_half_ms": [
+    1826.06,
+    1819.44
+   ],
+   "launches_left_to_triton_from_step_11": {
+    "experts4bit-qlora": 580,
+    "grouped-nf4-gemm": 0
+   },
+   "uploads": {
+    "built": 14500,
+    "found": 14500,
+    "backward": 23040
+   }
+  },
+  "D-2": {
+   "ms_a_step": 2218.5087975813076,
+   "peaks_allocated_bytes": {
+    "the 60 steps": 23002127360,
+    "the longest text, first in its step": 22458917888,
+    "the longest text, later in its step": 23770686464
+   },
+   "peak_reserved_gb": 23.733,
+   "whole_card_estimate_gb": 24.421,
+   "held_out": 0.75788,
+   "clock_mhz": 2902,
+   "host_load_median": 12.32,
+   "steps_over_1.1_medians": [
+    [
+     58,
+     3460.5
+    ],
+    [
+     59,
+     3505.1
+    ],
+    [
+     60,
+     3476.9
+    ]
+   ],
+   "median_of_each_half_ms": [
+    2226.33,
+    2208.5
+   ],
+   "launches_left_to_triton_from_step_11": {
+    "experts4bit-qlora": 580,
+    "grouped-nf4-gemm": 0
+   },
+   "uploads": {
+    "built": 22800,
+    "found": 23280,
+    "backward": 23040
+   }
+  }
+ },
+ "F_over_D": [
+  0.7836699337289506,
+  0.7937618958168701,
+  0.8110374318812317,
+  0.8214818277450393
+ ],
+ "held_out_means": {
+  "D": 0.758525,
+  "F": 0.757085
+ },
+ "held_out_F_minus_D": -0.00144,
+ "spread_ms": {
+  "D": 28.569561894983053,
+  "F": 61.49691285099834
+ },
+ "by_length": {
+  "short": {
+   "positions": 360,
+   "micro_batches": 95,
+   "layers_kept": 46.1,
+   "ms_saved_a_micro_batch": [
+    156.34,
+    147.96,
+    150.31,
+    141.93
+   ],
+   "ms_saved_a_kept_pass": [
+    3.393,
+    3.211,
+    3.262,
+    3.08
+   ]
+  },
+  "long": {
+   "positions": 758,
+   "micro_batches": 93,
+   "layers_kept": 23.5,
+   "ms_saved_a_micro_batch": [
+    94.81,
+    84.02,
+    81.21,
+    70.41
+   ],
+   "ms_saved_a_kept_pass": [
+    4.026,
+    3.568,
+    3.448,
+    2.99
+   ]
+  },
+  "share_of_passes_kept": 0.7278
+ },
+ "beside_it": "A GAIN OVER D",
+ "established": [],
+ "verdict": "THE REGISTERED REQUIREMENT IS MET ON THIS CONFIGURATION"
+}
