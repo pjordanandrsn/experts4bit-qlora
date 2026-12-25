@@ -21,7 +21,7 @@ try:
 except ImportError:                                   # pragma: no cover
     triton = tl = None
 
-from .triton_prebind import prebind
+from .triton_prebind import FP_FUSION, prebind
 
 
 def _jit(f):
@@ -88,7 +88,7 @@ def _launch(x, cos, sin, bwd):
         x = x.contiguous()
     y = torch.empty_like(x)                       # same strides as x (empty_like preserves a dense non-contiguous layout)
     _rope_launch[(B * H * L,)](x, cos, sin, y, x.stride(0), x.stride(1), x.stride(2), cos.stride(0), cos.stride(1),
-                               y.stride(0), y.stride(1), y.stride(2), H, L, D=D, HALF=D // 2, BWD=bwd, num_warps=1)
+                               y.stride(0), y.stride(1), y.stride(2), H, L, D=D, HALF=D // 2, BWD=bwd, num_warps=1, **FP_FUSION)
     return y
 
 

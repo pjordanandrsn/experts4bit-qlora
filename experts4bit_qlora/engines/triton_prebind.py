@@ -36,9 +36,12 @@ try:
     from triton.runtime.jit import JITFunction
 except ImportError:                                   # pragma: no cover - Triton is Linux-only
     triton = knobs = driver = JITFunction = None
+#: Every launch of a kernel that computes passes this: Triton fuses a multiply and an add by default up to 3.9 and says 3.10 will not, which
+#: could change last bits. It is that default, said out loud; ``TRITON_DEFAULT_FP_FUSION`` no longer reaches these kernels.
+FP_FUSION = {"enable_fp_fusion": True}
 _COMPILATION = getattr(knobs, "compilation", None)   # since 3.6 some of its knobs are in every launch's options
 
-__all__ = ["prebind", "prebind_requested", "SUPPORTED_TRITON", "PREBIND_STATS"]
+__all__ = ["prebind", "prebind_requested", "FP_FUSION", "SUPPORTED_TRITON", "PREBIND_STATS"]
 
 #: Triton releases whose launch protocol (``JITFunction.run`` -> ``CompiledKernel.run``) this module was read against. In 3.8 both are
 #: the text of 3.7; 3.9 adds one compile knob to every launch's options, which :meth:`Prebound.launch`'s key carries. Since 3.8 a freed
@@ -142,8 +145,8 @@ class Prebound:
             return self._triton(grid, args, kwargs)
         if hit is None:
             kernel = self._triton(grid, args, kwargs)
-            # Kept only for plain arguments (a tensor passed by keyword would sit in the key, by identity) and a launchable kernel: under
-            # since 3.7 not a FutureKernel (a later launch of the key, once Triton's cache holds the CompiledKernel, keeps that).
+            # Kept only for plain arguments (a tensor passed by keyword would sit in the key, by identity) and a launchable kernel: from
+            # 3.7 on not a FutureKernel (a later launch of the key, once Triton's cache holds the CompiledKernel, keeps that).
             if (len(full) == len(self.names) and all(isinstance(a, (torch.Tensor,) + _PLAIN) for a in args)
                     and all(type(v) in _PLAIN for v in kwargs.values()) and not (self.v37 and hasattr(kernel, "result"))
                     and all(hasattr(kernel, a) for a in ("run", "function", "packed_metadata"))):
