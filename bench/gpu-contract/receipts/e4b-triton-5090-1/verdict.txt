@@ -1,0 +1,8 @@
+the commit: PASSED. 1d54d01557ac6562855a9404d1152dd0af84a9d8
+Triton 3.8.0 with torch 2.14.1 on an RTX 5090: PASSED. 2.14.1+cu130|3.8.0|(12, 0)|170|NVIDIA GeForce RTX 5090
+  the shortcut, Triton 3.8.0: PASSED. 43 passed, 0 failed, 0 skipped, rc 0
+  no crash in its log, Triton 3.8.0: PASSED. 8 lines
+Triton 3.9.0 with torch 2.15.0 on an RTX 5090: PASSED. 2.15.0+cu132|3.9.0|(12, 0)|170|NVIDIA GeForce RTX 5090
+  the shortcut, Triton 3.9.0: PASSED. 43 passed, 0 failed, 0 skipped, rc 0
+  no crash in its log, Triton 3.9.0: PASSED. 14 lines
+ALL PASSED

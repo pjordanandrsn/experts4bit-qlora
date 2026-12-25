@@ -56,8 +56,8 @@ _ASKED = set()
 
 
 def compact_from_now():
-    """The kernel's compact adapter form in every layer of this process, for a model with kept layers: same values, less held. A value that is set
-    already stays as it is. Returns the call that takes it back; the last of several models to do so clears it, unless it was changed meanwhile."""
+    """The kernel's compact adapter form in every layer of this process, for a model with kept layers. A value that is set already stays as it is.
+    Returns the call that takes it back, once; the last of several models to do so clears it, unless it was changed meanwhile."""
     if not _ASKED and COMPACT in os.environ:
         return lambda: None
     os.environ.setdefault(COMPACT, "1")
@@ -65,7 +65,7 @@ def compact_from_now():
     _ASKED.add(one)
 
     def back():
-        if one in _ASKED:
+        if one in _ASKED:                                                     # a second call, or one long after, must not take what others have set since
             _ASKED.remove(one)
             if not _ASKED and os.environ.get(COMPACT) == "1":
                 del os.environ[COMPACT]
