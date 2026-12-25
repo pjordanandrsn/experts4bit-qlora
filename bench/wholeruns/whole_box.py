@@ -6,12 +6,13 @@
 
 It starts from a clean machine: every environment, download and cache lies in FOLDER, and each side gets an empty home of its own. Everything is
 written to FOLDER/receipts as soon as it is known. Exit codes: 0 done, 10 the machine is refused before anything of ours has run on it, 11 an
-environment could not be installed or has another build of torch, 12 the box's hours ran out, 16 the untrained model, the first trained one or
-e4b's documented start could not be read, 1 stopped at something else. From the first test of our own code on the card on, receipts/begun.json
+environment could not be installed or has another build of torch, 12 the box's hours ran out, 16 the untrained model, what this side
+trains or e4b's documented start could not be read, 1 stopped at something else. From the first test of our own code on the card on, receipts/begun.json
 is there. Standard library only."""
 
 import argparse
 import json
+import math
 import os
 import re
 import secrets
@@ -43,9 +44,11 @@ class Refusal(Exception):
 
 
 class Stop(Exception):
-    def __init__(self, why, code=STOPPED):
+    """``whose``: the side whose program stopped, or "kit". ``limit``: it was our own time limit that stopped it. Neither says whose fault it was."""
+
+    def __init__(self, why, code=STOPPED, whose="kit", limit=False):
         super().__init__(why)
-        self.code = code
+        self.code, self.said = code, {"why": why, "whose": whose, "limit": limit or code == OUT_OF_TIME}
 
 
 # ---- the machine -------------------------------------------------------------------------------------------------------------
@@ -117,14 +120,14 @@ class Box:
         if not (self.receipts / "begun.json").is_file():
             self.write("begun", {"at": time.time()})
 
-    def step(self, name, argv, env, what, cwd=None, code=STOPPED, began=None):
+    def step(self, name, argv, env, what, cwd=None, code=STOPPED, began=None, whose="kit"):
         """One command that no race times, with its limit by ``LIMIT_S``. Raises Stop if it fails. ``began``: the lines of one command share one limit."""
         now = time.monotonic() if began is None else began
         got = C.watched(argv, env=env, cwd=cwd or self.work, log=self.receipts / f"{name}.txt", deadline=min(now + W.LIMIT_S[what], self.until))
         if got["at_limit"] and self.until <= now + W.LIMIT_S[what]:
             raise Stop(f"{name}: the box's hours ran out", OUT_OF_TIME)
         if got["rc"] or got["at_limit"]:
-            raise Stop(f"{name}: {'time limit' if got['at_limit'] else 'exit code ' + str(got['rc'])}", code)
+            raise Stop(f"{name}: {'time limit' if got['at_limit'] else 'exit code ' + str(got['rc'])}", code, whose, got["at_limit"])
         return got
 
     def install(self, side, folder):
@@ -132,7 +135,7 @@ class Box:
         env, venv = C.fresh(folder), Path(folder) / "env"
         began = time.monotonic()
         for line in W.install(side, venv, self.versions[side]):
-            self.step(f"install-{Path(folder).name}", line, env, f"install {side}", cwd=folder, code=NOT_INSTALLED, began=began)
+            self.step(f"install-{Path(folder).name}", line, env, f"install {side}", cwd=folder, code=NOT_INSTALLED, began=began, whose=side)
         ended = time.monotonic()
         time.sleep(2 * self.net.every)
         got, busy = self.net.between(began, ended)
@@ -160,23 +163,36 @@ class Box:
         self.tool()
         self.get_rows()
 
+    def alone(self):
+        """Axolotl's package that is built on the machine, by itself."""
+        env, began = C.fresh(self.work / "deepspeed"), time.monotonic()
+        for line in W.DEEPSPEED:
+            self.step("deepspeed", line.format(env=self.work / "deepspeed/env"), env, "deepspeed", code=NOT_INSTALLED, began=began, whose="axolotl")
+
     def environments(self, side):
-        """All that a development box installs, before it fetches anything else. A library that cannot be installed, or has torch in another build than
-        the others, ends the box here. Whose fault it is stays open until somebody has read the log."""
+        """All that a development box installs, before it fetches anything else. The box ends here if its own side cannot be installed, or if the
+        environments hold different builds of torch. Another side that cannot be installed is written down and not judged by it: its own box shows
+        that. (environments, the build of torch, {side: what stopped it})."""
         self.kit_env = self.install("e4b", self.work / "e4b")
-        envs = {"e4b": self.kit_env}
+        envs, failed = {"e4b": self.kit_env}, {}
+        if side == "e4b":                                  # at once, while the index can be asked again, and not on the card after the gradients
+            self.step("proof", [f"{self.kit_env['env']}/bin/python", f"{self.kit}/bench/wholeruns/whole_proof.py", str(self.receipts / "proof.json")], self.kit_env["vars"], "proof", code=NOT_INSTALLED)
         self.tool()
-        if side == W.FIRST:
-            alone, began = C.fresh(self.work / "deepspeed"), time.monotonic()
-            for line in W.DEEPSPEED:
-                self.step("deepspeed", line.format(env=self.work / "deepspeed/env"), alone, "deepspeed", code=NOT_INSTALLED, began=began)
         for s in W.installs(side)[1:]:
-            envs[s] = self.install(s, self.work / s)
+            try:
+                if side == W.FIRST and s == "axolotl":
+                    self.alone()
+                envs[s] = self.install(s, self.work / s)
+            except Stop as e:
+                if s == side or e.code == OUT_OF_TIME:
+                    raise
+                failed[s] = e.said
+                print(f"{s} could not be installed here: {e}", flush=True)
         builds = {s: build(e["env"]) for s, e in envs.items()}
         self.write("torch", builds)
         if None in builds.values() or len({json.dumps(b) for b in builds.values()}) > 1:
             raise Stop(f"torch is not the same build in every environment: {json.dumps(builds)}", NOT_INSTALLED)
-        return envs, builds["e4b"]
+        return envs, builds["e4b"], failed
 
     def get_rows(self):
         py, vars = f"{self.kit_env['env']}/bin/python", self.kit_env["vars"]
@@ -189,13 +205,15 @@ class Box:
         return self.data / f"rows-{n}.jsonl"
 
     # ---- scores -----------------------------------------------------------------------------------------------------------
-    def score(self, name, what, part, run=None, side=None, code=STOPPED):
-        """One process of whole_score.py, in the kit's environment or in the side's own."""
+    def score(self, name, what, part, run=None, side=None, code=STOPPED, whose="e4b"):
+        """One process of whole_score.py, in the kit's environment, which is e4b's, or in the side's own. A loss that is no number is no score."""
         where, out = side or self.kit_env, self.receipts / f"score-{name}.json"
         argv = [f"{where['env']}/bin/python", f"{self.kit}/bench/wholeruns/whole_score.py", what, "--part", part, "--items", str(self.data / "items.json"), "--tokenizer", str(self.data), "--out", str(out)]
-        self.step(f"score-{name}", argv + (["--run", str(run)] if run else []), C.inside(where["env"], {**where["vars"], **({} if side else self.hub)}), "untrained held" if (what, part) == ("untrained", "held") else part, code=code)
+        self.step(f"score-{name}", argv + (["--run", str(run)] if run else []), C.inside(where["env"], {**where["vars"], **({} if side else self.hub)}), "untrained held" if (what, part) == ("untrained", "held") else part, code=code, whose=whose)
         got = json.loads(out.read_text(encoding="utf-8"))
         self.released(name, got)
+        if not math.isfinite(got["loss"]["loss"]):
+            raise Stop(f"score-{name}: its loss is {got['loss']['loss']}", code, whose)
         return got
 
     @staticmethod
@@ -217,14 +235,17 @@ class Box:
         return sorted(f"{d.parent.parent.name.removeprefix('models--').replace('--', '/')}@{d.name}" for d in found)
 
     def scored(self, run, base, part, side):
-        """The score of a finished run: by the common program where its base is that program's, otherwise by its own library."""
-        what = "common" if (run.get("facts") or {}).get("common") and run["facts"].get("base", {}).get("digest") == base["base"]["digest"] else "own"
-        path = self.receipts / f"run-{run['name']}.json"
+        """The score of a finished run (``whole_sides.scorer`` says by whom), or why there is none and in whose program that was."""
+        what, path, none = W.scorer(run, base["base"]["digest"]), self.receipts / f"run-{run['name']}.json", {"how": None, "loss": None, "right": None, "parsed": None}
+        if what is None:
+            facts, late = run.get("facts") or {}, run.get("after_the_clock")
+            why = f"its base weights are {'not known: ' + (late or facts.get('no_common_form') or 'it left no digest') if not facts.get('base') else 'not those of the common program'}"
+            return {**none, "why": why, "whose": "e4b", "limit": late == C.LATE}
         try:
-            got = self.score(("few-" if part == "few" else "") + run["name"], what, part, run=path, side=None if what == "common" else side)
-            return {"how": what, "loss": got["loss"]["loss"], "right": got["right"], "why": None}
+            got = self.score(("few-" if part == "few" else "") + run["name"], what, part, run=path, side=None if what == "common" else side, whose="e4b" if what == "common" else run["side"])
+            return {"how": what, "loss": got["loss"]["loss"], "right": got["right"], "parsed": got["parsed"], "why": None, "whose": None, "limit": False}
         except Stop as e:
-            return {"how": what, "loss": None, "right": None, "why": str(e)}
+            return {**none, "how": what, **e.said, **({"whose": run["side"]} if W.diverged(run) else {})}                   # lost in its own training, whoever was to score it
 
     def finish(self, run, name, folder, env):
         """A run's receipt, with what its own script said of it. Axolotl's command says nothing of its rows, so its prepared data is counted."""
@@ -233,19 +254,20 @@ class Box:
             got = C.watched(W.count_rows(env, folder), env=C.inside(env, C.fresh(Path(folder).parent / "count")), cwd=folder, log=Path(folder) / "rows.txt", deadline=time.monotonic() + W.LIMIT_S["after"])
             said = re.findall(r'\{"rows": (\d+)\}', (Path(folder) / "rows.txt").read_text(encoding="utf-8")) if not got["rc"] and not got["at_limit"] else []
             n = int(said[-1]) if said else None
-            facts.write_text(json.dumps({"rows": n, "updates": run["updates"], "packed": n and run["updates"] < n, "packing_setting": run["settings"]["packing"]}), encoding="utf-8")
+            facts.write_text(json.dumps({"rows": n, "limit": got["at_limit"], "updates": run["updates"], "packed": n and run["updates"] < n, "packing_setting": run["settings"]["packing"]}), encoding="utf-8")
         run = {**run, "name": name, "folder": str(folder), "facts": json.loads(facts.read_text(encoding="utf-8")) if facts.is_file() else None}
         self.write(f"run-{name}", run)
-        return run
+        return {**run, "card": run["card"] and {k: v for k, v in run["card"].items() if k != "each"}}
 
 
 # ---- a development box ---------------------------------------------------------------------------------------------------------
 def dev(box, side):
     """The installs, the trials, the trainings and their scores (the plan's points 1 to 3). Returns what ``whole_read.py decide`` reads. A stop here is never
     called a side's fault: the box goes on as the plan says and leaves the stop in its receipt, and nothing is decided until somebody has named its cause."""
-    envs, torch = box.environments(side)
+    envs, torch, failed = box.environments(side)
     own = envs[side]
-    doc = {"side": side, "versions": box.versions, "torch": torch, "install_s": own["seconds"], "install_bytes": own["bytes"], "trials": [], "runs": [], "gradients": {}, "notes": [], "model_bytes": box.models, "done": False}
+    doc = {"side": side, "versions": box.versions, "torch": torch, "install_s": own["seconds"], "install_bytes": own["bytes"], "trials": [], "runs": [], "gradients": {}, "few": {}, "notes": [f"{s} could not be installed here: {e['why']}" for s, e in failed.items()],
+           "not_installed_here": failed, "model_bytes": box.models, "done": False}
     box.write(f"dev-{side}", doc)
     box.get_rows()
     gone = {}                                              # the models that did not come. None is asked for twice: the download has tried again by itself
@@ -254,18 +276,18 @@ def dev(box, side):
         return box.hub["HF_HOME"] if where is box.kit_env else str(Path(where["vars"]["HOME"]) / ".cache/huggingface")
 
     def bring(who, where, settings):
-        """A model's files, once for each environment, before anything is timed with them. Returns why they did not come, or None."""
+        """A model's files, once for each environment, before anything is timed with them. Returns what stopped them, or None."""
         model = f"{W.model_of(who, settings)} for {who}"
         if model not in box.models and model not in gone:
             began = time.monotonic()
             box.begin()
             try:
                 box.step(f"load-{who}-{len(box.models) + 1}", W.fetch(who, settings, env=where["env"], kit=box.kit, rows=box.rows(W.TRIAL), out=box.work / "load"), C.inside(where["env"], {**where["vars"], "HF_HOME": home(where)}),
-                         "fetch 61 GB" if W.model_of(who, settings) == W.MODEL["e4b"] else "fetch 18 GB")
+                         "fetch 61 GB" if W.model_of(who, settings) == W.MODEL["e4b"] else "fetch 18 GB", whose=who)
             except Stop as e:
                 if e.code == OUT_OF_TIME:
                     raise
-                gone[model] = str(e)
+                gone[model] = e.said
             else:
                 time.sleep(2 * box.net.every)
                 box.models[model] = box.net.between(began, time.monotonic())[0]
@@ -275,63 +297,69 @@ def dev(box, side):
         """One training with an empty home of its own, on files that are already here."""
         missing = bring(who, where, settings)
         if missing:
-            return {"name": name, "stop": "fetch", "why": missing, "predicted_s": None, "seconds": None, "updates": None}
+            return {"name": name, "stop": "fetch", **missing}
         folder, now = box.work / "runs" / name, time.monotonic()
         run = C.train(who, settings, env_folder=where["env"], env={**C.fresh(folder), "HF_HOME": home(where)}, kit=box.kit, rows=box.rows(n), examples=n, seed=SEED, out=folder / "run",
                       deadline=min(now + W.LIMIT_S[what], box.until))
         run = box.finish(C.relative(run), name, folder / "run", where["env"])
         if run["stop"] == "limit" and box.until <= now + W.LIMIT_S[what]:
             raise Stop(f"{name}: the box's hours ran out", OUT_OF_TIME)
-        ran = run["stop"] is None and run["updates"] >= 4
+        short, lost = run["updates"] < 4, W.diverged(run)
+        ran = run["stop"] is None and not short and not lost
         run["predicted_s"] = W.predicted(box.models[f"{W.model_of(who, settings)} for {who}"], where["seconds"], where["bytes"], run, W.EXAMPLES if n == W.TRIAL else n) if ran else None
-        return {**run, "stop": run["stop"] or (None if ran else "fewer than four updates")}
+        return {**run, "stop": run["stop"] or ("fewer than four updates" if short else "a loss that is no number" if lost else None), "whose": who, "limit": run["stop"] == "limit"}
 
     def gradients(settings):
         """e4b's fast path on these settings against its plain loop: "hold", "differ", or None where the comparison itself came to nothing."""
         out = box.work / f"check-{len(doc['gradients']) + 1}"
-        argv, failed, said = [f"{own['env']}/bin/python", f"{box.kit}/bench/wholeruns/whole_train.py", "e4b", "--check", "--rows", str(box.rows(W.EXAMPLES)), "--settings", json.dumps(settings), "--out", str(out)], None, {}
+        argv, failed, said = [f"{own['env']}/bin/python", f"{box.kit}/bench/wholeruns/whole_train.py", "e4b", "--check", "--proof", str(box.receipts / "proof.json"), "--rows", str(box.rows(W.EXAMPLES)),
+                              "--settings", json.dumps(settings), "--out", str(out)], None, {}
         try:
-            box.step(out.name, argv, C.inside(own["env"], {**own["vars"], "CUBLAS_WORKSPACE_CONFIG": ":4096:8"}), "check")
+            box.step(out.name, argv, C.inside(own["env"], {**own["vars"], "CUBLAS_WORKSPACE_CONFIG": ":4096:8"}), "check", whose="e4b")
         except Stop as e:
             if e.code == OUT_OF_TIME:
                 raise
-            failed = str(e)
+            failed = e.said
         if (out / "gradients.json").is_file():
             said = json.loads((out / "gradients.json").read_text(encoding="utf-8"))
             box.write(out.name, said)
             box.released(out.name, said)
         if failed is None and said.get("holds"):
-            return {"answer": "hold", "why": None, "settings": settings}
+            return {"answer": "hold", "why": None, "limit": False, "settings": settings}
         compared = (said.get("against_plain") or {}).get("verdict") in ("PASS", "DIFFER")
-        return {"answer": "differ" if compared else None, "why": f"{failed or out.name}: {'; '.join(said.get('wrong') or ['it left no answer'])}", "settings": settings}
+        return {"answer": "differ" if compared else None, "why": f"{failed['why'] if failed else out.name}: {'; '.join(said.get('wrong') or ['it left no answer'])}", "limit": bool(failed and failed["limit"]), "settings": settings}
 
     # ---- first what everything else rests on, so that a fault in it is met before the box has trained anything
     bring(side, own, W.START[side])
     if missing := bring("e4b", box.kit_env, W.START["e4b"]):
-        raise Stop(f"the untrained model's files: {missing}", NOT_READ)
+        raise Stop(f"the untrained model's files: {missing['why']}", NOT_READ, "e4b", missing["limit"])
     base = box.score("untrained", "untrained", "development", code=NOT_READ)
     doc["base"] = {"digest": base["base"]["digest"], "loss": base["loss"]["loss"], "right": base["right"]}
     if side == "e4b":
         doc["gradients"]["start"] = gradients(W.START["e4b"])
         box.write(f"dev-{side}", doc)
         if doc["gradients"]["start"]["answer"] != "hold":
-            raise Stop(f"e4b's documented start: {doc['gradients']['start']['why']}", NOT_READ)
-    # ---- the trials
+            raise Stop(f"e4b's documented start: {doc['gradients']['start']['why']}", NOT_READ, "e4b", doc["gradients"]["start"]["limit"])
+    # ---- the trials. Each form that this side can deliver is scored once, on eight items, before more is paid for
+    unread = {}                                            # the forms that gave no score. No further trial is run for one
     while True:
         kept, settings, notes = W.replay(side, doc["trials"])
         if settings is None:
             break
-        run = go(f"trial-{len(doc['trials']) + 1}", side, own, settings, W.TRIAL, "trial")
-        doc["trials"].append({"name": run["name"], "settings": settings, **{k: run.get(k) for k in ("predicted_s", "seconds", "stop", "why", "updates", "facts")}})
+        name, form = f"trial-{len(doc['trials']) + 1}", W.form(settings)
+        run = {"name": name, **unread[form]} if form in unread else go(name, side, own, settings, W.TRIAL, "trial")
+        if run["stop"] is None and form not in doc["few"]:
+            got = doc["few"][form] = box.scored(run, base, "few", own)
+            if got["loss"] is None:
+                unread[form] = {"stop": "score", "predicted_s": None, **{k: got[k] for k in ("why", "whose", "limit")}}
+                run = {**run, **unread[form]}
+        doc["trials"].append({"settings": settings, **{k: run.get(k) for k in ("name", "predicted_s", "seconds", "stop", "why", "whose", "limit", "updates", "facts", "card")}})
         box.write(f"dev-{side}", doc)
-        if run["stop"] is None and "few" not in doc:           # before more is paid for: can what this side delivers be scored at all?
-            doc["few"] = box.scored(run, base, "few", own)
-            box.write(f"dev-{side}", doc)
-            if doc["few"]["loss"] is None:
-                raise Stop(f"the first trained model could not be scored: {doc['few']['why']}", NOT_READ)
+        if set(unread) == W.forms(side):
+            raise Stop(f"nothing that {side} trained could be scored: {run['why']}", NOT_READ, run["whose"], run["limit"])
     doc["notes"] += notes
     if kept is None:
-        raise Stop(f"no setting of {side} ran")
+        raise Stop(f"no setting of {side} ran", whose=side, limit=any(t["limit"] for t in doc["trials"]))
     settings = kept["settings"]
     if side == "e4b" and settings != W.START["e4b"]:
         doc["gradients"]["chosen"] = gradients(settings)
@@ -342,7 +370,7 @@ def dev(box, side):
     todo = [(n, settings) for n in (W.EXAMPLES, W.SHORT)]
     for n, s in todo:
         run = go(f"{n}{'-unpacked' if s.get('packing') is False else ''}", side, own, s, n, n)
-        doc["runs"].append({"examples": n, "settings": s, **{k: run.get(k) for k in ("name", "predicted_s", "seconds", "stop", "why", "updates", "facts")}, "loss": None, "right": None})
+        doc["runs"].append({"examples": n, "settings": s, **{k: run.get(k) for k in ("name", "predicted_s", "seconds", "stop", "why", "whose", "limit", "updates", "facts", "card")}, "loss": None, "right": None})
         box.write(f"dev-{side}", doc)
         if n == W.EXAMPLES and W.may_unpack(side) and s["packing"] is not False and run["stop"] is None and W.packs_less(run["updates"]):
             todo += [(m, {**s, "packing": False}) for m in (W.EXAMPLES, W.SHORT)]
@@ -357,7 +385,7 @@ def dev(box, side):
     if not starts:
         pace = go("pace", "e4b", box.kit_env, W.START["e4b"], W.TRIAL, "trial")
         if pace["stop"]:
-            raise Stop(f"pace: e4b's documented start stopped at {pace['stop']}")
+            raise Stop(f"pace: e4b's documented start stopped at {pace['stop']}", whose="e4b", limit=pace["limit"])
         starts = [pace["seconds"]]
     doc["pace_s"], doc["done"] = sum(starts) / len(starts), True
     return doc
@@ -383,7 +411,7 @@ def race(box, plan, number, name=None):
         env = envs[side] = {"env": box.work / side / "env", "vars": {**C.fresh(box.work / f"score-{side}"), "HF_HOME": str(box.work / side / "home/.cache/huggingface")}}
         run = box.finish({**run, "began_s": run.pop("began") - began, "limit_s": p["limit_s"], "cut_short": limit < p["limit_s"], "torch": build(env["env"])}, side, box.work / side / "run", env["env"])
         doc["sides"][side] = {**{k: run[k] for k in ("stop", "after_the_clock", "began_s", "whole_s", "install_s", "first_update_s", "training_s", "bytes", "downloading_s", "updates", "examples", "seed", "version", "torch", "settings",
-                                                     "limit_s", "parts_s", "merge_warning", "facts", "cut_short")}, "how": None, "loss": None, "right": None, "why": None, "snapshots": box.snapshots(env["vars"]["HF_HOME"])}
+                                                     "limit_s", "parts_s", "merge_warning", "facts", "cut_short", "card")}, "how": None, "loss": None, "right": None, "parsed": None, "why": None, "whose": side, "limit": False, "snapshots": box.snapshots(env["vars"]["HF_HOME"])}
         box.write(doc["id"], doc)
         print(f"{side}: {'stopped at ' + run['stop'] if run['stop'] else 'done'} after {run['whole_s']:.0f} s", flush=True)
         try:
@@ -395,7 +423,7 @@ def race(box, plan, number, name=None):
     except Stop as e:
         doc["untrained_why"], doc["done"] = str(e), True
         return doc
-    doc["untrained"] = {"raw": base["right"], "chat": base["chat"]["right"], "loss": base["loss"]["loss"], "digest": base["base"]["digest"]}
+    doc["untrained"] = {"raw": base["right"], "chat": base["chat"]["right"], "raw_parsed": base["parsed"], "chat_parsed": base["chat"]["parsed"], "loss": base["loss"]["loss"], "digest": base["base"]["digest"]}
     for side in order:
         if doc["sides"][side]["stop"] is None:
             doc["sides"][side].update(box.scored(json.loads((box.receipts / f"run-{side}.json").read_text(encoding="utf-8")), base, "held", envs[side]))
@@ -459,7 +487,7 @@ def main(argv=None):
                 box.write(doc["id"], doc)
                 print("\n".join(beside(doc, plan, [json.loads(f.read_text(encoding="utf-8")) for f in o.ours])))
         except Stop as e:
-            stopped = {"why": str(e), "code": e.code}
+            stopped = {**e.said, "code": e.code}
             box.write("stopped", stopped)
             if o.what == "dev":                            # what the box did until then, for whoever names the cause and for whole_read.py
                 left = box.receipts / f"dev-{o.side}.json"

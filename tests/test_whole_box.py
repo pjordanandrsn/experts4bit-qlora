@@ -37,6 +37,7 @@ if what != "check":
 if what == "load":
     sys.exit(0)
 if what == "check":
+    assert "experts4bit-qlora" in json.load(open(get("--proof")))
     bad, how = json.dumps(s) == os.environ.get("FAKE_CHECK"), os.environ.get("FAKE_SAYS")
     if bad and how == "nothing":
         sys.exit(1)
@@ -47,12 +48,12 @@ if json.dumps(s) == os.environ.get("FAKE_FAILS"):
     sys.exit(1)
 for i in range(6):
     time.sleep(0.02)
-    print({"loss": 1.0}, flush=True)
+    print({"loss": float("nan") if json.dumps(s) == os.environ.get("FAKE_NAN") else 1.0}, flush=True)
 with open(os.path.join(out, "adapter_whole.pt" if side == "e4b" else "adapter_model.safetensors"), "w") as fh:
     fh.write("x")
 print("WHOLE-RUN: the adapter is saved", flush=True)
 with open(out + "/facts.json", "w") as fh:
-    json.dump({"rows": n, "updates": 6, "packed": False, "common": out + "/c", "base": {"digest": "base" if side == "unsloth" else "other"}}, fh)
+    json.dump({"rows": n, "updates": 6, "packed": False, "common": out + "/c", "base": {"digest": os.environ.get("FAKE_BASE", "base")}}, fh)
 """
 SCORE = """
 import json, os, sys
@@ -61,10 +62,17 @@ get = lambda k: a[a.index(k) + 1]
 run = json.load(open(get("--run"))) if "--run" in a else None
 with open(os.environ["FAKE_LOG"], "a") as fh:
     fh.write(json.dumps(["score", a[0], run and run["name"], get("--part"), os.environ["VIRTUAL_ENV"], os.environ.get("HF_HOME")]) + "\\n")
-got = {"loss": {"loss": 0.1 if run else 1.0}, "right": 300 if run else 20, "base": {"digest": "base"}, "chat": {"right": 60}, "e4b": {"version": "1", "of_the_kit": os.environ.get("FAKE_KIT") == a[0]}}
-if os.environ.get("FAKE_SCORE") == f"{get('--part')} {run and run['name']}":
+nan = os.environ.get("FAKE_NAN", "none") in (get("--part") + " " + str(run and run["name"]), run and json.dumps(run["settings"]))
+got = {"loss": {"loss": float("nan") if nan else 0.1 if run else 1.0}, "right": 300 if run else 20, "parsed": 700, "base": {"digest": "base"}, "chat": {"right": 60, "parsed": 610}, "e4b": {"version": "1", "of_the_kit": os.environ.get("FAKE_KIT") == a[0]}}
+if os.environ.get("FAKE_SCORE") in (f"{get('--part')} {run and run['name']}", f"{get('--part')} {run and run['settings'].get('kernel')}"):
     sys.exit(1)
 json.dump(got, open(get("--out"), "w"))
+"""
+PROOF = """
+import json, os, sys
+if os.environ.get("FAKE_PROOF"):
+    sys.exit(1)
+json.dump({"experts4bit-qlora": {"version": "1"}}, open(sys.argv[1], "w"))
 """
 AXOLOTL = """
 import json, os, sys, time
@@ -111,7 +119,7 @@ def guess(model_bytes, install_s, install_bytes, trial, examples):
 def box(tmp_path, monkeypatch):
     kit = tmp_path / "kit"
     (kit / "bench/wholeruns").mkdir(parents=True)
-    for name, text in (("whole_train.py", TRAIN), ("whole_score.py", SCORE), ("whole_rows.py", "")):
+    for name, text in (("whole_train.py", TRAIN), ("whole_score.py", SCORE), ("whole_rows.py", ""), ("whole_proof.py", PROOF)):
         (kit / "bench/wholeruns" / name).write_text(text, encoding="utf-8")
     (tmp_path / "axolotl").write_text(f"#!{sys.executable}\n{AXOLOTL}", encoding="utf-8")
     (tmp_path / "axolotl").chmod(0o755)
@@ -124,21 +132,21 @@ def box(tmp_path, monkeypatch):
         (tmp_path / f"torch-{side}").write_text(TORCH, encoding="utf-8")
     monkeypatch.setattr(W, "INSTALL", {s: ("mkdir -p {env}/bin {env}/lib/python3.12/site-packages/torch", f"cp {tmp_path}/python {tmp_path}/axolotl {{env}}/bin/", f"echo {s} >> {tmp_path}/installed",
                                            f"cp {tmp_path}/torch-{s} {{env}}/lib/python3.12/site-packages/torch/version.py") for s in W.SIDES})
-    monkeypatch.setattr(C, "KEPT", (*C.KEPT, "FAKE_LOG", "FAKE_FAILS", "FAKE_CHECK", "FAKE_SAYS", "FAKE_KIT", "FAKE_SCORE"))
+    monkeypatch.setattr(C, "KEPT", (*C.KEPT, "FAKE_LOG", "FAKE_FAILS", "FAKE_CHECK", "FAKE_SAYS", "FAKE_KIT", "FAKE_SCORE", "FAKE_NAN", "FAKE_BASE", "FAKE_PROOF"))
     monkeypatch.setattr(C, "GRACE_S", 1)
     monkeypatch.setattr(W, "predicted", guess)
     monkeypatch.setenv("FAKE_LOG", str(tmp_path / "log"))
     monkeypatch.setenv("PATH", os.environ["PATH"])         # the box puts its own uv in front, and this puts it back
     real = B.Box.step
 
-    def step(self, name, argv, env, what, cwd=None, code=B.STOPPED, began=None):
+    def step(self, name, argv, env, what, cwd=None, code=B.STOPPED, began=None, whose="kit"):
         if name not in steps[-1:]:                         # an install command has several lines
             steps.append(name)
         if name in ("uv", "deepspeed", "data"):            # what would really download
             return None
         if name.startswith("load-") and "snapshot_download" in str(argv):
             return (Path(env["HF_HOME"]) / f"hub/models--{argv[-1].replace('/', '--')}/snapshots/c1").mkdir(parents=True, exist_ok=True)
-        return real(self, name, argv, env, what, cwd, code, began)
+        return real(self, name, argv, env, what, cwd, code, began, whose)
     steps = []
     monkeypatch.setattr(B.Box, "step", step)
     made = new(tmp_path / "work", kit)
@@ -172,9 +180,9 @@ def test_three_boxes_then_a_race_then_both_readers(box, tmp_path):
     assert (doc["id"], doc["order"], doc["seed"]) == ("box-5", order, 5) and list(doc["sides"]) == order
     assert all(r["stop"] is None and r["whole_s"] > r["first_update_s"] > r["install_s"] > 0 and not r["cut_short"] and r["torch"] == BUILD for r in doc["sides"].values())
     scores, mine = log("score")[-4:], [x for x in log() if x[0] in ("e4b", "unsloth") and str(box.work) + "/" in x[4]]
-    assert [x[1] for x in scores] == ["untrained", "own", "own", "common"] and {x[3] for x in scores} == {"held"} and [x[4] for x in scores[:2]] == [str(box.work / "kit/env"), str(box.work / "axolotl/env")]
+    assert [x[1] for x in scores] == ["untrained", "own", "common", "common"] and {x[3] for x in scores} == {"held"} and [x[4] for x in scores[:2]] == [str(box.work / "kit/env"), str(box.work / "axolotl/env")]
     assert [(x[0], x[3], x[4], x[7]) for x in mine] == [(s, "train", str(box.work / s / "home"), "5") for s in ("e4b", "unsloth")]                          # one run each, in a home of its own
-    assert doc["untrained"] == {"raw": 20, "chat": 60, "loss": 1.0, "digest": "base"} and doc["sides"]["e4b"]["snapshots"] == [f"{QWEN}@c0"]
+    assert doc["untrained"] == {"raw": 20, "chat": 60, "raw_parsed": 700, "chat_parsed": 610, "loss": 1.0, "digest": "base"} and {r["parsed"] for r in doc["sides"].values()} == {700} and doc["sides"]["e4b"]["snapshots"] == [f"{QWEN}@c0"]
     box.write(doc["id"], doc)
     home = json.loads((box.receipts / "box-5.json").read_text(encoding="utf-8"))
     assert R.belongs(plan, home) == [] and R.whole_box(plan, home) is None and all(R.outcome(s, home, {}, plan["target"])[0] == "reached" for s in W.SIDES)
@@ -212,6 +220,30 @@ def test_a_box_without_the_untrained_models_score_says_so(box, monkeypatch):
     doc = B.race(box, planned(60), 1)
     assert doc["untrained"] is None and "score-untrained: exit code 1" in R.whole_box(planned(60), doc) and all(r["stop"] is None for r in doc["sides"].values())
     assert len(B.beside(doc, planned(60))) == 4
+
+
+def test_the_race_writes_down_in_whose_program_a_score_was_lost(box, monkeypatch, tmp_path):
+    """The common program is e4b's. If it dies over Unsloth's adapter, that is no miss of Unsloth's."""
+    monkeypatch.setenv("FAKE_SCORE", "held unsloth")
+    plan = planned(60)
+    doc = B.race(box, plan, 1)
+    assert [doc["sides"][s]["whose"] for s in W.SIDES] == [None, "e4b", None] and doc["sides"]["unsloth"]["loss"] is None
+    crash = {"box-1": {"unsloth": {"cause": "library", "why": "a crash"}}}
+    assert R.outcome("unsloth", doc, crash, 0.2)[0] == "void"
+    monkeypatch.setenv("FAKE_SCORE", "held axolotl")       # Axolotl's own library loads its own checkpoint
+    doc = B.race(new(tmp_path / "own", box.kit), plan, 1)
+    assert doc["sides"]["axolotl"]["whose"] == "axolotl" and R.outcome("axolotl", doc, {"box-1": {"axolotl": {"cause": "library", "why": "a crash"}}}, 0.2)[0] == "missed"
+    monkeypatch.delenv("FAKE_SCORE")
+    monkeypatch.setenv("FAKE_NAN", json.dumps(W.START["unsloth"]))
+    doc = B.race(new(tmp_path / "nan", box.kit), plan, 1)  # its training itself ended without a number, so it is its own miss whoever scores it
+    assert doc["sides"]["unsloth"]["stop"] is None and doc["sides"]["unsloth"]["loss"] is None and doc["sides"]["unsloth"]["whose"] == "unsloth" and "its loss is nan" in doc["sides"]["unsloth"]["why"]
+    assert R.outcome("unsloth", doc, crash, 0.2)[0] == "missed"
+
+
+def test_e4b_is_scored_by_the_common_program_or_not_at_all(box, monkeypatch):
+    monkeypatch.setenv("FAKE_BASE", "other")
+    doc = B.race(box, planned(60), 1)
+    assert [doc["sides"][s]["how"] for s in W.SIDES] == [None, "own", "own"] and "not those of the common program" in doc["sides"]["e4b"]["why"] and doc["sides"]["e4b"]["loss"] is None
 
 
 # ---- the machine -----------------------------------------------------------------------------------------------------------------
@@ -275,11 +307,11 @@ def test_a_stop_ends_with_its_own_code_and_leaves_what_there_is(monkeypatch, tmp
 
     def stops(box, side):
         box.write(f"dev-{side}", {"side": side, "trials": [1], "done": False})
-        raise B.Stop("install-axolotl: exit code 1", B.NOT_INSTALLED)
+        raise B.Stop("install-axolotl: exit code 1", B.NOT_INSTALLED, "axolotl")
     monkeypatch.setattr(B, "dev", stops)
     assert B.main(["dev", "e4b", "--work", str(tmp_path / "w")]) == B.NOT_INSTALLED == 11 and "STOPPED: install-axolotl: exit code 1" in capsys.readouterr().out
     kept = json.loads((tmp_path / "w/receipts/dev-e4b.json").read_text(encoding="utf-8"))
-    assert kept["trials"] == [1] and R.missing(kept) == [("box", "install-axolotl: exit code 1")]
+    assert kept["trials"] == [1] and [m[:2] for m in R.missing(kept)] == [("box", "install-axolotl: exit code 1")] and kept["stopped"] == {"why": "install-axolotl: exit code 1", "whose": "axolotl", "limit": False, "code": 11}
 
 
 def test_a_machine_without_a_driver_has_no_card(monkeypatch, tmp_path):

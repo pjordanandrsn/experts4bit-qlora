@@ -89,6 +89,27 @@ def test_a_stop_says_where(fake, kind, install, stop):
     assert run["stop"] == stop and run["whole_s"] > 0
 
 
+def test_the_cards_clock_is_read_while_a_side_trains_and_stands_beside_its_times(fake, monkeypatch, tmp_path):
+    (tmp_path / "bin").mkdir()
+    smi = tmp_path / "bin/nvidia-smi"
+    smi.write_text(f"#!/bin/sh\necho x >> {tmp_path}/asked\n[ $(wc -l < {tmp_path}/asked) -gt 4 ] && echo '2805, 512.25, 61' || echo '210, [N/A], 40'\n", encoding="utf-8")
+    smi.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}/bin:{os.environ['PATH']}")
+    monkeypatch.setattr(C.Card, "every", 0.05)
+    _, run = fake()
+    card = run["card"]
+    assert run["stop"] is None and card["each"] and all(0 <= e[0] <= run["training_s"] for e in card["each"]) and len(card["each"]) < len((tmp_path / "asked").read_text().split())       # the updates alone, not the loading before them
+    seen = C.Card()
+    seen.seen = [(9.0, 100.0, 1.0, 99.0), (10.0, 2700.0, None, 50.0), (12.0, 2800.0, 500.0, 60.0), (14.0, 2900.0, 510.0, 55.0), (16.0, 100.0, 1.0, 99.0)]
+    assert seen.between(10.0, 14.0) == {"mhz": 2800.0, "watts": 505.0, "celsius": 60.0, "each": [(0.0, 2700.0, None, 50.0), (2.0, 2800.0, 500.0, 60.0), (4.0, 2900.0, 510.0, 55.0)]}
+    assert seen.between(20.0, 30.0) is None
+
+
+def test_a_machine_whose_card_says_nothing_trains_all_the_same(fake, monkeypatch):
+    monkeypatch.setattr(C.Card, "ASK", ("no-such-program",))
+    assert fake()[1]["stop"] is None and fake("late")[1]["card"] is None
+
+
 def test_the_limit_ends_the_whole_group(fake):
     t = time.monotonic()
     _, run = fake("slow", limit=1.5)

@@ -4,11 +4,13 @@
 Nothing of ours sits inside another project's process. Every trainer prints each update's loss, and the moment that line arrives is the end of that
 update. The clock stops at the last write to the file that holds the trained model, not when the process ends. Standard library only."""
 
+import contextlib
 import json
 import os
 import re
 import select
 import signal
+import statistics
 import subprocess
 import threading
 import time
@@ -18,6 +20,7 @@ import whole_sides as W
 
 LOSS = re.compile(rb"""['"]loss['"]:\s*['"]?([-+0-9.eE]+|nan|inf)""")
 KEPT = ("PATH", "LANG", "LC_ALL", "LD_LIBRARY_PATH", "NVIDIA_VISIBLE_DEVICES", "NVIDIA_DRIVER_CAPABILITIES", "CUDA_VISIBLE_DEVICES", "SSL_CERT_FILE")
+LATE = "its time was up"                                    # what follows a finished run took longer than we give it
 GRACE_S = 10                                               # between asking a process to stop and killing it
 MOVING = 1e6                                               # bytes in a second from which that second counts as downloading
 
@@ -59,6 +62,47 @@ class Net:
                 got += (n1 - n0) * inside / (t1 - t0)
                 busy += inside if (n1 - n0) / (t1 - t0) >= MOVING else 0.0
         return got, busy
+
+
+def number(text):
+    try:
+        return float(text)
+    except ValueError:                                     # "[N/A]"
+        return None
+
+
+class Card:
+    """The card's clock, power draw and temperature, every five seconds while a training runs. They stand beside its times and decide nothing."""
+    ASK = ("nvidia-smi", "--query-gpu=clocks.sm,power.draw,temperature.gpu", "--format=csv,noheader,nounits", "-i", "0")
+    every = 5.0
+
+    def __init__(self):
+        self.seen, self.over = [], threading.Event()
+        self.thread = threading.Thread(target=self._watch, daemon=True)
+
+    def _watch(self):
+        while True:
+            try:
+                said = subprocess.run(self.ASK, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10).stdout.split(",")
+            except (OSError, subprocess.SubprocessError):  # no driver here, or no answer from it
+                said = []
+            if len(said) == 3:
+                self.seen.append((time.monotonic(), *map(number, said)))
+            if self.over.wait(self.every):
+                return
+
+    def __enter__(self):
+        self.thread.start()
+        return self
+
+    def __exit__(self, *exc):                              # without waiting for a last answer: a merge that follows is on the clock
+        self.over.set()
+
+    def between(self, a, b):
+        """What it showed from a to b: the middle clock and power, the highest temperature, and every look. None without one."""
+        each = [(t - a, *rest) for t, *rest in self.seen if a <= t <= b]
+        clock, power, heat = ([v for v in column if v is not None] for column in zip(*(e[1:] for e in each))) if each else ([], [], [])
+        return {"mhz": statistics.median(clock) if clock else None, "watts": statistics.median(power) if power else None, "celsius": max(heat, default=None), "each": each} if each else None
 
 
 def fresh(folder, extra=None):
@@ -145,15 +189,16 @@ def train(side, settings, *, env_folder, env, kit, rows, examples, seed, out, de
     log = out / "log.txt"
     if side == "axolotl":
         (out / "config.yaml").write_text(json.dumps(W.axolotl_config(settings, rows=rows, out=out, seed=seed), indent=1), encoding="utf-8")
-    env, began, stop, at, losses, parts, ours = inside(env_folder, {**env, **W.environment(side, settings)}), time.monotonic(), None, [], [], {}, None
+    env, began, stop, at, losses, parts, ours, card = inside(env_folder, {**env, **W.environment(side, settings)}), time.monotonic(), None, [], [], {}, None, Card()
     for name, argv in W.commands(side, settings, env=env_folder, kit=kit, rows=rows, out=out, seed=seed):
-        got = watched(argv, env=env, cwd=out, log=log, deadline=deadline, after=W.LIMIT_S["after"])
+        with card if name == "train" else contextlib.nullcontext():
+            got = watched(argv, env=env, cwd=out, log=log, deadline=deadline, after=W.LIMIT_S["after"])
         parts[name] = got["ended"] - got["began"]
         if name == "train":
             at, losses = got["loss_at"], got["losses"]
         if got["at_limit"] or got["rc"]:
             if got["saved"] is not None:
-                ours = "its time was up" if got["at_limit"] else f"exit code {got['rc']}"
+                ours = LATE if got["at_limit"] else f"exit code {got['rc']}"
                 break
             stop = "limit" if got["at_limit"] else "first update" if not at else name
             break
@@ -162,7 +207,7 @@ def train(side, settings, *, env_folder, env, kit, rows, examples, seed, out, de
         stop = "no result" if at else "first update"
     warned = b"NVFP4 MERGE WARNING" in log.read_bytes()
     return {"side": side, "settings": settings, "examples": examples, "seed": seed, "stop": stop, "after_the_clock": ours, "began": began, "ended": end if stop is None else time.monotonic(), "parts_s": parts,
-            "loss_at": at, "losses": losses, "updates": len(at), "merge_warning": warned, "result": W.result(side, settings, out)}
+            "loss_at": at, "losses": losses, "updates": len(at), "card": card.between(at[0], at[-1]) if at else None, "merge_warning": warned, "result": W.result(side, settings, out)}
 
 
 def relative(run):
@@ -185,11 +230,11 @@ def whole(side, settings, *, version, kit, rows, examples, seed, folder, limit, 
             break
     installed = time.monotonic()
     stop = stop or accept(venv)
-    run = stop and {"stop": stop, "after_the_clock": None, "ended": installed, "loss_at": [], "updates": 0, "result": None, "parts_s": {}, "losses": [], "merge_warning": False}
+    run = stop and {"stop": stop, "after_the_clock": None, "ended": installed, "loss_at": [], "updates": 0, "result": None, "parts_s": {}, "losses": [], "card": None, "merge_warning": False}
     run = run or train(side, settings, env_folder=venv, env=env, kit=kit, rows=rows, examples=examples, seed=seed, out=folder / "run", deadline=deadline)
     time.sleep(2 * net.every)                              # so that the last look at the network lies after the end
     received, busy = net.between(began, run["ended"])
     at = run["loss_at"]
     return {"side": side, "settings": settings, "examples": examples, "seed": seed, "version": version, "began": began, "stop": run["stop"], "after_the_clock": run["after_the_clock"], "limit_s": limit, "whole_s": run["ended"] - began, "install_s": installed - began,
             "first_update_s": at[0] - began if at else None, "training_s": at[-1] - at[0] if at else None, "updates": run["updates"], "losses": run["losses"], "bytes": received,
-            "downloading_s": busy, "parts_s": run["parts_s"], "merge_warning": run["merge_warning"], "result": run["result"]}
+            "downloading_s": busy, "parts_s": run["parts_s"], "card": run["card"], "merge_warning": run["merge_warning"], "result": run["result"]}

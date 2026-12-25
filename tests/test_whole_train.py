@@ -25,6 +25,7 @@ import test_fullpass_answer as answers  # noqa: E402
 import test_fullpass_set as sets  # noqa: E402
 import test_moe_keep_attention as kept  # noqa: E402
 import whole_clock as C  # noqa: E402
+import whole_proof as P  # noqa: E402
 import whole_rows as Y  # noqa: E402
 import whole_score as Z  # noqa: E402
 import whole_sides as W  # noqa: E402
@@ -42,15 +43,11 @@ def rows(n=24):
     return out
 
 
-def published(monkeypatch, **other):
-    """The package index's answer about a release, without the index: what release_proof.py returns once every installed file is the wheel's."""
-    seen = []
-
-    def prove(package, version, **k):
-        seen.append((package, version))
-        return {"dist": package, "version": version, "wheel": f"{package}.whl", "sha256": "ab" * 32, "files": 106, "record": "RECORD equal", **other}
-    monkeypatch.setitem(sys.modules, "release_proof", SimpleNamespace(prove=prove))
-    return seen
+def proof(version=None):
+    """What whole_proof.py writes about the two packages, without asking the index."""
+    def prove(package, installed):
+        return {"dist": package, "version": version or installed, "wheel": f"{package}.whl", "sha256": "ab" * 32, "files": 106, "record": "RECORD equal"}
+    return {p: P.proven(p, prove) for p in P.PACKAGES}
 
 
 @pytest.fixture()
@@ -103,32 +100,57 @@ def checked(tiny, tmp_path, monkeypatch):
     monkeypatch.setattr(T, "CHECK_ROW", 16)
     monkeypatch.setenv("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
     given = [{k: v[:16] for k, v in r.items()} for r in rows(60)]
-    return lambda **settings: T.check(given, {**START, "micro_tokens": 64, "accum": 4, **settings}, tmp_path)
+    return lambda held=None, **settings: T.check(given, {**START, "micro_tokens": 64, "accum": 4, **settings}, tmp_path, held or proof())
 
 
 def test_the_gradient_check_passes_on_releases_from_the_index(checked, monkeypatch):
     """The gate asks for the commit that a package was installed from. An install from the index has none, so no check could pass, and e4b lost its tuning."""
-    seen = published(monkeypatch)
     got = checked()
     assert got["holds"] and got["against_plain"]["verdict"] == "PASS", got["wrong"]
-    assert sorted(p for p, _ in seen) == ["experts4bit-qlora", "grouped-nf4-gemm"] and got["packages"]["experts4bit-qlora"]["sha256"] == "ab" * 32
+    assert sorted(got["packages"]) == ["experts4bit-qlora", "grouped-nf4-gemm"] and got["packages"]["experts4bit-qlora"]["sha256"] == "ab" * 32
     assert got["against_plain"]["fused_calls"]["q/k/v"] >= kept.LAYERS * 4                                                 # on a card the full pass asks for one a layer and micro-batch
 
 
-def test_attention_in_16_bits_makes_none_of_the_calls_that_the_check_asks_for(checked, monkeypatch):
-    published(monkeypatch)
+def test_the_check_takes_no_proof_of_another_release(checked):
+    with pytest.raises(W.Refused, match="not the release that was held against the index"):
+        checked(proof("0.0.1"))
+
+
+def test_an_index_that_does_not_answer_is_asked_again():
+    """It was asked once, on the card, after the gradients."""
+    asked, waited = [], []
+
+    def prove(package, version):
+        asked.append(package)
+        if len(asked) < 3:
+            raise OSError("no answer")
+        return {"version": version, "wheel": "w", "sha256": "s", "files": 1, "record": "RECORD equal"}
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(P, "metadata", SimpleNamespace(version=lambda package: "1"))
+        assert P.proven("experts4bit-qlora", prove, waited.append) == {"version": "1", "wheel": "w", "sha256": "s", "files": 1} and waited == [5, 15]
+
+        def never(package, version):
+            asked.append(package)
+            raise P.release_proof.ReleaseProofError("another wheel")
+        asked.clear()
+        with pytest.raises(P.release_proof.ReleaseProofError):
+            P.proven("grouped-nf4-gemm", never, waited.append)
+    with pytest.raises(P.metadata.PackageNotFoundError):   # and what is not installed at all is not waited for
+        P.proven("no-such-package-of-ours", never, lambda s: pytest.fail("it waited"))
+    assert len(asked) == 5 and len(P.PACKAGES) * sum(P.WAITS) + 60 < W.LIMIT_S["proof"]
+
+
+def test_attention_in_16_bits_makes_none_of_the_calls_that_the_check_asks_for(checked):
     assert W.START["e4b"]["attn_4bit"] is True and checked(attn_4bit=False)["against_plain"]["fused_calls"]["q/k/v"] == 0
 
 
 def test_the_gradient_check_compares_nothing_without_the_releases_identity(checked, monkeypatch):
-    monkeypatch.setattr(T, "released", lambda A: (A, {}))
+    monkeypatch.setattr(T, "released", lambda A, proof: (A, {}))
     got = checked()
     assert not got["holds"] and got["against_plain"]["verdict"] == "VOID" and any("not full hashes" in w for w in got["wrong"])
 
 
 def test_the_gradient_check_still_finds_a_wrong_kernel(checked, monkeypatch):
-    published(monkeypatch)
-
     def wrong(module, h, i, w):
         y = module._e4b_train_ref(h, i, w)
         return y * 1.05 - (y * 0.05).detach()                                                                             # the right output, with a gradient 5% too long
@@ -190,13 +212,21 @@ def test_a_run_without_the_common_form_still_stands(monkeypatch, tmp_path):
     assert json.loads((tmp_path / "o" / "facts.json").read_text())["no_common_form"] == "RuntimeError: no"
 
 
+def test_the_counts_are_on_disk_before_what_is_ours_begins(monkeypatch, tmp_path):
+    """They came after the export and the digest of every base weight. Cut off there by our own limit, the box was to be rented again."""
+    (tmp_path / "rows").write_text("".join(json.dumps(r) + "\n" for r in rows(2)))
+
+    def cut_off(*a):
+        assert json.loads((tmp_path / "o" / "facts.json").read_text()) == {"rows": 2, "updates": 1}
+        raise SystemExit("killed")
+    monkeypatch.setattr(T, "unsloth", lambda *a: ("model", {"rows": 2, "updates": 1}))
+    monkeypatch.setattr(T, "common_form", cut_off)
+    with pytest.raises(SystemExit, match="killed"):
+        T.main(["unsloth", "--rows", str(tmp_path / "rows"), "--settings", json.dumps(W.START["unsloth"]), "--out", str(tmp_path / "o")])
+    assert json.loads((tmp_path / "o" / "facts.json").read_text())["rows"] == 2
+
+
 # ---- the score ------------------------------------------------------------------------------------------------------------------------
-def test_the_common_program_answers_only_on_the_same_base():
-    base = {"digest": "a"}
-    assert Z.which({"facts": {"common": "c", "base": {"digest": "a"}}}, base) == "common"
-    assert Z.which({"facts": {"common": "c", "base": {"digest": "b"}}}, base) == Z.which({"facts": {"no_common_form": "x"}}, base) == Z.which({}, base) == "own"
-
-
 def test_axolotl_is_scored_on_what_it_delivered():
     c = W.axolotl_config(W.START["axolotl"], rows="r", out="o", seed=1)
     merged = Z.axolotl_scoring(c, {"settings": W.START["axolotl"], "result": "o/merged"})
@@ -212,12 +242,15 @@ def test_development_answers_the_first_items_and_the_test_all(made, monkeypatch)
     monkeypatch.setattr(F, "losses", lambda torch, model, rows, device: {"loss": 0.5, "rows": rows})
     given = {**made.rows, "development": made.rows["calibration"], "development_rows": ["dev"]}
     got = Z.score(torch, answers.Scripted(made.says()), answers.Tok(), given, made.doc, "development", "e4b", "cpu")
-    assert got["right"] == 40 and got["loss"]["rows"] == ["dev"] and "chat" not in got
+    assert got["right"] == got["parsed"] == 40 and got["loss"]["rows"] == ["dev"] and "chat" not in got
+    prose = answers.Scripted({k: "I can't do that." for k in made.says()})
+    got = Z.score(torch, prose, answers.Tok(), given, made.doc, "development", "e4b", "cpu")
+    assert got["right"] == got["parsed"] == 0              # an answer that is no call at all, apart from one that is a wrong call
     given["development_rows"] = list(range(20))            # the look at the first trained model: eight items, and the loss on the same eight
     got = Z.score(torch, answers.Scripted(made.says()), answers.Tok(), given, made.doc, "few", "e4b", "cpu")
     assert got["right"] == Z.FEW == len(got["loss"]["rows"]) == 8
     got = Z.score(torch, answers.Scripted({**made.says(), **made.says("chat")}), answers.Tok(), given, made.doc, "held", "untrained", "cpu", chat=True)
-    assert got["right"] == got["chat"]["right"] == 70
+    assert got["right"] == got["chat"]["right"] == got["parsed"] == got["chat"]["parsed"] == 70
 
 
 def test_the_rows_and_items_are_the_frozen_ones(world, tmp_path):

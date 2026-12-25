@@ -102,6 +102,8 @@ def test_what_the_plan_says_of_the_machine_and_the_installs():
     assert sides.START["e4b"]["attn_4bit"] is True and "(`attn_4bit=True`)" in PLAN
     assert "--torch-backend=cu130" in sides.INSTALL["unsloth"][1] and "UV_TORCH_BACKEND=cu130" in sides.INSTALL["axolotl"][1] and "so we name it there (`cu130`)" in PLAN
     assert (read.SAME_WORK, read.SLACK, read.SAME_LOSS, sides.BOX_S) == (0.10, 2.0, 0.001, 21600) and "rows and updates within 10% of the development run's" in PLAN and "for six hours at most" in PLAN
+    clock = kits("whole_clock")
+    assert "read every five seconds while a side trains" in PLAN and clock.Card.every == 5.0 and "clocks.sm,power.draw,temperature.gpu" in clock.Card.ASK[1]
     assert "eight items answered by what it trained" in PLAN and "FEW = 400, 8" in (ROOT / "bench/wholeruns/whole_score.py").read_text(encoding="utf-8")
     assert sides.VOID == ("machine", "network", "box", "kit") and "If the machine, the network, the box's hours or our kit is the cause, that box is run again." in PLAN
 

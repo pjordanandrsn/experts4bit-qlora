@@ -17,7 +17,7 @@ def test_everything_is_installed_before_anything_is_fetched(box):
     """The first box shows that all three can be installed at all, on one build of torch, with the full lists of what they brought."""
     d = B.dev(box, "e4b")
     assert box.installed() == ["e4b", "unsloth", "axolotl"] and d["torch"] == BUILD and d["done"]
-    assert box.steps[:8] == ["install-e4b", "packages-e4b", "uv", "deepspeed", "install-unsloth", "packages-unsloth", "install-axolotl", "packages-axolotl"] and box.steps[8:11] == ["data", "rows", "load-e4b-1"]
+    assert box.steps[:9] == ["install-e4b", "packages-e4b", "proof", "uv", "install-unsloth", "packages-unsloth", "deepspeed", "install-axolotl", "packages-axolotl"] and box.steps[9:12] == ["data", "rows", "load-e4b-1"]
     assert all(json.loads((box.receipts / f"packages-{s}.json").read_text(encoding="utf-8")) for s in W.SIDES)
 
 
@@ -25,7 +25,7 @@ def test_the_other_boxes_install_their_own_side_and_the_kits(box, monkeypatch):
     step = box.step
     monkeypatch.setattr(box, "step", lambda name, *a, **k: B.W.require((box.receipts / "begun.json").is_file() is name.startswith(("load", "score", "check")), name) or step(name, *a, **k))
     B.dev(box, "axolotl")                                  # begun.json is there from the first model on, which our own code loads, and not a step sooner
-    assert box.installed() == ["e4b", "axolotl"] and "deepspeed" not in box.steps
+    assert box.installed() == ["e4b", "axolotl"] and not {"deepspeed", "proof"} & set(box.steps)
 
 
 @pytest.mark.parametrize("other", [TORCH.replace("13.0", "12.8"), TORCH.replace("abc", "abd"), ""])
@@ -36,24 +36,45 @@ def test_another_build_of_torch_ends_the_box_before_a_model_is_fetched(box, othe
     assert e.value.code == B.NOT_INSTALLED and "data" not in box.steps and not (box.receipts / "begun.json").exists() and set(json.loads((box.receipts / "torch.json").read_text(encoding="utf-8"))) == set(W.SIDES)
 
 
-def test_an_install_that_fails_ends_the_box_and_says_whose(box, monkeypatch):
+def test_an_install_that_fails_ends_its_own_sides_box_and_says_whose(box, monkeypatch):
     monkeypatch.setitem(W.INSTALL, "axolotl", ("exit 7",))
     with pytest.raises(B.Stop, match="install-axolotl: exit code 7") as e:
-        B.dev(box, "e4b")
-    assert e.value.code == B.NOT_INSTALLED and "data" not in box.steps
+        B.dev(box, "axolotl")
+    assert e.value.code == B.NOT_INSTALLED and "data" not in box.steps and e.value.said == {"why": "install-axolotl: exit code 7", "whose": "axolotl", "limit": False}
     monkeypatch.setitem(W.LIMIT_S, "install axolotl", 0.3)
     monkeypatch.setitem(W.INSTALL, "axolotl", ("sleep 0.2", "sleep 0.2", "sleep 20"))
     with pytest.raises(B.Stop, match="install-axolotl: time limit") as e:
-        B.dev(new(box.work.parent / "again", box.kit), "e4b")
-    assert e.value.code == B.NOT_INSTALLED
+        B.dev(new(box.work.parent / "again", box.kit), "axolotl")
+    assert e.value.code == B.NOT_INSTALLED and e.value.said["limit"]
+
+
+def test_e4bs_box_goes_on_without_a_side_that_cannot_be_installed(box, monkeypatch, tmp_path):
+    """A failed install of Axolotl on e4b's box ended that box, and with the cause "library" e4b was not raced."""
+    monkeypatch.setitem(W.INSTALL, "axolotl", ("exit 7",))
+    d = B.dev(box, "e4b")
+    assert d["done"] and d["not_installed_here"] == {"axolotl": {"why": "install-axolotl: exit code 7", "whose": "axolotl", "limit": False}} and "axolotl could not be installed here: install-axolotl: exit code 7" in d["notes"]
+    assert R.missing(d) == [] and box.installed() == ["e4b", "unsloth"]
+    other = new(tmp_path / "late", box.kit)
+    monkeypatch.setitem(W.INSTALL, "axolotl", ("sleep 20",))
+    real = other.install
+    monkeypatch.setattr(other, "install", lambda side, folder: (setattr(other, "until", time.monotonic() + 0.3) if side == "axolotl" else None, real(side, folder))[1])
+    with pytest.raises(B.Stop, match="the box's hours ran out"):                                                           # but a box at its end does not go on
+        B.dev(other, "e4b")
+
+
+def test_the_packages_are_held_against_the_index_before_the_card_is_touched(box, monkeypatch):
+    monkeypatch.setenv("FAKE_PROOF", "no")
+    with pytest.raises(B.Stop, match="proof: exit code 1") as e:
+        B.dev(box, "e4b")
+    assert e.value.code == B.NOT_INSTALLED and e.value.said["whose"] == "kit" and "uv" not in box.steps and not (box.receipts / "begun.json").exists()
 
 
 def test_the_untrained_model_is_scored_before_the_first_trial_and_the_first_trained_one_after_it(box):
     """Scoring first ran after every training, so a fault in it cost them all."""
     B.dev(box, "axolotl")
     order = [s for s in box.steps if s.startswith(("load", "score"))]
-    assert order[:4] == ["load-axolotl-1", "load-e4b-2", "score-untrained", "score-few-trial-1"] and [x[2] for x in log("score")][:3] == [None, "trial-1", "3000"]
-    assert [x[1] for x in log("score")] == ["untrained", "own", "own", "own"] and log("score")[1][3:5] == ["few", str(box.work / "axolotl/env")]
+    assert order[:4] == ["load-axolotl-1", "load-e4b-2", "score-untrained", "score-few-trial-1"] and [x[2] for x in log("score")][:3] == [None, "trial-1", "trial-4"]
+    assert [x[1] for x in log("score")] == ["untrained", "own", "own", "own", "own"] and log("score")[1][3:5] == ["few", str(box.work / "axolotl/env")]
 
 
 @pytest.mark.parametrize("which, trained", [("development None", 0), ("few trial-1", 1)])
@@ -61,7 +82,51 @@ def test_a_score_that_cannot_be_read_stops_the_box_before_more_is_paid_for(box, 
     monkeypatch.setenv("FAKE_SCORE", which)
     with pytest.raises(B.Stop, match="score-") as e:
         B.dev(box, "unsloth")
-    assert e.value.code == B.NOT_READ and len([x for x in log("unsloth") if x[3] == "train"]) == trained
+    assert e.value.code == B.NOT_READ and len([x for x in log("unsloth") if x[3] == "train"]) == trained and e.value.said["whose"] == "e4b"                    # the common program is e4b's
+
+
+def test_each_form_that_axolotl_delivers_is_scored_before_more_is_paid_for(box, monkeypatch, tmp_path):
+    """Only the first form was, and ScatterMoE's adapter met its first score after both trainings."""
+    monkeypatch.setattr(W, "predicted", lambda model, s, b, trial, examples: 50.0 if trial["settings"].get("kernel") == "scattermoe" else 100.0)
+    d = B.dev(box, "axolotl")
+    assert [x[2] for x in log("score")] == [None, "trial-1", "trial-4", "3000", "1000"] and set(d["few"]) == W.forms("axolotl") == {"merged checkpoint", "adapter"} and d["runs"][0]["settings"]["kernel"] == "scattermoe"
+    monkeypatch.setenv("FAKE_SCORE", "few scattermoe")     # that form cannot be scored: its trials lose, and the other form goes on
+    d = B.dev(new(tmp_path / "adapter", box.kit), "axolotl")
+    assert [(t["stop"], t["whose"]) for t in d["trials"]][3] == ("score", "axolotl") and d["done"] and {r["settings"]["kernel"] for r in d["runs"]} == {"sonicmoe"} and [m[0] for m in R.missing(d)] == ["trial-4"]
+    monkeypatch.setenv("FAKE_SCORE", "few sonicmoe")
+    before = len(log("axolotl"))
+    d = B.dev(new(tmp_path / "merged", box.kit), "axolotl")
+    assert [t["stop"] for t in d["trials"]] == ["score", "score", None, None, None] and d["trials"][1]["seconds"] is None and {r["settings"]["kernel"] for r in d["runs"]} == {"scattermoe"} and before == 0
+
+
+def test_a_loss_that_is_no_number_is_no_score_and_a_trial_that_ends_with_one_loses(box, monkeypatch, tmp_path):
+    fast = {**W.START["unsloth"], "backend": "unsloth_triton"}
+    monkeypatch.setenv("FAKE_NAN", json.dumps(fast))
+    d = B.dev(box, "unsloth")
+    assert d["trials"][2]["stop"] == "a loss that is no number" and d["trials"][2]["predicted_s"] is None and all(r["settings"]["backend"] is None for r in d["runs"])
+    monkeypatch.setenv("FAKE_NAN", "development 3000")
+    d = B.dev(new(tmp_path / "score", box.kit), "unsloth")
+    assert d["runs"][0]["loss"] is None and "its loss is nan" in d["runs"][0]["why"] and [m[0] for m in R.missing(d)] == ["score 3000"]
+    monkeypatch.setenv("FAKE_NAN", "development None")
+    with pytest.raises(B.Stop, match="score-untrained: its loss is nan") as e:
+        B.dev(new(tmp_path / "base", box.kit), "unsloth")
+    assert e.value.code == B.NOT_READ
+
+
+def test_what_our_own_limits_stop_is_marked_as_ours(box, monkeypatch):
+    real = C.train
+    monkeypatch.setattr(C, "train", lambda side, settings, **k: {**real(side, settings, **k), **({"stop": "limit"} if k["examples"] == 1000 else {})})
+    step = B.Box.step
+
+    def slow(self, name, *a, whose="kit", **k):
+        if name == "score-3000":
+            raise B.Stop(f"{name}: time limit", whose=whose, limit=True)
+        return step(self, name, *a, whose=whose, **k)
+    monkeypatch.setattr(B.Box, "step", slow)
+    monkeypatch.setattr(W, "packs_less", lambda n: False)
+    box.until = time.monotonic() + 10000
+    d = B.dev(box, "unsloth")
+    assert [(m[0], bool(m[2]["limit"])) for m in R.missing(d)] == [("1000", True), ("score 3000", True)]
 
 
 def test_e4bs_start_passes_the_gradient_check_before_anything_is_trained(box, monkeypatch):
@@ -105,16 +170,16 @@ def test_a_trial_that_the_box_cuts_off_does_not_count_as_a_setting_that_lost(box
 def test_a_model_that_did_not_come_is_asked_for_once_and_named(box, monkeypatch):
     step = B.Box.step
 
-    def fails(self, name, argv, env, what, cwd=None, code=B.STOPPED, began=None):
+    def fails(self, name, argv, env, what, cwd=None, code=B.STOPPED, began=None, whose="kit"):
         if what == "fetch 18 GB":
             box.steps.append(name)
-            raise B.Stop(f"{name}: exit code 1")
-        return step(self, name, argv, env, what, cwd, code, began)
+            raise B.Stop(f"{name}: exit code 1", whose=whose)
+        return step(self, name, argv, env, what, cwd, code, began, whose)
     monkeypatch.setattr(B.Box, "step", fails)
     with pytest.raises(B.Stop, match="no setting of axolotl ran"):
         B.dev(box, "axolotl")
     d = json.loads((box.receipts / "dev-axolotl.json").read_text(encoding="utf-8"))
-    assert [t["stop"] for t in d["trials"]] == ["fetch"] * 4 and "load-axolotl-1: exit code 1" in d["trials"][0]["why"] and sum(s.startswith("load-axolotl") for s in box.steps) == 1
+    assert [(t["stop"], t["whose"]) for t in d["trials"]] == [("fetch", "axolotl")] * 4 and "load-axolotl-1: exit code 1" in d["trials"][0]["why"] and sum(s.startswith("load-axolotl") for s in box.steps) == 1
 
 
 # ---- a development box: trials, trainings and scores ---------------------------------------------------------------------------------
@@ -123,7 +188,7 @@ def test_unsloths_box(box):
     trials = [x for x in log("unsloth") if x[2:4] == [480, "train"]]
     assert len(trials) == len(d["trials"]) == 6 and [x[1] for x in trials[:2]] == [W.START["unsloth"]] * 2 and trials[2][1]["backend"] == "unsloth_triton"
     assert [x[1]["model"] for x in log("unsloth") if x[3] == "load"] == [QWEN, READY] and d["snapshots"] == [f"{QWEN}@c0", f"{READY}@c0"]
-    assert len({x[4] for x in trials}) == 6 and {x[5] for x in log("unsloth")} == {str(box.work / "unsloth/home/.cache/huggingface")}                    # empty homes, one set of model files
+    assert len({x[4] for x in trials}) == 6 and {x[5] for x in log("unsloth")} == {str(box.work / "unsloth/home" / ".cache/huggingface")}                    # empty homes, one set of model files
     assert {x[6] for x in log("unsloth")} == {str(box.work / "unsloth/env")} and {x[7] for x in log("unsloth") if x[3] == "train"} == {"1"}
     chosen = {**W.START["unsloth"], "backend": "unsloth_triton"}
     # six updates are fewer than 188, so both lengths once more without packing
@@ -132,7 +197,7 @@ def test_unsloths_box(box):
     assert d["base"] == {"digest": "base", "loss": 1.0, "right": 20} and [r["facts"]["rows"] for r in d["runs"]] == [3000, 1000, 3000, 1000]
     # how fast the machine is: e4b's start, last of all, from the kit's environment and the files that are here already
     assert [x[1:4] for x in log("e4b")] == [[W.START["e4b"], 480, "load"], [W.START["e4b"], 480, "train"]] and log()[-1][0] == "e4b" and d["pace_s"] > 0
-    assert {(x[5], x[6]) for x in log("e4b")} == {(str(box.work / "unsloth/home/.cache/huggingface"), str(box.work / "e4b/env"))}
+    assert {(x[5], x[6]) for x in log("e4b")} == {(str(box.work / "unsloth/home" / ".cache/huggingface"), str(box.work / "e4b/env"))}
 
 
 @pytest.mark.parametrize("side", W.SIDES)
@@ -149,10 +214,17 @@ def test_no_box_takes_more_steps_than_its_hours_were_counted_for(box, monkeypatc
 
 def test_e4bs_box_checks_the_gradients_of_what_it_chose(box):
     d = B.dev(box, "e4b")
-    assert {k: g["answer"] for k, g in d["gradients"].items()} == {"start": "hold", "chosen": "hold"} and [(r["examples"], r["settings"]["micro_tokens"], r["how"]) for r in d["runs"]] == [(3000, 8192, "own"), (1000, 8192, "own")]
+    assert {k: g["answer"] for k, g in d["gradients"].items()} == {"start": "hold", "chosen": "hold"} and [(r["examples"], r["settings"]["micro_tokens"], r["how"]) for r in d["runs"]] == [(3000, 8192, "common"), (1000, 8192, "common")]
     assert [x[3] for x in log("e4b")] == ["load", "check"] + ["train"] * 5 + ["check"] + ["train"] * 2                      # no run of its own for the pace: the two starts are that
-    assert d["pace_s"] == pytest.approx(sum(t["seconds"] for t in d["trials"][:2]) / 2) and [x[1] for x in log("score")] == ["untrained", "own", "own", "own"]
+    assert d["pace_s"] == pytest.approx(sum(t["seconds"] for t in d["trials"][:2]) / 2) and [x[1] for x in log("score")] == ["untrained", "common", "common", "common"]
     assert {x[4] for x in log("score")} == {str(box.work / "e4b/env")}
+
+
+def test_e4bs_box_stops_early_if_its_base_is_not_the_common_programs(box, monkeypatch):
+    monkeypatch.setenv("FAKE_BASE", "other")
+    with pytest.raises(B.Stop, match="not those of the common program") as e:
+        B.dev(box, "e4b")
+    assert e.value.code == B.NOT_READ and len([x for x in log("e4b") if x[3] == "train"]) == 1 and [x[1] for x in log("score")] == ["untrained"]
 
 
 @pytest.mark.parametrize("says, answer", [("DIFFER", "differ"), ("PASS", "differ"), ("VOID", None), ("nothing", None)])
@@ -162,7 +234,7 @@ def test_settings_that_fail_the_check_give_way_to_the_start_and_no_answer_is_no_
     monkeypatch.setenv("FAKE_SAYS", says)
     d = B.dev(box, "e4b")
     assert d["gradients"]["chosen"]["answer"] == answer and all(r["settings"] == W.START["e4b"] for r in d["runs"]) and any("gradient check" in n for n in d["notes"])
-    assert [w for w, _ in R.missing(d)] == ([] if answer else ["check"])
+    assert [m[0] for m in R.missing(d)] == ([] if answer else ["check"])
 
 
 def test_a_check_or_score_with_the_checkouts_own_e4b_does_not_count(box, monkeypatch, tmp_path):
@@ -183,13 +255,14 @@ def test_axolotls_start_may_fail_and_what_it_merges_is_scored(box, monkeypatch):
     assert [t["stop"] for t in d["trials"]] == ["first update", None, None, None, None] and any(n == "the documented start: did not run to its end, not kept" for n in d["notes"])
     assert [(r["settings"]["backend"], r["settings"]["packing"]) for r in d["runs"]] == [("dequant", True)] * 2                                          # its packed row is an update of its own, so nothing is unpacked
     first = json.loads((box.receipts / "run-3000.json").read_text(encoding="utf-8"))
-    assert first["result"].endswith("/merged") and set(first["parts_s"]) == {"train", "merge"} and [x[1:3] for x in log("score")] == [["untrained", None], ["own", "trial-2"], ["own", "3000"], ["own", "1000"]]
-    assert first["facts"] == {"rows": 3000, "updates": 6, "packed": True, "packing_setting": True}
+    assert first["result"].endswith("/merged") and set(first["parts_s"]) == {"train", "merge"} and [x[1:3] for x in log("score")] == [["untrained", None], ["own", "trial-2"], ["own", "trial-4"], ["own", "3000"], ["own", "1000"]]
+    assert first["facts"] == {"rows": 3000, "limit": False, "updates": 6, "packed": True, "packing_setting": True}
 
 
 def test_a_pace_run_that_fails_loses_no_score(box, monkeypatch):
     monkeypatch.setenv("FAKE_FAILS", json.dumps(W.START["e4b"]))
-    with pytest.raises(B.Stop, match="pace"):
+    with pytest.raises(B.Stop, match="pace") as e:
         B.dev(box, "unsloth")
+    assert e.value.said["whose"] == "e4b"
     d = json.loads((box.receipts / "dev-unsloth.json").read_text(encoding="utf-8"))
     assert "pace_s" not in d and not d["done"] and [r["loss"] for r in d["runs"]] == [0.1] * 4

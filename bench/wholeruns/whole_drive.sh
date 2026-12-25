@@ -22,7 +22,9 @@ OUT=$E4B_RENT_RUN_DIR/whole
 COMMIT=$(git -C "$REPO" rev-parse HEAD) || no "cannot read HEAD of $REPO"
 STAGE=$(mktemp -d "${TMPDIR:-/tmp}/whole.XXXXXX") || no "no temporary folder"
 trap 'rm -rf "$STAGE"' EXIT
-mkdir "$STAGE/kit" && git -C "$REPO" archive "$COMMIT" $KIT | tar -xf - -C "$STAGE/kit" || no "a file of the kit is missing at $COMMIT"
+# macOS's tar leaves at the archive's end mark. The writer still sends its padding then, dies of the closed pipe, and pipefail calls a whole copy a failed one
+unpack(){ tar -xf - -C "$1"; local rc=$?; cat > /dev/null; return "$rc"; }
+mkdir "$STAGE/kit" && git -C "$REPO" archive "$COMMIT" $KIT | unpack "$STAGE/kit" || no "a file of the kit is missing at $COMMIT"
 printf '%s\n' "$COMMIT" > "$STAGE/KIT_COMMIT"
 case "${1:-} $#" in
   "dev 2") case "$2" in e4b|unsloth|axolotl) ARGS="dev $2";; *) no "'$2' is no side";; esac;;
@@ -47,7 +49,7 @@ while [ "$(date +%s)" -lt $((END + POLL)) ]; do
   sleep "$POLL"
 done
 # what it wrote down, and no weights, environments, tokenizers or data: files of the kinds below, up to 20 MB, and never a link
-mkdir -p "$OUT" && box "cd '$W' && find . \\( -path ./kit -o -path ./box/data -o -name env -o -name home -o -name merged -o -name prepared \\) -prune -o -type f \\( -name '*.json' -o -name '*.txt' -o -name '*.yaml' -o -name 'WHOLE_*' -o -name KIT_COMMIT \\) ! -name 'tokenizer*' ! -name vocab.json ! -name merges.txt -size -20000k -print0 | tar -cf - --null -T -" < /dev/null | tar -xf - -C "$OUT" \
+mkdir -p "$OUT" && box "cd '$W' && find . \\( -path ./kit -o -path ./box/data -o -name env -o -name home -o -name merged -o -name prepared \\) -prune -o -type f \\( -name '*.json' -o -name '*.txt' -o -name '*.yaml' -o -name 'WHOLE_*' -o -name KIT_COMMIT \\) ! -name 'tokenizer*' ! -name vocab.json ! -name merges.txt -size -20000k -print0 | tar -cf - --null -T -" < /dev/null | unpack "$OUT" \
   || { say "its files did not come home"; exit 22; }
 LINK=$(find "$OUT" -type l | head -n 1)
 [ -z "$LINK" ] || { say "a link came home: $LINK"; exit 22; }

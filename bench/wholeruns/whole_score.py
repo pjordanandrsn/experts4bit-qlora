@@ -23,12 +23,6 @@ W.kit_last(ROOT)
 DEV_ANSWERS, FEW = 400, 8
 
 
-def which(run, base):
-    """The common program if the run's base weights are its own, byte for byte. Otherwise the side's library."""
-    facts = run.get("facts") or {}
-    return "common" if facts.get("common") and facts["base"]["digest"] == base["digest"] else "own"
-
-
 def axolotl_scoring(config, run):
     """The run's own config, turned to what it delivered: the merged checkpoint as a model of its own, or the adapter on its base."""
     c = {k: v for k, v in config.items() if k not in ("nvfp4_merge_aware", "datasets", "dataset_prepared_path")}
@@ -38,7 +32,7 @@ def axolotl_scoring(config, run):
 
 
 def own(run, tmp, device="cuda"):
-    """The model as its own library loads it. (model, device)."""
+    """The model as its own library loads it. (model, device). e4b's branch gives no score (``whole_sides.scorer``): it shows that its file loads again."""
     side, settings, result = run["side"], run["settings"], Path(run["result"])
     if side == "e4b":
         import torch
@@ -81,11 +75,17 @@ def common_model(A, doc, out):
 
 def score(torch, model, tok, made, doc, part, who, device, *, chat=False):
     from bench.fullpass import fullpass_answer as F
+    from bench.fullpass import fullpass_set as S
+
+    def parsed(p):
+        """How many answers are calls at all, right or not."""
+        return len(p["rows"]) - S.format_counts(p["rows"])["did_not_parse"]
     few = part == "few"
     p = F.one_pass(torch, model, tok, made, doc, "development" if few else part, who, device=device, first=FEW if few else DEV_ANSWERS if part == "development" else None)
-    out = {"who": who, "loss": F.losses(torch, model, made["development_rows"][:FEW if few else None], device), "right": p["right"], "answers": p}
+    out = {"who": who, "loss": F.losses(torch, model, made["development_rows"][:FEW if few else None], device), "right": p["right"], "parsed": parsed(p), "answers": p}
     if chat:
-        out["chat"] = F.one_pass(torch, model, tok, made, doc, "untrained_also", who, device=device)
+        q = F.one_pass(torch, model, tok, made, doc, "untrained_also", who, device=device)
+        out["chat"] = {**q, "parsed": parsed(q)}
     return out
 
 

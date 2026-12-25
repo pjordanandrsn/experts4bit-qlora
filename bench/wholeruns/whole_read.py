@@ -24,6 +24,7 @@ DEV_ANSWERS, HELD = 400, 821
 SAME_LOSS = 0.001                                          # the untrained model's loss on two boxes
 SAME_WORK = 0.10                                           # a run's rows and updates against its development run's. Another seed shuffles and packs them differently
 SLACK = 2.0                                                # a time limit over its prediction
+SLOW_MHZ = 2700                                            # a card whose clock lay below this under load is named. Nothing hangs on it
 BOXES, T, GAP = 6, 3.1634, 0.05                            # Student's t, 5 degrees of freedom, 98.75%: both answers together hold at 95%
 NAMES = {"e4b": "e4b", "unsloth": "Unsloth", "axolotl": "Axolotl"}
 
@@ -36,31 +37,44 @@ def named(causes, where, what, happened):
     return c["cause"], c["why"]
 
 
+def not_its_own(side, r):
+    """Why a library's failure here says nothing about ``side``: it was our own time limit, or another side's program. None if it was the side's own."""
+    return "our own time limit stopped it" if r.get("limit") else f"it was not {NAMES[side]}'s program but {NAMES.get(r.get('whose'), 'our kit')}'s" if r.get("whose") != side else None
+
+
+def scored(run):
+    """Whether a run has a score. A loss that is no number is none."""
+    return None not in (run["loss"], run["right"]) and math.isfinite(run["loss"])
+
+
 # ---- after the development boxes -------------------------------------------------------------------------------------------
 def useful(right, untrained, n):
     return 100 * (right - untrained) >= POINTS * n
 
 
 def missing(box):
-    """Whatever a development box did not bring home: [(what, what happened)]."""
+    """Whatever a development box did not bring home: [(what, what happened, {"whose": the program that stopped, "limit": whether we stopped it})]."""
     if box.get("stopped") or not box.get("done"):
-        return [("box", (box.get("stopped") or {"why": "it did not finish"})["why"])]
-    out = [(r["name"], f"stopped at {r['stop']}") for r in box["trials"] + box["runs"] if r["stop"]]
-    out += [(f"score {r['name']}", f"no score: {r.get('why')}") for r in box["runs"] if not r["stop"] and None in (r["loss"], r["right"])]
-    out += [(f"rows {r['name']}", "no count of its rows") for r in box["runs"] if not r["stop"] and not (r["facts"] or {}).get("rows")]
-    out += [] if box["snapshots"] else [("models", "no record of which models it used")]
-    return out + [("check", f"no answer from the gradient check: {g['why']}") for g in box["gradients"].values() if g["answer"] is None]
+        stopped = box.get("stopped") or {"why": "it did not finish"}
+        return [("box", stopped["why"], stopped)]
+    out = [(r["name"], f"stopped at {r['stop']}", r) for r in box["trials"] + box["runs"] if r["stop"]]
+    out += [(f"score {r['name']}", f"no score: {r.get('why') or r['loss']}", r) for r in box["runs"] if not r["stop"] and not scored(r)]
+    out += [(f"rows {r['name']}", "no count of its rows", {"whose": "kit"}) for r in box["runs"] if not r["stop"] and not (r["facts"] or {}).get("rows")]
+    out += [] if box["snapshots"] else [("models", "no record of which models it used", {"whose": "kit"})]
+    return out + [("check", f"no answer from the gradient check: {g['why']}", {**g, "whose": "e4b"}) for g in box["gradients"].values() if g["answer"] is None]
 
 
 def decide(boxes, causes):
     """``boxes``: {side: what ``whole_box.py dev`` wrote}. Everything the race needs, or ``race`` None and why. ``pace_s`` is e4b's documented start on
-    that box, so it says how fast the machine is. What is missing for a cause of ours, the machine's or the network's is measured again first."""
+    that box, so it says how fast the machine is. What is missing for a cause of ours, the machine's or the network's is measured again first, and so
+    is what one of the other libraries or our own time limit stopped there."""
     require(set(boxes) == set(SIDES) and all(b["side"] == s for s, b in boxes.items()), "one development box for each side")
     found = {side: {} for side in boxes}
     for side, box in boxes.items():
-        for what, happened in missing(box):
+        for what, happened, r in missing(box):
             kind, why = named(causes, side, what, happened)
-            require(kind in MISS, f"{side}, {what}: {happened}. The cause is the {kind} ({why}), so that box is run again before anything is decided")
+            again = f"the cause is the {kind}" if kind in VOID else not_its_own(side, r)
+            require(not again, f"{side}, {what}: {happened} ({why}). But {again}, so that box is run again before anything is decided")
             found[side][what] = {"cause": kind, "why": why, "happened": happened}
     there, left = {s: b for s, b in boxes.items() if "box" not in found[s]}, {s: f"its box stopped: {found[s]['box']['why']}" for s in boxes if "box" in found[s]}
     known = {"causes": {s: f for s, f in found.items() if f}, "not_raced": left}
@@ -69,15 +83,15 @@ def decide(boxes, causes):
     bases = [b["base"] for b in there.values()]
     for what in ("versions", "torch"):
         require(len({json.dumps(b[what], sort_keys=True) for b in there.values()}) == 1, f"the development boxes did not run the same {what}")
-    if len({b["digest"] for b in bases}) > 1 or max(b["loss"] for b in bases) - min(b["loss"] for b in bases) > SAME_LOSS:
+    if len({b["digest"] for b in bases}) > 1 or not all(abs(a["loss"] - b["loss"]) <= SAME_LOSS for a in bases for b in bases):
         return {**known, "race": None, "why": "the untrained model is not the same on the development boxes, so their losses are not compared"}
     start, slowest = statistics.fmean(b["loss"] for b in bases), max(b["pace_s"] for b in there.values())
 
     def passes(side, run, target):
-        return run["loss"] is not None and run["loss"] <= target and useful(run["right"], there[side]["base"]["right"], DEV_ANSWERS)
+        return scored(run) and run["loss"] <= target and useful(run["right"], there[side]["base"]["right"], DEV_ANSWERS)
     setters = {}
     for side in ("unsloth", "axolotl"):
-        long = [r for r in there.get(side, {"runs": []})["runs"] if r["examples"] == EXAMPLES and r["loss"] is not None]
+        long = [r for r in there.get(side, {"runs": []})["runs"] if r["examples"] == EXAMPLES and scored(r)]
         best = min(long, key=lambda r: r["loss"], default=None)
         if best and best["loss"] < start and useful(best["right"], there[side]["base"]["right"], DEV_ANSWERS):
             setters[side] = best["loss"]
@@ -93,7 +107,7 @@ def decide(boxes, causes):
             left[side] = "no run of its own passed"
             continue
         run = min(good, key=lambda r: r["predicted_s"])
-        sides[side] = {"settings": run["settings"], "examples": run["examples"], "updates": run["updates"], "rows": (run["facts"] or {}).get("rows"), "predicted_s": run["predicted_s"],
+        sides[side] = {"settings": run["settings"], "examples": run["examples"], "updates": run["updates"], "rows": run["facts"]["rows"], "predicted_s": run["predicted_s"],
                        "limit_s": math.ceil(SLACK * run["predicted_s"] * slowest / box["pace_s"]), "snapshots": box["snapshots"]}
     needs = W.seconds(W.race_schedule(sides)) + sum(s["limit_s"] for s in sides.values())
     out = {**known, "versions": there["e4b"]["versions"], "torch": there["e4b"]["torch"], "target": target[EXAMPLES], "set_by": by, "untrained": {"loss": start, "digest": bases[0]["digest"]},
@@ -129,7 +143,7 @@ def belongs(race, box):
             wrong += [f"{side}: another {what}" for what, off in (("build of torch", r["torch"] != now["torch"]), ("number of updates", not near(r["updates"], plan["updates"])),
                                                                  ("model on the server", not r["snapshots"] or not set(r["snapshots"]) <= set(plan["snapshots"]))) if off]
             rows = (r["facts"] or {}).get("rows")
-            if rows and plan["rows"] and not near(rows, plan["rows"]):
+            if rows and not near(rows, plan["rows"]):      # without a count the pair is not compared
                 wrong.append(f"{side}: another number of rows")
     return wrong
 
@@ -140,7 +154,7 @@ def whole_box(race, box):
         return "it was lost or did not finish"
     if (u := box["untrained"]) is None:
         return f"no score of the untrained model: {box.get('untrained_why')}"
-    if u["digest"] != race["untrained"]["digest"] or abs(u["loss"] - race["untrained"]["loss"]) > SAME_LOSS:
+    if u["digest"] != race["untrained"]["digest"] or not abs(u["loss"] - race["untrained"]["loss"]) <= SAME_LOSS:
         return "its untrained model is not the development boxes'"
     return None
 
@@ -148,11 +162,14 @@ def whole_box(race, box):
 def outcome(side, box, causes, target):
     """(what this run counts as, why). ``stop`` is where the box says it ended early; only its reader says whose fault that was."""
     run = box["sides"][side]
-    if run["stop"] == "limit" and not run["cut_short"]:    # cut short: the box ran out before the side's own limit
-        return "incomplete", "it reached the time limit"
-    if run["stop"] or None in (run["loss"], run["right"]):
-        kind, why = named(causes, box["id"], side, f"stopped at {run['stop']}" if run["stop"] else f"no score: {run.get('why')}")
-        return ("void" if kind in VOID else "missed"), f"{kind}: {why}"
+    if run["stop"] or not scored(run):
+        kind, why = named(causes, box["id"], side, f"stopped at {run['stop']}" if run["stop"] else f"no score: {run.get('why') or run['loss']}")
+        if kind in VOID or run["cut_short"] and run["stop"] == "limit":                                                    # cut short: the box ran out before the side's own limit
+            return "void", f"{kind}: {why}"
+        if run["stop"] == "limit":                         # it hung by itself, or it was slow
+            return "incomplete", f"it reached the time limit: {why}"
+        other = not_its_own(side, run)
+        return ("void", f"{kind}: {why}. But {other}") if other else ("missed", f"{kind}: {why}")
     if run["loss"] <= target and useful(run["right"], box["untrained"]["raw"], HELD):
         return "reached", None
     return "missed", "its adapter did not reach the level"
@@ -201,8 +218,9 @@ def pair(other, kept):
     """e4b against one other side."""
     both = ("e4b", other)
     reached = {s: sum(k["outcomes"][s][0] == "reached" for k in kept) for s in both}
-    out = {"other": other, "reached": reached, "boxes": len(kept), "faster": None, "times": None}
-    if min(reached.values()) < BOXES:
+    uncounted = [s for s in both if any(not (k["box"]["sides"][s]["facts"] or {}).get("rows") for k in kept)]              # nobody can say then that it was the planned work
+    out = {"other": other, "reached": reached, "boxes": len(kept), "faster": None, "times": None, "rows_not_known": uncounted}
+    if min(reached.values()) < BOXES or uncounted:
         return {**out, "verdict": "not compared"}
     runs = [(k["box"]["sides"]["e4b"], k["box"]["sides"][other]) for k in kept]
     times = {name: ratio([f(a) / f(b) for a, b in runs]) for name, f in (("measured", lambda r: r["whole_s"]), ("computed", computed), ("after_install", lambda r: r["whole_s"] - r["install_s"]),
@@ -215,6 +233,8 @@ def pair(other, kept):
 def words(p, form):
     """One pair's half of the headline."""
     e, o = "e4b", NAMES[p["other"]]
+    if p["verdict"] == "not compared" and min(p["reached"].values()) == BOXES:
+        return f"{e} and {o} reached the level in all {BOXES} runs, but the rows that {' and '.join(NAMES[s] for s in p['rows_not_known'])} trained on are not known for each, so their times are not compared"
     if p["verdict"] == "not compared":
         return f"{e} reached the level in {p['reached']['e4b']} of {BOXES} runs and {o} in {p['reached'][p['other']]}, so their times are not compared"
     m, t = p["times"]["measured"], p["times"]["training"]["ratio"]
@@ -231,6 +251,12 @@ def form_share(kept, side):
     got = [k["box"]["sides"][side]["right"] for k in kept if k["box"]["sides"][side]["right"] is not None]
     gain = statistics.fmean(got) - raw if got else 0
     return (chat - raw) / gain if gain > 0 else None
+
+
+def answers(box):
+    """For the untrained model on both prompts and for each adapter: [answers that are calls at all, right ones among them]."""
+    u = box.get("untrained") or {}
+    return {**{f"untrained, {form}": [u.get(f"{form}_parsed"), u.get(form)] for form in ("raw", "chat")}, **{s: [r.get("parsed"), r["right"]] for s, r in box.get("sides", {}).items()}}
 
 
 def read(race, boxes, causes):
@@ -251,11 +277,12 @@ def read(race, boxes, causes):
     differ = len({race["sides"][s]["examples"] for s in sides}) > 1
     if differ:
         lines.append("The sides trained on different numbers of examples (" + ", ".join(f"{NAMES[s]} {race['sides'][s]['examples']:,}" for s in sides) + "), so this is a time to the level and not the speed of the same work.")
-    return {"headline": lines, "pairs": pairs, "form_share": shares, "share_before_first_update": before,
+    clocks = {k["box"]["id"]: {s: r["card"]["mhz"] for s, r in k["box"].get("sides", {}).items() if r.get("card") and r["card"]["mhz"]} for k in kept + voids}
+    return {"headline": lines, "slow_cards": {b: c for b, c in clocks.items() if c and min(c.values()) < SLOW_MHZ}, "pairs": pairs, "form_share": shares, "share_before_first_update": before,
             "may_say_trains_faster": all(statistics.fmean(v) <= 0.5 for v in before.values() if v),
             "runs": [{"box": k["box"]["id"], "void": v, "outcomes": k["outcomes"], "whole_s": {s: r["whole_s"] for s, r in k["box"].get("sides", {}).items()},
                       "rows": {s: (r["facts"] or {}).get("rows") for s, r in k["box"].get("sides", {}).items()}, "updates": {s: r["updates"] for s, r in k["box"].get("sides", {}).items()},
-                      "packed": {s: (r["facts"] or {}).get("packed") for s, r in k["box"].get("sides", {}).items()}} for v, group in ((False, kept), (True, voids)) for k in group]}
+                      "packed": {s: (r["facts"] or {}).get("packed") for s, r in k["box"].get("sides", {}).items()}, "mhz": clocks[k["box"]["id"]], "answers": answers(k["box"])} for v, group in ((False, kept), (True, voids)) for k in group]}
 
 
 def main(argv=None):

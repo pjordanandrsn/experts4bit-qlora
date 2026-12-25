@@ -2,7 +2,7 @@
 """The training script of e4b and of Unsloth (bench/fullpass/WHOLERUNS-PREREG.md). Axolotl has a command of its own.
 
     python whole_train.py e4b|unsloth --rows ROWS.jsonl --settings JSON --seed N --out FOLDER
-    python whole_train.py e4b --check --rows ... --settings ... --out FOLDER      the chosen settings against e4b's plain loop, nothing timed
+    python whole_train.py e4b --check --proof PROOF.json --rows ... --out FOLDER      the chosen settings against e4b's plain loop, nothing timed
 
 ``e4b`` and ``unsloth`` hold what a user of that library writes. When the adapter is on disk the clock has stopped (``whole_clock.py`` reads the
 time of that file). What follows is ours: the adapter in the common form, and the digest of the weights it was trained on."""
@@ -138,29 +138,28 @@ def check_rows(rows, settings):
     return short, micro
 
 
-def released(A):
+def released(A, proof):
     """The harness as the check needs it here, and what it was told of each package. The check wants the commit that a package was installed from, and an
-    install from the package index names none. There the package is held file for file against the wheel that the index publishes, and the
-    first 40 digits of that wheel's sha256 stand in the commit's place."""
+    install from the package index names none. ``proof`` is what whole_proof.py found right after the install: the package is, file for file, the
+    wheel that the index publishes. The first 40 digits of that wheel's sha256 stand in the commit's place."""
     from importlib import metadata
-    import release_proof
     own, seen = types.ModuleType(A.__name__), {}
     vars(own).update(vars(A))
 
     def identity(package):
         if package not in seen:
             commit = A.installed_commit(package)
-            proof = {} if commit else release_proof.prove(package, metadata.version(package))
-            seen[package] = {"commit": commit} if commit else {k: proof[k] for k in ("version", "wheel", "sha256", "files")}
+            W.require(commit or proof[package]["version"] == metadata.version(package), f"{package} is not the release that was held against the index")
+            seen[package] = {"commit": commit} if commit else proof[package]
         return seen[package].get("commit") or seen[package]["sha256"][:40]
     own.installed_commit = identity
     return own, seen
 
 
-def check(rows, settings, out, *, model_of=None):
+def check(rows, settings, out, proof, *, model_of=None):
     """The full pass's gradient check, on the model as these settings make it: every module of the fast path against e4b's plain loop."""
     A, F = harness()
-    A, packages = released(A)
+    A, packages = released(A, proof)
     rows, micro = check_rows(rows, settings)
 
     def ours(a):
@@ -173,6 +172,12 @@ def check(rows, settings, out, *, model_of=None):
     return {**F.gradients(A, a, model_of or ours, [{**r, "id": i} for i, r in enumerate(rows)], out=out), "packages": packages}
 
 
+def note(out, facts):
+    new = Path(out) / "facts.json.new"
+    new.write_text(json.dumps(facts, default=str), encoding="utf-8")
+    new.replace(Path(out) / "facts.json")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("side", choices=("e4b", "unsloth"))
@@ -181,11 +186,12 @@ def main(argv=None):
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--check", action="store_true")
+    ap.add_argument("--proof", type=Path, help="what whole_proof.py wrote, for --check")
     ap.add_argument("--load-only", action="store_true", help="download and load the model, and stop")
     o = ap.parse_args(argv)
     o.out.mkdir(parents=True, exist_ok=True)
     if o.check:
-        got = {**check(read(o.rows), o.settings, o.out), "e4b": W.e4b_used(ROOT)}
+        got = {**check(read(o.rows), o.settings, o.out, json.loads(o.proof.read_text(encoding="utf-8"))), "e4b": W.e4b_used(ROOT)}
         (o.out / "gradients.json").write_text(json.dumps(got, default=str), encoding="utf-8")
         print("the gradients hold" if got["holds"] else "THE GRADIENTS DO NOT HOLD: " + "; ".join(got["wrong"]))
         return 0 if got["holds"] else 1
@@ -194,11 +200,12 @@ def main(argv=None):
         train([], o.settings, o.seed, o.out, load_only=True)
         return 0
     model, facts = train(read(o.rows), o.settings, o.seed, o.out)
+    note(o.out, facts)                                     # what follows has a time limit of its own, and the counts must not be lost with it
     try:
         facts.update(common_form(model, o.side, o.out))
-    except Exception as e:                                 # the run is over and stands. Its own library scores it then
+    except Exception as e:                                 # the run is over and stands
         facts["no_common_form"] = f"{type(e).__name__}: {e}"[:2000]
-    (o.out / "facts.json").write_text(json.dumps(facts, default=str), encoding="utf-8")
+    note(o.out, facts)
     return 0
 
 

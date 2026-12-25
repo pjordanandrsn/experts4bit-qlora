@@ -10,7 +10,7 @@
 
 ## What shapes the design
 
-**Most of the learning comes early.** In lane SAPI, on tool calls with another model and rank 2, held-out loss had made 96% of its fall after 50 of 200 steps (0.270, then 0.046, 0.041, 0.037 and 0.038). On SQL it was 94%. The moment at which such a curve crosses a level is either early and trivial or late and a matter of chance. **So every run has a length fixed beforehand, and it counts if its finished adapter reaches the level.** Adapters saved at each quarter are read after the clock and shown, and they decide nothing.
+**Most of the learning comes early.** In lane SAPI, on tool calls with another model and rank 2, held-out loss had made 96% of its fall after 50 of 200 steps (0.270, then 0.046, 0.041, 0.037 and 0.038). On SQL it was 94%. The moment at which such a curve crosses a level is either early and trivial or late and a matter of chance. **So every run has a length fixed beforehand, and it counts if its finished adapter reaches the level.**
 
 **Machines differ more than runs do.** On five RTX 5090 boxes with one recipe (TC1's `qwen3samestack` rows, e4b 0.46 to 0.48), e4b's step was up to 1.86 times as long on one as on another, while Unsloth's time over e4b's stayed between 2.31 and 2.47, a scatter of 3%. So all sides run on each box, and only the ratio within a box is read. **That scatter is of steps only.** Whole runs add installing, downloading and loading, and nobody has measured how much more they scatter.
 
@@ -44,7 +44,7 @@ Each side is the newest public release on the day this plan is registered, insta
 ## Equal effort, written down
 
 - **Trials of 480 examples each, on that side's development box:** the documented start twice, then the three changes one after another, each on top of what was kept. A change is kept if it is faster by more than a tie. The start runs twice first because the gap between its two runs is what a tie is measured by.
-- **A trial that runs out of memory, or doesn't run,** loses: the setting is not kept, and the page shows what happened. If that is the documented start itself, the first change that runs takes its place and runs twice.
+- **A trial that runs out of memory, doesn't run, or ends with a loss that is no number** loses: the setting is not kept, and the page shows what happened. If that is the documented start itself, the first change that runs takes its place and runs twice.
 - **Faster means the predicted whole time:** the download, computed at 1 Gbit/s, plus loading, start-up and the trial's 480 examples as measured, plus 2,520 more at the pace of the trial's second half. A long warm-up counts here, as it would for a user.
 - **A tie** is a gap under 2%, or under the gap between the two runs of the documented start if that is larger. On a tie the documented setting stays. Two percent, because repeats are not closer than that: in TC1's boxes 1 to 152, 209 arms ran twice on one RTX 5090, and the median step differed by more than 1% in 46% of them and by more than 2% in 28%.
 - **`EFFORT.md` is published** with the page: for each setting its source or the word "default", what was tried, what was not, and the hours spent on each side. It says that we know our own library far better, which no log can even out.
@@ -56,7 +56,9 @@ Each side is the newest public release on the day this plan is registered, insta
 
 **They read development items only:** SAPI's 800 tool-call test items. None is among the 3,000 training rows, the 64 calibration rows or the 821 test items, and no test item offers a function that one of them offers. "Untrained" always means the common program's 4-bit base, the same for all sides.
 
-**First comes what everything else rests on,** so that a fault in it shows before a training is paid for: the installs, the untrained model's score, e4b's documented start through the full pass's gradient check, and after the first trial that worked, eight items answered by what it trained. The box ends there if one of these fails. The check names the packages it ran on by version and by the hash of the wheel that the package index publishes, file for file, since such an install carries no commit.
+**First comes what everything else rests on,** so that a fault in it shows before a training is paid for: the side's install, the untrained model's score, e4b's documented start through the full pass's gradient check, and after the first trial that worked, eight items answered by what it trained. The box ends there if one of these fails. Axolotl can deliver in two forms, a merged checkpoint or an adapter, so each is tried on eight items; a form that can't be scored loses its trials, and the box goes on with the other. The check names the packages it ran on by version and by the hash of the wheel that the package index publishes, since such an install carries no commit; they are held against it file for file right after the install.
+
+**e4b's box goes first and installs the other two as well,** to show early whether they can be installed at all. If one can't, that is written down, and e4b's box goes on: each side is judged by its own box alone.
 
 On each box:
 
@@ -64,7 +66,7 @@ On each box:
 2. The side trains on 3,000 examples and on 1,000, with its chosen settings. **If packing left it fewer than 188 updates over the 3,000, the number that 16 rows an update make, it does both a second time with packing off.** That can happen to Unsloth. It can't to Axolotl, whose packed row is an update of its own: without packing it would make 3,000 updates of one example. This rule helps the competitors, not us.
 3. The untrained model's loss is read, and e4b's documented start runs once, on the other two boxes as well. The first has to agree on all three boxes, in the base weights' digest and to 0.001 in the loss. Otherwise losses from different boxes are not compared, and no target is set. The second shows how fast each machine is.
 
-**Nothing is decided from what is left over.** Every trial, training, check or score that is missing gets a cause from an independent reader first. If the machine, the network, the box's hours or our kit is the cause, that box is run again. Only what the library or its own instructions caused counts as "not kept" or "not passed".
+**Nothing is decided from what is left over.** Every trial, training, check or score that is missing gets a cause from an independent reader first. If the machine, the network, the box's hours or our kit is the cause, that box is run again. Only what the side's own library or its own instructions caused counts as "not kept" or "not passed". The receipt says whose program it was that stopped, and **a failure of another side's library on that box, ours included, is never held against it:** the box is run again. **So it is if one of our own time limits stopped something there.** That is our doing and not the library's, so the limit is raised first. A score whose loss is no number is missing.
 
 Then, from the three boxes together:
 
@@ -91,7 +93,9 @@ Then, from the three boxes together:
 - **The clock** starts at the install command and stops at the closed adapter file, or at the closed merged checkpoint where that is the trained model. Each side has an empty environment, empty caches and its own download. Install, download, conversion, loading, kernel tuning, training and saving are inside. Scoring is outside. **The time from the end of the installation is printed as well,** since Axolotl also offers a ready image for rented cards.
 - **A run reaches the level** if its adapter is at or under the target on the development items and answers at least 5 points more of the 821 test items right than the untrained model does on the same raw prompt.
 - **The 821 test items are not untouched:** the full pass has read them once by then. No setting, target or length of this plan is chosen from them, and each adapter answers them once.
-- **An adapter is scored on the base it was trained on.** The common program of the full pass answers if a side's base weights are its own, byte for byte. Otherwise the side's own library answers with the same decoder settings, and the page says which. On a small model that was so for e4b as well: its recipe quantizes the experts' scales once more, which the common program does not.
+- **An adapter is scored on the base it was trained on.** The common program of the full pass answers if a side's base weights are its own, byte for byte. Otherwise the side's own library answers with the same decoder settings, and the page says which. **e4b has no such way out:** the common program scores it, or nothing does until an amendment says otherwise. On a small model its recipe and the common program made the same base, digest for digest, once both stored the experts' scales in the short form that is their default on a card. The first box shows whether that holds there.
+- **Another loader can give an adapter another loss.** With Axolotl 0.20.0, on a model of two layers, one adapter's loss differed by 0.040 between ScatterMoE, which it was trained on, and a plain PEFT load. So the page names the program that scored each side.
+- **The card's clock, power draw and temperature** are read every five seconds while a side trains, and printed beside its times. They decide nothing. A box whose clock lay below 2,700 MHz under load is named.
 - **One command** builds the environments, runs the sides, scores them and prints the result beside ours. Our boxes use that same command. Before the race, a reviewer who has only the page runs it in an empty container.
 
 ## When something goes wrong
@@ -110,10 +114,10 @@ Fixed here, before any time is seen. **A box counts as a start from the first te
 | a package version is missing, gated or in conflict with another | the library's own instructions: a miss |
 | a side does not install, load or make its first update | **our set-up failing, not its result,** until the reader has named the cause. Our kit: the box is void and repeated once. The library or its own instructions: a miss |
 | a library crashes or runs out of memory later, e4b as well | a miss, with the time it really spent |
-| a side reaches our time limit | not a miss, but no time either: its run stands as incomplete and is not repeated |
+| a side reaches our time limit | by the cause that the reader names. The network, the machine or our kit held it up: as above, the box is void. Otherwise not a miss, but no time either: its run stands as incomplete and is not repeated |
 | a finished adapter does not reach the level | a miss, with the time it really spent |
-| a finished adapter gets no score | by the cause that the reader names, as above |
-| our own work after the adapter file is closed fails or takes too long | nothing: the run is finished, and its time stands |
+| a finished adapter gets no score | by the cause that the reader names, as above. If our time limit or another side's library is the cause, the box is void: it is no miss of the side that trained it |
+| our own work after the adapter file is closed fails or takes too long | nothing: the run is finished, and its time stands. But without a count of the rows it trained on, that pair is not compared |
 
 - **A miss stays a miss.** It is not run again, and no time is made up for it. Each side is judged for itself, also if two fail on one box.
 - **A repeat that is void too is not repeated.** That box is then missing.
@@ -149,7 +153,7 @@ Both answers stand in one sentence, the faster tool is named first, and a loss o
 |---|---|
 | a side is faster | "From a clean machine to a held-out loss of L on tool calls, X took N% less time than Y on six RTX 5090 boxes (97.5% interval A to B; training alone: ratio R)." |
 | undecided | "Neither side was faster," with the interval |
-| a miss or a missing box in the pair | how many of six runs reached the level, and no word on speed |
+| a miss, a missing box or a missing count of rows in the pair | how many of six runs reached the level, and no word on speed |
 
 If more than half of the time passes before the first update, the page never says that a side trains faster.
 

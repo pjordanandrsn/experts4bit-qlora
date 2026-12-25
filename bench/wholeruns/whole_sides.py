@@ -33,17 +33,17 @@ INSTALL = {"e4b": ("python3 -m venv {env}", "{env}/bin/pip install 'experts4bit-
            "axolotl": ("uv venv --python 3.12 {env}", "UV_TORCH_BACKEND=cu130 uv pip install --python {env}/bin/python 'axolotl[deepspeed]=={version}'",
                        "uv pip install --python {env}/bin/python 'quack-kernels==0.6.1' 'nvidia-cutlass-dsl==4.6.0' 'apache-tvm-ffi>=0.1.10,<0.2'")}
 
-#: Axolotl's optional package that is built on the machine, in the range its release asks for. Built once by itself, so that a build that hangs shows early
+#: Axolotl's optional package that is built on the machine, in the range its release asks for. Built once by itself first, so that a build that fails or hangs has a name
 DEEPSPEED = ("uv venv --python 3.12 {env}", "uv pip install --python {env}/bin/python --no-deps 'deepspeed>=0.18.6,<0.20.0'")
 DRIVERS = (580, 615)                                       # torch's CUDA 13.0 build needs 580. From 615 on our other benchmarks refuse a card too (bench/tc1/pos85.py)
 FIRST = "e4b"                                              # the development box that starts first, and installs all three sides before it fetches a model
 SAVED = b"WHOLE-RUN: the adapter is saved"                 # what whole_train.py prints when the file is closed. The clock has stopped, and what follows is ours
 
-# ---- whose fault a stop is, as its reader names it ---------------------------------------------------------------------------
+# ---- whose fault a stop is, as its reader names it. Whose program it was that stopped is written down by the box ------------------
 VOID, MISS = ("machine", "network", "box", "kit"), ("library", "instructions")          # box: its paid hours ran out
 
 # ---- the longest that a step may take, in seconds -----------------------------------------------------------------------------
-LIMIT_S = {"floors": 120, "install e4b": 600, "install unsloth": 600, "install axolotl": 900, "uv": 120, "deepspeed": 600, "packages": 60, "data": 300, "rows": 180,
+LIMIT_S = {"floors": 120, "install e4b": 600, "install unsloth": 600, "install axolotl": 900, "uv": 120, "proof": 300, "deepspeed": 600, "packages": 60, "data": 300, "rows": 180,
            "fetch 61 GB": 1500, "fetch 18 GB": 600, "trial": 480, 3000: 1800, 1000: 780, "after": 120, "check": 900, "few": 300, "development": 780, "held": 1200, "untrained held": 2100}
 BOX_S = 6 * 3600                                           # the longest a box may run
 START_S, END_S = 12 * 60, 5 * 60                           # of those hours: until the machine is up and the kit is on it, and to bring the receipts home
@@ -84,8 +84,8 @@ def schedule(side):
     """Every step that a side's development box may take: [the names in ``LIMIT_S``]."""
     trials, twice, ours = 2 + len(CHANGES[side]), 2 if may_unpack(side) else 1, side == "e4b"
     models = {"e4b": ["fetch 61 GB"], "unsloth": ["fetch 61 GB", "fetch 18 GB", "fetch 61 GB"], "axolotl": ["fetch 18 GB", "fetch 61 GB"]}[side]              # the last is e4b's, for the untrained model and the pace
-    return ["floors", "install e4b", "uv", *(["deepspeed"] if side == FIRST else []), *(f"install {s}" for s in installs(side) if s != "e4b"), *["packages"] * len(installs(side)), "data", "rows", *models,
-            "development", *["check"] * 2 * ours, *["trial", "after"] * trials, "few", *[EXAMPLES, "after", SHORT, "after"] * twice, *["development"] * 2 * twice, *([] if ours else ["trial", "after"])]
+    return ["floors", "install e4b", *["proof"] * ours, "uv", *(["deepspeed"] if side == FIRST else []), *(f"install {s}" for s in installs(side) if s != "e4b"), *["packages"] * len(installs(side)), "data", "rows", *models,
+            "development", *["check"] * 2 * ours, *["trial", "after"] * trials, *["few"] * len(forms(side)), *[EXAMPLES, "after", SHORT, "after"] * twice, *["development"] * 2 * twice, *([] if ours else ["trial", "after"])]
 
 
 def race_schedule(sides):
@@ -109,6 +109,24 @@ def install(side, env, version):
 def merges(settings):
     """Whether the merged checkpoint is the trained model. By Axolotl's page that is so when it trains merge-aware, which needs SonicMoE."""
     return settings.get("kernel") == "sonicmoe"
+
+
+def form(settings):
+    """What a run delivers, by name."""
+    return "merged checkpoint" if merges(settings) else "adapter"
+
+
+def forms(side):
+    """Every form in which a side's trials can deliver."""
+    return {form({**START[side], **change}) for change in ({}, *CHANGES[side])}
+
+
+def scorer(run, digest):
+    """Who answers for a trained model: the common program if its base weights are that program's, byte for byte, and otherwise the side's own library.
+    e4b has no such way out. It is scored by the common program, like the others, or not at all (None)."""
+    facts = run.get("facts") or {}
+    same = facts.get("common") and (facts.get("base") or {}).get("digest") == digest
+    return "common" if same else None if run["side"] == "e4b" else "own"
 
 
 def environment(side, settings):
@@ -207,6 +225,11 @@ def replay(side, done):
             notes.append(f"{name}: {seen[0]:.0f} s against {kept['predicted_s']:.0f}, not kept")
     require(next(results, None) is None, f"{side}: more trials than the plan has")
     return kept, None, notes
+
+
+def diverged(run):
+    """Whether a training ended with a loss that is no number."""
+    return bool(run["losses"]) and not math.isfinite(run["losses"][-1])
 
 
 def packs_less(updates):

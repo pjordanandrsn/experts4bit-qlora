@@ -20,7 +20,7 @@ pytestmark = pytest.mark.skipif(shutil.which("bash") is None or shutil.which("gi
 BOX = '''import json, os, signal, sys
 from pathlib import Path
 a = sys.argv[1:]; w = Path(a[a.index("--work") + 1]); kit = Path(__file__).resolve().parents[2]
-for name in ("receipts/machine.json", "receipts/begun.json", "runs/trial-1/run/log.txt", "runs/trial-1/run/adapter_whole.pt", "runs/trial-1/run/tokenizer.json", "env/lib/pip.json", "e4b/home/x.json", "data/items.json"):
+for name in ("receipts/machine.json", "receipts/begun.json", "runs/trial-1/run/log.txt", "runs/trial-1/run/adapter_whole.pt", "runs/trial-1/run/tokenizer.json", "env/lib/pip.json", "e4b/home" + "/x.json", "data/items.json"):
     (w / name).parent.mkdir(parents=True, exist_ok=True); (w / name).write_text("{}")
 (w / "receipts/asked.json").write_text(json.dumps({"argv": a, "plan": Path("race.json").is_file(), "kit": sorted(p.name for p in kit.iterdir()), "links": os.symlink("/etc/hosts", w / "receipts/link.json")}))
 print("the box's last line")
@@ -103,11 +103,16 @@ def test_a_box_that_cannot_be_reached_has_a_code_of_its_own(drive, part, code):
     assert rc == code, said
 
 
+def test_nothing_is_unpacked_straight_from_a_pipe():
+    """On macOS that fails or not by the archive's size alone, and on Linux it never does. So every archive goes through ``unpack``, which reads to the end."""
+    assert re.findall(r"^.*\btar -x.*$", DRIVE, re.M) == ['unpack(){ tar -xf - -C "$1"; local rc=$?; cat > /dev/null; return "$rc"; }'] and len(re.findall(r"\| unpack ", DRIVE)) == 2
+
+
 def test_the_kit_has_everything_that_its_programs_import(tmp_path):
     pytest.importorskip("torch")
     for name in KIT:
         (shutil.copytree if (ROOT / name).is_dir() else lambda a, b: (b.parent.mkdir(parents=True, exist_ok=True), shutil.copy(a, b)))(ROOT / name, tmp_path / name)
-    code = f"import sys; sys.path[:] = [{str(tmp_path / 'bench/wholeruns')!r}] + [p for p in sys.path if p not in ('', {str(ROOT)!r})]; import whole_box, whole_read, whole_rows, whole_score, whole_train; whole_train.harness(); " \
+    code = f"import sys; sys.path[:] = [{str(tmp_path / 'bench/wholeruns')!r}] + [p for p in sys.path if p not in ('', {str(ROOT)!r})]; import whole_box, whole_proof, whole_read, whole_rows, whole_score, whole_train; whole_train.harness(); " \
            "print([m for m, x in sys.modules.items() if m.startswith('bench') and 'repo-root' in str(getattr(x, '__file__', ''))])"
     got = subprocess.run([sys.executable, "-c", code.replace("repo-root", str(ROOT))], cwd=tmp_path, env={k: v for k, v in os.environ.items() if k != "PYTHONPATH"}, capture_output=True, text=True, timeout=120)
     assert got.returncode == 0 and got.stdout.strip().endswith("[]"), got.stdout + got.stderr
