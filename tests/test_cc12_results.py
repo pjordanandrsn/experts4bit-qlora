@@ -14,7 +14,8 @@ import pytest
 CC12 = Path(__file__).resolve().parents[1] / "bench" / "cc12"
 RUNS = sorted(p.name for p in (CC12 / "receipts").iterdir())
 AGAIN = "cc12-5070u-1"                                                # Amendment 1: one arm, on the newer package
-BOXES = [r for r in RUNS if r != AGAIN]                               # the plan's
+FITS, STOPPED = "cc12-3060c-1", "cc12-5070c-2"                        # Amendments 3 and 2: the same steps with E4B_CHUNKED_LM_LOSS=1
+BOXES = [r for r in RUNS if r not in (AGAIN, FITS, STOPPED)]          # the plan's
 spec = importlib.util.spec_from_file_location("cc12_reduce_for_results", CC12 / "cc12_reduce.py")
 R = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(R)
@@ -58,7 +59,7 @@ def evidence(tmp_path, request):
             to.parent.mkdir(exist_ok=True)
             to.write_bytes(p.read_bytes())
     shutil.copy(CC12 / "cc12_steps.json", tmp_path / "plan.json")
-    if request.param == AGAIN:
+    if request.param not in BOXES:
         shutil.copy(CC12 / "cc12_steps_update.json", tmp_path / "plan_update.json")
     return request.param, tmp_path
 
@@ -183,7 +184,7 @@ def test_the_page_says_that_the_failed_step_was_not_run_with_the_setting():
         assert out["of"] not in {s["of"] for s in ran}
         most = max(size(s["micro_batches"]) for s in ran)
         assert most > size(out["micro_batches"])
-        assert (f"That very step was not run with the setting. The steps that were had up to {most:,} padded tokens, against its "
+        assert (f"That very step was not among those of this table with the setting. They had up to {most:,} padded tokens, against its "
                 f"{size(out['micro_batches']):,}.") in page()
 
 
@@ -240,14 +241,84 @@ def test_the_page_says_how_the_newer_package_ran_out():
     full = [s["of"] for s in ran if s["budget"] == 2048]
     assert full == [0, 1, 43, 78] and len(ran) == 19 and "**Only four of the 19 steps ran at the full token budget**: 0, 1, 43 and 78." in section()
     assert "Step 36, which the amendment had added, was therefore not tested." in section()
-    assert "Neither step 43 nor step 91 has run with the setting." in section()
     assert not {43, 91} & {s["of"] for b in BOXES for s in steps(b, "long")}
+
+
+ROWS = ("**reading with the setting**, bar 11.0 GB", "steps finished at the full token budget", "highest memory allocated with the setting",
+        "step 43", "step 91", "step 36", "the whole card held")
+
+
+def with_the_setting():
+    return page().split("## With the setting, on both cards", 1)[1].split("## What it does not show", 1)[0]
+
+
+def margin(box, arm):
+    """MiB between the fullest sample of the whole card, one a second, and the size CUDA gives for it: two instruments, not free memory."""
+    rows = gzip.decompress((CC12 / "receipts" / box / f"card_{arm}.txt.gz").read_bytes()).decode().splitlines()
+    return verdict(box)["box"]["card_bytes"] / 2**20 - max(int(x.split(", ")[-2]) for x in rows)
+
+
+def test_the_page_states_the_rtx_3060s_reading_with_the_setting():
+    doc, ran = verdict(FITS), steps(FITS, "long_set")
+    a = doc["arms"]["long_set"]
+    assert list(doc["arms"]) == ["long_set"] and doc["verdict"] == "READ" and doc["box"]["card"].endswith("RTX 3060")
+    assert a["verdict"] == "FITS" and "ran_out" not in a and len(ran) == a["steps_taken"] == 19 and {s["budget"] for s in ran} == {2048}
+    assert {s["losses"]["chunked_calls"] for s in ran[1:]} == {4} and not any(s["losses"]["small_calls"] + s["losses"]["stock_calls"] for s in ran)
+    of, most = {s["of"]: s["allocated"] for s in ran}, max(ran, key=lambda s: s["allocated"])
+    assert of == dict(a["allocated_by_step"]) and most["allocated"] == a["peak"]["allocated"] <= 11.0e9
+    gb = lambda n: f"{n / 1e9:.2f}"  # noqa: E731
+    assert [cells(x)[0] for x in ROWS] == [
+        "**FITS**", "19 of 19", f"{gb(most['allocated'])} GB, in step {most['of']}", *(f"{gb(of[n])} GB" for n in (43, 91, 36)),
+        f"at least {gb(a['peak']['whole_card_at_least'])} of {gb(doc['box']['card_bytes'])} GB"]
+
+
+def test_the_page_states_how_the_rtx_5070_stopped_with_the_setting():
+    doc, ran = verdict(STOPPED), steps(STOPPED, "long_set")
+    assert (doc["verdict"], list(doc["arms"]), doc["arms"]["long_set"]["verdict"]) == ("VOID", ["long_set"], "VOID") and doc["box"]["card"].endswith("RTX 5070")
+    events = [json.loads(x) for x in (CC12 / "receipts" / STOPPED / "events" / "long_set.jsonl").read_text().splitlines()]
+    died = events[-1]
+    assert (died["kind"], died["type"], died["out_of_memory"], died["of"]) == ("died", "AcceleratorError", False, 1)
+    assert died["message"].startswith("CUDA error: out of memory") and "might be asynchronously reported" in died["message"]
+    trace = (CC12 / "receipts" / STOPPED / "logs" / "long_set.log").read_text()
+    assert "in _bpf_issue\n" in trace and "s = torch.cuda.Stream(device=device)" in trace and "[oom]" not in trace
+    assert [(s["of"], s["budget"]) for s in ran] == [(0, 2048)]
+    gb = lambda n: f"{n / 1e9:.2f}"  # noqa: E731
+    held = max(int(x.split(", ")[-2]) for x in gzip.decompress((CC12 / "receipts" / STOPPED / "card_long_set.txt.gz").read_bytes()).decode().splitlines())
+    assert died["allocated"] > ran[0]["allocated"]
+    assert [cells(x)[1] for x in ROWS] == [
+        "**VOID**: the card ran out of memory in step 1, the second", "1 of 19", f"{gb(died['allocated'])} GB, when it stopped", *["not reached"] * 3,
+        f"at least {gb(held * 2**20)} of {gb(doc['box']['card_bytes'])} GB"]
+    said = with_the_setting()
+    assert f"PyTorch had {gb(died['allocated'])} GB in use and kept {gb(died['reserved'])} reserved" in said
+    assert "no fit is claimed" in said and "not proof of what caused it" in said
+
+
+def test_the_page_says_how_close_the_runs_that_fit_came():
+    left = [f"{margin(*x):.0f}" for x in ((STOPPED, "long_set"), (NEW, "long"), (OLD, "long"), (FITS, "long_set"), (NEW, "default"))]
+    assert ("lay {} MiB here, {} in the first table's RTX 5070 run with the setting, {} in the RTX 3060's and {} in the new one, but {} with the plain "
+            "command on the RTX 5070. That is a margin from two instruments, not a reading of free memory.").format(*left) in with_the_setting()
+
+
+def test_the_steps_with_the_setting_are_those_amendment_1_planned():
+    plan, more = (json.loads((CC12 / x).read_text()) for x in ("cc12_steps.json", "cc12_steps_update.json"))
+    rows = plan["tools/3000/1024/2048/4"]
+    listed = [(x["step"], x["micro_batches"]) for x in rows["worst"][str(R.R.CHUNK_FROM)]]
+    planned = [*enumerate(rows["first"][:2]), *listed, *enumerate(more["spare"], listed[-1][0] + 1), *((x["step"], x["micro_batches"]) for x in more["more"])]
+    now = [(s["of"], s["micro_batches"]) for s in steps(FITS, "long_set")]
+    assert len(planned) == 19 and now == planned
+    assert [(s["of"], s["micro_batches"]) for s in steps(AGAIN, "long_auto")][:4] == planned[:4]      # then its trainer halved the budget
+    assert [(s["of"], s["micro_batches"]) for s in steps(STOPPED, "long_set")] == planned[:1]
+    before = {s["of"] for s in steps(OLD, "long")}
+    new = {n for n, _ in now} - before
+    assert {43, 91, 36} <= new
+    assert f"{len(new)} of the 19 had not run with it before. With those of the first table it is now {len(before | new)} of {rows['steps']}." in with_the_setting()
 
 
 def test_the_advice_stays_where_the_recipe_did_not_fit():
     choosing = " ".join((CC12.parents[1] / "docs" / "CHOOSING.md").read_text().split())
     assert "**For longer rows, set `E4B_CHUNKED_LM_LOSS=1`.**" in page() and verdict(AGAIN)["arms"]["long_auto"]["verdict"] == "DOES_NOT_FIT"
-    assert "**On 12 GB that is not low enough for rows of up to 1,024 tokens:**" in choosing and "Set `1` there." in choosing
+    assert "**On 12 GB that is not low enough for rows of up to 1,024 tokens:**" in choosing and "Set `1` there. That is still tight: " in choosing
+    assert "with it an RTX 3060 ran all 19 measured steps, and one of two RTX 5070 ran out of memory in its second step." in choosing
 
 
 def test_the_page_never_says_a_full_run_was_made():
