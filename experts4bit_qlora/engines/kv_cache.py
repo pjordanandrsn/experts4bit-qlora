@@ -121,6 +121,8 @@ from typing import Any, Optional
 
 import torch
 
+from .cache_arg import refuse_paged_batch
+
 
 def kv_nf4_available() -> bool:
     """True iff the packing/dequant primitives are importable and CUDA is up."""
@@ -666,8 +668,9 @@ class NF4KVCache:
 
     # ---- transformers Cache protocol ------------------------------------
     def update(self, key_states: torch.Tensor, value_states: torch.Tensor,
-               layer_idx: int, cache_kwargs: Optional[dict] = None):
+               layer_idx: int, cache_kwargs: Optional[dict] = None, kwargs: Optional[dict] = None):
         """Append this step's K/V and return the FULL cache for this layer."""
+        refuse_paged_batch(kwargs, "NF4KVCache")
         dtype = key_states.dtype
         if self._device is None and key_states.is_cuda:
             self._device = key_states.device

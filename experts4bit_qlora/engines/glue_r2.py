@@ -46,6 +46,7 @@ import inspect
 
 import torch
 
+from .cache_arg import pass_cache, take_cache
 from .glue_fuse import _is_rmsnorm, _norm_eps, _note, _probe_matches, _seen_prefill, fold_mode, rows_cap
 
 __all__ = ["fuse_t1_glue_r2", "license_moe_residual"]
@@ -211,9 +212,8 @@ def _patch_layer_scaled(mod, scale, int4_b32, cap=_MAX_DECODE_ROWS) -> bool:
              _orig=orig, _w=width, _s=scale, _add=scaled_add, _cap=cap, **kwargs):
         if not _decode_rows(hidden_states, _w, _cap):
             return _orig(hidden_states, attention_mask=attention_mask,
-                         past_key_values=past_key_values,
                          position_embeddings=position_embeddings,
-                         **kwargs)
+                         **pass_cache(past_key_values, kwargs))
         if hidden_states.numel() > _MAX_DECODE_ROWS * _w:
             _seen_prefill("layer")
         residual = hidden_states
@@ -221,9 +221,8 @@ def _patch_layer_scaled(mod, scale, int4_b32, cap=_MAX_DECODE_ROWS) -> bool:
         hidden_states, _ = _m.self_attn(
             hidden_states=hidden_states,
             attention_mask=attention_mask,
-            past_key_values=past_key_values,
             position_embeddings=position_embeddings,
-            **kwargs,
+            **pass_cache(past_key_values, kwargs),
         )
         # residual + attn * m, then the post-attention norm: one launch
         if _add is None:
@@ -276,10 +275,9 @@ def _patch_layer(mod, rmsnorm_resid_rows, cap=_MAX_DECODE_ROWS) -> bool:
         if not _decode_rows(hidden_states, _w, _cap):
             return _orig(hidden_states, attention_mask=attention_mask,
                          position_ids=position_ids,
-                         past_key_values=past_key_values,
                          use_cache=use_cache,
                          position_embeddings=position_embeddings,
-                         **kwargs)
+                         **pass_cache(past_key_values, kwargs))
         if hidden_states.numel() > _MAX_DECODE_ROWS * _w:
             _seen_prefill("layer")
         residual = hidden_states
@@ -288,10 +286,9 @@ def _patch_layer(mod, rmsnorm_resid_rows, cap=_MAX_DECODE_ROWS) -> bool:
             hidden_states=hidden_states,
             attention_mask=attention_mask,
             position_ids=position_ids,
-            past_key_values=past_key_values,
             use_cache=use_cache,
             position_embeddings=position_embeddings,
-            **kwargs,
+            **pass_cache(past_key_values, kwargs),
         )
         # residual add + post-attention norm, one launch
         hidden_states, residual = rmsnorm_resid_rows(
@@ -426,7 +423,7 @@ def _patch_attention(mod, rope_norm_heads, rope_norm_qk=None, cap=_MAX_DECODE_RO
             return _orig(hidden_states,
                          position_embeddings=position_embeddings,
                          attention_mask=attention_mask,
-                         past_key_values=past_key_values, **kwargs)
+                         **pass_cache(past_key_values, kwargs))
         if rows > _MAX_DECODE_ROWS:
             _seen_prefill("attention")
         from transformers.models.qwen3_moe.modeling_qwen3_moe import (
@@ -452,7 +449,7 @@ def _patch_attention(mod, rope_norm_heads, rope_norm_qk=None, cap=_MAX_DECODE_RO
             return _orig(hidden_states,
                          position_embeddings=position_embeddings,
                          attention_mask=attention_mask,
-                         past_key_values=past_key_values, **kwargs)
+                         **pass_cache(past_key_values, kwargs))
         # norm + rotary: one launch for both projections where the kernel has it, else one per projection
         if _qk is not None:
             qo, ko = _qk(q.reshape(rows, -1, d), k.reshape(rows, -1, d), _qn.weight, _kn.weight, cos2, sin2, _qe, _ke)
@@ -463,8 +460,9 @@ def _patch_attention(mod, rope_norm_heads, rope_norm_qk=None, cap=_MAX_DECODE_RO
         key_states = ko.reshape(*input_shape, -1, d).transpose(1, 2)
         value_states = v.view(*input_shape, -1, d).transpose(1, 2)
 
-        if past_key_values is not None:
-            key_states, value_states = past_key_values.update(
+        past = take_cache(past_key_values, kwargs, "fused norm and rotary attention")
+        if past is not None:
+            key_states, value_states = past.update(
                 key_states, value_states, _m.layer_idx)
 
         attention_interface = ALL_ATTENTION_FUNCTIONS.get_interface(
@@ -535,7 +533,7 @@ def _patch_attention_unfused(mod, rope_norm_heads, rope_norm_qk=None, cap=_MAX_D
             return _orig(hidden_states,
                          position_embeddings=position_embeddings,
                          attention_mask=attention_mask,
-                         past_key_values=past_key_values, **kwargs)
+                         **pass_cache(past_key_values, kwargs))
         if rows > _MAX_DECODE_ROWS:
             _seen_prefill("attention")
         from transformers.models.qwen3_moe.modeling_qwen3_moe import (
@@ -555,7 +553,7 @@ def _patch_attention_unfused(mod, rope_norm_heads, rope_norm_qk=None, cap=_MAX_D
             return _orig(hidden_states,
                          position_embeddings=position_embeddings,
                          attention_mask=attention_mask,
-                         past_key_values=past_key_values, **kwargs)
+                         **pass_cache(past_key_values, kwargs))
         if _qk is not None:             # q's and k's heads in one launch (grouped-nf4-gemm#528)
             qo, ko = _qk(q.reshape(rows, -1, _d), k.reshape(rows, -1, _d), _qn.weight, _kn.weight, cos2, sin2, _qe,
                          _ke)
@@ -566,8 +564,9 @@ def _patch_attention_unfused(mod, rope_norm_heads, rope_norm_qk=None, cap=_MAX_D
         key_states = ko.reshape(*input_shape, -1, _d).transpose(1, 2)
         value_states = v.view(*input_shape, -1, _d).transpose(1, 2)
 
-        if past_key_values is not None:
-            key_states, value_states = past_key_values.update(
+        past = take_cache(past_key_values, kwargs, "fused norm and rotary attention")
+        if past is not None:
+            key_states, value_states = past.update(
                 key_states, value_states, _m.layer_idx)
 
         attention_interface = ALL_ATTENTION_FUNCTIONS.get_interface(
@@ -635,7 +634,7 @@ def _patch_attention_rope_only(mod, int4_b32, cap=_MAX_DECODE_ROWS) -> bool:
             return _orig(hidden_states,
                          position_embeddings=position_embeddings,
                          attention_mask=attention_mask,
-                         past_key_values=past_key_values, **kwargs)
+                         **pass_cache(past_key_values, kwargs))
         if rows > _MAX_DECODE_ROWS:
             _seen_prefill("attention")
         from transformers.models.qwen3_moe.modeling_qwen3_moe import (
@@ -655,15 +654,16 @@ def _patch_attention_rope_only(mod, int4_b32, cap=_MAX_DECODE_ROWS) -> bool:
             return _orig(hidden_states,
                          position_embeddings=position_embeddings,
                          attention_mask=attention_mask,
-                         past_key_values=past_key_values, **kwargs)
+                         **pass_cache(past_key_values, kwargs))
         query_states = rope_heads(q.reshape(rows, -1, _d), cos2, sin2
                                   ).reshape(*input_shape, -1, _d).transpose(1, 2)
         key_states = rope_heads(k.reshape(rows, -1, _d), cos2, sin2
                                 ).reshape(*input_shape, -1, _d).transpose(1, 2)
         value_states = v.view(*input_shape, -1, _d).transpose(1, 2)
 
-        if past_key_values is not None:
-            key_states, value_states = past_key_values.update(
+        past = take_cache(past_key_values, kwargs, "fused norm and rotary attention")
+        if past is not None:
+            key_states, value_states = past.update(
                 key_states, value_states, _m.layer_idx)
 
         attention_interface = ALL_ATTENTION_FUNCTIONS.get_interface(
