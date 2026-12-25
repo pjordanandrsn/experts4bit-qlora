@@ -145,6 +145,11 @@ def _refuse(model) -> None:
         raise NotImplementedError(
             f"layer_major_step: {name} is not supported (v1: {', '.join(SUPPORTED)}); use the stock accumulation loop"
         )
+    if getattr(model, "_e4b_kept_layers", None) is not None:
+        raise NotImplementedError(
+            "layer_major_step: this model keeps whole layers by length (keep_layers_under_gb). Every micro-batch's forward runs before the one "
+            "backward here, so the kept layers of all of them would be alive at once; call release_kept_layers first"
+        )
     if getattr(model.config, "output_router_logits", False):
         raise NotImplementedError(
             "layer_major_step: output_router_logits is on; the router auxiliary loss is not carried by the layer-major step"

@@ -51,6 +51,8 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from . import kept_tensors
+
 #: The model ``enable_fast_train`` (or :func:`enable_train_fuse_qkv`) last ran on: its fused modules, and every module refused in that
 #: call with the reason.
 TRAIN_QKV_STATS = {"fused": 0, "refused": {}, "calls": 0}
@@ -196,7 +198,7 @@ class FusedQKVLoRA(nn.Module):
         xin = x if self.compute_dtype is None else x.to(self.compute_dtype)
         base = bnb.matmul_4bit(xin, self.packed.t(), bias=None, quant_state=self.qs)
         A = torch.cat([q.lora_A, k.lora_A, v.lora_A], 0)
-        h = F.linear(x.to(A.dtype), A)
+        h = kept_tensors.cast_linear(x, A)
         hq, hk, hv = h.split(self.r, dim=-1)
         delta = torch.cat([F.linear(hq, q.lora_B), F.linear(hk, k.lora_B), F.linear(hv, v.lora_B)], dim=-1)
         return base.to(x.dtype) + _scaled(delta, self.scaling).to(x.dtype)
