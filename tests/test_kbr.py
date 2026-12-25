@@ -388,7 +388,7 @@ def _checks(folder, change=lambda docs: None):
         name = red.arm_of(g)
         n = sum(red.step_layers(name, SIZES))
         form = "on" if name == "F" else "off"
-        docs[f"{g}.json"].update(asked=dict.fromkeys(red.VARIABLES), counts=_counts(name, optimizer=False), rows=copy.deepcopy(ROWS), gradients_sha256="e" * 64, peak_allocated=23 * 10 ** 9, made_in_the_backward=7 * n,
+        docs[f"{g}.json"].update(asked=dict.fromkeys(red.VARIABLES), counts=_counts(name, optimizer=False), rows=copy.deepcopy(ROWS), gradients_sha256="e" * 64, peak_allocated=23 * 10 ** 9, made_in_the_backward=7 * n, never_made_again=0,
                                  compact_form={"kept": {form: n} if n else {}, "recomputed": {form: 2 * (192 - n)}},
                                  places={p: {"calls": c * n, "direct": c * n, "tensors": t * n} for p, (c, t) in red.PLACES.items()} if n else {})
         docs[f"start-{g}.json"] = _start(name, check=True)
@@ -403,6 +403,12 @@ def test_the_checks_of_a_good_box_pass(tmp_path, passing):
     _checks(tmp_path)
     said = red.gradients(tmp_path)
     assert {a: x["verdict"] for a, x in said.items()} == {"D": "PASS", "F": "PASS"} and said["D"]["peak_allocated"] == [23 * 10 ** 9] * 2, said
+
+
+def test_more_tensors_made_than_named_is_written_down_and_refuses_nothing(tmp_path, passing):
+    _checks(tmp_path, lambda docs: docs["gate-F.json"].update(made_in_the_backward=1024))
+    said = red.gradients(tmp_path)
+    assert said["F"]["verdict"] == "PASS" and said["F"]["made_in_the_backward"] == {"gate-F": {"tensors": 1024, "named": 896}} and said["D"]["made_in_the_backward"]["gate-D"]["named"] == 0
 
 
 def test_byte_for_byte_is_said_only_when_it_is_so(tmp_path, passing):
@@ -422,7 +428,9 @@ def test_byte_for_byte_is_said_only_when_it_is_so(tmp_path, passing):
 @pytest.mark.parametrize("gate,change,why", [
     ("gate-F", lambda d: d["compact_form"].update(recomputed={"off": 128}), "the compact form by layer pass"),      # on in kept layers alone
     ("gate-F", lambda d: d["compact_form"].update(kept={"on": 127}), "the compact form by layer pass"), ("gate-F", lambda d: d.pop("rows"), "the lengths of the rows"),
-    ("gate-F", lambda d: d.update(made_in_the_backward=898), "898 tensors"),                                         # the package's own trial, counted with them
+    ("gate-F", lambda d: d.update(made_in_the_backward=None), "None tensors"), ("gate-D", lambda d: d.update(made_in_the_backward=1), "gate-D: 1 tensors were made again"),
+    ("gate-D-again", lambda d: d.update(made_in_the_backward=897), "gate-D-again: 897 tensors"), ("gate-F", lambda d: d.pop("never_made_again"), "None of the tensors"),
+    ("gate-F", lambda d: d.update(never_made_again=1, made_in_the_backward=1024), "1 of the tensors that the places gave up"),       # another one read twice does not hide it
     ("gate-F", lambda d: d["counts"]["one write"].update({"2": 256, "auto": 256}), "one write counted"), ("gate-F", lambda d: d.update(made_in_the_backward=895), "895 tensors"),
     ("gate-F", lambda d: d["places"].pop("activation"), "the places of a kept layer"), ("gate-F", lambda d: d["places"]["keys and values"].update(tensors=128), "the places"),
     ("gate-F", lambda d: d["asked"].update(NF4_QLORA_COMPACT_DELTA="1"), "when the hook was loaded"), ("gate-D", lambda d: d["compact_form"].update(recomputed={"on": 384}), "gate-D: the compact form"),

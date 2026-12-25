@@ -97,6 +97,7 @@ class Places:
 
     def __init__(self, model):
         self.layers, self.form, self.places, self.again = kml.decoder_layers(model), {"kept": {}, "recomputed": {}}, {}, 0
+        self.waiting, self.lost = set(), 0                 # the tensors that a place gave up and no backward has made again yet; by id, since holding them would hold their memory
 
     def __enter__(self):
         from nf4_qlora import _compact_delta_enabled
@@ -113,11 +114,17 @@ class Places:
             if isinstance(place, str):                     # the package tries itself out once, under no name
                 n = self.places.setdefault(place, {"calls": 0, "direct": 0, "tensors": 0})
                 n["calls"], n["direct"], n["tensors"] = n["calls"] + 1, n["direct"] + bool(took), n["tensors"] + len(one_each)
+                self.lost += len(self.waiting & {id(one) for one in one_each})       # an id is used again only after its first owner is gone
+                self.waiting |= {id(one) for one in one_each if took}
             return took
 
         def _make(saved):
-            self.again += type(saved) is kept_tensors._Made
-            return make(saved)
+            # the package's first look for a place reads saved tensors in the forward, and that makes them too: once in a process, and no backward's work
+            out = make(saved)
+            if type(saved) is kept_tensors._Made and not kept_tensors.KEEPING:
+                self.again += 1
+                self.waiting.discard(id(saved))
+            return out
         kept_tensors.on_its_node, kept_tensors._make = on_its_node, _make
         self.hooks = [m.mlp.register_forward_pre_hook(before) for m in self.layers]
         return self
@@ -138,7 +145,7 @@ class Gate(kbl.Gate):
         with Places(model) as seen:
             doc, reading = super().read(args, model)
         first = (kbl.red.CHECKED_STEP - 1) * int(args.accum)
-        return {**doc, "rows": row_lengths(args, first, int(args.accum)), "asked": ASKED, "counts": since(before, counted()), "compact_form": seen.form, "places": seen.places, "made_in_the_backward": seen.again,
+        return {**doc, "rows": row_lengths(args, first, int(args.accum)), "asked": ASKED, "counts": since(before, counted()), "compact_form": seen.form, "places": seen.places, "made_in_the_backward": seen.again, "never_made_again": seen.lost + len(seen.waiting),
                 "peak_allocated": torch.cuda.max_memory_allocated() or None}, reading
 
 

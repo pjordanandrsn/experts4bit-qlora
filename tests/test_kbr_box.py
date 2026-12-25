@@ -12,6 +12,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -99,6 +100,16 @@ def _counting(modules):
     shim = sys.modules["_triton_shim"] = types.ModuleType("_triton_shim")
     shim.PREBIND_STATS, shim.PREBIND_TRITON, shim._triton_version = {"prebound": 0, "triton": 0}, ((3, 7),), lambda: (3, 7)
     return modules
+
+
+class Tokenizer(kmlbox.Tokenizer):
+    """Lane KBL's lengths, and one micro-batch of two rows of one length, as the pinned rows have one: nothing is padded there."""
+    def __call__(self, text, **k):
+        ids = super().__call__(text).input_ids
+        return types.SimpleNamespace(input_ids=(ids * 8)[:41] if "Say 15." in text else ids)
+
+
+kmlbox.Tokenizer = Tokenizer
 
 
 # -- the sandbox's python ------------------------------------------------------------------------------------------------------------------------------
@@ -204,9 +215,21 @@ import pytest  # noqa: E402
 
 torch = pytest.importorskip("torch")
 red, box = _load("kbr_reduce", KBR / "kbr_reduce.py"), _load("kbr_box", KBR / "kbr_box.py")
-tiny, fitted = kblbox.tiny, kblbox.fitted                  # lane KBL's fixtures: the model, and a limit under which the lengths keep 0 to 3 of its layers
-#: the tiny model's adapters: the experts' three pairs a layer are large enough for 8-bit state, the attention's four pairs a layer are not
-LARGE, SMALL = 6 * LAYERS, 8 * LAYERS
+#: with grouped key heads, as the real model has them: without, nothing is copied for them and no kept layer makes its keys and values again
+kblbox.kmlbox.CONFIG = {**kblbox.kmlbox.CONFIG, "num_attention_heads": 4}
+tiny, limits = kblbox.tiny, kblbox.fitted                  # lane KBL's fixtures: the model, and a limit under which the lengths keep 0 to 3 of its layers
+#: the tiny model's adapters: the experts' two pairs a layer are large enough for 8-bit state, the attention's four pairs a layer are not
+LARGE, SMALL = 4 * LAYERS, 8 * LAYERS
+
+
+@pytest.fixture(scope="module")
+def fitted(limits, tiny, tmp_path_factory):
+    """Lane KBL's fitted sandbox, told the digest of this file's rows. No micro-batch has another size by them."""
+    s = Sandbox(tmp_path_factory.mktemp("alike"), tiny, limits)
+    assert s.run() == 29, s.summary
+    pinned = re.search(re.escape(repr(limits.text_sha())) + r", '([0-9a-f]{64})'", (limits.w / "kbl_reduce.py").read_text())[1]
+    limits.edit("kbl_reduce.py", (pinned, json.loads((s.w / "tokens.json").read_text())["sha256"]))
+    return limits
 
 
 class Sandbox(kblbox.Sandbox):
@@ -285,10 +308,10 @@ def test_the_defaults_ran_in_every_step_by_the_packages_own_counts(full):
     products = [2 * (2 * LAYERS * ACCUM - sum(n for _, n in f["kept_by_micro_batch"][ACCUM * i:ACCUM * (i + 1)])) for i in range(STEPS)]
     assert [c["one write"]["auto"] for c in f["own"]["counts"]] == products and len(set(products)) > 1 and {c["one write"]["auto"] for c in d["own"]["counts"]} == {0}
     assert [c["one upload"]["built"] + c["one upload"]["found"] for c in f["own"]["counts"]] == products == [c["one upload"]["auto"] for c in f["own"]["counts"]]
-    kept = [sum(n for _, n in f["kept_by_micro_batch"][ACCUM * i:ACCUM * (i + 1)]) for i in range(STEPS)]
-    assert [c["kept tensors"]["direct"] for c in f["own"]["counts"]] == [red.expected("F", r)["kept tensors"]["direct"] for r in f["own"]["rows"]] and sum(kept) > 0
-    alike = [(i + 1, k + 1, r) for i, step in enumerate(f["own"]["rows"]) for k, r in enumerate(step) if len(set(r)) == 1]
-    assert sum(6 * n for n in kept) - sum(c["kept tensors"]["direct"] for c in f["own"]["counts"]) == sum(red.step_layers("F", red.positions([r]))[0] for *_, r in alike), alike
+    kept, rows = [n for _, n in f["kept_by_micro_batch"]], [r for step in f["own"]["rows"] for r in step]
+    calls = [n * (6 if len(set(r)) > 1 else 5) for n, r in zip(kept, rows)]
+    assert [c["kept tensors"]["direct"] for c in f["own"]["counts"]] == [sum(calls[ACCUM * i:ACCUM * (i + 1)]) for i in range(STEPS)]
+    assert {len(set(r)) for n, r in zip(kept, rows) if n} == {1, 2}, "the run has a kept micro-batch with padding and one without"
     assert {json.dumps(c["optimizer"]) for x in (f, d) for c in x["own"]["counts"]} == {json.dumps({"direct": LARGE, "bitsandbytes": SMALL})}
     assert {full.read(t)["loop"]["optimizer_class"] for t in red.ORDER} == {"experts4bit_qlora.engines.adamw8bit.AdamW8bit"}
 
@@ -305,15 +328,15 @@ def test_the_check_saw_the_compact_form_in_kept_and_recomputed_layers(full):
     f, d = full.read("gate-F"), full.read("gate-D")
     n = sum(k for _, k in f["kept_by_micro_batch"])
     assert 0 < n < LAYERS * ACCUM and f["compact_form"] == {"kept": {"on": n}, "recomputed": {"on": 2 * (LAYERS * ACCUM - n)}} and d["compact_form"] == {"kept": {}, "recomputed": {"off": 2 * LAYERS * ACCUM}}
-    want = {p: {"calls": red.PLACES[p][0] * n, "direct": red.PLACES[p][0] * n, "tensors": red.PLACES[p][1] * n} for p, n in red.places("F", f["rows"]).items()}
-    assert f["places"] == want and f["made_in_the_backward"] == sum(x["tensors"] for x in want.values()) >= 5 * n and d["made_in_the_backward"] == 0 and d["places"] == {}
+    assert all(a != b for a, b in f["rows"])               # padded, so that a mask is there
+    assert f["places"] == {p: {"calls": c * n, "direct": c * n, "tensors": t * n} for p, (c, t) in red.PLACES.items()} and f["made_in_the_backward"] == 7 * n and f["never_made_again"] == 0 and d["made_in_the_backward"] == 0 and d["places"] == {}
     assert f["asked"] == dict.fromkeys(red.VARIABLES) and f["peak_allocated"] and full.verdict["gradients"]["F"]["same_bytes"] == LARGE + SMALL
 
 
 def test_what_each_process_was_given(full):
     for t in (*red.GATES, *red.ORDER):
         start = full.read(f"start-{t}")
-        assert set(start["environment"]) == {*red.ITS_OWN, *red.SWITCHES[red.arm_of(t)], *(red.OF_A_CHECK if t in red.GATES else ())}, t
+        assert set(start["environment"]) == {*red.ITS_OWN, *red.SWITCHES[(red.arm_of if t in red.GATES else red.arm)(t)], *(red.OF_A_CHECK if t in red.GATES else ())}, t
     assert full.read("start-F-1")["environment"]["KBL_KEEP"] == "F" and full.read("start-D-1")["environment"]["PYTORCH_CUDA_ALLOC_CONF"] == "expandable_segments:True"
 
 

@@ -89,7 +89,8 @@ weights and small adapter values that are not zero, read by the gate of lanes KM
 - **All 576 gradients of F must equal D's**, without a tolerance: the same bytes, but for the sign of a zero, which does not count. How many tensors differ in such a sign is reported beside
   the digests over all bytes of the three readings. "Byte for byte" is said only if there is none and the digests are one. Expert slices that are zero in both are reported too.
 - Each layer pass is looked at by itself: in F the compact form must be on in the kept **and** in the recomputed ones, in D in none. Each place above must have made its tensors again
-  once for each kept pass, and the backward must have made as many.
+  once for each kept pass, and the backward must have made **each** of them, followed one by one. One that is read twice is made twice: that is written down and refuses nothing. In D the
+  backward must have made none.
 - If F's gradients differ, F is not timed.
 
 ## What is read

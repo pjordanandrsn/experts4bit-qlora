@@ -244,13 +244,19 @@ def wrong_check(name, doc, start):
     want = {"kept": {form: passes} if passes else {}, "recomputed": {form: 2 * (LAYERS * len(sizes) - passes)}}
     if doc.get("compact_form") != want:
         out.append(f"the compact form by layer pass is {doc.get('compact_form')}, not {want}")
-    want = {p: {"calls": PLACES[p][0] * n, "direct": PLACES[p][0] * n, "tensors": PLACES[p][1] * n} for p, n in places(name, rows).items()}
+    want = of_the_places(name, rows)
     if doc.get("places") != want:
         out.append(f"the places of a kept layer are {doc.get('places')}, not {want}")
     again = sum(x["tensors"] for x in want.values())
-    if doc.get("made_in_the_backward") != again:
-        out.append(f"{doc.get('made_in_the_backward')} tensors were made again in the backward, not {again}")
+    if type(doc.get("made_in_the_backward")) is not int or doc["made_in_the_backward"] < again or doc["made_in_the_backward"] and not again:
+        out.append(f"{doc.get('made_in_the_backward')} tensors were made again in the backward, and the places name {again}")
+    if doc.get("never_made_again") != 0:
+        out.append(f"{doc.get('never_made_again')} of the tensors that the places gave up were never made again")
     return out
+
+
+def of_the_places(name, rows):
+    return {p: {"calls": PLACES[p][0] * n, "direct": PLACES[p][0] * n, "tensors": PLACES[p][1] * n} for p, n in places(name, rows).items()}
 
 
 def gradients(folder):
@@ -266,6 +272,8 @@ def gradients(folder):
         digests = {g: (kml._read(folder / f"{g}.json") or {}).get("gradients_sha256") for g in dict.fromkeys(("gate-D", *(g for g, _ in docs)))}
         # the gate takes the two zeros for equal. The word for more than that needs both: no such tensor, and one digest over the bytes of all of them
         x.update(gradients_sha256=digests, byte_for_byte=x.get("zero_signs") == 0 and None not in digests.values() and len(set(digests.values())) == 1)
+        # a function that reads a saved tensor twice makes it twice: that costs time and hides nothing, since each tensor is followed by itself as well
+        x["made_in_the_backward"] = {g: {"tensors": doc.get("made_in_the_backward"), "named": sum(p["tensors"] for p in of_the_places(name, doc.get("rows") or []).values())} for g, doc in docs if doc}
         if why:
             x.update(verdict="VOID", why=[*why, *x["why"]])
     return out

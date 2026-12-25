@@ -32,7 +32,7 @@ FILES = {"bench/kbr/kbr_run.sh": None, "bench/kbr/kbr_box.py": None, "bench/kbr/
 Refused, DRAWS = kml.Refused, kml.DRAWS
 KERNEL_REPO, CARD_TESTS = "https://github.com/pjordanandrsn/grouped-nf4-gemm.git", ("kernel/test_one_write.py", "kernel/test_one_upload.py")
 ON_A_CARD = 10                                        # of their tests and of kbr_pair.py are called so. One of them runs without a card too
-_before = {name: getattr(kml, name) for name in ("stage", "check", "door", "draw", "gate", "tripwire", "requirements")}
+_before = {name: getattr(kml, name) for name in ("stage", "check", "door", "draw", "gate", "tripwire", "requirements", "hold_against_c")}
 
 
 def decided():
@@ -118,6 +118,13 @@ def gate(tag, work):
     return argv, {**env, "TC1_ARM_HOOK": "kbr_hook:gate"}
 
 
+def hold_against_c(tag, work):
+    """With what the backward made again, since more than the plan's places name is no refusal."""
+    said = _before["hold_against_c"](tag, work)
+    made = red.gradients(DRAWS)[red.arm_of(tag)].get("made_in_the_backward", {}).get(tag)
+    return f"{said}; made again in the backward: {made['tensors']}, named {made['named']}" if made else said
+
+
 #: what is written down of a process's environment: all that names a setting of either package, of a lane's hook, of PyTorch's allocator, or of cuBLAS
 NAMED = ("E4B_", "NF4_", "GNF4_", "KBL_", "KBR_", "KML_WHOLE", "KML_G", "CUBLAS", "PYTORCH_CUDA_ALLOC_CONF", "PYTORCH_ALLOC_CONF")
 
@@ -129,7 +136,7 @@ def write_down(tag):
     (DRAWS / f"start-{tag}.json").write_text(json.dumps({"environment": given, "python": list(sys.version_info[:3])}, indent=1) + "\n", encoding="utf-8")
 
 
-for _name in ("red", "FAM", "PLAN", "FILES", "stage", "check", "door", "draw", "gate", "tripwire", "requirements"):
+for _name in ("red", "FAM", "PLAN", "FILES", "stage", "check", "door", "draw", "gate", "tripwire", "requirements", "hold_against_c"):
     setattr(kml, _name, globals()[_name])
 kml.KNOBS = (*kml.KNOBS, "KBR_", "NF4_")
 
