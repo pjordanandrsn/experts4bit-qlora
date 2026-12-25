@@ -211,15 +211,17 @@ ATTENTIONS = {"fused projection": ("qwen3_moe", None, _fuse_qkv), "training fusi
               "norm and rotary": ("qwen3_moe", None, lambda m: _round2(m, (2, 2))), "rotary alone": ("mixtral", None, lambda m: _round2(m, (2, 2)))}
 
 
-def _batched(m, prompts, impl):
+def _batched(m, prompts, impl, attended):
     """The tokens ``generate_batch`` gives these prompts, all in flight at once, with this attention. Left to itself it prefers flash
-    attention, which it fetches from the network and which does not run on a CPU: older versions leave a paged name alone."""
+    attention, which it fetches from the network and which does not run on a CPU: older versions leave a paged name alone. Each call shows what ran."""
     from transformers.generation.configuration_utils import ContinuousBatchingConfig, GenerationConfig
     asks = "auto_switch_to_flash" in inspect.signature(ContinuousBatchingConfig).parameters
     m.set_attn_implementation(impl if asks else "paged|" + impl)
+    attended.clear()
     out = m.generate_batch(prompts, warmup=False, generation_config=GenerationConfig(max_new_tokens=NEW, do_sample=False, pad_token_id=0, eos_token_id=-1),
                            continuous_batching_config=ContinuousBatchingConfig(num_blocks=32, max_batch_tokens=128, **({"auto_switch_to_flash": False} if asks else {})))
     assert len(out) == len(prompts) and not [r.error for r in out.values() if r.error]
+    assert attended == {"paged|" + impl} or attended == {"sdpa"} == {impl}      # sdpa has no paged form of its own in newer versions
     return [out[name].generated_tokens for name in sorted(out)]
 
 
@@ -249,16 +251,14 @@ def test_continuous_batching(kernels, attended, way, impl):
         before(m)
     m.set_attn_implementation(impl)
     four, three, eleven, ninety = (_clear_prompts(m, n)[0].tolist() for n in (4, 3, 11, 90))
-    attended.clear()
     try:
-        want = _batched(m, [four, three, eleven], impl), _batched(m, [four, ninety], impl)
+        want = _batched(m, [four, three, eleven], impl, attended), _batched(m, [four, ninety], impl, attended)
     except TypeError as e:
         pytest.skip(f"this transformers' generate_batch takes other arguments: {e}")
     fuse(m)
     kernels.update(layer=0, attention=0)
-    got = _batched(m, [four, three, eleven], impl), _batched(m, [four, ninety], impl)
+    got = _batched(m, [four, three, eleven], impl, attended), _batched(m, [four, ninety], impl, attended)
     assert got == want and all(len(tokens) == NEW for run in got for tokens in run)
-    assert attended == {"paged|" + impl} or attended == {"sdpa"} == {impl}      # sdpa has no paged form of its own in newer versions
     folded = "rotary" in way
     assert (kernels["layer"] > 0, kernels["attention"] > 0) == (folded, folded)
 
@@ -269,12 +269,11 @@ def test_continuous_batching_in_float32(attended):
     m = _model("qwen3_moe", torch.float32)
     prompts = torch.randint(1, 60, (24, 5), generator=torch.Generator().manual_seed(2)).tolist()
     try:
-        want = _batched(m, prompts, "sdpa")
+        want = _batched(m, prompts, "sdpa", attended)
     except TypeError as e:
         pytest.skip(f"this transformers' generate_batch takes other arguments: {e}")
     _fuse_qkv(m)
-    assert _batched(m, prompts, "sdpa") == want and all(len(tokens) == NEW for tokens in want)
-    assert len(attended) == 1 and attended <= {"paged|sdpa", "sdpa"}
+    assert _batched(m, prompts, "sdpa", attended) == want and all(len(tokens) == NEW for tokens in want)
 
 
 @pytest.mark.parametrize("way", ATTENTIONS)
