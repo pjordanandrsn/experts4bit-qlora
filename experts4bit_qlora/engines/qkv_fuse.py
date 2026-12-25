@@ -40,11 +40,30 @@ projections is refused rather than half-fused.
 
 from __future__ import annotations
 
+import functools
 import types
 
 import torch
 
+from . import kept_tensors
 from .cache_arg import take_cache
+
+
+def _kept_attention(attend, module, q, k, v, mask, **kwargs):
+    """``attend(...)`` in a kept layer. Transformers copies k and v for each query group where torch's attention wants them so; here the same
+    copies are made one step earlier, so that the backward can make them again. ``v`` is a view of the whole q/k/v product: holding that would
+    hold all of it, so it gets a buffer of its own."""
+    from transformers.integrations.sdpa_attention import repeat_kv, use_gqa_in_sdpa
+    v, groups = v.contiguous(), module.num_key_value_groups
+    if groups == 1 or use_gqa_in_sdpa(mask, k, v):
+        return attend(module, q, k, v, mask, **kwargs)
+    ks, vs = repeat_kv(k, groups), repeat_kv(v, groups)
+    module.num_key_value_groups = 1
+    try:
+        with kept_tensors.again((ks, repeat_kv, k, groups), (vs, repeat_kv, v, groups)):
+            return attend(module, q, ks, vs, mask, **kwargs)
+    finally:
+        module.num_key_value_groups = groups
 
 
 def _fused_forward(self, hidden_states, position_embeddings,
@@ -75,6 +94,8 @@ def _fused_forward(self, hidden_states, position_embeddings,
     attention_interface = ALL_ATTENTION_FUNCTIONS.get_interface(
         self.config._attn_implementation, eager_attention_forward)
 
+    if kept_tensors.KEEPING:
+        attention_interface = functools.partial(_kept_attention, attention_interface)
     attn_output, attn_weights = attention_interface(
         self, query_states, key_states, value_states, attention_mask,
         dropout=0.0 if not self.training else self.attention_dropout,

@@ -64,6 +64,9 @@ class QLoRASetup:
     #: MoE layers (counted from the last) whose activations are kept instead of recomputed in backward
     #: (:func:`~experts4bit_qlora.engines.moe_keep.keep_moe_activations`); 0 recomputes every layer
     keep_moe_layers: int = 0
+    #: keep whole decoder layers instead of recomputing them, for each micro-batch as many as its length leaves room for under this peak in GB
+    #: (:mod:`~experts4bit_qlora.engines.keep_layers`, Qwen3-MoE); None recomputes every layer
+    keep_layers_under_gb: float | None = None
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -143,9 +146,23 @@ def setup_refusals(topology, setup: QLoRASetup) -> tuple:
         out.append("attn_4bit: an attention projection carries a bias; the NF4 attention store is weight-only")
     if setup.keep_moe_layers and setup.expert_kernel != "grouped_nf4":
         out.append("keep_moe_layers applies through the fused training path only (enable_fast_train)")
+    if setup.keep_layers_under_gb is not None:
+        out += [f"keep_layers_under_gb: {why}" for why in _keep_layers_refusals(topology, setup)]
     if not (setup.train_experts or setup.train_attention):
         out.append("nothing trains: train_experts and train_attention are both off")
     return tuple(out)
+
+
+def _keep_layers_refusals(topology, setup) -> list:
+    gb, attn = setup.keep_layers_under_gb, topology.attention
+    checks = ((isinstance(gb, bool) or not isinstance(gb, (int, float)) or not 0 < gb < math.inf, f"it must be a peak in GB, got {gb!r}"),
+              (topology.model_type != "qwen3_moe", f"a kept layer of {topology.model_type!r} has no price; only 'qwen3_moe' does"),
+              (setup.expert_kernel != "grouped_nf4" or not setup.train_experts, "it needs trained expert adapters on the grouped_nf4 kernel"),
+              (setup.expert_residency != "device", "the experts must be on the device: their backward needs the recompute to stage them again"),
+              (bool(setup.keep_moe_layers), "keep_moe_layers keeps the MoE half of the same layers; use one of the two"),
+              (len(topology.expert_stacks) != topology.n_layers or attn is None or attn.count != 4 * topology.n_layers,
+               "every layer must hold an expert stack and q, k, v and o projections"))
+    return [why for wrong, why in checks if wrong]
 
 
 def _module_bytes(mod) -> int:
@@ -830,6 +847,18 @@ def _card(compute_capability, torch_version):
     return cap, version
 
 
+def _card_routes(topology, setup, card, tokens) -> tuple:
+    """``(routes, how, refusal)`` of :func:`grouped_nf4_train_routes` over every expert stack; ``({}, None, None)`` where no card is named."""
+    routes, how, k = {}, None, int(topology.top_k or 0)
+    if card and setup.expert_kernel == "grouped_nf4" and setup.train_experts and k:
+        for st in topology.expert_stacks:
+            got, how, why = grouped_nf4_train_routes(card[0], torch_version=card[1], n_experts=st.n_experts, top_k=k, routed_rows=tokens * k)
+            if why:
+                return {}, how, f"compute capability {card[0][0]}.{card[0][1]}: no grouped-nf4-gemm training route ({why})"
+            routes.update(got)
+    return routes, how, None
+
+
 def _count(n) -> bool:
     return isinstance(n, int) and not isinstance(n, bool) and n >= 1
 
@@ -877,20 +906,22 @@ def _layer_major_refusal(topology, moe_group):
     return None
 
 
+def _loss_bytes(topology, T, chunk) -> tuple:
+    """``(bytes, how)`` of the training loss over ``T`` tokens, whole or in chunks."""
+    if chunk:
+        from .engines.chunked_lm_loss import chunked_loss_bytes
+
+        logits = chunked_loss_bytes(T, topology.vocab_size, hidden=topology.hidden_size, chunk=chunk)
+        return logits, f"the chunked LM loss in {chunk}-token chunks = {logits / 1e9:.2f} GB"
+    logits = T * topology.vocab_size * LOGITS_LOSS_BYTES
+    return logits, f"logits and loss, three fp32 logits-sized tensors = {logits / 1e9:.2f} GB"
+
+
 def _pass_bytes(topology, setup, T, chunk, routes, routes_how, loss=True) -> tuple:
     """``(bytes, how, one layer's recompute)``: the most that a pass over ``T`` tokens holds at once above the saved layer inputs, by the stated
     formula. ``chunk`` as :func:`_loss_chunk` gives it. ``loss=False`` leaves the loss out, for a group of micro-batches: each has its own."""
-    H, V, attn, st0 = topology.hidden_size, topology.vocab_size, topology.attention, topology.expert_stacks[0]
-    if not loss:
-        logits, loss_how = 0, "each micro-batch's loss on its own"
-    elif chunk:
-        from .engines.chunked_lm_loss import chunked_loss_bytes
-
-        logits = chunked_loss_bytes(T, V, hidden=H, chunk=chunk)
-        loss_how = f"the chunked LM loss in {chunk}-token chunks = {logits / 1e9:.2f} GB"
-    else:
-        logits = T * V * LOGITS_LOSS_BYTES
-        loss_how = f"logits and loss, three fp32 logits-sized tensors = {logits / 1e9:.2f} GB"
+    H, attn, st0 = topology.hidden_size, topology.attention, topology.expert_stacks[0]
+    logits, loss_how = _loss_bytes(topology, T, chunk) if loss else (0, "each micro-batch's loss on its own")
     kv = (attn.kv_elements_per_token // max(attn.layers, 1)) if attn else 0
     layer = T * ((H + kv + H) * 2 + (topology.top_k or 0) * (_first_out(st0) + st0.intermediate + st0.hidden) * 2
                  + st0.n_experts * 4)
@@ -900,6 +931,56 @@ def _pass_bytes(topology, setup, T, chunk, routes, routes_how, loss=True) -> tup
     if route:
         branches += f", {route_how} [{routes_how}]"
     return max(logits, 2 * layer, backward, route), branches, layer
+
+
+#: The items that go with a micro-batch or with an update; the others are there all the time.
+NOT_HELD = ("adapter gradients", "activations", "kept MoE activations", "kept decoder layers", "logits held by the caller",
+            "held-out evaluation, above the training step", "layer-major accumulation, above one micro-batch", "optimizer step, above the rest")
+
+#: What the allocated peak is over the requested bytes this file prices, at most, at lane TPEAK's nine peaks (0.43 to 0.59 %).
+ALLOCATOR_ROUNDING = 0.006
+
+
+def held_bytes(foot: Footprint) -> int:
+    """Device bytes a training step holds whatever its micro-batch: ``foot``'s, without what goes with a length, and with every gradient."""
+    return sum(i.bytes for i in foot.items if i.where == "device" and (i.name not in NOT_HELD or i.name == "adapter gradients"))
+
+
+def kept_layer_bytes(topology, setup: QLoRASetup, tokens: int, width: int) -> int:
+    """What one kept Qwen3-MoE decoder layer holds from its forward to its backward, beside its input (the estimate has that for every layer):
+    ``tokens`` positions in rows of ``width``, or ``width=0`` without an attention mask. Counted from what the layer's autograd nodes save, with
+    eight tensors made again in the backward (:mod:`~experts4bit_qlora.engines.kept_tensors`)."""
+    H, k, attn, st = topology.hidden_size, topology.top_k, topology.attention, topology.expert_stacks[0]
+    kv = attn.kv_elements_per_token // attn.layers                                    # keys and values
+    q = (attn.in_plus_out // attn.layers - 4 * H - kv) // 2                           # queries, and the attention's output
+    fused = _fused_qkv_absmax_bytes(topology, setup) > 0
+    a, e = _ADAPTER_BYTES[_attention_adapter_dtype(setup)], _ADAPTER_BYTES[setup.adapter_dtype]
+    # bf16: the second residual and both norms' outputs; queries before and after the rotary embedding and the attention's output; the same of
+    # the keys and one copy of the values; unfused attention also Transformers' copies of k and v for each query group; both expert products.
+    half = 3 * H + 3 * q + 3 * kv // 2 + (0 if fused else 2 * q) + k * (_first_out(st) + H)
+    # the attention adapters' inner products; the router's fp32 probabilities; six index vectors and the routing weights a routed row; one fp32
+    # number a norm's row and an attention head, for heads of 64 or wider
+    rest = 4 * setup.r * a * bool(setup.train_attention) + 4 * st.n_experts + k * (6 * 8 + 3 * 4) + (2 * q + kv // 2) // 16 + 8
+    # the expert adapters' inner products, in the kernel's compact form, at the bound of its padded rows
+    rows, _ = grouped_nf4_padded_rows_bound(n_experts=st.n_experts, top_k=k, tokens=tokens, hidden=H, first_out=_first_out(st),
+                                            intermediate=st.intermediate, adapter_dtype="bf16")
+    whole = 3 * setup.r * H * a if fused else 0                                       # q, k and v's adapters as one matrix, whatever the length
+    return tokens * (2 * half + rest) + 2 * rows * setup.r * e + whole + tokens * -(-width // 16) * 16 * 2
+
+
+def kept_layers(topology, setup: QLoRASetup, tokens: int, held: int, *, card=None, width: int | None = None, output_kept: bool = True) -> tuple:
+    """``(layers, bytes above the step without them, bytes a layer)``: how many whole decoder layers a micro-batch of ``tokens`` keeps under
+    ``setup.keep_layers_under_gb``, beside ``held`` bytes (:func:`held_bytes`). Two moments can be the dearest: the loss, with every kept layer
+    alive, and the last layer's backward, with the others. The first recomputed layer's backward comes when they are gone."""
+    T, L = int(tokens), topology.n_layers
+    chunk = _loss_chunk(topology, setup, T, topology.vocab_size)
+    routes, how, _ = _card_routes(topology, setup, card, T)
+    loss, one = _loss_bytes(topology, T, chunk)[0], kept_layer_bytes(topology, setup, T, T if width is None else width)
+    work = _pass_bytes(topology, setup, T, None, routes, how, loss=False)[0]
+    caller = T * topology.vocab_size * 2 if output_kept and not chunk else 0
+    room = setup.keep_layers_under_gb * 1e9 / (1 + ALLOCATOR_ROUNDING) - held - L * T * topology.hidden_size * 2 - caller
+    n = max(0, min(L, int((room - loss) // one), int((room - work) // one) + 1))
+    return n, max(loss + n * one, work + max(n - 1, 0) * one) - max(loss, work), one
 
 
 def estimate_qlora_footprint(topology, setup: QLoRASetup, *, tokens_per_microbatch: int,
@@ -994,18 +1075,12 @@ def estimate_qlora_footprint(topology, setup: QLoRASetup, *, tokens_per_microbat
     card = _card(compute_capability, torch_version)
     refusals = setup_refusals(topology, setup)
     if not refusals and sizes:
-        why = _layer_major_refusal(topology, g)
+        why = _layer_major_refusal(topology, g) or (
+            "layer_major_step runs every micro-batch's forward before one backward, so keep_layers_under_gb's layers would add up over them"
+            if setup.keep_layers_under_gb is not None else None)
         refusals = (why,) if why else ()
-    routes, routes_how = {}, None
-    if card and not refusals and setup.expert_kernel == "grouped_nf4" and setup.train_experts and topology.top_k:
-        k = int(topology.top_k)
-        for st in topology.expert_stacks:
-            got, routes_how, why = grouped_nf4_train_routes(card[0], torch_version=card[1], n_experts=st.n_experts, top_k=k,
-                                                            routed_rows=T * k)
-            if why:
-                refusals = (f"compute capability {card[0][0]}.{card[0][1]}: no grouped-nf4-gemm training route ({why})",)
-                break
-            routes.update(got)
+    routes, routes_how, why = ({}, None, None) if refusals else _card_routes(topology, setup, card, T)
+    refusals = (why,) if why else refusals
     if refusals:
         return Footprint(items=(), refusals=refusals)
     H, V = topology.hidden_size, topology.vocab_size
@@ -1135,12 +1210,16 @@ def estimate_qlora_footprint(topology, setup: QLoRASetup, *, tokens_per_microbat
         n_keep = min(setup.keep_moe_layers, len(topology.expert_stacks))
         items.append(FootprintItem("kept MoE activations", "device", n_keep * keep_bytes_per_layer, "heuristic",
                                    f"{n_keep} layers x T x top_k x (first_out + I + H) bf16"))
+    if setup.keep_layers_under_gb is not None:
+        n_keep, above, one = kept_layers(topology, setup, T, held_bytes(Footprint(tuple(items))), card=card)
+        items.append(FootprintItem("kept decoder layers", "device", above, "heuristic",
+                                   f"{n_keep} of {n_layers} layers kept at {T} tokens in one row, {one / 1e6:.0f} MB each, under {setup.keep_layers_under_gb:g} GB with "
+                                   f"{ALLOCATOR_ROUNDING:.1%} for the allocator's rounding; not measured on a card"))
     # --- the held-out evaluation: a no-grad forward of one micro-batch with labels, after an optimizer step --------------
     # No gradients are live (zeroed to None after the step); everything else is. Its loss buffers can exceed the training
     # step's peak: on TC1's packed 4,096-token Qwen3-30B-A3B rows with stock evaluation they were the run peak.
     train_total = sum(i.bytes for i in items if i.where == "device")
-    held = sum(i.bytes for i in items if i.where == "device"
-               and i.name not in ("adapter gradients", "activations", "kept MoE activations", "logits held by the caller"))
+    held = sum(i.bytes for i in items if i.where == "device" and i.name not in NOT_HELD)
     eval_loss, eval_how = _eval_loss_bytes(topology, setup, T, V, H)
     route_fwd = _grouped_nf4_route_forward_bytes(topology, setup, T, routes)
     eval_total = held + max(eval_loss, layer + route_fwd)
@@ -1248,7 +1327,7 @@ def vocab_width_refusal(topology, model) -> str | None:
     return None
 
 
-def prepare_qlora_training(model_id, setup: QLoRASetup, *, device="cuda", revision=None) -> PreparedQLoRA:
+def prepare_qlora_training(model_id, setup: QLoRASetup, *, device="cuda", revision=None, optimizer: str = "adamw") -> PreparedQLoRA:
     """Load ``model_id`` and build ``setup`` on it: the documented fast path as one call.
 
     Order: :func:`~experts4bit_qlora.load_moe_4bit_streaming` (experts quantized on the way in; host-resident
@@ -1258,6 +1337,7 @@ def prepare_qlora_training(model_id, setup: QLoRASetup, *, device="cuda", revisi
     the trainable parameters (every LoRA tensor; nothing else requires grad) and a report of what engaged.
     Refuses (``ValueError``) a setup :func:`setup_refusals` rejects for this model, before loading anything, and a loaded
     model whose LM head is not the width the setup was priced at (:func:`vocab_width_refusal`), before any engine is enabled.
+    ``optimizer`` (a key of :data:`OPTIMIZERS`) is read for ``keep_layers_under_gb`` only: its state takes part of the room.
     """
     from .arch.topology import describe_moe
     from .loader import load_moe_4bit_streaming
@@ -1342,4 +1422,8 @@ def prepare_qlora_training(model_id, setup: QLoRASetup, *, device="cuda", revisi
     for p in model.parameters():
         p.requires_grad_(id(p) in keep)
     report["trainable_numel"] = sum(p.numel() for p in trainable)
+    if setup.keep_layers_under_gb is not None:
+        from .engines.keep_layers import keep_layers_under
+
+        report["kept_layers"] = keep_layers_under(model, setup.keep_layers_under_gb, setup, topology=topology, optimizer=optimizer).report()
     return PreparedQLoRA(model=model, trainable=trainable, report=report)
