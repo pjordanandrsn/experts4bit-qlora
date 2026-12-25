@@ -326,7 +326,7 @@ def watch(box):
     return [json.loads(x) for x in gzip.decompress((CC12 / "receipts" / box / "room_long_set.jsonl.gz").read_bytes()).decode().splitlines()]
 
 
-WITH_ROOM = ("**reading with the margin**, bar 11.0 GB", "highest memory allocated with the margin", "the whole card held, with the margin",
+WITH_ROOM = ("**reading with the margin**, bar 11.0 GB", "highest memory allocated with the margin", "upper bound for these 19 steps", "the whole card held, with the margin",
              "seconds for the 19 steps, and without the first")
 
 
@@ -343,7 +343,7 @@ def test_the_page_states_the_steps_with_room_kept(box):
     assert most["allocated"] == a["peak"]["allocated"] <= 11.0e9
     whole, card = a["peak"]["whole_card_at_least"], doc["box"]["card_bytes"]
     assert [cells(x)[col] for x in WITH_ROOM] == [
-        "**FITS**", f"{gb(most['allocated'])} GB, in step {most['of']}", f"at least {gb(whole)} of {gb(card)} GB",
+        "**FITS**", f"{gb(most['allocated'])} GB, in step {most['of']}", f"{a['bound_gb_of_the_measured_steps']:.2f} GB", f"at least {gb(whole)} of {gb(card)} GB",
         f"{sum(s['wall_s'] for s in ran):.0f}, {sum(s['wall_s'] for s in ran[1:]):.0f}"]
     assert a["with_a_desktop"] == {"needs_at_least": whole + 800_000_000, "card": card, "room": False}
 

@@ -120,6 +120,7 @@ These are the boxes' settings. They left the last one unset, which on the packag
 | **reading with the margin**, bar 11.0 GB | **FITS** | **FITS** |
 | **the margin**, bar 128 MiB free at every sample | **UNREAD**: 5.7 s without a sample, at most 5 allowed | **KEPT**: at least 361 MiB, in step 36 |
 | highest memory allocated with the margin | 9.05 GB, in step 33 | 9.06 GB, in step 33 |
+| upper bound for these 19 steps | 10.82 GB | 10.82 GB |
 | samples a second, longest gap | 9.2, 5.72 s | 9.9, 0.26 s |
 | the whole card held, with the margin | at least 12.21 of 12.54 GB | at least 11.97 of 12.35 GB |
 | seconds for the 19 steps, and without the first | 841, 698 | 273, 248 |
