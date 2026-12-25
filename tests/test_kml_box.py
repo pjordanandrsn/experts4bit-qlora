@@ -117,6 +117,8 @@ def _arm(argv):
     torch.set_num_threads(1)
     sys.modules["nf4_grouped"], sys.modules["nf4_route"] = smoke._kernel_modules()
     _cuda(torch)
+    import bitsandbytes.nn.modules
+    bitsandbytes.nn.modules.has_avx512bf16 = lambda: False     # a CPU that has it repacks each 4-bit weight in place at its first eval; no card does
     import experts4bit_qlora
     from experts4bit_qlora.engines import moe_keep
     real = experts4bit_qlora.load_moe_4bit_streaming
@@ -313,7 +315,9 @@ class Sandbox:
     def told(self):
         """What the box itself says of its draws, for an assertion that fails: on another machine the sandbox is gone afterwards."""
         logs = [f"{f.name}: ...{f.read_text(errors='replace')[-1500:]}" for f in (self.w / "draws" / f"{t}.log" for t in self.started[-1:]) if f.exists()]
-        return "\n".join([self.summary[-3000:], f"void: {json.dumps(self.verdict.get('void'))[:3000]}", *logs])
+        import bitsandbytes.nn.modules as bnb
+        cpu = f"has_avx512bf16 of this machine: {getattr(bnb, 'has_avx512bf16', lambda: 'not in this bitsandbytes')()}; the arm is told False"
+        return "\n".join([self.summary[-3000:], f"void: {json.dumps(self.verdict.get('void'))[:3000]}", cpu, *logs])
 
 
 @pytest.fixture(scope="module")
