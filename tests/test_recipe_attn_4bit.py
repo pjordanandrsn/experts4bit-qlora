@@ -27,6 +27,15 @@ from experts4bit_qlora.engines.train_qkv_fuse import TRAIN_QKV_STATS, FusedQKVLo
 from experts4bit_qlora.recipe import QLoRASetup, prepare_qlora_training  # noqa: E402
 
 checkpoint, _env = kept.checkpoint, kept._env             # its fixtures: the tiny saved model and the CPU stand-ins
+
+
+@pytest.fixture(autouse=True)
+def _no_repacked_weights(monkeypatch):
+    """On a CPU with AVX512-BF16 bitsandbytes repacks a weight in place at its first eval forward, and rounds its absmax to bf16. The base
+    is then no longer the one built, nor its fingerprint. No card does it, so here no processor may."""
+    monkeypatch.setattr("bitsandbytes.nn.modules.has_avx512bf16", lambda: False, raising=False)
+
+
 NESTED = {"form": "bnb4", "quant_type": "nf4", "blocksize": 64, "nested": True}
 SETUP = QLoRASetup(attn_4bit=True)
 
@@ -78,13 +87,13 @@ def test_the_default_recipe_trains_nf4_attention_and_its_adapter_loads_again(che
         monkeypatch.setenv("E4B_TRAIN_FUSE_QKV", fuse)
         fresh = _prepared(checkpoint)
         assert fresh.report["attn_quant"] == NESTED
+        assert S.quant_fingerprint(fresh.model, "attention")["sha256"] == ad.manifest["fingerprints"]["attention"]["sha256"]
         assert sum(isinstance(m, FusedQKVLoRA) for m in fresh.model.modules()) == kept.LAYERS * int(fuse)
         assert (_logits(fresh.model) - want).abs().max() > 0.1             # the adapter does something
         with torch.no_grad():
             for n, p in fresh.model.named_parameters():
                 if n in ad.tensors:
                     p.copy_(ad.tensors[n])
-        assert S.quant_fingerprint(fresh.model, "attention")["sha256"] == ad.manifest["fingerprints"]["attention"]["sha256"]
         got = _logits(fresh.model)
         if fuse == "1":
             assert torch.equal(got, want)
