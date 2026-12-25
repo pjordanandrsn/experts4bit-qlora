@@ -15,6 +15,7 @@ import json
 import math
 import statistics
 import sys
+from decimal import Decimal
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -37,10 +38,10 @@ kbl = own_copy("kbl_reduce")
 kml = kbl.kml
 
 # -- the pins ----------------------------------------------------------------------------------------------------------------------------------------
-E4B_SHA = "d83ccade46d64a8339717b2d53b532c7849681cf"
+E4B_SHA = "3ba15753aa3de66d4c125ade9af604bd2593d1ec"
 GNF4_SHA = "7615b745a61ef9e61d4bf51911838fb9a124ae7b"
 TRITON = "3.7.1"
-OPEN = ("E4B_SHA", "GNF4_SHA", "TRITON")              # not decided yet: while a name stands here the kit refuses to be staged, and no box runs it
+OPEN = ()                                             # what is not decided yet: while a name stands here the kit refuses to be staged, and no box runs it
 TORCH, TOKENS_SHA256, TEXT_SHA256, ARM_FILE_SHA256 = kbl.TORCH, kbl.TOKENS_SHA256, kbl.TEXT_SHA256, kbl.ARM_FILE_SHA256
 PYTHON = (3, 11)                                      # the interpreter that the host's one-core reading and lane KBL's second box had
 PLAN = "KBR-PREREG.md"
@@ -68,7 +69,7 @@ PLACES = {"activation": (1, 1), "cast_linear": (2, 2), "down input": (1, 1), "ga
 NEEDS_A_MASK = "keys and values"
 
 # -- the bars, each read before any rounding ---------------------------------------------------------------------------------------------------------
-BAR_MS, BAR_BYTES, LOSS = 1925.0, 24_000_000_000, 0.005
+BAR_MS, BAR_BYTES, LOSS = 1925.0, 24_000_000_000, Decimal("0.005")
 MOPS = (15.0, 19.0)                                   # one core's speed, from the one reading at the door: a slow host, on purpose
 SAME_CLOCK_MS = 0.1                                   # the arm writes a step to 0.1 ms, so the hook's own reading of it lies within half of that, and the calls between
 MET = "THE REGISTERED REQUIREMENT IS MET ON THIS CONFIGURATION"
@@ -217,6 +218,9 @@ def faults(tag, r):
         if loose:
             out.append(f"in steps {loose[:4]} {' and '.join(unbound(counts[loose[0] - 1]))} did not launch through its own binding")
     out += wrong_lengths(name, h, mine)
+    window = r.get("profile_warm", STEPS - PROFILED), r.get("profile_steps", PROFILED)
+    if window != (STEPS - PROFILED, PROFILED):
+        out.append(f"{window[1]} steps profiled after {window[0]}, not {PROFILED} after {STEPS - PROFILED}")
     whole = (h.get("edges") or [{}])[-1].get("peak_allocated")
     if not isinstance(whole, int) or round(whole / 1e9, 3) != r.get("peak_vram_gb"):
         out.append(f"the peak of the steps is {whole} bytes, and the arm says {r.get('peak_vram_gb')} GB")
@@ -283,11 +287,17 @@ def unsound(tag, r, said):
     return why
 
 
+#: the adapters as each draw made them, as it was given them, and as it started from them
+STARTS = ("init_sha", "matched_init_sha", "start_sha_as_bf16")
+
+
 def apart(draws):
     """What draws that are sound each by itself do not share, though they have to."""
-    same = [*((key, lambda r, key=key: r.get(key)) for key in kml.SAME), ("host", kml.host), ("card", lambda r: (r.get("env") or {}).get("gpu")),
+    same = [*((key, lambda r, key=key: r.get(key)) for key in kml.SAME), ("checked step", lambda r: kml.record(r).get("first_step")), ("host", kml.host), ("card", lambda r: (r.get("env") or {}).get("gpu")),
             ("order of micro-batches", lambda r: [b["positions"] for b in kml.record(r)["micro_batches"]])]
-    return [f"more than one {what}" for what, read in same if len({json.dumps(read(r), sort_keys=True) for r in draws}) > 1]
+    # four draws without a word on where they started agree with each other, and say nothing
+    unsaid = [key for key in STARTS if any(not isinstance(r.get(key), str) or not r[key] for r in draws)]
+    return [f"more than one {what}" for what, read in same if len({json.dumps(read(r), sort_keys=True) for r in draws}) > 1] + ([f"no {', '.join(unsaid)} in each draw"] if unsaid else [])
 
 
 def without_room(found, said):
@@ -435,9 +445,10 @@ def verdict(found, said, box=None, plan=None, firsts=None, draws=ORDER):
     gaps = [f"{t}: {lost[t][0]}" for t in ORDER if t in lost and t not in small] + [f"{t}: {why}" for t, why in unresolved(good, said).items()] + [f"{t}: the peaks of the longest text were not read" for t in mine if t not in small and (len(peaks(good[t])) != 3 or None in peaks(good[t]).values())]
     held = None
     if len(good) == len(ORDER):
-        held = statistics.mean(good[t]["eval_loss_final"] for t in DRAWS["F"]) - statistics.mean(good[t]["eval_loss_final"] for t in DRAWS["D"])
+        mean = {a: sum(Decimal(str(good[t]["eval_loss_final"])) for t in DRAWS[a]) / len(DRAWS[a]) for a in ("D", "F")}      # exact, on the decimals that were written down
+        held = mean["F"] - mean["D"]
         ratio = [ms(good[f]) / ms(good[d]) for f in DRAWS["F"] for d in DRAWS["D"]]
-        doc["F_over_D"], doc["held_out_F_minus_D"] = ratio, held
+        doc["F_over_D"], doc["held_out_means"], doc["held_out_F_minus_D"] = ratio, {a: float(x) for a, x in mean.items()}, float(held)
         doc["spread_ms"] = {a: abs(ms(good[x]) - ms(good[y])) for a, (x, y) in DRAWS.items()}
         doc["by_length"] = kbl.by_length(good, "F")
         doc["beside_it"] = "NOT READ: THE HELD-OUT LOSS MOVED" if abs(held) > LOSS else "A GAIN OVER D" if max(ratio) < 1 else "NO GAIN OVER D"

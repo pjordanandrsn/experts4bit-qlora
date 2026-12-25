@@ -1,10 +1,8 @@
 # KBR: is a step under 1,925 ms, with every peak under 24 GB allocated, on what a user gets?
 
-DRAFT, not registered. Still open: the two packages' commits and the Triton version, marked OPEN below. The kit refuses to be staged until they are decided.
-
-- Pins: experts4bit-qlora `d83ccade46d64a8339717b2d53b532c7849681cf` (OPEN), package tree `experts4bit_qlora/` `deb3e4e2c90ffd49000e0f09b244797e12a22375` (OPEN), grouped-nf4-gemm `7615b745a61ef9e61d4bf51911838fb9a124ae7b`
-  (OPEN), torch 2.14.1+cu130, Triton 3.7.1 (OPEN), Python 3.11, and the training arm's file `bench/tc1/tc1_trainer_arm.py` by its SHA-256,
-  `cdaf26d92c2d46579a15bc7f27aa85ae4a09e300b1794819cbf4a74bfd191889`.
+- Pins: experts4bit-qlora `3ba15753aa3de66d4c125ade9af604bd2593d1ec`, package tree `experts4bit_qlora/` `0e144a4b27ff756bf0eb25a846b0b65d61fa904d`, grouped-nf4-gemm
+  `7615b745a61ef9e61d4bf51911838fb9a124ae7b`, torch 2.14.1+cu130, Triton 3.7.1, Python 3.11, and the training arm's file `bench/tc1/tc1_trainer_arm.py` by its SHA-256,
+  `cdaf26d92c2d46579a15bc7f27aa85ae4a09e300b1794819cbf4a74bfd191889`. Neither commit is on its `main` yet; no result is cited before these same trees are.
 - Issue: [#2391](https://github.com/pjordanandrsn/experts4bit-qlora/issues/2391). A run needs the maintainer's authorization on it. Run ids start with `kbr-5090-`.
 - A change after registration is a dated amendment in its own file, written before the run it affects.
 
@@ -70,12 +68,15 @@ kept) must count exactly:
 | `ONE_UPLOAD_STATS`: `auto`, and `built` + `found` | N | N |
 | `ONE_UPLOAD_STATS`: `not_served` | 0 | 0 |
 | `ONE_UPLOAD_STATS`: `backward` | 384 | 384 |
-| `kept_tensors.CALLS`: `direct` | 0 | 6 for each kept pass |
+| `kept_tensors.CALLS`: `direct` | 0 | 6 for each kept pass, 5 where both rows have one length |
 | `kept_tensors.CALLS`: `again` and `whole`, and `FELL_BACK` | 0, empty | 0, empty |
 | the optimizer's `updates`: `direct`, `bitsandbytes` | 576, 0 | 576, 0 |
 | each package's own launches, from step 11 on | above 0 | above 0 |
 
-- A kept pass makes seven tensors again, at the places `gate_up input`, `activation`, `down input`, `cast_linear` (twice) and `keys and values` (two tensors).
+- A kept pass makes seven tensors again, at the places `gate_up input`, `activation`, `down input`, `cast_linear` (twice) and `keys and values` (two tensors). **Two rows of one length
+  need no padding, so there is no mask, and torch then copies the keys and values by itself: five tensors.** The pinned rows have one such micro-batch in the 240: step 58, the fourth, 91
+  tokens in each row, all 48 layers kept. The hook writes down every row's length, untimed, and the counts are held to those.
+- The same counts are held in the two untimed lengths, whose peaks count.
 - **Not eligible, by design:** in D nothing is written once and nothing is made again, since D has neither the compact form nor kept layers.
 - The environment is written down before the training process exists, and the three variables are read again when the hook is loaded, before the package is asked for anything.
 
@@ -85,7 +86,8 @@ D, D again, and F each run the four micro-batches of step number 43 (930, 828, 4
 weights and small adapter values that are not zero, read by the gate of lanes KML and KBL.
 
 - D's second reading must be its first. If not, nothing can be held against it and the run ends.
-- **All 576 gradients of F must be D's bytes**, without a tolerance. The sign of a zero does not count and is reported, and so are expert slices that are zero in both.
+- **All 576 gradients of F must equal D's**, without a tolerance: the same bytes, but for the sign of a zero, which does not count. How many tensors differ in such a sign is reported beside
+  the digests over all bytes of the three readings. "Byte for byte" is said only if there is none and the digests are one. Expert slices that are zero in both are reported too.
 - Each layer pass is looked at by itself: in F the compact form must be on in the kept **and** in the recomputed ones, in D in none. Each place above must have made its tensors again
   once for each kept pass, and the backward must have made as many.
 - If F's gradients differ, F is not timed.
@@ -102,7 +104,7 @@ weights and small adapter values that are not zero, read by the gate of lanes KM
 ## A draw counts only if
 
 its arm passed the check and its rows form the step that was checked; it finished, on the pinned commits, torch, Triton, arm file, rows and Python; it kept the table's layers and ran
-the products that follow, in every step; every count above holds in every step; nothing was in its environment that the plan does not name; and the card held its clock. All draws must
+the products that follow, in every step; every count above holds in every step; its start was written down and nothing was in its environment that the plan does not name; and the card held its clock. All draws must
 share the host, the card, the initial state, the first held-out loss and the order of micro-batches.
 
 **A repeat:** only a draw whose clock failed and that was sound in all else, at once, and one in the whole run. Its first try is kept. A slow draw is not repeated, nor one that died.
@@ -113,11 +115,11 @@ In this order. The first line that holds is the verdict, and every other miss is
 
 | what the box shows | what is said |
 |---|---|
-| another host, plan or order, draws that cannot be compared, a D that does not repeat its gradients, or no valid draw of F | **void**. A void draw says nothing, good or bad |
+| another host, plan or order, a receipt whose start nobody wrote down, draws that cannot be compared, a D that does not repeat its gradients, or no valid draw of F | **void**. A void draw says nothing, good or bad |
 | F's gradients are not D's, or its check ran out of memory | **not met**, and F was not timed |
 | a valid draw of F with a peak of 24,000,000,000 bytes or more, or out of memory | **memory requirement missed**. One draw is enough |
 | a valid draw of F with a median of 1,925 ms or more, before any rounding | **speed requirement missed**. No mean, better draw or drift rescues it |
-| a draw, a peak or the held-out comparison is missing | **incomplete**. It is no pass, and a miss that was read stays |
+| a draw, a peak or the held-out comparison is missing, or a draw ran out of memory at an untimed length and nobody read what else held the card | **incomplete**. It is no pass, and a miss that was read stays |
 | the means of the two held-out losses differ by more than 0.005 | **quality requirement missed** |
 | none of these | **the registered requirement is met on this configuration** |
 

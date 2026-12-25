@@ -286,7 +286,9 @@ def test_the_defaults_ran_in_every_step_by_the_packages_own_counts(full):
     assert [c["one write"]["auto"] for c in f["own"]["counts"]] == products and len(set(products)) > 1 and {c["one write"]["auto"] for c in d["own"]["counts"]} == {0}
     assert [c["one upload"]["built"] + c["one upload"]["found"] for c in f["own"]["counts"]] == products == [c["one upload"]["auto"] for c in f["own"]["counts"]]
     kept = [sum(n for _, n in f["kept_by_micro_batch"][ACCUM * i:ACCUM * (i + 1)]) for i in range(STEPS)]
-    assert [c["kept tensors"]["direct"] for c in f["own"]["counts"]] == [6 * n for n in kept] and sum(kept) > 0
+    assert [c["kept tensors"]["direct"] for c in f["own"]["counts"]] == [red.expected("F", r)["kept tensors"]["direct"] for r in f["own"]["rows"]] and sum(kept) > 0
+    alike = [(i + 1, k + 1, r) for i, step in enumerate(f["own"]["rows"]) for k, r in enumerate(step) if len(set(r)) == 1]
+    assert sum(6 * n for n in kept) - sum(c["kept tensors"]["direct"] for c in f["own"]["counts"]) == sum(red.step_layers("F", red.positions([r]))[0] for *_, r in alike), alike
     assert {json.dumps(c["optimizer"]) for x in (f, d) for c in x["own"]["counts"]} == {json.dumps({"direct": LARGE, "bitsandbytes": SMALL})}
     assert {full.read(t)["loop"]["optimizer_class"] for t in red.ORDER} == {"experts4bit_qlora.engines.adamw8bit.AdamW8bit"}
 
@@ -303,7 +305,8 @@ def test_the_check_saw_the_compact_form_in_kept_and_recomputed_layers(full):
     f, d = full.read("gate-F"), full.read("gate-D")
     n = sum(k for _, k in f["kept_by_micro_batch"])
     assert 0 < n < LAYERS * ACCUM and f["compact_form"] == {"kept": {"on": n}, "recomputed": {"on": 2 * (LAYERS * ACCUM - n)}} and d["compact_form"] == {"kept": {}, "recomputed": {"off": 2 * LAYERS * ACCUM}}
-    assert f["places"] == {p: {"calls": c * n, "direct": c * n, "tensors": t * n} for p, (c, t) in red.PLACES.items()} and f["made_in_the_backward"] == 7 * n and d["made_in_the_backward"] == 0
+    want = {p: {"calls": red.PLACES[p][0] * n, "direct": red.PLACES[p][0] * n, "tensors": red.PLACES[p][1] * n} for p, n in red.places("F", f["rows"]).items()}
+    assert f["places"] == want and f["made_in_the_backward"] == sum(x["tensors"] for x in want.values()) >= 5 * n and d["made_in_the_backward"] == 0 and d["places"] == {}
     assert f["asked"] == dict.fromkeys(red.VARIABLES) and f["peak_allocated"] and full.verdict["gradients"]["F"]["same_bytes"] == LARGE + SMALL
 
 

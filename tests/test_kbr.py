@@ -26,6 +26,8 @@ red = _load("kbr_reduce_tested", KBR / "kbr_reduce.py")
 theirs = _load("kbr_kbl_tests", ROOT / "tests" / "test_kbl.py")
 theirs.red = red.kbl                                       # their receipts, on this lane's pins and arms
 SIZES, STEP = theirs.SIZES, theirs.STEP
+ROWS = [[176, 465], [55, 414], [249, 83], [59, 161]]       # the checked step's, whose padded positions are SIZES
+UNTIMED = {"third_micro_batch": [108, theirs.THIRD // 2], "longest_micro_batch": [theirs.LONG // 2, 332]}
 TIME, PEAK = {"D": 2400.0, "F": 1900.0}, {"D": 23_002_000_000, "F": 23_792_000_000}
 PLAN = "p" * 64
 BOX = {"card": "NVIDIA GeForce RTX 5090", "driver": "595.84", "cpu": "a CPU", "single_thread_mops": 17.41, "python": [3, 11, 9], "plan_sha256": PLAN}
@@ -37,12 +39,18 @@ def _start(arm, check=False):
     return {"environment": dict.fromkeys(names, "x"), "python": [3, 11, 9]}
 
 
-def _counts(arm, sizes=SIZES, optimizer=True):
+def _counts(arm, rows=ROWS, optimizer=True):
     """What a step counts when all is as the plan says: every second grouping is found again."""
-    c = copy.deepcopy(red.expected(arm, sizes, optimizer))
+    c = copy.deepcopy(red.expected(arm, rows, optimizer))
     n = c["one upload"].pop("served")
     c["one upload"] = {"built": n // 2, "found": n - n // 2, **c["one upload"]}
     return {**c, "bound": {p: {"prebound": 9, "triton": 0} for p in PACKAGES}}
+
+
+def _untimed(arm):
+    """The two untimed lengths, each twice."""
+    a, b = (_counts(arm, [r, r], optimizer=False) for r in UNTIMED.values())
+    return {what: {k: n if isinstance(n, dict) else n + b[what][k] for k, n in of.items()} for what, of in a.items()}
 
 
 def _steps(median, draw=1):
@@ -61,7 +69,8 @@ def _receipt(tag):
     r = theirs._receipt(tag)
     h = r["arm_hook"]["record"]
     h["edges"] = [{**e, "peak_allocated": PEAK[arm]} for e in h["edges"]]
-    h["own"] = {"asked": dict.fromkeys(red.VARIABLES), "optimizer": "experts4bit_qlora.engines.adamw8bit.AdamW8bit", "counts": [_counts(arm) for _ in range(60)]}
+    h["own"] = {"asked": dict.fromkeys(red.VARIABLES), "optimizer": "experts4bit_qlora.engines.adamw8bit.AdamW8bit", "counts": [_counts(arm) for _ in range(60)],
+                "rows": [copy.deepcopy(ROWS) for _ in range(60)], "untimed_rows": copy.deepcopy(UNTIMED), "in_the_untimed_lengths": _untimed(arm)}
     _timed(r, TIME[arm] + 4.0 * (int(draw) - 1), int(draw))
     return {**r, "peak_vram_gb": round(PEAK[arm] / 1e9, 3), "start": _start(arm), "host_load": 3.0}
 
@@ -179,6 +188,16 @@ def test_the_held_out_loss_is_the_mean_of_two_draws_each():
     assert d["verdict"].startswith(red.SPEED) and red.QUALITY in d["verdict"]                      # one failure hides no other
 
 
+@pytest.mark.parametrize("d,f,met", [
+    ((0.755, 0.755), (0.76, 0.76), True), ((0.76, 0.76), (0.755, 0.755), True), ((0.755, 0.755), (0.76, 0.76001), False), ((0.76, 0.76001), (0.755, 0.755), False),
+    ((0.75705, 0.75949), (0.76827, 0.75827), True)])
+def test_the_held_out_bar_is_read_on_the_decimals_that_were_written_down(d, f, met):
+    """0.76 - 0.755 is more than 0.005 in binary. Exactly 0.005 is allowed, in both directions."""
+    said = judged(_all(*(_set(t, "eval_loss_final", x) for a, pair in (("D", d), ("F", f)) for t, x in zip(red.DRAWS[a], pair))))
+    assert (said["verdict"] == red.MET) is met and said["verdict"].startswith(red.MET if met else red.QUALITY), said["verdict"]
+    assert (said["beside_it"] == "A GAIN OVER D") is met and said["held_out_means"]["D"] == pytest.approx(sum(d) / 2, abs=1e-12)
+
+
 def test_a_gain_needs_all_four_ratios():
     assert judged(_times(F=(2401.0, 2402.0)))["beside_it"] == "NO GAIN OVER D" and judged(_times(F=(2399.0, 2399.5)))["beside_it"] == "A GAIN OVER D"
 
@@ -188,9 +207,37 @@ def test_the_counts_of_the_checked_step():
     """By hand, for 930, 828, 498 and 322 positions: F keeps 25, 16, 39 and 48 layers, D none."""
     kept = red.step_layers("F", SIZES)
     products = 4 * 96 - sum(kept)
-    assert kept == [25, 16, 39, 48] and red.expected("F", SIZES)["one write"] == {"1": 0, "2": 2 * products, "auto": 2 * products} == {"1": 0, "2": 512, "auto": 512}
-    assert red.expected("D", SIZES)["one upload"] == {"served": 768, "not_served": 0, "auto": 768, "backward": 384} and red.expected("D", SIZES)["one write"]["auto"] == 0
-    assert red.expected("F", SIZES)["kept tensors"]["direct"] == 6 * 128 and sum(t for _, t in red.PLACES.values()) == 7
+    assert red.positions(ROWS) == list(SIZES) and kept == [25, 16, 39, 48]
+    assert red.expected("F", ROWS)["one write"] == {"1": 0, "2": 2 * products, "auto": 2 * products} == {"1": 0, "2": 512, "auto": 512}
+    assert red.expected("D", ROWS)["one upload"] == {"served": 768, "not_served": 0, "auto": 768, "backward": 384} and red.expected("D", ROWS)["one write"]["auto"] == 0
+    assert red.expected("F", ROWS)["kept tensors"]["direct"] == 6 * 128 and sum(t for _, t in red.PLACES.values()) == 7
+
+
+def test_rows_of_one_length_make_their_keys_and_values_only_once():
+    """Without padding there is no mask, and torch copies the keys and values itself. The pinned rows have one such micro-batch: step 58, the fourth, 91 tokens each."""
+    alike = [*ROWS[:3], [161, 161]]
+    assert red.positions(alike) == list(SIZES) and red.expected("F", alike)["kept tensors"]["direct"] == 6 * 128 - 48 and red.places("F", alike)["keys and values"] == 80
+    assert {k: v for k, v in red.expected("F", alike).items() if k != "kept tensors"} == {k: v for k, v in red.expected("F", ROWS).items() if k != "kept tensors"}
+    assert red.expected("D", alike) == red.expected("D", ROWS)
+
+    def one_step(found, rows=alike, counts=None):
+        own = found["F-1"]["arm_hook"]["record"]["own"]
+        own["rows"][57], own["counts"][57] = rows, _counts("F", counts or rows)
+    assert judged(one_step)["verdict"] == red.MET
+    assert "not {'direct': 720" in judged(lambda f: one_step(f, counts=ROWS))["void"]["F-1"][0] and "not {'direct': 768" in judged(lambda f: one_step(f, ROWS, alike))["void"]["F-1"][0]
+
+
+@pytest.mark.parametrize("change,why", [
+    (_set("F-1", "record", "own", "rows", 20, 0, [176, 464]), "the lengths of the rows are not those of the micro-batches"), (_set("F-1", "record", "own", "rows", []), "rows of 0"),
+    (_set("F-1", "record", "own", "untimed_rows", "longest_micro_batch", [700, 332]), "of the two untimed micro-batches"), (_set("F-1", "record", "own", "untimed_rows", {}), "of the two untimed"),
+    (_set("F-1", "record", "own", "in_the_untimed_lengths", "one write", "auto", 0), "in the two untimed lengths one write counted"),
+    (_set("F-1", "record", "own", "in_the_untimed_lengths", "fell back", {"activation": 1}), "in the two untimed lengths fell back counted"),
+    (_set("F-1", "record", "own", "counts", 7, "one upload", {"built": 600, "found": -88, "not_served": 0, "backward": 384, "auto": 512}), "below none: one upload"),
+    (_set("F-1", "record", "own", "counts", 30, "bound", "grouped-nf4-gemm", "prebound", -3), "grouped-nf4-gemm did not launch"),
+    (_set("F-1", "record", "own", "counts", 30, "bound", "experts4bit-qlora", "prebound", True), "experts4bit-qlora did not launch")])
+def test_a_count_that_cannot_be_is_no_count(change, why):
+    d = judged(change)
+    assert list(d["void"]) == ["F-1"] and any(why in x for x in d["void"]["F-1"]), d["void"]
 
 
 def _count(tag, step, what, key, value):
@@ -249,6 +296,20 @@ def test_no_valid_draw_of_f_is_void():
     assert d["verdict"] == "VOID: F HAS NO VALID DRAW"                                                # what a void draw read is no reading
 
 
+def test_the_arms_must_have_been_checked_on_the_same_step():
+    """Each arm agrees with its own check, and the two checks ran other rows."""
+    other = {**STEP, "batch_sha256": "c" * 64}
+    said = {"D": SAID["D"], "F": {**SAID["F"], "first_step": other}}
+    d = judged(_all(*(_set(t, "record", "first_step", other) for t in red.DRAWS["F"])), said=said)
+    assert d["verdict"].startswith("VOID: ") and "more than one checked step" in d["verdict"], d["verdict"]
+
+
+def test_the_profiled_steps_are_the_last_three():
+    assert judged(_all(_set("F-1", "profile_warm", 57), _set("F-1", "profile_steps", 3)))["verdict"] == red.MET
+    for key, n in (("profile_warm", 20), ("profile_steps", 5), ("profile_steps", 0)):
+        assert "steps profiled after" in judged(_set("F-1", key, n))["void"]["F-1"][0]
+
+
 def test_a_copied_draw_counts_for_neither():
     d = judged(lambda found: found["F-2"].update(step_ms=found["F-1"]["step_ms"]))
     assert set(d["void"]) == {"F-1", "F-2"}
@@ -266,7 +327,8 @@ def test_another_host_or_plan_voids_the_box(key, value, why):
 
 @pytest.mark.parametrize("change,why", [
     (_set("D-2", "env", "host", "uuid", "another"), "more than one host"), (_set("F-2", "eval_loss_step0", 1.8), "more than one eval_loss_step0"),
-    (_set("F-2", "start_sha_as_bf16", "z"), "more than one start_sha_as_bf16")])
+    (_set("F-2", "start_sha_as_bf16", "z"), "more than one start_sha_as_bf16"),
+    *((_all(*(_set(t, key, None) for t in red.ORDER)), f"no {key} in each draw") for key in red.STARTS)])
 def test_draws_that_cannot_be_compared_void_the_box(change, why):
     assert why in judged(change)["verdict"] and judged(change)["verdict"].startswith("VOID")
 
@@ -275,6 +337,37 @@ def test_draws_that_cannot_be_compared_void_the_box(change, why):
 def test_another_order_voids_the_box(draws):
     """The last one is a repeat whose first try nobody kept."""
     assert judged(draws=draws)["verdict"].startswith("VOID: the draws started as ")
+
+
+@pytest.mark.parametrize("draws,unknown", [((), "D-1, F-1, F-2, D-2"), (("D-1",), "F-1, F-2, D-2"), (("D-1", "F-1", "F-2"), "D-2")])
+def test_a_receipt_whose_start_nobody_wrote_down_voids_the_box(draws, unknown):
+    assert judged(draws=draws)["verdict"] == f"VOID: receipts of {unknown}, whose start nobody wrote down"
+
+
+def test_a_run_that_ended_early_keeps_what_it_read():
+    d = judged(_all(_times(F=(1950.0, 1900.0)), _gone("F-2", "D-2")), draws=("D-1", "F-1"))
+    assert d["verdict"].startswith(f"{red.SPEED}: F-1 1950.0000 ms") and red.INCOMPLETE in d["verdict"] and "the box" not in d["void"]
+
+
+def _full(tag, where, outside=None):
+    def change(found):
+        found[tag]["arm_hook"]["record"][where].update(out_of_memory="CUDA out of memory", **({} if outside is None else {"outside_the_allocator": outside}))
+    return change
+
+
+@pytest.mark.parametrize("where", red.UNTIMED)
+@pytest.mark.parametrize("tag", ["F-2", "D-1"])
+def test_an_unexplained_out_of_memory_is_no_pass(where, tag):
+    """Nobody read what else held the card, so it is no miss of the bar either, and what another draw missed stays."""
+    d = judged(_full(tag, where))
+    assert d["verdict"].startswith(f"{red.INCOMPLETE}: {tag}: out of memory at {where.replace('_', ' ')}") and red.MET not in d["verdict"] and d["did_not_fit"] == {}
+    d = judged(_all(_full(tag, where), _times(F=(1950.0, 1900.0))))
+    assert d["verdict"].startswith(f"{red.SPEED}: F-1") and red.INCOMPLETE in d["verdict"]
+
+
+def test_an_explained_out_of_memory_misses_the_bar():
+    d = judged(_full("F-2", "longest_micro_batch", 8 * 10 ** 8))
+    assert list(d["did_not_fit"]) == ["F-2"] and d["verdict"].startswith(f"{red.MEMORY}: F-2 ran the timed steps, but not the longest")
 
 
 def test_what_the_checks_decide():
@@ -295,7 +388,7 @@ def _checks(folder, change=lambda docs: None):
         name = red.arm_of(g)
         n = sum(red.step_layers(name, SIZES))
         form = "on" if name == "F" else "off"
-        docs[f"{g}.json"].update(asked=dict.fromkeys(red.VARIABLES), counts=_counts(name, optimizer=False), peak_allocated=23 * 10 ** 9, made_in_the_backward=7 * n,
+        docs[f"{g}.json"].update(asked=dict.fromkeys(red.VARIABLES), counts=_counts(name, optimizer=False), rows=copy.deepcopy(ROWS), gradients_sha256="e" * 64, peak_allocated=23 * 10 ** 9, made_in_the_backward=7 * n,
                                  compact_form={"kept": {form: n} if n else {}, "recomputed": {form: 2 * (192 - n)}},
                                  places={p: {"calls": c * n, "direct": c * n, "tensors": t * n} for p, (c, t) in red.PLACES.items()} if n else {})
         docs[f"start-{g}.json"] = _start(name, check=True)
@@ -312,9 +405,24 @@ def test_the_checks_of_a_good_box_pass(tmp_path, passing):
     assert {a: x["verdict"] for a, x in said.items()} == {"D": "PASS", "F": "PASS"} and said["D"]["peak_allocated"] == [23 * 10 ** 9] * 2, said
 
 
+def test_byte_for_byte_is_said_only_when_it_is_so(tmp_path, passing):
+    """The gate takes a zero for equal to a zero of the other sign and passes. That is reported, and it is not called the same bytes."""
+    def signs(n):
+        return lambda docs: [docs[f"grad_gate-{a}.json"].update(zero_signs=n if a == "F" else 0) for a in ("D", "F")]
+    _checks(tmp_path, signs(0))
+    said = red.gradients(tmp_path)
+    assert said["F"]["byte_for_byte"] is True is said["D"]["byte_for_byte"] and said["F"]["gradients_sha256"] == dict.fromkeys(("gate-D", "gate-F"), "e" * 64)
+    assert set(said["D"]["gradients_sha256"]) == {"gate-D", "gate-D-again"}
+    for change in (lambda docs: signs(3)(docs), lambda docs: (signs(0)(docs), docs["gate-F.json"].update(gradients_sha256="f" * 64)), lambda docs: (signs(0)(docs), docs["gate-F.json"].pop("gradients_sha256"))):
+        _checks(tmp_path, change)
+        said = red.gradients(tmp_path)
+        assert said["F"]["verdict"] == "PASS" and said["F"]["byte_for_byte"] is False and said["D"]["byte_for_byte"] is True
+
+
 @pytest.mark.parametrize("gate,change,why", [
     ("gate-F", lambda d: d["compact_form"].update(recomputed={"off": 128}), "the compact form by layer pass"),      # on in kept layers alone
-    ("gate-F", lambda d: d["compact_form"].update(kept={"on": 127}), "the compact form by layer pass"),
+    ("gate-F", lambda d: d["compact_form"].update(kept={"on": 127}), "the compact form by layer pass"), ("gate-F", lambda d: d.pop("rows"), "the lengths of the rows"),
+    ("gate-F", lambda d: d.update(made_in_the_backward=898), "898 tensors"),                                         # the package's own trial, counted with them
     ("gate-F", lambda d: d["counts"]["one write"].update({"2": 256, "auto": 256}), "one write counted"), ("gate-F", lambda d: d.update(made_in_the_backward=895), "895 tensors"),
     ("gate-F", lambda d: d["places"].pop("activation"), "the places of a kept layer"), ("gate-F", lambda d: d["places"]["keys and values"].update(tensors=128), "the places"),
     ("gate-F", lambda d: d["asked"].update(NF4_QLORA_COMPACT_DELTA="1"), "when the hook was loaded"), ("gate-D", lambda d: d["compact_form"].update(recomputed={"on": 384}), "gate-D: the compact form"),
