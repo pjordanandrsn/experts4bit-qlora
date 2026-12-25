@@ -23,7 +23,7 @@ RESERVE, FIRST_S, SLOWER = 300, 2400, 1.25      # seconds, seconds for the first
 ADAPTERS = {"whole": {"sha256": "fd6a5942f25b21468c83cee188893418dd4a4af24d8e19f76d290f05869100de", "base": 0.5874883458018303, "sql": 0.13951801454822998},
             "cut": {"sha256": "10f716472da8aaef39723d23493a8cae6fb9eb34ff5da4f023d7139cfb2eca77", "base": 0.5059685301966965, "sql": 0.141610644182947}}
 CLOSE = 0.01                                    # nats a loss may differ from the recorded one
-PINS = {"tree": "2541d9575b25ff49caa67fd2364c95b8c6bcb61d", "package_sha256": "9ee6d4a63a69a5f93095dbe230cf667339e671691f2f7c4355cf135e5cffec6e", "kernel": base.PINS["kernel"], "versions": base.PINS["versions"]}
+PINS = {"tree": "45c8e21b547f45e611eee689ff454472b83aa5ee", "package_sha256": "0db8b17a91380a8b398a3cef6b87403585d13297c74994812b82b853a3c1547b", "kernel": base.PINS["kernel"], "versions": base.PINS["versions"]}
 
 
 def ids_sha():

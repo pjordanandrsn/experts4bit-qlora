@@ -16,9 +16,10 @@ was ever asked in chat form.
 | whole | `Qwen/Qwen3.6-35B-A3B` at `995ad96eacd98c81ed38be0c5b274b04031597b0` | `fd6a5942f25b21468c83cee188893418dd4a4af24d8e19f76d290f05869100de` | 0.5875 and 0.1395 nats |
 | cut | `Nickyang/Qwen3.6-35B-A3B-RAZOR-19B-A3B-E128of256` at `d897617a6431c5c8fca70fd646cb14f7632162e8` | `10f716472da8aaef39723d23493a8cae6fb9eb34ff5da4f023d7139cfb2eca77` | 0.5060 and 0.1416 nats |
 
-The adapters are [HSR](../hsr/RESULTS-hsr.md)'s, seed 11, step 200, which is also the step HSR tested: rank 2, experts and attention, SQL only. Nothing is trained here.
+The adapters are [HSR](../hsr/RESULTS-hsr.md)'s, seed 11, step 200, which is also the step HSR tested: rank 2, experts and attention, SQL only. The files are
+not published, their digests are. Nothing is trained here.
 
-**Stack.** Package tree `2541d9575b25ff49caa67fd2364c95b8c6bcb61d`; kernel and libraries as in SAPI. Experts in NF4 on the card. One 32 GB card (RTX 5090).
+**Stack.** Package tree `45c8e21b547f45e611eee689ff454472b83aa5ee`; kernel and libraries as in SAPI. Experts in NF4 on the card. One 32 GB card (RTX 5090).
 
 ## Measurement
 
@@ -59,7 +60,7 @@ So a real loss of 5 points is missed about every second time. That is accepted: 
 ## Time and money
 
 The first model starts only if 2,400 s are left before the 300 s kept in reserve, the second only if 1.25 times the first one's time is.
-Two readings of 800 took about 750 s each on this card at this batch size. The ceiling is on the work item, and one box is all there is. A box that
+One reading of these 800 items at this batch size took NMOE 753 s on the whole model and 719 s on the cut, on such a card. The ceiling is on the work item, and one box is all there is. A box that
 never began its set-up may be replaced once if the ceiling still covers a full one.
 
 ## What it cannot say
