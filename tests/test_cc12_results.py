@@ -252,10 +252,17 @@ def with_the_setting():
     return page().split("## With the setting, on both cards", 1)[1].split("## What it does not show", 1)[0]
 
 
+def samples(box, arm):
+    """The whole card's memory in use, in MiB, one sample a second, up to the moment the process died, if it did."""
+    rows = gzip.decompress((CC12 / "receipts" / box / f"card_{arm}.txt.gz").read_bytes()).decode().splitlines()
+    events = [json.loads(x) for x in (CC12 / "receipts" / box / "events" / f"{arm}.jsonl").read_text().splitlines()]
+    step, died = next(e for e in events if e["kind"] == "step"), next((e["t"] for e in events if e["kind"] == "died"), float("inf"))
+    return [int(x.split(", ")[-2]) for x in rows if int(x.split()[0]) <= step["epoch"] - step["began"] + died]
+
+
 def margin(box, arm):
     """MiB between the fullest sample of the whole card, one a second, and the size CUDA gives for it: two instruments, not free memory."""
-    rows = gzip.decompress((CC12 / "receipts" / box / f"card_{arm}.txt.gz").read_bytes()).decode().splitlines()
-    return verdict(box)["box"]["card_bytes"] / 2**20 - max(int(x.split(", ")[-2]) for x in rows)
+    return verdict(box)["box"]["card_bytes"] / 2**20 - max(samples(box, arm))
 
 
 def test_the_page_states_the_rtx_3060s_reading_with_the_setting():
@@ -283,11 +290,10 @@ def test_the_page_states_how_the_rtx_5070_stopped_with_the_setting():
     assert "in _bpf_issue\n" in trace and "s = torch.cuda.Stream(device=device)" in trace and "[oom]" not in trace
     assert [(s["of"], s["budget"]) for s in ran] == [(0, 2048)]
     gb = lambda n: f"{n / 1e9:.2f}"  # noqa: E731
-    held = max(int(x.split(", ")[-2]) for x in gzip.decompress((CC12 / "receipts" / STOPPED / "card_long_set.txt.gz").read_bytes()).decode().splitlines())
     assert died["allocated"] > ran[0]["allocated"]
     assert [cells(x)[1] for x in ROWS] == [
         "**VOID**: the card ran out of memory in step 1, the second", "1 of 19", f"{gb(died['allocated'])} GB, when it stopped", *["not reached"] * 3,
-        f"at least {gb(held * 2**20)} of {gb(doc['box']['card_bytes'])} GB"]
+        f"at least {gb(max(samples(STOPPED, 'long_set')) * 2**20)} of {gb(doc['box']['card_bytes'])} GB before the error"]
     said = with_the_setting()
     assert f"PyTorch had {gb(died['allocated'])} GB in use and kept {gb(died['reserved'])} reserved" in said
     assert "no fit is claimed" in said and "not proof of what caused it" in said
@@ -295,8 +301,9 @@ def test_the_page_states_how_the_rtx_5070_stopped_with_the_setting():
 
 def test_the_page_says_how_close_the_runs_that_fit_came():
     left = [f"{margin(*x):.0f}" for x in ((STOPPED, "long_set"), (NEW, "long"), (OLD, "long"), (FITS, "long_set"), (NEW, "default"))]
-    assert ("lay {} MiB here, {} in the first table's RTX 5070 run with the setting, {} in the RTX 3060's and {} in the new one, but {} with the plain "
-            "command on the RTX 5070. That is a margin from two instruments, not a reading of free memory.").format(*left) in with_the_setting()
+    assert ("lay {} MiB here before the error, {} in the first table's RTX 5070 run with the setting, {} in the RTX 3060's and {} in the new one, but {} with the plain "
+            "command on the RTX 5070. That is a margin from two instruments, not a reading of free memory, and it alone does not explain why this "
+            "run stopped and the others did not.").format(*left) in with_the_setting()
 
 
 def test_the_steps_with_the_setting_are_those_amendment_1_planned():

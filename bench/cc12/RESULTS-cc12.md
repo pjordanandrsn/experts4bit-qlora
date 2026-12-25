@@ -83,7 +83,7 @@ Since #2362 the trainer splits every loss of an update by itself, where its whol
 | step 43 | 8.45 GB | not reached |
 | step 91 | 8.93 GB | not reached |
 | step 36 | 8.87 GB | not reached |
-| the whole card held | at least 12.44 of 12.49 GB | at least 12.37 of 12.39 GB |
+| the whole card held | at least 12.44 of 12.49 GB | at least 12.32 of 12.39 GB before the error |
 
 - **RTX 3060:** the setting is enough for the step that failed there. 13 of the 19 had not run with it before. With those of the first table
   it is now 50 of 190.
@@ -92,9 +92,10 @@ Since #2362 the trainer splits every loss of an update by itself, where its whol
   call is where it showed, not proof of what caused it.
 - **Why VOID and not DOES_NOT_FIT:** the plan's reducer knows only PyTorch's own out-of-memory error, and this was another. The trainer does not
   know it either: it stopped, where it would have halved its token budget. The plan allows no repeat when the log shows the card out of memory.
-- **Runs that fit came as close.** Between the fullest sample of the whole card, one a second, and the size CUDA gives for it lay 20 MiB here, 28 in
-  the first table's RTX 5070 run with the setting, 72 in the RTX 3060's and 44 in the new one, but 518 with the plain command on the RTX 5070.
-  That is a margin from two instruments, not a reading of free memory. The bar counts what PyTorch has allocated, so it does not see this.
+- **Runs that fit came as close.** Between the fullest sample of the whole card, one a second, and the size CUDA gives for it lay 61 MiB here before the
+  error, 28 in the first table's RTX 5070 run with the setting, 72 in the RTX 3060's and 44 in the new one, but 518 with the plain command on
+  the RTX 5070. That is a margin from two instruments, not a reading of free memory, and it alone does not explain why this run stopped and
+  the others did not. The bar counts what PyTorch has allocated, so it does not see the margin.
 - Both ran on a newer package than the tables above. The first box for this RTX 5070 reading never started; this one was its one repeat.
 
 ## What it does not show
