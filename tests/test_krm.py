@@ -152,7 +152,8 @@ def test_a_draw_that_ran_out_of_memory_at_an_untimed_length_is_no_answer_and_end
 
 
 def test_all_six_out_of_memory_are_no_answer(judge):
-    assert judge({t: _full(r) for t, r in _six().items()}).startswith(f"{red.NO_ROOM}: now/F-1 ran")
+    """The verdict names the draws and no remedy: the plan lowers the limit of "all" alone."""
+    assert judge({t: _full(r) for t, r in _six().items()}).startswith("NO ANSWER: OUT OF MEMORY ON THIS CARD: now/F-1 ran")
 
 
 def test_a_host_that_makes_its_own_answer_gives_none(judge):

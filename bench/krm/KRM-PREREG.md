@@ -49,13 +49,13 @@ Lane KBR's check, unchanged: D twice, then each setting, on the four micro-batch
 | anything between | the word table and the loss only; the state stays on the card |
 | beside any of them: the card's pace is over 0.50 ms a position | the step budget is redone before anything is built |
 | a draw of "now" took over 1,839 ms | only "stop" stands, all else is no answer |
-| a draw of "now" took under 1,690 ms | all but "stop" stands, and "stop" is no answer |
+| a draw of "now" took under 1,690 ms | all but "stop" stands, and "stop" is no answer. "Anything between" then does not count against the state, unless the copies took over 25 ms |
 
 **"Anything between" promises less than it reads.** By the package's own table, over steps 11 to 60, "room" avoids 40 of the 52 repeats a step and the word table alone 18. So a reading of 60
 ms suggests about 27 ms for the word table.
 
-The pairs are the two draws numbered 1 and the two numbered 2. Lane KBR's two draws of one setting lay 49 ms apart, so 60 ms is about what two draws can differ by themselves. The draws of a pair
-follow each other, and what drifts over the run should fall out of them.
+The pairs are the two draws numbered 1 and the two numbered 2. Lane KBR's two draws of one setting lay 49 ms apart, so 60 ms is about what two draws can differ by themselves. The draws of a
+pair follow each other, so what drifts over the run mostly falls out: one slot of it stays in each pair, with opposite signs.
 
 ## Prediction, written before the run
 
@@ -71,8 +71,12 @@ From a model fitted to lane KBR's draws, for its machine:
 | the card's pace | 0.45 ms a position |
 | allocated peak | "now" 23.79 GB, "room" at most 27.3 with its stand-ins, "all" at most 30.0 |
 
-A prediction that fails is written down as failed. The rule above decides, not the prediction. Predictions and bars were fixed on lane KBR's draws alone. The times of lane KBS, not published
-yet, were read after that and before this page was registered. They changed the sentence on what two draws can differ by, and nothing else.
+A prediction that fails is written down as failed. The rule above decides, not the prediction.
+
+**What was known when**, all on 2026-12-25, UTC. The predictions, the bars and the range for "now" were made from lane KBR's draws and have not changed since commit `9ee60a15` (19:02). The
+rule for a host outside that range came later, from the review (`b5d3aafa`, 19:42). Lane KBS had run its first side by then: those receipts were stored at 17:48, those of its second side at
+19:46, and they were closed to this lane until 19:49. Its author first read the times then. Changed since: the sentence above on what two draws can differ by, and what the review's second
+reading asked for, which is text and the wording of one verdict.
 
 ## The host, and the comparison with 1.45 s
 
@@ -86,7 +90,8 @@ The next aim is a step of 1.45 s. Its budget starts from lane KBR's step, 1,740 
 - **Two things are asked of the host after the run**, by the scorer: is its processor of that generation, and do both draws of "now" lie between 1,690 and 1,839 ms, 50 ms around lane KBR's
   two? **If either fails, no saving is taken off lane KBR's step and nothing is set against 1.45 s.** The budget is then fitted again from this host's own draws.
 - **The bars were set for a host in that range.** A slower one takes longer to repeat a layer, so the same room saves more there and the bars are easier to pass; on a quicker one it is the
-  other way. So outside the range only the answer stands that the host made harder to reach. An older processor may also have a slower link, and then the copies take longer.
+  other way. So outside the range no answer stands that the host made easier to reach. On a quick host "go on" is harder to reach, so one that reads "anything between" may still be worth the
+  state as well. An older processor may also have a slower link, and then the copies take longer.
 
 ## Which box counts
 
