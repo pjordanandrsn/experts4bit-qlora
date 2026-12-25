@@ -34,10 +34,12 @@ host RAM and completes on the arena. `e4b.offload.fits-30b-class`, `e4b.offload.
 **On a 24 GB card, Qwen3-30B-A3B trains the field recipe under expert offload:** TC1's matched set (642,514,944 fp32
 adapters) at 11.88 GB peak and 10.52 s/step, its trajectory equivalent to resident training on a 5090 (median per-step
 |Δ| 0.0025). Resident, e4b runs out of memory (24.45 GB). Unsloth 2026.9.14 trains the same set resident there at
-24.22 GB and 10.03 s/step; HF neither fits nor offloads, and axolotl's rows are a harness failure, not readings. A fit
-table, one draw per row, not a speed position. `e4b.train.frontier.qwen3.4090-24gb.2026-10-02` with its
-`.unsloth-resident`, `.e4b-resident-oom`, `.hf-axolotl` and `.offload-keeps-trajectory` rows
-([TC3](../bench/h2h-2026-10-02/tc3/README.md)).
+24.22 GB and 10.03 s/step. On the RTX 4090, too, we selected grouped_mm. By its source, PyTorch 2.12.1 has a grouped
+kernel for compute capability 9.x and 10.x only, so on this card (8.9) it ran a separate multiplication for each
+expert. That is read in the source, not on the box, and the time describes that version and route only. HF neither
+fits nor offloads, and axolotl's rows are a harness failure, not readings. A fit table, one draw per row, not a speed
+position. `e4b.train.frontier.qwen3.4090-24gb.2026-10-02` with its `.unsloth-resident`, `.e4b-resident-oom`,
+`.hf-axolotl` and `.offload-keeps-trajectory` rows ([TC3](../bench/h2h-2026-10-02/tc3/README.md)).
 
 **Under expert offload, layer-major accumulation is 2.365× faster per step than the stock loop (median step times, the
 smaller of two ABBA pairs).** `layer_major_step` (`experts4bit_qlora.engines.layer_major`) runs a step's micro-batches
@@ -160,7 +162,10 @@ bracket's peak. R1 and R2 read as on the RTX 5090 on both cards.
 ([results](../bench/tpeak/RESULTS-tpeak-a1.md)).
 
 **On packed 4,096-token rows, read 2026-10-08, Unsloth 2026.9.14 spent 1.161× e4b's GPU time per step (medians of two
-draws).** Both libraries ran in one training loop of ours, not under the Trainer; these rows hold no padding. No newer Unsloth has been read on them. The card ran below our current clock floor (about 2,377 MHz under load
+draws).** Both libraries ran in one training loop of ours, not under the Trainer; these rows hold no padding.
+On the RTX 5090 we selected grouped_mm, also Unsloth 2026.9.14's first choice when its probe succeeds. PyTorch 2.12.1
+ran a separate multiplication for each expert on that card, so these times describe that version and route only.
+No newer Unsloth has been read on them. The card ran below our current clock floor (about 2,377 MHz under load
 on both sides; the floor is 2,700), and whether that moves the ratio is not known. The wall-clock ratio follows the host:
 1.472 on the profiled host, 1.287 and 1.773 on two others. At e4b's defaults its training phase peaks 1.04 GB above Unsloth's 24.86 GB (medians of
 two draws), and 0.30 GB above with the opt-in `E4B_CKPT_OFFLOAD=1`. `e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.packed-4k-device-ratio.am81`,
