@@ -231,8 +231,13 @@ def _sparse(opt, p):
     p.grad = p.grad.to_sparse()
 
 
+def _gaps(opt, p):
+    p.data = p.data.mT.contiguous().mT                                        # the same numbers, column by column
+
+
 @pytest.mark.parametrize("harm", [*(_wrap(w) for w in ("gradient", "state1", "state2", "qmap1", "qmap2", "absmax1", "absmax2")), _tensor_step, _negated,
-                                  _sparse], ids=["gradient", "state1", "state2", "qmap1", "qmap2", "absmax1", "absmax2", "step", "negated", "sparse"])
+                                  _sparse, _gaps], ids=["gradient", "state1", "state2", "qmap1", "qmap2", "absmax1", "absmax2", "step", "negated",
+                                                        "sparse", "parameter's order"])
 def test_what_is_no_plain_tensor_or_number_goes_bitsandbytes_way(direct, harm):
     said, pair = [], _pair()
     for opt, params in pair:

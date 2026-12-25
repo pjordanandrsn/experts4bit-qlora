@@ -198,6 +198,22 @@ def test_padded_columns_and_routed_copies_are_what_the_installed_kernel_holds(mo
     assert (held_casts > 0) == (adapter_dtype == "fp32" and route == "single")
 
 
+@pytest.mark.parametrize("H,inter,gated", PAIRS)
+@pytest.mark.parametrize("adapter_dtype", ["bf16", "fp32"])
+def test_the_compact_form_stays_under_the_same_price(monkeypatch, H, inter, gated, adapter_dtype):
+    """keep_layers_under_gb switches NF4_QLORA_COMPACT_DELTA on for the recomputed layers too. The estimate does not read it and prices the default."""
+    q = pytest.importorskip("nf4_qlora")
+    for name in [n for n in os.environ if n.startswith("NF4_QLORA_")]:
+        monkeypatch.delenv(name)
+    sizes, fo = _routing(96, 2, hot=96), 2 * inter if gated else inter
+    _, P, ab, plain, casts = _layer_pair(q, H=H, inter=inter, gated=gated, adapter_dtype=adapter_dtype, sizes=sizes)
+    monkeypatch.setenv("NF4_QLORA_COMPACT_DELTA", "1")
+    _, _, _, compact, compact_casts = _layer_pair(q, H=H, inter=inter, gated=gated, adapter_dtype=adapter_dtype, sizes=sizes)
+    print(H, inter, gated, adapter_dtype, plain, compact, casts, compact_casts)
+    width, _ = recipe.grouped_nf4_padded_width(hidden=H, first_out=fo, intermediate=inter, bucketed=False)
+    assert 0 < compact <= plain == P * width * ab and compact_casts <= casts
+
+
 def test_the_branch_prices_the_columns_and_the_copies(monkeypatch):
     """The MoE-backward branch is rows x columns x itemsize + the routed copies + the fused workspaces + one layer's recompute,
     with the rows bound and both terms from their own functions (Qwen3-30B-A3B's widths, the TPEAK shapes)."""

@@ -19,6 +19,10 @@ priced, so give a number well below the card's size.
 
 One micro-batch is priced at a time. A loop that runs a second forward before the first one's backward holds the kept layers of both.
 
+**The kernel's compact adapter form** (``NF4_QLORA_COMPACT_DELTA=1``) is on for the whole run while the setting is, in the recomputed layers too: the
+same values, and less held. If you have set that variable yourself, your value holds in the recomputed layers. A kept layer always uses the form,
+since its price needs it.
+
 **What a kept layer holds** is less than autograd would hold on its own: :mod:`~experts4bit_qlora.engines.kept_tensors` makes the cheap ones again.
 Loss and gradients are the bytes of the recomputed layer, but for ``E4B_DOWN_SKIP=1``: there the recompute itself rounds the routing weights'
 gradient another way, and a kept layer does not.
@@ -28,6 +32,7 @@ from __future__ import annotations
 
 import functools
 import warnings
+import weakref
 from dataclasses import replace
 
 import torch
@@ -101,6 +106,8 @@ class KeptLayers:
             layer.forward = self._wrap(i, layer.forward)
         self._hooks = (self.stack.register_forward_pre_hook(self._before, with_kwargs=True),
                        self.stack.register_forward_hook(self._after, always_call=True))
+        self._compact = weakref.finalize(self, kept_tensors.compact_from_now())       # taken back once: by remove(), or when the model is gone
+        self._compact.atexit = False
 
     def _wrap(self, i, forward):
         @functools.wraps(forward)
@@ -163,6 +170,7 @@ class KeptLayers:
 
     def remove(self) -> None:
         self._after()
+        self._compact()
         for hook in self._hooks:
             hook.remove()
         for layer, own in zip(self.layers, self._own):

@@ -75,6 +75,9 @@ def _rotate(x, cos, sin, backward):
 def _cpu(monkeypatch):
     for var in [v for v in os.environ if v.startswith(("E4B_", "NF4_QLORA_", "GNF4_"))]:
         monkeypatch.delenv(var)
+    monkeypatch.setenv(kept_tensors.COMPACT, "")                              # so that it is gone after the test, whatever the test left on
+    monkeypatch.delenv(kept_tensors.COMPACT)
+    monkeypatch.setattr(kept_tensors, "_ASKED", set())
     monkeypatch.setattr(kernel.FusedGroupedNf4, "forward", staticmethod(lambda ctx, a, p, m, s, i, w=None, d=True: _StandInProj.forward(ctx, a, p, m, s, i, w)))
     monkeypatch.setattr(kernel.FusedGroupedNf4, "backward", staticmethod(lambda ctx, g: (_StandInProj.backward(ctx, g)[0],) + (None,) * 6))
     triton = types.SimpleNamespace(next_power_of_2=lambda n: n)
@@ -206,7 +209,7 @@ def test_the_gradients_are_the_recomputed_layers_bytes(checkpoint, monkeypatch, 
         assert got[2] == [[AGAIN] * (LAYERS - n) + [NOT_AGAIN] * n]
         _same(got, want)
         assert all(layer.gradient_checkpointing for layer in model.model.layers) and not kept_tensors.KEEPING
-        assert kept_tensors.COMPACT not in os.environ
+        assert os.environ[kept_tensors.COMPACT] == "1"
 
 
 def test_keys_and_values_copied_for_each_query_group_are_made_again(checkpoint, monkeypatch):
@@ -325,7 +328,7 @@ def test_a_failed_forward_leaves_the_checkpointing_as_it_was(checkpoint, monkeyp
         model(**_batch())
     hook.remove()
     assert all(x.gradient_checkpointing for x in model.model.layers) and not any(model._e4b_kept_layers.on)
-    assert not kept_tensors.KEEPING and kept_tensors.COMPACT not in os.environ
+    assert not kept_tensors.KEEPING
 
 
 def test_autocast_is_refused_before_the_forward(checkpoint, monkeypatch):
@@ -368,12 +371,51 @@ def test_an_optimizer_step_before_the_backward_raises(checkpoint, monkeypatch):
         loss.backward()
 
 
-def test_the_kernels_compact_form_is_the_kept_layers_only(checkpoint, monkeypatch):
-    monkeypatch.setenv(kept_tensors.COMPACT, "0")
+@pytest.fixture
+def compact(monkeypatch):
+    """(in a kept layer, the compact form) of every adapter call."""
     seen, real = [], kernel._compact_delta_enabled
     monkeypatch.setattr(kernel, "_compact_delta_enabled", lambda: seen.append((kept_tensors.KEEPING, real())) or seen[-1][1])
-    _step(_model(checkpoint, monkeypatch, gb=_limit(describe_moe(checkpoint), _setup(), 48, 1, 24)), _batch())
-    assert {s for s in seen} == {(True, True), (False, False)} and os.environ[kept_tensors.COMPACT] == "0"
+    return seen
+
+
+@pytest.mark.parametrize("way", ["recipe", "call"])
+@pytest.mark.parametrize("own", [None, "0", "", "1"])
+def test_the_kernels_compact_form_is_on_for_the_whole_run_unless_you_say_otherwise(checkpoint, monkeypatch, compact, own, way):
+    want = _step(_model(checkpoint, monkeypatch), _batch())
+    assert set(compact) == {(False, False)} and kept_tensors.COMPACT not in os.environ               # nothing without the setting
+    if own is not None:
+        monkeypatch.setenv(kept_tensors.COMPACT, own)
+    model = _model(checkpoint, monkeypatch, way=way, gb=_limit(describe_moe(checkpoint), _setup(), 48, 1, 24))
+    for _ in range(2):
+        compact.clear()
+        _same(_step(model, _batch()), want)
+        assert set(compact) == {(True, True), (False, own in (None, "1"))}
+        assert os.environ[kept_tensors.COMPACT] == ("1" if own is None else own)
+    assert kl.release_kept_layers(model) == LAYERS
+    assert os.environ.get(kept_tensors.COMPACT) == own and not kept_tensors._ASKED
+    compact.clear()
+    _same(_step(model, _batch()), want)
+    assert set(compact) == {(False, own == "1")}
+
+
+def test_the_compact_form_goes_with_the_last_model_that_has_kept_layers(checkpoint, monkeypatch):
+    on = lambda: os.environ.get(kept_tensors.COMPACT)  # noqa: E731
+    one, two = (_model(checkpoint, monkeypatch, gb=50.0) for _ in range(2))
+    kl.keep_layers_under(one, 50.0, _setup())                                 # again, on the same model
+    assert on() == "1" and len(kept_tensors._ASKED) == 2
+    fast.disable_fast_train(one)
+    assert on() == "1" and len(kept_tensors._ASKED) == 1 and kl.release_kept_layers(one) == 0
+    with pytest.raises(ValueError, match="enable_fast_train first"):
+        kl.keep_layers_under(one, 50.0, _setup())                             # a refusal asks for nothing
+    assert len(kept_tensors._ASKED) == 1
+    del two                                                                   # never released, only gone
+    gc.collect()
+    assert on() is None and not kept_tensors._ASKED
+    three = _model(checkpoint, monkeypatch, gb=50.0)
+    monkeypatch.setenv(kept_tensors.COMPACT, "0")                             # your value, set later
+    kl.release_kept_layers(three)
+    assert on() == "0" and not kept_tensors._ASKED
 
 
 # --- the price ------------------------------------------------------------------------------------------------------------------------------------

@@ -70,13 +70,10 @@ def _kept_attention(attend, module, q, k, v, mask, **kwargs):
     if groups == 1 or asks(*(mask, k, v)[:_takes(asks)]):                     # Transformers 5.8 asks without v, 5.15 with it
         return attend(module, q, k, v, mask, **kwargs)
     ks, vs = repeat_kv(k, groups), repeat_kv(v, groups)
-    made = (ks, repeat_kv, k, groups), (vs, repeat_kv, v, groups)
     own["num_key_value_groups"] = 1
     try:
-        if kwargs.get("dropout"):                                             # a second run would draw other numbers
-            with kept_tensors.again(*made):
-                return attend(module, q, ks, vs, mask, **kwargs)
-        return kept_tensors.made_again("keys and values", lambda: attend(module, q, ks, vs, mask, **kwargs), *made)
+        return kept_tensors.made_again("keys and values", lambda: attend(module, q, ks, vs, mask, **kwargs),
+                                       (ks, repeat_kv, k, groups), (vs, repeat_kv, v, groups), twice=not kwargs.get("dropout"))
     finally:
         own["num_key_value_groups"] = groups
 
