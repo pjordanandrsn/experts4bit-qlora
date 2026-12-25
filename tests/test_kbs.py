@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
-"""Lane KBS (bench/kbs): its kit, which is lane KBR's but for three lines, and the boxes side by side, on whole folders whose answer is known. What the kit does on
+"""Lane KBS (bench/kbs): its kit, which is lane KBR's but for three lines, and one more on the second side, and the boxes side by side, on whole folders whose answer is known. What the kit does on
 a box is covered by tests/test_kbr.py and tests/test_kbr_box.py."""
 import hashlib
 import importlib.util
@@ -29,13 +29,16 @@ kit = _load("kbs_kbr_tests", ROOT / "tests" / "test_kbr.py")
 kit2 = _load("kbs_kbr_tests_of_the_second", ROOT / "tests" / "test_kbr.py")      # the same stand-ins, on this lane's scorer
 kit2.red = kit2.theirs.red = pins.load("kbs_scorer_of_the_second", pins.SCORER)
 kit2.theirs.red = kit2.red.kbl
+kit3 = _load("kbs_kbr_tests_of_the_third", ROOT / "tests" / "test_kbr.py")       # and on the second side's (amendment 2)
+kit3.red = kit3.theirs.red = pins.load("kbs_scorer_of_the_third", pins.SCORER_2)
+kit3.theirs.red = kit3.red.kbl
 red, passing = kit.red, kit.passing
 PLANS = {"kbr": pins.FILES["KBR-PREREG.md"], "kbs": hashlib.sha256(pins.PLAN.read_bytes()).hexdigest()}
 
 
 def _of(run):
     """The stand-ins, and the plan that the box held, of this run."""
-    return (kit, PLANS["kbr"]) if run.startswith("kbr") else (kit2, PLANS["kbs"])
+    return (kit, PLANS["kbr"]) if run.startswith("kbr") else (kit3 if run.startswith("kbs-5090-2") else kit2, PLANS["kbs"])
 
 
 @pytest.fixture(autouse=True)
@@ -44,8 +47,9 @@ def _the_scorers_under_test(monkeypatch, passing):
     real = beside.scorers
 
     def scorers():
-        (_, one), (_, two) = real()
-        return (kit.red, one), (kit2.red, two)
+        (_, one), (a, two), (b, three) = real()
+        assert [Path(x.__file__) for x in (a, b)] == [pins.SCORER, pins.SCORER_2]
+        return (kit.red, one), (kit2.red, two), (kit3.red, three)
     monkeypatch.setattr(beside, "scorers", scorers)
 
 
@@ -67,11 +71,12 @@ def _machine(home, run, card, change=lambda found: None, box=None, start=18.5, m
     doc = red.verdict(red.receipts(folder), red.gradients(folder), red.kml._read(folder / "box.json"), plan, red.receipts(folder, ".first"), red.started(folder, "draws"))
     (folder / "kbr_verdict.json").write_text(json.dumps(doc))
     if judged and start and python == 311:
-        (home / run / "tc1" / "kbs_host.json").write_text(json.dumps(beside.host(red, home / run)))
+        (home / run / "tc1" / "kbs_host.json").write_text(json.dumps(beside.host(home / run)))
     return home / run
 
 
 FIRST, SECOND, THIRD = "kbr-5090-1-r2", "kbs-5090-1", "kbs-5090-2"
+SLOW, FAST = kit._times(F=(1930.0, 1800.0)), kit._times(F=(1850.0, 1870.0))
 
 
 @pytest.fixture
@@ -112,6 +117,46 @@ def test_the_amendment_leaves_the_plan_and_the_door_as_they_are():
     assert f"`{PLANS['kbs']}`" in text and f"driver {low} to {high - 1}, power limit of at least 520 W" in text
     assert "--stock-watts 520" in (ROOT / "bench/kbr/kbr_run.sh").read_text(encoding="utf-8")
     assert not {p.name for p in KBS.glob("*AMENDMENT*")} & {Path(f).name for f in _staged("bench/kbs/kbs_kit.py", "stage", ".")}
+
+
+def test_the_second_side_s_scorer_is_the_first_s_but_for_the_core_s_upper_bound():
+    old, new = (f.read_text(encoding="utf-8").splitlines() for f in (pins.SCORER, pins.SCORER_2))
+    assert [(a, b) for a, b in zip(old, new, strict=True) if a != b] == [pins.LINE_2]
+    assert (kit2.red.MOPS, kit3.red.MOPS) == ((15.0, 19.0), (15.0, float("inf"))) and red.MOPS == beside.CLASS == kit2.red.MOPS
+    first = _staged("bench/kbs/kbs_kit.py", "stage", ".")
+    assert [(a, b) for a, b in zip(first, _staged("bench/kbs/kbs_kit.py", "stage", ".", "2"), strict=True) if a != b] == [("bench/kbs/kbr_reduce.py", "bench/kbs2/kbr_reduce.py")]
+    assert subprocess.run([sys.executable, "-B", "bench/kbs/kbs_kit.py", "stage", ".", "3"], cwd=ROOT, capture_output=True).returncode == 2
+
+
+def test_the_second_amendment_names_these_bytes_and_these_words():
+    text = (KBS / "KBS-PREREG-AMENDMENT-2.md").read_text(encoding="utf-8")
+    for f in (pins.PLAN, KBS / "KBS-PREREG-AMENDMENT-1.md", pins.SCORER, pins.SCORER_2):
+        assert text.count(f"`{hashlib.sha256(f.read_bytes()).hexdigest()}`") == 1, f.name
+    low, high = kit2.red.DRIVERS
+    assert f"driver {low} to {high - 1}, a power limit of at least 520 W" in text
+    assert "meets the requirement on two machines, one of the class and one with a faster processor" in " ".join(text.split()) and beside.FASTER.endswith("ON TWO MACHINES, ONE OF THE CLASS AND ONE WITH A FASTER PROCESSOR")
+    assert not {p.name for p in KBS.glob("*AMENDMENT*")} & {Path(f).name for f in _staged("bench/kbs/kbs_kit.py", "stage", ".", "2")}
+
+
+@pytest.mark.parametrize("side,mops,code", [((), 18.5, 0), ((), 19.01, 18), ((), 24.0, 18), (("2",), 18.5, 0), (("2",), 19.01, 0), (("2",), 31.0, 0)])
+def test_the_door_of_each_side(tmp_path, side, mops, code):
+    """The box's own door, flat in one folder as the driver leaves it, after the part that lane KML's does. That part holds the lower bound."""
+    for f in [*_staged("bench/kbs/kbs_kit.py", "stage", ".", *side), "bench/tc1/tc1_arm.py", "bench/tp4/tp4_alpaca.py"]:
+        shutil.copy(ROOT / f, tmp_path)
+    (tmp_path / "draws").mkdir()
+    show = f"""import json, sys, kbr_box as b
+assert b.kml.MOPS == 15.0
+b._before["door"] = lambda *a: (b.DRAWS / "box.json").write_text(json.dumps(dict(single_thread_mops={mops}))) and "in"
+b.red.PYTHON = sys.version_info[:2]
+try:
+    print(b.door())
+except b.Refused as e:
+    print(*e.args)
+    sys.exit(18 if 18 in e.args or getattr(e, "code", 0) == 18 else 1)"""
+    env = {"PATH": "/usr/bin:/bin", "E4B_SHA": kit2.red.E4B_SHA, "GNF4_SHA": kit2.red.GNF4_SHA}
+    checked = subprocess.run([sys.executable, "-B", "kbr_box.py", "check"], cwd=tmp_path, env=env, capture_output=True, text=True)
+    p = subprocess.run([sys.executable, "-B", "-c", show], cwd=tmp_path, env=env, capture_output=True, text=True)
+    assert checked.returncode == 0 and p.returncode == code and (f"reads {mops} Mops" in p.stdout) is bool(code), checked.stdout + p.stdout + p.stderr
 
 
 def test_the_package_trees_of_the_plan_are_the_pins_own():
@@ -178,13 +223,15 @@ def test_a_box_with_these_files_holds_this_plan_and_asks_for_these_commits(tmp_p
 
 
 @pytest.mark.parametrize("name,why", [("kbr/kbr_reduce.py", "bench/kbr/kbr_reduce.py is .* not the registered"), ("kbr/kbr_run.sh", "bench/kbr/kbr_run.sh is .* not the registered"),
-                                      ("kbs/kbr_reduce.py", "is not lane KBR's scorer with the three lines changed")])
+                                      ("kbs/kbr_reduce.py", "is not lane KBR's scorer with the three lines changed"),
+                                      ("kbs2/kbr_reduce.py", "is not the first side's scorer with the one line changed")])
 def test_a_kit_that_was_touched_is_refused(tmp_path, monkeypatch, name, why):
-    for at in ("kbr", "kbs"):
+    for at in ("kbr", "kbs", "kbs2"):
         shutil.copytree(ROOT / "bench" / at, tmp_path / at, ignore=shutil.ignore_patterns("receipts", "__pycache__"))
     fresh = _load("kbs_beside_fresh", KBS / "kbs_beside.py")
     monkeypatch.setattr(fresh.kbs_kit, "KIT", tmp_path / "kbr")
     monkeypatch.setattr(fresh.kbs_kit, "SCORER", tmp_path / "kbs" / "kbr_reduce.py")
+    monkeypatch.setattr(fresh.kbs_kit, "SCORER_2", tmp_path / "kbs2" / "kbr_reduce.py")
     fresh.kbs_kit.held()
     (tmp_path / name).open("a").write("\n")
     with pytest.raises(fresh.Refused, match=why):
@@ -215,7 +262,8 @@ def test_missed_on_the_second_is_shown_and_no_mean_rescues_it(tmp_path, first):
 @pytest.mark.parametrize("change,box,why", [(lambda found: None, {"single_thread_mops": 20.03}, "VOID: one core reads 20.03 Mops"), (kit._gone("D-2"), {}, red.INCOMPLETE)])
 def test_a_box_that_says_nothing_is_no_second_machine(tmp_path, first, change, box, why):
     d = _both(first, _machine(tmp_path, SECOND, "GPU-2", change, box))
-    assert d["says"].startswith(f"{beside.SILENT}: {why}") and ("spread_of_F" in d) is why.startswith(red.INCOMPLETE)
+    outside = " (a host outside the named class: one core read 18.5 Mops at the start and 20.03 at the door)" if box else ""
+    assert d["says"].startswith(f"{beside.SILENT}{outside}: {why}") and ("spread_of_F" in d) is why.startswith(red.INCOMPLETE)
 
 
 def test_a_miss_stays_a_miss_when_a_draw_is_missing(tmp_path, first):
@@ -241,9 +289,28 @@ def test_a_faster_host_that_the_door_let_in_is_no_second_machine_of_the_class(tm
     assert d["says"].split(" (")[0] == said and (f"one core read {start} Mops" in d["says"]) is (said == beside.OTHER) and d["second"]["core_at_the_start_mops"] == start and "spread_of_F" in d
 
 
+@pytest.mark.parametrize("start,door,said,faster", [(18.5, 19.0, beside.BOTH, False), (18.9, 24.0, beside.OTHER, True), (24.0, 18.4, beside.OTHER, True), (23.0, 25.0, beside.OTHER, True), (15.0, 19.01, beside.OTHER, True),
+                                                    (14.99, 24.0, beside.OTHER, False), (14.99, 18.5, beside.OTHER, False)])
+def test_the_second_side_is_of_the_class_only_by_both_readings(tmp_path, first, start, door, said, faster):
+    """Its door keeps no fast host out, so one reading in the class is not enough. The scorer scores it whatever the core reads."""
+    d = _both(first, _machine(tmp_path, THIRD, "GPU-3", FAST, start=start, box={"single_thread_mops": door}))
+    assert d["second"]["verdict"] == red.MET and d["says"].split(" (")[0] == said and beside.faster(d["second"]) is faster
+    assert (f"one core read {start} Mops at the start and {door} at the door" in d["says"]) is (said == beside.OTHER)
+
+
+@pytest.mark.parametrize("file,key", [("host_facts.json", "cpu_loop_mops"), ("tc1/draws/box.json", "single_thread_mops")])
+@pytest.mark.parametrize("value", ["1e999", "NaN", "-1e999", "true", "null"])
+def test_a_reading_that_is_no_number_is_refused(tmp_path, file, key, value):
+    third = _machine(tmp_path, THIRD, "GPU-3", judged=False)
+    x = json.loads((third / file).read_text())
+    (third / file).write_text(json.dumps({**x, key: "HERE"}).replace('"HERE"', value))
+    with pytest.raises(beside.Refused, match=f"no {key} in"):
+        beside.host(third)
+
+
 def test_a_miss_on_another_class_is_still_a_miss(tmp_path, first):
     d = _both(first, _machine(tmp_path, SECOND, "GPU-2", kit._times(F=(1930.0, 1800.0)), start=23.03))
-    assert d["says"].startswith(f"{beside.ONE} (a host outside the named class: one core read 23.03 Mops at the start): {red.SPEED}: F-1")
+    assert d["says"].startswith(f"{beside.ONE} (a host outside the named class: one core read 23.03 Mops at the start and {kit.BOX['single_thread_mops']} at the door): {red.SPEED}: F-1")
 
 
 @pytest.mark.parametrize("python", [312, None, "311"])
@@ -280,25 +347,24 @@ def test_a_run_that_ended_at_its_gradient_check_missed_too(verdict):
     assert beside.missed(red, {"verdict": verdict}) == [verdict] and beside.missed(red, {"verdict": "VOID: x"}) == [] == beside.missed(red, {"verdict": f"{red.INCOMPLETE}: x", "established": [f"{red.INCOMPLETE}: x"]})
 
 
-SLOW, FAST = kit._times(F=(1930.0, 1800.0)), kit._times(F=(1850.0, 1870.0))
-
-
 def _three(tmp_path, first, one, two):
-    """What the two boxes together say. Each is (its times or gaps, what its core read at the start)."""
-    boxes = [_machine(tmp_path, run, card, change, start=start) for run, card, (change, start) in ((SECOND, "GPU-2", one), (THIRD, "GPU-3", two))]
+    """What the two boxes together say. Each is (its times or gaps, what its core read at the start, and at the door if that is another figure)."""
+    boxes = [_machine(tmp_path, run, card, change, start=start, box={"single_thread_mops": door[0]} if door else None) for run, card, (change, start, *door) in ((SECOND, "GPU-2", one), (THIRD, "GPU-3", two))]
     return beside.three(first, *boxes)[0]
 
 
 MEETS, MISSES, OUTSIDE, NOTHING, LATE = (FAST, 18.5), (SLOW, 18.5), (FAST, 23.03), (kit._gone("D-2"), 18.5), (SLOW, 23.03)
+DOOR, UNDER, OVER = (FAST, 18.5, 24.0), (FAST, 14.9), (FAST, 14.9, 24.0)
 
 
 @pytest.mark.parametrize("one,two,says", [(MEETS, MEETS, "CLEARED"), (MEETS, MISSES, "HELD"), (MISSES, MEETS, "HELD"), (MISSES, MISSES, "HELD"), (NOTHING, MISSES, "HELD"), (LATE, MEETS, "HELD"),
-                                          (OUTSIDE, MISSES, "HELD"), (MEETS, OUTSIDE, "OPEN"), (OUTSIDE, MEETS, "OPEN"), (MEETS, NOTHING, "OPEN"), (NOTHING, MEETS, "OPEN"), (NOTHING, NOTHING, "OPEN")])
+                                          (OUTSIDE, MISSES, "HELD"), (MEETS, OUTSIDE, "FASTER"), (MEETS, DOOR, "FASTER"), (MEETS, UNDER, "OPEN"), (MEETS, OVER, "OPEN"), (MEETS, LATE, "HELD"), (MISSES, OUTSIDE, "HELD"), (NOTHING, OUTSIDE, "OPEN"),
+                                          (OUTSIDE, OUTSIDE, "OPEN"), (UNDER, OUTSIDE, "OPEN"), (OUTSIDE, MEETS, "OPEN"), (MEETS, NOTHING, "OPEN"), (NOTHING, MEETS, "OPEN"), (NOTHING, NOTHING, "OPEN")])
 def test_both_boxes_have_to_meet_it_and_a_miss_outlasts_the_other(tmp_path, first, one, two, says):
     d = _three(tmp_path, first, one, two)
-    assert d["says"] == getattr(beside, says) and [d[x]["second"]["run"] for x in ("one", "two")] == [SECOND, THIRD]
+    assert d["says"] == getattr(beside, says) and d["by_the_plan_alone"] == getattr(beside, "OPEN" if says == "FASTER" else says) and [d[x]["second"]["run"] for x in ("one", "two")] == [SECOND, THIRD]
     assert [d[x] for x in ("one", "two")] == [_both(first, tmp_path / run) for run in (SECOND, THIRD)]            # each as it is alone, and nothing else is reckoned
-    assert set(d) == {"rules", "one", "two", "says"}
+    assert set(d) == {"rules", "one", "two", "by_the_plan_alone", "says"}
 
 
 def test_the_two_boxes_have_to_be_two(tmp_path, first):
@@ -354,7 +420,7 @@ def test_the_host_is_judged_without_opening_a_draw(tmp_path):
     for f in (second / "tc1/draws").glob("*.json"):
         if f.name != "box.json":
             f.write_text("not to be read")
-    assert beside.host(red, second) == {"run": SECOND, "core_at_the_start_mops": 23.03, "core_at_the_door_mops": kit.BOX["single_thread_mops"], "of_the_class": False}
+    assert beside.host(second) == {"run": SECOND, "core_at_the_start_mops": 23.03, "core_at_the_door_mops": kit.BOX["single_thread_mops"], "of_the_class": False}
 
 
 def test_the_command(tmp_path, first, monkeypatch, capsys):
@@ -365,7 +431,7 @@ def test_the_command(tmp_path, first, monkeypatch, capsys):
         return beside.main(), capsys.readouterr().out.strip()
     assert run("both", first, second)[0] == 1
     rc, out = run("host", second)
-    assert rc == 0 and out.endswith("OF THE CLASS BY ITS START READING: YES")
+    assert rc == 0 and out.endswith("OF THE CLASS AT ITS START AND AT ITS DOOR: YES")
     rc, out = run("both", first, second)
     text = (second / "tc1/kbs_beside.json").read_text()
     assert rc == 0 and out.endswith(beside.BOTH) and json.loads(text)["says"] == beside.BOTH and "machine of" in out and "machine of" not in text
