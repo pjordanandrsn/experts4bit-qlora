@@ -71,7 +71,8 @@ All on RTX 5090s with this recipe, each on its own machine and at the defaults o
 
 ## Gradients
 
-The gate is a copy of the shared one at `4531739ad7d6d78fb79d48605c5c9f159841ff60`, unchanged: [`kml_grad_gate.py`](kml_grad_gate.py).
+The gate is a copy of the shared one at `4531739ad7d6d78fb79d48605c5c9f159841ff60`, unchanged: [`kml_grad_gate.py`](kml_grad_gate.py), SHA-256
+`bdd3f4c027eef5c69efcf10aac8e6890be52f91ff359a83c8dce9487f079f5d7`. The box runs these bytes and no others. The shared one has moved on since, on purpose without this lane.
 
 A step that skips part of the backward is faster, and no clock can see that. So before any draw is timed, each arm runs the first step's four micro-batches
 once, forward and backward, from the same weights, in e4b's deterministic mode. The gate gives every installed adapter the same small
