@@ -2,15 +2,10 @@
 """Lane KBL's two hooks into the training arm: ``TC1_ARM_HOOK=kbl_hook:make`` observes a timed draw, ``kbl_hook:gate`` checks an arm's gradients and
 trains nothing. Both are lane KML's (kml_hook.py), with three things of its own:
 
-- ``KBL_KEEP`` switches the package's setting on, once the arm has loaded its model: :func:`keep_layers_under`, with the arm's own argument;
+- ``KBL_KEEP`` switches the package's setting on, once the arm has loaded its model: :func:`keep_layers_under`;
 - after every training forward it writes down the padded positions and the layers that were kept, as the package counted them;
-- the gradient checks run the step that ``kbl_reduce.CHECKED_STEP`` names, since the first one cannot tell arm K from arm F.
-
-After arm K's run it also times twelve micro-batches with and without the tensors that a kept layer makes again in its backward, untimed by the arm."""
-import contextlib
+- the gradient checks run the step that ``kbl_reduce.CHECKED_STEP`` names, whose four micro-batches keep four different numbers of layers."""
 import os
-import time
-
 
 import kbl_reduce as red
 
@@ -30,7 +25,7 @@ def switch_on(model, args):
         return
     from experts4bit_qlora.engines.keep_layers import keep_layers_under
     # the training arm reads the loss alone and holds no logits
-    kept = keep_layers_under(model, red.LIMIT_GB, lora_setup(args), optimizer=args.optim, output_kept=False, **red.KEEP[arm])
+    kept = keep_layers_under(model, red.LIMIT_GB, lora_setup(args), optimizer=args.optim, output_kept=False)
     seen = [0]
 
     def after(*_):
@@ -77,44 +72,9 @@ class Observer(kml.Observer):
         out = super()._twice(rows, k)
         return {**out, "kept": KEPT[n:]}
 
-    def rebuild_cost(self, first=10, steps=3):
-        """Forward and backward of the micro-batches of steps 11 to 13, each with the package's rebuilds, twice without them, and with them again; the
-        same layers are kept, and the card is waited for. Without them a kept layer holds everything that autograd saves."""
-        from experts4bit_qlora.engines import kept_tensors
-        a, real, out = self.args, kept_tensors.kept_layer_forward, []
-        rows, m, accum, device = kml.read_rows(a), int(a.micro_batch), int(a.accum), next(self.model.parameters()).device
-        was_training = self.model.training
-        self.model.train()
-        self.model.zero_grad(set_to_none=True)
-        self.cuda.empty_cache()
-        try:
-            for k in range(first * accum, (first + steps) * accum):
-                batch, ms = kml.padded(rows, k, m, device), {"with": [], "without": []}
-                items = kml.trained_tokens(batch)
-                for how in ("with", "without", "without", "with") if k > first * accum else ("with", "with", "without", "without", "with"):
-                    kept_tensors.kept_layer_forward = real if how == "with" else contextlib.nullcontext
-                    self.cuda.synchronize()
-                    t = time.perf_counter()
-                    kml.loss_of(self.model, a, batch, items).backward()
-                    self.cuda.synchronize()
-                    ms[how].append(round((time.perf_counter() - t) * 1e3, 3))
-                if k == first * accum:
-                    ms["with"].pop(0)                      # the very first pass has no gradients to add to
-                out.append({"positions": KEPT[-1][0], "layers": KEPT[-1][1], **ms})
-        except Exception as e:
-            if not kml.is_oom(e):
-                raise
-            return {"micro_batches": out, "out_of_memory": str(e)[:300]}
-        finally:
-            kept_tensors.kept_layer_forward = real
-            self.model.zero_grad(set_to_none=True)
-            self.model.train(was_training)
-        return {"micro_batches": out}
-
     def record(self):
         kept = list(KEPT)                                  # of the timed steps: nothing below has run yet
-        out = {**super().record(), "kept_by_micro_batch": kept, "table": {"up_to": red.TABLE["up_to"]}}
-        return {**out, "rebuild_cost": self.rebuild_cost()} if os.environ.get("KBL_KEEP") == "K" else out
+        return {**super().record(), "kept_by_micro_batch": kept, "table": {"up_to": red.TABLE["up_to"]}}
 
 
 def make():

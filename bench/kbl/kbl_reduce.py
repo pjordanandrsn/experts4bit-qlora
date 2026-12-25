@@ -4,10 +4,10 @@
 Standard library only.
 
     kbl_reduce.py next FOLDER     the next check or draw, "DONE", or "STOP"
-    kbl_reduce.py score FOLDER    kbl_verdict.json, and the verdict on the last line
+    kbl_reduce.py score FOLDER    kbl_verdict.json, and the verdict on the last line; --run kbl-5090-1 for the lane's first box
 
 Built on lane KML's scorer, unchanged: its rules for a clock, a repeat, a draw without room, the pins and the host are used as they were registered.
-Amendment 1 (KBL-PREREG-AMENDMENT-1.md) is in ``numbers`` and ``reading``. What this lane does otherwise is written here and put into a copy of that module of its own (``own_copy``), so lane KML's stays as it is."""
+Amendment 1 (KBL-PREREG-AMENDMENT-1.md) is in ``numbers`` and ``reading``, Amendment 2 in ``RUNS``. What this lane does otherwise is written here and put into a copy of that module of its own (``own_copy``), so lane KML's stays as it is."""
 import argparse
 import hashlib
 import importlib.util
@@ -45,13 +45,12 @@ LAYERS = 48
 STEPS, ACCUM, PROFILED = 60, 4, 3                     # the last three steps are the profiled ones
 LIMIT_GB = 24.0                                       # what the setting may reach, of memory allocated by PyTorch
 LONGEST = 1510                                        # padded positions of the longest micro-batch that the training text can form
-#: what the observer hands to the package beside the limit. K pays for the gradients in every micro-batch; F not in the first one of a step
-KEEP = {"K": {"_gradients": "always"}, "F": {"_gradients": "as they come"}}
-ARMS = ("D", *KEEP)
-SWITCHES = {"D": {}, **{a: {"NF4_QLORA_COMPACT_DELTA": "1", "KBL_KEEP": a} for a in KEEP}}
-DRAWS = {arm: (f"{arm}-1", f"{arm}-2") for arm in ARMS}
-ORDER = ("D-1", "K-1", "F-1", "F-2", "K-2", "D-2")
-GATES = ("gate-D", "gate-D-again", "gate-K", "gate-F")      # the reference, the reference again, then the two arms
+#: the lane's two boxes: the package's commit, the draws in their order, the plan that the box held, and the rules that score it. The first also ran arm K, which
+#: pays for the gradients in every micro-batch, through a switch that the package no longer has. The second reads the code that ships (Amendment 2). Arm F
+#: is the setting itself: the gradients are not priced in a step's first micro-batch, where they do not exist yet
+RUNS = {"kbl-5090-1": ("3f66b7320528d456ce8a745ae4752a8ba0327d8f", "D-1 K-1 F-1 F-2 K-2 D-2", "KBL-PREREG.md", "KBL-PREREG.md with Amendment 1"),
+        "kbl-5090-2": (E4B_SHA, "D-1 F-1 F-2 D-2", "KBL-PREREG-AMENDMENT-2.md", "KBL-PREREG.md with Amendments 1 and 2")}
+LAST = "kbl-5090-2"
 #: the optimizer step, counted from 1, whose micro-batches the gradient checks run. In the first step both arms keep the same layers
 CHECKED_STEP = 43
 #: {"up_to": positions, arm: {"first" | "later": [the longest micro-batch, in padded positions, that keeps at least 1, 2, ... layers]}},
@@ -62,7 +61,7 @@ TABLE = json.loads((HERE / "kbl_layers.json").read_text(encoding="utf-8"))
 GOAL_S, GOAL_GB = kml.GOAL_S, kml.GOAL_GB             # 1.975 s a step and under 24.0 GB allocated, in the same draw
 SPREAD_S = 0.013                                      # two draws of one arm differed by this much in lane KML
 LOSS = kml.LOSS                                       # held-out loss, mean of the two draws against D's
-NAMED = "F"                                           # the arm that the goal is read on; the other one is printed beside it
+NAMED = "F"                                           # the arm that the goal is read on; K is printed beside it where it ran
 CLOCK_MHZ = kml.CLOCK_MHZ
 TOLERANCE = {}                                        # every gradient must be D's bytes
 UNTIMED = kml.UNTIMED
@@ -228,15 +227,28 @@ def gradients(folder):
 
 
 def next_gate(started, said):
-    """The next gradient check, "STOP", or None when they are done. If D does not repeat itself, nothing can be held against it. K and F fail alone."""
+    """The next gradient check, "STOP", or None when they are done. If D does not repeat itself, nothing can be held against it. The arms fail alone."""
     if GATES[1] in started and said["D"]["verdict"] != "PASS":
         return "STOP"
     return next((g for g in GATES if g not in started), None)
 
 
-for _name in ("E4B_SHA", "LAYERS", "STEPS", "ACCUM", "PROFILED", "DRAWS", "ORDER", "GATES", "TOLERANCE", "TORCH", "TEXT_SHA256", "TOKENS_SHA256",
-              "another_arm", "faults", "gradients", "next_gate"):
-    setattr(kml, _name, globals()[_name])
+def use(run):
+    """Set this module, and its copy of lane KML's, to one of the lane's boxes."""
+    global E4B_SHA, PLAN, RULES, ORDER, ARMS, KEEP, SWITCHES, DRAWS, GATES
+    E4B_SHA, order, PLAN, RULES = RUNS[run]
+    ORDER = tuple(order.split())
+    ARMS = tuple(dict.fromkeys(t.rsplit("-", 1)[0] for t in ORDER))
+    KEEP = ARMS[1:]                                       # the arms with the setting on
+    SWITCHES = {"D": {}, **{a: {"NF4_QLORA_COMPACT_DELTA": "1", "KBL_KEEP": a} for a in KEEP}}
+    DRAWS = {arm: (f"{arm}-1", f"{arm}-2") for arm in ARMS}
+    GATES = ("gate-D", "gate-D-again", *(f"gate-{a}" for a in KEEP))        # the reference, the reference again, then the arms
+    for name in ("E4B_SHA", "LAYERS", "STEPS", "ACCUM", "PROFILED", "DRAWS", "ORDER", "GATES", "TOLERANCE", "TORCH", "TEXT_SHA256", "TOKENS_SHA256",
+                 "another_arm", "faults", "gradients", "next_gate"):
+        setattr(kml, name, globals()[name])
+
+
+use(LAST)
 arm_of = kml.arm_of
 
 
@@ -345,7 +357,7 @@ def verdict(receipts, said, firsts=None, box=None, plan=None):
     ``box``: the door's record; ``plan``: the digest of the registered plan."""
     firsts = firsts or {}
     void, small = void_draws(receipts, said, firsts, box, plan)
-    doc = {"rules": "KBL-PREREG.md with Amendment 1", "host": {k: (box or {}).get(k) for k in ("card", "driver", "cpu", "physical_cores", "memory_gib", "single_thread_mops")}, "gradients": said, "void": void,
+    doc = {"rules": RULES, "host": {k: (box or {}).get(k) for k in ("card", "driver", "cpu", "physical_cores", "memory_gib", "single_thread_mops")}, "gradients": said, "void": void,
            "did_not_fit": small, "repeated": {t: {"first_clock_mhz": (r.get("clock") or {}).get("sm_median"), "first_s_per_step": r.get("s_per_step_median_11plus")}
                                               for t, r in firsts.items()}}
     if "the box" in void:
@@ -358,14 +370,16 @@ def verdict(receipts, said, firsts=None, box=None, plan=None):
     doc["held_out_minus_D"] = {a: None if None in (held[a], held["D"]) else round(held[a] - held["D"], 5) for a in KEEP}
     doc["goal"] = {arm: reading(arm, good, small, said, doc["held_out_minus_D"][arm]) for arm in KEEP}
     doc["by_length"] = {arm: by_length(good, arm) for arm in KEEP}
-    doc["rebuild_ms_a_kept_pass"] = rebuilds(good)
     moved = [a for a, x in doc["held_out_minus_D"].items() if x is not None and abs(x) > LOSS]
-    form = next((a for a in ("F", "K") if (said.get(a) or {}).get("verdict") == "PASS"), None)
-    doc["the_setting_works_as"] = form
+    beside = ""
+    if "K" in KEEP:                                       # what only the first box asked: the price of the rebuilt tensors, and K or F
+        doc["rebuild_ms_a_kept_pass"] = rebuilds(good)
+        form = doc["the_setting_works_as"] = next((a for a in ("F", "K") if (said.get(a) or {}).get("verdict") == "PASS"), None)
+        beside = f". BESIDE IT, K: {doc['goal']['K']['says']}. THE SETTING WORKS AS {form or 'NEITHER: no arm passed its gradient check'}"
     if moved:
         doc["verdict"] = f"STOP: the held-out loss moved in {', '.join(moved)}; nothing is recommended until that is explained"
     else:
-        doc["verdict"] = f"GOAL, READ ON {NAMED}: {doc['goal'][NAMED]['says']}. BESIDE IT, K: {doc['goal']['K']['says']}. THE SETTING WORKS AS {form or 'NEITHER: no arm passed its gradient check'}"
+        doc["verdict"] = f"GOAL, READ ON {NAMED}: {doc['goal'][NAMED]['says']}{beside}"
     return doc
 
 
@@ -373,13 +387,15 @@ def main():
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("what", choices=("score", "next"))
     p.add_argument("folder", type=Path)
-    p.add_argument("--plan", type=Path, default=HERE / "KBL-PREREG.md", help="the registered plan; the box must have held the same bytes")
+    p.add_argument("--run", choices=tuple(RUNS), default=LAST, help="which of the lane's boxes")
+    p.add_argument("--plan", type=Path, help="that box's plan, if it does not lie beside this file; the box must have held the same bytes")
     a = p.parse_args()
+    use(a.run)
     if a.what == "next":
         print(kml.hand_out(a.folder))
         return
     doc = verdict(kml._receipts(a.folder), gradients(a.folder), kml._receipts(a.folder, ".first"), kml._read(a.folder / "box.json"),
-                  hashlib.sha256(a.plan.read_bytes()).hexdigest())
+                  hashlib.sha256((a.plan or HERE / PLAN).read_bytes()).hexdigest())
     (a.folder / "kbl_verdict.json").write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
     print(json.dumps(doc, indent=1))
     print("VERDICT", doc["verdict"])

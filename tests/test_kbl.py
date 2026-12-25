@@ -21,6 +21,7 @@ def _module(name):
 
 
 red = _module("kbl_reduce")
+red.use("kbl-5090-1")                                      # the lane's first box, with both arms; the second one is at the end
 TIME = {"D": 2.40, "K": 1.99, "F": 1.95}
 PEAK = {"D": 23.002, "K": 23.8, "F": 23.9}
 HOST = {"uuid": "u", "container_host": "c", "driver_version": "1", "cpu": "p", "pcie.link.gen.current": "5"}
@@ -363,7 +364,7 @@ def test_the_command_scores_a_folder(tmp_path, passing, monkeypatch, capsys):
     _checks(tmp_path)
     _run(tmp_path)
     (tmp_path / "box.json").write_text(json.dumps({"plan_sha256": hashlib.sha256((KBL / "KBL-PREREG.md").read_bytes()).hexdigest(), "cpu": "a CPU"}))
-    monkeypatch.setattr("sys.argv", ["kbl_reduce.py", "score", str(tmp_path)])
+    monkeypatch.setattr("sys.argv", ["kbl_reduce.py", "score", str(tmp_path), "--run", "kbl-5090-1"])
     red.main()
     assert capsys.readouterr().out.strip().splitlines()[-1].startswith("VERDICT GOAL, READ ON F: MET.")
     assert json.loads((tmp_path / "kbl_verdict.json").read_text())["host"]["cpu"] == "a CPU"
@@ -381,6 +382,71 @@ def test_the_table_reads_as_the_plan_says():
 def test_the_checked_step_tells_the_arms_apart():
     k, f = red.step_layers("K", SIZES), red.step_layers("F", SIZES)
     assert k[0] < f[0] < 48 and k[1:] == f[1:] and len(set(k)) == 4 and red.step_layers("K", [134, 266, 662, 158]) == red.step_layers("F", [134, 266, 662, 158])
+
+
+# -- Amendment 2: the second box, D and F on the code that ships -----------------------------------------------------------------------------------
+@pytest.fixture
+def second():
+    red.use(red.LAST)
+    yield red
+    red.use("kbl-5090-1")
+
+
+def test_the_box_runs_the_second_plan():
+    fresh = _module("kbl_reduce")
+    assert fresh.ORDER == ("D-1", "F-1", "F-2", "D-2") and fresh.GATES == fresh.kml.GATES == ("gate-D", "gate-D-again", "gate-F") and fresh.kml.ORDER == fresh.ORDER
+    assert fresh.PLAN == "KBL-PREREG-AMENDMENT-2.md" and fresh.SWITCHES == {"D": {}, "F": {"NF4_QLORA_COMPACT_DELTA": "1", "KBL_KEEP": "F"}} and fresh.KEEP == ("F",)
+    assert fresh.kml.E4B_SHA == fresh.E4B_SHA == fresh.RUNS["kbl-5090-2"][0]
+
+
+def test_the_second_box_has_the_bars_of_the_first(second):
+    good = judged()
+    assert good["void"] == {} and good["verdict"] == "GOAL, READ ON F: MET" and list(good["goal"]) == ["F"] and good["held_out_minus_D"] == {"F": 0.0}
+    assert "rebuild_ms_a_kept_pass" not in good and "the_setting_works_as" not in good and good["rules"] == "KBL-PREREG.md with Amendments 1 and 2"
+    for pair in ((1.9751, 1.96), (1.9885, 1.989), (1.90, 1.98), (2.39, 2.401)):
+        now = judged(_times(F=pair))["goal"]["F"]
+        red.use("kbl-5090-1")
+        assert now == judged(_times(F=pair))["goal"]["F"] and now["says"] != "MET"
+        red.use(red.LAST)
+    assert judged(lambda box: _out_of_memory(box, "F-1"))["verdict"] == "GOAL, READ ON F: NOT MET: IT DOES NOT FIT"
+    assert judged(_set("F-1", "eval_loss_final", float("nan")))["verdict"].startswith("GOAL, READ ON F: NOT READ")
+    assert judged(said={**SAID, "F": {"verdict": "DIFFER", "why": ["1 of 576"], "first_step": STEP}})["verdict"] == "GOAL, READ ON F: NOT READ: ITS GRADIENTS ARE NOT D'S"
+    assert judged(lambda box: [_set(t, "eval_loss_final", 1.206)(box) for t in red.DRAWS["F"]])["verdict"].startswith("STOP: the held-out loss moved in F")
+
+
+def test_the_order_of_the_second_box(second, tmp_path, passing):
+    _checks(tmp_path)
+    assert {a: x["verdict"] for a, x in red.gradients(tmp_path).items()} == {"D": "PASS", "F": "PASS"}
+    assert _run(tmp_path) == (["gate-D", "gate-D-again", "gate-F", "D-1", "F-1", "F-2", "D-2"], "DONE")
+
+
+def test_a_box_s_receipts_do_not_pass_for_the_other_s(second):
+    theirs = {t: _receipt(t) for t in red.ORDER}
+    if red.E4B_SHA != red.RUNS["kbl-5090-1"][0]:
+        red.use("kbl-5090-1")
+        d = red.verdict({**{t: _receipt(t) for t in red.ORDER}, **theirs}, SAID)
+        assert set(d["void"]) == set(theirs) and all("not the pinned" in x[0] for x in d["void"].values())
+
+
+def test_the_command_scores_either_box(tmp_path, passing, monkeypatch, capsys):
+    for run in red.RUNS:
+        red.use(run)
+        folder = tmp_path / run
+        folder.mkdir()
+        _checks(folder)
+        _run(folder)
+        (folder / "box.json").write_text(json.dumps({"plan_sha256": hashlib.sha256((KBL / red.PLAN).read_bytes()).hexdigest()}))
+        monkeypatch.setattr("sys.argv", ["kbl_reduce.py", "score", str(folder), *(["--run", run] if run != red.LAST else [])])
+        red.main()
+        said = capsys.readouterr().out.strip().splitlines()[-1]
+        assert said.startswith("VERDICT GOAL, READ ON F: MET") and ("BESIDE IT, K" in said) == (run != red.LAST)
+    red.use("kbl-5090-1")
+
+
+def test_the_second_plan_names_its_pin_and_leaves_nothing_open():
+    text = (KBL / "KBL-PREREG-AMENDMENT-2.md").read_text(encoding="utf-8")
+    pin, first = red.RUNS[red.LAST][0], red.RUNS["kbl-5090-1"][0]
+    assert "OPEN" not in text and pin != first and f"experts4bit-qlora `{pin}`" in text
 
 
 def test_lane_kml_s_own_module_is_left_alone():

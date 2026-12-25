@@ -8,9 +8,9 @@ from pathlib import Path
 import kbl_reduce as red
 
 kml = red.own_copy("kml_box")
-FAM, PLAN = "qwen3kbl", Path("bench/kbl/KBL-PREREG.md")
+FAM, PLAN = "qwen3kbl", Path("bench/kbl") / red.PLAN
 FILES = {"bench/kbl/kbl_run.sh": None, "bench/kbl/kbl_box.py": None, "bench/kbl/kbl_hook.py": None, "bench/kbl/kbl_reduce.py": None,
-         "bench/kbl/kbl_layers.py": None, "bench/kbl/kbl_layers.json": None, "bench/kbl/KBL-PREREG.md": None,      # this lane's own
+         "bench/kbl/kbl_layers.py": None, "bench/kbl/kbl_layers.json": None, str(PLAN): None,      # this lane's own
          # lane KML's, at the bytes it registered and ran
          "bench/kml/kml_box.py": "3d4951f499ffa339ebe62b4e3078d55866874cfb18de08930aeb190f7e3be308",
          "bench/kml/kml_hook.py": "8954aa0781c1460d64fb5b58767a7ff0c15455467cbf92391af15b6ccd6a6862",

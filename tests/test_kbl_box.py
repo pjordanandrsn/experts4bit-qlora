@@ -4,7 +4,8 @@ what is real there and what stands in), through its exits.
 
 Real here beside that: ``keep_layers_under`` and its price, on the tiny model and under a limit so low that the lengths keep 0 to 3 of its 3 layers; the
 table of layers by length, made for that model by ``kbl_layers.py`` and made again by the box; the rebuilt tensors; and the gradient checks of a step
-that tells arm K from arm F. The fused norm and rotary are switched on and take their CPU way, which is the plain one. PyTorch's AdamW is used and priced.
+whose first micro-batch is priced otherwise than its later ones. The lane's second box is the one rehearsed: arm K ran on the first and needs a switch that the
+package no longer has; its receipts are scored in tests/test_kbl.py. The fused norm and rotary are switched on and take their CPU way, which is the plain one. PyTorch's AdamW is used and priced.
 
 This file is also the sandbox's python: ``python test_kbl_box.py --box-python <arguments>``."""
 import hashlib
@@ -191,7 +192,7 @@ def _python(sandbox, code):
 
 @pytest.fixture(scope="module")
 def fitted(tmp_path_factory, tiny):
-    """A sandbox whose limit, table and checked step fit the tiny model: the lengths keep 0 to 3 layers, and in the checked step F keeps more than K."""
+    """A sandbox whose limit, table and checked step fit the tiny model: the lengths keep 0 to 3 layers, and in the checked step the first micro-batch keeps more than a later one of its length would."""
     s = Sandbox(tmp_path_factory.mktemp("rows"), tiny)
     s.edit("kbl_layers.json", (s.w.joinpath("kbl_layers.json").read_text(), _python(s, "import kbl_layers, json; print(json.dumps(kbl_layers.table({!r}, up_to=512)))".format(str(tiny)))))
     assert s.run() == 29 and "rows rc=29 REFUSED: the rows are " in s.summary, s.out[-3000:]
@@ -232,41 +233,35 @@ print(json.dumps(best))
 
 @pytest.fixture(scope="module")
 def full(tmp_path_factory, tiny, fitted):
-    """All four gradient checks and all six draws for real, one draw's clock too low the first time."""
+    """All three gradient checks and all four draws for real, one draw's clock too low the first time."""
     s = Sandbox(tmp_path_factory.mktemp("full"), tiny, like=fitted)
-    s.code = s.run(slow=["K-1"])
+    s.code = s.run(slow=["F-1"])
     return s
 
 
 def test_the_whole_run(full):
     assert full.code == 0, full.out[-4000:] + "".join(p.read_text()[-1500:] for p in (full.w / "draws").glob("*.log"))
     started = (full.w / "draws" / "draws-started.txt").read_text().split()
-    assert started == [*red.ORDER, "K-1"] and "draws: DONE" in full.summary
+    assert started == [*red.ORDER, "F-1"] and "draws: DONE" in full.summary
     assert (full.w / "draws" / "gates-started.txt").read_text().split() == list(red.GATES)
     d = full.verdict
     assert {a: x["verdict"] for a, x in d["gradients"].items()} == dict.fromkeys(red.ARMS, "PASS"), d["gradients"]
     assert all(x["same_bytes"] == x["expected"] == 4 * 2 * LAYERS + 4 * LAYERS for x in d["gradients"].values()), d["gradients"]
     assert d["void"] == {}, d["void"]                      # every draw kept what the table says, micro-batch by micro-batch, and ran as many products
-    assert d["the_setting_works_as"] == "F" and list(d["repeated"]) == ["K-1"] and d["verdict"] in full.summary
-    assert d["host"]["cpu"] == "A CPU @ 5 GHz" and all(x is not None for x in d["rebuild_ms_a_kept_pass"])
+    assert list(d["repeated"]) == ["F-1"] and list(d["goal"]) == ["F"] and d["verdict"] in full.summary and d["host"]["cpu"] == "A CPU @ 5 GHz"
 
 
 def test_what_the_draws_say(full):
     def record(tag):
         return json.loads((full.w / "draws" / f"{tag}.json").read_text())["arm_hook"]["record"]
-    k, f, d = record("K-1"), record("F-1"), record("D-1")
-    counts = {n for _, n in k["kept_by_micro_batch"]}
-    assert len(counts) >= 3 and len(k["kept_by_micro_batch"]) == STEPS * ACCUM and d["kept_by_micro_batch"] == []
-    first = [(a[1], b[1]) for a, b in list(zip(k["kept_by_micro_batch"], f["kept_by_micro_batch"]))[::ACCUM]]
-    later = [(a, b) for i, (a, b) in enumerate(zip(k["kept_by_micro_batch"], f["kept_by_micro_batch"])) if i % ACCUM]
-    assert all(a <= b for a, b in first) and any(a < b for a, b in first) and all(a == b for a, b in later)
+    f, d, table = record("F-1"), record("D-1"), json.loads((full.w / "kbl_layers.json").read_text())
+    assert len({n for _, n in f["kept_by_micro_batch"]}) >= 3 and len(f["kept_by_micro_batch"]) == STEPS * ACCUM and d["kept_by_micro_batch"] == []
+    later = [(n, sum(p <= x for x in table["F"]["later"])) for p, n in f["kept_by_micro_batch"]]        # kept, and what a later micro-batch of that length keeps
+    assert all(a >= b for a, b in later[::ACCUM]) and any(a > b for a, b in later[::ACCUM]) and all(a == b for i, (a, b) in enumerate(later) if i % ACCUM)
     gate = json.loads((full.w / "draws" / "gate-F.json").read_text())
-    other = json.loads((full.w / "draws" / "gate-K.json").read_text())
-    assert gate["kept_by_micro_batch"][0][1] > other["kept_by_micro_batch"][0][1] and gate["kept_by_micro_batch"][1:] == other["kept_by_micro_batch"][1:]
-    assert gate["first_step"] == k["first_step"] == d["first_step"]
-    cost = k["rebuild_cost"]["micro_batches"]
-    assert len(cost) == 3 * ACCUM and all(len(x["with"]) == len(x["without"]) == 2 for x in cost) and "rebuild_cost" not in f
-    assert k["longest_micro_batch"]["kept"][0][0] == k["longest_micro_batch"]["slots"] and len(k["longest_micro_batch"]["kept"]) == 2
+    p, n = gate["kept_by_micro_batch"][0]
+    assert n > sum(p <= x for x in table["F"]["later"]) and gate["first_step"] == f["first_step"] == d["first_step"]
+    assert f["longest_micro_batch"]["kept"][0][0] == f["longest_micro_batch"]["slots"] and len(f["longest_micro_batch"]["kept"]) == 2 and "rebuild_cost" not in f
 
 
 def test_nothing_is_installed_or_fetched_before_the_box_is_accepted(full):
@@ -291,7 +286,7 @@ def test_a_check_that_dies_ends_the_run_or_only_its_arm(tmp_path, tiny, full):
     s = Sandbox(tmp_path / "k", tiny, like=full)
     s.edit("kbl_run.sh", ('clock_log "draws/gpuclk-$tag.txt" &', f'cp {full.w}/draws/gpuclk-$tag.txt draws/ & true &'))
     assert s.run(replay=full.w / "draws", dies=["gate-F"]) == 0
-    assert (s.w / "draws" / "draws-started.txt").read_text().split() == ["D-1", "K-1", "K-2", "D-2"] and s.verdict["the_setting_works_as"] == "K"
+    assert (s.w / "draws" / "draws-started.txt").read_text().split() == ["D-1", "D-2"] and s.verdict["verdict"].startswith("GOAL, READ ON F: NOT READ")
 
 
 def test_the_deadline_cuts_the_draws_and_what_ran_is_scored(tmp_path, tiny, full):
@@ -301,7 +296,7 @@ def test_the_deadline_cuts_the_draws_and_what_ran_is_scored(tmp_path, tiny, full
 
 
 @pytest.mark.parametrize("code,why,env,case", [
-    (78, "E4B_SHA", {"E4B_SHA": "0" * 40}, {}), (78, "GNF4_SHA", {"GNF4_SHA": "0" * 40}, {}), (78, "KBL_KEEP", {"KBL_KEEP": "K"}, {}),
+    (78, "E4B_SHA", {"E4B_SHA": "0" * 40}, {}), (78, "GNF4_SHA", {"GNF4_SHA": "0" * 40}, {}), (78, "KBL_KEEP", {"KBL_KEEP": "F"}, {}),
     (78, "E4B_MOE_KEEP_LAYERS", {"E4B_MOE_KEEP_LAYERS": "48"}, {}), (78, "no deadline", {"TC1_DEADLINE_EPOCH": ""}, {}), (13, "free disk", {}, {"disk": 80}),
     (18, "Mops", {}, {"mops": 9.0}), (18, "burn", {}, {"burn": 2600}), (18, "outside 580", {"CARD_SAYS": "NVIDIA GeForce RTX 5090, 32607, 615.10"}, {}),
     (18, "is not an RTX 5090", {"CARD_SAYS": "NVIDIA GeForce RTX 4090, 24564, 595.99"}, {})])
@@ -367,12 +362,12 @@ def test_the_training_process_gets_this_lane_s_hooks_and_nothing_else_changes(tm
     for f in ("kbl_hook.py", "kml_hook.py"):
         shutil.copy(ROOT / "bench" / f[:3] / f, tmp_path)
     kmlbox.box.sha256                                      # lane KML's helper, untouched
-    for tag, arm in (("D-1", None), ("K-2", "K"), ("F-1", "F")):
+    for tag, arm in (("D-1", None), ("F-2", "F"), ("F-1", "F")):
         argv, env = box.kml.draw(tag, "/w")
         theirs, before = kmlbox.box.draw("D-1", "/w")
         assert env["TC1_ARM_HOOK"] == "kbl_hook:make" and env.get("KBL_KEEP") == arm and env.get("NF4_QLORA_COMPACT_DELTA") == (arm and "1")
         assert env["TC1_ARM_HOOK_SHA256"] == hashlib.sha256((tmp_path / "kbl_hook.py").read_bytes()).hexdigest()
-        swap = {"qwen3kml": "qwen3kbl", "bench/kml/KML-PREREG.md": "bench/kbl/KBL-PREREG.md", "D-1": tag}
+        swap = {"qwen3kml": "qwen3kbl", "bench/kml/KML-PREREG.md": f"bench/kbl/{red.PLAN}", "D-1": tag}
         assert argv == [swap.get(x, x) for x in theirs]
         assert {k for k in env if env[k] != before.get(k)} <= {"TC1_ARM_HOOK", "TC1_ARM_HOOK_SHA256", "KML_WHERE", "KBL_KEEP", "NF4_QLORA_COMPACT_DELTA"}
     argv, env = box.kml.gate("gate-F", "/w")
