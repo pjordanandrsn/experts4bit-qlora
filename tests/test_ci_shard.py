@@ -43,9 +43,9 @@ def test_the_real_suite_splits_cleanly_and_leaves_out_only_the_dq11_science_file
     assert files and not set(files) & set(ci_shard.IGNORED)
     assert set(ci_shard.IGNORED) <= {p.relative_to(ROOT).as_posix() for p in (ROOT / "tests").glob("test_*.py")}
     assert Path(__file__).relative_to(ROOT).as_posix() in files
-    shards = ci_shard.plan(files, ci_shard.load_durations(), 4)
+    shards = ci_shard.plan(files, ci_shard.load_durations(), 8)
     assert sorted(_placed(shards)) == files and all(shards)
-    assert ci_shard.main(["--shards", "4", "--check"]) == 0
+    assert ci_shard.main(["--shards", "8", "--check"]) == 0
 
 
 def test_durations_come_from_a_junit_report_by_file(tmp_path):
