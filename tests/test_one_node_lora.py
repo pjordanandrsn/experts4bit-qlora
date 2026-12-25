@@ -8,6 +8,9 @@ from __future__ import annotations
 import collections
 import copy
 import gc
+import threading
+import time
+import types
 import warnings
 
 import pytest
@@ -73,9 +76,9 @@ def test_a_step_has_the_graphs_bytes(checkpoint, monkeypatch, kept, ckpt, dtype,
     want = _step(_model(checkpoint, monkeypatch, **kw), *batches)
     assert onl.ONE_NODE_LORA_STATS["calls"] == 0                            # off by default
     model = _on(checkpoint, monkeypatch, **kw)
-    for _ in range(2):                                                       # the second step finds the block made
+    for _ in range(2):
         _equal(_step(model, *batches), want)
-    assert onl.ONE_NODE_LORA_STATS["graph_calls"] == 0 and onl.ONE_NODE_LORA_STATS["joined"] == LAYERS
+    assert onl.ONE_NODE_LORA_STATS["graph_calls"] == 0 == onl.ONE_NODE_LORA_STATS["joined"]
     assert onl.ONE_NODE_LORA_STATS["autograd_added"] == 2 * 2 * LAYERS        # a step's first micro-batch finds no gradients
     assert onl.ONE_NODE_LORA_STATS["added"] == 2 * 2 * 2 * LAYERS
 
@@ -123,7 +126,7 @@ def _site(n=3, dtype=torch.float32, seed=0, rows=(2, 5), scaling=2.0):
         d = [torch.nn.functional.linear(t, b) for t, b in zip(h.split(r, -1) if n > 1 else [h], Bs)]
         d = torch.cat(d, -1) if n > 1 else d[0]
         return base + (d if scaling == 1 else scaling * d).to(x.dtype)
-    block = onl._Block()
+    block = onl._Block(As)
     return x, base, As + Bs, graph, lambda x, base: onl._add(x, base, block, scaling, parts)
 
 
@@ -195,7 +198,7 @@ def test_the_same_products_and_fewer_launches(checkpoint, monkeypatch, name, sav
         for p in params:
             p.grad = torch.zeros_like(p)
         x.grad = None
-        g = torch.ones_like(mod(x))                                          # the first call makes the block
+        g = torch.ones_like(mod(x))
         with _Ops() as up:
             y = mod(x)
         with _Ops() as down:
@@ -268,6 +271,110 @@ def test_a_process_group_leaves_them_to_autograd(monkeypatch):
     assert onl.ONE_NODE_LORA_STATS == {**onl.ONE_NODE_LORA_STATS, "added": 0, "autograd_added": 1}
 
 
+@pytest.mark.parametrize("gb", [None, 50.0])
+@pytest.mark.parametrize("ckpt", ["reentrant", "non-reentrant"])
+@pytest.mark.parametrize("how", ["one loss", "one after the other", "one dropped"])
+def test_several_forwards_before_a_backward(checkpoint, monkeypatch, gb, ckpt, how):  # noqa: F811
+    """Autograd sums what the forwards of one backward bring, and adds the sum: added one by one the last bits are others."""
+    got = []
+    for build in (_model, _on):
+        model = build(checkpoint, monkeypatch, gb=gb, checkpoint=ckpt)
+        model(**_batch()).loss.backward()
+        onl.ONE_NODE_LORA_STATS.update(added=0, autograd_added=0)
+        a, b = model(**_batch(1, 9)).loss, model(**_batch(3, 7)).loss
+        if how == "one loss":
+            (a + b).backward()
+        elif how == "one after the other":
+            a.backward(), b.backward()
+        else:
+            del a
+            b.backward()
+        got.append({n: p.grad.clone() for n, p in _adapters(model).items()})
+    assert not [n for n in got[0] if not _bytes(got[0][n], got[1][n])]
+    seen = onl.ONE_NODE_LORA_STATS
+    if gb or ckpt == "non-reentrant":
+        assert (seen["added"], seen["autograd_added"]) == ((2 * LAYERS, 0) if how == "one dropped" else (0, 4 * LAYERS))
+
+
+def test_the_layer_by_layer_engine(checkpoint, monkeypatch):  # noqa: F811
+    from experts4bit_qlora.engines.layer_major import layer_major_step
+    got = []
+    for build in (_model, _on):
+        model = build(checkpoint, monkeypatch, checkpoint="non-reentrant")
+        for _ in range(2):
+            layer_major_step(model, [_batch(), _batch(1, 9), _batch(3, 7)], [0.5, 0.3, 0.2])
+        got.append({n: p.grad.clone() for n, p in model.named_parameters() if p.grad is not None})
+    assert got[0].keys() == got[1].keys() and not [n for n in got[0] if not _bytes(got[0][n], got[1][n])]
+    assert onl.ONE_NODE_LORA_STATS["calls"] > 0
+
+
+def test_kept_experts(checkpoint, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("E4B_MOE_KEEP_LAYERS", "all")
+    _equal(_step(_on(checkpoint, monkeypatch), _batch(), _batch(1, 9)), _step(_model(checkpoint, monkeypatch), _batch(), _batch(1, 9)))
+
+
+@pytest.mark.parametrize("gb", [None, 50.0])
+def test_a_parameter_frozen_after_the_forward_gets_nothing(checkpoint, monkeypatch, gb):  # noqa: F811
+    got = []
+    for build in (_model, _on):
+        model = build(checkpoint, monkeypatch, gb=gb)
+        model(**_batch()).loss.backward()
+        loss, adapters = model(**_batch(1, 9)).loss, _adapters(model)
+        for p in adapters.values():
+            p.requires_grad_(False)
+        before = {n: p.grad.clone() for n, p in adapters.items()}
+        loss.backward()
+        assert all(_bytes(p.grad, before[n]) for n, p in adapters.items())
+        got.append(before)
+    assert all(_bytes(got[0][n], got[1][n]) for n in got[0])
+
+
+def test_anomaly_mode_sees_a_nan_in_an_adapters_gradient():
+    x, base, params, *ways = _site()
+    x[0, 1, 3] = float("inf")
+    for f in ways:
+        for p in params:
+            p.grad = torch.ones_like(p)
+        y = f(x, base)
+        g = torch.zeros_like(y)
+        g[0, 0] = 1.0                                                         # the loss does not touch the position with the inf
+        with pytest.warns(UserWarning), pytest.raises(RuntimeError, match="returned nan values"), torch.autograd.detect_anomaly(check_nan=True):
+            y.backward(g)
+
+
+def test_two_threads_lose_no_gradient(monkeypatch):
+    """With whole numbers, so that every order of adding has the same sum. An addition is made slow enough for another to meet it."""
+    inside, real = [], torch._foreach_add_
+
+    def slow(held, new):
+        inside.append(1)
+        time.sleep(1e-3)
+        errors.extend([] if len(inside) == 1 else ["two at once"])
+        real(held, new)
+        inside.pop()
+    monkeypatch.setattr(torch, "_foreach_add_", slow)
+    outs, r, k, times = [2048, 512, 512], 32, 2048, 40
+    g = torch.Generator().manual_seed(0)
+    As = [torch.nn.Parameter(torch.randint(-2, 3, (r, k), generator=g).float()) for _ in outs]
+    Bs = [torch.nn.Parameter(torch.randint(-2, 3, (o, r), generator=g).float()) for o in outs]
+    parts = [collections.namedtuple("Adapter", "lora_A lora_B")(a, b) for a, b in zip(As, Bs)]
+    x, base = torch.randint(-1, 2, (1, 2, k), generator=g).float(), torch.zeros(1, 2, sum(outs))
+    blocks, errors = [onl._Block(), onl._Block()], []                         # one each: neither sees the other's forwards wait
+
+    def work(block):
+        try:
+            for _ in range(times):
+                onl._add(x, base, block, 1.0, parts).sum().backward()
+        except Exception as e:
+            errors.append(e)
+    onl._add(x, base, blocks[0], 1.0, parts).sum().backward()
+    one = [p.grad.clone() for p in As + Bs]
+    threads = [threading.Thread(target=work, args=(b,)) for b in blocks]
+    [t.start() for t in threads], [t.join() for t in threads]
+    assert not errors and onl.ONE_NODE_LORA_STATS["added"] > times
+    assert all(torch.equal(p.grad, o * (1 + 2 * times)) for p, o in zip(As + Bs, one))
+
+
 def test_the_gradients_stay_the_tensors_they_were():
     x, base, params, _, node = _site()
     _grads(node, x, base, params)
@@ -308,9 +415,12 @@ def test_an_adapter_changed_before_the_backward_is_an_error(which):
 # ------------------------------------------------------------------------------------------------------------------- the block --
 
 def test_the_parameters_are_the_rows_of_the_block(checkpoint, monkeypatch):  # noqa: F811
-    model = _on(checkpoint, monkeypatch)
+    model = _model(checkpoint, monkeypatch)
     before = {n: (id(p), p.detach().clone()) for n, p in _adapters(model).items()}
+    assert onl.enable_one_node_lora(model) == LAYERS
+    where = [p.data_ptr() for p in model.parameters()]
     _step(model, _batch())
+    assert where == [p.data_ptr() for p in model.parameters()]                # no step gives a parameter other memory
     for attn in _attentions(model):
         rows = attn.qkv_proj._e4b_one_node.rows
         assert torch.equal(rows, torch.cat([getattr(attn, n).lora_A for n in NAMES[:3]]))
@@ -332,7 +442,7 @@ def test_a_parameter_that_changed_or_moved_is_read_as_it_is(checkpoint, monkeypa
             elif change == "data":
                 k.lora_A.data = k.lora_A.data * 1.5
             elif change == "copy":
-                model = copy.deepcopy(model)
+                first, model = model, copy.deepcopy(model)
                 _attentions(model)[0].k_proj.lora_A.mul_(1.5)
             else:
                 for m in _adapters(model).values() if change.startswith("bf16") else [k.lora_A]:
@@ -340,9 +450,97 @@ def test_a_parameter_that_changed_or_moved_is_read_as_it_is(checkpoint, monkeypa
                     m.data = m.data.to(torch.float32)
         got.append(_step(model, _batch(), _batch(1, 9)))
     _equal(got[1], got[0])
-    assert onl.ONE_NODE_LORA_STATS["joined"] == LAYERS + {"in place": 0, "data": 1, "one to bf16 and back": 1}.get(change, LAYERS)
-    attn = _attentions(model)[0]
-    assert torch.equal(attn.qkv_proj._e4b_one_node.rows, torch.cat([getattr(attn, n).lora_A for n in NAMES[:3]]))
+    if change == "copy":
+        before = onl.ONE_NODE_LORA_STATS["joined"]
+        first(**_batch())
+        assert onl.ONE_NODE_LORA_STATS["joined"] == before                    # the model that was copied keeps its blocks
+    left = {"in place": 0, "data": 1, "one to bf16 and back": 1}.get(change, LAYERS)
+    assert onl.ONE_NODE_LORA_STATS["joined"] == 2 * 2 * left                  # each of two forwards ran twice, and joined them each time
+    assert sum(a.qkv_proj._e4b_one_node.rows is None for a in _attentions(model)) == (left if left == LAYERS else 0)      # one that left leaves two in it
+    onl.disable_one_node_lora(model), onl.enable_one_node_lora(model)          # asked anew it makes them again
+    _equal(_step(model, _batch(), _batch(1, 9)), got[0])
+    assert onl.ONE_NODE_LORA_STATS["joined"] == 2 * 2 * left
+
+
+def test_a_matrix_that_is_given_anothers_memory(checkpoint, monkeypatch):  # noqa: F811
+    got = []
+    for build in (_model, _on):
+        model = build(checkpoint, monkeypatch)
+        attn = _attentions(model)[0]
+        attn.k_proj.lora_A.data = attn.q_proj.lora_A.data                      # in the block, at another's rows
+        got.append(_step(model, _batch(), _batch(1, 9)))
+    _equal(got[1], got[0])
+
+
+@pytest.mark.parametrize("first", [True, False], ids=["cast, then on", "on, then cast"])
+def test_one_matrix_in_another_dtype_stays_in_it(checkpoint, monkeypatch, first):  # noqa: F811
+    got = []
+    for on in (False, True):
+        model = _model(checkpoint, monkeypatch)
+        if on and not first:
+            onl.enable_one_node_lora(model)
+        A = _attentions(model)[0].k_proj.lora_A
+        A.data = A.data.to(torch.bfloat16)
+        if on and first:
+            onl.enable_one_node_lora(model)
+        got.append(_step(model, _batch(), _batch(1, 9)))
+        assert A.dtype == A.grad.dtype == torch.bfloat16
+    _equal(got[1], got[0])
+
+
+@pytest.mark.parametrize("first", [True, False], ids=["flat, then on", "on, then flat"])
+def test_a_flat_buffer_still_trains_every_adapter(checkpoint, monkeypatch, first):  # noqa: F811
+    """An optimizer that steps one buffer, of which every parameter is a view."""
+    ends = []
+    for on in (False, True):
+        model = _model(checkpoint, monkeypatch)
+        if on and not first:
+            onl.enable_one_node_lora(model)
+        params, at = list(_adapters(model).values()), 0
+        flat = torch.cat([p.detach().reshape(-1) for p in params])
+        for p in params:
+            p.data = flat[at:at + p.numel()].view(p.shape)
+            at += p.numel()
+        if on and first:
+            onl.enable_one_node_lora(model)
+        start = flat.clone()
+        for _ in range(3):
+            model.zero_grad()
+            model(**_batch()).loss.backward()
+            flat.sub_(0.5 * torch.cat([p.grad.reshape(-1) for p in params]))
+        assert all(bool((p != s).any()) for p, s in zip(params, start.split([p.numel() for p in params])) for s in [s.view(p.shape)])
+        ends.append(flat)
+    assert _bytes(*ends) and onl.ONE_NODE_LORA_STATS["joined"] > 0
+
+
+def test_a_state_dict_follows_the_training(checkpoint, monkeypatch):  # noqa: F811
+    model = _on(checkpoint, monkeypatch)
+    held = {n: t for n, t in model.state_dict().items() if "self_attn" in n and "lora" in n}
+    opt = torch.optim.AdamW(_adapters(model).values(), lr=1e-2)
+    for _ in range(2):
+        opt.zero_grad()
+        model(**_batch()).loss.backward()
+        opt.step()
+    assert held.keys() == _adapters(model).keys() and all(torch.equal(held[n], p) for n, p in _adapters(model).items())
+
+
+def test_which_memory_a_parameter_may_leave():
+    p, buffer = torch.nn.Parameter(torch.ones(2, 3)), torch.ones(4, 3)
+    assert onl._own_memory(p) and not onl._own_memory(buffer[:2]) and not onl._own_memory(torch.ones(3, 2).t())
+    assert not onl._own_memory(torch.ones(2, 3).share_memory_())
+    like = {n: getattr(p, n) for n in ("layout", "is_contiguous", "untyped_storage", "numel", "element_size")}
+    assert onl._own_memory(types.SimpleNamespace(device=torch.device("cuda"), is_shared=lambda: True, **like))      # torch says so of every tensor on a card
+
+
+def test_a_cache_that_knows_parameters_by_their_memory(checkpoint, monkeypatch):  # noqa: F811
+    from experts4bit_qlora.engines.frozen_prefix import FrozenPrefix
+    seen = []
+    for build in (_model, _on):
+        prefix, b = FrozenPrefix(build(checkpoint, monkeypatch), 1), _batch()
+        for _ in range(3):
+            prefix(b["input_ids"], labels=b["labels"], attention_mask=b["attention_mask"]).loss.backward()
+        seen.append((prefix.hits, prefix.misses))
+    assert seen[0] == seen[1] and seen[0][0] > 0
 
 
 def test_a_forward_in_inference_mode_first(checkpoint, monkeypatch):  # noqa: F811
@@ -421,12 +619,6 @@ def test_a_kept_layer_holds_the_joined_matrices_no_longer_and_nothing_new(checkp
     monkeypatch.setenv("E4B_ONE_NODE_LORA", "1")
     model = _model(checkpoint, monkeypatch)
     size = sum(getattr(_attentions(model)[0], n).lora_A.numel() * 4 for n in NAMES[:3])
-    warm = onl._Block.of                                                     # the block itself is the parameters: made before the count starts
-
-    def of(self, As):
-        with torch.utils._python_dispatch._disable_current_modes():
-            return warm(self, As)
-    monkeypatch.setattr(onl._Block, "of", of)
     node, _ = _held_by_a_layer(checkpoint, monkeypatch, _batch(padded=padded))
     assert node == graph - size
 
@@ -442,6 +634,25 @@ def test_a_step_peaks_no_higher(checkpoint, monkeypatch, gb):  # noqa: F811
             _step(model, _batch(), _batch(1, 40))
         tops.append(live.top)
     assert tops[1] <= tops[0], tops
+
+
+@pytest.mark.parametrize("dtype", ["fp32", "bf16"])
+@pytest.mark.parametrize("name,width", [("qkv_proj", 128), ("o_proj", 256)])
+def test_a_projections_backward_holds_no_more_than_its_new_gradients(checkpoint, monkeypatch, name, width, dtype):  # noqa: F811
+    tops, n = [], 4096
+    for build in (_model, _on):
+        attn = _attentions(build(checkpoint, monkeypatch, attention_adapter_dtype=dtype))[0]
+        mod, params = getattr(attn, name), [p for k, p in attn.named_parameters() if "lora" in k and ("o_proj" in k) == (name == "o_proj")]
+        x = torch.randn(1, n, width, generator=torch.Generator().manual_seed(1)).to(torch.bfloat16).requires_grad_()
+        g = torch.ones_like(mod(x))
+        mod(x).backward(g)
+        x.grad = None
+        y = mod(x)
+        gc.collect()
+        with _Live() as live:
+            y.backward(g)
+        tops.append(live.top)
+    assert tops[1] <= tops[0] + sum(p.numel() * p.element_size() for p in params), tops
 
 
 # ------------------------------------------------------------------------------------------------------------------ on and off --
@@ -480,6 +691,14 @@ def test_disable_fast_train_takes_it_along(checkpoint, monkeypatch):  # noqa: F8
     disable_fast_train(model)
     for attn in _attentions(model):
         assert not hasattr(attn, "qkv_proj") and type(attn.o_proj) is LoRALinear and "forward" not in attn.o_proj.__dict__
+
+
+def test_the_fusion_undone_first_takes_it_along(checkpoint, monkeypatch):  # noqa: F811
+    model = _on(checkpoint, monkeypatch)
+    _step(model, _batch())
+    assert tq.disable_train_fuse_qkv(model) == LAYERS and onl.disable_one_node_lora(model) == 0
+    for attn in _attentions(model):
+        assert "forward" not in attn.o_proj.__dict__ and len({getattr(attn, n).lora_A.untyped_storage()._cdata for n in NAMES}) == 4
 
 
 def test_projections_that_are_not_fused_are_left_alone(checkpoint, monkeypatch):  # noqa: F811

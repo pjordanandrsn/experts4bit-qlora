@@ -249,6 +249,8 @@ def disable_train_fuse_qkv(model) -> int:
     """Undo :func:`enable_train_fuse_qkv` (``disable_fast_train`` calls it): every fused attention module gets its own forward back.
     Its q/k/v bases keep the fused bytes as views and their slices of the expanded fp32 absmax, which dequantize bit for bit as
     before. Returns the number restored."""
+    from .one_node_lora import disable_one_node_lora
+    disable_one_node_lora(model)                         # the one-node attention adapters sit on the fused projection
     n = 0
     for mod in list(model.modules()):
         if not isinstance(getattr(mod, "qkv_proj", None), FusedQKVLoRA):

@@ -1200,8 +1200,6 @@ def disable_fast_train(model) -> int:
         disable_chunked_lm_loss(model)                   # ... and the chunked LM loss
         from .ckpt_offload import disable_checkpoint_offload
         disable_checkpoint_offload(model)                # ... and the host-memory checkpoint inputs
-        from .one_node_lora import disable_one_node_lora
-        disable_one_node_lora(model)                     # ... and the one-node attention adapters, which sit on the fused projection
         from .train_qkv_fuse import disable_train_fuse_qkv
         disable_train_fuse_qkv(model)                    # ... and the fused q/k/v projection (its bases stay views of the fused bytes),
         #                                                  after release_moe_activations, whose wrapper sat on the fused forward
