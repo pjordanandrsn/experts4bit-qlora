@@ -7,17 +7,18 @@ Changes merged since the last release are one file each in [`changelog.d/`](chan
 ## 0.61.0 — 2026-12-24 — continue an interrupted training run, and three silent errors gone
 
 **0.61.0.** An interrupted training run can be continued, and three silent errors are gone: a trained router that was never saved, packed
-rows that saw each other, and weights with a wrong number of experts. Upgrade if you train or load a cut model. One default changed, for
-offloaded training on the fused path (last table row). grouped-nf4-gemm 0.43.0 is still enough.
+rows that saw each other, and weights with a wrong number of experts. Upgrade if you train or load a cut model. Two defaults changed (bold
+in the table). grouped-nf4-gemm 0.43.0 is still enough.
 
 **Train**
 
 - **Continue a run:** `SAVE_EVERY=N`, then the same command with `RESUME_FROM=OUT/resume.pt`. Same result bit for bit on one RTX 5090
   (OLMoE-1B-7B, 24 steps, one seed). Not with `TRAIN_ARENA`.
-- **Out of memory:** the failed step is retried from its own first row.
+- **Out of memory:** the trainer retries the failed step from its first row. `layer_major_step` takes its loss in chunks before the logits
+  fill a small card.
 - **`TRAIN_ROUTER=1`** saves the router. Earlier adapters lack it.
 - **Attention-only NF4 training** builds no expert adapters.
-- **`layer_major_step`** keeps packed examples apart in every step.
+- **`layer_major_step`** keeps packed examples apart.
 - **`pair_by_length`** cuts padding in your own loop. Speed not measured.
 
 **Load and merge**
@@ -46,7 +47,8 @@ offloaded training on the fused path (last table row). grouped-nf4-gemm 0.43.0 i
 | loads an arena baked with `limit_experts` | failed at the first missing expert | refused when it is loaded |
 | packs examples into one row for `layer_major_step` (`position_ids`) | refused them in the first step, ignored the positions in later ones | uses them in every step; a key it does not know is refused |
 | merges with `merged_arena.write` | silent | may raise a `RuntimeWarning`; the arena is written as before |
-| trains offloaded experts on the fused path (`FAST_TRAIN=1`, `enable_fast_train(dgrad=True)`), not layer-major | copied a layer's experts whole | copies only the routed ones from pinned memory, and the log says which; `E4B_TRAIN_EXACT_ROWS=0` copies whole layers |
+| **trains offloaded experts on the fused path** (`FAST_TRAIN=1`, `enable_fast_train(dgrad=True)`), not layer-major | copied a layer's experts whole | copies only the routed ones from pinned memory, and the log says which; `E4B_TRAIN_EXACT_ROWS=0` copies whole layers |
+| **trains with `layer_major_step` on a small card** | kept each micro-batch's logits whole up to 1 GiB, all of them until the backward | takes the whole update's loss in chunks where the logits together pass a fifth of the card (2.4 GiB on 12 GB), so the last digits can differ between cards of different size; `E4B_CHUNKED_LM_LOSS=0` never chunks, `1` always |
 | trains with `enable_hybrid_train` | scaled each expert's LoRA output with its padding | scales only the routed rows: the same results bit for bit on the CPU, not measured on a card; there is no switch |
 
 ### `pair_by_length`: less padding for a loop that takes rows in the data's order
