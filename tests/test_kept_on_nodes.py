@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import collections
 import gc
-import os
 import weakref
 
 import pytest
@@ -457,7 +456,7 @@ def test_a_forward_that_stops_halfway_leaves_nothing_on(checkpoint, monkeypatch,
     with pytest.raises(error):
         model(**_batch())
     if where == "in a kept layer" or error is ZeroDivisionError:              # at once, not at the next forward: another model may be next
-        assert not kt.KEEPING and kt.COMPACT not in os.environ
+        assert not kt.KEEPING
     hook.remove()
     choose, kept.choose = kept.choose, lambda *_: 0
     assert _step(model, _batch())[2] == [[(1, 1)] * LAYERS]                   # and the next forward chooses anew

@@ -51,10 +51,30 @@ _ABLE = None
 #: grouped-nf4-gemm's compact adapter form, read at each call: the padded copy of the routed rows is made again in the backward too.
 COMPACT = "NF4_QLORA_COMPACT_DELTA"
 
+#: One entry for each model that has asked for that form (:func:`compact_from_now`) while this process's environment holds it.
+_ASKED = set()
+
+
+def compact_from_now():
+    """The kernel's compact adapter form in every layer of this process, for a model with kept layers: same values, less held. A value that is set
+    already stays as it is. Returns the call that takes it back; the last of several models to do so clears it, unless it was changed meanwhile."""
+    if not _ASKED and COMPACT in os.environ:
+        return lambda: None
+    os.environ.setdefault(COMPACT, "1")
+    one = object()
+    _ASKED.add(one)
+
+    def back():
+        if one in _ASKED:
+            _ASKED.remove(one)
+            if not _ASKED and os.environ.get(COMPACT) == "1":
+                del os.environ[COMPACT]
+    return back
+
 
 @contextlib.contextmanager
 def kept_layer_forward():
-    """The forward of one kept layer: :data:`KEEPING`, and the kernel's compact adapter form."""
+    """The forward of one kept layer: :data:`KEEPING`, and the kernel's compact adapter form, which its price needs whatever the environment says."""
     global KEEPING, NODES
     before, KEEPING, NODES = (KEEPING, NODES), True, DIRECT and _able()
     compact = os.environ.get(COMPACT)
