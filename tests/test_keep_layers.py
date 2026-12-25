@@ -238,12 +238,28 @@ def test_transformers_question_about_query_groups_is_asked_as_it_takes_it(monkey
     assert torch.equal(got[1], k.repeat_interleave(2, 1)) and torch.equal(got[2], v.repeat_interleave(2, 1))
 
 
+def _nothing_kept(path, monkeypatch, *batches, adapter_dtype="bf16", **kw):
+    """The step that all layers kept must give byte for byte. A kept layer uses the kernel's compact adapter form, and with fp32 expert adapters that
+    form's product differs from the default's in the last bit on some processors: there this is the compact form, close to the default."""
+    default = _step(_model(path, monkeypatch, adapter_dtype=adapter_dtype, **kw), *batches)
+    if adapter_dtype != "fp32":
+        return default
+    with monkeypatch.context() as form:
+        form.setenv(kept_tensors.COMPACT, "1")
+        compact = _step(_model(path, monkeypatch, adapter_dtype=adapter_dtype, **kw), *batches)
+    assert compact[0].keys() == default[0].keys() and compact[2] == default[2]
+    both = [*((compact[0][n], g) for n, g in default[0].items()), *zip(compact[1], default[1], strict=True)]
+    assert all((a - b).abs().max() <= 1e-6 * b.abs().max() for a, b in both)
+    return compact
+
+
 @pytest.mark.parametrize("dtype", ["bf16", "fp32"])
 def test_long_rows_take_the_kernels_buckets(checkpoint, monkeypatch, dtype):
     batch = _batch(9, 1000, padded=False)                   # 18,000 routed rows: over the 16,384 where the kernel pads by buckets
     calls = []
     monkeypatch.setattr(kernel, "_lora_delta_bucketed", lambda *a, _f=kernel._lora_delta_bucketed, **k: calls.append(1) or _f(*a, **k))
-    want = _step(_model(checkpoint, monkeypatch, adapter_dtype=dtype), batch)
+    want = _nothing_kept(checkpoint, monkeypatch, batch, adapter_dtype=dtype)
+    calls.clear()
     got = _step(_model(checkpoint, monkeypatch, adapter_dtype=dtype, gb=50.0), batch)
     assert calls and got[2] == [[NOT_AGAIN] * LAYERS]
     _same(got, want)
