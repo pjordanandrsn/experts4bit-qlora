@@ -150,8 +150,8 @@ These are not the first 12 GB cards this model trained on here. Lane TC3 did it 
 
 Registered in [`CC12-PREREG.md`](CC12-PREREG.md) (#2352) before the boxes ran, on package tree `c161040fff18edcb67432476d5b610216771c160`.
 The amendments were registered the same way before their boxes: 1 on package tree `35be62b5c5829eefc364020e3bc05803ac009664`, 2 and 3 on
-package tree `22d34851fd5a8de9e2b7aded7a9ee162c8291cc8`, 4 on package tree `8c8292b221970d7f7188aec01bf900b293257e1b` and 5 on
-package tree `226ab88a00e64c8c873bcb52abac182c9e5d36cf`. By the plan, an arm cut off by time
+package tree `22d34851fd5a8de9e2b7aded7a9ee162c8291cc8`, 4 on package tree `8c8292b221970d7f7188aec01bf900b293257e1b`, which
+never reached `main` and gave no reading, and 5 on package tree `226ab88a00e64c8c873bcb52abac182c9e5d36cf`. By the plan, an arm cut off by time
 or ended by another error than out of memory would have read VOID, not DOES_NOT_FIT.
 Each verdict recomputes byte for byte from its receipts, [`cc12-3060-1`](receipts/cc12-3060-1/README.md), [`cc12-5070-1`](receipts/cc12-5070-1/README.md),
 [`cc12-5070u-1`](receipts/cc12-5070u-1/README.md), [`cc12-3060c-1`](receipts/cc12-3060c-1/README.md),

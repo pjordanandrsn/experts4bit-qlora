@@ -72,12 +72,23 @@ def test_the_digests_are_the_files(evidence):
     here = {p.relative_to(home).as_posix(): sha(p.read_bytes()) for p in home.rglob("*") if p.is_file()}
     for name in ("README.md", "SHA256SUMS", "STORE-ONLY.sha256"):
         here.pop(name)
-    assert sums == {**here, **store} and {"verdict.json", "registration.json", "pins.json", "processes.jsonl"} <= here.keys()
-    assert store == {n: sha((unpacked / n).read_bytes()) for n in store} and "plan.json" in store
-    assert {n + ".gz" for n in store if not n.startswith("plan")} == {n for n in here if n.endswith(".gz")}
+    assert sums == {**here, **store} and {"verdict.json", "pins.json", "processes.jsonl"} <= here.keys()
+    assert ("registration.json" in store) == (box in BROKEN) != ("registration.json" in here)            # their package was never on main
+    assert {n: d for n, d in store.items() if n != "registration.json"} == {
+        n: sha((unpacked / n).read_bytes()) for n in store if n != "registration.json"} and "plan.json" in store
+    assert {n + ".gz" for n in store if not n.startswith(("plan", "registration"))} == {n for n in here if n.endswith(".gz")}
 
 
-@pytest.mark.parametrize("box", RUNS)
+@pytest.mark.parametrize("box", BROKEN)
+def test_the_void_boxes_say_that_their_package_was_never_on_main(box):
+    text = " ".join((CC12 / "receipts" / box / "README.md").read_text().split())
+    tree = "8c8292b221970d7f7188aec01bf900b293257e1b"
+    assert f"`{tree}`, was never on `main`" in text and f"4 on package tree `{tree}`" in page()
+    pins = json.loads((CC12 / "receipts" / box / "pins.json").read_text())
+    assert (pins["run_id"], pins["package_sha256"]) == (box, R.R.ROOM_PACKAGE_SHA256) and f"`{pins['e4b']}`" in text
+
+
+@pytest.mark.parametrize("box", [r for r in RUNS if r not in BROKEN])
 def test_the_box_ran_the_registered_commit(box):
     told, pins = (json.loads((CC12 / "receipts" / box / n).read_text()) for n in ("registration.json", "pins.json"))
     assert pins["e4b"] == told["commit"] and pins["run_id"] == box and told["path"] == "bench/cc12/CC12-PREREG.md"
@@ -202,7 +213,7 @@ def test_the_page_compares_the_two_loops_on_the_same_steps():
 
 def test_the_page_says_which_code_the_boxes_ran():
     assert "The package with #2362 does not change that advice." in page() and "The table is of the package from before it." in page()
-    trees = {r: json.loads((CC12 / "receipts" / r / "registration.json").read_text())["package_tree"] for r in RUNS}
+    trees = {r: json.loads((CC12 / "receipts" / r / "registration.json").read_text())["package_tree"] for r in RUNS if r not in BROKEN}
     assert trees[OLD] == trees[NEW] != trees[AGAIN] and f"on package tree `{trees[AGAIN]}`" in page()
 
 
