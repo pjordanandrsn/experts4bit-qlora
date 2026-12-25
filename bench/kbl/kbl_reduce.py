@@ -7,11 +7,12 @@ Standard library only.
     kbl_reduce.py score FOLDER    kbl_verdict.json, and the verdict on the last line
 
 Built on lane KML's scorer, unchanged: its rules for a clock, a repeat, a draw without room, the pins and the host are used as they were registered.
-What this lane does otherwise is written here and put into a copy of that module of its own (``own_copy``), so lane KML's stays as it is."""
+Amendment 1 (KBL-PREREG-AMENDMENT-1.md) is in ``numbers`` and ``reading``. What this lane does otherwise is written here and put into a copy of that module of its own (``own_copy``), so lane KML's stays as it is."""
 import argparse
 import hashlib
 import importlib.util
 import json
+import math
 import statistics
 import sys
 from pathlib import Path
@@ -43,6 +44,7 @@ ARM_FILE_SHA256, TEXT_SHA256, TOKENS_SHA256 = kml.ARM_FILE_SHA256, kml.TEXT_SHA2
 LAYERS = 48
 STEPS, ACCUM, PROFILED = 60, 4, 3                     # the last three steps are the profiled ones
 LIMIT_GB = 24.0                                       # what the setting may reach, of memory allocated by PyTorch
+LONGEST = 1510                                        # padded positions of the longest micro-batch that the training text can form
 #: what the observer hands to the package beside the limit. K pays for the gradients in every micro-batch; F not in the first one of a step
 KEEP = {"K": {"_gradients": "always"}, "F": {"_gradients": "as they come"}}
 ARMS = ("D", *KEEP)
@@ -111,12 +113,36 @@ def wrong_layers(arm, steps, kept):
     return [f"layers kept: {len(kept or [])} forwards of {len(want)}, and forward {at + 1} is {(kept or [])[at:at + 1]}, not the table's {want[at:at + 1]}"]
 
 
+def numbers(tag, r):
+    """Amendment 1: the numbers that a finished draw must have, and that they are this draw's; empty when all is well."""
+    h, steps = kml.record(r), r.get("step_ms") or []
+    long = h.get("longest_micro_batch") or {}
+    need = {"step times": (steps, STEPS), "median step": ([r.get("s_per_step_median_11plus")], 1),
+            "card's times of the micro-batches": ([x for b in h.get("micro_batches") or [] for x in b.get("card_ms") or []], STEPS * (ACCUM + 1)),
+            "memory peaks": ([r.get("peak_vram_gb"), h.get("peak_reserved"), h.get("peak_whole_card")], 3),
+            "training losses": (r.get("losses") or [], STEPS), "held-out losses": ([r.get("eval_loss_step0"), r.get("eval_loss_final")], 2)}
+    if not long.get("out_of_memory"):
+        need["peaks and losses in the longest text"] = ([x for p in long.get("passes") or [] for x in ((p.get("forward") or {}).get("peak"),
+                                                                                                    (p.get("loss_backward") or {}).get("peak"), p.get("loss"))], 6)
+    out = [f"{what}: not {n} finite number{'s' * (n > 1)}" for what, (xs, n) in need.items()
+           if len(xs) != n or not all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) for x in xs)]
+    if r.get("tag") != tag:
+        out.append(f"the receipt calls itself {r.get('tag')}")
+    if long.get("slots") != LONGEST:
+        out.append(f"the longest text it ran has {long.get('slots')} positions, not {LONGEST}")
+    if not any(x.startswith(("step times", "median step")) for x in out):
+        own = statistics.median(steps[10:] if len(steps) > 10 else steps) / 1e3
+        if abs(own - r["s_per_step_median_11plus"]) > 1.001e-4:
+            out.append(f"its median is {r['s_per_step_median_11plus']} s, and its own steps say {own:.4f}")
+    return out
+
+
 def faults(tag, r):
     """Why this draw is not what its name says, its clock aside; empty when it is."""
     arm = tag.rsplit("-", 1)[0]
     if r.get("status") != "ok":
         return [f"status {r.get('status')}"]
-    out, h = kml.off_the_pins(r), kml.record(r)
+    out, h = [*kml.off_the_pins(r), *numbers(tag, r)], kml.record(r)
     loops = r.get("lora_path_loop_steps")                 # the kernel's slow way through the experts' adapters, one expert at a time
     if not r.get("lora_path_present") or loops is None or loops:
         out.append(f"the experts' adapters went one by one in steps {loops[:6]}" if loops else "no count of the way that the experts' adapters took")
@@ -254,8 +280,8 @@ def longest_peaks(r):
     return [round(max(p["forward"]["peak"], p["loss_backward"]["peak"]) / 1e9, 3) for p in (kml.record(r).get("longest_micro_batch") or {}).get("passes") or []]
 
 
-def reading(arm, good, small, said):
-    """The goal on one arm: its words, and the numbers behind them."""
+def reading(arm, good, small, said, held):
+    """The goal on one arm: its words, and the numbers behind them. ``held``: its held-out loss less D's, None when that is not read."""
     draws, checked = DRAWS[arm], (said.get(arm) or {}).get("verdict")
     if checked == "DIFFER":
         return {"says": "NOT READ: ITS GRADIENTS ARE NOT D'S"}
@@ -266,18 +292,21 @@ def reading(arm, good, small, said):
     times, peaks, longest = [good[t]["s_per_step_median_11plus"] for t in draws], [good[t]["peak_vram_gb"] for t in draws], [longest_peaks(good[t]) for t in draws]
     d = [good[t]["s_per_step_median_11plus"] for t in DRAWS["D"] if t in good]
     over, mean = [x / y for x in times for y in d] if len(d) == 2 else None, statistics.mean(times)
-    out = {"s_per_step": times, "peak_allocated_gb": peaks, "longest_micro_batch_peaks_gb": longest, "over_D": over and [round(x, 4) for x in over],
+    gain = over and max(over) < 1
+    out = {"a_gain_over_D": gain, "s_per_step": times, "peak_allocated_gb": peaks, "longest_micro_batch_peaks_gb": longest, "over_D": over and [round(x, 4) for x in over],
            "to_the_goal": {"ms_a_step": [round((x - GOAL_S) * 1e3, 1) for x in times], "gb": [round(x - GOAL_GB, 3) for x in peaks]}}
     if any(x >= GOAL_GB for x in (*peaks, *(p for ps in longest for p in ps))) or any(len(ps) != 2 for ps in longest):
         says = "NOT MET: ITS MEMORY IS NOT UNDER 24.0 GB"
     elif max(times) <= GOAL_S:
-        says = "MET"
+        says = "MET" if held is not None else "NOT READ: THE HELD-OUT LOSS IS NOT COMPARED WITH D'S"
     elif abs(mean - GOAL_S) <= SPREAD_S:
         says = "AT THE GOAL WITHIN THE SPREAD, NOT MET"
+    elif min(times) <= GOAL_S:
+        says = "NOT MET: ONE DRAW ON EACH SIDE OF 1.975 S"
     elif over is None:
         says = "NOT MET; a gain over D is not read"
     else:
-        says = "A GAIN AND NOT THE GOAL" if max(over) < 1 else "NOT MET, AND NO GAIN OVER D"
+        says = "A GAIN AND NOT THE GOAL" if gain else "NOT MET, AND NO GAIN OVER D"
     return {"says": says, **out}
 
 
@@ -316,7 +345,7 @@ def verdict(receipts, said, firsts=None, box=None, plan=None):
     ``box``: the door's record; ``plan``: the digest of the registered plan."""
     firsts = firsts or {}
     void, small = void_draws(receipts, said, firsts, box, plan)
-    doc = {"host": {k: (box or {}).get(k) for k in ("card", "driver", "cpu", "physical_cores", "memory_gib", "single_thread_mops")}, "gradients": said, "void": void,
+    doc = {"rules": "KBL-PREREG.md with Amendment 1", "host": {k: (box or {}).get(k) for k in ("card", "driver", "cpu", "physical_cores", "memory_gib", "single_thread_mops")}, "gradients": said, "void": void,
            "did_not_fit": small, "repeated": {t: {"first_clock_mhz": (r.get("clock") or {}).get("sm_median"), "first_s_per_step": r.get("s_per_step_median_11plus")}
                                               for t, r in firsts.items()}}
     if "the box" in void:
@@ -325,11 +354,11 @@ def verdict(receipts, said, firsts=None, box=None, plan=None):
     doc["draws"] = {t: {"s_per_step": r["s_per_step_median_11plus"], "peak_allocated_gb": r["peak_vram_gb"], "peak_reserved_gb": round(kml.record(r)["peak_reserved"] / 1e9, 3),
                         "whole_card_estimate_gb": round(kml.record(r)["peak_whole_card"] / 1e9, 3), "longest_micro_batch_peaks_gb": longest_peaks(r),
                         "held_out": r["eval_loss_final"], "clock_mhz": r["clock"].get("sm_median"), "host_load_median": r.get("host_load")} for t, r in good.items()}
-    doc["goal"] = {arm: reading(arm, good, small, said) for arm in KEEP}
-    doc["by_length"] = {arm: by_length(good, arm) for arm in KEEP}
-    doc["rebuild_ms_a_kept_pass"] = rebuilds(good)
     held = {a: statistics.mean(good[t]["eval_loss_final"] for t in d) if all(t in good for t in d) else None for a, d in DRAWS.items()}
     doc["held_out_minus_D"] = {a: None if None in (held[a], held["D"]) else round(held[a] - held["D"], 5) for a in KEEP}
+    doc["goal"] = {arm: reading(arm, good, small, said, doc["held_out_minus_D"][arm]) for arm in KEEP}
+    doc["by_length"] = {arm: by_length(good, arm) for arm in KEEP}
+    doc["rebuild_ms_a_kept_pass"] = rebuilds(good)
     moved = [a for a, x in doc["held_out_minus_D"].items() if x is not None and abs(x) > LOSS]
     form = next((a for a in ("F", "K") if (said.get(a) or {}).get("verdict") == "PASS"), None)
     doc["the_setting_works_as"] = form

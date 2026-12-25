@@ -42,6 +42,11 @@ def _identity(arm):
             "attention_fused": {"fused": 48, "refused": {}}, "checkpoints": {"layer reentrant": 48}, "launches": {"triton": red.TRITON}}
 
 
+def _steps(s):
+    """60 step times whose median from step 11 on is ``s`` seconds, and that median. The first ten are slow, as they are on a card."""
+    return {"step_ms": [s * 1e3 + 900.0] * 10 + [s * 1e3 + d for d in (-3.0, 0.0, 0.0, 3.0, 40.0)] * 10, "s_per_step_median_11plus": s}
+
+
 def _receipt(tag):
     arm, draw = tag.rsplit("-", 1)
     n = red.step_layers(arm, SIZES)
@@ -52,7 +57,7 @@ def _receipt(tag):
               "third_micro_batch": _pair(arm, THIRD, 21.8), "longest_micro_batch": _pair(arm, LONG)}
     if arm == "K":
         record["rebuild_cost"] = {"micro_batches": [{"positions": 536, "layers": 35, "with": [400.0, 402.0], "without": [390.0, 391.5]}] * 12}
-    return {"status": "ok", "s_per_step_median_11plus": TIME[arm] + 0.004 * (int(draw) - 1), "n_wrong_batches": 0, "lora_path_present": True, "lora_path_loop_steps": [],
+    return {"tag": tag, "status": "ok", **_steps(TIME[arm] + 0.004 * (int(draw) - 1)), "losses": [1.5] * 60, "n_wrong_batches": 0, "lora_path_present": True, "lora_path_loop_steps": [],
             "kernel_calls_per_step": [2 * sum(96 - k for k in n)] * 60, "init_sha": "a", "matched_init_sha": "b", "start_sha_as_bf16": "c", "eval_loss_step0": 1.7,
             "eval_loss_final": 1.2, "trainable_params": 5, "peak_vram_gb": PEAK[arm], "tokens": {"sha256": red.TOKENS_SHA256}, "arm_file": {"sha256": red.ARM_FILE_SHA256},
             "env": {"host": dict(HOST), "gpu": "g", "torch": red.TORCH, "commits": {"experts4bit-qlora": red.E4B_SHA, "grouped-nf4-gemm": red.GNF4_SHA}},
@@ -74,7 +79,7 @@ def _times(**s):
     def change(box):
         for arm, pair in s.items():
             for t, x in zip(red.DRAWS[arm], pair):
-                box[t]["s_per_step_median_11plus"] = x
+                box[t].update(_steps(x))
     return change
 
 
@@ -103,7 +108,7 @@ def test_a_good_box():
 
 @pytest.mark.parametrize("pair,says", [
     ((1.975, 1.975), "MET"), ((1.9751, 1.96), "AT THE GOAL WITHIN THE SPREAD, NOT MET"), ((1.988, 1.988), "AT THE GOAL WITHIN THE SPREAD, NOT MET"),
-    ((1.9885, 1.989), "A GAIN AND NOT THE GOAL"), ((1.90, 1.98), "A GAIN AND NOT THE GOAL"), ((2.39, 2.401), "NOT MET, AND NO GAIN OVER D")])
+    ((1.9885, 1.989), "A GAIN AND NOT THE GOAL"), ((1.90, 1.98), "NOT MET: ONE DRAW ON EACH SIDE OF 1.975 S"), ((2.39, 2.401), "NOT MET, AND NO GAIN OVER D")])
 def test_both_draws_must_be_at_the_goal_and_near_it_is_not_met(pair, says):
     assert judged(_times(F=pair))["goal"]["F"]["says"] == says
 
@@ -185,7 +190,7 @@ def test_a_draw_that_did_not_do_what_its_name_says_is_void(change, why):
 
 def test_d_with_the_setting_on_is_not_d():
     d = judged(_set("D-1", *H, "kept_layers", {"limit_bytes": 24_000_000_000, "layers": 48, "arm": "K"}))
-    assert "the setting is" in d["void"]["D-1"][0] and d["goal"]["F"]["says"] == "MET" and d["goal"]["F"]["over_D"] is None
+    assert "the setting is" in d["void"]["D-1"][0] and d["goal"]["F"]["over_D"] is None
     assert d["goal"]["K"]["says"] == "NOT MET; a gain over D is not read"
 
 
@@ -204,6 +209,61 @@ def test_another_plan_on_the_box_voids_it():
 def test_a_moved_held_out_loss_stops_everything():
     d = judged(lambda box: [_set(t, "eval_loss_final", 1.206)(box) for t in red.DRAWS["F"]])
     assert d["held_out_minus_D"] == {"K": 0.0, "F": 0.006} and d["verdict"].startswith("STOP: the held-out loss moved in F")
+
+
+# -- Amendment 1: a number that is missing or not finite -------------------------------------------------------------------------------------------
+def test_without_a_held_out_loss_to_compare_with_the_goal_is_not_met():
+    for d in (judged(lambda box: box.pop("D-2")), judged(_set("D-2", "clock", {"verdict": "REFUSE", "why": "slow"}))):
+        assert d["held_out_minus_D"] == {"K": None, "F": None} and d["goal"]["F"]["says"] == "NOT READ: THE HELD-OUT LOSS IS NOT COMPARED WITH D'S"
+        assert "MET" not in d["verdict"].split(". BESIDE")[0] and d["goal"]["K"]["says"] == "NOT MET; a gain over D is not read"
+
+    def slow_too(box):
+        _times(F=(1.99, 1.98))(box)
+        del box["D-2"]
+    assert judged(slow_too)["goal"]["F"]["says"] == "AT THE GOAL WITHIN THE SPREAD, NOT MET"
+
+
+LONGEST = (*H, "longest_micro_batch")
+
+
+@pytest.mark.parametrize("bad", [None, float("nan"), float("inf"), float("-inf"), "1.9", True])
+@pytest.mark.parametrize("path,why", [
+    (("s_per_step_median_11plus",), "median step"), (("step_ms", 0), "step times"), (("step_ms", 59), "step times"), (("peak_vram_gb",), "memory peaks"),
+    ((*H, "peak_reserved"), "memory peaks"), ((*H, "peak_whole_card"), "memory peaks"), ((*H, "micro_batches", 30, "card_ms", 4), "card's times"),
+    (("losses", 7), "training losses"), (("eval_loss_final",), "held-out losses"), (("eval_loss_step0",), "held-out losses"),
+    ((*LONGEST, "passes", 0, "forward", "peak"), "in the longest text"), ((*LONGEST, "passes", 1, "loss_backward", "peak"), "in the longest text"),
+    ((*LONGEST, "passes", 1, "loss"), "in the longest text")])
+def test_a_number_that_is_missing_or_not_finite_voids_the_draw(path, why, bad):
+    for tag in ("F-1", "D-2"):
+        d = judged(_set(tag, *path, bad))
+        assert list(d["void"]) == [tag] and [x for x in d["void"][tag] if why in x], d["void"]
+        assert d["goal"]["F"]["says"].startswith("NOT READ") and json.dumps(d, allow_nan=False)
+
+
+@pytest.mark.parametrize("path,value,why", [
+    (("step_ms",), [1950.0] * 59, "step times"), (("losses",), [1.5] * 59, "training losses"), ((*LONGEST, "passes"), [], "in the longest text"),
+    (("tag",), "K-1", "calls itself K-1"), (("tag",), None, "calls itself None"), (("s_per_step_median_11plus",), 1.9498, "its own steps say 1.9500")])
+def test_a_receipt_that_is_short_or_another_draw_s_is_void(path, value, why):
+    d = judged(_set("F-1", *path, value))
+    assert list(d["void"]) == ["F-1"] and any(why in x for x in d["void"]["F-1"]) and d["goal"]["F"]["says"].startswith("NOT READ"), d["void"]
+
+
+def test_the_longest_text_is_the_registered_one_also_when_it_does_not_fit():
+    def other(box):
+        for part, value in (("slots", 1508), ("kept", [[1508, n] for n in red.step_layers("F", [1508] * 2)])):
+            box["F-1"]["arm_hook"]["record"]["longest_micro_batch"][part] = value
+    d = judged(other)
+    assert d["void"]["F-1"] == ["the longest text it ran has 1508 positions, not 1510"] and d["goal"]["F"]["says"].startswith("NOT READ")
+
+    def no_room(box):
+        box["F-1"]["arm_hook"]["record"]["longest_micro_batch"] = {"out_of_memory": "no", "outside_the_allocator": 9 * 10 ** 8, "slots": 1600, "passes": []}
+    d = judged(no_room)
+    assert d["did_not_fit"] == {} and d["goal"]["F"]["says"].startswith("NOT READ")
+
+
+def test_one_draw_on_each_side_is_not_met_and_its_gain_is_said_beside_it():
+    says = {pair: judged(_times(F=pair))["goal"]["F"] for pair in ((1.90, 1.98), (1.98, 1.90), (1.90, 2.45))}
+    assert {x["says"] for x in says.values()} == {"NOT MET: ONE DRAW ON EACH SIDE OF 1.975 S"} and [x["a_gain_over_D"] for x in says.values()] == [True, True, False]
 
 
 # -- the gradient checks and the order -------------------------------------------------------------------------------------------------------------

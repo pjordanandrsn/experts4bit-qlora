@@ -124,7 +124,7 @@ LIMIT = {}                                                 # the tiny model's li
 def _tiny(folder):
     from transformers import Qwen3MoeConfig, Qwen3MoeForCausalLM
     torch.manual_seed(1)
-    Qwen3MoeForCausalLM(Qwen3MoeConfig(**kmlbox.CONFIG)).save_pretrained(folder)
+    Qwen3MoeForCausalLM(Qwen3MoeConfig(**kmlbox.CONFIG)).to(torch.bfloat16).save_pretrained(folder)       # like the real one: a norm in fp32 is not fused
     return folder
 
 
@@ -224,7 +224,8 @@ print(json.dumps(best))
 """)
     seen, gb, step, table = json.loads(found)
     assert seen >= 3, "the lengths of this text do not tell enough counts of layers apart"
-    s.edit("kbl_reduce.py", ("LIMIT_GB = 24.0 ", f"LIMIT_GB = {gb!r} "), ("CHECKED_STEP = 43", f"CHECKED_STEP = {step}"))
+    s.edit("kbl_reduce.py", ("LIMIT_GB = 24.0 ", f"LIMIT_GB = {gb!r} "), ("CHECKED_STEP = 43", f"CHECKED_STEP = {step}"),
+           ("LONGEST = 1510 ", f"LONGEST = {2 * max(map(len, rows))} "))
     (s.w / "kbl_layers.json").write_text(json.dumps(table))
     return s
 
@@ -271,7 +272,7 @@ def test_what_the_draws_say(full):
 def test_nothing_is_installed_or_fetched_before_the_box_is_accepted(full):
     order = [next(i for i, line in enumerate(full.calls.splitlines()) if what in line) for what in
              ("kbl_box.py check", "kbl_box.py door", "card_clock_timed.py burn", "-m venv", "-r requirements.txt", "--no-deps triton==3.7.1", "tripwire", "fetch", "kbl_box.py tokens",
-              "arm gate-D", "after gate-F", "arm D-1", "score")]
+              "arm gate-D", "after gate-F", "arm D-1", "kbl_reduce.py score")]
     assert order == sorted(order)
 
 
