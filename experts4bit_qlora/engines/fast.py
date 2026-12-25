@@ -1076,8 +1076,9 @@ def enable_fast_train(model, verbose: bool = False, dgrad: bool = False, absmax_
 def _maybe_fuse_train_qkv(model, patched, verbose=False) -> int:
     """``enable_fast_train``'s hook for P129's fused q/k/v projection: on by default when the fused MoE path is on;
     ``E4B_TRAIN_FUSE_QKV=0`` (or false / off / no) keeps the three projections. Returns the number of attention modules fused."""
-    from .train_qkv_fuse import enable_train_fuse_qkv, train_fuse_qkv_requested
-    if not (patched and train_fuse_qkv_requested()):
+    from .train_qkv_fuse import TRAIN_QKV_STATS, enable_train_fuse_qkv, train_fuse_qkv_requested, train_fused_qkv_installed
+    if not (patched and train_fuse_qkv_requested()):     # what this model has, from an earlier call or none: a manifest records it
+        TRAIN_QKV_STATS.update(fused=train_fused_qkv_installed(model), refused={})
         return 0
     return enable_train_fuse_qkv(model, verbose=verbose)
 
