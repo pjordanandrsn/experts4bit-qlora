@@ -48,6 +48,11 @@ Lane KBR's check, unchanged: D twice, then each setting, on the four micro-batch
 | it saves at least 100 ms in both pairs, and the copies take at most 25 ms | **go on** with the state, the word table and the loss |
 | anything between | the word table and the loss only; the state stays on the card |
 | beside any of them: the card's pace is over 0.50 ms a position | the step budget is redone before anything is built |
+| a draw of "now" took over 1,839 ms | only "stop" stands, all else is no answer |
+| a draw of "now" took under 1,690 ms | all but "stop" stands, and "stop" is no answer |
+
+**"Anything between" promises less than it reads.** By the package's own table, over steps 11 to 60, "room" avoids 40 of the 52 repeats a step and the word table alone 18. So a reading of 60
+ms suggests about 27 ms for the word table.
 
 The pairs are the two draws numbered 1 and the two numbered 2. Lane KBR's two draws of one setting lay 49 ms apart, so 60 ms is just above what two draws can differ by themselves.
 
@@ -77,9 +82,9 @@ The next aim is a step of 1.45 s. Its budget starts from lane KBR's step, 1,740 
   machine. The other thirteen are second-generation EPYCs whose start readings in earlier receipts were 17.5 to 19.0 Mops every time, less those that a door or a clock check refused. They
   join only once lane KBS, which goes first, has its second box. Of those named, the cheapest one that is free within the limits is taken. No step time entered the list.
 - **Two things are asked of the host after the run**, by the scorer: is its processor of that generation, and do both draws of "now" lie between 1,690 and 1,839 ms, 50 ms around lane KBR's
-  two? **If either fails, the three answers stand, since each pair ran on one host, but no saving is taken off lane KBR's step and nothing is set against 1.45 s.** A quicker processor
-  repeats a layer in less time, so the same room saves less there; an older one may also have a slower link, and then the copies take longer. The budget is then fitted again from this host's
-  own draws.
+  two? **If either fails, no saving is taken off lane KBR's step and nothing is set against 1.45 s.** The budget is then fitted again from this host's own draws.
+- **The bars were set for a host in that range.** A slower one takes longer to repeat a layer, so the same room saves more there and the bars are easier to pass; on a quicker one it is the
+  other way. So outside the range only the answer stands that the host made harder to reach. An older processor may also have a slower link, and then the copies take longer.
 
 ## Which box counts
 
@@ -92,8 +97,8 @@ The next aim is a step of 1.45 s. Its budget starts from lane KBR's step, 1,740 
 ## A draw counts only if
 
 lane KBR's rules for its arm F hold, at this setting's limit and table of layers ([`krm_layers.json`](krm_layers.json)), which the box computes again from what it installed. In "room" the
-stand-ins travelled in exactly the planned steps, the backward called them back, and their bytes are what they were. A draw that is lost ends the run, since its pair is gone. One draw may be
-repeated, at once, for its clock alone.
+stand-ins travelled in exactly the planned steps, the backward called them back, and their bytes are what they were. A draw that ran out of memory at one of the two untimed lengths is lost
+as well, and a receipt whose start was not written down voids the run. A draw that is lost ends the run, since its pair is gone. One draw may be repeated, at once, for its clock alone.
 
 ## If it fails: the smallest next change
 
@@ -101,11 +106,15 @@ repeated, at once, for its clock alone.
 |---|---|
 | **refused** at the door or the clock check | the next host of the list, same kit |
 | **card tests** fail | the failing test is read against lane KBR's log. No box before its cause is known |
+| **D** does not repeat its own gradients | nothing was timed. The same check under lane KBR's pins, where D did repeat them, on a card of this class: it says whether the new pins or the card is to blame |
 | **gradients** of a setting differ | that setting's check alone, untimed, with the layers added in halves until the first one that differs is found |
-| **out of memory** in "room" or "all" | the same kit with that setting's limit 1 GB lower, by amendment |
-| **the stand-ins** came back late, or changed | a fault of the kit, found on a processor; then the same six draws, by amendment |
+| **out of memory** in "all", in its check, its steps or an untimed length | the same kit with its limit 1 GB lower, by amendment |
+| **out of memory** in D, "now" or "room", which leave over 4 GB by the estimate below | no limit is changed. What else held the card is read from the record first; then the same kit on another host, by amendment |
+| **a draw died**, or left no receipt | its log names the cause. A fault of the kit is found on a processor first; then the same six draws, by amendment |
+| **the stand-ins** did not leave, came back late, or changed | a fault of the kit, found on a processor; then the same six draws, by amendment |
 | **the copies** take more than 25 ms | nothing on a card: both ways' speed and the wait of this run say whether the link or the moment of the call is to blame. The state stays until then |
 | **"room"** saves less than 60 ms | nothing is built. The model is fitted again with the draws of "all" |
+| **the host** was too slow or too quick for its answer | the same kit on another host of the list, by amendment |
 | **the pace** is over 0.50 ms | nothing is built before the budget is redone with it |
 | **void**, or cut by the deadline | what was read stays and is published. Another box needs an amendment that names what was wrong |
 

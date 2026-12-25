@@ -32,12 +32,15 @@ class Travel:
         self.tag, self.accum, self.cuda = f"{setting(args)}/{args.tag}", int(args.accum), cuda
         self.step = self.forwards = self.done = 0
         self.away = self.last = False                      # whether the stand-ins are in host memory; whether the last micro-batch of a step has begun
-        self.here, self.steps, self.late = [], [], []
+        self.here, self.steps, self.late, self.missing = [], [], [], []
+        self.out = self.home = None                        # the marks around this step's two copies
         if setting(args) == "room":
             device = next(model.parameters()).device
             self.side = cuda.Stream()
             self.host = [pattern(i, red.PIECE).pin_memory() for i in range(red.PIECES)]
             self.here = [x.to(device, copy=True) for x in self.host]
+            for x in self.host:                            # so that only a real way out brings the bytes there
+                x.zero_()
         self.hooks = [model.register_forward_pre_hook(self._micro_batch), register_optimizer_step_pre_hook(self._update),
                       *(layer.register_forward_pre_hook(self._layer) for layer in kml.decoder_layers(model))]
 
@@ -101,20 +104,24 @@ class Travel:
         t, waited = time.perf_counter(), [self._mark()]
         self.cuda.current_stream().wait_stream(self.side)  # on the card, as the real state would have to: the processor goes on
         waited.append(self._mark())
-        self.steps.append((self.step, self.out, self.home, waited, self.host_s + time.perf_counter() - t))
+        if self.out and self.home:
+            self.steps.append((self.step, self.out, self.home, waited, self.host_s + time.perf_counter() - t))
+        else:
+            self.missing.append(self.step)
+        self.out = self.home = None                        # another step's marks prove nothing for the next one
 
     def close(self):
         """After the last step: what travelled, and whether it is what it was. Its memory is gone before anything else is read."""
         for h in self.hooks:
             h.remove()
         if not self.here:
-            return {"steps": [], "late": []}
+            return {"steps": [], "late": [], "missing": []}
         self.cuda.synchronize()
         same = all(torch.equal(x.cpu(), pattern(i, red.PIECE)) for i, x in enumerate(self.here))
         told = [{"step": s, "out_ms": out[0].elapsed_time(out[1]), "back_ms": home[0].elapsed_time(home[1]), "waited_ms": waited[0].elapsed_time(waited[1]),
                  "host_ms": host_s * 1e3} for s, out, home, waited, host_s in self.steps]
         self.here, self.host = [], []
-        return {"steps": told, "late": self.late, "pieces": red.PIECES, "piece_bytes": red.PIECE, "same_bytes": same}
+        return {"steps": told, "late": self.late, "missing": self.missing, "pieces": red.PIECES, "piece_bytes": red.PIECE, "same_bytes": same}
 
 
 class Observer(kbr.Observer):

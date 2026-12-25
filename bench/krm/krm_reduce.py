@@ -58,11 +58,20 @@ BACK_AFTER = 16                                       # layers whose backward is
 GO_MS, STOP_MS, COPIES_MS, PACE = 100.0, 60.0, 25.0, 0.50
 LONG = 870                                            # padded positions above which the card sets the pace
 FIRST, UNPROFILED = 10, 57                            # steps 11 to 57; the last three are profiled
-KBR_MS, NEAR_MS = (1740.0, 1789.0), 50.0             # lane KBR's two draws of arm F, and how far outside them "now" may lie for its step to be set beside that lane's
+KBR_MS, NEAR_MS = (1740.0, 1789.0), 50.0             # lane KBR's two draws of arm F, and how far outside them "now" may lie: the bars above were set for such a host
+QUICKEST, SLOWEST = min(KBR_MS) - NEAR_MS, max(KBR_MS) + NEAR_MS
 KBR_CPU = r"AMD EPYC 7\w\d2P?\b"                      # the processor generation of lane KBR's machine; every model of it ends in 2
 GO, STOP = "GO ON WITH THE STATE, THE WORD TABLE AND THE LOSS", "STOP: MORE ROOM IS NOT WORTH IT"
 SOME = "THE WORD TABLE AND THE LOSS ONLY: THE STATE STAYS ON THE CARD"
 REDO = "THE CARD IS SLOWER THAN THE BUDGET SAYS: REDO IT FIRST"
+#: a slower host takes longer to run a layer again, so the same room saves more there and the bars are easier to pass; on a quicker one it is the other way
+SLOW = "NO ANSWER: THIS HOST IS SLOWER THAN LANE KBR'S, AND ROOM SAVES MORE ON IT"
+QUICK = "NO ANSWER: THIS HOST IS QUICKER THAN LANE KBR'S, AND ROOM SAVES LESS ON IT"
+NO_REFERENCE = "VOID: D DOES NOT REPEAT ITS OWN GRADIENTS, SO NOTHING CAN BE HELD AGAINST THEM"
+NO_ROOM = "NO ANSWER: OUT OF MEMORY, SO THE LIMIT IS TOO HIGH FOR THIS CARD"
+#: what a gradient check that did not pass makes of the run, the most telling first
+CHECKS = {"DIFFER": "STOP: WITH OTHER LAYERS KEPT THE GRADIENTS ARE OTHERS", "DID NOT FIT": "NO ANSWER: OUT OF MEMORY IN A GRADIENT CHECK", "VOID": "VOID: A GRADIENT CHECK SAYS NOTHING",
+          "NOT RUN": "INCOMPLETE: A GRADIENT CHECK LEFT NO RECORD"}
 
 
 def split(tag):
@@ -95,6 +104,8 @@ def wrong_moves(tag, r):
         out.append(f"the stand-ins travelled in {len(m.get('steps') or [])} steps, not in the {len(want)} of the plan")
     if m.get("late"):
         out.append(f"in steps {m['late'][:4]} they were called back by the update and not by the backward")
+    if m.get("missing"):
+        out.append(f"in steps {m['missing'][:4]} they did not leave the card, or did not come back")
     if want and (m.get("pieces"), m.get("piece_bytes"), m.get("same_bytes")) != (PIECES, PIECE, True):
         out.append(f"{m.get('pieces')} stand-ins of {m.get('piece_bytes')} bytes, back unchanged: {m.get('same_bytes')}")
     return out
@@ -114,11 +125,28 @@ def receipts(folder, end=""):
 
 
 def unsound(tag, r, checks):
-    """Why this draw says nothing, its clock aside."""
+    """Why this draw says nothing, its clock aside. One that ran out of memory at an untimed length is lost too, so the run ends there and no repeat is given for its clock."""
     setting, name = split(tag)
     with at(setting):
         out = kbr.unsound(name, r, checks[setting])
-    return out + (wrong_moves(tag, r) if r.get("status") == "ok" else [])
+    return out + ([*wrong_moves(tag, r), *(f"out of memory at {x}" for x in kbr.ran_out(r))] if r.get("status") == "ok" else [])
+
+
+def out_of_memory(found, checks):
+    """{tag: (where, why that does not show that its setting lacks room)}, the second empty when it does. It is what lane KBR's ``without_room`` and ``unresolved`` say, asked over
+    the draws of all settings, each under its own limit: the first one that runs out ends the run, and then only the other settings' draws tell what this card holds."""
+    finished, out = {}, {}
+    for t, r in found.items():
+        with at(split(t)[0]):
+            if not kbr.faults(split(t)[1], r):
+                finished[t] = r
+    for t, r in found.items():
+        (setting, name), claim, untimed = split(t), kml.does_not_fit(r), kbr.ran_out(r) if r.get("status") == "ok" else []
+        if claim or untimed:
+            with at(setting):
+                why = kml.unproven(name, r, checks[setting].get("F") or {}, [o for x, o in finished.items() if x != t]) if claim else ["the longest text had room"]
+            out[t] = claim or f"out of memory at {' and '.join(untimed)}", why
+    return out
 
 
 def next_one(checked, draws, checks, found):
@@ -185,22 +213,38 @@ def numbers(found):
 
 
 def decide(n):
-    """The plan's three answers, and what stands beside each."""
-    saved = n["saved_ms"]["room"]
+    """The plan's three answers, and what stands beside each. An answer that the host's own speed may have made is none."""
+    saved, now = n["saved_ms"]["room"], [n["ms_a_step"][f"now/F-{i}"] for i in (1, 2)]
     says = STOP if min(saved) < STOP_MS else GO if min(saved) >= GO_MS and n["copies_ms"] <= COPIES_MS else SOME
+    if says == STOP and min(now) < QUICKEST:
+        says = QUICK
+    elif says != STOP and max(now) > SLOWEST:
+        says = SLOW
     return f"{says}. ALSO {REDO}" if n["card_ms_a_position_when_long"]["all"] > PACE else says
 
 
 def unlike_kbr(box, n):
-    """Why the time saved here is not taken off lane KBR's step, on which the budget of 1.45 s rests; empty when it may be. It changes none of the three answers: they come from
-    pairs on one host."""
+    """Why the time saved here is not taken off lane KBR's step, on which the budget of 1.45 s rests; empty when it may be."""
     out, cpu = [], (box or {}).get("cpu") or "unknown"
     if not re.match(KBR_CPU, cpu):
         out.append(f"the processor is of another generation: {cpu}")
     now = [n["ms_a_step"][f"now/F-{i}"] for i in (1, 2)]
-    if not all(min(KBR_MS) - NEAR_MS <= x <= max(KBR_MS) + NEAR_MS for x in now):
+    if not all(QUICKEST <= x <= SLOWEST for x in now):
         out.append(f"\"now\" took {now[0]:.0f} and {now[1]:.0f} ms, and lane KBR's step {KBR_MS[0]:.0f} and {KBR_MS[1]:.0f}")
     return out
+
+
+def unchecked(checks):
+    """The verdict of a run whose gradient checks did not all pass; None when they did. D is one reference for all settings, and it is asked first."""
+    each = {"D": checks["now"].get("D"), **{f"F in {s}": checks[s].get("F") for s in SETTINGS}}
+    each = {name: x or {"verdict": "NOT RUN"} for name, x in each.items()}
+    if each["D"]["verdict"] == "DIFFER":
+        return NO_REFERENCE
+    for what, says in CHECKS.items():
+        bad = [f"{name} ({x['why'][0]})" if x.get("why") else name for name, x in each.items() if x["verdict"] == what]
+        if bad:
+            return f"{says}: {'; '.join(bad)}"
+    return None
 
 
 def verdict(found, checks, box, plan, firsts=None, draws=ORDER):
@@ -211,6 +255,9 @@ def verdict(found, checks, box, plan, firsts=None, draws=ORDER):
         if why:
             lost[t] = why
     whole = [*kbr.wrong_box(box, plan), *kbr.apart([r for t, r in found.items() if t not in lost])]
+    unknown = [t for t in ORDER if (t in found or t in firsts) and t not in draws]
+    if unknown:
+        whole.append(f"receipts of {', '.join(unknown)}, whose start nobody wrote down")
     once = [t for i, t in enumerate(draws) if i == 0 or t != draws[i - 1]]
     if tuple(once) != ORDER[:len(once)] or {t for t in ORDER if list(draws).count(t) > 1} != set(firsts) or len(firsts) > 1:
         whole.append(f"the draws started as {' '.join(draws)}, with first tries kept of {', '.join(firsts) or 'none'}")
@@ -219,8 +266,14 @@ def verdict(found, checks, box, plan, firsts=None, draws=ORDER):
            "gradients": checks, "host": {k: (box or {}).get(k) for k in ("card", "driver", "cpu", "physical_cores", "memory_gib", "single_thread_mops", "python")}}
     if whole:
         return {**doc, "verdict": "VOID: " + "; ".join(whole)}
-    if any((checks[s].get("F") or {}).get("verdict") == "DIFFER" for s in SETTINGS):
-        return {**doc, "verdict": "STOP: WITH OTHER LAYERS KEPT THE GRADIENTS ARE OTHERS"}
+    if unchecked(checks):
+        return {**doc, "verdict": unchecked(checks)}
+    full = out_of_memory(found, checks)
+    doc["out_of_memory"] = {t: {"where": where, "and it is not known why": why} for t, (where, why) in full.items()}
+    small = [f"{t} {where}" for t, (where, why) in full.items() if not why]
+    if small:
+        return {**doc, "verdict": f"{NO_ROOM}: {'; '.join(small)}"}
+    lost.update({t: [f"{where}, and it is not known why: {'; '.join(why)}"] for t, (where, why) in full.items()})
     if lost:
         return {**doc, "verdict": f"INCOMPLETE: {'; '.join(f'{t}: {w[0]}' for t, w in lost.items())}"}
     n = numbers(found)
