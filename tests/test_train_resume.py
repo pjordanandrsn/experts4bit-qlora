@@ -362,6 +362,25 @@ def test_another_torch_is_said_not_refused(monkeypatch, tmp_path):
     assert any("written with torch 2.0.0" in x for x in got.lines)
 
 
+@pytest.mark.parametrize("layer_major, then, now, said", [
+    (True, 16, 24, True), (True, 24, 16, True), (True, 24, 24, False), (False, 16, 24, False), (True, None, 24, False), (True, 24, None, False),
+    (True, "absent", 24, False)])                                        # a snapshot of an older version
+def test_a_card_with_another_limit_for_whole_logits_is_said_not_refused(monkeypatch, tmp_path, layer_major, then, now, said):
+    limit = {None: None, 16: 16 * 2**30 // 5, 24: 24 * 2**30 // 5}
+    path, lines, model = tmp_path / "resume.pt", [], _Model()
+    opt = torch.optim.AdamW([model.lora_A])
+    sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: 1.0)
+    monkeypatch.setattr(resume, "update_logits_limit", lambda m: limit.get(then))
+    assert resume.save(str(path), model, opt, sched, {"setting LAYER_MAJOR": layer_major}, {"step": 7, "best": float("inf")}, [])
+    doc = resume.read(str(path))
+    if then == "absent":
+        del doc["written_with"]["update_logits_limit"]
+    monkeypatch.setattr(resume, "update_logits_limit", lambda m: limit[now])
+    assert resume.restore(doc, model, opt, sched, str(tmp_path), lines.append)["step"] == 7
+    told = [x for x in lines if "whole logits" in x]
+    assert len(told) == said and (not said or (f"{limit[now] / 2**30:.2f} GiB of whole logits on this card" in told[0] and f"{limit[then] / 2**30:.2f} on" in told[0]))
+
+
 def test_the_best_adapter_comes_from_the_snapshot_not_from_steps_that_are_run_again(monkeypatch, tmp_path):
     path = _interrupted(monkeypatch, tmp_path)
     best = path.with_name("adapter_best.pt")

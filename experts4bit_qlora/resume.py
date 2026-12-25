@@ -22,6 +22,8 @@ import os
 
 import torch
 
+from .engines.chunked_lm_loss import update_logits_limit
+
 SCHEMA = "e4b-train-resume/1"
 # Environment variables outside the trainer's own settings that change what a run computes, with their defaults.
 MATH_ENV = {"SEED": "0", "E4B_LORA_INIT": "normal", "E4B_REFERENCE_EXPERT_ORDER": "ascending", "E4B_CHUNKED_LM_LOSS": "auto",
@@ -101,7 +103,8 @@ def save(path, model, opt, sched, ident, progress, best_files, log=print):
         "weights": {n: p.detach().cpu() for n, p in trained(model, opt)},
         "optimizer": opt.state_dict(), "schedule": sched.state_dict(),
         "rng": {"cpu": torch.get_rng_state(), "cuda": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else []},
-        "written_with": {"torch": str(torch.__version__), "env": other_env()},      # recorded, not compared
+        "written_with": {"torch": str(torch.__version__), "env": other_env(),       # recorded, not compared
+                         "update_logits_limit": update_logits_limit(model)},
     }
     tmp = f"{path}.tmp"
     try:
@@ -187,4 +190,8 @@ def restore(doc, model, opt, sched, out, log=print):
     then, now = doc["written_with"]["env"], other_env()
     for k in sorted(k for k in {*then, *now} if then.get(k) != now.get(k)):
         log(f"[resume] {k} is set differently than in the first run; that is not compared")
+    then, now = doc["written_with"].get("update_logits_limit"), update_logits_limit(model)        # absent from older snapshots
+    if doc["identity"].get("setting LAYER_MAJOR") and then and now and then != now:
+        log(f"[resume] E4B_CHUNKED_LM_LOSS=auto allows an update {now / 2**30:.2f} GiB of whole logits on this card, {then / 2**30:.2f} on the "
+            "first run's: an update between the two takes the other loss here, which rounds differently; that is not compared")
     return doc["progress"]

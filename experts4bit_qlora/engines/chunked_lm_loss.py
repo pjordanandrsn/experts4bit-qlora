@@ -63,13 +63,23 @@ set, the refusal warns. TC1 amendment 44 made ``auto`` the default (with amendme
 field recipe, where a micro-batch's logits are 0.3-0.6 GiB, chunking is a cost: 1.049 of the shipped arm's step on a host-bound
 RTX 5090 (TC1 amendment 41). On packed 4,096-token rows (2.32 GiB a row at Qwen3's vocabulary) it is what lets e4b train at all
 (amendments 39 and 40). The gate separates the two by size alone.
+
+One backward for several micro-batches (``layer_major_step``) keeps every one's fp32 log-probabilities until it runs, so four forwards that
+each stay under the gate held 3.66 GiB on a 12 GB card, and the run ended out of memory (lane CC12). There ``auto`` also adds them up
+before the first forward: where the sum would pass a fifth of the card (:data:`UPDATE_LOGITS_CARD_SHARE`), every micro-batch of that
+update is chunked. The rule (:func:`auto_chunks_update`) reads the micro-batches' sizes and the size of the card, never its free memory, so
+two equal runs on one kind of card choose alike. On a card of another size the same recipe may choose otherwise, and the two runs then differ
+as described above: the loss in its last digits, bf16 gradients by up to about 5e-3 (relative), so they drift apart like any two runs whose
+rounding differs. A run whose digits must not depend on this choice sets ``0`` or ``1`` by hand from its start.
 ``enable_fast_train`` applies it and ``disable_fast_train`` unwinds it, like the other training-path switches; the CLI trainer
 (``python -m experts4bit_qlora.train``) applies it itself; :func:`enable_chunked_lm_loss` is the direct call.
 """
 from __future__ import annotations
 
+import contextlib
 import functools
 import inspect
+import math
 import os
 import warnings
 
@@ -83,6 +93,8 @@ __all__ = [
     "DEFAULT_CHUNK",
     "SUPPORTED",
     "EVAL_MIN_LOGITS_BYTES",
+    "UPDATE_LOGITS_CARD_SHARE",
+    "auto_chunks_update",
     "chunked_causal_lm_loss",
     "chunked_eval_loss_requested",
     "chunked_lm_loss_from_logits",
@@ -92,6 +104,7 @@ __all__ = [
     "chunked_lm_loss_requested",
     "disable_chunked_lm_loss",
     "enable_chunked_lm_loss",
+    "update_logits_limit",
 ]
 
 #: Tokens per chunk when ``E4B_CHUNKED_LM_LOSS=1``. On an RTX A2000 at Qwen3's vocabulary (151,936) and hidden 2048 the loss's
@@ -105,6 +118,13 @@ DEFAULT_CHUNK = 512
 #: stays under it at 4,096 tokens (0.49 GiB): its logits are not the problem there.
 AUTO_MIN_LOGITS_BYTES = 1 << 30
 
+#: ``auto`` where one backward holds several micro-batches' logits: together they may take one part in this many of the card, whose size
+#: is rounded up to whole GiB (the size it is sold by). At a fifth, Qwen3-30B-A3B's largest update left whole on a 12 GB card is
+#: estimated at 10.9 GB, against 11.8 at a quarter; on 24 GB the limit is 4.8 GiB, which four micro-batches under
+#: :data:`AUTO_MIN_LOGITS_BYTES` cannot reach. Worked out from lane CC12's plan, not measured: how much time chunking short rows costs
+#: on a small card may move it.
+UPDATE_LOGITS_CARD_SHARE = 5
+
 #: ``E4B_CHUNKED_EVAL_LOSS``'s gate: a no-grad forward with labels computes its loss from the logits in chunks when its stock
 #: fp32 logits would take at least this many bytes (the training gate's value: TC1's field-recipe evaluation rows stay stock).
 EVAL_MIN_LOGITS_BYTES = AUTO_MIN_LOGITS_BYTES
@@ -113,9 +133,10 @@ EVAL_MIN_LOGITS_BYTES = AUTO_MIN_LOGITS_BYTES
 #: ran stock under ``auto``'s size gate (``small_calls``), run-time refusals, and enable-time refusals by class name -> reason, so a
 #: training census can say the switch served the step. With the eval switch on (the default): no-grad forwards with labels whose loss
 #: was computed from the logits in chunks (``eval_chunked_calls``) / that ran stock (``eval_stock_calls``: under the gate,
-#: ``logits_to_keep``, a tuple return).
+#: ``logits_to_keep``, a tuple return). ``updates_chunked`` / ``updates_whole``: layer-major steps under ``auto`` whose micro-batches were all
+#: chunked for their sum / left to the gate on each one's own size.
 CHUNKED_LM_LOSS_STATS = {"patched": 0, "chunked_calls": 0, "stock_calls": 0, "small_calls": 0, "runtime_refusals": 0,
-                         "refused": {}, "eval_chunked_calls": 0, "eval_stock_calls": 0}
+                         "refused": {}, "eval_chunked_calls": 0, "eval_stock_calls": 0, "updates_chunked": 0, "updates_whole": 0}
 
 _ENV = "E4B_CHUNKED_LM_LOSS"
 _EVAL_ENV = "E4B_CHUNKED_EVAL_LOSS"
@@ -202,6 +223,79 @@ def chunked_lm_loss_min_bytes():
     """``auto``'s size gate (:data:`AUTO_MIN_LOGITS_BYTES`) when ``E4B_CHUNKED_LM_LOSS`` is ``auto`` or unset (the default), else
     ``None`` (every training forward chunks)."""
     return AUTO_MIN_LOGITS_BYTES if os.environ.get(_ENV, "").strip().lower() in ("", "auto") else None
+
+
+def _update_limit(card_bytes, min_bytes):
+    """``(bytes, GiB)``: the whole logits one backward may hold under ``auto``, and the card's size in whole GiB. Never below ``min_bytes``, so
+    one micro-batch alone is decided by its own size, as in the stock loop."""
+    card = math.ceil(card_bytes / 2**30)
+    return max(min_bytes, (card << 30) // UPDATE_LOGITS_CARD_SHARE), card
+
+
+def _update_held(tokens, vocab, min_bytes):
+    """The fp32 logits, in bytes, of the micro-batches that stay under ``min_bytes`` each; a larger one is chunked for its own size and holds none."""
+    return sum(t for t in tokens if t * vocab * 4 < min_bytes) * vocab * 4
+
+
+def auto_chunks_update(tokens, vocab, card_bytes, min_bytes=AUTO_MIN_LOGITS_BYTES) -> bool:
+    """Whether ``auto`` chunks every micro-batch of one ``layer_major_step``. ``tokens``: each micro-batch's positions, padding included;
+    ``card_bytes``: the card's ``total_memory``. Arithmetic alone, no model and no card, so an estimate can ask what the step will do."""
+    return _update_held(tokens, vocab, min_bytes) > _update_limit(card_bytes, min_bytes)[0]
+
+
+def _update_line(tokens, vocab, card_bytes, min_bytes) -> str:
+    """:func:`auto_chunks_update`'s answer and its reason, in one line."""
+    over, (limit, card) = auto_chunks_update(tokens, vocab, card_bytes, min_bytes), _update_limit(card_bytes, min_bytes)
+    own = sum(t * vocab * 4 >= min_bytes for t in tokens)
+    return (f"{_ENV}=auto: this update takes {'its losses in chunks' if over else 'whole logits'}, since its one backward "
+            f"{'would hold' if over else 'holds'} {_update_held(tokens, vocab, min_bytes) / 2**30:.2f} GiB of fp32 logits, "
+            f"{'over' if over else 'within'} the limit of {limit / 2**30:.2f} GiB on a {card} GiB card"
+            + (f"; {own} of {len(tokens)} micro-batches in chunks for their own size" if own and not over else ""))
+
+
+def _card_bytes(device):
+    """The size of the card ``device`` names, or ``None`` when it is not a CUDA device."""
+    return torch.cuda.get_device_properties(device).total_memory if device.type == "cuda" else None
+
+
+def _auto_on_a_card(model):
+    """``(state, gate, the card's bytes)`` where ``auto`` decides for ``model``'s updates; ``None`` under an explicit setting, with the stock
+    loss, or without a card."""
+    st = _target(model).__dict__.get("_e4b_chunked_lm_loss")
+    if st is None or st.refused is not None or st.min_bytes is None:
+        return None
+    card = _card_bytes(st.head.weight.device)
+    return None if card is None else (st, st.min_bytes, card)
+
+
+def update_logits_limit(model):
+    """The bytes of whole logits one update of ``model`` may hold on its card before ``auto`` chunks it, or ``None`` where ``auto`` does not
+    decide. A snapshot records it: with another limit a resumed run may choose the other loss."""
+    auto = _auto_on_a_card(model)
+    return None if auto is None else _update_limit(auto[2], auto[1])[0]
+
+
+@contextlib.contextmanager
+def update_loss(model, batches):
+    """The loss of ``batches``, whose graphs one backward holds together (``layer_major_step``): inside, ``auto`` chunks every one of them when
+    :func:`auto_chunks_update` says so. An explicit setting, the stock loss and a model without a card are left as they are. Every forward of
+    the step belongs inside, its first-step guard's too: pieces add up in another order than whole logits, and the guard compares bits."""
+    auto = _auto_on_a_card(model)
+    if auto is None:
+        yield
+        return
+    st, gate, card = auto
+    tokens = [b["labels"].numel() for b in batches]
+    over = auto_chunks_update(tokens, st.vocab, card, gate)
+    CHUNKED_LM_LOSS_STATS["updates_chunked" if over else "updates_whole"] += 1
+    if st.verbose and over not in st.said:                 # the first update of each kind
+        st.said.add(over)
+        print(f"[e4b.chunked_lm_loss] {_update_line(tokens, st.vocab, card, gate)}")
+    st.min_bytes = None if over else gate
+    try:
+        yield
+    finally:
+        st.min_bytes = gate
 
 
 def chunked_lm_loss_by_default():
@@ -361,6 +455,7 @@ class _ChunkedState:
         self.labels_pos, self.ltk_pos = labels_pos, ltk_pos
         self.min_bytes, self.vocab = min_bytes, int(head.out_features)
         self.capture = self.probe = self.refused = None
+        self.verbose, self.said = False, set()             # whether update_loss prints its choice, and which it has printed
 
 
 def _arg(args, kwargs, pos, name, default=None):
@@ -479,7 +574,7 @@ def enable_chunked_lm_loss(model, chunk=None, verbose: bool = False, min_logits_
     target = _target(model)
     st = target.__dict__.get("_e4b_chunked_lm_loss")
     if st is not None:
-        st.chunk, st.min_bytes, st.eval_loss = chunk, min_logits_bytes, eval_loss
+        st.chunk, st.min_bytes, st.eval_loss, st.verbose = chunk, min_logits_bytes, eval_loss, st.verbose or verbose
         return 0
     why = chunked_lm_loss_refusal(target)
     if why is not None:
@@ -497,6 +592,7 @@ def enable_chunked_lm_loss(model, chunk=None, verbose: bool = False, min_logits_
     names = [p.name for p in params]
     st = _ChunkedState(target.lm_head, transform, aux_attr, chunk, names.index("labels"),
                        names.index("logits_to_keep") if "logits_to_keep" in names else None, min_logits_bytes, eval_loss)
+    st.verbose = verbose
     head = st.head
     head_forward = type(head).forward
 
