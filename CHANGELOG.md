@@ -4,6 +4,836 @@
 
 Changes merged since the last release are one file each in [`changelog.d/`](changelog.d/); the release moves them into its section here. To add an entry, add `changelog.d/<pr-or-slug>.md`; never edit this section by hand.
 
+## 0.61.0 — 2026-12-25 — continue an interrupted training run, and silent errors fixed
+
+**0.61.0** needs grouped-nf4-gemm 0.43.0+. The kernels' own refusal of second gradients needs 0.54.0.
+
+**Retrain these adapters:** `QLoRASetup.keep_moe_layers > 0` (default 0), 0.49.0–0.60.0 did not train the kept
+layers' attention adapters and gave earlier layers wrong gradients, also training only experts. `E4B_CKPT_OFFLOAD=0` runs were right.
+
+**Fixed silent errors, newer transformers:** from 5.24, cached generation with fused attention could be wrong; from 5.25, the
+fused rotary was skipped.
+
+**Train**
+
+- **Continue a run:** `SAVE_EVERY=N`, then `RESUME_FROM=OUT/resume.pt`. Bit-identical on one RTX 5090
+  (OLMoE-1B-7B, 24 steps, one seed). Not with `TRAIN_ARENA`.
+- **Keep layers by length** (Qwen3-MoE, off by default): `QLoRASetup(keep_layers_under_gb=N)` keeps as many whole layers as each micro-batch
+  leaves room for. N counts what PyTorch allocates, so stay well below the card's size. With bf16 expert adapters it also turns on
+  `NF4_QLORA_COMPACT_DELTA=1` for the whole process; set it to `0` first and only the kept layers use it. What it saves is in the table below.
+- **8-bit AdamW:** `build_optimizer(prepared, "adamw_8bit", lr=...)` waits for the card once a step, not after every tensor. bitsandbytes' own class
+  is unchanged.
+- **Half the experts:** a [published cut](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/docs/HALF-SIZE-MOE.md) of Qwen3.6-35B-A3B trains in 17.3 GB, not 27.3. On SQL over five
+  seeds the cut averaged 0.6 points above the whole model, within the 4.5-point margin. The test did not establish superiority. One recipe, measured
+  before 0.61.0.
+
+**What `keep_layers_under_gb` gives, measured.** A training step of Qwen3-30B-A3B in NF4 (r 16, four micro-batches of two rows) on RTX 5090s with 32 GB:
+
+| Machine | `keep_layers_under_gb=24.0` | defaults |
+|---|---|---|
+| slower processor (one core: 18.3 million loop steps a second) | 1,761 and 1,822 ms | 2,247 and 2,219 ms |
+| faster processor (30.5 to 32.7) | 1,153 and 1,142 ms | 1,420 and 1,420 ms |
+
+Medians of steps 11 to 60, two draws each, with this release's package code, torch 2.14.1 and Triton 3.7.1, which was installed separately. The requirement
+was under 1,925 ms in every draw with kept layers, and it was met on both machines. The first plan asked for two machines with the slower class of processor; by that
+plan alone it is not established. Allowing a faster one was registered after the first machine had finished and before the second was rented. On the one step
+that was checked, all 576 gradient tensors were the same, byte for byte. **Not for a 24 GB card:** PyTorch allocated 23.8 GB and reserved 25.3 GB, and the
+whole card is estimated at 26.0 GB
+([results](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/kbs/RESULTS-kbs.md), `e4b.train.keep-by-length.release.qwen3.5090.2026-12-25`).
+
+**Serve**
+
+- **Experts partly in host memory:** `enable_dram_staging(model, "serial")` gave the first token 2.0x sooner, `"early"` another 1.22x.
+  One RTX 5090 host, Qwen3-30B-A3B, 32 of 128 experts there, 2,048 tokens, one request; no claim row.
+
+**Corrected**
+
+- `moe_group=4` at 1.51x on Mixtral-8x7B withdrawn: void run.
+- 1.95x against Unsloth 2026.9.14 used our loop. Each in its own loop and precision, Unsloth is faster (2026-12-24, torch 2.14.1,
+  one RTX 5090 host): e4b (`6923073f`) took 2.84x the GPU kernel time, 1.22x the wall time of Unsloth 2026.12.16 (`551bc0af`) (Qwen3-30B-A3B,
+  TC1's field recipe).
+
+**What an older script will notice** (changed defaults in bold)
+
+| If your script | 0.60.0 | 0.61.0 |
+|---|---|---|
+| trains attention only (`TRAIN_EXPERTS=0`, NF4) | the adapter file also held unused expert tensors | it holds attention tensors only, and the same seed draws other starting values |
+| runs out of memory in training | started the data again from the first row | goes on from the failed step's first row |
+| trains the router (`TRAIN_ROUTER=1`) | did not save it | writes `adapter_<tag>.extra.pt` beside the adapter; `infer` needs both files, the server refuses them |
+| loads an arena baked with `limit_experts` | failed at the first missing expert | refused when it is loaded |
+| loads weights whose config names another number of experts, such as a cut model's config beside the whole model's weights | could load without an error and send tokens to the wrong experts | refused, with both numbers |
+| loads an adapter that was trained on another number of experts per layer | attention adapters loaded without a word | refused; a file from an older release has no record of the number and loads with a log line |
+| **plans with `estimate_qlora_footprint`** | priced only the length given, and a layer of `keep_moe_layers` at about half its size: gigabytes too low for some runs | says more in many cases: it prices the most expensive length up to the one given (`fixed_length=True`: that length alone), kept layers in full, and what `adamw` holds during its step |
+| runs out of memory in CUDA itself, not in PyTorch (`experts4bit_qlora.train`) | ended the run | halves `TOKEN_BUDGET` and tries the step again; this has not come up on a card yet. New and off unless set: `E4B_DRIVER_MARGIN_MIB=256` keeps that much of the card away from PyTorch |
+| packs examples into one row for `layer_major_step` (`position_ids`) | refused them in the first step, ignored the positions in later ones | uses them in every step; a key it does not know is refused |
+| merges with `merged_arena.write` | silent | raises a `RuntimeWarning` when under half of the training is left; the arena is written as before |
+| **trains offloaded experts on the fused path** (`FAST_TRAIN=1`, `enable_fast_train(dgrad=True)`), not layer-major | copied a layer's experts whole | copies only the routed ones from pinned memory, and the log says which; `E4B_TRAIN_EXACT_ROWS=0` copies whole layers |
+| **trains with `layer_major_step` on a small card** | kept each micro-batch's logits whole up to 1 GiB, all of them until the backward | takes the whole update's loss in chunks where the logits together pass a fifth of the card (2.4 GiB on 12 GB), so the last digits can differ between cards of different size; `E4B_CHUNKED_LM_LOSS=0` never chunks, `1` always. On 12 GB, set `1` for rows of up to 1,024 tokens (below) |
+| sets `E4B_DOWN_SKIP=1` | with grouped-nf4-gemm 0.53.0 or later: the full recompute, right results, no memory saved | skips there too; checked on a card for one module |
+| calls `fuse_qkv` or `fuse_t1_glue_r2`, then `generate()` with a cache; or reads the samples that `experts4bit_qlora.train` prints before and after training Qwen3-MoE with `TRAIN_ATTN_4BIT=1` and `FAST_TRAIN=1` (`LAYER_MAJOR=1` sets it unless you set `0`) | with transformers 5.24 or later: the text could be wrong, no warning; training, losses and the saved adapter were right | right text; a cache under a name it does not know is refused |
+| uses `Fp8KVCache` or `TieredPagedKV` | stopped with an error with newer transformers (seen on 5.27.1) | works again; continuous batching with either raises |
+| uses `NF4KVCache` | the same error | works with `quantize_keys=False, quantize_values=False`; its NF4 packing needs a module that neither package ships |
+| calls `QLoRASetup(attn_4bit=True)` on Qwen3-MoE | raised from 0.57.0 | works again |
+| trains with transformers 5.25 or later | skipped the fused rotary without a word: right results, its effect on time was not measured | runs it; `prepare_qlora_training` reports in how many modeling files |
+| asks for second gradients (`create_graph=True`) under `enable_fast_train`, `enable_hybrid_train`, `enable_dense_mlp_lora_fuse` or `E4B_DOWN_SKIP=1` | could get wrong ones, no error | raises an error that names the way that works. For a model under `enable_fast_train`: `disable_fast_train(model)`, eager attention and `use_reentrant=False`. The kernels refuse theirs only from grouped-nf4-gemm 0.54.0 on. First gradients are unchanged |
+| runs with Triton 3.8 or 3.9 | Triton's own launch | our prebound launch, which skips binding the arguments at each call after the first of its kind. In the tests the numerical outputs were exactly equal; no time was measured. `E4B_TRITON_PREBIND=0` goes back |
+| runs with a Triton that the prebound launch does not cover, such as 3.5 | Triton's own launch, no word | the same, with one `RuntimeWarning`; `E4B_TRITON_PREBIND=0` silences it |
+| trains with `enable_hybrid_train` | scaled each expert's LoRA output with its padding | scales only the routed rows: exactly equal results in our CPU tests, not measured on a card; there is no switch |
+
+**With transformers 5.25 to 5.27.1.** With transformers 5.27 on an NVIDIA card, use torch 2.10 or newer: with an older
+torch, transformers' automatic choice of an MoE forward stops with an error. On a card we ran torch 2.14.1, which works, and
+2.8.0, which stops there; so the new checks of `layer_major_step` on `position_ids` are not tested on a card with 2.8.0.
+
+From 5.25.0 on, no decode graphs are captured for models with linear attention (Qwen3.5, Qwen3.6, Qwen3-Next), and the
+server decodes them without graphs, to the same tokens in our test. With torch 2.8.0 the failed capture also leaves the process
+unable to draw random numbers on the card. None of this is new in this release.
+
+**On 12 GB cards.** With `E4B_CHUNKED_LM_LOSS=1` and `E4B_DRIVER_MARGIN_MIB=256`, and nothing else on the card, not even
+a screen, an RTX 3060 and an RTX 5070 with 12 GB each ran 19 chosen steps of 190 of Qwen3-30B-A3B on tool-calling rows
+of up to 1,024 tokens, at a peak of 9.06 GB allocated; the upper bound worked out for them is 10.82 GB. Whether the RTX
+3060 kept its margin was not read. With the plain
+command on Alpaca rows, without those settings, the first 34 steps and the largest micro-batches peaked at 9.87 GB, with
+an upper bound of 11.61. No full run was made, and by our 0.8 GB allowance neither card has room for a screen as well
+([results](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/cc12/RESULTS-cc12.md)).
+
+### Second gradients: an error instead of a wrong number
+
+`backward(create_graph=True)` and `torch.autograd.grad(..., create_graph=True)` gave wrong second gradients without an error through five
+hand-written backwards (#2392): hybrid training's frozen projection, the fused RMSNorm, the fused rotary embedding, the fused dense MLP
+adapters and the skipped down projection. The reentrant checkpoint, the default under `enable_fast_train`, did the same; there it is
+PyTorch's own behaviour. Each now raises an error that names the way that works. The checkpoint always refuses `create_graph=True`; the
+five refuse where a part may be missing, which can include a right case when gradients of only some inputs were asked for.
+
+For a model under `enable_fast_train` that way is `disable_fast_train(model)`, with eager attention and, if layers are checkpointed,
+`use_reentrant=False`. Switching off one part is not enough. First gradients and ordinary training are unchanged.
+
+Not covered: second gradients through the kernels' compact adapter form. Layers kept by length (`keep_layers_under_gb`) always use it, and
+with bf16 expert adapters that setting turns it on for the whole process, a second model included. Without both fixes named in
+grouped-nf4-gemm #640 the form can give wrong ones without an error.
+
+### Prebound Triton launches cover Triton 3.8 and 3.9
+
+- `E4B_TRITON_PREBIND` (on by default) had no effect under Triton 3.8 and 3.9: Triton's own launch ran, with the same results. Both are now
+  covered. 3.8 launches as 3.7 does; 3.9 adds one compile setting to every launch, and the shortcut's key carries it.
+- On one RTX 5090 all 43 tests of the shortcut pass under Triton 3.8.0 (torch 2.14.1) and 3.9.0 (torch 2.15.0); twelve compare outputs and
+  gradients with Triton's own launch for exact numerical equality (`bench/gpu-contract/receipts/e4b-triton-5090-1`). No whole training step
+  ran, and no time was measured.
+- Under a Triton release that is not covered, one warning now says so. That includes Triton 3.5, which comes with torch 2.9. A release that moved
+  the parts the shortcut needs, or names no version, keeps Triton's launch as well.
+
+### Kept layers send fewer saved tensors through Python
+
+A decoder layer kept by `keep_layers_under_gb` makes some of its saved tensors again in the backward. Until now every tensor the layer saved went through a Python hook in both directions for that. Now only the ones that are made again do (7 of 24 on Qwen3-MoE with fused q/k/v and copied keys and values), and the gate's activation is computed once in the backward instead of twice. The old way is still used where more than one operation holds such a tensor, as in the per-expert loop for very large blocks, under your own saved-tensor hooks, and with a PyTorch that lacks the private names this needs. On a CPU, loss and gradients are byte-equal and a layer holds no more than before. Its own share of a step's time was not measured.
+
+Fixed: after a keyboard interrupt in the middle of a forward, a run that went on kept the same layers for every later micro-batch, whatever its length, and could go over the limit. Now the next forward chooses anew.
+
+### Keep by length: the texts name what was measured, and the setting that ran beside it
+
+- The module's description and the estimate's line said "not measured on a card". They now name one reading: Qwen3-30B-A3B on an RTX 5090, a limit of 24.0 GB and a peak of 23.79 GB allocated.
+- **Correction to `bench/kbl/RESULTS-kbl.md`:** the measured arm also had `NF4_QLORA_COMPACT_DELTA=1` for the whole run, which the plan says and the page did not. In that version `keep_layers_under_gb` turned the form on in the kept layers only; now, with bf16 expert adapters, it does so for the whole run. No number changes.
+
+### `keep_layers_under_gb` turns on the kernel's compact adapter form for the whole run, with bf16 expert adapters
+
+With `keep_layers_under_gb` and bf16 expert adapters, `NF4_QLORA_COMPACT_DELTA=1` is now on in the recomputed layers too, not only in the kept ones. That is how the setting was measured. With fp32 expert adapters the recomputed layers stay as they are: there the kernel rounds the padded block to a few sizes, and the compact form does not. The dtype is read when the setting is applied; after a change of dtype, apply it again.
+
+- The form saves the processor work and gives the card more. With bf16 adapters and no kept layers a step read 0.4 to 1.3 % faster with it (`bench/kml`). An older version read 1.3 % slower with it on a fast processor, and 3 to 5 % faster on two slower ones.
+- With bf16 expert adapters, the loss and every gradient of the checked step were the same with and without the form (`bench/kml`). That says nothing of whole runs, which vary even with equal settings. With fp32 ones, gradients can differ slightly from the default on some processors; kept layers use the form there too.
+- `NF4_QLORA_COMPACT_DELTA=0`, set before, leaves it off in the recomputed layers. A value that you set before the setting is applied stays.
+- Taking the setting out, or dropping the model, clears the variable again. It belongs to the process: while it is on, a second model without the setting uses the form too, and a `1` that you set meanwhile goes with the model.
+- The memory estimate and the number of layers it keeps are the same as before.
+
+### KBS read (#2391): the release's code under 1,925 ms a step on two more RTX 5090 machines
+
+- With `keep_layers_under_gb=24.0` the release's code read 1,761 and 1,822 ms a step on a machine of the registered class, and 1,153 and 1,142 ms on one with a faster processor. Allocated: 23.79 GB. The gradients of step 43, the one that was checked, are the same bytes as without the setting.
+- The second machine is there by amendment 2, written after the first box had run. By the registered plan alone, which asks for two machines of the class, the requirement is not established.
+- **No setting for a 24 GB card:** 25.3 GB were reserved. The page is `bench/kbs/RESULTS-kbs.md`.
+
+### KBS registered (#2391): the release's code against the 1,925 ms requirement, on two other machines
+
+`bench/kbs/KBS-PREREG.md`: lane KBR's kit with the release's two commits as its pins, on two more cards and hosts of the same class. Both have to meet it, and one miss holds the release. `kbs_beside.py` prints each box beside the first machine's; no mean over boxes is held against a bar. Amendment 1 adds machines, by a rule written before their names, for a side that has not started. Amendment 2 lets the second side take a machine with a faster processor, written before that side began and before anyone who decides knew a time of the first; a result there is said of one machine of the class and one faster one.
+
+### A step under 1,925 ms with less than 24 GB allocated, on one RTX 5090
+
+- **A reading of two commits from before the release, not of 0.61.0:** experts4bit-qlora `3ba15753` with grouped-nf4-gemm `7615b745`, two draws an arm. No speed is claimed for the release.
+- Qwen3-30B-A3B with `keep_layers_under_gb=24.0`, and the overrides `NF4_QLORA_COMPACT_DELTA`, `NF4_QLORA_ONE_WRITE` and `GNF4_ONE_UPLOAD` absent, read 1,740 and 1,789 ms a step against the defaults' 2,233 and 2,206, with 23.79 GB allocated and the same gradients, byte for byte, on the one step that was checked (step 43). The registered requirement is met on this configuration ([#2391](https://github.com/pjordanandrsn/experts4bit-qlora/issues/2391)).
+- One machine with a slow processor, torch 2.14.1+cu130 with Triton 3.7.1, which was installed separately, outside the range that torch declares. The kernels are those of grouped-nf4-gemm#639. No part's own share was read.
+- **No setting for a 24 GB card:** 25.3 GB were reserved and the whole card is estimated at 26.0 GB. The page is `bench/kbr/RESULTS-kbr.md`.
+
+### Layers kept by length: 16 to 18 % less time a step, and the goal missed
+
+- On Qwen3-30B-A3B and one RTX 5090, `keep_layers_under_gb` at 24.0 GB read 0.820 to 0.835 of the defaults' step, with 23.79 GB allocated and the same gradients, byte for byte, on the one step that was checked. That arm also had `NF4_QLORA_COMPACT_DELTA=1` for the whole run, set by hand; the setting now turns it on itself.
+- The goal of 1.975 s a step in both draws was missed by a first box, which ran a form of the setting that never was on `main` and is not cited. The second box read 1.9765 and 1.9975 s and
+  did not ask for the goal again ([#2387](https://github.com/pjordanandrsn/experts4bit-qlora/issues/2387)).
+- **No setting for a 24 GB card:** 25.26 GB were reserved. No package change and no default moves. The page is `bench/kbl/RESULTS-kbl.md`.
+- It ran torch 2.14.1+cu130 with Triton 3.7.1, which was installed separately, outside the range that torch declares.
+
+### 8-bit AdamW with one wait for the card a step
+
+`build_optimizer(prepared, "adamw_8bit", lr=...)` builds the optimizer that the memory estimate prices under that name. For `"adamw_8bit"` it is the new `engines.adamw8bit.AdamW8bit`: bitsandbytes' 8-bit AdamW with the same kernel calls in the same order, but one wait for the card a step instead of one after every tensor, and less Python for each. On a CPU, parameters and optimizer state are byte-equal to bitsandbytes' after six steps, for bf16 and fp32 tensors, with missing gradients, and across save and resume in both directions. Tensor subclasses, sparse gradients and other unusual tensors go through bitsandbytes' own call. `optimizer.one_wait = False` gives bitsandbytes' own step back. If you build bitsandbytes' class yourself, nothing changes. Its own share of a step's time was not measured.
+
+### Tests: the training update that ran out of a 12 GB card, at full size
+
+- `tests/test_layer_major_12gb_card_gpu.py` runs one layer-major update with Qwen3-30B-A3B's shapes and made-up weights in the room PyTorch
+  had on a 12 GB card, and checks that the loss goes into chunks by itself. It needs a GPU, and no GPU has run it yet.
+- `bench/gpu-contract`: a pytest that stops before its last test no longer passes, nor does a card that is lost on the way. fastapi is
+  installed for the served tests, the tests use eight threads, and in a release's check a process is ended after 15 minutes.
+
+### Docs: our older Unsloth times on the RTX 5090 and 4090 say which route ran
+
+Our readings of Unsloth 2026.9.14 on the RTX 5090 selected its `grouped_mm` backend, and some of our text read as if a grouped kernel had run. PyTorch 2.12.1 has none for that card and ran a separate multiplication for each expert. Those times describe that version and route only. The 30 claim rows that give such a time now say so, and so do the six pages that quote one. By the same source the RTX 4090 took the same path, so the two rows and the two pages with its time say that as well.
+
+A count beside these times was mislabelled: 384 a step is how often Unsloth's `grouped_mm` backend was entered, not how often `torch._grouped_mm` was called, which was 2,688. Each of the 21 rows now gives the numbers of its own receipt. So do the Qwen3.6 row (320 and 2,240) and the torch 2.8 row (384 loop calls a step, not 96). No time or ratio depends on these counts, and no figure of merit, status or ratio changes. Amendment 85's page now says that e4b's prebound kernel launches were off on its box.
+
+### A benchmark of e4b and Unsloth, each at the head of its main branch, is registered with its kit
+
+Amendment 85 of `bench/tc1/TC1-PREREG.md` asks how the main branches of 24 December 2026 compare in GPU time and wall time per training step on one RTX 5090, with Unsloth in its own trainer, e4b in a plain loop around its fast path, and each side's adapters at its own default precision. Both sides are pinned by commit. One rule judges both and can name either or neither. The package is untouched.
+
+### TC1 amendment 85 read: READ (the main branches of e4b and Unsloth of 24 December 2026, at the field recipe)
+
+On 2026-12-24, on one RTX 5090 (AMD EPYC 7702P 64-Core Processor) and torch 2.14.1+cu130, at TC1's field recipe, the main branches of e4b (`6923073f`)
+and Unsloth (`551bc0af`) of 24 December 2026, with adapters in bf16 on the experts and fp32 on attention (e4b) and in bf16 (Unsloth): e4b took 2.84x
+Unsloth's GPU time a step and 1.22x its wall time. GPU time a step: e4b 1253 ms, Unsloth 441 ms (steps 28 to 30, kernels only). Wall time a step: e4b
+2.457 s, Unsloth 2.008 s (median of steps 11 to 60).
+
+The page is `bench/h2h-2026-10-02/tc1/RESULTS-tc1-pos85.md`. The verdict and every figure recompute from the committed receipts.
+
+### Training on a nearly full card: room for the driver, and its own out-of-memory error is retried
+
+PyTorch keeps freed card memory for itself and does not give it up when CUDA needs some for a stream or an event. On one RTX 5070 with 12 GB a
+run died that way, with an error the trainer did not take for out of memory.
+
+- `python -m experts4bit_qlora.train` now treats CUDA's own out-of-memory error (`torch.AcceleratorError`, PyTorch 2.8 on) like PyTorch's: it
+  halves `TOKEN_BUDGET` and tries the step again. Every other CUDA error still ends the run, and so does running out of memory in the optimizer's
+  step, in an evaluation or while saving. Before either retry the offloaded layers a failed backward left on the card are taken off it.
+- `E4B_DRIVER_MARGIN_MIB=256` keeps 256 MiB of the card away from PyTorch, which first gives back cached memory if it holds too much, and prints
+  the figures. It is off unless set.
+- The stream for copying offloaded experts is made when offloading is set up, not in the middle of the first backward that needs it.
+
+With nothing else on the card, and no room for a screen as well, an RTX 3060 and an RTX 5070 with 12 GB each ran 19 chosen steps of
+Qwen3-30B-A3B with that margin, not a full run ([CC12](bench/cc12/RESULTS-cc12.md)). The margin held on the RTX 5070. On the RTX 3060 it was not read. The
+retry did not come up, and what the margin costs in time is not measured.
+
+### Correction: each step's own number of route decisions on lane RGP's page (#2333)
+
+`bench/rgp/RESULTS-rgp.md` set the changed route decisions of all four steps against step 1's total, 53,568. The steps had 53,568, 32,064, 80,064 and 62,784, and the table now shows them. The counts, the verdicts, the receipts and the reducer are unchanged, and no claim quoted a share.
+
+### `QLoRASetup(attn_4bit=True)` works on Qwen3-MoE again
+
+From 0.57.0 to 0.60.0 the recipe raised "attention projections are quantized differently" for Qwen3-MoE with NF4 attention, with every default in place. It did not raise with `E4B_TRAIN_FUSE_QKV=0`, `train_attention=False` or `expert_kernel="reference"`, because then q/k/v are not fused. Training stores the fused q/k/v statistics expanded and leaves `o_proj` in bitsandbytes' nested form. Both give the same weights, but the adapter's manifest step read two recipes. It now records the attention base as it was built. The manifest format is unchanged.
+
+`train_fused_qkv` in the manifest is now counted on the model it describes. With the fusion off it repeated the count of a model prepared earlier in the same process.
+
+### `estimate_qlora_footprint` can price a layer-major step, and the optimizer's
+
+By default it prices the stock accumulation loop, one micro-batch at a time. `layer_major_step` holds more: lane OFP (#2327) read the default
+price short on five of eight such steps on Qwen3-30B-A3B, by up to 3.90 GB.
+
+**Changes the default price:** torch's `adamw` holds a temporary as large as its parameter group. Where that makes the peak, the estimate has a
+new item, "optimizer step, above the rest". On Qwen3-30B-A3B at rank 16 it adds up to 1.03 GB with bf16 adapters and 2.19 GB with fp32 ones, the
+most at 128 tokens a micro-batch and nothing at 4,096. Higher ranks rise more: rank 64 with fp32 adapters goes from 45.0 to 54.9 GB at 128 tokens,
+experts offloaded. `adamw_8bit` prices are what they were. A caller who splits the adapters into smaller groups passes the largest one's bytes as
+`optimizer_copy_bytes`.
+
+**New arguments for a layer-major step:**
+- `layer_major_microbatches`: how many micro-batches a step, or a list of each one's tokens when they differ. A shorter one can need more than
+  a longer one, so give each length a run will have; the result's `unmodelled` says when that can matter.
+- `moe_group`: the step's own.
+- `card_bytes`: the card's `total_memory`. `E4B_CHUNKED_LM_LOSS=auto` decides by the card's size whether all losses run in chunks; without it
+  they are priced whole, which is the larger. It must be in bytes, at least 1 GiB, and does nothing for the stock loop.
+
+A model `layer_major_step` does not support (Granite, or Gemma-4 with `moe_group` above 1) comes back as a refusal.
+
+**How good it is:**
+- With grouped-nf4-gemm 0.52.0 it is 0.37 to 2.76 GB above the eight measured peaks, the most at `moe_group` 4 and 4,096 tokens. The bounds were
+  revised after that read, so it is no independent check.
+- Mixed lengths, other models and resident experts have **no reading on a card**. Their prices are formulas, checked by counts on a CPU.
+- The optimizer's step was checked against lane TPEAK's 27 readings on three cards: with the card named, at most 0.14 % short.
+
+A price draws no random numbers any more: the adapters whose shapes it reads are built on the meta device.
+
+### Keeping layers on a 32 GB card: 7 to 11 % less time, and no recommendation
+
+- On Qwen3-30B-A3B and one RTX 5090, 16 layers kept whole read 0.889 to 0.894 of today's step for 3.5 GB more, and the MoE half of 24 layers 0.918 to 0.925.
+- **`E4B_MOE_KEEP_LAYERS` at all 48 layers ran out of memory on the longest text**, after 60 steps that fitted. The docs do not recommend it for this card.
+- Every kept arm gave the same gradients as the plain one, byte for byte. No package change, and no default moves. The page is `bench/kml/RESULTS-kml.md`.
+
+### The memory estimate for kept MoE layers was about 2.7 GB too low
+
+`estimate_qlora_footprint` with `keep_moe_layers` counted 71 MB for a layer that holds 129 MB (Qwen3-30B-A3B, 8 rows of 128 tokens). It left out the experts' input, half of the activation's own tensors, the layer's hidden states and the adapters' inner results. With all 48 layers kept it now says 29.34 GB where 29.30 GB was measured, before it said 26.48.
+
+| measured on Qwen3-30B-A3B | layers kept | measured | estimate, now | before |
+|---|---|---|---|---|
+| 1,024 tokens, rank 8, bf16 adapters | 48 | 6.17 GB | 6.28 GB | 3.42 GB |
+| 1,110 tokens, rank 16, bf16 adapters | 32 | 4.51 GB | 4.69 GB | 2.47 GB |
+| 1,110 tokens, rank 16, fp32 adapters | 16 | 2.24 GB | 2.49 GB | 1.24 GB |
+
+- The estimate is for `NF4_QLORA_COMPACT_DELTA=1`. Without it a kept layer holds more, and the item says so.
+- The last two rows also contain what the compact form saves in the working peak, so they check the size and are not exact.
+
+### Adapters trained with kept MoE layers had missing and wrong gradients
+
+**From 0.49.0 to 0.60.0, `QLoRASetup(keep_moe_layers=n)` above 0 trained with missing and wrong gradients. The attention adapters of the kept layers got none, and the attention and expert adapters in every layer below the last kept one got wrong ones. Train such adapters again.** With `train_attention=False` the expert adapters were wrong in the same way.
+
+Not affected: the default (0), runs with `E4B_CKPT_OFFLOAD=0`, and every result published here.
+
+The same happened with `keep_moe_activations` called after `enable_fast_train`, and, from 0.44.0, with `E4B_MOE_KEEP_LAYERS` on a model checkpointed with `use_reentrant=True` (not where NF4 attention was fused, below). `E4B_MOE_KEEP_LAYERS` with `use_reentrant=False` trained correctly. Attention receives its hidden states by keyword, and a reentrant checkpoint follows gradients only through positional inputs. They now go in by position, and a kept layer whose attention still would not train raises an error.
+
+Also fixed in kept layers:
+
+- A KV cache passed to a training step is dropped with a warning, as Hugging Face drops it. The recompute wrote to it twice, and gradients were wrong.
+- With `E4B_MOE_KEEP_LAYERS` and NF4 attention on Qwen3-MoE, versions 0.53.0 to 0.60.0 kept attention's activations too, so memory was higher than stated. Results were not affected.
+- Layers kept before `enable_fast_train` keep three separate q/k/v projections. That was silent and now warns.
+
+`disable_fast_train` now restores every forward it replaced, the fused norms included, and `MOE_KEEP_STATS` is read from the model.
+
+### Keep whole decoder layers, by the length of each micro-batch, under a memory limit
+
+`QLoRASetup(keep_layers_under_gb=...)`, or `keep_layers_under(model, gb, setup)` after `enable_fast_train`, keeps as many of the last decoder layers of a Qwen3-MoE as each micro-batch's padded size leaves room for, and recomputes the rest. Off by default. The limit counts what PyTorch allocates; its cache and CUDA's own memory come on top, so give a number well below the card's size. The number of layers comes from the memory estimate's own formula, not from a reading of the card, so the same rows always keep the same layers. A step's first micro-batch keeps more, because the gradients do not exist until its own backward makes them. `QLoRASetup(output_kept=False)` says that the training loop does not hold the model's output during the backward, which takes its logits out of the estimate and leaves room for more layers. A kept layer saves less than autograd would by itself: eight tensors that one cheap operation can make again are made again in the backward. On a CPU the loss and every gradient are the bytes of the recomputed layers, except under `E4B_DOWN_SKIP=1`, whose recompute rounds the routing weights' gradient another way. On Qwen3-30B-A3B and one RTX 5090, a limit of 24.0 GB, with `NF4_QLORA_COMPACT_DELTA=1` for the whole run, took a step from 2.39 and 2.41 s to 1.98 and 2.00 s with 23.79 GB allocated; the goal of 1.975 s was missed (`bench/kbl/RESULTS-kbl.md`). PyTorch reserved 25.26 GB there, so this is no setting for a 24 GB card.
+
+### HSR read: the half-size Qwen3.6-35B-A3B trains on SQL as well as the whole model, within 4.5 points (PASS, bench only)
+
+Five seeds each, 2,304 items: the cut scored 0.6 points above the whole model (one-sided 95 % bounds: 2.1 above, 0.8 below), and no
+run's gradients broke down, 0 of 5 for both. It trained 1.16 times as many tokens per second and peaked 10 GB lower. One task, one recipe, one
+cut, on a 32 GB card. RCT's STOP_SQL stands. See `bench/hsr/RESULTS-hsr.md`.
+
+### HSR: the half-size Qwen3.6-35B-A3B against the whole one on SQL, five seeds each (bench only)
+
+RAZOR's published 128-expert checkpoint and the original, trained five times each with SAPI's recipe and scored on 2,304
+SQL items no lane has used. Score, stability, speed and memory each have their own bar. SAPI's scorer now adds `median()`
+where SQLite was built without it, and the final score is taken under one SQLite version.
+
+### Adapters: refused on a base with another number of experts
+
+`experts4bit_qlora.infer` and `experts4bit_qlora.serve` refuse an adapter whose base had another number of experts per layer, and name both numbers. Expert and router adapter files are unchanged. A file with attention LoRA alone now records the number as an attribute of the saved dict, `base_experts_per_layer`; its tensor names are unchanged, so older releases read it, without this check. A file without the record loads as before, with a log line that says this cannot be checked, and so does any adapter on a model whose own layers differ. [Training a half-size MoE](docs/HALF-SIZE-MOE.md) describes a published model with half the experts.
+
+### A training speed claim needs a gradient check
+
+`bench/common/grad_gate.py` compares one step of a timed training arm with a reference arm: every installed adapter's gradient must be there and be the same bytes, or lie within a tolerance registered before the run. A reducer that passes its speeds through `speed_reading` reads VOID without a record that passes. `scripts/check_gradient_records.py` refuses a training claim row, measured from 2026-12-25 on, that has neither a passing record nor an entry in `docs/claims-without-gradient-record.json`. No earlier claim or package behaviour changes.
+
+### The fused rotary embedding runs again on new installs
+
+With transformers 5.25.0 or later, training left the rotary embedding on the model's own path without saying so. Results were right; the time it cost was not measured. From that version on transformers requires the `kernels` package, which wraps `apply_rotary_pos_emb` and hides its argument names, and e4b looked for those names. The check that was already there, comparing the function's output byte for byte, now decides alone.
+
+- A model whose rotary embedding computes something else (ERNIE-4.5, gpt-oss) keeps its own, now with a warning.
+- `prepare_qlora_training`'s report gives the number of modeling files and norms that run fused (`fused_rope`, `fused_rmsnorm`). Until now `true` there meant only that it was asked for, also for a model that keeps its own.
+- The warning that a hybrid model's recurrent blocks run transformers' slow reference path was lost the same way and is back.
+- `bench/gpu-contract` can install a chosen transformers version (`GC_TRANSFORMERS`), so a release check can use what a new install gets.
+
+### Fused attention uses the KV cache again with transformers 5.24 and later
+
+transformers 5.24.0 renamed the argument that carries the KV cache from `past_key_values` to `cache`. e4b's fused attention read only the old name and ignored the cache, so text generated step by step was wrong, with no error or warning (#2380).
+
+- **Affected before this release, with transformers 5.24.0 or later:** `generate()` on a model fused with `fuse_qkv` or `fuse_t1_glue_r2`, and the sample answers `python -m experts4bit_qlora.train` prints for Qwen3-MoE with 4-bit attention on the fast path. **Not affected:** the training itself, its validation loss, saved adapters, `infer.py`, `serve.py` and the paged server.
+- Both names are accepted now. Two caches at once, or a cache under any other name, raise an error instead of being ignored.
+- `generate_batch`, transformers' continuous batching, works on fused models with both versions; from 5.24.0 on it stopped with an error.
+- `NF4KVCache`, `Fp8KVCache` and `TieredPagedKV` stopped with an error on any model from the same version on, and take its calls again. `NF4KVCache` does so with both of its quantizers off: its NF4 packing needs a module that neither package ships. Continuous batching brings a cache of its own; these three raise if they are used for it.
+
+Checked on small models on a CPU with transformers 5.18.0 and 5.27.1: step by step against one pass, with the number of tokens every layer holds, and `generate_batch` against the model before the fusion.
+
+### Memory estimates rise: they now cover shorter micro-batches too
+
+A micro-batch a little under 16,384 routed rows (2,048 tokens at 8 experts a token) needs more memory than one just above: below that size the kernel pads every expert to the widest one. The training loss and the evaluation loss have such a limit too, from which they are computed in chunks. `estimate_qlora_footprint` priced only the length it was given, so with a token budget it could be gigabytes too low. **It now prices the most expensive length up to the given one**, on a line of its own that names that length.
+
+| Qwen3.6-35B-A3B, text model alone, rank 2, up to 2,048 tokens, one H100 | measured peak | estimate, now | before |
+|---|---|---|---|
+| whole model ([receipt](../bench/sapi/receipts/sapi-h100-1/train-api.json)) | 27.08 GB | 27.02 GB | 24.38 GB |
+| half its experts ([receipt](../bench/rct/receipts/rct-h100-1/train-sql.json)) | 17.23 GB | 17.66 GB | 15.68 GB |
+
+- **Many estimates rise, some by more than 4 GB**; most with fp32 adapters. Nothing about a run changes.
+- Every caller gets the higher number unless it passes `fixed_length=True`, for rows that all have one length, such as packed rows.
+- The published Qwen3.6 config includes the vision part, and its loss is never chunked. With bf16 adapters it is priced as before. With fp32 adapters the padding rule still applies: rank 16 at 2,048 tokens rises from 43.86 to 47.90 GB.
+- The kernel's `NF4_QLORA_PAD_BUCKETS` settings are not read. A run that sets them can need more.
+- The whole model still reads a little low, and we do not know why. Compare with a measured peak before you trust it to the last gigabyte.
+- A layer-major step is priced as before, from the lengths you give.
+
+### Fix: `E4B_DOWN_SKIP=1` skips again on grouped-nf4-gemm 0.53.0 and later
+
+- **What was wrong.** The option runs only when the installed kernel composes its call the way this package reproduces it. grouped-nf4-gemm
+  0.53.0 renamed one argument of that call, so versions up to 0.60.0 refuse it there and run the full recompute. Results were right; the memory
+  it saves was not saved. The reason stood in `down_skip.STATS["refused"]` only.
+- **Now** both forms are accepted. The newer one lets the frozen rows have ids of their own; it is accepted only if a call without them uses the
+  adapters' ids. The option never runs with ids of their own.
+- **A test reads the installed kernel's source,** without a card, so another change of that call is found when the kernel's version moves.
+- **Checked on CPU** with stand-ins for both forms: every recompute skips, and the steps are the same bytes on both. The real kernels' source,
+  0.51.0, 0.53.0 and 0.54.0, is accepted. Not run on a GPU yet.
+
+### CI: the full test suite runs in 16 parallel jobs instead of eight
+
+- Every test still runs, split by whole files as before. The slowest job of a full run took about 23 minutes; from the times and machine speeds
+  of eight full runs, about 12 is expected.
+- The stored times are now the median of those eight runs, because runners differ by half or more in speed, and the first job gets fewer tests
+  because it also does the checks. A `bench/`-only pull request that would run more than about seven minutes of tests now takes the full suite.
+
+### CI: the stored test times that balance the parallel jobs are refreshed
+
+- `scripts/ci_test_durations.json` holds the times of a full run of 2026-12-24: 852 test files, 76 of which had none before.
+  By these times the eight jobs carry about 800 seconds of tests each.
+
+### CI: the full test suite runs in eight parallel jobs instead of four
+
+- Every test still runs, split by whole files as before. The four jobs took 26 to 32 minutes each; by the recorded times the longest of the
+  eight is about half as long. A pull request that touches only `bench/` or tests takes the full suite when that is quicker, as before.
+
+### CC12: the plain command on an RTX 3060 and an RTX 5070, 12 GB each (bench only)
+
+Qwen3-30B-A3B's first 34 training steps and its largest micro-batches stayed within 11.0 GB on both cards, with a peak of 9.87 GB, at 33.7
+seconds a step on the RTX 3060 and 15.7 on the RTX 5070. Neither has room for a screen as well. For rows up to 1,024 tokens
+`E4B_CHUNKED_LM_LOSS=1` is needed: without it both runs fell back to half the token budget. On an RTX 5070 the package with #2362
+still needs it. No run was made to its end, and nothing was scored. See `bench/cc12/RESULTS-cc12.md`.
+
+### CC12: whether Qwen3-30B-A3B trains on a 12 GB desktop card with the plain command (bench only)
+
+A fit and speed reading of `MODEL=Qwen/Qwen3-30B-A3B OFFLOAD_EXPERTS=1 LAYER_MAJOR=1 python -m experts4bit_qlora.train` on an RTX 3060 12 GB
+and an RTX 5070. It also measures the largest micro-batches the whole run would produce. No package code changes.
+
+### CC12: longer rows with `E4B_CHUNKED_LM_LOSS=1` on 12 GB: the RTX 3060 fits, one RTX 5070 ran out of memory (bench only)
+
+With the setting an RTX 3060 ran all 19 steps of the recipe for rows up to 1,024 tokens at the full token budget, with a peak of 9.07 GB
+allocated, among them the step that ran out of memory without it. An RTX 5070 ran out of memory in its second step: PyTorch had reserved nearly
+the whole card, and CUDA reported the error. By the plan that reading is VOID, and no fit is claimed for that card. No code or default
+changes. See `bench/cc12/RESULTS-cc12.md`.
+
+### One GPU run for everything a release's tests need a card for
+
+CI has no GPU, so the tests that need one are skipped there. `bench/gpu-contract` can now run all of them at the commit to be
+released: `GC_E4B_TESTS=@card` finds every test file that can use a card, `GC_GNF4_TESTS` names the kernel's, and with
+`GC_BASE_SHA` a failure is run again at the last release, so that an old one is told from a new one. The box now installs
+transformers 5.18.0. It checks correctness only and times nothing.
+
+### A layer-major step no longer fills a small card with logits
+
+`layer_major_step` holds the whole logits of every micro-batch until its one backward, so under `E4B_CHUNKED_LM_LOSS=auto`, the default, four micro-batches that each stay under 1 GiB could together run a 12 GB card out of memory; `auto` now also chunks the whole update where their sum would pass a fifth of the card (2.4 GiB on 12 GB, 4.8 on 24). On an RTX 5070 12 GB this let the step it was written for run, and a later step, whose logits stay under that limit, still ran out of memory: for rows of up to 1,024 tokens set `E4B_CHUNKED_LM_LOSS=1` on such a card (`bench/cc12/RESULTS-cc12.md`). The stock loop and an explicit `0`, `1` or chunk size are unchanged, and because the choice depends on the card's size, the same recipe can round differently on, say, a 16 GB and a 24 GB card: the loss in its last digits, bf16 gradients by up to about 0.5 % (a run resumed on such a card says so).
+
+### Hybrid training scales only the routed LoRA rows
+
+The hybrid lane pads each layer's expert LoRA product to the busiest expert. It used to scale that whole padded block and cast it back to the compute dtype before reading the routed rows out of it. It now reads the rows out first. Outputs and gradients are the same bytes on the CPU for bf16, fp16 and fp32, for experts with no rows and for skewed routing. In a small x86 CPU measurement with bf16 adapters over bf16 and one expert in every token, the down projection's delta peaked at 7.3 MiB instead of 10.3 in the forward and at 4.0 instead of 7.0 in the backward. One padded block remains in the backward, the product's own gradient. GPU memory and speed are not measured.
+
+This does not fix lane HTG's out-of-memory failures at 4,096 tokens. By arithmetic and elimination, the token-gather arm's 2.32 GiB was Hugging Face's stock loss, which HTG's harness runs because it never installs the chunked loss. The trainer and `enable_fast_train` install it by default. `bench/htg/RESULTS-htg-4k.md` now says so. `enable_hybrid_train`'s docstring now tells a direct caller to install it. (#2329)
+
+### Corrections in the claims register: the loss that five parity rows compare, and one row's commit
+
+The four `e4b-internal-parity` claims (Qwen3, Granite, OLMoE, Qwen3.5) and `e4b.parity.gemma4.train-internal` named the wrong loss. Values, bands and
+verdicts stand. Gemma 4's held-out difference in the same run was 0.15985 nats, larger than the 0.08257 the row gives for training. For the other four it
+was 0.0005, 0.0002, 0.00116 and 0.00007, each smaller than the row's value.
+
+`e4b.train.h2h.unsloth.qwen3.h100.release-0.45.0` named another run's commit in its conditions. The run used `3888fca`, as its versions file and the row's
+hardware field say. Its value (1.061) and verdict stand.
+
+### Measured, nothing built: two ideas for merging a light adapter into 4 bits
+
+A rotation before the rounding keeps the change but adds as much noise as the change is worth; refitting the block scales alone keeps
+1.6 % of it. For a light adapter, load it without merging (`bench/d0/rotation`).
+
+### Hold selected offloaded layers in VRAM
+
+An explicit context can keep whole NF4 expert banks on a CUDA device with a supplied byte cap and workspace allowance. Temporary placement is reverted even if a step raises.
+
+### Overlap selected host rows with checkpoint recomputation
+
+Profiled staging can copy the previous forward's rows while a later module recomputes. The actual router determines all reads. Missing rows transfer before the first projection and unused speculative buffers retire in stream order.
+
+### Stage profiled NF4 rows in bounded contiguous ranges
+
+An explicit context packs a selected offloaded stack into a fixed physical order. It retains the original logical checkpoint order and checks the additional pinned-memory budget, counting each tensor at the power of two PyTorch pins. The optional physical order requires grouped-nf4-gemm 0.53.0 or later.
+
+### Train a selected Qwen3-MoE suffix
+
+Choose adapter layers at load time. A bounded in-memory cache can reuse a deterministic, frozen prefix across repeats of the same text batch. Model state and adapter saves retain the original layer numbering. An adapter tensor that is frozen when the prefix is built stays frozen. Call `split.clear()` after a change the cache cannot see: another `top_k` or `attention_dropout` on a module, a hook, a replaced forward.
+
+### Stream only the experts selected by the router
+
+Pinned host NF4 training with grouped input gradients and uncompressed scales uses exact rows by default. Adjacent expert rows share a transfer. Backward verifies coverage before each frozen projection reads its weights. Set `E4B_TRAIN_EXACT_ROWS=0` for whole-layer transfers. The log says once which of the two ran and why. Inference and specialized staging policies keep their existing behavior.
+
+Offloaded layer-major steps keep whole stacks through recomputation even when backward prefetch is off. The expert profiler counts actual exact-row transfers and skips coverage hits.
+
+The profile summary uses per-expert copy counts when estimating transfer savings. Older whole-stack profiles still use the count for the layer.
+
+### Price the compact bucket lifetime of the loaded kernel
+
+The planner accounts for the padded output gradient being released before rebuilding the input in grouped-nf4-gemm 0.52.0 and builds advertising that behavior. Older or unidentified builds keep the conservative estimate.
+
+### `pair_by_length`: less padding for a loop that takes rows in the data's order
+
+`experts4bit_qlora.row_pairing.pair_by_length(groups)` deals the rows of one optimizer step out again so that rows of like length share a
+micro-batch, and returns the weights under which every trained token counts the same. The step's rows do not change. The package's own
+trainer does not use it: its micro-batches already come from rows sorted by length.
+
+### Fix: layer-major accumulation uses a batch's `position_ids`
+
+- **What was wrong.** `layer_major_step` built positions 0..T-1 whatever the batch held. Rows that pack several examples
+  (`position_ids` restarting at 0, no `attention_mask`) then trained with attention across examples. Its first-step check
+  refused such rows on step 1, but passed when step 1 held one example a row, and never ran again.
+- **Now.** `position_ids` reach the mask, the rotary embedding and every layer, as in the stock forward. A batch key the
+  step does not know is refused by name.
+- **The check covers what comes later.** It runs once for each kind of micro-batch: with a mask, with positions, with rows
+  wider than the sliding window. When no row shows it yet, the check also runs on a changed copy with a hidden token, or with
+  positions that start again. A new kind met later costs one more check in that step (M + 1 forwards, two more for each
+  copy). No other step runs or reads anything extra. The check now runs before the step's own forward, so its graphs never
+  sit on top of the step's.
+- **Not affected:** this package's trainer, which passes `input_ids`, `labels` and a padding mask, and every published
+  layer-major result: no lane that calls the step passes `position_ids`.
+- **Checked on CPU, fp32:** Qwen3-MoE, Mixtral, OLMoE and Gemma-4, both checkpoint kinds, one example a row on step 1 and two
+  on step 2: losses equal the stock forward's, gradients match the stock loop's. A preamble made to drop the positions or the
+  mask is refused at step 1. The copies do not raise the first step's memory peak. No GPU run.
+- Two docstrings no longer cite lanes XMF and XOF, which are void for citation (#2340).
+
+### Merging an adapter into 4 bits: the writer warns when little of the training is left
+
+`merged_arena.write` now warns when rounding leaves less than half of the trained change in the merged arena. The warning gives the share that is left and names the two other ways: `source="checkpoint"`, which merges into the original weights, and `loggetta.load_adapter`, which loads the adapter without merging. The arena is still written. On the one real adapter measured, 72 % of the change is left at full strength and 18 % when the same change is half as strong ([bench/d0/strength](bench/d0/strength/README.md)).
+
+### Loading: weights with another number of experts than the model are refused
+
+A checkpoint whose expert tensors did not match its config, for example a cut model's config beside the whole model's weights, could load without an error and send tokens to the wrong experts (#2325). The loader now compares the two counts for every layer before it reads a weight, and the error names both numbers. The same check covers the arena at load and at all three serving attaches (NVMe, MXFP4 on NVMe, hybrid), and the int4 repack. An arena baked with `limit_experts` holds only part of a model and is now refused when it is loaded or attached, not at the first missing expert.
+
+### Docs: every training comparison says whose training loop it ran in
+
+Every training comparison with another framework ran in a training loop of ours, not under that framework's own trainer. Each current page that carries one now says so. At the field recipe behind the 1.95× row, Unsloth was therefore not at its full defaults: its `SFTTrainer` batches without padding, and 26 % of the positions there were padding, on both sides. The effect was not measured; it probably favours e4b. REPRODUCE no longer says that both libraries ran at their defaults. No figure changes.
+
+### Correction: lanes XMF, XOF and RPF are void for citation, and XMF's claim row is retired (#2340; docs and tests only)
+
+- **What was wrong.** XMF's and XOF's registrations void a run when `main`'s package tree at the lane's merge is not the
+  one the box installed. That happened to both (XMF: #2274 landed in between; XOF: #2299, #2304 and #2308). It happened to
+  RPF too (#2261), under AGENTS.md section 10. None re-ran, and no RESULTS file said so. All three now say it at the top.
+- **Withdrawn:** `moe_group=4`'s 1.513x step time and held-out reading on Mixtral-8x7B
+  (`e4b.train.xmf.moe-group-4.layer-major-offload.mixtral.5090.2026-12-18`, now `retired`), with its README and STATUS
+  sentences; lane XOF's held-out readings on OLMoE-1B-7B; and lane RPF's route-plan-reuse speeds, with their README
+  sentence. The 0.59.0 and 0.60.0 release notes quote these lanes and are not edited.
+- **Not shown to be wrong.** Whether the changes in between would have moved any number is not known.
+- **Still standing, on lane FRP, whose run is not void:** under the opt-in fp32 router, `moe_group=4` passes the held-out
+  check on OLMoE-1B-7B, and `moe_group > 1` there wants that router. README and STATUS now cite FRP for it alone.
+- **Two bench files stop carrying a void reading:** FRP's Q2 licence (XOF's) and RDH's note on route-plan reuse (RPF's).
+- **Section 10 reaches three more lanes.** FRL's seven runs and TPEAK's first box keep their claim rows as recorded
+  exceptions, because the package code that changed was never called there; each RESULTS file gives the evidence. RLG's
+  first box read nothing.
+- No package file, registration, receipt or verdict changes.
+
+### An interrupted training run can be continued
+
+`python -m experts4bit_qlora.train` with `SAVE_EVERY=N` writes `OUT/resume.pt` after every N completed steps, replacing the
+previous one only once the new file is whole. The same command with `RESUME_FROM=OUT/resume.pt` goes on from there: trained
+weights, optimizer, learning-rate schedule, random state, place in the data, token budget and best adapter. The frozen base is
+not in the file; it is loaded and quantized again. The CUDA random states come back only on a machine with as many CUDA devices;
+otherwise the run says so and goes on. Off by default.
+
+A file from a different run is refused, and the message names what differs. Settings, seed and base model are compared before the
+model loads, the data and the trained tensors after it. The base is recognised by its config and a sample of every tensor's
+bytes, so the same weights in another folder or on another card go on. `TRAIN_ARENA` runs are not covered and are refused. If a snapshot cannot be written, on a full
+disk say, the run goes on and keeps the previous one. On CPU a resumed run ends bit for bit as the uninterrupted one. On CUDA
+expect it to be as close as two runs of the same command are. On one RTX 5090 (OLMoE-1B-7B, 24 steps, one seed) that was bit for
+bit, on the reference path and on the fused one in its deterministic mode (`bench/rsm/RESULTS-rsm.md`, #2334).
+
+### The benchmark card-clock floor can be read over the timed steps alone
+
+`bench/common/card_clock_timed.py` judges a rented card on the clock samples inside a draw's timed steps, and refuses a card whose power limit is under stock before install. The older check took the median over the whole log. A card slows while it waits, so an arm that finished sooner could fail on a healthy card: in TC1's stored logs that split 7 of 28 boxes, six against e4b and one against Unsloth. Only lanes registered from now on use it. No past verdict or published figure changes, and the package is untouched.
+
+### A test file no longer leaves the test process at one CPU thread
+
+- `tests/test_hybrid_cpu_group_cap.py` calls the real CPU kernels with one thread, and the kernel library leaves the
+  calling thread at that count. The main thread then ran every later test file at 1 thread while a new thread started at
+  the machine's count, and on some CPU code paths an fp32 matrix product gives other bytes at another count. A test in a
+  later file that ran the backward on a new thread and compared bytes failed in CI for that reason. The file now restores
+  the count after each test. Tests only: no package change.
+
+### Docs: every ratio against Unsloth names the Unsloth release it was read on
+
+The README's first results row gave 1.95× without a version. It was read on 2026-10-08 against Unsloth 2026.9.14, and does not describe newer Unsloth releases: amendment 80 gave no valid reading of one. The later amendment 85 did, against Unsloth's main branch of 24 December 2026 (its note is above). The row then said so, and that in amendment 80, whose Unsloth draws TC1's own rules voided, Unsloth 2026.10.8 was faster and used less memory. STATUS, CHOOSING, REPRODUCE, ARCHITECTURE_SUPPORT, the QLoRA solutions page and `capabilities.json` name the version beside each ratio too. The solutions page also says that e4b's lower peak memory was a reading of the September set-up. REPRODUCE had amendment 79 at 0.58.1; it ran at 0.58.0. No measured figure changes and `claims.json` is not edited. `tests/test_unsloth_figures_name_a_version.py` fails when a table row or sentence in the README or docs gives a ratio against Unsloth without its release.
+
+### The expert adapter's design is selectable: shared by a group of experts, a frozen `A`, a rank and scale of its own (#2242)
+
+`ExpertsLoRA` takes `design=`, or reads `E4B_EXPERT_ADAPTER` when it is not given, for example
+`E4B_EXPERT_ADAPTER="groups=16,r=32,scale=0.25"`. Unset or empty is the shipped adapter: the same tensors, names, draw,
+kernel calls and bytes as before. It is a measurement switch, and no measurement of it is claimed here.
+
+- `groups=G`: `G` equal blocks of consecutive experts, each sharing one `A` and one `B` (`design=` also takes any
+  expert-to-group map). Routing, base weights and expert outputs are untouched.
+- `freeze_a=1`: the experts' `A` stays as drawn and only `B` trains (the LoRA-FA design).
+- `r=`, `scale=`: the expert adapters' rank and multiplier, apart from the attention adapters' (`R` / `ALPHA`). `r=` needs
+  `scale=` beside it, because `alpha / r` would not say which rank it means.
+
+A map and a scale are saved with the adapter, and a file is refused under any other. The merged-arena writer refuses a file
+that holds either: it used to ignore tensors it does not know.
+
+The reference loop, `enable_fast_train` and `enable_fast` run a shared adapter. `enable_batched_train` and
+`enable_hybrid_train` refuse one by name, since they read one adapter per expert; `prepare_qlora_training` refuses any
+design, since its adapter manifest records one `r` and `alpha`, and so does the adapter server; `E4B_DOWN_SKIP=1` runs a shared adapter's layers in full.
+Attention adapters never read the switch.
+
+### EAD results: training no expert adapter at all is only 0.010 nats worse, so expert-adapter designs cannot be compared on this loss (CANNOT_TELL, bench only, #2242)
+
+On Qwen3.6-35B-A3B, 50 steps on Alpaca at rank 2, the attention adapters alone (430,080 parameters, at their own best step size) came
+within 0.010 nats of one adapter per expert (115,773,440), standard error 0.0023, one replicate. The registered test needed a clearly larger
+gap before comparing designs, so it says nothing about a shared adapter or LoRA-FA. Both stay opt-in. See `bench/ead/RESULTS-ead.md`.
+
+### EAD: is a 16x smaller expert adapter as good, on held-out loss? (bench only, #2242)
+
+A registered comparison on Qwen3.6-35B-A3B of one LoRA per expert, one LoRA per group of 16 experts and LoRA-FA, each at its
+own best step size, with a control that trains no expert adapter. It reads loss, not skill, and changes no default.
+
+### OFP read (#2327): `estimate_qlora_footprint` is short on five of eight offloaded layer-major cells, by up to 3.90 GB; step time over 480 steps is UNTESTED (bench only)
+
+One RTX 5090, Qwen3-30B-A3B, package tree `95f35d24`. The estimate is short of the requested peak for `layer_major_step` at `moe_group` 1
+with 1,024 and 4,096 packed tokens a micro-batch, and at `moe_group` 4 with 1,024, 2,048 and 4,096. It covers the stock accumulation loop in
+all four cells. The candidate that prices a whole group of micro-batches covers all twelve cells and errs high by up to 3.57 GB. The step-time
+question is neither passed nor failed: the host was too uneven. Memory was flat over the 480 steps. No package code changes;
+`bench/ofp/RESULTS-ofp.md` has the tables.
+
+### OFP drafted (#2327): does the memory estimate cover an offloaded layer-major step on packed rows, and does step time hold over 480 steps? (bench and prereg only)
+
+`bench/ofp/OFP-PREREG.md` drafts lane OFP before any run. Part P compares `estimate_qlora_footprint`, and two candidate
+corrections, with the requested peak of twelve offloaded training cells on Qwen3-30B-A3B: the stock accumulation loop and
+`layer_major_step` at `moe_group` 1 and 4, at 512 to 4,096 packed tokens a micro-batch. The same peaks are compared with the
+estimator of #2319, as a secondary reading. Part S times 480 layer-major steps and splits a step's time. Committed receipts already show the estimate short on
+some steps of lanes BIX and BXS; those steps are not evidence for this lane. The kit is rehearsed on CPU only. No package
+code changes and no result is claimed.
+
+### RCT results: trained on SQL, the frozen 128-expert cut did not meet the registered bar (STOP_SQL, bench only)
+
+With SAPI's recipe the half-size Qwen3.6-35B-A3B answers 563 of 800 SQL items against the whole model's 588, inside the bar for the score. Its
+held-out loss fell 80% as far, and 90% was required. The API task was not run. The cut started from a lower loss, which the bar did not allow
+for, and its training broke down once and recovered. See `bench/rct/RESULTS-rct.md`.
+
+### RCT: whether a frozen 128-expert cut of Qwen3.6-35B-A3B trains as well as the whole model (bench only)
+
+RAZOR's published half-size checkpoint, trained with SAPI's recipe and rows under a 22.5 GiB allocator limit, against
+SAPI's own receipts of the whole model. The trainer takes the checkpoint unchanged.
+
+### `layer_major_step`'s `route_group` is removed: exact on a card, and no faster (#2333)
+
+- The option shared one routing read among several micro-batches and kept every product unchanged. Lane RGP found it byte-identical to
+  the ungrouped step on one RTX 5090, with the reads saved as designed and the same step time
+  (`bench/rgp/RESULTS-rgp.md`). Engine code that buys nothing measured does not stay, so the option and its tests go before any release
+  carried them. `moe_group` and `E4B_ROUTE_PLAN_REUSE` are unchanged.
+- The code is at commit `fbac22e5949362c03eddb688698def4e2d271b32`, on the branch `registration/rgp`. The lane's receipts, results
+  and kit stay; the kit runs only at that commit.
+
+### TC1 amendment 80 read: NOT_READ (e4b 0.58.1 against Unsloth 2026.10.8 at the field recipe)
+
+- **Registered:** no position, ratio or equivalence is quoted. Both e4b draws are VALID and both Unsloth draws are VOID on the card-clock floor. P225 is
+  HELD (Unsloth's grouped path engaged) and P226 is UNTESTED. Amendment 80 registers one started box, so this row stays NOT_READ.
+- **What the box recorded, unregistered and from void draws:** Unsloth's took 1.330 and 1.326 s a step and peaked at 24.221 GB; e4b's took 2.084 and
+  2.092 s and peaked at 26.500 GB. Nothing on this box suggests that e4b is faster or smaller at this recipe.
+- **Why the draws are void:** the floor's median also counts the seconds spent loading and checking, when the card sits at 2400 MHz. Under load both sides
+  ran above the floor. The rule leans against the side that finishes its steps sooner, and it needs a new registration before a later box.
+
+The page is `bench/h2h-2026-10-02/tc1/RESULTS-tc1-pos80.md`; the verdict and every figure recompute from the committed receipts.
+
+### `layer_major_step(..., route_group=g)`: `g` micro-batches share one routing read, every product unchanged (opt-in, default 1; #2286)
+
+- **What it is.** Under `enable_fast_train`, each MoE layer reads its dispatch plan from the GPU once per micro-batch.
+  `route_group=g` builds the plans of `g` micro-batches in one read and runs everything else exactly as `moe_group=1` does:
+  the same products on the same rows, in the same backward order. With `E4B_ROUTE_PLAN_REUSE=1` the recompute reads nothing
+  either. The first use on a model checks that the losses equal the stock step's bytes and refuses if they do not.
+- **Why.** `moe_group=g` saves the same reads by merging the micro-batches' products, which changes losses, gradients and later
+  routes. A CPU census on one tiny model (`bench/rgp/MECHANISM-CPU.md`) finds that the merged expert dispatch leaves the
+  ungrouped run from the second training step, even where no product depends on its batch size, because the adapters' gradient
+  is summed in another order. `route_group` stayed byte-identical in every cell.
+- **Not claimed.** No speed: it saves host reads, and on the one host measured they were worth nothing (lane RGP, #2333), so the option is being removed. On a GPU,
+  byte identity is shown on one card for four deterministic steps. It cannot be combined with `moe_group > 1`.
+
+### Lane RGP's reading: `route_group=4` is the ungrouped step to the byte on an RTX 5090, and no faster there (#2333)
+
+- On Qwen3-30B-A3B with offloaded experts, `layer_major_step(..., route_group=4)` equalled `moe_group=1` in every loss, gradient, route and
+  final adapter for four deterministic steps (P1 HELD). It saved the 144 syncs a step it was built to save, at no extra peak memory, and
+  the step took the same time (P2 FALSIFIED): measured, no gain on that host, so the option is being removed.
+- `moe_group=4` made the same number of syncs and was faster, so on this host its speed does not come from the saved reads; it runs the
+  micro-batches' MoE block as one, which is also what changes the routes. A slower host was not measured. `bench/rgp/RESULTS-rgp.md`.
+
+### Lane RGP registered: is `route_group=4` the ungrouped layer-major step to the byte on a card, and is it faster? (#2333)
+
+- `bench/rgp/RGP-PREREG.md` fixes the question before any data: on Qwen3-30B-A3B with offloaded experts, P140's recipe and one
+  RTX 5090, whether `layer_major_step(..., route_group=4)` equals `moe_group=1` in every loss, gradient, route and final adapter
+  (P1), and what it saves beside `E4B_ROUTE_PLAN_REUSE=1` (P2: both draws at least 1.03 licensed, both under 1.01 falsified, anything
+  else too small to call). A speed is claimed only from a box that reads both.
+- No default is registered. The reading is in `changelog.d/rgp-results-2333.md`.
+
+### Lanes that change no package file are read for the tree their box installed
+
+`AGENTS.md` section 10 now says when a package change that lands before a lane's
+pull request voids its run. It does when the lane itself changes the package, as
+before. A lane that changes no package file keeps its run if its registration
+named the package tree before any data and every box installed that tree. Its
+results and claims then speak of that tree only. This holds only for
+registrations pushed after the rule is on `main` that say so.
+
+### TC1 amendment 84: amendment 80's confirmation box can be launched and read from today's `main`
+
+Amendment 80's rule refused the device time that amendment 81's arm writes, so a box launched from any current commit would have read
+NOT_READ. The rule now reads the arm's kernels-only `device_ms` as recorded, and refuses any profile that does not state that method or
+does not match its own receipt. On amendment 79's four real profiles the two readings agree within 0.016 ms a step. The box also pins the
+shared training stack to amendment 79's versions (bitsandbytes 0.50.2, peft 0.21.2, accelerate 1.15.0, transformers 5.17.0):
+bitsandbytes 0.51.0 changes the 8-bit AdamW weight-decay order, and transformers decides the model code. A NaN or infinite figure now
+voids its draw; before, it passed every bar. The launch commit becomes amendment 84's merge. No reading changes: no
+such box has run.
+
+### NMOE results: cut to 128 experts, the Nested-MoE release loses too much on SQL and API calls (DROP_TRAILS, bench only)
+
+In NF4, Qwen3.6-35B-A3B answers 568 of 800 SQL and 555 of 800 API items; the release cut to 128 of 256 experts answers 232 and 453, and
+a frozen cut of the same size 557 and 538. No fault of ours was found, one is not excluded, and the release's authors claim nothing for
+these tasks. See `bench/nmoe/RESULTS-nmoe.md`.
+
+### NMOE: whether a 128-expert Nested-MoE export answers like the original Qwen3.6-35B-A3B (bench only)
+
+A base-model check of the released checkpoint cut to 128 of 256 experts per layer, in NF4, on SAPI's SQL and API items, with a
+frozen cut of the same size as the control. The loader takes such a cut unchanged.
+
+### CI: a bench-only pull request that picks too many tests takes the full path
+
+The fast path runs its picked tests in one process, and the full suite runs in four at once. A small change to a lane that many tests name could therefore pick most of the suite and wait longer than a full run: #2335 changed seven files and picked 590 of 827 test files, 4,862 seconds of tests by the recorded durations, where a full-suite shard is 1,280. `scripts/ci_scope.py` now adds up the picked files' recorded seconds and answers `full` when they exceed one shard's, and its log line gives both numbers. A durations file that cannot be read is also `full`. The changed Python files of a bench-only change are still linted on either path.
+
+### `bench/common/fetch_pace.py`: a box script can give up a download that is too slow to finish (bench only)
+
+`can_finish(done, total, spent_s, left_s)` judges by the average since the download began. Its test replays a real download that
+crawled twice and still finished in time. No existing lane's kit changes.
+
+### The trainer keeps its place after an out-of-memory retry, and saves a trained router
+
+`python -m experts4bit_qlora.train` halves `TOKEN_BUDGET` and retries when a step runs out of memory. It then started
+the data again from the first row, so the early rows trained twice, and a run with several retries saw them more often
+still. It now retries the failed step from that step's own first row: no row repeats and none is skipped. The tokens of
+a failed attempt no longer count in the logged tokens per second, and its memory is released before the retry. A run that never ran out of memory trains on the same
+batches as before.
+
+`TRAIN_ROUTER=1` trained the router weights and did not save them. They are now written to `adapter_<tag>.extra.pt`, beside
+`adapter_<tag>.pt`, and the adapter file then holds one entry besides its LoRA tensors: the digest of those weights.
+`experts4bit_qlora.infer` loads both files, and refuses an adapter whose second file is missing or belongs to another save. The
+server refuses such an adapter, since it swaps LoRA tensors only. Adapters from earlier `TRAIN_ROUTER=1` runs do not contain the
+trained router and cannot be repaired. Runs with the default `TRAIN_ROUTER=0` write the same file as before.
+
+### SAPI results: neither specialist gained the 5 points a stacking pilot needs (STOP_NO_GAIN, bench only)
+
+On Qwen3.6-35B-A3B, 200 steps of a rank-2 adapter moved SQL from 71.0% to 73.5% and API calls from 69.5% to 70.9% (800 items each) over the
+base's better prompt form. The stacking pilot does not run with this recipe. See `bench/sapi/RESULTS-sapi.md`.
+
+### SAPI: room to train an SQL and an API specialist on Qwen3.6-35B-A3B (bench only)
+
+A first-stage check for stacking two separately trained expert-LoRA adapters. It scores the base model and one rank-2
+specialist per task by running the SQL and matching the API calls, and checks a stacked adapter on the fused path.
+
+### Tests: an adapter's life does not depend on where the expert rows sit
+
+An expert's packed rows can be stored away from their logical id: in an arena's file order, or in a tier's slot order after `swap_expert`. The adapter is always indexed by logical id. `tests/test_physical_row_order.py` trains the same adapter over the same weights placed in different orders and compares the saved file, the PEFT export, the merged arena, its manifest and fingerprint, and the reloaded function byte for byte. It also checks that wrong mappings (slot tables, codes without their scales, gate and up exchanged, a stale offset table, factors saved in slot order) fail. Tests only: nothing in the package changes. (#2323)
+
+### Omit expert adapters during attention-only NF4 training
+
+The trainer and recipe can skip the expert parameter banks at construction. The frozen projections still pass input gradients. Loads that need a trained expert delta keep the ordinary wrapper and the default loader behavior.
+
+### MRP results (#2314): staging the hybrid tier's DRAM experts through one pinned slot brings Qwen3-30B-A3B's first token about 2.0x sooner at 2,048 tokens on one RTX 5090, and issuing the copy early 1.22x sooner again (Q1, Q2, Q1d, Q2d LICENSED; P1 and P3 HELD)
+
+Lane MRP read `mrp-5090-2` (`bench/mrp/RESULTS-mrp.md`, receipts in `bench/mrp/receipts/mrp-5090-2/`): VALID. With each
+layer's 128 experts placed 96 in VRAM and 32 in DRAM, one request at a time:
+- **Q2 LICENSED:** the stock route's time to the first token over `serial` staging's
+  (`enable_dram_staging(model, "serial")`), R = 1.9955 and 2.0042 (bar 1.10) at 2,048 tokens with the dispatch diet off;
+  2.0323 and 2.0005 with it on (Q2d).
+- **Q1 LICENSED:** `serial`'s over `early`'s (the copy on a side stream before the resident experts run), R = 1.2197 and
+  1.2176 (bar 1.05); 1.2268 and 1.2286 with the diet on (Q1d). Every self-pair sat inside its band.
+- In the REPORTING cases (512 and 4,096 tokens, and a two-chunk prompt) `serial` was 1.71x to 2.34x the stock route and
+  `early` 1.17x to 1.24x `serial`.
+- **P1 HELD:** every staged request gave the stock route's bits (240 timed requests and 20 validations). **P3 HELD:** at
+  most 86,040,576 B more allocated peak, against the slot's 84,934,656 B plus 16 MiB.
+- On one host (an AMD Ryzen Threadripper 3960X, the card on PCIe gen 4 x16) and one placement: as registered, no claim
+  row and no default change; both modes stay opt-in, and a server switch is a separate issue. The first box,
+  `mrp-5090-1` (receipts in `bench/mrp/receipts/mrp-5090-1/`), read its speed questions UNTESTED on self-pairs, so the
+  spare ran. `tests/test_mrp_results.py` re-derives both verdicts from their receipts byte for byte. USD 1.311 for the lane.
+
+### MRP registered (#2314): does DRAM staging shorten the first token on Qwen3-30B-A3B with a quarter of each layer's experts in host memory? (bench and prereg only)
+
+`bench/mrp/MRP-PREREG.md` registers lane MRP before any run. It measures the change of #2314 (pull request #2315, not on
+`main` at registration): the hybrid tier's prefill route for DRAM experts staged through one bounded pinned slot
+(`serial`) and with the copy issued on a side stream before the resident experts run (`early`), against the stock route.
+On Qwen3-30B-A3B with each layer's 128 experts placed 96 in VRAM and 32 in DRAM by a fixed seeded draw, on one RTX 5090,
+it times the first token of single requests at 512 to 4,096 tokens (and one two-chunk prompt) in 12 balanced rounds, with
+the dispatch diet off and on. The lane's test (Q1) is `early` against `serial` at 2,048 tokens, bar 1.05; Q2 is `serial`
+against the stock route, bar 1.10. Byte identity of every output and the slots' device cost are scored too. No default
+moves and no claim row follows from one host; the issue authorizes no run until its owner line names a box and a ceiling.
+
+### The hybrid tier's DRAM prefill route on the GPU can stage through one bounded, reusable pinned slot, and copy it while the resident experts compute (`enable_dram_staging`, off by default; #2314)
+
+`engines.dram_staging.enable_dram_staging(model, "serial")`, called after `enable_hybrid_tier`, gives every hybrid
+layer of one stack geometry ONE pinned host slot and ONE device slot, sized for the most DRAM experts any of those
+layers can route at once (`max_experts=` caps it), reused for every layer and chunk. When a prefill chunk computes a
+layer's DRAM experts on the GPU (`prefill_gpu_only`), their indices are read and the experts gathered into the pinned
+slot before the resident experts are dispatched. The copy to the device slot is one `non_blocking` copy per segment;
+the absmax crosses in fp32 and is cast to the compute dtype on the device. Two events guard the slots: the host slot is
+refilled only after the last copy out of it has landed, and the device slot is overwritten only after the last kernel
+has read it. Mode `serial` issues the copy on the compute stream, after the resident work: the control. Mode `early` issues the
+same copy on a side stream (one per stage) right after the gather, before the resident experts are dispatched, so it
+runs while they compute; the compute stream waits for it only at the cold kernel. The side stream only copies, and
+whole-layer prefetch is unchanged.
+
+- **Same output, bit for bit**: the same bytes, kernel, rows and row order, and the same rounding of the absmax.
+  `tests/test_dram_staging.py` pins it through both forward bodies (with and without the dispatch diet) on the CPU,
+  in both modes, across layers sharing one slot and chunk sizes from 1 to 17 rows.
+- **Stands down to the stock route, counting why** (`dram_staging_stats`): DRAM rows not on the GPU route, NVMe experts
+  in the layer's placement, autograd on (a kernel may save the slot for backward; training never stages), a capturing
+  CUDA stream, gpt-oss biases, the amortization instrument armed, a routed set larger than a capped slot, or an
+  earlier call that gathered and never computed (`stale`).
+- **Memory**: each stage holds its capacity's NF4 and fp32 absmax twice, pinned on the host and on the device, from
+  the first call that stages until `disable_dram_staging` (which `disable_hybrid_tier` now calls);
+  `enable_dram_staging` returns the bytes; `allocate=True` allocates them there, so a shortage raises at enable. The paged server's footprint estimate does not price them yet.
+- Every GNF4 kernel still runs on the compute stream, so nothing new is needed from grouped-nf4-gemm.
+- Off unless called; `disable_dram_staging` detaches it. No server switch reads it yet, and no speed is claimed: a
+  registered lane measures it.
+
+### LoRA's `A` draw is selectable: `normal` (default, unchanged), `fanin_uniform`, `fanin_normal` (#2242)
+
+`ExpertsLoRA` and `LoRALinear` take `init=`, or read `E4B_LORA_INIT` when it is not given. Unset, empty or `normal` is
+the long-standing draw, N(0, (1/r)²). It makes the same call as before, so every adapter drawn by default is the same
+bytes for the same seed.
+
+- `fanin_uniform`: U(−1/√d_in, +1/√d_in), with `d_in` each matrix's own input width (`hidden` for gate/up,
+  `intermediate` for down).
+- `fanin_normal`: N(0, 1/(3·d_in)), the same variance as a normal.
+
+`B` stays zero in every choice, so training starts at the base model's output. The std of `normal` over either fan-in
+choice is √(3·d_in)/r: 39.2 at r = 2 for Qwen3.6-35B-A3B's gate/up (d_in = 2048) and 19.6 for its down (d_in = 512).
+This is the scale the initialization arms of #2242 compare. An unknown name is refused, naming the choices.
+
+### LIN results (#2242): at LR 2e-4 and 200 steps, the fan-in `A` draws end with a lower held-out loss than `normal` at r = 2 and a higher one at r = 8 and 16 (P5 FALSIFIED); the default stays `normal`
+
+- **`bench/lin/RESULTS-lin.md` reads lane LIN's six study boxes.** Each is one H100 NVL; together they ran Qwen3.6-35B-A3B
+  on the fused expert path for three draws × r ∈ {2, 4, 8, 16} × three seeds, 200 steps at `LR` 2e-4. All 36 runs are
+  valid.
+  - **P5 FALSIFIED.** Held-out loss at step 200, fan-in minus `normal` (mean over seeds): −0.32 at r = 2 (DIFFERENT,
+    the fan-in draws better, where the registration predicted worse), no difference detected at r = 4, and +0.11 at
+    r = 8 and r = 16 (DIFFERENT, worse). |Δ| is smaller at r = 16 than at r = 2, as predicted. By step 200, 27 of the
+    36 runs sit above the untrained held-out loss, so these are gaps between runs past their best reading.
+  - **P1 HELD** (the first backward's `B`-gradient RMS, `normal` over `fanin_normal`, is √(3·d_in)/r, the largest
+    deviation 0.063 %), **P2u HELD**, **P6 HELD** (memory and step time the same across draws). **P1u FALSIFIED**
+    (against `fanin_uniform`, 3 of 24 cells past 5 %). **P2 and P3 UNTESTED**: the two arms' k = a₁/a₂, the ratio of
+    the clip factors at steps 1 and 2, never agree within 0.1 %, so no cell is gradeable; their reported values sit
+    inside both bars.
+- **Two claim rows**, as the registration grants: `e4b.train.lin.init-scale.qwen36.h100nvl.2026-12-20` (P1 to P3) and
+  `e4b.train.lin.init-heldout.qwen36.h100nvl.2026-12-20` (P5). The default draw stays `normal`; a change of default
+  would be a separate issue with its own registration.
+- **Receipts** of the six study boxes and both pre-flights (`lin-pre-1`, on the reference loop, plan STOP; `lin-pre-2`,
+  on the fused path, plan SIX), and `tests/test_lin_results.py`, which re-derives the verdict from them byte for byte.
+  USD 32.00 for the study; USD 36.18 for the lane.
+
+### LIN kit: does LoRA's `A` draw change how a Qwen3.6-35B-A3B adapter trains? (bench and tests only; #2242)
+
+The harness for lane LIN's registration (`bench/lin/LIN-PREREG.md`) and its Amendments 1 and 2, cut before any box. Nothing
+in the package changes.
+
+- `bench/lin/lin_measure.py` runs the package trainer, `experts4bit_qlora/train.py`, unchanged for one arm and records
+  beside it: the pre-clip gradient norm (a wrapper on `clip_grad_norm_`), the learning rate, loss and wall time of each
+  step (optimizer step hooks), the first backward's `B`-gradient RMS, `B`'s update and `||dW||_F` at the first step with
+  a non-zero learning rate, `A`'s drift at the end, the held-out losses, the peak memory, the clip factors at steps 1
+  and 2, and the process's load, step and evaluation times.
+- `bench/lin/lin_run.sh` is one box under `bench/tc1/tc1_drive.sh`, named by its run id: a seed's twelve processes,
+  half of them (ranks {2, 4} or {8, 16}), one rank's three, or the one-process pre-flight. The pins, the guard fit before the install, a
+  tripwire that the installed package is the lane head's and that the lane head holds current `main`, the model and
+  Alpaca fetched once, then the processes in the registration's rotated order.
+- `bench/lin/lin_plan.py` reads the pre-flight's receipt and prints Amendment 2's box plan: three boxes, six, twelve
+  or stop, each box's deadline under the 6 h cap and the 15 USD rail, and the lane's total worst case.
+- `bench/lin/lin_reduce.py` is the registration's rule table as Amendment 1 amends it (P1 to P7; P2 and P3 graded where
+  the clip-factor ratios agree; P5's halves as conjunctions; VOID, DIVERGED, UNTESTED; data digests) over every box's receipts, written byte for byte
+  the same from the same receipts.
+- `bench/lin/lin_manifest_template.json` and `lin_preflight_manifest.json`: H100 NVL boxes.
+- Tests: the reducer and the plan on synthetic receipts with mutants (`tests/test_lin_reduce.py`,
+  `tests/test_lin_plan.py`), the kit's static checks and house guards (`tests/test_lin_kit.py`), and a CPU rehearsal
+  through the real trainer on a tiny Qwen3.5-MoE (`tests/test_lin_measure_smoke.py`), which confirms that the first
+  optimizer step with a non-zero learning rate under the trainer's warmup is the second.
+
 ## 0.60.0 — 2026-12-19 — backward prefetch and the backward index cache on by default in an offloaded layer-major training step; an opt-in fp32 MoE router
 
 **0.60.0.** A `layer_major_step` whose experts are offloaded now runs with backward prefetch and the backward index

@@ -16,7 +16,7 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[1]
 TC1, KIT = REPO / "bench" / "h2h-2026-10-02" / "tc1", REPO / "bench" / "tc1"
-PAGE, NEWS = TC1 / "RESULTS-tc1-pos85.md", REPO / "changelog.d" / "tc1-amendment-85-read.md"
+PAGE = TC1 / "RESULTS-tc1-pos85.md"
 RUN = "tc1-5090-pos85"
 LAUNCH = "cd619a8426a15e264a2a921666ddc556e409bdf8"         # the head of registration/tc1-am85, which the box launched from
 RECEIPT = TC1 / "receipts" / RUN
@@ -25,6 +25,13 @@ STAGED = {"bench/tc1": ("tc1_run.sh", "tc1_arm.py", "tc1_trainer_arm.py", "tc1_r
 LEFT_OUT = ("Both judged figures leave out starting the process, imports, loading and the first ten steps. The wall time is the median of steps 11 to 60 of the timed draws, "
             "and the GPU time is the kernels' time in steps 28 to 30.")
 unread = pytest.mark.skipif(RUN == "UNFILLED", reason="the box has not been read; test_no_blank_is_left fails until it is")
+
+
+def news():
+    """The lane's change note, which release 0.61.0 folded into CHANGELOG.md: from its title to the next heading."""
+    text = (REPO / "CHANGELOG.md").read_text()
+    start = text.index("### TC1 amendment 85 read: ")
+    return text[start:min(i for i in (text.find("\n### ", start), text.find("\n## ", start), len(text)) if i != -1)]
 
 
 def _flat(text):
@@ -53,15 +60,15 @@ def read(tmp_path_factory):
 
 def test_no_blank_is_left():
     assert re.fullmatch(r"tc1-5090-pos85(-r[123])?", RUN)
-    for f in (PAGE, NEWS):
-        assert "UNFILLED" not in f.read_text(), f.name
+    for text in (PAGE.read_text(), news()):
+        assert "UNFILLED" not in text, text[:60]
 
 
 @unread
 def test_the_page_says_what_the_rule_prints(read):
     K, res, preds, report = read
     page, flat = PAGE.read_text(), _flat(PAGE.read_text())
-    assert page.splitlines()[0].endswith(f", {res['verdict']}") and NEWS.read_text().splitlines()[0].startswith(f"### TC1 amendment 85 read: {res['verdict']}")
+    assert page.splitlines()[0].endswith(f", {res['verdict']}") and news().splitlines()[0].startswith(f"### TC1 amendment 85 read: {res['verdict']}")
     for said in (*K.sentences(res), *res["why"], *K.conditions(res), LEFT_OUT):
         assert _flat(said) in flat, said
     table = re.search(r"^\| measure \(.*?(?=\n\n)", report, re.M | re.S)
@@ -74,10 +81,9 @@ def test_a_ratio_is_on_the_page_only_where_the_rule_gives_one(read):
     K, res, _, _ = read
     ratios = re.findall(r"[\d.]+x\b", " ".join(K.sentences(res)))
     assert bool(ratios) == bool(res["headline"])
-    for f in (PAGE, NEWS):
-        text = f.read_text()
-        assert set(re.findall(r"\b\d+\.\d+x\b", text)) <= set(ratios), f.name
-        assert not re.search(r"USD|\$\d|\bhour", text), f.name
+    for text in (PAGE.read_text(), news()):
+        assert set(re.findall(r"\b\d+\.\d+x\b", text)) <= set(ratios), text[:60]
+        assert not re.search(r"USD|\$\d|\bhour", text), text[:60]
 
 
 @unread

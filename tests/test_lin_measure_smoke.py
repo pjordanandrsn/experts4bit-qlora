@@ -226,6 +226,7 @@ def install_fused_standin(mp):
     entry (``fused_grouped_lora``) and its delta (``lora_delta_grouped``) stay grouped-nf4-gemm's own. With
     ``LIN_SMOKE_EVIDENCE`` set, also records which adapter tensors the fused path was handed, written at exit."""
     import atexit
+    import functools
     import inspect
 
     import nf4_qlora
@@ -271,13 +272,14 @@ def install_fused_standin(mp):
         return
     real_lora, real_fwd = nf4_qlora.fused_grouped_lora, fast.fused_experts_train_forward
 
-    def fused_grouped_lora(a_cat, packed, absmax, sizes, expert_ids, lora_A=None, lora_B=None, weights_fn=None,
-                           scaling=1.0, dgrad_kernel=True):
+    @functools.wraps(real_lora)                            # whatever the installed kernel's entry takes, 0.54.0's new keyword too
+    def fused_grouped_lora(*args, **kw):
+        given = inspect.signature(real_lora).bind(*args, **kw).arguments
         ev["lora_calls"] += 1
         ev["lora_grad" if torch.is_grad_enabled() else "lora_nograd"] += 1
-        ev["a_ids"].add(id(lora_A))
-        ev["b_ids"].add(id(lora_B))
-        return real_lora(a_cat, packed, absmax, sizes, expert_ids, lora_A, lora_B, weights_fn, scaling, dgrad_kernel)
+        ev["a_ids"].add(id(given.get("lora_A")))
+        ev["b_ids"].add(id(given.get("lora_B")))
+        return real_lora(*args, **kw)
 
     def fused_experts_train_forward(mod, hs, idx, w):
         ev["modules"].add(id(mod))
@@ -286,7 +288,6 @@ def install_fused_standin(mp):
         ev["module_b_ids"].update({id(mod.gate_up_lora_B), id(mod.down_lora_B)})
         return real_fwd(mod, hs, idx, w)
 
-    assert inspect.signature(fused_grouped_lora) == inspect.signature(real_lora)
     mp.setattr(nf4_qlora, "fused_grouped_lora", fused_grouped_lora)
     mp.setattr(fast, "fused_experts_train_forward", fused_experts_train_forward)
 

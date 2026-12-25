@@ -399,13 +399,25 @@ def test_the_amended_gate_still_refuses(case, key, edit):
     assert _engagement_faults(R, key, g), case
 
 
-def test_the_registered_split_is_the_pinned_kernels_plan(monkeypatch):
-    """The check before any box: R.SPLITK equals grouped-nf4-gemm 0.51.0's own plan table at every read shape (CI
-    installs the pinned commit), so a drift fails here, not on a rented card."""
+#: sha256 of the plan block in the registered kernel's kernel/nf4_grouped.py (grouped-nf4-gemm v0.51.0, commit 30adb1bf): from
+#: the ``_BW_PLAN_DEFAULT`` line through the ``def _bw_check_plan`` line, so both tables and ``_bw_plan`` itself
+PLAN_BLOCK_SHA256 = "157a07d37a08a237f5d7526112b4550cda155bceeb4b61fec225952337188e48"
+
+
+def _plan_block(source):
+    first, last = "_BW_PLAN_DEFAULT = ", "def _bw_check_plan(plan: tuple) -> None:\n"
+    assert source.count("\n" + first) == source.count("\n" + last) == 1, "the kernel's plan block has moved"
+    return source[source.index("\n" + first) + 1:source.index("\n" + last) + 1 + len(last)]
+
+
+def test_the_registered_split_is_the_registered_kernels_plan(monkeypatch):
+    """R.SPLITK equals grouped-nf4-gemm 0.51.0's own plan table at every read shape. The installed kernel may be a later one, so
+    its version is not asked for; its plan block must be v0.51.0's, byte for byte. A kernel that changes the block fails here."""
     ng = pytest.importorskip("nf4_grouped")
-    import importlib.metadata as md
     R = _load("p236_reduce")
-    assert md.version("grouped-nf4-gemm") == R.GNF4_VERSION
+    block = _plan_block(pathlib.Path(ng.__file__).read_text(encoding="utf-8"))
+    assert hashlib.sha256(block.encode()).hexdigest() == PLAN_BLOCK_SHA256, (
+        f"the installed kernel's plan block is not grouped-nf4-gemm {R.GNF4_VERSION}'s, which P236 registered")
     monkeypatch.delenv("GNF4_GEMV_BW_PLAN", raising=False)
     assert {name: ng._bw_plan(n, k)[3] for name, (n, k) in R.SHAPES.items()} == {
         name: R.SPLITK.get(name, 1) for name in R.SHAPES}

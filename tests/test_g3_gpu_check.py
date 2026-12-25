@@ -263,10 +263,10 @@ def test_the_card_clock_is_recorded_not_gated():
     assert "--floor 2700" in line and "finish" not in line and "CC=$?" in line
 
 
-def test_the_gnf4_default_is_main_ci_pin():
-    ci = (REPO / ".github" / "workflows" / "ci.yml").read_text()
+def test_the_gnf4_default_is_the_registered_pin():
+    """The kit took CI's kernel commit of its day. The check is closed, so its default stays there while CI's pin moves on."""
     sha = re.search(r"GNF4_SHA=\$\{GNF4_SHA:-([0-9a-f]{40})\}", DRIVE).group(1)
-    assert f"grouped-nf4-gemm.git@{sha}" in ci
+    assert sha == "30adb1bfa76f95f9ce4a4c29734b8f36de907eca" and f"(`{sha[:8]}`)" in (KIT / "CHECK.md").read_text()
 
 
 def test_the_driver_refuses_without_the_launcher(tmp_path):

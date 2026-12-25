@@ -5131,7 +5131,7 @@
     {
       "id": "e4b.train.h2h.unsloth.qwen3.5090.2026-09-19.e4b-internal-parity",
       "value": 0.0014,
-      "unit": "|delta final held-out loss| fused_attn4 vs reference_attn4 (band 0.05; median per-step |delta| 0.00142)",
+      "unit": "|delta final training loss| fused_attn4 vs reference_attn4 (band 0.05; median per-step |delta| 0.00142)",
       "model": "Qwen/Qwen3-30B-A3B @ ad44e777bcd1",
       "claim": "e4b's fused training path against e4b's OWN dense reference on the same box and tokens: 0.00140 nats final, median per-step 0.00142, against tp1's 0.05 band -- PASS. The fused path is x9.31 faster than that reference. This control gates the position above: it was the registered condition (P46 amendment 2, A3) that would have stopped the release had any family failed it.",
       "package": "experts4bit-qlora",
@@ -5283,7 +5283,7 @@
     {
       "id": "e4b.train.h2h.unsloth.granite.5090.2026-09-19.e4b-internal-parity",
       "value": 0.00063,
-      "unit": "|delta final held-out loss| fused_attn4 vs reference_attn4 (band 0.05)",
+      "unit": "|delta final training loss| fused_attn4 vs reference_attn4 (band 0.05)",
       "model": "ibm-granite/granite-3.1-3b-a800m-instruct @ a02780686e08",
       "claim": "e4b's fused training path against its own dense reference on granite, same box and tokens: 0.00063 nats final against tp1's 0.05 band -- PASS, with the fused path x7.86 faster per step. Registered as A3 in P46 amendment 2: a refused parity on any family would have stopped the release.",
       "package": "experts4bit-qlora",
@@ -5382,7 +5382,7 @@
     {
       "id": "e4b.train.h2h.unsloth.olmoe.5090.2026-09-19.e4b-internal-parity",
       "value": 0.00203,
-      "unit": "|delta final held-out loss| fused_attn4 vs reference_attn4 (band 0.05)",
+      "unit": "|delta final training loss| fused_attn4 vs reference_attn4 (band 0.05)",
       "model": "allenai/OLMoE-1B-7B-0924-Instruct @ 7f1c97f440f0",
       "claim": "e4b's fused training path against its own dense reference on olmoe, same box and tokens: 0.00203 nats final against tp1's 0.05 band -- PASS, with the fused path x10.67 faster per step. Registered as A3 in P46 amendment 2: a refused parity on any family would have stopped the release.",
       "package": "experts4bit-qlora",
@@ -5556,7 +5556,7 @@
     {
       "id": "e4b.train.h2h.unsloth.qwen3_5.5090.2026-09-19.e4b-internal-parity",
       "value": 0.00159,
-      "unit": "|delta final held-out loss| fused_attn4 vs reference_attn4 (band 0.05)",
+      "unit": "|delta final training loss| fused_attn4 vs reference_attn4 (band 0.05)",
       "model": "Qwen/Qwen3.6-35B-A3B @ 995ad96eacd9",
       "claim": "e4b's fused training path against its own dense reference on qwen3_5, same box and tokens: 0.00159 nats final against tp1's 0.05 band -- PASS, with the fused path x13.89 faster per step. Registered as A3 in P46 amendment 2: a refused parity on any family would have stopped the release.",
       "package": "experts4bit-qlora",
@@ -5605,9 +5605,9 @@
       "id": "e4b.parity.gemma4.train-internal",
       "package": "experts4bit-qlora",
       "area": "parity",
-      "claim": "Gemma-4-26B-A4B-it's FUSED expert training path disagrees with e4b's OWN dense per-expert reference, and the disagreement survives a kernel change: final held-out delta 0.08257 nats and median step-wise |delta| 0.12421 against tp1's 0.05/0.05 band -> FAIL, measured on grouped-nf4-gemm 0.32.1 after the adapter-path change, having read 0.09037 / 0.11801 -> FAIL on the previous cut. Both arms OK/VALID at 487,280,640 trainable, same box, same tokens. This is e4b against itself, not against another framework. NOT FIXED (e4b#558 closed as explained, not resolved).",
+      "claim": "Gemma-4-26B-A4B-it's FUSED expert training path disagrees with e4b's OWN dense per-expert reference, and the disagreement survives a kernel change: final training delta 0.08257 nats and median step-wise |delta| 0.12421 against tp1's 0.05/0.05 band -> FAIL, measured on grouped-nf4-gemm 0.32.1 after the adapter-path change, having read 0.09037 / 0.11801 -> FAIL on the previous cut. Both arms OK/VALID at 487,280,640 trainable, same box, same tokens. This is e4b against itself, not against another framework. NOT FIXED (e4b#558 closed as explained, not resolved).",
       "value": 0.08257,
-      "unit": "nats (|fused - dense reference| final held-out loss, N=20 at tp4's field fixture)",
+      "unit": "nats (|fused - dense reference| final training loss, N=20 at tp4's field fixture)",
       "model": "google/gemma-4-26B-A4B-it",
       "hardware": "RTX 5090, rented (rented instance redacted-11ed5d06)",
       "measured_on": "2026-09-19",
@@ -10044,7 +10044,7 @@
       "value": 1.061,
       "unit": "ratio s/step Unsloth/e4b (medians of steps 11..20 over two draws each; > 1 = e4b faster per step); cross-draw interval [1.047, 1.075]",
       "hardware": "H100 NVL (sm_90), one rented host (tc1c-h100-15: instance redacted-ebee6820, AMD EPYC 9V84, driver 580.159.03); e4b @ 3888fca (0.45.0's code) on torch 2.8.0+cu128, grouped-nf4-gemm v0.37.0 @ 71185d6; Unsloth 2026.9.14 on torch 2.12.1+cu130",
-      "conditions": "bench/tc1 field recipe: alpaca, seq 2048, micro-batch 2 x accum 4, r 16 / alpha 16, lr 2e-4, AdamW-8bit, linear warm-up 5, seed 3407, N=20, 8 held-out rows at 0 and N; matched work (the same 642,514,944 trainable parameters, one per-slot LoRA init matched:3407, fp32 adapters, the same tokens); e4b at e1837cf with every default from TC1 amendments 10-15 and no environment set; token qwen3 with TC1_GPU_CLASS=\"H100 NVL\", nothing set (no TC1_E4B_ENV), HF and axolotl skipped; engagement read off route_ab; validity, positions and equivalence by bench/tc1/tc1_reduce.py",
+      "conditions": "bench/tc1 field recipe: alpaca, seq 2048, micro-batch 2 x accum 4, r 16 / alpha 16, lr 2e-4, AdamW-8bit, linear warm-up 5, seed 3407, N=20, 8 held-out rows at 0 and N; matched work (the same 642,514,944 trainable parameters, one per-slot LoRA init matched:3407, fp32 adapters, the same tokens); e4b at 3888fca with every default from TC1 amendments 10-15 and no environment set; token qwen3 with TC1_GPU_CLASS=\"H100 NVL\", nothing set (no TC1_E4B_ENV), HF and axolotl skipped; engagement read off route_ab; validity, positions and equivalence by bench/tc1/tc1_reduce.py",
       "measured_on": "2026-10-04",
       "status": "measured",
       "tier": "measured",
@@ -10081,7 +10081,7 @@
       "evidence_private": [
         "receipts/experts4bit-qlora/2026-10-04/tc1-5090-52/tc1/"
       ],
-      "notes": "Within-box A/B; a memory-for-time trade at a stated layer count. The A2000 slice predicted ~121 MB per kept layer; the 5090 measured ~141 MB at this fixture's largest micro-batch (1,110 padded tokens)."
+      "notes": "Within-box A/B; a memory-for-time trade at a stated layer count. The A2000 slice predicted ~121 MB per kept layer; the 5090 measured ~141 MB at this fixture's largest micro-batch (1,110 padded tokens). Both sides ran the non-reentrant checkpoint, the default before 0.49.0. The reentrant one is the default since, is faster by itself (e4b.train.ckpt-flavour.field.5090.2026-10-07) and does not reach a kept layer, so the gain against today's default has not been measured."
     },
     {
       "package": "experts4bit-qlora",
@@ -15784,6 +15784,30 @@
         "the private receipt store, run ofp-5090-1 (the launcher's receipt and its teardown proof)"
       ],
       "notes": "Pre-registered in OFP-PREREG.md (work item #2327) before the box started. One draw a cell, one card, one model. The estimate is package tree 95f35d24's; #2363 later lowered it by 201,326,592 B at 4,096 tokens with grouped-nf4-gemm 0.52.0, which leaves the same five cells short. The same pull request as this row adds the layer_major_microbatches and moe_group arguments. Against the eight cells the new price is 372,686,908 to 2,761,570,816 B above the peak; its bounds were revised after the read, and the one that decides both 1,024-token cells was added after it, so that comparison is not a registered verdict. The lane's other question, step time over 480 steps, is UNTESTED."
+    },
+    {
+      "id": "e4b.train.keep-by-length.release.qwen3.5090.2026-12-25",
+      "package": "experts4bit-qlora",
+      "area": "train",
+      "model": "Qwen/Qwen3-30B-A3B @ ad44e777bcd1",
+      "claim": "Lane KBS (#2391), the package code of 0.61.0 with that of grouped-nf4-gemm 0.54.0 on two RTX 5090s: a step of the field recipe on Qwen3-30B-A3B takes 1761.0 and 1822.5 ms with keep_layers_under_gb=24.0 against 2247.1 and 2218.5 ms at the defaults on a host with a slower processor, and 1153.3 and 1141.9 ms against 1419.6 and 1420.3 ms on one with a faster processor (medians of steps 11 to 60, two draws an arm). The requirement, under 1,925 ms in every draw with kept layers, was met on two machines, one of the named class and one with a faster processor. By the original plan alone it is not established, since that asked for two machines of the class. PyTorch allocated 23.79 GB at most and reserved about 25.3 GB; the whole card is estimated at 25.97 GB, so this is not for a 24 GB card. On the one step that was checked, all 576 gradient tensors had the same bytes, on both hosts.",
+      "value": 1822.5,
+      "unit": "ms a step, the slowest of four draws with keep_layers_under_gb=24.0 (median of steps 11 to 60); the others 1761.0, 1153.3 and 1141.9; the defaults 2247.1, 2218.5, 1419.6 and 1420.3",
+      "hardware": "two RTX 5090s (32 GB) on two rented hosts: one processor core at 18.30 Mops at the start and 18.22 at the door, inside the registered class of 15.0 to 19.0, and one at 30.53 and 32.66, above it",
+      "conditions": "KBS-PREREG.md (#2391) with two amendments; the second, which allows a faster processor on the second host, was registered after the first box had ended and before the second was rented; experts4bit-qlora @ 1d54d015 + grouped-nf4-gemm @ 00b10cb0, whose package folders equal those of 0.61.0 and 0.54.0; torch 2.14.1+cu130 with Triton 3.7.1, installed separately, outside the range that torch declares; NF4 experts and attention, r 16, bf16 expert adapters, four micro-batches of two rows a step, 60 steps, one text, seed 3407, 8-bit AdamW from build_optimizer in both arms; order D F F D on each host; verdict by bench/kbs/kbs_beside.py",
+      "measured_on": "2026-12-25",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/kbs/RESULTS-kbs.md",
+        "bench/kbs/KBS-PREREG.md",
+        "bench/kbs/KBS-PREREG-AMENDMENT-1.md",
+        "bench/kbs/KBS-PREREG-AMENDMENT-2.md",
+        "bench/kbs/kbs_beside.py",
+        "bench/kbs/receipts/kbs-5090-1-r1/draws/grad_gate-F.json",
+        "bench/kbs/receipts/kbs-5090-2-r4/draws/grad_gate-F.json"
+      ],
+      "notes": "No part's own share was read. Three hosts do not show that the processor is the cause of the difference between them. Not tested: another limit, another model, longer rows, fp32 expert adapters, a newer Triton, a 24 GB card, other trainers."
     }
   ]
 }
