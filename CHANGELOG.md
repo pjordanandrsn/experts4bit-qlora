@@ -68,6 +68,66 @@ command on Alpaca rows, without those settings, the first 34 steps and the large
 an upper bound of 11.61. No full run was made, and by our 0.8 GB allowance neither card has room for a screen as well
 ([results](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/cc12/RESULTS-cc12.md)).
 
+### Second gradients: an error instead of a wrong number
+
+`backward(create_graph=True)` and `torch.autograd.grad(..., create_graph=True)` gave wrong second gradients without an error through five
+hand-written backwards (#2392): hybrid training's frozen projection, the fused RMSNorm, the fused rotary embedding, the fused dense MLP
+adapters and the skipped down projection. The reentrant checkpoint, the default under `enable_fast_train`, did the same; there it is
+PyTorch's own behaviour. Each now raises an error that names the way that works. The checkpoint always refuses `create_graph=True`; the
+five refuse where a part may be missing, which can include a right case when gradients of only some inputs were asked for.
+
+For a model under `enable_fast_train` that way is `disable_fast_train(model)`, with eager attention and, if layers are checkpointed,
+`use_reentrant=False`. Switching off one part is not enough. First gradients and ordinary training are unchanged.
+
+Not covered: second gradients through the expert adapters of a layer kept by length (`keep_layers_under_gb`). That part is the kernels':
+without both fixes named in grouped-nf4-gemm #640 they can give wrong ones without an error. Only a loss taken on a hidden state gets there.
+
+### Prebound Triton launches cover Triton 3.8 and 3.9
+
+- `E4B_TRITON_PREBIND` (on by default) had no effect under Triton 3.8 and 3.9: Triton's own launch ran, with the same results. Both are now
+  covered. 3.8 launches as 3.7 does; 3.9 adds one compile setting to every launch, and the shortcut's key carries it.
+- Not tested: no card has run it under either release, and no time was measured.
+- Under a Triton release that is not covered, one warning now says so. That includes Triton 3.5, which comes with torch 2.9. A release that moved
+  the parts the shortcut needs, or names no version, keeps Triton's launch as well.
+
+### Kept layers send fewer saved tensors through Python
+
+A decoder layer kept by `keep_layers_under_gb` makes some of its saved tensors again in the backward. Until now every tensor the layer saved went through a Python hook in both directions for that. Now only the ones that are made again do (7 of 24 on Qwen3-MoE with fused q/k/v and copied keys and values), and the gate's activation is computed once in the backward instead of twice. The old way is still used where more than one operation holds such a tensor, as in the per-expert loop for very large blocks, under your own saved-tensor hooks, and with a PyTorch that lacks the private names this needs. On a CPU, loss and gradients are byte-equal and a layer holds no more than before. Not measured on a card yet.
+
+Fixed: after a keyboard interrupt in the middle of a forward, a run that went on kept the same layers for every later micro-batch, whatever its length, and could go over the limit. Now the next forward chooses anew.
+
+### Keep by length: the texts name what was measured, and the setting that ran beside it
+
+- The module's description and the estimate's line said "not measured on a card". They now name the one reading there is: Qwen3-30B-A3B on an RTX 5090, a limit of 24.0 GB and a peak of 23.79 GB allocated.
+- **Correction to `bench/kbl/RESULTS-kbl.md`:** the measured arm also had `NF4_QLORA_COMPACT_DELTA=1` for the whole run, which the plan says and the page did not. In that version `keep_layers_under_gb` turned the form on in the kept layers only; now, with bf16 expert adapters, it does so for the whole run. No number changes.
+
+### `keep_layers_under_gb` turns on the kernel's compact adapter form for the whole run, with bf16 expert adapters
+
+With `keep_layers_under_gb` and bf16 expert adapters, `NF4_QLORA_COMPACT_DELTA=1` is now on in the recomputed layers too, not only in the kept ones. That is how the setting was measured. With fp32 expert adapters the recomputed layers stay as they are: there the kernel rounds the padded block to a few sizes, and the compact form does not. The dtype is read when the setting is applied; after a change of dtype, apply it again.
+
+- The form saves the processor work and gives the card more. With bf16 adapters and no kept layers a step read 0.4 to 1.3 % faster with it (`bench/kml`). An older version read 1.3 % slower with it on a fast processor, and 3 to 5 % faster on two slower ones.
+- With bf16 expert adapters, the loss and every gradient of the checked step were the same with and without the form (`bench/kml`). That says nothing of whole runs, which vary even with equal settings. With fp32 ones, gradients can differ slightly from the default on some processors; kept layers use the form there too.
+- `NF4_QLORA_COMPACT_DELTA=0`, set before, leaves it off in the recomputed layers. A value that you set before the setting is applied stays.
+- Taking the setting out, or dropping the model, clears the variable again. It belongs to the process: while it is on, a second model without the setting uses the form too, and a `1` that you set meanwhile goes with the model.
+- The memory estimate and the number of layers it keeps are the same as before.
+
+### A step under 1,925 ms with less than 24 GB allocated, on one RTX 5090
+
+- Qwen3-30B-A3B with `keep_layers_under_gb=24.0` and nothing else set read 1,740 and 1,789 ms a step against the defaults' 2,233 and 2,206, with 23.79 GB allocated and the same gradients, byte for byte, on the one step that was checked (step 43). The registered requirement is met on this configuration ([#2391](https://github.com/pjordanandrsn/experts4bit-qlora/issues/2391)).
+- One machine with a slow processor, two draws, torch 2.14.1 with Triton 3.7.1 installed separately, and the kernels of grouped-nf4-gemm#639. No part's own share was read.
+- **No setting for a 24 GB card:** 25.3 GB were reserved and the whole card is estimated at 26.0 GB. The page is `bench/kbr/RESULTS-kbr.md`.
+
+### Layers kept by length: 16 to 18 % less time a step, and the goal missed
+
+- On Qwen3-30B-A3B and one RTX 5090, `keep_layers_under_gb` at 24.0 GB read 0.820 to 0.835 of the defaults' step, with 23.79 GB allocated and the same gradients, byte for byte. That arm also had `NF4_QLORA_COMPACT_DELTA=1` for the whole run, set by hand; the setting now turns it on itself.
+- The goal of 1.975 s a step in both draws was missed by a first box, which ran a form of the setting that never was on `main` and is not cited. The second box read 1.9765 and 1.9975 s and
+  did not ask for the goal again ([#2387](https://github.com/pjordanandrsn/experts4bit-qlora/issues/2387)).
+- **No setting for a 24 GB card:** 25.26 GB were reserved. No package change and no default moves. The page is `bench/kbl/RESULTS-kbl.md`.
+
+### 8-bit AdamW with one wait for the card a step
+
+`build_optimizer(prepared, "adamw_8bit", lr=...)` builds the optimizer that the memory estimate prices under that name. For `"adamw_8bit"` it is the new `engines.adamw8bit.AdamW8bit`: bitsandbytes' 8-bit AdamW with the same kernel calls in the same order, but one wait for the card a step instead of one after every tensor, and less Python for each. On a CPU, parameters and optimizer state are byte-equal to bitsandbytes' after six steps, for bf16 and fp32 tensors, with missing gradients, and across save and resume in both directions. Tensor subclasses, sparse gradients and other unusual tensors go through bitsandbytes' own call. `optimizer.one_wait = False` gives bitsandbytes' own step back. If you build bitsandbytes' class yourself, nothing changes. Not measured on a card yet.
+
 ### Tests: the training update that ran out of a 12 GB card, at full size
 
 - `tests/test_layer_major_12gb_card_gpu.py` runs one layer-major update with Qwen3-30B-A3B's shapes and made-up weights in the room PyTorch
