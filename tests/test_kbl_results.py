@@ -124,9 +124,10 @@ def test_the_later_draws_and_the_pauses(draws, page):
     assert round(apart["F"]) == 6 and round(apart["D"]) == 18
     for tag in ("F-1", "F-2"):
         at = [s for s, _ in pauses[tag]]
-        assert len(at) == 6 and {b - a for a, b in zip(at, at[1:])} <= {7, 8, 9, 10} and all(170 < ms < 220 for _, ms in pauses[tag])
+        assert len(at) == 6 and sum(s > 10 for s in at) == 5 and {b - a for a, b in zip(at, at[1:])} <= {7, 8, 9, 10} and all(170 < ms < 220 for _, ms in pauses[tag])
     assert "about 5 ms in a typical micro-batch" in page and "some 0.2 s every 7 to 10 steps" in page
     assert [s for s, _ in pauses["D-1"]] == [17] and 500 < pauses["D-1"][0][1] < 580 and pauses["D-2"] == [] and "D-1 has one pause of about 0.5 s and D-2 none" in page
+    assert "five in each F draw and D-1's lie in the steps that are read, 11 to 60" in page
     longest = of("F-1")[0]["longest_micro_batch"]
     assert longest["kept"] == [[1510, 8], [1510, 0]] and longest["longest_in_the_timed_steps"]["slots"] == 1130 and "8 layers as the first of a step and none later" in page
 

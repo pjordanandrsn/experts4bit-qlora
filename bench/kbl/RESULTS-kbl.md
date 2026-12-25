@@ -39,7 +39,8 @@ arms; the check says something about the other 21,672. Held-out loss moved by -0
 The two F draws ran 6 minutes apart and the two D draws 18, so one steady slowdown does not fit both. The card's clock (2,902 MHz), the reserved memory and the median
 temperature over steps 11 to 57 (60 °C) were the same, and the host's load was no higher. The difference is about 5 ms in a typical micro-batch, from the first steps on.
 
-**Pauses.** F stops for some 0.2 s every 7 to 10 steps, in both draws. D-1 has one pause of about 0.5 s and D-2 none. All of them are in the times above.
+**Pauses.** F stops for some 0.2 s every 7 to 10 steps, in both draws. D-1 has one pause of about 0.5 s and D-2 none. No pause was taken out: five in each F draw and D-1's lie in the steps
+that are read, 11 to 60.
 
 ## Limits
 
