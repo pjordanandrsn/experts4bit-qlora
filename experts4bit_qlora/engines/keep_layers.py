@@ -24,7 +24,8 @@ adapters the setting turns it on in the recomputed layers too. With fp32 ones it
 to a few sizes is worth more, and the compact form has none. The form saves the processor work and gives the card more. Without kept
 layers a step read 0.4 to 1.3 % faster with it on one card (``bench/kml``), and 1.3 to 1.6 % slower on another with a fast processor and an older
 version. Whether it lowers the peak depends on the run. A value of the variable that you set before the setting is applied holds in the recomputed
-layers: ``0`` leaves the form off there. The variable belongs to the process: a second model in it, without kept layers, uses the form as well.
+layers: ``0`` leaves the form off there. The variable belongs to the process: a second model in it, without kept layers, uses the form as well. A ``1``
+that you set while a model with this setting is alive goes when that model does.
 
 **What a kept layer holds** is less than autograd would hold on its own: :mod:`~experts4bit_qlora.engines.kept_tensors` makes the cheap ones again.
 Loss and gradients are the bytes of the recomputed layer, with two exceptions. With ``E4B_DOWN_SKIP=1`` the recompute itself rounds the routing

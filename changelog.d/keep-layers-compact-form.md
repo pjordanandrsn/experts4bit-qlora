@@ -5,5 +5,5 @@ With `keep_layers_under_gb` and bf16 expert adapters, `NF4_QLORA_COMPACT_DELTA=1
 - The form saves the processor work and gives the card more. Without kept layers a step read 0.4 to 1.3 % faster with it on one card (`bench/kml`), and 1.3 to 1.6 % slower on another with a fast processor and an older version.
 - With bf16 expert adapters the loss and gradients are the same with and without the form. With fp32 ones, gradients can differ slightly from the default on some processors; kept layers use the form there too.
 - `NF4_QLORA_COMPACT_DELTA=0`, set before, leaves it off in the recomputed layers; your own value always stays.
-- Taking the setting out, or dropping the model, clears the variable again. It belongs to the process: while it is on, a second model without the setting uses the form too.
+- Taking the setting out, or dropping the model, clears the variable again. It belongs to the process: while it is on, a second model without the setting uses the form too, and a `1` that you set yourself then goes with the model.
 - The memory estimate and the number of layers it keeps are the same as before.

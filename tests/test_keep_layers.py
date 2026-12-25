@@ -437,6 +437,19 @@ def test_with_fp32_expert_adapters_the_recomputed_layers_keep_the_kernels_ladder
     assert rungs == ([] if own == "1" else [False] * (plain * (LAYERS - 1) // LAYERS))
 
 
+def test_the_compact_form_is_taken_back_once(monkeypatch):
+    """A model that is collected late, or taken back twice, does not clear what somebody else has set since."""
+    monkeypatch.delenv(kept_tensors.COMPACT, raising=False)
+    one, two = kept_tensors.compact_from_now(), kept_tensors.compact_from_now()
+    one(), one()
+    assert os.environ[kept_tensors.COMPACT] == "1" and len(kept_tensors._ASKED) == 1
+    two()
+    assert kept_tensors.COMPACT not in os.environ and not kept_tensors._ASKED
+    monkeypatch.setenv(kept_tensors.COMPACT, "1")
+    one(), two()
+    assert os.environ[kept_tensors.COMPACT] == "1"
+
+
 def test_the_compact_form_goes_with_the_last_model_that_has_kept_layers(checkpoint, monkeypatch):
     on = lambda: os.environ.get(kept_tensors.COMPACT)  # noqa: E731
     one, two = (_model(checkpoint, monkeypatch, gb=50.0) for _ in range(2))
