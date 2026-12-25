@@ -47,14 +47,16 @@ def bounds(config, capability):
                 for t, x in zip(tokens, chunked)]
         return max(max(a + sum(saved) - s for a, s in zip(alone, saved)) + staged,
                    one(tokens[0], chunked[0])[1] + sum(saved) + max(sum(whole) - k + x for k, x in zip(whole, loss)))
-    out = {}
+    update, out = json.loads((HERE / "cc12_steps_update.json").read_text()), {}
+    added = update["spare"] + [x["micro_batches"] for x in update["more"]]
     for name, a in R.ARMS.items():
         t, gate = table[R.key(name)], R.chunk_from(name)
-        steps = t["first"][:R.WARM + a["timed"]] + [x["micro_batches"] for x in t["worst"][str(gate)]]
+        steps = t["first"][:R.WARM + a["timed"]] + [x["micro_batches"] for x in t["worst"][R.worst_by(name)]]
+        if name == "long_set":                                        # Amendment 2: all the steps of Amendment 1
+            steps += added
         out[name] = round(max(step(s, gate, a["env"].get("LAYER_MAJOR") == "1") for s in steps) / 1e9, 2)
         if name == "long_auto":                                       # Amendment 1: more steps, and the losses of a full update in chunks
-            update = json.loads((HERE / "cc12_steps_update.json").read_text())
-            steps += update["spare"] + [x["micro_batches"] for x in update["more"]]
+            steps += added
             out["updated"] = round(max(step(s, gate if any(R.kept_whole(s, gate, R.LIMIT)) else 0, True) for s in steps) / 1e9, 2)
     return out
 
