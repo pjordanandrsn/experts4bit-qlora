@@ -1,0 +1,12 @@
+{
+ "environment": {
+  "E4B_SHA": "3ba15753aa3de66d4c125ade9af604bd2593d1ec",
+  "GNF4_SHA": "7615b745a61ef9e61d4bf51911838fb9a124ae7b",
+  "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"
+ },
+ "python": [
+  3,
+  11,
+  13
+ ]
+}

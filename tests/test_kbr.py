@@ -423,6 +423,8 @@ def test_byte_for_byte_is_said_only_when_it_is_so(tmp_path, passing):
         _checks(tmp_path, change)
         said = red.gradients(tmp_path)
         assert said["F"]["verdict"] == "PASS" and said["F"]["byte_for_byte"] is False and said["D"]["byte_for_byte"] is True
+    _checks(tmp_path, lambda docs: (signs(0)(docs), [docs[f"{g}.json"].pop("gradients_sha256") for g in red.GATES]))
+    assert not any(x["byte_for_byte"] for x in red.gradients(tmp_path).values())                     # three records without a digest agree on nothing
 
 
 @pytest.mark.parametrize("gate,change,why", [
