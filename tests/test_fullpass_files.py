@@ -1,8 +1,10 @@
 """bench/fullpass/fullpass_files.py: which files count, what is resident, and what it does when that is too little."""
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
+import subprocess
 import sys
 
 import pytest
@@ -74,10 +76,50 @@ def test_the_memory_is_the_smaller_of_the_machine_and_the_limit(tmp_path, limit,
     assert got["holds"] is holds and got["bytes"] == min(total * 1024**3, int(limit) if limit and limit != "max" else 1 << 60)
 
 
+@pytest.fixture()
+def package(tmp_path, monkeypatch):
+    """A folder of Python files, one of them of another Python, compiled by the program the box uses."""
+    monkeypatch.setattr(sys, "pycache_prefix", None)
+    top = tmp_path / "site-packages"
+    (top / "pkg").mkdir(parents=True)
+    (top / "a.py").write_text("x = 1\n")
+    (top / "pkg/b.py").write_text("y = 2\n")
+    (top / "pkg/old.py").write_text("print 'two'\n")
+    (top / "pkg/zero.py").write_bytes(b"x = 1\0\n")
+    (top / "pkg/latin.py").write_bytes(b"x = '\xe9'\n")
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPYCACHEPREFIX"}
+    assert subprocess.run([sys.executable, "-m", "compileall", "-q", str(top)], capture_output=True, env=env).returncode == 1
+    return top
+
+
+def test_every_file_is_compiled_but_for_those_this_python_cannot_read(package):
+    assert F.compiled([package]) == {"files": 5, "not_this_python": 3, "missing": 0, "first_missing": [], "holds": True}
+
+
+def test_a_file_that_could_have_been_compiled_and_was_not_is_named(package, capsys):
+    """compileall ends 1 here too: its exit code can't tell a full disk from a file of another Python."""
+    os.unlink(importlib.util.cache_from_source(str(package / "pkg/b.py")))
+    assert F.main(["compiled", str(package)]) == 18
+    got = json.loads(capsys.readouterr().out)
+    assert got["missing"] == 1 and got["first_missing"] == [str(package / "pkg/b.py")] and not got["holds"]
+
+
+def test_compiled_files_are_looked_for_where_this_python_keeps_them(package, tmp_path, monkeypatch):
+    monkeypatch.setattr(sys, "pycache_prefix", str(tmp_path / "elsewhere"))
+    assert F.compiled([package])["missing"] == 2
+
+
+def test_a_folder_without_python_files_is_an_error(package, tmp_path):
+    (tmp_path / "none").mkdir()
+    for folder in ("nowhere", "none"):                                                           # compileall ends 0 for both
+        with pytest.raises(FileNotFoundError):
+            F.compiled([package, tmp_path / folder])
+
+
 def test_the_exit_code_says_whether_it_holds(tree, monkeypatch, capsys):
     assert F.main(["warm", str(tree / "snap")]) == 0 and json.loads(capsys.readouterr().out)["holds"]
     monkeypatch.setattr(F, "share", lambda found: 0.2)
     assert F.main(["check", str(tree / "snap")]) == 18
-    for wrong in (["memory", "x"], ["check"]):
+    for wrong in (["memory", "x"], ["check"], ["compiled"]):
         with pytest.raises(SystemExit):
             F.main(wrong)

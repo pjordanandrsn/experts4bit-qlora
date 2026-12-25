@@ -10,8 +10,9 @@ FP_DATA=Team-ACE/ToolACE; FP_DATA_REV=6bda777c88d21e5a204703c1ee45597a8fa4f734
 FP=$W/fullpass; FP_KIT=$W/fullpass-kit; FP_DATA_DIR=${FP_DATA_DIR:-/root/fullpass-data}            # the data file and the rows made from it stay on the box
 FP_HOME=${FP_HOME:-/root}; FP_TMP=${TMPDIR:-/tmp}
 FP_SNAP=$FP_HOME/.cache/huggingface/hub/models--Qwen--Qwen3-30B-A3B/snapshots/$FP_REV
-# Seconds. FP_TRAIN_S is what a training is counted with before it runs; it is stopped only when going on would cost the passes after it.
-FP_FETCH_S=5400; FP_FIRST_S=1500; FP_TRAIN_S=${FP_TRAIN_S:-2700}; FP_LOADER_S=${FP_LOADER_S:-600}; FP_IDLE_S=${FP_IDLE_S:-180}; FP_CHECK_S=120; FP_COMPILE_S=${FP_COMPILE_S:-600}; FP_LOAD_S=300; FP_AFTER_S=900
+# Seconds. FP_TRAIN_S is what a training is counted with before it runs; it is stopped only when going on would cost the passes after it. Amendment 85's
+# steps took 2.0 s (Unsloth) and 2.5 s (e4b) on rows half as long. At 4 s for each of the 375, 600 s are left for loading, saving and our checks.
+FP_FETCH_S=5400; FP_FIRST_S=1500; FP_TRAIN_S=${FP_TRAIN_S:-2100}; FP_LOADER_S=${FP_LOADER_S:-600}; FP_IDLE_S=${FP_IDLE_S:-180}; FP_CHECK_S=120; FP_COMPILE_S=${FP_COMPILE_S:-600}; FP_GRAD_S=900; FP_LOAD_S=300; FP_AFTER_S=900
 FP_ONE_S=$(( FP_IDLE_S + FP_CHECK_S + FP_TRAIN_S )); FP_LATER_S=$(( 2 * FP_LOADER_S + FP_LOAD_S ))      # one training with its idle and checks; what follows both but for the passes
 
 fp_stop(){ say "the full pass stops: $*"; echo "FULLPASS_STOPPED $*" >> summary.txt; return 1; }
@@ -44,8 +45,9 @@ PY
 fp_compile(){ local where rc
   where=$($PY_UNS -c 'import sysconfig; p = sysconfig.get_paths(); print(p["purelib"], p["stdlib"])') || return 1
   perl -e 'alarm shift @ARGV; exec @ARGV' $FP_COMPILE_S $PY_UNS -m compileall -q -j $PHYS $where $FP_KIT > logs/fullpass_compile.log 2>&1; rc=$?
-  echo "FULLPASS compileall rc=$rc, $(find ${PYTHONPYCACHEPREFIX:-$where} -name '*.pyc' | wc -l | tr -d ' ') compiled files" | tee -a summary.txt
-  [ $rc = 0 ] || [ $rc = 1 ]; }                                    # 1: a file that is no Python 3
+  [ $rc = 0 ] || [ $rc = 1 ] || { echo "FULLPASS compileall rc=$rc" | tee -a summary.txt; return 1; }                  # 1: at least one file was not compiled
+  $PY_UNS $FP_KIT/bench/fullpass/fullpass_files.py compiled $where $FP_KIT > $FP/compiled.json 2>> logs/fullpass_compile.log; rc=$?
+  echo "FULLPASS compiled $(cat $FP/compiled.json)" | tee -a summary.txt; return $rc; }
 
 fp_empty_caches(){ rm -rf "$FP_HOME/.triton" "$FP_HOME/.nv" "$FP_HOME/.cache/unsloth" "$FP_HOME/.cache/gnf4-native" "$FP_TMP"/torchinductor_*; }     # each library's own default places
 
@@ -73,7 +75,11 @@ body_run(){ local side rc passes
   fetch fullpass $FP_MODEL $FP_REV $FP_FETCH_S || { FETCH_FAILED_N=$((FETCH_FAILED_N + 1)); fp_stop "the model was not staged: ${FETCH_REASON:-}"; return 1; }
   FETCH_OK_N=$((FETCH_OK_N + 1))
   fp_data || { fp_stop "the rows were not made as frozen"; return 1; }
-  fp_compile || { fp_stop "the packages were not compiled in $FP_COMPILE_S s"; return 1; }
+  fp_compile || { fp_stop "the packages were not compiled, or not within $FP_COMPILE_S s"; return 1; }
+  for side in e4b unsloth; do                                       # before anything is timed, and before anything is paid for that a wrong gradient would waste
+    mkdir -p $FP/cwd-gradients-$side
+    FP_CWD=$FP/cwd-gradients-$side fp gradients-$side $FP_GRAD_S fullpass_train.py $side --gradients --rows "$FP_DATA_DIR/rows.json" --out $FP || { fp_stop "the first gradients of $side do not hold"; return 1; }
+  done
   fp_answer first $FP_FIRST_S first --rest $(( 2 * FP_ONE_S + FP_LATER_S )); rc=$?
   [ $rc = 0 ] || { [ $rc = 3 ] && fp_stop "the rest does not fit the time left" || fp_stop "the first batch gave no speed"; return 1; }
   passes=$(fp_passes) || { fp_stop "the first batch gave no speed"; return 1; }

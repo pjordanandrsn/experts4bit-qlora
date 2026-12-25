@@ -12,7 +12,8 @@ COMMIT=$(git -C "$REPO" rev-parse HEAD) || no "cannot read HEAD of $REPO"
 STAGE=$(mktemp -d "${TMPDIR:-/tmp}/fullpass.XXXXXX") || no "no temporary folder"
 git -C "$REPO" archive --format=tar.gz -o "$STAGE/fullpass_kit.tgz" "$COMMIT" $KIT || no "a file of the kit is missing at $COMMIT"
 printf '%s\n' "$COMMIT" > "$STAGE/FULLPASS_KIT_COMMIT"
-PINS=$(python3 "$REPO/bench/tc1/pos85.py" drive-env) || no "amendment 85's pins do not read"
+export TC1_POS85_PINS=$HERE/fullpass_pins.json                      # e4b's own commit for this plan; everything else is amendment 85's
+PINS=$(python3 "$REPO/bench/tc1/pos85.py" drive-env) || no "the pins do not read"
 export TC1_BOX=A TC1_GPU_CLASS=5090 TC1_FAMILIES=qwen3pos85 TC1_POS85_BODY=fullpass_box.sh
-export TC1_EXTRA_STAGE="$HERE/fullpass_box.sh $STAGE/fullpass_kit.tgz $STAGE/FULLPASS_KIT_COMMIT"
+export TC1_EXTRA_STAGE="$HERE/fullpass_box.sh $HERE/fullpass_pins.json $STAGE/fullpass_kit.tgz $STAGE/FULLPASS_KIT_COMMIT"
 exec env $PINS bash "$REPO/bench/tc1/tc1_drive.sh"

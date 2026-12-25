@@ -22,6 +22,7 @@ import math
 import os
 import sys
 import time
+import types
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -39,7 +40,9 @@ OURS = ("matched_start",)
 #: every argument of Unsloth's trainer that is not its default, apart from the recipe and the row order (FULLPASS-PREREG.md, *The two sides*)
 ASKED = {"packing": False,                                 # its default packs rows when a run has whole epochs, and drops tokens at the end
          "completion_only_loss": True,                     # train on the answer alone, which the rows' completion_mask names
-         "router_aux_loss_coef": 0.0}                      # TRL adds the router's load-balancing loss to a mixture of experts by default; e4b's loop has none
+         "router_aux_loss_coef": 0.0,                      # TRL adds the router's load-balancing loss to a mixture of experts by default; e4b's loop has none
+         "save_strategy": "no"}                            # its default also writes a checkpoint with the optimizer's state at the last step, inside the clock
+GRADIENT_STEPS = 3                                         # the adapters' B halves start at zero and the first learning rate is zero, so an A half has no gradient before step 3
 RECIPE = ("lr", "weight_decay", "optim", "lr_schedule", "warmup_steps", "steps", "micro_batch", "accum", "seq", "r", "alpha", "seed", "lora_init", "adapter_dtype", "autocast")
 
 
@@ -68,6 +71,9 @@ class Clock:
         require(tuple(self.parts) == PARTS, "the clock is not closed")
         whole, ours = sum(self.parts.values()), sum(self.parts[k] for k in OURS)
         return {"parts": self.parts, "with_our_start": whole, "seconds": whole - ours}
+
+
+NO_CLOCK = types.SimpleNamespace(close=lambda name: None)
 
 
 # ---- rows ---------------------------------------------------------------------------------------------------------------
@@ -206,6 +212,24 @@ def watch_class(A):
     return Watch
 
 
+def gradient_watch(A):
+    class Watch(watch_class(A)):
+        """Looks at every trainable gradient right after the optimizer's step and before it is cleared. It changes nothing, and Unsloth may leave
+        its clipping to the step: so what is read is finite and zero exactly where the gradient itself is."""
+
+        def __init__(self, a, model):
+            super().__init__(a, model, A.NoCounter(), NO_CLOCK)
+            self.trained, self.gradients = [(n, p) for n, p in model.named_parameters() if p.requires_grad], []
+
+        def _stepped(self, optimizer, args, kwargs):
+            if not self.closed and self.optimizer in (None, optimizer):
+                self.gradients.append({n: "none" if p.grad is None else "not finite" if not bool(A.torch.isfinite(p.grad).all()) else "some" if bool(p.grad.any()) else "zero"
+                                       for n, p in self.trained})
+            super()._stepped(optimizer, args, kwargs)
+        _stepped._unsloth_step_observer = True             # as amendment 85's own: Unsloth keeps its fast path, which is the one to look at
+    return Watch
+
+
 # ---- what the model was given --------------------------------------------------------------------------------------------
 def lengths_in_line(batch):
     """The length of every row in a line of rows: as the batch says it, else from positions that start at zero again with each row, or None."""
@@ -317,12 +341,10 @@ def same_values(torch, saved, live):
 
 
 # ---- one side ---------------------------------------------------------------------------------------------------------------
-def run(A, a, model_of, rows, clock, save_fn=save, loop=None):
-    """Load, start values, train, save: the clock closes there. Then the checks. Returns the receipt, and where the files are."""
-    T, torch = A.T, A.torch
-    folder = Path(a.adapter_dir) / a.framework
-    folder.mkdir(parents=True, exist_ok=True)
-    torch.manual_seed(a.seed)
+def ready(A, a, model_of, clock):
+    """The model as its library loads it, with the matched starting values."""
+    T = A.T
+    A.torch.manual_seed(a.seed)
     clock.close("start")
     model, x = model_of(a)
     T.cuda_sync()
@@ -334,6 +356,42 @@ def run(A, a, model_of, rows, clock, save_fn=save, loop=None):
     tok = x.get("tokenizer_obj")
     x["pad_id"] = next((v for v in (getattr(tok, "pad_token_id", None), getattr(tok, "eos_token_id", None)) if v is not None), 0)
     model.train()
+    return model, x, matched, start
+
+
+def gradients(A, a, model_of, rows, loop=None):
+    """The first steps of the same training, for their gradients alone. Every one is finite, every B half has some at step 1, and every A half at
+    step 3. Nothing is timed or saved. ``wrong`` names what does not hold."""
+    model, x, matched, start = ready(A, a, model_of, NO_CLOCK)
+    slots, unmapped, _ = A.T.lora_slots(model, A.T.hidden_size_of(model)[0])
+    half = {id(s[k]): k for s in slots for k in "AB"}
+    watch = gradient_watch(A)(a, model)
+    with watch:
+        losses, how = (loop or LOOPS[a.framework])(A, a, model, rows, x, watch)
+    seen, names = watch.gradients, {k: [n for n, p in watch.trained if half.get(id(p)) == k] for k in ("A", "B")}
+    wrong = [] if matched["complete"] and not unmapped else ["the matched start values are incomplete"]
+    if len(seen) != GRADIENT_STEPS or watch.steps_done != GRADIENT_STEPS:
+        wrong.append(f"{len(seen)} steps instead of {GRADIENT_STEPS}")
+    if not names["A"] or len(names["A"]) + len(names["B"]) != len(watch.trained):
+        wrong.append(f"{len(watch.trained)} trained tensors, of which {len(names['A'])} are A halves and {len(names['B'])} B halves")
+    for i, step in enumerate(seen):
+        must = {0: names["B"], GRADIENT_STEPS - 1: [n for n, _ in watch.trained]}.get(i, [])
+        off = [f"{n}: {v}" for n, v in step.items() if v == "not finite" or (n in must and v != "some")]
+        if off:
+            wrong.append(f"step {i + 1}: {len(off)} of {len(step)} trained tensors, first {', '.join(off[:3])}")
+    given = ran(A.torch, watch.batches[:watch.steps_done], rows, int(a.micro_batch), int(a.accum), how.get("counts"))
+    wrong += given["wrong"][:3]
+    return {"framework": a.framework, "steps": len(seen), "trained": {k: len(v) for k, v in names.items()}, "kinds": [{v: list(s.values()).count(v) for v in sorted(set(s.values()))} for s in seen],
+            "losses": losses, "lr_per_step": watch.lr, "start_sha_as_bf16": start, "wrong": wrong, "holds": not wrong,
+            "unsloth_state": {"steps": watch.states, "clip_folding": watch.state.clip_folding()} if watch.state else None}
+
+
+def run(A, a, model_of, rows, clock, save_fn=save, loop=None):
+    """Load, start values, train, save: the clock closes there. Then the checks. Returns the receipt, and where the files are."""
+    T, torch = A.T, A.torch
+    folder = Path(a.adapter_dir) / a.framework
+    folder.mkdir(parents=True, exist_ok=True)
+    model, x, matched, start = ready(A, a, model_of, clock)
     watch = watch_class(A)(a, model, A.NoCounter(), clock)
     with watch:
         losses, how = (loop or LOOPS[a.framework])(A, a, model, rows, x, watch)
@@ -414,6 +472,7 @@ def main(argv=None):
     ap.add_argument("--rows")
     ap.add_argument("--out")
     ap.add_argument("--import-only", action="store_true", help="import what a training imports and stop, so that its bytecode exists")
+    ap.add_argument("--gradients", action="store_true", help=f"take the first {GRADIENT_STEPS} steps and look at their gradients. Nothing is timed or saved")
     o = ap.parse_args(argv)
     if o.import_only:
         import tc1_trainer_arm  # noqa: F401
@@ -421,18 +480,24 @@ def main(argv=None):
             importlib.import_module(name)
         return
     require(o.rows and o.out, "a training needs --rows and --out")
-    clock = Clock(float(os.environ[STARTED]))
+    clock = None if o.gradients else Clock(float(os.environ[STARTED]))
     import tc1_trainer_arm as A
 
     from bench.fullpass import fullpass_set as F
     doc = json.loads((Path(__file__).parent / "fullpass_set.json").read_text())
     rows = read_rows(o.rows, doc)
-    a = options(A, o.framework, model=doc["model"]["id"], revision=doc["model"]["revision"], out=o.out, steps=doc["updates"]["steps"], micro=F.MICRO, accum=F.ACCUM)
+    a = options(A, o.framework, model=doc["model"]["id"], revision=doc["model"]["revision"], out=o.out, steps=GRADIENT_STEPS if o.gradients else doc["updates"]["steps"], micro=F.MICRO, accum=F.ACCUM)
     require(A.torch.cuda.is_available(), "no CUDA device")
-    cell = run(A, a, A.T.load_e4b if o.framework == "e4b" else A.T.load_unsloth, rows, clock)
+    model_of = A.T.load_e4b if o.framework == "e4b" else A.T.load_unsloth
+    if o.gradients:
+        got = gradients(A, a, model_of, rows[:GRADIENT_STEPS * F.ACCUM * F.MICRO])
+        A.T.write_json(str(Path(o.out) / f"gradients-{o.framework}.json"), got)
+        print(f"{o.framework}: gradients of {got['steps']} steps {'hold' if got['holds'] else 'DO NOT HOLD: ' + '; '.join(got['wrong'])}", flush=True)
+        return 0 if got["holds"] else 1
+    cell = run(A, a, model_of, rows, clock)
     A.T.write_json(str(Path(o.out) / f"train-{o.framework}.json"), {**cell, "env": A.environment(a)})
     print(f"{o.framework}: {cell['clock']['seconds']:.1f} s to the saved adapter, {len(cell['given']['wrong'])} wrong forwards, base {cell['base']['digest'][:12]}", flush=True)
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

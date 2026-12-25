@@ -26,7 +26,7 @@ SNAP = "home/.cache/huggingface/hub/models--Qwen--Qwen3-30B-A3B/snapshots/ad44e7
 PROGRAM = '''
 import json, os, sys, time
 from pathlib import Path
-W = Path(os.environ["FAKE_W"]); name = Path(__file__).stem; arg = sys.argv[1:]; what = " ".join([name.split("_")[1], *arg[:2 if arg[0] == "own" or "--import-only" in arg else 1]])
+W = Path(os.environ["FAKE_W"]); name = Path(__file__).stem; arg = sys.argv[1:]; what = " ".join([name.split("_")[1], *arg[:2 if arg[0] == "own" or "--import-only" in arg or "--gradients" in arg else 1]])
 home = W / "home"; caches = [str(p.relative_to(W)) for p in (home / ".triton", home / ".nv", home / ".cache/unsloth", home / ".cache/gnf4-native", W / "tmp/torchinductor_x") if p.exists()]
 with (W / "calls.jsonl").open("a") as f:
     f.write(json.dumps({"what": what, "argv": arg, "cwd": os.getcwd(), "caches": caches, "sampler": (W / "sampler").exists(), "now": time.monotonic(),
@@ -71,7 +71,7 @@ class Run:
                 i.size = len(PROGRAM)
                 t.addfile(i, io.BytesIO(PROGRAM.encode()))
         py = self.w / "py"                                                                      # a program on stdin is the download
-        py.write_text(f'#!/bin/bash\nif [ "$1" = - ]; then echo "$2 $3" >> {self.w}/downloaded; echo "[]" > "$4/data.json"; exit 0; fi\nif [ "$2" = compileall ]; then echo "$* $(cat {self.w}/calls.jsonl | wc -l)" >> {self.w}/compiled; mkdir -p "$PYTHONPYCACHEPREFIX"; touch "$PYTHONPYCACHEPREFIX/a.pyc"; sleep "${{FAKE_COMPILE_S:-0}}"; exit "${{FAKE_COMPILE_RC:-1}}"; fi\nexec {sys.executable} "$@"\n')
+        py.write_text(f'#!/bin/bash\nif [ "$1" = - ]; then echo "$2 $3" >> {self.w}/downloaded; echo "[]" > "$4/data.json"; exit 0; fi\nif [ "$2" = compileall ]; then echo "$* $(cat {self.w}/calls.jsonl | wc -l)" >> {self.w}/compiled; mkdir -p "$PYTHONPYCACHEPREFIX"; sleep "${{FAKE_COMPILE_S:-0}}"; exit "${{FAKE_COMPILE_RC:-1}}"; fi\nexec {sys.executable} "$@"\n')
         py.chmod(0o755)
         (self.w / "summary.txt").write_text("")
 
@@ -105,7 +105,7 @@ def run(tmp_path):
     return Run(tmp_path)
 
 
-START = ["files memory", "set build", "answer first"]
+START = ["files memory", "set build", "files compiled", "train e4b --gradients", "train unsloth --gradients", "answer first"]
 TRAIN = {s: [f"train {s} --import-only", "files warm", "files check", f"train {s}"] for s in ("e4b", "unsloth")}
 END = ["answer own e4b", "answer own unsloth", "answer all", "read " + "{w}"]
 
@@ -123,8 +123,9 @@ def test_the_whole_run_goes_in_the_registered_order(run):
     assert (r.w / "downloaded").read_text() == "Team-ACE/ToolACE 6bda777c88d21e5a204703c1ee45597a8fa4f734\n"
     assert json.loads((r.w / "data/rows.json").read_text()) == [{"id": "r0"}]                    # the training gets the training rows and nothing else
     made, = (r.w / "compiled").read_text().splitlines()                                          # all of Python's own, the libraries' and the kit's files, before any clock
-    assert made.startswith("-m compileall -q -j 4 ") and "site-packages" in made.split()[5] and f" {r.w}/fullpass-kit " in made and int(made.split()[-1]) == START.index("answer first")
-    assert "FULLPASS compileall rc=1, 1 compiled files" in r.summary                             # a file that cannot be compiled ends nothing
+    assert made.startswith("-m compileall -q -j 4 ") and "site-packages" in made.split()[5] and f" {r.w}/fullpass-kit " in made and int(made.split()[-1]) == START.index("files compiled")
+    assert r.call("files compiled")["argv"][1:] == made.split()[5:-1]                            # the same folders are looked through afterwards, whatever compileall said
+    assert json.loads((r.w / "fullpass/compiled.json").read_text()) == {"said": "files compiled"} and "FULLPASS compiled {" in r.summary
     for c in r.calls:
         if c["what"].startswith(("train", "answer", "set")):
             assert c["env"] == {"UNSLOTH_ENABLE_LOGGING": "1", "HF_HUB_OFFLINE": "1", "OMP_NUM_THREADS": "4", "PYTHONPATH": str(r.w / "fullpass-kit"),
@@ -145,6 +146,15 @@ def test_a_training_starts_with_warm_files_and_empty_kernel_caches(run, side):
     assert "41, 210 MHz" in r.summary and (r.w / f"fullpass/files-{side}.json").exists()
 
 
+def test_the_gradients_are_looked_at_before_any_clock_and_leave_nothing_for_it(run):
+    r = run.go()
+    for side in ("e4b", "unsloth"):
+        c = r.call(f"train {side} --gradients")
+        assert c["argv"][1:] == ["--gradients", "--rows", str(r.w / "data/rows.json"), "--out", str(r.w / "fullpass")] and "FULLPASS_STARTED" not in c["env"] and not c["sampler"]
+        assert c["cwd"] == str((r.w / f"fullpass/cwd-gradients-{side}").resolve()) != r.call(f"train {side}")["cwd"]
+    assert r.call("answer first")["caches"] and r.call("train e4b")["caches"] == []               # its kernels were compiled then, and none is left when the clock starts
+
+
 def test_the_answering_processes_get_the_rows_the_adapters_and_the_time_that_is_left(run):
     r = run.go(left=12000)
     read = next(c for c in r.calls if c["what"].startswith("read "))["argv"]
@@ -157,7 +167,7 @@ def test_the_answering_processes_get_the_rows_the_adapters_and_the_time_that_is_
         assert abs(float(a["--deadline"]) - c["now"] - (12000 - 900)) < 5
         assert ("--rest" in a) is (what == "answer first")
     a = r.call("answer first")["argv"]
-    assert int(a[a.index("--rest") + 1]) == 2 * (1 + 120 + 2700) + 2 * 600 + 300
+    assert int(a[a.index("--rest") + 1]) == 2 * (1 + 120 + 2100) + 2 * 600 + 300
 
 
 # ---- the ways to stop -----------------------------------------------------------------------------------------------------
@@ -168,6 +178,9 @@ def test_a_host_with_too_little_memory_is_given_back_before_anything_is_installe
 
 STOPS = {
     "rows that differ": ({"set build": {"rc": 1}}, START[:2], "the rows were not made as frozen"),
+    "files not compiled": ({"files compiled": {"rc": 18}}, START[:3], "the packages were not compiled"),
+    "wrong gradients of e4b's": ({"train e4b --gradients": {"rc": 1}}, START[:4], "the first gradients of e4b do not hold"),
+    "wrong gradients of Unsloth's": ({"train unsloth --gradients": {"rc": 1}}, START[:5], "the first gradients of unsloth do not hold"),
     "no speed": ({"answer first": {"rc": 1}}, START, "no speed"),
     "a rest that does not fit": ({"answer first": {"rc": 3}}, START, "does not fit the time left"),
     "a speed left unwritten": ({"answer first": {"silent": True}}, START, "no speed"),
@@ -197,11 +210,11 @@ def test_without_the_model_nothing_runs(run):
     assert r.order == order(r, ["files memory"], END[3:]) and "ok=0 failed=1" in r.p.stdout and "no network" in r.summary
 
 
-# What a training needs before it starts: 900 s for the receipts, 1,001 s of passes, 1,500 s for the loaders and one load, and 1 + 120 + 2,700 s for itself.
-NEED = 900 + 1001 + 1500 + 2821
+# What a training needs before it starts: 900 s for the receipts, 1,001 s of passes, 1,500 s for the loaders and one load, and 1 + 120 + 2,100 s for itself.
+NEED = 900 + 1001 + 1500 + 2221
 
 
-@pytest.mark.parametrize("left,trained", [(NEED + 2821, True), (NEED + 2821 - 10, False)])
+@pytest.mark.parametrize("left,trained", [(NEED + 2221, True), (NEED + 2221 - 10, False)])
 def test_no_training_starts_that_would_cost_the_passes(run, left, trained):
     r = run.go(left=left)
     assert ("train e4b" in r.order) is trained and ("answer all" in r.order) is trained and ("no room to train e4b" in r.p.stdout) is not trained
@@ -265,6 +278,9 @@ def test_the_hooks_run_the_body_in_place_of_the_arms_and_the_rule(tmp_path):
         assert go(tmp_path / "c", family, body, content)[0] == 78
 
 
+E4B_PIN = {"version": "0.61.0", "commit": "ab" * 20}
+
+
 @pytest.fixture(scope="module")
 def repo(tmp_path_factory):
     """The files the controller needs, committed in a repository of their own."""
@@ -275,6 +291,7 @@ def repo(tmp_path_factory):
         if "receipt" not in n and (ROOT / n).is_file() and (ROOT / n).stat().st_size < 2_000_000:
             (d / n).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / n, d / n)
+    (d / "bench/fullpass/fullpass_pins.json").write_text(json.dumps({"experts4bit-qlora": E4B_PIN}))      # as it is once the release is out
     git = ["git", "-C", str(d), "-c", "user.name=t", "-c", "user.email=t@invalid", "-c", "commit.gpgsign=false"]
     for a in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "x"]):
         subprocess.run([*git, *a], check=True, capture_output=True)
@@ -294,9 +311,24 @@ def test_the_controller_stages_the_kit_and_names_the_body(repo, tmp_path):
     p = drive(repo, tmp_path)
     assert p.returncode == 0, p.stdout + p.stderr
     staged = set(re.search(r"DRYRUN stage \[(.*?)\]", p.stdout)[1].split())
-    assert {"fullpass_box.sh", "fullpass_kit.tgz", "FULLPASS_KIT_COMMIT", "tc1_run.sh", "pos85.py", "source_proof.py", "card_clock_timed.py"} <= staged
-    for word in ("TC1_POS85_BODY=fullpass_box.sh", "TC1_FAMILIES=qwen3pos85", "TC1_GPU_CLASS=5090", *P.drive_env().split(), "bash tc1_run.sh"):
+    assert {"fullpass_box.sh", "fullpass_kit.tgz", "FULLPASS_KIT_COMMIT", "tc1_run.sh", "pos85.py", "fullpass_pins.json", "source_proof.py", "card_clock_timed.py"} <= staged
+    ours = [w.replace(P.E4B_SHA, E4B_PIN["commit"]) for w in P.drive_env().split()]                # e4b's commit is this plan's own, and the rest is amendment 85's
+    assert ours != P.drive_env().split()
+    for word in ("TC1_POS85_BODY=fullpass_box.sh", "TC1_FAMILIES=qwen3pos85", "TC1_GPU_CLASS=5090", *ours, "bash tc1_run.sh"):
         assert word in p.stdout, word
+
+
+def test_nothing_is_rented_before_the_release_has_a_commit(repo, tmp_path):
+    pins = repo / "bench/fullpass/fullpass_pins.json"
+    was, git = pins.read_text(), ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@invalid", "-c", "commit.gpgsign=false", "commit", "-qam", "x"]
+    try:
+        pins.write_text(json.dumps({"experts4bit-qlora": {"version": "0.61.0", "commit": None}}))
+        subprocess.run(git, check=True)
+        p = drive(repo, tmp_path)
+        assert p.returncode == 78 and "refusing" in p.stdout and "DRYRUN stage" not in p.stdout and "no version and commit for experts4bit-qlora" in p.stderr
+    finally:
+        pins.write_text(was)
+        subprocess.run(git, check=True)
 
 
 def test_the_kit_holds_every_file_its_programs_read(repo, tmp_path):

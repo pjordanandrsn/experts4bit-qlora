@@ -12,11 +12,11 @@ TC1 amendment 85 compares the same two commits over 60 steps. This plan starts o
 
 ## The two sides
 
-Commits, versions, torch, loops, optimizer, rank and starting values are those of amendment 85 in `bench/tc1/TC1-PREREG.md`, which lands before this plan. Each side keeps its own default adapter precision.
+Commits, versions, torch, loops, optimizer, rank and starting values are those of amendment 85 in `bench/tc1/TC1-PREREG.md`, but for e4b's commit. That is release 0.61.0's, and nothing starts before `bench/fullpass/fullpass_pins.json` names it. Each side keeps its own default adapter precision.
 
 **Training and answering share one environment on both sides.** The same library quantizes one attention weight differently from one torch build to another (`bench/hbd/RESULTS-hbd.md`), so a second environment could change the base weights.
 
-| | Unsloth `551bc0af` | e4b `6923073f` |
+| | Unsloth `551bc0af` | e4b 0.61.0 |
 |---|---|---|
 | Loop | its own `SFTTrainer`, at its defaults but for the list below | a plain loop around `enable_fast_train(dgrad=True)` |
 | Padding | none, unless its own check of the model asks for it | to the longest row of a micro-batch |
@@ -34,6 +34,7 @@ What differs from amendment 85, on both sides alike:
 - **`packing=False`.** For whole epochs its default packs rows and drops the tokens left over at the end, so the two sides would not train on the same rows.
 - **`completion_only_loss=True`,** with each row's mask as TRL's own `completion_mask` column. A ready-made `labels` column gives the same labels, but Unsloth then pads every micro-batch, which would cost it time.
 - **`router_aux_loss_coef=0.0`.** For a mixture of experts TRL adds the router's load-balancing loss to the training loss by default, here with a weight of 0.001. e4b's loop has no such term. Both sides train on one registered loss, so it is off. That takes work off Unsloth and none off e4b: with 0.0 the model is not asked for its router's outputs either.
+- **`save_strategy="no"`.** By default the trainer also writes a checkpoint at the last step, with the optimizer's state: 2.6 GB in amendment 85's receipts. e4b's loop writes nothing like it. Both sides then time one save of the adapter and nothing else. This too takes work off Unsloth.
 
 ## Rows and test items
 
@@ -84,13 +85,16 @@ So a real change of 10% passes more often than not. Each library also takes the 
 ## Order on the box
 
 1. Pins, proofs of both installs and the card's checks, as in amendment 85.
-2. Every Python file of the installed packages is compiled. Then the common program answers the first batch of the untrained raw pass, the 32 longest prompts. That times a decoding step, and these answers are thrown away. **The box stops here if the rest would not fit the time left.**
-3. e4b trains, then Unsloth. Before each, the card idles for 3 minutes while the model's files and the packages are read into memory, and its temperature is printed. With the check under *Time*, what the first run leaves in the host's memory can only help Unsloth.
-4. Each library's own loader answers the 32 rows. Its 10 minutes end with the answers, which are on disk before it takes the loss.
-5. The common program answers the 32 rows twice and the 821 items once with each adapter.
-6. The untrained model answers the 821 items on the raw prompt, then on the chat prompt. **The reading needs all four passes.** If the time runs out before the last one ends, the answers are published without a quality reading.
+2. Every Python file of the installed packages is compiled. Then each side runs its first three steps in a process of its own, and their gradients are checked (below). Nothing of this is timed, and a side that fails ends the box.
+3. The common program answers the first batch of the untrained raw pass, the 32 longest prompts. That times a decoding step, and these answers are thrown away. **The box stops here if the rest would not fit the time left.**
+4. e4b trains, then Unsloth. Before each, the card idles for 3 minutes while the model's files and the packages are read into memory, and its temperature is printed. With the check under *Time*, what the first run leaves in the host's memory can only help Unsloth.
+5. Each library's own loader answers the 32 rows. Its 10 minutes end with the answers, which are on disk before it takes the loss.
+6. The common program answers the 32 rows twice and the 821 items once with each adapter.
+7. The untrained model answers the 821 items on the raw prompt, then on the chat prompt. **The reading needs all four passes.** If the time runs out before the last one ends, the answers are published without a quality reading.
 
-Steps 5 and 6 are one process.
+Steps 6 and 7 are one process.
+
+**The first gradients.** Each side runs the same loop, model, starting values and rows as in its training, for three steps. Every trained tensor must have a finite gradient in each step, every B half one that is not all zero in step 1, and every A half in step 3. Before that an A half has none: B starts at zero, and the first learning rate is zero. The two sides' values are not compared, because their kernels and their rounding differ.
 
 ## Time
 
@@ -119,6 +123,7 @@ The rule is code: `reading()` in `fullpass_set.py`, joined by item id. It is pri
 | pins, install proofs, card and clock, as in amendment 85 | no reading |
 | right before each start, at least 99% of the model's files and the packages are in memory | the box stops, no reading |
 | both sides start from the same adapter values, by one digest | no reading |
+| the first gradients of each side, as under *Order on the box* | the box stops, no reading |
 | every row once, in its registered step and micro-batch, with the registered labels and loss divisor, as each side really ran it. Unsloth divides outside the model, so its divisor is the count that its own trainer logs | no reading |
 | the losses of steps 1 and 2 within 25% of each other: the learning rate of step 1 is zero, so both show the untrained model. This catches another loss or other labels, and nothing small | no reading |
 | the recipe as registered, as each trainer held it and as the learning rate really went; no loss of the router's | no reading |
@@ -154,7 +159,7 @@ One results page, whichever way it falls, and a loss for e4b comes first in it. 
 
 - **One box starts at most.** A run that is not read needs an amendment and a new run id.
 - **Before each stage the box works out what the rest needs**, the passes at the speed of the first batch, and stops rather than run past its limit. A training that has begun is stopped only when going on would cost the passes after it. The limits come with the kit.
-- **What no box has shown yet.** The kit is written, and it ran from end to end on a CPU with both real libraries and a small random model. Not shown: any of it on a graphics card; Unsloth's 4-bit weights, which it does not make on a CPU, and so that both sides hold the same ones; how fast Unsloth answers a padded batch of 32, so the 10 minutes are set without it; that the limits fit a whole run.
+- **What no box has shown yet.** The kit is written, and it ran from end to end on a CPU with both real libraries and a small random model. There the two programs' checks for a CUDA card were stood in for. Not shown: any of it on a graphics card; Unsloth's 4-bit weights, which it does not make on a CPU, and so that both sides hold the same ones; how fast Unsloth answers a padded batch of 32, so the 10 minutes are set without it; that the limits fit a whole run.
 
 ## The later pair from a 12 GB card
 

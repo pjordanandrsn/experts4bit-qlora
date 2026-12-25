@@ -149,6 +149,71 @@ def test_a_divisor_applied_outside_the_model_is_read_from_the_trainers_own_count
     assert len(silent["given"]["wrong"]) == STEPS * ACCUM and "divided by None" in silent["given"]["wrong"][0]
 
 
+# ---- the gradients of the first steps ---------------------------------------------------------------------------------------
+@pytest.fixture()
+def check(R, monkeypatch, tmp_path):  # noqa: F811
+    """The first three steps, whose first learning rate is zero as in the registered recipe."""
+    def go(framework, alter=None, steps=F.GRADIENT_STEPS):
+        asked = {}
+        arm_tests.install_trl(monkeypatch, collator=end_to_end)
+        sys.modules["datasets"].Dataset = Data
+        config = sys.modules["trl"].SFTConfig
+        monkeypatch.setattr(sys.modules["trl"], "SFTConfig", lambda **kw: asked.update(kw) or config(**{k: v for k, v in kw.items() if k not in F.ASKED}))
+        monkeypatch.setattr(sys.modules["trl"], "SFTTrainer", trl_like(sys.modules["trl"].SFTTrainer, asked))
+        return F.gradients(R, arm_tests.args_for(R, tmp_path, framework, steps=steps), arm_tests.loader(R, framework, alter), rows(steps * ACCUM * MICRO))
+    return go
+
+
+SIDES = pytest.mark.parametrize("framework", ["e4b", "unsloth"])
+
+
+@SIDES
+def test_the_b_halves_have_a_gradient_at_step_1_and_the_a_halves_at_step_3(check, framework):
+    got = check(framework)
+    a, b = got["trained"]["A"], got["trained"]["B"]
+    assert got["holds"] and got["wrong"] == [] and a == b > 0 and got["lr_per_step"][0] == 0.0 < got["lr_per_step"][1]
+    assert got["kinds"] == [{"some": b, "zero": a}, {"some": b, "zero": a}, {"some": a + b}]             # a check of the first step alone would have passed on A halves without one
+
+
+def through(name, how):
+    """A fault in the gradient of one adapter half."""
+    def alter(model):
+        [p] = [p for n, p in model.named_parameters() if name in n and p.requires_grad][:1]
+        p.register_hook(how)
+    return alter
+
+
+@SIDES
+@pytest.mark.parametrize("name,step", [("lora_A", 3), ("lora_B", 1)])
+def test_an_adapter_half_without_a_gradient_is_named(check, framework, name, step):
+    got = check(framework, through(name, torch.zeros_like))
+    assert not got["holds"] and got["wrong"][0].startswith(f"step {step}: 1 of ") and name in got["wrong"][0] and ": zero" in got["wrong"][0], got["wrong"]
+
+
+@SIDES
+@pytest.mark.parametrize("name", ["lora_A", "lora_B"])
+@pytest.mark.parametrize("value", [float("nan"), float("inf")])
+def test_a_gradient_that_is_not_finite_is_named_at_once(check, framework, name, value):
+    got = check(framework, through(name, lambda g: g + value))                                      # clipping by the norm then spoils the others too
+    assert not got["holds"] and got["wrong"][0].startswith("step 1: ") and "not finite" in got["wrong"][0], got["wrong"]
+
+
+@SIDES
+def test_an_adapter_that_the_loss_does_not_reach_is_named(check, framework):
+    def cut(model):
+        layer = model.model.layers[0]
+        real = layer.forward
+        layer.forward = lambda h, *a, **k: real(h, *a, **k).detach()
+    got = check(framework, cut)
+    assert not got["holds"] and "step 1: " in got["wrong"][0] and ": none" in got["wrong"][0]
+
+
+def test_start_values_that_were_not_all_set_are_named(check, monkeypatch, R):  # noqa: F811
+    real = R.T.apply_matched_init
+    monkeypatch.setattr(R.T, "apply_matched_init", lambda *a, **k: {**real(*a, **k), "complete": False})
+    assert check("e4b")["wrong"] == ["the matched start values are incomplete"]
+
+
 def test_only_a_line_of_the_counter_is_a_count():
     c, log = F.Counts(), logging.getLogger("a test's own")
     for text in ("Unsloth: num_items_in_batch = 400", "Unsloth: num_items_in_batch = None", "Unsloth: something else = 3"):
@@ -161,7 +226,7 @@ def test_every_argument_that_is_not_the_trainers_default_is_on_the_receipt(side)
     cell, asked = side("unsloth")
     plain = {"output_dir", "per_device_train_batch_size", "gradient_accumulation_steps", "max_steps", "warmup_steps", "learning_rate", "weight_decay", "lr_scheduler_type",
              "optim", "seed", "logging_steps", "report_to", "train_sampling_strategy"}
-    assert {k: v for k, v in asked.items() if k not in plain} == F.ASKED == {"packing": False, "completion_only_loss": True, "router_aux_loss_coef": 0.0}
+    assert {k: v for k, v in asked.items() if k not in plain} == F.ASKED == {"packing": False, "completion_only_loss": True, "router_aux_loss_coef": 0.0, "save_strategy": "no"}
     assert {**cell["loop"]["asked"], "output_dir": asked["output_dir"]} == asked and cell["recipe"]["lr"] == asked["learning_rate"] and cell["given"]["forwards"] == STEPS * ACCUM
 
 

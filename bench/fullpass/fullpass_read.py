@@ -12,6 +12,7 @@ FILE is what ``fullpass_set.py build`` wrote. Every stored answer is scored agai
 """
 
 import argparse
+import importlib.util
 import json
 import os
 import sys
@@ -23,7 +24,12 @@ if str(ROOT) not in sys.path:
 
 from bench.fullpass import fullpass_set as F  # noqa: E402
 from bench.fullpass.fullpass_answer import LOADER_ROWS, SMALL, loader_rule  # noqa: E402
-from bench.tc1 import pos85 as P  # noqa: E402
+from bench.fullpass.fullpass_train import GRADIENT_STEPS  # noqa: E402
+from bench.tc1 import pos85  # noqa: E402
+
+PINS = Path(__file__).with_name("fullpass_pins.json")
+P = importlib.util.module_from_spec(importlib.util.spec_from_file_location("fullpass_pos85", pos85.__file__))      # a copy of its own: only here does e4b have another commit
+P.__spec__.loader.exec_module(P)
 
 SIDES = ("e4b", "unsloth")
 NAME = {"e4b": "e4b", "unsloth": "Unsloth"}
@@ -43,7 +49,7 @@ RECIPE = {"lr": 2e-4, "weight_decay": 0.001, "optim": "adamw_8bit", "lr_schedule
 #: the same recipe as Unsloth's trainer holds it once it is built, and the plan's own three arguments
 SETTINGS = {"per_device_train_batch_size": F.MICRO, "gradient_accumulation_steps": F.ACCUM, "learning_rate": 2e-4, "weight_decay": 0.001, "lr_scheduler_type": "linear",
             "warmup_steps": 5, "optim": "adamw_8bit", "seed": 3407, "max_grad_norm": 1.0, "train_sampling_strategy": "sequential", "torch_compile": False,
-            "neftune_noise_alpha": None, "packing": False, "completion_only_loss": True, "router_aux_loss_coef": 0.0}
+            "neftune_noise_alpha": None, "packing": False, "completion_only_loss": True, "router_aux_loss_coef": 0.0, "save_strategy": "no"}
 
 
 def _json(d, name):
@@ -174,6 +180,9 @@ def run_why(d, side, r, doc_steps):
         why.append(f"{r.get('other_optimizer_steps')} steps of another optimizer")
     if (start.get("complete"), start.get("b_nonzero"), start.get("n_slots_set"), start.get("n_slots_expected")) != (True, [], ADAPTER_SLOTS, ADAPTER_SLOTS) or not r.get("start_sha_as_bf16"):
         why.append("the matched start values are incomplete or unread")
+    first = P._as_dict(_json(d, f"gradients-{side}"))
+    if (first.get("holds"), first.get("steps"), first.get("wrong")) != (True, GRADIENT_STEPS, []):
+        why.append(f"the check of its first gradients failed or is unread: {(first.get('wrong') or ['nothing named'])[0]}")
     if P._as_dict(_json(d, f"files-{side}")).get("holds") is not True:
         why.append("its files were not all in memory at the start, or that is unread")
     if seconds(r) is None:
@@ -228,8 +237,11 @@ def pass_why(p, doc, part, who, batch=F.BATCH):
     if part != "calibration":
         want["batches_sha256"] = doc[part]["batches_sha256"]
     off = [f"{k} {p.get(k)!r}" for k, v in want.items() if p.get(k) != v]
-    if rows_of(p) is None:
+    if (rows := rows_of(p)) is None:
         return "a pass with an answer that lacks its id, its text or its score"
+    ids = doc["calibration"]["ids"][:LOADER_ROWS] if part == "calibration" else doc["held"]["ids"]
+    if sorted(r["id"] for r in rows) != sorted(ids):
+        return "a pass that does not answer each of its items exactly once"
     return f"another pass than registered ({', '.join(off)})" if off else None
 
 
@@ -280,7 +292,7 @@ def score(d, doc, runs):
     """(quality or None, reasons)."""
     passes = {n: _json(d, n) for n in HELD}
     if missing := [n for n, p in passes.items() if p is None]:
-        return None, [f"no pass {', '.join(missing)}: the last pass begun was {P._as_dict(_json(d, 'common')).get('stopped') or 'not written down'}"]
+        return None, [f"no pass {', '.join(missing)}: the box stopped at or before {P._as_dict(_json(d, 'common')).get('stopped') or 'a pass that nothing names'}"]
     if other := [f"{n}: {w}" for n, p in passes.items() if (w := pass_why(p, doc, *HELD[n]))]:
         return None, other
     try:
@@ -447,8 +459,13 @@ def main(argv=None):
     ap.add_argument("--out")
     o = ap.parse_args(argv)
     doc = json.loads((Path(__file__).parent / "fullpass_set.json").read_text())
-    made, out = Path(o.made), Path(o.out or o.folder)      # a box that stopped before its rows were made is read as well
-    got = read(o.folder, doc, json.loads(made.read_text())["items"] if made.is_file() else {})
+    P.repin(PINS)
+    out = Path(o.out or o.folder)
+    try:
+        items = dict(json.loads(Path(o.made).read_text())["items"])
+    except (OSError, ValueError, KeyError, TypeError):     # a box that stopped before its rows were made, or while they were written, is read as well
+        items = {}
+    got = read(o.folder, doc, items)
     (out / "reading.json").write_text(json.dumps({k: v for k, v in got.items() if k not in ("text", "answers")}, indent=1) + "\n")
     (out / "READING.md").write_text(got["text"].rstrip("\n") + "\n")
     print(f"FULLPASS_READING {got['verdict']}" + (": " + "; ".join(got["why"]) if got["why"] else ""))

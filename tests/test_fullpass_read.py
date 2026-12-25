@@ -5,6 +5,7 @@ The runs are written here by hand. What this cannot show: that a real box writes
 from __future__ import annotations
 
 import copy
+import importlib.util
 import json
 from pathlib import Path
 
@@ -61,6 +62,7 @@ class Box:
         for side in SIDES:
             self.put(f"train-{side}", trained(side, other_steps=1000.0 if side == "e4b" else 800.0))
             self.put(f"files-{side}", {"holds": True, "share": 1.0})
+            self.put(f"gradients-{side}", {"holds": True, "steps": 3, "wrong": []})
             for size in (32, 8):
                 self.put(f"{side}-calibration-{size}", self.one("calibration", side, (), first=32, batch=size))
             self.put(f"{side}-held", self.one("held", side, wrong[side]))
@@ -378,9 +380,60 @@ def test_an_answer_that_lacks_a_part_is_a_reason_and_no_crash(box, name, verdict
     assert got["verdict"] == verdict and len(got["why"]) == 1 and got["quality"] is None, got["why"]
 
 
+@pytest.mark.parametrize("name,verdict", [("e4b-held", "TIME_ONLY"), ("untrained-held", "TIME_ONLY"), ("untrained-untrained_also", "TIME_ONLY"), ("e4b-calibration-32", "UNRESOLVED"),
+                                          ("unsloth-calibration-8", "UNRESOLVED"), ("own-unsloth", "UNRESOLVED")])
+@pytest.mark.parametrize("edit", [lambda rows: rows.pop(), lambda rows: rows.append(dict(rows[0])), lambda rows: rows.__setitem__(1, dict(rows[0])), lambda rows: rows[0].update(id="i999")])
+def test_a_pass_with_a_missing_a_doubled_or_a_strange_item_is_a_reason_and_no_crash(box, name, verdict, edit):
+    box.change(name, lambda d: edit((d["pass"] if name.startswith("own") else d)["rows"]))
+    got = box.read()
+    assert got["verdict"] == verdict and len(got["why"]) == 1 and got["quality"] is None, got["why"]
+    assert ("left an answer out" if "calibration" in name else "each of its items exactly once") in got["why"][0]
+
+
+@pytest.mark.parametrize("side", SIDES)
+@pytest.mark.parametrize("edit,why", [(lambda d: d.update(holds=False, wrong=["step 3: 1 of 960 trained tensors, first x.lora_A: zero"]), "x.lora_A: zero"), (lambda d: d.update(steps=1), "nothing named"), (lambda d: d.clear(), "unread")])
+def test_no_time_is_read_when_the_first_gradients_do_not_hold(box, side, edit, why):
+    box.change(f"gradients-{side}", edit)
+    got = box.read()
+    assert got["verdict"] == "NOT_READ" and len(got["why"]) == 1 and "first gradients" in got["why"][0] and why in got["why"][0], got["why"]
+
+
+def test_e4bs_commit_is_this_plans_own_and_amendment_85_keeps_its(monkeypatch, tmp_path):
+    from bench.tc1 import pos85
+    pins, mine = tmp_path / "pins.json", importlib.util.module_from_spec(R.P.__spec__)
+    R.P.__spec__.loader.exec_module(mine)
+    pins.write_text(json.dumps({"experts4bit-qlora": {"version": "0.61.0", "commit": "ab" * 20}}))
+    mine.repin(pins)
+    assert mine.E4B_SHA == mine.SOURCE["experts4bit-qlora"][1] == "ab" * 20 and mine.PINS["experts4bit-qlora"] == "0.61.0" and "ab" * 20 in mine.pins_line() + mine.drive_env()
+    assert mine.SOURCE["unsloth"] == pos85.SOURCE["unsloth"] and pos85.PINS["experts4bit-qlora"] == "0.60.0" and pos85.E4B_SHA.startswith("6923073f") and "abab" not in pos85.pins_line()
+    for wrong in ({"unsloth": {"version": "1", "commit": "ab" * 20}}, {"experts4bit-qlora": {"version": "0.61.0", "commit": None}}, {"grouped-nf4-gemm": {"version": "", "commit": "ab" * 20}}):
+        pins.write_text(json.dumps(wrong))
+        with pytest.raises(SystemExit):
+            mine.repin(pins)
+
+
+def test_a_pass_that_was_never_begun_is_not_said_to_have_begun(box):
+    """The box writes down where it stopped, which can be before the pass it names."""
+    box.gone("e4b-held")
+    box.change("common", lambda d: d.update(stopped="e4b held"))
+    [why] = box.read()["why"]
+    assert "the box stopped at or before e4b held" in why and "begun" not in why
+
+
+@pytest.mark.parametrize("text", ["", '{"items": {"i0"', "[]", "{}", '{"items": null}'])
+def test_rows_left_half_written_are_read_like_rows_that_were_not_made(tmp_path, monkeypatch, capsys, text):
+    (tmp_path / R.RUNS).mkdir()
+    (tmp_path / "made.json").write_text(text)
+    monkeypatch.setattr(R, "box_why", lambda d: ({}, []))
+    monkeypatch.setattr(R.P, "repin", lambda path: None)
+    R.main([str(tmp_path), "--made", str(tmp_path / "made.json")])
+    assert capsys.readouterr().out.startswith("FULLPASS_READING NOT_READ: ")
+
+
 def test_a_box_that_stopped_before_its_rows_is_read_as_not_read(tmp_path, monkeypatch, capsys):
     (tmp_path / R.RUNS).mkdir()
     monkeypatch.setattr(R, "box_why", lambda d: ({}, []))
+    monkeypatch.setattr(R.P, "repin", lambda path: None)
     R.main([str(tmp_path), "--made", str(tmp_path / "gone.json")])
     assert capsys.readouterr().out.startswith("FULLPASS_READING NOT_READ: ") and json.loads((tmp_path / "reading.json").read_text())["verdict"] == "NOT_READ"
     assert (tmp_path / "READING.md").read_text().startswith("**Not read.**")
