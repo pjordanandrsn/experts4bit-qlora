@@ -11,12 +11,14 @@ For rows up to 1,024 tokens the results page advises `E4B_CHUNKED_LM_LOSS=1` on 
 ## What runs
 
 One box with an RTX 5070 12 GB, run id `cc12-5070c-*`, and only the arm `long_set`: the settings of the plan's `long`, that variable among them,
-on package tree `04e436981b24dcd85c68431575bf07d1a03063d2`, `main`'s when this was written. Rows, model, other software, instruments and
+on package tree `04e436981b24dcd85c68431575bf07d1a03063d2`, that of `main` at `f3a75536e`. Rows, model, other software, instruments and
 refusals are those of amendment 1.
 
 It takes amendment 1's 19 steps in the same order: 0, 1, then 43, 78, 91, 114, 87, 89, 17, 33, 178, 150, then 151 to 156, then 36. For 151 to
-156 the stream is left where it is after 150, and this box counts them by their numbers too. The steps were picked for runs without the setting. With it, the plan's own rule picks five as the worst: 89, 17, 33, 178 and 90. Four of them are among the 19;
-step 90 is not, and both cards have run it with the setting, at no more than 9.05 GB.
+156 the stream is left where it is after 150, and this box counts them by their numbers too.
+
+The steps were picked for runs without the setting. With it, the plan's own rule picks five as the worst: 89, 17, 33, 178 and 90. Four of
+them are among the 19; step 90 is not, and both cards have run it with the setting, at no more than 9.05 GB.
 
 ## What is read
 
@@ -28,7 +30,8 @@ never had more than 11.0 GB allocated at any moment.
 **DOES_NOT_FIT**: it ran out of memory at any step, or held more than 11.0 GB. The steps before it still count as run.
 
 **VOID**: the evidence does not show this run. That includes a step after the first in which any of the four losses was not in chunks, since the
-setting asks for all, or whose record of the calls contradicts the count. The first step also checks itself against the ordinary loop, so its count is recorded and not judged.
+setting asks for all, or whose record of the calls contradicts the count. The first step also checks itself against the ordinary loop, so its
+count is recorded and not judged.
 
 Recorded, with no bar: the highest memory allocated in each step, by its number, and the memory figures of the plan. No step is timed.
 
