@@ -504,9 +504,7 @@ def test_nothing_is_retained_after_the_backward(ckpt, monkeypatch, loop):
 
 def test_flag_off_hands_the_checkpoint_the_function_itself(monkeypatch):
     seen = []
-    import torch.utils.checkpoint as tuc
-
-    monkeypatch.setattr(tuc, "checkpoint", lambda fn, *a, **kw: seen.append(fn))
+    monkeypatch.setattr(ckpt_offload, "_checkpoint", lambda fn, *a, **kw: seen.append(fn))
 
     def f(x):
         return x
