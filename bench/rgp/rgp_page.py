@@ -126,9 +126,10 @@ def box_section(d):
         same = v["same_losses_steps"]
         out += ["", f"In the default mode, which P1 does not cover, `1off`, `1on` and `Ron` gave the same loss bytes in {sum(same)} of {len(same)} steps."]
     if "decisions" in v["P4"]:
-        q = v["P4"]
-        out += ["", f"Route decisions changed against `A_1`, of {q['of']:,} a step (in brackets: with an unchanged input row):", "",
-                "| arm | step 1 | step 2 | step 3 | step 4 |", "|---|---|---|---|---|"]
+        q, total = v["P4"], [s["routes"]["of"] for s in json.loads((Path(d) / "reading.json").read_text())["probe"]["arms"]["A_1"]["steps"]]
+        out += ["", "Route decisions changed against `A_1` (in brackets: with an unchanged input row). The steps differ in length, so the first row "
+                "gives each step's own total:", "", "| arm | step 1 | step 2 | step 3 | step 4 |", "|---|---|---|---|---|",
+                "| all decisions | " + " | ".join(f"{x:,}" for x in total) + " |"]          # the verdict's ``of`` is step 1's alone
         out += [f"| `{t}` | " + " | ".join(f"{x:,} ({y:,})" for x, y in zip(q["decisions"][t], q["own"][t])) + " |" for t in ("B_1", "C_1")]
     return "\n".join(out)
 

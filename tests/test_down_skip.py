@@ -29,6 +29,7 @@ dequantized by bitsandbytes and an fp32 GEMM, the result in bf16 as every real r
 the weights through ``weights_fn``) plus ``lora_delta_grouped`` added after ``delta.to(out.dtype)``. The CUDA case at the
 end runs the real kernels where they are installed.
 """
+import inspect
 import json
 import os
 import sys
@@ -175,6 +176,26 @@ def fused_grouped_lora_exact_default(a_cat, packed, absmax, sizes, expert_ids, l
         return out
     delta = lora_delta_grouped(a_cat, lora_A, lora_B, sizes, expert_ids, scaling)
     return out + delta.to(out.dtype)
+
+
+def fused_grouped_lora_0_53(a_cat, packed, absmax, sizes, expert_ids, lora_A=None, lora_B=None, weights_fn=None, scaling=1.0,
+                            dgrad_kernel=True, *, frozen_expert_ids=None):
+    """``fused_grouped_lora`` as grouped-nf4-gemm composes it since 0.53.0: the frozen rows can have ids of their own."""
+    physical = expert_ids if frozen_expert_ids is None else frozen_expert_ids
+    out = gemm_4bit_grouped_train(a_cat, packed, absmax, sizes, physical,
+                                  weights_fn=weights_fn, dgrad_kernel=dgrad_kernel)
+    if lora_A is None or lora_B is None:
+        return out
+    delta = lora_delta_grouped(a_cat, lora_A, lora_B, sizes, expert_ids, scaling)
+    return out + delta.to(out.dtype)
+
+
+KERNELS = pytest.mark.parametrize("fused", [fused_grouped_lora, fused_grouped_lora_0_53], ids=["up to 0.52.0", "since 0.53.0"])
+
+
+def _use(monkeypatch, fused):
+    monkeypatch.setattr(sys.modules["nf4_qlora"], "fused_grouped_lora", fused)
+    down_skip._CONTRACT.clear()
 
 
 def _stub_modules():
@@ -485,7 +506,9 @@ def test_one_module_is_byte_equal_off_the_router_path_and_gw_is_inside_the_bar(c
     assert err_off <= GW_BAR and err_on <= GW_BAR, (err_on, err_off)
 
 
-def test_with_the_routing_weights_frozen_every_gradient_is_the_same_bytes(ckpt, monkeypatch):
+@KERNELS
+def test_with_the_routing_weights_frozen_every_gradient_is_the_same_bytes(ckpt, monkeypatch, fused):
+    _use(monkeypatch, fused)
     model = _load(ckpt, offload=False)
     mod = model.model.layers[1].mlp.experts
     hs, idx, wts, up = _module_case(seed=8)
@@ -897,7 +920,7 @@ def test_hugging_face_checkpoint_never_skips(ckpt, monkeypatch):
     _same_bytes(on, off)
 
 
-@pytest.mark.parametrize("break_it", ["ctx_read", "composition", "route"])
+@pytest.mark.parametrize("break_it", ["ctx_read", "composition", "route", "ids"])
 def test_a_grouped_kernel_package_it_does_not_reproduce_is_refused(ckpt, monkeypatch, break_it):
     model = _load(ckpt)
     _step(model, "stock")
@@ -916,6 +939,15 @@ def test_a_grouped_kernel_package_it_does_not_reproduce_is_refused(ckpt, monkeyp
                                scaling=1.0, dgrad_kernel=True):
             out = gemm_4bit_grouped_train(a_cat, packed, absmax, sizes, expert_ids, weights_fn=weights_fn)
             return out + lora_delta_grouped(a_cat, lora_A, lora_B, sizes, expert_ids, scaling).to(out.dtype)
+        monkeypatch.setattr(q, "fused_grouped_lora", fused_grouped_lora)
+    elif break_it == "ids":                             # 0.53.0's call, but not the line that says whose ids it takes
+        def fused_grouped_lora(a_cat, packed, absmax, sizes, expert_ids, lora_A=None, lora_B=None, weights_fn=None,
+                               scaling=1.0, dgrad_kernel=True, *, frozen_expert_ids=None):
+            physical = list(expert_ids)
+            out = gemm_4bit_grouped_train(a_cat, packed, absmax, sizes, physical,
+                                          weights_fn=weights_fn, dgrad_kernel=dgrad_kernel)
+            delta = lora_delta_grouped(a_cat, lora_A, lora_B, sizes, expert_ids, scaling)
+            return out + delta.to(out.dtype)
         monkeypatch.setattr(q, "fused_grouped_lora", fused_grouped_lora)
     else:
         class Other(FusedGroupedNf4):
@@ -938,9 +970,50 @@ def test_a_grouped_kernel_package_it_does_not_reproduce_is_refused(ckpt, monkeyp
     down_skip._CONTRACT.clear()
 
 
-def test_the_stand_in_meets_the_contract():
+@KERNELS
+def test_the_stand_ins_meet_the_contract(monkeypatch, fused):
+    _use(monkeypatch, fused)
+    assert down_skip.gnf4_contract() is None
+
+
+def test_ids_of_its_own_by_default_are_refused(monkeypatch):
+    def other(*a, **k):
+        raise AssertionError("only its source and its signature are read")
+    _use(monkeypatch, fused_grouped_lora_0_53)
+    monkeypatch.setattr(down_skip, "_src", lambda fn, _src=down_skip._src: _src(fused_grouped_lora_0_53 if fn is other else fn))
+    other.__signature__ = inspect.signature(fused_grouped_lora_0_53)
+    monkeypatch.setattr(sys.modules["nf4_qlora"], "fused_grouped_lora", other)
+    assert down_skip.gnf4_contract() is None
+    own = other.__signature__.parameters["frozen_expert_ids"].replace(default=(0,))
+    other.__signature__ = other.__signature__.replace(parameters=[own if n == own.name else p for n, p in other.__signature__.parameters.items()])
+    down_skip._CONTRACT.clear()
+    assert "unasked" in down_skip.gnf4_contract()
+
+
+def test_the_installed_grouped_kernels_meet_the_contract(monkeypatch):
+    """Its source is read and nothing runs, so this needs no card: a release that composes the call another way is found here."""
+    real = _real_gnf4()
+    if real is None:
+        pytest.skip("grouped-nf4-gemm (nf4_qlora, nf4_route) is not installed")
+    monkeypatch.setitem(sys.modules, "nf4_qlora", real[0])
     down_skip._CONTRACT.clear()
     assert down_skip.gnf4_contract() is None
+
+
+@pytest.mark.parametrize("loop", LOOPS)
+def test_a_step_on_the_kernels_since_0_53_skips_and_is_the_same_bytes_as_before(ckpt, monkeypatch, loop):
+    model = _load(ckpt)
+    _step(model, loop)                                  # layer-major's first step runs its drift guard
+    got = {}
+    for fused in (fused_grouped_lora, fused_grouped_lora_0_53):
+        _use(monkeypatch, fused)
+        for on in (False, True):
+            _flag(monkeypatch, on)
+            got[fused.__name__, on] = _step(model, loop)
+        assert down_skip.STATS["skipped"] == down_skip.STATS["forwards"] > 0 and down_skip.STATS["full"] == 0
+        _identity_that_holds(got[fused.__name__, True], got[fused.__name__, False])
+    for on in (False, True):
+        _same_bytes(got["fused_grouped_lora", on], got["fused_grouped_lora_0_53", on])
 
 
 # --------------------------------------------------------------------------- #
@@ -1092,8 +1165,6 @@ def test_mutant_a_delta_without_its_gradient_moves_the_adapters(ckpt, monkeypatc
 # --------------------------------------------------------------------------- #
 
 def _real_gnf4():
-    if not torch.cuda.is_available():
-        return None
     import importlib
     saved = {n: sys.modules.pop(n) for n in ("nf4_qlora", "nf4_route") if n in sys.modules}
     try:
