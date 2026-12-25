@@ -931,7 +931,9 @@ def estimate_qlora_footprint(topology, setup: QLoRASetup, *, tokens_per_microbat
     **The length.** A shorter micro-batch can need more than the longest one. Below 16,384 routed rows (``T x top_k``) the kernel pads
     every expert's rows to the widest expert's, and below a size limit a loss keeps whole logits: the training loss under
     ``E4B_CHUNKED_LM_LOSS=auto``, a held-out evaluation's always. So the stock loop's price is that of the most expensive length up to
-    ``tokens_per_microbatch``, and the item "a shorter micro-batch, above the longest" names that length and what it adds.
+    ``tokens_per_microbatch``, and the item "a shorter micro-batch, above the longest" names that length and what it adds. That is at the
+    kernel's default bucket settings: ``NF4_QLORA_PAD_BUCKETS`` and ``NF4_QLORA_PAD_BUCKETS_MIN_ROWS`` are not read, and a run that sets them
+    can need more.
     ``fixed_length=True`` says that every micro-batch has exactly ``tokens_per_microbatch`` tokens, as packed rows do, and prices that
     length alone: on Qwen3-30B-A3B (experts offloaded, rank 16, fp32 adapters, 8-bit AdamW) 11.2 GB at 2,048 tokens and 15.9 at 2,047.
     It changes nothing for a layer-major step, whose lengths are given.

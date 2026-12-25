@@ -36,9 +36,12 @@ def _text36(tmp_path, experts=256):
     return describe_moe(str(tmp_path))
 
 
-def _price(topo, tokens, *, optimizer="adamw", card=None, fixed=False, **setup):
+def _price(topo, tokens, *, optimizer="adamw", card=None, copy=None, fixed=False, **setup):
     named = {"compute_capability": card, "torch_version": "2.8.0"} if card else {}
-    return estimate_qlora_footprint(topo, QLoRASetup(**setup), tokens_per_microbatch=tokens, optimizer=optimizer, fixed_length=fixed, **named)
+    fp = estimate_qlora_footprint(topo, QLoRASetup(**setup), tokens_per_microbatch=tokens, optimizer=optimizer, optimizer_copy_bytes=copy,
+                                  fixed_length=fixed, **named)
+    assert not fp.refusals and fp.device_bytes > 0                                                     # a refused setup costs 0 at every length
+    return fp
 
 
 def _grid(topo, tokens, parts=16):
@@ -51,7 +54,8 @@ def _grid(topo, tokens, parts=16):
     ("qwen3-30b-a3b", 2048, {}), ("qwen3-30b-a3b", 4096, {"adapter_dtype": "fp32"}), ("qwen3-30b-a3b", 4096, {"card": (12, 0)}),
     ("qwen3-30b-a3b", 2048, {"card": (9, 0), "expert_residency": "host", "optimizer": "adamw_8bit"}), ("qwen3-30b-a3b", 2300, {"keep_moe_layers": 48}),
     ("mixtral-8x7b-instruct-v0.1", 9000, {}), ("olmoe-1b-7b-0924-instruct", 6000, {"adapter_dtype": "fp32"}), (QWEN36, 2048, {"r": 2, "alpha": 4}),
-    ("gpt-oss-20b", 5000, {}), ("qwen3-30b-a3b", 2048, {"expert_kernel": "reference"})])
+    ("gpt-oss-20b", 5000, {"train_experts": False, "expert_kernel": "reference"}), ("qwen3-30b-a3b", 2048, {"expert_kernel": "reference"}),
+    ("qwen3-30b-a3b", 2048, {"r": 64, "alpha": 64, "copy": 0})])                      # an optimizer that needs no copy, at the shorter length too
 def test_no_shorter_length_is_priced_above_the_default(model, tokens, how):
     topo = _topo(model)
     alone = {t: _price(topo, t, fixed=True, **how).device_bytes for t in _grid(topo, tokens)}
@@ -93,10 +97,11 @@ def test_the_line_names_the_length_and_the_reason(monkeypatch, env, at, why):
 
 
 def test_the_loss_can_be_the_reason():
-    """1,766 tokens of Qwen3 keep whole logits, 1,767 do not; the padding's rule sets in later."""
+    """1,766 tokens of Qwen3 keep whole logits, 1,767 do not; the padding's rule sets in later. Training and evaluation share that length."""
     topo = _topo("qwen3-30b-a3b")
     (line,) = [i for i in _price(topo, 1767).items if i.name == NAME]
-    assert "the most is at 1,766" in line.detail and "leaves the loss whole" in line.detail
+    assert "the most is at 1,766" in line.detail
+    assert "E4B_CHUNKED_LM_LOSS=auto leaves the loss whole and a held-out evaluation leaves its loss whole" in line.detail
 
 
 def test_below_both_rules_nothing_is_added():

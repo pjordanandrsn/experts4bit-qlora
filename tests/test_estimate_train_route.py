@@ -285,6 +285,13 @@ def test_the_estimate_prices_kept_layers_for_its_own_adapters(r, adapter_dtype, 
     assert item.bytes == 32 * _kept(1110, r, adapter_dtype) and "NF4_QLORA_COMPACT_DELTA=1" in item.detail
 
 
+def test_kept_layers_hold_no_expert_adapter_when_the_experts_are_frozen(qwen3):
+    def kept(r):
+        setup = QLoRASetup(keep_moe_layers=32, r=r, alpha=r, train_experts=False)
+        return _items(estimate_qlora_footprint(qwen3, setup, tokens_per_microbatch=1110))["kept MoE activations"].bytes
+    assert kept(8) == kept(64) > 0
+
+
 def test_the_literals_are_the_receipts():
     """Every census literal above, re-derived from each receipt file the tree holds (tpeak-5090-1 since #2221; the other two
     boxes from #2227); a box whose receipts are not in the tree yet is named in the skip."""
