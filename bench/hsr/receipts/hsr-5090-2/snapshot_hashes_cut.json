@@ -1,0 +1,74 @@
+{
+  "files": {
+    "chat_template.jinja": {
+      "sha1": "a8755d827c0a7b614c246c4060dfd58ab352a8ff",
+      "size": 7764
+    },
+    "config.json": {
+      "sha1": "df611b68bbf64983f14eb52b3d69bca86793b302",
+      "size": 3918
+    },
+    "configuration.json": {
+      "sha1": "d24dba949ee1fe70cc810e4c4709a0bddf4e06ba",
+      "size": 58
+    },
+    "generation_config.json": {
+      "sha1": "023756cfadf88e5bf69eefeee3e172f38c448d64",
+      "size": 202
+    },
+    "kept_expert_indices.json": {
+      "sha1": "e6b63c22660a83ee70e1ad420ffd8ccb8e23517f",
+      "size": 45622
+    },
+    "merges.txt": {
+      "sha1": "a494e019ca1502219fd0128658b979e5f05ae8e8",
+      "size": 3353259
+    },
+    "model-00001.safetensors": {
+      "sha256": "bd22afbe02e83fccde19e3acf7a7438a302b1055adfcf8ec3c9d5884f4c6aa82",
+      "size": 8047580072
+    },
+    "model-00002.safetensors": {
+      "sha256": "877bf734edd6d4c798a8e45e8471a850d910a78d047f3ed42eeae36ecf2d58e0",
+      "size": 8205813888
+    },
+    "model-00003.safetensors": {
+      "sha256": "8502eb325eb2f731e183f9ba7b2519274fe600389d81d7f73585229dba63d031",
+      "size": 8441535120
+    },
+    "model-00004.safetensors": {
+      "sha256": "6ae0d4d76e55037fac36e11c0f8a8f4e7be25ae4e8f4b7c5a9d797ae9f639203",
+      "size": 8165607440
+    },
+    "model-00005.safetensors": {
+      "sha256": "69ef27f63e16fa4fe1d0a57db3643b0c749b864d2de509236ba7172d2aa49555",
+      "size": 6004184232
+    },
+    "model.safetensors.index.json": {
+      "sha1": "689c2fedbe0171000a709b8fbd1d3f1df39a41a8",
+      "size": 88975
+    },
+    "preprocessor_config.json": {
+      "sha1": "2ea84a437d448ff71b08df68fdd949d5cc4ebb64",
+      "size": 390
+    },
+    "tokenizer.json": {
+      "sha256": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42",
+      "size": 12807982
+    },
+    "tokenizer_config.json": {
+      "sha1": "28d96ff303d1d20350185caf4bf037045916ed35",
+      "size": 16718
+    },
+    "video_preprocessor_config.json": {
+      "sha1": "3ba673a5ad7d4d13f54155ecd38b2a94a6dac8fe",
+      "size": 385
+    },
+    "vocab.json": {
+      "sha1": "0aa0ce0658d60ac4a5d609f4eadb0e8e43514176",
+      "size": 6722759
+    }
+  },
+  "model": "Nickyang/Qwen3.6-35B-A3B-RAZOR-19B-A3B-E128of256",
+  "revision": "d897617a6431c5c8fca70fd646cb14f7632162e8"
+}

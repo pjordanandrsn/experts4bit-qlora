@@ -113,7 +113,8 @@ re-derives them, so their manifest rows hold the final bytes.
    box token (loopback, private and documentation ranges pass, and so do dotted package versions); and any 7-10 digit
    number within 24 bytes after an instance word. It reads raw bytes and gzip members. Its exceptions are named in
    `ALLOWED` with a count and a reason: one offer id inside the provider's own error text (for the offer-id follow-up),
-   two coincidences in tests, and a test's synthetic addresses, which it feeds to the code that strips them from logs.
+   two coincidences in tests, a test's synthetic addresses, which it feeds to the code that strips them from logs, and
+   one contract value that ten receipts of the HSR lane carry in a model's SQL answer.
    It is what found the 13 instance ids and the ssh endpoint that only the public tree had recorded.
 3. **The byte guard on every change** (`scripts/check_public_ids.py`, run by the private-marker guard). `git grep -I`
    skips binaries, so this reads bytes: the whole tree for UUIDs, and every added line for each form above.
