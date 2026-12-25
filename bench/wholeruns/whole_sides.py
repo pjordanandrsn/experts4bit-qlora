@@ -27,18 +27,19 @@ CHANGES = {"e4b": ({"keep_layers_under_gb": 30}, {"micro_tokens": 4096, "accum":
            "unsloth": ({"backend": "unsloth_triton"}, {"router_aux": 0.0}, {"micro": 8, "accum": 2}, {"model": "unsloth/Qwen3-30B-A3B-bnb-4bit"}),
            "axolotl": ({"backend": "dequant"}, {"kernel": "scattermoe", "backend": None}, {"fused_attn": True})}
 #: values above that stand on no page of the side
-OURS = {"e4b": {"attn_4bit": "all sides train in 4 bits here; the recipe's own default holds the attention in 16", "keep_layers_under_gb": "the card has 34 GB; the guide only says to stay well below that"},
+OURS = {"e4b": {"attn_4bit": "all sides train in 4 bits here; the recipe's own default holds the attention in 16", "keep_layers_under_gb": "the card has 34 GB; the guide only says to stay well below that",
+                "torch==2.14.1": "its page names no torch, and pip then takes the newest. Named, so that all three run on one build of torch (WHOLERUNS-AMENDMENT-2.md)"},
         "unsloth": {"--torch-backend=cu130": "its page says auto, which goes by the machine's driver. Named, so that all three run on one build of torch"}, "axolotl": {}}
 
 #: the install command on each side's own page, with the version of this plan put in
-INSTALL = {"e4b": ("python3 -m venv {env}", "{env}/bin/pip install 'experts4bit-qlora[train,fast]=={version}'"),
+INSTALL = {"e4b": ("python3 -m venv {env}", "{env}/bin/pip install torch==2.14.1 'experts4bit-qlora[train,fast]=={version}'"),
            "unsloth": ("uv venv {env}", "uv pip install --python {env}/bin/python unsloth=={version} --torch-backend=cu130"),
            "axolotl": ("uv venv --python 3.12 {env}", "UV_TORCH_BACKEND=cu130 uv pip install --python {env}/bin/python 'axolotl[deepspeed]=={version}'",
                        "uv pip install --python {env}/bin/python 'quack-kernels==0.6.1' 'nvidia-cutlass-dsl==4.6.0' 'apache-tvm-ffi>=0.1.10,<0.2'")}
 
 #: e4b's, on a development box before the release is published: the release's own two commits, from the public repositories (whole_commits.json). Never in the
 #: race. One such install has hung on a rented machine, so git gives up on a transfer that stands still for 20 seconds, and the same command is given again
-AT_COMMITS = ("python3 -m venv {env}", "export GIT_HTTP_LOW_SPEED_LIMIT=1000 GIT_HTTP_LOW_SPEED_TIME=20 GIT_TERMINAL_PROMPT=0; for i in 1 2 3; do {env}/bin/pip install 'experts4bit-qlora[train,fast] @ git+https://github.com/pjordanandrsn/experts4bit-qlora@{experts4bit-qlora}' "
+AT_COMMITS = ("python3 -m venv {env}", "export GIT_HTTP_LOW_SPEED_LIMIT=1000 GIT_HTTP_LOW_SPEED_TIME=20 GIT_TERMINAL_PROMPT=0; for i in 1 2 3; do {env}/bin/pip install torch==2.14.1 'experts4bit-qlora[train,fast] @ git+https://github.com/pjordanandrsn/experts4bit-qlora@{experts4bit-qlora}' "
               "'grouped-nf4-gemm @ git+https://github.com/pjordanandrsn/grouped-nf4-gemm@{grouped-nf4-gemm}' && exit 0; sleep 5; done; exit 1")
 
 #: Axolotl's optional package that is built on the machine, in the range its release asks for. Built once by itself first, so that a build that fails or hangs has a name

@@ -34,7 +34,7 @@ def test_a_git_server_that_stands_still_is_asked_three_times(tmp_path):
     commits = json.loads((ROOT / "bench/wholeruns/whole_commits.json").read_text(encoding="utf-8"))
     venv, line = W.install("e4b", tmp_path / "env", "0.61.0", commits)
     asked = [f"'{p}{extra} @ git+https://github.com/pjordanandrsn/{p}@{commits[p]}'" for p, extra in (("experts4bit-qlora", "[train,fast]"), ("grouped-nf4-gemm", ""))]
-    assert venv.startswith("python3 -m venv") and f"/bin/pip install {' '.join(asked)} && exit 0" in line                  # both in one command
+    assert venv.startswith("python3 -m venv") and f"/bin/pip install torch==2.14.1 {' '.join(asked)} && exit 0" in line                  # both in one command
     (tmp_path / "env/bin").mkdir(parents=True)
     (tmp_path / "sleep").write_text("#!/bin/sh\n", encoding="utf-8")
     (tmp_path / "sleep").chmod(0o755)

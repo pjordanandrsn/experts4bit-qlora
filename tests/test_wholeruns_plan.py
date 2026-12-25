@@ -11,6 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PLAN = " ".join((ROOT / "bench/fullpass/WHOLERUNS-PREREG.md").read_text(encoding="utf-8").split())
+SECOND = " ".join((ROOT / "bench/fullpass/WHOLERUNS-AMENDMENT-2.md").read_text(encoding="utf-8").split())
 SET = json.loads((ROOT / "bench/fullpass/fullpass_set.json").read_text(encoding="utf-8"))
 
 
@@ -111,6 +112,8 @@ def test_what_the_plan_says_of_the_machine_and_the_installs():
     assert "a driver from 580 to 614, a network of 1 Gbit/s, 100 GB of usable memory and 300 GB of free disk" in PLAN and "not the laptop's and not the D" in PLAN
     assert sides.START["e4b"]["attn_4bit"] is True and "(`attn_4bit=True`)" in PLAN
     assert "--torch-backend=cu130" in sides.INSTALL["unsloth"][1] and "UV_TORCH_BACKEND=cu130" in sides.INSTALL["axolotl"][1] and "so we name it there (`cu130`)" in PLAN
+    named = {"e4b": "torch==2.14.1", "unsloth": "cu130", "axolotl": "cu130"}          # no side is left to whatever torch is the newest that day
+    assert all(any(named[s] in line for line in lines) for s, lines in (*sides.INSTALL.items(), ("e4b", sides.AT_COMMITS))) and named["e4b"] in sides.OURS["e4b"] and f"`{named['e4b']}`" in SECOND
     assert (read.SAME_WORK, read.SLACK, read.SAME_LOSS, sides.BOX_S) == (0.10, 2.0, 0.001, 21600) and "rows and updates within 10% of the development run's" in PLAN and "for six hours at most" in PLAN
     clock = kits("whole_clock")
     assert "read every five seconds while a side trains" in PLAN and clock.Card.every == 5.0 and "clocks.sm,power.draw,temperature.gpu" in clock.Card.ASK[1]
