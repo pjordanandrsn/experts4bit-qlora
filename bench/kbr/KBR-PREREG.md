@@ -1,11 +1,11 @@
-# KBG: is a step under 1,925 ms, with every peak under 24 GB allocated, on what a user gets?
+# KBR: is a step under 1,925 ms, with every peak under 24 GB allocated, on what a user gets?
 
 DRAFT, not registered. Still open: the two packages' commits and the Triton version, marked OPEN below. The kit refuses to be staged until they are decided.
 
 - Pins: experts4bit-qlora `d83ccade46d64a8339717b2d53b532c7849681cf` (OPEN), package tree `experts4bit_qlora/` `deb3e4e2c90ffd49000e0f09b244797e12a22375` (OPEN), grouped-nf4-gemm `7615b745a61ef9e61d4bf51911838fb9a124ae7b`
   (OPEN), torch 2.14.1+cu130, Triton 3.7.1 (OPEN), Python 3.11, and the training arm's file `bench/tc1/tc1_trainer_arm.py` by its SHA-256,
   `cdaf26d92c2d46579a15bc7f27aa85ae4a09e300b1794819cbf4a74bfd191889`.
-- Issue: OPEN. It is the work item; a run needs the maintainer's authorization on it.
+- Issue: [#2391](https://github.com/pjordanandrsn/experts4bit-qlora/issues/2391). A run needs the maintainer's authorization on it. Run ids start with `kbr-5090-`.
 - A change after registration is a dated amendment in its own file, written before the run it affects.
 
 ## The question
@@ -27,14 +27,14 @@ adapters, four micro-batches of two rows a step, 60 steps, the pinned Alpaca tex
 **No variable is set**, in either arm: neither `NF4_QLORA_COMPACT_DELTA` nor `NF4_QLORA_ONE_WRITE` nor `GNF4_ONE_UPLOAD`, not even to its default. What F gets, it gets from the setting
 and from the defaults on this card:
 
-| part | arms | since |
+| part | arms | from |
 |---|---|---|
-| layers kept by length, by the price of lane KBL's table | F | 0.61.0 |
-| the kernels' compact adapter form, for the whole run, recomputed layers included | F, switched on by the setting | OPEN |
-| a kept layer's tensors that are made again are hooked one by one | F | OPEN |
-| the padded blocks of the adapters are written once | F, since only the compact form pads so | OPEN |
-| the grouping's tables go to the card once | D and F | OPEN |
-| the 8-bit optimizer waits for the card once a step | D and F, both built with `build_optimizer(params, "adamw_8bit", ...)` | OPEN |
+| layers kept by length, by the price of lane KBL's table | F | [#2386](https://github.com/pjordanandrsn/experts4bit-qlora/pull/2386) |
+| the kernels' compact adapter form, for the whole run, recomputed layers included | F, switched on by the setting | [#2394](https://github.com/pjordanandrsn/experts4bit-qlora/pull/2394) |
+| a kept layer's tensors that are made again are hooked one by one | F | #2394 |
+| the padded blocks of the adapters are written once | F, since only the compact form pads so | [grouped-nf4-gemm#639](https://github.com/pjordanandrsn/grouped-nf4-gemm/pull/639) |
+| the grouping's tables go to the card once | D and F | grouped-nf4-gemm#639 |
+| the 8-bit optimizer waits for the card once a step | D and F, both built with `build_optimizer(params, "adamw_8bit", ...)` | #2394 |
 
 Lane KBL's F had the compact form from a variable that its page did not name at first. Here the setting itself switches it on, and a user's own value would win.
 
@@ -46,10 +46,15 @@ One process a draw, one host, in this order: **D F F D**. It balances an even dr
 ## The host
 
 **A slow one, on purpose:** one core at 15.0 to 19.0 Mops, by `cpu_loop_mops()` of [`host_facts.py`](../common/host_facts.py) under Python 3.11, read once at the door before anything is
-installed, and used as it is written down. A faster host is refused, since the card waits less for Python there. Further: one RTX 5090, driver 580 to 614, 64 GiB of memory, 100 GB of
-free disk, and lane KML's clock check: 2,700 MHz under load at the door and in the timed steps of every draw.
+installed, and used as it is written down. A faster host is refused, since the card waits less for Python there. Further: one RTX 5090 with a power limit of at least 520 W, driver 580 to
+614, 64 GiB of memory, 100 GB of free disk, and lane KML's clock check: 2,700 MHz under load at the door and in the timed steps of every draw.
 
 ## What shows that the defaults took
+
+**Before the model is fetched**, the kernels' own tests of both defaults run on the card from their repository at the pinned commit, and beside them [`kbr_pair.py`](kbr_pair.py): with no
+switch set, outputs and gradients have the bytes of both switches off, on small groupings and on some of a micro-batch's size. All ten that are named for a card must pass, or the box ends.
+
+**In every draw:**
 
 Each step's counts come from the packages themselves, read at the step's edge, outside its clock. A step of N frozen products (two a layer pass, so F's N follows from the layers it
 kept) must count exactly:
@@ -119,9 +124,11 @@ F over D is a second question: a gain only if all four pairs are below 1 and the
 - **24 GB is what PyTorch allocated. This is no claim that the recipe runs on a card with 24 GB.** Lane KBL's F reserved 25.26 GB.
 - No claim about any other trainer, model, recipe, card or text. One host of a named class; two draws an arm.
 - The gradient check covers one step's micro-batches and the experts that they reach.
-- What each part brings by itself is not read here.
+- What each part brings by itself is not read here, the kernels' two defaults included.
+- **On a fast processor F may gain less.** The compact form saves work on the processor and adds some on the card: with older kernels and no kept layers it took 0.95 to 0.97 of a step's
+  time on two slow hosts and 1.013 to 1.016 on a fast one ([lane TC1, amendments 36 to 38](../h2h-2026-10-02/tc1/README.md)). This box says nothing about a fast host.
 
 ## Files
 
-[`kbg_run.sh`](kbg_run.sh), [`kbg_box.py`](kbg_box.py), [`kbg_hook.py`](kbg_hook.py) and [`kbg_reduce.py`](kbg_reduce.py) are thin layers over lanes KBL's and KML's files, which the box holds
-to their registered bytes. [`tests/test_kbg.py`](../../tests/test_kbg.py) covers the scoring, and [`tests/test_kbg_box.py`](../../tests/test_kbg_box.py) runs the whole box in miniature.
+[`kbr_run.sh`](kbr_run.sh), [`kbr_box.py`](kbr_box.py), [`kbr_hook.py`](kbr_hook.py), [`kbr_reduce.py`](kbr_reduce.py) and [`kbr_pair.py`](kbr_pair.py) are thin layers over lanes KBL's and KML's files, which the box holds
+to their registered bytes. [`tests/test_kbr.py`](../../tests/test_kbr.py) covers the scoring, and [`tests/test_kbr_box.py`](../../tests/test_kbr_box.py) runs the whole box in miniature.

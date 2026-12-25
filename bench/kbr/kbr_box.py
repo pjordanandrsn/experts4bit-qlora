@@ -1,22 +1,27 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
-"""Lane KBG on the box: lane KBL's helper (kbl_box.py on kml_box.py, the same commands) with this lane's files, pins and arms. New here:
+"""Lane KBR on the box: lane KBL's helper (kbl_box.py on kml_box.py, the same commands) with this lane's files, pins and arms. New here:
 
-    kbg_box.py door         also refuses a host whose core is too fast, and another Python than the one that the reading belongs to
-    kbg_box.py tripwire     also refuses packages whose defaults are not the ones to be tested, or do not take on this card
-    kbg_box.py arm TAG      writes down what the training process is given, then becomes it"""
+    kbr_box.py door         also refuses a host whose core is too fast, and another Python than the one that the reading belongs to
+    kbr_box.py tripwire     also refuses packages whose defaults are not the ones to be tested, or do not take on this card
+    kbr_box.py card-tests   the kernels' own tests of their two defaults, with those that need a card, from their repository at the pinned commit
+    kbr_box.py arm TAG      writes down what the training process is given, then becomes it"""
 import importlib
 import json
 import os
+import re
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
-import kbg_reduce as red
+import kbr_reduce as red
 
 kbl = red.own_copy("kbl_box")
 kml = kbl.kml
-FAM, PLAN = "qwen3kbg", Path("bench/kbg") / red.PLAN
-FILES = {"bench/kbg/kbg_run.sh": None, "bench/kbg/kbg_box.py": None, "bench/kbg/kbg_hook.py": None, "bench/kbg/kbg_reduce.py": None, str(PLAN): None,      # this lane's own
+FAM, PLAN = "qwen3kbr", Path("bench/kbr") / red.PLAN
+FILES = {"bench/kbr/kbr_run.sh": None, "bench/kbr/kbr_box.py": None, "bench/kbr/kbr_hook.py": None, "bench/kbr/kbr_reduce.py": None,
+         "bench/kbr/kbr_pair.py": None, str(PLAN): None,      # this lane's own
          # lane KBL's, at the bytes of its second box, and through its list lane KML's and the shared ones
          "bench/kbl/kbl_box.py": "0db16489c9f657b7804a940708336761b74bd0253b1f5898f6f604c4a433880b",
          "bench/kbl/kbl_hook.py": "1e51fe6228e46bda8bf6a3e6689f21c5d0d3ed7714a6c41758a9eac5807b8fbb",
@@ -25,7 +30,9 @@ FILES = {"bench/kbg/kbg_run.sh": None, "bench/kbg/kbg_box.py": None, "bench/kbg/
          "bench/kbl/kbl_layers.json": "50ea6963259716e9f715421e09964edfddcbb7019cc2d4050e034cef32a39d94",
          **{f: sha for f, sha in kbl.FILES.items() if not f.startswith("bench/kbl/")}}
 Refused, DRAWS = kml.Refused, kml.DRAWS
-_before = {name: getattr(kml, name) for name in ("stage", "check", "door", "draw", "gate", "tripwire")}
+KERNEL_REPO, CARD_TESTS = "https://github.com/pjordanandrsn/grouped-nf4-gemm.git", ("kernel/test_one_write.py", "kernel/test_one_upload.py")
+ON_A_CARD = 10                                        # of their tests and of kbr_pair.py are called so. One of them runs without a card too
+_before = {name: getattr(kml, name) for name in ("stage", "check", "door", "draw", "gate", "tripwire", "requirements")}
 
 
 def decided():
@@ -40,7 +47,7 @@ def stage(repo):
 
 def check(*env):
     decided()
-    return _before["check"](*env).replace("KBL", "KBG").replace("KML", "KBG")
+    return _before["check"](*env).replace("KBL", "KBR").replace("KML", "KBR")
 
 
 def door(*where):
@@ -77,19 +84,42 @@ def tripwire():
     return said + "; every default is there"
 
 
+def requirements():
+    return [*_before["requirements"](), "pytest"]          # for the card tests
+
+
+def card_tests():
+    folder = Path(os.environ["KML_WORK"]) / "kernels"
+
+    def run(*argv, **more):
+        p = subprocess.run([str(x) for x in argv], capture_output=True, text=True, **more)
+        print(p.stdout[-6000:], p.stderr[-3000:])
+        return p
+    for argv in (["init", "-q", folder], ["-C", folder, "fetch", "-q", "--depth", "1", KERNEL_REPO, red.GNF4_SHA], ["-C", folder, "checkout", "-q", "FETCH_HEAD"]):
+        if run("git", *argv).returncode:
+            raise Refused(f"the kernels' repository does not come at {red.GNF4_SHA[:12]}", 9)
+    pair = "kernel/test_kbr_pair.py"
+    shutil.copy("kbr_pair.py", folder / pair)
+    p = run(sys.executable, "-m", "pytest", "-v", "-p", "no:cacheprovider", pair, *CARD_TESTS, cwd=folder)
+    last, n = (p.stdout.strip().splitlines() or ["nothing"])[-1], len(re.findall(r"^\S+::test_on_an?_\S* PASSED", p.stdout, re.M))
+    if p.returncode or n != ON_A_CARD:
+        raise Refused(f"the kernels' tests: {last}; {n} of the {ON_A_CARD} on a card passed", 9)
+    return f"CARD TESTS {last.strip('= ')}, {n} of them on a card, at {red.GNF4_SHA[:12]}"
+
+
 def draw(tag, work):
     argv, env = _before["draw"](tag, work)
     argv[argv.index("--prereg") + 1] = str(PLAN)
-    return argv, {**env, "TC1_ARM_HOOK": "kbg_hook:make", "TC1_ARM_HOOK_SHA256": kml.sha256("kbg_hook.py")}
+    return argv, {**env, "TC1_ARM_HOOK": "kbr_hook:make", "TC1_ARM_HOOK_SHA256": kml.sha256("kbr_hook.py")}
 
 
 def gate(tag, work):
     argv, env = _before["gate"](tag, work)                 # it starts from ``draw`` above
-    return argv, {**env, "TC1_ARM_HOOK": "kbg_hook:gate"}
+    return argv, {**env, "TC1_ARM_HOOK": "kbr_hook:gate"}
 
 
 #: what is written down of a process's environment: all that names a setting of either package, of a lane's hook, of PyTorch's allocator, or of cuBLAS
-NAMED = ("E4B_", "NF4_", "GNF4_", "KBL_", "KBG_", "KML_WHOLE", "KML_G", "CUBLAS", "PYTORCH_CUDA_ALLOC_CONF", "PYTORCH_ALLOC_CONF")
+NAMED = ("E4B_", "NF4_", "GNF4_", "KBL_", "KBR_", "KML_WHOLE", "KML_G", "CUBLAS", "PYTORCH_CUDA_ALLOC_CONF", "PYTORCH_ALLOC_CONF")
 
 
 def write_down(tag):
@@ -99,14 +129,21 @@ def write_down(tag):
     (DRAWS / f"start-{tag}.json").write_text(json.dumps({"environment": given, "python": list(sys.version_info[:3])}, indent=1) + "\n", encoding="utf-8")
 
 
-for _name in ("red", "FAM", "PLAN", "FILES", "stage", "check", "door", "draw", "gate", "tripwire"):
+for _name in ("red", "FAM", "PLAN", "FILES", "stage", "check", "door", "draw", "gate", "tripwire", "requirements"):
     setattr(kml, _name, globals()[_name])
-kml.KNOBS = (*kml.KNOBS, "KBG_", "NF4_")
+kml.KNOBS = (*kml.KNOBS, "KBR_", "NF4_")
 
 
 def main(argv):
     if argv[0] == "arm":
         write_down(argv[1])
+    if argv[0] == "card-tests":
+        try:
+            print(card_tests())
+            return 0
+        except Refused as e:
+            print(f"REFUSED: {e}")
+            return e.code
     return kml.main(argv)
 
 

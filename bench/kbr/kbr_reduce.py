@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
-"""Lane KBG: is a step under 1,925 ms, with every peak under 24 GB allocated, on what a user of these two packages gets? Its pins, its arms, its bars, the next
-check or draw for the box script, and the verdict (KBG-PREREG.md). Standard library only.
+"""Lane KBR: is a step under 1,925 ms, with every peak under 24 GB allocated, on what a user of these two packages gets? Its pins, its arms, its bars, the next
+check or draw for the box script, and the verdict (KBR-PREREG.md). Standard library only.
 
-    kbg_reduce.py next FOLDER     the next gradient check or draw, "DONE", or "STOP"
-    kbg_reduce.py score FOLDER    kbg_verdict.json, and the verdict on the last line
+    kbr_reduce.py next FOLDER     the next gradient check or draw, "DONE", or "STOP"
+    kbr_reduce.py score FOLDER    kbr_verdict.json, and the verdict on the last line
 
 Built on lane KBL's scorer as it is (``kbl.faults``, ``kbl.gradients``), which stands on lane KML's. New here: nothing is switched on by a variable, so what ran
 is proven by the packages' own counts in every step; and the two bars are read before any rounding."""
@@ -23,7 +23,7 @@ HERE = Path(__file__).resolve().parent
 def own_copy(name):
     """Another lane's file ``name``.py as a module of this lane's own. On the box it lies beside this one, in the repository in that lane's folder."""
     path = next(p for p in (HERE / f"{name}.py", HERE.parent / name[:3] / f"{name}.py") if p.exists())
-    spec = importlib.util.spec_from_file_location(f"kbg_{name}", path)
+    spec = importlib.util.spec_from_file_location(f"kbr_{name}", path)
     mod = importlib.util.module_from_spec(spec)
     sys.path.insert(0, str(path.parent))
     try:
@@ -43,7 +43,7 @@ TRITON = "3.7.1"
 OPEN = ("E4B_SHA", "GNF4_SHA", "TRITON")              # not decided yet: while a name stands here the kit refuses to be staged, and no box runs it
 TORCH, TOKENS_SHA256, TEXT_SHA256, ARM_FILE_SHA256 = kbl.TORCH, kbl.TOKENS_SHA256, kbl.TEXT_SHA256, kbl.ARM_FILE_SHA256
 PYTHON = (3, 11)                                      # the interpreter that the host's one-core reading and lane KBL's second box had
-PLAN = "KBG-PREREG.md"
+PLAN = "KBR-PREREG.md"
 
 # -- the arms ----------------------------------------------------------------------------------------------------------------------------------------
 LAYERS, STEPS, ACCUM, PROFILED = kbl.LAYERS, kbl.STEPS, kbl.ACCUM, kbl.PROFILED
@@ -405,7 +405,7 @@ def main():
         print(hand_out(a.folder))
         return
     doc = verdict(receipts(a.folder), gradients(a.folder), kml._read(a.folder / "box.json"), hashlib.sha256(a.plan.read_bytes()).hexdigest(), receipts(a.folder, ".first"), started(a.folder, "draws"))
-    (a.folder / "kbg_verdict.json").write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
+    (a.folder / "kbr_verdict.json").write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
     print(json.dumps(doc, indent=1))
     print("VERDICT", doc["verdict"])
 

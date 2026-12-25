@@ -1,12 +1,13 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
-"""Lane KBG's box side, rehearsed on a CPU before a card is rented: bench/kbg/kbg_run.sh itself, in lane KBL's sandbox (tests/test_kbl_box.py and, below it,
+"""Lane KBR's box side, rehearsed on a CPU before a card is rented: bench/kbr/kbr_run.sh itself, in lane KBL's sandbox (tests/test_kbl_box.py and, below it,
 tests/test_kml_box.py say what is real there and what stands in), through its exits.
 
 Real here beside that: the package's setting and all that it switches on, the tensors that a kept layer makes again, the 8-bit optimizer (its update runs on the
 CPU), and what the package counts of them. The kernels' three counters stand in: each counts a call as the pinned kernels do on the card they know, by the same
-settings, and changes nothing. A CPU launches no kernel, so the launches are counted there too.
+settings, and changes nothing. A CPU launches no kernel, so the launches are counted there too. The kernels' repository, whose card tests run before a draw, is
+a folder with as many tests as it has; the kit's own test beside them runs against the pinned kernels in ``test_the_kits_own_card_test``.
 
-This file is also the sandbox's python: ``python test_kbg_box.py --box-python <arguments>``."""
+This file is also the sandbox's python: ``python test_kbr_box.py --box-python <arguments>``."""
 import hashlib
 import importlib.util
 import json
@@ -19,7 +20,7 @@ import types
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-KBG, HERE = ROOT / "bench" / "kbg", Path(__file__).resolve()
+KBR, HERE = ROOT / "bench" / "kbr", Path(__file__).resolve()
 
 
 def _load(name, path):
@@ -36,9 +37,9 @@ def _load(name, path):
 if "--box-python" in sys.argv:                             # the module below asks by its own name whether it is the sandbox's python
     import unittest.mock
     with unittest.mock.patch.dict(sys.modules, {"pytest": unittest.mock.MagicMock()}):
-        kblbox = _load("kbg_kbl_box_tests", ROOT / "tests" / "test_kbl_box.py")
+        kblbox = _load("kbr_kbl_box_tests", ROOT / "tests" / "test_kbl_box.py")
 else:
-    kblbox = _load("kbg_kbl_box_tests", ROOT / "tests" / "test_kbl_box.py")
+    kblbox = _load("kbr_kbl_box_tests", ROOT / "tests" / "test_kbl_box.py")
 kmlbox = kblbox.kmlbox
 LAYERS, STEPS, ACCUM = kmlbox.LAYERS, kmlbox.STEPS, kmlbox.ACCUM
 
@@ -69,6 +70,18 @@ def fused_grouped_lora(*a, **k):
     _triton_shim.PREBIND_STATS["prebound"] += 1
     triton_prebind.PREBIND_STATS["prebound"] += 1
     return _plain(*a, **k)
+'''
+
+
+GIT = r'''#!/bin/bash
+# the kernels' repository: a folder with its two files of tests, and as many of them on a card as the case says
+case "$*" in
+  "init "*) mkdir -p "${@: -1}/kernel";;
+  *fetch*) echo "$*" >> "$KML_SANDBOX/git.txt"; case "$KML_CASE" in *no_kernels*) exit 128;; esac;;
+  *checkout*) skip=9; other=True; case "$KML_CASE" in *no_card*) skip=3;; *bad_test*) other=False;; esac
+    printf 'import pytest\n\n\n@pytest.mark.parametrize("i", range(4))\ndef test_on_a_card_no_sync(i):\n    if i == %s:\n        pytest.skip("no card")\n\n\ndef test_other():\n    assert %s\n' "$skip" "$other" > "$2/kernel/test_one_write.py"
+    printf 'import pytest\n\n\ndef test_on_a_card_it_goes_once():\n    pass\n\n\n@pytest.mark.parametrize("i", range(3))\ndef test_on_a_card(i):\n    pass\n\n\ndef test_on_an_rtx_5090():\n    pass\n' > "$2/kernel/test_one_upload.py";;
+esac
 '''
 
 
@@ -104,7 +117,7 @@ def _arm(argv):
     replay = os.environ.get("KML_REPLAY")
     if replay and not tag.startswith("gate-") and not kmlbox._says("oom", tag) and not kmlbox._says("dies", tag):
         for end in (".json", "_profile.json"):
-            shutil.copy(Path(replay) / f"{tag}{end}", out / f"qwen3kbg_e4b_{tag}{end}")
+            shutil.copy(Path(replay) / f"{tag}{end}", out / f"qwen3kbr_e4b_{tag}{end}")
         return 0
     if not (replay and tag.startswith("gate-")):
         kblbox._fused_without_a_card()
@@ -125,7 +138,7 @@ def _arm(argv):
     if kmlbox._says("sets"):                               # what a package that sets a variable while it is imported would do
         os.environ[kmlbox._says("sets")] = "1"
     code = kmlbox._arm(argv)
-    made = out / f"qwen3kbg_e4b_{tag}.json"
+    made = out / f"qwen3kbr_e4b_{tag}.json"
     if made.exists() and not tag.startswith("gate-"):      # a CPU's peak is 0: here is the stand-in card's, as the arm would have read it
         doc = json.loads(made.read_text())
         if doc.get("status") == "ok":
@@ -136,8 +149,8 @@ def _arm(argv):
 def _box_python(argv):
     bare = argv[1:] if argv[0] == "-u" else argv
     name = Path(bare[0]).name
-    sandbox, says = kmlbox._box(), kmlbox._says
-    if name not in ("kbg_box.py", "kbg_reduce.py", "tc1_trainer_arm.py"):
+    sandbox, says, real = kmlbox._box(), kmlbox._says, sys.executable
+    if name not in ("kbr_box.py", "kbr_reduce.py", "tc1_trainer_arm.py"):
         code = kmlbox._box_python(argv)
         if bare[:3] == ["-m", "pip", "install"] and "-r" in bare and not code:
             with open(sandbox / "site" / "nf4_qlora.py", "a") as f:
@@ -149,16 +162,18 @@ def _box_python(argv):
     sys.executable = str(sandbox / "bin" / "python3")
     if name == "tc1_trainer_arm.py":
         return _arm(bare)
-    if name == "kbg_reduce.py":
+    if name == "kbr_reduce.py":
         sys.argv = bare
         import runpy
         runpy.run_path(bare[0], run_name="__main__")
         return 0
-    box = _load("kbg_box", Path(bare[0]).resolve())
+    box = _load("kbr_box", Path(bare[0]).resolve())
     box._before["door"].__defaults__ = (sandbox, str(sandbox))
     box.kml.shutil = types.SimpleNamespace(copy=shutil.copy, disk_usage=lambda p: types.SimpleNamespace(free=(says("disk") or 300) * 10 ** 9))
     import host_facts
     host_facts.cpu_loop_mops = lambda: says("mops") or 16.5
+    if bare[1] == "card-tests":
+        sys.executable = real                              # the tests themselves are real ones, of a stand-in repository
     if bare[1] == "tripwire":
         import torch
         kmlbox._cuda(torch)
@@ -188,7 +203,7 @@ if __name__ == "__main__":
 import pytest  # noqa: E402
 
 torch = pytest.importorskip("torch")
-red, box = _load("kbg_reduce", KBG / "kbg_reduce.py"), _load("kbg_box", KBG / "kbg_box.py")
+red, box = _load("kbr_reduce", KBR / "kbr_reduce.py"), _load("kbr_box", KBR / "kbr_box.py")
 tiny, fitted = kblbox.tiny, kblbox.fitted                  # lane KBL's fixtures: the model, and a limit under which the lengths keep 0 to 3 of its layers
 #: the tiny model's adapters: the experts' three pairs a layer are large enough for 8-bit state, the attention's four pairs a layer are not
 LARGE, SMALL = 6 * LAYERS, 8 * LAYERS
@@ -198,23 +213,25 @@ class Sandbox(kblbox.Sandbox):
     def __init__(self, at, tiny=None, like=None, decided=True):
         super().__init__(at, tiny, like if like and like.w.joinpath("kbl_reduce.py").exists() else None)
         for f in box.FILES:
-            if f.startswith("bench/kbg/"):
+            if f.startswith("bench/kbr/"):
                 shutil.copy(ROOT / f, self.w)
         (at / "bin" / "python3").write_text(f'#!/bin/sh\nexec "{sys.executable}" "{HERE}" --box-python "$@"\n')
-        self.edit("kbg_run.sh", ("/root/", f"{at}/root/"))
-        self.edit("kbg_reduce.py", ("PYTHON = (3, 11) ", f"PYTHON = {tuple(sys.version_info[:2])} "),
+        (at / "bin" / "git").write_text(GIT)
+        (self.w / "kbr_pair.py").write_text("def test_on_a_card_as_installed():\n    pass\n")      # it needs the kernels themselves
+        self.edit("kbr_run.sh", ("/root/", f"{at}/root/"))
+        self.edit("kbr_reduce.py", ("PYTHON = (3, 11) ", f"PYTHON = {tuple(sys.version_info[:2])} "),
                   ('"optimizer": {"direct": TENSORS, "bitsandbytes": 0}', f'"optimizer": {{"direct": {LARGE}, "bitsandbytes": {SMALL}}}'))
         if decided:
-            self.edit("kbg_reduce.py", (f"OPEN = {json.dumps(list(red.OPEN)).replace('[', '(').replace(']', ')')}", "OPEN = ()")) if red.OPEN else None
+            self.edit("kbr_reduce.py", (f"OPEN = {json.dumps(list(red.OPEN)).replace('[', '(').replace(']', ')')}", "OPEN = ()")) if red.OPEN else None
         # this lane trains with the 8-bit optimizer itself, which lane KBL's sandbox replaces
         self.edit("kbl_box.py", ('kml.recipe = lambda: ["adamw_torch" if x == "adamw_8bit" else x for x in real()]', "kml.recipe = real"))
         for f, sha in box.FILES.items():                   # the digests of lane KBL's files as this sandbox has them
             if f.startswith("bench/kbl/"):
-                self.edit("kbg_box.py", (sha, hashlib.sha256((self.w / Path(f).name).read_bytes()).hexdigest()))
+                self.edit("kbr_box.py", (sha, hashlib.sha256((self.w / Path(f).name).read_bytes()).hexdigest()))
 
     def run(self, replay=None, env=None, **case):
         env = self.env(KML_CASE=json.dumps(case), **({"KML_REPLAY": str(replay)} if replay else {}), **(env or {}))
-        p = subprocess.run(["bash", "kbg_run.sh"], cwd=self.w, env=env, capture_output=True, text=True, timeout=1500)
+        p = subprocess.run(["bash", "kbr_run.sh"], cwd=self.w, env=env, capture_output=True, text=True, timeout=1500)
         self.out, self.summary = p.stdout + p.stderr, (self.w / "summary.txt").read_text()
         assert (self.w / "TC1_EXIT_CODE.n0").read_text().strip() == str(p.returncode), self.out[-2000:]
         assert (self.w / "TP_DONE.n0").exists() and (self.w / "TC1_SUCCESS.n0").exists() == (p.returncode == 0)
@@ -226,7 +243,7 @@ class Sandbox(kblbox.Sandbox):
 
     @property
     def verdict(self):
-        return json.loads((self.w / "draws" / "kbg_verdict.json").read_text())
+        return json.loads((self.w / "draws" / "kbr_verdict.json").read_text())
 
     @property
     def gated(self):
@@ -240,7 +257,7 @@ class Sandbox(kblbox.Sandbox):
 
 
 def _same_clocks(s, full):
-    s.edit("kbg_run.sh", ('clock_log "draws/gpuclk-$tag.txt" &', f'cp {full.w}/draws/gpuclk-$tag.txt draws/ & true &'))
+    s.edit("kbr_run.sh", ('clock_log "draws/gpuclk-$tag.txt" &', f'cp {full.w}/draws/gpuclk-$tag.txt draws/ & true &'))
     return s
 
 
@@ -299,15 +316,16 @@ def test_what_each_process_was_given(full):
 
 def test_nothing_is_fetched_before_the_box_and_the_defaults_are_accepted(full):
     order = [next(i for i, line in enumerate(full.calls.splitlines()) if what in line) for what in
-             ("kbg_box.py check", "kbg_box.py door", "card_clock_timed.py burn", "-m venv", "-r requirements.txt", "--no-deps triton==3.7.1", "tripwire", "fetch", "kbg_box.py tokens",
-              "arm gate-D", "after gate-F", "arm D-1", "kbg_reduce.py score")]
+             ("kbr_box.py check", "kbr_box.py door", "card_clock_timed.py burn", "-m venv", "-r requirements.txt", "--no-deps triton==3.7.1", "tripwire", "card-tests", "fetch", "kbr_box.py tokens",
+              "arm gate-D", "after gate-F", "arm D-1", "kbr_reduce.py score")]
     assert order == sorted(order) and "every default is there" in full.summary
+    assert "CARD TESTS 11 passed" in full.summary and "10 of them on a card" in full.summary and red.GNF4_SHA in (full.at / "git.txt").read_text()
 
 
 # -- the other ends of a run ---------------------------------------------------------------------------------------------------------------------------
 def test_a_draw_with_a_slow_clock_runs_once_more(tmp_path, tiny, full):
     s = _same_clocks(Sandbox(tmp_path, tiny, like=full), full)
-    s.edit("kbg_run.sh", (f'cp {full.w}/draws/gpuclk-$tag.txt draws/ & true &', '{ if [ "$tag" = F-1 ] && [ ! -e slow ]; then : > slow; sed -E "s/^([0-9]+) [0-9]+/\\1 2400/" '
+    s.edit("kbr_run.sh", (f'cp {full.w}/draws/gpuclk-$tag.txt draws/ & true &', '{ if [ "$tag" = F-1 ] && [ ! -e slow ]; then : > slow; sed -E "s/^([0-9]+) [0-9]+/\\1 2400/" '
                           f'{full.w}/draws/gpuclk-$tag.txt > draws/gpuclk-$tag.txt; else cp {full.w}/draws/gpuclk-$tag.txt draws/; fi; }} &'))
     assert s.run(replay=full.w / "draws") == 0, s.out[-3000:]
     assert s.started == ["D-1", "F-1", "F-1", "F-2", "D-2"], s.started
@@ -353,23 +371,24 @@ def test_a_box_that_is_refused_costs_no_install(tmp_path, code, why, env, case):
 
 def test_another_python_is_refused_at_the_door(tmp_path):
     s = Sandbox(tmp_path)
-    s.edit("kbg_reduce.py", (f"PYTHON = {tuple(sys.version_info[:2])} ", "PYTHON = (3, 9) "))
+    s.edit("kbr_reduce.py", (f"PYTHON = {tuple(sys.version_info[:2])} ", "PYTHON = (3, 9) "))
     assert s.run() == 18 and "was read under 3.9" in s.summary and "pip" not in s.calls and s.read("box")["python"] == list(sys.version_info[:3])
 
 
 def test_a_kit_with_an_open_pin_does_not_run(tmp_path):
     s = Sandbox(tmp_path, decided=False)
     if not red.OPEN:
-        s.edit("kbg_reduce.py", ("OPEN = ()", 'OPEN = ("GNF4_SHA",)'))
+        s.edit("kbr_reduce.py", ("OPEN = ()", 'OPEN = ("GNF4_SHA",)'))
     assert s.run() == 78 and "still open" in s.summary and "door" not in s.calls
 
 
 @pytest.mark.parametrize("code,why,case", [(9, "install rc=1", {"pip": True}), (9, "was installed from 000", {"commit": True}), (9, "not so with the installed packages: a grouping is sent once", {"no_default": True}),
+                                           (9, "9 of the 10 on a card passed", {"no_card": True}), (9, "1 failed, 10 passed", {"bad_test": True}), (9, "does not come at", {"no_kernels": True}),
                                            (15, "the model's fetch ended with 75", {"model": True})])
 def test_an_install_a_default_or_a_download_that_fails_ends_the_run(tmp_path, tiny, fitted, code, why, case):
     s = Sandbox(tmp_path, tiny, like=fitted)
     assert s.run(**case) == code and why in s.summary, s.summary
-    assert "kbg_box.py arm" not in s.calls
+    assert "kbr_box.py arm" not in s.calls
 
 
 @pytest.mark.parametrize("name", ["kbl_box.py", "kbl_reduce.py", "kbl_hook.py", "kbl_layers.json", "kml_box.py", "kml_hook.py", "tc1_trainer_arm.py", "host_facts.py"])
@@ -390,30 +409,48 @@ def test_what_is_staged_and_when_not(monkeypatch):
 
 
 def test_the_other_lanes_files_are_the_ones_they_registered():
-    pinned = {f: sha for f, sha in box.FILES.items() if not f.startswith("bench/kbg/")}
+    pinned = {f: sha for f, sha in box.FILES.items() if not f.startswith("bench/kbr/")}
     assert all(pinned.values()) and sum(f.startswith("bench/kbl/") for f in pinned) == 5
     assert {f for f, sha in pinned.items() if hashlib.sha256((ROOT / f).read_bytes()).hexdigest() != sha} == set()
 
 
 def test_the_requirements_name_every_pin():
     lines = box.kml.requirements()
-    assert f"torch=={red.TORCH}" in lines and [x.rsplit("@", 1)[1] for x in lines if "git+" in x] == [red.E4B_SHA, red.GNF4_SHA]
+    assert f"torch=={red.TORCH}" in lines and "pytest" in lines and [x.rsplit("@", 1)[1] for x in lines if "git+" in x] == [red.E4B_SHA, red.GNF4_SHA]
+
+
+def test_the_card_has_to_draw_520_watts():
+    line = next(x for x in (KBR / "kbr_run.sh").read_text().splitlines() if x.startswith("step burn"))
+    assert "--floor 2700 --stock-watts 520" in line
+    clock = _load("kbr_clock", ROOT / "bench" / "common" / "card_clock_timed.py")
+    assert clock.judge_power("520.00, 520.00, 575.00", 520)[0] and not clock.judge_power("519.00, 519.00, 575.00", 520)[0]
+
+
+def test_the_kits_own_card_test(tmp_path):
+    """kbr_pair.py beside the pinned kernels' own tests, with their reference kernels: KBR_KERNELS names a checkout of them at the pin."""
+    kernels = os.environ.get("KBR_KERNELS")
+    if not kernels:
+        pytest.skip("KBR_KERNELS: no checkout of the kernels at the pin")
+    shutil.copytree(Path(kernels) / "kernel", tmp_path / "kernel")
+    shutil.copy(KBR / "kbr_pair.py", tmp_path / "kernel" / "test_kbr_pair.py")
+    p = subprocess.run([sys.executable, "-m", "pytest", "-q", "-rs", "-p", "no:cacheprovider", "kernel/test_kbr_pair.py"], cwd=tmp_path, capture_output=True, text=True)
+    assert p.returncode == 0 and "1 passed" in p.stdout, p.stdout[-3000:]
 
 
 def test_f_differs_from_d_in_one_word(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     (tmp_path / "draws").mkdir()
     (tmp_path / "draws" / "box.json").write_text('{"physical_cores": 63}')
-    for f in ("kbg/kbg_hook.py", "kbl/kbl_hook.py", "kml/kml_hook.py"):
+    for f in ("kbr/kbr_hook.py", "kbl/kbl_hook.py", "kml/kml_hook.py"):
         shutil.copy(ROOT / "bench" / f, tmp_path)
     (argv_d, d), (argv_f, f) = box.kml.draw("D-1", "/w"), box.kml.draw("F-1", "/w")
-    assert argv_f == ["F-1" if x == "D-1" else x for x in argv_d] and "adamw_8bit" in argv_d and argv_d[argv_d.index("--prereg") + 1] == "bench/kbg/KBG-PREREG.md"
+    assert argv_f == ["F-1" if x == "D-1" else x for x in argv_d] and "adamw_8bit" in argv_d and argv_d[argv_d.index("--prereg") + 1] == "bench/kbr/KBR-PREREG.md"
     assert {k: v for k, v in f.items() if d.get(k) != v} == {"KBL_KEEP": "F", "KML_WHERE": str((tmp_path / "draws" / "where-F-1.json").resolve())} and not set(red.VARIABLES) & {*d, *f}
-    assert d["TC1_ARM_HOOK"] == "kbg_hook:make" and d["TC1_ARM_HOOK_SHA256"] == hashlib.sha256((tmp_path / "kbg_hook.py").read_bytes()).hexdigest()
-    assert box.kml.gate("gate-F", "/w")[1]["TC1_ARM_HOOK"] == "kbg_hook:gate"
+    assert d["TC1_ARM_HOOK"] == "kbr_hook:make" and d["TC1_ARM_HOOK_SHA256"] == hashlib.sha256((tmp_path / "kbr_hook.py").read_bytes()).hexdigest()
+    assert box.kml.gate("gate-F", "/w")[1]["TC1_ARM_HOOK"] == "kbr_hook:gate"
 
 
 def test_a_fall_back_is_counted_from_its_first_time():
-    code = "import kbg_hook as h; a = {'one': {'x': 1}, 'fell back': {}}; print(h.since(a, {'one': {'x': 3}, 'fell back': {'p': 2}}), h.since(a, {'one': {'x': 1}, 'fell back': {}}))"
-    p = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env={**os.environ, "PYTHONPATH": f"{KBG}:{ROOT / 'bench' / 'kbl'}:{ROOT / 'bench' / 'kml'}:{ROOT}"})
+    code = "import kbr_hook as h; a = {'one': {'x': 1}, 'fell back': {}}; print(h.since(a, {'one': {'x': 3}, 'fell back': {'p': 2}}), h.since(a, {'one': {'x': 1}, 'fell back': {}}))"
+    p = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env={**os.environ, "PYTHONPATH": f"{KBR}:{ROOT / 'bench' / 'kbl'}:{ROOT / 'bench' / 'kml'}:{ROOT}"})
     assert p.stdout.strip() == "{'one': {'x': 2}, 'fell back': {'p': 2}} {'one': {'x': 0}, 'fell back': {}}", p.stderr[-2000:]

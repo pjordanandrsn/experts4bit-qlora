@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
-"""Lane KBG (bench/kbg): the scoring on receipts whose answer is known, one rule of the plan at a time. The whole run in miniature is tests/test_kbg_box.py.
+"""Lane KBR (bench/kbr): the scoring on receipts whose answer is known, one rule of the plan at a time. The whole run in miniature is tests/test_kbr_box.py.
 The receipts are lane KBL's stand-ins (tests/test_kbl.py) with what this lane's hook adds."""
 import copy
 import hashlib
@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-KBG = ROOT / "bench" / "kbg"
+KBR = ROOT / "bench" / "kbr"
 
 
 def _load(name, path):
@@ -22,8 +22,8 @@ def _load(name, path):
     return mod
 
 
-red = _load("kbg_reduce_tested", KBG / "kbg_reduce.py")
-theirs = _load("kbg_kbl_tests", ROOT / "tests" / "test_kbl.py")
+red = _load("kbr_reduce_tested", KBR / "kbr_reduce.py")
+theirs = _load("kbr_kbl_tests", ROOT / "tests" / "test_kbl.py")
 theirs.red = red.kbl                                       # their receipts, on this lane's pins and arms
 SIZES, STEP = theirs.SIZES, theirs.STEP
 TIME, PEAK = {"D": 2400.0, "F": 1900.0}, {"D": 23_002_000_000, "F": 23_792_000_000}
@@ -440,17 +440,17 @@ def test_when_the_run_stops(tmp_path, passing):
 def test_the_command_scores_a_folder(tmp_path, passing, monkeypatch, capsys):
     _checks(tmp_path)
     _run(tmp_path)
-    (tmp_path / "box.json").write_text(json.dumps({**BOX, "plan_sha256": hashlib.sha256((KBG / red.PLAN).read_bytes()).hexdigest()}))
-    monkeypatch.setattr("sys.argv", ["kbg_reduce.py", "score", str(tmp_path)])
+    (tmp_path / "box.json").write_text(json.dumps({**BOX, "plan_sha256": hashlib.sha256((KBR / red.PLAN).read_bytes()).hexdigest()}))
+    monkeypatch.setattr("sys.argv", ["kbr_reduce.py", "score", str(tmp_path)])
     red.main()
     assert capsys.readouterr().out.strip().splitlines()[-1] == f"VERDICT {red.MET}"
-    doc = json.loads((tmp_path / "kbg_verdict.json").read_text())
+    doc = json.loads((tmp_path / "kbr_verdict.json").read_text())
     assert doc["draws"]["F-1"]["ms_a_step"] == statistics.median(_steps(1900.0)[10:]) and doc["packages"]["grouped-nf4-gemm"] == red.GNF4_SHA
 
 
 # -- the plan ----------------------------------------------------------------------------------------------------------------------------------------
 def test_the_plan_says_what_the_kit_does():
-    text = (KBG / red.PLAN).read_text(encoding="utf-8")
+    text = (KBR / red.PLAN).read_text(encoding="utf-8")
     for name in ("E4B_SHA", "GNF4_SHA", "TRITON", "TORCH"):
         assert getattr(red, name) in text, name
     assert ("OPEN" in text) == bool(red.OPEN) and all(v in text for v in red.VARIABLES) and "1,925 ms" in text and "24,000,000,000 bytes" in text

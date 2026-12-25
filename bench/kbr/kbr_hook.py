@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
-"""Lane KBG's two hooks into the training arm: ``TC1_ARM_HOOK=kbg_hook:make`` observes a draw, ``kbg_hook:gate`` checks gradients and trains nothing. Both are
+"""Lane KBR's two hooks into the training arm: ``TC1_ARM_HOOK=kbr_hook:make`` observes a draw, ``kbr_hook:gate`` checks gradients and trains nothing. Both are
 lane KBL's (kbl_hook.py), with what this lane needs beside them, in both arms alike:
 
 - the three variables that a user might set are read when this file is loaded, before the package is asked for anything;
@@ -16,7 +16,7 @@ import time
 import bitsandbytes
 import torch
 
-import kbg_reduce as red
+import kbr_reduce as red
 from experts4bit_qlora import build_optimizer
 from experts4bit_qlora.engines import adamw8bit, kept_tensors  # noqa: F401  the class has to exist before bitsandbytes' is replaced: it is made from it
 
