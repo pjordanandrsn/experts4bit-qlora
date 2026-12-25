@@ -589,19 +589,7 @@ def rotary_why(turned, device="cuda"):
     return [] if device != "cuda" or type(turned.get("calls")) is int and turned["calls"] > 0 else [f"e4b's fused rotary embedding never ran, or that is unread ({turned})"]
 
 
-def replaced_norms(model):
-    return [(n, m) for n, m in model.named_modules() if vars(m).get("_e4b_rmsnorm_train")]
-
-
-def plain_loop(model):
-    """e4b's own switch leaves its fused norms on, so their classes' own forward is put back here."""
-    from experts4bit_qlora import disable_fast_train
-    for _, m in replaced_norms(model):
-        del m.forward, m._e4b_rmsnorm_train
-    return disable_fast_train(model)
-
-
-def gradients(A, a, model_of, rows, loop=None, out=None, plain=plain_loop):
+def gradients(A, a, model_of, rows, loop=None, out=None, plain=None):
     """The first steps of the same training, for their gradients alone. Every one is finite, every B half has some at step 1, and every A half at
     step 3. Nothing is timed or saved. ``wrong`` names what does not hold."""
     model, x, matched, start = ready(A, a, model_of, NO_CLOCK)
@@ -626,8 +614,9 @@ def gradients(A, a, model_of, rows, loop=None, out=None, plain=plain_loop):
     held = None
     if a.framework == "e4b":                                                                              # last: it leaves the model on the plain loop
         import grad_gate
+        from experts4bit_qlora import disable_fast_train
         wrong += rotary_why(rotary(), A.T.DEV)
-        held = against_plain(A, a, model, rows, x, out, plain, grad_gate)
+        held = against_plain(A, a, model, rows, x, out, plain or disable_fast_train, grad_gate)
         wrong += [f"against the plain loop: {w}" for w in held["why"]] + ([] if held["switched_off"] == x["n_patched"] else [f"{held['switched_off']} of {x['n_patched']} expert modules went back to the plain loop"])
     return {"framework": a.framework, "steps": len(seen), "trained": {k: len(v) for k, v in names.items()}, "kinds": [{v: list(s.values()).count(v) for v in sorted(set(s.values()))} for s in seen],
             "losses": losses, "lr_per_step": watch.lr, "start_sha_as_bf16": start, "wrong": wrong, "holds": not wrong, "against_plain": held,

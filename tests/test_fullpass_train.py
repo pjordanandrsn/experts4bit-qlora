@@ -29,6 +29,7 @@ import grad_gate  # noqa: E402
 from torch.utils import deterministic as deterministic_mode  # noqa: E402
 from experts4bit_qlora.engines import train_determinism  # noqa: E402
 from experts4bit_qlora.engines.ckpt_offload import reentrant_checkpoint  # noqa: E402  (what enable_fast_train runs every layer through)
+from experts4bit_qlora.engines.rmsnorm_train import disable_fused_rmsnorm_train  # noqa: E402
 from bench.hp1 import hp1_lib  # noqa: E402
 
 STEPS, ACCUM, MICRO = 6, 2, 2
@@ -208,12 +209,12 @@ def like_the_real_layer(model, checkpoint):
     model.lm_head.register_forward_pre_hook(lambda m, args: (model.model.norm(args[0]),))
     for m in model.modules():
         if isinstance(m, Norm):
-            m.forward, m._e4b_rmsnorm_train = m.forward, True                                       # as e4b marks one it has replaced
+            m.forward, m._e4b_rmsnorm_train, m._e4b_rmsnorm_variant, m._e4b_rmsnorm_ref = m.forward, True, None, None              # as e4b marks one it has replaced
     model.model.embed_tokens.register_forward_hook(lambda m, i, out: out.requires_grad_(True))
 
 
 def to_plain(model):
-    F.plain_loop(model)
+    disable_fused_rmsnorm_train(model)
     experts = [layer.mlp.experts for layer in model.model.layers if layer.mlp.experts.patched]
     for m in experts:
         m.patched = False
@@ -435,14 +436,6 @@ def test_a_norm_that_e4b_replaced_is_held_against_its_class(check):
     assert out.startswith(f"against the plain loop: the output of {where}") and down.startswith(f"against the plain loop: the gradient passed down by {where}")
     [why] = said(lambda x: own(x) * 1.05 - (own(x) * 0.05).detach())
     assert why.startswith(f"against the plain loop: the gradient passed down by {where}")
-
-
-def test_the_plain_loop_gives_every_replaced_norm_its_classs_forward_back():
-    model = torch.nn.ModuleList([Norm(), Norm()])
-    model[0].forward, model[0]._e4b_rmsnorm_train = (lambda x: x), True
-    assert [n for n, _ in F.replaced_norms(model)] == ["0"]
-    F.plain_loop(model)
-    assert F.replaced_norms(model) == [] and "forward" not in vars(model[0]) and model[0](torch.full((2,), 3.0)).tolist() == pytest.approx([1.0, 1.0])
 
 
 def test_a_missing_gradient_and_an_empty_one_are_told_apart():
