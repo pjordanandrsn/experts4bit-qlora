@@ -384,8 +384,9 @@ def test_the_cast_with_and_without_a_gradient_for_the_weight():
 def _hooked(make, *args):
     x = torch.randn(4, 3, requires_grad=True)
     picked, other = x.index_select(0, torch.tensor([2, 0, 2])), torch.randn(3, 3, requires_grad=True) * 1
+    users = [kt._users(picked)]
     y = picked * other
-    assert kt.on_its_node("here", y, [(1, 2)], (picked, make, x, *args))
+    assert kt.on_its_node("here", y, users, (picked, make, x, *args))
     return x, other, y.sum()
 
 
