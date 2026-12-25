@@ -444,6 +444,8 @@ def test_one_draw_over_the_limit_shows_when_the_other_is_lost(second, over, high
         assert judged(gone)["reading"]["F"] == {"says": "NOT READ: a draw or its gradient check is missing or void"}
     both = judged(_together(change, _set(high, "n_wrong_batches", 1)))                 # a draw that is void itself shows nothing
     assert both["reading"]["F"]["says"].startswith("NOT READ: a draw")
+    red.use("kbl-5090-1")                                  # the first box is judged by the rule it was read with
+    assert judged(_together(change, lambda box: box.__setitem__(lost, None)))["goal"]["F"] == {"says": "NOT READ: a draw or its gradient check is missing or void"}
 
 
 def test_a_moved_loss_hides_no_memory_over_the_limit(second):
