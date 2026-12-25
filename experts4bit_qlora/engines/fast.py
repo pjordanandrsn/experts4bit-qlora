@@ -774,6 +774,18 @@ def _gated(act_fn, gate, up, dtype):
     return (act_fn(gate) * up).to(dtype).contiguous()
 
 
+def _gated_leaving(left, act_fn, gate, up, dtype):
+    """:func:`_gated`, leaving its activation in ``left`` for :func:`_activation`, which is next to need it in this layer's backward."""
+    act = act_fn(gate)
+    if left is not None:
+        left[:] = [act]
+    return (act * up).to(dtype).contiguous()
+
+
+def _activation(left, act_fn, gate):
+    return left.pop() if left else act_fn(gate)
+
+
 def fused_experts_train_forward(lora_mod, hidden_states, top_k_index, top_k_weights):
     """Training-capable fused forward for an ``ExpertsLoRA``.
 
@@ -862,8 +874,8 @@ def fused_experts_train_forward(lora_mod, hidden_states, top_k_index, top_k_weig
 
     # In a kept layer (engines/keep_layers.py) three tensors of this forward are not held but made again in the backward: the gathered
     # input here, and the activation and the gated product below. `again` is a no-op everywhere else.
-    keeping = kept_tensors.KEEPING
-    again = kept_tensors.again if keeping else _nothing_again
+    keeping, nodes = kept_tensors.KEEPING, kept_tensors.NODES
+    again = kept_tensors.again if keeping and not nodes else _nothing_again
     with again((a_cat, torch.index_select, hidden_states, 0, token_rows)):
         proj = fused_grouped_lora(
             a_cat,
@@ -875,6 +887,8 @@ def fused_experts_train_forward(lora_mod, hidden_states, top_k_index, top_k_weig
             scaling=lora_mod.scaling,     # alpha/r -- the reference applies it too
             **_dgrad_kwarg(lora_mod), **physical,
         )
+    if nodes:
+        kept_tensors.on_its_node("gate_up input", proj, (a_cat, torch.index_select, hidden_states, 0, token_rows))
     # The base's OWN epilogue, not an assumed SwiGLU: `_epilogue` is the same hook
     # `ExpertsLoRA.forward` uses, so the fused and reference paths cannot drift apart.
     # DeepSeek-V4 loads INSIDE an ExpertsLoRA, and a plain `act_fn(gate) * up` here
@@ -884,6 +898,9 @@ def fused_experts_train_forward(lora_mod, hidden_states, top_k_index, top_k_weig
         act = base.act_fn(gate)
         with again((act, base.act_fn, gate)):
             h = act * up
+        if nodes:                                                # the backward needs `act` twice: for the product, which leaves it, then here
+            left = []
+            kept_tensors.on_its_node("activation", h, (act, _activation, left, base.act_fn, gate))
         del act
     else:
         h = _epilogue(base, proj)
@@ -904,7 +921,7 @@ def fused_experts_train_forward(lora_mod, hidden_states, top_k_index, top_k_weig
                                            _down_now, _dgrad_kwarg(lora_mod), w, order, tokens, k, input_dtype)
 
     h = h.to(compute_dtype).contiguous()
-    with again((h, _gated, base.act_fn, gate, up, compute_dtype)) if keeping else _NOTHING:
+    with again((h, _gated, base.act_fn, gate, up, compute_dtype)) if keeping and not nodes else _NOTHING:
         down = fused_grouped_lora(
             h,
             base.down_proj.view(E, n2, k2 // 2),
@@ -915,6 +932,8 @@ def fused_experts_train_forward(lora_mod, hidden_states, top_k_index, top_k_weig
             scaling=lora_mod.scaling,
             **_dgrad_kwarg(lora_mod), **physical,
         )
+    if nodes:
+        kept_tensors.on_its_node("down input", down, (h, _gated_leaving, left if up.requires_grad else None, base.act_fn, gate, up, compute_dtype))
     if lora_mod.r and policy is None:
         down_skip.note_forward(lora_mod, down)   # in a checkpoint's first call under E4B_DOWN_SKIP=1: recorded for its recompute
     if index_cache.HELD["ng"] is not None:

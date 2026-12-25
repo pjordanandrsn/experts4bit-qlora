@@ -72,6 +72,28 @@ def _kept_attention(attend, module, q, k, v, mask, **kwargs):
         module.num_key_value_groups = groups
 
 
+@functools.lru_cache(maxsize=None)
+def _sdpa():
+    from transformers.integrations import sdpa_attention
+    return sdpa_attention
+
+
+def _kept_attention_on_nodes(attend, module, q, k, v, mask, **kwargs):
+    """:func:`_kept_attention` with :func:`~experts4bit_qlora.engines.kept_tensors.on_its_node`, and less Python around it."""
+    sdpa, own = _sdpa(), vars(module)
+    v, groups, repeat_kv, asks = v.contiguous(), own["num_key_value_groups"], sdpa.repeat_kv, sdpa.use_gqa_in_sdpa
+    if groups == 1 or asks(*(mask, k, v)[:_takes(asks)]):
+        return attend(module, q, k, v, mask, **kwargs)
+    ks, vs = repeat_kv(k, groups), repeat_kv(v, groups)
+    own["num_key_value_groups"] = 1
+    try:
+        out = attend(module, q, ks, vs, mask, **kwargs)
+    finally:
+        own["num_key_value_groups"] = groups
+    kept_tensors.on_its_node("keys and values", out[0], (ks, repeat_kv, k, groups), (vs, repeat_kv, v, groups))
+    return out
+
+
 def _fused_forward(self, hidden_states, position_embeddings,
                    attention_mask, past_key_values=None, **kwargs):
     from transformers.models.qwen3_moe.modeling_qwen3_moe import (
@@ -98,7 +120,7 @@ def _fused_forward(self, hidden_states, position_embeddings,
         self.config._attn_implementation, eager_attention_forward)
 
     if kept_tensors.KEEPING:
-        attention_interface = functools.partial(_kept_attention, attention_interface)
+        attention_interface = functools.partial(_kept_attention_on_nodes if kept_tensors.NODES else _kept_attention, attention_interface)
     attn_output, attn_weights = attention_interface(
         self, query_states, key_states, value_states, attention_mask,
         dropout=0.0 if not self.training else self.attention_dropout,
