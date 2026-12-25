@@ -325,8 +325,8 @@ def test_the_advice_stays_where_the_recipe_did_not_fit():
     choosing = " ".join((CC12.parents[1] / "docs" / "CHOOSING.md").read_text().split())
     assert "**For longer rows, set `E4B_CHUNKED_LM_LOSS=1`.**" in page() and verdict(AGAIN)["arms"]["long_auto"]["verdict"] == "DOES_NOT_FIT"
     assert "**On 12 GB that is not low enough for rows of up to 1,024 tokens:**" in choosing and "Set `1` there. That is still tight: " in choosing
-    assert ("with it an RTX 3060 ran all 19 measured steps, and an RTX 5070 ran out of memory in the second of them, though another had finished a "
-            "different set of steps.") in choosing
+    assert ("with it an RTX 3060 ran all 19 measured steps. Of two RTX 5070, which ran different sets of steps, one finished its own and the other "
+            "ran out of memory in its second step.") in choosing
 
 
 def test_the_page_never_says_a_full_run_was_made():
