@@ -1,0 +1,29 @@
+{
+ "lane": "CC12",
+ "arms": {
+  "long_set": {
+   "verdict": "VOID",
+   "why": "the process did not end by itself (exit 1: ValueError: Expected a torch.device with a specified index or an integer, but got:cuda)"
+  }
+ },
+ "box": {
+  "run_id": "cc12-5070m-1",
+  "card": "NVIDIA GeForce RTX 5070",
+  "card_bytes": 12386893824,
+  "idle_mib": 19,
+  "link_gbps": 14.48403997395996,
+  "smi": [
+   "NVIDIA GeForce RTX 5070",
+   "610.57.04",
+   "12227",
+   "240.00",
+   "250.00",
+   "4",
+   "16"
+  ],
+  "e4b": "2f847773c7957523d39e38f683afdd24ee644a94",
+  "gnf4": "5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d",
+  "package_sha256": "030e17474f7ba03e5e2e922fc62469547b4ed19a14f16358badc1def2ffdb34c"
+ },
+ "verdict": "VOID"
+}

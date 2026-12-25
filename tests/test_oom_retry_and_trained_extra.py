@@ -296,7 +296,7 @@ def test_the_run_says_what_it_leaves_for_the_driver(monkeypatch, tmp_path):
     said = [i for i, x in enumerate(lines) if x.startswith("card memory:")]
     assert asked == ["cpu"] and [lines[i] for i in said] == [
         "card memory: PyTorch may hold 11.78 of 12.39 GB, to leave 256 MiB for the driver beside the 0.34 GB in use outside it; 90 MiB are free now "
-        "(E4B_DRIVER_MARGIN_MIB=0 turns this off)"]
+        "(E4B_DRIVER_MARGIN_MIB)"]
     assert next(i for i, x in enumerate(lines) if "held-out eval loss BEFORE" in x) < said[0] < next(i for i, x in enumerate(lines) if "step 1/" in x)
 
 
