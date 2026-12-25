@@ -40,7 +40,8 @@ different of 190 for the longer rows.
   the setting took the peak from 8.70 to 7.19 GB on the RTX 3060 and from 8.71 to 7.18 on the RTX 5070. In the second, where none is, the
   peaks were the same.
 - **It is not always enough on an RTX 5070.** The RTX 3060 has since run the failed step with the setting. Another RTX 5070 ran out of memory in
-  its second step all the same ([below](#with-the-setting-on-both-cards)).
+  its second step all the same ([below](#with-the-setting-on-both-cards)). With room kept for the driver a further RTX 5070 ran the same steps
+  ([below](#with-room-kept-for-the-driver-on-both-cards)).
 - **The package with #2362 does not change that advice.** It cured the third step on an RTX 5070 and ran out at the fifth
   ([below](#without-the-setting-on-the-newer-package)). The table is of the package from before it.
 - **The seconds compare two boxes, not only two cards.** Hosts and links differ: 13.2 GB/s to the RTX 3060, 11.7 to the RTX 5070.
@@ -98,6 +99,44 @@ Since #2362 the trainer splits every loss of an update by itself, where its whol
   the others did not. The bar counts what PyTorch has allocated, so it does not see the margin.
 - Both ran on a newer package than the tables above. The first box for this RTX 5070 reading never started; this one was its one repeat.
 
+## With room kept for the driver, on both cards
+
+**With nothing else on it each card ran the 19 steps, but neither has room for a screen as well, and whether the RTX 3060 kept its margin was
+not read.** [Amendment 4](CC12-PREREG-AMENDMENT-4.md) asked for the same steps on a package that keeps 256 MiB of the card away from PyTorch, makes
+its copy stream before training, and tries a step again after CUDA's own out-of-memory error. The first box of each card, `cc12-3060m-1` and
+`cc12-5070m-1`, was **VOID**: a fault of that package ended it before its first step. [Amendment 5](CC12-PREREG-AMENDMENT-5.md) mended it and gave
+each its one repeat, read here.
+
+```bash
+MODEL=Qwen/Qwen3-30B-A3B OFFLOAD_EXPERTS=1 LAYER_MAJOR=1 SEQ=1024 TOKEN_BUDGET=2048 GRAD_ACCUM=4 N_TRAIN=3000 \
+  E4B_CHUNKED_LM_LOSS=1 E4B_DRIVER_MARGIN_MIB=256 python -m experts4bit_qlora.train
+```
+
+These are the boxes' settings. They left the last one unset, which on the package measured was the same 256 MiB, and took the tool-calling rows and
+19 chosen steps of 190, not a full run.
+
+| the 19 steps, with `E4B_CHUNKED_LM_LOSS=1` and 256 MiB kept | RTX 3060 | RTX 5070 |
+|---|---|---|
+| **reading with the margin**, bar 11.0 GB | **FITS** | **FITS** |
+| **the margin**, bar 128 MiB free at every sample | **UNREAD**: 5.7 s without a sample, at most 5 allowed | **KEPT**: at least 361 MiB, in step 36 |
+| highest memory allocated with the margin | 9.05 GB, in step 33 | 9.06 GB, in step 33 |
+| upper bound for these 19 steps | 10.82 GB | 10.82 GB |
+| samples a second, longest gap | 9.2, 5.72 s | 9.9, 0.26 s |
+| the whole card held, with the margin | at least 12.21 of 12.54 GB | at least 11.97 of 12.35 GB |
+| seconds for the 19 steps, and without the first | 841, 698 | 273, 248 |
+
+- **RTX 5070:** with 256 MiB kept for the driver this card ran the 19 measured steps; the least free memory sampled was 361 MiB. Samples miss
+  short dips: PyTorch's highest reservation, in step 33, came within 31 MiB of its cap, while the least sampled in that step was 519 MiB.
+- **RTX 3060: nothing is said about its margin.** Four gaps were longer than the plan allows, all in the first step and before its first
+  backward. The watch is a thread of the training process.
+- **The margin is off by default since.** The plan kept it only if both cards read KEPT. `E4B_DRIVER_MARGIN_MIB=256` asks for what was measured
+  here. A run without it, on the package with the early stream and the retry, was not measured.
+- **What made the RTX 5070 fit is not known.** Three things changed at once, and it was another card in another host. The new retry never ran on
+  either card, so it is not tested on one.
+- **What the cap costs in time is not known.** The RTX 3060 took 698 seconds without the first step, against 594 before, but in another host with a
+  slower link (10.8 GB/s against 13.2).
+- **A screen** is counted at 0.8 GB, the plan's rule: 13.01 and 12.77 GB would be needed. That is worked out, not tried.
+
 ## What it does not show
 
 - That a full run fits. The largest micro-batches were found by size, not by which experts their words crowd. A step that crowds one expert
@@ -112,8 +151,10 @@ These are not the first 12 GB cards this model trained on here. Lane TC3 did it 
 
 Registered in [`CC12-PREREG.md`](CC12-PREREG.md) (#2352) before the boxes ran, on package tree `c161040fff18edcb67432476d5b610216771c160`.
 The amendments were registered the same way before their boxes: 1 on package tree `35be62b5c5829eefc364020e3bc05803ac009664`, 2 and 3 on
-package tree `22d34851fd5a8de9e2b7aded7a9ee162c8291cc8`. By the plan, an arm cut off by time
+package tree `22d34851fd5a8de9e2b7aded7a9ee162c8291cc8`, 4 on package tree `8c8292b221970d7f7188aec01bf900b293257e1b`, which
+never reached `main` and gave no reading, and 5 on package tree `226ab88a00e64c8c873bcb52abac182c9e5d36cf`. By the plan, an arm cut off by time
 or ended by another error than out of memory would have read VOID, not DOES_NOT_FIT.
 Each verdict recomputes byte for byte from its receipts, [`cc12-3060-1`](receipts/cc12-3060-1/README.md), [`cc12-5070-1`](receipts/cc12-5070-1/README.md),
-[`cc12-5070u-1`](receipts/cc12-5070u-1/README.md), [`cc12-3060c-1`](receipts/cc12-3060c-1/README.md) and
-[`cc12-5070c-2`](receipts/cc12-5070c-2/README.md) (`tests/test_cc12_results.py`). No default, claim or release changes.
+[`cc12-5070u-1`](receipts/cc12-5070u-1/README.md), [`cc12-3060c-1`](receipts/cc12-3060c-1/README.md),
+[`cc12-5070c-2`](receipts/cc12-5070c-2/README.md), [`cc12-3060m-1`](receipts/cc12-3060m-1/README.md), [`cc12-5070m-1`](receipts/cc12-5070m-1/README.md),
+[`cc12-3060m-2`](receipts/cc12-3060m-2/README.md) and [`cc12-5070m-2`](receipts/cc12-5070m-2/README.md) (`tests/test_cc12_results.py`). No claim or release changes.

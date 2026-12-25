@@ -1,0 +1,187 @@
+{
+ "rules": "KBL-PREREG.md with Amendments 1 and 2",
+ "host": {
+  "card": "NVIDIA GeForce RTX 5090",
+  "driver": "595.84",
+  "cpu": "AMD EPYC 7702P 64-Core Processor",
+  "physical_cores": 63,
+  "memory_gib": 279.1,
+  "single_thread_mops": 17.41
+ },
+ "gradients": {
+  "D": {
+   "verdict": "PASS",
+   "why": [],
+   "first_step": {
+    "base": {
+     "model": "Qwen/Qwen3-30B-A3B@ad44e777bcd18fa416d9da3bd8f70d33ebb85d39",
+     "quantization": "nf4",
+     "attention": "nf4"
+    },
+    "batch_sha256": "3cbb481724b61b92f1293106bdeb47b6f23b976acd5cf93c791e23155c6bee3a",
+    "objective": "cross entropy summed over the trained tokens of 4 micro-batches, over their number, 1654"
+   },
+   "expected": 576,
+   "same_bytes": 576,
+   "zero_signs": 0,
+   "worst": null,
+   "slices": {
+    "compared": 24576,
+    "not_exercised": 2904
+   }
+  },
+  "F": {
+   "verdict": "PASS",
+   "why": [],
+   "first_step": {
+    "base": {
+     "model": "Qwen/Qwen3-30B-A3B@ad44e777bcd18fa416d9da3bd8f70d33ebb85d39",
+     "quantization": "nf4",
+     "attention": "nf4"
+    },
+    "batch_sha256": "3cbb481724b61b92f1293106bdeb47b6f23b976acd5cf93c791e23155c6bee3a",
+    "objective": "cross entropy summed over the trained tokens of 4 micro-batches, over their number, 1654"
+   },
+   "expected": 576,
+   "same_bytes": 576,
+   "zero_signs": 0,
+   "worst": null,
+   "slices": {
+    "compared": 24576,
+    "not_exercised": 2904
+   }
+  }
+ },
+ "void": {},
+ "did_not_fit": {},
+ "repeated": {},
+ "goal": "NOT MET on kbl-5090-1; this box does not ask again",
+ "draws": {
+  "D-1": {
+   "s_per_step": 2.3917,
+   "peak_allocated_gb": 23.002,
+   "peak_reserved_gb": 23.712,
+   "whole_card_estimate_gb": 24.402,
+   "longest_micro_batch_peaks_gb": [
+    22.459,
+    23.771
+   ],
+   "held_out": 0.75949,
+   "clock_mhz": 2902,
+   "host_load_median": 3.33
+  },
+  "F-1": {
+   "s_per_step": 1.9765,
+   "peak_allocated_gb": 23.792,
+   "peak_reserved_gb": 25.264,
+   "whole_card_estimate_gb": 25.954,
+   "longest_micro_batch_peaks_gb": [
+    23.711,
+    23.771
+   ],
+   "held_out": 0.75544,
+   "clock_mhz": 2902,
+   "host_load_median": 4.4
+  },
+  "F-2": {
+   "s_per_step": 1.9975,
+   "peak_allocated_gb": 23.792,
+   "peak_reserved_gb": 25.264,
+   "whole_card_estimate_gb": 25.954,
+   "longest_micro_batch_peaks_gb": [
+    23.711,
+    23.771
+   ],
+   "held_out": 0.75743,
+   "clock_mhz": 2902.0,
+   "host_load_median": 3.19
+  },
+  "D-2": {
+   "s_per_step": 2.4106,
+   "peak_allocated_gb": 23.002,
+   "peak_reserved_gb": 23.712,
+   "whole_card_estimate_gb": 24.402,
+   "longest_micro_batch_peaks_gb": [
+    22.459,
+    23.771
+   ],
+   "held_out": 0.75705,
+   "clock_mhz": 2902.0,
+   "host_load_median": 2.91
+  }
+ },
+ "held_out_minus_D": {
+  "F": -0.00184
+ },
+ "reading": {
+  "F": {
+   "says": "A GAIN OVER D",
+   "a_gain_over_D": true,
+   "s_per_step": [
+    1.9765,
+    1.9975
+   ],
+   "peak_allocated_gb": [
+    23.792,
+    23.792
+   ],
+   "longest_micro_batch_peaks_gb": [
+    [
+     23.711,
+     23.771
+    ],
+    [
+     23.711,
+     23.771
+    ]
+   ],
+   "over_D": [
+    0.8264,
+    0.8199,
+    0.8352,
+    0.8286
+   ],
+   "both_medians_at_or_below_1.975_s": false
+  }
+ },
+ "by_length": {
+  "F": {
+   "short": {
+    "positions": 360,
+    "micro_batches": 95,
+    "layers_kept": 46.1,
+    "ms_saved_a_micro_batch": [
+     133.94,
+     127.33,
+     139.2,
+     132.59
+    ],
+    "ms_saved_a_kept_pass": [
+     2.907,
+     2.763,
+     3.021,
+     2.877
+    ]
+   },
+   "long": {
+    "positions": 758,
+    "micro_batches": 93,
+    "layers_kept": 23.5,
+    "ms_saved_a_micro_batch": [
+     83.58,
+     80.28,
+     82.26,
+     78.97
+    ],
+    "ms_saved_a_kept_pass": [
+     3.549,
+     3.409,
+     3.493,
+     3.353
+    ]
+   },
+   "share_of_passes_kept": 0.7278
+  }
+ },
+ "verdict": "READ ON F: A GAIN OVER D. BOTH MEDIANS AT OR BELOW 1.975 S, AS A DESCRIPTION ONLY: NO. THE GOAL STAYS NOT MET"
+}

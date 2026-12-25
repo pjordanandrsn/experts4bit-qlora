@@ -1,0 +1,8 @@
+[04:39:14]   host CPUs: 126 visible, quota 40.32, torch threads 63, OMP_NUM_THREADS=63
+[04:39:15]   checkpoint: Qwen/Qwen3-30B-A3B @ ad44e777bcd18fa416d9da3bd8f70d33ebb85d39 (requested ad44e777bcd18fa416d9da3bd8f70d33ebb85d39)
+[04:39:15]   fusing + quantizing experts (up to 48x128) to nf4 (streaming)...
+[04:39:27]   quantized experts on 48/48 MoE layers (128 experts each)
+[04:39:27]   loading non-expert weights (attention/embeddings/router/norms/dense-mlp)...
+[04:39:29]   released 1.02 GiB of cached pinned host blocks (the load's pinned reads)
+LOAD OK {"fam": "qwen3kml", "framework": "e4b", "arm": "fused", "load_s": 30.6, "n_patched": 48, "n_attn4": 192, "trainable_params": 642514944, "trainable_mismatch": null, "lora_cast_to_fp32": 0}
+GATE {'installed': 576, 'trained': 576, 'in_one_only': []}

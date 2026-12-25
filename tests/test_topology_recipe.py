@@ -187,6 +187,7 @@ def test_prepare_trains_exactly_what_the_estimate_priced(tmp_path, kernel):
     assert sum(p.numel() for p in prep.model.parameters() if p.requires_grad) == priced
     if kernel == "grouped_nf4":
         assert prep.report["fused_expert_modules"] == L
+        assert prep.report["fused_rope"] == 1 and prep.report["fused_rmsnorm"] == 4 * L + 1
     ids = torch.randint(0, 192, (1, 64), device="cuda")
     loss = prep.model(input_ids=ids, labels=ids).loss
     loss.backward()

@@ -32,7 +32,7 @@ def predict(topology, tokens, arm, accum=C.P.ACCUM, cc=None, torch_version=None,
         key = (id(topology), t, cc, torch_version, smoke)
         if key in _ESTIMATES:
             return _ESTIMATES[key]
-        f = estimate_qlora_footprint(topology, setup, tokens_per_microbatch=t, optimizer="adamw" if smoke else "adamw_8bit",
+        f = estimate_qlora_footprint(topology, setup, tokens_per_microbatch=t, fixed_length=True, optimizer="adamw" if smoke else "adamw_8bit",
                                      compute_capability=cc, torch_version=torch_version if cc else None)
         if f.refusals:
             raise SystemExit(f"OFP REFUSED: the estimator refused the setup: {f.refusals}")

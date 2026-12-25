@@ -289,5 +289,5 @@ def test_the_reducers_estimate_bars_are_the_recipes_own(monkeypatch):
     cfg = transformers.AutoConfig.from_pretrained(REPO / "tests" / "fixtures" / "topology_controls" / "qwen3-30b-a3b")
     topo = describe_moe(cfg)
     for arm, setup, T in (("fd8", QLoRASetup(), 1024), ("fd32", QLoRASetup(), 4096), ("f32a8", QLoRASetup(adapter_dtype="fp32"), 1024)):
-        fp = estimate_qlora_footprint(topo, setup, tokens_per_microbatch=T, optimizer="adamw")
+        fp = estimate_qlora_footprint(topo, setup, tokens_per_microbatch=T, fixed_length=True, optimizer="adamw")
         assert fp.device_bytes == tr.ESTIMATE[arm] + ADDED_SINCE_THE_BARS[arm], arm
