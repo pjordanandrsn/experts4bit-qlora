@@ -1,3 +1,9 @@
 ### `keep_layers_under_gb` turns on the kernel's compact adapter form for the whole run
 
-With `keep_layers_under_gb` set, `NF4_QLORA_COMPACT_DELTA=1` is now on in the recomputed layers too, not only in the kept ones: the same values. That is how the setting was measured. It saves the processor work and gives the card more: without kept layers, in an older version, it once made a step 1.3 to 1.6 % slower on a fast processor. `NF4_QLORA_COMPACT_DELTA=0`, set before, leaves it off in the recomputed layers; your own value always stays. With fp32 expert adapters the form's gradients can differ from the default's in the last bit on some processors. Taking the setting out, or dropping the model, clears it again. Without the setting nothing changes. The memory estimate and the number of layers it keeps are the same as before.
+With `keep_layers_under_gb` and bf16 expert adapters, `NF4_QLORA_COMPACT_DELTA=1` is now on in the recomputed layers too, not only in the kept ones. That is how the setting was measured. With fp32 expert adapters the recomputed layers stay as they are: there the kernel rounds the padded block to a few sizes, and the compact form does not.
+
+- The form saves the processor work and gives the card more. Without kept layers a step read 0.4 to 1.3 % faster with it on one card (`bench/kml`), and 1.3 to 1.6 % slower on another with a fast processor and an older version.
+- With bf16 expert adapters the loss and gradients are the same with and without the form. With fp32 ones, gradients can differ slightly from the default on some processors; kept layers use the form there too.
+- `NF4_QLORA_COMPACT_DELTA=0`, set before, leaves it off in the recomputed layers. A value that you set before the setting is applied stays.
+- Taking the setting out, or dropping the model, clears the variable again. It belongs to the process: while it is on, a second model without the setting uses the form too, and a `1` that you set meanwhile goes with the model.
+- The memory estimate and the number of layers it keeps are the same as before.

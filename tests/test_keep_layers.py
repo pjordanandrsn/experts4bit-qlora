@@ -238,6 +238,12 @@ def test_transformers_question_about_query_groups_is_asked_as_it_takes_it(monkey
     assert torch.equal(got[1], k.repeat_interleave(2, 1)) and torch.equal(got[2], v.repeat_interleave(2, 1))
 
 
+def _close(got, want):
+    assert got[0].keys() == want[0].keys()
+    both = [*((got[0][n], g) for n, g in want[0].items()), *zip(got[1], want[1], strict=True)]
+    assert all((a - b).abs().max() <= 1e-6 * b.abs().max() for a, b in both)
+
+
 def _nothing_kept(path, monkeypatch, *batches, adapter_dtype="bf16", **kw):
     """The step that all layers kept must give byte for byte. A kept layer uses the kernel's compact adapter form, and with fp32 expert adapters that
     form's product differs from the default's in the last bit on some processors: there this is the compact form, close to the default."""
@@ -247,9 +253,8 @@ def _nothing_kept(path, monkeypatch, *batches, adapter_dtype="bf16", **kw):
     with monkeypatch.context() as form:
         form.setenv(kept_tensors.COMPACT, "1")
         compact = _step(_model(path, monkeypatch, adapter_dtype=adapter_dtype, **kw), *batches)
-    assert compact[0].keys() == default[0].keys() and compact[2] == default[2]
-    both = [*((compact[0][n], g) for n, g in default[0].items()), *zip(compact[1], default[1], strict=True)]
-    assert all((a - b).abs().max() <= 1e-6 * b.abs().max() for a, b in both)
+    assert compact[2] == default[2]
+    _close(compact, default)
     return compact
 
 
@@ -415,6 +420,36 @@ def test_the_kernels_compact_form_is_on_for_the_whole_run_unless_you_say_otherwi
     assert set(compact) == {(False, own == "1")}
 
 
+@pytest.mark.parametrize("own", [None, "0", "1"])
+def test_with_fp32_expert_adapters_the_recomputed_layers_keep_the_kernels_ladder(checkpoint, monkeypatch, compact, own):
+    """The kernel puts an fp32 adapter's padded block on a ladder of a few sizes, and its compact form does not: the last bit may differ."""
+    rungs, real = [], kernel._ladder_up
+    monkeypatch.setattr(kernel, "_ladder_up", lambda n: rungs.append(kept_tensors.KEEPING) or real(n))
+    want = _step(_model(checkpoint, monkeypatch, adapter_dtype="fp32"), _batch())
+    plain = len(rungs)
+    assert plain and plain % LAYERS == 0
+    if own is not None:
+        monkeypatch.setenv(kept_tensors.COMPACT, own)
+    model = _model(checkpoint, monkeypatch, adapter_dtype="fp32", gb=_limit(describe_moe(checkpoint), _setup(adapter_dtype="fp32"), 48, 1, 24))
+    compact.clear(), rungs.clear()
+    _close(_step(model, _batch()), want)
+    assert set(compact) == {(True, True), (False, own == "1")} and os.environ.get(kept_tensors.COMPACT) == own and not kept_tensors._ASKED
+    assert rungs == ([] if own == "1" else [False] * (plain * (LAYERS - 1) // LAYERS))
+
+
+def test_the_compact_form_is_taken_back_once(monkeypatch):
+    """A model that is collected late, or taken back twice, does not clear what somebody else has set since."""
+    monkeypatch.delenv(kept_tensors.COMPACT, raising=False)
+    one, two = kept_tensors.compact_from_now(), kept_tensors.compact_from_now()
+    one(), one()
+    assert os.environ[kept_tensors.COMPACT] == "1" and len(kept_tensors._ASKED) == 1
+    two()
+    assert kept_tensors.COMPACT not in os.environ and not kept_tensors._ASKED
+    monkeypatch.setenv(kept_tensors.COMPACT, "1")
+    one(), two()
+    assert os.environ[kept_tensors.COMPACT] == "1"
+
+
 def test_the_compact_form_goes_with_the_last_model_that_has_kept_layers(checkpoint, monkeypatch):
     on = lambda: os.environ.get(kept_tensors.COMPACT)  # noqa: E731
     one, two = (_model(checkpoint, monkeypatch, gb=50.0) for _ in range(2))
@@ -429,6 +464,14 @@ def test_the_compact_form_goes_with_the_last_model_that_has_kept_layers(checkpoi
     gc.collect()
     assert on() is None and not kept_tensors._ASKED
     three = _model(checkpoint, monkeypatch, gb=50.0)
+    still = three._e4b_kept_layers                                            # released with somebody still holding it: that ends it too
+    kl.release_kept_layers(three)
+    assert on() is None and not kept_tensors._ASKED
+    monkeypatch.setenv(kept_tensors.COMPACT, "1")                             # yours now, and a second release leaves it alone
+    still.remove()
+    assert on() == "1"
+    monkeypatch.delenv(kept_tensors.COMPACT)
+    kl.keep_layers_under(three, 50.0, _setup())
     monkeypatch.setenv(kept_tensors.COMPACT, "0")                             # your value, set later
     kl.release_kept_layers(three)
     assert on() == "0" and not kept_tensors._ASKED
