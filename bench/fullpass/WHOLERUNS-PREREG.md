@@ -28,7 +28,7 @@ Each side is the newest public release on the day this plan is registered, insta
 - **Unsloth lists a ready 4-bit copy** (16.7 GB instead of 61.1 GB) and says that such copies have trouble loading for these models. We try it as an extra trial for that side, because it would save it most of its download.
 - **Axolotl's own example for this very model** uses a kernel that its documentation does not yet offer on consumer cards of this generation. That is why it starts from the sister model's.
 
-**One recipe for all, taken from the other two.** Rank 16, alpha 32, learning rate 2e-4, warm-up over 10% of the steps, a cosine schedule, one epoch: Axolotl's example has these values, Unsloth's [guide](https://unsloth.ai/docs/get-started/fine-tuning-llms-guide/lora-hyperparameters-guide) recommends or allows each, and e4b's own trainer has the same schedule. Eight rows an update is Axolotl's product and inside Unsloth's range of 4 to 16. Weight decay is Unsloth's 0.01; Axolotl's example has none. Only the answer is trained. **A trainer that packs makes far fewer updates:** 3,000 examples fill about 84 updates of eight 2,048-token rows, instead of 375. The target below shows whether that is enough.
+**One recipe for all, taken from the other two.** Rank 16, alpha 32, learning rate 2e-4, warm-up over 10% of the steps, a cosine schedule, one epoch: Axolotl's example has these values, Unsloth's [guide](https://unsloth.ai/docs/get-started/fine-tuning-llms-guide/lora-hyperparameters-guide) recommends or allows each, and e4b's own trainer has the same schedule. Eight rows an update is Axolotl's product and inside Unsloth's range of 4 to 16. Weight decay is Unsloth's 0.01; Axolotl's example has none. Only the answer is trained. **A trainer that packs makes far fewer updates:** 3,000 examples fill about 84 updates of eight 2,048-token rows, instead of 375. The target below shows whether that is enough, and point 6 there says what happens if it isn't.
 
 ## Equal effort, written down
 
@@ -46,7 +46,8 @@ It runs once, before the race, and everything it decides is frozen in an amendme
 2. e4b's chosen settings pass the full pass's gradient check, or the documented start is used.
 3. Each side trains once on 3,000 examples and once on 1,000, with its chosen settings.
 4. **The target** is a mean loss per answer token on the development items. "Untrained" always means the common program's 4-bit base, the same for all sides. It lies 90% of the way down from the untrained model to the second-best of the sides' 3,000-example adapters. So neither the best nor, with three sides, the worst decides it. **It is an operational target and nothing more:** 90% is a convention, and no measured spread stands behind it.
-5. **The length** of a side is 1,000 examples if that adapter made 95% of the same way, and 3,000 otherwise. The gap between 90 and 95 is there so that a length isn't chosen on the edge. A side that misses the target with 3,000 examples is not raced, and the page says so once the cause has been read.
+5. **The length** of a side is 1,000 examples if that adapter made 95% of the same way, and 3,000 otherwise. The gap between 90 and 95 is there so that a length isn't chosen on the edge.
+6. **A side that misses the target with 3,000 examples gets one try with packing off,** whichever side it is. Packing makes fewer updates, and no side should drop out over a default. The target stays where it was. If that adapter reaches it, the side is raced with 3,000 examples and packing off, and the page says so beside its default. If not, or if the side did not pack in the first place, it is not raced, and the page says that once the cause has been read.
 
 ## The race
 
