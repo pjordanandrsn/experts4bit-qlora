@@ -45,10 +45,8 @@ int32 device tensor holding one call's integers. With ``R`` routed rows and ``G 
 G)`` forward tile integers (the cost rule's tile is at least 16 rows), ``3 G`` bucket-plan integers and ``3 (R/32 + G)``
 dgrad tile integers. On P140 (``R`` = 32,768 per dispatch at ``moe_group=1``, 192 dispatches a step; 131,072 at 4, 48
 dispatches) that is at most 8,060,928 B and 7,323,648 B a step, plus the allocator's rounding to 512 B per entry; at the
-128-row forward tiles the cost rule picks there, at most 3,932,160 B and 3,194,880 B. From grouped-nf4-gemm 0.54.0 on an
-RTX 5090 gets 64-row tiles at the 32,768 rows and keeps 128 at the 131,072: at most 4,521,984 B for the first. A model's
-first step also holds its guards' dispatches (at ``moe_group=4``, the stock forward's: up to 8,060,928 B more). Freed when
-the step ends.
+128-row forward tiles the cost rule picks there, at most 3,932,160 B and 3,194,880 B. A model's first step also holds
+its guards' dispatches (at ``moe_group=4``, the stock forward's: up to 8,060,928 B more). Freed when the step ends.
 
 **Where it applies.** ``layer_major_step`` only (``engines/layer_major.py``), and the tiles only on the ``fused`` route
 (without the dgrad kernel, ``enable_fast_train(dgrad=False)``, the backward builds no tiles and the ones built ahead go

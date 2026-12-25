@@ -4,9 +4,7 @@ Hugging Face checkpoints each decoder layer whole, so its backward first re-runs
 Keeping the MoE block's activations skips the MoE half of that recompute: on one rented RTX 5090 at Qwen3-30B-A3B's field recipe,
 keeping the last 32 of 48 layers steps at 0.835 [0.823, 0.849] x whole-layer checkpointing (TC1 amendment 21,
 ``e4b.train.moe-keep.qwen3.5090.2026-10-04``), every trainable gradient ``torch.equal`` with only attention checkpointed
-(deterministic mode, on a 4-layer slice). Both sides ran the non-reentrant checkpoint, the default before 0.49.0. The reentrant
-one is the default since, is faster by itself (``e4b.train.ckpt-flavour.field.5090.2026-10-07``) and does not reach a kept
-layer, so the gain against today's default has not been measured. The price is memory: the MoE block's saved activations live from its
+(deterministic mode, on a 4-layer slice). The price is memory: the MoE block's saved activations live from its
 forward to its backward. With grouped-nf4-gemm's ``NF4_QLORA_COMPACT_DELTA=1`` (the padded LoRA delta saves its input, not its padded
 block) that is ~55 MB per layer per 380-token micro-batch at fp32 adapters, against 229 MB without it -- so set that too.
 
