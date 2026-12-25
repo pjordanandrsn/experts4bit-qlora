@@ -8,7 +8,7 @@ Changes merged since the last release are one file each in [`changelog.d/`](chan
 
 **0.61.0** needs grouped-nf4-gemm 0.43.0+.
 
-**Retrain these adapters:** with `QLoRASetup.keep_moe_layers` set (default 0), 0.49.0–0.60.0 did not train the kept
+**Retrain these adapters:** `QLoRASetup.keep_moe_layers > 0` (default 0), 0.49.0–0.60.0 did not train the kept
 layers' attention adapters and gave earlier layers wrong gradients, also training only experts. `E4B_CKPT_OFFLOAD=0` runs were right.
 
 **Fixed silent errors, newer transformers:** from 5.24, cached generation with fused attention could be wrong; from 5.25, the
@@ -33,8 +33,8 @@ fused rotary was skipped.
 **Corrected**
 
 - `moe_group=4` at 1.51x on Mixtral-8x7B withdrawn: void run.
-- 1.95x against Unsloth 2026.9.14 used our loop. Each in its own loop and precision, Unsloth is faster: on 2026-12-24, torch 2.14.1,
-  one RTX 5090 host, e4b (`6923073f`) took 2.84x the GPU and 1.22x the wall time of Unsloth 2026.12.16 (`551bc0af`) (Qwen3-30B-A3B,
+- 1.95x against Unsloth 2026.9.14 used our loop. Each in its own loop and precision, Unsloth is faster (2026-12-24, torch 2.14.1,
+  one RTX 5090 host): e4b (`6923073f`) took 2.84x the GPU kernel time, 1.22x the wall time of Unsloth 2026.12.16 (`551bc0af`) (Qwen3-30B-A3B,
   TC1's field recipe).
 
 **What an older script will notice** (changed defaults in bold)
