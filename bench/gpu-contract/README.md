@@ -20,7 +20,9 @@ Each suite runs with `-rs` and a junit report; the summary lists every skipped t
 | `GC_E4B_SHA` | the experts4bit-qlora commit whose served tests run and which the box installs: 40 lowercase hex |
 | `GC_CARD` | the declared class: `MAJOR.MINOR/SMS` (exact count) or `MAJOR.MINOR/>=SMS` (a floor), e.g. `8.9/128` for the RTX 4090 |
 | `GC_REQUIRE` | optional: test ids (`<classname>::<name>`) that must PASS; see below |
-| `GC_E4B_TESTS` | optional: the experts4bit-qlora test files to run INSTEAD of the served-route premise, space-separated `tests/test_<name>.py` paths, each refused (78) unless it has exactly that form; for a PR's own GPU smoke |
+| `GC_E4B_TESTS` | optional: the experts4bit-qlora test files to run INSTEAD of the served-route premise, space-separated `tests/test_<name>.py` paths, each refused (78) unless it has exactly that form; for a PR's own GPU smoke. `@card` alone: every test file of that checkout that can use a card ("A release's check") |
+| `GC_GNF4_TESTS` | optional: the kernel test files to run instead of the two above, space-separated `test_<name>.py` names in `kernel/` |
+| `GC_BASE_SHA`, `GC_BASE_GNF4_SHA` | optional, refused unless both are given: an experts4bit-qlora commit and the grouped-nf4-gemm commit it was released with, on which failed e4b tests are run again: 40 lowercase hex each |
 | `GC_NEED_E4B_S` | optional: the e4b suite's time need in whole seconds, 1-1800 without a leading zero (default 600), passed through to the box; a suite's alarm is capped at 1,800 s whatever the need |
 | `E4B_RENT_RUN_ID` | `gc-<slug>-<n>`; a dry run's is `gc-dry-<slug>-<n>` with `GC_DRY=1` and `GC_BOX_EXEC` |
 
@@ -32,15 +34,17 @@ and travels back with the receipts.
 Refusals: CUDA unusable 18, torch will not import 10, torch not the image's `2.8.0+cu128` 28, card outside the declared
 class 15 (compute capability and SM count as torch reports them, never the card's name), disk 13. Then:
 
-1. Install experts4bit-qlora at `GC_E4B_SHA` (transformers 5.17.0, bitsandbytes 0.50.2), then grouped-nf4-gemm at
+1. Install experts4bit-qlora at `GC_E4B_SHA` (transformers 5.18.0, bitsandbytes 0.50.2), then grouped-nf4-gemm at
    `GC_GNF4_SHA` over it.
 2. Fetch each commit at depth 1 into a fresh checkout. Each checkout is refused (9) unless its HEAD is the pin and its tree
    is clean.
 3. Run a tripwire. It checks that the installed packages' recorded commits are the pins, that torch is the pin, and that the
-   installed `nf4_grouped.py` is byte-identical to the checkout's.
+   installed `nf4_grouped.py` is byte-identical to the checkout's. `versions.txt` also says whether the native CPU kernels
+   were built, since the hybrid tests skip without them.
 4. Run both suites. A failure or an error in either one exits 30.
 
-`GC CONTRACT PASSED` with exit 0 needs both suites to pass with no failure or error.
+`GC CONTRACT PASSED` with exit 0 needs both suites to pass with no failure or error. With `GC_BASE_SHA` a failure that the
+base commit has too does not count, and the line then says so.
 
 ## Launch
 
@@ -61,3 +65,23 @@ for any rental.
 - Each suite starts only when its need (`GC_NEED_GNF4_S` 900 s on the box, `GC_NEED_E4B_S` 600 s unless set on the controller) plus a 300 s receipt margin fits
   before `GC_DEADLINE_EPOCH`. Its alarm never runs past that margin, so a tight guard still leaves time to fetch the receipts.
   A suite skipped for time fails the contract and is listed (`SKIPPED <suite> host-limited deadline`).
+
+## A release's check
+
+CI has no card, so before a release the tests that need one run here, at the commit to be released:
+
+    GC_GNF4_SHA=<40 hex> GC_E4B_SHA=<40 hex> GC_CARD="12.0/>=160" \
+    GC_BASE_SHA=<the last release's commit> GC_BASE_GNF4_SHA=<the kernel commit it was released with> \
+    GC_E4B_TESTS=@card GC_GNF4_TESTS="test_prefill_tile_rule.py" GC_REQUIRE="<ids>" bash bench/gpu-contract/gc_drive.sh
+
+- **Which files.** `gc_box.py --card-tests` reads every `tests/test_*.py` of the checkout and takes those that ask for a card
+  (`is_available()`, `hybrid_available()`) or import from one that does. `e4b_groups.txt` keeps the list. A file with a required
+  test runs in a process of its own, the others thirty to a process, so a crash loses at most those thirty.
+- **A failure.** Each failed test runs once more without the other files, then its file runs on the base
+  pair: `GC_BASE_SHA`'s own package, with `GC_BASE_GNF4_SHA` installed over the kernel under test, so that a fault of the new
+  kernel is not taken for an old one. The summary has the versions of that run. `GC_BASE` names every one with both outcomes. One that fails at the base too is not new and does not
+  fail the check. One that is new, was skipped or passed there does, also when it passed the second time.
+- **What the base does not tell.** It runs with the same torch, transformers and bitsandbytes, so a failure that comes from one
+  of those is named as an old one. Read every named failure.
+- **Required tests** must pass, whatever the base does.
+- What a test recorded with `record_property` (a peak, for example) is under `notes` in its suite's `GC_SUITE` line.

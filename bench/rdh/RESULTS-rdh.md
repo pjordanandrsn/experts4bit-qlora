@@ -114,7 +114,7 @@ claim row, no default change.
 - **The levers' cost in loss.** RDH times the levers; it does not test their numerics. `moe_group=4`'s held-out cost is
   lane XN3's to state ([`bench/xn3/RESULTS-xn3.md`](../xn3/RESULTS-xn3.md): at 12 draws an arm, `g = 2` raises the
   held-out loss by 0.0142, SHIFT_UNSIZED, and `g = 4` by 0.0109, UNRESOLVED). Route-plan reuse keeps every loss and
-  gradient byte-identical under the deterministic mode (lanes RPR and RPF). RDH's held-out losses above are REPORTING,
+  gradient byte-identical under the deterministic mode (lane RPR). RDH's held-out losses above are REPORTING,
   one trajectory per segment.
 - **A cause among the changes** between the releases.
 

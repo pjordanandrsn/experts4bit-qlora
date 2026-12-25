@@ -11,6 +11,20 @@ that verdict, and `bench/tpeak/tpeak_reduce.py` at `main`, run on a copy of the 
 `tpeak_verdict.json` byte for byte (sha256 `d4db512f5f7e69e651cad58a7c17d7f3901017177f8d7fee656ebfc57780dfc0`), and prints the
 line `logs/reduce.log` holds.
 
+**A recorded exception to AGENTS.md section 10 (2026-12-24, #2340).** Section 10, as it stood when this lane merged,
+reaches this run: when a lane's change "merges with different package code than the box installed, the run is void and is
+re-run". The box installed package tree `f71b312b`; #2219 merged the lane's registration and kit as `54b9c1d4`, on tree
+`95f594cf`. This note compares those two trees. The results merged later, in #2221, after one more package change (#2218);
+section 10 is about the merge of the lane's own change, so a later results merge is outside it.
+- **What changed between them:** `engines/hybrid_train.py` only (#2207). It splits a CPU-memory call of more than 512
+  groups into several.
+- **Why that code is not in what was measured:** the package imports that module in one place, train.py's `TRAIN_ARENA`
+  branch. `tpeak_census.py` removes every `TRAIN_` variable before an arm starts, and no arm's receipt has `TRAIN_ARENA`
+  set. Importing the package modules the kit names, from the installed tree, does not load it. This was checked by reading
+  the code and by an import trace on CPU, not by a re-run.
+- **The maintainer keeps this box's three claim rows** as a recorded exception under #2340. It is not a
+  precedent: a lane whose changed code is called gets no such exception.
+
 **The run.**
 - One rented RTX 5090 (32,607 MiB, driver 610.57.04, PCIe gen 5 x16) on an AMD EPYC 9755 host with 48 logical CPUs visible
   and 113,302,932 kB of memory (`forensics.txt`, the arm logs).

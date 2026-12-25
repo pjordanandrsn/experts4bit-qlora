@@ -99,8 +99,8 @@ def test_the_box_runs_both_suites_with_every_skip_listed():
     text = (GC / "gc_run.sh").read_text()
     assert 'GNF4_TESTS="test_nf4_gemv_bw.py test_dispatch_counts.py"' in text
     assert 'E4B_TESTS="tests/test_decode_graph_buckets.py tests/test_kv_step_select.py tests/test_gemv_bw_served_gpu.py"' in text
-    runs = re.findall(r"python -m pytest \$(GNF4|E4B)_TESTS -q -rs -p no:cacheprovider --junitxml=\$W/logs/(\w+)\.xml", text)
-    assert sorted(runs) == [("E4B", "e4b"), ("GNF4", "gnf4")], runs
+    runs = re.findall(r"python -m pytest \$(GNF4|E4B)_TESTS -q -rs -p no:cacheprovider --junitxml=\$W/logs/(\$?\w+)\.xml", text)
+    assert sorted(runs) == [("E4B", "$s"), ("GNF4", "gnf4")], runs
     assert text.count("grep -E '^SKIPPED'") == 2, "each suite's -rs skip lines go into the summary"
 
 
@@ -108,7 +108,7 @@ def test_the_box_refuses_an_unpinned_or_dirty_checkout():
     text = (GC / "gc_run.sh").read_text()
     assert '[ ${#val} -eq 40 ] || { say "refusing: $v is not 40 characters (an unpinned ref)"; finish 78; }' in text
     assert '[ "$(git -C "$dir" rev-parse HEAD)" = "$sha" ] && [ -z "$(git -C "$dir" status --porcelain)" ]; }' in text
-    assert "assert inst == src" in text, "the installed nf4_grouped.py must be the checkout's"
+    assert 'inst = kernel_is(os.environ["WANT_GNF4"], os.environ["GNF4_SRC"])' in text, "the installed nf4_grouped.py must be the checkout's"
 
 
 def test_a_run_dir_that_already_holds_receipts_is_refused_not_deleted(tool, tmp_path):
@@ -156,8 +156,9 @@ def test_each_suite_is_gated_on_the_time_left_and_the_required_tests_are_read():
     text = (GC / "gc_run.sh").read_text()
     assert 'if can_run "${GC_NEED_GNF4_S:-900}" "gnf4 kernel tests"; then' in text
     assert 'if can_run "${GC_NEED_E4B_S:-600}" "e4b served tests"; then' in text
-    assert text.count('perl -e "alarm $(alarm); exec @ARGV"') == 2, "each suite's alarm stops at the receipt margin"
-    assert 'python $W/gc_box.py --require "$GC_REQUIRE" --junits logs/gnf4.xml logs/e4b.xml' in text
+    runs = [ln for ln in text.splitlines() if "python -m pytest" in ln]
+    assert len(runs) == 4 and all('perl -e "alarm $(alarm); exec @ARGV"' in ln for ln in runs), "every alarm stops at the receipt margin"
+    assert 'python $W/gc_box.py --require "$GC_REQUIRE" --junits logs/gnf4.xml $(printf' in text
 
 
 def test_the_driver_refuses_without_the_shared_tail(tool, tmp_path):

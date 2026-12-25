@@ -166,15 +166,18 @@ class _FrozenGroupedProj(torch.autograd.Function):
         return (grad_x,) + (None,) * 8
 
 
-def _lora_delta_padded(x_pad, lora_A, lora_B, eids, scaling):
-    """``scaling * B_e(A_e x)`` for every group at once. Adapters may sit in a higher
-    precision than the activations (fp32 adapters over bf16 compute is the shipped
-    configuration), so compute in the adapter dtype and cast the delta back."""
+def _lora_product_padded(x_pad, lora_A, lora_B, eids):
+    """``B_e(A_e x)`` for every group at once, unscaled and in the adapter dtype. Adapters may sit in a higher precision
+    than the activations (fp32 adapters over bf16 compute is the shipped configuration), so the caller casts back."""
     A = lora_A if eids is None else lora_A[eids]      # [G, r, in]
     B = lora_B if eids is None else lora_B[eids]      # [G, out, r]
-    d = torch.bmm(torch.bmm(x_pad.to(A.dtype), A.transpose(1, 2)), B.transpose(1, 2))
+    return torch.bmm(torch.bmm(x_pad.to(A.dtype), A.transpose(1, 2)), B.transpose(1, 2))
+
+
+def _lora_delta_padded(x_pad, lora_A, lora_B, eids, scaling):
+    """``scaling * B_e(A_e x)`` for every group at once, in ``x_pad``'s dtype, for a caller that wants the padded block."""
     from ..lora import _scaled                         # lazy, as this module's other lora imports (no cycle at import time)
-    return _scaled(d, scaling).to(x_pad.dtype)
+    return _scaled(_lora_product_padded(x_pad, lora_A, lora_B, eids), scaling).to(x_pad.dtype)
 
 
 #: The per-call fallback reasons this path records, in the order they are tested.

@@ -2,7 +2,8 @@
 
 Pre-registration: [`../../tc1/TC2-PREREG.md`](../../tc1/TC2-PREREG.md) (with its amendment 1). The TC1 harness (`bench/tc1/`) at e4b
 `09b0f6a` (0.38.1) for box A, grouped-nf4-gemm `846b512`; the same matched-work rules as TC1 (one per-slot init, fp32 adapters, the same
-tokens per family, validity predicates, verdicts, two draws for a quoted position, within-box ratios only). Receipts under `receipts/<run id>/`
+tokens per family, validity predicates, verdicts, two draws for a quoted position, within-box ratios only). Every framework ran in that harness, a training loop
+of ours, not under its own trainer. Receipts under `receipts/<run id>/`
 (private store `receipts/experts4bit-qlora/2026-10-02/<run id>/tc1/`).
 
 | box | token | host (rented ) | families | cost |

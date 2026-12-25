@@ -169,6 +169,18 @@ same package tree and kit. This pull request brings Amendment 9 to `main`, byte-
   Each process had 30.2 GiB of the card's 31.36 GiB in use. So no draw recorded eight losses, and the reducer reads P5
   VOID: `M4: not two draws per arm of 8 losses each`. For scale, M4's training-phase peak on the H100 NVL was 29.88 GiB
   allocated in arm R and 29.62 GiB in arm T (`htg4k-h100nvl-2`).
+- **Correction, 2026-12-23 (#2329): M4 ran Hugging Face's stock loss. By arithmetic and elimination, not measured, arm
+  T's out-of-memory error is that loss's, so the harness's and not the default training path's.** `htg_measure.py`
+  calls `enable_hybrid_train` and never installs the chunked loss (`engines/chunked_lm_loss.py`), which the
+  command-line trainer and `enable_fast_train` install by default wherever the fp32 logits would reach 1 GiB.
+  - Arm T's 2.32 GiB is the stock loss's fp32 logits block: 4,096 tokens x 151,936 vocabulary entries x 4 B =
+    2,489,319,424 B. No padded adapter block can be that large here. The adapters are bf16, so the largest possible is
+    128 experts x 4,096 rows x 2,048 x 2 B = 2.00 GiB.
+  - `htg_measure.py`'s `_train_loop` keeps `out` alive through `out.loss.backward()`, and with it the stock loss's bf16
+    logits, 1.16 GiB. They were there when arm R asked for 1.86 GiB with 1.18 GiB free, so arm R's failure may be the
+    harness's too.
+  - "Do not fit in 32 GB in either arm", at the end of this document, therefore holds for the stock loss only. This
+    fixture has not been run with the chunked loss. No verdict here changes.
 - **The scale** reached the share at 0.01 (0.32 on layer 0, 0.25 on layer 47). **Placement B's rows**: layer 0 15,139
   hot, 5,799 cold, 11,830 DRAM; layer 47 15,108, 7,670, 9,990. **Binding: clean** for the six processes with a receipt.
 - The box exited 11 after its reducer ran, and the launcher labels the run HARNESS_ERROR (see the table above).

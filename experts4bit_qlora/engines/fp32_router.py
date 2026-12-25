@@ -19,14 +19,14 @@ forward exactly.
 This is lane FRL's bench switch (``bench/frl/frl_router.py``, #2224) made a package option (#2296): the same computation,
 call for call, without the bench switch's per-call evidence. Why it exists: with ``layer_major_step(..., moe_group=g)``
 (g > 1) grouping changes the bf16 router's near-tie decisions; on OLMoE-1B-7B the fp32 router removed every route flip
-grouping caused at step 0 (lane XFF) and grouped training passed the held-out check (lane XOF), where the bf16 router failed
-it (lane XMF). It is not free everywhere: on Qwen3-30B-A3B the fp32 router's own held-out loss at ``moe_group=1`` was
+grouping caused at step 0 (lane XFF), and under this option grouped training passed the held-out check (lane FRP, below).
+It is not free everywhere: on Qwen3-30B-A3B the fp32 router's own held-out loss at ``moe_group=1`` was
 +0.0119 above the bf16 router's (lane XNF), and on Mixtral-8x7B it removed few of grouping's flips (lane XFF). No default
 uses it.
 
 **On OLMoE, ``moe_group > 1`` wants this option** (lane FRP, ``bench/frp/RESULTS-frp.md``): with it on, ``moe_group=4``
-passed XMF's held-out check against ``moe_group=1`` (20 draws an arm, gap +0.00127 against the 0.02 bar), and its step-0
-losses equal the bench switch's byte for byte, so lane XOF's reading carries to it. Its step-time cost was not read (FRP's
+passed the held-out check against ``moe_group=1`` (20 draws an arm, gap +0.00127 against the 0.02 bar), and its step-0
+losses equal the bench switch's byte for byte, so lane XFF's OLMoE reading carries to it. Its step-time cost was not read (FRP's
 speed question was UNTESTED: an arm kind drifted between the run's halves).
 
 **Frozen routers only.** The copy is taken once, at enable. The option refuses a router whose weight requires a gradient

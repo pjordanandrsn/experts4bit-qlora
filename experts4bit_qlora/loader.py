@@ -1276,6 +1276,7 @@ def load_moe_4bit_streaming(
 
     Set ``expert_adapters=False`` when training only attention or routers on ordinary
     NF4 stacks. This omits both low-rank matrices at construction and preserves dX.
+    Alternatively pass a collection of decoder indices to allocate deltas only there.
     Use the default for loading any trained expert delta, including a frozen one.
 
     Peak memory stays low: the model is built on ``meta`` (no allocation), then each tensor is read
@@ -1333,9 +1334,12 @@ def load_moe_4bit_streaming(
     # below must only ever see canonical names (an unnormalized alias would silently pick the
     # wrong class).
     quant_type = normalize_quant_type(quant_type)
-    if type(expert_adapters) is not bool:
-        raise TypeError("expert_adapters must be a boolean")
-    if not expert_adapters and (arena is not None or quantize_layers is not None or quant_type != "nf4"):
+    selected = None
+    if expert_adapters is not True:
+        selected = frozenset() if expert_adapters is False else frozenset(expert_adapters)
+        if any(type(i) is not int or i < 0 for i in selected):
+            raise ValueError("expert_adapters requires nonnegative decoder indices")
+    if selected is not None and (arena is not None or quantize_layers is not None or quant_type != "nf4"):
         raise ValueError("adapter-free training needs a uniform streaming NF4 load")
     from .util import host_cpu_report
     _cpu = host_cpu_report()
@@ -1561,9 +1565,23 @@ def load_moe_4bit_streaming(
         return tensor
 
     n_layers = lm_config.num_hidden_layers
+    if selected and max(selected) >= n_layers:
+        raise ValueError("expert adapter layer outside decoder")
+    attached = set()
     n_exp = getattr(lm_config, "num_local_experts", None) or getattr(lm_config, "num_experts", None)
     log(f"  fusing + quantizing experts (up to {n_layers}x{n_exp}) to "
         f"{'a per-layer store map' if isinstance(quantize_layers, Mapping) else quant_type} (streaming)...")
+    # Before any weight is read: the stored experts per layer must be the model's (#2325).
+    from .expert_count import refuse_checkpoint_count
+
+    def shape_of(name):
+        try:
+            return handles[weight_map[name]].get_slice(orig_key[name]).get_shape()
+        except Exception as exc:
+            _explain_shard_failure(exc, name, weight_map[name], snap, weight_map, device, trace)
+            raise
+
+    refuse_checkpoint_count(model, expert_rel, n_layers, weight_map, shape_of, ckpt_experts, arena=arena, arena_index=arena_index)
     expert_keys = set()
     narrowed = []                  # tensors `_fit` had to narrow, reported after the walk
     meta_expert_prefixes = []      # arena mode: modules whose buffers stay on meta
@@ -1877,7 +1895,7 @@ def load_moe_4bit_streaming(
                     limit=float(getattr(lm_config, "swiglu_limit", DEFAULT_SWIGLU_LIMIT)),
                     quant_type=quant_type, compute_dtype=dtype,
                 )
-                experts = ExpertsLoRA(base, r=r, alpha=alpha, dtype=dtype, _adapter_free=not expert_adapters).to(device)
+                experts = ExpertsLoRA(base, r=r, alpha=alpha, dtype=dtype, _adapter_free=selected is not None and i not in selected).to(device)
             else:
                 # Instantiate the most-specific class for the scheme: 4-bit loads stay `Experts4bit`
                 # instances, so downstream `isinstance(x, Experts4bit)` checks keep working exactly as
@@ -1887,7 +1905,9 @@ def load_moe_4bit_streaming(
                     gate_up, down, has_gate=has_gate, activation=activation, quant_type=layer_quant_type,
                     compute_dtype=dtype, blocksize=layer_blocksize,
                 )
-                experts = ExpertsLoRA(base, r=r, alpha=alpha, dtype=dtype, _adapter_free=not expert_adapters).to(device)
+                experts = ExpertsLoRA(base, r=r, alpha=alpha, dtype=dtype, _adapter_free=selected is not None and i not in selected).to(device)
+            if selected is not None and experts.r:
+                attached.add(i)
             if offload:
                 # Move this layer's packed experts to (pinned) CPU now, before the next layer is built,
                 # so the GPU never holds more than one layer's experts at a time during load.
@@ -2039,8 +2059,10 @@ def load_moe_4bit_streaming(
             f"{deferred} unmaterialized buffer(s) — call "
             f"nvme_experts.{_enabler}() before running this model")
     trace.sync("tie output head + final checks")
-    if not expert_adapters and any(isinstance(m, ExpertsLoRA) and m.r for m in model.modules()):
-        raise ValueError("this model cannot omit its expert adapters")
+    if selected is not None:
+        actual = sum(isinstance(m, ExpertsLoRA) and bool(m.r) for m in model.modules())
+        if attached != selected or actual != len(selected):
+            raise ValueError("expert adapter request did not match the actual MoE layers")
     _release_cached_pinned_blocks(device)
     return model, config
 

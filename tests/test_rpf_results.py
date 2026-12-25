@@ -3,7 +3,7 @@
 committed receipts with the committed reducer, byte for byte; the receipt directories account for every file; the
 licence quotes are the registration's text; the kit, and the boxes' staged copies of it, are registration/rpf's bytes at
 d46bf20c; its literal pins are read at that frozen commit (Amendment 1, rule 6); and nothing reaches the claim register,
-STATUS or the README (RESULTS-rpf.md, "What it licenses", says why the rows the registration allows are withheld).
+STATUS or the README (RESULTS-rpf.md says at its top that the runs are void for citation, #2340).
 
 The reducer's only ``sum()`` calls are P7's two, each over two held-out losses. Python 3.12's compensated ``sum()`` rounds
 two terms as 3.11's left-to-right one does, so the bytes are required both ways on any Python.
@@ -300,6 +300,16 @@ def test_the_other_quotes_are_the_registrations_text():
                   "with no verdict.",
                   "RPR records a reading outside its band as outside it, not attributed."):
         assert f'"{quote}"' in text and quote in source, quote
+
+
+def test_results_says_the_runs_are_void_and_names_both_trees():
+    """AGENTS.md section 10 reaches all three boxes (#2340)."""
+    text = _results()
+    assert text.startswith("# RPF, void for citation: ")
+    note = _flat(text.split("**All three boxes' readings are void for citation", 1)[1].split("**The question.**", 1)[0])
+    trees = {json.loads((RPF / "receipts" / run / "registration.json").read_text())["package_tree"][:8] for run in RUNS}
+    assert trees == {"47e45d01"} and "`47e45d01`" in note and "`5a782e95`" in note
+    assert "RPF" not in (REPO / "README.md").read_text()
 
 
 def test_no_claim_row_status_clause_or_readme_sentence():

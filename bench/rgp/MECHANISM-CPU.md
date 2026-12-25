@@ -61,7 +61,7 @@ The first row is the point: with no shape dependence anywhere, B and C still lea
 Settled on a card, all at the first step, where the adapters are zero and so silent: grouping flips routes under the bf16 router
 on Qwen3-30B-A3B, OLMoE-1B-7B and Mixtral-8x7B; the fp32 router removes all of them on OLMoE, almost none on Mixtral
 ([XFF](../xff/RESULTS-xff.md)) and most on Qwen3-30B-A3B ([XFR](../xfr/RESULTS-xfr.md)). `moe_group`'s speed and held-out loss
-are read in [XMB](../xmb/RESULTS-xmb.md), [XMF](../xmf/RESULTS-xmf.md), [XN3](../xn3/RESULTS-xn3.md) and [XNF](../xnf/RESULTS-xnf.md). None of that is
+are read in [XMB](../xmb/RESULTS-xmb.md), [XMF](../xmf/RESULTS-xmf.md) (since void for citation), [XN3](../xn3/RESULTS-xn3.md) and [XNF](../xnf/RESULTS-xnf.md). None of that is
 repeated here. Those lanes license no attribution to a channel.
 
 Open when this was written, and since read on one card by lane RGP ([`RESULTS-rgp.md`](RESULTS-rgp.md)): whether `route_group` is byte-identical there (its tests bind the operations, not a GPU's
