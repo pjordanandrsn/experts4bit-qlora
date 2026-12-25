@@ -15784,6 +15784,28 @@
         "the private receipt store, run ofp-5090-1 (the launcher's receipt and its teardown proof)"
       ],
       "notes": "Pre-registered in OFP-PREREG.md (work item #2327) before the box started. One draw a cell, one card, one model. The estimate is package tree 95f35d24's; #2363 later lowered it by 201,326,592 B at 4,096 tokens with grouped-nf4-gemm 0.52.0, which leaves the same five cells short. The same pull request as this row adds the layer_major_microbatches and moe_group arguments. Against the eight cells the new price is 372,686,908 to 2,761,570,816 B above the peak; its bounds were revised after the read, and the one that decides both 1,024-token cells was added after it, so that comparison is not a registered verdict. The lane's other question, step time over 480 steps, is UNTESTED."
+    },
+    {
+      "id": "e4b.train.keep-by-length.release.qwen3.5090.2026-12-25",
+      "package": "experts4bit-qlora",
+      "area": "train",
+      "model": "Qwen/Qwen3-30B-A3B @ ad44e777bcd1",
+      "claim": "Lane KBS (#2391), the package code of 0.61.0 with that of grouped-nf4-gemm 0.54.0 on two RTX 5090s: a step of the field recipe on Qwen3-30B-A3B takes 1761.0 and 1822.5 ms with keep_layers_under_gb=24.0 against 2247.1 and 2218.5 ms at the defaults on a host with a slower processor, and 1153.3 and 1141.9 ms against 1419.6 and 1420.3 ms on one with a faster processor (medians of steps 11 to 60, two draws an arm). The requirement, under 1,925 ms in every draw with kept layers, was met on two machines, one of the named class and one with a faster processor. By the original plan alone it is not established, since that asked for two machines of the class. PyTorch allocated 23.79 GB at most and reserved about 25.3 GB; the whole card is estimated at 25.97 GB, so this is not for a 24 GB card. On the one step that was checked, all 576 adapters had the same gradient bytes, on both hosts.",
+      "value": 1822.5,
+      "unit": "ms a step, the slowest of four draws with keep_layers_under_gb=24.0 (median of steps 11 to 60); the others 1761.0, 1153.3 and 1141.9; the defaults 2247.1, 2218.5, 1419.6 and 1420.3",
+      "hardware": "two RTX 5090s (32 GB) on two rented hosts: one processor core at 18.30 Mops at the start and 18.22 at the door, inside the registered class of 15.0 to 19.0, and one at 30.53 and 32.66, above it",
+      "conditions": "KBS-PREREG.md (#2391) with two amendments; the second, which allows a faster processor on the second host, was registered after the first box had ended and before the second was rented; experts4bit-qlora @ 1d54d015 + grouped-nf4-gemm @ 00b10cb0, whose package folders equal those of 0.61.0 and 0.54.0; torch 2.14.1+cu130 with Triton 3.7.1, installed separately, outside the range that torch declares; NF4 experts and attention, r 16, bf16 expert adapters, four micro-batches of two rows a step, 60 steps, one text, seed 3407, 8-bit AdamW from build_optimizer in both arms; order D F F D on each host; verdict by bench/kbs/kbs_beside.py",
+      "measured_on": "2026-12-25",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/kbs/RESULTS-kbs.md",
+        "bench/kbs/KBS-PREREG.md",
+        "bench/kbs/KBS-PREREG-AMENDMENT-1.md",
+        "bench/kbs/KBS-PREREG-AMENDMENT-2.md",
+        "bench/kbs/kbs_beside.py"
+      ],
+      "notes": "No part's own share was read. Three hosts do not show that the processor is the cause of the difference between them. Not tested: another limit, another model, longer rows, fp32 expert adapters, a newer Triton, a 24 GB card, other trainers."
     }
   ]
 }

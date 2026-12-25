@@ -164,6 +164,20 @@ fused rotary was skipped.
   seeds the cut averaged 0.6 points above the whole model, within the 4.5-point margin. The test did not establish superiority. One recipe, measured
   before 0.61.0.
 
+**What `keep_layers_under_gb` gives, measured.** A training step of Qwen3-30B-A3B in NF4 (r 16, four micro-batches of two rows) on RTX 5090s with 32 GB:
+
+| Machine | `keep_layers_under_gb=24.0` | defaults |
+|---|---|---|
+| slower processor (one core: 18.3 million loop steps a second) | 1,761 and 1,822 ms | 2,247 and 2,219 ms |
+| faster processor (30.5 to 32.7) | 1,153 and 1,142 ms | 1,420 and 1,420 ms |
+
+Medians of steps 11 to 60, two draws each, with this release's package code, torch 2.14.1 and Triton 3.7.1, which was installed separately. The requirement
+was under 1,925 ms in every draw with kept layers, and it was met on both machines. The first plan asked for two machines with the slower class of processor; by that
+plan alone it is not established. Allowing a faster one was registered after the first machine had finished and before the second was rented. On the one step
+that was checked, all 576 adapters had the same gradients, byte for byte. **Not for a 24 GB card:** PyTorch allocated 23.8 GB and reserved 25.3 GB, and the
+whole card is estimated at 26.0 GB
+([results](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/kbs/RESULTS-kbs.md), `e4b.train.keep-by-length.release.qwen3.5090.2026-12-25`).
+
 **Serve**
 
 - **Experts partly in host memory:** `enable_dram_staging(model, "serial")` gave the first token 2.0x sooner, `"early"` another 1.22x.
@@ -192,7 +206,7 @@ fused rotary was skipped.
 | merges with `merged_arena.write` | silent | raises a `RuntimeWarning` when under half of the training is left; the arena is written as before |
 | **trains offloaded experts on the fused path** (`FAST_TRAIN=1`, `enable_fast_train(dgrad=True)`), not layer-major | copied a layer's experts whole | copies only the routed ones from pinned memory, and the log says which; `E4B_TRAIN_EXACT_ROWS=0` copies whole layers |
 | **trains with `layer_major_step` on a small card** | kept each micro-batch's logits whole up to 1 GiB, all of them until the backward | takes the whole update's loss in chunks where the logits together pass a fifth of the card (2.4 GiB on 12 GB), so the last digits can differ between cards of different size; `E4B_CHUNKED_LM_LOSS=0` never chunks, `1` always. On 12 GB, set `1` for rows of up to 1,024 tokens (below) |
-| sets `E4B_DOWN_SKIP=1` | with grouped-nf4-gemm 0.53.0 or later: the full recompute, right results, no memory saved | skips there too; not yet run on a card |
+| sets `E4B_DOWN_SKIP=1` | with grouped-nf4-gemm 0.53.0 or later: the full recompute, right results, no memory saved | skips there too; checked on a card for one module |
 | calls `fuse_qkv` or `fuse_t1_glue_r2`, then `generate()` with a cache; or reads the samples that `experts4bit_qlora.train` prints before and after training Qwen3-MoE with `TRAIN_ATTN_4BIT=1` and `FAST_TRAIN=1` (`LAYER_MAJOR=1` sets it unless you set `0`) | with transformers 5.24 or later: the text could be wrong, no warning; training, losses and the saved adapter were right | right text; a cache under a name it does not know is refused |
 | uses `Fp8KVCache` or `TieredPagedKV` | stopped with an error with newer transformers (seen on 5.27.1) | works again; continuous batching with either raises |
 | uses `NF4KVCache` | the same error | works with `quantize_keys=False, quantize_values=False`; its NF4 packing needs a module that neither package ships |
