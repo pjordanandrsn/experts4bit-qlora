@@ -37,7 +37,7 @@ fused rotary was skipped.
 Medians of steps 11 to 60, two draws each, with this release's package code, torch 2.14.1 and Triton 3.7.1, which was installed separately. The requirement
 was under 1,925 ms in every draw with kept layers, and it was met on both machines. The first plan asked for two machines with the slower class of processor; by that
 plan alone it is not established. Allowing a faster one was registered after the first machine had finished and before the second was rented. On the one step
-that was checked, all 576 adapters had the same gradients, byte for byte. **Not for a 24 GB card:** PyTorch allocated 23.8 GB and reserved 25.3 GB, and the
+that was checked, all 576 gradient tensors were the same, byte for byte. **Not for a 24 GB card:** PyTorch allocated 23.8 GB and reserved 25.3 GB, and the
 whole card is estimated at 26.0 GB
 ([results](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/kbs/RESULTS-kbs.md), `e4b.train.keep-by-length.release.qwen3.5090.2026-12-25`).
 

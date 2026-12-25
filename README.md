@@ -157,7 +157,7 @@ fused rotary was skipped.
   (OLMoE-1B-7B, 24 steps, one seed). Not with `TRAIN_ARENA`.
 - **Keep layers by length** (Qwen3-MoE, off by default): `QLoRASetup(keep_layers_under_gb=N)` keeps as many whole layers as each micro-batch
   leaves room for. N counts what PyTorch allocates, so stay well below the card's size. With bf16 expert adapters it also turns on
-  `NF4_QLORA_COMPACT_DELTA=1` for the whole process; set it to `0` first and only the kept layers use it. No speed is claimed for this release.
+  `NF4_QLORA_COMPACT_DELTA=1` for the whole process; set it to `0` first and only the kept layers use it. What it saves is in the table below.
 - **8-bit AdamW:** `build_optimizer(prepared, "adamw_8bit", lr=...)` waits for the card once a step, not after every tensor. bitsandbytes' own class
   is unchanged.
 - **Half the experts:** a [published cut](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/docs/HALF-SIZE-MOE.md) of Qwen3.6-35B-A3B trains in 17.3 GB, not 27.3. On SQL over five
@@ -174,7 +174,7 @@ fused rotary was skipped.
 Medians of steps 11 to 60, two draws each, with this release's package code, torch 2.14.1 and Triton 3.7.1, which was installed separately. The requirement
 was under 1,925 ms in every draw with kept layers, and it was met on both machines. The first plan asked for two machines with the slower class of processor; by that
 plan alone it is not established. Allowing a faster one was registered after the first machine had finished and before the second was rented. On the one step
-that was checked, all 576 adapters had the same gradients, byte for byte. **Not for a 24 GB card:** PyTorch allocated 23.8 GB and reserved 25.3 GB, and the
+that was checked, all 576 gradient tensors were the same, byte for byte. **Not for a 24 GB card:** PyTorch allocated 23.8 GB and reserved 25.3 GB, and the
 whole card is estimated at 26.0 GB
 ([results](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/kbs/RESULTS-kbs.md), `e4b.train.keep-by-length.release.qwen3.5090.2026-12-25`).
 
