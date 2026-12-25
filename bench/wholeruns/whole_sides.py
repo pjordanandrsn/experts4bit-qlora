@@ -1,0 +1,146 @@
+# Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
+"""What each side of the whole runs is started with, and which setting is tried next (bench/fullpass/WHOLERUNS-PREREG.md).
+
+``START`` is a side's own documented example for this model. ``CHANGES`` are the settings tried after it, in this order. Every value that is
+not in one of its pages is named in ``OURS``. Standard library only: this runs before anything is installed."""
+
+import json
+import math
+
+MODEL = {"e4b": "Qwen/Qwen3-30B-A3B", "unsloth": "Qwen/Qwen3-30B-A3B", "axolotl": "nvidia/Qwen3-30B-A3B-NVFP4"}
+SIDES = tuple(MODEL)
+EXAMPLES, SHORT, TRIAL = 3000, 1000, 480
+TIE = 0.02                                                 # below this, or below the gap between the two runs of the start, a change is not faster
+GBIT = 125e6                                               # bytes a second at 1 Gbit/s
+RECIPE = {"r": 16, "alpha": 32, "lr": 2e-4, "weight_decay": 0.01, "warmup": 0.1, "schedule": "cosine", "epochs": 1, "seq": 2048}
+
+START = {"e4b": {"micro_tokens": 2048, "accum": 4, "keep_layers_under_gb": None},
+         "unsloth": {"micro": 2, "accum": 8, "backend": None, "router_aux": None, "packing": None, "model": MODEL["unsloth"]},
+         "axolotl": {"kernel": "sonicmoe", "backend": None, "fused_attn": False, "packing": True}}
+CHANGES = {"e4b": ({"keep_layers_under_gb": 30}, {"micro_tokens": 4096, "accum": 2}, {"micro_tokens": 8192, "accum": 1}),
+           "unsloth": ({"backend": "unsloth_triton"}, {"router_aux": 0.0}, {"micro": 8, "accum": 2}, {"model": "unsloth/Qwen3-30B-A3B-bnb-4bit"}),
+           "axolotl": ({"backend": "dequant"}, {"kernel": "scattermoe", "backend": None}, {"fused_attn": True})}
+#: values above that stand on no page of the side
+OURS = {"e4b": {"keep_layers_under_gb": "the card has 34 GB; the guide only says to stay well below that"}, "unsloth": {}, "axolotl": {}}
+
+#: the install command on each side's own page, with the version of this plan put in
+INSTALL = {"e4b": ("python3 -m venv {env}", "{env}/bin/pip install 'experts4bit-qlora[train,fast]=={version}'"),
+           "unsloth": ("uv venv {env}", "uv pip install --python {env}/bin/python unsloth=={version} --torch-backend=auto"),
+           "axolotl": ("uv venv --python 3.12 {env}", "UV_TORCH_BACKEND=cu130 uv pip install --python {env}/bin/python 'axolotl[deepspeed]=={version}'",
+                       "uv pip install --python {env}/bin/python 'quack-kernels==0.6.1' 'nvidia-cutlass-dsl==4.6.0' 'apache-tvm-ffi>=0.1.10,<0.2'")}
+
+
+class Refused(ValueError):
+    pass
+
+
+def require(ok, why):
+    if not ok:
+        raise Refused(why)
+
+
+def install(side, env, version):
+    return [line.format(env=env, version=version) for line in INSTALL[side]]
+
+
+def merges(settings):
+    """Whether the merged checkpoint is the trained model. By Axolotl's page that is so when it trains merge-aware, which needs SonicMoE."""
+    return settings.get("kernel") == "sonicmoe"
+
+
+def environment(side, settings):
+    """Variables of a side's own process. Usage reports are off: they are nobody's result, and Axolotl waits ten seconds when it isn't told either way."""
+    env = {"PYTHONUNBUFFERED": "1", "DO_NOT_TRACK": "1", "AXOLOTL_DO_NOT_TRACK": "1", "HF_HUB_DISABLE_TELEMETRY": "1"}
+    if side == "unsloth" and settings["backend"]:
+        env["UNSLOTH_MOE_BACKEND"] = settings["backend"]
+    if side == "axolotl" and settings["backend"]:
+        env["AXOLOTL_SONICMOE_NVFP4_BACKEND"] = settings["backend"]
+    return env
+
+
+def axolotl_config(settings, *, rows, out, seed):
+    """Axolotl's example for this model with our rows, seed and weight decay. JSON is YAML, so nothing has to be installed to write it."""
+    kernel = {"use_sonicmoe": True, "nvfp4_merge_aware": True} if merges(settings) else {"use_scattermoe": True}
+    return {"base_model": MODEL["axolotl"], "plugins": ["axolotl.integrations.kernels.KernelsPlugin"], **kernel, "strict": False,
+            "datasets": [{"path": str(rows), "ds_type": "json", "type": None}], "dataset_prepared_path": f"{out}/prepared", "val_set_size": 0, "output_dir": str(out),
+            "sequence_len": RECIPE["seq"], "sample_packing": settings["packing"], "attn_implementation": "flash_attention_2",
+            **({"fused_attn_kernel": True} if settings["fused_attn"] else {}),
+            "adapter": "lora", "lora_r": RECIPE["r"], "lora_alpha": RECIPE["alpha"], "lora_dropout": 0, "lora_target_modules": ["q_proj", "k_proj", "v_proj", "o_proj"],
+            "lora_target_parameters": ["experts.gate_up_proj", "experts.down_proj"], "micro_batch_size": 1, "gradient_accumulation_steps": 1, "num_epochs": RECIPE["epochs"],
+            "optimizer": "adamw_torch_fused", "lr_scheduler": RECIPE["schedule"], "learning_rate": RECIPE["lr"], "warmup_ratio": RECIPE["warmup"],
+            "weight_decay": RECIPE["weight_decay"], "bf16": "auto", "tf32": "auto", "activation_checkpointing": True, "logging_steps": 1, "saves_per_epoch": 1, "seed": seed}
+
+
+def commands(side, settings, *, env, kit, rows, out, seed):
+    """[(name, argv)] from the installed library to the file that holds the trained model."""
+    if side == "axolotl":
+        steps = [("train", [f"{env}/bin/axolotl", "train", f"{out}/config.yaml"])]
+        return steps + ([("merge", [f"{env}/bin/axolotl", "merge-lora", f"{out}/config.yaml"])] if merges(settings) else [])
+    return [("train", [f"{env}/bin/python", f"{kit}/bench/wholeruns/whole_train.py", side, "--rows", str(rows), "--settings", json.dumps(settings), "--seed", str(seed), "--out", str(out)])]
+
+
+def fetch(side, settings, *, env, kit, rows, out):
+    """Everything that a training with these settings downloads, once, before the trials: the library's own load where it has one of its own."""
+    if side == "axolotl":
+        return [f"{env}/bin/python", "-c", "import sys; from huggingface_hub import snapshot_download; snapshot_download(sys.argv[1])", MODEL["axolotl"]]
+    return [f"{env}/bin/python", f"{kit}/bench/wholeruns/whole_train.py", side, "--load-only", "--rows", str(rows), "--settings", json.dumps(settings), "--out", str(out)]
+
+
+def model_of(side, settings):
+    return settings.get("model", MODEL[side])
+
+
+def result(side, settings, out):
+    """What the run delivers: one file, or the folder of the merged checkpoint."""
+    return f"{out}/merged" if merges(settings) else f"{out}/adapter_whole.pt" if side == "e4b" else f"{out}/adapter_model.safetensors"
+
+
+# ---- the trials ----------------------------------------------------------------------------------------------------------
+def predicted(model_bytes, install_s, install_bytes, trial, examples=EXAMPLES):
+    """The whole time a side would take for ``examples``, from one trial: install and download with their bytes at 1 Gbit/s, the trial as
+    measured, and the rest at the pace of its second half. ``trial``: ``seconds``, ``loss_at`` (when each update's loss was printed) and ``examples``."""
+    at = trial["loss_at"]
+    require(len(at) >= 4, "a trial with fewer than four updates gives no pace")
+    half = len(at) // 2
+    pace = (at[-1] - at[half - 1]) / (len(at) - half)
+    more = len(at) * (examples / trial["examples"] - 1)
+    return install_s + (install_bytes + model_bytes) / GBIT + trial["seconds"] + more * pace
+
+
+def replay(side, done):
+    """What the trials so far decide. ``done``: [{"settings", "predicted_s"}] in the order they ran, ``predicted_s`` None for one that did not run
+    to its end. Returns (kept, next settings or None when all are done, one line for each decision).
+
+    The start runs twice, so that the gap between its two runs is known before anything is held against it. If it does not run, the first change
+    that does takes its place, and that one runs twice."""
+    results, kept, tie, notes = iter(done), None, TIE, []
+    for change in ({}, *CHANGES[side]):
+        settings = {**(kept["settings"] if kept else START[side]), **change}
+        name = json.dumps(change) if change else "the documented start"
+        seen = []
+        for _ in range(1 if kept else 2):
+            r = next(results, None)
+            if r is None:
+                return kept, settings, notes
+            require(r["settings"] == settings, f"{side}: the trials were run in another order than the plan's")
+            seen.append(r["predicted_s"])
+            if r["predicted_s"] is None:
+                break
+        if None in seen:
+            notes.append(f"{name}: did not run to its end, not kept")
+        elif not kept:
+            mean = sum(seen) / 2
+            kept, tie = {"settings": settings, "predicted_s": mean}, max(TIE, abs(seen[0] - seen[1]) / mean)
+            notes.append(f"{name}: {seen[0]:.0f} and {seen[1]:.0f} s, so a tie is under {100 * tie:.1f}%")
+        elif seen[0] < kept["predicted_s"] * (1 - tie):
+            notes.append(f"{name}: {seen[0]:.0f} s against {kept['predicted_s']:.0f}, kept")
+            kept = {"settings": settings, "predicted_s": seen[0]}
+        else:
+            notes.append(f"{name}: {seen[0]:.0f} s against {kept['predicted_s']:.0f}, not kept")
+    require(next(results, None) is None, f"{side}: more trials than the plan has")
+    return kept, None, notes
+
+
+def packs_less(updates):
+    """Whether packing left a side fewer updates than 16 rows an update make. Then it is also trained with packing off."""
+    return updates < math.ceil(EXAMPLES / 16)

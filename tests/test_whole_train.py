@@ -1,0 +1,172 @@
+# Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
+"""The whole runs' training and scoring scripts (bench/wholeruns/whole_train.py, whole_score.py).
+
+e4b trains, saves and loads for real here, on a tiny saved Qwen3-MoE on the CPU with ``test_moe_keep_attention``'s stand-in for the expert
+kernel. Unsloth and Axolotl are not installed: their tests show what we ask of them, not that they do it."""
+from __future__ import annotations
+
+import json
+import sys
+import types
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+torch = pytest.importorskip("torch")
+pytest.importorskip("transformers")
+pytest.importorskip("bitsandbytes")
+pytest.importorskip("accelerate")
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "bench" / "wholeruns"))
+
+import test_fullpass_answer as answers  # noqa: E402
+import test_fullpass_set as sets  # noqa: E402
+import test_moe_keep_attention as kept  # noqa: E402
+import whole_clock as C  # noqa: E402
+import whole_rows as Y  # noqa: E402
+import whole_score as Z  # noqa: E402
+import whole_sides as W  # noqa: E402
+import whole_train as T  # noqa: E402
+
+checkpoint, _env, made, world = kept.checkpoint, kept._env, answers.made, sets.world
+START = W.START["e4b"]
+
+
+def rows(n=24):
+    out = []
+    for i in range(n):
+        ids = [1 + (7 * i + 3 * j) % (kept.VOCAB - 1) for j in range(6 + (i * 5) % 40)]
+        out.append({"input_ids": ids, "attention_mask": [1] * len(ids), "labels": [-100] * 3 + ids[3:]})
+    return out
+
+
+@pytest.fixture()
+def tiny(checkpoint, monkeypatch):
+    import transformers
+    monkeypatch.setattr("bitsandbytes.nn.modules.has_avx512bf16", lambda: False, raising=False)
+    monkeypatch.setattr(transformers, "AutoTokenizer", SimpleNamespace(from_pretrained=lambda *a, **k: SimpleNamespace(pad_token_id=0, eos_token_id=0)))
+    monkeypatch.setitem(W.MODEL, "e4b", str(checkpoint))
+    return str(checkpoint)
+
+
+# ---- e4b ----------------------------------------------------------------------------------------------------------------------
+def test_e4b_trains_every_row_once_and_its_file_loads_again(tiny, tmp_path, capsys):
+    settings = {**START, "micro_tokens": 128, "accum": 2}
+    model, facts = T.e4b(rows(), settings, 3, tmp_path, model_id=tiny, device="cpu")
+    printed = [C.LOSS.search(line.encode()) for line in capsys.readouterr().out.splitlines()]
+    assert facts["rows"] == 24 and facts["updates"] == sum(map(bool, printed)) and not facts["packed"]
+    file = Path(W.result("e4b", settings, str(tmp_path)))
+    assert file.is_file() and any(v.any() for k, v in torch.load(file, weights_only=True).items() if "lora_B" in k)
+    again, _ = Z.own({"side": "e4b", "settings": settings, "result": str(file)}, tmp_path, device="cpu")                      # refuses if a value differs
+    ids = torch.tensor([rows()[7]["input_ids"]])
+    with torch.no_grad():
+        assert torch.equal(again(input_ids=ids).logits, model.eval()(input_ids=ids).logits)
+
+
+def test_the_batches_hold_each_row_once_within_the_budget():
+    given = rows(200)
+    for budget in (64, 128, 512):
+        got = T.micro_batches(given, budget)
+        assert sorted(map(id, given)) == sorted(id(r) for b in got for r in b) and all(len(b) == 1 or len(b) * max(len(r["input_ids"]) for r in b) <= budget for b in got)
+
+
+def test_the_gradient_check_takes_whole_micro_batches_of_short_rows():
+    given = [{"input_ids": [1] * n} for n in [600, 512, 100] * 60]
+    for micro, accum, each in ((2048, 4, 4), (4096, 2, 8), (8192, 1, 16)):
+        got, n = T.check_rows(given, {"micro_tokens": micro, "accum": accum})
+        assert n == each and len(got) == 48 and max(len(r["input_ids"]) for r in got) == 512
+    with pytest.raises(W.Refused):
+        T.check_rows(given[:30], START)
+
+
+# ---- Unsloth ----------------------------------------------------------------------------------------------------------------------
+@pytest.fixture()
+def seen(monkeypatch):
+    s = SimpleNamespace(load=None, peft=None, args=None, data=None, saved=None)
+
+    class Config:
+        __dataclass_fields__ = {}
+
+        def __init__(self, **k):
+            s.args = self
+            self.__dict__.update({"packing": True, "optim": "x", **k})
+
+    class Trainer:
+        def __init__(self, model, processing_class, train_dataset, args):
+            s.data, self.args, self.train_dataset, self.state = train_dataset, args, range(5), SimpleNamespace(global_step=2)
+
+        def train(self):
+            print({"loss": "1.5"})
+    model = SimpleNamespace(save_pretrained=lambda out: setattr(s, "saved", out))
+    fast = SimpleNamespace(from_pretrained=lambda name, **k: (setattr(s, "load", (name, k)), (model, "tok"))[1], get_peft_model=lambda m, **k: (setattr(s, "peft", k), m)[1])
+    monkeypatch.setitem(sys.modules, "unsloth", types.SimpleNamespace(FastLanguageModel=fast))
+    monkeypatch.setitem(sys.modules, "datasets", types.SimpleNamespace(Dataset=SimpleNamespace(from_dict=lambda d: d)))
+    monkeypatch.setitem(sys.modules, "trl", types.SimpleNamespace(SFTConfig=Config, SFTTrainer=Trainer))
+    monkeypatch.setattr(T.dataclasses, "fields", lambda c: [])
+    return s
+
+
+def test_unsloth_keeps_its_defaults_and_trains_the_answers_alone(seen, tmp_path):
+    _, facts = T.unsloth(rows(), W.START["unsloth"], 5, tmp_path)
+    asked = vars(seen.args)
+    assert seen.load == ("Qwen/Qwen3-30B-A3B", {"max_seq_length": 2048, "load_in_4bit": True}) and seen.peft["r"] == 16 and seen.peft["lora_alpha"] == 32
+    assert "router_aux_loss_coef" not in asked and asked["packing"] is True and asked["warmup_steps"] == 0.1 and asked["seed"] == 5        # the stand-in's own packing
+    assert (asked["per_device_train_batch_size"], asked["gradient_accumulation_steps"], asked["num_train_epochs"]) == (2, 8, 1)
+    assert seen.data["completion_mask"][0] == [0, 0, 0] + [1] * (len(rows()[0]["input_ids"]) - 3) and seen.saved == str(tmp_path)
+    assert facts["packed"] and facts["updates"] == 2 and facts["rows"] == 5
+
+
+def test_unsloths_changes_reach_its_trainer(seen, tmp_path):
+    T.unsloth(rows(), {**W.START["unsloth"], "packing": False, "router_aux": 0.0, "model": "unsloth/x"}, 5, tmp_path)
+    assert vars(seen.args)["packing"] is False and vars(seen.args)["router_aux_loss_coef"] == 0.0 and seen.load[0] == "unsloth/x"
+
+
+def test_a_run_without_the_common_form_still_stands(monkeypatch, tmp_path):
+    (tmp_path / "rows").write_text("".join(json.dumps(r) + "\n" for r in rows(2)))
+
+    def fails(*a):
+        raise RuntimeError("no")
+    monkeypatch.setattr(T, "e4b", lambda *a: ("model", {"updates": 1}))
+    monkeypatch.setattr(T, "common_form", fails)
+    assert T.main(["e4b", "--rows", str(tmp_path / "rows"), "--settings", json.dumps(START), "--out", str(tmp_path / "o")]) == 0
+    assert json.loads((tmp_path / "o" / "facts.json").read_text())["no_common_form"] == "RuntimeError: no"
+
+
+# ---- the score ------------------------------------------------------------------------------------------------------------------------
+def test_the_common_program_answers_only_on_the_same_base():
+    base = {"digest": "a"}
+    assert Z.which({"facts": {"common": "c", "base": {"digest": "a"}}}, base) == "common"
+    assert Z.which({"facts": {"common": "c", "base": {"digest": "b"}}}, base) == Z.which({"facts": {"no_common_form": "x"}}, base) == Z.which({}, base) == "own"
+
+
+def test_axolotl_is_scored_on_what_it_delivered():
+    c = W.axolotl_config(W.START["axolotl"], rows="r", out="o", seed=1)
+    merged = Z.axolotl_scoring(c, {"settings": W.START["axolotl"], "result": "o/merged"})
+    assert merged["base_model"] == "o/merged" and not [k for k in merged if k == "adapter" or k.startswith("lora_")] and "nvfp4_merge_aware" not in merged
+    scatter = {**W.START["axolotl"], "kernel": "scattermoe"}
+    adapter = Z.axolotl_scoring(W.axolotl_config(scatter, rows="r", out="o", seed=1), {"settings": scatter, "result": "o/adapter_model.safetensors"})
+    assert adapter["base_model"] == W.MODEL["axolotl"] and adapter["lora_model_dir"] == "o" and adapter["adapter"] == "lora"
+
+
+def test_development_answers_the_first_items_and_the_test_all(made, monkeypatch):  # noqa: F811
+    from bench.fullpass import fullpass_answer as F
+    monkeypatch.setattr(Z, "DEV_ANSWERS", 40)
+    monkeypatch.setattr(F, "losses", lambda torch, model, rows, device: {"loss": 0.5, "rows": rows})
+    given = {**made.rows, "development": made.rows["calibration"], "development_rows": ["dev"]}
+    got = Z.score(torch, answers.Scripted(made.says()), answers.Tok(), given, made.doc, "development", "e4b", "cpu")
+    assert got["right"] == 40 and got["loss"]["rows"] == ["dev"] and "chat" not in got
+    got = Z.score(torch, answers.Scripted({**made.says(), **made.says("chat")}), answers.Tok(), given, made.doc, "held", "untrained", "cpu", chat=True)
+    assert got["right"] == got["chat"]["right"] == 70
+
+
+def test_the_rows_and_items_are_the_frozen_ones(world, tmp_path):
+    doc = sets.freeze(world)[0]
+    given, items = Y.make(world.folder, world.tok, world.tk, doc=doc, frozen=world.frozen)
+    from bench.fullpass import fullpass_set as F
+    development = F.load(world.folder, world.frozen)[1]["test"]
+    assert len(items["development"]) == len(items["development_rows"]) == len(development) and {p["id"] for p in items["held"] + items["development"]} <= set(items["items"])
+    Y.write(given, items, tmp_path / "w")
+    assert [len((tmp_path / "w" / f"rows-{n}.jsonl").read_text().splitlines()) for n in (480, 1000, 3000)] == [min(len(given), n) for n in (480, 1000, 3000)]
+    assert all(set(r) == {"input_ids", "attention_mask", "labels"} for r in given)

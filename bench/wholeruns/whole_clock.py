@@ -1,0 +1,177 @@
+# Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
+"""One side's run, timed from outside, in the same way for all three (bench/fullpass/WHOLERUNS-PREREG.md, *The race*).
+
+Nothing of ours sits inside another project's process. Every trainer prints each update's loss, and the moment that line arrives is the end of that
+update. The clock stops at the last write to the file that holds the trained model, not when the process ends. Standard library only."""
+
+import json
+import os
+import re
+import select
+import signal
+import subprocess
+import threading
+import time
+from pathlib import Path
+
+import whole_sides as W
+
+LOSS = re.compile(rb"""['"]loss['"]:\s*['"]?([-+0-9.eE]+|nan|inf)""")
+KEPT = ("PATH", "LANG", "LC_ALL", "LD_LIBRARY_PATH", "NVIDIA_VISIBLE_DEVICES", "NVIDIA_DRIVER_CAPABILITIES", "CUDA_VISIBLE_DEVICES", "SSL_CERT_FILE")
+GRACE_S = 10                                               # between asking a process to stop and killing it
+MOVING = 1e6                                               # bytes in a second from which that second counts as downloading
+
+
+class Net:
+    """The bytes this machine received, looked at once a second."""
+
+    def __init__(self, path="/proc/net/dev", every=1.0):
+        self.path, self.every, self.seen, self.over = path, every, [], threading.Event()
+        self.thread = threading.Thread(target=self._watch, daemon=True)
+
+    def total(self):
+        with open(self.path, encoding="ascii") as fh:
+            lines = [line.split(":", 1) for line in fh if ":" in line]
+        return sum(int(rest.split()[0]) for name, rest in lines if name.strip() != "lo")
+
+    def look(self):
+        self.seen.append((time.monotonic(), self.total()))
+
+    def _watch(self):
+        while not self.over.wait(self.every):
+            self.look()
+
+    def __enter__(self):
+        self.look()
+        self.thread.start()
+        return self
+
+    def __exit__(self, *exc):
+        self.over.set()
+        self.thread.join()
+
+    def between(self, a, b):
+        """(bytes received from a to b, seconds of that time in which something was downloading)."""
+        got, busy = 0, 0.0
+        for (t0, n0), (t1, n1) in zip(self.seen, self.seen[1:]):
+            inside = max(0.0, min(t1, b) - max(t0, a))
+            if inside and t1 > t0:
+                got += (n1 - n0) * inside / (t1 - t0)
+                busy += inside if (n1 - n0) / (t1 - t0) >= MOVING else 0.0
+        return got, busy
+
+
+def fresh(folder, extra=None):
+    """An environment with an empty home of its own, so that every cache of every tool starts empty."""
+    home, tmp = Path(folder) / "home", Path(folder) / "tmp"
+    home.mkdir(parents=True)
+    tmp.mkdir()
+    return {**{k: os.environ[k] for k in KEPT if k in os.environ}, "HOME": str(home), "TMPDIR": str(tmp), **(extra or {})}
+
+
+def watched(argv, *, env, cwd, log, deadline):
+    """One command to its end. Its output goes to ``log``, each line with the second it came. ``deadline``: when the whole process group is stopped."""
+    began, stopped, at, losses = time.monotonic(), [], [], []
+    p = subprocess.Popen(argv, shell=isinstance(argv, str), env=env, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+
+    def end_group(*signals):
+        for sig in signals:
+            try:
+                os.killpg(p.pid, sig)
+            except (ProcessLookupError, PermissionError):  # nobody left; macOS says so in the second way
+                return
+            t = time.monotonic()
+            while p.poll() is None and time.monotonic() - t < GRACE_S:
+                time.sleep(0.05)
+
+    def stop():
+        if p.poll() is None:
+            stopped.append(True)
+            end_group(signal.SIGTERM, signal.SIGKILL)
+    timer = threading.Timer(max(0.0, deadline - began), stop)
+    timer.start()
+    rest = b""
+    with open(log, "ab") as out:
+        out.write(f"$ {argv if isinstance(argv, str) else ' '.join(argv)}\n".encode())
+        while True:
+            ready, _, _ = select.select([p.stdout], [], [], 0.2)
+            if not ready:
+                if p.poll() is None:
+                    continue
+                break                                      # it ended, and something it started still holds the output open
+            chunk, now = os.read(p.stdout.fileno(), 65536), time.monotonic()
+            if not chunk:
+                break
+            *lines, rest = re.split(rb"[\r\n]", rest + chunk)
+            for line in filter(None, lines):
+                out.write(f"[{now - began:9.2f}] ".encode() + line + b"\n")
+                if found := LOSS.search(line):
+                    at.append(now)
+                    losses.append(float(found[1]))
+            out.flush()
+        out.write(rest)
+    rc, ended = p.wait(), time.monotonic()
+    timer.cancel()
+    end_group(signal.SIGKILL)                              # a process left behind would run beside the next side
+    p.stdout.close()
+    return {"rc": rc, "began": began, "ended": ended, "at_limit": bool(stopped), "loss_at": at, "losses": losses}
+
+
+def written(path):
+    """When the result was last written, on this process's clock. None if it is not there or empty."""
+    path = Path(path)
+    files = [f for f in (path.rglob("*") if path.is_dir() else [path]) if f.is_file()]
+    if not files or not sum(f.stat().st_size for f in files):
+        return None
+    return time.monotonic() - (time.time() - max(f.stat().st_mtime for f in files))
+
+
+def train(side, settings, *, env_folder, env, kit, rows, examples, seed, out, deadline):
+    """One training with an installed library, to the file that holds the trained model."""
+    out = Path(out)
+    out.mkdir(parents=True)
+    log = out / "log.txt"
+    if side == "axolotl":
+        (out / "config.yaml").write_text(json.dumps(W.axolotl_config(settings, rows=rows, out=out, seed=seed), indent=1), encoding="utf-8")
+    env, began, stop, at, losses, parts = {**env, **W.environment(side, settings)}, time.monotonic(), None, [], [], {}
+    for name, argv in W.commands(side, settings, env=env_folder, kit=kit, rows=rows, out=out, seed=seed):
+        got = watched(argv, env=env, cwd=out, log=log, deadline=deadline)
+        parts[name] = got["ended"] - got["began"]
+        if name == "train":
+            at, losses = got["loss_at"], got["losses"]
+        if got["at_limit"] or got["rc"]:
+            stop = "limit" if got["at_limit"] else "first update" if not at else name
+            break
+    end = written(W.result(side, settings, out))
+    if stop is None and (end is None or not at):
+        stop = "no result" if at else "first update"
+    warned = b"NVFP4 MERGE WARNING" in log.read_bytes()
+    return {"side": side, "settings": settings, "examples": examples, "seed": seed, "stop": stop, "began": began, "ended": end if stop is None else time.monotonic(), "parts_s": parts,
+            "loss_at": at, "losses": losses, "updates": len(at), "merge_warning": warned, "result": W.result(side, settings, out)}
+
+
+def relative(run):
+    """The same run with its times counted from its own start, for a receipt."""
+    return {**{k: v for k, v in run.items() if k not in ("began", "ended", "loss_at")}, "seconds": run["ended"] - run["began"], "loss_at": [t - run["began"] for t in run["loss_at"]]}
+
+
+def whole(side, settings, *, version, kit, rows, examples, seed, folder, limit, net):
+    """One side of the race: an empty home, the install command, and the training with its own download."""
+    folder = Path(folder)
+    env, venv = fresh(folder), folder / "env"
+    began = time.monotonic()
+    deadline = began + limit
+    run = None
+    for line in W.install(side, venv, version):
+        got = watched(line, env=env, cwd=folder, log=folder / "install.txt", deadline=deadline)
+        if got["rc"] or got["at_limit"]:
+            run = {"stop": "limit" if got["at_limit"] else "install", "ended": time.monotonic(), "loss_at": [], "updates": 0, "result": None, "parts_s": {}, "losses": [], "merge_warning": False}
+            break
+    installed = time.monotonic()
+    run = run or train(side, settings, env_folder=venv, env=env, kit=kit, rows=rows, examples=examples, seed=seed, out=folder / "run", deadline=deadline)
+    time.sleep(2 * net.every)                              # so that the last look at the network lies after the end
+    received, busy = net.between(began, run["ended"])
+    at = run["loss_at"]
+    return {"side": side, "settings": settings, "examples": examples, "seed": seed, "version": version, "stop": run["stop"], "limit_s": limit, "whole_s": run["ended"] - began, "install_s": installed - began,
+            "first_update_s": at[0] - began if at else None, "training_s": at[-1] - at[0] if at else None, "updates": run["updates"], "losses": run["losses"], "bytes": received,
+            "downloading_s": busy, "parts_s": run["parts_s"], "merge_warning": run["merge_warning"], "result": run["result"]}

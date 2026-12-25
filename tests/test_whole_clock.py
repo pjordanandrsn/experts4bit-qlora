@@ -1,0 +1,138 @@
+# Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
+"""The clock of the whole runs, around small stand-in trainers that are real processes (bench/wholeruns/whole_clock.py)."""
+
+import json
+import os
+import subprocess
+import sys
+import textwrap
+import time
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "bench" / "wholeruns"))
+import whole_clock as C  # noqa: E402
+import whole_sides as W  # noqa: E402
+
+FAKE = """
+import json, os, sys, time
+out, kind = sys.argv[1], sys.argv[2]
+print("loading", flush=True)
+if kind == "early":
+    sys.exit(3)
+time.sleep(0.2)
+for i in range(4):
+    print("{'loss': '%.2f', 'epoch': 0.1}" % (1 / (i + 1)), end="\\r" if i % 2 else "\\n", flush=True)
+    time.sleep(0.1)
+    if kind == "late" and i == 2:
+        sys.exit(1)
+if kind == "slow":
+    time.sleep(30)
+if kind != "nothing":
+    open(os.path.join(out, "adapter_whole.pt"), "w").write("x")
+json.dump(dict(os.environ), open(os.path.join(out, "env.json"), "w"))
+time.sleep(0.5)
+"""
+
+
+class NoNet:
+    every = 0.0
+
+    def between(self, a, b):
+        return 5e8, 2.0
+
+
+@pytest.fixture
+def fake(tmp_path, monkeypatch):
+    prog = tmp_path / "fake.py"
+    prog.write_text(textwrap.dedent(FAKE))
+    monkeypatch.setattr(C, "GRACE_S", 1)
+
+    def go(kind="well", limit=20, install=("true",)):
+        monkeypatch.setitem(W.INSTALL, "e4b", install)
+        monkeypatch.setattr(W, "commands", lambda side, settings, **k: [("train", [sys.executable, str(prog), str(k["out"]), kind])])
+        folder = tmp_path / f"{kind}{limit}"
+        return folder, C.whole("e4b", W.START["e4b"], version="1", kit=ROOT, rows="r", examples=480, seed=1, folder=folder, limit=limit, net=NoNet())
+    return go
+
+
+def test_the_clock_stops_at_the_file_and_not_at_the_end_of_the_process(fake):
+    folder, run = fake()
+    assert run["stop"] is None and run["updates"] == 4 and run["losses"] == [1.0, 0.5, 0.33, 0.25]
+    assert run["parts_s"]["train"] - (run["whole_s"] - run["install_s"]) > 0.4                                      # the process went on for half a second
+    assert 0.2 < run["first_update_s"] < run["whole_s"] and 0.25 < run["training_s"] < run["whole_s"] - run["first_update_s"] + 0.05
+    assert (run["bytes"], run["downloading_s"]) == (5e8, 2.0)
+    text = (folder / "run" / "log.txt").read_text()
+    assert text.startswith("$ ") and "] loading" in text and text.count("'loss'") == 4
+
+
+def test_each_side_starts_with_an_empty_home(fake, monkeypatch):
+    monkeypatch.setenv("HF_TOKEN", "secret")
+    monkeypatch.setenv("HF_HOME", "/somewhere")
+    folder, _ = fake()
+    env = json.loads((folder / "run" / "env.json").read_text())
+    assert env["HOME"] == str(folder / "home") and env["TMPDIR"] == str(folder / "tmp") and not {"HF_TOKEN", "HF_HOME"} & set(env)
+
+
+@pytest.mark.parametrize("kind, install, stop", [("early", ("true",), "first update"), ("late", ("true",), "train"), ("nothing", ("true",), "no result"), ("well", ("exit 4",), "install")])
+def test_a_stop_says_where(fake, kind, install, stop):
+    _, run = fake(kind, install=install)
+    assert run["stop"] == stop and run["whole_s"] > 0
+
+
+def test_the_limit_ends_the_whole_group(fake):
+    t = time.monotonic()
+    _, run = fake("slow", limit=1.5)
+    assert run["stop"] == "limit" and time.monotonic() - t < 8 and run["updates"] == 4
+
+
+def test_a_process_left_behind_neither_holds_the_clock_nor_lives_on(tmp_path):
+    got = C.watched("sleep 60 & echo $!; echo \"{'loss': 1.5}\"", env=dict(os.environ), cwd=tmp_path, log=tmp_path / "log", deadline=time.monotonic() + 30)
+    assert got["rc"] == 0 and not got["at_limit"] and got["ended"] - got["began"] < 5 and got["losses"] == [1.5]
+    left = (tmp_path / "log").read_text().splitlines()[1].split("] ")[1]
+    time.sleep(0.2)
+    assert left not in subprocess.run(["ps", "-ax", "-o", "pid="], capture_output=True, text=True).stdout.split()
+
+
+def test_a_merged_folder_is_a_result_and_an_empty_one_is_not(tmp_path):
+    folder = tmp_path / "merged"
+    folder.mkdir()
+    assert C.written(folder) is None and C.written(tmp_path / "missing") is None
+    (folder / "a").write_text("x")
+    (folder / "b").write_text("y")
+    now = time.time()
+    os.utime(folder / "a", (now - 50, now - 50))
+    os.utime(folder / "b", (now - 20, now - 20))
+    assert time.monotonic() - C.written(folder) == pytest.approx(20, abs=1)
+
+
+def test_downloading_seconds_are_those_in_which_something_came_in():
+    net = C.Net()
+    net.seen = [(0, 0), (1, 0), (2, 5e8), (3, 1e9), (4, 1e9 + 10), (5, 1e9 + 20)]
+    assert net.between(0, 5) == (1e9 + 20, 2.0) and net.between(2.5, 5) == (2.5e8 + 20, 0.5)
+
+
+def test_the_network_counter_leaves_out_the_loopback(tmp_path):
+    f = tmp_path / "dev"
+    f.write_text("Inter-|   Receive\n face |bytes    packets\n    lo: 999 1 0\n  eth0: 100 1 0\n  eth1:50 1 0\n")
+    assert C.Net(path=f).total() == 150
+
+
+def test_axolotl_gets_its_config_file_and_its_merge(tmp_path, monkeypatch):
+    seen = []
+
+    def watched(argv, **k):
+        seen.append(argv)
+        if argv[1] == "merge-lora":
+            (Path(argv[2]).parent / "merged").mkdir()
+            (Path(argv[2]).parent / "merged" / "w").write_text("x")
+        k["log"].write_bytes(b"NVFP4 MERGE WARNING: fallback\n")
+        t = time.monotonic()
+        return {"rc": 0, "began": t, "ended": t, "at_limit": False, "loss_at": [t], "losses": [1.0]}
+    monkeypatch.setattr(C, "watched", watched)
+    run = C.train("axolotl", W.START["axolotl"], env_folder="v", env={}, kit=ROOT, rows="r", examples=480, seed=3, out=tmp_path / "run", deadline=0)
+    assert [a[1] for a in seen] == ["train", "merge-lora"] and run["stop"] is None and set(run["parts_s"]) == {"train", "merge"} and run["merge_warning"]
+    assert json.loads((tmp_path / "run" / "config.yaml").read_text())["seed"] == 3
+    assert C.relative(run)["loss_at"][0] >= 0 and "began" not in C.relative(run)

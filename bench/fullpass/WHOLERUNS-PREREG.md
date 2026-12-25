@@ -20,20 +20,21 @@ Each side is the newest public release on the day this plan is registered, insta
 
 | | e4b | Unsloth | Axolotl |
 |---|---|---|---|
-| starts from | the training example for this model in its README, with the fast path named there and without offloading, which its [guide](../../docs/solutions/qlora-fused-moe-experts.md) keeps for 12 and 24 GB cards | the settings on its [mixture-of-experts](https://unsloth.ai/docs/basics/faster-moe) and [Qwen3](https://unsloth.ai/docs/basics/qwen3-how-to-run-and-finetune) pages | its [example for this model](https://github.com/axolotl-ai-cloud/axolotl/blob/v0.22.0/examples/qwen3/30b-a3b-nvfp4-lora.yaml), on the ready NVFP4 copy (18.1 GB) |
+| starts from | its one-call recipe for a fast training (`prepare_qlora_training`), its trainer's batches of 2,048 tokens, and no offloading, which its [guide](../../docs/solutions/qlora-fused-moe-experts.md) keeps for 12 and 24 GB cards | the settings on its [mixture-of-experts](https://unsloth.ai/docs/basics/faster-moe) and [Qwen3](https://unsloth.ai/docs/basics/qwen3-how-to-run-and-finetune) pages | its [example for this model](https://github.com/axolotl-ai-cloud/axolotl/blob/v0.22.0/examples/qwen3/30b-a3b-nvfp4-lora.yaml), on the ready NVFP4 copy (18.1 GB) |
 | an update | 4 micro-batches of up to 2,048 tokens | 8 micro-batches of 2 rows | 1 packed row of 2,048 tokens |
 | updates in 3,000 examples | 168 or more | 188, or 151 and more when it packs | 669 or more |
-| change 1 | rows paired by length | its other kernel backend | SonicMoE's `dequant` backend, named instead of chosen by itself |
-| change 2 | whole layers kept by length | the router's loss term off | ScatterMoE |
+| change 1 | whole layers kept by length | its other kernel backend | SonicMoE's `dequant` backend, named instead of chosen by itself |
+| change 2 | 2 micro-batches of 4,096 tokens | the router's loss term off | ScatterMoE |
 | change 3 | one micro-batch of 8,192 tokens | 2 micro-batches of 8 rows | its fused attention kernel |
 
 - **The size of an update follows each side's own page,** and no trial changes it. Unsloth's comes from its [guide](https://unsloth.ai/docs/get-started/fine-tuning-llms-guide/lora-hyperparameters-guide), which recommends 2 times 8.
 - **Their defaults stay on,** unlike in the full pass. Axolotl's example packs. Unsloth's release packs too (`unsloth/trainer.py`, 2026.12.16) and shrinks the batch so that an epoch keeps at least 80% of its updates; its [page](https://unsloth.ai/docs/blog/3x-faster-training-packing) still describes packing as an option.
-- **Axolotl's start may not run on this card.** Its documentation offers SonicMoE for data-centre cards, says that consumer cards of this generation are not supported yet, and lists the `dequant` backend for any CUDA card, as the faster one for models of this size. So it is tried.
+- **e4b's start is a script, not a command.** Its own trainer reads one built-in set only, and its README sends other rows to [Loggetta](https://github.com/pjordanandrsn/loggetta/blob/main/docs/TRAINING.md), another tool of ours, which picks its own settings. We race the library, so the script is ours and short, and the page says that no e4b command does this.
+- **Axolotl's start may not run on this card.** Its page puts the example at about 31 GiB, and the card has 32 GB. Its documentation offers SonicMoE for data-centre cards, says that consumer cards of this generation are not supported yet, and lists the `dequant` backend for any CUDA card, as the faster one for models of this size. So it is tried.
 - **What Axolotl's run delivers depends on the kernel.** With SonicMoE its example trains merge-aware. By its [page](https://github.com/axolotl-ai-cloud/axolotl/blob/v0.22.0/docs/nvfp4_lora.qmd) the merged checkpoint is then the trained model, and the adapter alone can score worse than the untrained base. So with that kernel `axolotl merge-lora` belongs to the run, its time is inside the clock and printed, and the merged checkpoint is scored. ScatterMoE has no merge-aware training, so there the adapter is scored on its base, as for the other sides.
 - **Unsloth's trainer can also leave packing off by itself,** for example with some ways of masking. Every run's receipt says whether it packed, and how many rows and updates it made.
 - **Unsloth's pages disagree about 4 bits.** One advises against 4-bit training of such models for now and names 63 GB for 16 bits. The other gives 17.5 GB in 4 bits. A 5090 has 32 GB, so all sides train in 4 bits, and the results page says this.
-- **Unsloth lists a ready 4-bit copy** (16.7 GB instead of 61.1 GB) and says that such copies have trouble loading for these models. We try it as an extra trial for that side, because it would save it most of its download.
+- **Unsloth lists a ready 4-bit copy** (16.7 GB instead of 61.1 GB) and says that such copies have trouble loading for these models. We try it as a fourth change for that side, because it would save it most of its download.
 
 **The rest of the recipe is common:** rank 16, alpha 32, learning rate 2e-4, warm-up over 10% of the updates, a cosine schedule, one epoch, only the answer trained. Axolotl's example has these values, Unsloth's guide recommends or allows each, and e4b's own trainer has the same schedule. Weight decay is Unsloth's 0.01; Axolotl's example has none.
 
@@ -41,8 +42,8 @@ Each side is the newest public release on the day this plan is registered, insta
 
 ## Equal effort, written down
 
-- **Four trials a side, 480 examples each, on that side's development box:** the documented start, then the three changes one after another. A change is kept if it is faster by more than a tie. The documented start then runs once more.
-- **A trial that runs out of memory, or doesn't run,** loses: the setting is not kept, and the page shows what happened. If that is the documented start itself, the first change that runs takes its place.
+- **Trials of 480 examples each, on that side's development box:** the documented start twice, then the three changes one after another, each on top of what was kept. A change is kept if it is faster by more than a tie. The start runs twice first because the gap between its two runs is what a tie is measured by.
+- **A trial that runs out of memory, or doesn't run,** loses: the setting is not kept, and the page shows what happened. If that is the documented start itself, the first change that runs takes its place and runs twice.
 - **Faster means the predicted whole time:** the download, computed at 1 Gbit/s, plus loading, start-up and the trial's 480 examples as measured, plus 2,520 more at the pace of the trial's second half. A long warm-up counts here, as it would for a user.
 - **A tie** is a gap under 2%, or under the gap between the two runs of the documented start if that is larger. On a tie the documented setting stays. Two percent, because repeats are not closer than that: in TC1's boxes 1 to 152, 209 arms ran twice on one RTX 5090, and the median step differed by more than 1% in 46% of them and by more than 2% in 28%.
 - **`EFFORT.md` is published** with the page: for each setting its source or the word "default", what was tried, what was not, and the hours spent on each side. It says that we know our own library far better, which no log can even out.
@@ -157,4 +158,4 @@ Our earlier rows against Axolotl are of old releases, and W5 is not taken from t
 - The full pass has been read, and its times show that the limits of a box fit.
 - The three releases are pinned, with e4b's at 0.61.0 or later.
 - **The race fits into a box.** A box may run for six hours at most. The three time limits, the checks, the downloads and the scoring have to fit into that together and be paid for in full. If they don't, the race is not registered as it is written here.
-- The kit exists, has run from end to end on a CPU with small models, and has a separate review. Not written yet: the trials, the race and its reader, Axolotl's side of all of it, and the one command.
+- The kit exists, has run from end to end on a CPU with small models, and has a separate review. Written, and tested on a CPU: the [settings](../wholeruns/whole_sides.py), the [clock](../wholeruns/whole_clock.py), the [training](../wholeruns/whole_train.py) and [scoring](../wholeruns/whole_score.py) scripts and the [two decisions](../wholeruns/whole_read.py). Not yet: the program that runs a box, and any run with Unsloth or Axolotl.

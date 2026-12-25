@@ -1,6 +1,7 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
 """The numbers that the plan of the whole runs takes from this repository, made again from the files that hold them."""
 
+import importlib.util
 import json
 import math
 import random
@@ -72,6 +73,20 @@ def test_the_updates_in_3000_examples():
     assert (math.ceil(tokens / 8192), unpacked, packed, math.ceil(tokens / 2048)) == (168, 188, 151, 669)
     assert "| 168 or more | 188, or 151 and more when it packs | 669 or more |" in PLAN
     assert packed < unpacked < math.ceil(tokens / 2048) and "fewer than 188 updates over the 3,000, the number that 16 rows an update make" in PLAN
+
+
+def test_the_changes_in_the_plan_are_the_ones_the_kit_tries():
+    spec = importlib.util.spec_from_file_location("whole_sides_of_the_plan", ROOT / "bench/wholeruns/whole_sides.py")
+    sides = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(sides)
+    assert sides.CHANGES["e4b"] == ({"keep_layers_under_gb": 30}, {"micro_tokens": 4096, "accum": 2}, {"micro_tokens": 8192, "accum": 1})
+    assert [list(c)[0] for c in sides.CHANGES["unsloth"]] == ["backend", "router_aux", "micro", "model"] and [list(c)[0] for c in sides.CHANGES["axolotl"]] == ["backend", "kernel", "fused_attn"]
+    for row in ("| change 1 | whole layers kept by length | its other kernel backend | SonicMoE's `dequant` backend", "| change 2 | 2 micro-batches of 4,096 tokens | the router's loss term off | ScatterMoE |",
+                "| change 3 | one micro-batch of 8,192 tokens | 2 micro-batches of 8 rows | its fused attention kernel |", "as a fourth change for that side", "the documented start twice"):
+        assert row in PLAN, row
+    for side, start in sides.START.items():
+        per = start["micro_tokens"] * start["accum"] if side == "e4b" else start["micro"] * start["accum"] if side == "unsloth" else None
+        assert all(per == c.get("micro_tokens", start.get("micro_tokens", 0)) * c["accum"] if side == "e4b" else per == c["micro"] * c["accum"] for c in sides.CHANGES[side] if "accum" in c)          # no trial changes the size of an update
 
 
 def test_what_six_boxes_can_see():
