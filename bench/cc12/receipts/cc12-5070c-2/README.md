@@ -7,8 +7,8 @@ started and left nothing to read.
 
 - `verdict.json`: the box's own reading, made by `cc12_reduce.py`. `pins.json`: the installed versions, the card, its link speed.
   `registration.json`: what was recorded about the registration at the start.
-- `events/long_set.jsonl`: the load, the first evaluation, the one finished step, and `died`: the error, the step and the memory at that
-  moment. Its `out_of_memory` is false because the box asks for PyTorch's own out-of-memory error, and this one came from CUDA.
+- `events/long_set.jsonl`: the load, the first evaluation, the one finished step, and `died`: the error, the step and PyTorch's peaks in
+  that step. Its `out_of_memory` is false because the box asks for PyTorch's own out-of-memory error, and this one came from CUDA.
 - `processes.jsonl`: the arm's process, with its host memory and what the whole card held. `summary.txt`: the box's order of work.
 - `card_long_set.txt.gz`: one line a second of clocks, temperature, slow-down reasons, memory in use and power.
 - `logs/long_set.log`: what the trainer printed, with the whole trace of the error.
