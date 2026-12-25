@@ -1,0 +1,51 @@
+[22:32:00] loading /root/hsr-hf/hub/models--Qwen--Qwen3.6-35B-A3B/snapshots/995ad96eacd98c81ed38be0c5b274b04031597b0 via streaming 4-bit loader (CPU-RAM-light)...
+[22:32:00]   host CPUs: 63 visible, quota 20.16, torch threads 32, OMP_NUM_THREADS=None
+[22:32:01]   checkpoint: local directory /root/hsr-hf/hub/models--Qwen--Qwen3.6-35B-A3B/snapshots/995ad96eacd98c81ed38be0c5b274b04031597b0
+[22:32:01]   untied output head recovered from 'lm_head.weight' (outside the 'model.language_model.' text-tower prefix, which would otherwise drop it)
+[22:32:01]   fusing + quantizing experts (up to 40x256) to nf4 (streaming)...
+[22:32:37]   quantized experts on 40/40 MoE layers (256 experts each)
+[22:32:37]   loading non-expert weights (attention/embeddings/router/norms/dense-mlp)...
+[22:33:06] [absmax-dq] 40 expert stacks: absmax 2.013 GB -> 0.511 GB (3.938x, bitsandbytes nested statistics)
+[22:33:06] attn LoRA 40 projs | train experts=True attn=True router=False
+/root/hsr-src/experts4bit_qlora/train.py:539: RuntimeWarning: [e4b.fast] this model's recurrent blocks run transformers' reference PyTorch path, outside the fused expert runtime: modeling_qwen3_5_moe.causal_conv1d_fn, modeling_qwen3_5_moe.causal_conv1d_update, modeling_qwen3_5_moe.torch_chunk_gated_delta_rule, modeling_qwen3_5_moe.torch_recurrent_gated_delta_rule. Install mamba-ssm / causal-conv1d / flash-linear-attention for their kernels.
+  n_fast = enable_fast_train(model, dgrad=True, absmax_dq=False)
+[22:33:06] [fast-train] 40 ExpertsLoRA wrapper(s) on the fused path (dgrad=True); chunked LM loss installed by enable_fast_train
+[22:33:06] loaded. trainable: 115,773,440 (lora 115,773,440 + router 0) | offload=off | GPU mem: 21.75 GB
+[22:33:06] preparing dataset (alpaca, response-only loss)...
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is not installed. This is correct but much slower; install `causal_conv1d` for the optimized kernel.
+[transformers] `chunk_gated_delta_rule` is falling back to its reference PyTorch implementation because `flash-linear-attention` is not installed. This is correct but much slower; install `flash-linear-attention` for the optimized kernel.
+[22:33:34] held-out eval loss BEFORE: 0.5875
+[22:33:34] training: 200 steps x grad_accum 4 (seq<= 1024), lr=0.0002, cosine+warmup, eval every 50
+[22:33:57]   step 1/200  loss 0.551  ema 0.551  (23.0s/step, 306 tok/s)
+[22:34:47]   step 10/200  loss 0.192  ema 0.356  (7.3s/step, 928 tok/s)
+[22:35:42]   step 20/200  loss 0.112  ema 0.241  (6.4s/step, 1064 tok/s)
+[22:36:35]   step 30/200  loss 0.153  ema 0.206  (6.0s/step, 1120 tok/s)
+[22:37:28]   step 40/200  loss 0.194  ema 0.188  (5.8s/step, 1151 tok/s)
+[22:38:22]   step 50/200  loss 0.230  ema 0.193  (5.7s/step, 1166 tok/s)
+[22:38:35]   [eval] step 50: held-out loss 0.1716 (best 0.1716)  *new best -> saved
+[22:39:31]   step 60/200  loss 0.225  ema 0.186  (5.9s/step, 1127 tok/s)
+[22:40:29]   step 70/200  loss 0.156  ema 0.181  (5.9s/step, 1131 tok/s)
+[22:41:29]   step 80/200  loss 0.165  ema 0.174  (5.9s/step, 1132 tok/s)
+[22:42:26]   step 90/200  loss 0.164  ema 0.175  (5.9s/step, 1138 tok/s)
+[22:43:22]   step 100/200  loss 0.109  ema 0.164  (5.9s/step, 1144 tok/s)
+[22:43:35]   [eval] step 100: held-out loss 0.1500 (best 0.1500)  *new best -> saved
+[22:44:32]   step 110/200  loss 0.132  ema 0.163  (6.0s/step, 1126 tok/s)
+[22:45:28]   step 120/200  loss 0.139  ema 0.164  (5.9s/step, 1130 tok/s)
+[22:46:23]   step 130/200  loss 0.229  ema 0.159  (5.9s/step, 1137 tok/s)
+[22:47:18]   step 140/200  loss 0.189  ema 0.168  (5.9s/step, 1144 tok/s)
+[22:48:12]   step 150/200  loss 0.155  ema 0.164  (5.9s/step, 1149 tok/s)
+[22:48:26]   [eval] step 150: held-out loss 0.1434 (best 0.1434)  *new best -> saved
+[22:49:22]   step 160/200  loss 0.140  ema 0.157  (5.9s/step, 1136 tok/s)
+[22:50:18]   step 170/200  loss 0.159  ema 0.156  (5.9s/step, 1141 tok/s)
+[22:51:14]   step 180/200  loss 0.110  ema 0.154  (5.9s/step, 1144 tok/s)
+[22:52:09]   step 190/200  loss 0.133  ema 0.153  (5.9s/step, 1148 tok/s)
+[22:53:05]   step 200/200  loss 0.152  ema 0.151  (5.9s/step, 1152 tok/s)
+[22:53:18]   [eval] step 200: held-out loss 0.1395 (best 0.1395)  *new best -> saved
+[22:53:18] training done in 1184s | peak GPU mem: 27.28 GB (offload=off)
+[22:53:31] held-out eval loss: BEFORE 0.5875 -> AFTER 0.1395 (delta -0.4480) | best 0.1395
+[22:53:32] saved final adapter (240 tensors) -> /tmp/hsr-7mnomiou/adapter_last.pt ; best kept at adapter_best.pt
+[transformers] `causal_conv1d_update` is falling back to its reference PyTorch implementation because `causal_conv1d` is not installed. This is correct but much slower; install `causal_conv1d` for the optimized kernel.
+[transformers] `fused_recurrent_gated_delta_rule` is falling back to its reference PyTorch implementation because `flash-linear-attention` is not installed. This is correct but much slower; install `flash-linear-attention` for the optimized kernel.
+whole-11 raw sql: 1702/2304 in 578s, 2970 decode steps
+whole-untrained raw sql: 562/800 in 265s, 1438 decode steps
+UNTRAINED 364.690

@@ -1,0 +1,11 @@
+{
+ "blob_sha256": "ce2a08c652de5decd82afad8d5cd720c6a0e2eaf39984e2f893b8e0c148dd3a4",
+ "checked_at": "2026-12-24T22:10:01Z",
+ "commit": "eb72379df128004f46c8f691cd35113606271114",
+ "package_tree": "c161040fff18edcb67432476d5b610216771c160",
+ "path": "bench/hsr/HSR-PREREG.md",
+ "ref": "refs/heads/registration/hsr",
+ "repo": "experts4bit-qlora",
+ "schema": "registration-state/1",
+ "state": "pushed"
+}
