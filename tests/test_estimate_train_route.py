@@ -178,13 +178,15 @@ def _no_card_digest(cfg, monkeypatch):
                                   optimizer=opt)
     for k in env:
         monkeypatch.delenv(k)
-    return fp.device_bytes, hashlib.sha256(json.dumps(fp.to_dict(), sort_keys=True).encode()).hexdigest()[:16]
+    told = fp.to_dict()
+    told["unmodelled"] = [u for u in told["unmodelled"] if not u.startswith("micro-batches shorter than")]           # said since #2367
+    return fp.device_bytes, hashlib.sha256(json.dumps(told, sort_keys=True).encode()).hexdigest()[:16]
 
 
 @pytest.mark.parametrize("cfg, want", NO_CARD_TABLE, ids=[f"{c[0]}-{i}" for i, (c, _) in enumerate(NO_CARD_TABLE)])
 def test_no_card_is_byte_identical(cfg, want, monkeypatch):
     """No card, no change: every item, detail, unmodelled line and refusal is what c4120a53 returned for the same call. Two rows
-    (7 and 14, the offloaded ones) were re-pinned in #2319, which reworded the staging item's detail and moved no byte."""
+    (7 and 14, the offloaded ones) were re-pinned in #2319, which reworded the staging item's detail and moved no byte. The note on shorter micro-batches is newer and left out."""
     assert _no_card_digest(cfg, monkeypatch) == want
 
 

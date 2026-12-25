@@ -15758,6 +15758,32 @@
         "the private receipt store, runs lin-s0-r24-h100nvl-1, lin-s0-r816-h100nvl-1, lin-s1-r24-h100nvl-1, lin-s1-r816-h100nvl-1, lin-s2-r24-h100nvl-1 and lin-s2-r816-h100nvl-1 (the launcher's receipts and teardown proofs)"
       ],
       "notes": "Pre-registered in LIN-PREREG.md (work item #2242) with Amendments 1 to 3; the boxes ran from the pushed registration/lin head, and each receipt's registration.json is checked against main by scripts/check_premerge_receipts.py. 3 SE per rank (fanin_normal, fanin_uniform): r = 2 0.0871, 0.0992; r = 4 0.1546, 0.1560; r = 8 0.0747, 0.0336; r = 16 0.0790, 0.0854. Per seed at r = 2: normal 1.684, 1.586, 1.652; fanin_normal 1.327, 1.316, 1.328; fanin_uniform 1.328, 1.287, 1.340. Reported, not graded: in all 36 runs the held-out loss is lowest at step 50 and rises at every reading after it, so step 200 comes after each run's lowest held-out loss, and at step 200, 27 of the 36 runs sit above the untrained step-0 held-out loss (1.5552): every run at r = 8 and 16, every normal run at r = 2 and six of the nine at r = 4, so each delta is the gap between two runs past their lowest held-out loss, not a ranking of trained quality; at step 50 the fan-in draws read 0.946 to 0.980 and normal 1.094 to 1.114 (means over seeds). At r = 2 normal clips 71.8% of steps and the fan-in draws 2.2% and 2.3% (P4). One learning rate (2e-4), one schedule, 200 steps, the fused expert path and this model only: not another learning rate, schedule, budget, path or model, and not a claim about why. By the registration's Consequence, the default stays normal; that the fan-in draws are better at r = 2 allows a separate issue to propose another default with its own registration, and nothing here changes it. USD 32.00 for the six boxes (shared with e4b.train.lin.init-scale.qwen36.h100nvl.2026-12-20)."
+    },
+    {
+      "id": "e4b.train.ofp.estimate-vs-peak.qwen3.5090.2026-12-24",
+      "package": "experts4bit-qlora",
+      "area": "train",
+      "model": "Qwen/Qwen3-30B-A3B @ ad44e777bcd1",
+      "claim": "Lane OFP, one RTX 5090, Qwen3-30B-A3B with its NF4 experts offloaded to pinned host memory, four micro-batches a step: estimate_qlora_footprint's default price, which describes the stock accumulation loop, is below the requested peak of five of the eight registered layer_major_step cells: moe_group 1 at 1,024 tokens a micro-batch (579,157,956 B short) and 4,096 (965,733,300 B), and moe_group 4 at 1,024 (578,913,516 B), 2,048 (1,333,623,200 B) and 4,096 (3,901,081,152 B). It covers moe_group 1 at 512 and 2,048, moe_group 4 at 512, and the stock loop at all four lengths (331,608,812 to 598,157,744 B over).",
+      "value": 3901081152,
+      "unit": "B, the requested peak of one layer_major_step at moe_group 4 and 4,096 tokens a micro-batch (13,567,014,528 B, optimizer update included) minus estimate_qlora_footprint's device_bytes for one such micro-batch (9,665,933,376 B)",
+      "hardware": "RTX 5090 (sm_120, 32607 MiB, driver 615.71.09, PCIe gen 4 x16), one rented host (AMD EPYC 7543, 128 logical CPUs visible, 241 GiB RAM available to the box)",
+      "conditions": "OFP-PREREG.md (#2327), pushed on registration/ofp before the box started; e4b 0.60.0 @727021ec (package tree 95f35d24363353ac4e74d829f3c0d3f00df58cfd) + grouped-nf4-gemm 0.52.0 @5216f9fb; torch 2.8.0+cu128, transformers 5.18.0, bitsandbytes 0.50.2; Qwen/Qwen3-30B-A3B @ad44e777, 48 of 48 layers offloaded and pinned, enable_fast_train(dgrad=True), LoRA r 16 alpha 16 in bf16 on the experts only, bitsandbytes 8-bit AdamW; packed Alpaca rows (slice sha256 68e3d31c), two rows a micro-batch of 256 to 2,048 tokens each, four micro-batches a step; PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True, CUBLAS_WORKSPACE_CONFIG=:4096:8; one measured step a cell after a warm-up step, the estimate for that card and torch written before the step it is compared with; verdict by bench/ofp/ofp_reduce.py",
+      "measured_on": "2026-12-24",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/ofp/RESULTS-ofp.md",
+        "bench/ofp/OFP-PREREG.md",
+        "bench/ofp/ofp_reduce.py",
+        "bench/ofp/receipts/ofp-5090-1/peak.json",
+        "bench/ofp/receipts/ofp-5090-1/verdict.json",
+        "bench/ofp/receipts/ofp-5090-1/SHA256SUMS"
+      ],
+      "evidence_private": [
+        "the private receipt store, run ofp-5090-1 (the launcher's receipt and its teardown proof)"
+      ],
+      "notes": "Pre-registered in OFP-PREREG.md (work item #2327) before the box started. One draw a cell, one card, one model. The estimate is package tree 95f35d24's; #2363 later lowered it by 201,326,592 B at 4,096 tokens with grouped-nf4-gemm 0.52.0, which leaves the same five cells short. The same pull request as this row adds the layer_major_microbatches and moe_group arguments. Against the eight cells the new price is 372,686,908 to 2,761,570,816 B above the peak; its bounds were revised after the read, and the one that decides both 1,024-token cells was added after it, so that comparison is not a registered verdict. The lane's other question, step time over 480 steps, is UNTESTED."
     }
   ]
 }
