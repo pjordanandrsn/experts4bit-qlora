@@ -1,0 +1,255 @@
+# Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
+"""CC12's published reading recomputes from its receipts (bench/cc12/receipts)."""
+
+import gzip
+import hashlib
+import importlib.util
+import json
+import re
+import shutil
+from pathlib import Path
+
+import pytest
+
+CC12 = Path(__file__).resolve().parents[1] / "bench" / "cc12"
+RUNS = sorted(p.name for p in (CC12 / "receipts").iterdir())
+AGAIN = "cc12-5070u-1"                                                # Amendment 1: one arm, on the newer package
+BOXES = [r for r in RUNS if r != AGAIN]                               # the plan's
+spec = importlib.util.spec_from_file_location("cc12_reduce_for_results", CC12 / "cc12_reduce.py")
+R = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(R)
+sha = lambda b: hashlib.sha256(b).hexdigest()  # noqa: E731
+
+
+def left_to_right(xs, start=0):
+    """``sum`` as the box's Python 3.11 did it. From 3.12 it also carries the rounding error, which moves last digits."""
+    for x in xs:
+        start += x
+    return start
+
+
+def digests(box, name):
+    return dict(reversed(x.split("  ")) for x in (CC12 / "receipts" / box / name).read_text().splitlines())
+
+
+def verdict(box):
+    return json.loads((CC12 / "receipts" / box / "verdict.json").read_text())
+
+
+def steps(box, arm):
+    return [e for e in map(json.loads, (CC12 / "receipts" / box / "events" / f"{arm}.jsonl").read_text().splitlines()) if e["kind"] == "step"]
+
+
+def page():
+    return " ".join((CC12 / "RESULTS-cc12.md").read_text().split())
+
+
+@pytest.fixture
+def evidence(tmp_path, request):
+    """The folder as the box left it: the card samples unpacked, and the step table, which is the committed one."""
+    for p in (CC12 / "receipts" / request.param).rglob("*"):
+        to = tmp_path / p.relative_to(CC12 / "receipts" / request.param)
+        if p.is_dir():
+            to.mkdir(exist_ok=True)
+        elif p.suffix == ".gz":
+            to.parent.mkdir(exist_ok=True)
+            to.with_suffix("").write_bytes(gzip.decompress(p.read_bytes()))
+        elif p.name != "verdict.json":
+            to.parent.mkdir(exist_ok=True)
+            to.write_bytes(p.read_bytes())
+    shutil.copy(CC12 / "cc12_steps.json", tmp_path / "plan.json")
+    if request.param == AGAIN:
+        shutil.copy(CC12 / "cc12_steps_update.json", tmp_path / "plan_update.json")
+    return request.param, tmp_path
+
+
+@pytest.mark.parametrize("evidence", RUNS, indirect=True)
+def test_the_digests_are_the_files(evidence):
+    box, unpacked = evidence
+    home, sums, store = CC12 / "receipts" / box, digests(box, "SHA256SUMS"), digests(box, "STORE-ONLY.sha256")
+    here = {p.relative_to(home).as_posix(): sha(p.read_bytes()) for p in home.rglob("*") if p.is_file()}
+    for name in ("README.md", "SHA256SUMS", "STORE-ONLY.sha256"):
+        here.pop(name)
+    assert sums == {**here, **store} and {"verdict.json", "registration.json", "pins.json", "processes.jsonl"} <= here.keys()
+    assert store == {n: sha((unpacked / n).read_bytes()) for n in store} and "plan.json" in store
+    assert {n + ".gz" for n in store if not n.startswith("plan")} == {n for n in here if n.endswith(".gz")}
+
+
+@pytest.mark.parametrize("box", RUNS)
+def test_the_box_ran_the_registered_commit(box):
+    told, pins = (json.loads((CC12 / "receipts" / box / n).read_text()) for n in ("registration.json", "pins.json"))
+    assert pins["e4b"] == told["commit"] and pins["run_id"] == box and told["path"] == "bench/cc12/CC12-PREREG.md"
+    assert sha((CC12 / "CC12-PREREG.md").read_bytes()) == told["blob_sha256"]                         # as the box read it
+    assert f"package tree `{told['package_tree']}`" in page()
+
+
+@pytest.mark.parametrize("evidence", RUNS, indirect=True)
+def test_the_verdict_recomputes_byte_for_byte(evidence, monkeypatch):
+    box, unpacked = evidence
+    monkeypatch.setattr(R, "sum", left_to_right, raising=False)
+    assert json.dumps(R.reduce(unpacked), indent=1, allow_nan=False) + "\n" == (CC12 / "receipts" / box / "verdict.json").read_text()
+
+
+def cells(label):
+    """The cells of the page's table row that begins with ``label``."""
+    row = next(x for x in (CC12 / "RESULTS-cc12.md").read_text().splitlines() if x.startswith(f"| {label}"))
+    return [c.strip() for c in row.strip("|").split("|")][1:]
+
+
+ARMS = ("default", "long", "long_auto", "stock")
+CARD = {"cc12-3060-1": "RTX 3060", "cc12-5070-1": "RTX 5070"}
+OLD, NEW = CARD
+
+
+def test_both_cards_of_the_plan_are_here():
+    assert BOXES == list(CARD) and all(verdict(b)["box"]["card"].endswith(CARD[b]) for b in BOXES)
+    for arm in ARMS:                                                  # the same steps, rows and lengths on both
+        assert [(s["of"], s["micro_batches"]) for s in steps(OLD, arm)] == [(s["of"], s["micro_batches"]) for s in steps(NEW, arm)]
+
+
+@pytest.mark.parametrize("box", BOXES)
+def test_the_table_states_what_the_receipts_say(box):
+    arms, card = verdict(box)["arms"], CARD[box]
+    d = [arms[n] for n in ARMS]
+    gb = lambda b: f"{b / 1e9:.2f} GB"  # noqa: E731
+    assert cells(f"**{card}**, fit, bar 11.0 GB") == [f"**{a['verdict']}**" for a in d]
+    ran_out = arms["long_auto"]["ran_out"]
+    assert (ran_out["times"], ran_out["after_steps"], ran_out["of"]) == (1, 2, 43) and arms["long_auto"]["token_budget"] == {"asked": 2048, "settled": 1024}
+    assert cells(f"{card}, highest memory allocated") == [("ran out at " if "ran_out" in a else "") + gb(a["peak"]["allocated"]) for a in d]
+    assert cells("either card, upper bound for the measured steps") == [f"{a['bound_gb_of_the_measured_steps']:.2f} GB" for a in d]
+    t = [a.get("time") for a in d]
+    assert cells(f"{card}, seconds a step") == [f"{x['step_s_median']:.1f} ({x['step_s_range'][0]:.1f} to {x['step_s_range'][1]:.1f})" if x else "not timed" for x in t]
+    assert cells(f"{card}, tokens a second") == [f"{x['tokens_a_s']:.0f} / {x['answer_tokens_a_s']:.0f}" if x else "not timed" for x in t]
+    assert {x["timed_steps"] for x in t if x} == {32}
+    for n, a, x, cell in zip(ARMS, d, t, cells(f"{card}, full run, worked out from 32 timed steps"), strict=True):
+        assert cell.startswith(f"{x['run_hours']:.1f} h for {x['run_steps']:,} steps, {a['time_verdict']}" if x else "not timed")
+        if n == "long":
+            assert cell.endswith(f"{x['run_rows']:,} rows from a set of {x['distinct_rows']:,}")
+
+
+def test_the_page_opens_with_what_was_not_done():
+    first = page().split("| **RTX 3060**", 1)[0]
+    assert "No run was made to its end, and nothing was scored." in first and "each with nothing else on it" in first
+    for box in BOXES:
+        for arm, of in (("default", "1,000"), ("long", "190")):
+            assert f"{len({s['of'] for s in steps(box, arm)})} different {'steps of' if arm == 'default' else 'of'} {of}" in first
+    t, u = (verdict(b)["arms"]["default"]["time"] for b in BOXES)
+    assert f"A step took {t['step_s_median']:.1f} seconds on the RTX 3060 and {u['step_s_median']:.1f} on the RTX 5070." in first
+    assert (f"is worked out from 32 timed steps at {t['run_hours']:.1f} and {u['run_hours']:.1f} hours, because it passes over its "
+            f"{t['distinct_rows']:,} rows {t['run_rows'] / t['distinct_rows']:.0f} times") in first
+    assert (t["run_rows"], t["distinct_rows"]) == (u["run_rows"], u["distinct_rows"])
+
+
+def test_the_page_opens_with_the_room_left_beside_the_training():
+    first, said = page().split("| **RTX 3060**", 1)[0], []
+    for box in BOXES:
+        doc = verdict(box)
+        assert all(a["with_a_desktop"]["room"] is False for a in doc["arms"].values())
+        said += [f"{doc['arms'][n]['peak']['whole_card_at_least'] / 1e9:.2f}" for n in ("default", "long")] + [f"{doc['box']['card_bytes'] / 1e9:.2f}"]
+    assert "Neither card has room for a screen as well" in first
+    assert "held at least {} and {} GB of its {} on the RTX 3060, and {} and {} of {} on the RTX 5070".format(*said) in first
+    peak, card = verdict(NEW)["arms"]["long"]["peak"], verdict(NEW)["box"]["card_bytes"]
+    used, reserved, whole = (peak[k] for k in ("allocated", "reserved", "whole_card_at_least"))
+    assert used < reserved < whole < card
+    assert (f"{used / 1e9:.2f} GB allocated does not mean {(card - used) / 1e9:.0f} GB of room:** of those {whole / 1e9:.2f} GB, PyTorch had reserved "
+            f"up to {reserved / 1e9:.2f}, to use again, and at most {used / 1e9:.2f} were in use at once") in first
+
+
+def test_the_page_states_the_hosts_and_their_links():
+    host = [[a["host_memory"] for a in verdict(b)["arms"].values()] for b in BOXES]
+    x, y = ([f"{max(h[k] for h in hs) / 1e9:.1f}" for hs in host] for k in ("VmHWM", "RssAnon+RssShmem"))
+    assert f"peaked at {x[0]} and {x[1]} GB; at most {y[0]} and {y[1]} GB of it, as read about once a second, was the program's own memory" in page()
+    a, b = (verdict(b)["box"]["link_gbps"] for b in BOXES)
+    assert f"{a:.1f} GB/s to the RTX 3060, {b:.1f} to the RTX 5070" in page()
+
+
+def test_the_page_states_what_the_loss_setting_saves_on_the_steps_both_arms_took():
+    said = []
+    for box in BOXES:
+        (a0, a1), (b0, b1) = (steps(box, arm)[:2] for arm in ("long", "long_auto"))
+        for a, b in ((a0, b0), (a1, b1)):
+            assert (a["of"], a["micro_batches"]) == (b["of"], b["micro_batches"]) and a["loss"] == pytest.approx(b["loss"], rel=1e-6)           # the two losses round differently
+        below = [sum(rows * width * 151_936 * 4 < 2**30 for rows, width in s["micro_batches"]) for s in (b0, b1)]     # the default's own limit
+        assert below == [1, 0] and a0["losses"]["small_calls"] == a1["losses"]["small_calls"] == b1["losses"]["small_calls"] == 0 < b0["losses"]["small_calls"]
+        assert abs(a1["allocated"] - b1["allocated"]) < 0.01e9
+        said += [f"{s['allocated'] / 1e9:.2f}" for s in (b0, a0)]
+    assert "took the peak from {} to {} GB on the RTX 3060 and from {} to {} on the RTX 5070".format(*said) in page()
+
+
+def test_the_page_says_that_the_failed_step_was_not_run_with_the_setting():
+    size = lambda batches: sum(rows * width for rows, width in batches)  # noqa: E731
+    for box in BOXES:
+        out, ran = verdict(box)["arms"]["long_auto"]["ran_out"], steps(box, "long")
+        assert out["of"] not in {s["of"] for s in ran}
+        most = max(size(s["micro_batches"]) for s in ran)
+        assert most > size(out["micro_batches"])
+        assert (f"That very step was not run with the setting. The steps that were had up to {most:,} padded tokens, against its "
+                f"{size(out['micro_batches']):,}.") in page()
+
+
+def test_the_page_compares_the_two_loops_on_the_same_steps():
+    for box in BOXES:
+        doc, a, b = verdict(box), steps(box, "default"), steps(box, "stock")
+        assert [(s["of"], s["micro_batches"]) for s in a] == [(s["of"], s["micro_batches"]) for s in b]
+        assert abs(doc["arms"]["default"]["peak"]["allocated"] - doc["arms"]["stock"]["peak"]["allocated"]) < 0.01e9
+    x, y = (verdict(b)["stock_over_default"] for b in BOXES)
+    before = json.loads((CC12.parent / "p146" / "receipts" / "p146-4090-6" / "verdict.json").read_text())["S"]
+    assert f"took {x:.2f} times as long a step on the RTX 3060 and {y:.2f} times on the RTX 5070, on the same steps and with the same peak" in page()
+    assert f"On an RTX 4090 that ratio was {before:.2f}" in page()
+
+
+def test_the_page_says_which_code_the_boxes_ran():
+    assert "The package with #2362 does not change that advice." in page() and "The table is of the package from before it." in page()
+    trees = {r: json.loads((CC12 / "receipts" / r / "registration.json").read_text())["package_tree"] for r in RUNS}
+    assert trees[OLD] == trees[NEW] != trees[AGAIN] and f"on package tree `{trees[AGAIN]}`" in page()
+
+
+def section():
+    return page().split("## Without the setting, on the newer package", 1)[1].split("## What it does not show", 1)[0]
+
+
+def test_the_page_keeps_amendment_1s_two_answers_apart():
+    a, b = verdict(NEW)["arms"]["long_auto"], verdict(AGAIN)["arms"]["long_auto"]
+    assert list(verdict(AGAIN)["arms"]) == ["long_auto"] and verdict(AGAIN)["box"]["card"] == verdict(NEW)["box"]["card"]
+    gb = lambda n: f"{n / 1e9:.2f} GB"  # noqa: E731
+    at = a["ran_out"]["allocated"] if "allocated" in a["ran_out"] else a["peak"]["allocated"]
+    step = b["the_step_that_ran_out"]
+    assert (step["step"], step["reading"], a["ran_out"]["of"]) == (43, "CURED", 43) and step["micro_batches"] == a["ran_out"]["micro_batches"]
+    third = next(s for s in steps(AGAIN, "long_auto") if s["of"] == 43)
+    assert (third["budget"], third["losses"]["chunked_calls"], third["losses"]["small_calls"], third["allocated"]) == (2048, 4, 0, step["allocated"])
+    assert cells("**step 43**, which ran out of memory") == [
+        f"ran out at {gb(at)}", f"**CURED**: ran at the full token budget, all four losses in chunks, {gb(step['allocated'])}"]
+    assert cells("**the recipe**, bar 11.0 GB") == [f"**{x['verdict']}**, out of memory at step {x['ran_out']['of']}" for x in (a, b)]
+    most = max(steps(AGAIN, "long_auto"), key=lambda s: s["allocated"])
+    assert most["allocated"] == b["peak"]["allocated"] and cells("highest memory allocated") == [gb(at), f"{gb(most['allocated'])}, in step {most['of']}"]
+
+
+def test_the_page_says_how_the_newer_package_ran_out():
+    out, events = verdict(AGAIN)["arms"]["long_auto"]["ran_out"], (CC12 / "receipts" / AGAIN / "events" / "long_auto.jsonl").read_text().splitlines()
+    oom = next(e for e in map(json.loads, events) if e["kind"] == "oom")
+    assert (out["times"], out["after_steps"], oom["of"], oom["all_in_chunks"], "calls" in oom) == (1, 4, 91, False, False)
+    logits = [rows * width * 151_936 * 4 for rows, width in out["micro_batches"]]
+    whole = [b for b in logits if b < 2**30]                          # by the rule: each below its own limit, together below the update's
+    ran = steps(AGAIN, "long_auto")
+    assert len(whole) == 2 and sum(whole) < ran[-1]["logits_limit"] and f"({ran[-1]['logits_limit'] / 2**30:.2f} GiB on 12 GB)" in section()
+    asked, free, used, held = re.search(r"allocate ([\d.]+) MiB.*?of which ([\d.]+) MiB is free.*?memory ([\d.]+) GiB is allocated.*?and ([\d.]+) GiB is reserved",
+                                        out["message"]).groups()
+    assert 0 <= float(asked) - max(whole) / 2**20 < 2                 # the allocator rounds up to 2 MiB
+    assert f"its two smaller micro-batches keep {sum(whole) / 2**30:.2f} GiB of whole logits" in section()
+    assert (f"asked for {float(asked):,.0f} MiB with {float(free):.0f} free, while PyTorch had {used} GiB in use and {held} GiB more in reserve" in section())
+    full = [s["of"] for s in ran if s["budget"] == 2048]
+    assert full == [0, 1, 43, 78] and len(ran) == 19 and "**Only four of the 19 steps ran at the full token budget**: 0, 1, 43 and 78." in section()
+    assert "Step 36, which the amendment had added, was therefore not tested." in section()
+    assert "Neither step 43 nor step 91 has run with the setting." in section()
+    assert not {43, 91} & {s["of"] for b in BOXES for s in steps(b, "long")}
+
+
+def test_the_advice_stays_where_the_recipe_did_not_fit():
+    choosing = " ".join((CC12.parents[1] / "docs" / "CHOOSING.md").read_text().split())
+    assert "**For longer rows, set `E4B_CHUNKED_LM_LOSS=1`.**" in page() and verdict(AGAIN)["arms"]["long_auto"]["verdict"] == "DOES_NOT_FIT"
+    assert "**On 12 GB that is not low enough for rows of up to 1,024 tokens:**" in choosing and "Set `1` there." in choosing
+
+
+def test_the_page_never_says_a_full_run_was_made():
+    text = page()
+    assert not re.search(r"\btook [\d.]+ hours|trained for [\d.]+ hours|completed", text) and "worked out" in text

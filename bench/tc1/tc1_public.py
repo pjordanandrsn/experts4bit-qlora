@@ -2,7 +2,7 @@
 which the registered reducer rebuilds the box's RESULTS.
 
 The box's own ``box.json``, cell receipts and ``summary.txt`` name the rented host (the instance id, the container's host name, the
-GPU's UUID), so they stay in the private receipt store, byte-exact, with ``RESULTS-tc1.md`` (which embeds ``box.json``). ``derive``
+GPU's UUID), so they stay in the private receipt store, byte-exact, with ``RESULTS-tc1.md`` (which embeds ``box.json``, except for a box of amendment 85). ``derive``
 writes copies of those three with exactly the identifying fields removed:
 - ``box.json`` without ``instance_id`` and ``hostname``;
 - each cell receipt without ``env.host``'s ``uuid``, ``vast_instance_id`` and ``container_host``;
@@ -11,7 +11,8 @@ writes copies of those three with exactly the identifying fields removed:
 Everything else is unchanged, and ``derive`` refuses if a derived file still names the instance, the host or a GPU UUID.
 
 ``rebuild`` puts the committed identifier-free files and the derived copies in one ``tc1/`` directory and runs this checkout's
-``tc1_reduce.py`` on it. The result differs from the store's ``RESULTS-tc1.md`` only in the two ``box.json`` lines removed.
+``tc1_reduce.py`` on it (``pos85.py`` for a box of amendment 85). The result differs from the store's ``RESULTS-tc1.md`` only in the two ``box.json`` lines
+removed, and for amendment 85, whose report embeds no ``box.json``, not at all.
 
     python bench/tc1/tc1_public.py derive STORE_TC1_DIR OUT_PUBLIC_DIR
     python bench/tc1/tc1_public.py rebuild RECEIPT_DIR --md OUT.md
@@ -79,6 +80,13 @@ def derive(store_tc1, out):
     return sorted(written)
 
 
+def reducer(work):
+    """The command that wrote this box's report: ``tc1_run.sh`` hands a box of amendment 85 to that amendment's own rule."""
+    if any(f.startswith("qwen3pos85_") for f in os.listdir(work)):
+        return [os.path.join(HERE, "pos85.py"), "reduce", work]
+    return [os.path.join(HERE, "tc1_reduce.py"), work]
+
+
 def rebuild(receipt_dir, md):
     """Run the reducer on ``RECEIPT_DIR/tc1`` (the committed files) overlaid with ``RECEIPT_DIR/public`` (the derived ones)."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -89,8 +97,7 @@ def rebuild(receipt_dir, md):
             if f in DERIVED or f.endswith(".json"):
                 shutil.copy(os.path.join(pub, f), os.path.join(work, f))
         out = os.path.join(tmp, "RESULTS-tc1.md")
-        subprocess.run([sys.executable, os.path.join(HERE, "tc1_reduce.py"), work, "--md", out], check=True,
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run([sys.executable, *reducer(work), "--md", out], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         shutil.copy(out, md)
 
 

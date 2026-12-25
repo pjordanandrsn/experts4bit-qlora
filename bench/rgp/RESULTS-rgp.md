@@ -48,10 +48,11 @@ Host single-thread loop: 23.93.
 
 In the default mode, which P1 does not cover, `1off`, `1on` and `Ron` gave the same loss bytes in 18 of 18 steps.
 
-Route decisions changed against `A_1`, of 53,568 a step (in brackets: with an unchanged input row):
+Route decisions changed against `A_1` (in brackets: with an unchanged input row). The steps differ in length, so the first row gives each step's own total:
 
 | arm | step 1 | step 2 | step 3 | step 4 |
 |---|---|---|---|---|
+| all decisions | 53,568 | 32,064 | 80,064 | 62,784 |
 | `B_1` | 5,925 (16) | 5,270 (20) | 16,374 (52) | 13,446 (6) |
 | `C_1` | 0 (0) | 4,258 (0) | 13,174 (0) | 9,509 (0) |
 <!-- rgp_page.py: end -->

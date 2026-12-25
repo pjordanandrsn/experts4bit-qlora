@@ -312,7 +312,7 @@ def _print_env_help(which: str) -> None:
         ("LAYER_MAJOR", "0", "layer-major accumulation: stage each offloaded layer once per step (needs OFFLOAD_EXPERTS=1; implies FAST_TRAIN=1)"),
         ("E4B_TRAIN_DETERMINISTIC", "0", "the deterministic mode: det gather + strict mode around each backward + no fill; needs CUBLAS_WORKSPACE_CONFIG=:4096:8 (refused otherwise)"),
         ("E4B_ABSMAX_DQ", "auto", "double-quantize the frozen expert absmax: on for resident training (0 off, 1 required)"),
-        ("E4B_CHUNKED_LM_LOSS", "auto", "auto: the loss over token chunks only where a forward's fp32 logits would reach 1 GiB; 1 or a chunk size: every training forward; 0: the stock loss"),
+        ("E4B_CHUNKED_LM_LOSS", "auto", "auto: the loss over token chunks only where a forward's fp32 logits would reach 1 GiB, or under LAYER_MAJOR=1 an update's together a fifth of the card (so it depends on the card's size); 1 or a chunk size: every training forward; 0: the stock loss"),
         ("DO_GEN", "1", "sample generations during training"),
         ("SEED", "0", "torch manual seed"),
         ("OUT", "./experts4bit-lora-out", "adapter output dir"),

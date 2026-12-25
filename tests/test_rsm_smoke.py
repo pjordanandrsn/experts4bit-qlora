@@ -4,8 +4,9 @@ the real snapshots and resumes, the real refusal and the real reducer.
 
 Stood in for: the install and the download; what only the box can say of itself (its card, its versions, its commits);
 ``torch.cuda``'s memory figures; the trainer's ``DEVICE``; ``datasets``, where it is not installed; and, in the deterministic runs, the frozen grouped kernel (the stand-in of
-tests/test_lin_measure_smoke.py). Three registered constants are edited in the staged reducer: the tiny model's and the made-up
-rows' hashes, and the number of CUDA random states, which is none here. So CUDA's random state and real kernels are not covered.
+tests/test_lin_measure_smoke.py). Four registered constants are edited in the staged reducer: the tiny model's and the made-up
+rows' hashes, the trainer's (today's ``train.py`` and ``resume.py`` are rehearsed, not the two files the lane ran), and the number of
+CUDA random states, which is none here. So CUDA's random state and real kernels are not covered.
 
 This file is also the sandbox's ``python``: ``python test_rsm_smoke.py --box-python <arguments>``."""
 import hashlib
@@ -184,7 +185,9 @@ def _rehearse(root, tiny, left=36000, **more):
     for name in ("rsm_run.sh", "rsm_box.py", "rsm_reduce.py"):
         shutil.copy(KIT / name, w / name)
     text = (w / "rsm_reduce.py").read_text()
-    for old, new in ((r'CONFIG_SHA256 = "[0-9a-f]{64}"', f'CONFIG_SHA256 = "{_sha(tiny / "snap" / "config.json")}"'),
+    code = {n: _sha(REPO / "experts4bit_qlora" / n) for n in ("train.py", "resume.py")} | more.pop("code", {})
+    for old, new in (*((rf'"{re.escape(n)}": "[0-9a-f]{{64}}"', f'"{n}": "{x}"') for n, x in code.items()),
+                     (r'CONFIG_SHA256 = "[0-9a-f]{64}"', f'CONFIG_SHA256 = "{_sha(tiny / "snap" / "config.json")}"'),
                      (r'DATA_SHA256 = "[0-9a-f]{64}"', f'DATA_SHA256 = "{_sha(tiny / "rows.parquet")}"'),
                      (r"MIN_CUDA_STATES = 22, 1", "MIN_CUDA_STATES = 22, 0")):
         text, n = re.subn(old, new, text)
@@ -251,6 +254,7 @@ def test_a_resume_that_forgets_the_random_state_is_broken(rehearsals):
 @pytest.mark.parametrize("more,code,why", [
     ({"SAVE_EVERY": 3}, 9, "settings already in the environment: SAVE_EVERY"), ({"E4B_ABSMAX_DQ": 0}, 9, "E4B_ABSMAX_DQ"),
     ({"free": 20}, 13, "40 GB"), ({"RSM_SMOKE_PIP_RC": 1}, 9, "install"), ({"RSM_SMOKE_INSTALLED": "0" * 40}, 9, "pins"),
+    ({"code": {"train.py": "0" * 64}}, 9, "pins"), ({"code": {"resume.py": "0" * 64}}, 9, "pins"),
     ({"RSM_SMOKE_GIB": 16}, 12, "card"), ({"RSM_SMOKE_GIB": 80}, 12, "card")])
 def test_a_wrong_box_is_refused_before_the_fetch(tiny, tmp_path, more, code, why):
     rc, w, said = _rehearse(tmp_path, tiny, **more)

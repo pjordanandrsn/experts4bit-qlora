@@ -198,19 +198,24 @@ def test_padded_columns_and_routed_copies_are_what_the_installed_kernel_holds(mo
     assert (held_casts > 0) == (adapter_dtype == "fp32" and route == "single")
 
 
-def test_the_branch_prices_the_columns_and_the_copies():
+def test_the_branch_prices_the_columns_and_the_copies(monkeypatch):
     """The MoE-backward branch is rows x columns x itemsize + the routed copies + the fused workspaces + one layer's recompute,
     with the rows bound and both terms from their own functions (Qwen3-30B-A3B's widths, the TPEAK shapes)."""
     topo = describe_moe(os.path.join(HERE, "qwen3-30b-a3b"))
     st, k = topo.expert_stacks[0], topo.top_k
     H, inter, fo = st.hidden, st.intermediate, recipe._first_out(st)
+    monkeypatch.delenv("NF4_QLORA_COMPACT_BUCKETS", raising=False)
+    monkeypatch.delenv("NF4_QLORA_PAD_BUCKETS_LADDER", raising=False)
+    # Qwen3's H dominates both projections. If the output gradient has
+    # already been released, the rebuilt block and its gradient are the peak.
+    bucket_width = 2 * H if recipe._compact_grad_released() else fo + 2 * H
     for adapter_dtype, T in (("bf16", 1024), ("fp32", 1024), ("bf16", 4096), ("fp32", 4096)):
         s = QLoRASetup(adapter_dtype=adapter_dtype)
         rows, _ = recipe.grouped_nf4_padded_rows_bound(n_experts=st.n_experts, top_k=k, tokens=T, hidden=H, first_out=fo,
                                                        intermediate=inter, adapter_dtype=adapter_dtype)
         bucketed = T * k >= recipe.GNF4_PAD_BUCKETS_MIN_ROWS
         width, _ = recipe.grouped_nf4_padded_width(hidden=H, first_out=fo, intermediate=inter, bucketed=bucketed)
-        assert width == ((fo + 2 * H) if bucketed else (2 * H + inter))                    # 5,632 and 4,864 at these widths
+        assert width == (bucket_width if bucketed else (2 * H + inter))
         cast = recipe.grouped_nf4_routed_cast_bytes(top_k=k, tokens=T, hidden=H, intermediate=inter, adapter_dtype=adapter_dtype)
         assert cast == (T * k * (H + inter) * 4 if (adapter_dtype, bucketed) == ("fp32", False) else 0)
         ab = recipe._ADAPTER_BYTES[adapter_dtype]
