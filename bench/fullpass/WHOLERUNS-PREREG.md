@@ -60,18 +60,21 @@ It runs once, before the race, and everything it decides is frozen in an amendme
 
 ## When something goes wrong
 
-Fixed here, before any time is seen. The cause of every stop is read from its log and written down before the times of that box are opened.
+Fixed here, before any time is seen. **A box counts as a start from the first test of our own code on its card,** and from then on its result is kept and published, a void one too. **No box is taken again because it was slow or its result was bad.** The network is tested before that point, at 1 Gbit/s or more; if it slows down later, the time stands. The cause of every stop is read from its log and written down before the times of that box are opened.
 
 | what happens | what it counts as |
 |---|---|
-| the box is refused or lost before a clock starts | no attempt; another box, same order and seed |
-| the machine fails after a clock has started (card, disk, network under 1 Gbit/s) | the whole box is void and published as void; it is repeated once |
+| the box is refused or lost before that point | no start; another box, same order and seed |
+| the machine itself fails later (card or disk fault, box lost) | the whole box is void; that order and seed are repeated once |
+| the model does not arrive, after the tool's own retries | as a machine fault; the retries are inside the clock |
 | a trainer does not install, load or make its first update | **our set-up failing, not its result,** until someone has read the cause. If the fault is ours, the box is void and repeated once. If not, it is a miss |
-| our own time limit for the box cuts a run short | our limit, not a miss: the box is void, and an amendment sets the limit before it is repeated |
+| our own time limit cuts a run short | not a miss, but no time either: the box stands as incomplete and is not repeated |
 | a trainer runs out of memory or stops by itself | a miss, with the time it really spent |
 | a finished adapter does not reach the level | a miss, with the time it really spent |
 
 **A miss stays a miss.** It is not run again, and no time is made up for it.
+
+**The time limit has to be wide enough,** since one cut run costs a pair its mean. The race is registered only if the limit is at least 1.2 times what the development box's figures predict for the slowest order.
 
 ## Reading
 
