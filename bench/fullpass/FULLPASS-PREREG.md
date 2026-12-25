@@ -6,6 +6,8 @@
 
 **Not claimed, whatever comes out:** that two sides are equal; anything about another model, card, dataset or rank; how fast either library answers; how fast Unsloth is when it packs rows, which is its default for whole epochs and is off here.
 
+**A second plan** stands beside this one: [whole runs from a clean machine](WHOLERUNS-PREREG.md), with Axolotl as a third side. It runs later and changes nothing here.
+
 ## Before it can run
 
 TC1 amendment 85 compared the same Unsloth with e4b's main at `6923073f`, before its release, over 60 steps, and [its result](../h2h-2026-10-02/tc1/RESULTS-tc1-pos85.md) is read: Unsloth's step took 2.008 s of wall time and e4b's 2.457 s, without start-up. Unsloth's step probably also held the router's load-balancing loss. Here that term is off (`router_aux_loss_coef`, below). This plan waits for e4b's release 0.61.0.
