@@ -279,9 +279,12 @@ def test_rope_prebound_is_bit_identical(B, L, Hq, Hk, D):
         saved, rp._rope_launch = rp._rope_launch, launch
         try:
             for _ in range(2):
+                before = tp.PREBIND_STATS["prebound"]
                 qa, ka = q.clone().requires_grad_(True), k.clone().requires_grad_(True)
                 y = rp.rope_qk(qa, ka, cos, sin)
                 outs.append(y + torch.autograd.grad(y, (qa, ka), (gq, gk)))
+            # the second time round the shortcut takes all four launches, q and k, forward and backward; Triton's own path takes none
+            assert tp.PREBIND_STATS["prebound"] - before == (4 if isinstance(launch, tp.Prebound) else 0)
         finally:
             rp._rope_launch = saved
     for a, b in zip(outs[1], outs[3]):
