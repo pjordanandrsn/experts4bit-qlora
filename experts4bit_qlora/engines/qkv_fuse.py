@@ -41,6 +41,7 @@ projections is refused rather than half-fused.
 from __future__ import annotations
 
 import functools
+import inspect
 import types
 
 import torch
@@ -49,13 +50,18 @@ from . import kept_tensors
 from .cache_arg import update_cache
 
 
+@functools.lru_cache(maxsize=None)
+def _takes(f):
+    return len(inspect.signature(f).parameters)
+
+
 def _kept_attention(attend, module, q, k, v, mask, **kwargs):
     """``attend(...)`` in a kept layer. Transformers copies k and v for each query group where torch's attention wants them so; here the same
     copies are made one step earlier, so that the backward can make them again. ``v`` is a view of the whole q/k/v product: holding that would
     hold all of it, so it gets a buffer of its own."""
     from transformers.integrations.sdpa_attention import repeat_kv, use_gqa_in_sdpa
     v, groups = v.contiguous(), module.num_key_value_groups
-    if groups == 1 or use_gqa_in_sdpa(mask, k, v):
+    if groups == 1 or use_gqa_in_sdpa(*(mask, k, v)[:_takes(use_gqa_in_sdpa)]):         # Transformers 5.8 asks without v, 5.15 with it
         return attend(module, q, k, v, mask, **kwargs)
     ks, vs = repeat_kv(k, groups), repeat_kv(v, groups)
     module.num_key_value_groups = 1

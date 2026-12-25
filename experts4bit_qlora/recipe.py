@@ -68,7 +68,8 @@ class QLoRASetup:
     #: (:mod:`~experts4bit_qlora.engines.keep_layers`, Qwen3-MoE); None recomputes every layer
     keep_layers_under_gb: float | None = None
     #: whether the training loop still holds the model's output during the backward (``out = model(...); out.loss.backward()``, as ``train.py`` does).
-    #: False, for a loop that takes only the loss from it (HF Trainer), leaves the output's logits out of the estimate and of ``keep_layers_under_gb``
+    #: False, for a loop that takes only the loss from it (HF Trainer), leaves the output's logits out of the estimate and of ``keep_layers_under_gb``.
+    #: Priced are one output's logits. ``out`` of the micro-batch before lives until the next forward has returned: delete it, or it comes on top
     output_kept: bool = True
 
     def to_dict(self) -> dict:

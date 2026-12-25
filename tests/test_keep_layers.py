@@ -30,7 +30,7 @@ from test_backward_prefetch import _StandInProj  # noqa: E402
 
 from experts4bit_qlora import adapter_schema, recipe  # noqa: E402
 from experts4bit_qlora.arch.topology import describe_moe  # noqa: E402
-from experts4bit_qlora.engines import fast, kept_tensors, layer_major, moe_keep  # noqa: E402
+from experts4bit_qlora.engines import fast, kept_tensors, layer_major, moe_keep, qkv_fuse  # noqa: E402
 from experts4bit_qlora.engines import keep_layers as kl  # noqa: E402
 from experts4bit_qlora.engines import rmsnorm_train as rn  # noqa: E402
 from experts4bit_qlora.engines import rope_train as rp  # noqa: E402
@@ -209,6 +209,32 @@ def test_the_gradients_are_the_recomputed_layers_bytes(checkpoint, monkeypatch, 
         assert kept_tensors.COMPACT not in os.environ
 
 
+def test_keys_and_values_copied_for_each_query_group_are_made_again(checkpoint, monkeypatch):
+    """What Transformers does with a mask on a card. On a Mac its attention may take the groups as they are, so the copy is forced here."""
+    from transformers.integrations import sdpa_attention
+    copies, real = [], sdpa_attention.repeat_kv
+    monkeypatch.setattr(sdpa_attention, "use_gqa_in_sdpa", lambda attention_mask, key, value=None: False)
+    monkeypatch.setattr(sdpa_attention, "repeat_kv", lambda x, n: copies.append(n) or real(x, n))
+    want = _step(_model(checkpoint, monkeypatch), _batch())
+    copies.clear()
+    got = _step(_model(checkpoint, monkeypatch, gb=50.0), _batch())
+    assert got[2] == [[NOT_AGAIN] * LAYERS]
+    _same(got, want)
+    assert copies.count(2) == 4 * LAYERS                    # k and v of each layer, in the forward and again in the backward
+    held, _ = _held_by_a_layer(checkpoint, monkeypatch, _batch(2, 256))
+    assert held <= recipe.kept_layer_bytes(describe_moe(checkpoint), _setup(), 512, 256)
+
+
+@pytest.mark.parametrize("asks", [lambda attention_mask, key: False, lambda attention_mask, key, value: False], ids=["mask, key", "mask, key, value"])
+def test_transformers_question_about_query_groups_is_asked_as_it_takes_it(monkeypatch, asks):
+    from transformers.integrations import sdpa_attention
+    monkeypatch.setattr(sdpa_attention, "use_gqa_in_sdpa", asks)
+    module, k, v = types.SimpleNamespace(num_key_value_groups=2), torch.randn(1, 2, 3, 4), torch.randn(1, 2, 3, 4)
+    got = qkv_fuse._kept_attention(lambda m, q, k, v, mask: (m.num_key_value_groups, k, v), module, None, k, v, None)
+    assert got[0] == 1 and module.num_key_value_groups == 2
+    assert torch.equal(got[1], k.repeat_interleave(2, 1)) and torch.equal(got[2], v.repeat_interleave(2, 1))
+
+
 @pytest.mark.parametrize("dtype", ["bf16", "fp32"])
 def test_long_rows_take_the_kernels_buckets(checkpoint, monkeypatch, dtype):
     batch = _batch(9, 1000, padded=False)                   # 18,000 routed rows: over the 16,384 where the kernel pads by buckets
@@ -306,6 +332,35 @@ def test_a_failed_forward_leaves_the_checkpointing_as_it_was(checkpoint, monkeyp
     hook.remove()
     assert all(x.gradient_checkpointing for x in model.model.layers) and not any(model._e4b_kept_layers.on)
     assert not kept_tensors.KEEPING and kept_tensors.COMPACT not in os.environ
+
+
+def test_autocast_is_refused_before_the_forward(checkpoint, monkeypatch):
+    model, ran = _model(checkpoint, monkeypatch, gb=50.0), []
+    model.model.layers[0].register_forward_pre_hook(lambda *_: ran.append(1))
+    with torch.autocast("cpu", dtype=torch.bfloat16):
+        with pytest.raises(RuntimeError, match="autocast"):
+            model(**_batch())
+        assert not ran and all(x.gradient_checkpointing for x in model.model.layers) and model._e4b_kept_layers.forwards == 0
+        kl.release_kept_layers(model)
+        model(**_batch()).loss.backward()
+    assert ran
+
+
+def test_packed_rows_without_a_mask_are_priced_with_one(checkpoint, monkeypatch):
+    batch = _batch(1, 256, padded=False)
+    del batch["attention_mask"]
+    batch["position_ids"] = torch.cat([torch.arange(100), torch.arange(156)])[None]
+    want = _step(_model(checkpoint, monkeypatch), batch)
+    model = _model(checkpoint, monkeypatch, gb=50.0)
+    asked, choose = [], model._e4b_kept_layers.choose
+    model._e4b_kept_layers.choose = lambda *a: asked.append(a) or choose(*a)
+    got = _step(model, batch)
+    assert asked == [(256, 256, True)] and got[2] == [[NOT_AGAIN] * LAYERS]
+    _same(got, want)
+    held, what = _held_by_a_layer(checkpoint, monkeypatch, batch)
+    if any("softmax" in op and len(shape) == 4 for _, op, shape in what):
+        pytest.skip("this torch's CPU attention holds its probabilities, which the kernels priced here do not")
+    assert held <= recipe.kept_layer_bytes(describe_moe(checkpoint), _setup(), 256, 256)
 
 
 def test_an_optimizer_step_before_the_backward_raises(checkpoint, monkeypatch):
@@ -438,10 +493,14 @@ def test_the_gradients_come_layer_by_layer_and_every_moment_is_priced(checkpoint
     assert {n for ns in kept.values() for n in ns} == set(range(LAYERS + 1)) and any(len(ns) == 2 for ns in kept.values())
 
 
+@pytest.mark.parametrize("loss_is", ["whole", "small"])
 @pytest.mark.parametrize("tokens", [100, 322, 498, 828, 930, 1130, 1510])
-def test_no_moment_between_the_three_is_dearer(tokens, monkeypatch):
-    """Every moment of a micro-batch written out, against the three that ``kept_layers`` looks at."""
+def test_no_moment_between_the_three_is_dearer(tokens, loss_is, monkeypatch):
+    """Every moment of a micro-batch written out, against the three that ``kept_layers`` looks at. Whole, the loss is nearly always the dearest; a
+    small one leaves that to the last layer's backward."""
     monkeypatch.setattr(fast, "ABSMAX_DQ_DEFAULT", True)
+    if loss_is == "small":
+        monkeypatch.setattr(recipe, "_loss_bytes", lambda *_: (10 ** 6, ""))
     topology, card, L = describe_moe(QWEN), ((12, 0), "2.14.1"), 48
     for output_kept in (True, False):
         setup = QLoRASetup(attn_4bit=True, r=16, alpha=16, attention_adapter_dtype="fp32", keep_layers_under_gb=24.0, output_kept=output_kept)
@@ -462,6 +521,17 @@ def test_no_moment_between_the_three_is_dearer(tokens, monkeypatch):
             n, above, _ = recipe.kept_layers(topology, setup, tokens, held, card=card, new_gradients=made)
             assert n == max(fits, default=0)                 # none: the step is over the limit with nothing kept
             assert above == pytest.approx(max(dearest(n), held + always + work) - (held + always + max(loss, work)), abs=L)
+
+
+@pytest.mark.parametrize("dtype", ["bf16", "fp32"])
+@pytest.mark.parametrize("switch", [None, *kl.HOLDS_MORE])
+def test_the_refused_kernel_switches_hold_more_than_the_price(checkpoint, monkeypatch, switch, dtype):
+    monkeypatch.setenv("NF4_QLORA_PAD_BUCKETS_MIN_ROWS", "1")                # the kernel's buckets, which two of the three switch
+    batch, price = _batch(2, 256), recipe.kept_layer_bytes(describe_moe(checkpoint), _setup(adapter_dtype=dtype), 512, 256)
+    if switch:
+        monkeypatch.setenv(switch, kl.HOLDS_MORE[switch])
+        monkeypatch.setattr(kl, "HOLDS_MORE", {})
+    assert (_held_by_a_layer(checkpoint, monkeypatch, batch, adapter_dtype=dtype)[0] > price) == bool(switch)
 
 
 def test_the_estimate_and_the_run_keep_the_same_number(checkpoint, monkeypatch):
@@ -490,6 +560,13 @@ def test_the_price_of_a_kept_layer_at_qwen3_30b(monkeypatch):
     assert all(f.device_bytes <= 24.0e9 / (1 + recipe.ALLOCATOR_ROUNDING) for f in foot.values())
     held, new = recipe.held_bytes(foot[1130]), next(i.bytes for i in foot[1130].items if i.name == "adapter gradients")
     assert held == recipe.held_bytes(foot[300])
+    peaks = {}                                              # the estimate names the dearer of the two micro-batches: the first one can be it
+    for t in (662, 700, 930, 1130):
+        items = estimate_qlora_footprint(topology, setup, tokens_per_microbatch=t, optimizer="adamw_8bit", **card).items
+        later, first = (recipe.kept_layers(topology, setup, t, held, card=((12, 0), "2.14.1"), new_gradients=g)[1] for g in (0, new))
+        assert next(i.bytes for i in items if i.name == "kept decoder layers") == max(later, first)
+        peaks[t] = first > later
+    assert set(peaks.values()) == {True, False}
     alone = kl.replace(setup, output_kept=False)            # one step's four micro-batches: with every gradient there, and as its first
     assert [tuple(recipe.kept_layers(topology, alone, t, held, card=((12, 0), "2.14.1"), new_gradients=g)[0] for g in (0, new))
             for t in (930, 828, 498, 322)] == [(12, 25), (16, 30), (39, 48), (48, 48)]
@@ -553,6 +630,10 @@ def test_a_model_it_cannot_price_is_refused(checkpoint, monkeypatch):
     assert moe_keep.keep_moe_activations(model, 1) == 1
     refused("use one of the two")
     moe_keep.release_moe_activations(model)
+    for name, value in kl.HOLDS_MORE.items():
+        monkeypatch.setenv(name, value)
+        refused(f"{name}={value}")
+        monkeypatch.setenv(name, "")
     monkeypatch.delattr(kernel, "_compact_delta_enabled")
     refused("compact adapter form")
     monkeypatch.undo()
