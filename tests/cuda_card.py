@@ -66,9 +66,17 @@ class Card(dict):
         return before
 
 
-def put_under(monkeypatch, card):
-    """Let ``torch.cuda`` run on ``card``. ``torch.cuda.is_available()`` stays as it is."""
+def put_under(monkeypatch, card, cpu_is=None):
+    """Let ``torch.cuda`` run on ``card``. ``torch.cuda.is_available()`` stays as it is.
+
+    ``cpu_is``: what the code under test calls its card, where a test has it run on the CPU. PyTorch is then asked about that name instead of
+    the CPU, and still refuses it where it would on a card."""
     cuda = torch.cuda
+    if cpu_is is not None:
+        def named(device):
+            return cpu_is if device is not None and not isinstance(device, int) and torch.device(device).type == "cpu" else device
+        for module in (cuda, cuda.memory):
+            monkeypatch.setattr(module, "_get_device_index", lambda device, *a, _ask=module._get_device_index, **k: _ask(named(device), *a, **k))
     monkeypatch.setattr(cuda, "_initialized", True)
     monkeypatch.setattr(cuda, "_cudart", types.SimpleNamespace(cudaMemGetInfo=lambda d: card.info(d)))
     monkeypatch.setattr(cuda, "_get_device_properties", lambda d: card.properties(d), raising=False)

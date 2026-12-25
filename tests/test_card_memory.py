@@ -86,6 +86,13 @@ def test_however_the_card_is_named_its_limit_is_read_and_set(monkeypatch, device
     assert abs(got["cap"] - 8 * GIB) <= 1 and [round(f * 12, 6) for f in card["caps"]] == [8.0] and card.current == current
 
 
+def test_code_that_runs_on_the_cpu_is_refused_what_its_card_would_be(monkeypatch):
+    card = put_under(monkeypatch, Card(), cpu_is="cuda")
+    assert torch.cuda.memory_allocated("cpu") == card["allocated"] and torch.cuda.current_stream(torch.device("cpu")) is None
+    with pytest.raises(ValueError, match="specified index"):
+        torch.cuda.set_per_process_memory_fraction(0.5, torch.device("cpu"))
+
+
 def test_the_cards_questions_go_through_pytorchs_own_functions(card):
     for name in ("mem_get_info", "memory_reserved", "memory_allocated", "get_per_process_memory_fraction", "set_per_process_memory_fraction", "empty_cache"):
         f = getattr(torch.cuda.memory, name)

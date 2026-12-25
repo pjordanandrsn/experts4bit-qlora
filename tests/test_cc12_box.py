@@ -139,7 +139,7 @@ def _stand_in_cuda(mp, torch, train, base):
         def reset(self, device):
             super().reset(device)
             self["peak"], mem["tokens"] = HELD, 0
-    card = put_under(mp, Allocator(total=12 * GB, free=11 * GB, allocated=HELD, reserved=HELD + CACHE, peak=LOAD))
+    card = put_under(mp, Allocator(total=12 * GB, free=11 * GB, allocated=HELD, reserved=HELD + CACHE, peak=LOAD), cpu_is=train.DEVICE)
 
     def rise(to):
         card["peak"] = max(card["peak"], to)
