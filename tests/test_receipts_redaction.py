@@ -192,6 +192,9 @@ ALLOWED = {   # (path, rule) -> (count, why it stays)
         (1, "a page-fault count constant (BOX.FAULTS_...), not an id"),
     ("tests/test_dq11_census_transport.py", "public IPv4 in an address context"):
         (10, "synthetic public_ipaddr, HostIp and ssh values the test feeds to the code that strips them from logs"),
+    **{(f"bench/hsr/receipts/hsr-5090-2/passes/{run}.json.gz", "instance id in context"):
+       (1, "a contract value in a model's SQL answer, not an id")
+       for run in ("cut-11", "cut-12", "cut-13", "cut-14", "cut-15", "whole-11", "whole-12", "whole-13", "whole-14", "whole-15")},
 }
 
 
