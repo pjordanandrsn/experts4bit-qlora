@@ -51,7 +51,8 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-#: What :func:`enable_train_fuse_qkv` did: modules fused, and every refused module's reason.
+#: The model ``enable_fast_train`` (or :func:`enable_train_fuse_qkv`) last ran on: its fused modules, and every module refused in that
+#: call with the reason.
 TRAIN_QKV_STATS = {"fused": 0, "refused": {}, "calls": 0}
 
 
@@ -199,6 +200,11 @@ class FusedQKVLoRA(nn.Module):
         hq, hk, hv = h.split(self.r, dim=-1)
         delta = torch.cat([F.linear(hq, q.lora_B), F.linear(hk, k.lora_B), F.linear(hv, v.lora_B)], dim=-1)
         return base.to(x.dtype) + _scaled(delta, self.scaling).to(x.dtype)
+
+
+def train_fused_qkv_installed(model) -> int:
+    """The attention modules of ``model`` that are fused now, read from its modules."""
+    return sum(isinstance(getattr(m, "qkv_proj", None), FusedQKVLoRA) for m in model.modules())
 
 
 def enable_train_fuse_qkv(model, verbose: bool = False) -> int:

@@ -23,7 +23,7 @@ import test_moe_keep_attention as kept  # noqa: E402
 from experts4bit_qlora import adapter_schema as S  # noqa: E402
 from experts4bit_qlora.adapter_dir import verify_adapter_dir  # noqa: E402
 from experts4bit_qlora.engines import fast  # noqa: E402
-from experts4bit_qlora.engines.train_qkv_fuse import FusedQKVLoRA  # noqa: E402
+from experts4bit_qlora.engines.train_qkv_fuse import TRAIN_QKV_STATS, FusedQKVLoRA  # noqa: E402
 from experts4bit_qlora.recipe import QLoRASetup, prepare_qlora_training  # noqa: E402
 
 checkpoint, _env = kept.checkpoint, kept._env             # its fixtures: the tiny saved model and the CPU stand-ins
@@ -92,20 +92,40 @@ def test_the_default_recipe_trains_nf4_attention_and_its_adapter_loads_again(che
             torch.testing.assert_close(got, want, rtol=0, atol=1e-2)
 
 
-def test_the_record_stays_as_built_through_a_move_and_the_undo(checkpoint):
-    model = _prepared(checkpoint).model
-    facts = lambda: S.resolved_training_facts(model, SETUP, fast_stats=None, qkv_stats=None)["attn_quant"]       # noqa: E731
-    assert model.model.layers[0].self_attn.q_proj.base.weight.quant_state.nested is False       # expanded, and marked
+@pytest.mark.parametrize("nested", [True, False])
+def test_the_record_is_the_base_as_built_whatever_ran_since(checkpoint, monkeypatch, nested):
+    """bitsandbytes' default is nested statistics; a base built without them is recorded so. The fusion stores both expanded."""
+    from bitsandbytes.nn import Params4bit
+    quantize = Params4bit._quantize
+
+    def as_asked(self, device):
+        self.compress_statistics = nested
+        return quantize(self, device)
+    monkeypatch.setattr(Params4bit, "_quantize", as_asked)
+    prepared = _prepared(checkpoint)
+    model, want = prepared.model, {**NESTED, "nested": nested}
+    q, o = (getattr(model.model.layers[0].self_attn, n).base.weight.quant_state for n in ("q_proj", "o_proj"))
+    assert q.nested is False and o.nested is nested        # q is expanded, and marked
+
+    def record():
+        facts = S.resolved_training_facts(model, SETUP, fast_stats=None, qkv_stats=TRAIN_QKV_STATS)
+        return facts["attn_quant"], facts["train_fused_qkv"]
+    assert (prepared.report["attn_quant"], prepared.report["train_fused_qkv"]) == record() == (want, kept.LAYERS)
     model._apply(lambda t: t)                              # what .to(device) runs: it points the bases at the fused bytes again
-    assert facts() == NESTED
+    assert record() == (want, kept.LAYERS)
+    assert fast.enable_fast_train(model) == 0              # a second call finds nothing to patch, and the fusion in place
+    assert record() == (want, kept.LAYERS)
     fast.disable_fast_train(model)
-    assert facts() == NESTED
+    assert record() == (want, 0)
+    assert fast.enable_fast_train(model) == kept.LAYERS    # fused again, from the expanded bases
+    assert record() == (want, kept.LAYERS)
 
 
-def test_a_second_model_in_one_process_records_its_own_fused_count(checkpoint, monkeypatch):
+def test_a_second_model_in_one_process_records_its_own_fusion(checkpoint, monkeypatch):
     """With the fusion off, the record used to repeat the count of the model before it."""
     assert _prepared(checkpoint).report["train_fused_qkv"] == kept.LAYERS
+    monkeypatch.setitem(TRAIN_QKV_STATS, "refused", {"model.layers.0.self_attn": "an earlier model's"})
     monkeypatch.setenv("E4B_TRAIN_FUSE_QKV", "0")
-    assert _prepared(checkpoint).report["train_fused_qkv"] == 0
+    assert _prepared(checkpoint).report["train_fused_qkv"] == 0 and TRAIN_QKV_STATS["refused"] == {}
     monkeypatch.setenv("E4B_TRAIN_FUSE_QKV", "1")
     assert _prepared(checkpoint).report["train_fused_qkv"] == kept.LAYERS

@@ -111,11 +111,13 @@ def _check_recipe(tmp_path, monkeypatch, device):
 
     from experts4bit_qlora.adapter_dir import verify_adapter_dir
     from experts4bit_qlora.adapter_schema import quant_fingerprint
+    from experts4bit_qlora.engines import fast
     from experts4bit_qlora.engines.train_qkv_fuse import FusedQKVLoRA
     from experts4bit_qlora.recipe import prepare_qlora_training
 
     for var in ("E4B_CKPT_OFFLOAD", "E4B_MOE_KEEP_LAYERS", "E4B_TRAIN_FUSE_QKV", "E4B_FUSED_RMSNORM", "E4B_FUSED_ROPE"):
         monkeypatch.delenv(var, raising=False)
+    monkeypatch.setattr(fast, "ABSMAX_DQ_DEFAULT", True)   # the default a user gets; tests/conftest.py pins it off
     base, saved = tmp_path / "model", tmp_path / "adapter"
     saved.mkdir()
     _checkpoint(base)
@@ -123,7 +125,7 @@ def _check_recipe(tmp_path, monkeypatch, device):
     def prepared():
         torch.manual_seed(1234)
         out = prepare_qlora_training(str(base), SETUP, device=device)
-        assert out.report["attn_quant"] == NESTED
+        assert out.report["attn_quant"] == NESTED and out.report["expert_absmax"]["form"] == "double-quantized"
         assert all(any(isinstance(m, FusedQKVLoRA) for m in layer.modules()) for layer in out.model.model.layers)
         return out
     trained = prepared()
