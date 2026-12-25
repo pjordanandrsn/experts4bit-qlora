@@ -20,7 +20,7 @@ fused rotary was skipped.
   (OLMoE-1B-7B, 24 steps, one seed). Not with `TRAIN_ARENA`.
 - **Keep layers by length** (Qwen3-MoE, off by default): `QLoRASetup(keep_layers_under_gb=N)` keeps as many whole layers as each micro-batch
   leaves room for. N counts what PyTorch allocates, so stay well below the card's size. With bf16 expert adapters it also turns on
-  `NF4_QLORA_COMPACT_DELTA=1` for the whole process; set it to `0` first and only the kept layers use it. No speed is claimed for this release.
+  `NF4_QLORA_COMPACT_DELTA=1` for the whole process; set it to `0` first and only the kept layers use it. What it saves is in the table below.
 - **8-bit AdamW:** `build_optimizer(prepared, "adamw_8bit", lr=...)` waits for the card once a step, not after every tensor. bitsandbytes' own class
   is unchanged.
 - **Half the experts:** a [published cut](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/docs/HALF-SIZE-MOE.md) of Qwen3.6-35B-A3B trains in 17.3 GB, not 27.3. On SQL over five
