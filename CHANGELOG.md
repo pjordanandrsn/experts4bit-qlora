@@ -6,11 +6,12 @@ Changes merged since the last release are one file each in [`changelog.d/`](chan
 
 ## 0.61.0 — 2026-12-24 — continue an interrupted training run, and four silent errors gone
 
-**0.61.0.** Continue an interrupted training run; four silent errors are gone. Upgrade if you train or load a cut model. Two
-defaults changed (bold in the table). grouped-nf4-gemm 0.43.0 is still enough.
+**0.61.0.** Upgrade if you train or load a cut model. Two defaults changed (bold in the table). grouped-nf4-gemm 0.43.0 is
+enough.
 
 **Train these adapters again:** with `QLoRASetup.keep_moe_layers` above 0 (default 0), versions 0.49.0 to 0.60.0 did not train the attention
-adapters of the kept layers and gave adapters in earlier layers wrong gradients.
+adapters of the kept layers and gave adapters in earlier layers wrong gradients, also when only the experts train. Runs with
+`E4B_CKPT_OFFLOAD=0` were right.
 
 **Train**
 
@@ -20,7 +21,7 @@ adapters of the kept layers and gave adapters in earlier layers wrong gradients.
 - **`TRAIN_ROUTER=1`** saves the router. Earlier adapters lack it.
 - **`layer_major_step`** keeps packed examples apart.
 - **`pair_by_length`** cuts padding in your loop. Speed not measured.
-- **Triton 3.8:** our launch shortcut covers 3.4, 3.6 and 3.7. Under 3.8 results are the same bytes, steps slightly slower.
+- **Triton 3.8:** the same bytes, steps slightly slower. Our launch shortcut covers 3.4, 3.6 and 3.7.
 
 **Load and merge**
 
