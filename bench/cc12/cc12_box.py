@@ -281,10 +281,20 @@ def arm(args):
     from experts4bit_qlora.engines import chunked_lm_loss, fast, layer_major
     from experts4bit_qlora.engines import offload as off
     log = os.open(args.out / "events" / f"{name}.jsonl", os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_APPEND, 0o644)
-    ran_out, end_of_watch = (lambda e: isinstance(e, torch.cuda.OutOfMemoryError)), lambda: None
-    if R.watches_the_room(os.environ["TC1_RUN_ID"]):
+    ran_out, end_of_watch, whose = (lambda e: isinstance(e, torch.cuda.OutOfMemoryError)), lambda: None, {}
+    watched = R.watches_the_room(os.environ["TC1_RUN_ID"])
+
+    def error(e):
+        return {"error": {"type": type(e).__name__, "code": getattr(e, "error_code", None), "message": str(e)[:900]}} if watched else {}
+    if watched:
         from experts4bit_qlora.engines import card_memory
         ran_out, end_of_watch = card_memory.is_out_of_memory, watch_the_room(torch, args.out / f"room_{name}.jsonl", t0)
+
+        def asked(e):                                                 # the trainer asks this of every error before it tries a step again
+            whose.clear()
+            whose.update(error(e))
+            return ran_out(e)
+        card_memory.is_out_of_memory = asked
     reset = torch.cuda.reset_peak_memory_stats
 
     def emit(kind, **fields):
@@ -420,7 +430,8 @@ def arm(args):
 
         def rewind(self, budget):
             emit("oom", step=self.done, of=self.of, micro_batches=self.shapes, all_in_chunks=state.get("all_in_chunks"), was=self.budget,
-                 budget=budget, **memory())
+                 budget=budget, **whose, **memory())
+            whose.clear()
             super().rewind(budget)
             self.shapes, self.tokens, self.answers = [], 0, 0
             half = table.get(R.key(name, budget), {}).get("worst", {})      # from here on the run is another one: its own worst steps
@@ -435,7 +446,7 @@ def arm(args):
         train.main()
     except BaseException as e:
         emit("died", type=type(e).__name__, out_of_memory=ran_out(e), message=str(e)[:900],
-             all_in_chunks=state.get("all_in_chunks"), **under_way(), **memory())
+             all_in_chunks=state.get("all_in_chunks"), **error(e), **under_way(), **memory())
         raise
     finally:
         end_of_watch()

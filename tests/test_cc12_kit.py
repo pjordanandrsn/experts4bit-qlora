@@ -894,6 +894,43 @@ def test_running_out_and_the_room_are_two_readings(with_room):
     assert (a["verdict"], a["ran_out"]["of"], a["room"]["reading"]) == ("DOES_NOT_FIT", 91, "KEPT"), a
 
 
+ERRORS = {"PyTorch": {"type": "OutOfMemoryError", "code": None, "message": "CUDA out of memory. Tried to allocate 2.00 GiB."},
+          "CUDA": {"type": "AcceleratorError", "code": 2, "message": "CUDA error: out of memory"}}
+
+
+@pytest.mark.parametrize("said,whose,message", [(dict(error=e), k, e["message"]) for k, e in ERRORS.items()] + [
+    ({}, "unknown", None), (dict(error=None), "unknown", None), (dict(error={"type": "RuntimeError", "message": "x"}), "unknown", "x")])
+def test_whose_error_it_was_is_read_from_that_very_failure(with_room, said, whose, message):
+    """And never from a later one: here PyTorch's own error, two steps on, is the first message the allocator left."""
+    def change(ev, proc):
+        _runs_out(4, micro_batches=steps_of(ev)[4]["micro_batches"][:1], **said)(ev, proc)
+        s = steps_of(ev)[6]
+        ev[ev.index(s):ev.index(s)] = [
+            {"kind": "allocator", "t": s["began"] + 1, "message": "CUDA out of memory. A later one."},
+            {"kind": "oom", "t": s["began"] + 1, "step": 6, "of": 87, "micro_batches": [], "all_in_chunks": None, "was": 1024, "budget": 512,
+             "allocated": 10**10, "reserved": 11 * 10**9, "requested": 1, "error": ERRORS["PyTorch"]}]
+        s.update(began=s["began"] + 2, wall_s=s["wall_s"] - 2)
+        for x in steps_of(ev)[6:]:
+            x["budget"] = 512
+    a = with_room(arm=change)["arms"]["long_set"]
+    assert a["verdict"] == "DOES_NOT_FIT", a
+    r = a["ran_out"]
+    assert (r["of"], r["times"], r["whose_error"], r["message"], r["every_error"]) == (91, 2, whose, message, [whose, "PyTorch"]), r
+
+
+def test_dying_of_cudas_own_error_is_running_out(with_room):
+    def change(ev, proc):
+        s = steps_of(ev)
+        event = {"kind": "died", "t": s[3]["t"] + 1, "type": "AcceleratorError", "out_of_memory": True, "message": ERRORS["CUDA"]["message"], "step": 4, "of": 91,
+                 "micro_batches": s[4]["micro_batches"], "all_in_chunks": None, "allocated": 10**10, "reserved": 11 * 10**9, "requested": 1, "error": ERRORS["CUDA"]}
+        ev[ev.index(s[3]) + 1:] = [event]
+        proc.update(rc=1, seconds=event["t"] + 5)
+    a = with_room(arm=change)["arms"]["long_set"]
+    assert (a["verdict"], a["how"], a["ran_out"]["of"], a["ran_out"]["whose_error"], a["ran_out"]["every_error"]) == (
+        "DOES_NOT_FIT", "ran out of memory and died", 91, "CUDA", ["CUDA"]), a
+    assert a["room"]["reading"] == "KEPT" and a["room"]["in_step"] is not None       # to the end of the last step that was finished
+
+
 def test_only_a_run_of_amendment_4_reads_the_room(with_the_setting, rule):
     assert "room" not in with_the_setting()["arms"]["long_set"]
     assert [r for r in ("cc12-5070m-1", "cc12-3060m-2", "cc12-5070c-1", "cc12-3060c-1", "cc12-5070u-1", "cc12-5070-1", "cc12-5070mm-1", "cc12-4070sm-1")
@@ -984,6 +1021,13 @@ def test_amendment_4_says_what_the_constants_and_the_receipts_say(rule):
     # the shapes
     sizes = [r * w for s in ran for r, w in s["micro_batches"]]
     assert len(sizes) == 76 and sum(2000 <= n < 2048 for n in sizes) == 10 and sorted(sizes)[-3:] == [2028, 2028, 2048]
+    near = {}
+    for box in ("cc12-3060-1", "cc12-5070-1"):
+        for x in steps_of([json.loads(line) for line in (KIT / "receipts" / box / "events" / "long.jsonl").read_text().splitlines()]):
+            if x["of"] == 33 or any(2028 < r * w < 2048 for r, w in x["micro_batches"]):
+                near.setdefault(box, {})[x["of"]] = max(x["allocated"], near.get(box, {}).get(x["of"], 0))         # that run took step 33 twice
+    assert [sorted(x) for x in near.values()] == [[4, 16, 33, 90]] * 2 and all(max(x, key=x.get) == 33 for x in near.values())
+    assert "4, 16 and 90, each below that box's step 33" in text and f"as little as {(near['cc12-5070-1'][33] - near['cc12-5070-1'][16]) / 1e6:.1f} MB" in text
     assert 2048 * 8 == 16384 and "ten have 2,000 to 2,047 padded tokens, the largest of them 2,028, and one has 2,048" in text
     assert "$1.46 is used: at most $2.59 in all" in text and round(1.46 + 0.60 + 0.53, 2) == 2.59
 

@@ -130,6 +130,13 @@ def named(ran_out, first, taken, want):
     return {**ran_out, "where": "in this step"} if there else {**ran_out, "of": None, "where": "in a step the evidence does not name"}
 
 
+def whose(event):
+    """Amendment 4: the error of this very failure, as its own record has it, and who raised it. Without one the cause stays unknown."""
+    e = event.get("error") or {}
+    return {"whose_error": {"OutOfMemoryError": "PyTorch", "AcceleratorError": "CUDA"}.get(e.get("type"), "unknown"), "code": e.get("code"),
+            "message": e.get("message")}
+
+
 def clock(w, name, steps):
     """What the card did during the timed steps: recorded, never judged. The samples are the ones card_clock_timed takes for its rule."""
     windows, why = card_clock_timed.step_windows([{"i": k, "t": s["epoch"]} for k, s in enumerate(steps)], [s["wall_s"] * 1e3 for s in steps[:-1]])
@@ -309,6 +316,8 @@ def arm(w, name, procs, plans, card, update=None, watched=False):
                           "message": next((e["message"] for e in by["allocator"]), died and died["message"])}
         if name == "long_set":
             out["ran_out"] = named(out["ran_out"], first, len(asked), want)
+        if watched:
+            out["ran_out"] = {**out["ran_out"], **whose(first), "every_error": [whose(e)["whose_error"] for e in by["oom"] + by["died"]]}
         return {"verdict": "DOES_NOT_FIT", "how": "ran out of memory and died" if memory else "backed off to a smaller token budget", **out}
     if R.ARMS[name]["timed"]:
         out["time"] = times(w, name, steps, events, plan)

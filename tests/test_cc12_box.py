@@ -174,7 +174,7 @@ def _fault(mp, torch, name, fault):
     """``optimizer``: the first optimizer step runs out of memory. ``step``: so does every layer-major step over 6,000 tokens. ``crash`` and
     ``hang``: the first optimizer step is a defect, or never ends. ``optimizer_3``: the third one runs out of memory. ``by_size``: a package that says it limits an update's whole logits and still
     judges each loss by its own size. ``old_rule``: the same, on a card where an update over the limit runs out of memory. ``driver``: CUDA itself
-    runs out in the third step, once, with the error PyTorch raises for that."""
+    runs out while the third step's second micro-batch is built, with the error PyTorch raises for that, and PyTorch when that step is tried again."""
     def raises():
         raise torch.cuda.OutOfMemoryError("CUDA out of memory. A stand-in.")
     if fault == "optimizer":
@@ -183,14 +183,19 @@ def _fault(mp, torch, name, fault):
         real, calls = torch.optim.AdamW.step, []
         mp.setattr(torch.optim.AdamW, "step", lambda *a, **k: raises() if calls.append(1) or len(calls) == 3 else real(*a, **k))
     elif fault == "driver":
+        import experts4bit_qlora.train as train
         from experts4bit_qlora.engines import layer_major
-        real, calls = layer_major.layer_major_step, []
+        real, build, calls, built = layer_major.layer_major_step, train._pad_batch, [], []
 
         def step(*a, **k):
-            if calls.append(1) or len(calls) == 3:
+            return raises() if calls.append(1) or len(calls) == 3 else real(*a, **k)
+
+        def pad_batch(*a, **k):
+            if len(calls) == 2 and (built.append(1) or len(built) == 2):
                 raise torch.AcceleratorError("CUDA error: out of memory\nA stand-in.")
-            return real(*a, **k)
+            return build(*a, **k)
         mp.setattr(layer_major, "layer_major_step", step)
+        mp.setattr(train, "_pad_batch", pad_batch)
     elif fault == "crash":
         mp.setattr(torch.optim.AdamW, "step", lambda *a, **k: 1 / 0)
     elif fault == "hang":
@@ -558,7 +563,9 @@ def test_amendment_4_reads_cudas_own_out_of_memory_as_running_out(rehearsals):
     a, steps = _set(rehearsals, "driver")
     assert (a["verdict"], a["how"]) == ("DOES_NOT_FIT", "backed off to a smaller token budget"), a
     assert (a["ran_out"]["of"], a["ran_out"]["after_steps"], a["ran_out"]["where"]) == (steps_named(rehearsals)[2], 2, "in this step")
-    assert a["ran_out"]["message"].startswith("CUDA error: out of memory") and [s["budget"] for s in steps[:3]] == [2048, 2048, 1024]
+    assert a["ran_out"]["message"].startswith("CUDA error: out of memory") and [s["budget"] for s in steps[:3]] == [2048, 2048, 512]
+    assert (a["ran_out"]["whose_error"], a["ran_out"]["every_error"], a["ran_out"]["times"]) == ("CUDA", ["CUDA", "PyTorch"], 2)
+    assert len(a["ran_out"]["micro_batches"]) == 1                    # it ran out while the second was made
     assert (a["room"]["reading"], a["room"]["least_free"]) == ("NOT_KEPT", 100 << 20)
 
 

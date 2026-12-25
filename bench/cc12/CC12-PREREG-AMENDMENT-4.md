@@ -25,7 +25,7 @@ memory on the card. It also looks just before and after three moments: the copy 
 ## What is read, for each card
 
 **The steps**, by amendment 2's reading and bar: FITS, DOES_NOT_FIT or VOID. One thing differs: CUDA's own out-of-memory error counts as
-running out of memory.
+running out of memory. Whose error it was is read from the record of that very failure, and is unknown where it has none.
 
 **The margin**, beside it:
 
@@ -44,11 +44,12 @@ Recorded, with no bar: the three pairs of looks, the least that was free and in 
 
 | the steps | the margin | what may be said, and what follows |
 |---|---|---|
-| FITS | KEPT | "with 256 MiB kept for the driver this card ran the 19 measured steps, and never had less than ... MiB free". The default stays. Not that a full run fits |
+| FITS | KEPT | "with 256 MiB kept for the driver this card ran the 19 measured steps; the least free memory sampled was ... MiB", with the samples a second and the longest gap. The default stays. Not that a full run fits |
 | FITS | NOT_KEPT | the size of the margin is wrong, not the idea: the page gives the least that was free, and its step. The default is changed before the change is merged, and the page says that the new one was not measured |
 | FITS | UNREAD | the reading of the steps, and nothing about the margin |
-| DOES_NOT_FIT, PyTorch's error | any | the steps do not fit under this cap. On the RTX 3060, which ran them without it, the cap has cost a fit, and it is not merged as a default |
-| DOES_NOT_FIT, CUDA's error | any | the margin does not prevent the failure it was made for. The page says so, and whether the trainer went on |
+| DOES_NOT_FIT, PyTorch's error first | any | the steps do not fit in this configuration. On the RTX 3060 it lost a fit that the one before had, on another host and with several things changed; the cap is not merged as a default |
+| DOES_NOT_FIT, CUDA's error first | any | the margin does not prevent the failure it was made for. The page says so, and whether the trainer went on |
+| DOES_NOT_FIT, unknown error first | any | the steps do not fit, and the page does not say why. The cap is not merged as a default |
 | DOES_NOT_FIT, over 11.0 GB | any | amendment 2's row |
 | VOID, refused, interrupted or never started | | no reading. One repeat, as a new run id, inside the budget, unless its log shows the card out of memory |
 
@@ -68,7 +69,8 @@ card a few MiB too full. It proves nothing: the figures come from two instrument
 
 - One box a card, one seed, minutes of training. A dip shorter than a tenth of a second can be missed.
 - Of the 76 micro-batches, ten have 2,000 to 2,047 padded tokens, the largest of them 2,028, and one has 2,048. From 2,048 on the experts are
-  padded by buckets, so those just below may be the dearest. None of the 19 steps has one of 2,029 to 2,047.
+  padded by buckets, so those just below may be the dearest. None of the 19 steps has one of 2,029 to 2,047. The plan's boxes ran three steps
+  that have, on an older package with the setting: 4, 16 and 90, each below that box's step 33, on the RTX 5070 by as little as 1.5 MB.
 - Nothing follows for another margin, a card beside a screen, other programs on the card, or a larger card, where nothing is capped.
 - The kit is rehearsed on a CPU, where memory and kernels are not real.
 
