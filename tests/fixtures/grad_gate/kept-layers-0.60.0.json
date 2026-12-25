@@ -14,7 +14,13 @@
    "experts4bit-qlora": "2d22a5ba2fef978e969d9cb404265eb9e41e8484"
   }
  },
- "control": true,
+ "control": {
+  "examples": {},
+  "reading": "ee2f9d254ac55d0c",
+  "verdict": "PASS",
+  "why": [],
+  "worst": null
+ },
  "different": 8,
  "examples": {
   "different": [
@@ -39,16 +45,38 @@
   ]
  },
  "expected": 36,
+ "expected_from": {
+  "arm": "installed adapters",
+  "reference": "installed adapters"
+ },
+ "experts_without_a_reference_gradient": 0,
+ "frozen": {
+  "arm": 0,
+  "reference": 0
+ },
+ "kind": "arms",
+ "left_out": {
+  "count": 0,
+  "names": []
+ },
  "loss": {
   "arm": 4.573943138122559,
   "reference": 4.573943138122559
  },
+ "losses_equal": true,
  "missing": 24,
+ "mode": {
+  "arm": "train",
+  "reference": "train"
+ },
  "names_sha256": "8d2e5e74d062bbd4987c07cc3922d8d655505f0a5d315f8917f54321bb69db41",
  "not_finite": 0,
  "objective": "mean cross-entropy over 46 label tokens",
+ "readings": {
+  "arm": "d4c0fa6d3c839619",
+  "reference": "a22ef9202c5f459a"
+ },
  "reference": "keep_moe_layers=0",
- "reference_unrepeated": 0,
  "reference_unusable": 0,
  "reference_zero": 0,
  "same_bytes": 4,
@@ -58,8 +86,10 @@
  "unlike": [],
  "verdict": "DIFFER",
  "worst": {
+  "expert": 3,
   "name": "model.layers.0.mlp.experts.gate_up_lora_A",
-  "relative": 0.7029891815825384
+  "relative": 0.8476433056600451
  },
- "zero": 0
+ "zero": 0,
+ "zero_signs": 0
 }

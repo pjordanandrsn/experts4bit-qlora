@@ -54,7 +54,10 @@ def findings(root: Path, claims: list) -> list:
         records = [e.split("#")[0] for e in c.get("evidence") or [] if isinstance(e, str) and RECORD.match(e.split("#")[0].rsplit("/", 1)[-1])]
         for path in records:
             try:
-                says, why = gate.verdict(json.loads((root / path).read_text(encoding="utf-8")))
+                record = json.loads((root / path).read_text(encoding="utf-8"))
+                says, why = gate.verdict(record)
+                if says == "PASS" and record["kind"] != "arms":
+                    says, why = "VOID", ["it only shows that one arm repeats itself"]
             except (OSError, ValueError) as e:
                 says, why = "VOID", [f"not readable ({type(e).__name__})"]
             if says != "PASS":
