@@ -100,3 +100,12 @@ def test_the_record_stays_as_built_through_a_move_and_the_undo(checkpoint):
     assert facts() == NESTED
     fast.disable_fast_train(model)
     assert facts() == NESTED
+
+
+def test_a_second_model_in_one_process_records_its_own_fused_count(checkpoint, monkeypatch):
+    """With the fusion off, the record used to repeat the count of the model before it."""
+    assert _prepared(checkpoint).report["train_fused_qkv"] == kept.LAYERS
+    monkeypatch.setenv("E4B_TRAIN_FUSE_QKV", "0")
+    assert _prepared(checkpoint).report["train_fused_qkv"] == 0
+    monkeypatch.setenv("E4B_TRAIN_FUSE_QKV", "1")
+    assert _prepared(checkpoint).report["train_fused_qkv"] == kept.LAYERS
