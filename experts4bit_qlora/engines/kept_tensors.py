@@ -248,13 +248,14 @@ def _able():
     return _ABLE
 
 
-def made_again(place, compute, *made):
+def made_again(place, compute, *made, twice=True):
     """``compute()``, whose result or first result is ``y``. In a kept layer, what autograd saves of ``out`` in it is saved as ``make(*args)``; ``made`` is
     one or more ``(out, make, *args)``. ``place`` names the call. Where :func:`on_its_node` cannot serve it, ``compute`` runs a second time, and from
-    then on only under :func:`again` for tensors of that size and larger. So ``compute`` must give the same bytes twice: no dropout."""
+    then on only under :func:`again` for tensors of that size and larger. ``twice=False``, for a ``compute`` that draws random numbers, goes there at
+    once."""
     if not KEEPING:
         return compute()
-    if NODES:
+    if NODES and twice:
         limit = _TOO_LARGE.get(place)
         if limit is None or made[0][0].numel() < limit:
             todo = [_Made(*m) for m in made]

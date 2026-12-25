@@ -356,6 +356,7 @@ def test_dropout_in_the_attention_is_drawn_once(monkeypatch):
         runs.clear()
         qkv_fuse._kept_attention(lambda m, q, k, v, mask, dropout: (runs.append(dropout), (q @ k.mT @ v, None))[1], module, q, k, v, None, dropout=p)
         assert runs == [p] * want and module.num_key_value_groups == 2
+    assert _calls(again=2) and kt.FELL_BACK == {"keys and values": 1}         # by choice the first time
 
 
 def test_second_gradients_are_those_of_plain_autograd(kept, monkeypatch):
