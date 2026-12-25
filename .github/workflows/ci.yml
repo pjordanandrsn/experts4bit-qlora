@@ -107,7 +107,7 @@ jobs:
           # The int4 tripwire below is why a plain `pip install .[test]` is
           # not enough: tests/test_int4_*.py importorskip on the int4 modules
           # and would report green coverage that never executed (#310).
-          pip install "grouped-nf4-gemm @ git+https://github.com/pjordanandrsn/grouped-nf4-gemm.git@30adb1bfa76f95f9ce4a4c29734b8f36de907eca"
+          pip install "grouped-nf4-gemm @ git+https://github.com/pjordanandrsn/grouped-nf4-gemm.git@1ef5baf69c8826b761b805eee93d6b5d01cdf336"
           pip install -e ".[test]"
       - name: int4 modules present (tripwire)
         # The int4 suites guard with importorskip, so a gnf4 build without
@@ -346,7 +346,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install torch --index-url https://download.pytorch.org/whl/cpu
-          pip install "grouped-nf4-gemm @ git+https://github.com/pjordanandrsn/grouped-nf4-gemm.git@30adb1bfa76f95f9ce4a4c29734b8f36de907eca"
+          pip install "grouped-nf4-gemm @ git+https://github.com/pjordanandrsn/grouped-nf4-gemm.git@1ef5baf69c8826b761b805eee93d6b5d01cdf336"
           pip install -e ".[test]"
       - name: grouped-nf4-gemm's native CPU kernels built (tripwire)
         if: steps.scope.outputs.scope != 'fast'
