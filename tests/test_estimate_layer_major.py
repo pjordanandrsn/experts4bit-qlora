@@ -3,6 +3,7 @@
 OFP read one step per cell on one RTX 5090 with grouped-nf4-gemm 0.52.0 (bench/ofp/receipts/ofp-5090-1/peak.json): Qwen3-30B-A3B, experts
 offloaded and pinned, rank-16 bf16 adapters on the experts, four micro-batches. ``PEAKS`` are its ``peak_requested``. The prices are this
 tree's. They were compared after the read, so these are the measurements the change was made for, not a held-out claim."""
+import dataclasses
 import json
 import os
 from pathlib import Path
@@ -14,9 +15,10 @@ from experts4bit_qlora import QLoRASetup, describe_moe, estimate_qlora_footprint
 
 PEAKS = {(512, 1): 8_008_205_400, (512, 4): 8_127_824_528, (1024, 1): 10_248_499_204, (1024, 4): 10_248_254_764,
          (2048, 1): 8_545_424_884, (2048, 4): 9_968_019_936, (4096, 1): 10_631_666_676, (4096, 4): 13_567_014_528}
-#: (one micro-batch alone, moe_group 1, moe_group 4) by tokens: ofp_reduce.FROZEN_2319, for a kernel that frees the bucketed output's
-#: gradient early (0.52.0, which OFP ran) ...
-PRICES = {512: (8_479_600_704, 9_121_329_280, 9_121_329_280), 1024: (9_669_341_248, 10_613_059_712, 10_613_059_712),
+#: (the stock loop, moe_group 1, moe_group 4) by tokens, for a kernel that frees the bucketed output's gradient early (0.52.0, which OFP
+#: ran). From 2,048 tokens ofp_reduce.FROZEN_2319; below it the layer-major prices were revised since: a step holds no logits for its caller,
+#: and the losses-at-once bound counts the last hidden states ...
+PRICES = {512: (8_479_600_704, 8_965_746_816, 8_965_746_816), 1024: (9_669_341_248, 10_621_186_112, 10_621_186_112),
           2048: (8_634_396_736, 10_182_094_976, 11_979_092_096), 4096: (9_464_606_784, 12_220_264_576, 16_328_585_344)}
 #: ... and ofp_reduce.FROZEN, for one before it
 OLDER = PRICES | {2048: (8_634_396_736, 10_182_094_976, 12_381_745_280), 4096: (9_665_933_376, 12_421_591_168, 17_133_891_712)}
@@ -24,12 +26,17 @@ ADDED = "layer-major accumulation, above one micro-batch"
 OPTIMIZER = "optimizer step, above the rest"
 GiB = 2 ** 30
 V, H, LAYERS = 151_936, 2048, 48
+FIXTURES = os.path.join(os.path.dirname(__file__), "fixtures", "topology_controls")
 STAGED = 32_614_907_904                                                         # bytes each of OFP's layer-major steps copied to the card
 
 
 @pytest.fixture(scope="module")
 def topo():
-    return describe_moe(os.path.join(os.path.dirname(__file__), "fixtures", "topology_controls", "qwen3-30b-a3b"))
+    return _other("qwen3-30b-a3b")
+
+
+def _other(name):
+    return describe_moe(os.path.join(FIXTURES, name))
 
 
 @pytest.fixture(autouse=True)
@@ -42,9 +49,9 @@ def _env(monkeypatch):
     monkeypatch.setattr(recipe, "_compact_grad_released", lambda: True)          # OFP's kernel, whatever is installed here
 
 
-def _price(topo, tokens, residency="host", keep=0, **kw):
-    setup = QLoRASetup(r=16, alpha=16, adapter_dtype="bf16", train_attention=False, expert_residency=residency, pin=residency == "host",
-                       keep_moe_layers=keep)
+def _price(topo, tokens, residency="host", keep=0, dtype="bf16", kernel="grouped_nf4", **kw):
+    setup = QLoRASetup(r=16, alpha=16, adapter_dtype=dtype, train_attention=False, expert_residency=residency, pin=residency == "host",
+                       keep_moe_layers=keep, expert_kernel=kernel)
     return estimate_qlora_footprint(topo, setup, tokens_per_microbatch=tokens, optimizer="adamw_8bit", compute_capability=(12, 0),
                                     torch_version="2.8.0+cu128", **kw)
 
@@ -57,6 +64,21 @@ def _added(topo, tokens, **kw):
     return _items(_price(topo, tokens, **kw))[ADDED]
 
 
+def _bound(topo, sizes, name, **kw):
+    """What one of the bounds says in the item's detail, in GB to two decimals."""
+    return float(_added(topo, max(sizes), layer_major_microbatches=sizes, **kw).detail.split(name + " ")[1].split(" GB")[0])
+
+
+def _training(topo, tokens, **kw):
+    """The stock price of one micro-batch without what a layer-major step does not hold: the caller's logits, and an evaluation's peak."""
+    items = _items(_price(topo, tokens, **kw))
+    return sum(i.bytes for n, i in items.items() if i.where == "device" and n not in ("logits held by the caller", "held-out evaluation, above the training step"))
+
+
+def _staged(topo, **kw):
+    return _items(_price(topo, 512, **kw))["frozen expert stacks, one layer staged"].bytes
+
+
 @pytest.mark.parametrize("tokens", sorted(PRICES))
 def test_it_covers_every_layer_major_peak_of_lane_ofp(topo, tokens):
     alone, *want = PRICES[tokens]
@@ -65,7 +87,7 @@ def test_it_covers_every_layer_major_peak_of_lane_ofp(topo, tokens):
     for g, price in zip((1, 4), want):
         fp = _price(topo, tokens, layer_major_microbatches=4, moe_group=g)
         assert fp.device_bytes == price
-        assert 0.36e9 < price - PEAKS[tokens, g] < 2.77e9                       # the docstring's 0.36 to 2.76 GB
+        assert 0.372e9 < price - PEAKS[tokens, g] < 2.762e9                     # the docstring's 0.37 to 2.76 GB
 
 
 @pytest.mark.parametrize("tokens", (2048, 4096))
@@ -87,53 +109,102 @@ def test_the_other_items_are_the_stock_ones_and_staging_is_shared(topo):
     assert fp.host_bytes == stock.host_bytes and fp.unmodelled == stock.unmodelled
 
 
-def test_every_micro_batch_keeps_its_log_probabilities_until_the_one_backward(topo):
-    """Under the stock loss, a further micro-batch costs its layer inputs and T x V x 4 bytes. No cell of OFP's reads this bound: at 1,024 tokens
-    and four micro-batches it is 10.57 GB, under the 10.61 GB that binds and over the 10.25 GB measured."""
+def test_every_micro_batch_keeps_its_loss_until_the_one_backward(topo):
+    """Under the stock loss, a further micro-batch costs its layer inputs, its last hidden state with the norm's fp32 copy (6 H a token) and
+    T x V x 4 bytes. At OFP's 1,024 tokens this bound decides: 10.62 GB over the 10.25 GB measured."""
     T, inputs, probs = 1024, LAYERS * H * 2 * 1024, 1024 * V * 4
     at8, at9 = (_added(topo, T, layer_major_microbatches=m) for m in (8, 9))
-    assert at9.bytes - at8.bytes == inputs + probs and "the largest is 'every loss at once'" in at8.detail
-    four = _added(topo, T, layer_major_microbatches=4).detail
-    assert "each alone 10.61 GB" in four and "every loss at once 10.57 GB" in four and "the largest is 'each alone'" in four
-    # the chunked loss (from 1,767 tokens at this vocabulary) keeps none
+    assert at9.bytes - at8.bytes == inputs + 6 * H * T + probs and "the largest is 'every loss at once'" in at8.detail
+    assert "the largest is 'every loss at once'" in _added(topo, T, layer_major_microbatches=4).detail
+    from experts4bit_qlora.engines.chunked_lm_loss import DEFAULT_CHUNK
+    # the chunked loss (from 1,767 tokens at this vocabulary) keeps no log-probabilities, but the rows it gathered: 8 H a token, and one chunk
     long = _added(topo, 2048, layer_major_microbatches=9)
-    assert long.bytes == 8 * 2 * inputs + _items(_price(topo, 2048))["frozen expert stacks, one layer staged"].bytes and "every loss" not in long.detail
+    assert long.bytes == 8 * 2 * inputs + _staged(topo) and "the largest is 'each alone'" in long.detail
+    fp, stock = _price(topo, 2048, layer_major_microbatches=400), _items(_price(topo, 2048))
+    held = sum(i.bytes for n, i in stock.items() if i.where == "device" and n not in ("adapter gradients", "activations", "held-out evaluation, above the training step"))
+    assert fp.device_bytes == held + 400 * 2048 * (LAYERS * H * 2 + 8 * H) + DEFAULT_CHUNK * V * 12 and "the largest is 'every loss at once'" in _items(fp)[ADDED].detail
 
 
 def _shorter(fp):
     return [u for u in fp.unmodelled if "micro-batches shorter than" in u]
 
 
-def test_a_step_of_mixed_lengths_is_priced_by_its_token_counts(topo, monkeypatch):
+def test_the_losses_of_a_mixed_step_are_priced_by_their_own_lengths(topo):
     """Fifteen micro-batches of 1,766 tokens and one of 2,048: the long one's loss is chunked, the short ones' are not, and those keep their
-    log-probabilities. Sixteen of 2,048 keep none, so their price is far below what the mix holds, and says so."""
-    whole, mix = 15 * 1766 * V * 4, [1766] * 7 + [2048] + [1766] * 8
-    longest = _price(topo, 2048, layer_major_microbatches=16)
-    assert longest.device_bytes < whole and len(_shorter(longest)) == 1 and "token counts" in _shorter(longest)[0]
+    log-probabilities. Sixteen of 2,048 keep none, so their price is far below what the mix holds."""
+    whole, mix = 15 * 1766, [1766] * 7 + [2048] + [1766] * 8
+    assert _price(topo, 2048, layer_major_microbatches=16).device_bytes < whole * V * 4
     stock, fp = _items(_price(topo, 2048)), _price(topo, 2048, layer_major_microbatches=mix)
     away = ("adapter gradients", "activations", "held-out evaluation, above the training step", "logits held by the caller")
     held = sum(i.bytes for n, i in stock.items() if i.where == "device" and n not in away)
     last = 1766 * V * (recipe.LOGITS_LOSS_BYTES - 4)                                 # the last loss's other two fp32 blocks
-    assert fp.device_bytes == held + LAYERS * H * 2 * sum(mix) + whole + last and not _shorter(fp)
+    assert fp.device_bytes == held + LAYERS * H * 2 * sum(mix) + whole * (4 * V + 6 * H) + 2048 * 8 * H + last
     assert _price(topo, 2048, layer_major_microbatches=sorted(mix)).device_bytes == fp.device_bytes
-    # a count is the same as the list it stands for; where every loss is whole, or chunked by hand, shorter ones need no more
-    for t, m in ((512, 4), (1766, 3), (4096, 4)):
+    for t, m in ((512, 4), (1766, 3), (4096, 4)):                                    # a count is the same as the list it stands for
         assert _price(topo, t, layer_major_microbatches=[t] * m) == _price(topo, t, layer_major_microbatches=m)
-    assert not _shorter(_price(topo, 1766, layer_major_microbatches=16)) and not _shorter(_price(topo, 2048, layer_major_microbatches=1))
+
+
+@pytest.mark.parametrize("model,dtype,sizes,dearest,gb", [
+    ("qwen3-30b-a3b", "fp32", [2048, 1760, 1760, 1760], 1760, 16.57), ("qwen3-30b-a3b", "fp32", [256, 2048, 1024], 1024, 13.65),
+    ("qwen3-30b-a3b", "bf16", [2048, 256, 2048], 2048, 9.43), ("mixtral-8x7b-instruct-v0.1", "fp32", [8192, 8000], 8000, 27.25)])
+def test_the_dearest_micro_batch_need_not_be_the_longest(monkeypatch, model, dtype, sizes, dearest, gb):
+    """Under 16,384 routed rows the kernel pads every expert's rows to the widest expert's. All losses in chunks, so that the padding alone tells
+    the lengths apart; the stock loop's price turns the same way."""
+    topo = _other(model)
+    kw, inputs = {"dtype": dtype}, topo.n_layers * topo.hidden_size * 2
+    named = _price(topo, max(sizes), layer_major_microbatches=sizes, **kw).device_bytes
+    assert round(named / 1e9, 2) == gb
     monkeypatch.setenv("E4B_CHUNKED_LM_LOSS", "1")
-    assert not _shorter(_price(topo, 2048, layer_major_microbatches=16))
+    want = {t: _training(topo, t, **kw) + (sum(sizes) - t) * inputs + _staged(topo) for t in set(sizes)}
+    assert max(want, key=want.get) == dearest
+    for order in (sizes, sizes[::-1]):
+        assert _bound(topo, order, "each alone", **kw) == round(want[dearest] / 1e9, 2)
 
 
-def test_the_groups_of_a_mixed_step_are_priced_as_the_step_forms_them(topo):
-    """``moe_group`` takes neighbours, in the order given: the largest group's tokens are priced as one micro-batch, the rest leave their inputs.
-    Beside it stands the longest micro-batch alone, with the inputs of the others."""
-    def bound(sizes, name):
-        return _added(topo, 2048, layer_major_microbatches=sizes, moe_group=2).detail.split(name + " ")[1].split(" GB")[0]
+def test_the_stock_loops_price_falls_where_the_padding_or_the_loss_changes(topo):
+    """The docstring's 11.2 GB at 2,048 tokens and 15.9 at 2,047, with fp32 adapters; and one token under the chunked loss's gate."""
+    prices = {t: round(_price(topo, t, dtype="fp32").device_bytes / 1e9, 1) for t in (2047, 2048)}
+    assert prices == {2047: 15.9, 2048: 11.2} and _price(topo, 1766).device_bytes > 1.1 * _price(topo, 1767).device_bytes
+    step = [round(_price(topo, 2048, layer_major_microbatches=s, card_bytes=12 * GiB).device_bytes / 1e9, 1) for s in (4, [2048, 1400, 1400, 1400])]
+    assert step == [10.2, 11.6]
 
-    inputs, second = LAYERS * H * 2, _items(_price(topo, 2048))["frozen expert stacks, one layer staged"].bytes
-    for sizes, group in (([2048, 2048, 256, 256], 4096), ([2048, 256, 2048, 256], 2304), ([256, 2048, 2048], 2304)):
-        for name, tokens in (("2 pooled", group), ("each alone", 2048)):
-            assert bound(sizes, name) == f"{(_price(topo, tokens).device_bytes + (sum(sizes) - tokens) * inputs + second) / 1e9:.2f}"
+
+def test_a_count_says_when_shorter_micro_batches_could_need_more(topo, monkeypatch):
+    def why(t, m=16, **kw):
+        notes = _shorter(_price(topo, t, layer_major_microbatches=m, **kw))
+        return [w for w in ("log-probabilities", "widest expert") if notes and w in notes[0]] if len(notes) <= 1 else notes
+
+    assert why(2048) == ["log-probabilities", "widest expert"] and why(1767) == ["log-probabilities"] and why(1766) == why(512) == []
+    assert why(2048, 1) == why(2048, [2048] * 3 + [1024]) == [] and why(2048, kernel="reference") == []
+    assert why(1024) == why(1024, moe_group=1) == [] and why(1024, moe_group=2) == ["widest expert"]                 # a group's rows together
+    monkeypatch.setenv("E4B_CHUNKED_LM_LOSS", "1")
+    assert why(2048) == ["widest expert"] and why(2047) == []
+
+
+@pytest.mark.parametrize("dtype", ["bf16", "fp32"])
+def test_the_groups_of_a_mixed_step_are_priced_as_the_step_forms_them(topo, dtype):
+    """``moe_group`` takes neighbours, in the order given. Every group's tokens are priced as one pass, the rest leave their inputs, and the
+    dearest group decides: the largest wherever it stands, or one under 16,384 routed rows. A vocabulary of eight keeps the losses out of it."""
+    small = dataclasses.replace(topo, vocab_size=8, config_vocab_size=8)
+    inputs, second = LAYERS * H * 2, _staged(small, dtype=dtype)
+    alone = {t: _training(small, t, dtype=dtype) for t in (256, 512, 1000, 2000, 2048, 2304, 4096)}
+    for sizes, groups in (([2048, 2048, 256, 256], (4096, 512)), ([256, 256, 2048, 2048], (512, 4096)), ([2048, 256, 2048, 256], (2304,)),
+                          ([256, 2048, 2048], (2304, 2048)), ([2048, 2048, 1000, 1000], (4096, 2000))):
+        want = {name: round(max(alone[t] + (sum(sizes) - t) * inputs + second for t in ask) / 1e9, 2) for name, ask in (("2 pooled", groups), ("each alone", sizes))}
+        assert {name: _bound(small, sizes, name, dtype=dtype, moe_group=2) for name in want} == want, sizes
+        assert _price(small, 2048, dtype=dtype, layer_major_microbatches=sizes, moe_group=2).device_bytes / 1e9 == pytest.approx(max(want.values()), abs=0.006)
+
+
+def test_a_group_is_not_priced_with_one_loss_over_all_of_it(topo, monkeypatch):
+    """Each micro-batch has its own loss: the group's price is the same whole or in chunks, and has no evaluation or caller's logits in it."""
+    pooled = {}
+    for setting in ("0", "1"):
+        monkeypatch.setenv("E4B_CHUNKED_LM_LOSS", setting)
+        pooled[setting] = _bound(topo, [4096] * 4, "4 pooled", moe_group=4)
+    assert pooled["0"] == pooled["1"] == round(PRICES[4096][2] / 1e9, 2)
+    monkeypatch.setenv("E4B_CHUNKED_LM_LOSS", "0")
+    fp = _price(topo, 4096, layer_major_microbatches=4, moe_group=4)
+    assert round(fp.device_bytes / 1e9, 2) == 24.39 and "the largest is 'every loss at once'" in _items(fp)[ADDED].detail
 
 
 @pytest.mark.parametrize("card,sizes,over", [(12, [1766] * 4, True), (24, [1766] * 4, False), (12, [1024] * 4, False), (12, [1024] * 5, True),
@@ -158,12 +229,45 @@ def test_the_card_decides_the_loss_as_the_step_does(topo, monkeypatch, card, siz
         assert price(2, card_bytes=size) == price(2)
 
 
+@pytest.mark.parametrize("model,kernel,head,card,sizes", [("gemma-4-26b-a4b-it", "grouped_nf4", 0, 12, [512] * 8), ("gemma-4-26b-a4b-it", "grouped_nf4", 0, 24, [512] * 32),
+                                                          ("qwen3-30b-a3b", "reference", 0, 12, [1024] * 8), ("qwen3-30b-a3b", "grouped_nf4", 64, 12, [1024] * 8)])
+def test_a_model_without_the_chunked_loss_keeps_whole_losses_on_any_card(model, kernel, head, card, sizes):
+    """Gemma-4 is not in the chunked loss's table, the reference kernel's loop never turns it on, and it refuses a head that is not as wide as the
+    vocabulary. The step's rule says chunks for these sums, but there is nothing to chunk with."""
+    from experts4bit_qlora.engines.chunked_lm_loss import auto_chunks_update
+    topo = _other(model)
+    topo = dataclasses.replace(topo, config_vocab_size=topo.vocab_size + head)
+    assert auto_chunks_update(sizes, topo.vocab_size, card * GiB)
+    named, unnamed = (_price(topo, max(sizes), kernel=kernel, layer_major_microbatches=sizes, card_bytes=c) for c in (card * GiB, None))
+    assert named == unnamed and named.device_bytes > sum(sizes) * topo.vocab_size * 4
+    assert "for what they would hold together" not in _items(named)[ADDED].detail
+
+
+@pytest.mark.parametrize("model,runs", [("qwen3-30b-a3b", 4), ("mixtral-8x7b-instruct-v0.1", 4), ("olmoe-1b-7b-0924-instruct", 4), ("gemma-4-26b-a4b-it", 1),
+                                        ("granite-3.1-3b-a800m-instruct", 0), ("qwen3.6-35b-a3b", 0), ("ernie-4.5-21b-a3b-pt", 0)])
+def test_a_model_the_step_refuses_is_refused(model, runs):
+    """``runs``: the largest ``moe_group`` of 1 and 4 the step takes this class at. A refusal, never an exception, and only where the step is asked for."""
+    from experts4bit_qlora.engines import layer_major
+    topo = _other(model)
+    for t in (topo, dataclasses.replace(topo, architecture=None)):                   # some configs name no class
+        assert not _price(t, 512).refusals
+        for g in (1, 4):
+            why = _price(t, 512, layer_major_microbatches=4, moe_group=g).refusals
+            assert len(why) == (g > runs)
+            assert not why or ("moe_group > 1" in why[0]) == bool(runs) and ", ".join(layer_major.XMB_SUPPORTED if runs else layer_major.SUPPORTED) in why[0]
+
+
+def test_a_refused_model_is_refused_before_its_sizes_are_read(topo):
+    broken = dataclasses.replace(topo, loader_refusal="no such layout", vocab_size=None)
+    assert "no such layout" in _price(broken, 1766, layer_major_microbatches=4, card_bytes=12 * GiB).refusals[0]
+
+
 def test_the_stock_loop_asks_no_card(topo):
     assert _price(topo, 1766, card_bytes=12 * GiB) == _price(topo, 1766)
 
 
-def _losses_alive(run, rows, vocab):
-    """The most ``[rows, vocab]`` fp32 tensors that autograd holds at once while ``run`` goes, by storage."""
+def _saved_alive(run, *shape):
+    """The most fp32 tensors of ``shape`` that autograd holds at once while ``run`` goes, by storage."""
     import weakref
     held, most = weakref.WeakSet(), 0
 
@@ -174,7 +278,7 @@ def _losses_alive(run, rows, vocab):
     def pack(t):
         nonlocal most
         keep = Saved(t)
-        if t.dtype == torch.float32 and t.shape == (rows, vocab):
+        if t.dtype == torch.float32 and t.shape == shape:
             held.add(keep)
             most = max(most, len({s.t.untyped_storage().data_ptr() for s in held}))
         return keep
@@ -244,8 +348,12 @@ def test_a_layer_major_step_really_keeps_every_loss_alive(moe_group):
     sizes = tokens * vocab * 4, tokens * 32 * 4                                 # a loss's fp32 blocks, a layer's input
     first = _most_alive(step, *sizes)                                           # with the drift guard, which this step alone runs ...
     assert first == _most_alive(step, *sizes) >= m * sizes[0]                   # ... beforehand and one forward at a time: it adds nothing
-    assert _losses_alive(stock, tokens, vocab) == 1
-    assert _losses_alive(step, tokens, vocab) == m
+    assert _saved_alive(stock, tokens, vocab) == 1
+    assert _saved_alive(step, tokens, vocab) == m
+    # the final norm's fp32 copy of each last hidden state; the stock loop holds that of one, and its layers' own within a recompute
+    model.bfloat16()
+    one = _saved_alive(lambda: model.lm_head(model.model.norm(torch.zeros(2, tokens // 2, 32, dtype=torch.bfloat16, requires_grad=True))), 2, tokens // 2, 32)
+    assert one >= 1 and _saved_alive(step, 2, tokens // 2, 32) >= m * one
 
 
 def test_resident_experts_stage_no_second_layer_and_kept_activations_are_kept_by_all(topo):
@@ -268,7 +376,7 @@ def test_one_micro_batch_adds_the_second_layer_alone(topo):
     ({"layer_major_microbatches": [256, 256]}, ValueError), ({"layer_major_microbatches": [512, 0]}, ValueError),
     ({"layer_major_microbatches": [512, True]}, ValueError), ({"layer_major_microbatches": "512"}, ValueError),
     ({"layer_major_microbatches": [512, 256], "moe_group": 3}, ValueError),
-    ({"card_bytes": 0}, ValueError), ({"card_bytes": True}, ValueError), ({"card_bytes": 12e9}, ValueError),
+    ({"card_bytes": 0}, ValueError), ({"card_bytes": 12}, ValueError), ({"card_bytes": GiB - 1}, ValueError), ({"card_bytes": True}, ValueError), ({"card_bytes": 12e9}, ValueError),
     ({"optimizer_copy_bytes": -1}, ValueError), ({"optimizer_copy_bytes": True}, ValueError), ({"optimizer_copy_bytes": 6.4e7}, ValueError),
     ({"layer_major_microbatches": 4, "moe_group": 2.5}, TypeError), ({"layer_major_microbatches": 4, "moe_group": True}, TypeError)])
 def test_what_the_step_would_refuse_is_refused(topo, kw, error):
@@ -345,6 +453,17 @@ def test_adamws_copy_is_in_the_price_where_it_makes_the_peak(topo):
                 "activations", "held-out evaluation, above the training step", "logits held by the caller"))
             assert fp.device_bytes == held + adapters + (0 if tokens > 1766 else tokens * V * 2)
         assert OPTIMIZER not in _items(_adamw(topo, tokens, "adamw_8bit"))                     # tensor by tensor, no copy
+
+
+def test_adamws_copy_holds_the_attention_adapters_too(topo):
+    """One parameter group holds every adapter, so by default the temporary is as large as both kinds together."""
+    def price(**kw):
+        return estimate_qlora_footprint(topo, QLoRASetup(r=16, alpha=16, adapter_dtype="fp32", expert_residency="host"), tokens_per_microbatch=128, **kw)
+
+    items = _items(price())
+    experts, attention = (items[f"{k} LoRA adapters"].bytes for k in ("expert", "attention"))
+    assert price() == price(optimizer_copy_bytes=experts + attention) and OPTIMIZER in items
+    assert price().device_bytes == price(optimizer_copy_bytes=experts).device_bytes + attention > price(optimizer_copy_bytes=experts).device_bytes
 
 
 def test_the_optimizers_step_does_not_grow_with_the_micro_batches(topo):

@@ -15754,7 +15754,7 @@
       "evidence_private": [
         "the private receipt store, run ofp-5090-1 (the launcher's receipt and its teardown proof)"
       ],
-      "notes": "Pre-registered in OFP-PREREG.md (work item #2327) before the box started. One draw a cell, one card, one model. The estimate is package tree 95f35d24's; #2363 later lowered it by 201,326,592 B at 4,096 tokens with grouped-nf4-gemm 0.52.0, which leaves the same five cells short. The same pull request as this row adds the layer_major_microbatches and moe_group arguments. Against the eight cells the new price is 364,560,508 to 2,761,570,816 B above the peak; two of its three bounds were fixed in the registration, the third was added after the read and binds at none of these cells, and #2363's prices were compared after the read, so that comparison is not a registered verdict. The lane's other question, step time over 480 steps, is UNTESTED."
+      "notes": "Pre-registered in OFP-PREREG.md (work item #2327) before the box started. One draw a cell, one card, one model. The estimate is package tree 95f35d24's; #2363 later lowered it by 201,326,592 B at 4,096 tokens with grouped-nf4-gemm 0.52.0, which leaves the same five cells short. The same pull request as this row adds the layer_major_microbatches and moe_group arguments. Against the eight cells the new price is 372,686,908 to 2,761,570,816 B above the peak; its bounds were revised after the read, and the one that decides both 1,024-token cells was added after it, so that comparison is not a registered verdict. The lane's other question, step time over 480 steps, is UNTESTED."
     }
   ]
 }

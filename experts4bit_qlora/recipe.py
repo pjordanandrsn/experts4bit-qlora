@@ -849,13 +849,57 @@ def _accumulation(microbatches, moe_group, tokens) -> tuple:
     return sizes, _moe_group(moe_group, len(sizes))
 
 
-def _chunked_for_their_sum(sizes, vocab, card_bytes) -> bool:
+def _chunked_for_their_sum(topology, setup, sizes, card_bytes) -> bool:
     """Whether ``E4B_CHUNKED_LM_LOSS=auto`` chunks every micro-batch of this layer-major step because of what they would hold together:
-    :func:`~experts4bit_qlora.engines.chunked_lm_loss.auto_chunks_update`, the step's own rule. An explicit setting is never overruled."""
+    :func:`~experts4bit_qlora.engines.chunked_lm_loss.auto_chunks_update`, the step's own rule. An explicit setting is never overruled, and a
+    model the chunked loss does not patch takes the stock loss whatever the card."""
     from .engines.chunked_lm_loss import auto_chunks_update, chunked_lm_loss_min_bytes
 
-    gate = chunked_lm_loss_min_bytes()
-    return bool(sizes) and card_bytes is not None and gate is not None and auto_chunks_update(sizes, vocab, card_bytes, gate)
+    gate, vocab = chunked_lm_loss_min_bytes(), topology.vocab_size
+    return (bool(sizes) and card_bytes is not None and gate is not None and _loss_chunk(topology, setup, math.inf, vocab) is not None
+            and auto_chunks_update(sizes, vocab, card_bytes, gate))
+
+
+def _layer_major_refusal(topology, moe_group):
+    """Why ``layer_major_step`` refuses this model's class, or ``None``: its own two lists. The loader builds the text model of a wrapped one, so
+    ``Gemma4ForConditionalGeneration`` trains as ``Gemma4ForCausalLM``; a config that names no class is read by its ``model_type``."""
+    from .engines.layer_major import SUPPORTED, XMB_SUPPORTED
+
+    def stem(name):
+        return re.sub("ForCausalLM$|ForConditionalGeneration$|_text$", "", name).replace("_", "").lower()
+
+    named = topology.architecture or topology.model_type or "a model of no named class"
+    name = next((c for c in SUPPORTED if stem(c) == stem(named)), None)
+    if name is None:
+        return f"layer_major_step does not support {named} (supported: {', '.join(SUPPORTED)}); use the stock accumulation loop"
+    if moe_group > 1 and name not in XMB_SUPPORTED:
+        return f"layer_major_step: moe_group > 1 does not support {name} (supported: {', '.join(XMB_SUPPORTED)}); use moe_group=1"
+    return None
+
+
+def _pass_bytes(topology, setup, T, chunk, routes, routes_how, loss=True) -> tuple:
+    """``(bytes, how, one layer's recompute)``: the most that a pass over ``T`` tokens holds at once above the saved layer inputs, by the stated
+    formula. ``chunk`` as :func:`_loss_chunk` gives it. ``loss=False`` leaves the loss out, for a group of micro-batches: each has its own."""
+    H, V, attn, st0 = topology.hidden_size, topology.vocab_size, topology.attention, topology.expert_stacks[0]
+    if not loss:
+        logits, loss_how = 0, "each micro-batch's loss on its own"
+    elif chunk:
+        from .engines.chunked_lm_loss import chunked_loss_bytes
+
+        logits = chunked_loss_bytes(T, V, hidden=H, chunk=chunk)
+        loss_how = f"the chunked LM loss in {chunk}-token chunks = {logits / 1e9:.2f} GB"
+    else:
+        logits = T * V * LOGITS_LOSS_BYTES
+        loss_how = f"logits and loss, three fp32 logits-sized tensors = {logits / 1e9:.2f} GB"
+    kv = (attn.kv_elements_per_token // max(attn.layers, 1)) if attn else 0
+    layer = T * ((H + kv + H) * 2 + (topology.top_k or 0) * (_first_out(st0) + st0.intermediate + st0.hidden) * 2
+                 + st0.n_experts * 4)
+    backward, backward_how = _grouped_nf4_backward(topology, setup, T, layer)
+    branches = f"{loss_how}, 2 x one layer's recompute = {2 * layer / 1e9:.2f} GB" + (f", {backward_how}" if backward else "")
+    route, route_how = _grouped_nf4_route_moments(topology, setup, T, layer, routes)
+    if route:
+        branches += f", {route_how} [{routes_how}]"
+    return max(logits, 2 * layer, backward, route), branches, layer
 
 
 def estimate_qlora_footprint(topology, setup: QLoRASetup, *, tokens_per_microbatch: int,
@@ -868,26 +912,31 @@ def estimate_qlora_footprint(topology, setup: QLoRASetup, *, tokens_per_microbat
     **The loop.** By default the price is the stock accumulation loop's, one micro-batch's forward and backward at a time. A
     :func:`~experts4bit_qlora.engines.layer_major.layer_major_step` holds more, because its one backward comes after every
     micro-batch's forward. ``layer_major_microbatches`` says what such a step takes: how many micro-batches of ``tokens_per_microbatch``
-    tokens, or a list of each one's tokens, the longest of them ``tokens_per_microbatch``. ``moe_group`` is the step's own argument. The
-    item "layer-major accumulation, above one micro-batch" is then what the largest of three bounds adds:
+    tokens, or a list of each one's tokens, the longest of them ``tokens_per_microbatch``. ``moe_group`` is the step's own argument. A model
+    class the step does not support is a refusal, from the step's own lists. The item "layer-major accumulation, above one micro-batch" is what
+    the largest of three bounds adds to the stock price:
 
-    * the stock price, plus the other micro-batches' saved layer inputs, plus a second staged layer (backward prefetch);
-    * the same with ``moe_group`` micro-batches' tokens priced as one micro-batch, plus the inputs of those outside the group;
-    * the moment before the backward: every micro-batch's layer inputs, and the fp32 log-probabilities (``T x V x 4`` bytes) of each whose
-      loss is not chunked, before any adapter gradient exists.
+    * one micro-batch's backward, beside every micro-batch's saved layer inputs and a second staged layer (backward prefetch);
+    * the same for a group of ``moe_group`` micro-batches, whose MoE block runs once over all their tokens;
+    * every loss at once, before the backward and before any adapter gradient: every micro-batch's layer inputs, its last hidden state with the
+      final norm's fp32 copy, and what its loss keeps, ``T x V x 4`` bytes of fp32 log-probabilities unless it is chunked.
 
-    It is meant to err high, and it does. Lane OFP read eight such steps (Qwen3-30B-A3B, experts offloaded, four micro-batches of
-    512 to 4,096 tokens, ``moe_group`` 1 and 4, one RTX 5090): the default price is below the peak in five of them, this one above
-    it in all eight, by 0.36 to 2.76 GB, the most at ``moe_group`` 4 and 4,096 tokens. The first two bounds were chosen before that
-    read. The third was added after it. It is derived from the code and **was not measured on a card**: it is the largest of the three at
-    none of the eight.
+    **Give the lengths of a step that mixes them.** The price does not rise with the tokens throughout, so the first two bounds ask every length
+    and every group. A shorter micro-batch may keep its log-probabilities where a longer one's loss runs in chunks, and below
+    16,384 routed rows (``T x top_k``) the kernel pads every expert's rows to the widest expert's. On Qwen3-30B-A3B (experts offloaded, rank 16,
+    8-bit AdamW, a 12 GB card) four micro-batches of 2,048 tokens are priced at 10.2 GB, one of 2,048 with three of 1,400 at 11.6. The stock loop
+    has the same trap, and there the caller has to ask for each length: with fp32 adapters 2,048 tokens are priced at 11.2 GB, 2,047 at 15.9.
+
+    Lane OFP read eight layer-major steps of equal lengths (Qwen3-30B-A3B, experts offloaded, four micro-batches of 512 to 4,096 tokens,
+    ``moe_group`` 1 and 4, one RTX 5090). The default price is below the peak in five of them, this one above it in all eight, by 0.37 to
+    2.76 GB, the most at ``moe_group`` 4 and 4,096 tokens. The bounds were revised after that read, so it is no independent check. **Mixed
+    lengths, other models and resident experts have no reading on a card**: their prices are formulas and counts on a CPU.
 
     Which losses are chunked follows the step's own rules: under ``E4B_CHUNKED_LM_LOSS=auto`` a micro-batch of 1 GiB of logits or more, and
     every one of a step whose others would together hold more than a fifth of the card
     (:func:`~experts4bit_qlora.engines.chunked_lm_loss.auto_chunks_update`). The second rule needs ``card_bytes``, the card's
-    ``total_memory``; without it the losses are priced whole, which is the larger. **Give the lengths of a step that mixes them:** a short
-    micro-batch may keep what the longest, in chunks, does not. On a 12 GB card four of 2,048 tokens are priced at 10.2 GB, one of 2,048 with
-    three of 1,400 at 11.5 (Qwen3-30B-A3B, bf16 adapters of rank 16, 8-bit AdamW).
+    ``total_memory``; without it the losses are priced whole, which is the larger. A model the chunked loss does not patch keeps whole losses on
+    any card. ``card_bytes`` does nothing for the stock loop.
 
     **The optimizer's step** holds no activations, but the gradients and, with torch's ``adamw``, a temporary as large as the parameter group
     it is at (:data:`FOREACH_COPY`). ``optimizer_copy_bytes`` is that temporary: by default all adapters, one group; a caller who splits them
@@ -938,17 +987,14 @@ def estimate_qlora_footprint(topology, setup: QLoRASetup, *, tokens_per_microbat
     """
     T = int(tokens_per_microbatch)
     sizes, g = _accumulation(layer_major_microbatches, moe_group, T)
-    for name, value, least in (("card_bytes", card_bytes, 1), ("optimizer_copy_bytes", optimizer_copy_bytes, 0)):
+    for name, value, least in (("card_bytes", card_bytes, 1 << 30), ("optimizer_copy_bytes", optimizer_copy_bytes, 0)):
         if value is not None and (isinstance(value, bool) or not isinstance(value, int) or value < least):
-            raise ValueError(f"{name}={value!r}: it must be an int of at least {least}, or None")
-    return _footprint(topology, setup, T, optimizer, _card(compute_capability, torch_version), sizes, g,
-                      _chunked_for_their_sum(sizes, topology.vocab_size, card_bytes), optimizer_copy_bytes)
-
-
-def _footprint(topology, setup, T, optimizer, card, sizes, g, in_chunks, optimizer_copy) -> Footprint:
-    """:func:`estimate_qlora_footprint` with its arguments checked. ``sizes``: the tokens of a layer-major step's micro-batches, empty for the
-    stock loop; ``in_chunks``: every one of their losses is chunked for their sum."""
+            raise ValueError(f"{name}={value!r}: it must be an int, in bytes, of at least {least:,}, or None")
+    card = _card(compute_capability, torch_version)
     refusals = setup_refusals(topology, setup)
+    if not refusals and sizes:
+        why = _layer_major_refusal(topology, g)
+        refusals = (why,) if why else ()
     routes, routes_how = {}, None
     if card and not refusals and setup.expert_kernel == "grouped_nf4" and setup.train_experts and topology.top_k:
         k = int(topology.top_k)
@@ -1066,26 +1112,14 @@ def _footprint(topology, setup, T, optimizer, card, sizes, g, in_chunks, optimiz
     # --- activations (gradient checkpointing on; a stated formula, not a measurement) ---------------------
     n_layers = topology.n_layers
     boundaries = n_layers * T * H * 2
-    chunk = _loss_chunk(topology, setup, math.inf if in_chunks else T, V)
-    if chunk:
-        from .engines.chunked_lm_loss import chunked_loss_bytes
+    in_chunks = _chunked_for_their_sum(topology, setup, sizes, card_bytes)
 
-        logits = chunked_loss_bytes(T, V, hidden=H, chunk=chunk)
-        loss_how = f"the chunked LM loss in {chunk}-token chunks = {logits / 1e9:.2f} GB"
-    else:
-        logits = T * V * LOGITS_LOSS_BYTES
-        loss_how = f"logits and loss, three fp32 logits-sized tensors = {logits / 1e9:.2f} GB"
-    st0 = topology.expert_stacks[0]
-    first_out0 = _first_out(st0)
-    kv = (attn.kv_elements_per_token // max(attn.layers, 1)) if attn else 0
-    layer = T * ((H + kv + H) * 2 + (topology.top_k or 0) * (first_out0 + st0.intermediate + st0.hidden) * 2
-                 + st0.n_experts * 4)
-    backward, backward_how = _grouped_nf4_backward(topology, setup, T, layer)
-    branches = f"{loss_how}, 2 x one layer's recompute = {2 * layer / 1e9:.2f} GB" + (f", {backward_how}" if backward else "")
-    route, route_how = _grouped_nf4_route_moments(topology, setup, T, layer, routes)
-    if route:
-        branches += f", {route_how} [{routes_how}]"
-    items.append(FootprintItem("activations", "device", boundaries + max(logits, 2 * layer, backward, route), "heuristic",
+    def chunk_of(t):
+        return _loss_chunk(topology, setup, math.inf if in_chunks else t, V)
+
+    chunk = chunk_of(T)
+    work, branches, layer = _pass_bytes(topology, setup, T, chunk, routes, routes_how)
+    items.append(FootprintItem("activations", "device", boundaries + work, "heuristic",
                                f"{n_layers} saved layer inputs (T x H bf16) + max({branches}) at T={T}"))
     if not chunk:
         # The stock loss hands its bf16 logits back on the model output, and a loop that keeps the output across the backward
@@ -1133,39 +1167,49 @@ def _footprint(topology, setup, T, optimizer, card, sizes, g, in_chunks, optimiz
                        + "and the caching allocator's block rounding and fragmentation (the caller's to add; lane TPEAK read "
                        "0.43-0.59 % of the allocated peak as rounding)"]
     unmodelled += ["load-time transients (the streaming loader's per-tensor quantize; host page cache)"]
+    grads = lora_numel * ab + attn_lora * aab
     if sizes:
         # What a micro-batch leaves on the device while the others run (by its tokens), and the layer that backward prefetch stages beside the
         # current one.
         m, tokens = len(sizes), sum(sizes)
-        saved = (boundaries + min(setup.keep_moe_layers or 0, len(topology.expert_stacks)) * keep_bytes_per_layer) // T
+        saved = tokens * (boundaries + min(setup.keep_moe_layers or 0, len(topology.expert_stacks)) * keep_bytes_per_layer) // T
         second = slab_max_layer if setup.expert_residency == "host" else 0
         stock = sum(i.bytes for i in items if i.where == "device")
-        group = max(sum(sizes[i:i + g]) for i in range(0, m, g))
-        pooled = stock if g == 1 else _footprint(topology, setup, group, optimizer, card, [], 1, in_chunks, 0).device_bytes
-        # Before the one backward: the log-probabilities of every micro-batch whose loss is not chunked, and the last loss's other buffers.
-        whole = [t for t in sizes if not in_chunks and not _loss_chunk(topology, setup, t, V)]
-        last = max([logits if chunk else 0] + [t * V * (LOGITS_LOSS_BYTES - 4) for t in whole])
-        bounds = {"each alone": stock + (tokens - T) * saved + second, f"{g} pooled": pooled + (tokens - group) * saved + second,
-                  "every loss at once": held + tokens * saved + sum(whole) * V * 4 + last if whole else 0}
+        # In a layer's backward: every length and every group is asked, since a shorter one can need more than the longest.
+        base = held + grads + saved + second
+        chunks = {t: chunk_of(t) for t in sizes}
+        alone = {t: _pass_bytes(topology, setup, t, c, routes, routes_how)[0] for t, c in chunks.items()}
+        pooled = {t: _pass_bytes(topology, setup, t, None, routes, routes_how, loss=False)[0] for t in {sum(sizes[i:i + g]) for i in range(0, m, g)}}
+        # Before it, with no gradient yet: each micro-batch's last hidden state, the final norm's fp32 copy of it, and its loss's own: the
+        # log-probabilities, or for a chunked loss the rows it gathered. The last loss's other buffers stand beside them.
+        whole = sum(t for t in sizes if not chunks[t])
+        kept = whole * (6 * H + 4 * V) + (tokens - whole) * 8 * H
+        last = max(min(t, c) * V * LOGITS_LOSS_BYTES if c else t * V * (LOGITS_LOSS_BYTES - 4) for t, c in chunks.items())
+        bounds = {"each alone": base + max(alone.values()), "every loss at once": held + saved + kept + last}
+        if g > 1:
+            bounds[f"{g} pooled"] = base + max(pooled.values())
         binds = max(bounds, key=bounds.get)
-        items.append(FootprintItem("layer-major accumulation, above one micro-batch", "device", bounds[binds] - stock, "heuristic",
-                                   f"{m} micro-batches a step, moe_group {g}: " + ", ".join(f"{k} {b / 1e9:.2f} GB" for k, b in bounds.items() if b)
+        items.append(FootprintItem("layer-major accumulation, above one micro-batch", "device", max(0, bounds[binds] - stock), "heuristic",
+                                   f"{m} micro-batches a step, moe_group {g}: " + ", ".join(f"{k} {b / 1e9:.2f} GB" for k, b in bounds.items())
                                    + f" on the device; the largest is '{binds}'"
-                                   + ("; every loss in chunks, for what they would hold together" if in_chunks and chunk else "")))
+                                   + ("; every loss in chunks, for what they would hold together" if in_chunks else "")))
         # A step stages each layer at most twice, whatever the number of micro-batches (the link item is per micro-batch).
         items = [replace(i, bytes=-(-i.bytes // m), detail=i.detail + f" Layer-major: once per step, shared by its {m} micro-batches.")
                  if i.where == "link" else i for i in items]
         from .engines.chunked_lm_loss import chunked_lm_loss_min_bytes
 
-        if chunk and chunked_lm_loss_min_bytes() is not None and len(set(sizes)) == 1 and m > 1:
-            unmodelled.append(f"a layer-major step with micro-batches shorter than {T} tokens: E4B_CHUNKED_LM_LOSS=auto may leave their losses "
-                              "whole, and those keep their log-probabilities, so it can need more. Price it by its token counts "
-                              "(layer_major_microbatches=[...])")
-    copy = optimizer_copy
+        shorter = []
+        if chunk and chunked_lm_loss_min_bytes() is not None:
+            shorter.append("E4B_CHUNKED_LM_LOSS=auto may leave their losses whole, and those keep their log-probabilities")
+        if _grouped_nf4_backward(topology, setup, T, 0)[0] and grouped_nf4_bucketed(top_k=topology.top_k, tokens=g * T):
+            shorter.append(f"one of fewer than {GNF4_PAD_BUCKETS_MIN_ROWS:,} routed rows (tokens x top_k, a group's together) is padded to its widest expert")
+        if shorter and m > 1 and len(set(sizes)) == 1:
+            unmodelled.append(f"a layer-major step with micro-batches shorter than {T} tokens, which can need more: " + "; ".join(shorter)
+                              + ". Price it by its token counts (layer_major_microbatches=[...])")
+    copy = optimizer_copy_bytes
     if copy is None:
-        copy = lora_numel * ab + attn_lora * aab if optimizer in FOREACH_COPY else 0
+        copy = grads if optimizer in FOREACH_COPY else 0                            # a gradient is as large as its adapter
     # The optimizer's step: no activations, but the gradients, its copy, and the logits a stock loop still holds.
-    grads = lora_numel * ab + attn_lora * aab
     caller = 0 if chunk or sizes else T * V * 2
     above = held + grads + copy + caller - sum(i.bytes for i in items if i.where == "device")
     if above > 0:
