@@ -315,8 +315,9 @@ def test_each_arm_did_its_own_part(full):
     counts = look["X-1"]["counts"]
     ran = {(w["2"] > 0, u["built"] == u["found"] > 0, o["waits"] == 2, s["1"] == s["kept"]) for w, u, o, s in zip(*(counts[name] for name in red.EDITS)) if s["kept"]}
     assert ran == {(k, k, p, p) for k in (False, True) for p in (False, True)}      # all four ways ran, by the packages' own counts
-    sent = list(zip(look["X-1"]["uploads"], look["F-1"]["uploads"], red.plan_of("X")))
-    assert all(a == (b if "kernel" not in on else b / 5) > 0 for a, b, on in sent), sent      # step for step: a kept layer launches less
+    # step for step, since a kept layer launches less. The switches are those that the draw recorded: its plan has 12 steps, and the kit's own has 60
+    sent = [(a, b, at["one upload"]) for a, b, at in zip(look["X-1"]["uploads"], look["F-1"]["uploads"], look["X-1"]["levels"])]
+    assert len(sent) == STEPS and {at for *_, at in sent} == {"0", "1"} and all(a == (b if at == "0" else b / 5) > 0 for a, b, at in sent), sent
     assert set(full.verdict["draws"]["X-1"]["by_way"]) == {"neither", "kernel", "package", "kernel and package"}
     assert {o["waits"] for o in look["F-1"]["counts"]["optimizer"]} == {look["F-1"]["counts"]["optimizer"][0]["tensors"] + 1}
     if group["cpus"] != group["allowed"]:
@@ -418,7 +419,7 @@ def test_a_draw_with_a_slow_clock_runs_once_more(tmp_path, tiny, full):
     assert s.started == [*red.ORDER[:at + 1], *red.ORDER[at:]], s.started
     first, d = json.loads((s.w / "draws" / "clock-G-1.first.json").read_text()), s.verdict
     assert first["verdict"] == "REFUSE" and (s.w / "draws" / "G-1.first.json").exists() and (s.w / "draws" / "G-1.first.log").exists()
-    assert d["void"] == {} and d["repeated"]["G-1"]["clock_mhz"] == 2400 and "G-1 WAS REPEATED" in s.summary
+    assert d["void"] == {} and d["repeated"]["G-1"]["clock_mhz"] == 2400 and any(x.startswith("G-1 WAS REPEATED") for x in d["says"]), d["says"]      # the summary's line is cut
 
 
 @pytest.mark.parametrize("code,why,env,case", [
