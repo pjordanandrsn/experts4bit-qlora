@@ -16,7 +16,7 @@ One rented NVIDIA GeForce RTX 5090 (32 GB), run on 2026-12-25 from `07a86473883d
 | `summary.txt`, `versions.txt`, `tokens.json.gz`, `ds_manifest.json` | the box's log, its packages, its rows |
 
 **Changed here:** the four draws lack three fields of `env.host` that name the rented machine (the card's id, the rental's and the container's), and files over 30 kB are packed.
-Seven logs, what each process printed, are not here. `STORE-ONLY.sha256` lists the digests of all these 20 files as the box wrote them; they are in the private receipt store.
+Seven logs, what each process printed, are not here. `STORE-ONLY.sha256` lists the digests of all these 20 files as the box wrote them; the originals are kept, not published.
 `SHA256SUMS` lists the 42 files that are here. The plan's rule that all draws share one host and card was judged on the originals.
 
 Unpacked, `python bench/kbr/kbr_reduce.py score draws` writes the same `kbr_verdict.json`, byte for byte.

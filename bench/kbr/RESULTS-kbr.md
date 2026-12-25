@@ -25,7 +25,7 @@ Registered in [`KBR-PREREG.md`](KBR-PREREG.md) ([#2391](https://github.com/pjord
 ## What ran
 
 - experts4bit-qlora at `3ba15753aa3de66d4c125ade9af604bd2593d1ec`, package tree `0e144a4b27ff756bf0eb25a846b0b65d61fa904d`, and grouped-nf4-gemm at `7615b745a61ef9e61d4bf51911838fb9a124ae7b`
-  ([grouped-nf4-gemm#639](https://github.com/pjordanandrsn/grouped-nf4-gemm/pull/639)). Neither was in a release on that day.
+  ([grouped-nf4-gemm#639](https://github.com/pjordanandrsn/grouped-nf4-gemm/pull/639)). **This page measures these two trees and no release**: what a release adds to them was not in the test.
 - No variable was set. In each of the 240 steps every count that the plan names was exact: what is on by default was on, and nothing fell back.
 - Two hosts before this one were refused at the door, at 34.73 and 20.03 Mops. Nothing was installed on them and nothing measured.
 
