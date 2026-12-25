@@ -1,0 +1,126 @@
+{
+ "asked": {
+  "E4B_MOE_KEEP_LAYERS": null,
+  "NF4_QLORA_COMPACT_DELTA": "1",
+  "E4B_CKPT_OFFLOAD": null,
+  "KML_WHOLE_LAYERS": null
+ },
+ "layers_kept": {
+  "layers": 0,
+  "checkpointed_children": 0
+ },
+ "whole_layers": 0,
+ "kept_at": {
+  "MoE half": [],
+  "whole": []
+ },
+ "attention_fused": {
+  "fused": 48,
+  "refused": {}
+ },
+ "checkpoints": {
+  "layer reentrant": 48
+ },
+ "compact_delta": true,
+ "kept_layers": {
+  "limit_bytes": 24000000000,
+  "layers": 48,
+  "arm": "F"
+ },
+ "commits": {
+  "experts4bit-qlora": "3853852221d415bd6d110062f1872e07eedec969",
+  "grouped-nf4-gemm": "8867ec56081cb75c317d383a7620bc63827c1a2f"
+ },
+ "adapters": {
+  "installed": 576,
+  "trained": 576,
+  "in_one_only": []
+ },
+ "first_step": {
+  "base": {
+   "model": "Qwen/Qwen3-30B-A3B@ad44e777bcd18fa416d9da3bd8f70d33ebb85d39",
+   "quantization": "nf4",
+   "attention": "nf4"
+  },
+  "batch_sha256": "3cbb481724b61b92f1293106bdeb47b6f23b976acd5cf93c791e23155c6bee3a",
+  "objective": "cross entropy summed over the trained tokens of 4 micro-batches, over their number, 1654"
+ },
+ "positions": [
+  930,
+  828,
+  498,
+  322
+ ],
+ "for_inference": 0,
+ "attention_ran": [
+  7,
+  7,
+  7,
+  7,
+  7,
+  7,
+  7,
+  7,
+  7,
+  6,
+  6,
+  6,
+  6,
+  6,
+  6,
+  6,
+  6,
+  6,
+  6,
+  6,
+  6,
+  6,
+  6,
+  5,
+  5,
+  5,
+  5,
+  5,
+  5,
+  5,
+  5,
+  5,
+  4,
+  4,
+  4,
+  4,
+  4,
+  4,
+  4,
+  4,
+  4,
+  4,
+  4,
+  4,
+  4,
+  4,
+  4,
+  4
+ ],
+ "loss": 1.5993378162384033,
+ "gradients_sha256": "1e09edbe985b7e1f883adbe843b778dca422c8ffbbb16a1b9843df98cadc42ec",
+ "kept_by_micro_batch": [
+  [
+   930,
+   25
+  ],
+  [
+   828,
+   16
+  ],
+  [
+   498,
+   39
+  ],
+  [
+   322,
+   48
+  ]
+ ],
+ "checked_step": 43
+}

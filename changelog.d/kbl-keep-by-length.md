@@ -1,6 +1,6 @@
-### KBL: a plan and a kit to time layers kept by length
+### Layers kept by length: 16 to 18 % less time a step, and the goal missed
 
-- `bench/kbl/` times `keep_layers_under_gb` at 24.0 GB on one RTX 5090 against today's defaults, with the goal of 1.975 s a step. Its plan is `KBL-PREREG.md`.
-- A first box missed that goal ([#2387](https://github.com/pjordanandrsn/experts4bit-qlora/issues/2387)). It ran an earlier form of the setting that never was on `main`, so its numbers
-  are not cited. `KBL-PREREG-AMENDMENT-2.md` plans a second box for the code on `main`. It asks for the gain and the memory, and does not ask for the goal again.
-- Before anything is timed, each arm's gradients have to be the defaults' bytes, in a step where the arms keep different numbers of layers.
+- On Qwen3-30B-A3B and one RTX 5090, `keep_layers_under_gb` at 24.0 GB read 0.820 to 0.835 of the defaults' step, with 23.79 GB allocated and the same gradients, byte for byte.
+- The goal of 1.975 s a step in both draws was missed by a first box, which ran a form of the setting that never was on `main` and is not cited. The second box read 1.9765 and 1.9975 s and
+  did not ask for the goal again ([#2387](https://github.com/pjordanandrsn/experts4bit-qlora/issues/2387)).
+- **No setting for a 24 GB card:** 25.26 GB were reserved. No package change and no default moves. The page is `bench/kbl/RESULTS-kbl.md`.
