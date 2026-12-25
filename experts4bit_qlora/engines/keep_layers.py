@@ -20,12 +20,13 @@ priced, so give a number well below the card's size.
 One micro-batch is priced at a time. A loop that runs a second forward before the first one's backward holds the kept layers of both.
 
 **The kernel's compact adapter form** (``NF4_QLORA_COMPACT_DELTA=1``): a kept layer always uses it, since its price needs it. With bf16 expert
-adapters the setting turns it on in the recomputed layers too. With fp32 ones it does not, because there the kernel's own rounding of the padded block
-to a few sizes is worth more, and the compact form has none. The form saves the processor work and gives the card more. Without kept
-layers a step read 0.4 to 1.3 % faster with it on one card (``bench/kml``), and 1.3 to 1.6 % slower on another with a fast processor and an older
-version. Whether it lowers the peak depends on the run. A value of the variable that you set before the setting is applied holds in the recomputed
-layers: ``0`` leaves the form off there. The variable belongs to the process: a second model in it, without kept layers, uses the form as well. A ``1``
-that you set while a model with this setting is alive goes when that model does.
+adapters the setting turns it on in the recomputed layers too. With fp32 ones it does not: there the kernel rounds the padded block to a few sizes,
+which can be worth more on a slow processor, and the compact form does not. The adapters' dtype is read when the setting is applied; after a change of
+dtype, apply it again. The form saves the processor work and gives the card more. With bf16 adapters and no kept layers a step read 0.4 to 1.3 %
+faster with it (``bench/kml``). An older version read 1.3 % slower with it on a fast processor, and 3 to 5 % faster on two slower ones. Whether it
+lowers the peak depends on the run. A value of the variable that you set before the setting is applied holds in the recomputed layers: ``0`` leaves
+the form off there. The variable belongs to the process: a second model in it, without kept layers, uses the form as well. A ``1`` that you set while
+a model with this setting is alive goes when that model does.
 
 **What a kept layer holds** is less than autograd would hold on its own: :mod:`~experts4bit_qlora.engines.kept_tensors` makes the cheap ones again.
 Loss and gradients are the bytes of the recomputed layer, with two exceptions. With ``E4B_DOWN_SKIP=1`` the recompute itself rounds the routing
