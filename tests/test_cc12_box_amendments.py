@@ -5,7 +5,13 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
-from test_cc12_box import ROOM, ROOM_3060, SET, SET_3060, UPDATED, _peaks_are_the_allocators, rehearse, tiny  # noqa: F401
+from test_cc12_box import _peaks_are_the_allocators, refused, rehearse, tiny  # noqa: F401
+
+UPDATED = {"env": {"TC1_RUN_ID": "cc12-5070u-1"}, "card": "NVIDIA GeForce RTX 5070", "gib": 11.5}
+SET = {**UPDATED, "env": {"TC1_RUN_ID": "cc12-5070c-1"}}
+ROOM = {**UPDATED, "env": {"TC1_RUN_ID": "cc12-5070m-1"}}
+SET_3060 = {"env": {"TC1_RUN_ID": "cc12-3060c-1"}, "card": "NVIDIA GeForce RTX 3060", "gib": 11.63}
+ROOM_3060 = {**SET_3060, "env": {"TC1_RUN_ID": "cc12-3060m-1"}}
 
 
 @pytest.fixture(scope="module")
@@ -126,3 +132,19 @@ def test_amendment_4_reads_cudas_own_out_of_memory_as_running_out(rehearsals):
 
 def steps_named(rehearsals):
     return [s["of"] for s in _set(rehearsals, "")[1]]
+
+
+@pytest.mark.parametrize("more,code,why", [
+    ({**UPDATED, "card": "NVIDIA GeForce RTX 3060"}, 12, "the pins"),
+    ({**UPDATED, "gib": 11.0}, 12, "the pins"),                       # its limit would be another one
+    ({**UPDATED, "added_steps": ""}, 9, "was not staged"),
+    ({**SET, "added_steps": ""}, 9, "was not staged"),
+    ({**SET, "card": "NVIDIA GeForce RTX 3060"}, 12, "the pins"),
+    ({**SET_3060, "card": "NVIDIA GeForce RTX 5070"}, 12, "the pins"),
+    ({**SET_3060, "added_steps": ""}, 9, "was not staged"),
+    ({**ROOM, "added_steps": ""}, 9, "was not staged"),
+    ({**ROOM_3060, "added_steps": ""}, 9, "was not staged"),
+    ({**ROOM_3060, "card": "NVIDIA GeForce RTX 5070"}, 12, "the pins"),
+    ({**UPDATED, "added_steps": '{"more": [], "spare": []}'}, 19, "not the registered ones")])
+def test_a_box_of_an_amendment_that_cannot_give_a_reading_says_why(tiny, tmp_path, more, code, why):  # noqa: F811
+    refused(tiny, tmp_path, more, code, why)

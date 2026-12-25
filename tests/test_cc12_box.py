@@ -461,25 +461,14 @@ def test_running_out_of_memory_is_a_reading_and_the_later_arms_still_run(rehears
     assert "time" not in a["default"] and "time" not in a["long_auto"] and "stock_over_default" not in v
 
 
-UPDATED = {"env": {"TC1_RUN_ID": "cc12-5070u-1"}, "card": "NVIDIA GeForce RTX 5070", "gib": 11.5}
-SET = {**UPDATED, "env": {"TC1_RUN_ID": "cc12-5070c-1"}}
-ROOM = {**UPDATED, "env": {"TC1_RUN_ID": "cc12-5070m-1"}}
-SET_3060 = {"env": {"TC1_RUN_ID": "cc12-3060c-1"}, "card": "NVIDIA GeForce RTX 3060", "gib": 11.63}
-ROOM_3060 = {**SET_3060, "env": {"TC1_RUN_ID": "cc12-3060m-1"}}
+def refused(tiny, tmp_path, more, code, why):
+    rc, w, said = rehearse(tmp_path, tiny, **more)
+    assert rc == code and why in (w / "summary.txt").read_text(), said
+    assert (w / "logs" / "fetch.log").exists() == (why in ("the checkpoint", "stock not started"))      # nothing big was paid for before
+    assert not list((w / "events").iterdir())
 
 
 @pytest.mark.parametrize("more,code,why", [
-    ({**UPDATED, "card": "NVIDIA GeForce RTX 3060"}, 12, "the pins"),
-    ({**UPDATED, "gib": 11.0}, 12, "the pins"),                       # its limit would be another one
-    ({**UPDATED, "added_steps": ""}, 9, "was not staged"),
-    ({**SET, "added_steps": ""}, 9, "was not staged"),
-    ({**SET, "card": "NVIDIA GeForce RTX 3060"}, 12, "the pins"),
-    ({**SET_3060, "card": "NVIDIA GeForce RTX 5070"}, 12, "the pins"),
-    ({**SET_3060, "added_steps": ""}, 9, "was not staged"),
-    ({**ROOM, "added_steps": ""}, 9, "was not staged"),
-    ({**ROOM_3060, "added_steps": ""}, 9, "was not staged"),
-    ({**ROOM_3060, "card": "NVIDIA GeForce RTX 5070"}, 12, "the pins"),
-    ({**UPDATED, "added_steps": '{"more": [], "spare": []}'}, 19, "not the registered ones"),
     ({"env": {"SEQ": "64"}}, 9, "settings already in the environment: SEQ"),
     ({"env": {"LAYER_MAJOR": "0"}}, 9, "settings already in the environment: LAYER_MAJOR"),
     ({"env": {"PYTORCH_CUDA_ALLOC_CONF": "x"}}, 9, "PYTORCH_CUDA_ALLOC_CONF"),
@@ -502,10 +491,7 @@ ROOM_3060 = {**SET_3060, "env": {"TC1_RUN_ID": "cc12-3060m-1"}}
     ({"fetch_fails": "fetch"}, 15, "the checkpoint"),
     ({"left": 500}, 29, "stock not started")])
 def test_a_box_that_cannot_give_a_reading_says_why(tiny, tmp_path, more, code, why):
-    rc, w, said = rehearse(tmp_path, tiny, **more)
-    assert rc == code and why in (w / "summary.txt").read_text(), said
-    assert (w / "logs" / "fetch.log").exists() == (why in ("the checkpoint", "stock not started"))      # nothing big was paid for before
-    assert not list((w / "events").iterdir())
+    refused(tiny, tmp_path, more, code, why)
 
 
 def test_a_required_arm_that_hangs_is_cut_and_the_box_is_not_read(tiny, tmp_path):
