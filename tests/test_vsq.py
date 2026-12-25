@@ -184,7 +184,7 @@ def test_the_items_come_from_the_files_and_are_frozen_by_digest(tmp_path):
 
 def test_a_development_item_whose_meaning_is_tested_is_left_out(tmp_path):
     items, account = S.build(folder(tmp_path, [("validation", row("v", "confirm(name[Elm 1])", "Is it Elm 1?"))]))
-    assert "v" not in {it["id"] for it in items["dev"]} and account["items"]["dev"] == 5 and account["items"]["test"] == 6
+    assert "made-up-v" not in {it["id"] for it in items["dev"]} and account["items"]["dev"] == 5 and account["items"]["test"] == 6
     assert account["left out"]["dev"] == {"its meaning is in the test": 1}
 
 
@@ -194,9 +194,8 @@ def test_a_meaning_without_a_value_may_be_shared_but_its_sentences_may_not(tmp_p
     items, _ = S.build(folder(tmp_path, [("test", row("asked", ask, "Do you care about age ratings at all?")), ("validation", row("dev", ask, "Which rating do you look for?")),
                                          ("train", row("new", ask, "Is there a label on the box that you check first?")), ("train", row("copy", ask, "do you care about age ratings, at all")),
                                          ("train", row("near", ask, "Do you care about age ratings at all now?"))]))
-    held = {it["id"] for p in ("test", "dev") for it in items[p]}
-    trained = {it["id"] for p in ("train", "examples") for it in items[p]}
-    assert {"asked", "dev"} <= held and "new" in trained and not {"copy", "near"} & trained
+    where = {it["id"].removeprefix("made-up-"): p for p in items for it in items[p]}
+    assert where["asked"] == "test" and where["dev"] == "dev" and where["new"] == "train" and not {"copy", "near"} & set(where)
 
 
 def test_a_function_that_nobody_can_learn_is_refused(tmp_path, monkeypatch):

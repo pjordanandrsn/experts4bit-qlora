@@ -146,8 +146,8 @@ class Sandbox(kmlbox.Sandbox):
         self.edit("vsq_run.sh", ("/root/", f"{at}/root/"))
         n = smoke.SMALL
         shas = {f: hashlib.sha256((tiny / "files" / f).read_bytes()).hexdigest() for f in ("train.csv", "validation.csv", "test.csv")}
-        self.edit("vsq_reduce.py", ("E4B_SHA = GNF4_SHA = None", f"E4B_SHA, GNF4_SHA = {E4B!r}, {GNF4!r}"), ('"2.14.1+cu130"', repr(torch.__version__)),
-                  ('"GEM/viggo", None', f'"GEM/viggo", {"f" * 40!r}'), ('{"train.csv": None, "validation.csv": None, "test.csv": None}', repr(shas)),
+        pins = f"E4B_SHA, GNF4_SHA, ITEMS_REVISION, ITEMS_SHA256 = {E4B!r}, {GNF4!r}, {'f' * 40!r}, {shas!r}"            # over whatever the plan has pinned by now
+        self.edit("vsq_reduce.py", ("\n\ndef undecided():", f"\n{pins}\n\n\ndef undecided():"), ('"2.14.1+cu130"', repr(torch.__version__)),
                   ("tuple(range(21, 29))", repr(n["SEEDS"])), ("100, (50, 100), 8", f"{n['STEPS']}, {n['READ_AT']}, {n['ROWS_A_STEP']}"), ('"optimizer": "adamw_8bit"', '"optimizer": "adamw"'))
         made = subprocess.run([sys.executable, "vsq_select.py", "freeze", str(tiny / "files")], cwd=self.w, capture_output=True, text=True, check=True).stdout
         (self.w / "vsq_items.json").write_text(made)
