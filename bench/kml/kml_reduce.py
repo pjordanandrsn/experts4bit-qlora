@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import kml_grad_gate as grad_gate  # noqa: E402  the shared gradient gate at the bytes that were reviewed for this lane; bench/common's may move on
 
 # -- the pins ------------------------------------------------------------------------------------------------------------------------------------
-E4B_SHA = "053e6d9c1012b006da1fad53b53e9c5b29286d5a"
+E4B_SHA = "270dde4be107f2cf2b52395e3b69a120eab7aaf5"
 GNF4_SHA = "8867ec56081cb75c317d383a7620bc63827c1a2f"
 TORCH, TRITON = "2.14.1+cu130", "3.7.1"                # both packages bind their own launches under 3.7, and not yet under the 3.8 this torch asks for
 ARM_FILE_SHA256 = "cdaf26d92c2d46579a15bc7f27aa85ae4a09e300b1794819cbf4a74bfd191889"      # bench/tc1/tc1_trainer_arm.py, by its bytes

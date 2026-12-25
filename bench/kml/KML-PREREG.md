@@ -2,7 +2,7 @@
 
 Registered on 2026-12-25, before any data: this page as it was pushed to the branch `registration/kml`.
 
-- Pins: experts4bit-qlora `053e6d9c1012b006da1fad53b53e9c5b29286d5a`, package tree `experts4bit_qlora/` `5071e2c64b06e44c4eb619fc071d03944b3cbcca` (it holds the fix for the attention adapters of kept layers), grouped-nf4-gemm
+- Pins: experts4bit-qlora `270dde4be107f2cf2b52395e3b69a120eab7aaf5`, package tree `experts4bit_qlora/` `ad6ec5202b1c80ddfa9ca1964eb92dfddaf0e047` (it holds the fix for the attention adapters of kept layers), grouped-nf4-gemm
   `8867ec56081cb75c317d383a7620bc63827c1a2f`, torch 2.14.1+cu130, Triton 3.7.1, and the training arm's file `bench/tc1/tc1_trainer_arm.py` by its SHA-256,
   `cdaf26d92c2d46579a15bc7f27aa85ae4a09e300b1794819cbf4a74bfd191889`.
 - Issue: [#2379](https://github.com/pjordanandrsn/experts4bit-qlora/issues/2379). It is the work item; a run needs the maintainer's authorization on it.
