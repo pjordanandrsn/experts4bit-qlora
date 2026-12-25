@@ -82,3 +82,9 @@ def test_derive_refuses_a_copy_that_still_names_the_host(tmp_path):
     with pytest.raises(SystemExit, match="still names the host"):
         _tool().derive(str(d), str(tmp_path / "pub"))
     assert not (tmp_path / "pub" / "box.json").exists()                 # nothing is written when it refuses
+
+
+def test_a_box_of_amendment_85_is_rebuilt_by_its_own_rule(tmp_path):
+    for name, want in (("qwen3pos80_e4b_x.json", "tc1_reduce.py"), ("qwen3pos85_e4b_x.json", "pos85.py")):
+        (tmp_path / name).write_text("{}")
+        assert pathlib.Path(_tool().reducer(str(tmp_path))[0]) == REPO / "bench" / "tc1" / want
