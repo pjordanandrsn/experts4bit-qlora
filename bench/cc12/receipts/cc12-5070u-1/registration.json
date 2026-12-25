@@ -1,0 +1,11 @@
+{
+ "blob_sha256": "20bbd2a745d6974c90c3335ea7c6671616210e6fe3a1ff025b16a73dc0309a4c",
+ "checked_at": "2026-12-25T02:02:17Z",
+ "commit": "c5f78b6e46e0097a0be15c67e2aa3c021c54b1e4",
+ "package_tree": "35be62b5c5829eefc364020e3bc05803ac009664",
+ "path": "bench/cc12/CC12-PREREG.md",
+ "ref": "refs/heads/registration/cc12",
+ "repo": "experts4bit-qlora",
+ "schema": "registration-state/1",
+ "state": "pushed"
+}

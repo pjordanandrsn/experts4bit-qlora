@@ -3115,9 +3115,11 @@ Scope: that evidence is Qwen3-30B-A3B. The gate counts bytes, so on a large voca
 chunking's step cost was not measured (amendment 41's 4.9 % is Qwen3 at 0.3–0.6 GiB). `E4B_CHUNKED_LM_LOSS=0` restores the stock loss.
 In a layer-major step (`LAYER_MAJOR=1`, `layer_major_step`) one backward holds the logits of every micro-batch, so forwards that each stay
 under the gate can fill a small card together. There `auto` also adds them up before the first forward, and chunks the whole update where the
-sum would pass a fifth of the card: 2.4 GiB on 12 GB, 3.2 on 16, 4.8 on 24, 6.4 on 32. That share is worked out from an estimate, not
-measured. A run prints which loss it took and why, once for each. The choice depends on the card's size and not on its free memory: two equal
-runs on one kind of card choose alike. Between, say, a 16 GB and a 24 GB card the same recipe can choose differently: the loss then differs in
+sum would pass a fifth of the card: 2.4 GiB on 12 GB, 3.2 on 16, 4.8 on 24, 6.4 on 32. **On 12 GB that is not
+low enough for rows of up to 1,024 tokens:** on an RTX 5070 an update that by this rule keeps 1.9 GiB, under the limit, ran out of memory
+([CC12](../bench/cc12/RESULTS-cc12.md)). Set `1` there. On the larger cards the share is worked out, not measured. A run prints which loss
+it took and why, once for each. The choice depends on the card's size and not on its free memory: two equal runs on one kind of card choose
+alike. Between, say, a 16 GB and a 24 GB card the same recipe can choose differently: the loss then differs in
 its last digits and bf16 gradients by up to about 0.5 % (cuBLAS's shape-dependent reduction, above), so the two runs drift apart. A
 run whose digits must not depend on this choice sets `0` or `1` by hand from its start; one resumed on a card with another limit says so.
 
