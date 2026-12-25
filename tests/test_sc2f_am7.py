@@ -372,8 +372,8 @@ def test_boxes_n_o_p_on_gnf4_0_51_0_and_q_unchanged():
     assert 'case "$BOX" in N|O) GNF4_SHA=30adb1bfa76f95f9ce4a4c29734b8f36de907eca;; esac' in RUN
     assert ('case "$BOX" in P) GNF4_SHA=30adb1bfa76f95f9ce4a4c29734b8f36de907eca;; '
             'Q) GNF4_SHA=41ef086e6a3e2be5b158ff1bb38e0de67862a949;; esac') in RUN
-    ci = (REPO / ".github" / "workflows" / "ci.yml").read_text()
-    assert "grouped-nf4-gemm.git@30adb1bfa76f95f9ce4a4c29734b8f36de907eca" in ci
+    # Amendment 7 registers the pin; CI's own kernel moves on with later releases and is not compared
+    assert "- **grouped-nf4-gemm.** `v0.51.0`, commit `30adb1bfa76f95f9ce4a4c29734b8f36de907eca`" in AM7
 
 
 def test_the_kit_hold_names_the_new_stack():

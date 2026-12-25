@@ -20,7 +20,7 @@ G3_FIX=fc1f630a9672a7e034d0aa2ec13bae4e24ed8648   # e4b#2087's merge: the shared
 git -C "$REPO" cat-file -e "$G3_FIX^{commit}" 2>/dev/null || { say "refusing: e4b#2087's merge ($G3_FIX) is not in this checkout"; exit 78; }
 git -C "$REPO" merge-base --is-ancestor "$G3_FIX" "$E4B_SHA" || { say "refusing: $E4B_SHA does not carry e4b#2087 ($G3_FIX)"; exit 78; }
 git -C "$REPO" merge-base --is-ancestor "$E4B_SHA" origin/main 2>/dev/null || { say "refusing: $E4B_SHA is not on origin/main (the check runs at a merged main sha)"; exit 78; }
-GNF4_SHA=${GNF4_SHA:-00b10cb020adf9c0d37888bf418616b7cbe6063e}   # grouped-nf4-gemm: main's CI pin (.github/workflows/ci.yml)
+GNF4_SHA=${GNF4_SHA:-30adb1bfa76f95f9ce4a4c29734b8f36de907eca}   # grouped-nf4-gemm: main's CI pin (.github/workflows/ci.yml)
 QWEN_REV=${QWEN_REV:-ad44e777bcd18fa416d9da3bd8f70d33ebb85d39}   # Qwen3-30B-A3B: SC1's pin (bench/sc1/sc1_run.sh REV)
 HOST=$E4B_RENT_SSH_HOST; PORT=$E4B_RENT_SSH_PORT; RUN_DIR=$E4B_RENT_RUN_DIR; RUN_ID=$E4B_RENT_RUN_ID; DEADLINE=$E4B_RENT_DEADLINE_EPOCH
 SSH="ssh -o BatchMode=yes $E4B_RENT_SSH_OPTS -o ConnectTimeout=30 -o ServerAliveInterval=30 -p $PORT root@$HOST"
