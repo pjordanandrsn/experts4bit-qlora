@@ -1,10 +1,12 @@
 """E4B_TRITON_PREBIND (on by default; =0 turns it off): the prebound launch of the fused RMSNorm and rotary kernels is BIT-IDENTICAL to Triton's own
 launch -- it launches the very compiled kernel Triton's lookup returns, across dtypes, odd sizes and misaligned pointers -- and
-anything outside its contract (another Triton version, a launch hook, a callable grid, a changed global, under triton 3.7 a stages
+anything outside its contract (another Triton version, a launch hook, a callable grid, a changed global, since triton 3.7 a stages
 hook) takes Triton's path."""
 import os
 import subprocess
 import sys
+import types
+import warnings
 
 import pytest
 import torch
@@ -34,13 +36,37 @@ def test_on_unless_turned_off(monkeypatch):
 
 
 @pytest.mark.skipif(triton is None, reason="needs Triton")
+@pytest.mark.filterwarnings("ignore:.*the prebound launches cover Triton:RuntimeWarning")
 def test_unsupported_triton_version_keeps_tritons_launch(monkeypatch):
     from experts4bit_qlora.engines.rmsnorm_train import _rms_fwd
     if SUPPORTED:
         assert isinstance(tp.prebind(_rms_fwd, force=True), tp.Prebound)
-    for v in ((3, 3), (3, 5), (3, 8), (4, 0), None):
+    for v in ((3, 3), (3, 5), (3, 9), (4, 0), None):
         monkeypatch.setattr(tp, "_triton_version", lambda v=v: v)
         assert tp.prebind(_rms_fwd, force=True) is _rms_fwd
+
+
+def test_an_uncovered_triton_is_named_once(monkeypatch):
+    """With a stand-in for the package, so this runs without Triton: one warning a version, none for a covered release, with the
+    launches off, or on a ROCm build (which keeps Triton's launch whatever the version)."""
+    kernel = object()
+
+    def heard(version, flag="1", hip=None):
+        monkeypatch.setattr(tp, "triton", types.SimpleNamespace(__version__=version))
+        monkeypatch.setattr(tp, "JITFunction", type("JITFunction", (), {}))
+        monkeypatch.setattr(torch.version, "hip", hip, raising=False)
+        monkeypatch.setenv("E4B_TRITON_PREBIND", flag)
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            assert tp.prebind(kernel) is kernel
+        return [str(x.message) for x in w]
+
+    monkeypatch.setattr(tp, "_WARNED", set())
+    assert heard("3.9.0", flag="0") == heard("3.9.0", hip="6.2") == []
+    (text,) = heard("3.9.0")
+    assert "cover Triton 3.4, 3.6, 3.7, 3.8, not 3.9.0: Triton's own launch runs, with the same results" in text
+    assert heard("3.9.1") == [] and len(heard("4.0.0")) == 1
+    assert [heard(f"{a}.{b}.0") for a, b in tp.SUPPORTED_TRITON] == [[]] * len(tp.SUPPORTED_TRITON)
 
 
 @pytest.mark.skipif(triton is None, reason="needs Triton")
@@ -219,8 +245,8 @@ def test_a_changed_global_is_refused_like_triton_refuses_it():
 
 
 @gpu
-def test_a_stages_hook_takes_tritons_path_under_triton_37():
-    """Triton 3.7 adds a registered compiler-stages hook's pipeline hash to its kernel key (3.4 and 3.6 do not), so under 3.7 a launch
+def test_a_stages_hook_takes_tritons_path_since_triton_37():
+    """Since 3.7 Triton adds a registered compiler-stages hook's pipeline hash to its kernel key (3.4 and 3.6 do not), so there a launch
     with one registered takes Triton's path."""
     if tp._triton_version() < (3, 7):
         pytest.skip("this Triton does not key a launch on the stages hook")
