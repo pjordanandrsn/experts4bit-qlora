@@ -6,7 +6,7 @@ Changes merged since the last release are one file each in [`changelog.d/`](chan
 
 ## 0.61.0 — 2026-12-25 — continue an interrupted training run, and silent errors fixed
 
-**0.61.0** needs grouped-nf4-gemm 0.43.0+.
+**0.61.0** needs grouped-nf4-gemm 0.43.0+. The kernels' own refusal of second gradients needs 0.54.0.
 
 **Retrain these adapters:** `QLoRASetup.keep_moe_layers > 0` (default 0), 0.49.0–0.60.0 did not train the kept
 layers' attention adapters and gave earlier layers wrong gradients, also training only experts. `E4B_CKPT_OFFLOAD=0` runs were right.
@@ -19,8 +19,10 @@ fused rotary was skipped.
 - **Continue a run:** `SAVE_EVERY=N`, then `RESUME_FROM=OUT/resume.pt`. Bit-identical on one RTX 5090
   (OLMoE-1B-7B, 24 steps, one seed). Not with `TRAIN_ARENA`.
 - **Keep layers by length** (Qwen3-MoE, off by default): `QLoRASetup(keep_layers_under_gb=N)` keeps as many whole layers as each micro-batch
-  leaves room for. N counts what PyTorch allocates, so stay well below the card's size. No speed is claimed: an earlier form missed its goal
-  ([#2387](https://github.com/pjordanandrsn/experts4bit-qlora/issues/2387)).
+  leaves room for. N counts what PyTorch allocates, so stay well below the card's size. With bf16 expert adapters it also turns on
+  `NF4_QLORA_COMPACT_DELTA=1` for the whole process; set it to `0` first and only the kept layers use it. No speed is claimed for this release.
+- **8-bit AdamW:** `build_optimizer(prepared, "adamw_8bit", lr=...)` waits for the card once a step, not after every tensor. bitsandbytes' own class
+  is unchanged.
 - **Half the experts:** a [published cut](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/docs/HALF-SIZE-MOE.md) of Qwen3.6-35B-A3B trains in 17.3 GB, not 27.3. On SQL over five
   seeds the cut averaged 0.6 points above the whole model, within the 4.5-point margin. The test did not establish superiority. One recipe, measured
   before 0.61.0.
@@ -58,7 +60,9 @@ fused rotary was skipped.
 | uses `NF4KVCache`, `Fp8KVCache` or `TieredPagedKV` | stopped with an error with newer transformers (seen on 5.27.1) | works again; if continuous batching is used with one of these three, it raises |
 | calls `QLoRASetup(attn_4bit=True)` on Qwen3-MoE | raised from 0.57.0 | works again |
 | trains with transformers 5.25 or later | skipped the fused rotary without a word: right results, its effect on time was not measured | runs it; `prepare_qlora_training` reports in how many modeling files |
-| runs with Triton 3.8 | Triton's own launch: the same bytes, steps slightly slower | the same; our launch shortcut covers 3.4, 3.6 and 3.7 |
+| asks for second gradients (`create_graph=True`) under `enable_fast_train`, `enable_hybrid_train`, `enable_dense_mlp_lora_fuse` or `E4B_DOWN_SKIP=1` | could get wrong ones, no error | raises an error that names the way that works. For a model under `enable_fast_train`: `disable_fast_train(model)`, eager attention and `use_reentrant=False`. The kernels refuse theirs only from grouped-nf4-gemm 0.54.0 on. First gradients are unchanged |
+| runs with Triton 3.8 or 3.9 | Triton's own launch | our prebound launch: the same results, less host time for each launch. `E4B_TRITON_PREBIND=0` goes back |
+| runs with a Triton that the prebound launch does not cover, such as 3.5 | Triton's own launch, no word | the same, with one `RuntimeWarning`; `E4B_TRITON_PREBIND=0` silences it |
 | trains with `enable_hybrid_train` | scaled each expert's LoRA output with its padding | scales only the routed rows: the same results bit for bit on the CPU, not measured on a card; there is no switch |
 
 **On 12 GB cards.** With `E4B_CHUNKED_LM_LOSS=1` and `E4B_DRIVER_MARGIN_MIB=256`, and nothing else on the card, not even
@@ -86,19 +90,20 @@ without both fixes named in grouped-nf4-gemm #640 they can give wrong ones witho
 
 - `E4B_TRITON_PREBIND` (on by default) had no effect under Triton 3.8 and 3.9: Triton's own launch ran, with the same results. Both are now
   covered. 3.8 launches as 3.7 does; 3.9 adds one compile setting to every launch, and the shortcut's key carries it.
-- Not tested: no card has run it under either release, and no time was measured.
+- On an RTX 5090 the shortcut's tests passed under 3.8.0 (torch 2.14.1) and 3.9.0 (torch 2.15.0). No whole training step ran there, and no time
+  was measured.
 - Under a Triton release that is not covered, one warning now says so. That includes Triton 3.5, which comes with torch 2.9. A release that moved
   the parts the shortcut needs, or names no version, keeps Triton's launch as well.
 
 ### Kept layers send fewer saved tensors through Python
 
-A decoder layer kept by `keep_layers_under_gb` makes some of its saved tensors again in the backward. Until now every tensor the layer saved went through a Python hook in both directions for that. Now only the ones that are made again do (7 of 24 on Qwen3-MoE with fused q/k/v and copied keys and values), and the gate's activation is computed once in the backward instead of twice. The old way is still used where more than one operation holds such a tensor, as in the per-expert loop for very large blocks, under your own saved-tensor hooks, and with a PyTorch that lacks the private names this needs. On a CPU, loss and gradients are byte-equal and a layer holds no more than before. Not measured on a card yet.
+A decoder layer kept by `keep_layers_under_gb` makes some of its saved tensors again in the backward. Until now every tensor the layer saved went through a Python hook in both directions for that. Now only the ones that are made again do (7 of 24 on Qwen3-MoE with fused q/k/v and copied keys and values), and the gate's activation is computed once in the backward instead of twice. The old way is still used where more than one operation holds such a tensor, as in the per-expert loop for very large blocks, under your own saved-tensor hooks, and with a PyTorch that lacks the private names this needs. On a CPU, loss and gradients are byte-equal and a layer holds no more than before. Its own share of a step's time was not measured.
 
 Fixed: after a keyboard interrupt in the middle of a forward, a run that went on kept the same layers for every later micro-batch, whatever its length, and could go over the limit. Now the next forward chooses anew.
 
 ### Keep by length: the texts name what was measured, and the setting that ran beside it
 
-- The module's description and the estimate's line said "not measured on a card". They now name the one reading there is: Qwen3-30B-A3B on an RTX 5090, a limit of 24.0 GB and a peak of 23.79 GB allocated.
+- The module's description and the estimate's line said "not measured on a card". They now name one reading: Qwen3-30B-A3B on an RTX 5090, a limit of 24.0 GB and a peak of 23.79 GB allocated.
 - **Correction to `bench/kbl/RESULTS-kbl.md`:** the measured arm also had `NF4_QLORA_COMPACT_DELTA=1` for the whole run, which the plan says and the page did not. In that version `keep_layers_under_gb` turned the form on in the kept layers only; now, with bf16 expert adapters, it does so for the whole run. No number changes.
 
 ### `keep_layers_under_gb` turns on the kernel's compact adapter form for the whole run, with bf16 expert adapters
@@ -114,7 +119,7 @@ With `keep_layers_under_gb` and bf16 expert adapters, `NF4_QLORA_COMPACT_DELTA=1
 ### A step under 1,925 ms with less than 24 GB allocated, on one RTX 5090
 
 - Qwen3-30B-A3B with `keep_layers_under_gb=24.0` and nothing else set read 1,740 and 1,789 ms a step against the defaults' 2,233 and 2,206, with 23.79 GB allocated and the same gradients, byte for byte, on the one step that was checked (step 43). The registered requirement is met on this configuration ([#2391](https://github.com/pjordanandrsn/experts4bit-qlora/issues/2391)).
-- One machine with a slow processor, two draws, torch 2.14.1 with Triton 3.7.1 installed separately, and the kernels of grouped-nf4-gemm#639. No part's own share was read.
+- One machine with a slow processor, two draws, torch 2.14.1+cu130 with Triton 3.7.1, which was installed separately, outside the range that torch declares, and the kernels of grouped-nf4-gemm#639. No part's own share was read.
 - **No setting for a 24 GB card:** 25.3 GB were reserved and the whole card is estimated at 26.0 GB. The page is `bench/kbr/RESULTS-kbr.md`.
 
 ### Layers kept by length: 16 to 18 % less time a step, and the goal missed
@@ -123,10 +128,11 @@ With `keep_layers_under_gb` and bf16 expert adapters, `NF4_QLORA_COMPACT_DELTA=1
 - The goal of 1.975 s a step in both draws was missed by a first box, which ran a form of the setting that never was on `main` and is not cited. The second box read 1.9765 and 1.9975 s and
   did not ask for the goal again ([#2387](https://github.com/pjordanandrsn/experts4bit-qlora/issues/2387)).
 - **No setting for a 24 GB card:** 25.26 GB were reserved. No package change and no default moves. The page is `bench/kbl/RESULTS-kbl.md`.
+- It ran torch 2.14.1+cu130 with Triton 3.7.1, which was installed separately, outside the range that torch declares.
 
 ### 8-bit AdamW with one wait for the card a step
 
-`build_optimizer(prepared, "adamw_8bit", lr=...)` builds the optimizer that the memory estimate prices under that name. For `"adamw_8bit"` it is the new `engines.adamw8bit.AdamW8bit`: bitsandbytes' 8-bit AdamW with the same kernel calls in the same order, but one wait for the card a step instead of one after every tensor, and less Python for each. On a CPU, parameters and optimizer state are byte-equal to bitsandbytes' after six steps, for bf16 and fp32 tensors, with missing gradients, and across save and resume in both directions. Tensor subclasses, sparse gradients and other unusual tensors go through bitsandbytes' own call. `optimizer.one_wait = False` gives bitsandbytes' own step back. If you build bitsandbytes' class yourself, nothing changes. Not measured on a card yet.
+`build_optimizer(prepared, "adamw_8bit", lr=...)` builds the optimizer that the memory estimate prices under that name. For `"adamw_8bit"` it is the new `engines.adamw8bit.AdamW8bit`: bitsandbytes' 8-bit AdamW with the same kernel calls in the same order, but one wait for the card a step instead of one after every tensor, and less Python for each. On a CPU, parameters and optimizer state are byte-equal to bitsandbytes' after six steps, for bf16 and fp32 tensors, with missing gradients, and across save and resume in both directions. Tensor subclasses, sparse gradients and other unusual tensors go through bitsandbytes' own call. `optimizer.one_wait = False` gives bitsandbytes' own step back. If you build bitsandbytes' class yourself, nothing changes. Its own share of a step's time was not measured.
 
 ### Tests: the training update that ran out of a 12 GB card, at full size
 

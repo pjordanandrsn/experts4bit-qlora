@@ -143,7 +143,7 @@ The offload row uses a different training setup.
 
 ## New in 0.61.0
 
-It needs grouped-nf4-gemm 0.43.0+.
+It needs grouped-nf4-gemm 0.43.0+. The kernels' own refusal of second gradients needs 0.54.0.
 
 **Retrain these adapters:** `QLoRASetup.keep_moe_layers > 0` (default 0), 0.49.0–0.60.0 did not train the kept
 layers' attention adapters and gave earlier layers wrong gradients, also training only experts. `E4B_CKPT_OFFLOAD=0` runs were right.
@@ -156,8 +156,10 @@ fused rotary was skipped.
 - **Continue a run:** `SAVE_EVERY=N`, then `RESUME_FROM=OUT/resume.pt`. Bit-identical on one RTX 5090
   (OLMoE-1B-7B, 24 steps, one seed). Not with `TRAIN_ARENA`.
 - **Keep layers by length** (Qwen3-MoE, off by default): `QLoRASetup(keep_layers_under_gb=N)` keeps as many whole layers as each micro-batch
-  leaves room for. N counts what PyTorch allocates, so stay well below the card's size. No speed is claimed: an earlier form missed its goal
-  ([#2387](https://github.com/pjordanandrsn/experts4bit-qlora/issues/2387)).
+  leaves room for. N counts what PyTorch allocates, so stay well below the card's size. With bf16 expert adapters it also turns on
+  `NF4_QLORA_COMPACT_DELTA=1` for the whole process; set it to `0` first and only the kept layers use it. No speed is claimed for this release.
+- **8-bit AdamW:** `build_optimizer(prepared, "adamw_8bit", lr=...)` waits for the card once a step, not after every tensor. bitsandbytes' own class
+  is unchanged.
 - **Half the experts:** a [published cut](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/docs/HALF-SIZE-MOE.md) of Qwen3.6-35B-A3B trains in 17.3 GB, not 27.3. On SQL over five
   seeds the cut averaged 0.6 points above the whole model, within the 4.5-point margin. The test did not establish superiority. One recipe, measured
   before 0.61.0.
@@ -195,7 +197,9 @@ fused rotary was skipped.
 | uses `NF4KVCache`, `Fp8KVCache` or `TieredPagedKV` | stopped with an error with newer transformers (seen on 5.27.1) | works again; if continuous batching is used with one of these three, it raises |
 | calls `QLoRASetup(attn_4bit=True)` on Qwen3-MoE | raised from 0.57.0 | works again |
 | trains with transformers 5.25 or later | skipped the fused rotary without a word: right results, its effect on time was not measured | runs it; `prepare_qlora_training` reports in how many modeling files |
-| runs with Triton 3.8 | Triton's own launch: the same bytes, steps slightly slower | the same; our launch shortcut covers 3.4, 3.6 and 3.7 |
+| asks for second gradients (`create_graph=True`) under `enable_fast_train`, `enable_hybrid_train`, `enable_dense_mlp_lora_fuse` or `E4B_DOWN_SKIP=1` | could get wrong ones, no error | raises an error that names the way that works. For a model under `enable_fast_train`: `disable_fast_train(model)`, eager attention and `use_reentrant=False`. The kernels refuse theirs only from grouped-nf4-gemm 0.54.0 on. First gradients are unchanged |
+| runs with Triton 3.8 or 3.9 | Triton's own launch | our prebound launch: the same results, less host time for each launch. `E4B_TRITON_PREBIND=0` goes back |
+| runs with a Triton that the prebound launch does not cover, such as 3.5 | Triton's own launch, no word | the same, with one `RuntimeWarning`; `E4B_TRITON_PREBIND=0` silences it |
 | trains with `enable_hybrid_train` | scaled each expert's LoRA output with its padding | scales only the routed rows: the same results bit for bit on the CPU, not measured on a card; there is no switch |
 
 **On 12 GB cards.** With `E4B_CHUNKED_LM_LOSS=1` and `E4B_DRIVER_MARGIN_MIB=256`, and nothing else on the card, not even
