@@ -277,6 +277,16 @@ def test_the_box_gets_what_the_card_tests_import():
     assert not [p for p in asked if not re.search(rf"[\s\"]{p}[\s\">=]", install)]
 
 
+@pytest.mark.parametrize("asked, gets", [("", "5.18.0"), ("5.27.1", "5.27.1")])
+def test_the_box_installs_the_transformers_asked_for(asked, gets):
+    text = (GC / "gc_run.sh").read_text()
+    install = re.search(r"^pipx logs/pip_e4b.log .*?(?=\|\|)", text, re.M | re.S)[0]
+    env = {"PATH": os.environ["PATH"], "GC_E4B_SHA": "b" * 40, "GC_TRANSFORMERS": asked}
+    out = subprocess.run(["bash", "-c", "pipx(){ printf '%s\\n' \"$@\"; }\n" + install], env=env, capture_output=True, text=True, check=True).stdout
+    assert [x for x in out.splitlines() if x.startswith("transformers")] == [f"transformers=={gets}"]
+    assert re.search(r"kernels==\d+\.\d+\.\d+ > \$W/constraints\.txt", text)
+
+
 @run_for_real
 def test_a_file_that_cannot_be_collected_does_not_stop_the_others(tmp_path):
     rc, out, got, log = _run(tmp_path, {"tests/test_a.py": ASKS + "import no_such_module\n", "tests/test_b.py": OK}, base={"tests/test_b.py": OK})

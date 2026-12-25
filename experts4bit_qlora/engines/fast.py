@@ -126,6 +126,16 @@ def _train_storage_reason(base) -> Optional[str]:
     return None
 
 
+def _wrapped_function(fn):
+    """The function inside the module object the ``kernels`` package puts around it (transformers requires that package since
+    5.25.0), or ``fn`` itself."""
+    forward = getattr(type(fn), "forward", None) if isinstance(fn, torch.nn.Module) else None
+    code = getattr(forward, "__code__", None)
+    if code is None or "func" not in code.co_freevars:
+        return fn
+    return forward.__closure__[code.co_freevars.index("func")].cell_contents
+
+
 def recurrent_kernel_fallbacks(model) -> list:
     """The kernel-backed functions of this model's own modeling modules that resolved to transformers' reference PyTorch path
     because their package (mamba-ssm, causal-conv1d, flash-linear-attention) is absent: ``["<module>.<function>", ...]``.
@@ -141,6 +151,7 @@ def recurrent_kernel_fallbacks(model) -> list:
         if mod is None or not name.startswith("transformers.models."):
             continue
         for attr, fn in vars(mod).items():
+            fn = _wrapped_function(fn)
             code, cells = getattr(fn, "__code__", None), getattr(fn, "__closure__", None)
             if code is None or not cells or "is_new_implementation" not in code.co_freevars:
                 continue

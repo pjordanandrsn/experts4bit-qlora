@@ -23,6 +23,7 @@ Each suite runs with `-rs` and a junit report; the summary lists every skipped t
 | `GC_E4B_TESTS` | optional: the experts4bit-qlora test files to run INSTEAD of the served-route premise, space-separated `tests/test_<name>.py` paths, each refused (78) unless it has exactly that form; for a PR's own GPU smoke. `@card` alone: every test file of that checkout that can use a card ("A release's check") |
 | `GC_GNF4_TESTS` | optional: the kernel test files to run instead of the two above, space-separated `test_<name>.py` names in `kernel/` |
 | `GC_BASE_SHA`, `GC_BASE_GNF4_SHA` | optional, refused unless both are given: an experts4bit-qlora commit and the grouped-nf4-gemm commit it was released with, on which failed e4b tests are run again: 40 lowercase hex each |
+| `GC_TRANSFORMERS` | optional: the transformers version to install instead of 5.18.0, e.g. `5.27.1`. From 5.25.0 on it brings the `kernels` package, held at 0.19.3, and with it the wrapped functions a new install trains with |
 | `GC_NEED_E4B_S` | optional: the e4b suite's time need in whole seconds, 1-1800 without a leading zero (default 600), passed through to the box; a suite's alarm is capped at 1,800 s whatever the need |
 | `E4B_RENT_RUN_ID` | `gc-<slug>-<n>`; a dry run's is `gc-dry-<slug>-<n>` with `GC_DRY=1` and `GC_BOX_EXEC` |
 
@@ -34,7 +35,7 @@ and travels back with the receipts.
 Refusals: CUDA unusable 18, torch will not import 10, torch not the image's `2.8.0+cu128` 28, card outside the declared
 class 15 (compute capability and SM count as torch reports them, never the card's name), disk 13. Then:
 
-1. Install experts4bit-qlora at `GC_E4B_SHA` (transformers 5.18.0, bitsandbytes 0.50.2, and fastapi for the served tests), then
+1. Install experts4bit-qlora at `GC_E4B_SHA` (transformers 5.18.0 or `GC_TRANSFORMERS`, bitsandbytes 0.50.2, and fastapi for the served tests), then
    grouped-nf4-gemm at `GC_GNF4_SHA` over it.
 2. Fetch each commit at depth 1 into a fresh checkout. Each checkout is refused (9) unless its HEAD is the pin and its tree
    is clean.

@@ -44,6 +44,8 @@ import types
 
 import torch
 
+from .cache_arg import take_cache
+
 
 def _fused_forward(self, hidden_states, position_embeddings,
                    attention_mask, past_key_values=None, **kwargs):
@@ -65,8 +67,9 @@ def _fused_forward(self, hidden_states, position_embeddings,
     query_states, key_states = apply_rotary_pos_emb(
         query_states, key_states, cos, sin)
 
-    if past_key_values is not None:
-        key_states, value_states = past_key_values.update(
+    past = take_cache(past_key_values, kwargs, "fused q/k/v attention")
+    if past is not None:
+        key_states, value_states = past.update(
             key_states, value_states, self.layer_idx)
 
     attention_interface = ALL_ATTENTION_FUNCTIONS.get_interface(
