@@ -1,0 +1,14 @@
+...........................................                              [100%]
+=============================== warnings summary ===============================
+tests/test_triton_prebind.py::test_both_launches_hand_triton_the_same[norm]
+  /root/e4b-triton/v3.9.0/lib/python3.11/site-packages/triton/knobs.py:504: UserWarning: TRITON_DEFAULT_FP_FUSION is unset: defaulting to FP fusion ENABLED for backward compatibility in Triton 3.9. The default will change to DISABLED in Triton 3.10; set TRITON_DEFAULT_FP_FUSION=1 to keep fusion enabled or =0 to adopt the new default early and silence this warning.
+    warn_once(FP_FUSION_DEFAULT_WARNING)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 5 durations ==============================
+7.41s call     tests/test_triton_prebind.py::test_flag_binds_the_launchers_at_import
+2.56s call     tests/test_triton_prebind.py::test_rmsnorm_prebound_is_bit_identical[variant0-dtype0]
+2.49s call     tests/test_triton_prebind.py::test_rmsnorm_prebound_is_bit_identical[variant2-dtype1]
+2.46s call     tests/test_triton_prebind.py::test_rmsnorm_prebound_is_bit_identical[variant3-dtype1]
+2.45s call     tests/test_triton_prebind.py::test_rmsnorm_prebound_is_bit_identical[variant3-dtype0]
+43 passed, 1 warning in 33.75s

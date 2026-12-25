@@ -83,15 +83,17 @@ five refuse where a part may be missing, which can include a right case when gra
 For a model under `enable_fast_train` that way is `disable_fast_train(model)`, with eager attention and, if layers are checkpointed,
 `use_reentrant=False`. Switching off one part is not enough. First gradients and ordinary training are unchanged.
 
-Not covered: second gradients through the expert adapters of a layer kept by length (`keep_layers_under_gb`). That part is the kernels':
-without both fixes named in grouped-nf4-gemm #640 they can give wrong ones without an error. Only a loss taken on a hidden state gets there.
+Not covered: second gradients through the kernels' compact adapter form. Layers kept by length (`keep_layers_under_gb`) always use it, and
+with bf16 expert adapters that setting turns it on for the whole process, a second model included. Without both fixes named in
+grouped-nf4-gemm #640 the form can give wrong ones without an error.
 
 ### Prebound Triton launches cover Triton 3.8 and 3.9
 
 - `E4B_TRITON_PREBIND` (on by default) had no effect under Triton 3.8 and 3.9: Triton's own launch ran, with the same results. Both are now
   covered. 3.8 launches as 3.7 does; 3.9 adds one compile setting to every launch, and the shortcut's key carries it.
-- On an RTX 5090 the shortcut's tests passed under 3.8.0 (torch 2.14.1) and 3.9.0 (torch 2.15.0). No whole training step ran there, and no time
-  was measured.
+- On one RTX 5090 all 43 tests of the shortcut pass under Triton 3.8.0 (torch 2.14.1) and 3.9.0 (torch 2.15.0); twelve compare outputs and
+  gradients with Triton's own launch for exact numerical equality (`bench/gpu-contract/receipts/e4b-triton-5090-1`). No whole training step
+  ran, and no time was measured.
 - Under a Triton release that is not covered, one warning now says so. That includes Triton 3.5, which comes with torch 2.9. A release that moved
   the parts the shortcut needs, or names no version, keeps Triton's launch as well.
 
