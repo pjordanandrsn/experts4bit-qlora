@@ -37,8 +37,8 @@ def frozen():
 
 
 def update():
-    """The steps Amendment 1 adds, in one of its runs; else None."""
-    return json.loads(UPDATE_FILE.read_text()) if R.updated(os.environ.get("TC1_RUN_ID", "")) else None
+    """The steps Amendment 1 adds, in a run of either amendment; else None."""
+    return json.loads(UPDATE_FILE.read_text()) if R.amended(os.environ.get("TC1_RUN_ID", "")) else None
 
 
 # ---- before the arms ------------------------------------------------------------------------------------------------
@@ -68,7 +68,7 @@ def pins(args):
         return 9
     if doc["card"] != R.card_of(os.environ["TC1_RUN_ID"]) or doc["cards"] != 1 or not R.MIN_CARD_GIB <= total / 2**30 <= R.MAX_CARD_GIB:
         return 12
-    if R.updated(doc["run_id"]) and R.limit_of(total) != R.LIMIT:       # its last step was picked for this limit
+    if R.amended(doc["run_id"]) and R.limit_of(total) != R.LIMIT:       # its last step was picked for this limit
         return 12
     return 0 if doc["link_gbps"] >= R.MIN_LINK_GBPS and idle and doc["idle_mib"] <= R.MAX_USED_MIB else 18
 
@@ -331,7 +331,7 @@ def arm(args):
         def __init__(self, *a, **k):
             super().__init__(*a, **k)
             state["stream"], self.shapes, self.tokens, self.answers, self.of, self.last, self.done = self, [], 0, 0, 0, None, 0
-            self.todo = list(table[R.key(name)]["worst"][str(R.chunk_from(name))])
+            self.todo = list(table[R.key(name)]["worst"][R.worst_by(name)])
             if update():                                              # after the spare steps, for which the stream is left where it is
                 self.todo += [None] * cfg["spare"] + update()["more"]
 
@@ -360,7 +360,7 @@ def arm(args):
             super().rewind(budget)
             self.shapes, self.tokens, self.answers = [], 0, 0
             half = table.get(R.key(name, budget), {}).get("worst", {})      # from here on the run is another one: its own worst steps
-            self.todo = list(half.get(str(R.chunk_from(name)), []))
+            self.todo = list(half.get(R.worst_by(name), []))
             self.of = None
 
     census.PhaseClock.step_start, census.PhaseClock.step_end = step_start, step_end
