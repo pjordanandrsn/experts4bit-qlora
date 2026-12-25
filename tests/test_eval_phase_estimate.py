@@ -38,7 +38,7 @@ def config_048(monkeypatch):
 @pytest.mark.parametrize("row", ROWS["in_sample"], ids=lambda r: r["receipt"].split("receipts/")[1])
 def test_the_estimate_covers_each_in_sample_row_within_the_registered_bar(config_048, row):
     peak = json.load(open(os.path.join(ROOT, row["receipt"])))["peak_vram_gb"] * 1e9
-    est = estimate_qlora_footprint(config_048, _setup(row["adapters"]), tokens_per_microbatch=4096,
+    est = estimate_qlora_footprint(config_048, _setup(row["adapters"]), tokens_per_microbatch=4096, fixed_length=True,
                                    optimizer="adamw_8bit").device_bytes
     assert peak <= est <= 1.05 * peak, (row["receipt"], est, peak)
 
@@ -50,7 +50,7 @@ def test_the_evaluation_term_closes_on_the_census_at_its_peak(config_048):
     top = census["live_at_peak_top"]
     held = sum(g["bytes"] for g in top if g["group"].startswith("static:"))
     loss = sum(g["bytes"] for g in top if g["group"].startswith("site:"))
-    fp = estimate_qlora_footprint(config_048, _setup("fp32"), tokens_per_microbatch=4096, optimizer="adamw_8bit")
+    fp = estimate_qlora_footprint(config_048, _setup("fp32"), tokens_per_microbatch=4096, fixed_length=True, optimizer="adamw_8bit")
     est_held = sum(i.bytes for i in fp.items if i.where == "device"   # the census's static classes are tensors: no scratch
                    and i.name not in ("adapter gradients", "activations", "held-out evaluation, above the training step",
                                       "small allocations", "cuBLAS workspaces"))
@@ -63,7 +63,7 @@ def test_the_evaluation_term_closes_on_the_census_at_its_peak(config_048):
 def test_the_device_total_is_the_larger_of_the_training_step_and_the_evaluation(config_048, monkeypatch):
     def items(eval_switch):
         monkeypatch.setenv("E4B_CHUNKED_EVAL_LOSS", eval_switch)
-        return estimate_qlora_footprint(config_048, _setup("fp32"), tokens_per_microbatch=4096, optimizer="adamw_8bit")
+        return estimate_qlora_footprint(config_048, _setup("fp32"), tokens_per_microbatch=4096, fixed_length=True, optimizer="adamw_8bit")
 
     stock, chunked = items("0"), items("1")
     ev = next(i for i in stock.items if i.name.startswith("held-out"))
@@ -75,15 +75,15 @@ def test_the_device_total_is_the_larger_of_the_training_step_and_the_evaluation(
 
 def test_the_stock_evaluation_is_priced_wherever_the_model_is_not_patched(config_048, monkeypatch):
     monkeypatch.setenv("E4B_CHUNKED_EVAL_LOSS", "1")
-    patched = estimate_qlora_footprint(config_048, _setup("fp32"), tokens_per_microbatch=4096, optimizer="adamw_8bit")
+    patched = estimate_qlora_footprint(config_048, _setup("fp32"), tokens_per_microbatch=4096, fixed_length=True, optimizer="adamw_8bit")
     monkeypatch.setenv("E4B_CHUNKED_LM_LOSS", "0")                  # no patch: evaluation is stock whatever the eval switch says
-    bare = estimate_qlora_footprint(config_048, _setup("fp32"), tokens_per_microbatch=4096, optimizer="adamw_8bit")
+    bare = estimate_qlora_footprint(config_048, _setup("fp32"), tokens_per_microbatch=4096, fixed_length=True, optimizer="adamw_8bit")
     detail = next(i.detail for i in bare.items if i.name.startswith("held-out"))
     assert "E4B_CHUNKED_LM_LOSS=0" in detail and bare.device_bytes > patched.device_bytes
 
 
 def test_attention_adapters_take_their_own_dtype(config_048):
-    native = estimate_qlora_footprint(config_048, _setup("native"), tokens_per_microbatch=4096, optimizer="adamw_8bit")
+    native = estimate_qlora_footprint(config_048, _setup("native"), tokens_per_microbatch=4096, fixed_length=True, optimizer="adamw_8bit")
     allbf16 = estimate_qlora_footprint(config_048, QLoRASetup(r=16, alpha=16, attn_4bit=True, adapter_dtype="bf16"),
                                        tokens_per_microbatch=4096, optimizer="adamw_8bit")
     n = 16 * config_048.attention.in_plus_out
