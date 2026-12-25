@@ -100,6 +100,11 @@ def test_the_kit_is_the_registered_one_but_for_three_lines_and_the_plan_says_so(
     assert (kit2.red.kml.E4B_SHA, kit2.red.kml.GNF4_SHA) == (kit2.red.E4B_SHA, kit2.red.GNF4_SHA) != (red.kml.E4B_SHA, red.kml.GNF4_SHA)
 
 
+def test_the_plan_is_the_registered_one():
+    """Both boxes are held to these bytes. A change after registration is an amendment in a file of its own."""
+    assert PLANS["kbs"] == "f498ed3ce74b70c2d77ab6b453225577eef2b698ac2b3751d123d25162b4c2f4"
+
+
 def test_the_package_trees_of_the_plan_are_the_pins_own():
     plan = pins.PLAN.read_text(encoding="utf-8")
     old, new = re.search(r"^\| its package tree \| `([0-9a-f]{40})` \| `([0-9a-f]{40})` \|$", plan, re.M).groups()

@@ -63,7 +63,8 @@ The four draws D F F D, the three gradient checks, the counts, the bars and the 
 | of `kbs-5090-1` | 10 | `935d4131436f62573e8d4fc6cf019812c27c0e0ab6cf862d3bed95467058382f` |
 | of `kbs-5090-2` | 9 | `f3786ee9fe01d3929cc096b954d3ce636d12debf52cf286a32a554cbf8c74efd` |
 
-- **Nobody chooses among them:** a box takes the first host of its list that is free within the limits.
+- **Nobody chooses among them:** an attempt takes the host of its list that the queue ranks first among those free within the limits. It ranks by cost, never by a reading. Where the launch
+  has to name one host itself, that is the first free one in the list's order.
 
 ## Which box counts
 
