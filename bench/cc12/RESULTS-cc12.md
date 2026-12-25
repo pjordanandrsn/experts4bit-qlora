@@ -79,7 +79,7 @@ Since #2362 the trainer splits every loss of an update by itself, where its whol
 |---|---|---|
 | **reading with the setting**, bar 11.0 GB | **FITS** | **VOID**: the card ran out of memory in step 1, the second |
 | steps finished at the full token budget | 19 of 19 | 1 of 19 |
-| highest memory allocated with the setting | 9.07 GB, in step 33 | 7.98 GB, when it stopped |
+| highest memory allocated with the setting | 9.07 GB, in step 33 | 7.98 GB, in the step that stopped |
 | step 43 | 8.45 GB | not reached |
 | step 91 | 8.93 GB | not reached |
 | step 36 | 8.87 GB | not reached |
@@ -87,9 +87,9 @@ Since #2362 the trainer splits every loss of an update by itself, where its whol
 
 - **RTX 3060:** the setting is enough for the step that failed there. 13 of the 19 had not run with it before. With those of the first table
   it is now 50 of 190.
-- **RTX 5070: no fit is claimed.** The error came when the program first asked CUDA for a separate stream for its copies. PyTorch had 7.98 GB in
-  use and kept 12.03 reserved, which it gives back for its own requests, not for CUDA's. CUDA can report an error later than its cause, so the
-  call is where it showed, not proof of what caused it.
+- **RTX 5070: no fit is claimed.** The error came when the program first asked CUDA for a separate stream for its copies. PyTorch's peaks in
+  that step were 7.98 GB allocated and 12.03 reserved. What it only reserves it gives back for its own requests, not for CUDA's. CUDA can report
+  an error later than its cause, so the call is where it showed, not proof of what caused it.
 - **Why VOID and not DOES_NOT_FIT:** the plan's reducer knows only PyTorch's own out-of-memory error, and this was another. The trainer does not
   know it either: it stopped, where it would have halved its token budget. The plan allows no repeat when the log shows the card out of memory.
 - **Runs that fit came as close.** Between the fullest sample of the whole card, one a second, and the size CUDA gives for it lay 61 MiB here before the

@@ -292,10 +292,10 @@ def test_the_page_states_how_the_rtx_5070_stopped_with_the_setting():
     gb = lambda n: f"{n / 1e9:.2f}"  # noqa: E731
     assert died["allocated"] > ran[0]["allocated"]
     assert [cells(x)[1] for x in ROWS] == [
-        "**VOID**: the card ran out of memory in step 1, the second", "1 of 19", f"{gb(died['allocated'])} GB, when it stopped", *["not reached"] * 3,
+        "**VOID**: the card ran out of memory in step 1, the second", "1 of 19", f"{gb(died['allocated'])} GB, in the step that stopped", *["not reached"] * 3,
         f"at least {gb(max(samples(STOPPED, 'long_set')) * 2**20)} of {gb(doc['box']['card_bytes'])} GB before the error"]
     said = with_the_setting()
-    assert f"PyTorch had {gb(died['allocated'])} GB in use and kept {gb(died['reserved'])} reserved" in said
+    assert f"PyTorch's peaks in that step were {gb(died['allocated'])} GB allocated and {gb(died['reserved'])} reserved." in said
     assert "no fit is claimed" in said and "not proof of what caused it" in said
 
 
