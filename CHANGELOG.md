@@ -6,20 +6,19 @@ Changes merged since the last release are one file each in [`changelog.d/`](chan
 
 ## 0.61.0 — 2026-12-24 — continue an interrupted training run, and silent errors fixed
 
-**0.61.0.** Upgrade if you train, generate with fused attention or load a cut model. Two defaults changed (bold in the table).
+**0.61.0.** Upgrade if you train, generate or load a cut model. Two defaults changed (bold below).
 grouped-nf4-gemm 0.43.0 is enough.
 
 **Train these adapters again:** with `QLoRASetup.keep_moe_layers` above 0 (default 0), versions 0.49.0 to 0.60.0 did not train the attention
 adapters of the kept layers and gave earlier layers wrong gradients, also when only the experts train. Runs with `E4B_CKPT_OFFLOAD=0` were right.
 
-**With newer transformers**, two errors gave no warning. From 5.24, text generated with fused attention was wrong. From 5.25, training
-ran without the fused rotary embedding: right results, slower steps. Both are fixed (table).
+**With newer transformers**, two errors gave no warning. From 5.24, text generated with a cache could be wrong where attention was
+fused. From 5.25, training ran without the fused rotary embedding: right results, maybe slower. Both are fixed.
 
 **Train**
 
 - **Continue a run:** `SAVE_EVERY=N`, then the same command with `RESUME_FROM=OUT/resume.pt`. Bit-identical on one RTX 5090
   (OLMoE-1B-7B, 24 steps, one seed). Not with `TRAIN_ARENA`.
-- **`TRAIN_ROUTER=1`** saves the router.
 - **`pair_by_length`** cuts padding in your loop. Speed not measured.
 
 **Load**
@@ -34,8 +33,9 @@ ran without the fused rotary embedding: right results, slower steps. Both are fi
 **Corrected**
 
 - `moe_group=4` at 1.51x on Mixtral-8x7B is withdrawn: the run was void.
-- 1.95x against Unsloth 2026.9.14 was read in our training loop, not its own. With each in its own loop, Unsloth is faster: on 24 December
-  e4b's `main` took 2.84x the GPU time and 1.22x the wall time a step (Qwen3-30B-A3B, one RTX 5090).
+- 1.95x against Unsloth 2026.9.14 was read in our training loop, not its own. With each in its own loop and precision, Unsloth is
+  faster: on 24 December e4b's `main` took 2.84x the GPU kernel time and, on that host, 1.22x the wall time (Qwen3-30B-A3B, TC1's field
+  recipe, one RTX 5090).
 
 **What an older script will notice**
 
@@ -50,10 +50,10 @@ ran without the fused rotary embedding: right results, slower steps. Both are fi
 | **trains offloaded experts on the fused path** (`FAST_TRAIN=1`, `enable_fast_train(dgrad=True)`), not layer-major | copied a layer's experts whole | copies only the routed ones from pinned memory, and the log says which; `E4B_TRAIN_EXACT_ROWS=0` copies whole layers |
 | **trains with `layer_major_step` on a small card** | kept each micro-batch's logits whole up to 1 GiB, all of them until the backward | takes the whole update's loss in chunks where the logits together pass a fifth of the card (2.4 GiB on 12 GB), so the last digits can differ between cards of different size; `E4B_CHUNKED_LM_LOSS=0` never chunks, `1` always. A 12 GB card needs `1` for rows up to 1,024 tokens |
 | sets `E4B_DOWN_SKIP=1` | with grouped-nf4-gemm 0.53.0 or later: the full recompute, right results, no memory saved | skips there too; not yet run on a card |
-| calls `fuse_qkv` or `fuse_t1_glue_r2`, then `generate()`; or reads the samples that `experts4bit_qlora.train` prints for Qwen3-MoE with `TRAIN_ATTN_4BIT=1` and `FAST_TRAIN=1` or `LAYER_MAJOR=1` | with transformers 5.24 or later: wrong text, no warning; training, losses and the saved adapter were right | right text; a cache under a name it does not know is refused |
+| calls `fuse_qkv` or `fuse_t1_glue_r2`, then `generate()` with a cache; or reads the samples that `experts4bit_qlora.train` prints before and after training Qwen3-MoE with `TRAIN_ATTN_4BIT=1` and `FAST_TRAIN=1` (`LAYER_MAJOR=1` sets it unless you set `0`) | with transformers 5.24 or later: the text could be wrong, no warning; training, losses and the saved adapter were right | right text; a cache under a name it does not know is refused |
 | uses `NF4KVCache` or `Fp8KVCache` | raised with transformers 5.27.1 | works there again |
 | calls `QLoRASetup(attn_4bit=True)` on Qwen3-MoE | raised from 0.57.0 | works again |
-| trains with transformers 5.25 or later | the fused rotary embedding was off without a word: right results, slower steps | on; `prepare_qlora_training` reports how many modeling files run it |
+| trains with transformers 5.25 or later | the fused rotary embedding was off without a word: right results, maybe slower (not measured) | on; `prepare_qlora_training` reports how many modeling files run it |
 | runs with Triton 3.8 | Triton's own launch: the same bytes, steps slightly slower | the same; our launch shortcut covers 3.4, 3.6 and 3.7 |
 | trains with `enable_hybrid_train` | scaled each expert's LoRA output with its padding | scales only the routed rows: the same results bit for bit on the CPU, not measured on a card; there is no switch |
 
