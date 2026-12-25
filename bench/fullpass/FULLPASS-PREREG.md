@@ -34,7 +34,7 @@ What differs from amendment 85, on both sides alike:
 - **`packing=False`.** For whole epochs its default packs rows and drops the tokens left over at the end, so the two sides would not train on the same rows.
 - **`completion_only_loss=True`,** with each row's mask as TRL's own `completion_mask` column. A ready-made `labels` column gives the same labels, but Unsloth then pads every micro-batch, which would cost it time.
 - **`router_aux_loss_coef=0.0`.** For a mixture of experts TRL adds the router's load-balancing loss to the training loss by default, here with a weight of 0.001. e4b's loop has no such term. Both sides train on one registered loss, so it is off. That takes work off Unsloth and none off e4b: with 0.0 the model is not asked for its router's outputs either.
-- **`save_strategy="no"`.** By default the trainer also writes a checkpoint at the last step, with the optimizer's state: 2.6 GB in amendment 85's receipts. e4b's loop writes nothing like it. Both sides then time one save of the adapter and nothing else. This too takes work off Unsloth.
+- **`save_strategy="no"`.** By default the trainer also writes a checkpoint at the last step, the adapter once more and the optimizer's state: 2.6 GB in amendment 85's receipts. e4b's loop writes nothing like it. Both sides then time one save of the adapter and nothing else. This too takes work off Unsloth.
 
 ## Rows and test items
 
@@ -96,6 +96,13 @@ Steps 6 and 7 are one process.
 
 **The first gradients.** Each side runs the same loop, model, starting values and rows as in its training, for three steps. Every trained tensor must have a finite gradient in each step, every B half one that is not all zero in step 1, and every A half in step 3. Before that an A half has none: B starts at zero, and the first learning rate is zero. The two sides' values are not compared, because their kernels and their rounding differ.
 
+**e4b's fast path against its own plain loop,** in the same process, in training mode, through `bench/common/grad_gate.py`. All adapters get the same small non-zero values, so that no gradient is zero by design. The path that will be timed then runs the four micro-batches of the first step, forward and backward. For each expert stack and each attention module, its inputs, its output and the gradient of that output are kept. The fast path is then switched off, and each module runs alone on the kept inputs and output gradients, twice.
+
+- **The bar:** for each of the 576 adapter tensors, the distance of the fast path's gradient from the plain one's is at most 0.03 of the plain one's size, and so is each module's output. The two plain readings agree within the same bar.
+- **Why not zero:** both paths compute in bf16 and add the same products in another order. **Why 0.03:** on this model and card, lane RLG measured at most 0.0071 for the experts' adapters (`bench/rlg/receipts/rlg-5090-2`). One expert of 128 without its gradient moves a stack by about 0.09 if all weigh alike.
+- **Why module by module:** end to end, a rounding step can flip a choice of the router, and gradients then differ by whole experts. In lane XN3 two groupings of the same sum were about 0.30 apart at the median tensor.
+- **Not seen by it:** a fault smaller than the bar, one that appears only after the first step, and one outside the modules with adapters.
+
 ## Time
 
 **The headline is the time from starting the training process to the closed adapter file**, for each side, on the wall clock. Its parts stand beside it: starting up, loading, the first step, the other 374 steps, saving.
@@ -123,7 +130,7 @@ The rule is code: `reading()` in `fullpass_set.py`, joined by item id. It is pri
 | pins, install proofs, card and clock, as in amendment 85 | no reading |
 | right before each start, at least 99% of the model's files and the packages are in memory | the box stops, no reading |
 | both sides start from the same adapter values, by one digest | no reading |
-| the first gradients of each side, as under *Order on the box* | the box stops, no reading |
+| the first gradients of each side, and e4b's fast path against its plain loop, as under *Order on the box* | the box stops, no reading |
 | every row once, in its registered step and micro-batch, with the registered labels and loss divisor, as each side really ran it. Unsloth divides outside the model, so its divisor is the count that its own trainer logs | no reading |
 | the losses of steps 1 and 2 within 25% of each other: the learning rate of step 1 is zero, so both show the untrained model. This catches another loss or other labels, and nothing small | no reading |
 | the recipe as registered, as each trainer held it and as the learning rate really went; no loss of the router's | no reading |

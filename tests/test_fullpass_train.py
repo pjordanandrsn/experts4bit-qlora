@@ -255,7 +255,7 @@ def fast_path(how, layer=1):
 def test_the_fast_path_is_held_against_the_plain_loop_module_by_module(check, tmp_path):
     got = check("e4b")
     held, record = got["against_plain"], json.loads((tmp_path / "grad_gate-e4b.json").read_text())
-    assert held["verdict"] == "PASS" and held["why"] == [] and held["modules"] == 4 and held["calls"] == 4 * ACCUM and held["switched_off"] == 2 and held["worst_output"]["relative"] == 0
+    assert held["verdict"] == "PASS" and held["why"] == [] and held["training"] is True and held["modules"] == 4 and held["calls"] == 4 * ACCUM and held["switched_off"] == 2 and held["worst_output"]["relative"] == 0
     assert grad_gate.verdict(record) == ("PASS", []) and record["same_bytes"] == record["expected"] == got["trained"]["A"] + got["trained"]["B"]           # the replay is the step itself, to the byte
     assert record["control"] and record["tolerance"] == F.GATE and record["commits"]["arm"] == dict.fromkeys(F.GATED, "c" * 40) and record["reference_zero"] == record["zero"] == 0
     assert check("unsloth")["against_plain"] is None

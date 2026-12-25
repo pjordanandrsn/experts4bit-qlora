@@ -421,6 +421,7 @@ class Tape:
 def against_plain(A, a, model, rows, x, out, plain, gate):
     """The timed path's own first step, whole, against e4b's plain loop on the same input and output gradient, one module with adapters at a time.
     Every adapter that is installed counts. Returns what the receipt says of it; the gate's own record goes to ``out``."""
+    model.train()
     torch, first = A.torch, rows[:int(a.micro_batch) * int(a.accum)]
     held = [(f"{i}.{n}", m) for i, layer in enumerate(model.model.layers) for n, m in (("self_attn", layer.self_attn), ("mlp.experts", layer.mlp.experts))]
     tape = Tape(torch, held, A.T.DEV)
@@ -433,7 +434,7 @@ def against_plain(A, a, model, rows, x, out, plain, gate):
         new = gate.read(model, lambda: one_step(A, a, model, first, x, 0, tape.forward), arm="fused", **same)
     require(len(tape.calls) == len(held) * int(a.accum), f"{len(tape.calls)} module calls were taken")
     off, cut = plain(model), sorted({c[0] for c in tape.calls if c[5] is None})
-    said = {"modules": len(held), "calls": len(tape.calls), "switched_off": off}
+    said = {"training": all(m.training for m in model.modules()), "modules": len(held), "calls": len(tape.calls), "switched_off": off}
     if cut:                                                    # nothing to replay with, and no record: the timed path itself lost it
         return {"verdict": "DIFFER", "why": [f"no gradient reaches the output of {len(cut)} modules, first {', '.join(cut[:3])}"], **said}
 
