@@ -3,6 +3,7 @@
 
 import json
 import math
+import random
 import re
 import statistics
 from pathlib import Path
@@ -64,5 +65,26 @@ def test_repeats_on_one_box_differ_by_more_than_a_percent():
     assert "209 arms ran twice" in PLAN and "more than 1% in 46% of them and by more than 2% in 28%" in PLAN
 
 
-def test_a_packing_trainer_makes_fewer_updates():
-    assert round(SET["train"]["tokens"] / 2048 / 8) == 84 and SET["updates"]["steps"] == 375 and "about 84 updates of eight 2,048-token rows, instead of 375" in PLAN
+def test_the_updates_in_3000_examples():
+    tokens = SET["train"]["tokens"]
+    unpacked = math.ceil(3000 / 16)
+    packed = next(n for n in range(1, unpacked + 1) if unpacked <= 1.25 * n)          # Unsloth's own limit on what packing may cost an epoch
+    assert (math.ceil(tokens / 8192), unpacked, packed, math.ceil(tokens / 2048)) == (168, 188, 151, 669)
+    assert "| 168 or more | 188, or 151 and more when it packs | 669 or more |" in PLAN
+
+
+def test_what_six_boxes_can_see():
+    """The plan's table, by simulation: the 97.5% interval leaves out 1 on the right side, and the gap is at least 5%."""
+    rng, races, t = random.Random(1), 40000, 3.1634                                   # Student's t, 5 degrees of freedom, 98.75%
+    draws = [[rng.gauss(0, 1) for _ in range(6)] for _ in range(races)]
+    shape = [(statistics.fmean(d), statistics.stdev(d) / math.sqrt(6)) for d in draws]
+    for sd, row in ((0.03, (99, 99, 99, 99)), (0.05, (94, 88, 99, 99)), (0.08, (57, 48, 92, 82)), (0.12, (27, 22, 60, 46))):
+        for true, said in zip((0.90, 1.10, 0.85, 1.15), row, strict=True):
+            side, seen = math.copysign(1, math.log(true)), 0
+            for m, e in shape:
+                mean = math.log(true) + sd * m
+                seen += side * mean > t * sd * e and abs(math.exp(mean) - 1) >= 0.05
+            got = 100 * seen / races
+            assert got > 99 if said == 99 else abs(got - said) < 1.2, (sd, true, got)
+        assert f"| {sd:.0%} | " + " | ".join(("over 99% of the time" if k == 0 and x == 99 else "over 99%" if x == 99 else f"{x}%") for k, x in enumerate(row)) + " |" in PLAN
+    assert round(100 * 0.98 ** 12) == 78 and "only 78% of such races" in PLAN
