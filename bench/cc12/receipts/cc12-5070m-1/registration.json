@@ -1,0 +1,11 @@
+{
+ "blob_sha256": "20bbd2a745d6974c90c3335ea7c6671616210e6fe3a1ff025b16a73dc0309a4c",
+ "checked_at": "2026-12-25T05:09:12Z",
+ "commit": "2f847773c7957523d39e38f683afdd24ee644a94",
+ "package_tree": "8c8292b221970d7f7188aec01bf900b293257e1b",
+ "path": "bench/cc12/CC12-PREREG.md",
+ "ref": "refs/heads/main",
+ "repo": "experts4bit-qlora",
+ "schema": "registration-state/1",
+ "state": "merged"
+}

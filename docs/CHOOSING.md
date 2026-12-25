@@ -79,7 +79,9 @@ low enough for rows of up to 1,024 tokens:** on an RTX 5070 an update that by th
 RTX 5070, which ran different sets of steps, one finished its own and the other ran out of memory in its second step. If yours does, set
 `TOKEN_BUDGET=1024`: smaller micro-batches leave more room, though that was not tested with this setting. Since then the trainer
 keeps 256 MiB of a card of up to 16 GB away from PyTorch, for CUDA's own use (`E4B_DRIVER_MARGIN_MIB`, `0` for none), and halves the budget by
-itself after such an error. Neither has run on a card yet. On the larger cards the
+itself after such an error. With that margin an RTX 3060 and an RTX 5070 each ran 19 chosen steps, with no screen on the card, for which
+neither has room. It held on the RTX 5070 and was not read on the RTX 3060, so by its plan it will not stay on by default: set
+`E4B_DRIVER_MARGIN_MIB=256` to keep it. The retry has not run on a card yet. On the larger cards the
 share is worked out, not measured. A run prints which loss it took and why, once for each. The choice depends on the card's size and not on its free memory: two equal runs on one kind of card choose
 alike. Between, say, a 16 GB and a 24 GB card the same recipe can choose differently: the loss then differs in
 its last digits and bf16 gradients by up to about 0.5 % (cuBLAS's shape-dependent reduction, above), so the two runs drift apart. A

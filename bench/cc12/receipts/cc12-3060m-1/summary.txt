@@ -1,0 +1,4 @@
+[05:15:12] install
+[05:17:24] fetch
+[05:36:55] long_set {"name": "long_set", "rc": 1, "seconds": 509.9, "idle_mib": 1, "device_mib": 10957, "device_samples": 510, "host": {"Mem, 2795s left
+[05:36:55] VERDICT VOID long_set=VOID

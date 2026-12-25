@@ -15,7 +15,8 @@ CC12 = Path(__file__).resolve().parents[1] / "bench" / "cc12"
 RUNS = sorted(p.name for p in (CC12 / "receipts").iterdir())
 AGAIN = "cc12-5070u-1"                                                # Amendment 1: one arm, on the newer package
 FITS, STOPPED = "cc12-3060c-1", "cc12-5070c-2"                        # Amendments 3 and 2: the same steps with E4B_CHUNKED_LM_LOSS=1
-BOXES = [r for r in RUNS if r not in (AGAIN, FITS, STOPPED)]          # the plan's
+BROKEN, KEPT = ("cc12-3060m-1", "cc12-5070m-1"), ("cc12-3060m-2", "cc12-5070m-2")     # Amendment 4, and Amendment 5: with room kept for the driver
+BOXES = [r for r in RUNS if r not in (AGAIN, FITS, STOPPED, *BROKEN, *KEPT)]          # the plan's
 spec = importlib.util.spec_from_file_location("cc12_reduce_for_results", CC12 / "cc12_reduce.py")
 R = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(R)
@@ -304,6 +305,98 @@ def test_the_page_says_how_close_the_runs_that_fit_came():
     assert ("lay {} MiB here before the error, {} in the first table's RTX 5070 run with the setting, {} in the RTX 3060's and {} in the new one, but {} with the plain "
             "command on the RTX 5070. That is a margin from two instruments, not a reading of free memory, and it alone does not explain why this "
             "run stopped and the others did not.").format(*left) in with_the_setting()
+
+
+def with_room():
+    return page().split("## With room kept for the driver, on both cards", 1)[1].split("## What it does not show", 1)[0]
+
+
+def watch(box):
+    return [json.loads(x) for x in gzip.decompress((CC12 / "receipts" / box / "room_long_set.jsonl.gz").read_bytes()).decode().splitlines()]
+
+
+WITH_ROOM = ("**reading with the margin**, bar 11.0 GB", "highest memory allocated with the margin", "the whole card held, with the margin",
+             "seconds for the 19 steps, and without the first")
+
+
+@pytest.mark.parametrize("box", KEPT)
+def test_the_page_states_the_steps_with_room_kept(box):
+    doc, ran = verdict(box), steps(box, "long_set")
+    a, col = doc["arms"]["long_set"], KEPT.index(box)
+    assert (doc["verdict"], list(doc["arms"]), a["verdict"]) == ("READ", ["long_set"], "FITS") and doc["box"]["card"].endswith(("RTX 3060", "RTX 5070")[col])
+    assert [(s["of"], s["micro_batches"]) for s in ran] == [(s["of"], s["micro_batches"]) for s in steps(FITS, "long_set")]
+    assert len(ran) == 19 and {s["budget"] for s in ran} == {2048} and "ran_out" not in a
+    events = [json.loads(x)["kind"] for x in (CC12 / "receipts" / box / "events" / "long_set.jsonl").read_text().splitlines()]
+    assert not {"oom", "died"} & set(events) and "The new retry never ran on either card" in with_room()
+    most, gb = max(ran, key=lambda s: s["allocated"]), lambda n: f"{n / 1e9:.2f}"
+    assert most["allocated"] == a["peak"]["allocated"] <= 11.0e9
+    whole, card = a["peak"]["whole_card_at_least"], doc["box"]["card_bytes"]
+    assert [cells(x)[col] for x in WITH_ROOM] == [
+        "**FITS**", f"{gb(most['allocated'])} GB, in step {most['of']}", f"at least {gb(whole)} of {gb(card)} GB",
+        f"{sum(s['wall_s'] for s in ran):.0f}, {sum(s['wall_s'] for s in ran[1:]):.0f}"]
+    assert a["with_a_desktop"] == {"needs_at_least": whole + 800_000_000, "card": card, "room": False}
+
+
+def test_the_page_opens_that_section_with_what_does_not_fit():
+    assert with_room().split(" [Amendment 4]", 1)[0].strip() == (
+        "**With nothing else on it each card ran the 19 steps, but neither has room for a screen as well, and whether the RTX 3060 kept its margin "
+        "was not read.**")
+    x, y = (verdict(b)["arms"]["long_set"]["with_a_desktop"]["needs_at_least"] / 1e9 for b in KEPT)
+    assert f"0.8 GB, the plan's rule: {x:.2f} and {y:.2f} GB would be needed. That is worked out, not tried." in with_room()
+
+
+def test_the_page_gives_the_command_that_was_measured_with_its_margin():
+    block = re.search(r"```bash\n(MODEL=[^`]*E4B_DRIVER_MARGIN_MIB[^`]*)```", (CC12 / "RESULTS-cc12.md").read_text()).group(1).replace("\\\n", " ").split()
+    asked = dict(x.split("=") for x in block if "=" in x)
+    assert asked.pop("MODEL") == R.R.MODEL and asked.pop("E4B_DRIVER_MARGIN_MIB") == str(R.R.MARGIN_MIB) and block[-3:] == ["python", "-m", "experts4bit_qlora.train"]
+    assert asked == R.R.ARMS["long_set"]["env"]
+    for box in KEPT:
+        assert next(r["kept"]["margin"] for r in watch(box) if r.get("kind") == "kept") == R.R.MARGIN_MIB << 20
+    assert "19 chosen steps of 190, not a full run." in with_room() and "**The margin does not stay on by default.**" in with_room()
+
+
+def test_the_page_states_the_margin_of_the_one_card_that_read():
+    old, new = (verdict(b)["arms"]["long_set"]["room"] for b in KEPT)
+    assert old == {"reading": "UNREAD", "why": "5.7 s without a sample"} and new["reading"] == "KEPT" and new["least_free"] >= 128 * 2**20
+    least = f"{new['least_free'] / 2**20:.0f} MiB"
+    assert cells("**the margin**, bar 128 MiB free at every sample") == [
+        "**UNREAD**: 5.7 s without a sample, at most 5 allowed", f"**KEPT**: at least {least}, in step {new['in_step']}"]
+    said, rates = with_room(), []
+    assert f"with 256 MiB kept for the driver this card ran the 19 measured steps; the least free memory sampled was {least}." in said
+    for box in KEPT:
+        rows, ran = watch(box), steps(box, "long_set")
+        start, end = next(r["t"] for r in rows if r.get("kind") == "kept"), ran[-1]["t"]
+        mine = [r["t"] for r in rows if "kind" not in r and start <= r["t"] <= end]
+        gaps = [(b - a, b) for a, b in zip([start, *mine], [*mine, end])]
+        rates.append(f"{len(mine) / (end - start):.1f}, {max(gaps)[0]:.2f} s")
+        long, first = [b for g, b in gaps if g > 5], next(r["before"]["t"] for r in rows if r.get("kind") == "backward")
+        assert len(long) == (4 if box == KEPT[0] else 0) and all(b < first < ran[0]["t"] for b in long)
+    assert cells("samples a second, longest gap") == rates and "Four gaps were longer than the plan allows, all in the first step and before its first backward." in said
+    old_card = said.split("- **RTX 3060:", 1)[1].split(" - **", 1)[0]
+    assert "nothing is said about its margin" in old_card and "MiB" not in old_card                     # UNREAD says nothing, so no figure of it stands there
+
+
+def test_the_page_says_how_near_its_cap_the_rtx_5070_came():
+    rows = watch(KEPT[1])
+    kept, top = next(r["kept"] for r in rows if r.get("kind") == "kept"), max(steps(KEPT[1], "long_set"), key=lambda s: s["reserved"])
+    least = min(r["free"] for r in rows if "kind" not in r and top["began"] <= r["t"] <= top["t"])
+    assert (f"PyTorch's highest reservation, in step {top['of']}, came within {(kept['cap'] - top['reserved']) / 2**20:.0f} MiB of its cap, while the least "
+            f"sampled in that step was {least / 2**20:.0f} MiB.") in with_room()
+
+
+@pytest.mark.parametrize("box", BROKEN)
+def test_the_page_names_the_boxes_that_never_took_a_step(box):
+    doc = verdict(box)
+    assert doc["verdict"] == doc["arms"]["long_set"]["verdict"] == "VOID" and not steps(box, "long_set")
+    assert "ValueError: Expected a torch.device with a specified index" in doc["arms"]["long_set"]["why"]
+    assert f"`{box}`" in with_room() and "was **VOID**: a fault of that package ended it before its first step." in with_room()
+
+
+def test_the_page_does_not_read_the_two_hosts_times_as_the_caps_cost():
+    before, after = (sum(s["wall_s"] for s in steps(b, "long_set")[1:]) for b in (FITS, KEPT[0]))
+    was, now = (verdict(b)["box"]["link_gbps"] for b in (FITS, KEPT[0]))
+    assert (f"**What the cap costs in time is not known.** The RTX 3060 took {after:.0f} seconds without the first step, against {before:.0f} before, but in "
+            f"another host with a slower link ({now:.1f} GB/s against {was:.1f}).") in with_room()
 
 
 def test_the_steps_with_the_setting_are_those_amendment_1_planned():
