@@ -11,8 +11,8 @@ in both draws; the first box missed it, this one did not ask again, and **it sta
 | F: `keep_layers_under_gb=24.0` and `NF4_QLORA_COMPACT_DELTA=1` | 1.9765, 1.9975 | 0.8264, 0.8199, 0.8352, 0.8286 | 23.79 GB | 23.77 GB | 25.26 GB | 25.95 GB |
 
 **F had a second setting on.** Every process of F ran with `NF4_QLORA_COMPACT_DELTA=1`, the kernel's compact adapter form, as the plan says; D did not. It gives the same values and holds
-less for the backward. `keep_layers_under_gb` turns it on by itself only inside the layers it keeps, so F also used it in the layers that ran twice. How much of the gain comes from that, and
-what the setting reads alone, was not measured. (This paragraph and the table's label were added after the page was first published.)
+less for the backward. In the measured version `keep_layers_under_gb` turned it on by itself only inside the layers it keeps, so F also used it in the layers that ran twice. How much of the
+gain comes from that was not measured. Later versions turn it on for the whole run. (This paragraph and the table's label were added after the page was first published.)
 
 **This is no setting for a 24 GB card.** The limit counts what PyTorch allocates. F reserved 25.26 GB.
 
