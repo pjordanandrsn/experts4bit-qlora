@@ -53,7 +53,8 @@ ARMS = {
 }
 PLANNED = ("default", "long", "long_auto", "stock")                    # the plan's; Amendment 2 added the last one
 #: one box of an amendment takes one arm, for 19 steps, on a package of its own: {the run ids' beginning: (arm, package)}
-AMENDED = {"cc12-5070u-": ("long_auto", UPDATED_PACKAGE_SHA256), "cc12-5070c-": ("long_set", SET_PACKAGE_SHA256)}
+AMENDED = {"cc12-5070u-": ("long_auto", UPDATED_PACKAGE_SHA256), "cc12-5070c-": ("long_set", SET_PACKAGE_SHA256),
+           "cc12-3060c-": ("long_set", SET_PACKAGE_SHA256)}            # Amendment 3
 #: GB: what the package's own estimate allows each arm's measured steps at most, by cc12_bound.py, the same for the three cards
 #: "updated" is Amendment 1's `long_auto`, "long_set" Amendment 2's arm.
 BOUND_GB = {"default": 11.61, "long": 10.83, "long_auto": 12.67, "stock": 10.11, "updated": 11.6, "long_set": 10.82}
@@ -67,7 +68,8 @@ SHARE = 5                               # Amendment 1: and a whole layer-major u
 
 
 def amended(run_id):
-    """``cc12-5070u-1`` -> (its arm, its package) under Amendment 1, ``cc12-5070c-1`` under Amendment 2; None for a run of the plan."""
+    """``cc12-5070u-1`` -> (its arm, its package) under Amendment 1, ``cc12-5070c-1`` under Amendment 2, ``cc12-3060c-1`` under Amendment 3;
+    None for a run of the plan."""
     return AMENDED.get(run_id.rstrip("0123456789"))
 
 
@@ -76,7 +78,7 @@ def card_of(run_id):
     parts = run_id.split("-")
     if len(parts) != 3 or parts[0] != "cc12" or not parts[2].isdigit():
         return None
-    return CARDS["5070"] if amended(run_id) else CARDS.get(parts[1])
+    return CARDS[parts[1][:4]] if amended(run_id) else CARDS.get(parts[1])
 
 
 def package_of(run_id):

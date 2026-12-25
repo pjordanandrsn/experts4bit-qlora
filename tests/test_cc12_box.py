@@ -373,7 +373,8 @@ def rehearsals(tiny, tmp_path_factory):
                                     fault={"default": "optimizer", "long_auto": "step", "stock": "crash"}),
                **{f"updated {f}": pool.submit(rehearse, tmp_path_factory.mktemp("updated"), tiny, fault={"long_auto": f}, **UPDATED)
                   for f in ("", "by_size", "old_rule", "optimizer_3")},
-               **{f"set {f}": pool.submit(rehearse, tmp_path_factory.mktemp("set"), tiny, fault={"long_set": f}, **SET) for f in ("", "old_rule")}}
+               **{f"set {f}": pool.submit(rehearse, tmp_path_factory.mktemp("set"), tiny, fault={"long_set": f}, **SET) for f in ("", "old_rule")},
+               "set 3060": pool.submit(rehearse, tmp_path_factory.mktemp("set"), tiny, **SET_3060)}
 
 
 def _peaks_are_the_allocators(w, name, base):
@@ -489,6 +490,14 @@ def test_amendment_2_runs_the_same_steps_with_every_loss_in_chunks(rehearsals):
     assert {s["logits_limit"] for s in steps} == {None}               # the setting decides, not the rule
 
 
+def test_amendment_3_runs_the_same_on_the_other_card(rehearsals):
+    a, steps = _set(rehearsals, "3060")
+    b, before = _set(rehearsals, "")
+    assert a["verdict"] == b["verdict"] == "FITS" and json.loads((rehearsals["set 3060"].result()[1] / "pins.json").read_text())["card"] == "NVIDIA GeForce RTX 3060"
+    same = ("of", "micro_batches", "budget", "losses", "calls", "loss")
+    assert [[s[k] for k in same] for s in steps] == [[s[k] for k in same] for s in before]
+
+
 def test_amendment_2_names_the_step_that_ran_out_with_the_setting(rehearsals):
     a, steps = _set(rehearsals, "old_rule")                           # the stand-in card runs out at the step that did before
     b, _ = _updated(rehearsals, "old_rule")
@@ -499,6 +508,7 @@ def test_amendment_2_names_the_step_that_ran_out_with_the_setting(rehearsals):
 
 UPDATED = {"env": {"TC1_RUN_ID": "cc12-5070u-1"}, "card": "NVIDIA GeForce RTX 5070", "gib": 11.5}
 SET = {**UPDATED, "env": {"TC1_RUN_ID": "cc12-5070c-1"}}
+SET_3060 = {"env": {"TC1_RUN_ID": "cc12-3060c-1"}, "card": "NVIDIA GeForce RTX 3060", "gib": 11.63}
 
 
 @pytest.mark.parametrize("more,code,why", [
@@ -507,6 +517,8 @@ SET = {**UPDATED, "env": {"TC1_RUN_ID": "cc12-5070c-1"}}
     ({**UPDATED, "added_steps": ""}, 9, "was not staged"),
     ({**SET, "added_steps": ""}, 9, "was not staged"),
     ({**SET, "card": "NVIDIA GeForce RTX 3060"}, 12, "the pins"),
+    ({**SET_3060, "card": "NVIDIA GeForce RTX 5070"}, 12, "the pins"),
+    ({**SET_3060, "added_steps": ""}, 9, "was not staged"),
     ({**UPDATED, "added_steps": '{"more": [], "spare": []}'}, 19, "not the registered ones"),
     ({"env": {"SEQ": "64"}}, 9, "settings already in the environment: SEQ"),
     ({"env": {"LAYER_MAJOR": "0"}}, 9, "settings already in the environment: LAYER_MAJOR"),

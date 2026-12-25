@@ -148,7 +148,7 @@ def test_the_required_arms_run_first(rule):
     order = re.findall(r"^arm (\w+)|; arm (\w+)", (KIT / "cc12_run.sh").read_text(), re.M)
     assert [a or b for a, b in order] == ["long_auto", "long_set", *rule.PLANNED] and rule.PLANNED[:2] == rule.REQUIRED
     assert rule.arms_of("cc12-5070u-1") == rule.required_of("cc12-5070u-1") == ("long_auto",)
-    assert rule.arms_of("cc12-5070c-1") == rule.required_of("cc12-5070c-1") == ("long_set",)
+    assert {f(f"cc12-{card}c-1") for card in ("5070", "3060") for f in (rule.arms_of, rule.required_of)} == {("long_set",)}
     assert {*rule.PLANNED, "long_set"} == set(rule.ARMS) and rule.arms_of("cc12-5070-1") == rule.PLANNED and rule.required_of("cc12-3060-1") == rule.REQUIRED
 
 
@@ -760,7 +760,17 @@ def test_a_run_with_the_setting_and_other_evidence_is_void(with_the_setting, cha
     assert v["verdict"] == "VOID" and why in v["arms"]["long_set"]["why"], v
 
 
-@pytest.mark.parametrize("box", [dict(run_id="cc12-5070u-1"), dict(run_id="cc12-5070-1"), dict(package_sha256="a" * 64), dict(card="NVIDIA GeForce RTX 3060")])
+THE_3060 = dict(run_id="cc12-3060c-1", card="NVIDIA GeForce RTX 3060", card_bytes=12489916416)
+
+
+def test_amendment_3_reads_the_other_card_alike(read, rule):
+    v = read(lambda arms, b: b.update(THE_3060), only=("long_set",), update=UPDATE)
+    assert v["verdict"] == "READ" and v["arms"]["long_set"]["verdict"] == "FITS" and v["box"]["card"] == rule.CARDS["3060"], v
+    assert v["arms"]["long_set"]["steps_taken"] == 19 and len(v["arms"]["long_set"]["allocated_by_step"]) == 19
+
+
+@pytest.mark.parametrize("box", [dict(run_id="cc12-5070u-1"), dict(run_id="cc12-5070-1"), dict(package_sha256="a" * 64), dict(card="NVIDIA GeForce RTX 3060"),
+                                 {**THE_3060, "card": "NVIDIA GeForce RTX 5070"}, {**THE_3060, "package_sha256": "p" * 64}, {**THE_3060, "run_id": "cc12-3060-1"}])
 def test_a_run_with_the_setting_on_another_box_is_void(read, box):
     v = read(lambda arms, b: b.update(box), only=("long_set",), update=UPDATE)
     assert v["verdict"] == "VOID" and not v["arms"]
@@ -780,12 +790,28 @@ def test_amendment_2_says_what_the_constants_say(rule):
     assert not {43, 91, 36} & (a.keys() | b.keys())
 
 
+def test_amendment_3_says_what_the_constants_and_the_receipts_say(rule):
+    text, second = (re.sub(r"\s+", " ", (KIT / f"CC12-PREREG-AMENDMENT-{n}.md").read_text()) for n in (3, 2))
+    tree = re.compile(r"package tree `([0-9a-f]{40})`")
+    assert tree.findall(text) == tree.findall(second) and f"at most {rule.BOUND_GB['long_set']:.2f} GB" in text
+    b = KIT / "receipts" / "cc12-3060-1"
+    ran, card = json.loads((b / "verdict.json").read_text())["arms"]["long_auto"]["ran_out"], json.loads((b / "pins.json").read_text())["card_bytes"]
+    total, free, used, idle = (float(re.search(p, ran["message"])[1]) for p in (
+        r"capacity of ([\d.]+) GiB", r"of which ([\d.]+) MiB is free", r"memory ([\d.]+) GiB is allocated", r"and ([\d.]+) GiB is reserved"))
+    outside = (total - free / 1024 - used - idle) * 2**30 / 1e9
+    larger = max(json.loads((KIT / "receipts" / x / "pins.json").read_text())["card_bytes"] for x in ("cc12-5070-1", "cc12-5070u-1"))
+    assert (ran["of"], ran["backed_off_to"]) == (43, [1024]) and "too, at step 43" in text and "went on at 1,024 tokens" in text
+    assert f"reports {card / 1e9:.2f} GB, {(card - larger) / 1e9:.2f} more than" in text and f"held {idle:.2f} GiB" in text
+    assert f"about {outside:.2f} GB of the card" in text and f"{card / 1e9 - outside - idle * 2**30 / 1e9:.1f} GB in use would fill" in text
+    assert "$1.10 is used" in text and "$1.10 is used" in second and "at most $2.23 in all" in text and round(1.10 + 0.60 + 0.53, 2) == 2.23
+
+
 def test_the_registered_texts_and_tables_are_unchanged():
     """What earlier boxes were registered with: a later amendment adds, and changes none of it."""
     got = {n: hashlib.sha256((KIT / n).read_bytes()).hexdigest()[:16] for n in (
-        "CC12-PREREG.md", "CC12-PREREG-AMENDMENT-1.md", "cc12_steps.json", "cc12_steps_update.json")}
-    assert got == {"CC12-PREREG.md": "20bbd2a745d6974c", "CC12-PREREG-AMENDMENT-1.md": "544f5233ce3959dc", "cc12_steps.json": "be1f4f20845ebbdb",
-                   "cc12_steps_update.json": "921a1c986334b13c"}
+        "CC12-PREREG.md", "CC12-PREREG-AMENDMENT-1.md", "CC12-PREREG-AMENDMENT-2.md", "cc12_steps.json", "cc12_steps_update.json")}
+    assert got == {"CC12-PREREG.md": "20bbd2a745d6974c", "CC12-PREREG-AMENDMENT-1.md": "544f5233ce3959dc",
+                   "CC12-PREREG-AMENDMENT-2.md": "591f82b0b522cef0", "cc12_steps.json": "be1f4f20845ebbdb", "cc12_steps_update.json": "921a1c986334b13c"}
 
 
 @pytest.mark.parametrize("which,text", [("PACKAGE_SHA256", "CC12-PREREG.md"), ("UPDATED_PACKAGE_SHA256", "CC12-PREREG-AMENDMENT-1.md"),
@@ -803,9 +829,11 @@ def test_the_pinned_digests_are_those_trees(rule, tmp_path, which, text):
 
 def test_run_ids_name_the_card(rule):
     assert rule.card_of("cc12-5070u-1") == rule.card_of("cc12-5070c-1") == "NVIDIA GeForce RTX 5070"
+    assert rule.card_of("cc12-3060c-1") == rule.card_of("cc12-3060-1") == "NVIDIA GeForce RTX 3060"
     assert rule.amended("cc12-5070u-2")[0] == "long_auto" and rule.amended("cc12-5070c-12")[0] == "long_set"
-    assert not any(rule.amended(x) for x in ("cc12-5070-1", "cc12-3060u-1", "cc12-3060c-1", "cc12-3060-1", "cc12-5070c-x"))
-    assert [rule.card_of(x) for x in ("cc12-3060u-1", "cc12-3060c-1", "cc12-5070c-", "cc12-5070c-x")] == [None] * 4
+    assert not any(rule.amended(x) for x in ("cc12-5070-1", "cc12-3060u-1", "cc12-4070sc-1", "cc12-3060-1", "cc12-5070c-x", "cc12-3060c-x"))
+    assert [rule.card_of(x) for x in ("cc12-3060u-1", "cc12-4070sc-1", "cc12-5070c-", "cc12-5070c-x", "cc12-3060c-")] == [None] * 5
     assert len({rule.package_of(x) for x in ("cc12-5070-1", "cc12-5070u-1", "cc12-5070c-1")}) == 3
+    assert rule.package_of("cc12-3060c-1") == rule.package_of("cc12-5070c-1")
     assert rule.card_of("cc12-4070s-2") == "NVIDIA GeForce RTX 4070 SUPER"
     assert [rule.card_of(x) for x in ("cc12-5090-1", "cc12-3060", "p146-3060-1", "cc12-3060-x")] == [None] * 4
