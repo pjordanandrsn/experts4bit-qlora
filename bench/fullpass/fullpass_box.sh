@@ -36,7 +36,7 @@ import sys
 from huggingface_hub import hf_hub_download
 print(hf_hub_download(sys.argv[1], "data.json", repo_type="dataset", revision=sys.argv[2], local_dir=sys.argv[3]))
 PY
-  fp rows 900 fullpass_set.py build "$FP_DATA_DIR/data.json" $FP_SNAP --out "$FP_DATA_DIR/made.json" || return 1
+  fp rows 900 fullpass_set.py build "$FP_DATA_DIR" $FP_SNAP --out "$FP_DATA_DIR/made.json" || return 1
   $PY_UNS -c 'import json, sys; json.dump(json.load(open(sys.argv[1]))["train"], open(sys.argv[2], "w"))' "$FP_DATA_DIR/made.json" "$FP_DATA_DIR/rows.json"; }
 
 fp_empty_caches(){ rm -rf "$FP_HOME/.triton" "$FP_HOME/.nv" "$FP_HOME/.cache/unsloth" "$FP_HOME/.cache/gnf4-native" "$FP_TMP"/torchinductor_*; }     # each library's own default places

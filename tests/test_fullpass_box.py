@@ -40,6 +40,7 @@ if name == "fullpass_answer" and arg[0] == "first" and not plan.get("silent"):
 if name == "fullpass_answer" and arg[0] == "own" and not plan.get("silent"):
     (W / f"fullpass/own-{arg[1]}.json").write_text(json.dumps({"library": arg[1], "error": None}))
 if name == "fullpass_set":
+    if not (Path(arg[1]) / "data.json").is_file(): sys.exit("the rows are made from a folder that holds data.json, not from " + arg[1])
     Path(arg[arg.index("--out") + 1]).write_text(json.dumps({"train": [{"id": "r0"}], "held": []}))
 if plan.get("left") is not None: (W / "left").write_text(str(plan["left"]))
 time.sleep(plan.get("sleep", 0))
