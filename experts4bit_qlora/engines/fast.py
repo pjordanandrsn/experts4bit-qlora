@@ -57,7 +57,6 @@ it applies them on its own unfused loop, and is refused here).
 """
 from __future__ import annotations
 
-import contextlib
 from typing import Optional
 
 import types
@@ -762,16 +761,17 @@ def _dispatch_plan(top_k_index, k, E):
     return order, token_rows, sizes, expert_ids
 
 
-_NOTHING = contextlib.nullcontext()
+def _gated(left, act_fn, gate, up, dtype):
+    """The gated product, as the forward made it. With a list for ``left`` its activation is left there for :func:`_activation`, which is next to
+    need it in this layer's backward."""
+    act = act_fn(gate)
+    if left is not None:
+        left[:] = [act]
+    return (act * up).to(dtype).contiguous()
 
 
-def _nothing_again(*made):
-    return _NOTHING
-
-
-def _gated(act_fn, gate, up, dtype):
-    """The gated product, as the forward made it."""
-    return (act_fn(gate) * up).to(dtype).contiguous()
+def _activation(left, act_fn, gate):
+    return left.pop() if left else act_fn(gate)
 
 
 def fused_experts_train_forward(lora_mod, hidden_states, top_k_index, top_k_weights):
@@ -861,11 +861,11 @@ def fused_experts_train_forward(lora_mod, hidden_states, top_k_index, top_k_weig
                 expert_absmax_fp32(base, "gate_up"))
 
     # In a kept layer (engines/keep_layers.py) three tensors of this forward are not held but made again in the backward: the gathered
-    # input here, and the activation and the gated product below. `again` is a no-op everywhere else.
-    keeping = kept_tensors.KEEPING
-    again = kept_tensors.again if keeping else _nothing_again
-    with again((a_cat, torch.index_select, hidden_states, 0, token_rows)):
-        proj = fused_grouped_lora(
+    # input here, and the activation and the gated product below. `made_again` is only the call itself everywhere else.
+    keeping, made_again = kept_tensors.KEEPING, kept_tensors.made_again
+
+    def _gate_up():
+        return fused_grouped_lora(
             a_cat,
             base.gate_up_proj.view(E, n1, k1 // 2),
             expert_absmax_fp32(base, "gate_up"),
@@ -875,6 +875,7 @@ def fused_experts_train_forward(lora_mod, hidden_states, top_k_index, top_k_weig
             scaling=lora_mod.scaling,     # alpha/r -- the reference applies it too
             **_dgrad_kwarg(lora_mod), **physical,
         )
+    proj = made_again("gate_up input", _gate_up, (a_cat, torch.index_select, hidden_states, 0, token_rows))
     # The base's OWN epilogue, not an assumed SwiGLU: `_epilogue` is the same hook
     # `ExpertsLoRA.forward` uses, so the fused and reference paths cannot drift apart.
     # DeepSeek-V4 loads INSIDE an ExpertsLoRA, and a plain `act_fn(gate) * up` here
@@ -882,8 +883,8 @@ def fused_experts_train_forward(lora_mod, hidden_states, top_k_index, top_k_weig
     if keeping:                                                  # the same product; keep_layers takes only bases without a hook of their own
         gate, up = proj.chunk(2, dim=-1)
         act = base.act_fn(gate)
-        with again((act, base.act_fn, gate)):
-            h = act * up
+        left = [] if kept_tensors.NODES and up.requires_grad else None        # the backward needs `act` for the product, then for its derivative
+        h = made_again("activation", lambda: act * up, (act, _activation, left, base.act_fn, gate))
         del act
     else:
         h = _epilogue(base, proj)
@@ -904,8 +905,9 @@ def fused_experts_train_forward(lora_mod, hidden_states, top_k_index, top_k_weig
                                            _down_now, _dgrad_kwarg(lora_mod), w, order, tokens, k, input_dtype)
 
     h = h.to(compute_dtype).contiguous()
-    with again((h, _gated, base.act_fn, gate, up, compute_dtype)) if keeping else _NOTHING:
-        down = fused_grouped_lora(
+
+    def _down():
+        return fused_grouped_lora(
             h,
             base.down_proj.view(E, n2, k2 // 2),
             expert_absmax_fp32(base, "down"),
@@ -915,6 +917,7 @@ def fused_experts_train_forward(lora_mod, hidden_states, top_k_index, top_k_weig
             scaling=lora_mod.scaling,
             **_dgrad_kwarg(lora_mod), **physical,
         )
+    down = made_again("down input", _down, (h, _gated, left, base.act_fn, gate, up, compute_dtype)) if keeping else _down()
     if lora_mod.r and policy is None:
         down_skip.note_forward(lora_mod, down)   # in a checkpoint's first call under E4B_DOWN_SKIP=1: recorded for its recompute
     if index_cache.HELD["ng"] is not None:

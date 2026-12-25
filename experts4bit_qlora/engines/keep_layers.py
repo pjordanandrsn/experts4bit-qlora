@@ -95,6 +95,7 @@ class KeptLayers:
         self.on = [False] * len(self.layers)            # which layers the forward that is running keeps
         self.forwards = self.kept = self.warned_at = 0
         self.last = None                                # (positions, layers kept) of the last training forward
+        self.kept_forward = None                        # kept_tensors.kept_layer_forward() from the first kept layer of a forward to its end
         self._own = [layer.__dict__.get("forward") for layer in self.layers]
         for i, layer in enumerate(self.layers):
             layer.forward = self._wrap(i, layer.forward)
@@ -106,11 +107,18 @@ class KeptLayers:
         def run(*args, **kwargs):
             if not self.on[i]:
                 return forward(*args, **kwargs)
-            with kept_tensors.kept_layer_forward():
+            if self.kept_forward is None:                        # the kept layers are the last ones: switched on once, and off in _after
+                self.kept_forward = kept_tensors.kept_layer_forward()
+                self.kept_forward.__enter__()
+            try:
                 return forward(*args, **kwargs)
+            except BaseException:                                # an interrupt from the keyboard does not get to the hook
+                self._after()
+                raise
         return run
 
     def _before(self, stack, args, kwargs):
+        self._after()                                            # a forward that was interrupted between two layers did not get there
         ids = kwargs.get("input_ids", args[0] if args else None)
         ids = kwargs.get("inputs_embeds") if ids is None else ids
         # Only where a recompute would follow: training, with gradients, and every layer still checkpointed by its owner.
@@ -129,6 +137,9 @@ class KeptLayers:
             self.peak()
 
     def _after(self, *_):
+        entered, self.kept_forward = self.kept_forward, None
+        if entered is not None:
+            entered.__exit__(None, None, None)
         for i, on in enumerate(self.on):
             if on:
                 self.on[i], self.layers[i].gradient_checkpointing = False, True
