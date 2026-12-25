@@ -3,7 +3,7 @@
 """Lane KBS: what lane KBR's registered test read on a first and on a second machine, side by side (KBS-PREREG.md). It runs at home, on two folders of receipts.
 Standard library only.
 
-    kbs_beside.py host SECOND           before any timing is read: is the second host of the class by both readings of its core? Writes kbs_host.json beside draws/
+    kbs_beside.py host SECOND           before the comparison: is the second host of the class by its start reading? Writes kbs_host.json beside draws/
     kbs_beside.py both FIRST SECOND     both machines; writes kbs_beside.json beside the second's draws/, with what may be said on the last line
 
 FIRST and SECOND are the runs' folders in the receipt store.
@@ -29,6 +29,7 @@ BOTH = "THE REGISTERED REQUIREMENT IS MET ON TWO MACHINES OF THE NAMED CLASS"
 OTHER = "MET ON THE FIRST MACHINE; THE SECOND MET IT TOO AND IS NOT OF THE NAMED CLASS"
 ONE = "MET ON THE FIRST MACHINE AND NOT ON THE SECOND, SO IT IS SAID OF THE FIRST ALONE"
 RUNS = ("kbr-5090-", "kbs-5090-")
+PYTHON = 311                                                 # the class was read under this version, and another one runs the loop at another speed
 SILENT = "MET ON THE FIRST MACHINE; THE SECOND SAYS NOTHING"
 
 
@@ -79,6 +80,8 @@ def host(red, run):
         out[name] = read(run / file).get(key)
         if type(out[name]) not in (int, float) or not out[name] > 0:
             raise Refused(f"{run.name}: no {key} in {file}")
+    if read(run / "host_facts.json").get("cpu_loop_python") != PYTHON:
+        raise Refused(f"{run.name}: its core was read at the start under Python {read(run / 'host_facts.json').get('cpu_loop_python')}, not {PYTHON}")
     low, high = red.MOPS
     return {**out, "of_the_class": low <= out["core_at_the_start_mops"] <= high}
 
@@ -117,7 +120,7 @@ def beside(first, second):
     if not where[0]["of_the_class"]:
         raise Refused(f"the first machine's core read {where[0]['core_at_the_start_mops']} Mops at the start: it is not of the class itself")
     if read(second / "tc1/kbs_host.json") != where[1]:
-        raise Refused("the second host was not judged before its timings: run `kbs_beside.py host` first")
+        raise Refused("the second host's reading is not written down yet: run `kbs_beside.py host` first")
     (one, a), (two, b) = scored(red, first / "tc1/draws"), scored(red, second / "tc1/draws")
     if a["verdict"] != red.MET:
         raise Refused(f"the first machine's verdict is {a['verdict']}: this lane is only for a requirement that was met there")
@@ -130,10 +133,11 @@ def beside(first, second):
         mean = [sum(v) / 2 for v in (x, y)]
         doc["spread_of_F"] = {"lowest_ms": min(x + y), "highest_ms": max(x + y), "between_the_two_draws_ms": [abs(v[0] - v[1]) for v in (x, y)], "second_mean_minus_first_ms": mean[1] - mean[0],
                               "draws_under_the_bar": sum(v < red.BAR_MS for v in x + y)}
+    outside = "" if where[1]["of_the_class"] else f" (a host outside the named class: one core read {where[1]['core_at_the_start_mops']} Mops at the start)"
     if b["verdict"] == red.MET:
-        doc["says"] = BOTH if where[1]["of_the_class"] else f"{OTHER}: one core read {where[1]['core_at_the_start_mops']} Mops at the start"
+        doc["says"] = (OTHER if outside else BOTH) + outside
     else:
-        doc["says"] = f"{ONE if missed(red, b) else SILENT}: {b['verdict']}"
+        doc["says"] = f"{ONE if missed(red, b) else SILENT}{outside}: {b['verdict']}"
     return doc, ids
 
 

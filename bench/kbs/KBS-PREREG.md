@@ -31,10 +31,12 @@ It installs the same pins: experts4bit-qlora `3ba15753aa3de66d4c125ade9af604bd25
 
 - **Another card on another host.** Read afterwards from the ids of both. With the same card or the same host nothing is said.
 - The same class: one core at 15.0 to 19.0 Mops. A box reads that twice, when it comes up and about a minute later at the door. **The door's reading decides who may start**, as registered.
-- **The start reading decides whether it is a second machine of the class.** It is judged before any timing is looked at (`kbs_beside.py host`) and written down as such. One reading at the
-  door can come out low: in earlier receipts a host read 23.03 at its start and 18.37 at the door. Both readings are given for both machines. The first read 18.49 and 18.56.
+- **The start reading decides whether it is a second machine of the class.** It has to be 15.0 to 19.0 as well, read under Python 3.11. `kbs_beside.py host` writes it down before the two
+  boxes are compared. One reading at the door can come out low: in earlier receipts a host read 23.03 at its start and 18.37 at the door. Both readings are given for both machines. The first
+  read 18.49 and 18.56.
 - **Eighteen hosts are named beforehand, and the lane takes no other.** They are all the hosts with this card in earlier receipts whose start readings, 1 to 13 of them, were every time in the
-  class: 21, less the first machine and two whose cards failed the clock check under load. No host is left out for having been slow.
+  class: 23, less the first machine, two whose cards failed the clock check under load, and two read under Python 3.12 instead of 3.11. No host is left out for having been slow. The list has
+  the SHA-256 `4807eca0b45f0d9147ace85fa71fdcff25ab35afce243a9d75c8e10befa0a3e1`. **Nobody chooses among them:** the queue takes the offer that it ranks first.
 
 ## Which box counts
 
@@ -56,9 +58,10 @@ first. The result is published next to lane KBR's either way.
 |---|---|
 | meets the requirement | met on two machines of the named class |
 | meets it, and its core read outside 15.0 to 19.0 at the start | met there too, and it is no second machine of the class |
-| misses any part of it, whatever else it did not get to read | met on the first machine and not on the second. The claim is then about the first alone, and the miss stands beside it wherever it is made |
+| misses any part of it, whatever else it did not get to read | met on the first machine and not on the second. The claim is then about the first alone, and the miss stands beside it wherever it is made. A host outside the class is named as such |
 | void, or incomplete with nothing missed | the second says nothing, and the claim stays one machine's |
-| left no draw | the same, and another card was not shown |
+| left no draw and missed nothing | the same, and another card was not shown |
+| failed the kernels' card tests | the kernels' tests failed on the second machine. Published and written by hand, since there is nothing to score |
 
 Printed with it, and judged by nobody: all four draws of F, their lowest and highest, the distance between the two draws on each machine, the distance between the two machines' means, and
 F over D on each. **No mean over both machines is held against a bar, and none rescues a draw.** Two machines give no error bar for a third.
@@ -75,7 +78,7 @@ A peak or a digest that differs is no miss of the requirement, but it is written
 |---|---|
 | **Refused at the door**, or anything else before the card tests | the next host, same kit |
 | **Model not fetched** | the next host, same kit |
-| **Card tests** fail | the failing test is read against the first machine's log. No other box before its cause is known |
+| **Card tests** fail | the failing test is read against the first machine's log. No other box before its cause is known, and then only by an amendment |
 | **Void**: the clock failed twice, or draws that cannot be compared | published as void. Another box needs an amendment that names what was wrong with this one |
 | **Void**: a count, a default or a pin is not the plan's | the first machine's receipts are read for the same count. The cause is found without a card before any box |
 | **Gradients** of F are not D's | one untimed check of F for each of the four parts, one part off at a time, on a machine of the first one's kind |

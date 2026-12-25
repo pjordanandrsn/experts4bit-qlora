@@ -37,13 +37,13 @@ def _the_scorer_under_test(monkeypatch, passing):
     monkeypatch.setattr(beside, "scorer", scorer)
 
 
-def _machine(home, run, card, change=lambda found: None, box=None, start=18.5, machine=None, judged=True, name=None):
+def _machine(home, run, card, change=lambda found: None, box=None, start=18.5, machine=None, judged=True, name=None, python=311):
     """A whole finished run: three checks, four draws, the verdict that the box wrote, and the record that names the run and its machine."""
     folder = home / run / "tc1" / "draws"
     folder.mkdir(parents=True)
     (home / run / "receipt.json").write_text(json.dumps({"experiment_id": name or run, "environment": {"vast_machine_id": machine or f"machine of {run}"}}))
     if start is not None:
-        (home / run / "host_facts.json").write_text(json.dumps({"cpu_loop_mops": start}))
+        (home / run / "host_facts.json").write_text(json.dumps({"cpu_loop_mops": start, "cpu_loop_python": python}))
     kit._checks(folder)
     found = {t: kit._receipt(t) for t in red.ORDER}
     change(found)
@@ -52,7 +52,7 @@ def _machine(home, run, card, change=lambda found: None, box=None, start=18.5, m
     kit._run(folder, {t: (lambda tag, r=found.get(t): r) for t in red.ORDER})                    # a draw that is gone leaves no receipt
     (folder / "box.json").write_text(json.dumps({**kit.BOX, "plan_sha256": PLAN, **(box or {})}))
     _write_the_verdict(folder)
-    if judged and start:
+    if judged and start and python == 311:
         (home / run / "tc1" / "kbs_host.json").write_text(json.dumps(beside.host(red, home / run)))
     return home / run
 
@@ -131,12 +131,18 @@ def test_the_first_has_to_have_met_it(tmp_path):
 @pytest.mark.parametrize("start,said", [(19.0, beside.BOTH), (15.0, beside.BOTH), (19.01, beside.OTHER), (23.03, beside.OTHER), (14.99, beside.OTHER)])
 def test_a_faster_host_that_the_door_let_in_is_no_second_machine_of_the_class(tmp_path, first, start, said):
     d = _both(first, _machine(tmp_path, SECOND, "GPU-2", start=start))
-    assert d["says"].split(":")[0] == said and d["second"]["core_at_the_start_mops"] == start and "spread_of_F" in d
+    assert d["says"].split(" (")[0] == said and (f"one core read {start} Mops" in d["says"]) is (said == beside.OTHER) and d["second"]["core_at_the_start_mops"] == start and "spread_of_F" in d
 
 
 def test_a_miss_on_another_class_is_still_a_miss(tmp_path, first):
     d = _both(first, _machine(tmp_path, SECOND, "GPU-2", kit._times(F=(1930.0, 1800.0)), start=23.03))
-    assert d["says"].startswith(f"{beside.ONE}: {red.SPEED}: F-1")
+    assert d["says"].startswith(f"{beside.ONE} (a host outside the named class: one core read 23.03 Mops at the start): {red.SPEED}: F-1")
+
+
+@pytest.mark.parametrize("python", [312, None, "311"])
+def test_a_start_reading_under_another_python_is_refused(tmp_path, first, python):
+    with pytest.raises(beside.Refused, match=f"under Python {python}, not 311"):
+        beside.beside(first, _machine(tmp_path, SECOND, "GPU-2", python=python))
 
 
 @pytest.mark.parametrize("a,b,why", [(23.03, 18.5, "it is not of the class itself"), (None, 18.5, "kbr-5090-1-r2: no cpu_loop_mops"), (18.5, None, "kbs-5090-1: no cpu_loop_mops"), (18.5, 0, "kbs-5090-1: no cpu_loop_mops")])
@@ -191,7 +197,7 @@ def test_a_run_that_does_not_name_its_machine_is_refused(tmp_path, first):
 
 
 def test_the_host_is_judged_first(tmp_path, first):
-    with pytest.raises(beside.Refused, match="was not judged before its timings"):
+    with pytest.raises(beside.Refused, match="reading is not written down yet"):
         beside.beside(first, _machine(tmp_path, SECOND, "GPU-2", judged=False))
 
 
