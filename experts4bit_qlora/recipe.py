@@ -65,7 +65,8 @@ class QLoRASetup:
     #: (:func:`~experts4bit_qlora.engines.moe_keep.keep_moe_activations`); 0 recomputes every layer
     keep_moe_layers: int = 0
     #: keep whole decoder layers instead of recomputing them, for each micro-batch as many as its length leaves room for under this peak in GB
-    #: (:mod:`~experts4bit_qlora.engines.keep_layers`, Qwen3-MoE); None recomputes every layer
+    #: (:mod:`~experts4bit_qlora.engines.keep_layers`, Qwen3-MoE); None recomputes every layer. It counts what PyTorch allocates: PyTorch's cache and
+    #: CUDA's own memory come on top, so give a number well below the card's size
     keep_layers_under_gb: float | None = None
     #: whether the training loop still holds the model's output during the backward (``out = model(...); out.loss.backward()``, as ``train.py`` does).
     #: False, for a loop that takes only the loss from it (HF Trainer), leaves the output's logits out of the estimate and of ``keep_layers_under_gb``.
@@ -1025,7 +1026,7 @@ def estimate_qlora_footprint(topology, setup: QLoRASetup, *, tokens_per_microbat
     ``E4B_CHUNKED_LM_LOSS=auto``, a held-out evaluation's always. So the stock loop's price is that of the most expensive length up to
     ``tokens_per_microbatch``, and the item "a shorter micro-batch, above the longest" names that length and what it adds. That is at the
     kernel's default bucket settings: ``NF4_QLORA_PAD_BUCKETS`` and ``NF4_QLORA_PAD_BUCKETS_MIN_ROWS`` are not read, and a run that sets them
-    can need more. With ``keep_layers_under_gb`` a shorter micro-batch also keeps more layers, up to that limit: unless the longest keeps them all, the
+    can need more. With ``keep_layers_under_gb`` a shorter micro-batch also keeps more layers, up to that limit: unless every length keeps them all, the
     price is at least the limit, less what is set aside for the allocator's rounding.
     ``fixed_length=True`` says that every micro-batch has exactly ``tokens_per_microbatch`` tokens, as packed rows do, and prices that
     length alone: on Qwen3-30B-A3B (experts offloaded, rank 16, fp32 adapters, 8-bit AdamW) 11.2 GB at 2,048 tokens and 15.9 at 2,047.
@@ -1345,13 +1346,16 @@ def estimate_qlora_footprint(topology, setup: QLoRASetup, *, tokens_per_microbat
                                    f"group {copy / 1e9:.2f} GB" + (f" + the caller's logits {caller / 1e9:.2f} GB" if caller else "")))
     if not sizes and not fixed_length:
         own = sum(i.bytes for i in items if i.where == "device")
+        rules = _lengths_below_a_rule(topology, setup, T, V)
         lengths = [(estimate_qlora_footprint(
             topology, setup, tokens_per_microbatch=t, optimizer=optimizer, compute_capability=compute_capability, torch_version=torch_version,
             card_bytes=card_bytes, optimizer_copy_bytes=optimizer_copy_bytes, fixed_length=True).device_bytes, f"at {t:,}", how)
-            for t, how in _lengths_below_a_rule(topology, setup, T, V)]
-        if setup.keep_layers_under_gb is not None and n_keep < n_layers:
+            for t, how in rules]
+        # Between two rules a longer micro-batch keeps fewer layers, so the ends of those stretches say whether any length has to leave some out.
+        if setup.keep_layers_under_gb is not None and min(
+                n_keep, *(kept_layers(topology, setup, t, always, card=card)[0] for t, _ in rules), n_layers) < n_layers:
             lengths.append((int(setup.keep_layers_under_gb * 1e9 / (1 + ALLOCATOR_ROUNDING)), "at a length that fills the limit",
-                            "a micro-batch keeps more layers than the longest one"))
+                            "the kept layers take all that the limit leaves"))
         most, at, why = max(lengths, default=(0, "", ""))
         if most > own:
             items.append(FootprintItem("a shorter micro-batch, above the longest", "device", most - own, "heuristic",

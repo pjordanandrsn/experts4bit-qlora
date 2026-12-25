@@ -528,19 +528,22 @@ def test_the_refused_kernel_switches_hold_more_than_the_price(checkpoint, monkey
     assert (_held_by_a_layer(checkpoint, monkeypatch, batch, adapter_dtype=dtype)[0] > price) == bool(switch)
 
 
-@pytest.mark.parametrize("tokens", [322, 498, 1130, 1510, 2048])
-def test_the_estimate_covers_every_shorter_micro_batch(tokens, monkeypatch):
-    """A shorter micro-batch keeps more layers, so with this setting the price does not rise with the tokens between the size rules either."""
+@pytest.mark.parametrize("tokens, gb", [(322, 24.0), (498, 24.0), (1130, 24.0), (1510, 24.0), (2048, 24.0), (2048, 34.0), (2048, 48.0)])
+def test_the_estimate_covers_every_shorter_micro_batch(tokens, gb, monkeypatch):
+    """A shorter micro-batch keeps more layers, so with this setting the price does not rise with the tokens between the size rules either. Under
+    34 GB the longest keeps every layer, and one just below a rule does not."""
     monkeypatch.setattr(fast, "ABSMAX_DQ_DEFAULT", True)
-    topology, setup = describe_moe(QWEN), _setup(attention_adapter_dtype="fp32", keep_layers_under_gb=24.0, output_kept=False, r=16, alpha=16)
+    topology, setup = describe_moe(QWEN), _setup(attention_adapter_dtype="fp32", keep_layers_under_gb=gb, output_kept=False, r=16, alpha=16)
 
     def price(t, **kw):
         return estimate_qlora_footprint(topology, setup, tokens_per_microbatch=t, optimizer="adamw_8bit", compute_capability=(12, 0), torch_version="2.14.1", **kw)
     named, longest = price(tokens), price(tokens, fixed_length=True)
-    most = max(price(t, fixed_length=True).device_bytes for t in {*range(tokens, 99, -37), 460, 806, 914, 1766} if t <= tokens)
+    most = max(price(t, fixed_length=True).device_bytes for t in {*range(tokens, 99, -37), 460, 806, 914, 1766, 1926, 2047} if t <= tokens)
     assert most <= named.device_bytes <= most + recipe.kept_layer_bytes(topology, setup, 460, 460)
     assert recipe.held_bytes(named) == recipe.held_bytes(longest)
-    if tokens == 322:                                       # every layer is kept there, and a shorter one holds less
+    fills = any("fills the limit" in i.detail for i in named.items)
+    assert fills == ((tokens, gb) not in ((322, 24.0), (2048, 24.0), (2048, 48.0)))         # all kept; not even the plain step fits at 1,766; all kept
+    if tokens == 322:
         assert named.device_bytes == longest.device_bytes
 
 
