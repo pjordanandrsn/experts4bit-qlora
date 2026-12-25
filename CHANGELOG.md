@@ -78,7 +78,7 @@ whole card is estimated at 26.0 GB
 | asks for second gradients (`create_graph=True`) under `enable_fast_train`, `enable_hybrid_train`, `enable_dense_mlp_lora_fuse` or `E4B_DOWN_SKIP=1` | could get wrong ones, no error | raises an error that names the way that works. For a model under `enable_fast_train`: `disable_fast_train(model)`, eager attention and `use_reentrant=False`. The kernels refuse theirs only from grouped-nf4-gemm 0.54.0 on. First gradients are unchanged |
 | runs with Triton 3.8 or 3.9 | Triton's own launch | our prebound launch, which skips binding the arguments at each call after the first of its kind. In the tests the numerical outputs were exactly equal; no time was measured. `E4B_TRITON_PREBIND=0` goes back |
 | runs with a Triton that the prebound launch does not cover, such as 3.5 | Triton's own launch, no word | the same, with one `RuntimeWarning`; `E4B_TRITON_PREBIND=0` silences it |
-| trains with `enable_hybrid_train` | scaled each expert's LoRA output with its padding | scales only the routed rows: the same results bit for bit on the CPU, not measured on a card; there is no switch |
+| trains with `enable_hybrid_train` | scaled each expert's LoRA output with its padding | scales only the routed rows: exactly equal results in our CPU tests, not measured on a card; there is no switch |
 
 **With transformers 5.25 to 5.27.1.** With transformers 5.27 on an NVIDIA card, use torch 2.10 or newer: with an older
 torch, transformers' automatic choice of an MoE forward stops with an error. From 5.25.0 on, no decode graphs are captured for
