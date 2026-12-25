@@ -4,6 +4,7 @@ import copy
 import hashlib
 import importlib.util
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -446,7 +447,7 @@ def test_the_command_scores_either_box(tmp_path, passing, monkeypatch, capsys):
 def test_the_second_plan_names_its_pin_and_leaves_nothing_open():
     text = (KBL / "KBL-PREREG-AMENDMENT-2.md").read_text(encoding="utf-8")
     pin, first = red.RUNS[red.LAST][0], red.RUNS["kbl-5090-1"][0]
-    assert "OPEN" not in text and pin != first and f"experts4bit-qlora `{pin}`" in text
+    assert "OPEN" not in text and pin != first and re.search(rf"experts4bit-qlora `{pin}`, package tree `experts4bit_qlora/` `[0-9a-f]{{40}}`", text)
 
 
 def test_lane_kml_s_own_module_is_left_alone():

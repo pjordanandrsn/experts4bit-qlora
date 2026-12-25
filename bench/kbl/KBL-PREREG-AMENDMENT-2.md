@@ -3,8 +3,9 @@
 A dated amendment to [`KBL-PREREG.md`](KBL-PREREG.md) and [Amendment 1](KBL-PREREG-AMENDMENT-1.md), for a second box, `kbl-5090-2`. It is pushed after the first box's verdict and
 before any data of its own.
 
-- Pins: experts4bit-qlora `OPEN`, package tree `experts4bit_qlora/` `OPEN`. The rest is the plan's: grouped-nf4-gemm `8867ec56081cb75c317d383a7620bc63827c1a2f`, torch 2.14.1+cu130,
-  Triton 3.7.1, the training arm's file, the model, the text, the seed and the recipe.
+- Pins: experts4bit-qlora `9c4018925a8ff57c3f2ba69312bceda3c5a46e28`, package tree `experts4bit_qlora/` `7efde55eb4e661dd3ebab98aa5b73f48da5bab15`.
+  The rest is the plan's: grouped-nf4-gemm `8867ec56081cb75c317d383a7620bc63827c1a2f`, torch 2.14.1+cu130, Triton 3.7.1, the training arm's file, the model, the text, the seed and
+  the recipe.
 - Issue: [#2387](https://github.com/pjordanandrsn/experts4bit-qlora/issues/2387).
 
 ## A2.1 Why a second box
