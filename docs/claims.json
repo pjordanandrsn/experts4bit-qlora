@@ -12127,7 +12127,7 @@
         "receipts/experts4bit-qlora/2026-10-08/tc1-5090-137/tc1/"
       ],
       "notes": "Vast invoiced $2.12.",
-      "superseded_by": "e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.field-device-ratio.am81"
+      "superseded_by": "e4b.train.h2h.unsloth.qwen3.5090.2026-12-24.field-own-loops"
     },
     {
       "id": "e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.field-device-ratio.am81",
@@ -12140,7 +12140,7 @@
       "hardware": "RTX 5090 (sm_120), one rented Vast.ai verified/secure host (tc1-5090-137: instance redacted-7ca36758, AMD EPYC 7713); e4b @ 737f02f + grouped-nf4-gemm @ 8371c38, torch 2.12.1+cu130; Unsloth 2026.9.14",
       "conditions": "bench/tc1 token qwen3pos69 (TC1 amendment 69): TC1's tokens and field recipe, TC1_STEPS=60, TC1_LOAD_GATE=6.0 / TC1_LOAD_RETRIES=2, e4b fused_attn4_m_fd and Unsloth ckpt_unsloth_m_fv, matched set (fp32 adapters, matched init), two draws each, the profile instrument (3 warm + 3 profiled steps, before the timed window) on every arm; validity (pos69_why: every e4b default present and unset) and scoring by bench/tc1/tc1_reduce.py. Both libraries ran in bench/tc1's own training loop, not under the Trainer, so Unsloth was not at its full defaults: its SFTTrainer batches without padding, and 26 % of the positions here were padding, on both sides.",
       "measured_on": "2026-10-08",
-      "status": "measured",
+      "status": "superseded",
       "tier": "measured",
       "evidence": [
         "bench/h2h-2026-10-02/tc1/README.md",
@@ -12155,8 +12155,35 @@
         "receipts/experts4bit-qlora/2026-10-08/tc1-5090-137/tc1/"
       ],
       "notes": "Vast invoiced $2.12. TC1 amendment 81: the device figures here are kernels-only (the Optimizer.step# annotation span removed), re-derived from the committed cells with each run's own staged reducer (bench/tc1/am81-rederive/tc1-5090-137/); e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.field-device-ratio quotes the all-CUDA figures.",
+      "superseded_by": "e4b.train.h2h.unsloth.qwen3.5090.2026-12-24.field-own-loops"
+    },
+    {
+      "id": "e4b.train.h2h.unsloth.qwen3.5090.2026-12-24.field-own-loops",
+      "package": "experts4bit-qlora",
+      "area": "train",
+      "model": "Qwen/Qwen3-30B-A3B @ ad44e777bcd1",
+      "claim": "TC1 amendment 85 (#835), one rented RTX 5090 (tc1-5090-pos85, AMD EPYC 7702P), 2026-12-24, torch 2.14.1+cu130: at TC1's field recipe the main branch of Unsloth of 24 December 2026 (2026.12.16, 551bc0af) trains faster than e4b's (6923073f). e4b took 2.84x Unsloth's GPU time a step and 1.22x its wall time. GPU time a step: e4b 1253 ms, Unsloth 441 ms (steps 28 to 30, kernels only). Wall time a step: e4b 2.457 s, Unsloth 2.008 s (median of steps 11 to 60). Medians of two draws a side; the two draws of a side lie within 0.7 %.",
+      "value": 2.84,
+      "unit": "ratio, GPU kernel ms a step, e4b / Unsloth, TC1 field recipe, each side in its own training loop (medians of two draws); wall s a step ratio 1.22 on this host",
+      "hardware": "RTX 5090 (sm_120), one rented host (tc1-5090-pos85, AMD EPYC 7702P); torch 2.14.1+cu130; e4b @ 6923073f + grouped-nf4-gemm @ 51a3abe4; Unsloth @ 551bc0af (2026.12.16) + unsloth_zoo @ b049e54b (2026.12.13)",
+      "conditions": "bench/tc1 token qwen3pos85 (TC1 amendment 85): TC1's field recipe (alpaca, seq 2048, micro-batch 2 x accum 4, r 16), 60 steps, the same rows in the same order. Unsloth ran in its own SFTTrainer at its defaults, e4b in a plain loop around enable_fast_train. Adapters at each side's own default precision: e4b bf16 on the experts and fp32 on attention, Unsloth bf16. Wall time from draws without a profiler, GPU time from two separate profiled draws a side. Unsloth's step probably also held the router's load-balancing loss, which e4b's did not: read from the code, not recorded on the box, its cost not measured. Unsloth recorded no CUDA graphs in this short run. Not a before and an after with the older rows: torch, training loop, loss weighting, adapter precision and Unsloth's release differ. Validity and scoring by bench/tc1/pos85.py.",
+      "measured_on": "2026-12-24",
+      "status": "measured",
+      "tier": "measured",
+      "evidence": [
+        "bench/h2h-2026-10-02/tc1/RESULTS-tc1-pos85.md",
+        "bench/h2h-2026-10-02/tc1/receipts/tc1-5090-pos85/public/RESULTS-tc1.md",
+        "bench/h2h-2026-10-02/tc1/receipts/tc1-5090-pos85/README.md",
+        "bench/tc1/TC1-PREREG.md",
+        "bench/tc1/pos85.py"
+      ],
+      "evidence_private": [
+        "receipts/experts4bit-qlora/2026-12-24/tc1-5090-pos85/tc1/"
+      ],
+      "notes": "Peak memory allocated is reported and not ranked: e4b 23.002 GB, Unsloth 25.474 GB, because Unsloth spends free memory on speed. With no layer kept (UNSLOTH_GC_KEEP_LAYERS=0) one Unsloth draw took 3.350 s a step at 21.656 GB.",
       "supersedes": [
-        "e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.field-device-ratio"
+        "e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.field-device-ratio",
+        "e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.field-device-ratio.am81"
       ]
     },
     {

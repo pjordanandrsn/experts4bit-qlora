@@ -17,7 +17,7 @@ import pytest
 REPO = Path(__file__).resolve().parents[1]
 TC1, KIT = REPO / "bench" / "h2h-2026-10-02" / "tc1", REPO / "bench" / "tc1"
 PAGE, NEWS = TC1 / "RESULTS-tc1-pos85.md", REPO / "changelog.d" / "tc1-amendment-85-read.md"
-RUN = "UNFILLED"                                            # tc1-5090-pos85, or one of its three ids for a box that did not start
+RUN = "tc1-5090-pos85"
 LAUNCH = "cd619a8426a15e264a2a921666ddc556e409bdf8"         # the head of registration/tc1-am85, which the box launched from
 RECEIPT = TC1 / "receipts" / RUN
 STAGED = {"bench/tc1": ("tc1_run.sh", "tc1_arm.py", "tc1_trainer_arm.py", "tc1_reduce.py", "pos85.py", "source_proof.py", "release_proof.py"), "bench/common": ("card_clock.py", "card_clock_timed.py")}
@@ -78,6 +78,34 @@ def test_a_ratio_is_on_the_page_only_where_the_rule_gives_one(read):
         text = f.read_text()
         assert set(re.findall(r"\b\d+\.\d+x\b", text)) <= set(ratios), f.name
         assert not re.search(r"USD|\$\d|\bhour", text), f.name
+
+
+@unread
+def test_the_page_says_that_unsloths_step_probably_held_the_routers_loss():
+    """TRL adds the router's loss by default, no arm asked for anything else, and Unsloth's trainer logs no sign of it. So the page infers the term from the
+    code and from the loss gap, says that it was not recorded, and gives it no cost."""
+    arms = {f.stem: json.loads(f.read_text()) for f in sorted((RECEIPT / "public").glob("qwen3pos85_*.json"))}
+    own = {n: r for n, r in arms.items() if "_unsloth_" in n and not n.endswith("_oldloop")}
+    assert len(own) == 6 and all("router_aux_loss_coef" not in r["loop"]["asked"] for r in own.values())
+    logs = [t for n in own if "'loss'" in (t := (RECEIPT / "tc1" / "logs" / f"run_{n}.log").read_text(errors="replace"))]
+    assert not any("aux_loss" in t for t in logs)
+
+    def mean(r):
+        return sum(r["losses"][10:60]) / 50
+    e4b = [mean(r) for n, r in arms.items() if "_e4b_" in n]
+    lo, hi = min(map(mean, own.values())) - max(e4b), max(map(mean, own.values())) - min(e4b)
+    page = _flat(PAGE.read_text())
+    for said in ("**Unsloth's step probably held work that e4b's did not.** As we read the code,", "The box did not record the term.", f"was {lo:.3f} to {hi:.3f} above e4b's in all six arms",
+                 "it says nothing about speed", "Its cost was not measured."):
+        assert said in page, said
+
+
+@unread
+def test_the_page_gives_both_peaks_with_their_reason_and_ranks_neither():
+    peak = {side: {round(json.loads(f.read_text())["peak_vram_gb"], 1) for f in (RECEIPT / "public").glob(f"qwen3pos85_{side}_*.json") if not f.stem.endswith(("_oldloop", "_keep0"))} for side in ("e4b", "unsloth")}
+    (e,), (u,) = peak["e4b"], peak["unsloth"]
+    page = _flat(PAGE.read_text())
+    assert f"**Peak memory is reported and not ranked:** e4b {e} GB allocated, Unsloth {u} GB. Unsloth measures the card's free memory and spends it on speed" in page
 
 
 @unread
