@@ -211,8 +211,8 @@ def _box_python(argv):
             from experts4bit_qlora.engines import rope_train
             from transformers.models.qwen3_moe import modeling_qwen3_moe as qwen
             rope_train.triton, plain = rope_train.triton or object(), qwen.apply_rotary_pos_emb       # there is no Triton here
-            if _says("kernels"):                           # what transformers does where that package is installed
-                qwen.apply_rotary_pos_emb = lambda *args, **kwargs: plain(*args, **kwargs)
+            if _says("kernels"):                           # a wrapper with another result: the package refused any wrapper then, and judges by the result since #2382
+                qwen.apply_rotary_pos_emb = lambda *args, **kwargs: tuple(-x for x in plain(*args, **kwargs))
         if argv[1] == "fetch":
             import huggingface_hub
             (_box() / "index.json").write_text(json.dumps({"metadata": {"total_size": 1}}))
