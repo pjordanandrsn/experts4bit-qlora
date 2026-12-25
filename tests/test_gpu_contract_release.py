@@ -291,6 +291,7 @@ def test_the_suites_run_with_eight_threads_whatever_the_host_shows(tmp_path):
     assert rc == 0 and "threads 8, CPUs shown" in out, log
 
 
+@run_for_real
 def test_what_a_test_records_reaches_the_summary(tmp_path):
     rc, out, got, log = _run(tmp_path, {"tests/test_a.py": ASKS + "def test_x(record_property): record_property('peak', '9.1 GiB')\n"}, base={})
     assert rc == 0 and got["GC_SUITE"][1]["notes"] == {"tests.test_a::test_x": {"peak": "9.1 GiB"}}, log
