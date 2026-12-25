@@ -263,6 +263,20 @@ def test_continuous_batching(kernels, attended, way, impl):
     assert (kernels["layer"] > 0, kernels["attention"] > 0) == (folded, folded)
 
 
+def test_continuous_batching_in_float32(attended):
+    """Prompts as they come, for the clear ones above would hide a small error; float32 leaves rounding no say in a token."""
+    pytest.importorskip("transformers.generation.continuous_batching")
+    m = _model("qwen3_moe", torch.float32)
+    prompts = torch.randint(1, 60, (24, 5), generator=torch.Generator().manual_seed(2)).tolist()
+    try:
+        want = _batched(m, prompts, "sdpa")
+    except TypeError as e:
+        pytest.skip(f"this transformers' generate_batch takes other arguments: {e}")
+    _fuse_qkv(m)
+    assert _batched(m, prompts, "sdpa") == want and all(len(tokens) == NEW for tokens in want)
+    assert len(attended) == 1 and attended <= {"paged|sdpa", "sdpa"}
+
+
 @pytest.mark.parametrize("way", ATTENTIONS)
 def test_a_cache_no_version_knows_raises(kernels, way):
     family, before, fuse = ATTENTIONS[way]
