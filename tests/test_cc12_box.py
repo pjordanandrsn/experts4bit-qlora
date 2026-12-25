@@ -36,7 +36,7 @@ WORDS = "alpha beta gamma delta red green blue cat dog fish one two three sun mo
 STAGED = ("cc12_run.sh", "cc12_box.py", "cc12_reduce.py", "cc12_recipes.py")
 BORROWED = ("p146/p146_box.py", "sapi/sapi_data.py", "common/card_clock.py", "common/card_clock_timed.py")
 GB = 10**9
-ROWS = 240                                                            # the longer arms' rows: enough that Amendment 1's rule adds a step
+ROWS = 600                                                            # the longer arms' rows: Amendment 1's rule adds a step, as in the real run
 PATHS = os.pathsep.join(filter(None, (str(REPO), os.environ.get("PYTHONPATH"))))
 
 
@@ -194,11 +194,14 @@ def _fault(mp, torch, name, fault):
         import cc12_recipes as rule
 
         from experts4bit_qlora.engines import chunked_lm_loss, layer_major
-        real = layer_major.layer_major_step
+        real = layer_major._forward
         mp.setattr(chunked_lm_loss, "auto_chunks_update", lambda *a, **k: False)
-        mp.setattr(layer_major, "layer_major_step", lambda model, mbs, *a, **k: raises() if fault == "old_rule" and not any(rule.kept_whole(
-            [b["input_ids"].shape for b in mbs], rule.CHUNK_FROM, rule.LIMIT)) and any(rule.kept_whole(
-                [b["input_ids"].shape for b in mbs], rule.CHUNK_FROM)) else real(model, mbs, *a, **k))
+
+        def over(mbs):
+            shapes = [b["input_ids"].shape for b in mbs]
+            return any(rule.kept_whole(shapes, rule.CHUNK_FROM)) and not any(rule.kept_whole(shapes, rule.CHUNK_FROM, rule.LIMIT))
+        mp.setattr(layer_major, "_forward", lambda model, inner, cfg, mbs, *a: raises() if fault == "old_rule" and over(mbs) else real(
+            model, inner, cfg, mbs, *a))                              # inside the step, once the package has chosen
     else:
         assert not fault, fault
 
@@ -460,6 +463,7 @@ def test_amendment_1_reads_a_step_that_dies_after_its_losses(rehearsals):
     a, _ = _updated(rehearsals, "optimizer_3")
     got = a["the_step_that_ran_out"]
     assert (a["verdict"], a["how"], got["reading"]) == ("DOES_NOT_FIT", "ran out of memory and died", "RAN_OUT"), a
+    assert got["step"] not in (2, 3)                                  # nor could a count of steps pass for its number
     assert got["to_be_all_in_chunks"] is True and a["ran_out"]["of"] == got["step"] and a["ran_out"]["micro_batches"] == got["micro_batches"]
 
 
