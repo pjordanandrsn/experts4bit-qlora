@@ -105,6 +105,15 @@ def test_the_plan_is_the_registered_one():
     assert PLANS["kbs"] == "f498ed3ce74b70c2d77ab6b453225577eef2b698ac2b3751d123d25162b4c2f4"
 
 
+def test_the_amendment_leaves_the_plan_and_the_door_as_they_are():
+    """It adds machines. The bytes it says stay are these, and its limits are those that the door and the scorer hold."""
+    text = (KBS / "KBS-PREREG-AMENDMENT-1.md").read_text(encoding="utf-8")
+    low, high = kit2.red.DRIVERS
+    assert f"`{PLANS['kbs']}`" in text and f"driver {low} to {high - 1}, power limit of at least 520 W" in text
+    assert "--stock-watts 520" in (ROOT / "bench/kbr/kbr_run.sh").read_text(encoding="utf-8")
+    assert not {p.name for p in KBS.glob("*AMENDMENT*")} & {Path(f).name for f in _staged("bench/kbs/kbs_kit.py", "stage", ".")}
+
+
 def test_the_package_trees_of_the_plan_are_the_pins_own():
     plan = pins.PLAN.read_text(encoding="utf-8")
     old, new = re.search(r"^\| its package tree \| `([0-9a-f]{40})` \| `([0-9a-f]{40})` \|$", plan, re.M).groups()
