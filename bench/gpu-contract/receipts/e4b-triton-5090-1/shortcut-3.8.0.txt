@@ -1,0 +1,8 @@
+...........................................                              [100%]
+============================= slowest 5 durations ==============================
+7.23s call     tests/test_triton_prebind.py::test_flag_binds_the_launchers_at_import
+2.44s call     tests/test_triton_prebind.py::test_rmsnorm_prebound_is_bit_identical[variant0-dtype0]
+2.24s call     tests/test_triton_prebind.py::test_rmsnorm_prebound_is_bit_identical[variant3-dtype0]
+2.22s call     tests/test_triton_prebind.py::test_rmsnorm_prebound_is_bit_identical[variant2-dtype1]
+2.22s call     tests/test_triton_prebind.py::test_rmsnorm_prebound_is_bit_identical[variant3-dtype1]
+43 passed in 31.08s
