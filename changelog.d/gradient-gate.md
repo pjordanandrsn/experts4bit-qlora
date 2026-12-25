@@ -1,0 +1,3 @@
+### A training speed claim needs a gradient check
+
+`bench/common/grad_gate.py` compares one step of a timed training arm with a reference arm: every installed adapter's gradient must be there and be the same bytes, or lie within a tolerance registered before the run. A reducer that passes its speeds through `speed_reading` reads VOID without a record that passes. `scripts/check_gradient_records.py` refuses a training claim row, measured from 2026-12-25 on, that has neither a passing record nor an entry in `docs/claims-without-gradient-record.json`. No earlier claim or package behaviour changes.

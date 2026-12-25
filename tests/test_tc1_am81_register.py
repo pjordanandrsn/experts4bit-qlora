@@ -41,6 +41,9 @@ SUCCESSORS = {                                                 # predecessor (wi
     "p129.fused-qkv.second-host.5090.2026-10-10": ["tc1-5090-150", "tc1-5090-147"],
     "h2h.unsloth.qwen3.h100.2026-10-04.route-v2": ["tc1c-h100-9"],
 }
+LATER = {                                                      # a pair that a later run replaced: not amendment 81's change, and the only one so far
+    "h2h.unsloth.qwen3.5090.2026-10-08.field-device-ratio": T + "h2h.unsloth.qwen3.5090.2026-12-24.field-own-loops",       # amendment 85
+}
 NOTES_ONLY = {"h2h.unsloth.qwen3.5090.2026-10-02": "tc1-5090-16", "h2h.unsloth.qwen3.h100.2026-10-04": "tc1c-h100-3",
               "h2h.unsloth.qwen3.h100.2026-10-04.moe-keep": "tc1c-h100-4"}
 
@@ -91,7 +94,7 @@ def test_each_predecessor_changes_only_status_and_superseded_by(registers):
     base, head = registers
     for short in SUCCESSORS:
         old, now = base[T + short], head[T + short]
-        assert now["status"] == "superseded" and now["superseded_by"] == T + short + ".am81", short
+        assert now["status"] == "superseded" and now["superseded_by"] == LATER.get(short, T + short + ".am81"), short
         assert {k: v for k, v in now.items() if k not in ("status", "superseded_by")} == \
                {k: v for k, v in old.items() if k != "status"}, short
         assert old["status"] == "measured", short
@@ -101,7 +104,11 @@ def test_each_successor_is_well_formed(registers):
     base, head = registers
     for short, runs in SUCCESSORS.items():
         old, new = base[T + short], head[T + short + ".am81"]
-        assert new["status"] == "measured" and new["supersedes"] == [T + short] and "superseded_by" not in new, short
+        if short in LATER:                                                     # both rows then point at the current one, which lists them (docs/claims-schema.md)
+            assert new["status"] == "superseded" and new["superseded_by"] == LATER[short] and "supersedes" not in new, short
+            assert {T + short, T + short + ".am81"} <= set(head[LATER[short]]["supersedes"]) and head[LATER[short]]["status"] == "measured", short
+        else:
+            assert new["status"] == "measured" and new["supersedes"] == [T + short] and "superseded_by" not in new, short
         assert new["measured_on"] == old["measured_on"] and new["evidence"][0] == old["evidence"][0], short
         for r in runs:
             assert AM + r + "/rederive.json" in new["evidence"] and (REPO / AM / r / "rederive.json").is_file(), (short, r)

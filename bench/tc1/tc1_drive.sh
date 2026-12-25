@@ -44,6 +44,8 @@ case " ${TC1_FAMILIES:-} " in *" qwen3hp3 "*|*" qwen3hp3shake "*|*" qwen3hp3r "*
 case " ${TC1_FAMILIES:-} " in *" qwen3pos79 "*) STAGE="$STAGE $HERE/release_proof.py";; esac
 # TC1 amendment 80: the release proof, the version-aware engagement check and the shared card-clock screen
 case " ${TC1_FAMILIES:-} " in *" qwen3pos80 "*) STAGE="$STAGE $HERE/release_proof.py $HERE/f15v2.py $REPO/bench/common/card_clock.py";; esac
+# TC1 amendment 85: its pins, gate and rule in one file, the release proof, and the timed-step card clock with the helper it reads
+case " ${TC1_FAMILIES:-} " in *" qwen3pos85 "*) STAGE="$STAGE $HERE/pos85.py $HERE/tc1_trainer_arm.py $HERE/source_proof.py $HERE/release_proof.py $REPO/bench/common/card_clock.py $REPO/bench/common/card_clock_timed.py";; esac
 STAGE="$STAGE ${TC1_EXTRA_STAGE:-}"; RUNNER=${TC1_RUNNER:-tc1_run.sh}
 case " $STAGE " in *"/$RUNNER "*) ;; *) say "refusing: TC1_RUNNER=$RUNNER is not a staged file"; exit 78;; esac
 for f in $STAGE; do [ -s "$f" ] || { say "refusing: staged piece missing: $f"; exit 78; }; done
@@ -98,6 +100,12 @@ case " ${TC1_FAMILIES:-} " in *" qwen3pos80 "*)
   [ "${TC1_UNSLOTH_ZOO_VERSION:-}" = "$(p80 POS80_UNSLOTH_ZOO)" ] || P80_WHY="${P80_WHY:+$P80_WHY; }TC1_UNSLOTH_ZOO_VERSION ${TC1_UNSLOTH_ZOO_VERSION:-unset} is not $(p80 POS80_UNSLOTH_ZOO)"
   [ -z "${TC1_E4B_ENV:-}" ] && [ -z "${TC1_ARM_EXTRA_ENV:-}" ] || P80_WHY="${P80_WHY:+$P80_WHY; }TC1_E4B_ENV / TC1_ARM_EXTRA_ENV must be empty"
   [ -z "$P80_WHY" ] || { say "refusing (amendment 80 pins): $P80_WHY"; exit 78; };;
+esac
+# TC1 amendment 85: the box's own question (pos85.py check-pins), asked here before any box is rented
+case " ${TC1_FAMILIES:-} " in *" qwen3pos85 "*)
+  P85_WHY=$(python3 "$HERE/pos85.py" check-pins --families "$TC1_FAMILIES" --e4b-sha "$E4B_SHA" --gnf4-sha "$GNF4_SHA" --unsloth "${TC1_UNSLOTH_VERSION:-}" \
+    --zoo "${TC1_UNSLOTH_ZOO_VERSION:-}" --e4b-env "${TC1_E4B_ENV:-}" --extra-env "${TC1_ARM_EXTRA_ENV:-}" 2>&1) \
+    || { say "refusing (amendment 85 pins): $P85_WHY"; exit 78; };;
 esac
 HOST=$E4B_RENT_SSH_HOST; PORT=$E4B_RENT_SSH_PORT; RUN_DIR=$E4B_RENT_RUN_DIR; RUN_ID=$E4B_RENT_RUN_ID; DEADLINE=$E4B_RENT_DEADLINE_EPOCH
 SSH="ssh -o BatchMode=yes $E4B_RENT_SSH_OPTS -o ConnectTimeout=30 -o ServerAliveInterval=30 -p $PORT root@$HOST"
