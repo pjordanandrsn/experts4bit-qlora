@@ -1,6 +1,6 @@
 # Amendment 2 to the whole runs' plan: e4b's command names its torch
 
-**Written on 2026-12-25, before anything was measured.** It corrects one sentence of [the plan](WHOLERUNS-PREREG.md) and adds one rule for a box that ends before its start. Nothing else changes, and the limits of [Amendment 1](WHOLERUNS-AMENDMENT-1.md) stay.
+**Written on 2026-12-25, before anything was measured.** It corrects one sentence of [the plan](WHOLERUNS-PREREG.md) and adds one rule for a box that ends before its start. One limit of [Amendment 1](WHOLERUNS-AMENDMENT-1.md) rises: e4b's box with its refusals may cost $6.75 instead of $6.25. The $17.00 for all three stay, and nothing else changes.
 
 **What happened.** e4b's development box installed all three libraries, and then ended at the plan's own rule that all three run on the same build of torch. e4b's command had brought torch 2.16.0 (CUDA 13.2), the other two 2.14.1 (CUDA 13.0). The plan says that `cu130` is "what the other two install". For e4b that was wrong: its page names no torch, so pip takes the newest. Unsloth's release allows only versions below 2.15. The fault is our kit's. No model was loaded, so the box did not count as a start, and there is no result.
 
