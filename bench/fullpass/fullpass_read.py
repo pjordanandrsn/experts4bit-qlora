@@ -285,7 +285,7 @@ def loader_test(d, doc, side, sha):
 def scored_why(d, doc, items):
     """Every stored answer once more through the scorer at its frozen digest, over the frozen items. The reason for a wrong score is not compared:
     it may quote Python's own error, which can hold a memory address."""
-    if F.S.sha(F.D.__file__) != doc["scorer"]["sha256"]:
+    if F.scorer_sha() != doc["scorer"]["sha256"]:
         return ["this is not the frozen scorer"]
     if any(F.D.digest([items.get(i) for i in doc[part]["ids"]]) != doc[part]["items_sha256"] for part in ("held", "calibration")):
         return ["the items are not the frozen ones, so no answer can be scored again"]

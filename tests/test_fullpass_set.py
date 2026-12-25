@@ -1,6 +1,7 @@
 """The shared set of the full-pass comparisons: which items are new, the rows both sides train on, and the comparison by id.
 A small made-up data file in ToolACE's layout stands in for the real one."""
 
+import ast
 import copy
 import hashlib
 import json
@@ -8,6 +9,7 @@ import math
 import re
 import sys
 import zlib
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -200,7 +202,7 @@ def test_the_file_holds_ids_and_digests_and_builds_the_same_rows(world):
     assert set(made["items"]) == set(doc["held"]["ids"]) | set(doc["calibration"]["ids"])
     text = json.dumps(doc)
     assert not any(it["question"] in text or it["reference"] in text for it in world.items.values())             # no text of the data set
-    assert doc["train"]["trained"] == sum(u["trained"] for u in made["updates"]) and doc["scorer"]["sha256"] == S.sha(D.__file__)
+    assert doc["train"]["trained"] == sum(u["trained"] for u in made["updates"]) and doc["scorer"]["sha256"] == F.scorer_sha() == F.SCORER[0]
 
 
 @pytest.mark.parametrize("path, value", [
@@ -276,12 +278,40 @@ def test_the_frozen_file_says_what_the_code_does(tmp_path):
     assert len(F.CLOSE) == len(set(F.CLOSE)) == 5 and set(F.CLOSE) <= set(held)
 
 
+def test_only_the_part_that_runs_sql_may_change_after_the_freeze(tmp_path):
+    text, changed = Path(D.__file__).read_text(encoding="utf-8"), tmp_path / "sapi_data.py"
+
+    def frozen_after(old, new):
+        assert text.count(old) == 1, old
+        changed.write_text(text.replace(old, new), encoding="utf-8")
+        return F.scorer_sha(changed) == F.SCORER[0]
+    assert frozen_after("def run_sql(context, query, wall=2.0):", "def run_sql(context, query, wall=3.0):")
+    for old, new in (('return 0, f"parse: {e}"', 'return 1, f"parse: {e}"'), ('API_STARTS = r"\s*\["', 'API_STARTS = r"\["'),
+                     ('"null": None', '"null": 0'), ("\nSCORE = {", "\nscore_api = score_sql\nSCORE = {"), ("import json\n", "import json\nimport this\n"),
+                     ("\ndef run_sql(", "\n@staticmethod\ndef run_sql(")):
+        assert not frozen_after(old, new), old
+
+
+def test_a_tool_call_never_reaches_the_part_that_may_change():
+    top = {}
+    for node in ast.parse(Path(D.__file__).read_text(encoding="utf-8")).body:
+        for n in getattr(node, "names", None) or getattr(node, "targets", None) or [node]:
+            top[getattr(n, "name", getattr(n, "id", None))] = node
+    assert F.SQL_ONLY <= set(top)
+    seen, todo = set(), ["score_api", "prompt", "api_item", "digest"]
+    while todo:
+        if (name := todo.pop()) in top and name not in seen:
+            seen.add(name)
+            todo += [n.id for n in ast.walk(top[name]) if isinstance(n, ast.Name)]
+    assert {"parse_calls", "_value", "_split", "_body", "API_STARTS", "json"} <= seen and not seen & F.SQL_ONLY, seen & F.SQL_ONLY
+
+
 def test_the_frozen_set_is_the_one_both_comparisons_name():
     """Without the data file: its hash, SAPI's training rows in their order, and no id in two places."""
     assert S.sha(F.SET) == "e76510db2a8a12fbd9df23f8944bbfe94f5ad558ba1d4ead83dfa9e8c243f5f6"
     doc, sapi = json.loads(F.SET.read_text()), json.loads(S.IDS.read_text())
     api = sapi["items"]["api"]
-    assert doc["source"] == sapi["sources"]["api"] and doc["scorer"]["sha256"] == S.sha(D.__file__) and doc["template"]["form"] == "raw"
+    assert doc["source"] == sapi["sources"]["api"] and doc["scorer"]["sha256"] == F.scorer_sha() == F.SCORER[0] and doc["template"]["form"] == "raw"
     assert (doc["untrained_also"]["form"], doc["untrained_also"]["before"], doc["untrained_also"]["after"]) == ("chat", *F.FORMS["chat"])
     assert doc["train"]["ids"] == api["train"]["ids"] and doc["calibration"]["ids"] == api["val"]["ids"] and doc["updates"]["steps"] == 375
     held = doc["held"]["ids"]

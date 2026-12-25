@@ -10,6 +10,7 @@ which holds ids and digests only. ``build`` makes the rows again on a box and re
 order, and the scorer is SAPI's. Nothing here needs torch."""
 
 import argparse
+import ast
 import hashlib
 import json
 import math
@@ -35,6 +36,10 @@ BAR, GAIN = 2, 5                # points: the most that two sides may be apart, 
 #: test items that a review after the freeze found close to a used question: the first asks what a training row asks, in other
 #: words. The set's rule allows them, so they stay, and the difference is reported once more without them
 CLOSE = ("api-9960", "api-10412", "api-5209", "api-2337", "api-2886")
+#: what only runs an SQL query in SAPI's scorer file. A tool call never reaches it, so it may change after the freeze
+SQL_ONLY = {"math", "_Median", "_has_median", "HAS_MEDIAN", "run_sql"}
+#: the scorer file's sha256 at the freeze, and that of the rest of the file (``scorer_rest``)
+SCORER = ("09f99cdccd48c38a091961b28dc2b8c41b24208ababd3c5486517e70033686fd", "098213209302279a4fba30f7dba8d098a4cdb8efa562ae784e9ef60cdd22abb7")
 
 
 class Refused(ValueError):
@@ -52,6 +57,22 @@ def digest(rows):
         h.update(json.dumps(r, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode())
         h.update(b"\n")
     return h.hexdigest()
+
+
+def scorer_rest(text):
+    """The sha256 of the scorer file's lines without SQL_ONLY and without empty lines."""
+    lines = text.splitlines()
+    for node in ast.parse(text).body:
+        named = getattr(node, "names", None) or getattr(node, "targets", None) or [node]
+        if {getattr(n, "name", getattr(n, "id", None)) for n in named} <= SQL_ONLY:
+            lines[node.lineno - 1:node.end_lineno] = [""] * (node.end_lineno - node.lineno + 1)
+    return hashlib.sha256("\n".join(x for x in lines if x.strip()).encode()).hexdigest()
+
+
+def scorer_sha(path=None):
+    """The hash the set names, as long as everything that can score a tool call is the frozen file's. Otherwise the file's own hash."""
+    path = Path(path or D.__file__)
+    return SCORER[0] if scorer_rest(path.read_text(encoding="utf-8")) == SCORER[1] else S.sha(path)
 
 
 # ---- rows -----------------------------------------------------------------------------------------------------------
@@ -184,7 +205,7 @@ def rules(form, tokenizer):
             "template": {"form": form, "before": FORMS[form][0], "prompt": D.API_HEAD, "after": FORMS[form][1], "end": END},
             "decoding": {"sampling": "greedy", "max_new_tokens": CAP, "batch": BATCH, "order": "longest prompt first, equal lengths in frozen order",
                          "padding": "left", "stop": "the end token, or when sapi_data.finished says that the scored answer can't change"},
-            "scorer": {"file": "bench/sapi/sapi_data.py", "function": "score_api", "sha256": S.sha(D.__file__)}}
+            "scorer": {"file": "bench/sapi/sapi_data.py", "function": "score_api", "sha256": scorer_sha()}}
 
 
 def freeze(folder, tokenizer, form, lists, *, tk, frozen=None, aim=AIM, least=LEAST):

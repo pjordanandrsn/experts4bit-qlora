@@ -150,7 +150,7 @@ The rule is code: `reading()` in `fullpass_set.py`, joined by item id. It is pri
 | the saved file, the common form and what the program loaded hold the same adapter values | no quality reading |
 | both sides pass the test in their own loader | quality UNRESOLVED, times stand |
 | each pass has each of its ids exactly once, in the registered form, batches and length limit, and names the adapter file it loaded by its digest, or none | no quality reading |
-| the scorer is the frozen file, and gives every stored answer the score that stands beside it | no quality reading |
+| the scorer is the frozen file, apart from the part that only runs SQL queries, and gives every stored answer the score that stands beside it | no quality reading |
 
 - **Nobody has yet compared the whole base of these commits.** At older versions their decoded fingerprints matched on cuts of 2, 4 and 8 layers of this model, within one torch build (`bench/hbd/RESULTS-hbd.md`). A fingerprint there is two sums per weight, not a digest of its bytes. Amendment 80 found the same bytes in the three weights of layer 0 that it compared on the full model.
 - **Unsloth's own state is reported and not judged:** layers kept, its cache's counts, micro-batches repeated, whether its graphs switched on. In 60 steps they can't, in 375 they may. Amendment 85's launch formulas don't hold here, because 477 of the 1,500 micro-batches are longer than 1,024 positions, and none are registered in their place.

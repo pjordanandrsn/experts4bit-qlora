@@ -74,7 +74,7 @@ class Box:
     def __init__(self, tmp_path, made, monkeypatch):  # noqa: F811
         self.top, self.d, self.made = tmp_path, tmp_path / R.RUNS, made
         self.d.mkdir()
-        made.doc.update(updates={"steps": 375}, train={"trained": 159760}, scorer={"sha256": R.F.S.sha(R.F.D.__file__)})
+        made.doc.update(updates={"steps": 375}, train={"trained": 159760}, scorer={"sha256": R.F.scorer_sha()})
         for part in ("held", "calibration"):
             made.doc[part]["items_sha256"] = R.F.D.digest([made.rows["items"][i] for i in made.doc[part]["ids"]])
         monkeypatch.setattr(R, "box_why", lambda d: ({"cpu": "a CPU"}, []))
