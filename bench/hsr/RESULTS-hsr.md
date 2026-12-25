@@ -31,16 +31,32 @@ Whole model / cut. Right answers are of 2,304.
 | 14 | 1,632 / 1,694 | 0.1610 / 0.1488 | 1,195 / 1,399 | 27.28 / 17.25 | 100 / 200 |
 | 15 | 1,677 / 1,657 | 0.1469 / 0.1528 | 1,203 / 1,413 | 27.24 / 17.27 | 200 / 200 |
 
-- **The 0.6 points are mostly one seed.** Seed 14 gives 62 of the 71 answers the cut is ahead by, and without it the cut is 0.1 points above.
 - **Spread between seeds:** 1.3 points for the whole model and 1.1 for the cut, 0.0064 and 0.0026 nats. The plan had assumed 0 to 2 points
   and 0.003 to 0.012 nats.
 - **One answer changed when all were scored again.** The machine's SQLite 3.50.3 refused a query of the whole model (seed 14) that 3.54.1,
   the version the plan names, runs and finds right. The machine's own count is therefore 1,631 for that run. The verdict is the same.
 
+## Published beside the score, without a vote
+
+**Loss.** On the test answers the cut's loss is 0.0010 nats lower than the whole model's (one-sided 95 % bounds: 0.0068 lower and 0.0047
+higher). It is not shown to be higher, and the upper bound is within the 0.015 nats the plan named. The plan says why this does not decide:
+
+> In RCT's SQL run the cut's training loss was already 0.0166 nats higher over the last 60 steps, and nobody has tied such a margin to right
+> answers. A gap that close to 0.015 cannot be placed on either side of it by this test. What the test can show is whether the cut's loss is
+> higher at all.
+
+**Load.** The five loads of each model:
+
+| | whole | cut |
+|---|---|---|
+| seconds, the first load and the longest of the other four | 52 and 29 | 28 and 21 |
+| peak while loading, allocated / reserved | 23.25 / 23.50 GB | 14.05 / 14.17 GB |
+
 ## After the fact
 
 Nothing here was registered, and none of it changes the verdict.
 
+- **The 0.6 points are mostly one seed.** Seed 14 gives 62 of the 71 answers the cut is ahead by, and without it the cut is 0.1 points above.
 - **The gradients did jump, but came back.** A breakdown was five steps in a row above ten times the recent median. There were
   10 such steps in the cut's five runs, the largest norm 1,744, and 6 in the whole model's, the largest 245. No run had more than two in a row.
 - **The cut started lower and gained more.** Untrained, on the first 800 items, it was 562 of 800 right for the whole model and 533 for the cut.
@@ -48,8 +64,19 @@ Nothing here was registered, and none of it changes the verdict.
 
 ## Against the earlier run
 
-RCT trained the same cut once and stopped (STOP_SQL): 25 of 800 fewer right, and gradients that broke down for a while. That verdict
-stands. Neither the gap nor the breakdown came back in these five runs. Why it happened then is still not known.
+RCT trained the same cut once and stopped (STOP_SQL). That verdict stands. Its score, 25 of 800 fewer right, met its bar. What missed was the
+fall of the held-out loss: 80 % of the whole model's, where 90 % was required.
+
+**These five runs would miss that bar too.** It was not a bar of this test, and this was read after the fact:
+
+| seed | 11 | 12 | 13 | 14 | 15 |
+|---|---|---|---|---|---|
+| fall of the held-out loss, cut over whole | 81 % | 80 % | 82 % | 81 % | 81 % |
+| lowest held-out loss, cut less whole, nats | +0.0021 | +0.0087 | -0.0018 | +0.0050 | +0.0021 |
+
+The cut has less to lose. Its held-out loss starts at 0.506 against 0.587, and ends about where the whole model's does.
+
+The breakdown of the gradients that RCT saw did not come back. Why it happened then is not known.
 
 ## Which package this is about
 

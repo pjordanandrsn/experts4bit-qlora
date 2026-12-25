@@ -50,13 +50,16 @@ broke down for either. So the cut is not shown to be better, and it is shown to 
 
 - **One task, one recipe, one cut.** Training was not measured on another task, or on a 24 GB card.
 - **Measured before release 0.61.0**, whose loader and training path have changed since. The test was not repeated.
-- **An earlier single run missed its bar:** 563 against 588 of 800 right, with gradients that broke down for a while
-  ([result](../bench/rct/RESULTS-rct.md)). Neither came back in the five runs. The cause is not known.
+- **An earlier single run missed its bar** ([result](../bench/rct/RESULTS-rct.md)). The score met it, 563 against 588 of 800 right.
+  The held-out loss fell 80 % as far as the whole model's, where 90 % was required. In the five runs it fell 80 to 82 % as far, so they
+  would miss that bar too, though it was not a bar of this test: the cut starts at a lower loss, 0.506 against 0.587, and ends about where
+  the whole model does. The earlier run's gradients also broke down for a while. That did not come back, and its cause is not known.
 
 ## An adapter belongs to its base
 
 An adapter trained on 128 experts is refused on the 256-expert model, and the reverse, by inference and by the server. An
 adapter file with attention LoRA alone records the number, because its shapes do not show it. Files without that record, as
-older releases wrote them, load as they did, with a log line that says the base's size cannot be checked.
+older releases wrote them, load as they did, with a log line that says the base's size cannot be checked. A log line also says
+when a model's own layers differ in their number of experts: then no adapter is checked.
 
 A folder whose config and weights disagree on the number of experts is refused at load.

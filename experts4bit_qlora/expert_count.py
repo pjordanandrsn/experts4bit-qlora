@@ -22,12 +22,11 @@ class ExpertCountError(MoEConventionError):
     """The stored experts per layer are not the model's."""
 
 
-def refuse_other_count(stored, model, *, source, fix):
-    """Raise :class:`ExpertCountError` when ``stored`` is not ``model``; ``source`` opens the message, ``fix`` ends it."""
+def refuse_other_count(stored, model, *, source, fix, why="The router would send tokens to the wrong experts."):
+    """Raise :class:`ExpertCountError` when ``stored`` is not ``model``; ``source`` opens the message, ``why`` says what would
+    go wrong, ``fix`` ends it."""
     if int(stored) != int(model):
-        raise ExpertCountError(
-            f"{source} has {int(stored)} experts per layer, but the model has {int(model)}. The router would send tokens "
-            f"to the wrong experts. {fix}")
+        raise ExpertCountError(f"{source} has {int(stored)} experts per layer, but the model has {int(model)}. {why} {fix}")
 
 
 def declared_experts(model, path):
@@ -113,8 +112,8 @@ def refuse_arena_count(index, modules, arena):
         _refuse_arena(index or {}, n, arena)
 
 
-def model_experts(model):
-    """Experts per layer of a loaded model, or None: it has no fused experts, or its layers differ."""
+def _layer_counts(model):
+    """The numbers of experts the layers of a loaded model have: one when they agree, none without fused experts."""
     from ._vendor.experts import ExpertsNbit
     counts = set()
     for mod in model.modules():
@@ -122,6 +121,12 @@ def model_experts(model):
             counts.add(int(mod.num_experts))
         elif getattr(getattr(mod, "down_proj", None), "ndim", 0) == 3:      # a layer that was left unquantized
             counts.add(int(mod.down_proj.shape[0]))
+    return counts
+
+
+def model_experts(model):
+    """Experts per layer of a loaded model, or None: it has no fused experts, or its layers differ."""
+    counts = _layer_counts(model)
     return counts.pop() if len(counts) == 1 else None
 
 
@@ -154,14 +159,18 @@ def record_base_experts(model, lora, extra):
 
 def refuse_adapter_count(model, lora, source, extra=()):
     """Refuse an adapter that was trained on a base with another number of experts per layer. One that neither records nor
-    shows a number, as older attention-only files, loads with a log line."""
+    shows a number, as older attention-only files, loads with a log line, and so does any on a model whose layers differ."""
     from .util import log
-    have, stored = model_experts(model), getattr(lora, BASE_EXPERTS, None)
-    if stored is None:
-        stored = _adapter_experts(lora, extra, model)
-    if have is None:
+    counts, recorded = _layer_counts(model), getattr(lora, BASE_EXPERTS, None)
+    if not counts:
         return
+    if len(counts) > 1:
+        log(f"  {source} was not checked against the model's experts per layer, because its layers differ ({', '.join(map(str, sorted(counts)))})")
+        return
+    have, = counts
+    stored = _adapter_experts(lora, extra, model) if recorded is None else recorded
     if stored is None:
         log(f"  {source} does not say how many experts per layer its base had, so this cannot be checked (the model has {have})")
         return
-    refuse_other_count(stored, have, source=f"the base of {source}", fix="Load it on the model it was trained on.")
+    why = {} if recorded is None else {"why": "Its attention adapters were trained around those experts."}
+    refuse_other_count(stored, have, source=f"the base of {source}", fix="Load it on the model it was trained on.", **why)

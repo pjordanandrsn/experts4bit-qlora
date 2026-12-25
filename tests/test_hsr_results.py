@@ -14,6 +14,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from bench.hsr import hsr_reduce as R
+from bench.rct import rct_reduce as RCT
 
 HSR = Path(R.__file__).parent
 BOX = HSR / "receipts" / "hsr-5090-2"
@@ -132,6 +133,35 @@ def test_the_page_states_what_the_receipts_say(evidence):
     assert f"SQLite {load('launch.json')['sqlite']} refused" in text
     x = {m: [v for s in R.SEEDS for v in rose(evidence, m, s)] for m in R.MODELS}
     assert f"{len(x['cut'])} such steps in the cut's five runs, the largest norm {max(x['cut']):,.0f}, and {len(x['whole'])} in the whole model's, the largest {max(x['whole']):,.0f}" in text
+
+
+def test_the_page_gives_the_registered_readings_that_do_not_decide():
+    doc, text = load("verdict.json"), page()
+    loss, plan = doc["lines"]["loss"], " ".join((HSR / "HSR-PREREG.md").read_text().split())
+    assert loss["within"] and loss["high"] <= 0.015 and not loss["higher"] and "whether the upper bound is at most 0.015 nats" in plan
+    assert f"loss is {-loss['gap']:.4f} nats lower than the whole model's (one-sided 95 % bounds: {-loss['low']:.4f} lower and {loss['high']:.4f} higher)" in text
+    quote = " ".join(x[2:] for x in (HSR / "RESULTS-hsr.md").read_text().splitlines() if x.startswith("> "))
+    assert quote.endswith("higher at all.") and quote in plan
+    took = {m: [p[m]["load"]["seconds"] for p in doc["pairs"].values()] for m in R.MODELS}
+    assert f"longest of the other four | {took['whole'][0]:.0f} and {max(took['whole'][1:]):.0f} | {took['cut'][0]:.0f} and {max(took['cut'][1:]):.0f} |" in text
+    peak = {m: [max(p[m]["load"][k] for p in doc["pairs"].values()) / 1e9 for k in ("allocated", "reserved")] for m in R.MODELS}
+    assert "allocated / reserved | " + " | ".join(f"{a:.2f} / {r:.2f} GB" for a, r in peak.values()) + " |" in text
+
+
+def test_the_bar_that_stopped_the_earlier_run_would_be_missed_again(evidence):
+    """RCT's own rule on these ten runs. Both pages say so, with the losses that explain it."""
+    runs = [[json.loads((evidence / f"train-{m}-{s}.json").read_text()) for m in ("cut", "whole")] for s in R.SEEDS]
+    share = [RCT.fall(c) / RCT.fall(w) for c, w in runs]
+    apart = [min(c["validation"].values()) - min(w["validation"].values()) for c, w in runs]
+    assert max(share) < RCT.LEARNED == 0.90
+    results, support = page(), " ".join((HSR.parents[1] / "docs" / "HALF-SIZE-MOE.md").read_text().split())
+    assert "cut over whole | " + " | ".join(f"{100 * x:.0f} %" for x in share) + " |" in results
+    assert "cut less whole, nats | " + " | ".join(f"{x:+.4f}" for x in apart) + " |" in results
+    assert f"it fell {100 * min(share):.0f} to {100 * max(share):.0f} % as far" in support
+    assert {(f"{c['untrained_validation']:.3f}", f"{w['untrained_validation']:.3f}") for c, w in runs} == {("0.506", "0.587")}
+    assert all("0.506 against 0.587" in t for t in (results, support))
+    told = (HSR.parent / "rct" / "RESULTS-rct.md").read_text()
+    assert "| right of 800 | 588 (73.5%) | 563 (70.4%) | at least 552 | met |" in told and "0.350 (80%) | at least 0.394 (90%) | **missed** |" in told
 
 
 def test_the_support_page_quotes_the_receipts():

@@ -13,7 +13,7 @@ transformers = pytest.importorskip("transformers")
 pytest.importorskip("bitsandbytes")
 
 from experts4bit_qlora import infer, load_moe_4bit_streaming, serve  # noqa: E402
-from experts4bit_qlora.expert_count import BASE_EXPERTS, ExpertCountError, model_experts  # noqa: E402
+from experts4bit_qlora.expert_count import BASE_EXPERTS, ExpertCountError, model_experts, refuse_adapter_count  # noqa: E402
 from experts4bit_qlora.lora import add_attention_lora, router_param_ids  # noqa: E402
 from experts4bit_qlora.trained_extra import EXTRA_KEY, extra_path, read_adapter, save_adapter_files  # noqa: E402
 
@@ -81,9 +81,9 @@ def _reached(*a, **k):
     raise counts.Reached
 
 
-def _serve(monkeypatch, base, adapter, registry=_reached):
+def _serve(monkeypatch, base, adapter, registry=_reached, **more):
     monkeypatch.setattr(transformers.AutoTokenizer, "from_pretrained", lambda *a, **k: None)
-    cfg = serve.ServeConfig(model=str(base), adapters={"mine": str(adapter)}, r=R, alpha=ALPHA, device="cpu", offload=False,
+    cfg = serve.ServeConfig(model=str(base), adapters={"mine": str(adapter), **more}, r=R, alpha=ALPHA, device="cpu", offload=False,
                             pin=False)
     monkeypatch.setattr(serve, "build_registry", registry)
     serve.Engine(cfg)._load()
@@ -117,6 +117,20 @@ def test_inference_takes_an_adapter_on_its_own_base_only(kind, bases, adapters, 
         with pytest.raises(ExpertCountError) as err:
             _infer(monkeypatch, bases[other], adapters[made_for, kind])
         counts._both_named(err, made_for, other)
+        # The reason is the adapter's own: attention LoRA alone sends no token anywhere.
+        assert ("The router would send tokens" in str(err.value)) == (kind != "attention")
+        assert ("attention adapters were trained around" in str(err.value)) == (kind == "attention")
+
+
+def test_a_shared_expert_adapter_counts_the_experts_and_not_the_groups(bases, monkeypatch, tmp_path):
+    """Four groups over eight experts: the tensors have four rows, as an adapter of the four-expert model has."""
+    monkeypatch.setenv("E4B_EXPERT_ADAPTER", "groups=4")
+    lora = _save(tmp_path / "a.pt", bases[8], "experts")
+    assert {t.shape[0] for k, t in lora.items() if k.endswith("gate_up_lora_A")} == {4}
+    _infer(monkeypatch, bases[8], tmp_path / "a.pt")
+    with pytest.raises(ExpertCountError) as err:
+        _infer(monkeypatch, bases[4], tmp_path / "a.pt")
+    counts._both_named(err, 8, 4)
 
 
 @pytest.mark.parametrize("kind", ("attention", "experts"))
@@ -127,6 +141,8 @@ def test_the_server_takes_an_adapter_on_its_own_base_only(kind, bases, adapters,
         counts._both_named(err, made_for, other)
     with pytest.raises(counts.Reached):
         _serve(monkeypatch, bases[4], adapters[4, kind])
+    with pytest.raises(ExpertCountError, match="adapter 'theirs'"):                 # every adapter is read, not the first alone
+        _serve(monkeypatch, bases[4], adapters[4, kind], theirs=str(adapters[8, kind]))
 
 
 def test_the_server_registers_an_attention_adapter_that_records_its_base(bases, adapters, monkeypatch):
@@ -158,6 +174,22 @@ def test_an_older_file_loads_with_one_line_that_says_it_cannot_be_checked(bases,
     capsys.readouterr()
     _infer(monkeypatch, bases[4], adapters[4, "attention"])
     assert "cannot be checked" not in capsys.readouterr().out
+
+
+def test_the_count_is_read_from_every_layer(bases, adapters, capsys):
+    """Unquantized layers count too, and where layers differ there is no one number: nothing is refused, and a line says so."""
+    plain, cut, whole = counts.smoke.random_model("qwen3_5_moe"), _load(bases[4], True), _load(bases[8], True)
+    assert [model_experts(m) for m in (plain, cut, whole, torch.nn.Linear(2, 2))] == [4, 4, 8, None]
+    for kind in ("attention", "experts"):
+        lora = torch.load(adapters[8, kind], weights_only=True)
+        for mixed in (torch.nn.ModuleList([cut, whole]), torch.nn.ModuleList([plain, whole])):
+            assert model_experts(mixed) is None
+            capsys.readouterr()
+            refuse_adapter_count(mixed, lora, "adapter 'mine'")
+            assert "adapter 'mine' was not checked" in (said := capsys.readouterr().out) and "its layers differ (4, 8)" in said
+        capsys.readouterr()
+        refuse_adapter_count(torch.nn.Linear(2, 2), lora, "adapter 'mine'")         # a model without experts has nothing to compare
+        assert not capsys.readouterr().out
 
 
 def test_the_record_adds_no_name_to_the_file(bases, adapters, tmp_path):
