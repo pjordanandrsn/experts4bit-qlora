@@ -300,6 +300,11 @@ def apart(draws):
     return [f"more than one {what}" for what, read in same if len({json.dumps(read(r), sort_keys=True) for r in draws}) > 1] + ([f"no {', '.join(unsaid)} in each draw"] if unsaid else [])
 
 
+def ran_out(r):
+    """The untimed lengths at which a draw that finished its steps ran out of memory."""
+    return [x.replace("_", " ") for x in UNTIMED if (kml.record(r).get(x) or {}).get("out_of_memory")]
+
+
 def without_room(found, said):
     """{tag: where it ran out of memory}, of the draws that show that their arm does not fit. Of the other claims nothing is read."""
     return {t: claim for t, (claim, lacks) in kml.no_room(found, said).items() if not lacks}
@@ -309,12 +314,12 @@ def unresolved(found, said):
     """{tag: why}, of the draws that ran out of memory at an untimed length without showing that their arm does not fit. Such a draw is no pass."""
     claims, small = kml.no_room(found, said), without_room(found, said)
     return {t: f"out of memory at {' and '.join(at)}, and it is not known why: {'; '.join(claims.get(t, ('', []))[1]) or 'no reading of it'}" for t, r in found.items()
-            for at in [[x.replace("_", " ") for x in UNTIMED if (kml.record(r).get(x) or {}).get("out_of_memory")]] if at and t not in small}
+            for at in [ran_out(r)] if at and t not in small}
 
 
 def next_one(checked, draws, said, found):
     """The next gradient check or draw. No time is looked at here. D has to repeat itself, F to have D's gradients, and the first draw has to be sound. Only a
-    failed clock earns a repeat: one in the whole run, at once, and only of a draw that was sound but for it. A box on which F ran out of memory is done."""
+    failed clock earns a repeat: one in the whole run, at once, and only of a draw that was sound but for it and had room at every length. A box on which F ran out of memory is done."""
     if GATES[1] in checked and said["D"]["verdict"] != "PASS":
         return "STOP"
     gate = next((g for g in GATES if g not in checked), None)
@@ -327,7 +332,7 @@ def next_one(checked, draws, said, found):
     if any(arm(t) == "F" for t in without_room(found, said)):
         return "DONE"
     last = draws[-1] if draws and len(set(draws)) == len(draws) else None
-    if last in found and failed_clock(found[last]) and not unsound(last, found[last], said) and not apart([found[t] for t in draws if t in found]):
+    if last in found and failed_clock(found[last]) and not ran_out(found[last]) and not unsound(last, found[last], said) and not apart([found[t] for t in draws if t in found]):
         return last
     return next((t for t in ORDER if t not in draws), "DONE")
 
@@ -397,7 +402,7 @@ def void(found, said, box, plan, firsts, draws):
             why.append(f"its step times are those of {twin}, all of them")
         if t in firsts:
             why += [] if failed_clock(firsts[t]) else ["repeated, and its first try's clock had not failed"]
-            why += [f"repeated, and more than its first try's clock had failed: {x}" for x in unsound(t, firsts[t], said)[:1]]
+            why += [f"repeated, and more than its first try's clock had failed: {x}" for x in [*unsound(t, firsts[t], said), *(f"out of memory at {x}" for x in ran_out(firsts[t]))][:1]]
         if why:
             out[t] = why
     whole = [*wrong_box(box, plan), *wrong_order(draws, firsts, found), *apart([r for t, r in [*found.items(), *firsts.items()] if t not in out])]

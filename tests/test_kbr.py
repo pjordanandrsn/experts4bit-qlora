@@ -505,6 +505,21 @@ def _slowly(tag):
     return r
 
 
+@pytest.mark.parametrize("outside", [None, 5 * 10 ** 9, 8 * 10 ** 8])
+@pytest.mark.parametrize("where", red.UNTIMED)
+def test_a_draw_that_ran_out_of_memory_is_not_repeated_for_its_clock(tmp_path, passing, where, outside):
+    """The repeat would have room by luck, and the first try's evidence would be gone."""
+    def full(r):
+        r["arm_hook"]["record"][where] = {"slots": r["arm_hook"]["record"][where]["slots"], "out_of_memory": "CUDA out of memory", "outside_the_allocator": outside, "passes": []}
+        return r
+    _checks(tmp_path)
+    ran, _ = _run(tmp_path, {"F-1": _slow(full)})
+    assert ran.count("F-1") == 1 and red.MET not in _score(tmp_path)["verdict"]
+    first = {**full(_receipt("F-1")), "clock": {"verdict": "REFUSE"}}
+    d = judged(firsts={"F-1": first}, draws=("D-1", "F-1", "F-1", "F-2", "D-2"))
+    assert "more than its first try's clock had failed: out of memory at" in d["void"]["F-1"][0] and red.MET not in d["verdict"]
+
+
 def test_only_one_draw_in_the_run_is_repeated(tmp_path, passing):
     _checks(tmp_path)
     assert _run(tmp_path, {"F-1": _slow(), "D-2": _slow()})[0] == [*red.GATES, "D-1", "F-1", "F-1", "F-2", "D-2"]

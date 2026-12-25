@@ -105,9 +105,9 @@ weights and small adapter values that are not zero, read by the gate of lanes KM
 
 its arm passed the check and its rows form the step that was checked; it finished, on the pinned commits, torch, Triton, arm file, rows and Python; it kept the table's layers and ran
 the products that follow, in every step; every count above holds in every step; its start was written down and nothing was in its environment that the plan does not name; and the card held its clock. All draws must
-share the host, the card, the initial state, the first held-out loss and the order of micro-batches.
+share the host, the card, the initial state, the first held-out loss, the checked step and the order of micro-batches.
 
-**A repeat:** only a draw whose clock failed and that was sound in all else, at once, and one in the whole run. Its first try is kept. A slow draw is not repeated, nor one that died.
+**A repeat:** only a draw whose clock failed and that was sound in all else, with room at every length, at once, and one in the whole run. Its first try is kept. A slow draw is not repeated, nor one that died.
 
 ## The verdict
 
@@ -120,7 +120,7 @@ In this order. The first line that holds is the verdict, and every other miss is
 | a valid draw of F with a peak of 24,000,000,000 bytes or more, or out of memory | **memory requirement missed**. One draw is enough |
 | a valid draw of F with a median of 1,925 ms or more, before any rounding | **speed requirement missed**. No mean, better draw or drift rescues it |
 | a draw, a peak or the held-out comparison is missing, or a draw ran out of memory at an untimed length and nobody read what else held the card | **incomplete**. It is no pass, and a miss that was read stays |
-| the means of the two held-out losses differ by more than 0.005 | **quality requirement missed** |
+| the means of the two held-out losses, exact on the five decimals that the arm writes, differ by more than 0.005 | **quality requirement missed** |
 | none of these | **the registered requirement is met on this configuration** |
 
 F over D is a second question: a gain only if all four pairs are below 1 and the held-out loss holds.
