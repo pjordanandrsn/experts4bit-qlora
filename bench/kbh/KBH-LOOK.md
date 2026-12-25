@@ -45,16 +45,20 @@ is found wrong before the run, the look runs without its row in `kbh_reduce.py`,
    ([`kbh_pair.py`](kbh_pair.py)); then the kernel edits' own test files at the pinned commit. The seven tests that are called `on_a_card` have to pass on this card and none may be
    skipped. If this fails, no kernel edit is timed.
 2. Gradients, in e4b's deterministic mode, on one step's four micro-batches: arm F twice, then the kernel edits on, the package edits on, all on. **The same bytes for every
-   adapter**, or neither X nor A runs. The peak of the allocated memory is kept for each.
+   adapter, the sign of a zero included**, and the digest that each process wrote over all of its gradients has to agree, or neither X nor A runs. If arm F's second reading fails
+   that, the run ends. The peak of the allocated memory is kept for each.
 3. A gradient check takes no optimizer step, so the optimizer has its own proof: copies of every adapter take three steps each way from the same bytes. Parameters and state have
-   to stay the same bytes, every tensor of 4,096 elements or more has to go to the kernel directly, and there is one wait a step against one a tensor.
+   to stay the same bytes after each of them, every tensor of 4,096 elements or more has to go to the kernel directly, and there is one wait a step against one a tensor.
 4. The edit on the saved tensors can miss one without a word: its gradient stays right and the tensor is held whole. So the checks with that edit count, at every place, the tensors
-   named, those that got their hook and those made again in the backward. If none was made again, neither X nor A runs. If some were not, or a pass has not 7 of them, the look says
-   so and goes on.
+   named and those that got their hook, 7 for each kept pass, and how often the backward made one again. If none was made again, neither X nor A runs. If a place falls short, the look
+   says so and goes on; it never says then that the edit took everywhere.
 
 A draw is void if its card's clock fails, if its hook saw another arm, or if a switch did not do in every step what its level says, **by the package's own count**: flat
 while it is off, rising while it is on. The optimizer is judged by its waits (2 a step with the arm's own, or one a tensor and one), up to the profiled steps; the saved tensors'
-edit by its passes, one for each kept layer of each micro-batch. Both threads' CPU masks have to be the arm's.
+edit by its passes, one for each kept layer of each micro-batch, and that number is held against the table of the lengths. Both threads' CPU masks have to be the arm's.
+
+**One repeat.** If the card's clock fails in a draw that is otherwise sound, that draw runs once more, at once; one repeat in the whole run. Its first try stays beside it and is not
+scored. Nothing else earns a repeat.
 
 ## Arm X: how the difference is read
 
@@ -72,8 +76,8 @@ edit by its passes, one for each kept layer of each micro-batch. Both threads' C
 - **No harm.** The freeze goes into arm A if the collector takes fewer ms a step than in F-1 and no more than 10 MB more is allocated at the end. The binding goes in if B-1 is not slower
   than F-1, by the middle and by the mean. Two equal processes can differ by some 40 ms, so that second rule is no proof of a gain.
 - **The parts that ship, added up:** the slower F draw, plus the differences of the two factors. This sum was not run in one process.
-- **Worth a registered test: YES** if that sum is under 1.925 s and arm A's peaks, the longest text among them, are under 24.0 GB allocated. Arm A's own time doesn't decide it, because
-  the binding and the freeze are no part of the packages.
+- **Worth a registered test: YES** if that sum, before any rounding, is under 1.925 s and arm A's peaks, the longest text among them, are under 24.0 GB allocated. It takes both F draws,
+  X and A; without one of them it is NOT DECIDED. Arm A's own time doesn't decide it, because the binding and the freeze are no part of the packages.
 - All steps stay in every score. The step time is the registered one, the median from step 11 on. Steps 10 to 57 are for comparing only.
 
 ## What every arm writes down
@@ -93,13 +97,14 @@ edit by its passes, one for each kept layer of each micro-batch. Both threads' C
 
 ## Limits
 
-- One host and one card. A difference between two processes holds only as far as F-1 and F-2 agree.
+- **Both boxes of lane KBL ran on one host with one card**, not on two. What this look says about "this class of host" may be that one machine; if it is free, this look runs there too,
+  so that F can be laid beside theirs. A difference between two processes holds only as far as F-1 and F-2 agree.
 - B-1 has as many OpenMP threads as its group has cores; the others have the machine's number. The arm changes both.
 - F-1 and F-2 balance an even drift for A's difference only as far as the draws are evenly spaced, and nothing corrects either F against the bar.
 - The profile sees a thread only when another one lets go of the interpreter. It says where to look, and no share in it is a time.
 - The memory limit is PyTorch's allocated peak and not a 24 GB card.
 
-**Time:** 15 min to set up, five checks of 2 min, seven draws of 6 min: 67 of 75 min. The rule above says what goes first.
+**Time:** 15 min to set up, five checks of 2 min, seven draws of 6 min: 67 min, and one repeat and the guest make 80 of 96. The rule above says what goes first.
 
 **A guest at the end:** after the look is scored and its digest is in the log, the kernels' own untimed checks of two later changes run for at most 6 minutes
 ([`gnf4_card_check_two.sh`](gnf4_card_check_two.sh)). They start only if those minutes are left, and nothing of them enters the look or this run's code.

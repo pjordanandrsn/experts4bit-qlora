@@ -64,8 +64,8 @@ EDITS = {"one write": {"factor": "kernel", "env": "NF4_QLORA_ONE_WRITE", "off": 
          "one upload": {"factor": "kernel", "env": "GNF4_ONE_UPLOAD", "off": "0", "on": "1", "counts": ("nf4_grouped", "ONE_UPLOAD_STATS"), "new": ("built", "found")},
          "optimizer": {"factor": "package", "env": "KBH_ONE_WAIT", "off": "0", "on": "1", "counts": ("kbh_hook", "WAITS"), "new": ()},
          "saved state": {"factor": "package", "env": "KBH_DIRECT", "off": "0", "on": "1", "counts": ("experts4bit_qlora.engines.kept_tensors", "CALLS"), "new": ("1",)}}
-#: where a kept layer has tensors that are made again, by the package's own names, and how many of them a pass has on this model
-PLACES, MADE_AGAIN = ("activation", "cast_linear", "down input", "gate_up input", "keys and values"), 7
+#: where a kept layer has tensors that are made again, by the package's own names, and how many of them a pass has there on this model: 7 in all
+PLACES = {"activation": 1, "cast_linear": 2, "down input": 1, "gate_up input": 1, "keys and values": 2}
 FACTORS = ("kernel", "package")
 ORDER = ("F-1", "B-1", "G-1", "X-1", "A-1", "F-2", "P-1")
 DROP = ("P-1", "B-1", "G-1", "X-1")                   # what goes, in this order, when the time does not hold every draw that is left
@@ -184,8 +184,15 @@ def did(name, n, level):
     return not any(n.values()) if level == x["off"] else all(n.get(k) for k in x["new"]) and sum(n.values()) - new <= new // 100
 
 
-def switches_as_named(arm, k):
-    """Why the switches were not where the arm says, step by step, or did not do it. The profiler of the last steps waits for the card itself."""
+def kept_passes(record):
+    """How many passes through a kept layer each step had, by the counts that were held against the table of the lengths (kbl.wrong_layers)."""
+    kept = [n for _, n in record.get("kept_by_micro_batch") or []]
+    return [sum(kept[i:i + ACCUM]) for i in range(0, len(kept), ACCUM)]
+
+
+def switches_as_named(arm, k, kept):
+    """Why the switches were not where the arm says, step by step, or did not do it. The profiler of the last steps waits for the card itself. ``kept``:
+    the kept passes of each step, from another count than the switch's own."""
     told, want, out = k.get("levels") or [], [levels(on) for on in plan_of(arm)], []
     if told != want:
         at = next((i for i, (a, b) in enumerate(zip(told, want)) if a != b), min(len(told), len(want)))
@@ -196,6 +203,10 @@ def switches_as_named(arm, k):
         bad = next((i for i, (n, w) in enumerate(zip(counts[:upto], want)) if not did(name, n, w[name])), None)
         if len(counts) != STEPS or bad is not None:
             out.append(f"switch {name}: no count of what it did" if bad is None else f"switch {name} in step {bad + 1}: {counts[bad]}, and it is at {want[bad][name]}")
+    said = [(n or {}).get("kept") for n in (k.get("counts") or {}).get("saved state") or []]
+    if said != kept:
+        at = next((i for i, (a, b) in enumerate(zip(said, kept)) if a != b), min(len(said), len(kept)))
+        out.append(f"switch saved state counted {said[at:at + 1]} kept passes in step {at + 1}, not {kept[at:at + 1]}")
     return out
 
 
@@ -214,11 +225,11 @@ def optimizer_as_named(o):
 def not_everywhere(p):
     """How the edit on the saved tensors did not take on all of them, by the proof of an untimed check (kbh_hook.Placed); None when it did. The gradients are
     right either way, but such a tensor is held whole and costs memory."""
-    ways = tuple(p["ways"])
-    if p["again"] == p["named"] == p["passes"] * MADE_AGAIN and not p["other"] and ways == PLACES and all(a == b for a, b in p["places"].values()):
+    want = {place: [n * p["passes"]] * 2 for place, n in PLACES.items()}
+    if p["places"] == want and p["again"] == p["named"] == sum(PLACES.values()) * p["passes"] and not p["other"]:
         return None
-    return (f"{p['again']} of {p['named']} tensors were made again in {p['passes']} kept passes, {p['named'] / max(1, p['passes']):.1f} a pass and not {MADE_AGAIN}; {p['other']} held "
-            f"another tensor; [named, hooked] by place {p['places']}; no way known to {', '.join(x for x in PLACES if x not in ways) or 'none missing'}")
+    return (f"in {p['passes']} kept passes {p['named']} tensors were named and the backward made one again {p['again']} times; {p['other']} hooks held another tensor; "
+            f"[named, hooked] where a place falls short: { {x: p['places'].get(x) for x in {**want, **p['places']} if p['places'].get(x) != want.get(x)} or 'none' }")
 
 
 def faults(tag, r, box):
@@ -234,15 +245,24 @@ def faults(tag, r, box):
         out.append("no count of the compiles and uploads of every step")
     if any(len(k["host"].get(x) or []) != STEPS for x in ("process", "pinned", "cpus")):
         out.append("no reading of the host at every step's edge")
-    out += [*collections_as_named(own, k), *threads_as_named(own, k, box), *switches_as_named(arm, k)]
+    out += [*collections_as_named(own, k), *threads_as_named(own, k, box), *switches_as_named(arm, k, kept_passes(kml.record(r)))]
     if arm == "P" and not (k.get("samples") or {}).get("taken"):
         out.append("no samples")
     return out
 
 
 # -- the gradient checks: the edits of each factor, then all, against arm F, whose second reading is the control ---------------------------------------------------
+def other_bytes(made, reference, doc):
+    """Why two readings that the shared gate calls the same are not the same bytes: it lets a zero's sign pass, and this look does not. The second word is the
+    digest over every name and every gradient's bytes, which each process wrote itself."""
+    out = [f"{made.get('zero_signs')} gradients differ in the sign of a zero"] if made.get("zero_signs") != 0 else []
+    mine, its = doc.get("gradients_sha256"), reference.get("gradients_sha256")
+    return out + ([] if mine and mine == its else [f"the digests of all gradients are {str(mine)[:16]} and the reference's {str(its)[:16]}"])
+
+
 def gradients(folder):
     out, pins = {}, {"experts4bit-qlora": E4B_SHA, "grouped-nf4-gemm": GNF4_SHA}
+    reference = kml._read(folder / f"{GATES[0]}.json") or {}
     for gate in GATES[1:]:
         arm, doc = arm_of(gate), kml._read(folder / f"{gate}.json")
         made = kml._read(folder / f"grad_gate-{arm}.json")
@@ -251,7 +271,7 @@ def gradients(folder):
             continue
         why = [f"refused: {doc['refused']}"] if doc.get("refused") else []
         why += [f"out of memory: {doc['out_of_memory']}"] if doc.get("out_of_memory") else []
-        for g, d in ([(gate, doc)] if arm != "F" else [(GATES[0], kml._read(folder / f"{GATES[0]}.json") or {}), (gate, doc)]):
+        for g, d in ([(gate, doc)] if arm != "F" else [(GATES[0], reference), (gate, doc)]):
             sizes, ad = d.get("positions") or [], d.get("adapters") or {}
             why += [*kbl.another_arm("F", d), *kbl.wrong_layers("F", [sizes], d.get("kept_by_micro_batch"))]
             if d.get("commits") != pins:
@@ -266,6 +286,9 @@ def gradients(folder):
                 n = (d.get("counts") or {}).get(name)
                 if name != "optimizer" and not did(name, n, level):      # a check takes no optimizer step: that edit has its own proof
                     why.append(f"switch {name}: {n}, and the check is of level {level}")
+            kept, n = sum(kept_passes(d)), (d.get("counts") or {}).get("saved state") or {}
+            if n.get("kept") != kept or d.get("placed") and d["placed"]["passes"] != kept:
+                why.append(f"{kept} kept passes, and the switch of the saved state counted {n} and {(d.get('placed') or {}).get('passes')}")
         if "package" in factors_on(arm):
             p = doc.get("placed")
             why += [*optimizer_as_named(doc.get("optimizer")), *([] if p and p["again"] else ["the edit on the saved tensors made none of them again"])]
@@ -276,8 +299,11 @@ def gradients(folder):
         if made and arm != "F" and (made.get("control") or {}).get("verdict") != "PASS":
             why.append("compared without the reference's second reading")
         says, reasons = kml.grad_gate.verdict(made)       # read again from the record's counts
+        if says == "PASS" and (literal := other_bytes(made, reference, doc)):
+            says, reasons = "DIFFER", literal
         out[arm] = {"verdict": "VOID" if why else says, "why": [*why, *reasons], "first_step": doc.get("first_step"),
-                    **{x: (made or {}).get(x) for x in ("expected", "same_bytes", "zero_signs", "worst")}, "placed": doc.get("placed"), "peak_allocated": doc.get("peak_allocated")}
+                    **{x: (made or {}).get(x) for x in ("expected", "same_bytes", "zero_signs", "worst")}, "gradients_sha256": doc.get("gradients_sha256"), "placed": doc.get("placed"),
+                    "peak_allocated": doc.get("peak_allocated")}
     return out
 
 
@@ -306,7 +332,8 @@ def compose(found, box):
 
 def next_one(checked, draws, said, found, box, left=None):
     """The next gradient check or draw. The base arm has to repeat itself and its first draw has to be sound, or nothing can be compared. An arm that fails
-    fails alone, and no draw is run twice: this is a look, and its time is short. ``left``: the seconds that remain for draws."""
+    fails alone. Only a failed clock earns a repeat, one in the whole run and at once, since the draws are compared with their neighbours. ``left``: the
+    seconds that remain for draws."""
     if GATES[1] in checked and said["F"]["verdict"] != "PASS":
         return "STOP"
     gate = next((g for g in GATES if g not in checked), None)
@@ -319,6 +346,9 @@ def next_one(checked, draws, said, found, box, left=None):
     right = all(x["verdict"] == "PASS" for x in said.values())
     # wrong gradients: no speed of the edits is worth a draw. No group of cores (kbh_host.choose): there is nothing to bind to
     waiting = [t for t in ORDER if t not in draws and (right or arm_of(t) not in ("X", "A")) and (box["complex"]["cpus"] or arm_of(t) != "B")]
+    last = draws[-1] if draws and len(set(draws)) == len(draws) else None
+    if last in found and (found[last].get("clock") or {}).get("verdict") in ("REFUSE", "UNREAD") and not faults(last, found[last], box):
+        waiting.insert(0, last)
     for t in DROP:
         if left is not None and left < DRAW_S * len(waiting) and t in waiting:
             waiting.remove(t)
@@ -333,16 +363,21 @@ def hand_out(folder, left=None):
     tag = next_one(checked, draws, gradients(folder), found, box, left)
     if tag == "A-1":
         (folder / "arm-A.json").write_text(json.dumps(compose(found, box), indent=1) + "\n", encoding="utf-8")
+    if tag in draws:                                       # its first try stays beside it
+        for old in (folder / f.format(tag) for f in (*kml.FILES, "start-{}.json", "samples-{}.txt")):
+            if old.exists():
+                old.rename(old.with_name(f"{old.stem}.first{old.suffix}"))
     if tag not in ("STOP", "DONE"):
         with open(logs[tag not in GATES], "a", encoding="utf-8") as f:
             f.write(f"{tag}\n")
     return tag
 
 
-def receipts(folder):
-    return {t: {**r, "clock": kml._read(folder / f"clock-{t}.json"), "start": kml._read(folder / f"start-{t}.json"), "host_load": kml._load(folder / f"gpuclk-{t}.txt"),
+def receipts(folder, end=""):
+    """{tag: receipt, with what lies beside it}; ``end`` ".first" reads a try that was repeated."""
+    return {t: {**r, "clock": kml._read(folder / f"clock-{t}{end}.json"), "start": kml._read(folder / f"start-{t}{end}.json"), "host_load": kml._load(folder / f"gpuclk-{t}{end}.txt"),
                 "chosen": kml._read(folder / "arm-A.json") if t == "A-1" else None}
-            for t, r in ((t, kml._read(folder / f"{t}.json")) for t in ORDER) if r}
+            for t, r in ((t, kml._read(folder / f"{t}{end}.json")) for t in ORDER) if r}
 
 
 for _mod in (kbl, kml):                                    # their scorers ask for these pins
@@ -391,6 +426,8 @@ def flipped(r, bases, plan=None):
         change = {f: statistics.mean(half(p, v) for p, v in zip(plan[f], by_eight)) for f in FACTORS}
         for f in FACTORS:
             out.setdefault(f, {})[name] = round(change[f], 1)
+            if read is typical:
+                out[f]["unrounded"] = change[f]
         if read is typical:
             rest = [v - statistics.mean(of) - sum(change[f] / 2 * plan[f][e][b] for f in FACTORS) for e, of in enumerate(by_eight) for b, v in enumerate(of)]
             free = len(rest) - len(by_eight) - len(FACTORS)
@@ -469,7 +506,7 @@ def told(tag, r, bases):
     return out
 
 
-def void(found, said, box, plan):
+def void(found, said, box, plan, firsts):
     """{tag: why it says nothing}, and "the box" when nothing can be compared."""
     out = {}
     for t in ORDER:
@@ -480,6 +517,8 @@ def void(found, said, box, plan):
                 why.append(f"gradients of {g}: {(said.get(g) or {}).get('verdict')}")
             elif r.get("status") == "ok" and kml.another_step(kml.record(r), said[g]):
                 why.append("its rows do not form the step whose gradients were checked")
+        if t in firsts and (firsts[t].get("clock") or {}).get("verdict") not in ("REFUSE", "UNREAD"):
+            why.append("repeated, and its first try's clock had not failed")
         if why:
             out[t] = why
     good, whole = [r for t, r in found.items() if t not in out], []
@@ -490,12 +529,18 @@ def void(found, said, box, plan):
     return {**out, "the box": whole} if whole else out
 
 
+def seconds(r):
+    """The registered step time, the median from step 11 on, before any rounding of it."""
+    return statistics.median(r["step_ms"][10:]) / 1e3
+
+
 def over(s):
-    return f"{abs(s - GOAL_S) * 1e3:.0f} ms {'under' if s < GOAL_S else 'NOT under'} {GOAL_S}"
+    return f"{abs(s - GOAL_S) * 1e3:.1f} ms {'under' if s < GOAL_S else 'NOT under'} {GOAL_S}"
 
 
-def score(found, said, box, plan):
-    lost = void(found, said, box, plan)
+def score(found, said, box, plan, firsts=None):
+    firsts = firsts or {}
+    lost = void(found, said, box, plan, firsts)
     doc = {"what": "an unregistered look on one host: it chooses what a registered test tries, and none of its numbers is a result",
            "packages": {"experts4bit-qlora": E4B_SHA, "grouped-nf4-gemm": GNF4_SHA}, "gradients": said, "void": lost,
            "host": {x: (box or {}).get(x) for x in ("cpu", "physical_cores", "single_thread_mops", "complex", "driver", "memory_gib")}}
@@ -504,6 +549,7 @@ def score(found, said, box, plan):
     good = {t: found[t] for t in ORDER if t in found and t not in lost}
     bases = {t: r for t, r in good.items() if arm_of(t) == "F"}
     doc["draws"] = {t: told(t, r, bases) for t, r in good.items()}
+    doc["repeated"] = {t: {"clock_mhz": (r.get("clock") or {}).get("sm_median"), "s_per_step": r.get("s_per_step_median_11plus")} for t, r in firsts.items()}      # recorded, never scored
     late = {t: d["compiled_in_steps"] for t, d in doc["draws"].items() if d["compiled_in_steps"]}
     s = {t: r["s_per_step_median_11plus"] for t, r in good.items()}
     lines = ["F " + (" and ".join(str(s[t]) for t in bases) or "NOT READ") + " s a step"]
@@ -511,6 +557,7 @@ def score(found, said, box, plan):
     peaks = {a: x["peak_allocated"] / 1e9 for a, x in said.items() if x.get("peak_allocated")}
     lines += ["PEAKS OF THE GRADIENT CHECKS, GB ALLOCATED: " + ", ".join(f"{a} {x:.3f}" for a, x in peaks.items())] if peaks else []
     lines += [f"THE EDIT ON THE SAVED TENSORS DID NOT TAKE EVERYWHERE in the check of {a}: {not_everywhere(x['placed'])}" for a, x in said.items() if x.get("placed") and not_everywhere(x["placed"])]
+    lines += [f"{t} WAS REPEATED: the card's clock failed in its first try, {x['clock_mhz']} MHz" for t, x in doc["repeated"].items()]
     lines += [f"A COMPILE IN COMPARED STEPS OF {t}: {', '.join(str(s) for s, _ in at)}; they stay in the score" for t, at in late.items()]
     for t in ("B-1", "G-1"):
         if t in good and bases:
@@ -519,14 +566,16 @@ def score(found, said, box, plan):
         doc["edits"] = flipped(good["X-1"], list(bases.values()))
         lines += [f"THE EDITS OF THE {f.upper()} {x['ms_a_step']:+} ms a step, within {x['within_95']}, by chance {x['by_chance']}: {x['says']}" for f, x in doc["edits"].items()]
         # what a user gets from the packages: added up, not measured in one run. From the slower base draw, for a registered test asks both of its draws
-        doc["parts_that_ship_s"] = ships = round(max(s[t] for t in bases) + sum(x["ms_a_step"] for x in doc["edits"].values()) / 1e3, 3)
-        lines.append(f"THE PARTS THAT SHIP, ADDED UP, {ships} s: {over(ships)}")
+        if len(bases) == 2:
+            doc["parts_that_ship_s"] = ships = max(map(seconds, bases.values())) + sum(x["unrounded"] for x in doc["edits"].values()) / 1e3
+            lines.append(f"THE PARTS THAT SHIP, ADDED UP, {ships:.4f} s: {over(ships)}")
     if "A-1" in good:
         fits = kbl.under_the_limit(good["A-1"])
         lines.append(f"ALL TOGETHER, WITH {' AND '.join(parts('A-1', good['A-1']['chosen'])).upper() or 'THE EDITS ALONE'}, {s['A-1']} s: {over(s['A-1'])}, memory {'under' if fits else 'NOT UNDER'} {kbl.GOAL_GB:g} GB")
         if "parts_that_ship_s" in doc:
             doc["worth_a_registered_test"] = doc["parts_that_ship_s"] < GOAL_S and fits
-            lines.append(f"WORTH A REGISTERED TEST: {'YES' if doc['worth_a_registered_test'] else 'NO'}")
+    lacks = [what for what, there in (("both draws of F", len(bases) == 2), ("the edits' difference", "edits" in doc), ("arm A's memory", "A-1" in good)) if not there]
+    lines.append("WORTH A REGISTERED TEST: " + (f"NOT DECIDED, without {' and '.join(lacks)}" if lacks else "YES" if doc["worth_a_registered_test"] else "NO"))
     return {**doc, "says": lines}
 
 
@@ -540,7 +589,7 @@ def main():
     if a.what == "next":
         print(hand_out(a.folder, a.left))
         return
-    doc = score(receipts(a.folder), gradients(a.folder), kml._read(a.folder / "box.json"), hashlib.sha256(a.plan.read_bytes()).hexdigest())
+    doc = score(receipts(a.folder), gradients(a.folder), kml._read(a.folder / "box.json"), hashlib.sha256(a.plan.read_bytes()).hexdigest(), receipts(a.folder, ".first"))
     (a.folder / "kbh_look.json").write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
     print("\n".join(doc["says"]))
     print("LOOK " + "; ".join(doc["says"]))

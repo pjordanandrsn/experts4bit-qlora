@@ -9,6 +9,7 @@ import json
 import random
 import statistics
 import sys
+import types
 from pathlib import Path
 
 import pytest
@@ -37,24 +38,24 @@ MARK = {"kernel": -40.0, "package": -25.0}                # what the edits save 
 TENSORS = 576
 
 
-def _counts(name, on):
-    """What a switch counts in a step."""
+def _counts(name, on, kept):
+    """What a switch counts in a step with ``kept`` passes through a kept layer."""
     return {"one write": {"1": 0, "2": 188 * on}, "one upload": {"built": 384 * on, "found": 384 * on, "not_served": 0}, "optimizer": {"waits": 2 if on else TENSORS + 1, "tensors": TENSORS},
-            "saved state": {"1": 161 * on, "kept": 161}}[name]
+            "saved state": {"1": kept * on, "kept": kept}}[name]
 
 
 LAYOUT = {"random_addresses": "2", "hash_seed": None, "a_hash": 7, "starts": {"heap": "0x55"}, "driver": [], "held": {"ring cuda:0": ["0x7f0000200040", 64, "/dev/nvidiactl"]}, "huge_pages": "madvise",
           "kb": {"Rss": 10 ** 7, "AnonHugePages": 0}}
 
 
-def _look(tag, own):
+def _look(tag, own, kept):
     arm, plan = red.arm_of(tag), red.plan_of(red.arm_of(tag))
     levels = [red.levels(on) for on in plan]
     group = BOX["complex"]["cpus" if "bound" in own else "allowed"]
     full = [] if "freeze" in own else [{"step": s, "micro_batch": 3, "into_it_ms": 50.0, "ms": 200.0, "collected": 0, "thread": "backward"} for s in (15, 23, 31, 39, 47, 55)]
     ran = {s["step"] for s in full}
     names = list(host.COUNTS[:-1])
-    return {"arm": arm, "parts": list(own), "levels": levels, "counts": {name: [_counts(name, at[name] == x["on"]) for at in levels] for name, x in red.EDITS.items()},
+    return {"arm": arm, "parts": list(own), "levels": levels, "counts": {name: [_counts(name, at[name] == x["on"], n) for at, n in zip(levels, kept)] for name, x in red.EDITS.items()},
         "collections": {"thresholds": [700, 10, 10], "frozen_before": 0, "edges": [{"on": True, "frozen": 5 * 10 ** 5 * ("freeze" in own)}] * 61, "between": {"times": [0] * 3, "ms": [0.0] * 3},
                         "steps": [{"times": [27, 2, int(i + 1 in ran)], "ms": [2.0, 1.0, 200.0 * (i + 1 in ran)]} for i in range(60)], "full": full},
         "compiled": [40] * 4 + [0] * 56, "uploads": [96 if "kernel" in on else 480 for on in plan], "allocated": [19 * 10 ** 9] + [20 * 10 ** 9] * 60, "layout": [LAYOUT] * 2, "ran_first_on": {"main": [3, 0], "backward": [40, 1]},
@@ -75,7 +76,7 @@ def _receipt(tag, own=None, change=0.0, seed=None):
     edits save what ``MARK`` says. ``change``: ms a step that this process is slower by."""
     r = copy.deepcopy(kbl._receipt("F-1"))
     own, rng = red.parts(tag) if own is None else own, random.Random(seed or tag)
-    k = _look(tag, own)
+    k = _look(tag, own, red.kept_passes(r["arm_hook"]["record"]))
     r["env"]["commits"], r["tag"] = dict(PINS), tag
     r["arm_hook"]["record"]["look"] = k
     stalled = {(x["step"], x["micro_batch"]): x["ms"] for x in k["collections"]["full"]}
@@ -91,8 +92,7 @@ def _receipt(tag, own=None, change=0.0, seed=None):
     return r
 
 
-PLACED = {"passes": 142, "named": 994, "again": 994, "other": 0, "ways": list(red.PLACES),
-          "places": {"activation": [142, 142], "cast_linear": [284, 284], "down input": [142, 142], "gate_up input": [142, 142], "keys and values": [284, 284]}}
+PLACED = {"passes": 142, "named": 994, "again": 994, "other": 0, "ways": list(red.PLACES), "places": {x: [142 * n] * 2 for x, n in red.PLACES.items()}}
 SAID = {a: {"verdict": "PASS", "why": [], "first_step": STEP, "placed": PLACED if a in ("package", "A") else None, "peak_allocated": 21 * 10 ** 9} for a in ("F", "kernel", "package", "A")}
 
 
@@ -103,11 +103,11 @@ def _all():
     return box
 
 
-def judged(change=None, said=SAID, box=BOX, plan=PLAN):
+def judged(change=None, said=SAID, box=BOX, plan=PLAN, firsts=None):
     found = _all()
     if change:
         change(found)
-    return red.score(found, said, box, plan)
+    return red.score(found, said, box, plan, firsts)
 
 
 # -- arm X's order ---------------------------------------------------------------------------------------------------------------------------------
@@ -153,7 +153,7 @@ def test_a_good_look():
     assert "s_per_step" not in d["draws"]["X-1"] and "s_per_step" not in d["draws"]["P-1"] and "against" not in d["draws"]["P-1"]
     assert len(d["draws"]["F-2"]["steps_ms_by_ten"]) == 6 and len(d["draws"]["F-2"]["against"]["F-1"]["by_ten"]) == 6 and list(d["draws"]["F-2"]["against"]) == ["F-1"]
     ships = max(d["draws"][t]["s_per_step"] for t in ("F-1", "F-2")) + sum(x["ms_a_step"] for x in d["edits"].values()) / 1e3
-    assert abs(d["parts_that_ship_s"] - ships) < 6e-4 and any(x.startswith("THE PARTS THAT SHIP, ADDED UP") for x in d["says"])
+    assert abs(d["parts_that_ship_s"] - ships) < 3e-4 and any(x.startswith("THE PARTS THAT SHIP, ADDED UP") for x in d["says"])
 
 
 def _no_collections(tag):
@@ -173,6 +173,40 @@ def test_worth_a_test_only_by_what_ships_from_the_slower_base_draw(seconds, peak
         _steps(box["A-1"], [1700.0] * 60)                    # what runs with parts that no package ships decides nothing
     d = judged(change)
     assert d["worth_a_registered_test"] is worth and abs(d["parts_that_ship_s"] - (seconds - 0.065)) < 0.012, d["says"]
+    assert d["says"][-1] == f"WORTH A REGISTERED TEST: {'YES' if worth else 'NO'}"
+
+
+@pytest.mark.parametrize("gone", [lambda box: box.pop("F-2"), lambda box: box["F-1"].update(clock={"verdict": "REFUSE", "why": "slow"}), lambda box: box["F-2"].update(status="oom")])
+def test_one_base_draw_gives_differences_and_no_yes(gone):
+    def change(box):
+        for t in ("F-1", "F-2"):
+            _steps(box[t], [1800.0] * 60)
+        gone(box)
+    d = judged(change)
+    assert set(d["edits"]) == set(red.FACTORS) and len([t for t in d["draws"] if t[0] == "F"]) == 1 and not {"parts_that_ship_s", "worth_a_registered_test"} & set(d), d["says"]
+    assert d["says"][-1] == "WORTH A REGISTERED TEST: NOT DECIDED, without both draws of F" and not any("ADDED UP" in x for x in d["says"])
+
+
+def test_what_else_a_yes_takes():
+    assert judged(lambda box: box.pop("X-1"))["says"][-1].endswith("NOT DECIDED, without the edits' difference")
+    assert judged(lambda box: box.pop("A-1"))["says"][-1].endswith("NOT DECIDED, without arm A's memory")
+
+
+@pytest.mark.parametrize("ms,worth", [(1924.8, True), (1925.2, False)])
+def test_the_sum_is_compared_before_it_is_rounded(ms, worth):
+    """Both sums are 1.925 to three places."""
+    def at(base):
+        return lambda box: [_steps(box[t], [base] * 60) for t in ("F-1", "F-2")]
+    saved = 1800.0 - judged(at(1800.0))["parts_that_ship_s"] * 1e3
+    d = judged(at(ms + saved))
+    assert d["worth_a_registered_test"] is worth and round(d["parts_that_ship_s"], 3) == 1.925 and abs(d["parts_that_ship_s"] * 1e3 - ms) < 0.1, d["says"]
+
+
+def test_a_repeat_is_told_and_only_a_failed_clock_earns_one():
+    first = {**_receipt("B-1", change=400.0), "clock": {"verdict": "REFUSE", "sm_median": 2400}}
+    d = judged(firsts={"B-1": first})
+    assert d["void"] == {} and "B-1 WAS REPEATED: the card's clock failed in its first try, 2400 MHz" in d["says"] and d["draws"]["B-1"]["s_per_step"] < d["repeated"]["B-1"]["s_per_step"]
+    assert judged(firsts={"B-1": {**first, "clock": {"verdict": "PASS"}}})["void"] == {"B-1": ["repeated, and its first try's clock had not failed"]}
 
 
 def test_a_drift_does_not_look_like_an_edit(monkeypatch):
@@ -211,6 +245,8 @@ K = ("arm_hook", "record", "look")
     ("F-1", _set("F-1", *K, "counts", "one write", 30, {"1": 0, "2": 1}), "switch one write in step 31"),
     ("F-1", _set("F-1", *K, "counts", "saved state", 30, {"1": 1, "kept": 161}), "switch saved state in step 31"),
     ("A-1", _set("A-1", *K, "counts", "saved state", 30, {"1": 160, "kept": 161}), "switch saved state in step 31"),
+    ("A-1", _set("A-1", *K, "counts", "saved state", 30, {"1": 0, "kept": 0}), "switch saved state counted [0] kept passes in step 31"),
+    ("F-2", _set("F-2", *K, "counts", "saved state", 30, {"1": 0, "kept": 0}), "switch saved state counted [0] kept passes in step 31"),
     ("G-1", _set("G-1", *K, "host", "process", []), "no reading of the host at every step's edge"),
     ("F-1", _set("F-1", *K, "counts", "one upload", 59, {"built": 0, "found": 0, "not_served": 1}), "switch one upload in step 60"),
     ("G-1", _set("G-1", *K, "collections", "edges", [{"on": True, "frozen": 0}] * 61), "objects set aside from the collector: [0]"),
@@ -238,14 +274,22 @@ def test_a_late_compile_is_named_and_stays():
     assert d["draws"]["X-1"]["compiled_in_steps"] == [[23, 3]] and "A COMPILE IN COMPARED STEPS OF X-1: 23; they stay in the score" in d["says"] and d["edits"] == judged()["edits"]
 
 
-def test_a_step_that_keeps_no_layer_says_nothing_against_the_saved_state_s_edit():
-    d = judged(_set("A-1", *K, "counts", "saved state", 30, {"1": 0, "kept": 0}))
-    assert d["void"] == {}, d["void"]
+def test_the_kept_passes_are_held_against_the_table_s():
+    k, kept = _receipt("A-1", own=())["arm_hook"]["record"]["look"], red.kept_passes(kbl._receipt("F-1")["arm_hook"]["record"])
+    assert len(kept) == 60 and min(kept) > 0 and red.switches_as_named("A", k, kept) == []
+    k["counts"]["saved state"][30] = {"1": 0, "kept": 0}
+    assert red.switches_as_named("A", k, kept) == [f"switch saved state counted [0] kept passes in step 31, not [{kept[30]}]"]
+    assert red.switches_as_named("A", k, [*kept[:30], 0, *kept[31:]]) == []      # in a step that keeps no layer the edit has nothing to do
+    f = _receipt("F-1")["arm_hook"]["record"]["look"]
+    del f["counts"]["saved state"][59]
+    assert "counted [] kept passes in step 60" in red.switches_as_named("F", f, kept)[-1]
 
 
-@pytest.mark.parametrize("wrong,why", [({}, None), ({"again": 993}, "993 of 994 tensors were made again in 142 kept passes, 7.0 a pass"), ({"other": 1}, "1 held another tensor"),
-    ({"named": 852, "again": 852}, "6.0 a pass and not 7"), ({"places": {**PLACED["places"], "activation": [142, 141]}}, "'activation': [142, 141]"),
-    ({"ways": [x for x in red.PLACES if x != "keys and values"]}, "no way known to keys and values")])
+@pytest.mark.parametrize("wrong,why", [({}, None), ({"again": 993}, "994 tensors were named and the backward made one again 993 times"), ({"other": 1}, "1 hooks held another tensor"),
+    ({"places": {**PLACED["places"], "activation": [142, 141]}}, "falls short: {'activation': [142, 141]}"),
+    ({"places": {**PLACED["places"], "activation": [141, 141], "cast_linear": [285, 285]}}, "falls short: {'activation': [141, 141], 'cast_linear': [285, 285]}"),
+    ({"places": {x: n for x, n in PLACED["places"].items() if x != "keys and values"}}, "falls short: {'keys and values': None}"),
+    ({"places": {**PLACED["places"], "router": [142, 0]}}, "falls short: {'router': [142, 0]}")])
 def test_a_tensor_that_was_held_whole_is_told_and_stops_nothing(wrong, why):
     d = judged(said={**SAID, "package": {**SAID["package"], "placed": {**PLACED, **wrong}}})
     told = [x for x in d["says"] if "DID NOT TAKE EVERYWHERE in the check of package" in x]
@@ -301,6 +345,57 @@ def test_a_part_whose_draw_says_nothing_is_left_out():
     assert red.compose(stalls, BOX)["parts"] == ["freeze"]                    # the mean counts beside the middle
 
 
+# -- the hook, without a model ---------------------------------------------------------------------------------------------------------------------
+@pytest.fixture(scope="module")
+def hook():
+    for name in ("torch", "bitsandbytes"):
+        pytest.importorskip(name)
+    with pytest.MonkeyPatch.context() as m:
+        for name, mod in (("kbh_reduce", red), ("kbh_host", host)):
+            m.setitem(sys.modules, name, mod)
+        return _load("kbh_hook", KBH / "kbh_hook.py")
+
+
+def test_the_card_s_last_interval_ends_before_anything_is_read(hook, monkeypatch):
+    seen = []
+    monkeypatch.setattr(hook.host, "process", lambda: seen.append("process"))
+    for name, value in (("pinned", None), ("counted", {}), ("passed_by", (0, 0))):
+        monkeypatch.setattr(hook, name, lambda name=name, value=value: seen.append(name) or value)
+    o = object.__new__(hook.Observer)
+    o.steps, o.cuda = [[]], types.SimpleNamespace(Event=lambda **k: types.SimpleNamespace(record=lambda: seen.append("event")))
+    o._read_threads = lambda: seen.append("threads") or {}
+    o._mark(64)
+    o._mark(0)
+    assert seen == ["event"] * 2                          # inside a step nothing is read
+    o._mark(-1)
+    assert seen[2:] == ["event", "threads", "process", "pinned", "counted", "passed_by"] and len(o.used) == 6 and [m[0] for m in o.steps[-1]] == [64, 0, -1]
+
+
+def test_the_same_optimizer_means_the_same_bytes_after_every_step(hook, monkeypatch):
+    import torch
+    x = torch.tensor([0.0, 1.0])
+    for other in (torch.tensor([-0.0, 1.0]), x.double(), x[None], [0.0, 1.0]):
+        assert not hook.same_bytes(x, other)
+    assert hook.same_bytes(x, x.clone()) and hook.same_bytes(torch.tensor(float("nan")), torch.tensor(float("nan"))) and hook.same_bytes(3, 3) and not hook.same_bytes(3, 3.0)
+    assert hook.same_bytes(torch.arange(6).reshape(2, 3).T, torch.arange(6).reshape(2, 3).T.contiguous())
+
+    class Optimizer:
+        """Its two ways part in the second step of three, by the sign of a zero in the state, and meet again."""
+        def __init__(self, params, **k):
+            self.params, self.state, self.t, self.one_wait = params, {p: {} for p in params}, 0, None
+
+        def step(self):
+            self.t += 1
+            for p in self.params:
+                self.state[p] = {"step": self.t, "m": torch.tensor([-0.0 if self.t == at and self.one_wait else 0.0])}
+    at = 2
+    monkeypatch.setattr(hook.adamw8bit, "AdamW8bit", Optimizer)
+    params = [torch.nn.Parameter(torch.zeros(3)) for _ in range(14)]
+    assert hook.the_same_optimizer(params, 1e-3, 0.0)["different"] == list(range(14))
+    at = 9
+    assert hook.the_same_optimizer(params, 1e-3, 0.0)["different"] == []
+
+
 # -- what runs next --------------------------------------------------------------------------------------------------------------------------------
 def _order(left=None, said=SAID, box=BOX, change=None):
     found, draws = {}, []
@@ -326,10 +421,65 @@ def test_the_order_and_its_ends():
     def slow(found):
         for r in found.values():
             r["clock"] = {"verdict": "REFUSE"}
-    assert _order(change=slow) == (["F-1", "B-1"], "STOP")
+    assert _order(change=slow) == (["F-1", "F-1"], "STOP")
     assert _order(change=lambda found: found["F-1"].update(status="oom")) == (["F-1"], "STOP")
     assert red.next_one(red.GATES[:2], [], {**SAID, "F": {"verdict": "DIFFER"}}, {}, BOX) == "STOP"
     assert [red.next_one(red.GATES[:n], [], SAID, {}, BOX) for n in range(5)] == list(red.GATES)
+
+
+def test_a_failed_clock_earns_one_repeat_at_once():
+    def once(*tags):
+        left = list(tags)
+
+        def change(found):
+            tag = next(reversed(found))
+            found[tag]["clock"] = {"verdict": "REFUSE"} if tag in left else {"verdict": "PASS"}
+            if tag in left:
+                left.remove(tag)
+        return change
+
+    def ran(change, time_for=9):
+        found, draws = {}, []
+        while (tag := red.next_one(red.GATES, draws, SAID, found, BOX, red.DRAW_S * (time_for - len(draws)) + 5)) not in ("DONE", "STOP"):
+            draws.append(tag)
+            found.pop(tag, None)
+            found[tag] = _receipt(tag, own=() if tag == "A-1" else None)
+            change(found)
+        return draws
+    rest = [t for t in red.ORDER if t not in ("F-1", "B-1")]
+    assert ran(once("F-1")) == ["F-1", "F-1", "B-1", *rest]
+    assert ran(once("B-1", "X-1")) == ["F-1", "B-1", "B-1", *rest]            # one in the whole run
+    assert ran(once("B-1", "B-1")) == ["F-1", "B-1", "B-1", *rest]
+    assert ran(once("B-1"), 7) == ["F-1", "B-1", "B-1", *[t for t in rest if t != "P-1"]]      # when the time is short it takes the place of the last draw
+    assert ran(once("B-1"), 6) == ["F-1", "B-1", *[t for t in rest if t != "P-1"]]             # or goes itself, by the arm's own place in the rule
+
+    def broken(found):
+        if "B-1" in found:
+            found["B-1"].update(status="oom", clock=None)
+    assert ran(broken) == list(red.ORDER)                                     # nothing but a clock
+
+
+def test_the_first_try_stays_beside_the_repeat(tmp_path, monkeypatch):
+    for f in ("gates-started.txt", "draws-started.txt"):
+        (tmp_path / f).write_text("".join(f"{t}\n" for t in (red.GATES if f[0] == "g" else red.ORDER[:2])))
+    (tmp_path / "box.json").write_text(json.dumps(BOX))
+    last = red.ORDER[1]
+    names = [f"{last}.json", f"clock-{last}.json", f"gpuclk-{last}.txt", f"start-{last}.json", f"{last}.log"]
+    for name in names:
+        (tmp_path / name).write_text("{}")
+    found = {t: _receipt(t) for t in red.ORDER[:2]}
+    found[last]["clock"] = {"verdict": "UNREAD"}
+    monkeypatch.setattr(red, "receipts", lambda folder: found)
+    monkeypatch.setattr(red, "gradients", lambda folder: SAID)
+    assert red.hand_out(tmp_path) == last and (tmp_path / "draws-started.txt").read_text().split() == [*red.ORDER[:2], last]
+    assert {p.name for p in tmp_path.glob(f"*{last}*")} == {f"{n.rsplit('.', 1)[0]}.first.{n.rsplit('.', 1)[1]}" for n in names}
+
+
+@pytest.mark.parametrize("made,mine,why", [({"zero_signs": 0}, "a" * 64, []), ({"zero_signs": 3}, "a" * 64, ["3 gradients differ in the sign of a zero"]), ({}, "a" * 64, ["None gradients differ in the sign of a zero"]),
+                                           ({"zero_signs": 0}, "b" * 64, ["the digests of all gradients are bbbbbbbbbbbbbbbb and the reference's aaaaaaaaaaaaaaaa"]),
+                                           ({"zero_signs": 0}, None, ["the digests of all gradients are None and the reference's aaaaaaaaaaaaaaaa"])])
+def test_the_same_gradients_are_the_same_bytes(made, mine, why):
+    assert red.other_bytes(made, {"gradients_sha256": "a" * 64}, {"gradients_sha256": mine}) == why
 
 
 def test_arm_a_is_written_down_before_it_starts(tmp_path, monkeypatch):

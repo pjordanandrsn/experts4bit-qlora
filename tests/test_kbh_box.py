@@ -293,7 +293,8 @@ def test_the_whole_run(full):
     assert full.gated == list(red.GATES) and full.started == list(red.ORDER) and "draws: DONE" in full.summary, full.told()
     d = full.verdict
     assert {a: x["verdict"] for a, x in d["gradients"].items()} == dict.fromkeys(("F", "kernel", "package", "A"), "PASS"), d["gradients"]
-    assert d["void"] == {}, d["void"]
+    assert d["void"] == {} == d["repeated"], (d["void"], d["repeated"])
+    assert len({x["gradients_sha256"] for x in d["gradients"].values()}) == 1 and {x["zero_signs"] for x in d["gradients"].values()} == {0}
     assert set(d["draws"]) == set(red.ORDER) and set(d["edits"]) == set(red.FACTORS) and all(x["orders"] == 6 for x in d["edits"].values()), d
     assert "CARD TESTS 8 passed" in full.summary and "7 of them on a card" in full.summary and red.GNF4_SHA in (full.at / "git.txt").read_text() and "LOOK F " in full.summary
 
@@ -310,11 +311,12 @@ def test_each_arm_did_its_own_part(full):
         start = json.loads((full.w / "draws" / f"start-{t}.json").read_text())
         assert start["cpus"] == group["cpus" if "bound" in own[t] else "allowed"] and start["single_thread_mops"] == 16.5 and start["memory"] == ("one node" if "bound" in own[t] else "as it was")
         assert len(k["allocated"]) == len(k["host"]["drain_ms"]) == STEPS + 1 and [x["after_step"] for x in k["objects"]] == [0, 10]
-        assert all(x["tracked"] + x["frozen"] > 10 ** 4 and (x["tracked"] < x["frozen"]) == ("freeze" in own[t]) for x in k["objects"])      # what is set aside is tracked no more
+        assert all(x["tracked"] + x["frozen"] > 10 ** 4 and (x["tracked"] < x["frozen"]) == ("freeze" in own[t]) for x in k["objects"]), (t, k["objects"])      # what is set aside is tracked no more
     counts = look["X-1"]["counts"]
     ran = {(w["2"] > 0, u["built"] == u["found"] > 0, o["waits"] == 2, s["1"] == s["kept"]) for w, u, o, s in zip(*(counts[name] for name in red.EDITS)) if s["kept"]}
     assert ran == {(k, k, p, p) for k in (False, True) for p in (False, True)}      # all four ways ran, by the packages' own counts
-    assert all(a == (b if "kernel" not in on else b / 5) > 0 for a, b, on in zip(look["X-1"]["uploads"], look["F-1"]["uploads"], red.plan_of("X")))      # step for step: a kept layer launches less
+    sent = list(zip(look["X-1"]["uploads"], look["F-1"]["uploads"], red.plan_of("X")))
+    assert all(a == (b if "kernel" not in on else b / 5) > 0 for a, b, on in sent), sent      # step for step: a kept layer launches less
     assert set(full.verdict["draws"]["X-1"]["by_way"]) == {"neither", "kernel", "package", "kernel and package"}
     assert {o["waits"] for o in look["F-1"]["counts"]["optimizer"]} == {look["F-1"]["counts"]["optimizer"][0]["tensors"] + 1}
     if group["cpus"] != group["allowed"]:
@@ -400,11 +402,23 @@ def test_a_machine_without_a_group_of_cores_loses_that_arm_alone(tmp_path, tiny,
 
 def test_the_time_that_is_left_decides_what_goes(tmp_path, tiny, full):
     s = _same_clocks(Sandbox(tmp_path, tiny, like=full), full)
-    assert s.run(replay=full.w / "draws", env={"TC1_DEADLINE_EPOCH": str(int(time.time()) + 6 * red.DRAW_S + 90)}) == 0
-    gone = set(red.ORDER) - set(s.started)                 # how many depends on how fast this machine replays the checks
-    assert gone in [set(red.DROP[:n]) for n in (1, 2, 3, 4)] and s.started[-1] == ("F-2" if "P-1" in gone else "P-1") and "A-1" in s.started, s.started
+    assert s.run(replay=full.w / "draws", env={"TC1_DEADLINE_EPOCH": str(int(time.time()) + 4 * red.DRAW_S + 90)}) == 0
+    # time for three of the six after the first: those that decide go before the ones that explain. A replay takes no time, so some of these come later
+    assert s.started[:2] == ["F-1", "X-1"] and {"A-1", "F-2"} <= set(s.started) and s.verdict["void"].keys() <= set(red.DROP[:3]), s.started
     s = Sandbox(tmp_path / "x", tiny, like=full)
     assert s.run(replay=full.w / "draws", env={"TC1_DEADLINE_EPOCH": str(int(time.time()) + 300)}) == 12 and "CUT" in s.summary and "guest dropped: " in s.summary.splitlines()[-1]
+
+
+def test_a_draw_with_a_slow_clock_runs_once_more(tmp_path, tiny, full):
+    s = _same_clocks(Sandbox(tmp_path, tiny, like=full), full)
+    s.edit("kbh_run.sh", (f'cp {full.w}/draws/gpuclk-$tag.txt draws/ & true &', '{ if [ "$tag" = G-1 ] && [ ! -e slow ]; then : > slow; sed -E "s/^([0-9]+) [0-9]+/\\1 2400/" '
+                          f'{full.w}/draws/gpuclk-$tag.txt > draws/gpuclk-$tag.txt; else cp {full.w}/draws/gpuclk-$tag.txt draws/; fi; }} &'))
+    assert s.run(replay=full.w / "draws") == 0, s.out[-3000:]
+    at = red.ORDER.index("G-1")
+    assert s.started == [*red.ORDER[:at + 1], *red.ORDER[at:]], s.started
+    first, d = json.loads((s.w / "draws" / "clock-G-1.first.json").read_text()), s.verdict
+    assert first["verdict"] == "REFUSE" and (s.w / "draws" / "G-1.first.json").exists() and (s.w / "draws" / "G-1.first.log").exists()
+    assert d["void"] == {} and d["repeated"]["G-1"]["clock_mhz"] == 2400 and "G-1 WAS REPEATED" in s.summary
 
 
 @pytest.mark.parametrize("code,why,env,case", [

@@ -158,10 +158,19 @@ class Placed:
                 "places": {p: list(n) for p, n in sorted(self.places.items())}, "ways": sorted(kept_tensors._WAYS)}
 
 
+def same_bytes(a, b):
+    """Of two tensors, their type and shape too; two of anything else have to be equal."""
+    if not torch.is_tensor(a) or not torch.is_tensor(b):
+        return type(a) is type(b) and a == b
+    raw = [x.detach().contiguous().reshape(-1).view(torch.uint8) for x in (a, b)]
+    return a.dtype == b.dtype and a.shape == b.shape and torch.equal(*raw)
+
+
 def the_same_optimizer(params, lr, weight_decay, steps=3, at_a_time=12):
     """The optimizer's edit against bitsandbytes' own step, in no step's time: copies of every adapter, a dozen at a time, take ``steps`` steps each way from
-    the same bytes and the same gradients. Parameters and state have to stay the same bytes. Counted: the calls that went to the kernel itself, against the
-    tensors that are large enough for 8-bit state (bitsandbytes keeps 32 bits for the small ones, and the edit leaves those to it), and the waits."""
+    the same bytes and the same gradients. After each step parameters and state have to be the same bytes, of the same type and shape. Counted: the calls that
+    went to the kernel itself, against the tensors that are large enough for 8-bit state (bitsandbytes keeps 32 bits for the small ones, and the edit leaves
+    those to it), and the waits."""
     out = {"tensors": len(params), "of_8_bits": sum(p.numel() >= 4096 for p in params), "steps": steps, "groups": 0, "direct": 0, "waits": 0, "waits_off": 0, "different": []}
     real = adamw8bit._kernel
 
@@ -175,22 +184,22 @@ def the_same_optimizer(params, lr, weight_decay, steps=3, at_a_time=12):
     adamw8bit._kernel = kernel
     try:
         for g in range(0, len(params), at_a_time):
-            few, ways = params[g:g + at_a_time], []
+            few, make, ways = params[g:g + at_a_time], torch.Generator(params[g].device).manual_seed(g), {}
             for on in (True, False):
-                make = torch.Generator(few[0].device).manual_seed(g)
                 mine = [torch.nn.Parameter(p.detach().clone()) for p in few]
                 opt = adamw8bit.AdamW8bit(mine, lr=lr, weight_decay=weight_decay)
-                opt.one_wait, before = on, WAITS["waits"]
-                for _ in range(steps):
-                    for p in mine:
-                        p.grad = torch.randn(p.shape, generator=make, device=p.device).to(p.dtype)
-                    opt.step()
-                out["waits" if on else "waits_off"] += WAITS["waits"] - before
-                ways.append([{"parameter": p.detach(), **opt.state[p]} for p in mine])
+                opt.one_wait, ways[on] = on, (mine, opt)
             out["groups"] += 1
-            for i, (a, b) in enumerate(zip(*ways)):
-                if a.keys() != b.keys() or not all(torch.equal(v, b[k]) if torch.is_tensor(v) else v == b[k] for k, v in a.items()):
-                    out["different"].append(g + i)
+            for _ in range(steps):
+                gradients = [torch.randn(p.shape, generator=make, device=p.device).to(p.dtype) for p in few]
+                for on, (mine, opt) in ways.items():
+                    before = WAITS["waits"]
+                    for p, grad in zip(mine, gradients):
+                        p.grad = grad.clone()
+                    opt.step()
+                    out["waits" if on else "waits_off"] += WAITS["waits"] - before
+                a, b = ([{"parameter": p.detach(), **opt.state[p]} for p in mine] for mine, opt in ways.values())
+                out["different"] += [g + i for i, (x, y) in enumerate(zip(a, b)) if g + i not in out["different"] and (x.keys() != y.keys() or not all(same_bytes(v, y[k]) for k, v in x.items()))]
     finally:
         adamw8bit._kernel = real
     return out
@@ -306,10 +315,17 @@ class Observer(kbl.Observer):
     def _read_threads(self):
         return {who: host.thread(native) for who, (_, native) in self.threads.items()}
 
+    def _mark(self, positions):
+        """Lane KML's marks on the card's clock. The one that ends a step comes first, and at once after it what the step has used is read: before anything
+        else at the edge uses more, and in no interval of the card's."""
+        super()._mark(positions)
+        if positions == -1:
+            self.used = self._read_threads(), host.process(), pinned(), counted(), _waited[0], passed_by()
+
     def step_edge(self, i):
         self.collector.close()
-        now, whole, pins, ran, waited, (anew, sent) = self._read_threads(), host.process(), pinned(), counted(), _waited[0], passed_by()
-        super().step_edge(i)
+        super().step_edge(i)                               # it makes the mark
+        now, whole, pins, ran, waited, (anew, sent) = self.used
         last = i >= int(self.args.steps)
         self.allocated.append(int(self.cuda.memory_allocated()))
         self.drains.append(round(self.drain, 3))
