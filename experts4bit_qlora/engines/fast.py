@@ -981,7 +981,8 @@ def enable_fast_train(model, verbose: bool = False, dgrad: bool = False, absmax_
     It also routes the model's training forward through the chunked causal-LM loss
     (``engines/chunked_lm_loss.py``) where the fp32 logits would reach 1 GiB -- ``E4B_CHUNKED_LM_LOSS``
     is ``auto`` by default; ``1`` (or a chunk size) chunks every training forward, ``0`` none;
-    ``disable_fast_train`` unwinds it.
+    ``disable_fast_train`` unwinds it. The other training forwards take the stock loss as one autograd
+    node, with the stock bytes in less memory (``engines/one_node_loss.py``; ``E4B_ONE_NODE_LOSS=0``: off).
     """
     try:
         from nf4_qlora import fused_grouped_lora  # noqa: F401
@@ -1095,7 +1096,7 @@ def enable_fast_train(model, verbose: bool = False, dgrad: bool = False, absmax_
         keep_moe_activations(model, keep, verbose=verbose)
     # E4B_CHUNKED_LM_LOSS, `auto` by default (TC1 amendment 44): a training forward whose fp32 logits would reach 1 GiB takes the loss
     # over token chunks, the [tokens, vocab] logits never materialised (engines/chunked_lm_loss.py); smaller ones run stock. `1` or a
-    # chunk size chunks every training forward, `0` keeps the stock loss. A model whose logits path the module does not reproduce keeps
+    # chunk size chunks every training forward, `0` none. A model whose logits path the module does not reproduce keeps
     # the stock loss -- with a warning when the variable was set, silently when the default applied.
     from .chunked_lm_loss import (chunked_lm_loss_by_default, chunked_lm_loss_min_bytes, chunked_lm_loss_requested,
                                   enable_chunked_lm_loss)
@@ -1103,11 +1104,11 @@ def enable_fast_train(model, verbose: bool = False, dgrad: bool = False, absmax_
     if chunk is not None:
         enable_chunked_lm_loss(model, chunk, verbose=verbose, min_logits_bytes=chunked_lm_loss_min_bytes(),
                                quiet_refusal=chunked_lm_loss_by_default())
-    # Opt-in (E4B_ONE_NODE_LOSS=1): the forwards the chunked loss leaves alone take the stock loss as one autograd node, with the stock bytes
-    # in less memory (engines/one_node_loss.py). After the chunked loss, which takes only a model with its stock loss.
-    from .one_node_loss import enable_one_node_loss, one_node_loss_requested
+    # On by default (E4B_ONE_NODE_LOSS=0 turns it off): the forwards the chunked loss leaves alone take the stock loss as one autograd node,
+    # with the stock bytes in less memory (engines/one_node_loss.py). A refused model keeps the stock loss, as above.
+    from .one_node_loss import enable_one_node_loss, one_node_loss_by_default, one_node_loss_requested
     if patched and one_node_loss_requested():
-        enable_one_node_loss(model, verbose=verbose)
+        enable_one_node_loss(model, verbose=verbose, quiet_refusal=one_node_loss_by_default())
     # E4B_CKPT_OFFLOAD (engines/ckpt_offload.py): unset = the reentrant checkpoint for every checkpointed decoder layer (TC1
     # amendment 64), 1 = the same with its inputs in pinned host memory, 0 = Hugging Face's checkpoint.
     from .ckpt_offload import (checkpoint_offload_explicit, checkpoint_offload_mode, checkpoint_offload_requested,

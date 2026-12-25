@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
-"""The causal-LM training loss as one autograd node (``E4B_ONE_NODE_LOSS=1``, off by default): the stock bytes, in less than half the memory.
+"""The causal-LM training loss as one autograd node (on by default; ``E4B_ONE_NODE_LOSS=0``: off): the stock bytes, in less than half the memory.
 
 Hugging Face's loss makes an fp32 copy of the bf16 logits and keeps its log-softmax; the backward makes two more fp32 tensors of that size. At
 the backward's peak that is 12 bytes a logit, the dearest moment of a step with long rows. :class:`OneNodeLoss` saves the logits as the head
@@ -7,12 +7,16 @@ made them, 2 bytes each, and does the fp32 work :data:`ROWS` positions at a time
 logit and 14 for each logit of one block, counted on a CPU.
 
 A position's log-softmax and gradient do not depend on the other positions, and the sum over the positions is still one call of PyTorch's own
-kernel. So loss and gradient are byte-equal to the stock loss on a CPU (``tests/test_one_node_loss.py``). On a card that is not shown yet.
+kernel. So loss and gradient are byte-equal to the stock loss on a CPU (``tests/test_one_node_loss.py``). No registered run has read it on a card yet.
 :mod:`~experts4bit_qlora.engines.chunked_lm_loss` needs less memory still, but it runs the head twice and adds up in another order; under
 ``auto`` it keeps the forwards it takes today, those whose fp32 logits reach 1 GiB, and this loss gets the others.
 
 It takes training forwards only; without gradients the stock loss runs. The memory estimate and ``keep_layers_under_gb`` go on pricing the
 stock loss, so the same layers are kept with it and without.
+
+:func:`~experts4bit_qlora.enable_fast_train` gives it to a model by default. Two things are errors with it that the stock loss allows: a second
+gradient through the loss (``create_graph=True``), and logits changed in place between the loss and its backward. ``E4B_ONE_NODE_LOSS=0`` keeps the
+stock loss. A model it refuses keeps the stock loss too: silently under the default, with a warning when the switch was set to 1.
 """
 from __future__ import annotations
 
@@ -26,7 +30,7 @@ from .chunked_lm_loss import SUPPORTED, _target
 from .second_gradient import UNFUSED, refuse_second_gradient
 
 __all__ = ["ONE_NODE_LOSS_STATS", "ROWS", "OneNodeLoss", "disable_one_node_loss", "enable_one_node_loss", "one_node_causal_lm_loss",
-           "one_node_loss_requested"]
+           "one_node_loss_by_default", "one_node_loss_requested"]
 
 #: positions a block. At Qwen3's vocabulary and 1,510 positions: 12 blocks, 5.2 bytes a logit.
 ROWS = 128
@@ -41,12 +45,18 @@ _softmax_backward = torch.ops.aten._log_softmax_backward_data.default
 
 
 def one_node_loss_requested() -> bool:
+    """``E4B_ONE_NODE_LOSS``: unset / ``1`` / ``on`` True (the default), ``0`` / ``off`` False."""
     v = os.environ.get("E4B_ONE_NODE_LOSS", "").strip().lower()
-    if v in ("", "0", "off", "false", "no"):
+    if v in ("0", "off", "false", "no"):
         return False
-    if v in ("1", "on", "true", "yes"):
+    if v in ("", "1", "on", "true", "yes"):
         return True
     raise ValueError(f"E4B_ONE_NODE_LOSS must be 0 or 1, got {v!r}")
+
+
+def one_node_loss_by_default() -> bool:
+    """True when ``E4B_ONE_NODE_LOSS`` is unset or empty: nobody asked for the loss, so a refusal is recorded without a warning."""
+    return os.environ.get("E4B_ONE_NODE_LOSS", "").strip() == ""
 
 
 class OneNodeLoss(torch.autograd.Function):
@@ -70,7 +80,7 @@ class OneNodeLoss(torch.autograd.Function):
     @staticmethod
     def backward(ctx, g):
         if torch.is_grad_enabled():
-            refuse_second_gradient("the one-node loss", UNFUSED + " Switched on by itself: disable_one_node_loss(model).")
+            refuse_second_gradient("the one-node loss", UNFUSED + " The stock loss alone: E4B_ONE_NODE_LOSS=0, or disable_one_node_loss(model).")
         logits, y, total = ctx.saved_tensors
         reduction, ignore_index, rows = ctx.how
         out = torch.empty_like(logits)
@@ -104,22 +114,31 @@ def _refusal(target):
     name = type(target).__name__
     if name not in SUPPORTED:
         return f"{name} is not in the chunked loss's table (how its forward calls the loss is not verified)"
-    from transformers.loss.loss_utils import ForCausalLMLoss
-
-    if target.loss_function is not ForCausalLMLoss:
-        return f"{name}.loss_function is {getattr(target.loss_function, '__qualname__', target.loss_function)!r}, not ForCausalLMLoss"
+    try:
+        from transformers.loss.loss_utils import ForCausalLMLoss
+    except ImportError:
+        return "transformers.loss.loss_utils.ForCausalLMLoss is not importable"
+    try:
+        loss_fn = target.loss_function
+    except Exception as e:                                 # an older transformers without the property, or a broken override
+        return f"{name}.loss_function cannot be read ({type(e).__name__}: {e})"
+    if loss_fn is not ForCausalLMLoss:
+        return f"{name}.loss_function is {getattr(loss_fn, '__qualname__', loss_fn)!r}, not ForCausalLMLoss"
     return None
 
 
-def enable_one_node_loss(model, verbose: bool = False) -> int:
-    """Give ``model`` the one-node loss: 1 when installed, 0 when it has it already or is refused, which a ``RuntimeWarning`` says. Call it after
-    ``enable_chunked_lm_loss``, which takes only a model with its stock loss; ``enable_fast_train`` keeps that order."""
+def enable_one_node_loss(model, verbose: bool = False, quiet_refusal: bool = False) -> int:
+    """Give ``model`` the one-node loss: 1 when installed, 0 when it has it already or is refused, which a ``RuntimeWarning`` says. With
+    ``quiet_refusal`` (the default-on path) a refusal is only recorded in :data:`ONE_NODE_LOSS_STATS`. Before ``enable_chunked_lm_loss`` or after
+    it, the result is the same: the chunked loss keeps the forwards it takes, this one gets the others."""
     target = _target(model)
     if getattr(target, "loss_function", None) is one_node_causal_lm_loss:
         return 0
     why = _refusal(target)
     if why is not None:
         ONE_NODE_LOSS_STATS["refused"][type(target).__name__] = why
+        if quiet_refusal:
+            return 0
         warnings.warn(f"[e4b.one_node_loss] refused: {why}; the stock loss runs", RuntimeWarning, stacklevel=2)
         return 0
     target.loss_function = one_node_causal_lm_loss
