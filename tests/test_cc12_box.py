@@ -173,7 +173,8 @@ def _stand_in_cuda(mp, torch, train, base):
 def _fault(mp, torch, name, fault):
     """``optimizer``: the first optimizer step runs out of memory. ``step``: so does every layer-major step over 6,000 tokens. ``crash`` and
     ``hang``: the first optimizer step is a defect, or never ends. ``optimizer_3``: the third one runs out of memory. ``by_size``: a package that says it limits an update's whole logits and still
-    judges each loss by its own size. ``old_rule``: the same, on a card where an update over the limit runs out of memory."""
+    judges each loss by its own size. ``old_rule``: the same, on a card where an update over the limit runs out of memory. ``driver``: CUDA itself
+    runs out in the third step, once, with the error PyTorch raises for that."""
     def raises():
         raise torch.cuda.OutOfMemoryError("CUDA out of memory. A stand-in.")
     if fault == "optimizer":
@@ -181,6 +182,15 @@ def _fault(mp, torch, name, fault):
     elif fault == "optimizer_3":
         real, calls = torch.optim.AdamW.step, []
         mp.setattr(torch.optim.AdamW, "step", lambda *a, **k: raises() if calls.append(1) or len(calls) == 3 else real(*a, **k))
+    elif fault == "driver":
+        from experts4bit_qlora.engines import layer_major
+        real, calls = layer_major.layer_major_step, []
+
+        def step(*a, **k):
+            if calls.append(1) or len(calls) == 3:
+                raise torch.AcceleratorError("CUDA error: out of memory\nA stand-in.")
+            return real(*a, **k)
+        mp.setattr(layer_major, "layer_major_step", step)
     elif fault == "crash":
         mp.setattr(torch.optim.AdamW, "step", lambda *a, **k: 1 / 0)
     elif fault == "hang":
@@ -204,6 +214,23 @@ def _fault(mp, torch, name, fault):
             model, inner, cfg, mbs, *a))                              # inside the step, once the package has chosen
     else:
         assert not fault, fault
+
+
+def _stand_in_room(mp, torch, total, free):
+    """Amendment 4: a card with ``free`` MiB left, whose copy stream and margin the package makes itself, on a trainer that runs on the CPU."""
+    from experts4bit_qlora import loader
+    from experts4bit_qlora.engines import card_memory, offload
+    real_enable, real_room = loader.enable_expert_offload, card_memory.leave_room_for_the_driver
+
+    def enable(*a, **k):
+        offload._prefetch_stream(torch.device("cuda"))                # the package asks for it only where the experts' card is one
+        return real_enable(*a, **k)
+    mp.setattr(torch.cuda, "Stream", lambda *a, **k: object())
+    mp.setattr(torch.cuda, "mem_get_info", lambda *a, **k: (free << 20, total))
+    mp.setattr(torch.cuda.memory, "get_per_process_memory_fraction", lambda *a, **k: 1.0, raising=False)
+    mp.setattr(torch.cuda, "set_per_process_memory_fraction", lambda *a, **k: None)
+    mp.setattr(loader, "enable_expert_offload", enable)
+    mp.setattr(card_memory, "leave_room_for_the_driver", lambda device: real_room("cuda"))
 
 
 def _box_python(argv):
@@ -275,6 +302,8 @@ def _box_python(argv):
             mp.setattr(chunked_lm_loss, "_card_bytes", lambda device: int(say["gib"] * 2**30))
         mp.setattr(train, "DEVICE", "cpu")
         _load("lin_standins", REPO / "tests" / "test_lin_measure_smoke.py").install_fused_standin(mp)
+        if rule.watches_the_room(os.environ["TC1_RUN_ID"]):
+            _stand_in_room(mp, torch, int(say["gib"] * 2**30), say.get("free_mib", 300))
         _fault(mp, torch, name, say.get("fault", {}).get(name))
     sys.argv = list(argv)
     runpy.run_path(argv[0], run_name="__main__")
@@ -315,6 +344,8 @@ def stage(w, tiny):
                      (rule.TOOLS["sha256"], _sha(tiny / "data.json")), (rule.PACKAGE_SHA256, rule.package_digest(REPO / "experts4bit_qlora")),
                      (rule.UPDATED_PACKAGE_SHA256, rule.package_digest(REPO / "experts4bit_qlora")),
                      (rule.SET_PACKAGE_SHA256, rule.package_digest(REPO / "experts4bit_qlora")),
+                     (rule.ROOM_PACKAGE_SHA256, rule.package_digest(REPO / "experts4bit_qlora")),
+                     ("0.1, 5.0, 5.0\n", "0.1, 5.0, 0.5\n"),                # a busy test machine
                      ("GATE = 1 << 30", f"GATE = {1767 * 4 * 257}"), ("SHARE = 5 ", "SHARE = 2956 "),       # 1,767 tokens again, and 2.4 of those
                      ("LAYERS = 48", "LAYERS = 2"), ("WARM, TIMED = 2, 32", "WARM, TIMED = 2, 8"),
                      ("VOCAB = 151_936", "VOCAB = 257"), ('(("train", 3000), ("val", 64))', f'(("train", {ROWS}), ("val", 8))'),
@@ -374,7 +405,9 @@ def rehearsals(tiny, tmp_path_factory):
                **{f"updated {f}": pool.submit(rehearse, tmp_path_factory.mktemp("updated"), tiny, fault={"long_auto": f}, **UPDATED)
                   for f in ("", "by_size", "old_rule", "optimizer_3")},
                **{f"set {f}": pool.submit(rehearse, tmp_path_factory.mktemp("set"), tiny, fault={"long_set": f}, **SET) for f in ("", "old_rule")},
-               "set 3060": pool.submit(rehearse, tmp_path_factory.mktemp("set"), tiny, **SET_3060)}
+               "set 3060": pool.submit(rehearse, tmp_path_factory.mktemp("set"), tiny, **SET_3060),
+               "set room": pool.submit(rehearse, tmp_path_factory.mktemp("room"), tiny, **ROOM),
+               "set driver": pool.submit(rehearse, tmp_path_factory.mktemp("room"), tiny, fault={"long_set": "driver"}, free_mib=100, **ROOM_3060)}
 
 
 def _peaks_are_the_allocators(w, name, base):
@@ -506,9 +539,38 @@ def test_amendment_2_names_the_step_that_ran_out_with_the_setting(rehearsals):
     assert [s["budget"] for s in steps[:3]] == [2048, 2048, 1024]
 
 
+def test_amendment_4_runs_the_same_steps_and_watches_what_stays_free(rehearsals):
+    a, steps = _set(rehearsals, "room")
+    b, before = _set(rehearsals, "")
+    same = ("of", "micro_batches", "budget", "losses", "calls", "loss")
+    assert a["verdict"] == "FITS" and [[s[k] for k in same] for s in steps] == [[s[k] for k in same] for s in before]         # the watch changes nothing
+    r, w = a["room"], rehearsals["set room"].result()[1]
+    assert (r["reading"], r["least_free"], r["package"]["margin"]) == ("KEPT", 300 << 20, 256 << 20) and r["longest_gap_s"] < 5, r
+    assert r["package"]["cap"] == r["package"]["total"] - r["package"]["outside"] - (256 << 20) and r["samples"] > 5
+    assert set(r["around"]) == {"stream", "margin", "backward"} and "room" not in b
+    rows = [json.loads(x) for x in (w / "room_long_set.jsonl").read_text().splitlines()]
+    assert [x["kind"] for x in rows if "kind" in x] == ["stream", "margin", "kept", "backward"]        # each once, over all the steps
+    end = next(json.loads(x)["t"] for x in (w / "events" / "long_set.jsonl").read_text().splitlines() if json.loads(x)["kind"] == "end")
+    assert max(x["t"] for x in rows if "kind" not in x) <= end                                         # no look at a card the process has left
+
+
+def test_amendment_4_reads_cudas_own_out_of_memory_as_running_out(rehearsals):
+    a, steps = _set(rehearsals, "driver")
+    assert (a["verdict"], a["how"]) == ("DOES_NOT_FIT", "backed off to a smaller token budget"), a
+    assert (a["ran_out"]["of"], a["ran_out"]["after_steps"], a["ran_out"]["where"]) == (steps_named(rehearsals)[2], 2, "in this step")
+    assert a["ran_out"]["message"].startswith("CUDA error: out of memory") and [s["budget"] for s in steps[:3]] == [2048, 2048, 1024]
+    assert (a["room"]["reading"], a["room"]["least_free"]) == ("NOT_KEPT", 100 << 20)
+
+
+def steps_named(rehearsals):
+    return [s["of"] for s in _set(rehearsals, "")[1]]
+
+
 UPDATED = {"env": {"TC1_RUN_ID": "cc12-5070u-1"}, "card": "NVIDIA GeForce RTX 5070", "gib": 11.5}
 SET = {**UPDATED, "env": {"TC1_RUN_ID": "cc12-5070c-1"}}
+ROOM = {**UPDATED, "env": {"TC1_RUN_ID": "cc12-5070m-1"}}
 SET_3060 = {"env": {"TC1_RUN_ID": "cc12-3060c-1"}, "card": "NVIDIA GeForce RTX 3060", "gib": 11.63}
+ROOM_3060 = {**SET_3060, "env": {"TC1_RUN_ID": "cc12-3060m-1"}}
 
 
 @pytest.mark.parametrize("more,code,why", [
@@ -519,6 +581,9 @@ SET_3060 = {"env": {"TC1_RUN_ID": "cc12-3060c-1"}, "card": "NVIDIA GeForce RTX 3
     ({**SET, "card": "NVIDIA GeForce RTX 3060"}, 12, "the pins"),
     ({**SET_3060, "card": "NVIDIA GeForce RTX 5070"}, 12, "the pins"),
     ({**SET_3060, "added_steps": ""}, 9, "was not staged"),
+    ({**ROOM, "added_steps": ""}, 9, "was not staged"),
+    ({**ROOM_3060, "added_steps": ""}, 9, "was not staged"),
+    ({**ROOM_3060, "card": "NVIDIA GeForce RTX 5070"}, 12, "the pins"),
     ({**UPDATED, "added_steps": '{"more": [], "spare": []}'}, 19, "not the registered ones"),
     ({"env": {"SEQ": "64"}}, 9, "settings already in the environment: SEQ"),
     ({"env": {"LAYER_MAJOR": "0"}}, 9, "settings already in the environment: LAYER_MAJOR"),

@@ -16,6 +16,8 @@ PACKAGE_SHA256 = "f3e53e2e5585797d40beccbabdbb028f63668d32b2740a4df7d3efe156fc8f
 UPDATED_PACKAGE_SHA256 = "3872efb44927e0fad492d7d518c24a13d4a039e631b01e5e252b0d6fe4aeecad"
 #: Amendment 2: main's package when it was written
 SET_PACKAGE_SHA256 = "a6b4af53c671d5ea0ce04e68bd917e186fe85c9e9fabf668c61c61e0259ece28"
+#: Amendment 4: the package that keeps room for the driver
+ROOM_PACKAGE_SHA256 = "64538883ada34077587c76ed110bac779a09f562ee12f21b916754cf15579b14"
 VERSIONS = {"torch": "2.8.0+cu128", "transformers": "5.18.0", "bitsandbytes": "0.50.2", "datasets": "5.2.0"}
 
 #: the 12 GB cards a run id may name, as torch names them. MIN and MAX GiB keep out the 8 GB and 16 GB cards that share a name.
@@ -54,7 +56,11 @@ ARMS = {
 PLANNED = ("default", "long", "long_auto", "stock")                    # the plan's; Amendment 2 added the last one
 #: one box of an amendment takes one arm, for 19 steps, on a package of its own: {the run ids' beginning: (arm, package)}
 AMENDED = {"cc12-5070u-": ("long_auto", UPDATED_PACKAGE_SHA256), "cc12-5070c-": ("long_set", SET_PACKAGE_SHA256),
-           "cc12-3060c-": ("long_set", SET_PACKAGE_SHA256)}            # Amendment 3
+           "cc12-3060c-": ("long_set", SET_PACKAGE_SHA256),            # Amendment 3
+           "cc12-5070m-": ("long_set", ROOM_PACKAGE_SHA256), "cc12-3060m-": ("long_set", ROOM_PACKAGE_SHA256)}      # Amendment 4
+#: Amendment 4: the margin the package must have kept, the least of the card that may be free at any sample from then to the end of the last
+#: step, the seconds between samples, and what still counts as watched: the longest stretch without a sample, and the fewest a second overall.
+MARGIN_MIB, LEAST_FREE_MIB, SAMPLE_S, LONGEST_GAP_S, LEAST_SAMPLES_A_S = 256, 128, 0.1, 5.0, 5.0
 #: GB: what the package's own estimate allows each arm's measured steps at most, by cc12_bound.py, the same for the three cards
 #: "updated" is Amendment 1's `long_auto`, "long_set" Amendment 2's arm.
 BOUND_GB = {"default": 11.61, "long": 10.83, "long_auto": 12.67, "stock": 10.11, "updated": 11.6, "long_set": 10.82}
@@ -68,9 +74,14 @@ SHARE = 5                               # Amendment 1: and a whole layer-major u
 
 
 def amended(run_id):
-    """``cc12-5070u-1`` -> (its arm, its package) under Amendment 1, ``cc12-5070c-1`` under Amendment 2, ``cc12-3060c-1`` under Amendment 3;
-    None for a run of the plan."""
+    """``cc12-5070u-1`` -> (its arm, its package) under Amendment 1, ``cc12-5070c-1`` under Amendment 2, ``cc12-3060c-1`` under Amendment 3,
+    ``cc12-5070m-1`` and ``cc12-3060m-1`` under Amendment 4; None for a run of the plan."""
     return AMENDED.get(run_id.rstrip("0123456789"))
+
+
+def watches_the_room(run_id):
+    """Whether this is a run of Amendment 4, which reads how much of the card stays free."""
+    return amended(run_id) is not None and run_id.split("-")[1][4:] == "m"
 
 
 def card_of(run_id):

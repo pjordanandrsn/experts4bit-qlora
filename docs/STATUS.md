@@ -752,6 +752,7 @@ tokens had too few flips within one layer to read, on either card.
 | default | where | way back | read |
 |---|---|---|---|
 | chunked LM loss where fp32 logits would reach 1 GiB (and, in a layer-major step, where the update's together would pass a fifth of the card: against running out of memory, its speed not read) | `enable_fast_train` | `E4B_CHUNKED_LM_LOSS=0` | `e4b.train.chunked-lm-loss.auto.default-decision.5090.2026-10-05` |
+| 256 MiB of a card of up to 16 GB kept away from PyTorch, for CUDA's own use | `python -m experts4bit_qlora.train` | `E4B_DRIVER_MARGIN_MIB=0` | none yet: [the plan](../bench/cc12/CC12-PREREG-AMENDMENT-4.md) |
 | double-quantized expert absmax | `enable_fast_train` | `E4B_ABSMAX_DQ=0` or `absmax_dq=False` (offload, batched, residency and NVMe engines need fp32) | `e4b.train.absmax-dq.qwen3.5090.2026-10-05`, `e4b.train.absmax-dq.packed-4k.5090.2026-10-07` |
 | prebound Triton launches | e4b, grouped-nf4-gemm | `E4B_TRITON_PREBIND=0`, `GNF4_TRITON_PREBIND=0` | `e4b.train.prebind.qwen3.5090.2026-10-05` |
 | PyTorch's reentrant checkpoint | `enable_fast_train` (a `Trainer` with `gradient_checkpointing=True` re-enables Hugging Face's) | `E4B_CKPT_OFFLOAD=0` | `e4b.train.ckpt-flavour.default.5090.2026-10-07.am81` |

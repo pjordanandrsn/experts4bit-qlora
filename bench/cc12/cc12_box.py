@@ -212,6 +212,63 @@ def environment(name, work):
             "E4B_OFFLOAD_STATS": "1", "HF_DATASETS_CACHE": str(work / "cache" / name)}
 
 
+def watch_the_room(torch, path, t0):
+    """Amendment 4: what of the card is free, as CUDA gives it, whoever holds the rest. Ten times a second on this process's own clock, so no
+    sample is of a time after its end; and just before and after the copy stream is made, the package's margin is set and the first backward.
+    Returns the function that ends the sampling. It reads, and changes nothing."""
+    import threading
+
+    from experts4bit_qlora.engines import card_memory
+    from experts4bit_qlora.engines import offload as off
+    log, over = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_APPEND, 0o644), threading.Event()
+
+    def now():
+        free, total = torch.cuda.mem_get_info()
+        return {"t": time.monotonic() - t0, "free": free, "total": total, "reserved": torch.cuda.memory_reserved()}
+
+    def write(row):
+        os.write(log, (json.dumps(row) + "\n").encode())
+
+    def around(kind, call, *a, **k):
+        before = now()
+        try:
+            return call(*a, **k)
+        finally:
+            write({"kind": kind, "before": before, "after": now()})
+    real_stream, real_room, real_backward, seen = off._prefetch_stream, card_memory.leave_room_for_the_driver, torch.autograd.backward, []
+
+    def prefetch_stream(device):
+        return real_stream(device) if device in off._PREFETCH_STREAMS else around("stream", real_stream, device)
+
+    def leave_room(device):
+        kept = around("margin", real_room, device)
+        write({"kind": "kept", "t": time.monotonic() - t0, "kept": kept})
+        return kept
+
+    def backward(*a, **k):
+        if seen:                                                      # a checkpointed layer's own backward runs inside the first one
+            return real_backward(*a, **k)
+        seen.append(1)
+        return around("backward", real_backward, *a, **k)
+
+    def sample():
+        while not over.is_set():
+            try:
+                free, _ = torch.cuda.mem_get_info()
+                write({"t": time.monotonic() - t0, "free": free})
+            except RuntimeError as e:                                 # a stretch without samples is the reducer's to judge
+                write({"kind": "unread", "t": time.monotonic() - t0, "why": str(e)[:200]})
+            over.wait(R.SAMPLE_S)
+    off._prefetch_stream, card_memory.leave_room_for_the_driver, torch.autograd.backward = prefetch_stream, leave_room, backward
+    sampler = threading.Thread(target=sample, daemon=True)
+    sampler.start()
+
+    def end():
+        over.set()
+        sampler.join(10)
+    return end
+
+
 def arm(args):
     name, t0 = args.name, time.monotonic()
     cfg, table = R.ARMS[name], frozen()
@@ -224,6 +281,10 @@ def arm(args):
     from experts4bit_qlora.engines import chunked_lm_loss, fast, layer_major
     from experts4bit_qlora.engines import offload as off
     log = os.open(args.out / "events" / f"{name}.jsonl", os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_APPEND, 0o644)
+    ran_out, end_of_watch = (lambda e: isinstance(e, torch.cuda.OutOfMemoryError)), lambda: None
+    if R.watches_the_room(os.environ["TC1_RUN_ID"]):
+        from experts4bit_qlora.engines import card_memory
+        ran_out, end_of_watch = card_memory.is_out_of_memory, watch_the_room(torch, args.out / f"room_{name}.jsonl", t0)
     reset = torch.cuda.reset_peak_memory_stats
 
     def emit(kind, **fields):
@@ -269,8 +330,9 @@ def arm(args):
         before = [stats.get(k, 0) for k in ("updates_chunked", "updates_whole")]
         try:
             return real_layer_major(model, *a, **k)
-        except torch.cuda.OutOfMemoryError as e:
-            emit("allocator", message=str(e)[:900])
+        except RuntimeError as e:
+            if ran_out(e):
+                emit("allocator", message=str(e)[:900])
             raise
         finally:
             chunked, whole = (stats.get(k, 0) > n for k, n in zip(("updates_chunked", "updates_whole"), before))
@@ -372,9 +434,11 @@ def arm(args):
     try:
         train.main()
     except BaseException as e:
-        emit("died", type=type(e).__name__, out_of_memory=isinstance(e, torch.cuda.OutOfMemoryError), message=str(e)[:900],
+        emit("died", type=type(e).__name__, out_of_memory=ran_out(e), message=str(e)[:900],
              all_in_chunks=state.get("all_in_chunks"), **under_way(), **memory())
         raise
+    finally:
+        end_of_watch()
     emit("end", **memory())
     return 0
 
