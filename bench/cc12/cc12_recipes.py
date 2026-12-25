@@ -60,7 +60,7 @@ PLANNED = ("default", "long", "long_auto", "stock")                    # the pla
 AMENDED = {"cc12-5070u-": ("long_auto", UPDATED_PACKAGE_SHA256), "cc12-5070c-": ("long_set", SET_PACKAGE_SHA256),
            "cc12-3060c-": ("long_set", SET_PACKAGE_SHA256),            # Amendment 3
            "cc12-5070m-1": ("long_set", ROOM_PACKAGE_SHA256), "cc12-3060m-1": ("long_set", ROOM_PACKAGE_SHA256),            # Amendment 4
-           "cc12-5070m-": ("long_set", NUMBERED_PACKAGE_SHA256), "cc12-3060m-": ("long_set", NUMBERED_PACKAGE_SHA256)}      # Amendment 5
+           "cc12-5070m-2": ("long_set", NUMBERED_PACKAGE_SHA256), "cc12-3060m-2": ("long_set", NUMBERED_PACKAGE_SHA256)}    # Amendment 5: no third
 #: Amendment 4: the margin the package must have kept, the least of the card that may be free at any sample from then to the end of the last
 #: step, the seconds between samples, and what still counts as watched: the longest stretch without a sample, and the fewest a second overall.
 MARGIN_MIB, LEAST_FREE_MIB, SAMPLE_S, LONGEST_GAP_S, LEAST_SAMPLES_A_S = 256, 128, 0.1, 5.0, 5.0
@@ -78,7 +78,7 @@ SHARE = 5                               # Amendment 1: and a whole layer-major u
 
 def amended(run_id):
     """``cc12-5070u-1`` -> (its arm, its package) under Amendment 1, ``cc12-5070c-1`` under Amendment 2, ``cc12-3060c-1`` under Amendment 3,
-    ``cc12-5070m-1`` and ``cc12-3060m-1`` under Amendment 4, any later number of theirs under Amendment 5; None for a run of the plan."""
+    ``cc12-5070m-1`` and ``cc12-3060m-1`` under Amendment 4, their one repeat, ``-2``, under Amendment 5; None for a run of the plan."""
     return AMENDED.get(run_id) or AMENDED.get(run_id.rstrip("0123456789"))
 
 

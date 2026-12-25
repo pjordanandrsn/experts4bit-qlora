@@ -1122,7 +1122,8 @@ def test_run_ids_name_the_card(rule):
     assert not any(rule.amended(x) for x in ("cc12-5070-1", "cc12-3060u-1", "cc12-4070sc-1", "cc12-3060-1", "cc12-5070c-x", "cc12-3060c-x"))
     assert [rule.card_of(x) for x in ("cc12-3060u-1", "cc12-4070sc-1", "cc12-5070c-", "cc12-5070c-x", "cc12-3060c-")] == [None] * 5
     assert len({rule.package_of(x) for x in ("cc12-5070-1", "cc12-5070u-1", "cc12-5070c-1", "cc12-5070m-1", "cc12-5070m-2")}) == 5
-    assert {rule.package_of(x) for x in ("cc12-3060m-2", "cc12-5070m-2", "cc12-5070m-11")} == {rule.NUMBERED_PACKAGE_SHA256}
+    assert {rule.package_of(x) for x in ("cc12-3060m-2", "cc12-5070m-2")} == {rule.NUMBERED_PACKAGE_SHA256}
+    assert [rule.card_of(x) or rule.amended(x) for x in ("cc12-5070m-3", "cc12-3060m-3", "cc12-5070m-11", "cc12-5070m-0")] == [None] * 4       # one repeat a card
     assert rule.package_of("cc12-3060m-1") == rule.package_of("cc12-5070m-1") and rule.amended("cc12-3060m-1")[0] == "long_set"
     assert rule.card_of("cc12-3060m-1") == "NVIDIA GeForce RTX 3060" and rule.card_of("cc12-5070m-2") == "NVIDIA GeForce RTX 5070"
     assert rule.package_of("cc12-3060c-1") == rule.package_of("cc12-5070c-1")

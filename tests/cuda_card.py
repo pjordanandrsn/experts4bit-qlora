@@ -36,11 +36,14 @@ class Card(dict):
                 "requested_bytes": {"all": {"peak": self.get("requested", peak)}}}
 
     def limit(self, device):
+        """PyTorch 2.8.0 also makes the card the current one here and in ``cap``, and leaves it so."""
         self.mine(device)
+        self.current = device
         return self["fraction"]
 
     def cap(self, fraction, device):
         self.mine(device)
+        self.current = device
         self["fraction"] = fraction
         self["caps"].append(fraction)
         self["did"].append("capped")
