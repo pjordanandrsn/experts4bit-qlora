@@ -43,6 +43,12 @@ def since(before, now):
             if k != "fell back"} | ({"fell back": {k: n for k, n in since(before["fell back"], now["fell back"]).items() if n}} if "fell back" in now else {})
 
 
+def row_lengths(args, first, count):
+    """How many tokens each row of ``count`` micro-batches has, from micro-batch ``first`` on, by the file that the arm reads them from."""
+    rows, m = kml.read_rows(args), int(args.micro_batch)
+    return [[len(rows[(k * m + j) % len(rows)]) for j in range(m)] for k in range(first, first + count)]
+
+
 class Observer(kbl.Observer):
     def post_load(self, args, model):
         super().post_load(args, model)
@@ -75,7 +81,10 @@ class Observer(kbl.Observer):
         steps = [since(a, b) for a, b in zip(self.seen, self.seen[1:])]
         kind, before = type(self.optimizer), counted()
         out = super().record()                             # runs the two untimed lengths
-        return {**out, "own": {"asked": ASKED, "optimizer": f"{kind.__module__}.{kind.__qualname__}", "step_ms": self.own_ms, "counts": steps, "in_the_untimed_lengths": since(before, counted())}}
+        ran, a = counted(), self.args
+        rows = row_lengths(a, 0, int(a.steps) * int(a.accum))
+        return {**out, "own": {"rows": [rows[i:i + int(a.accum)] for i in range(0, len(rows), int(a.accum))],
+                               "untimed_rows": {x: row_lengths(a, out[x]["micro_batch_index"], 1)[0] for x in red.UNTIMED}, "asked": ASKED, "optimizer": f"{kind.__module__}.{kind.__qualname__}", "step_ms": self.own_ms, "counts": steps, "in_the_untimed_lengths": since(before, ran)}}
 
 
 def make():
@@ -91,6 +100,7 @@ class Places:
 
     def __enter__(self):
         from nf4_qlora import _compact_delta_enabled
+        kept_tensors._able()                               # it tries itself out once in a process, on tensors of its own: before anything is counted here
         self.real, real = (kept_tensors.on_its_node, kept_tensors._make), kept_tensors.on_its_node
         make = kept_tensors._make
 
@@ -127,7 +137,8 @@ class Gate(kbl.Gate):
         before = counted()
         with Places(model) as seen:
             doc, reading = super().read(args, model)
-        return {**doc, "asked": ASKED, "counts": since(before, counted()), "compact_form": seen.form, "places": seen.places, "made_in_the_backward": seen.again,
+        first = (kbl.red.CHECKED_STEP - 1) * int(args.accum)
+        return {**doc, "rows": row_lengths(args, first, int(args.accum)), "asked": ASKED, "counts": since(before, counted()), "compact_form": seen.form, "places": seen.places, "made_in_the_backward": seen.again,
                 "peak_allocated": torch.cuda.max_memory_allocated() or None}, reading
 
 

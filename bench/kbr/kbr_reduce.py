@@ -64,6 +64,8 @@ ITS_OWN = ("E4B_SHA", "GNF4_SHA", "PYTORCH_CUDA_ALLOC_CONF")
 OF_A_CHECK = ("CUBLAS_WORKSPACE_CONFIG", "E4B_TRAIN_DETERMINISTIC", "KML_GATE", "KML_GRADIENTS")
 #: where a kept layer has tensors that its backward makes again, by the package's own names: (calls a pass, tensors a pass)
 PLACES = {"activation": (1, 1), "cast_linear": (2, 2), "down input": (1, 1), "gate_up input": (1, 1), "keys and values": (1, 2)}
+#: the one place that a micro-batch without padding does not have: transformers then drops the mask, and torch copies the keys and values by itself
+NEEDS_A_MASK = "keys and values"
 
 # -- the bars, each read before any rounding ---------------------------------------------------------------------------------------------------------
 BAR_MS, BAR_BYTES, LOSS = 1925.0, 24_000_000_000, 0.005
@@ -88,15 +90,27 @@ def arm(tag):
 
 
 # -- what a step must have counted -------------------------------------------------------------------------------------------------------------------
-def expected(name, sizes, optimizer=True):
-    """The packages' own counts over one optimizer step of micro-batches of ``sizes`` positions. A frozen product runs twice a layer pass; a layer that is not
-    kept has two forward passes, and each layer has one backward. Each count is an equality with all products of the step: kept layers alone cannot reach it."""
-    kept = step_layers(name, sizes)
-    passes, products = sum(kept), 2 * sum(2 * LAYERS - n for n in kept)
+def positions(rows):
+    """The padded positions of each micro-batch, from the lengths of its rows."""
+    return [len(r) * max(r) for r in rows]
+
+
+def places(name, rows):
+    """{place: how many kept passes have it} over micro-batches whose rows are ``rows`` tokens long. Rows of one length need no padding."""
+    kept = step_layers(name, positions(rows))
+    masked = sum(n for n, r in zip(kept, rows) if len(set(r)) > 1)
+    return {p: n for p in PLACES for n in [masked if p == NEEDS_A_MASK else sum(kept)] if n}
+
+
+def expected(name, rows, optimizer=True):
+    """The packages' own counts over one optimizer step of micro-batches whose rows are ``rows`` tokens long. A frozen product runs twice a layer pass; a layer
+    that is not kept has two forward passes, and each layer has one backward. Each count is an equality with all products of the step: kept layers alone cannot
+    reach it."""
+    products = 2 * sum(2 * LAYERS - n for n in step_layers(name, positions(rows)))
     once = products if name == "F" else 0                  # the kernels' own default writes a block once where the compact form serves the call, so never in D
-    calls = sum(c for c, _ in PLACES.values())
-    out = {"one write": {"1": 0, "2": once, "auto": once}, "one upload": {"served": products, "not_served": 0, "auto": products, "backward": 2 * LAYERS * len(sizes)},
-           "kept tensors": {"direct": calls * passes, "again": 0, "whole": 0}, "fell back": {}}
+    calls = sum(PLACES[p][0] * n for p, n in places(name, rows).items())
+    out = {"one write": {"1": 0, "2": once, "auto": once}, "one upload": {"served": products, "not_served": 0, "auto": products, "backward": 2 * LAYERS * len(rows)},
+           "kept tensors": {"direct": calls, "again": 0, "whole": 0}, "fell back": {}}
     return {**out, "optimizer": {"direct": TENSORS, "bitsandbytes": 0}} if optimizer else out
 
 
@@ -109,14 +123,20 @@ def as_counted(got):
     return got
 
 
-def wrong_counts(name, sizes, got, optimizer=True):
-    got = as_counted(got)
-    return [f"{what} counted {got.get(what)}, not {want}" for what, want in expected(name, sizes, optimizer).items() if got.get(what) != want]
+def below_none(got):
+    """The counters that ran backwards: a sum could hide one."""
+    return sorted(k for k, v in (got or {}).items() if (below_none(v) if isinstance(v, dict) else isinstance(v, int) and v < 0))
+
+
+def wrong_counts(name, rows, got, optimizer=True):
+    back, got = below_none(got), as_counted(got)
+    return [f"{what} counted {got.get(what)}, not {want}" for what, want in expected(name, rows, optimizer).items() if got.get(what) != want] + ([f"below none: {', '.join(back)}"] if back else [])
 
 
 def unbound(got):
     """The packages whose own launches did not go through their binding: under another Triton they take its slower way without a word."""
-    return [p for p in ("experts4bit-qlora", "grouped-nf4-gemm") if not ((got or {}).get("bound") or {}).get(p, {}).get("prebound")]
+    n = {p: ((got or {}).get("bound") or {}).get(p, {}).get("prebound") for p in ("experts4bit-qlora", "grouped-nf4-gemm")}
+    return [p for p, x in n.items() if type(x) is not int or x <= 0]
 
 
 def wrong_start(name, start, check=False):
@@ -154,6 +174,21 @@ def ms(r):
     return statistics.median(own(r)["step_ms"][10:])
 
 
+UNTIMED = ("third_micro_batch", "longest_micro_batch")
+
+
+def wrong_lengths(name, h, mine):
+    """The two untimed lengths, whose peaks are held against the memory bar: each ran twice, as the first of a step and as a later one, with every default on."""
+    if any((h.get(x) or {}).get("out_of_memory") for x in UNTIMED):
+        return []                                          # ``unresolved`` or ``without_room`` tells of it
+    rows = mine.get("untimed_rows") or {}
+    if any(not rows.get(x) or positions([rows[x]]) != [(h.get(x) or {}).get("slots")] for x in UNTIMED):
+        return ["the lengths of the rows are not those of the two untimed micro-batches"]
+    a, b = (expected(name, [rows[x]] * 2, optimizer=False) for x in UNTIMED)
+    got, want = as_counted(mine.get("in_the_untimed_lengths")), {what: {k: n + b[what][k] for k, n in of.items()} for what, of in a.items()}
+    return [f"in the two untimed lengths {what} counted {got.get(what)}, not {n}" for what, n in want.items() if got.get(what) != n]
+
+
 def faults(tag, r):
     """Why this draw is not what its name says, its clock aside; empty when it is."""
     out = kbl.faults(tag, r)
@@ -169,16 +204,19 @@ def faults(tag, r):
         out.append(f"not {STEPS} step times that are not rounded")
     elif len(r.get("step_ms") or []) == STEPS and max(abs(a - b) for a, b in zip(mine["step_ms"], r["step_ms"])) > SAME_CLOCK_MS:
         out.append("the hook's step times are not the arm's")
-    counts, sizes = mine.get("counts") or [], [list(b.get("positions", ())) for b in h.get("micro_batches") or []]
-    if len(counts) != STEPS or len(sizes) != STEPS:
-        out.append(f"counts of {len(counts)} steps, not {STEPS}")
+    counts, rows, sizes = mine.get("counts") or [], mine.get("rows") or [], [list(b.get("positions", ())) for b in h.get("micro_batches") or []]
+    if len(counts) != STEPS or len(rows) != STEPS:
+        out.append(f"counts of {len(counts)} steps and rows of {len(rows)}, not {STEPS}")
+    elif [positions(s) for s in rows] != sizes:
+        out.append("the lengths of the rows are not those of the micro-batches that ran")
     else:
-        bad = [(i + 1, w) for i, (c, s) in enumerate(zip(counts, sizes)) for w in [wrong_counts(name, s, c)] if w]
+        bad = [(i + 1, w) for i, (c, s) in enumerate(zip(counts, rows)) for w in [wrong_counts(name, s, c)] if w]
         if bad:
             out.append(f"{len(bad)} steps ran something else, the first is step {bad[0][0]}: {'; '.join(bad[0][1])}")
         loose = [i + 1 for i, c in enumerate(counts) if i >= 10 and unbound(c)]
         if loose:
             out.append(f"in steps {loose[:4]} {' and '.join(unbound(counts[loose[0] - 1]))} did not launch through its own binding")
+    out += wrong_lengths(name, h, mine)
     whole = (h.get("edges") or [{}])[-1].get("peak_allocated")
     if not isinstance(whole, int) or round(whole / 1e9, 3) != r.get("peak_vram_gb"):
         out.append(f"the peak of the steps is {whole} bytes, and the arm says {r.get('peak_vram_gb')} GB")
@@ -194,16 +232,18 @@ def wrong_check(name, doc, start):
         out.append(f"when the hook was loaded the variables were {doc.get('asked')}")
     if doc.get("out_of_memory") or doc.get("refused"):
         return out
-    sizes = doc.get("positions") or []
+    sizes, rows = doc.get("positions") or [], doc.get("rows") or []
+    if positions(rows) != sizes:
+        return [*out, "the lengths of the rows are not those of the micro-batches that ran"]
     passes, form = sum(step_layers(name, sizes)), "on" if name == "F" else "off"
-    out += wrong_counts(name, sizes, doc.get("counts"), optimizer=False)
+    out += wrong_counts(name, rows, doc.get("counts"), optimizer=False)
     want = {"kept": {form: passes} if passes else {}, "recomputed": {form: 2 * (LAYERS * len(sizes) - passes)}}
     if doc.get("compact_form") != want:
         out.append(f"the compact form by layer pass is {doc.get('compact_form')}, not {want}")
-    want = {p: {"calls": c * passes, "direct": c * passes, "tensors": t * passes} for p, (c, t) in PLACES.items()} if passes else {}
+    want = {p: {"calls": PLACES[p][0] * n, "direct": PLACES[p][0] * n, "tensors": PLACES[p][1] * n} for p, n in places(name, rows).items()}
     if doc.get("places") != want:
         out.append(f"the places of a kept layer are {doc.get('places')}, not {want}")
-    again = passes * sum(t for _, t in PLACES.values())
+    again = sum(x["tensors"] for x in want.values())
     if doc.get("made_in_the_backward") != again:
         out.append(f"{doc.get('made_in_the_backward')} tensors were made again in the backward, not {again}")
     return out
@@ -219,6 +259,9 @@ def gradients(folder):
         for g, doc in docs:
             why += [f"{g}: {w}" for w in (wrong_check(name, doc, kml._read(folder / f"start-{g}.json")) if doc else ["no record"])]
         x["peak_allocated"] = [(doc or {}).get("peak_allocated") for _, doc in docs]
+        digests = {g: (kml._read(folder / f"{g}.json") or {}).get("gradients_sha256") for g in dict.fromkeys(("gate-D", *(g for g, _ in docs)))}
+        # the gate takes the two zeros for equal. The word for more than that needs both: no such tensor, and one digest over the bytes of all of them
+        x.update(gradients_sha256=digests, byte_for_byte=x.get("zero_signs") == 0 and None not in digests.values() and len(set(digests.values())) == 1)
         if why:
             x.update(verdict="VOID", why=[*why, *x["why"]])
     return out
@@ -250,6 +293,13 @@ def apart(draws):
 def without_room(found, said):
     """{tag: where it ran out of memory}, of the draws that show that their arm does not fit. Of the other claims nothing is read."""
     return {t: claim for t, (claim, lacks) in kml.no_room(found, said).items() if not lacks}
+
+
+def unresolved(found, said):
+    """{tag: why}, of the draws that ran out of memory at an untimed length without showing that their arm does not fit. Such a draw is no pass."""
+    claims, small = kml.no_room(found, said), without_room(found, said)
+    return {t: f"out of memory at {' and '.join(at)}, and it is not known why: {'; '.join(claims.get(t, ('', []))[1]) or 'no reading of it'}" for t, r in found.items()
+            for at in [[x.replace("_", " ") for x in UNTIMED if (kml.record(r).get(x) or {}).get("out_of_memory")]] if at and t not in small}
 
 
 def next_one(checked, draws, said, found):
@@ -313,9 +363,13 @@ def wrong_box(box, plan):
     return out
 
 
-def wrong_order(draws, firsts):
-    """The draws as they were started have to be the registered ones in their order, a repeat right behind its first try."""
+def wrong_order(draws, firsts, found):
+    """The draws as they were started have to be the registered ones in their order, a repeat right behind its first try, and each receipt has to have its start.
+    A run that ended early has a start for every receipt too."""
     out = [f"more than one draw was repeated: {', '.join(firsts)}"] if len(firsts) > 1 else []
+    unknown = [t for t in ORDER if (t in found or t in firsts) and t not in draws]
+    if unknown:
+        out.append(f"receipts of {', '.join(unknown)}, whose start nobody wrote down")
     once = [t for i, t in enumerate(draws) if i == 0 or t != draws[i - 1]]
     if tuple(once) != ORDER[:len(once)] or {t for t in ORDER if draws.count(t) > 1} != set(firsts) or any(draws.count(t) > 2 for t in ORDER):
         out.append(f"the draws started as {' '.join(draws)}, with first tries kept of {', '.join(firsts) or 'none'}")
@@ -336,7 +390,7 @@ def void(found, said, box, plan, firsts, draws):
             why += [f"repeated, and more than its first try's clock had failed: {x}" for x in unsound(t, firsts[t], said)[:1]]
         if why:
             out[t] = why
-    whole = [*wrong_box(box, plan), *wrong_order(draws, firsts), *apart([r for t, r in [*found.items(), *firsts.items()] if t not in out])]
+    whole = [*wrong_box(box, plan), *wrong_order(draws, firsts, found), *apart([r for t, r in [*found.items(), *firsts.items()] if t not in out])]
     return {**out, "the box": whole} if whole else out
 
 
@@ -378,7 +432,7 @@ def verdict(found, said, box=None, plan=None, firsts=None, draws=ORDER):
         says.append(f"{SPEED}: {', '.join(slow)}, and the bar is under {BAR_MS:g}")
     if not mine and not over:
         return {**doc, "verdict": "VOID: F HAS NO VALID DRAW"}
-    gaps = [f"{t}: {lost[t][0]}" for t in ORDER if t in lost and t not in small] + [f"{t}: the peaks of the longest text were not read" for t in mine if t not in small and (len(peaks(good[t])) != 3 or None in peaks(good[t]).values())]
+    gaps = [f"{t}: {lost[t][0]}" for t in ORDER if t in lost and t not in small] + [f"{t}: {why}" for t, why in unresolved(good, said).items()] + [f"{t}: the peaks of the longest text were not read" for t in mine if t not in small and (len(peaks(good[t])) != 3 or None in peaks(good[t]).values())]
     held = None
     if len(good) == len(ORDER):
         held = statistics.mean(good[t]["eval_loss_final"] for t in DRAWS["F"]) - statistics.mean(good[t]["eval_loss_final"] for t in DRAWS["D"])
