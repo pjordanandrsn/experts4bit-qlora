@@ -22,6 +22,8 @@ The offload (``1``) saves memory for a cost. Each layer's input stays off the GP
 
 What the reentrant checkpoint changes for a caller:
 - it does not support ``torch.autograd.grad`` or ``backward(inputs=...)`` through the checkpointed layers;
+- it has no second gradients: PyTorch's checkpoint runs each layer's backward without ``create_graph``, and its second gradients are wrong
+  without an error. e4b's raises instead (:class:`E4bCheckpointFunction`);
 - a layer gets gradients for its contents only when its input requires grad, so this calls the model's
   ``enable_input_require_grads()``, as PEFT does for reentrant checkpointing. That changes no value; ``disable_checkpoint_offload``
   leaves the hook in place.
@@ -42,6 +44,11 @@ these checkpoints. The CLI trainer (``python -m experts4bit_qlora.train``) keeps
 from __future__ import annotations
 
 import os
+
+import torch
+from torch.utils.checkpoint import CheckpointFunction, checkpoint
+
+from .second_gradient import UNFUSED, refuse_second_gradient
 
 CKPT_OFFLOAD_STATS = {"layers": 0, "skipped": None}
 
@@ -80,32 +87,45 @@ def checkpoint_offload_mode() -> str:
     return _REENTRANT if v == _REENTRANT else (CKPT_DEFAULT_MODE or "offload")
 
 
+class E4bCheckpointFunction(CheckpointFunction):
+    """PyTorch's reentrant checkpoint, which refuses ``create_graph=True`` (#2392). It runs the layer's backward in a nested call without
+    ``create_graph``, so grad mode is off in there: no backward inside the layer can see that a second gradient was asked for."""
+
+    @staticmethod
+    def backward(ctx, *grads):
+        if torch.is_grad_enabled():
+            refuse_second_gradient("the reentrant checkpoint", UNFUSED + " Switched on by itself: disable_checkpoint_offload(model). "
+                                   "Checkpoint its layers with use_reentrant=False, the default of gradient_checkpointing_enable().")
+        return CheckpointFunction.backward(ctx, *grads)
+
+
+@torch._disable_dynamo                                               # as PyTorch's own ``checkpoint`` is
+def _checkpoint(fn, *args, preserve_rng_state=True, use_reentrant=True, **kwargs):
+    """``torch.utils.checkpoint.checkpoint(fn, *args, use_reentrant=True)`` on e4b's node."""
+    if kwargs:                                                       # none has a use here: PyTorch ignores some and refuses others
+        checkpoint(torch.clone, torch.zeros((), requires_grad=True), use_reentrant=True, **kwargs)
+    return E4bCheckpointFunction.apply(fn, preserve_rng_state, *args)
+
+
 def offloaded_checkpoint(fn, *args, **kwargs):
     """A ``_gradient_checkpointing_func``: the reentrant checkpoint of ``fn`` with its saved inputs in pinned host memory.
     Under ``E4B_ROUTE_PLAN_REUSE=1`` the recompute reuses the forward's MoE dispatch plans (``engines/route_plan.py``); under
     ``E4B_DOWN_SKIP=1`` it skips each MoE layer's down projection (``engines/down_skip.py``)."""
-    import torch
-    from torch.utils.checkpoint import checkpoint
-
     from . import down_skip
     from .route_plan import scoped
 
-    kwargs.pop("use_reentrant", None)
     with torch.autograd.graph.save_on_cpu(pin_memory=torch.cuda.is_available()):
-        return checkpoint(down_skip.scoped(scoped(fn)), *args, use_reentrant=True, **kwargs)
+        return _checkpoint(down_skip.scoped(scoped(fn)), *args, **kwargs)
 
 
 def reentrant_checkpoint(fn, *args, **kwargs):
     """A ``_gradient_checkpointing_func``: the reentrant checkpoint of ``fn``, its inputs left on the device (the diagnostic half).
     Under ``E4B_ROUTE_PLAN_REUSE=1`` the recompute reuses the forward's MoE dispatch plans (``engines/route_plan.py``); under
     ``E4B_DOWN_SKIP=1`` it skips each MoE layer's down projection (``engines/down_skip.py``)."""
-    from torch.utils.checkpoint import checkpoint
-
     from . import down_skip
     from .route_plan import scoped
 
-    kwargs.pop("use_reentrant", None)
-    return checkpoint(down_skip.scoped(scoped(fn)), *args, use_reentrant=True, **kwargs)
+    return _checkpoint(down_skip.scoped(scoped(fn)), *args, **kwargs)
 
 
 def enable_checkpoint_offload(model, verbose: bool = False, explicit: bool = True, mode: str = "offload") -> int:

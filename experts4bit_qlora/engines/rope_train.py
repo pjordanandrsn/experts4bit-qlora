@@ -22,6 +22,7 @@ try:
 except ImportError:                                   # pragma: no cover
     triton = tl = None
 
+from .second_gradient import UNFUSED, refuse_second_gradient
 from .triton_prebind import prebind
 
 
@@ -101,6 +102,9 @@ class _RopeQK(torch.autograd.Function):
 
     @staticmethod
     def backward(ctx, gq, gk):
+        if torch.is_grad_enabled() and any(g.requires_grad and need for g, need in zip((gq, gk), ctx.needs_input_grad)):
+            # the kernel writes outside autograd
+            refuse_second_gradient("the fused rotary embedding", UNFUSED + " Switched on by itself: disable_fused_rope(model).")
         cos, sin = ctx.saved_tensors
         return _launch(gq, cos, sin, True), _launch(gk, cos, sin, True), None, None
 

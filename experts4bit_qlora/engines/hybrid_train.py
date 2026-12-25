@@ -71,6 +71,7 @@ import os
 import torch
 
 from .hot_residency import target_modules
+from .second_gradient import refuse_second_gradient
 
 _MARKER = "_e4b_hybrid_train"
 _STATS = "_e4b_hybrid_train_stats"
@@ -276,6 +277,9 @@ class _HybridProjFn(torch.autograd.Function):
 
     @staticmethod
     def backward(ctx, grad_y):
+        if torch.is_grad_enabled() and grad_y.requires_grad:       # the kernels write outside autograd
+            refuse_second_gradient("hybrid training's frozen projection", "Load the model without enable_hybrid_train: the experts' "
+                                   "own forward supports create_graph=True.")
         plan, which = ctx.plan, ctx.which
         st = plan.st
         dev = grad_y.device

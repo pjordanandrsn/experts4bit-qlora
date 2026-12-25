@@ -873,9 +873,7 @@ def test_a_zero_routing_weight_raises_and_turns_the_skip_off(ckpt, monkeypatch, 
 
 def test_flag_off_hands_the_checkpoint_the_function_itself(monkeypatch):
     seen = []
-    import torch.utils.checkpoint as tuc
-
-    monkeypatch.setattr(tuc, "checkpoint", lambda fn, *a, **kw: seen.append(fn))
+    monkeypatch.setattr(ckpt_offload, "_checkpoint", lambda fn, *a, **kw: seen.append(fn))
 
     def f(x):
         return x
