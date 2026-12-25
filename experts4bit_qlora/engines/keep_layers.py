@@ -20,8 +20,8 @@ priced, so give a number well below the card's size.
 One micro-batch is priced at a time. A loop that runs a second forward before the first one's backward holds the kept layers of both.
 
 **The kernel's compact adapter form** (``NF4_QLORA_COMPACT_DELTA=1``) is on for the whole run while the setting is, in the recomputed layers too: the
-same values, and less held. It saves the processor work and gives the card more: without kept layers, in an older version, it once made a step 1.3 to
-1.6 % slower on a fast processor. To leave it off in the recomputed layers, set ``NF4_QLORA_COMPACT_DELTA=0`` before the setting is applied; any value
+same values. It saves the processor work and gives the card more: without kept layers, in an older version, it once made a step 1.3 to 1.6 % slower on
+a fast processor. Whether it lowers the peak depends on the run. To leave it off in the recomputed layers, set ``NF4_QLORA_COMPACT_DELTA=0`` before the setting is applied; any value
 you set yourself holds there. A kept layer always uses the form, since its price needs it.
 
 **What a kept layer holds** is less than autograd would hold on its own: :mod:`~experts4bit_qlora.engines.kept_tensors` makes the cheap ones again.
