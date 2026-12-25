@@ -5,6 +5,7 @@
 The part of ``gc_run.sh`` that runs the suites is run here for real, in bash, on two small git repositories that stand in for the
 checkouts. Only the installs, the refusals before them and the card are left out.
 """
+import ast
 import json
 import os
 import re
@@ -95,12 +96,12 @@ def _kernels(tmp_path, new, old):
     subprocess.run([BASH, str(tmp_path / "install.sh"), NEW], check=True)
 
 
-def _run(tmp_path, pin, base=None, require="", tests="@card", new=KERNEL, old=KERNEL, pip="url=${{@: -1}}; bash {0}/install.sh ${{url##*@}}"):
+def _run(tmp_path, pin, base=None, require="", tests="@card", new=KERNEL, old=KERNEL, kernel_tests="def test_k(): pass\n", pip="url=${{@: -1}}; bash {0}/install.sh ${{url##*@}}"):
     w = tmp_path / "gc"
     (w / "logs").mkdir(parents=True)
     shutil.copy(GC / "gc_box.py", w)
     _repo(w / "e4bsrc", pin, "pin")
-    _files(w / "gnf4src" / "kernel", {"test_tile.py": "def test_k(): pass\n"})
+    _files(w / "gnf4src" / "kernel", {"test_tile.py": kernel_tests})
     _kernels(tmp_path, new, old)
     if base is not None:
         _repo(tmp_path / "base", base, "base")
@@ -119,7 +120,7 @@ def _run(tmp_path, pin, base=None, require="", tests="@card", new=KERNEL, old=KE
         date(){{ cat $W/clock 2>/dev/null || command date "$@"; }}     # a test sets the time by writing this file
     """
     # `python` is this one, with the stand-in kernel before the installed packages; a link to it would leave its virtual environment
-    (tmp_path / "bin").mkdir()
+    (tmp_path / "bin").mkdir(exist_ok=True)
     (tmp_path / "bin" / "python").write_text(f'#!/bin/bash\nPYTHONPATH={tmp_path}/site exec "{sys.executable}" "$@"\n')
     (tmp_path / "bin" / "python").chmod(0o755)
     env = {k: v for k, v in os.environ.items() if not k.startswith(("GC_", "PYTEST"))}
@@ -221,6 +222,46 @@ def test_a_process_that_dies_loses_only_its_own_files(tmp_path):
     rc, out, got, log = _run(tmp_path, {"tests/test_a.py": dies, "tests/test_b.py": OK}, base={"tests/test_a.py": dies},
                              require="tests.test_b::test_ok")
     assert rc == 30 and [(s["suite"], s["ok"]) for s in got["GC_SUITE"]] == [("gnf4", True), ("e4b", True), ("e4b2", False)], log
+
+
+@run_for_real
+@pytest.mark.parametrize("ends", ["raise KeyboardInterrupt", "import pytest; pytest.exit('enough', returncode=3)", "import pytest; pytest.exit('enough')"])
+@pytest.mark.parametrize("kernel", [False, True])
+def test_a_run_that_stopped_half_way_has_not_passed(tmp_path, ends, kernel):
+    """Its report has no failure, and the test it stopped in may even read as passed. The base cannot excuse it."""
+    stops = f"def test_1(): pass\ndef test_2(): {ends}\ndef test_3(): assert 0\n"
+    files = {"tests/test_a.py": ASKS + (OK if kernel else stops), "tests/test_b.py": OK}
+    rc, out, got, log = _run(tmp_path, files, base=files, kernel_tests=stops if kernel else "def test_k(): pass\n")
+    assert rc == 30 and re.search(rf"^STOPPED before the last test: {'gnf4' if kernel else 'e4b'}\(rc=[2-9]\)$", out, re.M), log
+    assert not any(s.get("failed") for s in got["GC_SUITE"]), log
+
+
+@run_for_real
+@pytest.mark.parametrize("tests, most", [("@card", "900"), ("tests/test_a.py", "1800")])
+def test_a_test_that_hangs_leaves_time_for_the_others(tmp_path, tests, most):
+    """The alarm each process gets, read by a stand-in for perl."""
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "bin" / "perl").write_text('#!/bin/bash\necho "$2" >> "${0%/bin/perl}/alarms"; shift 2; exec "$@"\n')
+    (tmp_path / "bin" / "perl").chmod(0o755)
+    rc, out, got, log = _run(tmp_path, {"tests/test_a.py": OK}, tests=tests)
+    assert rc == 0, log
+    assert (tmp_path / "alarms").read_text().splitlines() == [f"alarm {most}; exec @ARGV"] * 2
+
+
+def test_the_box_gets_what_the_card_tests_import():
+    """A package of the test extra that a card test imports without a guard is on the box's install line. fastapi was not, and its
+    test would have failed at the base too, which reads as an old failure."""
+    text = (REPO / "pyproject.toml").read_text()
+    extra = {re.split(r"[<>=\[]", x)[0] for x in re.findall(r'"([^"]+)"', re.search(r"^test = \[(.*?)\]$", text, re.M | re.S)[1])}
+    used = set()
+    for name in gc_box.card_tests(str(REPO)):
+        for node in ast.walk(ast.parse((REPO / name).read_text())):
+            used |= {a.name.split(".")[0] for a in node.names} if isinstance(node, ast.Import) else set()
+            used |= {node.module.split(".")[0]} if isinstance(node, ast.ImportFrom) and node.module and not node.level else set()
+    install = re.search(r"^pipx logs/pip_e4b.log .*?\|\|", (GC / "gc_run.sh").read_text(), re.M | re.S)[0]
+    asked = {p for p in extra if p.replace("-", "_") in used} | {"httpx"}      # fastapi's test client imports it
+    assert "fastapi" in asked
+    assert not [p for p in asked if not re.search(rf"[\s\"]{p}[\s\">=]", install)]
 
 
 @run_for_real

@@ -34,14 +34,15 @@ and travels back with the receipts.
 Refusals: CUDA unusable 18, torch will not import 10, torch not the image's `2.8.0+cu128` 28, card outside the declared
 class 15 (compute capability and SM count as torch reports them, never the card's name), disk 13. Then:
 
-1. Install experts4bit-qlora at `GC_E4B_SHA` (transformers 5.18.0, bitsandbytes 0.50.2), then grouped-nf4-gemm at
-   `GC_GNF4_SHA` over it.
+1. Install experts4bit-qlora at `GC_E4B_SHA` (transformers 5.18.0, bitsandbytes 0.50.2, and fastapi for the served tests), then
+   grouped-nf4-gemm at `GC_GNF4_SHA` over it.
 2. Fetch each commit at depth 1 into a fresh checkout. Each checkout is refused (9) unless its HEAD is the pin and its tree
    is clean.
 3. Run a tripwire. It checks that the installed packages' recorded commits are the pins, that torch is the pin, and that the
    installed `nf4_grouped.py` is byte-identical to the checkout's. `versions.txt` also says whether the native CPU kernels
    were built, since the hybrid tests skip without them.
-4. Run both suites. A failure or an error in either one exits 30.
+4. Run both suites. A failure or an error in either one exits 30, and so does a pytest that stopped before its last test (its exit
+   code is neither 0 nor 1), whatever its report says.
 
 `GC CONTRACT PASSED` with exit 0 needs both suites to pass with no failure or error. With `GC_BASE_SHA` a failure that the
 base commit has too does not count, and the line then says so.
@@ -76,7 +77,8 @@ CI has no card, so before a release the tests that need one run here, at the com
 
 - **Which files.** `gc_box.py --card-tests` reads every `tests/test_*.py` of the checkout and takes those that ask for a card
   (`is_available()`, `hybrid_available()`) or import from one that does. `e4b_groups.txt` keeps the list. A file with a required
-  test runs in a process of its own, the others thirty to a process, so a crash loses at most those thirty.
+  test runs in a process of its own, the others thirty to a process, so a crash loses at most those thirty. A process gets 900 s
+  at most, so a test that hangs costs that much and the next process still starts.
 - **A failure.** Each failed test runs once more without the other files, then its file runs on the base
   pair: `GC_BASE_SHA`'s own package, with `GC_BASE_GNF4_SHA` installed over the kernel under test, so that a fault of the new
   kernel is not taken for an old one. The summary has the versions of that run. `GC_BASE` names every one with both outcomes. One that fails at the base too is not new and does not

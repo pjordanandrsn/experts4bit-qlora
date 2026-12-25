@@ -1,12 +1,14 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
-"""One training update at full size inside a 12 GB card's memory: the one that ended lane CC12's run there (its step 43).
+"""One training update at full size in the room PyTorch had on a 12 GB card: the one that ended lane CC12's run there (its step 43).
 
 Qwen3-30B-A3B's shapes with made-up weights, so nothing is downloaded: its 48 layers through the real loader and the trainer's own
 set-up (experts offloaded, rank-8 adapters on experts and attention, AdamW with its state in place), then four micro-batches of 1,548
 to 1,722 positions in one layer-major step. Their whole logits take 3.66 GiB, and ``E4B_CHUNKED_LM_LOSS=auto`` has to put them in
 chunks by itself. Then the same update with whole logits, as before that rule: whether it runs out is recorded, not required.
 
-On a larger card PyTorch may use only what it had on the 12 GB card. The CPU test runs the same code on a tiny model.
+On a larger card PyTorch's allocator is held to what it had on the 12 GB card, and the rule is told that card's size. What this does
+not show: memory outside PyTorch, another card's choice of kernel tiles (4.5 MB apart), or speed. If the whole logits finish too, the
+card held both, and the update shows only that the rule chose chunks. The CPU test runs the same code on a tiny model.
 """
 import gc
 import json
@@ -212,4 +214,4 @@ def test_the_update_that_ran_out_on_a_12gb_card_fits(twelve_gb_card, tmp_path, m
         record_property(name, "ran out of memory" if got is None else
                         f"finished, peak {got['allocated']:.2f} GiB allocated, {got['reserved']:.2f} reserved")
     assert shipped["sound"] and (shipped["updates_chunked"], shipped["updates_whole"]) == (1, 0)
-    assert shipped["reserved"] <= ROOM / GIB
+    assert shipped["reserved"] <= ROOM / GIB                # the limit above was in force

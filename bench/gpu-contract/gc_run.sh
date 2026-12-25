@@ -88,7 +88,7 @@ pipx(){ local log=$1 secs=$2; shift 2
   perl -e "alarm $secs; exec @ARGV" python -m pip install -q --no-input -c $W/constraints.txt "$@" >> $log 2>&1; }
 say "install e4b @$GC_E4B_SHA, then gnf4 @$GC_GNF4_SHA over it (torch held at $TORCH_WANT)"
 pipx logs/pip_e4b.log 1800 --prefer-binary "git+https://github.com/pjordanandrsn/experts4bit-qlora.git@$GC_E4B_SHA" \
-  "transformers==5.18.0" "bitsandbytes==0.50.2" datasets accelerate sentencepiece safetensors "huggingface_hub>=0.23" pytest numpy || { tail -4 logs/pip_e4b.log; say "PIP FAIL (e4b)"; finish 9; }
+  "transformers==5.18.0" "bitsandbytes==0.50.2" datasets accelerate sentencepiece safetensors "huggingface_hub>=0.23" pytest numpy "fastapi>=0.110" "httpx>=0.27" || { tail -4 logs/pip_e4b.log; say "PIP FAIL (e4b)"; finish 9; }
 pipx logs/pip_gnf4.log 900 --force-reinstall --no-deps "git+https://github.com/pjordanandrsn/grouped-nf4-gemm.git@$GC_GNF4_SHA" || { tail -3 logs/pip_gnf4.log; say "PIP FAIL (gnf4)"; finish 9; }
 # clean checkouts at the pins: a depth-1 fetch of the commit itself, refused unless HEAD is the pin and the tree is clean
 checkout(){ local url=$1 sha=$2 dir=$3
@@ -125,14 +125,21 @@ cat versions.txt | tee -a summary.txt
 MARGIN_S=300
 can_run(){ local need=$1 now; now=$(date +%s); [ $((now + need + MARGIN_S)) -le "$GC_DEADLINE_EPOCH" ] && return 0
   say "STOP: $2 needs ${need}s, only $((GC_DEADLINE_EPOCH - now))s left -- skipped (host-limited)"; echo "SKIPPED $2 host-limited deadline" | tee -a summary.txt; return 1; }
-alarm(){ local left=$(( GC_DEADLINE_EPOCH - $(date +%s) - MARGIN_S )); [ "$left" -gt 1800 ] && left=1800; [ "$left" -lt 60 ] && left=60; echo "$left"; }
+# In a release's check one process gets 900 s at most, so that a test that hangs leaves time for the others.
+ALARM_MAX_S=1800; [ "$E4B_TESTS" = @card ] && ALARM_MAX_S=900
+alarm(){ local left=$(( GC_DEADLINE_EPOCH - $(date +%s) - MARGIN_S )); [ "$left" -gt $ALARM_MAX_S ] && left=$ALARM_MAX_S; [ "$left" -lt 60 ] && left=60; echo "$left"; }
 # Eight threads: a rented host can show 255 CPUs and allow 30, and one thread for each of them makes the small CPU tests slower.
 export OMP_NUM_THREADS=8
 echo "threads $OMP_NUM_THREADS, CPUs shown $(getconf _NPROCESSORS_ONLN)" | tee -a summary.txt
 # ---- the two suites, each with -rs (every skip listed) and a junit report; neither stops the other
+# pytest's own exit code: 0 or 1 is a run that reached its last test. Any other (interrupted, ended by a test, nothing collected) can
+# leave a report without a failure, so it fails the suite whatever the report says.
+STOPPED=
+ended(){ [ "$2" -le 1 ] || STOPPED="$STOPPED $1(rc=$2)"; }
 if can_run "${GC_NEED_GNF4_S:-900}" "gnf4 kernel tests"; then
   (cd $W/gnf4src/kernel && PYTHONPATH= perl -e "alarm $(alarm); exec @ARGV" python -m pytest $GNF4_TESTS -q -rs -p no:cacheprovider --junitxml=$W/logs/gnf4.xml) > logs/gnf4_tests.log 2>&1
-  echo "gnf4 kernel tests rc=$?: $(tail -1 logs/gnf4_tests.log)" | tee -a summary.txt
+  trc=$?; ended gnf4 $trc
+  echo "gnf4 kernel tests rc=$trc: $(tail -1 logs/gnf4_tests.log)" | tee -a summary.txt
   grep -E '^SKIPPED' logs/gnf4_tests.log | tee -a summary.txt
 fi
 if can_run "${GC_NEED_E4B_S:-600}" "e4b served tests"; then
@@ -142,11 +149,13 @@ if can_run "${GC_NEED_E4B_S:-600}" "e4b served tests"; then
     s=e4b${E4B_SUITES:+$(($(wc -w <<< "$E4B_SUITES") + 1))}; E4B_SUITES="$E4B_SUITES $s"
     can_run 60 "$s tests" || continue                 # no report, so the contract fails and the summary says which files did not run
     (cd $W/e4bsrc && PYTHONPATH= perl -e "alarm $(alarm); exec @ARGV" python -m pytest $E4B_TESTS -q -rs -p no:cacheprovider --junitxml=$W/logs/$s.xml --continue-on-collection-errors) > logs/${s}_tests.log 2>&1
-    echo "$s tests rc=$?: $(tail -1 logs/${s}_tests.log)" | tee -a summary.txt
+    trc=$?; ended $s $trc
+    echo "$s tests rc=$trc: $(tail -1 logs/${s}_tests.log)" | tee -a summary.txt
     grep -E '^SKIPPED' logs/${s}_tests.log | tee -a summary.txt
   done 3< e4b_groups.txt
 fi
 rc=0; E4B_FAILED=
+[ -z "$STOPPED" ] || { echo "STOPPED before the last test:$STOPPED" | tee -a summary.txt; rc=30; }
 for s in gnf4 ${E4B_SUITES:-e4b}; do
   [ -s logs/$s.xml ] || { echo "GC_SUITE {\"suite\": \"$s\", \"ok\": false, \"why\": \"no junit report\"}" | tee -a summary.txt; rc=30; continue; }
   python $W/gc_box.py --junit logs/$s.xml --suite $s | tee -a summary.txt; [ "${PIPESTATUS[0]}" = 0 ] && continue
