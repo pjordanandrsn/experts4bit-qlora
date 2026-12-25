@@ -341,5 +341,5 @@ def test_enable_fast_train_warns_of_a_refusal_only_where_it_was_asked_for(monkey
     with warnings.catch_warnings(record=True) as seen:
         warnings.simplefilter("always")
         assert enable_fast_train(m) >= 1
-    assert [str(w.message) for w in seen if "one_node_loss" in str(w.message)] == [] if value is None else len(seen) == 1
+    assert len([w for w in seen if "one_node_loss" in str(w.message)]) == (0 if value is None else 1)
     assert m.loss_function is own
