@@ -17,10 +17,10 @@ adapters of the kept layers and gave adapters in earlier layers wrong gradients.
 - **`QLoRASetup(attn_4bit=True)` works on Qwen3-MoE again.** From 0.57.0 it raised.
 - **Continue a run:** `SAVE_EVERY=N`, then the same command with `RESUME_FROM=OUT/resume.pt`. Bit-identical on one RTX 5090
   (OLMoE-1B-7B, 24 steps, one seed). Not with `TRAIN_ARENA`.
-- **Out of memory:** the trainer retries the failed step from its first row.
 - **`TRAIN_ROUTER=1`** saves the router. Earlier adapters lack it.
 - **`layer_major_step`** keeps packed examples apart.
 - **`pair_by_length`** cuts padding in your loop. Speed not measured.
+- **Triton 3.8:** our launch shortcut covers 3.4, 3.6 and 3.7. Under 3.8 results are the same bytes, steps slightly slower.
 
 **Load and merge**
 
