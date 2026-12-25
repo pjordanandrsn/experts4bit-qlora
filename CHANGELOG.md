@@ -6,7 +6,7 @@ Changes merged since the last release are one file each in [`changelog.d/`](chan
 
 ## 0.61.0 — 2026-12-24 — continue an interrupted training run, and four silent errors gone
 
-**0.61.0.** An interrupted training run can be continued, and four silent errors are gone. Upgrade if you train or load a cut model. Two
+**0.61.0.** Continue an interrupted training run; four silent errors are gone. Upgrade if you train or load a cut model. Two
 defaults changed (bold in the table). grouped-nf4-gemm 0.43.0 is still enough.
 
 **Train these adapters again:** with `QLoRASetup.keep_moe_layers` above 0 (default 0), versions 0.49.0 to 0.60.0 did not train the attention
@@ -14,12 +14,13 @@ adapters of the kept layers and gave adapters in earlier layers wrong gradients.
 
 **Train**
 
-- **Continue a run:** `SAVE_EVERY=N`, then the same command with `RESUME_FROM=OUT/resume.pt`. Same result bit for bit on one RTX 5090
+- **`QLoRASetup(attn_4bit=True)` works on Qwen3-MoE again.** From 0.57.0 it raised.
+- **Continue a run:** `SAVE_EVERY=N`, then the same command with `RESUME_FROM=OUT/resume.pt`. Bit-identical on one RTX 5090
   (OLMoE-1B-7B, 24 steps, one seed). Not with `TRAIN_ARENA`.
 - **Out of memory:** the trainer retries the failed step from its first row.
 - **`TRAIN_ROUTER=1`** saves the router. Earlier adapters lack it.
 - **`layer_major_step`** keeps packed examples apart.
-- **`pair_by_length`** cuts padding in your own loop. Speed not measured.
+- **`pair_by_length`** cuts padding in your loop. Speed not measured.
 
 **Load and merge**
 
@@ -49,6 +50,7 @@ adapters of the kept layers and gave adapters in earlier layers wrong gradients.
 | merges with `merged_arena.write` | silent | may raise a `RuntimeWarning`; the arena is written as before |
 | **trains offloaded experts on the fused path** (`FAST_TRAIN=1`, `enable_fast_train(dgrad=True)`), not layer-major | copied a layer's experts whole | copies only the routed ones from pinned memory, and the log says which; `E4B_TRAIN_EXACT_ROWS=0` copies whole layers |
 | **trains with `layer_major_step` on a small card** | kept each micro-batch's logits whole up to 1 GiB, all of them until the backward | takes the whole update's loss in chunks where the logits together pass a fifth of the card (2.4 GiB on 12 GB), so the last digits can differ between cards of different size; `E4B_CHUNKED_LM_LOSS=0` never chunks, `1` always |
+| sets `E4B_DOWN_SKIP=1` | with grouped-nf4-gemm 0.53.0 or later: the full recompute, right results, no memory saved | skips there too; not yet run on a card |
 | trains with `enable_hybrid_train` | scaled each expert's LoRA output with its padding | scales only the routed rows: the same results bit for bit on the CPU, not measured on a card; there is no switch |
 
 ### `pair_by_length`: less padding for a loop that takes rows in the data's order
