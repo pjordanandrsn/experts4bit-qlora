@@ -11,6 +11,7 @@ so ``enable_fast_train`` installs everything else for real, the fused q/k/v proj
 """
 from __future__ import annotations
 
+import functools
 import sys
 import types
 
@@ -77,7 +78,7 @@ def _adapters(model):
     return model.train()
 
 
-def _model(path, monkeypatch, attention, way, n):
+def _model(path, monkeypatch, attention, way, n, **also):
     """The tiny model with ``n`` layers (0: none) kept the given way."""
     attn_4bit, fuse = ATTENTION[attention]
     how, reentrant, offload = WAYS[way]
@@ -88,7 +89,7 @@ def _model(path, monkeypatch, attention, way, n):
     else:
         monkeypatch.setenv("E4B_CKPT_OFFLOAD", offload)
     torch.manual_seed(1234)
-    setup = dict(r=4, alpha=8, adapter_dtype="fp32", attn_4bit=attn_4bit, pin=False)
+    setup = dict(r=4, alpha=8, adapter_dtype="fp32", attn_4bit=attn_4bit, pin=False, **also)
     if how == "env":                          # the documented loop: checkpointing on the model, then enable_fast_train
         model = prepare_qlora_training(str(path), QLoRASetup(expert_kernel="reference", **setup), device="cpu").model
         model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": reentrant})
@@ -103,7 +104,7 @@ def _model(path, monkeypatch, attention, way, n):
     return _adapters(model)
 
 
-def _step(model):
+def _step(model, **also):
     """One backward: ``(gradients, runs)``, ``runs[layer]`` the times attention and the experts ran during the backward."""
     runs, in_backward, hooks = [[0, 0] for _ in range(LAYERS)], [False], []
     for i, layer in enumerate(model.model.layers):
@@ -112,7 +113,7 @@ def _step(model):
             hooks.append(m.register_forward_pre_hook(lambda *_, i=i, k=k: runs[i].__setitem__(k, runs[i][k] + in_backward[0])))
     ids = torch.randint(0, VOCAB, (2, 24), generator=torch.Generator().manual_seed(3))
     model.zero_grad(set_to_none=True)
-    loss = model(input_ids=ids, labels=ids).loss
+    loss = model(input_ids=ids, labels=ids, **also).loss
     in_backward[0] = True
     loss.backward()
     for h in hooks:
@@ -156,8 +157,10 @@ def test_disable_puts_back_every_forward_and_a_second_enable_is_the_first(checkp
     _same(got, want, "first enable")
     assert runs == [(1, 0)] * LAYERS
 
+    norms, counted = sum(hasattr(m, "_e4b_rmsnorm_train") for m in model.modules()), rmsnorm_train.RMSNORM_TRAIN_STATS["patched"]
     assert fast.disable_fast_train(model) == LAYERS
     assert patched(model) == set()
+    assert norms >= 4 * LAYERS and rmsnorm_train.RMSNORM_TRAIN_STATS["patched"] == counted - norms
     assert moe_keep.MOE_KEEP_STATS["layers"] == moe_keep.MOE_KEEP_STATS["checkpointed_children"] == 0
     monkeypatch.setenv("E4B_TRAIN_FUSE_QKV", "0")
     plain = _model(checkpoint, monkeypatch, "nf4" if attention == "nf4-fused" else attention, way, 0)
@@ -173,6 +176,80 @@ def test_disable_puts_back_every_forward_and_a_second_enable_is_the_first(checkp
     got, runs = _step(model)
     _same(got, want, "second enable")
     assert runs == [(1, 0)] * LAYERS and moe_keep.MOE_KEEP_STATS["layers"] == LAYERS
+
+
+def test_experts_alone_train_right_below_a_kept_layer(checkpoint, monkeypatch):
+    """Without attention adapters nothing is missing, but the layers below a cut graph get wrong gradients all the same."""
+    way = "recipe, reentrant default"
+    want, _ = _step(_model(checkpoint, monkeypatch, "bf16", way, 0, train_attention=False))
+    assert want and all("experts" in n for n in want)
+    _same(_step(_model(checkpoint, monkeypatch, "bf16", way, 2, train_attention=False))[0], want)
+
+
+@pytest.mark.parametrize("way", ["recipe, reentrant default", "recipe, non-reentrant"])
+def test_a_cache_passed_in_training_is_dropped(checkpoint, monkeypatch, way):
+    """The recompute would write to it again. Hugging Face clears it for the layers it checkpoints, and a kept layer is not one."""
+    def step(n):
+        cache = tr.DynamicCache()
+        out = _step(_model(checkpoint, monkeypatch, "nf4", way, n), past_key_values=cache, use_cache=True)
+        assert cache.get_seq_length() == 0
+        return out
+    want, _ = step(0)
+    with pytest.warns(UserWarning, match="past_key_values set to None"):
+        got, runs = step(2)
+    _same(got, want)
+    assert runs == [(1, 1), (1, 0), (1, 0)]
+    assert moe_keep._without_cache(torch.nn.Module(), {"use_cache": True, "x": 1}) == {"use_cache": False, "x": 1}
+
+
+def test_in_eval_nothing_is_checkpointed(checkpoint, monkeypatch):
+    model = _model(checkpoint, monkeypatch, "nf4-fused", "recipe, reentrant default", 2)
+    want, _ = _step(model)
+    got, runs = _step(model.eval())
+    _same(got, want)
+    assert runs == [(0, 0)] * LAYERS
+
+
+def test_a_kept_child_runs_under_its_layers_own_checkpoint_function(checkpoint, monkeypatch):
+    model, calls = _model(checkpoint, monkeypatch, "nf4", "recipe, reentrant default", 0), []
+    for i, layer in enumerate(model.model.layers):
+        own = layer._gradient_checkpointing_func
+        layer._gradient_checkpointing_func = lambda fn, *a, _own=own, _i=i, **kw: (calls.append((_i, len(a), kw)), _own(fn, *a, **kw))[1]
+    assert moe_keep.keep_moe_activations(model, 2) == 2
+    _step(model)
+    assert calls[1:] == [(1, 1, {}), (2, 1, {})] and calls[0][0] == 0          # the hidden states by position, and nothing else asked
+
+
+@pytest.mark.parametrize("reentrant", [True, False])
+def test_every_input_that_needs_a_gradient_gets_its_own(reentrant):
+    """Two positional and two keyword tensors, each with another effect on the output, and dropout: checkpointed is as called.
+    They come from one tensor, as a layer's inputs do: a keyword tensor that is not passed on would send the recompute's own backward
+    through that shared graph."""
+    from torch.utils.checkpoint import checkpoint as ckpt
+    torch.manual_seed(5)
+    child = torch.nn.Linear(6, 6)
+    start = torch.randn(4, 4, 6)
+
+    def call(a, b, *, c, d, shift, scale):
+        out = child(a) * torch.sigmoid(b) + 3 * torch.tanh(c) * d ** 2 + shift
+        return torch.nn.functional.dropout(out * scale, 0.5, training=True), 2 * shift
+
+    def run(through):
+        leaf = start.clone().requires_grad_()
+        x = dict(zip("abcd", torch.tanh(leaf).unbind()))
+        for v in x.values():
+            v.retain_grad()
+        child.zero_grad(set_to_none=True)
+        torch.manual_seed(9)
+        out, shift = through((x["a"], x["b"]), {"c": x["c"], "d": x["d"], "shift": torch.ones(6), "scale": 0.7})
+        if not reentrant:                                                            # (a reentrant checkpoint marks every output)
+            assert not shift.requires_grad                                           # one output without a gradient is no fault
+        torch.manual_seed(10)                                                        # another state when the backward runs
+        out.square().sum().backward()
+        return {"out": out.detach(), "leaf": leaf.grad, **{k: v.grad for k, v in x.items()}, "weight": child.weight.grad.clone()}
+    want = run(lambda a, kw: call(*a, **kw))
+    got = run(lambda a, kw: moe_keep._checkpoint_child(functools.partial(ckpt, use_reentrant=reentrant), child, call, a, kw))
+    assert all(v is not None and v.any() for v in want.values()) and [k for k in want if got[k] is None or not torch.equal(got[k], want[k])] == []
 
 
 def test_attention_that_would_not_train_raises(checkpoint, monkeypatch):
@@ -203,7 +280,8 @@ def test_attention_is_not_checkpointed_twice_when_a_trainer_switches_checkpointi
 def test_the_fusion_refuses_a_kept_layer(checkpoint, monkeypatch):
     """Fusing replaces attention's forward, and the checkpoint sits on it."""
     model = _model(checkpoint, monkeypatch, "nf4", "environment, non-reentrant", 1)
-    assert tq.enable_train_fuse_qkv(model) == LAYERS - 1
+    with pytest.warns(UserWarning, match="1 attention module.* call enable_fast_train before keep_moe_activations"):
+        assert tq.enable_train_fuse_qkv(model) == LAYERS - 1
     assert list(tq.TRAIN_QKV_STATS["refused"]) == [f"model.layers.{LAYERS - 1}.self_attn"]
     assert "fuse first" in next(iter(tq.TRAIN_QKV_STATS["refused"].values()))
     assert _step(model)[1][-1] == (1, 0)
