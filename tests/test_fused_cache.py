@@ -5,6 +5,7 @@ of transformers'.
 transformers 5.24.0 renamed the argument that carries the cache from ``past_key_values`` to ``cache``. The fused forwards read the old
 name only, so the cache fell into ``**kwargs``: every new token attended to itself alone and the text was wrong, without a word. Each
 case therefore checks how many tokens every layer holds after every step, not the logits alone, and an unknown name must raise.
+Continuous batching (``generate_batch``) hands over a cache of its own, in another way in each version: same tokens as unfused.
 
 On the CPU with tiny models of the real transformers classes. The decode kernels are stand-ins that compute the same formulas."""
 from __future__ import annotations
@@ -22,7 +23,7 @@ from test_chunked_lm_loss import _config  # noqa: E402
 
 from experts4bit_qlora.engines import glue_r2, qkv_fuse  # noqa: E402
 from experts4bit_qlora.engines import train_qkv_fuse as tq  # noqa: E402
-from experts4bit_qlora.engines.cache_arg import pass_cache, refuse_paged_batch, take_cache  # noqa: E402
+from experts4bit_qlora.engines.cache_arg import pass_cache, refuse_paged_batch, takes_cache, update_cache  # noqa: E402
 from experts4bit_qlora.lora import LoRALinear  # noqa: E402
 
 DynamicCache = transformers.DynamicCache
@@ -65,7 +66,11 @@ def kernels(monkeypatch):
 def _model(family, dtype=torch.bfloat16):
     cls, cfg = _config(family)
     torch.manual_seed(0)
-    return cls(cfg).to(dtype).eval()
+    m = cls(cfg)
+    for name, p in m.named_parameters():
+        if "norm" in name:                  # transformers starts every norm at one, where swapping two of them changes nothing
+            p.data.uniform_(0.5, 1.5)
+    return m.to(dtype).eval()
 
 
 def _fuse_qkv(m, round2="0"):
@@ -76,8 +81,8 @@ def _round2(m, want):
     assert glue_r2.fuse_t1_glue_r2(m, mode="auto") == want
 
 
-def _train_fusion(m, want=None):
-    """Attention as 4-bit QLoRA training sets it up (NF4 projections under adapters away from zero), then its q/k/v fusion."""
+def _adapters(m):
+    """Attention as 4-bit QLoRA training sets it up: NF4 projections under adapters away from zero."""
     bnb = pytest.importorskip("bitsandbytes")
     g = torch.Generator().manual_seed(5)
     attns = [layer.self_attn for layer in m.model.layers]
@@ -89,7 +94,10 @@ def _train_fusion(m, want=None):
             lora = LoRALinear(q.to("cpu"), 4, 4, torch.float32)
             lora.lora_B.data.copy_(torch.randn(lora.lora_B.shape, generator=g) * 0.02)
             setattr(attn, name, lora)
-    assert tq.enable_train_fuse_qkv(m) == len(attns) and all(hasattr(a, "qkv_proj") for a in attns)
+
+
+def _fuse_training(m):
+    assert tq.enable_train_fuse_qkv(m) == 2 and all(hasattr(layer.self_attn, "qkv_proj") for layer in m.model.layers)
 
 
 def _lengths(cache, n):
@@ -173,51 +181,157 @@ def test_the_decode_folds(kernels, family, text):
 
 def test_the_training_fusion():
     m = _model("qwen3_moe")
-    _train_fusion(m)
+    _adapters(m)
+    _fuse_training(m)
     _reads_the_same(m)
 
 
-#: every stand-in for an attention's forward: how it is set up
-ATTENTIONS = {"fused projection": ("qwen3_moe", _fuse_qkv), "training fusion": ("qwen3_moe", _train_fusion),
-              "fused projection, norm and rotary": ("qwen3_moe", lambda m: _fuse_qkv(m, "auto")),
-              "norm and rotary": ("qwen3_moe", lambda m: _round2(m, (2, 2))), "rotary alone": ("mixtral", lambda m: _round2(m, (2, 2)))}
+#: every stand-in for an attention's forward: the family, what is done to the model first, how it is fused
+ATTENTIONS = {"fused projection": ("qwen3_moe", None, _fuse_qkv), "training fusion": ("qwen3_moe", _adapters, _fuse_training),
+              "fused projection, norm and rotary": ("qwen3_moe", None, lambda m: _fuse_qkv(m, "auto")),
+              "norm and rotary": ("qwen3_moe", None, lambda m: _round2(m, (2, 2))), "rotary alone": ("mixtral", None, lambda m: _round2(m, (2, 2)))}
+
+
+def _clear_prompt(m, n):
+    """Of 256 random prompts of ``n`` tokens the one whose next eight are chosen by the widest margin: the folds round differently by a
+    bf16 step (2 ** -8 to 2 ** -7 of a number), which must not decide a token. At least five of the eight differ: a text that has run
+    into one repeated token would go on without its past."""
+    texts = torch.randint(1, 60, (256, n), generator=torch.Generator().manual_seed(9))
+    out = m.generate(texts, max_new_tokens=8, do_sample=False, pad_token_id=0, output_logits=True, return_dict_in_generate=True)
+    first, second = torch.stack(out.logits, 1).float().topk(2).values.unbind(-1)
+    varied = torch.tensor([len(set(row)) >= 5 for row in out.sequences[:, n:].tolist()])
+    margin, i = (((first - second) / first.abs()).amin(1) * varied).max(0)
+    assert margin > 2 ** -5
+    return texts[i].tolist()
+
+
+def _batched(m, prompts):
+    """The tokens ``generate_batch`` gives these prompts, all in flight at once."""
+    from transformers.generation.configuration_utils import ContinuousBatchingConfig, GenerationConfig
+    out = m.generate_batch(prompts, warmup=False, generation_config=GenerationConfig(max_new_tokens=8, do_sample=False, pad_token_id=0, eos_token_id=-1),
+                           continuous_batching_config=ContinuousBatchingConfig(num_blocks=32, max_batch_tokens=128))
+    assert len(out) == len(prompts) and not [r.error for r in out.values() if r.error]
+    return [out[name].generated_tokens for name in sorted(out)]
+
+
+@pytest.mark.parametrize("impl", ["eager", "sdpa"])
+@pytest.mark.parametrize("way", ATTENTIONS)
+def test_continuous_batching(kernels, way, impl):
+    """Prompts under the decode folds' cap and over it, then one token each, against the model before the fusion."""
+    pytest.importorskip("transformers.generation.continuous_batching")
+    family, before, fuse = ATTENTIONS[way]
+    m = _model(family)
+    if before:
+        before(m)
+    m.set_attn_implementation(impl)
+    four, three, eleven, ninety = (_clear_prompt(m, n) for n in (4, 3, 11, 90))
+    try:
+        want = _batched(m, [four, three, eleven]), _batched(m, [four, ninety])
+    except TypeError as e:
+        pytest.skip(f"this transformers' generate_batch takes other arguments: {e}")
+    fuse(m)
+    kernels.update(layer=0, attention=0)
+    got = _batched(m, [four, three, eleven]), _batched(m, [four, ninety])
+    assert got == want and all(len(tokens) == 8 for run in got for tokens in run)
+    folded = "rotary" in way
+    assert (kernels["layer"] > 0, kernels["attention"] > 0) == (folded, folded)
 
 
 @pytest.mark.parametrize("way", ATTENTIONS)
-def test_a_call_whose_cache_cannot_be_served_raises(kernels, way):
-    family, fuse = ATTENTIONS[way]
+def test_a_cache_no_version_knows_raises(kernels, way):
+    family, before, fuse = ATTENTIONS[way]
     m = _model(family)
+    if before:
+        before(m)
     fuse(m)
     attn, x = m.model.layers[0].self_attn, torch.randn(1, 1, m.config.hidden_size, dtype=torch.bfloat16)
     pe = m.model.rotary_emb(x, torch.zeros(1, 1, dtype=torch.long))
+    own = takes_cache(type(attn))
+    assert own == (tuple(int(v) for v in transformers.__version__.split(".")[:2]) >= (5, 24))
     with torch.no_grad():
-        for name in ("past_key_values", "cache"):
+        for name in ("past_key_values", "cache")[:1 + own]:
             cache = DynamicCache()
             attn(hidden_states=x, position_embeddings=pe, attention_mask=None, **{name: cache})
             assert cache.get_seq_length(0) == 1, name
-            attn(hidden_states=x, position_embeddings=pe, attention_mask=None, **{name: cache}, read_index=None, use_cache=True)
-            for key in ("block_table", "read_index", "write_index"):
-                with pytest.raises(NotImplementedError, match=f"does not serve transformers' continuous batching .*{key}"):
-                    attn(hidden_states=x, position_embeddings=pe, attention_mask=None, **{name: cache, key: [torch.zeros(1)]})
-            assert cache.get_seq_length(0) == 2, "refused only after it was stored"
         with pytest.raises(TypeError, match="a cache came as kv_store="):
             attn(hidden_states=x, position_embeddings=pe, attention_mask=None, kv_store=DynamicCache())
-        with pytest.raises(TypeError, match="one cache as past_key_values= and another as cache="):
-            attn(hidden_states=x, position_embeddings=pe, attention_mask=None, past_key_values=DynamicCache(), cache=DynamicCache())
 
 
-def test_the_argument_itself():
+class _Before:
+    """Attention's signature up to 5.23, and its cache's ``update``."""
+    layer_idx = 3
+
+    def forward(self, hidden_states, past_key_values=None, **kwargs): ...
+
+    @staticmethod
+    def cache(seen, fails=None):
+        def update(k, v, layer_idx):
+            seen.append((layer_idx, None))
+            if fails:
+                raise fails
+            return k + 1, v + 1
+        return types.SimpleNamespace(update=update, get_seq_length=lambda i=0: 0)
+
+
+class _Since(_Before):
+    """The same from 5.24.0 on, under a wrapper that hides the names, as transformers' own deprecation wrappers do."""
+    def forward(self, hidden_states, cache=None, **kwargs): ...
+    inner = forward
+
+    def forward(*args, **kwargs): ...
+    forward.__wrapped__ = inner
+
+    @staticmethod
+    def cache(seen, fails=None):
+        def update(k, v, layer_idx, kwargs):
+            seen.append((layer_idx, kwargs))
+            if fails:
+                raise fails
+            kwargs["k_cache"] = "written by the cache"
+            return k + 1, v + 1
+        return types.SimpleNamespace(update=update, get_seq_length=lambda i=0: 0)
+
+
+def test_the_cache_is_updated_as_each_version_does_it():
+    assert not takes_cache(_Before) and takes_cache(_Since)
+    index = {"read_index": [1], "write_index": [2]}
+    for cls, names in ((_Before, ["past_key_values"]), (_Since, ["past_key_values", "cache"])):
+        for name in names:
+            seen, kwargs = [], dict(index)
+            given = {"past_key_values": cls.cache(seen)}
+            if name == "cache":
+                kwargs["cache"] = given.pop("past_key_values")
+            assert update_cache(cls(), given.get("past_key_values"), kwargs, 1, 2) == (2, 3)
+            if cls is _Before:                              # the attention function finds the indices where they were
+                assert seen == [(3, None)] and kwargs == index
+            else:                                           # update got the very keywords the attention function gets after it
+                assert len(seen) == 1 and seen[0][0] == 3 and seen[0][1] is kwargs and kwargs == {**index, "k_cache": "written by the cache"}
+            seen = []                                       # an update that raises is not tried again in another form
+            with pytest.raises(TypeError, match="from inside"):
+                update_cache(cls(), cls.cache(seen, TypeError("from inside")), dict(index), 1, 2)
+            assert len(seen) == 1
+        assert update_cache(cls(), None, dict(index), 1, 2) == (1, 2)
+        for name in ("past_key_value", "layer_past"):
+            with pytest.raises(TypeError, match=f"a cache came as {name}="):
+                update_cache(cls(), None, {name: DynamicCache()}, 1, 2)
+    # continuous batching up to 5.23: not attention's to update, so it stays among the keywords for the attention function
+    seen = []
+    kwargs = {"cache": _Before.cache(seen), **index}
+    assert update_cache(_Before(), None, kwargs, 1, 2) == (1, 2) and not seen and set(kwargs) == {"cache", *index}
+    with pytest.raises(TypeError, match="one cache as past_key_values= and another as cache="):
+        update_cache(_Since(), DynamicCache(), {"cache": DynamicCache()}, 1, 2)
+
+
+def test_a_call_handed_on():
     a, b = DynamicCache(), DynamicCache()
-    for given, kwargs, want in ((None, {}, None), (a, {}, a), (None, {"cache": a, "use_cache": True}, a), (a, {"cache": None}, a)):
-        assert take_cache(given, kwargs, "x") is want and "cache" not in kwargs
-    for given, kwargs in ((a, {"cache": b}), (None, {"past_key_value": a}), (a, {"layer_past": b}), (None, {"cache": a, "other": b})):
-        with pytest.raises(TypeError):
-            take_cache(given, kwargs, "x")
-    # handed on under the caller's own name, never under both
-    assert pass_cache(None, {"cache": a, "k": 1}) == {"cache": a, "k": 1} and pass_cache(a, {"k": 1}) == {"past_key_values": a, "k": 1}
+    for given, kwargs, want in ((None, {"cache": a, "k": 1}, {"cache": a, "k": 1}), (a, {"k": 1}, {"past_key_values": a, "k": 1}),
+                                (a, {"cache": None, "k": 1}, {"past_key_values": a, "k": 1}), (a, {"cache": b}, {"past_key_values": a, "cache": b}),
+                                (None, {}, {})):
+        assert pass_cache(given, kwargs) == want
 
 
 def _nf4():
+    pytest.importorskip("nf4_grouped", reason="needs grouped-nf4-gemm N-series")
     from experts4bit_qlora import NF4KVCache
     return NF4KVCache(quantize_keys=False, quantize_values=False)
 

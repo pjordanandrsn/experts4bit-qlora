@@ -46,7 +46,7 @@ import inspect
 
 import torch
 
-from .cache_arg import pass_cache, take_cache
+from .cache_arg import pass_cache, update_cache
 from .glue_fuse import _is_rmsnorm, _norm_eps, _note, _probe_matches, _seen_prefill, fold_mode, rows_cap
 
 __all__ = ["fuse_t1_glue_r2", "license_moe_residual"]
@@ -460,10 +460,7 @@ def _patch_attention(mod, rope_norm_heads, rope_norm_qk=None, cap=_MAX_DECODE_RO
         key_states = ko.reshape(*input_shape, -1, d).transpose(1, 2)
         value_states = v.view(*input_shape, -1, d).transpose(1, 2)
 
-        past = take_cache(past_key_values, kwargs, "fused norm and rotary attention")
-        if past is not None:
-            key_states, value_states = past.update(
-                key_states, value_states, _m.layer_idx)
+        key_states, value_states = update_cache(_m, past_key_values, kwargs, key_states, value_states)
 
         attention_interface = ALL_ATTENTION_FUNCTIONS.get_interface(
             _m.config._attn_implementation, eager_attention_forward)
@@ -564,10 +561,7 @@ def _patch_attention_unfused(mod, rope_norm_heads, rope_norm_qk=None, cap=_MAX_D
         key_states = ko.reshape(*input_shape, -1, _d).transpose(1, 2)
         value_states = v.view(*input_shape, -1, _d).transpose(1, 2)
 
-        past = take_cache(past_key_values, kwargs, "fused norm and rotary attention")
-        if past is not None:
-            key_states, value_states = past.update(
-                key_states, value_states, _m.layer_idx)
+        key_states, value_states = update_cache(_m, past_key_values, kwargs, key_states, value_states)
 
         attention_interface = ALL_ATTENTION_FUNCTIONS.get_interface(
             _m.config._attn_implementation, eager_attention_forward)
@@ -661,10 +655,7 @@ def _patch_attention_rope_only(mod, int4_b32, cap=_MAX_DECODE_ROWS) -> bool:
                                 ).reshape(*input_shape, -1, _d).transpose(1, 2)
         value_states = v.view(*input_shape, -1, _d).transpose(1, 2)
 
-        past = take_cache(past_key_values, kwargs, "fused norm and rotary attention")
-        if past is not None:
-            key_states, value_states = past.update(
-                key_states, value_states, _m.layer_idx)
+        key_states, value_states = update_cache(_m, past_key_values, kwargs, key_states, value_states)
 
         attention_interface = ALL_ATTENTION_FUNCTIONS.get_interface(
             _m.config._attn_implementation, eager_attention_forward)

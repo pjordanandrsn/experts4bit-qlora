@@ -5,7 +5,8 @@ Each arm is read alone. FITS: it finished at the token budget it was asked for, 
 MAX_ALLOCATED. DOES_NOT_FIT says which of the three it was. VOID: the evidence does not show the registered run, and nothing is concluded.
 NOT_RUN: the box had no time for it. Time has its own verdict, WITHIN_8_H or OVER_8_H, unless the arm backed off or died.
 
-A run of Amendment 1 has the arm `long_auto` alone, and one more reading: what became of the step that ran out of memory before."""
+A run of Amendment 1 has the arm `long_auto` alone, and one more reading: what became of the step that ran out of memory before. A run of
+Amendment 2 has the arm `long_set` alone."""
 import json
 import math
 import re
@@ -46,7 +47,7 @@ def pins(w):
     need(d["card"] == R.card_of(d["run_id"]) and d["cards"] == 1 and R.MIN_CARD_GIB <= d["card_bytes"] / 2**30 <= R.MAX_CARD_GIB, "another card")
     need(finite(d["link_gbps"], d["idle_mib"]) and d["link_gbps"] >= R.MIN_LINK_GBPS and d["idle_mib"] <= R.MAX_USED_MIB, "a host the box refuses")
     need(loads(w / "plan.json") == loads(HERE / "cc12_steps.json"), "other micro-batches than the registered ones")
-    if R.updated(d["run_id"]):
+    if R.amended(d["run_id"]):
         need(R.limit_of(d["card_bytes"]) == R.LIMIT, "another card")
         need(loads(w / "plan_update.json") == loads(HERE / "cc12_steps_update.json"), "other micro-batches than the registered ones")
     return {k: d[k] for k in ("run_id", "card", "card_bytes", "idle_mib", "link_gbps", "smi", "e4b", "gnf4", "package_sha256")}
@@ -93,13 +94,13 @@ def check_story(events, seconds, budget):
 
 def check_steps(name, steps, plan, whole_run, update=None):
     """Every step taken at the requested budget is the registered one, and went through the loop the arm names. In a run of Amendment 1 the way
-    each loss was taken is a reading, not a condition."""
-    env, gate, listed = R.ARMS[name]["env"], R.chunk_from(name), plan["worst"][str(R.chunk_from(name))]
+    each loss was taken is a reading, not a condition; in one of Amendment 2, whose setting asks for it, every loss must be in chunks."""
+    env, gate, listed = R.ARMS[name]["env"], R.chunk_from(name), plan["worst"][R.worst_by(name)]
     timed, accum = R.WARM + R.ARMS[name]["timed"], R.settings(name)["GRAD_ACCUM"]
     want = [[i, plan["first"][i]] for i in range(timed)] + [[x["step"], x["micro_batches"]] for x in listed]
     spare = R.ARMS[name]["spare"]
     if update:
-        want += [[None, m] for m in update["spare"]] + [[x["step"], x["micro_batches"]] for x in update["more"]]
+        want += [[n, m] for n, m in zip(R.spare_numbers(name, listed), update["spare"], strict=True)] + [[x["step"], x["micro_batches"]] for x in update["more"]]
         spare = 0
     need([s["i"] for s in steps] == list(range(len(steps))), "the steps are not numbered in order")
     need([[s["of"], s["micro_batches"]] for s in steps[:len(want)]] == want[:len(steps)], "a step is not the registered one")
@@ -108,12 +109,25 @@ def check_steps(name, steps, plan, whole_run, update=None):
         need(finite(s["loss"], s["padding"]), f"step {s['i']}: the loss is {s['loss']}, the padding {s['padding']}")
         if not s["i"]:
             continue                                                  # layer_major_step's first call also checks itself against the stock forward
-        chunked = s["losses"]["chunked_calls"] if update else sum(r * w >= gate for r, w in s["micro_batches"])
+        chunked = s["losses"]["chunked_calls"] if update and gate else sum(r * w >= gate for r, w in s["micro_batches"])
         need(0 <= chunked <= accum and s["losses"] == {"chunked_calls": chunked, "small_calls": accum - chunked, "stock_calls": 0},
              f"step {s['i']}: the losses {s['losses']}")
+        if name == "long_set":                                        # the plan's boxes did not write the calls down
+            need(s["calls"] == ["chunked_calls"] * accum, f"step {s['i']}: its calls {s['calls']} are not the losses it counted")
         # A pass brings every layer's experts once forward and once backward, less the one or two that are still there from the pass before.
         passes, n = 1 if env.get("LAYER_MAJOR") == "1" else accum, sum(s["copies"].values())
         need(passes * (2 * R.LAYERS - 2) <= n <= passes * 2 * R.LAYERS, f"step {s['i']}: {n} stagings of an expert layer in {passes} passes")
+    return want
+
+
+def named(ran_out, first, taken, want):
+    """Amendment 2: the step that ran out goes by its name only where the event is of the next registered step, as far as its micro-batches were
+    made. Running out stays the reading either way."""
+    made = first.get("micro_batches")
+    if made is None:
+        return {**ran_out, "of": None, "where": "outside a step"}
+    there = taken < len(want) and made and [first.get("step"), first.get("of"), made] == [taken, want[taken][0], want[taken][1][:len(made)]]
+    return {**ran_out, "where": "in this step"} if there else {**ran_out, "of": None, "where": "in a step the evidence does not name"}
 
 
 def clock(w, name, steps):
@@ -219,7 +233,7 @@ def arm(w, name, procs, plans, card, update=None):
     steps, budget = by["step"], R.settings(name)["TOKEN_BUDGET"]
     check_story(events, proc["seconds"], budget)
     asked = [x for x in steps if x["budget"] == budget]
-    check_steps(name, asked, plan, whole_run=not memory and not by["oom"], update=update)
+    want = check_steps(name, asked, plan, whole_run=not memory and not by["oom"], update=update)
     held, timed = [e for e in events if "allocated" in e], R.WARM + R.ARMS[name]["timed"]
     whole = None if proc["device_mib"] is None else proc["device_mib"] * 2**20                                 # seen once a second
     need(whole is None or 0 < whole <= R.MAX_CARD_GIB * 2**30, f"{proc['device_mib']} MiB in use on the card")
@@ -230,21 +244,25 @@ def arm(w, name, procs, plans, card, update=None):
     least = max(whole or 0, peak["reserved"]) + R.DESKTOP              # a look once a second can miss a peak the allocator held
     desktop = {"needs_at_least": least, "card": card, "room": least <= card}
     out = {"peak": peak, "peak_by_part": {k: max((e["allocated"] for e in v), default=None) for k, v in parts.items()},
-           "bound_gb_of_the_measured_steps": R.BOUND_GB["updated" if update else name], "with_a_desktop": desktop,
+           "bound_gb_of_the_measured_steps": R.BOUND_GB["updated" if update and name == "long_auto" else name], "with_a_desktop": desktop,
            "worst": [{"step": x["of"], "micro_batches": x["micro_batches"], "allocated": x["allocated"], "wall_s": x["wall_s"],
                     "padding": x["padding"]}
                      for x in asked if x["i"] >= timed and x["of"] is not None],
            "padding_timed": max((x["padding"] for x in parts["timed_steps"]), default=None),
            "settings": s["settings"], "adapters": adapters, "host_memory": proc["host"], "seconds": proc["seconds"],
            "steps_taken": len(steps), "token_budget": {"asked": budget, "settled": budget}}
-    if update:
+    if update and name == "long_auto":
         out["the_step_that_ran_out"] = losses_read(steps, by, plan, update)
+    if name == "long_set":
+        out["allocated_by_step"] = [[x["of"], x["allocated"]] for x in asked]
     if memory or by["oom"]:
         first = by["oom"][0] if by["oom"] else died
         out["token_budget"]["settled"] = None if memory else steps[-1]["budget"]
         out["ran_out"] = {"times": len(by["oom"]) + memory, "after_steps": sum(x["t"] < first["t"] for x in steps), "of": first.get("of"),
                           "micro_batches": first.get("micro_batches"), "backed_off_to": [x["budget"] for x in by["oom"]],
                           "message": next((e["message"] for e in by["allocator"]), died and died["message"])}
+        if name == "long_set":
+            out["ran_out"] = named(out["ran_out"], first, len(asked), want)
         return {"verdict": "DOES_NOT_FIT", "how": "ran out of memory and died" if memory else "backed off to a smaller token budget", **out}
     if R.ARMS[name]["timed"]:
         out["time"] = times(w, name, steps, events, plan)
@@ -259,7 +277,7 @@ def reduce(w):
     try:
         doc["box"] = pins(w)
         procs, plans, run_id = lines(w / "processes.jsonl"), loads(HERE / "cc12_steps.json"), doc["box"]["run_id"]
-        update = loads(HERE / "cc12_steps_update.json") if R.updated(run_id) else None
+        update = loads(HERE / "cc12_steps_update.json") if R.amended(run_id) else None
     except (Void, OSError, ValueError, KeyError, TypeError) as e:
         return {**doc, "verdict": "VOID", "why": f"{type(e).__name__}: {e}"[:300]}
     for name in R.arms_of(run_id):
