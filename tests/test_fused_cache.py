@@ -95,6 +95,7 @@ def _adapters(m):
             lin = getattr(attn, name)
             q = bnb.nn.Linear4bit(lin.in_features, lin.out_features, bias=False, compute_dtype=torch.bfloat16, quant_type="nf4")
             q.weight = bnb.nn.Params4bit(lin.weight.data.clone(), requires_grad=False, quant_type="nf4")
+            q.support_avx512bf16_for_cpu = False    # else a processor with AVX512-BF16 repacks the weight at its first pass, before the fusion
             lora = LoRALinear(q.to("cpu"), 4, 4, torch.float32)
             lora.lora_B.data.copy_(torch.randn(lora.lora_B.shape, generator=g) * 0.02)
             setattr(attn, name, lora)
