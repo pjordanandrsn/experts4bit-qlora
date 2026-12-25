@@ -27,14 +27,16 @@ def _load(name, path):
     return mod
 
 
-@pytest.fixture(scope="module")
-def red():
-    return _load("kbs_kit_of_the_results", KBS / "kbs_kit.py").load("kbs_reduce_of_the_results", KBS / "kbr_reduce.py")
-
-
 @pytest.fixture(scope="module", params=BOXES, ids=lambda p: p.name)
 def box(request):
     return request.param
+
+
+@pytest.fixture(scope="module")
+def red(box):
+    """The scorer that this box held: the second side's lets a faster core in (KBS-PREREG-AMENDMENT-2.md)."""
+    kit = _load("kbs_kit_of_the_results", KBS / "kbs_kit.py")
+    return kit.load("kbs_reduce_of_the_results", kit.SCORER_2 if box.name.startswith("kbs-5090-2") else kit.SCORER)
 
 
 @pytest.fixture(scope="module")
