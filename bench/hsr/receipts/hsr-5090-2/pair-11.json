@@ -1,0 +1,10 @@
+{
+ "order": [
+  "whole",
+  "cut"
+ ],
+ "schema": "sapi/1",
+ "seed": 11,
+ "untrained_s": 942.944,
+ "wall_s": 4605.414238542027
+}

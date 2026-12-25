@@ -225,14 +225,14 @@ jobs:
           ruff check bench/smt-fuse tests/test_smt_fuse_staged_pin.py
           python bench/smt-fuse/smt_fuse_box.py --self-test
       - name: Test
-        # The full suite runs in four shards, split by test file (scripts/ci_shard.py, 2026-12-18): this is shard 1, the
-        # test-shard job runs 2 to 4 at the same time, and this job's last step fails unless all three passed. The
+        # The full suite runs in 16 shards, split by test file (scripts/ci_shard.py, 2026-12-18): this is shard 1, the
+        # test-shard job runs 2 to 16 at the same time, and this job's last step fails unless all 15 passed. The
         # split leaves out the two DQ11 science files (ci_shard.IGNORED): they ran above in their registered torch.
         # Exactly one of this step and the next runs: this one unless the scope step said "fast".
         if: steps.scope.outputs.scope != 'fast'
         run: |
           set -euo pipefail
-          python scripts/ci_shard.py --shards 4 --index 1 --out "$RUNNER_TEMP/ci-shard.txt"
+          python scripts/ci_shard.py --shards 16 --index 1 --out "$RUNNER_TEMP/ci-shard.txt"
           mapfile -t TESTS < "$RUNNER_TEMP/ci-shard.txt"
           pytest "${TESTS[@]}" -q --junitxml="$RUNNER_TEMP/junit-shard-1.xml"
       - name: keep shard 1's timings (scripts/ci_shard.py --write-durations reads them)
@@ -279,17 +279,17 @@ jobs:
           git clone --quiet --filter=blob:none --no-checkout "$REPO" /tmp/kernel-census
           git -C /tmp/kernel-census show "$SHA:census/shape_census.json" > /tmp/shape_census.json
           python bench/support/census_cross_check.py --census /tmp/shape_census.json --check
-      - name: the other test shards passed (full path; shards 2 to 4 run in the test-shard job)
+      - name: the other test shards passed (full path; shards 2 to 16 run in the test-shard job)
         # A required job may not `needs:` another (a failed or skipped dependency SKIPS it, and a skip passes), so this
         # job waits for its siblings instead, reading this run's jobs through the API (filter=latest, so a re-run of
-        # failed jobs is judged by its newest attempt). It fails unless exactly three test-shard jobs finished and every
+        # failed jobs is judged by its newest attempt). It fails unless exactly 15 test-shard jobs finished and every
         # one succeeded; a cancelled, skipped or missing shard fails it.
         if: steps.scope.outputs.scope != 'fast'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          WANT=3
+          WANT=15
           deadline=$(( $(date +%s) + 150 * 60 ))
           while :; do
             rows=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/jobs?filter=latest&per_page=100" \
@@ -304,10 +304,10 @@ jobs:
           printf '%s\n' "$rows"
           bad=$(printf '%s\n' "$rows" | awk -F'\t' '$3 != "success"')
           [ -z "$bad" ] || { echo "::error::a test shard did not pass:"; printf '%s\n' "$bad"; exit 1; }
-          echo "test shards 2 to 4 passed"
+          echo "test shards 2 to 16 passed"
 
   test-shard:
-    # Shards 2 to 4 of the full suite (shard 1 runs in lint-and-test). Not a required check: lint-and-test carries
+    # Shards 2 to 16 of the full suite (shard 1 runs in lint-and-test). Not a required check: lint-and-test carries
     # their result through its last step. On the fast path each one only says so and passes; the suite step there is
     # lint-and-test's. Steps before the suite mirror lint-and-test's install (tests/test_ci_workflow_shape.py holds
     # the kernel pin and the torch line equal in both jobs).
@@ -317,7 +317,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [2, 3, 4]
+        shard: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     steps:
       - name: gate (a required check must FAIL, never skip, when this head is not being tested)
         if: ${{ github.event_name == 'pull_request' && github.event.action != 'ready_for_review' && !contains(github.event.pull_request.labels.*.name, 'ready-to-merge') }}
@@ -351,11 +351,11 @@ jobs:
       - name: grouped-nf4-gemm's native CPU kernels built (tripwire)
         if: steps.scope.outputs.scope != 'fast'
         run: python -c "import cpu_grouped; assert cpu_grouped.cpu_kernels_available(), 'grouped-nf4-gemm CPU kernels did not build'"
-      - name: Test (shard ${{ matrix.shard }} of 4)
+      - name: Test (shard ${{ matrix.shard }} of 16)
         if: steps.scope.outputs.scope != 'fast'
         run: |
           set -euo pipefail
-          python scripts/ci_shard.py --shards 4 --index "${{ matrix.shard }}" --out "$RUNNER_TEMP/ci-shard.txt"
+          python scripts/ci_shard.py --shards 16 --index "${{ matrix.shard }}" --out "$RUNNER_TEMP/ci-shard.txt"
           mapfile -t TESTS < "$RUNNER_TEMP/ci-shard.txt"
           pytest "${TESTS[@]}" -q --junitxml="$RUNNER_TEMP/junit-shard-${{ matrix.shard }}.xml"
       - name: keep this shard's timings (scripts/ci_shard.py --write-durations reads them)
@@ -456,6 +456,8 @@ jobs:
         run: python scripts/check_capabilities.py
       - name: claims register against its one schema (docs/claims-schema.md, the same file in both repositories -- locations are tracked files with GitHub anchors, evidence forms, ISO dates, direct named-back successors, no placeholder on an active row, licence labels)
         run: python scripts/check_claims_register.py
+      - name: no claim of faster training without a gradient record (training rows measured from 2026-12-25 on; bench/common/grad_gate.py)
+        run: python scripts/check_gradient_records.py
       - name: README = current main (results-table numbers are the register's current values; no superseded/retired id; the release block is generated from CHANGELOG.md) and the position documents cite only ids that exist
         run: python scripts/check_readme_claims.py
       - name: docs/FAMILIES.md is what the registers say (generated by tools/family_matrix.py from docs/capabilities.json and docs/claims.json; never hand-kept)

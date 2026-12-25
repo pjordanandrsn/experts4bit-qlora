@@ -1,0 +1,107 @@
+[03:42:19] loading /root/cc12-work/model via streaming 4-bit loader (CPU-RAM-light)...
+[03:42:19]   host CPUs: 32 visible, quota 15.36, torch threads 16, OMP_NUM_THREADS=None
+[03:42:20]   checkpoint: local directory /root/cc12-work/model
+[03:42:20]   fusing + quantizing experts (up to 48x128) to nf4 (streaming)...
+[03:43:47]   quantized experts on 48/48 MoE layers (128 experts each)
+[03:43:47]   offloaded 48 layers' 4-bit experts to pinned CPU RAM (streamed to GPU one layer at a time during train/eval)
+[03:43:47] offload env: PCIe NVIDIA GeForce RTX 5070, 4, 4, 8, 16
+[03:43:47]   WARNING: link negotiated below max (gen 4/4, width 8/16) — reduced H2D bandwidth is expected; this bounds offload/prefetch throughput
+[03:43:48] offload env: pinned H2D ceiling 14.48 GB/s (256 MB x 20)
+[03:43:48] offload env: pageable H2D ceiling 14.21 GB/s (256 MB x 20)
+[03:43:48]   loading non-expert weights (attention/embeddings/router/norms/dense-mlp)...
+[03:43:56] attn LoRA 192 projs | train experts=True attn=True router=False
+[03:43:56] [fast-train] 48 ExpertsLoRA wrapper(s) on the fused path (dgrad=True); chunked LM loss installed by enable_fast_train
+[03:43:56] loaded. trainable: 321,257,472 (lora 321,257,472 + router 0) | offload=on | GPU mem: 3.77 GB
+[03:43:56] preparing dataset (alpaca, response-only loss)...
+Generating train split: 0 examples [00:00, ? examples/s]Generating train split: 3064 examples [00:03, 963.56 examples/s]Generating train split: 3064 examples [00:03, 963.49 examples/s]
+Map:   0%|          | 0/3000 [00:00<?, ? examples/s]Map:   2%|▏         | 47/3000 [00:00<00:06, 457.63 examples/s]Map:   4%|▍         | 115/3000 [00:00<00:06, 447.36 examples/s]Map:   6%|▌         | 186/3000 [00:00<00:05, 546.75 examples/s]Map:   9%|▊         | 257/3000 [00:00<00:04, 599.36 examples/s]Map:  11%|█         | 321/3000 [00:00<00:04, 609.53 examples/s]Map:  13%|█▎        | 384/3000 [00:00<00:04, 614.16 examples/s]Map:  15%|█▌        | 450/3000 [00:00<00:04, 626.22 examples/s]Map:  18%|█▊        | 547/3000 [00:00<00:03, 631.51 examples/s]Map:  21%|██        | 619/3000 [00:01<00:03, 652.93 examples/s]Map:  23%|██▎       | 687/3000 [00:01<00:03, 655.69 examples/s]Map:  26%|██▌       | 766/3000 [00:01<00:03, 603.15 examples/s]Map:  28%|██▊       | 840/3000 [00:01<00:03, 563.17 examples/s]Map:  30%|███       | 908/3000 [00:01<00:04, 522.84 examples/s]Map:  33%|███▎      | 977/3000 [00:01<00:04, 500.15 examples/s]Map:  35%|███▍      | 1049/3000 [00:03<00:13, 142.53 examples/s]Map:  37%|███▋      | 1096/3000 [00:03<00:11, 168.17 examples/s]Map:  38%|███▊      | 1146/3000 [00:03<00:09, 201.20 examples/s]Map:  40%|███▉      | 1191/3000 [00:03<00:07, 232.34 examples/s]Map:  41%|████▏     | 1239/3000 [00:03<00:06, 268.98 examples/s]Map:  43%|████▎     | 1304/3000 [00:03<00:05, 308.45 examples/s]Map:  45%|████▌     | 1352/3000 [00:03<00:04, 339.21 examples/s]Map:  47%|████▋     | 1401/3000 [00:03<00:04, 369.81 examples/s]Map:  48%|████▊     | 1451/3000 [00:03<00:03, 394.27 examples/s]Map:  50%|████▉     | 1499/3000 [00:04<00:03, 410.25 examples/s]Map:  52%|█████▏    | 1550/3000 [00:04<00:03, 432.79 examples/s]Map:  54%|█████▍    | 1621/3000 [00:04<00:03, 441.71 examples/s]Map:  56%|█████▌    | 1673/3000 [00:04<00:02, 456.48 examples/s]Map:  58%|█████▊    | 1740/3000 [00:04<00:02, 447.21 examples/s]Map:  60%|█████▉    | 1788/3000 [00:04<00:02, 452.31 examples/s]Map:  61%|██████    | 1835/3000 [00:04<00:02, 454.36 examples/s]Map:  63%|██████▎   | 1882/3000 [00:04<00:02, 457.03 examples/s]Map:  65%|██████▌   | 1953/3000 [00:05<00:02, 456.45 examples/s]Map:  67%|██████▋   | 2000/3000 [00:13<00:46, 21.38 examples/s] Map:  69%|██████▉   | 2075/3000 [00:13<00:27, 33.50 examples/s]Map:  71%|███████   | 2133/3000 [00:13<00:18, 46.17 examples/s]Map:  73%|███████▎  | 2201/3000 [00:13<00:12, 65.41 examples/s]Map:  75%|███████▍  | 2249/3000 [00:13<00:09, 83.24 examples/s]Map:  77%|███████▋  | 2318/3000 [00:13<00:05, 114.95 examples/s]Map:  80%|███████▉  | 2385/3000 [00:13<00:04, 150.37 examples/s]Map:  81%|████████▏ | 2440/3000 [00:14<00:02, 187.33 examples/s]Map:  84%|████████▎ | 2511/3000 [00:14<00:02, 233.91 examples/s]Map:  85%|████████▌ | 2559/3000 [00:14<00:01, 266.64 examples/s]Map:  88%|████████▊ | 2632/3000 [00:14<00:01, 314.08 examples/s]Map:  89%|████████▉ | 2681/3000 [00:14<00:00, 342.80 examples/s]Map:  92%|█████████▏| 2749/3000 [00:14<00:00, 369.45 examples/s]Map:  93%|█████████▎| 2799/3000 [00:14<00:00, 392.49 examples/s]Map:  95%|█████████▌| 2850/3000 [00:14<00:00, 416.70 examples/s]Map:  97%|█████████▋| 2904/3000 [00:15<00:00, 442.87 examples/s]Map:  99%|█████████▉| 2972/3000 [00:15<00:00, 441.89 examples/s]Map: 100%|██████████| 3000/3000 [00:17<00:00, 175.06 examples/s]
+Filter:   0%|          | 0/3000 [00:00<?, ? examples/s]Filter:  67%|██████▋   | 2000/3000 [00:00<00:00, 14325.98 examples/s]Filter: 100%|██████████| 3000/3000 [00:00<00:00, 14385.09 examples/s]
+Map:   0%|          | 0/64 [00:00<?, ? examples/s]Map:  50%|█████     | 32/64 [00:00<00:00, 308.47 examples/s]Map: 100%|██████████| 64/64 [00:07<00:00,  7.30 examples/s] Map: 100%|██████████| 64/64 [00:07<00:00,  8.55 examples/s]
+Filter:   0%|          | 0/64 [00:00<?, ? examples/s]Filter: 100%|██████████| 64/64 [00:00<00:00, 12486.53 examples/s]
+[03:46:38] held-out eval loss BEFORE: 1.6917
+[03:46:38] training: 19 steps x grad_accum 4 (seq<= 1024), lr=0.0002, cosine+warmup, eval every 50
+[03:46:38] expert staging in training: whole layers, because a layer-major step shares each layer between its micro-batches
+[03:47:18]   step 1/19  loss 1.552  ema 1.552  (40.5s/step, 157 tok/s)
+Traceback (most recent call last):
+  File "/root/tc1/cc12_box.py", line 478, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/root/tc1/cc12_box.py", line 474, in main
+    return globals()[args.command](args)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/tc1/cc12_box.py", line 373, in arm
+    train.main()
+  File "/opt/conda/lib/python3.11/site-packages/experts4bit_qlora/train.py", line 734, in main
+    losses = layer_major_step(model, mbs, [1.0 / GRAD_ACCUM] * GRAD_ACCUM)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/tc1/cc12_box.py", line 271, in layer_major_step
+    return real_layer_major(model, *a, **k)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/conda/lib/python3.11/site-packages/experts4bit_qlora/engines/layer_major.py", line 449, in layer_major_step
+    return _step(model, inner, cfg, batches, weights, handles, g)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/conda/lib/python3.11/site-packages/experts4bit_qlora/engines/layer_major.py", line 526, in _step
+    sum(w * loss for w, loss in zip(weights, losses)).backward()
+  File "/opt/conda/lib/python3.11/site-packages/torch/_tensor.py", line 647, in backward
+    torch.autograd.backward(
+  File "/opt/conda/lib/python3.11/site-packages/torch/autograd/__init__.py", line 354, in backward
+    _engine_run_backward(
+  File "/opt/conda/lib/python3.11/site-packages/torch/autograd/graph.py", line 829, in _engine_run_backward
+    return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/conda/lib/python3.11/site-packages/torch/autograd/function.py", line 311, in apply
+    return user_fn(self, *args)
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/opt/conda/lib/python3.11/site-packages/torch/utils/checkpoint.py", line 302, in backward
+    outputs = ctx.run_function(*detached_inputs)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/conda/lib/python3.11/site-packages/torch/nn/modules/module.py", line 1773, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/conda/lib/python3.11/site-packages/torch/nn/modules/module.py", line 1784, in _call_impl
+    return forward_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/conda/lib/python3.11/site-packages/transformers/models/qwen3_moe/modeling_qwen3_moe.py", line 346, in forward
+    hidden_states = self.mlp(hidden_states)
+                    ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/conda/lib/python3.11/site-packages/torch/nn/modules/module.py", line 1773, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/conda/lib/python3.11/site-packages/torch/nn/modules/module.py", line 1784, in _call_impl
+    return forward_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/conda/lib/python3.11/site-packages/transformers/models/qwen3_moe/modeling_qwen3_moe.py", line 280, in forward
+    final_hidden_states = self.experts(hidden_states_reshaped, selected_experts, routing_weights)
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/conda/lib/python3.11/site-packages/torch/nn/modules/module.py", line 1773, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/conda/lib/python3.11/site-packages/torch/nn/modules/module.py", line 1879, in _call_impl
+    return inner()
+           ^^^^^^^
+  File "/opt/conda/lib/python3.11/site-packages/torch/nn/modules/module.py", line 1816, in inner
+    args_result = hook(self, args)
+                  ^^^^^^^^^^^^^^^^
+  File "/opt/conda/lib/python3.11/site-packages/experts4bit_qlora/engines/offload.py", line 1408, in _stage_pre_hook
+    handle.stage()
+  File "/opt/conda/lib/python3.11/site-packages/experts4bit_qlora/engines/offload.py", line 869, in stage
+    self._stage_bpf()
+  File "/opt/conda/lib/python3.11/site-packages/experts4bit_qlora/engines/offload.py", line 952, in _stage_bpf
+    self._bpf_issue()
+  File "/opt/conda/lib/python3.11/site-packages/experts4bit_qlora/engines/offload.py", line 965, in _bpf_issue
+    stream = _bpf_copy_stream(nxt.device)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/conda/lib/python3.11/site-packages/experts4bit_qlora/engines/offload.py", line 488, in _bpf_copy_stream
+    return _prefetch_stream(device) if device.type == "cuda" else None
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/conda/lib/python3.11/site-packages/experts4bit_qlora/engines/offload.py", line 385, in _prefetch_stream
+    s = torch.cuda.Stream(device=device)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/conda/lib/python3.11/site-packages/torch/cuda/streams.py", line 40, in __new__
+    return super().__new__(cls, priority=priority, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+torch.AcceleratorError: CUDA error: out of memory
+CUDA kernel errors might be asynchronously reported at some other API call, so the stacktrace below might be incorrect.
+For debugging consider passing CUDA_LAUNCH_BLOCKING=1
+Compile with `TORCH_USE_CUDA_DSA` to enable device-side assertions.
+

@@ -43,6 +43,8 @@ def _drive(tmp_path, **env):
     ({"GC_BASE_SHA": "c" * 40, "GC_BASE_GNF4_SHA": "v0.52.0"}, "GC_BASE_GNF4_SHA='v0.52.0' is not a full 40-character commit sha"),
     ({"GC_BASE_SHA": "c" * 40}, "go together"),
     ({"GC_BASE_GNF4_SHA": "d" * 40}, "go together"),
+    ({"GC_TRANSFORMERS": "5.27"}, "is not a version number"),
+    ({"GC_TRANSFORMERS": "5.27.1 torch"}, "is not a version number"),
     ({"GC_NEED_E4B_S": "0900"}, "without a leading zero"),
     ({"GC_NEED_E4B_S": "1801"}, "without a leading zero"),
     ({"GC_NEED_E4B_S": "6O0"}, "without a leading zero"),
@@ -64,9 +66,9 @@ def test_a_valid_list_reaches_the_box_escaped(tmp_path):
 
 def test_a_release_s_check_reaches_the_box(tmp_path):
     rc, out = _drive(tmp_path, GC_E4B_TESTS="@card", GC_GNF4_TESTS="test_prefill_tile_rule.py test_dispatch_counts.py", GC_BASE_SHA="c" * 40,
-                     GC_BASE_GNF4_SHA="d" * 40)
+                     GC_BASE_GNF4_SHA="d" * 40, GC_TRANSFORMERS="5.27.1")
     if "launch tree" in out and "dirty" in out:
         pytest.skip("the working tree is dirty; the driver refuses before printing the start command")
     assert rc == 0, out
-    assert "GC_E4B_TESTS=@card " in out and f"GC_BASE_SHA={'c' * 40} GC_BASE_GNF4_SHA={'d' * 40} " in out
+    assert "GC_E4B_TESTS=@card " in out and f"GC_TRANSFORMERS=5.27.1 GC_BASE_SHA={'c' * 40} GC_BASE_GNF4_SHA={'d' * 40} " in out
     assert r"GC_GNF4_TESTS=test_prefill_tile_rule.py\ test_dispatch_counts.py " in out

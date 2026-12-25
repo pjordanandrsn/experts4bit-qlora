@@ -40,9 +40,42 @@ projections is refused rather than half-fused.
 
 from __future__ import annotations
 
+import functools
+import inspect
 import types
 
 import torch
+
+from . import kept_tensors
+from .cache_arg import update_cache
+
+
+@functools.lru_cache(maxsize=None)
+def _takes(f):
+    return len(inspect.signature(f).parameters)
+
+
+@functools.lru_cache(maxsize=None)
+def _sdpa():
+    from transformers.integrations import sdpa_attention
+    return sdpa_attention
+
+
+def _kept_attention(attend, module, q, k, v, mask, **kwargs):
+    """``attend(...)`` in a kept layer. Transformers copies k and v for each query group where torch's attention wants them so; here the same
+    copies are made one step earlier, so that the backward can make them again. ``v`` is a view of the whole q/k/v product: holding that would
+    hold all of it, so it gets a buffer of its own."""
+    sdpa, own = _sdpa(), vars(module)                                         # not through nn.Module's setattr, twice a pass
+    v, groups, repeat_kv, asks = v.contiguous(), own["num_key_value_groups"], sdpa.repeat_kv, sdpa.use_gqa_in_sdpa
+    if groups == 1 or asks(*(mask, k, v)[:_takes(asks)]):                     # Transformers 5.8 asks without v, 5.15 with it
+        return attend(module, q, k, v, mask, **kwargs)
+    ks, vs = repeat_kv(k, groups), repeat_kv(v, groups)
+    own["num_key_value_groups"] = 1
+    try:
+        return kept_tensors.made_again("keys and values", lambda: attend(module, q, ks, vs, mask, **kwargs),
+                                       (ks, repeat_kv, k, groups), (vs, repeat_kv, v, groups), twice=not kwargs.get("dropout"))
+    finally:
+        own["num_key_value_groups"] = groups
 
 
 def _fused_forward(self, hidden_states, position_embeddings,
@@ -65,13 +98,13 @@ def _fused_forward(self, hidden_states, position_embeddings,
     query_states, key_states = apply_rotary_pos_emb(
         query_states, key_states, cos, sin)
 
-    if past_key_values is not None:
-        key_states, value_states = past_key_values.update(
-            key_states, value_states, self.layer_idx)
+    key_states, value_states = update_cache(self, past_key_values, kwargs, key_states, value_states)
 
     attention_interface = ALL_ATTENTION_FUNCTIONS.get_interface(
         self.config._attn_implementation, eager_attention_forward)
 
+    if kept_tensors.KEEPING:
+        attention_interface = functools.partial(_kept_attention, attention_interface)
     attn_output, attn_weights = attention_interface(
         self, query_states, key_states, value_states, attention_mask,
         dropout=0.0 if not self.training else self.attention_dropout,

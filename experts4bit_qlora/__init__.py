@@ -170,6 +170,7 @@ from .arch.topology import MoETopology, describe_moe  # noqa: E402
 from .recipe import (  # noqa: E402
     Footprint,
     QLoRASetup,
+    build_optimizer,
     estimate_env,
     estimate_qlora_footprint,
     prepare_qlora_training,
@@ -186,6 +187,7 @@ __all__ = [
     "estimate_qlora_footprint",
     "setup_refusals",
     "prepare_qlora_training",
+    "build_optimizer",
     "ServeSetup",
     "estimate_serve_footprint",
     "paged_kv_pool_bytes",

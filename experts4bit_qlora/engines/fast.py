@@ -66,7 +66,7 @@ import os
 import torch
 
 from ..absmax_dq import expert_absmax_fp32
-from . import down_skip, index_cache
+from . import down_skip, index_cache, kept_tensors
 from .batched import _GatherTokenRows
 from .route_plan import dispatch_plan
 
@@ -126,6 +126,16 @@ def _train_storage_reason(base) -> Optional[str]:
     return None
 
 
+def _wrapped_function(fn):
+    """The function inside the module object the ``kernels`` package puts around it (transformers requires that package since
+    5.25.0), or ``fn`` itself."""
+    forward = getattr(type(fn), "forward", None) if isinstance(fn, torch.nn.Module) else None
+    code = getattr(forward, "__code__", None)
+    if code is None or "func" not in code.co_freevars:
+        return fn
+    return forward.__closure__[code.co_freevars.index("func")].cell_contents
+
+
 def recurrent_kernel_fallbacks(model) -> list:
     """The kernel-backed functions of this model's own modeling modules that resolved to transformers' reference PyTorch path
     because their package (mamba-ssm, causal-conv1d, flash-linear-attention) is absent: ``["<module>.<function>", ...]``.
@@ -141,6 +151,7 @@ def recurrent_kernel_fallbacks(model) -> list:
         if mod is None or not name.startswith("transformers.models."):
             continue
         for attr, fn in vars(mod).items():
+            fn = _wrapped_function(fn)
             code, cells = getattr(fn, "__code__", None), getattr(fn, "__closure__", None)
             if code is None or not cells or "is_new_implementation" not in code.co_freevars:
                 continue
@@ -750,6 +761,19 @@ def _dispatch_plan(top_k_index, k, E):
     return order, token_rows, sizes, expert_ids
 
 
+def _gated(left, act_fn, gate, up, dtype):
+    """The gated product, as the forward made it. With a list for ``left`` its activation is left there for :func:`_activation`, which is next to
+    need it in this layer's backward."""
+    act = act_fn(gate)
+    if left is not None:
+        left[:] = [act]
+    return (act * up).to(dtype).contiguous()
+
+
+def _activation(left, act_fn, gate):
+    return left.pop() if left else act_fn(gate)
+
+
 def fused_experts_train_forward(lora_mod, hidden_states, top_k_index, top_k_weights):
     """Training-capable fused forward for an ``ExpertsLoRA``.
 
@@ -836,21 +860,34 @@ def fused_experts_train_forward(lora_mod, hidden_states, top_k_index, top_k_weig
         return (base.gate_up_proj.view(E, n1, k1 // 2),
                 expert_absmax_fp32(base, "gate_up"))
 
-    proj = fused_grouped_lora(
-        a_cat,
-        base.gate_up_proj.view(E, n1, k1 // 2),
-        expert_absmax_fp32(base, "gate_up"),
-        sizes, expert_ids,
-        lora_mod.gate_up_lora_A, lora_mod.gate_up_lora_B,
-        weights_fn=_gate_up_now,
-        scaling=lora_mod.scaling,     # alpha/r -- the reference applies it too
-        **_dgrad_kwarg(lora_mod), **physical,
-    )
+    # In a kept layer (engines/keep_layers.py) three tensors of this forward are not held but made again in the backward: the gathered
+    # input here, and the activation and the gated product below. `made_again` is only the call itself everywhere else.
+    keeping, made_again = kept_tensors.KEEPING, kept_tensors.made_again
+
+    def _gate_up():
+        return fused_grouped_lora(
+            a_cat,
+            base.gate_up_proj.view(E, n1, k1 // 2),
+            expert_absmax_fp32(base, "gate_up"),
+            sizes, expert_ids,
+            lora_mod.gate_up_lora_A, lora_mod.gate_up_lora_B,
+            weights_fn=_gate_up_now,
+            scaling=lora_mod.scaling,     # alpha/r -- the reference applies it too
+            **_dgrad_kwarg(lora_mod), **physical,
+        )
+    proj = made_again("gate_up input", _gate_up, (a_cat, torch.index_select, hidden_states, 0, token_rows))
     # The base's OWN epilogue, not an assumed SwiGLU: `_epilogue` is the same hook
     # `ExpertsLoRA.forward` uses, so the fused and reference paths cannot drift apart.
     # DeepSeek-V4 loads INSIDE an ExpertsLoRA, and a plain `act_fn(gate) * up` here
     # silently drops its clamps while the frozen base still applies them.
-    h = _epilogue(base, proj)
+    if keeping:                                                  # the same product; keep_layers takes only bases without a hook of their own
+        gate, up = proj.chunk(2, dim=-1)
+        act = base.act_fn(gate)
+        left = [] if kept_tensors.NODES and up.requires_grad else None        # the backward needs `act` for the product, then for its derivative
+        h = made_again("activation", lambda: act * up, (act, _activation, left, base.act_fn, gate))
+        del act
+    else:
+        h = _epilogue(base, proj)
 
     def _down_now():
         if guard is not None:
@@ -867,16 +904,20 @@ def fused_experts_train_forward(lora_mod, hidden_states, top_k_index, top_k_weig
         return down_skip.skip_down_combine(skip, lora_mod, h, compute_dtype, (E, n2, k2 // 2), sizes, expert_ids,
                                            _down_now, _dgrad_kwarg(lora_mod), w, order, tokens, k, input_dtype)
 
-    down = fused_grouped_lora(
-        h.to(compute_dtype).contiguous(),
-        base.down_proj.view(E, n2, k2 // 2),
-        expert_absmax_fp32(base, "down"),
-        sizes, expert_ids,
-        lora_mod.down_lora_A, lora_mod.down_lora_B,
-        weights_fn=_down_now,
-        scaling=lora_mod.scaling,
-        **_dgrad_kwarg(lora_mod), **physical,
-    )
+    h = h.to(compute_dtype).contiguous()
+
+    def _down():
+        return fused_grouped_lora(
+            h,
+            base.down_proj.view(E, n2, k2 // 2),
+            expert_absmax_fp32(base, "down"),
+            sizes, expert_ids,
+            lora_mod.down_lora_A, lora_mod.down_lora_B,
+            weights_fn=_down_now,
+            scaling=lora_mod.scaling,
+            **_dgrad_kwarg(lora_mod), **physical,
+        )
+    down = made_again("down input", _down, (h, _gated, left, base.act_fn, gate, up, compute_dtype)) if keeping else _down()
     if lora_mod.r and policy is None:
         down_skip.note_forward(lora_mod, down)   # in a checkpoint's first call under E4B_DOWN_SKIP=1: recorded for its recompute
     if index_cache.HELD["ng"] is not None:
@@ -1042,6 +1083,10 @@ def enable_fast_train(model, verbose: bool = False, dgrad: bool = False, absmax_
     from .rmsnorm_train import enable_fused_rmsnorm_train, fused_rmsnorm_explicit, fused_rmsnorm_requested
     if patched and fused_rmsnorm_requested():
         enable_fused_rmsnorm_train(model, verbose=verbose, strict=fused_rmsnorm_explicit())
+    # On by default since P129: each eligible attention module's q/k/v as one fused NF4 + LoRA projection
+    # (engines/train_qkv_fuse.py). E4B_TRAIN_FUSE_QKV=0 runs the three projections, op for op as before. It replaces attention's
+    # forward, so it runs before the next step wraps that forward in a checkpoint: afterwards it would drop the wrapper.
+    _maybe_fuse_train_qkv(model, patched, verbose)
     # Opt-in (E4B_MOE_KEEP_LAYERS=all|n): checkpoint only attention in the last n decoder layers, keeping their MoE activations
     # instead of recomputing the fused MoE forward in backward (engines/moe_keep.py). Pair with NF4_QLORA_COMPACT_DELTA=1.
     from .moe_keep import keep_moe_activations, moe_keep_layers_requested
@@ -1064,9 +1109,6 @@ def enable_fast_train(model, verbose: bool = False, dgrad: bool = False, absmax_
                                enable_checkpoint_offload)
     if patched and checkpoint_offload_requested():
         enable_checkpoint_offload(model, verbose=verbose, explicit=checkpoint_offload_explicit(), mode=checkpoint_offload_mode())
-    # On by default since P129: each eligible attention module's q/k/v as one fused NF4 + LoRA projection
-    # (engines/train_qkv_fuse.py). E4B_TRAIN_FUSE_QKV=0 runs the three projections, op for op as before.
-    _maybe_fuse_train_qkv(model, patched, verbose)
     # On by default since TC1 amendment 56 (E4B_ABSMAX_DQ=0 turns it off): the frozen expert absmax double-quantized.
     FAST_TRAIN_STATS["absmax_dq"] = _default_absmax_dq(model, absmax_dq, patched, verbose)
     return patched
@@ -1075,8 +1117,9 @@ def enable_fast_train(model, verbose: bool = False, dgrad: bool = False, absmax_
 def _maybe_fuse_train_qkv(model, patched, verbose=False) -> int:
     """``enable_fast_train``'s hook for P129's fused q/k/v projection: on by default when the fused MoE path is on;
     ``E4B_TRAIN_FUSE_QKV=0`` (or false / off / no) keeps the three projections. Returns the number of attention modules fused."""
-    from .train_qkv_fuse import enable_train_fuse_qkv, train_fuse_qkv_requested
-    if not (patched and train_fuse_qkv_requested()):
+    from .train_qkv_fuse import TRAIN_QKV_STATS, enable_train_fuse_qkv, train_fuse_qkv_requested, train_fused_qkv_installed
+    if not (patched and train_fuse_qkv_requested()):     # what this model has, from an earlier call or none: a manifest records it
+        TRAIN_QKV_STATS.update(fused=train_fused_qkv_installed(model), refused={})
         return 0
     return enable_train_fuse_qkv(model, verbose=verbose)
 
@@ -1146,10 +1189,15 @@ def disable_fast_train(model) -> int:
         disable_fused_rope(model)                        # the rotary patch rides enable_fast_train, so it unwinds with it
         from .moe_keep import release_moe_activations
         release_moe_activations(model)                   # ... and so does the attention-only checkpointing
+        from .keep_layers import release_kept_layers
+        release_kept_layers(model)                       # ... and the whole layers kept by length
         from .chunked_lm_loss import disable_chunked_lm_loss
         disable_chunked_lm_loss(model)                   # ... and the chunked LM loss
         from .ckpt_offload import disable_checkpoint_offload
         disable_checkpoint_offload(model)                # ... and the host-memory checkpoint inputs
         from .train_qkv_fuse import disable_train_fuse_qkv
-        disable_train_fuse_qkv(model)                    # ... and the fused q/k/v projection (its bases stay views of the fused bytes)
+        disable_train_fuse_qkv(model)                    # ... and the fused q/k/v projection (its bases stay views of the fused bytes),
+        #                                                  after release_moe_activations, whose wrapper sat on the fused forward
+        from .rmsnorm_train import disable_fused_rmsnorm_train
+        disable_fused_rmsnorm_train(model)               # ... and the fused norms
     return n

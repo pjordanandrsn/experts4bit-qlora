@@ -70,6 +70,19 @@ To train the built-in Alpaca example:
 MODEL=Qwen/Qwen3-30B-A3B OFFLOAD_EXPERTS=1 STEPS=150 R=8 TRAIN_EXPERTS=1 OUT=./out python -m experts4bit_qlora.train
 ```
 
+To train in your own loop on the grouped kernels (install the `fast` extra):
+
+```python
+from experts4bit_qlora import QLoRASetup, build_optimizer, prepare_qlora_training
+
+prepared = prepare_qlora_training("Qwen/Qwen3-30B-A3B", QLoRASetup(), optimizer="adamw_8bit")
+optimizer = build_optimizer(prepared, "adamw_8bit", lr=2e-4)
+for batch in batches:                      # yours: input_ids, attention_mask and labels, on the card
+    prepared.model(**batch).loss.backward()
+    optimizer.step()
+    optimizer.zero_grad()
+```
+
 For your own dataset and reusable native adapters, see [Loggetta's training guide](https://github.com/pjordanandrsn/loggetta/blob/main/docs/TRAINING.md).
 
 ## Choose the path you need
@@ -92,32 +105,38 @@ These are specific workloads, with public results and controls. The table is che
 
 | Workload and evidence | Result | Status |
 | :--- | :--- | :--- |
-| Qwen3-30B-A3B QLoRA · RTX 5090 · TC1's field recipe, both frameworks on one stack, e4b at every default (`e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.field-device-ratio.am81`) | On 2026-10-08, Unsloth 2026.9.14 spent **1.95×** the GPU time per step of e4b 0.49.0 (medians of two draws; wall-clock **2.80×** on an AMD EPYC 7713), and peaked lower (**24.27 against 26.16 GB**). Comparable held-out loss. Both libraries ran in one training loop of ours, not under the Trainer, so Unsloth was not at its full defaults: its `SFTTrainer` batches without padding, and 26 % of the positions here were padding. The effect was not measured; it probably favours e4b. This does not describe newer Unsloth releases: we have no valid reading of one. In [our last attempt](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/h2h-2026-10-02/tc1/RESULTS-tc1-pos80.md), whose Unsloth draws our own rules voided, Unsloth 2026.10.8 was faster and used less memory. | measured |
-| Packed 4,096-token Qwen3 training · RTX 5090 · e4b at its defaults (`e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.packed-4k-device-ratio.am81`) | On 2026-10-08, Unsloth 2026.9.14 spent **1.161×** the GPU time per step of e4b at `0b29952`, released in 0.49.0 (medians of two draws); the wall-clock ratio varies with the host (below). Both libraries ran in one training loop of ours, not under the Trainer. Not read against a newer Unsloth. On both sides the card ran below our current clock floor (the clocks are in `docs/STATUS.md`), and whether that moves the ratio is not known. | measured |
+| Qwen3-30B-A3B QLoRA · RTX 5090 · TC1's field recipe, each side's `main` of 24 December 2026 in its own training loop (`e4b.train.h2h.unsloth.qwen3.5090.2026-12-24.field-own-loops`) | **Unsloth is faster.** On 2026-12-24, on torch 2.14.1, e4b (`6923073f`) took **2.84×** the GPU time per step of Unsloth 2026.12.16 (`551bc0af`), 1253 against 441 ms, and **1.22×** its wall-clock time, 2.457 against 2.008 s (medians of two draws, one AMD EPYC 7702P host). Unsloth ran in its own `SFTTrainer`, e4b in a plain loop around `enable_fast_train`. Unsloth's step probably also held the router's loss, which e4b's did not: that is read from the code, its cost was not measured, and it could favour e4b ([results](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/h2h-2026-10-02/tc1/RESULTS-tc1-pos85.md)). Our older rows had another set-up, so this is no before and after. | measured |
+| Packed 4,096-token Qwen3 training · RTX 5090 · e4b at its defaults (`e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.packed-4k-device-ratio.am81`) | On 2026-10-08, Unsloth 2026.9.14 spent **1.161×** the GPU time per step of e4b at `0b29952`, released in 0.49.0 (medians of two draws); the wall-clock ratio varies with the host (below). Both libraries ran in one training loop of ours, not under the Trainer. On the RTX 5090 we selected grouped_mm, also Unsloth 2026.9.14's first choice when its probe succeeds. PyTorch 2.12.1 ran a separate multiplication for each expert on that card, so these times describe that version and route only. Not read against a newer Unsloth. On both sides the card ran below our current clock floor (the clocks are in `docs/STATUS.md`), and whether that moves the ratio is not known. | measured |
 | Expert-offload training on a 12 GB card (`e4b.train.frontier.qwen3.a2000-12gb.2026-10-02`) | Qwen3-30B-A3B, TC1's matched set (fp32 adapters) at micro-batch 1 × accum 8: **10.463 GB** peak allocated on an RTX A2000 12 GB, held-out 1.9533 → 0.8483 at N=20. An older, lighter reading gave 7.16 GB, and 8.47 GB for Gemma-4-26B-A4B (`e4b.offload.fits-30b-class`); it was not reproduced ([how to read these](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/docs/STORAGE-MODES.md#reading-the-headline-memory-numbers)). | measured |
 
-The speed rows profile both frameworks on one stack (torch 2.12.1). The GPU-time ratio is the host-independent figure; the
-wall-clock ratio grows on a slower host, because Unsloth 2026.9.14 ran 14× e4b's CPU ops per step at the field recipe. On packed rows
-the wall ratio read 1.472 (`e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.packed-4k-device-ratio.am81`) and 1.773
-(`e4b.train.memory.packed-4k-position-defaults.5090.2026-10-07`) on two hosts. The earlier field-recipe readings, 2.352 and 2.468, were wall
-ratios from before the reentrant checkpoint.
+The two speed rows are different set-ups: the first ran on torch 2.14.1 with each library in its own loop, the packed
+row on torch 2.12.1 with both in one loop of ours. GPU time leaves out the host's CPU work; wall-clock time includes
+it. On packed rows the wall ratio read 1.472
+(`e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.packed-4k-device-ratio.am81`) and 1.773
+(`e4b.train.memory.packed-4k-position-defaults.5090.2026-10-07`) on two hosts. The field-recipe row that stood here
+until 24 December, against Unsloth 2026.9.14, is in the
+[dated history](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/docs/STATUS-RECORD.md).
 The offload row uses a different training setup.
 
-[Qwen comparison](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/h2h-2026-10-02/tc1/RESULTS-tc1-pos69.md) · [Packed 4K result](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/h2h-2026-10-02/tc1/RESULTS-tc1-pos68.md) · [All current results](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/docs/STATUS.md)
+[Qwen comparison](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/h2h-2026-10-02/tc1/RESULTS-tc1-pos85.md) · [Packed 4K result](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/h2h-2026-10-02/tc1/RESULTS-tc1-pos68.md) · [All current results](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/docs/STATUS.md)
 
 <details>
 <summary>How the two Unsloth rows were measured</summary>
 
-- **Hardware:** one rented RTX 5090 per reading (a rented host). The field-recipe row ran on an AMD EPYC 7713
-  host; the packed row on an AMD engineering-sample CPU with a 30.7-CPU quota.
-- **Software:** torch 2.12.1+cu130 for both frameworks; Unsloth 2026.9.14; e4b and grouped-nf4-gemm at the commits in each
-  run record.
-- **Method:** matched fp32 adapters and initialization, two draws per arm, three profiled steps before the timed window.
-  Validity and scoring by [`bench/tc1/tc1_reduce.py`](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/tc1/tc1_reduce.py), under the
-  [pre-registration](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/tc1/TC1-PREREG.md).
-- **Rerun:** the [TC1 harness](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/tc1/README.md) on one RTX 5090, token `qwen3pos69` (field recipe) or `qwen3pos68`
+- **Hardware:** one rented RTX 5090 per reading (a rented host). The field-recipe row ran on an AMD EPYC 7702P host;
+  the packed row on an AMD engineering-sample CPU with a 30.7-CPU quota.
+- **Software:** the field-recipe row: torch 2.14.1+cu130, both libraries installed by commit. The packed row: torch
+  2.12.1+cu130 and Unsloth 2026.9.14. Every version is in the run records.
+- **Method, field recipe:** the same rows in the same order, two timed and two profiled draws a side, each library's
+  own loop and default adapter precision. Scored by
+  [`bench/tc1/pos85.py`](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/tc1/pos85.py).
+- **Method, packed rows:** matched fp32 adapters and initialization in one loop of ours, two draws per arm, three
+  profiled steps before the timed window. Scored by
+  [`bench/tc1/tc1_reduce.py`](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/tc1/tc1_reduce.py).
+- Both rules were fixed before the runs, in the [pre-registration](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/tc1/TC1-PREREG.md).
+- **Rerun:** the [TC1 harness](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/tc1/README.md) on one RTX 5090, token `qwen3pos85` (field recipe) or `qwen3pos68`
   (packed rows).
-- **Run records** (versions, host and every arm): [field recipe](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/h2h-2026-10-02/tc1/receipts/tc1-5090-137/RESULTS-tc1.md)
+- **Run records** (versions, host and every arm): [field recipe](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/h2h-2026-10-02/tc1/receipts/tc1-5090-pos85/public/RESULTS-tc1.md)
   · [packed rows](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/h2h-2026-10-02/tc1/receipts/tc1-5090-136/RESULTS-tc1.md)
 
 </details>

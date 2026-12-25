@@ -1131,6 +1131,9 @@ EXPECTED[POS79_FAM] = [("e4b", "fused_attn4_m_fd"), ("unsloth", "ckpt_unsloth_m_
 # wheels, each proven by its bytes; F15 v2 (f15v2.py) in place of F15 v1 for this family; device time kernels-only; the card screened by
 # card_clock.py, before install and per draw. The pins are the kit's (tc1_run.sh's POS80_* and these must agree; the tests hold them equal).
 POS80_FAM = "qwen3pos80"
+OWN_ENGAGEMENT_FAMS = {POS80_FAM}     # families whose own predicates read Unsloth's engagement in place of F15 v1 (bench/tc1/pos85.py adds its own)
+OWN_PRECISION_FAMS = set()            # families in which each side trains its adapters at its own default type; their own predicates read the types and the start (pos85.py)
+UNCOUNTED_FAMS = set()                # families whose Unsloth arm carries no counter, because one would change the run; their own predicates prove engagement (pos85.py)
 POS80_E4B_SHA = "605d21e67958fa94d5e73fc3a95ffcb5c8eae02d"     # v0.58.1's peeled tag commit (venv-e4b's git install; no arm uses it)
 POS80_GNF4_SHA = "30adb1bfa76f95f9ce4a4c29734b8f36de907eca"    # v0.51.0's peeled tag commit
 POS80_PINS = {"experts4bit-qlora": "0.58.1", "grouped-nf4-gemm": "0.51.0", "unsloth": "2026.10.8", "unsloth_zoo": "2026.10.8"}
@@ -4697,7 +4700,7 @@ def validity(fam, r, tokens_sha, e4b_trainable, n_steps, matched=False, ref_step
         c = r.get("census", {}) or {}
         if c.get("Params4bit_expert_stacks", 0) < 2 * L:
             why.append(f"Params4bit expert stacks {c.get('Params4bit_expert_stacks')} < 2*{L}")
-        if r.get("experts_forward_calls_per_step_min", 0) < L * A:
+        if fam not in UNCOUNTED_FAMS and r.get("experts_forward_calls_per_step_min", 0) < L * A:
             why.append(f"experts forward calls/step min {r.get('experts_forward_calls_per_step_min')} < {L}*accum {A}")
         b = r.get("unsloth_bnb4bit_modules")
         nb = b.get("n_bnb4bit_unwrapped") if isinstance(b, dict) else None
@@ -4717,7 +4720,7 @@ def validity(fam, r, tokens_sha, e4b_trainable, n_steps, matched=False, ref_step
                     why.append(f"requested backend {req}: {key} engaged {mins.get(key, 0)} < {L}*accum {A} per step (moe_backend_selected {r.get('moe_backend_selected')})")
                 if req == "grouped_mm" and (mins.get("unsloth_loop", 0) or maxs.get("unsloth_loop", 0)):
                     why.append(f"grouped_mm requested but the per-expert loop ran (unsloth_loop min {mins.get('unsloth_loop')} max {maxs.get('unsloth_loop')})")
-            if req == "grouped_mm" and fam != POS80_FAM:            # E [F15]: the torch op itself, and the manual fallback (amendment 80: F15 v2 instead)
+            if req == "grouped_mm" and fam not in OWN_ENGAGEMENT_FAMS:   # E [F15]: the torch op itself, and the manual fallback (amendments 80 and 85 read their own counts)
                 g, m = r.get("unsloth_grouped_mm_calls_per_step_min"), r.get("unsloth_manual_grouped_mm_calls_per_step_max")
                 if g is None or m is None:
                     why.append("grouped_mm requested but no torch._grouped_mm / manual-fallback counters on the receipt")
@@ -4973,9 +4976,9 @@ def validity(fam, r, tokens_sha, e4b_trainable, n_steps, matched=False, ref_step
         if not mi.get("complete"):
             why.append(f"matched_init.complete is {mi.get('complete')} (set {mi.get('n_slots_set')} of {mi.get('n_slots_expected')}; unmapped {str((mi.get('unmapped') or [])[:2])[:160]})")
         dts = list((r.get("adapter_dtypes_after") or {}).keys())
-        if dts != ["torch.float32"]:
+        if dts != ["torch.float32"] and fam not in OWN_PRECISION_FAMS:
             why.append(f"adapter_dtypes_after {r.get('adapter_dtypes_after')} is not fp32-only")
-        if anchor_sha is not None:                                   # B [F3]: the name-free slot sha must equal the anchor's
+        if anchor_sha is not None and fam not in OWN_PRECISION_FAMS:   # B [F3]: the name-free slot sha must equal the anchor's
             if not r.get("matched_init_sha"):
                 why.append("no matched_init_sha on the receipt")
             elif r["matched_init_sha"] != anchor_sha and not is_ref:

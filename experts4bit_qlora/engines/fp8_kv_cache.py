@@ -34,6 +34,8 @@ from __future__ import annotations
 
 import torch
 
+from .cache_arg import refuse_paged_batch
+
 _MODES = ("fp8", "off", "int4", "crush")
 
 
@@ -167,7 +169,8 @@ class Fp8KVCache:
         return out
 
     # ---------------------------------------------------------------- API --
-    def update(self, key_states, value_states, layer_idx, cache_kwargs=None):
+    def update(self, key_states, value_states, layer_idx, cache_kwargs=None, kwargs=None):
+        refuse_paged_batch(kwargs, "Fp8KVCache")
         self._k[layer_idx] = self._cat(self._k.get(layer_idx), key_states,
                                        self.key_mode, self.key_group)
         self._v[layer_idx] = self._cat(self._v.get(layer_idx), value_states,

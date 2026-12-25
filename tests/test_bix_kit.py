@@ -612,7 +612,8 @@ def _rehearse(tmp_path, index_cache):
                                                for b in recs) for recs in busy["arms"].values())
     probe = json.loads((out / "probe.json").read_text())
     assert probe["error"] is None and set(probe["arms"]) == set(R.PROBE_TAGS) and probe["site_reader"] is True
-    assert probe["peak_rss_bytes"] >= speed["peak_rss_bytes"]                                # a peak only grows
+    # a peak only grows, but Linux counts pages for each processor and adds them up late: a later reading can be some hundred kB lower
+    assert probe["peak_rss_bytes"] >= speed["peak_rss_bytes"] - 4 * 2 ** 20
     assert all(a.get("error") is None and len(a["steps"]) == 3 for a in probe["arms"].values())
     for t, a in probe["arms"].items():
         g, k = int(t[1]), t.split("_")[1]

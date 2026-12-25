@@ -1,0 +1,52 @@
+[05:22:58] loading /root/cc12-work/model via streaming 4-bit loader (CPU-RAM-light)...
+[05:22:59]   host CPUs: 32 visible, quota 15.36, torch threads 16, OMP_NUM_THREADS=None
+[05:22:59]   checkpoint: local directory /root/cc12-work/model
+[05:22:59]   fusing + quantizing experts (up to 48x128) to nf4 (streaming)...
+[05:24:03]   quantized experts on 48/48 MoE layers (128 experts each)
+[05:24:03]   offloaded 48 layers' 4-bit experts to pinned CPU RAM (streamed to GPU one layer at a time during train/eval)
+[05:24:03] offload env: PCIe NVIDIA GeForce RTX 5070, 4, 4, 8, 16
+[05:24:03]   WARNING: link negotiated below max (gen 4/4, width 8/16) — reduced H2D bandwidth is expected; this bounds offload/prefetch throughput
+[05:24:04] offload env: pinned H2D ceiling 14.48 GB/s (256 MB x 20)
+[05:24:05] offload env: pageable H2D ceiling 14.24 GB/s (256 MB x 20)
+[05:24:05]   loading non-expert weights (attention/embeddings/router/norms/dense-mlp)...
+[05:24:15] attn LoRA 192 projs | train experts=True attn=True router=False
+[05:24:15] [fast-train] 48 ExpertsLoRA wrapper(s) on the fused path (dgrad=True); chunked LM loss installed by enable_fast_train
+[05:24:15] loaded. trainable: 321,257,472 (lora 321,257,472 + router 0) | offload=on | GPU mem: 3.77 GB
+[05:24:15] preparing dataset (alpaca, response-only loss)...
+Generating train split: 0 examples [00:00, ? examples/s]Generating train split: 3064 examples [00:00, 128240.32 examples/s]
+Map:   0%|          | 0/3000 [00:00<?, ? examples/s]Map:   2%|▏         | 63/3000 [00:00<00:04, 619.50 examples/s]Map:   4%|▍         | 127/3000 [00:00<00:04, 623.50 examples/s]Map:   6%|▋         | 192/3000 [00:00<00:04, 632.14 examples/s]Map:   9%|▊         | 261/3000 [00:00<00:04, 653.05 examples/s]Map:  11%|█         | 328/3000 [00:00<00:04, 656.68 examples/s]Map:  13%|█▎        | 396/3000 [00:00<00:03, 663.85 examples/s]Map:  16%|█▌        | 478/3000 [00:00<00:04, 610.02 examples/s]Map:  19%|█▉        | 570/3000 [00:00<00:03, 609.59 examples/s]Map:  21%|██        | 634/3000 [00:01<00:03, 613.91 examples/s]Map:  24%|██▍       | 730/3000 [00:01<00:03, 620.40 examples/s]Map:  26%|██▋       | 795/3000 [00:01<00:03, 623.38 examples/s]Map:  29%|██▊       | 860/3000 [00:01<00:03, 627.83 examples/s]Map:  32%|███▏      | 956/3000 [00:01<00:03, 629.02 examples/s]Map:  35%|███▍      | 1040/3000 [00:01<00:04, 444.03 examples/s]Map:  37%|███▋      | 1117/3000 [00:01<00:03, 504.73 examples/s]Map:  40%|███▉      | 1193/3000 [00:02<00:03, 558.10 examples/s]Map:  42%|████▏     | 1268/3000 [00:02<00:02, 600.50 examples/s]Map:  45%|████▍     | 1347/3000 [00:02<00:02, 644.90 examples/s]Map:  47%|████▋     | 1423/3000 [00:02<00:02, 673.59 examples/s]Map:  51%|█████     | 1521/3000 [00:02<00:02, 663.76 examples/s]Map:  54%|█████▍    | 1618/3000 [00:02<00:02, 655.92 examples/s]Map:  57%|█████▋    | 1716/3000 [00:02<00:01, 651.08 examples/s]Map:  60%|██████    | 1806/3000 [00:02<00:01, 633.36 examples/s]Map:  63%|██████▎   | 1902/3000 [00:03<00:01, 631.53 examples/s]Map:  66%|██████▌   | 1968/3000 [00:03<00:01, 634.22 examples/s]Map:  68%|██████▊   | 2037/3000 [00:03<00:01, 566.80 examples/s]Map:  70%|███████   | 2113/3000 [00:03<00:01, 609.85 examples/s]Map:  73%|███████▎  | 2188/3000 [00:03<00:01, 642.72 examples/s]Map:  75%|███████▌  | 2263/3000 [00:03<00:01, 667.95 examples/s]Map:  78%|███████▊  | 2337/3000 [00:03<00:00, 686.10 examples/s]Map:  81%|████████▏ | 2444/3000 [00:03<00:00, 692.14 examples/s]Map:  85%|████████▍ | 2540/3000 [00:04<00:00, 668.21 examples/s]Map:  88%|████████▊ | 2639/3000 [00:04<00:00, 661.33 examples/s]Map:  91%|█████████ | 2734/3000 [00:04<00:00, 648.44 examples/s]Map:  94%|█████████▍| 2832/3000 [00:04<00:00, 648.18 examples/s]Map:  97%|█████████▋| 2904/3000 [00:04<00:00, 662.18 examples/s]Map: 100%|█████████▉| 2998/3000 [00:04<00:00, 648.56 examples/s]Map: 100%|██████████| 3000/3000 [00:04<00:00, 617.53 examples/s]
+Filter:   0%|          | 0/3000 [00:00<?, ? examples/s]Filter: 100%|██████████| 3000/3000 [00:00<00:00, 20398.13 examples/s]Filter: 100%|██████████| 3000/3000 [00:00<00:00, 20243.01 examples/s]
+Map:   0%|          | 0/64 [00:00<?, ? examples/s]Map:  89%|████████▉ | 57/64 [00:00<00:00, 551.66 examples/s]Map: 100%|██████████| 64/64 [00:00<00:00, 475.22 examples/s]
+Filter:   0%|          | 0/64 [00:00<?, ? examples/s]Filter: 100%|██████████| 64/64 [00:00<00:00, 14015.32 examples/s]
+[05:26:12] held-out eval loss BEFORE: 1.6917
+[05:26:12] training: 19 steps x grad_accum 4 (seq<= 1024), lr=0.0002, cosine+warmup, eval every 50
+Traceback (most recent call last):
+  File "/root/tc1/cc12_box.py", line 559, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/root/tc1/cc12_box.py", line 555, in main
+    return globals()[args.command](args)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/tc1/cc12_box.py", line 452, in arm
+    train.main()
+  File "/opt/conda/lib/python3.11/site-packages/experts4bit_qlora/train.py", line 714, in main
+    room = leave_room_for_the_driver(DEVICE)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/tc1/cc12_box.py", line 250, in leave_room
+    kept = around("margin", real_room, device)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/tc1/cc12_box.py", line 241, in around
+    return call(*a, **k)
+           ^^^^^^^^^^^^^
+  File "/opt/conda/lib/python3.11/site-packages/experts4bit_qlora/engines/card_memory.py", line 67, in leave_room_for_the_driver
+    cap = min(cap, int(fraction(device) * total))
+                       ^^^^^^^^^^^^^^^^
+  File "/opt/conda/lib/python3.11/site-packages/torch/cuda/memory.py", line 208, in get_per_process_memory_fraction
+    device = _get_device_index(device)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/conda/lib/python3.11/site-packages/torch/cuda/_utils.py", line 363, in _get_device_index
+    return _torch_get_device_index(device, optional, allow_cpu)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/conda/lib/python3.11/site-packages/torch/_utils.py", line 872, in _get_device_index
+    raise ValueError(
+ValueError: Expected a torch.device with a specified index or an integer, but got:cuda

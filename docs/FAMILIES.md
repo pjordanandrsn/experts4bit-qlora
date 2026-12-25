@@ -59,7 +59,7 @@ From `docs/claims.json`. Each cell counts the current claims for that family and
 | family | `kernel` | `offload` | `parity` | `quality` | `serve` | `train` | newest |
 |---|---|---|---|---|---|---|---|
 | `olmoe` | 1 | - | 8 | 1 | 14 | 25 | 2026-12-17 |
-| `qwen3_moe` | 5 | - | 14 +1 private | - | 135 +2 private | 141 | 2026-12-17 |
+| `qwen3_moe` | 5 | - | 14 +1 private | - | 135 +2 private | 142 | 2026-12-24 |
 | `gemma4_text` | - | - | 2 +1 private | 0 +1 private | 9 | 13 | 2026-10-10 |
 | `granitemoe` | - | - | 0 +1 private | 1 | 19 | 20 | 2026-10-18 |
 | `gpt_oss` | - | - | 1 +1 private | - | 14 | 10 | 2026-10-09 |

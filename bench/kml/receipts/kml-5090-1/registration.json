@@ -1,0 +1,11 @@
+{
+ "blob_sha256": "43d5320270f26c8be375c7ab8e3ef412963b3235d7e847f8603ca18d79cc3a51",
+ "checked_at": "2026-12-25T04:14:57Z",
+ "commit": "ff5e18fa87385adccb2973588bd975852e728769",
+ "package_tree": "ad6ec5202b1c80ddfa9ca1964eb92dfddaf0e047",
+ "path": "bench/kml/KML-PREREG.md",
+ "ref": "refs/heads/registration/kml",
+ "repo": "experts4bit-qlora",
+ "schema": "registration-state/1",
+ "state": "pushed"
+}

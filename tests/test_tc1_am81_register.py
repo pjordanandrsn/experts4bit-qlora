@@ -41,6 +41,11 @@ SUCCESSORS = {                                                 # predecessor (wi
     "p129.fused-qkv.second-host.5090.2026-10-10": ["tc1-5090-150", "tc1-5090-147"],
     "h2h.unsloth.qwen3.h100.2026-10-04.route-v2": ["tc1c-h100-9"],
 }
+LATER = {                                                      # a pair that a later run replaced: not amendment 81's change, and the only one so far
+    "h2h.unsloth.qwen3.5090.2026-10-08.field-device-ratio": T + "h2h.unsloth.qwen3.5090.2026-12-24.field-own-loops",       # amendment 85
+}
+COUNT = ("384 torch._grouped_mm calls per step, 0 loop calls",      # later: 384 was the backend's count. Those words alone are taken back before the comparison
+         "on the matched draws 384 entries into that backend and 2,688 torch._grouped_mm calls per step, 0 loop calls")
 NOTES_ONLY = {"h2h.unsloth.qwen3.5090.2026-10-02": "tc1-5090-16", "h2h.unsloth.qwen3.h100.2026-10-04": "tc1c-h100-3",
               "h2h.unsloth.qwen3.h100.2026-10-04.moe-keep": "tc1c-h100-4"}
 
@@ -77,6 +82,11 @@ def _register_at(commit):
     return {c["id"]: c for c in json.loads(r.stdout)["claims"]}
 
 
+def _before_the_count(row):
+    """The row as it stood before its mislabelled count was put right, which is not amendment 81's change either."""
+    return {k: v.replace(COUNT[1], COUNT[0]) if k == "conditions" else v for k, v in row.items()}
+
+
 def _base_register():
     return _register_at(AM81_BASE)
 
@@ -91,8 +101,8 @@ def test_each_predecessor_changes_only_status_and_superseded_by(registers):
     base, head = registers
     for short in SUCCESSORS:
         old, now = base[T + short], head[T + short]
-        assert now["status"] == "superseded" and now["superseded_by"] == T + short + ".am81", short
-        assert {k: v for k, v in now.items() if k not in ("status", "superseded_by")} == \
+        assert now["status"] == "superseded" and now["superseded_by"] == LATER.get(short, T + short + ".am81"), short
+        assert {k: v for k, v in _before_the_count(now).items() if k not in ("status", "superseded_by")} == \
                {k: v for k, v in old.items() if k != "status"}, short
         assert old["status"] == "measured", short
 
@@ -101,7 +111,11 @@ def test_each_successor_is_well_formed(registers):
     base, head = registers
     for short, runs in SUCCESSORS.items():
         old, new = base[T + short], head[T + short + ".am81"]
-        assert new["status"] == "measured" and new["supersedes"] == [T + short] and "superseded_by" not in new, short
+        if short in LATER:                                                     # both rows then point at the current one, which lists them (docs/claims-schema.md)
+            assert new["status"] == "superseded" and new["superseded_by"] == LATER[short] and "supersedes" not in new, short
+            assert {T + short, T + short + ".am81"} <= set(head[LATER[short]]["supersedes"]) and head[LATER[short]]["status"] == "measured", short
+        else:
+            assert new["status"] == "measured" and new["supersedes"] == [T + short] and "superseded_by" not in new, short
         assert new["measured_on"] == old["measured_on"] and new["evidence"][0] == old["evidence"][0], short
         for r in runs:
             assert AM + r + "/rederive.json" in new["evidence"] and (REPO / AM / r / "rederive.json").is_file(), (short, r)
@@ -125,7 +139,7 @@ def test_notes_only_rows_change_only_their_notes(registers):
     base, head = registers
     for short, run in NOTES_ONLY.items():
         old, now = base[T + short], head[T + short]
-        assert {k: v for k, v in now.items() if k != "notes"} == {k: v for k, v in old.items() if k != "notes"}, short
+        assert {k: v for k, v in _before_the_count(now).items() if k != "notes"} == {k: v for k, v in old.items() if k != "notes"}, short
         assert now["notes"].startswith(old["notes"].rstrip()) and len(now["notes"]) > len(old["notes"]), short
         added = now["notes"][len(old["notes"].rstrip()):]
         assert "TC1 amendment 81" in added and AM + run + "/" in added, short

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Split the full CI test suite into shards by test FILE, so CI's full path runs in parallel jobs.
 
-    python scripts/ci_shard.py --shards 4 --index 2 [--out FILE]   # the test files shard 2 of 4 runs, one per line
-    python scripts/ci_shard.py --shards 4 --check                  # every file in exactly one shard; print the plan
+    python scripts/ci_shard.py --shards 16 --index 2 [--out FILE]  # the test files shard 2 of 16 runs, one per line
+    python scripts/ci_shard.py --shards 16 --check                 # every file in exactly one shard; print the plan
 
 Why files, not tests. Some tests still read state an earlier file left behind (#2283 fixed the leaks found so far),
 so a split that interleaves tests from one file across workers, or runs files in parallel inside one process, can turn a
@@ -10,11 +10,13 @@ passing suite red or, worse, green for the wrong reason. A shard runs whole file
 would have run them in, in one process.
 
 The split is deterministic: the largest files first, each to the shard with the least time so far (ties to the lowest
-shard), using the per-file seconds in ``scripts/ci_test_durations.json``. A file that has no entry there (a new test
+shard), using the per-file seconds in ``scripts/ci_test_durations.json``. Shard 1 starts with ``FIRST_SHARD_SECONDS``
+already on it, because lint-and-test runs it after that job's other steps. A file that has no entry there (a new test
 file) costs the median of the known files; an entry for a file that no longer exists is ignored. So the durations file
 only balances the shards: it can never drop a file, and a stale one costs time, not coverage. Refresh it with
-``--write-durations JUNIT_XML...`` from a full CI run's ``junit-shard-*`` artifacts (each shard uploads its
-``--junitxml`` report).
+``--write-durations JUNIT_XML...`` from the ``junit-shard-*`` artifacts of one or more full CI runs (each shard uploads
+its ``--junitxml`` report). A file runs in one shard of a run, and its time is the median over the reports that have it:
+runners differ by half or more in speed, so several runs give steadier times than one.
 
 The files CI's full path skips here (``IGNORED``) are the same two that the "Test" step has always passed to
 ``--ignore``: the DQ11 science instrument runs in its own registered torch in an earlier step.
@@ -32,6 +34,7 @@ ROOT = Path(__file__).resolve().parents[1]
 TESTS = "tests"
 DURATIONS = "scripts/ci_test_durations.json"
 IGNORED = ("tests/test_dq11_science.py", "tests/test_dq11_a2000_initial_quality.py")
+FIRST_SHARD_SECONDS = 130.0   # what lint-and-test, which runs shard 1, takes beyond a test-shard job's steps (2026-12-24)
 DEFAULT_SECONDS = 10.0   # a file's cost when no file has a recorded duration at all
 
 
@@ -49,14 +52,15 @@ def load_durations(root: Path = ROOT) -> dict[str, float]:
     return {str(k): float(v) for k, v in data.get("seconds", {}).items()}
 
 
-def plan(files: list[str], durations: dict[str, float], shards: int) -> list[list[str]]:
-    """``shards`` lists of files: longest-first onto the least-loaded shard, each list then sorted by name."""
+def plan(files: list[str], durations: dict[str, float], shards: int, first: float = 0.0) -> list[list[str]]:
+    """``shards`` lists of files: longest-first onto the least-loaded shard, each list then sorted by name. Shard 1
+    counts as already loaded with ``first`` seconds."""
     if shards < 1:
         raise ValueError("--shards must be at least 1")
     known = [durations[f] for f in files if f in durations]
     fallback = statistics.median(known) if known else DEFAULT_SECONDS
     cost = {f: durations.get(f, fallback) for f in files}
-    loads = [0.0] * shards
+    loads = [first] + [0.0] * (shards - 1)
     out: list[list[str]] = [[] for _ in range(shards)]
     for f in sorted(files, key=lambda f: (-cost[f], f)):
         i = min(range(shards), key=lambda k: (loads[k], k))
@@ -89,26 +93,27 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", type=Path, help="write the shard's files here instead of stdout")
     ap.add_argument("--check", action="store_true", help="every test file lands in exactly one shard; print the plan")
     ap.add_argument("--write-durations", type=Path, nargs="+", metavar="JUNIT_XML",
-                    help=f"rewrite {DURATIONS} from a full run's --junitxml reports (one per shard)")
+                    help=f"rewrite {DURATIONS} from the --junitxml reports of one or more full runs (one per shard)")
     a = ap.parse_args(argv)
 
     files = test_files()
     if a.write_durations:
-        secs: dict[str, float] = {}
+        seen: dict[str, list[float]] = {}
         for report in a.write_durations:
             for f, s in durations_from_junit(report).items():
-                secs[f] = secs.get(f, 0.0) + s
+                seen.setdefault(f, []).append(s)
+        secs = {f: statistics.median(times) for f, times in seen.items()}
         keep = {f: round(secs[f], 1) for f in files if f in secs}
         missing = [f for f in files if f not in secs]
         (ROOT / DURATIONS).write_text(json.dumps(
             {"note": "per-file seconds of the full CI suite, only to balance scripts/ci_shard.py's shards; "
-                     "refresh with --write-durations from a full run's --junitxml",
+                     "refresh with --write-durations from full runs' --junitxml",
              "seconds": dict(sorted(keep.items()))}, indent=1) + "\n", encoding="utf-8")
         print(f"wrote {DURATIONS}: {len(keep)} file(s), {sum(keep.values()):.0f} s; "
               f"{len(missing)} file(s) with no time in the report")
         return 0
 
-    shards = plan(files, load_durations(), a.shards)
+    shards = plan(files, load_durations(), a.shards, FIRST_SHARD_SECONDS)
     if a.check:
         placed = [f for s in shards for f in s]
         ok = sorted(placed) == files and len(placed) == len(set(placed))

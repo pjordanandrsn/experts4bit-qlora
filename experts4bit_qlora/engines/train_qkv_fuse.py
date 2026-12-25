@@ -45,12 +45,16 @@ from __future__ import annotations
 
 import os
 import types
+import warnings
 
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-#: What :func:`enable_train_fuse_qkv` did: modules fused, and every refused module's reason.
+from . import kept_tensors
+
+#: The model ``enable_fast_train`` (or :func:`enable_train_fuse_qkv`) last ran on: its fused modules, and every module refused in that
+#: call with the reason.
 TRAIN_QKV_STATS = {"fused": 0, "refused": {}, "calls": 0}
 
 
@@ -66,6 +70,11 @@ def train_fuse_qkv_requested() -> bool:
     return os.environ.get("E4B_TRAIN_FUSE_QKV", "1").strip().lower() not in TRAIN_FUSE_QKV_OFF
 
 
+def _built_nested(qs) -> bool:
+    """Whether bitsandbytes built this base with nested statistics, also after the fusion expanded them (they dequantize the same)."""
+    return bool(getattr(qs, "e4b_built_nested", qs.nested))
+
+
 def _expanded_absmax(qs) -> torch.Tensor:
     """The fp32 absmax bitsandbytes' ``dequantize_4bit`` computes from ``qs``: the same steps in the same order."""
     from bitsandbytes.functional import dequantize_blockwise
@@ -77,11 +86,17 @@ def _expanded_absmax(qs) -> torch.Tensor:
     return a if a.dtype == torch.float32 else a.float()
 
 
+#: The refusal of an attention module that sits in a kept MoE layer already.
+_KEPT = "its forward carries the kept layer's checkpoint, which the fusion would drop: fuse first, then keep_moe_activations"
+
+
 def _refusal(mod) -> str | None:
     """Why ``mod``'s q/k/v cannot be fused (``None``: they can)."""
     from ..lora import LoRALinear
     if type(mod).__name__ not in FUSED_ATTENTION_CLASSES:
         return f"{type(mod).__name__} is not Qwen3MoeAttention, the class serving's fused forward covers"
+    if hasattr(mod.__dict__.get("forward"), "_e4b_moe_keep"):
+        return _KEPT
     for attr in ("q_proj", "k_proj", "v_proj", "q_norm", "k_norm", "head_dim", "config"):
         if not hasattr(mod, attr):
             return f"missing {attr!r}"
@@ -136,7 +151,7 @@ class FusedQKVLoRA(nn.Module):
                              blocksize=qss[0].blocksize, quant_type=qss[0].quant_type, dtype=qss[0].dtype)
         #: Per projection: its packed shape and size, its absmax size, and its own quant-state fields, for :meth:`_repoint`.
         self.parts = tuple((tuple(b.weight.data.shape), int(b.weight.data.numel()), int(a.numel()), qs.shape, qs.code, qs.blocksize,
-                            qs.quant_type, qs.dtype) for b, a, qs in zip(bases, absmaxes, qss))
+                            qs.quant_type, qs.dtype, _built_nested(qs)) for b, a, qs in zip(bases, absmaxes, qss))
         self.compute_dtype = getattr(bases[0], "compute_dtype", None)
         self.scaling = float(parts[0].scaling)
         self.r = int(parts[0].lora_A.shape[0])
@@ -149,11 +164,12 @@ class FusedQKVLoRA(nn.Module):
         from bitsandbytes.functional import QuantState
         attn = self._attn[0]
         po = ao = 0
-        for pn, (shape, n_p, n_a, qs_shape, code, blocksize, quant_type, dtype) in zip(("q_proj", "k_proj", "v_proj"), self.parts):
+        for pn, (shape, n_p, n_a, qs_shape, code, blocksize, quant_type, dtype, nested) in zip(("q_proj", "k_proj", "v_proj"), self.parts):
             base = getattr(attn, pn).base
             base.weight.data = self.packed[po:po + n_p].view(shape)
             qs = QuantState(absmax=self.absmax[ao:ao + n_a], shape=qs_shape, code=code.to(self.packed.device), blocksize=blocksize,
                             quant_type=quant_type, dtype=dtype)
+            qs.e4b_built_nested = nested             # how bitsandbytes built this base: what an adapter's manifest records
             base.weight.quant_state = qs
             if hasattr(base, "quant_state"):         # Linear4bit keeps a second reference
                 base.quant_state = qs
@@ -182,10 +198,15 @@ class FusedQKVLoRA(nn.Module):
         xin = x if self.compute_dtype is None else x.to(self.compute_dtype)
         base = bnb.matmul_4bit(xin, self.packed.t(), bias=None, quant_state=self.qs)
         A = torch.cat([q.lora_A, k.lora_A, v.lora_A], 0)
-        h = F.linear(x.to(A.dtype), A)
+        h = kept_tensors.cast_linear(x, A)
         hq, hk, hv = h.split(self.r, dim=-1)
         delta = torch.cat([F.linear(hq, q.lora_B), F.linear(hk, k.lora_B), F.linear(hv, v.lora_B)], dim=-1)
         return base.to(x.dtype) + _scaled(delta, self.scaling).to(x.dtype)
+
+
+def train_fused_qkv_installed(model) -> int:
+    """The attention modules of ``model`` that are fused now, read from its modules."""
+    return sum(isinstance(getattr(m, "qkv_proj", None), FusedQKVLoRA) for m in model.modules())
 
 
 def enable_train_fuse_qkv(model, verbose: bool = False) -> int:
@@ -211,6 +232,10 @@ def enable_train_fuse_qkv(model, verbose: bool = False) -> int:
         mod.forward = types.MethodType(_fused_forward, mod)
         n += 1
     TRAIN_QKV_STATS["fused"] = n
+    kept = sum(why == _KEPT for why in TRAIN_QKV_STATS["refused"].values())
+    if kept:
+        warnings.warn(f"[e4b.train_qkv_fuse] {kept} attention module(s) keep three projections, because their layers were kept first: "
+                      "call enable_fast_train before keep_moe_activations", stacklevel=2)
     if verbose:
         print(f"[e4b.train_qkv_fuse] fused {n} attention modules; refused {len(TRAIN_QKV_STATS['refused'])}")
     return n

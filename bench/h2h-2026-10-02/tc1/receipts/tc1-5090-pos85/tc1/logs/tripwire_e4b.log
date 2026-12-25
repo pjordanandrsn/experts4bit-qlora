@@ -1,0 +1,1 @@
+tc1 tripwire OK (e4b): 0.60.0 @ 6923073f25cc gnf4 0.53.0 @ 51a3abe43c4d torch 2.8.0+cu128 triton 3.4.0 transformers 5.18.0 bnb 0.50.2 peft 0.21.2

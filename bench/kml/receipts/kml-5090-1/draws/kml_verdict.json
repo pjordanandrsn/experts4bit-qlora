@@ -1,0 +1,1100 @@
+{
+ "host": {
+  "card": "NVIDIA GeForce RTX 5090",
+  "driver": "595.84",
+  "cpu": "AMD EPYC 7702P 64-Core Processor",
+  "physical_cores": 63,
+  "memory_gib": 279.1,
+  "single_thread_mops": 16.88
+ },
+ "gradients": {
+  "C": {
+   "verdict": "PASS",
+   "why": [],
+   "first_step": {
+    "base": {
+     "model": "Qwen/Qwen3-30B-A3B@ad44e777bcd18fa416d9da3bd8f70d33ebb85d39",
+     "quantization": "nf4",
+     "attention": "nf4"
+    },
+    "batch_sha256": "884144b96023445180860758dc16e09f629b8970545813f47e7282793b8c84bf",
+    "objective": "cross entropy summed over the trained tokens of 4 micro-batches, over their number, 1006"
+   },
+   "expected": 576,
+   "same_bytes": 576,
+   "zero_signs": 0,
+   "worst": null,
+   "slices": {
+    "compared": 24576,
+    "not_exercised": 2732
+   }
+  },
+  "D": {
+   "verdict": "PASS",
+   "why": [],
+   "first_step": {
+    "base": {
+     "model": "Qwen/Qwen3-30B-A3B@ad44e777bcd18fa416d9da3bd8f70d33ebb85d39",
+     "quantization": "nf4",
+     "attention": "nf4"
+    },
+    "batch_sha256": "884144b96023445180860758dc16e09f629b8970545813f47e7282793b8c84bf",
+    "objective": "cross entropy summed over the trained tokens of 4 micro-batches, over their number, 1006"
+   },
+   "expected": 576,
+   "same_bytes": 576,
+   "zero_signs": 0,
+   "worst": null,
+   "slices": {
+    "compared": 24576,
+    "not_exercised": 2732
+   }
+  },
+  "M48": {
+   "verdict": "PASS",
+   "why": [],
+   "first_step": {
+    "base": {
+     "model": "Qwen/Qwen3-30B-A3B@ad44e777bcd18fa416d9da3bd8f70d33ebb85d39",
+     "quantization": "nf4",
+     "attention": "nf4"
+    },
+    "batch_sha256": "884144b96023445180860758dc16e09f629b8970545813f47e7282793b8c84bf",
+    "objective": "cross entropy summed over the trained tokens of 4 micro-batches, over their number, 1006"
+   },
+   "expected": 576,
+   "same_bytes": 576,
+   "zero_signs": 0,
+   "worst": null,
+   "slices": {
+    "compared": 24576,
+    "not_exercised": 2732
+   }
+  },
+  "W32": {
+   "verdict": "PASS",
+   "why": [],
+   "first_step": {
+    "base": {
+     "model": "Qwen/Qwen3-30B-A3B@ad44e777bcd18fa416d9da3bd8f70d33ebb85d39",
+     "quantization": "nf4",
+     "attention": "nf4"
+    },
+    "batch_sha256": "884144b96023445180860758dc16e09f629b8970545813f47e7282793b8c84bf",
+    "objective": "cross entropy summed over the trained tokens of 4 micro-batches, over their number, 1006"
+   },
+   "expected": 576,
+   "same_bytes": 576,
+   "zero_signs": 0,
+   "worst": null,
+   "slices": {
+    "compared": 24576,
+    "not_exercised": 2732
+   }
+  },
+  "M24": {
+   "verdict": "PASS",
+   "why": [],
+   "first_step": {
+    "base": {
+     "model": "Qwen/Qwen3-30B-A3B@ad44e777bcd18fa416d9da3bd8f70d33ebb85d39",
+     "quantization": "nf4",
+     "attention": "nf4"
+    },
+    "batch_sha256": "884144b96023445180860758dc16e09f629b8970545813f47e7282793b8c84bf",
+    "objective": "cross entropy summed over the trained tokens of 4 micro-batches, over their number, 1006"
+   },
+   "expected": 576,
+   "same_bytes": 576,
+   "zero_signs": 0,
+   "worst": null,
+   "slices": {
+    "compared": 24576,
+    "not_exercised": 2732
+   }
+  },
+  "W16": {
+   "verdict": "PASS",
+   "why": [],
+   "first_step": {
+    "base": {
+     "model": "Qwen/Qwen3-30B-A3B@ad44e777bcd18fa416d9da3bd8f70d33ebb85d39",
+     "quantization": "nf4",
+     "attention": "nf4"
+    },
+    "batch_sha256": "884144b96023445180860758dc16e09f629b8970545813f47e7282793b8c84bf",
+    "objective": "cross entropy summed over the trained tokens of 4 micro-batches, over their number, 1006"
+   },
+   "expected": 576,
+   "same_bytes": 576,
+   "zero_signs": 0,
+   "worst": null,
+   "slices": {
+    "compared": 24576,
+    "not_exercised": 2732
+   }
+  }
+ },
+ "arms": {
+  "D-1": {
+   "s_per_step": 2.4017,
+   "over_the_goal": {
+    "s_per_step": 0.4267,
+    "peak_allocated_gb": -0.998
+   },
+   "held_out": 0.76078,
+   "host_load_median": 3.47,
+   "peak_allocated_gb": 23.002,
+   "peak_reserved_gb": 23.754,
+   "whole_card_estimate_gb": 24.444,
+   "clock_mhz": 2902,
+   "card_gb": 33.671,
+   "trainable": {
+    "attention": {
+     "numel": 13369344,
+     "parameters": 53477376,
+     "gradients": 53477376,
+     "optimizer state": 27158528,
+     "dtypes": {
+      "parameter float32": 384,
+      "gradient float32": 384,
+      "state uint8": 768,
+      "state float32": 1536
+     }
+    },
+    "experts": {
+     "numel": 629145600,
+     "parameters": 1258291200,
+     "gradients": 1258291200,
+     "optimizer state": 1277952000,
+     "dtypes": {
+      "parameter bfloat16": 192,
+      "gradient bfloat16": 192,
+      "state uint8": 384,
+      "state float32": 768
+     }
+    }
+   },
+   "launches": {
+    "triton": "3.7.1",
+    "torch_asks_for": [
+     "triton~=3.8.0"
+    ],
+    "experts4bit-qlora": {
+     "prebound": 211711,
+     "triton": 753
+    },
+    "grouped-nf4-gemm": {
+     "prebound": 70626,
+     "triton": 30
+    },
+    "fused_rotary": {
+     "patched_modules": 1,
+     "calls": 23808
+    },
+    "kernels_installed": false
+   },
+   "the_timed_steps_held_the_longest_micro_batch": false,
+   "longest_out_of_memory": null,
+   "kernels_ms_a_profiled_step_over_its_wall": 0.3336,
+   "kernels_ms_a_profiled_step_over_the_steady_step": 0.5165
+  },
+  "C-1": {
+   "s_per_step": 2.3693,
+   "over_the_goal": {
+    "s_per_step": 0.3943,
+    "peak_allocated_gb": -0.998
+   },
+   "held_out": 0.75803,
+   "host_load_median": 3.07,
+   "peak_allocated_gb": 23.002,
+   "peak_reserved_gb": 23.629,
+   "whole_card_estimate_gb": 24.318,
+   "clock_mhz": 2902.0,
+   "card_gb": 33.671,
+   "trainable": {
+    "attention": {
+     "numel": 13369344,
+     "parameters": 53477376,
+     "gradients": 53477376,
+     "optimizer state": 27158528,
+     "dtypes": {
+      "parameter float32": 384,
+      "gradient float32": 384,
+      "state uint8": 768,
+      "state float32": 1536
+     }
+    },
+    "experts": {
+     "numel": 629145600,
+     "parameters": 1258291200,
+     "gradients": 1258291200,
+     "optimizer state": 1277952000,
+     "dtypes": {
+      "parameter bfloat16": 192,
+      "gradient bfloat16": 192,
+      "state uint8": 384,
+      "state float32": 768
+     }
+    }
+   },
+   "launches": {
+    "triton": "3.7.1",
+    "torch_asks_for": [
+     "triton~=3.8.0"
+    ],
+    "experts4bit-qlora": {
+     "prebound": 211711,
+     "triton": 753
+    },
+    "grouped-nf4-gemm": {
+     "prebound": 70626,
+     "triton": 30
+    },
+    "fused_rotary": {
+     "patched_modules": 1,
+     "calls": 23808
+    },
+    "kernels_installed": false
+   },
+   "the_timed_steps_held_the_longest_micro_batch": false,
+   "longest_out_of_memory": null,
+   "kernels_ms_a_profiled_step_over_its_wall": 0.3408,
+   "kernels_ms_a_profiled_step_over_the_steady_step": 0.5298
+  },
+  "M24-1": {
+   "s_per_step": 2.2138,
+   "over_the_goal": {
+    "s_per_step": 0.2388,
+    "peak_allocated_gb": 2.458
+   },
+   "held_out": 0.75717,
+   "host_load_median": 4.52,
+   "peak_allocated_gb": 26.458,
+   "peak_reserved_gb": 27.154,
+   "whole_card_estimate_gb": 27.843,
+   "clock_mhz": 2902.0,
+   "card_gb": 33.671,
+   "trainable": {
+    "attention": {
+     "numel": 13369344,
+     "parameters": 53477376,
+     "gradients": 53477376,
+     "optimizer state": 27158528,
+     "dtypes": {
+      "parameter float32": 384,
+      "gradient float32": 384,
+      "state uint8": 768,
+      "state float32": 1536
+     }
+    },
+    "experts": {
+     "numel": 629145600,
+     "parameters": 1258291200,
+     "gradients": 1258291200,
+     "optimizer state": 1277952000,
+     "dtypes": {
+      "parameter bfloat16": 192,
+      "gradient bfloat16": 192,
+      "state uint8": 384,
+      "state float32": 768
+     }
+    }
+   },
+   "launches": {
+    "triton": "3.7.1",
+    "torch_asks_for": [
+     "triton~=3.8.0"
+    ],
+    "experts4bit-qlora": {
+     "prebound": 200191,
+     "triton": 753
+    },
+    "grouped-nf4-gemm": {
+     "prebound": 59106,
+     "triton": 30
+    },
+    "fused_rotary": {
+     "patched_modules": 1,
+     "calls": 23808
+    },
+    "kernels_installed": false
+   },
+   "the_timed_steps_held_the_longest_micro_batch": false,
+   "longest_out_of_memory": null,
+   "kernels_ms_a_profiled_step_over_its_wall": 0.3153,
+   "kernels_ms_a_profiled_step_over_the_steady_step": 0.492
+  },
+  "W16-1": {
+   "s_per_step": 2.1361,
+   "over_the_goal": {
+    "s_per_step": 0.1611,
+    "peak_allocated_gb": 2.477
+   },
+   "held_out": 0.759,
+   "host_load_median": 2.88,
+   "peak_allocated_gb": 26.477,
+   "peak_reserved_gb": 27.192,
+   "whole_card_estimate_gb": 27.881,
+   "clock_mhz": 2902.0,
+   "card_gb": 33.671,
+   "trainable": {
+    "attention": {
+     "numel": 13369344,
+     "parameters": 53477376,
+     "gradients": 53477376,
+     "optimizer state": 27158528,
+     "dtypes": {
+      "parameter float32": 384,
+      "gradient float32": 384,
+      "state uint8": 768,
+      "state float32": 1536
+     }
+    },
+    "experts": {
+     "numel": 629145600,
+     "parameters": 1258291200,
+     "gradients": 1258291200,
+     "optimizer state": 1277952000,
+     "dtypes": {
+      "parameter bfloat16": 192,
+      "gradient bfloat16": 192,
+      "state uint8": 384,
+      "state float32": 768
+     }
+    }
+   },
+   "launches": {
+    "triton": "3.7.1",
+    "torch_asks_for": [
+     "triton~=3.8.0"
+    ],
+    "experts4bit-qlora": {
+     "prebound": 188671,
+     "triton": 753
+    },
+    "grouped-nf4-gemm": {
+     "prebound": 62946,
+     "triton": 30
+    },
+    "fused_rotary": {
+     "patched_modules": 1,
+     "calls": 19968
+    },
+    "kernels_installed": false
+   },
+   "the_timed_steps_held_the_longest_micro_batch": false,
+   "longest_out_of_memory": null,
+   "kernels_ms_a_profiled_step_over_its_wall": 0.3416,
+   "kernels_ms_a_profiled_step_over_the_steady_step": 0.5305
+  },
+  "M48-1": {
+   "s_per_step": 2.0679,
+   "over_the_goal": {
+    "s_per_step": 0.0929,
+    "peak_allocated_gb": 5.901
+   },
+   "held_out": 0.7578,
+   "host_load_median": 3.56,
+   "peak_allocated_gb": 29.901,
+   "peak_reserved_gb": 30.686,
+   "whole_card_estimate_gb": 31.375,
+   "clock_mhz": 2910.0,
+   "card_gb": 33.671,
+   "trainable": {
+    "attention": {
+     "numel": 13369344,
+     "parameters": 53477376,
+     "gradients": 53477376,
+     "optimizer state": 27158528,
+     "dtypes": {
+      "parameter float32": 384,
+      "gradient float32": 384,
+      "state uint8": 768,
+      "state float32": 1536
+     }
+    },
+    "experts": {
+     "numel": 629145600,
+     "parameters": 1258291200,
+     "gradients": 1258291200,
+     "optimizer state": 1277952000,
+     "dtypes": {
+      "parameter bfloat16": 192,
+      "gradient bfloat16": 192,
+      "state uint8": 384,
+      "state float32": 768
+     }
+    }
+   },
+   "launches": {
+    "triton": "3.7.1",
+    "torch_asks_for": [
+     "triton~=3.8.0"
+    ],
+    "experts4bit-qlora": {
+     "prebound": 188671,
+     "triton": 753
+    },
+    "grouped-nf4-gemm": {
+     "prebound": 47586,
+     "triton": 30
+    },
+    "fused_rotary": {
+     "patched_modules": 1,
+     "calls": 23808
+    },
+    "kernels_installed": false
+   },
+   "the_timed_steps_held_the_longest_micro_batch": false,
+   "longest_out_of_memory": "CUDA out of memory. Tried to allocate 876.00 MiB. GPU 0 has a total capacity of 31.36 GiB of which 595.69 MiB is free. Including non-PyTorch memory, this process has 30.77 GiB memory in use. Of the allocated memory 29.85 GiB is allocated by PyTorch, and 294.16 MiB is reserved by PyTorch but unalloca",
+   "kernels_ms_a_profiled_step_over_its_wall": 0.2878,
+   "kernels_ms_a_profiled_step_over_the_steady_step": 0.4469
+  },
+  "W32-1": {
+   "s_per_step": 1.9273,
+   "over_the_goal": {
+    "s_per_step": -0.0477,
+    "peak_allocated_gb": 5.936
+   },
+   "held_out": 0.75819,
+   "host_load_median": 3.35,
+   "peak_allocated_gb": 29.936,
+   "peak_reserved_gb": 30.746,
+   "whole_card_estimate_gb": 31.436,
+   "clock_mhz": 2902.0,
+   "card_gb": 33.671,
+   "trainable": {
+    "attention": {
+     "numel": 13369344,
+     "parameters": 53477376,
+     "gradients": 53477376,
+     "optimizer state": 27158528,
+     "dtypes": {
+      "parameter float32": 384,
+      "gradient float32": 384,
+      "state uint8": 768,
+      "state float32": 1536
+     }
+    },
+    "experts": {
+     "numel": 629145600,
+     "parameters": 1258291200,
+     "gradients": 1258291200,
+     "optimizer state": 1277952000,
+     "dtypes": {
+      "parameter bfloat16": 192,
+      "gradient bfloat16": 192,
+      "state uint8": 384,
+      "state float32": 768
+     }
+    }
+   },
+   "launches": {
+    "triton": "3.7.1",
+    "torch_asks_for": [
+     "triton~=3.8.0"
+    ],
+    "experts4bit-qlora": {
+     "prebound": 165631,
+     "triton": 753
+    },
+    "grouped-nf4-gemm": {
+     "prebound": 55266,
+     "triton": 30
+    },
+    "fused_rotary": {
+     "patched_modules": 1,
+     "calls": 16128
+    },
+    "kernels_installed": false
+   },
+   "the_timed_steps_held_the_longest_micro_batch": false,
+   "longest_out_of_memory": "CUDA out of memory. Tried to allocate 876.00 MiB. GPU 0 has a total capacity of 31.36 GiB of which 539.69 MiB is free. Including non-PyTorch memory, this process has 30.82 GiB memory in use. Of the allocated memory 29.91 GiB is allocated by PyTorch, and 290.22 MiB is reserved by PyTorch but unalloca",
+   "kernels_ms_a_profiled_step_over_its_wall": 0.3367,
+   "kernels_ms_a_profiled_step_over_the_steady_step": 0.5227
+  },
+  "W16-2": {
+   "s_per_step": 2.1394,
+   "over_the_goal": {
+    "s_per_step": 0.1644,
+    "peak_allocated_gb": 2.477
+   },
+   "held_out": 0.75887,
+   "host_load_median": 2.8,
+   "peak_allocated_gb": 26.477,
+   "peak_reserved_gb": 27.171,
+   "whole_card_estimate_gb": 27.86,
+   "clock_mhz": 2902.0,
+   "card_gb": 33.671,
+   "trainable": {
+    "attention": {
+     "numel": 13369344,
+     "parameters": 53477376,
+     "gradients": 53477376,
+     "optimizer state": 27158528,
+     "dtypes": {
+      "parameter float32": 384,
+      "gradient float32": 384,
+      "state uint8": 768,
+      "state float32": 1536
+     }
+    },
+    "experts": {
+     "numel": 629145600,
+     "parameters": 1258291200,
+     "gradients": 1258291200,
+     "optimizer state": 1277952000,
+     "dtypes": {
+      "parameter bfloat16": 192,
+      "gradient bfloat16": 192,
+      "state uint8": 384,
+      "state float32": 768
+     }
+    }
+   },
+   "launches": {
+    "triton": "3.7.1",
+    "torch_asks_for": [
+     "triton~=3.8.0"
+    ],
+    "experts4bit-qlora": {
+     "prebound": 188671,
+     "triton": 753
+    },
+    "grouped-nf4-gemm": {
+     "prebound": 62946,
+     "triton": 30
+    },
+    "fused_rotary": {
+     "patched_modules": 1,
+     "calls": 19968
+    },
+    "kernels_installed": false
+   },
+   "the_timed_steps_held_the_longest_micro_batch": false,
+   "longest_out_of_memory": null,
+   "kernels_ms_a_profiled_step_over_its_wall": 0.3389,
+   "kernels_ms_a_profiled_step_over_the_steady_step": 0.5291
+  },
+  "M24-2": {
+   "s_per_step": 2.2051,
+   "over_the_goal": {
+    "s_per_step": 0.2301,
+    "peak_allocated_gb": 2.458
+   },
+   "held_out": 0.75365,
+   "host_load_median": 3.84,
+   "peak_allocated_gb": 26.458,
+   "peak_reserved_gb": 27.154,
+   "whole_card_estimate_gb": 27.843,
+   "clock_mhz": 2902.0,
+   "card_gb": 33.671,
+   "trainable": {
+    "attention": {
+     "numel": 13369344,
+     "parameters": 53477376,
+     "gradients": 53477376,
+     "optimizer state": 27158528,
+     "dtypes": {
+      "parameter float32": 384,
+      "gradient float32": 384,
+      "state uint8": 768,
+      "state float32": 1536
+     }
+    },
+    "experts": {
+     "numel": 629145600,
+     "parameters": 1258291200,
+     "gradients": 1258291200,
+     "optimizer state": 1277952000,
+     "dtypes": {
+      "parameter bfloat16": 192,
+      "gradient bfloat16": 192,
+      "state uint8": 384,
+      "state float32": 768
+     }
+    }
+   },
+   "launches": {
+    "triton": "3.7.1",
+    "torch_asks_for": [
+     "triton~=3.8.0"
+    ],
+    "experts4bit-qlora": {
+     "prebound": 200191,
+     "triton": 753
+    },
+    "grouped-nf4-gemm": {
+     "prebound": 59106,
+     "triton": 30
+    },
+    "fused_rotary": {
+     "patched_modules": 1,
+     "calls": 23808
+    },
+    "kernels_installed": false
+   },
+   "the_timed_steps_held_the_longest_micro_batch": false,
+   "longest_out_of_memory": null,
+   "kernels_ms_a_profiled_step_over_its_wall": 0.3189,
+   "kernels_ms_a_profiled_step_over_the_steady_step": 0.4936
+  },
+  "C-2": {
+   "s_per_step": 2.3821,
+   "over_the_goal": {
+    "s_per_step": 0.4071,
+    "peak_allocated_gb": -0.998
+   },
+   "held_out": 0.7575,
+   "host_load_median": 3.61,
+   "peak_allocated_gb": 23.002,
+   "peak_reserved_gb": 23.65,
+   "whole_card_estimate_gb": 24.339,
+   "clock_mhz": 2902,
+   "card_gb": 33.671,
+   "trainable": {
+    "attention": {
+     "numel": 13369344,
+     "parameters": 53477376,
+     "gradients": 53477376,
+     "optimizer state": 27158528,
+     "dtypes": {
+      "parameter float32": 384,
+      "gradient float32": 384,
+      "state uint8": 768,
+      "state float32": 1536
+     }
+    },
+    "experts": {
+     "numel": 629145600,
+     "parameters": 1258291200,
+     "gradients": 1258291200,
+     "optimizer state": 1277952000,
+     "dtypes": {
+      "parameter bfloat16": 192,
+      "gradient bfloat16": 192,
+      "state uint8": 384,
+      "state float32": 768
+     }
+    }
+   },
+   "launches": {
+    "triton": "3.7.1",
+    "torch_asks_for": [
+     "triton~=3.8.0"
+    ],
+    "experts4bit-qlora": {
+     "prebound": 211711,
+     "triton": 753
+    },
+    "grouped-nf4-gemm": {
+     "prebound": 70626,
+     "triton": 30
+    },
+    "fused_rotary": {
+     "patched_modules": 1,
+     "calls": 23808
+    },
+    "kernels_installed": false
+   },
+   "the_timed_steps_held_the_longest_micro_batch": false,
+   "longest_out_of_memory": null,
+   "kernels_ms_a_profiled_step_over_its_wall": 0.3321,
+   "kernels_ms_a_profiled_step_over_the_steady_step": 0.5286
+  },
+  "D-2": {
+   "s_per_step": 2.3925,
+   "over_the_goal": {
+    "s_per_step": 0.4175,
+    "peak_allocated_gb": -0.998
+   },
+   "held_out": 0.7558,
+   "host_load_median": 3.88,
+   "peak_allocated_gb": 23.002,
+   "peak_reserved_gb": 23.754,
+   "whole_card_estimate_gb": 24.444,
+   "clock_mhz": 2902,
+   "card_gb": 33.671,
+   "trainable": {
+    "attention": {
+     "numel": 13369344,
+     "parameters": 53477376,
+     "gradients": 53477376,
+     "optimizer state": 27158528,
+     "dtypes": {
+      "parameter float32": 384,
+      "gradient float32": 384,
+      "state uint8": 768,
+      "state float32": 1536
+     }
+    },
+    "experts": {
+     "numel": 629145600,
+     "parameters": 1258291200,
+     "gradients": 1258291200,
+     "optimizer state": 1277952000,
+     "dtypes": {
+      "parameter bfloat16": 192,
+      "gradient bfloat16": 192,
+      "state uint8": 384,
+      "state float32": 768
+     }
+    }
+   },
+   "launches": {
+    "triton": "3.7.1",
+    "torch_asks_for": [
+     "triton~=3.8.0"
+    ],
+    "experts4bit-qlora": {
+     "prebound": 211711,
+     "triton": 753
+    },
+    "grouped-nf4-gemm": {
+     "prebound": 70626,
+     "triton": 30
+    },
+    "fused_rotary": {
+     "patched_modules": 1,
+     "calls": 23808
+    },
+    "kernels_installed": false
+   },
+   "the_timed_steps_held_the_longest_micro_batch": false,
+   "longest_out_of_memory": null,
+   "kernels_ms_a_profiled_step_over_its_wall": 0.3328,
+   "kernels_ms_a_profiled_step_over_the_steady_step": 0.5188
+  }
+ },
+ "void": {
+  "W32-2": [
+   "no receipt"
+  ],
+  "M48-2": [
+   "no receipt"
+  ]
+ },
+ "did_not_fit": {
+  "M48-1": "ran the timed steps, but not the longest micro-batch that the text can form",
+  "W32-1": "ran the timed steps, but not the longest micro-batch that the text can form"
+ },
+ "repeated": {},
+ "speed": {
+  "M24": {
+   "over_D": [
+    0.9218,
+    0.9253,
+    0.9181,
+    0.9217
+   ],
+   "over_C": [
+    0.9344,
+    0.9293,
+    0.9307,
+    0.9257
+   ],
+   "verdict": "INCONCLUSIVE"
+  },
+  "M48": {
+   "over_D": null,
+   "over_C": null,
+   "verdict": "DID NOT FIT"
+  },
+  "W16": {
+   "over_D": [
+    0.8894,
+    0.8928,
+    0.8908,
+    0.8942
+   ],
+   "over_C": [
+    0.9016,
+    0.8967,
+    0.903,
+    0.8981
+   ],
+   "verdict": "PASS"
+  },
+  "W32": {
+   "over_D": null,
+   "over_C": null,
+   "verdict": "DID NOT FIT"
+  },
+  "C over D": [
+   0.9865,
+   0.9903,
+   0.9918,
+   0.9957
+  ],
+  "between the two draws": {
+   "D": 1.0038,
+   "C": 1.0054,
+   "M24": 1.0039,
+   "W16": 1.0015
+  }
+ },
+ "price": {
+  "M24": {
+   "ms_a_layer_pass": [
+    1.62,
+    1.71,
+    1.753,
+    1.844
+   ],
+   "by_length": {
+    "short": [
+     1.452,
+     1.458,
+     1.637,
+     1.704
+    ],
+    "long": [
+     1.84,
+     1.811,
+     1.964,
+     2.001
+    ],
+    "positions": {
+     "short": 360,
+     "long": 758
+    },
+    "short_less_long_us_a_position": [
+     1.606,
+     1.66,
+     1.955,
+     2.092
+    ],
+    "share_that_grows": [
+     0.331,
+     0.303,
+     0.255,
+     0.226
+    ]
+   },
+   "ms_a_step_for_a_gb": [
+    33.83,
+    35.72,
+    36.62,
+    38.51
+   ]
+  },
+  "M48": {
+   "ms_a_layer_pass": null,
+   "by_length": null,
+   "ms_a_step_for_a_gb": null
+  },
+  "W16": {
+   "ms_a_layer_pass": [
+    3.644,
+    3.592,
+    3.844,
+    3.792
+   ],
+   "by_length": {
+    "short": [
+     3.506,
+     3.318,
+     3.778,
+     3.583
+    ],
+    "long": [
+     3.903,
+     3.74,
+     4.189,
+     3.971
+    ],
+    "positions": {
+     "short": 360,
+     "long": 758
+    },
+    "short_less_long_us_a_position": [
+     4.591,
+     4.283,
+     4.967,
+     4.713
+    ],
+    "share_that_grows": [
+     0.15,
+     0.168,
+     0.145,
+     0.145
+    ]
+   },
+   "ms_a_step_for_a_gb": [
+    50.38,
+    49.67,
+    53.15,
+    52.44
+   ]
+  },
+  "W32": {
+   "ms_a_layer_pass": null,
+   "by_length": null,
+   "ms_a_step_for_a_gb": null
+  }
+ },
+ "curve": [
+  {
+   "arm": "D",
+   "layers_kept": 0,
+   "draws": 2,
+   "s_per_step": 2.3971,
+   "over_D": 1.0,
+   "peak_allocated_gb": 23.002,
+   "peak_reserved_gb": 23.754,
+   "whole_card_estimate_gb": 24.444,
+   "does_not_fit": null,
+   "meets_the_goal": false
+  },
+  {
+   "arm": "C",
+   "layers_kept": 0,
+   "draws": 2,
+   "s_per_step": 2.3757,
+   "over_D": 0.9911,
+   "peak_allocated_gb": 23.002,
+   "peak_reserved_gb": 23.65,
+   "whole_card_estimate_gb": 24.339,
+   "does_not_fit": null,
+   "meets_the_goal": false
+  },
+  {
+   "arm": "M24",
+   "layers_kept": 24,
+   "draws": 2,
+   "s_per_step": 2.2094,
+   "over_D": 0.9217,
+   "peak_allocated_gb": 26.458,
+   "peak_reserved_gb": 27.154,
+   "whole_card_estimate_gb": 27.843,
+   "does_not_fit": null,
+   "meets_the_goal": false
+  },
+  {
+   "arm": "M48",
+   "layers_kept": 48,
+   "draws": 1,
+   "s_per_step": 2.0679,
+   "over_D": null,
+   "peak_allocated_gb": 29.901,
+   "peak_reserved_gb": 30.686,
+   "whole_card_estimate_gb": 31.375,
+   "does_not_fit": "ran the timed steps, but not the longest micro-batch that the text can form",
+   "meets_the_goal": false
+  },
+  {
+   "arm": "W16",
+   "layers_kept": 16,
+   "draws": 2,
+   "s_per_step": 2.1378,
+   "over_D": 0.8918,
+   "peak_allocated_gb": 26.477,
+   "peak_reserved_gb": 27.192,
+   "whole_card_estimate_gb": 27.881,
+   "does_not_fit": null,
+   "meets_the_goal": false
+  },
+  {
+   "arm": "W32",
+   "layers_kept": 32,
+   "draws": 1,
+   "s_per_step": 1.9273,
+   "over_D": null,
+   "peak_allocated_gb": 29.936,
+   "peak_reserved_gb": 30.746,
+   "whole_card_estimate_gb": 31.436,
+   "does_not_fit": "ran the timed steps, but not the longest micro-batch that the text can form",
+   "meets_the_goal": false
+  }
+ ],
+ "memory": {
+  "M24": {
+   "kb_a_position_a_layer": 126.8,
+   "ok": true,
+   "positions": 1510,
+   "held_gb": 4.596,
+   "run_peak_minus_C_gb": 3.456,
+   "two_lengths": {
+    "positions": [
+     502,
+     1510
+    ],
+    "held_gb": [
+     1.522,
+     4.596
+    ],
+    "kb_a_position_a_layer": 127.1,
+    "mb_a_layer_at_any_length": -0.36
+   }
+  },
+  "W16": {
+   "kb_a_position_a_layer": 191.6,
+   "ok": true,
+   "positions": 1510,
+   "held_gb": 4.628,
+   "run_peak_minus_C_gb": 3.475,
+   "two_lengths": {
+    "positions": [
+     502,
+     1510
+    ],
+    "held_gb": [
+     1.532,
+     4.628
+    ],
+    "kb_a_position_a_layer": 192.0,
+    "mb_a_layer_at_any_length": -0.66
+   }
+  }
+ },
+ "budgets": {
+  "smaller": {
+   "held_gb_over_C": {
+    "M24": 4.596,
+    "W16": 4.628
+   },
+   "ms_a_step_for_a_gb": {
+    "MoE halves": [
+     33.83,
+     35.72,
+     36.62,
+     38.51
+    ],
+    "whole layers": [
+     50.38,
+     49.67,
+     53.15,
+     52.44
+    ]
+   },
+   "read": true,
+   "better": "whole layers",
+   "why": null
+  },
+  "larger": {
+   "held_gb_over_C": {
+    "M48": null,
+    "W32": null
+   },
+   "ms_a_step_for_a_gb": {
+    "MoE halves": null,
+    "whole layers": null
+   },
+   "read": false,
+   "better": null,
+   "why": "not read: M48 DID NOT FIT, W32 DID NOT FIT"
+  }
+ },
+ "held_out": {
+  "M24": {
+   "minus_D": -0.00288,
+   "ok": true
+  },
+  "W16": {
+   "minus_D": 0.00065,
+   "ok": true
+  }
+ },
+ "verdict": "NO RECOMMENDATION ON 32 GB: M48 did not fit, ran the timed steps, but not the longest micro-batch that the text can form. A CHOICE FOR EACH MICRO-BATCH: kind not decided (at the smaller budget whole layers; at the larger budget not read: M48 DID NOT FIT, W32 DID NOT FIT), short ones first"
+}
