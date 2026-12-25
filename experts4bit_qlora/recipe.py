@@ -66,8 +66,8 @@ class QLoRASetup:
     keep_moe_layers: int = 0
     #: keep whole decoder layers instead of recomputing them, for each micro-batch as many as its length leaves room for under this peak in GB
     #: (:mod:`~experts4bit_qlora.engines.keep_layers`, Qwen3-MoE); None recomputes every layer. It counts what PyTorch allocates: PyTorch's cache and
-    #: CUDA's own memory come on top, so give a number well below the card's size. It also turns on the kernel's compact adapter form for the whole
-    #: run (``NF4_QLORA_COMPACT_DELTA``); set that variable to 0 first to leave it off in the recomputed layers, which can be faster on a fast processor
+    #: CUDA's own memory come on top, so give a number well below the card's size. With bf16 expert adapters it also turns on the kernel's
+    #: compact adapter form for the whole process (``NF4_QLORA_COMPACT_DELTA``); set that variable to 0 first to leave it off in the recomputed layers
     keep_layers_under_gb: float | None = None
     #: whether the training loop still holds the model's output during the backward (``out = model(...); out.loss.backward()``, as ``train.py`` does).
     #: False, for a loop that takes only the loss from it (HF Trainer), leaves the output's logits out of the estimate and of ``keep_layers_under_gb``.
