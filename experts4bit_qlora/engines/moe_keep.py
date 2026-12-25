@@ -104,10 +104,31 @@ def _recompute_children(layer):
     return [(name, c) for name, c in layer.named_children() if _is_weighted(c) and not _holds_experts(c)]
 
 
+#: What Hugging Face's layers have called the KV cache; ``cache`` in newer transformers. Under another name its ``get_seq_length`` tells.
+_CACHE = ("past_key_value", "past_key_values", "layer_past", "cache")
+
+
+@functools.lru_cache(maxsize=None)
+def _cache_cleared_without_grad() -> bool:
+    """Does the installed Hugging Face take the KV cache from a checkpointed layer in training mode under ``no_grad`` too? Older
+    versions do and newer ones do not. A kept layer has to do as the others do, or a cached forward mixes the two; so a layer is asked."""
+    from transformers.modeling_layers import GradientCheckpointingLayer
+
+    class KeptMoELayer(GradientCheckpointingLayer):
+        def forward(self, x, layer_past=None):
+            return layer_past
+    layer = KeptMoELayer()
+    layer.gradient_checkpointing, layer._gradient_checkpointing_func = True, lambda fn, *args: fn(*args)
+    with torch.no_grad():
+        return layer(None, layer_past=0) is None
+
+
 def _without_cache(layer, kwargs):
-    """``kwargs`` without a KV cache, under the names Hugging Face's ``GradientCheckpointingLayer`` clears."""
+    """``kwargs`` without a KV cache, where Hugging Face's ``GradientCheckpointingLayer`` clears it: the recompute would write to it again."""
+    if not torch.is_grad_enabled() and not _cache_cleared_without_grad():
+        return kwargs
     drop = {} if getattr(layer, "_can_checkpoint_with_cache", False) else {
-        k: None for k in ("past_key_value", "past_key_values", "layer_past") if kwargs.get(k) is not None}
+        k: None for k, v in kwargs.items() if v is not None and (k in _CACHE or hasattr(v, "get_seq_length"))}
     if drop:
         warnings.warn(f"kept MoE layers: a KV cache cannot be used under gradient checkpointing; {', '.join(drop)} set to None", stacklevel=2)
     if kwargs.get("use_cache"):
