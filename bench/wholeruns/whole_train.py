@@ -104,7 +104,8 @@ def unsloth(rows, settings, seed, out, *, load_only=False):
 # ---- after the clock ----------------------------------------------------------------------------------------------------------
 def harness():
     """The benchmark's own code. Imported only once the clock has stopped."""
-    sys.path[:0] = [str(ROOT), *(str(ROOT / "bench" / name) for name in ("tc1", "hp1", "common"))]
+    sys.path[:0] = [str(ROOT / "bench" / name) for name in ("tc1", "hp1", "common")]
+    W.kit_last(ROOT)
     from bench.fullpass import fullpass_train as F
     import tc1_trainer_arm as A
     return A, F
@@ -156,7 +157,7 @@ def main(argv=None):
     o = ap.parse_args(argv)
     o.out.mkdir(parents=True, exist_ok=True)
     if o.check:
-        got = check(read(o.rows), o.settings, o.out)
+        got = {**check(read(o.rows), o.settings, o.out), "e4b": W.e4b_used(ROOT)}
         (o.out / "gradients.json").write_text(json.dumps(got, default=str), encoding="utf-8")
         print("the gradients hold" if got["holds"] else "THE GRADIENTS DO NOT HOLD: " + "; ".join(got["wrong"]))
         return 0 if got["holds"] else 1

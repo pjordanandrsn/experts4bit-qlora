@@ -6,6 +6,8 @@ not in one of its pages is named in ``OURS``. Standard library only: this runs b
 
 import json
 import math
+import sys
+from pathlib import Path
 
 MODEL = {"e4b": "Qwen/Qwen3-30B-A3B", "unsloth": "Qwen/Qwen3-30B-A3B", "axolotl": "nvidia/Qwen3-30B-A3B-NVFP4"}
 SIDES = tuple(MODEL)
@@ -37,6 +39,17 @@ class Refused(ValueError):
 def require(ok, why):
     if not ok:
         raise Refused(why)
+
+
+def kit_last(root):
+    """The kit's root goes to the end of the search path. It also holds e4b's source, and what is scored is the installed release."""
+    sys.path[:] = [p for p in sys.path if p != str(root)] + [str(root)]
+
+
+def e4b_used(root):
+    """Which e4b this process has loaded: its version, and whether it is the kit's own copy."""
+    m = sys.modules.get("experts4bit_qlora")
+    return m and {"version": getattr(m, "__version__", None), "of_the_kit": Path(m.__file__).resolve().is_relative_to(Path(root).resolve())}
 
 
 def install(side, env, version):

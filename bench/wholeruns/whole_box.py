@@ -129,7 +129,15 @@ class Box:
         where, out = side or self.kit_env, self.receipts / f"score-{name}.json"
         argv = [f"{where['env']}/bin/python", f"{self.kit}/bench/wholeruns/whole_score.py", what, "--part", part, "--items", str(self.data / "items.json"), "--tokenizer", str(self.data), "--out", str(out)]
         self.step(f"score-{name}", argv + (["--run", str(run)] if run else []), C.inside(where["env"], {**where["vars"], **({} if side else self.hub)}), "score")
-        return json.loads(out.read_text(encoding="utf-8"))
+        got = json.loads(out.read_text(encoding="utf-8"))
+        self.released(name, got)
+        return got
+
+    @staticmethod
+    def released(name, got):
+        """What a user installs is measured, and never the source that lies beside this program."""
+        if (got.get("e4b") or {}).get("of_the_kit"):
+            raise Stop(f"{name}: e4b came from the kit's checkout and not from its release")
 
     @property
     def hub(self):
@@ -207,6 +215,7 @@ def dev(box, side):
         argv = [f"{own['env']}/bin/python", f"{box.kit}/bench/wholeruns/whole_train.py", "e4b", "--check", "--rows", str(box.rows(W.EXAMPLES)), "--settings", json.dumps(settings), "--out", str(box.work / "check")]
         try:
             box.step("check", argv, C.inside(own["env"], {**own["vars"], "CUBLAS_WORKSPACE_CONFIG": ":4096:8"}), "check")
+            box.released("check", json.loads((box.work / "check/gradients.json").read_text(encoding="utf-8")))
             doc["gradients"] = "hold"
         except Stop as e:
             doc["gradients"], settings = str(e), W.START["e4b"]

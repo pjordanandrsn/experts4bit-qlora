@@ -13,9 +13,11 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(Path(__file__).resolve().parent), str(ROOT)]
+sys.path[:0] = [str(Path(__file__).resolve().parent)]
 
 import whole_sides as W  # noqa: E402
+
+W.kit_last(ROOT)
 
 DEV_ANSWERS = 400
 
@@ -113,7 +115,7 @@ def main(argv=None):
         if run:
             F.put(A.T, model, run["facts"]["common"])
     who = run["side"] if run else "untrained"
-    got = {"how": o.what, "base": base, **score(torch, model, AutoTokenizer.from_pretrained(o.tokenizer), made, doc, o.part, who, device, chat=o.part == "held" and not run)}
+    got = {"how": o.what, "base": base, "e4b": W.e4b_used(ROOT), **score(torch, model, AutoTokenizer.from_pretrained(o.tokenizer), made, doc, o.part, who, device, chat=o.part == "held" and not run)}
     o.out.write_text(json.dumps(got), encoding="utf-8")
     print(f"{who} ({o.what}): loss {got['loss']['loss']:.4f}, {got['right']} of {len(got['answers']['rows'])} right")
     return 0

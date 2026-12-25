@@ -36,6 +36,8 @@ if what != "check":
 if what == "load":
     sys.exit(0)
 if what == "check":
+    with open(out + "/gradients.json", "w") as fh:
+        json.dump({"holds": True, "e4b": {"version": "1", "of_the_kit": os.environ.get("FAKE_KIT") == "check"}}, fh)
     sys.exit(int(os.environ.get("FAKE_CHECK", "0")))
 if json.dumps(s) == os.environ.get("FAKE_FAILS"):
     sys.exit(1)
@@ -54,7 +56,7 @@ get = lambda k: a[a.index(k) + 1]
 run = json.load(open(get("--run"))) if "--run" in a else None
 with open(os.environ["FAKE_LOG"], "a") as fh:
     fh.write(json.dumps(["score", a[0], run and run["name"], get("--part"), os.environ["VIRTUAL_ENV"], os.environ.get("HF_HOME")]) + "\\n")
-got = {"loss": {"loss": 0.1 if run else 1.0}, "right": 300 if run else 20, "base": {"digest": "base"}, "chat": {"right": 60}}
+got = {"loss": {"loss": 0.1 if run else 1.0}, "right": 300 if run else 20, "base": {"digest": "base"}, "chat": {"right": 60}, "e4b": {"version": "1", "of_the_kit": os.environ.get("FAKE_KIT") == a[0]}}
 json.dump(got, open(get("--out"), "w"))
 """
 AXOLOTL = """
@@ -98,7 +100,7 @@ def box(tmp_path, monkeypatch):
     (tmp_path / "python").chmod(0o755)
     assert B.W is W
     monkeypatch.setattr(W, "INSTALL", dict.fromkeys(W.SIDES, ("mkdir -p {env}/bin", f"cp {tmp_path}/python {tmp_path}/axolotl {{env}}/bin/")))
-    monkeypatch.setattr(C, "KEPT", (*C.KEPT, "FAKE_LOG", "FAKE_FAILS", "FAKE_CHECK"))
+    monkeypatch.setattr(C, "KEPT", (*C.KEPT, "FAKE_LOG", "FAKE_FAILS", "FAKE_CHECK", "FAKE_KIT"))
     monkeypatch.setattr(C, "GRACE_S", 1)
     monkeypatch.setattr(W, "predicted", guess)
     monkeypatch.setenv("FAKE_LOG", str(tmp_path / "log"))
@@ -152,6 +154,15 @@ def test_settings_that_fail_the_check_give_way_to_the_start(box, monkeypatch):
     monkeypatch.setenv("FAKE_CHECK", "1")
     d = B.dev(box, "e4b")
     assert d["gradients"] == "check: exit code 1" and all(r["settings"] == W.START["e4b"] for r in d["runs"]) and any("gradient check" in n for n in d["notes"])
+
+
+def test_a_check_or_score_with_the_checkouts_own_e4b_does_not_count(box, monkeypatch, tmp_path):
+    monkeypatch.setenv("FAKE_KIT", "check")
+    d = B.dev(box, "e4b")
+    assert "not from its release" in d["gradients"] and all(r["settings"] == W.START["e4b"] for r in d["runs"])
+    monkeypatch.setenv("FAKE_KIT", "untrained")
+    with pytest.raises(B.Stop, match="not from its release"):
+        B.dev(new(tmp_path / "second", box.kit), "e4b")
 
 
 def test_axolotls_start_may_fail_and_what_it_merges_is_scored(box, monkeypatch):

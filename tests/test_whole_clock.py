@@ -3,6 +3,7 @@
 
 import json
 import os
+import subprocess
 import sys
 import textwrap
 import time
@@ -151,3 +152,13 @@ def test_axolotl_gets_its_config_file_and_its_merge(tmp_path, monkeypatch):
     assert [a[1] for a in seen] == ["train", "merge-lora"] and run["stop"] is None and set(run["parts_s"]) == {"train", "merge"} and run["merge_warning"]
     assert json.loads((tmp_path / "run" / "config.yaml").read_text())["seed"] == 3
     assert C.relative(run)["loss_at"][0] >= 0 and "began" not in C.relative(run)
+
+
+# ---- which e4b a script of the kit imports -----------------------------------------------------------------------------------------
+@pytest.mark.parametrize("line", ["import whole_score", "import whole_rows", "import whole_train as T; T.W.kit_last(T.ROOT)"])
+def test_the_installed_release_comes_before_the_checkouts_source(tmp_path, line):
+    (tmp_path / "experts4bit_qlora").mkdir()
+    (tmp_path / "experts4bit_qlora/__init__.py").write_text("__version__ = '9'\n", encoding="utf-8")
+    code = f"import sys; sys.path[:0] = [{str(ROOT / 'bench/wholeruns')!r}]; {line}; import whole_sides as W, experts4bit_qlora, bench.fullpass; print(W.e4b_used({str(ROOT)!r}))"
+    said = subprocess.run([sys.executable, "-c", code], cwd=tmp_path / "experts4bit_qlora", env={**os.environ, "PYTHONPATH": str(tmp_path)}, capture_output=True, text=True)
+    assert said.stdout.strip() == "{'version': '9', 'of_the_kit': False}", said.stderr[-2000:]

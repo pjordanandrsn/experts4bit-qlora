@@ -12,7 +12,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(ROOT), str(Path(__file__).resolve().parent)]
+sys.path[:0] = [str(Path(__file__).resolve().parent)]
+sys.path.append(str(ROOT))
 
 from whole_sides import EXAMPLES, SHORT, TRIAL, require  # noqa: E402
 
