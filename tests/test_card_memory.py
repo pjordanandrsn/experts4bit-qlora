@@ -49,22 +49,32 @@ def test_the_same_words_in_another_class_do_not():
 
 # ---------------------------------------------------------------------------------------------------------------- the margin
 
-@pytest.mark.parametrize("total, want", [(12_386_893_824, 256), (12_489_916_416, 256), (16 * GIB, 256), (16 * GIB + 1, 0), (24 * GIB, 0), (32 * GIB, 0)])
-def test_only_small_cards_get_a_margin_by_themselves(monkeypatch, total, want):
+def test_there_is_a_margin_only_where_one_is_asked_for(monkeypatch):
     monkeypatch.delenv(card_memory.MARGIN_ENV, raising=False)
-    assert card_memory.margin_bytes(total) == want << 20
-    monkeypatch.setenv(card_memory.MARGIN_ENV, "")
-    assert card_memory.margin_bytes(total) == want << 20
-    for asked in ("0", "100"):                                       # a number applies on any card
+    assert card_memory.margin_bytes() == 0
+    for asked, want in (("", 0), (" ", 0), ("0", 0), ("100", 100), ("256", 256)):
         monkeypatch.setenv(card_memory.MARGIN_ENV, asked)
-        assert card_memory.margin_bytes(total) == int(asked) << 20
+        assert card_memory.margin_bytes() == want << 20
+
+
+@pytest.mark.parametrize("total", [12, 16, 24, 32])
+def test_no_card_is_capped_unasked_and_every_card_is_when_asked(monkeypatch, total):
+    card = put_under(monkeypatch, Card(total=total * GIB, free=60 << 20, reserved=(total - 1) * GIB, allocated=4 * GIB, gives_back=6 * GIB))
+    for unasked in (None, "", "0"):
+        if unasked is None:
+            monkeypatch.delenv(card_memory.MARGIN_ENV, raising=False)
+        else:
+            monkeypatch.setenv(card_memory.MARGIN_ENV, unasked)
+        assert card_memory.leave_room_for_the_driver("cuda") is None and card["did"] == [] == card["caps"]          # nor is its cache touched
+    monkeypatch.setenv(card_memory.MARGIN_ENV, "256")
+    assert card_memory.leave_room_for_the_driver("cuda")["margin"] == 256 << 20 and card["did"] == ["emptied", "capped"]
 
 
 @pytest.mark.parametrize("bad", ["-1", "1.5", "auto", "256MiB"])
 def test_another_value_is_refused(monkeypatch, bad):
     monkeypatch.setenv(card_memory.MARGIN_ENV, bad)
     with pytest.raises(ValueError, match=card_memory.MARGIN_ENV):
-        card_memory.margin_bytes(12 * GIB)
+        card_memory.margin_bytes()
 
 
 CARD = "cuda:1"                                                       # and card 0 is the current one: every question has to name this one
@@ -72,7 +82,7 @@ CARD = "cuda:1"                                                       # and card
 
 @pytest.fixture
 def card(monkeypatch):
-    monkeypatch.delenv(card_memory.MARGIN_ENV, raising=False)
+    monkeypatch.setenv(card_memory.MARGIN_ENV, "256")
     return put_under(monkeypatch, Card(1, current=0, total=12 * GIB, free=2 * GIB, reserved=9 * GIB, allocated=4 * GIB))
 
 
@@ -80,7 +90,7 @@ def card(monkeypatch):
     ("cuda", 1, 1), ("cuda", 0, 0), (torch.device("cuda"), 1, 1), ("cuda:0", 0, 1), (torch.device("cuda:0"), 0, 1), (0, 0, 1), ("cuda:1", 1, 0), (1, 1, 0)])
 def test_however_the_card_is_named_its_limit_is_read_and_set(monkeypatch, device, number, current):
     """PyTorch takes ``cuda`` without a number everywhere but where this limit is read and set. The trainer says ``cuda``."""
-    monkeypatch.delenv(card_memory.MARGIN_ENV, raising=False)
+    monkeypatch.setenv(card_memory.MARGIN_ENV, "256")
     card = put_under(monkeypatch, Card(number, current, total=12 * GIB, free=2 * GIB, reserved=9 * GIB, allocated=4 * GIB, fraction=8 / 12))
     got = card_memory.leave_room_for_the_driver(device)
     assert abs(got["cap"] - 8 * GIB) <= 1 and [round(f * 12, 6) for f in card["caps"]] == [8.0]
@@ -149,13 +159,8 @@ def test_a_pytorch_that_cannot_say_its_cap_gets_the_margins(card, monkeypatch):
     assert card_memory.leave_room_for_the_driver(CARD)["cap"] == 11 * GIB - (256 << 20)
 
 
-def test_nothing_is_capped_on_a_larger_card_when_turned_off_or_without_a_card(card, monkeypatch):
-    assert card_memory.leave_room_for_the_driver("cpu") is None
-    monkeypatch.setenv(card_memory.MARGIN_ENV, "0")
-    assert card_memory.leave_room_for_the_driver(CARD) is None
-    monkeypatch.delenv(card_memory.MARGIN_ENV)
-    card.update(total=24 * GIB, free=14 * GIB)
-    assert card_memory.leave_room_for_the_driver(CARD) is None and card["caps"] == []
+def test_nothing_is_capped_without_a_card(card):
+    assert card_memory.leave_room_for_the_driver("cpu") is None and card["caps"] == []
 
 
 def test_a_margin_the_model_does_not_leave_is_refused(card, monkeypatch):
