@@ -311,6 +311,8 @@ def stage(w, tiny):
                      ("LAYERS = 48", "LAYERS = 2"), ("WARM, TIMED = 2, 32", "WARM, TIMED = 2, 8"),
                      ("VOCAB = 151_936", "VOCAB = 257"), ('(("train", 3000), ("val", 64))', '(("train", 120), ("val", 8))'),
                      ('"N_TRAIN": "3000"', '"N_TRAIN": "120"')):
+        if old == new:                                            # this tree has one of the two registered packages
+            continue
         assert text.count(old) == 1, old
         text = text.replace(old, new)
     (w / "cc12_recipes.py").write_text(text)
