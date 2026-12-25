@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))                    # bench/ is imported below; pytest itself adds only tests/
 #: Two layers, 8 experts of 64 x 64 in 4 groups; two step sizes and two replicates keep it to a few minutes.
 SMALL = dict(MODULES=2, EXPERTS=8, WIDTHS={"gate_up": (64, 128), "down": (64, 64)}, STEPS=4, EVAL_EVERY=2, N_CHOOSE=6, N_TEST=8,
              N_VAL=4, LEARNED=-1e9, REHEARSAL=True, GRID=(16, 64), BEYOND={}, KNOWN={}, FIRST_S=280, AGREE=100.0, SEEDS={1: 6, 2: 7},

@@ -172,6 +172,8 @@ def keep_moe_activations(model, n="all", verbose: bool = False) -> int:
 
     The order is ``enable_fast_train(model)`` first, then this. The other way round the kept layers' q/k/v are not fused (it
     warns): the gradients are right, only the fusion is lost. ``E4B_MOE_KEEP_LAYERS`` and ``QLoRASetup(keep_moe_layers=n)`` keep the order."""
+    if getattr(model, "_e4b_kept_layers", None) is not None:
+        raise ValueError("keep_moe_activations: this model keeps whole layers by length (keep_layers_under_gb); use one of the two")
     layers = [m for m in _decoder_layers(model) if m.gradient_checkpointing and not hasattr(m, "_e4b_keep_refs")]
     # Expert offload REQUIRES the layer's recompute: its backward re-dequantizes from whatever the recompute re-staged, and an
     # un-recomputed layer's experts are evicted by then (offload.py's invariant). A layer whose expert storage is not resident
