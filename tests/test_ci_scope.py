@@ -400,19 +400,20 @@ def test_the_seconds_are_the_picked_files_against_one_shard_of_the_suite(tmp_pat
     seconds = {"tests/test_a.py": 10, "tests/test_b.py": 20, "tests/test_c.py": 60, "tests/test_gone.py": 9000,
                cs.RUN_ELSEWHERE[0]: 9000}
     _write(tmp_path, ci_shard.DURATIONS, json.dumps({"seconds": seconds}))
-    # test_d has no record: the median of the recorded files that exist, 20. The suite is 110 s, a shard 27.5.
-    assert cs.suite_seconds(tmp_path, ["tests/test_a.py", "tests/test_d.py"]) == (30.0, 27.5)
+    # test_d has no record: the median of the recorded files that exist, 20. The suite is 110 s.
+    assert cs.suite_seconds(tmp_path, ["tests/test_a.py", "tests/test_d.py"]) == (30.0, 110 / cs.FULL_SHARDS)
 
 
 @pytest.mark.parametrize("alpha,scope", [(10.0, "fast"), (10.5, "full")])
 def test_a_selection_longer_than_one_shard_is_full(repo, tmp_path, alpha, scope):
-    """At exactly one shard's time (10 s of 40) it is still fast; half a second more is full."""
+    """At exactly one shard's time (10 s) it is still fast; half a second more is full."""
     _change_alpha(repo)
-    _record(repo, test_alpha=alpha, test_unrelated=30.0)
+    rest = 10.0 * (cs.FULL_SHARDS - 1)
+    _record(repo, test_alpha=alpha, test_unrelated=rest)
     tests_out, lint_out = tmp_path / "tests.txt", tmp_path / "lint.txt"
     out = _cli(repo, *MAIN, "--tests-out", str(tests_out), "--lint-out", str(lint_out))
     assert out.stdout == scope + "\n", out.stderr
-    assert f"{alpha:.1f} s in one process against {(alpha + 30) / 4:.1f} s for a full-suite shard" in out.stderr
+    assert f"{alpha:.1f} s in one process against {(alpha + rest) / cs.FULL_SHARDS:.1f} s for a full-suite shard" in out.stderr
     assert ("but the full path is quicker" in out.stderr) == (scope == "full") and out.stderr.count("\n") == 1
     assert tests_out.exists() == (scope == "fast")
     # The full path does not lint bench files, so the size of the selection must not take the lint away.
@@ -601,7 +602,7 @@ def test_a_new_lane_in_this_repository_runs_only_the_always_run_tests(monkeypatc
 
 def test_a_change_to_a_hub_lane_in_this_repository_is_full(monkeypatch, corpus):
     """The diff that showed the need, #2335: seven files, 590 of 827 test files picked, 4,862 s of tests in one process
-    against 1,280 s for a shard."""
+    against 1,280 s for a shard, one of four at the time."""
     entries = [("M", (p,)) for p in ("bench/tc1/TC1-PREREG.md", "bench/tc1/pos80_manifest_template.json",
                                      "bench/tc1/tc1_reduce.py", "bench/tc1/tc1_run.sh", "tests/test_tc1_pos80.py")]
     entries += A("changelog.d/tc1-amendment-84-pos80-launchable.md", "tests/test_tc1_am84.py")
