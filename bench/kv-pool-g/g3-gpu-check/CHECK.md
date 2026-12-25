@@ -14,7 +14,7 @@ checkout is clean, HEAD is on `origin/main`, and HEAD carries `fc1f630a`. The bo
 1. runs the canonical guard-fit check before any install (rc 41, the cross-lane code, not a strike);
 2. installs torch 2.8.0+cu128, e4b at HEAD **with its own `serve` extra** (fastapi and uvicorn pinned at
    `bench/sc2/sc2_box_e.sh`'s versions, inside the extra's ranges) and grouped-nf4-gemm at main's CI pin
-   (`30adb1bf`). It then runs two tripwires before the fetch. One checks the installed commits, #2087's rule and the
+   (`00b10cb0`). It then runs two tripwires before the fetch. One checks the installed commits, #2087's rule and the
    server's entry point. The other imports the web stack by name at its pins: serve_paged imports fastapi inside
    `create_app` and uvicorn inside `main`, so importing serve_paged alone proves neither;
 3. records the card (`nvidia-smi` with the enforced power limit, and `bench/common/card_clock.py burn --floor 2700`).
