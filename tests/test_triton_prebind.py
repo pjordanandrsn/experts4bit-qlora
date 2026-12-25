@@ -1,10 +1,15 @@
 """E4B_TRITON_PREBIND (on by default; =0 turns it off): the prebound launch of the fused RMSNorm and rotary kernels is BIT-IDENTICAL to Triton's own
 launch -- it launches the very compiled kernel Triton's lookup returns, across dtypes, odd sizes and misaligned pointers -- and
-anything outside its contract (another Triton version, a launch hook, a callable grid, a changed global, under triton 3.7 a stages
+anything outside its contract (another Triton version, a launch hook, a callable grid, a changed global, since triton 3.7 a stages
 hook) takes Triton's path."""
+import collections
+import copy
+import importlib.util
 import os
 import subprocess
 import sys
+import types
+import warnings
 
 import pytest
 import torch
@@ -34,13 +39,160 @@ def test_on_unless_turned_off(monkeypatch):
 
 
 @pytest.mark.skipif(triton is None, reason="needs Triton")
+@pytest.mark.filterwarnings("ignore:.*the prebound launches cover Triton:RuntimeWarning")
 def test_unsupported_triton_version_keeps_tritons_launch(monkeypatch):
     from experts4bit_qlora.engines.rmsnorm_train import _rms_fwd
     if SUPPORTED:
         assert isinstance(tp.prebind(_rms_fwd, force=True), tp.Prebound)
-    for v in ((3, 3), (3, 5), (3, 8), (4, 0), None):
+    for v in ((3, 3), (3, 5), (3, 10), (4, 0), None):
         monkeypatch.setattr(tp, "_triton_version", lambda v=v: v)
         assert tp.prebind(_rms_fwd, force=True) is _rms_fwd
+
+
+def test_an_uncovered_triton_is_named_once(monkeypatch):
+    """With a stand-in for the package, so this runs without Triton: one warning a version, none for a covered release, with the
+    launches off, on a ROCm build (which keeps Triton's launch whatever the version), or for a function that is not Triton's kernel."""
+    monkeypatch.setattr(tp, "JITFunction", type("JITFunction", (), {}))
+    kernel = tp.JITFunction()
+
+    def heard(version, flag="1", hip=None, kernel=kernel):
+        monkeypatch.setattr(tp, "triton", types.SimpleNamespace(__version__=version))
+        monkeypatch.setattr(torch.version, "hip", hip, raising=False)
+        monkeypatch.setenv("E4B_TRITON_PREBIND", flag)
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            assert tp.prebind(kernel) is kernel
+        return [str(x.message) for x in w]
+
+    monkeypatch.setattr(tp, "_WARNED", set())
+    assert heard("3.10.0", flag="0") == heard("3.10.0", hip="6.2") == heard("3.10.0", kernel=len) == []
+    (text,) = heard("3.10.0")
+    assert "cover Triton 3.4, 3.6, 3.7, 3.8, 3.9, not 3.10.0: Triton's own launch runs, with the same results" in text
+    assert heard("3.10.1") == [] and len(heard("4.0.0")) == 1
+    assert [heard(f"{a}.{b}.0") for a, b in tp.SUPPORTED_TRITON] == [[]] * len(tp.SUPPORTED_TRITON)
+
+
+@pytest.mark.parametrize("version", [None, "3.9.0", "3.10.0", "main"])
+@pytest.mark.parametrize("gone", [None, "triton.knobs", "triton.runtime.driver", "triton.runtime.jit"])
+def test_a_triton_that_moved_its_parts_or_has_no_version_never_stops_the_import(monkeypatch, gone, version):
+    """The module is read anew against a stand-in for the package: it loads, names what it met once, and keeps Triton's own launch."""
+    fake, JITFunction = types.ModuleType("triton"), type("JITFunction", (), {})
+    if version:
+        fake.__version__ = version
+    parts = {"triton.knobs": {}, "triton.runtime.driver": {"driver": None}, "triton.runtime.jit": {"JITFunction": JITFunction}}
+    monkeypatch.setitem(sys.modules, "triton", fake)
+    monkeypatch.setitem(sys.modules, "triton.runtime", None)                    # an installed Triton must not bring the missing part back
+    for name, has in parts.items():
+        monkeypatch.setitem(sys.modules, name, types.ModuleType(name))
+        vars(sys.modules[name]).update(has)
+        if name == gone:
+            monkeypatch.delitem(sys.modules, name)
+    monkeypatch.delenv("E4B_TRITON_PREBIND", raising=False)
+    spec = importlib.util.spec_from_file_location("experts4bit_qlora.engines._triton_prebind_again", tp.__file__)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    kernel = JITFunction()
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        assert m.prebind(kernel) is kernel and m.prebind(kernel, force=True) is kernel
+    covered = gone is None and version == "3.9.0"
+    assert [f"not {version or 'this one'}: Triton's own launch runs" in str(x.message) for x in w] == ([] if covered else [True])
+
+
+@pytest.mark.skipif(not SUPPORTED, reason="needs a Triton release the prebound path supports")
+@pytest.mark.parametrize("knob, value", [("instrumentation_mode", "other"), ("fpsan_homomorphic_casts", True)])
+def test_a_changed_compile_knob_is_another_kernel(monkeypatch, knob, value):
+    """Triton puts these knobs into every launch's options, so a changed one must not reach the kernel kept for the old value. Triton's
+    own launch is stood in for, so this needs no GPU."""
+    from experts4bit_qlora.engines.rmsnorm_train import _rms_fwd
+    knobs = types.SimpleNamespace(instrumentation_mode="", fpsan_homomorphic_casts=False)
+    monkeypatch.setattr(tp, "_COMPILATION", knobs)
+    p = tp.Prebound(_rms_fwd)
+    p.device, p.stream = (lambda: 0), (lambda dev: 0)
+    p._triton = lambda grid, args, kwargs: types.SimpleNamespace(run=lambda *a: None, function=0, packed_metadata=b"")
+    args = tuple(range(len(p.names)))
+    first = p[(1,)](*args)
+    assert p[(1,)](*args) is first and len(p.kernels) == 1
+    setattr(knobs, knob, value)
+    assert p[(1,)](*args) is not first and len(p.kernels) == 2
+    p.device = lambda: 1                                                      # so must another card not, nor Triton's debug knob
+    assert p[(1,)](*args) is not first and len(p.kernels) == 3
+    monkeypatch.setattr(tp.knobs.runtime, "debug", not tp.knobs.runtime.debug)
+    assert p[(1,)](*args) is not first and len(p.kernels) == (4 if tp._triton_version() >= (3, 6) else 3)      # before 3.6: read once per kernel
+
+
+def _launches(monkeypatch, name):
+    """``(kernel, [(grid, args, kwargs), ...])``. The first is what the package's own call hands the launcher, on CPU tensors; each of the
+    others changes one thing Triton compiles another kernel for."""
+    from experts4bit_qlora.engines import rmsnorm_train, rope_train
+    module, launcher, kernel = {"norm": (rmsnorm_train, "_rms_fwd_launch", "_rms_fwd"), "norm backward": (rmsnorm_train, "_rms_bwd_launch", "_rms_bwd"),
+                                "rotary": (rope_train, "_rope_launch", "_rope_fwd")}[name]
+    seen = []
+
+    class Told:
+        def __init__(self, keep):
+            self.keep = keep
+
+        def __getitem__(self, grid):
+            return lambda *a, **kw: self.keep and seen.append((grid, a, kw))
+    for mod, n in ((rmsnorm_train, "_rms_fwd_launch"), (rmsnorm_train, "_rms_bwd_launch"), (rope_train, "_rope_launch")):
+        monkeypatch.setattr(mod, n, Told(n == launcher))
+    if name == "rotary":
+        rope_train._launch(torch.zeros(2, 4, 16, 64, dtype=torch.bfloat16), *(torch.zeros(2, 16, 64, dtype=torch.bfloat16) for _ in range(2)), False)
+    else:
+        x = torch.zeros(4, 2048, dtype=torch.bfloat16, requires_grad=True)
+        rmsnorm_train.RMSNormFrozen.apply(x, torch.ones(2048, dtype=torch.bfloat16), 1e-6).sum().backward()
+    (grid, args, kw), = seen
+    ints = [i for i, a in enumerate(args) if type(a) is int]
+    assert all(args[i] % 16 == 0 for i in (ints[0], ints[-1]))
+
+    def other(i, value):
+        return grid, args[:i] + (value,) + args[i + 1:], kw
+    flag = "BWD" if name == "rotary" else "MUL_FP32"
+    return getattr(module, kernel), [(grid, args, kw), other(ints[0], 1 << 33), other(ints[0], args[ints[0]] + 1),        # past 32 bits; odd
+                                     other(ints[-1], 1), other(ints[-1], 17),                                             # the same % 16
+                                     other(0, torch.zeros(args[0].numel() + 1, dtype=args[0].dtype)[1:]),                 # off a 16-byte boundary
+                                     other(1, args[1].float()), (grid, args, dict(kw, num_warps=2 * kw["num_warps"])),
+                                     (grid, args, dict(kw, **{flag: not kw[flag]})), (grid, args, dict(kw, enable_fp_fusion=False))]
+
+
+@pytest.mark.skipif(not SUPPORTED, reason="needs a Triton release the prebound path supports")
+@pytest.mark.parametrize("name", ["norm", "norm backward", "rotary"])
+def test_both_launches_hand_triton_the_same(monkeypatch, name):
+    """No card: Triton's own ``run``, key and compiler, with a driver that stands in for an RTX 5090. Its launcher keeps what it is handed."""
+    from triton.backends.compiler import GPUTarget
+    from triton.runtime.driver import driver
+    fn, launches = _launches(monkeypatch, name)
+    k = copy.copy(fn)                                                    # its own caches: nothing here stays with the package's kernel
+    k.device_caches = collections.defaultdict(k.create_binder)
+    calls, functions = [], iter(range(1, 99))
+    utils = types.SimpleNamespace(load_binary=lambda *a: (object(), next(functions), 0, 0, 1024), unload_module=lambda m: None,
+                                  get_device_properties=lambda dev: {"max_shared_mem": 1 << 20})
+    card = types.SimpleNamespace(get_current_device=lambda: 63, get_current_stream=lambda dev: 700 + dev, utils=utils,
+                                 get_current_target=lambda: GPUTarget("cuda", 120, 32), launcher_cls=lambda src, meta: lambda *a: calls.append(a))
+    saved = dict(vars(driver))
+    driver.set_active(card)
+    try:
+        p = tp.Prebound(k)
+
+        def nothing(x):                                                  # no hook, a chain without one, or the metadata for it
+            return x is None or type(x).__name__ == "LazyDict" or getattr(x, "calls", x) == []
+        for grid, args, kw in launches:
+            tritons = k[grid](*args, **kw)
+            p[grid](*args, **kw)                                         # Triton's own launch the first time
+            before = tp.PREBIND_STATS["prebound"]
+            assert p[grid](*args, **kw) is tritons and tp.PREBIND_STATS["prebound"] == before + 1         # the very kernel: the same binary
+            want, _, got = calls[-3:]
+            assert got[:4] == tuple(grid) + (1,) * (3 - len(grid)) + (763,) and len(want) == len(got) == 9 + len(k.params)
+            assert all(a is b or (nothing(a) if b is None else type(a) is type(b) and not torch.is_tensor(a) and a == b)
+                       for a, b in zip(want, got))
+            assert all(a is b for a, b in zip(args, got[9:]) if torch.is_tensor(a))
+        assert len({c[4] for c in calls}) == len(launches)               # each case above is another kernel to Triton
+    finally:
+        for made in k.device_caches[63][0].values():
+            made.module = None                                           # nothing to unload when it is freed
+        vars(driver).clear()
+        vars(driver).update(saved)
 
 
 @pytest.mark.skipif(triton is None, reason="needs Triton")
@@ -66,6 +218,8 @@ def _tritons_kernel(fn, args, kwargs):
     kw["debug"] = kw.get("debug", fn.debug) or knobs.runtime.debug
     if tp._triton_version() >= (3, 6):
         kw["instrumentation_mode"] = knobs.compilation.instrumentation_mode
+    if tp._triton_version() >= (3, 9):
+        kw["fpsan_homomorphic_casts"] = knobs.compilation.fpsan_homomorphic_casts
     caches = fn.device_caches[driver.active.get_current_device()]
     _, spec, opts = caches[-1](*args, **kw)
     if len(caches) == 5:                                # 3.6: (kernels, key cache, target, backend, binder)
@@ -219,8 +373,8 @@ def test_a_changed_global_is_refused_like_triton_refuses_it():
 
 
 @gpu
-def test_a_stages_hook_takes_tritons_path_under_triton_37():
-    """Triton 3.7 adds a registered compiler-stages hook's pipeline hash to its kernel key (3.4 and 3.6 do not), so under 3.7 a launch
+def test_a_stages_hook_takes_tritons_path_since_triton_37():
+    """Since 3.7 Triton adds a registered compiler-stages hook's pipeline hash to its kernel key (3.4 and 3.6 do not), so there a launch
     with one registered takes Triton's path."""
     if tp._triton_version() < (3, 7):
         pytest.skip("this Triton does not key a launch on the stages hook")
