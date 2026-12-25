@@ -198,13 +198,14 @@ fused rotary was skipped.
 | calls `QLoRASetup(attn_4bit=True)` on Qwen3-MoE | raised from 0.57.0 | works again |
 | trains with transformers 5.25 or later | skipped the fused rotary without a word: right results, its effect on time was not measured | runs it; `prepare_qlora_training` reports in how many modeling files |
 | asks for second gradients (`create_graph=True`) under `enable_fast_train`, `enable_hybrid_train`, `enable_dense_mlp_lora_fuse` or `E4B_DOWN_SKIP=1` | could get wrong ones, no error | raises an error that names the way that works. For a model under `enable_fast_train`: `disable_fast_train(model)`, eager attention and `use_reentrant=False`. The kernels refuse theirs only from grouped-nf4-gemm 0.54.0 on. First gradients are unchanged |
-| runs with Triton 3.8 or 3.9 | Triton's own launch | our prebound launch: the same results, less host time for each launch. `E4B_TRITON_PREBIND=0` goes back |
+| runs with Triton 3.8 or 3.9 | Triton's own launch | our prebound launch, which skips binding the arguments at each call after the first of its kind. In the tests the numerical outputs were exactly equal; no time was measured. `E4B_TRITON_PREBIND=0` goes back |
 | runs with a Triton that the prebound launch does not cover, such as 3.5 | Triton's own launch, no word | the same, with one `RuntimeWarning`; `E4B_TRITON_PREBIND=0` silences it |
 | trains with `enable_hybrid_train` | scaled each expert's LoRA output with its padding | scales only the routed rows: the same results bit for bit on the CPU, not measured on a card; there is no switch |
 
 **On 12 GB cards.** With `E4B_CHUNKED_LM_LOSS=1` and `E4B_DRIVER_MARGIN_MIB=256`, and nothing else on the card, not even
 a screen, an RTX 3060 and an RTX 5070 with 12 GB each ran 19 chosen steps of 190 of Qwen3-30B-A3B on tool-calling rows
-of up to 1,024 tokens, at a peak of 9.06 GB allocated; the upper bound worked out for them is 10.82 GB. With the plain
+of up to 1,024 tokens, at a peak of 9.06 GB allocated; the upper bound worked out for them is 10.82 GB. Whether the RTX
+3060 kept its margin was not read. With the plain
 command on Alpaca rows, without those settings, the first 34 steps and the largest micro-batches peaked at 9.87 GB, with
 an upper bound of 11.61. No full run was made, and by our 0.8 GB allowance neither card has room for a screen as well
 ([results](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/cc12/RESULTS-cc12.md)).

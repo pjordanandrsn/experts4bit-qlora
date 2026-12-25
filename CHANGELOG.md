@@ -61,13 +61,14 @@ fused rotary was skipped.
 | calls `QLoRASetup(attn_4bit=True)` on Qwen3-MoE | raised from 0.57.0 | works again |
 | trains with transformers 5.25 or later | skipped the fused rotary without a word: right results, its effect on time was not measured | runs it; `prepare_qlora_training` reports in how many modeling files |
 | asks for second gradients (`create_graph=True`) under `enable_fast_train`, `enable_hybrid_train`, `enable_dense_mlp_lora_fuse` or `E4B_DOWN_SKIP=1` | could get wrong ones, no error | raises an error that names the way that works. For a model under `enable_fast_train`: `disable_fast_train(model)`, eager attention and `use_reentrant=False`. The kernels refuse theirs only from grouped-nf4-gemm 0.54.0 on. First gradients are unchanged |
-| runs with Triton 3.8 or 3.9 | Triton's own launch | our prebound launch: the same results, less host time for each launch. `E4B_TRITON_PREBIND=0` goes back |
+| runs with Triton 3.8 or 3.9 | Triton's own launch | our prebound launch, which skips binding the arguments at each call after the first of its kind. In the tests the numerical outputs were exactly equal; no time was measured. `E4B_TRITON_PREBIND=0` goes back |
 | runs with a Triton that the prebound launch does not cover, such as 3.5 | Triton's own launch, no word | the same, with one `RuntimeWarning`; `E4B_TRITON_PREBIND=0` silences it |
 | trains with `enable_hybrid_train` | scaled each expert's LoRA output with its padding | scales only the routed rows: the same results bit for bit on the CPU, not measured on a card; there is no switch |
 
 **On 12 GB cards.** With `E4B_CHUNKED_LM_LOSS=1` and `E4B_DRIVER_MARGIN_MIB=256`, and nothing else on the card, not even
 a screen, an RTX 3060 and an RTX 5070 with 12 GB each ran 19 chosen steps of 190 of Qwen3-30B-A3B on tool-calling rows
-of up to 1,024 tokens, at a peak of 9.06 GB allocated; the upper bound worked out for them is 10.82 GB. With the plain
+of up to 1,024 tokens, at a peak of 9.06 GB allocated; the upper bound worked out for them is 10.82 GB. Whether the RTX
+3060 kept its margin was not read. With the plain
 command on Alpaca rows, without those settings, the first 34 steps and the largest micro-batches peaked at 9.87 GB, with
 an upper bound of 11.61. No full run was made, and by our 0.8 GB allowance neither card has room for a screen as well
 ([results](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/cc12/RESULTS-cc12.md)).
@@ -120,13 +121,14 @@ With `keep_layers_under_gb` and bf16 expert adapters, `NF4_QLORA_COMPACT_DELTA=1
 
 ### A step under 1,925 ms with less than 24 GB allocated, on one RTX 5090
 
-- Qwen3-30B-A3B with `keep_layers_under_gb=24.0` and nothing else set read 1,740 and 1,789 ms a step against the defaults' 2,233 and 2,206, with 23.79 GB allocated and the same gradients, byte for byte, on the one step that was checked (step 43). The registered requirement is met on this configuration ([#2391](https://github.com/pjordanandrsn/experts4bit-qlora/issues/2391)).
-- One machine with a slow processor, two draws, torch 2.14.1+cu130 with Triton 3.7.1, which was installed separately, outside the range that torch declares, and the kernels of grouped-nf4-gemm#639. No part's own share was read.
+- **A reading of two commits from before the release, not of 0.61.0:** experts4bit-qlora `3ba15753` with grouped-nf4-gemm `7615b745`, two draws an arm. No speed is claimed for the release.
+- Qwen3-30B-A3B with `keep_layers_under_gb=24.0`, and the overrides `NF4_QLORA_COMPACT_DELTA`, `NF4_QLORA_ONE_WRITE` and `GNF4_ONE_UPLOAD` absent, read 1,740 and 1,789 ms a step against the defaults' 2,233 and 2,206, with 23.79 GB allocated and the same gradients, byte for byte, on the one step that was checked (step 43). The registered requirement is met on this configuration ([#2391](https://github.com/pjordanandrsn/experts4bit-qlora/issues/2391)).
+- One machine with a slow processor, torch 2.14.1+cu130 with Triton 3.7.1, which was installed separately, outside the range that torch declares. The kernels are those of grouped-nf4-gemm#639. No part's own share was read.
 - **No setting for a 24 GB card:** 25.3 GB were reserved and the whole card is estimated at 26.0 GB. The page is `bench/kbr/RESULTS-kbr.md`.
 
 ### Layers kept by length: 16 to 18 % less time a step, and the goal missed
 
-- On Qwen3-30B-A3B and one RTX 5090, `keep_layers_under_gb` at 24.0 GB read 0.820 to 0.835 of the defaults' step, with 23.79 GB allocated and the same gradients, byte for byte. That arm also had `NF4_QLORA_COMPACT_DELTA=1` for the whole run, set by hand; the setting now turns it on itself.
+- On Qwen3-30B-A3B and one RTX 5090, `keep_layers_under_gb` at 24.0 GB read 0.820 to 0.835 of the defaults' step, with 23.79 GB allocated and the same gradients, byte for byte, on the one step that was checked. That arm also had `NF4_QLORA_COMPACT_DELTA=1` for the whole run, set by hand; the setting now turns it on itself.
 - The goal of 1.975 s a step in both draws was missed by a first box, which ran a form of the setting that never was on `main` and is not cited. The second box read 1.9765 and 1.9975 s and
   did not ask for the goal again ([#2387](https://github.com/pjordanandrsn/experts4bit-qlora/issues/2387)).
 - **No setting for a 24 GB card:** 25.26 GB were reserved. No package change and no default moves. The page is `bench/kbl/RESULTS-kbl.md`.
@@ -501,7 +503,7 @@ bit, on the reference path and on the fused one in its deterministic mode (`benc
 
 ### Docs: every ratio against Unsloth names the Unsloth release it was read on
 
-The README's first results row gave 1.95× without a version. It was read on 2026-10-08 against Unsloth 2026.9.14, and does not describe newer Unsloth releases: there is no valid reading of one. The row now says so, and says that in the last attempt, whose Unsloth draws TC1's own rules voided, Unsloth 2026.10.8 was faster and used less memory (TC1 amendment 80). STATUS, CHOOSING, REPRODUCE, ARCHITECTURE_SUPPORT, the QLoRA solutions page and `capabilities.json` name the version beside each ratio too. The solutions page also says that e4b's lower peak memory was a reading of the September set-up. REPRODUCE had amendment 79 at 0.58.1; it ran at 0.58.0. No measured figure changes and `claims.json` is not edited. `tests/test_unsloth_figures_name_a_version.py` fails when a table row or sentence in the README or docs gives a ratio against Unsloth without its release.
+The README's first results row gave 1.95× without a version. It was read on 2026-10-08 against Unsloth 2026.9.14, and does not describe newer Unsloth releases: amendment 80 gave no valid reading of one. The later amendment 85 did, against Unsloth's main branch of 24 December 2026 (its note is above). The row then said so, and that in amendment 80, whose Unsloth draws TC1's own rules voided, Unsloth 2026.10.8 was faster and used less memory. STATUS, CHOOSING, REPRODUCE, ARCHITECTURE_SUPPORT, the QLoRA solutions page and `capabilities.json` name the version beside each ratio too. The solutions page also says that e4b's lower peak memory was a reading of the September set-up. REPRODUCE had amendment 79 at 0.58.1; it ran at 0.58.0. No measured figure changes and `claims.json` is not edited. `tests/test_unsloth_figures_name_a_version.py` fails when a table row or sentence in the README or docs gives a ratio against Unsloth without its release.
 
 ### The expert adapter's design is selectable: shared by a group of experts, a frozen `A`, a rank and scale of its own (#2242)
 
