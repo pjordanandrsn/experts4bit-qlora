@@ -3,7 +3,6 @@
 
 import json
 import os
-import subprocess
 import sys
 import textwrap
 import time
@@ -91,12 +90,25 @@ def test_the_limit_ends_the_whole_group(fake):
     assert run["stop"] == "limit" and time.monotonic() - t < 8 and run["updates"] == 4
 
 
+def runs(pid):
+    """Whether that process still runs. One that has ended and that nobody has asked after does not."""
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    stat = Path(f"/proc/{pid}/stat")
+    return not stat.exists() or stat.read_text().rsplit(")", 1)[1].split()[0] != "Z"
+
+
 def test_a_process_left_behind_neither_holds_the_clock_nor_lives_on(tmp_path):
     got = C.watched("sleep 60 & echo $!; echo \"{'loss': 1.5}\"", env=dict(os.environ), cwd=tmp_path, log=tmp_path / "log", deadline=time.monotonic() + 30)
     assert got["rc"] == 0 and not got["at_limit"] and got["ended"] - got["began"] < 5 and got["losses"] == [1.5]
     left = (tmp_path / "log").read_text().splitlines()[1].split("] ")[1]
     time.sleep(0.2)
-    assert left not in subprocess.run(["ps", "-ax", "-o", "pid="], capture_output=True, text=True).stdout.split()
+    until = time.monotonic() + 5
+    while runs(int(left)) and time.monotonic() < until:
+        time.sleep(0.05)
+    assert runs(os.getpid()) and not runs(int(left))
 
 
 def test_a_merged_folder_is_a_result_and_an_empty_one_is_not(tmp_path):
