@@ -313,6 +313,7 @@ def _print_env_help(which: str) -> None:
         ("E4B_TRAIN_DETERMINISTIC", "0", "the deterministic mode: det gather + strict mode around each backward + no fill; needs CUBLAS_WORKSPACE_CONFIG=:4096:8 (refused otherwise)"),
         ("E4B_ABSMAX_DQ", "auto", "double-quantize the frozen expert absmax: on for resident training (0 off, 1 required)"),
         ("E4B_CHUNKED_LM_LOSS", "auto", "auto: the loss over token chunks only where a forward's fp32 logits would reach 1 GiB, or under LAYER_MAJOR=1 an update's together a fifth of the card (so it depends on the card's size); 1 or a chunk size: every training forward; 0: the stock loss"),
+        ("E4B_DRIVER_MARGIN_MIB", "auto", "MiB of the card PyTorch may not take, so that CUDA has room for itself: 256 on cards of up to 16 GB, none above; 0: off"),
         ("DO_GEN", "1", "sample generations during training"),
         ("SEED", "0", "torch manual seed"),
         ("OUT", "./experts4bit-lora-out", "adapter output dir"),
@@ -707,8 +708,13 @@ def main():
                               repeat=1),
             record_shapes=False)
         _tprof.__enter__()
-    from .engines.offload import offload_stats_report, reset_offload_stats
+    from .engines.card_memory import MARGIN_ENV, is_out_of_memory, leave_room_for_the_driver
+    from .engines.offload import offload_stats_report, release_staged_experts, reset_offload_stats
 
+    room = leave_room_for_the_driver(DEVICE)
+    if room:
+        log(f"card memory: PyTorch may hold {room['cap'] / 1e9:.2f} of {room['total'] / 1e9:.2f} GB; {room['outside'] / 1e9:.2f} are in use outside "
+            f"it and {room['margin'] >> 20} MiB stay free for the driver ({MARGIN_ENV}=0 turns this off)")
     reset_offload_stats()  # measure the training loop only (drop load/BEFORE-eval transfers)
     while step < STEPS:
         if _clock:
@@ -759,7 +765,9 @@ def main():
                 step_tok += int(att.sum())
                 if _clock:
                     _clock.stop()
-        except torch.cuda.OutOfMemoryError:
+        except RuntimeError as e:
+            if not is_out_of_memory(e):                               # PyTorch's own error, or CUDA's for its own memory
+                raise
             if _clock and _clock._open is not None:
                 _clock.stop()
             # The token budget's ceiling is VRAM, and the right value is host- AND
@@ -776,6 +784,7 @@ def main():
             # loss, and the rest its inputs. All are gone before the cache is emptied, so the retry has the whole card.
             out = ids = lbl = att = mbs = losses = None
             opt.zero_grad(set_to_none=True)
+            release_staged_experts(model)
             torch.cuda.empty_cache()
             budget = max(budget // 2, _MIN_TOKEN_BUDGET)
             stream.rewind(budget)
