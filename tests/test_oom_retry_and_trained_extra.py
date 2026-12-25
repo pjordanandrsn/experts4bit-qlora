@@ -259,14 +259,15 @@ def test_out_of_memory_at_the_smallest_budget_is_still_an_error(monkeypatch, tmp
 
 @pytest.mark.skipif(_ACCELERATOR is None, reason="this PyTorch has no AcceleratorError")
 @pytest.mark.parametrize("backward", [False, True], ids=["forward", "backward"])
-def test_cudas_own_out_of_memory_error_is_retried_like_pytorchs(monkeypatch, tmp_path, backward):
+@pytest.mark.parametrize("layer_major", [True, False], ids=["layer-major", "one by one"])       # one by one, the failed step already has gradients
+def test_cudas_own_out_of_memory_error_is_retried_like_pytorchs(monkeypatch, tmp_path, layer_major, backward):
     from experts4bit_qlora.engines import offload
     data, released = _rows(90), []
     monkeypatch.setattr(offload, "release_staged_experts", lambda model: released.append(
         (model, len(model.emptied), sum(p.grad is not None for p in model.parameters()))))
-    want = _run(monkeypatch, tmp_path / "1", data, (15,), True, backward=backward)
+    want = _run(monkeypatch, tmp_path / "1", data, (15,), layer_major, backward=backward)
     monkeypatch.setattr(_Model, "error", staticmethod(lambda: _ACCELERATOR(CUDAS_OWN)))
-    got = _run(monkeypatch, tmp_path / "2", data, (15,), True, backward=backward)
+    got = _run(monkeypatch, tmp_path / "2", data, (15,), layer_major, backward=backward)
     assert got.steps == want.steps and got.lrs == want.lrs and len(got.steps) == STEPS
     assert got.lines[:-1] == want.lines[:-1]                         # the last one names the folder
     assert got.alive == want.alive == [0]
