@@ -14,6 +14,8 @@ GNF4_SHA = "5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d"                      # gro
 PACKAGE_SHA256 = "f3e53e2e5585797d40beccbabdbb028f63668d32b2740a4df7d3efe156fc8fdb"
 #: Amendment 1: the same digest in the tree where a layer-major update chunks all its losses once their whole logits pass the limit (#2362)
 UPDATED_PACKAGE_SHA256 = "3872efb44927e0fad492d7d518c24a13d4a039e631b01e5e252b0d6fe4aeecad"
+#: Amendment 2: main's package when it was written
+SET_PACKAGE_SHA256 = "a6b4af53c671d5ea0ce04e68bd917e186fe85c9e9fabf668c61c61e0259ece28"
 VERSIONS = {"torch": "2.8.0+cu128", "transformers": "5.18.0", "bitsandbytes": "0.50.2", "datasets": "5.2.0"}
 
 #: the 12 GB cards a run id may name, as torch names them. MIN and MAX GiB keep out the 8 GB and 16 GB cards that share a name.
@@ -40,16 +42,22 @@ DESKTOP = 800_000_000                   # bytes: what a desktop session is taken
 
 # What a reader types, plus DO_GEN=0: no sample texts before and after. "run" is the training run the time bar is worked out for:
 # a number of steps, or None for the first that cover all the rows (the last one also takes some of the next pass). "spare" steps show where a run settles after it ran out of memory.
+# "worst_of" is the arm whose worst steps it takes, where they are not its own; its spare steps go by their numbers in the run too.
 _LONG = {"OFFLOAD_EXPERTS": "1", "LAYER_MAJOR": "1", "SEQ": "1024", "TOKEN_BUDGET": "2048", "GRAD_ACCUM": "4", "N_TRAIN": "3000"}
 ARMS = {
     "default": {"rows": "alpaca", "timed": TIMED, "spare": 0, "run": 1000, "env": {"OFFLOAD_EXPERTS": "1", "LAYER_MAJOR": "1"}},
     "long": {"rows": "tools", "timed": TIMED, "spare": 0, "run": None, "env": {**_LONG, "E4B_CHUNKED_LM_LOSS": "1"}},
     "long_auto": {"rows": "tools", "timed": 0, "spare": 6, "run": None, "env": _LONG},
     "stock": {"rows": "alpaca", "timed": TIMED, "spare": 0, "run": 1000, "env": {"OFFLOAD_EXPERTS": "1", "FAST_TRAIN": "1"}},
+    "long_set": {"rows": "tools", "timed": 0, "spare": 6, "run": None, "env": {**_LONG, "E4B_CHUNKED_LM_LOSS": "1"}, "worst_of": "long_auto"},
 }
+PLANNED = ("default", "long", "long_auto", "stock")                    # the plan's; Amendment 2 added the last one
+#: one box of an amendment takes one arm, for 19 steps, on a package of its own: {the run ids' beginning: (arm, package)}
+AMENDED = {"cc12-5070u-": ("long_auto", UPDATED_PACKAGE_SHA256), "cc12-5070c-": ("long_set", SET_PACKAGE_SHA256),
+           "cc12-3060c-": ("long_set", SET_PACKAGE_SHA256)}            # Amendment 3
 #: GB: what the package's own estimate allows each arm's measured steps at most, by cc12_bound.py, the same for the three cards
-#: "updated" is Amendment 1's `long_auto`.
-BOUND_GB = {"default": 11.61, "long": 10.83, "long_auto": 12.67, "stock": 10.11, "updated": 11.6}
+#: "updated" is Amendment 1's `long_auto`, "long_set" Amendment 2's arm.
+BOUND_GB = {"default": 11.61, "long": 10.83, "long_auto": 12.67, "stock": 10.11, "updated": 11.6, "long_set": 10.82}
 REQUIRED = ("default", "long")          # a run that reads both is read; the others are read too if they ran
 DEFAULTS = {"SEQ": 192, "TOKEN_BUDGET": 2048, "GRAD_ACCUM": 4, "N_TRAIN": 2000, "R": 8, "ALPHA": 16, "LR": 2e-4}
 VOCAB = 151_936
@@ -59,9 +67,10 @@ CHUNK_FROM = -(-GATE // (4 * VOCAB))
 SHARE = 5                               # Amendment 1: and a whole layer-major update from this part of the card on, 1/SHARE of its GiB rounded up
 
 
-def updated(run_id):
-    """Whether this is a run of Amendment 1, ``cc12-5070u-1``."""
-    return run_id.startswith("cc12-5070u-")
+def amended(run_id):
+    """``cc12-5070u-1`` -> (its arm, its package) under Amendment 1, ``cc12-5070c-1`` under Amendment 2, ``cc12-3060c-1`` under Amendment 3;
+    None for a run of the plan."""
+    return AMENDED.get(run_id.rstrip("0123456789"))
 
 
 def card_of(run_id):
@@ -69,19 +78,19 @@ def card_of(run_id):
     parts = run_id.split("-")
     if len(parts) != 3 or parts[0] != "cc12" or not parts[2].isdigit():
         return None
-    return CARDS["5070"] if updated(run_id) else CARDS.get(parts[1])
+    return CARDS[parts[1][:4]] if amended(run_id) else CARDS.get(parts[1])
 
 
 def package_of(run_id):
-    return UPDATED_PACKAGE_SHA256 if updated(run_id) else PACKAGE_SHA256
+    return amended(run_id)[1] if amended(run_id) else PACKAGE_SHA256
 
 
 def arms_of(run_id):
-    return ("long_auto",) if updated(run_id) else tuple(ARMS)
+    return amended(run_id)[:1] if amended(run_id) else PLANNED
 
 
 def required_of(run_id):
-    return ("long_auto",) if updated(run_id) else REQUIRED
+    return amended(run_id)[:1] if amended(run_id) else REQUIRED
 
 
 def limit_of(card_bytes):
@@ -106,6 +115,17 @@ def settings(arm):
 
 def chunk_from(arm):
     return 0 if ARMS[arm]["env"].get("E4B_CHUNKED_LM_LOSS") == "1" else CHUNK_FROM
+
+
+def worst_by(arm):
+    """The name of its list of worst steps in the table: the size from which the losses of the arm they were picked for are chunked."""
+    return str(chunk_from(ARMS[arm].get("worst_of", arm)))
+
+
+def spare_numbers(arm, listed):
+    """Which steps of the run its spare ones are. The stream is left where it is for them, so they follow the last of the worst steps."""
+    n = ARMS[arm]["spare"]
+    return [listed[-1]["step"] + 1 + i for i in range(n)] if "worst_of" in ARMS[arm] else [None] * n
 
 
 def key(arm, budget=None):
@@ -157,5 +177,5 @@ def package_digest(folder):
 
 
 def steps_wanted(arm, frozen, update=None):
-    """The arm's STEPS: warm-up, timed, worst and spare, then those Amendment 1 adds."""
-    return WARM + ARMS[arm]["timed"] + len(frozen[key(arm)]["worst"][str(chunk_from(arm))]) + ARMS[arm]["spare"] + len(update["more"] if update else ())
+    """The arm's STEPS: warm-up, timed, worst and spare, then those Amendment 1 adds. Amendment 2 takes the same."""
+    return WARM + ARMS[arm]["timed"] + len(frozen[key(arm)]["worst"][worst_by(arm)]) + ARMS[arm]["spare"] + len(update["more"] if update else ())

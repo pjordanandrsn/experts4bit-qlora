@@ -1,0 +1,27 @@
+{
+ "run_id": "cc12-5070c-2",
+ "versions": {
+  "torch": "2.8.0+cu128",
+  "transformers": "5.18.0",
+  "bitsandbytes": "0.50.2",
+  "datasets": "5.2.0"
+ },
+ "e4b": "d130941830a4b314cc5b3e75a1173a2f4337f0c0",
+ "gnf4": "5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d",
+ "package_sha256": "a6b4af53c671d5ea0ce04e68bd917e186fe85c9e9fabf668c61c61e0259ece28",
+ "card": "NVIDIA GeForce RTX 5070",
+ "cards": 1,
+ "card_bytes": 12386893824,
+ "idle_mib": 5,
+ "link_gbps": 14.480333429705441,
+ "smi": [
+  "NVIDIA GeForce RTX 5070",
+  "610.57.04",
+  "12227",
+  "240.00",
+  "250.00",
+  "4",
+  "16"
+ ],
+ "python": "3.11.13"
+}
