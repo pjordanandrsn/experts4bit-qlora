@@ -47,6 +47,13 @@ def trained(side, **parts):
             "common": {"sha256": f"sha-{side}", "n_slots": R.ADAPTER_SLOTS}, "base": dict(BASE), "env": env}
 
 
+def gate_record(n=R.GATED_TENSORS, tolerance=R.GATE, commit=None, control=True, off=()):
+    one = {"schema": R.grad_gate.SCHEMA, "loss": 1.5, "objective": "the loss", "base": {"model": "m"}, "seed": 0, "adapters_sha256": "a" * 64, "batch_sha256": "b" * 64,
+           "commits": {k: commit or P.SOURCE[k][1] for k in R.GATED}, "grads": {f"t{i}": torch.ones(2) for i in range(n)}}
+    new = {**one, "arm": "fused", "grads": {**one["grads"], **{k: torch.ones(2) * 1.1 for k in off}}}
+    return R.grad_gate.compare({**one, "arm": "plain"}, new, tolerance, control=one if control else None)
+
+
 class Box:
     """A box's folder. ``change`` edits one file of it."""
 
@@ -69,6 +76,7 @@ class Box:
             self.put(f"own-{side}", {"library": side, "pass": self.one("calibration", side, (), first=32, adapter=None), "loss": {"loss": 0.4}, "loaded": {"differs": None}, "error": None, "seconds": 200.0})
         self.put("untrained-held", self.one("held", "untrained", wrong["untrained"], adapter=None))
         self.put("untrained-untrained_also", self.one("untrained_also", "untrained", [f"i{i}" for i in range(50)], adapter=None))
+        self.put("grad_gate-e4b", gate_record())
         self.put("first", {"base": BASE, "step_s": 0.1})
         self.put("common", {"base": BASE, "stopped": None, "sides": {s: {"adapter": {"sha256": f"sha-{s}", "types": ["torch.float32"], "n_slots": R.ADAPTER_SLOTS}, "loss": {"loss": 0.41}} for s in SIDES}})
 
@@ -396,6 +404,17 @@ def test_no_time_is_read_when_the_first_gradients_do_not_hold(box, side, edit, w
     box.change(f"gradients-{side}", edit)
     got = box.read()
     assert got["verdict"] == "NOT_READ" and len(got["why"]) == 1 and "first gradients" in got["why"][0] and why in got["why"][0], got["why"]
+
+
+@pytest.mark.parametrize("record,why", [
+    (None, "no grad-gate/1 record"), (dict(off=["t3"]), "1 of 576 gradients different"), (dict(commit="ab" * 20), "other package commits"), (dict(n=575), "not every adapter"),
+    (dict(tolerance={**R.GATE, "relative": 0.3}), "another bound"), (dict(tolerance=None), "another bound"), (dict(control=False), "no second reading")])
+def test_no_time_is_read_when_the_fast_path_was_not_held_against_the_plain_loop(box, record, why):
+    box.gone("grad_gate-e4b")
+    if record is not None:
+        box.put("grad_gate-e4b", gate_record(**record))
+    got = box.read()
+    assert got["verdict"] == "NOT_READ" and len(got["why"]) == 1 and got["why"][0].startswith("e4b: its gradients against its plain loop: ") and why in got["why"][0], got["why"]
 
 
 def test_e4bs_commit_is_this_plans_own_and_amendment_85_keeps_its(monkeypatch, tmp_path):

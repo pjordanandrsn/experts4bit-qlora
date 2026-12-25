@@ -6,7 +6,7 @@ set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); REPO=$(cd "$HERE/../.." && pwd)
 no(){ echo "[fullpass_drive] refusing: $*"; exit 78; }
 KIT="bench/fullpass bench/sapi/sapi_run.py bench/sapi/sapi_data.py bench/sapi/sapi_reduce.py bench/sapi/sapi_select.py bench/sapi/sapi_ids.json bench/lin/lin_measure.py bench/hp1/hp1_lib.py bench/tc1/tc1_arm.py bench/tc1/tc1_trainer_arm.py
-     bench/tc1/pos85.py bench/tc1/tc1_reduce.py bench/tc1/source_proof.py bench/tc1/release_proof.py bench/common/card_clock.py bench/common/card_clock_timed.py"
+     bench/tc1/pos85.py bench/tc1/tc1_reduce.py bench/tc1/source_proof.py bench/tc1/release_proof.py bench/common/card_clock.py bench/common/card_clock_timed.py bench/common/grad_gate.py"
 [ -z "$(git -C "$REPO" status --porcelain 2>/dev/null)" ] || no "$REPO is dirty, so no commit describes the kit"
 COMMIT=$(git -C "$REPO" rev-parse HEAD) || no "cannot read HEAD of $REPO"
 STAGE=$(mktemp -d "${TMPDIR:-/tmp}/fullpass.XXXXXX") || no "no temporary folder"

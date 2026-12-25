@@ -22,9 +22,10 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from bench.common import grad_gate  # noqa: E402
 from bench.fullpass import fullpass_set as F  # noqa: E402
 from bench.fullpass.fullpass_answer import LOADER_ROWS, SMALL, loader_rule  # noqa: E402
-from bench.fullpass.fullpass_train import GRADIENT_STEPS  # noqa: E402
+from bench.fullpass.fullpass_train import GATE, GATED, GRADIENT_STEPS  # noqa: E402
 from bench.tc1 import pos85  # noqa: E402
 
 PINS = Path(__file__).with_name("fullpass_pins.json")
@@ -35,6 +36,7 @@ SIDES = ("e4b", "unsloth")
 NAME = {"e4b": "e4b", "unsloth": "Unsloth"}
 GAP = 0.05                                                 # of the slower side's time
 LOADER_SECONDS = 600
+GATED_TENSORS = 48 * (4 + 4 * 2)                           # as e4b holds them: a layer's experts in four stacks, and an A and a B for each attention projection
 ADAPTER_SLOTS = 48 * (2 * 128 + 4)                         # the adapted weights: a layer's experts (two each) and its attention
 FIRST_LOSS = 0.25                                          # of the larger loss, in steps 1 and 2: the learning rate of step 1 is zero, so both show the untrained model
 BASE_WEIGHTS = 48 * (2 * 128 + 4 + 1 + 4) + 3               # a layer's experts (two each), attention, router and norms; then embedding, head and last norm
@@ -183,6 +185,12 @@ def run_why(d, side, r, doc_steps):
     first = P._as_dict(_json(d, f"gradients-{side}"))
     if (first.get("holds"), first.get("steps"), first.get("wrong")) != (True, GRADIENT_STEPS, []):
         why.append(f"the check of its first gradients failed or is unread: {(first.get('wrong') or ['nothing named'])[0]}")
+    if side == "e4b":
+        record = _json(d, "grad_gate-e4b")
+        _, off = grad_gate.speed_reading("TIME", record, arm="fused", commits={k: P.SOURCE[k][1] for k in GATED})
+        if not off and (record["tolerance"] != GATE or record["control"] is not True or record["expected"] != GATED_TENSORS):
+            off = ["another bound, no second reading of the plain loop, or not every adapter"]
+        why += [f"its gradients against its plain loop: {w}" for w in off]
     if P._as_dict(_json(d, f"files-{side}")).get("holds") is not True:
         why.append("its files were not all in memory at the start, or that is unread")
     if seconds(r) is None:

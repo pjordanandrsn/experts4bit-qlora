@@ -21,7 +21,9 @@ pytest.importorskip("accelerate")
 import test_tc1_trainer_arm as arm_tests  # noqa: E402
 from test_tc1_trainer_arm import R  # noqa: E402, F401  (the arm, on a private copy that is set to CPU)
 
-from bench.fullpass import fullpass_train as F  # noqa: E402
+from bench.fullpass import fullpass_train as F  # noqa: E402  (puts bench/common on the path)
+
+import grad_gate  # noqa: E402
 from bench.hp1 import hp1_lib  # noqa: E402
 
 STEPS, ACCUM, MICRO = 6, 2, 2
@@ -150,17 +152,48 @@ def test_a_divisor_applied_outside_the_model_is_read_from_the_trainers_own_count
 
 
 # ---- the gradients of the first steps ---------------------------------------------------------------------------------------
+def attention_as_a_module(model):
+    """The tiny layers call their projections themselves. A real layer calls its attention, with keywords, and gets a pair back."""
+    class Attention(torch.nn.Module):
+        def forward(self, hidden_states, attention_mask=None):
+            x = hidden_states
+            return self.o_proj(self.v_proj(x) * torch.sigmoid(self.q_proj(x) * self.k_proj(x)).mean(-1, keepdim=True)), None
+
+    def forward(layer, x):
+        x = x + layer.self_attn(hidden_states=x, attention_mask=None)[0]
+        return x + layer.mlp.experts(x)
+    for layer in model.model.layers:
+        layer.self_attn.__class__ = Attention
+        layer.forward = types.MethodType(forward, layer)
+
+
+def to_plain(model):
+    experts = [layer.mlp.experts for layer in model.model.layers if layer.mlp.experts.patched]
+    for m in experts:
+        m.patched = False
+    return len(experts)
+
+
 @pytest.fixture()
 def check(R, monkeypatch, tmp_path):  # noqa: F811
     """The first three steps, whose first learning rate is zero as in the registered recipe."""
-    def go(framework, alter=None, steps=F.GRADIENT_STEPS):
+    monkeypatch.setattr(grad_gate, "installed_adapters", lambda model: [(n, p) for n, p in model.named_parameters() if "lora" in n])
+    monkeypatch.setattr(R, "installed_commit", lambda pkg: "c" * 40)
+
+    def go(framework, alter=None, steps=F.GRADIENT_STEPS, plain=to_plain):
         asked = {}
+
+        def altered(model):
+            if framework == "e4b":
+                attention_as_a_module(model)
+            if alter:
+                alter(model)
         arm_tests.install_trl(monkeypatch, collator=end_to_end)
         sys.modules["datasets"].Dataset = Data
         config = sys.modules["trl"].SFTConfig
         monkeypatch.setattr(sys.modules["trl"], "SFTConfig", lambda **kw: asked.update(kw) or config(**{k: v for k, v in kw.items() if k not in F.ASKED}))
         monkeypatch.setattr(sys.modules["trl"], "SFTTrainer", trl_like(sys.modules["trl"].SFTTrainer, asked))
-        return F.gradients(R, arm_tests.args_for(R, tmp_path, framework, steps=steps), arm_tests.loader(R, framework, alter), rows(steps * ACCUM * MICRO))
+        return F.gradients(R, arm_tests.args_for(R, tmp_path, framework, steps=steps), arm_tests.loader(R, framework, altered), rows(steps * ACCUM * MICRO), out=tmp_path, plain=plain)
     return go
 
 
@@ -206,6 +239,63 @@ def test_an_adapter_that_the_loss_does_not_reach_is_named(check, framework):
         layer.forward = lambda h, *a, **k: real(h, *a, **k).detach()
     got = check(framework, cut)
     assert not got["holds"] and "step 1: " in got["wrong"][0] and ": none" in got["wrong"][0]
+    if framework == "e4b":
+        assert got["against_plain"]["verdict"] == "DIFFER" and "against the plain loop: no gradient reaches the output of 2 modules, first 0.mlp.experts, 0.self_attn" in got["wrong"]
+
+
+def fast_path(how, layer=1):
+    """The fast path of one layer's experts computes something else than the plain loop."""
+    def alter(model):
+        m = model.model.layers[layer].mlp.experts
+        real = m.forward
+        m.forward = lambda x: how(m, x) if m.patched else real(x)
+    return alter
+
+
+def test_the_fast_path_is_held_against_the_plain_loop_module_by_module(check, tmp_path):
+    got = check("e4b")
+    held, record = got["against_plain"], json.loads((tmp_path / "grad_gate-e4b.json").read_text())
+    assert held["verdict"] == "PASS" and held["why"] == [] and held["modules"] == 4 and held["calls"] == 4 * ACCUM and held["switched_off"] == 2 and held["worst_output"]["relative"] == 0
+    assert grad_gate.verdict(record) == ("PASS", []) and record["same_bytes"] == record["expected"] == got["trained"]["A"] + got["trained"]["B"]           # the replay is the step itself, to the byte
+    assert record["control"] and record["tolerance"] == F.GATE and record["commits"]["arm"] == dict.fromkeys(F.GATED, "c" * 40) and record["reference_zero"] == record["zero"] == 0
+    assert check("unsloth")["against_plain"] is None
+
+
+def rounded(m, x):
+    y = m._reference(x)
+    return y + (y * 0.004).detach()
+
+
+def scaled_gradient(m, x):
+    y = m._reference(x)
+    return y * 1.1 - (y * 0.1).detach()
+
+
+@pytest.mark.parametrize("how,word", [
+    (scaled_gradient, "different"),                                                                                  # the output is right and every gradient a tenth too large
+    (lambda m, x: m._reference(x) + 0.1 * m._reference(x).detach(), "the output of 1.mlp.experts"),                  # the gradients of this module are right, its output is not
+    (lambda m, x: m.base(x, m.gate_up_lora_A.detach(), m.gate_up_lora_B, m.down_lora_A, m.down_lora_B, m.scaling), "gate_up_lora_A"),
+])
+def test_a_fast_path_that_computes_something_else_is_named(check, how, word):
+    got = check("e4b", fast_path(how))
+    assert not got["holds"] and any(w.startswith("against the plain loop: ") and word in w for w in got["wrong"]) or word in got["wrong"][0], got["wrong"]
+
+
+def test_rounding_inside_the_bar_passes(check):
+    got = check("e4b", fast_path(rounded))
+    assert got["holds"] and 0.003 < got["against_plain"]["worst_output"]["relative"] < 0.005, got["wrong"]
+
+
+def test_a_check_that_did_not_leave_the_fast_path_shows_nothing(check):
+    got = check("e4b", plain=lambda model: 0)
+    assert got["wrong"] == ["0 of 2 expert modules went back to the plain loop"]
+
+
+def test_an_adapter_that_no_module_holds_is_refused(check):
+    def alter(model):
+        model.lora_extra = torch.nn.Parameter(torch.ones(2), requires_grad=False)
+    with pytest.raises(F.Refused, match="outside the modules"):
+        check("e4b", alter)
 
 
 def test_start_values_that_were_not_all_set_are_named(check, monkeypatch, R):  # noqa: F811

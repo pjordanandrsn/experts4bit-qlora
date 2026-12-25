@@ -14,6 +14,8 @@ Setting the matched starting values has to happen before the first step. It is a
 """
 
 import argparse
+import contextlib
+import functools
 import hashlib
 import importlib
 import json
@@ -27,7 +29,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-for folder in (ROOT, ROOT / "bench" / "tc1", ROOT / "bench" / "hp1"):
+for folder in (ROOT, ROOT / "bench" / "tc1", ROOT / "bench" / "hp1", ROOT / "bench" / "common"):
     if str(folder) not in sys.path:
         sys.path.insert(0, str(folder))
 
@@ -43,6 +45,10 @@ ASKED = {"packing": False,                                 # its default packs r
          "router_aux_loss_coef": 0.0,                      # TRL adds the router's load-balancing loss to a mixture of experts by default; e4b's loop has none
          "save_strategy": "no"}                            # its default also writes a checkpoint with the optimizer's state at the last step, inside the clock
 GRADIENT_STEPS = 3                                         # the adapters' B halves start at zero and the first learning rate is zero, so an A half has no gradient before step 3
+#: bench/common/grad_gate.py's bound on ||fast - plain|| / ||plain|| of each adapter tensor's gradient. Between two paths that round alike there would be none
+GATE = {"relative": 0.03, "registered": "bench/fullpass/FULLPASS-PREREG.md",
+        "reason": "both paths compute the experts in bf16 and add the same products in another order; lane RLG measured at most 0.0071 between them on this model and card, one module at a time"}
+GATED = ("experts4bit-qlora", "grouped-nf4-gemm")
 RECIPE = ("lr", "weight_decay", "optim", "lr_schedule", "warmup_steps", "steps", "micro_batch", "accum", "seq", "r", "alpha", "seed", "lora_init", "adapter_dtype", "autocast")
 
 
@@ -109,6 +115,21 @@ def collate(torch, rows, pad, device):
 
 
 # ---- the two loops --------------------------------------------------------------------------------------------------------
+def one_step(A, a, model, rows, x, i, inside=contextlib.nullcontext):
+    """The forwards and backwards of step ``i`` of e4b's loop, without the update. ``inside``: a context for each forward."""
+    torch = A.torch
+    batches = step_rows(rows, i, int(a.micro_batch), int(a.accum))
+    items, total = trained([r for b in batches for r in b]), 0.0
+    for batch in batches:
+        ids, mask, labels = collate(torch, batch, x["pad_id"], A.T.DEV)
+        with inside():
+            loss = model(input_ids=ids, attention_mask=mask, labels=labels, num_items_in_batch=torch.tensor(items, device=A.T.DEV)).loss
+        loss.backward()
+        total = total + loss.detach()
+        del loss
+    return total
+
+
 def train_e4b(A, a, model, rows, x, watch):
     """Amendment 85's plain loop with the rows' own labels."""
     torch = A.torch
@@ -116,14 +137,7 @@ def train_e4b(A, a, model, rows, x, watch):
     opt, sched = A.make_optimizer(a, params)
     losses = []
     for i in range(int(a.steps)):
-        batches = step_rows(rows, i, int(a.micro_batch), int(a.accum))
-        items, total = trained([r for b in batches for r in b]), 0.0
-        for batch in batches:
-            ids, mask, labels = collate(torch, batch, x["pad_id"], A.T.DEV)
-            loss = model(input_ids=ids, attention_mask=mask, labels=labels, num_items_in_batch=torch.tensor(items, device=A.T.DEV)).loss
-            loss.backward()
-            total = total + loss.detach()
-            del loss
+        total = one_step(A, a, model, rows, x, i)
         torch.nn.utils.clip_grad_norm_(params, A.MAX_GRAD_NORM)
         opt.step()
         sched.step()
@@ -359,7 +373,89 @@ def ready(A, a, model_of, clock):
     return model, x, matched, start
 
 
-def gradients(A, a, model_of, rows, loop=None):
+class Tape:
+    """What each module that holds adapters was given in the timed path's own step, what it gave back, and that output's gradient. ``replay``
+    runs each one alone on the same input and output gradient, whatever path it takes by then: no rounding of an earlier layer comes with it."""
+    def __init__(self, torch, modules, device):
+        self.torch, self.modules, self.device, self.calls, self.recording, self.worst = torch, modules, device, [], False, None
+
+    def _moved(self, tree, device):
+        def one(t):
+            return t.detach().to(device, copy=True).requires_grad_(t.requires_grad) if isinstance(t, self.torch.Tensor) else t
+        return self.torch.utils._pytree.tree_map(one, tree)
+
+    @contextlib.contextmanager
+    def forward(self):                                         # a checkpointed layer runs again in the backward: only the first run is taken
+        self.recording = True
+        try:
+            yield
+        finally:
+            self.recording = False
+
+    @contextlib.contextmanager
+    def hooks(self):
+        def took(name, mod, args, kwargs, out):
+            if self.recording:
+                out = out if isinstance(out, self.torch.Tensor) else out[0]
+                call = [name, mod, *self._moved((args, kwargs), "cpu"), out.detach().to("cpu", copy=True), None]
+                self.calls.append(call)
+                out.register_hook(lambda g: call.__setitem__(5, g.detach().to("cpu", copy=True)))
+        handles = [m.register_forward_hook(functools.partial(took, n), with_kwargs=True) for n, m in self.modules]
+        try:
+            yield self
+        finally:
+            for h in handles:
+                h.remove()
+
+    def replay(self):
+        gaps = []
+        for name, mod, args, kwargs, out, grad in self.calls:
+            args, kwargs = self._moved((args, kwargs), self.device)
+            got = mod(*args, **kwargs)
+            got = got if isinstance(got, self.torch.Tensor) else got[0]
+            gaps.append((((got.detach().cpu().double() - out.double()).norm() / out.double().norm()).item(), name))
+            got.backward(grad.to(self.device))
+        self.worst = max(gaps, key=lambda g: (g[0] != g[0], g[0]))                                        # a NaN is the worst there is
+
+
+def against_plain(A, a, model, rows, x, out, plain, gate):
+    """The timed path's own first step, whole, against e4b's plain loop on the same input and output gradient, one module with adapters at a time.
+    Every adapter that is installed counts. Returns what the receipt says of it; the gate's own record goes to ``out``."""
+    torch, first = A.torch, rows[:int(a.micro_batch) * int(a.accum)]
+    held = [(f"{i}.{n}", m) for i, layer in enumerate(model.model.layers) for n, m in (("self_attn", layer.self_attn), ("mlp.experts", layer.mlp.experts))]
+    tape = Tape(torch, held, A.T.DEV)
+    inside = {id(p) for _, m in held for p in m.parameters()}
+    require(all(id(p) in inside for _, p in gate.installed_adapters(model)), "an adapter outside the modules that are held against the plain loop")
+    batch = {f"{k}_{i}": v for i, two in enumerate(step_rows(first, 0, int(a.micro_batch), int(a.accum))) for k, v in zip(("input_ids", "mask", "labels"), collate(torch, two, x["pad_id"], "cpu"))}
+    same = {"base": {"model": f"{a.model}@{a.revision}", "quantization": "nf4"}, "batch": batch, "commits": {k: A.installed_commit(k) for k in GATED},
+            "objective": f"summed CE over the step's {trained(first)} label tokens, {a.accum} micro-batches of {a.micro_batch}"}
+    with tape.hooks():
+        new = gate.read(model, lambda: one_step(A, a, model, first, x, 0, tape.forward), arm="fused", **same)
+    require(len(tape.calls) == len(held) * int(a.accum), f"{len(tape.calls)} module calls were taken")
+    off, cut = plain(model), sorted({c[0] for c in tape.calls if c[5] is None})
+    said = {"modules": len(held), "calls": len(tape.calls), "switched_off": off}
+    if cut:                                                    # nothing to replay with, and no record: the timed path itself lost it
+        return {"verdict": "DIFFER", "why": [f"no gradient reaches the output of {len(cut)} modules, first {', '.join(cut[:3])}"], **said}
+
+    def again():                                               # the loss is not computed anew: its own gradient is in what was taken
+        tape.replay()
+        return new["loss"]
+    ref, control = (gate.read(model, again, arm="plain", **same) for _ in range(2))
+    record = gate.compare(ref, new, GATE, control=control)
+    gate.write(record, str(Path(out) / "grad_gate-e4b.json"))
+    says, why = gate.verdict(record)
+    gap, where = tape.worst
+    if not gap <= GATE["relative"]:
+        why = [*why, f"the output of {where} is {gap:.3g} away"]
+    return {"verdict": says, "why": why, **said, "worst_output": {"name": where, "relative": gap if math.isfinite(gap) else None}, "worst_gradient": record["worst"]}
+
+
+def plain_loop(model):
+    from experts4bit_qlora import disable_fast_train
+    return disable_fast_train(model)
+
+
+def gradients(A, a, model_of, rows, loop=None, out=None, plain=plain_loop):
     """The first steps of the same training, for their gradients alone. Every one is finite, every B half has some at step 1, and every A half at
     step 3. Nothing is timed or saved. ``wrong`` names what does not hold."""
     model, x, matched, start = ready(A, a, model_of, NO_CLOCK)
@@ -381,8 +477,13 @@ def gradients(A, a, model_of, rows, loop=None):
             wrong.append(f"step {i + 1}: {len(off)} of {len(step)} trained tensors, first {', '.join(off[:3])}")
     given = ran(A.torch, watch.batches[:watch.steps_done], rows, int(a.micro_batch), int(a.accum), how.get("counts"))
     wrong += given["wrong"][:3]
+    held = None
+    if a.framework == "e4b":                                                                              # last: it leaves the model on the plain loop
+        import grad_gate
+        held = against_plain(A, a, model, rows, x, out, plain, grad_gate)
+        wrong += [f"against the plain loop: {w}" for w in held["why"]] + ([] if held["switched_off"] == x["n_patched"] else [f"{held['switched_off']} of {x['n_patched']} expert modules went back to the plain loop"])
     return {"framework": a.framework, "steps": len(seen), "trained": {k: len(v) for k, v in names.items()}, "kinds": [{v: list(s.values()).count(v) for v in sorted(set(s.values()))} for s in seen],
-            "losses": losses, "lr_per_step": watch.lr, "start_sha_as_bf16": start, "wrong": wrong, "holds": not wrong,
+            "losses": losses, "lr_per_step": watch.lr, "start_sha_as_bf16": start, "wrong": wrong, "holds": not wrong, "against_plain": held,
             "unsloth_state": {"steps": watch.states, "clip_folding": watch.state.clip_folding()} if watch.state else None}
 
 
@@ -490,7 +591,7 @@ def main(argv=None):
     require(A.torch.cuda.is_available(), "no CUDA device")
     model_of = A.T.load_e4b if o.framework == "e4b" else A.T.load_unsloth
     if o.gradients:
-        got = gradients(A, a, model_of, rows[:GRADIENT_STEPS * F.ACCUM * F.MICRO])
+        got = gradients(A, a, model_of, rows[:GRADIENT_STEPS * F.ACCUM * F.MICRO], out=o.out)
         A.T.write_json(str(Path(o.out) / f"gradients-{o.framework}.json"), got)
         print(f"{o.framework}: gradients of {got['steps']} steps {'hold' if got['holds'] else 'DO NOT HOLD: ' + '; '.join(got['wrong'])}", flush=True)
         return 0 if got["holds"] else 1
