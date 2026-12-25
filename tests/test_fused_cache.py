@@ -10,6 +10,7 @@ Continuous batching (``generate_batch``) hands over a cache of its own, in anoth
 On the CPU with tiny models of the real transformers classes. The decode kernels are stand-ins that compute the same formulas."""
 from __future__ import annotations
 
+import inspect
 import sys
 import types
 import warnings
@@ -208,8 +209,10 @@ def _clear_prompt(m, n):
 def _batched(m, prompts):
     """The tokens ``generate_batch`` gives these prompts, all in flight at once."""
     from transformers.generation.configuration_utils import ContinuousBatchingConfig, GenerationConfig
+    # With `kernels` installed and a network, transformers fetches flash attention from the hub and switches to it, and that has no CPU version.
+    stay = {"auto_switch_to_flash": False} if "auto_switch_to_flash" in inspect.signature(ContinuousBatchingConfig).parameters else {}
     out = m.generate_batch(prompts, warmup=False, generation_config=GenerationConfig(max_new_tokens=8, do_sample=False, pad_token_id=0, eos_token_id=-1),
-                           continuous_batching_config=ContinuousBatchingConfig(num_blocks=32, max_batch_tokens=128))
+                           continuous_batching_config=ContinuousBatchingConfig(num_blocks=32, max_batch_tokens=128, **stay))
     assert len(out) == len(prompts) and not [r.error for r in out.values() if r.error]
     return [out[name].generated_tokens for name in sorted(out)]
 

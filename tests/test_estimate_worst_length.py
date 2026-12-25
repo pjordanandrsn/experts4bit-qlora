@@ -1,8 +1,10 @@
 """The stock loop's price is that of the most expensive micro-batch up to the given length (``estimate_qlora_footprint``, ``fixed_length``).
 
-Two size rules make a shorter micro-batch dearer than a longer one: grouped-nf4-gemm pads by buckets from 16,384 routed rows on, and
-``E4B_CHUNKED_LM_LOSS=auto`` chunks the loss from 1 GiB of logits on. The estimate asks the one length below each rule. Here every length of a
-grid is priced alone, and the default has to be the largest of them."""
+Three size rules make a shorter micro-batch dearer than a longer one: grouped-nf4-gemm pads by buckets from 16,384 routed rows on,
+``E4B_CHUNKED_LM_LOSS=auto`` chunks the training loss from 1 GiB of logits on, and a held-out evaluation chunks its own from 1 GiB on whatever the
+training switch says. The estimate asks the one length below each rule. Here every length of a grid is priced alone, under every setting of the
+switches, and the default has to be the largest of them."""
+import itertools
 import json
 import os
 
@@ -26,6 +28,14 @@ def _topo(name):
     return describe_moe(os.path.join(FIXTURES, name))
 
 
+def _text36(tmp_path, experts=256):
+    """Qwen3.6's text model, which the trainer loads: the fixture is the vision wrapper, whose loss is never chunked."""
+    config = json.load(open(os.path.join(FIXTURES, QWEN36, "config.json")))["text_config"]
+    config.update(num_experts=experts, architectures=["Qwen3_5MoeForCausalLM"])
+    (tmp_path / "config.json").write_text(json.dumps(config))
+    return describe_moe(str(tmp_path))
+
+
 def _price(topo, tokens, *, optimizer="adamw", card=None, fixed=False, **setup):
     named = {"compute_capability": card, "torch_version": "2.8.0"} if card else {}
     return estimate_qlora_footprint(topo, QLoRASetup(**setup), tokens_per_microbatch=tokens, optimizer=optimizer, fixed_length=fixed, **named)
@@ -46,6 +56,28 @@ def test_no_shorter_length_is_priced_above_the_default(model, tokens, how):
     topo = _topo(model)
     alone = {t: _price(topo, t, fixed=True, **how).device_bytes for t in _grid(topo, tokens)}
     assert _price(topo, tokens, **how).device_bytes == max(alone.values())
+
+
+@pytest.mark.parametrize("training", ["experts", "attention"])
+@pytest.mark.parametrize("lm, held_out", itertools.product(["auto", "1", "0"], ["1", "0"]))
+@pytest.mark.parametrize("model, tokens", [("qwen3-30b-a3b", 1767), ("qwen3-30b-a3b", 2048), (QWEN36, 1200), (QWEN36, 2100)])
+def test_whatever_the_loss_switches_say(monkeypatch, tmp_path, model, tokens, lm, held_out, training):
+    monkeypatch.setattr("torch.nn.init.normal_", lambda t, *a, **k: t)               # the adapters are built to be counted: their values cost time
+    monkeypatch.setenv("E4B_CHUNKED_LM_LOSS", lm)
+    monkeypatch.setenv("E4B_CHUNKED_EVAL_LOSS", held_out)
+    topo = _text36(tmp_path) if model == QWEN36 else _topo(model)
+    how = {"r": 2, "alpha": 4} | ({"train_experts": False, "train_attention": True} if training == "attention" else {})
+    assert _price(topo, tokens, **how).device_bytes == max(_price(topo, t, fixed=True, **how).device_bytes for t in _grid(topo, tokens))
+
+
+def test_a_held_out_evaluation_has_a_rule_of_its_own(monkeypatch):
+    """With the training loss forced into chunks and only attention trained, 1,766 tokens cost 1.4 GB more than 1,767."""
+    monkeypatch.setenv("E4B_CHUNKED_LM_LOSS", "1")
+    topo, how = _topo("qwen3-30b-a3b"), {"train_experts": False, "train_attention": True, "r": 2, "alpha": 4}
+    fp, alone, short = _price(topo, 1767, **how), _price(topo, 1767, fixed=True, **how), _price(topo, 1766, fixed=True, **how)
+    (line,) = [i for i in fp.items if i.name == NAME]
+    assert fp.device_bytes == short.device_bytes and line.bytes == short.device_bytes - alone.device_bytes > 1.4e9
+    assert "at 1,766" in line.detail and "a held-out evaluation leaves its loss whole" in line.detail
 
 
 @pytest.mark.parametrize("env, at, why", [("auto", 2047, "every expert is padded to the widest one"), ("1", 2047, "every expert is padded to the widest one")])
@@ -87,9 +119,6 @@ def test_two_measured_runs(monkeypatch, tmp_path, experts, receipt):
     1.55 GB short of the allocated peak. The whole model still reads 0.06 GB low, which is not explained."""
     peak = json.load(open(os.path.join(os.path.dirname(FIXTURES), "..", "..", "bench", receipt)))["peak_bytes"]
     monkeypatch.setenv("E4B_ABSMAX_DQ", "1")                                                            # as those runs had it; the tests' own default is off
-    config = json.load(open(os.path.join(FIXTURES, QWEN36, "config.json")))["text_config"]
-    config.update(num_experts=experts, architectures=["Qwen3_5MoeForCausalLM"])
-    (tmp_path / "config.json").write_text(json.dumps(config))
-    topo = describe_moe(str(tmp_path))
+    topo = _text36(tmp_path, experts)
     alone, default = (_price(topo, 2048, fixed=f, r=2, alpha=4).device_bytes for f in (True, False))
     assert 1.5e9 < peak - alone < 3e9 and -0.5e9 < peak - default < 0.1e9

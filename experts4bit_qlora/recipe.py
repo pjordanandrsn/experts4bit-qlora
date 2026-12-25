@@ -1270,6 +1270,10 @@ def _lengths_below_a_rule(topology, setup: QLoRASetup, tokens: int, vocab: int) 
         from .engines.chunked_lm_loss import chunked_lm_loss_min_bytes
 
         out.append((((chunked_lm_loss_min_bytes() or 0) - 1) // (vocab * 4), "E4B_CHUNKED_LM_LOSS=auto leaves the loss whole"))
+    if _eval_loss_bytes(topology, setup, tokens, vocab, 0)[1].startswith("the chunked loss"):    # its own gate, whatever the training switch says
+        from .engines.chunked_lm_loss import EVAL_MIN_LOGITS_BYTES
+
+        out.append(((EVAL_MIN_LOGITS_BYTES - 1) // (vocab * 4), "a held-out evaluation leaves its loss whole"))
     return [(t, how) for t, how in out if t > 0]
 
 

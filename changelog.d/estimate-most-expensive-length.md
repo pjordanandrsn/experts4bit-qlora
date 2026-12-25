@@ -1,6 +1,6 @@
 ### Memory estimates rise: they now cover shorter micro-batches too
 
-A micro-batch a little under 16,384 routed rows (2,048 tokens at 8 experts a token) needs more memory than one just above: below that size the kernel pads every expert to the widest one. `estimate_qlora_footprint` priced only the length it was given, so with a token budget it could be gigabytes too low. **It now prices the most expensive length up to the given one**, on a line of its own that names that length.
+A micro-batch a little under 16,384 routed rows (2,048 tokens at 8 experts a token) needs more memory than one just above: below that size the kernel pads every expert to the widest one. The training loss and the evaluation loss have such a limit too, from which they are computed in chunks. `estimate_qlora_footprint` priced only the length it was given, so with a token budget it could be gigabytes too low. **It now prices the most expensive length up to the given one**, on a line of its own that names that length.
 
 | Qwen3.6-35B-A3B, rank 2, up to 2,048 tokens, one H100 | measured peak | estimate, now | before |
 |---|---|---|---|
