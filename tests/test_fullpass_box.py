@@ -71,7 +71,7 @@ class Run:
                 i.size = len(PROGRAM)
                 t.addfile(i, io.BytesIO(PROGRAM.encode()))
         py = self.w / "py"                                                                      # a program on stdin is the download
-        py.write_text(f'#!/bin/bash\nif [ "$1" = - ]; then echo "$2 $3" >> {self.w}/downloaded; echo "[]" > "$4/data.json"; exit 0; fi\nexec {sys.executable} "$@"\n')
+        py.write_text(f'#!/bin/bash\nif [ "$1" = - ]; then echo "$2 $3" >> {self.w}/downloaded; echo "[]" > "$4/data.json"; exit 0; fi\nif [ "$2" = compileall ]; then echo "$* $(cat {self.w}/calls.jsonl | wc -l)" >> {self.w}/compiled; mkdir -p "$PYTHONPYCACHEPREFIX"; touch "$PYTHONPYCACHEPREFIX/a.pyc"; exit 1; fi\nexec {sys.executable} "$@"\n')
         py.chmod(0o755)
         (self.w / "summary.txt").write_text("")
 
@@ -122,6 +122,9 @@ def test_the_whole_run_goes_in_the_registered_order(run):
     assert (r.w / "fetched").read_text() == "FETCH fullpass Qwen/Qwen3-30B-A3B ad44e777bcd18fa416d9da3bd8f70d33ebb85d39 5400\n"
     assert (r.w / "downloaded").read_text() == "Team-ACE/ToolACE 6bda777c88d21e5a204703c1ee45597a8fa4f734\n"
     assert json.loads((r.w / "data/rows.json").read_text()) == [{"id": "r0"}]                    # the training gets the training rows and nothing else
+    made, = (r.w / "compiled").read_text().splitlines()                                          # all of Python's own, the libraries' and the kit's files, before any clock
+    assert made.startswith("-m compileall -q -j 4 ") and "site-packages" in made and f" {r.w}/fullpass-kit " in made and int(made.split()[-1]) == START.index("answer first")
+    assert "FULLPASS compileall rc=1, 1 compiled files" in r.summary                             # a file that cannot be compiled ends nothing
     for c in r.calls:
         if c["what"].startswith(("train", "answer", "set")):
             assert c["env"] == {"UNSLOTH_ENABLE_LOGGING": "1", "HF_HUB_OFFLINE": "1", "OMP_NUM_THREADS": "4", "PYTHONPATH": str(r.w / "fullpass-kit"),
@@ -144,6 +147,8 @@ def test_a_training_starts_with_warm_files_and_empty_kernel_caches(run, side):
 
 def test_the_answering_processes_get_the_rows_the_adapters_and_the_time_that_is_left(run):
     r = run.go(left=12000)
+    read = next(c for c in r.calls if c["what"].startswith("read "))["argv"]
+    assert read == [str(r.w), "--made", str(r.w / "data/made.json"), "--out", str(r.w / "fullpass")]
     for what in ("answer first", "answer own e4b", "answer own unsloth", "answer all"):
         c = r.call(what)
         a = dict(zip(c["argv"][(2 if " own " in what else 1)::2], c["argv"][(3 if " own " in what else 2)::2]))
@@ -223,13 +228,15 @@ def hooks():
     lines = text.splitlines()
     at = [next(i for i, x in enumerate(lines) if x.startswith(k)) for k in ("  perl -e 'alarm 120; exec @ARGV' python3 $W/card_clock_timed.py burn", 'if [ -n "${TC1_POS85_BODY:-}" ]; then', "MIN_DISK_DEFAULT=200")]
     assert at == sorted(at)                                                                      # after the card's screen, before the installs
-    assert len(re.findall(r"^\s*(?:.*then )?body_(?:floor|run|read)\b", text, re.M)) == 3
+    assert len(re.findall(r"\bbody_(?:floor|run|read)\b", text)) == 3
     hook = text[text.index('if [ -n "${TC1_POS85_BODY:-}" ]; then\n  {'):]
     hook = hook[:hook.index("\nfi\n") + 4]
-    case = re.search(r"^  qwen3pos85\) if .*?;;", text, re.M | re.S)[0]
+    swap, = re.findall(r"^\[ -z .*body_run; \}.*$", text, re.M)
+    case, = re.findall(r"^  qwen3pos85\) .*;;.*$", text, re.M)
+    assert text.rindex("\ntc1_pos85_family(){") < text.index(swap) < text.index(case)           # after the arms' own definition, or that would win
     read = re.search(r'^if \[ -n "\$\{TC1_POS85_BODY:-\}" \]; then body_read\n.*?; fi', text, re.M | re.S)[0]
     script = ('W=$1; cd $W; FAMILIES=${2}; sha256sum(){ shasum -a 256 "$@"; }; say(){ echo "$@"; }; finish(){ echo "FINISH $1"; exit $1; }\n' + "tc1_pos85_family(){ echo ARMS $1; }; PY_E4B=py; py(){ echo RULE $2 >&2; }\n" +
-              hook + 'for FAM in $FAMILIES; do case "$FAM" in\n' + case + "\nesac; done\nREDUCE_STEPS=\n" + read + "; true\n")
+              hook + swap + '\nfor FAM in $FAMILIES; do case "$FAM" in\n' + case + "\nesac; done\nREDUCE_STEPS=\n" + read + "; true\n")
 
     def go(tmp, family, body=None, content="body_floor(){ echo FLOOR; }; body_run(){ echo RUN; }; body_read(){ echo READ; }\n"):
         shutil.rmtree(tmp, ignore_errors=True)

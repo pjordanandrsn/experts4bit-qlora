@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import copy
 import json
+import logging
 import sys
 import types
 from pathlib import Path
@@ -55,6 +56,31 @@ class Data(torch.utils.data.Dataset):
         return {k: v[i] for k, v in self.d.items()}
 
 
+def trl_like(real, asked, count=True, outside=False):
+    """TRL's trainer as far as our columns go: labels are built from ``completion_mask``, and only when ``completion_only_loss`` asks for it.
+    ``outside``: the loss is divided after the forward, and Unsloth's counter logs the number, as at the pinned commits."""
+    class Trainer(real):
+        def __init__(self, train_dataset=None, **kw):
+            d = dict(train_dataset.d)
+            masks = d.pop("completion_mask", None)
+            if "labels" not in d:
+                masks = masks if masks and asked.get("completion_only_loss") else [[1] * len(ids) for ids in d["input_ids"]]
+                d["labels"] = [[t if m else M for t, m in zip(ids, mask, strict=True)] for ids, mask in zip(d["input_ids"], masks, strict=True)]
+            super().__init__(train_dataset=Data(d), **kw)
+
+        def get_batch_samples(self, *a, **k):
+            samples, n = super().get_batch_samples(*a, **k)
+            if count and outside:
+                logging.getLogger(F.Counts.LOGGER).info(f"Unsloth: num_items_in_batch = {n}")
+            return samples, n
+
+        def compute_loss(self, model, inputs, return_outputs=False, num_items_in_batch=None):
+            if not outside:
+                return super().compute_loss(model, inputs, return_outputs=return_outputs, num_items_in_batch=num_items_in_batch)
+            return model(**inputs).loss * (inputs["labels"][:, 1:] != M).sum() / num_items_in_batch
+    return Trainer
+
+
 class Ticks:
     """A clock that moves by one second each time it is read."""
     def __init__(self):
@@ -67,12 +93,13 @@ class Ticks:
 
 @pytest.fixture()
 def side(R, monkeypatch, tmp_path):  # noqa: F811
-    def go(framework, given=None, collator=end_to_end, now=None, save=None, **over):
+    def go(framework, given=None, collator=end_to_end, now=None, save=None, trainer=None, **over):
         asked = {}
         arm_tests.install_trl(monkeypatch, collator=collator)
         sys.modules["datasets"].Dataset = Data
         config = sys.modules["trl"].SFTConfig
-        monkeypatch.setattr(sys.modules["trl"], "SFTConfig", lambda **kw: asked.update(kw) or config(**{k: v for k, v in kw.items() if k != "packing"}))
+        monkeypatch.setattr(sys.modules["trl"], "SFTConfig", lambda **kw: asked.update(kw) or config(**{k: v for k, v in kw.items() if k not in F.ASKED}))
+        monkeypatch.setattr(sys.modules["trl"], "SFTTrainer", trl_like(sys.modules["trl"].SFTTrainer, asked, **(trainer or {})))
         a = arm_tests.args_for(R, tmp_path, framework, **over)
         hp1 = types.ModuleType("hp1_lib")
         hp1.export_canonical = lambda model, slots, path, meta: {"path": path, "n_slots": len(slots), "meta": meta}
@@ -110,6 +137,38 @@ def test_both_sides_train_on_the_answers_alone_and_agree(R, side, monkeypatch): 
     assert asked["packing"] is False and asked["max_steps"] == STEPS and asked["train_sampling_strategy"] == "sequential"
     assert theirs["given"]["in_one_row"] == STEPS * ACCUM and ours["given"]["in_one_row"] == 0
     assert sum(ours["given"]["positions"]) > sum(theirs["given"]["positions"]) == sum(len(r["input_ids"]) for r in rows())
+
+
+def test_a_divisor_applied_outside_the_model_is_read_from_the_trainers_own_count(R, side, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(logging.getLogger(F.Counts.LOGGER), "level", logging.INFO)
+    in_fp32(R, monkeypatch)
+    (ours, _), (theirs, _) = side("e4b"), side("unsloth", trainer={"outside": True})
+    assert theirs["given"]["wrong"] == [] and theirs["loop"]["counts"] == [F.trained(rows()[k:k + ACCUM * MICRO]) for k in range(0, STEPS * ACCUM * MICRO, ACCUM * MICRO)]
+    assert ours["losses"] == pytest.approx(theirs["losses"], abs=1e-6) and logging.getLogger(F.Counts.LOGGER).handlers == []
+    silent, _ = side("unsloth", trainer={"outside": True, "count": False})
+    assert len(silent["given"]["wrong"]) == STEPS * ACCUM and "divided by None" in silent["given"]["wrong"][0]
+
+
+def test_only_a_line_of_the_counter_is_a_count():
+    c, log = F.Counts(), logging.getLogger("a test's own")
+    for text in ("Unsloth: num_items_in_batch = 400", "Unsloth: num_items_in_batch = None", "Unsloth: something else = 3"):
+        c.emit(log.makeRecord(log.name, logging.INFO, "f", 1, text, (), None))
+    assert c.counts == [400, None]
+
+
+def test_every_argument_that_is_not_the_trainers_default_is_on_the_receipt(side):
+    """The masks go in as TRL's own column: with a ``labels`` column Unsloth pads, and without ``completion_only_loss`` it trains on every token."""
+    cell, asked = side("unsloth")
+    plain = {"output_dir", "per_device_train_batch_size", "gradient_accumulation_steps", "max_steps", "warmup_steps", "learning_rate", "weight_decay", "lr_scheduler_type",
+             "optim", "seed", "logging_steps", "report_to", "train_sampling_strategy"}
+    assert {k: v for k, v in asked.items() if k not in plain} == F.ASKED == {"packing": False, "completion_only_loss": True, "router_aux_loss_coef": 0.0}
+    assert {**cell["loop"]["asked"], "output_dir": asked["output_dir"]} == asked and cell["recipe"]["lr"] == asked["learning_rate"] and cell["given"]["forwards"] == STEPS * ACCUM
+
+
+def test_masks_that_the_trainer_ignores_are_caught(side, monkeypatch):
+    monkeypatch.setattr(F, "ASKED", {k: v for k, v in F.ASKED.items() if k != "completion_only_loss"})
+    cell, _ = side("unsloth")
+    assert len(cell["given"]["wrong"]) == STEPS * ACCUM and all("other labels than row" in w for w in cell["given"]["wrong"])
 
 
 def test_the_labels_decide_the_loss(side):
@@ -226,6 +285,11 @@ def test_filler_is_allowed_only_when_nothing_in_it_is_trained_on():
     assert F.given(torch, dict(b, **more, labels=torch.cat([b["labels"], torch.tensor([[M, M]])], 1)), two) is None
     assert F.given(torch, dict(b, **more, labels=torch.cat([b["labels"], torch.tensor([[M, 6]])], 1)), two) == "labels outside the rows"
     assert F.given(torch, dict(b, packed_seq_lengths=None), two) == "rows end to end without their lengths"
+    n, m = (len(r["input_ids"]) for r in two)                                                 # Unsloth's CPU route says it by positions alone
+    for at, right in (([*range(n), *range(m)], True), (list(range(n + m)), False), ([*range(m), *range(n)], n == m), ([*range(n), 0, *range(2, m + 1)], False), ([0] * (n + m), False)):
+        why = F.given(torch, dict(b, packed_seq_lengths=None, position_ids=torch.tensor([at])), two)
+        assert why == (None if right else "rows end to end without their lengths"), at
+    assert F.given(torch, dict(b, position_ids=torch.tensor([[0] * (n + m)])), two) is None      # said outright, the lengths are taken as said
     p = padded(two)
     p["attention_mask"][0, 0] = 0
     assert "mask" in F.given(torch, p, two)
@@ -255,6 +319,12 @@ def test_every_row_once_in_its_step_with_the_registered_divisor():
         assert any(why in w for w in F.ran(torch, bad, r, MICRO, ACCUM)["wrong"]), why
     with pytest.raises(F.Refused, match="every row once"):
         F.ran(torch, steps_of(r), rows(12), MICRO, ACCUM)
+    counts = [int(s[0]["items"]) for s in steps_of(r)]
+    unseen = [[dict(b, items=None) for b in s] for s in steps_of(r)]
+    assert F.ran(torch, unseen, r, MICRO, ACCUM, counts)["wrong"] == [] == F.ran(torch, steps_of(r), r, MICRO, ACCUM, counts)["wrong"]
+    for other in ([counts[0] + 1, *counts[1:]], counts[:1], [None, *counts[1:]]):                # another count, one too few, one unread
+        assert len(F.ran(torch, unseen, r, MICRO, ACCUM, other)["wrong"]) == ACCUM * (len(counts) - 1 if len(other) == 1 else 1)
+    assert "or" in F.ran(torch, steps_of(r), r, MICRO, ACCUM, [counts[0] + 1, *counts[1:]])["wrong"][0]      # the model was given one number and the trainer counted another
 
 
 # ---- the saved file -------------------------------------------------------------------------------------------------------

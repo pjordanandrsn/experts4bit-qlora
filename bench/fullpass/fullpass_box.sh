@@ -39,6 +39,13 @@ PY
   fp rows 900 fullpass_set.py build "$FP_DATA_DIR" $FP_SNAP --out "$FP_DATA_DIR/made.json" || return 1
   $PY_UNS -c 'import json, sys; json.dump(json.load(open(sys.argv[1]))["train"], open(sys.argv[2], "w"))' "$FP_DATA_DIR/made.json" "$FP_DATA_DIR/rows.json"; }
 
+# Every Python file of the shared libraries is compiled before either clock. e4b has loaded and answered once before its training and Unsloth has not,
+# so without this only Unsloth's clock would hold the compiling. Files that no Python 3 reads are left out, and that ends nothing.
+fp_compile(){ local where rc
+  where=$($PY_UNS -c 'import sysconfig; p = sysconfig.get_paths(); print(p["stdlib"], p["purelib"])') || return 0
+  perl -e 'alarm 900; exec @ARGV' $PY_UNS -m compileall -q -j $PHYS $where $FP_KIT > logs/fullpass_compile.log 2>&1; rc=$?
+  echo "FULLPASS compileall rc=$rc, $(find ${PYTHONPYCACHEPREFIX:-$where} -name '*.pyc' | wc -l | tr -d ' ') compiled files" | tee -a summary.txt; }
+
 fp_empty_caches(){ rm -rf "$FP_HOME/.triton" "$FP_HOME/.nv" "$FP_HOME/.cache/unsloth" "$FP_HOME/.cache/gnf4-native" "$FP_TMP"/torchinductor_*; }     # each library's own default places
 
 # fp_train SIDE LATER (the seconds that everything after it needs): import once, idle while the files are read, empty the kernel caches, check that the files are there, then start the clock
@@ -65,6 +72,7 @@ body_run(){ local side rc passes
   fetch fullpass $FP_MODEL $FP_REV $FP_FETCH_S || { FETCH_FAILED_N=$((FETCH_FAILED_N + 1)); fp_stop "the model was not staged: ${FETCH_REASON:-}"; return 1; }
   FETCH_OK_N=$((FETCH_OK_N + 1))
   fp_data || { fp_stop "the rows were not made as frozen"; return 1; }
+  fp_compile
   fp_answer first $FP_FIRST_S first --rest $(( 2 * FP_ONE_S + FP_LATER_S )); rc=$?
   [ $rc = 0 ] || { [ $rc = 3 ] && fp_stop "the rest does not fit the time left" || fp_stop "the first batch gave no speed"; return 1; }
   passes=$(fp_passes) || { fp_stop "the first batch gave no speed"; return 1; }
@@ -77,4 +85,4 @@ body_run(){ local side rc passes
   fp_answer all $(( $(fp_left) + 60 )) all || { fp_stop "not all passes ran"; return 1; }
   return 0; }
 
-body_read(){ PYTHONPATH=$FP_KIT $PY_UNS $FP_KIT/bench/fullpass/fullpass_read.py $W --out $FP > RESULTS.txt 2>&1; grep "^FULLPASS_READING " RESULTS.txt | tee -a summary.txt; }
+body_read(){ PYTHONPATH=$FP_KIT $PY_UNS $FP_KIT/bench/fullpass/fullpass_read.py $W --made "$FP_DATA_DIR/made.json" --out $FP > RESULTS.txt 2>&1; grep "^FULLPASS_READING " RESULTS.txt | tee -a summary.txt; }

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import copy
 import json
+from pathlib import Path
 
 import pytest
 
@@ -33,14 +34,16 @@ def trained(side, **parts):
     kinds = {"experts": P.BF16, "attention": P.FP32 if side == "e4b" else P.BF16}
     rec = {**{k: {t: P.ADAPTERS[k]} for k, t in kinds.items()}, "rounding": None if side == "e4b" else {"enabled": True, "in_the_update": True, "bf16_weights": 576, "bf16_weights_covered": 576, "seed": 1}}
     env = {"torch": P.TORCH, **P.PINS, **{k: P.STACK[k] for k in P.STACK_IN_RECEIPT}, "commits": {k: c for k, (_, c) in P.SOURCE.items()}, "unsloth_env": dict(P.ARM_ENV)}
-    return {"framework": side, "steps": n, "clock": seconds({**CLOCK, **parts}), "step_ms": [2700.0] * n, "losses": [0.5] * n, "losses_finite": True, "lr_per_step": [1e-4] * n,
-            "loop": {"loop": "plain" if side == "e4b" else "trainer", "callbacks": ["trl.x"], "mixed_precision": "no"}, "other_optimizer_steps": 0,
-            "given": {"wrong": [], "again": 0, "positions": [4000] * n, "in_one_row": 0 if side == "e4b" else 1500},
-            "start_sha_as_bf16": "s" * 64, "matched_start": {"n_slots_set": 9, "n_slots_expected": 9, "complete": True, "b_nonzero": []},
+    loop = {"loop": "plain", "mixed_precision": "no", "max_grad_norm": 1.0} if side == "e4b" else {
+        "loop": "trainer", "callbacks": ["trl.x"], "mixed_precision": "no", "settings": {**R.SETTINGS, "max_steps": n}, "aux_loss_enabled": False}
+    return {"framework": side, "steps": n, "clock": seconds({**CLOCK, **parts}), "step_ms": [2700.0] * n, "losses": [2.07, 1.98] + [0.5] * (n - 2), "losses_finite": True,
+            "lr_per_step": R.schedule(n), "recipe": {**R.RECIPE, "steps": n}, "loop": loop, "other_optimizer_steps": 0,
+            "given": {"wrong": [], "again": 0, "positions": [4000] * n, "forwards": 1500, "in_one_row": 0 if side == "e4b" else 1500},
+            "start_sha_as_bf16": "s" * 64, "matched_start": {"n_slots_set": R.ADAPTER_SLOTS, "n_slots_expected": R.ADAPTER_SLOTS, "complete": True, "b_nonzero": []},
             "loaded": {"n_layers": 48, "n_patched": 48, "n_attn4": 192, "moe_backend_selected": None if side == "e4b" else "grouped_mm"},
             "adapter_precision": {"before_step_1": rec, "after_the_last_step": copy.deepcopy(rec)}, "matmul_settings": {}, "peak_bytes": 20 * 10**9, "arm_hook": {"record": {"edges": []}},
-            "saved": {"file": "x", "bytes": 1, "types": [P.BF16], "differs": None}, "unsloth_state": None if side == "e4b" else {"steps": [{"graphs": "off", "foreign_step_hooks": []}] * n, "layers_kept": [[10] * 4] * n, "weight_cache": {}},
-            "common": {"sha256": f"sha-{side}", "n_slots": 9}, "base": dict(BASE), "env": env}
+            "saved": {"file": "x", "bytes": 1, "types": [P.BF16], "differs": None, "finite": True}, "unsloth_state": None if side == "e4b" else {"steps": [{"graphs": "off", "foreign_step_hooks": []}] * n, "layers_kept": [[10] * 4] * n, "weight_cache": {}},
+            "common": {"sha256": f"sha-{side}", "n_slots": R.ADAPTER_SLOTS}, "base": dict(BASE), "env": env}
 
 
 class Box:
@@ -49,7 +52,9 @@ class Box:
     def __init__(self, tmp_path, made, monkeypatch):  # noqa: F811
         self.top, self.d, self.made = tmp_path, tmp_path / R.RUNS, made
         self.d.mkdir()
-        made.doc.update(updates={"steps": 375}, train={"trained": 159760})
+        made.doc.update(updates={"steps": 375}, train={"trained": 159760}, scorer={"sha256": R.F.S.sha(R.F.D.__file__)})
+        for part in ("held", "calibration"):
+            made.doc[part]["items_sha256"] = R.F.D.digest([made.rows["items"][i] for i in made.doc[part]["ids"]])
         monkeypatch.setattr(R, "box_why", lambda d: ({"cpu": "a CPU"}, []))
         monkeypatch.setattr(R, "clock_verdict", lambda d, side, r: {"verdict": "PASS", "why": "", "sm_median": 2800})
         wrong = {"untrained": [f"i{i}" for i in range(60)], "e4b": ["i1", "i2"], "unsloth": ["i2"]}
@@ -63,7 +68,7 @@ class Box:
         self.put("untrained-held", self.one("held", "untrained", wrong["untrained"], adapter=None))
         self.put("untrained-untrained_also", self.one("untrained_also", "untrained", [f"i{i}" for i in range(50)], adapter=None))
         self.put("first", {"base": BASE, "step_s": 0.1})
-        self.put("common", {"base": BASE, "stopped": None, "sides": {s: {"adapter": {"sha256": f"sha-{s}", "types": ["torch.float32"], "n_slots": 9}, "loss": {"loss": 0.4}} for s in SIDES}})
+        self.put("common", {"base": BASE, "stopped": None, "sides": {s: {"adapter": {"sha256": f"sha-{s}", "types": ["torch.float32"], "n_slots": R.ADAPTER_SLOTS}, "loss": {"loss": 0.41}} for s in SIDES}})
 
     def one(self, part, who, wrong, first=None, adapter="", **k):
         form = "chat" if part == "untrained_also" else "raw"
@@ -83,7 +88,14 @@ class Box:
         (self.d / f"{name}.json").unlink()
 
     def read(self):
-        return R.read(str(self.top), self.made.doc)
+        return R.read(str(self.top), self.made.doc, self.made.rows["items"])
+
+    def wrong(self, name, n, inside=lambda d: d):
+        """The first n answers of a pass, changed to wrong ones and scored as such."""
+        def edit(d):
+            for r in inside(d)["rows"][:n]:
+                r.update(R.F.score_row(self.made.rows["items"][r["id"]], "[f(x=0)]"), text="[f(x=0)]")
+        self.change(name, edit)
 
 
 @pytest.fixture()
@@ -182,6 +194,26 @@ BREAKS = {
     "a cache unread": ("train-unsloth", lambda d: d["unsloth_state"].update(weight_cache=None), "unread"),
     "files on disk": ("files-unsloth", lambda d: d.update(holds=False, share=0.7), "memory"),
     "files unchecked": ("files-e4b", None, "memory"),
+    "a forward of e4b's done again": ("train-e4b", lambda d: d["given"].update(again=1), "again"),
+    "repeats unread": ("train-unsloth", lambda d: d["given"].pop("again"), "again"),
+    "rows padded for no reason": ("train-unsloth", lambda d: d["given"].update(in_one_row=0), "without padding"),
+    "some rows padded": ("train-unsloth", lambda d: (d["given"].update(in_one_row=1499), d["unsloth_state"].update(packed_rows="mixes")), "without padding"),
+    "positions unread": ("train-e4b", lambda d: d["given"].pop("positions"), "positions"),
+    "a peak unread": ("train-unsloth", lambda d: d.pop("peak_bytes"), "peak"),
+    "an adapter with a value that is no number": ("train-unsloth", lambda d: d["saved"].update(finite=False), "not finite"),
+    "a start over fewer weights": ("train-e4b", lambda d: [d["matched_start"].pop(k) for k in ("n_slots_set", "n_slots_expected")], "start"),
+    "another learning rate": ("train-e4b", lambda d: d["recipe"].update(lr=1e-4), "lr 0.0001"),
+    "another rate as it went": ("train-unsloth", lambda d: d["lr_per_step"].__setitem__(100, 2e-4), "did not go"),
+    "no rate read": ("train-e4b", lambda d: d.pop("lr_per_step"), "did not go"),
+    "another clip of e4b's": ("train-e4b", lambda d: d["loop"].update(max_grad_norm=0.0), "clipped"),
+    "another clip of Unsloth's": ("train-unsloth", lambda d: d["loop"]["settings"].update(max_grad_norm=0.0), "max_grad_norm 0.0"),
+    "another weight decay": ("train-unsloth", lambda d: d["loop"]["settings"].update(weight_decay=0.0), "weight_decay 0.0"),
+    "rows cut shorter": ("train-unsloth", lambda d: d["loop"]["settings"].update(max_length=1024), "max_length 1024"),
+    "rows packed": ("train-unsloth", lambda d: d["loop"]["settings"].update(packing=True), "packing True"),
+    "the masks not asked for": ("train-unsloth", lambda d: d["loop"]["settings"].pop("completion_only_loss"), "completion_only_loss 'unread'"),
+    "the router's loss": ("train-unsloth", lambda d: d["loop"].update(aux_loss_enabled=True), "router"),
+    "the router's loss unread": ("train-unsloth", lambda d: d["loop"].pop("aux_loss_enabled"), "router"),
+    "another loss from the start": ("train-unsloth", lambda d: d["losses"].__setitem__(0, 2.3), "same loss"),
     "an open clock": ("train-e4b", lambda d: d["clock"]["parts"].pop("save"), "clock"),
     "a clock that does not add up": ("train-e4b", lambda d: d["clock"].update(seconds=5.0), "clock"),
 }
@@ -195,6 +227,22 @@ def test_one_broken_rule_of_a_run_leaves_no_reading(box, what):
     assert got["verdict"] == "NOT_READ" and len(got["why"]) == 1 and word in got["why"][0], got["why"]
     assert got["time"] is None and got["quality"] is None and got["sentence"] is None and set(got["predictions"].values()) == {"untested"}
     assert "less time" not in got["text"] and "points" not in got["text"]
+
+
+def test_what_unsloth_does_by_itself_is_read_and_said(box):
+    """Padding that its own check asked for, and micro-batches that it did again when memory ran out."""
+    box.change("train-unsloth", lambda d: (d["given"].update(in_one_row=0, again=3), d["unsloth_state"].update(packed_rows="mixes", weight_cache={"hits": 1200, "off": 0})))
+    text = box.read()["text"]
+    assert box.read()["verdict"] == "READ" and "| rows | padded, because its own check" in text and "| forwards done again | 3 |" in text and "| its cache of decoded weights | hits 1,200 |" in text
+    assert "| layers kept from checkpointing, of 48 | 10 to 10 in a forward |" in text and "| its compiled graphs | off throughout |" in text
+
+
+def test_the_schedule_is_the_one_that_amendment_80_ran():
+    folder = Path(R.__file__).parents[1] / "h2h-2026-10-02/tc1/receipts/tc1-5090-pos80/public"
+    runs = [json.loads(p.read_text()) for p in sorted(folder.glob("qwen3pos80_*_m_f*.json"))]
+    assert len(runs) == 4 and all(max(abs(a - b) for a, b in zip(r["lr_per_step"], R.schedule(r["steps"]), strict=True)) < 1e-8 for r in runs)
+    first = [r["losses"][:2] for r in runs]                                                    # the bar on the first two losses has room, but not for another loss
+    assert all(max(col) - min(col) < R.FIRST_LOSS / 5 * max(col) for col in zip(*first))
 
 
 def test_a_box_or_a_card_that_fails_leaves_no_reading(box, monkeypatch):
@@ -217,6 +265,14 @@ QUALITY = {
     "adapters rounded in the program": ("common", lambda d: d["sides"]["e4b"]["adapter"].update(types=[P.BF16]), "adapter"),
     "a pass that never ran": ("untrained-untrained_also", None, "untrained_also"),
     "a pass short of an answer": ("e4b-held", lambda d: d["rows"].pop(), "e4b"),
+    "a held pass in other batches": ("unsloth-held", lambda d: d.update(batches_sha256="x"), "batches_sha256"),
+    "a held pass one row at a time": ("e4b-held", lambda d: d.update(batch=1), "batch 1"),
+    "a held pass cut short": ("untrained-held", lambda d: d.update(cap=5), "cap 5"),
+    "a held pass in the chat form": ("unsloth-held", lambda d: d.update(form="chat"), "form 'chat'"),
+    "a pass over another part": ("untrained-held", lambda d: d.update(part="calibration"), "calibration"),
+    "a pass for someone else": ("unsloth-held", lambda d: d.update(who="e4b"), "who"),
+    "a score that the scorer does not give": ("e4b-held", lambda d: d["rows"][5].update(ok=0), "1 scores of e4b-held"),
+    "an answer changed after its score": ("untrained-untrained_also", lambda d: d["rows"][60].update(text="no"), "1 scores of untrained-untrained_also"),
     "a pass with the other adapter": ("e4b-held", lambda d: d.update(adapter="sha-unsloth"), "e4b"),
 }
 
@@ -235,7 +291,11 @@ def test_the_times_stand_without_a_quality_reading(box, what):
     ("too slow", lambda d: d.update(seconds=601.0), "10 minutes"),
     ("no answers", lambda d: d.update({"pass": None, "error": "RuntimeError: x"}), "RuntimeError"),
     ("gone", None, "did not answer"),
-    ("other scores", lambda d: [r.update(ok=False) for r in d["pass"]["rows"][:4]], "4 scores"),
+    ("other values than its file's", lambda d: d["loaded"].update(differs="x: 3 values"), "x: 3 values"),
+    ("values that went unread", lambda d: d.update(loaded=None), "unread"),
+    ("one row at a time", lambda d: d["pass"].update(batch=1), "batch 1"),
+    ("other batches", lambda d: d["pass"].update(batches_sha256="x"), "other batches"),
+    ("a shorter answer allowed", lambda d: d["pass"].update(cap=5), "cap 5"),
 ])
 def test_a_side_that_fails_in_its_own_loader_leaves_the_quality_unresolved(box, what, edit, why):
     box.gone("own-unsloth") if edit is None else box.change("own-unsloth", edit)
@@ -245,8 +305,19 @@ def test_a_side_that_fails_in_its_own_loader_leaves_the_quality_unresolved(box, 
     assert "not_behind" not in json.dumps(got) and "Unresolved" in got["text"]
 
 
+def test_a_failed_loader_test_shows_both_sets_of_answers(box):
+    assert "both ways" not in box.read()["text"]
+    box.wrong("own-unsloth", 4, inside=lambda d: d["pass"])
+    got = box.read()
+    assert got["verdict"] == "UNRESOLVED" and "4 scores" in got["why"][0] and got["predictions"]["F4"] == "falsified"
+    first, = (line for line in got["text"].splitlines() if line.startswith("| i100 | "))
+    assert "### Unsloth's 32 rows, both ways" in got["text"] and "e4b's 32 rows" not in got["text"] and first == "| i100 | right | `'[f(x=100)]'` | wrong | `'[f(x=0)]'` |"
+    box.change("own-unsloth", lambda d: d["pass"]["rows"][0].update(R.F.score_row(box.made.rows["items"]["i100"], "a|b`c"), text="a|b`c"))
+    assert "`'a\\|b'c'`" in box.read()["text"]                                                   # a cell stays one cell
+
+
 def test_a_common_program_that_disagrees_with_itself_resolves_nothing(box):
-    box.change("e4b-calibration-8", lambda d: [r.update(ok=False) for r in d["rows"][:4]])
+    box.wrong("e4b-calibration-8", 4)
     got = box.read()
     assert got["verdict"] == "UNRESOLVED" and "its own scores" in got["why"][0]
 
@@ -257,6 +328,31 @@ def test_a_loader_is_not_judged_by_other_answers_than_its_own_adapters(box, name
     box.change(name, edit)
     got = box.read()
     assert got["verdict"] == "UNRESOLVED" and "another adapter or in other batches" in got["why"][0] and got["predictions"]["F4"] == "untested"
+
+
+def test_the_page_says_the_figures_that_decide_nothing(box):
+    text = box.read()["text"]
+    assert "asking it in the chat form alone gives" in text.split("## Time")[0] and "| loss on the 64 calibration rows, own loader | 0.4000 | 0.4000 |" in text
+    assert "| the same in the common program | 0.4100 | 0.4100 |" in text and "| rows in both lists | none | none |" in text and "615 of the 821" in text and "load_for_inference" in text
+    assert "router's load-balancing loss" in text and "| seconds to its 32 answers, loading included | 200 | 200 |" in text
+    box.change("own-e4b", lambda d: d.update(loss={"loss": None, "error": "out of memory"}))
+    got = box.read()
+    assert got["verdict"] == "READ" and "own loader | unread | 0.4000 |" in got["text"] and got["loaders"]["e4b"]["common_loss"] == 0.41
+
+
+@pytest.mark.parametrize("change,why", [(lambda doc: doc["scorer"].update(sha256="x"), "frozen scorer"), (lambda doc: doc["held"].update(items_sha256="x"), "items are not the frozen")])
+def test_another_scorer_or_other_items_read_no_scores(box, change, why):
+    change(box.made.doc)
+    got = box.read()
+    assert got["verdict"] == "TIME_ONLY" and any(why in w for w in got["why"]) and got["quality"] is None
+
+
+def test_one_refusal_does_not_hide_another(box):
+    box.change("common", lambda d: d["base"].update(digest="c" * 64))
+    box.gone("untrained-untrained_also")
+    assert len(box.read()["why"]) == 2
+    box.change("train-unsloth", lambda d: d.update(start_sha_as_bf16="t" * 64, steps=374))
+    assert len(box.read()["why"]) == 2 and any("start" in w for w in box.read()["why"])
 
 
 def test_the_first_prediction_needs_the_gain_on_both_sides(box):

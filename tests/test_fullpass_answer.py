@@ -329,6 +329,8 @@ def test_the_first_batch_is_timed_and_its_answers_are_thrown_away(monkeypatch, m
     b.go("first")
     got = b.read("first")
     assert b.log == ["clear", "untrained held 32"] and got["steps"] > 0 and got["step_s"] > 0 and got["base"] == {"digest": "base"}
+    frozen = F.batches(made.rows["held"])[0]                                                  # the longest prompts, and not the first 32 items
+    assert got["batch"] == frozen != [f"i{i}" for i in range(32)] and b.model.seen == [[F.prompt("raw", made.rows["items"][i]) for i in frozen]]
     assert "rows" not in got and "text" not in json.dumps(got) and "right" not in got
 
 
@@ -375,6 +377,45 @@ def test_a_library_answers_the_32_rows_with_its_own_loader(monkeypatch, made, tm
     got = b.read(f"own-{library}")
     assert b.log == [f"{library} calibration 32", "loss 64"] and [r["id"] for r in got["pass"]["rows"]] == [f"i{i}" for i in range(100, 132)]
     assert got["loaded"] == {"differs": None} and got["error"] is None and got["seconds"] >= got["pass"]["wall_s"]
+
+
+class Alarm(BaseException):
+    """The box's alarm ends a process where it stands."""
+
+
+def test_the_answers_are_on_disk_before_a_loss_that_decides_nothing(monkeypatch, made, tmp_path):
+    b = Bench(monkeypatch, made, tmp_path)
+
+    def fails(torch, model, rows, device):
+        raise RuntimeError("out of memory")
+
+    def alarm(torch, model, rows, device):
+        raise Alarm
+    monkeypatch.setattr(W, "losses", fails)
+    b.go("own", "unsloth")
+    got = b.read("own-unsloth")
+    assert len(got["pass"]["rows"]) == 32 and got["error"] is None and got["loss"] == {"loss": None, "error": "RuntimeError: out of memory"}
+    b.go("first")
+    b.go("all")
+    assert b.read("common")["stopped"] is None and "untrained-untrained_also" in b.files() and "out of memory" in b.read("common")["sides"]["e4b"]["loss"]["error"]
+    monkeypatch.setattr(W, "losses", alarm)
+    for f in b.out.glob("*.json"):
+        if f.stem != "first":
+            f.unlink()
+    for what in (("own", "unsloth"), ("all",)):
+        with pytest.raises(Alarm):
+            b.go(*what)
+    assert len(b.read("own-unsloth")["pass"]["rows"]) == 32 and b.read("own-unsloth")["loss"] is None and b.read("own-unsloth")["seconds"] > 0
+    assert b.read("common")["stopped"] == "e4b calibration" and b.read("common")["sides"]["e4b"]["adapter"]["sha256"] == "sha-e4b" and not list(b.out.glob("*.new"))
+
+
+def test_the_loaders_clock_stops_at_its_answers(monkeypatch, made, tmp_path):
+    b, now = Bench(monkeypatch, made, tmp_path), [0.0]
+    monkeypatch.setattr(W.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(W, "losses", lambda *a: now.__setitem__(0, now[0] + 1000) or {"loss": 1.0})
+    monkeypatch.setattr(W, "load_own", lambda *a: now.__setitem__(0, now[0] + 7) or b.own(*a))
+    W.run(torch, None, Tok(), made.rows, [], made.doc, "own", "e4b", adapters=tmp_path, out=b.out.mkdir() or b.out, deadline=1e9)
+    assert b.read("own-e4b")["seconds"] == 7.0 and b.read("own-e4b")["loss"] == {"loss": 1.0}
 
 
 def test_a_library_that_does_not_load_leaves_a_receipt(monkeypatch, made, tmp_path):

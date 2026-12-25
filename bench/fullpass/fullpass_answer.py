@@ -13,6 +13,7 @@ given, not from the files that the prompts came from.
 import argparse
 import hashlib
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -55,10 +56,14 @@ class Given:
         return out
 
 
-def one_pass(torch, model, tok, made, doc, part, who, *, device, first=None, batch=F.BATCH, adapter=None):
-    """Greedy answers to one part of the set, scored. ``first`` takes only its first rows. Prompts or batches other than the frozen ones refuse."""
+def one_pass(torch, model, tok, made, doc, part, who, *, device, first=None, batches=None, batch=F.BATCH, adapter=None):
+    """Greedy answers to one part of the set, scored. ``first`` takes only its first rows, and ``batches`` only the first of its frozen batches.
+    Prompts or batches other than the frozen ones refuse."""
     from bench.sapi import sapi_run as S
-    prompts, form = made[part][:first], doc["untrained_also"]["form"] if part == "untrained_also" else doc["template"]["form"]
+    prompts, form, whole = made[part][:first], doc["untrained_also"]["form"] if part == "untrained_also" else doc["template"]["form"], first is batches is None
+    if batches is not None:
+        keep = {i for b in F.batches(prompts)[:batches] for i in b}
+        prompts = [p for p in prompts if p["id"] in keep]
     items, order = [made["items"][p["id"]] for p in prompts], [i for b in F.batches(prompts) for i in b]
     given = Given(torch, model)
     t = time.monotonic()
@@ -66,9 +71,9 @@ def one_pass(torch, model, tok, made, doc, part, who, *, device, first=None, bat
     wall = time.monotonic() - t
     seen = dict(zip(order, (ids for b in given.batches for ids in b), strict=True))
     want, digest = {p["id"]: p["input_ids"] for p in prompts}, F.digest([seen[p["id"]] for p in prompts])
-    require(seen == want and (first is not None or digest == doc[part]["prompts_sha256"]), f"{who} {part}: the model was given other prompts than the frozen ones")
+    require(seen == want and (not whole or digest == doc[part]["prompts_sha256"]), f"{who} {part}: the model was given other prompts than the frozen ones")
     ids = [order[k:k + batch] for k in range(0, len(order), batch)]
-    require([len(b) for b in given.batches] == [len(b) for b in ids] and (first is not None or batch != F.BATCH or F.digest(ids) == doc[part]["batches_sha256"]),
+    require([len(b) for b in given.batches] == [len(b) for b in ids] and (not whole or batch != F.BATCH or F.digest(ids) == doc[part]["batches_sha256"]),
             f"{who} {part}: other batches than the frozen ones")
     rows = [{**F.score_row(it, m["text"]), "tokens": m["tokens"], "text": m["text"]} for it, m in zip(items, texts, strict=True)]
     return {"who": who, "part": part, "form": form, "batch": batch, "cap": F.CAP, "adapter": adapter, "prompts_sha256": digest, "batches_sha256": F.digest(ids),
@@ -87,6 +92,14 @@ def losses(torch, model, rows, device):
             counts.append(int((labels != -100).sum()))
     model.train(was)
     return {"loss": sum(sums) / sum(counts), "per_row": [s / n for s, n in zip(sums, counts, strict=True)], "trained": counts}
+
+
+def loss_or_why(*a):
+    """``losses``, or why there is none. It decides nothing, so nothing may be lost over it."""
+    try:
+        return losses(*a)
+    except Exception as e:
+        return {"loss": None, "error": f"{type(e).__name__}: {e}"[:2000]}
 
 
 # ---- the time left ---------------------------------------------------------------------------------------------------------
@@ -225,26 +238,30 @@ def run(torch, A, tok, made, rows, doc, what, library, *, adapters, out, deadlin
     """One process. Each pass is written as soon as it is done, so a box that ends early leaves what it has. ``first`` says whether all passes
     and ``rest``, the seconds that everything else on the box may take, still fit."""
     def write(name, d):
-        (Path(out) / f"{name}.json").write_text(json.dumps(d))
+        new = Path(out) / f"{name}.json.new"
+        new.write_text(json.dumps(d))
+        os.replace(new, Path(out) / f"{name}.json")        # a process that is stopped here leaves the file before this one, whole
     t0 = time.monotonic()
     if what == "own":
         got = {"library": library, "pass": None, "loss": None, "loaded": None, "error": None}
         try:
             model, T, got["loaded"] = load_own(A, doc, out, library, adapters)
             got["pass"] = one_pass(torch, model, tok, made, doc, "calibration", library, device=T.DEV, first=LOADER_ROWS)
-            got["loss"] = losses(torch, model, rows, T.DEV)
         except Exception as e:                             # whatever a library raises here is the test's answer
             got["error"] = f"{type(e).__name__}: {e}"[:2000]
-        write(f"own-{library}", {**got, "seconds": time.monotonic() - t0})
+        got["seconds"] = time.monotonic() - t0             # the test's own time ends with the answers
+        write(f"own-{library}", got)
+        if got["pass"]:
+            write(f"own-{library}", {**got, "loss": loss_or_why(torch, model, rows, T.DEV)})
         return True
     model, T, base = load_common(A, doc, out)
     if what == "first":
         clear(T, model)
-        p = one_pass(torch, model, tok, made, doc, "held", "untrained", device=T.DEV, first=F.BATCH)
+        p = one_pass(torch, model, tok, made, doc, "held", "untrained", device=T.DEV, batches=1)
         step_s, left = seconds_per_step([p]), deadline - time.monotonic()
         need = {"passes": everything(made, step_s), "rest": rest}
         ok = sum(need.values()) <= left
-        write("first", {"base": base, "load_s": time.monotonic() - t0 - p["wall_s"], "steps": p["steps"], "batch_s": p["batch_s"], "steps_per_batch": p["steps_per_batch"],
+        write("first", {"base": base, "batch": F.batches(made["held"])[0], "load_s": time.monotonic() - t0 - p["wall_s"], "steps": p["steps"], "batch_s": p["batch_s"], "steps_per_batch": p["steps_per_batch"],
                         "step_s": step_s, "need_s": need, "left_s": left, "fits": ok})
         print(f"a step of {F.BATCH} takes {step_s:.3f} s: {need['passes']:.0f} s for all passes at the cap and {rest:.0f} s for the rest, {left:.0f} s left", flush=True)
         return ok
@@ -263,10 +280,11 @@ def run(torch, A, tok, made, rows, doc, what, library, *, adapters, out, deadlin
     for who in ("e4b", "unsloth"):
         if common["stopped"] is None:
             side = common["sides"][who] = {"adapter": put(T, model, Path(adapters) / who / "common.safetensors")}
+            write("common", {**common, "stopped": f"{who} calibration"})                         # what stands if this process is stopped
             sha = side["adapter"]["sha256"]
             go("calibration", who, sha, f"{who}-calibration-{F.BATCH}", first=LOADER_ROWS)
             go("calibration", who, sha, f"{who}-calibration-{SMALL}", first=LOADER_ROWS, batch=SMALL)
-            side["loss"] = losses(torch, model, rows, T.DEV)
+            side["loss"] = loss_or_why(torch, model, rows, T.DEV)
             go("held", who, sha, f"{who}-held")
     if common["stopped"] is None:
         clear(T, model)

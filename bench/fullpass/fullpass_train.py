@@ -17,6 +17,7 @@ import argparse
 import hashlib
 import importlib
 import json
+import logging
 import math
 import os
 import sys
@@ -35,6 +36,11 @@ MASKED = -100
 #: one's first forward begins
 PARTS = ("start", "load", "matched_start", "first_step", "other_steps", "save")
 OURS = ("matched_start",)
+#: every argument of Unsloth's trainer that is not its default, apart from the recipe and the row order (FULLPASS-PREREG.md, *The two sides*)
+ASKED = {"packing": False,                                 # its default packs rows when a run has whole epochs, and drops tokens at the end
+         "completion_only_loss": True,                     # train on the answer alone, which the rows' completion_mask names
+         "router_aux_loss_coef": 0.0}                      # TRL adds the router's load-balancing loss to a mixture of experts by default; e4b's loop has none
+RECIPE = ("lr", "weight_decay", "optim", "lr_schedule", "warmup_steps", "steps", "micro_batch", "accum", "seq", "r", "alpha", "seed", "lora_init", "adapter_dtype", "autocast")
 
 
 class Refused(RuntimeError):
@@ -120,18 +126,45 @@ def train_e4b(A, a, model, rows, x, watch):
     return [float(v) for v in losses], {"loop": "plain", "mixed_precision": "no", "max_grad_norm": A.MAX_GRAD_NORM}
 
 
+class Counts(logging.Handler):
+    """The tokens each step's loss is divided by, as Unsloth's own counter logs them (``unsloth_zoo/loss_utils.py:759``). TRL's trainer
+    divides after the model's forward, so the model never sees the number."""
+    LOGGER, LINE = "unsloth_zoo.log", "Unsloth: num_items_in_batch = "
+
+    def __init__(self):
+        super().__init__()
+        self.counts = []
+
+    def emit(self, record):
+        text = record.getMessage()
+        if text.startswith(self.LINE):
+            tail = text[len(self.LINE):].strip()
+            self.counts.append(int(tail) if tail.isdigit() else None)
+
+    def __enter__(self):
+        logging.getLogger(self.LOGGER).addHandler(self)
+        return self
+
+    def __exit__(self, *exc):
+        logging.getLogger(self.LOGGER).removeHandler(self)
+
+
 def train_unsloth(A, a, model, rows, x, watch):
-    """Unsloth's own trainer at its defaults. We name the recipe, the row order and ``packing=False``."""
+    """Unsloth's own trainer. We name the recipe, the row order and ``ASKED``. The masks go in as TRL's ``completion_mask``: Unsloth takes a
+    ``labels`` column for a forgotten collator and pads every micro-batch (``unsloth_zoo/dataset_utils.py:4425-4431``), which its users' rows don't get."""
     from datasets import Dataset
     from trl import SFTConfig, SFTTrainer                  # after the load, so these are the classes Unsloth put there
-    data = Dataset.from_dict({k: [r[k] for r in rows] for k in ("input_ids", "labels")})
-    asked = {**A.trainer_settings(a, os.path.join(a.out, "trainer")), "packing": False}
+    data = Dataset.from_dict({"input_ids": [r["input_ids"] for r in rows], "completion_mask": [[int(t != MASKED) for t in r["labels"]] for r in rows]})
+    asked = {**A.trainer_settings(a, os.path.join(a.out, "trainer")), **ASKED}
     trainer = SFTTrainer(model=model, processing_class=x.get("tokenizer_obj"), train_dataset=data, args=SFTConfig(**asked))
     watch.state = A.UnslothState(trainer.model, x.get("n_layers"), trainer)
-    trainer.train()
+    with Counts() as seen:
+        trainer.train()
     losses = [float(e["loss"]) for e in trainer.state.log_history if "loss" in e]
-    return losses, {"loop": "trainer", "asked": {k: v for k, v in asked.items() if k != "output_dir"},
-                    "settings": {k: A._plain(getattr(trainer.args, k)) for k in A.SETTINGS_KEPT if hasattr(trainer.args, k)},
+    return losses, {"loop": "trainer", "asked": {k: v for k, v in asked.items() if k != "output_dir"}, "counts": seen.counts,
+                    "settings": {k: A._plain(getattr(trainer.args, k)) for k in (*A.SETTINGS_KEPT, *ASKED) if hasattr(trainer.args, k)},
+                    "aux_loss_enabled": A._plain(getattr(trainer, "aux_loss_enabled", None)),
+                    "collator": f"{type(trainer.data_collator).__module__}.{type(trainer.data_collator).__name__}",
                     "mixed_precision": A._plain(getattr(getattr(trainer, "accelerator", None), "mixed_precision", None)),
                     "callbacks": sorted(f"{type(c).__module__}.{type(c).__name__}" for c in trainer.callback_handler.callbacks)}
 
@@ -153,7 +186,7 @@ def watch_class(A):
             seen = sum(map(len, self.batches))
             super()._forward(module, args, kwargs)
             if sum(map(len, self.batches)) > seen:
-                self.batches[-1][-1]["items"] = kwargs.get("num_items_in_batch")
+                self.batches[-1][-1].update(items=kwargs.get("num_items_in_batch"), position_ids=kwargs.get("position_ids"))
 
         def _edge(self, last=False):
             done = self.steps_done
@@ -174,6 +207,17 @@ def watch_class(A):
 
 
 # ---- what the model was given --------------------------------------------------------------------------------------------
+def lengths_in_line(batch):
+    """The length of every row in a line of rows: as the batch says it, else from positions that start at zero again with each row, or None."""
+    said, at = batch["packed_seq_lengths"], batch.get("position_ids")
+    if said is not None or at is None:
+        return None if said is None else said.flatten().tolist()
+    at = at.flatten().tolist()
+    starts = [i for i, p in enumerate(at) if p == 0]
+    out = [b - a for a, b in zip(starts, [*starts[1:], len(at)], strict=True)]
+    return out if at == [p for n in out for p in range(n)] else None
+
+
 def given(torch, batch, rows):
     """None when one forward held exactly these rows with exactly their labels, padded on the right or end to end in one row. Otherwise
     the reason. Filler behind the rows is allowed when nothing in it is trained on."""
@@ -187,8 +231,7 @@ def given(torch, batch, rows):
         for r in rows:
             ends.append(ends[-1] + len(r["input_ids"]))
         spans, mask = [(0, at) for at in ends[:-1]], None
-        lengths = batch["packed_seq_lengths"]
-        if lengths is None or lengths.flatten().tolist()[:len(rows)] != [len(r["input_ids"]) for r in rows]:
+        if (lengths_in_line(batch) or [])[:len(rows)] != [len(r["input_ids"]) for r in rows]:
             return "rows end to end without their lengths"
     else:
         return f"{ids.shape[0]} rows instead of {len(rows)}"
@@ -207,9 +250,10 @@ def given(torch, batch, rows):
     return None
 
 
-def ran(torch, steps, rows, micro, accum):
-    """Every forward against the registered rows: which were wrong, how many were done again, and the positions each step ran."""
-    out = {"wrong": [], "again": 0, "positions": [], "in_one_row": 0}
+def ran(torch, steps, rows, micro, accum, counts=None):
+    """Every forward against the registered rows: which were wrong, how many were done again, and the positions each step ran. ``counts``
+    are the divisors a trainer used outside the model, one a step."""
+    out = {"wrong": [], "again": 0, "positions": [], "forwards": sum(map(len, steps)), "in_one_row": 0}
     require(len(rows) == len(steps) * micro * accum, "the steps don't use every row once")
     for i, step in enumerate(steps):
         want, j = step_rows(rows, i, micro, accum), 0
@@ -221,11 +265,12 @@ def ran(torch, steps, rows, micro, accum):
                 why = None
             else:
                 j += 1                                     # a wrong forward uses up its place, so the next one is held against its own rows
-            if why is None and (b.get("items") is None or int(b["items"]) != items):
-                why = f"the loss was divided by {b.get('items')} and not by {items}"
+            by = [int(v) for v in (b.get("items"), counts[i] if i < len(counts or []) else None) if v is not None]
+            if why is None and (not by or set(by) != {items}):
+                why = f"the loss was divided by {' or '.join(map(str, by)) or None} and not by {items}"
             if why:
                 out["wrong"].append(f"step {i + 1}, forward {f + 1}: {why}")
-            out["in_one_row"] += int(b["packed_seq_lengths"] is not None)
+            out["in_one_row"] += int(b["input_ids"] is not None and b["input_ids"].shape[0] < micro)
         if j != accum:
             out["wrong"].append(f"step {i + 1}: {j} micro-batches instead of {accum}")
         out["positions"].append(sum(int(b["input_ids"].numel()) for b in step if b["input_ids"] is not None))
@@ -297,15 +342,16 @@ def run(A, a, model_of, rows, clock, save_fn=save, loop=None):
     times = clock.report()                                 # from here on nothing is timed
 
     steps = watch.batches[:watch.steps_done]
-    seen = ran(torch, steps, rows, int(a.micro_batch), int(a.accum))
+    seen = ran(torch, steps, rows, int(a.micro_batch), int(a.accum), how.get("counts"))
     saved = saved_tensors(torch, path)
     why = same_values(torch, saved, live_tensors(a.framework, model))
-    doc = {"framework": a.framework, "model": a.model, "revision": a.revision, "steps": watch.steps_done, "clock": times, "step_ms": watch.step_ms,
+    doc = {"framework": a.framework, "model": a.model, "revision": a.revision, "recipe": {k: getattr(a, k) for k in RECIPE}, "steps": watch.steps_done, "clock": times, "step_ms": watch.step_ms,
            "watch_own_s": watch.own_s, "losses": losses, "losses_finite": bool(losses) and all(map(math.isfinite, losses)), "lr_per_step": watch.lr, "loop": how, "given": seen,
            "other_optimizer_steps": watch.other_optimizer_steps, "start_sha_as_bf16": start, "arm_hook": {"record": {"edges": watch.edges}},
            "loaded": {k: x.get(k) for k in ("n_layers", "n_patched", "n_attn4", "moe_backend_selected", "unsloth_load_in_4bit", "unsloth_targets")}, "matched_start": {k: matched[k] for k in ("n_slots_set", "n_slots_expected", "complete", "b_nonzero")},
            "adapter_precision": watch.precision, "matmul_settings": watch.matmul, "peak_bytes": int(torch.cuda.max_memory_allocated()) if T.DEV == "cuda" else 0,
-           "saved": {"file": path.name, "bytes": path.stat().st_size, "types": sorted({str(v.dtype) for v in saved.values()}), "differs": why},
+           "saved": {"file": path.name, "bytes": path.stat().st_size, "types": sorted({str(v.dtype) for v in saved.values()}), "differs": why,
+                     "finite": bool(saved) and all(bool(torch.isfinite(v).all()) for v in saved.values())},
            "unsloth_state": {"steps": watch.states, "layers_kept": [[b.get("layers_kept") for b in s] for s in steps],
                              **{k: getattr(watch.state, k)() for k in ("retries", "weight_cache", "block_graphs", "clip_folding", "packed_rows")}} if watch.state else None}
     del saved
