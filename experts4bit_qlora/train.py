@@ -713,8 +713,8 @@ def main():
 
     room = leave_room_for_the_driver(DEVICE)
     if room:
-        log(f"card memory: PyTorch may hold {room['cap'] / 1e9:.2f} of {room['total'] / 1e9:.2f} GB; {room['outside'] / 1e9:.2f} are in use outside "
-            f"it and {room['margin'] >> 20} MiB stay free for the driver ({MARGIN_ENV}=0 turns this off)")
+        log(f"card memory: PyTorch may hold {room['cap'] / 1e9:.2f} of {room['total'] / 1e9:.2f} GB, to leave {room['margin'] >> 20} MiB for the driver "
+            f"beside the {room['outside'] / 1e9:.2f} GB in use outside it; {room['free'] >> 20} MiB are free now ({MARGIN_ENV}=0 turns this off)")
     reset_offload_stats()  # measure the training loop only (drop load/BEFORE-eval transfers)
     while step < STEPS:
         if _clock:

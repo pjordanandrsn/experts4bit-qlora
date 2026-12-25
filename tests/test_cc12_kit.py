@@ -790,7 +790,7 @@ def free_memory(rule):
 
     def look(t, free, reserved):
         return {"t": t, "free": free * MIB, "total": CARD_M, "reserved": reserved * MIB}
-    kept = {"total": CARD_M, "outside": 200 * MIB, "margin": 256 * MIB, "cap": CARD_M - 456 * MIB}
+    kept = {"total": CARD_M, "outside": 200 * MIB, "margin": 256 * MIB, "cap": CARD_M - 456 * MIB, "free": 5000 * MIB}
     rows = [{"kind": "stream", "before": look(80.0, 9000, 2000), "after": look(80.01, 8990, 2000)},
             {"kind": "margin", "before": look(119.9, 5000, 6613), "after": look(119.95, 5000, 6613)}, {"kind": "kept", "t": 119.96, "kept": kept},
             {"kind": "backward", "before": look(150.0, 900, 10713), "after": look(170.0, 300, 11283)}]
@@ -866,13 +866,19 @@ def _with(kind, **fields):
     return change
 
 
+def _failed(a, b):
+    """The samples between ``a`` and ``b`` seconds could not be taken."""
+    return lambda rows: [{"kind": "unread", "t": r["t"], "why": "x"} if "kind" not in r and a < r["t"] < b else r for r in rows]
+
+
 @pytest.mark.parametrize("change,why", [
+    (_failed(300, 304.55), "45 of "), (_failed(300, 300.15), "1 of "), (lambda rows: [*rows[:-1], {"kind": "unread", "t": rows[-1]["t"], "why": "x"}], "1 of "), (_with("stream", before=None), "1 of "),
     (_cut(300, 306), "without a sample"), (_cut(119.9, 126), "without a sample"), (_cut(-1, 10**6), "without a sample"),
     (_every_nth(40), "samples a second"), (_every_nth(3), "only 3.33 samples a second"), (_less("stream"), "not one of each"), (_less("kept"), "not one of each"), (_less("backward"), "not one of each"),
     (lambda rows: [*rows, next(r for r in rows if r.get("kind") == "margin")], "not one of each"),
     (_with("kept", kept=None), "the package kept None"), (_with("kept", kept={"margin": 128 * MIB}), "the package kept"),
     (_with("kept", kept={"cap": CARD_M}), "the package kept"), (_with("kept", t=121.0), "not in this order"),
-    (_with("backward", before={"t": 119.0}), "not in this order"), (_with("backward", after=None), "unreadable"), (_with("backward", after={"t": 300.0}), "not in this order"),
+    (_with("backward", before={"t": 119.0}), "not in this order"), (_with("backward", after=None), "1 of "), (_with("backward", after={"t": 300.0}), "not in this order"),
     (_with("stream", after={"t": 200.0}), "not in this order"), (_with("stream", after={"t": 79.0}), "ended before it began"),
     (_with("stream", before={"total": 24 * 10**9}), "cannot be"), (_with("margin", before={"reserved": 9000 * MIB}), "cannot be"),
     (_sample(400.0, -1), "out of order"), (_sample(400.0, 13000), "out of order"), (_sample(400.0, float("nan")), "out of order"),
@@ -932,19 +938,22 @@ def test_dying_of_cudas_own_error_is_running_out(with_room):
 
 
 @pytest.mark.parametrize("before_it,reading,least", [(0.5, "NOT_KEPT", 9), (-0.5, "KEPT", 230)])
-def test_the_last_moments_of_a_run_that_died_are_under_the_bar(with_room, rule, before_it, reading, least):
-    """The step it died in never ended, and that is where the card was fullest."""
-    done = steps_of(evidence(rule, "long_set", update=UPDATE)[0])[3]["t"]
-    dead = done + 5
+@pytest.mark.parametrize("i,of", [(0, 0), (1, 1), (4, 91)])
+def test_the_last_moments_of_a_run_that_died_are_under_the_bar(with_room, rule, i, of, before_it, reading, least):
+    """The step it died in never ended, and that is where the card was fullest. It may have been the first, with no whole step to look back to."""
+    whole = steps_of(evidence(rule, "long_set", update=UPDATE)[0])
+    dead = whole[i - 1]["t"] + 5 if i else whole[0]["t"] - 5
 
     def change(ev, proc):
         s = steps_of(ev)
-        event = {"kind": "died", "t": dead, "type": "AcceleratorError", "out_of_memory": True, "message": ERRORS["CUDA"]["message"], "step": 4, "of": 91,
-                 "micro_batches": s[4]["micro_batches"], "all_in_chunks": None, "allocated": 10**10, "reserved": 11 * 10**9, "requested": 1, "error": ERRORS["CUDA"]}
-        ev[ev.index(s[3]) + 1:] = [event]
+        event = {"kind": "died", "t": dead, "type": "AcceleratorError", "out_of_memory": True, "message": ERRORS["CUDA"]["message"], "step": i, "of": of,
+                 "micro_batches": s[i]["micro_batches"], "all_in_chunks": None, "allocated": 10**10, "reserved": 11 * 10**9, "requested": 1, "error": ERRORS["CUDA"]}
+        ev[ev.index(s[i]):] = [event]
         proc.update(rc=1, seconds=dead + 5)
-    r = with_room(_sample(round(dead - before_it, 1), 9), change)["arms"]["long_set"]["room"]
-    assert (r["reading"], r["least_free"], r["in_step"]) == (reading, least * MIB, None if reading == "NOT_KEPT" else r["in_step"]), r
+    a = with_room(_sample(round(dead - before_it, 1), 9), change)["arms"]["long_set"]
+    r = a["room"]
+    assert (a["verdict"], a["ran_out"]["of"], a["ran_out"]["whose_error"]) == ("DOES_NOT_FIT", of, "CUDA"), a
+    assert (r["reading"], r["least_free"]) == (reading, least * MIB) and (reading == "KEPT" or r["in_step"] is None), r
 
 
 def test_a_first_step_that_was_tried_again_does_not_blind_the_watch(with_room):

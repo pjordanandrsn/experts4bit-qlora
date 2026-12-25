@@ -178,6 +178,7 @@ def _run_once(monkeypatch, tmp_path, data, fail_at=(), layer_major=False, router
     torch.manual_seed(0)
     model, lines, steps = _Model(), [], []
     model.fail_at, model.backward_fails, alive, sizes = set(fail_at), backward, [], []
+    model.emptied = alive                                            # one entry for each time the cache was emptied
     for k, v in dict(DEVICE="cpu", STEPS=STEPS, GRAD_ACCUM=ACCUM, EVAL_EVERY=5, TOKEN_BUDGET=budget, DO_GEN=False,
                      TRAIN_EXPERTS=False, TRAIN_ATTENTION=True, TRAIN_ATTN_4BIT=False, TRAIN_ROUTER=router, FAST_TRAIN=False,
                      _FAST_TRAIN_ENV="0", LAYER_MAJOR=layer_major, OFFLOAD_EXPERTS=layer_major, ABSMAX_DQ=False,
@@ -261,7 +262,8 @@ def test_out_of_memory_at_the_smallest_budget_is_still_an_error(monkeypatch, tmp
 def test_cudas_own_out_of_memory_error_is_retried_like_pytorchs(monkeypatch, tmp_path, backward):
     from experts4bit_qlora.engines import offload
     data, released = _rows(90), []
-    monkeypatch.setattr(offload, "release_staged_experts", lambda model: released.append(model))
+    monkeypatch.setattr(offload, "release_staged_experts", lambda model: released.append(
+        (model, len(model.emptied), sum(p.grad is not None for p in model.parameters()))))
     want = _run(monkeypatch, tmp_path / "1", data, (15,), True, backward=backward)
     monkeypatch.setattr(_Model, "error", staticmethod(lambda: _ACCELERATOR(CUDAS_OWN)))
     got = _run(monkeypatch, tmp_path / "2", data, (15,), True, backward=backward)
@@ -269,7 +271,7 @@ def test_cudas_own_out_of_memory_error_is_retried_like_pytorchs(monkeypatch, tmp
     assert got.lines[:-1] == want.lines[:-1]                         # the last one names the folder
     assert got.alive == want.alive == [0]
     assert sum("[oom]" in x for x in got.lines) == 1
-    assert released == [want.model, got.model]                       # once a failure
+    assert released == [(want.model, 0, 0), (got.model, 0, 0)]       # once a failure, after the gradients went and before the cache is emptied
 
 
 @pytest.mark.parametrize("kind, text", [(RuntimeError, CUDAS_OWN), (RuntimeError, "shape mismatch"), *(() if _ACCELERATOR is None else (
@@ -286,11 +288,11 @@ def test_the_run_says_what_it_leaves_for_the_driver(monkeypatch, tmp_path):
     from experts4bit_qlora.engines import card_memory
     asked = []
     monkeypatch.setattr(card_memory, "leave_room_for_the_driver", lambda device: asked.append(device) or {
-        "total": 12_386_893_824, "outside": 340_000_000, "margin": 256 << 20, "cap": 11_778_458_368})
+        "total": 12_386_893_824, "outside": 340_000_000, "margin": 256 << 20, "cap": 11_778_458_368, "free": 90 << 20})
     lines = _run(monkeypatch, tmp_path, _rows(90)).lines
     said = [i for i, x in enumerate(lines) if x.startswith("card memory:")]
     assert asked == ["cpu"] and [lines[i] for i in said] == [
-        "card memory: PyTorch may hold 11.78 of 12.39 GB; 0.34 are in use outside it and 256 MiB stay free for the driver "
+        "card memory: PyTorch may hold 11.78 of 12.39 GB, to leave 256 MiB for the driver beside the 0.34 GB in use outside it; 90 MiB are free now "
         "(E4B_DRIVER_MARGIN_MIB=0 turns this off)"]
     assert next(i for i, x in enumerate(lines) if "held-out eval loss BEFORE" in x) < said[0] < next(i for i, x in enumerate(lines) if "step 1/" in x)
 

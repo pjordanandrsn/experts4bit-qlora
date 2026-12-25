@@ -43,24 +43,32 @@ def margin_bytes(total: int) -> int:
 
 
 def leave_room_for_the_driver(device) -> "dict | None":
-    """Cap what PyTorch may hold on ``device`` so that the margin stays free, and return the figures in bytes; ``None`` where nothing is capped.
+    """Cap what PyTorch may hold on ``device`` so that the margin is left free, and return the figures in bytes; ``None`` where nothing is capped.
 
     The cap is the card less the margin and less what is outside PyTorch now (CUDA's own memory, other programs). What they take later comes
     out of the margin. At the cap PyTorch first gives back what it only keeps, and raises its own out-of-memory error if that does not do. A
-    lower cap that is already set stays."""
+    lower cap that is already set stays.
+
+    A cap alone frees nothing: PyTorch looks at it when it next asks for memory. So where it already holds more, it is made to give back what it
+    only keeps, and the figures are those after that. ``free`` is what the card then has, which can still be less than the margin."""
     device = torch.device(device)
     if device.type != "cuda":
         return None
-    free, total = torch.cuda.mem_get_info(device)
-    margin = margin_bytes(total)
-    if not margin:
-        return None
-    outside = total - free - torch.cuda.memory_reserved(device)
-    cap = total - outside - margin
     fraction = getattr(torch.cuda.memory, "get_per_process_memory_fraction", None)          # an older PyTorch cannot say what it was set to
-    if fraction is not None:
-        cap = min(cap, int(fraction(device) * total))
+    for emptied in (False, True):
+        free, total = torch.cuda.mem_get_info(device)
+        margin = margin_bytes(total)
+        if not margin:
+            return None
+        reserved = torch.cuda.memory_reserved(device)
+        outside = total - free - reserved
+        cap = total - outside - margin
+        if fraction is not None:
+            cap = min(cap, int(fraction(device) * total))
+        if reserved <= cap or emptied:
+            break
+        torch.cuda.empty_cache()
     if cap <= torch.cuda.memory_allocated(device):
         raise ValueError(f"{MARGIN_ENV}: a margin of {margin >> 20} MiB leaves PyTorch less than it already uses on this card")
     torch.cuda.set_per_process_memory_fraction(cap / total, device)
-    return {"total": total, "outside": outside, "margin": margin, "cap": cap}
+    return {"total": total, "outside": outside, "margin": margin, "cap": cap, "free": free}

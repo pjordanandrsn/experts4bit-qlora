@@ -230,7 +230,7 @@ def _stand_in_room(mp, torch, total, free):
     def enable(*a, **k):
         offload._prefetch_stream(torch.device("cuda"))                # the package asks for it only where the experts' card is one
         return real_enable(*a, **k)
-    mp.setattr(torch.cuda, "Stream", lambda *a, **k: object())
+    mp.setattr(torch.cuda, "Stream", type("Stream", (), {"__init__": lambda self, *a, **k: None}))      # a class: transformers puts it in annotations
     mp.setattr(torch.cuda, "mem_get_info", lambda *a, **k: (free << 20, total))
     mp.setattr(torch.cuda.memory, "get_per_process_memory_fraction", lambda *a, **k: 1.0, raising=False)
     mp.setattr(torch.cuda, "set_per_process_memory_fraction", lambda *a, **k: None)
@@ -552,6 +552,7 @@ def test_amendment_4_runs_the_same_steps_and_watches_what_stays_free(rehearsals)
     r, w = a["room"], rehearsals["set room"].result()[1]
     assert (r["reading"], r["least_free"], r["package"]["margin"]) == ("KEPT", 300 << 20, 256 << 20) and r["longest_gap_s"] < 5, r
     assert r["package"]["cap"] == r["package"]["total"] - r["package"]["outside"] - (256 << 20) and r["samples"] > 5
+    assert r["package"]["free"] == 300 << 20
     assert set(r["around"]) == {"stream", "margin", "backward"} and "room" not in b
     rows = [json.loads(x) for x in (w / "room_long_set.jsonl").read_text().splitlines()]
     assert [x["kind"] for x in rows if "kind" in x] == ["stream", "margin", "kept", "backward"]        # each once, over all the steps
@@ -566,7 +567,7 @@ def test_amendment_4_reads_cudas_own_out_of_memory_as_running_out(rehearsals):
     assert a["ran_out"]["message"].startswith("CUDA error: out of memory") and [s["budget"] for s in steps[:3]] == [2048, 2048, 512]
     assert (a["ran_out"]["whose_error"], a["ran_out"]["every_error"], a["ran_out"]["times"]) == ("CUDA", ["CUDA", "PyTorch"], 2)
     assert len(a["ran_out"]["micro_batches"]) == 1                    # it ran out while the second was made
-    assert (a["room"]["reading"], a["room"]["least_free"]) == ("NOT_KEPT", 100 << 20)
+    assert (a["room"]["reading"], a["room"]["least_free"], a["room"]["package"]["free"]) == ("NOT_KEPT", 100 << 20, 100 << 20)
 
 
 def steps_named(rehearsals):

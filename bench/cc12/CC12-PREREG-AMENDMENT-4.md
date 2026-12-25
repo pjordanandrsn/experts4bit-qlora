@@ -7,8 +7,8 @@ Work item: #2352. It is registered when this file is on `registration/cc12`, bef
 
 With `E4B_CHUNKED_LM_LOSS=1` the RTX 3060 ran all 19 steps, and the RTX 5070 stopped in its second with CUDA's own out-of-memory error. PyTorch
 gives back what it only reserves for its own requests, not for CUDA's, and the trainer did not know that error. The package now makes its copy
-stream when offloading is set up, caps PyTorch so that 256 MiB of a card of up to 16 GB stay for the driver, and answers CUDA's error as it does
-PyTorch's. None of this has run on a card.
+stream when offloading is set up, caps PyTorch so that 256 MiB of a card of up to 16 GB are left for the driver, and answers CUDA's error as it does
+PyTorch's. Where PyTorch already holds more than the cap, it first gives back what it only keeps. None of this has run on a card.
 
 **The question:** with that package, does each card run the 19 steps, and does the margin hold?
 
@@ -31,8 +31,8 @@ running out of memory. Whose error it was is read from the record of that very f
 
 - **KEPT**: at least 128 MiB of the card were free at every sample from the cap to the end of the last step, or to its death if the run died.
 - **NOT_KEPT**: at one sample or more they were not.
-- **UNREAD**: that stretch was not watched as registered: over 5 s without a sample, fewer than 5 samples a second overall, a look missing,
-  or another cap than the card less 256 MiB and less what was outside PyTorch. It leaves the reading of the steps alone.
+- **UNREAD**: that stretch was not watched as registered: over 5 s without a sample, fewer than 5 samples a second overall, a look missing or
+  failed, or another cap than the card less 256 MiB and less what was outside PyTorch. It leaves the reading of the steps alone.
 
 The bar is under the margin for a reason known before the run: CUDA loads a kernel's code when the kernel first runs, and those of the backward
 run first after the cap is set. What they take comes out of the margin.
@@ -44,7 +44,7 @@ Recorded, with no bar: the three pairs of looks, the least that was free and in 
 
 | the steps | the margin | what may be said, and what follows |
 |---|---|---|
-| FITS | KEPT | "with 256 MiB kept for the driver this card ran the 19 measured steps; the least free memory sampled was ... MiB", with the samples a second and the longest gap. The default stays. Not that a full run fits |
+| FITS | KEPT | "with 256 MiB kept for the driver this card ran the 19 measured steps; the least free memory sampled was ... MiB", with the samples a second and the longest gap. The default stays if the other card reads KEPT too. Not that a full run fits |
 | FITS | NOT_KEPT | the size of the margin is wrong, not the idea: the page gives the least that was free, and its step. The default is changed before the change is merged, and the page says that the new one was not measured |
 | FITS | UNREAD | the reading of the steps, and nothing about the margin |
 | DOES_NOT_FIT, PyTorch's error first | any | the steps do not fit in this configuration. On the RTX 3060 it lost a fit that the one before had, on another host and with several things changed; the cap is not merged as a default |
@@ -53,8 +53,8 @@ Recorded, with no bar: the three pairs of looks, the least that was free and in 
 | DOES_NOT_FIT, over 11.0 GB | any | amendment 2's row |
 | VOID, refused, interrupted or never started | | no reading. One repeat, as a new run id, inside the budget, unless its log shows the card out of memory |
 
-**The two cards stay apart**, as in amendment 3. A fit does not say which of the three changes made it. The two looks around the copy stream say
-what a stream takes on that card, not what stopped the earlier box.
+**The two cards stay apart**, as in amendment 3: each keeps its own reading. The default stays only if BOTH read KEPT. A fit does not say which
+of the three changes made it. The two looks around the copy stream say what a stream takes on that card, not what stopped the earlier box.
 
 ## Expected
 

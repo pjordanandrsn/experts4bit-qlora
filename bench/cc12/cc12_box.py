@@ -229,16 +229,18 @@ def watch_the_room(torch, path, t0):
     def write(row):
         os.write(log, (json.dumps(row) + "\n").encode())
 
+    def look():
+        try:
+            return now()
+        except RuntimeError:                                          # a look never ends the run, nor hides the error that did
+            return None
+
     def around(kind, call, *a, **k):
-        before = now()
+        before = look()
         try:
             return call(*a, **k)
         finally:
-            try:
-                after = now()
-            except RuntimeError:                                      # never in place of the error that ended the call
-                after = None
-            write({"kind": kind, "before": before, "after": after})
+            write({"kind": kind, "before": before, "after": look()})
     real_stream, real_room, real_backward, seen = off._prefetch_stream, card_memory.leave_room_for_the_driver, torch.autograd.backward, []
 
     def prefetch_stream(device):
@@ -260,7 +262,7 @@ def watch_the_room(torch, path, t0):
             try:
                 free, _ = torch.cuda.mem_get_info()
                 write({"t": time.monotonic() - t0, "free": free})
-            except RuntimeError as e:                                 # a stretch without samples is the reducer's to judge
+            except RuntimeError as e:                                 # for the reducer: one is enough to leave the margin unread
                 write({"kind": "unread", "t": time.monotonic() - t0, "why": str(e)[:200]})
             over.wait(R.SAMPLE_S)
     off._prefetch_stream, card_memory.leave_room_for_the_driver, torch.autograd.backward = prefetch_stream, leave_room, backward

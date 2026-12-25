@@ -221,6 +221,9 @@ def room(w, name, events, card):
         rows = lines(w / f"room_{name}.jsonl")
         by = {k: [r for r in rows if r.get("kind") == k] for k in ("stream", "margin", "kept", "backward", "unread")}
         need([len(by[k]) for k in ("stream", "margin", "kept", "backward")] == [1, 1, 1, 1], f"not one of each: { {k: len(v) for k, v in by.items()} }")
+        pairs = [r[x] for k in ("stream", "margin", "backward") for r in by[k] for x in ("before", "after")]
+        failed = len(by["unread"]) + pairs.count(None)
+        need(not failed, f"{failed} of {len(rows) + 2} looks at the card failed")            # three rows hold two looks, and one none
         for k in ("stream", "margin", "backward"):
             a, b = by[k][0]["before"], by[k][0]["after"]
             for x in (a, b):
