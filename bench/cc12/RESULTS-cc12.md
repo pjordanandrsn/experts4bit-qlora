@@ -39,14 +39,34 @@ different of 190 for the longer rows.
   6,465. In the first step, where one micro-batch is below the size at which the default starts to split the loss,
   the setting took the peak from 8.70 to 7.19 GB on the RTX 3060 and from 8.71 to 7.18 on the RTX 5070. In the second, where none is, the
   peaks were the same.
-- **Both boxes ran the package from before #2362**, which splits the loss of that third step by itself on a 12 GB card. It has not run on one,
-  and nothing here tests it.
+- **The package with #2362 does not change that advice.** It cured the third step on an RTX 5070 and ran out at the fifth
+  ([below](#without-the-setting-on-the-newer-package)). The table is of the package from before it.
 - **The seconds compare two boxes, not only two cards.** Hosts and links differ: 13.2 GB/s to the RTX 3060, 11.7 to the RTX 5070.
 - **Host memory** peaked at 63.6 and 87.1 GB; at most 25.5 and 25.6 GB of it, as read about once a second, was the program's own memory. Most of the
   rest is the checkpoint, held as file cache. How little host memory would do was not measured.
 - **The standard offload loop** (`FAST_TRAIN=1` in place of `LAYER_MAJOR=1`) took 1.25 times as long a step on the RTX 3060 and 1.61 times on the
   RTX 5070, on the same steps and with the same peak. On an RTX 4090 that ratio was 1.46 ([lane P146](../p146/RESULTS-p146.md)). Why it differs was not
   measured.
+
+## Without the setting, on the newer package
+
+Since #2362 the trainer splits every loss of an update by itself, where its whole logits would together pass a fifth of the card (2.40 GiB on
+12 GB). [Amendment 1](CC12-PREREG-AMENDMENT-1.md) asked one more RTX 5070, in another host, for the failed recipe alone. It has two answers:
+
+| tool-calling rows up to 1,024 tokens, no setting, RTX 5070 | before #2362 | with #2362 |
+|---|---|---|
+| **step 43**, which ran out of memory | ran out at 9.49 GB | **CURED**: ran at the full token budget, all four losses in chunks, 8.45 GB |
+| **the recipe**, bar 11.0 GB | **DOES_NOT_FIT**, out of memory at step 43 | **DOES_NOT_FIT**, out of memory at step 91 |
+| highest memory allocated | 9.49 GB | 9.87 GB, in step 78 |
+
+- **Step 91 stays under the new limit and still did not fit.** By the rule its two smaller micro-batches keep 1.91 GiB of whole logits. It asked
+  for 1,022 MiB with 975 free, while PyTorch had 9.00 GiB in use and 1.27 GiB more in reserve that did not serve. The size matches the second
+  one's logits; no trace shows where the request came from. So a fifth of a 12 GB card is too much for this recipe.
+- **Only four of the 19 steps ran at the full token budget**: 0, 1, 43 and 78. After step 91 the trainer halved it, and the other fifteen
+  took smaller micro-batches. Step 36, which the amendment had added, was therefore not tested.
+- After the first step, which also checks itself, as many losses were in chunks as the rule gives. A number does not say which of the four.
+- That package has other changes too, so the reading is the package's and not #2362's alone. The RTX 3060 was not run again. Neither step 43 nor
+  step 91 has run with the setting.
 
 ## What it does not show
 
@@ -61,5 +81,7 @@ These are not the first 12 GB cards this model trained on here. Lane TC3 did it 
 ## Checked
 
 Registered in [`CC12-PREREG.md`](CC12-PREREG.md) (#2352) before the boxes ran, on package tree `c161040fff18edcb67432476d5b610216771c160`.
-Each verdict recomputes byte for byte from its receipts, [`cc12-3060-1`](receipts/cc12-3060-1/README.md) and [`cc12-5070-1`](receipts/cc12-5070-1/README.md)
-(`tests/test_cc12_results.py`). No default, claim or release changes.
+Amendment 1 was registered the same way before its box, on package tree `35be62b5c5829eefc364020e3bc05803ac009664`. By the plan, an arm cut off by time
+or ended by another error than out of memory would have read VOID, not DOES_NOT_FIT.
+Each verdict recomputes byte for byte from its receipts, [`cc12-3060-1`](receipts/cc12-3060-1/README.md), [`cc12-5070-1`](receipts/cc12-5070-1/README.md)
+and [`cc12-5070u-1`](receipts/cc12-5070u-1/README.md) (`tests/test_cc12_results.py`). No default, claim or release changes.

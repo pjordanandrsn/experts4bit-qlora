@@ -1,0 +1,4 @@
+[02:06:12] install
+[02:07:14] fetch
+[02:18:46] long_auto {"name": "long_auto", "rc": 0, "seconds": 389.3, "idle_mib": 2, "device_mib": 11158, "device_samples": 391, "host": {"Me, 3511s left
+[02:18:46] VERDICT READ long_auto=DOES_NOT_FIT

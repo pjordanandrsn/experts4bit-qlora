@@ -12,7 +12,9 @@ from pathlib import Path
 import pytest
 
 CC12 = Path(__file__).resolve().parents[1] / "bench" / "cc12"
-BOXES = sorted(p.name for p in (CC12 / "receipts").iterdir())
+RUNS = sorted(p.name for p in (CC12 / "receipts").iterdir())
+AGAIN = "cc12-5070u-1"                                                # Amendment 1: one arm, on the newer package
+BOXES = [r for r in RUNS if r != AGAIN]                               # the plan's
 spec = importlib.util.spec_from_file_location("cc12_reduce_for_results", CC12 / "cc12_reduce.py")
 R = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(R)
@@ -56,10 +58,12 @@ def evidence(tmp_path, request):
             to.parent.mkdir(exist_ok=True)
             to.write_bytes(p.read_bytes())
     shutil.copy(CC12 / "cc12_steps.json", tmp_path / "plan.json")
+    if request.param == AGAIN:
+        shutil.copy(CC12 / "cc12_steps_update.json", tmp_path / "plan_update.json")
     return request.param, tmp_path
 
 
-@pytest.mark.parametrize("evidence", BOXES, indirect=True)
+@pytest.mark.parametrize("evidence", RUNS, indirect=True)
 def test_the_digests_are_the_files(evidence):
     box, unpacked = evidence
     home, sums, store = CC12 / "receipts" / box, digests(box, "SHA256SUMS"), digests(box, "STORE-ONLY.sha256")
@@ -68,10 +72,10 @@ def test_the_digests_are_the_files(evidence):
         here.pop(name)
     assert sums == {**here, **store} and {"verdict.json", "registration.json", "pins.json", "processes.jsonl"} <= here.keys()
     assert store == {n: sha((unpacked / n).read_bytes()) for n in store} and "plan.json" in store
-    assert {n + ".gz" for n in store if n != "plan.json"} == {n for n in here if n.endswith(".gz")}
+    assert {n + ".gz" for n in store if not n.startswith("plan")} == {n for n in here if n.endswith(".gz")}
 
 
-@pytest.mark.parametrize("box", BOXES)
+@pytest.mark.parametrize("box", RUNS)
 def test_the_box_ran_the_registered_commit(box):
     told, pins = (json.loads((CC12 / "receipts" / box / n).read_text()) for n in ("registration.json", "pins.json"))
     assert pins["e4b"] == told["commit"] and pins["run_id"] == box and told["path"] == "bench/cc12/CC12-PREREG.md"
@@ -79,7 +83,7 @@ def test_the_box_ran_the_registered_commit(box):
     assert f"package tree `{told['package_tree']}`" in page()
 
 
-@pytest.mark.parametrize("evidence", BOXES, indirect=True)
+@pytest.mark.parametrize("evidence", RUNS, indirect=True)
 def test_the_verdict_recomputes_byte_for_byte(evidence, monkeypatch):
     box, unpacked = evidence
     monkeypatch.setattr(R, "sum", left_to_right, raising=False)
@@ -195,7 +199,55 @@ def test_the_page_compares_the_two_loops_on_the_same_steps():
 
 
 def test_the_page_says_which_code_the_boxes_ran():
-    assert "Both boxes ran the package from before #2362" in page() and "nothing here tests it" in page()
+    assert "The package with #2362 does not change that advice." in page() and "The table is of the package from before it." in page()
+    trees = {r: json.loads((CC12 / "receipts" / r / "registration.json").read_text())["package_tree"] for r in RUNS}
+    assert trees[OLD] == trees[NEW] != trees[AGAIN] and f"on package tree `{trees[AGAIN]}`" in page()
+
+
+def section():
+    return page().split("## Without the setting, on the newer package", 1)[1].split("## What it does not show", 1)[0]
+
+
+def test_the_page_keeps_amendment_1s_two_answers_apart():
+    a, b = verdict(NEW)["arms"]["long_auto"], verdict(AGAIN)["arms"]["long_auto"]
+    assert list(verdict(AGAIN)["arms"]) == ["long_auto"] and verdict(AGAIN)["box"]["card"] == verdict(NEW)["box"]["card"]
+    gb = lambda n: f"{n / 1e9:.2f} GB"  # noqa: E731
+    at = a["ran_out"]["allocated"] if "allocated" in a["ran_out"] else a["peak"]["allocated"]
+    step = b["the_step_that_ran_out"]
+    assert (step["step"], step["reading"], a["ran_out"]["of"]) == (43, "CURED", 43) and step["micro_batches"] == a["ran_out"]["micro_batches"]
+    third = next(s for s in steps(AGAIN, "long_auto") if s["of"] == 43)
+    assert (third["budget"], third["losses"]["chunked_calls"], third["losses"]["small_calls"], third["allocated"]) == (2048, 4, 0, step["allocated"])
+    assert cells("**step 43**, which ran out of memory") == [
+        f"ran out at {gb(at)}", f"**CURED**: ran at the full token budget, all four losses in chunks, {gb(step['allocated'])}"]
+    assert cells("**the recipe**, bar 11.0 GB") == [f"**{x['verdict']}**, out of memory at step {x['ran_out']['of']}" for x in (a, b)]
+    most = max(steps(AGAIN, "long_auto"), key=lambda s: s["allocated"])
+    assert most["allocated"] == b["peak"]["allocated"] and cells("highest memory allocated") == [gb(at), f"{gb(most['allocated'])}, in step {most['of']}"]
+
+
+def test_the_page_says_how_the_newer_package_ran_out():
+    out, events = verdict(AGAIN)["arms"]["long_auto"]["ran_out"], (CC12 / "receipts" / AGAIN / "events" / "long_auto.jsonl").read_text().splitlines()
+    oom = next(e for e in map(json.loads, events) if e["kind"] == "oom")
+    assert (out["times"], out["after_steps"], oom["of"], oom["all_in_chunks"], "calls" in oom) == (1, 4, 91, False, False)
+    logits = [rows * width * 151_936 * 4 for rows, width in out["micro_batches"]]
+    whole = [b for b in logits if b < 2**30]                          # by the rule: each below its own limit, together below the update's
+    ran = steps(AGAIN, "long_auto")
+    assert len(whole) == 2 and sum(whole) < ran[-1]["logits_limit"] and f"({ran[-1]['logits_limit'] / 2**30:.2f} GiB on 12 GB)" in section()
+    asked, free, used, held = re.search(r"allocate ([\d.]+) MiB.*?of which ([\d.]+) MiB is free.*?memory ([\d.]+) GiB is allocated.*?and ([\d.]+) GiB is reserved",
+                                        out["message"]).groups()
+    assert 0 <= float(asked) - max(whole) / 2**20 < 2                 # the allocator rounds up to 2 MiB
+    assert f"its two smaller micro-batches keep {sum(whole) / 2**30:.2f} GiB of whole logits" in section()
+    assert (f"asked for {float(asked):,.0f} MiB with {float(free):.0f} free, while PyTorch had {used} GiB in use and {held} GiB more in reserve" in section())
+    full = [s["of"] for s in ran if s["budget"] == 2048]
+    assert full == [0, 1, 43, 78] and len(ran) == 19 and "**Only four of the 19 steps ran at the full token budget**: 0, 1, 43 and 78." in section()
+    assert "Step 36, which the amendment had added, was therefore not tested." in section()
+    assert "Neither step 43 nor step 91 has run with the setting." in section()
+    assert not {43, 91} & {s["of"] for b in BOXES for s in steps(b, "long")}
+
+
+def test_the_advice_stays_where_the_recipe_did_not_fit():
+    choosing = " ".join((CC12.parents[1] / "docs" / "CHOOSING.md").read_text().split())
+    assert "**For longer rows, set `E4B_CHUNKED_LM_LOSS=1`.**" in page() and verdict(AGAIN)["arms"]["long_auto"]["verdict"] == "DOES_NOT_FIT"
+    assert "**On 12 GB that is not low enough for rows of up to 1,024 tokens:**" in choosing and "Set `1` there." in choosing
 
 
 def test_the_page_never_says_a_full_run_was_made():

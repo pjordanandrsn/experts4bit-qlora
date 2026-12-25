@@ -1,0 +1,1 @@
+{"name": "long_auto", "rc": 0, "seconds": 389.3, "idle_mib": 2, "device_mib": 11158, "device_samples": 391, "host": {"MemAvailable_least": 38948888576, "VmHWM": 63827808256, "VmRSS": 63684640768, "RssAnon": 3099648000, "RssFile": 42893725696, "RssShmem": 23196438528, "VmSwap": 0, "SwapUsed": 176422912, "RssAnon+RssShmem": 25164095488}}
