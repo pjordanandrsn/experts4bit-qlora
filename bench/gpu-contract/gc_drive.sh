@@ -56,6 +56,8 @@ for t in ${GNF4T[@]+"${GNF4T[@]}"}; do
 done
 for v in GC_BASE_SHA GC_BASE_GNF4_SHA; do [[ "${!v:-}" =~ ^([0-9a-f]{40})?$ ]] || { say "refusing: $v='${!v}' is not a full 40-character commit sha"; exit 78; }; done
 B=${GC_BASE_SHA:-} BK=${GC_BASE_GNF4_SHA:-}; [ ${#B} = ${#BK} ] || { say "refusing: GC_BASE_SHA and GC_BASE_GNF4_SHA go together (with the new kernel left in place its faults would read as old failures)"; exit 78; }
+# GC_TRANSFORMERS (optional): the transformers the box installs instead of 5.18.0, by number
+[[ "${GC_TRANSFORMERS:-}" =~ ^([0-9]+\.[0-9]+\.[0-9]+)?$ ]] || { say "refusing: GC_TRANSFORMERS='$GC_TRANSFORMERS' is not a version number (MAJOR.MINOR.PATCH)"; exit 78; }
 # no leading zero (the box's $(( )) would read 0900 as octal and exit without TP_DONE), and at most the 1,800 s per-suite alarm
 NEED=${GC_NEED_E4B_S:-600}
 { [[ "$NEED" =~ ^[1-9][0-9]{0,5}$ ]] && [ "$NEED" -le 1800 ]; } || { say "refusing: GC_NEED_E4B_S='$NEED' is not 1-1800 whole seconds without a leading zero"; exit 78; }
@@ -95,7 +97,7 @@ else
       --exclude '__pycache__' --exclude '.cache' --exclude 'gnf4src' --exclude 'e4bsrc' --exclude 'basesrc' --exclude 'basegnf4src' "root@$HOST:$W/" "$1/"; }
 fi
 NONCE=$(python3 -c 'import secrets; print(secrets.token_hex(32))') || { say "refusing: no nonce"; exit 78; }
-PASS="GC_RUN_ID=$RUN_ID GC_RUN_NONCE=$NONCE GC_DEADLINE_EPOCH=$DEADLINE GC_GNF4_SHA=$GC_GNF4_SHA GC_E4B_SHA=$GC_E4B_SHA GC_CARD=$(printf %q "$GC_CARD") GC_REQUIRE=$(printf %q "${GC_REQUIRE:-}") GC_E4B_TESTS=$(printf %q "${E4BT[*]+${E4BT[*]}}") GC_NEED_E4B_S=$NEED GC_GNF4_TESTS=$(printf %q "${GNF4T[*]+${GNF4T[*]}}") GC_BASE_SHA=$B GC_BASE_GNF4_SHA=$BK"
+PASS="GC_RUN_ID=$RUN_ID GC_RUN_NONCE=$NONCE GC_DEADLINE_EPOCH=$DEADLINE GC_GNF4_SHA=$GC_GNF4_SHA GC_E4B_SHA=$GC_E4B_SHA GC_CARD=$(printf %q "$GC_CARD") GC_REQUIRE=$(printf %q "${GC_REQUIRE:-}") GC_E4B_TESTS=$(printf %q "${E4BT[*]+${E4BT[*]}}") GC_NEED_E4B_S=$NEED GC_GNF4_TESTS=$(printf %q "${GNF4T[*]+${GNF4T[*]}}") GC_TRANSFORMERS=${GC_TRANSFORMERS:-} GC_BASE_SHA=$B GC_BASE_GNF4_SHA=$BK"
 if [ "${GC_DRIVE_DRYRUN:-0}" = "1" ]; then echo "DRYRUN tool $TOOL_SHA; stage -> $WHERE:$W ; start: env $PASS bash gc_run.sh ; poll TP_DONE.$NONCE until $DEADLINE ; fetch -> $RUN_DIR/gc"; exit 0; fi
 say "run $RUN_ID nonce=$NONCE -> $WHERE; tool $TOOL_SHA; gnf4 $GC_GNF4_SHA; e4b $GC_E4B_SHA; card $GC_CARD; receipts -> $RUN_DIR/gc; deadline $DEADLINE"
 box "rm -rf -- $W && mkdir -p $W/logs" || { say "stage failed: remote cleanup"; exit 20; }
