@@ -74,6 +74,13 @@ stepped 0.992–0.999 of the stock loss (amendment 44). A packed 4,096-token Qwe
 Scope: that evidence is Qwen3-30B-A3B. The gate counts bytes, so on a large vocabulary it fires at ordinary micro-batches: about
 1,767 positions per forward at Qwen3's 151,936, about 1,335 at gpt-oss's 201,088, about 1,081 at Qwen3.5-MoE's 248,320. There
 chunking's step cost was not measured (amendment 41's 4.9 % is Qwen3 at 0.3–0.6 GiB). `E4B_CHUNKED_LM_LOSS=0` restores the stock loss.
+In a layer-major step (`LAYER_MAJOR=1`, `layer_major_step`) one backward holds the logits of every micro-batch, so forwards that each stay
+under the gate can fill a small card together. There `auto` also adds them up before the first forward, and chunks the whole update where the
+sum would pass a fifth of the card: 2.4 GiB on 12 GB, 3.2 on 16, 4.8 on 24, 6.4 on 32. That share is worked out from an estimate, not
+measured. A run prints which loss it took and why, once for each. The choice depends on the card's size and not on its free memory: two equal
+runs on one kind of card choose alike. Between, say, a 16 GB and a 24 GB card the same recipe can choose differently: the loss then differs in
+its last digits and bf16 gradients by up to about 0.5 % (cuBLAS's shape-dependent reduction, above), so the two runs drift apart. A
+run whose digits must not depend on this choice sets `0` or `1` by hand from its start; one resumed on a card with another limit says so.
 
 **It trains, but each step is slow — and `[fast]` will not build.**
 `enable_batched_train(model)` (no extra: stock torch + bitsandbytes). The kernel-free lane:
