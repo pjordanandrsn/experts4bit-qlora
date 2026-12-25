@@ -52,6 +52,10 @@ def bounds(config, capability):
         t, gate = table[R.key(name)], R.chunk_from(name)
         steps = t["first"][:R.WARM + a["timed"]] + [x["micro_batches"] for x in t["worst"][str(gate)]]
         out[name] = round(max(step(s, gate, a["env"].get("LAYER_MAJOR") == "1") for s in steps) / 1e9, 2)
+        if name == "long_auto":                                       # Amendment 1: more steps, and the losses of a full update in chunks
+            update = json.loads((HERE / "cc12_steps_update.json").read_text())
+            steps += update["spare"] + [x["micro_batches"] for x in update["more"]]
+            out["updated"] = round(max(step(s, gate if any(R.kept_whole(s, gate, R.LIMIT)) else 0, True) for s in steps) / 1e9, 2)
     return out
 
 

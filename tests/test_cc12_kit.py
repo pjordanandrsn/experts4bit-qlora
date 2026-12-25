@@ -41,6 +41,7 @@ def red(rule):
 
 
 TABLE = json.loads((KIT / "cc12_steps.json").read_text())
+UPDATE = json.loads((KIT / "cc12_steps_update.json").read_text())       # Amendment 1's
 
 
 # ---- the worst steps ------------------------------------------------------------------------------------------------
@@ -141,19 +142,22 @@ def test_nothing_the_trainer_reads_can_come_from_outside():
 
 def test_the_required_arms_run_first(rule):
     order = re.findall(r"^arm (\w+)|; arm (\w+)", (KIT / "cc12_run.sh").read_text(), re.M)
-    assert [a or b for a, b in order] == list(rule.ARMS) and tuple(rule.ARMS)[:2] == rule.REQUIRED
+    assert [a or b for a, b in order] == ["long_auto", *rule.ARMS] and tuple(rule.ARMS)[:2] == rule.REQUIRED
+    assert rule.arms_of("cc12-5070u-1") == rule.required_of("cc12-5070u-1") == ("long_auto",)
+    assert rule.arms_of("cc12-5070-1") == tuple(rule.ARMS) and rule.required_of("cc12-3060-1") == rule.REQUIRED
 
 
 # ---- the reducer ----------------------------------------------------------------------------------------------------
-def evidence(rule, name, budget=2048, peak=9.0e9):
+def evidence(rule, name, budget=2048, peak=9.0e9, update=None):
     """One arm's events and process row, as a run that fits leaves them."""
     env, t = rule.ARMS[name]["env"], TABLE[rule.key(name)]
     gate = rule.chunk_from(name)
     timed = rule.WARM + rule.ARMS[name]["timed"]
     steps = [[i, m] for i, m in enumerate(t["first"][:timed])] + [[x["step"], x["micro_batches"]] for x in t["worst"][str(gate)]]
-    steps += [[None, m] for m in t["first"][:rule.ARMS[name]["spare"]]]
+    steps += [[None, m] for m in (update["spare"] if update else t["first"][:rule.ARMS[name]["spare"]])]
+    steps += [[x["step"], x["micro_batches"]] for x in (update["more"] if update else ())]
     mem = {"allocated": int(peak), "reserved": int(peak) + 10**9, "requested": int(peak) - 5}
-    ev = [{"kind": "start", "t": 0.0, "name": name, "settings": rule.settings(name), "steps": rule.steps_wanted(name, TABLE), "fast": True,
+    ev = [{"kind": "start", "t": 0.0, "name": name, "settings": rule.settings(name), "steps": rule.steps_wanted(name, TABLE, update), "fast": True,
            "layer_major": env.get("LAYER_MAJOR") == "1", "offload": True, "attention": True, "experts": True, "allocator": None,
            "chunk": [512, None if gate == 0 else 1 << 30]},
           {"kind": "fast", "t": 90.0, "patched": 48, "offloaded": 48, "adapters": {"torch.bfloat16": 9}}, {"kind": "reset", "t": 91.0, **mem},
@@ -162,12 +166,13 @@ def evidence(rule, name, budget=2048, peak=9.0e9):
     passes = 1 if env.get("LAYER_MAJOR") == "1" else 4
     for i, (of, m) in enumerate(steps):
         wall = 99.0 if i < rule.WARM else 19.9 if i % 8 == 2 else 9.9
-        chunked = sum(r * w >= gate for r, w in m)
+        chunked = rule.kept_whole(m, gate, rule.LIMIT if update else None).count(0)
         done = clock + (wall + 0.1)
         ev.append({"kind": "step", "t": done, "i": i, "of": of, "epoch": 1.8e9 + clock, "began": clock, "wall_s": wall, "loss": 1.0,
                    "micro_batches": m, "tokens": sum(r * w for r, w in m), "answer_tokens": 99, "budget": budget,
                    "copies": {"sync": 95 * passes if i else 336},
-                   "losses": {"chunked_calls": chunked, "small_calls": 4 - chunked, "stock_calls": 0}, "padding": 5.5, **mem})
+                   "losses": {"chunked_calls": chunked, "small_calls": 4 - chunked, "stock_calls": 0}, "logits_limit": rule.LIMIT if update else None,
+                   "padding": 5.5, **mem})
         clock = done
         if i == timed - 1 > rule.WARM:
             ev.append({"kind": "host", "t": clock, "wall_s": 320.0})
@@ -179,15 +184,18 @@ def evidence(rule, name, budget=2048, peak=9.0e9):
 @pytest.fixture
 def read(rule, red, tmp_path, monkeypatch):
     monkeypatch.setattr(rule, "PACKAGE_SHA256", "p" * 64)
+    monkeypatch.setattr(rule, "UPDATED_PACKAGE_SHA256", "u" * 64)
 
-    def go(change=lambda arms, box: None, only=tuple(rule.ARMS), more=False):
-        arms = {n: list(copy.deepcopy(evidence(rule, n))) for n in only}
+    def go(change=lambda arms, box: None, only=tuple(rule.ARMS), more=False, update=None):
+        arms = {n: list(copy.deepcopy(evidence(rule, n, update=update))) for n in only}
         box = {"run_id": "cc12-3060-1", "cards": 1, "versions": rule.VERSIONS, "gnf4": rule.GNF4_SHA, "e4b": "e" * 40, "package_sha256": "p" * 64,
                "card": rule.CARDS["3060"],
                "card_bytes": int(11.8 * 2**30), "idle_mib": 3, "link_gbps": 11.0, "smi": []}
-        plans = copy.deepcopy(TABLE)
+        plans, w = copy.deepcopy(TABLE), tmp_path
+        if update:
+            box.update(run_id="cc12-5070u-1", card=rule.CARDS["5070"], card_bytes=12343246848, package_sha256="u" * 64)
+            (w / "plan_update.json").write_text(json.dumps(update))
         change(arms, box, plans) if more else change(arms, box)
-        w = tmp_path
         (w / "events").mkdir(exist_ok=True)
         (w / "pins.json").write_text(json.dumps(box))
         (w / "plan.json").write_text(json.dumps(plans))
@@ -456,6 +464,130 @@ def test_a_missing_card_log_costs_only_the_clock(read, monkeypatch, tmp_path, re
     assert a["verdict"] == "FITS" and a["time"]["clock"] == {"read": False, "why": "0 samples inside the timed steps"}
 
 
+# ---- amendment 1 ----------------------------------------------------------------------------------------------------
+@pytest.fixture
+def again(read):
+    """``long_auto`` alone, as a run of Amendment 1 leaves it."""
+    return lambda change=lambda arms, box: None, **k: read(change, only=("long_auto",), update=UPDATE, **k)
+
+
+def test_the_added_steps_are_the_rules_own(rule):
+    """The step that ran out goes into chunks, and the added one keeps the most whole logits of all that are measured."""
+    listed = TABLE[rule.key("long_auto")]["worst"][str(rule.CHUNK_FROM)]
+    whole = {x["step"]: sum(rule.kept_whole(x["micro_batches"], rule.CHUNK_FROM, rule.LIMIT)) for x in listed + UPDATE["more"]}
+    assert [x["step"] for x in listed] == [43, 78, 91, 114, 87, 89, 17, 33, 178, 150] and [x["step"] for x in UPDATE["more"]] == [36]
+    assert whole[43] == 0 < sum(rule.kept_whole(listed[0]["micro_batches"], rule.CHUNK_FROM)) and max(whole, key=whole.get) == 36
+    assert max(sum(rule.kept_whole(m, rule.CHUNK_FROM, rule.LIMIT)) for m in UPDATE["spare"]) < whole[36]
+    assert rule.LIMIT == int(2.4 * 2**30) and len(UPDATE["spare"]) == rule.ARMS["long_auto"]["spare"]
+    assert rule.steps_wanted("long_auto", TABLE, UPDATE) == rule.steps_wanted("long_auto", TABLE) + 1 == 19
+
+
+def test_the_limit_is_the_packages(rule):
+    pytest.importorskip("torch")
+    from experts4bit_qlora.engines import chunked_lm_loss as C
+    listed = [x["micro_batches"] for x in TABLE[rule.key("long_auto")]["worst"][str(rule.CHUNK_FROM)]]
+    steps = [*TABLE[rule.key("long_auto")]["first"], *listed, *UPDATE["spare"], *(x["micro_batches"] for x in UPDATE["more"])]
+    for card in (12343246848, 11 << 30, 12 << 30, (12 << 30) + 1, 4 << 30, 24 << 30):
+        assert rule.limit_of(card) == C._update_limit(card, C.AUTO_MIN_LOGITS_BYTES)[0]
+        for m in steps:
+            whole, small = C.auto_chunks_update([r * w for r, w in m], rule.VOCAB, card), rule.kept_whole(m, rule.CHUNK_FROM)
+            assert rule.kept_whole(m, rule.CHUNK_FROM, rule.limit_of(card)) == ([0] * 4 if whole else small)
+
+
+def test_a_cured_step_and_a_recipe_that_fits(again, rule):
+    v = again()
+    a = v["arms"]["long_auto"]
+    got = a["the_step_that_ran_out"]
+    assert v["verdict"] == "READ" and list(v["arms"]) == ["long_auto"] and a["verdict"] == "FITS", v
+    assert (got["reading"], got["step"], got["micro_batches"]) == ("CURED", 43, [[3, 516], [3, 525], [3, 540], [3, 574]])
+    assert got["taken_as_the_rule_says"] and [s["step"] for s in got["steps"]] == [
+        0, 1, 43, 78, 91, 114, 87, 89, 17, 33, 178, 150, *[None] * 6, 36] and got["allocated"] == 9 * 10**9
+    assert a["bound_gb_of_the_measured_steps"] == rule.BOUND_GB["updated"] and "time" not in a and a["steps_taken"] == 19
+    assert {"after_steps", "ran_out"}.isdisjoint(a) and a["worst"][-1]["step"] == 36
+
+
+def by_size(ev, which=2):
+    """That step's losses as the older rule takes them."""
+    steps_of(ev)[which]["losses"] = {"chunked_calls": 0, "small_calls": 4, "stock_calls": 0}
+
+
+def test_a_pass_with_whole_logits_is_not_a_cure(again):
+    a = again(lambda arms, box: by_size(arms["long_auto"][0]))["arms"]["long_auto"]
+    assert a["verdict"] == "FITS" and a["the_step_that_ran_out"]["reading"] == "PASSED_WITH_WHOLE_LOGITS"
+    assert a["the_step_that_ran_out"]["taken_as_the_rule_says"] is False
+
+    def three(arms, box):                                             # nor is one with a single whole loss
+        steps_of(arms["long_auto"][0])[2]["losses"] = {"chunked_calls": 3, "small_calls": 1, "stock_calls": 0}
+    assert again(three)["arms"]["long_auto"]["the_step_that_ran_out"]["reading"] == "PASSED_WITH_WHOLE_LOGITS"
+
+
+def test_another_steps_loss_is_said_and_changes_neither_reading(again):
+    a = again(lambda arms, box: by_size(arms["long_auto"][0], 18) or steps_of(arms["long_auto"][0])[18]["losses"].update(
+        chunked_calls=4, small_calls=0))["arms"]["long_auto"]
+    assert (a["verdict"], a["the_step_that_ran_out"]["reading"], a["the_step_that_ran_out"]["taken_as_the_rule_says"]) == ("FITS", "CURED", False)
+
+
+@pytest.mark.parametrize("at,reading", [(1, "NOT_REACHED"), (2, "RAN_OUT"), (3, "CURED"), (18, "CURED")])
+def test_running_out_is_read_by_the_step_it_happened_at(again, at, reading):
+    def change(arms, box):
+        ev = arms["long_auto"][0]
+        s = steps_of(ev)
+        ev.insert(ev.index(s[at]), {"kind": "oom", "t": s[at]["began"] + 1, "step": at, "of": s[at]["of"], "micro_batches": s[at]["micro_batches"],
+                                    "was": 2048, "budget": 1024, "allocated": 1, "reserved": 1, "requested": 1})
+        for x in s[at:]:
+            x.update(budget=1024, micro_batches=[[1, 9]] * 4, of=None)
+        s[at].update(began=s[at]["began"] + 1, wall_s=s[at]["wall_s"] - 1)
+    v = again(change)
+    a = v["arms"]["long_auto"]
+    assert (a["verdict"], a["the_step_that_ran_out"]["reading"], v["verdict"]) == ("DOES_NOT_FIT", reading, "READ"), a
+    assert a["ran_out"]["after_steps"] == at and len(a["the_step_that_ran_out"]["steps"]) == at
+
+
+def _without_the_last(ev, p):
+    """A process that ended one step early, its later stamps moved up."""
+    last = steps_of(ev)[-1]
+    for e in ev[ev.index(last) + 1:]:
+        e["t"] -= last["wall_s"] + 0.1
+    ev.remove(last)
+
+
+def test_a_cured_step_over_the_bar_does_not_fit(again):
+    a = again(lambda arms, box: steps_of(arms["long_auto"][0])[18].update(allocated=11_000_000_001, reserved=12 * 10**9))["arms"]["long_auto"]
+    assert (a["verdict"], a["how"], a["the_step_that_ran_out"]["reading"]) == ("DOES_NOT_FIT", "held more than the bar", "CURED")
+
+
+@pytest.mark.parametrize("change,why", [
+    (_without_the_last, "18 steps, not 19"), (_set("step", 18, of=64), "not the registered one"),
+    (_set("step", 14, micro_batches=[[1, 9]] * 4), "not the registered one"), (_set("step", 2, micro_batches=[[1, 9]] * 4), "not the registered one"),
+    (_set("start", steps=18), "other settings"), (_set("step", 4, logits_limit=None), "not the registered"),
+    (_set("step", 4, logits_limit=1 << 30), "not the registered"), (_drop("step", 4, "logits_limit"), "unreadable"),
+    (_set("step", 2, losses={"chunked_calls": 5, "small_calls": -1, "stock_calls": 0}), "the losses"),
+    (_set("step", 2, losses={"chunked_calls": 3, "small_calls": 0, "stock_calls": 1}), "the losses"),
+    (_set("step", 2, losses={"chunked_calls": 4, "small_calls": 4, "stock_calls": 0}), "the losses")])
+def test_an_amended_run_with_other_evidence_is_void(again, change, why):
+    v = again(lambda arms, box: change(*arms["long_auto"]))
+    a = v["arms"]["long_auto"]
+    assert (a["verdict"], v["verdict"]) == ("VOID", "VOID") and why in a["why"] and "the_step_that_ran_out" not in a, a
+
+
+@pytest.mark.parametrize("box", [dict(package_sha256="p" * 64), dict(run_id="cc12-5070-1"), dict(card="NVIDIA GeForce RTX 3060"),
+                                 dict(card_bytes=11 << 30), dict(card_bytes=(12 << 30) + (1 << 26))])
+def test_an_amended_run_on_another_box_is_void(again, box):
+    v = again(lambda arms, b: b.update(box))
+    assert v["verdict"] == "VOID" and not v["arms"]
+
+
+def test_other_added_steps_are_void(again, tmp_path, red):
+    again()
+    (tmp_path / "plan_update.json").write_text(json.dumps({**UPDATE, "more": []}))
+    assert "other micro-batches" in red.reduce(tmp_path)["why"]
+    (tmp_path / "plan_update.json").unlink()
+    assert red.reduce(tmp_path)["verdict"] == "VOID"
+
+
 def test_run_ids_name_the_card(rule):
+    assert rule.card_of("cc12-5070u-1") == "NVIDIA GeForce RTX 5070" and rule.updated("cc12-5070u-2")
+    assert not any(rule.updated(x) for x in ("cc12-5070-1", "cc12-3060u-1", "cc12-3060-1")) and rule.card_of("cc12-3060u-1") is None
+    assert rule.package_of("cc12-5070u-1") != rule.package_of("cc12-5070-1")
     assert rule.card_of("cc12-4070s-2") == "NVIDIA GeForce RTX 4070 SUPER"
     assert [rule.card_of(x) for x in ("cc12-5090-1", "cc12-3060", "p146-3060-1", "cc12-3060-x")] == [None] * 4

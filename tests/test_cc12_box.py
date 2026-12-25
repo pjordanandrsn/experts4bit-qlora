@@ -171,7 +171,8 @@ def _stand_in_cuda(mp, torch, train, base):
 
 def _fault(mp, torch, name, fault):
     """``optimizer``: the first optimizer step runs out of memory. ``step``: so does every layer-major step over 6,000 tokens. ``crash`` and
-    ``hang``: the first optimizer step is a defect, or never ends."""
+    ``hang``: the first optimizer step is a defect, or never ends. ``by_size``: a package that says it limits an update's whole logits and still
+    judges each loss by its own size. ``old_rule``: the same, on a card where an update over the limit runs out of memory."""
     def raises():
         raise torch.cuda.OutOfMemoryError("CUDA out of memory. A stand-in.")
     if fault == "optimizer":
@@ -185,6 +186,15 @@ def _fault(mp, torch, name, fault):
         real = layer_major.layer_major_step
         mp.setattr(layer_major, "layer_major_step", lambda model, mbs, *a, **k: raises() if sum(
             b["input_ids"].numel() for b in mbs) > 6000 else real(model, mbs, *a, **k))
+    elif fault in ("by_size", "old_rule"):
+        import cc12_recipes as rule
+
+        from experts4bit_qlora.engines import chunked_lm_loss, layer_major
+        real = layer_major.layer_major_step
+        mp.setattr(chunked_lm_loss, "auto_chunks_update", lambda *a, **k: False)
+        mp.setattr(layer_major, "layer_major_step", lambda model, mbs, *a, **k: raises() if fault == "old_rule" and not any(rule.kept_whole(
+            [b["input_ids"].shape for b in mbs], rule.CHUNK_FROM, rule.LIMIT)) and any(rule.kept_whole(
+                [b["input_ids"].shape for b in mbs], rule.CHUNK_FROM)) else real(model, mbs, *a, **k))
     else:
         assert not fault, fault
 
@@ -250,7 +260,12 @@ def _box_python(argv):
         box = _load("cc12_box_env", Path("cc12_box.py"))
         os.environ.update(box.environment(name, Path(argv[argv.index("--work") + 1])))   # as cc12_box sets it, before the import
         import experts4bit_qlora.train as train
+        from experts4bit_qlora.engines import chunked_lm_loss
         _stand_in_cuda(mp, torch, train, say.get("base", {}).get(name, 5.0))
+        mp.setattr(chunked_lm_loss, "AUTO_MIN_LOGITS_BYTES", rule.GATE)                   # the tiny model's logits are small too
+        mp.setattr(chunked_lm_loss, "UPDATE_LOGITS_CARD_SHARE", rule.SHARE)
+        if rule.updated(os.environ["TC1_RUN_ID"]):                    # on a CPU no update is judged as a whole
+            mp.setattr(chunked_lm_loss, "_card_bytes", lambda device: int(say["gib"] * 2**30))
         mp.setattr(train, "DEVICE", "cpu")
         _load("lin_standins", REPO / "tests" / "test_lin_measure_smoke.py").install_fused_standin(mp)
         _fault(mp, torch, name, say.get("fault", {}).get(name))
@@ -286,11 +301,13 @@ def stage(w, tiny):
     w.mkdir(parents=True)
     for f in (*(KIT / n for n in STAGED), *(REPO / "bench" / n for n in BORROWED), tiny / "sapi_ids.json"):
         shutil.copy(f, w / f.name)
-    if (tiny / "stage" / "cc12_steps.json").exists():
-        shutil.copy(tiny / "stage" / "cc12_steps.json", w)
+    for f in (tiny / "stage").glob("cc12_steps*.json"):
+        shutil.copy(f, w / f.name)
     text, rule = (w / "cc12_recipes.py").read_text(), _load("cc12_recipes", w / "cc12_recipes.py")
     for old, new in ((rule.CONFIG_SHA256, _sha(tiny / "snap" / "config.json")), (rule.ALPACA["sha256"], _sha(tiny / "alpaca.parquet")),
                      (rule.TOOLS["sha256"], _sha(tiny / "data.json")), (rule.PACKAGE_SHA256, rule.package_digest(REPO / "experts4bit_qlora")),
+                     (rule.UPDATED_PACKAGE_SHA256, rule.package_digest(REPO / "experts4bit_qlora")),
+                     ("GATE = 1 << 30", f"GATE = {1767 * 4 * 257}"), ("SHARE = 5 ", "SHARE = 2956 "),       # 1,767 tokens again, and 2.4 of those
                      ("LAYERS = 48", "LAYERS = 2"), ("WARM, TIMED = 2, 32", "WARM, TIMED = 2, 8"),
                      ("VOCAB = 151_936", "VOCAB = 257"), ('(("train", 3000), ("val", 64))', '(("train", 120), ("val", 8))'),
                      ('"N_TRAIN": "3000"', '"N_TRAIN": "120"')):
@@ -338,10 +355,13 @@ def rehearse(root, tiny, left=36000, env=None, interrupt=None, **say):
 @pytest.fixture(scope="module")
 def rehearsals(tiny, tmp_path_factory):
     """The two long rehearsals, at the same time: each has its own folder and processes, and shares only what it reads."""
+    updated = {"env": {"TC1_RUN_ID": "cc12-5070u-1"}, "card": "NVIDIA GeForce RTX 5070", "gib": 11.5}
     with ThreadPoolExecutor(2) as pool:
         yield {"whole": pool.submit(rehearse, tmp_path_factory.mktemp("whole"), tiny),
                "short": pool.submit(rehearse, tmp_path_factory.mktemp("short"), tiny, base={"long": 8.5},
-                                    fault={"default": "optimizer", "long_auto": "step", "stock": "crash"})}
+                                    fault={"default": "optimizer", "long_auto": "step", "stock": "crash"}),
+               **{f"updated {f}": pool.submit(rehearse, tmp_path_factory.mktemp("updated"), tiny, fault={"long_auto": f}, **updated)
+                  for f in ("", "by_size", "old_rule")}}
 
 
 def _peaks_are_the_allocators(w, name, base):
@@ -395,7 +415,40 @@ def test_running_out_of_memory_is_a_reading_and_the_later_arms_still_run(rehears
     assert "time" not in a["default"] and "time" not in a["long_auto"] and "stock_over_default" not in v
 
 
+def _updated(rehearsals, fault):
+    rc, w, said = rehearsals[f"updated {fault}"].result()
+    v = json.loads((w / "verdict.json").read_text())
+    assert rc == 0 and v["verdict"] == "READ" and list(v["arms"]) == ["long_auto"], (said, v)
+    assert [json.loads(x)["name"] for x in (w / "processes.jsonl").read_text().splitlines()] == ["long_auto"]
+    return v["arms"]["long_auto"], w
+
+
+def test_amendment_1_reads_the_step_that_ran_out_and_the_recipe(rehearsals):
+    a, w = _updated(rehearsals, "")
+    got, more = a["the_step_that_ran_out"], json.loads((w / "cc12_steps_update.json").read_text())["more"]
+    assert (a["verdict"], got["reading"], got["taken_as_the_rule_says"]) == ("FITS", "CURED", True), a
+    assert got["steps"][2]["step"] == got["step"] and got["steps"][2]["chunked"] == 4 > sum(
+        r * c >= 1767 for r, c in got["micro_batches"])                                            # by size alone fewer would be in chunks
+    assert more and [s["step"] for s in got["steps"][-len(more):]] == [x["step"] for x in more]
+    assert len(got["steps"]) == a["steps_taken"] and {s["chunked"] for s in got["steps"]} - {4}     # and not every step is chunked
+    _peaks_are_the_allocators(w, "long_auto", 5.0)
+
+
+def test_amendment_1_names_a_pass_that_was_not_the_new_rules(rehearsals):
+    a, _ = _updated(rehearsals, "by_size")
+    got = a["the_step_that_ran_out"]
+    assert (a["verdict"], got["reading"], got["taken_as_the_rule_says"]) == ("FITS", "PASSED_WITH_WHOLE_LOGITS", False), a
+
+
+def test_amendment_1_reads_a_step_that_still_runs_out(rehearsals):
+    a, _ = _updated(rehearsals, "old_rule")
+    assert (a["verdict"], a["the_step_that_ran_out"]["reading"], a["token_budget"]["settled"]) == ("DOES_NOT_FIT", "RAN_OUT", 1024), a
+    assert a["ran_out"]["of"] == a["the_step_that_ran_out"]["step"] and a["ran_out"]["after_steps"] == 2
+
+
 @pytest.mark.parametrize("more,code,why", [
+    ({"env": {"TC1_RUN_ID": "cc12-5070u-1"}}, 12, "the pins"),                                      # it is on a 3060
+    ({"env": {"TC1_RUN_ID": "cc12-5070u-1"}, "card": "NVIDIA GeForce RTX 5070", "gib": 11.0}, 12, "the pins"),       # another limit
     ({"env": {"SEQ": "64"}}, 9, "settings already in the environment: SEQ"),
     ({"env": {"LAYER_MAJOR": "0"}}, 9, "settings already in the environment: LAYER_MAJOR"),
     ({"env": {"PYTORCH_CUDA_ALLOC_CONF": "x"}}, 9, "PYTORCH_CUDA_ALLOC_CONF"),

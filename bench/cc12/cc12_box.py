@@ -21,7 +21,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "p146"), str(HERE.parent / "sapi")]        # flat on the box, in the tree elsewhere
 import cc12_recipes as R  # noqa: E402
 
-STEPS_FILE = HERE / "cc12_steps.json"
+STEPS_FILE, UPDATE_FILE = HERE / "cc12_steps.json", HERE / "cc12_steps_update.json"
 
 
 def sha_file(path):
@@ -34,6 +34,11 @@ def sha_file(path):
 
 def frozen():
     return json.loads(STEPS_FILE.read_text())
+
+
+def update():
+    """The steps Amendment 1 adds, in one of its runs; else None."""
+    return json.loads(UPDATE_FILE.read_text()) if R.updated(os.environ.get("TC1_RUN_ID", "")) else None
 
 
 # ---- before the arms ------------------------------------------------------------------------------------------------
@@ -58,9 +63,12 @@ def pins(args):
            "idle_mib": int(idle[4]) if idle else None, "link_gbps": h2d_pinned_gbps(), "smi": smi(HOST), "python": sys.version.split()[0]}
     print(json.dumps(doc))
     (args.out / "pins.json").write_text(json.dumps(doc, indent=1) + "\n")
-    if (doc["versions"], doc["gnf4"], doc["e4b"], doc["package_sha256"]) != (R.VERSIONS, R.GNF4_SHA, os.environ["E4B_SHA"], R.PACKAGE_SHA256):
+    if (doc["versions"], doc["gnf4"], doc["e4b"], doc["package_sha256"]) != (R.VERSIONS, R.GNF4_SHA, os.environ["E4B_SHA"],
+                                                                                 R.package_of(doc["run_id"])):
         return 9
     if doc["card"] != R.card_of(os.environ["TC1_RUN_ID"]) or doc["cards"] != 1 or not R.MIN_CARD_GIB <= total / 2**30 <= R.MAX_CARD_GIB:
+        return 12
+    if R.updated(doc["run_id"]) and R.limit_of(total) != R.LIMIT:       # its last step was picked for this limit
         return 12
     return 0 if doc["link_gbps"] >= R.MIN_LINK_GBPS and idle and doc["idle_mib"] <= R.MAX_USED_MIB else 18
 
@@ -157,7 +165,7 @@ def plan(args):
     from transformers import AutoTokenizer
 
     from experts4bit_qlora import train
-    tok, out = AutoTokenizer.from_pretrained(str(args.work / "model")), {}
+    tok, out, more = AutoTokenizer.from_pretrained(str(args.work / "model")), {}, None
     for name in R.ARMS:
         s = R.settings(name)
         gates = {R.chunk_from(a) for a in R.ARMS if R.key(a) == R.key(name)}
@@ -175,12 +183,22 @@ def plan(args):
                 "first": first,
                 "worst": {str(g): [{"step": i, "before": before[i], "micro_batches": steps[i]} for i in R.worst(steps, g, answers)]
                            for g in sorted(gates)}}
+            if R.key(name, budget) == R.key("long_auto"):
+                listed = [x["step"] for x in out[R.key(name)]["worst"][str(R.CHUNK_FROM)]]
+                after = range(listed[-1] + 1, listed[-1] + 1 + R.ARMS["long_auto"]["spare"])          # where the stream goes on
+                on, _, _ = micro_batches(train, data, budget, s["GRAD_ACCUM"], after.stop)
+                more = {"spare": on[after.start:], "more": [
+                    {"step": i, "before": before[i], "micro_batches": steps[i]} for i in R.worst(steps, R.CHUNK_FROM, answers, R.LIMIT)
+                    if i not in {*range(R.WARM), *listed, *after}]}
     text = json.dumps(out, sort_keys=True).replace('}, "', '},\n "').replace('], "', '],\n  "') + "\n"
     if args.freeze:
         STEPS_FILE.write_text(text)
+        UPDATE_FILE.write_text(json.dumps(more, sort_keys=True) + "\n")
         return 0
     (args.out / "plan.json").write_text(text)
-    if out != frozen():
+    if update():
+        (args.out / "plan_update.json").write_text(json.dumps(more, sort_keys=True) + "\n")
+    if out != frozen() or update() not in (None, more):
         print("the micro-batches are not the registered ones")
         return 19
     return 0
@@ -189,7 +207,7 @@ def plan(args):
 # ---- one training process -------------------------------------------------------------------------------------------
 def environment(name, work):
     """The trainer's whole environment for one arm: its row of the table, and what the instruments need."""
-    return {**R.ARMS[name]["env"], "STEPS": str(R.steps_wanted(name, frozen())), "DO_GEN": "0", "MODEL": str(work / "model"),
+    return {**R.ARMS[name]["env"], "STEPS": str(R.steps_wanted(name, frozen(), update())), "DO_GEN": "0", "MODEL": str(work / "model"),
             "OUT": str(work / "runs" / name), "TR1_CENSUS": "1", "TR1_CENSUS_OUT": str(work / "runs" / f"{name}.census.json"),
             "E4B_OFFLOAD_STATS": "1", "HF_DATASETS_CACHE": str(work / "cache" / name)}
 
@@ -244,9 +262,11 @@ def arm(args):
         emit("eval", loss=loss, seconds=time.monotonic() - t, rows=len(rows), **memory())
         return loss
 
-    def layer_major_step(*a, **k):
+    def layer_major_step(model, *a, **k):
+        if hasattr(chunked_lm_loss, "update_logits_limit"):
+            state["limit"] = chunked_lm_loss.update_logits_limit(model)
         try:
-            return real_layer_major(*a, **k)
+            return real_layer_major(model, *a, **k)
         except torch.cuda.OutOfMemoryError as e:
             emit("allocator", message=str(e)[:900])
             raise
@@ -267,7 +287,8 @@ def arm(args):
         off.reset_offload_stats()
         emit("step", i=state["n"], of=stream.last, epoch=state["epoch"], began=state["began"], wall_s=row["step_wall_ms"] / 1e3, loss=row["loss"],
              micro_batches=stream.shapes, tokens=stream.tokens, answer_tokens=stream.answers, budget=stream.budget,
-             copies={p: copies.count(p) for p in sorted(set(copies))}, losses=dict(state["losses"]()), padding=padding, **memory())
+             copies={p: copies.count(p) for p in sorted(set(copies))}, losses=dict(state["losses"]()), logits_limit=state.get("limit"),
+             padding=padding, **memory())
         state["n"] += 1
         stream.shapes, stream.tokens, stream.answers = [], 0, 0
         if state["n"] == R.WARM + cfg["timed"] > R.WARM:
@@ -290,12 +311,14 @@ def arm(args):
             super().__init__(*a, **k)
             state["stream"], self.shapes, self.tokens, self.answers, self.of, self.last, self.done = self, [], 0, 0, 0, None, 0
             self.todo = list(table[R.key(name)]["worst"][str(R.chunk_from(name))])
+            if update():                                              # after the spare steps, for which the stream is left where it is
+                self.todo += [None] * cfg["spare"] + update()["more"]
 
         def next(self):
             if not self.out and self.done >= R.WARM + cfg["timed"]:   # the first micro-batch of a step after the timed ones
                 self.of = None
-                if self.todo:
-                    at = self.todo.pop(0)
+                at = self.todo.pop(0) if self.todo else None
+                if at:
                     self.it, self.buf, self.of = iter(self.data), [], at["step"]
                     self.skip(at["before"])
             out = super().next()

@@ -2,7 +2,7 @@
 # CC12, BOX side (CC12-PREREG.md): install, pins, rows, the micro-batch table, the checkpoint, up to four training processes, the verdict.
 # It is bench/tc1/tc1_drive.sh's TC1_RUNNER, after bench/rsm/rsm_run.sh, and keeps that driver's contract (the nonce handshake,
 # summary.txt, TC1_EXIT_CODE.<nonce>, TC1_SUCCESS.<nonce>, TP_DONE.<nonce>).
-# Exit codes, all ones that driver passes on: 0 both required arms were read, an out-of-memory being a reading; 9 a foreign setting, git, the
+# Exit codes, all ones that driver passes on: 0 the required arms were read, an out-of-memory being a reading; 9 a foreign setting, git, the
 # install or a pin; 12 another card; 13 disk; 15 the fetch; 18 the host: its memory, CUDA, its link, or a card already in use; 19 the rows
 # or their micro-batches; 29 a required arm was not read (the others stay in verdict.json); 130 interrupted.
 set -uo pipefail
@@ -50,8 +50,12 @@ arm(){ local name=$1 least=$2 most; most=$(($(left) - RESERVE))
   [ "$most" -ge "$least" ] || { log "$name not started: $(left)s left"; return; }
   python cc12_box.py run "$name" --out "$W" --work "$WORK" --seconds "$most" > "logs/run_$name.log" 2>&1
   log "$name $(tail -1 "logs/run_$name.log" | cut -c1-120), $(left)s left"; }
+if [[ $TC1_RUN_ID == cc12-5070u-* ]]; then                            # CC12-PREREG-AMENDMENT-1.md: this arm alone, on the newer package
+arm long_auto "${CC12_LEAST_S:-600}"
+else
 arm default "${CC12_LEAST_S:-600}"; arm long "${CC12_LEAST_S:-600}"; arm long_auto "${CC12_LEAST_S:-600}"
 arm stock "${CC12_LEAST_S:-1500}"                                     # the slowest arm, and only for a ratio: last, and only with time
+fi
 timeout 120 python cc12_reduce.py "$W" > verdict.json 2> logs/reduce.log || stop 29 "the reducer failed"
 verdict=$(python -c "import json; d = json.load(open('verdict.json')); print(d['verdict'], *(n + '=' + a['verdict'] for n, a in d['arms'].items()))")
 log "VERDICT $verdict"

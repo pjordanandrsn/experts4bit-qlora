@@ -4,6 +4,7 @@
 A recipe changes in ``ARMS`` and nowhere else; ``cc12_box.py plan --freeze`` then writes ``cc12_steps.json`` again."""
 import hashlib
 import json
+import math
 
 MODEL, REVISION = "Qwen/Qwen3-30B-A3B", "ad44e777bcd18fa416d9da3bd8f70d33ebb85d39"
 CONFIG_SHA256 = "2850ddb3bf7aecad20b611e2d44f3077fc8193f4827c93beddd4c02ad63c2297"
@@ -11,6 +12,8 @@ LAYERS = 48
 GNF4_SHA = "5216f9fb2b9ebf3d0d26c0e5ed2151172e7dad5d"                      # grouped-nf4-gemm 0.52.0, what pip installs
 #: sha256 over experts4bit_qlora/'s Python files (package_digest) in the registered tree, c161040fff18edcb67432476d5b610216771c160
 PACKAGE_SHA256 = "f3e53e2e5585797d40beccbabdbb028f63668d32b2740a4df7d3efe156fc8fdb"
+#: Amendment 1: the same digest in the tree where a layer-major update chunks all its losses once their whole logits pass the limit (#2362)
+UPDATED_PACKAGE_SHA256 = "3872efb44927e0fad492d7d518c24a13d4a039e631b01e5e252b0d6fe4aeecad"
 VERSIONS = {"torch": "2.8.0+cu128", "transformers": "5.18.0", "bitsandbytes": "0.50.2", "datasets": "5.2.0"}
 
 #: the 12 GB cards a run id may name, as torch names them. MIN and MAX GiB keep out the 8 GB and 16 GB cards that share a name.
@@ -45,18 +48,54 @@ ARMS = {
     "stock": {"rows": "alpaca", "timed": TIMED, "spare": 0, "run": 1000, "env": {"OFFLOAD_EXPERTS": "1", "FAST_TRAIN": "1"}},
 }
 #: GB: what the package's own estimate allows each arm's measured steps at most, by cc12_bound.py, the same for the three cards
-BOUND_GB = {"default": 11.61, "long": 10.83, "long_auto": 12.67, "stock": 10.11}
+#: "updated" is Amendment 1's `long_auto`.
+BOUND_GB = {"default": 11.61, "long": 10.83, "long_auto": 12.67, "stock": 10.11, "updated": 11.6}
 REQUIRED = ("default", "long")          # a run that reads both is read; the others are read too if they ran
 DEFAULTS = {"SEQ": 192, "TOKEN_BUDGET": 2048, "GRAD_ACCUM": 4, "N_TRAIN": 2000, "R": 8, "ALPHA": 16, "LR": 2e-4}
 VOCAB = 151_936
-#: E4B_CHUNKED_LM_LOSS=auto chunks a micro-batch's loss from this many padded tokens on (1 GiB of fp32 logits)
-CHUNK_FROM = -(-(1 << 30) // (4 * VOCAB))
+GATE = 1 << 30
+#: E4B_CHUNKED_LM_LOSS=auto chunks a micro-batch's loss from this many padded tokens on (GATE bytes of fp32 logits)
+CHUNK_FROM = -(-GATE // (4 * VOCAB))
+SHARE = 5                               # Amendment 1: and a whole layer-major update from this part of the card on, 1/SHARE of its GiB rounded up
+
+
+def updated(run_id):
+    """Whether this is a run of Amendment 1, ``cc12-5070u-1``."""
+    return run_id.startswith("cc12-5070u-")
 
 
 def card_of(run_id):
     """``cc12-3060-1`` -> the card it is for; None for a run id of another form."""
     parts = run_id.split("-")
-    return CARDS.get(parts[1]) if len(parts) == 3 and parts[0] == "cc12" and parts[2].isdigit() else None
+    if len(parts) != 3 or parts[0] != "cc12" or not parts[2].isdigit():
+        return None
+    return CARDS["5070"] if updated(run_id) else CARDS.get(parts[1])
+
+
+def package_of(run_id):
+    return UPDATED_PACKAGE_SHA256 if updated(run_id) else PACKAGE_SHA256
+
+
+def arms_of(run_id):
+    return ("long_auto",) if updated(run_id) else tuple(ARMS)
+
+
+def required_of(run_id):
+    return ("long_auto",) if updated(run_id) else REQUIRED
+
+
+def limit_of(card_bytes):
+    """Amendment 1: the bytes of whole logits one layer-major update may hold on a card of this size before all its losses are chunked."""
+    return max(GATE, (math.ceil(card_bytes / 2**30) << 30) // SHARE)
+
+
+LIMIT = limit_of(12 << 30)              # what Amendment 1's last step was picked for
+
+
+def kept_whole(micro_batches, chunked_from, limit=None):
+    """The padded tokens of each (rows, width) whose loss keeps whole logits, and 0 for one taken in chunks. ``limit`` is Amendment 1's."""
+    kept = [r * w if r * w < chunked_from else 0 for r, w in micro_batches]
+    return [0] * len(kept) if limit is not None and sum(kept) * 4 * VOCAB > limit else kept
 
 
 def settings(arm):
@@ -75,24 +114,22 @@ def key(arm, budget=None):
     return f"{ARMS[arm]['rows']}/{s['N_TRAIN']}/{s['SEQ']}/{budget or s['TOKEN_BUDGET']}/{s['GRAD_ACCUM']}"
 
 
-def worst(steps, chunked_from, answers):
+def worst(steps, chunked_from, answers, limit=None):
     """The steps of a run to measure after the timed ones: the numbers of those that rank first by one of these, in this order.
     ``steps`` holds one list of (rows, width) a step, ``answers`` the answer tokens of the same micro-batches. A micro-batch below
-    ``chunked_from`` padded tokens keeps its whole logits.
+    ``chunked_from`` padded tokens keeps its whole logits, unless ``limit`` is given and those of its step pass it together.
 
     1. the most tokens with whole logits; 2. the same by place in the step, since the last loss is computed on top of the others';
     3. the most padded tokens; 4. the largest micro-batch; 5. the longest row; 6. the most rows; 7. the most answer tokens in a micro-batch
     whose loss is taken in chunks, since a chunk holds answers only. Ties go to the step with more tokens, then to the earlier one."""
-    def whole(m):
-        return m[0] * m[1] if m[0] * m[1] < chunked_from else 0
-
     def total(s):
         return sum(r * w for r, w in s)
-    ranks = [[sum(map(whole, s)) for s in steps]]
-    ranks += [[whole(s[i]) for s in steps] for i in range(len(steps[0]))]
+    kept = [kept_whole(s, chunked_from, limit) for s in steps]
+    ranks = [[sum(k) for k in kept]]
+    ranks += [[k[i] for k in kept] for i in range(len(steps[0]))]
     ranks += [[total(s) for s in steps], [max(r * w for r, w in s) for s in steps], [max(w for _, w in s) for s in steps],
               [sum(r for r, _ in s) for s in steps],
-              [max(0 if whole(m) else n for m, n in zip(s, a)) for s, a in zip(steps, answers)]]
+              [max(0 if m else n for m, n in zip(k, a)) for k, a in zip(kept, answers)]]
     out = []
     for rank in ranks:
         best = max(range(len(steps)), key=lambda i: (rank[i], total(steps[i]), -i))
@@ -119,6 +156,6 @@ def package_digest(folder):
     return h.hexdigest()
 
 
-def steps_wanted(arm, frozen):
-    """The arm's STEPS: warm-up, timed, worst and spare."""
-    return WARM + ARMS[arm]["timed"] + len(frozen[key(arm)]["worst"][str(chunk_from(arm))]) + ARMS[arm]["spare"]
+def steps_wanted(arm, frozen, update=None):
+    """The arm's STEPS: warm-up, timed, worst and spare, then those Amendment 1 adds."""
+    return WARM + ARMS[arm]["timed"] + len(frozen[key(arm)]["worst"][str(chunk_from(arm))]) + ARMS[arm]["spare"] + len(update["more"] if update else ())
