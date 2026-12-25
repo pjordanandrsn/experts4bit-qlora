@@ -249,8 +249,7 @@ def full(tmp_path_factory, tiny, fitted):
 
 def test_the_whole_run(full):
     assert full.code == 0, full.out[-4000:] + "".join(p.read_text()[-1500:] for p in (full.w / "draws").glob("*.log"))
-    started = (full.w / "draws" / "draws-started.txt").read_text().split()
-    assert started == [*red.ORDER, "F-1"] and "draws: DONE" in full.summary
+    assert full.started == [*red.ORDER, "F-1"] and "draws: DONE" in full.summary, full.told()
     assert (full.w / "draws" / "gates-started.txt").read_text().split() == list(red.GATES)
     d = full.verdict
     assert {a: x["verdict"] for a, x in d["gradients"].items()} == dict.fromkeys(red.ARMS, "PASS"), d["gradients"]
@@ -285,7 +284,7 @@ def test_out_of_memory_ends_that_arm_and_not_the_run(tmp_path, tiny, full):
     s = Sandbox(tmp_path, tiny, like=full)
     s.edit("kbl_run.sh", ('clock_log "draws/gpuclk-$tag.txt" &', f'cp {full.w}/draws/gpuclk-$tag.txt draws/ & true &'))
     assert s.run(replay=full.w / "draws", oom=["F-1"]) == 0, s.out[-3000:]
-    assert (s.w / "draws" / "draws-started.txt").read_text().split() == [t for t in red.ORDER if t != "F-2"]
+    assert s.started == [t for t in red.ORDER if t != "F-2"], s.told()
     d = s.verdict
     assert list(d["did_not_fit"]) == ["F-1"] and d["reading"]["F"]["says"] == "IT DOES NOT FIT" and set(d["void"]) == {"F-1", "F-2"}, d
 
@@ -296,7 +295,7 @@ def test_a_check_that_dies_ends_the_run_or_only_its_arm(tmp_path, tiny, full):
     s = Sandbox(tmp_path / "k", tiny, like=full)
     s.edit("kbl_run.sh", ('clock_log "draws/gpuclk-$tag.txt" &', f'cp {full.w}/draws/gpuclk-$tag.txt draws/ & true &'))
     assert s.run(replay=full.w / "draws", dies=["gate-F"]) == 0
-    assert (s.w / "draws" / "draws-started.txt").read_text().split() == ["D-1", "D-2"] and s.verdict["verdict"].startswith("READ ON F: NOT READ")
+    assert s.started == ["D-1", "D-2"] and s.verdict["verdict"].startswith("READ ON F: NOT READ"), s.told()
 
 
 def test_the_deadline_cuts_the_draws_and_what_ran_is_scored(tmp_path, tiny, full):
