@@ -502,13 +502,19 @@ def test_torchs_settings_for_products_are_read_at_both_ends_and_left_alone(R, tm
         torch.backends.cuda.matmul.fp32_precision = start["cuda_fp32_precision"]
 
 
-def test_a_setting_that_torch_will_not_read_says_so_and_stops_nothing(R, monkeypatch):
-    has = torch_has()                                                # another test of this process may have set them
+@pytest.mark.parametrize("card", ["ieee", "none"])
+def test_a_setting_that_torch_will_not_read_says_so_and_stops_nothing(R, monkeypatch, card):
+    before = torch.backends.cuda.matmul.fp32_precision                                              # another test of this process may have set it
+    try:
+        torch.backends.cuda.matmul.fp32_precision = card
+        has = torch_has()
 
-    def refuses():
-        raise RuntimeError("mixed")
-    monkeypatch.setattr(torch, "get_float32_matmul_precision", refuses)
-    assert R.matmul_settings() == {**has, "float32_matmul_precision": "unread: RuntimeError"}
+        def refuses():
+            raise RuntimeError("mixed")
+        monkeypatch.setattr(torch, "get_float32_matmul_precision", refuses)
+        assert has["cuda_fp32_precision"] == card and R.matmul_settings() == {**has, "float32_matmul_precision": "unread: RuntimeError"}
+    finally:
+        torch.backends.cuda.matmul.fp32_precision = before
 
 
 def test_the_autocast_of_each_loop_is_in_the_receipt(R, tmp_path, monkeypatch):
