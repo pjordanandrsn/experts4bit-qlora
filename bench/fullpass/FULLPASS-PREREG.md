@@ -8,7 +8,7 @@
 
 ## Before it can run
 
-TC1 amendment 85 compares the same two commits over 60 steps. This plan starts only after that result is read. If it shows that Unsloth did not run as its source says, this text is amended first.
+TC1 amendment 85 compared the same Unsloth with e4b 0.60.0 over 60 steps, and [its result](../h2h-2026-10-02/tc1/RESULTS-tc1-pos85.md) is read: Unsloth's step took 2.008 s of wall time and e4b's 2.457 s, without start-up. Unsloth's step probably also held the router's load-balancing loss. Here that term is off (`router_aux_loss_coef`, below). This plan waits for e4b's release 0.61.0.
 
 ## The two sides
 
