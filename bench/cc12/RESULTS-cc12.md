@@ -25,12 +25,12 @@ different of 190 for the longer rows.
 | RTX 3060, highest memory allocated | 9.87 GB | 9.07 GB | ran out at 10.27 GB | 9.87 GB |
 | RTX 3060, seconds a step, median (range) | 33.7 (32.2 to 34.9) | 32.6 (29.5 to 34.9) | not timed | 42.2 (40.6 to 43.3) |
 | RTX 3060, tokens a second, all / answers only | 158 / 106 | 203 / 27 | not timed | 126 / 84 |
-| RTX 3060, full run, worked out from 32 timed steps | 10.1 h for 1,000 steps, OVER_8_H | 1.9 h for 190 steps, WITHIN_8_H, one pass over 3,000 rows | not timed | 12.4 h for 1,000 steps, OVER_8_H |
+| RTX 3060, full run, worked out from 32 timed steps | 10.1 h for 1,000 steps, OVER_8_H | 1.9 h for 190 steps, WITHIN_8_H, 3,014 rows from a set of 3,000 | not timed | 12.4 h for 1,000 steps, OVER_8_H |
 | **RTX 5070**, fit, bar 11.0 GB | **FITS** | **FITS** | **DOES_NOT_FIT** | **FITS** |
 | RTX 5070, highest memory allocated | 9.87 GB | 9.06 GB | ran out at 9.49 GB | 9.87 GB |
 | RTX 5070, seconds a step, median (range) | 15.7 (14.9 to 16.2) | 15.4 (13.9 to 16.6) | not timed | 25.3 (24.5 to 26.0) |
 | RTX 5070, tokens a second, all / answers only | 340 / 227 | 428 / 56 | not timed | 210 / 141 |
-| RTX 5070, full run, worked out from 32 timed steps | 5.2 h for 1,000 steps, WITHIN_8_H | 1.0 h for 190 steps, WITHIN_8_H, one pass over 3,000 rows | not timed | 7.8 h for 1,000 steps, WITHIN_8_H |
+| RTX 5070, full run, worked out from 32 timed steps | 5.2 h for 1,000 steps, WITHIN_8_H | 1.0 h for 190 steps, WITHIN_8_H, 3,014 rows from a set of 3,000 | not timed | 7.8 h for 1,000 steps, WITHIN_8_H |
 | either card, upper bound for the measured steps | 11.61 GB | 10.83 GB | 12.67 GB | 10.11 GB |
 
 - **For longer rows, set `E4B_CHUNKED_LM_LOSS=1`.** Without it the third step ran out of memory on both cards, so this recipe does not fit
@@ -42,8 +42,8 @@ different of 190 for the longer rows.
 - **Both boxes ran the package from before #2362**, which splits the loss of that third step by itself on a 12 GB card. It has not run on one,
   and nothing here tests it.
 - **The seconds compare two boxes, not only two cards.** Hosts and links differ: 13.2 GB/s to the RTX 3060, 11.7 to the RTX 5070.
-- **Host memory** peaked at 63.6 and 87.1 GB, of which at most 25.5 and 25.6 GB cannot be dropped. Most of the rest is the checkpoint, held as
-  file cache.
+- **Host memory** peaked at 63.6 and 87.1 GB; at most 25.5 and 25.6 GB of it, as read about once a second, was the program's own memory. Most of the
+  rest is the checkpoint, held as file cache. How little host memory would do was not measured.
 - **The standard offload loop** (`FAST_TRAIN=1` in place of `LAYER_MAJOR=1`) took 1.25 times as long a step on the RTX 3060 and 1.61 times on the
   RTX 5070, on the same steps and with the same peak. On an RTX 4090 that ratio was 1.46 ([lane P146](../p146/RESULTS-p146.md)). Why it differs was not
   measured.

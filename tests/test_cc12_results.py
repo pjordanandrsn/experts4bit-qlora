@@ -117,8 +117,10 @@ def test_the_table_states_what_the_receipts_say(box):
     assert cells(f"{card}, seconds a step") == [f"{x['step_s_median']:.1f} ({x['step_s_range'][0]:.1f} to {x['step_s_range'][1]:.1f})" if x else "not timed" for x in t]
     assert cells(f"{card}, tokens a second") == [f"{x['tokens_a_s']:.0f} / {x['answer_tokens_a_s']:.0f}" if x else "not timed" for x in t]
     assert {x["timed_steps"] for x in t if x} == {32}
-    for a, x, cell in zip(d, t, cells(f"{card}, full run, worked out from 32 timed steps"), strict=True):
+    for n, a, x, cell in zip(ARMS, d, t, cells(f"{card}, full run, worked out from 32 timed steps"), strict=True):
         assert cell.startswith(f"{x['run_hours']:.1f} h for {x['run_steps']:,} steps, {a['time_verdict']}" if x else "not timed")
+        if n == "long":
+            assert cell.endswith(f"{x['run_rows']:,} rows from a set of {x['distinct_rows']:,}")
 
 
 def test_the_page_opens_with_what_was_not_done():
@@ -152,7 +154,7 @@ def test_the_page_opens_with_the_room_left_beside_the_training():
 def test_the_page_states_the_hosts_and_their_links():
     host = [[a["host_memory"] for a in verdict(b)["arms"].values()] for b in BOXES]
     x, y = ([f"{max(h[k] for h in hs) / 1e9:.1f}" for hs in host] for k in ("VmHWM", "RssAnon+RssShmem"))
-    assert f"peaked at {x[0]} and {x[1]} GB, of which at most {y[0]} and {y[1]} GB cannot be dropped" in page()
+    assert f"peaked at {x[0]} and {x[1]} GB; at most {y[0]} and {y[1]} GB of it, as read about once a second, was the program's own memory" in page()
     a, b = (verdict(b)["box"]["link_gbps"] for b in BOXES)
     assert f"{a:.1f} GB/s to the RTX 3060, {b:.1f} to the RTX 5070" in page()
 
