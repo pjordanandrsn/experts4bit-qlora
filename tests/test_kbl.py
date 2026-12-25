@@ -400,19 +400,43 @@ def test_the_box_runs_the_second_plan():
     assert fresh.kml.E4B_SHA == fresh.E4B_SHA == fresh.RUNS["kbl-5090-2"][0]
 
 
-def test_the_second_box_has_the_bars_of_the_first(second):
+MET = re.compile(r"(?<!NOT )\bMET\b")
+STAYS = ". THE GOAL STAYS NOT MET"
+MEDIANS = ". BOTH MEDIANS AT OR BELOW 1.975 S, AS A DESCRIPTION ONLY: "
+
+
+def _loss(x):
+    return lambda box: [_set(t, "eval_loss_final", x)(box) for t in red.DRAWS["F"]]
+
+
+def test_the_second_box_reads_the_gain_and_never_the_goal(second):
     good = judged()
-    assert good["void"] == {} and good["verdict"] == "GOAL, READ ON F: MET" and list(good["goal"]) == ["F"] and good["held_out_minus_D"] == {"F": 0.0}
+    assert good["void"] == {} and good["verdict"] == f"READ ON F: A GAIN OVER D{MEDIANS}YES{STAYS}" and list(good["reading"]) == ["F"] and good["held_out_minus_D"] == {"F": 0.0}
+    assert good["goal"] == "NOT MET on kbl-5090-1; this box does not ask again" and "to_the_goal" not in good["reading"]["F"]
     assert "rebuild_ms_a_kept_pass" not in good and "the_setting_works_as" not in good and good["rules"] == "KBL-PREREG.md with Amendments 1 and 2"
-    for pair in ((1.9751, 1.96), (1.9885, 1.989), (1.90, 1.98), (2.39, 2.401)):
-        now = judged(_times(F=pair))["goal"]["F"]
+    for pair, says in (((1.975, 1.975), "A GAIN OVER D" + MEDIANS + "YES"), ((1.9751, 1.96), "A GAIN OVER D" + MEDIANS + "NO"), ((1.9885, 1.989), "A GAIN OVER D" + MEDIANS + "NO"),
+                       ((1.90, 1.98), "A GAIN OVER D" + MEDIANS + "NO"), ((2.39, 2.401), "NO GAIN OVER D" + MEDIANS + "NO")):
+        now = judged(_times(F=pair))
+        assert now["verdict"] == f"READ ON F: {says}{STAYS}"
         red.use("kbl-5090-1")
-        assert now == judged(_times(F=pair))["goal"]["F"] and now["says"] != "MET"
+        then = judged(_times(F=pair))["goal"]["F"]
+        assert all(now["reading"]["F"][k] == then[k] for k in ("s_per_step", "over_D", "a_gain_over_D", "peak_allocated_gb", "longest_micro_batch_peaks_gb"))
         red.use(red.LAST)
-    assert judged(lambda box: _out_of_memory(box, "F-1"))["verdict"] == "GOAL, READ ON F: NOT MET: IT DOES NOT FIT"
-    assert judged(_set("F-1", "eval_loss_final", float("nan")))["verdict"].startswith("GOAL, READ ON F: NOT READ")
-    assert judged(said={**SAID, "F": {"verdict": "DIFFER", "why": ["1 of 576"], "first_step": STEP}})["verdict"] == "GOAL, READ ON F: NOT READ: ITS GRADIENTS ARE NOT D'S"
-    assert judged(lambda box: [_set(t, "eval_loss_final", 1.206)(box) for t in red.DRAWS["F"]])["verdict"].startswith("STOP: the held-out loss moved in F")
+    d = judged(_loss(1.206))
+    assert d["verdict"].startswith("STOP: the held-out loss moved in F") and d["reading"]["F"]["says"] == "NOT READ: THE HELD-OUT LOSS MOVED"
+
+
+@pytest.mark.parametrize("change,said,says", [
+    (None, SAID, "A GAIN OVER D"), (_times(F=(1.0, 1.1)), SAID, "A GAIN OVER D"), (_times(F=(1.99, 1.96)), SAID, "A GAIN OVER D"), (_times(F=(2.5, 2.6)), SAID, "NO GAIN OVER D"),
+    (_times(F=(1.9, 1.9), D=(1.8, 2.4)), SAID, "NO GAIN OVER D"), (lambda box: _out_of_memory(box, "F-1"), SAID, "IT DOES NOT FIT"),
+    (_set("F-1", "peak_vram_gb", 24.0), SAID, "ITS MEMORY IS NOT UNDER 24.0 GB"), (_set("F-1", "eval_loss_final", float("nan")), SAID, "NOT READ: a draw or its gradient check"),
+    (_set("D-1", "eval_loss_final", float("nan")), SAID, "NOT READ: a draw of D is missing or void"), (_loss(1.206), SAID, "NOT READ: THE HELD-OUT LOSS MOVED"),
+    (_loss(1.19), SAID, "NOT READ: THE HELD-OUT LOSS MOVED"), (None, {**SAID, "F": {"verdict": "DIFFER", "why": ["1 of 576"], "first_step": STEP}}, "NOT READ: ITS GRADIENTS ARE NOT D'S")])
+def test_whatever_the_second_box_reads_the_goal_is_not_met(second, change, said, says):
+    d = judged(change, said)
+    assert d["reading"]["F"]["says"].startswith(says), d["reading"]["F"]
+    assert not MET.search(json.dumps(d)) and (d["verdict"].startswith("STOP") or d["verdict"].startswith("READ ON F: " + says) and d["verdict"].endswith(STAYS)), d["verdict"]
+    assert MET.search("GOAL, READ ON F: MET") and MET.search("NOT READ. MET") and not MET.search(STAYS)
 
 
 @pytest.mark.parametrize("path,why", [
@@ -421,7 +445,7 @@ def test_the_second_box_has_the_bars_of_the_first(second):
 def test_a_peak_of_zero_voids_the_draw(second, path, why):
     for value in (0, 0.0, -1.0):
         d = judged(_set("F-2", *path, value))
-        assert d["void"] == {"F-2": [why]} and d["goal"]["F"]["says"].startswith("NOT READ")
+        assert d["void"] == {"F-2": [why]} and d["reading"]["F"]["says"].startswith("NOT READ")
 
 
 def test_a_copied_draw_counts_for_neither(second):
@@ -429,7 +453,45 @@ def test_a_copied_draw_counts_for_neither(second):
         box["F-2"] = {**copy.deepcopy(box["F-1"]), "tag": "F-2"}
     d = judged(copied)
     assert d["void"] == {"F-1": ["its step times are those of F-2, all of them"], "F-2": ["its step times are those of F-1, all of them"]}
-    assert d["goal"]["F"]["says"].startswith("NOT READ") and judged(_times(F=(1.95, 1.95)))["goal"]["F"]["says"] == "MET"
+    assert d["reading"]["F"]["says"].startswith("NOT READ") and judged(_times(F=(1.95, 1.95)))["reading"]["F"]["says"] == "A GAIN OVER D"
+
+
+def _hook(monkeypatch):
+    pytest.importorskip("torch")
+    monkeypatch.syspath_prepend(str(KBL))
+    monkeypatch.syspath_prepend(str(ROOT / "bench" / "kml"))
+    return _module("kbl_hook")
+
+
+def test_the_allocator_is_read_between_the_steps_and_can_end_none(monkeypatch):
+    hook, order = _hook(monkeypatch), []
+    stats = {"reserved_bytes.all.current": 9, "segment.all.current": 3, "inactive_split_bytes.all.current": 2, "other": 1}
+
+    class Card:
+        def memory_stats(self):
+            order.append("read")
+            return stats
+    monkeypatch.setattr(hook.kml.Observer, "step_edge", lambda self, i: order.append("lane KML's edge"))
+    seen = hook.Observer(Card())
+    seen.allocator = []
+    seen.step_edge(0)
+    assert order == ["lane KML's edge", "read"] and seen.allocator == [{"reserved_bytes": 9, "segments": 3, "split_and_unused_bytes": 2}]
+    for broken in (object(), type("Card", (), {"memory_stats": lambda self: {}})(), type("Card", (), {"memory_stats": lambda self: 1 / 0})()):
+        seen.cuda = broken
+        seen.step_edge(1)
+    assert seen.allocator[1:] == [None, None, None]
+
+
+def test_the_arm_s_clock_is_closed_before_that_read_and_opened_after_it():
+    body = (ROOT / "bench" / "tc1" / "tc1_trainer_arm.py").read_text(encoding="utf-8").split("    def _edge(self, last=False):")[1].split("\n\n\n")[0]
+    where = [body.index(x) for x in ("now = time.perf_counter()", "dt = now - self.t_step", 'T.arm_hook_call(self.hook, "step_edge", i)', "self.t_step = time.perf_counter()")]
+    assert where == sorted(where) and body.count("perf_counter()") == 2
+
+
+@pytest.mark.parametrize("held", [None, [], [None] * 61, "nonsense", [{"reserved_bytes": float("nan")}] * 61, [{"reserved_bytes": 0, "segments": -1}]])
+def test_what_the_allocator_holds_is_judged_by_nothing(second, held):
+    plain = judged()
+    assert judged(lambda box: [box[t]["arm_hook"]["record"].__setitem__("allocator_after_each_step", held) for t in red.ORDER]) == plain and plain["void"] == {}
 
 
 def test_the_order_of_the_second_box(second, tmp_path, passing):
@@ -457,7 +519,7 @@ def test_the_command_scores_either_box(tmp_path, passing, monkeypatch, capsys):
         monkeypatch.setattr("sys.argv", ["kbl_reduce.py", "score", str(folder), *(["--run", run] if run != red.LAST else [])])
         red.main()
         said = capsys.readouterr().out.strip().splitlines()[-1]
-        assert said.startswith("VERDICT GOAL, READ ON F: MET") and ("BESIDE IT, K" in said) == (run != red.LAST)
+        assert said.startswith("VERDICT GOAL, READ ON F: MET. BESIDE IT, K") if run != red.LAST else said == f"VERDICT READ ON F: A GAIN OVER D{MEDIANS}YES{STAYS}"
     red.use("kbl-5090-1")
 
 

@@ -36,8 +36,12 @@ The two boxes are never pooled.
 The clock rule and its repeats, the longest text, held-out loss, void draws and a run that is cut: as registered, with Amendment 1. A draw is void in two more cases: a peak that is not
 above zero, and step times that are all those of another draw. Neither changes a byte of the first box's verdict.
 
+**As description only**, the same way in D and F: before the first step and after each one, what PyTorch's allocator has reserved, in how many segments, and how much of it lies split
+and unused. It is read between two steps, in neither one's time. No bar reads it, and it can void no draw.
+
 **A gain** means that all four ratios of F to D are below 1, as registered. The page gives the four ratios, both draws of either arm, and what F allocates, what it reserves, and the
-estimate for the whole card.
+estimate for the whole card. The scorer prints whether there is a gain, whether both medians were at or below 1.975 s, as a description only, and that the goal stays not met. It has
+no words for this box that say anything else about the goal.
 
 | this box's F | what the results page and the docs say |
 |---|---|

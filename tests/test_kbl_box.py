@@ -66,7 +66,15 @@ def _arm(argv):
         return 0
     if not (replay and tag.startswith("gate-")):
         _fused_without_a_card()
-    return kmlbox._arm(argv)
+    import torch
+    torch.cuda.memory_stats = lambda: {"reserved_bytes.all.current": 5 * 10 ** 9, "segment.all.current": 70, "inactive_split_bytes.all.current": 10 ** 8}
+    code = kmlbox._arm(argv)
+    made = Path(argv[argv.index("--out") + 1]) / f"qwen3kbl_e4b_{tag}.json"
+    if not tag.startswith("gate-") and made.exists():      # told that it runs on a CPU, the arm writes a peak of 0, which voids a draw: here is the stand-in card's
+        doc = json.loads(made.read_text())
+        assert doc["peak_vram_gb"] == 0.0
+        made.write_text(json.dumps({**doc, "peak_vram_gb": round(max(e["peak_allocated"] for e in doc["arm_hook"]["record"]["edges"]) / 1e9, 3)}))
+    return code
 
 
 def _box_python(argv):
@@ -248,7 +256,7 @@ def test_the_whole_run(full):
     assert {a: x["verdict"] for a, x in d["gradients"].items()} == dict.fromkeys(red.ARMS, "PASS"), d["gradients"]
     assert all(x["same_bytes"] == x["expected"] == 4 * 2 * LAYERS + 4 * LAYERS for x in d["gradients"].values()), d["gradients"]
     assert d["void"] == {}, d["void"]                      # every draw kept what the table says, micro-batch by micro-batch, and ran as many products
-    assert list(d["repeated"]) == ["F-1"] and list(d["goal"]) == ["F"] and d["verdict"] in full.summary and d["host"]["cpu"] == "A CPU @ 5 GHz"
+    assert list(d["repeated"]) == ["F-1"] and list(d["reading"]) == ["F"] and d["verdict"].endswith("THE GOAL STAYS NOT MET") and d["verdict"] in full.summary and d["host"]["cpu"] == "A CPU @ 5 GHz"
 
 
 def test_what_the_draws_say(full):
@@ -262,6 +270,8 @@ def test_what_the_draws_say(full):
     p, n = gate["kept_by_micro_batch"][0]
     assert n > sum(p <= x for x in table["F"]["later"]) and gate["first_step"] == f["first_step"] == d["first_step"]
     assert f["longest_micro_batch"]["kept"][0][0] == f["longest_micro_batch"]["slots"] and len(f["longest_micro_batch"]["kept"]) == 2 and "rebuild_cost" not in f
+    held = {"reserved_bytes": 5 * 10 ** 9, "segments": 70, "split_and_unused_bytes": 10 ** 8}
+    assert f["allocator_after_each_step"] == d["allocator_after_each_step"] == [held] * (STEPS + 1)
 
 
 def test_nothing_is_installed_or_fetched_before_the_box_is_accepted(full):
@@ -277,7 +287,7 @@ def test_out_of_memory_ends_that_arm_and_not_the_run(tmp_path, tiny, full):
     assert s.run(replay=full.w / "draws", oom=["F-1"]) == 0, s.out[-3000:]
     assert (s.w / "draws" / "draws-started.txt").read_text().split() == [t for t in red.ORDER if t != "F-2"]
     d = s.verdict
-    assert list(d["did_not_fit"]) == ["F-1"] and d["goal"]["F"]["says"] == "NOT MET: IT DOES NOT FIT" and set(d["void"]) == {"F-1", "F-2"}, d
+    assert list(d["did_not_fit"]) == ["F-1"] and d["reading"]["F"]["says"] == "IT DOES NOT FIT" and set(d["void"]) == {"F-1", "F-2"}, d
 
 
 def test_a_check_that_dies_ends_the_run_or_only_its_arm(tmp_path, tiny, full):
@@ -286,13 +296,13 @@ def test_a_check_that_dies_ends_the_run_or_only_its_arm(tmp_path, tiny, full):
     s = Sandbox(tmp_path / "k", tiny, like=full)
     s.edit("kbl_run.sh", ('clock_log "draws/gpuclk-$tag.txt" &', f'cp {full.w}/draws/gpuclk-$tag.txt draws/ & true &'))
     assert s.run(replay=full.w / "draws", dies=["gate-F"]) == 0
-    assert (s.w / "draws" / "draws-started.txt").read_text().split() == ["D-1", "D-2"] and s.verdict["verdict"].startswith("GOAL, READ ON F: NOT READ")
+    assert (s.w / "draws" / "draws-started.txt").read_text().split() == ["D-1", "D-2"] and s.verdict["verdict"].startswith("READ ON F: NOT READ")
 
 
 def test_the_deadline_cuts_the_draws_and_what_ran_is_scored(tmp_path, tiny, full):
     s = Sandbox(tmp_path, tiny, like=full)
     assert s.run(replay=full.w / "draws", env={"TC1_DEADLINE_EPOCH": str(int(time.time()) + 400)}) == 12
-    assert "CUT" in s.summary and s.verdict["goal"]["F"]["says"].startswith("NOT READ") and "arm gate-D" not in s.calls
+    assert "CUT" in s.summary and s.verdict["reading"]["F"]["says"].startswith("NOT READ") and "arm gate-D" not in s.calls
 
 
 @pytest.mark.parametrize("code,why,env,case", [

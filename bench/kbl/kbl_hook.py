@@ -1,9 +1,10 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
 """Lane KBL's two hooks into the training arm: ``TC1_ARM_HOOK=kbl_hook:make`` observes a timed draw, ``kbl_hook:gate`` checks an arm's gradients and
-trains nothing. Both are lane KML's (kml_hook.py), with three things of its own:
+trains nothing. Both are lane KML's (kml_hook.py), with four things of its own:
 
 - ``KBL_KEEP`` switches the package's setting on, once the arm has loaded its model: :func:`keep_layers_under`;
 - after every training forward it writes down the padded positions and the layers that were kept, as the package counted them;
+- between two steps, in neither one's time, it writes down what PyTorch's allocator holds (Amendment 2);
 - the gradient checks run the step that ``kbl_reduce.CHECKED_STEP`` names, whose four micro-batches keep four different numbers of layers."""
 import os
 
@@ -62,10 +63,28 @@ class AttentionRuns(kml.AttentionRuns):
 kml.as_it_is, kml.first_step, kml.AttentionRuns = as_it_is, checked_step, AttentionRuns
 
 
+ALLOCATOR = {"reserved_bytes": "reserved_bytes.all.current", "segments": "segment.all.current", "split_and_unused_bytes": "inactive_split_bytes.all.current"}
+
+
+def allocator(cuda):
+    """What PyTorch's allocator holds now, by its own count. None where it cannot be read: a description, and no draw ends or is judged by it."""
+    try:
+        now = cuda.memory_stats()
+        return {name: int(now[key]) for name, key in ALLOCATOR.items()}
+    except Exception:
+        return None
+
+
 class Observer(kml.Observer):
     def post_load(self, args, model):
         switch_on(model, args)
+        self.allocator = []
         super().post_load(args, model)
+
+    def step_edge(self, i):
+        """The arm has closed step ``i`` and starts the next one's clock after this returns: what is read here is in no step's time."""
+        super().step_edge(i)
+        self.allocator.append(allocator(self.cuda))
 
     def _twice(self, rows, k):
         n = len(KEPT)
@@ -74,7 +93,7 @@ class Observer(kml.Observer):
 
     def record(self):
         kept = list(KEPT)                                  # of the timed steps: nothing below has run yet
-        return {**super().record(), "kept_by_micro_batch": kept, "table": {"up_to": red.TABLE["up_to"]}}
+        return {**super().record(), "kept_by_micro_batch": kept, "table": {"up_to": red.TABLE["up_to"]}, "allocator_after_each_step": self.allocator}
 
 
 def make():
