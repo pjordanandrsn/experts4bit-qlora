@@ -70,6 +70,19 @@ To train the built-in Alpaca example:
 MODEL=Qwen/Qwen3-30B-A3B OFFLOAD_EXPERTS=1 STEPS=150 R=8 TRAIN_EXPERTS=1 OUT=./out python -m experts4bit_qlora.train
 ```
 
+To train in your own loop on the grouped kernels (install the `fast` extra):
+
+```python
+from experts4bit_qlora import QLoRASetup, build_optimizer, prepare_qlora_training
+
+prepared = prepare_qlora_training("Qwen/Qwen3-30B-A3B", QLoRASetup(), optimizer="adamw_8bit")
+optimizer = build_optimizer(prepared, "adamw_8bit", lr=2e-4)
+for batch in batches:                      # yours: input_ids, attention_mask and labels, on the card
+    prepared.model(**batch).loss.backward()
+    optimizer.step()
+    optimizer.zero_grad()
+```
+
 For your own dataset and reusable native adapters, see [Loggetta's training guide](https://github.com/pjordanandrsn/loggetta/blob/main/docs/TRAINING.md).
 
 ## Choose the path you need

@@ -103,6 +103,8 @@ print(f"one expert-adapter step completed; loss={loss.item():.4f}")
 
 The assertion is there because acceleration must be observed, not assumed: `enable_fast_train` returns `0` rather than raising when the kernel package is absent, and from the caller's side `0` looks exactly like the per-expert loop it was meant to replace. Keep the assert in your own loop.
 
+For 8-bit AdamW, use `build_optimizer(trainable, "adamw_8bit", lr=1e-4)` in place of `torch.optim.AdamW`: bitsandbytes' updates, with one wait for the card a step instead of one after every tensor.
+
 The shipped trainer provides dataset training (tatsu-lab/alpaca, response-only loss) and adapter checkpoints from environment variables (there are no CLI flags; `--help` prints them). It runs the per-expert reference loop unless `FAST_TRAIN=1` (the fused path, `enable_fast_train(model, dgrad=True)`, refused when it patches nothing); `LAYER_MAJOR=1` implies it. Without `MODEL`, it and `infer` default to `allenai/OLMoE-1B-7B-0924`, not the model above; set `MODEL=` on both to change it:
 
 ```bash

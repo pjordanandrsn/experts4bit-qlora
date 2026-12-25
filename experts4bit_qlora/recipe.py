@@ -66,7 +66,8 @@ class QLoRASetup:
     keep_moe_layers: int = 0
     #: keep whole decoder layers instead of recomputing them, for each micro-batch as many as its length leaves room for under this peak in GB
     #: (:mod:`~experts4bit_qlora.engines.keep_layers`, Qwen3-MoE); None recomputes every layer. It counts what PyTorch allocates: PyTorch's cache and
-    #: CUDA's own memory come on top, so give a number well below the card's size
+    #: CUDA's own memory come on top, so give a number well below the card's size. It also turns on the kernel's compact adapter form for the whole
+    #: run (``NF4_QLORA_COMPACT_DELTA``); set that variable to 0 first to leave it off in the recomputed layers, which can be faster on a fast processor
     keep_layers_under_gb: float | None = None
     #: whether the training loop still holds the model's output during the backward (``out = model(...); out.loss.backward()``, as ``train.py`` does).
     #: False, for a loop that takes only the loss from it (HF Trainer), leaves the output's logits out of the estimate and of ``keep_layers_under_gb``.
@@ -659,6 +660,25 @@ OPTIMIZERS = {
     "adamw_8bit": (lambda ab: 2 + 8 / 256, "two uint8 states + an fp32 absmax per 256 values each "
                                             "(bitsandbytes.optim.AdamW8bit)"),
 }
+
+
+def build_optimizer(params, optimizer: str = "adamw", **settings):
+    """The optimizer that the estimate prices under this name, a key of :data:`OPTIMIZERS`: pass the same name to
+    :func:`estimate_qlora_footprint`, :func:`prepare_qlora_training` and here.
+
+    ``params`` is what :func:`prepare_qlora_training` returned, or parameters, or parameter groups. ``settings`` go to the optimizer (``lr``,
+    ``weight_decay``, ``betas``). ``"adamw"`` is ``torch.optim.AdamW``. ``"adamw_8bit"`` is :class:`~experts4bit_qlora.engines.adamw8bit.AdamW8bit`:
+    bitsandbytes' 8-bit AdamW with one wait for the card a step instead of one a tensor. bitsandbytes' own class gives the same bytes.
+    HF Trainer takes the result as ``optimizers=(optimizer, None)``.
+    """
+    if optimizer not in OPTIMIZERS:
+        raise ValueError(f"optimizer {optimizer!r} is not one of {sorted(OPTIMIZERS)}")
+    params = params.trainable if isinstance(params, PreparedQLoRA) else params
+    if optimizer == "adamw":
+        return torch.optim.AdamW(params, **settings)
+    from .engines.adamw8bit import AdamW8bit
+
+    return AdamW8bit(params, **settings)
 
 
 #: Optimizers whose step also holds a temporary the size of the parameter group it is at: torch's AdamW in its ``foreach`` form, the default
@@ -1259,7 +1279,7 @@ def estimate_qlora_footprint(topology, setup: QLoRASetup, *, tokens_per_microbat
         items.append(FootprintItem("kept decoder layers", "device", max(above, first), "heuristic",
                                    f"{n_keep} of {n_layers} layers kept at {T} tokens in one row, {n_first} in a step's first micro-batch, whose backward makes the "
                                    f"gradients; {one / 1e6:.0f} MB each, under {setup.keep_layers_under_gb:g} GB with {ALLOCATOR_ROUNDING:.1%} for the allocator's "
-                                   "rounding; not measured on a card"))
+                                   "rounding. Only Qwen3-30B-A3B on an RTX 5090 was measured, with a 24.0 GB limit and a peak of 23.79 GB allocated (bench/kbl)"))
     # --- the held-out evaluation: a no-grad forward of one micro-batch with labels, after an optimizer step --------------
     # No gradients are live (zeroed to None after the step); everything else is. Its loss buffers can exceed the training
     # step's peak: on TC1's packed 4,096-token Qwen3-30B-A3B rows with stock evaluation they were the run peak.
@@ -1418,6 +1438,7 @@ def prepare_qlora_training(model_id, setup: QLoRASetup, *, device="cuda", revisi
     Refuses (``ValueError``) a setup :func:`setup_refusals` rejects for this model, before loading anything, and a loaded
     model whose LM head is not the width the setup was priced at (:func:`vocab_width_refusal`), before any engine is enabled.
     ``optimizer`` (a key of :data:`OPTIMIZERS`) is read for ``keep_layers_under_gb`` only: its state takes part of the room.
+    :func:`build_optimizer` builds it.
     """
     from .arch.topology import describe_moe
     from .loader import load_moe_4bit_streaming

@@ -19,15 +19,23 @@ priced, so give a number well below the card's size.
 
 One micro-batch is priced at a time. A loop that runs a second forward before the first one's backward holds the kept layers of both.
 
+**The kernel's compact adapter form** (``NF4_QLORA_COMPACT_DELTA=1``) is on for the whole run while the setting is, in the recomputed layers too: the
+same values. It saves the processor work and gives the card more: without kept layers, in an older version, it once made a step 1.3 to 1.6 % slower on
+a fast processor. Whether it lowers the peak depends on the run. To leave it off in the recomputed layers, set ``NF4_QLORA_COMPACT_DELTA=0`` before the setting is applied; any value
+you set yourself holds there. A kept layer always uses the form, since its price needs it.
+
 **What a kept layer holds** is less than autograd would hold on its own: :mod:`~experts4bit_qlora.engines.kept_tensors` makes the cheap ones again.
 Loss and gradients are the bytes of the recomputed layer, but for ``E4B_DOWN_SKIP=1``: there the recompute itself rounds the routing weights'
 gradient another way, and a kept layer does not.
 
-Not measured on a card yet: neither the time it saves nor the peak it reaches."""
+**Measured on one card, in one recipe.** Qwen3-30B-A3B on an RTX 5090, lane KBL's recipe with ``NF4_QLORA_COMPACT_DELTA=1`` for the whole run and a limit
+of 24.0 GB: a step took 0.82 to 0.84 of the defaults' time, at a peak of 23.79 GB allocated and 25.26 GB reserved (``bench/kbl/RESULTS-kbl.md``). That
+run had the form switched on by hand; the setting now does it. Other models, limits and cards were not measured."""
 from __future__ import annotations
 
 import functools
 import warnings
+import weakref
 from dataclasses import replace
 
 import torch
@@ -95,22 +103,32 @@ class KeptLayers:
         self.on = [False] * len(self.layers)            # which layers the forward that is running keeps
         self.forwards = self.kept = self.warned_at = 0
         self.last = None                                # (positions, layers kept) of the last training forward
+        self.kept_forward = None                        # kept_tensors.kept_layer_forward() from the first kept layer of a forward to its end
         self._own = [layer.__dict__.get("forward") for layer in self.layers]
         for i, layer in enumerate(self.layers):
             layer.forward = self._wrap(i, layer.forward)
         self._hooks = (self.stack.register_forward_pre_hook(self._before, with_kwargs=True),
                        self.stack.register_forward_hook(self._after, always_call=True))
+        self._compact = weakref.finalize(self, kept_tensors.compact_from_now())       # taken back once: by remove(), or when the model is gone
+        self._compact.atexit = False
 
     def _wrap(self, i, forward):
         @functools.wraps(forward)
         def run(*args, **kwargs):
             if not self.on[i]:
                 return forward(*args, **kwargs)
-            with kept_tensors.kept_layer_forward():
+            if self.kept_forward is None:                        # the kept layers are the last ones: switched on once, and off in _after
+                self.kept_forward = kept_tensors.kept_layer_forward()
+                self.kept_forward.__enter__()
+            try:
                 return forward(*args, **kwargs)
+            except BaseException:                                # an interrupt from the keyboard does not get to the hook
+                self._after()
+                raise
         return run
 
     def _before(self, stack, args, kwargs):
+        self._after()                                            # a forward that was interrupted between two layers did not get there
         ids = kwargs.get("input_ids", args[0] if args else None)
         ids = kwargs.get("inputs_embeds") if ids is None else ids
         # Only where a recompute would follow: training, with gradients, and every layer still checkpointed by its owner.
@@ -129,6 +147,9 @@ class KeptLayers:
             self.peak()
 
     def _after(self, *_):
+        entered, self.kept_forward = self.kept_forward, None
+        if entered is not None:
+            entered.__exit__(None, None, None)
         for i, on in enumerate(self.on):
             if on:
                 self.on[i], self.layers[i].gradient_checkpointing = False, True
@@ -152,6 +173,7 @@ class KeptLayers:
 
     def remove(self) -> None:
         self._after()
+        self._compact()
         for hook in self._hooks:
             hook.remove()
         for layer, own in zip(self.layers, self._own):

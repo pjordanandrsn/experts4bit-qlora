@@ -79,6 +79,19 @@ To train the built-in Alpaca example:
 MODEL=Qwen/Qwen3-30B-A3B OFFLOAD_EXPERTS=1 STEPS=150 R=8 TRAIN_EXPERTS=1 OUT=./out python -m experts4bit_qlora.train
 ```
 
+To train in your own loop on the grouped kernels (install the `fast` extra):
+
+```python
+from experts4bit_qlora import QLoRASetup, build_optimizer, prepare_qlora_training
+
+prepared = prepare_qlora_training("Qwen/Qwen3-30B-A3B", QLoRASetup(), optimizer="adamw_8bit")
+optimizer = build_optimizer(prepared, "adamw_8bit", lr=2e-4)
+for batch in batches:                      # yours: input_ids, attention_mask and labels, on the card
+    prepared.model(**batch).loss.backward()
+    optimizer.step()
+    optimizer.zero_grad()
+```
+
 For your own dataset and reusable native adapters, see Loggetta's training guide <https://github.com/pjordanandrsn/loggetta/blob/main/docs/TRAINING.md>.
 
 ## Choose the path you need
@@ -661,6 +674,8 @@ print(f"one expert-adapter step completed; loss={loss.item():.4f}")
 
 The assertion is there because acceleration must be observed, not assumed: `enable_fast_train` returns `0` rather than raising when the kernel package is absent, and from the caller's side `0` looks exactly like the per-expert loop it was meant to replace. Keep the assert in your own loop.
 
+For 8-bit AdamW, use `build_optimizer(trainable, "adamw_8bit", lr=1e-4)` in place of `torch.optim.AdamW`: bitsandbytes' updates, with one wait for the card a step instead of one after every tensor.
+
 The shipped trainer provides dataset training (tatsu-lab/alpaca, response-only loss) and adapter checkpoints from environment variables (there are no CLI flags; `--help` prints them). It runs the per-expert reference loop unless `FAST_TRAIN=1` (the fused path, `enable_fast_train(model, dgrad=True)`, refused when it patches nothing); `LAYER_MAJOR=1` implies it. Without `MODEL`, it and `infer` default to `allenai/OLMoE-1B-7B-0924`, not the model above; set `MODEL=` on both to change it:
 
 ```bash
@@ -1164,6 +1179,7 @@ Register: [`../claims.json`](../claims.json). The position, **measured** (receip
     "experts4bit_qlora.engines.fast:enable_fast_train",
     "experts4bit_qlora.engines.batched:enable_batched_train",
     "experts4bit_qlora.recipe:prepare_qlora_training",
+    "experts4bit_qlora.recipe:build_optimizer",
     "experts4bit_qlora.recipe:estimate_qlora_footprint",
     "experts4bit_qlora.arch.topology:describe_moe",
     "cli:python -m experts4bit_qlora.train"
