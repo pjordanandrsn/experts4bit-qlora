@@ -34,7 +34,8 @@ different of 190 for the longer rows.
 
 - **For longer rows, set `E4B_CHUNKED_LM_LOSS=1`.** Without it the third step ran out of memory on both cards, so this recipe does not fit
   on either as asked. The trainer halved its token budget to 1,024 and went on. The plan expected it, and for the RTX 5070 this page said so
-  before that recipe started. In the first step, where one micro-batch is below the size at which the default starts to split the loss,
+  before that recipe started. That very step was not run with the setting. The steps that were had up to 7,872 padded tokens, against its
+  6,465. In the first step, where one micro-batch is below the size at which the default starts to split the loss,
   the setting took the peak from 8.70 to 7.19 GB on the RTX 3060 and from 8.71 to 7.18 on the RTX 5070. In the second, where none is, the
   peaks were the same.
 - **Both boxes ran the package from before #2362**, which splits the loss of that third step by itself on a 12 GB card. It has not run on one,

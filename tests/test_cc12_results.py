@@ -165,6 +165,17 @@ def test_the_page_states_what_the_loss_setting_saves_on_the_steps_both_arms_took
     assert "took the peak from {} to {} GB on the RTX 3060 and from {} to {} on the RTX 5070".format(*said) in page()
 
 
+def test_the_page_says_that_the_failed_step_was_not_run_with_the_setting():
+    size = lambda batches: sum(rows * width for rows, width in batches)  # noqa: E731
+    for box in BOXES:
+        out, ran = verdict(box)["arms"]["long_auto"]["ran_out"], steps(box, "long")
+        assert out["of"] not in {s["of"] for s in ran}
+        most = max(size(s["micro_batches"]) for s in ran)
+        assert most > size(out["micro_batches"])
+        assert (f"That very step was not run with the setting. The steps that were had up to {most:,} padded tokens, against its "
+                f"{size(out['micro_batches']):,}.") in page()
+
+
 def test_the_page_compares_the_two_loops_on_the_same_steps():
     for box in BOXES:
         doc, a, b = verdict(box), steps(box, "default"), steps(box, "stock")
