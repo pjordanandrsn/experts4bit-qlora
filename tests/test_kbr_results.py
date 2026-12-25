@@ -101,6 +101,7 @@ def test_the_answer_is_the_scorer_s_and_the_table_its_figures(verdict, page):
     assert f"by {d['D-1']['ms_a_step'] - d['D-2']['ms_a_step']:.0f} ms in D, the later one faster" in page
     assert len(verdict["F_over_D"]) == 4 and f"| {', '.join(f'{x:.3f}' for x in verdict['F_over_D'])} |" in page
     assert all(max(x["peaks_allocated_bytes"].values()) < 24e9 for x in d.values())
+    assert all(x["launches_left_to_triton_from_step_11"] == {"experts4bit-qlora": 580, "grouped-nf4-gemm": 0} for x in d.values()) and "580 of the trainer's launches" in page and round(580 / 50) == 12
 
 
 def test_the_page_says_what_it_is_not(page):
