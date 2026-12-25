@@ -8,10 +8,10 @@ Changes merged since the last release are one file each in [`changelog.d/`](chan
 
 **0.61.0** needs grouped-nf4-gemm 0.43.0+.
 
-**Train these adapters again:** with `QLoRASetup.keep_moe_layers` above 0 (default 0), 0.49.0 to 0.60.0 did not train the kept
-layers' attention adapters and gave earlier layers wrong gradients, also when training only experts. `E4B_CKPT_OFFLOAD=0` runs were right.
+**Retrain these adapters:** with `QLoRASetup.keep_moe_layers` set (default 0), 0.49.0–0.60.0 did not train the kept
+layers' attention adapters and gave earlier layers wrong gradients, also training only experts. `E4B_CKPT_OFFLOAD=0` runs were right.
 
-**Silent errors with newer transformers, fixed:** from 5.24, cached generation with fused attention could be wrong; from 5.25, the
+**Fixed silent errors, newer transformers:** from 5.24, cached generation with fused attention could be wrong; from 5.25, the
 fused rotary was skipped.
 
 **Train**
@@ -21,8 +21,9 @@ fused rotary was skipped.
 - **Keep layers by length** (Qwen3-MoE, off by default): `QLoRASetup(keep_layers_under_gb=N)` keeps as many whole layers as each micro-batch
   leaves room for. N counts what PyTorch allocates, so stay well below the card's size. No speed is claimed: an earlier form missed its goal
   ([#2387](https://github.com/pjordanandrsn/experts4bit-qlora/issues/2387)).
-- **Half the experts:** a [published cut](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/docs/HALF-SIZE-MOE.md) of Qwen3.6-35B-A3B trains in 17.3 GB, not 27.3. On SQL, five seeds:
-  started lower, ended within the 4.5-point margin. One task, recipe and cut, measured before 0.61.0.
+- **Half the experts:** a [published cut](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/docs/HALF-SIZE-MOE.md) of Qwen3.6-35B-A3B trains in 17.3 GB, not 27.3. On SQL over five
+  seeds the cut averaged 0.6 points above the whole model, within the 4.5-point margin. The test did not establish superiority. One recipe, measured
+  before 0.61.0.
 
 **Serve**
 
@@ -31,9 +32,9 @@ fused rotary was skipped.
 
 **Corrected**
 
-- `moe_group=4` at 1.51x on Mixtral-8x7B is withdrawn: void run.
-- 1.95x against Unsloth 2026.9.14 was read in our loop. Each in its own loop and precision, Unsloth is faster: on 2026-12-24, torch 2.14.1,
-  one RTX 5090 host, e4b (`6923073f`) took 2.84x the GPU time and 1.22x the wall time of Unsloth 2026.12.16 (`551bc0af`) (Qwen3-30B-A3B,
+- `moe_group=4` at 1.51x on Mixtral-8x7B withdrawn: void run.
+- 1.95x against Unsloth 2026.9.14 used our loop. Each in its own loop and precision, Unsloth is faster: on 2026-12-24, torch 2.14.1,
+  one RTX 5090 host, e4b (`6923073f`) took 2.84x the GPU and 1.22x the wall time of Unsloth 2026.12.16 (`551bc0af`) (Qwen3-30B-A3B,
   TC1's field recipe).
 
 **What an older script will notice** (changed defaults in bold)
