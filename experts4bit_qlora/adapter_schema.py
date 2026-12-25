@@ -395,6 +395,8 @@ def resolved_training_facts(model, setup, *, fast_stats: dict | None, qkv_stats:
     ``enable_fast_train`` has run (it resolves the absmax form and fuses q/k/v)."""
     from importlib.metadata import PackageNotFoundError, version
 
+    from .engines.train_qkv_fuse import _built_nested
+
     rec = (fast_stats or {}).get("absmax_dq")
     if rec is None:
         absmax = {"form": "fp32", "stacks": 0,
@@ -406,7 +408,8 @@ def resolved_training_facts(model, setup, *, fast_stats: dict | None, qkv_stats:
     forms = set()
     for _, lin in _attention_projections(model):
         qs = getattr(getattr(_unwrap(lin), "weight", None), "quant_state", None)
-        forms.add(("bnb4", qs.quant_type, int(qs.blocksize), bool(qs.nested)) if qs is not None
+        # as built: the fused q/k/v path expands its three nested absmax, o_proj keeps its own, and the base is one recipe
+        forms.add(("bnb4", qs.quant_type, int(qs.blocksize), _built_nested(qs)) if qs is not None
                   else ("bf16", None, None, None))
     keys = ("form", "quant_type", "blocksize", "nested")
     if len(forms) > 1:                                   # every projection read: a mix has no one recipe to record
