@@ -35,6 +35,8 @@ import math
 
 import torch
 
+from .cache_arg import refuse_paged_batch
+
 BLOCK_TOKENS = 16
 
 
@@ -127,7 +129,8 @@ class TieredPagedKV:
             seen += take
 
     # ---------------------------------------------------------------- API --
-    def update(self, key_states, value_states, layer_idx, cache_kwargs=None):
+    def update(self, key_states, value_states, layer_idx, cache_kwargs=None, kwargs=None):
+        refuse_paged_batch(kwargs, "TieredPagedKV")
         if key_states.shape[0] != 1:
             raise ValueError("TieredPagedKV v1 is batch-1 (gate G6's "
                              "regime); batched block tables land with the "

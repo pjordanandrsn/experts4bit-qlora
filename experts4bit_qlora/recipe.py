@@ -1299,8 +1299,7 @@ def prepare_qlora_training(model_id, setup: QLoRASetup, *, device="cuda", revisi
                         p.data = p.data.to(dtype)
     if setup.expert_kernel == "grouped_nf4":
         from .engines.fast import enable_fast_train
-        from .engines.rmsnorm_train import fused_rmsnorm_requested
-        from .engines.rope_train import fused_rope_requested
+        from .engines.rope_train import fused_rope_modules
 
         from .engines.moe_keep import moe_keep_layers_requested
 
@@ -1310,8 +1309,8 @@ def prepare_qlora_training(model_id, setup: QLoRASetup, *, device="cuda", revisi
         if n == 0:
             raise RuntimeError("expert_kernel='grouped_nf4': enable_fast_train patched 0 modules "
                                "(is grouped-nf4-gemm installed?)")
-        report.update(fused_expert_modules=n, dgrad=setup.dgrad, fused_rope=fused_rope_requested(),
-                      fused_rmsnorm=fused_rmsnorm_requested())
+        report.update(fused_expert_modules=n, dgrad=setup.dgrad, fused_rope=fused_rope_modules(model),
+                      fused_rmsnorm=sum(getattr(m, "_e4b_rmsnorm_train", False) for m in model.modules()))
         try:
             import nf4_route
 

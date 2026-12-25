@@ -36,6 +36,8 @@ fi
 # would fail on both and read as an old one.
 for v in GC_BASE_SHA GC_BASE_GNF4_SHA; do [[ "${!v:-}" =~ ^([0-9a-f]{40})?$ ]] || { say "refusing: $v is not a full lowercase commit sha"; finish 78; }; done
 B=${GC_BASE_SHA:-} BK=${GC_BASE_GNF4_SHA:-}; [ ${#B} = ${#BK} ] || { say "refusing: GC_BASE_SHA and GC_BASE_GNF4_SHA go together"; finish 78; }
+# GC_TRANSFORMERS (optional): the transformers to install instead of 5.18.0. From 5.25.0 on it brings the kernels package, held below.
+[[ "${GC_TRANSFORMERS:-}" =~ ^([0-9]+\.[0-9]+\.[0-9]+)?$ ]] || { say "refusing: GC_TRANSFORMERS is not a version number"; finish 78; }
 # GC_E4B_TESTS (optional) replaces the e4b list for a PR's own GPU smoke: space-separated tests/test_<name>.py paths, or
 # @card for every test file of the checkout that can use a card (a release's check)
 if [ "${GC_E4B_TESTS:-}" = @card ]; then
@@ -81,14 +83,14 @@ python $W/gc_box.py --card "$CUDA_PROBE" --declared "$GC_CARD" | tee -a summary.
 FREE_GB=$(df -BG --output=avail $W 2>/dev/null | tail -1 | tr -dc 0-9)
 [ "${FREE_GB:-0}" -ge "$MIN_DISK_GB" ] || { say "REFUSED: ${FREE_GB:-?} GB free < ${MIN_DISK_GB} GB"; echo "refused: disk" > REFUSAL; finish 13; }
 python $W/gc_box.py --self-test | tee -a summary.txt; [ "${PIPESTATUS[0]}" = 0 ] || finish 9
-echo "torch==${TORCH_WANT%%+*}" > $W/constraints.txt
+printf '%s\n' "torch==${TORCH_WANT%%+*}" kernels==0.19.3 > $W/constraints.txt
 pipx(){ local log=$1 secs=$2; shift 2
   perl -e "alarm $secs; exec @ARGV" python -m pip install -q --no-input -c $W/constraints.txt "$@" > $log 2>&1 && return 0
   say "pip failed ($(tail -1 $log | cut -c1-120)) -- one retry in 20 s"; sleep 20
   perl -e "alarm $secs; exec @ARGV" python -m pip install -q --no-input -c $W/constraints.txt "$@" >> $log 2>&1; }
 say "install e4b @$GC_E4B_SHA, then gnf4 @$GC_GNF4_SHA over it (torch held at $TORCH_WANT)"
 pipx logs/pip_e4b.log 1800 --prefer-binary "git+https://github.com/pjordanandrsn/experts4bit-qlora.git@$GC_E4B_SHA" \
-  "transformers==5.18.0" "bitsandbytes==0.50.2" datasets accelerate sentencepiece safetensors "huggingface_hub>=0.23" pytest numpy "fastapi>=0.110" "httpx>=0.27" || { tail -4 logs/pip_e4b.log; say "PIP FAIL (e4b)"; finish 9; }
+  "transformers==${GC_TRANSFORMERS:-5.18.0}" "bitsandbytes==0.50.2" datasets accelerate sentencepiece safetensors "huggingface_hub>=0.23" pytest numpy "fastapi>=0.110" "httpx>=0.27" || { tail -4 logs/pip_e4b.log; say "PIP FAIL (e4b)"; finish 9; }
 pipx logs/pip_gnf4.log 900 --force-reinstall --no-deps "git+https://github.com/pjordanandrsn/grouped-nf4-gemm.git@$GC_GNF4_SHA" || { tail -3 logs/pip_gnf4.log; say "PIP FAIL (gnf4)"; finish 9; }
 # clean checkouts at the pins: a depth-1 fetch of the commit itself, refused unless HEAD is the pin and the tree is clean
 checkout(){ local url=$1 sha=$2 dir=$3
@@ -109,7 +111,8 @@ import experts4bit_qlora as e
 open("/root/gc/versions.txt", "w").write(
     f"e4b {e.__version__} @{os.environ['WANT_E4B']}\ngnf4 {md.version('grouped-nf4-gemm')} @{os.environ['WANT_GNF4']}\n"
     f"nf4_grouped.py sha256 {inst}\ntorch {torch.__version__}\ntriton {triton.__version__}\ntransformers {transformers.__version__}\n"
-    f"bitsandbytes {md.version('bitsandbytes')}\n")
+    f"bitsandbytes {md.version('bitsandbytes')}\n"
+    f"kernels {next((d.version for d in md.distributions(name='kernels')), 'none')}\n")
 try:                                                      # the hybrid tests skip without them; they are compiled at first use
     import cpu_grouped
     native = cpu_grouped.cpu_kernels_available()

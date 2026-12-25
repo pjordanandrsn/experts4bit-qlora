@@ -177,6 +177,41 @@
       "ast_sha256": "911a6cb91cdd0954ecf5046b3e0853cb73db15394d027633cdf764a8e87bd1c3",
       "feature": "rope_glue",
       "source_commit": "8f035d498dad2bd7a12e3207589186814ec3c737"
+    },
+    {
+      "module": "experts4bit_qlora.engines.glue_r2",
+      "qualname": "_patch_layer_scaled.<locals>._fwd",
+      "ast_sha256": "3724afab0f5e655ed5be7ab162f5935a3ca1ce17c1b301285736459c2bc2a7b4",
+      "feature": "residual_glue",
+      "source_commit": "2c1d91e3037377fc64e050c425aab58003ed49e6"
+    },
+    {
+      "module": "experts4bit_qlora.engines.glue_r2",
+      "qualname": "_patch_layer.<locals>._fwd",
+      "ast_sha256": "a65915aedee8ba577429fb29b19d213315ed193750d490c6a293d80c67476611",
+      "feature": "residual_glue",
+      "source_commit": "2c1d91e3037377fc64e050c425aab58003ed49e6"
+    },
+    {
+      "module": "experts4bit_qlora.engines.glue_r2",
+      "qualname": "_patch_attention.<locals>._fwd",
+      "ast_sha256": "1a9096f672bec584f7dfc906f30e2653e41cc233156811c2eae8f143f1d6296e",
+      "feature": "rope_glue",
+      "source_commit": "2c1d91e3037377fc64e050c425aab58003ed49e6"
+    },
+    {
+      "module": "experts4bit_qlora.engines.glue_r2",
+      "qualname": "_patch_attention_unfused.<locals>._fwd",
+      "ast_sha256": "84f65de345391bed32ff49c3a1f4af97f31d6d6544b9921e88bab2d45c38ca65",
+      "feature": "rope_glue",
+      "source_commit": "2c1d91e3037377fc64e050c425aab58003ed49e6"
+    },
+    {
+      "module": "experts4bit_qlora.engines.glue_r2",
+      "qualname": "_patch_attention_rope_only.<locals>._fwd",
+      "ast_sha256": "17e017c0aeffa1752b2db7edfcca931c2f33cdadf2a86eaea2e6303ab7ce2975",
+      "feature": "rope_glue",
+      "source_commit": "2c1d91e3037377fc64e050c425aab58003ed49e6"
     }
   ]
 }
