@@ -69,6 +69,11 @@ def fresh(folder, extra=None):
     return {**{k: os.environ[k] for k in KEPT if k in os.environ}, "HOME": str(home), "TMPDIR": str(tmp), **(extra or {})}
 
 
+def inside(folder, env):
+    """The same variables with that environment activated: a library's command starts others by their names."""
+    return {**env, "VIRTUAL_ENV": str(folder), "PATH": f"{folder}/bin:{env.get('PATH', '')}"}
+
+
 def watched(argv, *, env, cwd, log, deadline):
     """One command to its end. Its output goes to ``log``, each line with the second it came. ``deadline``: when the whole process group is stopped."""
     began, stopped, at, losses = time.monotonic(), [], [], []
@@ -133,7 +138,7 @@ def train(side, settings, *, env_folder, env, kit, rows, examples, seed, out, de
     log = out / "log.txt"
     if side == "axolotl":
         (out / "config.yaml").write_text(json.dumps(W.axolotl_config(settings, rows=rows, out=out, seed=seed), indent=1), encoding="utf-8")
-    env, began, stop, at, losses, parts = {**env, **W.environment(side, settings)}, time.monotonic(), None, [], [], {}
+    env, began, stop, at, losses, parts = inside(env_folder, {**env, **W.environment(side, settings)}), time.monotonic(), None, [], [], {}
     for name, argv in W.commands(side, settings, env=env_folder, kit=kit, rows=rows, out=out, seed=seed):
         got = watched(argv, env=env, cwd=out, log=log, deadline=deadline)
         parts[name] = got["ended"] - got["began"]

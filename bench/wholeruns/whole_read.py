@@ -20,7 +20,8 @@ POINTS = 5                                                 # points over the unt
 DEV_ANSWERS, HELD = 400, 821
 SAME_LOSS = 0.001                                          # the untrained model's loss on two boxes
 SLACK, BOX_S = 2.0, 6 * 3600                               # a time limit over its prediction, and the longest a box may run
-CHECKS_S, SCORING_S = 8 * 60, 13 * 60                      # before the first side, and for each adapter after the last
+START_S = 12 * 60                                          # of those hours, until the machine is up and the kit is on it
+CHECKS_S, SCORING_S = 8 * 60, 13 * 60                      # before the first side, and for each adapter and the untrained model after the last
 BOXES, T, GAP = 6, 3.1634, 0.05                            # Student's t, 5 degrees of freedom, 98.75%: both answers together hold at 95%
 VOID, MISS = ("machine", "network", "kit"), ("library", "instructions")
 NAMES = {"e4b": "e4b", "unsloth": "Unsloth", "axolotl": "Axolotl"}
@@ -62,12 +63,12 @@ def decide(boxes):
         run = min(good, key=lambda r: r["predicted_s"])
         sides[side] = {"settings": run["settings"], "examples": run["examples"], "predicted_s": run["predicted_s"],
                        "limit_s": math.ceil(SLACK * run["predicted_s"] * slowest / box["pace_s"])}
-    needs = CHECKS_S + sum(s["limit_s"] for s in sides.values()) + SCORING_S * len(sides)
+    needs = CHECKS_S + sum(s["limit_s"] for s in sides.values()) + SCORING_S * (len(sides) + 1)
     out = {"target": target[EXAMPLES], "set_by": by, "untrained_loss": start, "sides": sides, "not_raced": left, "box_needs_s": needs}
     if "e4b" not in sides or len(sides) < 2:
         return {**out, "race": None, "why": "without e4b and one more side there is no race"}
-    if needs > BOX_S:
-        return {**out, "race": None, "why": f"the limits, checks and scoring need {needs / 3600:.1f} hours, and a box may run {BOX_S // 3600}"}
+    if needs > BOX_S - START_S:
+        return {**out, "race": None, "why": f"the limits, checks and scoring need {needs / 3600:.1f} hours, and a box has {(BOX_S - START_S) / 3600:.1f}"}
     return {**out, "race": True, "why": None}
 
 
@@ -75,7 +76,7 @@ def decide(boxes):
 def outcome(side, box, causes, target):
     """(what this run counts as, why). ``stop`` is where the box says it ended early; only its reader says whose fault that was."""
     run = box["sides"][side]
-    if run["stop"] == "limit":
+    if run["stop"] == "limit" and not run.get("cut_short"):                                                      # cut short: the box ran out before the side's own limit
         return "incomplete", "it reached the time limit"
     if run["stop"]:
         cause = causes.get(box["id"], {}).get(side)

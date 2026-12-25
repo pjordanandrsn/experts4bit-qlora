@@ -14,7 +14,8 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "bench" / "wholeruns"))
 import whole_clock as C  # noqa: E402
-import whole_sides as W  # noqa: E402
+
+W = C.W                                                    # the clock's own copy: a stand-in put into another would leave the real install command in place
 
 FAKE = """
 import json, os, sys, time
@@ -49,6 +50,8 @@ def fake(tmp_path, monkeypatch):
     prog = tmp_path / "fake.py"
     prog.write_text(textwrap.dedent(FAKE))
     monkeypatch.setattr(C, "GRACE_S", 1)
+
+    monkeypatch.setattr(W, "INSTALL", {})                  # whatever a test forgets to replace fails, and installs nothing
 
     def go(kind="well", limit=20, install=("true",)):
         monkeypatch.setitem(W.INSTALL, "e4b", install)

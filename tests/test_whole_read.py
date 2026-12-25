@@ -2,7 +2,6 @@
 """The whole runs' settings, trials and two decisions (bench/wholeruns/whole_sides.py, whole_read.py)."""
 
 import copy
-import importlib.util
 import itertools
 import json
 import sys
@@ -12,17 +11,9 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "bench" / "wholeruns"))
+import whole_read as R  # noqa: E402
+import whole_sides as S  # noqa: E402
 
-
-def module(name):
-    spec = importlib.util.spec_from_file_location(name, ROOT / "bench" / "wholeruns" / f"{name}.py")
-    m = importlib.util.module_from_spec(spec)
-    sys.modules[name] = m
-    spec.loader.exec_module(m)
-    return m
-
-
-S, R = module("whole_sides"), module("whole_read")
 PLAN = " ".join((ROOT / "bench/fullpass/WHOLERUNS-PREREG.md").read_text(encoding="utf-8").split())
 
 
@@ -146,7 +137,7 @@ def test_no_race_without_one_base_a_target_or_the_room():
     d = dev()
     for r in d["unsloth"]["runs"]:
         r["predicted_s"] = 8000
-    assert R.decide(d)["race"] is None and "a box may run 6" in R.decide(d)["why"]
+    assert R.decide(d)["race"] is None and "and a box has 5.8" in R.decide(d)["why"]
 
 
 # ---- the race ----------------------------------------------------------------------------------------------------------------------
@@ -219,6 +210,19 @@ def test_the_time_limit_is_neither_a_miss_nor_a_time():
     b[0]["sides"]["axolotl"].update(stop="limit", loss=None, right=None)
     got = R.read(RACE, b, {})
     assert got["runs"][0]["outcomes"]["axolotl"][0] == "incomplete" and by(got)["axolotl"]["verdict"] == "not compared"
+
+
+def test_a_run_that_the_box_cut_short_did_not_miss_its_limit():
+    b = boxes()
+    b[0]["sides"]["axolotl"].update(stop="limit", cut_short=True, loss=None, right=None)
+    with pytest.raises(S.Refused, match="nobody has named the cause"):
+        R.outcome("axolotl", b[0], {}, 1.0)
+    assert R.outcome("axolotl", b[0], {b[0]["id"]: {"axolotl": {"cause": "machine", "why": "the box ran out"}}}, 1.0)[0] == "void"
+
+
+def test_what_a_box_needs_counts_the_untrained_model_among_the_scores():
+    got = R.decide(dev())
+    assert got["box_needs_s"] == 480 + sum(s["limit_s"] for s in got["sides"].values()) + 780 * (len(got["sides"]) + 1) and R.BOX_S - R.START_S == 5.8 * 3600
 
 
 def test_form_comes_first_when_it_is_most_of_the_gain():
