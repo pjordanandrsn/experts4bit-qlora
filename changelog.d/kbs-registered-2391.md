@@ -1,3 +1,3 @@
-### KBS registered (#2391): the release's code against the 1,925 ms requirement, on another machine
+### KBS registered (#2391): the release's code against the 1,925 ms requirement, on two other machines
 
-`bench/kbs/KBS-PREREG.md`: lane KBR's kit with the release's two commits as its pins, on another card and host of the same class. A miss holds the release. `kbs_beside.py` prints both boxes side by side; no mean over both is held against a bar.
+`bench/kbs/KBS-PREREG.md`: lane KBR's kit with the release's two commits as its pins, on two more cards and hosts of the same class. Both have to meet it, and one miss holds the release. `kbs_beside.py` prints each box beside the first machine's; no mean over boxes is held against a bar.

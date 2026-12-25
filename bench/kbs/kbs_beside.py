@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
-"""Lane KBS: what lane KBR's test read for the tested commits on a first machine and for the release's code on a second one, side by side (KBS-PREREG.md). It
-runs at home, on two folders of receipts. Standard library only.
+"""Lane KBS: what lane KBR's test read for the tested commits on a first machine and for the release's code on two others, side by side (KBS-PREREG.md). It
+runs at home, on folders of receipts. Standard library only.
 
-    kbs_beside.py host SECOND           before the comparison: is the second host of the class by its start reading? Writes kbs_host.json beside draws/
-    kbs_beside.py both FIRST SECOND     both runs; writes kbs_beside.json beside the second's draws/, with what may be said on the last line
+    kbs_beside.py host BOX              before any comparison: is this host of the class by its start reading? Writes kbs_host.json beside draws/
+    kbs_beside.py both FIRST BOX        the first machine and one box of the release's code; writes kbs_beside.json beside that box's draws/
+    kbs_beside.py three FIRST ONE TWO   the same for both boxes, and what the two together say of the release; writes kbs_three.json beside TWO's draws/
 
-FIRST and SECOND are the runs' folders in the receipt store.
+FIRST, ONE and TWO are the runs' folders in the receipt store. What may be said is on the last line.
 
 Nothing new is judged here. Each box is scored again by the scorer that it held, against the plan that it held, and that must be the verdict that the box wrote."""
 import argparse
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -20,11 +22,14 @@ import kbs_kit  # noqa: E402
 
 Refused = kbs_kit.Refused
 MET = "MET BY THE TESTED COMMITS ON THE FIRST MACHINE"
-BOTH = f"{MET}, AND BY THE RELEASE'S CODE ON THE SECOND"
-OTHER = f"{MET}, AND BY THE RELEASE'S CODE ON THE SECOND, WHICH IS NOT OF THE NAMED CLASS"
-ONE = f"{MET}. THE RELEASE'S CODE MISSED IT ON THE SECOND"
+BOTH = f"{MET}, AND BY THE RELEASE'S CODE ON ANOTHER"
+OTHER = f"{MET}, AND BY THE RELEASE'S CODE ON ANOTHER, WHICH IS NOT OF THE NAMED CLASS"
+ONE = f"{MET}. THE RELEASE'S CODE MISSED IT ON ANOTHER"
 SILENT = f"{MET}. OF THE RELEASE'S CODE NOTHING IS SAID"
-RUNS = ("kbr-5090-", "kbs-5090-")
+CLEARED = "THE RELEASE'S CODE MET THE REQUIREMENT ON BOTH OF ITS MACHINES"
+HELD = "THE RELEASE'S CODE MISSED THE REQUIREMENT, AND THE RELEASE IS HELD"
+OPEN = "THE RELEASE IS NOT CLEARED: ITS CODE HAS NOT MET THE REQUIREMENT ON TWO MACHINES OF THE CLASS"
+RUNS, SIDES = ("kbr-5090-", "kbs-5090-"), ("kbs-5090-1", "kbs-5090-2")
 PYTHON = 311                                                 # the class was read under this version, and another one runs the loop at another speed
 
 
@@ -49,6 +54,8 @@ def cards(receipts):
     ids = {((r.get("env") or {}).get("host") or {}).get("uuid") for r in receipts}
     if not ids or not all(isinstance(x, str) and x for x in ids):
         raise Refused("a draw does not name its card")
+    if len(ids) > 1:
+        raise Refused(f"the draws of one box name {len(ids)} cards")
     return ids
 
 
@@ -101,6 +108,7 @@ def missed(red, doc):
 
 
 def beside(first, second):
+    """(what the two boxes read and what may be said, their machines' ids, the second's card)"""
     (red, plan), (ours, own_plan) = scorers()
     ids = [machine(run, prefix) for run, prefix in zip((first, second), RUNS)]
     if ids[0] == ids[1]:
@@ -114,7 +122,8 @@ def beside(first, second):
     if a["verdict"] != red.MET:
         raise Refused(f"the first machine's verdict is {a['verdict']}: this lane is only for a requirement that was met there")
     doc = {"rules": "KBS-PREREG.md", "first": box(red, a, where[0]), "second": box(ours, b, where[1])}
-    if two and cards(one) & cards(two):
+    card = cards(two) if two else set()
+    if card & cards(one):
         raise Refused("both boxes had the same card")
     x, y = doc["first"]["gradient_digests"], doc["second"]["gradient_digests"]
     doc["one_gradient_digest_on_both"] = x == y and len(x) == 1                                       # a prediction of the plan, and no part of the requirement
@@ -129,28 +138,43 @@ def beside(first, second):
         doc["says"] = (OTHER if outside else BOTH) + outside
     else:
         doc["says"] = f"{ONE if missed(ours, b) else SILENT}{outside}: {b['verdict']}"
-    return doc, ids
+    return doc, ids, card
+
+
+def three(first, one, two):
+    """Both boxes of the release's code. Each is judged alone. A miss outlasts whatever the other box says, and nothing is averaged."""
+    for run, side in zip((one, two), SIDES):
+        if not re.fullmatch(side + r"(-r\d+)?", run.resolve().name):
+            raise Refused(f"{run.name} is not a run of {side}")
+    (a, ids, card), (b, others, other_card) = beside(first, one), beside(first, two)
+    if ids[1] == others[1]:
+        raise Refused("both boxes of the release's code were on the same machine")
+    if card & other_card:
+        raise Refused("both boxes of the release's code had the same card")
+    said = [a["says"], b["says"]]
+    says = HELD if any(x.startswith(ONE) for x in said) else CLEARED if said == [BOTH, BOTH] else OPEN
+    return {"rules": "KBS-PREREG.md", "one": a, "two": b, "says": says}, [*ids, others[1]]
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("what", choices=("host", "both"))
+    p.add_argument("what", choices=("host", "both", "three"))
     p.add_argument("runs", type=Path, nargs="+")
     a = p.parse_args()
-    if len(a.runs) != (1 if a.what == "host" else 2):
-        p.error("host takes the second run's folder, both takes the first's and the second's")
+    if len(a.runs) != {"host": 1, "both": 2, "three": 3}[a.what]:
+        p.error("host takes one box's folder, both the first machine's and a box's, three the first machine's and both boxes'")
     try:
         if a.what == "host":
             doc = host(scorers()[1][0], a.runs[0])
             last = f"OF THE CLASS BY ITS START READING: {'YES' if doc['of_the_class'] else 'NO'}"
         else:
-            doc, ids = beside(*a.runs)
-            print(f"machines (not for publication): {ids[0]} and {ids[1]}")
+            doc, ids = beside(*a.runs)[:2] if a.what == "both" else three(*a.runs)
+            print(f"machines (not for publication): {', '.join(ids)}")
             last = doc["says"]
     except Refused as e:
         print(f"REFUSED: {e}")
         return 1
-    (a.runs[-1] / "tc1" / f"kbs_{'host' if a.what == 'host' else 'beside'}.json").write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
+    (a.runs[-1] / "tc1" / {"host": "kbs_host.json", "both": "kbs_beside.json", "three": "kbs_three.json"}[a.what]).write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
     print(json.dumps(doc, indent=1))
     print(last)
     return 0

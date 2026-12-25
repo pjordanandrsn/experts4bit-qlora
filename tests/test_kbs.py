@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
-"""Lane KBS (bench/kbs): its kit, which is lane KBR's but for three lines, and two boxes side by side, on whole folders whose answer is known. What the kit does on
+"""Lane KBS (bench/kbs): its kit, which is lane KBR's but for three lines, and the boxes side by side, on whole folders whose answer is known. What the kit does on
 a box is covered by tests/test_kbr.py and tests/test_kbr_box.py."""
 import hashlib
 import importlib.util
@@ -71,7 +71,7 @@ def _machine(home, run, card, change=lambda found: None, box=None, start=18.5, m
     return home / run
 
 
-FIRST, SECOND = "kbr-5090-1-r2", "kbs-5090-1"
+FIRST, SECOND, THIRD = "kbr-5090-1-r2", "kbs-5090-1", "kbs-5090-2"
 
 
 @pytest.fixture
@@ -108,19 +108,39 @@ def test_the_package_trees_of_the_plan_are_the_pins_own():
     assert [_git("rev-parse", f"{sha}:experts4bit_qlora").stdout.strip() for sha in (red.E4B_SHA, kit2.red.E4B_SHA)] == [old, new]
 
 
+def _staged(*argv):
+    """The list for the box, from a process of its own: in this one another test file may have loaded lane KBR's scorer already."""
+    p = subprocess.run([sys.executable, "-B", *argv], cwd=ROOT, capture_output=True, text=True)
+    assert p.returncode == 0, p.stderr
+    return p.stdout.split()
+
+
 def test_what_goes_to_the_box_is_lane_kbr_s_list_with_two_files_in_the_place_of_its_own():
-    def staged(*argv):
-        p = subprocess.run([sys.executable, "-B", *argv], cwd=ROOT, capture_output=True, text=True)
-        assert p.returncode == 0, p.stderr
-        return p.stdout.split()
-    theirs, ours = staged("bench/kbr/kbr_box.py", "stage", "."), staged("bench/kbs/kbs_kit.py", "stage", ".")
+    theirs, ours = _staged("bench/kbr/kbr_box.py", "stage", "."), _staged("bench/kbs/kbs_kit.py", "stage", ".")
     assert [(a, b) for a, b in zip(theirs, ours, strict=True) if a != b] == [("bench/kbr/kbr_reduce.py", "bench/kbs/kbr_reduce.py"), ("bench/kbr/KBR-PREREG.md", "bench/kbs/KBS-PREREG.md")]
     assert "bench/kbr/kbr_run.sh" in ours and len({Path(f).name for f in ours}) == len(ours)
 
 
+BOX = "real = k.load\ndef load(*a, **kw):\n    box = real(*a, **kw)\n    {}\n    return box\nk.load = load"
+
+
+@pytest.mark.parametrize("change,why", [
+    ("sys.path.insert(0, 'bench/kbr'); import kbr_reduce", "the box's helper took .*bench/kbr/kbr_reduce.py for its scorer"),
+    ("repo = 'tests'", "tests is not the repository that this file belongs to"),
+    ("k.LINES = (*k.LINES, ('no such line', 'another'))", "has the line 'no such line' 0 times"),
+    ("k.FILES['kbr_run.sh'] = '0' * 64", "bench/kbr/kbr_run.sh is .*, not the registered 0000"),
+    (BOX.format("box.FILES.pop('bench/kbr/KBS-PREREG.md')"), "the box's list lacks .*KBS-PREREG.md"),
+    (BOX.format("box.FILES['bench/common/host_facts.py'] = '0' * 64"), "host_facts.py"),
+    (BOX.format("box.red.OPEN = ('a bar',)"), "a bar")])
+def test_nothing_goes_to_a_box_when(change, why):
+    code = f"import sys; sys.path.insert(0, 'bench/kbs'); import kbs_kit as k; repo = '.'\n{change}\ntry:\n    k.stage(repo)\nexcept Exception as e:\n    print('REFUSED', e)"
+    p = subprocess.run([sys.executable, "-B", "-c", code], cwd=ROOT, capture_output=True, text=True)
+    assert p.returncode == 0 and re.search(f"^REFUSED .*{why}", p.stdout, re.M | re.S), p.stdout + p.stderr
+
+
 def test_a_box_with_these_files_holds_this_plan_and_asks_for_these_commits(tmp_path):
     """The box's own check, flat in one folder as the driver leaves it."""
-    for f in [*pins.stage(ROOT), "bench/tc1/tc1_arm.py", "bench/tp4/tp4_alpaca.py"]:
+    for f in [*_staged("bench/kbs/kbs_kit.py", "stage", "."), "bench/tc1/tc1_arm.py", "bench/tp4/tp4_alpaca.py"]:
         shutil.copy(ROOT / f, tmp_path)
     ran = {}
     for who, r in (("this lane", kit2.red), ("lane KBR", red)):
@@ -130,6 +150,17 @@ def test_a_box_with_these_files_holds_this_plan_and_asks_for_these_commits(tmp_p
     assert good.returncode == 0 and f"e4b {kit2.red.E4B_SHA} gnf4 {kit2.red.GNF4_SHA}" in good.stdout, good.stdout + good.stderr
     assert (tmp_path / "bench/kbr/KBS-PREREG.md").read_bytes() == pins.PLAN.read_bytes()
     assert bad.returncode == 78 and f"is not the plan's {kit2.red.E4B_SHA}" in bad.stdout
+    # a draw is asked for as lane KBR's was, but for the plan it names; on the box that is where the plan lies
+    show = "import kbr_box as b; print(b.PLAN); print(b.kml.draw('F-1', '/w')[0])"
+    (tmp_path / "draws").mkdir()
+    (tmp_path / "draws/box.json").write_text('{"physical_cores": 63}')
+    asked = []
+    for scorer, plan in ((pins.SCORER, pins.PLAN), (pins.KIT / "kbr_reduce.py", pins.KIT / "KBR-PREREG.md")):
+        shutil.copy(scorer, tmp_path / "kbr_reduce.py")
+        p = subprocess.run([sys.executable, "-B", "-c", show], cwd=tmp_path, env={"PATH": "/usr/bin:/bin"}, capture_output=True, text=True)
+        assert p.returncode == 0 and p.stdout.splitlines()[0] == f"bench/kbr/{plan.name}", p.stdout + p.stderr
+        asked.append(p.stdout.splitlines()[1])
+    assert "'--prereg', 'bench/kbr/KBS-PREREG.md'" in asked[0] and asked[0].replace("KBS-PREREG", "KBR-PREREG") == asked[1]
 
 
 @pytest.mark.parametrize("name,why", [("kbr/kbr_reduce.py", "bench/kbr/kbr_reduce.py is .* not the registered"), ("kbr/kbr_run.sh", "bench/kbr/kbr_run.sh is .* not the registered"),
@@ -152,6 +183,14 @@ def test_met_on_both(tmp_path, first):
     assert [d[x]["commits"] for x in ("first", "second")] == [{"experts4bit-qlora": x.E4B_SHA, "grouped-nf4-gemm": x.GNF4_SHA} for x in (red, kit2.red)]
     assert d["says"] == beside.BOTH and d["first"]["F_ms"] == [1800.0, 1810.0] and d["second"]["F_ms"] == [1850.0, 1870.0]
     assert d["spread_of_F"] == {"lowest_ms": 1800.0, "highest_ms": 1870.0, "between_the_two_draws_ms": [10.0, 20.0], "second_mean_minus_first_ms": 55.0, "draws_under_the_bar": 4}
+
+
+@pytest.mark.parametrize("digests,one", [((["a"], ["a"]), True), ((["a"], ["b"]), False), ((["a", "b"], ["a", "b"]), False), (([], []), False)])
+def test_one_gradient_digest_on_both(tmp_path, first, monkeypatch, digests, one):
+    said, real = iter(digests), beside.box
+    monkeypatch.setattr(beside, "box", lambda *a: {**real(*a), "gradient_digests": next(said)})
+    d = _both(first, _machine(tmp_path, SECOND, "GPU-2"))
+    assert d["one_gradient_digest_on_both"] is one and d["says"] == beside.BOTH
 
 
 def test_missed_on_the_second_is_shown_and_no_mean_rescues_it(tmp_path, first):
@@ -227,6 +266,47 @@ def test_a_run_that_ended_at_its_gradient_check_missed_too(verdict):
     assert beside.missed(red, {"verdict": verdict}) == [verdict] and beside.missed(red, {"verdict": "VOID: x"}) == [] == beside.missed(red, {"verdict": f"{red.INCOMPLETE}: x", "established": [f"{red.INCOMPLETE}: x"]})
 
 
+SLOW, FAST = kit._times(F=(1930.0, 1800.0)), kit._times(F=(1850.0, 1870.0))
+
+
+def _three(tmp_path, first, one, two):
+    """What the two boxes together say. Each is (its times or gaps, what its core read at the start)."""
+    boxes = [_machine(tmp_path, run, card, change, start=start) for run, card, (change, start) in ((SECOND, "GPU-2", one), (THIRD, "GPU-3", two))]
+    return beside.three(first, *boxes)[0]
+
+
+MEETS, MISSES, OUTSIDE, NOTHING, LATE = (FAST, 18.5), (SLOW, 18.5), (FAST, 23.03), (kit._gone("D-2"), 18.5), (SLOW, 23.03)
+
+
+@pytest.mark.parametrize("one,two,says", [(MEETS, MEETS, "CLEARED"), (MEETS, MISSES, "HELD"), (MISSES, MEETS, "HELD"), (MISSES, MISSES, "HELD"), (NOTHING, MISSES, "HELD"), (LATE, MEETS, "HELD"),
+                                          (OUTSIDE, MISSES, "HELD"), (MEETS, OUTSIDE, "OPEN"), (OUTSIDE, MEETS, "OPEN"), (MEETS, NOTHING, "OPEN"), (NOTHING, MEETS, "OPEN"), (NOTHING, NOTHING, "OPEN")])
+def test_both_boxes_have_to_meet_it_and_a_miss_outlasts_the_other(tmp_path, first, one, two, says):
+    d = _three(tmp_path, first, one, two)
+    assert d["says"] == getattr(beside, says) and [d[x]["second"]["run"] for x in ("one", "two")] == [SECOND, THIRD]
+    assert [d[x] for x in ("one", "two")] == [_both(first, tmp_path / run) for run in (SECOND, THIRD)]            # each as it is alone, and nothing else is reckoned
+    assert set(d) == {"rules", "one", "two", "says"}
+
+
+def test_the_two_boxes_have_to_be_two(tmp_path, first):
+    one, two = _machine(tmp_path, SECOND, "GPU-2"), _machine(tmp_path, THIRD, "GPU-3")
+    with pytest.raises(beside.Refused, match="kbs-5090-2 is not a run of kbs-5090-1"):
+        beside.three(first, two, one)
+    with pytest.raises(beside.Refused, match="kbs-5090-1 is not a run of kbs-5090-2"):
+        beside.three(first, one, one)
+    with pytest.raises(beside.Refused, match="code were on the same machine"):
+        beside.three(first, one, _machine(tmp_path / "a", THIRD, "GPU-3", machine=f"machine of {SECOND}"))
+    with pytest.raises(beside.Refused, match="code had the same card"):
+        beside.three(first, one, _machine(tmp_path / "b", THIRD, "GPU-2"))
+    assert beside.three(first, one, _machine(tmp_path / "c", f"{THIRD}-r1", "GPU-3"))[1] == [f"machine of {x}" for x in (FIRST, SECOND, f"{THIRD}-r1")]
+
+
+def test_a_box_has_one_card():
+    of = lambda *ids: [{"env": {"host": {"uuid": x}}} for x in ids]                # noqa: E731
+    assert beside.cards(of("GPU-1", "GPU-1")) == {"GPU-1"}
+    with pytest.raises(beside.Refused, match="the draws of one box name 2 cards"):
+        beside.cards(of("GPU-1", "GPU-1", "GPU-2"))
+
+
 def test_a_box_without_a_draw_does_not_show_another_card(tmp_path, first):
     d = _both(first, _machine(tmp_path, SECOND, "GPU-2", kit._gone(*red.ORDER)))
     assert d["says"].startswith(beside.SILENT) and d["another_card"].startswith("NOT SHOWN") and "spread_of_F" not in d
@@ -276,10 +356,18 @@ def test_the_command(tmp_path, first, monkeypatch, capsys):
     text = (second / "tc1/kbs_beside.json").read_text()
     assert rc == 0 and out.endswith(beside.BOTH) and json.loads(text)["says"] == beside.BOTH and "machine of" in out and "machine of" not in text
     assert {k: json.loads(text)[k]["core_at_the_door_mops"] for k in ("first", "second")} == dict.fromkeys(("first", "second"), kit.BOX["single_thread_mops"])
+    third = _machine(tmp_path, THIRD, "GPU-3", judged=False)
+    assert run("three", first, second, third)[0] == 1 and run("host", third)[0] == 0
+    rc, out = run("three", first, second, third)
+    text = (third / "tc1/kbs_three.json").read_text()
+    assert rc == 0 and out.endswith(beside.CLEARED) and json.loads(text)["says"] == beside.CLEARED and out.count("machine of") == 3 and "machine of" not in text
+    for wrong in (("host", first, second), ("both", first), ("three", first, second)):
+        with pytest.raises(SystemExit):
+            run(*wrong)
 
 
 def test_every_failure_that_the_scorer_can_say_has_its_next_change_in_the_plan():
     plan = (KBS / "KBS-PREREG.md").read_text(encoding="utf-8")
     table = plan[plan.index("## If it fails"):]
-    for word in ("Void", "Gradients", "Memory", "Speed", "Incomplete", "Quality", "Refused at the door"):
+    for word in ("Void", "Gradients", "Memory", "Speed", "Incomplete", "Quality", "Refused at the door", "Card tests", "Model not fetched"):
         assert re.search(rf"^\| \*\*{word}", table, re.M), word
