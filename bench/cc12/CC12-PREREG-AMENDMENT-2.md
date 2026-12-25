@@ -27,7 +27,8 @@ One reading, by the plan's bar.
 **FITS**: all 19 steps ran with their registered numbers and micro-batches at 2,048 tokens, the run never ran out of memory, and PyTorch
 never had more than 11.0 GB allocated at any moment.
 
-**DOES_NOT_FIT**: it ran out of memory at any step, or held more than 11.0 GB. The steps before it still count as run.
+**DOES_NOT_FIT**: it ran out of memory at any moment, or held more than 11.0 GB. The steps before it still count as run. A step is named only
+where the record of the failure is of the next registered step, by its place, its number and the micro-batches it had made.
 
 **VOID**: the evidence does not show this run. That includes a step after the first in which any of the four losses was not in chunks, since the
 setting asks for all, or whose record of the calls contradicts the count. The first step also checks itself against the ordinary loop, so its
@@ -40,7 +41,7 @@ Recorded, with no bar: the highest memory allocated in each step, by its number,
 | outcome | what may be said, and what follows |
 |---|---|
 | FITS | "with `E4B_CHUNKED_LM_LOSS=1` the 19 measured steps, among them the two that ran out of memory without it, stayed within 11.0 GB on this card". The advice stays, now with these steps behind it. Not that a full run fits |
-| DOES_NOT_FIT at a step | the page names the step, and says that the setting is not enough on this card at a token budget of 2,048. The advice is changed to say so |
+| DOES_NOT_FIT, out of memory | the page names the step, or says that the evidence does not. It says that the setting is not enough on this card at a token budget of 2,048, and the advice is changed to match |
 | DOES_NOT_FIT, over 11.0 GB without running out | the page names the step and its peak, and that the run went on |
 | VOID, refused, interrupted or never started | no reading: published as such. One repeat, as a new run id, inside the budget, unless its log shows the card out of memory |
 
