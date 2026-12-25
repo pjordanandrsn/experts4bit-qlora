@@ -1,0 +1,11 @@
+{
+ "blob_sha256": "97c480386228cfe5251afed9ed247208f53302ac60bd5acfef86e1ef71d9c120",
+ "checked_at": "2026-12-24T23:06:40Z",
+ "commit": "cd619a8426a15e264a2a921666ddc556e409bdf8",
+ "package_tree": "c5d14b1581b3e2a8acf4d615c3d2076304c434ed",
+ "path": "bench/tc1/TC1-PREREG.md",
+ "ref": "refs/heads/registration/tc1-am85",
+ "repo": "experts4bit-qlora",
+ "schema": "registration-state/1",
+ "state": "pushed"
+}

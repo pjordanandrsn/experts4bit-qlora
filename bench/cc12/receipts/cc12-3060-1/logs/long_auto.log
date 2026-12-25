@@ -1,0 +1,28 @@
+[21:24:09] loading /root/cc12-work/model via streaming 4-bit loader (CPU-RAM-light)...
+[21:24:10]   host CPUs: 4 visible, quota 3.84, torch threads 4, OMP_NUM_THREADS=None
+[21:24:10]   checkpoint: local directory /root/cc12-work/model
+[21:24:10]   fusing + quantizing experts (up to 48x128) to nf4 (streaming)...
+[21:25:24]   quantized experts on 48/48 MoE layers (128 experts each)
+[21:25:24]   offloaded 48 layers' 4-bit experts to pinned CPU RAM (streamed to GPU one layer at a time during train/eval)
+[21:25:24] offload env: PCIe NVIDIA GeForce RTX 3060, 3, 3, 16, 16
+[21:25:24] offload env: pinned H2D ceiling 13.18 GB/s (256 MB x 20)
+[21:25:25] offload env: pageable H2D ceiling 12.84 GB/s (256 MB x 20)
+[21:25:25]   loading non-expert weights (attention/embeddings/router/norms/dense-mlp)...
+[21:25:29] attn LoRA 192 projs | train experts=True attn=True router=False
+[21:25:30] [fast-train] 48 ExpertsLoRA wrapper(s) on the fused path (dgrad=True); chunked LM loss installed by enable_fast_train
+[21:25:30] loaded. trainable: 321,257,472 (lora 321,257,472 + router 0) | offload=on | GPU mem: 3.77 GB
+[21:25:30] preparing dataset (alpaca, response-only loss)...
+Generating train split: 0 examples [00:00, ? examples/s]Generating train split: 3064 examples [00:01, 2450.68 examples/s]Generating train split: 3064 examples [00:01, 2449.48 examples/s]
+Map:   0%|          | 0/3000 [00:00<?, ? examples/s]Map:   2%|▏         | 58/3000 [00:00<00:05, 565.19 examples/s]Map:   4%|▍         | 122/3000 [00:00<00:04, 596.93 examples/s]Map:   6%|▌         | 183/3000 [00:00<00:04, 600.48 examples/s]Map:   8%|▊         | 253/3000 [00:00<00:04, 630.96 examples/s]Map:  12%|█▏        | 348/3000 [00:00<00:04, 627.23 examples/s]Map:  14%|█▍        | 415/3000 [00:00<00:04, 638.92 examples/s]Map:  17%|█▋        | 500/3000 [00:00<00:04, 608.44 examples/s]Map:  19%|█▊        | 562/3000 [00:00<00:03, 610.46 examples/s]Map:  21%|██        | 624/3000 [00:01<00:03, 611.17 examples/s]Map:  24%|██▍       | 713/3000 [00:01<00:03, 600.19 examples/s]Map:  26%|██▌       | 779/3000 [00:01<00:03, 613.05 examples/s]Map:  28%|██▊       | 844/3000 [00:01<00:03, 620.33 examples/s]Map:  31%|███       | 934/3000 [00:01<00:03, 611.51 examples/s]Map:  33%|███▎      | 999/3000 [00:01<00:03, 618.47 examples/s]Map:  35%|███▌      | 1063/3000 [00:02<00:07, 263.11 examples/s]Map:  38%|███▊      | 1126/3000 [00:02<00:05, 313.95 examples/s]Map:  40%|███▉      | 1188/3000 [00:02<00:04, 363.50 examples/s]Map:  42%|████▏     | 1250/3000 [00:02<00:04, 411.31 examples/s]Map:  44%|████▎     | 1307/3000 [00:02<00:03, 444.34 examples/s]Map:  46%|████▌     | 1380/3000 [00:02<00:03, 453.01 examples/s]Map:  48%|████▊     | 1453/3000 [00:02<00:03, 459.83 examples/s]Map:  51%|█████     | 1523/3000 [00:03<00:03, 457.24 examples/s]Map:  53%|█████▎    | 1591/3000 [00:03<00:03, 453.34 examples/s]Map:  55%|█████▍    | 1642/3000 [00:03<00:02, 461.97 examples/s]Map:  57%|█████▋    | 1711/3000 [00:03<00:02, 459.00 examples/s]Map:  59%|█████▉    | 1773/3000 [00:03<00:02, 440.15 examples/s]Map:  61%|██████    | 1819/3000 [00:03<00:02, 443.13 examples/s]Map:  62%|██████▏   | 1867/3000 [00:03<00:02, 447.42 examples/s]Map:  64%|██████▍   | 1935/3000 [00:04<00:02, 447.37 examples/s]Map:  66%|██████▌   | 1984/3000 [00:04<00:02, 453.98 examples/s]Map:  68%|██████▊   | 2031/3000 [00:05<00:10, 96.45 examples/s] Map:  70%|██████▉   | 2092/3000 [00:05<00:06, 133.23 examples/s]Map:  72%|███████▏  | 2152/3000 [00:05<00:04, 176.20 examples/s]Map:  74%|███████▎  | 2211/3000 [00:05<00:03, 224.28 examples/s]Map:  76%|███████▌  | 2271/3000 [00:06<00:02, 277.69 examples/s]Map:  78%|███████▊  | 2345/3000 [00:06<00:02, 326.16 examples/s]Map:  80%|████████  | 2414/3000 [00:06<00:01, 357.47 examples/s]Map:  82%|████████▏ | 2466/3000 [00:06<00:01, 386.59 examples/s]Map:  84%|████████▍ | 2534/3000 [00:06<00:01, 404.53 examples/s]Map:  86%|████████▌ | 2585/3000 [00:06<00:00, 425.27 examples/s]Map:  88%|████████▊ | 2652/3000 [00:06<00:00, 428.47 examples/s]Map:  91%|█████████ | 2721/3000 [00:07<00:00, 432.84 examples/s]Map:  93%|█████████▎| 2790/3000 [00:07<00:00, 435.56 examples/s]Map:  95%|█████████▍| 2840/3000 [00:07<00:00, 444.69 examples/s]Map:  96%|█████████▋| 2893/3000 [00:07<00:00, 462.28 examples/s]Map:  99%|█████████▊| 2962/3000 [00:07<00:00, 458.99 examples/s]Map: 100%|██████████| 3000/3000 [00:07<00:00, 388.06 examples/s]
+Filter:   0%|          | 0/3000 [00:00<?, ? examples/s]Filter: 100%|██████████| 3000/3000 [00:00<00:00, 21742.36 examples/s]Filter: 100%|██████████| 3000/3000 [00:00<00:00, 21579.78 examples/s]
+Map:   0%|          | 0/64 [00:00<?, ? examples/s]Map:  64%|██████▍   | 41/64 [00:00<00:00, 403.52 examples/s]Map: 100%|██████████| 64/64 [00:00<00:00, 80.32 examples/s] 
+Filter:   0%|          | 0/64 [00:00<?, ? examples/s]Filter: 100%|██████████| 64/64 [00:00<00:00, 10026.72 examples/s]
+[21:27:59] held-out eval loss BEFORE: 1.6812
+[21:27:59] training: 18 steps x grad_accum 4 (seq<= 1024), lr=0.0002, cosine+warmup, eval every 50
+[21:28:50]   step 1/18  loss 1.552  ema 1.552  (51.4s/step, 123 tok/s)
+[21:29:35]   [oom] step 3: halving TOKEN_BUDGET -> 1024 and retrying (set TOKEN_BUDGET explicitly to skip this search)
+[21:32:03]   step 10/18  loss 0.058  ema 0.761  (24.4s/step, 170 tok/s)
+[21:34:12] training done in 373s | peak GPU mem: 6.12 GB (offload=on)
+[21:34:12] [tr1-census] wrote /root/cc12-work/runs/long_auto.census.json (18 steps)
+[21:36:24] held-out eval loss: BEFORE 1.6812 -> AFTER 0.0579 (delta -1.6233) | best inf
+[21:36:25] saved final adapter (576 tensors) -> /root/cc12-work/runs/long_auto/adapter_last.pt

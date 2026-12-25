@@ -189,6 +189,39 @@ Kits registered before this section, as of 2026-12-24:
 - **SC2** judges its runs at a floor of 0 MHz, so waiting cannot fail an arm. Nothing to change in its verdicts.
 - P238 and SC2 also read old whole logs when they pick hosts. That can only turn a good host away.
 
+## The gradient gate
+
+A step that skips part of the backward is faster, and its loss is still right. From 0.49.0 to 0.60.0, `QLoRASetup(keep_moe_layers=n)` under its default checkpoint left the attention adapters of the kept layers without a gradient and gave the layers below them wrong ones. No clock showed it. **A new registration that claims training speed uses `grad_gate.py`**, once per timed arm, outside the timed window:
+
+```python
+import grad_gate
+model_a.train(); model_b.train()
+step = dict(base=base, batch=batch, objective=objective, commits=commits)
+ref = grad_gate.read(model_a, backward_a, arm="reference", **step)
+again = grad_gate.read(model_a, backward_a, arm="reference", **step)
+new = grad_gate.read(model_b, backward_b, arm="fused", **step)
+grad_gate.write(grad_gate.compare(ref, new, control=again), "grad_gate-fused.json")
+```
+
+- **`model.train()` first.** That fault does not run in eval mode, and `from_pretrained` returns eval mode. `read` refuses it.
+- **`backward`** runs one optimizer step's forward and backward as the arm trains, micro-batches and loss divisor included, and returns the loss or a list of them. It takes no optimizer step.
+- **What is expected** is every adapter that is installed, not every tensor that got a gradient. For another framework, pass `expected=[(name, parameter), ...]` with the same names in both arms. Anything else that trains is refused until `left_out=["pattern"]` names it. If an installed adapter was left out, the speed is VOID until the reducer names that adapter as well.
+- **The start:** LoRA's B begins at zero, so on a first step every A has a zero gradient. The gate gives all adapters the same small seeded values, exact in bf16.
+- **Put back after the reading:** the adapters' values and torch's random state on the CPU and every card. **Not put back:** buffers, Python's and numpy's random state, and the peak-memory counters. A kit that gates before a timed window in the same process resets those counters.
+- **The verdict:** PASS, DIFFER (a gradient missing, not finite, zero or not the reference's) or VOID (another start or batch, an unusable or all-zero reference gradient, a reference that does not repeat itself, an incomplete record). +0 and -0 count as equal, and the record says where only they differ.
+- **`control`** is a second reading of the reference, held to the same bytes. **On a card, read every arm in the deterministic mode:** without it the reference does not repeat to the byte, and its record is VOID. Without a control the arm is blamed instead, and the claims check refuses the record.
+- **`repeat(ref, again)`** gives that answer alone, before another arm is read. Its record says `repeat` and is no proof for an arm.
+- **Expert adapters** are one tensor over all experts and are read slice by slice. One lost expert is DIFFER, and so is one lost row of a matrix. `slices` counts the experts that this batch never reached. A claim may not say "every expert" when there are some.
+- **`table(reading)`** lists every expected tensor: missing, finite, zero, norm and the sha256 of its bytes.
+- **Tolerance:** the default is the same bytes. An arm that changes a precision or the order of a sum registers a number, at most 0.05, and its reason before the run: `tolerance={"relative": 0.01, "reason": "...", "registered": "bench/x/X-PREREG.md"}`. It bounds each tensor's and each slice's `||new - ref|| / ||ref||`. The registration must be a `*PREREG*.md` where the gate runs, at that path or beside it by name. Call `check_tolerance(tolerance)` before the first reading.
+- **Two models that do not fit together:** `save` each reading, then `python3 grad_gate.py compare REF.pt NEW.pt --out grad_gate-fused.json`.
+- **The reducer** passes each speed through `speed_reading(reading, record, arm=..., commits=..., base=..., batch_sha256=..., objective=...)`, with the timed run's own facts. Without a PASS for that run the speed reads VOID. A reducer that does not call it is not stopped by anything here.
+- **The claim row** lists the record in `evidence`, and `scripts/check_gradient_records.py` checks it in CI. A row without one needs an entry in `docs/claims-without-gradient-record.json`: `not a training speed`, or `registered before the rule` with the registration. CI prints every such row, and what each record leaves open.
+
+A reading of 48 layers, 128 experts and rank 16 takes about 13 s and 2.5 GB of host memory (half in bf16), and a comparison about 14 s. Nothing stays on the card.
+
+One step says nothing about later ones, about the optimizer, or about a batch of another shape. Take the batch from the timed ones.
+
 ## THP window records
 
 `thp_window.py` (standard library only) records transparent huge pages around a lane's timed window, inside the measured
