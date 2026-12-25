@@ -1,0 +1,5 @@
+### Hybrid training scales only the routed LoRA rows
+
+The hybrid lane pads each layer's expert LoRA product to the busiest expert. It used to scale that whole padded block and cast it back to the compute dtype before reading the routed rows out of it. It now reads the rows out first. Outputs and gradients are the same bytes on the CPU for bf16, fp16 and fp32, for experts with no rows and for skewed routing. In a small x86 CPU measurement with bf16 adapters over bf16 and one expert in every token, the down projection's delta peaked at 7.3 MiB instead of 10.3 in the forward and at 4.0 instead of 7.0 in the backward. One padded block remains in the backward, the product's own gradient. GPU memory and speed are not measured.
+
+This does not fix lane HTG's out-of-memory failures at 4,096 tokens. By arithmetic and elimination, the token-gather arm's 2.32 GiB was Hugging Face's stock loss, which HTG's harness runs because it never installs the chunked loss. The trainer and `enable_fast_train` install it by default. `bench/htg/RESULTS-htg-4k.md` now says so. `enable_hybrid_train`'s docstring now tells a direct caller to install it. (#2329)
