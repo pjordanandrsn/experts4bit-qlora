@@ -1,0 +1,11 @@
+{
+ "blob_sha256": "9bb472015ce36207956901edf27311f4c51f09e0980fd7382b073f4537b96c68",
+ "checked_at": "2026-12-25T15:24:21Z",
+ "commit": "07a86473883dde11b739203430770ab9b3f340a5",
+ "package_tree": "0e144a4b27ff756bf0eb25a846b0b65d61fa904d",
+ "path": "bench/kbr/KBR-PREREG.md",
+ "ref": "refs/heads/registration/kbr",
+ "repo": "experts4bit-qlora",
+ "schema": "registration-state/1",
+ "state": "pushed"
+}
