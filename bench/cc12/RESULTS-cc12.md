@@ -12,8 +12,9 @@ default run of 1,000 steps is worked out from 32 timed steps at 10.1 and 5.2 hou
 35 times.
 
 **Neither card has room for a screen as well**, by the plan's rule of 0.8 GB for one. The whole card held at least 11.83 and 12.41 GB of its
-12.49 on the RTX 3060, and 11.80 and 12.32 of 12.34 on the RTX 5070. Part of it is memory PyTorch keeps for reuse, and a run beside a screen
-was not tried.
+12.49 on the RTX 3060, and 11.80 and 12.32 of 12.34 on the RTX 5070. **9.06 GB allocated does not mean 3 GB of
+room:** of those 12.32 GB, PyTorch had reserved up to 11.97, to use again, and at most 9.06 were in use at once. How little a run can do with
+was not tried, nor a run beside a screen.
 
 **No run was made to its end, and nothing was scored.** Measured were, the same on both cards, 40 different steps of 1,000, and 37
 different of 190 for the longer rows.

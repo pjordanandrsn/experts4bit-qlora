@@ -142,6 +142,11 @@ def test_the_page_opens_with_the_room_left_beside_the_training():
         said += [f"{doc['arms'][n]['peak']['whole_card_at_least'] / 1e9:.2f}" for n in ("default", "long")] + [f"{doc['box']['card_bytes'] / 1e9:.2f}"]
     assert "Neither card has room for a screen as well" in first
     assert "held at least {} and {} GB of its {} on the RTX 3060, and {} and {} of {} on the RTX 5070".format(*said) in first
+    peak, card = verdict(NEW)["arms"]["long"]["peak"], verdict(NEW)["box"]["card_bytes"]
+    used, reserved, whole = (peak[k] for k in ("allocated", "reserved", "whole_card_at_least"))
+    assert used < reserved < whole < card
+    assert (f"{used / 1e9:.2f} GB allocated does not mean {(card - used) / 1e9:.0f} GB of room:** of those {whole / 1e9:.2f} GB, PyTorch had reserved "
+            f"up to {reserved / 1e9:.2f}, to use again, and at most {used / 1e9:.2f} were in use at once") in first
 
 
 def test_the_page_states_the_hosts_and_their_links():
