@@ -139,6 +139,16 @@ With `keep_layers_under_gb` and bf16 expert adapters, `NF4_QLORA_COMPACT_DELTA=1
 - Taking the setting out, or dropping the model, clears the variable again. It belongs to the process: while it is on, a second model without the setting uses the form too, and a `1` that you set meanwhile goes with the model.
 - The memory estimate and the number of layers it keeps are the same as before.
 
+### KBS read (#2391): the release's code under 1,925 ms a step on two more RTX 5090 machines
+
+- With `keep_layers_under_gb=24.0` the release's code read 1,761 and 1,822 ms a step on a machine of the registered class, and 1,153 and 1,142 ms on one with a faster processor. Allocated: 23.79 GB. The gradients of step 43, the one that was checked, are the same bytes as without the setting.
+- The second machine is there by amendment 2, written after the first box had run. By the registered plan alone, which asks for two machines of the class, the requirement is not established.
+- **No setting for a 24 GB card:** 25.3 GB were reserved. The page is `bench/kbs/RESULTS-kbs.md`.
+
+### KBS registered (#2391): the release's code against the 1,925 ms requirement, on two other machines
+
+`bench/kbs/KBS-PREREG.md`: lane KBR's kit with the release's two commits as its pins, on two more cards and hosts of the same class. Both have to meet it, and one miss holds the release. `kbs_beside.py` prints each box beside the first machine's; no mean over boxes is held against a bar. Amendment 1 adds machines, by a rule written before their names, for a side that has not started. Amendment 2 lets the second side take a machine with a faster processor, written before that side began and before anyone who decides knew a time of the first; a result there is said of one machine of the class and one faster one.
+
 ### A step under 1,925 ms with less than 24 GB allocated, on one RTX 5090
 
 - **A reading of two commits from before the release, not of 0.61.0:** experts4bit-qlora `3ba15753` with grouped-nf4-gemm `7615b745`, two draws an arm. No speed is claimed for the release.
