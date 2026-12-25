@@ -61,9 +61,9 @@ None of these began a card test, so by the plan none is a result.
 ## Who saw a time before both boxes had ended
 
 - While the second box was still open, a search in unrelated work showed four step times of the first box to someone with no part in this lane. They passed no value on.
-- At 19:46 UTC, before the second box had ended, the maintainer printed the times of day at which the stages of both boxes had ended, enough for rough durations with their set-up. No step time,
-  median or score was read.
-- Otherwise the author, the maintainer and the reviewer read no time until both boxes had ended. Amendment 2 was written before that. Each then scored the runs alone, with the same decision and numbers.
+- At 19:46 UTC, before the second box had ended, the maintainer printed the times of day at which the stages of both boxes had ended, enough for rough durations with their set-up.
+- The author, the maintainer and the reviewer read no step time, median or score until both boxes had ended, and amendment 2 was written before that. Each then scored the runs alone, with the same
+  decision and numbers.
 
 ## Limits
 

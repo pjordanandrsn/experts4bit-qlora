@@ -177,7 +177,7 @@ def test_the_page_names_the_pins_the_plan_s_rules_and_its_own_limits(red, page):
         assert (KBS / name).is_file()
     assert (KBS / "receipts" / ONE / "draws" / "draws-started.txt").read_text().split() == (KBS / "receipts" / TWO / "draws" / "draws-started.txt").read_text().split() == list(DRAWS)
     for words in ("**The rule was made easier after the first box had run.**", "**Not for a 24 GB card.**", "**The 1.15 s result was measured on the faster host.**", "**No error bar.**", "A second machine of the class is still wanted.",
-                  "a search in unrelated work showed four step times of the first box", "the maintainer printed the times of day", "It is no measurement of a single layer.", "outside the range that torch declares", "compared by git and not run again"):
+                  "a search in unrelated work showed four step times of the first box", "the maintainer printed the times of day", "read no step time, median or score until both boxes had ended", "It is no measurement of a single layer.", "outside the range that torch declares", "compared by git and not run again"):
         assert words in page, words
     assert "on two machines of the class" not in page.replace("not on two machines of the class", "")
     for attempt in ("`kbs-5090-1`", "`kbs-5090-2`", "`kbs-5090-2-r1`", "`kbs-5090-2-r2`", "`kbs-5090-2-r3`"):
