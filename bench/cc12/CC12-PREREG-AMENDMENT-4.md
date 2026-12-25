@@ -17,7 +17,7 @@ PyTorch's. Where PyTorch already holds more than the cap, it first gives back wh
 One RTX 5070 12 GB, run id `cc12-5070m-*`, and one RTX 3060 12 GB, `cc12-3060m-*`, in either order or at the same time. Each takes the arm
 `long_set` with amendment 2's 19 steps in their order. 33 and 36 are among them: on the RTX 3060 PyTorch allocated most in the one and reserved
 most in the other. Rows, model, other software and refusals are amendment 2's. It runs on package tree
-`34d055497a6cfd2f5db91eeab315fdf404f161af`, that of `main` at `236600ad9` with this change. The margin's variable is not set, so its default runs.
+`678214842a977d0dcb4f487270886ca56ea08a30`, that of `main` at `236600ad9` with this change. The margin's variable is not set, so its default runs.
 
 New is a watch. A thread of the training process asks CUDA ten times a second how much of the card is free, whoever holds the rest. It takes no
 memory on the card. It also looks just before and after three moments: the copy stream is made, the cap is set, the first backward runs.
