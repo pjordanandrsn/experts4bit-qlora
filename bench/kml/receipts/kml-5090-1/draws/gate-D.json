@@ -1,0 +1,55 @@
+{
+ "asked": {
+  "E4B_MOE_KEEP_LAYERS": null,
+  "NF4_QLORA_COMPACT_DELTA": null,
+  "E4B_CKPT_OFFLOAD": null,
+  "KML_WHOLE_LAYERS": null
+ },
+ "layers_kept": {
+  "layers": 0,
+  "checkpointed_children": 0
+ },
+ "whole_layers": 0,
+ "kept_at": {
+  "MoE half": [],
+  "whole": []
+ },
+ "attention_fused": {
+  "fused": 48,
+  "refused": {}
+ },
+ "checkpoints": {
+  "layer reentrant": 48
+ },
+ "compact_delta": false,
+ "commits": {
+  "experts4bit-qlora": "270dde4be107f2cf2b52395e3b69a120eab7aaf5",
+  "grouped-nf4-gemm": "8867ec56081cb75c317d383a7620bc63827c1a2f"
+ },
+ "adapters": {
+  "installed": 576,
+  "trained": 576,
+  "in_one_only": []
+ },
+ "first_step": {
+  "base": {
+   "model": "Qwen/Qwen3-30B-A3B@ad44e777bcd18fa416d9da3bd8f70d33ebb85d39",
+   "quantization": "nf4",
+   "attention": "nf4"
+  },
+  "batch_sha256": "884144b96023445180860758dc16e09f629b8970545813f47e7282793b8c84bf",
+  "objective": "cross entropy summed over the trained tokens of 4 micro-batches, over their number, 1006"
+ },
+ "positions": [
+  134,
+  266,
+  662,
+  158
+ ],
+ "for_inference": 0,
+ "attention_ran": {
+  "2": 48
+ },
+ "loss": 1.8535874783992767,
+ "gradients_sha256": "0f2c15622d485e1f91c7d24018e43f9da1f7d43f3e04606c02817178f19d0900"
+}
