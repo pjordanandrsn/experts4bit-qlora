@@ -10,4 +10,3 @@
 
 - The estimate is for `NF4_QLORA_COMPACT_DELTA=1`. Without it a kept layer holds more, and the item says so.
 - The last two rows also contain what the compact form saves in the working peak, so they check the size and are not exact.
-- Estimates without kept layers do not change.

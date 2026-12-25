@@ -924,9 +924,16 @@ def _pass_bytes(topology, setup, T, chunk, routes, routes_how, loss=True) -> tup
 def estimate_qlora_footprint(topology, setup: QLoRASetup, *, tokens_per_microbatch: int,
                              optimizer: str = "adamw", compute_capability=None, torch_version=None,
                              layer_major_microbatches=None, moe_group: int = 1, card_bytes: int | None = None,
-                             optimizer_copy_bytes: int | None = None) -> Footprint:
-    """Price ``setup`` on ``topology`` for micro-batches of ``tokens_per_microbatch`` tokens (padding included),
+                             optimizer_copy_bytes: int | None = None, fixed_length: bool = False) -> Footprint:
+    """Price ``setup`` on ``topology`` for micro-batches of at most ``tokens_per_microbatch`` tokens (padding included),
     trained with ``optimizer`` (a key of :data:`OPTIMIZERS`).
+
+    **The length.** A shorter micro-batch can need more than the longest one. Below 16,384 routed rows (``T x top_k``) the kernel pads
+    every expert's rows to the widest expert's, and below ``E4B_CHUNKED_LM_LOSS=auto``'s size the loss keeps whole logits. So the stock loop's
+    price is that of the most expensive length up to ``tokens_per_microbatch``, and the item "a shorter micro-batch, above the longest"
+    names that length and what it adds. ``fixed_length=True`` says that every micro-batch has exactly ``tokens_per_microbatch`` tokens, as packed
+    rows do, and prices that length alone: on Qwen3-30B-A3B (experts offloaded, rank 16, fp32 adapters, 8-bit AdamW) 11.2 GB at 2,048 tokens
+    and 15.9 at 2,047. It changes nothing for a layer-major step, whose lengths are given.
 
     **The loop.** By default the price is the stock accumulation loop's, one micro-batch's forward and backward at a time. A
     :func:`~experts4bit_qlora.engines.layer_major.layer_major_step` holds more, because its one backward comes after every
@@ -941,11 +948,9 @@ def estimate_qlora_footprint(topology, setup: QLoRASetup, *, tokens_per_microbat
     * every loss at once, before the backward and before any adapter gradient: every micro-batch's layer inputs, its last hidden state with the
       final norm's fp32 copy, and what its loss keeps, ``T x V x 4`` bytes of fp32 log-probabilities unless it is chunked.
 
-    **Give the lengths of a step that mixes them.** The price does not rise with the tokens throughout, so the first two bounds ask every length
-    and every group. A shorter micro-batch may keep its log-probabilities where a longer one's loss runs in chunks, and below
-    16,384 routed rows (``T x top_k``) the kernel pads every expert's rows to the widest expert's. On Qwen3-30B-A3B (experts offloaded, rank 16,
-    8-bit AdamW, a 12 GB card) four micro-batches of 2,048 tokens are priced at 10.2 GB, one of 2,048 with three of 1,400 at 11.6. The stock loop
-    has the same trap, and there the caller has to ask for each length: with fp32 adapters 2,048 tokens are priced at 11.2 GB, 2,047 at 15.9.
+    **Give the lengths of a step that mixes them.** For such a step nothing asks the lengths below the longest by itself, so the first two bounds
+    ask every length and every group it is given. On Qwen3-30B-A3B (experts offloaded, rank 16, 8-bit AdamW, a 12 GB card) four micro-batches
+    of 2,048 tokens are priced at 10.2 GB, one of 2,048 with three of 1,400 at 11.6.
 
     Lane OFP read eight layer-major steps of equal lengths (Qwen3-30B-A3B, experts offloaded, four micro-batches of 512 to 4,096 tokens,
     ``moe_group`` 1 and 4, one RTX 5090). The default price is below the peak in five of them, this one above it in all eight, by 0.37 to
@@ -1228,7 +1233,7 @@ def estimate_qlora_footprint(topology, setup: QLoRASetup, *, tokens_per_microbat
         shorter.append("E4B_CHUNKED_LM_LOSS=auto may leave their losses whole, and those keep their log-probabilities")
     if _grouped_nf4_backward(topology, setup, T, 0)[0] and grouped_nf4_bucketed(top_k=topology.top_k, tokens=g * T):
         shorter.append(f"one of fewer than {GNF4_PAD_BUCKETS_MIN_ROWS:,} routed rows (tokens x top_k, a group's together) is padded to its widest expert")
-    if shorter and (not sizes or len(sizes) > 1 and len(set(sizes)) == 1):
+    if shorter and (fixed_length and not sizes or len(sizes) > 1 and len(set(sizes)) == 1):
         what, how = ("a layer-major step with ", "it by its token counts (layer_major_microbatches=[...])") if sizes else ("", "each length a run will have")
         unmodelled.append(f"{what}micro-batches shorter than {T} tokens, which can need more: " + "; ".join(shorter) + f". Price {how}")
     copy = optimizer_copy_bytes
@@ -1241,7 +1246,31 @@ def estimate_qlora_footprint(topology, setup: QLoRASetup, *, tokens_per_microbat
         items.append(FootprintItem("optimizer step, above the rest", "device", above, "heuristic",
                                    f"{held / 1e9:.2f} GB held + gradients {grads / 1e9:.2f} GB + the temporary of {optimizer}'s largest parameter "
                                    f"group {copy / 1e9:.2f} GB" + (f" + the caller's logits {caller / 1e9:.2f} GB" if caller else "")))
+    if not sizes and not fixed_length:
+        own = sum(i.bytes for i in items if i.where == "device")
+        most, at, why = max(((estimate_qlora_footprint(
+            topology, setup, tokens_per_microbatch=t, optimizer=optimizer, compute_capability=compute_capability, torch_version=torch_version,
+            card_bytes=card_bytes, optimizer_copy_bytes=optimizer_copy_bytes, fixed_length=True).device_bytes, t, how)
+            for t, how in _lengths_below_a_rule(topology, setup, T, V)), default=(0, 0, ""))
+        if most > own:
+            items.append(FootprintItem("a shorter micro-batch, above the longest", "device", most - own, "heuristic",
+                                       f"up to {T:,} tokens the most is at {at:,}: {most / 1e9:.2f} GB, against {own / 1e9:.2f} at {T:,}. There "
+                                       f"{why}. fixed_length=True prices {T:,} alone, for rows that all have that length"))
     return Footprint(items=tuple(items), unmodelled=tuple(unmodelled))
+
+
+def _lengths_below_a_rule(topology, setup: QLoRASetup, tokens: int, vocab: int) -> list:
+    """``[(length, what holds there)]``: the longest micro-batch below each size rule that ``tokens`` has passed. The price rises with the
+    tokens except where such a rule sets in and lowers it, so the most expensive length up to ``tokens`` is ``tokens`` or one of these."""
+    out, k = [], topology.top_k or 0
+    if _grouped_nf4_backward(topology, setup, tokens, 0)[0] and grouped_nf4_bucketed(top_k=k, tokens=tokens):
+        out.append(((GNF4_PAD_BUCKETS_MIN_ROWS - 1) // k,
+                    f"a call has fewer than {GNF4_PAD_BUCKETS_MIN_ROWS:,} routed rows (tokens x top_k) and every expert is padded to the widest one"))
+    if _loss_chunk(topology, setup, tokens, vocab):
+        from .engines.chunked_lm_loss import chunked_lm_loss_min_bytes
+
+        out.append((((chunked_lm_loss_min_bytes() or 0) - 1) // (vocab * 4), "E4B_CHUNKED_LM_LOSS=auto leaves the loss whole"))
+    return [(t, how) for t, how in out if t > 0]
 
 
 @dataclass

@@ -114,7 +114,7 @@ def _estimate(topo, arm, monkeypatch, **card):
     kw, T, env = ARMS[arm]
     for k, v in env.items():
         monkeypatch.setenv(k, v)
-    fp = estimate_qlora_footprint(topo, QLoRASetup(**kw), tokens_per_microbatch=T, optimizer="adamw", **card)
+    fp = estimate_qlora_footprint(topo, QLoRASetup(**kw), tokens_per_microbatch=T, fixed_length=True, optimizer="adamw", **card)
     for k in env:
         monkeypatch.delenv(k)
     return fp
@@ -174,7 +174,7 @@ def _no_card_digest(cfg, monkeypatch):
     monkeypatch.setattr(fast, "ABSMAX_DQ_DEFAULT", dq)
     for k, v in env.items():
         monkeypatch.setenv(k, v)
-    fp = estimate_qlora_footprint(describe_moe(os.path.join(FIXTURES, fixture)), QLoRASetup(**kw), tokens_per_microbatch=T,
+    fp = estimate_qlora_footprint(describe_moe(os.path.join(FIXTURES, fixture)), QLoRASetup(**kw), tokens_per_microbatch=T, fixed_length=True,
                                   optimizer=opt)
     for k in env:
         monkeypatch.delenv(k)
