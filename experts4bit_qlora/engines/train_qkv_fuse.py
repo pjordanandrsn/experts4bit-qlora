@@ -45,6 +45,7 @@ from __future__ import annotations
 
 import os
 import types
+import warnings
 
 import torch
 import torch.nn as nn
@@ -77,13 +78,17 @@ def _expanded_absmax(qs) -> torch.Tensor:
     return a if a.dtype == torch.float32 else a.float()
 
 
+#: The refusal of an attention module that sits in a kept MoE layer already.
+_KEPT = "its forward carries the kept layer's checkpoint, which the fusion would drop: fuse first, then keep_moe_activations"
+
+
 def _refusal(mod) -> str | None:
     """Why ``mod``'s q/k/v cannot be fused (``None``: they can)."""
     from ..lora import LoRALinear
     if type(mod).__name__ not in FUSED_ATTENTION_CLASSES:
         return f"{type(mod).__name__} is not Qwen3MoeAttention, the class serving's fused forward covers"
     if hasattr(mod.__dict__.get("forward"), "_e4b_moe_keep"):
-        return "its forward carries the kept layer's checkpoint, which the fusion would drop: fuse first, then keep_moe_activations"
+        return _KEPT
     for attr in ("q_proj", "k_proj", "v_proj", "q_norm", "k_norm", "head_dim", "config"):
         if not hasattr(mod, attr):
             return f"missing {attr!r}"
@@ -213,6 +218,10 @@ def enable_train_fuse_qkv(model, verbose: bool = False) -> int:
         mod.forward = types.MethodType(_fused_forward, mod)
         n += 1
     TRAIN_QKV_STATS["fused"] = n
+    kept = sum(why == _KEPT for why in TRAIN_QKV_STATS["refused"].values())
+    if kept:
+        warnings.warn(f"[e4b.train_qkv_fuse] {kept} attention module(s) keep three projections, because their layers were kept first: "
+                      "call enable_fast_train before keep_moe_activations", stacklevel=2)
     if verbose:
         print(f"[e4b.train_qkv_fuse] fused {n} attention modules; refused {len(TRAIN_QKV_STATS['refused'])}")
     return n

@@ -22,13 +22,17 @@ positional inputs. So the wrapper hands every tensor that needs a gradient to th
 (:func:`_checkpoint_child`). A child with trainable parameters whose checkpointed output still needs no gradient raises: it
 would not train, and torch only warns.
 
+A KV cache passed to a training step is dropped, as Hugging Face drops it for a layer it checkpoints: the recompute would write to
+it a second time.
+
 The wrapper is the child's ``forward``. A step that replaces that forward (the fused q/k/v projection) has to run first, as
-``enable_fast_train`` does, or the wrapper is lost with it.
+``enable_fast_train`` does. A layer kept before that keeps its three projections, with a warning.
 """
 from __future__ import annotations
 
 import functools
 import os
+import warnings
 
 import torch
 
@@ -100,6 +104,17 @@ def _recompute_children(layer):
     return [(name, c) for name, c in layer.named_children() if _is_weighted(c) and not _holds_experts(c)]
 
 
+def _without_cache(layer, kwargs):
+    """``kwargs`` without a KV cache, under the names Hugging Face's ``GradientCheckpointingLayer`` clears."""
+    drop = {} if getattr(layer, "_can_checkpoint_with_cache", False) else {
+        k: None for k in ("past_key_value", "past_key_values", "layer_past") if kwargs.get(k) is not None}
+    if drop:
+        warnings.warn(f"kept MoE layers: a KV cache cannot be used under gradient checkpointing; {', '.join(drop)} set to None", stacklevel=2)
+    if kwargs.get("use_cache"):
+        drop["use_cache"] = False
+    return {**kwargs, **drop}
+
+
 def _checkpoint_child(ckpt, child, call, args, kwargs):
     """``call(*args, **kwargs)``, the forward of ``child``, under ``ckpt``. The keyword tensors that need a gradient go in by
     position: a reentrant checkpoint cuts the graph at anything else."""
@@ -132,7 +147,10 @@ def keep_moe_activations(model, n="all", verbose: bool = False) -> int:
     """Keep the MoE block's activations in the last ``n`` (or ``"all"``) checkpointed MoE-bearing layers of ``model``: the
     layer's whole-layer checkpointing is switched off and each of its other weighted children is checkpointed on its own
     (:func:`_recompute_children`). Returns the number of layers changed (0 when Hugging Face gradient checkpointing is off:
-    there is no recompute to avoid)."""
+    there is no recompute to avoid).
+
+    The order is ``enable_fast_train(model)`` first, then this. The other way round the kept layers' q/k/v are not fused (it
+    warns): the gradients are right, only the fusion is lost. ``E4B_MOE_KEEP_LAYERS`` and ``QLoRASetup(keep_moe_layers=n)`` keep the order."""
     layers = [m for m in _decoder_layers(model) if m.gradient_checkpointing and not hasattr(m, "_e4b_keep_refs")]
     # Expert offload REQUIRES the layer's recompute: its backward re-dequantizes from whatever the recompute re-staged, and an
     # un-recomputed layer's experts are evicted by then (offload.py's invariant). A layer whose expert storage is not resident
@@ -155,7 +173,7 @@ def keep_moe_activations(model, n="all", verbose: bool = False) -> int:
                 # training mode, as Hugging Face's own layer checkpointing asks; and not inside it, when a trainer has switched
                 # whole-layer checkpointing on again (gradient_checkpointing_enable), or the child would be recomputed twice
                 if _layer.training and not _layer.gradient_checkpointing:
-                    return _checkpoint_child(_ckpt, _child, _orig, args, kwargs)
+                    return _checkpoint_child(_ckpt, _child, _orig, args, _without_cache(_layer, kwargs))
                 return _orig(*args, **kwargs)
             forward._e4b_moe_keep = True
             refs.append((child, child.__dict__.get("forward")))      # None: the class's forward
