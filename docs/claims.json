@@ -15803,7 +15803,9 @@
         "bench/kbs/KBS-PREREG.md",
         "bench/kbs/KBS-PREREG-AMENDMENT-1.md",
         "bench/kbs/KBS-PREREG-AMENDMENT-2.md",
-        "bench/kbs/kbs_beside.py"
+        "bench/kbs/kbs_beside.py",
+        "bench/kbs/receipts/kbs-5090-1-r1/draws/grad_gate-F.json",
+        "bench/kbs/receipts/kbs-5090-2-r4/draws/grad_gate-F.json"
       ],
       "notes": "No part's own share was read. Three hosts do not show that the processor is the cause of the difference between them. Not tested: another limit, another model, longer rows, fp32 expert adapters, a newer Triton, a 24 GB card, other trainers."
     }

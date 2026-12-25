@@ -82,9 +82,11 @@ whole card is estimated at 26.0 GB
 
 **With transformers 5.25 to 5.27.1.** With transformers 5.27 on an NVIDIA card, use torch 2.10 or newer: with an older
 torch, transformers' automatic choice of an MoE forward stops with an error. On a card we ran torch 2.14.1, which works, and
-2.8.0, which stops there; so the new checks of `layer_major_step` on `position_ids` are not tested on a card with 2.8.0. From 5.25.0 on, no decode graphs are captured for
-models with linear attention (Qwen3.5, Qwen3.6, Qwen3-Next), and the server decodes them without graphs. Neither is new
-in this release.
+2.8.0, which stops there; so the new checks of `layer_major_step` on `position_ids` are not tested on a card with 2.8.0.
+
+From 5.25.0 on, no decode graphs are captured for models with linear attention (Qwen3.5, Qwen3.6, Qwen3-Next), and the
+server decodes them without graphs, to the same tokens in our test. With torch 2.8.0 the failed capture also leaves the process
+unable to draw random numbers on the card. None of this is new in this release.
 
 **On 12 GB cards.** With `E4B_CHUNKED_LM_LOSS=1` and `E4B_DRIVER_MARGIN_MIB=256`, and nothing else on the card, not even
 a screen, an RTX 3060 and an RTX 5070 with 12 GB each ran 19 chosen steps of 190 of Qwen3-30B-A3B on tool-calling rows
