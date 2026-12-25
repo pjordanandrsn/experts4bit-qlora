@@ -37,15 +37,18 @@ Two readings, each on its own.
 |---|---|
 | CURED | it ran, and all four losses were counted in chunks |
 | PASSED_WITH_WHOLE_LOGITS | it ran, and at least one loss was not in chunks |
-| RAN_OUT | it ran out of memory, at any point up to its optimizer step. Recorded beside it: whether the package had chosen chunks for it |
+| RAN_OUT | it ran out of memory, at any point up to its optimizer step. Recorded beside it: whether the package had chosen chunks for it, whole logits, or nothing yet |
 | NOT_REACHED | the run halved its token budget, or ended, before it |
 
 **The recipe** FITS by the plan's bar: it never ran out of memory, and PyTorch never had more than 11.0 GB allocated at any moment, over all
 19 steps. Otherwise it DOES_NOT_FIT. Running out at a later step does not undo a CURED step 43.
 
-Recorded, with no bar: how each step's losses were taken, beside what the package's rule says; the memory figures of the plan. No step is
-timed. The comparison is `long_auto` of `cc12-5070-1`, the older package on the same card model in another host. Both take steps 0 and 1 and
-try step 43; after that the old run went on at half the budget, so nothing else compares.
+Recorded, with no bar: how many of each step's four losses were taken in chunks, beside the number the package's rule gives; the memory
+figures of the plan. The first step also checks itself against the ordinary loop, which adds losses, so its number is not graded. A number
+does not say which of the four was in chunks; the order of the calls is kept as information. No step is timed.
+
+The comparison is `long_auto` of `cc12-5070-1`, the older package on the same card model in another host. Both take steps 0 and 1 and try
+step 43; after that the old run went on at half the budget, so nothing else compares.
 
 ## What each outcome allows
 
@@ -53,10 +56,10 @@ try step 43; after that the old run went on at half the budget, so nothing else 
 |---|---|
 | CURED | "step 43, which ran out of memory on an RTX 5070, ran at the full token budget with the package that has #2362, its losses in chunks" |
 | PASSED_WITH_WHOLE_LOGITS | that it ran, and that the new rule did not act. Nobody says #2362 cured it |
-| RAN_OUT | with chunks chosen: "the package with #2362 still runs out at the step it was written for". Without: that the rule did not act |
+| RAN_OUT | with chunks chosen: "the package with #2362 still runs out at the step it was written for". With whole logits chosen: that the rule did not act. With nothing chosen yet: only that it ran out |
 | the recipe FITS | "its 19 measured steps, the largest micro-batches among them, stayed within 11.0 GB on this card without the setting". Not that a full run fits |
-| the recipe FITS, step 43 is CURED, and every loss was taken as the rule says | the page may also drop, for an RTX 5070 with this package, the advice to set `E4B_CHUNKED_LM_LOSS=1`. In every other case the advice stays |
-| the recipe DOES_NOT_FIT | the page names the step |
+| the recipe FITS, step 43 is CURED, and on each of the 18 steps after the first as many losses were in chunks as the rule gives | the page may also drop, for an RTX 5070 with this package, the advice to set `E4B_CHUNKED_LM_LOSS=1`. In every other case the advice stays |
+| the recipe DOES_NOT_FIT | the page names the step, or the part of the run, where it failed |
 | NOT_REACHED | nothing about step 43 |
 | VOID, refused, interrupted or never started | no reading: published as such. One repeat, as a new run id, inside the budget, unless its log shows the card out of memory |
 

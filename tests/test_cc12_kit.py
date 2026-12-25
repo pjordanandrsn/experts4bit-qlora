@@ -169,12 +169,14 @@ def evidence(rule, name, budget=2048, peak=9.0e9, update=None):
     passes = 1 if env.get("LAYER_MAJOR") == "1" else 4
     for i, (of, m) in enumerate(steps):
         wall = 99.0 if i < rule.WARM else 19.9 if i % 8 == 2 else 9.9
-        chunked = rule.kept_whole(m, gate, rule.LIMIT if update else None).count(0)
+        calls = ["small_calls" if k else "chunked_calls" for k in rule.kept_whole(m, gate, rule.LIMIT if update else None)]
+        chunked = calls.count("chunked_calls")
         done = clock + (wall + 0.1)
         ev.append({"kind": "step", "t": done, "i": i, "of": of, "epoch": 1.8e9 + clock, "began": clock, "wall_s": wall, "loss": 1.0,
                    "micro_batches": m, "tokens": sum(r * w for r, w in m), "answer_tokens": 99, "budget": budget,
                    "copies": {"sync": 95 * passes if i else 336},
-                   "losses": {"chunked_calls": chunked, "small_calls": 4 - chunked, "stock_calls": 0}, "logits_limit": rule.LIMIT if update else None,
+                   "losses": {"chunked_calls": chunked, "small_calls": 4 - chunked, "stock_calls": 0}, "calls": calls,
+                   "logits_limit": rule.LIMIT if update else None,
                    "padding": 5.5, **mem})
         clock = done
         if i == timed - 1 > rule.WARM:
@@ -503,7 +505,7 @@ def test_a_cured_step_and_a_recipe_that_fits(again, rule):
     got = a["the_step_that_ran_out"]
     assert v["verdict"] == "READ" and list(v["arms"]) == ["long_auto"] and a["verdict"] == "FITS", v
     assert (got["reading"], got["step"], got["micro_batches"]) == ("CURED", 43, [[3, 516], [3, 525], [3, 540], [3, 574]])
-    assert got["taken_as_the_rule_says"] and [s["step"] for s in got["steps"]] == [
+    assert got["counts_match_after_the_first_step"] and [s["step"] for s in got["steps"]] == [
         0, 1, 43, 78, 91, 114, 87, 89, 17, 33, 178, 150, *[None] * 6, 36] and got["allocated"] == 9 * 10**9
     assert a["bound_gb_of_the_measured_steps"] == rule.BOUND_GB["updated"] and "time" not in a and a["steps_taken"] == 19
     assert {"after_steps", "ran_out"}.isdisjoint(a) and a["worst"][-1]["step"] == 36
@@ -517,7 +519,7 @@ def by_size(ev, which=2):
 def test_a_pass_with_whole_logits_is_not_a_cure(again):
     a = again(lambda arms, box: by_size(arms["long_auto"][0]))["arms"]["long_auto"]
     assert a["verdict"] == "FITS" and a["the_step_that_ran_out"]["reading"] == "PASSED_WITH_WHOLE_LOGITS"
-    assert a["the_step_that_ran_out"]["taken_as_the_rule_says"] is False
+    assert a["the_step_that_ran_out"]["counts_match_after_the_first_step"] is False
 
     def three(arms, box):                                             # nor is one with a single whole loss
         steps_of(arms["long_auto"][0])[2]["losses"] = {"chunked_calls": 3, "small_calls": 1, "stock_calls": 0}
@@ -527,7 +529,27 @@ def test_a_pass_with_whole_logits_is_not_a_cure(again):
 def test_another_steps_loss_is_said_and_changes_neither_reading(again):
     a = again(lambda arms, box: by_size(arms["long_auto"][0], 18) or steps_of(arms["long_auto"][0])[18]["losses"].update(
         chunked_calls=4, small_calls=0))["arms"]["long_auto"]
-    assert (a["verdict"], a["the_step_that_ran_out"]["reading"], a["the_step_that_ran_out"]["taken_as_the_rule_says"]) == ("FITS", "CURED", False)
+    assert (a["verdict"], a["the_step_that_ran_out"]["reading"], a["the_step_that_ran_out"]["counts_match_after_the_first_step"]) == ("FITS", "CURED", False)
+
+
+def test_the_first_steps_count_is_not_graded(again):
+    def change(arms, box):                                            # as a real first step counts, its self-check's calls before its own
+        s = steps_of(arms["long_auto"][0])[0]
+        s.update(losses={"chunked_calls": 6, "small_calls": 3, "stock_calls": 0}, calls=["small_calls", "chunked_calls"] * 2 + s["calls"])
+    got = again(change)["arms"]["long_auto"]["the_step_that_ran_out"]
+    assert got["counts_match_after_the_first_step"] and got["steps"][0]["chunked"] == 6 != got["steps"][0]["chunked_by_the_rule"]
+    assert got["steps"][0]["the_same_ones"]
+
+
+def test_two_swapped_calls_keep_the_count_and_show_only_in_the_order(again):
+    def change(arms, box):
+        s = steps_of(arms["long_auto"][0])[18]
+        assert len(set(s["calls"])) == 2 and s["calls"] != s["calls"][::-1]
+        s["calls"].reverse()
+    a = again(change)["arms"]["long_auto"]
+    got = a["the_step_that_ran_out"]
+    assert (a["verdict"], got["reading"], got["counts_match_after_the_first_step"]) == ("FITS", "CURED", True)
+    assert [r["i"] for r in got["steps"] if not r["the_same_ones"]] == [18]
 
 
 @pytest.mark.parametrize("at,reading", [(1, "NOT_REACHED"), (2, "RAN_OUT"), (3, "CURED"), (18, "CURED")])
@@ -580,6 +602,12 @@ def test_dying_between_the_steps_says_nothing_of_the_step(again):
 def test_running_out_on_other_micro_batches_is_void(again):
     a = again(dies(2, micro_batches=[[1, 9]] * 4))["arms"]["long_auto"]
     assert a["verdict"] == "VOID" and "other micro-batches" in a["why"]
+
+
+@pytest.mark.parametrize("made", [0, 2])
+def test_running_out_while_the_micro_batches_are_made_is_that_step(again, made):
+    a = again(dies(2, micro_batches=[[3, 516], [3, 525]][:made], all_in_chunks=None))["arms"]["long_auto"]
+    assert a["verdict"] == "DOES_NOT_FIT" and a["the_step_that_ran_out"]["reading"] == "RAN_OUT" and a["the_step_that_ran_out"]["to_be_all_in_chunks"] is None
 
 
 def _without_the_last(ev, p):

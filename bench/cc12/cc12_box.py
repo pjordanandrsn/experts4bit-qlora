@@ -266,14 +266,15 @@ def arm(args):
         if hasattr(chunked_lm_loss, "update_logits_limit"):
             state["limit"] = chunked_lm_loss.update_logits_limit(model)
         stats = chunked_lm_loss.CHUNKED_LM_LOSS_STATS
-        before = stats.get("updates_chunked", 0)
+        before = [stats.get(k, 0) for k in ("updates_chunked", "updates_whole")]
         try:
             return real_layer_major(model, *a, **k)
         except torch.cuda.OutOfMemoryError as e:
             emit("allocator", message=str(e)[:900])
             raise
         finally:
-            state["all_in_chunks"] = stats.get("updates_chunked", 0) > before      # what the package chose for this update as a whole
+            chunked, whole = (stats.get(k, 0) > n for k, n in zip(("updates_chunked", "updates_whole"), before))
+            state["all_in_chunks"] = chunked if chunked or whole else None         # what the package chose for this update; None: nothing yet
 
     def under_way():
         """The step a process died in. The stream counts a step once its rows are used, before the optimizer; between steps it is none."""
@@ -287,7 +288,7 @@ def arm(args):
             emit("ready")
         if state["n"] == R.WARM:
             state["host"] = host_snapshot(psi_path=state["psi"])
-        state["epoch"], state["began"] = time.time(), time.monotonic() - t0
+        state["epoch"], state["began"], state["all_in_chunks"] = time.time(), time.monotonic() - t0, None
         real_start(self)
 
     def step_end(self, extra=None):
@@ -298,14 +299,23 @@ def arm(args):
         off.reset_offload_stats()
         emit("step", i=state["n"], of=stream.last, epoch=state["epoch"], began=state["began"], wall_s=row["step_wall_ms"] / 1e3, loss=row["loss"],
              micro_batches=stream.shapes, tokens=stream.tokens, answer_tokens=stream.answers, budget=stream.budget,
-             copies={p: copies.count(p) for p in sorted(set(copies))}, losses=dict(state["losses"]()), logits_limit=state.get("limit"),
-             padding=padding, **memory())
+             copies={p: copies.count(p) for p in sorted(set(copies))}, losses=dict(state["losses"]()), calls=order[:],
+             logits_limit=state.get("limit"), padding=padding, **memory())
+        order.clear()
         state["n"] += 1
         stream.shapes, stream.tokens, stream.answers = [], 0, 0
         if state["n"] == R.WARM + cfg["timed"] > R.WARM:
             emit("host", **host_window(state["host"], host_snapshot(psi_path=state["psi"])))
 
-    counted = {k: 0 for k in ("chunked_calls", "small_calls", "stock_calls")}
+    counted, order = {k: 0 for k in ("chunked_calls", "small_calls", "stock_calls")}, []
+
+    class InOrder(dict):
+        """The package's counters, which also keep the order of the calls."""
+        def __setitem__(self, k, v):
+            super().__setitem__(k, v)
+            if k in counted:
+                order.append(k)
+    chunked_lm_loss.CHUNKED_LM_LOSS_STATS = InOrder(chunked_lm_loss.CHUNKED_LM_LOSS_STATS)
 
     def losses():
         """Training forwards since the last step whose loss was chunked, kept whole under the size gate, or kept whole for another reason."""

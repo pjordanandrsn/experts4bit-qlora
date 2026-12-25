@@ -167,26 +167,29 @@ def times(w, name, steps, events, plan):
 
 
 def losses_read(steps, by, plan, update):
-    """Amendment 1: the step that ran out of memory before, and how each step's losses were taken against what the package's rule says."""
+    """Amendment 1: the step that ran out of memory before, and how many of each step's losses were in chunks against what the package's rule
+    says. The number does not say which ones; their order is information. The first step also checks itself, so it is not graded."""
     gate, budget, asked = R.CHUNK_FROM, R.settings("long_auto")["TOKEN_BUDGET"], plan["worst"][str(R.CHUNK_FROM)][0]
     rows = []
     for s in steps:
         if s["budget"] != budget:
             continue
         need(s["logits_limit"] == R.LIMIT, f"step {s['i']}: a limit of {s['logits_limit']} bytes, not the registered {R.LIMIT}")
+        rule = [not k for k in R.kept_whole(s["micro_batches"], gate, R.LIMIT)]
         rows.append({"i": s["i"], "step": s["of"], "whole_logits_if_by_size": sum(R.kept_whole(s["micro_batches"], gate)) * 4 * R.VOCAB,
-                     "chunked": s["losses"]["chunked_calls"], "chunked_by_the_rule": R.kept_whole(s["micro_batches"], gate, R.LIMIT).count(0),
-                     "allocated": s["allocated"]})
+                     "chunked": s["losses"]["chunked_calls"], "chunked_by_the_rule": sum(rule),
+                     "the_same_ones": [c == "chunked_calls" for c in s["calls"][-len(rule):]] == rule, "allocated": s["allocated"]})
     then = next((r for r in rows if r["step"] == asked["step"]), None)
     first = (by["oom"] or by["died"] or [None])[0]                     # the trainer answers only what runs out before its optimizer
     there = first is not None and (first["step"], first["of"]) == (R.WARM, asked["step"])
     if then:
         what = "CURED" if then["chunked"] == len(asked["micro_batches"]) else "PASSED_WITH_WHOLE_LOGITS"
     else:
-        need(not there or first["micro_batches"] == asked["micro_batches"], "the step that ran out had other micro-batches")
+        made = first["micro_batches"] if there else []                # all four, unless it ran out while they were made
+        need(made == asked["micro_batches"][:len(made)], "the step that ran out had other micro-batches")
         what = "RAN_OUT" if there else "NOT_REACHED"
     return {"step": asked["step"], "micro_batches": asked["micro_batches"], "reading": what, "allocated": then and then["allocated"],
-            "to_be_all_in_chunks": first["all_in_chunks"] if what == "RAN_OUT" else None, "steps": rows, "taken_as_the_rule_says": all(r["chunked"] == r["chunked_by_the_rule"] for r in rows if r["i"])}   # 0 also checks itself
+            "to_be_all_in_chunks": first["all_in_chunks"] if what == "RAN_OUT" else None, "steps": rows, "counts_match_after_the_first_step": all(r["chunked"] == r["chunked_by_the_rule"] for r in rows if r["i"])}
 
 
 def arm(w, name, procs, plans, card, update=None):

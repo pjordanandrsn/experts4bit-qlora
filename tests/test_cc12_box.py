@@ -433,10 +433,11 @@ def _updated(rehearsals, fault):
 def test_amendment_1_reads_the_step_that_ran_out_and_the_recipe(rehearsals):
     a, w = _updated(rehearsals, "")
     got, more = a["the_step_that_ran_out"], json.loads((w / "cc12_steps_update.json").read_text())["more"]
-    assert (a["verdict"], got["reading"], got["taken_as_the_rule_says"]) == ("FITS", "CURED", True), a
+    assert (a["verdict"], got["reading"], got["counts_match_after_the_first_step"]) == ("FITS", "CURED", True), a
     assert got["steps"][2]["step"] == got["step"] and got["steps"][2]["chunked"] == 4 > sum(
         r * c >= 1767 for r, c in got["micro_batches"])                                            # by size alone fewer would be in chunks
     assert more and [s["step"] for s in got["steps"][-len(more):]] == [x["step"] for x in more]
+    assert all(s["the_same_ones"] for s in got["steps"])              # the self-checking first step too: its own four calls come last
     assert len(got["steps"]) == a["steps_taken"] and {s["chunked"] for s in got["steps"]} - {4}     # and not every step is chunked
     _peaks_are_the_allocators(w, "long_auto", 5.0)
 
@@ -444,7 +445,7 @@ def test_amendment_1_reads_the_step_that_ran_out_and_the_recipe(rehearsals):
 def test_amendment_1_names_a_pass_that_was_not_the_new_rules(rehearsals):
     a, _ = _updated(rehearsals, "by_size")
     got = a["the_step_that_ran_out"]
-    assert (a["verdict"], got["reading"], got["taken_as_the_rule_says"]) == ("FITS", "PASSED_WITH_WHOLE_LOGITS", False), a
+    assert (a["verdict"], got["reading"], got["counts_match_after_the_first_step"]) == ("FITS", "PASSED_WITH_WHOLE_LOGITS", False), a
 
 
 def test_amendment_1_reads_a_step_that_still_runs_out(rehearsals):
