@@ -1,0 +1,487 @@
+#!/usr/bin/env python3
+# Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
+"""Kit KBH, a look at the host's part of lane KBL's step (KBH-LOOK.md): its pins, its arms, the next check or draw for the box script, and what the draws say.
+It registers nothing and decides nothing: its numbers choose what a registered test may try. Standard library only.
+
+    kbh_reduce.py next FOLDER [--left SECONDS]     the next gradient check or draw, "DONE", or "STOP"
+    kbh_reduce.py score FOLDER                     kbh_look.json, and one line for each arm
+
+Every arm is lane KBL's arm F, the setting that ships. What makes a draw a sound one of arm F is asked of lane KBL's scorer as it is (``kbl.faults``)."""
+import argparse
+import hashlib
+import importlib.util
+import itertools
+import json
+import random
+import statistics
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+
+
+def own_copy(name):
+    """Another lane's file ``name``.py as a module of this kit's own. On the box it lies beside this one, in the repository in that lane's folder."""
+    path = next(p for p in (HERE / f"{name}.py", HERE.parent / name[:3] / f"{name}.py") if p.exists())
+    spec = importlib.util.spec_from_file_location(f"kbh_{name}", path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.path.insert(0, str(path.parent))
+    try:
+        spec.loader.exec_module(mod)
+    finally:
+        sys.path.remove(str(path.parent))
+    return mod
+
+
+kbl = own_copy("kbl_reduce")
+kml = kbl.kml
+
+# -- the pins: lane KBL's second box, but for the kernels' package, which holds the switch that arm X flips. At level 0 it is the pinned kernel --------------
+E4B_SHA = kbl.E4B_SHA
+GNF4_SHA = "6f49dec916b9ce919cd709163988e0d139abb3ed"
+TORCH, TRITON, TOKENS_SHA256, TEXT_SHA256, ARM_FILE_SHA256 = kbl.TORCH, kbl.TRITON, kbl.TOKENS_SHA256, kbl.TEXT_SHA256, kbl.ARM_FILE_SHA256
+LAYERS, STEPS, ACCUM, PROFILED = kbl.LAYERS, kbl.STEPS, kbl.ACCUM, kbl.PROFILED
+CLOCK_MHZ, LIMIT_GB = kbl.CLOCK_MHZ, kbl.LIMIT_GB
+TOLERANCE = {}                                        # every gradient check asks for the same bytes
+MOST_MOPS = 19.0                                      # one CPU core's speed: the question is about a slow host, and a faster one is refused at the door
+PLAN = "KBH-LOOK.md"
+
+# -- the arms --------------------------------------------------------------------------------------------------------------------------------------
+BASE = {"NF4_QLORA_COMPACT_DELTA": "1", "KBL_KEEP": "F"}
+SWITCHES = {"F": BASE}                              # what kml_box.py asks for: every arm here starts from this one
+ARMS = {"F": "as it ships",
+        "B": "bound, before Python starts, to one group of cores that share an L3 cache on the card's NUMA node",
+        "G": "one full collection and gc.freeze() after the model is built; automatic collection stays on",
+        "X": "the code switches, on and off in turn between steps: for their difference alone, never a step time",
+        "A": "every code switch on, with G's part and B's where each showed no harm (compose)",
+        "P": "a sampling profile of the main thread and the backward's; its times are not read"}
+#: the code edits. Their packages read each switch at every call, and count the calls that ran the new way: (module, {level: calls}). ``None``: its commit
+#: is not there yet, and the kit refuses to be staged. An optimizer's edit takes no part in a gradient check, which takes no optimizer step
+EDITS = {"one write": {"factor": "kernel", "env": "NF4_QLORA_ONE_WRITE", "off": "0", "on": "2", "counts": ("nf4_qlora", "ONE_WRITE_STATS"), "in_checks": True},
+            "one upload": {"factor": "kernel", "env": "GNF4_ONE_UPLOAD", "off": "0", "on": "1", "counts": None, "in_checks": True},
+            "saved state": {"factor": "package", "env": None, "off": "0", "on": "1", "counts": None, "in_checks": True},
+            "optimizer": {"factor": "package", "env": None, "off": "0", "on": "1", "counts": None, "in_checks": False}}
+FACTORS = ("kernel", "package")
+ORDER = ("F-1", "B-1", "G-1", "X-1", "A-1", "F-2", "P-1")
+DROP = ("P-1", "B-1", "G-1", "X-1")                   # what goes, in this order, when the time does not hold every draw that is left
+DRAW_S = 380                                          # what a draw takes
+GATES = ("gate-F", "gate-F-again", "gate-kernel", "gate-package", "gate-A")      # arm F twice, then the edits of each factor, then all of them
+
+
+def unfinished():
+    return [name for name, x in EDITS.items() if not (x["env"] and x["counts"])]
+
+
+def arm_of(tag):
+    return tag.removeprefix("gate-").removesuffix("-again") if tag.startswith("gate-") else tag.rsplit("-", 1)[0]
+
+
+def levels(on):
+    """{switch: its level} where ``on`` holds the factors that are on."""
+    return {name: x["on" if x["factor"] in on else "off"] for name, x in EDITS.items()}
+
+
+def factors_on(arm):
+    return {"A": FACTORS, "kernel": FACTORS[:1], "package": FACTORS[1:]}.get(arm, ())
+
+
+def parts(tag, chosen=None):
+    """What an arm has beside the code switches. For arm A ``chosen`` says it, which ``compose`` made on the box."""
+    return () if tag in GATES else {"G": ("freeze",), "B": ("bound",), "A": tuple((chosen or {}).get("parts", ()))}.get(arm_of(tag), ())
+
+
+def switches(tag, chosen=None):
+    """The environment that a gradient check or a draw adds: arm F's own, every switch at a stated level, and what the hook has to know."""
+    at = levels(plan_of(arm_of(tag))[0])
+    return {**BASE, **{EDITS[name]["env"]: level for name, level in at.items()}, "KBH_ARM": arm_of(tag), "KBH_PARTS": " ".join(parts(tag, chosen))}
+
+
+# -- arm X: which steps run which switches -----------------------------------------------------------------------------------------------------------
+FIRST, BLOCK, SEED = 10, 2, 2387                      # blocks of two steps, from step 10 to the last one that no draw profiles: three times eight blocks
+#: eight blocks, half of them on. In each pattern the even drift of the machine falls on both halves alike, and any two of the four are balanced against each
+#: other: every pair of levels comes twice in the eight
+PATTERNS = ((1, 1, -1, -1, -1, -1, 1, 1), (1, -1, 1, -1, -1, 1, -1, 1), (1, -1, -1, 1, 1, -1, -1, 1), (1, -1, -1, 1, -1, 1, 1, -1))
+SIGNED = tuple(tuple(sign * x for x in p) for p in PATTERNS for sign in (1, -1))
+
+
+def window():
+    """The steps, counted from 1, that are compared one by one with those of the base draws."""
+    return range(FIRST, STEPS - PROFILED + 1)
+
+
+def eights():
+    return len(window()) // (8 * BLOCK)
+
+
+def others(taken):
+    """The patterns that a factor may have had in eight blocks where the other factor has ``taken``."""
+    return [p for p in SIGNED if p != taken and p != tuple(-x for x in taken)]
+
+
+def drawn(seed=SEED):
+    """{factor: its pattern in each eight}: two different ones at random, each either way round."""
+    rng, out = random.Random(seed), {f: [] for f in FACTORS}
+    for _ in range(eights()):
+        first = rng.choice(SIGNED)
+        out[FACTORS[0]].append(first)
+        out[FACTORS[1]].append(rng.choice(others(first)))
+    return out
+
+
+def plan_of(arm):
+    """[the factors that are on, for each step]. Before the compared steps arm X runs its four ways in turn: each has compiled what it needs by then."""
+    if arm != "X":
+        return [factors_on(arm)] * STEPS
+    ways = [(), FACTORS[:1], FACTORS[1:], FACTORS]
+    during = [tuple(f for f in FACTORS if d[f][e][b] > 0) for d in [drawn()] for e in range(eights()) for b in range(8) for _ in range(BLOCK)]
+    before = [ways[i % 4] for i in range(FIRST - 1)]
+    return [*before, *during, *[()] * (STEPS - len(before) - len(during))]
+
+
+# -- is a draw what its name says --------------------------------------------------------------------------------------------------------------------
+def look(r):
+    return kml.record(r).get("look") or {}
+
+
+def collections_as_named(own, k):
+    """Why the collector was not set as the arm says; empty when it was."""
+    c = k.get("collections") or {}
+    edges = c.get("edges") or []
+    if len(edges) != STEPS + 1 or len(c.get("steps") or []) != STEPS:
+        return ["no record of the collector at every step"]
+    out = [] if all(e["on"] for e in edges) else ["automatic collection was off"]
+    if any((e["frozen"] > c["frozen_before"]) != ("freeze" in own) for e in edges):
+        out.append(f"objects set aside from the collector: {sorted({e['frozen'] for e in edges})[:3]}, {c['frozen_before']} before the arm's own part")
+    return out
+
+
+def threads_as_named(own, k, box):
+    """Why the two busy threads were not allowed on the CPUs that the arm says."""
+    group, masks, out = (box or {}).get("complex") or {}, (k.get("host") or {}).get("masks") or [], []
+    want = group.get("cpus" if "bound" in own else "allowed")
+    for who in ("main", "backward"):
+        seen = {m.get(who) for m in masks} or {None}
+        if seen != {want} or not want:
+            out.append(f"the {who} thread was allowed on {sorted(map(str, seen))[:2]}, not on {want}")
+    return out
+
+
+def not_at(name, counted, level):
+    """True unless the package counted calls of switch ``name`` at ``level`` and at no other; where that is off, none at all."""
+    return counted is None or {v for v, n in counted.items() if n} != {level} - {EDITS[name]["off"]}
+
+
+def levels_as_named(arm, k):
+    """Why the switches were not where the arm says, step by step, by the packages' own counts."""
+    told, want, out = k.get("levels") or [], [levels(on) for on in plan_of(arm)], []
+    if told != want:
+        at = next((i for i, (a, b) in enumerate(zip(told, want)) if a != b), min(len(told), len(want)))
+        return [f"the switches in step {at + 1} are {told[at:at + 1]}, not {want[at:at + 1]}"]
+    for name in EDITS:
+        counts = (k.get("calls_by_level") or {}).get(name) or []
+        bad = next((i for i, (n, w) in enumerate(zip(counts, want)) if not_at(name, n, w[name])), None)
+        if len(counts) != STEPS or bad is not None:
+            out.append(f"switch {name}: no count of its calls" if bad is None else f"switch {name} in step {bad + 1}: calls by level {counts[bad]}, and it is at {want[bad][name]}")
+    return out
+
+
+def faults(tag, r, box):
+    """Why this draw is not what its name says, its clock aside; empty when it is."""
+    arm, own, k = arm_of(tag), parts(tag, r.get("chosen")), look(r)
+    if r.get("status") != "ok":
+        return [f"status {r.get('status')}: {str(r.get('reason'))[:200]}"]
+    out = [] if r.get("tag") == tag else [f"the receipt calls itself {r.get('tag')}"]
+    out += kbl.faults("F-1", {**r, "tag": "F-1"})
+    if k.get("arm") != arm or tuple(k.get("parts", ())) != own:
+        return [*out, f"the hook ran arm {k.get('arm')} with {k.get('parts')}, not {arm} with {list(own)}"]
+    out += [*collections_as_named(own, k), *threads_as_named(own, k, box), *levels_as_named(arm, k)]
+    if arm == "P" and not (k.get("samples") or {}).get("taken"):
+        out.append("no samples")
+    return out
+
+
+# -- the gradient checks: the edits of each factor, then all, against arm F, whose second reading is the control ---------------------------------------------------
+def gradients(folder):
+    out, pins = {}, {"experts4bit-qlora": E4B_SHA, "grouped-nf4-gemm": GNF4_SHA}
+    for gate in GATES[1:]:
+        arm, doc = arm_of(gate), kml._read(folder / f"{gate}.json")
+        made = kml._read(folder / f"grad_gate-{arm}.json")
+        if doc is None:
+            out[arm] = {"verdict": "NOT RUN", "why": ["its process left no record"]}
+            continue
+        why = [f"refused: {doc['refused']}"] if doc.get("refused") else []
+        why += [f"out of memory: {doc['out_of_memory']}"] if doc.get("out_of_memory") else []
+        for g, d in ([(gate, doc)] if arm != "F" else [(GATES[0], kml._read(folder / f"{GATES[0]}.json") or {}), (gate, doc)]):
+            sizes, ad = d.get("positions") or [], d.get("adapters") or {}
+            why += [*kbl.another_arm("F", d), *kbl.wrong_layers("F", [sizes], d.get("kept_by_micro_batch"))]
+            if d.get("commits") != pins:
+                why.append(f"the installed packages are {d.get('commits')}, not the pinned ones")
+            if len(set(sizes)) != ACCUM or d.get("attention_ran") != kbl.attention(kbl.step_layers("F", sizes)):
+                why.append(f"attention's runs layer by layer are not arm F's over micro-batches of {sizes} positions")
+            if not ad.get("trained") or ad.get("in_one_only") or ad.get("installed") != ad["trained"] or d.get("for_inference") != 0:
+                why.append(f"the adapters that train are not the ones that are installed, or a module was not in training mode: {ad}, {d.get('for_inference')}")
+            if made and ({x: made.get(x) for x in ("base", "batch_sha256", "objective")} != d.get("first_step") or made.get("expected") != ad.get("installed")):
+                why.append("the record is of another step, or of other adapters, than the ones that ran")
+            for name, level in levels(factors_on(arm_of(g))).items():
+                counted = (d.get("calls_by_level") or {}).get(name)
+                if EDITS[name]["in_checks"] and not_at(name, counted, level):
+                    why.append(f"switch {name}: calls by level {counted}, and the check is of level {level}")
+        if made and (made.get("reference"), made.get("arm"), made.get("kind")) != ("F", arm, "repeat" if arm == "F" else "arms"):
+            why.append(f"a record of {made.get('arm')} against {made.get('reference')}, kind {made.get('kind')}")
+        if made and (made.get("tolerance") is not None or made.get("commits") != {"reference": pins, "arm": pins}):
+            why.append(f"tolerance {made.get('tolerance')}, packages {made.get('commits')}")
+        if made and arm != "F" and (made.get("control") or {}).get("verdict") != "PASS":
+            why.append("compared without the reference's second reading")
+        says, reasons = kml.grad_gate.verdict(made)       # read again from the record's counts
+        out[arm] = {"verdict": "VOID" if why else says, "why": [*why, *reasons], "first_step": doc.get("first_step"),
+                    **{x: (made or {}).get(x) for x in ("expected", "same_bytes", "zero_signs", "worst")}}
+    return out
+
+
+# -- the next one ------------------------------------------------------------------------------------------------------------------------------------
+def compose(found, box):
+    """Which parts arm A takes beside the code switches: the rule for "it showed no harm", kept before the run (KBH-LOOK.md). Each is read against the first
+    base draw, the only one there is by then. The set-aside objects by the collector's own time, which one process measures in itself; the bound cores by
+    the step, where a part that does nothing is left out half the time, since two equal processes differ by some 40 ms."""
+    base, out, why = found.get("F-1"), [], {}
+    for tag, part in (("G-1", "freeze"), ("B-1", "bound")):
+        r = found.get(tag)
+        bad = ["not run"] if r is None else [x for t, d in (("F-1", base), (tag, r)) for x in [*faults(t, d, box), *(kml.clock_fault(d) if d.get("status") == "ok" else [])]]
+        if not bad and part == "freeze":
+            was, now, more = collector(look(base))["ms_a_step"], collector(look(r))["ms_a_step"], look(r)["allocated"][window()[-1]] - look(base)["allocated"][window()[-1]]
+            why[part] = f"the collector takes {now} ms a step, {was} without it; {more / 1e6:+.1f} MB allocated at the end"
+            bad = [] if now < was and more <= 10e6 else ["harm"]
+        elif not bad:
+            gap = list(gaps(r, [base]).values())
+            middle, mean = typical(gap), statistics.mean(map(sum, gap))
+            why[part] = f"{middle:+.1f} ms a step, {mean:+.1f} by the mean"
+            bad = [] if middle <= 0 and mean <= 0 else ["harm"]
+        why.setdefault(part, "; ".join(bad))
+        out += [] if bad else [part]
+    return {"parts": out, "why": why}
+
+
+def next_one(checked, draws, said, found, box, left=None):
+    """The next gradient check or draw. The base arm has to repeat itself and its first draw has to be sound, or nothing can be compared. An arm that fails
+    fails alone, and no draw is run twice: this is a look, and its time is short. ``left``: the seconds that remain for draws."""
+    if GATES[1] in checked and said["F"]["verdict"] != "PASS":
+        return "STOP"
+    gate = next((g for g in GATES if g not in checked), None)
+    if gate:
+        return gate
+    if draws and (ORDER[0] not in found or faults(ORDER[0], found[ORDER[0]], box)):
+        return "STOP"
+    if len(draws) == 2 and all((found.get(t, {}).get("clock") or {}).get("verdict") != "PASS" for t in draws):
+        return "STOP"                                     # the card doesn't hold its clock
+    right = all(x["verdict"] == "PASS" for x in said.values())
+    # wrong gradients: no speed of the edits is worth a draw. No group of cores (kbh_host.choose): there is nothing to bind to
+    waiting = [t for t in ORDER if t not in draws and (right or arm_of(t) not in ("X", "A")) and (box["complex"]["cpus"] or arm_of(t) != "B")]
+    for t in DROP:
+        if left is not None and left < DRAW_S * len(waiting) and t in waiting:
+            waiting.remove(t)
+    return waiting[0] if waiting else "DONE"
+
+
+def hand_out(folder, left=None):
+    """The box script's step: the next check or draw, written down before it starts, and with arm A what it is made of."""
+    logs = [folder / "gates-started.txt", folder / "draws-started.txt"]
+    checked, draws = (f.read_text(encoding="utf-8").split() if f.exists() else [] for f in logs)
+    found, box = receipts(folder), kml._read(folder / "box.json")
+    tag = next_one(checked, draws, gradients(folder), found, box, left)
+    if tag == "A-1":
+        (folder / "arm-A.json").write_text(json.dumps(compose(found, box), indent=1) + "\n", encoding="utf-8")
+    if tag not in ("STOP", "DONE"):
+        with open(logs[tag not in GATES], "a", encoding="utf-8") as f:
+            f.write(f"{tag}\n")
+    return tag
+
+
+def receipts(folder):
+    return {t: {**r, "clock": kml._read(folder / f"clock-{t}.json"), "start": kml._read(folder / f"start-{t}.json"), "host_load": kml._load(folder / f"gpuclk-{t}.txt"),
+                "chosen": kml._read(folder / "arm-A.json") if t == "A-1" else None}
+            for t, r in ((t, kml._read(folder / f"{t}.json")) for t in ORDER) if r}
+
+
+for _mod in (kbl, kml):                                    # their scorers ask for these pins
+    _mod.E4B_SHA, _mod.GNF4_SHA = E4B_SHA, GNF4_SHA
+
+
+# -- what the draws say ----------------------------------------------------------------------------------------------------------------------------
+GOAL_S = 1.925                                        # what the registered test will ask of both its draws, under 24.0 GB allocated
+T95 = {5: 2.571, 19: 2.093}                           # Student's t, two-sided, by the blocks less the levels that are fitted
+
+
+def card(r):
+    """[[ms of each micro-batch, then of the clipping and the optimizer's step] for each step], on the card's clock."""
+    return [b["card_ms"] for b in kml.record(r)["micro_batches"]]
+
+
+def gaps(r, bases):
+    """{step: [this draw's part of the step less the mean of the base draws' same part]} over the compared steps."""
+    own, base = card(r), [card(b) for b in bases]
+    return {s: [x - statistics.mean(o[s - 1][i] for o in base) for i, x in enumerate(own[s - 1])] for s in window()}
+
+
+def typical(rows):
+    """What a step gains or loses by the middle of its parts: ``ACCUM`` times the median micro-batch, and the median rest. A stall does not move it."""
+    return ACCUM * statistics.median(x for r in rows for x in r[:ACCUM]) + statistics.median(r[ACCUM] for r in rows)
+
+
+def with_stalls(rows):
+    return statistics.mean(map(sum, rows))
+
+
+def half(pattern, values):
+    """On less off over one eight."""
+    return sum(p * v for p, v in zip(pattern, values)) / 4
+
+
+def flipped(r, bases, plan=None):
+    """{factor: what its edits change, in ms a step}. ``by_chance``: of all orders that this factor could have had beside the other one's own, 6 in each
+    eight, the share whose difference is as large. They are all counted, none is drawn. ``within_95``: from the scatter of the blocks about the two
+    factors' levels in their eight."""
+    gap, plan, out = gaps(r, bases), plan or drawn(), {}
+    blocks = [[gap[s] for s in window()[i:i + BLOCK]] for i in range(0, 8 * BLOCK * eights(), BLOCK)]
+    for read, name in ((typical, "ms_a_step"), (with_stalls, "mean_with_the_stalls")):
+        value = [read(b) for b in blocks]
+        by_eight = [value[8 * e:8 * e + 8] for e in range(eights())]
+        change = {f: statistics.mean(half(p, v) for p, v in zip(plan[f], by_eight)) for f in FACTORS}
+        for f in FACTORS:
+            out.setdefault(f, {})[name] = round(change[f], 1)
+        if read is typical:
+            rest = [v - statistics.mean(of) - sum(change[f] / 2 * plan[f][e][b] for f in FACTORS) for e, of in enumerate(by_eight) for b, v in enumerate(of)]
+            free = len(rest) - len(by_eight) - len(FACTORS)
+            wide = T95[free] * (sum(x * x for x in rest) / free) ** 0.5 * 2 / len(rest) ** 0.5
+            for f, other in zip(FACTORS, reversed(FACTORS)):
+                could = [[half(p, v) for p in others(taken)] for taken, v in zip(plan[other], by_eight)]
+                every = [statistics.mean(x) for x in itertools.product(*could)]
+                share = sum(abs(x) >= abs(change[f]) - 1e-9 for x in every) / len(every)
+                out[f].update(within_95=round(wide, 1), orders=len(every), by_chance=round(share, 4), by_eight=[round(half(p, v), 1) for p, v in zip(plan[f], by_eight)],
+                              says="NOT TOLD APART" if share > 0.05 else "FASTER" if change[f] < 0 else "SLOWER")
+    return out
+
+
+def tens(values):
+    """Median and mean of each ten steps, in ms: the drift inside a process."""
+    return [[round(statistics.median(v), 1), round(statistics.mean(v), 1)] for v in (values[i:i + 10] for i in range(0, len(values), 10)) if v]
+
+
+def collector(k):
+    """What Python's collector took inside the compared steps."""
+    c, w = k["collections"], window()
+    steps = [c["steps"][s - 1] for s in w]
+    return {"ms_a_step": round(sum(sum(s["ms"]) for s in steps) / len(steps), 2), "young_a_step": round(sum(s["times"][0] + s["times"][1] for s in steps) / len(steps), 1),
+            "full": [[x["step"], x["micro_batch"], x["ms"], x["thread"]] for x in c["full"] if x["step"] in w]}
+
+
+def stalls(r, bases, over=100.0):
+    """[[step, micro-batch, ms more than the base draws, ms of the full collections that ran inside it]]: does a stall coincide with a collection?"""
+    full = {}
+    for x in look(r)["collections"]["full"]:
+        full[x["step"], x["micro_batch"]] = full.get((x["step"], x["micro_batch"]), 0) + x["ms"]
+    return [[s, i + 1, round(x), round(full.get((s, i + 1), 0))] for s, row in gaps(r, bases).items() for i, x in enumerate(row[:ACCUM]) if x > over]
+
+
+def host_of(k):
+    """Medians over the compared steps of what the kernel counted of each thread."""
+    out, h = {}, k["host"]
+    for who, rows in h["counts"].items():
+        for name, col in zip(h["names"], zip(*[rows[s - 1] for s in window()])):
+            known = [x for x in col if x is not None]
+            out.setdefault(who, {})[name.replace("_ns", "_ms")] = round(statistics.median(known) / (1e6 if name.endswith("_ns") else 1), 2) if known else None
+    mhz = {who: [m[who] for m in h["mhz"] if m.get(who)] for who in ("main", "backward")}
+    return {**out, "mhz": {who: round(statistics.median(v)) if v else None for who, v in mhz.items()}, "throttled": h["throttled"], "memory_gb_by_node": h["memory_by_node"],
+            "last_wait_for_the_card_ms": round(statistics.median(h["drain_ms"][s] for s in window()), 2)}
+
+
+def told(tag, r, bases):
+    """One sound draw, described."""
+    k, steps, w = look(r), r["step_ms"], window()
+    held = k["allocated"]                                 # after each step; from the first one on the optimizer's state is there
+    out = {"steps_ms_by_ten": tens(steps), "collector": collector(k), "host": host_of(k), "peak_allocated_gb": r["peak_vram_gb"], "longest_micro_batch_peaks_gb": kbl.longest_peaks(r),
+           "allocated_grew_by_mb": round((held[w[-1]] - held[1]) / 1e6, 2), "tracked_objects": [[x["after_step"], x["tracked"], x["frozen"]] for x in k["objects"]],
+           "start": r.get("start"), "clock_mhz": (r.get("clock") or {}).get("sm_median"), "host_load_median": r.get("host_load")}
+    if arm_of(tag) not in ("X", "P"):                     # these two have no step time to give
+        out = {"s_per_step": r["s_per_step_median_11plus"], "mean_s_compared_steps": round(statistics.mean(steps[s - 1] for s in w) / 1e3, 4), **out}
+    against = {b: x for b, x in bases.items() if b != tag}
+    if arm_of(tag) != "P" and against:
+        out["stalls"] = stalls(r, list(against.values()))
+        out["against"] = {b: {"ms_a_step": round(typical(list(g.values())), 1), "mean_with_the_stalls": round(with_stalls(g.values()), 1),
+                              "by_ten": [round(typical([x for s, x in g.items() if (s - 1) // 10 == t]), 1) for t in sorted({(s - 1) // 10 for s in w})]}
+                          for b, g in ((b, gaps(r, [x])) for b, x in against.items())}
+    return out
+
+
+def void(found, said, box, plan):
+    """{tag: why it says nothing}, and "the box" when nothing can be compared."""
+    out = {}
+    for t in ORDER:
+        r = found.get(t)
+        why = ["not run"] if r is None else [*faults(t, r, box), *(kml.clock_fault(r) if r.get("status") == "ok" else [])]
+        for g in ["F", *(("kernel", "package", "A") if arm_of(t) in ("X", "A") else ())] if r else ():
+            if (said.get(g) or {}).get("verdict") != "PASS":
+                why.append(f"gradients of {g}: {(said.get(g) or {}).get('verdict')}")
+            elif r.get("status") == "ok" and kml.another_step(kml.record(r), said[g]):
+                why.append("its rows do not form the step whose gradients were checked")
+        if why:
+            out[t] = why
+    good, whole = [r for t, r in found.items() if t not in out], []
+    same = [*((key, lambda r, key=key: r.get(key)) for key in kml.SAME), ("host", kml.host), ("order of micro-batches", lambda r: [b["positions"] for b in kml.record(r)["micro_batches"]])]
+    whole += [f"more than one {what}" for what, read in same if len({json.dumps(read(r), sort_keys=True) for r in good}) > 1]
+    if (box or {}).get("plan_sha256") != plan:
+        whole.append("the box held another plan")
+    return {**out, "the box": whole} if whole else out
+
+
+def over(s):
+    return f"{abs(s - GOAL_S) * 1e3:.0f} ms {'under' if s < GOAL_S else 'NOT under'} {GOAL_S}"
+
+
+def score(found, said, box, plan):
+    lost = void(found, said, box, plan)
+    doc = {"what": "an unregistered look on one host: it chooses what a registered test tries, and none of its numbers is a result",
+           "packages": {"experts4bit-qlora": E4B_SHA, "grouped-nf4-gemm": GNF4_SHA}, "gradients": said, "void": lost,
+           "host": {x: (box or {}).get(x) for x in ("cpu", "physical_cores", "single_thread_mops", "complex", "driver", "memory_gib")}}
+    if "the box" in lost:
+        return {**doc, "says": ["NOTHING CAN BE COMPARED: " + "; ".join(lost["the box"])]}
+    good = {t: found[t] for t in ORDER if t in found and t not in lost}
+    bases = {t: r for t, r in good.items() if arm_of(t) == "F"}
+    doc["draws"] = {t: told(t, r, bases) for t, r in good.items()}
+    s = {t: r["s_per_step_median_11plus"] for t, r in good.items()}
+    lines = ["F " + (" and ".join(str(s[t]) for t in bases) or "NOT READ") + " s a step"]
+    for t in ("B-1", "G-1"):
+        if t in good and bases:
+            lines.append(f"{arm_of(t)} {s[t]} s; " + ", ".join(f"{x['ms_a_step']:+} ms a step against {b}, {x['mean_with_the_stalls']:+} by the mean" for b, x in doc["draws"][t]["against"].items()))
+    if "X-1" in good and bases:
+        doc["edits"] = flipped(good["X-1"], list(bases.values()))
+        lines += [f"THE EDITS OF THE {f.upper()} {x['ms_a_step']:+} ms a step, within {x['within_95']}, by chance {x['by_chance']}: {x['says']}" for f, x in doc["edits"].items()]
+        # what a user gets from the packages: added up, not measured in one run. From the slower base draw, for a registered test asks both of its draws
+        doc["parts_that_ship_s"] = ships = round(max(s[t] for t in bases) + sum(x["ms_a_step"] for x in doc["edits"].values()) / 1e3, 3)
+        lines.append(f"THE PARTS THAT SHIP, ADDED UP, {ships} s: {over(ships)}")
+    if "A-1" in good:
+        fits = kbl.under_the_limit(good["A-1"])
+        lines.append(f"ALL TOGETHER, WITH {' AND '.join(parts('A-1', good['A-1']['chosen'])).upper() or 'THE EDITS ALONE'}, {s['A-1']} s: {over(s['A-1'])}, memory {'under' if fits else 'NOT UNDER'} {LIMIT_GB:g} GB")
+        if "parts_that_ship_s" in doc:
+            doc["worth_a_registered_test"] = doc["parts_that_ship_s"] < GOAL_S and fits
+            lines.append(f"WORTH A REGISTERED TEST: {'YES' if doc['worth_a_registered_test'] else 'NO'}")
+    return {**doc, "says": lines}
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("what", choices=("score", "next"))
+    p.add_argument("folder", type=Path)
+    p.add_argument("--left", type=int, help="seconds that remain for draws")
+    p.add_argument("--plan", type=Path, default=HERE / PLAN)
+    a = p.parse_args()
+    if a.what == "next":
+        print(hand_out(a.folder, a.left))
+        return
+    doc = score(receipts(a.folder), gradients(a.folder), kml._read(a.folder / "box.json"), hashlib.sha256(a.plan.read_bytes()).hexdigest())
+    (a.folder / "kbh_look.json").write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
+    print("\n".join(doc["says"]))
+    print("LOOK " + "; ".join(doc["says"]))
+
+
+if __name__ == "__main__":
+    main()
