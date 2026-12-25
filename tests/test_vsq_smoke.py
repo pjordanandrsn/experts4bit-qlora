@@ -72,9 +72,11 @@ def tokenizer():
 
 
 def raw():
-    """Made-up games. The test and development meanings are of another function than any training one, so nothing is shared."""
+    """Made-up games. Training has every function, and no meaning of the test or the development part, so nothing is shared."""
     names = ["Moss", "Tin Harbour", "Nine Lanterns", "Copper Reef", "Low Orbit"]
-    made = [({"gem_id": f"t{i}", "mr": f"inform(name[{names[i % 5]} {i}], rating[good])", "ref": f"Number {i} of {names[i % 5]} is {'very ' * (i % 4)}good."}, "train") for i in range(40)]
+    made = [({"gem_id": f"f{i}", "mr": f"{f}(name[Old Mill {i}], rating[poor])", "ref": f"Line {i * 37} speaks of Old Mill {i}, {f.replace('_', ' ')}."}, "train")
+            for i, f in enumerate(D.FUNCTIONS) if f != "inform"]
+    made += [({"gem_id": f"t{i}", "mr": f"inform(name[{names[i % 5]} {i}], rating[good])", "ref": f"Number {i} of {names[i % 5]} is {'very ' * (i % 4)}good."}, "train") for i in range(40)]
     made += [({"gem_id": f"d{i}", "mr": f"suggest(name[{names[i]}])", "ref": f"Ever tried {names[i]}?"}, "dev") for i in range(4)]
     made += [({"gem_id": f"e{i}", "mr": f"confirm(name[{names[i // 2]}], genres[a, b])", "ref": f"{'So' * (i % 2)} you mean {names[i // 2]}?"}, "test") for i in range(6)]
     return made

@@ -174,7 +174,7 @@ class Sandbox(kmlbox.Sandbox):
 def test_the_pilot_through_the_box_script(tmp_path, tiny):
     s = Sandbox(tmp_path, tiny)
     assert s.run("pilot") == 0, s.told()
-    assert "PILOT gain" in s.summary and "does not serve" in s.summary and "ITEMS 39 train, 4 dev, 6 test, 1 examples" in s.summary, s.summary
+    assert "PILOT gain" in s.summary and "does not serve" in s.summary and "ITEMS 39 train, 4 dev, 6 test, 9 examples" in s.summary, s.summary
     assert json.loads((s.w / "run" / "pilot.json").read_text())["serves"] is False and not (s.w / "run" / "vsq_verdict.json").exists()
     order = [next(i for i, line in enumerate(s.calls.splitlines()) if what in line) for what in
              ("vsq_box.py check", "vsq_box.py door", "-m venv", "-r requirements.txt", "--no-deps triton==3.7.1", "tripwire", "vsq_box.py items", "vsq_box.py fetch", "vsq_box.py argv", "vsq_run.py pilot")]
