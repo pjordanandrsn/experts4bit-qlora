@@ -208,6 +208,17 @@ def test_the_clock_closes_at_the_saved_file_and_leaves_nothing_out(side):
     assert cell["clock"]["seconds"] == pytest.approx(sum(parts.values()) - parts["matched_start"])
 
 
+def test_a_saved_value_that_is_no_number_is_on_the_receipt(side):
+    def save(framework, model, folder, spoil=True):
+        path, kept = Path(folder) / "adapter.pt", {k: v.detach().clone() for k, v in model.state_dict().items() if "lora" in k}
+        if spoil:
+            next(iter(kept.values())).view(-1)[0] = float("inf")
+        torch.save(kept, path)
+        return path
+    assert side("e4b", save=save)[0]["saved"]["finite"] is False
+    assert side("e4b", save=lambda *a: save(*a, spoil=False))[0]["saved"]["finite"] is True
+
+
 def test_the_first_step_is_one_step(side, monkeypatch):
     """Time stands still except where our loop prepares a micro-batch, so each part shows how many it holds. A step ends where the next
     one's first forward begins, so the first part also holds the preparing of one micro-batch of step 2."""
