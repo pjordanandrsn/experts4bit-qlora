@@ -3,7 +3,7 @@
 A dated amendment to [`KBL-PREREG.md`](KBL-PREREG.md) and [Amendment 1](KBL-PREREG-AMENDMENT-1.md), for a second box, `kbl-5090-2`. It is pushed after the first box's verdict and
 before any data of its own.
 
-- Pins: OPEN, the commit and the package tree that merge (on 2026-12-25 `6fe4b055668cfb7141e78492ca4c65d78ce1941b`, tree `44e7e0047a049dca50dd2d8df796dd08ae364aed`).
+- Pins: experts4bit-qlora `f4337fd0fcc8f530ae85306166bece6970b31ff7`, package tree `experts4bit_qlora/` `0d489dd5e15a75923de53109b8ba84d86d557bf2`: the code that merges.
   The rest is the plan's: grouped-nf4-gemm `8867ec56081cb75c317d383a7620bc63827c1a2f`, torch 2.14.1+cu130, Triton 3.7.1, the training arm's file, the model, the text, the seed and
   the recipe.
 - Issue: [#2387](https://github.com/pjordanandrsn/experts4bit-qlora/issues/2387).
