@@ -47,6 +47,7 @@ offloaded training on the fused path (last table row). grouped-nf4-gemm 0.43.0 i
 | packs examples into one row for `layer_major_step` (`position_ids`) | refused them in the first step, ignored the positions in later ones | uses them in every step; a key it does not know is refused |
 | merges with `merged_arena.write` | silent | may raise a `RuntimeWarning`; the arena is written as before |
 | trains offloaded experts on the fused path (`FAST_TRAIN=1`, `enable_fast_train(dgrad=True)`), not layer-major | copied a layer's experts whole | copies only the routed ones from pinned memory, and the log says which; `E4B_TRAIN_EXACT_ROWS=0` copies whole layers |
+| trains with `enable_hybrid_train` | scaled each expert's LoRA output with its padding | scales only the routed rows: the same results bit for bit on the CPU, not measured on a card; there is no switch |
 
 ### `pair_by_length`: less padding for a loop that takes rows in the data's order
 
