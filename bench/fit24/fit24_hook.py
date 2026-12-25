@@ -3,6 +3,7 @@
 lane KBR's (kbr_hook.py), with what a full card needs beside them:
 
 - the limit of ``keep_layers_under_gb`` is this look's (``FIT24_LIMIT_GB``);
+- a process whose loss is not the one its setting asks for ends as soon as the model has loaded, and the micro-batches that the one-node loss took are counted;
 - after the model has loaded, between two steps and at the end, in no step's time: what the allocator holds, how often it had to give its cache back because the card
   had no more, and what is used on the card;
 - after the steps the two longest texts, first **with the cache as the steps left it**, which is how training would meet them; then lane KBR's two lengths, each after
@@ -13,10 +14,20 @@ import time
 import torch
 
 import kbr_hook as kbr
+from experts4bit_qlora.engines import one_node_loss
 
 kbl, kml = kbr.kbl, kbr.kml
 if os.environ.get("FIT24_LIMIT_GB"):
     kbl.red.LIMIT_GB = float(os.environ["FIT24_LIMIT_GB"])      # lane KBL's hook asks the package for this many
+
+
+STATS = one_node_loss.ONE_NODE_LOSS_STATS
+
+
+def loss_as_asked():
+    asked = one_node_loss.one_node_loss_requested()
+    if STATS["installed"] != int(asked) or STATS["refused"]:
+        raise RuntimeError(f"the one-node loss is {'' if asked else 'not '}asked for, and the package says {STATS}")
 
 
 def memory(cuda=None):
@@ -43,15 +54,18 @@ class KeepsItsCache:
 class Observer(kbr.Observer):
     def post_load(self, args, model):
         super().post_load(args, model)
-        self.after_load, self.after_each_step = memory(self.cuda), []
+        loss_as_asked()
+        self.after_load, self.after_each_step, self.node_calls = memory(self.cuda), [], []
 
     def step_edge(self, i):
         super().step_edge(i)
         self.after_each_step.append(memory(self.cuda))
+        self.node_calls.append(STATS["calls"])
 
     def _twice(self, rows, k):
+        before = STATS["calls"]
         out = super()._twice(rows, k)
-        return {**out, "memory": memory(self.cuda)}
+        return {**out, "memory": memory(self.cuda), "node_calls": STATS["calls"] - before}
 
     def two_lengths(self):
         a = self.args
@@ -67,7 +81,8 @@ class Observer(kbr.Observer):
 
     def record(self):
         out = super().record()
-        return {**out, "fit24": {"limit_gb": os.environ.get("FIT24_LIMIT_GB"), "after_load": self.after_load, "after_each_step": self.after_each_step, "at_the_end": memory(self.cuda)}}
+        return {**out, "fit24": {"limit_gb": os.environ.get("FIT24_LIMIT_GB"), "after_load": self.after_load, "after_each_step": self.after_each_step, "at_the_end": memory(self.cuda),
+                                 "node_calls": self.node_calls, "one_node_loss": {**STATS, "rows": one_node_loss.ROWS}}}
 
 
 def make():
@@ -76,8 +91,10 @@ def make():
 
 class Gate(kbr.Gate):
     def read(self, args, model):
+        loss_as_asked()
+        before = STATS["calls"]
         doc, reading = super().read(args, model)
-        return {**doc, "limit_gb": os.environ.get("FIT24_LIMIT_GB"), "memory": memory()}, reading
+        return {**doc, "limit_gb": os.environ.get("FIT24_LIMIT_GB"), "memory": memory(), "node_calls": STATS["calls"] - before}, reading
 
 
 def gate():

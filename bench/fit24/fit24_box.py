@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
-"""Look FIT24 on the box: lane KML's helper (kml_box.py, the same commands) with this look's pins, card, settings and hooks. New here: the card is an RTX 4090 with nothing
+"""Look FIT24 on the box, the second one: lane KML's helper (kml_box.py, the same commands) with this look's pins, card, settings and hooks. New here: the card is an RTX 4090 with nothing
 else on it, ``tripwire`` also writes down how much memory CUDA hands out there and which defaults are off, and the layers by length are computed again for this card."""
 import importlib
 import json
@@ -14,7 +14,7 @@ for _d in (HERE, HERE.parent / "kml", HERE.parent / "kbl", HERE.parent / "common
 import fit24_look as look  # noqa: E402
 import kml_box as kml  # noqa: E402
 
-FAM, PLAN = "qwen3fit24", Path("bench/fit24/FIT24-LOOK.md")
+FAM, PLAN = "qwen3fit24", Path("bench/fit24/FIT24-LOOK-2.md")
 FILES = {"bench/fit24/fit24_run.sh": None, "bench/fit24/fit24_box.py": None, "bench/fit24/fit24_hook.py": None, "bench/fit24/fit24_look.py": None,
          "bench/fit24/fit24_layers.json": None, str(PLAN): None,      # this look's own
          # lane KBR's, KBL's and KML's, at the bytes of lane KBR's box
@@ -69,12 +69,13 @@ def tripwire():
     said = _kml["tripwire"]()
     import nf4_grouped
     import torch
-    from experts4bit_qlora.engines import adamw8bit, kept_tensors, triton_prebind
+    from experts4bit_qlora.engines import adamw8bit, kept_tensors, one_node_loss, triton_prebind
     shim = importlib.import_module("_triton_shim")
     here = torch.device("cuda")
     if torch.cuda.get_device_capability() != look.CAPABILITY:
         raise Refused(f"compute capability {torch.cuda.get_device_capability()}, not {look.CAPABILITY}", 9)
-    must = {"the optimizer waits once a step": adamw8bit.AdamW8bit.one_wait is True, "bitsandbytes' own update can be called directly": adamw8bit._kernel("cuda") is not None,
+    must = {"the one-node loss works 128 positions at a time and is off until asked for": one_node_loss.ROWS == 128 and not one_node_loss.one_node_loss_requested(),
+            "the optimizer waits once a step": adamw8bit.AdamW8bit.one_wait is True, "bitsandbytes' own update can be called directly": adamw8bit._kernel("cuda") is not None,
             "a kept layer hooks its saved tensors one by one": kept_tensors.DIRECT is True and kept_tensors._trial() is True,
             "both packages bind their launches under this Triton": triton_prebind._triton_version() in triton_prebind.SUPPORTED_TRITON and shim._triton_version() in shim.PREBIND_TRITON}
     off = [what for what, on in must.items() if not on]

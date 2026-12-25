@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
-"""Look FIT24, rehearsed on a CPU before a card is rented: bench/fit24/fit24_run.sh itself, in lane KBR's sandbox (tests/test_kbr_box.py and, below it,
+"""Look FIT24, the second one, rehearsed on a CPU before a card is rented: bench/fit24/fit24_run.sh itself, in lane KBR's sandbox (tests/test_kbr_box.py and, below it,
 tests/test_kbl_box.py and tests/test_kml_box.py say what is real there and what stands in), and its reader on made-up draws.
 
 This file is also the sandbox's python: ``python test_fit24.py --box-python <arguments>``."""
@@ -133,6 +133,7 @@ import pytest  # noqa: E402
 
 torch = pytest.importorskip("torch")
 look = _load("fit24_look_under_test", FIT24 / "fit24_look.py")
+TODAY = "today's"
 tiny, limits, fitted = kbrbox.tiny, kbrbox.limits, kbrbox.fitted      # the model, a limit under which the lengths keep 0 to 3 of its layers, and the digest of its rows
 SMI = r'''#!/bin/bash
 case "$1" in
@@ -173,7 +174,7 @@ class Sandbox(kbrbox.Sandbox):
         if like:
             kept = (like.w / "kbl_reduce.py").read_text()
             gb, tokens = float(re.search(r"LIMIT_GB = (\S+)", kept)[1]), re.search(re.escape(repr(self.text_sha())) + r", '([0-9a-f]{64})'", kept)[1]
-            self.edit("fit24_look.py", (look.TOKENS_SHA256, tokens), ('"L225": 22.5, "L235": 23.5', f'"L225": {gb!r}, "L235": {gb * 1.2!r}'))
+            self.edit("fit24_look.py", (look.TOKENS_SHA256, tokens), ('"N230": 23.0}', f'"N230": {gb!r}}}'))
             if table is None:
                 table = kblbox._python(self, f"import fit24_box, json; print(json.dumps(fit24_box.table({str(tiny)!r})))")
             (self.w / "fit24_layers.json").write_text(table)
@@ -221,19 +222,38 @@ def test_the_whole_run(full):
     rows, doc = full.said
     assert {a: r["word"] for a, r in rows.items()} == dict.fromkeys(look.LIMITS, look.FITS), (rows, full.logs())
     assert {a: g["verdict"] for a, g in doc["gradients"].items()} == dict.fromkeys(look.LIMITS, "PASS"), doc["gradients"]
-    assert "LOOK FIT24 D FITS WITH ROOM; L225 FITS WITH ROOM; L235 FITS WITH ROOM" in full.summary
-    assert rows["D"]["kept"] == 0 < rows["L225"]["kept"] < rows["L235"]["kept"] and all(r["ms_a_step"] > 0 and r["held_out"] for r in rows.values())
+    assert "LOOK FIT24 S FITS WITH ROOM; N FITS WITH ROOM; N230 FITS WITH ROOM" in full.summary
+    assert rows["S"]["kept"] == rows["N"]["kept"] == 0 < rows["N230"]["kept"] and set(doc["times"]) == {"N against S", "N230 against N"} and all(r["ms_a_step"] > 0 and r["held_out"] for r in rows.values())
     assert doc["card"]["handed_out"] == HANDED_OUT and doc["card"]["defaults_of_the_5090"] is False and doc["box"]["card"] == look.CARD
     assert all(r["most_used"] == 24 * 10 ** 9 and r["samples"] > 5 for r in rows.values())
 
 
 def test_each_setting_asked_the_package_for_its_own_limit(full):
-    asked = {t: full.record(t)["fit24"]["limit_gb"] for t in look.DRAWS}
-    bytes_ = {t: (full.record(t).get("keep_layers_under") or {}).get("limit_bytes") for t in look.DRAWS}
     here = json.loads(kblbox._python(full, "import fit24_look as k, json; print(json.dumps(k.LIMITS))"))
-    assert asked == {"D-1": None, "L225-1": str(here["L225"]), "L235-1": str(here["L235"])}, asked
-    if any(bytes_.values()):
-        assert bytes_ == {"D-1": None, "L225-1": int(here["L225"] * 1e9), "L235-1": int(here["L235"] * 1e9)}
+    assert {t: full.record(t)["fit24"]["limit_gb"] for t in look.DRAWS} == {"S-1": None, "N-1": None, "N230-1": str(here["N230"])}
+    bytes_ = {t: (full.record(t).get("keep_layers_under") or {}).get("limit_bytes") for t in look.DRAWS}
+    assert not any(bytes_.values()) or bytes_ == {"S-1": None, "N-1": None, "N230-1": int(here["N230"] * 1e9)}
+
+
+def test_the_node_took_every_training_loss_where_it_was_asked_for_and_none_elsewhere(full):
+    for tag in look.DRAWS:
+        on, r = int(look.NODE[look.arm_of(tag)]), full.record(tag)
+        assert r["fit24"]["node_calls"] == [ACCUM * on * i for i in range(STEPS + 1)] and {r[x]["node_calls"] for x in (*look.LONG, "third_micro_batch")} == {2 * on}, r["fit24"]["node_calls"]
+        said = r["fit24"]["one_node_loss"]
+        assert (said["installed"], said["refused"], said["rows"]) == (on, {}, 128) and said["calls"] == on * (STEPS * ACCUM + 8) and bool(said["stock_calls"]) == bool(on)      # the held-out rows
+    for gate in look.GATES:
+        assert full.read(gate)["node_calls"] == ACCUM * look.NODE[look.arm_of(gate)]
+
+
+def test_a_package_that_does_not_take_the_node_ends_the_draw_before_its_first_step(tmp_path, tiny, full):
+    s = again(tmp_path, tiny, full)
+    s.edit("fit24_look.py", ('DRAWS = ("S-1", "N-1", "N230-1")', 'DRAWS = ("N-1",)'), ('GATES = ("gate-S", "gate-S-again", "gate-N", "gate-N230")', 'GATES = ("gate-N",)'))
+    with open(s.w / "fit24_hook.py", "a") as f:
+        f.write("\n\none_node_loss.SUPPORTED = ()                             # the rehearsal's: a model whose loss the package does not know\n")
+    assert s.run() == 0, s.logs()
+    row, doc = s.said[0]["N"], s.said[1]
+    assert row["word"] == look.UNREAD and s.logs().count("the one-node loss is asked for, and the package says") == 2 and "is not in the chunked loss's table" in s.logs(), s.logs()
+    assert doc["gradients"]["N"]["verdict"] == "NOT READ" and not (s.w / "draws" / "gate-N.json").exists()
 
 
 def test_the_long_texts_met_the_cache_that_the_steps_left(full):
@@ -247,16 +267,16 @@ def test_the_long_texts_met_the_cache_that_the_steps_left(full):
 def test_nothing_is_installed_or_fetched_before_the_box_is_accepted(full):
     order = [next(i for i, line in enumerate(full.calls.splitlines()) if what in line) for what in
              ("fit24_box.py check", "fit24_box.py door", "card_clock_timed.py burn", "-m venv", "-r requirements.txt", "--no-deps triton==3.7.1", "tripwire", "fetch", "fit24_box.py tokens",
-              "arm gate-D", "after gate-L235", "arm D-1", "arm L235-1", "fit24_look.py read")]
+              "arm gate-S", "after gate-N230", "arm S-1", "arm N230-1", "fit24_look.py read")]
     assert order == sorted(order)
 
 
 def test_a_setting_that_does_not_fit_does_not_end_the_run(tmp_path, tiny, full):
     s = again(tmp_path, tiny, full)
-    assert s.run(replay=full.w / "draws", oom=["L225-1"]) == 0, s.logs()
+    assert s.run(replay=full.w / "draws", oom=["N-1"]) == 0, s.logs()
     rows, _ = s.said
-    assert s.ran[-3:] == list(look.DRAWS) and rows["L225"]["word"] == look.FULL and "out of memory in step 1" in rows["L225"]["why"][0], rows["L225"]
-    assert rows["D"]["word"] != look.FULL and rows["L235"]["word"] != look.FULL
+    assert s.ran[-3:] == list(look.DRAWS) and rows["N"]["word"] == look.FULL and "out of memory in step 1" in rows["N"]["why"][0], rows["N"]
+    assert rows["S"]["word"] != look.FULL and rows["N230"]["word"] != look.FULL
 
 
 FULL_ONCE = '''
@@ -272,18 +292,18 @@ class Observer(Observer):                                  # the rehearsal's: th
 
 def test_a_long_text_that_does_not_fit_after_the_steps(tmp_path, tiny, full):
     s = again(tmp_path, tiny, full)
-    s.edit("fit24_look.py", ('DRAWS = ("D-1", "L225-1", "L235-1")', 'DRAWS = ("L225-1",)'), ('GATES = ("gate-D", "gate-D-again", "gate-L225", "gate-L235")', "GATES = ()"))
+    s.edit("fit24_look.py", ('DRAWS = ("S-1", "N-1", "N230-1")', 'DRAWS = ("N230-1",)'), ('GATES = ("gate-S", "gate-S-again", "gate-N", "gate-N230")', "GATES = ()"))
     with open(s.w / "fit24_hook.py", "a") as f:
         f.write(FULL_ONCE)
     assert s.run() == 0, s.logs()
     rows, _ = s.said
-    assert rows["L225"]["word"] == look.FULL and "second longest as left" in rows["L225"]["why"][0] and rows["L225"]["ms_a_step"], rows
+    assert rows["N230"]["word"] == look.FULL and "second longest as left" in rows["N230"]["why"][0] and rows["N230"]["ms_a_step"], rows
 
 
 def test_the_deadline_cuts_the_draws_and_what_ran_is_read(tmp_path, tiny, full):
     s = again(tmp_path, tiny, full)
     s.edit("fit24_run.sh", ("NEED_DRAW_S=220", "NEED_DRAW_S=99999"))
-    assert s.run(replay=full.w / "draws") == 12 and "CUT before D-1" in s.summary, s.logs()
+    assert s.run(replay=full.w / "draws") == 12 and "CUT before S-1" in s.summary, s.logs()
     assert {r["word"] for r in s.said[0].values()} == {look.UNREAD}
 
 
@@ -304,7 +324,7 @@ def test_a_package_with_a_default_off_or_another_table_is_refused_before_the_mod
     s = again(tmp_path, tiny, full)
     assert s.run(waits=True) == 9 and "the optimizer waits once a step" in s.summary and "fetch" not in s.calls, s.logs()
     table = json.loads((s.w / "fit24_layers.json").read_text())
-    table["L225"]["later"][0] += 2
+    table["N230"]["later"][0] += 2
     (s.w / "fit24_layers.json").write_text(json.dumps(table))
     shutil.rmtree(s.w / "draws")
     assert s.run() == 9 and "other numbers of layers" in s.summary and "fetch" not in s.calls, s.logs()
@@ -320,7 +340,7 @@ def test_a_changed_file_is_refused(tmp_path, name):
 def test_what_is_staged(tmp_path):
     p = subprocess.run([sys.executable, str(FIT24 / "fit24_box.py"), "stage", str(ROOT)], capture_output=True, text=True, env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
     names = [Path(x).name for x in p.stdout.split()]
-    assert p.returncode == 0 and len(names) == len(set(names)) == len(FILES) - 2 and {"fit24_run.sh", "fit24_hook.py", "fit24_layers.json", "FIT24-LOOK.md", "kbr_hook.py"} <= set(names), p.stderr
+    assert p.returncode == 0 and len(names) == len(set(names)) == len(FILES) - 2 and {"fit24_run.sh", "fit24_hook.py", "fit24_layers.json", "FIT24-LOOK-2.md", "kbr_hook.py"} <= set(names), p.stderr
 
 
 # -- the reader, on made-up draws ------------------------------------------------------------------------------------------------------------------------
@@ -332,10 +352,11 @@ def made(tmp_path):
     for tag in look.DRAWS:
         arm = look.arm_of(tag)
         lengths = [200 + 5 * (k % 200) for k in range(look.STEPS * look.ACCUM)]
-        text = {"slots": 1500, "passes": [{"loss_backward": {"peak": 22 * 10 ** 9}}] * 2, "memory": held}
+        node = int(look.NODE[arm])
+        text = {"slots": 1500, "node_calls": 2 * node, "passes": [{"loss_backward": {"peak": 22 * 10 ** 9}}] * 2, "memory": held}
         rec = {"edges": [{"t": 1000.0 + i, "peak_allocated": 21 * 10 ** 9, "peak_reserved": 23 * 10 ** 9} for i in range(look.STEPS + 1)], "own": {"step_ms": [9000.0] * 10 + [2000.0] * 50},
-               "kept_by_micro_batch": [] if arm == "D" else [[p, look.layers(arm, p, k % look.ACCUM == 0)] for k, p in enumerate(lengths)],
-               "fit24": {"after_load": held, "after_each_step": [held] * (look.STEPS + 1), "at_the_end": {**held, "t": 1079.0}}, **{x: copy.deepcopy(text) for x in look.LONG}}
+               "kept_by_micro_batch": [] if look.LIMITS[arm] is None else [[p, look.layers(arm, p, k % look.ACCUM == 0)] for k, p in enumerate(lengths)],
+               "fit24": {"after_load": held, "after_each_step": [held] * (look.STEPS + 1), "at_the_end": {**held, "t": 1079.0}, "node_calls": [look.ACCUM * node * i for i in range(look.STEPS + 1)]}, **{x: copy.deepcopy(text) for x in look.LONG}}
         (tmp_path / f"{tag}.json").write_text(json.dumps({"status": "ok", "eval_loss_final": 1.25, "arm_hook": {"record": rec}}))
         (tmp_path / f"used-{tag}.txt").write_text("".join(f"1970/01/01 00:{16 + (40 + s) // 60:02}:{(40 + s) % 60:02}.200, {22000 + (s == 70) * 500}\n" for s in range(80)) + "cut in the mid")
     return tmp_path
@@ -359,23 +380,23 @@ def test_good_draws_fit_with_room(made):
 
 @pytest.mark.parametrize("mib,word", [(23365, look.FITS), (23366, look.TIGHT)])                 # 0.5 GB below what is handed out lies between these two
 def test_the_room_is_held_against_what_cuda_hands_out(made, mib, word):
-    log = made / "used-L225-1.txt"
+    log = made / "used-N230-1.txt"
     log.write_text(log.read_text().replace(", 22500", f", {mib}"))
-    assert words(made)["L225"]["word"] == word
+    assert words(made)["N230"]["word"] == word
 
 
 def test_the_higher_of_the_two_readings_counts(made):
-    spoil(made, "L225-1", lambda doc, rec: rec["longest_as_left"]["memory"].update(card_used=24_700_000_000))
-    r = words(made)["L225"]
+    spoil(made, "N230-1", lambda doc, rec: rec["longest_as_left"]["memory"].update(card_used=24_700_000_000))
+    r = words(made)["N230"]
     assert r["most_used"] == 24_700_000_000 and r["word"] == look.TIGHT and r["why"] == ["only 0.30 GB were never used"]
 
 
 @pytest.mark.parametrize("spoiled", ["starts late", "ends early", "has a hole"])
 def test_readings_that_do_not_cover_the_draw_are_none(made, spoiled):
-    log = made / "used-L225-1.txt"
+    log = made / "used-N230-1.txt"
     lines = log.read_text().splitlines(keepends=True)
     log.write_text("".join({"starts late": lines[25:], "ends early": lines[:-3], "has a hole": lines[:30] + lines[40:]}[spoiled]))
-    r = words(made)["L225"]
+    r = words(made)["N230"]
     assert r["word"] == look.UNREAD and "do not cover" in r["why"][0], r
 
 
@@ -385,56 +406,88 @@ def test_cache_that_was_given_back_is_tight(made, where):
         rec["fit24"]["at_the_end"]["gave_back"] = 2
         if where == "in the steps":
             rec["fit24"]["after_each_step"][-1]["gave_back"] = 2
-    spoil(made, "L235-1", change)
-    r = words(made)["L235"]
+    spoil(made, "N-1", change)
+    r = words(made)["N"]
     assert r["word"] == look.TIGHT and r["gave_back"] == 2 and r["gave_back_in_the_steps"] == (2 if where == "in the steps" else 0)
 
 
 @pytest.mark.parametrize("which", look.LONG)
 def test_a_long_text_out_of_memory_does_not_fit(made, which):
-    spoil(made, "L225-1", lambda doc, rec: rec[which].update(out_of_memory="CUDA out of memory", passes=[]))
-    assert words(made)["L225"]["word"] == look.FULL and words(made)["D"]["word"] == look.FITS
+    spoil(made, "N230-1", lambda doc, rec: rec[which].update(out_of_memory="CUDA out of memory", passes=[]))
+    assert words(made)["N230"]["word"] == look.FULL and words(made)["S"]["word"] == look.FITS
 
 
 def test_steps_out_of_memory_do_not_fit(made):
-    (made / "L235-1.json").write_text(json.dumps({"status": "oom", "reason": "CUDA out of memory"}))
-    assert words(made)["L235"]["word"] == look.FULL
-    (made / "where-L235-1.json").write_text(json.dumps({"step": 7, "micro_batch": 2, "positions": 1200}))
-    assert words(made)["L235"]["why"] == ["out of memory in step 7, micro-batch 2 of 1200 positions"]
+    (made / "N-1.json").write_text(json.dumps({"status": "oom", "reason": "CUDA out of memory"}))
+    assert words(made)["N"]["word"] == look.FULL
+    (made / "where-N-1.json").write_text(json.dumps({"step": 7, "micro_batch": 2, "positions": 1200}))
+    assert words(made)["N"]["why"] == ["out of memory in step 7, micro-batch 2 of 1200 positions"]
 
 
 @pytest.mark.parametrize("spoiled,why", [
-    (lambda f: (f / "L225-1.json").unlink(), "no receipt"), (lambda f: (f / "used-L225-1.txt").unlink(), "missing"), (lambda f: (f / "card.json").unlink(), "missing"),
-    (lambda f: spoil(f, "L225-1", lambda doc, rec: rec["fit24"].pop("at_the_end")), "missing"), (lambda f: spoil(f, "L225-1", lambda doc, rec: rec.pop("longest_as_left")), "nothing was read of longest as left"),
-    (lambda f: spoil(f, "L225-1", lambda doc, rec: rec["longest_micro_batch"]["passes"].pop()), "nothing was read of longest micro batch"),
-    (lambda f: spoil(f, "L225-1", lambda doc, rec: rec["kept_by_micro_batch"][5].__setitem__(1, 3)), "micro-batch 5"),
-    (lambda f: spoil(f, "L225-1", lambda doc, rec: rec["kept_by_micro_batch"].pop()), "239 of 240"),
-    (lambda f: spoil(f, "L225-1", lambda doc, rec: doc.update(status="refused", reason="x")), "refused")])
+    (lambda f: (f / "N230-1.json").unlink(), "no receipt"), (lambda f: (f / "used-N230-1.txt").unlink(), "missing"), (lambda f: (f / "card.json").unlink(), "missing"),
+    (lambda f: spoil(f, "N230-1", lambda doc, rec: rec["fit24"].pop("at_the_end")), "missing"), (lambda f: spoil(f, "N230-1", lambda doc, rec: rec.pop("longest_as_left")), "nothing was read of longest as left"),
+    (lambda f: spoil(f, "N230-1", lambda doc, rec: rec["longest_micro_batch"]["passes"].pop()), "nothing was read of longest micro batch"),
+    (lambda f: spoil(f, "N230-1", lambda doc, rec: rec["kept_by_micro_batch"][5].__setitem__(1, 3)), "micro-batch 5"),
+    (lambda f: spoil(f, "N230-1", lambda doc, rec: rec["kept_by_micro_batch"].pop()), "239 of 240"),
+    (lambda f: spoil(f, "N230-1", lambda doc, rec: doc.update(status="refused", reason="x")), "refused")])
 def test_what_cannot_be_read_is_said_so(made, spoiled, why):
     spoiled(made)
-    r = words(made)["L225"]
+    r = words(made)["N230"]
     assert r["word"] == look.UNREAD and why in r["why"][0], r
 
 
 def test_the_default_must_keep_no_layer(made):
-    spoil(made, "D-1", lambda doc, rec: rec.update(kept_by_micro_batch=[[300, 1]]))
-    assert words(made)["D"]["word"] == look.UNREAD
+    spoil(made, "S-1", lambda doc, rec: rec.update(kept_by_micro_batch=[[300, 1]]))
+    assert words(made)["S"]["word"] == look.UNREAD
 
 
 def test_the_gradient_checks_say_what_happened(tmp_path):
-    assert {a: g["verdict"] for a, g in look.gradients(tmp_path).items()} == {"D": "NOT READ", "L225": "NOT READ", "L235": "NOT READ"}
-    for arm, verdict, same in (("D", "PASS", 9), ("L225", "FAIL", 8)):
+    assert {a: g["verdict"] for a, g in look.gradients(tmp_path).items()} == dict.fromkeys(look.LIMITS, "NOT READ")
+    for arm, gate, calls, verdict, same in (("S", "gate-S-again", 0, "PASS", 9), ("N230", "gate-N230", look.ACCUM, "FAIL", 8)):
         (tmp_path / f"grad_gate-{arm}.json").write_text(json.dumps({"verdict": verdict, "same_bytes": same, "expected": 9, "worst": 0.0}))
-    (tmp_path / "gate-L235.json").write_text(json.dumps({"out_of_memory": "CUDA out of memory"}))
+        (tmp_path / f"{gate}.json").write_text(json.dumps({"node_calls": calls}))
+    (tmp_path / "gate-N.json").write_text(json.dumps({"out_of_memory": "CUDA out of memory"}))
     got = look.gradients(tmp_path)
-    assert (got["D"]["verdict"], got["L225"]["why"], got["L235"]["verdict"]) == ("PASS", ["8 of 9 the same bytes"], "OUT OF MEMORY")
+    assert (got["S"]["verdict"], got["N230"]["why"], got["N"]["verdict"]) == ("PASS", ["8 of 9 the same bytes"], "OUT OF MEMORY")
+    for gate, calls in (("gate-S-again", look.ACCUM), ("gate-N230", 0), ("gate-N230", None)):       # the same bytes from the other loss say nothing of this one
+        (tmp_path / f"{gate}.json").write_text(json.dumps({"node_calls": calls} if calls is not None else {}))
+        got = look.gradients(tmp_path)[look.arm_of(gate)]
+        assert got["verdict"] == "NOT READ" and f"the node took {calls} of the 4 micro-batches" in got["why"][0], got
+
+
+@pytest.mark.parametrize("tag,change,why", [
+    ("N-1", lambda rec: rec["fit24"]["node_calls"].__setitem__(60, 239), "the node took 3 micro-batches of step 60, not 4; 1 such"),
+    ("N230-1", lambda rec: rec["fit24"].update(node_calls=[0] * 61), "the node took 0 micro-batches of step 1, not 4; 60 such"),
+    ("S-1", lambda rec: rec["fit24"].update(node_calls=[4 * i for i in range(61)]), "the node took 4 micro-batches of step 1, not 0; 60 such"),
+    ("N-1", lambda rec: rec["longest_as_left"].update(node_calls=0), "the node took 0 micro-batches of longest as left, not 2; 1 such"),
+    ("S-1", lambda rec: rec["longest_micro_batch"].pop("node_calls"), "the node took None micro-batches of longest micro batch, not 0; 1 such"),
+    ("S-1", lambda rec: rec["fit24"].pop("node_calls"), "was not written down after every step")])
+def test_a_draw_with_the_other_loss_is_not_read(made, tag, change, why):
+    spoil(made, tag, lambda doc, rec: change(rec))
+    r = words(made)[look.arm_of(tag)]
+    assert r["word"] == look.UNREAD and why in r["why"][0], r
+
+
+def test_a_long_text_out_of_memory_with_the_node_is_no_missing_count(made):
+    spoil(made, "N-1", lambda doc, rec: rec["longest_as_left"].update(out_of_memory="CUDA out of memory", passes=[], node_calls=0))
+    assert words(made)["N"]["word"] == look.FULL
+
+
+@pytest.mark.parametrize("ms,says", [(2099.0, "no difference seen"), (1901.0, "no difference seen"), (2100.0, "a hint: slower"), (1899.0, "a hint: faster")])
+def test_a_small_difference_in_time_is_none(made, ms, says):
+    spoil(made, "N-1", lambda doc, rec: rec["own"].update(step_ms=[9000.0] * 10 + [ms] * 50))
+    doc, lines = look.read(made)
+    assert doc["times"]["N against S"] == {"ratio": round(ms / 2000, 4), "says": says} and any(x.startswith("N against S:") and says in x for x in lines)
+    (made / "S-1.json").unlink()                           # nothing to hold it against
+    assert set(look.read(made)[0]["times"]) == {"N230 against N"}
 
 
 def test_the_page_says_what_the_kit_does():
-    page, script = (FIT24 / "FIT24-LOOK.md").read_text(), (FIT24 / "fit24_run.sh").read_text()
+    page, script = (FIT24 / "FIT24-LOOK-2.md").read_text(), (FIT24 / "fit24_run.sh").read_text()
     assert "unregistered look" in page and f"at least {look.ROOM_BYTES / 1e9:g} GB" in page and f"refused under {look.CLOCK_MHZ:,} MHz" in page and f"--floor {look.CLOCK_MHZ} " in script
     assert f"torch {look.TORCH}, Triton {look.TRITON}" in page and all(w.lower() in page for w in (look.FITS, look.TIGHT, look.FULL, look.UNREAD))
     for arm, gb in look.LIMITS.items():
-        assert f"| {arm} | {'not set, the default' if gb is None else gb} |" in page
-    assert [look.arm_of(t) for t in (*look.GATES, *look.DRAWS)] == ["D", "D", "L225", "L235", "D", "L225", "L235"]
-    assert all(len(t[w]) == look.LAYERS and t[w] == sorted(t[w], reverse=True) for t in look.TABLE.values() for w in ("first", "later")) and set(look.TABLE) == {"L225", "L235"}
+        assert f"| {arm} | {'one node' if look.NODE[arm] else TODAY} | {'not set, the default' if gb is None else gb} |" in page
+    assert [look.arm_of(t) for t in (*look.GATES, *look.DRAWS)] == ["S", "S", "N", "N230", "S", "N", "N230"]
+    assert all(len(t[w]) == look.LAYERS and t[w] == sorted(t[w], reverse=True) for t in look.TABLE.values() for w in ("first", "later")) and set(look.TABLE) == {"N230"} and f"difference under {look.TIME_COUNTS:.0%} of a step".replace("%", " %") in page

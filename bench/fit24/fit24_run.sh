@@ -1,6 +1,6 @@
 #!/bin/bash
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
-# Look FIT24, box side (FIT24-LOOK.md): lane KBR's box script for an RTX 4090. bench/tc1/tc1_drive.sh starts it as its TC1_RUNNER, with `fit24_box.py stage` as
+# Look FIT24, box side, the second one (FIT24-LOOK-2.md): lane KBR's box script for an RTX 4090. bench/tc1/tc1_drive.sh starts it as its TC1_RUNNER, with `fit24_box.py stage` as
 # TC1_EXTRA_STAGE, and waits for TC1_EXIT_CODE.<nonce> and TP_DONE.<nonce>, which every exit writes.
 #   0  every check and draw ran to its own end; running out of memory is such an end
 #   12 the deadline cut the draws; what ran is read
