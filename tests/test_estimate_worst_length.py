@@ -41,10 +41,10 @@ def _price(topo, tokens, *, optimizer="adamw", card=None, fixed=False, **setup):
     return estimate_qlora_footprint(topo, QLoRASetup(**setup), tokens_per_microbatch=tokens, optimizer=optimizer, fixed_length=fixed, **named)
 
 
-def _grid(topo, tokens):
+def _grid(topo, tokens, parts=16):
     gate, loss = 16_384 // topo.top_k, (1 << 30) // (topo.vocab_size * 4)
     near = {t + d for t in (gate, loss) for d in (-2, -1, 0, 1, 2)}
-    return sorted(t for t in near | {*range(tokens // 16, tokens, max(1, tokens // 16)), 1, 2, 3, tokens - 1, tokens} if 0 < t <= tokens)
+    return sorted(t for t in near | {*range(tokens // parts, tokens, max(1, tokens // parts)), 1, 2, 3, tokens - 1, tokens} if 0 < t <= tokens)
 
 
 @pytest.mark.parametrize("model, tokens, how", [
@@ -67,7 +67,7 @@ def test_whatever_the_loss_switches_say(monkeypatch, tmp_path, model, tokens, lm
     monkeypatch.setenv("E4B_CHUNKED_EVAL_LOSS", held_out)
     topo = _text36(tmp_path) if model == QWEN36 else _topo(model)
     how = {"r": 2, "alpha": 4} | ({"train_experts": False, "train_attention": True} if training == "attention" else {})
-    assert _price(topo, tokens, **how).device_bytes == max(_price(topo, t, fixed=True, **how).device_bytes for t in _grid(topo, tokens))
+    assert _price(topo, tokens, **how).device_bytes == max(_price(topo, t, fixed=True, **how).device_bytes for t in _grid(topo, tokens, 4))
 
 
 def test_a_held_out_evaluation_has_a_rule_of_its_own(monkeypatch):

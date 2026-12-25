@@ -929,11 +929,12 @@ def estimate_qlora_footprint(topology, setup: QLoRASetup, *, tokens_per_microbat
     trained with ``optimizer`` (a key of :data:`OPTIMIZERS`).
 
     **The length.** A shorter micro-batch can need more than the longest one. Below 16,384 routed rows (``T x top_k``) the kernel pads
-    every expert's rows to the widest expert's, and below ``E4B_CHUNKED_LM_LOSS=auto``'s size the loss keeps whole logits. So the stock loop's
-    price is that of the most expensive length up to ``tokens_per_microbatch``, and the item "a shorter micro-batch, above the longest"
-    names that length and what it adds. ``fixed_length=True`` says that every micro-batch has exactly ``tokens_per_microbatch`` tokens, as packed
-    rows do, and prices that length alone: on Qwen3-30B-A3B (experts offloaded, rank 16, fp32 adapters, 8-bit AdamW) 11.2 GB at 2,048 tokens
-    and 15.9 at 2,047. It changes nothing for a layer-major step, whose lengths are given.
+    every expert's rows to the widest expert's, and below a size limit a loss keeps whole logits: the training loss under
+    ``E4B_CHUNKED_LM_LOSS=auto``, a held-out evaluation's always. So the stock loop's price is that of the most expensive length up to
+    ``tokens_per_microbatch``, and the item "a shorter micro-batch, above the longest" names that length and what it adds.
+    ``fixed_length=True`` says that every micro-batch has exactly ``tokens_per_microbatch`` tokens, as packed rows do, and prices that
+    length alone: on Qwen3-30B-A3B (experts offloaded, rank 16, fp32 adapters, 8-bit AdamW) 11.2 GB at 2,048 tokens and 15.9 at 2,047.
+    It changes nothing for a layer-major step, whose lengths are given.
 
     **The loop.** By default the price is the stock accumulation loop's, one micro-batch's forward and backward at a time. A
     :func:`~experts4bit_qlora.engines.layer_major.layer_major_step` holds more, because its one backward comes after every
@@ -1274,7 +1275,7 @@ def _lengths_below_a_rule(topology, setup: QLoRASetup, tokens: int, vocab: int) 
         from .engines.chunked_lm_loss import EVAL_MIN_LOGITS_BYTES
 
         out.append(((EVAL_MIN_LOGITS_BYTES - 1) // (vocab * 4), "a held-out evaluation leaves its loss whole"))
-    return [(t, how) for t, how in out if t > 0]
+    return [(t, " and ".join(how for u, how in out if u == t)) for t in sorted({t for t, _ in out if t > 0})]
 
 
 @dataclass
