@@ -251,7 +251,8 @@ def test_the_pilot_asks_for_twenty_points():
 
 # ---- a run's files --------------------------------------------------------------------------------------------------
 N, SHAPES = 60, [f"s{i // 3}" for i in range(60)]
-ITEMS = [{"id": f"e{i}", "structure": s} for i, s in enumerate(SHAPES)]
+ITEMS = [{"id": f"e{i}", "structure": s, "meaning": "request_attribute(esrb[])" if i < 6 else "inform(name[X])"} for i, s in enumerate(SHAPES)]
+FREE = [i < 6 for i in range(N)]
 
 
 def record(arm, seed):
@@ -271,7 +272,27 @@ def a_run(plain=48, fast=48):
 
 
 def reduced(pairs, base):
-    return R.reduce(pairs, base, SHAPES, [it["id"] for it in ITEMS])
+    return R.reduce(pairs, base, SHAPES, [it["id"] for it in ITEMS], FREE)
+
+
+def test_the_items_without_a_value_have_a_line_of_their_own():
+    pairs, base = a_run(48, 48)
+    for pair in pairs.values():                            # the fast side loses four of the six, and wins four others: the total hides it
+        for i in (0, 1, 2, 3, 50, 51, 52, 53):
+            pair["fast"][1]["rows"][i]["right"] = i >= 50
+    got = reduced(pairs, base)
+    assert got["mean"] == 0 and got["verdict"] == "AS GOOD"
+    own, rest = got["by_kind"]["without_a_value"], got["by_kind"]["the_rest"]
+    assert (own["items"], own["plain"], own["fast"]) == (6, 100, pytest.approx(100 / 3)) and own["difference"] == pytest.approx(-200 / 3) and own["untrained"] == {"short": 0, "full": 100}
+    assert (rest["items"], rest["plain"], rest["fast"]) == (54, pytest.approx(4200 / 54), pytest.approx(4600 / 54)) and rest["untrained"]["full"] == pytest.approx(1800 / 54)
+    assert own["items"] * own["difference"] + rest["items"] * rest["difference"] == pytest.approx(N * got["mean"], abs=1e-9)
+    one = got["pairs"][21]["by_kind"]
+    assert one["plain"]["without_a_value"] == 100 and one["fast"]["without_a_value"] == pytest.approx(100 / 3)
+    pairs.pop(28)
+    short = reduced(pairs, base)
+    assert short["verdict"] == "INCOMPLETE" and "by_kind" not in short and short["pairs"][21]["by_kind"] == one
+    none = R.reduce(*a_run(), SHAPES, [it["id"] for it in ITEMS], [False] * N)["by_kind"]
+    assert set(none) == {"the_rest"} and none["the_rest"]["items"] == N
 
 
 def test_a_whole_run_is_reduced():

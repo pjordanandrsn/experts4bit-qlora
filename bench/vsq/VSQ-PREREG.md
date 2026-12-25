@@ -24,8 +24,16 @@ A sentence about a video game becomes its meaning, `function(attribute[value], .
 - Printed beside it, never the verdict: the share that also keeps the reference's order, and the share that can be read at all.
 - `vsq_select.py` makes the items: all 1,083 test sentences; 708 of 714 development sentences, without the six whose meaning is in the test; and 4,752 training sentences that share no
   sentence, no meaning (also with the two names left out) and no near copy with either. Of 5,103, 335 were near copies, 7 repeats, and 9 are the examples below.
-- **A meaning without a value may be shared**, such as `request_attribute(esrb[])`. The whole set has ten, all in the test. Without this exception nobody would be trained on that function, which
-  is 36 of the test sentences. The sentences themselves are never shared.
+
+Two of these rules were set after the data were counted, by overlap and by function, and **before any model had answered an item**:
+
+| rule | why |
+|---|---|
+| a development sentence whose meaning is in the test is left out; the test stays whole | the published split repeats nine meanings between the two parts. The development sentences decide whether this task serves at all, so they must not be test sentences in other words |
+| a meaning without a value, such as `request_attribute(esrb[])`, may be shared; its sentences may not | the whole set has ten, every one in the test. Otherwise nobody would be trained on that function, and the test asks for it 36 times |
+
+The second rule could carry the result unseen. So those 36 sentences, which are all of `request_attribute`, have **a line of their own** beside the total and the other 1,047: both sides, the
+untrained model, and every pair. That line is printed and never the verdict.
 
 ## The two sides
 

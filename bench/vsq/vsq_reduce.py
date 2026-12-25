@@ -10,6 +10,8 @@ import statistics
 import sys
 from pathlib import Path
 
+import vsq_data as D
+
 ARMS = ("plain", "fast")                                 # plain: one expert after another, no speed setting. fast: today's defaults and keep_layers_under_gb
 SEEDS, PILOT_SEED = tuple(range(21, 29)), 20
 STEPS, READ_AT, ROWS_A_STEP = 100, (50, 100), 8          # the pilot reads both steps; a pair reads the last one only
@@ -136,6 +138,14 @@ def by_structure(pairs, structures):
     return means[int(0.05 * DRAWS)], means[int(0.95 * DRAWS) - 1]
 
 
+KINDS = ("without_a_value", "the_rest")                    # the test items whose meaning training may share, and all others
+
+
+def by_kind(rows, free):
+    """The share that is right among the items of each kind. ``free``: for each item, whether its meaning has no value. Printed, never the verdict."""
+    return {k: percent([r for r, x in zip(rows, free, strict=True) if x == (k == KINDS[0])]) for k in KINDS if (k == KINDS[0]) in free}
+
+
 def verdict(diffs):
     mean, low, high = interval(diffs)
     word = "AS GOOD" if low > -MARGIN else "WORSE" if high < -MARGIN else "NOT DECIDED"
@@ -150,8 +160,9 @@ SENTENCE = {
 }
 
 
-def reduce(pairs, base, structures, ids):
-    """``pairs``: {seed: {"plain": (training, reading), "fast": (training, reading)}}; ``base``: readings of the untrained model by prompt. The page's numbers."""
+def reduce(pairs, base, structures, ids, free):
+    """``pairs``: {seed: {"plain": (training, reading), "fast": (training, reading)}}; ``base``: readings of the untrained model by prompt. The page's numbers.
+    ``structures``, ``ids`` and ``free`` (a meaning without a value) say of each test item what it is."""
     require(set(pairs) <= set(SEEDS), "a seed that the plan does not name")
     out, rows = {"schema": SCHEMA, "pairs": {}, "untrained": {k: percent(reading(d, ids)) for k, d in base.items()}}, []
     bases = set()
@@ -166,6 +177,7 @@ def reduce(pairs, base, structures, ids):
         p, f = (reading(side[arm][1], ids) for arm in ARMS)
         rows.append((p, f))
         out["pairs"][seed] = {arm: {k: percent(r, k) for k in ("right", "strict", "parsed")} for arm, r in zip(ARMS, (p, f))}
+        out["pairs"][seed]["by_kind"] = {arm: by_kind(r, free) for arm, r in zip(ARMS, (p, f))}
         out["pairs"][seed].update(difference=percent(f) - percent(p), only_plain=sum(a["right"] > b["right"] for a, b in zip(p, f)), only_fast=sum(b["right"] > a["right"] for a, b in zip(p, f)),
                                   step_s={arm: statistics.median(side[arm][0]["step_s"]) for arm in ARMS}, peak_gb={arm: side[arm][0]["peak_gb"] for arm in ARMS})
     require(len(bases) <= 1, "the pairs started from different base models")
@@ -174,6 +186,10 @@ def reduce(pairs, base, structures, ids):
     require(set(base) == set(FORMS), "the untrained model's test reading is missing")
     out.update(verdict([d["difference"] for d in out["pairs"].values()]), done=len(rows))
     out["new_sentences"] = by_structure(rows, structures)
+    untrained = {form: by_kind(reading(d, ids), free) for form, d in base.items()}
+    side = {arm: {k: statistics.fmean(d["by_kind"][arm][k] for d in out["pairs"].values()) for k in untrained[FORMS[0]]} for arm in ARMS}
+    out["by_kind"] = {k: {"items": list(free).count(k == KINDS[0]), "untrained": {form: untrained[form][k] for form in FORMS}, "plain": side["plain"][k], "fast": side["fast"][k],
+                          "difference": side["fast"][k] - side["plain"][k]} for k in side["plain"]}
     out["sentence"] = SENTENCE[out["verdict"]] + (" It is a little lower, though: the whole interval is below zero." if out["lower_within_the_margin"] else "")
     out["plain_gain"] = statistics.fmean(d["plain"]["right"] for d in out["pairs"].values()) - max(out["untrained"].values())
     return out
@@ -199,7 +215,7 @@ def from_folders(folders, items):
         for form in FORMS:
             if (f := folder / f"read-untrained-{form}.json").exists() and form not in base:
                 base[form] = read(f)
-    out = reduce(pairs, base, [it["structure"] for it in items], [it["id"] for it in items])
+    out = reduce(pairs, base, [it["structure"] for it in items], [it["id"] for it in items], [D.label(it["meaning"]) for it in items])
     for seed, pair in out["pairs"].items():
         pair["machine"] = machine[seed]
     return dict(out, machines=machines)
