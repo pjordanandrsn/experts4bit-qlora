@@ -112,7 +112,8 @@ def check_steps(name, steps, plan, whole_run, update=None):
         chunked = s["losses"]["chunked_calls"] if update and gate else sum(r * w >= gate for r, w in s["micro_batches"])
         need(0 <= chunked <= accum and s["losses"] == {"chunked_calls": chunked, "small_calls": accum - chunked, "stock_calls": 0},
              f"step {s['i']}: the losses {s['losses']}")
-        need(name != "long_set" or s["calls"] == ["chunked_calls"] * accum, f"step {s['i']}: its calls {s['calls']} are not the losses it counted")
+        if name == "long_set":                                        # the plan's boxes did not write the calls down
+            need(s["calls"] == ["chunked_calls"] * accum, f"step {s['i']}: its calls {s['calls']} are not the losses it counted")
         # A pass brings every layer's experts once forward and once backward, less the one or two that are still there from the pass before.
         passes, n = 1 if env.get("LAYER_MAJOR") == "1" else accum, sum(s["copies"].values())
         need(passes * (2 * R.LAYERS - 2) <= n <= passes * 2 * R.LAYERS, f"step {s['i']}: {n} stagings of an expert layer in {passes} passes")
