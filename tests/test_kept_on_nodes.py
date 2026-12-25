@@ -10,7 +10,7 @@ import torch
 
 from experts4bit_qlora.arch.topology import describe_moe
 from experts4bit_qlora.engines import kept_tensors as kt
-from test_keep_layers import LAYERS, NOT_AGAIN, _batch, _cpu, _held_by_a_layer, _limit, _model, _same, _setup, _step, checkpoint  # noqa: F401
+from test_keep_layers import LAYERS, NOT_AGAIN, _batch, _cpu, _held_by_a_layer, _limit, _model, _nothing_kept, _same, _setup, _step, checkpoint  # noqa: F401
 
 
 PLACES = ["cast_linear", "keys and values", "gate_up input", "activation", "down input"]
@@ -58,7 +58,7 @@ def seen(monkeypatch):
 @pytest.mark.parametrize("padded", [True, False], ids=["mask", "no mask"])
 def test_the_same_bytes_either_way_and_in_turn(checkpoint, monkeypatch, attention, dtype, padded):  # noqa: F811
     batches = [_batch(padded=padded), _batch(1, 40, padded=padded)]
-    want = _step(_model(checkpoint, monkeypatch, attention=attention, adapter_dtype=dtype), *batches)
+    want = _nothing_kept(checkpoint, monkeypatch, *batches, attention=attention, adapter_dtype=dtype)
     model = _model(checkpoint, monkeypatch, attention=attention, adapter_dtype=dtype, gb=50.0)
     for on in (False, True, True, False, True):
         monkeypatch.setattr(kt, "DIRECT", on)
@@ -297,7 +297,7 @@ def test_the_loop_over_experts_holds_no_more(checkpoint, monkeypatch, dtype):  #
     monkeypatch.setenv("NF4_QLORA_PAD_BYTES_LIMIT", "1")                      # the kernel's choice for blocks above 2 GiB
     monkeypatch.setenv("NF4_QLORA_BUCKET_ADMISSION", "0")
     held, batch = [], _batch()
-    want = _step(_model(checkpoint, monkeypatch, adapter_dtype=dtype), batch)
+    want = _nothing_kept(checkpoint, monkeypatch, batch, adapter_dtype=dtype)
     for on in (False, True):
         monkeypatch.setattr(kt, "DIRECT", on)
         held.append(_held_by_a_layer(checkpoint, monkeypatch, batch, adapter_dtype=dtype))

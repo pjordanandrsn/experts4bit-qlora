@@ -238,12 +238,33 @@ def test_transformers_question_about_query_groups_is_asked_as_it_takes_it(monkey
     assert torch.equal(got[1], k.repeat_interleave(2, 1)) and torch.equal(got[2], v.repeat_interleave(2, 1))
 
 
+def _close(got, want):
+    assert got[0].keys() == want[0].keys()
+    both = [*((got[0][n], g) for n, g in want[0].items()), *zip(got[1], want[1], strict=True)]
+    assert all((a - b).abs().max() <= 1e-6 * b.abs().max() for a, b in both)
+
+
+def _nothing_kept(path, monkeypatch, *batches, adapter_dtype="bf16", **kw):
+    """The step that all layers kept must give byte for byte. A kept layer uses the kernel's compact adapter form, and with fp32 expert adapters that
+    form's product differs from the default's in the last bit on some processors: there this is the compact form, close to the default."""
+    default = _step(_model(path, monkeypatch, adapter_dtype=adapter_dtype, **kw), *batches)
+    if adapter_dtype != "fp32":
+        return default
+    with monkeypatch.context() as form:
+        form.setenv(kept_tensors.COMPACT, "1")
+        compact = _step(_model(path, monkeypatch, adapter_dtype=adapter_dtype, **kw), *batches)
+    assert compact[2] == default[2]
+    _close(compact, default)
+    return compact
+
+
 @pytest.mark.parametrize("dtype", ["bf16", "fp32"])
 def test_long_rows_take_the_kernels_buckets(checkpoint, monkeypatch, dtype):
     batch = _batch(9, 1000, padded=False)                   # 18,000 routed rows: over the 16,384 where the kernel pads by buckets
     calls = []
     monkeypatch.setattr(kernel, "_lora_delta_bucketed", lambda *a, _f=kernel._lora_delta_bucketed, **k: calls.append(1) or _f(*a, **k))
-    want = _step(_model(checkpoint, monkeypatch, adapter_dtype=dtype), batch)
+    want = _nothing_kept(checkpoint, monkeypatch, batch, adapter_dtype=dtype)
+    calls.clear()
     got = _step(_model(checkpoint, monkeypatch, adapter_dtype=dtype, gb=50.0), batch)
     assert calls and got[2] == [[NOT_AGAIN] * LAYERS]
     _same(got, want)
@@ -401,7 +422,7 @@ def test_the_kernels_compact_form_is_on_for_the_whole_run_unless_you_say_otherwi
 
 @pytest.mark.parametrize("own", [None, "0", "1"])
 def test_with_fp32_expert_adapters_the_recomputed_layers_keep_the_kernels_ladder(checkpoint, monkeypatch, compact, own):
-    """The kernel puts an fp32 adapter's padded block on a ladder of a few sizes, and its compact form does not."""
+    """The kernel puts an fp32 adapter's padded block on a ladder of a few sizes, and its compact form does not: the last bit may differ."""
     rungs, real = [], kernel._ladder_up
     monkeypatch.setattr(kernel, "_ladder_up", lambda n: rungs.append(kept_tensors.KEEPING) or real(n))
     want = _step(_model(checkpoint, monkeypatch, adapter_dtype="fp32"), _batch())
@@ -411,7 +432,7 @@ def test_with_fp32_expert_adapters_the_recomputed_layers_keep_the_kernels_ladder
         monkeypatch.setenv(kept_tensors.COMPACT, own)
     model = _model(checkpoint, monkeypatch, adapter_dtype="fp32", gb=_limit(describe_moe(checkpoint), _setup(adapter_dtype="fp32"), 48, 1, 24))
     compact.clear(), rungs.clear()
-    _same(_step(model, _batch()), want)
+    _close(_step(model, _batch()), want)
     assert set(compact) == {(True, True), (False, own == "1")} and os.environ.get(kept_tensors.COMPACT) == own and not kept_tensors._ASKED
     assert rungs == ([] if own == "1" else [False] * (plain * (LAYERS - 1) // LAYERS))
 

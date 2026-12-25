@@ -20,15 +20,15 @@ priced, so give a number well below the card's size.
 One micro-batch is priced at a time. A loop that runs a second forward before the first one's backward holds the kept layers of both.
 
 **The kernel's compact adapter form** (``NF4_QLORA_COMPACT_DELTA=1``): a kept layer always uses it, since its price needs it. With bf16 expert
-adapters the setting turns it on in the recomputed layers too: the same values. With fp32 ones it does not, because there the kernel's own rounding of
-the padded block to a few sizes is worth more, and the compact form has none. The form saves the processor work and gives the card more. Without kept
+adapters the setting turns it on in the recomputed layers too. With fp32 ones it does not, because there the kernel's own rounding of the padded block
+to a few sizes is worth more, and the compact form has none. The form saves the processor work and gives the card more. Without kept
 layers a step read 0.4 to 1.3 % faster with it on one card (``bench/kml``), and 1.3 to 1.6 % slower on another with a fast processor and an older
 version. Whether it lowers the peak depends on the run. A value of the variable that you set before the setting is applied holds in the recomputed
 layers: ``0`` leaves the form off there. The variable belongs to the process: a second model in it, without kept layers, uses the form as well.
 
 **What a kept layer holds** is less than autograd would hold on its own: :mod:`~experts4bit_qlora.engines.kept_tensors` makes the cheap ones again.
-Loss and gradients are the bytes of the recomputed layer, but for ``E4B_DOWN_SKIP=1``: there the recompute itself rounds the routing weights'
-gradient another way, and a kept layer does not.
+Loss and gradients are the bytes of the recomputed layer, with two exceptions. With ``E4B_DOWN_SKIP=1`` the recompute itself rounds the routing
+weights' gradient another way, and a kept layer does not. With fp32 expert adapters, gradients can differ slightly from the default on some processors.
 
 **Measured on one card, in one recipe.** Qwen3-30B-A3B on an RTX 5090, lane KBL's recipe with ``NF4_QLORA_COMPACT_DELTA=1`` for the whole run and a limit
 of 24.0 GB: a step took 0.82 to 0.84 of the defaults' time, at a peak of 23.79 GB allocated and 25.26 GB reserved (``bench/kbl/RESULTS-kbl.md``). That
