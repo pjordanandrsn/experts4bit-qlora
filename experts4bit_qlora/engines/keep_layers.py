@@ -14,6 +14,9 @@ there too, but for a micro-batch that finds none (a step's first, after ``zero_g
 layer, and it is priced so. The same rows give the same numbers in every run. The card's peak is compared with the limit and a warning says by
 how much it is over; the choice does not follow it.
 
+**It is not the card's size.** The limit counts what PyTorch allocates. What its cache keeps and what CUDA takes for itself come on top and are not
+priced, so give a number well below the card's size.
+
 One micro-batch is priced at a time. A loop that runs a second forward before the first one's backward holds the kept layers of both.
 
 **What a kept layer holds** is less than autograd would hold on its own: :mod:`~experts4bit_qlora.engines.kept_tensors` makes the cheap ones again.
@@ -159,7 +162,8 @@ class KeptLayers:
 
 
 def keep_layers_under(model, gb: float, setup, *, topology=None, optimizer: str = "adamw", output_kept: bool | None = None) -> KeptLayers:
-    """Keep as many whole decoder layers of ``model`` as fit under ``gb`` (1e9 bytes) of allocated memory, chosen for each micro-batch.
+    """Keep as many whole decoder layers of ``model`` as fit under ``gb`` (1e9 bytes) of allocated memory, chosen for each micro-batch. PyTorch's
+    cache and CUDA's own memory come on top of ``gb``.
 
     ``setup`` is the :class:`~experts4bit_qlora.recipe.QLoRASetup` the model was built to, which prices what is always there, and ``optimizer`` a
     key of ``recipe.OPTIMIZERS``. ``output_kept`` replaces the setup's own: False says that the training loop does not hold the model's output
