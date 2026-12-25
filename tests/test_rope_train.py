@@ -105,7 +105,10 @@ def _family(family, monkeypatch, wrapped, **kw):
     """A tiny model of ``family`` and its modeling file, whose rotary is the installed one or that one wrapped."""
     pytest.importorskip("transformers")
     from test_chunked_lm_loss import _model
+
+    from experts4bit_qlora.engines.rope_train import disable_fused_rope
     m = _model(family, **kw)
+    disable_fused_rope(m)                                            # an earlier test's model may have left the family's module patched
     mod = sys.modules[type(m).__module__]
     if wrapped and not isinstance(mod.apply_rotary_pos_emb, torch.nn.Module):
         monkeypatch.setattr(mod, "apply_rotary_pos_emb", _wrap(mod.apply_rotary_pos_emb))

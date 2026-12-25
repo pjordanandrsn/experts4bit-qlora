@@ -279,12 +279,6 @@ def test_a_steps_first_micro_batch_does_not_pay_for_gradients_that_do_not_exist(
     model.zero_grad()
     model(**batches[0])
     assert model._e4b_kept_layers.last == (96, 3)
-    kl.keep_layers_under(model, gb, setup, _gradients="always")
-    got = _step(model, *batches)
-    assert len(set(kept(got))) == 1 and kept(got)[0] < 3
-    _same(got, want)
-    with pytest.raises(ValueError, match="_gradients"):
-        kl.keep_layers_under(model, gb, setup, _gradients="never")
 
 
 def test_off_and_on_again(checkpoint, monkeypatch):
@@ -532,6 +526,22 @@ def test_the_refused_kernel_switches_hold_more_than_the_price(checkpoint, monkey
         monkeypatch.setenv(switch, kl.HOLDS_MORE[switch])
         monkeypatch.setattr(kl, "HOLDS_MORE", {})
     assert (_held_by_a_layer(checkpoint, monkeypatch, batch, adapter_dtype=dtype)[0] > price) == bool(switch)
+
+
+@pytest.mark.parametrize("tokens", [322, 498, 1130, 1510, 2048])
+def test_the_estimate_covers_every_shorter_micro_batch(tokens, monkeypatch):
+    """A shorter micro-batch keeps more layers, so with this setting the price does not rise with the tokens between the size rules either."""
+    monkeypatch.setattr(fast, "ABSMAX_DQ_DEFAULT", True)
+    topology, setup = describe_moe(QWEN), _setup(attention_adapter_dtype="fp32", keep_layers_under_gb=24.0, output_kept=False, r=16, alpha=16)
+
+    def price(t, **kw):
+        return estimate_qlora_footprint(topology, setup, tokens_per_microbatch=t, optimizer="adamw_8bit", compute_capability=(12, 0), torch_version="2.14.1", **kw)
+    named, longest = price(tokens), price(tokens, fixed_length=True)
+    most = max(price(t, fixed_length=True).device_bytes for t in {*range(tokens, 99, -37), 460, 806, 914, 1766} if t <= tokens)
+    assert most <= named.device_bytes <= most + recipe.kept_layer_bytes(topology, setup, 460, 460)
+    assert recipe.held_bytes(named) == recipe.held_bytes(longest)
+    if tokens == 322:                                       # every layer is kept there, and a shorter one holds less
+        assert named.device_bytes == longest.device_bytes
 
 
 def test_the_estimate_and_the_run_keep_the_same_number(checkpoint, monkeypatch):

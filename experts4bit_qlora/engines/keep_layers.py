@@ -158,8 +158,7 @@ class KeptLayers:
                 layer.forward = own
 
 
-def keep_layers_under(model, gb: float, setup, *, topology=None, optimizer: str = "adamw", output_kept: bool | None = None,
-                      _gradients: str = "as they come") -> KeptLayers:
+def keep_layers_under(model, gb: float, setup, *, topology=None, optimizer: str = "adamw", output_kept: bool | None = None) -> KeptLayers:
     """Keep as many whole decoder layers of ``model`` as fit under ``gb`` (1e9 bytes) of allocated memory, chosen for each micro-batch.
 
     ``setup`` is the :class:`~experts4bit_qlora.recipe.QLoRASetup` the model was built to, which prices what is always there, and ``optimizer`` a
@@ -173,8 +172,6 @@ def keep_layers_under(model, gb: float, setup, *, topology=None, optimizer: str 
 
     topology = describe_moe(model.config) if topology is None else topology
     setup = replace(setup, keep_layers_under_gb=gb, output_kept=setup.output_kept if output_kept is None else output_kept)
-    if _gradients not in ("as they come", "always"):                 # "always" prices them in every micro-batch: the second arm of one comparison
-        raise ValueError(f"keep_layers_under: _gradients is 'as they come' or 'always', got {_gradients!r}")
     release_kept_layers(model)
     why = recipe.setup_refusals(topology, setup) or [w for w in [_refusal(model, list(getattr(getattr(model, "model", None), "layers", [])))] if w]
     if why:
@@ -196,7 +193,7 @@ def keep_layers_under(model, gb: float, setup, *, topology=None, optimizer: str 
 
     def choose(tokens, width, first=False):
         return recipe.kept_layers(shapes, setup, tokens, held, card=card, width=width, new_gradients=new if first else 0)[0]
-    model._e4b_kept_layers = KeptLayers(model, gb * 1e9, choose, adapters if _gradients == "as they come" else ())
+    model._e4b_kept_layers = KeptLayers(model, gb * 1e9, choose, adapters)
     return model._e4b_kept_layers
 
 
