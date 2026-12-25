@@ -18,6 +18,8 @@ UPDATED_PACKAGE_SHA256 = "3872efb44927e0fad492d7d518c24a13d4a039e631b01e5e252b0d
 SET_PACKAGE_SHA256 = "a6b4af53c671d5ea0ce04e68bd917e186fe85c9e9fabf668c61c61e0259ece28"
 #: Amendment 4: the package that keeps room for the driver
 ROOM_PACKAGE_SHA256 = "030e17474f7ba03e5e2e922fc62469547b4ed19a14f16358badc1def2ffdb34c"
+#: Amendment 5: the same, naming the card by its number where PyTorch asks for one
+NUMBERED_PACKAGE_SHA256 = "b341c3ef66eba53f0a657bb62cc949e08172169a259ee4f475d31d665dd33303"
 VERSIONS = {"torch": "2.8.0+cu128", "transformers": "5.18.0", "bitsandbytes": "0.50.2", "datasets": "5.2.0"}
 
 #: the 12 GB cards a run id may name, as torch names them. MIN and MAX GiB keep out the 8 GB and 16 GB cards that share a name.
@@ -54,10 +56,11 @@ ARMS = {
     "long_set": {"rows": "tools", "timed": 0, "spare": 6, "run": None, "env": {**_LONG, "E4B_CHUNKED_LM_LOSS": "1"}, "worst_of": "long_auto"},
 }
 PLANNED = ("default", "long", "long_auto", "stock")                    # the plan's; Amendment 2 added the last one
-#: one box of an amendment takes one arm, for 19 steps, on a package of its own: {the run ids' beginning: (arm, package)}
+#: one box of an amendment takes one arm, for 19 steps, on a package of its own: {the run id, or its beginning: (arm, package)}
 AMENDED = {"cc12-5070u-": ("long_auto", UPDATED_PACKAGE_SHA256), "cc12-5070c-": ("long_set", SET_PACKAGE_SHA256),
            "cc12-3060c-": ("long_set", SET_PACKAGE_SHA256),            # Amendment 3
-           "cc12-5070m-": ("long_set", ROOM_PACKAGE_SHA256), "cc12-3060m-": ("long_set", ROOM_PACKAGE_SHA256)}      # Amendment 4
+           "cc12-5070m-1": ("long_set", ROOM_PACKAGE_SHA256), "cc12-3060m-1": ("long_set", ROOM_PACKAGE_SHA256),            # Amendment 4
+           "cc12-5070m-": ("long_set", NUMBERED_PACKAGE_SHA256), "cc12-3060m-": ("long_set", NUMBERED_PACKAGE_SHA256)}      # Amendment 5
 #: Amendment 4: the margin the package must have kept, the least of the card that may be free at any sample from then to the end of the last
 #: step, the seconds between samples, and what still counts as watched: the longest stretch without a sample, and the fewest a second overall.
 MARGIN_MIB, LEAST_FREE_MIB, SAMPLE_S, LONGEST_GAP_S, LEAST_SAMPLES_A_S = 256, 128, 0.1, 5.0, 5.0
@@ -75,12 +78,12 @@ SHARE = 5                               # Amendment 1: and a whole layer-major u
 
 def amended(run_id):
     """``cc12-5070u-1`` -> (its arm, its package) under Amendment 1, ``cc12-5070c-1`` under Amendment 2, ``cc12-3060c-1`` under Amendment 3,
-    ``cc12-5070m-1`` and ``cc12-3060m-1`` under Amendment 4; None for a run of the plan."""
-    return AMENDED.get(run_id.rstrip("0123456789"))
+    ``cc12-5070m-1`` and ``cc12-3060m-1`` under Amendment 4, any later number of theirs under Amendment 5; None for a run of the plan."""
+    return AMENDED.get(run_id) or AMENDED.get(run_id.rstrip("0123456789"))
 
 
 def watches_the_room(run_id):
-    """Whether this is a run of Amendment 4, which reads how much of the card stays free."""
+    """Whether this is a run of Amendment 4 or 5, which read how much of the card stays free."""
     return amended(run_id) is not None and run_id.split("-")[1][4:] == "m"
 
 

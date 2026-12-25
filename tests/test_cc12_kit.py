@@ -1081,7 +1081,8 @@ def test_the_registered_texts_and_tables_are_unchanged():
 
 
 @pytest.mark.parametrize("which,text", [("PACKAGE_SHA256", "CC12-PREREG.md"), ("UPDATED_PACKAGE_SHA256", "CC12-PREREG-AMENDMENT-1.md"),
-                                        ("SET_PACKAGE_SHA256", "CC12-PREREG-AMENDMENT-2.md"), ("ROOM_PACKAGE_SHA256", "CC12-PREREG-AMENDMENT-4.md")])
+                                        ("SET_PACKAGE_SHA256", "CC12-PREREG-AMENDMENT-2.md"), ("ROOM_PACKAGE_SHA256", "CC12-PREREG-AMENDMENT-4.md"),
+                                        ("NUMBERED_PACKAGE_SHA256", "CC12-PREREG-AMENDMENT-5.md")])
 def test_the_pinned_digests_are_those_trees(rule, tmp_path, which, text):
     tree = re.search(r"package tree\s+`([0-9a-f]{40})`", (KIT / text).read_text())[1]
     assert which != "PACKAGE_SHA256" or tree == "c161040fff18edcb67432476d5b610216771c160"
@@ -1099,7 +1100,8 @@ def test_run_ids_name_the_card(rule):
     assert rule.amended("cc12-5070u-2")[0] == "long_auto" and rule.amended("cc12-5070c-12")[0] == "long_set"
     assert not any(rule.amended(x) for x in ("cc12-5070-1", "cc12-3060u-1", "cc12-4070sc-1", "cc12-3060-1", "cc12-5070c-x", "cc12-3060c-x"))
     assert [rule.card_of(x) for x in ("cc12-3060u-1", "cc12-4070sc-1", "cc12-5070c-", "cc12-5070c-x", "cc12-3060c-")] == [None] * 5
-    assert len({rule.package_of(x) for x in ("cc12-5070-1", "cc12-5070u-1", "cc12-5070c-1", "cc12-5070m-1")}) == 4
+    assert len({rule.package_of(x) for x in ("cc12-5070-1", "cc12-5070u-1", "cc12-5070c-1", "cc12-5070m-1", "cc12-5070m-2")}) == 5
+    assert {rule.package_of(x) for x in ("cc12-3060m-2", "cc12-5070m-2", "cc12-5070m-11")} == {rule.NUMBERED_PACKAGE_SHA256}
     assert rule.package_of("cc12-3060m-1") == rule.package_of("cc12-5070m-1") and rule.amended("cc12-3060m-1")[0] == "long_set"
     assert rule.card_of("cc12-3060m-1") == "NVIDIA GeForce RTX 3060" and rule.card_of("cc12-5070m-2") == "NVIDIA GeForce RTX 5070"
     assert rule.package_of("cc12-3060c-1") == rule.package_of("cc12-5070c-1")

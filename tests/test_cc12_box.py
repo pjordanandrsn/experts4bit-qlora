@@ -337,6 +337,7 @@ def stage(w, tiny):
                      (rule.UPDATED_PACKAGE_SHA256, rule.package_digest(REPO / "experts4bit_qlora")),
                      (rule.SET_PACKAGE_SHA256, rule.package_digest(REPO / "experts4bit_qlora")),
                      (rule.ROOM_PACKAGE_SHA256, rule.package_digest(REPO / "experts4bit_qlora")),
+                     (rule.NUMBERED_PACKAGE_SHA256, rule.package_digest(REPO / "experts4bit_qlora")),
                      ("0.1, 5.0, 5.0\n", "0.1, 5.0, 0.5\n"),                # a busy test machine
                      ("GATE = 1 << 30", f"GATE = {1767 * 4 * 257}"), ("SHARE = 5 ", "SHARE = 2956 "),       # 1,767 tokens again, and 2.4 of those
                      ("LAYERS = 48", "LAYERS = 2"), ("WARM, TIMED = 2, 32", "WARM, TIMED = 2, 8"),

@@ -9,9 +9,9 @@ from test_cc12_box import _peaks_are_the_allocators, refused, rehearse, tiny  # 
 
 UPDATED = {"env": {"TC1_RUN_ID": "cc12-5070u-1"}, "card": "NVIDIA GeForce RTX 5070", "gib": 11.5}
 SET = {**UPDATED, "env": {"TC1_RUN_ID": "cc12-5070c-1"}}
-ROOM = {**UPDATED, "env": {"TC1_RUN_ID": "cc12-5070m-1"}}
+ROOM = {**UPDATED, "env": {"TC1_RUN_ID": "cc12-5070m-2"}}
 SET_3060 = {"env": {"TC1_RUN_ID": "cc12-3060c-1"}, "card": "NVIDIA GeForce RTX 3060", "gib": 11.63}
-ROOM_3060 = {**SET_3060, "env": {"TC1_RUN_ID": "cc12-3060m-1"}}
+ROOM_3060 = {**SET_3060, "env": {"TC1_RUN_ID": "cc12-3060m-2"}}
 
 
 @pytest.fixture(scope="module")
