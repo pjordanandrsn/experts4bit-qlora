@@ -194,8 +194,9 @@ def test_the_recipe_reports_what_runs_fused_not_what_was_asked_for(tmp_path, mon
 
 @pytest.mark.skipif(not CUDA, reason="the fused kernel needs CUDA")
 @pytest.mark.parametrize("wrapped", [False, True], ids=["as-installed", "wrapped"])
-def test_a_real_attention_trains_to_the_same_bytes(wrapped, monkeypatch):
-    """transformers' own Qwen3-MoE attention, forward and every gradient, on its rotary and on the kernel the patch puts there."""
+def test_a_real_attention_trains_to_the_same_bytes(wrapped, monkeypatch, record_property):
+    """transformers' own Qwen3-MoE attention, forward and every gradient, on its rotary and on the kernel the patch puts there: the
+    same bytes. On a card where the stock path does not repeat its own, bytes tell nothing, and each tensor has to be within 2 %."""
     from experts4bit_qlora.engines import rope_train as rt
     if rt.triton is None:
         pytest.skip("needs triton")
@@ -212,8 +213,12 @@ def test_a_real_attention_trains_to_the_same_bytes(wrapped, monkeypatch):
         out = attn(hidden_states=h, position_embeddings=pos, attention_mask=None)[0]
         out.backward(up)
         return [out.detach(), h.grad, *(p.grad for p in attn.parameters())]
+
+    def same(a, b):
+        return len(a) == len(b) and all(map(torch.equal, a, b))
     stock = run()
-    assert all(torch.equal(a, b) for a, b in zip(stock, run())), "the stock attention does not repeat itself: nothing to compare with"
+    again = run()
+    repeats = same(stock, again)
     assert rt.enable_fused_rope(m) == 1
     try:
         before = rt.ROPE_TRAIN_STATS["calls"]
@@ -221,7 +226,12 @@ def test_a_real_attention_trains_to_the_same_bytes(wrapped, monkeypatch):
         assert rt.ROPE_TRAIN_STATS["calls"] == before + 1
     finally:
         rt.disable_fused_rope(m)
-    assert len(fused) == len(stock) and all(torch.equal(a, b) for a, b in zip(stock, fused))
+    # before any comparison: a NaN is unequal to itself, and max() can pass over it
+    assert all(torch.isfinite(t).all() and t.any() for t in (*stock, *again, *fused))
+    far = max(((a.double() - b.double()).norm() / b.double().norm().clamp_min(1e-30)).item() for a, b in zip(fused, stock, strict=True))
+    for name, value in (("the stock path repeats itself", repeats), ("the fused path gives its bytes", same(stock, fused)), ("furthest tensor, relative", f"{far:.1e}")):
+        record_property(name, value)
+    assert same(stock, fused) if repeats else far <= 2e-2
 
 
 def test_requested_defaults_on(monkeypatch):
