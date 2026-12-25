@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
 """Lane KBS: what lane KBR's test read for the tested commits on a first machine and for the release's code on two others, side by side (KBS-PREREG.md). It
-runs at home, on folders of receipts. Standard library only.
+runs at home, on folders of receipts. Standard library only. The second side may stand on a host with a faster core (KBS-PREREG-AMENDMENT-2.md).
 
-    kbs_beside.py host BOX              before any comparison: is this host of the class by its start reading? Writes kbs_host.json beside draws/
+    kbs_beside.py host BOX              before any comparison: is this host of the class, at its start and at its door? Writes kbs_host.json beside draws/
     kbs_beside.py both FIRST BOX        the first machine and one box of the release's code; writes kbs_beside.json beside that box's draws/
     kbs_beside.py three FIRST ONE TWO   the same for both boxes, and what the two together say of the release; writes kbs_three.json beside TWO's draws/
 
@@ -13,6 +13,7 @@ Nothing new is judged here. Each box is scored again by the scorer that it held,
 import argparse
 import hashlib
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -27,17 +28,20 @@ OTHER = f"{MET}, AND BY THE RELEASE'S CODE ON ANOTHER, WHICH IS NOT OF THE NAMED
 ONE = f"{MET}. THE RELEASE'S CODE MISSED IT ON ANOTHER"
 SILENT = f"{MET}. OF THE RELEASE'S CODE NOTHING IS SAID"
 CLEARED = "THE RELEASE'S CODE MET THE REQUIREMENT ON BOTH OF ITS MACHINES"
+FASTER = "THE RELEASE'S CODE MET THE REQUIREMENT ON TWO MACHINES, ONE OF THE CLASS AND ONE WITH A FASTER PROCESSOR"
 HELD = "THE RELEASE'S CODE MISSED THE REQUIREMENT, AND THE RELEASE IS HELD"
 OPEN = "THE RELEASE IS NOT CLEARED: ITS CODE HAS NOT MET THE REQUIREMENT ON TWO MACHINES OF THE CLASS"
 RUNS, SIDES = ("kbr-5090-", "kbs-5090-"), ("kbs-5090-1", "kbs-5090-2")
+CLASS = (15.0, 19.0)                                         # Mops of one core, for every box, whatever its own door lets in
 PYTHON = 311                                                 # the class was read under this version, and another one runs the loop at another speed
 
 
 def scorers():
-    """((the first box's scorer, its plan's digest), (the second's, its own plan's)). They differ in the three lines of kbs_kit.LINES."""
+    """((the first machine's scorer, its plan's digest), (the first side's, its own plan's), (the second side's, the same plan's)). They differ in the lines of kbs_kit alone."""
     kbs_kit.held()
     plan = hashlib.sha256(kbs_kit.PLAN.read_bytes()).hexdigest()
-    return ((kbs_kit.load("kbs_first_scorer", kbs_kit.KIT / "kbr_reduce.py"), kbs_kit.FILES["KBR-PREREG.md"]), (kbs_kit.load("kbs_second_scorer", kbs_kit.SCORER), plan))
+    return ((kbs_kit.load("kbs_first_scorer", kbs_kit.KIT / "kbr_reduce.py"), kbs_kit.FILES["KBR-PREREG.md"]), (kbs_kit.load("kbs_second_scorer", kbs_kit.SCORER), plan),
+            (kbs_kit.load("kbs_third_scorer", kbs_kit.SCORER_2), plan))
 
 
 def scored(red, plan, folder):
@@ -67,17 +71,22 @@ def read(path):
     return x if isinstance(x, dict) else {}
 
 
-def host(red, run):
-    """What one core read when the box came up, and what the door read about a minute later. Opens those two files and no draw."""
+def host(run):
+    """What one core read when the box came up, and what the door read about a minute later: of the class if both are. The first side's door asks for that itself,
+    the second side's no longer does. Opens those two files and no draw."""
     out = {"run": run.resolve().name}
     for name, file, key in (("core_at_the_start_mops", "host_facts.json", "cpu_loop_mops"), ("core_at_the_door_mops", "tc1/draws/box.json", "single_thread_mops")):
         out[name] = read(run / file).get(key)
-        if type(out[name]) not in (int, float) or not out[name] > 0:
+        if type(out[name]) not in (int, float) or not math.isfinite(out[name]) or not out[name] > 0:
             raise Refused(f"{run.name}: no {key} in {file}")
     if read(run / "host_facts.json").get("cpu_loop_python") != PYTHON:
         raise Refused(f"{run.name}: its core was read at the start under Python {read(run / 'host_facts.json').get('cpu_loop_python')}, not {PYTHON}")
-    low, high = red.MOPS
-    return {**out, "of_the_class": low <= out["core_at_the_start_mops"] <= high}
+    return {**out, "of_the_class": all(CLASS[0] <= out[k] <= CLASS[1] for k in ("core_at_the_start_mops", "core_at_the_door_mops"))}
+
+
+def faster(where):
+    """Outside the class, and only because the core is faster."""
+    return not where["of_the_class"] and min(where["core_at_the_start_mops"], where["core_at_the_door_mops"]) >= CLASS[0]
 
 
 def machine(run, prefix):
@@ -109,13 +118,14 @@ def missed(red, doc):
 
 def beside(first, second):
     """(what the two boxes read and what may be said, their machines' ids, the second's card)"""
-    (red, plan), (ours, own_plan) = scorers()
+    (red, plan), *sides = scorers()
+    ours, own_plan = sides[second.resolve().name.startswith(SIDES[1])]                               # the scorer that this side's box held
     ids = [machine(run, prefix) for run, prefix in zip((first, second), RUNS)]
     if ids[0] == ids[1]:
         raise Refused("both runs were on the same machine")
-    where = [host(red, run) for run in (first, second)]
+    where = [host(run) for run in (first, second)]
     if not where[0]["of_the_class"]:
-        raise Refused(f"the first machine's core read {where[0]['core_at_the_start_mops']} Mops at the start: it is not of the class itself")
+        raise Refused(f"the first machine's core read {where[0]['core_at_the_start_mops']} Mops at the start and {where[0]['core_at_the_door_mops']} at the door: it is not of the class itself")
     if read(second / "tc1/kbs_host.json") != where[1]:
         raise Refused("the second host's reading is not written down yet: run `kbs_beside.py host` first")
     (one, a), (two, b) = scored(red, plan, first / "tc1/draws"), scored(ours, own_plan, second / "tc1/draws")
@@ -133,7 +143,7 @@ def beside(first, second):
         mean = [sum(v) / 2 for v in (x, y)]
         doc["spread_of_F"] = {"lowest_ms": min(x + y), "highest_ms": max(x + y), "between_the_two_draws_ms": [abs(v[0] - v[1]) for v in (x, y)], "second_mean_minus_first_ms": mean[1] - mean[0],
                               "draws_under_the_bar": sum(v < red.BAR_MS for v in x + y)}
-    outside = "" if where[1]["of_the_class"] else f" (a host outside the named class: one core read {where[1]['core_at_the_start_mops']} Mops at the start)"
+    outside = "" if where[1]["of_the_class"] else f" (a host outside the named class: one core read {where[1]['core_at_the_start_mops']} Mops at the start and {where[1]['core_at_the_door_mops']} at the door)"
     if b["verdict"] == ours.MET:
         doc["says"] = (OTHER if outside else BOTH) + outside
     else:
@@ -142,7 +152,8 @@ def beside(first, second):
 
 
 def three(first, one, two):
-    """Both boxes of the release's code. Each is judged alone. A miss outlasts whatever the other box says, and nothing is averaged."""
+    """Both boxes of the release's code. Each is judged alone. A miss outlasts whatever the other box says, and nothing is averaged. The second one's host may be
+    faster than the class, never slower, and then the last line says so. What the plan alone would say stands beside it."""
     for run, side in zip((one, two), SIDES):
         if not re.fullmatch(side + r"(-r\d+)?", run.resolve().name):
             raise Refused(f"{run.name} is not a run of {side}")
@@ -152,8 +163,9 @@ def three(first, one, two):
     if card & other_card:
         raise Refused("both boxes of the release's code had the same card")
     said = [a["says"], b["says"]]
-    says = HELD if any(x.startswith(ONE) for x in said) else CLEARED if said == [BOTH, BOTH] else OPEN
-    return {"rules": "KBS-PREREG.md", "one": a, "two": b, "says": says}, [*ids, others[1]]
+    fast = said[0] == BOTH and said[1].startswith(OTHER) and faster(b["second"])
+    plan = HELD if any(x.startswith(ONE) for x in said) else CLEARED if said == [BOTH, BOTH] else OPEN
+    return {"rules": "KBS-PREREG.md, KBS-PREREG-AMENDMENT-2.md", "one": a, "two": b, "by_the_plan_alone": plan, "says": FASTER if fast else plan}, [*ids, others[1]]
 
 
 def main():
@@ -165,8 +177,9 @@ def main():
         p.error("host takes one box's folder, both the first machine's and a box's, three the first machine's and both boxes'")
     try:
         if a.what == "host":
-            doc = host(scorers()[1][0], a.runs[0])
-            last = f"OF THE CLASS BY ITS START READING: {'YES' if doc['of_the_class'] else 'NO'}"
+            kbs_kit.held()
+            doc = host(a.runs[0])
+            last = f"OF THE CLASS AT ITS START AND AT ITS DOOR: {'YES' if doc['of_the_class'] else 'NO, ITS CORE IS FASTER' if faster(doc) else 'NO'}"
         else:
             doc, ids = beside(*a.runs)[:2] if a.what == "both" else three(*a.runs)
             print(f"machines (not for publication): {', '.join(ids)}")
