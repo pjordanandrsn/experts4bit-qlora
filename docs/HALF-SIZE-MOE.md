@@ -1,7 +1,8 @@
 # Training a half-size MoE
 
 A published mixture-of-experts model can be cut to half its experts and still be trained with this package. The cut model
-loads in 13.3 GB instead of 21.8 GB. This page says what the cut is, how to train it, and what it costs.
+loads in 13.3 GB instead of 21.8 GB, and trained on SQL it scored within 4.5 points of the whole model, the margin set before the
+test. This page says what the cut is, how to train it, and what was measured.
 
 ## The model
 
@@ -29,16 +30,26 @@ Nothing else is special. The log names the base's size: `quantized experts on 40
 | | whole, 256 experts | cut, 128 experts |
 |---|---|---|
 | Loaded, NF4 experts resident, rank-2 adapters ([logs](../bench/nmoe/receipts/nmoe-5090-1-r1)) | 21.75 GB | 13.30 GB |
-| Estimate for training, rank 2, 512 tokens per micro-batch | 24.1 GB | 15.3 GB |
-
-The estimate reads the experts from the model's own config: `estimate_qlora_footprint(describe_moe("./qwen3.6-half"), QLoRASetup(r=2), tokens_per_microbatch=512)`.
+| Most allocated in training, rank 2, up to 2,048 tokens per micro-batch ([result](../bench/hsr/RESULTS-hsr.md)) | 27.3 GB | 17.3 GB |
 
 ## Score
 
-**Score against the whole model after training: _blank until the registered test reports._**
+Both models were trained on SQL five times, with new seeds, and tested on 2,304 questions ([result](../bench/hsr/RESULTS-hsr.md)).
 
-One earlier run is published: trained on SQL, the cut answered 563 of 800 questions right against 588 for the whole model, and it
-missed its bar, because its held-out loss fell 80% as far as the whole model's where 90% was required ([result](../bench/rct/RESULTS-rct.md)).
+| mean of five runs | whole, 256 experts | cut, 128 experts |
+|---|---|---|
+| right answers | 73.0 % | 73.6 % |
+| runs whose gradients broke down | 0 of 5 | 0 of 5 |
+| training tokens per second, RTX 5090 | 1,215 | 1,405 |
+
+The cut starts lower and catches up: untrained, 533 against 562 of the first 800 questions are right. After training the
+difference is 0.6 points, with one-sided 95 % bounds of 2.1 above and 0.8 below the whole model. So the cut is not shown to be
+better, and it is shown to lose less than 4.5 points.
+
+- **One task, one recipe, one cut.** Training was not measured on another task, or on a 24 GB card.
+- **Measured before release 0.61.0**, whose loader and training path have changed since. The test was not repeated.
+- **An earlier single run missed its bar:** 563 against 588 of 800 right, with gradients that broke down for a while
+  ([result](../bench/rct/RESULTS-rct.md)). Neither came back in the five runs. The cause is not known.
 
 ## An adapter belongs to its base
 

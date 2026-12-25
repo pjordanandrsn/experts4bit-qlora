@@ -132,3 +132,15 @@ def test_the_page_states_what_the_receipts_say(evidence):
     assert f"SQLite {load('launch.json')['sqlite']} refused" in text
     x = {m: [v for s in R.SEEDS for v in rose(evidence, m, s)] for m in R.MODELS}
     assert f"{len(x['cut'])} such steps in the cut's five runs, the largest norm {max(x['cut']):,.0f}, and {len(x['whole'])} in the whole model's, the largest {max(x['whole']):,.0f}" in text
+
+
+def test_the_support_page_quotes_the_receipts():
+    doc, text = load("verdict.json"), " ".join((HSR.parents[1] / "docs" / "HALF-SIZE-MOE.md").read_text().split())
+    mean = {m: {k: sum(f(p[m]) for p in doc["pairs"].values()) / 5 for k, f in (("right", lambda r: 100 * r["right"] / R.N_TEST), ("speed", lambda r: r["tokens_s"]))}
+            for m in R.MODELS}
+    most = {m: max(p[m]["memory"]["allocated"] for p in doc["pairs"].values()) / 1e9 for m in R.MODELS}
+    both = lambda f: " | ".join(f(m) for m in R.MODELS) + " |"  # noqa: E731
+    assert both(lambda m: f"{mean[m]['right']:.1f} %") in text and both(lambda m: f"{mean[m]['speed']:,.0f}") in text and both(lambda m: f"{most[m]:.1f} GB") in text
+    s, free = doc["lines"]["score"], doc["untrained"]
+    assert f"untrained, {free['cut']['right']} against {free['whole']['right']} of the first {free['cut']['of']} questions" in text
+    assert f"the difference is {-100 * s['gap']:.1f} points, with one-sided 95 % bounds of {-100 * s['low']:.1f} above and {100 * s['high']:.1f} below" in text
