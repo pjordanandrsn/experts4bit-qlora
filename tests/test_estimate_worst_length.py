@@ -81,14 +81,15 @@ def test_a_layer_major_step_keeps_its_own_rule():
     assert a == b and NAME not in {i.name for i in a.items}
 
 
-@pytest.mark.parametrize("experts, peak", [(256, 27_280_000_000), (128, 17_270_000_000)])
-def test_the_half_size_models_runs(monkeypatch, tmp_path, experts, peak):
-    """The highest allocated peaks of ten training runs on an RTX 5090 (Qwen3.6-35B-A3B whole and with half its experts, rank 2, micro-batches of
-    up to 2,048 tokens). One length alone was 1.6 to 2.9 GB short. The rest is not explained: the whole model still reads 0.26 GB low."""
+@pytest.mark.parametrize("experts, receipt", [(256, "sapi/receipts/sapi-h100-1/train-api.json"), (128, "rct/receipts/rct-h100-1/train-sql.json")])
+def test_two_measured_runs(monkeypatch, tmp_path, experts, receipt):
+    """Qwen3.6-35B-A3B on an H100, whole and with half its experts: rank 2, micro-batches of up to 2,048 tokens. One length alone was 2.70 and
+    1.55 GB short of the allocated peak. The whole model still reads 0.06 GB low, which is not explained."""
+    peak = json.load(open(os.path.join(os.path.dirname(FIXTURES), "..", "..", "bench", receipt)))["peak_bytes"]
     monkeypatch.setenv("E4B_ABSMAX_DQ", "1")                                                            # as those runs had it; the tests' own default is off
     config = json.load(open(os.path.join(FIXTURES, QWEN36, "config.json")))["text_config"]
     config.update(num_experts=experts, architectures=["Qwen3_5MoeForCausalLM"])
     (tmp_path / "config.json").write_text(json.dumps(config))
     topo = describe_moe(str(tmp_path))
     alone, default = (_price(topo, 2048, fixed=f, r=2, alpha=4).device_bytes for f in (True, False))
-    assert 1.5e9 < peak - alone < 3e9 and -0.4e9 < peak - default < 0.3e9
+    assert 1.5e9 < peak - alone < 3e9 and -0.5e9 < peak - default < 0.1e9
