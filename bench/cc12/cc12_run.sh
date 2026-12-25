@@ -29,6 +29,7 @@ ram_gib(){ # the smaller of MemTotal and the cgroup's limit (v2, else v1), GiB
   case "$lim" in ''|max|*[!0-9]*) ;; *) [ $((lim / 1024)) -lt "${kb:-0}" ] && kb=$((lim / 1024));; esac; echo $((${kb:-0} / 1048576)); }
 [ "$(ram_gib)" -ge "$(floor MIN_RAM_GIB)" ] || stop 18 "$(ram_gib) GiB of host memory, under $(floor MIN_RAM_GIB)"
 command -v git > /dev/null || stop 9 "no git: not the registered image"
+[[ $TC1_RUN_ID != cc12-5070u-* || -s cc12_steps_update.json ]] || stop 9 "cc12_steps_update.json was not staged"
 box(){ local secs=$1; shift; timeout "$secs" python cc12_box.py "$@" --out "$W" --work "$WORK"; }
 
 echo "torch==2.8.0" > constraints.txt

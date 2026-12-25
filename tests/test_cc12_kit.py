@@ -4,9 +4,12 @@ the check of the memory bound."""
 import ast
 import copy
 import importlib.util
+import io
 import json
 import re
+import subprocess
 import sys
+import tarfile
 from pathlib import Path
 
 import pytest
@@ -193,7 +196,7 @@ def read(rule, red, tmp_path, monkeypatch):
                "card_bytes": int(11.8 * 2**30), "idle_mib": 3, "link_gbps": 11.0, "smi": []}
         plans, w = copy.deepcopy(TABLE), tmp_path
         if update:
-            box.update(run_id="cc12-5070u-1", card=rule.CARDS["5070"], card_bytes=12343246848, package_sha256="u" * 64)
+            box.update(run_id="cc12-5070u-1", card=rule.CARDS["5070"], card_bytes=12344426496, package_sha256="u" * 64)
             (w / "plan_update.json").write_text(json.dumps(update))
         change(arms, box, plans) if more else change(arms, box)
         (w / "events").mkdir(exist_ok=True)
@@ -487,7 +490,7 @@ def test_the_limit_is_the_packages(rule):
     from experts4bit_qlora.engines import chunked_lm_loss as C
     listed = [x["micro_batches"] for x in TABLE[rule.key("long_auto")]["worst"][str(rule.CHUNK_FROM)]]
     steps = [*TABLE[rule.key("long_auto")]["first"], *listed, *UPDATE["spare"], *(x["micro_batches"] for x in UPDATE["more"])]
-    for card in (12343246848, 11 << 30, 12 << 30, (12 << 30) + 1, 4 << 30, 24 << 30):
+    for card in (12344426496, 11 << 30, 12 << 30, (12 << 30) + 1, 4 << 30, 24 << 30):
         assert rule.limit_of(card) == C._update_limit(card, C.AUTO_MIN_LOGITS_BYTES)[0]
         for m in steps:
             whole, small = C.auto_chunks_update([r * w for r, w in m], rule.VOCAB, card), rule.kept_whole(m, rule.CHUNK_FROM)
@@ -533,14 +536,50 @@ def test_running_out_is_read_by_the_step_it_happened_at(again, at, reading):
         ev = arms["long_auto"][0]
         s = steps_of(ev)
         ev.insert(ev.index(s[at]), {"kind": "oom", "t": s[at]["began"] + 1, "step": at, "of": s[at]["of"], "micro_batches": s[at]["micro_batches"],
-                                    "was": 2048, "budget": 1024, "allocated": 1, "reserved": 1, "requested": 1})
+                                    "all_in_chunks": True, "was": 2048, "budget": 1024, "allocated": 1, "reserved": 1, "requested": 1})
         for x in s[at:]:
             x.update(budget=1024, micro_batches=[[1, 9]] * 4, of=None)
         s[at].update(began=s[at]["began"] + 1, wall_s=s[at]["wall_s"] - 1)
+        if at < 18:                                                   # and once more at the smaller budget, at a step of that run's own
+            ev.insert(ev.index(s[at + 1]), {**ev[ev.index(s[at]) - 1], "t": s[at + 1]["began"], "step": at + 1, "of": 76, "was": 1024, "budget": 512})
+            for x in s[at + 1:]:
+                x["budget"] = 512
     v = again(change)
     a = v["arms"]["long_auto"]
-    assert (a["verdict"], a["the_step_that_ran_out"]["reading"], v["verdict"]) == ("DOES_NOT_FIT", reading, "READ"), a
-    assert a["ran_out"]["after_steps"] == at and len(a["the_step_that_ran_out"]["steps"]) == at
+    got = a["the_step_that_ran_out"]
+    assert (a["verdict"], got["reading"], v["verdict"]) == ("DOES_NOT_FIT", reading, "READ"), a
+    assert a["ran_out"]["after_steps"] == at and len(got["steps"]) == at and got["to_be_all_in_chunks"] == (True if reading == "RAN_OUT" else None)
+
+
+def dies(at, **said):
+    """The process ends out of memory in step ``at``, where the trainer has no answer: in the clip or the optimizer."""
+    def change(arms, box):
+        ev, p = arms["long_auto"]
+        s = steps_of(ev)[at]
+        del ev[ev.index(s):]
+        ev.append({"kind": "died", "t": s["t"], "type": "OutOfMemoryError", "out_of_memory": True, "message": "CUDA out of memory", "step": at,
+                   "of": s["of"], "micro_batches": s["micro_batches"], "all_in_chunks": False, "allocated": 11, "reserved": 11, "requested": 11, **said})
+        p["rc"] = 1
+    return change
+
+
+@pytest.mark.parametrize("at,reading", [(0, "NOT_REACHED"), (1, "NOT_REACHED"), (2, "RAN_OUT"), (3, "CURED"), (18, "CURED")])
+def test_dying_out_of_memory_is_read_by_the_step_it_happened_in(again, at, reading):
+    v = again(dies(at))
+    a = v["arms"]["long_auto"]
+    got = a["the_step_that_ran_out"]
+    assert (a["verdict"], a["how"], got["reading"], v["verdict"]) == ("DOES_NOT_FIT", "ran out of memory and died", reading, "READ"), a
+    assert got["to_be_all_in_chunks"] == (False if reading == "RAN_OUT" else None) and a["ran_out"]["after_steps"] == at
+
+
+def test_dying_between_the_steps_says_nothing_of_the_step(again):
+    a = again(dies(2, of=None, micro_batches=None))["arms"]["long_auto"]
+    assert (a["verdict"], a["the_step_that_ran_out"]["reading"]) == ("DOES_NOT_FIT", "NOT_REACHED")
+
+
+def test_running_out_on_other_micro_batches_is_void(again):
+    a = again(dies(2, micro_batches=[[1, 9]] * 4))["arms"]["long_auto"]
+    assert a["verdict"] == "VOID" and "other micro-batches" in a["why"]
 
 
 def _without_the_last(ev, p):
@@ -583,6 +622,27 @@ def test_other_added_steps_are_void(again, tmp_path, red):
     assert "other micro-batches" in red.reduce(tmp_path)["why"]
     (tmp_path / "plan_update.json").unlink()
     assert red.reduce(tmp_path)["verdict"] == "VOID"
+
+
+def test_the_amendment_says_what_the_constants_say(rule):
+    text = re.sub(r"\s+", " ", (KIT / "CC12-PREREG-AMENDMENT-1.md").read_text())
+    listed = TABLE[rule.key("long_auto")]["worst"][str(rule.CHUNK_FROM)]
+    whole = [sum(rule.kept_whole(x["micro_batches"], rule.CHUNK_FROM)) * 4 * rule.VOCAB / 2**30 for x in (listed[0], *UPDATE["more"])]
+    for s in (f"({', '.join(str(x['step']) for x in listed[:-1])}, {listed[-1]['step']})", "(151 to 156)", "**The 19th is step 36.**", "takes 19 steps",
+              f"({rule.LIMIT / 2**30:.1f} GiB on 12 GB)", f"keeps {whole[1]:.2f} GiB", f"holds {whole[0]:.2f} GiB",
+              f"at most {rule.BOUND_GB['updated']:.2f} GB", f"{rule.BOUND_GB['long_auto']:.2f} before", f"more than {rule.MAX_ALLOCATED / 1e9:.1f} GB allocated"):
+        assert s in text, s
+
+
+@pytest.mark.parametrize("which,tree", [("PACKAGE_SHA256", "c161040fff18edcb67432476d5b610216771c160"), ("UPDATED_PACKAGE_SHA256", None)])
+def test_the_pinned_digests_are_those_trees(rule, tmp_path, which, tree):
+    tree = tree or re.search(r"package tree\s+`([0-9a-f]{40})`", (KIT / "CC12-PREREG-AMENDMENT-1.md").read_text())[1]
+    got = subprocess.run(["git", "-C", str(REPO), "archive", "--format=tar", tree], capture_output=True)
+    if got.returncode:
+        pytest.skip("a clone without that tree")
+    with tarfile.open(fileobj=io.BytesIO(got.stdout)) as t:
+        t.extractall(tmp_path / "p", filter="data")
+    assert rule.package_digest(tmp_path / "p") == getattr(rule, which)
 
 
 def test_run_ids_name_the_card(rule):

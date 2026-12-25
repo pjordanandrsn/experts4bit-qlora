@@ -265,11 +265,22 @@ def arm(args):
     def layer_major_step(model, *a, **k):
         if hasattr(chunked_lm_loss, "update_logits_limit"):
             state["limit"] = chunked_lm_loss.update_logits_limit(model)
+        stats = chunked_lm_loss.CHUNKED_LM_LOSS_STATS
+        before = stats.get("updates_chunked", 0)
         try:
             return real_layer_major(model, *a, **k)
         except torch.cuda.OutOfMemoryError as e:
             emit("allocator", message=str(e)[:900])
             raise
+        finally:
+            state["all_in_chunks"] = stats.get("updates_chunked", 0) > before      # what the package chose for this update as a whole
+
+    def under_way():
+        """The step a process died in. The stream counts a step once its rows are used, before the optimizer; between steps it is none."""
+        stream = state.get("stream")
+        if not stream or not stream.shapes:
+            return {"step": state["n"], "of": None, "micro_batches": None}
+        return {"step": state["n"], "of": stream.last if stream.done > state["n"] else stream.of, "micro_batches": stream.shapes}
 
     def step_start(self):
         if "epoch" not in state:                                      # once, also when the first step runs out of memory and is tried again
@@ -334,7 +345,8 @@ def arm(args):
             self.last, self.of = self.of, self.done                   # which step of the registered run this one was
 
         def rewind(self, budget):
-            emit("oom", step=self.done, of=self.of, micro_batches=self.shapes, was=self.budget, budget=budget, **memory())
+            emit("oom", step=self.done, of=self.of, micro_batches=self.shapes, all_in_chunks=state.get("all_in_chunks"), was=self.budget,
+                 budget=budget, **memory())
             super().rewind(budget)
             self.shapes, self.tokens, self.answers = [], 0, 0
             half = table.get(R.key(name, budget), {}).get("worst", {})      # from here on the run is another one: its own worst steps
@@ -348,7 +360,8 @@ def arm(args):
     try:
         train.main()
     except BaseException as e:
-        emit("died", type=type(e).__name__, out_of_memory=isinstance(e, torch.cuda.OutOfMemoryError), message=str(e)[:900], **memory())
+        emit("died", type=type(e).__name__, out_of_memory=isinstance(e, torch.cuda.OutOfMemoryError), message=str(e)[:900],
+             all_in_chunks=state.get("all_in_chunks"), **under_way(), **memory())
         raise
     emit("end", **memory())
     return 0

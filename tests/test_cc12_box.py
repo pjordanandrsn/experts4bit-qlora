@@ -171,12 +171,15 @@ def _stand_in_cuda(mp, torch, train, base):
 
 def _fault(mp, torch, name, fault):
     """``optimizer``: the first optimizer step runs out of memory. ``step``: so does every layer-major step over 6,000 tokens. ``crash`` and
-    ``hang``: the first optimizer step is a defect, or never ends. ``by_size``: a package that says it limits an update's whole logits and still
+    ``hang``: the first optimizer step is a defect, or never ends. ``optimizer_3``: the third one runs out of memory. ``by_size``: a package that says it limits an update's whole logits and still
     judges each loss by its own size. ``old_rule``: the same, on a card where an update over the limit runs out of memory."""
     def raises():
         raise torch.cuda.OutOfMemoryError("CUDA out of memory. A stand-in.")
     if fault == "optimizer":
         mp.setattr(torch.optim.AdamW, "step", lambda *a, **k: raises())
+    elif fault == "optimizer_3":
+        real, calls = torch.optim.AdamW.step, []
+        mp.setattr(torch.optim.AdamW, "step", lambda *a, **k: raises() if calls.append(1) or len(calls) == 3 else real(*a, **k))
     elif fault == "crash":
         mp.setattr(torch.optim.AdamW, "step", lambda *a, **k: 1 / 0)
     elif fault == "hang":
@@ -321,6 +324,8 @@ def stage(w, tiny):
 def rehearse(root, tiny, left=36000, env=None, interrupt=None, **say):
     w = root / "tc1"
     stage(w, tiny)
+    if (more := say.pop("added_steps", None)) is not None:            # what the driver staged as Amendment 1's table
+        (w / "cc12_steps_update.json").write_text(more)
     (root / "bin").mkdir()
     (root / "meminfo").write_text(f"MemTotal: {say.pop('ram_gib', 60) * 2**20} kB\n")
     for name, gib in say.pop("cgroup", {}).items():
@@ -357,13 +362,12 @@ def rehearse(root, tiny, left=36000, env=None, interrupt=None, **say):
 @pytest.fixture(scope="module")
 def rehearsals(tiny, tmp_path_factory):
     """The two long rehearsals, at the same time: each has its own folder and processes, and shares only what it reads."""
-    updated = {"env": {"TC1_RUN_ID": "cc12-5070u-1"}, "card": "NVIDIA GeForce RTX 5070", "gib": 11.5}
     with ThreadPoolExecutor(2) as pool:
         yield {"whole": pool.submit(rehearse, tmp_path_factory.mktemp("whole"), tiny),
                "short": pool.submit(rehearse, tmp_path_factory.mktemp("short"), tiny, base={"long": 8.5},
                                     fault={"default": "optimizer", "long_auto": "step", "stock": "crash"}),
-               **{f"updated {f}": pool.submit(rehearse, tmp_path_factory.mktemp("updated"), tiny, fault={"long_auto": f}, **updated)
-                  for f in ("", "by_size", "old_rule")}}
+               **{f"updated {f}": pool.submit(rehearse, tmp_path_factory.mktemp("updated"), tiny, fault={"long_auto": f}, **UPDATED)
+                  for f in ("", "by_size", "old_rule", "optimizer_3")}}
 
 
 def _peaks_are_the_allocators(w, name, base):
@@ -446,11 +450,25 @@ def test_amendment_1_reads_a_step_that_still_runs_out(rehearsals):
     a, _ = _updated(rehearsals, "old_rule")
     assert (a["verdict"], a["the_step_that_ran_out"]["reading"], a["token_budget"]["settled"]) == ("DOES_NOT_FIT", "RAN_OUT", 1024), a
     assert a["ran_out"]["of"] == a["the_step_that_ran_out"]["step"] and a["ran_out"]["after_steps"] == 2
+    assert a["the_step_that_ran_out"]["to_be_all_in_chunks"] is False                              # that package judges each loss by its own size
+
+
+def test_amendment_1_reads_a_step_that_dies_after_its_losses(rehearsals):
+    """In the optimizer the trainer has no answer to an out-of-memory, and its stream has already counted the step."""
+    a, _ = _updated(rehearsals, "optimizer_3")
+    got = a["the_step_that_ran_out"]
+    assert (a["verdict"], a["how"], got["reading"]) == ("DOES_NOT_FIT", "ran out of memory and died", "RAN_OUT"), a
+    assert got["to_be_all_in_chunks"] is True and a["ran_out"]["of"] == got["step"] and a["ran_out"]["micro_batches"] == got["micro_batches"]
+
+
+UPDATED = {"env": {"TC1_RUN_ID": "cc12-5070u-1"}, "card": "NVIDIA GeForce RTX 5070", "gib": 11.5}
 
 
 @pytest.mark.parametrize("more,code,why", [
-    ({"env": {"TC1_RUN_ID": "cc12-5070u-1"}}, 12, "the pins"),                                      # it is on a 3060
-    ({"env": {"TC1_RUN_ID": "cc12-5070u-1"}, "card": "NVIDIA GeForce RTX 5070", "gib": 11.0}, 12, "the pins"),       # another limit
+    ({**UPDATED, "card": "NVIDIA GeForce RTX 3060"}, 12, "the pins"),
+    ({**UPDATED, "gib": 11.0}, 12, "the pins"),                       # its limit would be another one
+    ({**UPDATED, "added_steps": ""}, 9, "was not staged"),
+    ({**UPDATED, "added_steps": '{"more": [], "spare": []}'}, 19, "not the registered ones"),
     ({"env": {"SEQ": "64"}}, 9, "settings already in the environment: SEQ"),
     ({"env": {"LAYER_MAJOR": "0"}}, 9, "settings already in the environment: LAYER_MAJOR"),
     ({"env": {"PYTORCH_CUDA_ALLOC_CONF": "x"}}, 9, "PYTORCH_CUDA_ALLOC_CONF"),

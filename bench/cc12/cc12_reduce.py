@@ -178,13 +178,15 @@ def losses_read(steps, by, plan, update):
                      "chunked": s["losses"]["chunked_calls"], "chunked_by_the_rule": R.kept_whole(s["micro_batches"], gate, R.LIMIT).count(0),
                      "allocated": s["allocated"]})
     then = next((r for r in rows if r["step"] == asked["step"]), None)
-    first = by["oom"][0] if by["oom"] else None
+    first = (by["oom"] or by["died"] or [None])[0]                     # the trainer answers only what runs out before its optimizer
+    there = first is not None and (first["step"], first["of"]) == (R.WARM, asked["step"])
     if then:
         what = "CURED" if then["chunked"] == len(asked["micro_batches"]) else "PASSED_WITH_WHOLE_LOGITS"
     else:
-        what = "RAN_OUT" if first and first["of"] == asked["step"] else "NOT_REACHED"
+        need(not there or first["micro_batches"] == asked["micro_batches"], "the step that ran out had other micro-batches")
+        what = "RAN_OUT" if there else "NOT_REACHED"
     return {"step": asked["step"], "micro_batches": asked["micro_batches"], "reading": what, "allocated": then and then["allocated"],
-            "steps": rows, "taken_as_the_rule_says": all(r["chunked"] == r["chunked_by_the_rule"] for r in rows if r["i"])}   # 0 also checks itself
+            "to_be_all_in_chunks": first["all_in_chunks"] if what == "RAN_OUT" else None, "steps": rows, "taken_as_the_rule_says": all(r["chunked"] == r["chunked_by_the_rule"] for r in rows if r["i"])}   # 0 also checks itself
 
 
 def arm(w, name, procs, plans, card, update=None):
