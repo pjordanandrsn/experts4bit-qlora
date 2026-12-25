@@ -124,18 +124,18 @@ The offload row uses a different training setup.
 
 ## New in 0.61.0
 
-An interrupted training run can be continued, and three silent errors are gone: a trained router that was never saved, packed
-rows that saw each other, and weights with a wrong number of experts. Upgrade if you train or load a cut model. Two defaults changed (bold
-in the table). grouped-nf4-gemm 0.43.0 is still enough.
+An interrupted training run can be continued, and four silent errors are gone. Upgrade if you train or load a cut model. Two
+defaults changed (bold in the table). grouped-nf4-gemm 0.43.0 is still enough.
+
+**Train these adapters again:** with `QLoRASetup.keep_moe_layers` above 0 (default 0), versions 0.49.0 to 0.60.0 did not train the attention
+adapters of the kept layers and gave adapters in earlier layers wrong gradients.
 
 **Train**
 
 - **Continue a run:** `SAVE_EVERY=N`, then the same command with `RESUME_FROM=OUT/resume.pt`. Same result bit for bit on one RTX 5090
   (OLMoE-1B-7B, 24 steps, one seed). Not with `TRAIN_ARENA`.
-- **Out of memory:** the trainer retries the failed step from its first row. `layer_major_step` takes its loss in chunks before the logits
-  fill a small card.
+- **Out of memory:** the trainer retries the failed step from its first row.
 - **`TRAIN_ROUTER=1`** saves the router. Earlier adapters lack it.
-- **Attention-only NF4 training** builds no expert adapters.
 - **`layer_major_step`** keeps packed examples apart.
 - **`pair_by_length`** cuts padding in your own loop. Speed not measured.
 
