@@ -1,0 +1,29 @@
+[06:48:18] loading /root/cc12-work/model via streaming 4-bit loader (CPU-RAM-light)...
+[06:48:18]   host CPUs: 20 visible, quota 19.2, torch threads 20, OMP_NUM_THREADS=None
+[06:48:19]   checkpoint: local directory /root/cc12-work/model
+[06:48:19]   fusing + quantizing experts (up to 48x128) to nf4 (streaming)...
+[06:53:53]   quantized experts on 48/48 MoE layers (128 experts each)
+[06:53:53]   offloaded 48 layers' 4-bit experts to pinned CPU RAM (streamed to GPU one layer at a time during train/eval)
+[06:53:53] offload env: PCIe NVIDIA GeForce RTX 5070, 5, 5, 16, 16
+[06:53:53] offload env: pinned H2D ceiling 47.03 GB/s (256 MB x 20)
+[06:53:55] offload env: pageable H2D ceiling 3.44 GB/s (256 MB x 20)
+[06:53:55]   loading non-expert weights (attention/embeddings/router/norms/dense-mlp)...
+[06:54:00] attn LoRA 192 projs | train experts=True attn=True router=False
+[06:54:00] [fast-train] 48 ExpertsLoRA wrapper(s) on the fused path (dgrad=True); chunked LM loss installed by enable_fast_train
+[06:54:00] loaded. trainable: 321,257,472 (lora 321,257,472 + router 0) | offload=on | GPU mem: 3.77 GB
+[06:54:00] preparing dataset (alpaca, response-only loss)...
+Generating train split: 0 examples [00:00, ? examples/s]Generating train split: 3064 examples [00:00, 145578.14 examples/s]
+Map:   0%|          | 0/3000 [00:00<?, ? examples/s]Map:   3%|▎         | 88/3000 [00:00<00:03, 851.77 examples/s]Map:   6%|▌         | 184/3000 [00:00<00:03, 912.70 examples/s]Map:   9%|▉         | 284/3000 [00:00<00:02, 949.30 examples/s]Map:  13%|█▎        | 388/3000 [00:00<00:02, 981.42 examples/s]Map:  17%|█▋        | 523/3000 [00:00<00:02, 936.63 examples/s]Map:  21%|██        | 621/3000 [00:00<00:02, 943.82 examples/s]Map:  25%|██▌       | 764/3000 [00:00<00:02, 942.07 examples/s]Map:  29%|██▊       | 862/3000 [00:00<00:02, 946.61 examples/s]Map:  33%|███▎      | 1000/3000 [00:01<00:02, 744.64 examples/s]Map:  38%|███▊      | 1155/3000 [00:01<00:02, 917.20 examples/s]Map:  44%|████▎     | 1311/3000 [00:01<00:01, 1066.69 examples/s]Map:  49%|████▉     | 1476/3000 [00:01<00:01, 1211.75 examples/s]Map:  55%|█████▍    | 1641/3000 [00:01<00:01, 1322.16 examples/s]Map:  60%|█████▉    | 1793/3000 [00:01<00:00, 1373.71 examples/s]Map:  66%|██████▋   | 1989/3000 [00:01<00:00, 1198.27 examples/s]Map:  71%|███████▏  | 2141/3000 [00:02<00:00, 1133.66 examples/s]Map:  76%|███████▋  | 2293/3000 [00:02<00:00, 1221.50 examples/s]Map:  82%|████████▏ | 2453/3000 [00:02<00:00, 1313.77 examples/s]Map:  87%|████████▋ | 2611/3000 [00:02<00:00, 1381.49 examples/s]Map:  92%|█████████▏| 2774/3000 [00:02<00:00, 1446.44 examples/s]Map:  98%|█████████▊| 2955/3000 [00:02<00:00, 1353.43 examples/s]Map: 100%|██████████| 3000/3000 [00:02<00:00, 1127.84 examples/s]
+Filter:   0%|          | 0/3000 [00:00<?, ? examples/s]Filter: 100%|██████████| 3000/3000 [00:00<00:00, 43970.52 examples/s]
+Map:   0%|          | 0/64 [00:00<?, ? examples/s]Map: 100%|██████████| 64/64 [00:00<00:00, 679.41 examples/s]
+Filter:   0%|          | 0/64 [00:00<?, ? examples/s]Filter: 100%|██████████| 64/64 [00:00<00:00, 16147.46 examples/s]
+[06:54:54] held-out eval loss BEFORE: 1.6917
+[06:54:54] training: 19 steps x grad_accum 4 (seq<= 1024), lr=0.0002, cosine+warmup, eval every 50
+[06:54:54] card memory: PyTorch may hold 11.72 of 12.35 GB, to leave 256 MiB for the driver beside the 0.36 GB in use outside it; 685 MiB are free now (E4B_DRIVER_MARGIN_MIB=0 turns this off)
+[06:54:54] expert staging in training: whole layers, because a layer-major step shares each layer between its micro-batches
+[06:55:18]   step 1/19  loss 1.552  ema 1.552  (24.7s/step, 256 tok/s)
+[06:57:26]   step 10/19  loss 0.024  ema 0.735  (15.2s/step, 460 tok/s)
+[06:59:27] training done in 273s | peak GPU mem: 6.12 GB (offload=on)
+[06:59:27] [tr1-census] wrote /root/cc12-work/runs/long_set.census.json (19 steps)
+[07:00:10] held-out eval loss: BEFORE 1.6917 -> AFTER 0.0554 (delta -1.6363) | best inf
+[07:00:11] saved final adapter (576 tensors) -> /root/cc12-work/runs/long_set/adapter_last.pt
