@@ -11,7 +11,7 @@ For rows up to 1,024 tokens the results page advises `E4B_CHUNKED_LM_LOSS=1` on 
 ## What runs
 
 One box with an RTX 5070 12 GB, run id `cc12-5070c-*`, and only the arm `long_set`: the settings of the plan's `long`, that variable among them,
-on package tree `04e436981b24dcd85c68431575bf07d1a03063d2`, that of `main` at `f3a75536e`. Rows, model, other software, instruments and
+on package tree `22d34851fd5a8de9e2b7aded7a9ee162c8291cc8`, that of `main` at `fcecca178`. Rows, model, other software, instruments and
 refusals are those of amendment 1.
 
 It takes amendment 1's 19 steps in the same order: 0, 1, then 43, 78, 91, 114, 87, 89, 17, 33, 178, 150, then 151 to 156, then 36. For 151 to
