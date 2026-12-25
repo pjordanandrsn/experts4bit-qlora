@@ -218,7 +218,8 @@ whole card is estimated at 26.0 GB
 | trains with `enable_hybrid_train` | scaled each expert's LoRA output with its padding | scales only the routed rows: exactly equal results in our CPU tests, not measured on a card; there is no switch |
 
 **With transformers 5.25 to 5.27.1.** With transformers 5.27 on an NVIDIA card, use torch 2.10 or newer: with an older
-torch, transformers' automatic choice of an MoE forward stops with an error. From 5.25.0 on, no decode graphs are captured for
+torch, transformers' automatic choice of an MoE forward stops with an error. On a card we ran torch 2.14.1, which works, and 2.8.0, which
+stops there; so the new checks of `layer_major_step` on `position_ids` are not tested on a card with 2.8.0. From 5.25.0 on, no decode graphs are captured for
 models with linear attention (Qwen3.5, Qwen3.6, Qwen3-Next), and the server decodes them without graphs. Neither is new
 in this release.
 
