@@ -423,7 +423,45 @@ def test_the_second_box_reads_the_gain_and_never_the_goal(second):
         assert all(now["reading"]["F"][k] == then[k] for k in ("s_per_step", "over_D", "a_gain_over_D", "peak_allocated_gb", "longest_micro_batch_peaks_gb"))
         red.use(red.LAST)
     d = judged(_loss(1.206))
-    assert d["verdict"].startswith("STOP: the held-out loss moved in F") and d["reading"]["F"]["says"] == "NOT READ: THE HELD-OUT LOSS MOVED"
+    assert d["verdict"] == f"STOP: the held-out loss moved in F; nothing is recommended until that is explained{STAYS}" and d["reading"]["F"]["says"] == "NOT READ: THE HELD-OUT LOSS MOVED"
+
+
+OVER = "ITS MEMORY IS NOT UNDER 24.0 GB"
+
+
+def _together(*changes):
+    return lambda box: [c(box) for c in changes]
+
+
+@pytest.mark.parametrize("over", [("peak_vram_gb",), (*LONGEST, "passes", 0, "forward", "peak"), (*LONGEST, "passes", 1, "loss_backward", "peak")])
+@pytest.mark.parametrize("high,lost", [("F-1", "F-2"), ("F-2", "F-1")])
+def test_one_draw_over_the_limit_shows_when_the_other_is_lost(second, over, high, lost):
+    """At the limit is over it. The other draw never ran, or is void: either way its loss hides nothing."""
+    change = _set(high, *over, 24.0 if over == ("peak_vram_gb",) else 24.0e9)
+    for gone in (lambda box: box.__setitem__(lost, None), _set(lost, "n_wrong_batches", 1)):
+        d = judged(_together(change, gone))
+        assert list(d["void"]) == [lost] and d["reading"]["F"]["read_from"] == [high] and d["verdict"] == f"READ ON F: {OVER}{STAYS}", d["verdict"]
+        assert judged(gone)["reading"]["F"] == {"says": "NOT READ: a draw or its gradient check is missing or void"}
+    both = judged(_together(change, _set(high, "n_wrong_batches", 1)))                 # a draw that is void itself shows nothing
+    assert both["reading"]["F"]["says"].startswith("NOT READ: a draw")
+
+
+def test_a_moved_loss_hides_no_memory_over_the_limit(second):
+    d = judged(_together(_loss(1.206), _set("F-2", "peak_vram_gb", 24.2)))
+    assert d["verdict"] == f"STOP: the held-out loss moved in F; nothing is recommended until that is explained. {OVER}{STAYS}"
+
+
+def test_a_missing_draw_of_d_leaves_no_word_on_the_medians(second):
+    d = judged(lambda box: box.__setitem__("D-2", None))
+    assert d["verdict"] == f"READ ON F: NOT READ: a draw of D is missing or void{STAYS}" and "both_medians_at_or_below_1.975_s" not in d["reading"]["F"]
+
+
+def test_a_void_box_says_that_the_goal_stays_not_met(second):
+    d = judged(plan="b" * 64, box={"plan_sha256": "c" * 64})
+    assert d["verdict"] == f"VOID{STAYS}" and d["goal"] == "NOT MET on kbl-5090-1; this box does not ask again"
+    red.use("kbl-5090-1")
+    first = judged(plan="b" * 64, box={"plan_sha256": "c" * 64})
+    assert first["verdict"] == "VOID" and "goal" not in first
 
 
 @pytest.mark.parametrize("change,said,says", [
@@ -435,7 +473,7 @@ def test_the_second_box_reads_the_gain_and_never_the_goal(second):
 def test_whatever_the_second_box_reads_the_goal_is_not_met(second, change, said, says):
     d = judged(change, said)
     assert d["reading"]["F"]["says"].startswith(says), d["reading"]["F"]
-    assert not MET.search(json.dumps(d)) and (d["verdict"].startswith("STOP") or d["verdict"].startswith("READ ON F: " + says) and d["verdict"].endswith(STAYS)), d["verdict"]
+    assert not MET.search(json.dumps(d)) and d["verdict"].startswith(("STOP: ", "READ ON F: " + says)) and d["verdict"].endswith(STAYS), d["verdict"]
     assert MET.search("GOAL, READ ON F: MET") and MET.search("NOT READ. MET") and not MET.search(STAYS)
 
 

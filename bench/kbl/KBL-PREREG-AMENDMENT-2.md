@@ -18,11 +18,17 @@ under 1.975 s.
 
 ## A2.2 What it asks
 
-**What does the setting gain, and what does it hold, in the code that ships?** The first box ran the package at `3f66b732`. That is not what merges: a review closed gaps in the setting,
-other changes joined it, and the switch between K and F is gone. By this repository's rule a run on another package than the merged one is not cited, so the first box's numbers are
-not. None of the changes is meant to move a time or a peak here, and the kept layers at every length are the same.
+**What does the setting gain, and what does it hold, in the code that ships?** The first box ran the package at `3f66b732`, which never was on `main`: a review closed gaps in the
+setting, other changes joined it, and the switch between K and F is gone. The setting is on `main` now, merged without a measured speed. By this repository's rule a run on a package that
+was not on `main` is not cited, so the first box's numbers are not. None of the changes is meant to move a time or a peak here, and the kept layers at every length are the same.
 
 The two boxes are never pooled.
+
+**One package tree.** This box claims the rule of `AGENTS.md`, section 10, for a lane whose pull request changes no file under `experts4bit_qlora/`. It reads one package tree, the one
+pinned above, `main`'s own when this amendment is pushed. The box installs it, the kit refuses any other, and a `main` with another package tree is not merged into the lane's head before
+the run. If `main`'s package changes before this lane's pull request merges, the read stays about the installed tree. The results page names both trees and lists the changes between them;
+a changed file that the lane imports or runs touches the measured path unless the page says why it does not. The page and any claim row name the installed tree and claim nothing about a
+newer one. If a change touches the measured path, no claim row or document speaks of current `main` from this read.
 
 ## A2.3 What runs
 
@@ -40,15 +46,20 @@ above zero, and step times that are all those of another draw. Neither changes a
 and unused. It is read between two steps, in neither one's time. No bar reads it, and it can void no draw.
 
 **A gain** means that all four ratios of F to D are below 1, as registered. The page gives the four ratios, both draws of either arm, and what F allocates, what it reserves, and the
-estimate for the whole card. The scorer prints whether there is a gain, whether both medians were at or below 1.975 s, as a description only, and that the goal stays not met. It has
-no words for this box that say anything else about the goal.
+estimate for the whole card. The scorer prints whether there is a gain, whether both medians were at or below 1.975 s, as a description only and only with both draws of D, and that the goal stays not
+met. It has no words for this box that say anything else about the goal.
 
-| this box's F | what the results page and the docs say |
+**Memory is read from every draw of F that is not void.** One of them at 24.0 GB or more shows that the setting does not hold its limit, also when the other is missing or void, and also
+when the held-out loss moved.
+
+The setting is on `main`, so what is read here changes documents, and the package only where the third and fourth row say so.
+
+| this box's F | what follows |
 |---|---|
-| a gain, every allocated peak under 24.0 GB | the gain of this box with its memory and its host, and in the same place that the goal was missed |
-| a ratio to D of 1 or more | the setting did not pay here. No speed is named |
-| a peak of 24.0 GB or more, or out of memory | the setting does not hold its limit, and is not recommended until that is explained |
-| gradients that are not D's | the setting does not merge |
+| a gain, every allocated peak under 24.0 GB | the results page and the docs give the gain of this box with its memory and its host, and in the same place that the goal was missed. The docstring that says "not measured" lies in the package, `keep_layers.py`; it changes only after this lane has merged |
+| a ratio to D of 1 or more | the docs say that the setting did not pay here. No speed is named |
+| a peak of 24.0 GB or more, or out of memory | the docs say that the setting does not hold its limit. It is not recommended until that is explained, and mended in the package if the cause lies there |
+| gradients that are not D's | no number of this box is given. The docstring and the change note, which promise equal bytes, are corrected, and the setting is made to refuse or is taken out, before any release |
 | held-out loss moved by more than 0.005 (`STOP`) | no number of this box is given in the docs, and nothing is recommended until the loss is explained |
 | not read | no speed is named |
 

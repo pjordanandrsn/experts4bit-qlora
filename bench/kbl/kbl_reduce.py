@@ -62,6 +62,7 @@ TABLE = json.loads((HERE / "kbl_layers.json").read_text(encoding="utf-8"))
 GOAL_S, GOAL_GB = kml.GOAL_S, kml.GOAL_GB             # 1.975 s a step and under 24.0 GB allocated, in the same draw
 SPREAD_S = 0.013                                      # two draws of one arm differed by this much in lane KML
 LOSS = kml.LOSS                                       # held-out loss, mean of the two draws against D's
+OVER_THE_LIMIT, STAYS = "ITS MEMORY IS NOT UNDER 24.0 GB", ". THE GOAL STAYS NOT MET"
 NAMED = "F"                                           # the arm that the goal is read on; K is printed beside it where it ran
 CLOCK_MHZ = kml.CLOCK_MHZ
 TOLERANCE = {}                                        # every gradient must be D's bytes
@@ -299,10 +300,16 @@ def longest_peaks(r):
     return [round(max(p["forward"]["peak"], p["loss_backward"]["peak"]) / 1e9, 3) for p in (kml.record(r).get("longest_micro_batch") or {}).get("passes") or []]
 
 
+def under_the_limit(r):
+    """Every allocated peak of a draw under 24.0 GB: that of its run and both of the longest micro-batch."""
+    longest = longest_peaks(r)
+    return len(longest) == 2 and not any(x >= GOAL_GB for x in (r["peak_vram_gb"], *longest))
+
+
 def gain_only(times, over, held, fits):
     """Amendment 2: what a box says that is not asked for the goal. None of these words can be read as the goal being met."""
     if not fits:
-        return "ITS MEMORY IS NOT UNDER 24.0 GB"
+        return OVER_THE_LIMIT
     if over is None or held is None:
         return "NOT READ: a draw of D is missing or void"
     if abs(held) > LOSS:
@@ -318,6 +325,10 @@ def reading(arm, good, small, said, held):
     if any(t in small for t in draws):
         return {"says": "NOT MET: IT DOES NOT FIT" if ASKS_GOAL else "IT DOES NOT FIT", "why": [small[t] for t in draws if t in small]}
     if any(t not in good for t in draws):
+        sound = [t for t in draws if t in good]
+        if not ASKS_GOAL and not all(under_the_limit(good[t]) for t in sound):          # one draw is enough to show it; the lost one can't take it back
+            return {"says": OVER_THE_LIMIT, "read_from": sound, "peak_allocated_gb": [good[t]["peak_vram_gb"] for t in sound],
+                    "longest_micro_batch_peaks_gb": [longest_peaks(good[t]) for t in sound]}
         return {"says": "NOT READ: a draw or its gradient check is missing or void"}
     times, peaks, longest = [good[t]["s_per_step_median_11plus"] for t in draws], [good[t]["peak_vram_gb"] for t in draws], [longest_peaks(good[t]) for t in draws]
     d = [good[t]["s_per_step_median_11plus"] for t in DRAWS["D"] if t in good]
@@ -325,12 +336,12 @@ def reading(arm, good, small, said, held):
     gain = over and max(over) < 1
     out = {"a_gain_over_D": gain, "s_per_step": times, "peak_allocated_gb": peaks, "longest_micro_batch_peaks_gb": longest, "over_D": over and [round(x, 4) for x in over],
            "to_the_goal": {"ms_a_step": [round((x - GOAL_S) * 1e3, 1) for x in times], "gb": [round(x - GOAL_GB, 3) for x in peaks]}}
-    fits = not (any(x >= GOAL_GB for x in (*peaks, *(p for ps in longest for p in ps))) or any(len(ps) != 2 for ps in longest))
+    fits = all(under_the_limit(good[t]) for t in draws)
     if not ASKS_GOAL:
         del out["to_the_goal"]
-        return {"says": gain_only(times, over, held, fits), **out, "both_medians_at_or_below_1.975_s": max(times) <= GOAL_S}
+        return {"says": gain_only(times, over, held, fits), **out, **({} if over is None else {"both_medians_at_or_below_1.975_s": max(times) <= GOAL_S})}
     if not fits:
-        says = "NOT MET: ITS MEMORY IS NOT UNDER 24.0 GB"
+        says = f"NOT MET: {OVER_THE_LIMIT}"
     elif max(times) <= GOAL_S:
         says = "MET" if held is not None else "NOT READ: THE HELD-OUT LOSS IS NOT COMPARED WITH D'S"
     elif abs(mean - GOAL_S) <= SPREAD_S:
@@ -382,8 +393,10 @@ def verdict(receipts, said, firsts=None, box=None, plan=None):
     doc = {"rules": RULES, "host": {k: (box or {}).get(k) for k in ("card", "driver", "cpu", "physical_cores", "memory_gib", "single_thread_mops")}, "gradients": said, "void": void,
            "did_not_fit": small, "repeated": {t: {"first_clock_mhz": (r.get("clock") or {}).get("sm_median"), "first_s_per_step": r.get("s_per_step_median_11plus")}
                                               for t, r in firsts.items()}}
+    if not ASKS_GOAL:
+        doc["goal"] = f"NOT MET on {GOAL_RUN}; this box does not ask again"
     if "the box" in void:
-        return {**doc, "verdict": "VOID"}
+        return {**doc, "verdict": "VOID" if ASKS_GOAL else f"VOID{STAYS}"}
     good = {t: receipts[t] for t in ORDER if t not in void}
     doc["draws"] = {t: {"s_per_step": r["s_per_step_median_11plus"], "peak_allocated_gb": r["peak_vram_gb"], "peak_reserved_gb": round(kml.record(r)["peak_reserved"] / 1e9, 3),
                         "whole_card_estimate_gb": round(kml.record(r)["peak_whole_card"] / 1e9, 3), "longest_micro_batch_peaks_gb": longest_peaks(r),
@@ -394,7 +407,7 @@ def verdict(receipts, said, firsts=None, box=None, plan=None):
     if ASKS_GOAL:
         doc["goal"] = arms
     else:
-        doc["goal"], doc["reading"] = f"NOT MET on {GOAL_RUN}; this box does not ask again", arms
+        doc["reading"] = arms
     doc["by_length"] = {arm: by_length(good, arm) for arm in KEEP}
     moved = [a for a, x in doc["held_out_minus_D"].items() if x is not None and abs(x) > LOSS]
     beside = ""
@@ -404,12 +417,14 @@ def verdict(receipts, said, firsts=None, box=None, plan=None):
         beside = f". BESIDE IT, K: {doc['goal']['K']['says']}. THE SETTING WORKS AS {form or 'NEITHER: no arm passed its gradient check'}"
     if moved:
         doc["verdict"] = f"STOP: the held-out loss moved in {', '.join(moved)}; nothing is recommended until that is explained"
+        if not ASKS_GOAL:                                 # a moved loss hides no memory over the limit
+            doc["verdict"] += (f". {OVER_THE_LIMIT}" if arms[NAMED]["says"] == OVER_THE_LIMIT else "") + STAYS
     elif ASKS_GOAL:
         doc["verdict"] = f"GOAL, READ ON {NAMED}: {doc['goal'][NAMED]['says']}{beside}"
     else:
         below = arms[NAMED].get("both_medians_at_or_below_1.975_s")
         described = "" if below is None else f". BOTH MEDIANS AT OR BELOW 1.975 S, AS A DESCRIPTION ONLY: {'YES' if below else 'NO'}"
-        doc["verdict"] = f"READ ON {NAMED}: {arms[NAMED]['says']}{described}. THE GOAL STAYS NOT MET"
+        doc["verdict"] = f"READ ON {NAMED}: {arms[NAMED]['says']}{described}{STAYS}"
     return doc
 
 
