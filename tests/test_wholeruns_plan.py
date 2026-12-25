@@ -125,8 +125,8 @@ def test_what_the_plan_says_of_the_machine_and_the_installs():
 def test_the_limits_that_amendment_3_names_are_the_kits():
     sides = kits("whole_sides")
     s = sides.LIMIT_S
-    assert (s["development"], s["untrained development"], s["after"], s["held"], s["untrained held"]) == (780, 2400, 240, 1200, 2100)
-    assert "our own time limit of 780 seconds" in THIRD and "a limit of its own, 2,400 seconds" in THIRD and "gets 240 seconds instead of 120" in THIRD and "1,200 seconds and 2,100 for the untrained model" in THIRD
+    assert (s["development"], s["untrained development"], s["after"], s["held"], s["untrained held"]) == (780, 2400, 400, 1200, 2100)
+    assert "our own time limit of 780 seconds" in THIRD and "a limit of its own, 2,400 seconds" in THIRD and "gets 400 seconds instead of 120" in THIRD and "1,200 seconds and 2,100 for the untrained model" in THIRD
     room = sides.BOX_S - sides.START_S - sides.END_S
     assert sides.seconds(sides.schedule("e4b")) <= room < sides.seconds(sides.schedule("unsloth")) and "Unsloth's box no longer fits into six hours with these limits" in THIRD
 

@@ -6,7 +6,7 @@
 
 **The changes for e4b's box:**
 
-- **Limits.** The untrained model's development score gets a limit of its own, 2,400 seconds. A trained model's score may take as long as it did before, or one and a half times what the untrained score took on the same box if that is more. What we do after a training's clock has stopped, a digest of all base weights among it, gets 240 seconds instead of 120.
+- **Limits.** The untrained model's development score gets a limit of its own, 2,400 seconds. A trained model's score may take as long as it did before, or one and a half times what the untrained score took on the same box if that is more. What we do after a training's clock has stopped, a digest of all base weights among it, gets 400 seconds instead of 120.
 - **A line for every batch and every hundred losses.** After the first batch the log gives the time that all answers take if every one runs to the cap. If the untrained model's do not fit into the time left, that score stops at once, with the figure.
 - **Order.** The plan puts the untrained model's score before any training. Now the first short run of the documented start comes first, then e4b's gradient check, then the untrained score, then the other trials. A fault in a training then shows after minutes. The eight items are answered after the untrained score, as before.
 - **Threads.** In a rented container torch starts one thread for every other processor of the whole machine, also where the container may use far fewer. Our scores, digests and checks now use as many threads as the container has processors. The timed trainings are left as each side's own user would have them, and the results say how many threads e4b and Unsloth had.
@@ -14,4 +14,4 @@
 
 **Still open.** The limits for the 821 test answers, 1,200 seconds and 2,100 for the untrained model on both prompts, are guesses of the same kind. They are set from what the development boxes measure, before any race. Unsloth's box no longer fits into six hours with these limits, so the kit refuses to start it until the second part is written.
 
-**Spend:** at most $8.00 for e4b's boxes with everything that ended early, and $19.00 for all three sides.
+**Spend:** at most $8.50 for e4b's boxes with everything that ended early, and $19.00 for all three sides.
