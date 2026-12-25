@@ -9,6 +9,5 @@ five refuse where a part may be missing, which can include a right case when gra
 For a model under `enable_fast_train` that way is `disable_fast_train(model)`, with eager attention and, if layers are checkpointed,
 `use_reentrant=False`. Switching off one part is not enough. First gradients and ordinary training are unchanged.
 
-Not covered: the expert adapters of layers kept by length (`keep_layers_under_gb`). They use the kernel's compact adapter form. With
-grouped-nf4-gemm before 0.54.0 that form can give a wrong second gradient without an error (grouped-nf4-gemm #640); 0.54.0 corrects that
-product. Neither is a guarantee for the second gradients of a whole model.
+Not covered: second gradients through the expert adapters of a layer kept by length (`keep_layers_under_gb`). That part is the kernels':
+without both fixes named in grouped-nf4-gemm #640 they can give wrong ones without an error. Only a loss taken on a hidden state gets there.
