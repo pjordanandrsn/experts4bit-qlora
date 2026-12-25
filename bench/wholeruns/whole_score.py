@@ -1,16 +1,21 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
-"""The score of one trained model, or of the untrained one (bench/fullpass/WHOLERUNS-PREREG.md, *The race*). Nothing here is timed.
+"""The score of one trained model, or of the untrained one (bench/fullpass/WHOLERUNS-PREREG.md, *The race*). No race times anything here.
 
     python whole_score.py untrained --part development|held --items ITEMS.json --tokenizer FOLDER --out FILE
     python whole_score.py common|own --run RUN.json --part ...                   an adapter in the common program, or a model in its own library
 
 ``development``: the loss on the 800 development items and answers to the first 400. ``held``: the same loss, and answers to all 821 test items.
 ``few``: the first eight development items alone, to see that a trained model can be scored at all before more is trained. Nothing is decided by it.
-The untrained model answers those on the chat prompt too. Prompts, decoder, batches and scoring are the full pass's."""
+The untrained model answers those on the chat prompt too. Prompts, decoder, batches and scoring are the full pass's.
+
+The losses come first, then the answers, with a line for every hundred losses and for every batch. ``--seconds``: how long this process may take. After
+the first batch the log says how long the answers take if all of them run to the cap. The untrained model's do, since it rarely ends one by itself, so
+its score stops right there (exit code 5) if that is longer than the time left. A trained model's end sooner, and its score goes on."""
 
 import argparse
 import json
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -21,6 +26,43 @@ import whole_sides as W  # noqa: E402
 W.kit_last(ROOT)
 
 DEV_ANSWERS, FEW = 400, 8
+BEGAN = time.monotonic()
+
+
+class Told:
+    """The model as the full pass's program uses it, with a line in the log for what it has done. ``batches`` and ``cap``: the answers still to come.
+    ``left``: gives the seconds that are left, or None. ``stop``: end the process if the answers at the cap need more."""
+
+    def __init__(self, model, *, rows, batches, cap, left=lambda: None, stop=False):
+        self.model, self.rows, self.batches, self.cap, self.left, self.stop = model, rows, batches, cap, left, stop
+        self.lost, self.answered, self.began = 0, 0, time.monotonic()
+
+    training = property(lambda self: self.model.training)
+
+    def eval(self):
+        return self.model.eval()
+
+    def train(self, mode=True):
+        return self.model.train(mode)
+
+    def __call__(self, *a, **k):
+        out, self.lost = self.model(*a, **k), self.lost + 1
+        if self.lost % 100 == 0 or self.lost == self.rows:
+            print(f"loss {self.lost} of {self.rows} after {time.monotonic() - self.began:.0f} s", flush=True)
+        return out
+
+    def generate(self, input_ids, **k):
+        t = time.monotonic()
+        out = self.model.generate(input_ids=input_ids, **k)
+        steps, took, left = int(out.shape[1] - input_ids.shape[1]), time.monotonic() - t, self.left()
+        self.answered += 1
+        print(f"batch {self.answered} of {self.batches}: {input_ids.shape[0]} answers, {steps} steps in {took:.1f} s, {took / max(1, steps):.3f} s a step", flush=True)
+        if self.answered == 1 and left is not None:
+            needs = (self.batches - 1) * self.cap * took / max(1, steps)
+            print(f"forecast: the other {self.batches - 1} batches take {needs:.0f} s if every one runs to the cap, and {left:.0f} s are left", flush=True)
+            if self.stop and needs > left:
+                raise SystemExit(W.TOO_LONG)
+        return out
 
 
 def axolotl_scoring(config, run):
@@ -73,7 +115,7 @@ def common_model(A, doc, out):
     return model, TR.base_weights(A.T, model)
 
 
-def score(torch, model, tok, made, doc, part, who, device, *, chat=False):
+def score(torch, model, tok, made, doc, part, who, device, *, chat=False, left=lambda: None):
     from bench.fullpass import fullpass_answer as F
     from bench.fullpass import fullpass_set as S
 
@@ -81,8 +123,11 @@ def score(torch, model, tok, made, doc, part, who, device, *, chat=False):
         """How many answers are calls at all, right or not."""
         return len(p["rows"]) - S.format_counts(p["rows"])["did_not_parse"]
     few = part == "few"
+    rows, asked = made["development_rows"][:FEW if few else None], FEW if few else DEV_ANSWERS if part == "development" else len(made[part])
+    model = Told(model, rows=len(rows), batches=-(-asked // S.BATCH) * (2 if chat else 1), cap=S.CAP, left=left, stop=who == "untrained")
+    loss = F.losses(torch, model, rows, device)
     p = F.one_pass(torch, model, tok, made, doc, "development" if few else part, who, device=device, first=FEW if few else DEV_ANSWERS if part == "development" else None)
-    out = {"who": who, "loss": F.losses(torch, model, made["development_rows"][:FEW if few else None], device), "right": p["right"], "parsed": parsed(p), "answers": p}
+    out = {"who": who, "loss": loss, "right": p["right"], "parsed": parsed(p), "answers": p}
     if chat:
         q = F.one_pass(torch, model, tok, made, doc, "untrained_also", who, device=device)
         out["chat"] = {**q, "parsed": parsed(q)}
@@ -97,6 +142,7 @@ def main(argv=None):
     ap.add_argument("--items", type=Path, required=True)
     ap.add_argument("--tokenizer", type=Path, required=True)
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--seconds", type=float, help="how long this process may take")
     o = ap.parse_args(argv)
     run = json.loads(o.run.read_text(encoding="utf-8")) if o.run else None
     W.require((run is None) == (o.what == "untrained"), "a trained model needs --run, and only a trained one")
@@ -113,11 +159,13 @@ def main(argv=None):
         from bench.fullpass import fullpass_answer as F
         A, _ = TR.harness()
         model, base = common_model(A, doc, str(o.out.parent))
+        print(f"the base weights: {base['bytes'] / 1e9:.0f} GB, digest {base['digest'][:16]}, {base['seconds']} s", flush=True)
         device = A.T.DEV
         if run:
             F.put(A.T, model, run["facts"]["common"])
     who = run["side"] if run else "untrained"
-    got = {"how": o.what, "base": base, "e4b": W.e4b_used(ROOT), **score(torch, model, AutoTokenizer.from_pretrained(o.tokenizer), made, doc, o.part, who, device, chat=o.part == "held" and not run)}
+    got = {"how": o.what, "base": base, "e4b": W.e4b_used(ROOT), **score(torch, model, AutoTokenizer.from_pretrained(o.tokenizer), made, doc, o.part, who, device, chat=o.part == "held" and not run,
+                                                                             left=lambda: o.seconds and o.seconds - (time.monotonic() - BEGAN))}
     o.out.write_text(json.dumps(got), encoding="utf-8")
     print(f"{who} ({o.what}): loss {got['loss']['loss']:.4f}, {got['right']} of {len(got['answers']['rows'])} right")
     return 0

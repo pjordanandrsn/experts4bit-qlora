@@ -7,6 +7,7 @@ not in one of its pages is named in ``OURS``. Standard library only: this runs b
 import itertools
 import json
 import math
+import os
 import re
 import statistics
 import sys
@@ -53,9 +54,13 @@ VOID, MISS = ("machine", "network", "box", "kit"), ("library", "instructions")  
 
 # ---- the longest that a step may take, in seconds -----------------------------------------------------------------------------
 LIMIT_S = {"floors": 120, "install e4b": 600, "install unsloth": 600, "install axolotl": 900, "uv": 120, "proof": 300, "deepspeed": 600, "packages": 60, "data": 300, "rows": 180,
-           "fetch 61 GB": 1500, "fetch 18 GB": 600, "trial": 480, 3000: 1800, 1000: 780, "after": 120, "check": 900, "few": 300, "development": 780, "held": 1200, "untrained held": 2100}
+           "fetch 61 GB": 1500, "fetch 18 GB": 600, "trial": 480, 3000: 1800, 1000: 780, "after": 240, "check": 900, "few": 300, "development": 780, "untrained development": 2400,
+           "held": 1200, "untrained held": 2100}            # these two are guesses. They are set anew from what the development boxes measure, before any race (WHOLERUNS-AMENDMENT-3.md)
 BOX_S = 6 * 3600                                           # the longest a box may run
 START_S, END_S = 12 * 60, 5 * 60                           # of those hours: until the machine is up and the kit is on it, and to bring the receipts home
+
+
+TOO_LONG = 5                                               # the exit code of a score that has seen, after its first answers, that it cannot end in its time
 
 
 class Refused(ValueError):
@@ -70,6 +75,23 @@ def require(ok, why):
 def kit_last(root):
     """The kit's root goes to the end of the search path. It also holds e4b's source, and what is scored is the installed release."""
     sys.path[:] = [p for p in sys.path if p != str(root)] + [str(root)]
+
+
+def processors(root="/sys/fs/cgroup"):
+    """How many processors this machine lets us use: a container's quota, or all of them. torch starts a thread for every other processor that it sees,
+    and under a quota those stand in each other's way."""
+    there = os.cpu_count() or 1
+    try:
+        new, old = Path(root) / "cpu.max", Path(root) / "cpu"
+        most, period = new.read_text(encoding="ascii").split() if new.is_file() else ((old / f"cpu.cfs_{k}_us").read_text(encoding="ascii").strip() for k in ("quota", "period"))
+        return max(1, min(there, int(most) // int(period))) if most not in ("max", "-1") else there
+    except (OSError, ValueError):                          # no such files here
+        return there
+
+
+def threads():
+    """For what we do not time: scores, digests and checks. A training that is timed starts as its own user's would."""
+    return {"OMP_NUM_THREADS": str(processors())}
 
 
 def e4b_used(root):
@@ -94,7 +116,7 @@ def schedule(side):
     trials, twice, ours = 2 + len(CHANGES[side]), 2 if may_unpack(side) else 1, side == "e4b"
     models = {"e4b": ["fetch 61 GB"], "unsloth": ["fetch 61 GB", "fetch 18 GB", "fetch 61 GB"], "axolotl": ["fetch 18 GB", "fetch 61 GB"]}[side]              # the last is e4b's, for the untrained model and the pace
     return ["floors", "install e4b", *["proof"] * ours, "uv", *(["deepspeed"] if side == FIRST else []), *(f"install {s}" for s in installs(side) if s != "e4b"), *["packages"] * len(installs(side)), "data", "rows", *models,
-            "development", *["check"] * 2 * ours, *["trial", "after"] * trials, *["few"] * len(forms(side)), *[EXAMPLES, "after", SHORT, "after"] * twice, *["development"] * 2 * twice, *([] if ours else ["trial", "after"])]
+            "untrained development", *["check"] * 2 * ours, *["trial", "after"] * trials, *["few"] * len(forms(side)), *[EXAMPLES, "after", SHORT, "after"] * twice, *["development"] * 2 * twice, *([] if ours else ["trial", "after"])]
 
 
 def race_schedule(sides):

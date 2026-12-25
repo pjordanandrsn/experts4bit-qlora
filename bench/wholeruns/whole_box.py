@@ -37,6 +37,7 @@ CARD, DISK, NET = "NVIDIA GeForce RTX 5090", 300e9, W.GBIT                      
 PROBE = f"https://huggingface.co/{W.MODEL['e4b']}/resolve/main/model-00001-of-00016.safetensors"
 SEED = 1                                                   # of every training on a development box
 STOPPED, REFUSED, NOT_INSTALLED, OUT_OF_TIME, NOT_READ = 1, 10, 11, 12, 16              # not 13, 14, 17 or 18, which name a host's fault in every driver here (bench/common/drive_tail.sh)
+GO_ON = ("hold", "too far")                                # what a gradient check on a development box may answer
 
 
 class Refusal(Exception):
@@ -121,6 +122,7 @@ class Box:
         """``commits``: e4b's two packages from git, on a development box before the release is out. {package: commit}, or None for the published release."""
         self.work, self.versions, self.net, self.until, self.kit, self.commits = Path(work), versions, net, until, Path(kit), commits
         self.receipts, self.data, self.models, self.n = self.work / "receipts", self.work / "data", {}, 0
+        self.wider = {}                                    # limits that this box raised by what it measured
         self.receipts.mkdir(parents=True, exist_ok=True)
 
     def write(self, name, doc):
@@ -133,12 +135,17 @@ class Box:
         if not (self.receipts / "begun.json").is_file():
             self.write("begun", {"at": time.time()})
 
+    def limit(self, what):
+        return max(W.LIMIT_S[what], self.wider.get(what, 0))
+
     def step(self, name, argv, env, what, cwd=None, code=STOPPED, began=None, whose="kit"):
         """One command that no race times, with its limit by ``LIMIT_S``. Raises Stop if it fails. ``began``: the lines of one command share one limit."""
         now = time.monotonic() if began is None else began
-        got = C.watched(argv, env=env, cwd=cwd or self.work, log=self.receipts / f"{name}.txt", deadline=min(now + W.LIMIT_S[what], self.until))
-        if got["at_limit"] and self.until <= now + W.LIMIT_S[what]:
+        got = C.watched(argv, env=env, cwd=cwd or self.work, log=self.receipts / f"{name}.txt", deadline=min(now + self.limit(what), self.until))
+        if got["at_limit"] and self.until <= now + self.limit(what):
             raise Stop(f"{name}: the box's hours ran out", OUT_OF_TIME)
+        if got["rc"] == W.TOO_LONG and name.startswith("score-"):                        # it said so itself, with the figure
+            raise Stop(f"{name}: " + re.sub(r"^\[[ 0-9.]+\] ", "", (self.receipts / f"{name}.txt").read_text(encoding="utf-8").splitlines()[-1]), code, whose, True)
         if got["rc"] or got["at_limit"]:
             raise Stop(f"{name}: {'time limit' if got['at_limit'] else 'exit code ' + str(got['rc'])}", code, whose, got["at_limit"])
         return got
@@ -219,9 +226,12 @@ class Box:
     # ---- scores -----------------------------------------------------------------------------------------------------------
     def score(self, name, what, part, run=None, side=None, code=STOPPED, whose="e4b"):
         """One process of whole_score.py, in the kit's environment, which is e4b's, or in the side's own. A loss that is no number is no score."""
-        where, out = side or self.kit_env, self.receipts / f"score-{name}.json"
-        argv = [f"{where['env']}/bin/python", f"{self.kit}/bench/wholeruns/whole_score.py", what, "--part", part, "--items", str(self.data / "items.json"), "--tokenizer", str(self.data), "--out", str(out)]
-        self.step(f"score-{name}", argv + (["--run", str(run)] if run else []), C.inside(where["env"], {**where["vars"], **({} if side else self.hub)}), "untrained held" if (what, part) == ("untrained", "held") else part, code=code, whose=whose)
+        where, out, limit = side or self.kit_env, self.receipts / f"score-{name}.json", f"untrained {part}" if what == "untrained" else part
+        argv = [f"{where['env']}/bin/python", f"{self.kit}/bench/wholeruns/whole_score.py", what, "--part", part, "--items", str(self.data / "items.json"), "--tokenizer", str(self.data), "--out", str(out),
+                "--seconds", str(round(min(self.limit(limit), self.until - time.monotonic())))]
+        took = self.step(f"score-{name}", argv + (["--run", str(run)] if run else []), C.inside(where["env"], {**where["vars"], **({} if side else self.hub), **W.threads()}), limit, code=code, whose=whose)
+        if limit == "untrained development":               # all its answers run to the cap, so no trained model's take more steps. Half as much again for the adapter
+            self.wider["development"] = 1.5 * (took["ended"] - took["began"])
         got = json.loads(out.read_text(encoding="utf-8"))
         self.released(name, got)
         if not math.isfinite(got["loss"]["loss"]):
@@ -323,12 +333,12 @@ def dev(box, side):
         return {**run, "stop": run["stop"] or ("fewer than four updates" if short else "a loss that is no number" if lost else None), "whose": who, "limit": run["stop"] == "limit"}
 
     def gradients(settings):
-        """e4b's fast path on these settings against its plain loop: "hold", "differ", or None where the comparison itself came to nothing."""
+        """e4b's fast path on these settings against its plain loop: "hold", "too far", "differ", or None where the comparison itself came to nothing."""
         out = box.work / f"check-{len(doc['gradients']) + 1}"
         argv, failed, said = [f"{own['env']}/bin/python", f"{box.kit}/bench/wholeruns/whole_train.py", "e4b", "--check", "--proof", str(box.receipts / "proof.json"), "--rows", str(box.rows(W.EXAMPLES)),
                               "--settings", json.dumps(settings), "--out", str(out)], None, {}
         try:
-            box.step(out.name, argv, C.inside(own["env"], {**own["vars"], "CUBLAS_WORKSPACE_CONFIG": ":4096:8"}), "check", whose="e4b")
+            box.step(out.name, argv, C.inside(own["env"], {**own["vars"], "CUBLAS_WORKSPACE_CONFIG": ":4096:8", **W.threads()}), "check", whose="e4b")
         except Stop as e:
             if e.code == OUT_OF_TIME:
                 raise
@@ -336,47 +346,59 @@ def dev(box, side):
         if (out / "gradients.json").is_file():
             said = json.loads((out / "gradients.json").read_text(encoding="utf-8"))
             box.write(out.name, said)
+            if (gate := out / "grad_gate-e4b.json").is_file():
+                shutil.copy(gate, box.receipts / f"{out.name}-gate.json")
             box.released(out.name, said)
         if failed is None and said.get("holds"):
             return {"answer": "hold", "why": None, "limit": False, "settings": settings}
+        if said.get("only_too_far"):                       # nobody has calibrated the bars for whole modules yet, so the distances are written down and stop nothing (WHOLERUNS-AMENDMENT-3.md)
+            return {"answer": "too far", "why": f"{out.name}: {'; '.join(said['wrong'])}", "limit": False, "settings": settings}
         compared = (said.get("against_plain") or {}).get("verdict") in ("PASS", "DIFFER")
         return {"answer": "differ" if compared else None, "why": f"{failed['why'] if failed else out.name}: {'; '.join(said.get('wrong') or ['it left no answer'])}", "limit": bool(failed and failed["limit"]), "settings": settings}
 
-    # ---- first what everything else rests on, so that a fault in it is met before the box has trained anything
+    # ---- first what everything else rests on: the files, one short trial of the start, and then what basis() reads, before anything else is paid for
     bring(side, own, W.START[side])
     if missing := bring("e4b", box.kit_env, W.START["e4b"]):
         raise Stop(f"the untrained model's files: {missing['why']}", NOT_READ, "e4b", missing["limit"])
-    base = box.score("untrained", "untrained", "development", code=NOT_READ)
-    doc["base"] = {"digest": base["base"]["digest"], "loss": base["loss"]["loss"], "right": base["right"]}
-    if side == "e4b":
-        doc["gradients"]["start"] = gradients(W.START["e4b"])
+
+    def basis():
+        """Between the first trial and all others: e4b's gradients, and the untrained model's score."""
+        if side == "e4b":
+            doc["gradients"]["start"] = gradients(W.START["e4b"])
+            box.write(f"dev-{side}", doc)
+            if doc["gradients"]["start"]["answer"] not in GO_ON:
+                raise Stop(f"e4b's documented start: {doc['gradients']['start']['why']}", NOT_READ, "e4b", doc["gradients"]["start"]["limit"])
+        got = box.score("untrained", "untrained", "development", code=NOT_READ)
+        doc["base"] = {"digest": got["base"]["digest"], "loss": got["loss"]["loss"], "right": got["right"]}
         box.write(f"dev-{side}", doc)
-        if doc["gradients"]["start"]["answer"] != "hold":
-            raise Stop(f"e4b's documented start: {doc['gradients']['start']['why']}", NOT_READ, "e4b", doc["gradients"]["start"]["limit"])
+        return got
     # ---- the trials. Each form that this side can deliver is scored once, on eight items, before more is paid for
-    unread = {}                                            # the forms that gave no score. No further trial is run for one
+    base, unread = None, {}                                # the forms that gave no score. No further trial is run for one
     while True:
         kept, settings, notes = W.replay(side, doc["trials"])
         if settings is None:
             break
         name, form = f"trial-{len(doc['trials']) + 1}", W.form(settings)
         run = {"name": name, **unread[form]} if form in unread else go(name, side, own, settings, W.TRIAL, "trial")
+        trial = {"settings": settings, **{k: run.get(k) for k in ("name", "predicted_s", "seconds", "stop", "why", "whose", "limit", "updates", "facts", "card")}}
+        doc["trials"].append(trial)
+        box.write(f"dev-{side}", doc)
+        base = base or basis()
         if run["stop"] is None and form not in doc["few"]:
             got = doc["few"][form] = box.scored(run, base, "few", own)
             if got["loss"] is None:
                 unread[form] = {"stop": "score", "predicted_s": None, **{k: got[k] for k in ("why", "whose", "limit")}}
-                run = {**run, **unread[form]}
-        doc["trials"].append({"settings": settings, **{k: run.get(k) for k in ("name", "predicted_s", "seconds", "stop", "why", "whose", "limit", "updates", "facts", "card")}})
-        box.write(f"dev-{side}", doc)
+                trial.update(unread[form])
+            box.write(f"dev-{side}", doc)
         if set(unread) == W.forms(side):
-            raise Stop(f"nothing that {side} trained could be scored: {run['why']}", NOT_READ, run["whose"], run["limit"])
+            raise Stop(f"nothing that {side} trained could be scored: {trial['why']}", NOT_READ, trial["whose"], trial["limit"])
     doc["notes"] += notes
     if kept is None:
         raise Stop(f"no setting of {side} ran", whose=side, limit=any(t["limit"] for t in doc["trials"]))
     settings = kept["settings"]
     if side == "e4b" and settings != W.START["e4b"]:
         doc["gradients"]["chosen"] = gradients(settings)
-        if doc["gradients"]["chosen"]["answer"] != "hold":
+        if doc["gradients"]["chosen"]["answer"] not in GO_ON:
             settings = W.START["e4b"]
             doc["notes"].append(f"the chosen settings did not pass the gradient check, so the documented start is used: {doc['gradients']['chosen']['why']}")
     # ---- the trainings, and their scores

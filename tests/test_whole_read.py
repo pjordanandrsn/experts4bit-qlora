@@ -261,6 +261,9 @@ def test_a_check_without_an_answer_does_not_cost_e4b_its_settings_in_silence():
     d["e4b"]["gradients"] = {"start": {"answer": "hold", "why": None}, "chosen": {"answer": None, "why": "the box could not run it"}}
     with pytest.raises(S.Refused, match="e4b, check: no answer from the gradient check"):
         R.decide(d, {})
+    d["e4b"]["gradients"]["chosen"].update(answer="too far", why="check-2: the output of a is 0.3 away")
+    got = R.decide(d, {})
+    assert got["race"] is None and "no bar has been fixed" in got["why"] and "the output of a is 0.3 away" in got["why"]              # the box went on, and no race rests on it
     d["e4b"]["gradients"]["chosen"]["answer"] = "differ"
     assert R.decide(d, {})["race"]
     d["unsloth"]["snapshots"] = []
@@ -309,10 +312,13 @@ def test_six_boxes_are_balanced_with_two_sides_as_with_three(sides):
 
 
 # ---- the limits of a development box -------------------------------------------------------------------------------------------------
-def test_every_step_of_a_development_box_fits_into_its_hours():
+def test_every_step_of_a_development_box_fits_into_its_hours(monkeypatch):
     """Unsloth's limits alone allowed nine hours in a box of 5.8."""
-    for side in S.SIDES:
+    for side in ("e4b", "axolotl"):
         assert S.seconds(S.schedule(side)) + S.START_S + S.END_S <= S.BOX_S, side
+    # Unsloth's no longer does since WHOLERUNS-AMENDMENT-3.md, and whole_box.py refuses to start it, until the amendment's second part sets its limits from e4b's box
+    assert S.seconds(S.schedule("unsloth")) + S.START_S + S.END_S > S.BOX_S
+    monkeypatch.setattr(S, "LIMIT_S", {**S.LIMIT_S, "untrained development": 780, "after": 120})                           # what the plan was written with
     left = S.BOX_S - S.seconds(S.schedule("unsloth")) - S.START_S - S.END_S
     assert f"with every step at its limit, {left} seconds of the six hours are left" in PLAN                              # how far a limit can be raised there
     assert max(S.schedule("unsloth").count(n) for n in (3000, 1000)) == 2 and S.schedule("axolotl").count(3000) == 1

@@ -120,6 +120,8 @@ def decide(boxes, causes, published=None):
            "sides": sides, "boxes": W.boxes(sides), "box_needs_s": needs}
     if "e4b" not in sides or len(sides) < 2:
         return {**out, "race": None, "why": "without e4b and one more side there is no race"}
+    if far := [g["why"] for g in there["e4b"]["gradients"].values() if g["answer"] == "too far"]:
+        return {**out, "race": None, "why": f"e4b's gradients lie beyond bars that nobody has calibrated for whole modules, and no bar has been fixed from these distances yet: {'; '.join(far)}"}
     if out["commits"] and not same_files(there["e4b"].get("proof"), published):
         return {**out, "race": None, "why": "e4b's development box ran the release's commits, and " + ("the published packages are other files. That box is void and is repeated" if published else "the published packages have not been held against them")}
     if needs > (has := W.BOX_S - W.START_S - W.END_S):

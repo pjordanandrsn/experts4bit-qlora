@@ -18,7 +18,8 @@ def test_everything_is_installed_before_anything_is_fetched(box):
     """The first box shows that all three can be installed at all, on one build of torch, with the full lists of what they brought."""
     d = B.dev(box, "e4b")
     assert box.installed() == ["e4b", "unsloth", "axolotl"] and d["torch"] == BUILD and d["done"]
-    assert box.steps[:9] == ["install-e4b", "packages-e4b", "proof", "uv", "install-unsloth", "packages-unsloth", "deepspeed", "install-axolotl", "packages-axolotl"] and box.steps[9:12] == ["data", "rows", "load-e4b-1"]
+    assert box.steps[:9] == ["install-e4b", "packages-e4b", "proof", "uv", "install-unsloth", "packages-unsloth", "deepspeed", "install-axolotl", "packages-axolotl"] and box.steps[9:15] == ["data", "rows", "load-e4b-1", "check-1", "score-untrained", "score-few-trial-1"]
+    assert [x[3] for x in log("e4b")][:3] == ["load", "train", "check"]                                                     # the short run of the start, before all that takes long
     assert all(json.loads((box.receipts / f"packages-{s}.json").read_text(encoding="utf-8")) for s in W.SIDES)
 
 
@@ -94,15 +95,15 @@ def test_the_packages_are_held_against_the_index_before_the_card_is_touched(box,
     assert e.value.code == B.NOT_INSTALLED and e.value.said["whose"] == "kit" and "uv" not in box.steps and not (box.receipts / "begun.json").exists()
 
 
-def test_the_untrained_model_is_scored_before_the_first_trial_and_the_first_trained_one_after_it(box):
-    """Scoring first ran after every training, so a fault in it cost them all."""
+def test_one_short_run_comes_before_the_untrained_models_score_and_all_others_after_it(box):
+    """Scoring first ran after every training, so a fault in it cost them all. Then it ran before every one, and a box ended without having trained."""
     B.dev(box, "axolotl")
     order = [s for s in box.steps if s.startswith(("load", "score"))]
     assert order[:4] == ["load-axolotl-1", "load-e4b-2", "score-untrained", "score-few-trial-1"] and [x[2] for x in log("score")][:3] == [None, "trial-1", "trial-4"]
     assert [x[1] for x in log("score")] == ["untrained", "own", "own", "own", "own"] and log("score")[1][3:5] == ["few", str(box.work / "axolotl/env")]
 
 
-@pytest.mark.parametrize("which, trained", [("development None", 0), ("few trial-1", 1)])
+@pytest.mark.parametrize("which, trained", [("development None", 1), ("few trial-1", 1)])
 def test_a_score_that_cannot_be_read_stops_the_box_before_more_is_paid_for(box, monkeypatch, which, trained):
     monkeypatch.setenv("FAKE_SCORE", which)
     with pytest.raises(B.Stop, match="score-") as e:
@@ -163,7 +164,7 @@ def test_e4bs_start_passes_the_gradient_check_before_anything_is_trained(box, mo
     monkeypatch.setenv("FAKE_SAYS", "VOID")
     with pytest.raises(B.Stop, match="e4b's documented start") as e:
         B.dev(box, "e4b")
-    assert e.value.code == B.NOT_READ and [x[3] for x in log("e4b")] == ["load", "check"]
+    assert e.value.code == B.NOT_READ and [x[3] for x in log("e4b")] == ["load", "train", "check"] and not [x for x in log("score")]
     kept = json.loads((box.receipts / "dev-e4b.json").read_text(encoding="utf-8"))
     assert kept["gradients"]["start"]["answer"] is None and json.loads((box.receipts / "check-1.json").read_text(encoding="utf-8"))["wrong"] == ["w"]
 
@@ -244,9 +245,33 @@ def test_no_box_takes_more_steps_than_its_hours_were_counted_for(box, monkeypatc
 def test_e4bs_box_checks_the_gradients_of_what_it_chose(box):
     d = B.dev(box, "e4b")
     assert {k: g["answer"] for k, g in d["gradients"].items()} == {"start": "hold", "chosen": "hold"} and [(r["examples"], r["settings"]["micro_tokens"], r["how"]) for r in d["runs"]] == [(3000, 8192, "common"), (1000, 8192, "common")]
-    assert [x[3] for x in log("e4b")] == ["load", "check"] + ["train"] * 5 + ["check"] + ["train"] * 2                      # no run of its own for the pace: the two starts are that
+    assert [x[3] for x in log("e4b")] == ["load", "train", "check"] + ["train"] * 4 + ["check"] + ["train"] * 2                      # no run of its own for the pace: the two starts are that
     assert d["pace_s"] == pytest.approx(sum(t["seconds"] for t in d["trials"][:2]) / 2) and [x[1] for x in log("score")] == ["untrained", "common", "common", "common"]
     assert {x[4] for x in log("score")} == {str(box.work / "e4b/env")}
+
+
+def test_distances_beyond_uncalibrated_bars_are_written_down_and_stop_nothing(box, monkeypatch):
+    monkeypatch.setenv("FAKE_CHECK", json.dumps(W.START["e4b"]))
+    monkeypatch.setenv("FAKE_SAYS", "FAR")
+    monkeypatch.setattr(W, "predicted", lambda *a: 100.0)      # so the start is kept
+    d = B.dev(box, "e4b")
+    assert d["done"] and d["gradients"] == {"start": {"answer": "too far", "why": "check-1: w", "limit": False, "settings": W.START["e4b"]}} and R.missing(d) == []
+
+
+def test_a_score_that_cannot_end_in_its_time_says_so_and_stops(box, monkeypatch):
+    monkeypatch.setenv("FAKE_LONG", "None")
+    with pytest.raises(B.Stop, match="^score-untrained: forecast: the other 12 batches take 9000 s$") as e:
+        B.dev(box, "e4b")
+    assert e.value.code == B.NOT_READ and e.value.said["limit"] and len([x for x in log("e4b") if x[3] == "train"]) == 1
+
+
+def test_a_trained_models_score_may_take_half_as_long_again_as_the_untrained_ones(box, monkeypatch):
+    real = C.watched
+    monkeypatch.setattr(C, "watched", lambda *a, **k: (lambda got: {**got, "ended": got["began"] + 1000} if k["log"].name == "score-untrained.txt" else got)(real(*a, **k)))
+    box.until = time.monotonic() + 20000
+    B.dev(box, "e4b")
+    assert [(x[3], x[6]) for x in log("score")] == [("development", 2400), ("few", 300), ("development", 1500), ("development", 1500)] and {x[7] for x in log("score")} == {str(W.processors())}
+    assert box.limit("held") == W.LIMIT_S["held"]
 
 
 def test_e4bs_box_stops_early_if_its_base_is_not_the_common_programs(box, monkeypatch):

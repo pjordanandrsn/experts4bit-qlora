@@ -12,6 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PLAN = " ".join((ROOT / "bench/fullpass/WHOLERUNS-PREREG.md").read_text(encoding="utf-8").split())
 SECOND = " ".join((ROOT / "bench/fullpass/WHOLERUNS-AMENDMENT-2.md").read_text(encoding="utf-8").split())
+THIRD = " ".join((ROOT / "bench/fullpass/WHOLERUNS-AMENDMENT-3.md").read_text(encoding="utf-8").split())
 SET = json.loads((ROOT / "bench/fullpass/fullpass_set.json").read_text(encoding="utf-8"))
 
 
@@ -119,6 +120,15 @@ def test_what_the_plan_says_of_the_machine_and_the_installs():
     assert "read every five seconds while a side trains" in PLAN and clock.Card.every == 5.0 and "clocks.sm,power.draw,temperature.gpu" in clock.Card.ASK[1]
     assert "eight items answered by what it trained" in PLAN and "FEW = 400, 8" in (ROOT / "bench/wholeruns/whole_score.py").read_text(encoding="utf-8")
     assert sides.VOID == ("machine", "network", "box", "kit") and "If the machine, the network, the box's hours or our kit is the cause, that box is run again." in PLAN
+
+
+def test_the_limits_that_amendment_3_names_are_the_kits():
+    sides = kits("whole_sides")
+    s = sides.LIMIT_S
+    assert (s["development"], s["untrained development"], s["after"], s["held"], s["untrained held"]) == (780, 2400, 240, 1200, 2100)
+    assert "our own time limit of 780 seconds" in THIRD and "a limit of its own, 2,400 seconds" in THIRD and "gets 240 seconds instead of 120" in THIRD and "1,200 seconds and 2,100 for the untrained model" in THIRD
+    room = sides.BOX_S - sides.START_S - sides.END_S
+    assert sides.seconds(sides.schedule("e4b")) <= room < sides.seconds(sides.schedule("unsloth")) and "Unsloth's box no longer fits into six hours with these limits" in THIRD
 
 
 def test_the_changes_in_the_plan_are_the_ones_the_kit_tries():

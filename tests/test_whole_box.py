@@ -43,7 +43,7 @@ if what == "check":
     if bad and how == "nothing":
         sys.exit(1)
     with open(out + "/gradients.json", "w") as fh:
-        json.dump({"holds": not bad, "wrong": ["w"] * bad, "against_plain": {"verdict": how if bad else "PASS"}, "e4b": {"version": "1", "of_the_kit": os.environ.get("FAKE_KIT") == "check"}}, fh)
+        json.dump({"holds": not bad, "only_too_far": bad and how == "FAR", "wrong": ["w"] * bad, "against_plain": {"verdict": "DIFFER" if how == "FAR" else how if bad else "PASS"}, "e4b": {"version": "1", "of_the_kit": os.environ.get("FAKE_KIT") == "check"}}, fh)
     sys.exit(int(bad))
 if json.dumps(s) == os.environ.get("FAKE_FAILS"):
     sys.exit(1)
@@ -62,9 +62,13 @@ a = sys.argv[1:]
 get = lambda k: a[a.index(k) + 1]
 run = json.load(open(get("--run"))) if "--run" in a else None
 with open(os.environ["FAKE_LOG"], "a") as fh:
-    fh.write(json.dumps(["score", a[0], run and run["name"], get("--part"), os.environ["VIRTUAL_ENV"], os.environ.get("HF_HOME")]) + "\\n")
+    fh.write(json.dumps(["score", a[0], run and run["name"], get("--part"), os.environ["VIRTUAL_ENV"], os.environ.get("HF_HOME"), float(get("--seconds")), os.environ["OMP_NUM_THREADS"]]) + "\\n")
 nan = os.environ.get("FAKE_NAN", "none") in (get("--part") + " " + str(run and run["name"]), run and json.dumps(run["settings"]))
 got = {"who": run["side"] if run else "untrained", "loss": {"loss": float("nan") if nan else 0.1 if run else 1.0}, "right": 300 if run else 20, "parsed": 700, "base": {"digest": "base"}, "chat": {"right": 60, "parsed": 610}, "e4b": {"version": "1", "of_the_kit": os.environ.get("FAKE_KIT") == a[0]}}
+if os.environ.get("FAKE_LONG") == str(run and run["name"]):
+    print("loss 800 of 800 after 9 s")
+    print("forecast: the other 12 batches take 9000 s", flush=True)
+    sys.exit(5)
 if os.environ.get("FAKE_SCORE") in (f"{get('--part')} {run and run['name']}", f"{get('--part')} {run and run['settings'].get('kernel')}"):
     sys.exit(1)
 json.dump(got, open(get("--out"), "w"))
@@ -133,7 +137,7 @@ def box(tmp_path, monkeypatch):
         (tmp_path / f"torch-{side}").write_text(TORCH, encoding="utf-8")
     monkeypatch.setattr(W, "INSTALL", {s: ("mkdir -p {env}/bin {env}/lib/python3.12/site-packages/torch", f"cp {tmp_path}/python {tmp_path}/axolotl {{env}}/bin/", f"echo {s} >> {tmp_path}/installed",
                                            f"cp {tmp_path}/torch-{s} {{env}}/lib/python3.12/site-packages/torch/version.py") for s in W.SIDES})
-    monkeypatch.setattr(C, "KEPT", (*C.KEPT, "FAKE_LOG", "FAKE_FAILS", "FAKE_CHECK", "FAKE_SAYS", "FAKE_KIT", "FAKE_SCORE", "FAKE_NAN", "FAKE_BASE", "FAKE_PROOF"))
+    monkeypatch.setattr(C, "KEPT", (*C.KEPT, "FAKE_LOG", "FAKE_FAILS", "FAKE_CHECK", "FAKE_SAYS", "FAKE_KIT", "FAKE_SCORE", "FAKE_NAN", "FAKE_BASE", "FAKE_PROOF", "FAKE_LONG"))
     monkeypatch.setattr(C, "GRACE_S", 1)
     monkeypatch.setattr(W, "predicted", guess)
     monkeypatch.setenv("FAKE_LOG", str(tmp_path / "log"))

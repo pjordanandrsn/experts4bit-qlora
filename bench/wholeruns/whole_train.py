@@ -125,9 +125,12 @@ def common_form(model, side, out):
     import hp1_lib
     slots, unmapped, _ = A.T.lora_slots(model, A.T.hidden_size_of(model)[0])
     W.require(slots and not unmapped, f"{len(unmapped)} adapter tensors have no place in the common form")
+    A.torch.set_num_threads(W.processors())
     path = Path(out) / "common.safetensors"
     hp1_lib.export_canonical(model, slots, str(path), {"framework": side})
-    return {"common": str(path), "base": F.base_weights(A.T, model)}
+    base = F.base_weights(A.T, model)
+    print(f"the base weights: {base['bytes'] / 1e9:.0f} GB, digest {base['digest'][:16]}, {base['seconds']} s", flush=True)
+    return {"common": str(path), "base": base}
 
 
 def check_rows(rows, settings):
@@ -165,10 +168,22 @@ def check(rows, settings, out, proof, *, model_of=None):
         from experts4bit_qlora.recipe import prepare_qlora_training
         from transformers import AutoTokenizer
         ready = prepare_qlora_training(W.MODEL["e4b"], setup(settings), device=A.T.DEV)
+        print("the model is loaded, now the fast path", flush=True)
         return ready.model, {"n_layers": A.T.n_layers_of(ready.model.config)[0], "n_patched": ready.report["fused_expert_modules"], "tokenizer_obj": AutoTokenizer.from_pretrained(W.MODEL["e4b"])}
+
+    def plain(model):
+        from experts4bit_qlora import disable_fast_train
+        print("the fast path is done, now the plain loop, twice", flush=True)
+        return disable_fast_train(model)
     a = F.options(A, "e4b", model=W.MODEL["e4b"], revision="main", out=out, steps=F.GRADIENT_STEPS, micro=micro, accum=settings["accum"])
     a.alpha = R["alpha"]
-    return {**F.gradients(A, a, model_of or ours, [{**r, "id": i} for i, r in enumerate(rows)], out=out), "packages": packages}
+    return {**F.gradients(A, a, model_of or ours, [{**r, "id": i} for i, r in enumerate(rows)], out=out, plain=plain), "packages": packages}
+
+
+def only_too_far(got):
+    """Whether a check failed by nothing but distances beyond the bars, which nobody has calibrated for whole modules on the full model yet."""
+    far = {f"against the plain loop: {w}" for w in (got["against_plain"] or {}).get("too_far") or ()}
+    return bool(got["wrong"]) and set(got["wrong"]) <= far
 
 
 def note(out, facts):
@@ -191,6 +206,7 @@ def main(argv=None):
     o.out.mkdir(parents=True, exist_ok=True)
     if o.check:
         got = {**check(read(o.rows), o.settings, o.out, json.loads(o.proof.read_text(encoding="utf-8"))), "e4b": W.e4b_used(ROOT)}
+        got["only_too_far"] = only_too_far(got)
         (o.out / "gradients.json").write_text(json.dumps(got, default=str), encoding="utf-8")
         print("the gradients hold" if got["holds"] else "THE GRADIENTS DO NOT HOLD: " + "; ".join(got["wrong"]))
         return 0 if got["holds"] else 1
@@ -199,6 +215,8 @@ def main(argv=None):
         train([], o.settings, o.seed, o.out, load_only=True)
         return 0
     model, facts = train(read(o.rows), o.settings, o.seed, o.out)
+    if "torch" in sys.modules:
+        facts["threads"] = sys.modules["torch"].get_num_threads()                    # what the side itself trained with
     note(o.out, facts)                                     # what follows has a time limit of its own, and the counts must not be lost with it
     try:
         facts.update(common_form(model, o.side, o.out))

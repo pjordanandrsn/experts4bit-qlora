@@ -229,6 +229,13 @@ def test_the_gradient_check_compares_nothing_without_the_releases_identity(check
     assert not got["holds"] and got["against_plain"]["verdict"] == "VOID" and any("not full hashes" in w for w in got["wrong"])
 
 
+def test_only_distances_count_as_too_far():
+    far = "the output of model.layers.0.self_attn is 0.3 away"
+    said = {"against_plain": {"too_far": [far]}, "wrong": [f"against the plain loop: {far}"]}
+    assert T.only_too_far(said) and not T.only_too_far({**said, "wrong": [*said["wrong"], "47 of 48 expert modules went back to the plain loop"]})
+    assert not T.only_too_far({**said, "wrong": []}) and not T.only_too_far({"against_plain": None, "wrong": ["no step"]}) and not T.only_too_far({"against_plain": {}, "wrong": ["against the plain loop: x"]})
+
+
 def test_the_gradient_check_still_finds_a_wrong_kernel(checked, monkeypatch):
     def wrong(module, h, i, w):
         y = module._e4b_train_ref(h, i, w)
@@ -330,6 +337,57 @@ def test_development_answers_the_first_items_and_the_test_all(made, monkeypatch)
     assert got["right"] == Z.FEW == len(got["loss"]["rows"]) == 8
     got = Z.score(torch, answers.Scripted({**made.says(), **made.says("chat")}), answers.Tok(), given, made.doc, "held", "untrained", "cpu", chat=True)
     assert got["right"] == got["chat"]["right"] == got["parsed"] == got["chat"]["parsed"] == 70
+
+
+class Slow:
+    """Every batch runs to the cap, at a tenth of a second a step on a clock that only this model moves."""
+    training = False
+
+    def __init__(self, monkeypatch):
+        self.now = 0.0
+        monkeypatch.setattr(Z.time, "monotonic", lambda: self.now)
+
+    def __call__(self, x):
+        self.now += 0.5
+        return x
+
+    def generate(self, input_ids, **k):
+        self.now += 0.1 * 320
+        return torch.zeros(input_ids.shape[0], input_ids.shape[1] + 320)
+
+
+def test_the_log_says_how_far_a_score_is_and_an_untrained_one_stops_that_cannot_end(monkeypatch, capsys):
+    """One ran into its limit without a line, and nobody knew how far it had come."""
+    prompts, most = torch.zeros(32, 9), dict(rows=230, batches=13, cap=320)
+    slow = Slow(monkeypatch)
+    told = Z.Told(slow, **most, left=lambda: 385.0 - slow.now, stop=True)
+    assert [told(i) for i in range(230)][-1] == 229 and not told.training
+    slow.now = 0.0
+    with pytest.raises(SystemExit) as e:                   # the other 12 batches take 384 s, and 353 are left
+        told.generate(input_ids=prompts)
+    said = capsys.readouterr().out.splitlines()
+    assert e.value.code == W.TOO_LONG and said == ["loss 100 of 230 after 50 s", "loss 200 of 230 after 100 s", "loss 230 of 230 after 115 s", "batch 1 of 13: 32 answers, 320 steps in 32.0 s, 0.100 s a step",
+                                                 "forecast: the other 12 batches take 384 s if every one runs to the cap, and 353 s are left"]
+    for left, stop in ((385.0, False), (420.0, True), (None, True)):                       # a trained model's answers end sooner, so it goes on
+        slow.now = 0.0
+        told = Z.Told(slow, **most, left=lambda left=left: left and left - slow.now, stop=stop)
+        assert [told.generate(input_ids=prompts).shape[1] for _ in range(2)] == [329, 329]
+    assert sum(line.startswith("forecast") for line in capsys.readouterr().out.splitlines()) == 2
+
+
+def test_the_threads_of_what_nobody_times_are_the_containers(tmp_path, monkeypatch):
+    monkeypatch.setattr(W.os, "cpu_count", lambda: 256)
+    assert W.processors(tmp_path) == 256
+    for text, n in (("3072000 100000", 30), ("max 100000", 256), ("50000 100000", 1), ("", 256)):
+        (tmp_path / "cpu.max").write_text(text + "\n", encoding="ascii")
+        assert W.processors(tmp_path) == n
+    (tmp_path / "cpu.max").unlink()
+    (tmp_path / "cpu").mkdir()
+    for quota, n in (("800000", 8), ("-1", 256)):
+        (tmp_path / "cpu/cpu.cfs_quota_us").write_text(quota + "\n", encoding="ascii")
+        (tmp_path / "cpu/cpu.cfs_period_us").write_text("100000\n", encoding="ascii")
+        assert W.processors(tmp_path) == n
+    assert W.threads() == {"OMP_NUM_THREADS": str(W.processors())}
 
 
 def test_the_rows_and_items_are_the_frozen_ones(world, tmp_path):
