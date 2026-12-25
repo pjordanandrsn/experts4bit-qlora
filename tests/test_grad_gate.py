@@ -113,6 +113,16 @@ def test_a_training_claim_names_a_record_that_passes(tmp_path):
     assert len(why()) == 1 and "names no gradient record" in why()[0]
     assert "24 of 36 gradients missing" in why("fused", "kept")[0] and "24 of 36" in why("kept", "fused")[0]        # every one listed is read
     assert "one arm repeats itself" in why("repeat")[0] and "not readable" in why("absent")[0]
+    alone = _passing(control=None)
+    (tmp_path / "grad_gate-alone.json").write_text(json.dumps(alone), encoding="utf-8")
+    assert gg.verdict(alone)[0] == "PASS" and "has no control" in why("alone")[0]
+    loose = _passing(tolerance={**TOL, "registered_sha256": "0" * 64})
+    (tmp_path / "grad_gate-loose.json").write_text(json.dumps(loose), encoding="utf-8")
+    assert gg.verdict(loose)[0] == "PASS" and "has a tolerance, but bench/rlg/RLG-PREREG.md is not a tracked file" in why("loose")[0]
+    assert claims._record(gg, ROOT, str(tmp_path / "grad_gate-loose.json"), MODEL)[0] == []          # here it is
+    (tmp_path / "grad_gate-open.json").write_text(json.dumps(_passing(slices={"compared": 48, "not_exercised": 5})), encoding="utf-8")
+    assert _found(tmp_path, evidence=["grad_gate-open.json"]) == (
+        [], ["e4b.train.x: grad_gate-open.json: 5 of 48 expert slices not exercised by this batch"])
     assert "is about another/model" in why("other")[0] and "is about no model" in why("nameless")[0] and "no model" in why("fused", model=None)[0]
 
 
@@ -156,7 +166,7 @@ def test_a_row_without_a_record_says_why_and_is_listed(tmp_path):
     def said(why, registration=None):
         return _found(tmp_path, entry={"why": why, "registration": registration})
     bad, notes = said("not a training speed")
-    assert bad == [] and notes == ["e4b.train.x: not a training speed: ratio of s/step"]                # the reviewer sees that the unit is one
+    assert bad == [] and notes == ["e4b.train.x: no record, not a training speed: ratio of s/step"]                # the reviewer sees that the unit is one
     bad, notes = said(claims.BEFORE, "X-PREREG.md")
     assert bad == [] and "X-PREREG.md" in notes[0]
     for path, why in (("LATE-PREREG.md", "no commit before"), ("LOCAL-PREREG.md", "not a tracked file"), ("NOTES.md", "is not a *PREREG*.md"),
@@ -184,7 +194,7 @@ def test_the_register_passes_and_a_finding_fails_the_step(tmp_path):
     assert r.returncode == 1 and "FAIL: e4b.train.x" in r.stdout
     (tmp_path / claims.WITHOUT).write_text(json.dumps({"rows": {"e4b.train.x": {"why": claims.WHY[0]}}}), encoding="utf-8")
     r = _run_checker("--root", str(tmp_path))
-    assert r.returncode == 0 and "NO RECORD: e4b.train.x" in r.stdout
+    assert r.returncode == 0 and "TO REVIEW: e4b.train.x" in r.stdout
 
 
 def test_ci_runs_the_check():
@@ -260,7 +270,7 @@ def _reentrant_with_no_input(run):
 
 
 @pytest.mark.filterwarnings("ignore:None of the inputs have requires_grad")
-def test_the_fault_live_and_one_wrong_gradient_among_good_ones(tmp_path):
+def test_the_fault_live_and_one_wrong_gradient_among_good_ones(tmp_path, capsys):
     ref = _read(_Net(), "reference")
     same = gg.compare(ref, _read(_Net()))
     assert (same["verdict"], same["expected"], same["same_bytes"], same["losses_equal"], same["zero_signs"]) == ("PASS", 12, 12, True, 0)
@@ -286,7 +296,7 @@ def test_the_fault_live_and_one_wrong_gradient_among_good_ones(tmp_path):
     assert (worst["different"], worst["same_bytes"], worst["worst"]["name"]) == (1, 9, name)          # the largest, not the first or the last
     assert worst["worst"]["relative"] == pytest.approx(0.03, rel=1e-2)
     gg.write(ok, tmp_path / "grad_gate-fused.json")
-    assert gg.main(["check", str(tmp_path / "grad_gate-fused.json")]) == 0
+    assert gg.main(["check", str(tmp_path / "grad_gate-fused.json")]) == 0 and "no control" in capsys.readouterr().out
 
 
 def test_each_kind_of_bad_gradient_is_named_and_no_tolerance_excuses_it():
@@ -337,12 +347,64 @@ def test_a_lost_slice_cannot_hide_and_one_the_batch_never_reached_is_counted(tmp
     assert gg.main(["check", str(tmp_path / "g.json")]) == 0 and "1 of 64 expert slices not exercised by this batch" in capsys.readouterr().out
 
 
-def test_a_tolerance_is_capped_and_its_registration_is_here():
+def test_an_adapter_that_was_left_out_leaves_the_speed_unread(tmp_path, capsys):
+    """left_out=["*"] with a short list of expected tensors reads PASS on the fault: the attention that got no gradient is not in the list."""
+    def read(net, arm):
+        return _read(net, arm, expected=[a for a in gg.installed_adapters(net) if "layers.2.mlp" in a[0]], left_out=["*"])
+    r = gg.compare(read(_Net(), "reference"), read(_Net(_reentrant_with_no_input), "fused"), control=read(_Net(), "reference"))
+    gg.write(r, tmp_path / "g.json")
+    assert r["verdict"] == "PASS" and r["expected"] == 2 and r["left_out"]["count"] == len(r["left_out"]["adapters"]) == 10
+    assert gg.main(["check", str(tmp_path / "g.json")]) == 0 and "10 parameters left out" in capsys.readouterr().out
+    says, why = _reduce(0.84, r)
+    assert says == "VOID" and "left out 10 installed adapter" in why[0]
+    assert _reduce(0.84, r, left_out=["layers.0.*", "layers.1.*"])[1] == [
+        "the gradient record left out 2 installed adapter tensor(s), such as ['layers.2.attn.lora_A', 'layers.2.attn.lora_B']"]
+    assert _reduce(0.84, r, left_out=["layers.[01].*", "layers.2.attn.*"]) == ("WIN", [])
+    first = {"count": 0, "names": []}                            # a record of the first version does not list the adapters
+    assert _reduce(0.84, _passing(left_out=first)) == ("WIN", []) and _reduce(0.84, _passing(left_out={**first, "count": 1}))[0] == "VOID"
+
+
+def test_a_lost_row_of_a_matrix_is_not_excused_by_a_tolerance():
+    name = "layers.1.mlp.lora_B"
+    small = lambda p: p[name].grad[3].mul_(1e-4)                 # noqa: E731
+
+    def lost(p):
+        p[name].grad[3].zero_()
+    ref, tol = _read(_Net(), "reference", after=small), {**TOL, "relative": gg.CAP}
+    r = gg.compare(ref, _read(_Net(), after=lost), tol)
+    assert r["verdict"] == "DIFFER" and r["examples"] == {"zero": [f"{name}[3]"]} and r["worst"]["relative"] < 1e-3
+    assert gg.compare(ref, _read(_Net(), after=lambda p: p[name].grad[3].mul_(2e-4)), tol)["verdict"] == "PASS"
+
+
+def test_losses_per_micro_batch_and_a_tuple_in_the_base_survive_the_file(tmp_path):
+    def read(arm, last=2.0):
+        net = _Net()
+
+        def backward():
+            net(X).square().mean().backward()
+            return [torch.tensor(1.0), last]
+        return gg.read(net, backward, arm=arm, base={"model": "toy", "layers": (0, 1)}, batch={"x": X}, objective="mean square", commits=COMMITS)
+    r = gg.compare(read("reference"), read("fused"))
+    gg.write(r, tmp_path / "g.json")
+    back = json.loads((tmp_path / "g.json").read_text(encoding="utf-8"))
+    assert back["loss"] == {"reference": [1.0, 2.0], "arm": [1.0, 2.0]} and back["losses_equal"]
+    assert _reduce(0.84, back, base={"model": "toy", "layers": (0, 1)}) == ("WIN", [])
+    assert gg.compare(read("reference"), read("fused", float("nan")))["verdict"] == "VOID"
+
+
+def test_a_tolerance_is_capped_and_its_registration_is_here(tmp_path, monkeypatch):
     ref, new = _read(_Net(), "reference"), _read(_Net(), after=lambda p: p["layers.1.mlp.lora_A"].grad.mul_(1.001))
     assert gg.compare(ref, new, {**TOL, "relative": gg.CAP})["verdict"] == "PASS"
-    for bad in ({"relative": gg.CAP + 1e-6}, {"relative": float("inf")}, {"registered": "bench/x/ABSENT-PREREG.md"}, {"registered": ""}, {"reason": " "}):
-        r = gg.compare(ref, new, {**TOL, **bad})
-        assert r["verdict"] == "VOID", bad
+    for bad in ({"relative": gg.CAP + 1e-6}, {"relative": float("inf")}, {"registered": "bench/x/ABSENT-PREREG.md"}, {"registered": ""}, {"registered": "README.md"}, {"reason": " "}):
+        assert gg.compare(ref, new, {**TOL, **bad})["verdict"] == "VOID", bad
+        with pytest.raises(ValueError, match="tolerance"):       # and before any reading
+            gg.check_tolerance({**TOL, **bad})
+    gg.check_tolerance(TOL)
+    flat = {**TOL, "registered": "bench/x/X-PREREG.md#bars"}     # a staging folder holds the file by its name alone
+    (tmp_path / "X-PREREG.md").write_text("bars", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    gg.check_tolerance(flat)
+    assert gg.compare(ref, new, flat)["verdict"] == "PASS"
 
 
 def test_a_reference_that_proves_nothing_is_void(tmp_path):
@@ -443,7 +505,7 @@ def test_expected_are_the_installed_adapters_and_the_start_is_shared_and_put_bac
         p.grad = torch.ones_like(p) if p.requires_grad else None
     again = _read(net)
     assert all(torch.equal(again["grads"][n], g) for n, g in r["grads"].items()) and all(p.grad is None for p in net.parameters())
-    assert (r["expected_from"], r["left_out"], r["mode"]) == ("installed adapters", [], "train")
+    assert (r["expected_from"], r["left_out"], r["mode"]) == ("installed adapters", {"trains": [], "adapters": []}, "train")
     net.layers[1].attn.lora_A.requires_grad_(False)              # frozen by mistake: still expected, and the message says what to do if not
     cut = gg.compare(_read(_Net(), "reference"), _read(net))
     assert cut["examples"]["missing"] == ["layers.1.attn.lora_A"] and "pass expected=" in gg.verdict(cut)[1][0]
@@ -483,14 +545,15 @@ def test_what_a_reading_refuses():
     with pytest.raises(ValueError, match=r"1 parameter\(s\) train but are not expected.*gate"):
         _read(net)
     named = _read(net, left_out=["gat*"])
-    assert named["left_out"] == ["gate"]
+    assert named["left_out"] == {"trains": ["gate"], "adapters": []}
     r = gg.compare(_read(_Net(), "reference"), named)            # the reference does not train it
-    assert r["verdict"] == "VOID" and r["unlike"] == ["left_out"] and r["left_out"] == {"count": 1, "names": ["gate"]}
+    assert r["verdict"] == "VOID" and r["unlike"] == ["left_out"] and r["left_out"] == {"count": 1, "names": ["gate"], "adapters": []}
     some = twice[:4]
     for _, p in gg.installed_adapters(net)[4:]:
         p.requires_grad_(False)
     part = _read(net, expected=some, left_out=["gate"])          # the caller's list; the adapters that do not train are in the record
-    assert part["expected_from"] == "the caller" and len(part["grads"]) == 4 and len(part["left_out"]) == 9
+    assert part["expected_from"] == "the caller" and len(part["grads"]) == 4
+    assert part["left_out"]["trains"] == ["gate"] and part["left_out"]["adapters"] == sorted(n for n, _ in twice[4:])
 
 
 @pytest.mark.parametrize("off", [lambda net: net.eval(), lambda net: net.layers[1].eval(), lambda net: net.layers[1].attn.eval()])
@@ -504,6 +567,17 @@ def test_a_model_or_a_part_of_it_in_eval_mode_is_refused(off):
     net.train()
     with pytest.raises(ValueError, match=r"call model.train\(\) first"):       # or the step switches it off
         _read(net, after=lambda p: off(net))
+    net.train()
+
+    def there_and_back():
+        off(net)
+        loss = net(X).square().mean()
+        loss.backward()
+        net.train()
+        return loss.detach()
+    with pytest.raises(ValueError, match=r"call model.train\(\) first"):       # or only while it runs
+        gg.read(net, there_and_back, arm="a", base={"model": "toy"}, batch={"x": X}, objective="o", commits=COMMITS)
+    assert not net._forward_pre_hooks and not torch.nn.modules.module._global_forward_pre_hooks
 
 
 # -- the fault of release 0.60.0 itself, in a real model -------------------------------------------------------------------------------------

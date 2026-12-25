@@ -10,11 +10,11 @@ COVERED is each row that is current or projected, measured on SINCE or later (or
 an area is refused, not passed over. A covered row
 
 * lists at least one ``grad_gate*.json`` in ``evidence``, and every one listed reads PASS (its counts are read again, not its verdict alone),
-  compares two arms and names the row's model; or
+  compares two arms with a control reading, names the row's model, and any tolerance names a tracked ``*PREREG*.md``; or
 * has an entry in ``docs/claims-without-gradient-record.json`` that says why it has none, one of WHY. ``registered before the rule`` also names
   the registration: a tracked ``*PREREG*.md`` whose first commit is older than SINCE.
 
-This check does not judge the words of a claim. It prints every row that has an entry, so a reviewer reads each reason. A record shows that the
+This check does not judge the words of a claim. It prints every row that has an entry, and what each record leaves open, for the reviewer. A record shows that the
 arm it names computes the reference's gradients; that the row's number is that arm's is for the reviewer too.
 
     python scripts/check_gradient_records.py            exit 0 clean, 1 on findings, 2 when a file cannot be read
@@ -59,37 +59,47 @@ def covered(c: dict) -> bool:
             or (c["area"] != "serve" and bool(PER_STEP.search(unit))))
 
 
-def _record(gate, root: Path, path: str, model: str) -> list:
-    """Why the record at ``path`` does not stand for a row about ``model``."""
+def _git(root: Path, *args):
+    return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True)
+
+
+def _registration(root: Path, path: str) -> list:
+    if not re.fullmatch(r"[^\s:]*PREREG[^/\s:]*\.md", path):
+        return [f"{path or 'no registration'} is not a *PREREG*.md"]
+    return [f"{path} is not a tracked file"] if _git(root, "ls-files", "--error-unmatch", "--", path).returncode else []
+
+
+def _record(gate, root: Path, path: str, model: str) -> tuple[list, list]:
+    """Why the record at ``path`` does not stand for a row about ``model``, and what a record that stands leaves open."""
     try:
         record = json.loads((root / path).read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
-        return [f"not readable ({type(e).__name__})"]
+        return [f"not readable ({type(e).__name__})"], []
     says, why = gate.verdict(record)
     if says != "PASS":
-        return [f"reads {says}: {'; '.join(why)}"]
+        return [f"reads {says}: {'; '.join(why)}"], []
     if record["kind"] != "arms":
-        return ["only shows that one arm repeats itself"]
+        return ["only shows that one arm repeats itself"], []
     name = str(record["base"].get("model") or "").split("@")[0].strip()
-    return [] if name and name.lower() in model.lower() else [f"is about {name or 'no model'}, the row about {model or 'no model'}"]
+    bad = [] if name and name.lower() in model.lower() else [f"is about {name or 'no model'}, the row about {model or 'no model'}"]
+    if record.get("control") is None:
+        bad.append("has no control: whether its reference repeats itself was not read")
+    if record.get("tolerance"):
+        bad += [f"has a tolerance, but {w}" for w in _registration(root, str(record["tolerance"].get("registered") or "").split("#")[0])]
+    return bad, gate._notes(record)
 
 
 def _registered_before(root: Path, path: str) -> list:
     """Why ``path`` is not a registration that is older than the rule. Every branch counts: a registration is pushed before it is merged."""
-    if not re.fullmatch(r"[^\s:]*PREREG[^/\s:]*\.md", path):
-        return [f"{path or 'no registration'} is not a *PREREG*.md"]
-
-    def git(*args):
-        return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True)
-    if git("ls-files", "--error-unmatch", "--", path).returncode:
-        return [f"{path} is not a tracked file"]
-    added = git("log", "--all", "--diff-filter=A", "--format=%ct", "--", path).stdout.split()
+    if _registration(root, path):
+        return _registration(root, path)
+    added = _git(root, "log", "--all", "--diff-filter=A", "--format=%ct", "--", path).stdout.split()
     rule = datetime.datetime.fromisoformat(SINCE).replace(tzinfo=datetime.timezone.utc).timestamp()
     return [] if added and min(map(int, added)) < rule else [f"{path} has no commit before {SINCE}"]
 
 
 def findings(root: Path, claims: list, without: dict) -> tuple[list, list]:
-    """``(findings, notes)``: a note for every covered row that has no record and says why."""
+    """``(findings, notes)``: a note for every covered row that has no record and says why, and for what a record leaves open."""
     gate, bad, notes, used = _gate(), [], [], set()
     for c in claims:
         if not covered(c):
@@ -99,7 +109,10 @@ def findings(root: Path, claims: list, without: dict) -> tuple[list, list]:
             continue
         records = [e.split("#")[0] for e in c.get("evidence") or [] if isinstance(e, str) and RECORD.match(e.split("#")[0].rsplit("/", 1)[-1])]
         if records:
-            bad += [f"{c['id']}: {path} {w}" for path in records for w in _record(gate, root, path, str(c.get("model") or ""))]
+            for path in records:
+                why, still = _record(gate, root, path, str(c.get("model") or ""))
+                bad += [f"{c['id']}: {path} {w}" for w in why]
+                notes += [f"{c['id']}: {path}: {w}" for w in still]
             continue
         entry = without.get(c["id"])
         if entry is None:
@@ -112,7 +125,7 @@ def findings(root: Path, claims: list, without: dict) -> tuple[list, list]:
             bad.append(f"{c['id']}: {WITHOUT} gives no reason of {list(WHY)}")
         elif why == BEFORE:
             bad += [f"{c['id']}: {w}" for w in _registered_before(root, path)]
-        notes.append(f"{c['id']}: {why}{f' ({path})' if path else ''}: {c.get('unit') or 'no unit'}")
+        notes.append(f"{c['id']}: no record, {why}{f' ({path})' if path else ''}: {c.get('unit') or 'no unit'}")
     bad += [f"{cid}: has an entry in {WITHOUT} and needs none" for cid in sorted(set(without) - used)]
     return bad, notes
 
@@ -131,11 +144,11 @@ def main(argv=None) -> int:
         return 2
     bad, notes = findings(root, claims, without)
     for line in notes:
-        print(f"NO RECORD: {line}")
+        print(f"TO REVIEW: {line}")
     for line in bad:
         print(f"FAIL: {line}")
     if not bad:
-        print(f"OK: every training claim measured from {SINCE} on names a gradient record that passes, or says why it has none ({len(notes)})")
+        print(f"OK: every training claim measured from {SINCE} on names a gradient record that passes, or says why it has none")
     return 1 if bad else 0
 
 
