@@ -19,14 +19,18 @@ priced, so give a number well below the card's size.
 
 One micro-batch is priced at a time. A loop that runs a second forward before the first one's backward holds the kept layers of both.
 
-**The kernel's compact adapter form** (``NF4_QLORA_COMPACT_DELTA=1``) is on for the whole run while the setting is, in the recomputed layers too: the
-same values. It saves the processor work and gives the card more: without kept layers, in an older version, it once made a step 1.3 to 1.6 % slower on
-a fast processor. Whether it lowers the peak depends on the run. To leave it off in the recomputed layers, set ``NF4_QLORA_COMPACT_DELTA=0`` before the setting is applied; any value
-you set yourself holds there. A kept layer always uses the form, since its price needs it.
+**The kernel's compact adapter form** (``NF4_QLORA_COMPACT_DELTA=1``): a kept layer always uses it, since its price needs it. With bf16 expert
+adapters the setting turns it on in the recomputed layers too. With fp32 ones it does not: there the kernel rounds the padded block to a few sizes,
+which can be worth more on a slow processor, and the compact form does not. The adapters' dtype is read when the setting is applied; after a change of
+dtype, apply it again. The form saves the processor work and gives the card more. With bf16 adapters and no kept layers a step read 0.4 to 1.3 %
+faster with it (``bench/kml``). An older version read 1.3 % slower with it on a fast processor, and 3 to 5 % faster on two slower ones. Whether it
+lowers the peak depends on the run. A value of the variable that you set before the setting is applied holds in the recomputed layers: ``0`` leaves
+the form off there. The variable belongs to the process: a second model in it, without kept layers, uses the form as well. A ``1`` that you set while
+a model with this setting is alive goes when that model does.
 
 **What a kept layer holds** is less than autograd would hold on its own: :mod:`~experts4bit_qlora.engines.kept_tensors` makes the cheap ones again.
-Loss and gradients are the bytes of the recomputed layer, but for ``E4B_DOWN_SKIP=1``: there the recompute itself rounds the routing weights'
-gradient another way, and a kept layer does not.
+Loss and gradients are the bytes of the recomputed layer, with two exceptions. With ``E4B_DOWN_SKIP=1`` the recompute itself rounds the routing
+weights' gradient another way, and a kept layer does not. With fp32 expert adapters, gradients can differ slightly from the default on some processors.
 
 **Measured on one card, in one recipe.** Qwen3-30B-A3B on an RTX 5090, lane KBL's recipe with ``NF4_QLORA_COMPACT_DELTA=1`` for the whole run and a limit
 of 24.0 GB: a step took 0.82 to 0.84 of the defaults' time, at a peak of 23.79 GB allocated and 25.26 GB reserved (``bench/kbl/RESULTS-kbl.md``). That
@@ -97,7 +101,7 @@ def _refusal(model, layers):
 class KeptLayers:
     """The setting as installed on one model. ``report()`` says what it did."""
 
-    def __init__(self, model, limit_bytes, choose, adapters=()):
+    def __init__(self, model, limit_bytes, choose, adapters=(), compact=True):
         self.stack, self.layers, self.adapters = model.model, list(model.model.layers), list(adapters)
         self.limit_bytes, self.choose = int(limit_bytes), functools.lru_cache(maxsize=None)(choose)
         self.on = [False] * len(self.layers)            # which layers the forward that is running keeps
@@ -109,7 +113,8 @@ class KeptLayers:
             layer.forward = self._wrap(i, layer.forward)
         self._hooks = (self.stack.register_forward_pre_hook(self._before, with_kwargs=True),
                        self.stack.register_forward_hook(self._after, always_call=True))
-        self._compact = weakref.finalize(self, kept_tensors.compact_from_now())       # taken back once: by remove(), or when the model is gone
+        # the kernel's compact form in the recomputed layers too: taken back once, by remove() or when the model is gone
+        self._compact = weakref.finalize(self, kept_tensors.compact_from_now() if compact else lambda: None)
         self._compact.atexit = False
 
     def _wrap(self, i, forward):
@@ -219,7 +224,7 @@ def keep_layers_under(model, gb: float, setup, *, topology=None, optimizer: str 
 
     def choose(tokens, width, first=False):
         return recipe.kept_layers(shapes, setup, tokens, held, card=card, width=width, new_gradients=new if first else 0)[0]
-    model._e4b_kept_layers = KeptLayers(model, gb * 1e9, choose, adapters)
+    model._e4b_kept_layers = KeptLayers(model, gb * 1e9, choose, adapters, compact=setup.adapter_dtype == "bf16")
     return model._e4b_kept_layers
 
 

@@ -24,6 +24,7 @@ try:                                    # Triton is a Linux-only dependency; wit
 except ImportError:                     # pragma: no cover - exercised on macOS installs
     triton = tl = None
 
+from .second_gradient import UNFUSED, refuse_second_gradient
 from .triton_prebind import prebind
 
 __all__ = ["rmsnorm_frozen", "enable_fused_rmsnorm_train", "disable_fused_rmsnorm_train", "RMSNORM_TRAIN_STATS"]
@@ -116,6 +117,8 @@ class RMSNormFrozen(torch.autograd.Function):
 
     @staticmethod
     def backward(ctx, dy):
+        if torch.is_grad_enabled():                                 # dx depends on x, and the kernel writes outside autograd
+            refuse_second_gradient("the fused RMSNorm", UNFUSED + " Switched on by itself: disable_fused_rmsnorm_train(model).")
         x2, weight, r = ctx.saved_tensors
         N = x2.shape[1]
         dy2 = dy.reshape(-1, N)
