@@ -41,6 +41,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from .absmax_dq import expert_absmax_rows
+from .engines import kept_tensors
 
 if TYPE_CHECKING:
     from . import Experts4bit
@@ -1078,7 +1079,7 @@ class LoRALinear(nn.Module):
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         # Same dtype rule as ExpertsLoRA._lora: adapters may sit in a different precision than the
         # activations; compute the delta in the adapter dtype, cast back (no-op when they match).
-        delta = _scaled(F.linear(F.linear(x.to(self.lora_A.dtype), self.lora_A), self.lora_B), self.scaling)
+        delta = _scaled(F.linear(kept_tensors.cast_linear(x, self.lora_A), self.lora_B), self.scaling)
         return self.base(x) + delta.to(x.dtype)
 
 

@@ -126,7 +126,7 @@ def test_probe_does_not_route_through_the_package_primitive():
     """
     torch = pytest.importorskip("torch")
     pytest.importorskip("bitsandbytes")
-    from experts4bit_qlora import ExpertsNbit
+    from experts4bit_qlora import Experts4bit, ExpertsNbit
 
     import quant_guard
 
@@ -136,13 +136,15 @@ def test_probe_does_not_route_through_the_package_primitive():
     def _boom(*a, **kw):
         raise RuntimeError("simulated total break of from_float")
 
-    original, quant_guard._PROBE_CACHE = ExpertsNbit.from_float, {}
+    # the classmethod itself: ``ExpertsNbit.from_float`` is bound, and put back it would build an ExpertsNbit for every subclass from then on
+    original, quant_guard._PROBE_CACHE = ExpertsNbit.__dict__["from_float"], {}
     try:
         ExpertsNbit.from_float = classmethod(lambda cls, *a, **kw: _boom())
         assert quant_guard.quantize_unavailable_reason("cpu", "nf4", 64) is None
     finally:
         ExpertsNbit.from_float = original
         quant_guard._PROBE_CACHE = {}
+    assert Experts4bit.from_float.__self__ is Experts4bit
     assert torch is not None  # keep the importorskip binding used
 
 
