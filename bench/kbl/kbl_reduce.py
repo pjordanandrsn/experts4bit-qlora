@@ -36,7 +36,7 @@ def own_copy(name):
 kml = own_copy("kml_reduce")
 
 # -- the pins: lane KML's, but for the package ---------------------------------------------------------------------------------------------------
-E4B_SHA = "9c4018925a8ff57c3f2ba69312bceda3c5a46e28"
+E4B_SHA = "f4337fd0fcc8f530ae85306166bece6970b31ff7"
 GNF4_SHA, TORCH, TRITON = kml.GNF4_SHA, kml.TORCH, kml.TRITON
 ARM_FILE_SHA256, TEXT_SHA256, TOKENS_SHA256 = kml.ARM_FILE_SHA256, kml.TEXT_SHA256, kml.TOKENS_SHA256
 
