@@ -110,6 +110,15 @@ def test_a_wrong_record_is_void(tmp_path, file, key, value):
     assert R.reduce_dir(out)["verdict"] == "VOID"
 
 
+def test_two_tokenizers_that_disagree_are_void(tmp_path):
+    """Each model's record agrees with its own tokenizer, so only the comparison of the two can see it."""
+    out = evidence(tmp_path, {"whole": (555, 510), "cut": (538, 538)})
+    put(out / "launch.json", dict(launch(), prompts={"whole": "c" * 64, "cut": "d" * 64}))
+    put(out / "model-cut.json", dict(record("cut"), prompts_sha256="d" * 64))
+    doc = R.reduce_dir(out)
+    assert doc["verdict"] == "VOID" and "launch: prompts" in doc["why"], doc
+
+
 @pytest.mark.parametrize("file", ["launch.json", "model-whole.json", "passes/whole-base.json", "passes/cut-sql.json"])
 def test_a_missing_record_is_void(tmp_path, file):
     out = evidence(tmp_path, {"whole": (555, 510), "cut": (538, 538)})
