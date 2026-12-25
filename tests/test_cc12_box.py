@@ -36,6 +36,7 @@ WORDS = "alpha beta gamma delta red green blue cat dog fish one two three sun mo
 STAGED = ("cc12_run.sh", "cc12_box.py", "cc12_reduce.py", "cc12_recipes.py")
 BORROWED = ("p146/p146_box.py", "sapi/sapi_data.py", "common/card_clock.py", "common/card_clock_timed.py")
 GB = 10**9
+ROWS = 240                                                            # the longer arms' rows: enough that Amendment 1's rule adds a step
 PATHS = os.pathsep.join(filter(None, (str(REPO), os.environ.get("PYTHONPATH"))))
 
 
@@ -95,9 +96,9 @@ def build(root):
     D = _load("sapi_data", REPO / "bench" / "sapi" / "sapi_data.py")
     talks = [{"system": "You may call: " + json.dumps([{"name": f"f{i}", "description": words(5, 60), "parameters": {
         "properties": {"x": {"type": "string"}}}}]), "conversations": [{"from": "user", "value": words(3, 30)},
-        {"from": "assistant", "value": f"[f{i}(x='{r.choice(WORDS)}')]"}]} for i in range(200)]
+        {"from": "assistant", "value": f"[f{i}(x='{r.choice(WORDS)}')]"}]} for i in range(ROWS + 80)]
     (root / "data.json").write_text(json.dumps(talks))
-    parts = {"train": range(8, 128), "val": range(8)}
+    parts = {"train": range(8, 8 + ROWS), "val": range(8)}
     api = {p: {"ids": [f"api-{i}" for i in ids], "sha256": D.digest([D.api_item(i, talks[i])[0] for i in ids])} for p, ids in parts.items()}
     (root / "sapi_ids.json").write_text(json.dumps({"items": {"api": api}}))
 
@@ -312,8 +313,8 @@ def stage(w, tiny):
                      (rule.UPDATED_PACKAGE_SHA256, rule.package_digest(REPO / "experts4bit_qlora")),
                      ("GATE = 1 << 30", f"GATE = {1767 * 4 * 257}"), ("SHARE = 5 ", "SHARE = 2956 "),       # 1,767 tokens again, and 2.4 of those
                      ("LAYERS = 48", "LAYERS = 2"), ("WARM, TIMED = 2, 32", "WARM, TIMED = 2, 8"),
-                     ("VOCAB = 151_936", "VOCAB = 257"), ('(("train", 3000), ("val", 64))', '(("train", 120), ("val", 8))'),
-                     ('"N_TRAIN": "3000"', '"N_TRAIN": "120"')):
+                     ("VOCAB = 151_936", "VOCAB = 257"), ('(("train", 3000), ("val", 64))', f'(("train", {ROWS}), ("val", 8))'),
+                     ('"N_TRAIN": "3000"', f'"N_TRAIN": "{ROWS}"')):
         if old == new:                                            # this tree has one of the two registered packages
             continue
         assert text.count(old) == 1, old
@@ -402,7 +403,7 @@ def test_the_whole_box_run(rehearsals):
     if sys.platform.startswith("linux"):
         assert all(v["arms"][n]["host_memory"]["VmHWM"] > 2**27 and "VmSwap" in v["arms"][n]["host_memory"] for n in v["arms"])
     assert all(0 < t["answer_tokens_a_s"] < t["tokens_a_s"] for t in (v["arms"][n]["time"] for n in ("default", "long", "stock")))
-    assert v["arms"]["default"]["time"]["run_steps"] == 1000 and v["arms"]["long"]["time"]["run_rows"] == 120
+    assert v["arms"]["default"]["time"]["run_steps"] == 1000 and v["arms"]["long"]["time"]["run_rows"] >= ROWS
     assert all(len(v["arms"][n]["worst"]) >= 3 for n in v["arms"])
     assert all(x["padding"] >= 1 for a in v["arms"].values() for x in a["worst"])            # the kernel counted, step by step
 
