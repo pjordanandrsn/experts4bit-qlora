@@ -2,7 +2,6 @@
 """The whole runs' settings, trials and two decisions (bench/wholeruns/whole_sides.py, whole_read.py)."""
 
 import copy
-import itertools
 import json
 import sys
 from pathlib import Path
@@ -93,64 +92,171 @@ def test_packing_off_is_tried_only_where_packing_took_updates_away():
 
 
 # ---- after the development boxes -------------------------------------------------------------------------------------------------
+VERSIONS, TORCH = {"e4b": "1", "unsloth": "2", "axolotl": "3"}, {"torch": "2.14.1", "cuda": "13.0", "commit": "t"}
+
+
 def dev():
     def run(n, loss, right, s, **k):
-        return {"examples": n, "loss": loss, "right": right, "predicted_s": s, "settings": k}
-    base = {"digest": "d", "loss": 1.0, "right": 20}
-    return {"e4b": {"base": base, "pace_s": 100, "runs": [run(3000, 0.10, 300, 2000), run(1000, 0.12, 280, 1200)]},
-            "unsloth": {"base": base, "pace_s": 200, "runs": [run(3000, 0.20, 200, 1800, packing=None), run(3000, 0.10, 300, 1900, packing=False), run(1000, 0.40, 200, 900)]},
-            "axolotl": {"base": base, "pace_s": 100, "runs": [run(3000, 0.12, 290, 1000), run(1000, 0.13, 280, 700)]}}
+        return {"name": str(n) + ("-unpacked" if k.get("packing") is False else ""), "examples": n, "loss": loss, "right": right, "predicted_s": s, "settings": k, "stop": None, "why": None, "updates": n // 16, "facts": {"rows": n}}
+
+    def box(side, pace, *runs):
+        trials = [{"name": f"trial-{i}", "stop": None, "settings": {}, "predicted_s": 1} for i in (1, 2)]
+        return {"side": side, "versions": VERSIONS, "torch": TORCH, "base": {"digest": "d", "loss": 1.0, "right": 20}, "pace_s": pace, "trials": trials, "runs": list(runs), "gradients": {}, "snapshots": ["m@c0", "copy@c0"], "done": True}
+    return {"e4b": box("e4b", 100, run(3000, 0.10, 300, 2000), run(1000, 0.12, 280, 1200)),
+            "unsloth": box("unsloth", 200, run(3000, 0.20, 200, 1800, packing=None), run(3000, 0.10, 300, 1900, packing=False), run(1000, 0.40, 200, 900)),
+            "axolotl": box("axolotl", 100, run(3000, 0.12, 290, 1000), run(1000, 0.13, 280, 700))}
 
 
 def test_the_worse_competitor_sets_the_target_and_our_adapter_does_not():
     d = dev()
-    got = R.decide(d)
+    got = R.decide(d, {})
     assert got["race"] and got["set_by"] == "axolotl" and got["target"] == pytest.approx(1 - 0.9 * 0.88)                  # Unsloth's better run is at 0.10
     d["e4b"]["runs"][0]["loss"] = 0.19
-    assert R.decide(d)["target"] == got["target"]
+    assert R.decide(d, {})["target"] == got["target"]
 
 
 def test_the_shortest_passing_run_is_raced_and_1000_examples_need_95_percent():
-    got = R.decide(dev())["sides"]
+    got = R.decide(dev(), {})["sides"]
     assert {s: v["examples"] for s, v in got.items()} == {"e4b": 1000, "unsloth": 3000, "axolotl": 1000} and got["unsloth"]["predicted_s"] == 1800
     d = dev()
     d["e4b"]["runs"][1]["loss"] = 0.17                                                                                     # under the target of 0.208, over 0.164
-    assert R.decide(d)["sides"]["e4b"]["examples"] == 3000
+    assert R.decide(d, {})["sides"]["e4b"]["examples"] == 3000
 
 
 def test_the_limit_is_twice_the_prediction_on_the_slowest_box():
-    got = R.decide(dev())["sides"]
+    got = R.decide(dev(), {})["sides"]
     assert (got["e4b"]["limit_s"], got["unsloth"]["limit_s"]) == (2 * 1200 * 2, 2 * 1800)
 
 
 def test_no_race_without_one_base_a_target_or_the_room():
     d = dev()
     d["axolotl"]["base"] = {"digest": "d", "loss": 1.0011, "right": 20}
-    assert R.decide(d)["race"] is None and "not the same" in R.decide(d)["why"]
+    assert R.decide(d, {})["race"] is None and "not the same" in R.decide(d, {})["why"]
     d = dev()
     for s in ("unsloth", "axolotl"):
         for r in d[s]["runs"]:
             r["right"] = 39                                                                                                # 19 of 400 is under five points
-    assert "nothing sets a target" in R.decide(d)["why"]
+    assert "nothing sets a target" in R.decide(d, {})["why"]
     d["unsloth"]["runs"][1]["right"] = 40
-    assert R.decide(d)["set_by"] == "unsloth" and R.decide(d)["not_raced"] == {"axolotl": "no run of its own passed"}
+    assert R.decide(d, {})["set_by"] == "unsloth" and R.decide(d, {})["not_raced"] == {"axolotl": "no run of its own passed"}
     d = dev()
     for r in d["unsloth"]["runs"]:
         r["predicted_s"] = 8000
-    assert R.decide(d)["race"] is None and "and a box has 5.8" in R.decide(d)["why"]
+    assert R.decide(d, {})["race"] is None and "and a box has 5.7" in R.decide(d, {})["why"]
+
+
+def blank(d, side, *names, **k):
+    for r in d[side]["trials"] + d[side]["runs"]:
+        if r["name"] in names:
+            r.update(k or {"loss": None, "right": None, "why": "exit code 1"})
+    return d
+
+
+def cause(kind, side="axolotl", *what):
+    return {side: {w: {"cause": kind, "why": "read in the log"} for w in what}}
+
+
+@pytest.mark.parametrize("side, name, change, what", [("axolotl", "3000", {}, "score 3000"), ("unsloth", "1000", {}, "score 1000"), ("e4b", "3000", {"stop": "train", "loss": None, "right": None}, "3000"),
+                                                      ("unsloth", "trial-2", {"stop": "fetch"}, "trial-2"), ("axolotl", "1000", {"facts": None}, "rows 1000"), ("axolotl", "3000", {"facts": {"rows": None}}, "rows 3000")])
+def test_nothing_is_decided_while_something_is_missing_without_a_cause(side, name, change, what):
+    """One blank score moved the target from 0.208 to 0.190, and nothing refused."""
+    d = blank(dev(), side, name, **change)
+    with pytest.raises(S.Refused, match=f"{side}, {what}: .*nobody has named the cause"):
+        R.decide(d, {})
+    for kind in S.VOID:                                                                                                    # not the library's doing: measured again, and nothing decided from what is left
+        with pytest.raises(S.Refused, match="that box is run again before anything is decided"):
+            R.decide(d, cause(kind, side, what))
+    got = R.decide(d, cause("library", side, what))
+    assert got["race"] and got["causes"][side][what]["cause"] == "library"
+
+
+def test_a_competitor_that_lost_every_score_is_not_dropped_in_silence():
+    d = blank(dev(), "axolotl", "3000", "1000")
+    with pytest.raises(S.Refused, match="nobody has named the cause"):
+        R.decide(d, cause("library", "axolotl", "score 3000"))
+    got = R.decide(d, cause("instructions", "axolotl", "score 3000", "score 1000"))
+    assert got["not_raced"] == {"axolotl": "no run of its own passed"} and [b["order"] for b in got["boxes"]] == [["e4b", "unsloth"], ["unsloth", "e4b"]] * 3
+
+
+def test_a_check_without_an_answer_does_not_cost_e4b_its_settings_in_silence():
+    d = dev()
+    d["e4b"]["gradients"] = {"start": {"answer": "hold", "why": None}, "chosen": {"answer": None, "why": "the box could not run it"}}
+    with pytest.raises(S.Refused, match="e4b, check: no answer from the gradient check"):
+        R.decide(d, {})
+    d["e4b"]["gradients"]["chosen"]["answer"] = "differ"
+    assert R.decide(d, {})["race"]
+    d["unsloth"]["snapshots"] = []
+    with pytest.raises(S.Refused, match="unsloth, models: no record"):
+        R.decide(d, {})
+
+
+def test_a_box_that_stopped_needs_its_cause_too():
+    d = dev()
+    d["axolotl"] = {"side": "axolotl", "stopped": {"why": "install-axolotl: exit code 1", "code": 11}}
+    with pytest.raises(S.Refused, match="axolotl, box: install-axolotl: exit code 1, and nobody"):
+        R.decide(d, {})
+    with pytest.raises(S.Refused, match="run again"):
+        R.decide(d, cause("box", "axolotl", "box"))
+    got = R.decide(d, cause("library", "axolotl", "box"))
+    assert got["race"] and set(got["sides"]) == {"e4b", "unsloth"} and got["not_raced"] == {"axolotl": "its box stopped: read in the log"}
+    del d["unsloth"]["done"]
+    with pytest.raises(S.Refused, match="unsloth, box: it did not finish"):
+        R.decide(d, cause("library", "axolotl", "box"))
+    d = dev()
+    d["e4b"]["stopped"] = {"why": "x"}
+    assert R.decide(d, cause("library", "e4b", "box"))["race"] is None
+
+
+def test_boxes_of_other_releases_or_builds_are_not_put_together():
+    for what, other in (("versions", {**VERSIONS, "axolotl": "4"}), ("torch", {**TORCH, "cuda": "12.8"})):
+        d = dev()
+        d["unsloth"][what] = other
+        with pytest.raises(S.Refused, match=f"the same {what}"):
+            R.decide(d, {})
+
+
+def test_the_race_is_written_down_whole():
+    got = R.decide(dev(), {})
+    assert got["versions"] == VERSIONS and got["torch"] == TORCH and got["untrained"] == {"loss": 1.0, "digest": "d"} and got["boxes"] == S.boxes(S.SIDES)
+    assert got["sides"]["unsloth"] == {"settings": {"packing": None}, "examples": 3000, "updates": 187, "rows": 3000, "predicted_s": 1800, "limit_s": 3600, "snapshots": ["m@c0", "copy@c0"]}
+
+
+@pytest.mark.parametrize("sides", [S.SIDES, ("e4b", "unsloth"), ("e4b", "axolotl")])
+def test_six_boxes_are_balanced_with_two_sides_as_with_three(sides):
+    got = S.boxes(sides)
+    assert [b["seed"] for b in got] == [1, 2, 3, 4, 5, 6] and all(sorted(b["order"]) == sorted(sides) for b in got)
+    for a in sides:
+        for b in set(sides) - {a}:
+            assert sum(x["order"].index(a) < x["order"].index(b) for x in got) == 3
+
+
+# ---- the limits of a development box -------------------------------------------------------------------------------------------------
+def test_every_step_of_a_development_box_fits_into_its_hours():
+    """Unsloth's limits alone allowed nine hours in a box of 5.8."""
+    for side in S.SIDES:
+        assert S.seconds(S.schedule(side)) + S.START_S + S.END_S <= S.BOX_S, side
+    assert max(S.schedule("unsloth").count(n) for n in (3000, 1000)) == 2 and S.schedule("axolotl").count(3000) == 1
 
 
 # ---- the race ----------------------------------------------------------------------------------------------------------------------
-RACE = {"target": 0.2, "sides": {s: {"examples": 1000} for s in S.SIDES}}
+def plan(sides=S.SIDES, **examples):
+    one = {"settings": {"a": 1}, "examples": 1000, "updates": 62, "rows": 1000, "limit_s": 5000, "snapshots": ["m@c0"]}
+    return {"race": True, "target": 0.2, "versions": VERSIONS, "torch": TORCH, "untrained": {"loss": 1.0, "digest": "d"}, "boxes": S.boxes(sides), "sides": {s: {**one, "examples": examples.get(s, 1000)} for s in sides}}
 
 
-def boxes(e4b=1000.0, unsloth=1200.0, axolotl=900.0, wobble=(0.99, 1.0, 1.01, 1.0, 0.99, 1.01)):
+RACE = plan()
+
+
+def boxes(e4b=1000.0, unsloth=1200.0, axolotl=900.0, wobble=(0.99, 1.0, 1.01, 1.0, 0.99, 1.01), race=RACE):
     out = []
-    for i, order in enumerate(itertools.permutations(S.SIDES)):
-        def run(s, w=wobble[i]):
-            s = s * w
-            return {"stop": None, "whole_s": s, "install_s": 100, "first_update_s": 0.4 * s, "training_s": s / 2, "downloading_s": 100, "bytes": 125e6 * 100, "loss": 0.1, "right": 500}
-        out.append({"id": f"b{i}", "order": list(order), "seed": i, "untrained": {"raw": 40, "chat": 100}, "sides": {"e4b": run(e4b, 1), "unsloth": run(unsloth), "axolotl": run(axolotl)}})
+    for i, b in enumerate(race["boxes"]):
+        now, sides = 0.0, {}
+        for side in b["order"]:
+            s = {"e4b": e4b, "unsloth": unsloth * wobble[i], "axolotl": axolotl * wobble[i]}[side]
+            sides[side] = {"stop": None, "began_s": now, "whole_s": s, "install_s": 100, "first_update_s": 0.4 * s, "training_s": s / 2, "downloading_s": 100, "bytes": 125e6 * 100, "loss": 0.1, "right": 500, "why": None, "cut_short": False,
+                           "version": VERSIONS[side], "torch": TORCH, "seed": b["seed"], "settings": {"a": 1}, "examples": race["sides"][side]["examples"], "updates": 62, "limit_s": 5000, "snapshots": ["m@c0"], "facts": {"rows": 1000, "packed": True}}
+            now += s + 5
+        out.append({"id": f"b{i}", "mark": f"m{i}", **b, "versions": VERSIONS, "done": True, "untrained": {"raw": 40, "chat": 100, "loss": 1.0, "digest": "d"}, "sides": sides})
     return out
 
 
@@ -199,10 +305,78 @@ def test_a_stop_needs_a_named_cause_and_the_cause_decides():
     assert [p["reached"]["e4b"] for p in miss["pairs"]] == [5, 5]                                                          # a crash in e4b is a miss like any other
     kit = {"b0": {"e4b": {"cause": "kit", "why": "a wrong path"}}}
     assert R.read(RACE, b, kit)["pairs"][0]["boxes"] == 5 and R.read(RACE, b, kit)["pairs"][0]["verdict"] == "not compared"
-    again = {**copy.deepcopy(boxes()[0]), "id": "b0-again"}
+    again = {**copy.deepcopy(boxes()[0]), "id": "b0-again", "mark": "another"}
     assert R.read(RACE, [*b, again], kit)["pairs"][0]["verdict"] == "faster"
     with pytest.raises(S.Refused, match="must not be run again"):
         R.read(RACE, [*boxes(), again], {})
+
+
+def test_a_finished_run_without_a_score_needs_a_cause_too():
+    """It raised a TypeError, with a cause named or without."""
+    b = boxes()
+    b[2]["sides"]["axolotl"].update(loss=None, right=None, why="exit code 1")
+    with pytest.raises(S.Refused, match="b2, axolotl: no score: exit code 1, and nobody"):
+        R.read(RACE, b, {})
+    assert by(R.read(RACE, b, cause("library", "b2", "axolotl")))["axolotl"]["reached"] == {"e4b": 6, "axolotl": 5}
+    assert by(R.read(RACE, b, cause("machine", "b2", "axolotl")))["axolotl"]["boxes"] == 5
+
+
+@pytest.mark.parametrize("change", [{"untrained": None, "untrained_why": "exit code 1"}, {"done": False, "untrained": None, "sides": {}}, {"lost": True}, {"untrained": {"raw": 40, "chat": 100, "loss": 1.0, "digest": "x"}},
+                                    {"untrained": {"raw": 40, "chat": 100, "loss": 1.1, "digest": "d"}}])
+def test_a_box_that_is_lost_or_has_another_base_is_void_and_never_a_result(change):
+    b = boxes()
+    b[4].update(change)
+    if change.get("lost"):
+        b[4] = {k: b[4][k] for k in ("id", "order", "seed", "lost")}                                                       # nothing came home from it
+    with pytest.raises(S.Refused, match="b4, box: .*nobody has named the cause"):
+        R.read(RACE, b, {})
+    with pytest.raises(S.Refused, match="no library's doing"):
+        R.read(RACE, b, cause("library", "b4", "box"))
+    got = R.read(RACE, b, cause("machine", "b4", "box"))
+    assert [p["verdict"] for p in got["pairs"]] == ["not compared"] * 2 and got["runs"][-1]["void"] and got["runs"][-1]["outcomes"]["box"][0] == "void"
+    again = {**boxes()[4], "id": "b4-again", "mark": "another"}
+    assert R.read(RACE, [*b, again], cause("machine", "b4", "box"))["pairs"][0]["verdict"] == "faster"
+
+
+@pytest.mark.parametrize("side, change, said", [
+    ("e4b", {"version": "0"}, "another release"), ("e4b", {"settings": {"a": 2}}, "other settings"), ("e4b", {"examples": 480}, "another length"), ("e4b", {"updates": 3}, "another number of updates"),
+    ("unsloth", {"torch": {**TORCH, "cuda": "12.8"}}, "another build of torch"), ("unsloth", {"seed": 9}, "another seed"), ("axolotl", {"limit_s": 9000}, "another time limit"),
+    ("axolotl", {"facts": {"rows": 480}}, "another number of rows"), ("axolotl", {"snapshots": ["m@c1"]}, "another model on the server"), ("axolotl", {"snapshots": []}, "another model on the server")])
+def test_a_receipt_of_another_race_is_refused(side, change, said):
+    """e4b's receipts of another version, with other settings, 480 examples and 3 updates still named a faster side."""
+    b = boxes()
+    b[1]["sides"][side].update(change)
+    with pytest.raises(S.Refused, match=f"b1 is not of this race: {side}: {said}"):
+        R.read(RACE, b, {})
+
+
+def test_one_boxs_result_is_not_another_boxs():
+    """A copy under another order and seed was taken for a second box."""
+    b = boxes()
+    b[1] = {**copy.deepcopy(b[0]), "id": "b1", **RACE["boxes"][1]}
+    with pytest.raises(S.Refused, match="b1 is not of this race: the sides did not run in its order"):
+        R.read(RACE, b, {})
+    b = boxes()
+    b[1]["mark"] = "m0"
+    with pytest.raises(S.Refused, match="handed in twice"):
+        R.read(RACE, b, {})
+    b = boxes()
+    b[1]["versions"] = {**VERSIONS, "e4b": "0"}
+    with pytest.raises(S.Refused, match="other releases"):
+        R.read(RACE, b, {})
+    b = boxes()
+    b[1]["seed"] = 7
+    with pytest.raises(S.Refused, match="no box with this order and seed"):
+        R.read(RACE, b, {})
+    with pytest.raises(S.Refused, match="no box for"):
+        R.read(RACE, boxes()[:5], {})
+
+
+def test_a_race_of_two_sides_can_be_read():
+    """Two sides have two orders, and six were asked for."""
+    two = plan(("e4b", "unsloth"))
+    got = R.read(two, boxes(race=two), {})
+    assert [(p["other"], p["verdict"], p["boxes"]) for p in got["pairs"]] == [("unsloth", "faster", 6)] and got["runs"][0]["rows"] == {"e4b": 1000, "unsloth": 1000}
 
 
 def test_the_time_limit_is_neither_a_miss_nor_a_time():
@@ -221,8 +395,8 @@ def test_a_run_that_the_box_cut_short_did_not_miss_its_limit():
 
 
 def test_what_a_box_needs_counts_the_untrained_model_among_the_scores():
-    got = R.decide(dev())
-    assert got["box_needs_s"] == 480 + sum(s["limit_s"] for s in got["sides"].values()) + 780 * (len(got["sides"]) + 1) and R.BOX_S - R.START_S == 5.8 * 3600
+    got = R.decide(dev(), {})
+    assert got["box_needs_s"] == S.seconds(S.race_schedule(S.SIDES)) + sum(s["limit_s"] for s in got["sides"].values()) and S.race_schedule(S.SIDES).count("held") == 3 and "untrained held" in S.race_schedule(S.SIDES)
 
 
 def test_form_comes_first_when_it_is_most_of_the_gain():
@@ -234,9 +408,8 @@ def test_form_comes_first_when_it_is_most_of_the_gain():
 
 
 def test_other_lengths_and_a_slow_start_are_said():
-    race = copy.deepcopy(RACE)
-    race["sides"]["unsloth"]["examples"] = 3000
-    b = boxes()
+    race = plan(unsloth=3000)
+    b = boxes(race=race)
     for x in b:
         x["sides"]["axolotl"]["first_update_s"] = 0.6 * x["sides"]["axolotl"]["whole_s"]
     got = R.read(race, b, {})
@@ -244,10 +417,15 @@ def test_other_lengths_and_a_slow_start_are_said():
 
 
 def test_the_commands_read_and_write_files(tmp_path):
-    for side, d in dev().items():
-        (tmp_path / f"{side}.json").write_text(json.dumps({"side": side, **d}))
-    assert R.main(["decide", *(str(tmp_path / f"{s}.json") for s in S.SIDES), "--out", str(tmp_path / "race.json")]) == 0
-    for x in boxes():
+    (tmp_path / "causes.json").write_text(json.dumps(cause("library", "axolotl", "trial-1")))
+    for side, d in blank(dev(), "axolotl", "trial-1", stop="first update").items():
+        (tmp_path / f"{side}.json").write_text(json.dumps(d))
+    files = [str(tmp_path / f"{s}.json") for s in S.SIDES]
+    assert R.main(["decide", *files, "--causes", str(tmp_path / "causes.json"), "--out", str(tmp_path / "race.json")]) == 0
+    race = json.loads((tmp_path / "race.json").read_text())
+    for x in boxes(race=race):
+        for side, r in x["sides"].items():
+            r.update({k: race["sides"][side][k] for k in ("settings", "updates", "limit_s")}, facts={"rows": race["sides"][side]["rows"]})
         (tmp_path / f"{x['id']}.json").write_text(json.dumps(x))
     assert R.main(["read", str(tmp_path / "race.json"), *(str(tmp_path / f"b{i}.json") for i in range(6)), "--out", str(tmp_path / "r.json")]) == 0
     assert json.loads((tmp_path / "r.json").read_text())["pairs"][0]["verdict"] == "faster"
@@ -257,4 +435,4 @@ def test_the_numbers_are_the_plans():
     for text in ("lies 90% of the way down", "with 95% of the way", "at least 5 points more", "to 0.001 in the loss", "no less than twice what its development box predicts", "six hours at most",
                  "the gap is at least 5%", "Its interval is 97.5%", "under 2%"):
         assert text in PLAN, text
-    assert (R.WAY, R.SHORT_WAY, R.POINTS, R.SAME_LOSS, R.SLACK, R.BOX_S, R.GAP, S.TIE) == (0.90, 0.95, 5, 0.001, 2.0, 21600, 0.05, 0.02)
+    assert (R.WAY, R.SHORT_WAY, R.POINTS, R.SAME_LOSS, R.SLACK, S.BOX_S, R.GAP, S.TIE) == (0.90, 0.95, 5, 0.001, 2.0, 21600, 0.05, 0.02)

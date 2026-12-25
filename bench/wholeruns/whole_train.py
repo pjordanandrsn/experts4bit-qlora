@@ -13,6 +13,7 @@ import json
 import math
 import random
 import sys
+import types
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -24,6 +25,11 @@ MASKED, CHECK_ROW = -100, 512                              # a label that is not
 R = W.RECIPE
 
 
+def saved():
+    """The file is closed. The clock reads this line, and a limit that comes later finds a finished run."""
+    print(W.SAVED.decode(), flush=True)
+
+
 def read(path):
     with open(path, encoding="utf-8") as fh:
         return [json.loads(line) for line in fh]
@@ -32,7 +38,7 @@ def read(path):
 # ---- e4b --------------------------------------------------------------------------------------------------------------------
 def setup(settings):
     from experts4bit_qlora.recipe import QLoRASetup
-    return QLoRASetup(r=R["r"], alpha=R["alpha"], keep_layers_under_gb=settings["keep_layers_under_gb"])
+    return QLoRASetup(r=R["r"], alpha=R["alpha"], attn_4bit=settings["attn_4bit"], keep_layers_under_gb=settings["keep_layers_under_gb"])
 
 
 def micro_batches(rows, budget):
@@ -74,6 +80,7 @@ def e4b(rows, settings, seed, out, *, model_id=W.MODEL["e4b"], device="cuda", lo
         optimizer.zero_grad(set_to_none=True)
         print({"loss": round(total, 5), "update": i + 1, "of": updates}, flush=True)
     save_adapter(model, str(out), "whole")
+    saved()
     return model, {"rows": sum(map(len, batches)), "updates": updates, "packed": False, "setup": ready.report}
 
 
@@ -96,6 +103,7 @@ def unsloth(rows, settings, seed, out, *, load_only=False):
         **{k: v for k, v in asked.items() if v is not None}))
     trainer.train()
     model.save_pretrained(str(out))
+    saved()
     a, given = trainer.args, len(trainer.train_dataset)
     return model, {"rows": given, "updates": trainer.state.global_step, "packed": given < len(rows), "packing_setting": getattr(a, "packing", None),
                    "batch": [a.per_device_train_batch_size, a.gradient_accumulation_steps], "optimizer": str(getattr(a.optim, "value", a.optim))}
@@ -130,9 +138,29 @@ def check_rows(rows, settings):
     return short, micro
 
 
+def released(A):
+    """The harness as the check needs it here, and what it was told of each package. The check wants the commit that a package was installed from, and an
+    install from the package index names none. There the package is held file for file against the wheel that the index publishes, and the
+    first 40 digits of that wheel's sha256 stand in the commit's place."""
+    from importlib import metadata
+    import release_proof
+    own, seen = types.ModuleType(A.__name__), {}
+    vars(own).update(vars(A))
+
+    def identity(package):
+        if package not in seen:
+            commit = A.installed_commit(package)
+            proof = {} if commit else release_proof.prove(package, metadata.version(package))
+            seen[package] = {"commit": commit} if commit else {k: proof[k] for k in ("version", "wheel", "sha256", "files")}
+        return seen[package].get("commit") or seen[package]["sha256"][:40]
+    own.installed_commit = identity
+    return own, seen
+
+
 def check(rows, settings, out, *, model_of=None):
     """The full pass's gradient check, on the model as these settings make it: every module of the fast path against e4b's plain loop."""
     A, F = harness()
+    A, packages = released(A)
     rows, micro = check_rows(rows, settings)
 
     def ours(a):
@@ -142,7 +170,7 @@ def check(rows, settings, out, *, model_of=None):
         return ready.model, {"n_layers": A.T.n_layers_of(ready.model.config)[0], "n_patched": ready.report["fused_expert_modules"], "tokenizer_obj": AutoTokenizer.from_pretrained(W.MODEL["e4b"])}
     a = F.options(A, "e4b", model=W.MODEL["e4b"], revision="main", out=out, steps=F.GRADIENT_STEPS, micro=micro, accum=settings["accum"])
     a.alpha = R["alpha"]
-    return F.gradients(A, a, model_of or ours, [{**r, "id": i} for i, r in enumerate(rows)], out=out)
+    return {**F.gradients(A, a, model_of or ours, [{**r, "id": i} for i, r in enumerate(rows)], out=out), "packages": packages}
 
 
 def main(argv=None):

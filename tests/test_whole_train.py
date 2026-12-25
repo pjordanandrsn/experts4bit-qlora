@@ -42,6 +42,17 @@ def rows(n=24):
     return out
 
 
+def published(monkeypatch, **other):
+    """The package index's answer about a release, without the index: what release_proof.py returns once every installed file is the wheel's."""
+    seen = []
+
+    def prove(package, version, **k):
+        seen.append((package, version))
+        return {"dist": package, "version": version, "wheel": f"{package}.whl", "sha256": "ab" * 32, "files": 106, "record": "RECORD equal", **other}
+    monkeypatch.setitem(sys.modules, "release_proof", SimpleNamespace(prove=prove))
+    return seen
+
+
 @pytest.fixture()
 def tiny(checkpoint, monkeypatch):
     import transformers
@@ -79,6 +90,51 @@ def test_the_gradient_check_takes_whole_micro_batches_of_short_rows():
         assert n == each and len(got) == 48 and max(len(r["input_ids"]) for r in got) == 512
     with pytest.raises(W.Refused):
         T.check_rows(given[:30], START)
+
+
+# ---- its gradient check, the real one ------------------------------------------------------------------------------------------
+@pytest.fixture()
+def checked(tiny, tmp_path, monkeypatch):
+    """``whole_train.check`` as the box runs it, over rows of the tiny model. The harness, its loader, its gate and e4b's own switches are the real
+    ones. The expert kernel is test_moe_keep_attention's stand-in, and the packages come from an index, so pip has no commit of them."""
+    A, _ = T.harness()
+    monkeypatch.setattr(A.T, "DEV", "cpu")
+    monkeypatch.setattr(A, "installed_commit", lambda package: None)
+    monkeypatch.setattr(T, "CHECK_ROW", 16)
+    monkeypatch.setenv("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
+    given = [{k: v[:16] for k, v in r.items()} for r in rows(60)]
+    return lambda **settings: T.check(given, {**START, "micro_tokens": 64, "accum": 4, **settings}, tmp_path)
+
+
+def test_the_gradient_check_passes_on_releases_from_the_index(checked, monkeypatch):
+    """The gate asks for the commit that a package was installed from. An install from the index has none, so no check could pass, and e4b lost its tuning."""
+    seen = published(monkeypatch)
+    got = checked()
+    assert got["holds"] and got["against_plain"]["verdict"] == "PASS", got["wrong"]
+    assert sorted(p for p, _ in seen) == ["experts4bit-qlora", "grouped-nf4-gemm"] and got["packages"]["experts4bit-qlora"]["sha256"] == "ab" * 32
+    assert got["against_plain"]["fused_calls"]["q/k/v"] >= kept.LAYERS * 4                                                 # on a card the full pass asks for one a layer and micro-batch
+
+
+def test_attention_in_16_bits_makes_none_of_the_calls_that_the_check_asks_for(checked, monkeypatch):
+    published(monkeypatch)
+    assert W.START["e4b"]["attn_4bit"] is True and checked(attn_4bit=False)["against_plain"]["fused_calls"]["q/k/v"] == 0
+
+
+def test_the_gradient_check_compares_nothing_without_the_releases_identity(checked, monkeypatch):
+    monkeypatch.setattr(T, "released", lambda A: (A, {}))
+    got = checked()
+    assert not got["holds"] and got["against_plain"]["verdict"] == "VOID" and any("not full hashes" in w for w in got["wrong"])
+
+
+def test_the_gradient_check_still_finds_a_wrong_kernel(checked, monkeypatch):
+    published(monkeypatch)
+
+    def wrong(module, h, i, w):
+        y = module._e4b_train_ref(h, i, w)
+        return y * 1.05 - (y * 0.05).detach()                                                                             # the right output, with a gradient 5% too long
+    monkeypatch.setattr(kept.fast, "fused_experts_train_forward", wrong)
+    got = checked()
+    assert not got["holds"] and got["against_plain"]["verdict"] == "DIFFER"
 
 
 # ---- Unsloth ----------------------------------------------------------------------------------------------------------------------
@@ -157,6 +213,9 @@ def test_development_answers_the_first_items_and_the_test_all(made, monkeypatch)
     given = {**made.rows, "development": made.rows["calibration"], "development_rows": ["dev"]}
     got = Z.score(torch, answers.Scripted(made.says()), answers.Tok(), given, made.doc, "development", "e4b", "cpu")
     assert got["right"] == 40 and got["loss"]["rows"] == ["dev"] and "chat" not in got
+    given["development_rows"] = list(range(20))            # the look at the first trained model: eight items, and the loss on the same eight
+    got = Z.score(torch, answers.Scripted(made.says()), answers.Tok(), given, made.doc, "few", "e4b", "cpu")
+    assert got["right"] == Z.FEW == len(got["loss"]["rows"]) == 8
     got = Z.score(torch, answers.Scripted({**made.says(), **made.says("chat")}), answers.Tok(), given, made.doc, "held", "untrained", "cpu", chat=True)
     assert got["right"] == got["chat"]["right"] == 70
 

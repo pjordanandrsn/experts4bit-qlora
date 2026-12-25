@@ -1,6 +1,6 @@
 # Whole runs on an RTX 5090: from a clean machine to a fixed quality, against Unsloth and Axolotl set up by their own guides
 
-**Draft of 2026-12-25. Not registered, no kit yet, and nothing here has run.** It is a plan of its own beside [the full pass](FULLPASS-PREREG.md), which runs first and stays as it is, with two sides.
+**Draft of 2026-12-25. Not registered. Its programs are written and tested on a CPU, and nothing has run on a card.** It is a plan of its own beside [the full pass](FULLPASS-PREREG.md), which runs first and stays as it is, with two sides.
 
 **Question.** On a clean machine with one RTX 5090, how long does each trainer take, everything included, to a saved adapter of Qwen3-30B-A3B that reaches a level fixed beforehand? Two answers are asked for: e4b against Unsloth, and e4b against Axolotl.
 
@@ -16,7 +16,7 @@
 
 ## The three sides
 
-Each side is the newest public release on the day this plan is registered, installed with the command on its own page.
+Each side is the newest public release on the day this plan is registered, installed with the command on its own page. **All three run on the same build of torch.** Unsloth's command lets the machine's driver choose the build (`--torch-backend=auto`), so we name it there (`cu130`), which is what the other two install. A box on which the three differ is not used.
 
 | | e4b | Unsloth | Axolotl |
 |---|---|---|---|
@@ -28,12 +28,13 @@ Each side is the newest public release on the day this plan is registered, insta
 | change 3 | one micro-batch of 8,192 tokens | 2 micro-batches of 8 rows | its fused attention kernel |
 
 - **The size of an update follows each side's own page,** and no trial changes it. Unsloth's comes from its [guide](https://unsloth.ai/docs/get-started/fine-tuning-llms-guide/lora-hyperparameters-guide), which recommends 2 times 8.
+- **All sides train in 4 bits,** so e4b's attention is set to 4 bits as well (`attn_4bit=True`). Its recipe's own default holds the attention in 16.
 - **Their defaults stay on,** unlike in the full pass. Axolotl's example packs. Unsloth's release packs too (`unsloth/trainer.py`, 2026.12.16) and shrinks the batch so that an epoch keeps at least 80% of its updates; its [page](https://unsloth.ai/docs/blog/3x-faster-training-packing) still describes packing as an option.
 - **e4b's start is a script, not a command.** Its own trainer reads one built-in set only, and its README sends other rows to [Loggetta](https://github.com/pjordanandrsn/loggetta/blob/main/docs/TRAINING.md), another tool of ours, which picks its own settings. We race the library, so the script is ours and short, and the page says in one sentence that e4b's README sends a user with own rows to Loggetta, and that this race does not measure Loggetta.
 - **Axolotl's start may not run on this card.** Its page puts the example at about 31 GiB, and the card has 32 GB. Its documentation offers SonicMoE for data-centre cards, says that consumer cards of this generation are not supported yet, and lists the `dequant` backend for any CUDA card, as the faster one for models of this size. So it is tried.
 - **What Axolotl's run delivers depends on the kernel.** With SonicMoE its example trains merge-aware. By its [page](https://github.com/axolotl-ai-cloud/axolotl/blob/v0.22.0/docs/nvfp4_lora.qmd) the merged checkpoint is then the trained model, and the adapter alone can score worse than the untrained base. So with that kernel `axolotl merge-lora` belongs to the run, its time is inside the clock and printed, and the merged checkpoint is scored. ScatterMoE has no merge-aware training, so there the adapter is scored on its base, as for the other sides.
 - **Unsloth's trainer can also leave packing off by itself,** for example with some ways of masking. Every run's receipt says whether it packed, and how many rows and updates it made.
-- **Unsloth's pages disagree about 4 bits.** One advises against 4-bit training of such models for now and names 63 GB for 16 bits. The other gives 17.5 GB in 4 bits. A 5090 has 32 GB, so all sides train in 4 bits, and the results page says this.
+- **Unsloth's pages disagree about 4 bits.** One advises against 4-bit training of such models for now and names 63 GB for 16 bits. The other gives 17.5 GB in 4 bits. A 5090 has 32 GB, so 4 bits it is, and the results page says this.
 - **Unsloth lists a ready 4-bit copy** (16.7 GB instead of 61.1 GB) and says that such copies have trouble loading for these models. We try it as a fourth change for that side, because it would save it most of its download.
 
 **The rest of the recipe is common:** rank 16, alpha 32, learning rate 2e-4, warm-up over 10% of the updates, a cosine schedule, one epoch, only the answer trained. Axolotl's example has these values, Unsloth's guide recommends or allows each, and e4b's own trainer has the same schedule. Weight decay is Unsloth's 0.01; Axolotl's example has none.
@@ -55,18 +56,22 @@ Each side is the newest public release on the day this plan is registered, insta
 
 **They read development items only:** SAPI's 800 tool-call test items. None is among the 3,000 training rows, the 64 calibration rows or the 821 test items, and no test item offers a function that one of them offers. "Untrained" always means the common program's 4-bit base, the same for all sides.
 
+**First comes what everything else rests on,** so that a fault in it shows before a training is paid for: the installs, the untrained model's score, e4b's documented start through the full pass's gradient check, and after the first trial that worked, eight items answered by what it trained. The box ends there if one of these fails. The check names the packages it ran on by version and by the hash of the wheel that the package index publishes, file for file, since such an install carries no commit.
+
 On each box:
 
-1. The trials above. e4b's chosen settings then pass the full pass's gradient check, or its documented start is used.
+1. The trials above. If e4b's chosen settings are not its documented start, they go through the gradient check too, and the start is used if the gradients differ. A check that gave no answer needs a named cause like any other stop.
 2. The side trains on 3,000 examples and on 1,000, with its chosen settings. **If packing left it fewer than 188 updates over the 3,000, the number that 16 rows an update make, it does both a second time with packing off.** That can happen to Unsloth. It can't to Axolotl, whose packed row is an update of its own: without packing it would make 3,000 updates of one example. This rule helps the competitors, not us.
 3. The untrained model's loss is read, and e4b's documented start runs once, on the other two boxes as well. The first has to agree on all three boxes, in the base weights' digest and to 0.001 in the loss. Otherwise losses from different boxes are not compared, and no target is set. The second shows how fast each machine is.
 
+**Nothing is decided from what is left over.** Every trial, training, check or score that is missing gets a cause from an independent reader first. If the machine, the network, the box's hours or our kit is the cause, that box is run again. Only what the library or its own instructions caused counts as "not kept" or "not passed".
+
 Then, from the three boxes together:
 
-4. **The target** is a mean loss per answer token on the 800 development items. It lies 90% of the way down from the untrained model to the worse of the **two competitors'** adapters after 3,000 examples. If a side trained them twice, the better one counts. Ours has no part in it. An adapter that fails the five-point test on the first 400 development items sets no target; then the other competitor's does, and if both fail, there is no race.
+4. **The target** is a mean loss per answer token on the 800 development items. It lies 90% of the way down from the untrained model to the worse of the **two competitors'** adapters after 3,000 examples. If a side trained them twice, the better one counts. Ours has no part in it. An adapter that fails the five-point test on the first 400 development items sets no target; then the other competitor's does, and if both fail, there is no race. The same holds for a competitor whose library could not finish a run on 3,000 examples.
 5. **It is an operational target and nothing more:** 90% is a convention, and no measured spread stands behind it.
 6. **What passes:** a run on 1,000 examples with 95% of the way, so that a length isn't chosen on the edge, and a run on 3,000 with the target itself. Both need the five points.
-7. **Of a side's runs that pass, the one with the shortest predicted whole time is raced.** If none passes, the side is not raced, and the page says so once the cause has been read.
+7. **Of a side's runs that pass, the one with the shortest predicted whole time is raced.** If none passes, the side is not raced, and the page says so once the cause has been read. **e4b and one competitor are enough for a race.**
 
 **Two limits of this:**
 
@@ -75,16 +80,23 @@ Then, from the three boxes together:
 
 ## The race
 
-- **Six boxes,** a fixed number, all published, with no early stop. Three sides have six orders, and each order runs once, so of any two sides each goes first on three boxes. Each box has its own seed, the same for all sides.
+- **Six boxes,** a fixed number, all published, with no early stop. Of any two sides each goes first on three boxes, and each box has its own seed, the same for all sides:
+
+| box and seed | 1 | 2 | 3 | 4 | 5 | 6 |
+|---|---|---|---|---|---|---|
+| three sides | e4b, Unsloth, Axolotl | e4b, Axolotl, Unsloth | Unsloth, e4b, Axolotl | Unsloth, Axolotl, e4b | Axolotl, e4b, Unsloth | Axolotl, Unsloth, e4b |
+| two sides (X: the other one) | e4b, X | X, e4b | e4b, X | X, e4b | e4b, X | X, e4b |
+
+- **A receipt counts only if it is from this race:** the releases, the build of torch, settings, examples, time limits, orders and seeds of the plan, the same model files, the untrained model's digest and loss, and rows and updates within 10% of the development run's. Any other is refused, and a box can't be handed in twice.
 - **The clock** starts at the install command and stops at the closed adapter file, or at the closed merged checkpoint where that is the trained model. Each side has an empty environment, empty caches and its own download. Install, download, conversion, loading, kernel tuning, training and saving are inside. Scoring is outside. **The time from the end of the installation is printed as well,** since Axolotl also offers a ready image for rented cards.
 - **A run reaches the level** if its adapter is at or under the target on the development items and answers at least 5 points more of the 821 test items right than the untrained model does on the same raw prompt.
 - **The 821 test items are not untouched:** the full pass has read them once by then. No setting, target or length of this plan is chosen from them, and each adapter answers them once.
-- **An adapter is scored on the base it was trained on.** The common program of the full pass answers if a side's base weights are its own, byte for byte. Otherwise the side's own library answers with the same decoder settings, and the page says which.
+- **An adapter is scored on the base it was trained on.** The common program of the full pass answers if a side's base weights are its own, byte for byte. Otherwise the side's own library answers with the same decoder settings, and the page says which. On a small model that was so for e4b as well: its recipe quantizes the experts' scales once more, which the common program does not.
 - **One command** builds the environments, runs the sides, scores them and prints the result beside ours. Our boxes use that same command. Before the race, a reviewer who has only the page runs it in an empty container.
 
 ## When something goes wrong
 
-Fixed here, before any time is seen. **A box counts as a start from the first test of our own code on its card,** and from then on its result is kept and published, a void one too. **No box is taken again because it was slow or its result was bad.** Before that point the box has to show a network of 1 Gbit/s, 100 GB of usable memory and 300 GB of free disk; if the network slows down later, the time stands.
+Fixed here, before any time is seen. **A box counts as a start from the first test of our own code on its card, in the race from its first clock,** and from then on its result is kept and published, a void one too. **No box is taken again because it was slow or its result was bad.** Before that point the box has to show one RTX 5090, not the laptop's and not the D, a driver from 580 to 614, a network of 1 Gbit/s, 100 GB of usable memory and 300 GB of free disk; if the network slows down later, the time stands.
 
 **Every stop's log is published, and an independent reader names its cause, not we,** before the times of that box are opened. "Our kit" means the programs of this plan. It never means the e4b library.
 
@@ -93,11 +105,15 @@ Fixed here, before any time is seen. **A box counts as a start from the first te
 | the box is refused or lost before that point | no start; another box, same order and seed |
 | the machine itself fails later (card or disk fault, box lost), even after a side has finished | the whole box is void; that order and seed are repeated once |
 | the network fails or a public server is down, after the tool's own retries | as a machine fault; the retries are inside the clock |
+| the box's paid hours run out before a side's own limit | as a machine fault |
+| the untrained model has no score, or is not the development boxes' | the whole box is void: our kit's fault or the machine's, never a side's |
 | a package version is missing, gated or in conflict with another | the library's own instructions: a miss |
 | a side does not install, load or make its first update | **our set-up failing, not its result,** until the reader has named the cause. Our kit: the box is void and repeated once. The library or its own instructions: a miss |
 | a library crashes or runs out of memory later, e4b as well | a miss, with the time it really spent |
 | a side reaches our time limit | not a miss, but no time either: its run stands as incomplete and is not repeated |
 | a finished adapter does not reach the level | a miss, with the time it really spent |
+| a finished adapter gets no score | by the cause that the reader names, as above |
+| our own work after the adapter file is closed fails or takes too long | nothing: the run is finished, and its time stands |
 
 - **A miss stays a miss.** It is not run again, and no time is made up for it. Each side is judged for itself, also if two fail on one box.
 - **A repeat that is void too is not repeated.** That box is then missing.
@@ -157,5 +173,5 @@ Our earlier rows against Axolotl are of old releases, and W5 is not taken from t
 
 - The full pass has been read, and its times show that the limits of a box fit.
 - The three releases are pinned, with e4b's at 0.61.0 or later.
-- **The race fits into a box.** A box may run for six hours at most. The machine's start, the three time limits, the checks, the downloads and the scoring, the untrained model's included, have to fit into that together and be paid for in full. If they don't, the race is not registered as it is written here.
-- The kit exists, has run from end to end on a CPU with small models, and has a separate review. Written, and tested on a CPU: the [settings](../wholeruns/whole_sides.py), the [clock](../wholeruns/whole_clock.py), the [training](../wholeruns/whole_train.py) and [scoring](../wholeruns/whole_score.py) scripts and the [two decisions](../wholeruns/whole_read.py). So is the [program that runs a box](../wholeruns/whole_box.py), from end to end, with stand-ins for all three libraries. Not yet: any run with Unsloth or Axolotl.
+- **Every box's steps fit into its hours, each at its own time limit,** the development boxes' too. A box may run for six hours at most. The machine's start, the time limits of the sides, the checks, the downloads and the scoring, the untrained model's included, have to fit into that together and be paid for in full. If they don't, the race is not registered as it is written here.
+- The kit exists, has run from end to end on a CPU with small models, and has a separate review. Written, and tested on a CPU: the [settings](../wholeruns/whole_sides.py), the [clock](../wholeruns/whole_clock.py), the [training](../wholeruns/whole_train.py) and [scoring](../wholeruns/whole_score.py) scripts and the [two decisions](../wholeruns/whole_read.py). So is the [program that runs a box](../wholeruns/whole_box.py), from end to end, with stand-ins for all three libraries. With small models on a CPU, e4b's training, its gradient check and the scoring have run for real, and so has Unsloth's training, but through the other trainer that it uses there. Not yet: any install command, any run of Axolotl, and anything on a card.

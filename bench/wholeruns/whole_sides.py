@@ -4,6 +4,7 @@
 ``START`` is a side's own documented example for this model. ``CHANGES`` are the settings tried after it, in this order. Every value that is
 not in one of its pages is named in ``OURS``. Standard library only: this runs before anything is installed."""
 
+import itertools
 import json
 import math
 import sys
@@ -16,20 +17,36 @@ TIE = 0.02                                                 # below this, or belo
 GBIT = 125e6                                               # bytes a second at 1 Gbit/s
 RECIPE = {"r": 16, "alpha": 32, "lr": 2e-4, "weight_decay": 0.01, "warmup": 0.1, "schedule": "cosine", "epochs": 1, "seq": 2048}
 
-START = {"e4b": {"micro_tokens": 2048, "accum": 4, "keep_layers_under_gb": None},
+START = {"e4b": {"micro_tokens": 2048, "accum": 4, "attn_4bit": True, "keep_layers_under_gb": None},
          "unsloth": {"micro": 2, "accum": 8, "backend": None, "router_aux": None, "packing": None, "model": MODEL["unsloth"]},
          "axolotl": {"kernel": "sonicmoe", "backend": None, "fused_attn": False, "packing": True}}
 CHANGES = {"e4b": ({"keep_layers_under_gb": 30}, {"micro_tokens": 4096, "accum": 2}, {"micro_tokens": 8192, "accum": 1}),
            "unsloth": ({"backend": "unsloth_triton"}, {"router_aux": 0.0}, {"micro": 8, "accum": 2}, {"model": "unsloth/Qwen3-30B-A3B-bnb-4bit"}),
            "axolotl": ({"backend": "dequant"}, {"kernel": "scattermoe", "backend": None}, {"fused_attn": True})}
 #: values above that stand on no page of the side
-OURS = {"e4b": {"keep_layers_under_gb": "the card has 34 GB; the guide only says to stay well below that"}, "unsloth": {}, "axolotl": {}}
+OURS = {"e4b": {"attn_4bit": "all sides train in 4 bits here; the recipe's own default holds the attention in 16", "keep_layers_under_gb": "the card has 34 GB; the guide only says to stay well below that"},
+        "unsloth": {"--torch-backend=cu130": "its page says auto, which goes by the machine's driver. Named, so that all three run on one build of torch"}, "axolotl": {}}
 
 #: the install command on each side's own page, with the version of this plan put in
 INSTALL = {"e4b": ("python3 -m venv {env}", "{env}/bin/pip install 'experts4bit-qlora[train,fast]=={version}'"),
-           "unsloth": ("uv venv {env}", "uv pip install --python {env}/bin/python unsloth=={version} --torch-backend=auto"),
+           "unsloth": ("uv venv {env}", "uv pip install --python {env}/bin/python unsloth=={version} --torch-backend=cu130"),
            "axolotl": ("uv venv --python 3.12 {env}", "UV_TORCH_BACKEND=cu130 uv pip install --python {env}/bin/python 'axolotl[deepspeed]=={version}'",
                        "uv pip install --python {env}/bin/python 'quack-kernels==0.6.1' 'nvidia-cutlass-dsl==4.6.0' 'apache-tvm-ffi>=0.1.10,<0.2'")}
+
+#: Axolotl's optional package that is built on the machine, in the range its release asks for. Built once by itself, so that a build that hangs shows early
+DEEPSPEED = ("uv venv --python 3.12 {env}", "uv pip install --python {env}/bin/python --no-deps 'deepspeed>=0.18.6,<0.20.0'")
+DRIVERS = (580, 615)                                       # torch's CUDA 13.0 build needs 580. From 615 on our other benchmarks refuse a card too (bench/tc1/pos85.py)
+FIRST = "e4b"                                              # the development box that starts first, and installs all three sides before it fetches a model
+SAVED = b"WHOLE-RUN: the adapter is saved"                 # what whole_train.py prints when the file is closed. The clock has stopped, and what follows is ours
+
+# ---- whose fault a stop is, as its reader names it ---------------------------------------------------------------------------
+VOID, MISS = ("machine", "network", "box", "kit"), ("library", "instructions")          # box: its paid hours ran out
+
+# ---- the longest that a step may take, in seconds -----------------------------------------------------------------------------
+LIMIT_S = {"floors": 120, "install e4b": 600, "install unsloth": 600, "install axolotl": 900, "uv": 120, "deepspeed": 600, "packages": 60, "data": 300, "rows": 180,
+           "fetch 61 GB": 1500, "fetch 18 GB": 600, "trial": 480, 3000: 1800, 1000: 780, "after": 120, "check": 900, "few": 300, "development": 780, "held": 1200, "untrained held": 2100}
+BOX_S = 6 * 3600                                           # the longest a box may run
+START_S, END_S = 12 * 60, 5 * 60                           # of those hours: until the machine is up and the kit is on it, and to bring the receipts home
 
 
 class Refused(ValueError):
@@ -50,6 +67,39 @@ def e4b_used(root):
     """Which e4b this process has loaded: its version, and whether it is the kit's own copy."""
     m = sys.modules.get("experts4bit_qlora")
     return m and {"version": getattr(m, "__version__", None), "of_the_kit": Path(m.__file__).resolve().is_relative_to(Path(root).resolve())}
+
+
+def boxes(sides):
+    """The six boxes of the race: [{"order", "seed"}]. Three sides have six orders. Two have two, and each comes three times, by turns."""
+    orders = list(itertools.permutations(sides))
+    return [{"order": list(orders[i % len(orders)]), "seed": i + 1} for i in range(6)]
+
+
+def installs(side):
+    """What a development box installs, in this order. The first box shows that all three can be installed at all."""
+    return (side, *(s for s in SIDES if s != side)) if side == FIRST else ("e4b", side)
+
+
+def schedule(side):
+    """Every step that a side's development box may take: [the names in ``LIMIT_S``]."""
+    trials, twice, ours = 2 + len(CHANGES[side]), 2 if may_unpack(side) else 1, side == "e4b"
+    models = {"e4b": ["fetch 61 GB"], "unsloth": ["fetch 61 GB", "fetch 18 GB", "fetch 61 GB"], "axolotl": ["fetch 18 GB", "fetch 61 GB"]}[side]              # the last is e4b's, for the untrained model and the pace
+    return ["floors", "install e4b", "uv", *(["deepspeed"] if side == FIRST else []), *(f"install {s}" for s in installs(side) if s != "e4b"), *["packages"] * len(installs(side)), "data", "rows", *models,
+            "development", *["check"] * 2 * ours, *["trial", "after"] * trials, "few", *[EXAMPLES, "after", SHORT, "after"] * twice, *["development"] * 2 * twice, *([] if ours else ["trial", "after"])]
+
+
+def race_schedule(sides):
+    """The same for a box of the race, without the sides' own limits."""
+    return ["floors", "install e4b", "uv", "data", "rows", *["after", "packages"] * len(sides), "untrained held", *["held"] * len(sides)]
+
+
+def seconds(steps):
+    return sum(LIMIT_S[s] for s in steps)
+
+
+def may_unpack(side):
+    """Packing can leave Unsloth fewer updates than 16 rows an update make. Axolotl's packed row is an update of its own, and e4b does not pack."""
+    return side == "unsloth"
 
 
 def install(side, env, version):
@@ -97,6 +147,11 @@ def fetch(side, settings, *, env, kit, rows, out):
     if side == "axolotl":
         return [f"{env}/bin/python", "-c", "import sys; from huggingface_hub import snapshot_download; snapshot_download(sys.argv[1])", MODEL["axolotl"]]
     return [f"{env}/bin/python", f"{kit}/bench/wholeruns/whole_train.py", side, "--load-only", "--rows", str(rows), "--settings", json.dumps(settings), "--out", str(out)]
+
+
+def count_rows(env, out):
+    """How many rows Axolotl trained on, by the data that it prepared itself. Read once its clock has stopped."""
+    return [f"{env}/bin/python", "-c", "import json, sys, glob; from datasets import load_from_disk; print(json.dumps({'rows': sum(len(load_from_disk(d)) for d in glob.glob(sys.argv[1] + '/*/'))}))", f"{out}/prepared"]
 
 
 def model_of(side, settings):

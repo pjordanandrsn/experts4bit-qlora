@@ -74,9 +74,10 @@ def inside(folder, env):
     return {**env, "VIRTUAL_ENV": str(folder), "PATH": f"{folder}/bin:{env.get('PATH', '')}"}
 
 
-def watched(argv, *, env, cwd, log, deadline):
-    """One command to its end. Its output goes to ``log``, each line with the second it came. ``deadline``: when the whole process group is stopped."""
-    began, stopped, at, losses = time.monotonic(), [], [], []
+def watched(argv, *, env, cwd, log, deadline, after=0.0):
+    """One command to its end. Its output goes to ``log``, each line with the second it came. ``deadline``: when the whole process group is stopped.
+    Once it says that its adapter is saved, the deadline has been met, and it has ``after`` seconds for what is ours."""
+    began, stopped, at, losses, saved = time.monotonic(), [], [], [], None
     p = subprocess.Popen(argv, shell=isinstance(argv, str), env=env, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
 
     def end_group(*signals):
@@ -113,13 +114,18 @@ def watched(argv, *, env, cwd, log, deadline):
                 if found := LOSS.search(line):
                     at.append(now)
                     losses.append(float(found[1]))
+                if W.SAVED in line and saved is None and not stopped:
+                    timer.cancel()
+                    saved = now
+                    timer = threading.Timer(after, stop)
+                    timer.start()
             out.flush()
         out.write(rest)
     rc, ended = p.wait(), time.monotonic()
     timer.cancel()
     end_group(signal.SIGKILL)                              # a process left behind would run beside the next side
     p.stdout.close()
-    return {"rc": rc, "began": began, "ended": ended, "at_limit": bool(stopped), "loss_at": at, "losses": losses}
+    return {"rc": rc, "began": began, "ended": ended, "at_limit": bool(stopped), "saved": saved, "loss_at": at, "losses": losses}
 
 
 def written(path):
@@ -132,26 +138,30 @@ def written(path):
 
 
 def train(side, settings, *, env_folder, env, kit, rows, examples, seed, out, deadline):
-    """One training with an installed library, to the file that holds the trained model."""
+    """One training with an installed library, to the file that holds the trained model. What our own part of the process does after that file is
+    closed can neither end the run nor count in its time."""
     out = Path(out)
     out.mkdir(parents=True)
     log = out / "log.txt"
     if side == "axolotl":
         (out / "config.yaml").write_text(json.dumps(W.axolotl_config(settings, rows=rows, out=out, seed=seed), indent=1), encoding="utf-8")
-    env, began, stop, at, losses, parts = inside(env_folder, {**env, **W.environment(side, settings)}), time.monotonic(), None, [], [], {}
+    env, began, stop, at, losses, parts, ours = inside(env_folder, {**env, **W.environment(side, settings)}), time.monotonic(), None, [], [], {}, None
     for name, argv in W.commands(side, settings, env=env_folder, kit=kit, rows=rows, out=out, seed=seed):
-        got = watched(argv, env=env, cwd=out, log=log, deadline=deadline)
+        got = watched(argv, env=env, cwd=out, log=log, deadline=deadline, after=W.LIMIT_S["after"])
         parts[name] = got["ended"] - got["began"]
         if name == "train":
             at, losses = got["loss_at"], got["losses"]
         if got["at_limit"] or got["rc"]:
+            if got["saved"] is not None:
+                ours = "its time was up" if got["at_limit"] else f"exit code {got['rc']}"
+                break
             stop = "limit" if got["at_limit"] else "first update" if not at else name
             break
     end = written(W.result(side, settings, out))
     if stop is None and (end is None or not at):
         stop = "no result" if at else "first update"
     warned = b"NVFP4 MERGE WARNING" in log.read_bytes()
-    return {"side": side, "settings": settings, "examples": examples, "seed": seed, "stop": stop, "began": began, "ended": end if stop is None else time.monotonic(), "parts_s": parts,
+    return {"side": side, "settings": settings, "examples": examples, "seed": seed, "stop": stop, "after_the_clock": ours, "began": began, "ended": end if stop is None else time.monotonic(), "parts_s": parts,
             "loss_at": at, "losses": losses, "updates": len(at), "merge_warning": warned, "result": W.result(side, settings, out)}
 
 
@@ -160,23 +170,26 @@ def relative(run):
     return {**{k: v for k, v in run.items() if k not in ("began", "ended", "loss_at")}, "seconds": run["ended"] - run["began"], "loss_at": [t - run["began"] for t in run["loss_at"]]}
 
 
-def whole(side, settings, *, version, kit, rows, examples, seed, folder, limit, net):
-    """One side of the race: an empty home, the install command, and the training with its own download."""
+def whole(side, settings, *, version, kit, rows, examples, seed, folder, limit, net, accept=lambda env: None):
+    """One side of the race: an empty home, the install command, and the training with its own download. ``accept`` looks at the finished environment
+    and gives the reason why nothing may be trained in it, or None."""
     folder = Path(folder)
     env, venv = fresh(folder), folder / "env"
     began = time.monotonic()
     deadline = began + limit
-    run = None
+    stop = None
     for line in W.install(side, venv, version):
         got = watched(line, env=env, cwd=folder, log=folder / "install.txt", deadline=deadline)
         if got["rc"] or got["at_limit"]:
-            run = {"stop": "limit" if got["at_limit"] else "install", "ended": time.monotonic(), "loss_at": [], "updates": 0, "result": None, "parts_s": {}, "losses": [], "merge_warning": False}
+            stop = "limit" if got["at_limit"] else "install"
             break
     installed = time.monotonic()
+    stop = stop or accept(venv)
+    run = stop and {"stop": stop, "after_the_clock": None, "ended": installed, "loss_at": [], "updates": 0, "result": None, "parts_s": {}, "losses": [], "merge_warning": False}
     run = run or train(side, settings, env_folder=venv, env=env, kit=kit, rows=rows, examples=examples, seed=seed, out=folder / "run", deadline=deadline)
     time.sleep(2 * net.every)                              # so that the last look at the network lies after the end
     received, busy = net.between(began, run["ended"])
     at = run["loss_at"]
-    return {"side": side, "settings": settings, "examples": examples, "seed": seed, "version": version, "stop": run["stop"], "limit_s": limit, "whole_s": run["ended"] - began, "install_s": installed - began,
+    return {"side": side, "settings": settings, "examples": examples, "seed": seed, "version": version, "began": began, "stop": run["stop"], "after_the_clock": run["after_the_clock"], "limit_s": limit, "whole_s": run["ended"] - began, "install_s": installed - began,
             "first_update_s": at[0] - began if at else None, "training_s": at[-1] - at[0] if at else None, "updates": run["updates"], "losses": run["losses"], "bytes": received,
             "downloading_s": busy, "parts_s": run["parts_s"], "merge_warning": run["merge_warning"], "result": run["result"]}

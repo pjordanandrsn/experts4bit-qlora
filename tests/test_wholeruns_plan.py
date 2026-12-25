@@ -75,10 +75,39 @@ def test_the_updates_in_3000_examples():
     assert packed < unpacked < math.ceil(tokens / 2048) and "fewer than 188 updates over the 3,000, the number that 16 rows an update make" in PLAN
 
 
+def kits(name):
+    """A program of the whole runs under a name of its own, so that no other test's copy is changed."""
+    spec = importlib.util.spec_from_file_location(f"{name}_of_the_plan", ROOT / f"bench/wholeruns/{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_orders_and_seeds_in_the_plan_are_the_kits():
+    sides, names = kits("whole_sides"), {"e4b": "e4b", "unsloth": "Unsloth", "axolotl": "Axolotl"}
+    three, two = sides.boxes(sides.SIDES), sides.boxes(("e4b", "unsloth"))
+    assert [b["seed"] for b in three] == [b["seed"] for b in two] == [1, 2, 3, 4, 5, 6] and "| box and seed | 1 | 2 | 3 | 4 | 5 | 6 |" in PLAN
+    assert "| three sides | " + " | ".join(", ".join(names[s] for s in b["order"]) for b in three) + " |" in PLAN
+    assert "| two sides (X: the other one) | " + " | ".join(", ".join("X" if s == "unsloth" else s for s in b["order"]) for b in two) + " |" in PLAN
+    for a in sides.SIDES:
+        for b in set(sides.SIDES) - {a}:
+            assert sum(x["order"].index(a) < x["order"].index(b) for x in three) == 3
+    assert sum(b["order"][0] == "e4b" for b in two) == 3
+
+
+def test_what_the_plan_says_of_the_machine_and_the_installs():
+    sides, read, box = kits("whole_sides"), kits("whole_read"), kits("whole_box")
+    assert (sides.DRIVERS, box.CARD, box.NET, box.DISK, box.fullpass_files.FLOOR) == ((580, 615), "NVIDIA GeForce RTX 5090", 125e6, 300e9, 100e9)
+    assert "a driver from 580 to 614, a network of 1 Gbit/s, 100 GB of usable memory and 300 GB of free disk" in PLAN and "not the laptop's and not the D" in PLAN
+    assert sides.START["e4b"]["attn_4bit"] is True and "(`attn_4bit=True`)" in PLAN
+    assert "--torch-backend=cu130" in sides.INSTALL["unsloth"][1] and "UV_TORCH_BACKEND=cu130" in sides.INSTALL["axolotl"][1] and "so we name it there (`cu130`)" in PLAN
+    assert (read.SAME_WORK, read.SLACK, read.SAME_LOSS, sides.BOX_S) == (0.10, 2.0, 0.001, 21600) and "rows and updates within 10% of the development run's" in PLAN and "for six hours at most" in PLAN
+    assert "eight items answered by what it trained" in PLAN and "FEW = 400, 8" in (ROOT / "bench/wholeruns/whole_score.py").read_text(encoding="utf-8")
+    assert sides.VOID == ("machine", "network", "box", "kit") and "If the machine, the network, the box's hours or our kit is the cause, that box is run again." in PLAN
+
+
 def test_the_changes_in_the_plan_are_the_ones_the_kit_tries():
-    spec = importlib.util.spec_from_file_location("whole_sides_of_the_plan", ROOT / "bench/wholeruns/whole_sides.py")
-    sides = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(sides)
+    sides = kits("whole_sides")
     assert sides.CHANGES["e4b"] == ({"keep_layers_under_gb": 30}, {"micro_tokens": 4096, "accum": 2}, {"micro_tokens": 8192, "accum": 1})
     assert [list(c)[0] for c in sides.CHANGES["unsloth"]] == ["backend", "router_aux", "micro", "model"] and [list(c)[0] for c in sides.CHANGES["axolotl"]] == ["backend", "kernel", "fused_attn"]
     for row in ("| change 1 | whole layers kept by length | its other kernel backend | SonicMoE's `dequant` backend", "| change 2 | 2 micro-batches of 4,096 tokens | the router's loss term off | ScatterMoE |",

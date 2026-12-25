@@ -5,6 +5,7 @@
     python whole_score.py common|own --run RUN.json --part ...                   an adapter in the common program, or a model in its own library
 
 ``development``: the loss on the 800 development items and answers to the first 400. ``held``: the same loss, and answers to all 821 test items.
+``few``: the first eight development items alone, to see that a trained model can be scored at all before more is trained. Nothing is decided by it.
 The untrained model answers those on the chat prompt too. Prompts, decoder, batches and scoring are the full pass's."""
 
 import argparse
@@ -19,7 +20,7 @@ import whole_sides as W  # noqa: E402
 
 W.kit_last(ROOT)
 
-DEV_ANSWERS = 400
+DEV_ANSWERS, FEW = 400, 8
 
 
 def which(run, base):
@@ -80,8 +81,9 @@ def common_model(A, doc, out):
 
 def score(torch, model, tok, made, doc, part, who, device, *, chat=False):
     from bench.fullpass import fullpass_answer as F
-    p = F.one_pass(torch, model, tok, made, doc, part, who, device=device, first=DEV_ANSWERS if part == "development" else None)
-    out = {"who": who, "loss": F.losses(torch, model, made["development_rows"], device), "right": p["right"], "answers": p}
+    few = part == "few"
+    p = F.one_pass(torch, model, tok, made, doc, "development" if few else part, who, device=device, first=FEW if few else DEV_ANSWERS if part == "development" else None)
+    out = {"who": who, "loss": F.losses(torch, model, made["development_rows"][:FEW if few else None], device), "right": p["right"], "answers": p}
     if chat:
         out["chat"] = F.one_pass(torch, model, tok, made, doc, "untrained_also", who, device=device)
     return out
@@ -91,7 +93,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("what", choices=("untrained", "common", "own"))
     ap.add_argument("--run", type=Path)
-    ap.add_argument("--part", choices=("development", "held"), required=True)
+    ap.add_argument("--part", choices=("development", "held", "few"), required=True)
     ap.add_argument("--items", type=Path, required=True)
     ap.add_argument("--tokenizer", type=Path, required=True)
     ap.add_argument("--out", type=Path, required=True)

@@ -33,6 +33,10 @@ if kind == "slow":
     time.sleep(30)
 if kind != "nothing":
     open(os.path.join(out, "adapter_whole.pt"), "w").write("x")
+if kind.startswith("ours"):
+    print("WHOLE-RUN: the adapter is saved", flush=True)
+    time.sleep(1.2)
+    sys.exit(5 if kind == "ours fails" else 0)
 json.dump(dict(os.environ), open(os.path.join(out, "env.json"), "w"))
 time.sleep(0.5)
 """
@@ -91,6 +95,23 @@ def test_the_limit_ends_the_whole_group(fake):
     assert run["stop"] == "limit" and time.monotonic() - t < 8 and run["updates"] == 4
 
 
+def test_a_finished_adapter_is_not_a_limit_when_our_own_digest_crosses_it(fake, monkeypatch):
+    """The limit fell into what we do after the file was closed, and the finished run was written down as one that reached its limit."""
+    folder, run = fake("ours", limit=1.3)
+    assert run["stop"] is None and run["after_the_clock"] is None and run["whole_s"] < 1.3 and run["parts_s"]["train"] > 1.3
+    _, run = fake("ours fails", limit=1.4)
+    assert run["stop"] is None and run["after_the_clock"] == "exit code 5"
+    monkeypatch.setitem(W.LIMIT_S, "after", 0.3)
+    _, run = fake("ours", limit=1.5)
+    assert run["stop"] is None and run["after_the_clock"] == "its time was up" and run["whole_s"] < 1.5
+
+
+def test_an_environment_that_is_not_accepted_trains_nothing(fake):
+    folder = fake()[0].parent / "refused"
+    run = C.whole("e4b", W.START["e4b"], version="1", kit=ROOT, rows="r", examples=480, seed=1, folder=folder, limit=20, net=NoNet(), accept=lambda env: "another build of torch" if env == folder / "env" else None)
+    assert run["stop"] == "another build of torch" and run["updates"] == 0 and not (folder / "run").exists()
+
+
 def runs(pid):
     """Whether that process still runs. One that has ended and that nobody has asked after does not."""
     try:
@@ -146,7 +167,7 @@ def test_axolotl_gets_its_config_file_and_its_merge(tmp_path, monkeypatch):
             (Path(argv[2]).parent / "merged" / "w").write_text("x")
         k["log"].write_bytes(b"NVFP4 MERGE WARNING: fallback\n")
         t = time.monotonic()
-        return {"rc": 0, "began": t, "ended": t, "at_limit": False, "loss_at": [t], "losses": [1.0]}
+        return {"rc": 0, "began": t, "ended": t, "at_limit": False, "saved": None, "loss_at": [t], "losses": [1.0]}
     monkeypatch.setattr(C, "watched", watched)
     run = C.train("axolotl", W.START["axolotl"], env_folder="v", env={}, kit=ROOT, rows="r", examples=480, seed=3, out=tmp_path / "run", deadline=0)
     assert [a[1] for a in seen] == ["train", "merge-lora"] and run["stop"] is None and set(run["parts_s"]) == {"train", "merge"} and run["merge_warning"]
