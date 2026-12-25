@@ -21,6 +21,16 @@ def test_the_development_items_are_in_no_other_part():
         assert len(SET[part]["ids"]) == n and not set(development) & set(SET[part]["ids"]), part
 
 
+def test_what_a_commit_costs_in_the_predicted_time():
+    """240 MB is what one install of both commits fetched on a Linux laptop, less the two packages of 1.3 MB."""
+    spec = importlib.util.spec_from_file_location("whole_sides_of_the_plan", ROOT / "bench/wholeruns/whole_sides.py")
+    W = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(W)
+    assert round(240e6 / W.GBIT) == 2 and "about 240 MB more than the two packages, which is 2 seconds at 1 Gbit/s" in PLAN
+    for sentence in ("runs published packages only, and its program refuses a commit", "not byte for byte those of the commits, e4b's development box is void and is repeated before any race"):
+        assert sentence in PLAN
+
+
 def test_most_of_the_learning_came_early():
     for task, share in (("api", "96%"), ("sql", "94%")):
         got = json.loads((ROOT / f"bench/sapi/receipts/sapi-h100-1/train-{task}.json").read_text(encoding="utf-8"))

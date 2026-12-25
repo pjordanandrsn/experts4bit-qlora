@@ -73,7 +73,7 @@ PROOF = """
 import json, os, sys
 if os.environ.get("FAKE_PROOF"):
     sys.exit(1)
-json.dump({"experts4bit-qlora": {"version": "1"}}, open(sys.argv[1], "w"))
+json.dump({"experts4bit-qlora": {"version": "1", "asked": sys.argv[2:]}}, open(sys.argv[1], "w"))
 """
 AXOLOTL = """
 import json, os, sys, time
@@ -156,8 +156,8 @@ def box(tmp_path, monkeypatch):
     return made
 
 
-def new(work, kit):
-    return B.Box(work, versions=dict.fromkeys(W.SIDES, "1"), net=Net(), until=time.monotonic() + 100, kit=kit)
+def new(work, kit, commits=None):
+    return B.Box(work, versions=dict.fromkeys(W.SIDES, "1"), net=Net(), until=time.monotonic() + 100, kit=kit, commits=commits)
 
 
 def log(what=None):
@@ -169,6 +169,30 @@ def log(what=None):
 def planned(limit, sides=W.SIDES):
     one = {"examples": 1000, "limit_s": limit, "updates": 6, "rows": 1000}
     return {"race": True, "target": 0.2, "versions": dict.fromkeys(W.SIDES, "1"), "torch": BUILD, "untrained": {"loss": 1.0, "digest": "base"}, "boxes": W.boxes(sides), "sides": {s: {**one, "settings": W.START[s], "snapshots": [f"{QWEN}@c0"]} for s in sides}}
+
+
+COMMITS = {"experts4bit-qlora": "a" * 40, "grouped-nf4-gemm": "b" * 40}
+
+
+def test_the_race_refuses_a_commit(box, tmp_path, monkeypatch):
+    with pytest.raises(W.Refused, match="never a commit"):
+        B.race(new(tmp_path / "with", box.kit, COMMITS), planned(5000), 1)
+    assert not box.steps and not (tmp_path / "with/receipts/begun.json").exists()                                         # before it installs anything
+    for version in ("git+https://github.com/x/y@" + "a" * 40, "a" * 40, "1 @ https://x"):
+        with pytest.raises(W.Refused, match="not a published release"):
+            W.install("e4b", "env", version)
+    made = []
+
+    def stop(box, *a):
+        made.append(box.commits)
+        raise B.Stop("enough", B.STOPPED)
+    monkeypatch.setattr(B, "floors", lambda *a, **k: {})
+    monkeypatch.setattr(B, "race", stop)
+    monkeypatch.setattr(B, "dev", stop)
+    (tmp_path / "plan.json").write_text(json.dumps({**planned(5000), "box_needs_s": 60}), encoding="utf-8")
+    B.main(["race", "--plan", str(tmp_path / "plan.json"), "--box", "1", "--work", str(tmp_path / "r")])
+    B.main(["dev", "e4b", "--work", str(tmp_path / "d")])
+    assert made == [None, json.loads((ROOT / "bench/wholeruns/whole_commits.json").read_text(encoding="utf-8"))] and set(made[1]) == set(COMMITS)
 
 
 def test_three_boxes_then_a_race_then_both_readers(box, tmp_path):

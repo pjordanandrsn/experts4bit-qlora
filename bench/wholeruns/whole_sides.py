@@ -7,12 +7,15 @@ not in one of its pages is named in ``OURS``. Standard library only: this runs b
 import itertools
 import json
 import math
+import re
+import statistics
 import sys
 from pathlib import Path
 
 MODEL = {"e4b": "Qwen/Qwen3-30B-A3B", "unsloth": "Qwen/Qwen3-30B-A3B", "axolotl": "nvidia/Qwen3-30B-A3B-NVFP4"}
 SIDES = tuple(MODEL)
 EXAMPLES, SHORT, TRIAL = 3000, 1000, 480
+BUSIER = 4                                                 # busy threads of the machine over the mean of the start's two runs. A change that was tried on such a host is named; nothing hangs on it
 TIE = 0.02                                                 # below this, or below the gap between the two runs of the start, a change is not faster
 GBIT = 125e6                                               # bytes a second at 1 Gbit/s
 RECIPE = {"r": 16, "alpha": 32, "lr": 2e-4, "weight_decay": 0.01, "warmup": 0.1, "schedule": "cosine", "epochs": 1, "seq": 2048}
@@ -32,6 +35,11 @@ INSTALL = {"e4b": ("python3 -m venv {env}", "{env}/bin/pip install 'experts4bit-
            "unsloth": ("uv venv {env}", "uv pip install --python {env}/bin/python unsloth=={version} --torch-backend=cu130"),
            "axolotl": ("uv venv --python 3.12 {env}", "UV_TORCH_BACKEND=cu130 uv pip install --python {env}/bin/python 'axolotl[deepspeed]=={version}'",
                        "uv pip install --python {env}/bin/python 'quack-kernels==0.6.1' 'nvidia-cutlass-dsl==4.6.0' 'apache-tvm-ffi>=0.1.10,<0.2'")}
+
+#: e4b's, on a development box before the release is published: the release's own two commits, from the public repositories (whole_commits.json). Never in the
+#: race. One such install has hung on a rented machine, so git gives up on a transfer that stands still for 20 seconds, and the same command is given again
+AT_COMMITS = ("python3 -m venv {env}", "export GIT_HTTP_LOW_SPEED_LIMIT=1000 GIT_HTTP_LOW_SPEED_TIME=20 GIT_TERMINAL_PROMPT=0; for i in 1 2 3; do {env}/bin/pip install 'experts4bit-qlora[train,fast] @ git+https://github.com/pjordanandrsn/experts4bit-qlora@{experts4bit-qlora}' "
+              "'grouped-nf4-gemm @ git+https://github.com/pjordanandrsn/grouped-nf4-gemm@{grouped-nf4-gemm}' && exit 0; sleep 5; done; exit 1")
 
 #: Axolotl's optional package that is built on the machine, in the range its release asks for. Built once by itself first, so that a build that fails or hangs has a name
 DEEPSPEED = ("uv venv --python 3.12 {env}", "uv pip install --python {env}/bin/python --no-deps 'deepspeed>=0.18.6,<0.20.0'")
@@ -102,7 +110,12 @@ def may_unpack(side):
     return side == "unsloth"
 
 
-def install(side, env, version):
+def install(side, env, version, commits=None):
+    """The lines of a side's install command. ``version`` is a published release and nothing else; ``commits`` ({package: commit}) are e4b's on a development box."""
+    require(re.fullmatch(r"\d+(\.\d+)*", version), f"{side}: {version} is not a published release")
+    if side == "e4b" and commits:
+        require(all(re.fullmatch("[0-9a-f]{40}", c) for c in commits.values()), f"not full commits: {commits}")
+        return [line.format(env=env, **commits) for line in AT_COMMITS]
     return [line.format(env=env, version=version) for line in INSTALL[side]]
 
 
@@ -199,30 +212,39 @@ def replay(side, done):
 
     The start runs twice, so that the gap between its two runs is known before anything is held against it. If it does not run, the first change
     that does takes its place, and that one runs twice."""
-    results, kept, tie, notes = iter(done), None, TIE, []
+    results, kept, tie, notes, start = iter(done), None, TIE, [], []
+
+    def host(r):
+        """What to say of the machine during this trial. Nothing, if it was as quiet as during the start's two runs."""
+        now = (r.get("card") or {}).get("busy")
+        if now is None or None in start:
+            return " (how busy the machine was is not known)"
+        return f" (ON A BUSIER MACHINE: {now:.1f} busy threads against {statistics.fmean(start):.1f})" if now > statistics.fmean(start) + BUSIER else ""
     for change in ({}, *CHANGES[side]):
         settings = {**(kept["settings"] if kept else START[side]), **change}
         name = json.dumps(change) if change else "the documented start"
-        seen = []
+        seen, last = [], []
         for _ in range(1 if kept else 2):
             r = next(results, None)
             if r is None:
                 return kept, settings, notes
             require(r["settings"] == settings, f"{side}: the trials were run in another order than the plan's")
             seen.append(r["predicted_s"])
+            last.append(r)
             if r["predicted_s"] is None:
                 break
         if None in seen:
             notes.append(f"{name}: did not run to its end, not kept")
         elif not kept:
             mean = sum(seen) / 2
+            start = [(x.get("card") or {}).get("busy") for x in last]
             kept, tie = {"settings": settings, "predicted_s": mean}, max(TIE, abs(seen[0] - seen[1]) / mean)
             notes.append(f"{name}: {seen[0]:.0f} and {seen[1]:.0f} s, so a tie is under {100 * tie:.1f}%")
         elif seen[0] < kept["predicted_s"] * (1 - tie):
-            notes.append(f"{name}: {seen[0]:.0f} s against {kept['predicted_s']:.0f}, kept")
+            notes.append(f"{name}: {seen[0]:.0f} s against {kept['predicted_s']:.0f}, kept{host(r)}")
             kept = {"settings": settings, "predicted_s": seen[0]}
         else:
-            notes.append(f"{name}: {seen[0]:.0f} s against {kept['predicted_s']:.0f}, not kept")
+            notes.append(f"{name}: {seen[0]:.0f} s against {kept['predicted_s']:.0f}, not kept{host(r)}")
     require(next(results, None) is None, f"{side}: more trials than the plan has")
     return kept, None, notes
 

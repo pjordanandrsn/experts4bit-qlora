@@ -123,6 +123,38 @@ def test_the_worse_competitor_sets_the_target_and_our_adapter_does_not():
     assert R.decide(d, {})["target"] == got["target"]
 
 
+def test_no_race_until_the_published_packages_are_the_files_that_ran():
+    ran = {p: {"version": "1", "commit": p[0] * 40, "from": "git", "files": 3, "sha256": "s"} for p in ("experts4bit-qlora", "grouped-nf4-gemm")}
+    d = {s: {**b, "commits": {p: v["commit"] for p, v in ran.items()}, "proof": ran if s == "e4b" else None} for s, b in dev().items()}
+    out = {p: {**v, "from": "the index"} for p, v in ran.items()}
+    assert R.decide(d, {}, out)["race"] and R.decide(d, {}, out)["commits"] == d["e4b"]["commits"]
+    got = R.decide(d, {})
+    assert got["race"] is None and "have not been held against them" in got["why"]
+    for wrong in (ran, {**out, "grouped-nf4-gemm": {**out["grouped-nf4-gemm"], "sha256": "t"}}, {"experts4bit-qlora": out["experts4bit-qlora"]}):
+        got = R.decide(d, {}, wrong)
+        assert got["race"] is None and "other files. That box is void and is repeated" in got["why"]
+    d["axolotl"]["commits"] = None
+    with pytest.raises(S.Refused, match="did not run the same commits"):
+        R.decide(d, {}, out)
+
+
+def test_a_trial_on_a_busier_machine_is_named_and_decides_nothing():
+    def notes(*busy, s=(1000, 1000, 900, 900, 700)):
+        settings = [S.START["e4b"]] * 2
+        for change, better in zip(S.CHANGES["e4b"], (True, False, True), strict=True):
+            settings.append({**(settings[-1] if better or len(settings) < 4 else settings[-2]), **change})
+        settings[4] = {**settings[2], **S.CHANGES["e4b"][2]}                                                               # the second change was not kept
+        done = [{"settings": a, "predicted_s": b, "card": {"busy": c}} for a, b, c in zip(settings, s, busy, strict=True)]
+        kept, _, said = S.replay("e4b", done)
+        return kept, said[1:]
+    quiet, plain = notes(2, 4, 7, 7, 7)
+    assert not any("busy" in n for n in plain)             # exactly 4 above the mean of 3 is not busier
+    kept, said = notes(2, 4, 7.1, 20, 3)
+    assert kept == quiet and [("ON A BUSIER MACHINE" in n) for n in said] == [True, True, False] and "7.1 busy threads against 3.0" in said[0] and "not kept (ON A BUSIER" in said[1]
+    assert all("how busy the machine was is not known" in n for n in notes(None, 4, 7, 7, 7)[1])
+    assert f"if more than {S.BUSIER} threads above the mean of the documented start's two runs were busy" in PLAN
+
+
 def test_the_shortest_passing_run_is_raced_and_1000_examples_need_95_percent():
     got = R.decide(dev(), {})["sides"]
     assert {s: v["examples"] for s, v in got.items()} == {"e4b": 1000, "unsloth": 3000, "axolotl": 1000} and got["unsloth"]["predicted_s"] == 1800

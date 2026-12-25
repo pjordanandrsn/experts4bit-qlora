@@ -3,11 +3,12 @@
 
 import json
 import os
+import subprocess
 import time
 
 import pytest
 import test_whole_box as stand
-from test_whole_box import BUILD, QWEN, READY, TORCH, B, C, R, W, log, new
+from test_whole_box import BUILD, COMMITS, QWEN, READY, ROOT, TORCH, B, C, R, W, log, new
 
 box = stand.box
 
@@ -19,6 +20,30 @@ def test_everything_is_installed_before_anything_is_fetched(box):
     assert box.installed() == ["e4b", "unsloth", "axolotl"] and d["torch"] == BUILD and d["done"]
     assert box.steps[:9] == ["install-e4b", "packages-e4b", "proof", "uv", "install-unsloth", "packages-unsloth", "deepspeed", "install-axolotl", "packages-axolotl"] and box.steps[9:12] == ["data", "rows", "load-e4b-1"]
     assert all(json.loads((box.receipts / f"packages-{s}.json").read_text(encoding="utf-8")) for s in W.SIDES)
+
+
+def test_a_development_box_installs_the_releases_commits_and_proves_them(box, tmp_path, monkeypatch):
+    monkeypatch.setattr(W, "AT_COMMITS", (*W.INSTALL["e4b"], f"echo {{experts4bit-qlora}} {{grouped-nf4-gemm}} >> {tmp_path}/pip"))
+    d = B.dev(new(tmp_path / "work2", box.kit, COMMITS), "e4b")
+    assert (tmp_path / "pip").read_text(encoding="utf-8").split() == list(COMMITS.values()) and d["commits"] == COMMITS
+    assert [json.loads(x) for x in d["proof"]["experts4bit-qlora"]["asked"]] == [COMMITS] and B.dev(box, "e4b")["proof"]["experts4bit-qlora"]["asked"] == []
+
+
+def test_a_git_server_that_stands_still_is_asked_three_times(tmp_path):
+    """One such install hung on a rented machine for its whole limit, twice."""
+    commits = json.loads((ROOT / "bench/wholeruns/whole_commits.json").read_text(encoding="utf-8"))
+    venv, line = W.install("e4b", tmp_path / "env", "0.61.0", commits)
+    asked = [f"'{p}{extra} @ git+https://github.com/pjordanandrsn/{p}@{commits[p]}'" for p, extra in (("experts4bit-qlora", "[train,fast]"), ("grouped-nf4-gemm", ""))]
+    assert venv.startswith("python3 -m venv") and f"/bin/pip install {' '.join(asked)} && exit 0" in line                  # both in one command
+    (tmp_path / "env/bin").mkdir(parents=True)
+    (tmp_path / "sleep").write_text("#!/bin/sh\n", encoding="utf-8")
+    (tmp_path / "sleep").chmod(0o755)
+    for good, tried, rc in ((1, 1, 0), (3, 3, 0), (9, 3, 1)):
+        (tmp_path / "n").write_text("", encoding="utf-8")
+        (tmp_path / "env/bin/pip").write_text(f'#!/bin/sh\n[ "$GIT_HTTP_LOW_SPEED_TIME" = 20 ] || exit 7\necho x >> {tmp_path}/n\n[ $(wc -l < {tmp_path}/n) -ge {good} ]\n', encoding="utf-8")
+        (tmp_path / "env/bin/pip").chmod(0o755)
+        got = subprocess.run(line, shell=True, env={**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}"})
+        assert (got.returncode, len((tmp_path / "n").read_text(encoding="utf-8").split())) == (rc, tried)
 
 
 def test_the_other_boxes_install_their_own_side_and_the_kits(box, monkeypatch):

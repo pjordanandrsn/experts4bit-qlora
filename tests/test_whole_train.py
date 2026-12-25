@@ -47,7 +47,7 @@ def proof(version=None):
     """What whole_proof.py writes about the two packages, without asking the index."""
     def prove(package, installed):
         return {"dist": package, "version": version or installed, "wheel": f"{package}.whl", "sha256": "ab" * 32, "files": 106, "record": "RECORD equal"}
-    return {p: P.proven(p, prove) for p in P.PACKAGES}
+    return {p: P.proven(p, lambda package: P.published(package, prove)) for p in P.PACKAGES}
 
 
 @pytest.fixture()
@@ -112,8 +112,21 @@ def test_the_gradient_check_passes_on_releases_from_the_index(checked, monkeypat
 
 
 def test_the_check_takes_no_proof_of_another_release(checked):
-    with pytest.raises(W.Refused, match="not the release that was held against the index"):
+    with pytest.raises(W.Refused, match="is not what was proven after the install"):
         checked(proof("0.0.1"))
+
+
+def test_the_check_names_the_commit_that_was_proven_and_takes_no_other(checked, monkeypatch):
+    """On a development box. pip writes the commit down, and the proof has to be of the same one."""
+    given = {p: {**v, "commit": "c" * 40} for p, v in proof().items()}
+    A, F = T.harness()
+    monkeypatch.setattr(T, "harness", lambda: (A, F))
+    monkeypatch.setattr(A, "installed_commit", lambda package: "c" * 40)
+    got = checked(given)
+    assert got["holds"] and {v["commit"] for v in got["packages"].values()} == {"c" * 40}, got["wrong"]
+    for other in (proof(), {p: {**v, "commit": "d" * 40} for p, v in given.items()}):
+        with pytest.raises(W.Refused, match="is not what was proven after the install"):
+            checked(other)
 
 
 def test_an_index_that_does_not_answer_is_asked_again():
@@ -127,17 +140,83 @@ def test_an_index_that_does_not_answer_is_asked_again():
         return {"version": version, "wheel": "w", "sha256": "s", "files": 1, "record": "RECORD equal"}
     with pytest.MonkeyPatch.context() as m:
         m.setattr(P, "metadata", SimpleNamespace(version=lambda package: "1"))
-        assert P.proven("experts4bit-qlora", prove, waited.append) == {"version": "1", "wheel": "w", "sha256": "s", "files": 1} and waited == [5, 15]
+        assert P.proven("experts4bit-qlora", lambda p: P.published(p, prove), waited.append) == {"version": "1", "wheel": "w", "sha256": "s", "files": 1} and waited == [5, 15]
 
         def never(package, version):
             asked.append(package)
             raise P.release_proof.ReleaseProofError("another wheel")
         asked.clear()
         with pytest.raises(P.release_proof.ReleaseProofError):
-            P.proven("grouped-nf4-gemm", never, waited.append)
+            P.proven("grouped-nf4-gemm", lambda p: P.published(p, never), waited.append)
     with pytest.raises(P.metadata.PackageNotFoundError):   # and what is not installed at all is not waited for
         P.proven("no-such-package-of-ours", never, lambda s: pytest.fail("it waited"))
+    with pytest.raises(P.Another):                         # nor is it asked again what is installed
+        P.proven("pytest", lambda p: (_ for _ in ()).throw(P.Another(p)), lambda s: pytest.fail("it waited"))
     assert len(asked) == 5 and len(P.PACKAGES) * sum(P.WAITS) + 60 < W.LIMIT_S["proof"]
+
+
+# ---- a development box before the release: both packages against git's own record of their commits ------------------------------------
+FILES = {"experts4bit-qlora": ("our_package/__init__.py", "our_package/deep/x.py", "our_package/py.typed"), "grouped-nf4-gemm": ("flat.py", "native/__init__.py", "native/k.c")}
+
+
+@pytest.fixture()
+def installed(tmp_path, monkeypatch):
+    """Two small repositories with a commit each, and what pip would have installed from them."""
+    commits, site = {}, tmp_path / "site"
+    for package, files in FILES.items():
+        repo, dist = tmp_path / package, site / f"{package.replace('-', '_')}-1.2.dist-info"
+        dist.mkdir(parents=True)
+        for name in files:
+            for where in (repo / ("kernel" if name == "flat.py" else ""), site):
+                (where / name).parent.mkdir(parents=True, exist_ok=True)
+                (where / name).write_text(f"# {package} {name}\n", encoding="utf-8")
+        (repo / "kernel").mkdir(exist_ok=True)
+        (repo / "kernel/bench_of_ours.py").write_text("no wheel ships this\n", encoding="utf-8")
+        flat = '["flat"]' if "flat.py" in files else "[]"
+        (repo / "pyproject.toml").write_text(f'[project]\nname = "{package}"\nversion = "1.2"\n[tool.setuptools]\npy-modules = {flat}\n', encoding="utf-8")
+        for args in (("init", "-q"), ("config", "uploadpack.allowFilter", "true"), ("add", "."), ("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "x")):
+            P.git(repo, *args)
+        commits[package] = P.git(repo, "rev-parse", "HEAD").decode().strip()
+        (dist / "METADATA").write_text(f"Metadata-Version: 2.1\nName: {package}\nVersion: 1.2\n", encoding="utf-8")
+        (dist / "RECORD").write_text("".join(f"{n},,\n" for n in (*files, f"{dist.name}/METADATA", "../../../bin/tool", "__pycache__/flat.cpython-311.pyc")), encoding="utf-8")
+        (dist / "direct_url.json").write_text(json.dumps({"url": "u", "vcs_info": {"vcs": "git", "commit_id": commits[package]}}), encoding="utf-8")
+    monkeypatch.syspath_prepend(str(site))
+    held = lambda package: P.at_commit(package, commits[package], lambda p, c: P.recorded(p, c, f"file://{tmp_path}/{{}}"))  # noqa: E731
+    return SimpleNamespace(site=site, commits=commits, held=held)
+
+
+def test_a_development_boxs_packages_are_the_commits_own_files(installed):
+    for package in P.PACKAGES:
+        got = installed.held(package)
+        assert (got["version"], got["commit"], got["from"], got["files"]) == ("1.2", installed.commits[package], "git", 3) and len(got["sha256"]) == 64
+    said = installed.site / "grouped_nf4_gemm-1.2.dist-info/direct_url.json"
+    said.write_text('{"url": "file:///x.whl", "archive_info": {}}', encoding="utf-8")                                      # a wheel of ours is not the published one
+    assert installed.held("grouped-nf4-gemm")["from"] == "a file or an address"
+    said.unlink()                                          # later the published package, by the same program
+    assert installed.held("grouped-nf4-gemm") == {**got, "from": "the index"}
+
+
+@pytest.mark.parametrize("name", ["our_package/deep/x.py", "our_package/py.typed", "flat.py", "native/k.c"])
+def test_a_changed_installed_file_is_refused(installed, name):
+    package = next(p for p, files in FILES.items() if name in files)
+    (installed.site / name).write_text("changed after the install\n", encoding="utf-8")
+    with pytest.raises(P.Another, match=f"the installed {name} is not the file of {installed.commits[package]}"):
+        installed.held(package)
+
+
+def test_a_file_too_many_a_module_too_few_and_another_commit_are_refused(installed):
+    record, said = (installed.site / f"grouped_nf4_gemm-1.2.dist-info/{n}" for n in ("RECORD", "direct_url.json"))
+    whole = record.read_text(encoding="utf-8")
+    (installed.site / "added.py").write_text("", encoding="utf-8")
+    for text, why in ((whole + "added.py,,\n", "the installed added.py is not the file"), (whole.replace("flat.py,,\n", ""), "not installed: kernel/flat.py"),
+                      (whole.replace("native/__init__.py,,\n", ""), "not installed: native/__init__.py"), ("", "not installed: any file")):
+        record.write_text(text, encoding="utf-8")
+        with pytest.raises(P.Another, match=why):
+            installed.held("grouped-nf4-gemm")
+    record.write_text(whole, encoding="utf-8")
+    said.write_text(json.dumps({"vcs_info": {"commit_id": "e" * 40}}), encoding="utf-8")
+    with pytest.raises(P.Another, match=f"1.2 from {'e' * 40} is installed"):
+        installed.held("grouped-nf4-gemm")
 
 
 def test_attention_in_16_bits_makes_none_of_the_calls_that_the_check_asks_for(checked):

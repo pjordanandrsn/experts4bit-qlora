@@ -71,8 +71,19 @@ def number(text):
         return None
 
 
+def ticks(stat="/proc/stat"):
+    """The whole machine's busy and all ticks since it started, over all its threads, and how many threads it has. None where the kernel doesn't say."""
+    try:
+        rows = [line.split() for line in Path(stat).read_text(encoding="ascii").splitlines() if line.startswith("cpu")]
+    except OSError:
+        return None
+    all_ = [int(n) for n in rows[0][1:9]]                  # user nice system idle iowait irq softirq steal; a guest's time is in user already
+    return sum(all_) - all_[3] - all_[4], sum(all_), len(rows) - 1
+
+
 class Card:
-    """The card's clock, power draw and temperature, every five seconds while a training runs. They stand beside its times and decide nothing."""
+    """The card's clock, power draw and temperature, and how many of the machine's threads are busy, every five seconds while a training runs. They stand
+    beside its times and decide nothing. The threads are the whole machine's, a neighbour's on a shared host and our own among them."""
     ASK = ("nvidia-smi", "--query-gpu=clocks.sm,power.draw,temperature.gpu", "--format=csv,noheader,nounits", "-i", "0")
     every = 5.0
 
@@ -81,13 +92,17 @@ class Card:
         self.thread = threading.Thread(target=self._watch, daemon=True)
 
     def _watch(self):
+        before = ticks()
         while True:
             try:
                 said = subprocess.run(self.ASK, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10).stdout.split(",")
             except (OSError, subprocess.SubprocessError):  # no driver here, or no answer from it
                 said = []
-            if len(said) == 3:
-                self.seen.append((time.monotonic(), *map(number, said)))
+            now, busy = ticks(), None
+            if before and now and now[1] > before[1]:
+                before, busy = now, now[2] * (now[0] - before[0]) / (now[1] - before[1])                                     # since the last look
+            if len(said) == 3 or busy is not None:
+                self.seen.append((time.monotonic(), *(map(number, said) if len(said) == 3 else (None,) * 3), busy))
             if self.over.wait(self.every):
                 return
 
@@ -99,10 +114,10 @@ class Card:
         self.over.set()
 
     def between(self, a, b):
-        """What it showed from a to b: the middle clock and power, the highest temperature, and every look. None without one."""
+        """What it showed from a to b: the middle clock and power, the highest temperature, the mean of the busy threads, and every look. None without one."""
         each = [(t - a, *rest) for t, *rest in self.seen if a <= t <= b]
-        clock, power, heat = ([v for v in column if v is not None] for column in zip(*(e[1:] for e in each))) if each else ([], [], [])
-        return {"mhz": statistics.median(clock) if clock else None, "watts": statistics.median(power) if power else None, "celsius": max(heat, default=None), "each": each} if each else None
+        clock, power, heat, busy = ([v for v in column if v is not None] for column in zip(*(e[1:] for e in each))) if each else ([], [], [], [])
+        return {"mhz": statistics.median(clock) if clock else None, "watts": statistics.median(power) if power else None, "celsius": max(heat, default=None), "busy": statistics.fmean(busy) if busy else None, "each": each} if each else None
 
 
 def fresh(folder, extra=None):

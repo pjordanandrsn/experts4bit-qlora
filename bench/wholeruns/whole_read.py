@@ -2,6 +2,7 @@
 """The two decisions of the whole runs, over the receipts of the boxes (bench/fullpass/WHOLERUNS-PREREG.md). Standard library only.
 
     python whole_read.py decide E4B.json UNSLOTH.json AXOLOTL.json --causes causes.json --out race.json     target, lengths, settings and time limits, from the development boxes
+                                [--published PROOF.json]     whole_proof.py's word on the published packages, if those boxes ran the release's commits
     python whole_read.py read race.json BOX.json ... --causes causes.json --out R.json                       the race
 
 ``causes.json`` is written by an independent reader, from the logs: {side or box: {what stopped: {"cause", "why"}}}. Both decisions refuse while a stop
@@ -64,7 +65,12 @@ def missing(box):
     return out + [("check", f"no answer from the gradient check: {g['why']}", {**g, "whose": "e4b"}) for g in box["gradients"].values() if g["answer"] is None]
 
 
-def decide(boxes, causes):
+def same_files(proof, published):
+    """Whether the published packages, installed from the index, are file for file those of the commits that e4b's development box ran."""
+    return bool(proof and published) and all(published.get(p, {}).get("from") == "the index" and all(published[p].get(k) == proof[p][k] for k in ("version", "commit", "files", "sha256")) for p in proof)
+
+
+def decide(boxes, causes, published=None):
     """``boxes``: {side: what ``whole_box.py dev`` wrote}. Everything the race needs, or ``race`` None and why. ``pace_s`` is e4b's documented start on
     that box, so it says how fast the machine is. What is missing for a cause of ours, the machine's or the network's is measured again first, and so
     is what one of the other libraries or our own time limit stopped there."""
@@ -81,8 +87,8 @@ def decide(boxes, causes):
     if "e4b" not in there or len(there) < 2:
         return {**known, "race": None, "why": "without e4b and one more side there is no race"}
     bases = [b["base"] for b in there.values()]
-    for what in ("versions", "torch"):
-        require(len({json.dumps(b[what], sort_keys=True) for b in there.values()}) == 1, f"the development boxes did not run the same {what}")
+    for what in ("versions", "commits", "torch"):
+        require(len({json.dumps(b.get(what), sort_keys=True) for b in there.values()}) == 1, f"the development boxes did not run the same {what}")
     if len({b["digest"] for b in bases}) > 1 or not all(abs(a["loss"] - b["loss"]) <= SAME_LOSS for a in bases for b in bases):
         return {**known, "race": None, "why": "the untrained model is not the same on the development boxes, so their losses are not compared"}
     start, slowest = statistics.fmean(b["loss"] for b in bases), max(b["pace_s"] for b in there.values())
@@ -110,10 +116,12 @@ def decide(boxes, causes):
         sides[side] = {"settings": run["settings"], "examples": run["examples"], "updates": run["updates"], "rows": run["facts"]["rows"], "predicted_s": run["predicted_s"],
                        "limit_s": math.ceil(SLACK * run["predicted_s"] * slowest / box["pace_s"]), "snapshots": box["snapshots"]}
     needs = W.seconds(W.race_schedule(sides)) + sum(s["limit_s"] for s in sides.values())
-    out = {**known, "versions": there["e4b"]["versions"], "torch": there["e4b"]["torch"], "target": target[EXAMPLES], "set_by": by, "untrained": {"loss": start, "digest": bases[0]["digest"]},
+    out = {**known, "versions": there["e4b"]["versions"], "commits": there["e4b"].get("commits"), "torch": there["e4b"]["torch"], "target": target[EXAMPLES], "set_by": by, "untrained": {"loss": start, "digest": bases[0]["digest"]},
            "sides": sides, "boxes": W.boxes(sides), "box_needs_s": needs}
     if "e4b" not in sides or len(sides) < 2:
         return {**out, "race": None, "why": "without e4b and one more side there is no race"}
+    if out["commits"] and not same_files(there["e4b"].get("proof"), published):
+        return {**out, "race": None, "why": "e4b's development box ran the release's commits, and " + ("the published packages are other files. That box is void and is repeated" if published else "the published packages have not been held against them")}
     if needs > (has := W.BOX_S - W.START_S - W.END_S):
         return {**out, "race": None, "why": f"the limits, checks and scoring need {needs / 3600:.1f} hours, and a box has {has / 3600:.1f}"}
     return {**out, "race": True, "why": None}
@@ -277,12 +285,13 @@ def read(race, boxes, causes):
     differ = len({race["sides"][s]["examples"] for s in sides}) > 1
     if differ:
         lines.append("The sides trained on different numbers of examples (" + ", ".join(f"{NAMES[s]} {race['sides'][s]['examples']:,}" for s in sides) + "), so this is a time to the level and not the speed of the same work.")
+    busy = {k["box"]["id"]: {s: (r.get("card") or {}).get("busy") for s, r in k["box"].get("sides", {}).items()} for k in kept + voids}
     clocks = {k["box"]["id"]: {s: r["card"]["mhz"] for s, r in k["box"].get("sides", {}).items() if r.get("card") and r["card"]["mhz"]} for k in kept + voids}
     return {"headline": lines, "slow_cards": {b: c for b, c in clocks.items() if c and min(c.values()) < SLOW_MHZ}, "pairs": pairs, "form_share": shares, "share_before_first_update": before,
             "may_say_trains_faster": all(statistics.fmean(v) <= 0.5 for v in before.values() if v),
             "runs": [{"box": k["box"]["id"], "void": v, "outcomes": k["outcomes"], "whole_s": {s: r["whole_s"] for s, r in k["box"].get("sides", {}).items()},
                       "rows": {s: (r["facts"] or {}).get("rows") for s, r in k["box"].get("sides", {}).items()}, "updates": {s: r["updates"] for s, r in k["box"].get("sides", {}).items()},
-                      "packed": {s: (r["facts"] or {}).get("packed") for s, r in k["box"].get("sides", {}).items()}, "mhz": clocks[k["box"]["id"]], "answers": answers(k["box"])} for v, group in ((False, kept), (True, voids)) for k in group]}
+                      "packed": {s: (r["facts"] or {}).get("packed") for s, r in k["box"].get("sides", {}).items()}, "mhz": clocks[k["box"]["id"]], "busy_threads": busy[k["box"]["id"]], "answers": answers(k["box"])} for v, group in ((False, kept), (True, voids)) for k in group]}
 
 
 def main(argv=None):
@@ -290,11 +299,13 @@ def main(argv=None):
     ap.add_argument("what", choices=("decide", "read"))
     ap.add_argument("files", nargs="+", type=Path)
     ap.add_argument("--causes", type=Path)
+    ap.add_argument("--published", type=Path, help="with decide")
     ap.add_argument("--out", type=Path, required=True)
     o = ap.parse_args(argv)
     docs = [json.loads(f.read_text(encoding="utf-8")) for f in o.files]
     causes = json.loads(o.causes.read_text(encoding="utf-8")) if o.causes else {}
-    got = decide({d["side"]: d for d in docs}, causes) if o.what == "decide" else read(docs[0], docs[1:], causes)
+    published = json.loads(o.published.read_text(encoding="utf-8")) if o.published else None
+    got = decide({d["side"]: d for d in docs}, causes, published) if o.what == "decide" else read(docs[0], docs[1:], causes)
     o.out.write_text(json.dumps(got, indent=1) + "\n", encoding="utf-8")
     print("\n".join(got["headline"]) if o.what == "read" else json.dumps({k: got[k] for k in ("race", "why")}))
     return 0

@@ -117,8 +117,9 @@ for root in map(pathlib.Path, sys.path):
 
 # ---- the box ---------------------------------------------------------------------------------------------------------------------
 class Box:
-    def __init__(self, work, *, versions, net, until, kit=ROOT):
-        self.work, self.versions, self.net, self.until, self.kit = Path(work), versions, net, until, Path(kit)
+    def __init__(self, work, *, versions, net, until, kit=ROOT, commits=None):
+        """``commits``: e4b's two packages from git, on a development box before the release is out. {package: commit}, or None for the published release."""
+        self.work, self.versions, self.net, self.until, self.kit, self.commits = Path(work), versions, net, until, Path(kit), commits
         self.receipts, self.data, self.models, self.n = self.work / "receipts", self.work / "data", {}, 0
         self.receipts.mkdir(parents=True, exist_ok=True)
 
@@ -146,7 +147,7 @@ class Box:
         """The side's own install command in an empty home. (environment folder, the home's variables, seconds without the download, bytes)."""
         env, venv = C.fresh(folder), Path(folder) / "env"
         began = time.monotonic()
-        for line in W.install(side, venv, self.versions[side]):
+        for line in W.install(side, venv, self.versions[side], self.commits):
             self.step(f"install-{Path(folder).name}", line, env, f"install {side}", cwd=folder, code=NOT_INSTALLED, began=began, whose=side)
         ended = time.monotonic()
         time.sleep(2 * self.net.every)
@@ -187,7 +188,7 @@ class Box:
         self.kit_env = self.install("e4b", self.work / "e4b")
         envs, failed = {"e4b": self.kit_env}, {}
         if side == "e4b":                                  # at once, while the index can be asked again, and not on the card after the gradients
-            self.step("proof", [f"{self.kit_env['env']}/bin/python", f"{self.kit}/bench/wholeruns/whole_proof.py", str(self.receipts / "proof.json")], self.kit_env["vars"], "proof", code=NOT_INSTALLED)
+            self.step("proof", [f"{self.kit_env['env']}/bin/python", f"{self.kit}/bench/wholeruns/whole_proof.py", str(self.receipts / "proof.json"), *([json.dumps(self.commits)] if self.commits else [])], self.kit_env["vars"], "proof", code=NOT_INSTALLED)
         self.tool()
         for s in W.installs(side)[1:]:
             try:
@@ -277,7 +278,8 @@ def dev(box, side):
     called a side's fault: the box goes on as the plan says and leaves the stop in its receipt, and nothing is decided until somebody has named its cause."""
     envs, torch, failed = box.environments(side)
     own = envs[side]
-    doc = {"side": side, "versions": box.versions, "torch": torch, "install_s": own["seconds"], "install_bytes": own["bytes"], "trials": [], "runs": [], "gradients": {}, "few": {}, "notes": [f"{s} could not be installed here: {e['why']}" for s, e in failed.items()],
+    proof = box.receipts / "proof.json"
+    doc = {"side": side, "versions": box.versions, "commits": box.commits, "proof": json.loads(proof.read_text(encoding="utf-8")) if proof.is_file() else None, "torch": torch, "install_s": own["seconds"], "install_bytes": own["bytes"], "trials": [], "runs": [], "gradients": {}, "few": {}, "notes": [f"{s} could not be installed here: {e['why']}" for s, e in failed.items()],
            "not_installed_here": failed, "model_bytes": box.models, "done": False}
     box.write(f"dev-{side}", doc)
     box.get_rows()
@@ -407,6 +409,7 @@ def race(box, plan, number, name=None):
     """All sides one after another, then the scores. Returns what ``whole_read.py read`` reads."""
     W.require(plan.get("race") and 1 <= number <= len(plan["boxes"]), "this plan has no such box")
     W.require(box.versions == plan["versions"], "the kit's versions are not the plan's")
+    W.require(box.commits is None, "the race runs published packages only, and never a commit")
     order, seed = (plan["boxes"][number - 1][k] for k in ("order", "seed"))
     box.prepare(plan["torch"])
     doc = {"id": name or f"box-{number}", "mark": secrets.token_hex(8), "order": list(order), "seed": seed, "versions": box.versions, "lost": False, "untrained": None, "sides": {}, "done": False}
@@ -482,7 +485,8 @@ def main(argv=None):
     work.mkdir(parents=True, exist_ok=True)
     W.require(not any(work.iterdir()), f"{work} is not empty, and every side has to start from nothing")
     with C.Net() as net:
-        box = Box(work, versions=json.loads((HERE / "whole_pins.json").read_text(encoding="utf-8")), net=net, until=until)
+        commits = json.loads((HERE / "whole_commits.json").read_text(encoding="utf-8")) if o.what == "dev" else None
+        box = Box(work, versions=json.loads((HERE / "whole_pins.json").read_text(encoding="utf-8")), net=net, until=until, commits=commits)
         try:
             box.write("machine", floors(work, any_card=o.any_card))
         except Refusal as e:

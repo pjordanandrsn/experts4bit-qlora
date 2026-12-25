@@ -101,14 +101,41 @@ def test_the_cards_clock_is_read_while_a_side_trains_and_stands_beside_its_times
     card = run["card"]
     assert run["stop"] is None and card["each"] and all(0 <= e[0] <= run["training_s"] for e in card["each"]) and len(card["each"]) < len((tmp_path / "asked").read_text().split())       # the updates alone, not the loading before them
     seen = C.Card()
-    seen.seen = [(9.0, 100.0, 1.0, 99.0), (10.0, 2700.0, None, 50.0), (12.0, 2800.0, 500.0, 60.0), (14.0, 2900.0, 510.0, 55.0), (16.0, 100.0, 1.0, 99.0)]
-    assert seen.between(10.0, 14.0) == {"mhz": 2800.0, "watts": 505.0, "celsius": 60.0, "each": [(0.0, 2700.0, None, 50.0), (2.0, 2800.0, 500.0, 60.0), (4.0, 2900.0, 510.0, 55.0)]}
+    seen.seen = [(9.0, 100.0, 1.0, 99.0, 60.0), (10.0, 2700.0, None, 50.0, 2.0), (12.0, 2800.0, 500.0, 60.0, 3.0), (14.0, 2900.0, 510.0, 55.0, 7.0), (16.0, 100.0, 1.0, 99.0, 60.0)]
+    assert seen.between(10.0, 14.0) == {"mhz": 2800.0, "watts": 505.0, "celsius": 60.0, "busy": 4.0, "each": [(0.0, 2700.0, None, 50.0, 2.0), (2.0, 2800.0, 500.0, 60.0, 3.0), (4.0, 2900.0, 510.0, 55.0, 7.0)]}
     assert seen.between(20.0, 30.0) is None
 
 
 def test_a_machine_whose_card_says_nothing_trains_all_the_same(fake, monkeypatch):
     monkeypatch.setattr(C.Card, "ASK", ("no-such-program",))
+    monkeypatch.setattr(C, "ticks", lambda: None)          # nor its kernel
     assert fake()[1]["stop"] is None and fake("late")[1]["card"] is None
+
+
+def test_the_busy_threads_are_the_whole_machines_and_need_no_card(fake, monkeypatch):
+    seen = iter([(1000 * i, 8000 * i, 64) for i in range(10000)])                                                          # an eighth of the ticks: 8 of 64 threads
+    monkeypatch.setattr(C.Card, "ASK", ("no-such-program",))
+    monkeypatch.setattr(C.Card, "every", 0.05)
+    monkeypatch.setattr(C, "ticks", lambda: next(seen))
+    card = fake()[1]["card"]
+    assert card["busy"] == 8.0 and card["mhz"] is card["watts"] is card["celsius"] is None and len(card["each"]) > 1
+
+
+def test_neither_idling_nor_waiting_for_the_disk_is_busy(tmp_path):
+    (tmp_path / "stat").write_text("cpu  100 10 20 5000 300 1 2 7 90 9\ncpu0 50 5 10 2500 150 1 1 4 45 4\ncpu1 50 5 10 2500 150 0 1 3 45 5\nintr 1 2 3\n", encoding="utf-8")
+    assert C.ticks(tmp_path / "stat") == (140, 5440, 2) and C.ticks(tmp_path / "none") is None                           # a guest's 90 and 9 stand in the first two already
+
+
+@pytest.mark.skipif(not Path("/proc/stat").is_file(), reason="Linux only")
+def test_a_thread_that_works_is_a_busy_thread():
+    def share(work):
+        a, end = C.ticks(), time.monotonic() + 1.5
+        while time.monotonic() < end:
+            if not work:
+                time.sleep(0.05)
+        b = C.ticks()
+        return b[2] * (b[0] - a[0]) / (b[1] - a[1])
+    assert C.ticks()[2] == os.cpu_count() and 0 <= share(False) <= os.cpu_count() and 0.8 < share(True) <= os.cpu_count()
 
 
 TRAINER = """

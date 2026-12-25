@@ -139,18 +139,17 @@ def check_rows(rows, settings):
 
 
 def released(A, proof):
-    """The harness as the check needs it here, and what it was told of each package. The check wants the commit that a package was installed from, and an
-    install from the package index names none. ``proof`` is what whole_proof.py found right after the install: the package is, file for file, the
-    wheel that the index publishes. The first 40 digits of that wheel's sha256 stand in the commit's place."""
+    """The harness as the check needs it here, and what it was told of each package. The check wants the commit that a package was installed from.
+    ``proof`` is what whole_proof.py found right after the install: the package is, file for file, that commit's, or the wheel that the index
+    publishes. An install from the index names no commit, and the first 40 digits of that wheel's sha256 stand in its place."""
     from importlib import metadata
     own, seen = types.ModuleType(A.__name__), {}
     vars(own).update(vars(A))
 
     def identity(package):
         if package not in seen:
-            commit = A.installed_commit(package)
-            W.require(commit or proof[package]["version"] == metadata.version(package), f"{package} is not the release that was held against the index")
-            seen[package] = {"commit": commit} if commit else proof[package]
+            W.require(A.installed_commit(package) in (None, proof[package].get("commit")) and proof[package]["version"] == metadata.version(package), f"{package} is not what was proven after the install")
+            seen[package] = proof[package]
         return seen[package].get("commit") or seen[package]["sha256"][:40]
     own.installed_commit = identity
     return own, seen

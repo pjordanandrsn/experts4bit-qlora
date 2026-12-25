@@ -1,6 +1,6 @@
 # Whole runs on an RTX 5090: from a clean machine to a fixed quality, against Unsloth and Axolotl set up by their own guides
 
-**Draft of 2026-12-25. Not registered. Its programs are written and tested on a CPU, and nothing has run on a card.** It is a plan of its own beside [the full pass](FULLPASS-PREREG.md), which runs first and stays as it is, with two sides.
+**Version of 2026-12-25, for the three development boxes. The race is not registered yet: [what it still needs](#before-the-race-can-be-registered) stands at the end. The programs are written and tested on a CPU, and nothing has run on a card.** It is a plan of its own beside [the full pass](FULLPASS-PREREG.md), which stays as it is, with two sides, and is read before the race.
 
 **Question.** On a clean machine with one RTX 5090, how long does each trainer take, everything included, to a saved adapter of Qwen3-30B-A3B that reaches a level fixed beforehand? Two answers are asked for: e4b against Unsloth, and e4b against Axolotl.
 
@@ -52,11 +52,13 @@ Each side is the newest public release on the day this plan is registered, insta
 
 ## The development boxes: settings, target and length
 
+**They run e4b's release from its exact commits, before it is published;** the race runs published packages only, and its program refuses a commit. **If the published package folders are not byte for byte those of the commits, e4b's development box is void and is repeated before any race,** and the program that sets up the race asks for that comparison. Until the packages are out, e4b's predicted time counts what the install really fetched, both repositories included: about 240 MB more than the two packages, which is 2 seconds at 1 Gbit/s and the same in every trial of e4b.
+
 **Each side has a box of its own,** with one RTX 5090, before the race. Whatever compares two times stays on one machine: all trials and trainings of a side. No time is compared between sides here, only losses and scores on the same items. Everything is decided in one step, after all three boxes are home, and frozen in an amendment.
 
 **They read development items only:** SAPI's 800 tool-call test items. None is among the 3,000 training rows, the 64 calibration rows or the 821 test items, and no test item offers a function that one of them offers. "Untrained" always means the common program's 4-bit base, the same for all sides.
 
-**First comes what everything else rests on,** so that a fault in it shows before a training is paid for: the side's install, the untrained model's score, e4b's documented start through the full pass's gradient check, and after the first trial that worked, eight items answered by what it trained. The box ends there if one of these fails. Axolotl can deliver in two forms, a merged checkpoint or an adapter, so each is tried on eight items; a form that can't be scored loses its trials, and the box goes on with the other. The check names the packages it ran on by version and by the hash of the wheel that the package index publishes, since such an install carries no commit; they are held against it file for file right after the install.
+**First comes what everything else rests on,** so that a fault in it shows before a training is paid for: the side's install, the untrained model's score, e4b's documented start through the full pass's gradient check, and after the first trial that worked, eight items answered by what it trained. The box ends there if one of these fails. Axolotl can deliver in two forms, a merged checkpoint or an adapter, so each is tried on eight items; a form that can't be scored loses its trials, and the box goes on with the other. The check names the packages it ran on by version and commit; right after the install, every file of theirs is held against git's own record of that commit.
 
 **e4b's box goes first and installs the other two as well,** to show early whether they can be installed at all. If one can't, that is written down, and e4b's box goes on: each side is judged by its own box alone. One thing does end it: another library that brings another build of torch, since all three have to run on the same one.
 
@@ -75,8 +77,9 @@ Then, from the three boxes together:
 6. **What passes:** a run on 1,000 examples with 95% of the way, so that a length isn't chosen on the edge, and a run on 3,000 with the target itself. Both need the five points.
 7. **Of a side's runs that pass, the one with the shortest predicted whole time is raced.** If none passes, the side is not raced, and the page says so once the cause has been read. **e4b and one competitor are enough for a race.**
 
-**Two limits of this:**
+**Three limits of this:**
 
+- A loss that turns into no number in the very last update stands in no log, because that loss was printed before the update. The scores show it, but only the first trial of each form is scored, so a later trial could be kept with it. The two trainings with those settings would then most likely show it.
 - Packing, target and length are all chosen on the same 800 items, the 400 among them, so a loss there flatters a little. Only the 821 test items take no part in any choice.
 - Each side's settings are chosen on one machine, and its best ones may differ on another. In the race all sides run on the same machines.
 
@@ -97,7 +100,7 @@ Then, from the three boxes together:
 - **The 821 test items are not untouched:** the full pass has read them once by then. No setting, target or length of this plan is chosen from them, and each adapter answers them once.
 - **An adapter is scored on the base it was trained on.** The common program of the full pass answers if a side's base weights are its own, byte for byte. Otherwise the side's own library answers with the same decoder settings, and the page says which. **e4b has no such way out:** the common program scores it, or nothing does until an amendment says otherwise. On a small model its recipe and the common program made the same base, digest for digest, once both stored the experts' scales in the short form that is their default on a card. The first box shows whether that holds there.
 - **Another loader can give an adapter another loss.** With Axolotl 0.20.0, on a model of two layers, one adapter's loss differed by 0.040 between ScatterMoE, which it was trained on, and a plain PEFT load. So the page names the program that scored each side.
-- **The card's clock, power draw and temperature** are read every five seconds while a side trains, and printed beside its times. They decide nothing. A box whose clock lay below 2,700 MHz under load is named.
+- **The card's clock, power draw and temperature** are read every five seconds while a side trains, and printed beside its times. They decide nothing. A box whose clock lay below 2,700 MHz under load is named. The busy threads of the whole machine are read and printed in the same way, since a neighbour on a shared host can slow a run down. **A development trial counts as run on a busier machine if more than 4 threads above the mean of the documented start's two runs were busy;** a change kept or dropped there is named as such, and that decides nothing either.
 - **One command** builds the environments, runs the sides, scores them and prints the result beside ours. Our boxes use that same command. Before the race, a reviewer who has only the page runs it in an empty container.
 
 ## When something goes wrong
@@ -175,9 +178,11 @@ Much of a gain on the raw prompt may be the answer's form. On another model the 
 
 Our earlier rows against Axolotl are of old releases, and W5 is not taken from them.
 
-## Before it can be registered
+## Before the race can be registered
+
+The development boxes start earlier, since they compare no times between sides. Only the last two points hold for them too.
 
 - The full pass has been read, and its times show that the limits of a box fit.
-- The three releases are pinned, with e4b's at 0.61.0 or later.
+- The three releases are published and pinned, with e4b's at 0.61.0 or later, and its packages are the files that its development box ran.
 - **Every box's steps fit into its hours, each at its own time limit,** the development boxes' too. A box may run for six hours at most. The machine's start, the time limits of the sides, the checks, the downloads and the scoring, the untrained model's included, have to fit into that together and be paid for in full. If they don't, the race is not registered as it is written here.
-- The kit exists, has run from end to end on a CPU with small models, and has a separate review. Written, and tested on a CPU: the [settings](../wholeruns/whole_sides.py), the [clock](../wholeruns/whole_clock.py), the [training](../wholeruns/whole_train.py) and [scoring](../wholeruns/whole_score.py) scripts and the [two decisions](../wholeruns/whole_read.py). So is the [program that runs a box](../wholeruns/whole_box.py), from end to end, with stand-ins for all three libraries. With small models on a CPU, e4b's training, its gradient check and the scoring have run for real, and so has Unsloth's training, but through the other trainer that it uses there. Not yet: any install command, any run of Axolotl, and anything on a card.
+- The kit exists, has run from end to end on a CPU with small models, and has a separate review. Written, and tested on a CPU: the [settings](../wholeruns/whole_sides.py), the [clock](../wholeruns/whole_clock.py), the [training](../wholeruns/whole_train.py) and [scoring](../wholeruns/whole_score.py) scripts and the [two decisions](../wholeruns/whole_read.py). So is the [program that runs a box](../wholeruns/whole_box.py), from end to end, with stand-ins for all three libraries. With small models on a CPU, e4b's training, its gradient check and the scoring have run for real, and so has Unsloth's training, but through the other trainer that it uses there. Not yet: any side's whole install, any run of Axolotl, and anything on a card.
