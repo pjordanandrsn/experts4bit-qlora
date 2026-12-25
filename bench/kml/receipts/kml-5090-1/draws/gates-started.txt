@@ -1,0 +1,7 @@
+gate-C
+gate-C-again
+gate-D
+gate-M48
+gate-W32
+gate-M24
+gate-W16
