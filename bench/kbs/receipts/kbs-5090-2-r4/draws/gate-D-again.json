@@ -1,0 +1,162 @@
+{
+ "asked": {
+  "NF4_QLORA_COMPACT_DELTA": null,
+  "NF4_QLORA_ONE_WRITE": null,
+  "GNF4_ONE_UPLOAD": null
+ },
+ "layers_kept": {
+  "layers": 0,
+  "checkpointed_children": 0
+ },
+ "whole_layers": 0,
+ "kept_at": {
+  "MoE half": [],
+  "whole": []
+ },
+ "attention_fused": {
+  "fused": 48,
+  "refused": {}
+ },
+ "checkpoints": {
+  "layer reentrant": 48
+ },
+ "compact_delta": false,
+ "kept_layers": null,
+ "commits": {
+  "experts4bit-qlora": "1d54d01557ac6562855a9404d1152dd0af84a9d8",
+  "grouped-nf4-gemm": "00b10cb020adf9c0d37888bf418616b7cbe6063e"
+ },
+ "adapters": {
+  "installed": 576,
+  "trained": 576,
+  "in_one_only": []
+ },
+ "first_step": {
+  "base": {
+   "model": "Qwen/Qwen3-30B-A3B@ad44e777bcd18fa416d9da3bd8f70d33ebb85d39",
+   "quantization": "nf4",
+   "attention": "nf4"
+  },
+  "batch_sha256": "3cbb481724b61b92f1293106bdeb47b6f23b976acd5cf93c791e23155c6bee3a",
+  "objective": "cross entropy summed over the trained tokens of 4 micro-batches, over their number, 1654"
+ },
+ "positions": [
+  930,
+  828,
+  498,
+  322
+ ],
+ "for_inference": 0,
+ "attention_ran": [
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8
+ ],
+ "loss": 1.5993378162384033,
+ "gradients_sha256": "1e09edbe985b7e1f883adbe843b778dca422c8ffbbb16a1b9843df98cadc42ec",
+ "kept_by_micro_batch": [],
+ "checked_step": 43,
+ "rows": [
+  [
+   176,
+   465
+  ],
+  [
+   55,
+   414
+  ],
+  [
+   249,
+   83
+  ],
+  [
+   59,
+   161
+  ]
+ ],
+ "counts": {
+  "one write": {
+   "1": 0,
+   "2": 0,
+   "auto": 0
+  },
+  "one upload": {
+   "built": 380,
+   "found": 388,
+   "not_served": 0,
+   "backward": 384,
+   "auto": 768
+  },
+  "kept tensors": {
+   "direct": 0,
+   "again": 0,
+   "whole": 0
+  },
+  "bound": {
+   "experts4bit-qlora": {
+    "prebound": 3444,
+    "triton": 20
+   },
+   "grouped-nf4-gemm": {
+    "prebound": 1144,
+    "triton": 8
+   }
+  },
+  "fell back": {}
+ },
+ "compact_form": {
+  "kept": {},
+  "recomputed": {
+   "off": 384
+  }
+ },
+ "places": {},
+ "made_in_the_backward": 0,
+ "never_made_again": 0,
+ "peak_allocated": 21084182016
+}
