@@ -80,7 +80,7 @@ FULL = "full"
 DEFAULT_BRANCH = "main"
 
 #: How many jobs share the full suite (ci.yml's ``--shards``; tests/test_ci_scope.py holds the two equal).
-FULL_SHARDS = 8
+FULL_SHARDS = 16
 
 #: Paths under ``bench/`` that are never fast. A prefix ends with ``/``.
 #: * ``bench/common/``: shared lane tooling. Many lanes stage these files and pin
