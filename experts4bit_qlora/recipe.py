@@ -66,7 +66,8 @@ class QLoRASetup:
     keep_moe_layers: int = 0
     #: keep whole decoder layers instead of recomputing them, for each micro-batch as many as its length leaves room for under this peak in GB
     #: (:mod:`~experts4bit_qlora.engines.keep_layers`, Qwen3-MoE); None recomputes every layer. It counts what PyTorch allocates: PyTorch's cache and
-    #: CUDA's own memory come on top, so give a number well below the card's size
+    #: CUDA's own memory come on top, so give a number well below the card's size. It also turns on the kernel's compact adapter form for the whole
+    #: run (``NF4_QLORA_COMPACT_DELTA``); set that variable to 0 first to leave it off in the recomputed layers, which can be faster on a fast processor
     keep_layers_under_gb: float | None = None
     #: whether the training loop still holds the model's output during the backward (``out = model(...); out.loss.backward()``, as ``train.py`` does).
     #: False, for a loop that takes only the loss from it (HF Trainer), leaves the output's logits out of the estimate and of ``keep_layers_under_gb``.
@@ -1278,7 +1279,7 @@ def estimate_qlora_footprint(topology, setup: QLoRASetup, *, tokens_per_microbat
         items.append(FootprintItem("kept decoder layers", "device", max(above, first), "heuristic",
                                    f"{n_keep} of {n_layers} layers kept at {T} tokens in one row, {n_first} in a step's first micro-batch, whose backward makes the "
                                    f"gradients; {one / 1e6:.0f} MB each, under {setup.keep_layers_under_gb:g} GB with {ALLOCATOR_ROUNDING:.1%} for the allocator's "
-                                   "rounding; not measured on a card"))
+                                   "rounding. Only Qwen3-30B-A3B on an RTX 5090 was measured, with a 24.0 GB limit and a peak of 23.79 GB allocated (bench/kbl)"))
     # --- the held-out evaluation: a no-grad forward of one micro-batch with labels, after an optimizer step --------------
     # No gradients are live (zeroed to None after the step); everything else is. Its loss buffers can exceed the training
     # step's peak: on TC1's packed 4,096-token Qwen3-30B-A3B rows with stock evaluation they were the run peak.

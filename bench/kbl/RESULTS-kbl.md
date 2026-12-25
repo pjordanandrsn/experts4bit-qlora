@@ -8,7 +8,11 @@ in both draws; the first box missed it, this one did not ask again, and **it sta
 | arm | s a step, two draws | over D, four ratios | allocated, 60 steps | allocated, longest text | reserved | whole card, estimated |
 |---|---|---|---:|---:|---:|---:|
 | D: today's defaults | 2.3917, 2.4106 | | 23.00 GB | 23.77 GB | 23.71 GB | 24.40 GB |
-| F: `keep_layers_under_gb=24.0` | 1.9765, 1.9975 | 0.8264, 0.8199, 0.8352, 0.8286 | 23.79 GB | 23.77 GB | 25.26 GB | 25.95 GB |
+| F: `keep_layers_under_gb=24.0` and `NF4_QLORA_COMPACT_DELTA=1` | 1.9765, 1.9975 | 0.8264, 0.8199, 0.8352, 0.8286 | 23.79 GB | 23.77 GB | 25.26 GB | 25.95 GB |
+
+**F had a second setting on.** Every process of F ran with `NF4_QLORA_COMPACT_DELTA=1`, the kernel's compact adapter form, as the plan says; D did not. It gives the same values and holds
+less for the backward. In the measured version `keep_layers_under_gb` turned it on by itself only inside the layers it keeps, so F also used it in the layers that ran twice. How much of the
+gain comes from that was not measured. Later versions turn it on for the whole run. (This paragraph and the table's label were added after the page was first published.)
 
 **This is no setting for a 24 GB card.** The limit counts what PyTorch allocates. F reserved 25.26 GB.
 
@@ -47,4 +51,4 @@ that are read, 11 to 60.
 - One host, one model, one recipe, one text, two draws an arm. This host's processor is slow, and D's time belongs to it too.
 - **The first box, `kbl-5090-1`, is not cited.** It ran a form of the setting that never was on `main`, so its receipts, `registration.json` among them, are not here. The two boxes are not pooled.
 - The package tree is `c0ff9f3a01ab837a03efa42f7dd6a36133532d0d`, `main`'s own when the amendment was pushed.
-- Not tested: another limit, another model, longer rows, fp32 expert adapters, a 24 GB card, other trainers.
+- Not tested: `keep_layers_under_gb` without `NF4_QLORA_COMPACT_DELTA=1`, another limit, another model, longer rows, fp32 expert adapters, a 24 GB card, other trainers.
