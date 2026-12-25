@@ -511,7 +511,7 @@ def against_plain(A, a, model, rows, x, out, plain, gate):
         said[key] = {"name": where, "relative": gap if math.isfinite(gap) else None}
         if not gap <= GATE["relative"]:
             why = [*why, f"{what} {where} is {gap:.3g} away"]
-    return {"verdict": says, "why": why, **said, "worst_gradient": record["worst"], "slices": record["slices"]}
+    return {"verdict": "DIFFER" if why and says == "PASS" else says, "why": why, **said, "worst_gradient": record["worst"], "slices": record["slices"]}
 
 
 def rotary():

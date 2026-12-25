@@ -305,7 +305,7 @@ def tenth_too_small_an_input(m, x):
 def test_a_wrong_gradient_for_the_layers_below_is_named_where_it_arises(check, how, gap, layer, checkpoint):
     """Its own adapters are right and so is its output. The layers below replay the wrong gradient they were given, so they agree too."""
     got = check("e4b", fast_path(how, layer), checkpoint=checkpoint)
-    assert got["wrong"] == [f"against the plain loop: the gradient passed down by {layer}.mlp.experts is {gap} away"] and got["against_plain"]["worst_gradient"] is None
+    assert got["wrong"] == [f"against the plain loop: the gradient passed down by {layer}.mlp.experts is {gap} away"] and got["against_plain"]["worst_gradient"] is None and got["against_plain"]["verdict"] == "DIFFER"
 
 
 def test_a_norm_that_e4b_replaced_is_held_against_its_class(check):
