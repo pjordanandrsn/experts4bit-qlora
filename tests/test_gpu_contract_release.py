@@ -121,7 +121,11 @@ def _run(tmp_path, pin, base=None, require="", tests="@card", new=KERNEL, old=KE
     """
     # `python` is this one, with the stand-in kernel before the installed packages; a link to it would leave its virtual environment
     (tmp_path / "bin").mkdir(exist_ok=True)
-    (tmp_path / "bin" / "python").write_text(f'#!/bin/bash\nPYTHONPATH={tmp_path}/site exec "{sys.executable}" "$@"\n')
+    (tmp_path / "bin" / "python").write_text(textwrap.dedent(f"""\
+        #!/bin/bash
+        case "$*" in *'device="cuda"'*) [ ! -e {w}/card-lost ]; exit;; esac      # the card, asked after the tests
+        PYTHONPATH={tmp_path}/site exec "{sys.executable}" "$@"
+    """))
     (tmp_path / "bin" / "python").chmod(0o755)
     env = {k: v for k, v in os.environ.items() if not k.startswith(("GC_", "PYTEST"))}
     env["PATH"] = f"{tmp_path / 'bin'}{os.pathsep}{env['PATH']}"
@@ -237,6 +241,15 @@ def test_a_run_that_stopped_half_way_has_not_passed(tmp_path, ends, kernel):
 
 
 @run_for_real
+def test_a_card_that_is_lost_on_the_way_has_not_passed(tmp_path):
+    """The tests after it skip and the ones that need no card pass, so no report shows it."""
+    loses = ASKS + "def test_x(): open('../card-lost', 'w').close()\n"
+    skips = ASKS + "import os, pytest\ndef test_x(): pytest.skip('needs CUDA')\ndef test_y(): pass\n"
+    rc, out, got, log = _run(tmp_path, {"tests/test_a.py": loses, "tests/test_b.py": skips}, base={}, require="tests.test_a::test_x")
+    assert rc == 30 and all(s["ok"] for s in got["GC_SUITE"]) and re.search("^CARD LOST: ", out, re.M) and "GC CONTRACT FAILED" in out, log
+
+
+@run_for_real
 @pytest.mark.parametrize("tests, most", [("@card", "900"), ("tests/test_a.py", "1800")])
 def test_a_test_that_hangs_leaves_time_for_the_others(tmp_path, tests, most):
     """The alarm each process gets, read by a stand-in for perl."""
@@ -245,7 +258,7 @@ def test_a_test_that_hangs_leaves_time_for_the_others(tmp_path, tests, most):
     (tmp_path / "bin" / "perl").chmod(0o755)
     rc, out, got, log = _run(tmp_path, {"tests/test_a.py": OK}, tests=tests)
     assert rc == 0, log
-    assert (tmp_path / "alarms").read_text().splitlines() == [f"alarm {most}; exec @ARGV"] * 2
+    assert (tmp_path / "alarms").read_text().splitlines() == [*[f"alarm {most}; exec @ARGV"] * 2, "alarm 120; exec @ARGV"]
 
 
 def test_the_box_gets_what_the_card_tests_import():

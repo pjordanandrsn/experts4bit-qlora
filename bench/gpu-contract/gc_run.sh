@@ -156,6 +156,9 @@ if can_run "${GC_NEED_E4B_S:-600}" "e4b served tests"; then
 fi
 rc=0; E4B_FAILED=
 [ -z "$STOPPED" ] || { echo "STOPPED before the last test:$STOPPED" | tee -a summary.txt; rc=30; }
+# A card that is lost on the way turns every card test after it into a skip, and a skip is no failure. So use it once more.
+perl -e 'alarm 120; exec @ARGV' python -c 'import torch; assert torch.ones(8, device="cuda").sum().item() == 8' > logs/card_after.log 2>&1 \
+  || { echo "CARD LOST: it does not add up eight ones after the tests; $(tail -1 logs/card_after.log)" | tee -a summary.txt; rc=30; }
 for s in gnf4 ${E4B_SUITES:-e4b}; do
   [ -s logs/$s.xml ] || { echo "GC_SUITE {\"suite\": \"$s\", \"ok\": false, \"why\": \"no junit report\"}" | tee -a summary.txt; rc=30; continue; }
   python $W/gc_box.py --junit logs/$s.xml --suite $s | tee -a summary.txt; [ "${PIPESTATUS[0]}" = 0 ] && continue

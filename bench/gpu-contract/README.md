@@ -42,7 +42,8 @@ class 15 (compute capability and SM count as torch reports them, never the card'
    installed `nf4_grouped.py` is byte-identical to the checkout's. `versions.txt` also says whether the native CPU kernels
    were built, since the hybrid tests skip without them.
 4. Run both suites. A failure or an error in either one exits 30, and so does a pytest that stopped before its last test (its exit
-   code is neither 0 nor 1), whatever its report says.
+   code is neither 0 nor 1), whatever its report says. After the last test the card has to add up eight ones: a card that is lost on
+   the way turns the later card tests into skips, which no report shows as a failure.
 
 `GC CONTRACT PASSED` with exit 0 needs both suites to pass with no failure or error. With `GC_BASE_SHA` a failure that the
 base commit has too does not count, and the line then says so.
