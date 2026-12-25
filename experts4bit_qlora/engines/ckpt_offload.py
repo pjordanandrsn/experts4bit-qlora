@@ -46,7 +46,7 @@ from __future__ import annotations
 import os
 
 import torch
-from torch.utils.checkpoint import CheckpointFunction
+from torch.utils.checkpoint import CheckpointFunction, checkpoint
 
 from .second_gradient import UNFUSED, refuse_second_gradient
 
@@ -94,18 +94,16 @@ class E4bCheckpointFunction(CheckpointFunction):
     @staticmethod
     def backward(ctx, *grads):
         if torch.is_grad_enabled():
-            refuse_second_gradient("the reentrant checkpoint", UNFUSED + " Checkpoint its layers with use_reentrant=False, the default of "
-                                   "gradient_checkpointing_enable().")
+            refuse_second_gradient("the reentrant checkpoint", UNFUSED + " Switched on by itself: disable_checkpoint_offload(model). "
+                                   "Checkpoint its layers with use_reentrant=False, the default of gradient_checkpointing_enable().")
         return CheckpointFunction.backward(ctx, *grads)
 
 
 @torch._disable_dynamo                                               # as PyTorch's own ``checkpoint`` is
-def _checkpoint(fn, *args, preserve_rng_state=True, **kwargs):
+def _checkpoint(fn, *args, preserve_rng_state=True, use_reentrant=True, **kwargs):
     """``torch.utils.checkpoint.checkpoint(fn, *args, use_reentrant=True)`` on e4b's node."""
-    kwargs.pop("use_reentrant", None)
-    kwargs.pop("determinism_check", None)                            # PyTorch reads it for the other checkpoint only
-    if kwargs:
-        raise ValueError("Unexpected keyword arguments: " + ",".join(kwargs))
+    if kwargs:                                                       # none has a use here: PyTorch ignores some and refuses others
+        checkpoint(torch.clone, torch.zeros((), requires_grad=True), use_reentrant=True, **kwargs)
     return E4bCheckpointFunction.apply(fn, preserve_rng_state, *args)
 
 

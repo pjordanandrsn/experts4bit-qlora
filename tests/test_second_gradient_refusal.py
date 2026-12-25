@@ -3,7 +3,7 @@
 
 Every part is run beside a plain autograd form of the same function, for every choice of the inputs that need a gradient and for an
 incoming gradient that carries a graph (a curved loss) or none (a linear one). With the refusal switched off, the second gradients are
-right or wrong; with it on, the part must raise in the wrong cases and only there. The compiled kernels need CUDA, so functions that write
+right or wrong; with it on, the part must raise in the wrong cases and only there, when every such input is asked for. The compiled kernels need CUDA, so functions that write
 outside autograd, as those do, stand in for them; everything else is the shipped code."""
 import itertools
 import sys
@@ -11,7 +11,7 @@ import types
 
 import pytest
 import torch
-from torch.utils.checkpoint import checkpoint
+from torch.utils.checkpoint import checkpoint, noop_context_fn
 
 from experts4bit_qlora.engines import ckpt_offload, dense_lora_fuse, down_skip, fast, hybrid_train, rmsnorm_train, rope_train
 
@@ -226,18 +226,18 @@ def test_ordinary_training_asks_for_grad_mode_once_a_backward_and_nothing_else(m
 MODES = {"reentrant": ckpt_offload.reentrant_checkpoint, "inputs in host memory": ckpt_offload.offloaded_checkpoint}
 
 
-def _torch_checkpoint(fn, *args):
-    return checkpoint(fn, *args, use_reentrant=True)
+def _torch_checkpoint(fn, *args, **kwargs):
+    return checkpoint(fn, *args, use_reentrant=True, **kwargs)
 
 
-def _backward(run, create_graph=False):
+def _backward(run, create_graph=False, **kwargs):
     """Two layers under ``run`` beside another graph: the leaves after ``backward``."""
     x, a = _rand(3, 4).requires_grad_(), _rand(4, 4, seed=1).requires_grad_()
 
     def layer(h, a):
         return torch.tanh(h) * torch.nn.functional.dropout(h @ a, 0.5)                   # the recompute must draw the same mask
     torch.manual_seed(0)
-    h = run(layer, run(layer, x, a), a)
+    h = run(layer, run(layer, x, a, **kwargs), a, **kwargs)
     ((h ** 2).sum() + (x ** 4).sum()).backward(create_graph=create_graph)
     return x, a
 
@@ -261,15 +261,44 @@ def test_the_reentrant_checkpoint_refuses_a_second_gradient(mode):
 
 @pytest.mark.parametrize("mode", MODES)
 def test_the_reentrant_checkpoint_is_pytorchs_in_ordinary_training(mode):
-    got, want = _backward(MODES[mode]), _backward(_torch_checkpoint)
-    assert all(torch.equal(g.grad, w.grad) for g, w in zip(got, want))
+    kept, redrawn = ([t.grad for t in _backward(_torch_checkpoint, preserve_rng_state=p)] for p in (True, False))
+    assert not torch.equal(kept[1], redrawn[1])                                     # without the state the recompute draws another mask
+    for want, kwargs in ((kept, {}), (kept, {"preserve_rng_state": True}), (redrawn, {"preserve_rng_state": False})):
+        assert all(torch.equal(t.grad, w) for t, w in zip(_backward(MODES[mode], **kwargs), want)), kwargs
     x = _rand(3, 4).requires_grad_()
     outs = MODES[mode](torch.sin, x), _torch_checkpoint(torch.sin, x)
     ours, theirs = (y.grad_fn for y in outs)
     assert vars(ours).keys() == vars(theirs).keys() and len(ours.saved_tensors) == len(theirs.saved_tensors) == 1      # it holds no more
-    MODES[mode](torch.sin, x, preserve_rng_state=False, determinism_check="none", use_reentrant=True)
-    with pytest.raises(ValueError, match="Unexpected keyword arguments: other"):
-        MODES[mode](torch.sin, x, other=1)
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_the_reentrant_checkpoint_takes_the_arguments_pytorchs_takes(mode):
+    x = _rand(3, 4).requires_grad_()
+    given = [{"determinism_check": "none"}, {"debug": False}, {"context_fn": noop_context_fn}, {"early_stop": False}, {"debug": True},
+             {"context_fn": lambda: noop_context_fn()}, {"other": 1}, {"respect_saved_tensors_hooks": None},
+             {"respect_saved_tensors_hooks": True}]
+
+    def answer(run, kwargs):
+        try:
+            return run(torch.sin, x, **kwargs).tolist()
+        except ValueError as e:
+            return str(e)
+    want = [answer(_torch_checkpoint, kwargs) for kwargs in given]                       # some depend on the version: early_stop, the hooks
+    assert want[:3] == [torch.sin(x).tolist()] * 3 and all(isinstance(w, str) for w in want[4:7])
+    assert [answer(MODES[mode], kwargs) for kwargs in given] == want
+    assert MODES[mode](torch.sin, x, use_reentrant=False).grad_fn.name() == MODES[mode](torch.sin, x).grad_fn.name()      # as before
+
+
+@pytest.mark.parametrize("run", [*MODES.values(), _torch_checkpoint], ids=[*MODES, "PyTorch's"])
+def test_a_compiled_caller_leaves_the_checkpointed_layer_outside_the_compiler(run):
+    traced = []
+
+    def layer(h, a):
+        traced.append(torch.compiler.is_compiling())
+        return torch.tanh(h @ a)
+    x, a = _rand(3, 4).requires_grad_(), _rand(4, 4, seed=1).requires_grad_()
+    torch.compile(lambda x, a: (run(layer, x, a) ** 2).sum(), backend="eager")(x, a).backward()
+    assert traced == [False, False]                                                                         # the forward and the recompute
 
 
 # --------------------------------------------------------------------------- #
@@ -352,6 +381,12 @@ def test_the_experts_own_forward_has_the_second_gradients_autograd_has(monkeypat
     with pytest.raises(RuntimeError, match=r"the reentrant checkpoint: .*disable_fast_train\(model\)"):
         model(**batch).loss.backward(create_graph=True)
     assert fast.disable_fast_train(model) == len(model.model.layers)
+    ckpt_offload.enable_checkpoint_offload(model, mode="reentrant")                                         # the checkpoint by itself
+    assert fast.disable_fast_train(model) == 0
+    with pytest.raises(RuntimeError, match=r"the reentrant checkpoint: .*disable_checkpoint_offload\(model\)"):
+        model(**batch).loss.backward(create_graph=True)
+    assert ckpt_offload.disable_checkpoint_offload(model) == len(model.model.layers)
+    model.zero_grad()
     got = _model_second(model, batch)
     calls = []
 
