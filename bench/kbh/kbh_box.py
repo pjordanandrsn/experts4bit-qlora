@@ -6,7 +6,8 @@
                              there is none, that arm is not run
     kbh_box.py card-tests    the kernel edits' own tests, with those that need a card, from its repository at the pinned commit, before the model is fetched
     kbh_box.py arm TAG       binds itself first where the arm says so, reads one core's speed there, then becomes the training process
-    kbh_box.py after TAG     says no step time of an arm that has none"""
+    kbh_box.py after TAG     says no step time of an arm that has none
+    kbh_box.py sha FILE      the digest of a file"""
 import json
 import os
 import re
@@ -22,6 +23,7 @@ kbl = red.own_copy("kbl_box")
 kml = kbl.kml
 FAM, PLAN = "qwen3kbh", Path("bench/kbh") / red.PLAN
 FILES = {"bench/kbh/kbh_run.sh": None, "bench/kbh/kbh_box.py": None, "bench/kbh/kbh_hook.py": None, "bench/kbh/kbh_reduce.py": None, "bench/kbh/kbh_host.py": None, "bench/kbh/kbh_pair.py": None,
+         "bench/kbh/gnf4_card_check_two.sh": "25fad22d9a0ab2e3ce8fe09ce826f3fcd3ca8cc578c78c1585fc09f65446f86e",      # the guest, by the kernels' owner
          str(PLAN): None,                                  # this kit's own
          # lane KBL's, at the bytes of its second box, and through its list lane KML's and the shared ones
          "bench/kbl/kbl_box.py": "0db16489c9f657b7804a940708336761b74bd0253b1f5898f6f604c4a433880b", "bench/kbl/kbl_hook.py": "1e51fe6228e46bda8bf6a3e6689f21c5d0d3ed7714a6c41758a9eac5807b8fbb", "bench/kbl/kbl_reduce.py": "7be04a1453c648518edabf102f147a7246bf719c11df97cd4c0c605c887b2c61",
@@ -150,6 +152,9 @@ kml.KNOBS = (*kml.KNOBS, "KBH_")
 
 
 def main(argv):
+    if argv[0] == "sha":
+        print(kml.sha256(argv[1]))
+        return 0
     if argv[0] == "arm":
         bind(argv[1])
     if argv[0] == "card-tests":

@@ -6,6 +6,7 @@ import ctypes
 import os
 import platform
 import re
+import resource
 import time
 from pathlib import Path
 
@@ -122,12 +123,12 @@ def bind_memory(node, n_nodes):
 
 
 # -- while it runs ---------------------------------------------------------------------------------------------------------------------------------
-COUNTS = ("run_ns", "wait_ns", "migrations", "gave_up", "was_taken", "minor_faults", "last_cpu")
+COUNTS = ("run_ns", "wait_ns", "migrations", "gave_up", "was_taken", "minor_faults", "major_faults", "last_cpu")
 
 
 def thread(tid, root=Path("/proc/self/task")):
     """What the kernel has counted of thread ``tid`` until now: nanoseconds on a CPU and waiting for one, moves between CPUs, how often it gave up its CPU by
-    itself and how often the CPU was taken from it, page faults without a disk, and the CPU that it last ran on. In the order of ``COUNTS``."""
+    itself and how often the CPU was taken from it, page faults without a disk and with one, and the CPU that it last ran on. In the order of ``COUNTS``."""
     d, stat = root / str(tid), None
     ran = (text(d / "schedstat") or "").split()
     s = text(d / "stat")
@@ -136,7 +137,7 @@ def thread(tid, root=Path("/proc/self/task")):
     moved = re.search(r"nr_migrations\s*:\s*(\d+)", text(d / "sched") or "")
     switches = [re.search(rf"^{k}:\s*(\d+)", text(d / "status") or "", re.M) for k in ("voluntary_ctxt_switches", "nonvoluntary_ctxt_switches")]
     return [int(ran[0]) if len(ran) == 3 else None, int(ran[1]) if len(ran) == 3 else None, int(moved.group(1)) if moved else None,
-            *(int(m.group(1)) if m else None for m in switches), int(stat[7]) if stat else None, int(stat[36]) if stat else None]
+            *(int(m.group(1)) if m else None for m in switches), *(int(stat[i]) if stat else None for i in (7, 9, 36))]
 
 
 def less(now, before):
@@ -164,10 +165,49 @@ def mhz(cpu, root=Path("/")):
 
 
 def throttled(root=Path("/")):
-    """How often, and for how many microseconds, this container used up its share of CPU time: ``[times, microseconds]``."""
-    s = text(root / "sys/fs/cgroup/cpu.stat") or ""
-    found = [re.search(rf"^{k}\s+(\d+)", s, re.M) for k in ("nr_throttled", "throttled_usec")]
-    return [int(m.group(1)) if m else None for m in found]
+    """How often, and for how many microseconds, this container used up its share of CPU time: ``[times, microseconds]``. None where it isn't shown."""
+    for path, key, ns in (("cpu.stat", "throttled_usec", 1), ("cpu/cpu.stat", "throttled_time", 1000)):      # the second is the older kind of cgroup
+        s = text(root / "sys/fs/cgroup" / path) or ""
+        found = [re.search(rf"^{k}\s+(\d+)", s, re.M) for k in ("nr_throttled", key)]
+        if all(found):
+            return [int(found[0].group(1)), int(found[1].group(1)) // ns]
+    return [None, None]
+
+
+PROCESS = ("cpu_ms", "major_faults", "gave_up", "was_taken", "read_bytes", "throttled", "throttled_us")
+
+
+def process(root=Path("/")):
+    """The same of the whole process with all its threads, and of its container, in the order of ``PROCESS``."""
+    u = resource.getrusage(resource.RUSAGE_SELF)
+    return [round((u.ru_utime + u.ru_stime) * 1e3, 3), u.ru_majflt, u.ru_nvcsw, u.ru_nivcsw, u.ru_inblock * 512, *throttled(root)]
+
+
+# -- what two processes of one arm do not share ------------------------------------------------------------------------------------------------------------
+PARTS = {"program": r"/python[\d.]*$", "heap": r"\[heap\]", "stack": r"\[stack\]", "libc": r"/libc[.-]", "libtorch": r"/libtorch_cpu\.so", "driver": r"/libcuda\.so"}
+HUGE = ("Rss", "Anonymous", "AnonHugePages", "ShmemPmdMapped", "FilePmdMapped", "Private_Hugetlb", "Shared_Hugetlb", "Swap")
+
+
+def layout(held=None, root=Path("/")):
+    """Where this process lies: the start of its program, heap, stack and three libraries, every mapping of a megabyte or more that the driver made, and the
+    buffers ``held``, {name: address}, with their place inside a page of 2 MB and the mapping around them. Then what decides that, the kernel's rule for random
+    addresses and the seed of Python's hashes, and how much of the process is in huge pages."""
+    maps = []
+    for line in (text(root / "proc/self/maps") or "").splitlines():
+        m = re.match(r"([0-9a-f]+)-([0-9a-f]+) \S+ \S+ \S+ \S+\s*(.*)", line)
+        if m:
+            maps.append((int(m.group(1), 16), int(m.group(2), 16), m.group(3)))
+    kb = {k: int(v) for k, v in re.findall(r"^(\w+):\s+(\d+) kB", text(root / "proc/self/smaps_rollup") or "", re.M)}
+    mode = re.search(r"\[(\w+)\]", text(root / "sys/kernel/mm/transparent_hugepage/enabled") or "")
+    return {"random_addresses": (text(root / "proc/sys/kernel/randomize_va_space") or "").strip() or None, "hash_seed": os.environ.get("PYTHONHASHSEED"), "a_hash": hash("kbh"),
+            "starts": {name: next((hex(a) for a, _, what in maps if re.search(p, what)), None) for name, p in PARTS.items()},
+            "driver": [[hex(a), b - a, what] for a, b, what in maps if what.startswith("/dev/") and b - a >= 1 << 20][:200],
+            "held": {name: [hex(at), at % (2 << 20), next((what or "no name" for a, b, what in maps if a <= at < b), None)] for name, at in (held or {}).items()},
+            "huge_pages": mode and mode.group(1), "kb": {k: kb.get(k) for k in HUGE}}
+
+
+def node_of(cpu, root=Path("/")):
+    return next((n for n, cpus in nodes(root).items() if cpu in cpus), None)
 
 
 def memory_by_node(path=Path("/proc/self/numa_maps")):

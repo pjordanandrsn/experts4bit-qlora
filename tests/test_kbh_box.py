@@ -312,10 +312,10 @@ def test_each_arm_did_its_own_part(full):
         assert len(k["allocated"]) == len(k["host"]["drain_ms"]) == STEPS + 1 and [x["after_step"] for x in k["objects"]] == [0, 10]
         assert all(x["tracked"] + x["frozen"] > 10 ** 4 and (x["tracked"] < x["frozen"]) == ("freeze" in own[t]) for x in k["objects"])      # what is set aside is tracked no more
     counts = look["X-1"]["counts"]
-    ran = {(w["2"] > 0, u["built"] == u["found"] > 0, o["waits"] == 2) for w, u, o in zip(*(counts[name] for name in ("one write", "one upload", "optimizer")))}
-    assert ran == {(k, k, p) for k in (False, True) for p in (False, True)}      # all four ways ran, by the packages' own counts
-    ways = full.verdict["draws"]["X-1"]["by_way"]
-    assert ways["neither"]["uploads"] == 5 * ways["kernel"]["uploads"] == 5 * ways["kernel and package"]["uploads"] > 0
+    ran = {(w["2"] > 0, u["built"] == u["found"] > 0, o["waits"] == 2, s["1"] == s["kept"]) for w, u, o, s in zip(*(counts[name] for name in red.EDITS)) if s["kept"]}
+    assert ran == {(k, k, p, p) for k in (False, True) for p in (False, True)}      # all four ways ran, by the packages' own counts
+    assert all(a == (b if "kernel" not in on else b / 5) > 0 for a, b, on in zip(look["X-1"]["uploads"], look["F-1"]["uploads"], red.plan_of("X")))      # step for step: a kept layer launches less
+    assert set(full.verdict["draws"]["X-1"]["by_way"]) == {"neither", "kernel", "package", "kernel and package"}
     assert {o["waits"] for o in look["F-1"]["counts"]["optimizer"]} == {look["F-1"]["counts"]["optimizer"][0]["tensors"] + 1}
     if group["cpus"] != group["allowed"]:
         assert look["B-1"]["host"]["masks"] != look["F-1"]["host"]["masks"]
@@ -326,6 +326,10 @@ def test_the_collector_and_the_threads_are_written_down(full):
     assert sum(s["times"][0] for s in k["collections"]["steps"]) > 0 and all(len(s["ms"]) == 3 for s in k["collections"]["steps"])
     assert all(1 <= x["step"] <= STEPS and x["ms"] > 0 and x["thread"] == "main" for x in k["collections"]["full"])
     if LINUX:
+        at = {name: i for i, name in enumerate(k["host"]["process_names"])}
+        assert all(p[at["cpu_ms"]] > 1 and p[at["major_faults"]] >= 0 and p[at["read_bytes"]] >= 0 for p in k["host"]["process"]) and all(c["main"] >= 0 for c in k["host"]["cpus"])
+        assert len(k["layout"]) == 2 and all(m["starts"]["heap"] and m["starts"]["stack"] and m["starts"]["libtorch"] and m["kb"]["Rss"] > 10 ** 5 for m in k["layout"])
+        assert set(k["ran_first_on"]) == {"main", "backward"} and k["layout"][0]["starts"]["heap"] != _record(full, "F-2")["look"]["layout"][0]["starts"]["heap"]
         rows = k["host"]["counts"]["main"]
         assert len(rows) == STEPS and all(r[0] > 10 ** 6 for r in rows) and all(r[5] is not None for r in rows), rows
         assert all(r[0] > 10 ** 6 for r in k["host"]["counts"]["backward"][1:]) and k["host"]["counts"]["backward"][0][0] is None
@@ -336,8 +340,30 @@ def test_the_optimizer_s_edit_was_compared_on_every_adapter(full):
     assert [g for g, d in docs.items() if d.get("optimizer")] == ["gate-package", "gate-A"]
     o = docs["gate-A"]["optimizer"]
     assert o["different"] == [] and o["tensors"] == docs["gate-A"]["adapters"]["trained"] and 0 < o["of_8_bits"] <= o["tensors"] and red.optimizer_as_named(o) == []
-    made = [json.loads((full.w / "draws" / f"{t}.json").read_text())["trainer"]["optimizer_class"] for t in red.ORDER]
+    made = [json.loads((full.w / "draws" / f"{t}.json").read_text())["loop"]["optimizer_class"] for t in red.ORDER]
     assert set(made) == {"experts4bit_qlora.engines.adamw8bit.AdamW8bit"}
+
+
+def test_the_saved_state_s_edit_was_proven_tensor_by_tensor(full):
+    docs = {g: json.loads((full.w / "draws" / f"{g}.json").read_text()) for g in red.GATES}
+    assert [g for g, d in docs.items() if "placed" in d] == ["gate-package", "gate-A"]
+    p = docs["gate-A"]["placed"]
+    assert p["passes"] == docs["gate-A"]["counts"]["saved state"]["1"] == sum(n for _, n in docs["gate-A"]["kept_by_micro_batch"]) > 0
+    assert p["named"] == p["again"] > 0 and p["other"] == 0 and all(a == b > 0 for a, b in p["places"].values()) and set(p["places"]) == set(p["ways"]) <= set(red.PLACES), p
+    assert docs["gate-F"]["counts"]["saved state"]["1"] == 0 < docs["gate-F"]["counts"]["saved state"]["kept"]
+
+
+def test_the_guest_comes_last_and_cannot_change_the_look(tmp_path, tiny, full):
+    lines = full.summary.splitlines()
+    at = {what: next(i for i, x in enumerate(lines) if what in x) for what in ("score rc=0", "the look is written: ", "guest: ")}
+    assert list(at.values()) == sorted(at.values()) and at["guest: "] == len(lines) - 1 and "VERDICT 627 NOT RUN" in lines[-1] and "VERDICT 639 NOT RUN" in lines[-1]
+    sha = hashlib.sha256((full.w / "draws" / "kbh_look.json").read_bytes()).hexdigest()
+    assert f"the look is written: {sha}" in full.summary
+    s = _same_clocks(Sandbox(tmp_path, tiny, like=full), full)
+    guest = "bench/kbh/gnf4_card_check_two.sh"
+    (s.w / Path(guest).name).write_text("echo broken; exit 7\n")
+    s.edit("kbh_box.py", (box.FILES[guest], hashlib.sha256(b"echo broken; exit 7\n").hexdigest()))
+    assert s.run(replay=full.w / "draws") == 0 and s.summary.splitlines()[-1].endswith("guest: NOT PASSED, no answer")
 
 
 def test_the_profile_goes_into_its_own_file(full):
@@ -375,9 +401,10 @@ def test_a_machine_without_a_group_of_cores_loses_that_arm_alone(tmp_path, tiny,
 def test_the_time_that_is_left_decides_what_goes(tmp_path, tiny, full):
     s = _same_clocks(Sandbox(tmp_path, tiny, like=full), full)
     assert s.run(replay=full.w / "draws", env={"TC1_DEADLINE_EPOCH": str(int(time.time()) + 6 * red.DRAW_S + 90)}) == 0
-    assert set(red.ORDER) - set(s.started) in ({"P-1", "B-1"}, {"P-1", "B-1", "G-1"}) and s.started[-1] == "F-2", s.started
+    gone = set(red.ORDER) - set(s.started)                 # how many depends on how fast this machine replays the checks
+    assert gone in [set(red.DROP[:n]) for n in (1, 2, 3, 4)] and s.started[-1] == ("F-2" if "P-1" in gone else "P-1") and "A-1" in s.started, s.started
     s = Sandbox(tmp_path / "x", tiny, like=full)
-    assert s.run(replay=full.w / "draws", env={"TC1_DEADLINE_EPOCH": str(int(time.time()) + 300)}) == 12 and "CUT" in s.summary
+    assert s.run(replay=full.w / "draws", env={"TC1_DEADLINE_EPOCH": str(int(time.time()) + 300)}) == 12 and "CUT" in s.summary and "guest dropped: " in s.summary.splitlines()[-1]
 
 
 @pytest.mark.parametrize("code,why,env,case", [
@@ -408,8 +435,8 @@ def test_a_changed_file_is_refused(tmp_path, name):
 def test_what_is_staged_and_when_not(monkeypatch):
     names = [Path(f).name for f in box.stage(ROOT).split()]
     assert red.unfinished() == [] and sorted(names) == sorted(Path(f).name for f in box.FILES if f not in box.BY_THE_DRIVER) and len({Path(f).name for f in box.FILES}) == len(box.FILES)
-    monkeypatch.setattr(box.red, "EDITS", {**red.EDITS, "saved state": {**red.EDITS["one write"], "env": None}})
-    with pytest.raises(box.Refused, match="no commit yet for saved state$"):
+    monkeypatch.setattr(box.red, "EDITS", {**red.EDITS, "another": {**red.EDITS["one write"], "env": None}})
+    with pytest.raises(box.Refused, match="no commit yet for another$"):
         box.stage(ROOT)
     monkeypatch.setattr(box.red, "EDITS", red.EDITS)
     monkeypatch.setattr(box.red, "WITHOUT_THE_EDITS", (red.GNF4_SHA,))
@@ -446,5 +473,5 @@ def test_an_arm_differs_from_the_base_in_its_own_part_alone(tmp_path, monkeypatc
         assert argv == [tag if x == "F-1" else x for x in base_argv] and {k for k in env if env[k] != base.get(k)} == {"KML_WHERE", *more} and set(env) == set(base), tag
     argv, env = box.kml.gate("gate-kernel", "/w")
     assert env["TC1_ARM_HOOK"] == "kbh_hook:gate" and argv[argv.index("--tag") + 1] == "gate-kernel" and env["E4B_TRAIN_DETERMINISTIC"] == "1" and env["OMP_NUM_THREADS"] == "63"
-    assert env["NF4_QLORA_ONE_WRITE"] == "2" and env["KBH_ONE_WAIT"] == "0" and env["KBH_PARTS"] == ""
+    assert env["NF4_QLORA_ONE_WRITE"] == "2" and env["KBH_ONE_WAIT"] == env["KBH_DIRECT"] == "0" and env["KBH_PARTS"] == ""
     assert box.kml.gate("gate-A", "/w")[1]["KBH_ONE_WAIT"] == "1" and box.kml.gate("gate-A", "/w")[1]["OMP_NUM_THREADS"] == "63"

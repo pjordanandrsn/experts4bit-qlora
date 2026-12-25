@@ -37,9 +37,9 @@ kbl = own_copy("kbl_reduce")
 kml = kbl.kml
 
 # -- the pins: lane KBL's second box, but for the kernels' package, which holds the switch that arm X flips. At level 0 it is the pinned kernel --------------
-E4B_SHA = "bcbf5df9c344b0de18db85c952cc7b644d4f79fe"
+E4B_SHA = "953fdf7d880430cc4981fe3a2f5765afbb4f98bc"
 GNF4_SHA = "909c648b7f424d91234cdacd2a9ca7a0bea48ba6"
-WITHOUT_THE_EDITS = (kbl.E4B_SHA,)                    # not yet the commit that holds every edit
+WITHOUT_THE_EDITS = (kbl.E4B_SHA, "bcbf5df9c344b0de18db85c952cc7b644d4f79fe")      # not the commit that holds every edit
 TORCH, TRITON, TOKENS_SHA256, TEXT_SHA256, ARM_FILE_SHA256 = kbl.TORCH, kbl.TRITON, kbl.TOKENS_SHA256, kbl.TEXT_SHA256, kbl.ARM_FILE_SHA256
 LAYERS, STEPS, ACCUM, PROFILED = kbl.LAYERS, kbl.STEPS, kbl.ACCUM, kbl.PROFILED
 CLOCK_MHZ, LIMIT_GB = kbl.CLOCK_MHZ, kbl.LIMIT_GB
@@ -57,13 +57,15 @@ ARMS = {"F": "as it ships",
         "A": "every code switch on, with G's part and B's where each showed no harm (compose)",
         "P": "a sampling profile of the main thread and the backward's; its times are not read"}
 #: the code edits. Each switch is read at every call, and what ran is counted by its package: (module, {what: calls}). While it is off all its counts stand
-#: still; on, those named ``new`` rise. ``None``: its commit is not there yet, and the kit refuses to be staged. The optimizer's switch is an attribute, which
-#: kbh_hook.py sets, and its count is of the waits for the card: one a tensor, or one a step
+#: still; on, those named ``new`` rise. ``None``: its commit is not there yet, and the kit refuses to be staged. The package's two switches are attributes,
+#: which kbh_hook.py sets. The optimizer's count is of the waits for the card: one a tensor, or one a step. The saved state's is of the passes through a kept
+#: layer that asked for it, beside the kept passes there were; that it took on each of their tensors is proven by the untimed checks (``placed``)
 EDITS = {"one write": {"factor": "kernel", "env": "NF4_QLORA_ONE_WRITE", "off": "0", "on": "2", "counts": ("nf4_qlora", "ONE_WRITE_STATS"), "new": ("2",)},
          "one upload": {"factor": "kernel", "env": "GNF4_ONE_UPLOAD", "off": "0", "on": "1", "counts": ("nf4_grouped", "ONE_UPLOAD_STATS"), "new": ("built", "found")},
-         "optimizer": {"factor": "package", "env": "KBH_ONE_WAIT", "off": "0", "on": "1", "counts": ("kbh_hook", "WAITS"), "new": ()}}
-#: a slot for the package's second edit, hooks on the rebuilt tensors alone. Its row, with E4B_SHA at a commit that holds both, is all that it needs here:
-#: "saved state": {"factor": "package", "env": ..., "off": "0", "on": "1", "counts": (module, name), "new": (...)}
+         "optimizer": {"factor": "package", "env": "KBH_ONE_WAIT", "off": "0", "on": "1", "counts": ("kbh_hook", "WAITS"), "new": ()},
+         "saved state": {"factor": "package", "env": "KBH_DIRECT", "off": "0", "on": "1", "counts": ("experts4bit_qlora.engines.kept_tensors", "CALLS"), "new": ("1",)}}
+#: where a kept layer has tensors that are made again, by the package's own names, and how many of them a pass has on this model
+PLACES, MADE_AGAIN = ("activation", "cast_linear", "down input", "gate_up input", "keys and values"), 7
 FACTORS = ("kernel", "package")
 ORDER = ("F-1", "B-1", "G-1", "X-1", "A-1", "F-2", "P-1")
 DROP = ("P-1", "B-1", "G-1", "X-1")                   # what goes, in this order, when the time does not hold every draw that is left
@@ -176,6 +178,8 @@ def did(name, n, level):
         return False
     if name == "optimizer":                                # the arm's own wait at the step's end is one more
         return n["tensors"] > 0 and n["waits"] == (2 if level == x["on"] else n["tensors"] + 1)
+    if name == "saved state":                              # in a step of long rows few layers are kept, or none
+        return n["1"] == (n["kept"] if level == x["on"] else 0)
     new = sum(n.get(k, 0) for k in x["new"])
     return not any(n.values()) if level == x["off"] else all(n.get(k) for k in x["new"]) and sum(n.values()) - new <= new // 100
 
@@ -207,6 +211,16 @@ def optimizer_as_named(o):
     return out
 
 
+def not_everywhere(p):
+    """How the edit on the saved tensors did not take on all of them, by the proof of an untimed check (kbh_hook.Placed); None when it did. The gradients are
+    right either way, but such a tensor is held whole and costs memory."""
+    ways = tuple(p["ways"])
+    if p["again"] == p["named"] == p["passes"] * MADE_AGAIN and not p["other"] and ways == PLACES and all(a == b for a, b in p["places"].values()):
+        return None
+    return (f"{p['again']} of {p['named']} tensors were made again in {p['passes']} kept passes, {p['named'] / max(1, p['passes']):.1f} a pass and not {MADE_AGAIN}; {p['other']} held "
+            f"another tensor; [named, hooked] by place {p['places']}; no way known to {', '.join(x for x in PLACES if x not in ways) or 'none missing'}")
+
+
 def faults(tag, r, box):
     """Why this draw is not what its name says, its clock aside; empty when it is."""
     arm, own, k = arm_of(tag), parts(tag, r.get("chosen")), look(r)
@@ -218,6 +232,8 @@ def faults(tag, r, box):
         return [*out, f"the hook ran arm {k.get('arm')} with {k.get('parts')}, not {arm} with {list(own)}"]
     if any(len(k.get(x) or []) != STEPS for x in ("compiled", "uploads")):
         out.append("no count of the compiles and uploads of every step")
+    if any(len(k["host"].get(x) or []) != STEPS for x in ("process", "pinned", "cpus")):
+        out.append("no reading of the host at every step's edge")
     out += [*collections_as_named(own, k), *threads_as_named(own, k, box), *switches_as_named(arm, k)]
     if arm == "P" and not (k.get("samples") or {}).get("taken"):
         out.append("no samples")
@@ -250,7 +266,9 @@ def gradients(folder):
                 n = (d.get("counts") or {}).get(name)
                 if name != "optimizer" and not did(name, n, level):      # a check takes no optimizer step: that edit has its own proof
                     why.append(f"switch {name}: {n}, and the check is of level {level}")
-        why += optimizer_as_named(doc.get("optimizer")) if "package" in factors_on(arm) else []
+        if "package" in factors_on(arm):
+            p = doc.get("placed")
+            why += [*optimizer_as_named(doc.get("optimizer")), *([] if p and p["again"] else ["the edit on the saved tensors made none of them again"])]
         if made and (made.get("reference"), made.get("arm"), made.get("kind")) != ("F", arm, "repeat" if arm == "F" else "arms"):
             why.append(f"a record of {made.get('arm')} against {made.get('reference')}, kind {made.get('kind')}")
         if made and (made.get("tolerance") is not None or made.get("commits") != {"reference": pins, "arm": pins}):
@@ -259,7 +277,7 @@ def gradients(folder):
             why.append("compared without the reference's second reading")
         says, reasons = kml.grad_gate.verdict(made)       # read again from the record's counts
         out[arm] = {"verdict": "VOID" if why else says, "why": [*why, *reasons], "first_step": doc.get("first_step"),
-                    **{x: (made or {}).get(x) for x in ("expected", "same_bytes", "zero_signs", "worst")}}
+                    **{x: (made or {}).get(x) for x in ("expected", "same_bytes", "zero_signs", "worst")}, "placed": doc.get("placed"), "peak_allocated": doc.get("peak_allocated")}
     return out
 
 
@@ -415,7 +433,13 @@ def host_of(k):
             known = [x for x in col if x is not None]
             out.setdefault(who, {})[name.replace("_ns", "_ms")] = round(statistics.median(known) / (1e6 if name.endswith("_ns") else 1), 2) if known else None
     mhz = {who: [m[who] for m in h["mhz"] if m.get(who)] for who in ("main", "backward")}
-    return {**out, "mhz": {who: round(statistics.median(v)) if v else None for who, v in mhz.items()}, "throttled": h["throttled"], "memory_gb_by_node": h["memory_by_node"],
+    whole = {}                                             # the whole process: the CPU time by its median, what should not happen by its sum
+    for where in ("process", "pinned"):
+        for name, col in zip(h[f"{where}_names"], zip(*[h[where][s - 1] for s in window()])):
+            whole[name] = None if None in col else round(statistics.median(col), 1) if name in ("cpu_ms", "pinned_bytes") else round(sum(col), 1)
+    ran = {who: sorted({c[who] for c in h["cpus"][FIRST - 1:] if c.get(who) is not None}) for who in ("main", "backward")}
+    return {**out, "process": whole, "mhz": {who: round(statistics.median(v)) if v else None for who, v in mhz.items()}, "cpus_it_ran_on": {who: len(v) for who, v in ran.items()},
+            "memory_gb_by_node": h["memory_by_node"],
             "waits_for_the_card_ms": round(statistics.median(h["waited_ms"][s - 1] for s in window()), 2), "the_last_of_them_ms": round(statistics.median(h["drain_ms"][s] for s in window()), 2)}
 
 
@@ -425,13 +449,15 @@ def told(tag, r, bases):
     held = k["allocated"]                                 # after each step; from the first one on the optimizer's state is there
     out = {"steps_ms_by_ten": tens(steps), "collector": collector(k), "host": host_of(k), "peak_allocated_gb": r["peak_vram_gb"], "longest_micro_batch_peaks_gb": kbl.longest_peaks(r),
            "allocated_grew_by_mb": round((held[w[-1]] - held[1]) / 1e6, 2), "tracked_objects": [[x["after_step"], x["tracked"], x["frozen"]] for x in k["objects"]],
-           "start": r.get("start"), "clock_mhz": (r.get("clock") or {}).get("sm_median"), "host_load_median": r.get("host_load")}
+           "start": r.get("start"), "this_process": {**{x: k["layout"][-1][x] for x in ("starts", "held", "a_hash", "random_addresses", "huge_pages", "kb")}, "first_ran_on": k["ran_first_on"]}, "clock_mhz": (r.get("clock") or {}).get("sm_median"), "host_load_median": r.get("host_load")}
     out["uploads_a_step"] = statistics.median(k["uploads"][s - 1] for s in w)
     out["compiled_in_steps"] = [[s, k["compiled"][s - 1]] for s in w if k["compiled"][s - 1]]      # marked, and still in the score
     if arm_of(tag) == "X":
         ways = {" and ".join(on) or "neither": [s for s in w if plan_of("X")[s - 1] == on] for on in dict.fromkeys(plan_of("X"))}
         out["by_way"] = {way: {"steps": len(at), "uploads": statistics.median(k["uploads"][s - 1] for s in at), "waits": statistics.median(k["counts"]["optimizer"][s - 1]["waits"] for s in at),
-                               "waited_ms": round(statistics.median(k["host"]["waited_ms"][s - 1] for s in at), 2)} for way, at in ways.items()}
+                               "waited_ms": round(statistics.median(k["host"]["waited_ms"][s - 1] for s in at), 2),
+                               "collections": round(statistics.mean(sum(k["collections"]["steps"][s - 1]["times"]) for s in at), 1),
+                               "collector_ms": round(statistics.mean(sum(k["collections"]["steps"][s - 1]["ms"]) for s in at), 2)} for way, at in ways.items()}
     if arm_of(tag) not in ("X", "P"):                     # these two have no step time to give
         out = {"s_per_step": r["s_per_step_median_11plus"], "mean_s_compared_steps": round(statistics.mean(steps[s - 1] for s in w) / 1e3, 4), **out}
     against = {b: x for b, x in bases.items() if b != tag}
@@ -482,6 +508,9 @@ def score(found, said, box, plan):
     s = {t: r["s_per_step_median_11plus"] for t, r in good.items()}
     lines = ["F " + (" and ".join(str(s[t]) for t in bases) or "NOT READ") + " s a step"]
     lines += [f"VOID {t}: {why[0][:300]}" for t, why in lost.items() if why != ["not run"]]
+    peaks = {a: x["peak_allocated"] / 1e9 for a, x in said.items() if x.get("peak_allocated")}
+    lines += ["PEAKS OF THE GRADIENT CHECKS, GB ALLOCATED: " + ", ".join(f"{a} {x:.3f}" for a, x in peaks.items())] if peaks else []
+    lines += [f"THE EDIT ON THE SAVED TENSORS DID NOT TAKE EVERYWHERE in the check of {a}: {not_everywhere(x['placed'])}" for a, x in said.items() if x.get("placed") and not_everywhere(x["placed"])]
     lines += [f"A COMPILE IN COMPARED STEPS OF {t}: {', '.join(str(s) for s, _ in at)}; they stay in the score" for t, at in late.items()]
     for t in ("B-1", "G-1"):
         if t in good and bases:

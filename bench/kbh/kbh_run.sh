@@ -10,7 +10,7 @@ set -uo pipefail
 W=/root/tc1; cd "$W" || exit 9
 NONCE=${TC1_RUN_NONCE:?}; printf '%s\n' "$NONCE" > TC1_RUN_NONCE
 export KML_WORK=/root/kml-work HF_HUB_DISABLE_XET=1 TOKENIZERS_PARALLELISM=false      # outside $W, which goes home at every new summary line
-DRAW_S=700 NEED_S=480 END_S=100                                                      # a draw's alarm, what must be left to start one, and to end the run
+DRAW_S=700 NEED_S=480 END_S=100 GUEST_S=370                                          # a draw's alarm, what must be left to start one, to end the run, and for the guest
 finish(){ [ -n "${LOGGER:-}" ] && kill "$LOGGER" 2>/dev/null; rm -rf "$KML_WORK"; printf '%s\n' "$1" > "TC1_EXIT_CODE.$NONCE"
   [ "$1" = 0 ] && : > "TC1_SUCCESS.$NONCE"; : > "TP_DONE.$NONCE"; exit "$1"; }
 trap 'finish 130' INT TERM
@@ -60,4 +60,12 @@ while :; do
   note "$("$PY" kbh_box.py after "$tag" 2>&1 | tail -1) (rc=$rc)"
 done
 step score 120 32 "$PY" kbh_reduce.py score draws
+note "the look is written: $("$PY" kbh_box.py sha draws/kbh_look.json)"
+
+# -- a guest: the kernels' own untimed checks of two later changes. The look is finished, and nothing of the guest reaches it or this run's code -------------
+if [ "$(left)" -gt $((GUEST_S + 30)) ]; then
+  G=$KML_WORK/guest; mkdir -p "$G/triton" "$G/tmp"
+  TRITON_CACHE_DIR="$G/triton" TMPDIR="$G/tmp" PY="$PY" limit "$GUEST_S" bash gnf4_card_check_two.sh draws "$G" > logs/guest.log 2>&1      # it ends by itself after 355 s
+  said=$(grep -a '^VERDICT' draws/gnf4-card-checks.txt 2>/dev/null | cut -c1-200 | tr '\n' ';'); note "guest: ${said:-NOT PASSED, no answer}"
+else note "guest dropped: $(left) s left"; fi
 [ "$CUT" = 0 ] && finish 0 || finish 12

@@ -6,13 +6,19 @@ lane KBL's for its arm F (kbl_hook.py), with what the look needs beside them, in
   the two callbacks, which read a clock;
 - at each step's edge, in no step's time: what the kernel counted of the main thread and of the backward's, the CPUs that they may run on, the clock of the
   CPU that each ran on last, the memory that is allocated, and what each code switch counted;
+- there too, of the whole process and its container: CPU time, page faults that read a disk, switches, bytes read, throttled time, and what PyTorch pinned of
+  the host's memory in the step. They explain a step and leave none out;
+- once after the first step and once after the last: where the process lies in memory and how much of it is in huge pages (kbh_host.layout), and the CPU and NUMA
+  node that each thread ran on first. That is what two processes of one arm do not share;
 - how many kernels Triton compiled or bound anew in a step, and how many uploads went through the kernels' pinned ring;
 - how many waits for the card a step made, how long they took, and how long the last one did. The arm makes that one inside the step's time, before it reads
   the clock;
 - at every tenth edge the number of objects that the collector tracks.
 
 ``KBH_PARTS`` may hold "freeze". Arm X sets the code switches between two steps, by the plan of kbh_reduce.py. Arm P looks at both threads' stacks. Every arm
-trains with the package's own optimizer class in the place of bitsandbytes', whose step it runs while ``KBH_ONE_WAIT`` is 0."""
+trains with the package's own optimizer class in the place of bitsandbytes', whose step it runs while ``KBH_ONE_WAIT`` is 0.
+
+A gradient check also proves, tensor by tensor, that the edit on the saved tensors took (``Placed``), and keeps the peak of the allocated memory."""
 import collections
 import gc
 import importlib
@@ -27,7 +33,7 @@ import torch
 
 import kbh_host as host
 import kbh_reduce as red
-from experts4bit_qlora.engines import adamw8bit
+from experts4bit_qlora.engines import adamw8bit, kept_tensors
 
 kbl = red.own_copy("kbl_hook")
 kml = kbl.kml
@@ -55,12 +61,14 @@ def count_the_waits():
 
 def counted():
     """{switch: {what: calls}}, the packages' own counts until now. None for one whose package has no such count."""
-    out = {}
+    out, kept = {}, sum(n for _, n in kbl.KEPT)            # the passes through a kept layer so far, by lane KBL's own hook
     for name, x in red.EDITS.items():
         try:
             out[name] = dict(WAITS) if name == "optimizer" else {str(what): int(n) for what, n in getattr(importlib.import_module(x["counts"][0]), x["counts"][1]).items()}
         except (ImportError, AttributeError, TypeError):
             out[name] = None
+        if name == "saved state" and out[name]:
+            out[name]["kept"] = kept
     return out
 
 
@@ -76,13 +84,78 @@ def passed_by():
 
 
 def set_switches(levels):
-    """Between two steps. The optimizer reads its class's attribute at every step."""
+    """Between two steps. The optimizer reads its class's attribute at every step, and a kept layer its module's at every forward."""
     os.environ.update({red.EDITS[name]["env"]: level for name, level in levels.items()})
     adamw8bit.AdamW8bit.one_wait = levels["optimizer"] == red.EDITS["optimizer"]["on"]
+    kept_tensors.DIRECT = levels["saved state"] == red.EDITS["saved state"]["on"]
 
 
 def levels_now():
-    return {**{name: os.environ.get(x["env"]) for name, x in red.EDITS.items()}, "optimizer": str(int(adamw8bit.AdamW8bit.one_wait))}
+    return {**{name: os.environ.get(x["env"]) for name, x in red.EDITS.items()}, "optimizer": str(int(adamw8bit.AdamW8bit.one_wait)),
+            "saved state": str(int(kept_tensors.DIRECT))}
+
+
+PINNED = ("pinned_bytes", "pinned_anew", "pinned_anew_us")
+
+
+def pinned():
+    """What PyTorch holds pinned of the host's memory, and how many blocks the driver gave it until now, in how many microseconds."""
+    try:
+        now = torch.cuda.host_memory_stats()
+        return [int(now["allocated_bytes.current"]), int(now["num_host_alloc"]), float(now["host_alloc_time.total"])]
+    except Exception:                                      # a description, and no draw ends or is judged by it
+        return [None] * 3
+
+
+def rings():
+    """{the kernels' pinned upload ring: its address}"""
+    return {f"ring {name}": ring.host.data_ptr() for name, ring in importlib.import_module("nf4_grouped")._RINGS.items() if hasattr(ring, "host")}
+
+
+class Placed:
+    """The proof, in an untimed check, that the edit on the saved tensors took: how many tensors its places named, how many got their hook at each place, how many
+    were then made again in the backward, and at how many hooks another tensor was held than the one expected. The package looks these three up at each call."""
+
+    def __enter__(self):
+        self.real = {name: getattr(kept_tensors, name) for name in ("on_its_node", "_Made", "_hook", "_make")}
+        self.passes, self.places, self.place, self.last, self.seen = kept_tensors.CALLS[1], collections.defaultdict(lambda: [0, 0]), None, None, []
+        real = self.real
+
+        def on_its_node(place, y, *made):
+            self.place = place
+            real["on_its_node"](place, y, *made)
+            self._named()
+
+        def made():
+            self._named()
+            self.last = real["_Made"]()
+            return self.last
+
+        def hook(*a):
+            took = real["_hook"](*a)
+            self.places[self.place][1] += took
+            return took
+
+        def make(saved):
+            self.seen.append(type(saved) is real["_Made"])
+            return real["_make"](saved)
+        for name, f in (("on_its_node", on_its_node), ("_Made", made), ("_hook", hook), ("_make", make)):
+            setattr(kept_tensors, name, f)
+        return self
+
+    def _named(self):
+        """The last one made is complete by now. One without a shape is a cast that did nothing, whose tensor is held anyway."""
+        if self.last is not None:
+            self.places[self.place][0] += hasattr(self.last, "shape")
+            self.last = None
+
+    def __exit__(self, *_):
+        for name, f in self.real.items():
+            setattr(kept_tensors, name, f)
+
+    def record(self):
+        return {"passes": kept_tensors.CALLS[1] - self.passes, "named": sum(a for a, _ in self.places.values()), "again": sum(self.seen), "other": len(self.seen) - sum(self.seen),
+                "places": {p: list(n) for p, n in sorted(self.places.items())}, "ways": sorted(kept_tensors._WAYS)}
 
 
 def the_same_optimizer(params, lr, weight_decay, steps=3, at_a_time=12):
@@ -193,7 +266,7 @@ class Observer(kbl.Observer):
         self.threads = {"main": (threading.get_ident(), threading.get_native_id())}
         self.levels, self.ran, self.allocated, self.objects, self.drains, self.waited, self.compiled, self.uploads = [], [], [], [], [], [], [], []
         self.counts, self.masks, self.mhz, self.sampler, self.drain = {who: [] for who in THREADS}, [], [], None, 0.0
-        self.throttled, self.started = host.throttled(), None
+        self.started, self.process, self.pinned, self.cpus, self.layout, self.ran_first_on = None, [], [], [], [], None
         self.collector = Collector(self._where)
         gc.callbacks.append(self.collector)
         bitsandbytes.optim.AdamW8bit = adamw8bit.AdamW8bit      # the arm looks the class up when it builds its optimizer, after this
@@ -235,7 +308,7 @@ class Observer(kbl.Observer):
 
     def step_edge(self, i):
         self.collector.close()
-        now, ran, waited, (anew, sent) = self._read_threads(), counted(), _waited[0], passed_by()
+        now, whole, pins, ran, waited, (anew, sent) = self._read_threads(), host.process(), pinned(), counted(), _waited[0], passed_by()
         super().step_edge(i)
         last = i >= int(self.args.steps)
         self.allocated.append(int(self.cuda.memory_allocated()))
@@ -250,6 +323,13 @@ class Observer(kbl.Observer):
                 self.counts[who].append(host.less(now.get(who), self.started.get(who)))
             self.masks.append({who: host.allowed(native) for who, (_, native) in self.threads.items()})
             self.mhz.append({who: host.mhz(now[who][-1]) for who in now})
+            self.cpus.append({who: n[-1] for who, n in now.items()})
+            self.process.append([None if a is None or b is None else round(a - b, 3) for a, b in zip(whole, self.process_before)])
+            self.pinned.append([pins[0], *(None if a is None or b is None else round(a - b, 3) for a, b in zip(pins[1:], self.pinned_before[1:]))])
+        if i == 1 or last:
+            self.layout.append(host.layout(rings()))
+        if i == 1:
+            self.ran_first_on = {who: [n[-1], host.node_of(n[-1])] for who, n in now.items()}
         if i % 10 == 0:
             t = time.perf_counter()
             tracked = len(gc.get_objects())
@@ -263,17 +343,17 @@ class Observer(kbl.Observer):
             self.sampler.join()
         if last:
             gc.callbacks.remove(self.collector)
-            self.throttled = [a if a is None or b is None else b - a for a, b in zip(self.throttled, host.throttled())]
             return
         set_switches(red.levels(self.plan[i]))
         self.before, self.waited_before, self.passed_before, self.started = counted(), _waited[0], passed_by(), self._read_threads()
+        self.process_before, self.pinned_before = host.process(), pinned()
         self.collector.open(i + 1)
 
     def record(self):
         look = {"arm": self.arm, "parts": list(self.parts), "levels": self.levels, "counts": {name: [c[name] for c in self.ran] for name in red.EDITS},
-                "compiled": self.compiled, "uploads": self.uploads, "collections": self.collector.record(), "allocated": self.allocated, "objects": self.objects,
+                "compiled": self.compiled, "uploads": self.uploads, "layout": self.layout, "ran_first_on": self.ran_first_on, "collections": self.collector.record(), "allocated": self.allocated, "objects": self.objects,
                 "host": {"names": list(host.COUNTS[:-1]), "counts": {who: [c[:-1] for c in rows] for who, rows in self.counts.items()}, "masks": self.masks, "mhz": self.mhz,
-                         "throttled": self.throttled, "memory_by_node": host.memory_by_node(), "drain_ms": self.drains, "waited_ms": self.waited}}
+                         "process_names": list(host.PROCESS), "process": self.process, "pinned_names": list(PINNED), "pinned": self.pinned, "cpus": self.cpus, "memory_by_node": host.memory_by_node(), "drain_ms": self.drains, "waited_ms": self.waited}}
         if self.sampler:
             look["samples"] = self.sampler.record(Path(self.args.out) / f"samples-{self.args.tag}.txt")
         return {**super().record(), "look": look}
@@ -285,10 +365,19 @@ def make():
 
 class Gate(kbl.Gate):
     def read(self, args, model):
+        on = red.factors_on(os.environ["KBH_ARM"])
+        set_switches(red.levels(on))
         before = counted()
-        doc, reading = super().read(args, model)
-        doc["counts"] = since(before, counted())
-        if "package" in red.factors_on(os.environ["KBH_ARM"]) and reading is not None:
+        try:
+            torch.cuda.reset_peak_memory_stats()
+        except Exception:                                  # its peak is then the loading's, and None without a card
+            pass
+        with Placed() as placed:
+            doc, reading = super().read(args, model)
+        doc["counts"], doc["peak_allocated"] = since(before, counted()), torch.cuda.max_memory_allocated() or None
+        if "package" in on:
+            doc["placed"] = placed.record()
+        if "package" in on and reading is not None:
             count_the_waits()
             doc["optimizer"] = the_same_optimizer([p for p in model.parameters() if p.requires_grad], args.lr, args.weight_decay)
         return doc, reading
