@@ -175,6 +175,18 @@ def test_two_backwards_and_a_part_of_one(checkpoint, monkeypatch):  # noqa: F811
         assert all(torch.equal(g, want[n]) for n, g in zip(params, got)) and made and not any(r() is not None for r in made)
 
 
+def test_an_activation_that_nobody_asks_for_again_is_not_left(checkpoint, monkeypatch):  # noqa: F811
+    model, made = _model(checkpoint, monkeypatch, gb=50.0), []
+    for n, p in model.named_parameters():
+        p.requires_grad_("down_lora" in n)
+    model.get_input_embeddings()._forward_hooks.clear()                       # so the first layer's gate needs no gradient; the recipe asks for one
+    for act in {id(m.act_fn): m.act_fn for m in model.modules() if hasattr(m, "act_fn")}.values():
+        act.register_forward_hook(lambda *_: made.append(weakref.ref(_[-1])))
+    loss = model(**_batch()).loss
+    loss.backward(retain_graph=True)
+    assert len(made) == 2 * LAYERS and not any(r() is not None for r in made)
+
+
 @pytest.mark.parametrize("wrong", ["name", "way", "attribute", "slot", "one of two"])
 def test_a_way_that_no_longer_leads_there_is_looked_for_again(checkpoint, monkeypatch, seen, wrong):  # noqa: F811
     want = _step(_model(checkpoint, monkeypatch), _batch())
@@ -240,11 +252,11 @@ def test_a_tensor_with_more_than_one_holder_goes_the_other_way(kept, monkeypatch
     want = torch.autograd.grad(f(x.index_select(0, rows)).square().sum(), [x, W], allow_unused=True)
     for n in (3, 3, 2, 3, 2):
         h = x.index_select(0, rows[:n])
-        users = kt._users(h)
+        one = kt._Made(h, torch.index_select, x, 0, rows[:n])
         y = kt.made_again("here", lambda h=h: (runs.append(n), f(h))[1], (h, torch.index_select, x, 0, rows[:n]))
-        assert kt._users(h) == users                                          # nothing holds it any more, whichever way it went
+        assert not one.held(h)                                                # nothing holds it any more, whichever way it went
         left.append(weakref.ref(h))
-        del h
+        del h, one
         assert left.pop()() is None
         if n == 3:
             got = torch.autograd.grad(y.square().sum(), [x, W], allow_unused=True)
@@ -256,8 +268,9 @@ def test_a_tensor_with_more_than_one_holder_goes_the_other_way(kept, monkeypatch
     before = dict(kt.CALLS)
     monkeypatch.setattr(kt, "KEEPING", False)                                 # outside a kept layer it is the call and nothing else
     h = x.index_select(0, rows)
+    one = kt._Made(h, torch.index_select, x, 0, rows)
     y = kt.made_again("here", lambda: (runs.append(0), f(h))[1], (h, torch.index_select, x, 0, rows))
-    assert runs.count(0) == 1 and kt.CALLS == before and (holders == "none" or kt._users(h) != users)
+    assert runs.count(0) == 1 and kt.CALLS == before and one.held(h) == (holders != "none")
     assert all(a is b is None or torch.equal(a, b) for a, b in zip(torch.autograd.grad(y.square().sum(), [x, W], allow_unused=True), want, strict=True))
 
 
@@ -275,8 +288,8 @@ def test_only_a_look_up_that_took_is_remembered(monkeypatch):
     monkeypatch.setattr(kt, "_hook", lambda *_: False)
     x, rows = torch.randn(4, 3, requires_grad=True), torch.tensor([1, 1])
     h = x.index_select(0, rows)
-    users = [kt._users(h)]
-    assert kt.on_its_node("here", h.exp() * h, users, (h, torch.index_select, x, 0, rows)) is False and not kt._WAYS
+    one = kt._Made(h, torch.index_select, x, 0, rows)
+    assert kt.on_its_node("here", h.exp() * h, [one], [h]) is False and not kt._WAYS
 
 
 @pytest.mark.parametrize("dtype", ["bf16", "fp32"])
@@ -384,9 +397,9 @@ def test_the_cast_with_and_without_a_gradient_for_the_weight():
 def _hooked(make, *args):
     x = torch.randn(4, 3, requires_grad=True)
     picked, other = x.index_select(0, torch.tensor([2, 0, 2])), torch.randn(3, 3, requires_grad=True) * 1
-    users = [kt._users(picked)]
+    one = kt._Made(picked, make, x, *args)
     y = picked * other
-    assert kt.on_its_node("here", y, users, (picked, make, x, *args))
+    assert kt.on_its_node("here", y, [one], [picked])
     return x, other, y.sum()
 
 

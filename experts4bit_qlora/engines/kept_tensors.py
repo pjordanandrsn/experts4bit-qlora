@@ -35,7 +35,7 @@ DIRECT = True
 NODES = False
 
 #: What :func:`made_again` did in kept layers, since the import: "direct", by :func:`on_its_node`; "again", by :func:`again`, whatever the reason;
-#: "whole", nothing, since the operation returned its own input (a cast to the dtype it has).
+#: "whole", nothing, for a cast to the dtype its input has.
 CALLS = {"direct": 0, "again": 0, "whole": 0}
 
 #: The places among "again" that :func:`on_its_node` could not serve, and how often.
@@ -109,11 +109,20 @@ def again(*made):
 
 class _Made:
     """One saved tensor of :func:`on_its_node`: the operation in its place. It is its own pack hook."""
-    __slots__ = ("make", "args", "versions", "shape", "stride", "storage", "view")
+    __slots__ = ("make", "args", "versions", "shape", "stride", "storage", "users", "view")
+
+    def __init__(self, out, make, *args):                                     # before `out` is used: it does not keep it
+        self.make, self.args, self.versions = make, args, [a._version if isinstance(a, torch.Tensor) else None for a in args]
+        self.shape, self.stride, self.storage, self.view = out.shape, out.stride(), out.untyped_storage()._cdata, None
+        self.users = out._use_count(), torch._C._storage_Use_Count(self.storage)
+
+    def held(self, out):
+        """Whether anything holds ``out`` or its storage that did not before. A variable in Python does not count; a saved tensor does, and a slice."""
+        return (out._use_count(), torch._C._storage_Use_Count(self.storage)) != self.users
 
     def __call__(self, t):
         if t.untyped_storage()._cdata != self.storage:
-            return _hold(t)                                                   # another tensor than was expected here: saved as it is
+            return _hold(t)                                                   # another tensor than was expected here: saved as it is, and ours is held
         view = t.shape, t.stride(), t.storage_offset()
         self.view = False if view == (self.shape, self.stride, 0) else view   # False: all of it, as it is made
         return self
@@ -156,48 +165,40 @@ def _look(last, storages, before_them):
 
 
 def _hook(made, last, way):
-    """Puts ``made`` where ``way`` leads. False if that is not where the tensor is this time."""
+    """Puts ``made`` where ``way`` leads, if the tensor is there this time. :meth:`_Made.held` says whether that was all of it."""
     steps, name, raw, i = way
     node = last
     for step in steps:
         before = node.next_functions
         node = before[step][0] if step < len(before) else None
         if node is None:
-            return False
-    if node.name() != name:
-        return False
-    held = getattr(node, raw)
-    try:
-        (held if i is None else held[i]).register_hooks(made, _make)
-    except (RuntimeError, IndexError):                                        # nothing is saved there this time
-        return False
-    return made.view is not None
+            return
+    if node.name() == name:
+        held = getattr(node, raw)
+        try:
+            (held if i is None else held[i]).register_hooks(made, _make)
+        except (RuntimeError, IndexError):                                    # nothing is saved there this time
+            pass
 
 
-def _users(t):
-    """How many hold ``t`` and how many its storage. A variable in Python does not change it; a saved tensor does, and so does a saved slice."""
-    return t._use_count(), torch._C._storage_Use_Count(t.untyped_storage()._cdata)
-
-
-def on_its_node(place, y, users, *made):
-    """After ``y`` was computed from ``out``: what autograd saved of ``out`` for that is saved as ``make(*args)``, as with :func:`again`; ``made`` is one
-    or more ``(out, make, *args)`` and ``users`` what :func:`_users` said of each ``out`` before. ``place`` names the call, so that the way from ``y`` to
-    the saved tensors is looked for once. False if something still holds one of them: a second operation, or one that Python cannot see."""
-    last, todo, ways = getattr(y, "grad_fn", None), [], _WAYS.get(place) or [None] * len(made)
-    for (out, make, *args), way in zip(made, ways):
-        one = _Made()
-        one.make, one.args, one.versions, one.view = make, args, [a._version if isinstance(a, torch.Tensor) else None for a in args], None
-        one.shape, one.stride, one.storage = out.shape, out.stride(), out.untyped_storage()._cdata
-        todo.append(one)
-        if last is not None and way is not None:
-            _hook(one, last, way)
-    held = [i for i, (out, *_) in enumerate(made) if _users(out) != users[i]]
+def on_its_node(place, y, todo, outs):
+    """After ``y`` was computed from the tensors ``outs``: what autograd saved of each for that is replaced by its :class:`_Made` in ``todo``. ``place``
+    names the call, so that the way from ``y`` to the saved tensors is looked for once. False if something still holds one of them: a second
+    operation, or one that Python cannot see."""
+    last, ways = getattr(y, "grad_fn", None), _WAYS.get(place)
+    if ways is not None and last is not None:
+        for one, way in zip(todo, ways):
+            if way is not None:
+                _hook(one, last, way)
+    held = [i for i, one in enumerate(todo) if one.held(outs[i])]
     if held:
         if last is None:
             return False
-        ways = list(ways)
-        for i, way in zip(held, _look(last, [todo[i].storage for i in held], {out.grad_fn for out, *_ in made})):
-            if way is None or not _hook(todo[i], last, way) or _users(made[i][0]) != users[i]:
+        ways = list(ways or [None] * len(todo))
+        for i, way in zip(held, _look(last, [todo[i].storage for i in held], {out.grad_fn for out in outs})):
+            if way is not None:
+                _hook(todo[i], last, way)
+            if todo[i].held(outs[i]):
                 return False
             ways[i] = way
         _WAYS[place] = ways
@@ -222,9 +223,9 @@ def _trial():
             x, rows = torch.ones(3, 2, device="cpu", requires_grad=True), torch.tensor([2, 0], device="cpu")
             for f in (lambda h: h.exp() * h, _Twice.apply):
                 h = x.index_select(0, rows)
-                users = [_users(h)]
+                one = _Made(h, torch.index_select, x, 0, rows)
                 y = f(h)
-                if not on_its_node(_trial, y, users, (h, torch.index_select, x, 0, rows)) or _trial not in _WAYS:
+                if not on_its_node(_trial, y, [one], [h]) or _trial not in _WAYS:
                     return False
                 torch.autograd.grad(y.sum(), x)
                 del _WAYS[_trial]
@@ -253,20 +254,16 @@ def made_again(place, compute, *made):
     then on only under :func:`again` for tensors of that size and larger. So ``compute`` must give the same bytes twice: no dropout."""
     if not KEEPING:
         return compute()
-    made = [m for m in made if not any(a is m[0] for a in m[2:])]
-    if not made:                                                              # casts that did nothing: autograd holds their input anyway
-        CALLS["whole"] += 1
-        return compute()
     if NODES:
-        size = made[0][0].numel()
-        if size < _TOO_LARGE.get(place, size + 1):
-            users = [_users(m[0]) for m in made]
+        limit = _TOO_LARGE.get(place)
+        if limit is None or made[0][0].numel() < limit:
+            todo = [_Made(*m) for m in made]
             y = compute()
-            if on_its_node(place, y[0] if type(y) is tuple else y, users, *made):
+            if on_its_node(place, y[0] if type(y) is tuple else y, todo, [m[0] for m in made]):
                 CALLS["direct"] += 1
                 return y
             del y                                                             # and what it saved
-            _TOO_LARGE[place] = size
+            _TOO_LARGE[place] = made[0][0].numel()
         FELL_BACK[place] = FELL_BACK.get(place, 0) + 1
     CALLS["again"] += 1
     with again(*made):
@@ -276,4 +273,9 @@ def made_again(place, compute, *made):
 def cast_linear(x, weight):
     """``F.linear(x.to(weight.dtype), weight)``. In a kept layer the backward casts ``x`` again."""
     xa = x.to(weight.dtype)
-    return made_again("cast_linear", lambda: F.linear(xa, weight), (xa, torch.Tensor.to, x, xa.dtype)) if KEEPING else F.linear(xa, weight)
+    if not KEEPING:
+        return F.linear(xa, weight)
+    if xa is x:                                                               # autograd holds it anyway
+        CALLS["whole"] += 1
+        return F.linear(xa, weight)
+    return made_again("cast_linear", lambda: F.linear(xa, weight), (xa, torch.Tensor.to, x, xa.dtype))
