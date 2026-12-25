@@ -122,13 +122,11 @@ def beside(first, second):
     if a["verdict"] != red.MET:
         raise Refused(f"the first machine's verdict is {a['verdict']}: this lane is only for a requirement that was met there")
     doc = {"rules": "KBS-PREREG.md", "first": box(red, a, where[0]), "second": box(red, b, where[1])}
-    # a box whose draws say nothing has no number that may stand beside the first one's
-    nothing = b["verdict"].startswith("VOID")
     if two and cards(one) & cards(two):
         raise Refused("both boxes had the same card")
     doc["another_card"] = "shown by the cards' own ids" if two else "NOT SHOWN: the second box left no draw that names its card"
     x, y = doc["first"]["F_ms"], doc["second"]["F_ms"]
-    if len(x) == len(y) == 2 and not nothing:
+    if len(x) == len(y) == 2:                                  # the scorer lists no draw that says nothing, and none at all of a void box
         mean = [sum(v) / 2 for v in (x, y)]
         doc["spread_of_F"] = {"lowest_ms": min(x + y), "highest_ms": max(x + y), "between_the_two_draws_ms": [abs(v[0] - v[1]) for v in (x, y)], "second_mean_minus_first_ms": mean[1] - mean[0],
                               "draws_under_the_bar": sum(v < red.BAR_MS for v in x + y)}

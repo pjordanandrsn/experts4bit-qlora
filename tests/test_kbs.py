@@ -183,6 +183,13 @@ def test_swapped_folders_and_the_same_machine_are_refused(tmp_path, first):
         beside.beside(first, _machine(tmp_path / "c", SECOND, "GPU-2", machine=f"machine of {FIRST}"))
 
 
+def test_a_run_that_does_not_name_its_machine_is_refused(tmp_path, first):
+    second = _machine(tmp_path, SECOND, "GPU-2")
+    (second / "receipt.json").write_text(json.dumps({"experiment_id": SECOND, "environment": {}}))
+    with pytest.raises(beside.Refused, match="kbs-5090-1 does not name its machine"):
+        beside.beside(first, second)
+
+
 def test_the_host_is_judged_first(tmp_path, first):
     with pytest.raises(beside.Refused, match="was not judged before its timings"):
         beside.beside(first, _machine(tmp_path, SECOND, "GPU-2", judged=False))
