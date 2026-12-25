@@ -11,8 +11,9 @@ import types
 
 import pytest
 import torch
+from torch.utils.checkpoint import checkpoint
 
-from experts4bit_qlora.engines import dense_lora_fuse, down_skip, fast, hybrid_train, rmsnorm_train, rope_train
+from experts4bit_qlora.engines import ckpt_offload, dense_lora_fuse, down_skip, fast, hybrid_train, rmsnorm_train, rope_train
 
 ROWS, HID, RANK = 40, 16, 3
 
@@ -219,6 +220,59 @@ def test_ordinary_training_asks_for_grad_mode_once_a_backward_and_nothing_else(m
 
 
 # --------------------------------------------------------------------------- #
+# the reentrant checkpoint: PyTorch's own second gradients are wrong through it, and grad mode is off in the layer's backward
+# --------------------------------------------------------------------------- #
+
+MODES = {"reentrant": ckpt_offload.reentrant_checkpoint, "inputs in host memory": ckpt_offload.offloaded_checkpoint}
+
+
+def _torch_checkpoint(fn, *args):
+    return checkpoint(fn, *args, use_reentrant=True)
+
+
+def _backward(run, create_graph=False):
+    """Two layers under ``run`` beside another graph: the leaves after ``backward``."""
+    x, a = _rand(3, 4).requires_grad_(), _rand(4, 4, seed=1).requires_grad_()
+
+    def layer(h, a):
+        return torch.tanh(h) * torch.nn.functional.dropout(h @ a, 0.5)                   # the recompute must draw the same mask
+    torch.manual_seed(0)
+    h = run(layer, run(layer, x, a), a)
+    ((h ** 2).sum() + (x ** 4).sum()).backward(create_graph=create_graph)
+    return x, a
+
+
+def _again(leaves):
+    first = [t.grad for t in leaves]
+    for t in leaves:
+        t.grad = None
+    sum((g ** 2).sum() for g in first if g.requires_grad).backward()
+    return [torch.zeros_like(t) if t.grad is None else t.grad for t in leaves]
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_the_reentrant_checkpoint_refuses_a_second_gradient(mode):
+    want = _again(_backward(lambda f, *args: f(*args), create_graph=True))
+    assert _off(_again(_backward(_torch_checkpoint, create_graph=True)), want) > 0.05                     # PyTorch's: wrong in silence
+    assert _off(_again(_backward(lambda f, *args: checkpoint(f, *args, use_reentrant=False), create_graph=True)), want) <= 1e-5
+    with pytest.raises(RuntimeError, match=r"create_graph=True is not supported by the reentrant checkpoint: .*disable_fast_train\(model\)"):
+        _backward(MODES[mode], create_graph=True)
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_the_reentrant_checkpoint_is_pytorchs_in_ordinary_training(mode):
+    got, want = _backward(MODES[mode]), _backward(_torch_checkpoint)
+    assert all(torch.equal(g.grad, w.grad) for g, w in zip(got, want))
+    x = _rand(3, 4).requires_grad_()
+    outs = MODES[mode](torch.sin, x), _torch_checkpoint(torch.sin, x)
+    ours, theirs = (y.grad_fn for y in outs)
+    assert vars(ours).keys() == vars(theirs).keys() and len(ours.saved_tensors) == len(theirs.saved_tensors) == 1      # it holds no more
+    MODES[mode](torch.sin, x, preserve_rng_state=False, determinism_check="none", use_reentrant=True)
+    with pytest.raises(ValueError, match="Unexpected keyword arguments: other"):
+        MODES[mode](torch.sin, x, other=1)
+
+
+# --------------------------------------------------------------------------- #
 # the ways out that the messages name
 # --------------------------------------------------------------------------- #
 
@@ -294,6 +348,9 @@ def test_the_experts_own_forward_has_the_second_gradients_autograd_has(monkeypat
     from experts4bit_qlora._vendor import experts
     load, batch = moe
     model = load()
+    assert all(layer._gradient_checkpointing_func is ckpt_offload.reentrant_checkpoint for layer in model.model.layers)       # the default
+    with pytest.raises(RuntimeError, match=r"the reentrant checkpoint: .*disable_fast_train\(model\)"):
+        model(**batch).loss.backward(create_graph=True)
     assert fast.disable_fast_train(model) == len(model.model.layers)
     got = _model_second(model, batch)
     calls = []
