@@ -877,6 +877,7 @@ def _failed(a, b):
     (_every_nth(40), "samples a second"), (_every_nth(3), "only 3.33 samples a second"), (_less("stream"), "not one of each"), (_less("kept"), "not one of each"), (_less("backward"), "not one of each"),
     (lambda rows: [*rows, next(r for r in rows if r.get("kind") == "margin")], "not one of each"),
     (_with("kept", kept=None), "the package kept None"), (_with("kept", kept={"margin": 128 * MIB}), "the package kept"),
+    (_with("kept", kept={"margin": 128 * MIB, "cap": CARD_M - 328 * MIB}), "the package kept"),       # a cap that fits it, but not the registered margin
     (_with("kept", kept={"cap": CARD_M}), "the package kept"), (_with("kept", t=121.0), "not in this order"),
     (_with("backward", before={"t": 119.0}), "not in this order"), (_with("backward", after=None), "1 of "), (_with("backward", after={"t": 300.0}), "not in this order"),
     (_with("stream", after={"t": 200.0}), "not in this order"), (_with("stream", after={"t": 79.0}), "ended before it began"),
