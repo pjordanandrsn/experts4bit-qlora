@@ -25,7 +25,7 @@ if str(ROOT) not in sys.path:
 from bench.common import grad_gate  # noqa: E402
 from bench.fullpass import fullpass_set as F  # noqa: E402
 from bench.fullpass.fullpass_answer import LOADER_ROWS, SMALL, loader_rule  # noqa: E402
-from bench.fullpass.fullpass_train import GATE, GATED, GRADIENT_STEPS  # noqa: E402
+from bench.fullpass.fullpass_train import GATE, GATED, GRADIENT_STEPS, rotary_why  # noqa: E402
 from bench.tc1 import pos85  # noqa: E402
 
 PINS = Path(__file__).with_name("fullpass_pins.json")
@@ -102,7 +102,7 @@ def own_way_why(r):
     loop, loaded = P._as_dict(r.get("loop")), P._as_dict(r.get("loaded"))
     if r["framework"] == "e4b":
         n = loaded.get("n_layers")
-        return ([] if loop.get("loop") == "plain" else [f"e4b trained in {loop.get('loop')!r}, not in the plain loop"]) + (
+        return rotary_why(P._as_dict(r.get("rotary"))) + ([] if loop.get("loop") == "plain" else [f"e4b trained in {loop.get('loop')!r}, not in the plain loop"]) + (
             [] if n and loaded.get("n_patched") == n else [f"e4b's kernels took {loaded.get('n_patched')} of {n} expert stacks"])
     why = [] if loop.get("loop") == "trainer" else [f"Unsloth trained in {loop.get('loop')!r}, not in its own trainer"]
     calls, state = loop.get("callbacks"), P._as_dict(r.get("unsloth_state"))
@@ -186,9 +186,9 @@ def run_why(d, side, r, doc_steps):
     if (first.get("holds"), first.get("steps"), first.get("wrong")) != (True, GRADIENT_STEPS, []):
         why.append(f"the check of its first gradients failed or is unread: {(first.get('wrong') or ['nothing named'])[0]}")
     if side == "e4b":
-        record = _json(d, "grad_gate-e4b")
-        _, off = grad_gate.speed_reading("TIME", record, arm="fused", commits={k: P.SOURCE[k][1] for k in GATED})
-        if not off and (record["tolerance"] != GATE or record["control"] is not True or record["expected"] != GATED_TENSORS):
+        record, did = _json(d, "grad_gate-e4b"), P._as_dict(r.get("first_step"))
+        _, off = grad_gate.speed_reading("TIME", record, arm="fused", commits={k: P.SOURCE[k][1] for k in GATED}, base=did.get("base"), batch_sha256=did.get("batch"), objective=did.get("objective"))
+        if not off and ({k: P._as_dict(record["tolerance"]).get(k) for k in GATE} != GATE or record["control"] is None or record["expected"] != GATED_TENSORS):
             off = ["another bound, no second reading of the plain loop, or not every adapter"]
         why += [f"its gradients against its plain loop: {w}" for w in off]
     if P._as_dict(_json(d, f"files-{side}")).get("holds") is not True:
@@ -358,6 +358,14 @@ def state_words(r):
             ("forwards done again", str(P._as_dict(r.get("given")).get("again")))]
 
 
+def gradient_words(record):
+    """What the gradient check read, and what it did not test."""
+    worst, slices = P._as_dict(record.get("worst")).get("relative"), P._as_dict(record.get("slices"))
+    return (f"e4b's first step was held against its own plain loop, one module at a time: the worst gradient, of one expert's or one attention module's adapter, was {worst or 0:.4f} of its size away. "
+            f"{slices.get('not_exercised'):,} of the {slices.get('compared'):,} expert adapters got no token in that step and were not tested. "
+            "Unsloth's gradients were checked to be there, finite and not all zero, and not compared with anything.")
+
+
 def answers(d, side):
     """A side's 32 rows as the common program and its own library answered them. For a test that failed."""
     whole, own = (rows_of(v) or [] for v in (_json(d, f"{side}-calibration-{F.BATCH}"), P._as_dict(_json(d, f"own-{side}")).get("pass")))
@@ -388,7 +396,7 @@ def report(got, doc, runs):
             (" Of the gain over the untrained model on the raw prompt, asking it in the chat form alone gives " +
              " and ".join(f"{format_words(q['format_share'][x])} of {NAME[x]}'s" if q["format_share"][x] is not None else f"{NAME[x]} had none" for x in SIDES) + "." if q else ""), ""]
     out += ["Both sides train on the answers' tokens alone and on that loss alone. Unsloth's trainer adds the router's load-balancing loss of a mixture of experts by default, e4b's loop has "
-            "none, and here it is off. The plan lists every argument of Unsloth's trainer that is not its default.", ""]
+            "none, and here it is off. The plan lists every argument of Unsloth's trainer that is not its default.", "", got["gradients"], ""]
     s, trained = t["parts"], doc["train"].get("trained")
     out += ["## Time", ""] + table([
         ("**Start of the process to the saved adapter, s**", *(f"**{t['seconds'][x]:,.1f}**" for x in SIDES)),
@@ -436,12 +444,12 @@ def read(d, doc, items):
     facts, why = box_why(d)
     why = [*why, *(f"{NAME[s]}: {w}" if w != "no receipt of its training" else f"{NAME[s]} left {w}" for s in SIDES for w in run_why(d, s, runs[s], doc["updates"]["steps"]))]
     why += together_why(runs)
-    got = {"verdict": "NOT_READ", "why": why, "box": facts, "time": None, "quality": None, "loaders": None, "sentence": None, "predictions": dict.fromkeys(("F1", "F2", "F3", "F4"), "untested")}
+    got = {"verdict": "NOT_READ", "why": why, "box": facts, "time": None, "quality": None, "loaders": None, "sentence": None, "gradients": None, "predictions": dict.fromkeys(("F1", "F2", "F3", "F4"), "untested")}
     if not why:
         def says(ok):
             return "held" if ok else "falsified"
         common = P._as_dict(_json(d, "common"))
-        got["time"] = times(runs)
+        got["time"], got["gradients"] = times(runs), gradient_words(_json(d, "grad_gate-e4b"))
         ran = {s: loader_test(d, doc, s, P._as_dict(runs[s].get("common")).get("sha256")) for s in SIDES}
         got["loaders"] = {s: x for s, (x, _) in ran.items()}
         got["answers"] = {s: answers(d, s) for s in SIDES}

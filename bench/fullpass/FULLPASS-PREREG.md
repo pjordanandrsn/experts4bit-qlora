@@ -12,7 +12,7 @@ TC1 amendment 85 compares the same two commits over 60 steps. This plan starts o
 
 ## The two sides
 
-Commits, versions, torch, loops, optimizer, rank and starting values are those of amendment 85 in `bench/tc1/TC1-PREREG.md`, but for e4b's commit. That is release 0.61.0's, and nothing starts before `bench/fullpass/fullpass_pins.json` names it. Each side keeps its own default adapter precision.
+Commits, versions, torch, loops, optimizer, rank and starting values are those of amendment 85 in `bench/tc1/TC1-PREREG.md`, but for e4b's commit. That is release 0.61.0's, and nothing starts before `bench/fullpass/fullpass_pins.json` names it. Unsloth's `main` is read again on the day that release is out. If its training code has changed, both Unsloth packages are pinned anew in the same file by an amendment here, and the results page says that both sides were renewed. Each side keeps its own default adapter precision.
 
 **Training and answering share one environment on both sides.** The same library quantizes one attention weight differently from one torch build to another (`bench/hbd/RESULTS-hbd.md`), so a second environment could change the base weights.
 
@@ -98,10 +98,12 @@ Steps 6 and 7 are one process.
 
 **e4b's fast path against its own plain loop,** in the same process, in training mode, through `bench/common/grad_gate.py`. All adapters get the same small non-zero values, so that no gradient is zero by design. The path that will be timed then runs the four micro-batches of the first step, forward and backward. For each expert stack and each attention module, its inputs, its output and the gradient of that output are kept. The fast path is then switched off, and each module runs alone on the kept inputs and output gradients, twice.
 
-- **The bar:** for each of the 576 adapter tensors, the distance of the fast path's gradient from the plain one's is at most 0.03 of the plain one's size, and so is each module's output. The two plain readings agree within the same bar.
-- **Why not zero:** both paths compute in bf16 and add the same products in another order. **Why 0.03:** on this model and card, lane RLG measured at most 0.0071 for the experts' adapters (`bench/rlg/receipts/rlg-5090-2`). One expert of 128 without its gradient moves a stack by about 0.09 if all weigh alike.
+- **The bar:** in each of the 576 adapter tensors, each expert's own gradient from the fast path is at most 0.03 of the plain one's size away from it, and so is each attention adapter's and each module's output. An expert that lost its gradient fails, however small its share.
+- **The two plain readings must be the same bytes.** Their backward runs in e4b's deterministic mode, because summing on a card is otherwise not repeatable. The fast path is read before that mode is on, as it will be timed.
+- **Why not zero:** both paths compute in bf16 and add the same products in another order. **Why 0.03:** lane RLG compared the same two paths on this model, module by module. Its worst expert was 0.0159 apart on an RTX 5090 (`bench/rlg/receipts/rlg-5090-2`) and 0.0171 on an L40S (`rlg-l40s-2`). It did not read attention adapters.
 - **Why module by module:** end to end, a rounding step can flip a choice of the router, and gradients then differ by whole experts. In lane XN3 two groupings of the same sum were about 0.30 apart at the median tensor.
-- **Not seen by it:** a fault smaller than the bar, one that appears only after the first step, and one outside the modules with adapters.
+- **The timed training must have taken that same step:** its receipt names the batch, the frozen start, the commits and the loss, and the reader holds them against the check's.
+- **Not seen by it:** a fault smaller than the bar, one that appears only after the first step, one outside the modules with adapters, and an expert that got no token in that step. The page gives their number.
 
 ## Time
 
@@ -137,7 +139,7 @@ The rule is code: `reading()` in `fullpass_set.py`, joined by item id. It is pri
 | Unsloth's rows without padding, or padded because its own check asked for it, and never both ways in one run | no reading |
 | no micro-batch of e4b's done twice. Unsloth repeats one when memory runs out, which is its own way, and the page gives the number | no reading |
 | 375 steps on both sides, every loss and adapter value finite | no reading |
-| each side in its own loop, on its own fast path: e4b's kernels on all 48 expert stacks, Unsloth's trainer with the expert backend amendment 85 requires (`grouped_mm`), and no callback or hook of ours that turns part of Unsloth off | no reading |
+| each side in its own loop, on its own fast path: e4b's kernels on all 48 expert stacks and its fused rotary embedding in use, Unsloth's trainer with the expert backend amendment 85 requires (`grouped_mm`), and no callback or hook of ours that turns part of Unsloth off | no reading |
 | adapter types the same before step 1 and after the last step, and e4b's at its default | no reading |
 | **one base:** one digest over all 12,723 frozen weights as each library decodes them (name, shape, type and bytes of each) is the same after e4b's training, after Unsloth's, and in the common program | no quality reading |
 | the saved file, the common form and what the program loaded hold the same adapter values | no quality reading |

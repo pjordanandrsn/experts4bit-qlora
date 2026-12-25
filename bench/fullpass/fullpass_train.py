@@ -18,6 +18,7 @@ import contextlib
 import functools
 import hashlib
 import importlib
+import importlib.metadata
 import json
 import logging
 import math
@@ -45,9 +46,9 @@ ASKED = {"packing": False,                                 # its default packs r
          "router_aux_loss_coef": 0.0,                      # TRL adds the router's load-balancing loss to a mixture of experts by default; e4b's loop has none
          "save_strategy": "no"}                            # its default also writes a checkpoint with the optimizer's state at the last step, inside the clock
 GRADIENT_STEPS = 3                                         # the adapters' B halves start at zero and the first learning rate is zero, so an A half has no gradient before step 3
-#: bench/common/grad_gate.py's bound on ||fast - plain|| / ||plain|| of each adapter tensor's gradient. Between two paths that round alike there would be none
+#: bench/common/grad_gate.py's bound on ||fast - plain|| / ||plain|| of each expert's own adapter gradient. Between two paths that round alike there would be none
 GATE = {"relative": 0.03, "registered": "bench/fullpass/FULLPASS-PREREG.md",
-        "reason": "both paths compute the experts in bf16 and add the same products in another order; lane RLG measured at most 0.0071 between them on this model and card, one module at a time"}
+        "reason": "both paths compute the experts in bf16 and add the same products in another order; between them lane RLG's worst expert was 0.0171 apart on this model, one module at a time"}
 GATED = ("experts4bit-qlora", "grouped-nf4-gemm")
 RECIPE = ("lr", "weight_decay", "optim", "lr_schedule", "warmup_steps", "steps", "micro_batch", "accum", "seq", "r", "alpha", "seed", "lora_init", "adapter_dtype", "autocast")
 
@@ -407,31 +408,41 @@ class Tape:
             for h in handles:
                 h.remove()
 
-    def replay(self):
+    def replay(self):                                          # deterministic in the backward, or the plain loop would not repeat itself on a card
+        from experts4bit_qlora.engines.train_determinism import deterministic_backward
         gaps = []
         for name, mod, args, kwargs, out, grad in self.calls:
             args, kwargs = self._moved((args, kwargs), self.device)
             got = mod(*args, **kwargs)
             got = got if isinstance(got, self.torch.Tensor) else got[0]
             gaps.append((((got.detach().cpu().double() - out.double()).norm() / out.double().norm()).item(), name))
-            got.backward(grad.to(self.device))
+            with deterministic_backward(True):
+                got.backward(grad.to(self.device))
         self.worst = max(gaps, key=lambda g: (g[0] != g[0], g[0]))                                        # a NaN is the worst there is
+
+
+def first_step(A, a, rows, x):
+    """What a gradient check and the timed training must share: the frozen start, the first step's batch as it is padded, the package commits and the loss."""
+    first = rows[:int(a.micro_batch) * int(a.accum)]
+    batch = {f"{k}_{i}": v for i, two in enumerate(step_rows(first, 0, int(a.micro_batch), int(a.accum))) for k, v in zip(("input_ids", "mask", "labels"), collate(A.torch, two, x["pad_id"], "cpu"))}
+    return {"base": {"model": f"{a.model}@{a.revision}", "quantization": "nf4"}, "batch": batch, "commits": {k: A.installed_commit(k) for k in GATED},
+            "objective": f"summed CE over the step's {trained(first)} label tokens, {a.accum} micro-batches of {a.micro_batch}"}
 
 
 def against_plain(A, a, model, rows, x, out, plain, gate):
     """The timed path's own first step, whole, against e4b's plain loop on the same input and output gradient, one module with adapters at a time.
     Every adapter that is installed counts. Returns what the receipt says of it; the gate's own record goes to ``out``."""
+    from experts4bit_qlora.engines.train_determinism import enable_training_determinism
+    gate.check_tolerance(GATE)
     model.train()
-    torch, first = A.torch, rows[:int(a.micro_batch) * int(a.accum)]
+    torch = A.torch
     held = [(f"{i}.{n}", m) for i, layer in enumerate(model.model.layers) for n, m in (("self_attn", layer.self_attn), ("mlp.experts", layer.mlp.experts))]
     tape = Tape(torch, held, A.T.DEV)
     inside = {id(p) for _, m in held for p in m.parameters()}
     require(all(id(p) in inside for _, p in gate.installed_adapters(model)), "an adapter outside the modules that are held against the plain loop")
-    batch = {f"{k}_{i}": v for i, two in enumerate(step_rows(first, 0, int(a.micro_batch), int(a.accum))) for k, v in zip(("input_ids", "mask", "labels"), collate(torch, two, x["pad_id"], "cpu"))}
-    same = {"base": {"model": f"{a.model}@{a.revision}", "quantization": "nf4"}, "batch": batch, "commits": {k: A.installed_commit(k) for k in GATED},
-            "objective": f"summed CE over the step's {trained(first)} label tokens, {a.accum} micro-batches of {a.micro_batch}"}
-    with tape.hooks():
-        new = gate.read(model, lambda: one_step(A, a, model, first, x, 0, tape.forward), arm="fused", **same)
+    same = first_step(A, a, rows, x)
+    with tape.hooks():                                         # the path as it is timed: the deterministic mode comes on after it, for the plain loop alone
+        new = gate.read(model, lambda: one_step(A, a, model, rows, x, 0, tape.forward), arm="fused", **same)
     require(len(tape.calls) == len(held) * int(a.accum), f"{len(tape.calls)} module calls were taken")
     off, cut = plain(model), sorted({c[0] for c in tape.calls if c[5] is None})
     said = {"training": all(m.training for m in model.modules()), "modules": len(held), "calls": len(tape.calls), "switched_off": off}
@@ -441,6 +452,7 @@ def against_plain(A, a, model, rows, x, out, plain, gate):
     def again():                                               # the loss is not computed anew: its own gradient is in what was taken
         tape.replay()
         return new["loss"]
+    enable_training_determinism()
     ref, control = (gate.read(model, again, arm="plain", **same) for _ in range(2))
     record = gate.compare(ref, new, GATE, control=control)
     gate.write(record, str(Path(out) / "grad_gate-e4b.json"))
@@ -448,7 +460,23 @@ def against_plain(A, a, model, rows, x, out, plain, gate):
     gap, where = tape.worst
     if not gap <= GATE["relative"]:
         why = [*why, f"the output of {where} is {gap:.3g} away"]
-    return {"verdict": says, "why": why, **said, "worst_output": {"name": where, "relative": gap if math.isfinite(gap) else None}, "worst_gradient": record["worst"]}
+    return {"verdict": says, "why": why, **said, "worst_output": {"name": where, "relative": gap if math.isfinite(gap) else None}, "worst_gradient": record["worst"], "slices": record["slices"]}
+
+
+def rotary():
+    """How often e4b's fused rotary embedding ran, and the version of the package ``kernels``. Where that is installed transformers wraps the function
+    that e4b replaces, and the fused one stays off without a word."""
+    from experts4bit_qlora.engines.rope_train import ROPE_TRAIN_STATS
+    try:
+        found = importlib.metadata.version("kernels")
+    except importlib.metadata.PackageNotFoundError:
+        found = None
+    return {**ROPE_TRAIN_STATS, "kernels": found}
+
+
+def rotary_why(turned, device="cuda"):
+    """Why a run is not e4b at its defaults. The fused kernel runs on a card alone."""
+    return [] if device != "cuda" or type(turned.get("calls")) is int and turned["calls"] > 0 else [f"e4b's fused rotary embedding never ran, or that is unread ({turned})"]
 
 
 def plain_loop(model):
@@ -481,6 +509,7 @@ def gradients(A, a, model_of, rows, loop=None, out=None, plain=plain_loop):
     held = None
     if a.framework == "e4b":                                                                              # last: it leaves the model on the plain loop
         import grad_gate
+        wrong += rotary_why(rotary(), A.T.DEV)
         held = against_plain(A, a, model, rows, x, out, plain, grad_gate)
         wrong += [f"against the plain loop: {w}" for w in held["why"]] + ([] if held["switched_off"] == x["n_patched"] else [f"{held['switched_off']} of {x['n_patched']} expert modules went back to the plain loop"])
     return {"framework": a.framework, "steps": len(seen), "trained": {k: len(v) for k, v in names.items()}, "kinds": [{v: list(s.values()).count(v) for v in sorted(set(s.values()))} for s in seen],
@@ -520,6 +549,10 @@ def run(A, a, model_of, rows, clock, save_fn=save, loop=None):
     import hp1_lib
     doc["common"] = hp1_lib.export_canonical(model, slots, str(folder / "common.safetensors"), {"framework": a.framework})
     doc["base"] = base_weights(T, model)
+    if a.framework == "e4b":                               # the gradient check stands for this training only if it took the same first step
+        import grad_gate
+        same = first_step(A, a, rows, x)
+        doc["first_step"], doc["rotary"] = {**same, "batch": grad_gate.batch_sha256(same["batch"])}, rotary()
     return doc
 
 
@@ -583,6 +616,7 @@ def main(argv=None):
         return
     require(o.rows and o.out, "a training needs --rows and --out")
     clock = None if o.gradients else Clock(float(os.environ[STARTED]))
+    knobs = {k: v for k, v in os.environ.items() if k.startswith("UNSLOTH_")}                                # as it was started: Unsloth sets more of its own when it is imported
     import tc1_trainer_arm as A
 
     from bench.fullpass import fullpass_set as F
@@ -597,7 +631,7 @@ def main(argv=None):
         print(f"{o.framework}: gradients of {got['steps']} steps {'hold' if got['holds'] else 'DO NOT HOLD: ' + '; '.join(got['wrong'])}", flush=True)
         return 0 if got["holds"] else 1
     cell = run(A, a, model_of, rows, clock)
-    A.T.write_json(str(Path(o.out) / f"train-{o.framework}.json"), {**cell, "env": A.environment(a)})
+    A.T.write_json(str(Path(o.out) / f"train-{o.framework}.json"), {**cell, "env": {**A.environment(a), "unsloth_env": knobs}})
     print(f"{o.framework}: {cell['clock']['seconds']:.1f} s to the saved adapter, {len(cell['given']['wrong'])} wrong forwards, base {cell['base']['digest'][:12]}", flush=True)
 
 

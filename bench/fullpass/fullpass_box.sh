@@ -78,7 +78,7 @@ body_run(){ local side rc passes
   fp_compile || { fp_stop "the packages were not compiled, or not within $FP_COMPILE_S s"; return 1; }
   for side in e4b unsloth; do                                       # before anything is timed, and before anything is paid for that a wrong gradient would waste
     mkdir -p $FP/cwd-gradients-$side
-    FP_CWD=$FP/cwd-gradients-$side fp gradients-$side $FP_GRAD_S fullpass_train.py $side --gradients --rows "$FP_DATA_DIR/rows.json" --out $FP || { fp_stop "the first gradients of $side do not hold"; return 1; }
+    FP_CWD=$FP/cwd-gradients-$side FP_ENV=$([ $side = e4b ] && echo CUBLAS_WORKSPACE_CONFIG=:4096:8) fp gradients-$side $FP_GRAD_S fullpass_train.py $side --gradients --rows "$FP_DATA_DIR/rows.json" --out $FP || { fp_stop "the first gradients of $side do not hold"; return 1; }
   done
   fp_answer first $FP_FIRST_S first --rest $(( 2 * FP_ONE_S + FP_LATER_S )); rc=$?
   [ $rc = 0 ] || { [ $rc = 3 ] && fp_stop "the rest does not fit the time left" || fp_stop "the first batch gave no speed"; return 1; }

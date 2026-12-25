@@ -201,13 +201,13 @@ def pins_why(families, e4b_sha, gnf4_sha, unsloth, zoo, e4b_env="", extra_env=""
 
 
 def repin(path):
-    """Other commits of our own two packages, for a run that borrows this kit. Unsloth's stay: the rule is written for that commit."""
+    """Other commits of the four packages, for a run that borrows this kit. Its rules were written for the commits above, so read the new ones first."""
     global E4B_SHA, GNF4_SHA
     with open(path, encoding="utf-8") as fh:
         pins = json.load(fh)
     for dist, new in pins.items():
-        if dist not in ("experts4bit-qlora", "grouped-nf4-gemm") or not re.fullmatch(r"[0-9a-f]{40}", new.get("commit") or "") or not new.get("version"):
-            raise SystemExit(f"{os.path.basename(path)}: no version and commit for {dist}, or not one of our two packages")
+        if dist not in SOURCE or not re.fullmatch(r"[0-9a-f]{40}", new.get("commit") or "") or not new.get("version"):
+            raise SystemExit(f"{os.path.basename(path)}: no version and commit for {dist}, or not one of the four packages")
     for dist, new in pins.items():
         SOURCE[dist], PINS[dist] = (SOURCE[dist][0], new["commit"]), new["version"]
     E4B_SHA, GNF4_SHA = SOURCE["experts4bit-qlora"][1], SOURCE["grouped-nf4-gemm"][1]

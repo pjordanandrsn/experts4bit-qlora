@@ -44,14 +44,22 @@ def trained(side, **parts):
             "loaded": {"n_layers": 48, "n_patched": 48, "n_attn4": 192, "moe_backend_selected": None if side == "e4b" else "grouped_mm"},
             "adapter_precision": {"before_step_1": rec, "after_the_last_step": copy.deepcopy(rec)}, "matmul_settings": {}, "peak_bytes": 20 * 10**9, "arm_hook": {"record": {"edges": []}},
             "saved": {"file": "x", "bytes": 1, "types": [P.BF16], "differs": None, "finite": True}, "unsloth_state": None if side == "e4b" else {"steps": [{"graphs": "off", "foreign_step_hooks": []}] * n, "layers_kept": [[10] * 4] * n, "weight_cache": {}},
-            "common": {"sha256": f"sha-{side}", "n_slots": R.ADAPTER_SLOTS}, "base": dict(BASE), "env": env}
+            "common": {"sha256": f"sha-{side}", "n_slots": R.ADAPTER_SLOTS}, "base": dict(BASE), "env": env, **({"first_step": dict(FIRST_STEP), "rotary": {"patched_modules": 1, "calls": 144000, "kernels": None}} if side == "e4b" else {})}
 
 
-def gate_record(n=R.GATED_TENSORS, tolerance=R.GATE, commit=None, control=True, off=()):
-    one = {"schema": R.grad_gate.SCHEMA, "loss": 1.5, "objective": "the loss", "base": {"model": "m"}, "seed": 0, "adapters_sha256": "a" * 64, "batch_sha256": "b" * 64,
-           "commits": {k: commit or P.SOURCE[k][1] for k in R.GATED}, "grads": {f"t{i}": torch.ones(2) for i in range(n)}}
-    new = {**one, "arm": "fused", "grads": {**one["grads"], **{k: torch.ones(2) * 1.1 for k in off}}}
-    return R.grad_gate.compare({**one, "arm": "plain"}, new, tolerance, control=one if control else None)
+FIRST_STEP = {"base": {"model": "m"}, "batch": "b" * 64, "objective": "the loss"}
+
+
+def gate_record(n=R.GATED_TENSORS, tolerance=R.GATE, commit=None, control=True, off=(), repeats=True, left_out=()):
+    """Four experts in each tensor, and the last one got no token."""
+    g = torch.cat([torch.ones(3, 2, 2), torch.zeros(1, 2, 2)])
+    one = {"schema": R.grad_gate.SCHEMA, "reading": "r1", "mode": "train", "loss": 1.5, "objective": FIRST_STEP["objective"], "base": FIRST_STEP["base"], "seed": 0, "adapters_sha256": "a" * 64,
+           "batch_sha256": FIRST_STEP["batch"], "commits": {k: commit or P.SOURCE[k][1] for k in R.GATED}, "expected_from": "installed adapters", "left_out": {"trains": [], "adapters": list(left_out)},
+           "frozen": [], "grads": {f"t{i}": g for i in range(n)}, "arm": "plain"}
+    bent = torch.cat([g[:1] * 1.1, g[1:]])
+    new = {**one, "reading": "r2", "arm": "fused", "grads": {**one["grads"], "t0": g * 1.004, **{k: bent for k in off}}}
+    again = {**one, "reading": "r3", "grads": one["grads"] if repeats else {**one["grads"], "t0": g * 1.0001}}
+    return R.grad_gate.compare(one, new, tolerance, control=again if control else None)
 
 
 class Box:
@@ -193,6 +201,9 @@ BREAKS = {
     "a type that changed": ("train-unsloth", lambda d: rec(d, "after_the_last_step", "experts", {P.FP32: 192}), "types"),
     "a pin": ("train-unsloth", lambda d: d["env"].update(peft="0.21.0"), "peft"),
     "a commit": ("train-e4b", lambda d: d["env"]["commits"].update(unsloth="0" * 40), "unsloth"),
+    "e4b's own rotary, never used": ("train-e4b", lambda d: d["rotary"].update(calls=0, kernels="0.9"), "fused rotary embedding never ran"),
+    "e4b's own rotary, unread": ("train-e4b", lambda d: d.pop("rotary"), "fused rotary embedding never ran"),
+    "another first step than the check's": ("train-e4b", lambda d: d["first_step"].update(batch="c" * 64), "the gradient record's batch"),
     "a switch of Unsloth's": ("train-unsloth", lambda d: d["env"]["unsloth_env"].update(UNSLOTH_X="1"), "UNSLOTH_X"),
     "stacks without kernels": ("train-e4b", lambda d: d["loaded"].update(n_patched=47), "47"),
     "another expert backend": ("train-unsloth", lambda d: d["loaded"].update(moe_backend_selected="native"), "native"),
@@ -407,8 +418,9 @@ def test_no_time_is_read_when_the_first_gradients_do_not_hold(box, side, edit, w
 
 
 @pytest.mark.parametrize("record,why", [
-    (None, "no grad-gate/1 record"), (dict(off=["t3"]), "1 of 576 gradients different"), (dict(commit="ab" * 20), "other package commits"), (dict(n=575), "not every adapter"),
-    (dict(tolerance={**R.GATE, "relative": 0.3}), "another bound"), (dict(tolerance=None), "another bound"), (dict(control=False), "no second reading")])
+    (None, "no grad-gate/1 record"), (dict(off=["t3"]), "1 of 576 gradients different"), (dict(commit="ab" * 20), "package commits"), (dict(n=575), "not every adapter"),
+    (dict(tolerance={**R.GATE, "relative": 0.04}), "another bound"), (dict(tolerance={**R.GATE, "relative": 0.3}), "at most 0.05"), (dict(tolerance=None), "1 of 576 gradients different"), (dict(control=False), "no second reading"),
+    (dict(repeats=False), "does not repeat itself"), (dict(left_out=["model.x.lora_A"]), "left out 1 installed adapter")])
 def test_no_time_is_read_when_the_fast_path_was_not_held_against_the_plain_loop(box, record, why):
     box.gone("grad_gate-e4b")
     if record is not None:
@@ -425,7 +437,10 @@ def test_e4bs_commit_is_this_plans_own_and_amendment_85_keeps_its(monkeypatch, t
     mine.repin(pins)
     assert mine.E4B_SHA == mine.SOURCE["experts4bit-qlora"][1] == "ab" * 20 and mine.PINS["experts4bit-qlora"] == "0.61.0" and "ab" * 20 in mine.pins_line() + mine.drive_env()
     assert mine.SOURCE["unsloth"] == pos85.SOURCE["unsloth"] and pos85.PINS["experts4bit-qlora"] == "0.60.0" and pos85.E4B_SHA.startswith("6923073f") and "abab" not in pos85.pins_line()
-    for wrong in ({"unsloth": {"version": "1", "commit": "ab" * 20}}, {"experts4bit-qlora": {"version": "0.61.0", "commit": None}}, {"grouped-nf4-gemm": {"version": "", "commit": "ab" * 20}}):
+    pins.write_text(json.dumps({"unsloth": {"version": "2026.12.30", "commit": "cd" * 20}}))                      # read anew before the run, both sides' commits are renewed in the one file
+    mine.repin(pins)
+    assert mine.SOURCE["unsloth"] == (pos85.SOURCE["unsloth"][0], "cd" * 20) and "unsloth 2026.12.30 @" + "cd" * 20 in mine.pins_line() and "TC1_UNSLOTH_VERSION=2026.12.30" in mine.drive_env()
+    for wrong in ({"torch": {"version": "1", "commit": "ab" * 20}}, {"experts4bit-qlora": {"version": "0.61.0", "commit": None}}, {"grouped-nf4-gemm": {"version": "", "commit": "ab" * 20}}):
         pins.write_text(json.dumps(wrong))
         with pytest.raises(SystemExit):
             mine.repin(pins)

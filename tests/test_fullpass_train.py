@@ -6,8 +6,10 @@ save can fail. What it cannot show: either library on a card, Unsloth's own trai
 from __future__ import annotations
 
 import copy
+import importlib.metadata
 import json
 import logging
+import os
 import sys
 import types
 from pathlib import Path
@@ -24,6 +26,8 @@ from test_tc1_trainer_arm import R  # noqa: E402, F401  (the arm, on a private c
 from bench.fullpass import fullpass_train as F  # noqa: E402  (puts bench/common on the path)
 
 import grad_gate  # noqa: E402
+from torch.utils import deterministic as deterministic_mode  # noqa: E402
+from experts4bit_qlora.engines import train_determinism  # noqa: E402
 from bench.hp1 import hp1_lib  # noqa: E402
 
 STEPS, ACCUM, MICRO = 6, 2, 2
@@ -179,6 +183,10 @@ def check(R, monkeypatch, tmp_path):  # noqa: F811
     """The first three steps, whose first learning rate is zero as in the registered recipe."""
     monkeypatch.setattr(grad_gate, "installed_adapters", lambda model: [(n, p) for n, p in model.named_parameters() if "lora" in n])
     monkeypatch.setattr(R, "installed_commit", lambda pkg: "c" * 40)
+    monkeypatch.setenv("CUBLAS_WORKSPACE_CONFIG", ":4096:8")                                        # as the box script sets it. The rest is what the deterministic mode leaves behind
+    monkeypatch.setenv("E4B_TRAIN_DET_GATHER", "1")
+    monkeypatch.setitem(train_determinism.STATE, "enabled", False)
+    monkeypatch.setattr(deterministic_mode, "fill_uninitialized_memory", True)
 
     def go(framework, alter=None, steps=F.GRADIENT_STEPS, plain=to_plain):
         asked = {}
@@ -257,7 +265,7 @@ def test_the_fast_path_is_held_against_the_plain_loop_module_by_module(check, tm
     held, record = got["against_plain"], json.loads((tmp_path / "grad_gate-e4b.json").read_text())
     assert held["verdict"] == "PASS" and held["why"] == [] and held["training"] is True and held["modules"] == 4 and held["calls"] == 4 * ACCUM and held["switched_off"] == 2 and held["worst_output"]["relative"] == 0
     assert grad_gate.verdict(record) == ("PASS", []) and record["same_bytes"] == record["expected"] == got["trained"]["A"] + got["trained"]["B"]           # the replay is the step itself, to the byte
-    assert record["control"] and record["tolerance"] == F.GATE and record["commits"]["arm"] == dict.fromkeys(F.GATED, "c" * 40) and record["reference_zero"] == record["zero"] == 0
+    assert record["control"]["verdict"] == "PASS" and {k: record["tolerance"][k] for k in F.GATE} == F.GATE and record["slices"] == held["slices"] and record["commits"]["arm"] == dict.fromkeys(F.GATED, "c" * 40) and record["reference_zero"] == record["zero"] == 0
     assert check("unsloth")["against_plain"] is None
 
 
@@ -279,6 +287,76 @@ def scaled_gradient(m, x):
 def test_a_fast_path_that_computes_something_else_is_named(check, how, word):
     got = check("e4b", fast_path(how))
     assert not got["holds"] and any(w.startswith("against the plain loop: ") and word in w for w in got["wrong"]) or word in got["wrong"][0], got["wrong"]
+
+
+def in_the_backward(what):
+    """``what(module, gradient)`` for the B half of the second layer's experts, in every backward."""
+    def alter(model):
+        m = model.model.layers[1].mlp.experts
+        m.gate_up_lora_B.register_hook(lambda g: what(m, g))
+    return alter
+
+
+def test_one_expert_beyond_the_bar_is_named_though_the_whole_tensor_is_inside_it(check, tmp_path):
+    def fifth(m, g):
+        g = g.clone()
+        g[0] *= 1.0 + 0.04 * m.patched
+        return g
+    got = check("e4b", in_the_backward(fifth))
+    assert "against the plain loop: 1 of 24 gradients different" in got["wrong"] and got["against_plain"]["worst_gradient"]["slice"] == 0, got["wrong"]
+
+
+def test_a_plain_loop_that_does_not_repeat_itself_proves_nothing(check):
+    calls = []
+    got = check("e4b", in_the_backward(lambda m, g: g if m.patched else g * (1 + 1e-3 * (calls.append(0) or len(calls)))))
+    assert got["against_plain"]["verdict"] == "VOID" and any("does not repeat itself" in w for w in got["wrong"]), got["wrong"]
+
+
+def test_only_the_plain_loop_runs_in_the_deterministic_mode(check):
+    seen = set()
+    got = check("e4b", in_the_backward(lambda m, g: seen.add((m.patched, torch.are_deterministic_algorithms_enabled()))))
+    assert got["holds"] and seen == {(True, False), (False, True)} and not torch.are_deterministic_algorithms_enabled(), (seen, got["wrong"])
+
+
+def test_the_timed_run_names_the_step_that_the_check_looked_at(check, side, tmp_path, R, monkeypatch):  # noqa: F811
+    check("e4b")
+    record, (ours, _) = json.loads((tmp_path / "grad_gate-e4b.json").read_text()), side("e4b")
+    did = ours["first_step"]
+    ask = dict(arm="fused", commits=did["commits"], base=did["base"], batch_sha256=did["batch"], objective=did["objective"])
+    assert grad_gate.speed_reading("TIME", record, **ask) == ("TIME", [])
+    other = side("e4b", given=rows()[4:] + rows()[:4])[0]["first_step"]
+    assert grad_gate.speed_reading("TIME", record, **{**ask, "batch_sha256": other["batch"]})[0] == "VOID"
+    assert "first_step" not in side("unsloth")[0]
+
+
+def test_whether_the_fused_rotary_ran_is_on_the_receipt_and_stops_the_check(R, check, side, monkeypatch):  # noqa: F811
+    from experts4bit_qlora.engines import rope_train
+    real = importlib.metadata.version
+    monkeypatch.setitem(rope_train.ROPE_TRAIN_STATS, "calls", 7)
+    monkeypatch.setattr(importlib.metadata, "version", lambda name: "0.9" if name == "kernels" else real(name))
+    assert side("e4b")[0]["rotary"] == {**rope_train.ROPE_TRAIN_STATS, "calls": 7, "kernels": "0.9"} and "rotary" not in side("unsloth")[0]
+    assert F.rotary_why({"calls": 7}) == F.rotary_why({"calls": 0}, "cpu") == [] and all("never ran" in F.rotary_why(t)[0] for t in ({"calls": 0, "kernels": "0.9"}, {}, {"calls": True}))
+    monkeypatch.setattr(F, "rotary_why", lambda turned, device: [f"asked with {turned['calls']} on {device}"])
+    assert check("e4b")["wrong"] == ["asked with 7 on cpu"]
+
+
+def test_the_receipt_holds_the_settings_the_process_was_started_with(R, monkeypatch, tmp_path):  # noqa: F811
+    """Unsloth sets four variables of its own when it is imported. They are not knobs that somebody turned."""
+    monkeypatch.setattr(F, "read_rows", lambda path, doc: [])
+    monkeypatch.setitem(sys.modules, "tc1_trainer_arm", R)
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr(R, "environment", lambda a: {"torch": "t", "unsloth_env": {k: v for k, v in os.environ.items() if k.startswith("UNSLOTH_")}})
+
+    def run(A, a, model_of, rows, clock):
+        monkeypatch.setenv("UNSLOTH_IS_PRESENT", "1")
+        return {"clock": {"seconds": 1.0}, "given": {"wrong": []}, "base": {"digest": "d" * 64}}
+    monkeypatch.setattr(F, "run", run)
+    for k in [k for k in os.environ if k.startswith("UNSLOTH_")]:
+        monkeypatch.delenv(k)
+    monkeypatch.setenv("UNSLOTH_ENABLE_LOGGING", "1")
+    monkeypatch.setenv(F.STARTED, "0")
+    F.main(["unsloth", "--rows", "x", "--out", str(tmp_path)])
+    assert json.loads((tmp_path / "train-unsloth.json").read_text())["env"] == {"torch": "t", "unsloth_env": {"UNSLOTH_ENABLE_LOGGING": "1"}}
 
 
 def test_rounding_inside_the_bar_passes(check):
