@@ -252,7 +252,10 @@ def test_a_package_that_does_not_take_the_node_ends_the_draw_before_its_first_st
         f.write("\n\none_node_loss.SUPPORTED = ()                             # the rehearsal's: a model whose loss the package does not know\n")
     assert s.run() == 0, s.logs()
     row, doc = s.said[0]["N"], s.said[1]
-    assert row["word"] == look.UNREAD and s.logs().count("the one-node loss is asked for, and the package says") == 2 and "is not in the chunked loss's table" in s.logs(), s.logs()
+    for tag in ("gate-N", "N-1"):
+        log = (s.w / "draws" / f"{tag}.log").read_text()
+        assert "the one-node loss is asked for, and the package says" in log and "is not in the chunked loss's table" in log, s.logs()
+    assert row["word"] == look.UNREAD and row.get("ms_a_step") is None
     assert doc["gradients"]["N"]["verdict"] == "NOT READ" and not (s.w / "draws" / "gate-N.json").exists()
 
 
