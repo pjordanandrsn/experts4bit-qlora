@@ -225,15 +225,16 @@ def test_each_kind_of_bad_gradient_is_named_and_no_tolerance_excuses_it():
         assert gg.compare(ref, new)["examples"] == {"different": [name]}
     new["grads"][name] = new["grads"][name][:1]
     r = gg.compare(ref, new, {**TOL, "relative": gg.CAP})
-    assert r["verdict"] == "DIFFER" and r["worst"] == {"name": name, "expert": None, "relative": None}
+    assert r["verdict"] == "DIFFER" and r["worst"] == {"name": name, "slice": None, "relative": None}
 
 
-def test_one_dead_or_wrong_expert_cannot_hide_among_the_others():
-    """An adapter over all experts is one tensor: at 1 % of the whole one dead expert of 64 passes, so each is held to the bar."""
+def test_a_lost_slice_cannot_hide_and_one_the_batch_never_reached_is_counted(tmp_path, capsys):
+    """An adapter over all experts is one tensor: at 1 % of the whole one dead expert of 64 passes, so each slice is held to the bar."""
     stack = torch.nn.Module()
     stack.lora_A = torch.nn.Parameter(torch.zeros(64, 2, 8))
     x = torch.randn(64, 2, 8, generator=torch.Generator().manual_seed(5))
     x[7], x[9] = 1e-3 * x[7], 0                                 # a rarely routed expert, and one the batch never reaches
+    assert x[7].norm() < 0.01 * x.norm()
 
     def read(arm, change=None):
         def backward():
@@ -243,14 +244,21 @@ def test_one_dead_or_wrong_expert_cannot_hide_among_the_others():
                 change(stack.lora_A.grad)
             return loss.detach()
         return gg.read(stack, backward, arm=arm, base={"model": "toy"}, batch={"x": x}, objective="sum", commits=COMMITS, expected=[("lora_A", stack.lora_A)])
-    ref = read("reference")
-    dead, wrong = (gg.compare(ref, read("new", f), {**TOL, "relative": gg.CAP}) for f in (lambda g: g[7].zero_(), lambda g: g[7].mul_(1.1)))
-    assert dead["verdict"] == "DIFFER" and dead["examples"] == {"zero": ["lora_A[7]"]}
-    assert wrong["verdict"] == "DIFFER" and wrong["examples"] == {"different": ["lora_A"]} and wrong["worst"]["expert"] == 7
-    near = gg.compare(ref, read("new", lambda g: g[7].mul_(1.01)), {**TOL, "relative": gg.CAP})
-    assert near["verdict"] == "PASS" and near["experts_without_a_reference_gradient"] == 1
-    woken = gg.compare(ref, read("new", lambda g: g[9].fill_(1e-9)), {**TOL, "relative": gg.CAP})          # none in the reference
-    assert woken["verdict"] == "DIFFER" and woken["worst"] == {"name": "lora_A", "expert": 9, "relative": None}
+
+    def against(change, tolerance={**TOL, "relative": gg.CAP}):
+        return gg.compare(read("reference"), read("new", change), tolerance)
+    for tolerance in (None, {**TOL, "relative": gg.CAP}):
+        dead = against(lambda g: g[7].zero_(), tolerance)
+        assert dead["verdict"] == "DIFFER" and dead["examples"] == {"zero": ["lora_A[7]"]}
+        assert dead["slices"] == {"compared": 64, "not_exercised": 1}                                # the other zero slice is no fault
+        woken = against(lambda g: g[9].fill_(1e-9), tolerance)                                       # a gradient where the reference has none
+        assert woken["verdict"] == "DIFFER" and woken["worst"] == {"name": "lora_A", "slice": 9, "relative": None}
+        assert woken["slices"]["not_exercised"] == 0
+    wrong = against(lambda g: g[7].mul_(1.1))
+    assert wrong["verdict"] == "DIFFER" and wrong["examples"] == {"different": ["lora_A"]} and wrong["worst"]["slice"] == 7
+    near = against(lambda g: g[7].mul_(1.01))
+    gg.write(near, tmp_path / "g.json")
+    assert gg.main(["check", str(tmp_path / "g.json")]) == 0 and "1 of 64 expert slices not exercised by this batch" in capsys.readouterr().out
 
 
 def test_a_tolerance_is_capped_and_its_registration_is_here():

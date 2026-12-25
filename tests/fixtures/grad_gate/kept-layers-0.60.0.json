@@ -16,7 +16,7 @@
  },
  "control": {
   "examples": {},
-  "reading": "ee2f9d254ac55d0c",
+  "reading": "8d7b36a5d0577f09",
   "verdict": "PASS",
   "why": [],
   "worst": null
@@ -49,7 +49,6 @@
   "arm": "installed adapters",
   "reference": "installed adapters"
  },
- "experts_without_a_reference_gradient": 0,
  "frozen": {
   "arm": 0,
   "reference": 0
@@ -73,8 +72,8 @@
  "not_finite": 0,
  "objective": "mean cross-entropy over 46 label tokens",
  "readings": {
-  "arm": "d4c0fa6d3c839619",
-  "reference": "a22ef9202c5f459a"
+  "arm": "1b2335522af8fa2f",
+  "reference": "174020774be77d21"
  },
  "reference": "keep_moe_layers=0",
  "reference_unusable": 0,
@@ -82,13 +81,17 @@
  "same_bytes": 4,
  "schema": "grad-gate/1",
  "seed": 0,
+ "slices": {
+  "compared": 48,
+  "not_exercised": 0
+ },
  "tolerance": null,
  "unlike": [],
  "verdict": "DIFFER",
  "worst": {
-  "expert": 3,
   "name": "model.layers.0.mlp.experts.gate_up_lora_A",
-  "relative": 0.8476433056600451
+  "relative": 0.8476433056600451,
+  "slice": 3
  },
  "zero": 0,
  "zero_signs": 0

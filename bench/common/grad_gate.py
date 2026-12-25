@@ -34,7 +34,9 @@ reads this gate before a timed window in the same process resets the peak counte
 DIFFER: an expected gradient of the new arm is missing, not finite, all zero, or not the reference's. That means not the same bytes; +0 and -0
 count as equal, and ``zero_signs`` says how many tensors differ in nothing else. An arm that changes a precision or the order of a sum cannot meet that, and passes ``tolerance={"relative": 0.01, "reason":
 "...", "registered": "bench/x/X-PREREG.md#gradients"}``: the largest ||new - ref|| / ||ref|| of any one tensor, at most CAP, written in the
-registration, a file here, before the run. An adapter over all experts is one tensor: each expert is held to the bar on its own.
+registration, a file here, before the run. An adapter over all experts is one tensor: each expert's slice (each group's, where experts share
+an adapter) is held to the bar on its own. A slice that lost its gradient is DIFFER whatever its share of the tensor, and so is one that has a
+gradient where the reference has none. A slice that is zero in both is no fault: the batch never reached it, and ``slices`` counts it.
 
 VOID: the comparison proves nothing. The arms do not share start, batch or objective, or have one name; the reference itself lacks a gradient,
 or has one that is all zero (two zeros agree and say nothing); ``control`` shows that the reference does not repeat itself; or the record is
@@ -67,7 +69,7 @@ from pathlib import Path
 SCHEMA = "grad-gate/1"
 #: The scale of the seeded adapter values: about a fresh lora_A's on a 2,048-wide layer.
 SCALE = 1e-2
-#: No registration may allow more than this per tensor and expert.
+#: No registration may allow more than this, per tensor and per slice.
 CAP = 0.05
 #: A record names at most this many tensors of each kind; the counts are always whole.
 SHOWN = 8
@@ -198,23 +200,25 @@ def load(path) -> dict:
 
 # -- two arms ------------------------------------------------------------------------------------------------------------------------
 def _gap(r, t) -> dict:
-    """``t`` against ``r``: ``same`` values; ``signs``, the same but for the sign of a zero; ``relative``, the largest ||t - r|| / ||r||, None where there is no such number; ``at``, where. A
-    tensor of three dimensions is an adapter over all experts and is read expert by expert, so that one of them cannot hide in the norm of
-    the others; ``dead`` is the first one that is all zero here and not in ``r``, ``idle`` how many are all zero in ``r``."""
+    """``t`` against ``r``: ``same`` values; ``signs``, the same but for the sign of a zero; ``relative``, the largest ||t - r|| / ||r||, None
+    where there is no such number; ``at``, its slice. A tensor of three dimensions holds one adapter per expert or group and is read slice by
+    slice, so that none can hide in the norm of the others: ``slices``, how many; ``idle``, how many are zero in both; ``dead``, the first that
+    is zero here and not in ``r``."""
     import torch
-    out = {"same": False, "signs": False, "relative": None, "at": None, "dead": None, "idle": 0}
-    if r.shape == t.shape and r.dtype == t.dtype and torch.equal(r, t):
-        out.update(same=True, relative=0.0, signs=not torch.equal(torch.signbit(r), torch.signbit(t)))
-    if r.dim() >= 3:
-        out["idle"] = int((~r.flatten(1).any(dim=1)).sum())
-    if out["same"] or r.shape != t.shape or not torch.isfinite(t).all():
+    parts = r.dim() >= 3
+    out = {"same": False, "signs": False, "relative": None, "at": None, "dead": None, "slices": r.shape[0] if parts else 0, "idle": 0}
+    if r.shape != t.shape:
         return out
-    experts = r.dim() >= 3
-    a, b = (x.double().flatten(1) if experts else x.double().reshape(1, -1) for x in (r, t))
+    if parts:
+        out["idle"] = int((~r.flatten(1).any(dim=1) & ~t.flatten(1).any(dim=1)).sum())
+    if r.dtype == t.dtype and torch.equal(r, t):
+        out.update(same=True, relative=0.0, signs=not torch.equal(torch.signbit(r), torch.signbit(t)))
+        return out
+    a, b = (x.double().flatten(1) if parts else x.double().reshape(1, -1) for x in (r, t))
     size, gap = a.norm(dim=1), (b - a).norm(dim=1)
     rel = torch.where(size > 0, gap / size.clamp_min(torch.finfo(torch.float64).tiny), torch.where(gap > 0, math.inf, 0.0))
     i, dead = int(rel.argmax()), ((size > 0) & ~b.any(dim=1)).nonzero()
-    out.update(relative=rel[i].item() if math.isfinite(rel[i].item()) else None, at=i if experts else None)
+    out.update(relative=rel[i].item() if math.isfinite(rel[i].item()) else None, at=i if parts else None)
     if len(dead):
         out["dead"] = int(dead[0])
     return out
@@ -234,7 +238,7 @@ def _hold(kind, reference, new, tolerance=None, control=None) -> dict:
     a, b = reference["grads"], new["grads"]
     names = sorted(a.keys() | b.keys())
     found = {k: [] for k in ("reference_unusable", "reference_zero", *FAULTS)}
-    same, signs, idle, worst = 0, 0, 0, None
+    same, signs, slices, idle, worst = 0, 0, 0, 0, None
     for n in names:
         r, t = a.get(n), b.get(n)
         sound = r is not None and bool(torch.isfinite(r).all())
@@ -248,11 +252,11 @@ def _hold(kind, reference, new, tolerance=None, control=None) -> dict:
             found["not_finite"].append(n)
         elif sound:
             g = _gap(r, t)
-            same, signs, idle = same + g["same"], signs + g["signs"], idle + g["idle"]
+            same, signs, slices, idle = same + g["same"], signs + g["signs"], slices + g["slices"], idle + g["idle"]
             if g["same"]:
                 continue
             if worst is None or (worst["relative"] is not None and (g["relative"] is None or g["relative"] > worst["relative"])):
-                worst = {"name": n, "expert": g["at"], "relative": g["relative"]}
+                worst = {"name": n, "slice": g["at"], "relative": g["relative"]}
             if g["dead"] is not None:
                 found["zero"].append(n if r.dim() < 3 else f"{n}[{g['dead']}]")
             elif tolerance is None or g["relative"] is None or not g["relative"] <= tolerance["relative"]:
@@ -267,7 +271,8 @@ def _hold(kind, reference, new, tolerance=None, control=None) -> dict:
         "left_out": {"count": len(new["left_out"]), "names": new["left_out"][:SHOWN]},
         "frozen": {"reference": len(reference["frozen"]), "arm": len(new["frozen"])},
         "same_bytes": same, "zero_signs": signs, **{k: len(v) for k, v in found.items()},
-        "examples": {k: v[:SHOWN] for k, v in found.items() if v}, "worst": worst, "experts_without_a_reference_gradient": idle,
+        "examples": {k: v[:SHOWN] for k, v in found.items() if v}, "worst": worst,
+        "slices": {"compared": slices, "not_exercised": idle},
         "tolerance": None if tolerance is None else {**{k: tolerance.get(k) for k in ("relative", "reason", "registered")},
                                                      "registered_sha256": _registration_sha(tolerance)},
         "control": control, "unlike": [k for k in SHARED if reference[k] != new[k]],
@@ -362,7 +367,7 @@ def _void(r) -> list:
 def _differ(r) -> list:
     """How the new arm's gradients are not the reference's."""
     n, tol, worst = r["expected"], r.get("tolerance"), r.get("worst")
-    words = ("missing", "not finite", "all zero, whole or for an expert, where the reference is not", "different")
+    words = ("missing", "not finite", "all zero, whole or in a slice, where the reference is not", "different")
     out = [f"{r[k]} of {n} gradients {w}{_frozen_hint(r) if k == 'missing' else ''}" for k, w in zip(FAULTS, words) if r[k]]
     if not out and r["same_bytes"] != n:                       # the counts say no fault: the rest must be inside the tolerance
         rel = worst.get("relative") if isinstance(worst, dict) else None
@@ -433,6 +438,8 @@ def main(argv=None) -> int:
     notes = [f"{record['expected']} compared, {record['same_bytes']} the same"] if says == "PASS" else []
     if says == "PASS" and record["zero_signs"]:
         notes.append(f"{record['zero_signs']} but for the sign of a zero")
+    if says == "PASS" and isinstance(record.get("slices"), dict) and record["slices"].get("not_exercised"):
+        notes.append(f"{record['slices']['not_exercised']} of {record['slices'].get('compared')} expert slices not exercised by this batch")
     if says == "PASS" and record.get("losses_equal") is not True:
         notes.append("the losses are not equal")
     print(f"{'REPEAT' if isinstance(record, dict) and record.get('kind') == 'repeat' else 'GRADIENTS'} {says}: " + "; ".join(why or notes))
