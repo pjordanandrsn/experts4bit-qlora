@@ -21,8 +21,8 @@ fused rotary was skipped.
 - **Keep layers by length** (Qwen3-MoE, off by default): `QLoRASetup(keep_layers_under_gb=N)` keeps as many whole layers as each micro-batch
   leaves room for. N counts what PyTorch allocates, so stay well below the card's size. No speed is claimed: an earlier form missed its goal
   ([#2387](https://github.com/pjordanandrsn/experts4bit-qlora/issues/2387)).
-- **Half the experts:** a [published cut](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/docs/HALF-SIZE-MOE.md) of Qwen3.6-35B-A3B trains in 17.3 GB, not 27.3. On SQL, five seeds,
-  it started lower and ended within the 4.5-point margin. One task, recipe and cut, measured before 0.61.0.
+- **Half the experts:** a [published cut](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/docs/HALF-SIZE-MOE.md) of Qwen3.6-35B-A3B trains in 17.3 GB, not 27.3. On SQL, five seeds:
+  started lower, ended within the 4.5-point margin. One task, recipe and cut, measured before 0.61.0.
 
 **Serve**
 
@@ -32,8 +32,9 @@ fused rotary was skipped.
 **Corrected**
 
 - `moe_group=4` at 1.51x on Mixtral-8x7B is withdrawn: void run.
-- 1.95x against Unsloth 2026.9.14 was read in our loop. With each in its own loop and precision, Unsloth is faster: on
-  24 December `main` took 2.84x the GPU kernel time and, on that host, 1.22x the wall time (Qwen3-30B-A3B, TC1's field recipe, one RTX 5090).
+- 1.95x against Unsloth 2026.9.14 was read in our loop. Each in its own loop and precision, Unsloth is faster: on 2026-12-24, torch 2.14.1,
+  one RTX 5090 host, e4b (`6923073f`) took 2.84x the GPU time and 1.22x the wall time of Unsloth 2026.12.16 (`551bc0af`) (Qwen3-30B-A3B,
+  TC1's field recipe).
 
 **What an older script will notice** (changed defaults in bold)
 
