@@ -916,7 +916,8 @@ def estimate_qlora_footprint(topology, setup: QLoRASetup, *, tokens_per_microbat
     class the step does not support is a refusal, from the step's own lists. The item "layer-major accumulation, above one micro-batch" is what
     the largest of three bounds adds to the stock price:
 
-    * one micro-batch's backward, beside every micro-batch's saved layer inputs and a second staged layer (backward prefetch);
+    * one micro-batch's backward, beside every micro-batch's saved layer inputs, a second staged layer (backward prefetch), and the adapters'
+      gradients or every micro-batch's waiting last-hidden gradient (``2 x H`` bytes a token), whichever is more;
     * the same for a group of ``moe_group`` micro-batches, whose MoE block runs once over all their tokens;
     * every loss at once, before the backward and before any adapter gradient: every micro-batch's layer inputs, its last hidden state with the
       final norm's fp32 copy, and what its loss keeps, ``T x V x 4`` bytes of fp32 log-probabilities unless it is chunked.
@@ -1175,8 +1176,10 @@ def estimate_qlora_footprint(topology, setup: QLoRASetup, *, tokens_per_microbat
         saved = tokens * (boundaries + min(setup.keep_moe_layers or 0, len(topology.expert_stacks)) * keep_bytes_per_layer) // T
         second = slab_max_layer if setup.expert_residency == "host" else 0
         stock = sum(i.bytes for i in items if i.where == "device")
-        # In a layer's backward: every length and every group is asked, since a shorter one can need more than the longest.
-        base = held + grads + saved + second
+        # In a layer's backward: every length and every group is asked, since a shorter one can need more than the longest. All losses go
+        # backward first, so each micro-batch's last-hidden gradient waits beside the layer inputs. A layer frees the inputs it used and
+        # leaves its adapters' gradients: the most is at the first layer or at the last.
+        base = held + max(grads, 2 * H * tokens) + saved + second
         chunks = {t: chunk_of(t) for t in sizes}
         alone = {t: _pass_bytes(topology, setup, t, c, routes, routes_how)[0] for t, c in chunks.items()}
         pooled = {t: _pass_bytes(topology, setup, t, None, routes, routes_how, loss=False)[0] for t in {sum(sizes[i:i + g]) for i in range(0, m, g)}}
@@ -1196,16 +1199,17 @@ def estimate_qlora_footprint(topology, setup: QLoRASetup, *, tokens_per_microbat
         # A step stages each layer at most twice, whatever the number of micro-batches (the link item is per micro-batch).
         items = [replace(i, bytes=-(-i.bytes // m), detail=i.detail + f" Layer-major: once per step, shared by its {m} micro-batches.")
                  if i.where == "link" else i for i in items]
-        from .engines.chunked_lm_loss import chunked_lm_loss_min_bytes
+    # Where a shorter micro-batch can need more than the priced one: said for the stock loop, and for a step given as a count.
+    from .engines.chunked_lm_loss import chunked_lm_loss_min_bytes
 
-        shorter = []
-        if chunk and chunked_lm_loss_min_bytes() is not None:
-            shorter.append("E4B_CHUNKED_LM_LOSS=auto may leave their losses whole, and those keep their log-probabilities")
-        if _grouped_nf4_backward(topology, setup, T, 0)[0] and grouped_nf4_bucketed(top_k=topology.top_k, tokens=g * T):
-            shorter.append(f"one of fewer than {GNF4_PAD_BUCKETS_MIN_ROWS:,} routed rows (tokens x top_k, a group's together) is padded to its widest expert")
-        if shorter and m > 1 and len(set(sizes)) == 1:
-            unmodelled.append(f"a layer-major step with micro-batches shorter than {T} tokens, which can need more: " + "; ".join(shorter)
-                              + ". Price it by its token counts (layer_major_microbatches=[...])")
+    shorter = []
+    if chunk and chunked_lm_loss_min_bytes() is not None:
+        shorter.append("E4B_CHUNKED_LM_LOSS=auto may leave their losses whole, and those keep their log-probabilities")
+    if _grouped_nf4_backward(topology, setup, T, 0)[0] and grouped_nf4_bucketed(top_k=topology.top_k, tokens=g * T):
+        shorter.append(f"one of fewer than {GNF4_PAD_BUCKETS_MIN_ROWS:,} routed rows (tokens x top_k, a group's together) is padded to its widest expert")
+    if shorter and (not sizes or len(sizes) > 1 and len(set(sizes)) == 1):
+        what, how = ("a layer-major step with ", "it by its token counts (layer_major_microbatches=[...])") if sizes else ("", "each length a run will have")
+        unmodelled.append(f"{what}micro-batches shorter than {T} tokens, which can need more: " + "; ".join(shorter) + f". Price {how}")
     copy = optimizer_copy_bytes
     if copy is None:
         copy = grads if optimizer in FOREACH_COPY else 0                            # a gradient is as large as its adapter

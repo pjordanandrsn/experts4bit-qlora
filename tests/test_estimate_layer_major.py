@@ -49,10 +49,10 @@ def _env(monkeypatch):
     monkeypatch.setattr(recipe, "_compact_grad_released", lambda: True)          # OFP's kernel, whatever is installed here
 
 
-def _price(topo, tokens, residency="host", keep=0, dtype="bf16", kernel="grouped_nf4", **kw):
-    setup = QLoRASetup(r=16, alpha=16, adapter_dtype=dtype, train_attention=False, expert_residency=residency, pin=residency == "host",
+def _price(topo, tokens, residency="host", keep=0, dtype="bf16", kernel="grouped_nf4", r=16, card=(12, 0), **kw):
+    setup = QLoRASetup(r=r, alpha=16, adapter_dtype=dtype, train_attention=False, expert_residency=residency, pin=residency == "host",
                        keep_moe_layers=keep, expert_kernel=kernel)
-    return estimate_qlora_footprint(topo, setup, tokens_per_microbatch=tokens, optimizer="adamw_8bit", compute_capability=(12, 0),
+    return estimate_qlora_footprint(topo, setup, tokens_per_microbatch=tokens, optimizer="adamw_8bit", compute_capability=card,
                                     torch_version="2.8.0+cu128", **kw)
 
 
@@ -125,6 +125,36 @@ def test_every_micro_batch_keeps_its_loss_until_the_one_backward(topo):
     assert fp.device_bytes == held + 400 * 2048 * (LAYERS * H * 2 + 8 * H) + DEFAULT_CHUNK * V * 12 and "the largest is 'every loss at once'" in _items(fp)[ADDED].detail
 
 
+def test_every_micro_batchs_last_hidden_gradient_waits_beside_the_layer_inputs(monkeypatch):
+    """At a layer-major backward's first layer no adapter has a gradient yet, but every micro-batch's last-hidden gradient waits: ``2 x H``
+    bytes a token. The price takes whichever is more, and with a small rank and many tokens that is the waiting ones."""
+    monkeypatch.setenv("E4B_CHUNKED_LM_LOSS", "1")
+    topo, T = _other("mixtral-8x7b-instruct-v0.1"), 2048
+    inputs, waiting = topo.n_layers * topo.hidden_size * 2 * T, 2 * topo.hidden_size * T
+    at = {m: _price(topo, T, r=2, layer_major_microbatches=m) for m in (1, 2, 3, 32, 33)}
+    assert all("the largest is 'each alone'" in _items(fp)[ADDED].detail for fp in at.values())
+    grads = _items(at[1])["adapter gradients"].bytes
+    assert 3 * waiting < grads < 32 * waiting
+    size = {m: fp.device_bytes for m, fp in at.items()}
+    assert size[3] - size[2] == size[2] - size[1] == inputs and size[33] - size[32] == inputs + waiting
+    assert size[32] - size[1] == 31 * inputs + 32 * waiting - grads
+
+
+def test_the_gemm_route_of_another_card_is_in_the_price(monkeypatch):
+    """Capability 9.0 runs Mixtral's padded projections through torch's grouped matmul, whose buffers stand beside one layer's recompute."""
+    topo = _other("mixtral-8x7b-instruct-v0.1")
+
+    def price(tokens, **kw):
+        return _price(topo, tokens, dtype="fp32", card=(9, 0), **kw).device_bytes
+
+    def all_three():
+        return price(512), price(256, layer_major_microbatches=4), price(256, layer_major_microbatches=4, moe_group=4)
+    want = all_three()
+    assert want == (8_441_077_824, 9_228_279_936, 9_549_193_344)
+    monkeypatch.setattr(recipe, "_grouped_nf4_route_moments", lambda *a: (0, ""))
+    assert [round((a - b) / 1e9, 2) for a, b in zip(want, all_three())] == [1.08, 1.48, 0.28]
+
+
 def _shorter(fp):
     return [u for u in fp.unmodelled if "micro-batches shorter than" in u]
 
@@ -174,11 +204,15 @@ def test_a_count_says_when_shorter_micro_batches_could_need_more(topo, monkeypat
         notes = _shorter(_price(topo, t, layer_major_microbatches=m, **kw))
         return [w for w in ("log-probabilities", "widest expert") if notes and w in notes[0]] if len(notes) <= 1 else notes
 
+    assert "Price it by its token counts" in _shorter(_price(topo, 2048, layer_major_microbatches=16))[0]
     assert why(2048) == ["log-probabilities", "widest expert"] and why(1767) == ["log-probabilities"] and why(1766) == why(512) == []
     assert why(2048, 1) == why(2048, [2048] * 3 + [1024]) == [] and why(2048, kernel="reference") == []
     assert why(1024) == why(1024, moe_group=1) == [] and why(1024, moe_group=2) == ["widest expert"]                 # a group's rows together
+    # the stock loop, one micro-batch at a time, says the same: there the caller prices each length
+    assert why(2048, None) == ["log-probabilities", "widest expert"] and why(1767, None) == ["log-probabilities"] and why(1766, None) == []
+    assert "Price each length a run will have" in _shorter(_price(topo, 2048))[0] and why(2048, None, kernel="reference") == []
     monkeypatch.setenv("E4B_CHUNKED_LM_LOSS", "1")
-    assert why(2048) == ["widest expert"] and why(2047) == []
+    assert why(2048) == why(2048, None) == ["widest expert"] and why(2047) == why(2047, None) == []
 
 
 @pytest.mark.parametrize("dtype", ["bf16", "fp32"])
@@ -354,6 +388,36 @@ def test_a_layer_major_step_really_keeps_every_loss_alive(moe_group):
     model.bfloat16()
     one = _saved_alive(lambda: model.lm_head(model.model.norm(torch.zeros(2, tokens // 2, 32, dtype=torch.bfloat16, requires_grad=True))), 2, tokens // 2, 32)
     assert one >= 1 and _saved_alive(step, 2, tokens // 2, 32) >= m * one
+
+
+def test_the_backward_starts_with_every_loss():
+    """What the waiting gradients rest on: in the step's one backward every micro-batch's last hidden state has its gradient before the last
+    layer starts. The stock loop's never wait for another micro-batch."""
+    tr = pytest.importorskip("transformers")
+    from experts4bit_qlora.engines.layer_major import layer_major_step
+    torch.manual_seed(0)
+    model = tr.Qwen3MoeForCausalLM(tr.Qwen3MoeConfig(
+        hidden_size=32, intermediate_size=64, moe_intermediate_size=16, num_experts=4, num_experts_per_tok=2, num_hidden_layers=2, num_attention_heads=2,
+        num_key_value_heads=2, head_dim=16, vocab_size=101, max_position_embeddings=64, decoder_sparse_step=1))
+    model.config.use_cache = False
+    model.train()
+    batches = [{"input_ids": i, "labels": i.clone(), "attention_mask": torch.ones_like(i)} for i in (torch.randint(1, 101, (2, 12)) for _ in range(3))]
+    layer_major_step(model, batches, [1 / 3] * 3)                                                    # the drift guard's forwards are behind us
+    order = []
+
+    def told(name):                                                             # a tensor's hook runs when the node that made it does
+        def hook(module, args):
+            if args[0].requires_grad:
+                args[0].register_hook(lambda g: order.append(name))
+        return hook
+    model.lm_head.register_forward_pre_hook(told("loss"))                       # the final norm: it hands out the last-hidden gradient
+    model.model.norm.register_forward_pre_hook(told("layer"))                   # the last layer
+    layer_major_step(model, batches, [1 / 3] * 3)
+    assert order == ["loss"] * 3 + ["layer"] * 3
+    order.clear()
+    for b in batches:
+        (model(**b).loss / 3).backward()
+    assert order == ["loss", "layer"] * 3
 
 
 def test_resident_experts_stage_no_second_layer_and_kept_activations_are_kept_by_all(topo):

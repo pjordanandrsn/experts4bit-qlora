@@ -11,7 +11,7 @@ experts offloaded. `adamw_8bit` prices are what they were. A caller who splits t
 
 **New arguments for a layer-major step:**
 - `layer_major_microbatches`: how many micro-batches a step, or a list of each one's tokens when they differ. A shorter one can need more than
-  a longer one, in the stock loop too, so price each length a run will have.
+  a longer one, in the stock loop too, so price each length a run will have; the result's `unmodelled` now says when that can matter.
 - `moe_group`: the step's own.
 - `card_bytes`: the card's `total_memory`. `E4B_CHUNKED_LM_LOSS=auto` decides by the card's size whether all losses run in chunks; without it
   they are priced whole, which is the larger. It must be in bytes, at least 1 GiB, and does nothing for the stock loop.
