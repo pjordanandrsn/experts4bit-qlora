@@ -2,7 +2,7 @@
 which the registered reducer rebuilds the box's RESULTS.
 
 The box's own ``box.json``, cell receipts and ``summary.txt`` name the rented host (the instance id, the container's host name, the
-GPU's UUID), so they stay in the private receipt store, byte-exact, with ``RESULTS-tc1.md`` (which embeds ``box.json``). ``derive``
+GPU's UUID), so they stay in the private receipt store, byte-exact, with ``RESULTS-tc1.md`` (which embeds ``box.json``, except for a box of amendment 85). ``derive``
 writes copies of those three with exactly the identifying fields removed:
 - ``box.json`` without ``instance_id`` and ``hostname``;
 - each cell receipt without ``env.host``'s ``uuid``, ``vast_instance_id`` and ``container_host``;
@@ -11,7 +11,8 @@ writes copies of those three with exactly the identifying fields removed:
 Everything else is unchanged, and ``derive`` refuses if a derived file still names the instance, the host or a GPU UUID.
 
 ``rebuild`` puts the committed identifier-free files and the derived copies in one ``tc1/`` directory and runs this checkout's
-``tc1_reduce.py`` on it (``pos85.py`` for a box of amendment 85). The result differs from the store's ``RESULTS-tc1.md`` only in the two ``box.json`` lines removed.
+``tc1_reduce.py`` on it (``pos85.py`` for a box of amendment 85). The result differs from the store's ``RESULTS-tc1.md`` only in the two ``box.json`` lines
+removed, and for amendment 85, whose report embeds no ``box.json``, not at all.
 
     python bench/tc1/tc1_public.py derive STORE_TC1_DIR OUT_PUBLIC_DIR
     python bench/tc1/tc1_public.py rebuild RECEIPT_DIR --md OUT.md

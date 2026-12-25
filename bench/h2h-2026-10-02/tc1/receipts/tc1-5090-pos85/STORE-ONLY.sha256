@@ -1,6 +1,6 @@
 # tc1-5090-pos85: kept only in the private receipt store, byte-exact; receipts are never rewritten. box.json, the cell receipts,
-# summary.txt, forensics.txt, outer.log, INSTANCE_ID and RESULTS-tc1.md / RESULTS.txt carry the rented host's identifiers
-# (public/ holds derived copies of box.json, the cells and summary.txt); the fetch logs carry carriage returns; the trainer_* folders are
+# summary.txt, forensics.txt, outer.log and INSTANCE_ID carry the rented host's identifiers (public/ holds derived copies of
+# box.json, the cells and summary.txt); RESULTS-tc1.md and RESULTS.txt carry none, and public/RESULTS-tc1.md is their exact copy; the fetch logs carry carriage returns; the trainer_* folders are
 # the checkpoints that Unsloth's trainer wrote; the rest are the run's markers, its staged copies of committed code, compiled or not, and its dataset and
 # token files.
 # sha256, then the file's path within this run's receipt.
