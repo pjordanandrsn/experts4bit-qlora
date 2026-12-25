@@ -5,7 +5,14 @@ Pre-registrations, read first: [`../../tc1/TC1-PREREG.md`](../../tc1/TC1-PREREG.
 `versions.txt`), grouped-nf4-gemm `846b512` (0.34.0). Up to amendment 80 every framework ran in this harness, a training loop of ours, not under its own trainer. At the field recipe
 Unsloth was therefore not at its full defaults: its `SFTTrainer` batches without padding, and 26 % of the positions there were padding. The
 effect was not measured; it probably favours e4b. This holds for the results pages linked below too; those of amendments 68 and 69 are kept
-as their boxes wrote them. Upstream facts read from source: [`../../tc1/UPSTREAM-NOTES.md`](../../tc1/UPSTREAM-NOTES.md).
+as their boxes wrote them.
+
+On the RTX 5090 we selected grouped_mm, also Unsloth 2026.9.14's first choice when its probe succeeds. PyTorch 2.12.1 ran a separate
+multiplication for each expert on that card, so these times describe that version and route only. (PyTorch's side:
+`aten/src/ATen/native/cuda/GroupedBlas.cpp` at v2.12.1, whose grouped kernel runs on compute capability 9.x and 10.x only; this card is
+12.0.) The results pages linked below keep their boxes' words for that route.
+
+Upstream facts read from source: [`../../tc1/UPSTREAM-NOTES.md`](../../tc1/UPSTREAM-NOTES.md).
 Design review and its disposition: [`../../tc1/DESIGN-REVIEW.md`](../../tc1/DESIGN-REVIEW.md). Receipts landed privately first (the
 The receipt store, `receipts/experts4bit-qlora/2026-10-0{1,2}/<run id>/tc1/`) and are copied here under `receipts/<run id>/`
 (the per-arm JSONs, `box.json`, `summary.txt`, `versions.txt`, the box-side `RESULTS-tc1.md`, `outer.log`, `logs/`; the tokenised
@@ -1100,8 +1107,9 @@ read here; the Mixtral position with the new default needs its own box.
 On one RTX 5090 at the tp4 field recipe — alpaca, seq 2048, micro-batch 2 × accum 4, r 16 / alpha 16, lr 2e-4, AdamW-8bit, linear
 warm-up 5, N = 20 — with **the same 642,514,944 trainable parameters, the same per-slot LoRA A init (`matched:3407`, name-free
 sha `f7832488926eda91` in every matched arm, 12,480 / 12,480 slots), fp32 adapters in both frameworks, the same tokens
-(sha `bfc742f67e37`)**, and Unsloth 2026.9.14 on the route its installer names for Blackwell (torch 2.12.1+cu130, the `grouped_mm`
-backend engaged on every step: 384 `torch._grouped_mm` calls per step, 0 loop calls):
+(sha `bfc742f67e37`)**, and Unsloth 2026.9.14 on torch 2.12.1+cu130, the build its installer names for Blackwell, with the
+`grouped_mm` backend we selected (384 entries into that backend and 2,688 `torch._grouped_mm` calls per step, each of those calls run
+by PyTorch as one product an expert; 0 calls of Unsloth's own loop):
 
 | | e4b `fused_attn4_m` | Unsloth `ckpt_unsloth_m` | reading |
 |---|---|---|---|
@@ -1122,7 +1130,7 @@ loader silently selects its `native_torch` per-expert loop; the comparison was e
 registered prediction P1 put the matched ratio in [2.0, 5.0] with "below 1.5 refutes the standing position": it reads **1.437,
 FALSIFIED**, and this bundle's row supersedes the 2026-09-19 row (its `.quality-n20`, `.e4b-internal-parity` and `.secondary-mb1`
 rows likewise). The loop is still what a torch-2.8 user gets: on the native box the same Unsloth install on torch 2.8 (`ckpt_unsloth_t28`,
-backend `native_torch`, 96 loop calls per step) takes 61.3 s/step, 6.565 × e4b's matched arm on that host.
+backend `native_torch`, 384 loop calls per step) takes 61.3 s/step, 6.565 × e4b's matched arm on that host.
 
 ## What the ratio measures, and what it does not
 
@@ -1148,7 +1156,7 @@ backend `native_torch`, 96 loop calls per step) takes 61.3 s/step, 6.565 × e4b'
 
 | row | s/step | vs e4b matched (9.336) | held-out at N (e4b matched 0.8481) | note |
 |---|---|---|---|---|
-| Unsloth native-best (grouped_mm, speed tilt, native init, fp32) | 15.245 | 1.633 | 0.8467 | vs e4b as shipped (6.267): **2.433** — the "both at their own defaults" row, never the position; P7 (≥ 2 vs e4b matched) FALSIFIED |
+| Unsloth "native-best", our name for this arm (grouped_mm as we selected it, one product an expert; speed tilt, native init, fp32) | 15.245 | 1.633 | 0.8467 | vs e4b as shipped (6.267): **2.433** — the "both at their own defaults" row, never the position; P7 (≥ 2 vs e4b matched) FALSIFIED |
 | Unsloth torch-2.8 (`native_torch` loop, tp4's venv) | 61.295 | 6.565 | 0.8471 | 23.9 tok/s, 3885 J/step; P1b (within 15 % of tp4's 29.05) FALSIFIED on this slower host |
 | Unsloth `unsloth_triton` backend | 14.754 | VOID | — | requested backend never engaged (`moe_backend_selected grouped_mm`, 0 triton calls): a row, not a position |
 | e4b as shipped (bf16 expert adapters, N(0, 1/r) init) | 6.267 | **0.671** | **0.8108** | 1.49 × faster than the matched e4b arm and 0.037 nats LOWER held-out at N = 20; P4 (1.05–1.3 × and ≥ 0.01 lower) FALSIFIED on the speed half |
@@ -1175,8 +1183,8 @@ re-ask box: P5 HELD. No HF position exists on this card at this recipe.
 > axolotl trains, faster than the [1.5, 6] band. Register `e4b.train.h2h.axolotl.qwen3.5090.2026-10-02` and `.scattermoe-native`.
 
 > **Native-best against native-best (`tc1-5090-33` and `tc1-5090-34`, amendments 5-7; `RESULTS-tc1-nativebest.md`).** Each framework as its
-> users run it, on one box, two draws each. On `tc1-5090-34` **Unsloth native-best / e4b as shipped is 1.794 [1.790, 1.797]**, both pairs
-> stable: P13's Unsloth half HELD (register `.native-vs-native`, a labelled row). axolotl's scattermoe draws were 10.8 % apart, with
+> users run it, on one box, two draws each. On `tc1-5090-34` **Unsloth native-best / e4b as shipped is 1.794 [1.790, 1.797]** (Unsloth's
+> arm of that name ran `grouped_mm` as we selected it, one product an expert), both pairs stable: P13's Unsloth half HELD (register `.native-vs-native`, a labelled row). axolotl's scattermoe draws were 10.8 % apart, with
 > 216, 61-65 and 76-81 s warm-up steps inside the window, so P13 is UNTESTED and no "fastest" statement is made. Amendment 8 re-asks the
 > axolotl half over steps 101..200 of a 200-step run (P14).
 >
