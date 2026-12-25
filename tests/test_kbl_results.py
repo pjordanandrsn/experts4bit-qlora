@@ -108,6 +108,13 @@ def test_the_page_says_what_was_read(verdict, page):
     assert f"{verdict['by_length']['F']['share_of_passes_kept']:.0%}" == "73%" and "73 % of the layer passes" in page
 
 
+def test_the_page_names_the_second_setting_of_the_arm(draws, page):
+    asked = {t: json.loads((draws / f"{t}.json").read_text(encoding="utf-8"))["arm_hook"]["record"]["asked"]["NF4_QLORA_COMPACT_DELTA"] for t in DRAWS}
+    assert asked == {"D-1": None, "D-2": None, "F-1": "1", "F-2": "1"}
+    assert "| F: `keep_layers_under_gb=24.0` and `NF4_QLORA_COMPACT_DELTA=1` |" in page and "Every process of F ran with `NF4_QLORA_COMPACT_DELTA=1`" in page
+    assert "- Not tested: `keep_layers_under_gb` without `NF4_QLORA_COMPACT_DELTA=1`" in page
+
+
 def test_the_later_draws_and_the_pauses(draws, page):
     def of(tag):
         h = json.loads((draws / f"{tag}.json").read_text())["arm_hook"]["record"]

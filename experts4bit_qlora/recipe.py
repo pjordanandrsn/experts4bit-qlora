@@ -1259,7 +1259,7 @@ def estimate_qlora_footprint(topology, setup: QLoRASetup, *, tokens_per_microbat
         items.append(FootprintItem("kept decoder layers", "device", max(above, first), "heuristic",
                                    f"{n_keep} of {n_layers} layers kept at {T} tokens in one row, {n_first} in a step's first micro-batch, whose backward makes the "
                                    f"gradients; {one / 1e6:.0f} MB each, under {setup.keep_layers_under_gb:g} GB with {ALLOCATOR_ROUNDING:.1%} for the allocator's "
-                                   "rounding; not measured on a card"))
+                                   "rounding. Only Qwen3-30B-A3B on an RTX 5090 was measured, with a 24.0 GB limit and a peak of 23.79 GB allocated (bench/kbl)"))
     # --- the held-out evaluation: a no-grad forward of one micro-batch with labels, after an optimizer step --------------
     # No gradients are live (zeroed to None after the step); everything else is. Its loss buffers can exceed the training
     # step's peak: on TC1's packed 4,096-token Qwen3-30B-A3B rows with stock evaluation they were the run peak.
