@@ -247,12 +247,12 @@ def test_the_node_took_every_training_loss_where_it_was_asked_for_and_none_elsew
 
 def test_a_package_that_does_not_take_the_node_ends_the_draw_before_its_first_step(tmp_path, tiny, full):
     s = again(tmp_path, tiny, full)
-    s.edit("fit24_look.py", ('DRAWS = ("S-1", "N-1", "N230-1")', 'DRAWS = ("N-1",)'), ('GATES = ("gate-S", "gate-S-again", "gate-N", "gate-N230")', 'GATES = ("gate-N",)'))
+    s.edit("fit24_look.py", ('DRAWS = ("S-1", "N-1", "N230-1")', 'DRAWS = ("N-1",)'), ('GATES = ("gate-S", "gate-S-again", "gate-N", "gate-N230")', 'GATES = ("gate-N", "gate-N-again")'))
     with open(s.w / "fit24_hook.py", "a") as f:
         f.write("\n\none_node_loss.SUPPORTED = ()                             # the rehearsal's: a model whose loss the package does not know\n")
     assert s.run() == 0, s.logs()
     row, doc = s.said[0]["N"], s.said[1]
-    for tag in ("gate-N", "N-1"):
+    for tag in ("gate-N", "gate-N-again", "N-1"):
         log = (s.w / "draws" / f"{tag}.log").read_text()
         assert "the one-node loss is asked for, and the package says" in log and "is not in the chunked loss's table" in log, s.logs()
     assert row["word"] == look.UNREAD and row.get("ms_a_step") is None
