@@ -117,6 +117,17 @@ def check_steps(name, steps, plan, whole_run, update=None):
         # A pass brings every layer's experts once forward and once backward, less the one or two that are still there from the pass before.
         passes, n = 1 if env.get("LAYER_MAJOR") == "1" else accum, sum(s["copies"].values())
         need(passes * (2 * R.LAYERS - 2) <= n <= passes * 2 * R.LAYERS, f"step {s['i']}: {n} stagings of an expert layer in {passes} passes")
+    return want
+
+
+def named(ran_out, first, taken, want):
+    """Amendment 2: the step that ran out goes by its name only where the event is of the next registered step, as far as its micro-batches were
+    made. Running out stays the reading either way."""
+    made = first.get("micro_batches")
+    if made is None:
+        return {**ran_out, "of": None, "where": "outside a step"}
+    there = taken < len(want) and made and [first.get("step"), first.get("of"), made] == [taken, want[taken][0], want[taken][1][:len(made)]]
+    return {**ran_out, "where": "in this step"} if there else {**ran_out, "of": None, "where": "in a step the evidence does not name"}
 
 
 def clock(w, name, steps):
@@ -222,7 +233,7 @@ def arm(w, name, procs, plans, card, update=None):
     steps, budget = by["step"], R.settings(name)["TOKEN_BUDGET"]
     check_story(events, proc["seconds"], budget)
     asked = [x for x in steps if x["budget"] == budget]
-    check_steps(name, asked, plan, whole_run=not memory and not by["oom"], update=update)
+    want = check_steps(name, asked, plan, whole_run=not memory and not by["oom"], update=update)
     held, timed = [e for e in events if "allocated" in e], R.WARM + R.ARMS[name]["timed"]
     whole = None if proc["device_mib"] is None else proc["device_mib"] * 2**20                                 # seen once a second
     need(whole is None or 0 < whole <= R.MAX_CARD_GIB * 2**30, f"{proc['device_mib']} MiB in use on the card")
@@ -250,6 +261,8 @@ def arm(w, name, procs, plans, card, update=None):
         out["ran_out"] = {"times": len(by["oom"]) + memory, "after_steps": sum(x["t"] < first["t"] for x in steps), "of": first.get("of"),
                           "micro_batches": first.get("micro_batches"), "backed_off_to": [x["budget"] for x in by["oom"]],
                           "message": next((e["message"] for e in by["allocator"]), died and died["message"])}
+        if name == "long_set":
+            out["ran_out"] = named(out["ran_out"], first, len(asked), want)
         return {"verdict": "DOES_NOT_FIT", "how": "ran out of memory and died" if memory else "backed off to a smaller token budget", **out}
     if R.ARMS[name]["timed"]:
         out["time"] = times(w, name, steps, events, plan)

@@ -690,16 +690,51 @@ def test_the_steps_that_ran_out_run_with_the_setting(with_the_setting, rule):
     assert a["bound_gb_of_the_measured_steps"] == rule.BOUND_GB["long_set"] and {"time", "the_step_that_ran_out", "ran_out"}.isdisjoint(a)
 
 
-@pytest.mark.parametrize("at", [2, 4, 12, 17, 18])
-def test_running_out_with_the_setting_does_not_fit_and_names_the_step(with_the_setting, at):
+def _runs_out(at, **other):
+    """The run runs out in its step ``at`` and goes on with half the budget. ``other`` is what that event says instead."""
     def change(ev, proc):
         s = steps_of(ev)
         ev.insert(ev.index(s[at]), {"kind": "oom", "t": s[at]["began"] + 1, "step": at, "of": s[at]["of"], "micro_batches": s[at]["micro_batches"],
-                                    "all_in_chunks": None, "was": 2048, "budget": 1024, "allocated": 10**10, "reserved": 11 * 10**9, "requested": 1})
+                                    "all_in_chunks": None, "was": 2048, "budget": 1024, "allocated": 10**10, "reserved": 11 * 10**9, "requested": 1,
+                                    **other})
         for x in s[at:]:
             x.update(budget=1024, began=x["began"] + 2 if x is s[at] else x["began"], wall_s=x["wall_s"] - 2 if x is s[at] else x["wall_s"])
+    return change
+
+
+@pytest.mark.parametrize("at,made", [(0, 4), (2, 4), (4, 4), (4, 1), (12, 4), (17, 4), (18, 4)])
+def test_running_out_with_the_setting_does_not_fit_and_names_the_step(with_the_setting, at, made):
+    def change(ev, proc):
+        _runs_out(at, micro_batches=steps_of(ev)[at]["micro_batches"][:made])(ev, proc)
     a = with_the_setting(change)["arms"]["long_set"]
-    assert (a["verdict"], a["ran_out"]["of"], a["ran_out"]["after_steps"]) == ("DOES_NOT_FIT", {2: 43, 4: 91, 12: 151, 17: 156, 18: 36}[at], at), a
+    of = {0: 0, 2: 43, 4: 91, 12: 151, 17: 156, 18: 36}[at]
+    assert (a["verdict"], a["ran_out"]["of"], a["ran_out"]["after_steps"], a["ran_out"]["where"]) == ("DOES_NOT_FIT", of, at, "in this step"), a
+
+
+@pytest.mark.parametrize("other", [dict(of=36), dict(of=None), dict(of=12), dict(step=11), dict(micro_batches=[]), dict(micro_batches=[[1, 9]])])
+def test_running_out_is_not_pinned_on_a_step_the_evidence_contradicts(with_the_setting, other):
+    a = with_the_setting(_runs_out(12, **other))["arms"]["long_set"]
+    assert (a["verdict"], a["how"]) == ("DOES_NOT_FIT", "backed off to a smaller token budget") and a["ran_out"]["after_steps"] == 12
+    assert (a["ran_out"]["of"], a["ran_out"]["where"]) == (None, "in a step the evidence does not name")
+
+
+@pytest.mark.parametrize("keep,died,where", [
+    ("reset", dict(step=0, of=None, micro_batches=None), (None, "outside a step")),                     # the first evaluation
+    (3, dict(step=4, of=91), (91, "in this step")), (3, dict(step=4, of=36), (None, "in a step the evidence does not name")),
+    (3, dict(step=4, of=None, micro_batches=None), (None, "outside a step")),                           # between two steps
+    (18, dict(step=19, of=None, micro_batches=None), (None, "outside a step"))])                        # the last evaluation
+def test_dying_out_of_memory_with_the_setting(with_the_setting, keep, died, where):
+    def change(ev, proc):
+        s = steps_of(ev)
+        cut = next(e for e in ev if e["kind"] == "reset") if keep == "reset" else s[keep]
+        event = {"kind": "died", "t": cut["t"] + 1, "type": "OutOfMemoryError", "out_of_memory": True, "message": "CUDA out of memory.",
+                 "all_in_chunks": None, "allocated": 10**10, "reserved": 11 * 10**9, "requested": 1, **died}
+        event.setdefault("micro_batches", s[4]["micro_batches"])
+        ev[ev.index(cut) + 1:] = [event]
+        proc.update(rc=1, seconds=event["t"] + 5)
+    a = with_the_setting(change)["arms"]["long_set"]
+    assert (a["verdict"], a["how"]) == ("DOES_NOT_FIT", "ran out of memory and died"), a
+    assert (a["ran_out"]["of"], a["ran_out"]["where"]) == where
 
 
 def test_over_the_bar_with_the_setting_does_not_fit(with_the_setting):

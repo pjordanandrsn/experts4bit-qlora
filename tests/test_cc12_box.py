@@ -492,7 +492,8 @@ def test_amendment_2_runs_the_same_steps_with_every_loss_in_chunks(rehearsals):
 def test_amendment_2_names_the_step_that_ran_out_with_the_setting(rehearsals):
     a, steps = _set(rehearsals, "old_rule")                           # the stand-in card runs out at the step that did before
     b, _ = _updated(rehearsals, "old_rule")
-    assert (a["verdict"], a["ran_out"]["of"], a["ran_out"]["after_steps"]) == ("DOES_NOT_FIT", b["ran_out"]["of"], 2), a
+    assert (a["verdict"], a["ran_out"]["of"], a["ran_out"]["after_steps"], a["ran_out"]["where"]) == (
+        "DOES_NOT_FIT", b["ran_out"]["of"], 2, "in this step"), a
     assert [s["budget"] for s in steps[:3]] == [2048, 2048, 1024]
 
 
