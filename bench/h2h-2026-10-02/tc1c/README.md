@@ -9,6 +9,8 @@ frameworks, Unsloth 2026.9.14 on torch 2.12.1+cu130 with `grouped_mm` engaged on
 instance existed (its manifest carried the 5090 pre-flight exclusion receipts, not same-class for an H100). Both frameworks ran in a training
 loop of ours, not under Unsloth's own trainer.
 
+The reports under `receipts/` are headed "on one RTX 5090". That is the report script's fixed title: all twelve boxes were an H100 NVL.
+
 ## Amendment 9 (2026-10-05): the same-stack H100 box reads UNTESTED: e4b's draws 18 % and 29 % apart on a rented container given 18 vCPUs and run with 72 threads
 
 Pre-registration: [`../../tc1/TC1C-PREREG.md`](../../tc1/TC1C-PREREG.md), amendment 9. TC1 amendment 25's same-stack family on one H100 NVL.

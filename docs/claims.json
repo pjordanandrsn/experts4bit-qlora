@@ -10042,7 +10042,7 @@
       "value": 1.061,
       "unit": "ratio s/step Unsloth/e4b (medians of steps 11..20 over two draws each; > 1 = e4b faster per step); cross-draw interval [1.047, 1.075]",
       "hardware": "H100 NVL (sm_90), one rented host (tc1c-h100-15: instance redacted-ebee6820, AMD EPYC 9V84, driver 580.159.03); e4b @ 3888fca (0.45.0's code) on torch 2.8.0+cu128, grouped-nf4-gemm v0.37.0 @ 71185d6; Unsloth 2026.9.14 on torch 2.12.1+cu130",
-      "conditions": "bench/tc1 field recipe: alpaca, seq 2048, micro-batch 2 x accum 4, r 16 / alpha 16, lr 2e-4, AdamW-8bit, linear warm-up 5, seed 3407, N=20, 8 held-out rows at 0 and N; matched work (the same 642,514,944 trainable parameters, one per-slot LoRA init matched:3407, fp32 adapters, the same tokens); e4b at e1837cf with every default from TC1 amendments 10-15 and no environment set; token qwen3 with TC1_GPU_CLASS=\"H100 NVL\", nothing set (no TC1_E4B_ENV), HF and axolotl skipped; engagement read off route_ab; validity, positions and equivalence by bench/tc1/tc1_reduce.py",
+      "conditions": "bench/tc1 field recipe: alpaca, seq 2048, micro-batch 2 x accum 4, r 16 / alpha 16, lr 2e-4, AdamW-8bit, linear warm-up 5, seed 3407, N=20, 8 held-out rows at 0 and N; matched work (the same 642,514,944 trainable parameters, one per-slot LoRA init matched:3407, fp32 adapters, the same tokens); e4b at 3888fca with every default from TC1 amendments 10-15 and no environment set; token qwen3 with TC1_GPU_CLASS=\"H100 NVL\", nothing set (no TC1_E4B_ENV), HF and axolotl skipped; engagement read off route_ab; validity, positions and equivalence by bench/tc1/tc1_reduce.py",
       "measured_on": "2026-10-04",
       "status": "measured",
       "tier": "measured",
