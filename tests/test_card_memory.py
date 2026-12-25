@@ -6,6 +6,8 @@ import pytest
 
 torch = pytest.importorskip("torch")
 
+from cuda_card import Card, put_under  # noqa: E402
+
 from experts4bit_qlora.engines import card_memory, offload  # noqa: E402
 
 GIB = 1 << 30
@@ -65,36 +67,29 @@ def test_another_value_is_refused(monkeypatch, bad):
         card_memory.margin_bytes(12 * GIB)
 
 
-CARD = "cuda:1"                                                       # not the default device: every question has to name it
+CARD = "cuda:1"                                                       # and card 0 is the current one: every question has to name this one
 
 
 @pytest.fixture
 def card(monkeypatch):
-    """A card's figures, and what was done to it. Asked about any other card, it fails."""
     monkeypatch.delenv(card_memory.MARGIN_ENV, raising=False)
-    now = {"total": 12 * GIB, "free": 2 * GIB, "reserved": 9 * GIB, "allocated": 4 * GIB, "gives_back": 0, "caps": [], "did": [], "fraction": 1.0}
+    return put_under(monkeypatch, Card(1, current=0, total=12 * GIB, free=2 * GIB, reserved=9 * GIB, allocated=4 * GIB))
 
-    def of(*names):
-        def ask(d=None):
-            assert d == torch.device(CARD), f"asked about {d}"
-            return tuple(now[n] for n in names) if len(names) > 1 else now[names[0]]
-        return ask
 
-    def cap(f, d=None):
-        assert d == torch.device(CARD), f"capped {d}"
-        now["caps"].append(f)
-        now["did"].append("capped")
+@pytest.mark.parametrize("device, number, current", [
+    ("cuda", 1, 1), ("cuda", 0, 0), (torch.device("cuda"), 1, 1), ("cuda:0", 0, 1), (torch.device("cuda:0"), 0, 1), (0, 0, 1), ("cuda:1", 1, 0), (1, 1, 0)])
+def test_however_the_card_is_named_its_limit_is_read_and_set(monkeypatch, device, number, current):
+    """PyTorch takes ``cuda`` without a number everywhere but where this limit is read and set. The trainer says ``cuda``."""
+    monkeypatch.delenv(card_memory.MARGIN_ENV, raising=False)
+    card = put_under(monkeypatch, Card(number, current, total=12 * GIB, free=2 * GIB, reserved=9 * GIB, allocated=4 * GIB, fraction=8 / 12))
+    got = card_memory.leave_room_for_the_driver(device)
+    assert abs(got["cap"] - 8 * GIB) <= 1 and [round(f * 12, 6) for f in card["caps"]] == [8.0] and card.current == current
 
-    def empty():
-        now.update(reserved=now["reserved"] - now["gives_back"], free=now["free"] + now["gives_back"])
-        now["did"].append("emptied")
-    monkeypatch.setattr(torch.cuda, "mem_get_info", of("free", "total"))
-    monkeypatch.setattr(torch.cuda, "memory_reserved", of("reserved"))
-    monkeypatch.setattr(torch.cuda, "memory_allocated", of("allocated"))
-    monkeypatch.setattr(torch.cuda.memory, "get_per_process_memory_fraction", of("fraction"), raising=False)
-    monkeypatch.setattr(torch.cuda, "set_per_process_memory_fraction", cap)
-    monkeypatch.setattr(torch.cuda, "empty_cache", empty)
-    return now
+
+def test_the_cards_questions_go_through_pytorchs_own_functions(card):
+    for name in ("mem_get_info", "memory_reserved", "memory_allocated", "get_per_process_memory_fraction", "set_per_process_memory_fraction", "empty_cache"):
+        f = getattr(torch.cuda.memory, name)
+        assert f.__code__.co_filename.replace("\\", "/").endswith("torch/cuda/memory.py") and getattr(torch.cuda, name, f) is f
 
 
 def test_the_cap_leaves_the_margin_and_what_is_outside_pytorch(card):
@@ -164,15 +159,10 @@ def test_a_margin_the_model_does_not_leave_is_refused(card, monkeypatch):
 
 # ------------------------------------------------------------------------------------------------------- the stream, early
 
-@pytest.mark.parametrize("device, want", [("cuda", ["cuda"]), ("cuda:1", ["cuda:1"]), ("cpu", [])])
+@pytest.mark.parametrize("device, want", [("cuda", ["stream on 0"]), ("cuda:1", ["stream on 1"]), ("cpu", [])])
 def test_offloading_makes_the_copy_stream_when_it_is_set_up(monkeypatch, device, want):
-    made = []
+    made = put_under(monkeypatch, Card())["did"]
     monkeypatch.setattr(offload, "_PREFETCH_STREAMS", {})
-
-    class Stream:                                                    # a class, as the real one: libraries name it in their annotations
-        def __init__(self, device=None):
-            made.append(str(device))
-    monkeypatch.setattr(torch.cuda, "Stream", Stream)
 
     class Handle:
         def __init__(self, base, device, pin):
@@ -191,9 +181,9 @@ def test_offloading_makes_the_copy_stream_when_it_is_set_up(monkeypatch, device,
         assert offload._bpf_copy_stream(torch.device(device)) is offload._PREFETCH_STREAMS[torch.device(device)] and made == want
 
 
-def test_the_release_waits_for_the_card_before_it_drops_a_copy(monkeypatch):
+def test_the_release_waits_for_the_card_before_it_drops_a_copy(card, monkeypatch):
     """A prefetch may still be writing into what is dropped."""
-    did = []
+    did = card["did"]
 
     class Handle:
         staged, _bpf_pending, device = True, False, torch.device(CARD)
@@ -204,5 +194,4 @@ def test_the_release_waits_for_the_card_before_it_drops_a_copy(monkeypatch):
         def evict(self):
             did.append("dropped")
     monkeypatch.setattr(offload, "offload_handles", lambda model: [Handle(), Handle()])
-    monkeypatch.setattr(torch.cuda, "synchronize", lambda device=None: did.append(f"waited for {device}"))
-    assert offload.release_staged_experts(None) == 2 and did == [f"waited for {CARD}", "dropped", "dropped"]
+    assert offload.release_staged_experts(None) == 2 and did == ["waited", "dropped", "dropped"]

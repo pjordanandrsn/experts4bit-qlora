@@ -51,24 +51,25 @@ def leave_room_for_the_driver(device) -> "dict | None":
 
     A cap alone frees nothing: PyTorch looks at it when it next asks for memory. So where it already holds more, it is made to give back what it
     only keeps, and the figures are those after that. ``free`` is what the card then has, which can still be less than the margin."""
-    device = torch.device(device)
+    device = torch.device("cuda", device) if isinstance(device, int) else torch.device(device)
     if device.type != "cuda":
         return None
+    card = torch.cuda.current_device() if device.index is None else device.index          # PyTorch reads and sets its limit by number only
     fraction = getattr(torch.cuda.memory, "get_per_process_memory_fraction", None)          # an older PyTorch cannot say what it was set to
     for emptied in (False, True):
-        free, total = torch.cuda.mem_get_info(device)
+        free, total = torch.cuda.mem_get_info(card)
         margin = margin_bytes(total)
         if not margin:
             return None
-        reserved = torch.cuda.memory_reserved(device)
+        reserved = torch.cuda.memory_reserved(card)
         outside = total - free - reserved
         cap = total - outside - margin
         if fraction is not None:
-            cap = min(cap, int(fraction(device) * total))
+            cap = min(cap, int(fraction(card) * total))
         if reserved <= cap or emptied:
             break
         torch.cuda.empty_cache()
-    if cap <= torch.cuda.memory_allocated(device):
+    if cap <= torch.cuda.memory_allocated(card):
         raise ValueError(f"{MARGIN_ENV}: a margin of {margin >> 20} MiB leaves PyTorch less than it already uses on this card")
-    torch.cuda.set_per_process_memory_fraction(cap / total, device)
+    torch.cuda.set_per_process_memory_fraction(cap / total, card)
     return {"total": total, "outside": outside, "margin": margin, "cap": cap, "free": free}

@@ -3,7 +3,7 @@
 experts and layer-major steps, the real row builder, micro-batch table, seek to the worst steps, back-off and reducer, and every exit code.
 
 Stood in for: the install and the download; what only the box can say of itself (its card, versions, commits, link, nvidia-smi, disk and
-memory); ``torch.cuda``'s memory figures, streams and events; the trainer's ``DEVICE``; the frozen grouped kernel (the stand-in of
+memory); what lies under ``torch.cuda`` (tests/cuda_card.py), its streams and events; the trainer's ``DEVICE``; the frozen grouped kernel (the stand-in of
 tests/test_lin_measure_smoke.py); and running out of memory, which is raised where a test says. The staged recipe table names the tiny
 model's and rows' hashes and counts, and its micro-batch table is frozen from the tiny rows by the kit's own command.
 So real memory, real kernels and real time are not covered.
@@ -128,13 +128,21 @@ def _step_peak(base, micro_batches):
 
 def _stand_in_cuda(mp, torch, train, base):
     """An allocator whose peak rises with what is run, goes back to what is held when it is reset, and is never what is held now."""
-    mem = {"peak": LOAD, "tokens": 0}
+    from cuda_card import Card, put_under
+    mem = {"tokens": 0}
+
+    class Allocator(Card):
+        def stats(self, device):
+            self.update(reserved_peak=self["peak"] + CACHE, requested=self["peak"] - ROUNDING)
+            return super().stats(device)
+
+        def reset(self, device):
+            super().reset(device)
+            self["peak"], mem["tokens"] = HELD, 0
+    card = put_under(mp, Allocator(total=12 * GB, free=11 * GB, allocated=HELD, reserved=HELD + CACHE, peak=LOAD))
 
     def rise(to):
-        mem["peak"] = max(mem["peak"], to)
-
-    def reset(*a, **k):
-        mem.update(peak=HELD, tokens=0)
+        card["peak"] = max(card["peak"], to)
     real_batch, real_eval = train._pad_batch, train.eval_loss
 
     def pad_batch(rows, *a, **k):
@@ -148,27 +156,7 @@ def _stand_in_cuda(mp, torch, train, base):
         return real_eval(*a, **k)
     mp.setattr(train, "_pad_batch", pad_batch)
     mp.setattr(train, "eval_loss", eval_loss)
-
-    class Event:
-        def __init__(self, *a, **k):
-            pass
-
-        def record(self, *a):
-            pass
-
-        def elapsed_time(self, other):
-            return 0.01
-    for name in ("synchronize", "empty_cache"):
-        mp.setattr(torch.cuda, name, lambda *a, **k: None)
-    mp.setattr(torch.cuda, "reset_peak_memory_stats", reset)
-    mp.setattr(torch.cuda, "memory_allocated", lambda *a, **k: HELD)
-    mp.setattr(torch.cuda, "memory_reserved", lambda *a, **k: HELD + CACHE)
-    mp.setattr(torch.cuda, "max_memory_allocated", lambda *a, **k: mem["peak"])
-    mp.setattr(torch.cuda, "max_memory_reserved", lambda *a, **k: mem["peak"] + CACHE)
-    mp.setattr(torch.cuda, "memory_stats", lambda *a, **k: {"requested_bytes.all.peak": mem["peak"] - ROUNDING})
-    mp.setattr(torch.cuda, "mem_get_info", lambda *a, **k: (11 * GB, 12 * GB))
-    mp.setattr(torch.cuda, "current_stream", lambda *a, **k: None)
-    mp.setattr(torch.cuda, "Event", Event)
+    return card
 
 
 def _fault(mp, torch, name, fault):
@@ -222,21 +210,19 @@ def _fault(mp, torch, name, fault):
         assert not fault, fault
 
 
-def _stand_in_room(mp, torch, total, free):
-    """Amendment 4: a card with ``free`` MiB left, whose copy stream and margin the package makes itself, on a trainer that runs on the CPU."""
+def _stand_in_room(mp, torch, card, device, total, free):
+    """Amendment 4: a card with ``free`` MiB left, whose copy stream and margin the package makes itself, on a trainer that runs on the CPU.
+    ``device`` is what the trainer calls its card."""
     from experts4bit_qlora import loader
     from experts4bit_qlora.engines import card_memory, offload
     real_enable, real_room = loader.enable_expert_offload, card_memory.leave_room_for_the_driver
 
     def enable(*a, **k):
-        offload._prefetch_stream(torch.device("cuda"))                # the package asks for it only where the experts' card is one
+        offload._prefetch_stream(torch.device(device))                # the package asks for it only where the experts' card is one
         return real_enable(*a, **k)
-    mp.setattr(torch.cuda, "Stream", type("Stream", (), {"__init__": lambda self, *a, **k: None}))      # a class: transformers puts it in annotations
-    mp.setattr(torch.cuda, "mem_get_info", lambda *a, **k: (free << 20, total))
-    mp.setattr(torch.cuda.memory, "get_per_process_memory_fraction", lambda *a, **k: 1.0, raising=False)
-    mp.setattr(torch.cuda, "set_per_process_memory_fraction", lambda *a, **k: None)
+    card.update(free=free << 20, total=total)
     mp.setattr(loader, "enable_expert_offload", enable)
-    mp.setattr(card_memory, "leave_room_for_the_driver", lambda device: real_room("cuda"))
+    mp.setattr(card_memory, "leave_room_for_the_driver", lambda cpu: real_room(device))
 
 
 def _box_python(argv):
@@ -258,6 +244,7 @@ def _box_python(argv):
 
         import p146_box
         import torch
+        from cuda_card import Card, put_under
 
         import experts4bit_qlora  # noqa: F401  (bitsandbytes asks for CUDA at import: before the stand-in)
         commit = {"experts4bit-qlora": say.get("installed", os.environ["E4B_SHA"]),         # pip records what it was asked for
@@ -269,8 +256,7 @@ def _box_python(argv):
         mp.setattr(torch, "__version__", rule.VERSIONS["torch"])
         mp.setattr(torch.cuda, "is_available", lambda: say.get("cuda", True))
         mp.setattr(torch.cuda, "device_count", lambda: 1)
-        mp.setattr(torch.cuda, "get_device_name", lambda *a: say.get("card", "NVIDIA GeForce RTX 3060"))
-        mp.setattr(torch.cuda, "get_device_properties", lambda *a: types.SimpleNamespace(total_memory=int(say.get("gib", 11.8) * 2**30)))
+        put_under(mp, Card(name=say.get("card", "NVIDIA GeForce RTX 3060"), total=int(say.get("gib", 11.8) * 2**30)))
         mp.setattr(p146_box, "h2d_pinned_gbps", lambda: say.get("link", 11.0))
     if command in ("rows", "fetch"):
         import huggingface_hub
@@ -301,7 +287,7 @@ def _box_python(argv):
         os.environ.update(box.environment(name, Path(argv[argv.index("--work") + 1])))   # as cc12_box sets it, before the import
         import experts4bit_qlora.train as train
         from experts4bit_qlora.engines import chunked_lm_loss
-        _stand_in_cuda(mp, torch, train, say.get("base", {}).get(name, 5.0))
+        card, device = _stand_in_cuda(mp, torch, train, say.get("base", {}).get(name, 5.0)), train.DEVICE
         mp.setattr(chunked_lm_loss, "AUTO_MIN_LOGITS_BYTES", rule.GATE)                   # the tiny model's logits are small too
         mp.setattr(chunked_lm_loss, "UPDATE_LOGITS_CARD_SHARE", rule.SHARE)
         if rule.amended(os.environ["TC1_RUN_ID"]):                    # on a CPU no update is judged as a whole
@@ -309,7 +295,7 @@ def _box_python(argv):
         mp.setattr(train, "DEVICE", "cpu")
         _load("lin_standins", REPO / "tests" / "test_lin_measure_smoke.py").install_fused_standin(mp)
         if rule.watches_the_room(os.environ["TC1_RUN_ID"]):
-            _stand_in_room(mp, torch, int(say["gib"] * 2**30), say.get("free_mib", 300))
+            _stand_in_room(mp, torch, card, device, int(say["gib"] * 2**30), say.get("free_mib", 300))
         _fault(mp, torch, name, say.get("fault", {}).get(name))
     sys.argv = list(argv)
     runpy.run_path(argv[0], run_name="__main__")

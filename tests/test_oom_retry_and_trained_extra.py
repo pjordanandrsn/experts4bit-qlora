@@ -16,6 +16,8 @@ import pytest
 torch = pytest.importorskip("torch")
 pytest.importorskip("transformers")
 
+from cuda_card import Card, put_under  # noqa: E402
+
 import experts4bit_qlora.train as train  # noqa: E402
 from experts4bit_qlora.trained_extra import EXTRA_KEY, extra_path, load_extra, read_adapter, save_adapter_files  # noqa: E402
 
@@ -197,14 +199,14 @@ def _run_once(monkeypatch, tmp_path, data, fail_at=(), layer_major=False, router
     for k in ("TRAIN_ARENA", "TR1_PROFILE_OUT", "E4B_TRAIN_DETERMINISTIC"):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setattr(transformers.AutoTokenizer, "from_pretrained", lambda *a, **kw: SimpleNamespace(pad_token_id=0))
-    for k in ("synchronize", "reset_peak_memory_stats"):
-        monkeypatch.setattr(torch.cuda, k, lambda *a, **kw: None)
-    monkeypatch.setattr(torch.cuda, "empty_cache", lambda: alive.append(sum(r() is not None for r in model.held)))
+
+    class Allocator(Card):
+        def empty(self):
+            alive.append(sum(r() is not None for r in model.held))
+    put_under(monkeypatch, Allocator())
     pad = train._pad_batch
     monkeypatch.setattr(train, "_pad_batch", lambda rows, *a: (sizes.append(
         (sum(x.startswith("rewind") for x in lines), len(rows), max(len(r["input_ids"]) for r in rows))), pad(rows, *a))[1])
-    for k in ("memory_allocated", "max_memory_allocated"):
-        monkeypatch.setattr(torch.cuda, k, lambda *a, **kw: 0)
 
     def step_all(m, batches, weights):
         losses = [m(**b).loss for b in batches]
