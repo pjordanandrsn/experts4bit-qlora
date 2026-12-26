@@ -339,7 +339,7 @@ def test_a_refused_machine_has_run_nothing(monkeypatch, tmp_path, capsys):
     with pytest.raises(W.Refused, match="takes a side"):
         B.main(["race", "--work", str(tmp_path / "v")])
     (tmp_path / "plan.json").write_text(json.dumps({"box_needs_s": 20881}), encoding="utf-8")
-    for argv, hours in ((["race", "--plan", str(tmp_path / "plan.json"), "--box", "1", "--hours", "5.79"], "5.80"), (["dev", "unsloth", "--hours", "5.4"], "5.64")):
+    for argv, hours in ((["race", "--plan", str(tmp_path / "plan.json"), "--box", "1", "--hours", "5.79"], "5.80"), (["dev", "unsloth", "--hours", "5.4"], "5.56")):
         assert B.main([*argv, "--work", str(tmp_path / "v")]) == B.REFUSED and f"come to {hours} hours, and 5." in capsys.readouterr().out and not (tmp_path / "v").exists()
     assert not (tmp_path / "v").exists()
 

@@ -55,7 +55,7 @@ VOID, MISS = ("machine", "network", "box", "kit"), ("library", "instructions")  
 
 # ---- the longest that a step may take, in seconds -----------------------------------------------------------------------------
 LIMIT_S = {"floors": 120, "install e4b": 600, "install unsloth": 600, "install axolotl": 900, "uv": 120, "proof": 300, "deepspeed": 600, "packages": 60, "data": 300, "rows": 180,
-           "fetch 61 GB": 1500, "fetch 18 GB": 600, "trial": 480, 3000: 1800, 1000: 780, "trial axolotl": 1200, "3000 axolotl": 3000, "1000 axolotl": 1600, "after": 400, "after, not scored": 120, "check": 900, "few": 300, "development": 780, "untrained development": 2400, "untrained loss": 1200,
+           "fetch 61 GB": 1500, "fetch 18 GB": 600, "trial": 480, 3000: 1800, 1000: 780, "trial axolotl": 1200, "3000 axolotl": 3000, "1000 axolotl": 1600, "few axolotl": 900, "after": 400, "after, not scored": 120, "check": 900, "few": 300, "development": 780, "untrained development": 2400, "untrained loss": 900,
            "held": 1200, "untrained held": 2100}            # these two are guesses. They are set anew from what the development boxes measure, before any race (WHOLERUNS-AMENDMENT-3.md)
 BOX_S = 6 * 3600                                           # the longest a box may run
 START_S, END_S = 12 * 60, 5 * 60                           # of those hours: until the machine is up and the kit is on it, and to bring the receipts home
@@ -113,8 +113,8 @@ def installs(side):
 
 
 def limit_of(side, examples):
-    """The name in ``LIMIT_S`` of a training. Under an earlier release the first three steps of every new process of Axolotl's took eight minutes and more here
-    (bench/h2h-2026-10-02/tc1/RESULTS-tc1-nativebest.md)."""
+    """The name in ``LIMIT_S`` of a training, or of the ``few`` first answers. A new process of Axolotl's starts slowly: under an earlier release its first three
+    steps took about eight minutes here (bench/h2h-2026-10-02/tc1/RESULTS-tc1-nativebest.md), and its first eight losses up to three (receipts/tc1-5090-33)."""
     what = "trial" if examples == TRIAL else examples
     return f"{what} axolotl" if side == "axolotl" else what
 
@@ -125,7 +125,7 @@ def schedule(side):
     models = {"e4b": ["fetch 61 GB"], "unsloth": ["fetch 61 GB"] * 2, "axolotl": ["fetch 18 GB", "fetch 61 GB"]}[side]              # the last is e4b's, for the untrained model and the pace
     return ["floors", "install e4b", *["proof"] * ours, "uv", *(["deepspeed"] if side == FIRST else []), *(f"install {s}" for s in installs(side) if s != "e4b"), *["packages"] * len(installs(side)), "data", "rows", *models,
             "untrained development" if ours else "untrained loss", *["check"] * 2 * ours, *[trial] * trials, *["after"] * len(forms(side)), *["after, not scored"] * (trials - len(forms(side))),
-            *["few"] * len(forms(side)), *[limit_of(side, EXAMPLES), "after", limit_of(side, SHORT), "after"] * twice, *["development"] * 2 * twice, *([] if ours else ["trial", "after, not scored"])]
+            *[limit_of(side, "few")] * len(forms(side)), *[limit_of(side, EXAMPLES), "after", limit_of(side, SHORT), "after"] * twice, *["development"] * 2 * twice, *([] if ours else ["trial", "after, not scored"])]
 
 
 def race_schedule(sides):

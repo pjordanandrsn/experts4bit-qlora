@@ -128,9 +128,9 @@ def test_the_limits_that_amendment_3_names_are_the_kits():
     assert (s["development"], s["untrained development"], s["after"], s["held"], s["untrained held"]) == (780, 2400, 400, 1200, 2100)
     assert "our own time limit of 780 seconds" in THIRD and "a limit of its own, 2,400 seconds" in THIRD and "gets 400 seconds instead of 120" in THIRD and "1,200 seconds and 2,100 for the untrained model" in THIRD
     room = sides.BOX_S - sides.START_S - sides.END_S
-    assert all(sides.seconds(sides.schedule(side)) <= room for side in sides.SIDES) and "280 seconds of the six hours are left" in THIRD                  # the first part's limits left Unsloth's box no room
-    assert (s["untrained loss"], s["trial axolotl"], s["1000 axolotl"], s["3000 axolotl"], s["after, not scored"]) == (1200, 1200, 1600, 3000, 120) and (s["trial"], s[1000], s[3000]) == (480, 780, 1800)
-    assert "Axolotl's trials get 1,200 instead of 480, its run on 1,000 examples 1,600 instead of 780 and its run on 3,000 examples 3,000 instead of 1,800" in THIRD and "That shorter score gets 1,200 seconds" in THIRD and "the step gets 120 seconds then" in THIRD and "agrees to 0.001" in THIRD
+    assert all(sides.seconds(sides.schedule(side)) <= room for side in sides.SIDES) and "580 seconds of the six hours are left" in THIRD                  # the first part's limits left Unsloth's box no room
+    assert (s["untrained loss"], s["trial axolotl"], s["1000 axolotl"], s["3000 axolotl"], s["few axolotl"], s["few"], s["after, not scored"]) == (900, 1200, 1600, 3000, 900, 300, 120) and (s["trial"], s[1000], s[3000]) == (480, 780, 1800)
+    assert "Axolotl's trials get 1,200 instead of 480, its run on 1,000 examples 1,600 instead of 780 and its run on 3,000 examples 3,000 instead of 1,800" in THIRD and "That shorter score gets 900 seconds" in THIRD and "first eight items gets 900 seconds instead of 300" in THIRD and "the step gets 120 seconds then" in THIRD and "agrees to 0.001" in THIRD
 
 
 def test_the_changes_in_the_plan_are_the_ones_the_kit_tries():

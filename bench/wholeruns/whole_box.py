@@ -123,6 +123,7 @@ class Box:
         self.work, self.versions, self.net, self.until, self.kit, self.commits = Path(work), versions, net, until, Path(kit), commits
         self.receipts, self.data, self.models, self.n = self.work / "receipts", self.work / "data", {}, 0
         self.wider = {}                                    # limits that this box raised by what it measured
+        self.last = None                                   # at the end of a development box: (the scores still to come, the seconds to keep for what follows them)
         self.receipts.mkdir(parents=True, exist_ok=True)
 
     def write(self, name, doc):
@@ -136,13 +137,16 @@ class Box:
             self.write("begun", {"at": time.time()})
 
     def limit(self, what):
-        return max(W.LIMIT_S[what], self.wider.get(what, 0))
+        wider = self.wider.get(what, 0)
+        if self.last:                                      # no score takes the hours of the next one, or of the pace run
+            wider = min(wider, (self.until - time.monotonic() - self.last[1]) / self.last[0])
+        return max(W.LIMIT_S[what], wider)
 
     def step(self, name, argv, env, what, cwd=None, code=STOPPED, began=None, whose="kit"):
         """One command that no race times, with its limit by ``LIMIT_S``. Raises Stop if it fails. ``began``: the lines of one command share one limit."""
-        now = time.monotonic() if began is None else began
-        got = C.watched(argv, env=env, cwd=cwd or self.work, log=self.receipts / f"{name}.txt", deadline=min(now + self.limit(what), self.until))
-        if got["at_limit"] and self.until <= now + self.limit(what):
+        now, limit = time.monotonic() if began is None else began, self.limit(what)
+        got = C.watched(argv, env=env, cwd=cwd or self.work, log=self.receipts / f"{name}.txt", deadline=min(now + limit, self.until))
+        if got["at_limit"] and self.until <= now + limit:
             raise Stop(f"{name}: the box's hours ran out", OUT_OF_TIME)
         if got["rc"] == W.TOO_LONG and name.startswith("score-"):                        # it said so itself, with the figure
             raise Stop(f"{name}: " + re.sub(r"^\[[ 0-9.]+\] ", "", (self.receipts / f"{name}.txt").read_text(encoding="utf-8").splitlines()[-1]), code, whose, True)
@@ -226,7 +230,7 @@ class Box:
     # ---- scores -----------------------------------------------------------------------------------------------------------
     def score(self, name, what, part, run=None, side=None, code=STOPPED, whose="e4b"):
         """One process of whole_score.py, in the kit's environment, which is e4b's, or in the side's own. A loss that is no number is no score."""
-        where, out, limit = side or self.kit_env, self.receipts / f"score-{name}.json", f"untrained {part}" if what == "untrained" else part
+        where, out, limit = side or self.kit_env, self.receipts / f"score-{name}.json", f"untrained {part}" if what == "untrained" else W.limit_of(whose, part) if part == "few" else part
         argv = [f"{where['env']}/bin/python", f"{self.kit}/bench/wholeruns/whole_score.py", what, "--part", part, "--items", str(self.data / "items.json"), "--tokenizer", str(self.data), "--out", str(out),
                 "--seconds", str(round(min(self.limit(limit), self.until - time.monotonic())))]
         took = self.step(f"score-{name}", argv + (["--run", str(run)] if run else []), C.inside(where["env"], {**where["vars"], **({} if side else self.hub), **W.threads()}), limit, code=code, whose=whose)
@@ -275,7 +279,7 @@ class Box:
         """A run's receipt, with what its own script said of it. Axolotl's command says nothing of its rows, so its prepared data is counted."""
         facts = Path(folder) / "facts.json"
         if run["side"] == "axolotl" and run["stop"] is None:
-            got = C.watched(W.count_rows(env, folder), env=C.inside(env, C.fresh(Path(folder).parent / "count")), cwd=folder, log=Path(folder) / "rows.txt", deadline=time.monotonic() + W.LIMIT_S["after"])
+            got = C.watched(W.count_rows(env, folder), env=C.inside(env, C.fresh(Path(folder).parent / "count")), cwd=folder, log=Path(folder) / "rows.txt", deadline=time.monotonic() + W.LIMIT_S["after, not scored"])
             said = re.findall(r'\{"rows": (\d+)\}', (Path(folder) / "rows.txt").read_text(encoding="utf-8")) if not got["rc"] and not got["at_limit"] else []
             n = int(said[-1]) if said else None
             facts.write_text(json.dumps({"rows": n, "limit": got["at_limit"], "updates": run["updates"], "packed": n and run["updates"] < n, "packing_setting": run["settings"]["packing"]}), encoding="utf-8")
@@ -415,9 +419,10 @@ def dev(box, side):
         box.write(f"dev-{side}", doc)
         if n == W.EXAMPLES and W.may_unpack(side) and s["packing"] is not False and run["stop"] is None and W.packs_less(run["updates"]):
             todo += [(m, {**s, "packing": False}) for m in (W.EXAMPLES, W.SHORT)]
-    for r in doc["runs"]:
-        if r["stop"] is None:
-            r.update(box.scored(json.loads((box.receipts / f"run-{r['name']}.json").read_text(encoding="utf-8")), base, "development", own))
+    ended = [r for r in doc["runs"] if r["stop"] is None]
+    for i, r in enumerate(ended):
+        box.last = (len(ended) - i, 0 if side == "e4b" else W.LIMIT_S["trial"] + W.LIMIT_S["after, not scored"])
+        r.update(box.scored(json.loads((box.receipts / f"run-{r['name']}.json").read_text(encoding="utf-8")), base, "development", own))
         box.write(f"dev-{side}", doc)
     doc["snapshots"] = box.snapshots(Path(own["vars"]["HOME"]) / ".cache/huggingface")
     box.write(f"dev-{side}", doc)

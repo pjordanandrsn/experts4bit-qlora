@@ -288,7 +288,16 @@ def test_the_first_look_at_a_trained_model_says_how_long_its_whole_score_may_tak
     box.until = time.monotonic() + 20000
     B.dev(box, "axolotl")
     said = [x[6] for x in log("score") if x[3] == "development"]
-    assert len(said) == 2 and all(1500 <= s < 1700 for s in said) and {x[6] for x in log("score") if x[3] == "loss"} == {1200}
+    assert len(said) == 2 and all(1500 <= s < 1700 for s in said) and {x[6] for x in log("score") if x[3] == "loss"} == {W.LIMIT_S["untrained loss"]} and {x[6] for x in log("score") if x[3] == "few"} == {900}
+
+
+def test_no_score_takes_the_hours_of_the_next_one_or_of_the_pace_run(box, monkeypatch):
+    """The first look can meet a library that is still warming up. Its pace then allows far more than there is."""
+    monkeypatch.setenv("FAKE_WHOLE", "50000")
+    box.until = time.monotonic() + 5000
+    B.dev(box, "axolotl")
+    first, second = (x[6] for x in log("score") if x[3] == "development")
+    assert 2000 < first <= (5000 - 600) / 2 and 4000 < second <= 5000 - 600                # the first score here took no time, so the second gets nearly all
 
 
 def test_e4bs_box_stops_early_if_its_base_is_not_the_common_programs(box, monkeypatch):
