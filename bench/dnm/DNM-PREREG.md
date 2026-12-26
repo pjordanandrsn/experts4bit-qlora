@@ -117,7 +117,7 @@ Whatever is built is checked again on its own, and nothing of this goes into a r
 
 ## The box
 
-One RTX 5090. The machines are named beforehand, and the sha256 of their list is `79791c2524eee5b8f0b950f2ef2dfd27bf827aa22059634ba5043e326f110fe8`.
+One RTX 5090. The machines are named beforehand, and the sha256 of their list is `17ea8f1a871043b99a247ca55f08fa186c77f6e553c0c6397d33fcd595a52987`.
 
 At most 900 s for the gradients and 1,500 s for the times. With less than 3,000 s left at the door nothing is begun. If the gradients fail the times still run, but without a finished receipt of the gradients no speed but A's is named.
 A machine that is refused before anything of ours ran may be replaced. After that there is no second try without an amendment.
