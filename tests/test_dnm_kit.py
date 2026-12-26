@@ -1,0 +1,410 @@
+# Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
+"""Lane DNM without a card: the reading of made-up receipts with one fault at a time (bench/dnm/dnm_reduce.py), the box program with test_whole_box.py's stand-ins, and
+the way to a rented box and back with a folder in its place."""
+from __future__ import annotations
+
+import collections
+import copy
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "bench" / "dnm"), str(ROOT / "bench" / "wholeruns")]
+import dnm_box as B  # noqa: E402
+import dnm_reduce as red  # noqa: E402
+import test_whole_box as whole  # noqa: E402
+
+box = whole.box
+EXPERTS = 128
+MS = {"A": 2600.0, "B": 2100.0, "C": 1900.0, "D": 1890.0}  # an update, of two micro-batches
+
+
+def wave(i, by=0.02):
+    """Small, and the same on every machine."""
+    return 1 + by * ((i * 37 % 11) - 5) / 5
+
+
+def gradients(**worse):
+    """{arm: factor on its distance from fp32}."""
+    names = {red.GROUPS[0]: [f"model.layers.{i}.mlp.experts.{p}" for i in range(48) for p in ("gate_up_lora_A", "gate_up_lora_B", "down_lora_A", "down_lora_B")],
+             red.GROUPS[1]: [f"model.layers.{i}.self_attn.{p}_proj.lora_{x}" for i in range(48) for p in "qkvo" for x in "AB"],
+             **{g: [f"{i}.{m} {n}.0" for i in range(48) for m in ("self_attn", "mlp.experts") for n in range(2)] for g in red.GROUPS[2:]}}
+    table = {}
+    for g, ns in names.items():
+        table[g] = {}
+        for k, n in enumerate(ns):
+            far = {arm: [0.005 * worse.get(arm, 1.0) * wave(k + e + 3 * j) for e in range(EXPERTS)] for j, arm in enumerate(red.ARMS)}
+            table[g][n] = {"size": [1.0] * EXPERTS, **far} if g == red.GROUPS[0] else {"size": 1.0, **{arm: v[0] for arm, v in far.items()}}
+    return {"e4b": {"of_the_kit": False}, "batches": [{"rows": 9, "positions": 4000, "padding": 300}] * 2, "tokens": {str(i): [50] * EXPERTS for i in range(48)}, "table": table, "layer_passes": 96,
+            "counts": {arm: counts(arm, 96) for arm in red.ARMS}, "planted": {"expert": {"at": "x[3]", "reads": 0.1}, "attention": {"at": "y", "reads": 0.1}}, "d_unlike_c": 0}
+
+
+def counts(arm, passes):
+    once = bool(red.ARMS[arm][0])
+    return {"decoded_fwd": 2 * passes + 60 if once else 0, "decoded_dgrad": 2 * passes if once else 0, "kernel": 0 if once else 2 * passes, "dense": 0, "loop": 0}
+
+
+def cycle(number, ms=MS, busy=1.0):
+    block, order = red.order_of(number)
+    return {"number": number, "block": block, "span": [100.0 * number, 100.0 * number + 90],
+            "arms": {arm: {"ms": [ms[arm] * wave(number + u) for u in range(4)], "foreign": [busy] * 4, "loss": [1.0 + 0.1 * u for u in range(4)], "kept": [20] * 8, "counts": counts(arm, 384), "peak": 29e9 + 1e8 * (arm != "A"), "alloc_retries": 0} for arm in order}}
+
+
+KERNELS = {"A": [("_gemm_nf4_grouped_m64", 500.0), ("_dgrad_nf4_grouped", 270.0), ("fmha_cutlassF_bf16(PyTorchMemEffAttention::AttentionKernel", 50.0), ("fmha_cutlassB_bf16(PyTorchMemEffAttention::AttentionBackward", 96.0), ("Memcpy", 9.0)],
+           "C": [("_dequant_groups_kernel", 200.0), ("_grouped_bf16_gemm_kernel", 170.0), ("void pytorch_flash::flash_fwd_kernel<", 8.0), ("void pytorch_flash::flash_bwd_dq_dk_dv_loop_seqk", 12.0), ("cutlass::Kernel2<gemm>", 200.0)]}
+
+
+def times():
+    profile = lambda arm: {"card_ms": 1200.0, "wall_ms": 1500.0, "launches": 9000, "places": 3774, "kernels": [{"name": n, "ms": ms, "count": 80.0} for n, ms in KERNELS["A" if arm in "AB" else "C"]]}  # noqa: E731
+    return {"warm": [cycle(i) for i in range(red.WARM)], "cycles": [cycle(i) for i in range(red.CYCLES)], "ended": "the plan's cycles are done", "training_positions": [4000] * 6 + [1500] * 3 + [300],
+            "sizes": {str(s): {"positions": [s] * 4, "a_ms": 500.0, "saved": [x * wave(i) for i in range(red.PAIRS)], "counts": {arm: counts(arm, 48 * 4) for arm in "AB"}} for s, x in ((512, -20.0), (1024, 5.0), (2048, 80.0))}, "profiles": {arm: profile(arm) for arm in red.ARMS}}
+
+
+LOG = "\n".join(f"{t:.2f} 2850, 60, 500.0" for t in range(1600))
+
+
+@pytest.fixture()
+def read(tmp_path):
+    def go(g=None, t=None, log=LOG):
+        for name, doc in (("dnm-gradients.json", g or gradients()), ("dnm-times.json", t or times())):
+            (tmp_path / name).write_text(json.dumps(doc), encoding="utf-8")
+        (tmp_path / "gpuclk.txt").write_text(log, encoding="utf-8")
+        return red.reading(tmp_path)
+    return go
+
+
+def verdicts(got):
+    return {k: v["verdict"] for k, v in got["times"]["changes"].items()}
+
+
+# -- the reading ----------------------------------------------------------------------------------------------------------------------------------------------
+def test_a_clean_box_gives_every_answer_that_the_plan_asks_for(read):
+    got = read()
+    t = got["times"]
+    assert {k: v["verdict"] for k, v in got["gradients"]["arms"].items()} == dict.fromkeys("BCD", red.NEAR_ENOUGH), got["gradients"]
+    assert verdicts(got) == {"decoding once": red.PAYS, "no mask": red.PAYS, "both": red.PAYS, "chunks of 64 MiB": red.LITTLE}
+    assert t["changes"]["decoding once"]["saves_ms"][0] == pytest.approx(250, abs=5) and t["ms"]["A"] == pytest.approx(1300, abs=15) and t["read"] == 16
+    assert t["peak_gb"] == {"A": 29.0, "B": 29.1, "C": 29.1, "D": 29.1} and set(t["kept_layers"].values()) == {20}
+    assert t["card"]["A"]["frozen"] == 770 and t["card"]["C"]["frozen, decoding once"] == 200 and t["card"]["C"]["attention, flash"] == 20 and t["card"]["C"]["attention, memory-efficient"] == 0
+    assert {k: v["measured"] for k, v in t["beside what was expected"].items()}["frozen products, today and decoded once"] == [770, 770]        # B's profile is A's here
+    assert t["beside what was expected"]["today's gradient, ms a layer at 4,096 positions"] == {"expected": (6.0, 8.2, 10.0), "measured": 6.1}
+    assert {s: r["verdict"] for s, r in t["sizes"].items()} == {"512": red.COSTS, "1024": red.LITTLE, "2048": red.PAYS} and t["decoding pays from"] == 1024
+    assert t["share from a size on"] == {"512": [0.9, 0.99], "1024": [0.9, 0.99], "2048": [0.6, 0.833]}
+    assert "decoding once: 250 ms a micro-batch" in got["verdict"]
+
+
+@pytest.mark.parametrize(("arm", "gone"), [("B", {"decoding once", "no mask"}), ("C", {"no mask", "both", "chunks of 64 MiB"}), ("D", {"chunks of 64 MiB"})])
+def test_an_arm_clearly_further_from_fp32_gets_no_speed(read, arm, gone):
+    got = read(gradients(**{arm: 1.7}))
+    assert got["gradients"]["arms"][arm]["verdict"] == red.WORSE
+    for change, r in got["times"]["changes"].items():
+        assert ("saves_ms" not in r and r["verdict"].startswith("NOT READ")) == (change in gone), (change, r)
+        assert (f"{change}: NOT READ" in got["verdict"]) == (change in gone)
+    assert all(("saves_ms" in s) == (arm != "B") for s in got["times"]["sizes"].values()) and (got["times"]["decoding pays from"] is None) == (arm == "B")
+    assert arm not in got["times"]["ms"] and arm not in got["times"]["card"] and "A" in got["times"]["ms"]
+
+
+def test_one_expert_far_off_is_seen_and_a_missing_gradient_is_the_arms_fault(read):
+    far = gradients()
+    name = "model.layers.7.mlp.experts.down_lora_A"
+    far["table"][red.GROUPS[0]][name]["B"][5] = 0.05
+    got = read(far)
+    assert got["gradients"]["arms"]["B"]["verdict"] == red.UNCLEAR and f"{red.GROUPS[0]}: the furthest" in got["gradients"]["arms"]["B"]["why"][0]
+    assert verdicts(got)["decoding once"].startswith("NO YES") and "saves_ms" in got["times"]["changes"]["decoding once"]
+    gone = gradients()
+    gone["table"][red.GROUPS[0]][name]["B"][5] = None
+    arms = read(gone)["gradients"]["arms"]
+    assert arms["B"]["verdict"] == red.WORSE and arms["C"]["verdict"] == red.NEAR_ENOUGH
+
+
+def change(path, value):
+    def do(doc):
+        for k in path[:-1]:
+            doc = doc[k]
+        doc[path[-1]] = value(doc[path[-1]]) if callable(value) else value
+    return do
+
+
+FAULTS = {"another e4b": (("e4b", "of_the_kit"), True, "another e4b"), "no padding": (("batches", 0), {"rows": 9, "positions": 4000, "padding": 0}, "need padding"),
+          "a layer is missing": (("table", red.GROUPS[0]), lambda t: dict(list(t.items())[4:]), "192 expected"),
+          "a gradient without a token": (("tokens", "3"), [0] + [50] * 127, "got no token"), "A has none": (("table", red.GROUPS[1], "model.layers.0.self_attn.q_proj.lora_A", "A"), None, "none in A or in fp32"),
+          "A is far from fp32": (("table", red.GROUPS[2]), lambda t: {n: {**c, "A": 0.05} for n, c in t.items()}, "from fp32"),
+          "A decoded once": (("counts", "A"), counts("B", 96), "do not show its route"), "B did not": (("counts", "B"), counts("A", 96), "do not show its route"),
+          "a backward went another way": (("counts", "C", "decoded_dgrad"), 191, "do not show its route"), "no counts": (("counts",), {}, "do not show its route")}
+
+
+@pytest.mark.parametrize("fault", FAULTS)
+def test_gradients_that_are_no_reading_take_every_speed_away(read, fault):
+    path, value, why = FAULTS[fault]
+    doc = gradients()
+    change(path, value)(doc)
+    got = read(doc)
+    assert got["gradients"]["verdict"] == red.UNREAD and why in " ".join(got["gradients"]["why"]), got["gradients"]
+    assert not any("saves_ms" in r for r in [*got["times"]["changes"].values(), *got["times"]["sizes"].values()]) and got["times"]["decoding pays from"] is None
+    assert list(got["times"]["ms"]) == list(got["times"]["card"]) == ["A"]
+
+
+@pytest.mark.parametrize("which", ["expert", "attention"])
+def test_a_planted_fault_that_is_not_seen_leaves_no_yes(read, which):
+    doc = gradients()
+    doc["planted"][which]["reads"] = 0.0101
+    got = read(doc)
+    assert {v["verdict"] for v in got["gradients"]["arms"].values()} == {red.UNCLEAR} and all(v.startswith("NO YES") for v in verdicts(got).values())
+
+
+def test_the_order_of_the_turns_is_counterbalanced():
+    plan = [red.order_of(i) for i in range(red.CYCLES)]
+    assert collections.Counter(b for b, _ in plan) == dict.fromkeys(range(red.BLOCKS), 2) and len(set(plan)) == red.CYCLES
+    assert collections.Counter((i, arm) for _, o in plan for i, arm in enumerate(o)) == {(i, arm): 4 for i in range(4) for arm in red.ARMS}
+    assert collections.Counter(o[i:i + 2] for _, o in plan for i in range(3)) == {a + b: 4 for a in red.ARMS for b in red.ARMS if a != b}
+
+
+def test_a_cycle_with_a_busy_host_is_made_again_and_no_time_decides_it(read):
+    done, busy = [], {3, 9}
+    while (n := red.next_cycle(done)) is not None:
+        done.append(cycle(n, busy=20.0 if n in busy and len(done) < red.CYCLES else 1.0))
+    assert [c["number"] for c in done] == [*range(16), 3, 9]
+    doc = times()
+    doc["cycles"] = done
+    assert read(t=doc)["times"]["read"] == 16
+    slow = times()
+    slow["cycles"][2] = cycle(2, {k: 9 * v for k, v in MS.items()})
+    assert red.next_cycle(slow["cycles"]) is None and read(t=slow)["times"]["read"] == 16
+    always = [cycle(i, busy=20.0) for i in range(16)]
+    while (n := red.next_cycle(always)) is not None:
+        always.append(cycle(n, busy=20.0))
+    assert len(always) == red.CYCLES + red.MORE
+
+
+def spoil(doc, arm, key, value, cycles=range(16)):
+    for i in cycles:
+        doc["cycles"][i]["arms"][arm][key] = value
+
+
+@pytest.mark.parametrize(("key", "value", "why"), [("loss", [1.05, 1.1, 1.2, 1.3], "had the losses"), ("loss", [float("nan")] * 4, "had the losses"), ("kept", [None] * 8, "how many layers"), ("counts", counts("A", 384), "do not show its route")])
+def test_an_arm_that_did_other_work_is_not_read(read, key, value, why):
+    doc = times()
+    spoil(doc, "B", key, value, [5])
+    got = verdicts(read(t=doc))
+    assert why in got["decoding once"] and got["decoding once"].startswith("NOT READ") and got["no mask"].startswith("NOT READ") and got["both"] == red.PAYS
+
+
+def test_when_there_are_no_times(read):
+    def says(do):
+        doc = times()
+        do(doc)
+        got = read(t=doc)["times"]
+        return got["verdict"] == red.UNREAD and "changes" not in got and " ".join(got["why"])
+    assert "11 cycles count" in says(lambda d: d.update(cycles=d["cycles"][:11]))
+    assert "busy with others' work" in says(lambda d: d.update(cycles=[], warm=[cycle(i, busy=20.0) for i in range(2)]))
+    assert "had the losses" in says(lambda d: spoil(d, "A", "loss", [float("nan")] * 4, [0]))
+    assert "do not show its route" in says(lambda d: spoil(d, "A", "counts", counts("B", 384), [0]))
+    assert "in their order" in says(lambda d: d["cycles"].__setitem__(4, {**d["cycles"][4], "arms": dict(reversed(d["cycles"][4]["arms"].items()))}))
+    assert "in their order" in says(lambda d: d["cycles"][4].update(block=5))
+
+
+def test_what_the_times_can_say(read):
+    def says(**ms):
+        doc = times()
+        doc["cycles"] = [cycle(i, {**MS, **ms}) for i in range(16)]
+        return verdicts(read(t=doc))
+    assert says(B=2700.0)["decoding once"] == red.COSTS and says(B=2580.0)["decoding once"] == red.LITTLE
+    doc = times()
+    for i, c in enumerate(doc["cycles"]):
+        c["arms"]["B"]["ms"] = [2600.0 + 200 * (-1) ** i] * 4
+    assert verdicts(read(t=doc))["decoding once"] == red.NOTHING
+
+
+def test_from_where_decoding_once_pays(read):
+    small = lambda *v: {str(s): {"verdict": x} for s, x in zip((512, 1024, 2048), v, strict=True)}  # noqa: E731
+    assert red.from_where(small(red.PAYS, red.NOTHING, red.PAYS), red.PAYS) == 2048 and red.from_where(small(red.PAYS, red.LITTLE, red.PAYS), red.PAYS) == 512
+    assert red.from_where(small(red.COSTS, red.COSTS, red.COSTS), red.PAYS) == 4096 and red.from_where(small(red.PAYS, red.PAYS, red.PAYS), red.NOTHING) is None
+    doc = times()
+    doc["sizes"]["1024"] = {"failed": "OutOfMemoryError"}
+    got = read(t=doc)["times"]
+    assert got["sizes"]["1024"]["verdict"].startswith("NOT READ") and got["decoding pays from"] == 2048
+    doc["sizes"]["2048"]["counts"]["B"] = counts("A", 192)
+    got = read(t=doc)["times"]
+    assert "do not show its route" in got["sizes"]["2048"]["verdict"] and got["decoding pays from"] == 4096
+
+
+def test_nothing_is_set_beside_the_forecast_on_a_slow_card_or_without_a_profile(read):
+    assert "clock was 2400" in read(log=LOG.replace("2850", "2400"))["times"]["beside what was expected"]
+    assert "clock was None" in read(log="no log")["times"]["beside what was expected"]
+    doc = times()
+    doc["profiles"]["A"] = {"failed": "no time was left for it"}
+    assert read(t=doc)["times"]["beside what was expected"]["frozen products, today and decoded once"]["measured"] == [None, 770]
+
+
+def test_the_plan_says_what_the_program_does():
+    text = (ROOT / "bench/dnm" / red.PLAN).read_text(encoding="utf-8")
+    flat = re.sub(r"\s+", " ", text)
+    for value in (f"{red.CYCLES} cycles", f"{red.WARM} cycles", f"at least {red.ENOUGH}", f"Up to {red.MORE} more", f"{red.FOREIGN:g} cores", f"{red.SHARE:.0%}".replace("%", " %"), f"{red.X.WHOLE}", f"{red.X.FEW:g} times", f"{red.NEAR}", f"{red.CLOCK_MHZ:,} MHz",
+                  *(red.ARMS["D"][0].values()), *(f"`{o}`" for o in red.ORDERS), *(f"{s:,}" for s in red.SIZES), B.TORCH, f"{B.W.LIMIT_S['dnm gradients']} s", f"{B.W.LIMIT_S['dnm times']:,} s", f"{B.NEEDS_S:,} s", f"{red.ALIKE:.0%}".replace("%", " %")):
+        assert value in flat, value
+    for name, commit in json.loads((ROOT / "bench/wholeruns/whole_commits.json").read_text(encoding="utf-8")).items():
+        assert commit in flat, name
+    assert red.SETTINGS == json.loads((ROOT / "bench/wholeruns/whole_exact.json").read_text(encoding="utf-8"))["settings"]
+
+
+# -- the box --------------------------------------------------------------------------------------------------------------------------------------------------------
+CARD = """
+import json, os, sys, shutil
+a = sys.argv[1:]
+get = lambda k: a[a.index(k) + 1]
+with open(os.environ["FAKE_LOG"], "a") as fh:
+    fh.write(json.dumps(["dnm", a[0], get("--rows")[-14:], os.environ.get("CUBLAS_WORKSPACE_CONFIG"), os.environ.get("OMP_NUM_THREADS"), os.environ["HF_HOME"], "--until" in a]) + "\\n")
+if os.environ.get("FAKE_FAILS") == a[0]:
+    sys.exit(1)
+shutil.copy(os.environ["FAKE_CHECK"] + f"/dnm-{a[0]}.json", get("--out"))
+"""
+
+
+@pytest.fixture()
+def ours(box, tmp_path, monkeypatch):
+    """The box program's own process, with this lane's two in the place of the card's."""
+    (box.kit / "bench/dnm").mkdir()
+    (box.kit / "bench/dnm/dnm_card.py").write_text(CARD, encoding="utf-8")
+    made = tmp_path / "made"
+    made.mkdir()
+    (made / "dnm-gradients.json").write_text(json.dumps(gradients()), encoding="utf-8")
+    (made / "dnm-times.json").write_text(json.dumps(times()), encoding="utf-8")
+    monkeypatch.setenv("FAKE_CHECK", str(made))
+    monkeypatch.setattr(B, "WATCH", [sys.executable, "-c", "print('2850, 60, 500.0')"])
+    return box
+
+
+def logged():
+    return [json.loads(line) for line in Path(os.environ["FAKE_LOG"]).read_text(encoding="utf-8").splitlines() if line.startswith('["dnm"')]
+
+
+def test_the_box_takes_the_gradients_then_the_times(ours, capsys):
+    assert B.run(ours) == 0
+    assert ours.steps == ["install-e4b", "packages-e4b", "proof", "data", "rows", "load-e4b", "gradients", "times"] and ours.installed() == ["e4b"]
+    gate, clock = logged()
+    assert gate[1:4] == ["gradients", "rows-480.jsonl", ":4096:8"] and clock[1:3] == ["times", "rows-480.jsonl"] and clock[3] is None and clock[6] and not gate[6] and gate[5] == clock[5]
+    assert clock[4] is None                                # the training script's own threads, as in the whole runs' trials
+    assert (ours.receipts / "begun.json").is_file() and json.loads((ours.receipts / "dnm_reading.json").read_text(encoding="utf-8"))["times"]["read"] == 16
+    assert "VERDICT the gradients: B AS NEAR AS A" in capsys.readouterr().out and "2850" in (ours.receipts / "gpuclk.txt").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("which", ["gradients", "times"])
+def test_what_one_process_loses_the_other_keeps(ours, monkeypatch, which):
+    monkeypatch.setenv("FAKE_FAILS", which)
+    assert B.run(ours) == B.B.STOPPED and [x[1] for x in logged()] == ["gradients", "times"]
+    got = json.loads((ours.receipts / "dnm_reading.json").read_text(encoding="utf-8"))
+    assert list(json.loads((ours.receipts / "failed.json").read_text(encoding="utf-8"))) == [which]
+    if which == "gradients":
+        assert got["gradients"]["verdict"] == red.UNREAD and not any("saves_ms" in r for r in got["times"]["changes"].values())
+    else:
+        assert got["times"]["verdict"] == red.UNREAD and got["gradients"]["verdict"] == "READ"
+
+
+def test_another_torch_is_refused_before_anything_is_begun(ours):
+    ours.torch("e4b", whole.TORCH.replace("2.14.1", "2.13.0"))
+    with pytest.raises(B.B.Stop, match="2.13.0") as e:
+        B.run(ours)
+    assert e.value.code == B.B.NOT_INSTALLED and not (ours.receipts / "begun.json").exists()
+
+
+def test_what_the_box_refuses(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(red, "OPEN", ("the issue",))
+    assert B.main(["--work", str(tmp_path / "a")]) == B.B.REFUSED and "not finished: the issue" in capsys.readouterr().out and not (tmp_path / "a").exists()
+    monkeypatch.setattr(red, "OPEN", ())
+    assert B.main(["--work", str(tmp_path / "a"), "--hours", "0.8"]) == B.B.REFUSED and "0.83 are the least" in capsys.readouterr().out
+    monkeypatch.setattr(B.C, "Net", lambda: type("N", (), {"__enter__": lambda s: whole.Net(), "__exit__": lambda *a: None})())
+
+    def low(*a, **k):
+        raise B.B.Refusal("disk")
+    monkeypatch.setattr(B.B, "floors", low)
+    assert B.main(["--work", str(tmp_path / "b")]) == B.B.REFUSED and "BOX REFUSED: disk" in capsys.readouterr().out and not (tmp_path / "b/receipts/begun.json").exists()
+    monkeypatch.setattr(B.B, "floors", lambda *a, **k: {})
+    monkeypatch.setattr(B, "run", lambda box: (_ for _ in ()).throw(B.B.Stop("no more time", B.B.OUT_OF_TIME)))
+    assert B.main(["--work", str(tmp_path / "c")]) == 12 and json.loads((tmp_path / "c/receipts/stopped.json").read_text(encoding="utf-8"))["code"] == 12
+
+
+# -- there and back -------------------------------------------------------------------------------------------------------------------------------------------------
+DRIVE = (ROOT / "bench/dnm/dnm_drive.sh").read_text(encoding="utf-8")
+KIT = re.search(r'^KIT="([^"]+)"', DRIVE, re.M)[1].split()
+FAKE_BOX = """import sys
+from pathlib import Path
+a = sys.argv[1:]; w = Path(a[a.index("--work") + 1])
+for name in ("receipts/begun.json", "receipts/dnm_reading.json", "receipts/dnm-profile-A.json", "receipts/gpuclk.txt", "env/lib/pip.json", "data/items.json"):
+    (w / name).parent.mkdir(parents=True, exist_ok=True); (w / name).write_text("{}")
+print("hours", a[a.index("--hours") + 1])
+sys.exit(DO)
+"""
+
+
+@pytest.fixture()
+def drive(tmp_path):
+    if not (shutil.which("bash") and shutil.which("git")):
+        pytest.skip("needs bash and git")
+    repo, bin = tmp_path / "repo", tmp_path / "bin"
+    for name in KIT:
+        src = ROOT / name
+        assert src.exists(), name
+        if src.is_file():
+            (repo / name).parent.mkdir(parents=True, exist_ok=True)
+            (repo / name).write_text("", encoding="utf-8")
+    for name in ("bench/fullpass/fullpass_files.py", "bench/common/drive_tail.sh", "bench/dnm/dnm_drive.sh", "bench/dnm/dnm_start.sh", "bench/wholeruns/whole_sides.py"):
+        (repo / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(ROOT / name, repo / name)
+    bin.mkdir()
+    (bin / "ssh").write_text('#!/bin/bash\nfor last; do :; done\n[ -z "${SSH_FAILS:-}" ] || [[ "$last" != *$SSH_FAILS* ]] || exit 255\nexec bash -c "$last"\n', encoding="utf-8")
+    (bin / "ssh").chmod(0o755)
+
+    def go(*args, do=0, left=3600, fails=""):
+        (repo / "bench/dnm/dnm_box.py").write_text(FAKE_BOX.replace("DO", repr(do)), encoding="utf-8")
+        for argv in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "x"]):
+            subprocess.run(["git", *argv], cwd=repo, check=True)
+        env = {**{k: v for k, v in os.environ.items() if not k.startswith(("E4B_RENT_", "GIT_"))}, "PATH": f"{bin}{os.pathsep}{os.environ['PATH']}", "E4B_RENT_SSH_HOST": "box", "E4B_RENT_SSH_PORT": "22", "E4B_RENT_SSH_OPTS": "-o Batch=yes",
+               "E4B_RENT_RUN_DIR": str(tmp_path / "home"), "E4B_RENT_RUN_ID": "dnm-1", "E4B_RENT_DEADLINE_EPOCH": str(int(time.time()) + 300 + left), "DNM_BOX_FOLDER": str(tmp_path / "box"), "DNM_POLL_S": "1", "SSH_FAILS": fails}
+        got = subprocess.run(["bash", str(repo / "bench/dnm/dnm_drive.sh"), *args], env=env, cwd=tmp_path, capture_output=True, text=True, timeout=60)
+        return got.returncode, got.stdout + got.stderr, tmp_path / "home/dnm"
+    return go
+
+
+def test_the_receipts_come_home_and_nothing_else(drive):
+    rc, said, home = drive()
+    assert rc == 0 and 0.98 < float(re.search(r"hours ([\d.]+)", said)[1]) <= 1.0, said
+    files = {str(p.relative_to(home)) for p in home.rglob("*") if p.is_file()}
+    nonce = next(home.glob("DNM_EXIT_CODE.*")).suffix
+    assert files == {"KIT_COMMIT", "box.txt", "start.txt", f"DNM_EXIT_CODE{nonce}", f"DNM_SUCCESS{nonce}", f"DNM_DONE{nonce}", *(f"box/receipts/{n}" for n in ("begun.json", "dnm_reading.json", "dnm-profile-A.json", "gpuclk.txt"))}
+
+
+@pytest.mark.parametrize(("do", "code"), [(10, 10), (11, 11), (12, 12), (1, 1), (9, 26)])
+def test_the_boxs_own_code_comes_through(drive, do, code):
+    rc, said, home = drive(do=do)
+    assert rc == code and not list(home.glob("DNM_SUCCESS.*")), said
+
+
+@pytest.mark.parametrize(("part", "code"), [("mkdir", 20), ("nohup", 21), ("find .", 22)])
+def test_a_box_that_cannot_be_reached_has_a_code_of_its_own(drive, part, code):
+    rc, said, _ = drive(fails=part)
+    assert rc == code, said
+
+
+def test_an_argument_is_refused(drive):
+    assert drive("exact")[0] == 78
+
+
+def test_the_kit_has_everything_that_its_programs_import(tmp_path):
+    pytest.importorskip("torch")
+    for name in KIT:
+        (shutil.copytree if (ROOT / name).is_dir() else lambda a, b: (b.parent.mkdir(parents=True, exist_ok=True), shutil.copy(a, b)))(ROOT / name, tmp_path / name)
+    code = f"import sys; sys.path[:] = [{str(tmp_path / 'bench/dnm')!r}] + [p for p in sys.path if p not in ('', {str(ROOT)!r})]; import dnm_box, dnm_card; dnm_card.T.harness(); import grad_gate; print([m for m, x in sys.modules.items() if m.startswith('bench') and {str(ROOT)!r} in str(getattr(x, '__file__', ''))])"
+    got = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, env={k: v for k, v in os.environ.items() if k != "PYTHONPATH"}, capture_output=True, text=True, timeout=120)
+    assert got.returncode == 0 and got.stdout.strip().endswith("[]"), got.stdout + got.stderr
+
+
+def test_a_copy_of_the_made_up_receipts_is_clean():
+    assert copy.deepcopy(gradients()) == gradients() and red.gradients(gradients())["verdict"] == "READ"

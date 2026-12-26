@@ -1,0 +1,12 @@
+#!/bin/bash
+# Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
+# On the rented box: runs dnm_box.py once and leaves its exit code. dnm_drive.sh starts it (bench/wholeruns/whole_start.sh, with this lane's program).
+#   dnm_start.sh FOLDER NONCE END        END: the second (since 1970) by which it has to be done
+W=$1 NONCE=$2 END=$3
+cd "$W" || exit 20
+echo $$ > PID; printf '%s\n' "$NONCE" > NONCE.new && mv NONCE.new NONCE
+finish(){ printf '%s\n' "$1" > "DNM_EXIT_CODE.$NONCE"; [ "$1" = 0 ] && : > "DNM_SUCCESS.$NONCE"; : > "DNM_DONE.$NONCE"; exit "$1"; }
+trap 'kill $! 2>/dev/null; wait; finish 130' INT TERM
+python3 kit/bench/dnm/dnm_box.py --work "$W/box" --hours "$(python3 -c "import time; print(max(0, $END - time.time()) / 3600)")" > box.txt 2>&1 &
+wait $!
+finish $?
