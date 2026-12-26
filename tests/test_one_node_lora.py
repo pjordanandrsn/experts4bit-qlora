@@ -406,6 +406,21 @@ def test_two_threads_lose_no_gradient(monkeypatch):
     assert all(torch.equal(p.grad, o * (1 + 2 * times)) for p, o in zip(As + Bs, one))
 
 
+def test_after_a_second_thread_autograd_adds():
+    x, base, _, _, node = _site()
+    stats, seen = onl.ONE_NODE_LORA_STATS, []
+
+    def one():
+        before = stats["added"], stats["autograd_added"]
+        node(x, base).sum().backward()
+        seen.append((stats["added"] - before[0], stats["autograd_added"] - before[1]))
+    one(), one()                                           # a parameter's first gradient is autograd's to place
+    other = threading.Thread(target=node, args=(x, base))
+    other.start(), other.join()
+    one()
+    assert seen == [(0, 1), (1, 0), (0, 1)]
+
+
 def test_the_gradients_stay_the_tensors_they_were():
     x, base, params, _, node = _site()
     _grads(node, x, base, params)
@@ -542,6 +557,20 @@ def test_a_flat_buffer_still_trains_every_adapter(checkpoint, monkeypatch, first
         assert all(bool((p != s).any()) for p, s in zip(params, start.split([p.numel() for p in params])) for s in [s.view(p.shape)])
         ends.append(flat)
     assert _bytes(*ends) and onl.ONE_NODE_LORA_STATS["joined"] > 0
+
+
+def test_a_matrix_that_is_part_of_a_larger_piece_of_memory_stays_there(checkpoint, monkeypatch):  # noqa: F811
+    """One parameter to a buffer: no two of the model's share it, and yet it is not the parameter's own."""
+    model = _model(checkpoint, monkeypatch)
+    As = [p for n, p in _adapters(model).items() if "lora_A" in n]
+    buffers = [torch.zeros(p.numel() + 1) for p in As]
+    for p, buffer in zip(As, buffers):
+        buffer[:-1] = p.detach().reshape(-1)
+        p.data = buffer[:-1].view(p.shape)
+    assert onl.enable_one_node_lora(model) > 0
+    for p, buffer in zip(As, buffers):
+        buffer.fill_(7.0)
+        assert bool((p == 7.0).all())
 
 
 def test_a_state_dict_follows_the_training(checkpoint, monkeypatch):  # noqa: F811
