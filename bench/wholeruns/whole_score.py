@@ -75,8 +75,9 @@ class Told:
 
 
 def axolotl_scoring(config, run):
-    """The run's own config, turned to what it delivered: the merged checkpoint as a model of its own, or the adapter on its base."""
-    c = {k: v for k, v in config.items() if k not in ("nvfp4_merge_aware", "datasets", "dataset_prepared_path")}
+    """The run's own config, turned to what it delivered: the merged checkpoint as a model of its own, or the adapter on its base. The rest stays as it was
+    trained with, the rows as well: Axolotl's page says so, and it refuses a config that names none, also where it only reads (WHOLERUNS-AMENDMENT-5.md)."""
+    c = {k: v for k, v in config.items() if k != "nvfp4_merge_aware"}
     if W.merges(run["settings"]):
         return {**{k: v for k, v in c.items() if k != "adapter" and not k.startswith("lora_")}, "base_model": run["result"]}
     return {**c, "lora_model_dir": str(Path(run["result"]).parent)}
@@ -154,6 +155,7 @@ def main(argv=None):
     ap.add_argument("--tokenizer", type=Path, required=True)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--seconds", type=float, help="how long this process may take")
+    ap.add_argument("--model", help="the rehearsal's small model, in place of the common program's own")
     o = ap.parse_args(argv)
     run = json.loads(o.run.read_text(encoding="utf-8")) if o.run else None
     W.require((run is None) == (o.what == "untrained"), "a trained model needs --run, and only a trained one")
@@ -163,6 +165,8 @@ def main(argv=None):
     import torch
     from transformers import AutoTokenizer
     made, doc, base = json.loads(o.items.read_text(encoding="utf-8")), json.loads((ROOT / "bench/fullpass/fullpass_set.json").read_text(encoding="utf-8")), None
+    if o.model:
+        doc = {**doc, "model": {"id": o.model, "revision": "main"}}
     o.out.parent.mkdir(parents=True, exist_ok=True)
     if o.what == "own":
         model, device = own(run, o.out.parent)

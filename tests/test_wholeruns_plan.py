@@ -15,6 +15,7 @@ PLAN = " ".join((ROOT / "bench/fullpass/WHOLERUNS-PREREG.md").read_text(encoding
 SECOND = " ".join((ROOT / "bench/fullpass/WHOLERUNS-AMENDMENT-2.md").read_text(encoding="utf-8").split())
 THIRD = " ".join((ROOT / "bench/fullpass/WHOLERUNS-AMENDMENT-3.md").read_text(encoding="utf-8").split())
 FOURTH = " ".join((ROOT / "bench/fullpass/WHOLERUNS-AMENDMENT-4.md").read_text(encoding="utf-8").split())
+FIFTH = " ".join((ROOT / "bench/fullpass/WHOLERUNS-AMENDMENT-5.md").read_text(encoding="utf-8").split())
 SET = json.loads((ROOT / "bench/fullpass/fullpass_set.json").read_text(encoding="utf-8"))
 
 
@@ -131,8 +132,8 @@ def test_the_limits_that_amendment_3_names_are_the_kits():
     assert "our own time limit of 780 seconds" in THIRD and "a limit of its own, 2,400 seconds" in THIRD and "gets 400 seconds instead of 120" in THIRD and "1,200 seconds and 2,100 for the untrained model" in THIRD
     room = sides.BOX_S - sides.START_S - sides.END_S
     assert all(sides.seconds(sides.schedule(side)) <= room for side in sides.SIDES) and "880 seconds of the six hours are left" in THIRD                  # the first part's limits left Unsloth's box no room
-    assert (s["untrained loss"], s["trial axolotl"], s["1000 axolotl"], s["3000 axolotl"], s["few axolotl"], s["few"], s["after, not scored"]) == (600, 1200, 1600, 3000, 900, 300, 120) and (s["trial"], s[1000], s[3000]) == (480, 780, 1800)
-    assert "Axolotl's trials get 1,200 instead of 480, its run on 1,000 examples 1,600 instead of 780 and its run on 3,000 examples 3,000 instead of 1,800" in THIRD and "That shorter score gets 600 seconds" in THIRD and "first eight items gets 900 seconds instead of 300" in THIRD and "the step gets 120 seconds then" in THIRD and "agrees to 0.001" in THIRD
+    assert (s["untrained loss"], s["trial axolotl"], s["1000 axolotl"], s["3000 axolotl"], s["few axolotl"], s["few"], s["after, not scored"]) == (400, 1200, 1600, 3000, 900, 300, 120) and (s["trial"], s[1000], s[3000]) == (480, 780, 1800)
+    assert "Axolotl's trials get 1,200 instead of 480, its run on 1,000 examples 1,600 instead of 780 and its run on 3,000 examples 3,000 instead of 1,800" in THIRD and "That shorter score gets 600 seconds" in THIRD and "gets 400 seconds instead of 600" in FIFTH and "first eight items gets 900 seconds instead of 300" in THIRD and "the step gets 120 seconds then" in THIRD and "agrees to 0.001" in THIRD
 
 
 def test_the_changes_in_the_plan_are_the_ones_the_kit_tries():
@@ -173,3 +174,14 @@ def test_the_fourth_amendment_says_what_its_program_does():
     times = inspect.signature(X.simulate).parameters["times"].default
     assert f"in {8 * times:,} made-up runs" in FOURTH and "whole_exact.py simulate" in FOURTH
     assert 'SIZES = {"experts": 0.10' in bar and "one expert's gradient 10% too large" in FOURTH and X.BAR == 0.03
+
+
+def test_the_fifth_amendment_says_what_the_rehearsal_does():
+    sides, small = kits("whole_sides"), (ROOT / "bench/wholeruns/whole_small.py").read_text(encoding="utf-8")
+    assert sides.LIMIT_S["small"] == 900 and "The rehearsal gets 900 seconds in all" in FIFTH and sides.SMALL == 160 and "On 160 examples" in FIFTH
+    assert '"--layers", type=int, default=2' in small and "the first two layers of the side's own model, copied byte for byte" in FIFTH
+    steps = {side: sides.schedule(side) for side in sides.SIDES}
+    assert [steps[s].count("small") for s in ("e4b", "unsloth", "axolotl")] == [0, 1, 1] and "after" not in steps["axolotl"] and "that gets 120 seconds instead of 400" in FIFTH
+    hours = {s: f"{sides.seconds(steps[s]) / 3600:.2f}" for s in ("axolotl", "unsloth")}
+    assert f"{hours['axolotl']} hours on Axolotl's box and {hours['unsloth']} on Unsloth's" in FIFTH
+    assert "**So our prediction W1, that it would not train with its documented start, was wrong, in Axolotl's favour.**" in FIFTH and "Axolotl not with its documented start but with a change" in PLAN

@@ -49,7 +49,7 @@ def test_a_git_server_that_stands_still_is_asked_three_times(tmp_path):
 
 def test_the_other_boxes_install_their_own_side_and_the_kits(box, monkeypatch):
     step = box.step
-    monkeypatch.setattr(box, "step", lambda name, *a, **k: B.W.require((box.receipts / "begun.json").is_file() is name.startswith(("load", "score", "check")), name) or step(name, *a, **k))
+    monkeypatch.setattr(box, "step", lambda name, *a, **k: B.W.require((box.receipts / "begun.json").is_file() is name.startswith(("load", "small", "score", "check")), name) or step(name, *a, **k))
     B.dev(box, "axolotl")                                  # begun.json is there from the first model on, which our own code loads, and not a step sooner
     assert box.installed() == ["e4b", "axolotl"] and not {"deepspeed", "proof"} & set(box.steps)
 
@@ -98,31 +98,41 @@ def test_the_packages_are_held_against_the_index_before_the_card_is_touched(box,
 def test_one_short_run_comes_before_the_untrained_models_score_and_all_others_after_it(box):
     """Scoring first ran after every training, so a fault in it cost them all. Then it ran before every one, and a box ended without having trained."""
     B.dev(box, "axolotl")
-    order = [s for s in box.steps if s.startswith(("load", "score"))]
-    assert order[:4] == ["load-axolotl-1", "load-e4b-2", "score-untrained", "score-few-trial-1"] and [x[2] for x in log("score")][:3] == [None, "trial-1", "trial-3"]
+    order = [s for s in box.steps if s.startswith(("load", "small", "score"))]
+    assert order[:6] == ["load-axolotl-1", "small", "score-small-own", "load-e4b-2", "score-untrained", "score-few-trial-1"] and [x[2] for x in log("score")][:3] == [None, "trial-1", "trial-3"]
     assert [x[1] for x in log("score")] == ["untrained", "own", "own", "own", "own"] and log("score")[1][3:5] == ["few", str(box.work / "axolotl/env")]
 
 
-@pytest.mark.parametrize("which, trained", [("loss None", 1), ("few trial-1", 1)])
-def test_a_score_that_cannot_be_read_stops_the_box_before_more_is_paid_for(box, monkeypatch, which, trained):
-    monkeypatch.setenv("FAKE_SCORE", which)
-    with pytest.raises(B.Stop, match="score-") as e:
+def test_an_untrained_model_that_cannot_be_read_stops_the_box_before_more_is_paid_for(box, monkeypatch):
+    monkeypatch.setenv("FAKE_SCORE", "loss None")
+    with pytest.raises(B.Stop, match="score-untrained") as e:
         B.dev(box, "unsloth")
-    assert e.value.code == B.NOT_READ and len([x for x in log("unsloth") if x[3] == "train"]) == trained and e.value.said["whose"] == "e4b"                    # the common program is e4b's
+    assert e.value.code == B.NOT_READ and len([x for x in log("unsloth") if x[3] == "train"]) == 1 and e.value.said["whose"] == "kit"                       # the program that reads is ours
 
 
-def test_each_form_that_axolotl_delivers_is_scored_before_more_is_paid_for(box, monkeypatch, tmp_path):
+@pytest.mark.parametrize("side, form", [("axolotl", "sonicmoe"), ("axolotl", "scattermoe"), ("unsloth", "trial-1")])
+def test_a_fault_in_our_reading_costs_no_setting_its_trial(box, monkeypatch, side, form):
+    """On Axolotl's first box our reader refused its own config. The box then named Axolotl for it, and wrote the same failure down for a setting that had never run."""
+    monkeypatch.setenv("FAKE_SCORE", f"few {form}")
+    d = B.dev(box, side)
+    trials = [x for x in log(side) if x[2] == 480 and x[3:4] in ([], ["train"])]
+    assert len(d["trials"]) == len(trials) == 2 + len(W.CHANGES[side]) and all(t["stop"] is None and t["predicted_s"] and t["whose"] == side for t in d["trials"])
+    unread = next(g for g in d["few"].values() if g["loss"] is None)
+    assert unread["whose"] == "kit" and "exit code 1" in unread["why"] and len([n for n in d["notes"] if "could not read it" in n]) == 1
+    assert d["done"] and all(r["loss"] == 0.1 for r in d["runs"]) and R.missing(d) == []                                      # the runs at the end are read again
+
+
+def test_a_score_that_our_reader_loses_at_the_end_is_ours_as_well(box, monkeypatch):
+    monkeypatch.setenv("FAKE_SCORE", "development sonicmoe")
+    d = B.dev(box, "axolotl")
+    assert d["done"] and [(m[0], m[2]["whose"]) for m in R.missing(d)] == [("score 3000", "kit"), ("score 1000", "kit")] and all(r["stop"] is None and r["predicted_s"] for r in d["runs"])
+
+
+def test_each_form_that_axolotl_delivers_is_scored_before_more_is_paid_for(box, monkeypatch):
     """Only the first form was, and ScatterMoE's adapter met its first score after both trainings."""
     monkeypatch.setattr(W, "predicted", lambda model, s, b, trial, examples: 50.0 if trial["settings"].get("kernel") == "scattermoe" else 100.0)
     d = B.dev(box, "axolotl")
     assert [x[2] for x in log("score")] == [None, "trial-1", "trial-3", "3000", "1000"] and set(d["few"]) == W.forms("axolotl") == {"merged checkpoint", "adapter"} and d["runs"][0]["settings"]["kernel"] == "scattermoe"
-    monkeypatch.setenv("FAKE_SCORE", "few scattermoe")     # that form cannot be scored: its trials lose, and the other form goes on
-    d = B.dev(new(tmp_path / "adapter", box.kit), "axolotl")
-    assert [(t["stop"], t["whose"]) for t in d["trials"]][2] == ("score", "axolotl") and d["done"] and {r["settings"]["kernel"] for r in d["runs"]} == {"sonicmoe"} and [m[0] for m in R.missing(d)] == ["trial-3"]
-    monkeypatch.setenv("FAKE_SCORE", "few sonicmoe")
-    before = len(log("axolotl"))
-    d = B.dev(new(tmp_path / "merged", box.kit), "axolotl")
-    assert [t["stop"] for t in d["trials"]] == ["score", None, None, None] and {r["settings"]["kernel"] for r in d["runs"]} == {"scattermoe"} and before == 0
 
 
 def test_a_loss_that_is_no_number_is_no_score_and_a_trial_that_ends_with_one_loses(box, monkeypatch, tmp_path):
@@ -133,10 +143,10 @@ def test_a_loss_that_is_no_number_is_no_score_and_a_trial_that_ends_with_one_los
     monkeypatch.setenv("FAKE_NAN", "development 3000")
     d = B.dev(new(tmp_path / "score", box.kit), "unsloth")
     assert d["runs"][0]["loss"] is None and "its loss is nan" in d["runs"][0]["why"] and [m[0] for m in R.missing(d)] == ["score 3000"] and d["runs"][0]["whose"] == "unsloth"
-    monkeypatch.setenv("FAKE_NAN", "few trial-1")          # by the common program, which had just given the untrained model a loss: so it is not e4b's
-    with pytest.raises(B.Stop, match="nothing that unsloth trained could be scored: score-few-trial-1: its loss is nan") as e:
-        B.dev(new(tmp_path / "few", box.kit), "unsloth")
-    assert e.value.said["whose"] == "unsloth"
+    monkeypatch.setenv("FAKE_NAN", "few trial-1")          # it was read, by the program that had just given the untrained model a loss: so its own training had lost it
+    d = B.dev(new(tmp_path / "few", box.kit), "unsloth")
+    assert [t["stop"] for t in d["trials"]] == ["score", None, None, None, None] and d["trials"][0]["whose"] == "unsloth" and "its loss is nan" in d["trials"][0]["why"]
+    assert d["done"] and {r["settings"]["backend"] for r in d["runs"]} == {"unsloth_triton"}                                   # that trial loses, and no other does with it
     monkeypatch.setenv("FAKE_NAN", "loss None")
     with pytest.raises(B.Stop, match="score-untrained: its loss is nan") as e:
         B.dev(new(tmp_path / "base", box.kit), "unsloth")
@@ -206,10 +216,56 @@ def test_a_model_that_did_not_come_is_asked_for_once_and_named(box, monkeypatch)
             raise B.Stop(f"{name}: exit code 1", whose=whose)
         return step(self, name, argv, env, what, cwd, code, began, whose)
     monkeypatch.setattr(B.Box, "step", fails)
-    with pytest.raises(B.Stop, match="no setting of axolotl ran"):
+    with pytest.raises(B.Stop, match="no setting of axolotl trained to its end"):
         B.dev(box, "axolotl")
     d = json.loads((box.receipts / "dev-axolotl.json").read_text(encoding="utf-8"))
-    assert [(t["stop"], t["whose"]) for t in d["trials"]] == [("fetch", "axolotl")] * 3 and "load-axolotl-1: exit code 1" in d["trials"][0]["why"] and sum(s.startswith("load-axolotl") for s in box.steps) == 1
+    assert [(t["stop"], t["whose"]) for t in d["trials"]] == [("fetch", "axolotl")] * 3 and "load-axolotl-1: exit code 1" in d["trials"][0]["why"] and sum(s.startswith("load-axolotl") for s in box.steps) == 1 and "small" not in box.steps
+
+
+# ---- the rehearsal on two layers -----------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("side", ["unsloth", "axolotl"])
+def test_the_whole_way_runs_once_on_two_layers_before_the_large_model_is_fetched(box, side):
+    d, small, made = B.dev(box, side), log(side, small=True), str(box.data / "small")
+    before = box.steps[:box.steps.index(f"load-{side}-1" if side == "unsloth" else "load-e4b-2")]
+    assert before[-(3 if side == "unsloth" else 2):] == ["small", "score-small-own", *(["score-small-common"] if side == "unsloth" else [])] and "rows" in before
+    (cut,) = log("cut", small=True)
+    assert cut[1] == W.MODEL[side] and cut[3] == str(box.work / side / "env")
+    assert (cut[4], cut[5]) == ((None, str(box.work / "small/home")) if side == "unsloth" else (str(box.work / "axolotl/home/.cache/huggingface"), str(box.work / "axolotl/home")))      # a download of its own, so the full one is counted whole
+    given = [x[1] for x in small]
+    assert len(small) == 1 + len(W.CHANGES[side]) and {g.get("model") or g["base_model"] for g in given} == {made}
+    if side == "unsloth":
+        assert given == [{**W.START[side], **c, "model": made} for c in ({}, *W.CHANGES[side])] and len({x[4] for x in small}) == 4
+    else:
+        assert ["use_sonicmoe" in g for g in given] == [True, False, True] and [g.get("fused_attn_kernel") for g in given] == [None, None, True]
+    reads = log("score", small=True)
+    assert [(x[1], x[3], x[4], x[8]) for x in reads] == [("own", "few", str(box.work / side / "env"), made), ("common", "few", str(box.work / "e4b/env"), made)][:2 if side == "unsloth" else 1]
+    assert all(x[8] is None for x in log("score")) and all(0 < x[6] <= W.LIMIT_S["small"] for x in reads)
+    got = d["small"]
+    assert got["faults"] == [] and [t["change"] for t in got["trials"]] == [{}, *W.CHANGES[side]] and all(t["updates"] == 6 for t in got["trials"]) and got["read"]["own"] == {"loss": 0.1, "right": 300, "parsed": 700}
+    assert got["same_base"] is (True if side == "unsloth" else None) and json.loads((box.receipts / "small.json").read_text(encoding="utf-8")) == got
+    runs = {f.name: json.loads(f.read_text(encoding="utf-8")) for f in box.receipts.glob("run-small-*.json")}
+    assert set(runs) == {"run-small-1.json"} and runs["run-small-1.json"]["facts"]["rows"] == W.SMALL and not any("small" in str(t["name"]) for t in d["trials"] + d["runs"])
+    assert not (box.data / "small").exists() and not (box.work / "small").exists() and not list(box.work.glob("runs/small-*/run/merged")) and (box.work / "runs/small-1/run/log.txt").is_file()
+
+
+@pytest.mark.parametrize("side, env, value, says", [
+    ("unsloth", "FAKE_SMALL", "cut", "small: exit code 1"),
+    ("unsloth", "FAKE_SMALL", '"backend": null', "small-1, the documented start: stopped at first update (KeyError: planted)"),
+    ("unsloth", "FAKE_SMALL", "unsloth_triton", 'small-2, {"backend": "unsloth_triton"}: stopped at first update (KeyError: planted)'),
+    ("axolotl", "FAKE_SMALL", "use_scattermoe", 'small-2, {"kernel": "scattermoe"}: stopped at first update (ValueError: planted)'),
+    ("axolotl", "FAKE_SCORE", "few small-1", "small-own: score-small-own: exit code 1 (ValidationError: planted)"),
+    ("unsloth", "FAKE_SCORE", "few small-1", "small-common: score-small-common: exit code 1 (ValidationError: planted)"),
+    ("axolotl", "FAKE_NAN", "few small-1", "small-own: score-small-own: its loss is nan")])
+def test_a_fault_on_the_small_model_ends_the_box_as_the_kits(box, monkeypatch, side, env, value, says):
+    """What cost Axolotl's first box is the fifth of these. It would have ended the box here, with its error in one line."""
+    monkeypatch.setenv(env, value)
+    with pytest.raises(B.Stop) as e:
+        B.dev(box, side)
+    assert says in str(e.value) and e.value.said["whose"] == "kit" and e.value.code == B.STOPPED and (box.receipts / "begun.json").is_file()
+    assert not any(s.startswith(("load-e4b", "load-unsloth", "score-untrained")) for s in box.steps) and log(side) == []         # the 61 GB were not fetched, and no trial ran
+    if value != "cut":
+        got = json.loads((box.receipts / "small.json").read_text(encoding="utf-8"))
+        assert len(got["trials"]) == 1 + len(W.CHANGES[side]) and any(says in f for f in got["faults"])                           # all of it was tried, so one box shows every fault
 
 
 # ---- a development box: trials, trainings and scores ---------------------------------------------------------------------------------
@@ -234,8 +290,8 @@ def test_unsloths_box(box):
 def test_no_box_takes_more_steps_than_its_hours_were_counted_for(box, monkeypatch, side):
     """Every step that the box really took, by the limit it had, against the list that the hours are made from."""
     took, one, step, train = [], [], B.Box.step, C.train
-    monkeypatch.setattr(B.Box, "step", lambda self, name, argv, env, what, *a, began=None, **k: (took.append(what) if (name, began) not in one or began is None else None, one.append((name, began)), step(self, name, argv, env, what, *a, began=began, **k))[2])
-    monkeypatch.setattr(C, "train", lambda *a, **k: (took.append(W.limit_of(a[0], k["examples"])), train(*a, **k))[1])
+    monkeypatch.setattr(B.Box, "step", lambda self, name, argv, env, what, *a, began=None, **k: (took.append(what) if (what, began) not in one or began is None else None, one.append((what, began)), step(self, name, argv, env, what, *a, began=began, **k))[2])
+    monkeypatch.setattr(C, "train", lambda *a, **k: (None if k["examples"] == W.SMALL else took.append(W.limit_of(a[0], k["examples"])), train(*a, **k))[1])         # the rehearsal shares one limit
     B.dev(box, side)
     counted = W.schedule(side)
     assert set(took) <= set(counted) and {n: took.count(n) for n in took if took.count(n) > counted.count(n)} == {}
@@ -251,11 +307,11 @@ def test_e4bs_box_checks_the_gradients_of_what_it_chose(box):
 
 
 def test_the_digest_after_a_clock_is_left_out_only_where_nobody_scores(box, tmp_path):
-    for side, scored in (("e4b", ["1000", "3000", "trial-1"]), ("unsloth", ["1000", "1000-unpacked", "3000", "3000-unpacked", "trial-1"])):
+    for side, scored in (("e4b", ["1000", "3000", "trial-1"]), ("unsloth", ["1000", "1000-unpacked", "3000", "3000-unpacked", "small-1", "trial-1"])):
         d = new(tmp_path / side, box.kit)
         B.dev(d, side)
         runs = [json.loads(f.read_text(encoding="utf-8")) for f in d.receipts.glob("run-*.json")]
-        assert sorted(r["name"] for r in runs if "base" in r["facts"]) == scored and len(runs) == {"e4b": 7, "unsloth": 10}[side]
+        assert sorted(r["name"] for r in runs if "base" in r["facts"]) == scored and len(runs) == {"e4b": 7, "unsloth": 11}[side]
 
 
 def test_distances_beyond_uncalibrated_bars_are_written_down_and_stop_nothing(box, monkeypatch):

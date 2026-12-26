@@ -27,7 +27,8 @@ TRAIN = """
 import json, os, sys, time
 a = sys.argv[1:]
 side, get = a[0], lambda k: a[a.index(k) + 1]
-s, out, n = json.loads(get("--settings")), get("--out"), int(get("--rows").split("rows-")[1].split(".")[0])
+s, out, n = json.loads(get("--settings")), get("--out"), get("--rows").split("rows-")[1].split(".")[0]
+n = n if n == "small" else int(n)
 os.makedirs(out, exist_ok=True)
 what = "check" if "--check" in a else "load" if "--load-only" in a else "train"
 hub = os.environ.get("HF_HOME", os.environ["HOME"] + "/.cache/huggingface")
@@ -45,6 +46,8 @@ if what == "check":
     with open(out + "/gradients.json", "w") as fh:
         json.dump({"holds": not bad, "only_too_far": bad and how == "FAR", "wrong": ["w"] * bad, "against_plain": {"verdict": "DIFFER" if how == "FAR" else how if bad else "PASS"}, "e4b": {"version": "1", "of_the_kit": os.environ.get("FAKE_KIT") == "check"}}, fh)
     sys.exit(int(bad))
+if n == "small" and os.environ.get("FAKE_SMALL", "none") in json.dumps(s):
+    sys.exit("KeyError: planted")
 if json.dumps(s) == os.environ.get("FAKE_FAILS"):
     sys.exit(1)
 for i in range(6):
@@ -54,7 +57,7 @@ with open(os.path.join(out, "adapter_whole.pt" if side == "e4b" else "adapter_mo
     fh.write("x")
 print("WHOLE-RUN: the adapter is saved", flush=True)
 with open(out + "/facts.json", "w") as fh:
-    json.dump({"rows": n, "updates": 6, "packed": False, **({} if "WHOLE_NOT_SCORED" in os.environ else {"common": out + "/c", "base": {"digest": os.environ.get("FAKE_BASE", "base")}})}, fh)
+    json.dump({"rows": n if n != "small" else len(open(get("--rows")).readlines()), "updates": 6, "packed": False, **({} if "WHOLE_NOT_SCORED" in os.environ else {"common": out + "/c", "base": {"digest": os.environ.get("FAKE_BASE", "base")}})}, fh)
 """
 SCORE = """
 import json, os, sys
@@ -62,15 +65,15 @@ a = sys.argv[1:]
 get = lambda k: a[a.index(k) + 1]
 run = json.load(open(get("--run"))) if "--run" in a else None
 with open(os.environ["FAKE_LOG"], "a") as fh:
-    fh.write(json.dumps(["score", a[0], run and run["name"], get("--part"), os.environ["VIRTUAL_ENV"], os.environ.get("HF_HOME"), float(get("--seconds")), os.environ["OMP_NUM_THREADS"]]) + "\\n")
+    fh.write(json.dumps(["score", a[0], run and run["name"], get("--part"), os.environ["VIRTUAL_ENV"], os.environ.get("HF_HOME"), float(get("--seconds")), os.environ["OMP_NUM_THREADS"], get("--model") if "--model" in a else None]) + "\\n")
 nan = os.environ.get("FAKE_NAN", "none") in (get("--part") + " " + str(run and run["name"]), run and json.dumps(run["settings"]))
 got = {"who": run["side"] if run else "untrained", "loss": {"loss": float("nan") if nan else 0.1 if run else 1.0}, "right": 300 if run else 20 if get("--part") != "loss" else None, "parsed": 700, "whole_s": float(os.environ.get("FAKE_WHOLE", 0)), "base": {"digest": "base"}, "chat": {"right": 60, "parsed": 610}, "e4b": {"version": "1", "of_the_kit": os.environ.get("FAKE_KIT") == a[0]}}
 if os.environ.get("FAKE_LONG") == str(run and run["name"]):
     print("loss 800 of 800 after 9 s")
     print("forecast: the other 12 batches take 9000 s", flush=True)
     sys.exit(5)
-if os.environ.get("FAKE_SCORE") in (f"{get('--part')} {run and run['name']}", f"{get('--part')} {run and run['settings'].get('kernel')}"):
-    sys.exit(1)
+if os.environ.get("FAKE_SCORE") in (f"{get('--part')} {run and run['name']}", "--model" not in a and f"{get('--part')} {run and run['settings'].get('kernel')}"):
+    sys.exit("ValidationError: planted")
 json.dump(got, open(get("--out"), "w"))
 """
 PROOF = """
@@ -97,9 +100,29 @@ json.dump({"what": a[0], "settings": {}, "check": {"wrong": [], "against_plain":
            "table": {name: {"size": [1.0] * n, "fast": fast, "plain": [0.004] * n, "apart": fast}}, "e4b": {"version": "1", "of_the_kit": os.environ.get("FAKE_KIT") == "1"}}, open(get("--out") + "/exact.json", "w"))
 json.dump({}, open(get("--out") + "/grad_gate-e4b.json", "w"))
 """
+ROWS = """
+import sys
+from pathlib import Path
+Path(sys.argv[-1], "rows-480.jsonl").parent.mkdir(exist_ok=True)
+Path(sys.argv[-1], "rows-480.jsonl").write_text("{}\\n" * 480)
+"""
+SMALL = """
+import json, os, sys
+with open(os.environ["FAKE_LOG"], "a") as fh:
+    fh.write(json.dumps(["cut", sys.argv[1], "small", os.environ["VIRTUAL_ENV"], os.environ.get("HF_HOME"), os.environ["HOME"]]) + "\\n")
+if os.environ.get("FAKE_SMALL") == "cut":
+    sys.exit("OSError: planted")
+os.makedirs(sys.argv[2])
+"""
 AXOLOTL = """
 import json, os, sys, time
 c = json.load(open(sys.argv[2]))
+if sys.argv[1] == "train":
+    with open(os.environ["FAKE_LOG"], "a") as fh:
+        n = c["datasets"][0]["path"].split("rows-")[1].split(".")[0]
+        fh.write(json.dumps(["axolotl", c, n if n == "small" else int(n)]) + "\\n")
+    if n == "small" and os.environ.get("FAKE_SMALL", "none") in json.dumps(c):
+        sys.exit("ValueError: planted")
 assert os.environ["PATH"].split(":")[0] == os.environ["VIRTUAL_ENV"] + "/bin"
 if sys.argv[1] == "train":
     os.makedirs(os.environ.get("HF_HOME", os.environ["HOME"] + "/.cache/huggingface") + "/hub/models--" + c["base_model"].replace("/", "--") + "/snapshots/c1", exist_ok=True)
@@ -108,7 +131,7 @@ if sys.argv[1] == "train":
         print({"loss": "1.0"}, flush=True)
     open(os.path.join(c["output_dir"], "adapter_model.safetensors"), "w").write("x")
     os.makedirs(c["dataset_prepared_path"] + "/a1b2")
-    open(c["dataset_prepared_path"] + "/a1b2/n", "w").write(c["datasets"][0]["path"].split("rows-")[1].split(".")[0])
+    open(c["dataset_prepared_path"] + "/a1b2/n", "w").write(str(len(open(c["datasets"][0]["path"]).readlines())) if n == "small" else n)
 else:
     os.makedirs(c["output_dir"] + "/merged")
     os.makedirs(c["output_dir"] + "/checkpoint-6", exist_ok=True)
@@ -143,7 +166,7 @@ def guess(model_bytes, install_s, install_bytes, trial, examples):
 def box(tmp_path, monkeypatch):
     kit = tmp_path / "kit"
     (kit / "bench/wholeruns").mkdir(parents=True)
-    for name, text in (("whole_train.py", TRAIN), ("whole_score.py", SCORE), ("whole_rows.py", ""), ("whole_proof.py", PROOF), ("whole_exact.py", EXACT)):
+    for name, text in (("whole_train.py", TRAIN), ("whole_score.py", SCORE), ("whole_rows.py", ROWS), ("whole_small.py", SMALL), ("whole_proof.py", PROOF), ("whole_exact.py", EXACT)):
         (kit / "bench/wholeruns" / name).write_text(text, encoding="utf-8")
     (tmp_path / "axolotl").write_text(f"#!{sys.executable}\n{AXOLOTL}", encoding="utf-8")
     (tmp_path / "axolotl").chmod(0o755)
@@ -156,7 +179,7 @@ def box(tmp_path, monkeypatch):
         (tmp_path / f"torch-{side}").write_text(TORCH, encoding="utf-8")
     monkeypatch.setattr(W, "INSTALL", {s: ("mkdir -p {env}/bin {env}/lib/python3.12/site-packages/torch", f"cp {tmp_path}/python {tmp_path}/axolotl {{env}}/bin/", f"echo {s} >> {tmp_path}/installed",
                                            f"cp {tmp_path}/torch-{s} {{env}}/lib/python3.12/site-packages/torch/version.py") for s in W.SIDES})
-    monkeypatch.setattr(C, "KEPT", (*C.KEPT, "FAKE_LOG", "FAKE_FAILS", "FAKE_CHECK", "FAKE_SAYS", "FAKE_KIT", "FAKE_SCORE", "FAKE_NAN", "FAKE_BASE", "FAKE_PROOF", "FAKE_LONG", "FAKE_WHOLE"))
+    monkeypatch.setattr(C, "KEPT", (*C.KEPT, "FAKE_LOG", "FAKE_FAILS", "FAKE_SMALL", "FAKE_CHECK", "FAKE_SAYS", "FAKE_KIT", "FAKE_SCORE", "FAKE_NAN", "FAKE_BASE", "FAKE_PROOF", "FAKE_LONG", "FAKE_WHOLE"))
     monkeypatch.setattr(C, "GRACE_S", 1)
     monkeypatch.setattr(W, "predicted", guess)
     monkeypatch.setenv("FAKE_LOG", str(tmp_path / "log"))
@@ -183,9 +206,10 @@ def new(work, kit, commits=None):
     return B.Box(work, versions=dict.fromkeys(W.SIDES, "1"), net=Net(), until=time.monotonic() + 100, kit=kit, commits=commits)
 
 
-def log(what=None):
+def log(what=None, small=False):
+    """What the stand-ins were given. ``small``: what the rehearsal on two layers ran, and otherwise all but that."""
     lines = [json.loads(line) for line in Path(os.environ["FAKE_LOG"]).read_text(encoding="utf-8").splitlines()]
-    return [x for x in lines if what is None or x[0] == what]
+    return [x for x in lines if (what is None or x[0] == what) and str(x[2]).startswith("small") is small]
 
 
 # ---- the race --------------------------------------------------------------------------------------------------------------------
@@ -388,7 +412,7 @@ def test_a_refused_machine_has_run_nothing(monkeypatch, tmp_path, capsys):
     with pytest.raises(W.Refused, match="takes a side"):
         B.main(["race", "--work", str(tmp_path / "v")])
     (tmp_path / "plan.json").write_text(json.dumps({"box_needs_s": 20881}), encoding="utf-8")
-    for argv, hours in ((["race", "--plan", str(tmp_path / "plan.json"), "--box", "1", "--hours", "5.79"], "5.80"), (["dev", "unsloth", "--hours", "5.4"], "5.47")):
+    for argv, hours in ((["race", "--plan", str(tmp_path / "plan.json"), "--box", "1", "--hours", "5.79"], "5.80"), (["dev", "unsloth", "--hours", "5.4"], "5.70")):
         assert B.main([*argv, "--work", str(tmp_path / "v")]) == B.REFUSED and f"come to {hours} hours, and 5." in capsys.readouterr().out and not (tmp_path / "v").exists()
     assert not (tmp_path / "v").exists()
 

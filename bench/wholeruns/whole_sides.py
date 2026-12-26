@@ -16,6 +16,7 @@ from pathlib import Path
 MODEL = {"e4b": "Qwen/Qwen3-30B-A3B", "unsloth": "Qwen/Qwen3-30B-A3B", "axolotl": "nvidia/Qwen3-30B-A3B-NVFP4"}
 SIDES = tuple(MODEL)
 EXAMPLES, SHORT, TRIAL = 3000, 1000, 480
+SMALL = 160                                                # examples of the rehearsal on two layers. Packed, they are at least two updates of 16 rows
 BUSIER = 4                                                 # busy threads of the machine over the mean of the start's two runs. A change that was tried on such a host is named; nothing hangs on it
 TIE = 0.02                                                 # below this, or below the gap between the two runs of the start, a change is not faster
 GBIT = 125e6                                               # bytes a second at 1 Gbit/s
@@ -55,7 +56,7 @@ VOID, MISS = ("machine", "network", "box", "kit"), ("library", "instructions")  
 
 # ---- the longest that a step may take, in seconds -----------------------------------------------------------------------------
 LIMIT_S = {"floors": 120, "install e4b": 600, "install unsloth": 600, "install axolotl": 900, "uv": 120, "proof": 300, "deepspeed": 600, "packages": 60, "data": 300, "rows": 180,
-           "fetch 61 GB": 1500, "fetch 18 GB": 600, "trial": 480, 3000: 1800, 1000: 780, "trial axolotl": 1200, "3000 axolotl": 3000, "1000 axolotl": 1600, "few axolotl": 900, "after": 400, "after, not scored": 120, "check": 900, "exact": 1200, "few": 300, "development": 780, "untrained development": 2400, "untrained loss": 600,
+           "fetch 61 GB": 1500, "fetch 18 GB": 600, "trial": 480, 3000: 1800, 1000: 780, "trial axolotl": 1200, "3000 axolotl": 3000, "1000 axolotl": 1600, "few axolotl": 900, "after": 400, "after, not scored": 120, "check": 900, "exact": 1200, "few": 300, "development": 780, "untrained development": 2400, "untrained loss": 400, "small": 900,
            "held": 1200, "untrained held": 2100}            # these two are guesses. They are set anew from what the development boxes measure, before any race (WHOLERUNS-AMENDMENT-3.md)
 BOX_S = 6 * 3600                                           # the longest a box may run
 START_S, END_S = 12 * 60, 5 * 60                           # of those hours: until the machine is up and the kit is on it, and to bring the receipts home
@@ -122,10 +123,11 @@ def limit_of(side, examples):
 def schedule(side):
     """Every step that a side's development box may take: [the names in ``LIMIT_S``]."""
     trials, trial, twice, ours = 2 + len(CHANGES[side]), limit_of(side, TRIAL), 2 if may_unpack(side) else 1, side == "e4b"
+    after = "after, not scored" if side == "axolotl" else "after"                                 # after its clock only its rows are counted
     models = {"e4b": ["fetch 61 GB"], "unsloth": ["fetch 61 GB"] * 2, "axolotl": ["fetch 18 GB", "fetch 61 GB"]}[side]              # the last is e4b's, for the untrained model and the pace
-    return ["floors", "install e4b", *["proof"] * ours, "uv", *(["deepspeed"] if side == FIRST else []), *(f"install {s}" for s in installs(side) if s != "e4b"), *["packages"] * len(installs(side)), "data", "rows", *models,
-            "untrained development" if ours else "untrained loss", *["check"] * 2 * ours, *[trial] * trials, *["after"] * len(forms(side)), *["after, not scored"] * (trials - len(forms(side))),
-            *[limit_of(side, "few")] * len(forms(side)), *[limit_of(side, EXAMPLES), "after", limit_of(side, SHORT), "after"] * twice, *["development"] * 2 * twice, *([] if ours else ["trial", "after, not scored"])]
+    return ["floors", "install e4b", *["proof"] * ours, "uv", *(["deepspeed"] if side == FIRST else []), *(f"install {s}" for s in installs(side) if s != "e4b"), *["packages"] * len(installs(side)), "data", "rows", *([] if ours else ["small", "after, not scored"]), *models,
+            "untrained development" if ours else "untrained loss", *["check"] * 2 * ours, *[trial] * trials, *[after] * len(forms(side)), *["after, not scored"] * (trials - len(forms(side))),
+            *[limit_of(side, "few")] * len(forms(side)), *[limit_of(side, EXAMPLES), after, limit_of(side, SHORT), after] * twice, *["development"] * 2 * twice, *([] if ours else ["trial", "after, not scored"])]
 
 
 EXACT = ("floors", "install e4b", "packages", "proof", "data", "rows", "fetch 61 GB", "exact", "exact", "exact")            # the box of WHOLERUNS-AMENDMENT-4.md
@@ -190,7 +192,7 @@ def environment(side, settings):
 def axolotl_config(settings, *, rows, out, seed):
     """Axolotl's example for this model with our rows, seed and weight decay. JSON is YAML, so nothing has to be installed to write it."""
     kernel = {"use_sonicmoe": True, "nvfp4_merge_aware": True} if merges(settings) else {"use_scattermoe": True}
-    return {"base_model": MODEL["axolotl"], "plugins": ["axolotl.integrations.kernels.KernelsPlugin"], **kernel, "strict": False,
+    return {"base_model": model_of("axolotl", settings), "plugins": ["axolotl.integrations.kernels.KernelsPlugin"], **kernel, "strict": False,
             "datasets": [{"path": str(rows), "ds_type": "json", "type": None}], "dataset_prepared_path": f"{out}/prepared", "val_set_size": 0, "output_dir": str(out),
             "sequence_len": RECIPE["seq"], "sample_packing": settings["packing"], "attn_implementation": "flash_attention_2",
             **({"fused_attn_kernel": True} if settings["fused_attn"] else {}),

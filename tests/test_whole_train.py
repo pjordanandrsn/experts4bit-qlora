@@ -319,7 +319,7 @@ def test_the_counts_are_on_disk_before_what_is_ours_begins(monkeypatch, tmp_path
 def test_axolotl_is_scored_on_what_it_delivered():
     c = W.axolotl_config(W.START["axolotl"], rows="r", out="o", seed=1)
     merged = Z.axolotl_scoring(c, {"settings": W.START["axolotl"], "result": "o/merged"})
-    assert merged["base_model"] == "o/merged" and not [k for k in merged if k == "adapter" or k.startswith("lora_")] and "nvfp4_merge_aware" not in merged
+    assert merged["base_model"] == "o/merged" and not [k for k in merged if k == "adapter" or k.startswith("lora_")] and "nvfp4_merge_aware" not in merged and merged["datasets"] == c["datasets"]
     scatter = {**W.START["axolotl"], "kernel": "scattermoe"}
     adapter = Z.axolotl_scoring(W.axolotl_config(scatter, rows="r", out="o", seed=1), {"settings": scatter, "result": "o/adapter_model.safetensors"})
     assert adapter["base_model"] == W.MODEL["axolotl"] and adapter["lora_model_dir"] == "o" and adapter["adapter"] == "lora"

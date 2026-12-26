@@ -233,21 +233,32 @@ class Box:
         return self.data / f"rows-{n}.jsonl"
 
     # ---- scores -----------------------------------------------------------------------------------------------------------
-    def score(self, name, what, part, run=None, side=None, code=STOPPED, whose="e4b"):
-        """One process of whole_score.py, in the kit's environment, which is e4b's, or in the side's own. A loss that is no number is no score."""
-        where, out, limit = side or self.kit_env, self.receipts / f"score-{name}.json", f"untrained {part}" if what == "untrained" else W.limit_of(whose, part) if part == "few" else part
+    def read(self, name, what, part, limit, run=None, side=None, code=STOPPED, began=None, model=None):
+        """One process of whole_score.py, in the kit's environment, which is e4b's, or in the side's own: (what it says, its seconds). The program is ours,
+        in whatever library it runs, so where it stops the receipt names the kit."""
+        where, out, now = side or self.kit_env, self.receipts / f"score-{name}.json", time.monotonic()
         argv = [f"{where['env']}/bin/python", f"{self.kit}/bench/wholeruns/whole_score.py", what, "--part", part, "--items", str(self.data / "items.json"), "--tokenizer", str(self.data), "--out", str(out),
-                "--seconds", str(round(min(self.limit(limit), self.until - time.monotonic())))]
-        took = self.step(f"score-{name}", argv + (["--run", str(run)] if run else []), C.inside(where["env"], {**where["vars"], **({} if side else self.hub), **W.threads()}), limit, code=code, whose=whose)
-        got, took = json.loads(out.read_text(encoding="utf-8")), took["ended"] - took["began"]
+                "--seconds", str(round(min((now if began is None else began) + self.limit(limit), self.until) - now)), *(["--run", str(run)] if run else []), *(["--model", str(model)] if model else [])]
+        took = self.step(f"score-{name}", argv, C.inside(where["env"], {**where["vars"], **({} if side else self.hub), **W.threads()}), limit, code=code, began=began)
+        return json.loads(out.read_text(encoding="utf-8")), took["ended"] - took["began"]
+
+    def score(self, name, what, part, run=None, side=None, code=STOPPED, by="e4b"):
+        """A score of that program. A loss that is no number is no score. ``by``: whose library answers."""
+        limit = f"untrained {part}" if what == "untrained" else W.limit_of(by, part) if part == "few" else part
+        got, took = self.read(name, what, part, limit, run, side, code)
         if limit == "untrained development":               # all its answers run to the cap, so no trained model's take more steps. Half as much again for the adapter
             self.wider["development"] = 1.5 * took
         elif part == "few":                                # on the two other boxes this look is what a whole score's pace is known from
             self.wider["development"] = max(self.wider.get("development", 0), 1.5 * (took + got["whole_s"]))
         self.released(name, got)
-        if not math.isfinite(got["loss"]["loss"]):
-            raise Stop(f"score-{name}: its loss is {got['loss']['loss']}", code, got["who"] if run else whose)              # the same program has just given the untrained model a loss
+        self.number(name, got, code, run)
         return got
+
+    @staticmethod
+    def number(name, got, code, run):
+        """A trained model that was read and has no loss was lost in its own training: the same program has just given the untrained one a loss."""
+        if not math.isfinite(got["loss"]["loss"]):
+            raise Stop(f"score-{name}: its loss is {got['loss']['loss']}", code, got["who"] if run else "kit")
 
     @staticmethod
     def released(name, got):
@@ -268,14 +279,14 @@ class Box:
         return sorted(f"{d.parent.parent.name.removeprefix('models--').replace('--', '/')}@{d.name}" for d in found)
 
     def scored(self, run, base, part, side):
-        """The score of a finished run (``whole_sides.scorer`` says by whom), or why there is none and in whose program that was."""
+        """The score of a finished run (``whole_sides.scorer`` says by whom), or why there is none. That is then the side's only if the model was read and its loss is no number."""
         what, path, none = W.scorer(run, base["base"]["digest"]), self.receipts / f"run-{run['name']}.json", {"how": None, "loss": None, "right": None, "parsed": None}
         if what is None:
             facts, late = run.get("facts") or {}, run.get("after_the_clock")
             why = f"its base weights are {'not known: ' + (late or facts.get('no_common_form') or 'it left no digest') if not facts.get('base') else 'not those of the common program'}"
             return {**none, "why": why, "whose": "e4b", "limit": late == C.LATE}
         try:
-            got = self.score(("few-" if part == "few" else "") + run["name"], what, part, run=path, side=None if what == "common" else side, whose="e4b" if what == "common" else run["side"])
+            got = self.score(("few-" if part == "few" else "") + run["name"], what, part, run=path, side=None if what == "common" else side, by="e4b" if what == "common" else run["side"])
             return {"how": what, "loss": got["loss"]["loss"], "right": got["right"], "parsed": got["parsed"], "why": None, "whose": None, "limit": False}
         except Stop as e:
             return {**none, "how": what, **e.said, **({"whose": run["side"]} if W.diverged(run) else {})}                   # lost in its own training, whoever was to score it
@@ -323,6 +334,73 @@ def exact(box):
 
 
 # ---- a development box ---------------------------------------------------------------------------------------------------------
+def last_line(log):
+    """Where a process that failed says why. The whole log is a receipt of its own."""
+    lines = [x for x in Path(log).read_text(encoding="utf-8", errors="replace").splitlines() if x.strip()] if Path(log).is_file() else []
+    return re.sub(r"^\[[ 0-9.]+\] ", "", lines[-1])[:300] if lines else "no log"
+
+
+def drop(folder):
+    """Axolotl's merged model and its checkpoints, 18 GB each for the full model."""
+    for left in (*Path(folder).glob("merged"), *Path(folder).glob("checkpoint-*")):
+        shutil.rmtree(left)
+
+
+def rehearse(box, side, own, hub):
+    """Everything between the settings and a parsed answer, once, on the first two layers of the side's own model (WHOLERUNS-AMENDMENT-5.md). The documented start
+    trains, merges, loads in the side's own library, gives losses and answers, and answers in the common program too if it left an adapter for that. Each change
+    only has to start. Nothing here is a time or a result. All of it is tried, and then any fault ends the box, as the kit's: what fails here is our set-up until
+    somebody has read the log. ``hub``: where the side's model lies already, or None."""
+    box.begin()
+    began, model, rows = time.monotonic(), box.data / "small", box.rows("small")
+    until, doc = min(began + box.limit("small"), box.until), {"model": W.MODEL[side], "trials": [], "read": {}, "same_base": None, "no_common_form": None, "faults": [], "limit": False, "seconds": None}
+
+    def fault(what, why, log, limit):
+        doc["faults"].append(f"{what}: {why} ({last_line(log)})")
+        doc["limit"] = doc["limit"] or limit
+
+    def answers(what, name, facts):
+        """The finished run in its own library, or in the common program."""
+        log = f"small-{what}"
+        try:
+            got, _ = box.read(log, what, "few", "small", box.receipts / f"run-{name}.json", own if what == "own" else None, began=began, model=model)
+            box.released(log, got)
+            box.number(log, got, STOPPED, None)
+        except Stop as e:
+            if e.code == OUT_OF_TIME:
+                raise
+            return fault(log, e, box.receipts / f"score-{log}.txt", e.said["limit"])
+        doc["read"][what] = {"loss": got["loss"]["loss"], "right": got["right"], "parsed": got["parsed"]}
+        if what == "common":
+            doc["same_base"] = got["base"]["digest"] == facts["base"]["digest"]
+    home = {"HF_HOME": hub} if hub else C.fresh(box.work / "small")
+    box.step("small", [f"{own['env']}/bin/python", f"{box.kit}/bench/wholeruns/whole_small.py", W.MODEL[side], str(model)], C.inside(own["env"], {**own["vars"], **home}), "small", began=began)
+    rows.write_text("".join(box.rows(W.TRIAL).read_text(encoding="utf-8").splitlines(keepends=True)[:W.SMALL]), encoding="utf-8")
+    for i, change in enumerate(({}, *W.CHANGES[side]), 1):
+        name, settings = f"small-{i}", {**W.START[side], **change, "model": str(model)}
+        folder = box.work / "runs" / name
+        run = C.train(side, settings, env_folder=own["env"], env={**C.fresh(folder), **({W.NOT_SCORED: "1"} if change else {})}, kit=box.kit, rows=rows, examples=W.SMALL, seed=SEED, out=folder / "run", deadline=until,
+                      after="after, not scored")
+        doc["trials"].append({"change": change, "stop": run["stop"], "updates": run["updates"], "losses": run["losses"], "seconds": run["ended"] - run["began"]})
+        if run["stop"]:
+            fault(f"{name}, {json.dumps(change) if change else 'the documented start'}", f"stopped at {run['stop']}", folder / "run/log.txt", run["stop"] == "limit")
+        elif not change:
+            run = box.finish(C.relative(run), name, folder / "run", own["env"])
+            facts = run["facts"] or {}
+            doc["no_common_form"] = facts.get("no_common_form")
+            for what in ("own", *(["common"] if facts.get("common") else [])):
+                answers(what, name, facts)
+        drop(folder / "run")
+    for left in (model, box.work / "small"):
+        shutil.rmtree(left, ignore_errors=True)
+    doc["seconds"] = time.monotonic() - began
+    box.write("small", doc)
+    print(f"the small model: {doc['seconds']:.0f} s, " + ("; ".join(doc["faults"]) or "everything ran"), flush=True)
+    if doc["faults"]:
+        raise Stop(f"the small model: {'; '.join(doc['faults'])}", limit=doc["limit"])
+    return doc
+
+
 def dev(box, side):
     """The installs, the trials, the trainings and their scores (the plan's points 1 to 3). Returns what ``whole_read.py decide`` reads. A stop here is never
     called a side's fault: the box goes on as the plan says and leaves the stop in its receipt, and nothing is decided until somebody has named its cause."""
@@ -398,7 +476,14 @@ def dev(box, side):
         compared = (said.get("against_plain") or {}).get("verdict") in ("PASS", "DIFFER")
         return {"answer": "differ" if compared else None, "why": f"{failed['why'] if failed else out.name}: {'; '.join(said.get('wrong') or ['it left no answer'])}", "limit": bool(failed and failed["limit"]), "settings": settings}
 
-    # ---- first what everything else rests on: the files, one short trial of the start, and then what basis() reads, before anything else is paid for
+    # ---- first what everything else rests on: the way from the settings to a parsed answer on a small model, then the files, one short trial of the start,
+    # and what basis() reads, before anything else is paid for
+    if side != W.FIRST:
+        if W.MODEL[side] != W.MODEL["e4b"]:                # 18 GB, and cut where they lie. Unsloth's are the 61 GB
+            bring(side, own, W.START[side])
+        if not gone:
+            doc["small"] = rehearse(box, side, own, home(own) if box.models else None)
+            box.write(f"dev-{side}", doc)
     bring(side, own, W.START[side])
     if missing := bring("e4b", box.kit_env, W.START["e4b"]):
         raise Stop(f"the untrained model's files: {missing['why']}", NOT_READ, "e4b", missing["limit"])
@@ -414,31 +499,32 @@ def dev(box, side):
         doc["base"] = {"digest": got["base"]["digest"], "loss": got["loss"]["loss"], "right": got["right"]}
         box.write(f"dev-{side}", doc)
         return got
-    # ---- the trials. Each form that this side can deliver is scored once, on eight items, before more is paid for
-    base, unread = None, {}                                # the forms that gave no score. No further trial is run for one
+    # ---- the trials. Each form that this side can deliver is read once, on eight items, before more is paid for. If that comes to nothing, the fault is ours and says
+    # nothing about the setting: its time stands, the other settings are tried, and the runs at the end are read again (WHOLERUNS-AMENDMENT-5.md)
+    base = None
     while True:
         kept, settings, notes = W.replay(side, doc["trials"])
         if settings is None:
             break
         name, form = f"trial-{len(doc['trials']) + 1}", W.form(settings)
-        run = {"name": name, **unread[form]} if form in unread else go(name, side, own, settings, W.TRIAL, form not in doc["few"])
+        run = go(name, side, own, settings, W.TRIAL, form not in doc["few"])
         trial = {"settings": settings, **{k: run.get(k) for k in ("name", "predicted_s", "seconds", "stop", "why", "whose", "limit", "updates", "facts", "card")}}
         doc["trials"].append(trial)
         box.write(f"dev-{side}", doc)
         base = base or basis()
         if run["stop"] is None and form not in doc["few"]:
             got = doc["few"][form] = box.scored(run, base, "few", own)
-            if got["loss"] is None:
-                unread[form] = {"stop": "score", "predicted_s": None, **{k: got[k] for k in ("why", "whose", "limit")}}
-                trial.update(unread[form])
+            if got["how"] is None:                         # e4b alone: its base is not the common program's, and nothing else reads it
+                raise Stop(f"nothing that {side} trained can be scored: {got['why']}", NOT_READ, got["whose"], got["limit"])
+            if got["loss"] is None and got["whose"] == side:                                 # it was read, and its own training had lost it
+                trial.update({"stop": "score", "predicted_s": None, **{k: got[k] for k in ("why", "whose", "limit")}})
+            elif got["loss"] is None:
+                doc["notes"].append(f"{name} trained to its end and our program could not read it ({got['why']}). Its time stands")
             box.write(f"dev-{side}", doc)
-        for left in [*(box.work / "runs" / name / "run").glob("merged"), *(box.work / "runs" / name / "run").glob("checkpoint-*")]:
-            shutil.rmtree(left)                                # a merged model is 18 GB, and no trial is scored again
-        if set(unread) == W.forms(side):
-            raise Stop(f"nothing that {side} trained could be scored: {trial['why']}", NOT_READ, trial["whose"], trial["limit"])
+        drop(box.work / "runs" / name / "run")             # no trial is scored again
     doc["notes"] += notes
     if kept is None:
-        raise Stop(f"no setting of {side} ran", whose=side, limit=any(t["limit"] for t in doc["trials"]))
+        raise Stop(f"no setting of {side} trained to its end with a loss that is a number", whose=side, limit=any(t["limit"] for t in doc["trials"]))
     settings = kept["settings"]
     if side == "e4b" and settings != W.START["e4b"]:
         doc["gradients"]["chosen"] = gradients(settings)

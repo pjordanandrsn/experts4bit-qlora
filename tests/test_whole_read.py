@@ -14,7 +14,7 @@ import whole_read as R  # noqa: E402
 import whole_sides as S  # noqa: E402
 
 PLAN = " ".join((ROOT / "bench/fullpass/WHOLERUNS-PREREG.md").read_text(encoding="utf-8").split())
-THIRD = " ".join((ROOT / "bench/fullpass/WHOLERUNS-AMENDMENT-3.md").read_text(encoding="utf-8").split())
+FIFTH = " ".join((ROOT / "bench/fullpass/WHOLERUNS-AMENDMENT-5.md").read_text(encoding="utf-8").split())
 
 
 # ---- trials ---------------------------------------------------------------------------------------------------------------
@@ -318,7 +318,7 @@ def test_every_step_of_a_development_box_fits_into_its_hours():
     for side in S.SIDES:
         assert S.seconds(S.schedule(side)) + S.START_S + S.END_S <= S.BOX_S, side
     left = S.BOX_S - S.seconds(S.schedule("unsloth")) - S.START_S - S.END_S
-    assert f"with every step at its limit, {left} seconds of the six hours are left" in THIRD                              # how far a limit can be raised there
+    assert f"{left} seconds of the six hours are left" in FIFTH                              # how far a limit can be raised there
     assert max(S.schedule("unsloth").count(n) for n in (3000, 1000)) == 2 and S.schedule("axolotl").count("3000 axolotl") == 1
     assert S.schedule("unsloth").count("fetch 61 GB") == 2 and "fetch 18 GB" not in S.schedule("unsloth") and "untrained loss" in S.schedule("unsloth") and "untrained development" in S.schedule("e4b")
 
