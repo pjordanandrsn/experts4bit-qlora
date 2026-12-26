@@ -112,9 +112,10 @@ def test_axolotl_reads_with_the_config_it_trained_with():
 
 @pytest.mark.parametrize("model", [None, "data/small"])
 def test_the_common_program_takes_the_small_model_only_when_told(tmp_path, monkeypatch, model):
+    pytest.importorskip("torch")
+    transformers = pytest.importorskip("transformers")
     import whole_train as T
-    monkeypatch.setitem(sys.modules, "torch", SimpleNamespace())
-    monkeypatch.setitem(sys.modules, "transformers", SimpleNamespace(AutoTokenizer=SimpleNamespace(from_pretrained=lambda p: "tok")))
+    monkeypatch.setattr(transformers, "AutoTokenizer", SimpleNamespace(from_pretrained=lambda p: "tok"))
     monkeypatch.setitem(sys.modules, "bench.fullpass.fullpass_answer", SimpleNamespace(put=lambda *a: None))
     monkeypatch.setattr(T, "harness", lambda: (SimpleNamespace(T=SimpleNamespace(DEV="cpu")), None))
     seen = []

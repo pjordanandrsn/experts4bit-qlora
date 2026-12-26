@@ -592,8 +592,10 @@ def race(box, plan, number, name=None):
         return doc
     doc["untrained"] = {"raw": base["right"], "chat": base["chat"]["right"], "raw_parsed": base["parsed"], "chat_parsed": base["chat"]["parsed"], "loss": base["loss"]["loss"], "digest": base["base"]["digest"]}
     for side in order:
-        if doc["sides"][side]["stop"] is None:
-            doc["sides"][side].update(box.scored(json.loads((box.receipts / f"run-{side}.json").read_text(encoding="utf-8")), base, "held", envs[side]))
+        if (run := doc["sides"][side])["stop"] is None:
+            run.update(box.scored(json.loads((box.receipts / f"run-{side}.json").read_text(encoding="utf-8")), base, "held", envs[side]))
+            if run["whose"] == "kit":                      # by now our program has scored this side on its development box: the plan's rule holds here, so the reader hears in whose library it stopped
+                run["whose"] = "e4b" if run["how"] == "common" else side
         box.write(doc["id"], doc)
     doc["done"] = True
     return doc

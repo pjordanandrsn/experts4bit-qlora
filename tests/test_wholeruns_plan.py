@@ -185,3 +185,5 @@ def test_the_fifth_amendment_says_what_the_rehearsal_does():
     hours = {s: f"{sides.seconds(steps[s]) / 3600:.2f}" for s in ("axolotl", "unsloth")}
     assert f"{hours['axolotl']} hours on Axolotl's box and {hours['unsloth']} on Unsloth's" in FIFTH
     assert "**So our prediction W1, that it would not train with its documented start, was wrong, in Axolotl's favour.**" in FIFTH and "Axolotl not with its documented start but with a change" in PLAN
+    receipts = (ROOT / "bench/wholeruns/whole_box.py").read_text(encoding="utf-8")
+    assert "In the race the receipt names the library it stopped in" in FIFTH and 'run["whose"] = "e4b" if run["how"] == "common" else side' in receipts and "| a finished adapter gets no score | by the cause that the reader names" in PLAN

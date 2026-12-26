@@ -82,6 +82,8 @@ def e4b(rows, settings, seed, out, *, model_id=W.MODEL["e4b"], device="cuda", lo
         print({"loss": round(total, 5), "update": i + 1, "of": updates}, flush=True)
     save_adapter(model, str(out), "whole")
     saved()
+    if settings["keep_layers_under_gb"] is not None:                         # the setup's report was written before the first forward, so its counts are all 0
+        ready.report["kept_layers"] = model._e4b_kept_layers.report()
     return model, {"rows": sum(map(len, batches)), "updates": updates, "packed": False, "setup": ready.report}
 
 
