@@ -24,4 +24,11 @@ The change stays on the list, and the next box tries it again.
 
 **What the rehearsal cannot show:** whether 48 layers fit into the card's memory, how fast they answer, or a fault that only the full model has.
 
-**A correction to Amendment 4.** It says that the one gradient that stood out, 0.045 apart, belongs to the documented start. That was too much. That amendment's box took the same settings and the same rows on another machine, and there the same expert's gradient was 0.022 apart, under the bar. It had 185 tokens, so "few tokens" does not explain it either. The forward passes agreed to the last digit and the gradients did not. They also differ between two equal runs on one machine: two of our trials with the same settings, rows and seed have the same loss for two updates and another one from the third on. The timed path adds up gradients in no fixed order, as the package's own documentation says. So one check on one run is one draw. That box is published by itself, with its own rule.
+**What Amendment 4 said of the one gradient that stood out was half right.** It was 0.045 apart, and Amendment 4 says that it belongs to the documented start. Its box has read it again, on another machine:
+
+| the same rows | tokens of that expert | size of its gradient in fp32 | the two paths apart |
+|---|---:|---:|---:|
+| the documented start | 185 | 0.0021 | 0.022 |
+| the chosen settings | 187 | 0.0141 | 0.003 |
+
+So it does belong to the start, and not to few tokens. The error itself is about equally large in both. (The second line is from the process with the planted errors, none of which lies in this expert.) The start groups these rows into other micro-batches, and there this one gradient is seven times as small, so the same error weighs seven times as much. But it was under the bar this time, with everything else equal. The timed path adds up gradients in no fixed order, as the package's own documentation says, and two of our trials with the same settings, rows and seed on one machine print different losses from the third update on. **One check on one run is one draw.** That box is published by itself, with its own rule.
