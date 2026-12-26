@@ -1,6 +1,6 @@
 # Amendment 4 to the whole runs' plan: does e4b's fast path round, or is it wrong?
 
-**Written on 2026-12-26, after the first gradient check on the full model and before any calculation in fp32.** It adds one small box. The race waits for its answer.
+**Written on 2026-12-26, after the development box's two gradient checks and before any calculation in fp32.** It adds one small box. The race waits for its answer.
 
 **What happened.** On e4b's development box the check compared the fast path with e4b's own plain loop, on the documented start. 575 of 576 adapter gradients were within the bar of 0.03. One was not: the first half of the `gate_up` adapter of expert 16 in layer 4 was 0.045 away. The plain loop repeated itself exactly. All other distances were inside their bars: experts' outputs 0.0105, attention 0.0045, routers 0. By Amendment 3 the box wrote that down and went on. The receipt has distances only. So it can't say whether the fast path or the plain loop is the one further from the truth.
 
@@ -22,7 +22,7 @@ One RTX 5090, one start, three processes. Each runs the registered check unchang
 | other | those that the development box chose | the 48 rows after them |
 | planted | the same | the first rows again, with Amendment 1 of `FULLPASS-PREREG.md`'s four faults in the fast path. The one for experts makes one expert's gradient 10% too large |
 
-**The settings it chose** go into `whole_exact.json` before the box starts. Until then the documented start stands there.
+**The settings it chose** stand in `whole_exact.json`: micro-batches of 4,096 tokens, two for each update, and `keep_layers_under_gb` at 30. On these the same check found no gradient beyond 0.03, and the furthest was 0.018. So the one that stood out belongs to the documented start, and the first process reads that one.
 
 ## The rule
 
