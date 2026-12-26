@@ -393,6 +393,14 @@ case " $FAMILIES " in *" qwen3pos85 "*)
   grep "^CARD_CLOCK " logs/card_clock_burn.log | tail -1 | tee -a summary.txt
   [ $crc -eq 0 ] || { say "BOX REFUSED: the card fails amendment 85's screen ($POS85_STOCK_WATTS W, $POS85_CLOCK_FLOOR MHz): $(tail -1 logs/card_clock_burn.log | cut -c1-300) (host floor)"; echo "BOX_REFUSED card_clock rc=$crc floor=$POS85_CLOCK_FLOOR watts=$POS85_STOCK_WATTS (amendment 85)" >> summary.txt; finish 18; };;
 esac
+# TC1_POS85_BODY (bench/fullpass/FULLPASS-PREREG.md): another experiment on amendment 85's box. Its pins, card checks, installs and proofs are the ones
+# above and below, unchanged. The staged file it names brings three functions: a floor of its own, called here; what runs in the place of
+# amendment 85's arms; and what reads the run in the place of its rule. Unset, nothing here differs from amendment 85.
+if [ -n "${TC1_POS85_BODY:-}" ]; then
+  { [ "$FAMILIES" = qwen3pos85 ] && [ -s "$W/$TC1_POS85_BODY" ] && bash -n "$W/$TC1_POS85_BODY"; } || { say "refusing: TC1_POS85_BODY=$TC1_POS85_BODY needs the family qwen3pos85 alone and a staged script"; finish 78; }
+  . "$W/$TC1_POS85_BODY"; echo "POS85_BODY $TC1_POS85_BODY sha256 $(sha256sum "$W/$TC1_POS85_BODY" | cut -c1-64)" | tee -a summary.txt
+  body_floor
+fi
 # P48 run 1 (2026-09-19) drew a host whose container overlay was 32 GB and died ENOSPC mid-fetch; box B fetches ~120 GB of
 # checkpoints. The launcher orders machine disk, the instance overlay is what the box gets: refuse here, before any fetch.
 MIN_DISK_DEFAULT=200; [ "$TC1_LOCAL_BOX" = 1 ] && MIN_DISK_DEFAULT=40      # TC3 local box: nothing is fetched; the venvs need ~20 GB
@@ -3641,6 +3649,7 @@ tc1_native_family(){ local FAM=$1 MID=$2 REV=$3 FAL=$4 EAL=$5 UAL=$6 HAL=$7 AAL=
 [ "$FAMILIES" = qwen3pos79 ] && { pos79_release_proof || finish 9; }   # TC1 amendment 79: no arm runs on an unproven Unsloth
 [ "$FAMILIES" = qwen3pos80 ] && { { [ "$UNS_OK" = 1 ] && [ "$T212_OK" = 1 ] && pos80_release_proof binding; } || { echo "RELEASE_PROOF binding NOT_RUN_OR_FAILED uns_ok=$UNS_OK t212_ok=$T212_OK" >> summary.txt; finish 9; }; }   # TC1 amendment 80
 [ "$FAMILIES" = qwen3pos85 ] && { { [ "$UNS_OK" = 1 ] && [ "$T212_OK" = 1 ] && pos85_source_proof binding; } || { echo "SOURCE_PROOF binding NOT_RUN_OR_FAILED uns_ok=$UNS_OK t212_ok=$T212_OK" >> summary.txt; finish 9; }; }   # TC1 amendment 85
+[ -z "${TC1_POS85_BODY:-}" ] || tc1_pos85_family(){ body_run; }          # TC1_POS85_BODY: its body in the place of amendment 85's arms
 for FAM in $FAMILIES; do case "$FAM" in
   qwen3)       tc1_family        qwen3       Qwen/Qwen3-30B-A3B ad44e777bcd18fa416d9da3bd8f70d33ebb85d39 5400 3600 3600 1800 2700 5400 2400;;
   qwen3native) tc1_native_family qwen3native Qwen/Qwen3-30B-A3B ad44e777bcd18fa416d9da3bd8f70d33ebb85d39 5400 3600 3600 1800 2700;;
@@ -3762,7 +3771,8 @@ esac; done
 say "reduce"
 # TC2: the tc2small token's families run SMALL_STEPS, so the reducer reads N per family from the receipts (no --steps); every other token passes the field N
 case " $FAMILIES " in *" tc2small "*) REDUCE_STEPS="";; *) REDUCE_STEPS="--steps $STEPS";; esac
-if [ "$FAMILIES" = qwen3pos85 ]; then $PY_E4B $W/pos85.py reduce $W --md $W/RESULTS-tc1.md > RESULTS.txt 2>&1     # TC1 amendment 85: its own rule and report
+if [ -n "${TC1_POS85_BODY:-}" ]; then body_read
+elif [ "$FAMILIES" = qwen3pos85 ]; then $PY_E4B $W/pos85.py reduce $W --md $W/RESULTS-tc1.md > RESULTS.txt 2>&1     # TC1 amendment 85: its own rule and report
 else $PY_E4B $W/tc1_reduce.py $W --md $W/RESULTS-tc1.md $REDUCE_STEPS > RESULTS.txt 2>&1; fi; tail -40 RESULTS.txt
 echo "----- summary.txt -----"; cat summary.txt; echo "----- versions.txt -----"; cat versions.txt
 [ "$NEED_UNSLOTH" != 1 ] || [ "$SKIP_UNS_CU130" = 1 ] || [ "$UNS_OK" = 1 ] || echo "NO cu130 UNSLOTH COMPARATOR on this box (venv-unsloth: ${CU130_OK:-?} driver gate, install ok=$UNS_OK): its rows are refused/install_failed" | tee -a summary.txt

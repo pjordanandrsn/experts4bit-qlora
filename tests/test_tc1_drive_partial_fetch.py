@@ -176,6 +176,33 @@ def test_hp1_bulk_files_stay_on_the_box_and_its_small_outputs_come_back(tmp_path
         assert rows[rel]["sha256"] == hashlib.sha256(data).hexdigest() and rows[rel]["bytes"] == len(data)
 
 
+@pytest.mark.parametrize("fetch", ["partial", "final"])
+def test_a_trainers_own_checkpoint_stays_on_the_box_in_both_fetches(tmp_path: Path, fetch: str):
+    """The driver's two commands as they stand, through the real rsync. Only ``ssh`` is replaced: it runs the far side here."""
+    import shutil
+    if shutil.which("rsync") is None:
+        pytest.skip("no rsync on PATH")
+    ck = "trainer_qwen3pos85_ckpt_unsloth_m_fv/checkpoint-60"
+    keep = ["summary.txt", "RESULTS.txt", "receipts/env.json", "fullpass/train-e4b.json", "fullpass/e4b-held.json", "fullpass/compiled.json", "logs/fullpass_train.log",
+            f"{ck}/trainer_state.json", f"{ck}/training_args.bin", f"{ck}/adapter_config.json", f"{ck}/README.md",
+            "hp1/shake/canonical_qwen3hp1shake_hp1shake_e4b.safetensors",                       # an adapter that has to come back: it is scored again off the box
+            "scheduler.pt", "receipts/optimizer.pt"]                                             # near misses: these names count only inside a checkpoint
+    drop = [f"{ck}/adapter_model.safetensors", f"{ck}/optimizer.pt", f"{ck}/scheduler.pt", f"{ck}/rng_state.pth", f"{ck}/rng_state_0.pth",
+            "fullpass/adapters/e4b/adapter_fullpass.pt", "fullpass/adapters/unsloth/adapter_model.safetensors"]
+    box, bindir = tmp_path / "box", tmp_path / "bin"
+    for rel in keep + drop:
+        (box / rel).parent.mkdir(parents=True, exist_ok=True)
+        (box / rel).write_text(rel)
+    bindir.mkdir()
+    (bindir / "ssh").write_text('#!/bin/bash\nwhile [ "${1#-}" != "$1" ]; do shift 2; done\nshift\nexec sh -c "$*"\n')
+    (bindir / "ssh").chmod(0o755)
+    script = f'W="{box}"\n' + ('tc1_partial_fetch "$RUN_DIR/tc1"' if fetch == "partial" else 'mkdir -p "$RUN_DIR/tc1"\n' + FINAL)
+    p = _bash(script, tmp_path, {**os.environ, "PATH": f"{bindir}:{os.environ['PATH']}"})
+    assert p.returncode == 0, p.stdout + p.stderr
+    came = {str(f.relative_to(tmp_path / "run/tc1")) for f in (tmp_path / "run/tc1").rglob("*") if f.is_file()}
+    assert came == set(keep)
+
+
 def test_every_hp1_export_dir_sits_under_hp1_so_the_fetch_leaves_its_bases_on_the_box():
     """HP2 (#1793): the calibration exports two ~17-60 GB bases. TC1_RSYNC_EXCLUDES only leaves base_*/ on the box under hp1/,
     so every --hp1-export directory in tc1_run.sh must be $W/hp1 or below it."""

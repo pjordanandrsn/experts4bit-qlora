@@ -1,0 +1,89 @@
+{
+ "adapters_sha256": "67e394cec96349ca1bf7d960d7839ba3edf01a86678664f3e6f36f4e94775021",
+ "arm": "fused",
+ "base": {
+  "model": "Qwen/Qwen3-30B-A3B@main",
+  "quantization": "nf4"
+ },
+ "batch_sha256": "dd64585126aefb6d6690376a6250e2ba03bf24e19603d40c4f43cb6a2b6b86e8",
+ "commits": {
+  "arm": {
+   "experts4bit-qlora": "45ef056d8596a766cd1df095db8563a7cf2b4355",
+   "grouped-nf4-gemm": "fff2909bf4c3ed6ca2fc1582ab4876111a5b383b"
+  },
+  "reference": {
+   "experts4bit-qlora": "45ef056d8596a766cd1df095db8563a7cf2b4355",
+   "grouped-nf4-gemm": "fff2909bf4c3ed6ca2fc1582ab4876111a5b383b"
+  }
+ },
+ "control": {
+  "examples": {},
+  "reading": "1ff9a8e86776d70b",
+  "verdict": "PASS",
+  "why": [],
+  "worst": null
+ },
+ "different": 1,
+ "examples": {
+  "different": [
+   "model.layers.9.mlp.experts.gate_up_lora_A"
+  ]
+ },
+ "expected": 576,
+ "expected_from": {
+  "arm": "installed adapters",
+  "reference": "installed adapters"
+ },
+ "frozen": {
+  "arm": 0,
+  "reference": 0
+ },
+ "kind": "arms",
+ "left_out": {
+  "adapters": [],
+  "count": 0,
+  "names": []
+ },
+ "loss": {
+  "arm": 0.4120715260505676,
+  "reference": 0.4120715260505676
+ },
+ "losses_equal": true,
+ "missing": 0,
+ "mode": {
+  "arm": "train",
+  "reference": "train"
+ },
+ "names_sha256": "d819e846877b3b85894a3a8fd329d4002e0f66f055008b074f13a02827a0b4fc",
+ "not_finite": 0,
+ "objective": "summed CE over the step's 730 label tokens, 2 micro-batches of 8",
+ "readings": {
+  "arm": "3436b5c9b76be7b8",
+  "reference": "4cd97617ea91e8b2"
+ },
+ "reference": "plain",
+ "reference_unusable": 0,
+ "reference_zero": 0,
+ "same_bytes": 115,
+ "schema": "grad-gate/1",
+ "seed": 0,
+ "slices": {
+  "compared": 24576,
+  "not_exercised": 768
+ },
+ "tolerance": {
+  "reason": "both paths compute the experts in bf16 and add the same products in another order; between them lane RLG's worst expert was 0.0171 apart on this model, one module at a time",
+  "registered": "bench/fullpass/FULLPASS-PREREG.md",
+  "registered_sha256": "73a1671dd353dbd2c8831f32e490762f71cd37a3fc66f94391d0576a816a5ec7",
+  "relative": 0.03
+ },
+ "unlike": [],
+ "verdict": "DIFFER",
+ "worst": {
+  "name": "model.layers.9.mlp.experts.gate_up_lora_A",
+  "relative": 0.10110828422297946,
+  "slice": 84
+ },
+ "zero": 0,
+ "zero_signs": 0
+}
