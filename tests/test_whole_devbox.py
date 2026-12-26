@@ -230,7 +230,7 @@ def test_the_whole_way_runs_once_on_two_layers_before_the_large_model_is_fetched
     assert before[-(3 if side == "unsloth" else 2):] == ["small", "score-small-own", *(["score-small-common"] if side == "unsloth" else [])] and "rows" in before
     (cut,) = log("cut", small=True)
     assert cut[1] == W.MODEL[side] and cut[3] == str(box.work / side / "env")
-    assert (cut[4], cut[5]) == ((None, str(box.work / "small/home")) if side == "unsloth" else (str(box.work / "axolotl/home/.cache/huggingface"), str(box.work / "axolotl/home")))      # a download of its own, so the full one is counted whole
+    assert (cut[4], cut[5]) == ((None, str(box.work / "small/home")) if side == "unsloth" else (str(box.work / "axolotl" / "home" / ".cache/huggingface"), str(box.work / "axolotl/home")))      # a download of its own, so the full one is counted whole
     given = [x[1] for x in small]
     assert len(small) == 1 + len(W.CHANGES[side]) and {g.get("model") or g["base_model"] for g in given} == {made}
     if side == "unsloth":
@@ -261,7 +261,7 @@ def test_a_fault_on_the_small_model_ends_the_box_as_the_kits(box, monkeypatch, s
     monkeypatch.setenv(env, value)
     with pytest.raises(B.Stop) as e:
         B.dev(box, side)
-    assert says in str(e.value) and e.value.said["whose"] == "kit" and e.value.code == B.STOPPED and (box.receipts / "begun.json").is_file()
+    assert says in str(e.value) and e.value.said["whose"] == "kit" and e.value.code == B.STOPPED and (box.receipts / "begun.json").is_file() is (value != "cut")       # nothing had been on the card then
     assert not any(s.startswith(("load-e4b", "load-unsloth", "score-untrained")) for s in box.steps) and log(side) == []         # the 61 GB were not fetched, and no trial ran
     if value != "cut":
         got = json.loads((box.receipts / "small.json").read_text(encoding="utf-8"))

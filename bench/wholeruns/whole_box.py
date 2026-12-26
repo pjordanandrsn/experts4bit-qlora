@@ -351,7 +351,6 @@ def rehearse(box, side, own, hub):
     trains, merges, loads in the side's own library, gives losses and answers, and answers in the common program too if it left an adapter for that. Each change
     only has to start. Nothing here is a time or a result. All of it is tried, and then any fault ends the box, as the kit's: what fails here is our set-up until
     somebody has read the log. ``hub``: where the side's model lies already, or None."""
-    box.begin()
     began, model, rows = time.monotonic(), box.data / "small", box.rows("small")
     until, doc = min(began + box.limit("small"), box.until), {"model": W.MODEL[side], "trials": [], "read": {}, "same_base": None, "no_common_form": None, "faults": [], "limit": False, "seconds": None}
 
@@ -376,6 +375,7 @@ def rehearse(box, side, own, hub):
     home = {"HF_HOME": hub} if hub else C.fresh(box.work / "small")
     box.step("small", [f"{own['env']}/bin/python", f"{box.kit}/bench/wholeruns/whole_small.py", W.MODEL[side], str(model)], C.inside(own["env"], {**own["vars"], **home}), "small", began=began)
     rows.write_text("".join(box.rows(W.TRIAL).read_text(encoding="utf-8").splitlines(keepends=True)[:W.SMALL]), encoding="utf-8")
+    box.begin()
     for i, change in enumerate(({}, *W.CHANGES[side]), 1):
         name, settings = f"small-{i}", {**W.START[side], **change, "model": str(model)}
         folder = box.work / "runs" / name

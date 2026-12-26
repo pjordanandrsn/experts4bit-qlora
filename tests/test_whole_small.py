@@ -116,7 +116,8 @@ def test_the_common_program_takes_the_small_model_only_when_told(tmp_path, monke
     transformers = pytest.importorskip("transformers")
     import whole_train as T
     monkeypatch.setattr(transformers, "AutoTokenizer", SimpleNamespace(from_pretrained=lambda p: "tok"))
-    monkeypatch.setitem(sys.modules, "bench.fullpass.fullpass_answer", SimpleNamespace(put=lambda *a: None))
+    from bench.fullpass import fullpass_answer
+    monkeypatch.setattr(fullpass_answer, "put", lambda *a: None)
     monkeypatch.setattr(T, "harness", lambda: (SimpleNamespace(T=SimpleNamespace(DEV="cpu")), None))
     seen = []
     monkeypatch.setattr(Z, "common_model", lambda A, doc, out: (seen.append(doc["model"]), ("model", {"bytes": 1, "digest": "d" * 64, "seconds": 0}))[1])
