@@ -36,7 +36,7 @@ def gradients(**worse):
     """{arm: factor on its distance from fp32}."""
     names = {red.GROUPS[0]: [f"model.layers.{i}.mlp.experts.{p}" for i in range(48) for p in ("gate_up_lora_A", "gate_up_lora_B", "down_lora_A", "down_lora_B")],
              red.GROUPS[1]: [f"model.layers.{i}.self_attn.{p}_proj.lora_{x}" for i in range(48) for p in "qkvo" for x in "AB"],
-             **{g: [f"{i}.{'mlp.experts' if 'experts' in g else 'self_attn'} {n}.{t}" for i in range(48) for n in range(2) for t in range(2 if g == red.GROUPS[4] else 1)] for g in red.GROUPS[2:]}}
+             **{g: [f"{i}.{'self_attn' if 'attention' in g else 'mlp.experts'} {n}.{t}" for i in range(48) for n in range(2) for t in (int("routing" in g),)] for g in red.GROUPS[2:]}}
     table = {}
     for g, ns in names.items():
         table[g] = {}
@@ -98,7 +98,7 @@ def test_a_clean_box_gives_every_answer_that_the_plan_asks_for(read):
     assert t["card"]["A"]["frozen"] == 770 and t["card"]["C"]["frozen, decoding once"] == 200 and t["card"]["C"]["attention, flash"] == 20 and t["card"]["C"]["attention, memory-efficient"] == 0
     assert {k: v["measured"] for k, v in t["beside what was expected"].items()}["frozen products, today and decoded once"] == [770, 770]        # B's profile is A's here
     assert t["beside what was expected"]["today's gradient, ms a layer at 4,096 positions"] == {"expected": (6.0, 8.2, 10.0), "measured": 6.1}
-    assert {s: r["verdict"] for s, r in t["sizes"].items()} == {"512": red.COSTS, "1024": red.LITTLE, "2048": red.PAYS} and t["decoding pays from"] == 1024
+    assert {s: r["verdict"] for s, r in t["sizes"].items()} == {"512": red.COSTS, "1024": red.LITTLE, "2048": red.PAYS} and t["decoding pays from"] == {"positions": 1024, "below": "512: COSTS TIME"}
     assert not any(t["allocation retries"].values()) and t["share from a size on"] == {"512": [0.9, 0.99], "1024": [0.9, 0.99], "2048": [0.6, 0.833]}
     assert "decoding once: 250 ms a micro-batch" in got["verdict"]
 
@@ -134,14 +134,24 @@ def test_among_a_few_hundred_two_far_off_are_no_verdict_on_all(read):
         for c in list(doc["table"][red.GROUPS[3]].values())[:many]:
             c["B"] *= factor
         return read(doc)["gradients"]["arms"]["B"]["verdict"]
-    assert says(1.8, 2) == red.NEAR_ENOUGH and says(9, 2) == red.UNCLEAR and says(1.7, 90) == red.WORSE
+    assert says(1.8, 2) == red.NEAR_ENOUGH and says(9, 2) == red.UNCLEAR and says(1.8, 47) == red.WORSE
+
+
+def test_a_fault_in_the_decoded_gradient_is_not_hidden_by_the_routing_weights(read):
+    """Nothing but the gradient to the experts' tokens shows an error of the first product's backward, and the routing weights' own may lie further from fp32."""
+    doc = gradients()
+    for g, by in ((red.GROUPS[4], {"B": 3}), (red.GROUPS[5], dict.fromkeys("ABCD", 4))):
+        for c in doc["table"][g].values():
+            c.update({arm: k * c[arm] for arm, k in by.items()})
+    got = read(doc)["gradients"]["arms"]
+    assert got["B"]["verdict"] == red.WORSE and all(red.GROUPS[4] in w for w in got["B"]["why"]) and got["C"]["verdict"] == red.NEAR_ENOUGH
 
 
 def test_a_fault_of_the_attention_alone_is_not_hidden_by_the_experts_distances(read):
     doc = gradients()
     for g in red.GROUPS[2:]:
         for c in doc["table"][g].values():
-            c.update({arm: d * (4 if "experts" in g else 3 if arm == "C" else 1) for arm, d in c.items() if arm in red.ARMS})
+            c.update({arm: d * (4 if "attention" not in g else 3 if arm == "C" else 1) for arm, d in c.items() if arm in red.ARMS})
     got = read(doc)["gradients"]["arms"]
     assert got["C"]["verdict"] == red.WORSE and all("attention" in w for w in got["C"]["why"]) and got["B"]["verdict"] == red.NEAR_ENOUGH
 
@@ -165,7 +175,7 @@ FAULTS = {"another e4b": (("e4b", "of_the_kit"), True, "another e4b"), "no paddi
           "a gradient without a token": (("tokens", "3"), [0] + [50] * 127, "got no token"), "A has none": (("table", red.GROUPS[1], "model.layers.0.self_attn.q_proj.lora_A", "A"), None, "none in A or in fp32"),
           "A is far from fp32": (("table", red.GROUPS[2]), lambda t: {n: {**c, "A": 0.05} for n, c in t.items()}, "from fp32"),
           "A decoded once": (("counts", "A"), counts("B", 96), "do not show its route"), "B did not": (("counts", "B"), counts("A", 96), "do not show its route"),
-          "C got a mask": (("counts", "C"), {**counts("C", 96), "masked": 1}, "was to get no mask"), "D's chunks are C's": (("counts", "D", "chunks"), 576, "not more than C's"),
+          "C got a mask": (("counts", "C"), {**counts("C", 96), "masked": 1}, "was to get no mask"), "D's chunks are C's": (("counts", "D", "chunks"), 576, "not more than C's"), "no chunks": (("counts", "C", "chunks"), 0, "one at the least"),
           "a backward went another way": (("counts", "C", "decoded_dgrad"), 191, "do not show its route"), "no counts": (("counts",), {}, "do not show its route")}
 
 
@@ -280,15 +290,15 @@ def test_what_the_times_can_say(read):
 def test_from_where_decoding_once_pays(read):
     def says(main, *v):
         return red.from_where({str(s): {"verdict": x, "positions": [s - 30, s - 9]} for s, x in zip((512, 1024, 2048), v, strict=True)}, main, 3750)
-    assert says(red.PAYS, red.PAYS, red.NOTHING, red.PAYS) == 2039 and says(red.PAYS, red.PAYS, red.LITTLE, red.PAYS) == 503          # the positions that were timed, not the budget
-    assert says(red.PAYS, red.COSTS, red.COSTS, red.COSTS) == 3750 and says(red.NOTHING, red.PAYS, red.PAYS, red.PAYS) is None
+    assert says(red.PAYS, red.PAYS, red.NOTHING, red.PAYS) == {"positions": 2039, "below": "1024: NOTHING SHOWN"} and says(red.PAYS, red.PAYS, red.LITTLE, red.PAYS) == {"positions": 503, "below": "not tried"}          # the positions that were timed, not the budget
+    assert says(red.PAYS, red.COSTS, red.COSTS, red.COSTS)["positions"] == 3750 and says(red.NOTHING, red.PAYS, red.PAYS, red.PAYS) is None
     doc = times()
     doc["sizes"]["1024"] = {"failed": "OutOfMemoryError"}
     got = read(t=doc)["times"]
-    assert got["sizes"]["1024"]["verdict"].startswith("NOT READ") and got["decoding pays from"] == 2048
+    assert got["decoding pays from"] == {"positions": 2048, "below": "1024: NOT READ: OutOfMemoryError"}
     doc["sizes"]["2048"]["counts"]["B"] = counts("A", 192)
     got = read(t=doc)["times"]
-    assert "do not show its route" in got["sizes"]["2048"]["verdict"] and got["decoding pays from"] == 3750
+    assert "do not show its route" in got["sizes"]["2048"]["verdict"] and got["decoding pays from"]["positions"] == 3750 and "NOT READ" in got["decoding pays from"]["below"]
 
 
 def test_nothing_is_set_beside_the_forecast_on_a_slow_card_or_without_a_profile(read):
@@ -369,6 +379,12 @@ def test_a_finished_receipt_outlives_a_late_failure(ours, monkeypatch):
     assert B.run(ours) == B.B.STOPPED and list(json.loads((ours.receipts / "failed.json").read_text(encoding="utf-8"))) == ["gradients"]
     got = json.loads((ours.receipts / "dnm_reading.json").read_text(encoding="utf-8"))
     assert got["gradients"]["verdict"] == "READ" and got["times"]["changes"]["decoding once"]["verdict"] == red.PAYS
+
+
+def test_a_reading_that_fails_leaves_the_receipts_and_says_so(ours, monkeypatch, capsys):
+    monkeypatch.setattr(red, "reading", lambda folder: {}["a fault of the reader"])
+    assert B.run(ours) == B.B.STOPPED and "the reading itself failed, KeyError" in capsys.readouterr().out
+    assert (ours.receipts / "dnm-times.json").is_file() and list(json.loads((ours.receipts / "failed.json").read_text(encoding="utf-8"))) == ["reading"]
 
 
 def test_another_torch_is_refused_before_anything_is_begun(ours):

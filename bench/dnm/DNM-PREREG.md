@@ -2,7 +2,7 @@
 
 - Pins: experts4bit-qlora `45ef056d8596a766cd1df095db8563a7cf2b4355` and grouped-nf4-gemm `fff2909bf4c3ed6ca2fc1582ab4876111a5b383b`, the two commits of the
   [whole runs'](../fullpass/WHOLERUNS-PREREG.md) development boxes. No package is changed. Install, proof, model, rows, floors and training loop are theirs too, and torch is 2.14.1.
-- Issue: to be filed. A run needs the maintainer's authorization on it. One box: `dnm-5090-1`.
+- Issue: [#2403](https://github.com/pjordanandrsn/experts4bit-qlora/issues/2403). A run needs the maintainer's authorization on it. One box: `dnm-5090-1`.
 - A change after registration is a dated amendment in its own file, written before the run it affects.
 
 ## Why
@@ -36,20 +36,20 @@ The rule is the whole runs' newer one ([Amendment 4](../fullpass/WHOLERUNS-AMEND
 
 - Arm A runs one forward and backward on two real micro-batches, both with padding, with seeded adapters. What each attention and each expert module was given is kept, and the gradient of its output.
 - Every module then runs again on just that, under A, B, C and D, and last on e4b's plain path in fp32, with weights, adapters and tokens in fp32.
-- Three things are compared with fp32: the gradients of the adapters, one expert at a time; each module's output, at the tokens; and the gradient it passes down. Experts and attention are judged apart, so there are six groups.
+- Three things are compared with fp32: the gradients of the adapters, one expert at a time; each module's output, at the tokens; and the gradient it passes down. Experts and attention are judged apart, and so are the two gradients that an expert module passes down, to its tokens and to its routing weights: seven groups.
 - In the middle of a group an arm may be 1.5 times as far from fp32 as A, and 2 times in the mean of the 25 furthest and in the furthest.
-- The experts' adapters are about 24,000. There the 99th of 100 and the mean of the 1 in 100 furthest may be 1.5 times as far too. The other groups have 96 to 384 members, too few for that.
+- The experts' adapters are about 24,000. There the 99th of 100 and the mean of the 1 in 100 furthest may be 1.5 times as far too. The other groups have 96 to 384 members, too few for that. There the 90th of 100 may be 1.5 times as far.
 - **Planted:** one expert's adapter and one attention adapter, each a tenth too strong. Both have to read more than 2 times A's furthest.
 
 | verdict on an arm | when | then |
 |---|---|---|
 | `AS NEAR AS A` | every bar holds in every group | its time is read |
-| `CANNOT TELL` | only a bar of 2 times is broken, or a planted fault was not seen | its time is reported, and there is no yes |
+| `CANNOT TELL` | only a bar of 2 times is broken, or a planted fault was not seen | its time is reported, as `NO YES` |
 | `WORSE THAN A` | a bar of 1.5 times is broken, or a gradient is missing | **no time of it is named** |
 | `NOT READ` | A's own middle is more than 0.03 from fp32, a module is missing, or an arm's counts are not its own | no time but A's is named |
 
 **What an arm did is counted, not assumed,** in the gradients and in every turn of the times. An arm is void unless `decoded_fwd` and `decoded_dgrad` show its route, every attention module got the mask or got none, as the arm says,
-and D decoded in more chunks than C. Without this, a setting that did nothing would look like a change that is worth nothing. (On a micro-batch without padding transformers leaves the mask out by itself. None of the 64 that are timed is one.)
+at least one chunk was decoded for each product, and D decoded in more chunks than C. Without this, a setting that did nothing would look like a change that is worth nothing. (On a micro-batch without padding transformers leaves the mask out by itself. None of the 64 that are timed is one.)
 
 **What this can't see:** what small differences add up to over many steps. With this route's weights, rounded to bf16, held-out loss at step 0 [once rose by 0.0094](../h2h-2026-10-02/tc1/RESULTS-tc1-decoded.md) on this model.
 After 60 steps it was level: 0.0035 and 0.0022 lower, where two runs of today's route differ by 0.0027. No reference arm stood beside them.
@@ -60,7 +60,7 @@ So **a yes here is a yes to building it, not to a default.** A default needs who
 - The whole runs' 480 rows in their order make 32 updates, in 8 blocks of 4. In a cycle every arm runs one block. The learning rate is 0, so all do the same work, and every loss has to be within 3 % of A's.
 - 16 cycles count, after 2 cycles to warm up. The orders are `ABDC`, `BCAD`, `CDBA` and `DACB`: every arm is four times at every place, and behind every other. Every block comes twice, in two orders.
 - A cycle doesn't count if others keep more than 12 cores of the host busy, whatever its times are. Up to 8 more are run in their place. For a time to be read, at least 12 have to count.
-- A change's worth is the difference within a cycle, a micro-batch. The two cycles of a block have the same rows and count as one answer, so the 95 % interval is over 8 blocks.
+- A change's worth is the difference within a cycle, a micro-batch. The two cycles of a block have the same rows and count as one answer, so the 95 % interval is over the 8 blocks, or over 6 or 7 where cycles are lacking.
 
 | verdict on a change | when |
 |---|---|
@@ -70,7 +70,7 @@ So **a yes here is a yes to building it, not to a default.** A default needs who
 | `COSTS TIME` | the whole interval is below 0 |
 
 **From which length on?** The route has to be chosen by length if it is to be built. So A and B also run on the four real micro-batches nearest to 512, 1,024 and 2,048 positions, 8 pairs each.
-The answer is the positions of the shortest from which on every longer kind saves time. For the whole runs it hardly matters: of their 408 micro-batches one is shorter than 3,000 positions. It is for users with short rows.
+The answer is the positions of the shortest from which on every longer kind saves time, and why it stops there: a length that was not read stops it too. For the whole runs it hardly matters: of their 408 micro-batches one is shorter than 3,000 positions. It is for users with short rows.
 
 **Also reported for each arm:** the most memory it held, how many layers it kept, how often the allocator had to try again, and the card's time by kernel from a profile of its own.
 
@@ -98,7 +98,7 @@ Measured and expected stand side by side in the reading, unless the card ran bel
 
 ## What follows
 
-Only `PAYS` builds something.
+Only `PAYS` builds something, and what is built is off by default.
 
 | the box says | then |
 |---|---|
@@ -119,7 +119,7 @@ Whatever is built is checked again on its own, and nothing of this goes into a r
 
 One RTX 5090. The machines are named beforehand, and the sha256 of their list is `79791c2524eee5b8f0b950f2ef2dfd27bf827aa22059634ba5043e326f110fe8`.
 
-At most 900 s for the gradients and 1,500 s for the times. With less than 3,000 s left at the door nothing is begun. If the gradients fail the times still run, but no speed but A's is named.
+At most 900 s for the gradients and 1,500 s for the times. With less than 3,000 s left at the door nothing is begun. If the gradients fail the times still run, but without a finished receipt of the gradients no speed but A's is named.
 A machine that is refused before anything of ours ran may be replaced. After that there is no second try without an amendment.
 
 **Not tested:** other cards, other models, whole trainings, and how the times look on a card with less memory.

@@ -78,9 +78,13 @@ def run(box):
             box.step("times", [py, card, "times", *rows, "--training-rows", str(box.rows(W.EXAMPLES)), "--until", f"{time.time() + left - 45:.0f}"], env, "dnm times")
     except B.Stop as e:                                    # what was written until then is scored
         failed["times"] = e.said
+    try:
+        got = red.reading(box.receipts)
+    except Exception as e:                                 # the receipts come home and can be read again there
+        failed["reading"] = {"error": f"{type(e).__name__}: {str(e)[:300]}"}
+        got = {"verdict": f"{red.UNREAD}: the reading itself failed, {type(e).__name__}"}
     if failed:
         box.write("failed", failed)
-    got = red.reading(box.receipts)
     box.write("dnm_reading", got)
     print(f"VERDICT {got['verdict']}")
     return B.STOPPED if failed else 0

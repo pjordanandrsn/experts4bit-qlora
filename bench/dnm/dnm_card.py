@@ -258,11 +258,15 @@ def gradients(rows, out):
     counts, exact = {k: v["counts"] for k, v in got.items()}, replay.in_fp32()
     stacks = {n: len(p) for n, p in m.named if ".mlp.experts." in n}
     table = {}
-    for group, what, of_experts in zip(red.GROUPS, ("grads", "grads", "outputs", "outputs", "passed down", "passed down"), (True, False) * 3, strict=True):
-        table[group] = {}
-        for n in (n for n in exact[what] if (n in stacks if what == "grads" else ".self_attn" not in n) == of_experts):
-            columns = {arm: far(g[what][n], exact[what][n], each=stacks.get(n, 0)) for arm, g in got.items()}
-            table[group][n] = {"size": columns["A"][0], **{arm: d for arm, (_, d) in columns.items()}}
+    for what, first in (("grads", 0), ("outputs", 2), ("passed down", 4)):
+        for n, right in exact[what].items():
+            if what == "passed down":                      # an expert module has two inputs with a gradient, and only the first one's comes from the frozen products' backward
+                group = first + (2 if ".self_attn" in n else int(n.rsplit(".", 1)[1]))
+                W.require((right.shape[-1] == m.model.config.hidden_size) == (group != first + 1), f"{n} is {tuple(right.shape)}")
+            else:
+                group = first + (n not in stacks if what == "grads" else ".self_attn" in n)
+            columns = {arm: far(g[what][n], right, each=stacks.get(n, 0)) for arm, g in got.items()}
+            table.setdefault(red.GROUPS[group], {})[n] = {"size": columns["A"][0], **{arm: d for arm, (_, d) in columns.items()}}
     doc = {"batches": [{"rows": len(b), "positions": positions(b), "padding": padding(b)} for b in batches], "tokens": X.tokens({"tape": replay.tape}), "table": table, "counts": counts, "layer_passes": len(replay.calls) // 2,
            "planted": {"expert": {"at": f"{expert_at}[{expert}]", "reads": far(bad[expert_at], exact["grads"][expert_at], each=stacks[expert_at])[1][expert]}, "attention": {"at": attention_at, "reads": far(bad[attention_at], exact["grads"][attention_at])[1]}},
            "d_unlike_c": sum(not alike(got["D"]["grads"][n], got["C"]["grads"][n]) for n, _ in m.named), "switched_off": m.off, **m.about()}

@@ -16,7 +16,7 @@ sys.path[:0] = [str(HERE.parent / "wholeruns")]
 import whole_exact as X  # noqa: E402
 
 # -- the pins ----------------------------------------------------------------------------------------------------------------------------------------
-PLAN, OPEN = "DNM-PREREG.md", ("the issue",)               # a box is refused while anything is open
+PLAN, OPEN = "DNM-PREREG.md", ()                            # a box is refused while anything is open
 #: the settings that the development box of the whole runs chose for e4b
 SETTINGS = {"micro_tokens": 4096, "accum": 2, "attn_4bit": True, "keep_layers_under_gb": 30}
 MIB = 1048576
@@ -42,8 +42,8 @@ CLOCK_MHZ = 2700                                           # below it no time is
 
 # -- the gradients --------------------------------------------------------------------------------------------------------------------------------------
 NEAR = 0.03                                                # A's own middle distance from fp32: beyond it the fp32 calculation is not of the same thing
-GROUPS = ("experts' adapters", "attention's adapters", "experts' outputs", "attention's outputs", "passed down by the experts", "passed down by the attention")
-MANY = 2500                                                # with fewer to compare, the 1 in 100 furthest are no more than the 25 furthest, and only the middle and the furthest are judged
+GROUPS = ("experts' adapters", "attention's adapters", "experts' outputs", "attention's outputs", "passed down to the experts' tokens", "passed down to the routing weights", "passed down by the attention")
+MANY = 2500                                                # with fewer to compare, the 1 in 100 furthest are no more than the 25 furthest: the 90th of 100 is judged instead
 WORSE, UNCLEAR, NEAR_ENOUGH, UNREAD = "WORSE THAN A", "CANNOT TELL", "AS NEAR AS A", "NOT READ"
 
 PAYS, LITTLE, NOTHING, COSTS = "PAYS", "PAYS LITTLE", "NOTHING SHOWN", "COSTS TIME"
@@ -124,9 +124,12 @@ def slices(doc, group, arm):
 
 
 def judge(found):
-    """whole_exact's rule. Of a few hundred, one or two far off are no 1 in 100: there the middle one says WORSE, and the furthest ones CANNOT TELL."""
+    """whole_exact's rule. Of a few hundred, one or two far off are no 1 in 100: there the middle one and the 90th of 100 say WORSE, and the furthest ones CANNOT TELL."""
     rows = X.judge(found)
-    return rows if len(found) >= MANY else {name: r for name, r in rows.items() if name == "the middle one" or r["most"] == X.FEW}
+    if len(found) >= MANY:
+        return rows
+    f, p = (sorted(s[i] for s in found)[math.ceil(0.9 * len(found)) - 1] for i in (3, 4))
+    return {"90 of 100 are nearer": {"fast": f, "plain": p, "most": X.WHOLE, "beyond": not f <= X.WHOLE * p}, **{name: r for name, r in rows.items() if name == "the middle one" or r["most"] == X.FEW}}
 
 
 def number(x):
@@ -140,7 +143,7 @@ def unread(doc):
     if doc.get("failed"):
         return [doc["failed"]]
     why = [] if (doc.get("e4b") or {}).get("of_the_kit") is False else ["another e4b than the installed one"]
-    stacks, want = doc["table"][GROUPS[0]], dict(zip(GROUPS, (k * LAYERS for k in (4, 8, 2, 2, 4, 2)), strict=True))      # two micro-batches; an expert module passes down to its tokens and to its routing weights
+    stacks, want = doc["table"][GROUPS[0]], dict(zip(GROUPS, (k * LAYERS for k in (4, 8, 2, 2, 2, 2, 2)), strict=True))      # two micro-batches
     why += [f"{len(doc['table'][g])} {g}, {n} expected" for g, n in want.items() if len(doc["table"][g]) < n]
     if len(doc["batches"]) != SETTINGS["accum"] or not all(b["padding"] > 0 for b in doc["batches"]):
         why.append(f"the micro-batches are {doc['batches']}, and both need padding")
@@ -168,8 +171,10 @@ def routes_wrong(counts, passes, padded, arms=tuple(ARMS)):
         want = {"kernel": 0 if once else 2 * passes, "decoded_dgrad": 2 * passes if once else 0} if passes else None
         if want is None or {k: n.get(k) for k in want} != want or (n.get("decoded_fwd", 0) >= 2 * passes) != once or (not once and n.get("decoded_fwd", 0)):
             why.append(f"{arm}: its counts {n} do not show its route in {passes} passes")
-        elif n.get("masked", 0) < padded or n.get("unmasked") != 0 and padded == passes if mask else n.get("masked") != 0 or n.get("unmasked", 0) < passes:
+        elif (n.get("masked", 0) < padded or (padded == passes and n.get("unmasked") != 0)) if mask else (n.get("masked") != 0 or n.get("unmasked", 0) < passes):
             why.append(f"{arm}: its attention was to get {'the' if mask else 'no'} mask, and its counts are {n}")
+        elif once and n.get("chunks", 0) < n["decoded_fwd"] + n["decoded_dgrad"]:
+            why.append(f"{arm}: {n.get('chunks')} chunks for its products, and each has one at the least: {n}")
         elif "GNF4_DECODED_MAX_BYTES" in env and not n.get("chunks", 0) > (counts.get("C") or {}).get("chunks", math.inf):
             why.append(f"{arm}: it decoded in {n.get('chunks')} chunks, which are not more than C's")
     return why
@@ -267,15 +272,16 @@ def sizes(doc, held):
 
 
 def from_where(small, main, usual):
-    """The positions of the shortest micro-batches from which on every longer kind has its whole interval above zero. ``usual``: those of the whole runs' own."""
+    """{"positions": those of the shortest micro-batches from which on every longer kind has its whole interval above zero, "below": what the next shorter kind says, which may
+    be that it was not read}. ``usual``: the whole runs' own positions."""
     if main not in (PAYS, LITTLE):
         return None
     found = usual
-    for _, r in sorted(small.items(), key=lambda x: -int(x[0])):
+    for size, r in sorted(small.items(), key=lambda x: -int(x[0])):
         if r["verdict"] not in (PAYS, LITTLE):
-            break
+            return {"positions": found, "below": f"{size}: {r['verdict']}"}
         found = max(r["positions"])
-    return found
+    return {"positions": found, "below": "not tried"}
 
 
 def shares(positions, sizes_):
