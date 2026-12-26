@@ -199,4 +199,4 @@ def test_the_simulation_can_be_repeated():
 def test_the_settings_of_the_box_are_e4bs():
     given = json.loads((Path(X.__file__).with_name("whole_exact.json")).read_text(encoding="utf-8"))["settings"]
     assert set(given) == set(W.START["e4b"]) and T.check_rows([{"input_ids": [1]}] * 100, given, 1)[1] * given["accum"] == 16
-    assert W.seconds(W.EXACT) == 5760
+    assert W.seconds(W.EXACT) == 6660

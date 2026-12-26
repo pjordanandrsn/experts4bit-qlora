@@ -333,7 +333,7 @@ def test_that_box_needs_neither_a_side_nor_a_plan(monkeypatch, tmp_path, capsys)
     monkeypatch.setattr(B, "floors", lambda *a, **k: {})
     monkeypatch.setattr(B, "exact", lambda box: f"read at {sorted(box.commits)}")
     assert B.main(["exact", "--work", str(tmp_path / "w")]) == 0 and "read at ['experts4bit-qlora', 'grouped-nf4-gemm']" in capsys.readouterr().out
-    assert B.main(["exact", "--work", str(tmp_path / "v"), "--hours", "1.59"]) == B.REFUSED and "come to 1.60 hours" in capsys.readouterr().out
+    assert B.main(["exact", "--work", str(tmp_path / "v"), "--hours", "1.84"]) == B.REFUSED and "come to 1.85 hours" in capsys.readouterr().out
     with pytest.raises(W.Refused, match="exact takes neither"):
         B.main(["exact", "e4b", "--work", str(tmp_path / "u")])
 

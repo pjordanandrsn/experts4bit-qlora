@@ -169,7 +169,7 @@ def test_the_fourth_amendment_says_what_its_program_does():
     X, bar = kits("whole_exact"), (ROOT / "bench/fullpass/fullpass_bar.py").read_text(encoding="utf-8")
     judged, sides = X.judge([("", 1, 1, 1, 1, 1)] * 100), X.W
     assert [r["most"] for r in judged.values()] == [1.5, 1.5, 1.5, 2.0, 2.0] and FOURTH.count("| 1.5 times") == 3 and FOURTH.count("| 2 times | `CANNOT_TELL`") == 2 and X.RUNS == ("again", "other", "planted")
-    assert sides.seconds(sides.EXACT) == 5760 and "5,760 seconds for all steps, 900 of them for each process" in FOURTH and sides.LIMIT_S["exact"] == 900
+    assert sides.seconds(sides.EXACT) == 6660 and "6,660 seconds for all steps, 1,200 of them for each process" in FOURTH and sides.LIMIT_S["exact"] == 1200
     times = inspect.signature(X.simulate).parameters["times"].default
     assert f"in {8 * times:,} made-up runs" in FOURTH and "whole_exact.py simulate" in FOURTH
     assert 'SIZES = {"experts": 0.10' in bar and "one expert's gradient 10% too large" in FOURTH and X.BAR == 0.03

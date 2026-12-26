@@ -53,4 +53,4 @@ Adapters whose expert got no token are counted and left out before a distance is
 
 **Predictions.** G1: `ROUNDING`. G2: the adapters beyond 0.03 belong to experts with fewer than 16 tokens. G3: expert 16 of layer 4 is again beyond 0.03 on the same rows.
 
-**Limits:** 5,760 seconds for all steps, 900 of them for each process. The development box's check took about five minutes, and the third calculation has not been timed on a card.
+**Limits:** 6,660 seconds for all steps, 1,200 of them for each process. The development box's check took about five minutes, and the third calculation has not been timed on a card.
