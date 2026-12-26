@@ -70,7 +70,8 @@ def run(box):
         if e.code == B.OUT_OF_TIME:
             raise
         failed["gradients"] = e.said
-        box.write("dnm-gradients", {"failed": str(e)})
+        if not (box.receipts / "dnm-gradients.json").exists():     # it is written whole or not at all, and a finished one stays
+            box.write("dnm-gradients", {"failed": str(e)})
     left = min(box.limit("dnm times"), box.until - time.monotonic())
     try:
         with Watched(box.receipts / "gpuclk.txt"):

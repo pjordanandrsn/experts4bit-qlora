@@ -36,7 +36,7 @@ def gradients(**worse):
     """{arm: factor on its distance from fp32}."""
     names = {red.GROUPS[0]: [f"model.layers.{i}.mlp.experts.{p}" for i in range(48) for p in ("gate_up_lora_A", "gate_up_lora_B", "down_lora_A", "down_lora_B")],
              red.GROUPS[1]: [f"model.layers.{i}.self_attn.{p}_proj.lora_{x}" for i in range(48) for p in "qkvo" for x in "AB"],
-             **{g: [f"{i}.{m} {n}.0" for i in range(48) for m in ("self_attn", "mlp.experts") for n in range(2)] for g in red.GROUPS[2:]}}
+             **{g: [f"{i}.{'mlp.experts' if 'experts' in g else 'self_attn'} {n}.{t}" for i in range(48) for n in range(2) for t in range(2 if g == red.GROUPS[4] else 1)] for g in red.GROUPS[2:]}}
     table = {}
     for g, ns in names.items():
         table[g] = {}
@@ -48,8 +48,10 @@ def gradients(**worse):
 
 
 def counts(arm, passes):
-    once = bool(red.ARMS[arm][0])
-    return {"decoded_fwd": 2 * passes + 60 if once else 0, "decoded_dgrad": 2 * passes if once else 0, "kernel": 0 if once else 2 * passes, "dense": 0, "loop": 0}
+    env, mask = red.ARMS[arm]
+    once = bool(env)
+    return {"decoded_fwd": 2 * passes + 60 if once else 0, "decoded_dgrad": 2 * passes if once else 0, "kernel": 0 if once else 2 * passes, "dense": 0, "loop": 0,
+            "chunks": (20 if arm == "D" else 6) * passes if once else 0, "masked": (passes + 30) * mask, "unmasked": (passes + 30) * (not mask)}
 
 
 def cycle(number, ms=MS, busy=1.0):
@@ -64,8 +66,8 @@ KERNELS = {"A": [("_gemm_nf4_grouped_m64", 500.0), ("_dgrad_nf4_grouped", 270.0)
 
 def times():
     profile = lambda arm: {"card_ms": 1200.0, "wall_ms": 1500.0, "launches": 9000, "places": 3774, "kernels": [{"name": n, "ms": ms, "count": 80.0} for n, ms in KERNELS["A" if arm in "AB" else "C"]]}  # noqa: E731
-    return {"warm": [cycle(i) for i in range(red.WARM)], "cycles": [cycle(i) for i in range(red.CYCLES)], "ended": "the plan's cycles are done", "training_positions": [4000] * 6 + [1500] * 3 + [300],
-            "sizes": {str(s): {"positions": [s] * 4, "a_ms": 500.0, "saved": [x * wave(i) for i in range(red.PAIRS)], "counts": {arm: counts(arm, 48 * 4) for arm in "AB"}} for s, x in ((512, -20.0), (1024, 5.0), (2048, 80.0))}, "profiles": {arm: profile(arm) for arm in red.ARMS}}
+    return {"warm": [cycle(i) for i in range(red.WARM)], "cycles": [cycle(i) for i in range(red.CYCLES)], "ended": "the plan's cycles are done", "training_positions": [4000] * 6 + [1500] * 3 + [300], "positions": [[3700, 3800] * 4] * 8, "padding": [[90, 200] * 4] * 8,
+            "sizes": {str(s): {"positions": [s - 4, s - 2, s, s - 9], "padding": [0, 30, 40, 50], "a_ms": 500.0, "saved": [x * wave(i) for i in range(red.PAIRS)], "counts": {arm: counts(arm, 48 * 4) for arm in "AB"}} for s, x in ((512, -20.0), (1024, 5.0), (2048, 80.0))}, "profiles": {arm: profile(arm) for arm in red.ARMS}}
 
 
 LOG = "\n".join(f"{t:.2f} 2850, 60, 500.0" for t in range(1600))
@@ -97,7 +99,7 @@ def test_a_clean_box_gives_every_answer_that_the_plan_asks_for(read):
     assert {k: v["measured"] for k, v in t["beside what was expected"].items()}["frozen products, today and decoded once"] == [770, 770]        # B's profile is A's here
     assert t["beside what was expected"]["today's gradient, ms a layer at 4,096 positions"] == {"expected": (6.0, 8.2, 10.0), "measured": 6.1}
     assert {s: r["verdict"] for s, r in t["sizes"].items()} == {"512": red.COSTS, "1024": red.LITTLE, "2048": red.PAYS} and t["decoding pays from"] == 1024
-    assert t["share from a size on"] == {"512": [0.9, 0.99], "1024": [0.9, 0.99], "2048": [0.6, 0.833]}
+    assert not any(t["allocation retries"].values()) and t["share from a size on"] == {"512": [0.9, 0.99], "1024": [0.9, 0.99], "2048": [0.6, 0.833]}
     assert "decoding once: 250 ms a micro-batch" in got["verdict"]
 
 
@@ -125,6 +127,31 @@ def test_one_expert_far_off_is_seen_and_a_missing_gradient_is_the_arms_fault(rea
     assert arms["B"]["verdict"] == red.WORSE and arms["C"]["verdict"] == red.NEAR_ENOUGH
 
 
+def test_among_a_few_hundred_two_far_off_are_no_verdict_on_all(read):
+    """The attention has 384 adapters: the 1 in 100 furthest are four of them, and the plan judges only the middle and the furthest there."""
+    def says(factor, many):
+        doc = gradients()
+        for c in list(doc["table"][red.GROUPS[3]].values())[:many]:
+            c["B"] *= factor
+        return read(doc)["gradients"]["arms"]["B"]["verdict"]
+    assert says(1.8, 2) == red.NEAR_ENOUGH and says(9, 2) == red.UNCLEAR and says(1.7, 90) == red.WORSE
+
+
+def test_a_fault_of_the_attention_alone_is_not_hidden_by_the_experts_distances(read):
+    doc = gradients()
+    for g in red.GROUPS[2:]:
+        for c in doc["table"][g].values():
+            c.update({arm: d * (4 if "experts" in g else 3 if arm == "C" else 1) for arm, d in c.items() if arm in red.ARMS})
+    got = read(doc)["gradients"]["arms"]
+    assert got["C"]["verdict"] == red.WORSE and all("attention" in w for w in got["C"]["why"]) and got["B"]["verdict"] == red.NEAR_ENOUGH
+
+
+def test_a_whole_stack_without_a_gradient_is_the_arms_fault(read):
+    doc = gradients()
+    doc["table"][red.GROUPS[0]]["model.layers.7.mlp.experts.down_lora_A"]["B"] = [None] * EXPERTS
+    assert {k: v["verdict"] for k, v in read(doc)["gradients"]["arms"].items()} == {"B": red.WORSE, "C": red.NEAR_ENOUGH, "D": red.NEAR_ENOUGH}
+
+
 def change(path, value):
     def do(doc):
         for k in path[:-1]:
@@ -138,6 +165,7 @@ FAULTS = {"another e4b": (("e4b", "of_the_kit"), True, "another e4b"), "no paddi
           "a gradient without a token": (("tokens", "3"), [0] + [50] * 127, "got no token"), "A has none": (("table", red.GROUPS[1], "model.layers.0.self_attn.q_proj.lora_A", "A"), None, "none in A or in fp32"),
           "A is far from fp32": (("table", red.GROUPS[2]), lambda t: {n: {**c, "A": 0.05} for n, c in t.items()}, "from fp32"),
           "A decoded once": (("counts", "A"), counts("B", 96), "do not show its route"), "B did not": (("counts", "B"), counts("A", 96), "do not show its route"),
+          "C got a mask": (("counts", "C"), {**counts("C", 96), "masked": 1}, "was to get no mask"), "D's chunks are C's": (("counts", "D", "chunks"), 576, "not more than C's"),
           "a backward went another way": (("counts", "C", "decoded_dgrad"), 191, "do not show its route"), "no counts": (("counts",), {}, "do not show its route")}
 
 
@@ -189,12 +217,38 @@ def spoil(doc, arm, key, value, cycles=range(16)):
         doc["cycles"][i]["arms"][arm][key] = value
 
 
-@pytest.mark.parametrize(("key", "value", "why"), [("loss", [1.05, 1.1, 1.2, 1.3], "had the losses"), ("loss", [float("nan")] * 4, "had the losses"), ("kept", [None] * 8, "how many layers"), ("counts", counts("A", 384), "do not show its route")])
+@pytest.mark.parametrize(("key", "value", "why"), [("loss", [1.05, 1.1, 1.2, 1.3], "had the losses"), ("loss", [float("nan")] * 4, "had the losses"), ("kept", [None] * 8, "how many layers"), ("counts", counts("A", 384), "do not show its route"), ("counts", {**counts("B", 384), "unmasked": 48}, "was to get the mask")])
 def test_an_arm_that_did_other_work_is_not_read(read, key, value, why):
     doc = times()
     spoil(doc, "B", key, value, [5])
     got = verdicts(read(t=doc))
     assert why in got["decoding once"] and got["decoding once"].startswith("NOT READ") and got["no mask"].startswith("NOT READ") and got["both"] == red.PAYS
+
+
+def test_a_mask_or_a_chunk_size_that_did_nothing_is_no_answer(read):
+    doc = times()
+    spoil(doc, "C", "counts", {**counts("C", 384), "masked": 414, "unmasked": 0}, [5])
+    got = verdicts(read(t=doc))
+    assert "was to get no mask" in got["no mask"] and got["both"].startswith("NOT READ") and got["decoding once"] == red.PAYS
+    doc = times()
+    spoil(doc, "D", "counts", counts("C", 384), [5])
+    got = verdicts(read(t=doc))
+    assert "not more than C's" in got["chunks of 64 MiB"] and got["both"] == red.PAYS
+
+
+def test_a_micro_batch_without_padding_has_no_mask_in_any_arm(read):
+    doc = times()
+    doc["padding"][5] = [0, 200] * 4
+    some = {**counts("A", 384), "masked": 192, "unmasked": 192}
+    spoil(doc, "A", "counts", some, [5, 13])
+    assert verdicts(read(t=doc))["decoding once"] == red.PAYS
+    spoil(doc, "A", "counts", {**some, "masked": 191}, [5])
+    assert "was to get the mask" in " ".join(read(t=doc)["times"]["why"])
+
+
+def test_two_cycles_on_the_same_rows_are_one_answer():
+    cycles = [{"block": i % 8, "x": i % 8} for i in range(16)]
+    assert red.by_block(cycles, lambda c: c["x"]) == list(range(8)) and red.interval(red.by_block(cycles, lambda c: c["x"])) == [3.5, 1.45, 5.55]
 
 
 def test_when_there_are_no_times(read):
@@ -224,16 +278,17 @@ def test_what_the_times_can_say(read):
 
 
 def test_from_where_decoding_once_pays(read):
-    small = lambda *v: {str(s): {"verdict": x} for s, x in zip((512, 1024, 2048), v, strict=True)}  # noqa: E731
-    assert red.from_where(small(red.PAYS, red.NOTHING, red.PAYS), red.PAYS) == 2048 and red.from_where(small(red.PAYS, red.LITTLE, red.PAYS), red.PAYS) == 512
-    assert red.from_where(small(red.COSTS, red.COSTS, red.COSTS), red.PAYS) == 4096 and red.from_where(small(red.PAYS, red.PAYS, red.PAYS), red.NOTHING) is None
+    def says(main, *v):
+        return red.from_where({str(s): {"verdict": x, "positions": [s - 30, s - 9]} for s, x in zip((512, 1024, 2048), v, strict=True)}, main, 3750)
+    assert says(red.PAYS, red.PAYS, red.NOTHING, red.PAYS) == 2039 and says(red.PAYS, red.PAYS, red.LITTLE, red.PAYS) == 503          # the positions that were timed, not the budget
+    assert says(red.PAYS, red.COSTS, red.COSTS, red.COSTS) == 3750 and says(red.NOTHING, red.PAYS, red.PAYS, red.PAYS) is None
     doc = times()
     doc["sizes"]["1024"] = {"failed": "OutOfMemoryError"}
     got = read(t=doc)["times"]
     assert got["sizes"]["1024"]["verdict"].startswith("NOT READ") and got["decoding pays from"] == 2048
     doc["sizes"]["2048"]["counts"]["B"] = counts("A", 192)
     got = read(t=doc)["times"]
-    assert "do not show its route" in got["sizes"]["2048"]["verdict"] and got["decoding pays from"] == 4096
+    assert "do not show its route" in got["sizes"]["2048"]["verdict"] and got["decoding pays from"] == 3750
 
 
 def test_nothing_is_set_beside_the_forecast_on_a_slow_card_or_without_a_profile(read):
@@ -265,6 +320,7 @@ with open(os.environ["FAKE_LOG"], "a") as fh:
 if os.environ.get("FAKE_FAILS") == a[0]:
     sys.exit(1)
 shutil.copy(os.environ["FAKE_CHECK"] + f"/dnm-{a[0]}.json", get("--out"))
+sys.exit(os.environ.get("FAKE_FAILS") == a[0] + " late")
 """
 
 
@@ -306,6 +362,13 @@ def test_what_one_process_loses_the_other_keeps(ours, monkeypatch, which):
         assert got["gradients"]["verdict"] == red.UNREAD and not any("saves_ms" in r for r in got["times"]["changes"].values())
     else:
         assert got["times"]["verdict"] == red.UNREAD and got["gradients"]["verdict"] == "READ"
+
+
+def test_a_finished_receipt_outlives_a_late_failure(ours, monkeypatch):
+    monkeypatch.setenv("FAKE_FAILS", "gradients late")
+    assert B.run(ours) == B.B.STOPPED and list(json.loads((ours.receipts / "failed.json").read_text(encoding="utf-8"))) == ["gradients"]
+    got = json.loads((ours.receipts / "dnm_reading.json").read_text(encoding="utf-8"))
+    assert got["gradients"]["verdict"] == "READ" and got["times"]["changes"]["decoding once"]["verdict"] == red.PAYS
 
 
 def test_another_torch_is_refused_before_anything_is_begun(ours):

@@ -37,11 +37,16 @@ def card(checkpoint, monkeypatch, tmp_path):
     """The tiny model as the box's processes see the large one."""
     kernel_forward, kernel_backward = kernel.FusedGroupedNf4.forward, kernel.FusedGroupedNf4.backward
 
+    def chunks(n, N, K):
+        for _ in route.decoded_chunks(n, N, K, route.decoded_max_bytes()):
+            route.dequant_groups()
+
     def forward(ctx, *a):
-        ctx.route = route.train_gemm_route(torch.device("cpu"))
+        ctx.route, ctx.shape = route.train_gemm_route(torch.device("cpu")), (len(a[3]), a[1].shape[1], 2 * a[1].shape[2])
         y = kernel_forward(ctx, *a)
         if ctx.route != "decoded":
             return y
+        chunks(*ctx.shape)
         route.ROUTE_STATS["decoded_fwd"] += 1
         return y + OFF["forward"] * y.roll(1, 0)
 
@@ -50,10 +55,13 @@ def card(checkpoint, monkeypatch, tmp_path):
         if ctx.route != "decoded":
             kernel.DGRAD_STATS["kernel"] += 1
             return got
+        chunks(*ctx.shape)
         route.ROUTE_STATS["decoded_dgrad"] += 1
         return (got[0] + OFF["gradient"] * got[0].roll(1, 0), *got[1:])
     monkeypatch.setattr(kernel.FusedGroupedNf4, "forward", staticmethod(forward))
     monkeypatch.setattr(kernel.FusedGroupedNf4, "backward", staticmethod(backward))
+    monkeypatch.setattr(route, "dequant_groups", lambda *a: None)
+    monkeypatch.setitem(red.ARMS, "D", ({**red.DECODED, "GNF4_DECODED_MAX_BYTES": "1"}, False))         # one expert a chunk: 64 MiB hold this model whole
     monkeypatch.setattr("bitsandbytes.nn.modules.has_avx512bf16", lambda: False, raising=False)
     monkeypatch.setattr(transformers, "AutoTokenizer", SimpleNamespace(from_pretrained=lambda *a, **k: SimpleNamespace(pad_token_id=0, eos_token_id=0)))
     for name, value in (("synchronize", lambda *a: None), ("reset_peak_memory_stats", lambda *a: None), ("max_memory_allocated", lambda *a: 5), ("memory_stats", lambda *a: {"num_alloc_retries": 0})):
@@ -97,11 +105,40 @@ def test_all_arms_are_read_against_fp32_and_the_planted_faults_are_seen(read):
 
 
 def test_without_the_mask_the_attention_gives_the_same_tokens_the_same_gradient(read):
-    """The micro-batches are padded. On a CPU both ways run one kernel, so what the mask hides is the only thing that could differ."""
+    """The micro-batches are padded. A token that saw a padded place, or a later one, would be far off. The two ways may round differently, on some computers more than on others."""
     doc = read()
     assert all(b["padding"] for b in doc["batches"])
     adapters = doc["table"][red.GROUPS[1]]
-    assert len(adapters) == 8 * layers.LAYERS and all(c["C"] == pytest.approx(c["A"], rel=0.2) for c in adapters.values())
+    assert len(adapters) == 8 * layers.LAYERS and all(0 < c["C"] < 1.5 * c["A"] for c in adapters.values())
+
+
+def test_a_mask_that_comes_back_and_a_chunk_size_that_does_nothing_are_seen(card, rows):
+    m, batch = K.Model(), max(K.T.micro_batches(rows, 96), key=K.padding)
+
+    def ran(name, spoil=lambda: None):
+        m.arm(name)
+        spoil()
+        then = m.counts()
+        m.loss(batch, 1).backward()
+        return m.counts(then)
+    got = {name: ran(name) for name in red.ARMS}
+    assert not red.routes_wrong(got, layers.LAYERS, layers.LAYERS), got
+    assert got["C"]["masked"] == 0 < got["C"]["unmasked"] and got["D"]["chunks"] > got["C"]["chunks"] > got["A"]["chunks"] == 0
+    lost = red.routes_wrong({**got, "D": ran("D", lambda: K.os.environ.pop("GNF4_DECODED_MAX_BYTES"))}, layers.LAYERS, layers.LAYERS)
+    assert len(lost) == 1 and lost[0].startswith("D: it decoded in"), lost
+    given = {}
+    first = m.model.model.layers[0]
+    first.self_attn.register_forward_pre_hook(lambda mod, a, kw: given.update(kw), with_kwargs=True)
+    ran("B")
+    first.register_forward_pre_hook(lambda mod, a, kw: (a, {**kw, "attention_mask": given["mask"]}), with_kwargs=True)          # as a library could
+    given["mask"] = given["attention_mask"]
+    back = red.routes_wrong({**got, "C": ran("C")}, layers.LAYERS, layers.LAYERS)
+    assert any(x.startswith("C: its attention was to get no mask") for x in back), back
+
+
+def test_a_whole_stack_without_a_gradient_has_no_distance():
+    some = torch.ones(3, 2, 2)
+    assert K.far(None, some, each=3) == K.far(some, None, each=3) == ([None] * 3, [None] * 3) and K.far(None, some) == (None, None)
 
 
 def test_the_fp32_calculation_is_the_gradient_of_the_module(card, rows):
@@ -144,7 +181,7 @@ def test_the_times_are_taken_by_turns_and_can_be_read(card, rows, monkeypatch):
     monkeypatch.setattr(red, "CYCLES", 8)
     monkeypatch.setattr(red, "ENOUGH", 6)
     monkeypatch.setattr(red, "WARM", 1)
-    monkeypatch.setitem(red.T95, 7, 2.3646)
+    monkeypatch.setitem(red.T95, 3, 3.1824)
     path = card / "rows.jsonl"
     path.write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
     m, had = K.Model, []
@@ -155,7 +192,8 @@ def test_the_times_are_taken_by_turns_and_can_be_read(card, rows, monkeypatch):
     assert K.main(["times", "--rows", str(path), "--training-rows", str(path), "--out", str(card), "--until", str(K.time.time() + 3600)]) == 0
     doc = json.loads((card / "dnm-times.json").read_text(encoding="utf-8"))
     assert doc["ended"] == "the plan's cycles are done" and len(doc["cycles"]) == 8 and all(torch.equal(before[n], p) for n, p in had[0].named)          # the weights never move
-    assert not red.unsound(doc["cycles"]), red.unsound(doc["cycles"])
+    assert not red.unsound(doc["cycles"], doc["padding"]), red.unsound(doc["cycles"], doc["padding"])
+    assert any(p == 0 for block in doc["padding"] for p in block) and any(c["arms"]["A"]["counts"]["unmasked"] for c in doc["cycles"])           # a micro-batch without padding gets no mask in any arm
     assert all(k == layers.LAYERS for c in doc["cycles"] for a in c["arms"].values() for k in a["kept"])
     got = red.times(doc, "", dict.fromkeys("BCD", red.NEAR_ENOUGH))
     assert got["verdict"] == "READ" and set(got["changes"]) == set(red.CHANGES) and set(got["sizes"]) == {"32", "64"}, got

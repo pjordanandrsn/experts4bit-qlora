@@ -27,7 +27,7 @@ import whole_sides as W  # noqa: E402
 import whole_train as T  # noqa: E402
 
 DEVICE, SEED = "cuda", 0
-AFTER_S = 270                                              # kept for the shorter sizes and the profiles
+AFTER_S = 360                                              # kept for the shorter sizes and the profiles
 
 
 def told(e):
@@ -76,7 +76,23 @@ class Model:
                 grad_gate._seed_values(self.named, SEED)
         self.stats = {"decoded_fwd": (nf4_route.ROUTE_STATS, "decoded_fwd"), "decoded_dgrad": (nf4_route.ROUTE_STATS, "decoded_dgrad"), "kernel": (nf4_qlora.DGRAD_STATS, "kernel"), "dense": (nf4_qlora.DGRAD_STATS, "dense"),
                       "loop": (nf4_qlora.DGRAD_STATS, "loop")}
+        self.watch(nf4_route)
         self.prices()
+
+    def watch(self, nf4_route):
+        """An arm has to show that it was what its name says: count the chunks that the route decodes, and with what mask every attention module is called."""
+        seen, decode = {"chunks": 0, "masked": 0, "unmasked": 0}, nf4_route.dequant_groups
+
+        def chunk(*a):
+            seen["chunks"] += 1
+            return decode(*a)
+
+        def called(module, a, kw):
+            seen["unmasked" if kw.get("attention_mask") is None else "masked"] += 1
+        nf4_route.dequant_groups = chunk
+        for layer in self.model.model.layers:
+            layer.self_attn.register_forward_pre_hook(called, with_kwargs=True)
+        self.stats.update({k: (seen, k) for k in seen})
 
     def prices(self):
         """How many layers a micro-batch keeps under the limit is priced with the route that is set at that moment, and remembered. So each arm gets a memory of its own."""
@@ -215,10 +231,10 @@ class Replay:
                     by[n].copy_(was)
 
 
-def far(got, exact, each=False):
-    """(the size in fp32, how far ``got`` is from it, as a share of that size). ``each``: for every expert by itself. None where there is no gradient at all."""
+def far(got, exact, each=0):
+    """(the size in fp32, how far ``got`` is from it, as a share of that size). ``each``: for every one of so many experts by itself. None where there is no gradient at all."""
     if exact is None or got is None:
-        return ([None], [None]) if each else (None, None)
+        return ([None] * each, [None] * each) if each else (None, None)
     got, exact = (t.to(DEVICE).double().flatten(1) if each else t.to(DEVICE).double().flatten()[None] for t in (got, exact))
     size = exact.norm(dim=1)
     d = (got - exact).norm(dim=1) / size
@@ -240,15 +256,15 @@ def gradients(rows, out):
     bad, expert_at, expert, attention_at = replay.planted()
     print("the arms are read, now the plain loop in fp32", flush=True)
     counts, exact = {k: v["counts"] for k, v in got.items()}, replay.in_fp32()
-    stacks = [n for n, _ in m.named if ".mlp.experts." in n]
+    stacks = {n: len(p) for n, p in m.named if ".mlp.experts." in n}
     table = {}
-    for group, what, names in ((red.GROUPS[0], "grads", stacks), (red.GROUPS[1], "grads", [n for n, _ in m.named if n not in stacks]), (red.GROUPS[2], "outputs", list(exact["outputs"])), (red.GROUPS[3], "passed down", list(exact["passed down"]))):
+    for group, what, of_experts in zip(red.GROUPS, ("grads", "grads", "outputs", "outputs", "passed down", "passed down"), (True, False) * 3, strict=True):
         table[group] = {}
-        for n in names:
-            columns = {arm: far(g[what][n], exact[what][n], each=group == red.GROUPS[0]) for arm, g in got.items()}
+        for n in (n for n in exact[what] if (n in stacks if what == "grads" else ".self_attn" not in n) == of_experts):
+            columns = {arm: far(g[what][n], exact[what][n], each=stacks.get(n, 0)) for arm, g in got.items()}
             table[group][n] = {"size": columns["A"][0], **{arm: d for arm, (_, d) in columns.items()}}
     doc = {"batches": [{"rows": len(b), "positions": positions(b), "padding": padding(b)} for b in batches], "tokens": X.tokens({"tape": replay.tape}), "table": table, "counts": counts, "layer_passes": len(replay.calls) // 2,
-           "planted": {"expert": {"at": f"{expert_at}[{expert}]", "reads": far(bad[expert_at], exact["grads"][expert_at], each=True)[1][expert]}, "attention": {"at": attention_at, "reads": far(bad[attention_at], exact["grads"][attention_at])[1]}},
+           "planted": {"expert": {"at": f"{expert_at}[{expert}]", "reads": far(bad[expert_at], exact["grads"][expert_at], each=stacks[expert_at])[1][expert]}, "attention": {"at": attention_at, "reads": far(bad[attention_at], exact["grads"][attention_at])[1]}},
            "d_unlike_c": sum(not alike(got["D"]["grads"][n], got["C"]["grads"][n]) for n, _ in m.named), "switched_off": m.off, **m.about()}
     write(doc, out / "dnm-gradients.json")
     print(f"GRADIENTS {red.gradients(doc)['verdict']}", flush=True)
@@ -326,11 +342,8 @@ class Clock:
         return {"number": number, "block": block, "span": [began, time.time()], "arms": arms}
 
     def shorter(self, size):
-        """What decoding once is worth on micro-batches of another token budget: A and B by turns, forward and backward alone."""
-        batches = sorted(T.micro_batches(shuffled(self.rows), size), key=positions)
-        lengths = [positions(b) for b in batches]
-        at = min(range(len(batches)), key=lambda i: abs(lengths[i] - sum(lengths) / len(lengths)))
-        some = batches[max(0, min(at - red.EACH_SIZE // 2, len(batches) - red.EACH_SIZE)):][:red.EACH_SIZE]
+        """What decoding once is worth on the micro-batches nearest to ``size`` positions: A and B by turns, forward and backward alone."""
+        some = sorted(T.micro_batches(shuffled(self.rows), size), key=lambda b: abs(positions(b) - size))[:red.EACH_SIZE]
         ms, counts = {"A": [], "B": []}, {}
         for i in range(-1, red.PAIRS):                     # the first pair is not counted
             for name in ("AB", "BA")[i % 2]:
@@ -344,7 +357,7 @@ class Clock:
                 if i >= 0:
                     ms[name].append((time.perf_counter() - t) * 1e3 / len(some))
                     counts[name] = self.m.counts(then)
-        return {"positions": [positions(b) for b in some], "a_ms": sum(ms["A"]) / len(ms["A"]), "saved": [round(a - b, 3) for a, b in zip(ms["A"], ms["B"], strict=True)], "counts": counts}
+        return {"positions": [positions(b) for b in some], "padding": [padding(b) for b in some], "a_ms": sum(ms["A"]) / len(ms["A"]), "saved": [round(a - b, 3) for a, b in zip(ms["A"], ms["B"], strict=True)], "counts": counts}
 
     def profile(self, name):
         from torch.profiler import ProfilerActivity, profile
@@ -379,7 +392,7 @@ class Clock:
             for into, names, run in (("sizes", red.SIZES, self.shorter), ("profiles", red.ARMS, self.profile)):          # the profiles last: a profiler may leave something of itself behind
                 for name in names:
                     try:
-                        W.require(time.time() + 30 < self.until, "no time was left for it")
+                        W.require(time.time() + 60 < self.until, "no time was left for it")
                         self.doc[into][str(name)] = run(name)
                     except Exception as e:                 # the times stand without it, and the reading says what is missing
                         self.doc[into][str(name)] = {"failed": told(e)}
