@@ -134,11 +134,13 @@ def common_form(model, side, out):
     return {"common": str(path), "base": base}
 
 
-def check_rows(rows, settings):
-    """Three updates of 16 rows, in the micro-batches of these settings: (rows, rows a micro-batch). A full micro-batch never exceeds the token budget."""
+def check_rows(rows, settings, skip=0):
+    """Three updates of 16 rows, in the micro-batches of these settings: (rows, rows a micro-batch). A full micro-batch never exceeds the token budget.
+    ``skip``: how many such threes come before these."""
     micro = settings["micro_tokens"] // CHECK_ROW
-    short = [r for r in rows if len(r["input_ids"]) <= CHECK_ROW][:3 * micro * settings["accum"]]
-    W.require(len(short) == 3 * micro * settings["accum"], "too few short rows for the gradient check")
+    n = 3 * micro * settings["accum"]
+    short = [r for r in rows if len(r["input_ids"]) <= CHECK_ROW][skip * n:(skip + 1) * n]
+    W.require(len(short) == n, "too few short rows for the gradient check")
     return short, micro
 
 
@@ -159,11 +161,12 @@ def released(A, proof):
     return own, seen
 
 
-def check(rows, settings, out, proof, *, model_of=None):
-    """The full pass's gradient check, on the model as these settings make it: every module of the fast path against e4b's plain loop."""
+def check(rows, settings, out, proof, *, model_of=None, skip=0, loop=None, plain=None):
+    """The full pass's gradient check, on the model as these settings make it: every module of the fast path against e4b's plain loop. ``loop``, ``plain``:
+    in place of the training loop and of the way back to the plain one, for planted faults (whole_exact.py)."""
     A, F = harness()
     A, packages = released(A, proof)
-    rows, micro = check_rows(rows, settings)
+    rows, micro = check_rows(rows, settings, skip)
 
     def ours(a):
         from experts4bit_qlora.recipe import prepare_qlora_training
@@ -172,13 +175,13 @@ def check(rows, settings, out, proof, *, model_of=None):
         print("the model is loaded, now the fast path", flush=True)
         return ready.model, {"n_layers": A.T.n_layers_of(ready.model.config)[0], "n_patched": ready.report["fused_expert_modules"], "tokenizer_obj": AutoTokenizer.from_pretrained(W.MODEL["e4b"])}
 
-    def plain(model):
+    def back(model):
         from experts4bit_qlora import disable_fast_train
         print("the fast path is done, now the plain loop, twice", flush=True)
-        return disable_fast_train(model)
+        return (plain or disable_fast_train)(model)
     a = F.options(A, "e4b", model=W.MODEL["e4b"], revision="main", out=out, steps=F.GRADIENT_STEPS, micro=micro, accum=settings["accum"])
     a.alpha = R["alpha"]
-    return {**F.gradients(A, a, model_of or ours, [{**r, "id": i} for i, r in enumerate(rows)], out=out, plain=plain), "packages": packages}
+    return {**F.gradients(A, a, model_of or ours, [{**r, "id": i} for i, r in enumerate(rows)], loop, out=out, plain=back), "packages": packages}
 
 
 def only_too_far(got):

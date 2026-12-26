@@ -3,6 +3,7 @@
 # The whole runs on a rented box, controller side: packs this kit at the checked-out commit, starts whole_start.sh there, waits, and brings the
 # receipts home. It creates and destroys nothing.
 #   whole_drive.sh dev e4b|unsloth|axolotl          a development box
+#   whole_drive.sh exact                            e4b's gradients against fp32 (WHOLERUNS-AMENDMENT-4.md)
 #   whole_drive.sh race PLAN BOX                    box 1 to 6 of the race, by the plan that whole_read.py decide wrote
 # Ends with the box's own code (whole_box.py), or 20 the kit did not get there, 21 it did not start, 22 its files did not come home, 23 no exit
 # code, 24 a success that the box did not record, 26 a code that whole_box.py does not have, 78 refused before anything was sent.
@@ -28,9 +29,10 @@ mkdir "$STAGE/kit" && git -C "$REPO" archive "$COMMIT" $KIT | unpack "$STAGE/kit
 printf '%s\n' "$COMMIT" > "$STAGE/KIT_COMMIT"
 case "${1:-} $#" in
   "dev 2") case "$2" in e4b|unsloth|axolotl) ARGS="dev $2";; *) no "'$2' is no side";; esac;;
+  "exact 1") ARGS=exact;;
   "race 3") [[ "$3" =~ ^[1-6]$ ]] && [ -s "$2" ] || no "race takes the plan's file and a box from 1 to 6"
             cp "$2" "$STAGE/race.json"; ARGS="race --plan race.json --box $3";;
-  *) no "'$*' is neither a development box nor a box of the race";;
+  *) no "'$*' is neither a development box, nor exact, nor a box of the race";;
 esac
 W=${WHOLE_BOX_FOLDER:-/root/whole}; POLL=${WHOLE_POLL_S:-60}; END=$((E4B_RENT_DEADLINE_EPOCH - $(python3 -c "import sys; sys.path.insert(0, '$HERE'); import whole_sides as W; print(W.END_S)"))) || no "whole_sides.py does not read"
 NONCE=$(python3 -c 'import secrets; print(secrets.token_hex(16))') || no "no nonce"

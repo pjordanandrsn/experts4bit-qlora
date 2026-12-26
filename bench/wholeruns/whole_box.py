@@ -3,6 +3,7 @@
 
     python3 whole_box.py race --plan race.json --box 1 --work FOLDER       one of the six boxes of the race, with its order and seed. This is the one command
     python3 whole_box.py dev e4b|unsloth|axolotl --work FOLDER             a development box: installs, trials, trainings, scores
+    python3 whole_box.py exact --work FOLDER                               e4b's gradients against fp32 (WHOLERUNS-AMENDMENT-4.md)
 
 It starts from a clean machine: every environment, download and cache lies in FOLDER, and each side gets an empty home of its own. Everything is
 written to FOLDER/receipts as soon as it is known. Exit codes: 0 done, 10 the machine is refused before anything of ours has run on it, 11 an
@@ -186,6 +187,10 @@ class Box:
         self.tool()
         self.get_rows()
 
+    def prove(self):
+        """The installed packages are, file for file, the release's or the commit's."""
+        self.step("proof", [f"{self.kit_env['env']}/bin/python", f"{self.kit}/bench/wholeruns/whole_proof.py", str(self.receipts / "proof.json"), *([json.dumps(self.commits)] if self.commits else [])], self.kit_env["vars"], "proof", code=NOT_INSTALLED)
+
     def alone(self):
         """Axolotl's package that is built on the machine, by itself."""
         env, began = C.fresh(self.work / "deepspeed"), time.monotonic()
@@ -199,7 +204,7 @@ class Box:
         self.kit_env = self.install("e4b", self.work / "e4b")
         envs, failed = {"e4b": self.kit_env}, {}
         if side == "e4b":                                  # at once, while the index can be asked again, and not on the card after the gradients
-            self.step("proof", [f"{self.kit_env['env']}/bin/python", f"{self.kit}/bench/wholeruns/whole_proof.py", str(self.receipts / "proof.json"), *([json.dumps(self.commits)] if self.commits else [])], self.kit_env["vars"], "proof", code=NOT_INSTALLED)
+            self.prove()
         self.tool()
         for s in W.installs(side)[1:]:
             try:
@@ -286,6 +291,35 @@ class Box:
         run = {**run, "name": name, "folder": str(folder), "facts": json.loads(facts.read_text(encoding="utf-8")) if facts.is_file() else None}
         self.write(f"run-{name}", run)
         return {**run, "card": run["card"] and {k: v for k, v in run["card"].items() if k != "each"}}
+
+
+# ---- the box that reads e4b's gradients in fp32 ------------------------------------------------------------------------------------
+def exact(box):
+    """Three gradient checks, each with the third calculation of whole_exact.py after it (WHOLERUNS-AMENDMENT-4.md). Nothing is timed, trained to its end
+    or scored. The first has the start and the rows of e4b's development box. The other two have the settings of whole_exact.json."""
+    import whole_exact as X
+    own = box.kit_env = box.install("e4b", box.work / "e4b")
+    box.write("torch", {"e4b": build(own["env"])})
+    box.prove()
+    box.get_rows()
+    box.begin()
+    env = C.inside(own["env"], {**own["vars"], **box.hub, "CUBLAS_WORKSPACE_CONFIG": ":4096:8", **W.threads()})
+    box.step("load-e4b-1", W.fetch("e4b", W.START["e4b"], env=own["env"], kit=box.kit, rows=box.rows(W.TRIAL), out=box.work / "load"), env, "fetch 61 GB", whose="e4b")
+    chosen = json.loads((HERE / "whole_exact.json").read_text(encoding="utf-8"))["settings"]
+    for what in X.RUNS:
+        out = box.work / f"exact-{what}"
+        box.step(out.name, [f"{own['env']}/bin/python", f"{box.kit}/bench/wholeruns/whole_exact.py", what, "--rows", str(box.rows(W.EXAMPLES)), "--settings", json.dumps(W.START["e4b"] if what == "again" else chosen),
+                            "--proof", str(box.receipts / "proof.json"), "--out", str(out)], env, "exact", whose="e4b")
+        said = json.loads((out / "exact.json").read_text(encoding="utf-8"))
+        box.write(out.name, said)
+        if (gate := out / "grad_gate-e4b.json").is_file():
+            shutil.copy(gate, box.receipts / f"{out.name}-gate.json")
+        box.released(out.name, said)
+    got = X.read(box.receipts)
+    box.write("exact", got)
+    if got["verdict"] == "NOT_READ":
+        raise Stop(f"the gradients could not be read: {'; '.join(got['why'])}", NOT_READ, "e4b")
+    return X.report(got)
 
 
 # ---- a development box ---------------------------------------------------------------------------------------------------------
@@ -493,12 +527,12 @@ def beside(doc, plan, ours=()):
 
 def needed(o, plan):
     """The seconds that every step at its limit takes."""
-    return W.seconds(W.schedule(o.side)) if o.what == "dev" else plan["box_needs_s"]
+    return {"dev": lambda: W.seconds(W.schedule(o.side)), "exact": lambda: W.seconds(W.EXACT), "race": lambda: plan["box_needs_s"]}[o.what]()
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("what", choices=("race", "dev"))
+    ap.add_argument("what", choices=("race", "dev", "exact"))
     ap.add_argument("side", nargs="?", choices=W.SIDES)
     ap.add_argument("--plan", type=Path)
     ap.add_argument("--box", type=int, help="1 to 6, by the plan's list of orders and seeds")
@@ -508,7 +542,7 @@ def main(argv=None):
     ap.add_argument("--ours", type=Path, nargs="*", default=[], help="receipts of our boxes, to print beside")
     ap.add_argument("--any-card", action="store_true", help="run on another card than an RTX 5090. The times are then not comparable")
     o = ap.parse_args(argv)
-    W.require((o.what == "dev") == (o.side is not None) and (o.what == "race") == bool(o.plan and o.box), "dev takes a side, race takes --plan and --box")
+    W.require((o.what == "dev") == (o.side is not None) and (o.what == "race") == bool(o.plan and o.box), "dev takes a side, race takes --plan and --box, exact takes neither")
     plan = json.loads(o.plan.read_text(encoding="utf-8")) if o.plan else None
     seconds = needed(o, plan)
     if o.hours is not None and seconds > 3600 * o.hours:
@@ -518,7 +552,7 @@ def main(argv=None):
     work.mkdir(parents=True, exist_ok=True)
     W.require(not any(work.iterdir()), f"{work} is not empty, and every side has to start from nothing")
     with C.Net() as net:
-        commits = json.loads((HERE / "whole_commits.json").read_text(encoding="utf-8")) if o.what == "dev" else None
+        commits = json.loads((HERE / "whole_commits.json").read_text(encoding="utf-8")) if o.what != "race" else None
         box = Box(work, versions=json.loads((HERE / "whole_pins.json").read_text(encoding="utf-8")), net=net, until=until, commits=commits)
         try:
             box.write("machine", floors(work, any_card=o.any_card))
@@ -530,6 +564,8 @@ def main(argv=None):
                 doc = dev(box, o.side)
                 box.write(f"dev-{o.side}", doc)
                 print("\n".join(doc["notes"]))
+            elif o.what == "exact":
+                print(exact(box))
             else:
                 doc = race(box, plan, o.box, o.name)
                 box.write(doc["id"], doc)

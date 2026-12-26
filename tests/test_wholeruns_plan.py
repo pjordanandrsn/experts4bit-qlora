@@ -2,6 +2,7 @@
 """The numbers that the plan of the whole runs takes from this repository, made again from the files that hold them."""
 
 import importlib.util
+import inspect
 import json
 import math
 import random
@@ -13,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PLAN = " ".join((ROOT / "bench/fullpass/WHOLERUNS-PREREG.md").read_text(encoding="utf-8").split())
 SECOND = " ".join((ROOT / "bench/fullpass/WHOLERUNS-AMENDMENT-2.md").read_text(encoding="utf-8").split())
 THIRD = " ".join((ROOT / "bench/fullpass/WHOLERUNS-AMENDMENT-3.md").read_text(encoding="utf-8").split())
+FOURTH = " ".join((ROOT / "bench/fullpass/WHOLERUNS-AMENDMENT-4.md").read_text(encoding="utf-8").split())
 SET = json.loads((ROOT / "bench/fullpass/fullpass_set.json").read_text(encoding="utf-8"))
 
 
@@ -161,3 +163,13 @@ def test_what_six_boxes_can_see():
             assert got > 99 if said == 99 else abs(got - said) < 1.2, (sd, true, got)
         assert f"| {sd:.0%} | " + " | ".join(("over 99% of the time" if k == 0 and x == 99 else "over 99%" if x == 99 else f"{x}%") for k, x in enumerate(row)) + " |" in PLAN
     assert round(100 * 0.98 ** 12) == 78 and "only 78% of such races" in PLAN
+
+
+def test_the_fourth_amendment_says_what_its_program_does():
+    X, bar = kits("whole_exact"), (ROOT / "bench/fullpass/fullpass_bar.py").read_text(encoding="utf-8")
+    judged, sides = X.judge([("", 1, 1, 1, 1, 1)] * 100), X.W
+    assert [r["most"] for r in judged.values()] == [1.5, 1.5, 1.5, 2.0, 2.0] and FOURTH.count("| 1.5 times") == 3 and FOURTH.count("| 2 times | `CANNOT_TELL`") == 2 and X.RUNS == ("again", "other", "planted")
+    assert sides.seconds(sides.EXACT) == 5760 and "5,760 seconds for all steps, 900 of them for each process" in FOURTH and sides.LIMIT_S["exact"] == 900
+    times = inspect.signature(X.simulate).parameters["times"].default
+    assert f"in {8 * times:,} made-up runs" in FOURTH and "whole_exact.py simulate" in FOURTH
+    assert 'SIZES = {"experts": 0.10' in bar and "one expert's gradient 10% too large" in FOURTH and X.BAR == 0.03

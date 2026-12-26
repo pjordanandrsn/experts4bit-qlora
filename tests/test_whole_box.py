@@ -79,6 +79,24 @@ if os.environ.get("FAKE_PROOF"):
     sys.exit(1)
 json.dump({"experts4bit-qlora": {"version": "1", "asked": sys.argv[2:]}}, open(sys.argv[1], "w"))
 """
+EXACT = """
+import json, os, sys
+a = sys.argv[1:]
+get = lambda k: a[a.index(k) + 1]
+assert "experts4bit-qlora" in json.load(open(get("--proof"))) and os.environ["CUBLAS_WORKSPACE_CONFIG"] == ":4096:8"
+with open(os.environ["FAKE_LOG"], "a") as fh:
+    fh.write(json.dumps(["exact", a[0], json.loads(get("--settings")), get("--rows")[-15:], os.environ["VIRTUAL_ENV"], os.environ["HF_HOME"]]) + "\\n")
+if os.environ.get("FAKE_FAILS") == a[0]:
+    sys.exit(1)
+os.makedirs(get("--out"))
+name, n = "model.layers.4.mlp.experts.gate_up_lora_A", 400
+fast = [0.004] * n
+if a[0] == "planted":
+    fast[-1] = 0.1
+json.dump({"what": a[0], "settings": {}, "check": {"wrong": [], "against_plain": {"too_far": []}}, "planted": {"experts": {"gradient": [f"{name}[399]"]}} if a[0] == "planted" else None, "tokens": {"4": [1] * n},
+           "table": {name: {"size": [1.0] * n, "fast": fast, "plain": [0.004] * n, "apart": fast}}, "e4b": {"version": "1", "of_the_kit": os.environ.get("FAKE_KIT") == "1"}}, open(get("--out") + "/exact.json", "w"))
+json.dump({}, open(get("--out") + "/grad_gate-e4b.json", "w"))
+"""
 AXOLOTL = """
 import json, os, sys, time
 c = json.load(open(sys.argv[2]))
@@ -125,7 +143,7 @@ def guess(model_bytes, install_s, install_bytes, trial, examples):
 def box(tmp_path, monkeypatch):
     kit = tmp_path / "kit"
     (kit / "bench/wholeruns").mkdir(parents=True)
-    for name, text in (("whole_train.py", TRAIN), ("whole_score.py", SCORE), ("whole_rows.py", ""), ("whole_proof.py", PROOF)):
+    for name, text in (("whole_train.py", TRAIN), ("whole_score.py", SCORE), ("whole_rows.py", ""), ("whole_proof.py", PROOF), ("whole_exact.py", EXACT)):
         (kit / "bench/wholeruns" / name).write_text(text, encoding="utf-8")
     (tmp_path / "axolotl").write_text(f"#!{sys.executable}\n{AXOLOTL}", encoding="utf-8")
     (tmp_path / "axolotl").chmod(0o755)
@@ -287,6 +305,37 @@ def test_e4b_is_scored_by_the_common_program_or_not_at_all(box, monkeypatch):
     monkeypatch.setenv("FAKE_BASE", "other")
     doc = B.race(box, planned(60), 1)
     assert [doc["sides"][s]["how"] for s in W.SIDES] == [None, "own", "own"] and "not those of the common program" in doc["sides"]["e4b"]["why"] and doc["sides"]["e4b"]["loss"] is None
+
+
+# ---- e4b's gradients in fp32 -------------------------------------------------------------------------------------------------------
+def test_the_box_reads_e4bs_gradients_three_times(box, monkeypatch, tmp_path):
+    from pathlib import Path as P
+    chosen = json.loads((P(B.__file__).with_name("whole_exact.json")).read_text(encoding="utf-8"))["settings"]
+    said = B.exact(box)
+    assert "**ROUNDING**" in said and box.steps == ["install-e4b", "packages-e4b", "proof", "data", "rows", "load-e4b-1", "exact-again", "exact-other", "exact-planted"] and box.installed() == ["e4b"]
+    assert [(x[1], x[2], x[3]) for x in log("exact")] == [("again", W.START["e4b"], "rows-3000.jsonl"), ("other", chosen, "rows-3000.jsonl"), ("planted", chosen, "rows-3000.jsonl")]
+    assert {x[5] for x in log("exact")} == {log("e4b")[0][5]}                                                              # the model that the first load brought
+    kept = {p.name for p in box.receipts.glob("exact*")}
+    assert {"exact.json", *(f"exact-{w}{end}" for w in ("again", "other", "planted") for end in (".json", "-gate.json", ".txt"))} == kept and (box.receipts / "begun.json").is_file()
+    monkeypatch.setenv("FAKE_FAILS", "other")
+    with pytest.raises(B.Stop, match="exact-other: exit code 1") as e:
+        B.exact(new(tmp_path / "fails", box.kit))
+    assert e.value.code == B.STOPPED and (tmp_path / "fails/receipts/exact-again.json").is_file()
+    monkeypatch.delenv("FAKE_FAILS")
+    monkeypatch.setenv("FAKE_KIT", "1")
+    with pytest.raises(B.Stop, match="came from the kit's checkout") as e:
+        B.exact(new(tmp_path / "kits", box.kit))
+    assert e.value.code == B.NOT_READ
+
+
+def test_that_box_needs_neither_a_side_nor_a_plan(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(C, "Net", lambda: type("N", (), {"__enter__": lambda s: Net(), "__exit__": lambda *a: None})())
+    monkeypatch.setattr(B, "floors", lambda *a, **k: {})
+    monkeypatch.setattr(B, "exact", lambda box: f"read at {sorted(box.commits)}")
+    assert B.main(["exact", "--work", str(tmp_path / "w")]) == 0 and "read at ['experts4bit-qlora', 'grouped-nf4-gemm']" in capsys.readouterr().out
+    assert B.main(["exact", "--work", str(tmp_path / "v"), "--hours", "1.59"]) == B.REFUSED and "come to 1.60 hours" in capsys.readouterr().out
+    with pytest.raises(W.Refused, match="exact takes neither"):
+        B.main(["exact", "e4b", "--work", str(tmp_path / "u")])
 
 
 # ---- the machine -----------------------------------------------------------------------------------------------------------------

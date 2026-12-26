@@ -55,7 +55,7 @@ VOID, MISS = ("machine", "network", "box", "kit"), ("library", "instructions")  
 
 # ---- the longest that a step may take, in seconds -----------------------------------------------------------------------------
 LIMIT_S = {"floors": 120, "install e4b": 600, "install unsloth": 600, "install axolotl": 900, "uv": 120, "proof": 300, "deepspeed": 600, "packages": 60, "data": 300, "rows": 180,
-           "fetch 61 GB": 1500, "fetch 18 GB": 600, "trial": 480, 3000: 1800, 1000: 780, "trial axolotl": 1200, "3000 axolotl": 3000, "1000 axolotl": 1600, "few axolotl": 900, "after": 400, "after, not scored": 120, "check": 900, "few": 300, "development": 780, "untrained development": 2400, "untrained loss": 600,
+           "fetch 61 GB": 1500, "fetch 18 GB": 600, "trial": 480, 3000: 1800, 1000: 780, "trial axolotl": 1200, "3000 axolotl": 3000, "1000 axolotl": 1600, "few axolotl": 900, "after": 400, "after, not scored": 120, "check": 900, "exact": 900, "few": 300, "development": 780, "untrained development": 2400, "untrained loss": 600,
            "held": 1200, "untrained held": 2100}            # these two are guesses. They are set anew from what the development boxes measure, before any race (WHOLERUNS-AMENDMENT-3.md)
 BOX_S = 6 * 3600                                           # the longest a box may run
 START_S, END_S = 12 * 60, 5 * 60                           # of those hours: until the machine is up and the kit is on it, and to bring the receipts home
@@ -126,6 +126,9 @@ def schedule(side):
     return ["floors", "install e4b", *["proof"] * ours, "uv", *(["deepspeed"] if side == FIRST else []), *(f"install {s}" for s in installs(side) if s != "e4b"), *["packages"] * len(installs(side)), "data", "rows", *models,
             "untrained development" if ours else "untrained loss", *["check"] * 2 * ours, *[trial] * trials, *["after"] * len(forms(side)), *["after, not scored"] * (trials - len(forms(side))),
             *[limit_of(side, "few")] * len(forms(side)), *[limit_of(side, EXAMPLES), "after", limit_of(side, SHORT), "after"] * twice, *["development"] * 2 * twice, *([] if ours else ["trial", "after, not scored"])]
+
+
+EXACT = ("floors", "install e4b", "packages", "proof", "data", "rows", "fetch 61 GB", "exact", "exact", "exact")            # the box of WHOLERUNS-AMENDMENT-4.md
 
 
 def race_schedule(sides):
