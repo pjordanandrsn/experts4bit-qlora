@@ -1,4 +1,15 @@
-# Lane DNM, results: both changes pay, together a quarter of a long micro-batch
+# Lane DNM, results: on rows that are half padding, the three switches save 46 % of the trainer's step
+
+| switches, all off by default | one by one | layer-major, experts offloaded |
+|---|---:|---:|
+| today, ms a micro-batch | 1,562 | 1,701 |
+| the padding left out of the experts, `E4B_TRAIN_PAD_EXPERTS=0` | 976, **38 % less** | 1,139, **33 % less** |
+| `GNF4_DECODED_FROM_ROWS=on` and `E4B_TRAIN_PAD_MASK=0` | 1,224, 22 % less | 1,396, 18 % less |
+| **all three** | 839, **46 % less** | 1,018, **40 % less** |
+
+Qwen3-30B-A3B, one RTX 5090, e4b's own trainer on alpaca, where half of all positions are padding. The sixth box decided it. The experts' gradients are as near to fp32 as today's. **No whole training was run with all three yet. The switches exist on development branches, and no release has them.**
+
+On long micro-batches with little padding (about 3,800 positions, the fourth box) the two earlier switches had these savings:
 
 | change | switch, off by default | verdict | saves of a micro-batch |
 |---|---|---|---:|
@@ -7,7 +18,61 @@
 | both | | **`PAYS`** | 25 % |
 | chunks of 64 MiB | | nothing shown | |
 
-Qwen3-30B-A3B, one RTX 5090, micro-batches of about 3,800 positions. The fourth box decided, on the switches as they are built. **The fifth ran e4b's own trainer with both: both of its loops `RUN`.** There the rows are short, and the two save about 10 %. **The switches exist on development branches. No release has them, and no whole training was run with them.**
+# The sixth box: the padding left out of the experts
+
+**Read on 2026-12-29.** [Amendment 5](DNM-AMENDMENT-5.md) was public before it ran. Kit: `6ca791ba4`. The arms took turns inside the installed trainer's own loop, on the same rows and with the same weights. All 48 turns of the 24 groups count one by one, and all 20 layer-major. The card ran at 2,707 MHz.
+
+| what is left out or added | loop | saves, ms a micro-batch | 95 % interval | share | verdict |
+|---|---|---:|---:|---:|---|
+| the padding left out of the experts | one by one | 586 | 520 to 653 | 38 % | **`PAYS`** |
+| the same beside the two earlier switches | one by one | 384 | 324 to 445 | 31 % | **`PAYS`** |
+| all three against today | one by one | 723 | 660 to 786 | 46 % | **`PAYS`** |
+| the padding left out of the experts | layer-major | 562 | 490 to 634 | 33 % | **`PAYS`** |
+| the same beside the two earlier switches | layer-major | 379 | 297 to 460 | 27 % | **`PAYS`** |
+| all three against today | layer-major | 683 | 611 to 756 | 40 % | **`PAYS`** |
+
+**The gradients: both arms are `AS NEAR AS A`.** The distance from fp32 of 11,884 experts' adapters, in the middle of nine pairs:
+
+| | today | padding left out | all three |
+|---|---:|---:|---:|
+| the middle one | 0.50 % | 0.50 % | 0.52 % |
+| 99 of 100 are nearer | 0.58 % | 0.58 % | 0.61 % |
+| the furthest | 1.36 % | 1.36 % | 1.29 % |
+
+- The planted fault, one adapter a tenth too strong, read 10 % in every pair.
+- The furthest loss of a step was 0.6 % from today's with the padding left out, and 1.1 % with all three. The means lie within 0.1 %.
+- The length of a step's whole gradient was up to 7.6 % from today's in single steps, and equal in the mean (within 0.4 %). The two earlier switches, which leave no padding out, differ as much (6.9 %). So this is rounding, and not the padding.
+
+## Why it saves so much
+
+| one by one, all timed steps | today | padding left out |
+|---|---:|---:|
+| adapter calls that went expert by expert | 2,812 of 18,432 | 0 |
+| kernel launches a micro-batch | 38,896 | 20,836 |
+| the frozen products, ms on the card | 697 | 409 |
+| everything else, ms on the card | 757 | 534 |
+| the time follows the share of padding (correlation) | 0.66 | -0.86 |
+| the time follows the number of tokens (correlation) | -0.42 | 0.94 |
+
+Padding tokens are alike, so they all go to the same few experts. Those get so many rows that the adapters' padded block grows too large, and each expert is computed by itself. Without the padding that doesn't happen. A step's time now follows the tokens in it.
+
+## Against the forecast
+
+| expected | read |
+|---|---|
+| 30 to 50 % saved one by one | 38 % |
+| as much beside the two earlier switches | 31 %, somewhat less |
+| 20 to 40 % layer-major | 33 % |
+| about two thirds of the calls still decoded once | 71 % |
+| today's time follows the padding, the new one the tokens | yes |
+| **no more memory than today** | **no: 25.27 GB in place of 23.93 one by one, and 11.9 in place of 10.5 layer-major** |
+| no loss more than 1 % from today's | 1.06 % once, with all three |
+
+The memory was not measured further. One likely cause is that a third of the adapter calls now go in one padded block and not by groups of like size, which is quicker and holds more at once.
+
+## What follows
+
+As the plan says, whole trainings with all three switches are next ([Amendment 6](DNM-AMENDMENT-6.md)). Until they are read, the padding switch goes into no release.
 
 # The fifth box: e4b's own training loop with both switches
 
