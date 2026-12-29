@@ -1,11 +1,11 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
 """Lane DNM's two processes on the card (DNM-PREREG.md). Each loads the model as the whole runs' training script does, with the settings of their development box.
 
-    dnm_card.py gradients --rows FILE --out FOLDER
+    dnm_card.py gradients --rows FILE --out FOLDER --until SECOND
     dnm_card.py times --rows FILE --training-rows FILE --out FOLDER --until SECOND
 
 ``gradients``: arm A's own forward and backward of two micro-batches is taped once, with what every attention and every expert module was given and the gradient of its output.
-Then each module runs again on just that under every arm, and last in fp32, by e4b's plain loop. So no arm sees the routing or the rounding of another module.
+Then each module runs again on just that under every arm, and last in fp32, by e4b's plain loop. So no arm sees the routing or the rounding of another module. Last (Amendment 1) the whole model in fp32 says the losses of the times' updates.
 ``times``: the arms take turns in one process, on the same real micro-batches, with a learning rate of 0. An arm is a state: two variables, which the kernels read at every
 call, and whether the attention gets the padding mask."""
 import argparse
@@ -55,6 +55,14 @@ def positions(batch):
 
 def padding(batch):
     return positions(batch) - sum(len(r["input_ids"]) for r in batch)
+
+
+def updates(rows):
+    """(all micro-batches, all whole updates, the blocks that are timed), spread over the training, so that no block has one length."""
+    accum, batches = red.SETTINGS["accum"], T.micro_batches(shuffled(rows), red.SETTINGS["micro_tokens"])
+    full = [batches[i:i + accum] for i in range(0, len(batches) - accum + 1, accum)]
+    W.require(len(full) >= red.UPDATES * red.BLOCKS, f"{len(full)} updates, {red.UPDATES * red.BLOCKS} are the least")
+    return batches, full, [full[i::red.BLOCKS][:red.UPDATES] for i in range(red.BLOCKS)]
 
 
 # -- the model and its arms ------------------------------------------------------------------------------------------------------------------------------
@@ -137,6 +145,19 @@ def two(batches):
     return [first, max((b for b in full if b is not first and padding(b)), key=positions)]
 
 
+def to_fp32(module):
+    for part in module.modules():
+        if hasattr(part, "compute_dtype"):
+            part.compute_dtype = torch.float32
+            if hasattr(part, "compute_type_is_set"):
+                part.compute_type_is_set = True
+            if (state := getattr(getattr(part, "weight", None), "quant_state", None)) is not None:
+                state.dtype = torch.float32                 # bitsandbytes decodes to this for the input's gradient, and it is the stored model's bf16
+    for p in module.parameters():
+        if p.is_floating_point():
+            p.data = p.data.float()
+
+
 class Replay:
     def __init__(self, m, batches):
         _, F = T.harness()
@@ -201,16 +222,7 @@ class Replay:
         self.m.arm("A")
         self.m.off = disable_fast_train(self.m.model)
         for module in {id(c["module"]): c["module"] for c in self.calls}.values():
-            for part in module.modules():
-                if hasattr(part, "compute_dtype"):
-                    part.compute_dtype = torch.float32
-                    if hasattr(part, "compute_type_is_set"):
-                        part.compute_type_is_set = True
-                    if (state := getattr(getattr(part, "weight", None), "quant_state", None)) is not None:
-                        state.dtype = torch.float32         # bitsandbytes decodes to this for the input's gradient, and it is the stored model's bf16
-            for p in module.parameters():
-                if p.is_floating_point():
-                    p.data = p.data.float()
+            to_fp32(module)
         return self.run("A", fp32=True)
 
     def planted(self):
@@ -247,7 +259,46 @@ def alike(a, b):
     return a is not None and b is not None and a.dtype == b.dtype and a.shape == b.shape and torch.equal(a.contiguous().view(-1).view(torch.uint8), b.contiguous().view(-1).view(torch.uint8))
 
 
-def gradients(rows, out):
+@torch.no_grad()
+def losses(m, rows, out, until):
+    """The loss of each update that is timed, by the whole model in fp32 on e4b's plain path, forward alone (Amendment 1). Only after Replay.in_fp32, which switched the fast
+    path off. The adapters add nothing here, as in the times: their B is zero there and the learning rate too."""
+    layers = m.model.model.layers
+    W.require(getattr(m, "off", None) == len(layers), "the fast path is still on")
+    to_fp32(m.model)                                       # the embedding, the norms, the routers and the head as well
+    for name, p in m.named:
+        W.require(("lora_A" in name) != ("lora_B" in name), f"{name} is no adapter of the plan's")
+        if "lora_B" in name:
+            p.zero_()
+    gc.collect()
+    torch.cuda.empty_cache()
+    m.variables("A")
+    m.mask = True                                          # as today
+    seen = set()
+    hooks = [x.register_forward_hook(lambda mod, a, y: seen.add((y[0] if isinstance(y, tuple) else y).dtype)) for x in [*layers, m.model.lm_head]]
+    doc, longest = {"updates": [], "ended": "all are done"}, 0.0
+    blocks = updates(rows)[2]
+    try:
+        for u in range(red.UPDATES):                       # one of every block first, so that a deadline leaves some of each
+            for b, block in enumerate(blocks):
+                began = time.time()
+                if began + 1.5 * longest > until:
+                    doc["ended"] = "the deadline"
+                    return
+                doc["updates"].append({"block": b, "update": u, "loss": sum(m.loss(x, len(block[u])).item() for x in block[u]), "positions": [positions(x) for x in block[u]]})
+                W.require(seen == {torch.float32}, f"the reference ran in {seen}")
+                longest = max(longest, time.time() - began)
+    except Exception as e:
+        doc["failed"] = told(e)
+        raise
+    finally:
+        for h in hooks:
+            h.remove()
+        write(doc, out / "dnm-losses.json")
+        print(f"LOSSES IN FP32 {len(doc['updates'])}: {doc.get('failed') or doc['ended']}", flush=True)
+
+
+def gradients(rows, out, until=float("inf")):
     batches = two(T.micro_batches(shuffled(rows), red.SETTINGS["micro_tokens"]))
     m = Model(seeded=True)
     print("the model is loaded, now arm A's own step", flush=True)
@@ -272,6 +323,8 @@ def gradients(rows, out):
            "d_unlike_c": sum(not alike(got["D"]["grads"][n], got["C"]["grads"][n]) for n, _ in m.named), "switched_off": m.off, **m.about()}
     write(doc, out / "dnm-gradients.json")
     print(f"GRADIENTS {red.gradients(doc)['verdict']}", flush=True)
+    del replay, got, exact, bad
+    losses(m, rows, out, until)
 
 
 # -- the times ----------------------------------------------------------------------------------------------------------------------------------------------------
@@ -292,10 +345,7 @@ def foreign(before, now):
 class Clock:
     def __init__(self, m, rows, out, until):
         self.m, self.out, self.until, self.longest, self.accum = m, out, until, 0.0, red.SETTINGS["accum"]
-        batches = T.micro_batches(shuffled(rows), red.SETTINGS["micro_tokens"])
-        full = [batches[i:i + self.accum] for i in range(0, len(batches) - self.accum + 1, self.accum)]
-        W.require(len(full) >= red.UPDATES * red.BLOCKS, f"{len(full)} updates, {red.UPDATES * red.BLOCKS} are the least")
-        self.blocks = [full[i::red.BLOCKS][:red.UPDATES] for i in range(red.BLOCKS)]             # spread over the training, so that no block has one length
+        batches, full, self.blocks = updates(rows)
         self.rows, middle = rows, sum(map(positions, batches)) / len(batches)
         self.usual = sorted(full, key=lambda u: abs(sum(map(positions, u)) / self.accum - middle))[:2]       # for the profiles
         self.optimizer = torch.optim.AdamW(m.trained, lr=0.0, weight_decay=T.R["weight_decay"])
@@ -410,11 +460,11 @@ def main(argv=None):
     ap.add_argument("--rows", type=Path, required=True)
     ap.add_argument("--training-rows", type=Path)
     ap.add_argument("--out", type=Path, required=True)
-    ap.add_argument("--until", type=float)
+    ap.add_argument("--until", type=float, required=True)
     o = ap.parse_args(argv)
     rows = T.read(o.rows)
     if o.what == "gradients":
-        gradients(rows, o.out)
+        gradients(rows, o.out, o.until)
         return 0
     clock = Clock(Model(), rows, o.out, o.until)
     clock.doc.update(training_positions=[positions(b) for b in T.micro_batches(shuffled(T.read(o.training_rows)), red.SETTINGS["micro_tokens"])], **clock.m.about())

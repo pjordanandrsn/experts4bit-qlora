@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
-"""Lane DNM on the box (DNM-PREREG.md), with the whole runs' own helper (bench/wholeruns/whole_box.py): the same floors, install, proof, rows and model.
+"""Lane DNM on the box (DNM-PREREG.md and its amendment), with the whole runs' own helper (bench/wholeruns/whole_box.py): the same floors, install, proof, rows and model.
 
     python3 dnm_box.py --work FOLDER [--hours H]
 
@@ -22,9 +22,9 @@ import whole_clock as C  # noqa: E402
 import whole_sides as W  # noqa: E402
 
 TORCH = "2.14.1"
-#: seconds, at most: the gradients took the whole runs' box about four minutes on more rows; the times are in the plan
-W.LIMIT_S.update({"dnm gradients": 900, "dnm times": 1500})
-NEEDS_S = 3000                                             # with less than this left, nothing is begun
+#: seconds, at most. On the first box the gradients took two minutes and the times seventeen; the losses in fp32 take what is left of the first
+W.LIMIT_S.update({"dnm gradients": 1200, "dnm times": 1500})
+NEEDS_S = 3600                                             # with less than this left, nothing is begun
 WATCH = ["nvidia-smi", "--query-gpu=clocks.sm,temperature.gpu,power.draw", "--format=csv,noheader,nounits", "-lms", "1000"]
 
 
@@ -64,8 +64,9 @@ def run(box):
     env = C.inside(own["env"], {**own["vars"], **box.hub, **W.environment("e4b", settings)})
     box.step("load-e4b", W.fetch("e4b", W.START["e4b"], env=own["env"], kit=box.kit, rows=box.rows(W.TRIAL), out=box.work / "load"), {**env, **W.threads()}, "fetch 61 GB", whose="e4b")
     rows, failed = ["--rows", str(box.rows(W.TRIAL)), "--out", str(box.receipts)], {}
+    left = min(box.limit("dnm gradients"), box.until - time.monotonic() - box.limit("dnm times"))       # the losses in fp32 end in time for the times
     try:
-        box.step("gradients", [py, card, "gradients", *rows], {**env, **W.threads(), "CUBLAS_WORKSPACE_CONFIG": ":4096:8"}, "dnm gradients")
+        box.step("gradients", [py, card, "gradients", *rows, "--until", f"{time.time() + left - 45:.0f}"], {**env, **W.threads(), "CUBLAS_WORKSPACE_CONFIG": ":4096:8"}, "dnm gradients")
     except B.Stop as e:                                    # the times are still taken. Without a reading of the gradients they name no speed, and the receipt has both
         if e.code == B.OUT_OF_TIME:
             raise

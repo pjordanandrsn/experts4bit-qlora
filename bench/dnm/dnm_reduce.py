@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
 """Lane DNM: is a training step on long micro-batches shorter when the experts' frozen weights are decoded once a call, and when the attention gets no padding mask that it
-does not need? Its pins, arms and rules, and the reading (DNM-PREREG.md). Standard library only: the box asks the same functions which cycles count.
+does not need? Its pins, arms and rules, and the reading (DNM-PREREG.md, and DNM-AMENDMENT-1.md for the losses). Standard library only: the box asks the same functions which cycles count.
 
     dnm_reduce.py score FOLDER    dnm_reading.json, and the verdict on the last line"""
 import json
@@ -16,7 +16,7 @@ sys.path[:0] = [str(HERE.parent / "wholeruns")]
 import whole_exact as X  # noqa: E402
 
 # -- the pins ----------------------------------------------------------------------------------------------------------------------------------------
-PLAN, OPEN = "DNM-PREREG.md", ()                            # a box is refused while anything is open
+PLAN, AMENDED, OPEN = "DNM-PREREG.md", "DNM-AMENDMENT-1.md", ()                            # a box is refused while anything is open
 #: the settings that the development box of the whole runs chose for e4b
 SETTINGS = {"micro_tokens": 4096, "accum": 2, "attn_4bit": True, "keep_layers_under_gb": 30}
 MIB = 1048576
@@ -33,8 +33,10 @@ SIZES, EACH_SIZE, PAIRS = (512, 1024, 2048), 4, 8          # the shorter micro-b
 FOREIGN = 12.0                                             # cores of the host that others use, the median of a cycle's updates
 ENOUGH = 12                                                # counted cycles below which no time is read
 SHARE = 0.03                                               # of A's time: what a change has to save to be worth its place
-ALIKE = 0.03                                               # how far an arm's loss may lie from A's on the same rows
-T95 = {5: 2.5706, 6: 2.4469, 7: 2.3646}                    # two-sided 95 %, by degrees of freedom: six to eight blocks, or the eight pairs of a shorter length
+ALIKE, ALIKE_MEAN = 0.10, 0.03                             # how far an arm's loss may lie from A's on the same rows: of one update, and in the mean
+T95 = {5: 2.5706, 6: 2.4469, 7: 2.3646, 15: 2.1314, 16: 2.1199, 17: 2.1098, 18: 2.1009, 19: 2.0930, 20: 2.0860, 21: 2.0796, 22: 2.0739, 23: 2.0687, 24: 2.0639, 25: 2.0595, 26: 2.0555, 27: 2.0518,
+       28: 2.0484, 29: 2.0452, 30: 2.0423, 31: 2.0395}     # two-sided 95 %, by degrees of freedom: six to eight blocks, the eight pairs of a shorter length, or 16 to 32 updates
+JUDGED, AS_FAR = 16, 2.0                                   # updates with a loss in fp32 below which that is no reading; how many times A's mean distance from it an arm's may be
 #: what the notes before this run expect of a micro-batch of 3,774 positions, ms: today, and with the change
 EXPECTED = {"frozen": (675, 379), "attention": (146, 21), "micro-batch": (1340, 920)}
 GRADIENT = (6.0, 8.2, 10.0)                                # three earlier readings of the same, which disagree
@@ -45,6 +47,7 @@ NEAR = 0.03                                                # A's own middle dist
 GROUPS = ("experts' adapters", "attention's adapters", "experts' outputs", "attention's outputs", "passed down to the experts' tokens", "passed down to the routing weights", "passed down by the attention")
 MANY = 2500                                                # with fewer to compare, the 1 in 100 furthest are no more than the 25 furthest: the 90th of 100 is judged instead
 WORSE, UNCLEAR, NEAR_ENOUGH, UNREAD = "WORSE THAN A", "CANNOT TELL", "AS NEAR AS A", "NOT READ"
+FURTHER, HIGHER = "FURTHER FROM FP32 THAN A", "HIGHER THAN FP32, AND A IS NOT"
 
 PAYS, LITTLE, NOTHING, COSTS = "PAYS", "PAYS LITTLE", "NOTHING SHOWN", "COSTS TIME"
 #: {the change: (the arm without it, the arm with it)}
@@ -100,9 +103,9 @@ def by_block(cycles, worth):
     return [statistics.fmean(v) for v in of.values()]
 
 
-def interval(xs):
+def interval(xs, digits=2):
     m, half = statistics.fmean(xs), T95[len(xs) - 1] * statistics.stdev(xs) / math.sqrt(len(xs))
-    return [round(m, 2), round(m - half, 2), round(m + half, 2)]
+    return [round(m, digits), round(m - half, digits), round(m + half, digits)]
 
 
 def says(saved, usual):
@@ -203,6 +206,48 @@ def gradients(doc):
     return {**out, "d_unlike_c": doc["d_unlike_c"]}        # how many tensors. Said, and no rule: the attention's own backward does not repeat its bits
 
 
+# -- the losses' reading (Amendment 1) ------------------------------------------------------------------------------------------------------------------------
+def losses(exact, clock):
+    """Whether an arm's loss lies as near to the same updates' loss in fp32 as A's. ``clock``: the times' receipt, of which only the losses and the rows are read."""
+    def no(why):
+        return {"verdict": UNREAD, "why": [why], "arms": {}}
+    if not exact or not clock:
+        return no("no receipt")
+    if exact.get("failed"):
+        return no(exact["failed"])
+    of = {}
+    for c in clock["warm"] + clock["cycles"]:
+        for arm, a in c["arms"].items():
+            for u, x in enumerate(a["loss"]):
+                of.setdefault((c["block"], u), {}).setdefault(arm, []).append(x)
+    n, rows = SETTINGS["accum"], []
+    for x in exact["updates"]:
+        b, u = x["block"], x["update"]
+        if x["positions"] != clock["positions"][b][n * u:n * u + n]:
+            return no(f"update {u} of block {b} has other rows in fp32")
+        if (b, u) in of:
+            rows.append((x["loss"], {arm: statistics.fmean(v) for arm, v in of[b, u].items()}))
+    if len(rows) < JUDGED:
+        return no(f"{len(rows)} updates have a loss in fp32, {JUDGED} are the least")
+    if not all(number(x) for right, of_arm in rows for x in (right, of_arm["A"])):
+        return no("a loss of A or of fp32 is no number")
+    out = {}
+    for arm in ARMS:
+        off = [of_arm[arm] - right for right, of_arm in rows]
+        if not all(map(number, off)):
+            out[arm] = {"verdict": f"{UNREAD}: a loss is no number"}
+            continue
+        out[arm] = {"signed": interval(off, 5), "distance": interval([abs(x) for x in off], 5), "against A": interval([of_arm[arm] - of_arm["A"] for _, of_arm in rows], 5)}
+    usual, mean = out["A"], statistics.fmean(right for right, _ in rows)
+    if usual["distance"][0] > NEAR * mean:
+        return no(f"A's losses are {usual['distance'][0]} from fp32 in the mean, {NEAR:g} of {mean:.4f} at most")
+    for arm, r in out.items():
+        if arm != "A" and "signed" in r:
+            said = [FURTHER] * (r["distance"][0] > AS_FAR * usual["distance"][0]) + [HIGHER] * (r["signed"][1] > 0 >= usual["signed"][1])
+            r["verdict"] = "; ".join(said) or NEAR_ENOUGH
+    return {"verdict": "READ", "why": [], "updates": len(rows), "fp32": round(mean, 5), "arms": out}
+
+
 # -- the times' reading ----------------------------------------------------------------------------------------------------------------------------------------
 def clock(text, spans):
     """The card's clock, the median of the second-by-second log within the cycles that are read."""
@@ -235,8 +280,14 @@ def unsound(cycles, padding):
         for name, a in c["arms"].items():                  # A's comes first where it is A that is at fault
             if any(not isinstance(k, int) for k in a["kept"]):
                 say(name, f"{name} did not say how many layers it kept: {a['kept']}")
+            elif a["kept"] != c["arms"]["A"]["kept"]:
+                say(name, f"{name} kept other layers than A: {a['kept']} and {c['arms']['A']['kept']}")
             if not all(math.isfinite(x) and abs(x - u) <= ALIKE * abs(u) for x, u in zip(a["loss"], usual, strict=True)):
                 say(name, f"{name} had the losses {a['loss']} where A had {usual}")
+    mean = {name: statistics.fmean(x for c in cycles for x in c["arms"][name]["loss"]) for name in ARMS}
+    for name, m in mean.items():
+        if not abs(m - mean["A"]) <= ALIKE_MEAN * abs(mean["A"]):
+            say(name, f"{name} had the loss {m:.4f} in the mean where A had {mean['A']:.4f}")
     return out
 
 
@@ -256,18 +307,19 @@ def by_kind(profile):
             "places": profile["places"], "attention's kernels": names}
 
 
-def sizes(doc, held):
-    """From how many positions on decoding once is shorter: per size, what B saves of a micro-batch, turn by turn. ``held``: the verdict on B's gradient."""
+def sizes(doc, held, void, doubt):
+    """From how many positions on decoding once is shorter: per size, what B saves of a micro-batch, turn by turn. ``held``: the verdict on B's gradient. ``void``: why B's long
+    turns are none. ``doubt``: what leaves no yes for B."""
     out = {}
     for size, rows in (doc.get("sizes") or {}).items():
         why = [rows["failed"]] if rows.get("failed") else [] if len(rows.get("saved") or []) == PAIRS else ["not every turn was made"]
-        why = why or routes_wrong(rows["counts"], LAYERS * EACH_SIZE, LAYERS * sum(p > 0 for p in rows["padding"]), ("A", "B")) or ([f"B's gradient: {held}"] if held not in (NEAR_ENOUGH, UNCLEAR) else [])
+        why = why or void or routes_wrong(rows["counts"], LAYERS * EACH_SIZE, LAYERS * sum(p > 0 for p in rows["padding"]), ("A", "B")) or ([f"B's gradient: {held}"] if held not in (NEAR_ENOUGH, UNCLEAR) else [])
         if why:
             out[size] = {"verdict": f"NOT READ: {'; '.join(why)}"}
             continue
         saved = interval(rows["saved"])
         said = says(saved, rows["a_ms"])
-        out[size] = {"positions": rows["positions"], "a_ms": round(rows["a_ms"], 1), "saves_ms": saved, "verdict": said if held == NEAR_ENOUGH else f"NO YES: B's gradient: {held}; the time alone says {said}"}
+        out[size] = {"positions": rows["positions"], "a_ms": round(rows["a_ms"], 1), "saves_ms": saved, "verdict": "NO YES: " + "; ".join([*doubt, f"the time alone says {said}"]) if doubt else said}
     return out
 
 
@@ -290,8 +342,9 @@ def shares(positions, sizes_):
     return {str(s): [round(sum(p >= s for p in positions) / len(positions), 3), round(sum(p for p in positions if p >= s) / whole, 3)] for s in sizes_} if positions else None
 
 
-def times(doc, log, near):
-    """``near``: {arm: the gradients' verdict}. Where that can't tell, the arm's time is said, and no yes. Where it is worse or not read, no time of the arm is said."""
+def times(doc, log, near, loss):
+    """``near``: {arm: the gradients' verdict}. Where that can't tell, the arm's time is said, and no yes. Where it is worse or not read, no time of the arm is said.
+    ``loss``: {arm: the losses' verdict}. Where that is not as near as A's, or was not read, the arm's time is said, and no yes."""
     if not doc:
         return {"verdict": UNREAD, "why": ["no receipt"]}
     cycles = doc["cycles"]
@@ -307,12 +360,12 @@ def times(doc, log, near):
     mean = {arm: [a_micro_batch(c["arms"][arm]) for c in read] for arm in ARMS}
     usual = statistics.fmean(mean["A"])
     said = [arm for arm in ARMS if arm not in wrong and (arm == "A" or near.get(arm) in (NEAR_ENOUGH, UNCLEAR))]
+    doubt = {arm: [f"{arm}'s {what}: {v}" for what, v in (("gradient", near.get(arm, UNREAD)), ("loss", loss.get(arm, UNREAD))) if v != NEAR_ENOUGH] for arm in ARMS if arm != "A"}
     out.update(verdict="READ", read=len(read), clock_mhz=clock(log, [c["span"] for c in read]), ms={k: round(statistics.fmean(mean[k]), 1) for k in said}, changes={})
     for change, (without, with_) in CHANGES.items():
         saved = interval(by_block(read, lambda c: a_micro_batch(c["arms"][without]) - a_micro_batch(c["arms"][with_])))  # noqa: B023
         off = [x for arm in (without, with_) for x in wrong.get(arm, [])]
-        held = {arm: near.get(arm, UNREAD) for arm in (without, with_) if arm != "A"}
-        bad = [f"{arm}'s gradient: {v}" for arm, v in held.items() if v != NEAR_ENOUGH]
+        bad = [x for arm in (without, with_) for x in doubt.get(arm, [])]
         named = without in said and with_ in said
         out["changes"][change] = {**({"saves_ms": saved} if named else {}), "verdict": "NOT READ: " + "; ".join(off + bad) if not named else "NO YES: " + "; ".join([*bad, f"the time alone says {says(saved, usual)}"]) if bad else says(saved, usual)}
     out["peak_gb"] = {arm: round(max(c["arms"][arm]["peak"] for c in read) / 1e9, 2) for arm in ARMS}
@@ -320,7 +373,7 @@ def times(doc, log, near):
     out["kept_layers"] = {arm: round(statistics.fmean(v), 2) if v else None for arm, v in kept.items()}
     out["allocation retries"] = {arm: sum(c["arms"][arm]["alloc_retries"] for c in read) for arm in ARMS}
     out["card"] = {arm: by_kind((doc.get("profiles") or {}).get(arm)) for arm in said}
-    out["sizes"] = sizes(doc, near.get("B", UNREAD))
+    out["sizes"] = sizes(doc, near.get("B", UNREAD), wrong.get("B", []), doubt["B"])
     out["decoding pays from"] = from_where(out["sizes"], out["changes"]["decoding once"]["verdict"], round(statistics.fmean(p for block in doc["positions"] for p in block)))
     out["share from a size on"] = shares(doc.get("training_positions") or [], SIZES)
     out["beside what was expected"] = beside(out)
@@ -348,13 +401,15 @@ def reading(folder):
         log = (folder / "gpuclk.txt").read_text()
     except OSError:
         log = ""
-    t = times(doc("dnm-times.json"), log, {arm: r["verdict"] for arm, r in grads["arms"].items()})
-    said = ["the gradients: " + ("; ".join(f"{arm} {r['verdict']}" for arm, r in grads["arms"].items()) or f"{UNREAD}: {'; '.join(grads['why'][:3])}")]
+    clock_ = doc("dnm-times.json")
+    loss = losses(doc("dnm-losses.json"), clock_)
+    t = times(clock_, log, *({arm: r["verdict"] for arm, r in x["arms"].items() if arm != "A"} for x in (grads, loss)))
+    said = [f"the {what}: " + ("; ".join(f"{arm} {r['verdict']}" for arm, r in x["arms"].items() if arm != "A") or f"{UNREAD}: {'; '.join(x['why'][:3])}") for what, x in (("gradients", grads), ("losses", loss))]
     if t["verdict"] == "READ":
         said += [f"{change}: " + ("{0:.0f} ms a micro-batch ({1:.0f} to {2:.0f}), ".format(*r["saves_ms"]) if "saves_ms" in r else "") + r["verdict"] for change, r in t["changes"].items()]
     else:
         said.append(f"the times: {UNREAD}: {'; '.join(t['why'][:3])}")
-    return {"gradients": grads, "times": t, "verdict": "; ".join(said)}
+    return {"gradients": grads, "losses": loss, "times": t, "verdict": "; ".join(said)}
 
 
 def main(argv):

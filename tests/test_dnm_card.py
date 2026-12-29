@@ -79,6 +79,8 @@ def card(checkpoint, monkeypatch, tmp_path):
     monkeypatch.setattr(red, "LAYERS", layers.LAYERS)
     monkeypatch.setitem(OFF, "forward", 0.0)
     monkeypatch.setitem(OFF, "gradient", 0.0)
+    monkeypatch.setattr(red, "UPDATES", 2)
+    monkeypatch.setattr(red, "BLOCKS", 4)
     return tmp_path
 
 
@@ -176,8 +178,6 @@ def test_a_decoded_way_that_is_clearly_worse_gets_no_time_named(read, monkeypatc
 
 def test_the_times_are_taken_by_turns_and_can_be_read(card, rows, monkeypatch):
     monkeypatch.setattr(red, "SIZES", (32, 64))
-    monkeypatch.setattr(red, "UPDATES", 2)
-    monkeypatch.setattr(red, "BLOCKS", 4)
     monkeypatch.setattr(red, "CYCLES", 8)
     monkeypatch.setattr(red, "ENOUGH", 6)
     monkeypatch.setattr(red, "WARM", 1)
@@ -195,11 +195,66 @@ def test_the_times_are_taken_by_turns_and_can_be_read(card, rows, monkeypatch):
     assert not red.unsound(doc["cycles"], doc["padding"]), red.unsound(doc["cycles"], doc["padding"])
     assert any(p == 0 for block in doc["padding"] for p in block) and any(c["arms"]["A"]["counts"]["unmasked"] for c in doc["cycles"])           # a micro-batch without padding gets no mask in any arm
     assert all(k == layers.LAYERS for c in doc["cycles"] for a in c["arms"].values() for k in a["kept"])
-    got = red.times(doc, "", dict.fromkeys("BCD", red.NEAR_ENOUGH))
+    got = red.times(doc, "", *[dict.fromkeys("BCD", red.NEAR_ENOUGH)] * 2)
     assert got["verdict"] == "READ" and set(got["changes"]) == set(red.CHANGES) and set(got["sizes"]) == {"32", "64"}, got
     assert all("positions" in s for s in got["sizes"].values()), got["sizes"]
     assert set(doc["profiles"]) == set(red.ARMS) and not any("failed" in p for p in doc["profiles"].values()), doc["profiles"]
     assert len(doc["training_positions"]) == len(K.T.micro_batches(rows, 96))
+
+
+def test_the_losses_in_fp32_are_the_timed_updates_own(card, rows, monkeypatch):
+    """The same rows as the times', the whole model in fp32, no adapter, and near the arms' own losses."""
+    monkeypatch.setattr(red, "JUDGED", 6)
+    monkeypatch.setitem(red.T95, 7, 2.3646)
+    m, had = K.Model, []
+    monkeypatch.setattr(K, "Model", lambda **k: had.append(m(**k)) or had[-1])
+    K.gradients(rows, card)
+    exact = json.loads((card / "dnm-losses.json").read_text(encoding="utf-8"))
+    assert exact["ended"] == "all are done" and "failed" not in exact and [(x["block"], x["update"]) for x in exact["updates"]] == [(b, u) for u in range(2) for b in range(4)]
+    assert {p.dtype for p in had[0].model.parameters() if p.is_floating_point()} == {torch.float32}
+    clock = K.Clock(K.Model(), rows, card, None)
+    clock.doc["cycles"] = [clock.cycle(i) for i in range(4)]
+    got = red.losses(exact, clock.doc)
+    assert got["verdict"] == "READ" and got["updates"] == 8, got
+    assert 0 < got["arms"]["A"]["distance"][0] < 0.01 * got["fp32"], got                 # rounding, and not another calculation
+    other = json.loads(json.dumps(exact))
+    other["updates"][0]["positions"][0] += 1
+    assert "other rows" in red.losses(other, clock.doc)["why"][0]
+
+
+def test_the_reference_has_no_adapter_and_nothing_in_bf16(card, rows, monkeypatch):
+    def said(seeded):
+        m = K.Model(seeded=seeded)
+        with pytest.raises(BaseException, match="fast path is still on"):
+            K.losses(m, rows, card, float("inf"))
+        K.Replay(m, K.two(K.T.micro_batches(K.shuffled(rows), 96))).in_fp32()
+        K.losses(m, rows, card, float("inf"))
+        return [x["loss"] for x in json.loads((card / "dnm-losses.json").read_text(encoding="utf-8"))["updates"]]
+    assert said(True) == said(False)
+    with torch.autocast("cpu", dtype=torch.bfloat16), pytest.raises(BaseException, match="the reference ran in"):
+        said(False)                                        # runs through, and only the outputs' own dtype gives it away
+    monkeypatch.setattr(K, "to_fp32", lambda module, real=K.to_fp32: None if hasattr(module, "lm_head") else real(module))
+    with pytest.raises(RuntimeError, match="dtype"):        # a model left in bf16 does not get that far: torch refuses the mix
+        said(False)
+
+
+def test_the_fp32_losses_stop_in_time_and_say_what_failed(card, rows, monkeypatch):
+    m = K.Model(seeded=True)
+    K.Replay(m, K.two(K.T.micro_batches(K.shuffled(rows), 96))).in_fp32()
+    K.losses(m, rows, card, 0.0)
+    assert json.loads((card / "dnm-losses.json").read_text(encoding="utf-8")) == {"updates": [], "ended": "the deadline"}
+    calls, real = [], K.Model.loss
+
+    def third(self, *a):
+        calls.append(1)
+        if len(calls) > 2:
+            raise torch.OutOfMemoryError("made up")
+        return real(self, *a)
+    monkeypatch.setattr(K.Model, "loss", third)
+    with pytest.raises(torch.OutOfMemoryError):
+        K.losses(m, rows, card, float("inf"))
+    doc = json.loads((card / "dnm-losses.json").read_text(encoding="utf-8"))
+    assert "made up" in doc["failed"] and len(doc["updates"]) == 1
 
 
 def test_the_arms_run_as_they_train_and_only_fp32_in_the_deterministic_mode(card, rows, monkeypatch):

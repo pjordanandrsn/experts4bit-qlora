@@ -70,13 +70,18 @@ def times():
             "sizes": {str(s): {"positions": [s - 4, s - 2, s, s - 9], "padding": [0, 30, 40, 50], "a_ms": 500.0, "saved": [x * wave(i) for i in range(red.PAIRS)], "counts": {arm: counts(arm, 48 * 4) for arm in "AB"}} for s, x in ((512, -20.0), (1024, 5.0), (2048, 80.0))}, "profiles": {arm: profile(arm) for arm in red.ARMS}}
 
 
+def exact(off=0.001):
+    """The losses of cycle() in fp32, each arm's as far away as wave() makes it."""
+    return {"ended": "all are done", "updates": [{"block": b, "update": u, "loss": (1.0 + 0.1 * u) - off * (wave(b + 3 * u, 1.0) - 1), "positions": [3700, 3800]} for u in range(4) for b in range(8)]}
+
+
 LOG = "\n".join(f"{t:.2f} 2850, 60, 500.0" for t in range(1600))
 
 
 @pytest.fixture()
 def read(tmp_path):
-    def go(g=None, t=None, log=LOG):
-        for name, doc in (("dnm-gradients.json", g or gradients()), ("dnm-times.json", t or times())):
+    def go(g=None, t=None, log=LOG, x=None):
+        for name, doc in (("dnm-gradients.json", g or gradients()), ("dnm-times.json", t or times()), ("dnm-losses.json", x or exact())):
             (tmp_path / name).write_text(json.dumps(doc), encoding="utf-8")
         (tmp_path / "gpuclk.txt").write_text(log, encoding="utf-8")
         return red.reading(tmp_path)
@@ -100,7 +105,7 @@ def test_a_clean_box_gives_every_answer_that_the_plan_asks_for(read):
     assert t["beside what was expected"]["today's gradient, ms a layer at 4,096 positions"] == {"expected": (6.0, 8.2, 10.0), "measured": 6.1}
     assert {s: r["verdict"] for s, r in t["sizes"].items()} == {"512": red.COSTS, "1024": red.LITTLE, "2048": red.PAYS} and t["decoding pays from"] == {"positions": 1024, "below": "512: COSTS TIME"}
     assert not any(t["allocation retries"].values()) and t["share from a size on"] == {"512": [0.9, 0.99], "1024": [0.9, 0.99], "2048": [0.6, 0.833]}
-    assert "decoding once: 250 ms a micro-batch" in got["verdict"]
+    assert "decoding once: 250 ms a micro-batch" in got["verdict"] and "the losses: B AS NEAR AS A; C AS NEAR AS A; D AS NEAR AS A" in got["verdict"]
 
 
 @pytest.mark.parametrize(("arm", "gone"), [("B", {"decoding once", "no mask"}), ("C", {"no mask", "both", "chunks of 64 MiB"}), ("D", {"chunks of 64 MiB"})])
@@ -227,12 +232,88 @@ def spoil(doc, arm, key, value, cycles=range(16)):
         doc["cycles"][i]["arms"][arm][key] = value
 
 
-@pytest.mark.parametrize(("key", "value", "why"), [("loss", [1.05, 1.1, 1.2, 1.3], "had the losses"), ("loss", [float("nan")] * 4, "had the losses"), ("kept", [None] * 8, "how many layers"), ("counts", counts("A", 384), "do not show its route"), ("counts", {**counts("B", 384), "unmasked": 48}, "was to get the mask")])
+@pytest.mark.parametrize(("key", "value", "why"), [("loss", [1.11, 1.1, 1.2, 1.3], "had the losses"), ("loss", [float("nan")] * 4, "had the losses"), ("kept", [None] * 8, "how many layers"), ("kept", [20] * 7 + [21], "kept other layers"), ("counts", counts("A", 384), "do not show its route"), ("counts", {**counts("B", 384), "unmasked": 48}, "was to get the mask")])
 def test_an_arm_that_did_other_work_is_not_read(read, key, value, why):
     doc = times()
     spoil(doc, "B", key, value, [5])
     got = verdicts(read(t=doc))
     assert why in got["decoding once"] and got["decoding once"].startswith("NOT READ") and got["no mask"].startswith("NOT READ") and got["both"] == red.PAYS
+    small = read(t=doc)["times"]
+    assert all(why in s["verdict"] and "saves_ms" not in s and "a_ms" not in s for s in small["sizes"].values()) and "B" not in small["ms"]           # nor on the short lengths
+
+
+def spread(doc, arm, by):
+    """Every loss of an arm times ``by(block, update)``, the same in every cycle, as on a card."""
+    for c in doc["warm"] + doc["cycles"]:
+        c["arms"][arm]["loss"] = [x * by(c["block"], u) for u, x in enumerate(c["arms"][arm]["loss"])]
+
+
+def test_one_update_may_lie_further_from_a_than_the_mean_of_all(read):
+    doc = times()
+    spread(doc, "B", lambda b, u: 1.09 if (b, u) == (3, 2) else 1 + 0.02 * (-1) ** (b + u))
+    assert not red.unsound(doc["cycles"], doc["padding"]) and verdicts(read(t=doc))["decoding once"].startswith("NO YES: B's loss: FURTHER")
+    doc = times()
+    spread(doc, "B", lambda b, u: 1.04)
+    got = verdicts(read(t=doc))
+    assert got["decoding once"].startswith("NOT READ") and "in the mean where A had" in got["decoding once"] and got["both"] == red.PAYS
+
+
+# -- the losses against fp32 (Amendment 1) -------------------------------------------------------------------------------------------------------------------------------
+def test_a_loss_further_from_fp32_or_higher_than_it_leaves_no_yes(read):
+    def says(by, away=0.004):
+        doc = times()
+        spread(doc, "C", by)
+        got = read(t=doc, x=exact(away))
+        return got["losses"]["arms"]["C"]["verdict"], got
+    noise = lambda b, u: wave(5 * b + u, 0.004)  # noqa: E731
+    assert says(noise)[0] == red.NEAR_ENOUGH
+    said, got = says(lambda b, u: noise(b, u) + 0.004)
+    assert red.HIGHER in said and got["losses"]["arms"]["C"]["signed"][1] > 0 and {k for k, v in verdicts(got).items() if v.startswith("NO YES")} == {"no mask", "both", "chunks of 64 MiB"}
+    assert "C's loss: " + said in verdicts(got)["both"] and "the time alone says PAYS" in verdicts(got)["both"] and "saves_ms" in got["times"]["changes"]["both"] and "C" in got["times"]["ms"]
+    assert red.HIGHER not in says(lambda b, u: noise(b, u) - 0.004)[0]                                   # lower is not higher
+    assert says(lambda b, u: wave(5 * b + u, 0.03))[0] == red.FURTHER
+    doc = times()
+    for arm in red.ARMS:                                   # all are higher, A too: then that is no fault of the change
+        spread(doc, arm, lambda b, u: 1.004)
+    assert set(v["verdict"] for k, v in read(t=doc, x=exact(0.001))["losses"]["arms"].items() if k != "A") == {red.NEAR_ENOUGH}
+
+
+def test_the_losses_numbers_are_the_plain_ones(read):
+    doc = times()
+    spread(doc, "B", lambda b, u: 1.01)
+    got = read(t=doc, x=exact(0.0))["losses"]
+    assert got["updates"] == 32 and got["fp32"] == 1.15 and got["arms"]["A"]["distance"] == [0, 0, 0] and got["arms"]["B"]["signed"][0] == got["arms"]["B"]["against A"][0] == got["arms"]["B"]["distance"][0] == 0.0115
+    low, high = got["arms"]["B"]["signed"][1:]
+    half = 2.0395 * 0.01 * 0.1 * (1.25 * 32 / 31) ** 0.5 / 32 ** 0.5
+    assert low == pytest.approx(0.0115 - half, abs=2e-5) and high == pytest.approx(0.0115 + half, abs=2e-5)
+
+
+UNJUDGED = {"no receipt": (lambda x: x.clear(), "no receipt"), "it failed": (lambda x: x.update(failed="OutOfMemoryError"), "OutOfMemoryError"), "too few": (lambda x: x.update(updates=x["updates"][:15]), "15 updates have a loss"),
+            "other rows": (lambda x: x["updates"][9].update(positions=[3700, 3801]), "other rows in fp32"), "no number": (lambda x: x["updates"][9].update(loss=float("nan")), "is no number"),
+            "another calculation": (lambda x: [u.update(loss=1.05 * u["loss"]) for u in x["updates"]], "from fp32 in the mean")}
+
+
+@pytest.mark.parametrize("fault", UNJUDGED)
+def test_without_losses_in_fp32_there_are_times_and_no_yes(read, fault, tmp_path):
+    do, why = UNJUDGED[fault]
+    x = exact()
+    do(x)
+    if not x:
+        read()
+        (tmp_path / "dnm-losses.json").unlink()
+        got = red.reading(tmp_path)
+    else:
+        got = read(x=x)
+    assert got["losses"]["verdict"] == red.UNREAD and why in got["losses"]["why"][0] and "the losses: NOT READ: " in got["verdict"]
+    assert all(r["verdict"].startswith("NO YES") and "'s loss: NOT READ" in r["verdict"] and "saves_ms" in r for r in got["times"]["changes"].values())
+    assert all(r["verdict"].startswith("NO YES") for r in got["times"]["sizes"].values()) and got["times"]["decoding pays from"] is None
+
+
+def test_sixteen_updates_are_enough_and_come_from_every_block(read):
+    x = exact()
+    x["updates"] = x["updates"][:16]
+    got = read(x=x)
+    assert got["losses"]["updates"] == 16 and {u["block"] for u in x["updates"]} == set(range(8)) and verdicts(got)["both"] == red.PAYS
 
 
 def test_a_mask_or_a_chunk_size_that_did_nothing_is_no_answer(read):
@@ -310,10 +391,14 @@ def test_nothing_is_set_beside_the_forecast_on_a_slow_card_or_without_a_profile(
 
 
 def test_the_plan_says_what_the_program_does():
-    text = (ROOT / "bench/dnm" / red.PLAN).read_text(encoding="utf-8")
-    flat = re.sub(r"\s+", " ", text)
+    flat, changed = (re.sub(r"\s+", " ", (ROOT / "bench/dnm" / name).read_text(encoding="utf-8")) for name in (red.PLAN, red.AMENDED))
+    percent = lambda x: f"{x:.0%}".replace("%", " %")  # noqa: E731
+    for value in (f"the loss of one update, against A's | within 3 % | within {percent(red.ALIKE)}", f"against A's | no bar | within {percent(red.ALIKE_MEAN)}", f"fewer than {red.JUDGED} updates", f"more than {percent(red.NEAR)} of the loss away",
+                  f"{B.W.LIMIT_S['dnm gradients']:,} s for the gradients", f"{B.W.LIMIT_S['dnm times']:,} s for the times", f"less than {B.NEEDS_S:,} s", f"same {red.UPDATES * red.BLOCKS} updates"):
+        assert value in changed, value
+    assert red.AS_FAR == 2 and "more than twice A's" in changed
     for value in (f"{red.CYCLES} cycles", f"{red.WARM} cycles", f"at least {red.ENOUGH}", f"Up to {red.MORE} more", f"{red.FOREIGN:g} cores", f"{red.SHARE:.0%}".replace("%", " %"), f"{red.X.WHOLE}", f"{red.X.FEW:g} times", f"{red.NEAR}", f"{red.CLOCK_MHZ:,} MHz",
-                  *(red.ARMS["D"][0].values()), *(f"`{o}`" for o in red.ORDERS), *(f"{s:,}" for s in red.SIZES), B.TORCH, f"{B.W.LIMIT_S['dnm gradients']} s", f"{B.W.LIMIT_S['dnm times']:,} s", f"{B.NEEDS_S:,} s", f"{red.ALIKE:.0%}".replace("%", " %")):
+                  *(red.ARMS["D"][0].values()), *(f"`{o}`" for o in red.ORDERS), *(f"{s:,}" for s in red.SIZES), B.TORCH):
         assert value in flat, value
     for name, commit in json.loads((ROOT / "bench/wholeruns/whole_commits.json").read_text(encoding="utf-8")).items():
         assert commit in flat, name
@@ -322,14 +407,15 @@ def test_the_plan_says_what_the_program_does():
 
 # -- the box --------------------------------------------------------------------------------------------------------------------------------------------------------
 CARD = """
-import json, os, sys, shutil
+import json, os, sys, shutil, time
 a = sys.argv[1:]
 get = lambda k: a[a.index(k) + 1]
 with open(os.environ["FAKE_LOG"], "a") as fh:
-    fh.write(json.dumps(["dnm", a[0], get("--rows")[-14:], os.environ.get("CUBLAS_WORKSPACE_CONFIG"), os.environ.get("OMP_NUM_THREADS"), os.environ["HF_HOME"], "--until" in a]) + "\\n")
+    fh.write(json.dumps(["dnm", a[0], get("--rows")[-14:], os.environ.get("CUBLAS_WORKSPACE_CONFIG"), os.environ.get("OMP_NUM_THREADS"), os.environ["HF_HOME"], float(get("--until")) - time.time()]) + "\\n")
 if os.environ.get("FAKE_FAILS") == a[0]:
     sys.exit(1)
-shutil.copy(os.environ["FAKE_CHECK"] + f"/dnm-{a[0]}.json", get("--out"))
+for name in {"gradients": ("gradients", "losses")}.get(a[0], (a[0],)):
+    shutil.copy(os.environ["FAKE_CHECK"] + f"/dnm-{name}.json", get("--out"))
 sys.exit(os.environ.get("FAKE_FAILS") == a[0] + " late")
 """
 
@@ -343,6 +429,7 @@ def ours(box, tmp_path, monkeypatch):
     made.mkdir()
     (made / "dnm-gradients.json").write_text(json.dumps(gradients()), encoding="utf-8")
     (made / "dnm-times.json").write_text(json.dumps(times()), encoding="utf-8")
+    (made / "dnm-losses.json").write_text(json.dumps(exact()), encoding="utf-8")
     monkeypatch.setenv("FAKE_CHECK", str(made))
     monkeypatch.setattr(B, "WATCH", [sys.executable, "-c", "print('2850, 60, 500.0')"])
     return box
@@ -353,13 +440,20 @@ def logged():
 
 
 def test_the_box_takes_the_gradients_then_the_times(ours, capsys):
+    ours.until = time.monotonic() + 3600
     assert B.run(ours) == 0
     assert ours.steps == ["install-e4b", "packages-e4b", "proof", "data", "rows", "load-e4b", "gradients", "times"] and ours.installed() == ["e4b"]
     gate, clock = logged()
-    assert gate[1:4] == ["gradients", "rows-480.jsonl", ":4096:8"] and clock[1:3] == ["times", "rows-480.jsonl"] and clock[3] is None and clock[6] and not gate[6] and gate[5] == clock[5]
+    assert gate[1:4] == ["gradients", "rows-480.jsonl", ":4096:8"] and clock[1:3] == ["times", "rows-480.jsonl"] and clock[3] is None and gate[5] == clock[5]
+    assert 1100 < gate[6] < 1200 and 1400 < clock[6] < 1500
     assert clock[4] is None                                # the training script's own threads, as in the whole runs' trials
     assert (ours.receipts / "begun.json").is_file() and json.loads((ours.receipts / "dnm_reading.json").read_text(encoding="utf-8"))["times"]["read"] == 16
     assert "VERDICT the gradients: B AS NEAR AS A" in capsys.readouterr().out and "2850" in (ours.receipts / "gpuclk.txt").read_text(encoding="utf-8")
+
+
+def test_the_losses_in_fp32_leave_the_times_their_time(ours):
+    ours.until = time.monotonic() + 2000
+    assert B.run(ours) == 0 and 300 < logged()[0][6] < 500
 
 
 @pytest.mark.parametrize("which", ["gradients", "times"])
@@ -398,7 +492,7 @@ def test_what_the_box_refuses(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(red, "OPEN", ("the issue",))
     assert B.main(["--work", str(tmp_path / "a")]) == B.B.REFUSED and "not finished: the issue" in capsys.readouterr().out and not (tmp_path / "a").exists()
     monkeypatch.setattr(red, "OPEN", ())
-    assert B.main(["--work", str(tmp_path / "a"), "--hours", "0.8"]) == B.B.REFUSED and "0.83 are the least" in capsys.readouterr().out
+    assert B.main(["--work", str(tmp_path / "a"), "--hours", "0.9"]) == B.B.REFUSED and "1.00 are the least" in capsys.readouterr().out
     monkeypatch.setattr(B.C, "Net", lambda: type("N", (), {"__enter__": lambda s: whole.Net(), "__exit__": lambda *a: None})())
 
     def low(*a, **k):
