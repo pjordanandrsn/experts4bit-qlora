@@ -223,16 +223,17 @@ def test_the_losses_in_fp32_are_the_timed_updates_own(card, rows, monkeypatch):
 
 
 def test_the_reference_has_no_adapter_and_nothing_in_bf16(card, rows, monkeypatch):
-    def said(seeded):
+    def said(seeded, fault=lambda m: None):
         m = K.Model(seeded=seeded)
         with pytest.raises(BaseException, match="fast path is still on"):
             K.losses(m, rows, card, float("inf"))
         K.Replay(m, K.two(K.T.micro_batches(K.shuffled(rows), 96))).in_fp32()
+        fault(m)
         K.losses(m, rows, card, float("inf"))
         return [x["loss"] for x in json.loads((card / "dnm-losses.json").read_text(encoding="utf-8"))["updates"]]
     assert said(True) == said(False)
-    with torch.autocast("cpu", dtype=torch.bfloat16), pytest.raises(BaseException, match="the reference ran in"):
-        said(False)                                        # runs through, and only the outputs' own dtype gives it away
+    with pytest.raises(BaseException, match="the reference ran in"):       # it runs, and only the outputs' own dtype gives it away
+        said(False, lambda m: m.model.lm_head.register_forward_hook(lambda mod, a, y: y.bfloat16()))
     monkeypatch.setattr(K, "to_fp32", lambda module, real=K.to_fp32: None if hasattr(module, "lm_head") else real(module))
     with pytest.raises(RuntimeError, match="dtype"):        # a model left in bf16 does not get that far: torch refuses the mix
         said(False)
