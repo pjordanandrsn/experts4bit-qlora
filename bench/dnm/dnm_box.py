@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
-"""Lane DNM on the box (DNM-PREREG.md and its amendment), with the whole runs' own helper (bench/wholeruns/whole_box.py): the same floors, install, proof, rows and model.
+"""Lane DNM on the box (DNM-PREREG.md and its amendments), with the whole runs' own helper (bench/wholeruns/whole_box.py): the same floors, install, proof, rows and model.
 
     python3 dnm_box.py --work FOLDER [--hours H]
 
@@ -23,7 +23,7 @@ import whole_sides as W  # noqa: E402
 
 TORCH = "2.14.1"
 #: seconds, at most. On the first box the gradients took two minutes and the times seventeen; the losses in fp32 take what is left of the first
-W.LIMIT_S.update({"dnm gradients": 1200, "dnm times": 1500})
+W.LIMIT_S.update({"dnm gradients": 1200, "dnm times": 1500, "dnm expert": 420})
 NEEDS_S = 3600                                             # with less than this left, nothing is begun
 WATCH = ["nvidia-smi", "--query-gpu=clocks.sm,temperature.gpu,power.draw", "--format=csv,noheader,nounits", "-lms", "1000"]
 
@@ -79,6 +79,13 @@ def run(box):
             box.step("times", [py, card, "times", *rows, "--training-rows", str(box.rows(W.EXAMPLES)), "--until", f"{time.time() + left - 45:.0f}"], env, "dnm times")
     except B.Stop as e:                                    # what was written until then is scored
         failed["times"] = e.said
+    left = min(box.limit("dnm expert"), box.until - time.monotonic())
+    try:                                                   # last, and in a process of its own: whatever becomes of it, the two above stand
+        box.step("expert", [py, card, "expert", *rows, "--until", f"{time.time() + left - 45:.0f}"], {**env, **W.threads(), "CUBLAS_WORKSPACE_CONFIG": ":4096:8"}, "dnm expert")
+    except B.Stop as e:
+        failed["expert"] = e.said
+        if not (box.receipts / "dnm-expert.json").exists():
+            box.write("dnm-expert", {"failed": str(e)})
     try:
         got = red.reading(box.receipts)
     except Exception as e:                                 # the receipts come home and can be read again there

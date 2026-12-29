@@ -17,6 +17,7 @@ kernel = pytest.importorskip("nf4_qlora")
 route = pytest.importorskip("nf4_route")
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bench" / "dnm"))
+import test_backward_prefetch as stand_in  # noqa: E402
 import test_keep_layers as layers  # noqa: E402
 import dnm_card as K  # noqa: E402
 import dnm_reduce as red  # noqa: E402
@@ -61,7 +62,6 @@ def card(checkpoint, monkeypatch, tmp_path):
     monkeypatch.setattr(kernel.FusedGroupedNf4, "forward", staticmethod(forward))
     monkeypatch.setattr(kernel.FusedGroupedNf4, "backward", staticmethod(backward))
     monkeypatch.setattr(route, "dequant_groups", lambda *a: None)
-    monkeypatch.setitem(red.ARMS, "D", ({**red.DECODED, "GNF4_DECODED_MAX_BYTES": "1"}, False))         # one expert a chunk: 64 MiB hold this model whole
     monkeypatch.setattr("bitsandbytes.nn.modules.has_avx512bf16", lambda: False, raising=False)
     monkeypatch.setattr(transformers, "AutoTokenizer", SimpleNamespace(from_pretrained=lambda *a, **k: SimpleNamespace(pad_token_id=0, eos_token_id=0)))
     for name, value in (("synchronize", lambda *a: None), ("reset_peak_memory_stats", lambda *a: None), ("max_memory_allocated", lambda *a: 5), ("memory_stats", lambda *a: {"num_alloc_retries": 0})):
@@ -98,9 +98,9 @@ def test_all_arms_are_read_against_fp32_and_the_planted_faults_are_seen(read):
     doc = read()
     got = red.gradients(doc)
     assert got["verdict"] == "READ", got["why"]
-    assert {k: v["verdict"] for k, v in got["arms"].items()} == dict.fromkeys("BCD", red.NEAR_ENOUGH) and all(p["seen"] for p in got["planted"].values())
+    assert {k: v["verdict"] for k, v in got["arms"].items()} == dict.fromkeys("BCE", red.NEAR_ENOUGH) and all(p["seen"] for p in got["planted"].values())
     assert doc["planted"]["expert"]["reads"] == pytest.approx(0.1, abs=0.02) and doc["planted"]["attention"]["reads"] == pytest.approx(0.1, abs=0.02)
-    assert doc["layer_passes"] == 2 * layers.LAYERS and doc["switched_off"] == layers.LAYERS and doc["d_unlike_c"] == 0
+    assert doc["layer_passes"] == 2 * layers.LAYERS and doc["switched_off"] == layers.LAYERS and doc["e_unlike_a"] == 0
     assert doc["counts"]["A"]["kernel"] == doc["counts"]["B"]["decoded_dgrad"] == 4 * layers.LAYERS and not doc["counts"]["A"]["decoded_fwd"]
     stacks = doc["table"][red.GROUPS[0]]
     assert len(stacks) == 4 * layers.LAYERS and all(0 < d < 0.05 for c in stacks.values() for d in c["A"] if d is not None)         # near fp32, and not in it
@@ -111,10 +111,10 @@ def test_without_the_mask_the_attention_gives_the_same_tokens_the_same_gradient(
     doc = read()
     assert all(b["padding"] for b in doc["batches"])
     adapters = doc["table"][red.GROUPS[1]]
-    assert len(adapters) == 8 * layers.LAYERS and all(0 < c["C"] < 1.5 * c["A"] for c in adapters.values())
+    assert len(adapters) == 8 * layers.LAYERS and all(0 < c[arm] < 1.5 * c["A"] for c in adapters.values() for arm in "CE")
 
 
-def test_a_mask_that_comes_back_and_a_chunk_size_that_does_nothing_are_seen(card, rows):
+def test_a_mask_that_comes_back_is_seen(card, rows):
     m, batch = K.Model(), max(K.T.micro_batches(rows, 96), key=K.padding)
 
     def ran(name, spoil=lambda: None):
@@ -125,17 +125,16 @@ def test_a_mask_that_comes_back_and_a_chunk_size_that_does_nothing_are_seen(card
         return m.counts(then)
     got = {name: ran(name) for name in red.ARMS}
     assert not red.routes_wrong(got, layers.LAYERS, layers.LAYERS), got
-    assert got["C"]["masked"] == 0 < got["C"]["unmasked"] and got["D"]["chunks"] > got["C"]["chunks"] > got["A"]["chunks"] == 0
-    lost = red.routes_wrong({**got, "D": ran("D", lambda: K.os.environ.pop("GNF4_DECODED_MAX_BYTES"))}, layers.LAYERS, layers.LAYERS)
-    assert len(lost) == 1 and lost[0].startswith("D: it decoded in"), lost
+    assert all(got[x]["masked"] == 0 < got[x]["unmasked"] for x in "CE") and got["C"]["chunks"] > got["A"]["chunks"] == got["E"]["chunks"] == 0
     given = {}
     first = m.model.model.layers[0]
     first.self_attn.register_forward_pre_hook(lambda mod, a, kw: given.update(kw), with_kwargs=True)
     ran("B")
     first.register_forward_pre_hook(lambda mod, a, kw: (a, {**kw, "attention_mask": given["mask"]}), with_kwargs=True)          # as a library could
     given["mask"] = given["attention_mask"]
-    back = red.routes_wrong({**got, "C": ran("C")}, layers.LAYERS, layers.LAYERS)
-    assert any(x.startswith("C: its attention was to get no mask") for x in back), back
+    for arm in "CE":
+        back = red.routes_wrong({**got, arm: ran(arm)}, layers.LAYERS, layers.LAYERS)
+        assert len(back) == 1 and back[0].startswith(f"{arm}: its attention was to get no mask"), back
 
 
 def test_a_whole_stack_without_a_gradient_has_no_distance():
@@ -173,7 +172,7 @@ def test_the_fp32_calculation_is_the_gradient_of_the_module(card, rows):
 def test_a_decoded_way_that_is_clearly_worse_gets_no_time_named(read, monkeypatch, where):
     monkeypatch.setitem(OFF, where, 0.05)
     got = red.gradients(read())
-    assert got["verdict"] == "READ" and [got["arms"][x]["verdict"] for x in "BCD"] == [red.WORSE] * 3, got
+    assert got["verdict"] == "READ" and {k: v["verdict"] for k, v in got["arms"].items()} == {"B": red.WORSE, "C": red.WORSE, "E": red.NEAR_ENOUGH}, got
 
 
 def test_the_times_are_taken_by_turns_and_can_be_read(card, rows, monkeypatch):
@@ -195,11 +194,66 @@ def test_the_times_are_taken_by_turns_and_can_be_read(card, rows, monkeypatch):
     assert not red.unsound(doc["cycles"], doc["padding"]), red.unsound(doc["cycles"], doc["padding"])
     assert any(p == 0 for block in doc["padding"] for p in block) and any(c["arms"]["A"]["counts"]["unmasked"] for c in doc["cycles"])           # a micro-batch without padding gets no mask in any arm
     assert all(k == layers.LAYERS for c in doc["cycles"] for a in c["arms"].values() for k in a["kept"])
-    got = red.times(doc, "", *[dict.fromkeys("BCD", red.NEAR_ENOUGH)] * 2)
+    got = red.times(doc, "", *[dict.fromkeys("BCE", red.NEAR_ENOUGH)] * 2)
     assert got["verdict"] == "READ" and set(got["changes"]) == set(red.CHANGES) and set(got["sizes"]) == {"32", "64"}, got
     assert all("positions" in s for s in got["sizes"].values()), got["sizes"]
     assert set(doc["profiles"]) == set(red.ARMS) and not any("failed" in p for p in doc["profiles"].values()), doc["profiles"]
     assert len(doc["training_positions"]) == len(K.T.micro_batches(rows, 96))
+
+
+def coarse(w):
+    """Like bf16 with four bits, so that nothing else in this small model rounds as much."""
+    m, e = torch.frexp(w)
+    return torch.ldexp(torch.round(16 * m) / 16, e)
+
+
+@pytest.fixture()
+def one(card, rows, monkeypatch):
+    monkeypatch.setattr(red, "ODD", (1, 2))
+
+    def go():
+        K.expert(rows, card)
+        doc = json.loads((card / "dnm-expert.json").read_text(encoding="utf-8"))
+        assert doc["e4b"]["of_the_kit"] is True
+        return {**doc, "e4b": {"of_the_kit": False}}
+    return go
+
+
+def test_the_weights_own_rounding_is_named_and_another_error_is_not(one, monkeypatch):
+    def says():
+        got = red.one_expert(one())
+        assert got["verdict"] == "READ" and got["pairs"] == 1 + red.OTHERS, got
+        return got["halves"]
+    plain = says()
+    assert all(h["verdict"] == red.NO_MATTER and h["B"] == h["A"] > 0 == h["A from A again"] for h in plain.values()), plain               # the stand-in of B does what A does
+    monkeypatch.setattr(K, "as_decoded", coarse)
+    real = stand_in._decode
+    monkeypatch.setattr(stand_in, "_decode", lambda *a: coarse(real(*a)) if K.os.environ.get("GNF4_TRAIN_GEMM") == "decoded" else real(*a))
+    named = says()
+    assert all(h["verdict"] == red.ROUNDING and abs(h["slope of A"]) < 0.1 and h["B from the rounded weights"] < h["B"] / 2 for h in named.values()), named
+    monkeypatch.setattr(stand_in, "_decode", real)
+    monkeypatch.setitem(OFF, "forward", 0.05)
+    other = says()
+    assert all(h["verdict"] == red.ELSEWHERE for h in other.values()), other
+
+
+def test_the_tokens_terms_are_the_experts_gradient(card, rows):
+    m = K.Model(seeded=True)
+    replay = K.Replay(m, K.two(K.T.micro_batches(K.shuffled(rows), 96)), only="1.mlp.experts")
+    assert [c["name"] for c in replay.calls] == ["1.mlp.experts"] * 2
+    module, terms = m.model.model.layers[1].mlp.experts, []
+    replay.in_fp32()
+    with K.watched(module, 2, terms):
+        got = replay.run("A", fp32=True, keep=False)["grads"]
+    grad = next(g for n, g in got.items() if n.endswith("layers.1.mlp.experts.gate_up_lora_A"))[2]
+    assert torch.allclose(sum(back.T @ x for x, back in terms), grad, rtol=1e-4, atol=1e-9) and grad.norm() > 0
+    found = K.heaviest(terms, replay, 2, most=10 ** 6)
+    assert len(found) == sum(len(x) for x, _ in terms) and found == sorted(found, reverse=True) and found[0][0] > 0
+    assert all(bool(replay.real[n][row, place]) for share, n, row, place, _ in found if share)          # a padded place has no share: rows and places are read right
+    assert sum(1 for f in found if f[0]) == K.X.tokens({"tape": replay.tape})["1"][2]
+    assert "_lora" not in vars(module) and "_dequantize_expert" not in vars(module.base)
+    with pytest.raises(BaseException, match="no weight was decoded"), K.rounded(module.base):
+        pass
 
 
 def test_the_losses_in_fp32_are_the_timed_updates_own(card, rows, monkeypatch):
@@ -273,14 +327,14 @@ def test_the_arms_run_as_they_train_and_only_fp32_in_the_deterministic_mode(card
     assert not torch.are_deterministic_algorithms_enabled()
 
 
-def test_an_arm_is_its_two_variables_and_its_mask(card, rows, monkeypatch):
+def test_an_arm_is_its_variable_and_its_mask(card, rows, monkeypatch):
     m = K.Model()
     given = []
     m.model.register_forward_pre_hook(lambda mod, a, kw: given.append(kw["attention_mask"]), with_kwargs=True)
     batch = max(K.T.micro_batches(rows, 96), key=K.padding)
     for name, (env, mask) in red.ARMS.items():
         m.arm(name)
-        assert {k: K.os.environ.get(k) for k in ("GNF4_TRAIN_GEMM", "GNF4_DECODED_MAX_BYTES")} == {"GNF4_TRAIN_GEMM": None, "GNF4_DECODED_MAX_BYTES": None, **env}
+        assert K.os.environ.get("GNF4_TRAIN_GEMM") == env.get("GNF4_TRAIN_GEMM")
         m.loss(batch, 1)
         assert (given[-1] is not None) == mask
         assert m.model._e4b_kept_layers.choose is m.choose[name] and len({id(c) for c in m.choose.values()}) == 4

@@ -1,16 +1,20 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
-"""Lane DNM's two processes on the card (DNM-PREREG.md). Each loads the model as the whole runs' training script does, with the settings of their development box.
+"""Lane DNM's three processes on the card (DNM-PREREG.md). Each loads the model as the whole runs' training script does, with the settings of their development box.
 
     dnm_card.py gradients --rows FILE --out FOLDER --until SECOND
     dnm_card.py times --rows FILE --training-rows FILE --out FOLDER --until SECOND
+    dnm_card.py expert --rows FILE --out FOLDER --until SECOND
 
 ``gradients``: arm A's own forward and backward of two micro-batches is taped once, with what every attention and every expert module was given and the gradient of its output.
 Then each module runs again on just that under every arm, and last in fp32, by e4b's plain loop. So no arm sees the routing or the rounding of another module. Last (Amendment 1) the whole model in fp32 says the losses of the times' updates.
-``times``: the arms take turns in one process, on the same real micro-batches, with a learning rate of 0. An arm is a state: two variables, which the kernels read at every
-call, and whether the attention gets the padding mask."""
+``times``: the arms take turns in one process, on the same real micro-batches, with a learning rate of 0. An arm is a state: a variable, which the kernels read at every
+call, and whether the attention gets the padding mask.
+``expert`` (Amendment 2): what makes one expert's gradient stand out. Its layer's experts alone, on several pairs of micro-batches. A diagnosis, and no part of the verdict."""
 import argparse
+import contextlib
 import gc
 import json
+import math
 import os
 import random
 import sys
@@ -159,10 +163,11 @@ def to_fp32(module):
 
 
 class Replay:
-    def __init__(self, m, batches):
+    def __init__(self, m, batches, only=None):
         _, F = T.harness()
-        self.m, layers = m, m.model.model.layers
-        self.tape = F.Tape(torch, [(f"{i}.{n}", layer.get_submodule(n)) for i, layer in enumerate(layers) for n in F.EVERY], [], DEVICE)
+        self.m = m
+        modules = [(f"{i}.{n}", layer.get_submodule(n)) for i, layer in enumerate(m.model.model.layers) for n in F.EVERY if only in (None, f"{i}.{n}")]
+        self.tape = F.Tape(torch, modules, [], DEVICE)
         m.arm("A")
         with self.tape.hooks():
             for b in batches:
@@ -172,7 +177,7 @@ class Replay:
         m.model.zero_grad(set_to_none=True)
         self.real = [torch.tensor([[i < len(r["input_ids"]) for i in range(width(b))] for r in b]) for b in batches]
         self.calls = [c for c in self.tape.calls if any(g is not None for g in c["grads"])]
-        W.require(len(self.calls) == len(self.tape.calls) == 2 * len(layers) * len(batches), f"{len(self.calls)} of {len(self.tape.calls)} calls have a gradient, {2 * len(layers) * len(batches)} expected")
+        W.require(len(self.calls) == len(self.tape.calls) == len(modules) * len(batches) > 0, f"{len(self.calls)} of {len(self.tape.calls)} calls have a gradient, {len(modules) * len(batches)} expected")
         W.require(all(c["kwargs"].get("attention_mask") is not None for c in self.calls if c["name"].endswith("self_attn")), "arm A's attention got no mask")
 
     def given(self, tree, fp32):
@@ -226,7 +231,7 @@ class Replay:
         return self.run("A", fp32=True)
 
     def planted(self):
-        """Arm C with one expert's adapter and one attention adapter applied a tenth too strongly, as a wrong kernel might."""
+        """Arm E with one expert's adapter and one attention adapter applied a tenth too strongly, as a wrong kernel might."""
         by, layer = dict(self.m.named), len(self.m.model.model.layers) // 2
         got = X.tokens({"tape": self.tape})[str(layer)]
         expert = sorted(range(len(got)), key=lambda e: got[e])[len(got) // 2]
@@ -236,7 +241,7 @@ class Replay:
             by[names[0]][expert] *= 1.1
             by[names[1]] *= 1.1
         try:
-            return self.run("C", keep=False)["grads"], names[0].replace("lora_B", "lora_A"), expert, names[1].replace("lora_B", "lora_A")
+            return self.run("E", keep=False)["grads"], names[0].replace("lora_B", "lora_A"), expert, names[1].replace("lora_B", "lora_A")
         finally:
             with torch.no_grad():
                 for n, was in zip(names, kept, strict=True):
@@ -320,11 +325,111 @@ def gradients(rows, out, until=float("inf")):
             table.setdefault(red.GROUPS[group], {})[n] = {"size": columns["A"][0], **{arm: d for arm, (_, d) in columns.items()}}
     doc = {"batches": [{"rows": len(b), "positions": positions(b), "padding": padding(b)} for b in batches], "tokens": X.tokens({"tape": replay.tape}), "table": table, "counts": counts, "layer_passes": len(replay.calls) // 2,
            "planted": {"expert": {"at": f"{expert_at}[{expert}]", "reads": far(bad[expert_at], exact["grads"][expert_at], each=stacks[expert_at])[1][expert]}, "attention": {"at": attention_at, "reads": far(bad[attention_at], exact["grads"][attention_at])[1]}},
-           "d_unlike_c": sum(not alike(got["D"]["grads"][n], got["C"]["grads"][n]) for n, _ in m.named), "switched_off": m.off, **m.about()}
+           "e_unlike_a": sum(not alike(got["E"]["grads"][n], got["A"]["grads"][n]) for n in stacks), "switched_off": m.off, **m.about()}
     write(doc, out / "dnm-gradients.json")
     print(f"GRADIENTS {red.gradients(doc)['verdict']}", flush=True)
     del replay, got, exact, bad
     losses(m, rows, out, until)
+
+
+# -- the one expert (Amendment 2) ------------------------------------------------------------------------------------------------------------------------------------
+def as_decoded(w):
+    """A frozen weight as the decoded route has it: rounded to bf16."""
+    return w.bfloat16().float()
+
+
+@contextlib.contextmanager
+def rounded(base):
+    """Nothing but the frozen weights is rounded. Everything else stays in fp32."""
+    real, calls = base._dequantize_expert, []
+
+    def decode(*a):
+        w = real(*a)
+        W.require(w.dtype == torch.float32, f"the reference's weights are in {w.dtype}")
+        calls.append(1)
+        return as_decoded(w)
+    base._dequantize_expert = decode
+    try:
+        yield
+    finally:
+        del base._dequantize_expert
+    W.require(calls, "no weight was decoded, so none was rounded")
+
+
+@contextlib.contextmanager
+def watched(module, slot, into):
+    """What the plain loop hands to one expert's first adapter, and the gradient that comes back there: each token's own term of that adapter's gradient is made of the two."""
+    real = module._lora
+
+    def lora(x, a, b):
+        y = real(x, a, b)
+        if a.data_ptr() == module.gate_up_lora_A[slot].data_ptr():
+            y.register_hook(lambda g, x=x.detach(), b=b.detach(): into.append((x, module.scaling * g @ b)))
+        return y
+    module._lora = lora
+    try:
+        yield
+    finally:
+        del module._lora
+
+
+def heaviest(terms, replay, expert, most=8):
+    """[[a token's term as a share of the whole gradient, its micro-batch, its row, its place there, the largest number of its input as a share of the input]], the largest first."""
+    whole, found = sum(torch.einsum("tr,tk->rk", back.double(), x.double()) for x, back in terms).norm(), []
+    for n, ((x, back), c) in enumerate(zip(terms, replay.calls, strict=True)):
+        chosen = next(t for t in torch.utils._pytree.tree_leaves((c["args"], c["kwargs"])) if isinstance(t, torch.Tensor) and not t.is_floating_point())
+        token = torch.where((chosen.reshape(-1, chosen.shape[-1]) == expert).T)[1]           # in the plain loop's own order
+        W.require(len(token) == len(x), f"{len(x)} tokens at the adapter, {len(token)} were sent there")
+        size, wide = (back.double().norm(dim=1) * x.double().norm(dim=1) / whole).tolist(), replay.real[n].shape[1]
+        peak = (x.abs().amax(dim=1) / x.norm(dim=1)).tolist()
+        found += [[float(f"{s:.4g}"), n, t // wide, t % wide, round(p, 3)] for s, t, p in zip(size, token.tolist(), peak, strict=True)]
+    return sorted(found, reverse=True)[:most]
+
+
+def expert(rows, out):
+    layer, number = red.ODD
+    batches = T.micro_batches(shuffled(rows), red.SETTINGS["micro_tokens"])
+    own = two(batches)
+    rest = [b for b in batches if all(b is not x for x in own) and positions(b) > red.SETTINGS["micro_tokens"] * 3 // 4]
+    pairs = [(0, own)] * red.AGAIN + [(i + 1, rest[2 * i:2 * i + 2]) for i in range(red.OTHERS)]
+    W.require(all(len(p) == 2 for _, p in pairs), f"{len(rest)} other micro-batches are too few")
+    m = Model(seeded=True)
+    name = f"{layer}.mlp.experts"
+    module = m.model.model.layers[layer].mlp.experts
+    parts = {n.rsplit(".", 1)[1]: n for n, _ in m.named if f".layers.{name}." in n}
+    counts = {"A": {}, "B": {}}
+
+    def ran(replay, arm="A", fp32=False):
+        got = replay.run(arm, fp32=fp32, keep=False)
+        if not fp32:
+            counts[arm] = {k: counts[arm].get(k, 0) + v for k, v in got["counts"].items()}
+        return {part: got["grads"][n] for part, n in parts.items()}
+    replays = [Replay(m, p, only=name) for _, p in pairs]
+    arms = [{"A": ran(r), "A again": ran(r), "B": ran(r, "B")} for r in replays]
+    replays[0].in_fp32()                                   # it switches the fast path off, once and for all
+    draws, first = [], {}
+    for (pair, _), r, got in zip(pairs, replays, arms, strict=True):
+        terms = []
+        with watched(module, module._slot(number), terms):
+            exact = ran(r, fp32=True)
+        with rounded(module.base):
+            off = ran(r, fp32=True)
+        draw = {"pair": pair, "tokens": X.tokens({"tape": r.tape})[str(layer)], "size": {}, "far": {}, "heaviest": heaviest(terms, r, number)}
+        for part, right in exact.items():
+            each = len(right)
+            draw["size"][part] = far(right, right, each)[0]
+            columns = {k: far(g[part], right, each)[1] for k, g in got.items()}
+            wrong = (off[part].double() - right.double()).flatten(1)
+            slopes = {f"slope of {k}": [float(f"{x:.4g}") if math.isfinite(x) else None for x in (((got[k][part].double() - right.double()).flatten(1) * wrong).sum(1) / (wrong * wrong).sum(1)).tolist()] for k in "AB"}
+            draw["far"][part] = {**columns, "A from A again": far(got["A"][part], got["A again"][part], each)[1], "the rounded weights alone": far(off[part], right, each)[1], "B from the rounded weights": far(got["B"][part], off[part], each)[1], **slopes}
+        if pair in first:                                  # how far fp32's own answer moves when the same rows are taken once more
+            draw["moved"] = {part: far(right, first[pair][part], len(right))[1] for part, right in exact.items()}
+        first.setdefault(pair, exact)
+        draws.append(draw)
+    doc = {"expert": [layer, number], "draws": draws, "counts": counts, "passes": sum(len(r.calls) for r in replays), "batches": [[{"rows": len(b), "positions": positions(b), "padding": padding(b)} for b in p] for _, p in pairs], **m.about()}
+    write(doc, out / "dnm-expert.json")
+    said = red.one_expert(doc)
+    print(f"ONE EXPERT {said['verdict']} {said['why'] or {k: v['verdict'] for k, v in said['halves'].items()}}", flush=True)
 
 
 # -- the times ----------------------------------------------------------------------------------------------------------------------------------------------------
@@ -396,11 +501,12 @@ class Clock:
         return {"number": number, "block": block, "span": [began, time.time()], "arms": arms}
 
     def shorter(self, size):
-        """What decoding once is worth on the micro-batches nearest to ``size`` positions: A and B by turns, forward and backward alone."""
+        """What leaving out the mask is worth on the micro-batches nearest to ``size`` positions: A and E by turns, forward and backward alone."""
         some = sorted(T.micro_batches(shuffled(self.rows), size), key=lambda b: abs(positions(b) - size))[:red.EACH_SIZE]
-        ms, counts = {"A": [], "B": []}, {}
+        a, e = red.CHANGES[red.DECIDES]
+        ms, counts = {a: [], e: []}, {}
         for i in range(-1, red.PAIRS):                     # the first pair is not counted
-            for name in ("AB", "BA")[i % 2]:
+            for name in ((a, e), (e, a))[i % 2]:
                 self.m.arm(name)
                 torch.cuda.synchronize()
                 then, t = self.m.counts(), time.perf_counter()
@@ -411,7 +517,7 @@ class Clock:
                 if i >= 0:
                     ms[name].append((time.perf_counter() - t) * 1e3 / len(some))
                     counts[name] = self.m.counts(then)
-        return {"positions": [positions(b) for b in some], "padding": [padding(b) for b in some], "a_ms": sum(ms["A"]) / len(ms["A"]), "saved": [round(a - b, 3) for a, b in zip(ms["A"], ms["B"], strict=True)], "counts": counts}
+        return {"positions": [positions(b) for b in some], "padding": [padding(b) for b in some], "a_ms": sum(ms[a]) / len(ms[a]), "saved": [round(x - y, 3) for x, y in zip(ms[a], ms[e], strict=True)], "counts": counts}
 
     def profile(self, name):
         from torch.profiler import ProfilerActivity, profile
@@ -456,7 +562,7 @@ class Clock:
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("what", choices=("gradients", "times"))
+    ap.add_argument("what", choices=("gradients", "times", "expert"))
     ap.add_argument("--rows", type=Path, required=True)
     ap.add_argument("--training-rows", type=Path)
     ap.add_argument("--out", type=Path, required=True)
@@ -465,6 +571,9 @@ def main(argv=None):
     rows = T.read(o.rows)
     if o.what == "gradients":
         gradients(rows, o.out, o.until)
+        return 0
+    if o.what == "expert":
+        expert(rows, o.out)
         return 0
     clock = Clock(Model(), rows, o.out, o.until)
     clock.doc.update(training_positions=[positions(b) for b in T.micro_batches(shuffled(T.read(o.training_rows)), red.SETTINGS["micro_tokens"])], **clock.m.about())
