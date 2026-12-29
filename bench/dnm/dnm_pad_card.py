@@ -54,7 +54,7 @@ class Turns:
         self.seed, self.name, self.out, self.plan = grad_gate._seed_values, name, out, red.plan(name)
         self.stats, self.path = counters(), nf4_qlora.LORA_PATH_STATS
         self.seen, self.steps, self.groups, self.lines, self.profiles = {"masked": 0, "unmasked": 0}, [], [], [], {}
-        self.n, self.handed, self.arm, self.model, self.clock, self.prof, self.then, self.span, self.norm = 0, 0, "A", None, None, None, None, None, None
+        self.n, self.handed, self.arm, self.model, self.clock, self.prof, self.then, self.span, self.norm, self.empty = 0, 0, "A", None, None, None, None, None, None, None
 
     def now(self):
         return {**{k: d[key] for k, (d, key) in self.stats.items()}, **self.seen}, dict(self.path), K.host(), torch.cuda.memory_stats().get("num_alloc_retries", 0)
@@ -74,6 +74,7 @@ class Turns:
         if self.model is not None and self.n == 0:
             with torch.no_grad():                          # B is zero in a new adapter, and then A has no gradient and the losses say nothing of either
                 self.seed([(n, p) for n, p in self.model.named_parameters() if p.requires_grad], K.SEED)
+            self.empty = [n for n, p in self.model.named_parameters() if p.requires_grad and not p.detach().any()]
         what = self.plan[self.n]
         self.profile(what)
         if what["phase"] == "timed":
@@ -188,7 +189,7 @@ def turns(short, out, T):
         raise
     finally:
         clock = t.clock.steps if t.clock else []           # a step without the trainer's own time did not end
-        doc.update(steps=[{**s, **c, "norm": None if s["norm"] is None else float(s["norm"])} for s, c in zip(t.steps, clock)], groups=t.sizes() if t.groups else [], usual=getattr(t, "middle", None), span=t.span and [t.span[0], t.span[1] or time.time()], profiles=t.profiles, log=t.lines)
+        doc.update(empty=t.empty, steps=[{**s, **c, "norm": None if s["norm"] is None else float(s["norm"])} for s, c in zip(t.steps, clock)], groups=t.sizes() if t.groups else [], usual=getattr(t, "middle", None), span=t.span and [t.span[0], t.span[1] or time.time()], profiles=t.profiles, log=t.lines)
         K.write(doc, path)
     good, lost = red.cycles(name, doc)
     print(f"TURNS {name}: {len(good)} cycles count, {len(lost)} do not", flush=True)
@@ -212,15 +213,17 @@ def own_pairs(T):
         for i in range(used + 8 * red.PAIRS):
             batch = stream.next()
             if i >= used and K.padding(batch) and K.positions(batch) > R.SETTINGS["micro_tokens"] * 3 // 4:
-                some.append(batch)
+                some.append((i, batch))
     W.require(len(some) >= 2 * red.PAIRS, f"{len(some)} full micro-batches with padding are left, {2 * red.PAIRS} are needed")
     return [some[2 * i:2 * i + 2] for i in range(red.PAIRS)]
 
 
 def pairs(out, T, until=float("inf")):
+    """The first of each two numbers that own_pairs gives is the micro-batch's place in the trainer's stream."""
     from experts4bit_qlora.engines import pad_experts
     with mock.patch.dict(R.ARMS, red.ARMS, clear=True):
-        some, m = own_pairs(T), K.Model(seeded=True)
+        found, m = own_pairs(T), K.Model(seeded=True)
+        some = [[b for _, b in p] for p in found]
         m.stats.update({k: v for k, v in counters().items() if k not in m.stats})
         W.require(pad_experts.leave_padding_out(m.model) == R.LAYERS, "not every layer's experts leave the padding out")
         stacks = {n: len(p) for n, p in m.named if ".mlp.experts." in n}
@@ -262,7 +265,7 @@ def pairs(out, T, until=float("inf")):
                 for who, of in got.items():
                     if of[n] is not None:
                         added[who, n] = added[who, n] + of[n].float() if (who, n) in added else of[n].float().clone()
-            doc["pairs"].append({"batches": [{"rows": len(b), "positions": K.positions(b), "padding": K.padding(b)} for b in p], "tokens": tokens[i], "table": table})
+            doc["pairs"].append({"places in the stream": [n for n, _ in found[i]], "batches": [{"rows": len(b), "positions": K.positions(b), "padding": K.padding(b)} for b in p], "tokens": tokens[i], "table": table})
             doc["planted"]["reads"].append(K.far(bad[i], got["fp32"][at][expert])[1])
             replays[i] = arms[i] = got = exact = None      # some GB each
             K.write(doc, out / "dnm-pad-pairs.json", None)

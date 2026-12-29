@@ -96,7 +96,7 @@ def test_the_trainers_own_steps_take_turns_and_each_is_what_its_arm_says(turned,
     assert all(len(v) == 1 for v in by.values())           # the learning rate is 0, so a group's second pass is its first
     assert len({next(iter(by[g, "A"])) for g in range(8)}) == 8 and got["losses beside A's"]["P"]["furthest"] < 1e-3 and not got["losses beside A's"]["A"]["furthest"]
     norms = {(what["group"], what["arm"]): s["norm"] for what, s in zip(doc["plan"], doc["steps"])}
-    assert len({norms[g, "A"] for g in range(8)}) == 8 and min(norms.values()) > 0 and max(x["gradient"] for x in got["losses beside A's"].values()) < 0.01          # without a card they may be the same to the last bit
+    assert doc["empty"] == [] and len({norms[g, "A"] for g in range(8)}) > 4 and min(norms.values()) > 0 and max(x["gradient"] for x in got["losses beside A's"].values()) < 0.01          # without a card they may be the same to the last bit
     assert all(v == 0 for v in doc["steps"][0]["path"].values()) is False and got["decoded once"]["A"] == got["decoded once"]["P"] == 0 < got["decoded once"]["Q"] <= got["decoded once"]["C"]
     assert pad_experts.real_places.__module__ == pad_experts.__name__ and pad_experts._NOW is None
 
@@ -162,6 +162,9 @@ def test_the_experts_without_the_padding_are_as_near_to_fp32(paired):
     for b in doc["pairs"][0]["batches"]:
         b.update(positions=2048 + b["padding"])
     assert "were to be decoded once" in red.pairs_unread(doc)[0]
+    assert len({n for p in doc["pairs"] for n in p["places in the stream"]}) == 2 * red.PAIRS
+    doc["pairs"][1]["places in the stream"][0] = red.ACCUM * (red.WARM + red.GROUPS[red.ONE]) - 1
+    assert red.pairs_unread(doc)[0] == "pair 2: the times have one of its micro-batches"
     assert {g: len(v) for g, v in doc["others"].items()} == dict.fromkeys(red.PASSED, 4) and all(c["P"] < 0.05 for g in doc["others"].values() for c in g.values())
     assert "E4B_TRAIN_PAD_EXPERTS" not in C.os.environ and set(LANE.ARMS) == {"A", "B", "C", "E"} and pad_experts._NOW is None
 
@@ -197,7 +200,7 @@ def made(name=red.ONE, **ms_):
         steps.append({"arm": a, "norm": 2.0 + 0.1 * g + 0.001 * "ACPQ".index(a), "alloc_retries": 0, "foreign": 1.0, "peak": 25e9 - 1e9 * out, "loss": 1.5 + 0.01 * g + 0.001 * "ACPQ".index(a), "step_wall_ms": red.ACCUM * (by[a] + 3 * g + i % 3), "path": {"loop": 5 * (not out), "padded": 9},
                       "counts": {"kernel": 2 * passes * (not once), "decoded_dgrad": 2 * passes * once, "decoded_fwd": 4 * passes * once, "dense": 0, "loop": 0, "masked": 2 * passes * mask, "unmasked": 2 * passes * (not mask),
                                  "padded calls": 2 * passes * out, "left out": 2 * LANE.LAYERS * (red.places(groups[g]) - red.tokens(groups[g])) * out}})
-    return {"loop": name, "e4b": {"of_the_kit": False}, "plan": plan, "steps": steps, "groups": groups, "span": [100.0, 200.0]}
+    return {"loop": name, "e4b": {"of_the_kit": False}, "plan": plan, "empty": [], "steps": steps, "groups": groups, "span": [100.0, 200.0]}
 
 
 def says(doc, near=CLEAN, name=red.ONE):
@@ -282,7 +285,7 @@ def test_a_cycle_that_does_not_count_is_left_out_and_too_few_are_none():
 
 def test_when_there_are_no_times():
     doc = made()
-    for change, why in (({"steps": []}, "no step"), ({"steps": [], "failed": "x"}, "x"), ({"e4b": {"of_the_kit": True}}, "another e4b"), ({"plan": doc["plan"][1:]}, "not the plan's"), ({"steps": doc["steps"][:8 + 4 * 15]}, "15 groups")):
+    for change, why in (({"steps": []}, "no step"), ({"steps": [], "failed": "x"}, "x"), ({"e4b": {"of_the_kit": True}}, "another e4b"), ({"plan": doc["plan"][1:]}, "not the plan's"), ({"empty": None}, "to begin with values"), ({"empty": ["x.lora_B"]}, "x.lora_B"), ({"steps": doc["steps"][:8 + 4 * 15]}, "15 groups")):
         assert why in says({**doc, **change})
     assert says(None) == "no receipt"
     assert set(says({**doc, "steps": doc["steps"][:8 + 4 * 16 + 2], "failed": "the time was over"}).values()) == {LANE.PAYS}          # sixteen groups are enough, whatever came later

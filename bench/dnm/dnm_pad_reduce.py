@@ -135,6 +135,8 @@ def times(name, doc, near):
         return no("another e4b than the installed one")
     if doc["plan"] != plan(name):
         return no("its steps are not the plan's")
+    if doc.get("empty") != []:
+        return no(f"its adapters were to begin with values, and these did not: {doc.get('empty')}"[:300])
     good, lost = cycles(name, doc)
     out = {"groups": len({g for _, g, _ in good}), "cycles": len(good), "not counted": lost, "ended": doc.get("failed") or "all are done"}
     if out["groups"] < LEAST:
@@ -198,6 +200,8 @@ def pairs_unread(doc):
             why.append(f"pair {i}: {len(bad)} have none in A or in fp32, first {(bad or ['all'])[0]}")
         elif not red.judge(found)["the middle one"]["plain"] <= red.NEAR:
             why.append(f"pair {i}: A's middle one is {red.judge(found)['the middle one']['plain']:.4f} from fp32, {red.NEAR} at most")
+        if min(p["places in the stream"]) < ACCUM * (WARM + GROUPS[ONE]):
+            why.append(f"pair {i}: the times have one of its micro-batches")
         if not all(b["padding"] > 0 for b in p["batches"]):
             why.append(f"pair {i}: a micro-batch without padding")
     passes, away = doc["layer_passes"], LAYERS * sum(b["padding"] for p in doc["pairs"] for b in p["batches"])
