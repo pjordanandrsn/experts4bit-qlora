@@ -2,6 +2,8 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
 # Lane DNM on a rented box, controller side: bench/wholeruns/whole_drive.sh with this lane's program in place of whole_box.py. It packs the kit at the
 # checked-out commit, starts dnm_start.sh there, waits, and brings the receipts home. It creates and destroys nothing.
+#   dnm_drive.sh          the lane's box, dnm_box.py
+#   dnm_drive.sh loop     e4b's own trainer, dnm_loop_box.py (DNM-AMENDMENT-4.md)
 # Ends with the box's own code (dnm_box.py), or 20 the kit did not get there, 21 it did not start, 22 its files did not come home, 23 no exit
 # code, 24 a success that the box did not record, 26 a code that dnm_box.py does not have, 78 refused before anything was sent.
 set -uo pipefail
@@ -24,7 +26,7 @@ trap 'rm -rf "$STAGE"' EXIT
 unpack(){ tar -xf - -C "$1"; local rc=$?; cat > /dev/null; return "$rc"; }
 mkdir "$STAGE/kit" && git -C "$REPO" archive "$COMMIT" $KIT | unpack "$STAGE/kit" || no "a file of the kit is missing at $COMMIT"
 printf '%s\n' "$COMMIT" > "$STAGE/KIT_COMMIT"
-[ $# = 0 ] || no "it takes no arguments"
+case "$*" in "") PROGRAM=dnm_box.py;; loop) PROGRAM=dnm_loop_box.py;; *) no "it takes no argument but loop";; esac
 W=${DNM_BOX_FOLDER:-/root/dnm}; POLL=${DNM_POLL_S:-60}; END=$((E4B_RENT_DEADLINE_EPOCH - $(python3 -c "import sys; sys.path.insert(0, '$REPO/bench/wholeruns'); import whole_sides as W; print(W.END_S)"))) || no "whole_sides.py does not read"
 NONCE=$(python3 -c 'import secrets; print(secrets.token_hex(16))') || no "no nonce"
 box(){ ssh -o BatchMode=yes $E4B_RENT_SSH_OPTS -o ConnectTimeout=30 -o ServerAliveInterval=30 -p "$E4B_RENT_SSH_PORT" "root@$E4B_RENT_SSH_HOST" "$1"; }
@@ -32,7 +34,7 @@ box(){ ssh -o BatchMode=yes $E4B_RENT_SSH_OPTS -o ConnectTimeout=30 -o ServerAli
 say "$E4B_RENT_RUN_ID: kit $COMMIT, done by $END"
 COPYFILE_DISABLE=1 tar -czf "$STAGE.tgz" -C "$STAGE" . && box "mkdir '$W' && tar -C '$W' -xzf - --no-same-owner" < "$STAGE.tgz"; rc=$?; rm -f "$STAGE.tgz"
 [ "$rc" = 0 ] || { say "the kit did not get there"; exit 20; }
-box "cd '$W' || exit 20; nohup bash kit/bench/dnm/dnm_start.sh '$W' $NONCE $END > start.txt 2>&1 < /dev/null & for i in \$(seq 30); do [ \"\$(cat '$W/NONCE' 2>/dev/null)\" = $NONCE ] && exit 0; sleep 1; done; exit 1" < /dev/null \
+box "cd '$W' || exit 20; nohup bash kit/bench/dnm/dnm_start.sh '$W' $NONCE $END $PROGRAM > start.txt 2>&1 < /dev/null & for i in \$(seq 30); do [ \"\$(cat '$W/NONCE' 2>/dev/null)\" = $NONCE ] && exit 0; sleep 1; done; exit 1" < /dev/null \
   || { say "it did not start"; exit 21; }
 gone=0
 while [ "$(date +%s)" -lt $((END + POLL)) ]; do
