@@ -56,7 +56,9 @@ Decoding every call once had cost 65 ms at 512 positions and 14 at 1,024. The sw
 ## What follows
 
 - Both switches are worth having. They stay off by default.
-- Before a release, e4b's memory plan has to know of decoding once. It can hold up to 256 MiB that the plan doesn't count, though nothing of that showed here.
+- **e4b's memory plan now knows of decoding once.** For this model its numbers stay as they were at every length up to 4,096, at the
+  default chunk of 256 MiB. The adapters' backward needs more, at another time. That agrees with the equal peaks above. A larger
+  `GNF4_DECODED_MAX_BYTES` can cost kept layers, and the plan counts that.
 - Before a release, the trainer's own loop has to run with `E4B_TRAIN_PAD_MASK=0` on a card. Here the kit called the model.
 - A default needs whole trainings.
 
