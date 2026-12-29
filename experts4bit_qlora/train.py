@@ -171,6 +171,29 @@ def _pad_batch(rows, pad_id, device):
     return t(ids), t(lbl), t(att)
 
 
+PAD_MASK_ENV = "E4B_TRAIN_PAD_MASK"
+
+
+def _wants_pad_mask(config) -> bool:
+    """Whether a training forward is given the padding mask: yes, unless ``E4B_TRAIN_PAD_MASK=0``.
+
+    ``_pad_batch`` pads on the right, and causal attention looks back only, so no token ever sees a padded place and the
+    padding's labels are -100. Without the mask PyTorch may take its causal attention kernel, which a mask rules out. The
+    kernels round differently, so the losses are close and not equal. Refused where the mask does more than hide padding.
+    """
+    raw = os.environ.get(PAD_MASK_ENV, "1")
+    if raw not in ("0", "1"):
+        raise ValueError(f"{PAD_MASK_ENV}={raw!r}: 1 gives the forward its padding mask, 0 leaves it out")
+    if raw == "1":
+        return True
+    text = config.get_text_config() if hasattr(config, "get_text_config") else config
+    if getattr(text, "output_router_logits", False):
+        raise ValueError(f"{PAD_MASK_ENV}=0 with output_router_logits: the router's balancing loss counts its tokens by the mask")
+    if getattr(text, "is_causal", True) is False or getattr(text, "use_bidirectional_attention", None):
+        raise ValueError(f"{PAD_MASK_ENV}=0 on a model whose attention looks ahead: its tokens would see the padding")
+    return False
+
+
 class _BatchStream:
     """Micro-batches sized by TOKEN COUNT, not row count, over the training rows, pass after pass.
 
@@ -314,6 +337,7 @@ def _print_env_help(which: str) -> None:
         ("E4B_ABSMAX_DQ", "auto", "double-quantize the frozen expert absmax: on for resident training (0 off, 1 required)"),
         ("E4B_CHUNKED_LM_LOSS", "auto", "auto: the loss over token chunks only where a forward's fp32 logits would reach 1 GiB, or under LAYER_MAJOR=1 an update's together a fifth of the card (so it depends on the card's size); 1 or a chunk size: every training forward; 0: the stock loss"),
         ("E4B_DRIVER_MARGIN_MIB", "0", "MiB of the card PyTorch may not take, so that CUDA has room for itself; 256 is what lane CC12 measured on two 12 GB cards"),
+        ("E4B_TRAIN_PAD_MASK", "1", "0 leaves the padding mask out of the training forward: rows are padded on the right, so no token sees the padding"),
         ("DO_GEN", "1", "sample generations during training"),
         ("SEED", "0", "torch manual seed"),
         ("OUT", "./experts4bit-lora-out", "adapter output dir"),
@@ -716,6 +740,7 @@ def main():
         log(f"card memory: PyTorch may hold {room['cap'] / 1e9:.2f} of {room['total'] / 1e9:.2f} GB, to leave {room['margin'] >> 20} MiB for the driver "
             f"beside the {room['outside'] / 1e9:.2f} GB in use outside it; {room['free'] >> 20} MiB are free now ({MARGIN_ENV})")
     reset_offload_stats()  # measure the training loop only (drop load/BEFORE-eval transfers)
+    pad_mask = _wants_pad_mask(model.config)
     while step < STEPS:
         if _clock:
             _clock.step_start()
@@ -730,10 +755,11 @@ def main():
 
                 if _clock:
                     _clock.start("data")
-                mbs = []
+                mbs, atts = [], []
                 for _ in range(GRAD_ACCUM):
                     ids, lbl, att = stream.next()
-                    mbs.append({"input_ids": ids, "labels": lbl, "attention_mask": att})
+                    atts.append(att)
+                    mbs.append({"input_ids": ids, "labels": lbl, "attention_mask": att if pad_mask else None})
                 if _clock:
                     _clock.stop()
                     _clock.start("layer_major")  # forward + the one backward: its own phase, never read against "forward"
@@ -742,7 +768,7 @@ def main():
                     _clock.stop()
                     _clock.start("loss_sync")
                 loss_acc = sum(float(x) for x in losses) / GRAD_ACCUM
-                step_tok = sum(int(b["attention_mask"].sum()) for b in mbs)
+                step_tok = sum(int(a.sum()) for a in atts)
                 if _clock:
                     _clock.stop()
             for _ in range(0 if LAYER_MAJOR else GRAD_ACCUM):
@@ -752,7 +778,7 @@ def main():
                 if _clock:
                     _clock.stop()
                     _clock.start("forward")
-                out = model(input_ids=ids, labels=lbl, attention_mask=att)
+                out = model(input_ids=ids, labels=lbl, attention_mask=att if pad_mask else None)
                 if _clock:
                     _clock.stop()
                     _clock.start("backward")
@@ -782,7 +808,7 @@ def main():
         if failed:
             # Outside the handler: the exception's traceback holds the failed forward's tensors, `out` the graph of the last
             # loss, and the rest its inputs. All are gone before the cache is emptied, so the retry has the whole card.
-            out = ids = lbl = att = mbs = losses = None
+            out = ids = lbl = att = atts = mbs = losses = None
             opt.zero_grad(set_to_none=True)
             release_staged_experts(model)
             torch.cuda.empty_cache()
