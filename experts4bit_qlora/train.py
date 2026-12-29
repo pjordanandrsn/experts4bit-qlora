@@ -53,6 +53,11 @@ GRAD_ACCUM = int(os.environ.get("GRAD_ACCUM", "4"))
 # The ceiling is VRAM: raise it until you OOM, then back off. 0 restores the one-row path
 # the v0.2.0 convergence receipts used.
 TOKEN_BUDGET = int(os.environ.get("TOKEN_BUDGET", "2048"))
+# Rows sorted by length at a time, before they are cut into micro-batches. Each lot starts again with its shortest rows, right behind
+# the longest of the one before, and a micro-batch across that border is mostly padding. With more rows at a time there are fewer
+# borders and more tokens in a micro-batch of the same size; its rows are then more alike in length, and with the same GRAD_ACCUM a
+# pass has fewer steps. 1 keeps the data's own order.
+SORT_ROWS = int(os.environ.get("SORT_ROWS", "64"))
 # Backoff floor. Below this the budget is not the problem and the OOM is real.
 _MIN_TOKEN_BUDGET = 256
 LR = float(os.environ.get("LR", "2e-4"))
@@ -320,6 +325,7 @@ def _print_env_help(which: str) -> None:
         ("STEPS", "40", "optimizer steps"),
         ("GRAD_ACCUM", "4", "gradient accumulation"),
         ("TOKEN_BUDGET", "2048", "tokens per forward (0 = one row per forward)"),
+        ("SORT_ROWS", "64", "rows sorted by length at a time before they are cut into micro-batches: more leave less padding (not used with TOKEN_BUDGET=0)"),
         ("LR", "2e-4", "learning rate"),
         ("R / ALPHA", "8 / 16", "LoRA rank / alpha"),
         ("N_TRAIN", "2000", "training examples"),
@@ -475,12 +481,14 @@ def main():
         raise SystemExit("LAYER_MAJOR=1 needs OFFLOAD_EXPERTS=1: it saves expert stagings, and resident training stages none.")
     if (SAVE_EVERY or RESUME_FROM) and os.environ.get("TRAIN_ARENA"):
         raise SystemExit("SAVE_EVERY / RESUME_FROM do not cover TRAIN_ARENA: the snapshot cannot say which arena it trained on.")
+    if SORT_ROWS < 1:
+        raise SystemExit(f"SORT_ROWS={SORT_ROWS}: a number of rows, 1 or more")
     if SAVE_EVERY < 0:
         raise SystemExit(f"SAVE_EVERY={SAVE_EVERY}: a number of steps, or 0 for never")
     snapshot, ident = resume.read(RESUME_FROM) if RESUME_FROM else None, {}     # an unreadable one is refused before the load
     if SAVE_EVERY or snapshot:
         ident = resume.before_load({k: globals()[k] for k in (
-            "QUANT_TYPE", "ABSMAX_DQ", "R", "ALPHA", "LR", "STEPS", "GRAD_ACCUM", "SEQ", "N_TRAIN", "TOKEN_BUDGET",
+            "QUANT_TYPE", "ABSMAX_DQ", "R", "ALPHA", "LR", "STEPS", "GRAD_ACCUM", "SEQ", "N_TRAIN", "TOKEN_BUDGET", "SORT_ROWS",
             "EVAL_EVERY", "TRAIN_EXPERTS", "TRAIN_ATTENTION", "TRAIN_ATTN_4BIT", "TRAIN_ROUTER", "FAST_TRAIN", "LAYER_MAJOR",
         )}, MODEL)
     if snapshot:
@@ -693,9 +701,10 @@ def main():
     model.train()
     log(
         f"training: {STEPS} steps x grad_accum {GRAD_ACCUM} (seq<= {SEQ}), lr={LR}, cosine+warmup, eval every {EVAL_EVERY}"
+        + (f", rows sorted {SORT_ROWS} at a time" if SORT_ROWS != 64 else "")
     )
     budget = TOKEN_BUDGET
-    stream, t0, ema, best = _BatchStream(data, budget, _PAD_ID, DEVICE), time.time(), None, float("inf")
+    stream, t0, ema, best = _BatchStream(data, budget, _PAD_ID, DEVICE, SORT_ROWS), time.time(), None, float("inf")
     tok_seen, step = 0, 0
     if SAVE_EVERY or snapshot:
         after = resume.after_load(model, opt, data, eval_data, absmax_stacks)
@@ -893,7 +902,7 @@ def main():
         out_path = os.environ.get("TR1_CENSUS_OUT", "tr1_census.json")
         _clock.write(out_path, {
             "model": MODEL, "seq": SEQ, "steps": STEPS,
-            "grad_accum": GRAD_ACCUM, "token_budget": TOKEN_BUDGET,
+            "grad_accum": GRAD_ACCUM, "token_budget": TOKEN_BUDGET, "sort_rows": SORT_ROWS,
             # the OOM backoff halves the LIVE budget; the env value
             # alone cannot explain an A/A phase drift between runs
             # that settled at different effective budgets

@@ -150,7 +150,7 @@ def differences(saved, now):
 
 def check(doc, now):
     """Refuse a snapshot that differs from this run in any field of ``now``, naming each."""
-    diff = differences(doc["identity"], now)
+    diff = differences({"setting SORT_ROWS": 64, **doc["identity"]}, now)      # a snapshot from before that setting sorted 64 at a time
     if any(d.startswith("setting ABSMAX_DQ") for d in diff):
         diff.append("(the expert absmax is double-quantized by default in resident training and never under OFFLOAD_EXPERTS=1: "
                     "to move between them, start with E4B_ABSMAX_DQ=0)")
