@@ -14,6 +14,7 @@ import test_dnm_card as small  # noqa: E402
 import test_dnm_loop as loop  # noqa: E402
 import test_keep_layers as layers  # noqa: E402
 from experts4bit_qlora import train as T  # noqa: E402
+from experts4bit_qlora.engines import down_skip  # noqa: E402
 from experts4bit_qlora.engines import pad_experts as P  # noqa: E402
 from experts4bit_qlora.engines.fast import enable_fast_train  # noqa: E402
 from experts4bit_qlora.engines.layer_major import layer_major_step  # noqa: E402
@@ -110,6 +111,51 @@ def test_every_loss_and_gradient_stays_and_each_call_has_its_own_tokens(checkpoi
     P.compute_padding_again(model)
     again = step(model, major, places=False, mask=mask)
     assert again[0] == losses and furthest(grads, again[1]) == 0 and {n for n, _ in again[2]} == set(ALL)
+
+
+@pytest.mark.parametrize("major", [False, True], ids=["one by one", "layer-major"])
+@pytest.mark.parametrize("full", [0, 1, 2])
+def test_a_micro_batch_without_padding_beside_padded_ones(checkpoint, monkeypatch, major, full):
+    lengths = [*LENGTHS[:full], (12, 12), *LENGTHS[full + 1:]]
+    monkeypatch.setitem(globals(), "LENGTHS", lengths)
+    model = model_of(checkpoint)
+    losses, grads, _ = step(model, major, places=False)
+    P.leave_padding_out(model)
+    fewer, less, calls = step(model, major)
+    assert fewer == pytest.approx(losses, rel=2e-6) and furthest(grads, less) < 2e-5
+    assert [calls.count((sum(x), True)) for x in lengths] == [layers.LAYERS] * 3 and {n for n, _ in calls} == {sum(x) for x in lengths}
+
+
+def test_the_first_steps_guard_leaves_the_padding_out_too_and_looks_again_at_a_new_kind(checkpoint):
+    """Rows with positions of their own bring the guard's changed copies in, whose forwards must have the places as well."""
+    model, seen = model_of(checkpoint), []
+    P.leave_padding_out(model)
+    for m in stacks(model):
+        m.register_forward_pre_hook(lambda mod, a: seen.append(a[0].shape[0]))
+    ids, lbl, att = micro_batches()[0]
+    ones = {"input_ids": ids[:1], "labels": lbl[:1], "position_ids": torch.arange(17).expand(1, -1)}         # its first row is the longest
+    batch = {"input_ids": ids, "labels": lbl, "position_ids": torch.arange(17).expand(3, -1), "real_places": P.real_places(att)}
+
+    def calls(*batches):
+        seen.clear()
+        layer_major_step(model, list(batches), [1 / len(batches)] * len(batches), handles=[])
+        return len(seen) / layers.LAYERS
+    first = calls(batch)
+    assert set(seen) == {30} and first == 6                # forward twice and once more, a copy both ways, the step's own forward and its recompute: less the one compared
+    assert calls(batch) == 2 and set(seen) == {30}         # the same kind again: the step alone
+    assert calls(ones) > 2 and set(seen) == {17}           # without padding to leave out it is another kind
+    assert calls(ones) == 2 and calls(batch) == 2
+
+
+def test_a_padded_place_gets_zeros_and_the_backward_holds_no_output(checkpoint):
+    out = torch.randn(4, 3, requires_grad=True)
+    with P.computing(P.RealPlaces(torch.tensor([0, 1, 4, 5]), 7)):
+        full = P._put_back(None, None, out * 1)
+    assert torch.equal(full[[0, 1, 4, 5]], out) and not full[[2, 3, 6]].any() and full.shape == (7, 3)
+    assert not [x for x in dir(full.grad_fn) if x.startswith("_saved")] and not full.grad_fn.saved_tensors
+    w = torch.randn(7, 3)
+    (full * w).sum().backward()
+    assert torch.equal(out.grad, w[[0, 1, 4, 5]])
 
 
 def test_nothing_reads_what_stands_at_a_padded_place(checkpoint, monkeypatch):
@@ -245,20 +291,38 @@ def test_the_trainer_follows_the_switch_in_both_loops(trained, monkeypatch, name
     assert 0 < n < places
 
 
-def test_a_step_that_ran_out_of_memory_is_made_again_with_its_own_places(trained, monkeypatch):
+@pytest.mark.parametrize("name", ["both", "major-both"])
+def test_a_recompute_that_ran_out_of_memory_is_made_again_with_the_new_places(trained, monkeypatch, name):
+    """The first step fails in its backward and is made again at half the budget. From there on the run is the one that began with that budget."""
     monkeypatch.setenv(P.ENV, "0")
+    select, failed = P._select, []
 
-    def once(Trainer):
-        pad, n = Trainer._pad_batch, [0]
+    def fails(module, args, kwargs):
+        if P._NOW is not None and torch.is_grad_enabled() and not failed:
+            failed.append(P._NOW)
+            raise torch.cuda.OutOfMemoryError("stand-in")
+        return select(module, args, kwargs)
 
-        def fails(*a):
-            n[0] += 1
-            if n[0] == 5:
-                raise torch.cuda.OutOfMemoryError("stand-in")
-            return pad(*a)
-        Trainer._pad_batch, Trainer._MIN_TOKEN_BUDGET = fails, 16
-    doc = trained("both", once)
-    assert any("[oom]" in x for x in doc["log"]) and len(doc["steps"]) == 6 and P._NOW is None and all(s["loss"] == s["loss"] for s in doc["steps"])
+    def low(Trainer):
+        Trainer._MIN_TOKEN_BUDGET = 16
+    monkeypatch.setattr(P, "_select", fails)
+    doc = trained(name, low)
+    assert failed and sum("[oom]" in x for x in doc["log"]) == 1 and P._NOW is None and doc["budget"] == 48
+    monkeypatch.setitem(loop.red.COMMON, "TOKEN_BUDGET", "48")
+    clean = trained(name, low)
+    assert [s["loss"] for s in doc["steps"]] == [s["loss"] for s in clean["steps"]] and doc["held_out"] == clean["held_out"] and not any("[oom]" in x for x in clean["log"])
+
+
+@pytest.mark.parametrize("name", ["today", "major-today"])
+def test_it_goes_together_with_the_skipped_down_projection(trained, monkeypatch, name):
+    """E4B_DOWN_SKIP=1 looks in its first backward for whatever reads the experts' output. Putting the tokens back is no such reader."""
+    monkeypatch.setenv(P.ENV, "0")
+    alone = trained(name)
+    monkeypatch.setenv(down_skip.ENV, "1")
+    down_skip.reset_down_skip(probes=True)
+    doc = trained(name)
+    assert [s["loss"] for s in doc["steps"]] == pytest.approx([s["loss"] for s in alone["steps"]], rel=1e-5) and not down_skip.STATS["probe_failures"]
+    assert down_skip.gnf4_contract() is not None or down_skip.STATS["skipped"] >= layers.LAYERS * len(doc["steps"])
 
 
 def test_a_wrong_setting_ends_the_trainer_before_the_model_is_loaded(trained, monkeypatch):

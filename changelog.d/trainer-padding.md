@@ -4,8 +4,10 @@ The trainer pads the rows of a micro-batch on the right to one width. On its own
 them, and they have no loss.
 
 - `E4B_TRAIN_PAD_MASK=0` leaves the padding mask out of the training forward, so PyTorch may take its causal attention kernel. On one RTX 5090 it
-  saved 8 % of a long micro-batch, with gradients as near fp32 as today's, and the trainer's two loops ran with it (`bench/dnm/RESULTS-dnm.md`).
+  saved 8 % of a long micro-batch, with gradients as near fp32 as today's, and the trainer's two loops ran with it and
+  `GNF4_DECODED_FROM_ROWS=on` together (`bench/dnm/RESULTS-dnm.md`).
 - `E4B_TRAIN_PAD_EXPERTS=0` calls the experts with the tokens alone. The tokens' losses and gradients stay the same up to rounding, and a checkpointed
   layer's recompute has its own micro-batch's places, in the layer-major step too. **It has not run on a card yet, so what it saves is not known.**
-  With fewer rows a call can fall below the size from which `GNF4_DECODED_FROM_ROWS=on` decodes an expert once. `TRAIN_ARENA` is refused with it.
+  With fewer rows a call can fall below the size from which `GNF4_DECODED_FROM_ROWS=on` decodes an expert once. `TRAIN_ARENA` is refused with it. A resumed run
+  that sets it differently says so in its log and goes on.
 - `layer_major_step` takes `real_places` in a micro-batch, for models whose experts leave the padding out (`engines/pad_experts.py`).
