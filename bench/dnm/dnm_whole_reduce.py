@@ -22,6 +22,7 @@ RUNS = {f"{arm}-{seed}": (seed, arm) for seed in range(SEEDS) for arm in (("A", 
 LEAST = 5                                                  # seeds with both runs, below which nothing is said: one may be lost
 EARLY = 20                                                 # steps after which the training's own loss is read: until then it falls fast
 WORSE_BY = 0.005                                           # how much higher a loss may be, as a share, with the whole interval
+SWITCHES = sorted({k for env, *_ in pad.ARMS.values() for k in env})                 # what a run's receipt says of its environment
 GOOD, HIGHER, BREAKS, UNCLEAR, UNREAD = "AS GOOD", "HIGHER", "BREAKS", red.UNCLEAR, red.UNREAD
 
 
@@ -46,21 +47,26 @@ def broken(doc):
 
 def wrong(doc, name):
     """Why a run is not what its name says, or did not get to its end."""
+    return faults(doc, RUNS[name][1], STEPS, 2, HELD_ROWS)
+
+
+def faults(doc, arm, steps, looks, held_rows, more=None):
+    """The same for an arm of dnm_pad_reduce.ARMS in so many steps, with so many held-out losses and ``more`` variables. dnm_sort_reduce.py asks it too."""
     if not doc:
         return ["no receipt"]
     if doc.get("failed"):
         return [doc["failed"]]
-    env, once, mask = pad.ARMS[RUNS[name][1]]
+    env, once, mask = pad.ARMS[arm]
     why = [] if (doc.get("e4b") or {}).get("of_the_kit") is False else ["another e4b than the installed one"]
-    if doc["switches"] != env:
+    if doc["switches"] != {**env, **(more or {})}:
         why.append(f"its switches were {doc['switches']}")
     losses, held, batches = [s["loss"] for s in doc["steps"]], doc["held_out"], doc["batches"]
-    if len(losses) != STEPS or not all(map(red.number, losses)):
-        why.append(f"{len(losses)} steps of {STEPS}, and {sum(not red.number(x) for x in losses)} losses are no number")
-    if len(held) != 2 or not all(red.number(x) and x > 0 for x in held) or doc["held_out_rows"] != HELD_ROWS or doc["held_out_split"] != f"train[{ROWS}:{ROWS + HELD_ROWS + 64}]":
+    if len(losses) != steps or not all(map(red.number, losses)):
+        why.append(f"{len(losses)} steps of {steps}, and {sum(not red.number(x) for x in losses)} losses are no number")
+    if len(held) != looks or not all(red.number(x) and x > 0 for x in held) or doc["held_out_rows"] != held_rows or doc["held_out_split"] != f"train[{ROWS}:{ROWS + held_rows + 64}]":
         why.append(f"its held-out losses are {held}, on {doc['held_out_rows']} rows of {doc['held_out_split']}")
-    if doc["budget"] != loop.BUDGET or len(batches) != STEPS * loop.ACCUM:
-        why.append(f"it ended with {doc['budget']} tokens a micro-batch, and made {len(batches)} of them for {STEPS * loop.ACCUM}")
+    if doc["budget"] != loop.BUDGET or len(batches) != steps * loop.ACCUM:
+        why.append(f"it ended with {doc['budget']} tokens a micro-batch, and made {len(batches)} of them for {steps * loop.ACCUM}")
     a = doc["adapter"]
     if not a["tensors"] or a["not finite"] or a["never trained"]:
         why.append(f"its adapter has {a['tensors']} tensors, {a['not finite']} not finite and {a['never trained']} never trained")
@@ -68,7 +74,7 @@ def wrong(doc, name):
     pads, away = red.LAYERS * sum(map(loop.padded, batches)), 2 * red.LAYERS * sum(loop.positions(b) - b[2] for b in batches)
     if n["kernel"] + n["decoded_dgrad"] != 2 * passes or n["dense"] or n["loop"] or (not once and (n["decoded_dgrad"] or n["decoded_fwd"])):
         why.append(f"its counts {n} do not show its route in {passes} layer passes")
-    least = pad.must_decode(red.LAYERS, [b[2] if pad.left_out(RUNS[name][1]) else loop.positions(b) for b in batches]) if once else 0
+    least = pad.must_decode(red.LAYERS, [b[2] if pad.left_out(arm) else loop.positions(b) for b in batches]) if once else 0
     if n["decoded_dgrad"] < least or n["decoded_fwd"] < n["decoded_dgrad"]:
         why.append(f"at least {least} of its products were to be decoded once, and its counts are {n}")
     if red.mask_wrong(n, mask, passes, pads):

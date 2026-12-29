@@ -18,22 +18,23 @@ import dnm_whole_reduce as red  # noqa: E402
 
 
 class Watch(L.Watch):
-    def __init__(self):
+    def __init__(self, plan):
         super().__init__()
+        self.plan = plan
         from experts4bit_qlora.engines import pad_experts
         self.stats.update(calls=pad_experts.STATS, left_out=pad_experts.STATS)
         self.routes = {t: dict.fromkeys(self.stats, 0) for t in (True, False)}
         self.held_rows = self.held_split = None
 
     def around(self, T):
-        encode, stack = T.encode_alpaca, super().around(T)
+        encode, stack, rows, held = T.encode_alpaca, super().around(T), self.plan.ROWS, self.plan.HELD_ROWS
 
         def more(tokenizer, split):
-            if split != f"train[{red.ROWS}:{red.ROWS + 64}]":
+            if split != f"train[{rows}:{rows + 64}]":
                 return encode(tokenizer, split)
-            self.held_split = f"train[{red.ROWS}:{red.ROWS + red.HELD_ROWS + 64}]"                  # a row without an answer is dropped there
-            rows = encode(tokenizer, self.held_split)
-            self.held_rows = [rows[i] for i in range(min(red.HELD_ROWS, len(rows)))]
+            self.held_split = f"train[{rows}:{rows + held + 64}]"          # a row without an answer is dropped there
+            found = encode(tokenizer, self.held_split)
+            self.held_rows = [found[i] for i in range(min(held, len(found)))]
             return self.held_rows
         both = contextlib.ExitStack()
         both.enter_context(stack)
@@ -41,29 +42,30 @@ class Watch(L.Watch):
         return both
 
 
-def run(name, out, T):
+def run(name, out, T, plan=red):
+    """``plan``: whose run it is. dnm_sort_card.py gives its own."""
     watch = []
 
     def made():
-        watch.append(Watch())
+        watch.append(Watch(plan))
         return watch[0]
     write = L.write
 
     def held():
         return {"held_out_rows": len(watch[0].held_rows or ()), "held_out_split": watch[0].held_split}
-    with mock.patch.multiple(L, Watch=made, SWITCHES=sorted({k for env, *_ in red.pad.ARMS.values() for k in env}), write=lambda doc, path: write({**doc, **held()}, path)):
+    with mock.patch.multiple(L, Watch=made, SWITCHES=plan.SWITCHES, write=lambda doc, path: write({**doc, **held()}, path)):
         return {**L.run(name, out, T), **held()}
 
 
-def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("run", choices=tuple(red.RUNS))
+def main(argv=None, plan=red, about=__doc__):
+    ap = argparse.ArgumentParser(description=about, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("run", choices=tuple(plan.RUNS))
     ap.add_argument("--out", type=Path, required=True)
     o = ap.parse_args(argv)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit("stopped from outside"))         # the box's time limit. Without this nothing would be written down
     import experts4bit_qlora.train as T                    # it reads its variables here
-    doc = run(o.run, o.out, T)
-    print(f"WHOLE {o.run}: {'; '.join(red.wrong(doc, o.run)) or 'as planned'}", flush=True)
+    doc = run(o.run, o.out, T, plan)
+    print(f"WHOLE {o.run}: {'; '.join(plan.wrong(doc, o.run)) or 'as planned'}", flush=True)
     return 0
 
 
