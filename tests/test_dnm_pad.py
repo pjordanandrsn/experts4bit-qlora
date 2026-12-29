@@ -95,7 +95,8 @@ def test_the_trainers_own_steps_take_turns_and_each_is_what_its_arm_says(turned,
         by.setdefault((what["group"], what["arm"]), set()).add(round(s["loss"], 9))
     assert all(len(v) == 1 for v in by.values())           # the learning rate is 0, so a group's second pass is its first
     assert len({next(iter(by[g, "A"])) for g in range(8)}) == 8 and got["losses beside A's"]["P"]["furthest"] < 1e-3 and not got["losses beside A's"]["A"]["furthest"]
-    assert 0 < got["losses beside A's"]["P"]["gradient"] < 0.01 and got["losses beside A's"]["A"]["gradient"] == 0
+    norms = {(what["group"], what["arm"]): s["norm"] for what, s in zip(doc["plan"], doc["steps"])}
+    assert len({norms[g, "A"] for g in range(8)}) == 8 and min(norms.values()) > 0 and max(x["gradient"] for x in got["losses beside A's"].values()) < 0.01          # without a card they may be the same to the last bit
     assert all(v == 0 for v in doc["steps"][0]["path"].values()) is False and got["decoded once"]["A"] == got["decoded once"]["P"] == 0 < got["decoded once"]["Q"] <= got["decoded once"]["C"]
     assert pad_experts.real_places.__module__ == pad_experts.__name__ and pad_experts._NOW is None
 
