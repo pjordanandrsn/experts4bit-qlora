@@ -251,8 +251,9 @@ def test_a_cycle_that_does_not_count_is_left_out_and_too_few_are_none():
     guard = lambda s: s["counts"].update({k: 2 * v for k, v in s["counts"].items() if k in ("masked", "unmasked")})  # noqa: E731
     busy = lambda s: s.update(foreign=20.0)  # noqa: E731
     for do in (guard, busy):
-        got = counted(do, 1)
-        assert got["verdict"] == LANE.UNREAD and got["why"][0].startswith("15 groups of rows count") and len(got["not counted"]) == 1
+        assert len(counted(do, 4)["not counted"]) == 4 and counted(do, 4)["verdict"] == "READ"
+        got = counted(do, 5)
+        assert got["verdict"] == LANE.UNREAD and got["why"][0].startswith("15 groups of rows count") and len(got["not counted"]) == 5
     doc = made()                                           # one pass of a group is lost, and its other one is there
     for s in doc["steps"][8:12]:
         guard(s)

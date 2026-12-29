@@ -286,8 +286,8 @@ def main(argv=None):
     ap.add_argument("--until", type=float, default=float("inf"))
     o = ap.parse_args(argv)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit("stopped from outside"))         # the box's time limit. Without this nothing would be written down
+    W.kit_last(HERE.parents[1])                            # e4b is the installed one
     import experts4bit_qlora.train as T                    # it reads its variables here
-    W.kit_last(HERE.parents[1])
     if o.what == "pairs":
         pairs(o.out, T, o.until)
     else:

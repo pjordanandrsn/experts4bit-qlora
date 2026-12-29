@@ -23,7 +23,7 @@ ORDERS = ("ACPQ", "CQAP", "QPCA", "PAQC")                  # every arm once at e
 ONE, MAJOR, ACCUM = loop.ONE, loop.MAJOR, loop.ACCUM
 SHORT = {"one": ONE, "major": MAJOR}
 WARM = 2                                                   # groups of rows before the count
-GROUPS, PASSES = {ONE: 24, MAJOR: 16}, {ONE: 2, MAJOR: 1}  # groups of rows that are timed, each under every arm; how often
+GROUPS, PASSES = {ONE: 24, MAJOR: 20}, {ONE: 2, MAJOR: 1}  # groups of rows that are timed, each under every arm; how often
 LEAST = 16                                                 # groups below which no time is read
 PROFILED = {ONE: "APQ", MAJOR: ""}
 #: {what is asked: (the arm without it, the arm with it)}
