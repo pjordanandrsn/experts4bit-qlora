@@ -39,7 +39,9 @@ What is the same as the stock loop, and what is not:
   so a packed or padded row met first at step 1,000 needs no guard then, and no step reads the device to find out.
 - What a micro-batch may hold is :data:`BATCH_KEYS`; any other key is refused by name. ``position_ids`` reach the mask, the
   rotary embedding and every layer as the model's forward passes them, so rows that pack several examples, each from
-  position 0 and without an ``attention_mask``, keep them apart as the stock forward does.
+  position 0 and without an ``attention_mask``, keep them apart as the stock forward does. ``real_places`` is not for the
+  model: it says which places the experts compute (:mod:`~experts4bit_qlora.engines.pad_experts`), in every forward of that
+  micro-batch, the guard's too.
 
 Supported: the classes in :data:`SUPPORTED`: Qwen3-MoE, Mixtral and OLMoE (one preamble: an embedding, one causal or
 sliding-window mask, one rotary), and Gemma-4's text model (its own preamble: a full and a sliding mask chosen per layer by
@@ -87,7 +89,7 @@ import torch
 
 import weakref
 
-from . import index_cache
+from . import index_cache, pad_experts
 from .chunked_lm_loss import update_loss
 from .offload import backward_prefetch_default_scope, hold_forward_residency, offload_handles
 
@@ -99,7 +101,7 @@ SUPPORTED = ("Qwen3MoeForCausalLM", "MixtralForCausalLM", "OlmoeForCausalLM", "G
 XMB_SUPPORTED = ("Qwen3MoeForCausalLM", "MixtralForCausalLM", "OlmoeForCausalLM")
 
 #: What a micro-batch may hold. Another key is refused: the stock forward might use it, and this step would drop it silently.
-BATCH_KEYS = ("input_ids", "labels", "attention_mask", "position_ids")
+BATCH_KEYS = ("input_ids", "labels", "attention_mask", "position_ids", "real_places")
 
 #: Models whose first layer-major step matched the stock forward (the drift guard); weak, so a freed model drops out.
 _VERIFIED: "weakref.WeakSet" = weakref.WeakSet()
@@ -173,7 +175,7 @@ def _refuse(model) -> None:
         )
 
 
-def _refuse_batches(batches) -> None:
+def _refuse_batches(model, batches, moe_group) -> None:
     for k, b in enumerate(batches):
         unknown = sorted(set(b) - set(BATCH_KEYS))
         if unknown:
@@ -182,15 +184,35 @@ def _refuse_batches(batches) -> None:
                 f"{', '.join(BATCH_KEYS)}); dropping it could train another loss than the stock loop's. Leave it out, or use "
                 "the stock accumulation loop"
             )
+    if any(b.get("real_places") is not None for b in batches):
+        if not pad_experts.padding_is_left_out(model):
+            raise ValueError("layer_major_step: a micro-batch says its real_places, but this model's experts compute every place; call "
+                             "pad_experts.leave_padding_out(model) first")
+        if moe_group != 1:
+            raise NotImplementedError("layer_major_step: real_places with moe_group > 1: the experts are called once for several micro-batches there")
+
+
+def _stock(model, b):
+    """One micro-batch's loss by the model's own forward."""
+    with pad_experts.computing(b.get("real_places")):
+        return model(**{k: v for k, v in b.items() if k != "real_places"}, use_cache=False).loss.detach()
+
+
+def _in_its_places(call, places):
+    """``call`` of one micro-batch's layers, with its experts at its own places."""
+    def calling(layer, i, h):
+        with pad_experts.computing(places):
+            return call(layer, i, h)
+    return calling
 
 
 def _kinds(cfg, batches) -> list:
     """What a micro-batch holds that decides its path through the preamble, one tuple each: is there a mask, are there
-    positions, are the rows wider than the model's sliding window (narrower ones never meet it). Nothing is read from the
+    positions, are the rows wider than the model's sliding window (narrower ones never meet it), does it leave padding out. Nothing is read from the
     device, since this runs in every step; what the values decide is :func:`_variants`' part."""
     window = getattr(cfg, "sliding_window", None)
     return [(b.get("attention_mask") is not None, b.get("position_ids") is not None,
-             window is not None and b["input_ids"].shape[-1] > window) for b in batches]
+             window is not None and b["input_ids"].shape[-1] > window, b.get("real_places") is not None) for b in batches]
 
 
 def _variants(which, batches, kinds) -> list:
@@ -400,6 +422,9 @@ def _forward(model, inner, cfg, batches, handles, group, split):
     """The layer-major forward: preambles, the layers under the residency hold, then the head-only call. Returns the
     micro-batch losses, with their graphs."""
     states = [list(_preamble(model, inner, cfg, b)) for b in batches]      # [hidden, call] per micro-batch
+    for s, b in zip(states, batches):
+        if b.get("real_places") is not None:
+            s[1] = _in_its_places(s[1], b["real_places"])
     with hold_forward_residency(handles):
         _layers(inner, cfg, states, group, split)
     losses = []
@@ -414,7 +439,7 @@ def layer_major_step(model, batches, weights, handles=None, moe_group=1):
     """One accumulation step, layer-major. Returns the micro-batch losses (detached), after the backward.
 
     ``batches``: one dict per micro-batch with ``input_ids``, ``labels`` and optionally ``attention_mask`` and
-    ``position_ids`` (as the stock loop passes them to ``model(...)``; :data:`BATCH_KEYS`). ``weights``: each micro-batch's weight in the step's loss (the stock loop's
+    ``position_ids`` (as the stock loop passes them to ``model(...)``; :data:`BATCH_KEYS`), and ``real_places`` for the experts. ``weights``: each micro-batch's weight in the step's loss (the stock loop's
     ``1 / GRAD_ACCUM``, or a token share). The backward is ``sum(w_k * loss_k)``. ``handles``: the offload handles to hold
     (default: :func:`offload_handles`); an empty list runs the same schedule with nothing held.
 
@@ -436,7 +461,7 @@ def layer_major_step(model, batches, weights, handles=None, moe_group=1):
     everywhere and the cache refuses a missing upload memo. Measured: lanes BIX (#2303) and BXS (#2307).
     """
     _refuse(model)
-    _refuse_batches(batches)
+    _refuse_batches(model, batches, moe_group)
     if len(batches) != len(weights):
         raise ValueError(f"layer_major_step: {len(batches)} micro-batches but {len(weights)} weights")
     g = _moe_group(moe_group, len(batches))
@@ -458,8 +483,8 @@ def _guard_forwards(model, inner, cfg, batches, handles, split):
     """The guard's reference: each micro-batch's stock loss, after checking that the first one repeats bit for bit; and, for
     ``moe_group > 1``, its loss through the split alone (``None`` otherwise). One graph alive at a time."""
     with torch.enable_grad():
-        stock = [model(**b, use_cache=False).loss.detach() for b in batches]
-        again = model(**batches[0], use_cache=False).loss.detach()
+        stock = [_stock(model, b) for b in batches]
+        again = _stock(model, batches[0])
         if not torch.equal(again, stock[0]):
             raise LayerMajorNotReproducibleError(
                 f"layer_major_step: the stock forward is not bit-reproducible here ({float(stock[0])!r} then "
@@ -475,7 +500,7 @@ def _guard_copies(model, inner, cfg, due, batches, kinds, handles, split) -> Non
     """The guard on each of :func:`_variants`' copies; nothing of them outlives this call."""
     for name, b in _variants(due, [batches[k] for k in due], [kinds[k] for k in due]):
         with torch.enable_grad():
-            stock = model(**b, use_cache=False).loss.detach()
+            stock = _stock(model, b)
         _compare([name], [stock], [_forward(model, inner, cfg, [b], handles, 1, split)[0].detach()], split)
 
 

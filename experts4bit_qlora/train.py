@@ -338,6 +338,7 @@ def _print_env_help(which: str) -> None:
         ("E4B_CHUNKED_LM_LOSS", "auto", "auto: the loss over token chunks only where a forward's fp32 logits would reach 1 GiB, or under LAYER_MAJOR=1 an update's together a fifth of the card (so it depends on the card's size); 1 or a chunk size: every training forward; 0: the stock loss"),
         ("E4B_DRIVER_MARGIN_MIB", "0", "MiB of the card PyTorch may not take, so that CUDA has room for itself; 256 is what lane CC12 measured on two 12 GB cards"),
         ("E4B_TRAIN_PAD_MASK", "1", "0 leaves the padding mask out of the training forward: rows are padded on the right, so no token sees the padding"),
+        ("E4B_TRAIN_PAD_EXPERTS", "1", "0 leaves the padding out of the experts in training: nothing reads what they make of it"),
         ("DO_GEN", "1", "sample generations during training"),
         ("SEED", "0", "torch manual seed"),
         ("OUT", "./experts4bit-lora-out", "adapter output dir"),
@@ -466,6 +467,10 @@ def main():
         # Refused before the load: enable_hybrid_train patches the same ExpertsLoRA wrappers, and the composition is untested.
         raise SystemExit("FAST_TRAIN=1" + (" (implied by LAYER_MAJOR=1)" if _FAST_TRAIN_ENV == "" else "")
                          + " cannot be combined with TRAIN_ARENA (both route the ExpertsLoRA wrappers). Unset one of them.")
+    from .engines import pad_experts
+    pad_in_experts = pad_experts.experts_see_padding()                          # a wrong value is refused before the load
+    if not pad_in_experts and os.environ.get("TRAIN_ARENA"):
+        raise SystemExit(f"{pad_experts.ENV}=0 cannot be combined with TRAIN_ARENA (untested). Unset one of them.")
     if LAYER_MAJOR and not OFFLOAD_EXPERTS:
         raise SystemExit("LAYER_MAJOR=1 needs OFFLOAD_EXPERTS=1: it saves expert stagings, and resident training stages none.")
     if (SAVE_EVERY or RESUME_FROM) and os.environ.get("TRAIN_ARENA"):
@@ -741,6 +746,8 @@ def main():
             f"beside the {room['outside'] / 1e9:.2f} GB in use outside it; {room['free'] >> 20} MiB are free now ({MARGIN_ENV})")
     reset_offload_stats()  # measure the training loop only (drop load/BEFORE-eval transfers)
     pad_mask = _wants_pad_mask(model.config)
+    if not pad_in_experts:
+        log(f"{pad_experts.leave_padding_out(model)} expert stacks leave the padding out ({pad_experts.ENV}=0)")
     while step < STEPS:
         if _clock:
             _clock.step_start()
@@ -760,6 +767,8 @@ def main():
                     ids, lbl, att = stream.next()
                     atts.append(att)
                     mbs.append({"input_ids": ids, "labels": lbl, "attention_mask": att if pad_mask else None})
+                    if not pad_in_experts:
+                        mbs[-1]["real_places"] = pad_experts.real_places(att)
                 if _clock:
                     _clock.stop()
                     _clock.start("layer_major")  # forward + the one backward: its own phase, never read against "forward"
@@ -775,10 +784,12 @@ def main():
                 if _clock:
                     _clock.start("data")
                 ids, lbl, att = stream.next()
+                places = None if pad_in_experts else pad_experts.real_places(att)
                 if _clock:
                     _clock.stop()
                     _clock.start("forward")
-                out = model(input_ids=ids, labels=lbl, attention_mask=att if pad_mask else None)
+                with pad_experts.computing(places):                             # the backward's recomputes have it from the checkpoint
+                    out = model(input_ids=ids, labels=lbl, attention_mask=att if pad_mask else None)
                 if _clock:
                     _clock.stop()
                     _clock.start("backward")
@@ -808,7 +819,7 @@ def main():
         if failed:
             # Outside the handler: the exception's traceback holds the failed forward's tensors, `out` the graph of the last
             # loss, and the rest its inputs. All are gone before the cache is emptied, so the retry has the whole card.
-            out = ids = lbl = att = atts = mbs = losses = None
+            out = ids = lbl = att = atts = mbs = losses = places = None
             opt.zero_grad(set_to_none=True)
             release_staged_experts(model)
             torch.cuda.empty_cache()
@@ -860,6 +871,10 @@ def main():
         f"| peak GPU mem: {torch.cuda.max_memory_allocated() / 1e9:.2f} GB (offload={'on' if OFFLOAD_EXPERTS else 'off'})"
     )
     offload_stats_report(log)  # no-op unless E4B_OFFLOAD_STATS=1
+    if not pad_in_experts:
+        s = pad_experts.STATS
+        log(f"padding: {s['left_out']} of {s['places']} places in {s['calls']} expert calls were left out")
+        pad_experts.compute_padding_again(model)
     if _tprof is not None:
         _tprof.__exit__(None, None, None)
         _tbl = _tprof.key_averages().table(sort_by="cuda_time_total",
