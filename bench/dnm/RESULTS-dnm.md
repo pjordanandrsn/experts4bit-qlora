@@ -1,6 +1,51 @@
-# Lane DNM, results: both changes save time, and neither gets a yes yet
+# Lane DNM, results: leaving out the padding mask pays, and decoding once is still open
 
-**Read on 2026-12-29.** The [plan](DNM-PREREG.md) and its [Amendment 1](DNM-AMENDMENT-1.md) were public before this box ran. It alone decides. Kit: `59f3c1f21`.
+| change | verdict | by |
+|---|---|---|
+| no padding mask, on today's route | **`PAYS`: 125 ms of 1,481 a micro-batch, 8 %** | the third box |
+| each expert decoded once | `NO YES`, and the reason for it was one draw | the second box, looked into on the third |
+| chunks of 64 MiB | nothing shown | the second box |
+
+Qwen3-30B-A3B, one RTX 5090, micro-batches of about 3,800 positions. Nothing here changes a default, nothing of it is in a release, and no whole training was run.
+
+# The third box: the mask on today's route
+
+**Read on 2026-12-29.** [Amendment 2](DNM-AMENDMENT-2.md) was public before it ran. Kit: `78605ae43`. It was another machine than before, and its card ran at 2,355 MHz where the last one ran at 2,812. So its times are longer, and they are not set beside the forecast.
+
+| arm | ms a micro-batch | the change | saves | 95 % interval | |
+|---|---:|---|---:|---:|---|
+| A, today | 1,481 | | | | |
+| **E, no mask** | **1,357** | **no mask** | **125** | **111 to 138** | **`PAYS`** |
+| B, decoded once | 1,246 | decode once | 235 | 231 to 239 | reported only |
+| C, both | 1,123 | both | 358 | 341 to 374 | reported only |
+
+- **The gradients of E are `AS NEAR AS A`.** The experts' are A's to the last bit, and the attention's are within 1 % of A's in the middle. So are the losses: 0.0051 from fp32 in the mean, where A is 0.0054.
+- **It saves time on short micro-batches too:** 18 ms of 280 at 512 positions (6 to 31), 34 of 494 at 1,024 and 71 of 979 at 2,048.
+- It takes 0.1 GB less memory at the peak, and keeps the same layers.
+- The attention's time on the card goes from 128 to 34 ms.
+
+By the plan, the switch that leaves out the mask is worth having: `E4B_TRAIN_PAD_MASK=0`, on a development branch. It stays off by default, and is checked again on its own before a release.
+
+## The one expert
+
+Expert 103 of layer 18 was what kept decoding once from a yes. Here its layer's experts ran on nine pairs of micro-batches, the first pair four times.
+
+| distance from fp32, the middle of nine pairs | today | decoded once | |
+|---|---:|---:|---|
+| `gate_up`, first half | 0.0051 | 0.0051 | `NOT CLEARLY FURTHER THAN A` |
+| `gate_up`, second half | 0.0045 | 0.0048 | `NOT CLEARLY FURTHER THAN A` |
+
+**So the second box's number was one draw, and this page was wrong to call it a pattern.** On that same pair of micro-batches decoding once read 0.56, 1.18, 1.23 and 1.87 times today's distance in four tries.
+
+**Why this expert swings so much:** it is where the first token of many rows goes. In every draw the eight tokens that weigh most in its gradient are first tokens, and all of such a token's input sits in a single number. On that pair their parts are up to 4.5 times as large as the whole gradient, so they nearly cancel, and small rounding errors in them show up large in what is left. Taking the same rows again moves even fp32's own answer by 2 to 14 %.
+
+The forecast was wrong here: it expected 1.5 to 2.5 times today's distance, from the rounding of the weights. The error of rounded weights is not found in the route's error, and the control was not clean either. Over the whole layer decoding once is 6 to 9 % further from fp32 than today in the middle, and no expert is 1.4 times as far.
+
+**What follows:** the verdict on decoding once stands until a plan of its own says otherwise. That plan has to judge each expert over several pairs of micro-batches, because one draw says little.
+
+# The second box: both changes, one on top of the other
+
+**Read on 2026-12-29.** The [plan](DNM-PREREG.md) and its [Amendment 1](DNM-AMENDMENT-1.md) were public before this box ran. Kit: `59f3c1f21`.
 
 **The verdict, by the plan's rules: `NO YES` for decoding an expert once and for leaving out the padding mask.** The times alone would say `PAYS` for both. The gradients say `CANNOT TELL`, because of one expert out of about 23,300 adapter gradients. No speed is claimed from this page, no default changes, and nothing of it is in a release.
 
@@ -41,8 +86,8 @@ All other bars hold in all seven groups. The three arms share this one number, b
 
 - It is the furthest expert on both boxes, and on today's path as well. Something about it is sensitive to rounding whatever the path.
 - It is not a small gradient that makes a small error look large. The gradient is three times the layer's median, and the error 7 to 20 times the median, on both paths.
-- **Decoding once is about twice as far off in three of the four readings.** That is a pattern and not one unlucky draw, so the verdict stands.
-- A likely cause: this route rounds the weights to bf16 before it multiplies, and today's does not. An expert that gets one very large activation would show that most. **Not shown here.**
+- Decoding once is about twice as far off in three of the four readings. ~~That is a pattern and not one unlucky draw.~~ **The third box showed that it was a draw.**
+- ~~A likely cause: this route rounds the weights to bf16 before it multiplies.~~ The third box did not find that either.
 
 **The mask is not what is in doubt.** In the attention's three groups, C is within 2.1 % of today's distances. It has no yes because it was only tested on top of decoding once. The plan says what follows: an arm of its own, on today's route.
 
@@ -65,9 +110,4 @@ Its times of B, C and D were opened after this box had decided. They are 199 ms 
 
 Today's input gradient takes 5.6 ms a layer, so of the three earlier readings the one of 6.0 was nearest. The saving fell short because today's products were cheaper than thought.
 
-## What follows
-
-- The kernels' switch that decodes once from a length on, and the trainer's `E4B_TRAIN_PAD_MASK=0`, exist on development branches. Both are off by default, and neither is recommended.
-- The next reading has to give the mask an arm on today's route, repeat the gradients over several different batches, and record how large the activations are that reach expert 103 of layer 18.
-
-**Not tested:** another machine, another card, another model, a whole training, and what small differences add up to over many steps.
+**Not tested on any of the three boxes:** another kind of card, another model, a whole training, and what small differences add up to over many steps.
