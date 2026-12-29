@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
 """Lane DNM: is a training step on long micro-batches shorter when the experts' frozen weights are decoded once a call, and when the attention gets no padding mask that it
-does not need? Its pins, arms and rules, and the reading (DNM-PREREG.md, DNM-AMENDMENT-1.md for the losses, DNM-AMENDMENT-2.md for arm E and the one expert). Standard library only: the box asks the same functions which cycles count.
+does not need? Its pins, arms and rules, and the reading (DNM-PREREG.md, DNM-AMENDMENT-1.md for the losses, DNM-AMENDMENT-2.md for arm E, DNM-AMENDMENT-3.md for the arms as they are built and the
+experts' adapters over nine pairs). Standard library only: the box asks the same functions which cycles count.
 
     dnm_reduce.py score FOLDER    dnm_reading.json, and the verdict on the last line"""
 import json
@@ -16,19 +17,19 @@ sys.path[:0] = [str(HERE.parent / "wholeruns")]
 import whole_exact as X  # noqa: E402
 
 # -- the pins ----------------------------------------------------------------------------------------------------------------------------------------
-PLAN, AMENDED, SECOND, OPEN = "DNM-PREREG.md", "DNM-AMENDMENT-1.md", "DNM-AMENDMENT-2.md", ()       # a box is refused while anything is open
+PLAN, AMENDED, SECOND, THIRD, OPEN = "DNM-PREREG.md", "DNM-AMENDMENT-1.md", "DNM-AMENDMENT-2.md", "DNM-AMENDMENT-3.md", ()       # a box is refused while anything is open
 #: the settings that the development box of the whole runs chose for e4b
 SETTINGS = {"micro_tokens": 4096, "accum": 2, "attn_4bit": True, "keep_layers_under_gb": 30}
-DECODED = {"GNF4_TRAIN_GEMM": "decoded"}
-#: {arm: (the variables it sets, whether the attention gets the padding mask)}. E has D's place since Amendment 2: D's smaller chunks had shown nothing
-ARMS = {"A": ({}, True), "B": (DECODED, True), "C": (DECODED, False), "E": ({}, False)}
+LONG, BARE = {"GNF4_DECODED_FROM_ROWS": "on"}, {"E4B_TRAIN_PAD_MASK": "0"}
+#: {arm: (the switches it sets, whether its long calls are decoded once, whether the attention gets the padding mask)}. The switches are the packages' own (Amendment 3)
+ARMS = {"A": ({}, False, True), "B": (LONG, True, True), "C": ({**LONG, **BARE}, True, False), "E": (BARE, False, False)}
 LAYERS, ROWS_SEED = 48, 1
 
 # -- the times ----------------------------------------------------------------------------------------------------------------------------------------
 UPDATES, BLOCKS = 4, 8                                     # updates a turn; the blocks of the trial's updates, each with its own rows
 ORDERS = ("ABEC", "BCAE", "CEBA", "EACB")                  # every arm once at every place, and once behind every other
 WARM, CYCLES, MORE = 2, 16, 8                              # cycles before the count; those that the reading wants; how many a noisy host may add
-SIZES, EACH_SIZE, PAIRS = (512, 1024, 2048), 4, 8          # the shorter micro-batches: their token budgets, how many of each, turns of A and E on them
+SIZES, EACH_SIZE, PAIRS = (512, 1024, 2048), 4, 8          # the shorter micro-batches: their token budgets, how many of each, turns of A and B on them
 FOREIGN = 12.0                                             # cores of the host that others use, the median of a cycle's updates
 ENOUGH = 12                                                # counted cycles below which no time is read
 SHARE = 0.03                                               # of A's time: what a change has to save to be worth its place
@@ -36,8 +37,8 @@ ALIKE, ALIKE_MEAN = 0.10, 0.03                             # how far an arm's lo
 T95 = {5: 2.5706, 6: 2.4469, 7: 2.3646, 15: 2.1314, 16: 2.1199, 17: 2.1098, 18: 2.1009, 19: 2.0930, 20: 2.0860, 21: 2.0796, 22: 2.0739, 23: 2.0687, 24: 2.0639, 25: 2.0595, 26: 2.0555, 27: 2.0518,
        28: 2.0484, 29: 2.0452, 30: 2.0423, 31: 2.0395}     # two-sided 95 %, by degrees of freedom: six to eight blocks, the eight pairs of a shorter length, or 16 to 32 updates
 JUDGED, AS_FAR = 16, 2.0                                   # updates with a loss in fp32 below which that is no reading; how many times A's mean distance from it an arm's may be
-#: what the second box read, ms a micro-batch: today, and with the change. A micro-batch without the mask on today's route is worked out from it
-EXPECTED = {"frozen": (554, 327), "attention": (112, 29), "micro-batch": (1340, 1236)}
+#: what the second box read, ms a micro-batch: the kernels today and with the change, and a whole one of each arm. E's is worked out from it, and the third box ran it
+EXPECTED = {"frozen": (554, 327), "attention": (112, 29), "micro-batch": {"A": 1340, "B": 1140, "C": 1037, "E": 1236}}
 CLOCK_MHZ = 2700                                           # below it no time is set beside what was expected
 
 # -- the gradients --------------------------------------------------------------------------------------------------------------------------------------
@@ -50,16 +51,18 @@ FURTHER, HIGHER = "FURTHER FROM FP32 THAN A", "HIGHER THAN FP32, AND A IS NOT"
 PAYS, LITTLE, NOTHING, COSTS = "PAYS", "PAYS LITTLE", "NOTHING SHOWN", "COSTS TIME"
 #: {the change: (the arm without it, the arm with it)}
 CHANGES = {"no mask": ("A", "E"), "decoding once": ("A", "B"), "no mask after decoding once": ("B", "C"), "both": ("A", "C")}
-DECIDES = "no mask"                                        # the one change that this box can give a yes. The others are read by the same rules and reported
+DECIDES = ("no mask", "decoding once", "both")             # the changes that this box can give a yes. The other one is read by the same rules and reported
+SHORT = ("A", "B")                                         # the arms of the shorter lengths: there the length rule has to keep B's time at A's
 KINDS = (("frozen, forward", r"^_gemm_nf4_grouped"), ("frozen, gradient", r"^_dgrad_nf4_grouped"), ("frozen, decoding once", r"^_dequant_groups"), ("frozen, on decoded weights", r"^_grouped_bf16_gemm"),
          ("attention, flash", r"pytorch_flash|flash_(fwd|bwd)"), ("attention, memory-efficient", r"PyTorchMemEffAttention|fmha_"))
 
 
-# -- the one expert (Amendment 2): a diagnosis, which changes no verdict -------------------------------------------------------------------------------------
-ODD, HALVES = (18, 103), ("gate_up_lora_A", "gate_up_lora_B")                              # (layer, expert), and its two adapters that were far off
-AGAIN, OTHERS, PAIRS_READ = 4, 8, 6                        # how often the gradients' own two micro-batches are taken, how many other pairs, and how many pairs are the least
-FAR_OFF, SAME, NONE = 1.5, (0.75, 1.25), 0.25              # B's distance over A's that is worth a cause; the slope that says it is this cause; and the most that A, the control, may have of it
-ROUNDING, ELSEWHERE, NO_MATTER = "THE WEIGHTS' ROUNDING", "NOT THE WEIGHTS' ROUNDING ALONE", "NOT CLEARLY FURTHER THAN A"
+# -- the experts' adapters over several pairs of micro-batches (Amendment 3) -----------------------------------------------------------------------------------
+PAIRED = ("A", "B")                                        # C has B's experts, and E has A's
+NEW, USED = 9, 16                                          # pairs that are read, and how many micro-batches beside the gradients' own two the third box had read before
+PAIRS_LEAST, SEEN_IN = 8, 6                                # pairs below which that is no reading; in how many of them an adapter's expert needs a token for its middle distance to count
+MIDDLE, OVER = "the middle of the pairs", "expert, over the pairs"
+HOLDS, FAILS = "HOLDS", "DOES NOT HOLD"                    # the length rule
 
 
 def order_of(i):
@@ -121,15 +124,23 @@ def says(saved, usual):
 
 # -- the gradients' reading ---------------------------------------------------------------------------------------------------------------------------------
 def slices(doc, group, arm):
-    """[(name, tokens, size, the arm's distance, A's distance, 0)], as whole_exact.judge takes them. An expert without a token is left out before a distance is read."""
+    """[(name, tokens, size, the arm's distance, A's distance, 0)], as whole_exact.judge takes them."""
+    if group == GROUPS[0]:
+        return adapters(doc["table"][group], doc["tokens"], arm)
+    return [(name, 1, columns["size"], columns[arm], columns["A"], 0) for name, columns in doc["table"][group].items()]
+
+
+def adapters(table, tokens, arm):
+    """The same of the experts' adapters. An expert without a token is left out before a distance is read."""
     out = []
-    for name, columns in doc["table"][group].items():
-        if group == GROUPS[0]:
-            got = doc["tokens"][name.split(".layers.")[1].split(".")[0]]
-            out += [(f"{name}[{i}]", got[i], *row, 0) for i, row in enumerate(zip(*(columns[k] for k in ("size", arm, "A")), strict=True)) if got[i]]
-        else:
-            out.append((name, 1, columns["size"], columns[arm], columns["A"], 0))
+    for name, columns in table.items():
+        got = tokens[name.split(".layers.")[1].split(".")[0]]
+        out += [(f"{name}[{i}]", got[i], *row, 0) for i, row in enumerate(zip(*(columns[k] for k in ("size", arm, "A")), strict=True)) if got[i]]
     return out
+
+
+def ghosts(table, tokens):
+    return sum(size is not None for name, c in table.items() for size, n in zip(c["size"], tokens[name.split(".layers.")[1].split(".")[0]], strict=True) if not n)
 
 
 def judge(found):
@@ -156,9 +167,8 @@ def unread(doc):
     why += [f"{len(doc['table'][g])} {g}, {n} expected" for g, n in want.items() if len(doc["table"][g]) < n]
     if len(doc["batches"]) != SETTINGS["accum"] or not all(b["padding"] > 0 for b in doc["batches"]):
         why.append(f"the micro-batches are {doc['batches']}, and both need padding")
-    ghosts = sum(size is not None for name, c in stacks.items() for size, n in zip(c["size"], doc["tokens"][name.split(".layers.")[1].split(".")[0]], strict=True) if not n)
-    if ghosts:
-        why.append(f"{ghosts} adapters have a gradient though their expert got no token")
+    if idle := ghosts(stacks, doc["tokens"]):
+        why.append(f"{idle} adapters have a gradient though their expert got no token")
     for g in GROUPS:
         found = slices(doc, g, "A")
         bad = [s[0] for s in found if not number(s[2]) or not number(s[4])]
@@ -172,42 +182,128 @@ def unread(doc):
 def routes_wrong(counts, passes, padded, arms=tuple(ARMS)):
     """What does not show that an arm was what its name says: its route, its mask as every attention module got it, its chunks. ``passes``: how often a layer's experts went
     backward; each time that is two frozen products, and at least one call of the attention. ``padded``: how many of those were on a micro-batch with padding. Without any,
-    transformers itself leaves the mask out, in every arm."""
+    transformers itself leaves the mask out, in every arm. ``padded`` is None where the experts ran alone."""
     why = []
     for arm in arms:
-        n, (env, mask) = counts.get(arm) or {}, ARMS[arm]
-        once = bool(env)
+        n, (_, once, mask) = counts.get(arm) or {}, ARMS[arm]
         want = {"kernel": 0 if once else 2 * passes, "decoded_dgrad": 2 * passes if once else 0} if passes else None
         if want is None or {k: n.get(k) for k in want} != want or (n.get("decoded_fwd", 0) >= 2 * passes) != once or (not once and n.get("decoded_fwd", 0)):
             why.append(f"{arm}: its counts {n} do not show its route in {passes} passes")
-        elif (n.get("masked", 0) < padded or (padded == passes and n.get("unmasked") != 0)) if mask else (n.get("masked") != 0 or n.get("unmasked", 0) < passes):
+        elif padded is not None and mask_wrong(n, mask, passes, padded):
             why.append(f"{arm}: its attention was to get {'the' if mask else 'no'} mask, and its counts are {n}")
         elif once and n.get("chunks", 0) < n["decoded_fwd"] + n["decoded_dgrad"]:
             why.append(f"{arm}: {n.get('chunks')} chunks for its products, and each has one at the least: {n}")
     return why
 
 
-def gradients(doc):
+def mask_wrong(n, mask, passes, padded):
+    return (n.get("masked", 0) < padded or (padded == passes and n.get("unmasked") != 0)) if mask else (n.get("masked") != 0 or n.get("unmasked", 0) < passes)
+
+
+def pairs_unread(doc):
+    """Why the nine pairs are no reading. B's distance is no reason."""
+    if not doc:
+        return ["the pairs: no receipt"]
+    if doc.get("failed"):
+        return [f"the pairs: {doc['failed']}"]
+    why = [] if (doc.get("e4b") or {}).get("of_the_kit") is False else ["another e4b than the installed one"]
+    if len(doc["pairs"]) < PAIRS_LEAST:
+        why.append(f"{len(doc['pairs'])} are done, {PAIRS_LEAST} are the least: {doc.get('ended')}")
+    if len(doc["planted"]["reads"]) != len(doc["pairs"]) or not all(map(number, doc["planted"]["reads"])):
+        why.append(f"the planted fault reads {doc['planted']['reads']}")
+    for i, p in enumerate(doc["pairs"], 1):
+        found = adapters(p["table"], p["tokens"], "A")
+        bad = [s[0] for s in found if not number(s[2]) or not number(s[4])]
+        if len(p["table"]) != 4 * LAYERS:
+            why.append(f"pair {i}: {len(p['table'])} stacks of adapters, {4 * LAYERS} expected")
+        elif idle := ghosts(p["table"], p["tokens"]):
+            why.append(f"pair {i}: {idle} adapters have a gradient though their expert got no token")
+        elif bad or not found:
+            why.append(f"pair {i}: {len(bad)} have none in A or in fp32, first {(bad or ['all'])[0]}")
+        elif not judge(found)["the middle one"]["plain"] <= NEAR:
+            why.append(f"pair {i}: A's middle one is {judge(found)['the middle one']['plain']:.4f} from fp32, {NEAR} at most")
+    return [f"the pairs: {w}" for w in why + routes_wrong(doc.get("counts") or {}, doc.get("layer_passes"), None, PAIRED)]
+
+
+def middles(doc):
+    """[(name, pairs, 1, B's middle distance, A's, 0)] of every adapter whose expert got a token in enough of the pairs, and the names of the others. A gradient that B lacks
+    has no distance, and over_pairs() names it."""
+    of = {}
+    for p in doc["pairs"]:
+        for s in adapters(p["table"], p["tokens"], "B"):
+            of.setdefault(s[0], []).extend([s] if number(s[3]) else [])
+    return [(name, len(v), 1.0, *(statistics.median(s[i] for s in v) for i in (3, 4)), 0) for name, v in of.items() if len(v) >= SEEN_IN], [name for name, v in of.items() if len(v) < SEEN_IN]
+
+
+def told(judged):
+    """{what: {the rule's row: [the arm's distance, A's]}}"""
+    return {g: rows if "missing" in rows else {k: [round(r["fast"], 5), round(r["plain"], 5)] for k, r in rows.items()} for g, rows in judged.items()}
+
+
+def broad(rows):
+    """The bars that rest on many adapters: 1.5 times."""
+    return {name: r for name, r in rows.items() if r["most"] == X.WHOLE}
+
+
+def over_pairs(doc, many):
+    """{what is judged: the rule's rows} of B's experts' adapters: each one's middle distance by every bar, and each pair by itself by the bars that rest on many of them."""
+    out = {}
+    for i, p in enumerate(doc["pairs"], 1):
+        found = adapters(p["table"], p["tokens"], "B")
+        missing = [s[0] for s in found if not number(s[3])]
+        out[f"{GROUPS[0]}, pair {i}"] = {"missing": missing[:5]} if missing else broad(judge(found))
+    return {**out, f"{GROUPS[0]}, {MIDDLE}": judge(many)}
+
+
+def beside_the_rule(doc, many, few):
+    """What the nine pairs say beyond the verdict."""
+    worst = sorted(many, key=lambda s: -s[3] / max(s[4], 1e-9))[:5]
+    added = [s for s in adapters(doc["added"], {k: [sum(n) for n in zip(*(p["tokens"][k] for p in doc["pairs"]), strict=True)] for k in doc["pairs"][0]["tokens"]}, "B") if number(s[3]) and number(s[4])]
+    one = [judge([s for s in adapters(p["table"], p["tokens"], "B") if number(s[3])]) for p in doc["pairs"]]
+    return {"pairs": len(doc["pairs"]), "adapters": len(many), "in too few pairs": len(few), "B more than twice as far as A": sum(s[3] > 2 * s[4] for s in many), "A more than twice as far as B": sum(s[4] > 2 * s[3] for s in many),
+            "the largest B over A": [[s[0], round(s[3], 5), round(s[4], 5)] for s in worst], "the furthest of one pair, B over A": [round(r["the furthest"]["fast"] / r["the furthest"]["plain"], 2) for r in one],
+            **told({"the gradients added up": judge(added)})}
+
+
+def gradients(doc, paired=None):
+    """``paired``: the nine pairs' receipt. Without it nothing is said of an arm that decodes once."""
     why = unread(doc)
     if why:
         return {"verdict": UNREAD, "why": why, "arms": {}}
     furthest = {g: max(s[4] for s in slices(doc, g, "A")) for g in GROUPS[:2]}
     seen = {name: {"reads": doc["planted"][name]["reads"], "seen": number(doc["planted"][name]["reads"]) and doc["planted"][name]["reads"] > X.FEW * furthest[g]}
             for name, g in (("expert", GROUPS[0]), ("attention", GROUPS[1]))}
-    out = {"verdict": "READ", "why": [], "planted": seen, "arms": {}}
+    out, no_pairs = {"verdict": "READ", "why": [], "planted": seen, "arms": {}}, pairs_unread(paired)
+    if not no_pairs:
+        many, few = middles(paired)
+        more, reads = over_pairs(paired, many), statistics.median(paired["planted"]["reads"])
+        seen[OVER] = {"reads": reads, "seen": reads > X.FEW * max(s[4] for s in many)}
+        out["over the pairs"] = beside_the_rule(paired, many, few)
     for arm in list(ARMS)[1:]:
+        once = ARMS[arm][1]
+        lacking = no_pairs if once else []
+        if arm == "C" and doc["c_unlike_b"]:
+            lacking = [*lacking, f"{doc['c_unlike_b']} of the experts' adapters have another gradient than in B, whose pairs were to count for C"]
+        if lacking:
+            out["arms"][arm] = {"verdict": UNREAD, "why": lacking, "distances": {}}
+            continue
         judged = {}
         for g in GROUPS:
             found = slices(doc, g, arm)
             missing = [s[0] for s in found if not number(s[3])]
             judged[g] = {"missing": missing[:5]} if missing else judge(found)
+        said = told(judged)
+        if once:                                           # one pair's few furthest say little about an adapter, and are only told
+            judged[GROUPS[0]] = judged[GROUPS[0]] if "missing" in judged[GROUPS[0]] else broad(judged[GROUPS[0]])
+            judged.update(more)
+            said.update(told(more))
         beyond = {most: [f"{g}: {name}, {r['fast']:.4f} against A's {r['plain']:.4f}" for g, rows in judged.items() if "missing" not in rows for name, r in rows.items() if r["beyond"] and r["most"] == most] for most in (X.WHOLE, X.FEW)}
         lost = [f"{g}: no gradient at {rows['missing'][0]}" for g, rows in judged.items() if "missing" in rows]
-        blind = [f"the planted fault in one {name} was not seen: {s['reads']}" for name, s in seen.items() if not s["seen"]]
+        blind = [f"the planted fault in one {name} was not seen: {s['reads']}" for name, s in seen.items() if not s["seen"] and name != ("expert" if once else OVER)]
         verdict = WORSE if beyond[X.WHOLE] or lost else UNCLEAR if beyond[X.FEW] or blind else NEAR_ENOUGH
-        out["arms"][arm] = {"verdict": verdict, "why": lost + beyond[X.WHOLE] + beyond[X.FEW] + blind,
-                            "distances": {g: {k: [round(r["fast"], 5), round(r["plain"], 5)] for k, r in rows.items()} for g, rows in judged.items() if "missing" not in rows}}
-    return {**out, "e_unlike_a": doc["e_unlike_a"]}        # how many of the experts' tensors. Said, and no rule: there both run the same route on the same input
+        out["arms"][arm] = {"verdict": verdict, "why": lost + beyond[X.WHOLE] + beyond[X.FEW] + blind, "distances": said}
+    out["e_unlike_a"], out["c_unlike_b"] = doc["e_unlike_a"], doc["c_unlike_b"]              # how many of the experts' tensors. There each two run the same route on the same input
+    return out
 
 
 # -- the losses' reading (Amendment 1) ------------------------------------------------------------------------------------------------------------------------
@@ -312,33 +408,39 @@ def by_kind(profile):
 
 
 def sizes(doc, held, void, doubt):
-    """From how many positions on the step is shorter without the mask: per size, what E saves of a micro-batch, turn by turn. ``held``: the verdict on E's gradient. ``void``: why
-    E's long turns are none. ``doubt``: what leaves no yes for E."""
+    """Per shorter length, what B saves of a micro-batch, turn by turn, and whether the length rule keeps it from costing time there. ``held``: the verdict on B's gradient.
+    ``void``: why B's long turns are none. ``doubt``: what leaves no yes for B."""
     out = {}
     for size, rows in (doc.get("sizes") or {}).items():
         why = [rows["failed"]] if rows.get("failed") else [] if len(rows.get("saved") or []) == PAIRS else ["not every turn was made"]
-        why = why or ([] if len(rows["padding"]) == EACH_SIZE and all(rows["padding"]) else [f"the padding is {rows['padding']}, and without any there is no mask to leave out"])
-        why = why or void or routes_wrong(rows["counts"], LAYERS * EACH_SIZE, LAYERS * sum(p > 0 for p in rows["padding"]), CHANGES[DECIDES]) or ([f"E's gradient: {held}"] if held not in (NEAR_ENOUGH, UNCLEAR) else [])
+        why = why or void or short_wrong(rows["counts"], rows["padding"]) or ([f"B's gradient: {held}"] if held not in (NEAR_ENOUGH, UNCLEAR) else [])
         if why:
             out[size] = {"verdict": f"NOT READ: {'; '.join(why)}"}
             continue
-        saved = interval(rows["saved"])
+        saved, products = interval(rows["saved"]), 2 * LAYERS * EACH_SIZE
         said = says(saved, rows["a_ms"])
-        out[size] = {"positions": rows["positions"], "a_ms": round(rows["a_ms"], 1), "saves_ms": saved, "verdict": "NO YES: " + "; ".join([*doubt, f"the time alone says {said}"]) if doubt else said}
+        out[size] = {"positions": rows["positions"], "a_ms": round(rows["a_ms"], 1), "saves_ms": saved, "decoded once": round(rows["counts"]["B"]["decoded_dgrad"] / products, 3), "keeps A's time": saved[1] > -SHARE * rows["a_ms"],
+                     "verdict": "NO YES: " + "; ".join([*doubt, f"the time alone says {said}"]) if doubt else said}
     return out
 
 
-def from_where(small, main, usual):
-    """{"positions": those of the shortest micro-batches from which on every longer kind has its whole interval above zero, "below": what the next shorter kind says, which may
-    be that it was not read}. ``usual``: the whole runs' own positions."""
-    if main not in (PAYS, LITTLE):
-        return None
-    found = usual
-    for size, r in sorted(small.items(), key=lambda x: -int(x[0])):
-        if r["verdict"] not in (PAYS, LITTLE):
-            return {"positions": found, "below": f"{size}: {r['verdict']}"}
-        found = max(r["positions"])
-    return {"positions": found, "below": "not tried"}
+def short_wrong(counts, padding):
+    """On a shorter length a call of B may take either route, but every product took one of the two, and a backward its forward's."""
+    n, passes = {arm: counts.get(arm) or {} for arm in SHORT}, LAYERS * EACH_SIZE
+    why = routes_wrong(counts, passes, None, ("A",))
+    b = n["B"]
+    if b.get("kernel", 0) + b.get("decoded_dgrad", 0) != 2 * passes or b.get("decoded_fwd", 0) < b.get("decoded_dgrad", 0) or bool(b.get("decoded_fwd")) != bool(b.get("decoded_dgrad")):
+        why.append(f"B: its counts {b} do not show {2 * passes} products on one route or the other")
+    return why + [f"{arm}: its attention was to get the mask, and its counts are {n[arm]}" for arm in SHORT if len(padding) != EACH_SIZE or mask_wrong(n[arm], True, passes, LAYERS * sum(p > 0 for p in padding))]
+
+
+def length_rule(small):
+    """Whether B keeps A's time on every shorter length."""
+    lacking = [f"{s}: {small[str(s)]['verdict'] if str(s) in small else 'no receipt'}" for s in SIZES if "keeps A's time" not in small.get(str(s), {})]
+    if lacking:
+        return f"{UNREAD}: " + "; ".join(lacking)
+    lost = [f"{s} saves {small[str(s)]['saves_ms'][0]} ms ({small[str(s)]['saves_ms'][1]} to {small[str(s)]['saves_ms'][2]}) of {small[str(s)]['a_ms']}" for s in SIZES if not small[str(s)]["keeps A's time"]]
+    return f"{FAILS}: " + "; ".join(lost) if lost else HOLDS
 
 
 def shares(positions, sizes_):
@@ -372,14 +474,14 @@ def times(doc, log, near, loss):
         off = [x for arm in (without, with_) for x in wrong.get(arm, [])]
         bad = [x for arm in (without, with_) for x in doubt.get(arm, [])]
         named = without in said and with_ in said
-        out["changes"][change] = {"decides": change == DECIDES, **({"saves_ms": saved} if named else {}), "verdict": "NOT READ: " + "; ".join(off + bad) if not named else "NO YES: " + "; ".join([*bad, f"the time alone says {says(saved, usual)}"]) if bad else says(saved, usual)}
+        out["changes"][change] = {"decides": change in DECIDES, **({"saves_ms": saved} if named else {}), "verdict": "NOT READ: " + "; ".join(off + bad) if not named else "NO YES: " + "; ".join([*bad, f"the time alone says {says(saved, usual)}"]) if bad else says(saved, usual)}
     out["peak_gb"] = {arm: round(max(c["arms"][arm]["peak"] for c in read) / 1e9, 2) for arm in ARMS}
     kept = {arm: [k for c in read for k in c["arms"][arm]["kept"] if isinstance(k, int)] for arm in ARMS}
     out["kept_layers"] = {arm: round(statistics.fmean(v), 2) if v else None for arm, v in kept.items()}
     out["allocation retries"] = {arm: sum(c["arms"][arm]["alloc_retries"] for c in read) for arm in ARMS}
     out["card"] = {arm: by_kind((doc.get("profiles") or {}).get(arm)) for arm in said}
-    out["sizes"] = sizes(doc, near.get("E", UNREAD), wrong.get("E", []), doubt["E"])
-    out["it pays from"] = from_where(out["sizes"], out["changes"][DECIDES]["verdict"], round(statistics.fmean(p for block in doc["positions"] for p in block)))
+    out["sizes"] = sizes(doc, near.get("B", UNREAD), wrong.get("B", []), doubt["B"])
+    out["the length rule"] = length_rule(out["sizes"])
     out["share from a size on"] = shares(doc.get("training_positions") or [], SIZES)
     out["beside what was expected"] = beside(out)
     return out
@@ -391,50 +493,7 @@ def beside(out):
     a, b, e = (out["card"].get(x) or {} for x in "ABE")
     return {"frozen products, today and decoded once": {"expected": EXPECTED["frozen"], "measured": [a.get("frozen"), b.get("frozen")]},
             "attention, with the mask and without": {"expected": EXPECTED["attention"], "measured": [a.get("attention"), e.get("attention")]},
-            "a micro-batch, today and without the mask": {"expected": EXPECTED["micro-batch"], "measured": [out["ms"]["A"], out["ms"].get("E")]}}
-
-
-# -- the one expert's reading (Amendment 2) -----------------------------------------------------------------------------------------------------------------------
-def one_expert(doc):
-    """Is B further from fp32 at this expert than A over several pairs of micro-batches, and is that the rounding of the frozen weights? A pair that was taken several times is
-    one answer. ``slope``: how much of the error that the rounded weights alone make, with all else in fp32, is found in an arm's error: 1 is all of it, 0 is none."""
-    def no(why):
-        return {"verdict": UNREAD, "why": [why]}
-    if not doc:
-        return no("no receipt")
-    if doc.get("failed"):
-        return no(doc["failed"])
-    if (doc.get("e4b") or {}).get("of_the_kit") is not False:
-        return no("another e4b than the installed one")
-    a, b, products = doc["counts"]["A"], doc["counts"]["B"], 2 * doc["passes"]
-    if not (a["kernel"] == 2 * products and b["decoded_dgrad"] == products and a["decoded_dgrad"] == a["decoded_fwd"] == b["kernel"] == 0 < b["decoded_fwd"]):         # A runs twice
-        return no(f"the counts {doc['counts']} do not show the two routes in {doc['passes']} passes")
-    slot = ODD[1]
-    draws = [d for d in doc["draws"] if d["tokens"][slot]]
-    pairs = len({d["pair"] for d in draws})
-    if pairs < PAIRS_READ:
-        return no(f"the expert got tokens in {pairs} pairs, {PAIRS_READ} are the least")
-    if not all(number(x[slot]) for d in draws for half in HALVES for x in d["far"][half].values()):
-        return no("a distance is missing")
-
-    def middle(half, column):
-        of = {}
-        for d in draws:
-            of.setdefault(d["pair"], []).append(d["far"][half][column][slot])
-        return statistics.median(statistics.fmean(v) for v in of.values())
-    out = {"verdict": "READ", "why": [], "pairs": pairs, "halves": {}}
-    for half in HALVES:
-        m = {k: middle(half, k) for k in draws[0]["far"][half]}
-        if m["B"] < FAR_OFF * m["A"]:
-            said = NO_MATTER
-        elif not (SAME[0] <= m["slope of B"] <= SAME[1] and m["B from the rounded weights"] <= FAR_OFF * m["A"]):
-            said = ELSEWHERE
-        else:
-            said = ROUNDING if abs(m["slope of A"]) <= NONE else f"{UNREAD}: A, the control, has {m['slope of A']:.2f} of the rounding's error"
-        out["halves"][half] = {"verdict": said, "times A": round(m["B"] / m["A"], 2), **{k: round(v, 5) for k, v in m.items()},
-                               "moved by a repeat": [round(d["moved"][half][slot], 5) for d in draws if d.get("moved")]}
-    out["heaviest token"] = [d["heaviest"][0] for d in draws]
-    return out
+            "a micro-batch": {"expected": EXPECTED["micro-batch"], "measured": out["ms"]}}
 
 
 def reading(folder):
@@ -443,22 +502,21 @@ def reading(folder):
             return json.loads((folder / name).read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return None
-    grads = gradients(doc("dnm-gradients.json"))
+    grads = gradients(doc("dnm-gradients.json"), doc("dnm-pairs.json"))
     try:
         log = (folder / "gpuclk.txt").read_text()
     except OSError:
         log = ""
     clock_ = doc("dnm-times.json")
     loss = losses(doc("dnm-losses.json"), clock_)
-    one = one_expert(doc("dnm-expert.json"))
     t = times(clock_, log, *({arm: r["verdict"] for arm, r in x["arms"].items() if arm != "A"} for x in (grads, loss)))
     said = [f"the {what}: " + ("; ".join(f"{arm} {r['verdict']}" for arm, r in x["arms"].items() if arm != "A") or f"{UNREAD}: {'; '.join(x['why'][:3])}") for what, x in (("gradients", grads), ("losses", loss))]
     if t["verdict"] == "READ":
         said += [f"{change}{'' if r['decides'] else ' (reported only)'}: " + ("{0:.0f} ms a micro-batch ({1:.0f} to {2:.0f}), ".format(*r["saves_ms"]) if "saves_ms" in r else "") + r["verdict"] for change, r in t["changes"].items()]
+        said.append(f"the length rule: {t['the length rule']}")
     else:
         said.append(f"the times: {UNREAD}: {'; '.join(t['why'][:3])}")
-    said.append(f"expert {ODD[1]} of layer {ODD[0]}: " + ("; ".join(f"{half} {r['verdict']}, {r['times A']:g} times A" for half, r in one.get("halves", {}).items()) or f"{UNREAD}: {one['why'][0]}"))
-    return {"gradients": grads, "losses": loss, "times": t, "one expert": one, "verdict": "; ".join(said)}
+    return {"gradients": grads, "losses": loss, "times": t, "verdict": "; ".join(said)}
 
 
 def main(argv):

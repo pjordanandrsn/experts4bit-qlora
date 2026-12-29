@@ -22,8 +22,8 @@ import whole_clock as C  # noqa: E402
 import whole_sides as W  # noqa: E402
 
 TORCH = "2.14.1"
-#: seconds, at most. On the first box the gradients took two minutes and the times seventeen; the losses in fp32 take what is left of the first
-W.LIMIT_S.update({"dnm gradients": 1200, "dnm times": 1500, "dnm expert": 420})
+#: seconds, at most. On the third box the gradients took under two minutes, the losses in fp32 five and the times nineteen
+W.LIMIT_S.update({"dnm gradients": 1200, "dnm pairs": 900, "dnm times": 1500})
 NEEDS_S = 3600                                             # with less than this left, nothing is begun
 WATCH = ["nvidia-smi", "--query-gpu=clocks.sm,temperature.gpu,power.draw", "--format=csv,noheader,nounits", "-lms", "1000"]
 
@@ -64,28 +64,26 @@ def run(box):
     env = C.inside(own["env"], {**own["vars"], **box.hub, **W.environment("e4b", settings)})
     box.step("load-e4b", W.fetch("e4b", W.START["e4b"], env=own["env"], kit=box.kit, rows=box.rows(W.TRIAL), out=box.work / "load"), {**env, **W.threads()}, "fetch 61 GB", whose="e4b")
     rows, failed = ["--rows", str(box.rows(W.TRIAL)), "--out", str(box.receipts)], {}
-    left = min(box.limit("dnm gradients"), box.until - time.monotonic() - box.limit("dnm times"))       # the losses in fp32 end in time for the times
-    try:
-        box.step("gradients", [py, card, "gradients", *rows, "--until", f"{time.time() + left - 45:.0f}"], {**env, **W.threads(), "CUBLAS_WORKSPACE_CONFIG": ":4096:8"}, "dnm gradients")
-    except B.Stop as e:                                    # the times are still taken. Without a reading of the gradients they name no speed, and the receipt has both
-        if e.code == B.OUT_OF_TIME:
-            raise
-        failed["gradients"] = e.said
-        if not (box.receipts / "dnm-gradients.json").exists():     # it is written whole or not at all, and a finished one stays
-            box.write("dnm-gradients", {"failed": str(e)})
-    left = min(box.limit("dnm times"), box.until - time.monotonic())
-    try:
+    fixed = {**env, **W.threads(), "CUBLAS_WORKSPACE_CONFIG": ":4096:8"}
+
+    def step(name, more, env, *then):
+        """One process on the card. It leaves those in ``then`` their time, and what it lost is written down."""
+        what = f"dnm {name}"
+        left = min(box.limit(what), box.until - time.monotonic() - sum(box.limit(f"dnm {x}") for x in then))
+        try:
+            box.step(name, [py, card, name, *rows, *more, "--until", f"{time.time() + left - 45:.0f}"], env, what)
+        except B.Stop as e:
+            if e.code == B.OUT_OF_TIME and then:
+                raise
+            failed[name] = e.said
+            if name != "times" and not (box.receipts / f"dnm-{name}.json").exists():     # a finished receipt stays, and what was written until then is scored
+                box.write(f"dnm-{name}", {"failed": str(e)})
+                return False
+        return True
+    if step("gradients", [], fixed, "pairs", "times"):     # the kernels' switch runs on a card for the first time there. Without its receipt nothing else could be read
+        step("pairs", [], fixed, "times")
         with Watched(box.receipts / "gpuclk.txt"):
-            box.step("times", [py, card, "times", *rows, "--training-rows", str(box.rows(W.EXAMPLES)), "--until", f"{time.time() + left - 45:.0f}"], env, "dnm times")
-    except B.Stop as e:                                    # what was written until then is scored
-        failed["times"] = e.said
-    left = min(box.limit("dnm expert"), box.until - time.monotonic())
-    try:                                                   # last, and in a process of its own: whatever becomes of it, the two above stand
-        box.step("expert", [py, card, "expert", *rows, "--until", f"{time.time() + left - 45:.0f}"], {**env, **W.threads(), "CUBLAS_WORKSPACE_CONFIG": ":4096:8"}, "dnm expert")
-    except B.Stop as e:
-        failed["expert"] = e.said
-        if not (box.receipts / "dnm-expert.json").exists():
-            box.write("dnm-expert", {"failed": str(e)})
+            step("times", ["--training-rows", str(box.rows(W.EXAMPLES))], env)
     try:
         got = red.reading(box.receipts)
     except Exception as e:                                 # the receipts come home and can be read again there
@@ -110,7 +108,7 @@ def main(argv=None):
     work.mkdir(parents=True, exist_ok=True)
     W.require(not any(work.iterdir()), f"{work} is not empty")
     with C.Net() as net:
-        given = [json.loads((HERE.parent / "wholeruns" / name).read_text(encoding="utf-8")) for name in ("whole_pins.json", "whole_commits.json")]
+        given = [json.loads(path.read_text(encoding="utf-8")) for path in (HERE.parent / "wholeruns/whole_pins.json", HERE / "dnm_commits.json")]
         box = B.Box(work, versions=given[0], net=net, until=until, commits=given[1])
         try:
             box.write("machine", B.floors(work))
