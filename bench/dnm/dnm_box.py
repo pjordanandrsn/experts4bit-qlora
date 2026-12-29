@@ -109,7 +109,7 @@ def run(box):
 
 
 def main(argv=None, lane=None):
-    """``lane``: the module whose ``run``, ``red``, ``NEEDS_S`` and ``COMMITS`` are taken. This one, or dnm_loop_box.py."""
+    """``lane``: the module whose ``run``, ``red``, ``NEEDS_S`` and ``COMMITS`` are taken, and its ``door`` if it has one: what else a machine has to show before it counts."""
     lane = lane or sys.modules[__name__]
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--work", type=Path, required=True)
@@ -125,7 +125,7 @@ def main(argv=None, lane=None):
         given = [json.loads(path.read_text(encoding="utf-8")) for path in (HERE.parent / "wholeruns/whole_pins.json", lane.COMMITS)]
         box = B.Box(work, versions=given[0], net=net, until=until, commits=given[1])
         try:
-            box.write("machine", B.floors(work))
+            box.write("machine", {**B.floors(work), **getattr(lane, "door", dict)()})
         except B.Refusal as e:
             print(f"BOX REFUSED: {e}")
             return B.REFUSED

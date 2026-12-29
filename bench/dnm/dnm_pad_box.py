@@ -5,6 +5,7 @@
     python3 dnm_pad_box.py --work FOLDER [--hours H]
 
 Exit codes as in dnm_box.py. Standard library only."""
+import os
 import sys
 import time
 from pathlib import Path
@@ -19,7 +20,27 @@ B, W = K.B, K.W
 COMMITS, NEEDS_S = HERE / "dnm_pad_commits.json", 3600
 #: {the process: (its receipt, seconds it may take)}, in this order. What tells least comes last
 PARTS = {"turns-one": ("turns-one", 1500), "pairs": ("dnm-pad-pairs", 900), "turns-major": ("turns-major", 1080)}
+LOOK_S = 20                                                # seconds that the door looks at the host's load
 LEAST_S = 420                                              # with fewer left, a process is not begun
+
+
+def busy(path="/proc/stat", seconds=LOOK_S):
+    """How many of the host's cores are at work. Nothing of ours runs yet, and that file's first line is the whole machine's, also in a container."""
+    def ticks():
+        user, nice, system, _, _, irq, soft, stolen = map(int, Path(path).read_text(encoding="utf-8").split("\n", 1)[0].split()[1:9])
+        return user + nice + system + irq + soft + stolen, time.monotonic()
+    before = ticks()
+    time.sleep(seconds)
+    now = ticks()
+    return round((now[0] - before[0]) / os.sysconf("SC_CLK_TCK") / (now[1] - before[1]), 1)
+
+
+def door():
+    """A host that others keep busy would take every turn from the times. Here another machine may still be taken for it."""
+    cores = busy()
+    if cores > K.red.FOREIGN:
+        raise B.Refusal(f"not fit for this plan: others keep {cores} of the host's cores busy, {K.red.FOREIGN:.0f} at most")
+    return {"others_cores": cores}
 
 
 def run(box):

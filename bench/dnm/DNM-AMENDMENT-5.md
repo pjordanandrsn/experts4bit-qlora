@@ -32,8 +32,8 @@ The fifth box ran each setting in a process of its own, so its times decided not
 - A group is one step's two micro-batches. Every arm comes equally often at every place, and equally often behind every other. Two groups come before and are not counted.
 - What is judged is what an arm saves within a group. The two passes of a group are one answer. The interval is the two-sided 95 % one over the groups.
 - **A group's turn counts** if all four arms made it, the host's others used 12 cores or fewer in the middle, and no step made more forwards than one and its recompute. Layer-major checks itself with more of them at the first micro-batches of a kind. There have to be at least 16 groups.
-- **Every step has to show its arm:** the route of its frozen products, the mask that every attention module got, and exactly the padding of its micro-batches left out of every expert call, in the recompute too.
-- Every loss has to lie within 10 % of A's on the same rows, and an arm's mean within 3 %.
+- **Every step has to show its arm:** the route of its frozen products (in C and Q decoded once wherever a micro-batch gives the experts 2,048 rows or more), the mask that every attention module got, and exactly the padding of its micro-batches left out of every expert call, in the recompute too.
+- Every loss has to lie within 10 % of A's on the same rows, and an arm's mean within 3 %. So has the length of the whole gradient, within 10 %. That one also covers the recompute.
 
 ## 3. The gradients
 
@@ -57,7 +57,7 @@ For each loop, three questions: the padding left out alone (P against A), the sa
 | `PAYS LITTLE` | the whole interval is above zero |
 | `NOTHING SHOWN` | the interval has zero in it |
 | `COSTS TIME` | the whole interval is below zero |
-| `NO YES` | the arm's gradients are not `AS NEAR AS A`. The time is said |
+| `NO YES` | the arm's gradients are not `AS NEAR AS A`, or were not read. The time is said |
 | `NOT READ` | an arm did something else than its name says, or too few groups count, or a receipt is missing |
 
 ## 5. What follows
@@ -66,20 +66,21 @@ For each loop, three questions: the padding left out alone (P against A), the sa
 |---|---|
 | the padding left out `PAYS` one by one | the switch may go into a release, off by default, once whole trainings have run with it set from outside. They are the next step |
 | it `PAYS` beside the two earlier ones | those trainings run with all three |
-| it doesn't there, but it does alone | they run with this one alone |
-| layer-major anything else than `PAYS`, one by one `PAYS` | the switch's text says that it is of no known use there |
+| it is anything else than `PAYS` there, but it `PAYS` alone | they run with this one alone |
+| `NO YES` | the gradients' own row decides. If they are `NOT READ`, nothing is decided |
+| layer-major is anything else than `PAYS`, one by one `PAYS` | the switch's text says that it is of no known use there |
 | one by one `PAYS LITTLE`, `NOTHING SHOWN` or `COSTS TIME` | it is not released, and the cause of the slow steps is looked for elsewhere |
 | `WORSE THAN A` or `CANNOT TELL` | no release has it until the cause is known |
 | `NOT READ` | nothing is decided |
 
 A default needs whole trainings, whatever is said here.
 
-**Reported, and decides nothing:** which way the adapters went at every call (one padded block, padded by groups of like size, or expert by expert), how many calls were decoded once, the peak of the card's memory, tokens a second, how the time follows padding and tokens in each arm, and a profile of A, P and Q.
+**Reported, and decides nothing:** which way the adapters went at every call (one padded block, padded by groups of like size, or expert by expert), how many calls were decoded once, each arm's longest step, the peak of the card's memory, tokens a second, how the time follows padding and tokens in each arm, and a profile of A, P and Q.
 
 ## What is expected
 
 1. **P saves 30 to 50 % of A, one by one.** The kernels then have half the rows. Padding tokens are alike, so in A they should all go to a few experts. The adapters' padded block is as wide as its largest expert, and beyond 2 GiB each expert is computed by itself. If that is the cause, A goes expert by expert in many calls and P in hardly any.
-2. Q saves as much of C. Its micro-batches have about 1,950 tokens, where an expert gets fewer than 128 rows. So less than half of its calls are decoded once, and the two earlier switches add less to P than to A.
+2. Q saves as much of C. About two thirds of the micro-batches have 2,048 tokens or more, and there all calls are still decoded once. In the others some are not. So the two earlier switches save somewhat fewer milliseconds beside P than beside A.
 3. Layer-major saves less, 20 to 40 %, because it also moves the experts to the card.
 4. The time of A follows the share of padding, and the time of P follows the tokens.
 5. P holds no more memory than A.
@@ -87,7 +88,7 @@ A default needs whole trainings, whatever is said here.
 
 ## 6. The box
 
-- One RTX 5090, `dnm-5090-6`. It has to pass the plan's floors.
+- One RTX 5090, `dnm-5090-6`. It has to pass the plan's floors, and for 20 s others may keep no more than 12 of the host's cores busy.
 - At most 1,500 s for the times one by one, then 900 s for the gradients and 1,080 s for layer-major. A part is not begun with less than 420 s left. With less than 3,600 s left at the door nothing is begun.
 - What one part loses the others keep.
 - A machine that is refused before anything of ours ran may be replaced. After that there is no other try without a new amendment.

@@ -61,6 +61,11 @@ def tokens(group):
     return sum(n for *_, n in group)
 
 
+def must_decode(layers, sizes):
+    """How many of the frozen products' backwards have to be decoded once: both of every layer, for each micro-batch whose experts get ``loop.LONG`` rows or more in all."""
+    return 2 * layers * sum(n >= loop.LONG for n in sizes)
+
+
 def unsound(name, step, group):
     """Why a step is not what its arm says. It has to be so for each step that is timed."""
     counts, arm, passes = step["counts"], step["arm"], red.LAYERS * ACCUM
@@ -69,14 +74,17 @@ def unsound(name, step, group):
     why = []
     if counts["kernel"] + counts["decoded_dgrad"] != 2 * passes or counts["dense"] or counts["loop"] or (not once and (counts["decoded_dgrad"] or counts["decoded_fwd"])):
         why.append(f"{arm}: its counts {counts} do not show its route")
+    least = must_decode(red.LAYERS, [n if left_out(arm) else rows * width for rows, width, n in group])
+    if once and (counts["decoded_dgrad"] < least or counts["decoded_fwd"] < counts["decoded_dgrad"]):
+        why.append(f"{arm}: at least {least} of its products were to be decoded once, and its counts are {counts}")
     if red.mask_wrong(counts, mask, passes, pads):
         why.append(f"{arm}: its attention was to get {'the' if mask else 'no'} mask, and its counts are {counts}")
     calls = counts["masked"] + counts["unmasked"]
     want = {"padded calls": calls * pads // passes, "left out": calls // passes * red.LAYERS * (places(group) - tokens(group))} if left_out(arm) else {"padded calls": 0, "left out": 0}
     if calls == 2 * passes and {k: counts[k] for k in want} != want:
         why.append(f"{arm}: its experts were to leave out {want}, and its counts are {counts}")
-    if not red.number(step.get("loss")):
-        why.append(f"{arm}: its loss is {step.get('loss')}")
+    if not (red.number(step.get("loss")) and red.number(step.get("norm")) and step["norm"] > 0):
+        why.append(f"{arm}: its loss is {step.get('loss')}, and its gradient's length {step.get('norm')}")
     return why
 
 
@@ -137,10 +145,13 @@ def times(name, doc, near):
             for w in unsound(name, s, doc["groups"][g]):
                 faults.setdefault(a, []).append(w)
     loss = {a: {"furthest": max(abs(arms[a]["loss"] - arms["A"]["loss"]) / abs(arms["A"]["loss"]) for *_, arms in good),
-                "mean": statistics.fmean(arms[a]["loss"] for *_, arms in good) / statistics.fmean(arms["A"]["loss"] for *_, arms in good) - 1} for a in ARMS} if not faults else {}
+                "mean": statistics.fmean(arms[a]["loss"] for *_, arms in good) / statistics.fmean(arms["A"]["loss"] for *_, arms in good) - 1,
+                "gradient": max(abs(arms[a]["norm"] / arms["A"]["norm"] - 1) for *_, arms in good)} for a in ARMS} if not faults else {}
     for a, x in loss.items():
         if not (x["furthest"] <= red.ALIKE and abs(x["mean"]) <= red.ALIKE_MEAN):
             faults.setdefault(a, []).append(f"{a}: its losses lie up to {x['furthest']:.2%} from A's, and {x['mean']:.2%} in the mean")
+        if not x["gradient"] <= red.ALIKE:
+            faults.setdefault(a, []).append(f"{a}: the length of its whole gradient lies up to {x['gradient']:.2%} from A's")
     if "A" in faults:
         return {**no(*faults["A"][:3]), **out}
     of = {a: by_group(good, lambda arms, a=a: ms(arms[a])) for a in ARMS}
@@ -151,6 +162,7 @@ def times(name, doc, near):
                 "tokens a second": {a: round(1000 * statistics.fmean(real) / statistics.fmean(v.values())) for a, v in of.items()},
                 "peak_gb": {a: round(max(arms[a]["peak"] for *_, arms in good) / 1e9, 2) for a in ARMS}, "positions": round(statistics.fmean(places(doc["groups"][g]) for g in groups) / ACCUM), "tokens": round(statistics.fmean(real)), "padding": round(statistics.fmean(share), 3),
                 "time follows": {a: {"the share of padding": correlation(share, [of[a][g] for g in groups]), "the tokens": correlation(real, [of[a][g] for g in groups])} for a in ARMS},
+                "longest_ms": {a: round(max(ms(arms[a]) for *_, arms in good), 1) for a in ARMS}, "allocation retries": {a: sum(arms[a]["alloc_retries"] for *_, arms in good) for a in ARMS},
                 "adapters' way": {a: {k: sum(arms[a]["path"][k] for *_, arms in good) for k in good[0][2]["A"]["path"]} for a in ARMS},
                 "decoded once": {a: round(statistics.fmean(arms[a]["counts"]["decoded_dgrad"] for *_, arms in good) / (2 * red.LAYERS * ACCUM), 3) for a in ARMS}, "changes": {}})
     for what, (without, with_) in CHANGES.items():
@@ -193,6 +205,9 @@ def pairs_unread(doc):
         n = doc["counts"].get(arm) or {}
         if n.get("kernel", 0) + n.get("decoded_dgrad", 0) != 2 * passes or n.get("dense") or n.get("loop") or (not ARMS[arm][1] and n.get("decoded_fwd")):
             why.append(f"{arm}: its counts {n} do not show its route in {passes} passes")
+        least = must_decode(LAYERS, [b["positions"] - b["padding"] * left_out(arm) for p in doc["pairs"] for b in p["batches"]]) if ARMS[arm][1] else 0
+        if n.get("decoded_dgrad", 0) < least or n.get("decoded_fwd", 0) < n.get("decoded_dgrad", 0):
+            why.append(f"{arm}: at least {least} of its products were to be decoded once, and its counts are {n}")
         if len(doc["pairs"]) == PAIRS and n.get("left out") != (away if left_out(arm) else 0):
             why.append(f"{arm}: {n.get('left out')} places were left out, and {away if left_out(arm) else 0} are padding")
     return why

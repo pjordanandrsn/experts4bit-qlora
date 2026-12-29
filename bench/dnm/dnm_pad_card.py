@@ -54,7 +54,7 @@ class Turns:
         self.seed, self.name, self.out, self.plan = grad_gate._seed_values, name, out, red.plan(name)
         self.stats, self.path = counters(), nf4_qlora.LORA_PATH_STATS
         self.seen, self.steps, self.groups, self.lines, self.profiles = {"masked": 0, "unmasked": 0}, [], [], [], {}
-        self.n, self.handed, self.arm, self.model, self.clock, self.prof, self.then, self.span = 0, 0, "A", None, None, None, None, None
+        self.n, self.handed, self.arm, self.model, self.clock, self.prof, self.then, self.span, self.norm = 0, 0, "A", None, None, None, None, None, None
 
     def now(self):
         return {**{k: d[key] for k, (d, key) in self.stats.items()}, **self.seen}, dict(self.path), K.host(), torch.cuda.memory_stats().get("num_alloc_retries", 0)
@@ -64,9 +64,9 @@ class Turns:
         if self.then is not None:
             counts, path, host, retries = self.now()
             before = self.then
-            self.steps.append({"arm": self.arm, "counts": {k: v - before[0][k] for k, v in counts.items()}, "path": {k: v - before[1][k] for k, v in path.items()}, "foreign": K.foreign(before[2], host),
+            self.steps.append({"arm": self.arm, "norm": self.norm, "counts": {k: v - before[0][k] for k, v in counts.items()}, "path": {k: v - before[1][k] for k, v in path.items()}, "foreign": K.foreign(before[2], host),
                                "peak": torch.cuda.max_memory_allocated(), "alloc_retries": retries - before[3]})
-            self.then = None
+            self.then = self.norm = None
 
     def begin(self):
         """Between two steps: the next one's arm."""
@@ -150,12 +150,19 @@ class Turns:
         def step(model, batches, *a, **k):
             return major(model, batches if red.ARMS[self.arm][2] else [{**b, "attention_mask": None} for b in batches], *a, **k)
 
+        clip = torch.nn.utils.clip_grad_norm_
+
+        def clipped(*a, **k):
+            self.norm = clip(*a, **k)                      # it stays on the card until the run is over
+            return self.norm
+
         def line(text):
             self.lines.append(str(text)[:500])
             return log(text)
         stack = contextlib.ExitStack()
         stack.enter_context(mock.patch.multiple(T, load_moe_4bit_streaming=loaded, _BatchStream=Stream, log=line))
         stack.enter_context(mock.patch.object(census, "PhaseClock", Clock))
+        stack.enter_context(mock.patch.object(torch.nn.utils, "clip_grad_norm_", clipped))
         stack.enter_context(mock.patch.object(layer_major, "layer_major_step", step))
         stack.enter_context(mock.patch.object(pad_experts, "real_places", lambda mask: real(mask) if red.left_out(self.arm) else None))
         return stack
@@ -181,7 +188,7 @@ def turns(short, out, T):
         raise
     finally:
         clock = t.clock.steps if t.clock else []           # a step without the trainer's own time did not end
-        doc.update(steps=[{**s, **c} for s, c in zip(t.steps, clock)], groups=t.sizes() if t.groups else [], usual=getattr(t, "middle", None), span=t.span and [t.span[0], t.span[1] or time.time()], profiles=t.profiles, log=t.lines)
+        doc.update(steps=[{**s, **c, "norm": None if s["norm"] is None else float(s["norm"])} for s, c in zip(t.steps, clock)], groups=t.sizes() if t.groups else [], usual=getattr(t, "middle", None), span=t.span and [t.span[0], t.span[1] or time.time()], profiles=t.profiles, log=t.lines)
         K.write(doc, path)
     good, lost = red.cycles(name, doc)
     print(f"TURNS {name}: {len(good)} cycles count, {len(lost)} do not", flush=True)

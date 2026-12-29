@@ -95,6 +95,7 @@ def test_the_trainers_own_steps_take_turns_and_each_is_what_its_arm_says(turned,
         by.setdefault((what["group"], what["arm"]), set()).add(round(s["loss"], 9))
     assert all(len(v) == 1 for v in by.values())           # the learning rate is 0, so a group's second pass is its first
     assert len({next(iter(by[g, "A"])) for g in range(8)}) == 8 and got["losses beside A's"]["P"]["furthest"] < 1e-3 and not got["losses beside A's"]["A"]["furthest"]
+    assert 0 < got["losses beside A's"]["P"]["gradient"] < 0.01 and got["losses beside A's"]["A"]["gradient"] == 0
     assert all(v == 0 for v in doc["steps"][0]["path"].values()) is False and got["decoded once"]["A"] == got["decoded once"]["P"] == 0 < got["decoded once"]["Q"] <= got["decoded once"]["C"]
     assert pad_experts.real_places.__module__ == pad_experts.__name__ and pad_experts._NOW is None
 
@@ -155,6 +156,11 @@ def test_the_experts_without_the_padding_are_as_near_to_fp32(paired):
     assert doc["layers"] == [0, 2] and doc["layer_passes"] == 2 * 2 * red.PAIRS and len(doc["pairs"]) == red.PAIRS and got["planted"]["reads"] == pytest.approx(0.1, abs=0.03)
     assert doc["counts"]["P"]["left out"] == doc["counts"]["Q"]["left out"] == 2 * sum(b["padding"] for p in doc["pairs"] for b in p["batches"]) > 0 == doc["counts"]["A"]["left out"]
     assert doc["counts"]["Q"]["decoded_dgrad"] and not doc["counts"]["P"]["decoded_fwd"]
+    doc["counts"]["Q"].update(kernel=2 * doc["layer_passes"], decoded_dgrad=0, decoded_fwd=0)
+    assert not red.pairs_unread(doc)                       # these micro-batches are short, and may stay on today's route
+    for b in doc["pairs"][0]["batches"]:
+        b.update(positions=2048 + b["padding"])
+    assert "were to be decoded once" in red.pairs_unread(doc)[0]
     assert {g: len(v) for g, v in doc["others"].items()} == dict.fromkeys(red.PASSED, 4) and all(c["P"] < 0.05 for g in doc["others"].values() for c in g.values())
     assert "E4B_TRAIN_PAD_EXPERTS" not in C.os.environ and set(LANE.ARMS) == {"A", "B", "C", "E"} and pad_experts._NOW is None
 
@@ -187,7 +193,7 @@ def made(name=red.ONE, **ms_):
         a, g = what["arm"], what["group"] or 0
         _, once, mask = red.ARMS[a]
         out = red.left_out(a)
-        steps.append({"arm": a, "foreign": 1.0, "peak": 25e9 - 1e9 * out, "loss": 1.5 + 0.01 * g + 0.001 * "ACPQ".index(a), "step_wall_ms": red.ACCUM * (by[a] + 3 * g + i % 3), "path": {"loop": 5 * (not out), "padded": 9},
+        steps.append({"arm": a, "norm": 2.0 + 0.1 * g + 0.001 * "ACPQ".index(a), "alloc_retries": 0, "foreign": 1.0, "peak": 25e9 - 1e9 * out, "loss": 1.5 + 0.01 * g + 0.001 * "ACPQ".index(a), "step_wall_ms": red.ACCUM * (by[a] + 3 * g + i % 3), "path": {"loop": 5 * (not out), "padded": 9},
                       "counts": {"kernel": 2 * passes * (not once), "decoded_dgrad": 2 * passes * once, "decoded_fwd": 4 * passes * once, "dense": 0, "loop": 0, "masked": 2 * passes * mask, "unmasked": 2 * passes * (not mask),
                                  "padded calls": 2 * passes * out, "left out": 2 * LANE.LAYERS * (red.places(groups[g]) - red.tokens(groups[g])) * out}})
     return {"loop": name, "e4b": {"of_the_kit": False}, "plan": plan, "steps": steps, "groups": groups, "span": [100.0, 200.0]}
@@ -220,18 +226,30 @@ def test_without_a_clean_gradient_there_is_a_time_and_no_yes():
 
 FAULTS = {"the mask came back": ("Q", lambda s: s["counts"].update(masked=s["counts"]["unmasked"], unmasked=0)), "the other route": ("P", lambda s: s["counts"].update(kernel=0, decoded_dgrad=s["counts"]["kernel"], decoded_fwd=2 * s["counts"]["kernel"])),
           "the plain loop": ("P", lambda s: s["counts"].update(loop=1)), "padding computed": ("P", lambda s: s["counts"].update({"left out": s["counts"]["left out"] - 1})), "padding left out": ("C", lambda s: s["counts"].update({"padded calls": 1})),
-          "a loss that is none": ("P", lambda s: s.update(loss=float("nan"))), "another loss": ("Q", lambda s: s.update(loss=1.2 * s["loss"]))}
+          "a loss that is none": ("P", lambda s: s.update(loss=float("nan"))), "another loss": ("Q", lambda s: s.update(loss=1.2 * s["loss"])),
+          "nothing decoded once": ("C", lambda s: s["counts"].update(kernel=s["counts"]["decoded_dgrad"], decoded_dgrad=0, decoded_fwd=0)), "nothing decoded once without the padding": ("Q", lambda s: s["counts"].update(kernel=s["counts"]["decoded_dgrad"], decoded_dgrad=0, decoded_fwd=0)),
+          "decoded in the backward only": ("Q", lambda s: s["counts"].update(decoded_fwd=0)), "another gradient": ("P", lambda s: s.update(norm=1.2 * s["norm"])), "no gradient": ("Q", lambda s: s.update(norm=0.0))}
 
 
 @pytest.mark.parametrize("fault", FAULTS)
 def test_one_step_with_a_fault_takes_its_arms_answers_and_no_others(fault):
     arm, do = FAULTS[fault]
     doc = made()
-    do(timed(doc, arm)[7])
+    do(timed(doc, arm)[31])                                # a step of group 9, whose first micro-batch has 2,080 tokens
     assert says(doc) == {k: LANE.UNREAD if arm in v else LANE.PAYS for k, v in red.CHANGES.items()}
     doc = made()
     timed(doc, "A")[7]["counts"]["kernel"] -= 1
     assert "do not show its route" in says(doc)
+
+
+def test_a_short_micro_batch_may_stay_on_todays_route():
+    group = [[25, 152, 1900], [20, 190, 1800]]
+    step = {**timed(made(), "Q")[0]}
+    step["counts"] = {**step["counts"], "kernel": step["counts"]["decoded_dgrad"], "decoded_dgrad": 0, "decoded_fwd": 0}
+    assert red.unsound(red.ONE, step, made()["groups"][red.WARM]) == [] and red.must_decode(48, [1900, 1800]) == 0 and red.must_decode(48, [2048, 1800]) == 96
+    step = {**timed(made(), "C")[0]}                       # with its padding the same one is long
+    step["counts"] = {**step["counts"], "kernel": step["counts"]["decoded_dgrad"], "decoded_dgrad": 0, "decoded_fwd": 0}
+    assert ["decoded once" in w for w in red.unsound(red.ONE, step, group)] == [True]
 
 
 def test_the_mean_loss_has_a_bar_of_its_own():
@@ -258,7 +276,7 @@ def test_a_cycle_that_does_not_count_is_left_out_and_too_few_are_none():
     for s in doc["steps"][8:12]:
         guard(s)
     got = red.times(red.ONE, doc, CLEAN)
-    assert got["groups"] == 24 and got["cycles"] == 47 and got["changes"][red.DECIDES[0]]["verdict"] == LANE.PAYS
+    assert not got["allocation retries"]["A"] and got["groups"] == 24 and got["cycles"] == 47 and got["changes"][red.DECIDES[0]]["verdict"] == LANE.PAYS
 
 
 def test_when_there_are_no_times():
@@ -324,6 +342,21 @@ def ours(box, tmp_path, monkeypatch):
     monkeypatch.setitem(B.W.LIMIT_S, "dnm pad", 1500)
     box.until = time.monotonic() + 3600
     return box
+
+
+def test_a_busy_host_is_refused_at_the_door(tmp_path, monkeypatch):
+    (stat := tmp_path / "stat").write_text("cpu  100 0 50 900 5 0 0 0 0 0\ncpu0 1 1 1 1\n", encoding="utf-8")
+    monkeypatch.setattr(B.time, "sleep", lambda s: stat.write_text("cpu  400 0 150 990 5 0 0 0 0 0\n", encoding="utf-8"))
+    monkeypatch.setattr(B.os, "sysconf", lambda what: 100, raising=False)
+    monkeypatch.setattr(B.time, "monotonic", iter((10.0, 12.0)).__next__)
+    assert B.busy(stat) == 2.0
+    for cores, fits in ((LANE.FOREIGN, True), (LANE.FOREIGN + 0.1, False)):
+        monkeypatch.setattr(B, "busy", lambda c=cores: c)
+        if fits:
+            assert B.door() == {"others_cores": cores}
+        else:
+            with pytest.raises(B.B.Refusal, match="cores busy"):
+                B.door()
 
 
 def logged():
