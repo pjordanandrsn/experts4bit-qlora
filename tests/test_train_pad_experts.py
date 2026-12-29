@@ -313,16 +313,30 @@ def test_a_recompute_that_ran_out_of_memory_is_made_again_with_the_new_places(tr
     assert [s["loss"] for s in doc["steps"]] == [s["loss"] for s in clean["steps"]] and doc["held_out"] == clean["held_out"] and not any("[oom]" in x for x in clean["log"])
 
 
+def _projection(ctx, a_cat, packed, absmax, sizes, expert_ids, weights_fn=None, dgrad_kernel=True):
+    return layers._StandInProj.forward(ctx, a_cat, packed, absmax, sizes, expert_ids, weights_fn)
+
+
+def _projection_backward(ctx, grad_out):
+    return (layers._StandInProj.backward(ctx, grad_out)[0],) + (None,) * 6
+
+
 @pytest.mark.parametrize("name", ["today", "major-today"])
 def test_it_goes_together_with_the_skipped_down_projection(trained, monkeypatch, name):
-    """E4B_DOWN_SKIP=1 looks in its first backward for whatever reads the experts' output. Putting the tokens back is no such reader."""
-    monkeypatch.setenv(P.ENV, "0")
-    alone = trained(name)
+    """E4B_DOWN_SKIP=1 looks in its first backward for whatever reads the experts' output. Putting the tokens back is no such reader. Compared with a run that
+    skips too, since the skipping rounds by itself (7.6e-5 of a loss here)."""
+    monkeypatch.setattr(layers.kernel.FusedGroupedNf4, "forward", staticmethod(_projection))          # the skipping reads the source, and takes no stand-in with fields of its own
+    monkeypatch.setattr(layers.kernel.FusedGroupedNf4, "backward", staticmethod(_projection_backward))
+    monkeypatch.setattr(down_skip, "_CONTRACT", {})
+    assert down_skip.gnf4_contract() is None
     monkeypatch.setenv(down_skip.ENV, "1")
+    down_skip.reset_down_skip(probes=True)
+    alone = trained(name)
+    monkeypatch.setenv(P.ENV, "0")
     down_skip.reset_down_skip(probes=True)
     doc = trained(name)
     assert [s["loss"] for s in doc["steps"]] == pytest.approx([s["loss"] for s in alone["steps"]], rel=1e-5) and not down_skip.STATS["probe_failures"]
-    assert down_skip.gnf4_contract() is not None or down_skip.STATS["skipped"] >= layers.LAYERS * len(doc["steps"])
+    assert down_skip.STATS["skipped"] >= layers.LAYERS * len(doc["steps"]) and not down_skip.STATS["refused"] and down_skip.STATS["disabled"] is None
 
 
 def test_a_wrong_setting_ends_the_trainer_before_the_model_is_loaded(trained, monkeypatch):
