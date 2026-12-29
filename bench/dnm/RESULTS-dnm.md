@@ -7,7 +7,57 @@
 | both | | **`PAYS`** | 25 % |
 | chunks of 64 MiB | | nothing shown | |
 
-Qwen3-30B-A3B, one RTX 5090, micro-batches of about 3,800 positions. The fourth box decided, on the switches as they are built. **They exist on development branches. No release has them, and no whole training was run with them.**
+Qwen3-30B-A3B, one RTX 5090, micro-batches of about 3,800 positions. The fourth box decided, on the switches as they are built. **The fifth ran e4b's own trainer with both: both of its loops `RUN`.** There the rows are short, and the two save about 10 %. **The switches exist on development branches. No release has them, and no whole training was run with them.**
+
+# The fifth box: e4b's own training loop with both switches
+
+**Read on 2026-12-29.** [Amendment 4](DNM-AMENDMENT-4.md) was public before it ran. Kit: `333e7ef40`. The installed trainer ran unchanged, on its own data (alpaca), and the card ran at 2,887 MHz. The question was whether the loop runs, and not how fast.
+
+| loop | steps | verdict |
+|---|---:|---|
+| one by one | 40 | **`RUNS`** |
+| layer-major, experts offloaded | 10 | **`RUNS`** |
+
+| both switches against today | bar | one by one | today against itself | layer-major |
+|---|---:|---:|---:|---:|
+| the furthest step's loss | 10 % | 0.47 % | 0.28 % | 0.25 % |
+| the mean loss | 3 % | 0.03 % | 0.01 % | 0.02 % |
+| the furthest held-out loss | 1 % | 0.30 % | 0.19 % | 0.37 % |
+| the peak of the card's memory, GB | +0.3 | 25.13 and 25.13 | 25.13 | 10.44 and 10.37 |
+
+- Every switch did what it says: no attention call in training got a mask, and every call on 2,048 positions or more was decoded once. One micro-batch of 80 was shorter and stayed on today's route.
+- The held-out loss before training was the same to the last bit. One by one it fell from 2.394 to 0.997 with today's settings and to 0.999 with both.
+- Layer-major compares two forward passes bit by bit on its first step. With both switches they were equal.
+- **After training, the held-out loss with both switches was the higher one in both loops, by 0.17 % and 0.37 %.** Today's second run was higher than its first too, by 0.09 %. So few runs can't tell that from chance. A whole training has to.
+
+## What was expected
+
+| expected | read | |
+|---|---|---|
+| both loops `RUNS` | both | held |
+| no step more than 5 % apart, held-out within 0.5 % | 0.47 %, 0.37 % | held |
+| as much memory as today, give or take 0.1 GB | the same, and 0.07 less | held |
+| layer-major repeats itself on its first step | it did | held |
+| 15 to 25 % less time a micro-batch, one by one | 10 % | **missed** |
+
+One by one a micro-batch took 1,619 ms with today's settings, 1,621 the second time, and 1,450 with both. In layer-major it was 1,996 and 1,819. These are medians of runs that did not take turns, and they decide nothing.
+
+## Padding costs more than length here
+
+Nobody had asked this, so it is an observation and no verdict. Half of all positions in these micro-batches are padding. **In all five runs a step's time follows its share of padding (correlation 0.82 to 0.91) and not its number of positions (−0.54 to 0.10).** With today's settings, one by one:
+
+| steps | padding | ms a step |
+|---|---:|---:|
+| the quarter with the least padding | 37 % | 2,853 |
+| the quarter with the most | 62 % | 4,915 |
+
+The first three steps are left out. On the fourth box a tenth of all positions were padding, so it could show little of this. The cause is not known. Padding tokens are alike, so they may all go to the same few experts, and then the adapters' padded blocks grow. The run did not count that.
+
+## What follows
+
+- By the plan both switches may go into a release, off by default, for both loops.
+- A default still needs whole trainings.
+- The next question for speed is why padded micro-batches are slow.
 
 # The fourth box: both changes as they are built
 
@@ -59,7 +109,7 @@ Decoding every call once had cost 65 ms at 512 positions and 14 at 1,024. The sw
 - **e4b's memory plan now knows of decoding once.** For this model its numbers stay as they were at every length up to 4,096, at the
   default chunk of 256 MiB. The adapters' backward needs more, at another time. That agrees with the equal peaks above. A larger
   `GNF4_DECODED_MAX_BYTES` can cost kept layers, and the plan counts that.
-- Before a release, the trainer's own loop has to run with `E4B_TRAIN_PAD_MASK=0` on a card. Here the kit called the model.
+- Before a release, the trainer's own loop has to run with `E4B_TRAIN_PAD_MASK=0` on a card. Here the kit called the model. (The fifth box did that.)
 - A default needs whole trainings.
 
 # The third box: the mask on today's route
