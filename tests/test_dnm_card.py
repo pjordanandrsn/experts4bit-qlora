@@ -171,6 +171,7 @@ def test_the_fp32_calculation_is_the_gradient_of_the_module(card, rows):
     """Against fp64, for one attention module: the stored 4-bit weights decoded and multiplied plainly, since bitsandbytes' own product knows no fp64."""
     m = K.Model(seeded=True)
     replay = K.Replay(m, K.two(K.T.micro_batches(K.shuffled(rows), 96)))
+    assert all(c["outs"] is c["passed"] is None for c in replay.tape.calls)              # the host's memory: nothing that no one reads is kept
     layer = m.model.model.layers[1].self_attn
     exact = replay.in_fp32()["grads"]
     names = [n for n, _ in m.named if ".layers.1.self_attn." in n]

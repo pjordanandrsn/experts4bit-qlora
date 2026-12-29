@@ -191,6 +191,12 @@ def test_an_expert_that_few_pairs_reach_is_counted_and_not_judged_by_its_middle(
     assert got["arms"]["B"]["verdict"] == red.NEAR_ENOUGH and got["over the pairs"]["in too few pairs"] == 4 and got["over the pairs"]["adapters"] == 192 * FEWER - 4
 
 
+def test_a_receipt_without_the_added_gradients_can_still_be_read(read):
+    """The process was stopped after its last pair and before its last line."""
+    got = read(p={**paired(), "added": {}})["gradients"]
+    assert got["arms"]["B"]["verdict"] == red.NEAR_ENOUGH and "the gradients added up" not in got["over the pairs"]
+
+
 def test_c_needs_bs_experts_to_have_its_pairs(read):
     got = read({**gradients(), "c_unlike_b": 3})
     assert {k: v["verdict"] for k, v in got["gradients"]["arms"].items()} == {"B": red.NEAR_ENOUGH, "C": red.UNREAD, "E": red.NEAR_ENOUGH} and "3 of the experts' adapters" in got["gradients"]["arms"]["C"]["why"][0]
@@ -474,7 +480,9 @@ def test_the_length_rule_holds_where_no_short_length_loses_time(read):
         rows["counts"].update(counts_ or {})
         rows.update(more)
         return read(t=doc)["times"]["the length rule"]
-    assert says("512", -10.0) == red.HOLDS and says("512", -16.0).startswith("DOES NOT HOLD: 512 saves -15.96 ms") and says("2048", -40.0).startswith("DOES NOT HOLD: 2048")
+    one = {"B": {**counts("B", 192), "kernel": 4, "decoded_dgrad": 380, "decoded_fwd": 380}}
+    assert says("512", -10.0, one) == red.HOLDS and says("512", -16.0, one).startswith("DOES NOT HOLD: 512 saves -15.96 ms") and says("2048", -40.0).startswith("DOES NOT HOLD: 2048")
+    assert says("512", -16.0) == red.HOLDS                 # no call was decoded once: that is A's own code, and the clock's noise is no fault of the rule
     assert "OutOfMemoryError" in says("1024", failed="OutOfMemoryError") and "not every turn" in says("1024", saved=[1.0] * 7)
     some = {**counts("B", 192), "kernel": 84, "decoded_dgrad": 300, "decoded_fwd": 350}
     assert says("2048", counts_={"B": some}) == red.HOLDS              # a length whose calls lie on both sides of the rule
@@ -513,6 +521,7 @@ def test_the_plan_says_what_the_program_does():
                   f"{B.W.LIMIT_S['dnm times']:,} s for the times", f"less than {B.NEEDS_S:,} s", "takes nine other pairs", f"{sum((2, 2 * 8))} micro-batches", *(f"{x:,}" for x in red.EXPECTED["micro-batch"].values())):
         assert value in third, value
     assert red.NEW == 9 and [arm for arm, (env, *_) in red.ARMS.items() if "GNF4_DECODED_FROM_ROWS" in env] == ["B", "C"] and [arm for arm, (env, *_) in red.ARMS.items() if "E4B_TRAIN_PAD_MASK" in env] == ["C", "E"]
+    assert "Where no call was decoded once, B ran today's code" in third
     for name, commit in json.loads((ROOT / "bench/dnm/dnm_commits.json").read_text(encoding="utf-8")).items():
         assert f"{name} `{commit}`" in third
     assert red.SETTINGS == json.loads((ROOT / "bench/wholeruns/whole_exact.json").read_text(encoding="utf-8"))["settings"]

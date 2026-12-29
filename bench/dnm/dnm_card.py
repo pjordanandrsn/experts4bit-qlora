@@ -181,6 +181,8 @@ class Replay:
         self.calls = [c for c in self.tape.calls if any(g is not None for g in c["grads"])]
         W.require(len(self.calls) == len(self.tape.calls) == len(modules) * len(batches) > 0, f"{len(self.calls)} of {len(self.tape.calls)} calls have a gradient, {len(modules) * len(batches)} expected")
         W.require(all(c["kwargs"].get("attention_mask") is not None for c in self.calls if c["name"].endswith("self_attn")), "arm A's attention got no mask")
+        for c in self.calls:                               # half of what the tape holds, and nothing here reads it: nine pairs would need 27 GB for it
+            c["outs"] = c["passed"] = None
 
     def given(self, tree, fp32):
         """New leaves on the card, so that each gets its gradient."""
@@ -480,6 +482,7 @@ class Clock:
         for i in range(-1, red.PAIRS):                     # the first pair is not counted
             for name in ((a, b), (b, a))[i % 2]:
                 self.m.arm(name)
+                gc.collect()                               # as before a long turn. On two boxes one turn of eight was 40 ms a micro-batch slower than the others
                 torch.cuda.synchronize()
                 then, t = self.m.counts(), time.perf_counter()
                 for x in some:

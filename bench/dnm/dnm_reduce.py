@@ -258,11 +258,11 @@ def over_pairs(doc, many):
 def beside_the_rule(doc, many, few):
     """What the nine pairs say beyond the verdict."""
     worst = sorted(many, key=lambda s: -s[3] / max(s[4], 1e-9))[:5]
-    added = [s for s in adapters(doc["added"], {k: [sum(n) for n in zip(*(p["tokens"][k] for p in doc["pairs"]), strict=True)] for k in doc["pairs"][0]["tokens"]}, "B") if number(s[3]) and number(s[4])]
+    added = [s for s in adapters(doc.get("added") or {}, {k: [sum(n) for n in zip(*(p["tokens"][k] for p in doc["pairs"]), strict=True)] for k in doc["pairs"][0]["tokens"]}, "B") if number(s[3]) and number(s[4])]
     one = [judge([s for s in adapters(p["table"], p["tokens"], "B") if number(s[3])]) for p in doc["pairs"]]
     return {"pairs": len(doc["pairs"]), "adapters": len(many), "in too few pairs": len(few), "B more than twice as far as A": sum(s[3] > 2 * s[4] for s in many), "A more than twice as far as B": sum(s[4] > 2 * s[3] for s in many),
             "the largest B over A": [[s[0], round(s[3], 5), round(s[4], 5)] for s in worst], "the furthest of one pair, B over A": [round(r["the furthest"]["fast"] / r["the furthest"]["plain"], 2) for r in one],
-            **told({"the gradients added up": judge(added)})}
+            **(told({"the gradients added up": judge(added)}) if added else {})}
 
 
 def gradients(doc, paired=None):
@@ -408,7 +408,8 @@ def by_kind(profile):
 
 
 def sizes(doc, held, void, doubt):
-    """Per shorter length, what B saves of a micro-batch, turn by turn, and whether the length rule keeps it from costing time there. ``held``: the verdict on B's gradient.
+    """Per shorter length, what B saves of a micro-batch, turn by turn, and whether the length rule keeps it from costing time there. Where no call was decoded once B ran A's
+    code, by its counts: a difference in time is then the clock's noise, and says nothing about the rule. ``held``: the verdict on B's gradient.
     ``void``: why B's long turns are none. ``doubt``: what leaves no yes for B."""
     out = {}
     for size, rows in (doc.get("sizes") or {}).items():
@@ -417,9 +418,9 @@ def sizes(doc, held, void, doubt):
         if why:
             out[size] = {"verdict": f"NOT READ: {'; '.join(why)}"}
             continue
-        saved, products = interval(rows["saved"]), 2 * LAYERS * EACH_SIZE
+        saved, once = interval(rows["saved"]), rows["counts"]["B"]["decoded_dgrad"] / (2 * LAYERS * EACH_SIZE)
         said = says(saved, rows["a_ms"])
-        out[size] = {"positions": rows["positions"], "a_ms": round(rows["a_ms"], 1), "saves_ms": saved, "decoded once": round(rows["counts"]["B"]["decoded_dgrad"] / products, 3), "keeps A's time": saved[1] > -SHARE * rows["a_ms"],
+        out[size] = {"positions": rows["positions"], "a_ms": round(rows["a_ms"], 1), "saves_ms": saved, "decoded once": round(once, 3), "keeps A's time": not once or saved[1] > -SHARE * rows["a_ms"],
                      "verdict": "NO YES: " + "; ".join([*doubt, f"the time alone says {said}"]) if doubt else said}
     return out
 
