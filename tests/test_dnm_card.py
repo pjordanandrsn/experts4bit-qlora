@@ -237,6 +237,30 @@ def test_the_weights_own_rounding_is_named_and_another_error_is_not(one, monkeyp
     assert all(h["verdict"] == red.ELSEWHERE for h in other.values()), other
 
 
+def test_a_pair_without_the_expert_and_a_deadline_lose_no_other_draw(one, card, rows, monkeypatch):
+    """One expert gets no token in one of the pairs, as may happen on the real rows."""
+    monkeypatch.setattr(red, "OTHERS", 6)
+    real, made = K.Replay.__init__, []
+
+    def replay(self, m, batches, only=None):
+        real(self, m, batches, only)
+        made.append(self)
+        if len(made) in (3, 4):                            # in both micro-batches of the third pair, and in the first of the fourth
+            for c in self.calls[:2 if len(made) == 3 else 1]:
+                chosen = next(t for t in torch.utils._pytree.tree_leaves((c["args"], c["kwargs"])) if isinstance(t, torch.Tensor) and not t.is_floating_point())
+                chosen[(chosen == 2).any(dim=1)] = torch.tensor([0, 1])
+    monkeypatch.setattr(K.Replay, "__init__", replay)
+    doc = one()
+    got = red.one_expert(doc)
+    assert len(doc["draws"]) == 10 and doc["ended"] == "all are done" and doc["draws"][2]["tokens"][2] == 0 == len(doc["draws"][2]["heaviest"]) and {h[1] for h in doc["draws"][3]["heaviest"]} == {1}
+    assert got["verdict"] == "READ" and got["pairs"] == 6, got
+    now = [0.0]
+    monkeypatch.setattr(K.time, "time", lambda: now.__setitem__(0, now[0] + 1) or now[0])
+    K.expert(rows, card, until=12.0)
+    late = json.loads((card / "dnm-expert.json").read_text(encoding="utf-8"))
+    assert late["ended"] == "the deadline" and 0 < len(late["draws"]) < 7 and [d["pair"] for d in late["draws"]] == list(range(len(late["draws"])))
+
+
 def test_the_tokens_terms_are_the_experts_gradient(card, rows):
     m = K.Model(seeded=True)
     replay = K.Replay(m, K.two(K.T.micro_batches(K.shuffled(rows), 96)), only="1.mlp.experts")
@@ -251,6 +275,16 @@ def test_the_tokens_terms_are_the_experts_gradient(card, rows):
     assert len(found) == sum(len(x) for x, _ in terms) and found == sorted(found, reverse=True) and found[0][0] > 0
     assert all(bool(replay.real[n][row, place]) for share, n, row, place, _ in found if share)          # a padded place has no share: rows and places are read right
     assert sum(1 for f in found if f[0]) == K.X.tokens({"tape": replay.tape})["1"][2]
+    # an expert without a token in one micro-batch, then in both: the plain loop does not call it there
+    def without(call):
+        chosen = next(t for t in torch.utils._pytree.tree_leaves((call["args"], call["kwargs"])) if isinstance(t, torch.Tensor) and not t.is_floating_point())
+        chosen[chosen == 2] = 99                           # no expert's number
+    without(replay.calls[0])
+    assert {f[1] for f in K.heaviest(terms[1:], replay, 2)} == {1}
+    with pytest.raises(BaseException, match="more often"):
+        K.heaviest([terms[1], terms[1]], replay, 2)
+    without(replay.calls[1])
+    assert K.heaviest([], replay, 2) == []
     assert "_lora" not in vars(module) and "_dequantize_expert" not in vars(module.base)
     with pytest.raises(BaseException, match="no weight was decoded"), K.rounded(module.base):
         pass

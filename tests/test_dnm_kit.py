@@ -68,7 +68,7 @@ KERNELS["E"] = KERNELS["A"][:2] + KERNELS["C"][2:4]
 def times():
     profile = lambda arm: {"card_ms": 1200.0, "wall_ms": 1500.0, "launches": 9000, "places": 3774, "kernels": [{"name": n, "ms": ms, "count": 80.0} for n, ms in KERNELS["A" if arm == "B" else arm]]}  # noqa: E731
     return {"warm": [cycle(i) for i in range(red.WARM)], "cycles": [cycle(i) for i in range(red.CYCLES)], "ended": "the plan's cycles are done", "training_positions": [4000] * 6 + [1500] * 3 + [300], "positions": [[3700, 3800] * 4] * 8, "padding": [[90, 200] * 4] * 8,
-            "sizes": {str(s): {"positions": [s - 4, s - 2, s, s - 9], "padding": [0, 30, 40, 50], "a_ms": 500.0, "saved": [x * wave(i) for i in range(red.PAIRS)], "counts": {arm: counts(arm, 48 * 4) for arm in "AE"}} for s, x in ((512, -20.0), (1024, 5.0), (2048, 80.0))}, "profiles": {arm: profile(arm) for arm in red.ARMS}}
+            "sizes": {str(s): {"positions": [s - 4, s - 2, s, s - 9], "padding": [10, 30, 40, 50], "a_ms": 500.0, "saved": [x * wave(i) for i in range(red.PAIRS)], "counts": {arm: counts(arm, 48 * 4) for arm in "AE"}} for s, x in ((512, -20.0), (1024, 5.0), (2048, 80.0))}, "profiles": {arm: profile(arm) for arm in red.ARMS}}
 
 
 def exact(off=0.001):
@@ -364,7 +364,8 @@ def test_what_the_one_expert_can_say(read):
     assert says() == red.ROUNDING
     assert says(("slope of B", lambda i, x: 0.4)) == red.ELSEWHERE and says(("B from the rounded weights", lambda i, x: 0.027)) == red.ELSEWHERE
     assert says(("B", lambda i, x: 0.021)) == red.NO_MATTER
-    assert says(("slope of A", lambda i, x: 0.4)).startswith("NOT READ: A, the control")
+    noisy = ("slope of A", lambda i, x: 0.4)               # the control can only stand in the way of the rounding's name
+    assert says(noisy).startswith("NOT READ: A, the control") and says(noisy, ("B", lambda i, x: 0.021)) == red.NO_MATTER and says(noisy, ("slope of B", lambda i, x: 0.4)) == red.ELSEWHERE
     # one pair is one answer, however often it was taken: four draws of twelve do not make B far off, and five other pairs of nine do
     assert says(("B", lambda i, x: 0.09 if i < 4 else 0.016)) == red.NO_MATTER and says(("B", lambda i, x: 0.09 if i > 6 else 0.016)) == red.ROUNDING
     got = read()["one expert"]
@@ -437,6 +438,13 @@ def test_from_where_it_pays(read):
     doc["sizes"]["2048"]["counts"]["E"] = counts("C", 192)
     got = read(t=doc)["times"]
     assert "do not show its route" in got["sizes"]["2048"]["verdict"] and got["it pays from"]["positions"] == 3750 and "NOT READ" in got["it pays from"]["below"]
+
+
+def test_short_micro_batches_without_padding_are_no_answer(read):
+    doc = times()
+    doc["sizes"]["512"]["padding"][2] = 0
+    got = read(t=doc)["times"]
+    assert "no mask to leave out" in got["sizes"]["512"]["verdict"] and "saves_ms" not in got["sizes"]["512"] and got["it pays from"] == {"positions": 1024, "below": "512: " + got["sizes"]["512"]["verdict"]}
 
 
 def test_nothing_is_set_beside_the_forecast_on_a_slow_card_or_without_a_profile(read):

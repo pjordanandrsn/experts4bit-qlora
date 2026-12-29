@@ -317,6 +317,7 @@ def sizes(doc, held, void, doubt):
     out = {}
     for size, rows in (doc.get("sizes") or {}).items():
         why = [rows["failed"]] if rows.get("failed") else [] if len(rows.get("saved") or []) == PAIRS else ["not every turn was made"]
+        why = why or ([] if len(rows["padding"]) == EACH_SIZE and all(rows["padding"]) else [f"the padding is {rows['padding']}, and without any there is no mask to leave out"])
         why = why or void or routes_wrong(rows["counts"], LAYERS * EACH_SIZE, LAYERS * sum(p > 0 for p in rows["padding"]), CHANGES[DECIDES]) or ([f"E's gradient: {held}"] if held not in (NEAR_ENOUGH, UNCLEAR) else [])
         if why:
             out[size] = {"verdict": f"NOT READ: {'; '.join(why)}"}
@@ -424,12 +425,12 @@ def one_expert(doc):
     out = {"verdict": "READ", "why": [], "pairs": pairs, "halves": {}}
     for half in HALVES:
         m = {k: middle(half, k) for k in draws[0]["far"][half]}
-        if abs(m["slope of A"]) > NONE:
-            said = f"{UNREAD}: A, the control, has {m['slope of A']:.2f} of the rounding's error"
-        elif m["B"] < FAR_OFF * m["A"]:
+        if m["B"] < FAR_OFF * m["A"]:
             said = NO_MATTER
+        elif not (SAME[0] <= m["slope of B"] <= SAME[1] and m["B from the rounded weights"] <= FAR_OFF * m["A"]):
+            said = ELSEWHERE
         else:
-            said = ROUNDING if SAME[0] <= m["slope of B"] <= SAME[1] and m["B from the rounded weights"] <= FAR_OFF * m["A"] else ELSEWHERE
+            said = ROUNDING if abs(m["slope of A"]) <= NONE else f"{UNREAD}: A, the control, has {m['slope of A']:.2f} of the rounding's error"
         out["halves"][half] = {"verdict": said, "times A": round(m["B"] / m["A"], 2), **{k: round(v, 5) for k, v in m.items()},
                                "moved by a repeat": [round(d["moved"][half][slot], 5) for d in draws if d.get("moved")]}
     out["heaviest token"] = [d["heaviest"][0] for d in draws]

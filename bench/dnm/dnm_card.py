@@ -374,24 +374,32 @@ def watched(module, slot, into):
 
 
 def heaviest(terms, replay, expert, most=8):
-    """[[a token's term as a share of the whole gradient, its micro-batch, its row, its place there, the largest number of its input as a share of the input]], the largest first."""
-    whole, found = sum(torch.einsum("tr,tk->rk", back.double(), x.double()) for x, back in terms).norm(), []
-    for n, ((x, back), c) in enumerate(zip(terms, replay.calls, strict=True)):
+    """[[a token's term as a share of the whole gradient, its micro-batch, its row, its place there, the largest number of its input as a share of the input]], the largest first.
+    The plain loop leaves out an expert that got no token, so such a micro-batch has no terms."""
+    whole = sum(torch.einsum("tr,tk->rk", back.double(), x.double()) for x, back in terms).norm() if terms else 0
+    if not whole:
+        return []
+    found, terms = [], iter(terms)
+    for n, c in enumerate(replay.calls):
         chosen = next(t for t in torch.utils._pytree.tree_leaves((c["args"], c["kwargs"])) if isinstance(t, torch.Tensor) and not t.is_floating_point())
         token = torch.where((chosen.reshape(-1, chosen.shape[-1]) == expert).T)[1]           # in the plain loop's own order
+        if not len(token):
+            continue
+        x, back = next(terms)
         W.require(len(token) == len(x), f"{len(x)} tokens at the adapter, {len(token)} were sent there")
         size, wide = (back.double().norm(dim=1) * x.double().norm(dim=1) / whole).tolist(), replay.real[n].shape[1]
         peak = (x.abs().amax(dim=1) / x.norm(dim=1)).tolist()
         found += [[float(f"{s:.4g}"), n, t // wide, t % wide, round(p, 3)] for s, t, p in zip(size, token.tolist(), peak, strict=True)]
+    W.require(next(terms, None) is None, "the adapter was called more often than the expert got tokens")
     return sorted(found, reverse=True)[:most]
 
 
-def expert(rows, out):
+def expert(rows, out, until=float("inf")):
     layer, number = red.ODD
     batches = T.micro_batches(shuffled(rows), red.SETTINGS["micro_tokens"])
     own = two(batches)
     rest = [b for b in batches if all(b is not x for x in own) and positions(b) > red.SETTINGS["micro_tokens"] * 3 // 4]
-    pairs = [(0, own)] * red.AGAIN + [(i + 1, rest[2 * i:2 * i + 2]) for i in range(red.OTHERS)]
+    pairs = [(0, own), *((i + 1, rest[2 * i:2 * i + 2]) for i in range(red.OTHERS)), *[(0, own)] * (red.AGAIN - 1)]           # the repeats last: a deadline leaves every pair once
     W.require(all(len(p) == 2 for _, p in pairs), f"{len(rest)} other micro-batches are too few")
     m = Model(seeded=True)
     name = f"{layer}.mlp.experts"
@@ -407,8 +415,13 @@ def expert(rows, out):
     replays = [Replay(m, p, only=name) for _, p in pairs]
     arms = [{"A": ran(r), "A again": ran(r), "B": ran(r, "B")} for r in replays]
     replays[0].in_fp32()                                   # it switches the fast path off, once and for all
-    draws, first = [], {}
+    draws, first, longest = [], {}, 0.0
+    doc = {"expert": [layer, number], "draws": draws, "ended": "all are done", "counts": counts, "passes": sum(len(r.calls) for r in replays), "batches": [[{"rows": len(b), "positions": positions(b), "padding": padding(b)} for b in p] for _, p in pairs], **m.about()}
     for (pair, _), r, got in zip(pairs, replays, arms, strict=True):
+        began = time.time()
+        if began + 1.5 * longest > until:
+            doc["ended"] = "the deadline"
+            break
         terms = []
         with watched(module, module._slot(number), terms):
             exact = ran(r, fp32=True)
@@ -426,7 +439,8 @@ def expert(rows, out):
             draw["moved"] = {part: far(right, first[pair][part], len(right))[1] for part, right in exact.items()}
         first.setdefault(pair, exact)
         draws.append(draw)
-    doc = {"expert": [layer, number], "draws": draws, "counts": counts, "passes": sum(len(r.calls) for r in replays), "batches": [[{"rows": len(b), "positions": positions(b), "padding": padding(b)} for b in p] for _, p in pairs], **m.about()}
+        write(doc, out / "dnm-expert.json")                # after every draw, so that what comes later can't take it away
+        longest = max(longest, time.time() - began)
     write(doc, out / "dnm-expert.json")
     said = red.one_expert(doc)
     print(f"ONE EXPERT {said['verdict']} {said['why'] or {k: v['verdict'] for k, v in said['halves'].items()}}", flush=True)
@@ -502,7 +516,7 @@ class Clock:
 
     def shorter(self, size):
         """What leaving out the mask is worth on the micro-batches nearest to ``size`` positions: A and E by turns, forward and backward alone."""
-        some = sorted(T.micro_batches(shuffled(self.rows), size), key=lambda b: abs(positions(b) - size))[:red.EACH_SIZE]
+        some = sorted(filter(padding, T.micro_batches(shuffled(self.rows), size)), key=lambda b: abs(positions(b) - size))[:red.EACH_SIZE]     # without padding there is no mask to leave out
         a, e = red.CHANGES[red.DECIDES]
         ms, counts = {a: [], e: []}, {}
         for i in range(-1, red.PAIRS):                     # the first pair is not counted
@@ -573,7 +587,7 @@ def main(argv=None):
         gradients(rows, o.out, o.until)
         return 0
     if o.what == "expert":
-        expert(rows, o.out)
+        expert(rows, o.out, o.until)
         return 0
     clock = Clock(Model(), rows, o.out, o.until)
     clock.doc.update(training_positions=[positions(b) for b in T.micro_batches(shuffled(T.read(o.training_rows)), red.SETTINGS["micro_tokens"])], **clock.m.about())

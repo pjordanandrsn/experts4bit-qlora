@@ -6,7 +6,7 @@
 
 ## 1. The mask on today's route
 
-The second box gave no yes to leaving out the padding mask, because it was only tried on top of decoding once. The plan asks for an arm of its own then.
+The second box gave no yes to leaving out the padding mask, because it was only tried on top of decoding once. So it gets an arm without that, as the plan already foresees for a decoding once that can't be built.
 
 | arm | the experts | the attention gets |
 |---|---|---|
@@ -18,7 +18,7 @@ The second box gave no yes to leaving out the padding mask, because it was only 
 - E takes D's place. D's smaller chunks had shown nothing. The orders are `ABEC`, `BCAE`, `CEBA` and `EACB`, so every arm still stands at every place and behind every other.
 - **E against A decides, and nothing else on this box does.** What B and C read is reported. It can't turn the second box's verdict on decoding once.
 - The planted faults are now planted in E.
-- The three short lengths compare E with A.
+- The three short lengths compare E with A, on micro-batches that have padding. Without padding transformers leaves the mask out by itself, and there is nothing to compare.
 
 | E against A says | then |
 |---|---|
@@ -43,13 +43,15 @@ Decoding once got `CANNOT TELL` from one adapter, `gate_up` of expert 103 of lay
 
 - The layer's experts run alone, as in the gradients' part. The same two micro-batches are taken 4 times, and 8 other pairs once. A pair is one answer, however often it was taken, and the middle one of all pairs is read. The expert needs tokens in at least 6 pairs.
 - Today's route rounds the weights to TF32 at most, and decoding once rounds them to bf16. So the fp32 calculation runs a second time with **nothing but the frozen weights rounded to bf16**. Its error is what the rounding alone does.
-- The slope says how much of that error is found in an arm's own error: 1 is all of it and 0 is none. A is the control. If it has more than 0.25 of it either way, this is no reading.
+- The slope says how much of that error is found in an arm's own error: 1 is all of it and 0 is none. A is the control: if it has more than 0.25 of it either way, the rounding is not named as the cause.
 
 | for each half of the adapter | when | then |
 |---|---|---|
 | `NOT CLEARLY FURTHER THAN A` | B is less than 1.5 times as far from fp32 as A | the second box's number was one draw. Decoding once may get a new test, with several draws, in a plan of its own |
 | `THE WEIGHTS' ROUNDING` | B is further, its slope is between 0.75 and 1.25, and from the calculation with rounded weights it is at most 1.5 times as far as A is from fp32 | the next try keeps the weights in fp32 after decoding them once |
 | `NOT THE WEIGHTS' ROUNDING ALONE` | B is further, and one of the two does not hold | the route's own code is read at this expert before anything else |
+
+`THE WEIGHTS' ROUNDING` doesn't rule out a second, smaller cause beside it: up to about today's own distance from fp32, it would not be seen.
 
 **Also reported:** how far A is from itself when it runs again, how far fp32's own answer moves when the same rows are taken once more, and which tokens make up the expert's gradient, with their places in the row.
 
