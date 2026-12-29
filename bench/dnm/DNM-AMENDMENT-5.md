@@ -33,7 +33,8 @@ The fifth box ran each setting in a process of its own, so its times decided not
 - What is judged is what an arm saves within a group. The two passes of a group are one answer. The interval is the two-sided 95 % one over the groups.
 - **A group's turn counts** if all four arms made it, the host's others used 12 cores or fewer in the middle, and no step made more forwards than one and its recompute. Layer-major checks itself with more of them at the first micro-batches of a kind. There have to be at least 16 groups.
 - **Every step has to show its arm:** the route of its frozen products (in C and Q decoded once wherever a micro-batch gives the experts 2,048 rows or more), the mask that every attention module got, and exactly the padding of its micro-batches left out of every expert call, in the recompute too.
-- Every loss has to lie within 10 % of A's on the same rows, and an arm's mean within 3 %. So has the length of the whole gradient, within 10 %. That one also covers the recompute.
+- Every loss has to lie within 10 % of A's on the same rows, and an arm's mean within 3 %.
+- The length of the whole gradient has to lie within 10 % of A's on the same rows. That also covers the recompute.
 
 ## 3. The gradients
 
