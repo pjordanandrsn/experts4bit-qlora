@@ -22,7 +22,8 @@ ALPACA = "import datasets; print(len(datasets.load_dataset('tatsu-lab/alpaca', s
 W.LIMIT_S["dnm loop"] = MOST_S
 
 
-def run(box):
+def run(box, red=red, program="dnm_loop.py", reads="dnm_loop_reading", most=None, least=None):
+    """``red``, ``program`` and ``reads``: whose runs, by which program, and what their reading is called. dnm_whole_box.py gives its own."""
     own, env = K.ready(box)
     py, failed = f"{own['env']}/bin/python", {}
     try:
@@ -33,18 +34,18 @@ def run(box):
         for name in red.RUNS:
             try:
                 left = box.until - time.monotonic()
-                if left < LEAST_S:
+                if left < (least or LEAST_S):
                     raise B.Stop(f"loop-{name}: {max(0, left):.0f} s were left, and it was not begun", B.OUT_OF_TIME)
-                W.LIMIT_S["dnm loop"] = min(MOST_S, left)
-                box.step(f"loop-{name}-log", [py, f"{box.kit}/bench/dnm/dnm_loop.py", name, "--out", str(box.receipts)], {**env, **red.environment(name, box.work / "out" / name)}, "dnm loop", whose="e4b")
+                W.LIMIT_S["dnm loop"] = min(most or MOST_S, left)
+                box.step(f"loop-{name}-log", [py, f"{box.kit}/bench/dnm/{program}", name, "--out", str(box.receipts)], {**env, **red.environment(name, box.work / "out" / name)}, "dnm loop", whose="e4b")
             except B.Stop as e:                            # the other runs are worth having without it
                 failed[name] = e.said
                 stopped(box, name, e)
-    return K.told(box, red, failed, "dnm_loop_reading")
+    return K.told(box, red, failed, reads)
 
 
 def stopped(box, name, e):
-    """What the run wrote down itself, and whether it was stopped by our time or killed. Then it did not fail, and its receipt has to say so."""
+    """What the run wrote down itself, and whether it was stopped by our time, killed or never begun. Then it did not fail, and its receipt has to say so."""
     path = box.receipts / f"loop-{name}.json"
     doc = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     box.write(path.stem, {**doc, "failed": doc.get("failed") or str(e), "cut off": bool(e.said["limit"]) or e.said["why"].endswith("exit code -9")})

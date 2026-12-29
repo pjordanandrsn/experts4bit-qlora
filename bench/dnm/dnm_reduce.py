@@ -34,7 +34,7 @@ FOREIGN = 12.0                                             # cores of the host t
 ENOUGH = 12                                                # counted cycles below which no time is read
 SHARE = 0.03                                               # of A's time: what a change has to save to be worth its place
 ALIKE, ALIKE_MEAN = 0.10, 0.03                             # how far an arm's loss may lie from A's on the same rows: of one update, and in the mean
-T95 = {5: 2.5706, 6: 2.4469, 7: 2.3646, 15: 2.1314, 16: 2.1199, 17: 2.1098, 18: 2.1009, 19: 2.0930, 20: 2.0860, 21: 2.0796, 22: 2.0739, 23: 2.0687, 24: 2.0639, 25: 2.0595, 26: 2.0555, 27: 2.0518,
+T95 = {4: 2.7764, 5: 2.5706, 6: 2.4469, 7: 2.3646, 15: 2.1314, 16: 2.1199, 17: 2.1098, 18: 2.1009, 19: 2.0930, 20: 2.0860, 21: 2.0796, 22: 2.0739, 23: 2.0687, 24: 2.0639, 25: 2.0595, 26: 2.0555, 27: 2.0518,
        28: 2.0484, 29: 2.0452, 30: 2.0423, 31: 2.0395}     # two-sided 95 %, by degrees of freedom: six to eight blocks, the eight pairs of a shorter length, or 16 to 32 updates
 JUDGED, AS_FAR = 16, 2.0                                   # updates with a loss in fp32 below which that is no reading; how many times A's mean distance from it an arm's may be
 #: what the second box read, ms a micro-batch: the kernels today and with the change, and a whole one of each arm. E's is worked out from it, and the third box ran it
