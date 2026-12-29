@@ -13,6 +13,7 @@ import hashlib
 import importlib.util
 import json
 import os
+from dataclasses import replace
 
 import pytest
 
@@ -25,8 +26,8 @@ RECEIPTS = os.path.join(ROOT, "bench", "tpeak", "receipts")
 MiB = 2 ** 20
 H, INTER, FIRST_OUT, TOP_K, E = 2048, 768, 1536, 8, 128     # Qwen3-30B-A3B
 SWITCHES = ("E4B_CHUNKED_LM_LOSS", "E4B_ABSMAX_DQ", "E4B_CHUNKED_EVAL_LOSS", "E4B_TRAIN_FUSE_QKV", "E4B_MOE_KEEP_LAYERS",
-            "OFFLOAD_EXPERTS", "TRAIN_ARENA", "GNF4_TRAIN_GEMM", "GNF4_DECODED_MAX_BYTES", "CUBLAS_WORKSPACE_CONFIG",
-            "CUBLASLT_WORKSPACE_SIZE")
+            "OFFLOAD_EXPERTS", "TRAIN_ARENA", "GNF4_TRAIN_GEMM", "GNF4_DECODED_MAX_BYTES", "GNF4_DECODED_FROM_ROWS",
+            "CUBLAS_WORKSPACE_CONFIG", "CUBLASLT_WORKSPACE_SIZE")
 
 #: Each box's card, as its receipts' ``gpu.capability`` records it, and the torch every box ran.
 CARDS = {"tpeak-5090-1": (12, 0), "tpeak-l40s-1": (8, 9), "tpeak-h100nvl-1": (9, 0)}
@@ -521,6 +522,141 @@ def test_decoded_max_bytes_is_the_kernels(monkeypatch):
     for v in ("", "1", "268435456", "4096"):
         monkeypatch.setenv("GNF4_DECODED_MAX_BYTES", v)
         assert recipe._decoded_max_bytes() == nr.decoded_max_bytes()
+
+
+# --- long calls that decode their weights once (GNF4_DECODED_FROM_ROWS) --------------------------------------------------------
+
+@pytest.fixture
+def switch(monkeypatch):
+    """The switch as a kernel with it reads it, whichever release is installed. Every such kernel is later than #2319's."""
+    monkeypatch.setattr(recipe, "_decoded_from_rows", recipe._decoded_from_rows_mirror)
+    monkeypatch.setattr(recipe, "_compact_grad_released", lambda: True)
+    return lambda value: monkeypatch.setenv("GNF4_DECODED_FROM_ROWS", value)
+
+
+def _routes(tokens, cap=(12, 0)):
+    routes, how, why = recipe.grouped_nf4_train_routes(cap, torch_version=TORCH, n_experts=E, top_k=TOP_K, routed_rows=tokens * TOP_K)
+    return {route: n for route, (n, _) in routes.items()}, how, why
+
+
+@pytest.mark.parametrize("value, tokens, want", [
+    ("off", 4096, {"dense": 16, "fused": 128}),
+    ("on", 271, {"dense": 16, "fused": 128}),                    # 2,168 rows: 17 experts would get 127 each
+    ("on", 272, {"dense": 16, "decoded": 17, "fused": 128}),
+    ("on", 2047, {"dense": 16, "decoded": 127, "fused": 128}),
+    ("on", 2048, {"dense": 16, "decoded": 128}),                 # 128 rows for each of the 128: no call is left to the fused kernels
+    ("300", 4096, {"dense": 16, "decoded": 109, "fused": 128}),
+])
+def test_a_long_call_is_priced_on_the_decoded_route(value, tokens, want, switch):
+    switch(value)
+    routes, how, why = _routes(tokens)
+    assert why is None and routes == want and ("GNF4_DECODED_FROM_ROWS" in how) == (value != "off")
+
+
+def test_the_switch_changes_only_what_auto_leaves_to_the_fused_kernels(switch, monkeypatch):
+    switch("on")
+    assert _routes(4096, cap=(9, 0))[0] == {"grouped_mm": 128}
+    for named in ("fused", "dense", "decoded"):
+        monkeypatch.setenv("GNF4_TRAIN_GEMM", named)
+        assert _routes(4096)[0] == {named: 128}
+
+
+def test_a_value_the_kernels_refuse_is_a_refusal(qwen3, switch):
+    for value in ("1", "yes", "-3", "2.5"):
+        switch(value)
+        got = estimate_qlora_footprint(qwen3, QLoRASetup(), tokens_per_microbatch=1024, compute_capability=(12, 0), torch_version=TORCH)
+        assert not got.items and "GNF4_DECODED_FROM_ROWS" in got.refusals[0]
+
+
+def test_an_installed_kernel_without_the_switch_ignores_it(monkeypatch):
+    import sys
+    import types
+
+    monkeypatch.setitem(sys.modules, "nf4_route", types.SimpleNamespace(route_for=lambda cap, **kw: recipe._route_for_mirror(cap, **kw)))
+    monkeypatch.setenv("GNF4_DECODED_FROM_ROWS", "on")
+    assert _routes(4096)[0] == {"dense": 16, "fused": 128}
+
+
+def test_the_length_rule_is_the_kernels(monkeypatch):
+    nr = pytest.importorskip("nf4_route")
+    if not hasattr(nr, "route_by_rows"):
+        pytest.skip("the installed grouped-nf4-gemm has no GNF4_DECODED_FROM_ROWS")
+    assert recipe.GNF4_DECODED_FROM_ROWS_ON == nr.DECODED_FROM_ROWS
+    for value in ("", "off", "0", "on", " ON ", "2", "64", "300", "1", "yes", "-3", "2.5"):
+        monkeypatch.setenv("GNF4_DECODED_FROM_ROWS", value)
+        try:
+            want = nr.decoded_from_rows()
+        except ValueError:
+            with pytest.raises(ValueError):
+                recipe._decoded_from_rows_mirror()
+            continue
+        assert recipe._decoded_from_rows_mirror() == recipe._decoded_from_rows() == want
+        for tokens in (34, 272, 1000, 2047, 2048, 4096):
+            theirs = {}
+            for n in range(TOP_K, E + 1):
+                route = nr.route_for((12, 0), has_grouped_mm=True, requested="auto", n_groups=n, vendor="nvidia")[0]
+                theirs[nr.route_by_rows(route, n, tokens * TOP_K)] = n
+            assert _routes(tokens)[0] == theirs, (value, tokens)
+
+
+CARD = dict(compute_capability=(12, 0), torch_version=TORCH)
+
+
+def test_at_the_default_chunk_the_other_moments_already_cover_long_micro_batches(qwen3, switch):
+    """Lane DNM's fourth box: the same layers kept and the same peak, 29.86 GB under a limit of 30, with the switch and without. The decoded
+    weights stand in a frozen product, and the adapters' backward, which needs more, comes at another time."""
+    setup = QLoRASetup(r=16, adapter_dtype="bf16", keep_layers_under_gb=30, output_kept=False)
+
+    def plan():
+        foot = estimate_qlora_footprint(qwen3, setup, tokens_per_microbatch=4096, optimizer="adamw", **CARD)
+        held, card = recipe.held_bytes(foot), recipe._card((12, 0), TORCH)
+        return foot.device_bytes, [recipe.kept_layers(qwen3, setup, t, held, card=card, width=t // 2)[0] for t in (272, 512, 1024, 2048, 3264, 4030, 4096)]
+    off = plan()
+    switch("on")
+    assert "decoded" in _routes(4030)[0] and plan() == off
+
+
+def test_a_larger_chunk_raises_the_price_and_keeps_fewer_layers(qwen3, switch, monkeypatch):
+    """The whole stack in one chunk, 0.8 GB: now the frozen product is the dearest moment, and the limit still has to hold."""
+    monkeypatch.setenv("GNF4_DECODED_MAX_BYTES", str(1 << 30))
+    setup, card = QLoRASetup(r=16, adapter_dtype="bf16", keep_layers_under_gb=30, output_kept=False), recipe._card((12, 0), TORCH)
+
+    def plan(tokens):
+        foot = estimate_qlora_footprint(qwen3, setup, tokens_per_microbatch=tokens, fixed_length=True, **CARD)
+        return _items(foot)["activations"], recipe.kept_layers(qwen3, setup, tokens, recipe.held_bytes(foot), card=card, width=tokens // 2)[0]
+    (price, kept), short = plan(4030), plan(256)
+    switch("on")
+    dearer, fewer = plan(4030)
+    assert dearer.bytes > price.bytes + 150e6 and fewer == kept - 1 and "the decoded route's" in dearer.detail
+    assert plan(256)[0].bytes == short[0].bytes and plan(256)[1] == short[1]
+
+
+def test_only_the_experts_that_such_a_call_can_have_are_counted(qwen3, switch):
+    """272 tokens decode once only where they reach 17 experts or fewer: 17 experts' weights, and not the 42 that fill a chunk."""
+    switch("on")
+    setup, one = QLoRASetup(r=16, adapter_dtype="bf16"), FIRST_OUT * H * 2
+    routes = recipe._card_routes(qwen3, setup, recipe._card((12, 0), TORCH), 272)[0]
+    assert "at 17 groups" in recipe._grouped_nf4_route_moments(qwen3, setup, 272, 0, {"decoded": routes["decoded"]})[1]
+    assert recipe._grouped_nf4_route_forward_bytes(qwen3, setup, 272, routes) == 17 * one + E * FIRST_OUT * (H // 64) * 4
+
+
+def test_stacks_of_different_sizes_are_priced_at_the_larger_count(qwen3, switch):
+    switch("on")
+    small = replace(qwen3, expert_stacks=(qwen3.expert_stacks[0], replace(qwen3.expert_stacks[1], n_experts=32)))
+    assert recipe._card_routes(small, QLoRASetup(), recipe._card((12, 0), TORCH), 1024)[0]["decoded"][0] == 64
+
+
+def test_pooled_micro_batches_are_priced_at_their_own_length(qwen3, switch, monkeypatch):
+    """Eight micro-batches of 256 tokens never decode alone. Their pooled calls have 2,048, and do."""
+    monkeypatch.setenv("GNF4_DECODED_MAX_BYTES", str(1 << 30))
+
+    def price(group):
+        return estimate_qlora_footprint(qwen3, QLoRASetup(r=16, adapter_dtype="bf16"), tokens_per_microbatch=256, layer_major_microbatches=8,
+                                        moe_group=group, optimizer="adamw_8bit", **CARD).device_bytes
+    alone, pooled = price(1), price(8)
+    switch("on")
+    assert "decoded" not in _routes(256)[0] and price(1) == alone
+    assert price(8) > pooled + 100e6
 
 
 # --- the cuBLAS workspace table -------------------------------------------------------------------------------------------------

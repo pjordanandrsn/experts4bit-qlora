@@ -228,6 +228,8 @@ GNF4_DENSE_AUTO_MAX_GROUPS = 16
 GNF4_MIN_CAPABILITY = (8, 0)
 #: ``DECODED_MAX_BYTES_DEFAULT``: ``GNF4_DECODED_MAX_BYTES``'s default, the opt-in decoded route's decode transient per chunk
 GNF4_DECODED_MAX_BYTES_DEFAULT = 256 * 2 ** 20
+#: ``DECODED_FROM_ROWS``: what ``GNF4_DECODED_FROM_ROWS=on`` asks for, the mean rows per present group from which a call decodes its weights once
+GNF4_DECODED_FROM_ROWS_ON = 128
 #: torch._grouped_mm ships from torch 2.8 (aten/src/ATen/native/native_functions.yaml: line 7117 at v2.8.0, absent at v2.7.0)
 TORCH_GROUPED_MM_SINCE = (2, 8)
 #: The bf16 output of ``torch._grouped_mm`` keeps its last dimension padded to 16 bytes (aten/src/ATen/native/cuda/Blas.cpp
@@ -457,32 +459,65 @@ def _gnf4_route_for():
     return route_for, "grouped-nf4-gemm's nf4_route.route_for"
 
 
+def _decoded_from_rows_mirror() -> int:
+    """grouped-nf4-gemm's ``nf4_route.decoded_from_rows``, mirrored for when the package is not installed: ``GNF4_DECODED_FROM_ROWS`` as
+    ``off`` (0, the default), ``on`` (:data:`GNF4_DECODED_FROM_ROWS_ON`) or a whole number from 2; anything else raises."""
+    v = os.environ.get("GNF4_DECODED_FROM_ROWS", "").strip().lower() or "off"
+    if v in ("off", "0"):
+        return 0
+    if v == "on":
+        return GNF4_DECODED_FROM_ROWS_ON
+    if not (v.isascii() and v.isdigit() and int(v) > 1):
+        raise ValueError(f"GNF4_DECODED_FROM_ROWS={v!r}: expected off | on | a whole number of rows from 2")
+    return int(v)
+
+
+def _decoded_from_rows() -> int:
+    """The mean rows per present group from which the run's kernels decode a call's weights once, or 0 for never. An installed
+    grouped-nf4-gemm without the switch ignores the variable, so this does too."""
+    try:
+        import nf4_route
+    except ImportError:
+        return _decoded_from_rows_mirror()
+    return getattr(nf4_route, "decoded_from_rows", int)()
+
+
 def grouped_nf4_train_routes(compute_capability, *, torch_version, n_experts: int, top_k: int, routed_rows: int,
                              requested=None) -> tuple:
     """``(routes, how, refusal)``: every training-GEMM route grouped-nf4-gemm takes for one MoE layer's calls on a card of
-    ``compute_capability`` under torch ``torch_version``, each mapped to ``(present groups, reason)`` for one group count that
-    takes it; ``refusal`` is ``None``, or why the run refuses (no route trains there, or ``GNF4_TRAIN_GEMM`` is not a route).
+    ``compute_capability`` under torch ``torch_version``, each mapped to ``(present groups, reason)`` for the largest group count
+    that takes it; ``refusal`` is ``None``, or why the run refuses (no route trains there, or a switch has a value it does not take).
 
     The route is decided per call (``FusedGroupedNf4.forward``, kernel/nf4_qlora.py 247-248), and ``auto`` reads the call's
     present groups off sm_90, so every count a call can have is asked: at least ``min(top_k, E)`` (a token's ``top_k`` experts
     are distinct) and at most ``min(E, T x top_k)``. ``requested`` defaults to ``GNF4_TRAIN_GEMM`` in this process, read when
-    the estimate is made, as ``E4B_CHUNKED_LM_LOSS`` is. ``torch._grouped_mm`` exists from torch 2.8."""
+    the estimate is made, as ``E4B_CHUNKED_LM_LOSS`` is. ``torch._grouped_mm`` exists from torch 2.8.
+
+    ``GNF4_DECODED_FROM_ROWS`` sends a call that ``auto`` left to the fused kernels through the decoded route when it has at least that many
+    rows per present group (``nf4_route.route_by_rows``). ``routed_rows`` are the call's own, so the fewer experts it reaches, the sooner."""
     requested = os.environ.get("GNF4_TRAIN_GEMM", "auto") if requested is None else requested
     has_grouped_mm = _torch_release(torch_version) >= TORCH_GROUPED_MM_SINCE
     ask, whose = _gnf4_route_for()
     cap = (int(compute_capability[0]), int(compute_capability[1]))
     lo, hi = max(1, min(int(top_k), int(n_experts))), max(1, min(int(n_experts), int(routed_rows)))
+    try:
+        least = _decoded_from_rows()                       # the kernels read it whatever the route, so a value they refuse is a refusal here
+    except ValueError as e:
+        return {}, f"{whose}: {e}", str(e)
+    least = least if str(requested).strip().lower() == "auto" else 0
     routes = {}
     try:
         for n in range(lo, hi + 1):
             route, why = ask(cap, has_grouped_mm=has_grouped_mm, requested=requested, n_groups=n)
             if route is None:
                 return {}, f"{whose}: {why}", why
-            routes.setdefault(route, (n, why))
+            if least and route == "fused" and int(routed_rows) >= least * n:
+                route, why = "decoded", f"GNF4_DECODED_FROM_ROWS: {routed_rows} rows for {n} present groups are at least {least} each"
+            routes[route] = (n, why)
     except ValueError as e:
         return {}, f"{whose}: {e}", f"GNF4_TRAIN_GEMM={requested!r}: {e}"
     return routes, (f"{whose} on compute capability {cap[0]}.{cap[1]}, torch {torch_version}, GNF4_TRAIN_GEMM={requested}, "
-                    f"{lo} to {hi} present groups"), None
+                    + (f"GNF4_DECODED_FROM_ROWS={least}, " if least else "") + f"{lo} to {hi} present groups"), None
 
 
 def _decoded_max_bytes():
@@ -535,7 +570,7 @@ def _grouped_nf4_route_moments(topology, setup, tokens: int, layer: int, routes:
     ``R = T x top_k`` routed rows:
 
     * the recompute's GEMM (``FusedGroupedNf4.forward``): 2 x one layer's recompute (the estimate's recompute branch) + the
-      route's decoded weights (:func:`grouped_nf4_route_weight_bytes`, at ``G = min(E, R)`` present groups, a bound) + the
+      route's decoded weights (:func:`grouped_nf4_route_weight_bytes`, at the most present groups that take it, a bound) + the
       absmax this call expands + what the gate_up delta still holds during the down call;
     * the dgrad (``FusedGroupedNf4.backward``), which autograd runs after the same call's LoRA delta backward (the delta node
       is created later, so it runs first): one layer's recompute + the decoded weights + the expanded absmax + the gate_up
@@ -574,10 +609,10 @@ def _grouped_nf4_route_moments(topology, setup, tokens: int, layer: int, routes:
             held_down = rows * setup.r * ab
         else:
             held_down = rows * (hid + setup.r) * ab + (R * hid * ab if setup.adapter_dtype != "bf16" else 0)
-        g = min(E, R)
         for proj, K, N, held in (("gate_up", hid, fo, 0), ("down", inter, hid, held_down)):
             absmax = E * N * (K // 64) * 4 if dq else 0
-            for route in routes:
+            for route, (most, _) in routes.items():
+                g = min(E, R, most)
                 w = grouped_nf4_route_weight_bytes(route, n_groups=g, out_features=N, in_features=K)
                 pad_f = R * (_pad_to(N, TORCH_GROUPED_MM_OUT_ALIGN) - N) * 2 if route == "grouped_mm" else 0
                 pad_d = R * (_pad_to(K, TORCH_GROUPED_MM_OUT_ALIGN) - K) * 2 if route == "grouped_mm" else 0
@@ -604,8 +639,8 @@ def _grouped_nf4_route_forward_bytes(topology, setup, tokens: int, routes: dict)
     R, dq, best = tokens * k, _absmax_dq_in_force(setup), 0
     for st in topology.expert_stacks:
         for K, N in ((st.hidden, _first_out(st)), (st.intermediate, st.hidden)):
-            for route in routes:
-                w = grouped_nf4_route_weight_bytes(route, n_groups=min(st.n_experts, R), out_features=N, in_features=K)
+            for route, (most, _) in routes.items():
+                w = grouped_nf4_route_weight_bytes(route, n_groups=min(st.n_experts, R, most), out_features=N, in_features=K)
                 pad = R * (_pad_to(N, TORCH_GROUPED_MM_OUT_ALIGN) - N) * 2 if route == "grouped_mm" else 0
                 best = max(best, w + pad + (st.n_experts * N * (K // 64) * 4 if dq else 0))
     return best
@@ -811,8 +846,8 @@ def estimate_env() -> dict:
     When to use it: a planner that prices in one process and runs in another records this beside the plan and compares it
     before the run, since the run builds what its own process's switches say. The names and the interpretation come from
     the modules that read them, so neither is kept twice. These are the switches every estimate reads; one made with the card
-    named also reads ``GNF4_TRAIN_GEMM``, ``GNF4_DECODED_MAX_BYTES``, ``CUBLAS_WORKSPACE_CONFIG`` and
-    ``CUBLASLT_WORKSPACE_SIZE``, which this does not report: the items' details state what bore on them."""
+    named also reads ``GNF4_TRAIN_GEMM``, ``GNF4_DECODED_FROM_ROWS``, ``GNF4_DECODED_MAX_BYTES``, ``CUBLAS_WORKSPACE_CONFIG``
+    and ``CUBLASLT_WORKSPACE_SIZE``, which this does not report: the items' details state what bore on them."""
     from .engines.chunked_lm_loss import _ENV as chunked_loss_switch
     from .engines.chunked_lm_loss import _EVAL_ENV as chunked_eval_switch
     from .engines.chunked_lm_loss import chunked_eval_loss_requested, chunked_lm_loss_min_bytes, chunked_lm_loss_requested
@@ -899,7 +934,7 @@ def _card_routes(topology, setup, card, tokens) -> tuple:
             got, how, why = grouped_nf4_train_routes(card[0], torch_version=card[1], n_experts=st.n_experts, top_k=k, routed_rows=tokens * k)
             if why:
                 return {}, how, f"compute capability {card[0][0]}.{card[0][1]}: no grouped-nf4-gemm training route ({why})"
-            routes.update(got)
+            routes.update({route: max(at, routes.get(route, at)) for route, at in got.items()})        # stacks can differ in their experts
     return routes, how, None
 
 
@@ -1094,7 +1129,7 @@ def estimate_qlora_footprint(topology, setup: QLoRASetup, *, tokens_per_microbat
     * the cuBLAS workspaces are torch's own for that card and release (:func:`cublas_workspace_bytes`, which reads
       ``CUBLAS_WORKSPACE_CONFIG``; :func:`cublaslt_workspace_bytes`, ``CUBLASLT_WORKSPACE_SIZE``), two handles;
     * with ``expert_kernel="grouped_nf4"``, the activation item adds the GEMM routes grouped-nf4-gemm takes there
-      (:func:`grouped_nf4_train_routes`, ``GNF4_TRAIN_GEMM`` read here): their recompute and dgrad moments
+      (:func:`grouped_nf4_train_routes`, ``GNF4_TRAIN_GEMM`` and ``GNF4_DECODED_FROM_ROWS`` read here): their recompute and dgrad moments
       (:func:`_grouped_nf4_route_moments`), so on sm_90, where ``auto`` dequantizes the whole present stack for
       ``torch._grouped_mm``, the dequantized stack is priced at the moment it is live;
     * a card on which no route trains (below compute capability 8.0, ``GNF4_TRAIN_GEMM=grouped_mm`` off sm_90, an unknown
@@ -1124,8 +1159,8 @@ def estimate_qlora_footprint(topology, setup: QLoRASetup, *, tokens_per_microbat
 
     ``E4B_CHUNKED_LM_LOSS`` is read here, at estimate time, so a plan prices the loss the run takes only if both see the
     same environment. In one process (a plan followed by its run) they do. A plan written in one process and run in
-    another prices the planning process's setting. The card-aware switches (``GNF4_TRAIN_GEMM``, ``GNF4_DECODED_MAX_BYTES``,
-    ``CUBLAS_WORKSPACE_CONFIG``, ``CUBLASLT_WORKSPACE_SIZE``) are read the same way, and only when a card is named.
+    another prices the planning process's setting. The card-aware switches (``GNF4_TRAIN_GEMM``, ``GNF4_DECODED_FROM_ROWS``,
+    ``GNF4_DECODED_MAX_BYTES``, ``CUBLAS_WORKSPACE_CONFIG``, ``CUBLASLT_WORKSPACE_SIZE``) are read the same way, and only when a card is named.
     """
     T = int(tokens_per_microbatch)
     sizes, g = _accumulation(layer_major_microbatches, moe_group, T)
@@ -1325,8 +1360,10 @@ def estimate_qlora_footprint(topology, setup: QLoRASetup, *, tokens_per_microbat
         # leaves its adapters' gradients: the most is at the first layer or at the last.
         base = held + max(grads, 2 * H * tokens) + saved + second
         chunks = {t: chunk_of(t) for t in sizes}
-        alone = {t: _pass_bytes(topology, setup, t, c, routes, routes_how)[0] for t, c in chunks.items()}
-        pooled = {t: _pass_bytes(topology, setup, t, None, routes, routes_how, loss=False)[0] for t in {sum(sizes[i:i + g]) for i in range(0, m, g)}}
+        # Each at the routes of its own length: a group's calls are longer than any of its micro-batches', and may decode their weights once.
+        alone = {t: _pass_bytes(topology, setup, t, c, *_card_routes(topology, setup, card, t)[:2])[0] for t, c in chunks.items()}
+        pooled = {t: _pass_bytes(topology, setup, t, None, *_card_routes(topology, setup, card, t)[:2], loss=False)[0]
+                  for t in {sum(sizes[i:i + g]) for i in range(0, m, g)}}
         # Before it, with no gradient yet: each micro-batch's last hidden state, the final norm's fp32 copy of it, and its loss's own: the
         # log-probabilities, or for a chunked loss the rows it gathered. The last loss's other buffers stand beside them.
         whole = sum(t for t in sizes if not chunks[t])
