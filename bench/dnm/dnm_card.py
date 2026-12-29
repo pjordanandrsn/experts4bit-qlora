@@ -165,7 +165,7 @@ def to_fp32(module):
 
 class Replay:
     def __init__(self, m, batches, only=""):
-        """``only``: how the names of the modules end that are taped. All of them without it."""
+        """``only``: how the names of the modules end that are taped, one end or several. All of them without it."""
         _, F = T.harness()
         self.m = m
         modules = [(f"{i}.{n}", layer.get_submodule(n)) for i, layer in enumerate(m.model.model.layers) for n in F.EVERY if f"{i}.{n}".endswith(only)]
@@ -200,6 +200,10 @@ class Replay:
         W.require(len(whole) == real.numel(), f"an output of {tuple(t.shape)} for {tuple(real.shape)} places")
         return whole[real.flatten()]
 
+    def at(self, n):
+        """Around a module's call on the ``n``-th micro-batch: nothing here (dnm_pad_card.py says which places are real)."""
+        return contextlib.nullcontext()
+
     def run(self, name, fp32=False, keep=True, within=None):
         """Every module once more on what the tape has: {"grads", "outputs", "passed down", "counts"}. ``within``: only the module of this name."""
         from experts4bit_qlora.engines.train_determinism import deterministic_backward
@@ -212,7 +216,8 @@ class Replay:
             args, kwargs = self.given((c["args"], c["kwargs"]), fp32)
             if c["name"].endswith("self_attn") and not fp32 and not self.m.mask:
                 kwargs = {**kwargs, "attention_mask": None}
-            outs = self.tape._live(c["module"](*args, **kwargs))
+            with self.at(n):
+                outs = self.tape._live(c["module"](*args, **kwargs))
             W.require(not fp32 or all(t.dtype == torch.float32 for t in outs), f"{c['name']} is not in fp32")
             with deterministic_backward(fp32):             # the arms as they train; the reference repeats itself
                 torch.autograd.backward(*zip(*[(t, g.to(DEVICE).to(t.dtype)) for t, g in zip(outs, c["grads"], strict=True) if g is not None], strict=True))

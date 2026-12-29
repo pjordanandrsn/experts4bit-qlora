@@ -225,12 +225,12 @@ def pairs_unread(doc):
     return [f"the pairs: {w}" for w in why + routes_wrong(doc.get("counts") or {}, doc.get("layer_passes"), None, PAIRED)]
 
 
-def middles(doc):
-    """[(name, pairs, 1, B's middle distance, A's, 0)] of every adapter whose expert got a token in enough of the pairs, and the names of the others. A gradient that B lacks
+def middles(doc, arm="B"):
+    """[(name, pairs, 1, the arm's middle distance, A's, 0)] of every adapter whose expert got a token in enough of the pairs, and the names of the others. A gradient that it lacks
     has no distance, and over_pairs() names it."""
     of = {}
     for p in doc["pairs"]:
-        for s in adapters(p["table"], p["tokens"], "B"):
+        for s in adapters(p["table"], p["tokens"], arm):
             of.setdefault(s[0], []).extend([s] if number(s[3]) else [])
     return [(name, len(v), 1.0, *(statistics.median(s[i] for s in v) for i in (3, 4)), 0) for name, v in of.items() if len(v) >= SEEN_IN], [name for name, v in of.items() if len(v) < SEEN_IN]
 
@@ -245,23 +245,23 @@ def broad(rows):
     return {name: r for name, r in rows.items() if r["most"] == X.WHOLE}
 
 
-def over_pairs(doc, many):
-    """{what is judged: the rule's rows} of B's experts' adapters: each one's middle distance by every bar, and each pair by itself by the bars that rest on many of them."""
+def over_pairs(doc, many, arm="B"):
+    """{what is judged: the rule's rows} of the arm's experts' adapters: each one's middle distance by every bar, and each pair by itself by the bars that rest on many of them."""
     out = {}
     for i, p in enumerate(doc["pairs"], 1):
-        found = adapters(p["table"], p["tokens"], "B")
+        found = adapters(p["table"], p["tokens"], arm)
         missing = [s[0] for s in found if not number(s[3])]
         out[f"{GROUPS[0]}, pair {i}"] = {"missing": missing[:5]} if missing else broad(judge(found))
     return {**out, f"{GROUPS[0]}, {MIDDLE}": judge(many)}
 
 
-def beside_the_rule(doc, many, few):
+def beside_the_rule(doc, many, few, arm="B"):
     """What the nine pairs say beyond the verdict."""
     worst = sorted(many, key=lambda s: -s[3] / max(s[4], 1e-9))[:5]
-    added = [s for s in adapters(doc.get("added") or {}, {k: [sum(n) for n in zip(*(p["tokens"][k] for p in doc["pairs"]), strict=True)] for k in doc["pairs"][0]["tokens"]}, "B") if number(s[3]) and number(s[4])]
-    one = [judge([s for s in adapters(p["table"], p["tokens"], "B") if number(s[3])]) for p in doc["pairs"]]
-    return {"pairs": len(doc["pairs"]), "adapters": len(many), "in too few pairs": len(few), "B more than twice as far as A": sum(s[3] > 2 * s[4] for s in many), "A more than twice as far as B": sum(s[4] > 2 * s[3] for s in many),
-            "the largest B over A": [[s[0], round(s[3], 5), round(s[4], 5)] for s in worst], "the furthest of one pair, B over A": [round(r["the furthest"]["fast"] / r["the furthest"]["plain"], 2) for r in one],
+    added = [s for s in adapters(doc.get("added") or {}, {k: [sum(n) for n in zip(*(p["tokens"][k] for p in doc["pairs"]), strict=True)] for k in doc["pairs"][0]["tokens"]}, arm) if number(s[3]) and number(s[4])]
+    one = [judge([s for s in adapters(p["table"], p["tokens"], arm) if number(s[3])]) for p in doc["pairs"]]
+    return {"pairs": len(doc["pairs"]), "adapters": len(many), "in too few pairs": len(few), f"{arm} more than twice as far as A": sum(s[3] > 2 * s[4] for s in many), f"A more than twice as far as {arm}": sum(s[4] > 2 * s[3] for s in many),
+            f"the largest {arm} over A": [[s[0], round(s[3], 5), round(s[4], 5)] for s in worst], f"the furthest of one pair, {arm} over A": [round(r["the furthest"]["fast"] / r["the furthest"]["plain"], 2) for r in one],
             **(told({"the gradients added up": judge(added)}) if added else {})}
 
 
