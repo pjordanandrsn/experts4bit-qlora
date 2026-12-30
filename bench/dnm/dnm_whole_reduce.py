@@ -47,10 +47,10 @@ def broken(doc):
 
 def wrong(doc, name):
     """Why a run is not what its name says, or did not get to its end."""
-    return faults(doc, RUNS[name][1], STEPS, 2, HELD_ROWS)
+    return faults(doc, RUNS[name][1], STEPS, 2, HELD_ROWS, budget=loop.BUDGET)
 
 
-def faults(doc, arm, steps, looks, held_rows, more=None):
+def faults(doc, arm, steps, looks, held_rows, more=None, budget=loop.BUDGET, accum=loop.ACCUM):
     """The same for an arm of dnm_pad_reduce.ARMS in so many steps, with so many held-out losses and ``more`` variables. dnm_sort_reduce.py asks it too."""
     if not doc:
         return ["no receipt"]
@@ -65,8 +65,8 @@ def faults(doc, arm, steps, looks, held_rows, more=None):
         why.append(f"{len(losses)} steps of {steps}, and {sum(not red.number(x) for x in losses)} losses are no number")
     if len(held) != looks or not all(red.number(x) and x > 0 for x in held) or doc["held_out_rows"] != held_rows or doc["held_out_split"] != f"train[{ROWS}:{ROWS + held_rows + 64}]":
         why.append(f"its held-out losses are {held}, on {doc['held_out_rows']} rows of {doc['held_out_split']}")
-    if doc["budget"] != loop.BUDGET or len(batches) != steps * loop.ACCUM:
-        why.append(f"it ended with {doc['budget']} tokens a micro-batch, and made {len(batches)} of them for {steps * loop.ACCUM}")
+    if doc["budget"] != budget or len(batches) != steps * accum:
+        why.append(f"it ended with {doc['budget']} tokens a micro-batch, and made {len(batches)} of them for {steps * accum}")
     a = doc["adapter"]
     if not a["tensors"] or a["not finite"] or a["never trained"]:
         why.append(f"its adapter has {a['tensors']} tensors, {a['not finite']} not finite and {a['never trained']} never trained")

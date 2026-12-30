@@ -52,7 +52,7 @@ def fell(docs, n):
 
 def wrong(doc, name):
     n = RUNS[name][1]
-    why = whole.faults(doc, ARM, STEPS[n], len(looks(n)), HELD_ROWS, {"SORT_ROWS": str(n)})
+    why = whole.faults(doc, ARM, STEPS[n], len(looks(n)), HELD_ROWS, {"SORT_ROWS": str(n)}, loop.BUDGET)
     if not why and not ALMOST * ROWS <= trained_on(doc) <= ROWS:
         why.append(f"it trained on {trained_on(doc)} rows of {ROWS}")
     return why

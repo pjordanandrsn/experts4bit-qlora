@@ -52,7 +52,10 @@ def run(name, out, T, plan=red):
     write = L.write
 
     def held():
-        return {"held_out_rows": len(watch[0].held_rows or ()), "held_out_split": watch[0].held_split}
+        import nf4_qlora
+        import torch
+        card = {"alloc_retries": torch.cuda.memory_stats()["num_alloc_retries"], "reserved": torch.cuda.max_memory_reserved()} if torch.cuda.is_available() else {}
+        return {"held_out_rows": len(watch[0].held_rows or ()), "held_out_split": watch[0].held_split, "adapter_calls": dict(nf4_qlora.LORA_PATH_STATS), **card}
     with mock.patch.multiple(L, Watch=made, SWITCHES=plan.SWITCHES, write=lambda doc, path: write({**doc, **held()}, path)):
         return {**L.run(name, out, T), **held()}
 
