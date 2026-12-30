@@ -180,6 +180,40 @@ def _pad_batch(rows, pad_id, device):
 
 
 PAD_MASK_ENV = "E4B_TRAIN_PAD_MASK"
+KEEP_ENV = "E4B_TRAIN_KEEP_LAYERS_GB"
+
+
+def _keep_layers_gb():
+    """``E4B_TRAIN_KEEP_LAYERS_GB``: the peak in GB under which whole decoder layers are kept instead of recomputed (engines/keep_layers.py), or None. What
+    can be seen before the load is refused before it."""
+    raw = os.environ.get(KEEP_ENV, "").strip()
+    try:
+        gb = float(raw or 0)
+    except ValueError:
+        gb = -1.0
+    if not 0 <= gb < float("inf"):
+        raise SystemExit(f"{KEEP_ENV}={raw!r}: a peak in GB, well below the card's size, or 0 to recompute every layer")
+    if not gb:
+        return None
+    why = [text for wrong, text in (
+        (not FAST_TRAIN, "FAST_TRAIN=1 (the fused expert path)"), (OFFLOAD_EXPERTS, "the experts on the card (OFFLOAD_EXPERTS=0)"),
+        (not TRAIN_EXPERTS or not TRAIN_ATTENTION, "both adapters (TRAIN_EXPERTS=1 and TRAIN_ATTENTION=1)"), (TRAIN_ROUTER, "a frozen router (TRAIN_ROUTER=0)"),
+        (QUANT_TYPE != "nf4", "QUANT_TYPE=nf4")) if wrong]
+    if why:
+        raise SystemExit(f"{KEEP_ENV}={raw}: a kept layer has a price only with " + ", ".join(why))
+    return gb
+
+
+def _keep_layers(model, gb):
+    """Install it on the trainer's own model. The loop holds a micro-batch's loss and not its output, so the output's logits are not priced."""
+    from .engines.keep_layers import keep_layers_under
+    from .recipe import QLoRASetup
+    try:
+        kept = keep_layers_under(model, gb, QLoRASetup(r=R, alpha=ALPHA, attn_4bit=TRAIN_ATTN_4BIT, output_kept=False))
+    except ValueError as e:
+        raise SystemExit(f"{KEEP_ENV}={gb:g}: {e}") from None
+    log(f"whole decoder layers are kept instead of recomputed, for each micro-batch as many as fit under {gb:g} GB ({KEEP_ENV})")
+    return kept
 
 
 def _wants_pad_mask(config) -> bool:
@@ -380,6 +414,7 @@ def _print_env_help(which: str) -> None:
         ("E4B_DRIVER_MARGIN_MIB", "0", "MiB of the card PyTorch may not take, so that CUDA has room for itself; 256 is what lane CC12 measured on two 12 GB cards"),
         ("E4B_TRAIN_PAD_MASK", "1", "0 leaves the padding mask out of the training forward: rows are padded on the right, so no token sees the padding"),
         ("E4B_TRAIN_PAD_EXPERTS", "1", "0 leaves the padding out of the experts in training: nothing reads what they make of it"),
+        ("E4B_TRAIN_KEEP_LAYERS_GB", "0", "keep whole decoder layers instead of recomputing them, for each micro-batch as many as fit under this many GB allocated; give a number well below the card's size (Qwen3-MoE, FAST_TRAIN=1, experts on the card)"),
         ("DO_GEN", "1", "sample generations during training"),
         ("SEED", "0", "torch manual seed"),
         ("OUT", "./experts4bit-lora-out", "adapter output dir"),
@@ -521,6 +556,7 @@ def main():
     pad_in_experts = pad_experts.experts_see_padding()                          # a wrong value is refused before the load
     if not pad_in_experts and os.environ.get("TRAIN_ARENA"):
         raise SystemExit(f"{pad_experts.ENV}=0 cannot be combined with TRAIN_ARENA (untested). Unset one of them.")
+    keep_gb = _keep_layers_gb()
     if LAYER_MAJOR and not OFFLOAD_EXPERTS:
         raise SystemExit("LAYER_MAJOR=1 needs OFFLOAD_EXPERTS=1: it saves expert stagings, and resident training stages none.")
     if (SAVE_EVERY or RESUME_FROM) and os.environ.get("TRAIN_ARENA"):
@@ -801,6 +837,7 @@ def main():
     pad_mask = _wants_pad_mask(model.config)
     if not pad_in_experts:
         log(f"{pad_experts.leave_padding_out(model)} expert stacks leave the padding out ({pad_experts.ENV}=0)")
+    kept = _keep_layers(model, keep_gb) if keep_gb else None
     while step < STEPS:
         if _clock:
             _clock.step_start()
@@ -808,7 +845,7 @@ def main():
         opt.zero_grad()
         if _clock:
             _clock.stop()
-        loss_acc, step_tok, out, failed = 0.0, 0, None, False
+        loss_acc, step_tok, loss, failed = 0.0, 0, None, False
         try:
             if LAYER_MAJOR:
                 from .engines.layer_major import layer_major_step
@@ -842,16 +879,16 @@ def main():
                     _clock.stop()
                     _clock.start("forward")
                 with pad_experts.computing(places):                             # the backward's recomputes have it from the checkpoint
-                    out = model(input_ids=ids, labels=lbl, attention_mask=att if pad_mask else None)
+                    loss = model(input_ids=ids, labels=lbl, attention_mask=att if pad_mask else None).loss          # the output's logits go here, not after the backward
                 if _clock:
                     _clock.stop()
                     _clock.start("backward")
                 with deterministic_backward():
-                    (out.loss / GRAD_ACCUM).backward()
+                    (loss / GRAD_ACCUM).backward()
                 if _clock:
                     _clock.stop()
                     _clock.start("loss_sync")
-                loss_acc += out.loss.item() / GRAD_ACCUM
+                loss_acc += loss.item() / GRAD_ACCUM
                 step_tok += int(att.sum())
                 if _clock:
                     _clock.stop()
@@ -870,12 +907,18 @@ def main():
                 raise
             failed = True
         if failed:
-            # Outside the handler: the exception's traceback holds the failed forward's tensors, `out` the graph of the last
+            # Outside the handler: the exception's traceback holds the failed forward's tensors, `loss` the graph of the last
             # loss, and the rest its inputs. All are gone before the cache is emptied, so the retry has the whole card.
-            out = ids = lbl = att = atts = mbs = losses = places = None
+            loss = ids = lbl = att = atts = mbs = losses = places = None
             opt.zero_grad(set_to_none=True)
             release_staged_experts(model)
             torch.cuda.empty_cache()
+            if kept is not None:                                      # half the budget would keep more layers and fill the card again
+                kept.remove()
+                kept = None
+                stream.rewind(budget)
+                log(f"  [oom] step {step + 1}: {KEEP_ENV}={keep_gb:g} is too much for this card. Every layer is recomputed from here on, and this step is made again")
+                continue
             budget = max(budget // 2, _MIN_TOKEN_BUDGET)
             stream.rewind(budget)
             log(f"  [oom] step {step + 1}: halving TOKEN_BUDGET -> {budget} and retrying "
@@ -928,6 +971,10 @@ def main():
         s = pad_experts.STATS
         log(f"padding: {s['left_out']} of {s['places']} places in {s['calls']} expert calls were left out")
         pad_experts.compute_padding_again(model)
+    if kept is not None:
+        s = kept.report()
+        log(f"kept layers: {s['layer_passes_kept']} of {s['layer_passes']} layer passes were not recomputed")
+        kept.remove()
     if _tprof is not None:
         _tprof.__exit__(None, None, None)
         _tbl = _tprof.key_averages().table(sort_by="cuda_time_total",

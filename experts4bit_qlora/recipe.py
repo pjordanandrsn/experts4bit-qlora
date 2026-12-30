@@ -69,8 +69,8 @@ class QLoRASetup:
     #: CUDA's own memory come on top, so give a number well below the card's size. With bf16 expert adapters it also turns on the kernel's
     #: compact adapter form for the whole process (``NF4_QLORA_COMPACT_DELTA``); set that variable to 0 first to leave it off in the recomputed layers
     keep_layers_under_gb: float | None = None
-    #: whether the training loop still holds the model's output during the backward (``out = model(...); out.loss.backward()``, as ``train.py`` does).
-    #: False, for a loop that takes only the loss from it (HF Trainer), leaves the output's logits out of the estimate and of ``keep_layers_under_gb``.
+    #: whether the training loop still holds the model's output during the backward (``out = model(...); out.loss.backward()``).
+    #: False, for a loop that takes only the loss from it (HF Trainer, ``train.py``), leaves the output's logits out of the estimate and of ``keep_layers_under_gb``.
     #: Priced are one output's logits. ``out`` of the micro-batch before lives until the next forward has returned: delete it, or it comes on top
     output_kept: bool = True
 
