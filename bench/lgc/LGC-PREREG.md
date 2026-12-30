@@ -1,6 +1,6 @@
 # LGC: does one command choose well, say how long it takes, and finish?
 
-Work item: [loggetta#137](https://github.com/pjordanandrsn/loggetta/pull/137). It is registered when this file is on `registration/lgc2`, before any box runs.
+Work item: [loggetta#137](https://github.com/pjordanandrsn/loggetta/pull/137). It is registered when this file is on `registration/lgc3`, before any box of it runs.
 
 On cards that people own, does this command, with no other setting, finish with a usable adapter, in a way close to the best one we could
 set by hand, in about the time it said?
@@ -11,14 +11,38 @@ loggetta train Qwen/Qwen3-30B-A3B --dataset rows.jsonl
 
 It runs before the three packages are published, because it decides whether they are. It compares no other tool.
 
-## The second registration
+## The third registration
+
+It is the second one, `registration/lgc2` at `b686ed974`, with another Loggetta wheel. The second ran on 30 December 2026:
+
+| second registration | outcome |
+|---|---|
+| extra box: `killed`, `cut`, `tight` | PASS, all three; so did the install and the optimizer's own test there |
+| the two full tests | never began: four hosts were refused by the look at the driver, a fifth was never reached |
+
+One of the refused hosts was looked at more closely. Its driver did show what our process held, but under the number that the process has on the
+host, and a container counts its processes itself. Loggetta looked for its own number. On such a host it trains and saves the adapter, and
+then ends as unchecked, with an exit code of its own. Five things differ from the second plan, and nothing else:
+
+- Loggetta's wheel. A run that is not listed under its own number takes 194 MiB from the driver for a moment before the load. The one entry that
+  grew by exactly that, and shrank by it again, is this run. The report also has another line for a way that finished no update. The other two
+  wheels are the same, byte for byte.
+- The look at the driver before the install asks in the same way. A host where neither is seen is still refused.
+- **A driver of 615 or newer is taken on every host.** The rule against it came from another lane, whose verdict reads a warning that these drivers give
+  on every sample. No bar here reads it: the clock, the heat and the power are written down each second, and they are published beside both times. It
+  was dropped when hosts with older drivers had become rare, before any full run of this plan.
+- **The extra box does not run again.** Its three bars read nothing that changed in Loggetta, and its results stand as read under the second plan.
+  They were known when this was decided.
+- Run ids begin with `lgc3`.
+
+## The first two registrations
 
 The first one, `registration/lgc` at `0333d37c8`, ran on 30 December 2026 and found a fault in its candidates. Where the experts are kept in host
 memory and the last update runs in one part, the run trained to its end and then gave its own adapter up: the check of the frozen weights read
 the card's passing copy, which that update had filled in part, and not the weights. A short run on such a card, compared expert by expert,
 shows it: the weights in host memory were the same before and after it, the 125 experts that its last update used lay on the card unchanged, and
-the 3 others there held the next layer's, which had been in that memory before. Both packages now read the host's copy. Everything runs again on
-the new candidates, and what the first ones did stays published:
+the 3 others there held the next layer's, which had been in that memory before. Both packages now read the host's copy. Everything was to run
+again on the new candidates, and what the first ones did stays published:
 
 | first registration | outcome |
 |---|---|
@@ -29,15 +53,15 @@ the new candidates, and what the first ones did stays published:
 | second host, automatic run | trained its 106 updates in 66 minutes, and saved no adapter for that reason; another program used the card during it, for 1,459 of 3,830 seconds |
 | two other hosts | refused after the first run: their driver does not show what a process holds on the card, so no run there can be checked |
 
-Five things differ from the first plan, and nothing else:
+Five things differ between the first plan and the second, and nothing else:
 
 - The candidates: Loggetta's and experts4bit-qlora's wheels.
 - **The bar of `cut` is easier.** The card's allocator counts the gaps between tensors into its grant, and the first plan did not. Its 92 percent of
   what the tensors had needed was less than any way of this model takes on this card: the leanest one's tensors needed 6.60 GiB at most, and it
-  ran out of 7.25. The run now gets all that its tensors have needed, 100 percent, and still nothing for the gaps.
+  ran out of 7.25. The run gets all that its tensors have needed, 100 percent, and still nothing for the gaps.
 - A host whose driver does not show what a process holds is refused before anything is installed.
 - There is a rule for another program on the card, below: the first plan would have called what one did to the automatic run a bad choice.
-- Run ids begin with `lgc2`.
+- Run ids began with `lgc2`.
 
 ## The bars, each for each box
 
@@ -103,11 +127,11 @@ adapters. Its part for a card first ran in the first registration, on two hosts,
 
 | run id | card | host |
 |---|---|---|
-| `lgc2-3060-1`, `-2` | RTX 3060, 12 GB | two; the second has no C compiler at first |
-| `lgc2-3060-x` | RTX 3060, 12 GB | any: the three extra runs below, and nothing else |
-| `lgc2-a4000-1`, `-2` | RTX A4000, 16 GB | two |
-| `lgc2-4090-1`, `-2` | RTX 4090, 24 GB | two |
-| `lgc2-5090-1`, `-2` | RTX 5090, 32 GB | two |
+| `lgc3-3060-1`, `-2` | RTX 3060, 12 GB | two; the second has no C compiler at first |
+| `lgc2-3060-x-r1` | RTX 3060, 12 GB | the three extra runs below, and nothing else: done, under the second plan |
+| `lgc3-a4000-1`, `-2` | RTX A4000, 16 GB | two |
+| `lgc3-4090-1`, `-2` | RTX 4090, 24 GB | two |
+| `lgc3-5090-1`, `-2` | RTX 5090, 32 GB | two |
 
 The 12 GB boxes go first. If the automatic run finishes on neither, nothing more runs. Then one box of each other card, then their second
 hosts. On a second host every order is turned round: the screen's, and which full run goes first.
@@ -152,7 +176,7 @@ choice bar has no answer.
 
 ## The extra box
 
-The same command three times on the screen's rows, 20 updates each, with one thing done to it. Each has its own bar, and none moves another.
+It ran under the second plan. The same command three times on the screen's rows, 20 updates each, with one thing done to it. Each has its own bar, and none moves another.
 
 | run | what is done | it passes when |
 |---|---|---|
@@ -186,7 +210,7 @@ Learning rate, adapters and optimizer are the tool's defaults. Model: `Qwen/Qwen
 
 | package | version | commit | wheel, sha256 |
 |---|---|---|---|
-| loggetta | 0.8.0 | `defc34a608495cdf2b264ffe0696f9d459ef73eb` | `3404bbda1d1eadd6396d2ecb41929da28dcc6f6aac165258ddde9c5de88bb04d` |
+| loggetta | 0.8.0 | `b9fb83e69cb1e55a35e7f18efee861bd89e07b0c` | `3625f9ff62984199230adbc9275171eb83be5624822c2dc4e02edf75a1cb7695` |
 | experts4bit-qlora | 0.61.0 | `77eb658ae11a14771839624a4c53fa8be38f2182` | `8e53c07d7c42f1aeb1ab928829b5b322ada7f5b38822bda73ede05c209a14642` |
 | grouped-nf4-gemm | 0.54.0 | `4dd4f227dfc5bc9b40640e9f775ada5f00037fc6` | `493e55e0ee7f67bc6e30510f584b22a1213bf0dd20966bd03e7d3641db9d7f14` |
 
@@ -234,13 +258,11 @@ size from which the kernel groups them, and the 12 GB lane's hardly reach it.
 
 ## Refused before anything is measured
 
-Another card, more than one, a card in use, a driver that cannot be read, or of 615 or newer (its clock flag says nothing
-there; the extra box, whose bars hold no time, takes one), one that does not show what a process holds on the card (every run there would end
-unchecked), a pinned
-host-to-card link under 5 GB/s, under 40 GiB of host memory or 120 GB of disk, a host that shows no count of the processes that the system ended
-for want of memory (the memory bar would have no answer), a setting of the three packages in the environment, another install, one that cannot
-plan a way of the screen or that leaves the fused rotary off, other rows or tokens, another revision of the model. All but the last come before
-the model is fetched.
+Another card, more than one, a card in use, a driver that does not say which it is or that does not show what a process holds on the card, under
+any number (every run there would end unchecked), a pinned host-to-card link under 5 GB/s, under 40 GiB of host memory or 120 GB of disk, a host
+that shows no count of the processes that the system ended for want of memory (the memory bar would have no answer), a setting of the three
+packages in the environment, another install, one that cannot plan a way of the screen or that leaves the fused rotary off, other rows or tokens,
+another revision of the model. All but the last come before the model is fetched.
 
 ## Limits
 

@@ -74,7 +74,7 @@ def evidence(host=1):
     final_options = P.options({"micro_batch": 2, "loop": "layer_major", "group": "host"})
     a, f = (1000.0, 7000.0) if host == 1 else (7000.0, 1000.0)
     calls = {k: [{"id": f"api:{i}", "ok": i < n, "text": ""} for i in range(100)] for k, n in (("adapter", 60), ("base", 40))}
-    e = {"pins.json": {"run_id": f"lgc2-3060-{host}", "host": host, "card": ["NVIDIA GeForce RTX 3060", "580.95.05", "12288", "10", "4", "16"], "card_bytes": int(11.6 * GiB),
+    e = {"pins.json": {"run_id": f"lgc3-3060-{host}", "host": host, "card": ["NVIDIA GeForce RTX 3060", "580.95.05", "12288", "10", "4", "16"], "card_bytes": int(11.6 * GiB),
                        "cards": 1, "link": {"link_h2d_gbps": 12.0}, "ram_gib": 60.0, "versions": {**{n: c["version"] for n, c in CANDIDATES.items()}, **P.PACKAGES},
                        "unlike": {c["wheel"]: [] for c in CANDIDATES.values()}, "wheels": {c["wheel"]: c["sha256"] for c in CANDIDATES.values()}, "cannot_plan": "", "rotary_off": ""},
          "fetched.json": {"model": P.MODEL, "revision": P.REVISION, "missing": []},
@@ -851,7 +851,7 @@ def test_the_best_way_timed_runs_in_full_also_after_a_crash(monkeypatch, tmp_pat
     change(s)
     B.write(tmp_path / "screens" / "host.json", s)
     monkeypatch.setattr(B, "planned", lambda args, rows, options, name: ({"selected": {"setup": SETUP}}, options))
-    code = B.finalist(argparse.Namespace(run_id="lgc2-3060-1", out=tmp_path, work=tmp_path))
+    code = B.finalist(argparse.Namespace(run_id="lgc3-3060-1", out=tmp_path, work=tmp_path))
     if says == 29:
         assert code == 29 and not (tmp_path / "finalist.json").exists()
         assert B.read(tmp_path / "no_finalist.json") == {"why": "no way of the screen ran to its end", "refused": []}
@@ -880,7 +880,7 @@ def test_a_finalist_without_its_plan_says_why_in_the_planners_words(monkeypatch,
     B.write(tmp_path / "plans" / "finalist-1.json", {"status": "feasible", "selected": {"setup": SETUP}})      # of another try: no answer to this one
     (tmp_path / "logs").mkdir()
     monkeypatch.setattr(B.subprocess, "run", planner)
-    assert B.finalist(argparse.Namespace(run_id="lgc2-3060-1", out=tmp_path, work=tmp_path)) == 29 and not (tmp_path / "finalist.json").exists()
+    assert B.finalist(argparse.Namespace(run_id="lgc3-3060-1", out=tmp_path, work=tmp_path)) == 29 and not (tmp_path / "finalist.json").exists()
     none = B.read(tmp_path / "no_finalist.json")
     assert [(r["micro_batch"], r["loop"], r["median_step_seconds"]) for r in none["refused"]] == list(TIMED) and all(r["why"].startswith(says) for r in none["refused"]), none
     assert none["why"].startswith(f"the planner took none of the 5 ways that were timed; the best one: {says}"), none
@@ -903,7 +903,7 @@ def test_the_next_best_way_that_plans_is_the_finalist_and_the_better_ones_are_wr
 
     B.write(tmp_path / "screens" / "host.json", screen(1))
     monkeypatch.setattr(B, "planned", planned)
-    args = argparse.Namespace(run_id="lgc2-3060-1", out=tmp_path, work=tmp_path)
+    args = argparse.Namespace(run_id="lgc3-3060-1", out=tmp_path, work=tmp_path)
     B.needs(args)
     assert B.finalist(args) == 0 and not (tmp_path / "no_finalist.json").exists()
     doc = B.read(tmp_path / "finalist.json")
@@ -967,7 +967,7 @@ def test_the_install_the_card_and_the_host_are_checked_before_the_model_is_fetch
         (tmp_path / "wheels" / "x-1.whl").write_bytes(b"")
         monkeypatch.setattr(P, "CANDIDATES", {"x": {"wheel": "x-1.whl", "sha256": hashlib.sha256(b"").hexdigest()}})
         monkeypatch.setattr(B, "unlike_wheel", lambda wheel: change["unlike"])
-    assert B.pins(argparse.Namespace(run_id="lgc2-3060-1", out=tmp_path)) == code and says in capsys.readouterr().out
+    assert B.pins(argparse.Namespace(run_id="lgc3-3060-1", out=tmp_path)) == code and says in capsys.readouterr().out
     doc = json.loads((tmp_path / "pins.json").read_text())
     assert doc["cannot_plan"] == change.get("cannot_plan", "") and bool(doc["rotary_off"]) == ("rotary" in change) and asked == [family]
 
@@ -1219,7 +1219,7 @@ def test_the_screen_loads_by_the_loss_rule_of_the_full_runs(monkeypatch, tmp_pat
     plan = {"selected": {"setup": SETUP}, "workload": {"seq_len": 1024, "optimizer": "adamw", "data": {}, "seed": 0, **({"loss_in_chunks": True} if in_chunks else {})}}
     monkeypatch.setattr(B, "planned", lambda *a: (plan, []))
     B.write(tmp_path / "x.json", {})
-    assert B.screen(argparse.Namespace(name="host", run_id="lgc2-3060-1", out=tmp_path, work=tmp_path)) == 0
+    assert B.screen(argparse.Namespace(name="host", run_id="lgc3-3060-1", out=tmp_path, work=tmp_path)) == 0
     doc = B.read(tmp_path / "screens" / "host.json")
     assert loads == [[in_chunks]] and set(map(repr, works)) == {repr((in_chunks, []))}, (loads, works)
     assert doc["loss_in_chunks"] is in_chunks
@@ -1227,7 +1227,7 @@ def test_the_screen_loads_by_the_loss_rule_of_the_full_runs(monkeypatch, tmp_pat
         for r in doc[look]:
             assert r["loss"] == ("chunked" if r["loop"] == "layer_major" else "stock") and r["paths"]["rotary"]["calls"] == 48 * updates, r
     lost.append(1)
-    assert B.screen(argparse.Namespace(name="host", run_id="lgc2-3060-1", out=tmp_path, work=tmp_path)) == 0
+    assert B.screen(argparse.Namespace(name="host", run_id="lgc3-3060-1", out=tmp_path, work=tmp_path)) == 0
     lost = B.read(tmp_path / "screens" / "host.json")["first"][0]
     assert lost["status"] == "TIMED" and lost["loss"] is None and "nothing shows how it took its losses" in P.off_path(kept(3), lost["loss"], in_chunks, 3)
 
@@ -1322,7 +1322,7 @@ def test_the_attention_screen_does_not_decide_whether_a_box_has_its_say(reduce, 
     (("pins.json", "link", "link_h2d_gbps"), 1.0, "a host that is refused"),
     (("pins.json", "ram_gib"), 30.0, "a host that is refused"),
     (("pins.json", "card", 3), "2000", "a host that is refused"),
-    (("pins.json", "card", 1), "615.71", "a host that is refused"),
+    (("pins.json", "card", 1), "[N/A]", "a host that is refused"),
     (("screens/host.json",), None, "not the best way of these screens"),
     (("screens/host.json", "second", 0, "step_seconds"), [30.0] * 6, "not the best way of these screens"),
     (("screens/host.json", "second", 2, "step_seconds"), [41.0] * 6, "not the best way of these screens"),
@@ -1385,13 +1385,12 @@ def test_the_second_host_turns_every_order_round():
         assert all(P.ROWS_PER_UPDATE % w["micro_batch"] == 0 for w in P.ways(g, 1))
 
 
-@pytest.mark.parametrize("version,refused", (("580.95.05", False), ("614.99", False), ("615.71", True), ("620.73", True), ("", True), ("[N/A]", True)))
+@pytest.mark.parametrize("version,refused", (("580.95.05", False), ("615.71", False), ("620.73", False), ("", True), ("[N/A]", True)))
 def test_the_newest_drivers_and_unreadable_ones_are_refused(version, refused):
-    assert bool(P.driver_refused(version, 1)) == bool(P.driver_refused(version, 2)) == refused
-    assert bool(P.driver_refused(version, "x")) == (not version[:1].isdigit())          # its bars hold no time, but which driver it was has to be known
+    assert bool(P.driver_refused(version)) == refused
 
 
-@pytest.mark.parametrize("run_id,ok", (("lgc2-3060-1", True), ("lgc2-5090-2-r1", True), ("lgc2-3060-x", True), ("lgc2-3060-x-r1", True), ("lgc2-3060-1-r3", True), ("lgc2-3060-1-r4", False), ("lgc2-4090-x", False), ("lgc2-3060-3", False), ("lgc-3090-1", False), ("xlgc-3060-1", False)))
+@pytest.mark.parametrize("run_id,ok", (("lgc3-3060-1", True), ("lgc3-5090-2-r1", True), ("lgc3-3060-x", True), ("lgc3-3060-x-r1", True), ("lgc3-3060-1-r3", True), ("lgc3-3060-1-r4", False), ("lgc3-4090-x", False), ("lgc3-3060-3", False), ("lgc-3090-1", False), ("xlgc-3060-1", False)))
 def test_run_ids(run_id, ok):
     if ok:
         assert str(P.box(run_id)[1]) == run_id.split("-")[2] and P.box(run_id)[0] is P.CARDS[run_id.split("-")[1]]
@@ -1412,7 +1411,7 @@ def test_the_rows_file_is_the_earlier_tests_items_in_order():
 def extra_evidence():
     """The extra box: the three short runs of the screen's rows."""
     e = {k: v for k, v in evidence().items() if not k.startswith(("screens", "finalist", "runs", "scores"))}
-    e["pins.json"].update(run_id="lgc2-3060-x", host="x")
+    e["pins.json"].update(run_id="lgc3-3060-x", host="x")
     n, at = P.SHORT_UPDATES, P.CUT_AFTER + 1
     r = receipt(4, "layer_major")
     r["data"].update(P.SHORT)

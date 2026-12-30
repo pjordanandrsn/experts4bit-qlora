@@ -10,8 +10,8 @@ ARCHITECTURE, MODEL_TYPE, LAYERS = "Qwen3MoeForCausalLM", "qwen3_moe", 48   # as
 DEVICE = "cuda"                                                       # "cpu" only in the rehearsal (tests/test_lgc_box.py)
 #: the release candidates: distribution, version, the public commit its wheel is built from, the wheel's file name and sha256
 CANDIDATES = {
-    "loggetta": {"version": "0.8.0", "commit": "defc34a608495cdf2b264ffe0696f9d459ef73eb",
-        "wheel": "loggetta-0.8.0-py3-none-any.whl", "sha256": "3404bbda1d1eadd6396d2ecb41929da28dcc6f6aac165258ddde9c5de88bb04d"},
+    "loggetta": {"version": "0.8.0", "commit": "b9fb83e69cb1e55a35e7f18efee861bd89e07b0c",
+        "wheel": "loggetta-0.8.0-py3-none-any.whl", "sha256": "3625f9ff62984199230adbc9275171eb83be5624822c2dc4e02edf75a1cb7695"},
     "experts4bit-qlora": {"version": "0.61.0", "commit": "77eb658ae11a14771839624a4c53fa8be38f2182",
         "wheel": "experts4bit_qlora-0.61.0-py3-none-any.whl", "sha256": "8e53c07d7c42f1aeb1ab928829b5b322ada7f5b38822bda73ede05c209a14642"},
     "grouped-nf4-gemm": {"version": "0.54.0", "commit": "4dd4f227dfc5bc9b40640e9f775ada5f00037fc6",
@@ -52,19 +52,13 @@ CARDS = {"3060": ("NVIDIA GeForce RTX 3060", 11.0, 12.1, ("host", "attention")),
          "a4000": ("NVIDIA RTX A4000", 15.0, 16.1, ("host", "attention")),
          "4090": ("NVIDIA GeForce RTX 4090", 23.0, 24.1, ("host", "card", "attention")),
          "5090": ("NVIDIA GeForce RTX 5090", 31.0, 32.1, ("host", "card", "attention"))}
-RUN_ID = re.compile(r"lgc2-(?:(3060|a4000|4090|5090)-([12])|(3060)-(x))(?:-r[1-3])?")
+RUN_ID = re.compile(r"lgc3-(?:(3060|a4000|4090|5090)-([12])|(3060)-(x))(?:-r[1-3])?")
 MIN_DISK_GB, MIN_RAM_GIB, MIN_LINK_GBPS, MAX_USED_MIB = 120, 40, 5.0, 600
-#: drivers from here on set a clock flag on every sample, so a slowed card cannot be told from a sound one: refused before the install,
-#: but for the extra box, whose bars hold no time
-DRIVER_BELOW = 615
 
 
-def driver_refused(version: str, host) -> str:
-    """Why this driver is refused; empty for one that is not."""
-    major = version.strip().split(".")[0]
-    if not major.isdigit():
-        return f"the driver's version cannot be read: {version!r}"
-    return f"driver {version.strip()}: {DRIVER_BELOW} and newer are not used here" if int(major) >= DRIVER_BELOW and str(host) != "x" else ""
+def driver_refused(version: str) -> str:
+    """Why this driver is refused; empty for one that is not. Which driver it was has to be known, and no more: no bar reads the driver's clock flag."""
+    return "" if version.strip().split(".")[0].isdigit() else f"the driver's version cannot be read: {version!r}"
 
 
 def box(run_id: str) -> tuple:

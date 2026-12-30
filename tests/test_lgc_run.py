@@ -10,6 +10,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -63,7 +64,7 @@ def unseen():
 
 @pytest.fixture
 def box(tmp_path):
-    def go(run_id="lgc2-3060-1", hours=5.6, spent=None, env=None, **more):
+    def go(run_id="lgc3-3060-1", hours=5.6, spent=None, env=None, **more):
         w, tools = tmp_path / "tc1", tmp_path / "bin"
         w.mkdir()
         tools.mkdir()
@@ -101,7 +102,7 @@ def within(said, name) -> int:
     (1, ["screen host", "timed automatic", "score automatic", "timed finalist", "calls automatic", "screen attention"]),
     (2, ["screen host", "timed finalist", "timed automatic", "score automatic", "calls automatic", "screen attention"])])
 def test_a_usual_12_gb_box_does_everything_in_its_hosts_order_with_time_left(box, host, order):
-    rc, said, summary, spare = box(f"lgc2-3060-{host}", NO_COMPILER="1" if host == 2 else "")
+    rc, said, summary, spare = box(f"lgc3-3060-{host}", NO_COMPILER="1" if host == 2 else "")
     assert rc == 0 and names(said) == order and said.index("rows") < said.index("fetch"), summary
     assert spare > 1800 and "not started" not in summary, spare
 
@@ -124,10 +125,11 @@ def test_a_foreign_setting_is_refused(box, name):
     assert rc == 9 and f"environment: {name}" in summary and not said
 
 
-@pytest.mark.parametrize("run_id,ends", (("lgc2-3060-1", 18), ("lgc2-3060-2-r1", 18), ("lgc2-3060-x", 0)))
-def test_a_newer_driver_is_taken_only_where_no_time_is_read(box, run_id, ends):
-    rc, said, summary, _ = box(run_id, DRIVER="615.71.09")
-    assert rc == ends and bool(said) == (ends == 0) and ("REFUSED: driver 615.71.09: 615 and newer are not used here" in summary) == (ends == 18), summary
+@pytest.mark.parametrize("version,ends", (("580.95.05", 0), ("620.85.02", 0), ("[N/A]", 18)))
+@pytest.mark.parametrize("run_id", ("lgc3-3060-1", "lgc3-3060-x"))
+def test_any_driver_is_taken_that_says_which_it_is(box, run_id, version, ends):
+    rc, said, summary, _ = box(run_id, DRIVER=version)
+    assert rc == ends and bool(said) == (ends == 0) and ("REFUSED: the driver's version cannot be read: '[N/A]'" in summary) == (ends == 18), summary
 
 
 @pytest.mark.parametrize("count,says", (("none", "this host shows no count of the processes that the system ended for want of memory"), ("broken", "no look at the system's count")))
@@ -151,18 +153,48 @@ class Card:
         return lambda *given: self.said.append(name) or (2 if name == self.fails else 0)
 
 
-@pytest.mark.parametrize("lists,why", (("{me}, 366", ""), ("7, 100\\n{me}, 366", ""), ("", "does not show here"), ("{me}, [N/A]", "does not show here"), ("7, 366", "does not show here")))
-def test_the_look_asks_the_driver_for_its_own_process(tmp_path, monkeypatch, lists, why):
+FOUR = ["cuInit", "cuDeviceGet", "cuDevicePrimaryCtxRetain", "cuCtxSetCurrent"]
+#: what the driver lists before the block is taken, while it is held, and after it was given back
+LISTS = {"under its own number": ("{me}, 104", "{me}, 298", "{me}, 104", 1), "beside another program": ("7, 900\n{me}, 104", "7, 900\n{me}, 298", "7, 900\n{me}, 104", 1),
+         "under the host's number": ("2960789, 104", "2960789, 298", "2960789, 104", 1), "under the host's, beside another": ("7, 900\n88, 104", "7, 950\n88, 298", "7, 950\n88, 104", 1),
+         "nothing": ("", "", "", 0), "no figure": ("{me}, [N/A]", "{me}, [N/A]", "{me}, [N/A]", 0), "another alone": ("7, 366", "7, 366", "7, 366", 0),
+         "one that kept it": ("7, 104", "7, 298", "7, 298", 0), "two that moved alike": ("7, 104\n8, 10", "7, 298\n8, 204", "7, 104\n8, 10", 0)}
+
+
+@pytest.mark.parametrize("name", LISTS)
+def test_the_look_finds_its_own_process_as_the_candidate_does(monkeypatch, name):
     import lgc_box as B
 
-    (tmp_path / "nvidia-smi").write_text(f"#!/bin/bash\n[ \"$1\" = --query-compute-apps=pid,used_memory ] && printf '{lists.format(me=os.getpid())}\\n'\n")
-    (tmp_path / "nvidia-smi").chmod(0o755)
-    monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
+    *lists, shown = LISTS[name]
+    card, asked = Card(), []
+
+    def run(command, **how):
+        assert command[:2] == ["nvidia-smi", "--query-compute-apps=pid,used_memory"]
+        asked.append(len(asked))
+        return SimpleNamespace(stdout=lists[asked[-1] % 3].format(me=os.getpid()) + "\n")
+
+    monkeypatch.setattr(B.subprocess, "run", run)
     monkeypatch.setattr(B.time, "sleep", lambda s: None)
-    card = Card()
-    said = B.unseen(card)
-    assert (why in said if why else said == "") and card.said == ["cuInit", "cuDeviceGet", "cuDevicePrimaryCtxRetain", "cuCtxSetCurrent", "cuMemAlloc_v2"]
-    assert "cuMemAlloc_v2 ended with 2" in B.unseen(Card("cuMemAlloc_v2"))
+    said, times = B.unseen(card), 1 if shown else B.ASKS
+    assert (said == "") if shown else ("does not show here" in said)
+    assert card.said == FOUR + ["cuMemAlloc_v2", "cuMemFree_v2"] * times and len(asked) == 3 * times
+
+
+@pytest.mark.parametrize("fails", [*FOUR, "cuMemAlloc_v2", "cuMemFree_v2"])
+def test_a_card_that_gives_a_process_no_memory_is_named(monkeypatch, fails):
+    import lgc_box as B
+
+    monkeypatch.setattr(B, "listed", dict)
+    assert B.unseen(Card(fails)) == f"the card gives a process no memory: {fails} ended with 2"
+
+
+def test_the_look_asks_for_as_much_as_the_candidate_takes():
+    import lgc_box as B
+
+    measure = pytest.importorskip("loggetta.measure")
+    if not hasattr(measure, "BLOCK"):
+        pytest.skip("a Loggetta before 0.8.0")
+    assert B.LOOK == measure.BLOCK
 
 
 @pytest.mark.parametrize("code,ends", ((9, 9), (12, 12), (18, 18), (1, 9), (124, 9)))
@@ -173,10 +205,10 @@ def test_an_install_a_card_or_a_host_that_is_refused_ends_the_box_before_anythin
 
 
 @pytest.mark.parametrize("run_id,stuck,before", [
-    ("lgc2-3060-1", "screen host", ["screen host"]), ("lgc2-3060-1", "score automatic", ["screen host", "timed automatic", "score automatic"]),
-    ("lgc2-3060-1", "timed automatic", ["screen host", "timed automatic"]),
-    ("lgc2-3060-1", "timed finalist", ["screen host", "timed automatic", "score automatic", "timed finalist"]),
-    ("lgc2-3060-2", "timed finalist", ["screen host", "timed finalist"]), ("lgc2-3060-x", "killed", ["killed"]), ("lgc2-3060-x", "cut", ["killed", "score killed", "cut"])])
+    ("lgc3-3060-1", "screen host", ["screen host"]), ("lgc3-3060-1", "score automatic", ["screen host", "timed automatic", "score automatic"]),
+    ("lgc3-3060-1", "timed automatic", ["screen host", "timed automatic"]),
+    ("lgc3-3060-1", "timed finalist", ["screen host", "timed automatic", "score automatic", "timed finalist"]),
+    ("lgc3-3060-2", "timed finalist", ["screen host", "timed finalist"]), ("lgc3-3060-x", "killed", ["killed"]), ("lgc3-3060-x", "cut", ["killed", "score killed", "cut"])])
 def test_after_a_run_that_could_not_be_ended_nothing_more_starts_on_the_card_and_the_verdict_comes(box, run_id, stuck, before):
     rc, said, summary, _ = box(run_id, STUCK=stuck)
     assert [s for s in (s.split(" within ")[0] for s in said[said.index("fetch") + 1:]) if s not in ("finalist",)] == before, said
@@ -188,14 +220,14 @@ def test_after_a_run_that_could_not_be_ended_nothing_more_starts_on_the_card_and
     (1, "first", [], ["first"]), (1, "pins", ["pins"], ["first"]), (1, "optimizer", ["pins", "optimizer"], ["first"])])
 def test_a_step_that_may_still_hold_the_card_ends_the_box_before_anything_more_is_installed_or_fetched(box, tmp_path, host, stuck, said, installs):
     """Each step before the download by itself; the driver had answered before it hung."""
-    rc, did, summary, _ = box(f"lgc2-3060-{host}", STUCK=stuck, NO_COMPILER="1" if host == 2 else "", PINS_RC="124" if stuck == "pins" else "0")
+    rc, did, summary, _ = box(f"lgc3-3060-{host}", STUCK=stuck, NO_COMPILER="1" if host == 2 else "", PINS_RC="124" if stuck == "pins" else "0")
     done = tmp_path / "said.installs"
     assert rc == 18 and did == said and (done.read_text().split() if done.exists() else []) == installs, summary
     assert "REFUSED: the card may still be held" in summary and "a step before it could not be ended" in summary, summary
 
 
 def test_the_refusal_without_a_compiler_is_a_reading_and_the_box_goes_on(box, tmp_path):
-    rc, said, summary, _ = box("lgc2-3060-2", NO_COMPILER="1")
+    rc, said, summary, _ = box("lgc3-3060-2", NO_COMPILER="1")
     assert rc == 0 and "first-refused: code 4" in summary and (tmp_path / "said.installs").read_text().split() == ["first-refused", "compiler", "first"], summary
 
 
@@ -257,13 +289,13 @@ def test_the_second_run_of_the_first_host_starts_only_when_it_fits(box):
 
 
 def test_on_the_second_host_the_finalist_leaves_the_automatic_run_its_time(box):
-    rc, said, summary, _ = box("lgc2-3060-2", spent={"screen host": 9500})
+    rc, said, summary, _ = box("lgc3-3060-2", spent={"screen host": 9500})
     assert names(said)[:3] == ["screen host", "timed automatic", "score automatic"] and "finalist not started" in summary, summary
 
 
 @pytest.mark.parametrize("overhead", (1, 3, 30, 100))
 def test_a_finalist_that_takes_too_long_is_stopped_in_time_for_the_automatic_run(box, overhead):
-    rc, said, summary, _ = box("lgc2-3060-2", spent={"timed finalist": 10 ** 6}, OVERHEAD_S=str(overhead))
+    rc, said, summary, _ = box("lgc3-3060-2", spent={"timed finalist": 10 ** 6}, OVERHEAD_S=str(overhead))
     assert "timed automatic" in names(said), summary
     assert within(said, "timed automatic") >= NEEDS and "score automatic" in names(said), said
 
@@ -274,7 +306,7 @@ def test_the_automatic_run_leaves_its_own_score_time(box):
 
 
 def test_without_a_finalist_the_automatic_run_still_goes(box):
-    rc, said, summary, _ = box("lgc2-3060-2", NO_FINALIST="1")
+    rc, said, summary, _ = box("lgc3-3060-2", NO_FINALIST="1")
     assert "timed automatic" in names(said) and "timed finalist" not in names(said) and "no finalist" in summary
 
 

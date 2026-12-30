@@ -204,7 +204,7 @@ def prepared(tmp_path_factory):
     return {"root": root, "staged": staged, "env": env}
 
 
-def go(prepared, tmp_path, run_id="lgc2-3060-1", seconds=3000, change=None, **more):
+def go(prepared, tmp_path, run_id="lgc3-3060-1", seconds=3000, change=None, **more):
     root = tmp_path / "root"
     shutil.copytree(prepared["staged"], root / "tc1")
     if change:
@@ -229,7 +229,7 @@ def other(name, text):
 
 @pytest.mark.parametrize("host", (1, 2))
 def test_the_whole_box(prepared, tmp_path, host):
-    done, w, v = go(prepared, tmp_path, f"lgc2-3060-{host}", LGC_NO_COMPILER_UNTIL=str(tmp_path / "gcc") if host == 2 else "")
+    done, w, v = go(prepared, tmp_path, f"lgc3-3060-{host}", LGC_NO_COMPILER_UNTIL=str(tmp_path / "gcc") if host == 2 else "")
     if out := os.environ.get("LGC_REHEARSAL_OUT"):
         shutil.copytree(w, Path(out) / f"tc1-{host}", dirs_exist_ok=True)
     assert v is not None and v["verdict"] == "READ" and done.returncode == 0, json.dumps(v)[:3000] + logs(done, w)
@@ -277,7 +277,7 @@ def planned_again(prepared, tmp_path, w, name, which) -> tuple:
     (again / "finalist.json").unlink()
     other("lgc_plan.py", f"import json\nSCREENS = {{'host': json.loads(open({str(again / 'screens' / 'host.json')!r}).read())}}\nREAL = options\n"
                          f"options = lambda way: REAL(way) + (['--fix', 'no_such_setting=1'] if {which} else [])\n")(again)
-    step = subprocess.run([str(work / "first" / "venv" / "bin" / "python"), "lgc_box.py", "finalist", "--run-id", "lgc2-3060-1", "--out", str(again), "--work", str(work)],
+    step = subprocess.run([str(work / "first" / "venv" / "bin" / "python"), "lgc_box.py", "finalist", "--run-id", "lgc3-3060-1", "--out", str(again), "--work", str(work)],
                           cwd=again, env=prepared["env"], capture_output=True, text=True)
     other("lgc_plan.py", "options = REAL\n")(again)                          # the reducer reads the settings that a way would be given
     return again, step, json.loads(subprocess.run([sys.executable, "lgc_reduce.py", str(again)], cwd=again, capture_output=True, text=True, check=True).stdout)
@@ -317,7 +317,7 @@ def test_the_extra_box(prepared, tmp_path):
     free = Path("/sys/fs/cgroup/memory.max")
     if not free.exists() or not free.read_text().strip().isdigit() or int(free.read_text()) > 16 << 30:
         pytest.skip("this container has no hard memory limit of at most 16 GiB")
-    done, w, v = go(prepared, tmp_path, "lgc2-3060-x", LGC_DRIVER="615.71.09", change=other("lgc_plan.py", "FREE_GIB, CUT_AFTER = 4.0, 5\n"))
+    done, w, v = go(prepared, tmp_path, "lgc3-3060-x", LGC_DRIVER="615.71.09", change=other("lgc_plan.py", "FREE_GIB, CUT_AFTER = 4.0, 5\n"))
     if out := os.environ.get("LGC_REHEARSAL_OUT"):
         shutil.copytree(w, Path(out) / "tc1-x", dirs_exist_ok=True)
     assert v is not None and {n: b["verdict"] for n, b in (v.get("bars") or {}).items()} == dict.fromkeys(P.EXTRA, "PASS"), json.dumps(v)[:4000] + logs(done, w)
@@ -346,7 +346,7 @@ def test_a_box_whose_time_runs_out_keeps_the_bars_it_has(prepared, tmp_path):
 
 @pytest.mark.parametrize("code,says,args", [
     (9, "settings already in the environment", {"E4B_CHUNKED_LM_LOSS": "1"}),
-    (9, "not one of this lane's run ids", {"run_id": "lgc2-3060-3"}),
+    (9, "not one of this lane's run ids", {"run_id": "lgc3-3060-3"}),
     (9, "not the three candidate wheels", {"change": lambda w: next(w.glob("loggetta-*.whl")).unlink()}),
     (9, "the reader's install", {"LGC_INSTALL_FAILS": "1"}),
     (9, "the install, the card or the host", {"change": other("lgc_plan.py", "CANDIDATES['loggetta']['sha256'] = '0' * 64\n")}),
@@ -356,7 +356,7 @@ def test_a_box_whose_time_runs_out_keeps_the_bars_it_has(prepared, tmp_path):
     (12, "the install, the card or the host", {"LGC_CARD": "NVIDIA GeForce RTX 4090"}),
     (13, "GB free", {"change": other("lgc_plan.py", "MIN_DISK_GB = 10 ** 7\n")}),
     (15, "the rows could not be fetched", {"change": other("lgc_plan.py", "REVISION = '0' * 40\n")}),
-    (18, "615 and newer", {"LGC_DRIVER": "615.71"}),
+    (18, "the driver's version cannot be read", {"LGC_DRIVER": "[N/A]"}),
     (18, "the install, the card or the host", {"LGC_USED": "2000"}),
     (18, "the install, the card or the host", {"change": other("lgc_plan.py", "MIN_RAM_GIB = 10 ** 6\n")}),
 ])

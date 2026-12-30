@@ -75,13 +75,21 @@ def smi(query: str) -> list:
     return [x.strip() for x in said.strip().split("\n")[0].split(",")] if p.returncode == 0 else []
 
 
-#: bytes that the look at the driver takes on the card, and how often it asks
-LOOK, ASKS = 256 << 20, 5
+#: bytes that the look at the driver takes on the card, as many as Loggetta takes to find itself, and how often it asks
+LOOK, ASKS = 194 << 20, 5
+
+
+def listed() -> dict:
+    """``{process number: bytes}`` of every process that the driver lists on the card."""
+    said = subprocess.run(["nvidia-smi", "--query-compute-apps=pid,used_memory", "--format=csv,noheader,nounits"], capture_output=True, text=True).stdout
+    rows = [[x.strip() for x in line.split(",")] for line in said.splitlines()]
+    return {r[0]: int(r[1]) << 20 for r in reversed(rows) if len(r) == 2 and r[1].isdigit()}
 
 
 def unseen(cuda=None) -> str:
-    """Why the driver does not show what this process holds on the card, asked as Loggetta asks it while it trains; empty when it does. In some
-    containers it never does, and a run there trains but is not checked. Before any install, so the driver's own library takes the memory."""
+    """Why the driver does not show what this process holds on the card, asked as Loggetta asks it; empty when it does. It is listed under its own
+    number or, where a container counts its processes itself, under another: then it is the one entry that grows by a block and shrinks by it again.
+    Where neither is so, a run trains but is not checked. Before any install, so the driver's own library takes the memory."""
     import ctypes
 
     if DEVICE == "cpu":                                               # the rehearsal: no card, and nothing to show
@@ -91,17 +99,21 @@ def unseen(cuda=None) -> str:
     except OSError as error:
         return f"the driver's library cannot be loaded: {error}"
     device, context, block = ctypes.c_int(), ctypes.c_void_p(), ctypes.c_uint64()
-    for name, *given in (("cuInit", 0), ("cuDeviceGet", ctypes.byref(device), 0), ("cuDevicePrimaryCtxRetain", ctypes.byref(context), device),
-                         ("cuCtxSetCurrent", context), ("cuMemAlloc_v2", ctypes.byref(block), ctypes.c_size_t(LOOK))):
-        if code := getattr(cuda, name)(*given):
-            return f"the card gives a process no memory: {name} ended with {code}"
+    ask = lambda steps: next((f"the card gives a process no memory: {name} ended with {code}" for name, *given in steps if (code := getattr(cuda, name)(*given))), "")  # noqa: E731
+    if no := ask((("cuInit", 0), ("cuDeviceGet", ctypes.byref(device), 0), ("cuDevicePrimaryCtxRetain", ctypes.byref(context), device), ("cuCtxSetCurrent", context))):
+        return no
     for n in range(ASKS):
         time.sleep(n and 1)
-        said = subprocess.run(["nvidia-smi", "--query-compute-apps=pid,used_memory", "--format=csv,noheader,nounits"], capture_output=True, text=True).stdout
-        for line in said.splitlines():
-            pid, _, mib = line.partition(",")
-            if pid.strip() == str(os.getpid()) and mib.strip().isdigit():
-                return ""
+        before = listed()
+        if no := ask((("cuMemAlloc_v2", ctypes.byref(block), ctypes.c_size_t(LOOK)),)):
+            return no
+        during = listed()
+        if no := ask((("cuMemFree_v2", block),)):
+            return no
+        after = listed()
+        moved = [p for p, held in during.items() if held - before.get(p, held) == held - after.get(p, held) == LOOK]
+        if str(os.getpid()) in during or len(moved) == 1:
+            return ""
     return "the driver does not show here what a process holds on the card"
 
 

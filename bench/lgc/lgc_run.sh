@@ -30,7 +30,7 @@ within(){ python3 lgc_within.py "$@"; }
 stuck(){ [ -n "$(find runs -name stuck.json 2>/dev/null)" ] || return 1; log "$1 not started: a step before it could not be ended"; }
 held(){ stuck "the rest" && stop 18 "the card may still be held"; }
 within 30 driver nvidia-smi --query-gpu=driver_version --format=csv,noheader -i 0 > driver.txt 2>/dev/null; held
-WHY=$(python3 -c "import sys, lgc_plan as P; print(P.driver_refused(*sys.argv[1:]))" "$(cat driver.txt)" "$HOST") || WHY="no driver check"
+WHY=$(python3 -c "import sys, lgc_plan as P; print(P.driver_refused(sys.argv[1]))" "$(cat driver.txt)") || WHY="no driver check"
 [ -z "$WHY" ] || stop 18 "$WHY"
 WHY=$(python3 -c "import lgc_box as B; print('' if B.system_kills() is not None else 'this host shows no count of the processes that the system ended for want of memory')") || WHY="no look at the system's count"
 [ -z "$WHY" ] || stop 18 "$WHY"                                        # the memory bar would have no answer

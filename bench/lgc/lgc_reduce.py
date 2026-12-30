@@ -62,7 +62,7 @@ def check_pins(d, run_id) -> dict:
     need(d["cannot_plan"] == "", "an install that cannot plan a way of the screen")
     need(d["rotary_off"] == "", "an install that trains without the fused rotary")
     need(d["card"][0] == name and d["cards"] == 1 and least <= d["card_bytes"] / 2**30 <= most, "another card")
-    need(not P.driver_refused(d["card"][1], d["host"]) and int(d["card"][3]) <= P.MAX_USED_MIB and d["ram_gib"] >= P.MIN_RAM_GIB
+    need(not P.driver_refused(d["card"][1]) and int(d["card"][3]) <= P.MAX_USED_MIB and d["ram_gib"] >= P.MIN_RAM_GIB
          and d["link"]["link_h2d_gbps"] >= P.MIN_LINK_GBPS, "a host that is refused")
     return {k: d[k] for k in ("card", "card_bytes", "ram_gib", "versions", "link")}
 
