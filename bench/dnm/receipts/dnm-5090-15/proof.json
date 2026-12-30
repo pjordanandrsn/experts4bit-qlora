@@ -1,0 +1,16 @@
+{
+ "experts4bit-qlora": {
+  "version": "0.60.0",
+  "commit": "ce0bcda7f612523e77f8031fc0f5c36ad47095ba",
+  "from": "git",
+  "files": 118,
+  "sha256": "7585dd790ba5f6b4ddfe3fad6d21c45b5654c1cf41ffe73d41cb1afca827284c"
+ },
+ "grouped-nf4-gemm": {
+  "version": "0.54.0",
+  "commit": "d86d7b7bcac468ccb48780164fa1a9bc5c57fb8c",
+  "from": "git",
+  "files": 45,
+  "sha256": "f200da6a305e6718adbd96a305a3dfa7b0054a3a76b7443bd5c8627ffee6cfd0"
+ }
+}

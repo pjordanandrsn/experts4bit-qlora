@@ -748,6 +748,10 @@ def test_a_model_it_cannot_price_is_refused(checkpoint, monkeypatch):
         monkeypatch.setenv(name, value)
         refused(f"{name}={value}")
         monkeypatch.setenv(name, "")
+    for name, value in (("NF4_QLORA_PAD_BUCKETS", "0"), ("NF4_QLORA_PAD_BUCKETS_MIN_ROWS", "16385")):
+        monkeypatch.setenv(name, value)
+        refused("buckets away that the price counts on")
+        monkeypatch.setenv(name, "")
     monkeypatch.delattr(kernel, "_compact_delta_enabled")
     refused("compact adapter form")
     monkeypatch.undo()

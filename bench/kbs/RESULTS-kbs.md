@@ -12,6 +12,9 @@
 | `kbs-5090-1-r1` (EPYC 7K62) | the release's | 18.30 / 18.22 Mops | 1761.0, 1822.5 | 2247.1, 2218.5 | 0.784 to 0.821 |
 | `kbs-5090-2-r4` (Ryzen 9 7950X) | the release's | 30.53 / 32.66 Mops | 1153.3, 1141.9 | 1419.6, 1420.3 | 0.804 to 0.812 |
 
+**Later change, 2026-12-29:** both releases then got more package code, lane DNM's training switches, all off by default ([results](../dnm/RESULTS-dnm.md)). So this page is about the commits named under
+"What ran" and not about 0.61.0 and 0.54.0 as they are published. The run was not repeated with the added code.
+
 F keeps whole layers under 24.0 GB; D is both packages as installed. Qwen3-30B-A3B in NF4, r 16, four micro-batches of two rows a step. A time is the median of steps 11 to 60, with the profiler on in
 steps 58 to 60. Order D F F D on each box, none repeated, none void.
 
@@ -28,7 +31,7 @@ Registered in [`KBS-PREREG.md`](KBS-PREREG.md) ([#2391](https://github.com/pjord
 - experts4bit-qlora at `1d54d01557ac6562855a9404d1152dd0af84a9d8`, package tree `f8a9fcd0f66ab70a258c80d10e21085309e627da`, and grouped-nf4-gemm at `00b10cb020adf9c0d37888bf418616b7cbe6063e`,
   tree `kernel/` `dce80a7982d713898258b3e02dd5120749bff026`; torch 2.14.1, transformers 5.18.0, and Triton 3.7.1, installed separately and
   outside the range that torch declares.
-- **The same code as the release's commits, compared by git and not run again:** experts4bit-qlora at `2e3c374f83551dfddae76fd91a123d836ac3d618` has the same package tree, and grouped-nf4-gemm 0.54.0 at
+- **The same code as the releases' commits of 2026-12-25, compared by git and not run again:** experts4bit-qlora at `2e3c374f83551dfddae76fd91a123d836ac3d618` has the same package tree, and grouped-nf4-gemm 0.54.0 at
   `fff2909bf4c3ed6ca2fc1582ab4876111a5b383b` the same `kernel/` and `gnf4_native/`.
 - In each of the 240 steps of each box every count that the plan names was exact, and no counted path fell back.
 

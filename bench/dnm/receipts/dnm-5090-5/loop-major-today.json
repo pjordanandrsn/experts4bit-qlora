@@ -1,0 +1,239 @@
+{
+ "run": "major-today",
+ "e4b": {
+  "version": "0.60.0",
+  "of_the_kit": false
+ },
+ "torch": "2.14.1+cu130",
+ "switches": {},
+ "steps": [
+  {
+   "loss": 2.148503601551056,
+   "optim": 139.51119470596313,
+   "data": 6.435103893280029,
+   "layer_major": 13021.0185546875,
+   "loss_sync": 0.5903040170669556,
+   "step_wall_ms": 13168.282186146826
+  },
+  {
+   "loss": 2.216789186000824,
+   "optim": 25.477280378341675,
+   "data": 6.85427188873291,
+   "layer_major": 4038.15380859375,
+   "loss_sync": 0.24963200092315674,
+   "step_wall_ms": 4071.0891159251332
+  },
+  {
+   "loss": 2.055090606212616,
+   "optim": 25.181088089942932,
+   "data": 6.7808637619018555,
+   "layer_major": 3518.195556640625,
+   "loss_sync": 0.19551999866962433,
+   "step_wall_ms": 3550.656564068049
+  },
+  {
+   "loss": 1.6360769867897034,
+   "optim": 25.089919447898865,
+   "data": 6.810239791870117,
+   "layer_major": 3957.835693359375,
+   "loss_sync": 0.17100800573825836,
+   "step_wall_ms": 3990.216596983373
+  },
+  {
+   "loss": 1.6913427710533142,
+   "optim": 25.14281690120697,
+   "data": 6.589727878570557,
+   "layer_major": 3417.198486328125,
+   "loss_sync": 0.2001280039548874,
+   "step_wall_ms": 3449.5231327600777
+  },
+  {
+   "loss": 1.5920135378837585,
+   "optim": 25.020767211914062,
+   "data": 6.036831855773926,
+   "layer_major": 5882.89794921875,
+   "loss_sync": 0.26447999477386475,
+   "step_wall_ms": 5914.550766348839
+  },
+  {
+   "loss": 1.295747995376587,
+   "optim": 25.68265676498413,
+   "data": 4.149951934814453,
+   "layer_major": 3500.3935546875,
+   "loss_sync": 0.2351360023021698,
+   "step_wall_ms": 3530.8836549520493
+  },
+  {
+   "loss": 1.1184342801570892,
+   "optim": 25.221247792243958,
+   "data": 6.632063865661621,
+   "layer_major": 6066.9443359375,
+   "loss_sync": 0.2616640031337738,
+   "step_wall_ms": 6099.40467402339
+  },
+  {
+   "loss": 1.2679278254508972,
+   "optim": 25.021631240844727,
+   "data": 7.057248115539551,
+   "layer_major": 3959.92822265625,
+   "loss_sync": 0.21926400065422058,
+   "step_wall_ms": 3992.5855048932135
+  },
+  {
+   "loss": 1.3099330067634583,
+   "optim": 24.242432355880737,
+   "data": 6.839072227478027,
+   "layer_major": 5599.4130859375,
+   "loss_sync": 0.15910400450229645,
+   "step_wall_ms": 5630.920651834458
+  }
+ ],
+ "budget": 4096,
+ "adapter": {
+  "tensors": 576,
+  "not finite": 0,
+  "never trained": 0
+ },
+ "batches": [
+  [
+   40,
+   92,
+   2065
+  ],
+  [
+   20,
+   173,
+   2562
+  ],
+  [
+   12,
+   326,
+   1282
+  ],
+  [
+   41,
+   96,
+   2047
+  ],
+  [
+   17,
+   237,
+   2424
+  ],
+  [
+   47,
+   84,
+   2291
+  ],
+  [
+   15,
+   268,
+   1798
+  ],
+  [
+   46,
+   86,
+   2011
+  ],
+  [
+   22,
+   179,
+   2333
+  ],
+  [
+   42,
+   93,
+   2237
+  ],
+  [
+   17,
+   152,
+   2015
+  ],
+  [
+   10,
+   400,
+   654
+  ],
+  [
+   35,
+   113,
+   2186
+  ],
+  [
+   19,
+   202,
+   2803
+  ],
+  [
+   15,
+   266,
+   644
+  ],
+  [
+   41,
+   91,
+   2369
+  ],
+  [
+   18,
+   217,
+   1455
+  ],
+  [
+   35,
+   110,
+   2433
+  ],
+  [
+   19,
+   213,
+   2766
+  ],
+  [
+   10,
+   381,
+   608
+  ]
+ ],
+ "held_out": [
+  2.4852738743647933,
+  1.051901344471844
+ ],
+ "calls": {
+  "masked": 2064,
+  "unmasked": 0
+ },
+ "routes": {
+  "decoded_fwd": 0,
+  "decoded_dgrad": 0,
+  "kernel": 1920,
+  "dense": 0,
+  "loop": 0
+ },
+ "evaluation": {
+  "masked": 0,
+  "unmasked": 6144,
+  "decoded_fwd": 0,
+  "decoded_dgrad": 0,
+  "kernel": 0,
+  "dense": 0,
+  "loop": 0
+ },
+ "peak": 10440404992,
+ "log": [
+  "loading Qwen/Qwen3-30B-A3B via streaming 4-bit loader (CPU-RAM-light)...",
+  "attn LoRA 192 projs | train experts=True attn=True router=False",
+  "[fast-train] 48 ExpertsLoRA wrapper(s) on the fused path (dgrad=True); chunked LM loss installed by enable_fast_train",
+  "loaded. trainable: 642,514,944 (lora 642,514,944 + router 0) | offload=on | GPU mem: 4.40 GB",
+  "preparing dataset (alpaca, response-only loss)...",
+  "held-out eval loss BEFORE: 2.4853",
+  "training: 10 steps x grad_accum 2 (seq<= 2048), lr=0.0002, cosine+warmup, eval every 50",
+  "  step 1/10  loss 2.149  ema 2.149  (13.2s/step, 351 tok/s)",
+  "  step 10/10  loss 1.310  ema 1.748  (5.3s/step, 730 tok/s)",
+  "training done in 53s | peak GPU mem: 10.44 GB (offload=on)",
+  "[tr1-census] wrote /root/dnm/box/receipts/loop-major-today-steps.json (10 steps)",
+  "held-out eval loss: BEFORE 2.4853 -> AFTER 1.0519 (delta -1.4334) | best inf",
+  "saved final adapter (576 tensors) -> /root/dnm/box/out/major-today/adapter_last.pt"
+ ]
+}

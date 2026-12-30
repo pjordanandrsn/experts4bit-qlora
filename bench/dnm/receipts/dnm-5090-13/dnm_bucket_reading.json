@@ -1,0 +1,879 @@
+{
+ "gradients": {
+  "verdict": "READ",
+  "why": [],
+  "arms": {
+   "P": {
+    "verdict": "AS NEAR AS A",
+    "why": [],
+    "distances": {
+     "experts' adapters, pair 1": {
+      "the middle one": [
+       0.00496,
+       0.00496
+      ],
+      "99 of 100 are nearer": [
+       0.00697,
+       0.00697
+      ],
+      "the 1 in 100 furthest on either path, mean": [
+       0.00821,
+       0.00821
+      ]
+     },
+     "experts' adapters, pair 2": {
+      "the middle one": [
+       0.00489,
+       0.00489
+      ],
+      "99 of 100 are nearer": [
+       0.00675,
+       0.00675
+      ],
+      "the 1 in 100 furthest on either path, mean": [
+       0.00808,
+       0.00808
+      ]
+     },
+     "experts' adapters, pair 3": {
+      "the middle one": [
+       0.00496,
+       0.00496
+      ],
+      "99 of 100 are nearer": [
+       0.00688,
+       0.00688
+      ],
+      "the 1 in 100 furthest on either path, mean": [
+       0.00795,
+       0.00795
+      ]
+     },
+     "experts' adapters, pair 4": {
+      "the middle one": [
+       0.00487,
+       0.00487
+      ],
+      "99 of 100 are nearer": [
+       0.00672,
+       0.00672
+      ],
+      "the 1 in 100 furthest on either path, mean": [
+       0.00813,
+       0.00813
+      ]
+     },
+     "experts' adapters, pair 5": {
+      "the middle one": [
+       0.00493,
+       0.00493
+      ],
+      "99 of 100 are nearer": [
+       0.00686,
+       0.00686
+      ],
+      "the 1 in 100 furthest on either path, mean": [
+       0.00845,
+       0.00845
+      ]
+     },
+     "experts' adapters, pair 6": {
+      "the middle one": [
+       0.00495,
+       0.00495
+      ],
+      "99 of 100 are nearer": [
+       0.00691,
+       0.00691
+      ],
+      "the 1 in 100 furthest on either path, mean": [
+       0.00806,
+       0.00806
+      ]
+     },
+     "experts' adapters, pair 7": {
+      "the middle one": [
+       0.0049,
+       0.0049
+      ],
+      "99 of 100 are nearer": [
+       0.00688,
+       0.00688
+      ],
+      "the 1 in 100 furthest on either path, mean": [
+       0.00814,
+       0.00814
+      ]
+     },
+     "experts' adapters, pair 8": {
+      "the middle one": [
+       0.00488,
+       0.00488
+      ],
+      "99 of 100 are nearer": [
+       0.00707,
+       0.00707
+      ],
+      "the 1 in 100 furthest on either path, mean": [
+       0.00818,
+       0.00818
+      ]
+     },
+     "experts' adapters, pair 9": {
+      "the middle one": [
+       0.0049,
+       0.0049
+      ],
+      "99 of 100 are nearer": [
+       0.00703,
+       0.00703
+      ],
+      "the 1 in 100 furthest on either path, mean": [
+       0.00814,
+       0.00814
+      ]
+     },
+     "experts' adapters, the middle of the pairs": {
+      "the middle one": [
+       0.00496,
+       0.00496
+      ],
+      "99 of 100 are nearer": [
+       0.00575,
+       0.00575
+      ],
+      "the 1 in 100 furthest on either path, mean": [
+       0.00686,
+       0.00686
+      ],
+      "the 25 furthest on either path, mean": [
+       0.00977,
+       0.00977
+      ],
+      "the furthest": [
+       0.01223,
+       0.01223
+      ]
+     },
+     "experts' outputs": {
+      "90 of 100 are nearer": [
+       0.005,
+       0.005
+      ],
+      "the middle one": [
+       0.00474,
+       0.00474
+      ],
+      "the 25 furthest on either path, mean": [
+       0.00512,
+       0.00512
+      ],
+      "the furthest": [
+       0.00782,
+       0.00782
+      ]
+     },
+     "passed down to the experts' tokens": {
+      "90 of 100 are nearer": [
+       0.00618,
+       0.00619
+      ],
+      "the middle one": [
+       0.00602,
+       0.00603
+      ],
+      "the 25 furthest on either path, mean": [
+       0.00612,
+       0.00612
+      ],
+      "the furthest": [
+       0.00626,
+       0.00625
+      ]
+     },
+     "passed down to the routing weights": {
+      "90 of 100 are nearer": [
+       0.00545,
+       0.00545
+      ],
+      "the middle one": [
+       0.005,
+       0.005
+      ],
+      "the 25 furthest on either path, mean": [
+       0.00526,
+       0.00526
+      ],
+      "the furthest": [
+       0.00567,
+       0.00567
+      ]
+     }
+    },
+    "beside": {
+     "pairs": 9,
+     "adapters": 11464,
+     "in too few pairs": 644,
+     "P more than twice as far as A": 0,
+     "A more than twice as far as P": 0,
+     "the largest P over A": [
+      [
+       "model.layers.28.mlp.experts.down_lora_A[18]",
+       0.00465,
+       0.00443
+      ],
+      [
+       "model.layers.36.mlp.experts.down_lora_A[78]",
+       0.00498,
+       0.0048
+      ],
+      [
+       "model.layers.38.mlp.experts.gate_up_lora_A[55]",
+       0.00299,
+       0.00288
+      ],
+      [
+       "model.layers.46.mlp.experts.gate_up_lora_B[75]",
+       0.00467,
+       0.0045
+      ],
+      [
+       "model.layers.0.mlp.experts.gate_up_lora_A[68]",
+       0.00536,
+       0.00517
+      ]
+     ],
+     "the furthest of one pair, P over A": [
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0
+     ],
+     "the gradients added up": {
+      "the middle one": [
+       0.00452,
+       0.00452
+      ],
+      "99 of 100 are nearer": [
+       0.00638,
+       0.00638
+      ],
+      "the 1 in 100 furthest on either path, mean": [
+       0.00748,
+       0.00748
+      ],
+      "the 25 furthest on either path, mean": [
+       0.00973,
+       0.00973
+      ],
+      "the furthest": [
+       0.01191,
+       0.01191
+      ]
+     }
+    }
+   },
+   "C": {
+    "verdict": "AS NEAR AS A",
+    "why": [],
+    "distances": {
+     "experts' adapters, pair 1": {
+      "the middle one": [
+       0.00496,
+       0.00496
+      ],
+      "99 of 100 are nearer": [
+       0.00697,
+       0.00697
+      ],
+      "the 1 in 100 furthest on either path, mean": [
+       0.00821,
+       0.00821
+      ]
+     },
+     "experts' adapters, pair 2": {
+      "the middle one": [
+       0.00489,
+       0.00489
+      ],
+      "99 of 100 are nearer": [
+       0.00675,
+       0.00675
+      ],
+      "the 1 in 100 furthest on either path, mean": [
+       0.00808,
+       0.00808
+      ]
+     },
+     "experts' adapters, pair 3": {
+      "the middle one": [
+       0.00496,
+       0.00496
+      ],
+      "99 of 100 are nearer": [
+       0.00688,
+       0.00688
+      ],
+      "the 1 in 100 furthest on either path, mean": [
+       0.00795,
+       0.00795
+      ]
+     },
+     "experts' adapters, pair 4": {
+      "the middle one": [
+       0.00487,
+       0.00487
+      ],
+      "99 of 100 are nearer": [
+       0.00672,
+       0.00672
+      ],
+      "the 1 in 100 furthest on either path, mean": [
+       0.00813,
+       0.00813
+      ]
+     },
+     "experts' adapters, pair 5": {
+      "the middle one": [
+       0.00493,
+       0.00493
+      ],
+      "99 of 100 are nearer": [
+       0.00686,
+       0.00686
+      ],
+      "the 1 in 100 furthest on either path, mean": [
+       0.00845,
+       0.00845
+      ]
+     },
+     "experts' adapters, pair 6": {
+      "the middle one": [
+       0.00495,
+       0.00495
+      ],
+      "99 of 100 are nearer": [
+       0.00691,
+       0.00691
+      ],
+      "the 1 in 100 furthest on either path, mean": [
+       0.00806,
+       0.00806
+      ]
+     },
+     "experts' adapters, pair 7": {
+      "the middle one": [
+       0.0049,
+       0.0049
+      ],
+      "99 of 100 are nearer": [
+       0.00688,
+       0.00688
+      ],
+      "the 1 in 100 furthest on either path, mean": [
+       0.00814,
+       0.00814
+      ]
+     },
+     "experts' adapters, pair 8": {
+      "the middle one": [
+       0.00488,
+       0.00488
+      ],
+      "99 of 100 are nearer": [
+       0.00707,
+       0.00707
+      ],
+      "the 1 in 100 furthest on either path, mean": [
+       0.00818,
+       0.00818
+      ]
+     },
+     "experts' adapters, pair 9": {
+      "the middle one": [
+       0.0049,
+       0.0049
+      ],
+      "99 of 100 are nearer": [
+       0.00703,
+       0.00703
+      ],
+      "the 1 in 100 furthest on either path, mean": [
+       0.00814,
+       0.00814
+      ]
+     },
+     "experts' adapters, the middle of the pairs": {
+      "the middle one": [
+       0.00496,
+       0.00496
+      ],
+      "99 of 100 are nearer": [
+       0.00575,
+       0.00575
+      ],
+      "the 1 in 100 furthest on either path, mean": [
+       0.00686,
+       0.00686
+      ],
+      "the 25 furthest on either path, mean": [
+       0.00977,
+       0.00977
+      ],
+      "the furthest": [
+       0.01223,
+       0.01223
+      ]
+     },
+     "experts' outputs": {
+      "90 of 100 are nearer": [
+       0.005,
+       0.005
+      ],
+      "the middle one": [
+       0.00473,
+       0.00474
+      ],
+      "the 25 furthest on either path, mean": [
+       0.00512,
+       0.00512
+      ],
+      "the furthest": [
+       0.00782,
+       0.00782
+      ]
+     },
+     "passed down to the experts' tokens": {
+      "90 of 100 are nearer": [
+       0.00617,
+       0.00619
+      ],
+      "the middle one": [
+       0.00603,
+       0.00603
+      ],
+      "the 25 furthest on either path, mean": [
+       0.00612,
+       0.00612
+      ],
+      "the furthest": [
+       0.00624,
+       0.00625
+      ]
+     },
+     "passed down to the routing weights": {
+      "90 of 100 are nearer": [
+       0.00545,
+       0.00545
+      ],
+      "the middle one": [
+       0.005,
+       0.005
+      ],
+      "the 25 furthest on either path, mean": [
+       0.00526,
+       0.00526
+      ],
+      "the furthest": [
+       0.00567,
+       0.00567
+      ]
+     }
+    },
+    "beside": {
+     "pairs": 9,
+     "adapters": 11464,
+     "in too few pairs": 644,
+     "C more than twice as far as A": 0,
+     "A more than twice as far as C": 0,
+     "the largest C over A": [
+      [
+       "model.layers.40.mlp.experts.gate_up_lora_A[117]",
+       0.00515,
+       0.00483
+      ],
+      [
+       "model.layers.40.mlp.experts.gate_up_lora_A[115]",
+       0.00362,
+       0.00343
+      ],
+      [
+       "model.layers.28.mlp.experts.down_lora_A[18]",
+       0.00465,
+       0.00443
+      ],
+      [
+       "model.layers.38.mlp.experts.down_lora_A[55]",
+       0.00347,
+       0.00331
+      ],
+      [
+       "model.layers.40.mlp.experts.down_lora_A[115]",
+       0.00334,
+       0.00321
+      ]
+     ],
+     "the furthest of one pair, C over A": [
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0
+     ],
+     "the gradients added up": {
+      "the middle one": [
+       0.00452,
+       0.00452
+      ],
+      "99 of 100 are nearer": [
+       0.00638,
+       0.00638
+      ],
+      "the 1 in 100 furthest on either path, mean": [
+       0.00748,
+       0.00748
+      ],
+      "the 25 furthest on either path, mean": [
+       0.00973,
+       0.00973
+      ],
+      "the furthest": [
+       0.01191,
+       0.01191
+      ]
+     }
+    }
+   }
+  },
+  "planted": {
+   "reads": 0.09927,
+   "A's furthest": 0.01223
+  }
+ },
+ "times": {
+  "2,048 places": {
+   "groups": 24,
+   "cycles": 48,
+   "not counted": [],
+   "ended": "all are done",
+   "ms": {
+    "A": 907.9,
+    "C": 659.5,
+    "P": 779.4,
+    "Q": 725.1
+   },
+   "losses beside A's": {
+    "A": {
+     "furthest": 0.0,
+     "mean": 0.0,
+     "gradient": 0.0
+    },
+    "C": {
+     "furthest": 0.0103,
+     "mean": 0.00133,
+     "gradient": 0.0457
+    },
+    "P": {
+     "furthest": 0.00768,
+     "mean": 0.00118,
+     "gradient": 0.0217
+    },
+    "Q": {
+     "furthest": 0.00953,
+     "mean": 0.000806,
+     "gradient": 0.041
+    }
+   },
+   "tokens a second": {
+    "A": 1436,
+    "C": 1977,
+    "P": 1673,
+    "Q": 1798
+   },
+   "peak_gb": {
+    "A": 25.96,
+    "C": 25.96,
+    "P": 25.96,
+    "Q": 25.95
+   },
+   "positions": 1908,
+   "tokens": 1304,
+   "padding": 0.319,
+   "time follows": {
+    "A": {
+     "the share of padding": 0.33,
+     "the tokens": -0.12
+    },
+    "C": {
+     "the share of padding": -0.86,
+     "the tokens": 0.9
+    },
+    "P": {
+     "the share of padding": -0.47,
+     "the tokens": 0.64
+    },
+    "Q": {
+     "the share of padding": -0.89,
+     "the tokens": 0.93
+    }
+   },
+   "longest_ms": {
+    "A": 994.6,
+    "C": 738.1,
+    "P": 863.9,
+    "Q": 825.7
+   },
+   "allocation retries": {
+    "A": 0,
+    "C": 0,
+    "P": 0,
+    "Q": 0
+   },
+   "adapters' way": {
+    "A": {
+     "loop": 0,
+     "padded": 18432,
+     "grouped_mm": 0,
+     "padded_bucketed": 0
+    },
+    "C": {
+     "loop": 0,
+     "padded": 0,
+     "grouped_mm": 0,
+     "padded_bucketed": 18432
+    },
+    "P": {
+     "loop": 0,
+     "padded": 0,
+     "grouped_mm": 0,
+     "padded_bucketed": 18432
+    },
+    "Q": {
+     "loop": 0,
+     "padded": 18432,
+     "grouped_mm": 0,
+     "padded_bucketed": 0
+    }
+   },
+   "decoded once": {
+    "A": 0.0,
+    "C": 0.019,
+    "P": 0.0,
+    "Q": 0.019
+   },
+   "changes": {
+    "buckets beside the three switches": {
+     "saves_ms": [
+      65.6,
+      47.0,
+      84.2
+     ],
+     "share": 0.09,
+     "verdict": "PAYS",
+     "why": []
+    },
+    "buckets with today's settings": {
+     "saves_ms": [
+      128.4,
+      115.3,
+      141.6
+     ],
+     "share": 0.141,
+     "verdict": "PAYS",
+     "why": []
+    },
+    "all four": {
+     "saves_ms": [
+      248.4,
+      220.0,
+      276.8
+     ],
+     "share": 0.274,
+     "verdict": "PAYS",
+     "why": []
+    },
+    "the three switches": {
+     "saves_ms": [
+      182.8,
+      139.9,
+      225.7
+     ],
+     "share": 0.201,
+     "verdict": "PAYS",
+     "why": []
+    }
+   },
+   "verdict": "READ",
+   "why": [],
+   "usual": 907.9,
+   "card_mhz": 2805.0
+  },
+  "4,096 places": {
+   "groups": 24,
+   "cycles": 48,
+   "not counted": [],
+   "ended": "all are done",
+   "ms": {
+    "A": 1730.4,
+    "C": 800.3,
+    "P": 1730.6,
+    "Q": 808.7
+   },
+   "losses beside A's": {
+    "A": {
+     "furthest": 0.0,
+     "mean": 0.0,
+     "gradient": 0.0
+    },
+    "C": {
+     "furthest": 0.00695,
+     "mean": -1.07e-05,
+     "gradient": 0.0312
+    },
+    "P": {
+     "furthest": 0.0,
+     "mean": 0.0,
+     "gradient": 0.00775
+    },
+    "Q": {
+     "furthest": 0.0106,
+     "mean": 0.000697,
+     "gradient": 0.0545
+    }
+   },
+   "tokens a second": {
+    "A": 1132,
+    "C": 2447,
+    "P": 1132,
+    "Q": 2422
+   },
+   "peak_gb": {
+    "A": 23.93,
+    "C": 23.77,
+    "P": 23.93,
+    "Q": 25.26
+   },
+   "positions": 3843,
+   "tokens": 1958,
+   "padding": 0.49,
+   "time follows": {
+    "A": {
+     "the share of padding": 0.89,
+     "the tokens": -0.84
+    },
+    "C": {
+     "the share of padding": -0.84,
+     "the tokens": 0.94
+    },
+    "P": {
+     "the share of padding": 0.89,
+     "the tokens": -0.84
+    },
+    "Q": {
+     "the share of padding": -0.75,
+     "the tokens": 0.8
+    }
+   },
+   "longest_ms": {
+    "A": 2355.6,
+    "C": 894.2,
+    "P": 2361.2,
+    "Q": 962.8
+   },
+   "allocation retries": {
+    "A": 0,
+    "C": 0,
+    "P": 0,
+    "Q": 1
+   },
+   "adapters' way": {
+    "A": {
+     "loop": 2812,
+     "padded": 0,
+     "grouped_mm": 0,
+     "padded_bucketed": 15620
+    },
+    "C": {
+     "loop": 0,
+     "padded": 0,
+     "grouped_mm": 0,
+     "padded_bucketed": 18432
+    },
+    "P": {
+     "loop": 2812,
+     "padded": 0,
+     "grouped_mm": 0,
+     "padded_bucketed": 15620
+    },
+    "Q": {
+     "loop": 0,
+     "padded": 6144,
+     "grouped_mm": 0,
+     "padded_bucketed": 12288
+    }
+   },
+   "decoded once": {
+    "A": 0.0,
+    "C": 0.711,
+    "P": 0.0,
+    "Q": 0.711
+   },
+   "changes": {
+    "buckets beside the three switches": {
+     "saves_ms": [
+      8.3,
+      -7.6,
+      24.2
+     ],
+     "share": 0.01,
+     "verdict": "NOTHING SHOWN",
+     "why": []
+    },
+    "buckets with today's settings": {
+     "saves_ms": [
+      -0.2,
+      -1.3,
+      1.0
+     ],
+     "share": -0.0,
+     "verdict": "NOTHING SHOWN",
+     "why": []
+    },
+    "all four": {
+     "saves_ms": [
+      930.1,
+      759.8,
+      1100.3
+     ],
+     "share": 0.538,
+     "verdict": "PAYS",
+     "why": []
+    },
+    "the three switches": {
+     "saves_ms": [
+      921.7,
+      747.1,
+      1096.4
+     ],
+     "share": 0.533,
+     "verdict": "PAYS",
+     "why": []
+    }
+   },
+   "verdict": "READ",
+   "why": [],
+   "usual": 1730.4,
+   "card_mhz": 2805.0
+  }
+ },
+ "verdict": "gradients: today and buckets AS NEAR AS A, the three switches and buckets AS NEAR AS A; 2,048 places: buckets beside the three switches PAYS (65.6 ms, 9%), buckets with today's settings PAYS (128.4 ms, 14%), all four PAYS (248.4 ms, 27%); 4,096 places: buckets beside the three switches NOTHING SHOWN (8.3 ms, 1%), buckets with today's settings NOTHING SHOWN (-0.2 ms, -0%), all four PAYS (930.1 ms, 54%)"
+}

@@ -53,12 +53,20 @@ GRAD_ACCUM = int(os.environ.get("GRAD_ACCUM", "4"))
 # The ceiling is VRAM: raise it until you OOM, then back off. 0 restores the one-row path
 # the v0.2.0 convergence receipts used.
 TOKEN_BUDGET = int(os.environ.get("TOKEN_BUDGET", "2048"))
+# Rows sorted by length at a time, before they are cut into micro-batches. Each lot starts again with its shortest rows, right behind
+# the longest of the one before, and a micro-batch across that border is mostly padding. With more rows at a time there are fewer
+# borders and more tokens in a micro-batch of the same size; its rows are then more alike in length, and with the same GRAD_ACCUM a
+# pass has fewer steps. 1 keeps the data's own order.
+SORT_ROWS = int(os.environ.get("SORT_ROWS", "64"))
 # Backoff floor. Below this the budget is not the problem and the OOM is real.
 _MIN_TOKEN_BUDGET = 256
 LR = float(os.environ.get("LR", "2e-4"))
 R, ALPHA = int(os.environ.get("R", "8")), int(os.environ.get("ALPHA", "16"))
 N_TRAIN = int(os.environ.get("N_TRAIN", "2000"))
 EVAL_EVERY = int(os.environ.get("EVAL_EVERY", "50"))
+# Places a forward of a held-out evaluation may have, padding included. 0 sends every row through the model alone, and with offloaded experts
+# that moves the whole model once a row. The number is the same up to rounding: every row still counts with the mean of its own tokens.
+EVAL_TOKENS = int(os.environ.get("EVAL_TOKENS", "0"))
 TRAIN_EXPERTS = os.environ.get("TRAIN_EXPERTS", "1") == "1"
 TRAIN_ATTENTION = os.environ.get("TRAIN_ATTENTION", "1") == "1"
 # Opt-in (default OFF): store the frozen attention projections in bnb NF4
@@ -171,6 +179,74 @@ def _pad_batch(rows, pad_id, device):
     return t(ids), t(lbl), t(att)
 
 
+PAD_MASK_ENV = "E4B_TRAIN_PAD_MASK"
+KEEP_ENV = "E4B_TRAIN_KEEP_LAYERS_GB"
+
+
+def _keep_layers_gb():
+    """``E4B_TRAIN_KEEP_LAYERS_GB``: the peak in GB under which whole decoder layers are kept instead of recomputed (engines/keep_layers.py), or None. What
+    can be seen before the load is refused before it."""
+    from .engines import keep_layers, pad_experts
+    raw = os.environ.get(KEEP_ENV, "").strip()
+    try:
+        gb = float(raw or 0)
+    except ValueError:
+        gb = -1.0
+    if not 0 <= gb < float("inf"):
+        raise SystemExit(f"{KEEP_ENV}={raw!r}: a peak in GB, well below the card's size, or 0 to recompute every layer")
+    if not gb:
+        return None
+    why = [text for wrong, text in (
+        (not FAST_TRAIN, "FAST_TRAIN=1 (the fused expert path)"), (OFFLOAD_EXPERTS, "the experts on the card (OFFLOAD_EXPERTS=0)"),
+        (not TRAIN_EXPERTS or not TRAIN_ATTENTION, "both adapters (TRAIN_EXPERTS=1 and TRAIN_ATTENTION=1)"), (TRAIN_ROUTER, "a frozen router (TRAIN_ROUTER=0)"),
+        (QUANT_TYPE != "nf4", "QUANT_TYPE=nf4"), (_ABSMAX_DQ_ENV not in ("", "0", "1"), "E4B_ABSMAX_DQ unset, 0 or 1"),
+        # the price takes the padded places for rows, and the kernel's own gate for buckets sees the real ones
+        (not pad_experts.experts_see_padding() and os.environ.get("NF4_QLORA_PAD_BUCKETS", "").strip() != "1", f"NF4_QLORA_PAD_BUCKETS=1 beside {pad_experts.ENV}=0")) if wrong]
+    if why:
+        raise SystemExit(f"{KEEP_ENV}={raw}: a kept layer has a price only with " + ", ".join(why))
+    if os.environ.get("E4B_MOE_KEEP_LAYERS", "").strip() not in ("", "0"):
+        raise SystemExit(f"{KEEP_ENV}={raw} and E4B_MOE_KEEP_LAYERS both keep layers; use one of the two")
+    if more := keep_layers.refused_environment():
+        raise SystemExit(f"{KEEP_ENV}={raw}: {more}")
+    from transformers import AutoConfig
+    named = getattr(AutoConfig.from_pretrained(MODEL), "architectures", None) or []
+    if named and not set(named) & set(keep_layers.SUPPORTED):
+        raise SystemExit(f"{KEEP_ENV}={raw}: {named[0]} is not supported ({', '.join(keep_layers.SUPPORTED)})")
+    return gb
+
+
+def _keep_layers(model, gb):
+    """Install it on the trainer's own model. The loop holds a micro-batch's loss and not its output, so the output's logits are not priced."""
+    from .engines.keep_layers import keep_layers_under
+    from .recipe import QLoRASetup
+    try:
+        kept = keep_layers_under(model, gb, QLoRASetup(r=R, alpha=ALPHA, attn_4bit=TRAIN_ATTN_4BIT, output_kept=False))
+    except ValueError as e:
+        raise SystemExit(f"{KEEP_ENV}={gb:g}: {e}") from None
+    log(f"whole decoder layers are kept instead of recomputed, for each micro-batch as many as fit under {gb:g} GB ({KEEP_ENV})")
+    return kept
+
+
+def _wants_pad_mask(config) -> bool:
+    """Whether a training forward is given the padding mask: yes, unless ``E4B_TRAIN_PAD_MASK=0``.
+
+    ``_pad_batch`` pads on the right, and causal attention looks back only, so no token ever sees a padded place and the
+    padding's labels are -100. Without the mask PyTorch may take its causal attention kernel, which a mask rules out. The
+    kernels round differently, so the losses are close and not equal. Refused where the mask does more than hide padding.
+    """
+    raw = os.environ.get(PAD_MASK_ENV, "1")
+    if raw not in ("0", "1"):
+        raise ValueError(f"{PAD_MASK_ENV}={raw!r}: 1 gives the forward its padding mask, 0 leaves it out")
+    if raw == "1":
+        return True
+    text = config.get_text_config() if hasattr(config, "get_text_config") else config
+    if getattr(text, "output_router_logits", False):
+        raise ValueError(f"{PAD_MASK_ENV}=0 with output_router_logits: the router's balancing loss counts its tokens by the mask")
+    if getattr(text, "is_causal", True) is False or getattr(text, "use_bidirectional_attention", None):
+        raise ValueError(f"{PAD_MASK_ENV}=0 on a model whose attention looks ahead: its tokens would see the padding")
+    return False
+
+
 class _BatchStream:
     """Micro-batches sized by TOKEN COUNT, not row count, over the training rows, pass after pass.
 
@@ -203,7 +279,9 @@ class _BatchStream:
     def rows(self):
         """The next micro-batch's rows; [] at the end of a pass."""
         if self.budget <= 0:
-            return list(islice(self.it, 1))
+            while self.buf and self.buf[0] is None:                     # what rewind() has put back comes first
+                self.out.append(self.buf.pop(0))
+            return [self.buf.pop(0)] if self.buf else list(islice(self.it, 1))
         rows, width = [], 0
         while True:
             if not self.buf:
@@ -264,14 +342,45 @@ def eval_loss(model, eval_data):
     model.eval()
     model.config.use_cache = False
     tot, n = 0.0, 0
-    for ex in eval_data:
-        ids = torch.tensor([ex["input_ids"]], device=DEVICE)
-        lbl = torch.tensor([ex["labels"]], device=DEVICE)
-        loss = model(input_ids=ids, labels=lbl).loss.item()
+    for loss in _eval_losses(model, eval_data):
         if loss == loss:  # skip nan (e.g. an all-masked example) defensively
             tot += loss
             n += 1
     return tot / max(n, 1)
+
+
+def _eval_losses(model, eval_data):
+    """Each row's own loss: one row per forward as it always was, or with ``EVAL_TOKENS`` rows of like length together. A model that adds its router's
+    balancing loss to a row's keeps the first way, because that part has no value of its own for a row."""
+    if EVAL_TOKENS <= 0 or getattr(model.config, "output_router_logits", False):
+        for ex in eval_data:
+            ids = torch.tensor([ex["input_ids"]], device=DEVICE)
+            lbl = torch.tensor([ex["labels"]], device=DEVICE)
+            yield model(input_ids=ids, labels=lbl).loss.item()
+        return
+    mask = _wants_pad_mask(model.config)
+    for ids, lbl, att in _token_budget_batches(eval_data, EVAL_TOKENS, 0, DEVICE, bucket=len(eval_data)):
+        losses = _losses_together(model, ids, lbl, {"attention_mask": att} if mask else {})
+        if losses is None:                                                        # a training must not end over a number, so these go one by one
+            torch.cuda.empty_cache()
+            losses = [model(input_ids=row[None, :n], labels=want[None, :n]).loss.item() for row, want, n in zip(ids, lbl, att.sum(1).tolist())]
+        yield from losses
+
+
+def _losses_together(model, ids, lbl, mask):
+    """Each row's own loss from one forward of all, or None where the card has no room for it. The logits are gone when this returns: a view of them that
+    lived on would hold them, over a gigabyte, through the next forward."""
+    from .engines.card_memory import is_out_of_memory
+    try:
+        losses = []
+        for row, want in zip(model(input_ids=ids, **mask).logits, lbl):
+            at = (want[1:] != -100).nonzero().squeeze(1)                          # the places whose next token is asked for
+            losses.append(torch.nn.functional.cross_entropy(row[at].float(), want[at + 1]).item())
+        return losses
+    except RuntimeError as e:
+        if not is_out_of_memory(e):
+            raise
+        return None
 
 
 def _print_env_help(which: str) -> None:
@@ -297,10 +406,12 @@ def _print_env_help(which: str) -> None:
         ("STEPS", "40", "optimizer steps"),
         ("GRAD_ACCUM", "4", "gradient accumulation"),
         ("TOKEN_BUDGET", "2048", "tokens per forward (0 = one row per forward)"),
+        ("SORT_ROWS", "64", "rows sorted by length at a time before they are cut into micro-batches: more leave less padding (not used with TOKEN_BUDGET=0)"),
         ("LR", "2e-4", "learning rate"),
         ("R / ALPHA", "8 / 16", "LoRA rank / alpha"),
         ("N_TRAIN", "2000", "training examples"),
         ("EVAL_EVERY", "50", "eval interval in steps"),
+        ("EVAL_TOKENS", "0", "tokens per forward of an evaluation, rows of like length together (0 = one row per forward)"),
         ("TRAIN_EXPERTS", "1", "train expert LoRA"),
         ("TRAIN_ATTENTION", "1", "train attention LoRA"),
         ("TRAIN_ROUTER", "0", "train the router"),
@@ -314,6 +425,9 @@ def _print_env_help(which: str) -> None:
         ("E4B_ABSMAX_DQ", "auto", "double-quantize the frozen expert absmax: on for resident training (0 off, 1 required)"),
         ("E4B_CHUNKED_LM_LOSS", "auto", "auto: the loss over token chunks only where a forward's fp32 logits would reach 1 GiB, or under LAYER_MAJOR=1 an update's together a fifth of the card (so it depends on the card's size); 1 or a chunk size: every training forward; 0: the stock loss"),
         ("E4B_DRIVER_MARGIN_MIB", "0", "MiB of the card PyTorch may not take, so that CUDA has room for itself; 256 is what lane CC12 measured on two 12 GB cards"),
+        ("E4B_TRAIN_PAD_MASK", "1", "0 leaves the padding mask out of the training forward: rows are padded on the right, so no token sees the padding"),
+        ("E4B_TRAIN_PAD_EXPERTS", "1", "0 leaves the padding out of the experts in training: nothing reads what they make of it"),
+        ("E4B_TRAIN_KEEP_LAYERS_GB", "0", "keep whole decoder layers instead of recomputing them, for each micro-batch as many as fit under this many GB allocated; give a number well below the card's size (Qwen3-MoE, FAST_TRAIN=1, experts on the card, both adapters, a frozen router)"),
         ("DO_GEN", "1", "sample generations during training"),
         ("SEED", "0", "torch manual seed"),
         ("OUT", "./experts4bit-lora-out", "adapter output dir"),
@@ -324,6 +438,20 @@ def _print_env_help(which: str) -> None:
         cur = _os.environ.get(k.split(" /")[0])
         mark = f"  [set: {cur}]" if cur is not None else ""
         print(f"  {k:<17} default={d:<26} {h}{mark}")
+    if which == "train":
+        # bench/dnm/RESULTS-dnm.md, the seventh, eighth and ninth box: what was measured, and nothing about other cards or models
+        print("\nfaster with FAST_TRAIN=1 and rows of unlike length (each off by default; the last needs a grouped-nf4-gemm that knows it):\n"
+              "  E4B_TRAIN_PAD_MASK=0 E4B_TRAIN_PAD_EXPERTS=0 GNF4_DECODED_FROM_ROWS=on\n"
+              "  Together they took 54 % less time for 80 steps of Qwen3-30B-A3B, all on one RTX 5090, with TOKEN_BUDGET=4096, and ended at\n"
+              "  the same held-out loss. They held 1.4 GB more. SORT_ROWS=256 took another 17 % off one pass over 4,000 rows. It makes\n"
+              "  fewer steps of a pass, and the held-out loss was higher until about 3,000 rows. (bench/dnm/RESULTS-dnm.md)\n"
+              "  With the default TOKEN_BUDGET=2048 add NF4_QLORA_PAD_BUCKETS=1: all four took 191 s in place of 233 for one pass over 4,000\n"
+              "  rows, with the same held-out loss and the same memory, 26.1 GB. GNF4_DECODED_FROM_ROWS=on hardly acts there.\n"
+              "  E4B_TRAIN_KEEP_LAYERS_GB=28 on a card of 32 GB, beside those three and NF4_QLORA_PAD_BUCKETS=1: another 10 % off a step with\n"
+              "  TOKEN_BUDGET=2048 and 7 % with 4096, with the same gradients. It held up to 27.2 GB, 1.8 to 3.3 GB more, and 30.6 GB with\n"
+              "  PyTorch's cache. With 26 it was 4 % at both.\n"
+              "  EVAL_TOKENS=4096, with all experts on the card: a look at 256 rows took 3 s in place of 40, and its loss was at most\n"
+              "  0.19 % off. Not with OFFLOAD_EXPERTS=1: there one very short answer among 64 rows moved it by 0.3 %.")
     print("\nexample:\n  MODEL=Qwen/Qwen3-30B-A3B OFFLOAD_EXPERTS=1 STEPS=100 \\\n"
           f"    python -m experts4bit_qlora.{which}")
 
@@ -442,16 +570,23 @@ def main():
         # Refused before the load: enable_hybrid_train patches the same ExpertsLoRA wrappers, and the composition is untested.
         raise SystemExit("FAST_TRAIN=1" + (" (implied by LAYER_MAJOR=1)" if _FAST_TRAIN_ENV == "" else "")
                          + " cannot be combined with TRAIN_ARENA (both route the ExpertsLoRA wrappers). Unset one of them.")
+    from .engines import pad_experts
+    pad_in_experts = pad_experts.experts_see_padding()                          # a wrong value is refused before the load
+    if not pad_in_experts and os.environ.get("TRAIN_ARENA"):
+        raise SystemExit(f"{pad_experts.ENV}=0 cannot be combined with TRAIN_ARENA (untested). Unset one of them.")
+    keep_gb = _keep_layers_gb()
     if LAYER_MAJOR and not OFFLOAD_EXPERTS:
         raise SystemExit("LAYER_MAJOR=1 needs OFFLOAD_EXPERTS=1: it saves expert stagings, and resident training stages none.")
     if (SAVE_EVERY or RESUME_FROM) and os.environ.get("TRAIN_ARENA"):
         raise SystemExit("SAVE_EVERY / RESUME_FROM do not cover TRAIN_ARENA: the snapshot cannot say which arena it trained on.")
+    if SORT_ROWS < 1:
+        raise SystemExit(f"SORT_ROWS={SORT_ROWS}: a number of rows, 1 or more")
     if SAVE_EVERY < 0:
         raise SystemExit(f"SAVE_EVERY={SAVE_EVERY}: a number of steps, or 0 for never")
     snapshot, ident = resume.read(RESUME_FROM) if RESUME_FROM else None, {}     # an unreadable one is refused before the load
     if SAVE_EVERY or snapshot:
         ident = resume.before_load({k: globals()[k] for k in (
-            "QUANT_TYPE", "ABSMAX_DQ", "R", "ALPHA", "LR", "STEPS", "GRAD_ACCUM", "SEQ", "N_TRAIN", "TOKEN_BUDGET",
+            "QUANT_TYPE", "ABSMAX_DQ", "R", "ALPHA", "LR", "STEPS", "GRAD_ACCUM", "SEQ", "N_TRAIN", "TOKEN_BUDGET", "SORT_ROWS",
             "EVAL_EVERY", "TRAIN_EXPERTS", "TRAIN_ATTENTION", "TRAIN_ATTN_4BIT", "TRAIN_ROUTER", "FAST_TRAIN", "LAYER_MAJOR",
         )}, MODEL)
     if snapshot:
@@ -664,9 +799,10 @@ def main():
     model.train()
     log(
         f"training: {STEPS} steps x grad_accum {GRAD_ACCUM} (seq<= {SEQ}), lr={LR}, cosine+warmup, eval every {EVAL_EVERY}"
+        + (f", rows sorted {SORT_ROWS} at a time" if SORT_ROWS != 64 else "")
     )
     budget = TOKEN_BUDGET
-    stream, t0, ema, best = _BatchStream(data, budget, _PAD_ID, DEVICE), time.time(), None, float("inf")
+    stream, t0, ema, best = _BatchStream(data, budget, _PAD_ID, DEVICE, SORT_ROWS), time.time(), None, float("inf")
     tok_seen, step = 0, 0
     if SAVE_EVERY or snapshot:
         after = resume.after_load(model, opt, data, eval_data, absmax_stacks)
@@ -716,6 +852,12 @@ def main():
         log(f"card memory: PyTorch may hold {room['cap'] / 1e9:.2f} of {room['total'] / 1e9:.2f} GB, to leave {room['margin'] >> 20} MiB for the driver "
             f"beside the {room['outside'] / 1e9:.2f} GB in use outside it; {room['free'] >> 20} MiB are free now ({MARGIN_ENV})")
     reset_offload_stats()  # measure the training loop only (drop load/BEFORE-eval transfers)
+    pad_mask = _wants_pad_mask(model.config)
+    if not pad_in_experts:
+        log(f"{pad_experts.leave_padding_out(model)} expert stacks leave the padding out ({pad_experts.ENV}=0)")
+    if keep_gb and ABSMAX_DQ and absmax_stacks != sum(type(m).__name__ == "ExpertsLoRA" for m in model.modules()):
+        raise SystemExit(f"{KEEP_ENV}={keep_gb:g}: the price takes every expert stack's absmax as compressed, and {absmax_stacks} are. Set E4B_ABSMAX_DQ=0")
+    kept = _keep_layers(model, keep_gb) if keep_gb else None
     while step < STEPS:
         if _clock:
             _clock.step_start()
@@ -723,17 +865,20 @@ def main():
         opt.zero_grad()
         if _clock:
             _clock.stop()
-        loss_acc, step_tok, out, failed = 0.0, 0, None, False
+        loss_acc, step_tok, loss, failed = 0.0, 0, None, False
         try:
             if LAYER_MAJOR:
                 from .engines.layer_major import layer_major_step
 
                 if _clock:
                     _clock.start("data")
-                mbs = []
+                mbs, atts = [], []
                 for _ in range(GRAD_ACCUM):
                     ids, lbl, att = stream.next()
-                    mbs.append({"input_ids": ids, "labels": lbl, "attention_mask": att})
+                    atts.append(att)
+                    mbs.append({"input_ids": ids, "labels": lbl, "attention_mask": att if pad_mask else None})
+                    if not pad_in_experts:
+                        mbs[-1]["real_places"] = pad_experts.real_places(att)
                 if _clock:
                     _clock.stop()
                     _clock.start("layer_major")  # forward + the one backward: its own phase, never read against "forward"
@@ -742,26 +887,28 @@ def main():
                     _clock.stop()
                     _clock.start("loss_sync")
                 loss_acc = sum(float(x) for x in losses) / GRAD_ACCUM
-                step_tok = sum(int(b["attention_mask"].sum()) for b in mbs)
+                step_tok = sum(int(a.sum()) for a in atts)
                 if _clock:
                     _clock.stop()
             for _ in range(0 if LAYER_MAJOR else GRAD_ACCUM):
                 if _clock:
                     _clock.start("data")
                 ids, lbl, att = stream.next()
+                places = None if pad_in_experts else pad_experts.real_places(att)
                 if _clock:
                     _clock.stop()
                     _clock.start("forward")
-                out = model(input_ids=ids, labels=lbl, attention_mask=att)
+                with pad_experts.computing(places):                             # the backward's recomputes have it from the checkpoint
+                    loss = model(input_ids=ids, labels=lbl, attention_mask=att if pad_mask else None).loss          # the output's logits go here, not after the backward
                 if _clock:
                     _clock.stop()
                     _clock.start("backward")
                 with deterministic_backward():
-                    (out.loss / GRAD_ACCUM).backward()
+                    (loss / GRAD_ACCUM).backward()
                 if _clock:
                     _clock.stop()
                     _clock.start("loss_sync")
-                loss_acc += out.loss.item() / GRAD_ACCUM
+                loss_acc += loss.item() / GRAD_ACCUM
                 step_tok += int(att.sum())
                 if _clock:
                     _clock.stop()
@@ -776,16 +923,22 @@ def main():
             # so back off and keep training. The whole step is discarded (a partial
             # backward has already accumulated some grads) and retried at half the budget, from
             # its own first row: the rows of the steps already taken do not come again.
-            if budget <= _MIN_TOKEN_BUDGET:
+            if budget <= _MIN_TOKEN_BUDGET and kept is None:
                 raise
             failed = True
         if failed:
-            # Outside the handler: the exception's traceback holds the failed forward's tensors, `out` the graph of the last
+            # Outside the handler: the exception's traceback holds the failed forward's tensors, `loss` the graph of the last
             # loss, and the rest its inputs. All are gone before the cache is emptied, so the retry has the whole card.
-            out = ids = lbl = att = mbs = losses = None
+            loss = ids = lbl = att = atts = mbs = losses = places = None
             opt.zero_grad(set_to_none=True)
             release_staged_experts(model)
             torch.cuda.empty_cache()
+            if kept is not None:                                      # half the budget would keep more layers and fill the card again
+                kept.remove()
+                kept = None
+                stream.rewind(budget)
+                log(f"  [oom] step {step + 1}: {KEEP_ENV}={keep_gb:g} is too much for this card. Every layer is recomputed from here on, and this step is made again")
+                continue
             budget = max(budget // 2, _MIN_TOKEN_BUDGET)
             stream.rewind(budget)
             log(f"  [oom] step {step + 1}: halving TOKEN_BUDGET -> {budget} and retrying "
@@ -834,6 +987,14 @@ def main():
         f"| peak GPU mem: {torch.cuda.max_memory_allocated() / 1e9:.2f} GB (offload={'on' if OFFLOAD_EXPERTS else 'off'})"
     )
     offload_stats_report(log)  # no-op unless E4B_OFFLOAD_STATS=1
+    if not pad_in_experts:
+        s = pad_experts.STATS
+        log(f"padding: {s['left_out']} of {s['places']} places in {s['calls']} expert calls were left out")
+        pad_experts.compute_padding_again(model)
+    if kept is not None:
+        s = kept.report()
+        log(f"kept layers: {s['layer_passes_kept']} of {s['layer_passes']} layer passes were not recomputed")
+        kept.remove()
     if _tprof is not None:
         _tprof.__exit__(None, None, None)
         _tbl = _tprof.key_averages().table(sort_by="cuda_time_total",
@@ -852,7 +1013,7 @@ def main():
         out_path = os.environ.get("TR1_CENSUS_OUT", "tr1_census.json")
         _clock.write(out_path, {
             "model": MODEL, "seq": SEQ, "steps": STEPS,
-            "grad_accum": GRAD_ACCUM, "token_budget": TOKEN_BUDGET,
+            "grad_accum": GRAD_ACCUM, "token_budget": TOKEN_BUDGET, "sort_rows": SORT_ROWS,
             # the OOM backoff halves the LIVE budget; the env value
             # alone cannot explain an A/A phase drift between runs
             # that settled at different effective budgets

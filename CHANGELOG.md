@@ -6,7 +6,7 @@ Changes merged since the last release are one file each in [`changelog.d/`](chan
 
 ## 0.61.0 — 2026-12-25 — continue an interrupted training run, and silent errors fixed
 
-**0.61.0** needs grouped-nf4-gemm 0.43.0+. The kernels' own refusal of second gradients needs 0.54.0.
+**0.61.0** needs grouped-nf4-gemm 0.43.0+. The kernels' own refusal of second gradients and `GNF4_DECODED_FROM_ROWS` need 0.54.0.
 
 **Retrain these adapters:** `QLoRASetup.keep_moe_layers > 0` (default 0), 0.49.0–0.60.0 did not train the kept
 layers' attention adapters and gave earlier layers wrong gradients, also training only experts. `E4B_CKPT_OFFLOAD=0` runs were right.
@@ -21,6 +21,14 @@ fused rotary was skipped.
 - **Keep layers by length** (Qwen3-MoE, off by default): `QLoRASetup(keep_layers_under_gb=N)` keeps as many whole layers as each micro-batch
   leaves room for. N counts what PyTorch allocates, so stay well below the card's size. With bf16 expert adapters it also turns on
   `NF4_QLORA_COMPACT_DELTA=1` for the whole process; set it to `0` first and only the kept layers use it. What it saves is in the table below.
+- **Padded batches in less time** (`python -m experts4bit_qlora.train`, all off by default): `E4B_TRAIN_PAD_EXPERTS=0` and `E4B_TRAIN_PAD_MASK=0` leave the
+  padding out of the experts and of the attention's mask, and `GNF4_DECODED_FROM_ROWS=on` (grouped-nf4-gemm 0.54.0) decodes each expert once in long calls.
+  Whole trainings of Qwen3-30B-A3B on alpaca, where half of all positions were padding, on one RTX 5090 each: with `TOKEN_BUDGET=4096` 139 s in place of 302 (six
+  each), with the default 2,048 and `NF4_QLORA_PAD_BUCKETS=1` 191 s in place of 233 (five each). Both ended at the same held-out loss. Rows with less padding gain less.
+- **More for the same trainer,** also off by default: `SORT_ROWS=256` sorts more rows by length at a time and took another 17 % off a pass; after the first 500 rows the held-out loss was 10 %
+  higher, from about 3,000 on it was not. `E4B_TRAIN_KEEP_LAYERS_GB=28` keeps whole layers on a 32 GB card: 7 to 10 % off a step, the same gradients, up to 3.3 GB more.
+  `EVAL_TOKENS=4096` evaluates several rows at once: 3 s in place of 40. No claim row for these times; the gradients were compared by the lane's own check
+  ([results](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/dnm/RESULTS-dnm.md)).
 - **8-bit AdamW:** `build_optimizer(prepared, "adamw_8bit", lr=...)` waits for the card once a step, not after every tensor. bitsandbytes' own class
   is unchanged.
 - **Half the experts:** a [published cut](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/docs/HALF-SIZE-MOE.md) of Qwen3.6-35B-A3B trains in 17.3 GB, not 27.3. On SQL over five
@@ -34,7 +42,8 @@ fused rotary was skipped.
 | slower processor (one core: 18.3 million loop steps a second) | 1,761 and 1,822 ms | 2,247 and 2,219 ms |
 | faster processor (30.5 to 32.7) | 1,153 and 1,142 ms | 1,420 and 1,420 ms |
 
-Medians of steps 11 to 60, two draws each, with this release's package code, torch 2.14.1 and Triton 3.7.1, which was installed separately. The requirement
+Medians of steps 11 to 60, two draws each, with this release's package code before the switches for padded batches were added (all off by default; not run again since),
+torch 2.14.1 and Triton 3.7.1, which was installed separately. The requirement
 was under 1,925 ms in every draw with kept layers, and it was met on both machines. The first plan asked for two machines with the slower class of processor; by that
 plan alone it is not established. Allowing a faster one was registered after the first machine had finished and before the second was rented. On the one step
 that was checked, all 576 gradient tensors were the same, byte for byte. **Not for a 24 GB card:** PyTorch allocated 23.8 GB and reserved 25.3 GB, and the
@@ -96,6 +105,67 @@ command on Alpaca rows, without those settings, the first 34 steps and the large
 an upper bound of 11.61. No full run was made, and by our 0.8 GB allowance neither card has room for a screen as well
 ([results](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/cc12/RESULTS-cc12.md)).
 
+### Training: the padding can be left out of the attention's mask and out of the experts (both off by default)
+
+The trainer pads the rows of a micro-batch on the right to one width. On its own data about half of all positions are padding. No token ever sees
+them, and they have no loss.
+
+- `E4B_TRAIN_PAD_MASK=0` leaves the padding mask out of the training forward, so PyTorch may take its causal attention kernel. On one RTX 5090 it
+  saved 8 % of a long micro-batch, with gradients as near fp32 as today's, and the trainer's two loops ran with it and
+  `GNF4_DECODED_FROM_ROWS=on` together (`bench/dnm/RESULTS-dnm.md`).
+- `E4B_TRAIN_PAD_EXPERTS=0` calls the experts with the tokens alone. The tokens' losses and gradients stay the same up to rounding, and a checkpointed
+  layer's recompute has its own micro-batch's places, in the layer-major step too. In the trainer's own loop on alpaca, on one RTX 5090, it
+  saved 38 % of a step, and 46 % together with the two switches above, with the experts' gradients as near fp32 as today's. It held 1.3 GB more. Six whole
+  trainings with all three switches took 54 % less time than six with today's settings, 139 s in place of 302, and ended at the same loss
+  (`bench/dnm/RESULTS-dnm.md`). That was with `TOKEN_BUDGET=4096`. At the default of 2048, with `NF4_QLORA_PAD_BUCKETS=1` beside them, five whole trainings took 191 s in place of
+  233, 18 % less, with the same loss and the same memory. `GNF4_DECODED_FROM_ROWS=on` hardly acts there.
+  With fewer rows a call can fall below the size from which `GNF4_DECODED_FROM_ROWS=on` decodes an expert once. `TRAIN_ARENA` is refused with it. A resumed run
+  that sets it differently says so in its log and goes on.
+- `layer_major_step` takes `real_places` in a micro-batch, for models whose experts leave the padding out (`engines/pad_experts.py`).
+
+### Training: how many rows are sorted by length at a time can be set (`SORT_ROWS`, 64 by default)
+
+The trainer sorts its rows by length, 64 at a time, before it cuts them into micro-batches. Each lot begins with its shortest rows, right behind the
+longest of the lot before, and a micro-batch across that border is mostly padding. On alpaca with `TOKEN_BUDGET=4096` half of all positions are padding.
+`SORT_ROWS=256` leaves 23 %, and 4,000 rows need 103 micro-batches in place of 161. With the same `GRAD_ACCUM` a pass then has fewer steps. On one
+RTX 5090, with the three switches above on in both, one pass took 17 % less time, and in six seeds it ended at a held-out loss that was no higher. Both had arrived
+from about 3,000 rows on. After the first 500 rows the loss was 10 % higher, so this doesn't say that a training learns as much from each row
+(`bench/dnm/RESULTS-dnm.md`). The three switches and `SORT_ROWS=256` together took 56 % less time than today's settings, 108 s in place of 247. A resumed run refuses another value, because its place in the data depends on it.
+
+### Training: whole decoder layers can be kept instead of recomputed (`E4B_TRAIN_KEEP_LAYERS_GB`, off by default)
+
+Gradient checkpointing runs every decoder layer twice. `E4B_TRAIN_KEEP_LAYERS_GB=24` gives `python -m experts4bit_qlora.train` what `keep_layers_under_gb` gives a loop of your
+own: for each micro-batch as many of the last layers are kept as fit under that many GB allocated, and the gradients are the same bytes (but with `E4B_DOWN_SKIP=1`, where the recompute itself rounds one of them another way). PyTorch's cache and CUDA's own memory
+come on top, so give a number well below the card's size.
+
+- It needs Qwen3-MoE, `FAST_TRAIN=1`, the experts on the card, both adapters and a frozen router. Anything else is refused, and nearly all of it before the model is loaded.
+- It goes together with `E4B_TRAIN_PAD_EXPERTS=0`, and then asks for `NF4_QLORA_PAD_BUCKETS=1` too. Layers are priced with the padding, so fewer may be kept than would fit.
+- If the card runs out of memory with it, the trainer recomputes every layer from that step on. The token budget is halved only if that doesn't help.
+- `keep_layers_under` now refuses `NF4_QLORA_PAD_BUCKETS=0`, and a `NF4_QLORA_PAD_BUCKETS_MIN_ROWS` above the default. With them a kept layer could hold more than its price.
+- **What it saves:** with `E4B_TRAIN_KEEP_LAYERS_GB=28` on one RTX 5090, in the trainer's own loop on alpaca, 10 % of a step at `TOKEN_BUDGET=2048` and 7 % at 4096, and 4 %
+  at both with 26. That is beside `E4B_TRAIN_PAD_EXPERTS=0`, `E4B_TRAIN_PAD_MASK=0`, `GNF4_DECODED_FROM_ROWS=on` and `NF4_QLORA_PAD_BUCKETS=1`. The gradients were the same bytes, and
+  the peak stayed under the limit: 27.2 GB allocated, 1.8 to 3.3 GB more than without it (`bench/dnm/RESULTS-dnm.md`).
+
+After a step that ran out of memory with `TOKEN_BUDGET=0` the stream now gives that step's rows again.
+
+The trainer also no longer holds a micro-batch's output, with its logits, during the backward. Losses and gradients are the same.
+
+### Training: a held-out evaluation can take several rows in one forward (`EVAL_TOKENS`, off by default)
+
+The trainer sent every held-out row through the model alone. `EVAL_TOKENS=4096` puts rows of like length into one forward of at most 4,096 places. Every row still counts
+with the mean of its own tokens, so the number is the same up to rounding. Rows for which the card has no room together go one by one. On one
+RTX 5090 with all experts on the card a look at 256 rows took 3 s in place of 40, and its loss was 0.01 and 0.19 % higher in two trainings (the bar was 0.3 %). With the
+experts in the host's memory 64 rows took 3 s in place of 47, but the loss was up to 0.31 % higher, so it isn't recommended there. The number is the mean of the rows' own
+means, and with few rows one very short answer can move it that far (`bench/dnm/RESULTS-dnm.md`).
+
+### The memory estimate knows of `GNF4_DECODED_FROM_ROWS`
+
+- grouped-nf4-gemm's switch makes long training calls decode their weights once. With the card named, `estimate_qlora_footprint` and
+  `keep_layers_under_gb` now count those weights, by the kernels' own length rule.
+- On Qwen3-30B-A3B the numbers stay as they were at the default chunk of 256 MiB: the adapters' backward needs more, at another
+  time. A larger `GNF4_DECODED_MAX_BYTES` raises the price and keeps fewer layers.
+- A layer-major step's pooled micro-batches are priced at the routes of their pooled length.
+
 ### Second gradients: an error instead of a wrong number
 
 `backward(create_graph=True)` and `torch.autograd.grad(..., create_graph=True)` gave wrong second gradients without an error through five
@@ -144,6 +214,7 @@ With `keep_layers_under_gb` and bf16 expert adapters, `NF4_QLORA_COMPACT_DELTA=1
 
 ### KBS read (#2391): the release's code under 1,925 ms a step on two more RTX 5090 machines
 
+- Not repeated since lane DNM's switches, all off by default, were added to the release: "the release's code" here is that of 2026-12-25.
 - With `keep_layers_under_gb=24.0` the release's code read 1,761 and 1,822 ms a step on a machine of the registered class, and 1,153 and 1,142 ms on one with a faster processor. Allocated: 23.79 GB. The gradients of step 43, the one that was checked, are the same bytes as without the setting.
 - The second machine is there by amendment 2, written after the first box had run. By the registered plan alone, which asks for two machines of the class, the requirement is not established.
 - **No setting for a 24 GB card:** 25.3 GB were reserved. The page is `bench/kbs/RESULTS-kbs.md`.

@@ -1,0 +1,13 @@
+{
+ "memory": {
+  "bytes": 127266717696,
+  "floor": 100000000000,
+  "holds": true
+ },
+ "disk_free": 343592738816,
+ "net_bytes_s": 290922724.61595356,
+ "cards": [
+  "NVIDIA GeForce RTX 5090, 580.178.04, 32607 MiB, 500.00 W"
+ ],
+ "others_cores": 0.0
+}

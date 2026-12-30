@@ -1,0 +1,200 @@
+{
+ "places": {
+  "card": {
+   "number": "SAME",
+   "time": "FASTER"
+  },
+  "host": {
+   "number": "OTHER",
+   "time": "FASTER"
+  }
+ },
+ "runs": {
+  "card-today": {
+   "apart": 0.0018648335228914625,
+   "looks of the same way": 0.0,
+   "loss": {
+    "alone": [
+     1.0739938925198658,
+     1.0739938925198658,
+     1.0739938925198658
+    ],
+    "together": [
+     1.0759967123340175,
+     1.0759967123340175,
+     1.0759967123340175
+    ]
+   },
+   "a row's own, the furthest": 0.09075570106506348,
+   "a row's own, on average": 0.008964925402324297,
+   "seconds": {
+    "alone": [
+     42.86,
+     39.84,
+     39.8
+    ],
+    "together": [
+     3.1,
+     3.09,
+     3.1
+    ]
+   },
+   "times as fast": 12.9,
+   "time": "FASTER",
+   "forwards": {
+    "alone": 256,
+    "together": 6
+   },
+   "padding": 0.186,
+   "peak_gb": {
+    "training": 23.87,
+    "alone": 22.51,
+    "together": 23.46
+   },
+   "step_s": 3.39
+  },
+  "card-new": {
+   "apart": 9.576040594327928e-05,
+   "looks of the same way": 0.0,
+   "loss": {
+    "alone": [
+     1.0734218415163923,
+     1.0734218415163923,
+     1.0734218415163923
+    ],
+    "together": [
+     1.0735246328276844,
+     1.0735246328276844,
+     1.0735246328276844
+    ]
+   },
+   "a row's own, the furthest": 0.22579175233840942,
+   "a row's own, on average": 0.010494898595425184,
+   "seconds": {
+    "alone": [
+     40.34,
+     40.29,
+     40.26
+    ],
+    "together": [
+     2.77,
+     2.76,
+     2.77
+    ]
+   },
+   "times as fast": 14.5,
+   "time": "FASTER",
+   "forwards": {
+    "alone": 256,
+    "together": 6
+   },
+   "padding": 0.186,
+   "peak_gb": {
+    "training": 25.36,
+    "alone": 22.5,
+    "together": 23.45
+   },
+   "step_s": 1.81
+  },
+  "host-today": {
+   "apart": 0.0030514835197026358,
+   "looks of the same way": 0.0,
+   "loss": {
+    "alone": [
+     1.0346643765224144,
+     1.0346643765224144,
+     1.0346643765224144
+    ],
+    "together": [
+     1.0378216378157958,
+     1.0378216378157958,
+     1.0378216378157958
+    ]
+   },
+   "a row's own, the furthest": 0.17553412914276123,
+   "a row's own, on average": 0.01438676961697638,
+   "seconds": {
+    "alone": [
+     46.89,
+     46.88,
+     47.62
+    ],
+    "together": [
+     2.92,
+     2.91,
+     2.82
+    ]
+   },
+   "times as fast": 16.1,
+   "time": "FASTER",
+   "forwards": {
+    "alone": 64,
+    "together": 3
+   },
+   "padding": 0.378,
+   "peak_gb": {
+    "training": 10.45,
+    "alone": 8.9,
+    "together": 9.76
+   },
+   "step_s": 4.49,
+   "share of a training that looks every 50 steps": {
+    "alone": 0.173,
+    "together": 0.013
+   }
+  },
+  "host-new": {
+   "apart": 0.002094795380551684,
+   "looks of the same way": 0.0,
+   "loss": {
+    "alone": [
+     1.0349419679259881,
+     1.0349419679259881,
+     1.0349419679259881
+    ],
+    "together": [
+     1.0371099595795386,
+     1.0371099595795386,
+     1.0371099595795386
+    ]
+   },
+   "a row's own, the furthest": 0.2123856544494629,
+   "a row's own, on average": 0.012626145675312728,
+   "seconds": {
+    "alone": [
+     47.34,
+     48.02,
+     48.06
+    ],
+    "together": [
+     2.77,
+     2.8,
+     2.76
+    ]
+   },
+   "times as fast": 17.4,
+   "time": "FASTER",
+   "forwards": {
+    "alone": 64,
+    "together": 3
+   },
+   "padding": 0.378,
+   "peak_gb": {
+    "training": 11.96,
+    "alone": 8.92,
+    "together": 9.78
+   },
+   "step_s": 2.56,
+   "share of a training that looks every 50 steps": {
+    "alone": 0.273,
+    "together": 0.021
+   }
+  }
+ },
+ "why": [],
+ "verdict": "experts on the card: number SAME, time FASTER, today +0.186% and 12.9 times as fast, new +0.010% and 14.5 times as fast; experts on the host: number OTHER, time FASTER, today +0.305% and 16.1 times as fast, new +0.209% and 17.4 times as fast",
+ "says": {
+  "card": "SAME",
+  "host": "OTHER"
+ }
+}

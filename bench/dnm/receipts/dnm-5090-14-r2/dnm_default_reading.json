@@ -1,0 +1,127 @@
+{
+ "seeds": 5,
+ "why": [],
+ "with": {
+  "GNF4_DECODED_FROM_ROWS": "on",
+  "E4B_TRAIN_PAD_MASK": "0",
+  "E4B_TRAIN_PAD_EXPERTS": "0",
+  "NF4_QLORA_PAD_BUCKETS": "1"
+ },
+ "held-out loss": {
+  "before": 2.9852,
+  "today": [
+   1.04144,
+   1.0472,
+   1.03821,
+   1.03868,
+   1.04637
+  ],
+  "new": [
+   1.04067,
+   1.04154,
+   1.04063,
+   1.03981,
+   1.04414
+  ]
+ },
+ "training loss": {
+  "today": [
+   1.21555,
+   1.21626,
+   1.21536,
+   1.21617,
+   1.21512
+  ],
+  "new": [
+   1.21568,
+   1.21557,
+   1.21574,
+   1.21598,
+   1.21602
+  ]
+ },
+ "higher by": {
+  "held-out": [
+   -0.00097,
+   -0.0047,
+   0.00277
+  ],
+  "training": [
+   9e-05,
+   -0.00052,
+   0.00069
+  ]
+ },
+ "between today's seeds": 0.00404,
+ "seconds of training": {
+  "today": [
+   236.3,
+   231.8,
+   231.9,
+   231.8,
+   231.3
+  ],
+  "new": [
+   193.9,
+   190.3,
+   191.0,
+   189.9,
+   191.2
+  ]
+ },
+ "saves_s": [
+  41.3,
+  40.2,
+  42.5
+ ],
+ "share": 0.178,
+ "time": "PAYS",
+ "tokens a second": {
+  "today": 1354,
+  "new": 1646
+ },
+ "peak_gb": {
+  "today": 26.1,
+  "new": 26.11
+ },
+ "each": {
+  "held-out": "AS GOOD",
+  "training": "AS GOOD"
+ },
+ "verdict": "training AS GOOD (held-out loss -0.10%, -0.47% to +0.28%; training loss +0.01%, -0.05% to +0.07%); time PAYS (41.3 s, 18%)",
+ "of the training's calls": {
+  "A": {
+   "expert by expert": {
+    "A-0": 0.0,
+    "A-1": 0.0,
+    "A-2": 0.0,
+    "A-3": 0.0,
+    "A-4": 0.0
+   },
+   "decoded once": {
+    "A-0": 0.0,
+    "A-1": 0.0,
+    "A-2": 0.0,
+    "A-3": 0.0,
+    "A-4": 0.0
+   }
+  },
+  "C": {
+   "expert by expert": {
+    "C-0": 0.0,
+    "C-1": 0.0,
+    "C-2": 0.0,
+    "C-3": 0.0,
+    "C-4": 0.0
+   },
+   "decoded once": {
+    "C-0": 0.0386,
+    "C-1": 0.0392,
+    "C-2": 0.0412,
+    "C-3": 0.0377,
+    "C-4": 0.0384
+   }
+  }
+ },
+ "says": "AS GOOD"
+}

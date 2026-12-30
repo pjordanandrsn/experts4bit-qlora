@@ -143,7 +143,7 @@ The offload row uses a different training setup.
 
 ## New in 0.61.0
 
-It needs grouped-nf4-gemm 0.43.0+. The kernels' own refusal of second gradients needs 0.54.0.
+It needs grouped-nf4-gemm 0.43.0+. The kernels' own refusal of second gradients and `GNF4_DECODED_FROM_ROWS` need 0.54.0.
 
 **Retrain these adapters:** `QLoRASetup.keep_moe_layers > 0` (default 0), 0.49.0–0.60.0 did not train the kept
 layers' attention adapters and gave earlier layers wrong gradients, also training only experts. `E4B_CKPT_OFFLOAD=0` runs were right.
@@ -158,6 +158,14 @@ fused rotary was skipped.
 - **Keep layers by length** (Qwen3-MoE, off by default): `QLoRASetup(keep_layers_under_gb=N)` keeps as many whole layers as each micro-batch
   leaves room for. N counts what PyTorch allocates, so stay well below the card's size. With bf16 expert adapters it also turns on
   `NF4_QLORA_COMPACT_DELTA=1` for the whole process; set it to `0` first and only the kept layers use it. What it saves is in the table below.
+- **Padded batches in less time** (`python -m experts4bit_qlora.train`, all off by default): `E4B_TRAIN_PAD_EXPERTS=0` and `E4B_TRAIN_PAD_MASK=0` leave the
+  padding out of the experts and of the attention's mask, and `GNF4_DECODED_FROM_ROWS=on` (grouped-nf4-gemm 0.54.0) decodes each expert once in long calls.
+  Whole trainings of Qwen3-30B-A3B on alpaca, where half of all positions were padding, on one RTX 5090 each: with `TOKEN_BUDGET=4096` 139 s in place of 302 (six
+  each), with the default 2,048 and `NF4_QLORA_PAD_BUCKETS=1` 191 s in place of 233 (five each). Both ended at the same held-out loss. Rows with less padding gain less.
+- **More for the same trainer,** also off by default: `SORT_ROWS=256` sorts more rows by length at a time and took another 17 % off a pass; after the first 500 rows the held-out loss was 10 %
+  higher, from about 3,000 on it was not. `E4B_TRAIN_KEEP_LAYERS_GB=28` keeps whole layers on a 32 GB card: 7 to 10 % off a step, the same gradients, up to 3.3 GB more.
+  `EVAL_TOKENS=4096` evaluates several rows at once: 3 s in place of 40. No claim row for these times; the gradients were compared by the lane's own check
+  ([results](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/dnm/RESULTS-dnm.md)).
 - **8-bit AdamW:** `build_optimizer(prepared, "adamw_8bit", lr=...)` waits for the card once a step, not after every tensor. bitsandbytes' own class
   is unchanged.
 - **Half the experts:** a [published cut](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/docs/HALF-SIZE-MOE.md) of Qwen3.6-35B-A3B trains in 17.3 GB, not 27.3. On SQL over five
@@ -171,7 +179,8 @@ fused rotary was skipped.
 | slower processor (one core: 18.3 million loop steps a second) | 1,761 and 1,822 ms | 2,247 and 2,219 ms |
 | faster processor (30.5 to 32.7) | 1,153 and 1,142 ms | 1,420 and 1,420 ms |
 
-Medians of steps 11 to 60, two draws each, with this release's package code, torch 2.14.1 and Triton 3.7.1, which was installed separately. The requirement
+Medians of steps 11 to 60, two draws each, with this release's package code before the switches for padded batches were added (all off by default; not run again since),
+torch 2.14.1 and Triton 3.7.1, which was installed separately. The requirement
 was under 1,925 ms in every draw with kept layers, and it was met on both machines. The first plan asked for two machines with the slower class of processor; by that
 plan alone it is not established. Allowing a faster one was registered after the first machine had finished and before the second was rented. On the one step
 that was checked, all 576 gradient tensors were the same, byte for byte. **Not for a 24 GB card:** PyTorch allocated 23.8 GB and reserved 25.3 GB, and the
