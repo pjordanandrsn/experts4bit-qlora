@@ -143,6 +143,19 @@ def test_a_clean_run_says_what_kept_layers_save():
     assert got["layers kept under 28 GB"] == "NO YES" and got["layers kept under 26 GB"] == LANE.PAYS and set(says(made(), {}).values()) == {"NO YES"}          # and without the gradients' part there is no yes at all
 
 
+@pytest.mark.parametrize("bad", [red.USUAL, red.FULL])
+def test_each_budgets_times_need_that_budgets_gradients(tmp_path, bad):
+    docs = {short: made(name) for short, name in own.SHORT.items()}
+    turns = docs[next(s for s, n in own.SHORT.items() if n == red.BYTES[bad])]
+    next(s for w, s in zip(turns["plan"], turns["steps"]) if w["arm"] == "C")["gradients"]["sha256"] = "another"
+    for short, doc in docs.items():
+        (tmp_path / f"turns-{short}.json").write_text(json.dumps(doc))
+    times = red.reading(tmp_path)["times"]
+    for name in (red.USUAL, red.FULL):
+        said = {k: v["verdict"] for k, v in times[name]["changes"].items()}
+        assert said["layers kept under 28 GB"] == ("NO YES" if name == bad else LANE.PAYS) and said["layers kept under 26 GB"] == LANE.PAYS, (name, said)
+
+
 def test_over_its_limit_an_arm_gets_no_yes():
     usual = says(made())
     for phase, n in (("timed", 5), ("warm", 0)):
