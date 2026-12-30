@@ -8,8 +8,9 @@ them, and they have no loss.
   `GNF4_DECODED_FROM_ROWS=on` together (`bench/dnm/RESULTS-dnm.md`).
 - `E4B_TRAIN_PAD_EXPERTS=0` calls the experts with the tokens alone. The tokens' losses and gradients stay the same up to rounding, and a checkpointed
   layer's recompute has its own micro-batch's places, in the layer-major step too. In the trainer's own loop on alpaca, on one RTX 5090, it
-  saved 38 % of a step, and 46 % together with the two switches above, with the experts' gradients as near fp32 as today's. It held 1.3 GB more. **No whole
-  training has run with it yet** (`bench/dnm/RESULTS-dnm.md`).
+  saved 38 % of a step, and 46 % together with the two switches above, with the experts' gradients as near fp32 as today's. It held 1.3 GB more. Six whole
+  trainings with all three switches took 54 % less time than six with today's settings, 139 s in place of 302, and ended at the same loss
+  (`bench/dnm/RESULTS-dnm.md`).
   With fewer rows a call can fall below the size from which `GNF4_DECODED_FROM_ROWS=on` decodes an expert once. `TRAIN_ARENA` is refused with it. A resumed run
   that sets it differently says so in its log and goes on.
 - `layer_major_step` takes `real_places` in a micro-batch, for models whose experts leave the padding out (`engines/pad_experts.py`).

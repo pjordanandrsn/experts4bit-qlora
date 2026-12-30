@@ -1,4 +1,8 @@
-# Lane DNM, results: on rows that are half padding, the three switches save 46 % of the trainer's step
+# Lane DNM, results: with the three switches a whole training takes less than half the time and ends at the same loss
+
+**Six trainings each, Qwen3-30B-A3B on one RTX 5090, 4,000 rows of alpaca, about half of all positions padding: 302 s with today's settings, 139 s with all three switches.** The held-out loss ends 0.12 % lower (95 % interval: 0.25 % lower to 0.01 % higher), which is `AS GOOD`. The new setting holds 1.5 GB more memory at its peak.
+
+What each switch saves of a step:
 
 | switches, all off by default | one by one | layer-major, experts offloaded |
 |---|---:|---:|
@@ -7,7 +11,7 @@
 | `GNF4_DECODED_FROM_ROWS=on` and `E4B_TRAIN_PAD_MASK=0` | 1,224, 22 % less | 1,396, 18 % less |
 | **all three** | 839, **46 % less** | 1,018, **40 % less** |
 
-Qwen3-30B-A3B, one RTX 5090, e4b's own trainer on alpaca, where half of all positions are padding. The sixth box decided it. The experts' gradients are as near to fp32 as today's. **No whole training was run with all three yet. The switches exist on development branches, and no release has them.**
+Qwen3-30B-A3B, one RTX 5090, e4b's own trainer on alpaca, where half of all positions are padding. The sixth box decided it. The experts' gradients are as near to fp32 as today's. **The switches exist on development branches, and no release has them.**
 
 On long micro-batches with little padding (about 3,800 positions, the fourth box) the two earlier switches had these savings:
 
@@ -17,6 +21,41 @@ On long micro-batches with little padding (about 3,800 positions, the fourth box
 | no padding mask | `E4B_TRAIN_PAD_MASK=0` | **`PAYS`** | 8 % |
 | both | | **`PAYS`** | 25 % |
 | chunks of 64 MiB | | nothing shown | |
+
+# The seventh box: whole trainings with all three switches
+
+**Read on 2026-12-30.** [Amendment 6](DNM-AMENDMENT-6.md) was public before it ran. Kit: `f23ba612e`. Six seeds, each with both settings, on the same rows in the same order: 80 steps of two micro-batches, once through 4,000 rows. All twelve runs count. The verdict is **`AS GOOD`** for both losses, and **`PAYS`** for the time.
+
+| seed | held-out loss, today | new | training's own loss, today | new | time, today | new |
+|---|---:|---:|---:|---:|---:|---:|
+| 0 | 1.0258 | 1.0257 | 1.2307 | 1.2301 | 304 s | 144 s |
+| 1 | 1.0229 | 1.0228 | 1.2307 | 1.2313 | 303 s | 139 s |
+| 2 | 1.0232 | 1.0219 | 1.2302 | 1.2304 | 302 s | 139 s |
+| 3 | 1.0257 | 1.0221 | 1.2304 | 1.2307 | 304 s | 139 s |
+| 4 | 1.0245 | 1.0233 | 1.2310 | 1.2306 | 299 s | 138 s |
+| 5 | 1.0227 | 1.0215 | 1.2307 | 1.2308 | 300 s | 138 s |
+
+| new against today, within a seed | the mean | 95 % interval |
+|---|---:|---:|
+| held-out loss, 256 rows, 3.3151 before training | 0.12 % lower | 0.25 % lower to 0.01 % higher |
+| training's own loss, steps 21 to 80 | the same | 0.03 % lower to 0.04 % higher |
+| time of all steps | 162.5 s less, **54 %** | 160.9 to 164.1 s |
+
+- Real tokens a second: 1,042 with today's settings, 2,256 with the new ones.
+- The time is that of the steps by the trainer's own clock. Loading the model and looking at the held-out rows come on top, and cost the same in both.
+- This card was limited to 450 W, below the usual 575. Its clock was 2,737 MHz in the middle of all samples under load.
+
+| expected | read |
+|---|---|
+| `AS GOOD` | yes |
+| the held-out losses of a seed within 0.3 %, the training's own within 0.1 % | 0.35 % once, otherwise within 0.13 %; the training's own within 0.05 % |
+| 40 to 48 % of the time saved | **more: 54 %** |
+| 1 to 1.5 GB more memory | yes, 25.38 GB in place of 23.93 |
+| the seeds of one setting lie further apart than the two settings of one seed | not shown: about as far (0.14 % and 0.12 %, standard deviations) |
+
+**What follows by the plan:** the three switches go into the next release, off by default, and the trainer's text names them together. Whether they become the default is the owner's choice.
+
+**What this doesn't show:** other models or data, longer trainings, and whole trainings with offloaded experts. The switches were compared only together.
 
 # The sixth box: the padding left out of the experts
 
@@ -72,7 +111,7 @@ The memory was not measured further. One likely cause is that a third of the ada
 
 ## What follows
 
-As the plan says, whole trainings with all three switches are next ([Amendment 6](DNM-AMENDMENT-6.md)). Until they are read, the padding switch goes into no release.
+As the plan says, whole trainings with all three switches were next ([Amendment 6](DNM-AMENDMENT-6.md)). The seventh box read them.
 
 # The fifth box: e4b's own training loop with both switches
 
