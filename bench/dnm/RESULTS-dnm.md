@@ -34,7 +34,7 @@ On long micro-batches with little padding (about 3,800 positions, the fourth box
 | steps of two micro-batches | 80 | 51 |
 | padding | 49 % | 23 % |
 | tokens a micro-batch | 1,965 | 3,077 |
-| held-out loss at the end, the mean of the six seeds | 1.0419 | 1.0364 |
+| held-out loss at the end, the mean of the six seeds | 1.0423 | 1.0364 |
 | peak of the memory | 25.4 GB | 24.8 GB |
 
 **The held-out loss ends 0.56 % lower with 256** (95 % interval: 0.78 to 0.34 % lower). It was to be at most 1 % higher. **It learns more slowly at first:** after about 500 rows its loss is 10 % higher, because it has made a third fewer steps.
