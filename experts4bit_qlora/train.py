@@ -396,7 +396,9 @@ def _print_env_help(which: str) -> None:
               "  E4B_TRAIN_PAD_MASK=0 E4B_TRAIN_PAD_EXPERTS=0 GNF4_DECODED_FROM_ROWS=on\n"
               "  Together they took 54 % less time for 80 steps of Qwen3-30B-A3B, all on one RTX 5090, with TOKEN_BUDGET=4096, and ended at\n"
               "  the same held-out loss. They held 1.4 GB more. SORT_ROWS=256 took another 17 % off one pass over 4,000 rows. It makes\n"
-              "  fewer steps of a pass, and the held-out loss was higher until about 3,000 rows. (bench/dnm/RESULTS-dnm.md)")
+              "  fewer steps of a pass, and the held-out loss was higher until about 3,000 rows. (bench/dnm/RESULTS-dnm.md)\n"
+              "  EVAL_TOKENS=4096, with all experts on the card: a look at 256 rows took 3 s in place of 40, and its loss was at most\n"
+              "  0.19 % off. Not with OFFLOAD_EXPERTS=1: there one very short answer among 64 rows moved it by 0.3 %.")
     print("\nexample:\n  MODEL=Qwen/Qwen3-30B-A3B OFFLOAD_EXPERTS=1 STEPS=100 \\\n"
           f"    python -m experts4bit_qlora.{which}")
 

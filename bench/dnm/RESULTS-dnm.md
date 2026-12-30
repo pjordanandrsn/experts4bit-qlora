@@ -4,6 +4,8 @@
 
 With the three switches on, sorting 256 rows by length at a time in place of 64 (`SORT_ROWS=256`) takes another 17 % off one pass, and it ends at a held-out loss that is no higher. Measured together against today's settings the four take 56 % less time. One micro-batch of 8,192 places in place of two of 4,096 saves another 6 % and ends 0.8 % higher, so it isn't recommended.
 
+At the trainer's default token budget, 2,048, single steps take 20 % less time with the three switches and 27 % less if the adapters' products are also padded by buckets in every call (`NF4_QLORA_PAD_BUCKETS=1`). Whole trainings there are not read yet. A held-out evaluation with several rows in one forward (`EVAL_TOKENS=4096`) is 13 to 14 times as fast with the experts on the card and gives the same number.
+
 What each switch saves of a step:
 
 | switches, all off by default | one by one | layer-major, experts offloaded |
@@ -23,6 +25,75 @@ On long micro-batches with little padding (about 3,800 positions, the fourth box
 | no padding mask | `E4B_TRAIN_PAD_MASK=0` | **`PAYS`** | 8 % |
 | both | | **`PAYS`** | 25 % |
 | chunks of 64 MiB | | nothing shown | |
+
+# The thirteenth box: the adapters padded by buckets in every call
+
+**Read on 2026-12-30.** [Amendment 10](DNM-AMENDMENT-10.md) and, for this box, [Amendment 11](DNM-AMENDMENT-11.md) were public before it ran. Kit: `1d042f71d`. The four settings took turns inside the installed trainer's own loop, on the same rows and with the same weights. All 48 turns of the 24 groups count at both token budgets. The card ran at 2,805 MHz.
+
+`NF4_QLORA_PAD_BUCKETS=1` sorts the experts of a call by how many rows they got, and pads the adapters' products by groups of like size. Without it that happens from 2,048 real tokens a micro-batch on. Shorter ones are padded in one block.
+
+| `TOKEN_BUDGET=2048`, the trainer's default | saves, ms a micro-batch | 95 % interval | share | verdict |
+|---|---:|---:|---:|---|
+| buckets beside the three switches | 66 | 47 to 84 | 9 % | **`PAYS`** |
+| buckets with today's settings | 128 | 115 to 142 | 14 % | **`PAYS`** |
+| the three switches | 183 | 140 to 226 | 20 % | **`PAYS`** |
+| all four against today | 248 | 220 to 277 | 27 % | **`PAYS`** |
+
+| `TOKEN_BUDGET=4096` | saves, ms a micro-batch | 95 % interval | share | verdict |
+|---|---:|---:|---:|---|
+| buckets beside the three switches | 8 | -8 to 24 | 1 % | `NOTHING SHOWN` |
+| buckets with today's settings | 0 | -1 to 1 | 0 % | `NOTHING SHOWN` |
+| the three switches | 922 | 747 to 1,096 | 53 % | **`PAYS`** |
+| all four against today | 930 | 760 to 1,100 | 54 % | **`PAYS`** |
+
+| ms a micro-batch | today | buckets | the three switches | all four |
+|---|---:|---:|---:|---:|
+| 2,048 places, 1,304 tokens on average | 908 | 779 | 725 | 660 |
+| 4,096 places, 1,958 tokens on average | 1,730 | 1,731 | 809 | 800 |
+
+**The gradients: both settings with buckets are `AS NEAR AS A`,** in nine pairs at 2,048 places. The middle one of the experts' adapters lies 0.50 % from fp32 with today's settings, with buckets and with all four alike. 99 of 100 are nearer than 0.57 %, and the furthest lies 1.22 % away. The planted fault, one adapter a tenth too strong, read 9.9 %.
+
+- **All the difference is at the short micro-batches.** At 4,096 places two thirds of the adapters' calls had buckets already. With today's settings all did that didn't go expert by expert, so there both runs are the same.
+- **At 4,096 places buckets hold less:** 23.77 GB at the peak in place of 25.26 beside the three switches. At 2,048 places all four settings had the same peak, 25.96 GB. No verdict was asked for this.
+- **The first switch hardly acts at 2,048 places:** 2 % of the products were decoded once, and 71 % at 4,096.
+
+| expected | read |
+|---|---|
+| at 2,048 places 60 to 130 ms saved beside the three switches, 10 to 20 % | 66 ms, 9 %: at the low end |
+| more with today's settings | yes, 128 ms |
+| **at 4,096 places 30 to 70 ms saved beside the three switches** | **no: 8 ms, and it could be nothing** |
+| nothing at 4,096 places with today's settings | yes |
+| the peak falls by about 1.5 GB at 4,096 places | yes |
+
+On two boxes of an earlier lane buckets had cost time in calls of about 4,000 rows. Here the calls have about 10,000 rows on average at the shorter token budget, so nothing is said of calls as short as those.
+
+**What follows:** whole trainings with all four settings at the trainer's default token budget ([Amendment 12](DNM-AMENDMENT-12.md)). Its box was rented after the first two parts of this one were read, as its plan says. The trainer's text names buckets only once that is read. The tenth and the eleventh box, for the same two tests as this one and the twelfth, measured nothing: their machines were refused or too slow for the install.
+
+# The twelfth box: several rows in one forward of an evaluation
+
+**Read on 2026-12-30.** [Amendment 9](DNM-AMENDMENT-9.md) and, for this box, [Amendment 11](DNM-AMENDMENT-11.md) were public before it ran. Kit: `1d042f71d`. Four short trainings, and behind each six looks at the held-out loss with the same weights, by turns with a row a forward and with `EVAL_TOKENS=4096`. All four count.
+
+| the experts are | loss, a row a forward | together | apart | time, a row a forward | together | times as fast |
+|---|---:|---:|---:|---:|---:|---:|
+| on the card, today's settings | 1.0740 | 1.0760 | +0.19 % | 39.8 to 42.9 s | 3.1 s | 13 |
+| on the card, the three switches | 1.0734 | 1.0735 | +0.01 % | 40.3 s | 2.8 s | 14 |
+| in the host's memory, today's settings | 1.0347 | 1.0378 | +0.31 % | 46.9 to 47.6 s | 2.8 to 2.9 s | 16 |
+| in the host's memory, the three switches | 1.0349 | 1.0371 | +0.21 % | 47.3 to 48.1 s | 2.8 s | 17 |
+
+- **On the card: the number is `SAME` and the time is `FASTER`.** 256 rows take 6 forwards in place of 256.
+- **In the host's memory: the time is `FASTER`, and the number is `OTHER`.** 0.31 % is above the bar of 0.3 %. 64 rows take 3 forwards in place of 64. So the setting is not recommended there.
+- Looks of the same way gave the same number each time, to the last digit.
+- A look needs 0.9 GB more at its peak (23.5 GB on the card in place of 22.5), and stays below the training's own.
+- With the experts in the host's memory and a look at 64 rows every 50 steps, the looks took 17 % of the training's time with today's settings and 27 % with the three switches. Together they take 1 and 2 %.
+
+**Where the difference comes from,** counted afterwards from the same receipts: from rows with very short answers. The trainer's number is the mean of the rows' own means, so an answer of two tokens weighs as much as one of 130. In both runs with the experts in the host's memory one row with a two-token answer moved by about 0.2, and that alone is about 0.3 % of the mean of 64 rows. How far a row moves follows how short its answer is (correlation with one over its tokens: 0.86 there, 0.5 on the card). Counted by token the two ways lie 0.02 to 0.04 % apart in all four runs. That was not the plan's measure, so the verdict stays. A test of the token's mean would need a plan of its own.
+
+| expected | read |
+|---|---|
+| on the card 2 to 3 s in place of about 45 | 2.8 to 3.1 s in place of 40 to 43 |
+| in the host's memory 2 to 4 s in place of about 50 | 2.8 to 2.9 s in place of 47 to 48 |
+| **`SAME`, with less than 0.1 % between them, and single rows that move by up to 2 %** | **no: up to 0.31 %, and one row moved by 28 %** |
+| the peak about 1.5 GB higher | 0.9 GB |
 
 # The ninth box: all of it against today's settings, and one bigger micro-batch
 
