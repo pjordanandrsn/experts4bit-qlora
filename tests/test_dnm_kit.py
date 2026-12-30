@@ -636,7 +636,7 @@ KIT = re.search(r'^KIT="([^"]+)"', DRIVE, re.M)[1].split()
 FAKE_BOX = """import sys
 from pathlib import Path
 a = sys.argv[1:]; w = Path(a[a.index("--work") + 1])
-for name in ("receipts/begun.json", "receipts/dnm_reading.json", "receipts/dnm-profile-A.json", "receipts/gpuclk.txt", "env/lib/pip.json", "data/items.json"):
+for name in ("receipts/begun.json", "receipts/dnm_reading.json", "receipts/dnm-profile-A.json", "receipts/gpuclk.txt", "env/lib/pip.json", "e4b/tmp/pip-install-x/receipt.json", "data/items.json"):
     (w / name).parent.mkdir(parents=True, exist_ok=True); (w / name).write_text("{}")
 print("hours", a[a.index("--hours") + 1])
 sys.exit(DO)

@@ -49,8 +49,8 @@ while [ "$(date +%s)" -lt $((END + POLL)) ]; do
   case "$seen" in done*) break;; gone*) gone=$((gone + 1)); [ "$gone" -lt 2 ] || { say "it ended without an exit code"; break; };; *) gone=0;; esac
   sleep "$POLL"
 done
-# what it wrote down, and no weights, environments, tokenizers or data: files of the kinds below, up to 20 MB, and never a link
-mkdir -p "$OUT" && box "cd '$W' && find . \\( -path ./kit -o -path ./box/data -o -name env -o -name home -o -name merged -o -name prepared \\) -prune -o -type f \\( -name '*.json' -o -name '*.txt' -o -name '*.yaml' -o -name 'DNM_*' -o -name KIT_COMMIT \\) ! -name 'tokenizer*' ! -name vocab.json ! -name merges.txt -size -20000k -print0 | tar -cf - --null -T -" < /dev/null | unpack "$OUT" \
+# what it wrote down, and no weights, environments, an ended install's checkouts, tokenizers or data: files of the kinds below, up to 20 MB, and never a link
+mkdir -p "$OUT" && box "cd '$W' && find . \\( -path ./kit -o -path ./box/data -o -name env -o -name tmp -o -name home -o -name merged -o -name prepared \\) -prune -o -type f \\( -name '*.json' -o -name '*.txt' -o -name '*.yaml' -o -name 'DNM_*' -o -name KIT_COMMIT \\) ! -name 'tokenizer*' ! -name vocab.json ! -name merges.txt -size -20000k -print0 | tar -cf - --null -T -" < /dev/null | unpack "$OUT" \
   || { say "its files did not come home"; exit 22; }
 LINK=$(find "$OUT" -type l | head -n 1)
 [ -z "$LINK" ] || { say "a link came home: $LINK"; exit 22; }

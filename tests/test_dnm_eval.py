@@ -169,9 +169,10 @@ def test_the_runs_are_the_trainers_own_variables():
 
 
 def test_the_plan_says_what_the_program_does():
-    text = " ".join((ROOT / "bench/dnm" / red.PLAN).read_text(encoding="utf-8").split())
+    text, again = (" ".join((ROOT / "bench/dnm" / name).read_text(encoding="utf-8").split()) for name in (red.PLAN, "DNM-AMENDMENT-11.md"))
+    assert f"may take {B.INSTALL_S} s" in again and f"with less than {B.NEEDS_S:,} s left at the door" in again and "It was 2,100" in again and "less than 2,100 s left" in text
     for said in (f"`EVAL_TOKENS={T0}`", f"{red.HELD['card']} rows", f"{red.HELD['host']} rows", f"{red.STEPS} steps", f"`N_TRAIN={red.ROWS}`", *(f"{x:.1%}".replace("%", " %") for x in (red.APART, red.ALIKE)), f"At most {B.MOST_S} s a run", f"less than {B.LEAST_S} s left",
-                 f"less than {B.NEEDS_S:,} s left", *(f"`{v}`" for v in (red.SAME, red.OTHER, red.UNCLEAR, red.UNREAD, red.FASTER, red.NOT_FASTER))):
+                 *(f"`{v}`" for v in (red.SAME, red.OTHER, red.UNCLEAR, red.UNREAD, red.FASTER, red.NOT_FASTER))):
         assert said in text, said
     for name, commit in json.loads(B.COMMITS.read_text(encoding="utf-8")).items():
         assert f"{name} `{commit}`" in text

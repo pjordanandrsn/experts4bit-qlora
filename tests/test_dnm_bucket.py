@@ -159,6 +159,8 @@ def test_the_plan_says_what_the_program_does():
     for name, commit in json.loads(B.COMMITS.read_text(encoding="utf-8")).items():
         assert f"{name} `{commit}`" in text
     assert not red.OPEN and red.PLAN == pad.PLAN
+    again = " ".join((ROOT / "bench/dnm/DNM-AMENDMENT-11.md").read_text(encoding="utf-8").split())
+    assert f"may take {B.INSTALL_S} s" in again and f"keeps its {B.NEEDS_S:,}" in again
 
 
 # -- the box ----------------------------------------------------------------------------------------------------------------------------------------------------
