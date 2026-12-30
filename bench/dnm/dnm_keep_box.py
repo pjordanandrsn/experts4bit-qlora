@@ -14,10 +14,10 @@ import dnm_box as K  # noqa: E402
 import dnm_pad_box as P  # noqa: E402
 from dnm_keep_reduce import own as red  # noqa: E402
 
-COMMITS, NEEDS_S = HERE / "dnm_keep_commits.json", 1500
+COMMITS, NEEDS_S = HERE / "dnm_keep_commits.json", 2100
 INSTALL_S = 900                                            # as in DNM-AMENDMENT-11.md
-#: {the process: (its receipt, seconds it may take)}, in this order: without the first there is no yes
-PARTS = {"turns-bytes": ("turns-bytes", 600), "turns-2048": ("turns-2048", 900), "turns-4096": ("turns-4096", 900)}
+#: {the process: (its receipt, seconds it may take)}, in this order: the trainer's own default first, and each budget's gradients before its times
+PARTS = {f"turns-{short}": (f"turns-{short}", 480 if "bytes" in short else 900) for short in red.SHORT}
 door = P.door
 
 

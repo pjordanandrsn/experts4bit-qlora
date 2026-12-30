@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
 """Lane DNM, Amendment 13, on the card: dnm_pad_card.py's turns with this plan's arms.
 
-    dnm_keep_card.py turns-bytes --out FOLDER             with dnm_keep_reduce.environment in the environment; turns-2048 and turns-4096 take the times
+    dnm_keep_card.py turns-bytes2048 --out FOLDER         with dnm_keep_reduce.environment in the environment; turns-bytes4096 is its other one, and turns-2048 and turns-4096 take the times
 
 The trainer installs its setting itself (E4B_TRAIN_KEEP_LAYERS_GB). Here only the choice of how many layers are kept follows the arm of the step."""
 import hashlib
