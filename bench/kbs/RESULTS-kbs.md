@@ -86,6 +86,7 @@ Asked by [amendment 3](KBS-PREREG-AMENDMENT-3.md), which was public before a mac
 | held-out loss, F minus D | +0.0008 | +0.0003 |
 | highest allocated peak | 23,791,693,824 bytes | 23,791,812,608 bytes |
 
+- **One file of the package changed after it:** `adapter_schema.py`, which takes the fingerprint of the frozen base for an adapter's manifest. It runs before and after training, in no step.
 - **The gradients have the digest of 2026-12-25**, on both machines. With the new switches off, nothing changed a byte.
 - **No gain or loss between the two codes is read from the times.** They were taken on other machines. On the machine of the class both arms were slower than on the two before it.
 - **Every written prediction held:** F between 1,700 and 1,880 ms and F over D between 0.77 and 0.83 on the machine of the class, F under 1,880 ms on the other, peaks within 1 MB of the first machine's, and that digest.

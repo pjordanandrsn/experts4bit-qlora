@@ -146,19 +146,26 @@ def _linear_record(name, lin) -> tuple:
     return linear_line(name, kind=f"dense:{str(w.dtype).replace('torch.', '')}", shape=w.shape, blocksize=0, data=w)
 
 
+def _home(handle, attr):
+    """The host copy of ``attr`` under expert offload, or None when there is none that can be read."""
+    home = getattr(handle, "home", None)
+    h = home.get(attr) if isinstance(home, dict) else None
+    return None if h is None or h.is_meta or h.numel() == 0 or h.device.type != "cpu" else h
+
+
 def _resolved(name, mod, handle, attr):
-    """``mod.<attr>``, or, while expert offload has it evicted (a 0-element placeholder), its HOST home: the same
-    substitution ``state_dict`` makes, so the canonical form is the same wherever the bytes live. A placeholder with no
-    readable host copy is refused by name, never hashed as empty."""
+    """``attr``'s HOST home under expert offload, else ``mod.<attr>``, so the canonical form is the same wherever the
+    bytes live. With a home, ``mod.<attr>`` is a passing copy on the card: a 0-element placeholder, the whole stack, or
+    only the experts the last training step asked for. A placeholder with no readable host copy is refused by name,
+    never hashed as empty."""
+    h = _home(handle, attr)
+    if h is not None:
+        return h
     t = getattr(mod, attr)
     if t is None or t.numel() > 0:
         return t
-    home = getattr(handle, "home", None) if handle is not None else None
-    h = home.get(attr) if isinstance(home, dict) else None
-    if h is None or h.is_meta or h.numel() == 0 or h.device.type != "cpu":
-        raise ValueError(f"quant_fingerprint: expert stack {name} is evicted and its host copy of {attr} is "
-                         f"unavailable ({'no offload handle' if handle is None else 'no readable CPU home'})")
-    return h
+    raise ValueError(f"quant_fingerprint: expert stack {name} is evicted and its host copy of {attr} is "
+                     f"unavailable ({'no offload handle' if handle is None else 'no readable CPU home'})")
 
 
 def _expert_record(name, which, mod, *, shape, packed, absmax, code, source_sha=None) -> dict:
@@ -188,13 +195,13 @@ def _expert_records(name, mod, handle=None, source="offload_homes") -> list:
     out = []
     for which in ("gate_up", "down"):
         shape = getattr(mod, f"_{which}_shape")
-        evicted = getattr(mod, f"{which}_proj").numel() == 0
-        if evicted and source == "resident":
-            raise ValueError(f"quant_fingerprint: expert stack {name} is evicted by expert offload; source='resident' "
-                             f"reads only resident tensors: fingerprint it with source='offload_homes'")
+        away = getattr(mod, f"{which}_proj").numel() == 0 or _home(handle, f"{which}_proj") is not None
+        if away and source == "resident":
+            raise ValueError(f"quant_fingerprint: expert stack {name} is evicted to host memory by expert offload; "
+                             f"source='resident' reads only resident tensors: fingerprint it with source='offload_homes'")
         packed = _resolved(name, mod, handle, f"{which}_proj")
-        if evicted:
-            # evicted: the host home holds the fp32 absmax (offload refuses a double-quantized absmax, so the module's
+        if away:
+            # offloaded: the host home holds the fp32 absmax (offload refuses a double-quantized absmax, so the module's
             # absmax attribute, which raises once compressed, is never read here)
             home = _resolved(name, mod, handle, f"{which}_absmax")
             absmax = home.view(mod.num_experts, shape[0], shape[1] // int(mod.blocksize))
